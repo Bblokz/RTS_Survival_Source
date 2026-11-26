@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "CommanderSelectionData.h"
+#include "CommanderSelectionLook.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/UnitVariantSelectionStyle.h"
 
 #include "W_CommanderSelectionEntry.generated.h"
@@ -31,11 +32,12 @@ public:
 	 * @brief Fills the entry; call once right after creating it. The portrait follows with SetPortrait once loaded.
 	 * @param Menu Receives the click.
 	 * @param EntryIndex Index of the commander in the menu's list.
-	 * @param Style Brushes, fonts and colours of the selection screens.
+	 * @param Style Fonts of the selection screens.
+	 * @param Look The worn row plates; the entry index picks one of its plate variants.
 	 * @param CommanderEntry Supplies the title.
 	 */
 	void SetupEntry(UW_CommanderSelectionMenu* Menu, const int32 EntryIndex, const FUnitVariantSelectionStyle& Style,
-	                const FCommanderSelectionEntryData& CommanderEntry);
+	                const FCommanderSelectionLook& Look, const FCommanderSelectionEntryData& CommanderEntry);
 
 	/** Shows the head of the portrait in the icon well; null leaves the well empty. */
 	void SetPortrait(UTexture2D* Portrait);
@@ -61,9 +63,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_TitleText;
 
-	// Copied from the menu so selection can swap the button style, the well and the text colours.
+	// This entry's worn row plate, and the lit plate with the cream brackets and lamp it swaps to when selected.
 	UPROPERTY()
-	FUnitVariantSelectionStyle M_Style;
+	FButtonStyle M_NormalStyle;
+
+	UPROPERTY()
+	FButtonStyle M_SelectedStyle;
 
 	int32 M_EntryIndex = INDEX_NONE;
 	bool bM_IsSelected = false;

@@ -1,8 +1,7 @@
 # Commander ability preview
 
-On the commander selection screen every kit ability is its own button: a pane of the faction buttons' glass
-(`MI_FactionButton_Glass` on the shared `M_UI_GlassPane`) lights up and sweeps on hover, a small PREVIEW label
-brightens, and a click cuts the camera to a desert next to the hangar, where the ability is executed in the middle of
+On the commander selection screen every kit ability is its own button: its worn steel plate lights up with a cream
+outline on hover, a PREVIEW lamp fades in at its bottom right, and a click cuts the camera to a desert next to the hangar, where the ability is executed in the middle of
 the view. Only the ability card (icon, title, tier, explanation) stays at the top of the screen and a BACK button at
 the bottom; the commander screen is hidden behind them. Combat music plays during the preview; the transport loop of
 the commander screen comes back with the hangar. When the ability is done (units landed, bombs down, area strafed) the
@@ -59,11 +58,18 @@ The project scales UI by the shortest screen side (`UIScaleRule=ShortestSide`, 1
 canvas, which is never narrower than 1920 units. On narrower screens it is scaled down to fit and gets the extra
 height. The commander screen hangs its header, side panels, portrait and description from the vertical centre, so the
 extra height is shared above and below them. BACK and CONFIRM stay in the bottom corners. The overlay keeps its plate
-at the top and BACK at the bottom. At 16:9 and wider nothing moves. The side panel art (`MI9_..._392x848`,
-`_480x848`) is drawn for its height, so the panels keep that height rather than stretching.
+at the top and BACK at the bottom. At 16:9 and wider nothing moves. The side panel art (`T_CmdSel_SidePanel_Left`,
+`_Right`, 392x848 and 480x848) is drawn for its height, so the panels keep that height rather than stretching.
 
-Kit rows: `MI_FactionButton_Glass` draws its rim about 13 units in from the sides and 10 from the top and bottom, so
-the row content sits 10 units inside that.
+Look (2026-11-26, owner pick "steel and cream, detailed plates"): every plate, row, button and tier tag of the commander
+screen is baked art loaded by `FCommanderSelectionLook` (`CommanderSelection/CommanderSelectionLook.cpp`). Change the
+look in `Source/Tools/CommanderSelectionUI/make_commander_ui_art.py`, then run `run_import_commander_ui_art.ps1`.
+Box-sliced pieces (buttons, kit rows, description well) are baked at 1 texel per UI unit, because Slate draws box slices
+at the texture's own size; the rest is 2x. `run_commander_screen_capture.ps1` runs the test below for one ability and
+writes the commander screen picture (`00_commander_row_hovered.png`).
+
+Kit rows: the plate's edge and the 3 unit cream hover outline sit inside the row's 10 to 12 unit content padding; the
+bottom 22 units keep room for the PREVIEW lamp.
 
 Check a resolution offscreen (the monitors are 1080 high):
 `UnrealEditor.exe RTS_Survival.uproject /Game/RTS_Survival/FactionSelection/RTS_FactionSelection -game -RenderOffscreen

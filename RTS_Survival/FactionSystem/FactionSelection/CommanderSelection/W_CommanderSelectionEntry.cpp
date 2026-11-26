@@ -17,23 +17,23 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "W_CommanderSelectionMenu.h"
 
-// The width of the variant screen's unit entries (Custom_VariantUnitEntry), whose button art it reuses; lower than
-// them so all twelve commanders fit the list without scrolling.
+// The size of the baked worn row plates (T_CmdSel_Entry_*), so all twelve commanders fit the list without scrolling.
 namespace CommanderSelectionEntryLayout
 {
-	constexpr float EntryWidth = 352.f;
-	constexpr float EntryHeight = 60.f;
-	constexpr float PortraitWellSize = 52.f;
-	constexpr float PortraitSize = 44.f;
-	const FMargin PortraitWellOffset(16.f, 4.f, 0.f, 0.f);
-	const FMargin PortraitWellPadding(4.f);
-	// Centred on the entry, level with the portrait well; the kit's tiers are only listed on the right panel.
-	const FMargin TitleOffset(78.f, 0.f, 24.f, 0.f);
-	// Smaller than the variant screen's unit names so "LUFTWAFFE LIAISON" clears the selection chevron.
+	constexpr float EntryWidth = 328.f;
+	constexpr float EntryHeight = 55.f;
+	constexpr float PortraitWellSize = 45.f;
+	constexpr float PortraitSize = 43.f;
+	const FMargin PortraitWellOffset(5.f, 5.f, 0.f, 0.f);
+	const FMargin PortraitWellPadding(1.f);
+	// Centred on the entry, level with the portrait well; the right end keeps clear of the selected plate's lamp.
+	const FMargin TitleOffset(62.f, 0.f, 40.f, 0.f);
 	constexpr int32 TitleFontSize = 16;
-	// "SKY-DROP QUARTERMASTER" (22 characters) needs a smaller size to clear the selection chevron.
-	constexpr int32 LongTitleFontSize = 13;
-	constexpr int32 LongTitleMinCharacters = 20;
+	constexpr int32 TitleLetterSpacing = 40;
+	// "FESTUNGSBAUMEISTER" (18) and "SKY-DROP QUARTERMASTER" (22) need a smaller, unspaced size to clear the lamp.
+	constexpr int32 LongTitleFontSize = 12;
+	constexpr int32 LongTitleMinCharacters = 18;
+	constexpr float UnselectedPortraitOpacity = 0.82f;
 	// The portraits are 1024x1280 renders with the head left of centre; this 717 px square sits on it.
 	const FBox2d PortraitHeadUVRegion(FVector2d(0.08, 0.03), FVector2d(0.78, 0.59));
 }
@@ -107,21 +107,25 @@ void UW_CommanderSelectionEntry::BuildTitle(UOverlay* EntryOverlay)
 
 void UW_CommanderSelectionEntry::SetupEntry(UW_CommanderSelectionMenu* Menu, const int32 EntryIndex,
                                             const FUnitVariantSelectionStyle& Style,
+                                            const FCommanderSelectionLook& Look,
                                             const FCommanderSelectionEntryData& CommanderEntry)
 {
 	using namespace CommanderSelectionEntryLayout;
 	M_Menu = Menu;
 	M_EntryIndex = EntryIndex;
-	M_Style = Style;
+	M_NormalStyle = Look.GetEntryStyle(EntryIndex);
+	M_SelectedStyle = Look.EntrySelected;
 	if (not GetIsValidButton())
 	{
 		return;
 	}
-	const int32 FontSize = CommanderEntry.Title.ToString().Len() >= LongTitleMinCharacters
-		                        ? LongTitleFontSize
-		                        : TitleFontSize;
+	M_PortraitWell->SetBrush(Look.ThumbFrame);
+	const bool bIsLongTitle = CommanderEntry.Title.ToString().Len() >= LongTitleMinCharacters;
+	const int32 FontSize = bIsLongTitle ? LongTitleFontSize : TitleFontSize;
+	const int32 LetterSpacing = bIsLongTitle ? 0 : TitleLetterSpacing;
 	UnitVariantSelectionWidgets::ApplyTextOnMetal(
-		M_TitleText, UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, FontSize), Style.TextColor);
+		M_TitleText, UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, FontSize, LetterSpacing),
+		FSlateColor(CommanderSelectionColors::EntryText));
 	M_TitleText->SetText(CommanderEntry.Title.ToUpper());
 	ApplySelectionLook();
 }
@@ -156,13 +160,17 @@ void UW_CommanderSelectionEntry::SetIsSelected(const bool bIsSelected)
 
 void UW_CommanderSelectionEntry::ApplySelectionLook()
 {
+	using namespace CommanderSelectionEntryLayout;
 	if (not GetIsValidButton())
 	{
 		return;
 	}
-	M_Button->SetStyle(bM_IsSelected ? M_Style.UnitEntrySelected : M_Style.UnitEntry);
-	M_PortraitWell->SetBrush(bM_IsSelected ? M_Style.UnitIconWellSelected : M_Style.UnitIconWell);
-	M_TitleText->SetColorAndOpacity(bM_IsSelected ? M_Style.SelectedTextColor : M_Style.TextColor);
+	M_Button->SetStyle(bM_IsSelected ? M_SelectedStyle : M_NormalStyle);
+	M_TitleText->SetColorAndOpacity(FSlateColor(bM_IsSelected
+		                                            ? CommanderSelectionColors::Cream
+		                                            : CommanderSelectionColors::EntryText));
+	// The other heads are dimmed a little so the chosen commander stands out.
+	M_PortraitImage->SetRenderOpacity(bM_IsSelected ? 1.f : UnselectedPortraitOpacity);
 }
 
 void UW_CommanderSelectionEntry::OnEntryClicked()

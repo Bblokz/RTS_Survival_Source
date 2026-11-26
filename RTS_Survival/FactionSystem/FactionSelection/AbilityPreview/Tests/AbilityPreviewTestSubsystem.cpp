@@ -340,7 +340,7 @@ bool UAbilityPreviewTestSubsystem::EnsureCommanderScreen(const double Now)
 
 void UAbilityPreviewTestSubsystem::TickHoverShot(const double Now)
 {
-	// Hover the second kit row with real mouse moves (SetCursorPos alone sends no hover): its glass must light up.
+	// Hover the second kit row with real mouse moves (SetCursorPos alone sends no hover): its plate must light up.
 	++M_HoverStep;
 	const UW_CommanderAbilityRow* const Row = M_Menu.IsValid() ? M_Menu->GetAbilityRow(1) : nullptr;
 	if (M_HoverStep <= 6)
@@ -359,21 +359,19 @@ void UAbilityPreviewTestSubsystem::TickHoverShot(const double Now)
 	if (M_HoverStep == 7)
 	{
 		Check(IsValid(Row) && IsValid(Row->GetRowButton()) && Row->GetRowButton()->IsHovered(), TEXT("row_hovered"));
-		const UMaterialInterface* const FactionButtonGlass = LoadObject<UMaterialInterface>(
-			nullptr, TEXT("/Game/RTS_Survival/FactionSelection/UI/Materials/MI_FactionButton_Glass.MI_FactionButton_Glass"));
-		int32 RowsOnFactionGlass = 0;
+		// Every kit row draws a baked worn plate (Source/Tools/CommanderSelectionUI), not the dark missing-art plate.
+		int32 RowsWithWornPlate = 0;
 		for (int32 SlotIndex = 0; M_Menu.IsValid() && M_Menu->GetAbilityRow(SlotIndex); ++SlotIndex)
 		{
-			if (IsValid(FactionButtonGlass) && M_Menu->GetAbilityRow(SlotIndex)->GetGlassSourceMaterial() == FactionButtonGlass)
+			if (M_Menu->GetAbilityRow(SlotIndex)->GetHasWornPlate())
 			{
-				++RowsOnFactionGlass;
+				++RowsWithWornPlate;
 			}
 		}
-		Check(RowsOnFactionGlass >= 7, TEXT("rows_use_faction_button_glass"), FString::FromInt(RowsOnFactionGlass));
-		UE_LOG(LogRTSAbilityPreviewTest, Display, TEXT("RTS_ABILITY_PREVIEW_TEST glass parity rows=%d material=%s"),
-		       RowsOnFactionGlass, IsValid(FactionButtonGlass) ? *FactionButtonGlass->GetPathName() : TEXT("missing"));
-		Check(IsValid(Row) && Row->GetGlassHoverAmount() > 0.9f, TEXT("glass_lit_on_hover"),
-		      IsValid(Row) ? FString::SanitizeFloat(Row->GetGlassHoverAmount()) : TEXT("no row"));
+		Check(RowsWithWornPlate >= 7, TEXT("rows_use_worn_plates"), FString::FromInt(RowsWithWornPlate));
+		UE_LOG(LogRTSAbilityPreviewTest, Display, TEXT("RTS_ABILITY_PREVIEW_TEST worn plate rows=%d"), RowsWithWornPlate);
+		Check(IsValid(Row) && Row->GetHoverAmount() > 0.9f, TEXT("row_lit_on_hover"),
+		      IsValid(Row) ? FString::SanitizeFloat(Row->GetHoverAmount()) : TEXT("no row"));
 		Shot(TEXT("00_commander_row_hovered"));
 		M_NextActionTime = Now + 1.0;
 		return;
@@ -390,9 +388,9 @@ void UAbilityPreviewTestSubsystem::TickHoverShot(const double Now)
 		M_NextActionTime = Now + 0.8;
 		return;
 	}
-	// The glass fades back once the cursor left the row.
-	Check(IsValid(Row) && Row->GetGlassHoverAmount() < 0.1f, TEXT("glass_idle_after_hover"),
-	      IsValid(Row) ? FString::SanitizeFloat(Row->GetGlassHoverAmount()) : TEXT("no row"));
+	// The row's lamp fades back once the cursor left the row.
+	Check(IsValid(Row) && Row->GetHoverAmount() < 0.1f, TEXT("row_idle_after_hover"),
+	      IsValid(Row) ? FString::SanitizeFloat(Row->GetHoverAmount()) : TEXT("no row"));
 	if (FSlateApplication::IsInitialized())
 	{
 		const FVector2D Away(5.f, 5.f);

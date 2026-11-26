@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "CommanderSelectionData.h"
+#include "CommanderSelectionLook.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/MenuLayout/MenuDesignFrame.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/UnitVariantSelectionStyle.h"
 
@@ -29,8 +30,9 @@ struct FStreamableHandle;
 
 /**
  * @brief Shown by AFactionPlayerController after the faction (and unit variant) choice: lists the commanders with
- * their portrait and seven-ability kit and hands the chosen commander back on Confirm. Builds its own widget tree; a
- * Blueprint child only fills M_Style with the skin brushes of the variant selection screen.
+ * their portrait and seven-ability kit and hands the chosen commander back on Confirm. Builds its own widget tree
+ * from the baked worn-steel art (FCommanderSelectionLook); a Blueprint child only fills M_Style, of which the screen
+ * still uses the fonts and the icon well.
  */
 UCLASS()
 class RTS_SURVIVAL_API UW_CommanderSelectionMenu : public UUserWidget
@@ -73,6 +75,7 @@ public:
 	UW_CommanderAbilityRow* GetAbilityRow(const int32 SlotIndex) const;
 
 	const FUnitVariantSelectionStyle& GetSelectionStyle() const { return M_Style; }
+	const FCommanderSelectionLook& GetLook() const { return M_Look; }
 	UDataTable* GetAbilityRichTextStyle() const { return M_RichTextStyle; }
 
 protected:
@@ -82,11 +85,16 @@ protected:
 	// Up/Down pick the commander, Enter or Space confirms, Escape goes back; the gamepad d-pad, A, Start and B too.
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
-	// The variant selection screen's skin; copy the class defaults of its Blueprint child.
+	// The variant selection screen's skin; copy the class defaults of its Blueprint child. The commander screen takes
+	// its fonts, the ability icon well and the rich text style from it; the plates come from M_Look.
 	UPROPERTY(EditDefaultsOnly, Category = "Commander Selection")
 	FUnitVariantSelectionStyle M_Style;
 
 private:
+	// Worn steel plates, rows, buttons and tier tags baked by Source/Tools/CommanderSelectionUI.
+	UPROPERTY()
+	FCommanderSelectionLook M_Look;
+
 	UPROPERTY()
 	TWeakObjectPtr<AFactionPlayerController> M_FactionPlayerController;
 
@@ -142,11 +150,22 @@ private:
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_KitPanelTitle;
 
+	// "CLICK TO PREVIEW" at the right of the kit panel's header.
+	UPROPERTY()
+	TObjectPtr<UTextBlock> M_KitPanelHint;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> M_AbilityScrollBox;
+
 	UPROPERTY()
 	TObjectPtr<UVerticalBox> M_AbilityColumn;
 
 	UPROPERTY()
-	TObjectPtr<UBorder> M_PortraitFrame;
+	TObjectPtr<UImage> M_PortraitFrame;
+
+	// Dark inner edge over the portrait so the render sinks into the frame.
+	UPROPERTY()
+	TObjectPtr<UImage> M_PortraitShade;
 
 	UPROPERTY()
 	TObjectPtr<UImage> M_PortraitImage;
@@ -154,6 +173,9 @@ private:
 	// Shown in the frame while the commander has no (loaded) portrait.
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_PortraitPendingText;
+
+	UPROPERTY()
+	TObjectPtr<UBorder> M_NamePlate;
 
 	UPROPERTY()
 	TObjectPtr<UBorder> M_DescriptionPlate;
@@ -170,6 +192,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UButton> M_ConfirmButton;
 
+	void BuildLook();
 	void BuildWidgetTree();
 	void BuildEdgeShades(UCanvasPanel* RootCanvas);
 	void BuildHeader(UCanvasPanel* RootCanvas);
@@ -192,6 +215,7 @@ private:
 	                         TObjectPtr<UTextBlock>& OutTitleText, TObjectPtr<UBorder>& OutPanelPlate);
 
 	void ApplyStyle();
+	void ApplyTextStyle();
 	void LoadAbilityData();
 	void PopulateEntries();
 	void LoadPortraits();

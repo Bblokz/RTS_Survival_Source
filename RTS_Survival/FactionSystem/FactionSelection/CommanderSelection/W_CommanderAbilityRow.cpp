@@ -18,78 +18,42 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "Materials/MaterialInterface.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/UnitVariantSelectionButton.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/UnitVariantSelectionWidgetHelpers.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "W_CommanderSelectionMenu.h"
 
-// Sized for the 440 unit wide body of the 480 wide kit panel (1920x1080 reference).
+// Sized for the 404 unit wide worn row plates (T_CmdSel_AbilityRow_*) in the 480 wide kit panel (1920x1080 reference).
 namespace CommanderAbilityRowLayout
 {
 	constexpr float IconWellSize = 72.f;
 	constexpr float IconSize = 64.f;
 	const FMargin IconWellPadding(4.f);
-	// MI_FactionButton_Glass draws its rim about 13 units in from the sides and 10 from the top and bottom; the icon,
-	// badge and text keep a clear gap inside that rim (measured on 1920x1080 captures).
-	const FMargin GlassRimInset(13.f, 10.f, 13.f, 10.f);
-	constexpr float GapInsideGlassRim = 10.f;
-	const FMargin RowContentPadding = GlassRimInset + FMargin(GapInsideGlassRim);
-	const FMargin TextColumnPadding(14.f, 2.f, 0.f, 0.f);
+	// Inside the plate's edge and the 3 unit cream hover outline; the bottom keeps a strip for the PREVIEW lamp.
+	const FMargin RowContentPadding(10.f, 12.f, 12.f, 22.f);
+	const FMargin PreviewHintOffset(0.f, 0.f, 12.f, 5.f);
+	const FMargin TextColumnPadding(12.f, 0.f, 0.f, 0.f);
 	const FMargin DescriptionPadding(0.f, 4.f, 0.f, 0.f);
-	const FMargin TierBadgePadding(8.f, 2.f, 8.f, 3.f);
+	const FVector2D TierTagSize(54.f, 24.f);
+	// The tag's colour stripe takes its left 5 units; the numeral centres on the rest.
+	const FMargin TierTagTextPadding(5.f, 0.f, 0.f, 1.f);
 	const FMargin TierBadgeSlotPadding(8.f, 0.f, 0.f, 0.f);
-	const FMargin PreviewHintPadding(0.f, 3.f, 0.f, 0.f);
-	constexpr float TierBadgeMinWidth = 74.f;
-	constexpr int32 TitleFontSize = 16;
+	const FVector2D PreviewLampSize(18.f, 18.f);
+	const FMargin PreviewLampPadding(0.f, 0.f, 2.f, 0.f);
+	// "MARDER AND SCAVENGER DROP" fits one line beside the tier tag at this size.
+	constexpr int32 TitleFontSize = 15;
+	constexpr int32 TitleLetterSpacing = 10;
 	constexpr int32 DescriptionFontSize = 13;
-	constexpr int32 TierFontSize = 12;
-	constexpr int32 TierLetterSpacing = 120;
+	constexpr int32 TierFontSize = 14;
+	constexpr int32 TierLetterSpacing = 60;
 	constexpr int32 MissingIconFontSize = 34;
 	constexpr int32 PreviewHintFontSize = 10;
 	constexpr int32 PreviewHintLetterSpacing = 200;
-	constexpr float PreviewHintIdleOpacity = 0.35f;
-}
-
-// The wide glass of the faction buttons (Docs/UI/FactionSelectionGlass.md) on the shared M_UI_GlassPane shader.
-namespace CommanderAbilityRowGlass
-{
-	const TCHAR* const GlassMaterialPath =
-		TEXT("/Game/RTS_Survival/FactionSelection/UI/Materials/MI_FactionButton_Glass.MI_FactionButton_Glass");
-
-	// Scalars on M_UI_GlassPane (ui_glass_panes.py), as UW_ControlGroupImage drives them.
-	const FName HoverParameter = TEXT("Hover");
-	const FName HoverSweepParameter = TEXT("HoverSweep");
-	const FName PressedParameter = TEXT("Pressed");
-	const FName OccupiedParameter = TEXT("Occupied");
-	const FName ScratchSeedParameter = TEXT("ScratchSeed");
-	const FName StreakOffsetParameter = TEXT("StreakOffset");
-	// The faction buttons' selection parameters (UW_FactionSelectionMenu::UpdateFactionButtonSelection): the row's
-	// rim, reflection streak and edge tint rise with the hover, in a cool tint where a selected faction is warm.
-	const FName RimParameter = TEXT("RimIntensity");
-	const FName StreakParameter = TEXT("StreakIntensity");
-	const FName TintParameter = TEXT("EdgeTint");
-	constexpr float IdleRimIntensity = 0.26f;
-	constexpr float HoverRimIntensity = 0.95f;
-	constexpr float IdleStreakIntensity = 0.045f;
-	constexpr float HoverStreakIntensity = 0.12f;
-	const FLinearColor IdleEdgeTint(0.80f, 0.90f, 1.0f, 0.06f);
-	const FLinearColor HoverEdgeTint(0.35f, 0.85f, 1.0f, 0.34f);
-
-	constexpr float HoverInSeconds = 0.12f;
-	constexpr float HoverOutSeconds = 0.22f;
-	constexpr float SweepSeconds = 0.32f;
-	constexpr float PressSeconds = 0.05f;
-	constexpr float MinParameterChange = 0.002f;
-	// A row without a template hovers weaker: it cannot be previewed.
-	constexpr float NoPreviewHoverStrength = 0.35f;
-
-	// Every row is scratched differently, within a range that still reads as one set.
-	constexpr float ScratchSeedBase = 11.f;
-	constexpr float ScratchSeedStep = 6.7f;
-	constexpr float StreakOffsetCentre = 0.22f;
-	constexpr float StreakOffsetStep = 0.035f;
+	// Only a hovered row shows the lamp, as in the mockup; the panel header already says CLICK TO PREVIEW.
+	constexpr float PreviewHintIdleOpacity = 0.f;
+	constexpr float HoverInSeconds = 0.10f;
+	constexpr float HoverOutSeconds = 0.20f;
+	constexpr float MinOpacityChange = 0.002f;
 }
 
 void UW_CommanderAbilityRow::NativeOnInitialized()
@@ -105,18 +69,9 @@ void UW_CommanderAbilityRow::BuildWidgetTree()
 	{
 		return;
 	}
-	// Never takes keyboard focus, so the menu keeps the arrow keys for the commander list.
+	// Never takes keyboard focus, so the menu keeps the arrow keys for the commander list. Its plate style is set in
+	// SetupRow, once the menu hands over the look.
 	M_RowButton = WidgetTree->ConstructWidget<UUnitVariantSelectionButton>(UUnitVariantSelectionButton::StaticClass());
-	FButtonStyle GlassOnlyStyle;
-	FSlateBrush NoBrush;
-	NoBrush.DrawAs = ESlateBrushDrawType::NoDrawType;
-	GlassOnlyStyle.SetNormal(NoBrush);
-	GlassOnlyStyle.SetHovered(NoBrush);
-	GlassOnlyStyle.SetPressed(NoBrush);
-	GlassOnlyStyle.SetDisabled(NoBrush);
-	GlassOnlyStyle.SetNormalPadding(FMargin(0.f));
-	GlassOnlyStyle.SetPressedPadding(FMargin(0.f));
-	M_RowButton->SetStyle(GlassOnlyStyle);
 	M_RowButton->OnClicked.AddDynamic(this, &UW_CommanderAbilityRow::OnRowClicked);
 	WidgetTree->RootWidget = M_RowButton;
 
@@ -127,10 +82,8 @@ void UW_CommanderAbilityRow::BuildWidgetTree()
 		ContentSlot->SetHorizontalAlignment(HAlign_Fill);
 		ContentSlot->SetVerticalAlignment(VAlign_Fill);
 	}
-	BuildGlassPane(RowOverlay);
-
 	UHorizontalBox* const RowBox = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	// Not HitTestInvisible: the tier badge must take the hover for its tooltip.
+	// Not HitTestInvisible: the tier tag must take the hover for its tooltip.
 	RowBox->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	UOverlaySlot* const RowSlot = RowOverlay->AddChildToOverlay(RowBox);
 	RowSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -138,35 +91,10 @@ void UW_CommanderAbilityRow::BuildWidgetTree()
 	RowSlot->SetPadding(RowContentPadding);
 	BuildIconWell(RowBox);
 	BuildTexts(RowBox);
-}
-
-void UW_CommanderAbilityRow::BuildGlassPane(UOverlay* RowOverlay)
-{
-	using namespace CommanderAbilityRowGlass;
-	M_GlassPane = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-	M_GlassPane->SetVisibility(ESlateVisibility::HitTestInvisible);
-	UOverlaySlot* const GlassSlot = RowOverlay->AddChildToOverlay(M_GlassPane);
-	GlassSlot->SetHorizontalAlignment(HAlign_Fill);
-	GlassSlot->SetVerticalAlignment(VAlign_Fill);
-
-	UMaterialInterface* const GlassMaterial = LoadObject<UMaterialInterface>(nullptr, GlassMaterialPath);
-	if (not IsValid(GlassMaterial))
-	{
-		RTSFunctionLibrary::ReportError(FString::Printf(
-			TEXT("The commander ability row could not load its glass material %s."
-				"\nAt function: UW_CommanderAbilityRow::BuildGlassPane"), GlassMaterialPath));
-		M_GlassPane->SetVisibility(ESlateVisibility::Collapsed);
-		return;
-	}
-	M_GlassMaterial = UMaterialInstanceDynamic::Create(GlassMaterial, this);
-	FSlateBrush GlassBrush;
-	GlassBrush.SetResourceObject(M_GlassMaterial);
-	GlassBrush.DrawAs = ESlateBrushDrawType::Image;
-	M_GlassPane->SetBrush(GlassBrush);
-	M_GlassMaterial->SetScalarParameterValue(OccupiedParameter, 0.f);
-	M_GlassMaterial->SetScalarParameterValue(RimParameter, IdleRimIntensity);
-	M_GlassMaterial->SetScalarParameterValue(StreakParameter, IdleStreakIntensity);
-	M_GlassMaterial->SetVectorParameterValue(TintParameter, IdleEdgeTint);
+	UOverlaySlot* const HintSlot = RowOverlay->AddChildToOverlay(BuildPreviewHint());
+	HintSlot->SetHorizontalAlignment(HAlign_Right);
+	HintSlot->SetVerticalAlignment(VAlign_Bottom);
+	HintSlot->SetPadding(PreviewHintOffset);
 }
 
 void UW_CommanderAbilityRow::BuildIconWell(UHorizontalBox* RowBox)
@@ -212,21 +140,11 @@ void UW_CommanderAbilityRow::BuildTexts(UHorizontalBox* RowBox)
 	M_TitleText->SetVisibility(ESlateVisibility::HitTestInvisible);
 	UHorizontalBoxSlot* const TitleSlot = TitleRow->AddChildToHorizontalBox(M_TitleText);
 	TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	TitleSlot->SetVerticalAlignment(VAlign_Center);
+	TitleSlot->SetVerticalAlignment(VAlign_Top);
 
-	UVerticalBox* const BadgeColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	BadgeColumn->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	UHorizontalBoxSlot* const BadgeSlot = TitleRow->AddChildToHorizontalBox(BadgeColumn);
+	UHorizontalBoxSlot* const BadgeSlot = TitleRow->AddChildToHorizontalBox(BuildTierBadge());
 	BadgeSlot->SetVerticalAlignment(VAlign_Top);
 	BadgeSlot->SetPadding(TierBadgeSlotPadding);
-	BadgeColumn->AddChildToVerticalBox(BuildTierBadge());
-	M_PreviewHintText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	M_PreviewHintText->SetText(NSLOCTEXT("CommanderSelection", "PreviewHint", "PREVIEW"));
-	M_PreviewHintText->SetJustification(ETextJustify::Center);
-	M_PreviewHintText->SetVisibility(ESlateVisibility::HitTestInvisible);
-	UVerticalBoxSlot* const HintSlot = BadgeColumn->AddChildToVerticalBox(M_PreviewHintText);
-	HintSlot->SetHorizontalAlignment(HAlign_Fill);
-	HintSlot->SetPadding(PreviewHintPadding);
 
 	M_DescriptionText = WidgetTree->ConstructWidget<URichTextBlock>(URichTextBlock::StaticClass());
 	M_DescriptionText->SetAutoWrapText(true);
@@ -237,13 +155,14 @@ UWidget* UW_CommanderAbilityRow::BuildTierBadge()
 {
 	using namespace CommanderAbilityRowLayout;
 	USizeBox* const BadgeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	BadgeBox->SetMinDesiredWidth(TierBadgeMinWidth);
+	BadgeBox->SetWidthOverride(TierTagSize.X);
+	BadgeBox->SetHeightOverride(TierTagSize.Y);
 	BadgeBox->SetVisibility(ESlateVisibility::Visible);
 	BadgeBox->SetToolTipText(NSLOCTEXT("CommanderSelection", "TierTooltip",
 	                                   "Each operation sets the highest tier you may call in; abilities above it stay "
 	                                   "locked until a later operation."));
 	M_TierBadge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	M_TierBadge->SetPadding(TierBadgePadding);
+	M_TierBadge->SetPadding(TierTagTextPadding);
 	M_TierBadge->SetHorizontalAlignment(HAlign_Center);
 	M_TierBadge->SetVerticalAlignment(VAlign_Center);
 	BadgeBox->SetContent(M_TierBadge);
@@ -252,11 +171,26 @@ UWidget* UW_CommanderAbilityRow::BuildTierBadge()
 	return BadgeBox;
 }
 
-void UW_CommanderAbilityRow::SetupRow(UW_CommanderSelectionMenu* Menu, const int32 SlotIndex,
-                                      const FUnitVariantSelectionStyle& Style, UDataTable* RichTextStyle,
-                                      const FCommanderSelectionAbilitySlot& AbilitySlot)
+UWidget* UW_CommanderAbilityRow::BuildPreviewHint()
 {
 	using namespace CommanderAbilityRowLayout;
+	M_PreviewHint = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	M_PreviewHint->SetVisibility(ESlateVisibility::HitTestInvisible);
+	M_PreviewLamp = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+	M_PreviewLamp->SetDesiredSizeOverride(PreviewLampSize);
+	UHorizontalBoxSlot* const LampSlot = M_PreviewHint->AddChildToHorizontalBox(M_PreviewLamp);
+	LampSlot->SetVerticalAlignment(VAlign_Center);
+	LampSlot->SetPadding(PreviewLampPadding);
+	M_PreviewHintText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	M_PreviewHintText->SetText(NSLOCTEXT("CommanderSelection", "PreviewHint", "PREVIEW"));
+	M_PreviewHint->AddChildToHorizontalBox(M_PreviewHintText)->SetVerticalAlignment(VAlign_Center);
+	return M_PreviewHint;
+}
+
+void UW_CommanderAbilityRow::SetupRow(UW_CommanderSelectionMenu* Menu, const int32 SlotIndex,
+                                      const FUnitVariantSelectionStyle& Style, const FCommanderSelectionLook& Look,
+                                      UDataTable* RichTextStyle, const FCommanderSelectionAbilitySlot& AbilitySlot)
+{
 	M_Menu = Menu;
 	M_SlotIndex = SlotIndex;
 	bM_CanPreview = AbilitySlot.bHasTemplate;
@@ -264,43 +198,19 @@ void UW_CommanderAbilityRow::SetupRow(UW_CommanderSelectionMenu* Menu, const int
 	{
 		return;
 	}
+	M_RowButton->SetStyle(Look.GetAbilityRowStyle(SlotIndex, bM_CanPreview));
 	M_IconWell->SetBrush(Style.UnitIconWell);
 	ApplyIcon(AbilitySlot);
-	UnitVariantSelectionWidgets::ApplyTextOnMetal(
-		M_MissingIconText, UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, MissingIconFontSize),
-		Style.MutedTextColor);
-	UnitVariantSelectionWidgets::ApplyTextOnMetal(
-		M_TitleText, UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, TitleFontSize),
-		AbilitySlot.bHasTemplate ? Style.TextColor : Style.MutedTextColor);
-	M_TitleText->SetText(AbilitySlot.Title.ToUpper());
-	ApplyTierBadge(Style, AbilitySlot);
-	if (IsValid(RichTextStyle))
-	{
-		M_DescriptionText->SetTextStyleSet(RichTextStyle);
-	}
-	// Untagged text takes the screen's body font: the style set's monospace default made a kit overflow the panel.
-	M_DescriptionText->SetDefaultFont(UnitVariantSelectionWidgets::MakeFont(Style.BodyFont, DescriptionFontSize));
-	M_DescriptionText->SetDefaultColorAndOpacity(Style.DescriptionColor);
-	M_DescriptionText->SetDefaultShadowOffset(UnitVariantSelectionWidgets::TextShadowOffset);
-	M_DescriptionText->SetDefaultShadowColorAndOpacity(UnitVariantSelectionWidgets::TextShadowColor);
-	M_DescriptionText->SetText(AbilitySlot.Description);
-	M_DescriptionText->SetVisibility(AbilitySlot.Description.IsEmpty()
-		                                 ? ESlateVisibility::Collapsed
-		                                 : ESlateVisibility::HitTestInvisible);
-
-	UnitVariantSelectionWidgets::ApplyTextOnMetal(
-		M_PreviewHintText, UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, PreviewHintFontSize,
-		                                                         PreviewHintLetterSpacing), Style.AccentColor);
-	M_PreviewHintText->SetVisibility(bM_CanPreview ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-	M_PreviewHintText->SetRenderOpacity(PreviewHintIdleOpacity);
-	// Rows without a preview explain why the click does nothing; previewable rows say it with the lit PREVIEW label,
+	ApplyTexts(Style, RichTextStyle, AbilitySlot);
+	ApplyTierBadge(Style, Look, AbilitySlot);
+	ApplyPreviewHint(Style, Look);
+	// Rows without a preview explain why the click does nothing; previewable rows say it with the lit PREVIEW lamp,
 	// a tooltip would cover the description the player is reading.
 	if (not bM_CanPreview)
 	{
 		M_RowButton->SetToolTipText(NSLOCTEXT("CommanderSelection", "NoPreviewTooltip",
 		                                      "This ability has no preview yet."));
 	}
-	ApplyGlassWear(SlotIndex);
 }
 
 void UW_CommanderAbilityRow::ApplyIcon(const FCommanderSelectionAbilitySlot& AbilitySlot)
@@ -320,90 +230,90 @@ void UW_CommanderAbilityRow::ApplyIcon(const FCommanderSelectionAbilitySlot& Abi
 	M_MissingIconText->SetVisibility(bHasIcon ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
+void UW_CommanderAbilityRow::ApplyTexts(const FUnitVariantSelectionStyle& Style, UDataTable* RichTextStyle,
+                                        const FCommanderSelectionAbilitySlot& AbilitySlot)
+{
+	using namespace CommanderAbilityRowLayout;
+	using namespace UnitVariantSelectionWidgets;
+	ApplyTextOnMetal(M_MissingIconText, MakeFont(Style.HeadingFont, MissingIconFontSize), Style.MutedTextColor);
+	ApplyTextOnMetal(M_TitleText, MakeFont(Style.HeadingFont, TitleFontSize, TitleLetterSpacing),
+	                 AbilitySlot.bHasTemplate
+		                 ? FSlateColor(CommanderSelectionColors::AbilityTitle)
+		                 : Style.MutedTextColor);
+	M_TitleText->SetText(AbilitySlot.Title.ToUpper());
+	if (IsValid(RichTextStyle))
+	{
+		M_DescriptionText->SetTextStyleSet(RichTextStyle);
+	}
+	// Untagged text takes the screen's body font: the style set's monospace default made a kit overflow the panel.
+	M_DescriptionText->SetDefaultFont(MakeFont(Style.BodyFont, DescriptionFontSize));
+	M_DescriptionText->SetDefaultColorAndOpacity(FSlateColor(CommanderSelectionColors::AbilityDescription));
+	M_DescriptionText->SetDefaultShadowOffset(TextShadowOffset);
+	M_DescriptionText->SetDefaultShadowColorAndOpacity(TextShadowColor);
+	M_DescriptionText->SetText(AbilitySlot.Description);
+	M_DescriptionText->SetVisibility(AbilitySlot.Description.IsEmpty()
+		                                 ? ESlateVisibility::Collapsed
+		                                 : ESlateVisibility::HitTestInvisible);
+}
+
 void UW_CommanderAbilityRow::ApplyTierBadge(const FUnitVariantSelectionStyle& Style,
+                                            const FCommanderSelectionLook& Look,
                                             const FCommanderSelectionAbilitySlot& AbilitySlot)
 {
 	using namespace CommanderAbilityRowLayout;
 	const FText TierNumeral = AbilitySlot.bHasTemplate
 		                          ? CommanderSelectionData::GetTierNumeral(AbilitySlot.Tier)
 		                          : NSLOCTEXT("CommanderSelection", "TierPending", "?");
-	M_TierText->SetText(FText::Format(NSLOCTEXT("CommanderSelection", "TierBadge", "TIER {0}"), TierNumeral));
-	M_TierText->SetFont(UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, TierFontSize, TierLetterSpacing));
-	M_TierText->SetColorAndOpacity(CommanderSelectionData::GetTierBadgeTextColor());
-	M_TierBadge->SetBrushColor(CommanderSelectionData::GetTierBadgeColor(AbilitySlot.Tier, AbilitySlot.bHasTemplate));
+	M_TierText->SetText(TierNumeral);
+	UnitVariantSelectionWidgets::ApplyTextOnMetal(
+		M_TierText, UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, TierFontSize, TierLetterSpacing),
+		FSlateColor(CommanderSelectionColors::TierNumeral));
+	M_TierBadge->SetBrush(Look.GetTierTag(AbilitySlot.Tier, AbilitySlot.bHasTemplate));
 }
 
-void UW_CommanderAbilityRow::ApplyGlassWear(const int32 SlotIndex)
+void UW_CommanderAbilityRow::ApplyPreviewHint(const FUnitVariantSelectionStyle& Style,
+                                              const FCommanderSelectionLook& Look)
 {
-	using namespace CommanderAbilityRowGlass;
-	if (not IsValid(M_GlassMaterial))
-	{
-		return;
-	}
-	M_GlassMaterial->SetScalarParameterValue(ScratchSeedParameter, ScratchSeedBase + SlotIndex * ScratchSeedStep);
-	const float StreakOffset = StreakOffsetCentre + ((SlotIndex % 3) - 1) * StreakOffsetStep;
-	M_GlassMaterial->SetScalarParameterValue(StreakOffsetParameter, StreakOffset);
+	using namespace CommanderAbilityRowLayout;
+	M_PreviewLamp->SetBrush(Look.Lamp);
+	UnitVariantSelectionWidgets::ApplyTextOnMetal(
+		M_PreviewHintText, UnitVariantSelectionWidgets::MakeFont(Style.HeadingFont, PreviewHintFontSize,
+		                                                         PreviewHintLetterSpacing),
+		FSlateColor(CommanderSelectionColors::Cream));
+	M_PreviewHint->SetVisibility(bM_CanPreview ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	M_PreviewHint->SetRenderOpacity(PreviewHintIdleOpacity);
+	M_SentHintOpacity = PreviewHintIdleOpacity;
 }
 
-UMaterialInterface* UW_CommanderAbilityRow::GetGlassSourceMaterial() const
+bool UW_CommanderAbilityRow::GetHasWornPlate() const
 {
-	return IsValid(M_GlassMaterial) ? M_GlassMaterial->Parent.Get() : nullptr;
+	return IsValid(M_RowButton) && IsValid(M_RowButton->GetStyle().Normal.GetResourceObject());
 }
 
 void UW_CommanderAbilityRow::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
-	TickGlass(InDeltaTime);
+	TickHover(InDeltaTime);
 }
 
-void UW_CommanderAbilityRow::TickGlass(const float DeltaSeconds)
+void UW_CommanderAbilityRow::TickHover(const float DeltaSeconds)
 {
-	using namespace CommanderAbilityRowGlass;
-	if (not IsValid(M_GlassMaterial) || not IsValid(M_RowButton))
+	using namespace CommanderAbilityRowLayout;
+	if (not IsValid(M_RowButton) || not IsValid(M_PreviewHint))
 	{
 		return;
 	}
-	const bool bIsHovered = M_RowButton->IsHovered();
-	if (bIsHovered && not bM_WasHovered)
+	// The plate swaps to its lit state at once (button style); the lamp and label fade in after it.
+	const bool bIsLit = bM_CanPreview && M_RowButton->IsHovered();
+	const float FadeSeconds = bIsLit ? HoverInSeconds : HoverOutSeconds;
+	M_HoverRamp = FMath::FInterpConstantTo(M_HoverRamp, bIsLit ? 1.f : 0.f, DeltaSeconds, 1.f / FadeSeconds);
+	const float HintOpacity = FMath::Lerp(PreviewHintIdleOpacity, 1.f, FMath::SmoothStep(0.f, 1.f, M_HoverRamp));
+	if (FMath::IsNearlyEqual(HintOpacity, M_SentHintOpacity, MinOpacityChange))
 	{
-		// One light band across the pane per mouse enter.
-		M_SweepProgress = 0.f;
+		return;
 	}
-	bM_WasHovered = bIsHovered;
-	const float HoverSeconds = bIsHovered ? HoverInSeconds : HoverOutSeconds;
-	M_HoverRamp = FMath::FInterpConstantTo(M_HoverRamp, bIsHovered ? 1.f : 0.f, DeltaSeconds, 1.f / HoverSeconds);
-	M_SweepProgress = FMath::Min(1.f, M_SweepProgress + DeltaSeconds / SweepSeconds);
-	const bool bIsPressed = M_RowButton->IsPressed();
-	M_PressRamp = FMath::FInterpConstantTo(M_PressRamp, bIsPressed ? 1.f : 0.f, DeltaSeconds, 1.f / PressSeconds);
-
-	const float HoverStrength = bM_CanPreview ? 1.f : NoPreviewHoverStrength;
-	const float Hover = FMath::SmoothStep(0.f, 1.f, M_HoverRamp) * HoverStrength;
-	// Ease out: the band enters quickly and settles.
-	const float Sweep = 1.f - FMath::Square(1.f - M_SweepProgress);
-	if (not FMath::IsNearlyEqual(Hover, M_SentHover, MinParameterChange))
-	{
-		M_GlassMaterial->SetScalarParameterValue(HoverParameter, Hover);
-		M_GlassMaterial->SetScalarParameterValue(RimParameter, FMath::Lerp(IdleRimIntensity, HoverRimIntensity, Hover));
-		M_GlassMaterial->SetScalarParameterValue(StreakParameter,
-		                                         FMath::Lerp(IdleStreakIntensity, HoverStreakIntensity, Hover));
-		M_GlassMaterial->SetVectorParameterValue(TintParameter, FMath::Lerp(IdleEdgeTint, HoverEdgeTint, Hover));
-		M_SentHover = Hover;
-		if (IsValid(M_PreviewHintText))
-		{
-			M_PreviewHintText->SetRenderOpacity(FMath::Lerp(CommanderAbilityRowLayout::PreviewHintIdleOpacity, 1.f,
-			                                                Hover));
-		}
-	}
-	if (not FMath::IsNearlyEqual(Sweep, M_SentSweep, MinParameterChange))
-	{
-		M_GlassMaterial->SetScalarParameterValue(HoverSweepParameter, Sweep);
-		M_SentSweep = Sweep;
-	}
-	if (not FMath::IsNearlyEqual(M_PressRamp, M_SentPressed, MinParameterChange))
-	{
-		M_GlassMaterial->SetScalarParameterValue(PressedParameter, M_PressRamp);
-		M_SentPressed = M_PressRamp;
-	}
+	M_PreviewHint->SetRenderOpacity(HintOpacity);
+	M_SentHintOpacity = HintOpacity;
 }
 
 void UW_CommanderAbilityRow::OnRowClicked()
