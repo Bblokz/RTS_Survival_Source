@@ -18,6 +18,7 @@
 class ASovietCargoTrain;
 class ULevelSequence;
 class USoundBase;
+class USovietCounterattackHeavyWaveSettings;
 class UStaticMesh;
 class UW_MissionTimer;
 
@@ -459,6 +460,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Route", meta = (EditCondition = "bTrainUsesOwnRoute"))
 	TArray<FVector> TrainAttackRoute;
 
+	// > 0: every route gets one more point this far (cm) short of the HQ, on the line from the route's previous point,
+	// so groups gather in front of the base before they go in. 0 = straight from the last route point to the HQ.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Route", meta = (ClampMin = "0.0"))
+	float HQStagingDistance = 0.f;
+
 	// Last route point when the player has no HQ.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Route")
 	FVector FallbackHQLocation = FVector(1450.f, 300.f, 600.f);
@@ -529,4 +535,8 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	FSovietCounterattackBaseReinforcementSettings BaseReinforcements;
+
+	// Extra heavy tank group part way through the Survive countdown, with its own data asset; none = no heavy wave.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
+	TObjectPtr<USovietCounterattackHeavyWaveSettings> HeavyWave = nullptr;
 };

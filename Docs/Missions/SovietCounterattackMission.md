@@ -129,6 +129,37 @@ Packaging: the marker class (`BP_Hint_DigIn`), `LS_Intro_FirstWaveArrival` and t
 `DA_Intro_SovietCounterattack` itself (`set_counterattack_da_refs.py`), not as C++ defaults. A value equal to the class
 default is never written into the asset, so a cook would not have seen them.
 
+## Heavy wave (`HeavyWave`, `USovietCounterattackHeavyWaveSettings`, user 2026-11-26)
+
+`DA_Intro_SovietCounterattack.HeavyWave` = `DA_Intro_SovietCounterattackHeavyWave` (own data asset, made by
+`Source/Tools/IntroMission/counterattack/setup_heavy_wave.py`). Code: `SovietCounterattackHeavyWave.cpp`.
+
+- **When:** `SurviveTimeFraction` (0.5) of the Survive countdown (WaveCount x SecondsBetweenWaves of the difficulty),
+  timed from the first wave. On the intro asset that is 210 / 180 / 240 / 250 / 100 s for New to RTS / Normal / Hard /
+  Brutal / Ironman, on every difficulty the moment a regular wave also spawns at the centre.
+- **Where** (user 2026-11-27): `bUseOwnSpawnLocation` + `SpawnLocation` (21000, -1000): the middle of the east (+X)
+  edge, on `REAR_Road_EastFade` between the depot and station ridges, 3.2 km inside the edge blocker (inner face
+  x 24175; the escort row stands 9 m further out, still 2.2 km inside), navmesh checked, full path to the HQ. The group
+  faces the first route point (8400, -1500), the start of that road. (The counterattack's "centre" spawn is at
+  (15500, 23900), on the +Y edge under the rail line; without an own spot the group forms `DistanceBehindCentreSpawn`
+  behind it, which there points off the map.)
+- **Units** (exact classes, the regular variants, spawned for AI player 2): `HeavyTankClass` Rus_Vehicle_KV-1_L11 and
+  `PriorityTankClass` Rus_Vehicle_IS-1 in a front row with the IS-1 in the middle, `EscortSquad` Mosin squads in a row
+  behind. Counts per difficulty: New to RTS 1 KV-1, Normal 2, Hard 3, Brutal and Ironman 4; always 1 IS-1 and 4 Mosin
+  squads. The group attack-moves along the centre route like the other centre groups (division marker included) and
+  counts for the kill-remaining objective. The IS-1 gets its own minimap icon (`PriorityTankIcon`, EnemyBoss = skull),
+  attached to it until it dies; in the kill-remaining phase it keeps that icon instead of AttackTarget.
+- **Presentation:** waits while the arrival cinematic or an info takeover is open (at most
+  `MaxWaitForOtherCinematicSeconds`). A 4 s skippable shot (`LS_Intro_HeavyWave`, runtime camera ahead of the group,
+  pushing in on the IS-1) starts and both vehicle info takeovers are queued at once (`KV1_L11`, `IS1` rows of
+  `DT_VehicleInfoTakeovers`), so they open one after the other right after the shot (finished or skipped). The announcer
+  line `IntroMission_IS1Priority` (10.5 s, ElevenLabs take 3 of 3, whisper-checked: "Achtung, Kommandant! Zat IS-1
+  heavy tank is very dangerous and can seriously damage our panzers. Destroying it is our first priority!") plays once
+  both takeovers are closed: a takeover pauses the game, which would freeze a portrait line mid-word. With unit intel
+  switched off it plays right after the shot.
+- Tests: `SpawnHeavyWaveNow`, getters `GetHeavyWave*`; `heavy_wave_headless_test.py` (with
+  `BP_IntroTest_StartAtCounterattack`).
+
 ## Waves
 
 - **Size.** Wave n (from 1) rolls a random count in `[MinUnitsFirstWave, MaxUnitsFirstWave] + (n - 1) x UnitsAddedPerWave`.

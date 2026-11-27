@@ -20,6 +20,7 @@ class ATankMaster;
 class UMissionCinematicTakeOverSession;
 class UMovieSceneSequencePlayer;
 class USovietCounterattackSettings;
+class USovietCounterattackHeavyWaveSettings;
 class UW_MissionTimer;
 struct FSovietCounterattackDifficulty;
 
@@ -69,12 +70,74 @@ struct FSovietCounterattackGroundGroup
 	int32 GroupId = INDEX_NONE;
 	ESovietCounterattackSpawn Spawn = ESovietCounterattackSpawn::Center;
 	int32 WaveNumber = 0;
+	// The heavy wave's group: ordered by the mission's heavy-wave code once spawned, not by FinishGroundGroupIfDone.
+	bool bIsHeavyWave = false;
 
 	// One key per unit still spawning; each spawn resolves its key once (spawned or failed).
 	TSet<int32> PendingSpawnKeys;
 
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> Units;
+};
+
+/** What a heavy-wave unit slot holds; the front row is ordered so the priority tanks stand in the middle. */
+UENUM()
+enum class ESovietCounterattackHeavySlot : uint8
+{
+	HeavyTank,
+	PriorityTank,
+	Escort
+};
+
+/** Runtime state of the heavy wave (USovietCounterattackHeavyWaveSettings): spawn, cinematic, intel, line, icon. */
+USTRUCT()
+struct FSovietCounterattackHeavyWaveRuntime
+{
+	GENERATED_BODY()
+
+	// Seconds after the waves started at which the wave spawns; negative while not scheduled.
+	float SpawnDelaySeconds = -1.f;
+	bool bSpawned = false;
+	bool bGroupReady = false;
+	bool bVoiceLinePlayed = false;
+	// World time the presentation started waiting for another cinematic to end; negative while not waiting.
+	float WaitStartWorldSeconds = -1.f;
+	// EMissionCinematicTakeOverResult as int + 1; 0 while the shot has not ended (or never played).
+	int32 CinematicResult = 0;
+	bool bCinematicPlaying = false;
+	int32 QueuedInfoTakeovers = 0;
+	FName PriorityIconId = NAME_None;
+	FVector CameraStart = FVector::ZeroVector;
+	FVector CameraEnd = FVector::ZeroVector;
+	float CinematicStartWorldSeconds = 0.f;
+	bool bHidTimer = false;
+	ESlateVisibility TimerVisibility = ESlateVisibility::Visible;
+
+	// Slot kind per spawn index, and the unit that came out of each slot (null when it failed).
+	TArray<ESovietCounterattackHeavySlot> SlotKinds;
+
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> SlotUnits;
+
+	UPROPERTY()
+	TWeakObjectPtr<ATankMaster> PriorityTank;
+
+	UPROPERTY()
+	TWeakObjectPtr<ATankMaster> HeavyTank;
+
+	UPROPERTY()
+	TObjectPtr<UMissionCinematicTakeOverSession> Session = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<ACameraActor> Camera = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<ALevelSequenceActor> SequenceActor = nullptr;
+
+	FTimerHandle SpawnTimer;
+	FTimerHandle CameraTimer;
+	FTimerHandle PresentationTimer;
+	FTimerHandle IconTimer;
 };
 
 /** One Soviet unit marked on the minimap after the Survive timer ran out. */
@@ -179,6 +242,45 @@ public:
 
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Presentation")
 	bool GetBaseReinforcementsDropped() const { return bM_BaseReinforcementsDropped; }
+
+	// ---- Heavy wave (Settings->HeavyWave) ----
+	// Debug/tests: the heavy wave comes now (waves phase only, once).
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	void SpawnHeavyWaveNow();
+
+	// Seconds after the first wave at which the heavy wave comes; negative when it is not scheduled.
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	float GetHeavyWaveSpawnDelaySeconds() const { return M_HeavyWave.SpawnDelaySeconds; }
+
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	bool GetHasHeavyWaveSpawned() const { return M_HeavyWave.bSpawned; }
+
+	// The heavy wave's living units in slot order (front row left to right, then the escorts).
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	TArray<AActor*> GetHeavyWaveUnits() const;
+
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	ATankMaster* GetHeavyWavePriorityTank() const { return M_HeavyWave.PriorityTank.Get(); }
+
+	// Minimap icon on the priority tank; None once it died (or before it spawned).
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	FName GetHeavyWavePriorityIconId() const { return M_HeavyWave.PriorityIconId; }
+
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	bool GetIsHeavyWaveCinematicPlaying() const { return M_HeavyWave.bCinematicPlaying; }
+
+	// How the heavy-wave shot ended: EMissionCinematicTakeOverResult as int + 1; 0 while not ended or never played.
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	int32 GetHeavyWaveCinematicResult() const { return M_HeavyWave.CinematicResult; }
+
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	UMissionCinematicTakeOverSession* GetHeavyWaveCinematicSession() const { return M_HeavyWave.Session; }
+
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	int32 GetHeavyWaveQueuedInfoTakeovers() const { return M_HeavyWave.QueuedInfoTakeovers; }
+
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
+	bool GetHasHeavyWaveVoiceLinePlayed() const { return M_HeavyWave.bVoiceLinePlayed; }
 
 	// The first wave's arrival cinematic is over: it finished, was skipped, or never played (bWasShown false).
 	UFUNCTION(BlueprintImplementableEvent, Category = "Soviet Counterattack|Presentation")
@@ -298,7 +400,7 @@ private:
 	FVector GetHQLocation() const;
 	// The spawn's route points (AttackRoute, or TrainAttackRoute for the station), then the HQ, shifted by the spawn's
 	// offset and projected.
-	TArray<FVector> BuildRoute(const ESovietCounterattackSpawn Spawn) const;
+	TArray<FVector> BuildRoute(const ESovietCounterattackSpawn Spawn, const FVector& GroupLocation) const;
 	const TArray<FVector>& GetAttackRoutePoints(const ESovietCounterattackSpawn Spawn) const;
 	FVector2D GetRouteOffset(const ESovietCounterattackSpawn Spawn) const;
 	void RegisterSpawnedUnit(AActor* Unit);
@@ -473,4 +575,39 @@ private:
 	void Remaining_RefreshObjective(const int32 AliveCount);
 
 	void ClearRuntime(const bool bDestroyPendingActors);
+
+	// ----- Heavy wave (SovietCounterattackHeavyWave.cpp) -----
+	UPROPERTY()
+	FSovietCounterattackHeavyWaveRuntime M_HeavyWave;
+
+	const USovietCounterattackHeavyWaveSettings* HeavyWave_GetSettings() const;
+	// From OnPreparationOver: times the wave at SurviveTimeFraction of the Survive countdown.
+	void HeavyWave_Schedule();
+	void HeavyWave_Spawn();
+	/**
+	 * @brief Lays out the group behind the centre spawn: the front row with the priority tanks in the middle, the
+	 * escorts in a row behind.
+	 * @param OutLocations Ground spawn location per slot.
+	 * @param OutFacing Rotation every unit spawns with (towards its route).
+	 * @return Slot kinds in spawn order; empty when the settings give no units.
+	 */
+	TArray<ESovietCounterattackHeavySlot> HeavyWave_BuildSlots(TArray<FVector>& OutLocations, FRotator& OutFacing) const;
+	void HeavyWave_OnSlotSpawned(const int32 GroupId, const int32 SpawnKey, const int32 SlotIndex,
+	                             AActor* SpawnedActor);
+	// From FinishGroundGroupIfDone: orders the group in slot order, then starts the icon and the presentation.
+	void HeavyWave_OnGroupReady(const FSovietCounterattackGroundGroup& Group);
+	void HeavyWave_AddPriorityIcon();
+	void HeavyWave_PollPriorityIcon();
+	void HeavyWave_RemovePriorityIcon();
+	// Waits for another cinematic (the arrival) or an open takeover to end, then plays the shot and queues the intel.
+	void HeavyWave_TryStartPresentation();
+	bool HeavyWave_StartCinematic();
+	void HeavyWave_TickCamera();
+	UFUNCTION()
+	void HeavyWave_OnSessionCompleted(EMissionCinematicTakeOverResult Result);
+	void HeavyWave_ClearCinematic();
+	void HeavyWave_QueueInfoTakeovers();
+	// Plays the line once the shot is over and no info takeover is open or queued.
+	void HeavyWave_PollVoiceLine();
+	void HeavyWave_Clear();
 };

@@ -80,9 +80,22 @@ VEHICLES = [
         "ProductionYear": "1940",
         "Portrait": "T_Rus_HeavyTank_KV1_L11",
         "Class": VEHICLE_ROOT + "/Rus_Heavy/KV1/Rus_Vehicle_KV-1_L11.Rus_Vehicle_KV-1_L11_C",
-        "Description": "A slow heavy tank with thick armor on every side and a 76mm L-11 gun. Light and medium "
-                       "guns bounce off its front; bring your heaviest anti-tank weapons or work around to its "
-                       "rear.",
+        # User text 2026-11-26 (intro counterattack heavy wave), replacing the first write-up.
+        "Description": "The KV-1 heavy tank is by now a trusted design prioritized by the Director of Shield for "
+                       "cheap heavy armor support. Their engines have been upgraded to be more reliable and many "
+                       "variants of this capable heavy tank exist. The L11 gun is underwhelming though; with it "
+                       "barely being able to scratch medium tanks.",
+    },
+    {
+        # User text 2026-11-26 (intro counterattack heavy wave). No portrait picked yet: the training brush is used.
+        "Name": "IS1",
+        "DisplayName": "IS-1",
+        "ProductionYear": "1943",
+        "Portrait": "T_Rus_HeavyTank_IS1",
+        "Class": VEHICLE_ROOT + "/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-1.Rus_Vehicle_IS-1_C",
+        "Description": "This IS-1 is the smaller version of the more capable IS-2, the 85mm D-5T gun is very capable "
+                       "and can damage most heavy tanks at close range. Its armor can be tricky and difficult to "
+                       "penetrate even at point blank range; shoot the turret cheeks or flank it.",
     },
 ]
 

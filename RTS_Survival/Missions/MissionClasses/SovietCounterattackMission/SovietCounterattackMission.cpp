@@ -145,6 +145,7 @@ void USovietCounterattackMission::OnCleanUpMission()
 void USovietCounterattackMission::ClearRuntime(const bool bDestroyPendingActors)
 {
 	Arrival_Clear(false);
+	HeavyWave_Clear();
 	Intro_UnbindTakeover();
 	Intro_RemoveMarkers();
 	if (M_IntroStage != EIntroStage::NotStarted)
@@ -202,7 +203,10 @@ void USovietCounterattackMission::ClearRuntime(const bool bDestroyPendingActors)
 
 	for (const FSovietCounterattackRemainingUnit& Remaining : M_RemainingUnits)
 	{
-		RemoveCustomMiniMapIcon(Remaining.IconId);
+		if (not Remaining.IconId.IsNone())
+		{
+			RemoveCustomMiniMapIcon(Remaining.IconId);
+		}
 	}
 	M_RemainingUnits.Empty();
 	for (const FName& MarkerId : M_GroupMarkerIds)
@@ -369,6 +373,7 @@ void USovietCounterattackMission::OnPreparationOver()
 	}
 	World->GetTimerManager().SetTimer(M_SurviveEndTimer, this, &USovietCounterattackMission::OnSurviveTimerOver,
 	                                  static_cast<float>(M_WaveCount * M_SecondsBetweenWaves), false);
+	HeavyWave_Schedule();
 }
 
 void USovietCounterattackMission::SpawnNextWave()
@@ -567,7 +572,8 @@ const TArray<FVector>& USovietCounterattackMission::GetAttackRoutePoints(const E
 	return Settings->AttackRoute;
 }
 
-TArray<FVector> USovietCounterattackMission::BuildRoute(const ESovietCounterattackSpawn Spawn) const
+TArray<FVector> USovietCounterattackMission::BuildRoute(const ESovietCounterattackSpawn Spawn,
+                                                      const FVector& GroupLocation) const
 {
 	TArray<FVector> Route;
 	if (not IsValid(Settings))
@@ -576,7 +582,16 @@ TArray<FVector> USovietCounterattackMission::BuildRoute(const ESovietCounteratta
 	}
 	const FVector2D Offset = GetRouteOffset(Spawn);
 	TArray<FVector> Points = GetAttackRoutePoints(Spawn);
-	Points.Add(GetHQLocation());
+	const FVector HQLocation = GetHQLocation();
+	if (Settings->HQStagingDistance > 0.f)
+	{
+		const FVector Previous = Points.IsEmpty() ? GroupLocation : Points.Last();
+		if (FVector::Dist2D(Previous, HQLocation) > Settings->HQStagingDistance * 1.5f)
+		{
+			Points.Add(HQLocation - (HQLocation - Previous).GetSafeNormal2D() * Settings->HQStagingDistance);
+		}
+	}
+	Points.Add(HQLocation);
 	const AMissionManager* const MissionManager = GetMissionManagerChecked();
 	for (const FVector& Point : Points)
 	{
@@ -664,7 +679,7 @@ void USovietCounterattackMission::OrderGroup(const TArray<TWeakObjectPtr<AActor>
 	}
 	Centroid /= Actors.Num();
 	AEnemyController* const EnemyController = GetEnemyControllerChecked();
-	const TArray<FVector> Route = BuildRoute(Spawn);
+	const TArray<FVector> Route = BuildRoute(Spawn, Centroid);
 	if (not IsValid(EnemyController) || Route.IsEmpty())
 	{
 		return;
@@ -814,6 +829,11 @@ void USovietCounterattackMission::FinishGroundGroupIfDone(const int32 GroupId)
 	}
 	const FSovietCounterattackGroundGroup Group = M_GroundGroups[GroupIndex];
 	M_GroundGroups.RemoveAt(GroupIndex);
+	if (Group.bIsHeavyWave)
+	{
+		HeavyWave_OnGroupReady(Group);
+		return;
+	}
 	if (not Group.Units.IsEmpty())
 	{
 		OrderGroupAfterDelay(Group.Units, Group.Spawn, Group.WaveNumber);
@@ -1213,6 +1233,11 @@ void USovietCounterattackMission::Remaining_AddUnit(AActor* Unit)
 	}
 	FSovietCounterattackRemainingUnit& Remaining = M_RemainingUnits.AddDefaulted_GetRef();
 	Remaining.Unit = Unit;
+	// The heavy wave's priority tank keeps its own marker; it still counts as remaining.
+	if (Unit == M_HeavyWave.PriorityTank.Get() && not M_HeavyWave.PriorityIconId.IsNone())
+	{
+		return;
+	}
 	const FName IconId(*FString::Printf(TEXT("SovietCounterattackLeft_%u_%d"), GetUniqueID(),
 	                                    M_NextRemainingIconIndex++));
 	Remaining.IconId = AddCustomMiniMapIcon(IconId, Settings->RemainingUnitIcon, GetUnitLocation(Unit),
@@ -1238,7 +1263,10 @@ void USovietCounterattackMission::Remaining_Poll()
 			}
 			continue;
 		}
-		RemoveCustomMiniMapIcon(Remaining.IconId);
+		if (not Remaining.IconId.IsNone())
+		{
+			RemoveCustomMiniMapIcon(Remaining.IconId);
+		}
 		M_RemainingUnits.RemoveAt(Index);
 	}
 	const int32 Alive = M_RemainingUnits.Num();

@@ -782,7 +782,7 @@ per prefab:
 The rows are authored by `Source/Tools/InfoTakeover/author_info_takeovers.py`. Edit rows in the editor, or change the
 script and re-run it; it overwrites only its own rows.
 
-Rows so far: T26, BT7, BT7_4, T34_76, T34E, KV1_L11. Their portraits are `UnitIcons/Rus/T_Rus_*`, made with the unit
+Rows so far: T26, BT7, BT7_4, T34_76, T34E, KV1_L11, IS1 (IS1 and the new KV1_L11 text: user 2026-11-26, the IS-1 has no portrait yet). Their portraits are `UnitIcons/Rus/T_Rus_*`, made with the unit
 portrait tool (`Source/Tools/UnitPortraits`, list `rus_info_takeover.txt`).
 
 ## The squad library
