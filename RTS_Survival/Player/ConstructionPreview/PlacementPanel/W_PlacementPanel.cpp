@@ -8,11 +8,14 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
 #include "Components/Spacer.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInterface.h"
 #include "Styling/CoreStyle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -27,6 +30,15 @@ namespace PlacementPanelStyle
 		"Instances/MI9_Custom_ResourceCounter_32x32_u_n.MI9_Custom_ResourceCounter_32x32_u_n");
 	// The size the slice instances were made for (their MI9_<name>_<W>x<H> name).
 	const FVector2D PlateBrushSize(32.f, 32.f);
+	// A little Company of Heroes style wear over the plate, under the text: scuffed paint, chips and a few rust spots
+	// at the rim (Saved/PlacementPanelDesigns/panel_wear.py, strength 1.0, picked by the owner 2026-11-27).
+	const TCHAR* const WearTexturePath = TEXT("/Game/RTS_Survival/Textures/GameUI/PlacementPanel/"
+		"T_PlacementPanel_Wear.T_PlacementPanel_Wear");
+	// Pixels of the wear texture kept unstretched at each edge; Slate measures box margins in texture pixels.
+	constexpr float WearSlicePixels = 40.f;
+	const FVector2D WearTexturePixels(264.f, 232.f);
+	// The wear only decorates: a tiny desired size so it never makes the panel bigger than its content.
+	const FVector2D WearBrushDesiredSize(1.f, 1.f);
 
 	// Colours of the survival / variant menus (FSurvivalUiStyle) so the HUD panels read as one set.
 	const FLinearColor TextColor = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("ECE8DC")));
@@ -98,6 +110,26 @@ namespace PlacementPanelHelpers
 		Brush.DrawAs = ESlateBrushDrawType::Image;
 		Brush.Tiling = ESlateBrushTileType::Both;
 		Brush.Margin = FMargin(0.f);
+		return Brush;
+	}
+
+	FSlateBrush MakeWearBrush()
+	{
+		using namespace PlacementPanelStyle;
+		FSlateBrush Brush;
+		Brush.ImageSize = WearBrushDesiredSize;
+		Brush.DrawAs = ESlateBrushDrawType::Box;
+		Brush.Margin = FMargin(WearSlicePixels / WearTexturePixels.X, WearSlicePixels / WearTexturePixels.Y);
+		UTexture2D* const WearTexture = LoadObject<UTexture2D>(nullptr, WearTexturePath);
+		if (not IsValid(WearTexture))
+		{
+			RTSFunctionLibrary::ReportError(FString::Printf(
+				TEXT("The placement panel could not load its wear texture %s.\nAt function: MakeWearBrush"),
+				WearTexturePath));
+			Brush.DrawAs = ESlateBrushDrawType::NoDrawType;
+			return Brush;
+		}
+		Brush.SetResourceObject(WearTexture);
 		return Brush;
 	}
 
@@ -241,12 +273,24 @@ UVerticalBox* UW_PlacementPanel::BuildPlate()
 
 	UBorder* const Plate = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PlacementPlate"));
 	Plate->SetBrush(PlacementPanelHelpers::MakePlateBrush(PanelPlatePath));
-	Plate->SetPadding(PanelPadding);
+	Plate->SetPadding(FMargin(0.f));
 	Root->AddChild(Plate);
+
+	// The wear lies on the whole plate, under the text.
+	UOverlay* const PlateStack = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("PlacementPlateStack"));
+	Plate->SetContent(PlateStack);
+	UImage* const Wear = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("PlacementPlateWear"));
+	Wear->SetBrush(PlacementPanelHelpers::MakeWearBrush());
+	UOverlaySlot* const WearSlot = PlateStack->AddChildToOverlay(Wear);
+	WearSlot->SetHorizontalAlignment(HAlign_Fill);
+	WearSlot->SetVerticalAlignment(VAlign_Fill);
 
 	UVerticalBox* const Content = WidgetTree->ConstructWidget<UVerticalBox>(
 		UVerticalBox::StaticClass(), TEXT("PlacementContent"));
-	Plate->SetContent(Content);
+	UOverlaySlot* const ContentSlot = PlateStack->AddChildToOverlay(Content);
+	ContentSlot->SetPadding(PanelPadding);
+	ContentSlot->SetHorizontalAlignment(HAlign_Fill);
+	ContentSlot->SetVerticalAlignment(VAlign_Fill);
 	return Content;
 }
 

@@ -64,6 +64,12 @@ The panel never covers what is placed:
 - Colours: the `FSurvivalUiStyle` palette (text `ECE8DC`, muted `9FA09A`, accent `3FF0FF`, warning `E07A5F`,
   accept `8FD46B`), with the objective plates' dark groove between sections.
 - Text: Roboto (bold/regular) at whole-number sizes with a 1 px dark shadow (Docs/UI/Skins/ShippingReadyUI.md).
+- Wear: a light layer of Company of Heroes style damage lies over the plate and under the text: scuffed paint, a few
+  chips and small rust spots at the rim. It is `T_PlacementPanel_Wear`, from
+  `Saved/PlacementPanelDesigns/panel_wear.py` (strength 1.0, picked 2026-11-27), drawn as a 9-slice box that keeps
+  40 texture pixels at each edge. Slate measures box margins in texture pixels, not in the brush's `ImageSize`, so
+  the brush can keep a 1x1 desired size and never makes the panel bigger. A full steel-and-paper restyle (design A)
+  was tried on 2026-11-27 and rejected as too different from the rest of the HUD.
 
 ## Tests
 
