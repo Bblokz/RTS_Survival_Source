@@ -56,6 +56,9 @@ def run():
         ("hq -> shaft 7", ob.xy("hq"), ob.xy("branch_dest")),
         ("director -> exit", ob.xy("director"), ob.xy("convoy_exit")),
     ]
+    for f in ob.L()["features"]:
+        if f["raw"].get("ambush"):
+            tests.append(("hq -> " + f["id"], ob.xy("hq"), f["points"][0]))
     lines = []
     for name, a, b in tests:
         row = []

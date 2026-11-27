@@ -10,6 +10,7 @@ Gaps are left where the viaduct, the trestle and the two ford tracks meet the wa
 import json
 import math
 import os
+import random
 import sys
 
 import numpy as np
@@ -118,6 +119,44 @@ def main():
         fs[face] = split(*st, gaps[side])
         for seg in fs[face]:
             layout.crag_face(face, seg)
+    # polish r2 (critique r1 #4): break the conveyor-row look: scale and yaw jitter on the faces, a share of the lip
+    # pieces left out (gaps read as scree), small z jitter
+    rng = random.Random(1975)
+    kept = []
+    for i in layout.inst:
+        role = i.get("role")
+        if role == "lip" and rng.random() < 0.14:
+            continue
+        if role in ("face", "lip", "end"):
+            i["scale"] = round(i["scale"] * rng.uniform(0.86, 1.16), 3)
+            i["yaw"] = round(i["yaw"] + rng.uniform(-11.0, 11.0), 2)
+            i["z"] = round(i["z"] + rng.uniform(-25.0, 15.0), 1)
+        kept.append(i)
+    # polish r3: gaps of 10-16 m per wall where only the scree stays, and a quarter of the face pieces sunk 1.5-3 m
+    axis_pts = np.asarray(axis, float) / 100.0
+    axis_s = np.r_[0.0, np.cumsum(np.hypot(*np.diff(axis_pts, axis=0).T))]
+
+    def s_of_inst(i):
+        dd = np.hypot(axis_pts[:, 0] - i["x"] / 100.0, axis_pts[:, 1] - i["y"] / 100.0)
+        return float(axis_s[int(np.argmin(dd))])
+
+    span = (axis_s[0], axis_s[-1])
+    holes = {}
+    for face in ("gorge_ne", "gorge_sw"):
+        holes[face] = []
+        for _ in range(rng.randint(6, 10)):
+            c = rng.uniform(span[0] + 80.0, span[1] - 80.0)
+            holes[face].append((c - rng.uniform(5.0, 8.0), c + rng.uniform(5.0, 8.0)))
+    kept2 = []
+    for i in kept:
+        s_i = s_of_inst(i)
+        if i.get("role") in ("face", "lip", "end", "chunk") and any(a < s_i < b for a, b in holes[i["face"]]):
+            continue
+        if i.get("role") == "face" and rng.random() < 0.25:
+            i["z"] = round(i["z"] - rng.uniform(150.0, 300.0), 1)
+        kept2.append(i)
+    kept = kept2
+    layout.inst = kept
     counts, per_face = {}, {}
     for i in layout.inst:
         counts[i["piece"]] = counts.get(i["piece"], 0) + 1

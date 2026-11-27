@@ -372,6 +372,20 @@ Supply-convoy field map in the Ore Mountains; the owner picked concept **B "Viad
   need one.
 - **Owner step:** the map is **not yet in the world controller's `HandmadeFieldMaps`** (world controller Blueprint
   defaults, World Campaign|Operations).
+- **Polish rounds (2026-11-26/27, 3 rounds + adversarial Opus reviews, `MapDesigner/ConvoyMaps/POLISH_ROUNDS.md`):**
+  tools `Source/Tools/FieldMaps/ovk_polish.py` (all `OVK_P_` actors, folder `Polish/`), `ovk_shots.py` (same cameras
+  every round, HDR capture + tonemap), `ovk_before_after.py`; shots, critiques and `before_after*.png` in
+  `Saved/FieldMaps/OreViadukt/polish/`. Round 1: relief, wind-blown painter, POIs (T-34 wreck at the abutment, Pz III
+  in the rim woods, old roadblock, buried StuG/Wespe, mineral flora, ravens). Round 2: ~10k scatter stones + tufts,
+  rock clusters, depot yard, exit crag, trestle track, neutral decals only (CliffStone/face decals look square on the
+  ground). Round 3: map-local `MI_OVK_Cliff` / `MI_OVK_Water` / `MI_OVK_DeckConcrete` in the map's data folder, cliff
+  gaps + sunk faces, rock behind the lip, heap +8 m, river boulders, rim woods 481 trees, depot pad. Final: cliff dust
+  down, ford wet band + staggered caps, depot two-track, start footpath, the wreck Blueprints' own crater decals hidden
+  on these two instances (they render as hard rectangles here). Rejected: a continuous river (a lower ford bed made the
+  deep channel walkable). Nav unchanged after every round.
+- **Open after polish:** straight gorge and the NE wall still reads as one row; stone scatter is even (no slab
+  clusters); the heap is a dome; the depot's Soviet fuel tanks read purple and the drums blue; two logs stand on end
+  (BP_Cover_Log on slopes); the player-start and strength-slot quads in the editor shots are editor-only (hidden in game).
 
 ## 5h. Second field map: Field_BerlinKanal (2026-11-25)
 
@@ -429,3 +443,242 @@ Supply-convoy field map in ruined Berlin; the owner picked concept **B "Kanalufe
 - **Field battles:** no `UEnemyItemSiteProfiles` yet (same as Wismut and Field_OreViadukt).
 - **Owner step:** add the map to the world controller's `HandmadeFieldMaps` (world controller Blueprint defaults,
   World Campaign|Operations).
+
+### Polish rounds (2026-11-26/27, per `MapDesigner/ConvoyMaps/POLISH_ROUNDS.md`; uncommitted)
+
+Three rounds with an adversarial Opus (high) review after each, then a final quick-fix pass. Everything is under
+`Saved/FieldMaps/BerlinKanal/polish/`:
+- shots `r0`, `r1`, `r1b` (r1 re-shot with the full renderer), `r2`, `r3`, `final`;
+- reviews `critique_r1..r3.md`;
+- runners `apply_r1..r3.py`, `apply_final.py`;
+- `berlin_kanal_polish_before_after.png`.
+
+**Tools:**
+- `bku_polish_gen.py <round>` writes the decal/POI data `BKU_polish_r<N>.json`. It fails the round if any named scene
+  places fewer pieces than its minimum.
+- `bku_polish.py` (`apply(rnd)`) spawns the data, plus Ger_Berlin post/sun via `step_post`.
+- `bku_shots.py` takes the far views and the `g_` set (50 m arm, as the game camera). The top view is an EXR scene
+  capture, converted by `bku_tonemap.py`.
+- `bku_contact_sheet.py` builds the before/after sheet.
+
+**Look:** Ger_Berlin's light and post (sun 3.4, smoke-pall light function, 70 m shadow distance, exposure 0.7-1.0,
+saturation 0.86, no fog). Real shadows only show inside 70 m, which is why the `g_` set exists.
+
+**Round 1:** about 1,500 decals (Ger_Berlin rubble atlas, cracks, craters, puddles) and 220 props. Quay coping. The
+review found the props unreadable from the RTS camera and that the coping and deck edits had made the canal worse.
+
+**Round 2:**
+- Block plateaus, a 30 cm road sink, shelling lines and a smoothed Truemmerberg.
+- Ruin plots and a warehouse court.
+- Rubble fans at the ruin feet, furniture debris, road-edge poles, ruts, puddles.
+- Named POIs with the minimum gate.
+- Layers repainted: cobble road with gutters, ash yards, scrub.
+
+**Round 3:**
+- Deeper craters; berg crown.
+- Tram depot (fenced yard, rails, sheds, wrecks); quay Flak 88 nest (abandoned gun); battery ring.
+- Bridgeheads (Soviet U-nests, hedgehogs, a car pile-up); lock hedgehogs.
+- Ruts across the road bridge; Ger_Berlin smoulder and smoke-pall FX.
+- Darker one-piece bridge deck; quay walls re-seated; water lightened.
+
+**Final pass (critique_r3 quick fixes):**
+- Depot flattened (kept out of the block plateaus), rails stop 3 m short of the firewalls, vehicles parallel to the
+  fence, fences with one gate per side, shed facades.
+- Canal water about 2x lighter with the material's own contact foam off (the north-wall "foam" ribbon).
+- Bridge deck in 4 strips, each over its own span.
+- Quay nest pieces pushed clear of the gun's bounds.
+- Two closed battery pits held 6.5 m clear of the branch road.
+- South-bridgehead heaps, debris bed and a half-house.
+- Rubble heaps at the lock mouth.
+- Feathered road edge, broken gutter, cobble branch road with its own gutter, main-road paint to the map edges,
+  ballast under the sidings.
+- Yard barrels off the carriageway.
+- New cameras on slot_2, battery_dest, amb_bend, amb_bridgehead and amb_weir.
+
+**Checks after the final pass:**
+- Drive path main 911 m over the road bridge (11 points on it), branch 272 m, route problems none.
+- Every agent reaches all ambush spots, the battery and the director.
+- Lock with the tank filters: tanks detour 303-308 m, Character crosses in 42 m.
+- director -> exit is PARTIAL for every agent (Recast search budget; the split legs are complete, unchanged since the
+  build).
+
+**Left open (owner):**
+- The depot is 75-116 m from the HQ: relabel the start, or accept it outside the 60 m radius.
+- Should the battery's ammo bunker be a real pit mesh (Flak 88 bunker)? The battery pits still read untidy.
+- Steeper street shoulders; the crater on the freight line.
+- Warehouse court rework and the exit-bend block remix.
+- Coping texture.
+- The rail bridge stays a dam; the lock has no gates.
+- The NW/SW quadrants are open field against Ger_Berlin's continuous grid.
+- The map edge and horizon skirt were never shot.
+- `POI_BridgeN_Sandbags_-1_0` sits 8.7 m from the branch centre (the drive path still passes).
+
+## 5i. Third field map: Field_DesertFelsentor (2026-11-26)
+
+Supply-convoy field map in the orange desert. The owner picked concept **C "Felsentor"** from three
+(`MapDesigner/ConvoyMaps/Desert/README.md`, contact sheet `desert_convoy_ABC.png`). It was worked out in
+`MapDesigner/ConvoyMaps/Desert/MapC/MapC_Design.md`, and the owner then asked for it to be built.
+
+### Map and sources
+
+- **Map:** `/Game/RTS_Survival/Maps/Campaign/EnemyMapObjects/Field_DesertFelsentor`, copied from `ToCopy/RTS_ToCopyMap`.
+  - 700 x 700 m play area.
+  - Landscape 14 x 14 components (882 m) on Ger_FirstMission's `MI_RTS_Landscape_DesertPaintable`, with six layers:
+    Sand, DesertGravel, DesertRockDark, ScorchSandyStone, Weedy, ScorchConcrete.
+  - Data asset in the folder named like the map: `Field_DesertFelsentor/DA_Convoy_Field_DesertFelsentor`.
+- **Design source:** `MapDesigner/ConvoyMaps/Desert/MapC/convoy_desert_C_final.layout.json` (`gen_mapc.py`).
+  - Timings and checks come from `convoy_timing.py` and `mapc_checks.py`.
+  - The terrain comes from `mapc_terrain_gen.py`, written to `Saved/FieldMaps/DesertFelsentor/terrain`, with the
+    nav-slope checks in `check.txt`.
+- **Build tools** in `Source/Tools/FieldMaps/`:
+  - `dfs_dress_gen.py`: the dressing list.
+  - `dfs_map_build.py`: the editor steps. Like `ovk_`/`bku_map_build` it reuses `wismut_map_build`.
+  - `dfs_nav_check.py`: queries each nav agent with the project's `RTS_NavFilter_*Tanks` filters.
+  - `dfs_editor_server.py` + `dfs_cmd.py`: the command folder `Saved/FieldMaps/cmd_dfs`.
+  - Requests are in `Saved/FieldMaps/DesertFelsentor/r0..r6`.
+
+### Terrain
+
+- The Felsriegel ridge crosses the map W-E: 12 m, 50 deg faces, and a jagged 16 m crest that is never walkable.
+- Three gaps cut it to 0 m:
+  - the **Felsentor canyon**, 24 m, the road;
+  - the **east pass**, 14 m;
+  - the **goat slot**, 7 m. `BP_NavBlocker_VolumeBlockTanks` makes it infantry only.
+- The **Adlerhorst** is a 12 m pad set 4 m below the crest, reached only by a 12% ramp from the south.
+- Other ground: dunes north, a dry-lake salt pan SW, a dead oasis SE, and a gravel start flat.
+- The road band is levelled for 13 m either side (max 0.9 deg).
+
+### Dressing
+
+- **Main road:** `BP_RoadSpline` with Ger_FirstMission's `SM_Road_2_Spline` and `MI_ScorchRunWay_Center_HeavySandStorm`.
+  The asphalt is 10 m wide; the gravel shoulders make up the 16 m road.
+  - 34 points, every 35 m.
+  - No collision: units drive on the landscape.
+- **Tracks:** three two-track paths.
+- **Rock instances:** 436 desert rock kit instances, with no collision, on the crest, the faces and the cut linings.
+- **Blueprint actors:** 275 in all.
+  - 68 destructible cover rocks: the pass-mouth rock garden, scree and outcrops.
+  - Ambush cover: rocks and sandbags.
+  - 150 `BP_Desert_Dest_Cactus`, plus oasis bushes.
+  - 6 buried-armour and Zil wrecks.
+  - The checkpoint: the Ore weighbridge kit and `BP_SandedHouse_Wehe`.
+  - The oasis ruins: Kakteenhaus and Mauergarten.
+  - The yard props.
+  - The radio hut `BP_OreRadio_Funkbude` (owner 2) on the Adlerhorst.
+- **Light:** Ger_FirstMission's sun (6, 5500 K, its rotation) with the daylight sky light the other field maps use.
+  FirstMission's own dim sunset sky light rendered near black in editor captures.
+
+### Convoy
+
+- **Route:** `DFS_Convoy_Route`, RouteId `DFS_Convoy`.
+  - 46 route points, from 15 m inside the N edge to 2 m inside the S edge, with the canyon's ends and centre forced.
+  - Start On Begin Play off, Repeat Once, owner 2.
+  - **FirstConvoyDelay 70 s.**
+  - **Stop:** 40 s at the checkpoint weighbridge.
+  - **Ambush zones:** three (east pass mouth, canyon, checkpoint). The radio post is the Adlerhorst hut.
+  - **Hunters:** one Mosin squad per truck dismounts 75 m before the canyon. They walk through the canyon and past the
+    Adlerhorst ramp foot to `DFS_Marker_HQ`.
+  - **No branch.**
+- **Definition:** `DA_Convoy_VehicleParts` unchanged: Zil ammo trucks calibrated at 1372 cm/s, so the pace is
+  **686 cm/s**.
+- **Director:** `DFS_Site_Director` at the enemy start next to the N entry.
+  - `ArmySettings.ConvoyRoute` = the route.
+  - TestContext = division operation, SovietSupplyConvoy, 6 trucks.
+- **Five strength slots:**
+  - MG bunker at the canyon's north mouth [Bunkers];
+  - Bofors on the Adlerhorst [AA];
+  - dome-bunker garrison at the checkpoint [strength 50 %];
+  - light AT minefield at the south mouth [Minefields];
+  - ZiS bunker at the exit [strength 25 %].
+- `UDestroyEnemyItemSiteMission` is in the mission manager.
+
+### Checked in the build editor (2026-11-26)
+
+- The route's drive path is reached: 1144 m for 1146 m of control points, 8 path points in the canyon.
+- Every nav agent reaches all five ambush spots from the HQ: 103-273 m.
+- Every agent also reaches the director (499-509 m) and the exit (246 m).
+- The canyon and the east pass are 84 m across for every agent.
+- The goat slot is crossable by Character only. Every tank filter's query comes back partial there.
+- The heavy-tank navmesh stops about 5 m short of the edge blockers, so the route start sits 15 m inside the N edge.
+- A reload of the saved map confirmed the route, stop, hunters, radio post, director route + TestContext, slots,
+  mission, landscape and dressing. 29 MB, navmesh rebuilt before the save.
+
+### Not run, not seen
+
+- A play test (owner tests).
+- A usable render. The editor captures came out near black: first with the FirstMission sky light, then not retaken
+  after the sky-light change, because a second editor filled VRAM. The look in the editor and in `-game` is
+  unverified, including the landscape SRV cap.
+- Flank escorts in the 24 m canyon (9 m off the centre line) are a play-test item.
+- Hunters spawn from enemy wave supply (default 20).
+
+### Not possible without code or Blueprint
+
+The route has no per-difficulty switch for hunters, so "no hunters on NewToRTS" is not set. Hunters run on every
+difficulty.
+
+### Owner steps
+
+- Add the map to the world controller's `HandmadeFieldMaps`.
+- Commit.
+
+### Polish rounds (2026-11-27)
+
+The owner asked for three polish rounds, each followed by an adversarial Opus review
+(`MapDesigner/ConvoyMaps/POLISH_ROUNDS.md`).
+
+- **Where the files are:** `Saved/FieldMaps/DesertFelsentor/polish/`. Each round's shots are in `r0` (before), `r1`,
+  `r2`, `r3` and `final`. The critiques are `critique_r1..r3.md`, with round 3's changes and rejections in
+  `changes_r3.md`. The before/after sheet is `Field_DesertFelsentor_before_after.png`.
+- **Review grades:** 3/10 after round 1, 5/10 after round 2, 6/10 after round 3, then quick fixes.
+- **Captures:** shots are HDR editor captures (`SCS_FINAL_COLOR_HDR` to EXR), tonemapped by `dfs_tonemap.py` with
+  geometric-mean exposure and -0.5 EV. Plain editor captures have no eye adaptation and came out near black.
+- **Light:** Ger_FirstMission's sun and its sunset sky light (0.4), with no height fog.
+
+What changed:
+
+- **Road**
+  - Dual carriageway of two `SM_Road_2_Spline` ribbons, no collision.
+  - Points every 20 m, the measured mesh length.
+  - Lane offset 6.5 m on the flats (a 3 m sand median) and 4.5 m in the canyon.
+  - The terrain has a graded road bed: one long-wave profile, flat across ±13.5 m, blended out to 23 m, never on the
+    ridge walls.
+  - The gravel GroundPath band is gone. It hid the asphalt.
+- **Ridge**
+  - Rock-kit instances 35% smaller, in three sizes.
+  - Per-map tint `Field_DesertFelsentor/MI_DFS_DesertRock_Ridge`: the RockTint, DustColor and GroundColor of
+    `MI_DesertRock` pulled redder and darker. Only the ridge instances use it.
+  - The canyon has a rock-free strip along the kerbs.
+  - Asymmetric anchor blocks and scree at the gap mouths, kept 17 m+ off the road.
+  - The gap walls are painted DesertRockDark.
+- **Lake:** a 1.9 m rim step, a dark damp band, a plain-sand bed, a sunk Zil, and dead trees at the shoreline.
+- **Checkpoint**
+  - The half-timbered house and the grid ground are gone.
+  - The boom is lowered across the far carriageway, with no collision and no nav effect.
+  - A two-sided gravel yard with tyre-track decals.
+  - `Camonet_2`, containers and sandbags.
+  - One continuous wire line.
+- **POIs and dressing**
+  - Burnt T-34s and an IS-3 at the lake shore, a T-34 and a KV as landmarks, tilted wrecks.
+  - A pole line on the north leg.
+  - A continuous pipeline chain (`RusPipes2` run along its local -Y, one break) with a barrel and container source.
+  - 7 cactus groves, oasis tree clumps, crater decals.
+  - A Zil wreck at the east pass.
+  - 16 Brushify horizon mountains.
+- **Terrain:** swells, wind streaks, macro gravel, soft outcrop flanks, a ridge-foot talus apron.
+- **Nav after every round:** unchanged. All agents reach every ambush spot. The goat slot is infantry only. The drive
+  path is 1144 m.
+
+Still open:
+
+- **The dry lake still does not read from above.** The bed measures the same as the flats. No DesertPaintable layer
+  is paler than Sand. A pale or salt layer or decal would need an owner or material decision.
+- **The column drives the sand median, not a carriageway,** so the boom is beside its lane. Moving the route onto the
+  outbound carriageway is the owner's call: it changes route data and needs a canyon nav run.
+- **The road ends just past the borders.** The ends are visible only from low cameras. An 80 m extension sank under
+  the edge dunes, which needs a terrain corridor.
+- **Terrain at the canyon south mouth** laps over the west ribbon's outer edge.
+- **Gap walls** still show stretched texture between the rocks.
+- **Buried-armour domes** keep their own ripple direction; they are part of the Blueprint.
+- **Road asphalt** is soft and warm in the captures. A PIE or `-game` capture is needed to tell whether that is
+  texture streaming.

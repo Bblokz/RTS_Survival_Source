@@ -223,6 +223,22 @@ def on_dam(x, y, pad=0.0):
 
 
 # ======================================================================================================== base
+def step_reimport_terrain(heights=False):
+    """Write the generator's layer weights (and optionally its heights) into the existing landscape: the polish rounds
+    re-blend the paint without rebuilding the map. Whole grid, every layer (weights sum to 255)."""
+    W.require_map()
+    land = [a for a in W.all_actors() if isinstance(a, unreal.Landscape)][0]
+    info = unreal.RTSShortsLandscapeLibrary.get_landscape_grid_info(land).split()
+    x0, y0, x1, y1 = [int(v) for v in info[:4]]
+    names = list(L()["layers"])
+    infos = [unreal.load_asset(W.LAYER_INFOS[n]) for n in names]
+    files = [L()["files"]["layers"][n] for n in names]
+    ok = unreal.RTSShortsLandscapeLibrary.import_landscape_region(land, x0, y0, x1, y1,
+                                                                 L()["files"]["height"] if heights else "", infos, files)
+    log("reimport terrain grid %s heights=%s ok=%s" % (info, heights, ok))
+    return ok
+
+
 def step_lighting():
     """Ger_Berlin's ash-grey overcast daylight (berlin_map_build.step_lighting): no engine height fog."""
     W.require_map()
@@ -232,8 +248,9 @@ def step_lighting():
         if name == "DirectionalLight":
             comp = actor.light_component
             comp.set_intensity(3.4)
-            comp.set_light_color(unreal.LinearColor(0.93, 0.95, 1.0, 1.0))
+            comp.set_light_color(unreal.LinearColor(0.97, 0.976, 1.0, 1.0))
             comp.set_editor_property("atmosphere_sun_light", True)
+            comp.set_editor_property("cast_shadows", True)
             actor.set_actor_rotation(unreal.Rotator(0.0, -48.0, -120.0), False)
             report.append("sun")
         elif name == "SkyLight":
@@ -254,7 +271,11 @@ def step_lighting():
             settings.set_editor_property("white_temp", 6900.0)
             actor.set_editor_property("settings", settings)
             report.append("post")
-    if not [a for a in W.all_actors() if a.get_class().get_name() == "SkyAtmosphere"]:
+    # polish r1/r2: Ger_Berlin has no sky atmosphere; its sun light function, exposure clamp and grade (probe)
+    import bku_polish
+    importlib.reload(bku_polish)
+    bku_polish.step_post()
+    if False:
         sky = actors_sub().spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0.0, 0.0, 0.0))
         sky.set_actor_label("SkyAtmosphere")
         report.append("sky atmosphere added")
@@ -272,6 +293,61 @@ def step_base():
 
 
 # ======================================================================================================== canal
+def local_concrete(name, darken):
+    """Map-local child of MI_Berlin_Ruin_Concrete (owner rule: per-map assets in the map's folder), darker so the quay
+    coping and the bridge deck are not the brightest things on screen (critique_r1 #2, #3)."""
+    path = DATA + name
+    mel = unreal.MaterialEditingLibrary
+    mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+    if mi is None:
+        mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, DATA.rstrip("/"), unreal.MaterialInstanceConstant,
+                                                                    unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, unreal.load_asset(RUIN_KIT + "MI_Berlin_Ruin_Concrete"))
+    mel.set_material_instance_vector_parameter_value(mi, "Paint Color", unreal.LinearColor(0.2 * darken, 0.195 * darken,
+                                                                                           0.18 * darken, 1.0))
+    mel.set_material_instance_vector_parameter_value(mi, "Bare Concrete", unreal.LinearColor(0.33 * darken, 0.33 * darken,
+                                                                                             0.31 * darken, 1.0))
+    mel.update_material_instance(mi)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi, False)
+    return mi
+
+
+def local_water():
+    """Map-local child of MI_Water_Shore: a murky 1945 canal, darker and grey-green, less foam and specular
+    (critique_r1 #12). Vector colour parameters are darkened and pulled toward grey-green; foam/specular scalars halved."""
+    name = "MI_BKU_CanalWater"
+    path = DATA + name
+    mel = unreal.MaterialEditingLibrary
+    mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+    if mi is None:
+        mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, DATA.rstrip("/"), unreal.MaterialInstanceConstant,
+                                                                    unreal.MaterialInstanceConstantFactoryNew())
+    parent = unreal.load_asset(WATER_MI)
+    mel.set_material_instance_parent(mi, parent)
+    changed = []
+    for pname in mel.get_vector_parameter_names(parent):
+        n = str(pname)
+        if any(k in n.lower() for k in ("color", "colour", "albedo", "deep", "shallow", "tint")):
+            v = mel.get_material_instance_vector_parameter_value(parent, pname)
+            g = (v.r + v.g + v.b) / 3.0
+            nv = unreal.LinearColor(min(1.0, (0.55 * v.r + 0.45 * g) * 2.0), min(1.0, (0.55 * v.g + 0.45 * g) * 2.2),
+                                    min(1.0, (0.55 * v.b + 0.45 * g) * 1.85), v.a)
+            mel.set_material_instance_vector_parameter_value(mi, pname, nv)
+            changed.append(n)
+    for pname in mel.get_scalar_parameter_names(parent):
+        n = str(pname)
+        if any(k in n.lower() for k in ("foam", "specular", "spec")):
+            v = mel.get_material_instance_scalar_parameter_value(parent, pname)
+            # critique_r3 #4: the north "foam" ribbon is the material's own contact foam against the wall face
+            mel.set_material_instance_scalar_parameter_value(mi, pname, 0.0 if "foam" in n.lower() else v * 0.5)
+            changed.append(n)
+    mel.update_material_instance(mi)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi, False)
+    log("canal water MI: changed %s; vectors %s; scalars %s" % (changed, [str(x) for x in mel.get_vector_parameter_names(parent)],
+                                                              [str(x) for x in mel.get_scalar_parameter_names(parent)]))
+    return path
+
+
 def _edge_runs(offset):
     """Points along the canal axis offset to one bank (cm), cut where a dam crosses; returns lists of points."""
     axis = [tuple(p) for p in L()["canal"]["axis"]]
@@ -286,7 +362,7 @@ def _edge_runs(offset):
         nx, ny = ty / n, -tx / n
         p = (a[0] + nx * offset, a[1] + ny * offset)
         inside = abs(p[0]) < lim and abs(p[1]) < lim
-        if inside and not on_dam(p[0], p[1], pad=60.0):
+        if inside and not on_dam(p[0], p[1], pad=10.0):
             cur.append(p)
         elif cur:
             runs.append(cur)
@@ -308,33 +384,65 @@ def step_canal():
     lim = L()["landscape"]["size_x"] / 2.0 - 300.0
     total = polyline_s(axis)[-1]
     planes, s = 0, 0.0
+    water_mi = local_water()
     while s < total:
-        a, b = point_at(axis, s), point_at(axis, min(total, s + 2500.0))
-        s += 2500.0
+        a, b = point_at(axis, s), point_at(axis, min(total, s + 800.0))
+        s += 800.0
         cx, cy = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
         if abs(cx) > lim or abs(cy) > lim:
             continue
         seg = math.hypot(b[0] - a[0], b[1] - a[1])
         yaw = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
         spawn_mesh("/Engine/BasicShapes/Plane", "Canal_Water_%02d" % planes, cx, cy, c["water_z"], yaw, "Canal",
-                   collision=False, scale=((seg + 200.0) / 100.0, (2 * c["half_cm"] + 40.0) / 100.0, 1.0),
-                   material=WATER_MI)
+                   collision=False, scale=((seg + 120.0) / 100.0, (2 * c["half_cm"] + 340.0) / 100.0, 1.0),
+                   material=water_mi)
         planes += 1
-    # quay walls: DBK_Concete_Wall_Full (300 along X, 20 deep, 300 high), top 15 cm above the bank
+    # quay walls: DBK_Concete_Wall_Full (300 along X, local Y -20..0, 300 high), thickened to 160 cm so the block
+    # covers the whole steep landscape face (12 m .. 10.6 m off the axis) and its top is the quay coping, 15 cm proud
     wall = kit_mesh("DBK_Concete_Wall_Full")
-    walls = []
+    walls, caps = [], []
+    outer, thick = c["half_cm"] + 10.0, 160.0
     for side in (-1, 1):
-        for run in _edge_runs(side * (c["half_cm"] + 10.0)):
+        for run in _edge_runs(side * outer):
             s_run = polyline_s(run)
             k = 0.0
-            while k + 300.0 <= s_run[-1]:
-                a, b = point_at(run, k), point_at(run, k + 300.0)
+            while k < s_run[-1] - 20.0:
+                seg = min(300.0, s_run[-1] - k)
+                a, b = point_at(run, k), point_at(run, k + seg)
                 yaw = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
-                walls.append(unreal.Transform(unreal.Vector(a[0], a[1], 15.0 - 300.0), unreal.Rotator(0.0, 0.0, yaw),
-                                              unreal.Vector(1.0, 1.0, 1.0)))
-                k += 298.0
-    instance_actor(PREFIX + "Canal_QuayWalls", FOLDER + "Canal", wall, walls,
-                   material=unreal.load_asset(RUIN_KIT + "MI_Berlin_Ruin_Concrete"))
+                ny = (-math.sin(math.radians(yaw)), math.cos(math.radians(yaw)))     # local +Y in the world
+                # the body spans local Y -thick..0 from its origin: of the two possible origins (on the outer edge or
+                # thick inward) keep the one whose body centre sits closest to 11.3 m off the axis, i.e. over the
+                # steep face, never on the bank
+                mid = (a[0] + (b[0] - a[0]) * 0.5, a[1] + (b[1] - a[1]) * 0.5)
+                best = None
+                for cand in ((mid[0], mid[1]), (mid[0] + ny[0] * thick, mid[1] + ny[1] * thick),
+                             (mid[0] - ny[0] * thick, mid[1] - ny[1] * thick)):
+                    centre = (cand[0] - ny[0] * thick / 2.0, cand[1] - ny[1] * thick / 2.0)
+                    err = abs(W.dist_polyline(centre[0], centre[1], axis) - (outer - thick / 2.0))
+                    if best is None or err < best[0]:
+                        best = (err, cand)
+                shift = (best[1][0] - mid[0], best[1][1] - mid[1])
+                ox, oy = a[0] + shift[0], a[1] + shift[1]
+                walls.append(unreal.Transform(unreal.Vector(ox, oy, 12.0 - 300.0), unreal.Rotator(0.0, 0.0, yaw),
+                                              unreal.Vector(seg / 300.0, thick / 20.0, 1.0)))
+                # coping: unscaled 20 cm rows of the Wall_Top piece (real texel density, a kerb edge), 18 cm high
+                for row in range(int(thick / 20.0)):
+                    cx_, cy_ = ox - ny[0] * 20.0 * row, oy - ny[1] * 20.0 * row
+                    if row % 2:
+                        # turned 180 deg about its own strip: origin moves to the far end and one row inward
+                        tx_, ty_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+                        cx_, cy_ = cx_ + tx_ * seg - ny[0] * 20.0, cy_ + ty_ * seg - ny[1] * 20.0
+                        caps.append(unreal.Transform(unreal.Vector(cx_, cy_, 0.0), unreal.Rotator(0.0, 0.0, yaw + 180.0),
+                                                     unreal.Vector(seg / 300.0, 1.0, 0.3)))
+                    else:
+                        caps.append(unreal.Transform(unreal.Vector(cx_, cy_, 0.0), unreal.Rotator(0.0, 0.0, yaw),
+                                                     unreal.Vector(seg / 300.0, 1.0, 0.3)))
+                k += seg - 2.0
+    quay_mi = local_concrete("MI_BKU_QuayConcrete", 0.5)
+    instance_actor(PREFIX + "Canal_QuayWalls", FOLDER + "Canal", wall, walls, material=quay_mi)
+    instance_actor(PREFIX + "Canal_QuayCoping", FOLDER + "Canal", kit_mesh("DBK_Concrete_Wall_Top"), caps,
+                   material=quay_mi)
     # crossings
     floor = kit_mesh("DBK_Concete_Floor_Full")
     top = kit_mesh("DBK_Concrete_Wall_Top")
@@ -385,7 +493,34 @@ def step_canal():
                 face_t.append(unreal.Transform(unreal.Vector(px, py, -300.0), unreal.Rotator(0.0, 0.0, yaw),
                                                unreal.Vector(1.0, 1.0, 1.0)))
                 lx += 298.0
-    instance_actor(PREFIX + "Canal_Decks", FOLDER + "Canal", floor, deck_t, material=concrete)
+    # polish round 2 (critique_r1 #3): the road bridge gets its deck back as ONE rectangle in the bridge frame (the
+    # per-row spans of round 0 made the sawtooth), 3 m onto both banks past the furthest water; no collision, the dam
+    # under it is the ground. The rail bridge and the lock keep the plain dam (ballast / footway).
+    deck_t = []
+    d = L()["dams"]["road_bridge"]
+    cx, cy = d["centre"]
+    dx, dy = d["dir"]
+    yaw = math.degrees(math.atan2(dy, dx))
+    half_w = d["half_width_cm"]
+    spans = []
+    for ly in (-half_w, 0.0, half_w):
+        inside = [a for a in range(-5000, 5001, 25)
+                  if W.dist_polyline(cx + a * dx - ly * dy, cy + a * dy + ly * dx, axis) < c["half_cm"] + 200.0]
+        spans.append((min(inside), max(inside)))
+    n_wide = 4
+    sx = (2 * half_w - 40.0) / (n_wide * 300.0)
+    for j in range(n_wide):
+        ly0 = -(half_w - 20.0) + j * 300.0 * sx
+        inside = [a for a in range(-5000, 5001, 25) for ly in (ly0, ly0 + 300.0 * sx)
+                  if W.dist_polyline(cx + a * dx - ly * dy, cy + a * dy + ly * dx, axis) < c["half_cm"] + 200.0]
+        lo, hi = min(inside) - 60.0, max(inside) + 60.0
+        n_long = int(math.ceil((hi - lo) / 300.0))
+        sl = (hi - lo) / (n_long * 300.0)
+        for i in range(n_long):
+            lx = lo + i * 300.0 * sl
+            deck_t.append(unreal.Transform(unreal.Vector(cx + lx * dx - ly0 * dy, cy + lx * dy + ly0 * dx, -14.0),
+                                           unreal.Rotator(0.0, 0.0, yaw), unreal.Vector(sl, sx, 0.9)))
+    instance_actor(PREFIX + "Canal_Deck", FOLDER + "Canal", floor, deck_t, material=local_concrete("MI_BKU_BridgeDeck", 0.38))
     instance_actor(PREFIX + "Canal_Parapets", FOLDER + "Canal", top, para_t, collision=True, material=concrete)
     instance_actor(PREFIX + "Canal_DamFacings", FOLDER + "Canal", wall, face_t, material=concrete)
     # lock footbridge: infantry only
@@ -411,9 +546,16 @@ def step_rails():
     length = max(size)
     centre = ((box.max.x + box.min.x) / 2.0, (box.max.y + box.min.y) / 2.0)
     lim = L()["landscape"]["size_x"] / 2.0 - 300.0
-    pts = [tuple(p) for p in L()["rail_line"]]
+    transforms = []
+    for line in [L()["rail_line"]] + list(L().get("sidings", [])):
+        _rail_panels([tuple(p) for p in line], length, along_x, centre, lim, transforms)
+    instance_actor(PREFIX + "Rails", FOLDER + "Rail", mesh, transforms)
+    log("rails: removed %d, %d panels" % (removed, len(transforms)))
+
+
+def _rail_panels(pts, length, along_x, centre, lim, transforms):
     total = polyline_s(pts)[-1]
-    transforms, s = [], 0.0
+    s = 0.0
     while s < total:
         a, b = point_at(pts, s), point_at(pts, min(total, s + length))
         s += length * 0.985
@@ -428,8 +570,6 @@ def step_rails():
         oy = centre[0] * math.sin(rad) + centre[1] * math.cos(rad)
         transforms.append(unreal.Transform(unreal.Vector(mid[0] - ox, mid[1] - oy, gz(mid[0], mid[1]) - 35.0),
                                            unreal.Rotator(0.0, 0.0, yaw), unreal.Vector(1.0, 1.0, 1.0)))
-    instance_actor(PREFIX + "Rails", FOLDER + "Rail", mesh, transforms)
-    log("rails: removed %d, %d panels" % (removed, len(transforms)))
 
 
 # ======================================================================================================== ruins + dressing
@@ -567,20 +707,21 @@ def step_props():
     crates = DEST + "Airport/BP_Airport_Dest_CrateStack01"
     fuel = BX + "RusBuildings/FuelStorage/BP_Dest_RusFuel1"
     barrels = BX + "GerBxps/Bunkers/BreakthroughShared/FieldSupply/SM_BF_Barrel_3_Oil"
-    dx_, dy_ = xy("director")
+    dx_, dy_ = DIRECTOR_AT
     for k, (lx, ly, yaw) in enumerate(((1800.0, -2600.0, 0.0), (2400.0, -1800.0, 30.0), (-1800.0, -2800.0, 80.0),
                                        (-2600.0, 1500.0, 10.0), (2000.0, 2400.0, 60.0))):
         spawn_bp(crates, "Yard_Crates_%d" % k, dx_ + lx, dy_ + ly, yaw, "FreightYard")
-    spawn_bp(DEST + "Soviet/BP_Dest_SovietCrane_1", "Yard_Crane", dx_ - 3000.0, dy_ + 2000.0, 90.0, "FreightYard")
+    # polish r2: no crane (its red/white camo pad was the loudest colour on the map)
+    # spawn_bp(DEST + "Soviet/BP_Dest_SovietCrane_1", "Yard_Crane", dx_ - 3000.0, dy_ + 2000.0, 90.0, "FreightYard")
     spawn_bp(fuel, "Yard_Fuel", dx_ + 2800.0, dy_ + 600.0, 0.0, "FreightYard")
     for k in range(4):
-        x, y = dx_ - 1500.0 + rng.uniform(-400, 400), dy_ + 2600.0 + rng.uniform(-400, 400)
+        x, y = dx_ - 1500.0 + rng.uniform(-400, 400), dy_ - 1500.0 + rng.uniform(-400, 400)
         spawn_mesh(barrels, "Yard_Barrels_%d" % k, x, y, gz(x, y), rng.uniform(0, 360), "FreightYard")
     # the battery's ammo bunker at the hill foot: crates, a fuel tank, barrels round the destination
     bx_, by_ = xy("battery_dest")
     for k, (lx, ly, yaw) in enumerate(((900.0, 700.0, 20.0), (-700.0, 900.0, 70.0), (1100.0, -600.0, 10.0))):
         spawn_bp(crates, "Battery_Crates_%d" % k, bx_ + lx, by_ + ly, yaw, "FlakBattery")
-    spawn_bp(fuel, "Battery_Fuel", bx_ - 900.0, by_ - 900.0, 45.0, "FlakBattery")
+    spawn_bp(crates, "Battery_Crates_Fuel", bx_ - 900.0, by_ - 900.0, 45.0, "FlakBattery")
     for k in range(3):
         x, y = bx_ + rng.uniform(-600, 600), by_ + 1400.0 + rng.uniform(-200, 200)
         spawn_mesh(barrels, "Battery_Barrels_%d" % k, x, y, gz(x, y), rng.uniform(0, 360), "FlakBattery")
@@ -710,6 +851,8 @@ STRENGTH = {
     "slot_4": ("Garrison_Warehouse", RK + "Rus_BXP_DomeBunkerGarrison", "NONE", 50),
     "slot_5": ("ATGun_RailBridge", RK + "Rus_BXP_Bunker02_ZIS", "NONE", 25),
 }
+# polish r2: the director stands in the freight yard's east half, 25 m from the road (the sidings fill the west half)
+DIRECTOR_AT = (29000.0, -23500.0)
 # the drawing's slot 5 sits on the freight line: 12.5 m west of it instead
 SLOT_AT = {"slot_5": (7000.0, -28200.0)}
 
@@ -725,7 +868,7 @@ def step_director():
     removed = sum(W.clear_prefix(PREFIX + p) for p in ("Site_", "Strength_"))
     labels = W.by_label()
     route = labels[PREFIX + "Convoy_Route"]
-    dx, dy = xy("director")
+    dx, dy = DIRECTOR_AT
     director = actors_sub().spawn_actor_from_class(
         unreal.EnemyItemSiteDirector, unreal.Vector(dx, dy, gz(dx, dy) + 50.0),
         unreal.Rotator(0.0, 0.0, _yaw_to((dx, dy), xy("hq"))))

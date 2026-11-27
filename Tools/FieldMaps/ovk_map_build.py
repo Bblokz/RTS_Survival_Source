@@ -344,7 +344,7 @@ def step_water():
 TREE_ROOT = ORE + "DeadForest/BP_OreDeadSpruce_"
 TREE_MIX = (("Skeleton_11m", 5), ("Skeleton_9m", 5), ("Skeleton_11m_B", 4), ("Skeleton_13m", 3), ("Silver_10m", 3),
             ("Leaning_11m", 2), ("Snapped_7m", 3), ("Black_8m", 1), ("Survivor_9m", 1))
-WOODS = (("woods_rim", 0.55), ("woods_n", 0.55), ("woods_sw", 0.55), ("woods_nw", 0.5), ("woods_e", 0.5))
+WOODS = (("woods_rim", 1.0), ("woods_n", 0.55), ("woods_sw", 0.55), ("woods_nw", 0.5), ("woods_e", 0.5))
 
 
 def _clear_lines():

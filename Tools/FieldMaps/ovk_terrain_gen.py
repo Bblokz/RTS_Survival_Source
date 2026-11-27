@@ -101,6 +101,31 @@ def crisp(v, t, w=0.06):
     return smoothstep(t - w, t + w, v)
 
 
+def band(x, a, b, w):
+    """1 between a and b with soft edges of width w."""
+    return crisp(x, a, w) * (1.0 - crisp(x, b, w))
+
+
+def streak_noise(seed, along_cells, across_cells, bearing_deg, shape=SHAPE):
+    """Value noise stretched along a compass bearing (wind streaks), as Ger_2ndOreMountains' painter."""
+    rng = np.random.default_rng(seed)
+    size = int(max(shape) * 1.5)
+    small = rng.random((max(2, int(size / across_cells) + 2), max(2, int(size / along_cells) + 2))).astype(np.float32)
+    img = Image.fromarray(small, mode="F").resize((size, size), Image.BICUBIC)
+    img = img.rotate(90.0 - bearing_deg, resample=Image.BICUBIC)
+    off = (size - shape[0]) // 2
+    big = np.asarray(img, dtype=np.float64)[off:off + shape[0], off:off + shape[1]]
+    big = (big - big.mean()) / (big.std() + 1e-9)
+    return np.clip(big / 2.2, -1.0, 1.0)
+
+
+def gaussian(a, sigma):
+    r = int(3 * sigma + 1)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    return ndimage.convolve1d(ndimage.convolve1d(a, k, axis=0, mode="nearest"), k, axis=1, mode="nearest")
+
+
 def slope_deg(Z):
     gx = np.gradient(Z, axis=1) / QUAD_CM
     gy = np.gradient(Z, axis=0) / QUAD_CM
@@ -113,6 +138,19 @@ def extended_axis():
     a0 = line[0] + (line[0] - line[3]) / np.linalg.norm(line[0] - line[3]) * 12000.0
     a1 = line[-1] + (line[-1] - line[-4]) / np.linalg.norm(line[-1] - line[-4]) * 12000.0
     return np.vstack([a0, line, a1])
+
+
+def trestle_ne_track():
+    """Foot/light-vehicle track from the trestle's NE end to the nearest point of the main road (polish r2)."""
+    c = json.load(open(os.path.join(ROOT, "Saved", "FieldMaps", "OreViadukt", "crossings.json")))["trestle"]
+    a = math.radians(c["yaw_deg"])
+    end = (c["centre_cm"][0] + math.cos(a) * (c["length_cm"] / 2.0 + 300.0),
+           c["centre_cm"][1] + math.sin(a) * (c["length_cm"] / 2.0 + 300.0))
+    spec = json.load(open(SPEC_FILE, encoding="utf-8"))
+    road = next(p for p in spec["paths"] if p["id"] == "main_road")["points"]
+    best = min(road, key=lambda q: math.hypot(q[0] - end[0], q[1] - end[1]))
+    mid = (end[0] + (best[0] - end[0]) * 0.5 + 400.0, end[1] + (best[1] - end[1]) * 0.5)
+    return [list(end), list(mid), list(best)]
 
 
 class Gen:
@@ -199,15 +237,34 @@ class Gen:
         track = np.full(SHAPE, 1e9)
         for pid in ("ne_track", "sw_track", "trestle_track", "branch_track"):
             track = np.minimum(track, self.dist_line(self.path(pid).pts))
+        track = np.minimum(track, self.dist_line(np.asarray(trestle_ne_track(), float)))
         self.track_dist = track
 
-        # 1. upland: the drawing's field (heaps, knoll) plus low relief away from roads and pads
-        flat_zone = soft(self.region("shelf_start", "depot_yard", "shaft_yard") | ramps | (self.road_dist < 1100.0) |
-                         (self.track_dist < 400.0), 4)
-        relief = fbm(11, 90) * RELIEF_CM + fbm(23, 30) * 18.0
+        # 1. upland (polish r1): rolling ground about +-2.5 m on 100-200 m plus finer swells, flat along the main road
+        #    corridor, tracks, yards, ramps, the start shelf and the gorge rim; the drawing's heaps and knoll on top
+        keep_flat = np.clip(soft(self.region("shelf_start", "depot_yard", "shaft_yard") | ramps |
+                                 (self.track_dist < 350.0), 4), 0.0, 1.0)
+        road_flat = 1.0 - smoothstep(1000.0, 3200.0, self.road_dist)
+        rim_flat = 1.0 - smoothstep(RIM + 200.0, RIM + 2200.0, d)
+        self.relief_att = (1.0 - keep_flat) * (1.0 - road_flat) * (1.0 - rim_flat)
+        relief = fbm(11, 150, 3) * 260.0 + fbm(23, 45, 2) * 60.0 + fbm(29, 12, 2) * 12.0
         up = np.where(d > RIM + 500.0, self.E, np.maximum(self.E, 0.0) * (d > RIM))   # heaps only, no contour blend
-        Z = up + relief * (1.0 - np.clip(flat_zone, 0.0, 1.0)) * smoothstep(RIM, RIM + 1500.0, d)
+        Z = up + relief * self.relief_att
+        # road bed: shallow verge ditches 9-12 m off the centre line, in dashes, never across yards or ramps
+        dash = crisp(noise(33, 14) + 0.3 * noise(34, 4), -0.15, 0.2)
+        self.ditch = band(self.road_dist, 920.0, 1250.0, 60.0) * dash * (1.0 - keep_flat)
+        Z -= 28.0 * self.ditch
+        # gorge rim: a low broken lip where the upland breaks over
+        self.lip = band(d, RIM + 50.0, RIM + 700.0, 120.0) * crisp(noise(35, 7) + 0.3 * noise(36, 2.5), -0.2, 0.25)
+        Z += self.lip * 45.0
         Z -= BOG_DEPTH * soft(self.masks["bog_ne"], 4)
+        # shaft 7 tailings mound (polish r2): a low lobed heap SE of the headframe, away from the tracks
+        sh = self.feature("branch_dest").points[0]
+        self.tail_c = (sh[0] - 1700.0, sh[1] + 1400.0)
+        dt = np.hypot((self.X - self.tail_c[0]) / 1.0, (self.Y - self.tail_c[1]) / 1.35) + 220.0 * noise(37, 4)
+        self.tail = 1.0 - smoothstep(300.0, 1500.0, dt)
+        Z += 160.0 * self.tail * (1.0 - smoothstep(0.0, 1.0, keep_flat * 0.0))
+        self.flat_zone = keep_flat
 
         # deck-end pads: the upland under both ends of each crossing (wing walls included) sits 5 cm under the deck
         crossings = json.load(open(os.path.join(ROOT, "Saved", "FieldMaps", "OreViadukt", "crossings.json")))
@@ -251,56 +308,228 @@ class Gen:
 
     # ---- paint --------------------------------------------------------------------------------------------------
     def build_layers(self):
-        W = {name: np.zeros(SHAPE) for name in LAYERS}
-        n1, n2, n3 = noise(71, 60), noise(72, 18), noise(73, 9)
+        """Paint weights (polish r1), after Ger_2ndOreMountains' tuned painter: a base mix per zone, transitions
+        thresholded and broken by noise instead of feathered, lit slopes scoured pale and lee hollows dark, three
+        mineral layers in named places, a pale compacted road shoulder with sooty ditch dashes, a worn start apron, oil
+        at the yards. RTSSand stays at a trace (it reads salmon red in sunlight). Hard edges are softened at the end
+        (Ore life pass recipe) except along the road and the yards."""
+        n_big, n_mid, n_fine = fbm(81, 70.0, 3), fbm(82, 18.0, 2), noise(83, 5.0)
+        n_micro, n_tiny = noise(85, 2.2), noise(86, 1.2)
+        n_patch, n_gravel, n_piece = fbm(87, 30.0, 2), fbm(88, 8.0, 2), noise(90, 4.5)
+        # two wind directions mixed by a large field, so drift streaks do not all point one way (critique r1 #6)
+        mix = smoothstep(-0.3, 0.3, fbm(93, 160.0, 2))
+        streak = streak_noise(89, 26.0, 5.0, 20.0) * mix + streak_noise(94, 18.0, 4.0, 65.0) * (1.0 - mix)
+        macro = fbm(95, 300.0, 2)                     # macro zones: damp belts and scoured crests (critique r1 #6)
+        grit = 0.45 * n_fine + 0.35 * n_micro + 0.2 * n_tiny
+        wander = 170.0 * n_fine + 70.0 * n_micro
+
+        def broken(v, t, amp=0.34, w=0.05):
+            return crisp(v + amp * grit, t, w)
+
         d = self.d_axis
-        W["Desert"] += 1.0
-        W["MountainTop"] += 0.55 * crisp(n1, 0.15, 0.25)
-        W["GraySand"] += 0.25 * crisp(n2, 0.55, 0.12)
-        rock = smoothstep(28.0, 40.0, self.slope)
-        # gorge floor: dark damp earth, scree, a little green by the river, oxide streaks
-        floor = soft(d < FLOOR_EDGE, 2)
-        W["DarkEarth"] += 0.9 * floor * (0.6 + 0.4 * crisp(n2, -0.1, 0.3))
-        W["SlateScree"] += 0.7 * floor * crisp(n3, 0.15, 0.2)
-        W["GrassCastle"] += 0.7 * soft(d < 1100.0, 3) * crisp(n2, -0.2, 0.3)
-        W["IronOxide"] += 0.45 * floor * crisp(n3 + 0.5 * n2, 0.6, 0.05)
-        W["SlateScree"] += 1.6 * soft(d < RIVER_HALF + BANK, 1)
-        # rim lip: scree where the upland breaks over
-        W["SlateScree"] += 0.6 * soft((d > RIM - 200.0) & (d < RIM + 400.0), 2)
-        # roads, tracks, yards
-        road = 1.0 - smoothstep(500.0, 950.0, self.road_dist)
-        W["MountainTop"] += 1.2 * road
-        W["Asphalt"] += 0.35 * road * crisp(n3, 0.0, 0.4)
-        trk = 1.0 - smoothstep(150.0, 380.0, self.track_dist)
-        W["DarkEarth"] += 0.8 * trk * (0.6 + 0.4 * crisp(n3, -0.2, 0.3))
-        yards = soft(self.region("depot_yard", "shaft_yard"), 3)
-        W["Asphalt"] += 0.8 * yards
-        W["MountainTop"] += 0.6 * yards
-        W["Ochre"] += 0.4 * yards * crisp(n3, 0.3, 0.2)
-        W["MountainTop"] += 0.5 * soft(self.region("shelf_start"), 4)
-        # heaps, knoll, crag
-        W["SlateScree"] += 1.5 * soft(self.region("heap_n", "knoll_radio"), 3)
-        W["RockDesert"] += 2.0 * soft(self.region("crag_exit"), 2)
-        # woods + bog: dark earth
-        woods = soft(self.region("woods_rim", "woods_n", "woods_sw", "woods_nw", "woods_e"), 4)
-        W["DarkEarth"] += 0.9 * woods * (0.6 + 0.4 * crisp(n2, -0.1, 0.3))
-        W["DarkEarth"] += 2.2 * soft(self.masks["bog_ne"], 3)
-        # metal: ochre + oxide stains around the nodes
+        slope = self.slope
+        height = self.Z
+        upland = (d >= RIM).astype(np.float64)
+        floor_m = soft(d < FLOOR_EDGE, 2)
+        wall_core = smoothstep(0.35, 0.8, band(d, FLOOR_EDGE + 80.0, RIM - 60.0, 60.0))
+        woods = soft(self.region("woods_rim", "woods_n", "woods_sw", "woods_nw", "woods_e"), 8)
+        heaps = soft(self.region("heap_n", "knoll_radio"), 4)
+        yards_r = self.region("depot_yard", "shaft_yard")
+        rd = self.road_dist + 0.6 * wander
+
+        # -- base mix: pale patches over the warm upland, gravel sheets ----------------------------------------------
+        patches = broken(0.5 + 0.5 * n_patch + 0.15 * n_mid, 0.5, 0.25)
+        patch_hi = broken(0.5 + 0.5 * n_patch, 0.66, 0.25)
+        damp_belt = crisp(-macro, 0.35, 0.15) * upland
+        scoured = crisp(macro, 0.4, 0.15) * upland
+        quiet = 1.0 - 0.6 * np.maximum(damp_belt, scoured)          # mid-scale patches calmer inside the macro zones
+        pale = upland * (0.3 + quiet * (0.42 * patch_hi + 0.12 * patches)) + 0.35 * scoured
+        gravel = broken(0.5 + 0.5 * n_gravel, 0.5, 0.3)
+        rock = 0.22 * gravel * upland * crisp(0.5 + 0.5 * n_big + 0.3 * n_mid, 0.6, 0.1)
+        dark = np.zeros(SHAPE)
+        earth = 0.28 * damp_belt * crisp(0.5 + 0.5 * n_patch, 0.35, 0.2)
+        dust = np.zeros(SHAPE)
+        scrub = np.zeros(SHAPE)
+        soot = np.zeros(SHAPE)
+
+        # -- relief: lit slopes scoured pale, lee hollows sooty, a broken outcrop line on the sharp crests ------------
+        curve = height - box_blur(height, 10)
+        sun = (0.613, 0.326, 0.719)
+        dzdx = -np.gradient(height, axis=0) / QUAD_CM
+        dzdy = np.gradient(height, axis=1) / QUAD_CM
+        lambert = (-dzdx * sun[0] - dzdy * sun[1] + sun[2]) / np.sqrt(dzdx ** 2 + dzdy ** 2 + 1.0)
+        lit = box_blur(lambert - sun[2], 1)
+        zone = upland * self.relief_att
+        pale = np.maximum(pale, 0.85 * zone * broken(smoothstep(0.01, 0.08, lit), 0.5, 0.3))
+        pale = np.maximum(pale, 0.8 * zone * broken(smoothstep(20.0, 90.0, curve), 0.55, 0.3))
+        lee = broken(smoothstep(0.01, 0.08, -lit), 0.55, 0.3) * zone
+        earth = np.maximum(earth, 0.14 * lee)
+        hollow = smoothstep(25.0, 100.0, -curve) * zone
+        hol = broken(hollow * (0.6 + 0.4 * (0.5 + 0.5 * n_fine)), 0.5, 0.35)
+        earth = np.maximum(earth, 0.22 * hol)
+        scrub = np.maximum(scrub, 0.45 * broken(hollow * (0.5 + 0.5 * n_mid), 0.5, 0.3))
+        scrub = np.maximum(scrub, 0.35 * damp_belt * crisp(0.5 + 0.5 * n_mid + 0.2 * n_fine, 0.55, 0.15))
+        outcrop = crisp(smoothstep(40.0, 110.0, curve) + 0.4 * n_piece + 0.15 * n_micro, 0.6, 0.07) * zone
+        rock = np.maximum(rock, outcrop * (0.5 + 0.3 * (0.5 + 0.5 * n_micro)))
+        # thin orange drift streaks in the lee, along the project wind (bearing 35)
+        lee_streak = crisp(0.5 + 0.5 * streak + 0.5 * smoothstep(0.0, 0.08, -lit), 1.0, 0.07)
+        dust = np.maximum(dust, 0.18 * upland * lee_streak * (1.0 - woods) * crisp(0.5 + 0.5 * n_big, 0.55, 0.25)
+                          * (1.0 - damp_belt))
+
+        # -- gorge: rock walls, a broken scree apron along the lip and the wall foot, damp floor, the river bed --------
+        rock = np.maximum(rock, wall_core)
+        steep = smoothstep(30.0, 42.0, slope + 6.0 * n_fine)
+        rock = np.maximum(rock, steep * 0.9)
+        apron_top = band(d + wander, RIM - 100.0, RIM + 900.0, 60.0)
+        apron_foot = band(d + wander, FLOOR_EDGE - 1100.0, FLOOR_EDGE + 60.0, 60.0)
+        rock = np.maximum(rock, 0.75 * broken((apron_top + apron_foot) * (0.6 + 0.4 * (0.5 + 0.5 * n_fine)), 0.42, 0.35))
+        rock = np.maximum(rock, 0.9 * crisp(self.lip, 0.5, 0.2))
+        # polish r3: the rock grows out of the ground for 3-5 m behind the lip, with rust streaks down to the edge
+        behind = band(d + 0.5 * wander, RIM - 100.0, RIM + 450.0, 50.0) * upland
+        rock = np.maximum(rock, 0.88 * behind * crisp(0.5 + 0.5 * n_piece + 0.2 * n_micro, 0.3, 0.1))
+        lip_rust = behind * crisp(0.5 + 0.5 * streak_noise(209, 6.0, 1.5, 49.0) + 0.1 * n_micro, 0.82, 0.05)
+        floor_var = 0.5 + 0.5 * fbm(96, 22.0, 3)
+        earth = np.maximum(earth, floor_m * (0.25 + 0.6 * broken(floor_var, 0.5, 0.25)))
+        bars = floor_m * broken(0.5 + 0.5 * fbm(97, 12.0, 2) + 0.25 * smoothstep(1600.0, 700.0, d), 0.68, 0.25)
+        damp_band = floor_m * band(d + wander, 450.0, 1300.0, 120.0)
+        earth = np.maximum(earth * (1.0 - bars), 0.85 * damp_band * (1.0 - bars))
+        scrub = np.maximum(scrub, 0.6 * soft(d < 1400.0, 3) * broken(0.5 + 0.5 * n_mid, 0.45, 0.3) * floor_m)
+        bed_r = soft(d < RIVER_HALF + BANK, 1)
+        floor_bars = bars
+        pale = pale * (1.0 - bed_r)
+        earth = earth * (1.0 - bed_r)
+
+        # -- dead woods floor: sooty litter broken at 1-3 m with stones showing ---------------------------------------
+        litter = np.clip(woods, 0.0, 1.0)
+        pale = pale * (1.0 - 0.85 * crisp(litter, 0.3, 0.2))
+        lit_b = broken(litter * (0.55 + 0.45 * (0.5 + 0.5 * n_fine)), 0.42, 0.35)
+        earth = np.maximum(earth, 0.65 * lit_b)
+        rock = np.maximum(rock, 0.25 * lit_b * crisp(0.5 + 0.5 * n_micro + 0.2 * n_tiny, 0.5, 0.06))
+        # peat bog: dark body, a pale cracked rim in pieces
+        body = broken(soft(self.masks["bog_ne"], 7), 0.4, 0.3)
+        earth = np.maximum(earth, 0.7 * body * (0.75 + 0.25 * (0.5 + 0.5 * n_fine)))
+        rim_b = band(soft(self.masks["bog_ne"], 6), 0.04, 0.5, 0.03) * (1.0 - body)
+        pale = np.maximum(pale * (1.0 - body), 0.85 * rim_b * crisp(0.5 + 0.5 * n_piece, 0.6, 0.05))
+
+        # -- spoil heap + radio knoll: bare broken rock with a pale fines skirt streaked downwind; the crag -----------
+        rock = np.maximum(rock, 0.9 * broken(heaps, 0.45, 0.3))
+        crown = crisp(height - box_blur(height, 6), 40.0, 25.0) * crisp(heaps, 0.5, 0.2)
+        pale = np.maximum(pale, 0.9 * crown)
+        rock = rock * (1.0 - 0.7 * crown)
+        pale = np.maximum(pale, 0.8 * band(soft(self.region("heap_n", "knoll_radio"), 8), 0.06, 0.5, 0.05)
+                          * crisp(0.5 + 0.5 * streak + 0.3 * grit, 0.45, 0.1))
+        rock = np.maximum(rock, 0.95 * soft(self.region("crag_exit"), 2))
+
+        # -- main road: compacted pale shoulder 3-4 m wide with a ragged edge, sooty ditch dashes -------------------
+        shoulder = crisp(self.road_dist, 780.0, 25.0) * (1.0 - crisp(rd, 1000.0, 40.0))
+        bedding = 1.0 - crisp(self.road_dist, 760.0, 30.0)
+        pale = np.maximum(pale, 0.5 * shoulder * (0.7 + 0.3 * (0.5 + 0.5 * n_fine)))
+        rock = np.maximum(rock, 0.3 * band(rd, 900.0, 1250.0, 60.0) * crisp(0.5 + 0.5 * n_gravel, 0.45, 0.1))
+        rock = rock * (1.0 - 0.8 * np.clip(shoulder + bedding, 0.0, 1.0))
+        earth = np.maximum(earth * (1.0 - bedding), 0.5 * crisp(self.ditch, 0.5, 0.25))
+        pale = pale * (1.0 - 0.55 * band(rd, 1200.0, 1900.0, 80.0))
+        paving = 0.3 * bedding
+        trk = broken(smoothstep(330.0, 180.0, self.track_dist), 0.5, 0.35)
+        pale = np.maximum(pale, 0.7 * trk)
+        earth = np.maximum(earth, 0.35 * broken(band(self.track_dist, 120.0, 260.0, 30.0), 0.5, 0.3))
+
+        # -- yards: oil patches at the parking spots, pale fines spilled between the props ---------------------------
+        work = soft(yards_r, 3)
+        oil = crisp(noise(191, 3.0) + 0.3 * n_tiny, 0.72, 0.04) * work
+        soot = np.maximum(soot, 0.88 * oil)
+        pale = np.maximum(pale, 0.85 * crisp(noise(192, 7.0), 0.5, 0.06) * work * (1.0 - oil))
+        rock = rock * (1.0 - 0.7 * work)
+        # polish r3: the depot stands on a dark compacted pad 40 x 30 m (oil-soaked, rutted)
+        dep = self.region("depot_yard")
+        pad = crisp(soft(ndimage.binary_dilation(dep, iterations=6), 4) + 0.2 * grit, 0.45, 0.1)
+        earth = np.maximum(earth, 0.75 * pad * crisp(0.5 + 0.5 * n_fine, 0.25, 0.2))
+        soot = np.maximum(soot, 0.35 * pad * crisp(0.5 + 0.5 * n_gravel, 0.55, 0.1))
+        pale = pale * (1.0 - 0.8 * pad)
+        paving = np.maximum(paving, 0.35 * work * crisp(0.5 + 0.5 * fbm(84, 9.0, 2), 0.5, 0.05))
+        # the worn apron round the player's start
+        hq = self.feature("hq").points[0]
+        dq = np.hypot(self.X - hq[0], self.Y - hq[1])
+        apron_hq = crisp(smoothstep(4200.0, 1200.0, dq + 500.0 * n_mid) + 0.3 * n_fine, 0.5, 0.08)
+        pale = pale * (1.0 - 0.5 * apron_hq)
+        # polish r3: a worn foot/vehicle path from the start to the nearest road point, two ruts
+        road_pts = np.asarray(self.path("main_road").pts, float)
+        near = road_pts[int(np.argmin(np.hypot(road_pts[:, 0] - hq[0], road_pts[:, 1] - hq[1])))]
+        wear_d = self.dist_line(np.asarray([hq, near], float))
+        wear = band(wear_d + 0.4 * wander, 60.0, 260.0, 40.0) * (1.0 - crisp(self.road_dist, 900.0, 60.0) * 0.0)
+        earth = np.maximum(earth, 0.45 * wear * crisp(0.5 + 0.5 * n_fine, 0.3, 0.15))
+        pale = np.maximum(pale, 0.4 * crisp(-wear_d, -60.0, 30.0))
+        rock = np.maximum(rock, 0.2 * apron_hq)
+        scrub = scrub * (1.0 - apron_hq)
+        dust = dust * (1.0 - apron_hq)
+
+        # -- minerals: slate sheets on the pale upland, ochre stains + metal halos, iron only in named places ---------
+        open_ = crisp(self.road_dist, 1250.0, 80.0) * (1.0 - work) * (1.0 - apron_hq) * crisp(self.track_dist, 420.0, 60.0) \
+            * (1.0 - body) * upland * (1.0 - wall_core)
+        sheet = 0.5 + 0.5 * fbm(201, 48.0, 3) + 0.1 * n_mid
+        slate = 0.8 * broken(sheet, 0.66, 0.45, 0.14) * open_ * (1.0 - 0.7 * litter)
+        slate = np.maximum(slate, 0.8 * floor_bars)
+        slate = np.maximum(slate, 0.7 * broken(apron_top * (0.5 + 0.5 * fbm(205, 22.0, 2)), 0.42, 0.3) * upland)
+        slate = np.maximum(slate, 0.75 * broken(apron_foot * (0.5 + 0.5 * fbm(205, 22.0, 2)), 0.45, 0.3))
+        slate = np.maximum(slate, 0.9 * bed_r * crisp(0.5 + 0.5 * n_gravel, 0.35, 0.1))
+        # polish r3: the ford is a wet stony riffle 8 m wide joining the two water ends (critique r2 #1)
+        f_along = (self.X - self.ford_c[0]) * self.ford_dir[0] + (self.Y - self.ford_c[1]) * self.ford_dir[1]
+        riffle = band(np.abs(f_along) + 0.4 * wander, -1.0, FORD_HALF_ALONG + 250.0, 80.0) * crisp(-d, -850.0, 80.0)
+        slate = np.maximum(slate, 0.85 * riffle * crisp(0.5 + 0.5 * n_gravel + 0.2 * n_micro, 0.4, 0.1))
+        earth = np.maximum(earth * (1.0 - riffle), 0.6 * riffle * (1.0 - crisp(0.5 + 0.5 * n_gravel, 0.55, 0.1)))
+        iron = np.zeros(SHAPE)
+        # rust seeps at the wall feet, tailings round shaft 7, a few thin veins, a ring at every metal node
+        seep = apron_foot * crisp(0.5 + 0.5 * fbm(207, 18.0, 2) + 0.15 * n_micro, 0.8, 0.03)
+        iron = np.maximum(iron, 0.85 * seep)
+        sh = self.feature("branch_dest").points[0]
+        dsh = np.hypot(self.X - sh[0], self.Y - sh[1]) + 2.2 * wander
+        lobes = crisp(0.5 + 0.5 * streak_noise(208, 30.0, 6.0, 135.0) + 0.2 * n_piece, 0.5, 0.08)
+        iron = np.maximum(iron, 0.9 * crisp(self.tail + 0.25 * grit, 0.45, 0.1) * crisp(0.5 + 0.5 * n_piece, 0.35, 0.08))
+        iron = np.maximum(iron, 0.85 * crisp(-dsh, -1100.0, 200.0) * lobes)
+        vein = crisp(0.5 + 0.5 * streak_noise(204, 110.0, 3.6, 118.0) + 0.05 * n_fine, 0.94, 0.015)
+        vein = vein * crisp(0.5 + 0.5 * fbm(206, 90.0, 2), 0.7, 0.05) * open_
+        iron = np.maximum(iron, 0.9 * vein)
         for fid in ("metal_ne", "metal_gorge"):
             for p in self.feature(fid).points:
-                dd = np.hypot(self.X - p[0], self.Y - p[1])
-                W["Ochre"] += 0.9 * (1.0 - smoothstep(300.0, 1100.0, dd)) * (0.7 + 0.3 * n2)
-                W["IronOxide"] += 0.6 * (1.0 - smoothstep(150.0, 450.0, dd)) * crisp(n3, 0.2, 0.2)
-        # steep: charcoal rock
-        W["RockDesert"] += 2.5 * rock
-        total = sum(W.values()) + 1e-9
-        out = {}
-        acc = np.zeros(SHAPE)
-        for name in LAYERS:
-            out[name] = np.floor(W[name] / total * 255.0)
-            acc += out[name]
-        out["Desert"] += 255.0 - acc
-        self.W = {name: np.clip(out[name], 0, 255).astype(np.uint8) for name in LAYERS}
+                dm = np.hypot(self.X - p[0], self.Y - p[1]) + 1.5 * wander
+                iron = np.maximum(iron, 0.7 * crisp(-dm, -380.0, 60.0) * crisp(0.5 + 0.5 * n_piece, 0.4, 0.08))
+        iron = np.maximum(iron, 0.75 * lip_rust)
+        iron = iron * (1.0 - bedding)
+        stain = 0.5 + 0.5 * fbm(202, 36.0, 3) + 0.1 * n_mid
+        ochre = 0.7 * broken(stain, 0.74, 0.35) * open_
+        halo = soft(ndimage.grey_dilation((iron > 0.4).astype(np.float64), size=(9, 9)), 3)
+        ochre = np.maximum(ochre, 0.85 * crisp(halo + 0.3 * grit, 0.4, 0.1))
+        ochre = ochre * (1.0 - 0.9 * crisp(slate, 0.4, 0.2)) * (1.0 - bedding)
+
+        asphalt = np.maximum(paving, soot)
+        w = {"Desert": np.ones(SHAPE)}
+        for name, layer in (("MountainTop", pale), ("GraySand", dust), ("RTSSand", dark), ("GrassCastle", scrub),
+                            ("SlateScree", slate), ("Ochre", ochre), ("RockDesert", rock), ("IronOxide", iron),
+                            ("DarkEarth", earth), ("Asphalt", asphalt)):
+            layer = np.clip(0.5 * layer + 0.5 * box_blur(layer, 1), 0.0, 1.0)
+            for other in w:
+                w[other] = w[other] * (1.0 - layer)
+            w[name] = layer
+        total = sum(w.values())
+        w = {k: v / total for k, v in w.items()}
+        # soften the hardest edges (Ore life pass: > 0.3 per metre) except along the road bed and the yards
+        hard = np.zeros(SHAPE)
+        for name in w:
+            if name == "Asphalt":
+                continue
+            gy, gx = np.gradient(w[name])
+            hard = np.maximum(hard, np.hypot(gx, gy))
+        feather = np.clip(gaussian((hard > 0.3).astype(np.float64), 2.0) * 3.0, 0.0, 1.0)
+        keep = np.clip(gaussian(((self.road_dist < 1000.0) | yards_r).astype(np.float64), 1.0) * 2.0, 0.0, 1.0)
+        blend = feather * (1.0 - keep)
+        for name in list(w):
+            w[name] = w[name] * (1.0 - blend) + gaussian(w[name], 1.8) * blend
+        total = sum(w.values())
+        trace = 2
+        budget = 255 - trace * len(LAYERS)
+        ints = {name: np.floor(w.get(name, np.zeros(SHAPE)) / total * budget).astype(np.int32) + trace for name in LAYERS}
+        ints["Desert"] += 255 - sum(ints.values())
+        self.W = {name: ints[name].astype(np.uint8) for name in LAYERS}
+        assert int(sum(v.astype(np.int32) for v in self.W.values()).min()) == 255
 
     # ---- checks -------------------------------------------------------------------------------------------------
     def reach(self, start, blocked):
@@ -385,7 +614,7 @@ class Gen:
             "gorge": {"axis": [[float(a), float(b)] for a, b in self.axis], "rim_cm": RIM, "floor_edge_cm": FLOOR_EDGE,
                       "floor_z": FLOOR_Z, "river_half_cm": RIVER_HALF, "river_bed_z": RIVER_BED_Z,
                       "ford_centre": [float(v) for v in self.ford_c], "ford_dir": [float(v) for v in self.ford_dir],
-                      "ford_half_along_cm": FORD_HALF_ALONG, "water_z": -1430.0},
+                      "ford_half_along_cm": FORD_HALF_ALONG, "water_z": -1520.0},
             "layers": LAYERS, "files": files, "regions": regions, "features": features, "paths": paths,
         }
         with open(os.path.join(OUT, "OVK_layout.json"), "w") as handle:
