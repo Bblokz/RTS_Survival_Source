@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponShellType/WeaponShellType.h"
 
 #include "UnitVariantProbes.generated.h"
 
@@ -29,6 +30,10 @@ struct FUnitVariantWeaponStats
 
 	UPROPERTY()
 	float CalibreMm = 0.f;
+
+	// The shell the weapon has loaded (its icon is the weapon bar's ammo icon).
+	UPROPERTY()
+	EWeaponShellType ShellType = EWeaponShellType::Shell_None;
 
 	UPROPERTY()
 	float Damage = 0.f;

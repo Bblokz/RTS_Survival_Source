@@ -236,6 +236,7 @@ void UUnitVariantProbes::AddWeapon(TArray<FUnitVariantWeaponStats>& Weapons, con
 	Stats.DisplayName = FText::FromString(Global_GetWeaponDisplayName(Data.WeaponName));
 	Stats.Count = 1;
 	Stats.CalibreMm = Data.WeaponCalibre;
+	Stats.ShellType = WeaponState.GetRawWeaponData().ShellType;
 	Stats.Damage = Data.BaseDamage;
 	Stats.ArmorPen = Data.ArmorPen;
 	Stats.ReloadSeconds = Data.ReloadSpeed;

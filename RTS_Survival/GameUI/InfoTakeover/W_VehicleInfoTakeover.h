@@ -4,10 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "W_InfoTakeover.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponShellType/WeaponShellType.h"
 
 #include "W_VehicleInfoTakeover.generated.h"
 
 class UDataTable;
+class UHorizontalBox;
 class UTexture2D;
 class UVerticalBox;
 class UWidget;
@@ -51,6 +53,10 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UTexture2D>> M_StatIcons;
 
+	// The loaded shells' icons (UInfoTakeoverSettings::ShellIcons), loaded on first use and kept while the widget lives.
+	UPROPERTY()
+	TMap<EWeaponShellType, TObjectPtr<UTexture2D>> M_ShellIcons;
+
 	UPROPERTY()
 	TObjectPtr<UVerticalBox> M_SpecColumn;
 
@@ -71,7 +77,14 @@ private:
 	void AddSquadRows();
 	void AddWeaponRows();
 	void AddWeaponRow(const FUnitVariantWeaponStats& Weapon);
+	UWidget* BuildWeaponTitleRow(const FUnitVariantWeaponStats& Weapon);
+	// @return Whether the shell has an icon to show.
+	bool TryAddShellIcon(UHorizontalBox& TitleRow, const EWeaponShellType ShellType);
+	void AddCalibreText(UHorizontalBox& TitleRow, const float CalibreMm, const bool bFollowsShellIcon);
+	UTexture2D* GetShellIcon(const EWeaponShellType ShellType);
 
 	static FText FormatMm(const float Millimetres);
 	static FText FormatPlate(const FInfoTakeoverWeakestPlate& Plate);
+	// "122mm", "7.62mm": bore calibres keep their decimals.
+	static FText FormatCalibre(const float CalibreMm);
 };

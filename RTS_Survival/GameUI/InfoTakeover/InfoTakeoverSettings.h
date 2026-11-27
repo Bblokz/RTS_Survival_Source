@@ -4,10 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponShellType/WeaponShellType.h"
 
 #include "InfoTakeoverSettings.generated.h"
 
 class UDataTable;
+class UTexture2D;
 class UW_CameraControlsTakeover;
 class UW_CoverTakeover;
 class UW_NomadicConversionTakeover;
@@ -54,6 +56,11 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Squads",
 		meta = (RequiredAssetDataTags = "RowStructure=/Script/RTS_Survival.SquadInfoTakeoverEntry"))
 	TSoftObjectPtr<UDataTable> SquadLibrary;
+
+	// The loaded shell's icon beside each weapon in the unit intel panel; the same pictures the weapon bar's ammo icon
+	// shows (BP_W_WeaponItem). A shell without an entry shows only its calibre.
+	UPROPERTY(EditAnywhere, Config, Category = "Vehicles")
+	TMap<EWeaponShellType, TSoftObjectPtr<UTexture2D>> ShellIcons;
 
 	// WBP_CameraControlsTakeover: the Blueprint child that carries the style and the animated illustrations.
 	UPROPERTY(EditAnywhere, Config, Category = "Tutorials")
@@ -110,4 +117,7 @@ public:
 	// WBP_DocumentTakeover: the Blueprint child that carries the style for captured documents (the Ore manifest).
 	UPROPERTY(EditAnywhere, Config, Category = "Documents")
 	TSoftClassPtr<UW_DocumentTakeover> DocumentTakeoverWidgetClass;
+
+private:
+	void SetupDefaultShellIcons();
 };

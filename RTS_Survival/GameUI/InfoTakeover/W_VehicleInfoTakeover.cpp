@@ -17,6 +17,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
+#include "InfoTakeoverSettings.h"
 #include "PauseSafeProtoRichTextBlock.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/UnitVariantSelectionWidgetHelpers.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/UnitVariantWeaponWidgets.h"
@@ -52,7 +53,18 @@ namespace VehicleInfoTakeoverLayout
 	// The value column's width inside the glass pane; text wraps at a fixed width so a row has its full height on the
 	// first frame (auto wrap measures with the previous frame's width).
 	constexpr float SpecValueWrapWidth = FactsColumnWidth - 2.f * GlassPaneSidePadding - SpecLabelWidth - SpecValueGap;
-	constexpr float WeaponTitleWrapWidth = FactsColumnWidth - 2.f * GlassPaneSidePadding - WeaponIconWidth - WeaponTextGap;
+	// The loaded shell's icon and the bold calibre sit right after the weapon's name.
+	constexpr float ShellIconSize = 22.f;
+	constexpr float ShellIconGap = 10.f;
+	const FMargin ShellIconPadding(ShellIconGap, 0.f, 0.f, 0.f);
+	constexpr float CalibreGap = 4.f;
+	const FMargin CalibrePadding(CalibreGap, 0.f, 0.f, 0.f);
+	// Room kept for the widest calibre ("7.62mm", "122mm") so the name wraps before it pushes them out of the pane.
+	constexpr float CalibreReservedWidth = 64.f;
+	constexpr int32 MaxCalibreFractionalDigits = 2;
+	const FName CalibreTypeface(TEXT("Bold"));
+	constexpr float WeaponTitleWrapWidth = FactsColumnWidth - 2.f * GlassPaneSidePadding - WeaponIconWidth - WeaponTextGap
+		- ShellIconGap - ShellIconSize - CalibreGap - CalibreReservedWidth;
 }
 
 void UW_VehicleInfoTakeover::SetupVehicle(const FVehicleInfoTakeoverContent& Content)
@@ -338,19 +350,93 @@ void UW_VehicleInfoTakeover::AddWeaponRow(const FUnitVariantWeaponStats& Weapon)
 	Row->AddChildToHorizontalBox(IconBox)->SetVerticalAlignment(VAlign_Top);
 
 	UVerticalBox* const TextColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	UTextBlock* const TitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	TitleText->SetText(UnitVariantWeaponWidgets::GetWeaponTitle(Weapon).ToUpper());
-	TitleText->SetWrapTextAt(WeaponTitleWrapWidth);
-	UnitVariantSelectionWidgets::ApplyTextOnMetal(
-		TitleText, UnitVariantSelectionWidgets::MakeFont(M_Style.Skin.HeadingFont, WeaponTitleFontSize),
-		M_Style.Skin.TextColor);
-	TextColumn->AddChildToVerticalBox(TitleText)->SetPadding(WeaponTitlePadding);
+	TextColumn->AddChildToVerticalBox(BuildWeaponTitleRow(Weapon))->SetPadding(WeaponTitlePadding);
 	TextColumn->AddChildToVerticalBox(UnitVariantWeaponWidgets::BuildStatBars(
 		*WidgetTree, M_Style.Skin, StatIcons, Weapon, nullptr));
 	UHorizontalBoxSlot* const TextSlot = Row->AddChildToHorizontalBox(TextColumn);
 	TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	TextSlot->SetPadding(WeaponTextPadding);
 	M_WeaponColumn->AddChildToVerticalBox(Row)->SetPadding(WeaponRowPadding);
+}
+
+UWidget* UW_VehicleInfoTakeover::BuildWeaponTitleRow(const FUnitVariantWeaponStats& Weapon)
+{
+	using namespace VehicleInfoTakeoverLayout;
+	UHorizontalBox* const TitleRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	UTextBlock* const TitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	TitleText->SetText(UnitVariantWeaponWidgets::GetWeaponTitle(Weapon).ToUpper());
+	TitleText->SetWrapTextAt(WeaponTitleWrapWidth);
+	UnitVariantSelectionWidgets::ApplyTextOnMetal(
+		TitleText, UnitVariantSelectionWidgets::MakeFont(M_Style.Skin.HeadingFont, WeaponTitleFontSize),
+		M_Style.Skin.TextColor);
+	TitleRow->AddChildToHorizontalBox(TitleText)->SetVerticalAlignment(VAlign_Center);
+	const bool bHasShellIcon = TryAddShellIcon(*TitleRow, Weapon.ShellType);
+	AddCalibreText(*TitleRow, Weapon.CalibreMm, bHasShellIcon);
+	return TitleRow;
+}
+
+bool UW_VehicleInfoTakeover::TryAddShellIcon(UHorizontalBox& TitleRow, const EWeaponShellType ShellType)
+{
+	using namespace VehicleInfoTakeoverLayout;
+	UTexture2D* const ShellIcon = GetShellIcon(ShellType);
+	if (not IsValid(ShellIcon))
+	{
+		return false;
+	}
+	USizeBox* const ShellBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	ShellBox->SetWidthOverride(ShellIconSize);
+	ShellBox->SetHeightOverride(ShellIconSize);
+	UScaleBox* const ShellScale = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass());
+	ShellScale->SetStretch(EStretch::ScaleToFit);
+	UImage* const ShellImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+	ShellImage->SetBrushFromTexture(ShellIcon, true);
+	ShellScale->SetContent(ShellImage);
+	ShellBox->SetContent(ShellScale);
+	UHorizontalBoxSlot* const ShellSlot = TitleRow.AddChildToHorizontalBox(ShellBox);
+	ShellSlot->SetVerticalAlignment(VAlign_Center);
+	ShellSlot->SetPadding(ShellIconPadding);
+	return true;
+}
+
+void UW_VehicleInfoTakeover::AddCalibreText(UHorizontalBox& TitleRow, const float CalibreMm,
+                                           const bool bFollowsShellIcon)
+{
+	using namespace VehicleInfoTakeoverLayout;
+	if (CalibreMm <= 0.f)
+	{
+		return;
+	}
+	UTextBlock* const CalibreText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	CalibreText->SetText(FormatCalibre(CalibreMm));
+	FSlateFontInfo CalibreFont = UnitVariantSelectionWidgets::MakeFont(M_Style.Skin.HeadingFont, WeaponTitleFontSize);
+	CalibreFont.TypefaceFontName = CalibreTypeface;
+	UnitVariantSelectionWidgets::ApplyTextOnMetal(CalibreText, CalibreFont, M_Style.Skin.TextColor);
+	UHorizontalBoxSlot* const CalibreSlot = TitleRow.AddChildToHorizontalBox(CalibreText);
+	CalibreSlot->SetVerticalAlignment(VAlign_Center);
+	// Without the icon the calibre keeps the icon's gap from the name.
+	CalibreSlot->SetPadding(bFollowsShellIcon ? CalibrePadding : ShellIconPadding);
+}
+
+UTexture2D* UW_VehicleInfoTakeover::GetShellIcon(const EWeaponShellType ShellType)
+{
+	if (const TObjectPtr<UTexture2D>* const LoadedIcon = M_ShellIcons.Find(ShellType))
+	{
+		return LoadedIcon->Get();
+	}
+	const TSoftObjectPtr<UTexture2D>* const IconPath = UInfoTakeoverSettings::Get()->ShellIcons.Find(ShellType);
+	UTexture2D* const ShellIcon = IconPath != nullptr ? IconPath->LoadSynchronous() : nullptr;
+	// Cached even when missing so a shell without an icon is looked up once.
+	M_ShellIcons.Add(ShellType, ShellIcon);
+	return ShellIcon;
+}
+
+FText UW_VehicleInfoTakeover::FormatCalibre(const float CalibreMm)
+{
+	using namespace VehicleInfoTakeoverLayout;
+	FNumberFormattingOptions CalibreFormat;
+	CalibreFormat.SetUseGrouping(false);
+	CalibreFormat.SetMaximumFractionalDigits(MaxCalibreFractionalDigits);
+	return FText::Format(NSLOCTEXT("InfoTakeover", "Calibre", "{0}mm"), FText::AsNumber(CalibreMm, &CalibreFormat));
 }
 
 FText UW_VehicleInfoTakeover::FormatMm(const float Millimetres)

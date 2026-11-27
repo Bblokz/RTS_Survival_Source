@@ -3,6 +3,7 @@
 #include "InfoTakeoverSettings.h"
 
 #include "Engine/DataTable.h"
+#include "Engine/Texture2D.h"
 #include "W_CameraControlsTakeover.h"
 #include "W_CoverTakeover.h"
 #include "W_NomadicConversionTakeover.h"
@@ -27,6 +28,7 @@ UInfoTakeoverSettings::UInfoTakeoverSettings()
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/DT_VehicleInfoTakeovers.DT_VehicleInfoTakeovers")));
 	SquadLibrary = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/DT_SquadInfoTakeovers.DT_SquadInfoTakeovers")));
+	SetupDefaultShellIcons();
 	CameraControlsTakeoverWidgetClass = TSoftClassPtr<UW_CameraControlsTakeover>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/WBP_CameraControlsTakeover.WBP_CameraControlsTakeover_C")));
 	CoverTakeoverWidgetClass = TSoftClassPtr<UW_CoverTakeover>(FSoftObjectPath(TEXT(
@@ -60,4 +62,30 @@ UInfoTakeoverSettings::UInfoTakeoverSettings()
 		"WBP_DirectionFindingTakeover_C")));
 	DocumentTakeoverWidgetClass = TSoftClassPtr<UW_DocumentTakeover>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Document/WBP_DocumentTakeover.WBP_DocumentTakeover_C")));
+}
+
+void UInfoTakeoverSettings::SetupDefaultShellIcons()
+{
+	const auto AddShellIcon = [this](const EWeaponShellType ShellType, const TCHAR* TexturePath)
+	{
+		ShellIcons.Add(ShellType, TSoftObjectPtr<UTexture2D>(FSoftObjectPath(TexturePath)));
+	};
+	AddShellIcon(EWeaponShellType::Shell_AP,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_WPUI_Ammo_AP.T_WPUI_Ammo_AP"));
+	AddShellIcon(EWeaponShellType::Shell_APHE,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_WPUI_Ammo_APHE.T_WPUI_Ammo_APHE"));
+	AddShellIcon(EWeaponShellType::Shell_APHEBC,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_WPUI_Ammo_APHEBC.T_WPUI_Ammo_APHEBC"));
+	AddShellIcon(EWeaponShellType::Shell_APCR,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_WPUI_Ammo_APCR.T_WPUI_Ammo_APCR"));
+	AddShellIcon(EWeaponShellType::Shell_HE,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_WPUI_Ammo_HE.T_WPUI_Ammo_HE"));
+	AddShellIcon(EWeaponShellType::Shell_HEAT,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_Ammo_Heat.T_Ammo_Heat"));
+	AddShellIcon(EWeaponShellType::Shell_Fire,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_Ammo_Fire.T_Ammo_Fire"));
+	AddShellIcon(EWeaponShellType::Shell_Radixite,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_Ammo_Radixite.T_Ammo_Radixite"));
+	AddShellIcon(EWeaponShellType::Shell_Railgun,
+	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_Ammo_Railgun.T_Ammo_Railgun"));
 }
