@@ -156,8 +156,11 @@ Run it after any change to movement, deploy, crew placement or towing.
   applies the config and packed pose after the Blueprint event, so not earlier). Any infantry squad with enough men can
   then re-crew it; the crew is spawned from `StartAbandonedCrewClass` (for the Flak 88: `Ger_SquadTW_Flak88`). The gun
   keeps the owner on its RTS component (the Flak 88 Blueprint default is 1). First use: Ger_Berlin `SPOI_Flak88_A/B`.
-- No team weapon Blueprint sets `M_TeamWeaponDecalManager.M_DecalMaterial`, so every abandon (placed or after the crew
-  died) reports "M_DecalMaterial not set". The abandon itself still works.
+- Abandoned marker (2026-11-26): every team weapon Blueprint has `MI_TeamWeapon_AbandonedRing` (white capture-border
+  ring) as `M_DecalMaterial`, `M_DecalSize` sized to its mesh (`Tools/BerlinMap/mission/setup_abandoned_gun_decal.py`;
+  new guns: re-run it). `CreateDecal` points the decal down (pitch -90).
+- Voice: gun squads speak with the squad's `UnitVoiceLineType` when it is set (PAK, FLAK), not the crew soldier's.
+  `BP_TeamWeaponController` has the `SpatialVoiceLinePlayer` component since 2026-11-26.
 
 ## Dig-in (sandbag pits)
 

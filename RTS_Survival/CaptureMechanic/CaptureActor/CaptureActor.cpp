@@ -6,6 +6,7 @@
 #include "Components/MeshComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/RTSProgressBarType.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
@@ -211,7 +212,45 @@ void ACaptureActor::OnCaptureProgressComplete()
 		return;
 	}
 
-	BP_OnCapturedByPlayer(CompletedPlayer);
+	CapturedByPlayer_SpawnAndApplyBehaviours(CompletedPlayer);
+}
+
+void ACaptureActor::CapturedByPlayer_SpawnAndApplyBehaviours(const int32 Player)
+{
+	UWorld* const World = GetWorld();
+	if (BehavioursForSpawnedOnCapture.IsEmpty() || World == nullptr)
+	{
+		BP_OnCapturedByPlayer(Player);
+		return;
+	}
+	// The Blueprint spawns the replacement (and destroys this actor), so listen for what appears during the call.
+	TArray<TWeakObjectPtr<AActor>> SpawnedActors;
+	const FDelegateHandle SpawnHandle = World->AddOnActorSpawnedHandler(
+		FOnActorSpawned::FDelegate::CreateLambda([&SpawnedActors](AActor* SpawnedActor)
+		{
+			SpawnedActors.Add(SpawnedActor);
+		}));
+	const TArray<TSubclassOf<UBehaviour>> Behaviours = BehavioursForSpawnedOnCapture;
+	BP_OnCapturedByPlayer(Player);
+	World->RemoveOnActorSpawnedHandler(SpawnHandle);
+	for (const TWeakObjectPtr<AActor>& WeakActor : SpawnedActors)
+	{
+		AActor* const SpawnedActor = WeakActor.Get();
+		UBehaviourComp* const BehaviourComp = IsValid(SpawnedActor)
+			                                      ? SpawnedActor->FindComponentByClass<UBehaviourComp>()
+			                                      : nullptr;
+		if (not IsValid(BehaviourComp))
+		{
+			continue;
+		}
+		for (const TSubclassOf<UBehaviour>& Behaviour : Behaviours)
+		{
+			if (Behaviour)
+			{
+				BehaviourComp->AddBehaviour(Behaviour);
+			}
+		}
+	}
 }
 
 void ACaptureActor::StartCaptureProgressBarForCaptureActor(ACaptureActor& CaptureActor) const

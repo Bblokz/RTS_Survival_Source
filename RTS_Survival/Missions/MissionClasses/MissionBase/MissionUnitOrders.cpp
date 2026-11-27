@@ -5,6 +5,8 @@
 
 #include "MissionBase.h"
 
+#include "RTS_Survival/Missions/ArrivalForce/MissionArrivalForceSubsystem.h"
+
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -124,4 +126,9 @@ bool UMissionBase::GivePlayerResources(const ERTSResourceType Resource, const in
 		NSLOCTEXT("MissionBase", "ResourcesArrived", "Supplies arrived: {0} {1}"), FText::AsNumber(Amount),
 		ResourceName));
 	return bAllAdded;
+}
+
+bool UMissionBase::StartArrivalForce(UMissionArrivalForceData* ArrivalForce)
+{
+	return UMissionArrivalForceSubsystem::StartArrivalForce(GetMissionManagerChecked(), ArrivalForce);
 }

@@ -16,6 +16,8 @@
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -266,6 +268,26 @@ void UPlayerAudioController::PlayCustomAnnouncerVoiceLine(
 
 	// Record that this is now the “current” line.
 	M_CurrentVoiceLineState.SetCurrentVoiceLineAsAnnouncerVoiceLine(EAnnouncerVoiceLineType::Custom);
+}
+
+void UPlayerAudioController::StopCustomAnnouncerVoiceLine(const USoundBase* CustomVoiceLineSound)
+{
+	if (CustomVoiceLineSound == nullptr || not GetIsValidVoiceLineAudioComp())
+	{
+		return;
+	}
+	if (M_QueuedAnnouncerVoiceLineEntry.IsQueuedLineACustomAnnouncerLine()
+		&& M_QueuedAnnouncerVoiceLineEntry.VoiceLine == CustomVoiceLineSound)
+	{
+		M_QueuedAnnouncerVoiceLineEntry.Reset();
+	}
+	if (not M_CurrentVoiceLineState.IsCurrentCustomAnnouncerVoiceLine()
+		|| M_VoiceLineAudioComponent->GetSound() != CustomVoiceLineSound)
+	{
+		return;
+	}
+	M_CurrentVoiceLineState.Reset();
+	M_VoiceLineAudioComponent->Stop();
 }
 
 void UPlayerAudioController::SetSuppressRegularVoiceLines(const bool bSuppress)
@@ -626,6 +648,18 @@ bool UPlayerAudioController::GetValidVoiceLineTypeForUnit(
 	}
 
 	OutVoiceLineUnitType = RTSComp->GetUnitVoiceLineType();
+	// A squad with its own voice (team weapon crews: PAK, FLAK) speaks with it, whatever soldier Blueprint it uses.
+	if (const ASquadUnit* const SquadUnit = Cast<ASquadUnit>(PrimarySelectedUnit))
+	{
+		const ASquadController* const Squad = SquadUnit->GetHasSquadController()
+			                                      ? SquadUnit->GetSquadControllerChecked().Get()
+			                                      : nullptr;
+		const URTSComponent* const SquadRTSComp = IsValid(Squad) ? Squad->FindComponentByClass<URTSComponent>() : nullptr;
+		if (IsValid(SquadRTSComp) && SquadRTSComp->GetUnitVoiceLineType() != ERTSVoiceLineUnitType::None)
+		{
+			OutVoiceLineUnitType = SquadRTSComp->GetUnitVoiceLineType();
+		}
+	}
 	if (OutVoiceLineUnitType == ERTSVoiceLineUnitType::None)
 	{
 		RTSFunctionLibrary::PrintString("The unit: " + PrimarySelectedUnit->GetName() +

@@ -410,9 +410,10 @@ void UMissionCameraTourSession::TryPlayShotVoiceLine(const int32 ShotIndex, cons
 	}
 	M_LastVoicedShotIndex = ShotIndex;
 	M_Mission->PlayPortrait(Shot.VoiceLinePortrait, Shot.VoiceLine);
+	M_HandedShotVoiceLines.Add(Shot.VoiceLine);
 }
 
-void UMissionCameraTourSession::PlayStartSound() const
+void UMissionCameraTourSession::PlayStartSound()
 {
 	if (M_Settings.StartSound == nullptr || not M_Mission.IsValid())
 	{
@@ -433,10 +434,29 @@ void UMissionCameraTourSession::PlayStartSound() const
 		{
 			VoiceLine->DestroyComponent();
 		}
-		UGameplayStatics::PlaySound2D(M_Mission.Get(), M_Settings.StartSound);
+		M_StartSoundComponent = UGameplayStatics::SpawnSound2D(M_Mission.Get(), M_Settings.StartSound);
 		return;
 	}
 	VoiceLine->Play();
+	M_StartSoundComponent = VoiceLine;
+}
+
+void UMissionCameraTourSession::StopTourVoiceLines()
+{
+	if (UAudioComponent* const StartSound = M_StartSoundComponent.Get(); IsValid(StartSound) && StartSound->IsPlaying())
+	{
+		StartSound->Stop();
+	}
+	M_StartSoundComponent.Reset();
+	if (M_HandedShotVoiceLines.IsEmpty())
+	{
+		return;
+	}
+	if (UPlayerPortraitManager* const PortraitManager = GetPortraitManager(); IsValid(PortraitManager))
+	{
+		PortraitManager->StopPortraitLines(M_HandedShotVoiceLines);
+	}
+	M_HandedShotVoiceLines.Reset();
 }
 
 void UMissionCameraTourSession::RevealShotAreas() const
@@ -508,6 +528,7 @@ void UMissionCameraTourSession::HandleSkipHoldCompleted()
 {
 	RemoveSkipWidget();
 	CloseOpeningTitle();
+	StopTourVoiceLines();
 	const UWorld* const World = GetTickableGameObjectWorld();
 	if (not bM_IsRunning || bM_IsReturning || World == nullptr)
 	{

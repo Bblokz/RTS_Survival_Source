@@ -9072,6 +9072,12 @@ void ACPPController::LoadPlayerProfile(const FVector& SpawnCenterOfUnits, const 
 		return;
 	}
 	M_PlayerProfileLoader->LoadProfile(M_RTSAsyncSpawner, SpawnCenterOfUnits, this, bDoNotLoadPlayerProfileUnits);
+	// Without profile units the HQ comes later from the mission (spawned, flown in) unless it is placed on the map:
+	// its absence now is expected, not an error.
+	if (bDoNotLoadPlayerProfileUnits)
+	{
+		bM_IsHQDeliveredAfterStart = true;
+	}
 	// Find Nomadic HQ on the map.
 	const bool bHasLoadedHQ = not bDoNotLoadPlayerProfileUnits;
 	if (not SetupPlayerHQReference() && bHasLoadedHQ)

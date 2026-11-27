@@ -63,6 +63,13 @@ public:
 	void StopCurrentPortraitPlayback();
 
 	/**
+	 * @brief Drops these lines from the queue and stops the one playing (audio, portrait, subtitle) when it is one of
+	 * them; the next queued line then starts. Other lines keep their place (a skipped cinematic's own lines).
+	 * @param VoiceLines The lines to drop.
+	 */
+	void StopPortraitLines(const TArray<TObjectPtr<USoundBase>>& VoiceLines);
+
+	/**
 	 * @brief Shows portraits on HostWidget instead of the HUD portrait until ClearCinematicPortraitHost. A cinematic
 	 * overlay that hides the HUD (the mission camera tour) hosts its own copy, so speaker and words stay on screen.
 	 * A portrait that is playing moves over with its subtitle, which keeps following the audio.

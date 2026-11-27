@@ -990,6 +990,11 @@ void AEnemyController::BeginPlay()
 	// than the class default object. The strategic component and decision tree are bound at runtime below.
 	CacheGenerationSeedFromGameInstance();
 	BeginPlay_MoveAISettingsToStrategicAIBlackboard();
+	// Only switches it on: survival sets it itself and must not be turned off here.
+	if (M_EnemyAIMissionSettings.bUnitsAttackMoveBetweenWaypoints && GetIsValidFormationController())
+	{
+		M_FormationController->SetUseUnitAttackMoveOrders(true);
+	}
 	BeginPlay_InitStochasticDecisionTree();
 	BeginPlay_InitEnemyGlobalAbilities();
 	if (M_EnemyStrategicAIComponent)

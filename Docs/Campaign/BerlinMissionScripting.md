@@ -723,7 +723,7 @@ Owner ask:
 > Kommandant, zhis is a supply point. Move any of your units into ze area und hold it until our flag is raised. Zen
 > our HQ sends a supply truck. Ze crane loads it, und vhen ze truck is back at ze HQ, ve receive Radixite, metal und
 > vehicle parts. Ze trucks cannot be commanded, so keep ze road to ze HQ safe. As long as ve hold ze point, ze trucks
-> keep coming. Take it, und I vill send you three armoured cars.
+> keep coming. If ve take ze point, HQ promises us three armoured cars as a reward.
 
 - **Made with:** `elevenlabs_lines.py` (announcer voice, eleven_v4, three takes), then `make_mission_lines.py`
   (settings.json + AnnouncerFilter, radio bookends).
@@ -926,3 +926,68 @@ flak position with two crewless Flak 88s and three tank wrecks, which needs no s
   `_CinematicTranscripts.json` and the saved `DT_CinematicTranscripts` (298 rows, 15:25).
 - **No Ju 52 or aircrew exists:** the hull is the DC-3 crash mesh and the crew a Jaeger Kar98k squad (owner picks).
 - **Not play-tested.**
+
+## 15. Play-test fixes (2026-11-26, evening)
+
+- **Objective list order:** major objectives always above bonus objectives, in the order they were added within each
+  group (`UW_MissionWidgetManager::SortMissionWidgetsByObjectiveType`, generic). Re-sorted when a plate is added or
+  its type changes.
+- **Skipping a camera tour stops its lines** (generic, `MissionCameraTour.md`): the `StartSound` with its subtitle strip
+  and the shot lines the tour queued on the portrait. Checked in PIE on the Zoo tour: the strip closed within 2 s of
+  the skip.
+- **Supply point line** re-recorded: it now ends "If ve take ze point, HQ promises us three armoured cars as a reward."
+  (29.6 s, take 5). The tour's last shot is 11.2 s instead of 10 so the line fits.
+- **Flak 88 capture bunker** (`BP_CaptureGerBunker_Flak88`, (7918, 40074)): the bunker it turns into gets
+  `BP_Beh_Weapon_HQDoubleRange` (permanent, "Boosted Range +100%"), through the new per-instance
+  `ACaptureActor::BehavioursForSpawnedOnCapture`. The two Flakvierling bunkers are unchanged.
+- **Opening force** (`DA_Berlin_ArrivalForce`, `UMissionArrivalForceData`, see `Docs/Missions/MissionArrivalForce.md`):
+  - `RTS_PLayerStart.DoNotLoadProfileUnits` is on: no profile start units and no profile HQ.
+  - Arrival's first step is `StartArrivalForce(ArrivalForce)`. The HQ truck spawns on the old start spot (13542,
+    44444), yaw -90, and starts deploying at once, so the opening shows it unfolding.
+  - Three columns drive in, one unit every 2.5 s each: north-east (24800, 45000) to (19800, 42200), east
+    (13000, 49200) to (13300, 47900), south-east (7000, 49200) to (8600, 44200). They line up in rows of three, 9 m
+    apart.
+  - Strike Division: 2 Pz III J, Pz III J Commander and the Wespe from the north-east; 2 Pz I harvesters and 2 scavenger
+    squads from the east; 2 PaK 38 and 3 Sd.Kfz. 251 mortars from the south-east.
+  - Breakthrough and others: 2 Pz IV F1 and the Pz IV F1 Commander; harvesters and scavengers; 2 PaK 38 and 2
+    Jagdpanzer IV/70 **Siege** (exact Blueprint `Ger_Vehicle_JagdPanzerIV70_Siege`).
+  - Harvesters get a harvest order on the nearest Radixite when the HQ has finished deploying.
+  - Checked in PIE (Breakthrough, the PIE default): HQ deployed after about 20 s, every unit arrived 40-70 m from the
+    HQ, Arrival completed at 43 s and started StayUndetected, KeepHQ and ReachLeitturm. The Strike Division list is
+    the same code path but did not run.
+- **"Stay undetected" and "Reach the Leitturm" missing after skipping the Zoo tour** (owner's play test):
+  - Not reproduced. In PIE the skip ends the tour normally, Arrival goes on to find the HQ, and the stages start once
+    the HQ deploys (also with the HQ deployed by script after the skip).
+  - Fixed on the way: `RegisterCallbackOnNomadicVehicle(bCallBackOnBuildingConversion)` listened for the START of a
+    conversion, so an HQ that had already started deploying when Arrival looked never called back and Arrival waited
+    forever. It now calls back at once for a conversion in progress.
+  - New log lines `RTS_MISSION started/completed/failed <stage> at <s>` (MissionManager): the next play log shows
+    where a chain stops.
+- **Start-up error boxes fixed (2026-11-26, later):**
+  - "M_DecalMaterial not set": every team weapon now has an abandoned marker, `MI_TeamWeapon_AbandonedRing` (a white
+    copy of the pit-capture border ring), sized to its gun (`Tools/BerlinMap/mission/setup_abandoned_gun_decal.py`),
+    and the decal now points down (`FTeamWeaponDecalManager::CreateDecal`).
+  - "SpatialVoiceLinePlayer is either null or invalid": the gun-squad parent `BP_TeamWeaponController` lacked the
+    component; added with the regular squads' attenuations.
+  - "The M_PlayerHQ is not set...": a map without profile units expects its HQ later.
+- **PaK crews speak PaK lines:**
+  - The crews are `Ger_Inf_Kar` soldiers (Light Jaegers voice). A squad's own voice type now overrides its soldiers'
+    (`UPlayerAudioController::GetValidVoiceLineTypeForUnit`).
+  - `Ger_SquadTW_Pak38` and `_Pak40_75MM` are set to PAK; `_Flak88` keeps FLAK.
+  - `RTS_BP_PlayerController.SetupPakVoiceLines` registered its set as FLAK (copied from the Flak setup), so PAK never
+    existed; now PAK.
+- **Waves fight on the way (owner: "they go by laser straight for the HQ"):**
+  - Campaign attack-move formations gave plain moves between waypoints and only fought at the waypoints. New
+    `FEnemyAIMissionSettings::bUnitsAttackMoveBetweenWaypoints` (per map, on the enemy controller) gives real unit
+    attack-moves; on for Ger_Berlin (survival already did this). This covers the response force, the Reichstag attack
+    groups and every other attack-move wave on the map.
+  - Staging in front of the HQ: the response force's routes get a point 70 m short of the HQ
+    (`USovietCounterattackSettings::HQStagingDistance` = 7000 on `DA_Berlin_ResponseForce`, plus a midpoint
+    (5400, 29300) as `TrainAttackRoute`); the Reichstag attack groups stop 70 m short too
+    (`BerlinReichstagTrainingSubsystem::BuildAttackWaypoints`). A formation waits at each point until all its units are
+    there and its fights there are over (`MaxAttackTimeBeforeAdvancingToNextWayPoint`).
+  - Checked in PIE (alarm raised by script): the train groups ran midpoint -> staging -> HQ, and at the staging point a
+    rifle squad was fighting (IdAttack) while the group waited for it.
+- **Still open (pre-existing, seen in the PIE runs):** "Training option type not found in the map!" when the base
+  reinforcements (Breakthrough) fly in, the DShK pit's missing recoil socket, an experience component without levels,
+  and a missing spatial-audio probability for GeneralDamage.

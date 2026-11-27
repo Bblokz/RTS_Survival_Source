@@ -121,7 +121,10 @@ def schedule_defaults(g, node_id):
 def arrival():
     g = Graph()
     g.row([('evStart', 'ev.BP_OnMissionStart', None), ('setUpTraining', 'fn.Self.SetUpReichstagTraining', None),
+           ('arrivalForce', 'fn.MissionBase.StartArrivalForce', None),
            ('intro', 'fn.Self.ShowBerlinLocationIntro', None)])
+    # 2026-11-26: the HQ deploys and the start columns drive in during the opening (DA_Berlin_ArrivalForce).
+    g.getters('arrivalForce', [('getArrivalForce', var('ArrivalForce'), 'ArrivalForce', 'ArrivalForce')])
     g.end_row()
     g.row([('evIntroDone', 'ev.BP_OnLocationIntroFinished', None),
            ('playCrater', 'fn.Self.PlayAdvisorLine', None),

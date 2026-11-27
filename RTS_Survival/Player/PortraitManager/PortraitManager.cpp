@@ -92,6 +92,27 @@ void UPlayerPortraitManager::StopCurrentPortraitPlayback()
 	M_PortraitWidget->HidePortrait();
 }
 
+void UPlayerPortraitManager::StopPortraitLines(const TArray<TObjectPtr<USoundBase>>& VoiceLines)
+{
+	M_PortraitQueue.RemoveAll([&VoiceLines](const FPortraitQueueEntry& Entry)
+	{
+		return VoiceLines.Contains(Entry.VoiceLine);
+	});
+	if (not bM_IsPortraitPlaying || not VoiceLines.Contains(M_CurrentRequest.VoiceLine))
+	{
+		return;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_CurrentPortraitTimerHandle);
+	}
+	if (GetIsValidAudioController())
+	{
+		M_AudioController->StopCustomAnnouncerVoiceLine(M_CurrentRequest.VoiceLine);
+	}
+	StartNextPortraitFromQueue();
+}
+
 void UPlayerPortraitManager::SetCinematicPortraitHost(UW_Portrait* HostWidget)
 {
 	if (not IsValid(HostWidget))

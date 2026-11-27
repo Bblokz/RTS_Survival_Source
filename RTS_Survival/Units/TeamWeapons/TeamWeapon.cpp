@@ -82,6 +82,8 @@ void FTeamWeaponDecalManager::CreateDecal(ATeamWeapon* TeamWeapon)
 	TeamWeapon->AddInstanceComponent(DecalComponent);
 	DecalComponent->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
 	DecalComponent->SetRelativeLocation(M_DecalOffset);
+	// A decal projects along its X axis: point it down so it lies on the ground round the gun.
+	DecalComponent->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
 	DecalComponent->RegisterComponent();
 
 	M_TeamWeaponDecalComponent = DecalComponent;

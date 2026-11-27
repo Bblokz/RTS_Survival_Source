@@ -9,6 +9,8 @@
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
 #include "CaptureActor.generated.h"
 
+class UBehaviour;
+
 class UMeshComponent;
 class UHealthComponent;
 
@@ -76,6 +78,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Capture")
 	FText CaptureProgressText;
 
+	/**
+	 * Behaviours added to every actor with a behaviour component that BP_OnCapturedByPlayer spawns (the working pit or
+	 * bunker), e.g. a double range for one placed bunker on one map. Per placed actor; empty = nothing added.
+	 */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Capture")
+	TArray<TSubclassOf<UBehaviour>> BehavioursForSpawnedOnCapture;
+
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
@@ -111,6 +120,8 @@ protected:
 	void BP_OnCapturedByPlayer(const int32 Player);
 
 private:
+	/** Runs BP_OnCapturedByPlayer and gives what it spawned BehavioursForSpawnedOnCapture. */
+	void CapturedByPlayer_SpawnAndApplyBehaviours(const int32 Player);
 	void BeginPlay_ResolveHealthComponent();
 	void BeginPlay_ApplyCapturableHealthBarCustomization();
 	[[nodiscard]] bool GetIsValidHealthComponent() const;

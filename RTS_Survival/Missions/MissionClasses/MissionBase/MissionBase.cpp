@@ -2370,6 +2370,14 @@ void UMissionBase::RegisterCallbackOnNomadicVehicle(ANomadicVehicle* NomadicVehi
 	};
 	if (bCallBackOnBuildingConversion)
 	{
+		// The event fires when the conversion starts: a nomadic already converting would never call back.
+		const ENomadStatus Status = NomadicVehicle->GetNomadicStatus();
+		if (Status == ENomadStatus::CreatingBuildingRotating || Status == ENomadStatus::CreatingBuildingTruckAnim
+			|| Status == ENomadStatus::CreatingBuildingMeshAnim)
+		{
+			MissionCallBack();
+			return;
+		}
 		NomadicVehicle->OnNomadConvertToBuilding.AddLambda(MissionCallBack);
 	}
 	else

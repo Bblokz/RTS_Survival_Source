@@ -39,6 +39,7 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Missions/Tests/MissionTestStartAtStage.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -252,6 +253,9 @@ void AMissionManager::OnAnyMissionCompleted(UMissionBase* CompletedMission, cons
 	}
 
 	M_CompletedMissionClassPaths.Add(CompletedMissionClass->GetClassPathName());
+	// One line per stage change, so a play log shows where a mission chain stopped.
+	UE_LOG(LogTemp, Display, TEXT("RTS_MISSION completed %s at %.1f s"), *CompletedMissionClass->GetName(),
+	       GetWorld() ? GetWorld()->GetTimeSeconds() : -1.f);
 	RemoveAllMissionTriggerAreasForMission(CompletedMission);
 	RemoveActiveMission(CompletedMission);
 	if (bPlaySound)
@@ -263,6 +267,9 @@ void AMissionManager::OnAnyMissionCompleted(UMissionBase* CompletedMission, cons
 
 void AMissionManager::OnAnyMissionStarted(UMissionBase* LoadedMission)
 {
+	UE_LOG(LogTemp, Display, TEXT("RTS_MISSION started %s at %.1f s"),
+	       IsValid(LoadedMission) ? *LoadedMission->GetClass()->GetName() : TEXT("<invalid>"),
+	       GetWorld() ? GetWorld()->GetTimeSeconds() : -1.f);
 	PlayMissionSound(EMissionSoundType::MissionLoaded);
 }
 
@@ -271,6 +278,8 @@ void AMissionManager::OnAnyMissionFailed(UMissionBase* FailedMission)
 	if (EnsureMissionIsValid(FailedMission) && IsValid(FailedMission->GetClass()))
 	{
 		M_FailedMissionClassPaths.Add(FailedMission->GetClass()->GetClassPathName());
+		UE_LOG(LogTemp, Display, TEXT("RTS_MISSION failed %s at %.1f s"), *FailedMission->GetClass()->GetName(),
+		       GetWorld() ? GetWorld()->GetTimeSeconds() : -1.f);
 	}
 	RemoveAllMissionTriggerAreasForMission(FailedMission);
 	RemoveActiveMission(FailedMission);
@@ -1737,11 +1746,17 @@ void AMissionManager::StartConfiguredMissionsIfNeeded()
 	}
 
 	bM_HasStartedConfiguredMissions = true;
+	AMissionTestStartAtStage* TestStart = nullptr;
+	UMissionBase* const TestStartMission = ApplyTestStartAtStage(TestStart);
 	for (UMissionBase* Mission : Missions)
 	{
 		ActivateNewMission(Mission);
 	}
 	Missions.Empty();
+	if (IsValid(TestStart) && IsValid(TestStartMission))
+	{
+		TestStart->OnStartMissionActivated(TestStartMission);
+	}
 }
 
 void AMissionManager::SetMissionManagerWidget(UW_MissionWidgetManager* MissionManagerWidget)

@@ -10,6 +10,8 @@
 #include "MissionCameraTourSession.generated.h"
 
 class ACPPController;
+class UAudioComponent;
+class USoundBase;
 class UMissionBase;
 class UPlayerCameraController;
 class UPlayerPortraitManager;
@@ -100,6 +102,14 @@ private:
 	float M_TitleSeconds = 0.f;
 	// Highest shot whose voice line was handed to the portrait; lines play once, in shot order.
 	int32 M_LastVoicedShotIndex = INDEX_NONE;
+
+	// Settings.StartSound on its own component; a skip stops it (the subtitle strip closes with it).
+	UPROPERTY()
+	TWeakObjectPtr<UAudioComponent> M_StartSoundComponent;
+
+	// Shot voice lines this tour handed to the portrait; a skip drops them (and stops the one playing).
+	UPROPERTY()
+	TArray<TObjectPtr<USoundBase>> M_HandedShotVoiceLines;
 	int32 M_ID = 0;
 
 	// The player's view when the tour took the screen; the tour eases back to it.
@@ -156,7 +166,10 @@ private:
 	void TryPlayShotVoiceLine(const int32 ShotIndex, const float ShotElapsedSeconds);
 
 	/** Plays Settings.StartSound; with a transcript its words show in the cinematic subtitle strip at the top. */
-	void PlayStartSound() const;
+	void PlayStartSound();
+
+	/** A skip ends the tour's own lines too (owner 2026-11-26): the StartSound and the shot lines on the portrait. */
+	void StopTourVoiceLines();
 
 	/** Lifts the fog along every shot with a RevealRadius (and the blend into it), for the whole tour plus a margin. */
 	void RevealShotAreas() const;

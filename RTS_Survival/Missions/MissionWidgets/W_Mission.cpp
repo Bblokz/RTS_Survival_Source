@@ -2,6 +2,7 @@
 
 #include "Components/RichTextBlock.h"
 #include "Components/WidgetSwitcher.h"
+#include "RTS_Survival/Missions/MissionWidgets/MissionWidgetManager/W_MissionWidgetManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 void UW_Mission::InitMissionWidget(const FMissionWidgetState& WidgetState,
@@ -37,6 +38,12 @@ void UW_Mission::InitMissionWidget(const FMissionWidgetState& WidgetState,
 
 	ApplyObjectivePlateState();
 	OnChangeWidgetState(WidgetType, WidgetState.TextSpeed);
+
+	// After the state is set so the manager sorts on this mission's objective type.
+	if (M_MissionWidgetManager.IsValid())
+	{
+		M_MissionWidgetManager->OnMissionWidgetAdded(this);
+	}
 }
 
 void UW_Mission::RefreshMissionWidget(const FMissionWidgetState& WidgetState)
@@ -46,11 +53,17 @@ void UW_Mission::RefreshMissionWidget(const FMissionWidgetState& WidgetState)
 		return;
 	}
 
+	const bool bObjectiveTypeChanged = M_ShownWidgetState.ObjectiveType != WidgetState.ObjectiveType;
 	M_ShownWidgetState = WidgetState;
 	M_RichTitle->SetText(WidgetState.MissionTitle);
 	M_RichDescription->SetText(WidgetState.MissionDescription);
 	M_NextButtonType = WidgetState.NextButtonType;
 	ApplyObjectivePlateState();
+	// Free widgets are collapsed and sorted last anyway; only a shown mission needs to move to its new group.
+	if (bObjectiveTypeChanged && bM_IsInUse && M_MissionWidgetManager.IsValid())
+	{
+		M_MissionWidgetManager->OnMissionWidgetObjectiveTypeChanged();
+	}
 }
 
 URichTextBlock* UW_Mission::GetRichDescriptionBlock() const
@@ -80,6 +93,11 @@ void UW_Mission::MarkWidgetAsFree()
 	M_AssociatedMission.Reset();
 	M_ShownWidgetState = FMissionWidgetState();
 	ApplyObjectivePlateState();
+}
+
+void UW_Mission::SetMissionWidgetManager(UW_MissionWidgetManager* WidgetManager)
+{
+	M_MissionWidgetManager = WidgetManager;
 }
 
 void UW_Mission::OnHideAllGameUI(const bool bHide)

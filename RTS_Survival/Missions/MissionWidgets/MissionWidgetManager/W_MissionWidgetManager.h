@@ -4,6 +4,7 @@
 
 #include "W_MissionWidgetManager.generated.h"
 
+class UVerticalBox;
 class UW_Mission;
 
 UCLASS()
@@ -20,6 +21,15 @@ public:
 	 */
 	void GetMissionWidgetsInUse(TArray<UW_Mission*>& OutMissionWidgets) const;
 
+	/**
+	 * @brief Called by a mission widget when it starts showing a mission; it joins the end of its objective group.
+	 * @param MissionWidget The widget that was just initialised for a mission.
+	 */
+	void OnMissionWidgetAdded(UW_Mission* MissionWidget);
+
+	/** Called by a mission widget when its objective type changed on a refresh, so it moves to its new group. */
+	void OnMissionWidgetObjectiveTypeChanged();
+
 protected:
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void InitMissionWidgetReferences(TArray<UW_Mission*> MissionWidgets);
@@ -32,7 +42,24 @@ private:
 	UPROPERTY()
 	TArray<UW_Mission*> M_MissionWidgets;
 
+	/**
+	 * In-use widgets in the order their missions were added; the stable tie-break inside an objective group.
+	 * Pooled widgets are reused from the first free slot, so the pool order alone does not reflect add order.
+	 */
+	UPROPERTY()
+	TArray<TObjectPtr<UW_Mission>> M_MissionWidgetsInAddOrder;
+
 	bool EnsureMissionWidgetIsValid(const UW_Mission* MissionWidget) const;
+
+	/**
+	 * @brief Orders the list major objectives first, then bonus (then any later type), each group in add order;
+	 * free (collapsed) widgets go last. Also reorders M_MissionWidgets so GetMissionWidgetsInUse matches the panel.
+	 */
+	void SortMissionWidgetsByObjectiveType();
+
+	/** Moves the pooled widgets in their vertical box to M_MissionWidgets' order, live Slate included. */
+	void ApplyMissionWidgetOrderToPanel();
+	void RebuildLiveVerticalBoxSlots(UVerticalBox& VerticalBox) const;
 
 		
 };

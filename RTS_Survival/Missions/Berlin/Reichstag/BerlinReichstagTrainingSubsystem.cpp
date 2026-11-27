@@ -21,6 +21,9 @@ namespace BerlinReichstagTrainingConstants
 	constexpr int32 MinPatrolPoints = 2;
 	// Attack groups walk to the player's base in legs of at most this length (cm).
 	constexpr float MaxAttackLegLength = 25000.f;
+	// Attack groups gather this far short of the player's HQ before they go in (owner 2026-11-26), so they meet the
+	// base's defenders as a group instead of trickling onto the HQ.
+	constexpr float StagingDistanceBeforeTarget = 7000.f;
 	const FVector WaypointProjectionExtent(2000.f, 2000.f, 3000.f);
 }
 
@@ -274,6 +277,21 @@ TArray<FVector> UBerlinReichstagTrainingSubsystem::BuildAttackWaypoints(const FV
 		FNavLocation Projected;
 		if (IsValid(NavSystem) && NavSystem->ProjectPointToNavigation(Point, Projected, WaypointProjectionExtent))
 		{
+			Waypoints.Add(Projected.Location);
+		}
+	}
+	if (Distance > StagingDistanceBeforeTarget * 1.5f)
+	{
+		const FVector Staging = To - (To - From).GetSafeNormal2D() * StagingDistanceBeforeTarget;
+		FNavLocation Projected;
+		if (IsValid(NavSystem) && NavSystem->ProjectPointToNavigation(Staging, Projected, WaypointProjectionExtent))
+		{
+			// The last leg point may lie past the staging point; it is dropped so the group never turns back.
+			while (not Waypoints.IsEmpty()
+				&& FVector::Dist2D(Waypoints.Last(), To) < StagingDistanceBeforeTarget)
+			{
+				Waypoints.Pop();
+			}
 			Waypoints.Add(Projected.Location);
 		}
 	}

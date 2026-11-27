@@ -56,6 +56,7 @@ class UInfoTakeoverSubsystem;
 class UMovieSceneSequencePlayer;
 class UW_Mission;
 class UW_MissionTimer;
+class UMissionArrivalForceData;
 struct FMissionWidgetState;
 struct FMissionTimerLifetimeSettings;
 class AMissionManager;
@@ -456,6 +457,9 @@ public:
 
 	/** @return Whether the mission was triggered by its trigger or by default when no trigger was specified. */
 	inline bool GetIsMissionTriggered() const { return MissionState.bIsTriggered; };
+
+	// The next start skips the mission trigger, as when another mission starts this one (test starts use it too).
+	void SetIgnoreTriggerOnNextStart() { bM_IgnoreTriggerOnMissionStart = true; }
 
 	// Called when the map is unloaded.
 	virtual void OnCleanUpMission();
@@ -1226,6 +1230,16 @@ protected:
 	/** @return True once the player's deck units (and the HQ) have spawned; a start without a deck counts too. */
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Mission|Units")
 	bool GetHasPlayerProfileLoaded() const;
+
+	/**
+	 * @brief Starts the map's opening arrival force instead of the profile's start units (map RTS_PLayerStart with
+	 * DoNotLoadProfileUnits): the HQ spawns and deploys at once, the faction's columns drive in to the HQ
+	 * (UMissionArrivalForceSubsystem). Once per world.
+	 * @param ArrivalForce HQ spot, entry points and the units per faction.
+	 * @return False when it could not start.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Units")
+	bool StartArrivalForce(UMissionArrivalForceData* ArrivalForce);
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Units")
 	int32 MovePlayerUnitsAlongRoute(const FVector GatherCentre, const float GatherRadius,

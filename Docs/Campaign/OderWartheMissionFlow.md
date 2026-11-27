@@ -494,7 +494,7 @@ Two rounds. Where a row in 11.1 says "round 2", the answer is in 11.4.
 `Mission_OW_Arrival` (`/Game/RTS_Survival/Blueprints/Missions/GerCampaign/OderWarthe/`) is `Missions[0]` of the map's
 `BP_MissionManager` (no trigger), and the manager's `bRevealUnexploredFog` is on (Phase 0 step 4).
 
-- **The film:** one camera tour, skippable by holding Space. The title card ("Oder-Warthe-Bogen", "Festungsfront,
+- **The film:** one camera tour, skippable by holding Space (since 2026-11-26 a skip also stops the B1-B3 lines). The title card ("Oder-Warthe-Bogen", "Festungsfront,
   Lebus district", 1976, 05:40 hrs) fades in from black over the home basin while B1 plays. Then the bunker line
   from high up (B2), Werk 1 (B3), Werke 4, 2, 3, 5, and the column on the Berlin road ("The ridge", "Deploy the HQ up
   here"). About 48 s; each shot with a line is stretched to fit it.

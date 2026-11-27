@@ -10,6 +10,7 @@
 
 class UMissionBase;
 class UMissionObjectivePlateSettings;
+class UW_MissionWidgetManager;
 class URichTextBlock;
 class UVerticalBox;
 class UWidgetSwitcher;
@@ -36,6 +37,9 @@ public:
 	void EnsureMissionShowsTitleOnly();
 
 	void MarkWidgetAsFree();
+
+	/** The pool owner, told when this widget is added or changes objective type so it can keep major on top. */
+	void SetMissionWidgetManager(UW_MissionWidgetManager* WidgetManager);
 
 	inline bool GetIsFreeWidget() const { return not bM_IsInUse; };
 
@@ -96,6 +100,10 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<UMissionBase> M_AssociatedMission;
+
+	// Sorts the mission list (major objectives above bonus); unset on widgets not pooled by a manager.
+	UPROPERTY()
+	TWeakObjectPtr<UW_MissionWidgetManager> M_MissionWidgetManager;
 
 	// Title and description of the last init or refresh.
 	UPROPERTY()

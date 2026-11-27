@@ -22,7 +22,7 @@ A short in-map cinematic over the normal RTS camera, no Sequencer asset needed:
 | Seconds | Real seconds of the shot. |
 | Blend In Seconds | The first part of the shot eases over from wherever the previous shot left the camera; 0 cuts. |
 | Title / Subtitle | Caption; an empty title shows none. |
-| Voice Line / Voice Line Portrait / Voice Line Delay Seconds | Line spoken over the shot through the tour's portrait, starting the delay into the shot (queued behind a line still playing). The shot is lengthened so the line ends inside it (`Seconds` is the minimum). Added 2026-11-25. |
+| Voice Line / Voice Line Portrait / Voice Line Delay Seconds | Line spoken over the shot through the tour's portrait, starting the delay into the shot (queued behind a line still playing; a skip stops it). The shot is lengthened so the line ends inside it (`Seconds` is the minimum). Added 2026-11-25. |
 
 `FMissionCameraTourSettings`: bars on/off and height, `ReturnSeconds` (ease back to the player's view), a start
 sound, `bAllowSkipping` (the hold-Space prompt) and `OpeningTitle`.
@@ -33,8 +33,9 @@ cinematic with one skip prompt. `DurationSeconds` runs on the tour clock (length
 type out); the bars are the tour's. A skip closes the card at once, fade from black included.
 
 **Skipping** (`bAllowSkipping`): holding Space jumps to the ease back. Shots it jumps over never start, so their
-voice lines do not play and `BP_OnCameraTourShotStarted` does not fire for them; a line already playing finishes in
-the HUD portrait.
+voice lines do not play and `BP_OnCameraTourShotStarted` does not fire for them. Since 2026-11-26 (owner) a skip
+also stops the tour's own lines: the `StartSound` (with its subtitle strip) and every shot line the tour handed to the
+portrait, playing or queued (`UPlayerPortraitManager::StopPortraitLines`). Other portrait lines keep playing.
 
 **`BP_OnCameraTourShotStarted(ID, ShotIndex)`** (native twin `OnCameraTourShotStartedNative`, added 2026-11-25): a
 shot came on screen. Use it to time world events to the film (units set off, a gate opens), and do the same from

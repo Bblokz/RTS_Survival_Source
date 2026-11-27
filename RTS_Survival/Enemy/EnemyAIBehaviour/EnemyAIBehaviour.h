@@ -72,6 +72,12 @@ struct FEnemyAIMissionSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bAllowUnitTraining = true;
 
+	// Attack-move waves (counterattacks, wave spawners, base attacks) give their units real attack-move orders between
+	// waypoints: a unit that meets an enemy stops, fights and then drives on. Off = plain moves with fights only at the
+	// waypoints, so a wave drives past (or through) the player's units. Survival turns it on by itself.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves")
+	bool bUnitsAttackMoveBetweenWaypoints = false;
+
 	// Both lists empty: the AI trains anything its buildings unlock. Otherwise it only trains the squads and tanks
 	// listed here (still only those its buildings unlock), so an early mission can keep the AI to Mosin squads at its
 	// barracks. A list left empty while the other is filled means none of that kind.

@@ -146,12 +146,13 @@ void USecureBaseMission::OnMissionStartedNative()
 	}), SecureBaseMissionPrivate::TourStartPollSeconds, true);
 }
 
-void USecureBaseMission::Start_CollectTargets()
+TArray<AActor*> USecureBaseMission::FindTargetsInWorld() const
 {
+	TArray<AActor*> Targets;
 	UWorld* const World = GetWorld();
 	if (World == nullptr)
 	{
-		return;
+		return Targets;
 	}
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
@@ -166,14 +167,23 @@ void USecureBaseMission::Start_CollectTargets()
 		});
 		if (bIsTargetClass)
 		{
-			M_Targets.Add(Actor);
+			Targets.Add(Actor);
 		}
 	}
 	// Stable order (west to east) so the markers and the test see the same indices every run.
-	M_Targets.Sort([](const TWeakObjectPtr<AActor>& A, const TWeakObjectPtr<AActor>& B)
+	Targets.Sort([](const AActor& A, const AActor& B)
 	{
-		return A->GetActorLocation().X < B->GetActorLocation().X;
+		return A.GetActorLocation().X < B.GetActorLocation().X;
 	});
+	return Targets;
+}
+
+void USecureBaseMission::Start_CollectTargets()
+{
+	for (AActor* Target : FindTargetsInWorld())
+	{
+		M_Targets.Add(Target);
+	}
 	M_TargetCounted.Init(false, M_Targets.Num());
 	M_TargetMarkers.SetNum(M_Targets.Num());
 	M_TargetIconIds.Init(NAME_None, M_Targets.Num());

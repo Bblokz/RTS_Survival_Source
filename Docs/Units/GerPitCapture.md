@@ -64,6 +64,10 @@ All under `/Game/RTS_Survival/Blueprints/Environment/CaptureObjects/GerPits/`:
 
 The progress text is "Recrewing the abandoned pit...".
 
+**Behaviours on capture (2026-11-26):** `ACaptureActor::BehavioursForSpawnedOnCapture` (per placed actor) adds
+behaviours to whatever `BP_OnCapturedByPlayer` spawns, without a Blueprint change: C++ listens for actors spawned during
+that event. Ger_Berlin's Flak 88 bunker gives its captured bunker `BP_Beh_Weapon_HQDoubleRange` (double range).
+
 ## Abandoned Flakvierling bunker
 
 `/Game/RTS_Survival/Blueprints/Environment/CaptureObjects/GerBunkers/BP_CaptureGerBunker_Flakvierling` is one more data-only child of `BP_CaptureGerPit_Base`:

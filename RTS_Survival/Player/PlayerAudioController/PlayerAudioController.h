@@ -231,6 +231,9 @@ public:
 		USoundBase* CustomVoiceLineSound,
 		const bool bQueueIfNotPlayed);
 
+	/** Stops this custom announcer line when it is the one playing, and drops it when it is the queued one. */
+	void StopCustomAnnouncerVoiceLine(const USoundBase* CustomVoiceLineSound);
+
 	void SetSuppressRegularVoiceLines(const bool bSuppress);
 
 	/**

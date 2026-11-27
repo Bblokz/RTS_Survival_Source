@@ -38,6 +38,7 @@ class ACPPController;
 class UW_MissionWidgetManager;
 class UMissionBase;
 class UDontLoseCommanderMission;
+class AMissionTestStartAtStage;
 class UW_GameDifficultyPicker;
 class UW_MissionEnd;
 class AMissionDebriefStage;
@@ -561,6 +562,14 @@ private:
 	void InitMissionManagerWidget();
 	void OnCouldNotInitWidgetManager() const;
 	void StartConfiguredMissionsIfNeeded();
+
+	/**
+	 * @brief Editor builds: a placed, enabled AMissionTestStartAtStage cuts Missions to its start stage (skipped
+	 * stages count as completed) and sets the world up, before the missions activate.
+	 * @param OutTester The test start actor that applied, or null.
+	 * @return The start mission (hand it to OutTester once activated); null when no test start applies.
+	 */
+	UMissionBase* ApplyTestStartAtStage(AMissionTestStartAtStage*& OutTester);
 	void SetMissionManagerWidget(UW_MissionWidgetManager* MissionManagerWidget);
 
 	UPROPERTY()

@@ -260,6 +260,12 @@ public:
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Secure Base")
 	TArray<AActor*> GetLivingTargets() const;
 
+	/**
+	 * @return Living actors of TargetClasses in the target area, west to east; what the mission marks at start. Also
+	 * read without starting the mission (AMissionTestStartAtStage kills them when the stage is skipped).
+	 */
+	TArray<AActor*> FindTargetsInWorld() const;
+
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Secure Base")
 	int32 GetTargetCount() const { return M_Targets.Num(); }
 
