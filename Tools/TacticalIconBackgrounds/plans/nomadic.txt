@@ -1,0 +1,29 @@
+# Placard plan: German (Strike Division) nomadic vehicles, owner picks 2026-11-27 (nomadic_icon_options.py sheet).
+# Portrait = the deployed building (January building renders, squared, in D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon),
+# not the truck. One new texture per building (fill_nomadic_portraits.py imports it, makes SB_Ger_Nomadic_<B> and points the
+# DT_TrainingOptions row at it); the old truck/building textures stay as they are for the info takeovers and card menu.
+# Building specs carry an explicit @colour so their catalog text differs from the unit icon with the same glyph.
+# HQ: HQ: crane + resource drop-off (hq_glyphs.py); drop-off band in thirds, owner 2026-11-27: Radixite yellow | metal steel blue | parts oxide red (crystals, ingots, cog).
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_HQ=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_HQ.png|T_HQCrane_Icon@panzergrau|T_ResourceDropOff_Icon@hazard yellow+steel blue+oxide red
+# Refinery: option C.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Refinery=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_Refinery.png|T_RadixiteStorageClass_Icon_V2_CrystalsOnly@hazard yellow|-
+# MetalVault: option A, light steel-blue metal accent.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_MetalVault=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_MetalVault.png|T_MetalStorageClass_Icon_V2@steel blue|-
+# GammaFacility: option A.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_GammaFacility=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_GammaFacility.png|T_EnergyBuilidngClass_Icon_V2@sand|-
+# LightSteelForge: option A.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_LightSteelForge=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_LightSteelForge.png|T_LightFactory_Icon_V3@sand|-
+# Barracks: option C (role only).
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Barracks=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_Barracks.png|-|T_BarracksIcon_NoHouse@amber
+# MechanizedDepot: option A.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_MechanizedDepot=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_MechanizedDepot.png|T_ArmoredCar_Icon@sand|-
+# Armory: option B.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Armory=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_Armory.png|T_Tier2InfantryBuildingClass_Icon_V2@olive|-
+# CommunicationCenter: option B.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_CommunicationCenter=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_CommunicationCenter.png|T_Tier2BuildingClass_Icon_V2@olive|-
+# MedTankFactory: option A.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_MedTankFactory=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_MedTankFactory.png|T_MediumFactory_Icon_V3@olive|-
+# Airbase: option C, aircraft only.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Airbase=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_Airbase.png|T_CASAircraftClass_Icon_V3_Clean@olive|-
+# ExperimentalUnitsFactory: option A.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_ExperimentalUnitsFactory=D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_ExperimentalUnitsFactory.png|T_HeavyFactory_Icon_V3@panzergrau|-

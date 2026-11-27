@@ -139,6 +139,58 @@
   "T_CargoGarrisionClass_Icon@teal": {
    "texture": "T_TacPlacard_CargoGarrisionClass_Icon_teal",
    "description": "Garrison: holds a squad"
+  },
+  "T_HQCrane_Icon@panzergrau": {
+   "texture": "T_TacPlacard_HQCrane_Icon_panzergrau",
+   "description": "Headquarters: builds the base"
+  },
+  "T_ResourceDropOff_Icon@hazard yellow+steel blue+oxide red": {
+   "texture": "T_TacPlacard_ResourceDropOff_Icon_hazardyellow_steelblue_oxidered",
+   "description": "Drop-off: Radixite, metal, parts"
+  },
+  "T_RadixiteStorageClass_Icon_V2_CrystalsOnly@hazard yellow": {
+   "texture": "T_TacPlacard_RadixiteStorageClass_Icon_V2_CrystalsOnly_hazardyellow",
+   "description": "Refinery: processes Radixite"
+  },
+  "T_MetalStorageClass_Icon_V2@steel blue": {
+   "texture": "T_TacPlacard_MetalStorageClass_Icon_V2_steelblue",
+   "description": "Metal Vault: stores metal"
+  },
+  "T_EnergyBuilidngClass_Icon_V2@sand": {
+   "texture": "T_TacPlacard_EnergyBuilidngClass_Icon_V2_sand",
+   "description": "Gamma Facility: supplies energy"
+  },
+  "T_LightFactory_Icon_V3@sand": {
+   "texture": "T_TacPlacard_LightFactory_Icon_V3_sand",
+   "description": "Factory: light vehicles"
+  },
+  "T_BarracksIcon_NoHouse@amber": {
+   "texture": "T_TacPlacard_BarracksIcon_NoHouse_amber",
+   "description": "Barracks: trains infantry"
+  },
+  "T_ArmoredCar_Icon@sand": {
+   "texture": "T_TacPlacard_ArmoredCar_Icon_sand",
+   "description": "Depot: armored cars"
+  },
+  "T_Tier2InfantryBuildingClass_Icon_V2@olive": {
+   "texture": "T_TacPlacard_Tier2InfantryBuildingClass_Icon_V2_olive",
+   "description": "Armory: tier II infantry tech"
+  },
+  "T_Tier2BuildingClass_Icon_V2@olive": {
+   "texture": "T_TacPlacard_Tier2BuildingClass_Icon_V2_olive",
+   "description": "Unlocks tier II"
+  },
+  "T_MediumFactory_Icon_V3@olive": {
+   "texture": "T_TacPlacard_MediumFactory_Icon_V3_olive",
+   "description": "Factory: medium tanks"
+  },
+  "T_CASAircraftClass_Icon_V3_Clean@olive": {
+   "texture": "T_TacPlacard_CASAircraftClass_Icon_V3_Clean_olive",
+   "description": "Airbase: aircraft"
+  },
+  "T_HeavyFactory_Icon_V3@panzergrau": {
+   "texture": "T_TacPlacard_HeavyFactory_Icon_V3_panzergrau",
+   "description": "Factory: heavy tanks"
   }
  },
  "portraits": {
@@ -597,6 +649,54 @@
   "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/BuildingExpansions/T_Ger_Bxp_FieldTrench": [
    "T_HQ_Icon",
    "T_CargoGarrisionClass_Icon@teal"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_HQ": [
+   "T_HQCrane_Icon@panzergrau",
+   "T_ResourceDropOff_Icon@hazard yellow+steel blue+oxide red"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Refinery": [
+   "T_RadixiteStorageClass_Icon_V2_CrystalsOnly@hazard yellow",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_MetalVault": [
+   "T_MetalStorageClass_Icon_V2@steel blue",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_GammaFacility": [
+   "T_EnergyBuilidngClass_Icon_V2@sand",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_LightSteelForge": [
+   "T_LightFactory_Icon_V3@sand",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Barracks": [
+   "",
+   "T_BarracksIcon_NoHouse@amber"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_MechanizedDepot": [
+   "T_ArmoredCar_Icon@sand",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Armory": [
+   "T_Tier2InfantryBuildingClass_Icon_V2@olive",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_CommunicationCenter": [
+   "T_Tier2BuildingClass_Icon_V2@olive",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_MedTankFactory": [
+   "T_MediumFactory_Icon_V3@olive",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_Airbase": [
+   "T_CASAircraftClass_Icon_V3_Clean@olive",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_ExperimentalUnitsFactory": [
+   "T_HeavyFactory_Icon_V3@panzergrau",
+   ""
   ]
  }
 }

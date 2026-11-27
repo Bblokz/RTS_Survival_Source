@@ -204,7 +204,11 @@ def finish(rgb, alpha):
 # ----------------------------------------------------------------------------------------------------------- variants
 def instrument_placard(icon_path, colour, seed):
     """1. Dark enamel instrument placard in a gunmetal bezel with two slotted screws, like the gauge kit. Cream
-    glyph; the role colour is a painted band plus the glyph's accent stripe. Wear only around the screws."""
+    glyph; the role colour is a painted band plus the glyph's accent stripe. Wear only around the screws.
+    colour may be a list: the band is then split into equal parts left to right (the HQ drop-off: one part per
+    resource) and the accent stripe takes the middle colour."""
+    band_colours = list(colour) if isinstance(colour, list) else [colour]
+    colour = band_colours[len(band_colours) // 2]
     rng = np.random.default_rng(seed)
     alpha, distance, bevel = plate(seed, chamfer=0.06, dents=0)
     bezel = 0.075 * S
@@ -213,7 +217,12 @@ def instrument_placard(icon_path, colour, seed):
     rgb = metal_surface(seed) * 1.15
     face_rgb = flat((40, 41, 40), seed)
     band = coverage(np.minimum(YS - 0.72 * S, 0.84 * S - YS) + 0.5) * face
-    face_rgb = mix(face_rgb, flat(colour, seed + 1), band)
+    left, right = bezel, S - bezel
+    for index, band_colour in enumerate(band_colours):
+        x0 = left + (right - left) * index / len(band_colours)
+        x1 = left + (right - left) * (index + 1) / len(band_colours)
+        part = coverage(np.minimum(XS - x0, x1 - XS) + 0.5) if len(band_colours) > 1 else 1.0
+        face_rgb = mix(face_rgb, flat(band_colour, seed + 1 + index), band * part)
     # Straight and centred in the face above the colour band (user's call for the placard).
     masks = icon_masks(icon_path, seed, box=(0.16, 0.12, 0.84, 0.7), fill=0.82, rotate=0.0, offset=(0.0, 0.0))
     face_rgb = paint_icon(face_rgb, masks, CREAM, (40, 41, 40), colour)

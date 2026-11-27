@@ -73,7 +73,9 @@ def badge(icon_spec, texture, side):
     """icon_spec is an icon stem, or stem@<palette colour> to paint that icon in another colour of the palette (the
     building expansions use one icon in two meanings, e.g. the fort as defence class and as the field-defence role)."""
     icon_stem, _, colour_name = icon_spec.partition("@")
-    colour = PALETTE[colour_name] if colour_name else recommended_colour(icon_stem)
+    # stem@a+b+c splits the colour band into equal parts (enamel_handmade.instrument_placard).
+    colours = [PALETTE[name] for name in colour_name.split("+")] if colour_name else [recommended_colour(icon_stem)]
+    colour = colours if len(colours) > 1 else colours[0]
     seed = zlib.crc32(f"{texture}|{side}".encode()) % 100000
     plate = eh.instrument_placard(ib.ICON_SET / f"{icon_stem}.png", colour, seed)
     return plate.resize((ib.BADGE_SIZE, ib.BADGE_SIZE), Image.LANCZOS)

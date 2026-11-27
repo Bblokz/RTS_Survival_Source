@@ -22,6 +22,8 @@ PALETTE = {
     "hazard yellow": (192, 170, 54),
     "teal": (60, 116, 104),
     "cream": (196, 190, 170),
+    # Light steel blue: metal accent (Metal Vault, owner pick 2026-11-27).
+    "steel blue": (128, 158, 180),
 }
 
 # (group, [(icon stem in Set08_FlatStencil, recommended colour, short reason)])

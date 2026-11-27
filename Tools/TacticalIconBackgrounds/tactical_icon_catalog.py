@@ -24,7 +24,7 @@ import icon_backgrounds as ib  # noqa: E402
 from placard_colours import PALETTE, recommended_colour  # noqa: E402
 from placard_portraits import read_plan  # noqa: E402
 
-PLANS = ("light_medium.txt", "heavy_armoredcar.txt", "infantry_guns_air.txt", "bxps.txt")
+PLANS = ("light_medium.txt", "heavy_armoredcar.txt", "infantry_guns_air.txt", "bxps.txt", "nomadic.txt")
 DEFAULT_OUT = Path("D:/UE_Assets/Icons/TrainingUI/Placard/Badges")
 BADGE_PIXELS = 128
 # Inside the project: the editor bridge only reads files there.
@@ -77,18 +77,34 @@ DESCRIPTIONS = {
     "T_RadixiteStorageClass_Icon_V2": "Stores Radixite",
     "T_RocketAbiltyClass_ICon_V3@teal": "Shortens ability cooldowns",
     "T_Solar_Icon_V2@teal": "Solar power",
+    # Nomadic buildings (plans/nomadic.txt, owner picks 2026-11-27).
+    "T_HQCrane_Icon@panzergrau": "Headquarters: builds the base",
+    "T_ResourceDropOff_Icon@hazard yellow+steel blue+oxide red": "Drop-off: Radixite, metal, parts",
+    "T_RadixiteStorageClass_Icon_V2_CrystalsOnly@hazard yellow": "Refinery: processes Radixite",
+    "T_MetalStorageClass_Icon_V2@steel blue": "Metal Vault: stores metal",
+    "T_EnergyBuilidngClass_Icon_V2@sand": "Gamma Facility: supplies energy",
+    "T_LightFactory_Icon_V3@sand": "Factory: light vehicles",
+    "T_BarracksIcon_NoHouse@amber": "Barracks: trains infantry",
+    "T_ArmoredCar_Icon@sand": "Depot: armored cars",
+    "T_Tier2InfantryBuildingClass_Icon_V2@olive": "Armory: tier II infantry tech",
+    "T_Tier2BuildingClass_Icon_V2@olive": "Unlocks tier II",
+    "T_MediumFactory_Icon_V3@olive": "Factory: medium tanks",
+    "T_CASAircraftClass_Icon_V3_Clean@olive": "Airbase: aircraft",
+    "T_HeavyFactory_Icon_V3@panzergrau": "Factory: heavy tanks",
 }
 
 
 def texture_name(spec):
     stem, _, colour = spec.partition("@")
     name = "T_TacPlacard_" + (stem[2:] if stem.startswith("T_") else stem)
-    return name + ("_" + colour.replace(" ", "") if colour else "")
+    return name + ("_" + colour.replace(" ", "").replace("+", "_") if colour else "")
 
 
 def badge(spec):
     stem, _, colour_name = spec.partition("@")
-    colour = PALETTE[colour_name] if colour_name else recommended_colour(stem)
+    # stem@a+b+c splits the colour band into equal parts (enamel_handmade.instrument_placard).
+    colours = [PALETTE[name] for name in colour_name.split("+")] if colour_name else [recommended_colour(stem)]
+    colour = colours if len(colours) > 1 else colours[0]
     seed = zlib.crc32(spec.encode()) % 100000
     plate = eh.instrument_placard(ib.ICON_SET / f"{stem}.png", colour, seed)
     return plate.resize((BADGE_PIXELS, BADGE_PIXELS), Image.LANCZOS)

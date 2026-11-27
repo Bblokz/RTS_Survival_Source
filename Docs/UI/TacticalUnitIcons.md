@@ -96,6 +96,22 @@ buildings without a placard plan) still show the armor type.
 
 After changing a plan or a text: run `tactical_icon_catalog.py`, then `fill_tactical_icon_catalog.py` in the editor.
 
+### Nomadic vehicles (2026-11-27)
+
+Nomadic trucks show their **deployed building** with placard icons, not the truck (owner's call: clearer for the
+player). Picks are in `plans/nomadic.txt`; `nomadic_icon_options.py` made the A/B/C review sheet they came from.
+
+- Pictures: the January building renders (`GerTrucks/WithoutIcon`), squared into
+  `D:/UE_Assets/Icons/TrainingUI/GerTrucks/Deployed/NoIcon/T_Ger_Nomadic_<B>.png`; the models had not changed.
+- HQ glyphs (crane, resource drop-off) are drawn by `hq_glyphs.py` into the stencil set. A spec `stem@a+b+c` splits
+  the colour band into equal parts (`enamel_handmade.instrument_placard`); the drop-off uses Radixite yellow | metal
+  steel blue | parts oxide red. `placard_colours.PALETTE` has `steel blue` for metal.
+- `fill_nomadic_portraits.py` (editor) imports `T_Ger_Nomadic_<B>` + `SB_Ger_Nomadic_<B>` into
+  `UnitIcons/Ger/Ger_Buildings/Nomadic` and points the `Train_Nomadic_*` rows of `DT_TrainingOptions` at them (it
+  added the missing Armory and Experimental rows). It checks the JSON round trip left every other row unchanged.
+- The old truck / building textures stay: the deploy info takeovers (`WBP_NomCnv_*`), the card menu and
+  `DT_TruckButtons` (deploy / pack-up buttons) show them on purpose.
+
 ## Material parameters (`M_UI_TacticalIconGlass`)
 
 A UI-domain, translucent, unlit material with one Custom HLSL node. It outputs linear colour with straight alpha.
