@@ -35,6 +35,15 @@ namespace MissionObjectivePlateLayout
 	const FVector2D TitleMajorShield(40.0, 50.0);
 	const FVector2D TitleBonusShield(34.0, 42.0);
 
+	// Rendered emblem bodies in UI units (width, height); the widths follow the renders' aspect (~0.76).
+	const FVector2D ExpandedMajorEmblem(52.0, 68.0);
+	const FVector2D ExpandedBonusEmblem(44.0, 58.0);
+	const FVector2D TitleMajorEmblem(38.0, 50.0);
+	const FVector2D TitleBonusEmblem(34.0, 44.0);
+	// Shadow margin on every side of an emblem texture, as a fraction of the body height
+	// (MARGIN_OF_BODY_HEIGHT in Tools/MissionObjectivePlates/crop_emblems.py).
+	constexpr float EmblemMarginOfBodyHeight = 0.115f;
+
 	// The glass icon sits in the upper, wide part of the shield.
 	constexpr float IconWidthFraction = 0.6f;
 	constexpr float IconTopFraction = 0.13f;
@@ -134,9 +143,17 @@ namespace MissionObjectivePlateHelpers
 		return Style;
 	}
 
-	FVector2D GetShieldSize(const bool bIsBonus, const bool bIsExpanded)
+	FVector2D GetShieldSize(const bool bIsBonus, const bool bIsExpanded, const bool bUsesEmblems)
 	{
 		using namespace MissionObjectivePlateLayout;
+		if (bUsesEmblems)
+		{
+			if (bIsExpanded)
+			{
+				return bIsBonus ? ExpandedBonusEmblem : ExpandedMajorEmblem;
+			}
+			return bIsBonus ? TitleBonusEmblem : TitleMajorEmblem;
+		}
 		if (bIsExpanded)
 		{
 			return bIsBonus ? ExpandedBonusShield : ExpandedMajorShield;
@@ -189,13 +206,22 @@ void UW_Mission::BuildObjectivePlate()
 
 bool UW_Mission::BuildObjectivePlate_LoadMaterials(const UMissionObjectivePlateSettings& Settings)
 {
+	M_ObjectivePlate.MajorEmblemMaterial = Settings.MajorEmblemMaterial.LoadSynchronous();
+	M_ObjectivePlate.BonusEmblemMaterial = Settings.BonusEmblemMaterial.LoadSynchronous();
+	if (not IsValid(M_ObjectivePlate.MajorEmblemMaterial) || not IsValid(M_ObjectivePlate.BonusEmblemMaterial))
+	{
+		// Half a pair would mix the two looks; fall back to the shield + glass icon for both.
+		M_ObjectivePlate.MajorEmblemMaterial = nullptr;
+		M_ObjectivePlate.BonusEmblemMaterial = nullptr;
+	}
 	M_ObjectivePlate.MajorShieldMaterial = Settings.MajorShieldMaterial.LoadSynchronous();
 	M_ObjectivePlate.BonusShieldMaterial = Settings.BonusShieldMaterial.LoadSynchronous();
 	M_ObjectivePlate.MajorIconMaterial = Settings.MajorIconMaterial.LoadSynchronous();
 	M_ObjectivePlate.BonusIconMaterial = Settings.BonusIconMaterial.LoadSynchronous();
+	const bool bHasShieldLook = IsValid(M_ObjectivePlate.MajorShieldMaterial) && IsValid(M_ObjectivePlate.BonusShieldMaterial)
+		&& IsValid(M_ObjectivePlate.MajorIconMaterial) && IsValid(M_ObjectivePlate.BonusIconMaterial);
 	if (IsValid(Settings.PlateMaterial.LoadSynchronous()) && IsValid(Settings.KnobMaterial.LoadSynchronous())
-		&& IsValid(M_ObjectivePlate.MajorShieldMaterial) && IsValid(M_ObjectivePlate.BonusShieldMaterial)
-		&& IsValid(M_ObjectivePlate.MajorIconMaterial) && IsValid(M_ObjectivePlate.BonusIconMaterial))
+		&& (M_ObjectivePlate.GetUsesEmblems() || bHasShieldLook))
 	{
 		return true;
 	}
@@ -254,7 +280,9 @@ UWidget* UW_Mission::BuildObjectivePlate_Shield(const UMissionObjectivePlateSett
 	ShieldSizeBox->SetContent(ShieldStack);
 
 	UImage* const ShieldImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("ObjPlate_Shield"));
-	ShieldImage->SetBrushFromMaterial(M_ObjectivePlate.MajorShieldMaterial);
+	ShieldImage->SetBrushFromMaterial(M_ObjectivePlate.GetUsesEmblems()
+		                                  ? M_ObjectivePlate.MajorEmblemMaterial
+		                                  : M_ObjectivePlate.MajorShieldMaterial);
 	UOverlaySlot* const ShieldImageSlot = ShieldStack->AddChildToOverlay(ShieldImage);
 	ShieldImageSlot->SetHorizontalAlignment(HAlign_Fill);
 	ShieldImageSlot->SetVerticalAlignment(VAlign_Fill);
@@ -461,12 +489,7 @@ void UW_Mission::ApplyObjectivePlate_TypeVisuals(const bool bIsBonus, const bool
 {
 	const UMissionObjectivePlateSettings* const Settings = GetDefault<UMissionObjectivePlateSettings>();
 	const bool bShowsConfirm = M_WidgetState == EMissionWidgetState::OMS_ExpandedNext;
-	M_ObjectivePlate.ShieldImage->SetBrushFromMaterial(bIsBonus
-		                                                   ? M_ObjectivePlate.BonusShieldMaterial
-		                                                   : M_ObjectivePlate.MajorShieldMaterial);
-	M_ObjectivePlate.IconImage->SetBrushFromMaterial(bIsBonus
-		                                                 ? M_ObjectivePlate.BonusIconMaterial
-		                                                 : M_ObjectivePlate.MajorIconMaterial);
+	ApplyObjectivePlate_ShieldMaterials(bIsBonus);
 
 	M_ObjectivePlate.LabelAbove->SetText(bIsBonus
 		                                     ? LOCTEXT("BonusObjective", "BONUS OBJECTIVE")
@@ -501,16 +524,9 @@ void UW_Mission::ApplyObjectivePlate_Sizes(const bool bIsBonus, const bool bIsEx
 {
 	using namespace MissionObjectivePlateLayout;
 	const UMissionObjectivePlateSettings* const Settings = GetDefault<UMissionObjectivePlateSettings>();
-	const FVector2D ShieldSize = MissionObjectivePlateHelpers::GetShieldSize(bIsBonus, bIsExpanded);
-	M_ObjectivePlate.ShieldSizeBox->SetWidthOverride(ShieldSize.X);
-	M_ObjectivePlate.ShieldSizeBox->SetHeightOverride(ShieldSize.Y);
-	const float IconSize = FMath::RoundToFloat(ShieldSize.X * IconWidthFraction);
-	M_ObjectivePlate.IconSizeBox->SetWidthOverride(IconSize);
-	M_ObjectivePlate.IconSizeBox->SetHeightOverride(IconSize);
-	if (UOverlaySlot* const IconSlot = Cast<UOverlaySlot>(M_ObjectivePlate.IconSizeBox->Slot))
-	{
-		IconSlot->SetPadding(FMargin(0.f, FMath::RoundToFloat(ShieldSize.Y * IconTopFraction), 0.f, 0.f));
-	}
+	const FVector2D ShieldSize = MissionObjectivePlateHelpers::GetShieldSize(bIsBonus, bIsExpanded,
+		M_ObjectivePlate.GetUsesEmblems());
+	ApplyObjectivePlate_ShieldImageSize(ShieldSize);
 
 	const float IndentWidth = bIsBonus ? Settings->BonusIndent : 0.f;
 	M_ObjectivePlate.IndentBorder->SetPadding(FMargin(IndentWidth, 0.f, 0.f, 0.f));
@@ -542,6 +558,57 @@ void UW_Mission::ApplyObjectivePlate_Sizes(const bool bIsBonus, const bool bIsEx
 	const float PlateWidth = Settings->ExpandedPlateWidth - (bIsBonus ? IndentWidth + BonusExpandedWidthReduction : 0.f);
 	M_ObjectivePlate.PlateSizeBox->SetWidthOverride(PlateWidth);
 	M_RichDescription->SetWrapTextAt(FMath::Max(PlateWidth - ContentLeft - ContentRightPadding - DescriptionWrapSlack, 1.f));
+}
+
+void UW_Mission::ApplyObjectivePlate_ShieldMaterials(const bool bIsBonus)
+{
+	if (M_ObjectivePlate.GetUsesEmblems())
+	{
+		// The emblem render already holds its star / diamond; the glass icon image stays hidden.
+		M_ObjectivePlate.ShieldImage->SetBrushFromMaterial(bIsBonus
+			                                                   ? M_ObjectivePlate.BonusEmblemMaterial
+			                                                   : M_ObjectivePlate.MajorEmblemMaterial);
+		M_ObjectivePlate.IconSizeBox->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+	M_ObjectivePlate.ShieldImage->SetBrushFromMaterial(bIsBonus
+		                                                   ? M_ObjectivePlate.BonusShieldMaterial
+		                                                   : M_ObjectivePlate.MajorShieldMaterial);
+	M_ObjectivePlate.IconImage->SetBrushFromMaterial(bIsBonus
+		                                                 ? M_ObjectivePlate.BonusIconMaterial
+		                                                 : M_ObjectivePlate.MajorIconMaterial);
+	M_ObjectivePlate.IconSizeBox->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UW_Mission::ApplyObjectivePlate_ShieldImageSize(const FVector2D& BodySize)
+{
+	using namespace MissionObjectivePlateLayout;
+	UOverlaySlot* const ShieldSlot = Cast<UOverlaySlot>(M_ObjectivePlate.ShieldSizeBox->Slot);
+	if (M_ObjectivePlate.GetUsesEmblems())
+	{
+		const float Margin = FMath::RoundToFloat(BodySize.Y * EmblemMarginOfBodyHeight);
+		M_ObjectivePlate.ShieldSizeBox->SetWidthOverride(BodySize.X + 2.f * Margin);
+		M_ObjectivePlate.ShieldSizeBox->SetHeightOverride(BodySize.Y + 2.f * Margin);
+		if (IsValid(ShieldSlot))
+		{
+			// Negative left / top padding puts the body (not the shadow margin) at the plate's top-left corner.
+			ShieldSlot->SetPadding(FMargin(-Margin, -Margin, 0.f, 0.f));
+		}
+		return;
+	}
+	M_ObjectivePlate.ShieldSizeBox->SetWidthOverride(BodySize.X);
+	M_ObjectivePlate.ShieldSizeBox->SetHeightOverride(BodySize.Y);
+	if (IsValid(ShieldSlot))
+	{
+		ShieldSlot->SetPadding(FMargin(0.f));
+	}
+	const float IconSize = FMath::RoundToFloat(BodySize.X * IconWidthFraction);
+	M_ObjectivePlate.IconSizeBox->SetWidthOverride(IconSize);
+	M_ObjectivePlate.IconSizeBox->SetHeightOverride(IconSize);
+	if (UOverlaySlot* const IconSlot = Cast<UOverlaySlot>(M_ObjectivePlate.IconSizeBox->Slot))
+	{
+		IconSlot->SetPadding(FMargin(0.f, FMath::RoundToFloat(BodySize.Y * IconTopFraction), 0.f, 0.f));
+	}
 }
 
 void UW_Mission::RequestWidgetStateFromPlate(const EMissionWidgetState NewState)

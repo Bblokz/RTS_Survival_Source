@@ -147,7 +147,15 @@ private:
 	void ApplyObjectivePlateState();
 	bool GetIsValidObjectivePlate() const;
 	void ApplyObjectivePlate_TypeVisuals(const bool bIsBonus, const bool bIsExpanded);
+	// Rendered emblem when loaded, else shield + glass icon.
+	void ApplyObjectivePlate_ShieldMaterials(const bool bIsBonus);
 	void ApplyObjectivePlate_Sizes(const bool bIsBonus, const bool bIsExpanded);
+	/**
+	 * @brief Sizes the shield / emblem image. An emblem's canvas carries its drop shadow around the body, so the
+	 * canvas is larger than the body and pulled up-left until the body sits where the shield would.
+	 * @param BodySize The visible shield / emblem body in UI units, which the plate layout is built around.
+	 */
+	void ApplyObjectivePlate_ShieldImageSize(const FVector2D& BodySize);
 
 	/**
 	 * @brief The plate's buttons route through C++ (unlike W_BP_Mission's own buttons) so the plate follows the

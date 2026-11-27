@@ -16,8 +16,8 @@ class UTextBlock;
 class UWidget;
 
 /**
- * @brief The C++ built objective plate of one mission widget (design A1-c): gunmetal plate, bolted enamel shield
- * with its own glass icon image, MAJOR / BONUS labels, knurled expand knob and the OK / Next button.
+ * @brief The C++ built objective plate of one mission widget (design A1-c): gunmetal plate, rendered emblem (or the
+ * older enamel shield with its own glass icon image), MAJOR / BONUS labels, knurled expand knob and the OK / Next button.
  * Built once by UW_Mission; the mission's own title and description text blocks are moved into it.
  */
 USTRUCT()
@@ -94,6 +94,15 @@ struct FMissionObjectivePlateWidgets
 	// Normal / hovered / pressed knob materials; PointUp flips with the expanded state.
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> KnobMaterials;
+
+	// The rendered emblems replace the shield + glass icon while both are loaded.
+	bool GetUsesEmblems() const { return MajorEmblemMaterial != nullptr && BonusEmblemMaterial != nullptr; }
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> MajorEmblemMaterial = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> BonusEmblemMaterial = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> MajorShieldMaterial = nullptr;

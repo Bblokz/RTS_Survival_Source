@@ -1,10 +1,28 @@
 # Mission objective plates (design A1-c)
 
-The mission panel in the top left shows each mission as a gunmetal plate with a bolted enamel shield:
-- **Major objective:** a steel blue shield with a glass star.
-- **Bonus objective:** a signal green shield with a glass diamond.
+The mission panel in the top left shows each mission as a gunmetal plate with a rendered metal emblem:
+- **Major objective:** steel heater shield, chrome bevel rim, deep blue enamel, faceted chrome star, three rivets.
+- **Bonus objective:** diamond plate standing on its point, chrome frame, green enamel, faceted steel diamond, four rivets.
 
-Picked from the sketch rounds on 2026-11-18 (canvas "Mission Overview Sketches", board A1-c).
+The plate was picked from the sketch rounds on 2026-11-18 (canvas "Mission Overview Sketches", board A1-c). The emblems
+(Major A + Bonus B of a 3 + 3 round, pick sheet `Saved/ObjectiveEmblemDesigns/ObjectiveEmblems_PickSheet.png`)
+replaced the procedural enamel shield + glass icon on 2026-11-26. They are Blender Cycles renders, as in Company of
+Heroes' objective markers: the 3D look is baked in, not shaded at runtime.
+
+## Emblem pipeline
+
+1. `Source/Tools/MissionObjectivePlates/build_emblems_blender.py` (Blender 4.0; all six round-1 designs are in it):
+   `blender.exe -b --factory-startup --python build_emblems_blender.py -- Saved/ObjectiveEmblemDesigns/Final MajorA,BonusB 256 1024`. Cycles on CPU,
+   Standard view transform, transparent film, a shadow catcher bakes the drop shadow into alpha.
+2. `Source/Tools/MissionObjectivePlates/crop_emblems.py` centres each body on a canvas with a 0.115 x body-height
+   margin on every side (the shadow fades out at the edge) and scales it to 512 px tall:
+   `Tools/MissionObjectivePlates/Emblems/T_ObjectiveEmblem_*.png`.
+3. `Source/Tools/MissionObjectivePlates/build_objective_emblems.py`, headless like the material script, imports the
+   PNGs (UI group, mips, BC7) and builds `M_UI_ObjectiveEmblem` (UI, texture x widget tint) with
+   `MI_ObjectiveEmblem_Major` / `_Bonus`.
+
+`EmblemMarginOfBodyHeight` in `W_MissionObjectivePlate.cpp` must match the crop margin. The emblem image is the body
+plus that margin, pulled up-left by negative slot padding, so the plate layout is built around the body only.
 
 ## Marking a mission major or bonus
 
@@ -35,8 +53,9 @@ The parts:
 | Part | Asset |
 |---|---|
 | Plate | `MI9_RTS_T_Sidebar_TopPanel_128x128_u_n`: the HUD sidebar frame with hatched chrome edges and dome bolts, as a 9-slice brush with `ImageSize` = `BrushSize` (128) and `Tiling` Both |
-| Shield, no icon | `M_UI_ObjectiveShield` → `MI_ObjectiveShield_Major` / `_Bonus`. Parameters: `EnamelTop`/`Bottom`, `BezelColor`, `BezelWidth`, `GlossIntensity`, hex nuts, drop shadow |
-| Glass icon, its own image over the shield | `M_UI_ObjectiveGlassIcon` → `MI_ObjectiveGlassIcon_Star` (`IconShape` 0) / `_Diamond` (`IconShape` 1). Colours: `GlassColor`, `DeepColor`, `RimColor`. Glass: `FacetStrength`, `GlowIntensity`, `SpecIntensity`, `StreakIntensity`, `Opacity`, `OuterGlow`, `ShadowOpacity`, `IconScale` |
+| Emblem (used while both instances load) | `MI_ObjectiveEmblem_Major` / `_Bonus` (see *Emblem pipeline*). The glass icon image is collapsed |
+| Fallback shield, no icon | `M_UI_ObjectiveShield` → `MI_ObjectiveShield_Major` / `_Bonus`. Parameters: `EnamelTop`/`Bottom`, `BezelColor`, `BezelWidth`, `GlossIntensity`, hex nuts, drop shadow |
+| Fallback glass icon, its own image over the shield | `M_UI_ObjectiveGlassIcon` → `MI_ObjectiveGlassIcon_Star` (`IconShape` 0) / `_Diamond` (`IconShape` 1). Colours: `GlassColor`, `DeepColor`, `RimColor`. Glass: `FacetStrength`, `GlowIntensity`, `SpecIntensity`, `StreakIntensity`, `Opacity`, `OuterGlow`, `ShadowOpacity`, `IconScale` |
 | Expand / collapse knob | `M_UI_ObjectiveKnob`. Dynamic instances per button state (`PointUp`, `Hover`, `Press`) |
 | OK / Next | `MI9_Theme01_T_Btn06_*` (normal / hovered / pressed) |
 | Labels and untagged titles | Engine Roboto Bold (`RR_mainFont` only holds the Faster One display face). Tagged titles keep their `DT_RichText` row |
@@ -51,8 +70,9 @@ instance values.
 **Settings:** *Project Settings > Mission Objective Plates* (`UMissionObjectivePlateSettings`) holds the asset slots,
 label colours, title sizes, expanded width (540), minimum title width and the bonus indent.
 
-**Switching off:** `bUseObjectivePlates` = false brings back `W_BP_Mission`'s own layout. So does a missing material,
-which also reports an error.
+**Switching off:** `bUseObjectivePlates` = false brings back `W_BP_Mission`'s own layout. So does a missing plate or
+knob material, which also reports an error. Clearing either emblem slot (*Emblem* category) brings back the enamel shield
++ glass icon for both types.
 
 ## States
 

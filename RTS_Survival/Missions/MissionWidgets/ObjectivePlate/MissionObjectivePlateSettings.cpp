@@ -10,6 +10,10 @@ namespace MissionObjectivePlateDefaults
 	const TCHAR* const PlateMaterialPath = TEXT(
 		"/Game/RTS_Survival/Textures/GameUI/Skins/13_Frontstahl_Gunmetal/Slice/Instances/"
 		"MI9_RTS_T_Sidebar_TopPanel_128x128_u_n.MI9_RTS_T_Sidebar_TopPanel_128x128_u_n");
+	const TCHAR* const MajorEmblemPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Missions/MissionUI/ObjectivePlates/MI_ObjectiveEmblem_Major.MI_ObjectiveEmblem_Major");
+	const TCHAR* const BonusEmblemPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Missions/MissionUI/ObjectivePlates/MI_ObjectiveEmblem_Bonus.MI_ObjectiveEmblem_Bonus");
 	const TCHAR* const MajorShieldPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/Missions/MissionUI/ObjectivePlates/MI_ObjectiveShield_Major.MI_ObjectiveShield_Major");
 	const TCHAR* const BonusShieldPath = TEXT(
@@ -41,6 +45,8 @@ UMissionObjectivePlateSettings::UMissionObjectivePlateSettings()
 {
 	using namespace MissionObjectivePlateDefaults;
 	PlateMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(PlateMaterialPath));
+	MajorEmblemMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(MajorEmblemPath));
+	BonusEmblemMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(BonusEmblemPath));
 	MajorShieldMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(MajorShieldPath));
 	BonusShieldMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(BonusShieldPath));
 	MajorIconMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(MajorIconPath));

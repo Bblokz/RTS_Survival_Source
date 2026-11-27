@@ -33,7 +33,18 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="Plate")
 	FVector2D PlateBrushSize = FVector2D(128.0, 128.0);
 
-	/** M_UI_ObjectiveShield instances: chrome bezel and enamel, no icon. */
+	/**
+	 * M_UI_ObjectiveEmblem instances: the PBR-rendered emblem (body + baked drop shadow) from
+	 * Tools/MissionObjectivePlates/build_objective_emblems.py. While both load, the plate draws these
+	 * instead of the shield + glass icon materials below.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Emblem")
+	TSoftObjectPtr<UMaterialInterface> MajorEmblemMaterial;
+
+	UPROPERTY(Config, EditAnywhere, Category="Emblem")
+	TSoftObjectPtr<UMaterialInterface> BonusEmblemMaterial;
+
+	/** Fallback when the emblem materials are empty. M_UI_ObjectiveShield instances: chrome bezel and enamel, no icon. */
 	UPROPERTY(Config, EditAnywhere, Category="Shield")
 	TSoftObjectPtr<UMaterialInterface> MajorShieldMaterial;
 
