@@ -122,6 +122,11 @@ private:
 	float M_V2BlastSeconds = -1.f;
 	// After the checks the pictures keep looking at the crater while the debris lands and the smoke rises.
 	float M_V2CheckedSeconds = -1.f;
+	// Lowest global time dilation seen from launch on: the hit-stop has to dip it.
+	float M_V2MinTimeDilation = 1.f;
+	// A tank inside the blast that should survive it and be pushed away from ground zero.
+	TWeakObjectPtr<AActor> M_V2PushVictim;
+	FVector M_V2PushVictimAtBlast = FVector::ZeroVector;
 
 	FB4HowitzerCaptureRig M_CaptureRig;
 
@@ -231,6 +236,8 @@ private:
 	void TickV2Rocket();
 	void TrackV2Flight();
 	void CheckV2Result();
+	/** @brief A tank that lives through the blast is thrown away from ground zero. */
+	void CheckV2PushedVehicle();
 	/** @brief Pictures of the crater's pit decal and earth rim each on its own. */
 	void CaptureV2CraterParts() const;
 	bool IsAnyNukeActive() const;

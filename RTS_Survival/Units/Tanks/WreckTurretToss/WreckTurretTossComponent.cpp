@@ -170,6 +170,9 @@ void UWreckTurretTossComponent::LaunchTurret(UWreckPartFlightComponent& TurretFl
 	const FVector TumbleAxis = (FVector::CrossProduct(FVector::UpVector, SideDirection)
 		+ FMath::VRand() * WreckTurretTossConstants::TumbleAxisRandomness).GetSafeNormal();
 	TurretFlight.Launch(LaunchVelocity, TumbleAxis * SpinSpeed);
+	UE_LOG(LogWreckTurretToss, Verbose, TEXT("Turret launched on %s: forced=%d direction=%s speed scale %.2f"),
+	       *GetNameSafe(GetOwner()), M_Settings.ForcedSideDirection.IsNearlyZero() ? 0 : 1,
+	       *SideDirection.ToCompactString(), M_Settings.LaunchSpeedScale);
 }
 
 FWreckPartFlightSettings UWreckTurretTossComponent::GetTurretFlightSettings() const

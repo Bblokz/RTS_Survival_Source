@@ -69,7 +69,14 @@ namespace GlobalAbilityAreaTestConstants
 	// Without radiation the warhead is done once the flash and shockwave have faded.
 	constexpr float V2SpentAfterBlastSeconds = 6.f;
 	// Pictures after the blast is spent: the last debris lands about 5 s after the blast.
-	constexpr float V2AftermathSeconds = 6.f;
+	// Long enough for the smoke to thin out so the last pictures show the crater.
+	constexpr float V2AftermathSeconds = 16.f;
+	constexpr float V2AftermathCaptureIntervalSeconds = 2.f;
+	// The hit-stop runs the game at 0.08; anything under this means it ran.
+	constexpr float V2HitStopMaxDilation = 0.5f;
+	// Far enough out to live through the blast (a T-34 at 0.6 died), still pushed with 0.2^0.7 of the full speed.
+	constexpr float V2PushVictimRadiusFraction = 0.8f;
+	constexpr float V2MinPushCm = 100.f;
 	// The arc starts 300 m out and peaks around 40 m: far from the side, under the camera.
 	constexpr float V2MinApproachDistanceCm = 15000.f;
 	constexpr float V2MaxArcHeightCm = 7000.f;
@@ -1439,6 +1446,9 @@ void UGlobalAbilityAreaTestSubsystem::StartV2Rocket()
 	M_V2MaxHeight = 0.f;
 	M_V2BlastSeconds = -1.f;
 	M_V2CheckedSeconds = -1.f;
+	M_V2MinTimeDilation = 1.f;
+	M_V2PushVictim.Reset();
+	M_V2PushVictimAtBlast = FVector::ZeroVector;
 }
 
 void UGlobalAbilityAreaTestSubsystem::AimV2Rocket()
@@ -1456,6 +1466,7 @@ void UGlobalAbilityAreaTestSubsystem::AimV2Rocket()
 	M_CoreVictim = SpawnVictimNearAnchor(FVector2D(AreaAim.InnerRadius * 0.3f, 0.f), EnemyPlayer);
 	M_EdgeVictim = SpawnVictimNearAnchor(FVector2D(-AreaAim.AreaRadius * 0.9f, 0.f), EnemyPlayer);
 	M_FarBystander = SpawnVictimNearAnchor(FVector2D(0.f, -AreaAim.AreaRadius * 2.f), EnemyPlayer);
+	M_V2PushVictim = SpawnVictimNearAnchor(FVector2D(0.f, AreaAim.AreaRadius * V2PushVictimRadiusFraction), EnemyPlayer);
 	M_LineStart = M_Anchor;
 	StartAim(Ability, TEXT("V2Rocket"));
 }
@@ -1489,7 +1500,9 @@ void UGlobalAbilityAreaTestSubsystem::TickV2Rocket()
 	}
 	// The pictures follow the rocket while it flies, then look at the blast.
 	const bool bIsFlying = M_V2Rocket->GetPhase() == ERadixiteNukePhase::Falling;
-	CaptureEvery(0.5f, bIsFlying ? M_V2Rocket->GetWarheadLocation() : M_Anchor, TEXT("V2Rocket"));
+	const bool bIsSpent = M_V2Rocket->GetPhase() == ERadixiteNukePhase::Spent;
+	CaptureEvery(bIsSpent ? V2AftermathCaptureIntervalSeconds : 0.5f,
+	             bIsFlying ? M_V2Rocket->GetWarheadLocation() : M_Anchor, TEXT("V2Rocket"));
 	if (M_V2CheckedSeconds < 0.f && M_V2Rocket->GetPhase() == ERadixiteNukePhase::Spent && M_CaptureIndex > 0)
 	{
 		CheckV2Result();
@@ -1560,9 +1573,14 @@ void UGlobalAbilityAreaTestSubsystem::TrackV2Flight()
 		M_V2MaxHeight = FMath::Max(M_V2MaxHeight, Offset.Z);
 		return;
 	}
+	M_V2MinTimeDilation = FMath::Min(M_V2MinTimeDilation, UGameplayStatics::GetGlobalTimeDilation(GetWorld()));
 	if (Phase != ERadixiteNukePhase::Warning && M_V2BlastSeconds < 0.f)
 	{
 		M_V2BlastSeconds = GetWorld()->GetTimeSeconds();
+		if (M_V2PushVictim.IsValid())
+		{
+			M_V2PushVictimAtBlast = M_V2PushVictim->GetActorLocation();
+		}
 	}
 }
 
@@ -1582,8 +1600,27 @@ void UGlobalAbilityAreaTestSubsystem::CheckV2Result()
 	Check(FMath::IsNearlyEqual(UGameplayStatics::GetGlobalTimeDilation(GetWorld()), 1.f),
 	      TEXT("v2_hit_stop_gives_speed_back"),
 	      FString::Printf(TEXT("dilation=%.3f"), UGameplayStatics::GetGlobalTimeDilation(GetWorld())));
+	Check(M_V2MinTimeDilation < V2HitStopMaxDilation, TEXT("v2_hit_stop_slows_time"),
+	      FString::Printf(TEXT("min_dilation=%.3f"), M_V2MinTimeDilation));
 	UE_LOG(LogRTSGlobalAbilityAreaTest, Display, TEXT("RTS_ABILITY_TEST V2 edge_victim_alive=%d"),
 	       M_EdgeVictim.IsValid() && M_EdgeVictim->IsUnitAlive() ? 1 : 0);
+	CheckV2PushedVehicle();
+}
+
+void UGlobalAbilityAreaTestSubsystem::CheckV2PushedVehicle()
+{
+	using namespace GlobalAbilityAreaTestConstants;
+	if (not M_V2PushVictim.IsValid() || not M_V2PushVictim->IsUnitAlive())
+	{
+		// A dead tank is a wreck and is not pushed; the turret toss log covers that side.
+		Check(false, TEXT("v2_push_victim_survives"));
+		return;
+	}
+	const FVector Moved = M_V2PushVictim->GetActorLocation() - M_V2PushVictimAtBlast;
+	const FVector Outward = (M_V2PushVictimAtBlast - M_Anchor).GetSafeNormal2D();
+	const float MovedOutCm = FVector::DotProduct(Moved, Outward);
+	Check(MovedOutCm > V2MinPushCm, TEXT("v2_pushes_surviving_vehicles"),
+	      FString::Printf(TEXT("moved_out=%.0f moved_up=%.0f"), MovedOutCm, Moved.Z));
 }
 
 bool UGlobalAbilityAreaTestSubsystem::IsAnyNukeActive() const

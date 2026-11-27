@@ -45,16 +45,22 @@ unchanged.
 
 | Block | What it does |
 |---|---|
-| `Crater` | 60 m parallax pit decal (`MI_V2RocketCraterPit`, crater-decal pack texture 04, rim crest at 0.6 of its half size) and a 36 m earth rim (`RadixiteNukeCraterRim`, procedural mesh, `MI_V2RocketCraterRim` on the trench-bank material) built at the blast on the landscape heights under every vertex. The landscape cannot be cut, so the pit is painted; nav never sees it. The rim is a physics-only vehicle ramp like the trench banks; infantry walk through it. |
-| `DetonationLayers` | Extra Niagara at the blast: debris ring, fiery ground burst, 10 earth bursts along the rim, 6 later explosions, rising crater smoke. Each copy picks a delay and distance. |
+| `Crater` | 60 m parallax pit decal (`MI_V2RocketCraterPit`, a child of the pack's `MI_Decal_Crater_Scorched_Dirt_04` with deeper parallax and `BaseColour_Brightness` 6 plus a brown tint, because the pack texture is scorched almost black (about 0.015 albedo) and the bowl read as a black hole; rim crest at 0.6 of its half size) and a 36 m earth rim (`RadixiteNukeCraterRim`, procedural mesh, `MI_V2RocketCraterRim` on the trench-bank material) built at the blast on the landscape heights under every vertex. The landscape cannot be cut, so the pit is painted; nav never sees it. The rim is a physics-only vehicle ramp like the trench banks; infantry walk through it. A crater replaces the burnt `ScarMaterial` disc, which is twice its size and near black and painted over the pit and the rim. |
+| `DetonationLayers` | Extra Niagara at the blast: debris ring (x3.5; at x6 its sprites cut flat into the ground), fiery ground burst, 10 earth bursts along the rim (x1.6; at x2.5 their sprites showed cut off by the ground), 6 later explosions. Each copy picks a delay and distance. `NS_DestructionSmoke_Large` was tried and dropped: its dithered smoke went black and hid the crater for over 10 s. |
 | `FlashFadeSeconds`, `BlastShakePulses` | Brighter, longer flash; 4 shake pulses (one shake is capped by the shake system at 60 mm calibre). |
 | `AfterBlastSounds` | A V2 outran its sound: siren at launch, silence, the boom (plus a deep rumble), then 1.1 s later the roar of the incoming rocket (`Sus4_F18Fly_By_Fast_1_Cue`, pitch 0.6). |
 | `ImpactFeel` | Only for a blast on screen within 300 m of the camera: hit-stop (game speed x0.08 for 0.13 real s, the previous speed restored unless something else changed it), white flash (+3.5 exposure, bloom) and colour fringing fading over 0.7 s (unbound post process on the actor). |
 | `DebrisRain` | `ARadixiteNukeDebrisRain`: 40 ground stones on solved ballistic arcs out of the crater (1.8-4.8 s flights, up to ~25 m high) landing 29-56 m out with a dust puff, 14 with a clatter; they stay. |
-| `BlastThrow` | Registered in `URTSBlastThrowSubsystem` for 3 s by epicentre: blast-killed soldiers fly 1.8x as fast (`FSquadUnitDeathHit::ThrowSpeedScale`), killed tanks toss their turret away from the blast at 1.4x speed (`FTankBlastTurretToss` -> `FWreckTurretTossSettings::ForcedSideDirection`), surviving simulating vehicles get up to 9 m/s out, 3.5 m/s up and a slew 0.2 s after the blast, with their tracks let go for 1.3 s (`UTrackPhysicsMovement::StartKnockback`). |
+| `BlastThrow` | Registered in `URTSBlastThrowSubsystem` for 3 s by epicentre: blast-killed soldiers fly 1.8x as fast (`FSquadUnitDeathHit::ThrowSpeedScale`), killed tanks toss their turret away from the blast at 1.4x speed (`FTankBlastTurretToss` -> `FWreckTurretTossSettings::ForcedSideDirection`), surviving simulating vehicles get up to 15 m/s out, 4.5 m/s up at ground zero (tanks only survive the outer part: about 4.8 m/s out at 0.8 of the radius) and a slew 0.2 s after the blast, with their tracks let go for 1.3 s (`UTrackPhysicsMovement::StartKnockback`). |
 
 Test: `-GlobalAbilityAreaValidate -GlobalAbilityV2Only` goes straight to the V2, checks `v2_leaves_a_crater` and
-`v2_hit_stop_gives_speed_back`, and keeps taking pictures for 6 s after the blast is spent.
+`v2_hit_stop_slows_time`, `v2_hit_stop_gives_speed_back`, `v2_pushes_surviving_vehicles` (a T-34 at 0.8 of the blast
+radius has to live and move at least 1 m outward), keeps taking pictures every 2 s for 16 s after the blast is spent (the smoke has thinned
+by then), and ends with `V2Crater_PitOnly` and `V2Crater_RimOnly`, each crater part on its own.
+
+Material instance gotcha: after `set_material_instance_parent`, call `update_material_instance` before setting
+parameters, and read values back; the setters' return values are not reliable and the pit's textures once silently
+stayed at the parent's defaults.
 
 ## Aiming
 

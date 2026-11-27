@@ -19,8 +19,8 @@ DA_PATH = "/Game/RTS_Survival/Blueprints/GlobalAbilitySystem/DA_GlobalAbilitySys
 AREAS = "/Game/RTS_Survival/Materials/AimMaterials/TargetAreas/"
 PIT_MI = AREAS + "MI_V2RocketCraterPit"
 RIM_MI = AREAS + "MI_V2RocketCraterRim"
-# Setting the four textures on a direct child of M_Decal_Parallax did not stick (the pit drew black), so the pit
-# inherits them from the pack's own instance of texture 04.
+# Setting the four textures on a direct child of M_Decal_Parallax did not stick (they stayed at the parent's
+# defaults), so the pit inherits them from the pack's own instance of texture 04.
 PIT_PARENT = "/Game/Crater_Decals/Decals/Scorched/MI_Decal_Crater_Scorched_Dirt_04"
 RIM_PARENT = "/Game/RTS_Survival/Blueprints/Environment/Trenches/FieldTrench/Materials/M_FieldTrench_Bank"
 PIT_TEXTURE = "/Game/Crater_Decals/Textures/T_crater_scorched_dirt_04_basecolor_alpha"
@@ -28,7 +28,10 @@ PIT_TEXTURE = "/Game/Crater_Decals/Textures/T_crater_scorched_dirt_04_basecolor_
 # Texture 04: round bowl, its rim crest at about 0.6 of the half size (radial mean of the height map: 0.89 at 0.55-0.65).
 # The pack's own decals use 0.11-0.125 at a few metres; at 60 m a deeper bowl reads from the RTS camera.
 PIT_SCALARS = {"Parallax_Depth": 0.16, "Parallax_MaxSteps": 48.0, "Normal_Intensity": 1.4, "AO Strength": 1.0,
-               "Extra Fake AO Strength": 0.6}
+               "Extra Fake AO Strength": 0.6, "BaseColour_Brightness": 6.0}
+# Texture 04 is scorched almost black (about 0.015 linear albedo): at 60 m that read as a hole, not a crater. Brightened
+# and tinted it is a brown earth bowl, still darker toward the middle.
+PIT_VECTORS = {"BaseColour_Tint": (1.0, 0.78, 0.6, 1.0)}
 RIM_SCALARS = {"FreshStrength": 0.85, "FreshSoilAmount": 0.75}
 # Burnt, freshly thrown earth on the crest. 0.035 drew the rim as a black ring from the RTS camera.
 RIM_VECTORS = {"FreshSoilColor": (0.1, 0.075, 0.055, 1.0)}
@@ -51,7 +54,8 @@ LAYERS = [
     # A fiery ground burst under the mushroom.
     ("/Game/BigExplosions/Niagara/NS_Ground_2", 1, 1.6, 0.0, 0.0, 0.0, 0.0),
     # Earth thrown up all along the rim.
-    ("/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Howitzer/NS_HowitzerImpact_Regular", 10, 2.5, 0.05, 0.45, 0.32, 0.48),
+    # At 2.5x its flat-bottomed sprites showed cut off by the ground.
+    ("/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Howitzer/NS_HowitzerImpact_Regular", 10, 1.6, 0.05, 0.45, 0.32, 0.48),
     # Fuel and ammunition going up around the blast after the fireball.
     ("/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/NS_RTS_Explosion_Big_9", 6, 2.0, 0.3, 1.8, 0.2, 0.75),
     # No NS_DestructionSmoke_Large: its dithered building smoke went black and hid the crater for over 10 s.
@@ -91,8 +95,10 @@ def layers_text():
 
 # Soldiers' bodies fly 1.8x as fast; killed tanks blow their turrets off away from the blast; survivors are shoved
 # up to 9 m/s outward and 3.5 m/s up at ground zero (falling off to the edge) with their tracks let go for 1.3 s.
+# Push and lift are the speeds at ground zero, falling off as (1 - d/R)^0.7. Tanks only live through the outer part
+# of the blast (0.6 of the radius died in the test), so these are sized for 0.8: about 4.8 m/s out and 1.4 m/s up.
 BLAST_THROW = ("BlastThrow=(InfantryThrowScale=1.800000,bTossTurrets=True,TurretTossSpeedScale=1.400000,"
-               "VehiclePushSpeed=900.000000,VehicleLiftSpeed=350.000000,VehicleSpinDegrees=40.000000,"
+               "VehiclePushSpeed=1500.000000,VehicleLiftSpeed=450.000000,VehicleSpinDegrees=40.000000,"
                "VehicleKnockbackSeconds=1.300000)")
 
 
@@ -125,7 +131,12 @@ def build_materials():
     pit = make_instance(PIT_MI, PIT_PARENT)
     for parameter, value in PIT_SCALARS.items():
         lib.set_material_instance_scalar_parameter_value(pit, parameter, value)
+    for parameter, value in PIT_VECTORS.items():
+        lib.set_material_instance_vector_parameter_value(pit, parameter, unreal.LinearColor(*value))
     lib.update_material_instance(pit)
+    for parameter, value in PIT_VECTORS.items():
+        if abs(lib.get_material_instance_vector_parameter_value(pit, parameter).g - value[1]) > 1e-3:
+            return ["ERROR pit vector %s not set" % parameter], False
     # The setters' return values are not reliable; read every value back.
     for parameter, value in PIT_SCALARS.items():
         if abs(lib.get_material_instance_scalar_parameter_value(pit, parameter) - value) > 1e-3:
