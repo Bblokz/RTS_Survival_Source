@@ -12,6 +12,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldCampaign/CampaignGeneration/GeneratorWorldCampaign/GeneratorWorldCampaign.h"
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignProgressManager.h"
+#include "RTS_Survival/WorldCampaign/WorldCountryOccupation/WorldCountryOccupationRegulator.h"
 #include "RTS_Survival/WorldCampaign/WorldDivisions/WorldDivisionBase.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFogHintRules.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFogHintSettings.h"
@@ -117,6 +118,7 @@ void AWorldFowManager::InitializeWorldFow(
 	M_WorldGenerator = WorldGenerator;
 
 	BindToCampaignProgress();
+	BindToCountryLiberation();
 	CacheCloudActor();
 	UpdateFowFromCurrentWorldState();
 }
@@ -189,6 +191,80 @@ void AWorldFowManager::UnbindFromCampaignProgress()
 	bM_HasCampaignProgress = false;
 }
 
+void AWorldFowManager::BindToCountryLiberation()
+{
+	UnbindFromCountryLiberation();
+	// Quiet on purpose: a map without the country regulator has no countries to liberate.
+	M_CountryOccupationRegulator = M_WorldGenerator.IsValid()
+		                               ? M_WorldGenerator->FindComponentByClass<UWorldCountryOccupationRegulator>()
+		                               : nullptr;
+	if (not M_CountryOccupationRegulator.IsValid())
+	{
+		return;
+	}
+
+	M_CountryOccupationRegulator->OnCountryLiberationChanged.AddUniqueDynamic(
+		this, &AWorldFowManager::HandleCountryLiberationChanged);
+}
+
+void AWorldFowManager::UnbindFromCountryLiberation()
+{
+	if (M_CountryOccupationRegulator.IsValid())
+	{
+		M_CountryOccupationRegulator->OnCountryLiberationChanged.RemoveDynamic(
+			this, &AWorldFowManager::HandleCountryLiberationChanged);
+	}
+
+	M_CountryOccupationRegulator.Reset();
+}
+
+void AWorldFowManager::HandleCountryLiberationChanged(const FName CountryId, float /*Liberation*/)
+{
+	if (not UWorldFogHintSettings::Get()->bRevealLiberatedCountries || not M_CountryOccupationRegulator.IsValid())
+	{
+		return;
+	}
+
+	if (M_CountryOccupationRegulator->GetIsCountryFullyLiberated(CountryId))
+	{
+		RefreshWorldFow();
+	}
+}
+
+bool AWorldFowManager::GetIsAnchorInLiberatedCountry(const AAnchorPoint* AnchorPoint) const
+{
+	if (not IsValid(AnchorPoint) || not M_CountryOccupationRegulator.IsValid()
+		|| not UWorldFogHintSettings::Get()->bRevealLiberatedCountries)
+	{
+		return false;
+	}
+
+	const FName CountryId = M_CountryOccupationRegulator->GetCountryIdForAnchorKey(AnchorPoint->GetAnchorKey());
+	return M_CountryOccupationRegulator->GetIsCountryFullyLiberated(CountryId);
+}
+
+void AWorldFowManager::StampLiberatedCountriesToMask()
+{
+	if (not M_CountryOccupationRegulator.IsValid() || not M_WorldFowCloud.IsValid()
+		|| not UWorldFogHintSettings::Get()->bRevealLiberatedCountries)
+	{
+		return;
+	}
+
+	const FVector MapCenter = M_WorldFowCloud->GetActorLocation();
+	TArray<int32> LiberatedPixelIndices;
+	M_CountryOccupationRegulator->GatherMaskPixelsInLiberatedCountries(
+		FVector2D(MapCenter.X, MapCenter.Y), M_WorldFowCloud->GetMapSizeXY(), M_MaskResolution, LiberatedPixelIndices);
+	constexpr uint8 FullyOpen = 255;
+	for (const int32 PixelIndex : LiberatedPixelIndices)
+	{
+		if (M_MaskPixels.IsValidIndex(PixelIndex))
+		{
+			WriteMaskPixelChannel(M_MaskPixels[PixelIndex], WorldFowMaskConstants::VisibleChannelIndex, FullyOpen);
+		}
+	}
+}
+
 void AWorldFowManager::OnAnchorCleared(const FGuid& /*AnchorKey*/)
 {
 	// A cleared anchor becomes Visible and floods onward, so the whole reveal pass has to run again.
@@ -198,6 +274,7 @@ void AWorldFowManager::OnAnchorCleared(const FGuid& /*AnchorKey*/)
 void AWorldFowManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UnbindFromCampaignProgress();
+	UnbindFromCountryLiberation();
 	M_RevealSourcesById.Empty();
 	M_WorldCampaignProgressManager.Reset();
 	M_WorldPlayerController.Reset();
@@ -296,7 +373,8 @@ void AWorldFowManager::ApplyPersistentRevealsToAnchors()
 			continue;
 		}
 
-		if (GetIsAnchorCleared(AnchorPoint) || GetIsAnchorInsideRevealSource(AnchorPoint))
+		if (GetIsAnchorCleared(AnchorPoint) || GetIsAnchorInsideRevealSource(AnchorPoint)
+			|| GetIsAnchorInLiberatedCountry(AnchorPoint))
 		{
 			SetAnchorState(AnchorPoint, EWorldMapFowState::Visible);
 		}
@@ -909,6 +987,7 @@ void AWorldFowManager::RebuildMaskTexture()
 	StampConnectionsToMask();
 	StampWorldObjectsToMask();
 	StampRevealSourcesToMask();
+	StampLiberatedCountriesToMask();
 	CacheRevealedPixels();
 	ApplyMissionFogHints();
 }

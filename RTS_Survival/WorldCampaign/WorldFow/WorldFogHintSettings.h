@@ -150,6 +150,12 @@ public:
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Unknown Missions")
 	TSoftObjectPtr<UMaterialInterface> UnknownMissionMarkerMaterial;
 
+	// --- Liberated countries ---
+
+	/** A country whose targets are all cleared loses its fog over its whole shape, and everything in it is seen. */
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Liberated Countries")
+	bool bRevealLiberatedCountries;
+
 	// --- Landmarks ---
 
 	/** Tall landmarks stand beside scripted missions and show above the fog while the mission is still unknown. */
@@ -158,6 +164,10 @@ public:
 
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Landmarks")
 	TMap<EMapMission, FWorldMissionLandmark> MissionLandmarks;
+
+	// Size of every landmark against its model. At 1 they read small and dark from the default camera distance.
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Landmarks", meta = (ClampMin = "0.1"))
+	float MissionLandmarkScale;
 
 	// --- Placement ---
 

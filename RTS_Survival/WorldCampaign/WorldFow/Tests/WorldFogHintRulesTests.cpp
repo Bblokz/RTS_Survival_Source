@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 
 #include "Misc/AutomationTest.h"
+#include "RTS_Survival/WorldCampaign/WorldCountryOccupation/WorldCountryLiberationRules.h"
 #include "RTS_Survival/WorldCampaign/WorldDivisions/WorldDivisionBase.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFogHintRules.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFogHintSettings.h"
@@ -312,6 +313,56 @@ bool FWorldFogHintMarkerShapeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The marker is plain grey: no colour that could stand for a country or a side"),
 	         FMath::IsNearlyEqual(MarkerColor.R, MarkerColor.G, Tolerance)
 	         && FMath::IsNearlyEqual(MarkerColor.G, MarkerColor.B, Tolerance));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldFogLiberatedCountryRevealTest, "RTS.WorldCampaign.FogHints.LiberatedCountryReveal",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldFogLiberatedCountryRevealTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("All targets cleared is liberated"), WorldCountryLiberationRules::GetIsCountryFullyLiberated(1.f, 3));
+	TestFalse(TEXT("Half cleared is not liberated"), WorldCountryLiberationRules::GetIsCountryFullyLiberated(0.5f, 4));
+	TestFalse(TEXT("A country without targets is not liberated"),
+	          WorldCountryLiberationRules::GetIsCountryFullyLiberated(1.f, 0));
+
+	// A 100 x 100 map on an 11 pixel mask: one pixel every 10 units, pixel (5,5) is the map centre.
+	constexpr int32 MaskResolution = 11;
+	const FVector2D MapCenter(1000.f, -500.f);
+	const FVector2D MapSize(100.f, 100.f);
+	// Two triangles that make the square from the map centre to 30 units along +X and +Y.
+	TArray<FWorldCountryTriangle2D> CountryTriangles;
+	FWorldCountryTriangle2D Triangle;
+	const FVector2D Corner = MapCenter;
+	TestTrue(TEXT("First triangle has area"), WorldCountryLiberationRules::TryMakeCountryTriangle2D(
+		         Corner, Corner + FVector2D(30.f, 0.f), Corner + FVector2D(30.f, 30.f), Triangle));
+	CountryTriangles.Add(Triangle);
+	TestTrue(TEXT("Second triangle has area"), WorldCountryLiberationRules::TryMakeCountryTriangle2D(
+		         Corner, Corner + FVector2D(30.f, 30.f), Corner + FVector2D(0.f, 30.f), Triangle));
+	CountryTriangles.Add(Triangle);
+
+	TArray<int32> PixelIndices;
+	WorldCountryLiberationRules::GatherMaskPixelsInCountryTriangles(CountryTriangles, MapCenter, MapSize, MaskResolution,
+	                                                               PixelIndices);
+	const TSet<int32> CoveredPixels(PixelIndices);
+	// Pixels 5..8 on both axes lie in or on the square: 16 pixels.
+	TestEqual(TEXT("Covered pixel count"), CoveredPixels.Num(), 16);
+	TestTrue(TEXT("The map centre is covered"), CoveredPixels.Contains(5 * MaskResolution + 5));
+	TestTrue(TEXT("The far corner is covered"), CoveredPixels.Contains(8 * MaskResolution + 8));
+	TestFalse(TEXT("A pixel outside the country stays closed"), CoveredPixels.Contains(4 * MaskResolution + 5));
+	TestFalse(TEXT("A pixel past the far edge stays closed"), CoveredPixels.Contains(9 * MaskResolution + 8));
+
+	FVector2D PointInside = FVector2D::ZeroVector;
+	TestTrue(TEXT("A country with a shape has a point inside"),
+	         WorldCountryLiberationRules::TryGetPointInsideCountry(CountryTriangles, PointInside));
+	TestTrue(TEXT("The point lies in the country"),
+	         WorldCountryLiberationRules::GetIsPointInCountryTriangles(PointInside, CountryTriangles));
+	TestFalse(TEXT("A country without a shape has no point inside"),
+	          WorldCountryLiberationRules::TryGetPointInsideCountry(TArray<FWorldCountryTriangle2D>(), PointInside));
+
+	PixelIndices.Reset();
+	WorldCountryLiberationRules::GatherMaskPixelsInCountryTriangles(CountryTriangles, MapCenter, MapSize, 1, PixelIndices);
+	TestEqual(TEXT("A one pixel mask is refused"), PixelIndices.Num(), 0);
 	return true;
 }
 

@@ -111,7 +111,8 @@ void UWorldEnemyTurnDirector::PlayEnemyTurn(const ERTSGameDifficulty GameDifficu
 	EnemyTurnState->LastTurnConvoysDelivered = 0;
 	EnemyTurnState->LastTurnFreezeStagesGained = 0;
 
-	UpdateAlertForTurn(*EnemyTurnState);
+	// The split uses the alert the player's last operation left; the cooling follows when the turn ends.
+	OnAlertChanged.Broadcast(EnemyTurnState->Alert);
 	const FWorldEnemyBudgetSplit BudgetSplit = WorldCampaignRules::SplitEnemyBudget(
 		UWorldCampaignRulesSettings::GetNumbers(), EnemyTurnState->Alert);
 	EnemyTurnState->LastTurnReactionPoints = BudgetSplit.ReactionPoints;
@@ -200,20 +201,12 @@ int32 UWorldEnemyTurnDirector::GetCampaignSeed() const
 	return IsValid(SaveManager) ? SaveManager->GetWorldGenerationSeed() : 0;
 }
 
-void UWorldEnemyTurnDirector::UpdateAlertForTurn(FWorldEnemyTurnState& EnemyTurnState)
+void UWorldEnemyTurnDirector::CoolAlertAfterTurn(FWorldEnemyTurnState& EnemyTurnState)
 {
-	const int32 MissionsCompleted = M_ProgressManager->GetProgressState().MissionsCompleted;
-	const bool bPlayerStruck = WorldEnemyTurnPlanning::GetHasPlayerStruckSinceLastEnemyTurn(
-		EnemyTurnState, MissionsCompleted);
 	const float AlertBefore = EnemyTurnState.Alert;
-	if (not bPlayerStruck)
-	{
-		EnemyTurnState.Alert = WorldCampaignRules::GetAlertAfterQuietTurn(UWorldCampaignRulesSettings::GetNumbers(),
-		                                                                 AlertBefore);
-	}
-
-	// A strike raised the alert when its result came in; announce the value this turn plays with.
-	if (bPlayerStruck || not FMath::IsNearlyEqual(AlertBefore, EnemyTurnState.Alert))
+	EnemyTurnState.Alert = WorldCampaignRules::GetAlertAfterCooling(UWorldCampaignRulesSettings::GetNumbers(),
+	                                                               AlertBefore);
+	if (not FMath::IsNearlyEqual(AlertBefore, EnemyTurnState.Alert))
 	{
 		OnAlertChanged.Broadcast(EnemyTurnState.Alert);
 	}
@@ -521,6 +514,7 @@ void UWorldEnemyTurnDirector::FinishEnemyTurn(FWorldEnemyTurnState& EnemyTurnSta
 	EnemyTurnState.RecentlyStruckLocations.Reset();
 	EnemyTurnState.EnemyTurnsPlayed++;
 	EnemyTurnState.MissionsCompletedAtLastEnemyTurn = M_ProgressManager->GetProgressState().MissionsCompleted;
+	CoolAlertAfterTurn(EnemyTurnState);
 
 	M_DivisionManager->RefreshDivisionInfluence(M_ActiveDifficulty);
 	CacheTurnResultsForSave();

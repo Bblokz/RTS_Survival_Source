@@ -134,6 +134,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Progress")
 	int32 GetBuildingCount(EWorldCampaignBuilding Building) const;
 
+#if !UE_BUILD_SHIPPING
+	/** Capture runs only: clears an anchor without playing its operation, to look at a liberated country. */
+	void Debug_MarkAnchorClearedForCapture(const FGuid& AnchorKey) { MarkAnchorCleared(AnchorKey); }
+#endif
+
 	// --- Events ---
 
 	UPROPERTY(BlueprintAssignable, Category = "World Campaign|Progress")

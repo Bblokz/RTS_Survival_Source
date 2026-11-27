@@ -196,7 +196,7 @@ void UWorldCampaignProgressManager::ApplyVictory(const FWorldPendingOperation& O
 	}
 
 	FWorldEnemyTurnState& EnemyTurnState = M_ProgressState.EnemyTurn;
-	EnemyTurnState.Alert = WorldCampaignRules::GetAlertAfterStrike(Numbers, EnemyTurnState.Alert, Operation.Target,
+	EnemyTurnState.Alert = WorldCampaignRules::GetAlertAfterStrike(Numbers, EnemyTurnState.Alert, Operation,
 	                                                              WallProximity);
 	if (RewardOnVictory != nullptr)
 	{

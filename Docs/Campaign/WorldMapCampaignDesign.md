@@ -122,10 +122,19 @@ The depot, airfield and battery rows above are replaced by the picks of 2026-11-
 
 **Budget.** The enemy gets a fixed number of points each turn.
 
-**Alert.** A value from 0 to 1. Player wins and destroyed enemy items raise it. **Proposal:** it falls a little each
-turn in which the player does not strike, and a struck target adds more alert the closer it is to the wall.
+**Alert.** A value from 0 to 1. Won operations raise it, and a struck target adds more alert the closer it is to
+the wall. **Picked 2026-11-26:** the gain depends on what was won (enemy item 0.15, division 0.20, mission 0.25,
+supply convoy 0.35; a mission can carry its own value in `AlertGainByMission`), and alert loses half its value at
+the end of every enemy turn, also after a win. A player who wins every turn settles at gain / 0.5, so the freeze
+always keeps a part of the budget.
 
-**Split.** Alert is the share of the budget spent on reaction. The rest goes to the superweapon.
+**Split.** Alert is the share of the budget spent on reaction. The rest goes to the superweapon. The split uses
+the alert the player's last operation left; the cooling follows it.
+
+**Freeze clock (picked 2026-11-26).** About 45 turns for a player who wins a mission every turn; the stages cost
+30, 40, 45, 50 and 60 points (225). Only enemy items: 32 turns. Only divisions: 37. Only convoys: 73. A player
+who never wins: 23. Open: the wall bonus (+0.15) slows the freeze late in the campaign; a mission won at the wall
+every turn would give 109 turns.
 
 - **Reaction.** Convoys and divisions are sent toward the targets nearest to where the player struck. On arrival
   they raise the strength of targets in their radius (the influence code exists; its sign for player items must
@@ -259,7 +268,7 @@ was committed by the auto-commit in the outer repository ("Update on Config/Defa
 | Countries | `WorldCountryOccupation` | Stable ids from config, membership by the real mesh shape, a liberation value per country, one dynamic material per country blended from the Soviet to the Resistance look. |
 | Build nodes | `WorldCampaign/WorldBuildNodes` | `AWorldBuildNode` and `UWorldBuildNodeManager`: unlock by liberation, build for a price, depot income, watch post fog, airfield and battery lower enemy strength in range. |
 | Fog | `WorldFow` | Refreshes at runtime. Cleared anchors and watch posts reveal. |
-| Enemy turn | `WorldCampaign/EnemyTurn`, `WorldDivisions` | `UWorldEnemyTurnDirector`: alert decay, budget split, convoys and divisions toward struck areas, freeze stage counter with events, waits for movement. New convoy piece. Divisions are enemy only. |
+| Enemy turn | `WorldCampaign/EnemyTurn`, `WorldDivisions` | `UWorldEnemyTurnDirector`: budget split, alert cooling, convoys and divisions toward struck areas, freeze stage counter with events, waits for movement. New convoy piece. Divisions are enemy only. |
 | Division as target | world controller | `LaunchOperationAgainstDivision`; a win removes the piece. |
 | Tech | `WorldCampaign/CampaignTech` | 24 technologies in five branches with prices and prerequisites; `TryResearchTechnology`. |
 | Commander map kit | `WorldCampaign/CommanderMapKit` | One passive and one ability per commander with a turn cooldown. Resource abilities work; reveal and division damage are wired; the rest only broadcast a request. |
@@ -283,8 +292,8 @@ commander ability, enemy turn summary) still have to be designed and built.
   `BP_OnClearedByPlayer`.
 - The map has one blueprint currency; the blueprint types in a reward are summed. Commander XP rewards are ignored.
 - Rank goes up one step per mission won. Tier II at 2, III at 5, IV at 9.
-- All numbers: start with 200 radixite and 2 blueprints; enemy budget 10 per turn; freeze stages cost 30, 40, 50,
-  60, 70 points and there are five; building prices and effects; tech prices; commander values.
+- All numbers: start with 200 radixite and 2 blueprints; enemy budget 10 per turn; freeze stages cost 30, 40, 45,
+  50, 60 points and there are five (2026-11-26, see section 5a); building prices and effects; tech prices; commander values.
 - A division or convoy is fought on the next enemy procedural map and gives no reward. (2026-11-24: with the map
   source set to HandmadeMaps it is fought on a handmade field map instead; see `EnemyItemMaps_Plan.md`.)
 - Convoys add a fortification (bunkers, minefields or AA battery) to their target on arrival.
@@ -940,3 +949,26 @@ the fog; `FogRoadOpacity` and the road sort priority do nothing on this masked m
 Build and tune: `Source/Tools/WorldMapPieces/build_road.py` (`ROAD_LOOK`); `WORLDROAD_REVERT=1` puts the old road back.
 The red, green and cyan lines seen in DebugGame are division pathing debug lines
 (`GWorldCampaign_DivisionPathing_Compile_DebugSymbols`), not part of the map look.
+
+### Liberated countries lose their fog (2026-11-26)
+
+A country whose targets are all cleared (liberation 1, and at least one target) is revealed completely: the fog mask
+opens over the whole country shape and every anchor in it becomes Visible, so its pieces show and its neighbours become
+Explorable. A country without targets is never "liberated", or it would be open from turn one.
+`UWorldCountryOccupationRegulator::GetIsCountryFullyLiberated` / `GatherMaskPixelsInLiberatedCountries` (pure rules in
+`WorldCountryLiberationRules`), `AWorldFowManager::StampLiberatedCountriesToMask`; the fog manager refreshes on
+`OnCountryLiberationChanged`. Setting: `UWorldFogHintSettings::bRevealLiberatedCountries`.
+Check: `-WorldCampaignUICapture -WorldCampaignLiberateCountry=<CountryId>` clears a country before the first picture.
+
+### Empty countries get one enemy item (2026-11-26)
+
+After a new campaign's placement, and before unused anchors are pruned, every country without a mission or enemy item
+gets one enemy item on one of its still-empty anchors (`AGeneratorWorldCampaign::FillEmptyCountriesWithEnemyItems`,
+called from `AWorldPlayerController::OnGeneratedCampaignAsyncWorkFinished`). So the country can be liberated and its
+build spots do not start open. The item comes from the difficulty's roulette
+(`UWorldEmptyCountryFillSettings::RouletteByDifficulty`, section `[/Script/RTS_Survival.WorldEmptyCountryFillSettings]`),
+shuffled by the campaign seed and dealt in the authored country order; pure rules and tests in
+`CampaignGeneration/EmptyCountryFill`. A country without any anchor gets one made inside its shape (middle of its largest triangle;
+`bMakeAnchorForCountryWithoutAnchors`), and the pruning repair links it to the closest reachable anchor (seed 1337:
+UnitedKingdom, Ireland, Denmark, Norway, Turkey). Only a filled country advances the roulette. The log line `RTS_EMPTYCOUNTRYFILL` lists what each country got.
+A loaded campaign is not filled again: the items are saved as ordinary enemy items.

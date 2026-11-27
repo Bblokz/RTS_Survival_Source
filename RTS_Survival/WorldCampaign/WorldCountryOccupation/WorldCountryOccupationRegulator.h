@@ -146,6 +146,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Country Occupation")
 	float GetCountryLiberation(FName CountryId) const;
 
+	/**
+	 * @brief A map location inside the country's shape, for placing something in a country without anchors.
+	 * @param OutMapLocation Receives the location on the map plane.
+	 * @return false for an unknown country or one without a shape.
+	 */
+	bool TryGetLocationInsideCountry(FName CountryId, FVector2D& OutMapLocation) const;
+
+	/** @return true when the country has targets and the player cleared all of them. */
+	UFUNCTION(BlueprintPure, Category = "World Campaign|Country Occupation")
+	bool GetIsCountryFullyLiberated(FName CountryId) const;
+
+	/**
+	 * @brief Lists the fog mask pixels inside every fully liberated country, so the fog opens over their whole shape.
+	 * @param MapCenter World XY of the middle of the mask.
+	 * @param MapSize World size of the mask along X and Y.
+	 * @param MaskResolution Pixels along one side of the mask.
+	 * @param OutPixelIndices Receives Y * MaskResolution + X of every covered pixel; a pixel can appear twice.
+	 */
+	void GatherMaskPixelsInLiberatedCountries(const FVector2D& MapCenter, const FVector2D& MapSize, int32 MaskResolution,
+	                                          TArray<int32>& OutPixelIndices) const;
+
 	/** @return Country of the anchor, or NAME_None when the anchor lies outside every configured country. */
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Country Occupation")
 	FName GetCountryIdForAnchorKey(const FGuid& AnchorKey) const;

@@ -160,6 +160,45 @@ float UWorldCountryOccupationRegulator::GetCountryLiberation(const FName Country
 	return FMath::Max(0.f, LiberationData->Liberation);
 }
 
+bool UWorldCountryOccupationRegulator::TryGetLocationInsideCountry(const FName CountryId,
+                                                                   FVector2D& OutMapLocation) const
+{
+	const FWorldCountryLiberationData* LiberationData = FindLiberationDataByCountryId(CountryId);
+	if (LiberationData == nullptr || not M_CountryTrianglesByIndex.IsValidIndex(LiberationData->CountryIndex))
+	{
+		return false;
+	}
+
+	return WorldCountryLiberationRules::TryGetPointInsideCountry(
+		M_CountryTrianglesByIndex[LiberationData->CountryIndex], OutMapLocation);
+}
+
+bool UWorldCountryOccupationRegulator::GetIsCountryFullyLiberated(const FName CountryId) const
+{
+	const FWorldCountryLiberationData* LiberationData = FindLiberationDataByCountryId(CountryId);
+	return LiberationData != nullptr && WorldCountryLiberationRules::GetIsCountryFullyLiberated(
+		LiberationData->Liberation, LiberationData->TargetTally.GetTotalTargets());
+}
+
+void UWorldCountryOccupationRegulator::GatherMaskPixelsInLiberatedCountries(
+	const FVector2D& MapCenter, const FVector2D& MapSize, const int32 MaskResolution,
+	TArray<int32>& OutPixelIndices) const
+{
+	for (const FWorldCountryLiberationData& LiberationData : M_CountryLiberationData)
+	{
+		const bool bIsLiberated = WorldCountryLiberationRules::GetIsCountryFullyLiberated(
+			LiberationData.Liberation, LiberationData.TargetTally.GetTotalTargets());
+		if (not bIsLiberated || not M_CountryTrianglesByIndex.IsValidIndex(LiberationData.CountryIndex))
+		{
+			continue;
+		}
+
+		WorldCountryLiberationRules::GatherMaskPixelsInCountryTriangles(
+			M_CountryTrianglesByIndex[LiberationData.CountryIndex], MapCenter, MapSize, MaskResolution,
+			OutPixelIndices);
+	}
+}
+
 FName UWorldCountryOccupationRegulator::GetCountryIdForAnchorKey(const FGuid& AnchorKey) const
 {
 	const int32* CountryIndex = M_CountryIndexByAnchorKey.Find(AnchorKey);

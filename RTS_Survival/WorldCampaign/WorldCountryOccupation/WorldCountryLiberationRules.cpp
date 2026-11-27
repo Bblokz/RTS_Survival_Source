@@ -123,3 +123,94 @@ FWorldCountryMaterialParameterSet WorldCountryLiberationRules::BlendParameterSet
 
 	return BlendedSet;
 }
+
+bool WorldCountryLiberationRules::GetIsCountryFullyLiberated(const float Liberation, const int32 TotalTargets)
+{
+	constexpr float FullLiberation = 1.f - KINDA_SMALL_NUMBER;
+	return TotalTargets > 0 && Liberation >= FullLiberation;
+}
+
+namespace WorldCountryMaskRaster
+{
+	constexpr float HalfUVOffset = 0.5f;
+
+	// Same mapping as AWorldFowManager::WorldToPixel, without the rounding.
+	float GetPixelCoordinate(const float WorldValue, const float MapCenterValue, const float MapSizeValue,
+	                         const int32 MaskResolution)
+	{
+		return ((WorldValue - MapCenterValue) / FMath::Max(1.f, MapSizeValue) + HalfUVOffset) * (MaskResolution - 1);
+	}
+
+	float GetWorldCoordinate(const int32 Pixel, const float MapCenterValue, const float MapSizeValue,
+	                         const int32 MaskResolution)
+	{
+		const float MaskUV = static_cast<float>(Pixel) / static_cast<float>(MaskResolution - 1);
+		return MapCenterValue + (MaskUV - HalfUVOffset) * MapSizeValue;
+	}
+
+	void GatherPixelsInTriangle(const FWorldCountryTriangle2D& Triangle, const FVector2D& MapCenter,
+	                            const FVector2D& MapSize, const int32 MaskResolution, TArray<int32>& OutPixelIndices)
+	{
+		const int32 LastPixel = MaskResolution - 1;
+		const int32 MinimumPixelX = FMath::Clamp(FMath::FloorToInt(
+			GetPixelCoordinate(Triangle.Bounds.Min.X, MapCenter.X, MapSize.X, MaskResolution)), 0, LastPixel);
+		const int32 MaximumPixelX = FMath::Clamp(FMath::CeilToInt(
+			GetPixelCoordinate(Triangle.Bounds.Max.X, MapCenter.X, MapSize.X, MaskResolution)), 0, LastPixel);
+		const int32 MinimumPixelY = FMath::Clamp(FMath::FloorToInt(
+			GetPixelCoordinate(Triangle.Bounds.Min.Y, MapCenter.Y, MapSize.Y, MaskResolution)), 0, LastPixel);
+		const int32 MaximumPixelY = FMath::Clamp(FMath::CeilToInt(
+			GetPixelCoordinate(Triangle.Bounds.Max.Y, MapCenter.Y, MapSize.Y, MaskResolution)), 0, LastPixel);
+
+		for (int32 PixelY = MinimumPixelY; PixelY <= MaximumPixelY; ++PixelY)
+		{
+			for (int32 PixelX = MinimumPixelX; PixelX <= MaximumPixelX; ++PixelX)
+			{
+				const FVector2D PixelWorld(GetWorldCoordinate(PixelX, MapCenter.X, MapSize.X, MaskResolution),
+				                           GetWorldCoordinate(PixelY, MapCenter.Y, MapSize.Y, MaskResolution));
+				if (WorldCountryLiberationRules::GetIsPointInTriangle2D(PixelWorld, Triangle))
+				{
+					OutPixelIndices.Add(PixelY * MaskResolution + PixelX);
+				}
+			}
+		}
+	}
+}
+
+void WorldCountryLiberationRules::GatherMaskPixelsInCountryTriangles(
+	const TArray<FWorldCountryTriangle2D>& CountryTriangles, const FVector2D& MapCenter, const FVector2D& MapSize,
+	const int32 MaskResolution, TArray<int32>& OutPixelIndices)
+{
+	constexpr int32 MinimumMaskResolution = 2;
+	if (MaskResolution < MinimumMaskResolution)
+	{
+		return;
+	}
+
+	for (const FWorldCountryTriangle2D& Triangle : CountryTriangles)
+	{
+		WorldCountryMaskRaster::GatherPixelsInTriangle(Triangle, MapCenter, MapSize, MaskResolution, OutPixelIndices);
+	}
+}
+
+bool WorldCountryLiberationRules::TryGetPointInsideCountry(const TArray<FWorldCountryTriangle2D>& CountryTriangles,
+                                                           FVector2D& OutPoint)
+{
+	constexpr float HalfValue = 0.5f;
+	constexpr float CornerCount = 3.f;
+	float LargestArea = 0.f;
+	bool bHasPoint = false;
+	for (const FWorldCountryTriangle2D& Triangle : CountryTriangles)
+	{
+		const float Area = FMath::Abs(FVector2D::CrossProduct(Triangle.B - Triangle.A, Triangle.C - Triangle.A))
+			* HalfValue;
+		if (Area <= LargestArea)
+		{
+			continue;
+		}
+
+		LargestArea = Area;
+		OutPoint = (Triangle.A + Triangle.B + Triangle.C) / CornerCount;
+		bHasPoint = true;
+	}
+	return bHasPoint;
+}

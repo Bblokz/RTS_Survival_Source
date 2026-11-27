@@ -354,7 +354,7 @@ private:
 	 * @return false when the campaign could not be saved; the operation must not launch then.
 	 */
 	bool BeginCampaignOperation(EWorldOperationTarget Target, const FGuid& AnchorKey, EMapMission MissionType,
-	                            const FGuid& DivisionKey = FGuid());
+	                            const FGuid& DivisionKey = FGuid(), bool bIsSupplyConvoyTarget = false);
 
 	bool PopulateWorldMissionContextForDivision(const AWorldDivisionBase* EnemyDivision) const;
 	void OnClicked_EnemyDivision(AWorldDivisionBase* EnemyDivision);

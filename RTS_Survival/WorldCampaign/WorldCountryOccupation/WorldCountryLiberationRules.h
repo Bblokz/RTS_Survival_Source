@@ -76,6 +76,38 @@ namespace WorldCountryLiberationRules
 	                                                   const TArray<FWorldCountryTriangle2D>& CountryTriangles);
 
 	/**
+	 * @brief A point that is surely inside a country: the middle of its largest triangle. The middle of the whole
+	 * shape can lie outside it (a bay, an island group).
+	 * @param CountryTriangles The country's flattened fill mesh.
+	 * @param OutPoint Receives the point.
+	 * @return false for a country without triangles.
+	 */
+	RTS_SURVIVAL_API bool TryGetPointInsideCountry(const TArray<FWorldCountryTriangle2D>& CountryTriangles,
+	                                               FVector2D& OutPoint);
+
+	/**
+	 * @brief Whether a country counts as fully liberated. A country without targets has nothing to liberate, so it
+	 * is not; otherwise every empty country would lose its fog on turn one.
+	 * @param Liberation The country's liberation value, 0..1.
+	 * @param TotalTargets Number of targets in the country.
+	 * @return true when the country has targets and all of them are cleared.
+	 */
+	RTS_SURVIVAL_API bool GetIsCountryFullyLiberated(float Liberation, int32 TotalTargets);
+
+	/**
+	 * @brief Lists the pixels of a square map mask whose centre lies inside a country, so the fog can open over the
+	 * whole country shape. The mask covers MapSize around MapCenter; pixel (0,0) is the corner with the lowest X and Y.
+	 * @param CountryTriangles The country's flattened fill mesh.
+	 * @param MapCenter World XY of the middle of the mask.
+	 * @param MapSize World size of the mask along X and Y.
+	 * @param MaskResolution Pixels along one side of the mask.
+	 * @param OutPixelIndices Receives Y * MaskResolution + X of every covered pixel; a pixel can appear twice.
+	 */
+	RTS_SURVIVAL_API void GatherMaskPixelsInCountryTriangles(const TArray<FWorldCountryTriangle2D>& CountryTriangles,
+	                                                         const FVector2D& MapCenter, const FVector2D& MapSize,
+	                                                         int32 MaskResolution, TArray<int32>& OutPixelIndices);
+
+	/**
 	 * @brief Counts a country's targets; anchors that are not targets are ignored.
 	 * @param AnchorInputs One entry per anchor mapped to the country.
 	 * @return Totals and cleared counts for story missions and other targets.

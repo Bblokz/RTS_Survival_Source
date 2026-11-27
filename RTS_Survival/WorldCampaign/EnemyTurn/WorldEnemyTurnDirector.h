@@ -177,8 +177,8 @@ private:
 	FWorldEnemyTurnState* GetMutableEnemyTurnState() const;
 	int32 GetCampaignSeed() const;
 
-	/** @brief Decays the alert after a quiet player turn and tells listeners about the alert this turn uses. */
-	void UpdateAlertForTurn(FWorldEnemyTurnState& EnemyTurnState);
+	/** @brief Lowers the alert once the turn's budget was split, so the enemy calms down between strikes. */
+	void CoolAlertAfterTurn(FWorldEnemyTurnState& EnemyTurnState);
 
 	/**
 	 * @brief Drops orders of pieces that are gone, retargets pieces whose target was cleared and re-paths

@@ -57,6 +57,8 @@ private:
 
 	/** @return The step's name for its picture; empty when there is no step left. */
 	FString ApplyStep(int32 StepIndex);
+	// With -WorldCampaignLiberateCountry=<id>: clears every anchor of that country.
+	void ApplyStep_LiberateCountryFromCommandLine(AWorldPlayerController& Controller) const;
 	void ApplyStep_OpenBuildSite(AWorldPlayerController& Controller, UW_WorldCampaignHUD& CampaignHUD);
 	void ApplyStep_BuildOnSite(UW_WorldCampaignHUD& CampaignHUD) const;
 	void ApplyStep_BuyTechNodes(UW_WorldMenu& WorldMenu) const;

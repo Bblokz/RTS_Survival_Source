@@ -16,6 +16,7 @@ class AWorldMapObject;
 class AWorldPlayerController;
 class UTexture2D;
 class UWorldCampaignProgressManager;
+class UWorldCountryOccupationRegulator;
 class UWorldMapFowComponent;
 
 /**
@@ -131,6 +132,18 @@ private:
 	void BindToCampaignProgress();
 	void UnbindFromCampaignProgress();
 	void OnAnchorCleared(const FGuid& AnchorKey);
+	void BindToCountryLiberation();
+	void UnbindFromCountryLiberation();
+
+	// The regulator may evaluate a country after this manager handled the cleared anchor, so it has to tell us.
+	UFUNCTION()
+	void HandleCountryLiberationChanged(FName CountryId, float Liberation);
+
+	/** @return true when fully liberated countries are revealed and the anchor lies in one. */
+	bool GetIsAnchorInLiberatedCountry(const AAnchorPoint* AnchorPoint) const;
+
+	/** Opens the visible channel over the whole shape of every fully liberated country. */
+	void StampLiberatedCountriesToMask();
 
 	/**
 	 * @brief Marks cleared anchors and anchors inside a reveal source Visible before the flood, so they seed it and
@@ -231,6 +244,11 @@ private:
 	TWeakObjectPtr<UWorldCampaignProgressManager> M_WorldCampaignProgressManager;
 
 	FDelegateHandle M_AnchorClearedHandle;
+
+	// Tells which countries are fully liberated; on the generator. Not valid on a map without countries, which
+	// then simply reveals none.
+	UPROPERTY()
+	TWeakObjectPtr<UWorldCountryOccupationRegulator> M_CountryOccupationRegulator;
 
 	// False when the controller has no progress manager; cleared anchors are then simply not revealed.
 	bool bM_HasCampaignProgress = false;

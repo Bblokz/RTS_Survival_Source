@@ -553,6 +553,14 @@ public:
 	void RestoreWorldStateFromSave(const FWorldCampaignState& WorldCampaignState);
 
 	/**
+	 * @brief Gives every country that got no mission and no enemy item one enemy item from the difficulty's
+	 * roulette, so it can be liberated and its build spots do not start open. Call before the unused anchors are
+	 * pruned: the item goes on one of the country's still empty anchors.
+	 * @param GameDifficulty Picks the roulette; the campaign seed shuffles it.
+	 */
+	void FillEmptyCountriesWithEnemyItems(ERTSGameDifficulty GameDifficulty);
+
+	/**
 	 * @brief Removes unused empty anchors after generation while preserving gameplay-object reachability from HQ.
 	 */
 	void PruneUnusedAnchorsAndRepairConnectivity();
@@ -1902,6 +1910,21 @@ private:
 	// Pins resolved in the anchor step (or rebuilt from config on restore). Constant across placement retries and
 	// copied into the async snapshot, so it is plain data and not reflected.
 	FWorldCampaignResolvedPins M_ResolvedPins;
+
+	/** @param OutFreeAnchors Receives the country's anchors that hold nothing and are no story place or HQ. */
+	void GatherFreeAnchorsInCountry(FName CountryId, TArray<AAnchorPoint*>& OutFreeAnchors) const;
+
+	/**
+	 * @brief Makes an anchor inside a country that has none, so the country can hold an enemy item. It has no road
+	 * yet: PruneUnusedAnchorsAndRepairConnectivity links it to the closest reachable anchor.
+	 * @param CountryId Country to make the anchor in.
+	 * @param CountryOrdinal Place of the country in the authored list; makes the anchor's save key.
+	 * @return The new anchor, or nullptr when the country has no shape or the spawn failed.
+	 */
+	AAnchorPoint* SpawnAnchorInCountryWithoutAnchors(FName CountryId, int32 CountryOrdinal);
+
+	/** @return true when the item now stands on the anchor and is part of the placement state. */
+	bool TryPlaceEnemyItemOnFreeAnchor(AAnchorPoint* AnchorPoint, EMapEnemyItem EnemyItem);
 
 	// Live anchors chosen for pins; duplicate-key repair keeps their keys when a copy-pasted anchor shares them.
 	UPROPERTY()

@@ -103,6 +103,10 @@ struct RTS_SURVIVAL_API FWorldPendingOperation
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
 	int32 LaunchedOnTurn = 0;
+
+	/** Only for an EnemyDivision target: the piece is a supply convoy, which alarms the enemy more when lost. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
+	bool bIsSupplyConvoyTarget = false;
 };
 
 /**

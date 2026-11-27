@@ -15,10 +15,13 @@
 #include "RTS_Survival/Types/MovePlayerCameraTypes.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/WorldCampaign/CampaignGeneration/GeneratorWorldCampaign/GeneratorWorldCampaign.h"
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignProgressManager.h"
 #include "RTS_Survival/WorldCampaign/CommanderMapKit/WorldCommanderMapKitTypes.h"
 #include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnDirector.h"
 #include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNode.h"
+#include "RTS_Survival/WorldCampaign/WorldCountryOccupation/WorldCountryOccupationRegulator.h"
+#include "RTS_Survival/WorldCampaign/WorldMapObjects/AnchorPoint/AnchorPoint.h"
 #include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNodeManager.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Objects/WorldMissionObject/WorldMissionObject.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/AsyncWorldGeneration/W_AsyncWorldGeneration.h"
@@ -39,6 +42,8 @@ namespace WorldCampaignUICaptureConstants
 {
 	const TCHAR* const CommandLineSwitch = TEXT("WorldCampaignUICapture");
 	const TCHAR* const SaveSlotSwitch = TEXT("-RTSWorldCampaignSaveSlot=");
+	// Optional: clears every anchor of this country before the first picture, to see the liberated country reveal.
+	const TCHAR* const LiberateCountrySwitch = TEXT("-WorldCampaignLiberateCountry=");
 	const TCHAR* const OutputFolder = TEXT("WorldCampaignUICapture");
 	// The same seed the deck builder capture uses, so both look at the same campaign.
 	constexpr int32 WorldCampaignGenerationSeed = 1337;
@@ -216,6 +221,7 @@ FString UWorldCampaignUICaptureSubsystem::ApplyStep(const int32 StepIndex)
 			CaptureResources.Blueprints = CaptureBlueprints;
 			ProgressManager->AddResources(CaptureResources);
 		}
+		ApplyStep_LiberateCountryFromCommandLine(*Controller);
 		CampaignHUD->RefreshAtTurnStart();
 		return TEXT("01_map");
 	case 1:
@@ -276,6 +282,50 @@ FString UWorldCampaignUICaptureSubsystem::ApplyStep(const int32 StepIndex)
 	default:
 		return FString();
 	}
+}
+
+void UWorldCampaignUICaptureSubsystem::ApplyStep_LiberateCountryFromCommandLine(AWorldPlayerController& Controller) const
+{
+#if !UE_BUILD_SHIPPING
+	FString CountryName;
+	if (not FParse::Value(FCommandLine::Get(), WorldCampaignUICaptureConstants::LiberateCountrySwitch, CountryName)
+		|| CountryName.IsEmpty())
+	{
+		return;
+	}
+
+	UWorldCampaignProgressManager* const ProgressManager = Controller.GetWorldCampaignProgressManager();
+	TActorIterator<AGeneratorWorldCampaign> GeneratorIterator(GetWorld());
+	const AGeneratorWorldCampaign* const Generator = GeneratorIterator ? *GeneratorIterator : nullptr;
+	const UWorldCountryOccupationRegulator* const Regulator =
+		IsValid(Generator) ? Generator->FindComponentByClass<UWorldCountryOccupationRegulator>() : nullptr;
+	if (not IsValid(ProgressManager) || not IsValid(Regulator))
+	{
+		UE_LOG(LogRTSWorldCampaignUICapture, Error, TEXT("UICAPTURE liberate: no progress manager or regulator"));
+		return;
+	}
+
+	const FName CountryId(*CountryName);
+	int32 ClearedAnchors = 0;
+	for (const TObjectPtr<AAnchorPoint>& AnchorPoint : Generator->GetPlacementState().CachedAnchors)
+	{
+		if (IsValid(AnchorPoint) && Regulator->GetCountryIdForAnchorKey(AnchorPoint->GetAnchorKey()) == CountryId)
+		{
+			ProgressManager->Debug_MarkAnchorClearedForCapture(AnchorPoint->GetAnchorKey());
+			++ClearedAnchors;
+		}
+	}
+
+	FString KnownCountries;
+	for (const FName KnownCountryId : Regulator->GetCountryIds())
+	{
+		KnownCountries += KnownCountryId.ToString() + TEXT(" ");
+	}
+	UE_LOG(LogRTSWorldCampaignUICapture, Display,
+	       TEXT("UICAPTURE liberate country=%s clearedAnchors=%d targets=%d fullyLiberated=%d known=[%s]"),
+	       *CountryName, ClearedAnchors, Regulator->GetTargetCount(CountryId),
+	       Regulator->GetIsCountryFullyLiberated(CountryId) ? 1 : 0, *KnownCountries);
+#endif
 }
 
 void UWorldCampaignUICaptureSubsystem::ApplyStep_OpenBuildSite(AWorldPlayerController& Controller,

@@ -22,12 +22,52 @@ namespace WorldCampaignRulesTestData
 		Numbers.AlertGainMissionWon = 0.25f;
 		Numbers.AlertGainEnemyItemDestroyed = 0.15f;
 		Numbers.AlertGainMaxExtraNearWall = 0.2f;
-		Numbers.AlertDecayPerQuietTurn = 0.1f;
+		Numbers.AlertGainDivisionDefeated = 0.2f;
+		Numbers.AlertGainConvoyDestroyed = 0.35f;
+		Numbers.AlertGainByMission.Reset();
+		Numbers.AlertCoolingSharePerTurn = 0.5f;
 		Numbers.FreezePointsPerStage = {30, 40};
 		Numbers.FreezeFinalStage = 3;
 		Numbers.StoryMissionLiberationWeight = 2;
 		Numbers.BuildNodeUnlockLiberation = {0.5f, 1.f};
 		return Numbers;
+	}
+
+	FWorldPendingOperation MakeOperation(const EWorldOperationTarget Target, const bool bIsSupplyConvoyTarget = false,
+	                                     const EMapMission MissionType = EMapMission::None)
+	{
+		FWorldPendingOperation Operation;
+		Operation.Target = Target;
+		Operation.bIsSupplyConvoyTarget = bIsSupplyConvoyTarget;
+		Operation.MissionType = MissionType;
+		return Operation;
+	}
+
+	/**
+	 * @brief Plays enemy turns for a player who wins the same kind of operation every turn.
+	 * @return Enemy turns until the freeze is complete, or MaxTurns when it never gets there.
+	 */
+	int32 CountTurnsUntilFreezeComplete(const FWorldCampaignRuleNumbers& Numbers,
+	                                    const FWorldPendingOperation& OperationWonEveryTurn, const int32 MaxTurns)
+	{
+		float Alert = 0.f;
+		int32 FreezePoints = 0;
+		int32 FreezeStage = 0;
+		for (int32 Turn = 1; Turn <= MaxTurns; Turn++)
+		{
+			Alert = WorldCampaignRules::GetAlertAfterStrike(Numbers, Alert, OperationWonEveryTurn, 0.f);
+			const FWorldEnemyBudgetSplit BudgetSplit = WorldCampaignRules::SplitEnemyBudget(Numbers, Alert);
+			const FWorldFreezeAdvance FreezeAdvance = WorldCampaignRules::AdvanceFreeze(
+				Numbers, FreezePoints, FreezeStage, BudgetSplit.FreezePoints);
+			FreezePoints = FreezeAdvance.NewProgressPoints;
+			FreezeStage = FreezeAdvance.NewStage;
+			if (WorldCampaignRules::GetIsFreezeComplete(Numbers, FreezeStage))
+			{
+				return Turn;
+			}
+			Alert = WorldCampaignRules::GetAlertAfterCooling(Numbers, Alert);
+		}
+		return MaxTurns;
 	}
 }
 
@@ -65,16 +105,31 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldCampaignRulesAlertAndBudgetTest, "RTS.Wor
 bool FWorldCampaignRulesAlertAndBudgetTest::RunTest(const FString& Parameters)
 {
 	const FWorldCampaignRuleNumbers Numbers = WorldCampaignRulesTestData::MakeNumbers();
-	const float AlertAfterMissionAtHome = WorldCampaignRules::GetAlertAfterStrike(
-		Numbers, 0.f, EWorldOperationTarget::Mission, 0.f);
+	using WorldCampaignRulesTestData::MakeOperation;
+	const FWorldPendingOperation MissionOperation = MakeOperation(EWorldOperationTarget::Mission);
+	const float AlertAfterMissionAtHome = WorldCampaignRules::GetAlertAfterStrike(Numbers, 0.f, MissionOperation, 0.f);
 	TestEqual(TEXT("A mission won at home adds the base gain"), AlertAfterMissionAtHome, 0.25f);
 	const float AlertAfterItemAtWall = WorldCampaignRules::GetAlertAfterStrike(
-		Numbers, 0.f, EWorldOperationTarget::EnemyItem, 1.f);
+		Numbers, 0.f, MakeOperation(EWorldOperationTarget::EnemyItem), 1.f);
 	TestEqual(TEXT("A strike at the wall adds the proximity gain"), AlertAfterItemAtWall, 0.35f);
 	TestEqual(TEXT("Alert never passes 1"),
-	          WorldCampaignRules::GetAlertAfterStrike(Numbers, 0.95f, EWorldOperationTarget::Mission, 1.f), 1.f);
-	TestEqual(TEXT("A quiet turn lowers alert"), WorldCampaignRules::GetAlertAfterQuietTurn(Numbers, 0.25f), 0.15f);
-	TestEqual(TEXT("Alert never drops below 0"), WorldCampaignRules::GetAlertAfterQuietTurn(Numbers, 0.05f), 0.f);
+	          WorldCampaignRules::GetAlertAfterStrike(Numbers, 0.95f, MissionOperation, 1.f), 1.f);
+	TestEqual(TEXT("A defeated division has its own gain"), WorldCampaignRules::GetAlertGainForOperation(
+		          Numbers, MakeOperation(EWorldOperationTarget::EnemyDivision)), 0.2f);
+	TestEqual(TEXT("A destroyed convoy alarms the enemy most"), WorldCampaignRules::GetAlertGainForOperation(
+		          Numbers, MakeOperation(EWorldOperationTarget::EnemyDivision, true)), 0.35f);
+
+	FWorldCampaignRuleNumbers NumbersWithLoudMission = Numbers;
+	NumbersWithLoudMission.AlertGainByMission.Add(EMapMission::HetzerMission, 0.6f);
+	TestEqual(TEXT("A listed mission uses its own gain"), WorldCampaignRules::GetAlertGainForOperation(
+		          NumbersWithLoudMission, MakeOperation(EWorldOperationTarget::Mission, false,
+		                                                EMapMission::HetzerMission)), 0.6f);
+	TestEqual(TEXT("Other missions keep the base gain"),
+	          WorldCampaignRules::GetAlertGainForOperation(NumbersWithLoudMission, MissionOperation), 0.25f);
+
+	TestEqual(TEXT("Alert cools by its share every turn"), WorldCampaignRules::GetAlertAfterCooling(Numbers, 0.5f),
+	          0.25f);
+	TestEqual(TEXT("A calm enemy stays calm"), WorldCampaignRules::GetAlertAfterCooling(Numbers, 0.f), 0.f);
 
 	const FWorldEnemyBudgetSplit CalmSplit = WorldCampaignRules::SplitEnemyBudget(Numbers, 0.f);
 	TestEqual(TEXT("A calm enemy puts everything into the freeze"), CalmSplit.FreezePoints, 10);
@@ -112,7 +167,39 @@ bool FWorldCampaignRulesFreezeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldCampaignRulesCountriesTest, "RTS.WorldCampaign.Rules.Countries",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldCampaignRulesFreezeClockTest, "RTS.WorldCampaign.Rules.FreezeClock",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldCampaignRulesFreezeClockTest::RunTest(const FString& Parameters)
+{
+	using WorldCampaignRulesTestData::CountTurnsUntilFreezeComplete;
+	using WorldCampaignRulesTestData::MakeOperation;
+	constexpr int32 MaxTurns = 200;
+	FWorldCampaignRuleNumbers Numbers = WorldCampaignRulesTestData::MakeNumbers();
+	Numbers.FreezePointsPerStage = {30, 40, 45, 50, 60};
+	Numbers.FreezeFinalStage = 5;
+
+	const int32 MissionTurns = CountTurnsUntilFreezeComplete(
+		Numbers, MakeOperation(EWorldOperationTarget::Mission), MaxTurns);
+	TestTrue(TEXT("A player who wins a mission every turn sees the freeze complete after about 45 turns"),
+	         MissionTurns >= 40 && MissionTurns <= 50);
+
+	const int32 ItemTurns = CountTurnsUntilFreezeComplete(
+		Numbers, MakeOperation(EWorldOperationTarget::EnemyItem), MaxTurns);
+	const int32 ConvoyTurns = CountTurnsUntilFreezeComplete(
+		Numbers, MakeOperation(EWorldOperationTarget::EnemyDivision, true), MaxTurns);
+	TestTrue(TEXT("Quiet strikes leave the freeze more points than loud ones"),
+	         ItemTurns < MissionTurns && MissionTurns < ConvoyTurns);
+	TestTrue(TEXT("Even a player who only hunts convoys cannot stop the freeze"), ConvoyTurns < MaxTurns);
+
+	FWorldCampaignRuleNumbers NumbersWithoutCooling = Numbers;
+	NumbersWithoutCooling.AlertCoolingSharePerTurn = 0.f;
+	TestEqual(TEXT("Without cooling a winning player stops the freeze"), CountTurnsUntilFreezeComplete(
+		          NumbersWithoutCooling, MakeOperation(EWorldOperationTarget::Mission), MaxTurns), MaxTurns);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldCampaignRulesCountriesTest,"RTS.WorldCampaign.Rules.Countries",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FWorldCampaignRulesCountriesTest::RunTest(const FString& Parameters)

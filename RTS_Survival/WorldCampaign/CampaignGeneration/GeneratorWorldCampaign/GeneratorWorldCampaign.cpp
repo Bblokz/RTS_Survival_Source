@@ -31,6 +31,8 @@
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/AnchorPoint/AnchorPoint.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Boundary/WorldSplineBoundary.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Connection/Connection.h"
+#include "RTS_Survival/WorldCampaign/CampaignGeneration/EmptyCountryFill/WorldEmptyCountryFillRules.h"
+#include "RTS_Survival/WorldCampaign/CampaignGeneration/EmptyCountryFill/WorldEmptyCountryFillSettings.h"
 #include "RTS_Survival/WorldCampaign/WorldCountryOccupation/WorldCountryOccupationRegulator.h"
 #include "RTS_Survival/WorldCampaign/WorldData/WorldDataComponent.h"
 #include "RTS_Survival/WorldCampaign/WorldDifficulty/WorldStrategicSupportArea.h"
@@ -5501,6 +5503,146 @@ void AGeneratorWorldCampaign::RestoreWorldStateFromSave(const FWorldCampaignStat
 	RestoreSavedMapItems(WorldCampaignState, AnchorsByKey);
 	ApplyRestoredPlacementState(WorldCampaignState, AnchorsByKey, RestoredAnchors);
 	RestorePinnedPlacesFromSave(AnchorsByKey);
+}
+
+void AGeneratorWorldCampaign::FillEmptyCountriesWithEnemyItems(const ERTSGameDifficulty GameDifficulty)
+{
+	const UWorldEmptyCountryFillSettings* const FillSettings = UWorldEmptyCountryFillSettings::Get();
+	// Quiet without a regulator: a map without countries has none to fill.
+	if (not FillSettings->bFillEmptyCountries || not IsValid(M_WorldCountryOccupationRegulator))
+	{
+		return;
+	}
+
+	// The regulator is set up again once the map is final; this early pass only tells which anchor lies in which
+	// country and which countries have no target yet.
+	M_WorldCountryOccupationRegulator->InitializeCountryOccupation(this);
+	const int32 Seed = M_PlacementState.SeedUsed;
+	TArray<EMapEnemyItem> Roulette;
+	WorldEmptyCountryFillRules::BuildShuffledRoulette(FillSettings->GetRouletteItems(GameDifficulty), Seed, Roulette);
+
+	// Number of countries filled so far: the place in the roulette of the next one.
+	int32 EmptyCountryOrder = 0;
+	int32 EmptyCountries = 0;
+	int32 CountryOrdinal = INDEX_NONE;
+	FString Summary;
+	// Country ids come in the authored order, so the nth empty country is the same for a seed every time.
+	for (const FName CountryId : M_WorldCountryOccupationRegulator->GetCountryIds())
+	{
+		++CountryOrdinal;
+		if (M_WorldCountryOccupationRegulator->GetTargetCount(CountryId) > 0)
+		{
+			continue;
+		}
+
+		TArray<AAnchorPoint*> FreeAnchors;
+		GatherFreeAnchorsInCountry(CountryId, FreeAnchors);
+		AAnchorPoint* const MadeAnchor = FreeAnchors.Num() == 0 && FillSettings->bMakeAnchorForCountryWithoutAnchors
+			                                 ? SpawnAnchorInCountryWithoutAnchors(CountryId, CountryOrdinal)
+			                                 : nullptr;
+		if (IsValid(MadeAnchor))
+		{
+			FreeAnchors.Add(MadeAnchor);
+		}
+		const EMapEnemyItem EnemyItem = WorldEmptyCountryFillRules::GetItemForEmptyCountry(Roulette, EmptyCountryOrder);
+		const int32 PickedAnchorIndex = WorldEmptyCountryFillRules::PickFreeAnchorIndex(
+			FreeAnchors.Num(), Seed, EmptyCountryOrder);
+		++EmptyCountries;
+		const bool bWasPlaced = FreeAnchors.IsValidIndex(PickedAnchorIndex)
+			&& TryPlaceEnemyItemOnFreeAnchor(FreeAnchors[PickedAnchorIndex], EnemyItem);
+		// A country that could not be filled takes no item, so the roulette is dealt without gaps.
+		EmptyCountryOrder += bWasPlaced ? 1 : 0;
+		Summary += FString::Printf(TEXT(" %s=%s(freeAnchors=%d%s)"), *CountryId.ToString(),
+		                           bWasPlaced ? *UEnum::GetValueAsString(EnemyItem) : TEXT("NOT_FILLED"),
+		                           FreeAnchors.Num(), IsValid(MadeAnchor) ? TEXT(",madeAnchor") : TEXT(""));
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("RTS_EMPTYCOUNTRYFILL seed=%d difficulty=%s emptyCountries=%d filled=%d:%s"),
+	       Seed, *UEnum::GetValueAsString(GameDifficulty), EmptyCountries, EmptyCountryOrder, *Summary);
+}
+
+AAnchorPoint* AGeneratorWorldCampaign::SpawnAnchorInCountryWithoutAnchors(const FName CountryId,
+                                                                          const int32 CountryOrdinal)
+{
+	// Far outside the attempt numbers of the anchor grid, so the key can never be one of a grid anchor.
+	constexpr int32 EmptyCountryAnchorKeyAttempt = 0x7EC07EC0;
+	UWorld* const World = GetWorld();
+	FVector2D MapLocation = FVector2D::ZeroVector;
+	if (not IsValid(World)
+		|| not M_WorldCountryOccupationRegulator->TryGetLocationInsideCountry(CountryId, MapLocation))
+	{
+		return nullptr;
+	}
+
+	TSubclassOf<AAnchorPoint> AnchorClass = M_AnchorPointGenerationSettings.M_GeneratedAnchorPointClass;
+	if (not AnchorClass)
+	{
+		AnchorClass = AAnchorPoint::StaticClass();
+	}
+
+	const FTransform SpawnTransform(FRotator::ZeroRotator, FVector(MapLocation.X, MapLocation.Y, AnchorPointSpawnZ));
+	AAnchorPoint* const SpawnedAnchor = World->SpawnActorDeferred<AAnchorPoint>(
+		AnchorClass, SpawnTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (not IsValid(SpawnedAnchor))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Empty country fill: could not spawn an anchor for a country without one."));
+		return nullptr;
+	}
+
+	SpawnedAnchor->SetAnchorKey(BuildGeneratedAnchorKey_Deterministic(EmptyCountryAnchorKeyAttempt, CountryOrdinal, 0),
+	                            true);
+	SpawnedAnchor->FinishSpawning(SpawnTransform);
+	SpawnedAnchor->Tags.AddUnique(GeneratedAnchorTag);
+	SpawnedAnchor->InitializeCampaignSettings(UWorldCampaignSettings::Get());
+	M_PlacementState.CachedAnchors.Add(SpawnedAnchor);
+	return SpawnedAnchor;
+}
+
+void AGeneratorWorldCampaign::GatherFreeAnchorsInCountry(const FName CountryId,
+                                                         TArray<AAnchorPoint*>& OutFreeAnchors) const
+{
+	OutFreeAnchors.Reset();
+	for (const TObjectPtr<AAnchorPoint>& AnchorPoint : M_PlacementState.CachedAnchors)
+	{
+		if (not IsValid(AnchorPoint) || AnchorPoint->GetHasPromotedWorldObject())
+		{
+			continue;
+		}
+
+		const FGuid AnchorKey = AnchorPoint->GetAnchorKey();
+		const bool bIsReserved = AnchorKey == M_PlacementState.PlayerHQAnchorKey
+			|| AnchorKey == M_PlacementState.EnemyHQAnchorKey || M_ResolvedPins.GetIsPinnedAnchorKey(AnchorKey);
+		if (not bIsReserved && M_WorldCountryOccupationRegulator->GetCountryIdForAnchorKey(AnchorKey) == CountryId)
+		{
+			OutFreeAnchors.Add(AnchorPoint);
+		}
+	}
+
+	// The cached order can differ between runs of one seed; the location order cannot.
+	OutFreeAnchors.Sort([](const AAnchorPoint& Left, const AAnchorPoint& Right)
+	{
+		const FVector LeftLocation = Left.GetActorLocation();
+		const FVector RightLocation = Right.GetActorLocation();
+		return LeftLocation.X != RightLocation.X ? LeftLocation.X < RightLocation.X : LeftLocation.Y < RightLocation.Y;
+	});
+}
+
+bool AGeneratorWorldCampaign::TryPlaceEnemyItemOnFreeAnchor(AAnchorPoint* AnchorPoint, const EMapEnemyItem EnemyItem)
+{
+	if (not IsValid(AnchorPoint) || not WorldEmptyCountryFillRules::GetIsDealableItem(EnemyItem))
+	{
+		return false;
+	}
+
+	const AWorldMapObject* const PromotedObject = AnchorPoint->OnEnemyItemPromotion(
+		EnemyItem, ECampaignGenerationStep::Finished);
+	if (not IsValid(PromotedObject))
+	{
+		return false;
+	}
+
+	M_PlacementState.EnemyItemsByAnchorKey.Add(AnchorPoint->GetAnchorKey(), EnemyItem);
+	return true;
 }
 
 void AGeneratorWorldCampaign::PruneUnusedAnchorsAndRepairConnectivity()

@@ -46,7 +46,10 @@ UWorldFogHintSettings::UWorldFogHintSettings()
 	FogRoadSortPriority = Defaults::FogRoadSortPriority;
 	RoadBelowFogSortPriority = Defaults::RoadBelowFogSortPriority;
 
+	bRevealLiberatedCountries = true;
 	bShowMissionLandmarks = true;
+	constexpr float DefaultMissionLandmarkScale = 1.3f;
+	MissionLandmarkScale = DefaultMissionLandmarkScale;
 	// Offsets come from each model's hand-over (Saved/WorldMapUIDesigns/MissionLandmarks/<Mission>/model).
 	const auto AddLandmark = [this](const EMapMission Mission, const TCHAR* FolderAndMesh, const float Behind,
 	                                const float Right)

@@ -32,21 +32,36 @@ struct RTS_SURVIVAL_API FWorldCampaignRuleNumbers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0.0"))
 	float AlertGainMissionWon = 0.25f;
 
-	/** Alert added when the player destroys an enemy item, a division or a convoy. */
+	/** Alert added when the player destroys an enemy item. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0.0"))
 	float AlertGainEnemyItemDestroyed = 0.15f;
+
+	/** Alert added when the player defeats an enemy division in the field. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0.0"))
+	float AlertGainDivisionDefeated = 0.2f;
+
+	/** Alert added when the player destroys a supply convoy; a lost convoy alarms the enemy most. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0.0"))
+	float AlertGainConvoyDestroyed = 0.35f;
+
+	/** Missions listed here add this alert when won, in place of AlertGainMissionWon. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn")
+	TMap<EMapMission, float> AlertGainByMission;
 
 	/** Extra alert for a strike right at the wall, scaled down to zero at the player HQ. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0.0"))
 	float AlertGainMaxExtraNearWall = 0.15f;
 
-	/** Alert removed in every enemy turn that follows a turn without a successful strike. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0.0"))
-	float AlertDecayPerQuietTurn = 0.1f;
+	/**
+	 * Share of the alert lost at the end of every enemy turn, also after a win. A player who wins every turn
+	 * settles at an alert of gain / share, so the freeze keeps a part of the budget.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float AlertCoolingSharePerTurn = 0.5f;
 
 	/** Freeze points needed for each stage; the last entry repeats for later stages. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn")
-	TArray<int32> FreezePointsPerStage = {30, 40, 50, 60, 70};
+	TArray<int32> FreezePointsPerStage = {30, 40, 45, 50, 60};
 
 	/** The freeze is complete at this stage. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "1"))

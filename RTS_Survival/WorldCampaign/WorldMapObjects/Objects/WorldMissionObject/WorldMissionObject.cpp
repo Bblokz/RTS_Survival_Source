@@ -185,6 +185,7 @@ void AWorldMissionObject::CreateLandmark()
 	M_Landmark->RegisterComponent();
 	M_Landmark->SetRelativeLocationAndRotation(FVector(Landmark->OffsetBehind, Landmark->OffsetRight, 0.f),
 	                                           FRotator(0.f, Landmark->Yaw, 0.f));
+	M_Landmark->SetRelativeScale3D(FVector(Settings->MissionLandmarkScale));
 }
 
 FText AWorldMissionObject::GetMissionDisplayName() const

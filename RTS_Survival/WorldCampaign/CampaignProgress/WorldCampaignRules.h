@@ -40,16 +40,30 @@ namespace WorldCampaignRules
 	                                                           int32 MissionsCompleted);
 
 	/**
+	 * @brief How much a won operation alarms the enemy before the wall bonus: convoys most, enemy items least,
+	 * and a mission may carry its own value.
+	 * @param Operation The operation the player won.
+	 * @return Alert to add, never negative.
+	 */
+	RTS_SURVIVAL_API float GetAlertGainForOperation(const FWorldCampaignRuleNumbers& Numbers,
+	                                                const FWorldPendingOperation& Operation);
+
+	/**
 	 * @brief Alert after a successful strike; strikes nearer the wall alarm the enemy more.
 	 * @param CurrentAlert Alert before the strike, 0 to 1.
-	 * @param Target What was struck.
+	 * @param Operation The operation the player won.
 	 * @param WallProximity 0 at the player HQ, 1 at the wall.
 	 * @return New alert, clamped to 0..1.
 	 */
 	RTS_SURVIVAL_API float GetAlertAfterStrike(const FWorldCampaignRuleNumbers& Numbers, float CurrentAlert,
-	                                           EWorldOperationTarget Target, float WallProximity);
+	                                           const FWorldPendingOperation& Operation, float WallProximity);
 
-	RTS_SURVIVAL_API float GetAlertAfterQuietTurn(const FWorldCampaignRuleNumbers& Numbers, float CurrentAlert);
+	/**
+	 * @brief Alert the next player turn starts with. Applied after the budget split of every enemy turn, so one
+	 * loud turn fades and a player who keeps winning never starves the freeze.
+	 * @return Cooled alert, clamped to 0..1.
+	 */
+	RTS_SURVIVAL_API float GetAlertAfterCooling(const FWorldCampaignRuleNumbers& Numbers, float CurrentAlert);
 
 	/**
 	 * @brief Alert is the share of the budget spent on reaction; the rest is paid into the freeze.

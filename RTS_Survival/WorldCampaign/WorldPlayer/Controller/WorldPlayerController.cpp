@@ -1089,7 +1089,7 @@ void AWorldPlayerController::LaunchOperationAgainstDivision(AWorldDivisionBase* 
 	if (not TryPickEnemyOperationMap(EWorldOperationTarget::EnemyDivision, EnemyDivision->GetDivisionKey(), EnemyMap)
 		|| not PopulateWorldMissionContextForDivision(EnemyDivision)
 		|| not BeginCampaignOperation(EWorldOperationTarget::EnemyDivision, FGuid(), EMapMission::None,
-		                              EnemyDivision->GetDivisionKey()))
+		                              EnemyDivision->GetDivisionKey(), EnemyDivision->GetIsSupplyConvoy()))
 	{
 		M_WorldStateAndSaveManager->RestoreOperationMapCursors(CursorsBeforeLaunch);
 		return;
@@ -1640,7 +1640,8 @@ void AWorldPlayerController::FillCampaignFieldsOnMissionContext(FWorldMissionCon
 }
 
 bool AWorldPlayerController::BeginCampaignOperation(const EWorldOperationTarget Target, const FGuid& AnchorKey,
-                                                    const EMapMission MissionType, const FGuid& DivisionKey)
+                                                    const EMapMission MissionType, const FGuid& DivisionKey,
+                                                    const bool bIsSupplyConvoyTarget)
 {
 	URTSGameInstance* RTSGameInstance = Cast<URTSGameInstance>(GetGameInstance());
 	if (not IsValid(RTSGameInstance) || not GetIsValidWorldCampaignProgressManager()
@@ -1654,6 +1655,7 @@ bool AWorldPlayerController::BeginCampaignOperation(const EWorldOperationTarget 
 	PendingOperation.AnchorKey = AnchorKey;
 	PendingOperation.DivisionKey = DivisionKey;
 	PendingOperation.MissionType = MissionType;
+	PendingOperation.bIsSupplyConvoyTarget = bIsSupplyConvoyTarget;
 	PendingOperation.LaunchedOnTurn = M_WorldStateAndSaveManager->GetCurrentTurn();
 	M_WorldCampaignProgressManager->BeginOperation(PendingOperation);
 	if (not M_WorldStateAndSaveManager->SaveCampaignState())
@@ -1865,6 +1867,8 @@ void AWorldPlayerController::OnGeneratedCampaignAsyncWorkFinished()
 	}
 
 	M_WorldGenerator->OnGenerationFinished().RemoveAll(this);
+	// Before pruning: the items go on anchors that are still empty, and pruning then keeps those anchors.
+	M_WorldGenerator->FillEmptyCountriesWithEnemyItems(M_SelectedDifficulty.DifficultyLevel);
 	M_WorldGenerator->PruneUnusedAnchorsAndRepairConnectivity();
 	UpdateAsyncWorldGenerationWidget_PruningCompleted();
 	M_WorldGenerator->EnsureMissionObjectsAreReachableBeforeEnemyHQ();

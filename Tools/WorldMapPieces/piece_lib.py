@@ -24,10 +24,12 @@ FRONT_TO_CAMERA_YAW = 90.0
 # not lit by them. A first try (one white light of 250 cd from the camera's side) was flat and washed the colours out.
 # Now: a warm key from the front left that casts shadows, and a weak fill from the camera's side without highlights.
 # Picked from four strengths in one picture (lineup_capture.py, WORLDPIECES_LIGHTTEST=1).
+# 2026-11-26: the owner asked for less light; 400 and 60 cd became 240 and 40 (relight_pieces.py sets the
+# strengths on the existing Blueprints without rebuilding them).
 # (component name, offset from the pivot, candelas, colour, specular scale, casts shadows); the camera is at -X.
 PIECE_LIGHTS = [
-    ("Light", (-200.0, -260.0, 380.0), 400.0, (1.0, 0.90, 0.76), 0.15, True),
-    ("FillLight", (-250.0, 0.0, 420.0), 60.0, (1.0, 1.0, 1.0), 0.0, False),
+    ("Light", (-200.0, -260.0, 380.0), 240.0, (1.0, 0.90, 0.76), 0.15, True),
+    ("FillLight", (-250.0, 0.0, 420.0), 40.0, (1.0, 1.0, 1.0), 0.0, False),
 ]
 PIECE_LIGHT_AIM_HEIGHT = 40.0
 OUT_DIR = os.path.join(unreal.Paths.project_saved_dir(), "WorldMapPieces")

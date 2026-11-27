@@ -35,19 +35,37 @@ ERTSPlayerRank WorldCampaignRules::GetRankForMissionsCompleted(const FWorldCampa
 	return static_cast<ERTSPlayerRank>(RankIndex);
 }
 
-float WorldCampaignRules::GetAlertAfterStrike(const FWorldCampaignRuleNumbers& Numbers, const float CurrentAlert,
-                                              const EWorldOperationTarget Target, const float WallProximity)
+float WorldCampaignRules::GetAlertGainForOperation(const FWorldCampaignRuleNumbers& Numbers,
+                                                   const FWorldPendingOperation& Operation)
 {
-	const float BaseGain = Target == EWorldOperationTarget::Mission
-		                       ? Numbers.AlertGainMissionWon
-		                       : Numbers.AlertGainEnemyItemDestroyed;
+	if (Operation.Target == EWorldOperationTarget::EnemyDivision)
+	{
+		return FMath::Max(0.f, Operation.bIsSupplyConvoyTarget
+			                       ? Numbers.AlertGainConvoyDestroyed
+			                       : Numbers.AlertGainDivisionDefeated);
+	}
+
+	if (Operation.Target != EWorldOperationTarget::Mission)
+	{
+		return FMath::Max(0.f, Numbers.AlertGainEnemyItemDestroyed);
+	}
+
+	const float* MissionGain = Numbers.AlertGainByMission.Find(Operation.MissionType);
+	return FMath::Max(0.f, MissionGain != nullptr ? *MissionGain : Numbers.AlertGainMissionWon);
+}
+
+float WorldCampaignRules::GetAlertAfterStrike(const FWorldCampaignRuleNumbers& Numbers, const float CurrentAlert,
+                                              const FWorldPendingOperation& Operation, const float WallProximity)
+{
+	const float BaseGain = GetAlertGainForOperation(Numbers, Operation);
 	const float ProximityGain = Numbers.AlertGainMaxExtraNearWall * FMath::Clamp(WallProximity, 0.f, 1.f);
 	return FMath::Clamp(CurrentAlert + BaseGain + ProximityGain, 0.f, 1.f);
 }
 
-float WorldCampaignRules::GetAlertAfterQuietTurn(const FWorldCampaignRuleNumbers& Numbers, const float CurrentAlert)
+float WorldCampaignRules::GetAlertAfterCooling(const FWorldCampaignRuleNumbers& Numbers, const float CurrentAlert)
 {
-	return FMath::Clamp(CurrentAlert - Numbers.AlertDecayPerQuietTurn, 0.f, 1.f);
+	const float KeptShare = 1.f - FMath::Clamp(Numbers.AlertCoolingSharePerTurn, 0.f, 1.f);
+	return FMath::Clamp(CurrentAlert * KeptShare, 0.f, 1.f);
 }
 
 FWorldEnemyBudgetSplit WorldCampaignRules::SplitEnemyBudget(const FWorldCampaignRuleNumbers& Numbers,
