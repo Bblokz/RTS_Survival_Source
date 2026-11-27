@@ -825,6 +825,12 @@ public:
 	 */
 	bool MapTest_ClickBarbedWireAt(const FVector& Location);
 
+	/** @brief Map tests: whether the HUD is drawing a selection marquee. */
+	bool MapTest_GetIsMarqueeSelecting() const;
+
+	/** @brief Map tests: how long the primary button is held before the Blueprint starts a marquee. */
+	float MapTest_GetTimeHoldLeftMarquee() const { return TimeHoldLeftMarquee; }
+
 	/**
 	 * @brief Map tests: the player converts a nomadic truck: selects it, presses the convert button on its command
 	 * card and clicks the preview at this spot, which stands in for the cursor.
@@ -1835,6 +1841,13 @@ private:
 	// command with location to the construction vehicle.
 	UPROPERTY()
 	EPlayerBuildingPreviewMode M_IsBuildingPreviewModeActive;
+
+	// Set by a primary click that started or finished a trench or wire line while the button was down: holding that
+	// press must not become a marquee, whose box would select the units under the line. Cleared on release.
+	bool bM_BlockMarqueeUntilPrimaryRelease = false;
+
+	/** @return Whether the player is laying out a field trench or a barbed wire line, which a marquee would disturb. */
+	bool GetIsLineBarrierPlacementActive() const;
 
 
 	inline bool GetIsPreviewBuildingActive() const

@@ -101,7 +101,13 @@ def import_meshes():
                 mesh.set_material(index, unreal.load_asset(target))
         body = mesh.get_editor_property('body_setup')
         body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
-        mesh.set_editor_property('lod_group', 'LargeProp')
+        # 2026-11-27: reimported over the old assets, the pieces ended up with empty LODs 1-3 and render data whose
+        # builds gave garbage bounds and distance fields (invisible trench). Import into fresh assets (delete the old
+        # ones first, see ue_field_trench_fix_empty_lods.py REIMPORT_FRESH). A LOD the reducer leaves empty is dropped.
+        mesh_subsystem = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        mesh_subsystem.set_lod_group(mesh, 'LargeProp', True)
+        if any(mesh_subsystem.get_number_verts(mesh, lod) == 0 for lod in range(mesh_subsystem.get_lod_count(mesh))):
+            mesh_subsystem.remove_lods(mesh)
         fix_sockets(mesh, records[name])
         import sys
         sys.path.append('D:/UE5Projects/RTS_Survival/Source/Tools/FieldTrenches')

@@ -66,7 +66,13 @@ enum class EFieldDefenseTestPhase : uint8
 	// the HQ. The AI's base trench component, started with its strategic AI, digs a Soviet trench out of every
 	// pit's anchor (the necks show) and fire trench sections on an arc facing the HQ, its plans hidden; the
 	// player's HQ trench stays German beside it.
-	DiggingEnemyBaseTrenches
+	DiggingEnemyBaseTrenches,
+	// -FieldDefenseValidateTrenchMouse (with -RenderOffscreen): the trench is laid out the player's way, with viewport
+	// mouse events and the real cursor trace instead of the test cursor: picked in the Barriers tab, started on the
+	// Pak 40 pit's anchor, drawn and confirmed while the button is held past the marquee time (no marquee may start),
+	// dug, and its pieces must have every LOD drawable. A barbed wire hold and a control hold without any line
+	// placement (which must start the marquee) follow. Captures at the default and the farthest zoom.
+	LayingTrenchWithMouse
 };
 
 /**
@@ -216,6 +222,39 @@ private:
 	void TickCheckingOwnerDeath();
 	void TickLayingTrench();
 	void TickLayingAnchoredTrench();
+	// FieldDefenseTrenchMouseTest.cpp
+	void TickLayingTrenchWithMouse();
+	/** @brief The real-mouse trench phase until the trench is confirmed: pit, menu click, hover, first click, drawing. */
+	void TickMouseTrench_LayingOut(ACPPController& Controller, UFieldTrenchPlacementComponent& Placement);
+	/** @brief The real-mouse trench phase after the confirm: digging, captures, the wire hold and the control hold. */
+	void TickMouseTrench_AfterConfirm(ACPPController& Controller, UTrainerComponent& Trainer);
+	/**
+	 * @brief Presses the viewport's left button where the cursor is and keeps it down past the marquee hold time.
+	 * @param Controller The player controller whose HUD draws the marquee.
+	 * @param bExpectMarquee Whether this hold must start a marquee (the control hold) or must not.
+	 * @param Description Name of the check made just before the button is released.
+	 * @return True once the hold is over and the button was released.
+	 */
+	bool HoldLeftButtonPastMarqueeTime(ACPPController& Controller, const bool bExpectMarquee, const FString& Description);
+	/** @return What is wrong with the mesh's distance field volume (logged), empty when it is fine or has none. */
+	static FString GetDistanceFieldProblem(const UStaticMesh& Mesh, const class FStaticMeshRenderData& RenderData);
+	/** @brief Checks that every piece of the trench is shown with a mesh whose every LOD has vertices to draw. */
+	void CheckTrenchPiecesDrawable(const ARTSFieldTrench& Trench, const FString& Context);
+	/** @brief Logs the distance field volumes of a Soviet piece and a pit neck, which draw fine, for comparison. */
+	void LogReferenceDistanceFields();
+	/** @return How many units the player has selected. */
+	static int32 CountSelectedUnits(const ACPPController& Controller);
+	/**
+	 * @brief Points the camera at the location at the default zoom, as far out as the camera goes, or at a set zoom.
+	 * @param FocusLocation Where the camera looks.
+	 * @param bMaximumZoomOut Zoom out to the camera's limit.
+	 * @param CustomZoomLevel Spring arm length to use instead; ignored when not positive.
+	 */
+	void AimCaptureCamera(const FVector& FocusLocation, const bool bMaximumZoomOut,
+	                      const float CustomZoomLevel = -1.f) const;
+	// When the held left button went down, negative while it is up.
+	float M_LeftButtonDownSeconds = -1.f;
+	int32 M_SelectedUnitsBeforeHold = 0;
 	/** @brief Checks that a planned trench starts on the anchor's port, without a start cap, and ends with one. */
 	void CheckPlanStartsOnAnchor(const FFieldTrenchAnchorHandle& Anchor, const TArray<FFieldTrenchPiecePlacement>& Plan,
 	                             const FString& Description);

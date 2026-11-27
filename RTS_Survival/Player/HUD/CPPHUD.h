@@ -54,6 +54,9 @@ public:
 
 	/** @brief Resets any current selection marquee. No units will be selected. */
 	inline void CancelSelection() {bM_StartSelecting = false;};
+
+	/** @return Whether a selection marquee is being drawn. */
+	bool GetIsSelecting() const { return bM_StartSelecting; }
 	
 
 private:

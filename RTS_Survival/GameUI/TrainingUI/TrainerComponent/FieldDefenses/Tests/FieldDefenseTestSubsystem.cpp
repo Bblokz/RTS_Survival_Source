@@ -226,7 +226,8 @@ bool UFieldDefenseTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 		&& (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidate"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrench"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchAnchor"))
-			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches")));
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse")));
 }
 
 TStatId UFieldDefenseTestSubsystem::GetStatId() const
@@ -316,6 +317,9 @@ void UFieldDefenseTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EFieldDefenseTestPhase::DiggingEnemyBaseTrenches:
 		TickDiggingEnemyBaseTrenches();
+		return;
+	case EFieldDefenseTestPhase::LayingTrenchWithMouse:
+		TickLayingTrenchWithMouse();
 		return;
 	}
 }
@@ -488,6 +492,12 @@ void UFieldDefenseTestSubsystem::TickExpandingHQ()
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches")))
 	{
 		EnterPhase(EFieldDefenseTestPhase::DiggingEnemyBaseTrenches, FieldDefenseTestPrivate::EnemyTrenchTimeoutSeconds);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse")))
+	{
+		constexpr float MouseTrenchTimeoutSeconds = 400.f;
+		EnterPhase(EFieldDefenseTestPhase::LayingTrenchWithMouse, MouseTrenchTimeoutSeconds);
 		return;
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchAnchor")))
@@ -2175,6 +2185,11 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 			}
 			Check(IsValid(Anchor) && Anchor->GetIsAnchorJoined(0) && GetIsNeckShown(),
 			      TEXT("neck_shows_once_the_first_piece_is_dug"));
+			if (IsValid(Trench))
+			{
+				// Until 2026-11-27 the German pieces had empty LODs 1-3 and were invisible from the RTS camera.
+				CheckTrenchPiecesDrawable(*Trench, TEXT("anchored"));
+			}
 			if (IsValid(Anchor))
 			{
 				ScheduleCapture(TEXT("TrenchAnchor_Joined"), Anchor->GetAnchorLocation(0), 1.f);

@@ -1697,14 +1697,26 @@ void ACPPController::CPPMarqueeSelectionStart()
 		// User is holding secondary click.
 		return;
 	}
+	if (GetIsLineBarrierPlacementActive() || bM_BlockMarqueeUntilPrimaryRelease)
+	{
+		// Holding the button while laying out a trench or wire line is part of laying it out, not a selection.
+		return;
+	}
 	if (HUDRef != nullptr)
 	{
 		HUDRef->StartSelection();
 	}
 } //MarqueeSelectionStart
 
+bool ACPPController::GetIsLineBarrierPlacementActive() const
+{
+	return M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::FieldTrenchPreviewMode ||
+		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::BarbedWirePreviewMode;
+}
+
 void ACPPController::CPPMarqueeSelectionEnd()
 {
+	bM_BlockMarqueeUntilPrimaryRelease = false;
 	if (HUDRef != nullptr)
 	{
 		HUDRef->StopSelection();
@@ -2143,6 +2155,11 @@ bool ACPPController::MapTest_ClickFieldTrenchAt(const FVector& Location)
 		return true;
 	}
 	return false;
+}
+
+bool ACPPController::MapTest_GetIsMarqueeSelecting() const
+{
+	return HUDRef != nullptr && HUDRef->GetIsSelecting();
 }
 
 bool ACPPController::MapTest_ClickBarbedWireAt(const FVector& Location)
@@ -6943,6 +6960,12 @@ void ACPPController::DirectActionButtonCreateBuilding()
 
 bool ACPPController::TryPlaceBuilding(FVector& ClickedLocation)
 {
+	if (GetIsLineBarrierPlacementActive())
+	{
+		// A click that comes on the press: holding that press must not turn into a marquee once the line is finished
+		// and the mode is over. A click on the release has no press left to hold.
+		bM_BlockMarqueeUntilPrimaryRelease = IsInputKeyDown(EKeys::LeftMouseButton);
+	}
 	// A trench is laid out by two clicks and has no preview mesh that could be blocked.
 	if (M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::FieldTrenchPreviewMode)
 	{
