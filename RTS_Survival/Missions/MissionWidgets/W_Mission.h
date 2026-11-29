@@ -61,6 +61,13 @@ public:
 	 */
 	bool SimulateClickObjectiveToggle();
 
+	/**
+	 * @brief The screen space this mission covers, without the empty indent in front of a bonus plate.
+	 * @param OutRect Desktop space rect, only written when returning true.
+	 * @return False while the widget is free, hidden or not painted yet.
+	 */
+	bool TryGetShownRect(FSlateRect& OutRect) const;
+
 	/** True when the plate's knob, title and OK / Next buttons all have their click handlers bound. */
 	bool GetAreObjectivePlateButtonsBound() const;
 

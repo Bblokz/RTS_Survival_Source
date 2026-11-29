@@ -3,6 +3,7 @@
 #include "Algo/StableSort.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "RTS_Survival/GlobalAbilitySystem/UI/GlobalAbilityPanel/W_GlobalAbilityPanel.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_Mission.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "Widgets/SBoxPanel.h"
@@ -21,6 +22,27 @@ namespace MissionWidgetManagerOrder
 		default:
 			return 2;
 		}
+	}
+}
+
+namespace MissionWidgetManagerSidebar
+{
+	// Space left between the ability sidebar and the pushed mission list, in the list's local units.
+	constexpr float GapToSidebar = 8.f;
+	constexpr float SlideInterpSpeed = 12.f;
+	constexpr float SlideSnapDistance = 0.5f;
+
+	// The furthest right edge of the sidebar parts lying over this mission, never less than the edge passed in.
+	float GetCoveringRight(const FSlateRect& MissionRect, const TArray<FSlateRect>& SidebarRects, float CoveringRight)
+	{
+		for (const FSlateRect& SidebarRect : SidebarRects)
+		{
+			if (FSlateRect::DoRectanglesIntersect(MissionRect, SidebarRect))
+			{
+				CoveringRight = FMath::Max(CoveringRight, SidebarRect.Right);
+			}
+		}
+		return CoveringRight;
 	}
 }
 
@@ -68,6 +90,86 @@ void UW_MissionWidgetManager::OnMissionWidgetAdded(UW_Mission* MissionWidget)
 void UW_MissionWidgetManager::OnMissionWidgetObjectiveTypeChanged()
 {
 	SortMissionWidgetsByObjectiveType();
+}
+
+void UW_MissionWidgetManager::SetAbilitySidebar(UW_GlobalAbilityPanel* AbilitySidebar)
+{
+	M_AbilitySidebar = AbilitySidebar;
+}
+
+void UW_MissionWidgetManager::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	UWidget* const MissionList = GetMissionListWidget();
+	if (not IsValid(MissionList))
+	{
+		return;
+	}
+	const float WantedOffset = GetWantedSidebarClearance(*MissionList);
+	if (WantedOffset == M_SidebarClearanceOffset)
+	{
+		return;
+	}
+	float NewOffset = FMath::FInterpTo(M_SidebarClearanceOffset, WantedOffset, InDeltaTime,
+	                                   MissionWidgetManagerSidebar::SlideInterpSpeed);
+	if (FMath::IsNearlyEqual(NewOffset, WantedOffset, MissionWidgetManagerSidebar::SlideSnapDistance))
+	{
+		NewOffset = WantedOffset;
+	}
+	// Add the change only, so a translation authored in the designer survives.
+	FVector2D Translation = MissionList->GetRenderTransform().Translation;
+	Translation.X += NewOffset - M_SidebarClearanceOffset;
+	MissionList->SetRenderTranslation(Translation);
+	M_SidebarClearanceOffset = NewOffset;
+}
+
+UWidget* UW_MissionWidgetManager::GetMissionListWidget() const
+{
+	if (M_MissionWidgets.IsEmpty() || not IsValid(M_MissionWidgets[0]))
+	{
+		return nullptr;
+	}
+	return M_MissionWidgets[0]->GetParent();
+}
+
+float UW_MissionWidgetManager::GetWantedSidebarClearance(const UWidget& MissionList) const
+{
+	// No sidebar to clear is normal (test HUDs, the first frames), so this stays silent.
+	if (not M_AbilitySidebar.IsValid())
+	{
+		return 0.f;
+	}
+	TArray<FSlateRect> SidebarRects;
+	M_AbilitySidebar->GetOpenSidebarRects(SidebarRects);
+	const FGeometry& ListGeometry = MissionList.GetCachedGeometry();
+	if (SidebarRects.IsEmpty() || ListGeometry.Scale <= 0.f)
+	{
+		return 0.f;
+	}
+
+	// The cached geometry still carries the offset applied last frame; take it out to test the resting place.
+	const float AppliedShift = M_SidebarClearanceOffset * ListGeometry.Scale;
+	const float RestingListLeft = ListGeometry.GetRenderBoundingRect().Left - AppliedShift;
+	// Stays at the list's own edge while nothing lies over a mission.
+	float CoveringRight = RestingListLeft;
+	for (const UW_Mission* const EachWidget : M_MissionWidgets)
+	{
+		FSlateRect MissionRect;
+		if (not IsValid(EachWidget) || not EachWidget->TryGetShownRect(MissionRect))
+		{
+			continue;
+		}
+		MissionRect.Left -= AppliedShift;
+		MissionRect.Right -= AppliedShift;
+		CoveringRight = MissionWidgetManagerSidebar::GetCoveringRight(MissionRect, SidebarRects, CoveringRight);
+	}
+	if (CoveringRight <= RestingListLeft)
+	{
+		return 0.f;
+	}
+	// The whole list moves as one block past the sidebar, so the plates stay aligned with each other.
+	return (CoveringRight - RestingListLeft) / ListGeometry.Scale + MissionWidgetManagerSidebar::GapToSidebar;
 }
 
 void UW_MissionWidgetManager::InitMissionWidgetReferences(const TArray<UW_Mission*> MissionWidgets)

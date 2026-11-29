@@ -82,6 +82,14 @@ knob material, which also reports an error. Clearing either emblem slot (*Emblem
 | Expanded | MAJOR / BONUS OBJECTIVE label, title, groove, description. Knob points up. |
 | ExpandedNext | Like expanded, but the knob is hidden and an OK / Next button completes the mission (as in `W_BP_Mission`). |
 
+## Clearing the ability sidebar
+
+The global ability sidebar sits on the same screen edge as the list. While it is open and one of its slots (or its
+arrow) lies over a mission, `UW_MissionWidgetManager::NativeTick` slides the whole list right, past the covered
+parts. With the sidebar closed or hidden, or with no overlap (few abilities or few missions), the list stays put.
+The test uses on-screen rects, so expanding a plate or changing resolution is covered. `UMainGameUI` hands the
+sidebar to the list.
+
 ## Checking it
 
 **Offscreen capture:** run `Test_TrainingUI -game -RenderOffscreen -UISnapshot -UISnapshotPreviewMissions

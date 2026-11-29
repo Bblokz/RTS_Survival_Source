@@ -652,6 +652,27 @@ bool UW_Mission::SimulateClickObjectiveToggle()
 	return true;
 }
 
+bool UW_Mission::TryGetShownRect(FSlateRect& OutRect) const
+{
+	if (GetIsFreeWidget() || not IsVisible())
+	{
+		return false;
+	}
+	const FGeometry& Geometry = GetCachedGeometry();
+	// Not painted yet.
+	if (Geometry.GetLocalSize().IsNearlyZero())
+	{
+		return false;
+	}
+	OutRect = Geometry.GetRenderBoundingRect();
+	// Only bonus plates are indented; without a built plate the Blueprint layout covers the whole widget.
+	if (M_ObjectivePlate.GetIsBuilt() && IsValid(M_ObjectivePlate.IndentBorder))
+	{
+		OutRect.Left += M_ObjectivePlate.IndentBorder->GetPadding().Left * Geometry.Scale;
+	}
+	return true;
+}
+
 bool UW_Mission::GetAreObjectivePlateButtonsBound() const
 {
 	if (not M_ObjectivePlate.GetIsBuilt() || not GetIsValidObjectivePlate())

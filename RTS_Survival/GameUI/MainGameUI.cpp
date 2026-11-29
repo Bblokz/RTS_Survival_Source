@@ -138,6 +138,10 @@ void UMainGameUI::SetMissionWidgetManagerForMissionManager(UW_MissionWidgetManag
 	}
 
 	M_MissionManagerWidget = MissionWidgetManager;
+	if (EnsureGlobalAbilityPanelIsValid())
+	{
+		MissionWidgetManager->SetAbilitySidebar(GlobalAbilityPanel);
+	}
 
 	AMissionManager* MissionManager = FRTS_Statics::GetGameMissionManager(this);
 	if (not IsValid(MissionManager))
