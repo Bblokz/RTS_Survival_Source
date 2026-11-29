@@ -17,6 +17,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/TurretSwapComponent/TurretSwapAbilityTypes.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
+#include "BxpVatLoop/BxpVatLoopMeshes.h"
 
 #include "BuildingExpansion.generated.h"
 
@@ -495,6 +496,23 @@ private:
 
 	void ApplyPanzerwerferReloadBonus();
 	void RemovePanzerwerferReloadBonus();
+
+	// Whether tanks the owning building trains while this expansion is built get add-on skirts
+	// (FBxpData::bTrainedTanksGetSchuerzen).
+	bool bM_TrainedTanksGetSchuerzen = false;
+
+	// Set while this expansion is a source in USchuerzenRackBonusSubsystem, so it is taken back exactly once.
+	bool bM_IsSchuerzenRackBonusRegistered = false;
+
+	void ApplySchuerzenRackBonus();
+	void RemoveSchuerzenRackBonus();
+	/** @return The actor of the building this expansion stands on (the nomadic building), or null. */
+	AActor* GetBuildingExpansionOwnerActor() const;
+
+	// Looping rigid-piece VAT meshes (components tagged VatLoop): shown while built, hidden during construction and
+	// pack-up, frozen on death.
+	UPROPERTY()
+	FBxpVatLoopMeshes M_VatLoopMeshes;
 
 	void OnFinishedExpansionConstruction();
 

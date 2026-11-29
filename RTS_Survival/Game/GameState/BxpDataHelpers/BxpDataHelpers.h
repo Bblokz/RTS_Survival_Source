@@ -346,6 +346,72 @@ namespace BxpHelpers
 			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerMechDepotWurfrahmenShop, WurfrahmenShopData);
 		}
 
+		static void InitGerMedFactoryBxpData(TMap<EBuildingExpansionType, FBxpData>& InPlayerDataMap)
+		{
+			using namespace BxpHelpers;
+			using namespace DeveloperSettings::GameBalance::TrainingTime;
+			using namespace DeveloperSettings::GameBalance::UnitCosts::Bxps;
+			using namespace DeveloperSettings::GameBalance::VisionRadii::BxpVision;
+			using namespace DeveloperSettings::GameBalance::UnitHealth;
+
+			// ----------------------- SD Medium Tank Factory Schuerzen rack origin expansion -----------------------
+			// A skirt-plate loft and a luffing davit on the hall roof: while it stands, the factory's tanks come out
+			// with add-on Schuerzen (USchuerzenRackBonusSubsystem).
+			FBxpData SchuerzenRackData;
+			SchuerzenRackData.ConstructionTime = GerMedFactorySchuerzenRackBuildTime;
+			SchuerzenRackData.Health = RoundToNearestMultipleOfFive(T1BxpHealth * 2);
+			SchuerzenRackData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIBasicBuildingArmorResistances(
+				SchuerzenRackData.Health);
+			SchuerzenRackData.VisionRadius = T1BxpVisionRadius;
+			SchuerzenRackData.Cost = FUnitCost({
+				{
+					ERTSResourceType::Resource_Radixite,
+					GerMedFactorySchuerzenRack_Radixite
+				},
+				{
+					ERTSResourceType::Resource_Metal,
+					GerMedFactorySchuerzenRack_Metal
+				},
+			});
+			// A hand-cranked davit: little power for the loft lamps.
+			SchuerzenRackData.EnergySupply = -5;
+			SchuerzenRackData.Abilities = NotArmedBxpAbilities;
+			SchuerzenRackData.bTrainedTanksGetSchuerzen = true;
+			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerMedFactorySchuerzenRack, SchuerzenRackData);
+		}
+
+		static void InitGerExperimentalBxpData(TMap<EBuildingExpansionType, FBxpData>& InPlayerDataMap)
+		{
+			using namespace BxpHelpers;
+			using namespace DeveloperSettings::GameBalance::TrainingTime;
+			using namespace DeveloperSettings::GameBalance::UnitCosts::Bxps;
+			using namespace DeveloperSettings::GameBalance::VisionRadii::BxpVision;
+			using namespace DeveloperSettings::GameBalance::UnitHealth;
+
+			// ----------------------- SD Experimental Units Factory Pantherturm origin expansion -----------------------
+			// A Panther D turret on a raised concrete casemate over the left trench wall's end: a concrete emplacement as
+			// tough as the breakthrough Flak 88 bunker. The ammunition crane on the wall crest is decoration (looping VAT).
+			FBxpData PantherturmData;
+			PantherturmData.ConstructionTime = GerExperimentalPantherturmBuildTime;
+			PantherturmData.Health = RoundToNearestMultipleOfFive(BxpHeavyBunkerHealth * 2.0f);
+			PantherturmData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(
+				PantherturmData.Health);
+			PantherturmData.VisionRadius = T2BxpVisionRadius;
+			PantherturmData.Cost = FUnitCost({
+				{
+					ERTSResourceType::Resource_Radixite,
+					GerExperimentalPantherturm_Radixite
+				},
+				{
+					ERTSResourceType::Resource_Metal,
+					GerExperimentalPantherturm_Metal
+				},
+			});
+			PantherturmData.EnergySupply = 0;
+			PantherturmData.Abilities = ArmedBxpAbilities;
+			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerExperimentalPantherturm, PantherturmData);
+		}
+
 		static void InitGerBarracksBxpData(TMap<EBuildingExpansionType, FBxpData>& InPlayerDataMap)
 		{
 			using namespace BxpHelpers;

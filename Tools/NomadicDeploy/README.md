@@ -125,3 +125,44 @@ cancelled pack-up of the built expansion.
 
 The expansions' child actors and extra components (turrets, radar dish) are hidden and shown by blueprint events:
 they appear when construction finishes and vanish when pack-up starts. Cover them with `extra_bursts` near 0.985 / 1.0.
+
+## Looping VAT (loop mode)
+
+Rigid pieces that move forever (a davit, a crane, a conveyor) use the same texture and UV format as the deploys, with
+time instead of a deploy progress. First user: the SD Medium Tank Factory Schuerzen rack (A3b Schwenkkran,
+`Tools/StrikeDivisionBxps/schuerzen_rack_build.py`, model in
+`D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/StrikeDivisionBXPs/MedFactory_SchuerzenRack/Model/`).
+
+**Material.** `MF_RigidPieceVAT_Loop` (`Materials/`, next to `MF_NomadicDeploy_VAT`; HLSL `rigid_piece_vat_loop.hlsl`):
+- progress `P = frac((Time - Clock) / VatLoopSeconds)`, Time = the material Time node (world time, pauses with the
+  game); no early-out at progress 1, so a loop whose row 0 is not the modelled pose works too;
+- clock = custom primitive data **35** (`BxpVatLoopPrimitiveData::ClockIndex`), the last free float of the engine's 36
+  (0 faction flag, 3 deploy progress, 4-7 team colour, 8-34 wall holes). `>= 0`: world time the loop started at row 0,
+  running. `< 0`: frozen at phase `-1 - Clock`. Unset (0) simply loops from world time 0;
+- parameters `VatLoopOffset`, `VatLoopRot` (textures), `VatLoopFrames` (rows, default 181), `VatLoopSeconds` (default 20).
+- Loop masters are static-only copies of an atlas' `_NomadicDeploy` master with the function call swapped:
+  `M_MB_ModuleAtlas_VatLoop`, `M_MB_PropsAtlas_VatLoop` (next to their sources). Loop MIs turn the `NomadicDeploy`
+  switch on and set the four parameters. Another master: duplicate its `_NomadicDeploy` copy and swap the call the same
+  way (`build_loop_master` in `schuerzen_rack_build.py`).
+- Normals are not rotated (as in the deploys): side faces of a piece slewed far from its modelled heading keep their
+  rest lighting.
+
+**Bake.** No keyframes needed: the pieces are named objects of a spec built with
+`Concepts/specs/v02/common/loop_kit.py` (`with Piece(name, fn)`, `fn(t)` = world delta matrix). The model's build script
+(`sk_build.py` `bake_vat`) evaluates every piece at `t = f / (rows - 1) * loop_seconds` for rows f = 0..180, so **the
+last row equals row 0** and the wrap is seamless; it checks that (`seam_max_abs_diff` in `Validation_Report.json`).
+Pixels exactly as `vat_bake.py`: offset RGBA = pivot offset from rest (Unreal cm) + uniform scale, rotation = quaternion
+xyzw in Unreal space (Blender Y mirrored: w, -x, y, -z), neighbouring rows kept in one hemisphere, frame f at image row
+rows - 1 - f. Textures import with `ue_vat_textures.py`'s settings (RGBA16F, no mips, bilinear, clamp).
+
+**Loop mesh.** Only the moving pieces, at their modelled pose, as a separate static mesh: UV0 atlas, UV1-3 pads,
+UV4 = (piece u, 1 - pivot.x), UV5 = (pivot.y, 1 - pivot.z) in Unreal cm (V flipped for the FBX import), one pivot per
+piece. Import with full precision UVs, no lightmap UV generation, Nanite off, no collision, and a bounds extension that
+covers the pieces' travel. The static building mesh leaves the pieces out; a **construction mesh** = static + pieces
+posed at row 0 is the expansion's construction / pack-up mesh, so nothing pops when the loop mesh takes over.
+
+**Runtime (building expansions).** `FBxpVatLoopMeshes` (`Buildings/BuildingExpansion/BxpVatLoop/`) on
+`ABuildingExpansion`: every static mesh component tagged **`VatLoop`** is hidden from PostInitializeComponents
+(game worlds), shown with the clock set to now when construction finishes or a pack-up of the built expansion is
+cancelled, hidden when a pack-up starts (both construction paths: material animation and VAT deploy), frozen on death.
+No per-frame CPU work. Other actors can use the same component tag convention and set CPD 35 themselves.

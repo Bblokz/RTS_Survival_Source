@@ -304,6 +304,9 @@ namespace DeveloperSettings
 			// timber sniper loft.
 			inline constexpr int32 GerMechDepotRadioVanBuildTime = RoundToNearestMultipleOf(25.f * GameTimeMlt, 2);
 			inline constexpr int32 GerMechDepotWurfrahmenShopBuildTime = RoundToNearestMultipleOf(25.f * GameTimeMlt, 2);
+			inline constexpr int32 GerMedFactorySchuerzenRackBuildTime = RoundToNearestMultipleOf(30.f * GameTimeMlt, 2);
+			// A poured casemate on four piers with a crane: as long as the breakthrough concrete bunkers.
+			inline constexpr int32 GerExperimentalPantherturmBuildTime = RoundToNearestMultipleOf(40.f * GameTimeMlt, 2);
 			inline constexpr int32 GerBarracksSniperLoftBuildTime = RoundToNearestMultipleOf(20.f * GameTimeMlt, 2);
 			// A poured concrete pillbox takes longer than a sandbag pit.
 			inline constexpr int32 GerRailPakBunkerBuildTime = RoundToNearestMultipleOf(40.f * GameTimeMlt, 2);
@@ -1016,6 +1019,13 @@ namespace DeveloperSettings
 				inline constexpr int32 GerMechDepotRadioVan_Metal = 180;
 				inline constexpr int32 GerMechDepotWurfrahmenShop_Radixite = 360;
 				inline constexpr int32 GerMechDepotWurfrahmenShop_Metal = 220;
+				// Medium tank factory Schuerzen rack: trained tanks get add-on skirt armour (USchuerzenRackBonusSubsystem).
+				inline constexpr int32 GerMedFactorySchuerzenRack_Radixite = 380;
+				inline constexpr int32 GerMedFactorySchuerzenRack_Metal = 260;
+				// Experimental units factory Pantherturm: a Panther D turret (KwK 42 L/70) on a raised concrete casemate,
+				// priced like the breakthrough Flak 88 bunker, the other heavy anti-armour concrete emplacement.
+				inline constexpr int32 GerExperimentalPantherturm_Radixite = 900;
+				inline constexpr int32 GerExperimentalPantherturm_Metal = 450;
 				// While the player has a Wurfrahmen shop, Panzerwerfers reload in this fraction of their reload time.
 				inline constexpr float GerMechDepotWurfrahmenShopPanzerwerferReloadMlt = 0.75f;
 				// Priced like the Schreck frame: a crewed origin defence on a raised deck.

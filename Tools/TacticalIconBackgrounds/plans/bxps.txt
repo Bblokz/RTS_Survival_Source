@@ -103,3 +103,7 @@ T_Ger_Bxp_CaptureBunkerTurret=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIco
 T_Ger_Bxp_MarderStugFactory=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_MarderStugFactory.png|T_ResearchBuilding|T_TankDestroyerClass_Icon
 # FieldTrench: dragged field trench (cover for infantry) -> garrison/cover icon, support teal
 T_Ger_Bxp_FieldTrench=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_FieldTrench.png|T_HQ_Icon|T_CargoGarrisionClass_Icon@teal
+# MedFactorySchuerzenRack: tanks trained at the factory get add-on skirts (teal support + medium tank)
+T_Ger_Bxp_MedFactorySchuerzenRack=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_MedFactorySchuerzenRack.png|T_ResearchBuilding|T_MediumTankClass_Icon_V2@teal
+# ExperimentalPantherturm: Panther D turret on the raised casemate (defence fort + anti-armour)
+T_Ger_Bxp_ExperimentalPantherturm=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_ExperimentalPantherturm.png|T_HQ_Icon|T_TankDestroyerClass_Icon

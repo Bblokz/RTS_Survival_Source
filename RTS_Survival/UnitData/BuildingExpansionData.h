@@ -57,4 +57,10 @@ struct FBxpData
 	// UBehaviourWeaponWurfrahmenShop, which uses the same DeveloperSettings value. Several shops do not stack.
 	UPROPERTY(BlueprintReadOnly)
 	float PanzerwerferReloadMlt = 1.f;
+
+	// While the expansion is built, tanks its owning building (the factory it stands on) trains come out with add-on
+	// skirt armour: USchuerzenRackBonusSubsystem swaps their hull for its add-on panel hull and adds the panels
+	// component before their modules finalize. Tanks without a panel hull for their hull mesh get nothing.
+	UPROPERTY(BlueprintReadOnly)
+	bool bTrainedTanksGetSchuerzen = false;
 };

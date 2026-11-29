@@ -1042,8 +1042,8 @@ void ACPPGameState::AddStrikeDivisionBxpOptions()
 			return Existing.ExpansionType == EBuildingExpansionType::BTX_37mmFlak;
 		});
 	}
-	// The Kaskade, the flak stand, the Schreck frame, the smelter, the radio van, the Wurfrahmen shop and the sniper
-	// loft are drawn on the Strike Division's building meshes, so only this faction's buildings offer them.
+	// The Kaskade, the flak stand, the Schreck frame, the smelter, the radio van, the Wurfrahmen shop, the sniper loft and
+	// the Schuerzen rack are drawn on the Strike Division's building meshes, so only this faction's buildings offer them.
 	AddOptions(ENomadicSubtype::Nomadic_GerRefinery, InitBxpOptions({
 		           AsEconomic(EBuildingExpansionType::BTX_RefKaskade),
 		           AsDefense(EBuildingExpansionType::BTX_RefFlakStand)
@@ -1060,6 +1060,15 @@ void ACPPGameState::AddStrikeDivisionBxpOptions()
 	           }));
 	AddOptions(ENomadicSubtype::Nomadic_GerBarracks, InitBxpOptions({
 		           AsDefense(EBuildingExpansionType::BTX_GerBarracksSniperLoft)
+	           }));
+	// The Schuerzen rack sits on the Strike Division factory mesh's hall roof.
+	AddOptions(ENomadicSubtype::Nomadic_GerMedTankFactory, InitBxpOptions({
+		           AsTech(EBuildingExpansionType::BTX_GerMedFactorySchuerzenRack)
+	           }));
+	// The Pantherturm sits on the Strike Division experimental factory's left trench wall; with the 37mm Flak the
+	// factory's two expansion slots are both used.
+	AddOptions(ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, InitBxpOptions({
+		           AsDefense(EBuildingExpansionType::BTX_GerExperimentalPantherturm)
 	           }));
 }
 
@@ -8880,6 +8889,8 @@ void ACPPGameState::InitAllGameBxpData()
 	BxpHelpers::GerBxpData::InitRefineryBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerMetalVaultBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerMechDepotBxpData(M_TPlayerBxpDataHashMap);
+	BxpHelpers::GerBxpData::InitGerMedFactoryBxpData(M_TPlayerBxpDataHashMap);
+	BxpHelpers::GerBxpData::InitGerExperimentalBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerCaptureBunkersBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerBarracksBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerCommCenterBxpData(M_TPlayerBxpDataHashMap);
@@ -9998,7 +10009,8 @@ void ACPPGameState::InitAllGameNomadicData()
 		AsTech(EBuildingExpansionType::BTX_GerMarderStugFactory),
 	});
 
-	NomadicData.MaxAmountBuildingExpansions = 2;
+	// 3: the Strike Division adds the Schuerzen rack to the Flak and the Marder/StuG factory.
+	NomadicData.MaxAmountBuildingExpansions = 3;
 	NomadicData.ExperienceLevels = GetNomadicTruckExpLevels();
 	NomadicData.ExperienceMultiplier = 1.0;
 	NomadicData.ExperienceWorth = T2NomadicExp;

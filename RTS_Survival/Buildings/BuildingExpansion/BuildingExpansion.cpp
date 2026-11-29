@@ -42,6 +42,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/TurretSwapComponent/TurretSwapComp.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/PanzerwerferReloadBonus/PanzerwerferReloadBonusSubsystem.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
 
 ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializer) :
 	Super(ObjectInitializer),
@@ -259,6 +260,8 @@ void ABuildingExpansion::RevealCachedMaterialsUpTo(const int32 MaterialCount)
 
 void ABuildingExpansion::StartPackUpBuildingExpansion(const float TotalTime)
 {
+	// The construction mesh (moving pieces at loop row 0) takes over for the pack-up.
+	M_VatLoopMeshes.Hide();
 	if (GetUsesDeployAnimation())
 	{
 		StartDeployAnimationPackUp(TotalTime);
@@ -332,6 +335,7 @@ void ABuildingExpansion::CancelPackUpBuildingExpansion()
 		}
 		ResetCachedMaterials();
 		SetStatusAndPropagateToOwner(EBuildingExpansionStatus::BXS_Built);
+		M_VatLoopMeshes.ShowAndRestart(GetWorld());
 		OnBxpCancelPackingUp.Broadcast();
 		BP_OnCancelledPackUpBxp();
 	}
@@ -344,6 +348,7 @@ void ABuildingExpansion::FinishPackUpExpansion()
 	RemoveFieldDefenseDiscount();
 	RemoveGlobalAbilityCooldownBonus();
 	RemovePanzerwerferReloadBonus();
+	RemoveSchuerzenRackBonus();
 	SetStatusAndPropagateToOwner(EBuildingExpansionStatus::BXS_PackedUp);
 	BP_OnFinishedPackupBxp();
 	Destroy();
@@ -525,6 +530,11 @@ void ABuildingExpansion::PostInitializeComponents()
 	Super::PostInitializeComponents();
 	PostInit_GetCargoComponent();
 	PostInit_CreateDeployAnimation();
+	if (const UWorld* World = GetWorld(); IsValid(World) && World->IsGameWorld())
+	{
+		// Nothing of the expansion stands before construction; the construction mesh carries the looping pieces.
+		M_VatLoopMeshes.Init(*this);
+	}
 
 	UBehaviourComp* BehaviourComp = FindComponentByClass<UBehaviourComp>();
 	BehaviourComponent = BehaviourComp;
@@ -551,6 +561,7 @@ void ABuildingExpansion::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		RemoveFieldDefenseDiscount();
 		RemoveGlobalAbilityCooldownBonus();
 		RemovePanzerwerferReloadBonus();
+		RemoveSchuerzenRackBonus();
 	}
 
 	if (M_StatusBuildingExpansion == EBuildingExpansionStatus::BXS_PackedUp)
@@ -612,9 +623,12 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 	RemoveFieldDefenseDiscount();
 	RemoveGlobalAbilityCooldownBonus();
 	RemovePanzerwerferReloadBonus();
+	RemoveSchuerzenRackBonus();
 
 	SetUnitDying();
 	StopDeployAnimationForDeath();
+	// The moving pieces stop where they are and go down with the building mesh they are attached to.
+	M_VatLoopMeshes.Freeze(GetWorld());
 	// Before bp event as the bp event may destroy the actor immediately.
 	OnUnitDies.Broadcast();
 	UPitDefenseComponent* PitDefenseComponent = FindComponentByClass<UPitDefenseComponent>();
@@ -1063,6 +1077,7 @@ void ABuildingExpansion::InitBuildingExpansion(
 	M_FieldDefenseCostMlt = MyData.FieldDefenseCostMlt;
 	M_GlobalAbilityCooldownMlt = MyData.GlobalAbilityCooldownMlt;
 	M_PanzerwerferReloadMlt = MyData.PanzerwerferReloadMlt;
+	bM_TrainedTanksGetSchuerzen = MyData.bTrainedTanksGetSchuerzen;
 	OnInitBuildingExpansion_SetupCollision(bLetBuildingMeshAffectNavMesh);
 	if (GetIsValidHealthComponent())
 	{
@@ -1166,6 +1181,8 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 	ApplyFieldDefenseDiscount();
 	ApplyGlobalAbilityCooldownBonus();
 	ApplyPanzerwerferReloadBonus();
+	ApplySchuerzenRackBonus();
+	M_VatLoopMeshes.ShowAndRestart(GetWorld());
 	OnBxpConstructed.Broadcast();
 	BP_OnFinishedExpansionConstruction();
 }
@@ -1333,6 +1350,58 @@ void ABuildingExpansion::RemovePanzerwerferReloadBonus()
 		return;
 	}
 	BonusSubsystem->UnregisterBonusSource(this);
+}
+
+void ABuildingExpansion::ApplySchuerzenRackBonus()
+{
+	// Already registered (an unpacked or rebuilt expansion), or this expansion grants no skirts.
+	if (bM_IsSchuerzenRackBonusRegistered || not bM_TrainedTanksGetSchuerzen)
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	USchuerzenRackBonusSubsystem* BonusSubsystem = IsValid(World)
+		                                               ? World->GetSubsystem<USchuerzenRackBonusSubsystem>()
+		                                               : nullptr;
+	AActor* const Factory = GetBuildingExpansionOwnerActor();
+	if (not IsValid(BonusSubsystem) || not IsValid(Factory))
+	{
+		RTSFunctionLibrary::ReportError("Expansion grants Schuerzen to trained tanks but there is no bonus subsystem or"
+			" no owning building.\n Expansion: " + GetName() + "\n Owner: " + GetNameSafe(Factory) +
+			"\n At function ABuildingExpansion::ApplySchuerzenRackBonus");
+		return;
+	}
+	BonusSubsystem->RegisterBonusSource(this, Factory);
+	bM_IsSchuerzenRackBonusRegistered = true;
+}
+
+void ABuildingExpansion::RemoveSchuerzenRackBonus()
+{
+	if (not bM_IsSchuerzenRackBonusRegistered)
+	{
+		return;
+	}
+	bM_IsSchuerzenRackBonusRegistered = false;
+	UWorld* World = GetWorld();
+	USchuerzenRackBonusSubsystem* BonusSubsystem = IsValid(World)
+		                                               ? World->GetSubsystem<USchuerzenRackBonusSubsystem>()
+		                                               : nullptr;
+	if (not IsValid(BonusSubsystem))
+	{
+		// The world is tearing down.
+		return;
+	}
+	BonusSubsystem->UnregisterBonusSource(this);
+}
+
+AActor* ABuildingExpansion::GetBuildingExpansionOwnerActor() const
+{
+	UObject* OwnerObject = M_Owner.GetObject();
+	if (const UActorComponent* OwnerComponent = Cast<UActorComponent>(OwnerObject))
+	{
+		return OwnerComponent->GetOwner();
+	}
+	return Cast<AActor>(OwnerObject);
 }
 
 UGlobalAbilitiesManager* ABuildingExpansion::GetPlayerGlobalAbilitiesManager() const
@@ -2136,6 +2205,7 @@ void ABuildingExpansion::CancelDeployAnimationPackUp()
 		SpawnBuildingAttachments();
 	}
 	SetStatusAndPropagateToOwner(EBuildingExpansionStatus::BXS_Built);
+	M_VatLoopMeshes.ShowAndRestart(GetWorld());
 	OnBxpCancelPackingUp.Broadcast();
 	BP_OnCancelledPackUpBxp();
 	SetTurretsToAutoEngage();

@@ -91,6 +91,18 @@ namespace BxpConstructionRules
 		// fitted side unit (mesh bounds X -883..-207, Y -817..-349 cm).
 		{EBuildingExpansionType::BTX_GerMechDepotWurfrahmenShop, WithFootprint(OriginConstructionRules, 680.f, 470.f)},
 
+		// Ger Medium Tank Factory Expansions.
+		// The Schuerzen loft on the west roof strip and the davit on the hall's front-east corner: 5.6 m from the loft's
+		// back rafters to the hood over the bay, 5.3 m from the hood to the store rail's north end (mesh bounds incl. the
+		// moving pieces at row 0: X -994..-430, Y 165..698 cm).
+		{EBuildingExpansionType::BTX_GerMedFactorySchuerzenRack, WithFootprint(OriginConstructionRules, 565.f, 535.f)},
+
+		// Ger Experimental Units Factory Expansions.
+		// The Pantherturm casemate over the left trench wall's end with its stair and landing, the crane on the wall crest,
+		// the ground bunker and the ammo box: 9.8 m from the casemate's front to the bunker's crates, 6.3 m from the stair
+		// rail to the casemate's lane side (mesh bounds without the cable run to the factory: X 71..1047, Y 275..904 cm).
+		{EBuildingExpansionType::BTX_GerExperimentalPantherturm, WithFootprint(OriginConstructionRules, 976.f, 629.f)},
+
 		// --- Free-placed defenses ---
 		// Note that the default construction grid square is 200 in size.
 		{EBuildingExpansionType::BTX_37mmFlak, WithFootprint(FreeConstructionRules, 600.f, 600.f)},

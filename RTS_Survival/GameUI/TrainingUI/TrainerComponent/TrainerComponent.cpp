@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "TrainerComponent.h"
 
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
 #include "NavigationSystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "RallyPointActor/RallyPoint.h"
@@ -1486,6 +1487,13 @@ void UTrainerComponent::OnOptionSpawned(
 				                         false,
 				                         true);
 				OnSpawnedActorCheckForSquadController(SpawnedActor, SpawnTransform.GetLocation());
+				// Expansion bonuses on what this building trains (Schuerzen rack), before the tank's modules finalize.
+				if (USchuerzenRackBonusSubsystem* SchuerzenBonus = GetWorld()
+					                                                    ? GetWorld()->GetSubsystem<USchuerzenRackBonusSubsystem>()
+					                                                    : nullptr)
+				{
+					(void)SchuerzenBonus->OnUnitSpawnedAtTrainer(GetOwner(), SpawnedActor);
+				}
 			}
 			else
 			{

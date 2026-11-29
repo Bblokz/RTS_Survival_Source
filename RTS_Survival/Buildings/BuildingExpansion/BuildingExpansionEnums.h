@@ -184,6 +184,16 @@ enum class EBuildingExpansionType : uint8
 	// German barbed wire line the player drags out from the HQ; priced per metre, strung piece by piece
 	// (ARTSBarbedWireLine), every piece its own scavenger barbed wire.
 	BTX_GerBarbedWireLine UMETA(DisplayName = "Ger Barbed Wire Line"),
+	// Strike Division medium tank factory: a lean-to Schuerzen loft on the hall roof and a luffing pillar davit that
+	// carries skirt plates from a crate in the roof well to a hood over the training bay (looping VAT); built at the
+	// building origin. Tanks trained at that factory while it stands come out with add-on skirt armour
+	// (USchuerzenRackBonusSubsystem, FBxpData::bTrainedTanksGetSchuerzen).
+	BTX_GerMedFactorySchuerzenRack UMETA(DisplayName = "Ger Med Factory Schuerzen Rack"),
+	// Strike Division experimental units factory: a raised concrete casemate on four piers over the end of the left
+	// trench wall carrying a Panther D turret (Ger_Turret_PantherD); a pillar crane on the trench wall's crest swings
+	// ammunition crates from a ground bunker into a box at the casemate's corner (looping VAT); built at the building
+	// origin.
+	BTX_GerExperimentalPantherturm UMETA(DisplayName = "Ger Experimental Pantherturm"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -320,6 +330,10 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_GerMechDepotWurfrahmenShop");
 	case EBuildingExpansionType::BTX_GerBarracksSniperLoft:
 		return FString("BTX_GerBarracksSniperLoft");
+	case EBuildingExpansionType::BTX_GerMedFactorySchuerzenRack:
+		return FString("BTX_GerMedFactorySchuerzenRack");
+	case EBuildingExpansionType::BTX_GerExperimentalPantherturm:
+		return FString("BTX_GerExperimentalPantherturm");
 	case EBuildingExpansionType::BTX_GerHQLaser:
 		return FString("BTX_GerHQLaser");
 	case EBuildingExpansionType::BTX_GerFlak88Bunker:
@@ -444,6 +458,8 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_GerMechDepotRadioVan: return TEXT("Radio Van");
 	case EBuildingExpansionType::BTX_GerMechDepotWurfrahmenShop: return TEXT("Wurfrahmen Shop");
 	case EBuildingExpansionType::BTX_GerBarracksSniperLoft: return TEXT("Sniper Loft");
+	case EBuildingExpansionType::BTX_GerMedFactorySchuerzenRack: return TEXT("Schuerzen Rack");
+	case EBuildingExpansionType::BTX_GerExperimentalPantherturm: return TEXT("Pantherturm");
 
 	default:
 		break;
