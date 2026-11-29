@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/WorldCampaign/BatteryFire/WorldBatteryFireSettings.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
@@ -12,7 +13,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSWorldBatteryFireSettings, Log, All);
 namespace WorldBatteryFireSettingsDefaults
 {
 	// Same as the battery's support radius in UWorldBuildingSettings.
-	constexpr float Range = 3000.f;
+	constexpr float Range = 3000.f * WorldCampaignMapScale::DistanceScale;
 	constexpr int32 MissionsPerTurn = 1;
 	constexpr int32 EntriesDestroyedPerMission = 2;
 

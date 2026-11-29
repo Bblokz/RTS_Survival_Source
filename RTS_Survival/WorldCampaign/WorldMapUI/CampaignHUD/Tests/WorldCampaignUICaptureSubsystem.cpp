@@ -44,6 +44,9 @@ namespace WorldCampaignUICaptureConstants
 	const TCHAR* const SaveSlotSwitch = TEXT("-RTSWorldCampaignSaveSlot=");
 	// Optional: clears every anchor of this country before the first picture, to see the liberated country reveal.
 	const TCHAR* const LiberateCountrySwitch = TEXT("-WorldCampaignLiberateCountry=");
+	// Optional: camera distance for the pictures; the controller clamps it to its zoom limits.
+	const TCHAR* const ZoomSwitch = TEXT("-WorldCampaignCaptureZoom=");
+	const TCHAR* const FocusSwitch = TEXT("-WorldCampaignCaptureFocus=");
 	const TCHAR* const OutputFolder = TEXT("WorldCampaignUICapture");
 	// The same seed the deck builder capture uses, so both look at the same campaign.
 	constexpr int32 WorldCampaignGenerationSeed = 1337;
@@ -222,6 +225,7 @@ FString UWorldCampaignUICaptureSubsystem::ApplyStep(const int32 StepIndex)
 			ProgressManager->AddResources(CaptureResources);
 		}
 		ApplyStep_LiberateCountryFromCommandLine(*Controller);
+		ApplyStep_ZoomFromCommandLine(*Controller);
 		CampaignHUD->RefreshAtTurnStart();
 		return TEXT("01_map");
 	case 1:
@@ -326,6 +330,31 @@ void UWorldCampaignUICaptureSubsystem::ApplyStep_LiberateCountryFromCommandLine(
 	       *CountryName, ClearedAnchors, Regulator->GetTargetCount(CountryId),
 	       Regulator->GetIsCountryFullyLiberated(CountryId) ? 1 : 0, *KnownCountries);
 #endif
+}
+
+void UWorldCampaignUICaptureSubsystem::ApplyStep_ZoomFromCommandLine(const AWorldPlayerController& Controller) const
+{
+	float ZoomDistance = 0.f;
+	UWorldCameraController* const CameraController = Controller.FindComponentByClass<UWorldCameraController>();
+	if (IsValid(CameraController)
+		&& FParse::Value(FCommandLine::Get(), WorldCampaignUICaptureConstants::ZoomSwitch, ZoomDistance))
+	{
+		CameraController->SetZoomDistance(ZoomDistance);
+	}
+
+	// Optional: "-WorldCampaignCaptureFocus=X,Y" looks at another place than the HQ.
+	FString FocusText;
+	FString FocusX;
+	FString FocusY;
+	if (IsValid(CameraController)
+		&& FParse::Value(FCommandLine::Get(), WorldCampaignUICaptureConstants::FocusSwitch, FocusText)
+		&& FocusText.Split(TEXT(","), &FocusX, &FocusY))
+	{
+		FMovePlayerCamera MoveRequest;
+		MoveRequest.MoveToLocation = FVector(FCString::Atof(*FocusX), FCString::Atof(*FocusY), 0.f);
+		MoveRequest.TimeToMove = 0.f;
+		CameraController->MoveCameraTo(MoveRequest);
+	}
 }
 
 void UWorldCampaignUICaptureSubsystem::ApplyStep_OpenBuildSite(AWorldPlayerController& Controller,

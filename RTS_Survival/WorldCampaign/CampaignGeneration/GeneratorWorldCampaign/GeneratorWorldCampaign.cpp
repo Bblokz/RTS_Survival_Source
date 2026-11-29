@@ -6185,6 +6185,46 @@ void AGeneratorWorldCampaign::ResolvePinnedPlacesForGeneration(FCampaignGenerati
 	{
 		ResolveSinglePinnedPlace(PinnedPlace, SortedAnchors, OutTransaction);
 	}
+
+	RemoveHandPlacedAnchorsCrowdingPinnedPlaces(SortedAnchors);
+}
+
+void AGeneratorWorldCampaign::RemoveHandPlacedAnchorsCrowdingPinnedPlaces(
+	const TArray<TObjectPtr<AAnchorPoint>>& ExistingAnchors)
+{
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World) || not World->IsGameWorld())
+	{
+		return;
+	}
+
+	const float MinDistanceSquared = FMath::Square(M_AnchorPointGenerationSettings.M_MinDistanceBetweenAnchorPoints);
+	int32 RemovedAnchors = 0;
+	for (const TObjectPtr<AAnchorPoint>& AnchorPoint : ExistingAnchors)
+	{
+		// A pinned anchor is the story place itself, and an anchor that already holds a piece is in use.
+		if (not IsValid(AnchorPoint) || M_ResolvedPinnedAnchorActors.Contains(AnchorPoint.Get())
+			|| AnchorPoint->GetHasPromotedWorldObject())
+		{
+			continue;
+		}
+
+		const FVector AnchorLocation = AnchorPoint->GetActorLocation();
+		const bool bCrowdsPinnedPlace = M_ResolvedPinnedAnchorActors.ContainsByPredicate(
+			[&AnchorLocation, MinDistanceSquared](const TWeakObjectPtr<AAnchorPoint>& PinnedAnchor)
+			{
+				return PinnedAnchor.IsValid() && FVector::DistSquared2D(
+					PinnedAnchor->GetActorLocation(), AnchorLocation) < MinDistanceSquared;
+			});
+		if (bCrowdsPinnedPlace)
+		{
+			AnchorPoint->Destroy();
+			++RemovedAnchors;
+		}
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("RTS_PINCROWDING removed %d hand-placed anchors closer than %.0f to a pinned place"),
+	       RemovedAnchors, M_AnchorPointGenerationSettings.M_MinDistanceBetweenAnchorPoints);
 }
 
 void AGeneratorWorldCampaign::ResolveSinglePinnedPlace(const FWorldCampaignPinnedPlace& PinnedPlace,

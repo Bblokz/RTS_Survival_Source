@@ -846,6 +846,13 @@ private:
 	void ResolvePinnedPlacesForGeneration(FCampaignGenerationStepTransaction& OutTransaction);
 
 	/**
+	 * @brief Removes the hand-placed anchors that stand closer to a pinned place than generated anchors may. A pin
+	 * is a story place with a large piece; an item on such a neighbour would overlap it. Game worlds only, so the
+	 * anchors placed in the level are never lost in the editor.
+	 */
+	void RemoveHandPlacedAnchorsCrowdingPinnedPlaces(const TArray<TObjectPtr<AAnchorPoint>>& ExistingAnchors);
+
+	/**
 	 * @brief Uses the hand-placed anchor carrying the pin id, else a pinned anchor left by an earlier attempt,
 	 * else spawns one; then re-keys it from the pin id and records the pin.
 	 * @param PinnedPlace Usable pin config.

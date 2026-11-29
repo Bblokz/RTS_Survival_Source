@@ -2,6 +2,8 @@
 
 #include "WorldConnectionSplineRenderer.h"
 
+#include "Algo/Reverse.h"
+
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -19,6 +21,7 @@
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/AnchorPoint/AnchorPoint.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Boundary/WorldSplineBoundary.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Connection/Connection.h"
+#include "RTS_Survival/WorldCampaign/WorldMapObjects/Objects/WorldMissionObject/WorldMissionObject.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSWorldFogRoads, Log, All);
 
@@ -129,16 +132,71 @@ void AWorldConnectionSplineRenderer::BuildAndDrawAllConnections()
 
 		FRibbonEdge FinalEdge = Edge;
 		FinalEdge.Width = SolvedEdge.HalfWidth * 2.f;
-		AWorldConnectionRibbon* const RoadRibbon = SpawnRibbon(FinalEdge, WorldPath);
-		if (bM_DrawsFogRoads)
+		// Only what is drawn is shortened; SolvedEdge keeps the whole path for the overlap checks of later edges.
+		TArray<FVector> FogRoadPath = WorldPath;
+		TrimPathAtPieces(Edge, false, WorldPath);
+		TrimPathAtPieces(Edge, true, FogRoadPath);
+		AWorldConnectionRibbon* const RoadRibbon = WorldPath.Num() >= 2 ? SpawnRibbon(FinalEdge, WorldPath) : nullptr;
+		if (bM_DrawsFogRoads && FogRoadPath.Num() >= 2)
 		{
-			SpawnFogRoadRibbon(FinalEdge, WorldPath, RoadRibbon);
+			SpawnFogRoadRibbon(FinalEdge, FogRoadPath, RoadRibbon);
 		}
 
 		FinalizedEdges.Add(MoveTemp(SolvedEdge));
 	}
 
 	RefreshFogRoads();
+}
+
+float AWorldConnectionSplineRenderer::GetRoadTrimAtAnchor(const TWeakObjectPtr<AAnchorPoint>& AnchorPoint,
+                                                          const bool bOnlyAtMissions) const
+{
+	// A junction end has no anchor and an empty anchor has no piece: the road runs on to its point.
+	const AWorldMapObject* const MapPiece = AnchorPoint.IsValid() ? AnchorPoint->GetPromotedWorldObject() : nullptr;
+	if (not IsValid(MapPiece))
+	{
+		return 0.f;
+	}
+
+	const bool bCutsHere = not bOnlyAtMissions || MapPiece->IsA(AWorldMissionObject::StaticClass());
+	return bCutsHere ? M_RoadClearRadiusAtPieces : 0.f;
+}
+
+void AWorldConnectionSplineRenderer::TrimPathAtPieces(const FRibbonEdge& Edge, const bool bOnlyAtMissions,
+                                                      TArray<FVector>& InOutPath) const
+{
+	TrimPathStart(InOutPath, GetRoadTrimAtAnchor(Edge.StartAnchor, bOnlyAtMissions));
+	Algo::Reverse(InOutPath);
+	TrimPathStart(InOutPath, GetRoadTrimAtAnchor(Edge.EndAnchor, bOnlyAtMissions));
+	Algo::Reverse(InOutPath);
+}
+
+void AWorldConnectionSplineRenderer::TrimPathStart(TArray<FVector>& InOutPath, const float TrimLength)
+{
+	if (TrimLength <= 0.f || InOutPath.Num() < 2)
+	{
+		return;
+	}
+
+	float RemainingTrim = TrimLength;
+	for (int32 PointIndex = 0; PointIndex < InOutPath.Num() - 1; ++PointIndex)
+	{
+		const float SegmentLength = FVector::Dist(InOutPath[PointIndex], InOutPath[PointIndex + 1]);
+		if (SegmentLength <= RemainingTrim)
+		{
+			RemainingTrim -= SegmentLength;
+			continue;
+		}
+
+		// The cut ends inside this piece of the path: the path now starts there.
+		const FVector NewStart = FMath::Lerp(InOutPath[PointIndex], InOutPath[PointIndex + 1],
+		                                     RemainingTrim / SegmentLength);
+		InOutPath.RemoveAt(0, PointIndex);
+		InOutPath[0] = NewStart;
+		return;
+	}
+
+	InOutPath.Reset();
 }
 
 void AWorldConnectionSplineRenderer::SetupFogRoads()

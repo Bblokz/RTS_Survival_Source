@@ -67,7 +67,7 @@ UWorldFogHintSettings::UWorldFogHintSettings()
 	AddLandmark(EMapMission::ME410UnlockMission, TEXT("Pripyat/SM_WorldLandmark_Pripyat.SM_WorldLandmark_Pripyat"), 48.f, 212.f);
 	AddLandmark(EMapMission::FrozenLake, TEXT("FrozenLake/SM_WorldLandmark_FrozenLake.SM_WorldLandmark_FrozenLake"), 96.f, 172.f);
 	AddLandmark(EMapMission::Maus_E100_AssaultMission_Moscow, TEXT("Moscow/SM_WorldLandmark_Moscow.SM_WorldLandmark_Moscow"), 60.f, 150.f);
-	AddLandmark(EMapMission::KingTigerMission_SovietWall, TEXT("SvarogLine/SM_WorldLandmark_SvarogLine.SM_WorldLandmark_SvarogLine"), 70.f, 215.f);
+	AddLandmark(EMapMission::KingTigerMission_SovietWall, TEXT("SvarogLine/SM_WorldLandmark_SvarogLine.SM_WorldLandmark_SvarogLine"), 70.f, -215.f);
 	AddLandmark(EMapMission::UralShieldFreezeEngine, TEXT("FreezeEngine/SM_WorldLandmark_FreezeEngine.SM_WorldLandmark_FreezeEngine"), 60.f, 170.f);
 
 	bShowUnknownMissionMarkers = true;

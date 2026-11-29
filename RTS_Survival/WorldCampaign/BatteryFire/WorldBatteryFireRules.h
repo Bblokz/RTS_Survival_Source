@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignProgressState.h"
 #include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNodeTypes.h"
 #include "WorldBatteryFireRules.generated.h"
@@ -32,7 +33,7 @@ enum class EWorldBatteryFireResult : uint8
  */
 struct RTS_SURVIVAL_API FWorldBatteryFireNumbers
 {
-	float Range = 3000.f;
+	float Range = 3000.f * WorldCampaignMapScale::DistanceScale;
 	int32 MissionsPerTurn = 1;
 	int32 EntriesDestroyedPerMission = 2;
 };

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Types/MovePlayerCameraTypes.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
@@ -235,7 +236,7 @@ private:
 	float M_ZoomSpeed = 300.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	float M_XYSpeed = 800.0f;
+	float M_XYSpeed = 800.0f * WorldCampaignMapScale::DistanceScale;
 
 	UPROPERTY(EditAnywhere, Category = "Camera|EdgeScroll")
 	float M_EdgeScrollHardZone = 0.025f;

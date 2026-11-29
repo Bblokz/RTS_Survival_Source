@@ -254,7 +254,8 @@ private:
 	bool bM_HasCampaignProgress = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World Campaign|FOW", meta = (AllowPrivateAccess = "true"))
-	int32 M_MaskResolution = 512;
+	// 1024 since the map was enlarged (WorldCampaignMapScale): each pixel would otherwise cover 1.6 times the ground.
+	int32 M_MaskResolution = 1024;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World Campaign|FOW Cloud", meta = (AllowPrivateAccess = "true"))
 	int32 M_WorldFowCloudMaterialSlot = 0;

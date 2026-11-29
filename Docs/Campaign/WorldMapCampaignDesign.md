@@ -972,3 +972,34 @@ shuffled by the campaign seed and dealt in the authored country order; pure rule
 `bMakeAnchorForCountryWithoutAnchors`), and the pruning repair links it to the closest reachable anchor (seed 1337:
 UnitedKingdom, Ireland, Denmark, Norway, Turkey). Only a filled country advances the roulette. The log line `RTS_EMPTYCOUNTRYFILL` lists what each country got.
 A loaded campaign is not filled again: the items are saved as ordinary enemy items.
+
+### World enlarged by 1.6 (2026-11-27)
+
+Places stood too close for the size of their pieces, so the map was enlarged; pieces, roads and zoom limits kept their
+size. `Source/Tools/WorldMapPieces/scale_world.py` (run once; a second run is refused, backups in
+`Saved/WorldScaleBackup`) multiplied, around the world origin and on the map plane only:
+- the campaign level: every root actor's place; meshes, boundary spline, fog cloud, camera walls and nav volumes grew
+  (heights kept, so country fill 6, road 8 and fog top 160 still hold);
+- the generator instance: anchor spacing, connection length, mission distance rules;
+- `DefaultGame.ini`: pinned places, build spots, initial divisions;
+- Blueprint overrides: division influence, the old airfield's support radius.
+Code defaults that are a distance between places carry `WorldCampaignMapScale::DistanceScale` (enemy turn arrival and
+spawn distance, watch post reveal, airfield and battery support, battery range, commander recon and burn radius,
+strategic support, division speed, reach and influence, camera pan speed). Not scaled: anything measured against a
+piece or a road (reveal radii, corridor and road widths, piece sizes). The fog mask went from 512 to 1024 pixels a side.
+The navmesh is baked: after any change to the level layout rebuild it with
+`UnrealEditor-Cmd <uproject> -run=ResavePackages -Map=RTS_WorldCampaign.umap -BuildNavigationData -AllowCommandletRendering`.
+Campaign saves from before the scale-up hold the old places and do not fit the map.
+
+### Roads stop at pieces (2026-11-27)
+
+A road on the ground ends `M_RoadClearRadiusAtPieces` (105) before an anchor that holds a piece, so the opaque road no
+longer runs over the plinth. The copy above the fog is cut only at missions, which show their real piece through the fog.
+
+### Hand-placed anchors near story places (2026-11-27)
+
+Generated anchors keep the minimum anchor distance to a pinned place; the anchors placed by hand in the level did not
+(nearest one 38 old units from Oder-Warthe, 140 from the Svarog gate, a piece being 200 wide), so an enemy item could
+land against a mission piece. `AGeneratorWorldCampaign::RemoveHandPlacedAnchorsCrowdingPinnedPlaces` now removes such
+anchors at generation, in game worlds only (seed 1337: 11 removed; log line `RTS_PINCROWDING`). The Svarog landmark
+moved to the left of its mission, away from the wall gate.

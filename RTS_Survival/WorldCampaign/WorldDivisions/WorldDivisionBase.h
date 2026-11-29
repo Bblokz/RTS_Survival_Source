@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Subsystems/RadiusSubsystem/ERTSRadiusType.h"
 #include "RTS_Survival/WorldCampaign/SaveAndState/SaveData/FWorldCampaignState.h"
@@ -208,15 +209,15 @@ private:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World Campaign|World Divisions",
 		meta=(AllowPrivateAccess="true", ClampMin="0"))
-	float M_InfluenceAreaRadius = 3000.f;
+	float M_InfluenceAreaRadius = 3000.f * WorldCampaignMapScale::DistanceScale;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World Campaign|World Divisions",
 		meta=(AllowPrivateAccess="true", ClampMin="0"))
-	float M_Speed = 2500.f;
+	float M_Speed = 2500.f * WorldCampaignMapScale::DistanceScale;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World Campaign|World Divisions",
 		meta=(AllowPrivateAccess="true", ClampMin="0"))
-	float M_DistanceTravelledPerTurn = 5000.f;
+	float M_DistanceTravelledPerTurn = 5000.f * WorldCampaignMapScale::DistanceScale;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="World Campaign|World Divisions",
 		meta=(AllowPrivateAccess="true"))

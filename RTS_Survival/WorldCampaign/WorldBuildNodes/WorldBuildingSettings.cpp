@@ -1,17 +1,18 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildingSettings.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuildingSettings"
 
 namespace WorldBuildingSettingsDefaults
 {
 	// The enemy-side strategic support areas default to 3000 units; player support is in the same range.
-	constexpr float WatchPostRevealRadius = 3000.f;
-	constexpr float WatchPostRevealFalloff = 600.f;
-	constexpr float AirfieldSupportRadius = 4500.f;
+	constexpr float WatchPostRevealRadius = 3000.f * WorldCampaignMapScale::DistanceScale;
+	constexpr float WatchPostRevealFalloff = 600.f * WorldCampaignMapScale::DistanceScale;
+	constexpr float AirfieldSupportRadius = 4500.f * WorldCampaignMapScale::DistanceScale;
 	constexpr int32 AirfieldStrengthReductionPercent = 15;
-	constexpr float BatterySupportRadius = 3000.f;
+	constexpr float BatterySupportRadius = 3000.f * WorldCampaignMapScale::DistanceScale;
 	constexpr int32 BatteryStrengthReductionPercent = 20;
 }
 

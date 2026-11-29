@@ -183,6 +183,25 @@ private:
 	static float PointSegmentDistanceSquared2D(const FVector2D& Point, const FVector2D& SegStart, const FVector2D& SegEnd);
 	static bool IsPointInsidePolygon2D(const FVector2D& Point, const TArray<FVector2D>& Polygon);
 
+	/**
+	 * @brief Cuts a length off the start of a path, so a road stops at the edge of the map piece it leads to
+	 * instead of running over it.
+	 * @param InOutPath Path to shorten; emptied when it is not longer than the cut.
+	 * @param TrimLength Length to cut off, measured along the path.
+	 */
+	static void TrimPathStart(TArray<FVector>& InOutPath, float TrimLength);
+
+	/**
+	 * @param AnchorPoint End of a road; not valid for a junction end.
+	 * @param bOnlyAtMissions Cut only at a mission: the road above the fog must stay whole over pieces the fog
+	 * hides, but a mission shows its real piece through the fog.
+	 * @return M_RoadClearRadiusAtPieces when the road has to stop short of the anchor, else 0.
+	 */
+	float GetRoadTrimAtAnchor(const TWeakObjectPtr<AAnchorPoint>& AnchorPoint, bool bOnlyAtMissions) const;
+
+	/** Shortens a solved road at both ends that lead to a map piece; see GetRoadTrimAtAnchor. */
+	void TrimPathAtPieces(const FRibbonEdge& Edge, bool bOnlyAtMissions, TArray<FVector>& InOutPath) const;
+
 	UPROPERTY()
 	TWeakObjectPtr<AWorldPlayerController> M_WorldPlayerController;
 
@@ -232,6 +251,11 @@ private:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World Campaign|Connection Spline|Art", meta = (AllowPrivateAccess = "true"))
 	float M_RibbonZOffset = 5.f;
+
+	// A road ends this far from an anchor that holds a map piece: about half the width of a piece's plinth. The road
+	// is an opaque surface, and its copy above the fog is higher than any piece, so both would cover the piece.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World Campaign|Connection Spline|Art", meta = (AllowPrivateAccess = "true", ClampMin = "0.0"))
+	float M_RoadClearRadiusAtPieces = 105.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World Campaign|Connection Spline|Art", meta = (AllowPrivateAccess = "true"))
 	bool bM_CastShadow = false;

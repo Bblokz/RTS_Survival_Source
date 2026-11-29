@@ -59,6 +59,8 @@ private:
 	FString ApplyStep(int32 StepIndex);
 	// With -WorldCampaignLiberateCountry=<id>: clears every anchor of that country.
 	void ApplyStep_LiberateCountryFromCommandLine(AWorldPlayerController& Controller) const;
+	// With -WorldCampaignCaptureZoom=<distance>: sets the camera distance for the pictures.
+	void ApplyStep_ZoomFromCommandLine(const AWorldPlayerController& Controller) const;
 	void ApplyStep_OpenBuildSite(AWorldPlayerController& Controller, UW_WorldCampaignHUD& CampaignHUD);
 	void ApplyStep_BuildOnSite(UW_WorldCampaignHUD& CampaignHUD) const;
 	void ApplyStep_BuyTechNodes(UW_WorldMenu& WorldMenu) const;

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/WorldCampaign/CommanderMapKit/WorldCommanderMapKitSettings.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 
 #define LOCTEXT_NAMESPACE "WorldCommanderMapKit"
 
@@ -15,7 +16,7 @@ namespace WorldCommanderMapKitPlaceholders
 	constexpr int32 WeakenCooldown = 3;
 
 	constexpr float AirfieldRange = 1.3f;
-	constexpr float ReconRadius = 5000.f;
+	constexpr float ReconRadius = 5000.f * WorldCampaignMapScale::DistanceScale;
 	constexpr int32 ReconCooldown = 3;
 
 	constexpr float BatteryReduction = 1.5f;
@@ -41,7 +42,7 @@ namespace WorldCommanderMapKitPlaceholders
 	constexpr int32 MarkCooldown = 2;
 
 	constexpr float BarracksStrength = 0.75f;
-	constexpr float BurnRadius = 5000.f;
+	constexpr float BurnRadius = 5000.f * WorldCampaignMapScale::DistanceScale;
 	constexpr int32 BurnTurns = 2;
 	constexpr int32 BurnCooldown = 4;
 

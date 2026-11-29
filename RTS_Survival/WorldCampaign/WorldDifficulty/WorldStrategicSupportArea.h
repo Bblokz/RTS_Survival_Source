@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Subsystems/RadiusSubsystem/ERTSRadiusType.h"
 #include "RTS_Survival/WorldCampaign/StrengthTypes/WorldStrengthTypes.h"
@@ -24,7 +25,7 @@ struct RTS_SURVIVAL_API FWorldStrategicSupportAreaSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World Campaign|Strategic Support",
 		meta = (ClampMin = "0"))
-	float XYRadius = 3000.f;
+	float XYRadius = 3000.f * WorldCampaignMapScale::DistanceScale;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World Campaign|Strategic Support")
 	ERTSRadiusType RadiusType = ERTSRadiusType::FullCircle_DifficultyRadius;

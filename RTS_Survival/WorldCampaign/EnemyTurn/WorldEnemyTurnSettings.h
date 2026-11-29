@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 #include "Engine/DeveloperSettings.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/WorldCampaign/CampaignGeneration/Enums/Enum_MapEnemyItem.h"
@@ -62,7 +63,7 @@ struct RTS_SURVIVAL_API FWorldEnemyTurnNumbers
 	/** A piece with no path left this close (XY) to its target has arrived; a convoy then delivers. Must exceed the
 	 * division anchor avoidance radius, since pieces stop at a standoff point outside it. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0"))
-	float ArrivalRadius = 3000.f;
+	float ArrivalRadius = 3000.f * WorldCampaignMapScale::DistanceScale;
 
 	/** Base strength a delivery adds when the target already has every fortification modifier. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0"))
@@ -70,7 +71,7 @@ struct RTS_SURVIVAL_API FWorldEnemyTurnNumbers
 
 	/** Distance from the source item at which a new piece appears, so it does not sit on the anchor. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0"))
-	float SpawnDistanceFromSource = 1600.f;
+	float SpawnDistanceFromSource = 1600.f * WorldCampaignMapScale::DistanceScale;
 
 	/** Roster and fallback strength per piece type. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn")
