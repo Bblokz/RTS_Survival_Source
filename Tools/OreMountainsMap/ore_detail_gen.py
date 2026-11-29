@@ -180,19 +180,24 @@ for edge in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), (
         fence_count += 1
 
 # ---- artillery battery: supplies at the rear, sandbags on the rim that faces the valley -----------------------------
+# SUPERSEDED 2026-11-27: the battery props were redesigned in MapDesigner (MapDesigner/OreMountains/generators/
+# gen_battery.py) and applied by Source/Tools/OreMountainsMission/apply_battery_layout.py (shed removed, props renamed
+# and moved). This block is skipped so a rerun does not put the old dressing back.
+BATTERY_DRESSING_FROM_THIS_SCRIPT = False
 bx, by = at("artillery_battery")
+_battery_bp = bp if BATTERY_DRESSING_FROM_THIS_SCRIPT else (lambda *a, **k: None)
 fire = along(200.0)
 side = np.array([-fire[1], fire[0]])
 rear = np.array([bx, by]) - fire * 2000.0
-bp(RUS + "AmmoStorageMeshes/BP_Dest_RusSupplyStorage", "Battery_Supply", rear[0], rear[1], 20.0)
+_battery_bp(RUS + "AmmoStorageMeshes/BP_Dest_RusSupplyStorage", "Battery_Supply", rear[0], rear[1], 20.0)
 for k, off in enumerate((-1400.0, 1500.0)):
     p = rear + side * off + fire * 300.0
-    bp(DEST + "Airport/BP_Airport_Dest_CrateStack01", "Battery_Crates_%d" % k, p[0], p[1], 200.0 + 15.0 * k)
+    _battery_bp(DEST + "Airport/BP_Airport_Dest_CrateStack01", "Battery_Crates_%d" % k, p[0], p[1], 200.0 + 15.0 * k)
 for k, off in enumerate((-1500.0, 0.0, 1500.0)):
     p = np.array([bx, by]) + fire * 2500.0 + side * off
-    bp(DEST + "NaturalCover/SandBagWalls/BP_Cover_RusSandbags_LongArc", "Battery_Sandbags_%d" % k, p[0], p[1], 200.0 + SANDBAG_FACE)
+    _battery_bp(DEST + "NaturalCover/SandBagWalls/BP_Cover_RusSandbags_LongArc", "Battery_Sandbags_%d" % k, p[0], p[1], 200.0 + SANDBAG_FACE)
 p = np.array([bx, by]) - fire * 300.0 + side * 2600.0
-bp(RUS + "CamoNets/BP_Dest_RusCamoNetRegular", "Battery_CamoNet", p[0], p[1], 20.0)
+_battery_bp(RUS + "CamoNets/BP_Dest_RusCamoNetRegular", "Battery_CamoNet", p[0], p[1], 20.0)
 
 # ---- Base B on the knoll: sandbag arcs at the three gun positions on the rim, stores by the shaft ---------------------
 kx, ky = R["base_b_knoll"]["centre"]

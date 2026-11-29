@@ -45,7 +45,7 @@ VIADUCT_GAP_XY = (-300.0, -4188.0)
 # Ammo branch (route 3): the fork on the road east of the weighbridge, then across the valley floor to the battery.
 FORK_XY = (862.0, 15912.0)
 BRANCH_VIA = []
-BRANCH_END_XY = (19000.0, 13900.0)   # battery pad, inside the battery's 25 m truck arrival ring
+BRANCH_END_XY = (18443.0, 15732.0)   # head of the battery's truck lane at the ammo point (2026-11-27 redesign)
 BATTERY_XY = (18760.0, 13400.0)
 # Hunters (route 4): up the prow sally ramp onto the bench, then to the HQ.
 HUNTER_WAYPOINTS_XY = [(-4400.0, -1950.0), (-9600.0, -2850.0), (-14500.0, 2500.0)]
@@ -237,6 +237,8 @@ def place_routes(samples, hq_marker, radio_mast):
         if n == 3:
             branch.set_editor_property("cargo_type", unreal.ConvoyCargoType.AMMO)
             branch.set_editor_property("destination_actor", None)
+            # 2026-11-27: trucks stop at the head of the battery's truck lane, by the dump (1500 = top of the ramp)
+            branch.set_editor_property("arrival_radius", 500.0)
             route.set_editor_property("branch_points", relative(origin, branch_world_points(samples)))
         route.set_editor_property("branch", branch)
         hunters = route.get_editor_property("hunters")

@@ -195,19 +195,21 @@ CHECKPOINT = [
     ]),
 ]
 
-# Artillery battery pits on the levelled pad around (18760, 13400), all within 55 m of the centre so ORE_Battery
-# auto-collects them. Its guard is squads only: team weapons and BXPs of player 2 within 60 m would count as pits.
-# Layout spots, some moved 2-10 m off the battery props (camo net, supply storage, crates, sandbags).
-PITS = [("B4_A", "pit_b4", 14560, 13400), ("B4_B", "pit_b4", 22960, 13400),
-        ("Mortar_A", "pit_mortar", 20050, 12550), ("Mortar_B", "pit_mortar", 18900, 15000),
-        ("DShK_A", "pit_dshk", 18450, 10250), ("DShK_B", "pit_dshk", 17592, 15827),
-        ("Ampulomet", "pit_ampulomet", 20700, 16300)]
-BATTERY = [item("Battery", "Pit_" + n, A[k], x, y, yaw_to(x, y, *HQ)) for n, k, x, y in PITS] + [
+# Artillery battery: redesigned 2026-11-27 in MapDesigner (MapDesigner/OreMountains/generators/gen_battery.py, plan v3
+# after an adversarial review) and applied by apply_battery_layout.py. These are the applied world transforms, so a
+# rerun of this script reproduces that layout: B-4s in echelon laid on the HQ, a mortar section behind the west gun,
+# DShK on the lip + AA at the rear, ampulomet at the truck-lane mouth. All pits within 45 m of ORE_Battery (its
+# auto-collect radius). Its guard is squads only: team weapons and BXPs of player 2 within 45 m would count as pits.
+PITS = [("B4_A", "pit_b4", 18607, 11482, -171.5), ("B4_B", "pit_b4", 18644, 14156, -171.5),
+        ("Mortar_A", "pit_mortar", 20973, 11705, -171.5), ("Mortar_B", "pit_mortar", 20482, 12909, -171.5),
+        ("DShK_A", "pit_dshk", 17128, 12913, -171.5), ("DShK_B", "pit_dshk", 20605, 14178, 110.0),
+        ("Ampulomet", "pit_ampulomet", 16603, 14211, 163.5)]
+BATTERY = [item("Battery", "Pit_" + n, A[k], x, y, yaw) for n, k, x, y, yaw in PITS] + [
     # off the centre, where the other agent's AEnemyArtilleryBattery ORE_Battery stands
     strongpoint("Battery", "Guard", "ORE_BatteryGuard", 19400, 13000, [
-        post("Mosin_1", 19300, 12250, 190, MOSIN),
-        post("Mosin_2", 18400, 13500, 190, MOSIN),
-        post("PTRS_1", 18250, 15950, 190, PTRS, "NORMAL"),
+        post("Mosin_1", 17423, 11956, -160, MOSIN),     # behind the front sandbags
+        post("Mosin_2", 17979, 10136, -160, MOSIN),     # west corner over the low south-west ground
+        post("PTRS_1", 16643, 16088, -160, PTRS, "NORMAL"),   # behind the sandbags at the foot of the truck ramp
     ]),
 ]
 
@@ -233,6 +235,8 @@ VALLEY_ROAD = [(-1905, 28475), (-1807, 27638), (-1483, 26800), (-1039, 25962), (
 KEEP_CLEAR = [
     ("valley_road", VALLEY_ROAD, 520.0),
     # the ammo track from Base A to the battery (ore_01 layout "ammo_route"; the convoy 3 branch trucks drive it)
+    # NOTE 2026-11-27: the convoy 3 branch trucks actually nav-path up the pad's south-east corner, not along this
+    # line; the battery's kept-clear truck lane is in MapDesigner/OreMountains/generators/gen_battery.py (LANE).
     ("ammo_track", [(2010, 24120), (3128, 23861), (4246, 23603), (5360, 23316), (6495, 23019), (7627, 22693),
                     (8710, 22244), (9738, 21524), (10715, 20672), (11725, 19966), (12926, 19549), (14150, 19246),
                     (15320, 18733), (16440, 18032), (17554, 17286), (18530, 16641), (19509, 15977), (20488, 15312)],
