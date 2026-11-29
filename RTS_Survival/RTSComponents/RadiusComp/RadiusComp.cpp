@@ -198,6 +198,11 @@ void URadiusComp::SetEnabled(const bool bIsEnabled)
 
 void URadiusComp::ShowRadius()
 {
+	if (not bM_DrawsRadiusMesh)
+	{
+		HideRadius();
+		return;
+	}
 	if (M_RadiusMesh && M_Radius > 0.0f && M_UnitsPerScale > 0.0f)
 	{
 		// Check if the mesh component already exists

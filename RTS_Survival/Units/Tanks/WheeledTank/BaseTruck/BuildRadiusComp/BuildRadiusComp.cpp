@@ -3,38 +3,12 @@
 
 #include "BuildRadiusComp.h"
 
-#include "RTS_Survival/Utils/HFunctionLibary.h"
 
-
-UBuildRadiusComp::UBuildRadiusComp(): M_DynamicMaterialInstance(nullptr)
+UBuildRadiusComp::UBuildRadiusComp()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-}
-
-UMaterialInstanceDynamic* UBuildRadiusComp::GetOrCreateDynamicMaterialInstance()
-{
-	if (!IsValid(RadiusMeshComponent))
-	{
-		return nullptr;
-	}
-
-	if (!IsValid(M_DynamicMaterialInstance))
-	{
-		// Create a dynamic material instance
-		UMaterialInterface* Currentmat = RadiusMeshComponent->GetMaterial(0);
-		if (!IsValid(Currentmat))
-		{
-			// You should assign a default base material if not set
-			RTSFunctionLibrary::ReportError(
-				"Current material is invalid in URadiusComp::GetOrCreateDynamicMaterialInstance");
-			return nullptr;
-		}
-
-		M_DynamicMaterialInstance = UMaterialInstanceDynamic::Create(Currentmat, this);
-		RadiusMeshComponent->SetMaterial(0, M_DynamicMaterialInstance);
-	}
-
-	return M_DynamicMaterialInstance;
+	// UPlayerBuildRadiusManager draws every build radius in one zone decal (ABuildRadiusZoneDecal).
+	SetDrawsRadiusMesh(false);
 }
 
 

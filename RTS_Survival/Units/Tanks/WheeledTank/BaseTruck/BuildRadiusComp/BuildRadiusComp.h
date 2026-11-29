@@ -7,6 +7,10 @@
 #include "BuildRadiusComp.generated.h"
 
 
+/**
+ * @brief The build radius of a nomadic building; registered with UPlayerBuildRadiusManager by the nomadic vehicle.
+ * It draws no mesh of its own: the manager draws all build radii together as one merged zone decal.
+ */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class RTS_SURVIVAL_API UBuildRadiusComp : public URadiusComp
 {
@@ -16,22 +20,7 @@ public:
 	// Sets default values for this component's properties
 	UBuildRadiusComp();
 
-
-	/** Gets or creates the dynamic material instance
-     * This function is used by  the PlayerBuildRadiusManager to set up the material parameters of all other radii nearby
-     * the dynamic material allows for blending multiple radii together.
-     */
-    UMaterialInstanceDynamic* GetOrCreateDynamicMaterialInstance();
-	
-
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
-
-private:
-    /** The dynamic material instance for the radius mesh */
-    UPROPERTY()
-    UMaterialInstanceDynamic* M_DynamicMaterialInstance;
-	
-
 };

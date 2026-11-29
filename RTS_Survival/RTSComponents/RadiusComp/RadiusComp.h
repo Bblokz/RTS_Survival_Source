@@ -73,6 +73,9 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> RadiusMeshComponent;
 
+	// For subclasses whose radius is drawn by another system; ShowRadius then never creates or shows the mesh.
+	void SetDrawsRadiusMesh(const bool bDrawsRadiusMesh) { bM_DrawsRadiusMesh = bDrawsRadiusMesh; }
+
 private:
 	void CreateRadiusMeshComponent();
 	void UpdateMeshComponentTransform();
@@ -99,4 +102,6 @@ private:
 	TObjectPtr<UMaterialInterface> M_Material;
 
 	bool bM_IsEnabled;
+
+	bool bM_DrawsRadiusMesh = true;
 };
