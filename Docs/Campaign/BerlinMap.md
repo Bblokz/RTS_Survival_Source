@@ -397,3 +397,71 @@ removes earlier `SPOI_` actors first). Run in a throwaway editor (`berlin_editor
   turned both guns abandoned; `FTeamWeaponDecalManager` then reports "M_DecalMaterial not set": no team weapon in the
   game has an abandoned-marker decal material (open).
 - **Pictures:** `Saved/Berlin/detail/shots/poi_south/` (`close_flak`, `close_ju52`, `wide_both`).
+
+## Leitturm / Forge relay repaired (2026-11-29)
+
+Owner picks: concept **A "Feldreparatur"** (of A, B, C), a mission-driven flag, real roof guns with a count per
+difficulty, and the Director of Forge emblem. The concept sheets are in
+`D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/BerlinZooRadioBunker/Relay/Concepts/v01/`.
+
+**What is on the map** (all labels `LTR_`, outliner folder `Berlin/LeitturmRelay`):
+- `POI_ZooRadioBunker` keeps its transform: (-10500, -43000, -3.9), yaw 12.16. Its mesh is now
+  `SM_Berlin_LeitturmRelay`. The mesh has the same pivot and the same 10 UCX hulls as the old bunker, plus:
+  - the roof breach covered by I-beams and three steel plates, with mortar in the cracks;
+  - a straight red and white lattice mast (13.8 m on the old plinth, about 17.8 m including the whip), with fresh guys
+    to three roof eye plates, a dipole crossarm and a red top lamp;
+  - a feeder cable, the generator cable riser on the +Y wall, and the telephone wire to the pole;
+  - no archive spill and no periscope cowl (the DShK nest stands where the cowl was).
+- `LTR_RelayFlag`: `BP_Berlin_RelayFlag` on the front -Y roof corner.
+- `LTR_RoofDShK`: a placed `Rus_BXP_DShKPit`, owner 2, tag `BerlinRelayRoofGun`.
+  - Its instance mesh is `SM_LTR_DShKRoofNest`: the pit mesh without its earth berm, same pivot. The turret child actor
+    sits at the mesh origin, so it stays in place.
+  - Placed pits fire as placed (see `GunPitTestScenario`). The DShK pit's known missing recoil socket error applies here
+    too.
+- `LTR_PlateBags_1` / `_2`: `SM_Rus_Sandbag_SingleStraight` rows on the plates, scaled (0.55, 0.536, 0.35).
+- `LTR_Generator`: `SM_Trailer_Generator` beside the +Y wall, tilted to the ground. Its corners sit between -2 and +1 cm.
+- `LTR_CableDrum_1` / `_2` and `LTR_FuelDrum_1`..`3`: seated on the lowest ground minus 2 cm.
+- `LTR_PhonePole`: pivot at the bunker's z so the roof wire meets the insulators. The ground is 17 cm lower there; the
+  pole and its drop cable reach 45-50 cm below the pivot.
+
+**Navigation** (Character navmesh):
+- Rebuilt in a fresh load, where the saved relay mesh collides. The placing session could not trace the swapped mesh, so
+  its rebuild is not trusted and was replaced.
+- Paths across the bunker go round it, never closer than 6.3 m to the centre:
+  - south to north: 25.4 m, against 21.0 m in a straight line;
+  - front to back: 23.0 m, against 16.1 m.
+- Points inside the 15 m relay trigger reachable from the east: 56 of 64, against 59 before. The generator and the drums
+  cover a few of them. The closest reachable point is 6.0 m from the centre.
+- The door front and the ReachLeitturm centre stay reachable.
+- The radio room behind the door is on the navmesh but not reachable (the leaf stands ajar). That was already so, and
+  the 15 m trigger is a sphere that infantry at the door reach.
+
+**Save:**
+- Final save: 70,850,451 bytes at 16:12, from a `-nullrhi` commandlet (`--nav-only`). This is allowed because the
+  landscape does not bake material position offset into collision.
+- An actor diff against the backup shows +12 actors only: 9 mesh props, the flag, the pit and its turret child.
+- A fresh-load readback confirmed:
+  - `POI_ZooRadioBunker` carries the relay mesh, collides (BlockAll) and has 10 hulls;
+  - the flag's `FlagPole` / `Flag` components and settings: Forge, radius 100, no supplies;
+  - the pit's nest mesh and tag.
+- Backup: `Saved/BerlinRelay/backup/Ger_Berlin_2026-11-29_before_relay.umap`.
+
+**Known limit:** the pit's `WallHoleDamage` materials are per slot of `SM_DShKPit` (`[None, None, sandbag holes]`). The
+nest has two slots, so the roof nest shows no shell holes; nothing wrong is applied. A child Blueprint would be needed to
+remap them.
+
+**Not seen rendered yet:** no lit editor capture was taken, because other sessions kept the GPU above 10.5 GB.
+
+**Tools:**
+- Blender:
+  - `Relay/relay_build.py` builds the relay mesh, the flag pole and the phone pole, and writes `Build/relay_layout.json`
+    (design-frame positions).
+  - `Relay/relay_roof_nest.py` builds the roof nest.
+  - `Relay/relay_concepts.py` renders the concept sheets on the CPU (Cycles).
+- Unreal (`Source/Tools/BerlinMap/poi/`):
+  - `leitturm_relay_import.py`: meshes, the lamp material, the flag Blueprint and the nest.
+  - `leitturm_relay_place.py`: placement, nav measurement before and after, and the save. Use `--dry` to run without
+    saving.
+  - `leitturm_relay_mission_bps.py`: the stage wiring, see `BerlinMissionScripting.md` section 16.
+
+**Rerun warning:** `berlin_map_build.step_custom_poi()` would put the old bunker mesh back on `POI_*`.

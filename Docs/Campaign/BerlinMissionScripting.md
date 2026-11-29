@@ -991,3 +991,36 @@ flak position with two crewless Flak 88s and three tank wrecks, which needs no s
 - **Still open (pre-existing, seen in the PIE runs):** "Training option type not found in the map!" when the base
   reinforcements (Breakthrough) fly in, the DShK pit's missing recoil socket, an experience component without levels,
   and a missing spatial-audio probability for GeneralDamage.
+
+## 16. Leitturm relay: Forge flag and roof guns (2026-11-29)
+
+**The flag:** `BP_Berlin_RelayFlag`, in `/Game/RTS_Survival/Blueprints/Environment/Berlin/LeitturmRelay/`.
+- It is a capture-only `ASupplyPoint` child: no supplies (`bRunsSupplies` off), a capture radius of 1 m on the roof so
+  no unit ever captures it, `EnemyDirector` = Director of Forge, flag materials copied from the supply point crane, and
+  tag `BerlinRelayFlag`.
+- The minimap shows the Forge supply-flag icon at the relay.
+
+**`Mission_Berlin_HoldRelay`:**
+- New function `SetRelayFlagOwner(NewOwner)`: `GetActorOfClass(BP_Berlin_RelayFlag)`, then `ForceCaptureByPlayer`.
+- The event graph calls it with **0** right after `bTransferStarted` is set: the Forge flag comes down over about 6 s.
+- It calls it with **1** after the transfer timer is cancelled and before the DataSecured line: the German flag goes up.
+- `IsInfantryInBunker`: `FindActorInRange` now has `ActorClasses` = `SquadUnit`.
+  - Before, it had no class, so any actor on the player or enemy channel inside 15 m counted. Player tanks counted as
+    "player inside", and the enemy roof gun would have stalled the transfer until it was destroyed.
+  - It now matches the design (4.4 / 7.3): infantry only.
+
+**`Mission_Berlin_ReachLeitturm`:**
+- New variable **`RoofGunsPerDifficulty`** (map from difficulty to int, instance editable, category "Relay defences").
+  The owner sets the numbers.
+  - Defaults: NewToRTS 0; Normal, Hard, Brutal and Ironman 1.
+  - Only one gun is placed today, because a second 4.4 m ring does not fit on the roof.
+- New function `SetUpRelayDefences`, called first from `BP_OnMissionStart`, before `CreateZooApproachTrigger`. It
+  destroys the actors tagged `BerlinRelayRoofGun` beyond the count for the game's difficulty. A missing map entry
+  keeps all guns.
+
+**`Mission_Berlin_SupplyPoint.FindSupplyPoint`:** `GetAllActorsOfClass` now uses `BP_SupplyPoint_TowerCrane`, so the
+relay flag is never taken as "the supply point".
+
+**Status:**
+- All three Blueprints compile with 0 errors. They were edited headless by `leitturm_relay_mission_bps.py`.
+- Not run in a game: the flag lowering and raising and the gun removal per difficulty are for the owner's play test.
