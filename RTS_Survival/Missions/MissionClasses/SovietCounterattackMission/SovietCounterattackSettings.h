@@ -156,6 +156,15 @@ struct FSovietCounterattackTrainSettings
 	// Seconds the empty train waits at the station before it drives back out.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Train", meta = (ClampMin = "0.0"))
 	float DepartDelaySeconds = 6.f;
+
+	// Minimap marker of each station group (bMarkAttackGroupsOnMiniMap) at the group's centre. The defaults are the
+	// survival wave chevron and skull of the other groups; Heading None + Badge Train shows the rail assault as one
+	// locomotive roundel instead.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap")
+	EMinimapIconType GroupHeadingIcon = EMinimapIconType::IncomingWave;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap")
+	EMinimapIconType GroupBadgeIcon = EMinimapIconType::IncomingWaveBadge;
 };
 
 /** One resource payout of a mission reward. */
@@ -497,8 +506,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	FText PrepareTimerText;
 
+	// Off: one "Survive" countdown (SurviveTimerText) over all waves. On: the timer restarts at every wave, counting
+	// down to the next wave with NextWaveTimerText and, after the last wave, to the survive end with LastWaveTimerText.
+	// The wave times and the survive end are the same either way.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	bool bPerWaveTimer = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (EditCondition = "!bPerWaveTimer"))
 	FText SurviveTimerText;
+
+	// {Next} = the coming wave's number, {Total} = the wave count.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (EditCondition = "bPerWaveTimer"))
+	FText NextWaveTimerText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (EditCondition = "bPerWaveTimer"))
+	FText LastWaveTimerText;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	FText PrepareObjectiveTitle;
@@ -522,6 +544,12 @@ public:
 	// Incoming groups show as survival-style division markers on the minimap while the waves come.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	bool bMarkAttackGroupsOnMiniMap = true;
+
+	// Once the Survive timer ran out: off = every remaining Soviet unit gets RemainingUnitIcon on the minimap; on = the
+	// attack groups keep their group markers instead (one per group at its centre, groups ordered later get one too).
+	// Needs bMarkAttackGroupsOnMiniMap; without it the units are marked one by one. The objective count is the same.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	bool bMarkRemainingPerGroup = false;
 
 	// Once the Survive timer ran out every remaining Soviet unit gets this icon on the minimap.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")

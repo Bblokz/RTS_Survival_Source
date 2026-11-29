@@ -151,6 +151,8 @@ USovietCounterattackSettings::USovietCounterattackSettings()
 
 	PrepareTimerText = LOCTEXT("PrepareTimer", "Prepare to defend");
 	SurviveTimerText = LOCTEXT("SurviveTimer", "Survive");
+	NextWaveTimerText = LOCTEXT("NextWaveTimer", "Next wave ({Next}/{Total}) in");
+	LastWaveTimerText = LOCTEXT("LastWaveTimer", "Last wave: hold out");
 	PrepareObjectiveTitle = LOCTEXT("PrepareTitle", "Prepare to Defend");
 	PrepareObjectiveDescription = LOCTEXT("PrepareDescription",
 	                                      "The Soviets will try to retake the ridge. Prepare your defences before "

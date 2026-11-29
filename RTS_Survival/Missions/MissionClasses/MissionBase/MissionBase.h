@@ -916,6 +916,15 @@ protected:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|MiniMap")
 	void TrackUnitGroupOnMiniMap(const FName GroupId, const TArray<AActor*>& Units, const FVector HeadingTarget);
 
+	/**
+	 * @brief TrackUnitGroupOnMiniMap with other icons than the survival wave chevron and skull badge.
+	 * @param HeadingIcon Turned to the group's heading; None draws none.
+	 * @param BadgeIcon Drawn upright at the group's centre; None draws none.
+	 */
+	void TrackUnitGroupOnMiniMapWithIcons(const FName GroupId, const TArray<AActor*>& Units,
+	                                      const FVector HeadingTarget, const EMinimapIconType HeadingIcon,
+	                                      const EMinimapIconType BadgeIcon);
+
 	/** @return How many unit groups (TrackUnitGroupOnMiniMap) still have living units. */
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Mission|MiniMap")
 	int32 GetTrackedUnitGroupCount() const { return M_UnitGroupMarkers.Num(); }

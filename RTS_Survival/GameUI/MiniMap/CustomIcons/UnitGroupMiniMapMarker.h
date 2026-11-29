@@ -22,7 +22,7 @@ namespace RTSUnitGroupMiniMapMarker
 	 * @param IconId Base ID of the two icons.
 	 * @param Location World location of the group.
 	 * @param HeadingYaw World yaw the chevron points along.
-	 * @param HeadingIconType Icon turned to the heading (the survival wave chevron by default).
+	 * @param HeadingIconType Icon turned to the heading (the survival wave chevron by default); None draws none.
 	 * @param BadgeIconType Upright icon drawn on top; None draws no badge.
 	 */
 	void AddIcons(const UObject* WorldContext, const FName IconId, const FVector& Location, const float HeadingYaw,

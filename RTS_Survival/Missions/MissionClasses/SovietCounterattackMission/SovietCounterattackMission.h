@@ -197,6 +197,14 @@ public:
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack")
 	int32 GetUndeliveredUnitCount() const;
 
+	// Kill-the-remaining phase: how many units have their own minimap icon (0 when marked per group).
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack")
+	int32 GetRemainingUnitIconCount() const;
+
+	// IDs of the attack group markers on the minimap (GetUnitGroupMarkerLocation gives each one's centre).
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack")
+	TArray<FName> GetGroupMarkerIds() const { return M_GroupMarkerIds; }
+
 	// 0 = not started, 1 = Dig In takeover open, 2 = camera tour, 3 = done (the prepare countdown runs).
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Presentation")
 	int32 GetDigInIntroStage() const { return static_cast<int32>(M_IntroStage); }
@@ -411,7 +419,7 @@ private:
 	                const int32 WaveNumber);
 	FName MakeGroupMarkerId(const ESovietCounterattackSpawn Spawn, const int32 WaveNumber, const int32 GroupId) const;
 
-	// Group markers currently on the minimap (removed when the remaining phase starts).
+	// Group markers currently on the minimap (removed when the remaining phase starts, unless it marks per group).
 	TArray<FName> M_GroupMarkerIds;
 
 	// ----- Ground spawns (centre grid, station grid) -----
@@ -570,6 +578,8 @@ private:
 	int32 M_NextRemainingIconIndex = 0;
 
 	void Remaining_Start();
+	// Settings->bMarkRemainingPerGroup, with the group markers on (bMarkAttackGroupsOnMiniMap).
+	bool GetMarksRemainingPerGroup() const;
 	void Remaining_Poll();
 	void Remaining_AddUnit(AActor* Unit);
 	void Remaining_RefreshObjective(const int32 AliveCount);

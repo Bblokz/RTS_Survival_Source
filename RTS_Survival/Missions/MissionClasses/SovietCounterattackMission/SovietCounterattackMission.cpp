@@ -105,6 +105,43 @@ namespace
 			return TEXT("Unknown");
 		}
 	}
+
+	/**
+	 * @brief The timer entries of the waves phase, in order, on the same clock as the wave timers: one "Survive"
+	 * entry over all waves, or with bPerWaveTimer one entry of SecondsBetweenWaves per wave (the next wave's number,
+	 * and after the last wave the hold-out label). Both add up to WaveCount x SecondsBetweenWaves.
+	 */
+	TArray<FTimerLifeTime> GetWavesPhaseCountdowns(const USovietCounterattackSettings& Settings, const int32 WaveCount,
+	                                               const int32 SecondsBetweenWaves)
+	{
+		TArray<FTimerLifeTime> Countdowns;
+		if (WaveCount <= 0 || SecondsBetweenWaves <= 0)
+		{
+			return Countdowns;
+		}
+		if (not Settings.bPerWaveTimer)
+		{
+			FTimerLifeTime& Survive = Countdowns.AddDefaulted_GetRef();
+			Survive.M_TimerText = Settings.SurviveTimerText;
+			Survive.M_Time = WaveCount * SecondsBetweenWaves;
+			return Countdowns;
+		}
+		for (int32 WaveNumber = 1; WaveNumber <= WaveCount; ++WaveNumber)
+		{
+			FTimerLifeTime& Countdown = Countdowns.AddDefaulted_GetRef();
+			Countdown.M_Time = SecondsBetweenWaves;
+			if (WaveNumber == WaveCount)
+			{
+				Countdown.M_TimerText = Settings.LastWaveTimerText;
+				continue;
+			}
+			FFormatNamedArguments Args;
+			Args.Add(TEXT("Next"), WaveNumber + 1);
+			Args.Add(TEXT("Total"), WaveCount);
+			Countdown.M_TimerText = FText::Format(Settings.NextWaveTimerText, Args);
+		}
+		return Countdowns;
+	}
 }
 
 // ------------------------------------------------------------------
@@ -289,20 +326,13 @@ void USovietCounterattackMission::Start_PrepareCountdown()
 	}
 	bM_PrepareCountdownStarted = true;
 	const int32 PrepareSeconds = M_PrepareSeconds;
-	const int32 SurviveSeconds = M_WaveCount * M_SecondsBetweenWaves;
 
 	if (Settings->TimerWidgetClass)
 	{
-		// One widget for both countdowns: it switches to "Survive" by itself when the preparation runs out, on the
-		// same world timer clock as the waves below.
+		// One widget for every countdown: it switches to "Survive" (or the first next-wave countdown) by itself when
+		// the preparation runs out, on the same world timer clock as the waves below.
 		FMissionTimerLifetimeSettings Lifetimes;
-		if (SurviveSeconds > 0)
-		{
-			FTimerLifeTime Survive;
-			Survive.M_TimerText = Settings->SurviveTimerText;
-			Survive.M_Time = SurviveSeconds;
-			Lifetimes.M_TimerLifetimes.Add(Survive);
-		}
+		Lifetimes.M_TimerLifetimes = GetWavesPhaseCountdowns(*Settings, M_WaveCount, M_SecondsBetweenWaves);
 		M_TimerWidget = SpawnMissionTimerWidget(Settings->TimerWidgetClass, Settings->PrepareTimerText,
 		                                        PrepareSeconds, Lifetimes);
 	}
@@ -332,16 +362,24 @@ void USovietCounterattackMission::SkipPreparation()
 	World->GetTimerManager().ClearTimer(M_PrepareTimer);
 	Intro_UnbindTakeover();
 	M_IntroStage = EIntroStage::Done;
-	const float SurviveSeconds = static_cast<float>(M_WaveCount * M_SecondsBetweenWaves);
+	// The waves phase's first countdown now, the rest chained behind it.
+	FMissionTimerLifetimeSettings Lifetimes;
+	Lifetimes.M_TimerLifetimes = GetWavesPhaseCountdowns(*Settings, M_WaveCount, M_SecondsBetweenWaves);
+	FTimerLifeTime First;
+	if (not Lifetimes.M_TimerLifetimes.IsEmpty())
+	{
+		First = Lifetimes.M_TimerLifetimes[0];
+		Lifetimes.M_TimerLifetimes.RemoveAt(0);
+	}
 	if (M_TimerWidget.IsValid())
 	{
-		M_TimerWidget->InitMissionTimer(Settings->SurviveTimerText, SurviveSeconds, FMissionTimerLifetimeSettings());
+		M_TimerWidget->InitMissionTimer(First.M_TimerText, First.M_Time, Lifetimes);
 	}
-	else if (Settings->TimerWidgetClass && SurviveSeconds > 0.f)
+	else if (Settings->TimerWidgetClass && First.M_Time > 0.f)
 	{
 		// Skipped before the intro was over: the countdown widget was never made.
-		M_TimerWidget = SpawnMissionTimerWidget(Settings->TimerWidgetClass, Settings->SurviveTimerText,
-		                                        SurviveSeconds, FMissionTimerLifetimeSettings());
+		M_TimerWidget = SpawnMissionTimerWidget(Settings->TimerWidgetClass, First.M_TimerText, First.M_Time,
+		                                        Lifetimes);
 	}
 	bM_PrepareCountdownStarted = true;
 	OnPreparationOver();
@@ -696,10 +734,22 @@ void USovietCounterattackMission::OrderGroup(const TArray<TWeakObjectPtr<AActor>
 		Settings->AttackMoveSettings,
 		Centroid);
 
-	if (M_Phase == EPhase::Waves && Settings->bMarkAttackGroupsOnMiniMap)
+	// Groups ordered after the survive end (late trains, air batches) get a marker too when the remaining units are
+	// marked per group.
+	const bool bMarkGroup = Settings->bMarkAttackGroupsOnMiniMap
+		&& (M_Phase == EPhase::Waves || (M_Phase == EPhase::KillRemaining && GetMarksRemainingPerGroup()));
+	if (bMarkGroup)
 	{
 		const FName MarkerId = MakeGroupMarkerId(Spawn, WaveNumber, M_NextGroupId++);
-		TrackUnitGroupOnMiniMap(MarkerId, Actors, Route.Last());
+		if (Spawn == ESovietCounterattackSpawn::Train)
+		{
+			TrackUnitGroupOnMiniMapWithIcons(MarkerId, Actors, Route.Last(), Settings->Train.GroupHeadingIcon,
+			                                 Settings->Train.GroupBadgeIcon);
+		}
+		else
+		{
+			TrackUnitGroupOnMiniMap(MarkerId, Actors, Route.Last());
+		}
 		M_GroupMarkerIds.Add(MarkerId);
 	}
 }
@@ -1201,11 +1251,15 @@ void USovietCounterattackMission::Remaining_Start()
 {
 	UWorld* const World = GetWorld();
 	M_Phase = EPhase::KillRemaining;
-	for (const FName& MarkerId : M_GroupMarkerIds)
+	// Per group: the group markers stay (each goes with its group's last unit) and no unit gets its own icon.
+	if (not GetMarksRemainingPerGroup())
 	{
-		TrackUnitGroupOnMiniMap(MarkerId, {}, FVector::ZeroVector);
+		for (const FName& MarkerId : M_GroupMarkerIds)
+		{
+			TrackUnitGroupOnMiniMap(MarkerId, {}, FVector::ZeroVector);
+		}
+		M_GroupMarkerIds.Empty();
 	}
-	M_GroupMarkerIds.Empty();
 	for (const TWeakObjectPtr<AActor>& Unit : M_SpawnedUnits)
 	{
 		if (RTSFunctionLibrary::RTSIsValidWeak(Unit))
@@ -1221,6 +1275,21 @@ void USovietCounterattackMission::Remaining_Start()
 	Remaining_Poll();
 }
 
+bool USovietCounterattackMission::GetMarksRemainingPerGroup() const
+{
+	return IsValid(Settings) && Settings->bMarkRemainingPerGroup && Settings->bMarkAttackGroupsOnMiniMap;
+}
+
+int32 USovietCounterattackMission::GetRemainingUnitIconCount() const
+{
+	int32 Count = 0;
+	for (const FSovietCounterattackRemainingUnit& Remaining : M_RemainingUnits)
+	{
+		Count += Remaining.IconId.IsNone() ? 0 : 1;
+	}
+	return Count;
+}
+
 void USovietCounterattackMission::Remaining_AddUnit(AActor* Unit)
 {
 	if (not IsValid(Settings) || not RTSFunctionLibrary::RTSIsValid(Unit)
@@ -1233,8 +1302,10 @@ void USovietCounterattackMission::Remaining_AddUnit(AActor* Unit)
 	}
 	FSovietCounterattackRemainingUnit& Remaining = M_RemainingUnits.AddDefaulted_GetRef();
 	Remaining.Unit = Unit;
-	// The heavy wave's priority tank keeps its own marker; it still counts as remaining.
-	if (Unit == M_HeavyWave.PriorityTank.Get() && not M_HeavyWave.PriorityIconId.IsNone())
+	// The heavy wave's priority tank keeps its own marker; it still counts as remaining. Per group, the unit's group
+	// marker shows it (a unit still waiting for its order gets the marker with that order).
+	if ((Unit == M_HeavyWave.PriorityTank.Get() && not M_HeavyWave.PriorityIconId.IsNone())
+		|| GetMarksRemainingPerGroup())
 	{
 		return;
 	}

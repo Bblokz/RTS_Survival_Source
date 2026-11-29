@@ -10,6 +10,14 @@
 
 void UMissionBase::TrackUnitGroupOnMiniMap(const FName GroupId, const TArray<AActor*>& Units, const FVector HeadingTarget)
 {
+	TrackUnitGroupOnMiniMapWithIcons(GroupId, Units, HeadingTarget, EMinimapIconType::IncomingWave,
+	                                 EMinimapIconType::IncomingWaveBadge);
+}
+
+void UMissionBase::TrackUnitGroupOnMiniMapWithIcons(const FName GroupId, const TArray<AActor*>& Units,
+                                                    const FVector HeadingTarget, const EMinimapIconType HeadingIcon,
+                                                    const EMinimapIconType BadgeIcon)
+{
 	UnitGroupMarkers_RemoveGroup(GroupId);
 	FMissionUnitGroupMarker Marker;
 	Marker.GroupId = GroupId;
@@ -27,7 +35,8 @@ void UMissionBase::TrackUnitGroupOnMiniMap(const FName GroupId, const TArray<AAc
 	{
 		Marker.HeadingAnchor = Marker.Location;
 		Marker.HeadingYaw = (HeadingTarget - Marker.Location).GetSafeNormal2D().Rotation().Yaw;
-		RTSUnitGroupMiniMapMarker::AddIcons(this, Marker.IconId, Marker.Location, Marker.HeadingYaw);
+		RTSUnitGroupMiniMapMarker::AddIcons(this, Marker.IconId, Marker.Location, Marker.HeadingYaw, HeadingIcon,
+		                                    BadgeIcon);
 	}
 	M_UnitGroupMarkers.Add(Marker);
 	UnitGroupMarkers_EnsureUpdateTimer();

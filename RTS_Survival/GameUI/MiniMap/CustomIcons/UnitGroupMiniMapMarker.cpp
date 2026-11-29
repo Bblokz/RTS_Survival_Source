@@ -45,7 +45,12 @@ void RTSUnitGroupMiniMapMarker::AddIcons(const UObject* WorldContext, const FNam
 	}
 	const FMinimapIconTextPayload NoText{};
 	const FVector DrawLocation = GetDrawLocation(FowManager, Location);
-	FowManager->AddCustomMiniMapIcon(IconId, HeadingIconType, DrawLocation, FRotator(0.f, HeadingYaw, 0.f), NoText);
+	// None draws no heading icon: the badge alone marks the group (moving and removing a missing icon is a no-op).
+	if (HeadingIconType != EMinimapIconType::None)
+	{
+		FowManager->AddCustomMiniMapIcon(IconId, HeadingIconType, DrawLocation, FRotator(0.f, HeadingYaw, 0.f),
+		                                 NoText);
+	}
 	if (BadgeIconType == EMinimapIconType::None)
 	{
 		return;

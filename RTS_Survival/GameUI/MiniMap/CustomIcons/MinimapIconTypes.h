@@ -17,6 +17,7 @@ enum class EMinimapIconType : uint8
 	EnemyBoss UMETA(DisplayName = "Enemy Boss"),
 	Warning UMETA(DisplayName = "Warning"),
 	Scavenge,
+	// Upright red roundel with a steam locomotive (side view); also the counterattack's rail assault group marker.
 	Train UMETA(DisplayName = "Train"),
 	// Survival waves: a chevron drawn pointing along +X that rotates with the wave's heading, and an upright badge.
 	IncomingWave UMETA(DisplayName = "Incoming Wave"),
@@ -42,6 +43,7 @@ inline bool Global_GetIsUprightMinimapIcon(const EMinimapIconType IconType)
 {
 	switch (IconType)
 	{
+	case EMinimapIconType::Train:
 	case EMinimapIconType::SupplyTruck:
 	case EMinimapIconType::SupplyFlag_DirectorOfShield:
 	case EMinimapIconType::SupplyFlag_DirectorOfForge:
