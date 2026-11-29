@@ -59,6 +59,9 @@ enum class EInfoTakeoverKind : uint8
 	// Oder-Warthe: how the listening posts' bearing wedges find the hidden command post, with a minimap clip; opened
 	// by the Show Direction Finding Takeover node.
 	DirectionFinding,
+	// How infantry capture abandoned buildings and vehicles (enter, progress bar, control), with a clip of a squad taking
+	// the abandoned Flak 88 bunker; opened by the Show Capturable Bunkers Takeover node.
+	CapturableBunkers,
 	// A captured paper document (title, typed intro, the sheet's lines and an optional stamp) whose text the caller
 	// gives; opened by the Show Document Takeover and Show Ore Manifest Takeover nodes.
 	Document

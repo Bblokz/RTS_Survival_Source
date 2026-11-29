@@ -20,6 +20,7 @@ class UW_RattleFeedTakeover;
 class UW_WespeBarrageTakeover;
 class UW_DigInTakeover;
 class UW_DirectionFindingTakeover;
+class UW_CapturableBunkersTakeover;
 class UW_WallBreachTakeover;
 class UW_AdrenalineShotTakeover;
 class UW_CapturingTrucksTakeover;
@@ -113,6 +114,10 @@ public:
 	// WBP_DirectionFindingTakeover: the Blueprint child that carries the style for the Direction Finding field manual.
 	UPROPERTY(EditAnywhere, Config, Category = "Tutorials")
 	TSoftClassPtr<UW_DirectionFindingTakeover> DirectionFindingTakeoverWidgetClass;
+
+	// WBP_CapturableBunkersTakeover: the Blueprint child that carries the style for the Capturable Bunkers field manual.
+	UPROPERTY(EditAnywhere, Config, Category = "Tutorials")
+	TSoftClassPtr<UW_CapturableBunkersTakeover> CapturableBunkersTakeoverWidgetClass;
 
 	// WBP_DocumentTakeover: the Blueprint child that carries the style for captured documents (the Ore manifest).
 	UPROPERTY(EditAnywhere, Config, Category = "Documents")

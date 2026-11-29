@@ -60,6 +60,9 @@ UInfoTakeoverSettings::UInfoTakeoverSettings()
 	DirectionFindingTakeoverWidgetClass = TSoftClassPtr<UW_DirectionFindingTakeover>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/DirectionFinding/WBP_DirectionFindingTakeover."
 		"WBP_DirectionFindingTakeover_C")));
+	CapturableBunkersTakeoverWidgetClass = TSoftClassPtr<UW_CapturableBunkersTakeover>(FSoftObjectPath(TEXT(
+		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/CapturableBunkers/WBP_CapturableBunkersTakeover."
+		"WBP_CapturableBunkersTakeover_C")));
 	DocumentTakeoverWidgetClass = TSoftClassPtr<UW_DocumentTakeover>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Document/WBP_DocumentTakeover.WBP_DocumentTakeover_C")));
 }

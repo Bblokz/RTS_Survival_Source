@@ -59,6 +59,7 @@ BLUEPRINTS = [TAKEOVERS + '/WBP_VehicleInfoTakeover', TAKEOVERS + '/WBP_CameraCo
               TAKEOVERS + '/RattleFeed/WBP_RattleFeedTakeover',
               TAKEOVERS + '/WallBreach/WBP_WallBreachTakeover',
               TAKEOVERS + '/CapturingTrucks/WBP_CapturingTrucksTakeover',
+              TAKEOVERS + '/CapturableBunkers/WBP_CapturableBunkersTakeover',
               TAKEOVERS + '/Document/WBP_DocumentTakeover']
 # The live asset names stay the same whichever option is applied; only the art behind them changes.
 TEXTURES = {'T_InfoTakeover_Plate': 'T_TKO_%s_Plate' % OPTION,

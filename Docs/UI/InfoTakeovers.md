@@ -725,6 +725,34 @@ Node `Show Direction Finding Takeover` (`UAsyncShowDirectionFindingTakeover`, ki
 in 8 x 12 cells. Each 1920 x 1080 frame's map square is centred in the 16:9 cell on the map's dark background.
 Capture (`-DirectionFindingClip`), atlas and asset steps: `Source/Tools/InfoTakeover/DirectionFinding/README.md`.
 
+## Capturable Bunkers takeover (field manual)
+
+Built 2026-11-29 at the owner's request for the abandoned Flak 88 bunker on Ger_Berlin
+(`BP_CaptureGerBunker_Flak88`, see `Units/GerFlak88Bunker.md`, "Abandoned bunker"). It covers every capture object,
+so it names no numbers.
+
+- **Page:** one page titled "Capturable Bunkers" under "INFANTRY - ABANDONED POSITIONS". Typed intro, the owner's
+  text: "Infantry can capture abandoned buildings and vehicles when they have the right amount of men in their squad."
+- **Left, the clip:** filmed in game with the UI (the capture bar is a screen-space widget): a player squad is
+  selected and ordered onto the abandoned bunker, the men needed walk to the nearest capture point and leave the
+  squad, the progress bar runs (sped up), and the manned bunker with its Flak 88 appears.
+- **Right, three sections, title and line, no red labels** (the owner's text; the first heading "Enter" was the
+  owner's pick, the other two are theirs):
+  - **Enter:** right click the building with the squad selected; the squad will enter it automatically.
+  - **Progress bar:** the capture takes some time and a bar shows how long remains before you can use the object.
+  - **Control:** the squad now controls the object and you no longer have access to it.
+- **The rules behind it:** `ASquadController::ExecuteCaptureCommand` refuses a squad with fewer living men than
+  `GetCaptureUnitAmountNeeded` (announcer line "not enough squad members"); on arrival exactly that many men leave the
+  squad (`RemoveCaptureUnitsFromSquad`, a scavenging death, so a bigger squad keeps the rest) and
+  `ACaptureActor::OnCaptureByPlayer` runs the timed progress bar for `CaptureDuration`. The Flak 88 bunker needs 4 men
+  for 25 s.
+
+Node `Show Capturable Bunkers Takeover` (`UAsyncShowCapturableBunkersTakeover`, kind `CapturableBunkers`), archive
+key `InfoTakeover.CapturableBunkers` (Game Mechanics, no picture). Assets `GameUI/InfoTakeover/CapturableBunkers/`
+(`WBP_CapturableBunkersTakeover`, a copy of `WBP_DigInTakeover`; `T_CapturableBunkers_ClipAtlas`). Capture
+(`-CapturableBunkerClip`), atlas, asset and check steps: `Source/Tools/InfoTakeover/CapturableBunkers/README.md`.
+Validation: `-CapturableBunkersTakeoverValidate` (grep `CAPTURABLE_BUNKERS_TAKEOVER`). Not wired into a mission yet.
+
 ## Document takeover (captured papers) and the Ore manifest
 
 Built 2026-11-23. A generic takeover for a document the player finds: the typed kind label, title and intro on the

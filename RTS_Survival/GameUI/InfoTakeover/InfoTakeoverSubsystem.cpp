@@ -27,6 +27,7 @@
 #include "W_WespeBarrageTakeover.h"
 #include "W_DigInTakeover.h"
 #include "W_DirectionFindingTakeover.h"
+#include "W_CapturableBunkersTakeover.h"
 #include "W_WallBreachTakeover.h"
 #include "W_AdrenalineShotTakeover.h"
 #include "W_VulturesAtTakeover.h"
@@ -50,6 +51,7 @@ namespace InfoTakeoverSubsystemPrivate
 	const FName WespeBarrageArchiveKey(TEXT("InfoTakeover.WespeBarrage"));
 	const FName DigInArchiveKey(TEXT("InfoTakeover.DigIn"));
 	const FName DirectionFindingArchiveKey(TEXT("InfoTakeover.DirectionFinding"));
+	const FName CapturableBunkersArchiveKey(TEXT("InfoTakeover.CapturableBunkers"));
 	const FName WallBreachArchiveKey(TEXT("InfoTakeover.WallBreach"));
 	const FName AdrenalineShotArchiveKey(TEXT("InfoTakeover.AdrenalineShot"));
 	const FName CapturingTrucksArchiveKey(TEXT("InfoTakeover.CapturingTrucks"));
@@ -242,6 +244,11 @@ int32 UInfoTakeoverSubsystem::QueueDirectionFindingTakeover()
 	return QueueWaitedTutorialTakeover(EInfoTakeoverKind::DirectionFinding);
 }
 
+int32 UInfoTakeoverSubsystem::QueueCapturableBunkersTakeover()
+{
+	return QueueWaitedTutorialTakeover(EInfoTakeoverKind::CapturableBunkers);
+}
+
 int32 UInfoTakeoverSubsystem::QueueWallBreachTakeover()
 {
 	return QueueWaitedTutorialTakeover(EInfoTakeoverKind::WallBreach);
@@ -393,6 +400,8 @@ UW_InfoTakeover* UInfoTakeoverSubsystem::CreateTakeoverWidget(const FQueuedInfoT
 		return CreateDigInTakeoverWidget();
 	case EInfoTakeoverKind::DirectionFinding:
 		return CreateDirectionFindingTakeoverWidget();
+	case EInfoTakeoverKind::CapturableBunkers:
+		return CreateCapturableBunkersTakeoverWidget();
 	case EInfoTakeoverKind::WallBreach:
 		return CreateWallBreachTakeoverWidget();
 	case EInfoTakeoverKind::AdrenalineShot:
@@ -694,6 +703,31 @@ UW_InfoTakeover* UInfoTakeoverSubsystem::CreateDirectionFindingTakeoverWidget() 
 	return DirectionFindingTakeover;
 }
 
+UW_InfoTakeover* UInfoTakeoverSubsystem::CreateCapturableBunkersTakeoverWidget() const
+{
+	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
+	if (not IsValid(PlayerController))
+	{
+		return nullptr;
+	}
+	TSubclassOf<UW_CapturableBunkersTakeover> WidgetClass =
+		UInfoTakeoverSettings::Get()->CapturableBunkersTakeoverWidgetClass.LoadSynchronous();
+	if (WidgetClass == nullptr)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Info takeover: WBP_CapturableBunkersTakeover could not be loaded; "
+			"showing the unstyled C++ widget."));
+		WidgetClass = UW_CapturableBunkersTakeover::StaticClass();
+	}
+	UW_CapturableBunkersTakeover* const CapturableBunkersTakeover = CreateWidget<UW_CapturableBunkersTakeover>(
+		PlayerController, WidgetClass);
+	if (not IsValid(CapturableBunkersTakeover))
+	{
+		return nullptr;
+	}
+	CapturableBunkersTakeover->SetupCapturableBunkers();
+	return CapturableBunkersTakeover;
+}
+
 UW_InfoTakeover* UInfoTakeoverSubsystem::CreateWallBreachTakeoverWidget() const
 {
 	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
@@ -867,6 +901,9 @@ void UInfoTakeoverSubsystem::AddToArchive(const FQueuedInfoTakeover& Takeover) c
 	case EInfoTakeoverKind::DirectionFinding:
 		ArchiveContent = MakeDirectionFindingArchiveContent();
 		break;
+	case EInfoTakeoverKind::CapturableBunkers:
+		ArchiveContent = MakeCapturableBunkersArchiveContent();
+		break;
 	case EInfoTakeoverKind::WallBreach:
 		ArchiveContent = MakeWallBreachArchiveContent();
 		break;
@@ -1025,6 +1062,19 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeDirectionFindingArchiveContent
 	ArchiveContent.Key = DirectionFindingArchiveKey;
 	ArchiveContent.Title = UW_DirectionFindingTakeover::GetDirectionFindingTitle();
 	ArchiveContent.Description = UW_DirectionFindingTakeover::GetDirectionFindingSummary();
+	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
+	ArchiveContent.bHasImage = false;
+	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
+	return ArchiveContent;
+}
+
+FArchiveCustomContent UInfoTakeoverSubsystem::MakeCapturableBunkersArchiveContent()
+{
+	using namespace InfoTakeoverSubsystemPrivate;
+	FArchiveCustomContent ArchiveContent;
+	ArchiveContent.Key = CapturableBunkersArchiveKey;
+	ArchiveContent.Title = UW_CapturableBunkersTakeover::GetCapturableBunkersTitle();
+	ArchiveContent.Description = UW_CapturableBunkersTakeover::GetCapturableBunkersSummary();
 	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
 	ArchiveContent.bHasImage = false;
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;

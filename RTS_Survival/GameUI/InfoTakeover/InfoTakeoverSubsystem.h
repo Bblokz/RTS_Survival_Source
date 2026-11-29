@@ -167,6 +167,13 @@ public:
 	int32 QueueDirectionFindingTakeover();
 
 	/**
+	 * @brief Queues the Capturable Bunkers field manual (a clip of a squad taking the abandoned Flak 88 bunker and how
+	 * infantry capture abandoned objects), waited on like the camera controls takeover.
+	 * @return The request id that OnTakeoverRequestFinished reports exactly once; field manuals show even while unit intel is off.
+	 */
+	int32 QueueCapturableBunkersTakeover();
+
+	/**
 	 * @brief Queues the Wall Breach field manual (a short clip and how medium and heavy tanks drive through Soviet
 	 * concrete walls), waited on like the camera controls takeover.
 	 * @return The request id that OnTakeoverRequestFinished reports exactly once; field manuals show even while unit intel is off.
@@ -271,6 +278,7 @@ private:
 	UW_InfoTakeover* CreateWespeBarrageTakeoverWidget() const;
 	UW_InfoTakeover* CreateDigInTakeoverWidget() const;
 	UW_InfoTakeover* CreateDirectionFindingTakeoverWidget() const;
+	UW_InfoTakeover* CreateCapturableBunkersTakeoverWidget() const;
 	UW_InfoTakeover* CreateWallBreachTakeoverWidget() const;
 	UW_InfoTakeover* CreateAdrenalineShotTakeoverWidget() const;
 	UW_InfoTakeover* CreateCapturingTrucksTakeoverWidget() const;
@@ -303,6 +311,7 @@ private:
 	static FArchiveCustomContent MakeWespeBarrageArchiveContent();
 	static FArchiveCustomContent MakeDigInArchiveContent();
 	static FArchiveCustomContent MakeDirectionFindingArchiveContent();
+	static FArchiveCustomContent MakeCapturableBunkersArchiveContent();
 	static FArchiveCustomContent MakeWallBreachArchiveContent();
 	static FArchiveCustomContent MakeAdrenalineShotArchiveContent();
 	static FArchiveCustomContent MakeCapturingTrucksArchiveContent();
