@@ -301,6 +301,27 @@ private:
 		const FVector& WaypointLocation,
 		const FRotator& WaypointDirection);
 	// A formation waits for every unit at each waypoint; when that takes long, logs which units it waits on (throttled).
+	/**
+	 * @brief Opt-in (AttackMoveSettings.MaxStragglerWaitSeconds): after that long at a waypoint with at least half
+	 * the formation there, the missing units that are not fighting leave the formation so the rest go on.
+	 * @param Formation The waiting attack-move formation.
+	 * @return True when units were dropped.
+	 */
+	bool TryDropAttackMoveStragglers(FFormationData& Formation);
+
+	// Stragglers dropped by TryDropAttackMoveStragglers become their own attack-move group on the rest of the route;
+	// started after CheckFormations' loop.
+	void StartPendingStragglerGroups();
+
+	struct FPendingStragglerGroup
+	{
+		TArray<TWeakObjectPtr<AActor>> Units;
+		TArray<FVector> Waypoints;
+		FRotator FinalWaypointDirection = FRotator::ZeroRotator;
+		FAttackMoveWaveSettings AttackMoveSettings;
+	};
+	TArray<FPendingStragglerGroup> M_PendingStragglerGroups;
+
 	void LogAttackMoveFormationWaiting(FFormationData& Formation) const;
 	void HandleRandomPatrolWithAttackMoveFormation(FFormationData& Formation);
 	bool GetCanRandomPatrolGuardIterationExecute(

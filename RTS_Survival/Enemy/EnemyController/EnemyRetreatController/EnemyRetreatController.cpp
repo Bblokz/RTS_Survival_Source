@@ -17,6 +17,14 @@ namespace EnemyRetreatControllerConstants
 {
 	const float RetreatLocationTolerance = 450.f;
 	const float RetreatLocationToleranceSquared = RetreatLocationTolerance * RetreatLocationTolerance;
+	// An idle unit farther than this from its retreat location stopped on a partial path and is sent on again.
+	const float IdleShortOfRetreatDistance = 1500.f;
+	// Re-sends of an idle unit that brought it less than MinIdleProgress closer; after this many it counts as arrived
+	// (the old rule), so a unit that truly cannot get there does not keep the retreat open.
+	const int32 MaxIdleReissuesWithoutProgress = 4;
+	const float MinIdleProgress = 300.f;
+	// A unit this close to an intermediate leg point goes on to the next one.
+	const float LegReachedDistance = 900.f;
 	const float DebugTextZOffset = 250.f;
 	const float DebugTextDuration = 6.f;
 	const float CounterattackLocationZeroTolerance = 1.f;
@@ -393,9 +401,22 @@ void UEnemyRetreatController::ProcessRetreatElementsForCheck(
 			continue;
 		}
 
+		if (RetreatElement.GetIsOnLeg())
+		{
+			AdvanceRetreatLeg(Commands, RetreatElement, bUseReverseMove);
+			bAllUnitsReached = false;
+			continue;
+		}
+
 		bool bHasReachedRetreat = false;
 		if (Commands->GetIsUnitIdle())
 		{
+			if (GetShouldReissueIdleRetreat(Commands, RetreatElement, RetreatElement.RetreatLocation))
+			{
+				TryReissueRetreatOrder(Commands, RetreatElement.RetreatLocation, bUseReverseMove);
+				bAllUnitsReached = false;
+				continue;
+			}
 			bHasReachedRetreat = true;
 		}
 		else if (GetHasReachedRetreatLocation(Commands, RetreatElement.RetreatLocation))
@@ -435,6 +456,54 @@ void UEnemyRetreatController::ProcessRetreatElementsForCheck(
 
 		bAllUnitsReached = bAllUnitsReached && bHasReachedRetreat;
 	}
+}
+
+void UEnemyRetreatController::AdvanceRetreatLeg(ICommands* Commands, FRetreatElement& RetreatElement,
+                                                const bool bUseReverseMove) const
+{
+	using namespace EnemyRetreatControllerConstants;
+	const float DistanceToLeg = FVector::Dist2D(Commands->GetOwnerLocation(), RetreatElement.GetCurrentTarget());
+	const bool bReachedLeg = DistanceToLeg <= LegReachedDistance;
+	// Idle short of the leg with no more progress: skip the leg rather than stand there.
+	const bool bGaveUpOnLeg = not bReachedLeg && Commands->GetIsUnitIdle()
+		&& not GetShouldReissueIdleRetreat(Commands, RetreatElement, RetreatElement.GetCurrentTarget());
+	if (bReachedLeg || bGaveUpOnLeg)
+	{
+		RetreatElement.NextLegIndex++;
+		RetreatElement.IdleReissueCount = 0;
+		RetreatElement.ClosestIdleDistance = TNumericLimits<float>::Max();
+		TryReissueRetreatOrder(Commands, RetreatElement.GetCurrentTarget(), bUseReverseMove);
+		return;
+	}
+	if (Commands->GetIsUnitIdle())
+	{
+		TryReissueRetreatOrder(Commands, RetreatElement.GetCurrentTarget(), bUseReverseMove);
+	}
+}
+
+bool UEnemyRetreatController::GetShouldReissueIdleRetreat(const ICommands* Commands,
+                                                           FRetreatElement& RetreatElement,
+                                                           const FVector& Target) const
+{
+	using namespace EnemyRetreatControllerConstants;
+	if (not Commands)
+	{
+		return false;
+	}
+	const float Distance = FVector::Dist2D(Commands->GetOwnerLocation(), Target);
+	if (Distance <= IdleShortOfRetreatDistance)
+	{
+		return false;
+	}
+	if (Distance < RetreatElement.ClosestIdleDistance - MinIdleProgress)
+	{
+		// Got closer since the last stop: the partial paths still lead there.
+		RetreatElement.ClosestIdleDistance = Distance;
+		RetreatElement.IdleReissueCount = 0;
+		return true;
+	}
+	RetreatElement.IdleReissueCount++;
+	return RetreatElement.IdleReissueCount <= MaxIdleReissuesWithoutProgress;
 }
 
 bool UEnemyRetreatController::TryReissueRetreatOrder(

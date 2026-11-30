@@ -824,6 +824,7 @@ void UEnemyFormationController::CheckFormations()
 
 		HandleFormationIdleUnits(*Formation, WayLoc, WayDir);
 	}
+	StartPendingStragglerGroups();
 }
 
 void UEnemyFormationController::UpdateFormationUnitMovementProgress(
@@ -1172,7 +1173,10 @@ void UEnemyFormationController::HandleAttackMoveFormation(
 	if (not GetDoAllFormationUnitsReachedWaypoint(Formation))
 	{
 		LogAttackMoveFormationWaiting(Formation);
-		return;
+		if (not TryDropAttackMoveStragglers(Formation) || not GetDoAllFormationUnitsReachedWaypoint(Formation))
+		{
+			return;
+		}
 	}
 
 	UWorld* World = GetWorld();
@@ -2404,10 +2408,138 @@ bool UEnemyFormationController::GetUnitInFormation(
 }
 
 
+bool UEnemyFormationController::TryDropAttackMoveStragglers(FFormationData& Formation)
+{
+	const float MaxWaitSeconds = Formation.AttackMoveSettings.MaxStragglerWaitSeconds;
+	const UWorld* World = GetWorld();
+	if (MaxWaitSeconds <= 0.f || not IsValid(World))
+	{
+		return false;
+	}
+	const float NowSeconds = World->GetTimeSeconds();
+	int32 ReachedCount = 0;
+	for (const FFormationUnitData& UnitData : Formation.FormationUnits)
+	{
+		ReachedCount += UnitData.bHasReachedNextDestination ? 1 : 0;
+	}
+	// The wait only counts once most of the group stands at the waypoint; the drive there is not waiting.
+	const bool bMostArrived = ReachedCount * 2 >= Formation.FormationUnits.Num();
+	if (not bMostArrived)
+	{
+		Formation.M_WaypointWaitStartSeconds = -1.f;
+		return false;
+	}
+	if (Formation.M_WaypointWaitStartSeconds < 0.f)
+	{
+		Formation.M_WaypointWaitStartSeconds = NowSeconds;
+		return false;
+	}
+	if (NowSeconds - Formation.M_WaypointWaitStartSeconds < MaxWaitSeconds)
+	{
+		return false;
+	}
+	TArray<AActor*> DroppedUnits;
+	// Backwards: stragglers are removed while iterating.
+	for (int32 Index = Formation.FormationUnits.Num() - 1; Index >= 0; --Index)
+	{
+		FFormationUnitData& UnitData = Formation.FormationUnits[Index];
+		if (UnitData.bHasReachedNextDestination || GetIsFormationUnitInCombat(UnitData))
+		{
+			continue;
+		}
+		AActor* UnitActor = UnitData.IsValidFormationUnit() ? UnitData.Unit->GetOwnerActor() : nullptr;
+		UnbindFormationUnitMovementCallback(UnitData);
+		Formation.FormationUnits.RemoveAt(Index);
+		if (IsValid(UnitActor))
+		{
+			DroppedUnits.Add(UnitActor);
+		}
+	}
+	if (DroppedUnits.IsEmpty())
+	{
+		return false;
+	}
+	FString Names;
+	for (const AActor* Unit : DroppedUnits)
+	{
+		Names += TEXT(" ") + Unit->GetName();
+	}
+	UE_LOG(LogTemp, Warning, TEXT("RTS_FORMATION_DROP formation %d at waypoint %d/%d went on without%s after %.0f s"),
+	       Formation.FormationID, Formation.CurrentWaypointIndex + 1, Formation.FormationWaypoints.Num(), *Names,
+	       NowSeconds - Formation.M_WaypointWaitStartSeconds);
+	// The stragglers follow as their own group on the rest of the route (slow ones catch up, a stuck one only holds
+	// itself). Started after CheckFormations' loop: adding a formation now would move the one being handled.
+	FPendingStragglerGroup& Group = M_PendingStragglerGroups.AddDefaulted_GetRef();
+	for (AActor* Unit : DroppedUnits)
+	{
+		Group.Units.Add(Unit);
+	}
+	for (int32 Index = Formation.CurrentWaypointIndex; Index < Formation.FormationWaypoints.Num(); ++Index)
+	{
+		Group.Waypoints.Add(Formation.FormationWaypoints[Index]);
+	}
+	Group.FinalWaypointDirection = Formation.FormationWaypointDirections.IsEmpty()
+		                               ? FRotator::ZeroRotator
+		                               : Formation.FormationWaypointDirections.Last();
+	Group.AttackMoveSettings = Formation.AttackMoveSettings;
+	Group.AttackMoveSettings.MaxStragglerWaitSeconds = 0.f;
+	return true;
+}
+
+void UEnemyFormationController::StartPendingStragglerGroups()
+{
+	if (M_PendingStragglerGroups.IsEmpty())
+	{
+		return;
+	}
+	// Moved out first: starting a formation never adds groups, but the list must not change while it is read.
+	TArray<FPendingStragglerGroup> Groups = MoveTemp(M_PendingStragglerGroups);
+	M_PendingStragglerGroups.Reset();
+	for (const FPendingStragglerGroup& Group : Groups)
+	{
+		TArray<ASquadController*> SquadControllers;
+		TArray<ATankMaster*> TankMasters;
+		FVector LocationSum = FVector::ZeroVector;
+		int32 UnitCount = 0;
+		for (const TWeakObjectPtr<AActor>& WeakUnit : Group.Units)
+		{
+			AActor* Unit = WeakUnit.Get();
+			if (not RTSFunctionLibrary::RTSIsValid(Unit))
+			{
+				continue;
+			}
+			if (ASquadController* SquadController = Cast<ASquadController>(Unit))
+			{
+				SquadControllers.Add(SquadController);
+			}
+			else if (ATankMaster* TankMaster = Cast<ATankMaster>(Unit))
+			{
+				TankMasters.Add(TankMaster);
+			}
+			else
+			{
+				continue;
+			}
+			LocationSum += Unit->GetActorLocation();
+			++UnitCount;
+		}
+		if (UnitCount == 0 || Group.Waypoints.IsEmpty())
+		{
+			continue;
+		}
+		constexpr int32 StragglerFormationWidth = 3;
+		constexpr float StragglerFormationOffsetMlt = 1.f;
+		MoveAttackMoveFormationToLocation(SquadControllers, TankMasters, Group.Waypoints, Group.FinalWaypointDirection,
+		                                  StragglerFormationWidth, StragglerFormationOffsetMlt,
+		                                  Group.AttackMoveSettings, LocationSum / UnitCount);
+	}
+}
+
 void UEnemyFormationController::OnCompleteFormationReached(FFormationData* Formation)
 {
 	Formation->CurrentWaypointIndex++;
 	Formation->M_NextWaypointWaitLogTimeSeconds = -1.f;
+	Formation->M_WaypointWaitStartSeconds = -1.f;
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 	ShippingTest_RecordFormationWaypointAdvance(*Formation);
 #endif

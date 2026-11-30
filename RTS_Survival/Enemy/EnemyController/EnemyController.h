@@ -439,6 +439,26 @@ public:
 		const float CombatSecondsBeforeReturn,
 		const float CombatCheckDelaySeconds = 0.f);
 
+	/**
+	 * @brief Turns units of this enemy (patrols, garrisons, landed drops) into one attack-move group on a far target:
+	 * they leave any formation and the AI's idle pool, then attack-move along a legged route (FEnemyAttackRoute) so no
+	 * single move outruns the navmesh search limit. They do not return; at the target they join direct control.
+	 * @param Units Squad controllers and vehicles of this enemy; dead ones are skipped.
+	 * @param TargetLocation Where the group goes (the player HQ).
+	 * @param AttackMoveSettings How the group helps its units in combat on the way.
+	 * @param MaxFormationWidth Most units side by side.
+	 * @param FormationOffsetMlt Spacing multiplier of the formation.
+	 * @param LeadInWaypoints Fixed points walked first (the way out of a cramped base); the legs start at the last.
+	 * @return Units sent; 0 when none was alive.
+	 */
+	int32 SendUnitsToAttackLocation(
+		const TArray<AActor*>& Units,
+		const FVector& TargetLocation,
+		const FAttackMoveWaveSettings& AttackMoveSettings,
+		const int32 MaxFormationWidth = 3,
+		const float FormationOffsetMlt = 1.f,
+		const TArray<FVector>& LeadInWaypoints = TArray<FVector>());
+
 	// ------------------------------------------------------------
 	// Enemy Resources Management
 	// ------------------------------------------------------------

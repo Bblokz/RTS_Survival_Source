@@ -13,6 +13,7 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyBaseTrenchComponent/EnemyBaseTrenchComponent.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyRetreatController/EnemyRetreatData.h"
 #include "RTS_Survival/Enemy/EnemyWaves/AttackWave.h"
+#include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
 #include "RTS_Survival/Enemy/EnemyWaves/EnemyWaveController.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
@@ -787,18 +788,28 @@ bool AEnemyController::RetreatUnitToRallyPoint(AActor* UnitActor, const FVector&
 	bool bWasProjected = false;
 	const FVector ProjectedRally = RTSFunctionLibrary::GetLocationProjected(this, RallyLocation, true, bWasProjected);
 	const FVector RetreatLocation = bWasProjected ? ProjectedRally : RallyLocation;
-	const bool bIsSquad = Commands->GetIsSquadUnit();
-	const ECommandQueueError CommandError = bIsSquad
-		                                        ? Commands->RetreatToLocation(RetreatLocation, true)
-		                                        : Commands->ReverseUnitToLocation(RetreatLocation, true);
-	if (CommandError != ECommandQueueError::NoError)
-	{
-		return false;
-	}
 
 	FRetreatElement RetreatElement;
 	RetreatElement.Unit = TWeakInterfacePtr<ICommands>(Commands);
 	RetreatElement.RetreatLocation = RetreatLocation;
+	// A run across the map would need a path past the navmesh search limit and fail: go in legs; the last point of
+	// the legged route is the retreat location itself.
+	constexpr float NoStagingBeforeRally = 0.f;
+	TArray<FVector> Route = FEnemyAttackRoute::BuildLeggedRoute(this, UnitActor->GetActorLocation(), RetreatLocation,
+	                                                            EnemyAttackRouteConstants::DefaultMaxLegLength,
+	                                                            NoStagingBeforeRally);
+	Route.Pop();
+	RetreatElement.RouteLegs = Route;
+
+	const bool bIsSquad = Commands->GetIsSquadUnit();
+	const FVector FirstTarget = RetreatElement.GetCurrentTarget();
+	const ECommandQueueError CommandError = bIsSquad
+		                                        ? Commands->RetreatToLocation(FirstTarget, true)
+		                                        : Commands->ReverseUnitToLocation(FirstTarget, true);
+	if (CommandError != ECommandQueueError::NoError)
+	{
+		return false;
+	}
 	const TArray<FRetreatElement> SquadElements = bIsSquad ? TArray<FRetreatElement>{RetreatElement} : TArray<FRetreatElement>{};
 	const TArray<FRetreatElement> ReverseElements = bIsSquad ? TArray<FRetreatElement>{} : TArray<FRetreatElement>{RetreatElement};
 	// RemoveUnits: the unit disappears at the rally point; the counterattack timers are never used.
@@ -827,6 +838,63 @@ int32 AEnemyController::ConvergePatrolFormationsOnLocation(
 	return M_FormationController->ConvergePatrolFormationsOnLocation(Units, ConvergeLocation,
 	                                                                 CombatSecondsBeforeReturn,
 	                                                                 CombatCheckDelaySeconds);
+}
+
+int32 AEnemyController::SendUnitsToAttackLocation(
+	const TArray<AActor*>& Units,
+	const FVector& TargetLocation,
+	const FAttackMoveWaveSettings& AttackMoveSettings,
+	const int32 MaxFormationWidth,
+	const float FormationOffsetMlt,
+	const TArray<FVector>& LeadInWaypoints)
+{
+	if (not GetIsValidFormationController())
+	{
+		return 0;
+	}
+	TArray<ASquadController*> SquadControllers;
+	TArray<ATankMaster*> TankMasters;
+	TArray<AActor*> SentUnits;
+	FVector LocationSum = FVector::ZeroVector;
+	for (AActor* Unit : Units)
+	{
+		if (not RTSFunctionLibrary::RTSIsValid(Unit))
+		{
+			continue;
+		}
+		if (ASquadController* SquadController = Cast<ASquadController>(Unit))
+		{
+			SquadControllers.Add(SquadController);
+		}
+		else if (ATankMaster* TankMaster = Cast<ATankMaster>(Unit))
+		{
+			TankMasters.Add(TankMaster);
+		}
+		else
+		{
+			continue;
+		}
+		SentUnits.Add(Unit);
+		LocationSum += Unit->GetActorLocation();
+	}
+	if (SentUnits.IsEmpty())
+	{
+		return 0;
+	}
+	// Out of their patrol formation and the idle pool, so neither orders them back.
+	M_FormationController->RemoveUnitsFromAnyFormation(SquadControllers, TankMasters);
+	if (UEnemyDirectControlComponent* DirectControl = GetEnemyDirectControlComponent())
+	{
+		DirectControl->DeregisterDirectControlUnits(SentUnits);
+	}
+	const FVector GroupLocation = LocationSum / SentUnits.Num();
+	TArray<FVector> Waypoints = LeadInWaypoints;
+	const FVector LegStart = LeadInWaypoints.IsEmpty() ? GroupLocation : LeadInWaypoints.Last();
+	Waypoints.Append(FEnemyAttackRoute::BuildLeggedRoute(this, LegStart, TargetLocation));
+	M_FormationController->MoveAttackMoveFormationToLocation(
+		SquadControllers, TankMasters, Waypoints, FRotator::ZeroRotator, MaxFormationWidth, FormationOffsetMlt,
+		AttackMoveSettings, GroupLocation);
+	return SentUnits.Num();
 }
 
 void AEnemyController::AddToWaveSupply(const int32 AddSupply)
