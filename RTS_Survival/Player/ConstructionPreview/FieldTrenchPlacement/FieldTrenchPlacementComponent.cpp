@@ -4,7 +4,11 @@
 
 #include "Algo/Reverse.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorSubsystem.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -28,6 +32,12 @@ namespace FieldTrenchPlacementPrivate
 	constexpr float MinimumShortTrenchAimCm = 25.0f;
 	// From the camera's forward to screen right.
 	constexpr float ScreenRightYawOffsetDegrees = 90.0f;
+	// The engine's sphere mesh is this wide at scale 1.
+	constexpr float MarkerMeshDiameter = 100.0f;
+	const FName PlacementOkayParameter(TEXT("PlacementOkay"));
+	const TCHAR* const DefaultAnchorMarkerMesh = TEXT("/Engine/BasicShapes/Sphere.Sphere");
+	const TCHAR* const DefaultAnchorMarkerMaterial =
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/MI_ConstructionPrev.MI_ConstructionPrev");
 
 	FVector2D GetYawDirection(const float YawDegrees)
 	{
@@ -42,6 +52,14 @@ UFieldTrenchPlacementComponent::UFieldTrenchPlacementComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	// The C++ class has the trench collision and the construction preview ghost; a Blueprint may be set instead.
 	TrenchClass = ARTSFieldTrench::StaticClass();
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> EngineSphere(
+		FieldTrenchPlacementPrivate::DefaultAnchorMarkerMesh);
+	if (EngineSphere.Succeeded())
+	{
+		AnchorMarkerMesh = EngineSphere.Object;
+	}
+	AnchorMarkerMaterial = TSoftObjectPtr<UMaterialInterface>(
+		FSoftObjectPath(FieldTrenchPlacementPrivate::DefaultAnchorMarkerMaterial));
 }
 
 void UFieldTrenchPlacementComponent::StartPlacement(
@@ -145,6 +163,18 @@ void UFieldTrenchPlacementComponent::TickComponent(
 		UpdateDrawing();
 	}
 	UpdatePlacementPanel(DeltaTime);
+}
+
+void UFieldTrenchPlacementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (IsValid(M_AnchorMarkerHost))
+	{
+		M_AnchorMarkerHost->Destroy();
+	}
+	M_AnchorMarkerHost = nullptr;
+	M_AnchorMarkerComponents.Reset();
+	M_ShownAnchorMarkers.Reset();
+	Super::EndPlay(EndPlayReason);
 }
 
 ACPPController* UFieldTrenchPlacementComponent::GetPlayerController() const
@@ -259,6 +289,7 @@ void UFieldTrenchPlacementComponent::UpdateHover()
 	M_StartHeight = StartLocation.Z;
 	M_ShortTrenchDirection = GetScreenRightDirection();
 	ShowPlan({FVector2D(StartLocation)}, M_StartAnchor, false);
+	UpdateAnchorMarkers(FVector2D(CursorGround));
 }
 
 void UFieldTrenchPlacementComponent::UpdateDrawing()
@@ -288,7 +319,9 @@ void UFieldTrenchPlacementComponent::UpdateDrawing()
 	// A trench is planned from its anchor out, so it fits the anchor exactly; joined at the end, it is planned
 	// from there back to the first click.
 	const bool bIsJoinedAtEnd = M_EndAnchor.IsSet();
+	const FVector2D MouseLocation = PlanPath.Last();
 	ShowPlan(MoveTemp(PlanPath), bIsJoinedAtEnd ? M_EndAnchor : M_StartAnchor, bIsJoinedAtEnd);
+	UpdateAnchorMarkers(MouseLocation);
 }
 
 void UFieldTrenchPlacementComponent::ShowPlan(
@@ -356,6 +389,9 @@ void UFieldTrenchPlacementComponent::StartPathOnAnchor(
 			InOutPlanPath.RemoveAt(PathIndex);
 		}
 	}
+	// The drag by the anchor is where the player hunted for the snap; followed as drawn, the trench folds back
+	// on itself there. It comes out of the anchor in one curve instead and meets the drag further on.
+	FieldTrenchLayout::LeadPathOutOfPort(InOutOptions.StartPort.GetValue(), AnchorReleaseRadius, InOutPlanPath);
 }
 
 void UFieldTrenchPlacementComponent::ExtendToMinimumShownLength(
@@ -440,6 +476,173 @@ bool UFieldTrenchPlacementComponent::GetIsAnchorFree(const FFieldTrenchAnchorHan
 	return IsValid(AnchorComponent) && AnchorComponent->GetIsAnchorFree(Anchor.AnchorIndex);
 }
 
+void UFieldTrenchPlacementComponent::UpdateAnchorMarkers(const FVector2D& MouseLocation)
+{
+	using namespace FieldTrenchPlacementPrivate;
+	TArray<FFieldTrenchAnchorMarker> Markers;
+	if (GetIsAnchorFree(M_LastPlanAnchor))
+	{
+		Markers.Add(MakeAnchorMarker(M_LastPlanAnchor, true));
+	}
+	const bool bIsStartedOnAnchor = GetIsDrawing() && M_StartAnchor.IsSet();
+	const UWorld* World = GetWorld();
+	const UFieldTrenchAnchorSubsystem* AnchorSubsystem = IsValid(World)
+		? World->GetSubsystem<UFieldTrenchAnchorSubsystem>()
+		: nullptr;
+	if (bIsStartedOnAnchor || not IsValid(AnchorSubsystem))
+	{
+		ShowAnchorMarkers(Markers);
+		return;
+	}
+	TArray<FFieldTrenchAnchorHandle> FreeAnchors;
+	AnchorSubsystem->GetFreeAnchorsOfPlayer(PlayerOwnedTeam, FreeAnchors);
+	for (const FFieldTrenchAnchorHandle& Anchor : FreeAnchors)
+	{
+		const bool bIsNearMouse = FVector2D::Distance(Anchor.Get()->GetAnchorPort(Anchor.AnchorIndex).Location,
+		                                              MouseLocation) <= AnchorMarkerShowRadius;
+		if (bIsNearMouse && not(Anchor == M_LastPlanAnchor))
+		{
+			Markers.Add(MakeAnchorMarker(Anchor, false));
+		}
+	}
+	ShowAnchorMarkers(Markers);
+}
+
+FFieldTrenchAnchorMarker UFieldTrenchPlacementComponent::MakeAnchorMarker(
+	const FFieldTrenchAnchorHandle& Anchor,
+	const bool bIsJoined) const
+{
+	FFieldTrenchAnchorMarker Marker;
+	Marker.Location = GetAnchorOrFallbackLocation(Anchor, FVector::ZeroVector) + FVector(0.0f, 0.0f, AnchorMarkerHeight);
+	Marker.bIsJoined = bIsJoined;
+	return Marker;
+}
+
+void UFieldTrenchPlacementComponent::ShowAnchorMarkers(const TArray<FFieldTrenchAnchorMarker>& Markers)
+{
+	using namespace FieldTrenchPlacementPrivate;
+	if (Markers == M_ShownAnchorMarkers)
+	{
+		return;
+	}
+	M_ShownAnchorMarkers = Markers;
+	for (int32 MarkerIndex = 0; MarkerIndex < Markers.Num(); ++MarkerIndex)
+	{
+		UStaticMeshComponent* MarkerComponent = GetOrCreateAnchorMarkerComponent(MarkerIndex);
+		if (not IsValid(MarkerComponent))
+		{
+			return;
+		}
+		const FFieldTrenchAnchorMarker& Marker = Markers[MarkerIndex];
+		const float Diameter = Marker.bIsJoined ? JoinedAnchorMarkerDiameter : AnchorMarkerDiameter;
+		MarkerComponent->SetWorldLocationAndRotation(Marker.Location, FRotator::ZeroRotator);
+		MarkerComponent->SetWorldScale3D(FVector(Diameter / MarkerMeshDiameter));
+		MarkerComponent->SetVisibility(true);
+	}
+	for (int32 MarkerIndex = Markers.Num(); MarkerIndex < M_AnchorMarkerComponents.Num(); ++MarkerIndex)
+	{
+		if (UStaticMeshComponent* UnusedComponent = M_AnchorMarkerComponents[MarkerIndex]; IsValid(UnusedComponent))
+		{
+			UnusedComponent->SetVisibility(false);
+		}
+	}
+}
+
+void UFieldTrenchPlacementComponent::HideAnchorMarkers()
+{
+	ShowAnchorMarkers({});
+}
+
+UStaticMeshComponent* UFieldTrenchPlacementComponent::GetOrCreateAnchorMarkerComponent(const int32 MarkerIndex)
+{
+	if (M_AnchorMarkerComponents.IsValidIndex(MarkerIndex) && IsValid(M_AnchorMarkerComponents[MarkerIndex]))
+	{
+		return M_AnchorMarkerComponents[MarkerIndex];
+	}
+	if (not IsValid(AnchorMarkerMesh) || not EnsureAnchorMarkerHost())
+	{
+		return nullptr;
+	}
+	UStaticMeshComponent* MarkerComponent = NewObject<UStaticMeshComponent>(M_AnchorMarkerHost);
+	MarkerComponent->SetMobility(EComponentMobility::Movable);
+	MarkerComponent->SetStaticMesh(AnchorMarkerMesh);
+	MarkerComponent->SetMaterial(0, GetAnchorMarkerMaterial());
+	// Only seen: nothing traces, overlaps, steers round or is shaded by the sphere.
+	MarkerComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	MarkerComponent->SetGenerateOverlapEvents(false);
+	MarkerComponent->SetCanEverAffectNavigation(false);
+	MarkerComponent->SetCastShadow(false);
+	MarkerComponent->SetupAttachment(M_AnchorMarkerHost->GetRootComponent());
+	MarkerComponent->RegisterComponent();
+	if (M_AnchorMarkerComponents.IsValidIndex(MarkerIndex))
+	{
+		M_AnchorMarkerComponents[MarkerIndex] = MarkerComponent;
+	}
+	else
+	{
+		M_AnchorMarkerComponents.Add(MarkerComponent);
+	}
+	return MarkerComponent;
+}
+
+bool UFieldTrenchPlacementComponent::EnsureAnchorMarkerHost()
+{
+	if (IsValid(M_AnchorMarkerHost))
+	{
+		return true;
+	}
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return false;
+	}
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	SpawnParameters.ObjectFlags |= RF_Transient;
+	M_AnchorMarkerHost = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, SpawnParameters);
+	if (not IsValid(M_AnchorMarkerHost))
+	{
+		return false;
+	}
+	USceneComponent* HostRoot = NewObject<USceneComponent>(M_AnchorMarkerHost);
+	HostRoot->SetMobility(EComponentMobility::Movable);
+	M_AnchorMarkerHost->SetRootComponent(HostRoot);
+	HostRoot->RegisterComponent();
+	return true;
+}
+
+UMaterialInterface* UFieldTrenchPlacementComponent::GetAnchorMarkerMaterial()
+{
+	using namespace FieldTrenchPlacementPrivate;
+	if (IsValid(M_AnchorMarkerMaterial))
+	{
+		return M_AnchorMarkerMaterial;
+	}
+	UMaterialInterface* BaseMaterial = AnchorMarkerMaterial.LoadSynchronous();
+	if (not IsValid(BaseMaterial))
+	{
+		return nullptr;
+	}
+	M_AnchorMarkerMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+	M_AnchorMarkerMaterial->SetScalarParameterValue(PlacementOkayParameter, 1.0f);
+	return M_AnchorMarkerMaterial;
+}
+
+#if RTS_WITH_MAP_TESTS
+int32 UFieldTrenchPlacementComponent::MapTest_GetVisibleAnchorMarkerCount() const
+{
+	int32 VisibleCount = 0;
+	for (const UStaticMeshComponent* MarkerComponent : M_AnchorMarkerComponents)
+	{
+		if (IsValid(MarkerComponent) && MarkerComponent->IsVisible())
+		{
+			++VisibleCount;
+		}
+	}
+	return VisibleCount;
+}
+#endif
+
 TArray<FFieldTrenchPiecePlacement> UFieldTrenchPlacementComponent::PlanBuildableTrench(
 	const TArray<FVector2D>& DragPath,
 	const FFieldTrenchPlanOptions& Options)
@@ -510,6 +713,7 @@ void UFieldTrenchPlacementComponent::ResetPlacement()
 	const bool bWasPlacing = M_Phase != EFieldTrenchPlacementPhase::Idle;
 	M_Phase = EFieldTrenchPlacementPhase::Idle;
 	SetComponentTickEnabled(false);
+	HideAnchorMarkers();
 	// Only the trench's own panel: an idle reset must not hide the panel of a building preview that is showing.
 	if (bWasPlacing)
 	{

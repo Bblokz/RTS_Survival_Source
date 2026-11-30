@@ -114,9 +114,11 @@ private:
 	void DispatchGroups();
 	EGroupKind PickNextGroupKind();
 	bool SendPatrol(const TArray<AActor*>& Units);
-	bool SendAttack(const TArray<AActor*>& Units);
-	// Straight-line legs from the group to the target, projected onto the navmesh, ending on the target.
-	TArray<FVector> BuildAttackWaypoints(const FVector& From, const FVector& To) const;
+	// bFromTheBase: the group walks the data's AttackLeadInPoints out of the base first.
+	bool SendAttack(const TArray<AActor*>& Units, const bool bFromTheBase);
+	// The alarm with bPatrolsAttackAfterAlarm: every living patrol leaves its route and attacks the player base.
+	void SendPatrolsToAttack();
+	bool GetDoPatrolsAttackAfterAlarm() const;
 	void ClaimUnits(const TArray<AActor*>& Units) const;
 	static void SplitUnits(const TArray<AActor*>& Units, TArray<ASquadController*>& OutSquads,
 	                       TArray<ATankMaster*>& OutTanks, FVector& OutAverageLocation);

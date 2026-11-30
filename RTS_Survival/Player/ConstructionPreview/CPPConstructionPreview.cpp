@@ -22,7 +22,31 @@
 #include "RTS_Survival/Player/Camera/CameraPawn.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
+#include "UObject/ConstructorHelpers.h"
 FName ACPPConstructionPreview::PreviewMeshComponentName(TEXT("PreviewMesh"));
+
+namespace ConstructionPreviewFrontArrow
+{
+	// Engine basic shapes: 100 units across, so a scale of 1 is one metre.
+	const TCHAR* const ShaftMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
+	const TCHAR* const HeadMeshPath = TEXT("/Engine/BasicShapes/Cone.Cone");
+	constexpr float BasicShapeSize = 100.f;
+
+	constexpr float ShaftLength = 220.f;
+	constexpr float ShaftWidth = 50.f;
+	constexpr float HeadLength = 130.f;
+	constexpr float HeadWidth = 150.f;
+	// Thin, so from the top-down camera it reads as an arrow painted on the ground.
+	constexpr float Thickness = 12.f;
+	constexpr float TotalLength = ShaftLength + HeadLength;
+
+	// Open ground between the preview's front edge and the arrow's tail.
+	constexpr float GapPastFrontEdge = 60.f;
+	// Above the preview pivot (the ground under the cursor): a 5 degree slope rises ~40 cm over the arrow's reach.
+	constexpr float HeightAboveGround = 45.f;
+	// Pitch that turns the cone's +Z tip to the arrow's +X.
+	constexpr float HeadPitchToForward = -90.f;
+}
 
 
 ACPPConstructionPreview::ACPPConstructionPreview(const FObjectInitializer& ObjectInitializer)
@@ -70,6 +94,8 @@ ACPPConstructionPreview::ACPPConstructionPreview(const FObjectInitializer& Objec
 		                                             "PreviewMesh",
 		                                             "ACPPConstructionPreview::ACPPConstructionPreview");
 	}
+
+	CreateFrontArrowComponents();
 	// Initialize rotation degrees
 	RotationDegrees = 10.f;
 }
@@ -1146,6 +1172,7 @@ void ACPPConstructionPreview::InitPreviewAndStatWidgetForConstruction(
 	// This starts the tick function to check for valid placement.
 	M_ActivePreviewStatus = PreviewMode;
 	M_PlacementIssue = EConstructionPlacementIssue::None;
+	ShowFrontArrowForActivePreview();
 	RefreshRotateKeyTexts();
 	if (GetIsValidPlacementPanel())
 	{
@@ -1377,6 +1404,7 @@ void ACPPConstructionPreview::StopBuildingPreview(const bool bIsPlacedSuccessful
 {
 	DestroySocketWidgets();
 	SetGridOverlayEnabled(false);
+	HideFrontArrow();
 	M_NomadicPreviewAttachmentState.RemoveAttachmentRadius();
 	if (IsValid(PreviewMesh) && IsValid(M_PreviewStatsWidget))
 	{
@@ -1749,9 +1777,145 @@ void ACPPConstructionPreview::UpdatePlacementPanel(const float DeltaTime) const
 	// (a trench, a wire line) hides the shared panel. ShowPanel does nothing while it already shows.
 	M_PlacementPanel->ShowPanel();
 	M_PlacementPanel->SetContent(MakePlacementPanelContent());
-	// World bounds of the rotated preview; the panel docks beside their screen rectangle.
+	// World bounds of the rotated preview and its front arrow; the panel docks beside their screen rectangle.
+	M_PlacementPanel->UpdateDocking(GetPreviewBoundsWithFrontArrow(), DeltaTime);
+}
+
+FBox ACPPConstructionPreview::GetPreviewBoundsWithFrontArrow() const
+{
 	const bool bHasPreviewMesh = IsValid(PreviewMesh) && IsValid(PreviewMesh->GetStaticMesh());
-	M_PlacementPanel->UpdateDocking(bHasPreviewMesh ? PreviewMesh->Bounds.GetBox() : FBox(ForceInit), DeltaTime);
+	if (not bHasPreviewMesh)
+	{
+		return FBox(ForceInit);
+	}
+	FBox Bounds = PreviewMesh->Bounds.GetBox();
+	if (not IsValid(M_FrontArrowRoot) || not M_FrontArrowRoot->IsVisible())
+	{
+		return Bounds;
+	}
+	// The arrow runs from its root (the tail) along the preview's forward axis; hold its tail and tip.
+	const FVector ArrowTail = M_FrontArrowRoot->GetComponentLocation();
+	Bounds += ArrowTail;
+	Bounds += ArrowTail + M_FrontArrowRoot->GetForwardVector() * ConstructionPreviewFrontArrow::TotalLength;
+	return Bounds;
+}
+
+void ACPPConstructionPreview::CreateFrontArrowComponents()
+{
+	if (not IsValid(PreviewMesh))
+	{
+		return;
+	}
+	M_FrontArrowRoot = CreateDefaultSubobject<USceneComponent>(TEXT("FrontArrowRoot"));
+	M_FrontArrowShaft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FrontArrowShaft"));
+	M_FrontArrowHead = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FrontArrowHead"));
+	if (not IsValid(M_FrontArrowRoot) || not IsValid(M_FrontArrowShaft) || not IsValid(M_FrontArrowHead))
+	{
+		RTSFunctionLibrary::ReportNullErrorComponent(this, "FrontArrow",
+		                                             "ACPPConstructionPreview::CreateFrontArrowComponents");
+		return;
+	}
+	// Attached to the preview mesh so it turns with every rotate key press.
+	M_FrontArrowRoot->SetupAttachment(PreviewMesh);
+	M_FrontArrowRoot->SetVisibility(false, /*bPropagateToChildren=*/true);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ShaftMesh(ConstructionPreviewFrontArrow::ShaftMeshPath);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> HeadMesh(ConstructionPreviewFrontArrow::HeadMeshPath);
+	const TArray<TPair<UStaticMeshComponent*, UStaticMesh*>> ArrowShapes = {
+		{M_FrontArrowShaft.Get(), ShaftMesh.Object},
+		{M_FrontArrowHead.Get(), HeadMesh.Object}
+	};
+	for (const TPair<UStaticMeshComponent*, UStaticMesh*>& ArrowShape : ArrowShapes)
+	{
+		UStaticMeshComponent* const ShapeComponent = ArrowShape.Key;
+		ShapeComponent->SetupAttachment(M_FrontArrowRoot);
+		ShapeComponent->SetStaticMesh(ArrowShape.Value);
+		// Pure visual: never part of the placement overlap checks, navigation or shadows.
+		ShapeComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ShapeComponent->SetGenerateOverlapEvents(false);
+		ShapeComponent->SetCanEverAffectNavigation(false);
+		ShapeComponent->SetCastShadow(false);
+		ShapeComponent->SetVisibility(false);
+	}
+}
+
+bool ACPPConstructionPreview::GetIsValidFrontArrow() const
+{
+	if (IsValid(M_FrontArrowRoot) && IsValid(M_FrontArrowShaft) && IsValid(M_FrontArrowHead))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
+		this,
+		"M_FrontArrowRoot/Shaft/Head",
+		"GetIsValidFrontArrow",
+		this
+	);
+	return false;
+}
+
+bool ACPPConstructionPreview::GetDoesActivePreviewShowFrontArrow() const
+{
+	// Snapped expansions take their facing from the host building; the player cannot turn them.
+	return M_ActivePreviewStatus == EConstructionPreviewMode::Construct_BxpFree
+		|| M_ActivePreviewStatus == EConstructionPreviewMode::Construct_FieldDefense;
+}
+
+void ACPPConstructionPreview::ShowFrontArrowForActivePreview() const
+{
+	if (not GetIsValidFrontArrow())
+	{
+		return;
+	}
+	const UStaticMesh* const PreviewStaticMesh = IsValid(PreviewMesh) ? PreviewMesh->GetStaticMesh() : nullptr;
+	if (not GetDoesActivePreviewShowFrontArrow() || not IsValid(PreviewStaticMesh))
+	{
+		HideFrontArrow();
+		return;
+	}
+	// Mesh space: the preview pivot stands on the ground under the cursor, +X is the expansion's front.
+	const FBox LocalMeshBounds = PreviewStaticMesh->GetBoundingBox();
+	const FVector ArrowTailLocation(
+		LocalMeshBounds.Max.X + ConstructionPreviewFrontArrow::GapPastFrontEdge,
+		LocalMeshBounds.GetCenter().Y,
+		ConstructionPreviewFrontArrow::HeightAboveGround);
+	M_FrontArrowRoot->SetRelativeLocationAndRotation(ArrowTailLocation, FRotator::ZeroRotator);
+	LayOutFrontArrowShapes();
+	// The preview's own hologram material, so the arrow turns green or red with the expansion.
+	if (M_DynamicMaterialPool.IsValidIndex(0) && IsValid(M_DynamicMaterialPool[0]))
+	{
+		M_FrontArrowShaft->SetMaterial(0, M_DynamicMaterialPool[0]);
+		M_FrontArrowHead->SetMaterial(0, M_DynamicMaterialPool[0]);
+	}
+	M_FrontArrowRoot->SetVisibility(true, /*bPropagateToChildren=*/true);
+}
+
+void ACPPConstructionPreview::LayOutFrontArrowShapes() const
+{
+	using namespace ConstructionPreviewFrontArrow;
+	// The cube is centred on its pivot: its middle sits halfway along the shaft.
+	M_FrontArrowShaft->SetRelativeLocationAndRotation(FVector(ShaftLength * 0.5f, 0.f, 0.f), FRotator::ZeroRotator);
+	M_FrontArrowShaft->SetRelativeScale3D(
+		FVector(ShaftLength, ShaftWidth, Thickness) / BasicShapeSize);
+
+	// The cone points along its +Z; pitched so +Z becomes the arrow's +X, its local X becomes the (thin) height.
+	const float HeadLengthScale = HeadLength / BasicShapeSize;
+	M_FrontArrowHead->SetRelativeScale3D(FVector(Thickness, HeadWidth, HeadLength) / BasicShapeSize);
+	const UStaticMesh* const HeadMesh = M_FrontArrowHead->GetStaticMesh();
+	const float ConeBaseLocalZ = IsValid(HeadMesh) ? HeadMesh->GetBoundingBox().Min.Z : 0.f;
+	// Shift so the cone's base, wherever the mesh has its pivot, lands on the shaft's tip.
+	const float HeadOffsetX = ShaftLength - ConeBaseLocalZ * HeadLengthScale;
+	M_FrontArrowHead->SetRelativeLocationAndRotation(
+		FVector(HeadOffsetX, 0.f, 0.f), FRotator(HeadPitchToForward, 0.f, 0.f));
+}
+
+void ACPPConstructionPreview::HideFrontArrow() const
+{
+	if (not GetIsValidFrontArrow())
+	{
+		return;
+	}
+	M_FrontArrowRoot->SetVisibility(false, /*bPropagateToChildren=*/true);
 }
 
 FPlacementPanelContent ACPPConstructionPreview::MakePlacementPanelContent() const

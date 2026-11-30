@@ -14,8 +14,26 @@ class ACPPController;
 class ARTSFieldTrench;
 class URadiusComp;
 class UTrainerComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMesh;
+class UStaticMeshComponent;
 class UW_PlacementPanel;
 struct FPlacementPanelContent;
+
+/** @brief A sphere over a trench anchor the trench can join, shown while the player lays a trench out. */
+struct FFieldTrenchAnchorMarker
+{
+	// Where the sphere floats: above the anchor's port.
+	FVector Location = FVector::ZeroVector;
+	// The trench shown is joined to this anchor; its sphere is larger.
+	bool bIsJoined = false;
+
+	bool operator==(const FFieldTrenchAnchorMarker& Other) const
+	{
+		return Location.Equals(Other.Location) && bIsJoined == Other.bIsJoined;
+	}
+};
 
 UENUM()
 enum class EFieldTrenchPlacementPhase : uint8
@@ -37,7 +55,8 @@ enum class EFieldTrenchPlacementPhase : uint8
  * A trench joins the player's trench anchors (UFieldTrenchAnchorComponent), such as the sockets at the back of
  * a pit: a first click near a free anchor starts the trench on it, and while the start is free, moving the
  * mouse near one ends the trench there. A trench joins one anchor; it is always planned from the anchor out,
- * so the pieces fit the anchor exactly and its free end gets the cap.
+ * so the pieces fit the anchor exactly and its free end gets the cap. A small sphere floats over every anchor near
+ * the mouse that the trench can join, and a larger one over the anchor it is joined to.
  * Lives on the player controller, which routes the clicks of its field trench preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
@@ -81,11 +100,14 @@ public:
 	ARTSFieldTrench* MapTest_GetLastConfirmedTrench() const { return M_LastConfirmedTrench.Get(); }
 	ARTSFieldTrench* MapTest_GetPreviewTrench() const { return M_PreviewTrench.Get(); }
 	const FFieldTrenchAnchorHandle& MapTest_GetPlanAnchor() const { return M_LastPlanAnchor; }
+	const TArray<FFieldTrenchAnchorMarker>& MapTest_GetAnchorMarkers() const { return M_ShownAnchorMarkers; }
+	int32 MapTest_GetVisibleAnchorMarkerCount() const;
 #endif
 
 protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 	                           FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// The trench actor; a Blueprint child may change the ghost material, dig speed or collision of the pieces.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench")
@@ -104,7 +126,8 @@ protected:
 	float AnchorSnapRadius = 350.0f;
 
 	// A trench joined to an anchor at its end lets go of it once the mouse is this far from it; more than the
-	// snap radius, so the plan does not flip back and forth at its edge.
+	// snap radius, so the plan does not flip back and forth at its edge. The drag this near the anchor is also
+	// replaced by a curve out of it.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench", meta = (ClampMin = "0.0", Units = "cm"))
 	float AnchorReleaseRadius = 500.0f;
 
@@ -116,6 +139,31 @@ protected:
 	// The trench stops where a piece would have to lean further than this to lie on the ground.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench", meta = (ClampMin = "0.0", ClampMax = "45.0", Units = "deg"))
 	float MaximumSlope = 15.0f;
+
+	// Free anchors this close to the mouse show a sphere, so the player sees where a trench can join before the
+	// snap takes it. More than AnchorSnapRadius, so the sphere shows before the trench jumps to it.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (ClampMin = "0.0", Units = "cm"))
+	float AnchorMarkerShowRadius = 1500.0f;
+
+	// The sphere over an anchor; the engine's sphere is 100 cm across.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers")
+	TObjectPtr<UStaticMesh> AnchorMarkerMesh;
+
+	// Drawn on the sphere with its PlacementOkay parameter at 1, like the trench ghost.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers")
+	TSoftObjectPtr<UMaterialInterface> AnchorMarkerMaterial;
+
+	// How wide the sphere over an anchor the trench can join is.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (ClampMin = "1.0", Units = "cm"))
+	float AnchorMarkerDiameter = 40.0f;
+
+	// How wide the sphere over the anchor the trench is joined to is.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (ClampMin = "1.0", Units = "cm"))
+	float JoinedAnchorMarkerDiameter = 70.0f;
+
+	// How high over the anchor's port the sphere floats, so the ground and the pit's sandbags do not hide it.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (Units = "cm"))
+	float AnchorMarkerHeight = 80.0f;
 
 private:
 	TWeakObjectPtr<UTrainerComponent> M_Trainer;
@@ -146,6 +194,20 @@ private:
 	// last way the mouse went from the start, so the short trench does not flip when the mouse returns to it.
 	FVector2D M_ShortTrenchDirection = FVector2D(1.0f, 0.0f);
 	EFieldTrenchPlacementPhase M_Phase = EFieldTrenchPlacementPhase::Idle;
+
+	// Holds the anchor spheres; spawned with the first sphere and kept until the component ends.
+	UPROPERTY()
+	TObjectPtr<AActor> M_AnchorMarkerHost;
+
+	// One per sphere shown at once; spheres not needed are hidden, not removed.
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> M_AnchorMarkerComponents;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> M_AnchorMarkerMaterial;
+
+	// The spheres shown now; the components are only touched when these change.
+	TArray<FFieldTrenchAnchorMarker> M_ShownAnchorMarkers;
 
 #if RTS_WITH_MAP_TESTS
 	TOptional<FVector> M_MapTestCursorOverride;
@@ -184,7 +246,8 @@ private:
 
 	/**
 	 * @brief Starts the path on the anchor's port and drops points behind the anchor, where the mouse over its
-	 * owner would turn the trench back into it. Without an anchor the path is left as it is.
+	 * owner would turn the trench back into it, then leads it out of the anchor in one curve the bends can follow
+	 * (FieldTrenchLayout::LeadPathOutOfPort). Without an anchor the path is left as it is.
 	 */
 	void StartPathOnAnchor(TArray<FVector2D>& InOutPlanPath, FFieldTrenchPlanOptions& InOutOptions,
 	                       const FFieldTrenchAnchorHandle& PlanAnchor, const bool bIsJoinedAtEnd) const;
@@ -206,6 +269,21 @@ private:
 	FFieldTrenchAnchorHandle FindAnchorNear(const FVector2D& Location,
 	                                        const FFieldTrenchAnchorHandle& CurrentAnchor) const;
 	static bool GetIsAnchorFree(const FFieldTrenchAnchorHandle& Anchor);
+
+	/**
+	 * @brief Shows a sphere over the anchor the trench is joined to and over every free anchor near the mouse the
+	 * trench could still join; a trench started on an anchor joins no other, so only its own sphere shows then.
+	 * @param MouseLocation Where the mouse is on the ground.
+	 */
+	void UpdateAnchorMarkers(const FVector2D& MouseLocation);
+	FFieldTrenchAnchorMarker MakeAnchorMarker(const FFieldTrenchAnchorHandle& Anchor, const bool bIsJoined) const;
+	void ShowAnchorMarkers(const TArray<FFieldTrenchAnchorMarker>& Markers);
+	void HideAnchorMarkers();
+
+	/** @return The sphere component at this index, made when there is none yet; null when it cannot be made. */
+	UStaticMeshComponent* GetOrCreateAnchorMarkerComponent(const int32 MarkerIndex);
+	bool EnsureAnchorMarkerHost();
+	UMaterialInterface* GetAnchorMarkerMaterial();
 
 	/**
 	 * @brief Plans the trench along the path and shortens it until every piece lies where the player may build.

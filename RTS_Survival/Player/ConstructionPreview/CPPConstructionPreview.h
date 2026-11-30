@@ -407,6 +407,36 @@ private:
 	/** @brief Hides the socket marker the preview is snapped to; the expansion preview stands on that spot. */
 	void UpdateSocketMarkerVisibility() const;
 
+	// Flat arrow on the ground just past the preview's front (+X) edge, made of a shaft and a head under this root. It
+	// is attached to the preview mesh so it turns with the rotate keys and shows which way the expansion will face.
+	UPROPERTY()
+	TObjectPtr<USceneComponent> M_FrontArrowRoot;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> M_FrontArrowShaft;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> M_FrontArrowHead;
+
+	/** @brief Constructor only: builds the arrow from engine basic shapes, hidden and without collision. */
+	void CreateFrontArrowComponents();
+
+	bool GetIsValidFrontArrow() const;
+
+	/** @return Whether the active preview is an expansion the player turns, so its facing is theirs to choose. */
+	bool GetDoesActivePreviewShowFrontArrow() const;
+
+	/** @brief Puts the front arrow past the front edge of the new preview mesh, in the preview's hologram material. */
+	void ShowFrontArrowForActivePreview() const;
+
+	/** @brief Lays the shaft and the head flat along the arrow root's +X, the head's base on the shaft's tip. */
+	void LayOutFrontArrowShapes() const;
+
+	void HideFrontArrow() const;
+
+	/** @return The preview mesh bounds grown to hold the front arrow, so the placement panel docks clear of both. */
+	FBox GetPreviewBoundsWithFrontArrow() const;
+
 	/** @return Whether the location is within the build radius of the host location. */
 	bool IsWithinBuildRadius(const FVector& Location) const;
 
