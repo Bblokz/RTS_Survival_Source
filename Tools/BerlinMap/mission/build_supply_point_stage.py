@@ -2,7 +2,10 @@
 in by a UTimeElapsedMissionTrigger (wire_berlin_stages.py). Already held when the plate appears: reward + complete at
 once. Otherwise a skippable camera tour of the crane with the Advisor's explanation (Berlin_Cinematic_SupplyPoint), then
 a capture check every CaptureCheckSeconds; held: reward (three Sd.Kfz. 221 flown in at the HQ) + complete.
-Usage: python build_supply_point_stage.py <port>     (the event graph is laid out by layout_eventgraphs.py)
+When the tour ends (played or skipped): unit intel on the Soviet T-26 (owner text 2026-11-30), from the first living
+Rus_Vehicle_T26_Soviet on the map; none left = no panel.
+Usage: python build_supply_point_stage.py <port> [--t26-intel-only]
+       (the event graph is laid out by layout_eventgraphs.py)
 """
 import sys
 
@@ -12,6 +15,17 @@ BASE = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/'
 BP = BASE + 'Mission_Berlin_SupplyPoint'
 LINE = '/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_SupplyPoint'
 PLAYER = 1
+T26_SOVIET = ('/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/'
+              'Rus_Vehicle_T26_Soviet.Rus_Vehicle_T26_Soviet_C')
+# Placeholder picture: the plain T-26 portrait (no side plates); the Soviet variant has no portrait of its own yet.
+T26_PICTURE = '/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_T26.T_Rus_LightTank_T26'
+T26_TEXT = ('An improved version of the classic T-26 design, it has added armor plates to the sides to help against AT '
+            'rifles and fires more capable heat rounds. Still this light tank is rather underwhelming on its own but in '
+            'large numbers they can prove to be dangerous.')
+# Own title: the Soviet variant shares the plain T-26 subtype, so the default title (and archive key) would be the
+# plain T-26's. Year left empty = "????" (owner gave none).
+T26_INTEL_DEFAULT = (f'(DisplayName=INVTEXT("Improved T-26"),Description=INVTEXT("{T26_TEXT}"),ProductionYear=,'
+                     f'Image="{T26_PICTURE}",ReferenceVehicleClass="{T26_SOVIET}")')
 MANAGER = {'op': 'call', 'func': 'Self.GetMissionManagerChecked'}
 
 VARIABLES = [
@@ -26,6 +40,12 @@ VARIABLES = [
     {'variable_name': 'CaptureCheckSeconds', 'variable_type': 'int', 'default_value': '1', 'instance_editable': True,
      'category': 'Berlin|Timing', 'tooltip': 'Seconds between checks whether the player holds the point.'},
     {'variable_name': 'CaptureCheckTaskId', 'variable_type': 'int', 'default_value': '-1', 'category': 'Berlin|State'},
+]
+
+T26_VARIABLES = [
+    {'variable_name': 'T26SovietIntel', 'variable_type': 'struct:VehicleInfoTakeoverEntry', 'instance_editable': True,
+     'category': 'Berlin|Intel', 'tooltip': 'Unit intel shown when the supply point tour ends: title, text, year '
+                                            'and picture of the Soviet T-26.'},
 ]
 
 FIND = {
@@ -97,8 +117,39 @@ REWARD = {
 }
 
 
+SHOW_T26 = {
+    'function': 'ShowT26SovietIntel',
+    'body': [
+        {'op': 'call', 'func': 'GameplayStatics.GetAllActorsOfClass',
+         'args': {'WorldContextObject': MANAGER, 'ActorClass': T26_SOVIET}, 'as': 'Tanks'},
+        {'op': 'for_each', 'array': '$Tanks', 'as': 'Tank', 'body': [
+            {'op': 'branch', 'condition': '=RTSBlueprintFunctionLibrary.RTSIsValid($Tank)', 'then': [
+                {'op': 'cast', 'value': '$Tank', 'to': '/Script/RTS_Survival.TankMaster', 'as': 'Vehicle', 'then': [
+                    {'op': 'call', 'func': 'Self.ShowCustomVehicleInfoTakeover',
+                     'args': {'Vehicle': '$Vehicle', 'Info': '$T26SovietIntel'}},
+                    {'op': 'return'}]}]}]},
+    ],
+}
+
+
+def add_t26_intel(port):
+    for item in T26_VARIABLES:
+        r = action(port, 'add_variable', dict(item, blueprint_path=BP))
+        print('var', item['variable_name'], r.get('ok'), r.get('variable_type'), r.get('error', ''))
+    r = action(port, 'set_blueprint_variable_default', {'blueprint_path': BP, 'variable_name': 'T26SovietIntel',
+                                                        'default_value': T26_INTEL_DEFAULT})
+    print('default T26SovietIntel', r.get('ok'), str(r.get('error', ''))[:300])
+    r = action(port, 'synthesize_graph', dict(SHOW_T26, blueprint=BP))
+    print(SHOW_T26['function'], r.get('ok'), str(r.get('error', ''))[:900].encode('ascii', 'replace').decode())
+
+
 def main():
     port = int(sys.argv[1])
+    if '--t26-intel-only' in sys.argv:
+        add_t26_intel(port)
+        c = action(port, 'compile_blueprint', {'blueprint_path': BP})
+        print('compile', c.get('error_count'), str(c.get('errors', ''))[:900])
+        return
     r = action(port, 'create_asset', {'asset_type': 'blueprint', 'name': 'Mission_Berlin_SupplyPoint',
                                       'save_path': BASE[:-1], 'parent_class': '/Script/RTS_Survival.MissionBase'})
     print('create', r.get('ok'), str(r.get('error', ''))[:200])
@@ -115,6 +166,7 @@ def main():
     for spec in (FIND, IS_HELD, TOUR, REWARD):
         r = action(port, 'synthesize_graph', dict(spec, blueprint=BP))
         print(spec['function'], r.get('ok'), str(r.get('error', ''))[:900].encode('ascii', 'replace').decode())
+    add_t26_intel(port)
     c = action(port, 'compile_blueprint', {'blueprint_path': BP})
     print('compile', c.get('error_count'), str(c.get('errors', ''))[:900])
 

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 #include "WeaponData.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "NiagaraComponent.h"
 #include "WeaponSystems.h"
@@ -822,6 +823,10 @@ void FWeaponImpactPool::PlaySlotAudio(
 		AudioComp->SetSound(Sound);
 		Slot.LastSoundAsset = Sound;
 	}
+	// Impacts with a far layer play it here and the close-up sound fades out with the class's near attenuation;
+	// set on every play because a reused slot may hold the other attenuation.
+	AudioComp->AttenuationSettings = UFarLaunchAudioSubsystem::PlayImpactFarLayerAtLocation(
+		World.Get(), Sound, Location, Attenuation);
 	AudioComp->SetWorldLocation(Location);
 	AudioComp->SetWorldRotation(Rotation);
 	AudioComp->Play(0.f);
@@ -1821,9 +1826,8 @@ void UWeaponState::CreateLaunchVfx(
 	}
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
-		UGameplayStatics::PlaySoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchLocation,
-		                                      FRotator::ZeroRotator, 1, 1, 0,
-		                                      M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchLocation,
+		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
 	}
 
 	CreateLaunchAndSmokeVfx(FireSocketName, ForwardVector.Rotation(), LaunchLocation);
@@ -4088,9 +4092,8 @@ void UWeaponStateRocketProjectile::CreateLaunchVfx(
 
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
-		UGameplayStatics::PlaySoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchData.LaunchLocation,
-		                                      FRotator::ZeroRotator, 1, 1, 0,
-		                                      M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchData.LaunchLocation,
+		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
 	}
 
 	CreateLaunchAndSmokeVfx(LaunchData.SocketName, LaunchData.ForwardVector.Rotation(), LaunchData.LaunchLocation);
@@ -4611,9 +4614,8 @@ void UVerticalRocketWeaponState::CreateLaunchVfx(
 	const FVerticalRocketLaunchSocketData LaunchData = GetVerticalRocketLaunchSocketData(false);
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
-		UGameplayStatics::PlaySoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchData.LaunchLocation,
-		                                      FRotator::ZeroRotator, 1, 1, 0,
-		                                      M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchData.LaunchLocation,
+		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
 	}
 
 	CreateLaunchAndSmokeVfx(LaunchData.SocketName, LaunchData.ForwardVector.Rotation(), LaunchData.LaunchLocation);

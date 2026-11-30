@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 
 #include "WeaponStateMultiTrace.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "DrawDebugHelpers.h"
 #include "Kismet/GameplayStatics.h"
@@ -225,14 +226,8 @@ void UWeaponStateMultiTrace::CreateLaunchVfx_PlayLaunchSoundOnce() const
 {
 	if (M_WeaponVfx.LaunchSound)
 	{
-		UGameplayStatics::PlaySoundAtLocation(
-			World,
-			M_WeaponVfx.LaunchSound,
-			MeshComponent->GetComponentLocation(),
-			FRotator::ZeroRotator,
-			1.f, 1.f, 0.f,
-			M_WeaponVfx.LaunchAttenuation,
-			M_WeaponVfx.LaunchConcurrency);
+		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound,
+		MeshComponent->GetComponentLocation(), M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
 	}
 }
 
