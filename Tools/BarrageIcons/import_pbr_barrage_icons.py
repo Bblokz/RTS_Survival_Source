@@ -8,12 +8,13 @@ Settings: UI texture group, BC7, no mips, never stream, sRGB (the old icons were
 Run headless (Development editor, no DebugGame lock). Nothing else may hold the .uasset files open (error 32 on save:
 the user's editor or a -game run that loaded the action UI):
   UnrealEditor-Cmd.exe RTS_Survival.uproject -run=pythonscript -script="<this file>" -unattended -nullrhi -nosplash -nosound
-Optional env ICON_FILTER=<substr>[,<substr>...] limits the run to PNG names containing any of them.
+Optional env ICON_FILTER=<substr>[,<substr>...] limits the run to PNG names containing any of them;
+ICON_ROOT=<content path> searches another folder (e.g. /Game/RTS_Survival/Textures/GameUI/Behaviours).
 """
 import os
 import unreal
 
-ROOT = "/Game/RTS_Survival/Textures/GameUI/ActionUI"
+ROOT = os.environ.get("ICON_ROOT", "/Game/RTS_Survival/Textures/GameUI/ActionUI")   # behaviours: .../GameUI/Behaviours
 PNG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Icons")
 
 
