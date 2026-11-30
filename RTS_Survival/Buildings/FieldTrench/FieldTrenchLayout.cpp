@@ -168,6 +168,273 @@ namespace FieldTrenchLayoutPrivate
 	}
 }
 
+namespace FieldTrenchLeadInPrivate
+{
+	// The lead-in turns no tighter than the bends, so the planner lays it with bends and never needs a corner.
+	constexpr float TurnRadiusCm = FieldTrenchLayoutPrivate::BendRadius;
+	// How far past the join radius the lead-in may rejoin the drag, looking for a place it reaches without a loop.
+	constexpr float RejoinSearchCm = 1000.0f;
+	// The lead-in may turn this much more than the turn from the port's way to the drag's way where it rejoins.
+	constexpr float MaximumExtraTurnDegrees = 30.0f;
+	// The way the drag goes on from a point is read over this much of it; less follows the jitter of the hand.
+	constexpr float DragDirectionSpanCm = 200.0f;
+	// The lead-in is handed to the planner as points this far apart, as the placement records the drag.
+	constexpr float SampleSpacingCm = 50.0f;
+	// The curve is walked in steps this short, so its arcs stay round to well under a centimetre.
+	constexpr float WalkStepCm = 5.0f;
+	// The end of the drag this close to a turning circle is treated as inside it.
+	constexpr float TurnCircleMarginCm = 1.0f;
+	// A straight-out lead-in is at least this long, so it has a direction.
+	constexpr float MinimumStraightLeadCm = 1.0f;
+
+	// A turn, a straight and a turn; a turn side of +1 turns towards a larger yaw, -1 towards a smaller one.
+	struct FLeadInCurve
+	{
+		float FirstArcRadians = 0.0f;
+		int32 FirstTurnSide = 1;
+		float StraightCm = 0.0f;
+		float SecondArcRadians = 0.0f;
+		int32 SecondTurnSide = 1;
+
+		float GetTotalTurnRadians() const { return FirstArcRadians + SecondArcRadians; }
+		float GetLengthCm() const { return GetTotalTurnRadians() * TurnRadiusCm + StraightCm; }
+	};
+
+	FVector2D GetHeading(const float YawRadians)
+	{
+		return FVector2D(FMath::Cos(YawRadians), FMath::Sin(YawRadians));
+	}
+
+	float GetAngleOf(const FVector2D& Vector)
+	{
+		return FMath::Atan2(Vector.Y, Vector.X);
+	}
+
+	// A turn this short of a full circle is a rounding error of no turn at all, not a loop.
+	constexpr float FullCircleToleranceRadians = 1.0e-3f;
+
+	// How far a turn to one side goes from one heading to another, in [0, 2 pi).
+	float GetArcRadians(const float FromYaw, const float ToYaw, const int32 TurnSide)
+	{
+		const float Arc = TurnSide > 0 ? ToYaw - FromYaw : FromYaw - ToYaw;
+		const float WrappedArc = FMath::Fmod(FMath::Fmod(Arc, UE_TWO_PI) + UE_TWO_PI, UE_TWO_PI);
+		return WrappedArc > UE_TWO_PI - FullCircleToleranceRadians ? 0.0f : WrappedArc;
+	}
+
+	FVector2D GetTurnCentre(const FVector2D& Location, const float YawRadians, const int32 TurnSide)
+	{
+		return Location + FVector2D(-FMath::Sin(YawRadians), FMath::Cos(YawRadians)) * (TurnSide * TurnRadiusCm);
+	}
+
+	// The turn-straight-turn from one heading at one point to another at another, turning to the given sides;
+	// unset when the turning circles overlap and no straight can cross from one side to the other.
+	TOptional<FLeadInCurve> GetCurveWithTurnSides(
+		const FVector2D& Start,
+		const float StartYaw,
+		const FVector2D& End,
+		const float EndYaw,
+		const int32 FirstTurnSide,
+		const int32 SecondTurnSide)
+	{
+		const FVector2D BetweenCentres = GetTurnCentre(End, EndYaw, SecondTurnSide) -
+			GetTurnCentre(Start, StartYaw, FirstTurnSide);
+		const float CentreDistance = BetweenCentres.Size();
+		float StraightYaw = GetAngleOf(BetweenCentres);
+		float StraightCm = CentreDistance;
+		if (FirstTurnSide != SecondTurnSide)
+		{
+			// The straight crosses between the circles, touching each on its far side.
+			const float CrossingCm = 2.0f * TurnRadiusCm;
+			if (CentreDistance < CrossingCm)
+			{
+				return {};
+			}
+			StraightCm = FMath::Sqrt(FMath::Square(CentreDistance) - FMath::Square(CrossingCm));
+			StraightYaw += FirstTurnSide * FMath::Atan2(CrossingCm, StraightCm);
+		}
+		FLeadInCurve Curve;
+		Curve.FirstTurnSide = FirstTurnSide;
+		Curve.FirstArcRadians = GetArcRadians(StartYaw, StraightYaw, FirstTurnSide);
+		Curve.StraightCm = StraightCm;
+		Curve.SecondTurnSide = SecondTurnSide;
+		Curve.SecondArcRadians = GetArcRadians(StraightYaw, EndYaw, SecondTurnSide);
+		return Curve;
+	}
+
+	// The shortest turn-straight-turn between the two headings; turning the same way twice always exists.
+	FLeadInCurve GetShortestCurveToHeading(
+		const FVector2D& Start,
+		const float StartYaw,
+		const FVector2D& End,
+		const float EndYaw)
+	{
+		constexpr int32 TurnSidePairs[][2] = {{1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
+		FLeadInCurve Shortest;
+		float ShortestLength = TNumericLimits<float>::Max();
+		for (const int32 (&TurnSides)[2] : TurnSidePairs)
+		{
+			const TOptional<FLeadInCurve> Curve = GetCurveWithTurnSides(
+				Start, StartYaw, End, EndYaw, TurnSides[0], TurnSides[1]);
+			if (Curve.IsSet() && Curve->GetLengthCm() < ShortestLength)
+			{
+				ShortestLength = Curve->GetLengthCm();
+				Shortest = Curve.GetValue();
+			}
+		}
+		return Shortest;
+	}
+
+	// A turn towards the end point and a straight onto it, ending in whatever direction that gives; unset when the
+	// point lies inside the turn, where only a loop would reach it.
+	TOptional<FLeadInCurve> GetCurveToPoint(const FVector2D& Start, const float StartYaw, const FVector2D& End)
+	{
+		const FVector2D ToEnd = End - Start;
+		const int32 TurnSide = FVector2D::CrossProduct(GetHeading(StartYaw), ToEnd) >= 0.0f ? 1 : -1;
+		const FVector2D CentreToEnd = End - GetTurnCentre(Start, StartYaw, TurnSide);
+		const float CentreDistance = CentreToEnd.Size();
+		if (CentreDistance < TurnRadiusCm + TurnCircleMarginCm)
+		{
+			return {};
+		}
+		const float StraightCm = FMath::Sqrt(FMath::Square(CentreDistance) - FMath::Square(TurnRadiusCm));
+		const float StraightYaw = GetAngleOf(CentreToEnd) + TurnSide * FMath::Atan2(TurnRadiusCm, StraightCm);
+		FLeadInCurve Curve;
+		Curve.FirstTurnSide = TurnSide;
+		Curve.FirstArcRadians = GetArcRadians(StartYaw, StraightYaw, TurnSide);
+		Curve.StraightCm = StraightCm;
+		return Curve;
+	}
+
+	// The way the drag goes on from a point; unset near its end, where the drag has no way to go yet.
+	TOptional<FVector2D> GetDragDirectionAfter(const TArray<FVector2D>& Path, const int32 Index)
+	{
+		for (int32 LaterIndex = Index + 1; LaterIndex < Path.Num(); ++LaterIndex)
+		{
+			const FVector2D Along = Path[LaterIndex] - Path[Index];
+			if (Along.Size() >= DragDirectionSpanCm)
+			{
+				return Along.GetSafeNormal();
+			}
+		}
+		return {};
+	}
+
+	// The first point after the start that is at least the radius from the location; the last point when none is.
+	int32 GetFirstIndexBeyond(const TArray<FVector2D>& Path, const FVector2D& Location, const float RadiusCm)
+	{
+		for (int32 PathIndex = 1; PathIndex < Path.Num(); ++PathIndex)
+		{
+			if (FVector2D::Distance(Path[PathIndex], Location) >= RadiusCm)
+			{
+				return PathIndex;
+			}
+		}
+		return Path.Num() - 1;
+	}
+
+	// Near the end of the drag the trench only has to reach its last point; the fallback when it cannot.
+	TOptional<FLeadInCurve> GetCurveToDragEndOr(
+		const FFieldTrenchOpenPort& Port,
+		const TArray<FVector2D>& Path,
+		const TOptional<FLeadInCurve>& Fallback,
+		int32& InOutRejoinIndex)
+	{
+		const TOptional<FLeadInCurve> ToEnd = GetCurveToPoint(
+			Port.Location, FMath::DegreesToRadians(Port.Yaw), Path.Last());
+		if (not ToEnd.IsSet())
+		{
+			return Fallback;
+		}
+		InOutRejoinIndex = Path.Num() - 1;
+		return ToEnd;
+	}
+
+	/**
+	 * Walks along the drag from the join radius for the first point the lead-in reaches without turning more than
+	 * it must; the least-turning one seen when none is good enough.
+	 * @return Unset when the drag ends inside the turn out of the port.
+	 */
+	TOptional<FLeadInCurve> FindLeadInCurve(
+		const FFieldTrenchOpenPort& Port,
+		const float JoinRadiusCm,
+		const TArray<FVector2D>& Path,
+		int32& OutRejoinIndex)
+	{
+		const float PortYaw = FMath::DegreesToRadians(Port.Yaw);
+		const int32 FirstIndex = GetFirstIndexBeyond(Path, Port.Location, JoinRadiusCm);
+		const float MaximumExtraTurn = FMath::DegreesToRadians(MaximumExtraTurnDegrees);
+		TOptional<FLeadInCurve> Best;
+		float BestExtraTurn = TNumericLimits<float>::Max();
+		for (int32 PathIndex = FirstIndex; PathIndex < Path.Num(); ++PathIndex)
+		{
+			if (PathIndex > FirstIndex &&
+				FVector2D::Distance(Path[PathIndex], Port.Location) > JoinRadiusCm + RejoinSearchCm)
+			{
+				break;
+			}
+			const TOptional<FVector2D> DragDirection = GetDragDirectionAfter(Path, PathIndex);
+			if (not DragDirection.IsSet())
+			{
+				return GetCurveToDragEndOr(Port, Path, Best, OutRejoinIndex);
+			}
+			const float DragYaw = GetAngleOf(DragDirection.GetValue());
+			const FLeadInCurve Curve = GetShortestCurveToHeading(Port.Location, PortYaw, Path[PathIndex], DragYaw);
+			const float ExtraTurn = Curve.GetTotalTurnRadians() -
+				FMath::Abs(FMath::FindDeltaAngleRadians(PortYaw, DragYaw));
+			if (ExtraTurn < BestExtraTurn)
+			{
+				BestExtraTurn = ExtraTurn;
+				Best = Curve;
+				OutRejoinIndex = PathIndex;
+			}
+			if (ExtraTurn <= MaximumExtraTurn)
+			{
+				break;
+			}
+		}
+		return Best;
+	}
+
+	void WalkCurvePart(
+		const float LengthCm,
+		const int32 TurnSide,
+		FVector2D& InOutLocation,
+		float& InOutYaw,
+		float& InOutSinceSampleCm,
+		TArray<FVector2D>& OutSamples)
+	{
+		const int32 StepCount = FMath::Max(1, FMath::CeilToInt(LengthCm / WalkStepCm));
+		const float StepCm = LengthCm / StepCount;
+		const float YawPerStep = TurnSide * StepCm / TurnRadiusCm;
+		for (int32 Step = 0; Step < StepCount; ++Step)
+		{
+			InOutLocation += GetHeading(InOutYaw + YawPerStep * 0.5f) * StepCm;
+			InOutYaw += YawPerStep;
+			InOutSinceSampleCm += StepCm;
+			if (InOutSinceSampleCm >= SampleSpacingCm)
+			{
+				OutSamples.Add(InOutLocation);
+				InOutSinceSampleCm = 0.0f;
+			}
+		}
+	}
+
+	// Points along the curve, the start first; the end itself is not among them.
+	TArray<FVector2D> SampleCurve(const FVector2D& Start, const float StartYaw, const FLeadInCurve& Curve)
+	{
+		constexpr int32 NoTurn = 0;
+		TArray<FVector2D> Samples = {Start};
+		FVector2D Location = Start;
+		float Yaw = StartYaw;
+		float SinceSampleCm = 0.0f;
+		WalkCurvePart(Curve.FirstArcRadians * TurnRadiusCm, Curve.FirstTurnSide, Location, Yaw, SinceSampleCm, Samples);
+		WalkCurvePart(Curve.StraightCm, NoTurn, Location, Yaw, SinceSampleCm, Samples);
+		WalkCurvePart(Curve.SecondArcRadians * TurnRadiusCm, Curve.SecondTurnSide, Location, Yaw, SinceSampleCm,
+		              Samples);
+		return Samples;
+	}
+}
+
 const FFieldTrenchPieceDefinition& FieldTrenchLayout::GetPieceDefinition(const EFieldTrenchPiece Piece)
 {
 	const TArray<FFieldTrenchPieceDefinition>& Kit = FieldTrenchLayoutPrivate::GetKit();
@@ -385,6 +652,40 @@ TArray<FFieldTrenchPiecePlacement> FieldTrenchLayout::PlanAlongPath(
 		PlacePieceOnPort(EFieldTrenchPiece::End, 0, OpenPort, Pieces.AddDefaulted_GetRef(), UnusedExit);
 	}
 	return Pieces;
+}
+
+void FieldTrenchLayout::LeadPathOutOfPort(
+	const FFieldTrenchOpenPort& Port,
+	const float JoinRadiusCm,
+	TArray<FVector2D>& InOutPath)
+{
+	using namespace FieldTrenchLeadInPrivate;
+	if (InOutPath.Num() < 2)
+	{
+		return;
+	}
+	int32 RejoinIndex = INDEX_NONE;
+	const TOptional<FLeadInCurve> Curve = FindLeadInCurve(Port, JoinRadiusCm, InOutPath, RejoinIndex);
+	const float PortYaw = FMath::DegreesToRadians(Port.Yaw);
+	if (not Curve.IsSet() || not InOutPath.IsValidIndex(RejoinIndex))
+	{
+		// The drag ends inside the turn the trench would need to reach it: straight out of the port, as far.
+		const float LengthCm = FMath::Max(FVector2D::Distance(InOutPath.Last(), Port.Location), MinimumStraightLeadCm);
+		InOutPath = {Port.Location, Port.Location + GetHeading(PortYaw) * LengthCm};
+		return;
+	}
+	TArray<FVector2D> LeadPath = SampleCurve(Port.Location, PortYaw, Curve.GetValue());
+	const FVector2D Rejoin = InOutPath[RejoinIndex];
+	// A sample on top of the rejoin point would double it, and a doubled point stalls the planner.
+	while (LeadPath.Num() > 1 && FVector2D::Distance(LeadPath.Last(), Rejoin) < SampleSpacingCm * 0.5f)
+	{
+		LeadPath.Pop();
+	}
+	for (int32 PathIndex = RejoinIndex; PathIndex < InOutPath.Num(); ++PathIndex)
+	{
+		LeadPath.Add(InOutPath[PathIndex]);
+	}
+	InOutPath = MoveTemp(LeadPath);
 }
 
 float FieldTrenchLayout::GetTotalLengthCm(const TArray<FFieldTrenchPiecePlacement>& Pieces)

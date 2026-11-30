@@ -717,6 +717,14 @@ Owner ask:
   tours now add it at z-order 8 (`MissionCameraTourSession.cpp`), which also fixes the Zoo tower tour.
 - **Captured during the tour:** the check runs from the start, so the bonus completes then. Completing the mission
   cuts the tour short.
+- **T-26 unit intel (owner, 2026-11-30):** `BP_OnCameraTourFinished` (played or skipped) → `ShowT26SovietIntel`:
+  the first living (`RTSIsValid`) `Rus_Vehicle_T26_Soviet` on the map (two guard the crane) gets
+  `ShowCustomVehicleInfoTakeover` with the instance-editable struct `T26SovietIntel` (owner's text). No T-26 left =
+  no panel. Not shown when the point was already held (no tour) or is captured during the tour (completing cancels
+  the tour without the finished event). The title is "Improved T-26" because the Soviet variant shares the plain
+  T-26 subtype (`Tank_T26`): the default title and the archive key would be the plain T-26's. Year empty (`????`);
+  picture = the plain T-26 portrait `T_Rus_LightTank_T26` as a placeholder (no side plates). Built by
+  `build_supply_point_stage.py <port> --t26-intel-only`; the row is in `layout_eventgraphs.py`.
 
 ### 11.2 The Advisor's line: `Berlin_Cinematic_SupplyPoint` (28.3 s)
 
@@ -1024,3 +1032,195 @@ relay flag is never taken as "the supply point".
 **Status:**
 - All three Blueprints compile with 0 errors. They were edited headless by `leitturm_relay_mission_bps.py`.
 - Not run in a game: the flag lowering and raising and the gun removal per difficulty are for the owner's play test.
+
+## 17. Prevent alarm, alarm cinematic, air patrols, Reichstag waves, path fixes (2026-11-30)
+
+Owner ask (2026-11-30): rename the stealth bonus to "Prevent alarm"; the alarm only from retreating units; a short
+skippable cinematic and the siren at the Reichstag when it goes; after the alarm every patrol attacks the base; an air
+pad base on the south ("far left" in the start view) flying in patrols; Reichstag attack waves every 2 min from a new
+data asset; test and fix the pathfinding (waves got stuck: a map problem, not a unit problem).
+
+### 17.1 "Prevent alarm" (`Mission_Berlin_StayUndetected`, Missions[4])
+
+- **Plate:** BONUS "Prevent alarm" — "Prevent any Soviet unit from reaching the alarm at the Reichstag base." (class
+  default and the map instance).
+- **Only runners raise it.** The four `DZ_*` detection-zone markers are deleted from the map and the event graph no
+  longer calls `CreateDetectionZoneTriggers` (function kept). The C++ parent also drops zone overlaps
+  (`bDetectionZonesRaiseAlarm`, off) and relay-bunker overlaps (`bRelayBunkerRaisesAlarm`, off).
+  - **Changes the finale:** holding the Zoo relay bunker no longer raises the alarm. Turn `bRelayBunkerRaisesAlarm` on
+    (class default or the map instance) to get the 2026-11-22 race back.
+  - The Forge station's own sighting trigger (`UForgeStationSightedTrigger`, the crater lore) is untouched.
+- **The alarm itself** is `RT_Alarm_Megaphone`: a `Rus_Bxp_Megaphone` (owner 2, tag `BerlinReichstagAlarm`, folder
+  `Mission/ReichstagBase`) at (3300, -15400), 7 m from the forecourt rally point (2600, -15994) where runners go and
+  the forecourt trigger (20 m) raises the alarm. It is the same siren megaphone as the First mission's fuel depot.
+- **At the alarm** (C++ `UMission_BerlinStayUndetected::RespondToAlarm`):
+  - `PlaySiren` on every actor tagged `AlarmSirenActorTag` (the siren loops until the megaphone is destroyed; a
+    destroyed megaphone stays silent);
+  - `bPatrolsStayOnAttack` (on): every patrol attacks the player HQ for good — the placed patrol wave spawners
+    (`AEnemyWaveSpawner::SendAllPatrolsToAttack`), the air patrols (`AEnemyAirPatrolBase::SendAllAirPatrolsToAttack`)
+    and the Reichstag's route patrols (`UBerlinReichstagTrainingSubsystem::StartAttacksOnPlayerBase`). Off brings back
+    the 2026-11-25 converge-and-return.
+  - The Mosin line is no longer played on the HUD portrait (`bPlayAlarmLineOnPortrait` off): the cinematic plays it.
+
+### 17.2 Alarm cinematic (`Mission_Berlin_ResponseForce`, Missions[5])
+
+- **Event graph:** `BP_OnMissionStart` → `StartReichstagAttacks` → `PlayAlarmCinematic`;
+  `BP_OnCameraTourFinished` (played or skipped) → `PlayAlarmLine` → `ApplyRailYardSabotage` → hold → complete.
+  The hold now starts after the cinematic, because completing the stage would cut the tour.
+- **`PlayAlarmCinematic`:** a two-shot `PlayCameraTour`, skippable (hold Space), ID 2.
+  1. "Alarm at the Reichstag" — pushes in on the actor tagged `AlarmTag` (fallback `AlarmFallbackLocation`), 6.5 s
+     (stretched to fit the line), `AlarmCinematicLine` = `Berlin_Alarm_RunnerArrived` on the SovietMosin portrait.
+  2. "The Shield base is on alert" — over `ReichstagFocus` (7600, -16000), 5 s.
+  Both keep the start camera's westward heading; reveal radius 45 / 65 m. Camera numbers are first guesses.
+
+### 17.3 Reichstag attack waves after the alarm (`DA_Berlin_ReichstagWaves`, `UBerlinReichstagWaveData`)
+
+- Placed spawner `RT_AttackWaves` (attack wave, folder `Mission/ReichstagBase`) on the open ground east of the ruin, owning building
+  `RT_Base_Rus_Building_Factory_1`: the waves stop for good when the factory dies. One minimap marker per wave.
+- **Only after the alarm** (owner 2026-11-30, second pass): `Mission_Berlin_ResponseForce` (the alarm stage) →
+  `StartReichstagAttacks` → `StartReichstagWaves` → `UBerlinReichstagWaveData::StartReichstagAttackWaves`: the
+  difficulty's full list as `BaseUnits`, the first wave `FirstWaveDelaySeconds` (120) after the alarm, then every
+  `WaveIntervalSeconds` (120) ±`IntervalVarianceFraction` (10 %), and the spawner tops up its own wave supply before
+  each wave (`bAddsOwnWaveSupply`). Before the alarm no Reichstag wave leaves. (A first pass started them from
+  `Mission_Berlin_Arrival` at mission start; that call, its function and variable are removed from Arrival.)
+- The waves leave via the exit waypoint (6000, -5000) (see 17.5 for why the spawner stands east of the ruin) and then
+  go on to the player HQ (`bEndAtPlayerHQ`: legs of at most
+  250 m, a regroup point 70 m short of the HQ). Their infantry runs to the alarm once the wave's tanks are dead
+  (`bInfantryFleesWhenVehiclesLost`), so a beaten wave can raise the alarm.
+- Starting lists (owner, in the asset's C++ defaults):
+
+  | Difficulty | Units |
+  |---|---|
+  | NewToRTS | 3 PTRS squads, 2 hazmat bazooka, 3 T-26, 3 BT-7 (no BT-5 in the game) |
+  | Normal | 3 PTRS squads, 2 hazmat bazooka, 3 T-34/76, 2 SU-76 |
+  | Hard | 3 PTRS squads, 2 hazmat bazooka, 3 T-34/76, 2 T-34/85 |
+  | Brutal / Ironman | 3 PTRS squads, 4 hazmat bazooka, 3 T-34/85, 2 KV-1 (L-11), 2 KV-2 |
+
+  PTRS squad = `Squad_Rus_Okhotnik`, as in the patrols.
+
+### 17.4 Air patrol base (`AirPatrol_South`, `AEnemyAirPatrolBase`, `DA_Berlin_AirPatrols`)
+
+- New generic placed actor `AEnemyAirPatrolBase` (`Enemy/AirPatrol/`), teal in the editor: `LandingPoints` (pads) and
+  `PatrolPoints` are diamonds to drag. Every `PatrolIntervalSeconds` (240 ± 10 %) cargo planes (`GA_SovietT34Drop`
+  copies, one per used pad, 4 s apart) land the difficulty's units spread over the pads; once all are down they
+  patrol the points (random order, guarding like the placed patrols). A flight is **skipped while any unit of the
+  previous patrol lives**. After the alarm the living patrol and every later flight attack the HQ. One minimap marker
+  follows the patrol; its infantry runs to the alarm when its tanks die. Optional `FlightsOnlyWhileAlive` (for the
+  defences the owner adds later).
+- Map: four `AIRPAD_Pad_1..4` (`SM_LandingPad_Soviet` + `MI_LandingPad_Soviet_1..4`, folder `Mission/AirPatrolBase`,
+  visual only: no collision)
+  on the south edge at (-23400, 18400), (-21200, 19200), (-18600, 16000), (-17000, 14400) — the four clear 24 m
+  squares in the owner's screenshot area. The landscape under each pad is levelled to its median height (cosine blend
+  over 6 m; `berlin_alarm_map.py flatten`); nothing nearby floats (worst +6 cm, a prop on its old slope).
+- `DA_Berlin_AirPatrols` starting values (mine, for the owner to tune): first flight 90 s, every 240 s;
+  NewToRTS 2 PTRS + 2 BT-7; Normal 2 PTRS + 1 hazmat bazooka + 2 BT-7 + 1 T-34/76; Hard 2 PTRS + 2 hazmat + 1 BT-7 +
+  2 T-34/76; Brutal 3 PTRS + 2 hazmat + 2 T-34/76 + 1 T-34/85. No announcer warning (`bWarnPlayer` off).
+
+### 17.5 Path fixes
+
+Found with a static route probe (`alarm_route_probe.py`: every route, per nav agent with its RTS nav filter) and two
+PIE runs (`pie_alarm_paths_check.py`: real waves, air patrol, a forced runner, the alarm; every Soviet unit sampled
+every 5 s, `analyze_pie_history.py` lists units that stood still far from the HQ).
+
+- **Why waves got stuck:** an attack-move formation waits at every waypoint until all its units are there. When a
+  waypoint (or its formation slots) lies in a cramped spot, a few tanks never "arrive" and the whole group stands still
+  — in run 1 the first Reichstag waves waited 4-5 minutes at their first waypoint.
+- **Map/data fixes:**
+  - `DA_Berlin_ResponseForce` `TrainAttackRoute` midpoint was **inside a ruined building** (5400, 29300): the train
+    groups walked into the ruin and the formation waited there. Moved 12 m to open ground (6600, 29300)
+    (`find_open_points.py`: every navmesh within 1 m, nothing solid within 5 m, full paths in and out for every agent).
+  - Reichstag waves: spawned in the hall and on the forecourt, the first waves (exit waypoint (2800, -9500)) squeezed
+    between the Brandenburg Gate ruin's columns and rubble piles and waited there 4-5 minutes. A second try with the
+    exit at (9000, -12800) was worse: that spot is the ruin's inner courtyard (mortar and DShK pits), so tanks drove
+    through the ruin. `RT_AttackWaves` now stands on the open ground just east of the ruin's east facade: spawn points
+    (5000, -8500), (6500, -8500), (5500, -7000), (6500, -7000), exit waypoint (6000, -5000) — 110 points there are 15 m
+    clear for every unit size with full legs on to the HQ (`find_wave_exit.py`, `east_spawns`). The waves still
+    "come from the base" (its east side) and never cross the ruin or the Gate.
+  - The Reichstag's own attack groups (trained in the hall) first walk `DA_Berlin_ReichstagTraining`
+    `AttackLeadInPoints` (default (6000, -5000), the same open ground), then the legs to the HQ. Patrols already out on
+    their routes go straight (`AEnemyController::SendUnitsToAttackLocation` lead-in).
+  - Air patrol points 0 and 1 moved off a rubble island / a ruin edge (12 m and 4 m).
+- **Route builder (`FEnemyAttackRoute`, C++):** every leg point and the regroup point needs room for the whole
+  formation (three wide, rows up to 30 m behind it: 12 sample points, every navmesh within 3 m of each) and a full
+  path from the previous point **on every navmesh** (infantry to heavy tank); the regroup point must also lead on to the
+  HQ. It tries shifts of up to 60 m sideways and 25 m along the route; failing that an open spot, then the plain
+  projection. Run 5 showed why: in open ground a wave waited minutes at its first leg point because one tank's slot
+  lay on a ruin 10 m to the side and it circled there.
+- **Stranded soldiers:** tanks push soldiers on top of cover heaps, cover pieces and low ruin stubs, and squads take
+  cover inside ruin shells; those spots are off the navmesh, so the soldiers can never path off ("Move to self path
+  finding failed", "Cannot project start location") and their whole formation waited for them (run 6: two squads held a
+  wave for 12 minutes). An unwalkable-slope override on the 19 Berlin cover meshes was tried and reverted: a soldier was
+  still stranded on one in the next run, and it would have changed player infantry at cover on every Berlin map.
+- **Straggler timeout (opt-in, C++):** soldiers also end up in ruin shells and in the small nav holes beside cover
+  heaps through their own cover and tank-evasion moves, which no map edit fully prevents. New
+  `FAttackMoveWaveSettings::MaxStragglerWaitSeconds` (0 = the old "wait for every unit", still the default everywhere
+  else): once at least half of an attack-move formation is at a waypoint, and has stood there that long, the missing units
+  that are not fighting leave the formation (log `RTS_FORMATION_DROP`) and the rest go on. The dropped units become
+  their own attack-move group on the rest of the route (without a timeout of their own), so slow ones catch up and a
+  truly stuck one only holds itself. Run 8 (drop to idle) had the HQ fall at 566 s instead of 832 s in run 7. Berlin uses 90 s on
+  `RT_AttackWaves` and the three `BerlinPatrol_*` spawners (their attack after the alarm), `DA_Berlin_ResponseForce`,
+  and the C++ defaults of `UBerlinReichstagTrainingData` and `UEnemyAirPatrolData`.
+- **Landing pads:** an air-landed T-34 on pad 2 never moved again (runs 5 and 6) and held its patrol after the alarm.
+  The pads are now visual slabs only (no collision, no nav effect) seated with their top 2 cm above the levelled
+  ground, so a tank set down at ground height cannot catch on the 19 cm slab.
+- **Runners (C++):** a retreat over more than ~450 m needs a path past the navmesh search limit (2048 nodes). Run 2's
+  forced runner (470 m) got "Failed" on every try and never moved, so the alarm never came; the old retreat check also
+  counted an idle unit as arrived and removed it, so a runner stopped short on a partial path vanished silently.
+  - `AEnemyController::RetreatUnitToRallyPoint` now gives the retreat `RouteLegs` (FEnemyAttackRoute, <= 250 m, no
+    regroup point); `UEnemyRetreatController` walks them (next leg within 9 m, or after 4 idle re-sends without
+    progress) and only the rally point itself counts as arrival.
+  - An idle unit more than 15 m short of the rally point is sent again while that still brings it closer.
+  - Checked in run 4: a squad sent from 168 m off the HQ (465 m from the alarm) ran there in about 50 s and raised the
+    alarm.
+- **Checked and left alone:** 156 solid props (cars, wrecks, logs, fences, the power station yard next to the HQ) looked
+  nav-less to an editor scan, but all carry a runtime `URTSNavCollision` modifier by design (wrecks and fences block
+  infantry and light tanks, medium/heavy tanks crush them); a first pass of blockers over them was removed again. Light
+  tanks reach the HQ only through a 250 m detour round the start area's fences (design, not changed). Static probes
+  without a querier misjudge the rail yard's walls and gates (`URTSWallGateNavQueryFilter` is per querier): in PIE the
+  train's T-70s left the yard through the gates.
+
+- **Test trap:** opening Ger_Berlin in an editor starts a full navmesh rebuild of all four navmeshes (logged as
+  "RebuildAll building NavData"), which runs for several minutes. A PIE session started before it finishes copies an
+  almost empty navmesh (4 of 325 probe points) and keeps it: units cannot path, trainers find "no navigable exit",
+  runners stand still. Wait until `is_navigation_being_built` is false before pressing Play (two of my runs were void
+  because of this).
+
+### 17.6 Tests run (PIE in my own editor, Normal difficulty, `pie_alarm_paths_check.py`)
+
+Ten runs; runs 2 and 3 were void (empty PIE navmesh, see the trap above). What the last runs showed:
+- **Alarm chain:** a squad forced to flee from 170 m off the HQ (445-465 m from the alarm) ran there in legs; its lead
+  soldiers raised the alarm (`BERLIN_ALARM raised: cause RunnerArrived`), the siren started, 14 wave-patrol units,
+  6 air-patrol units and the Reichstag's route patrol were sent at the HQ, StayUndetected failed, ResponseForce started,
+  the alarm cinematic played (skipped by the test after 4 s), ResponseForce completed and Counterattack started.
+- **Air patrol:** flight 1 landed 6 units on 4 pads and patrolled; while they lived, flights were skipped ("previous
+  patrol still has 6 units"); after the test killed them, flight 2 came after the alarm and "landed and attack the
+  player base".
+- **Reichstag waves (final run, normal speed):** wave 1 reached the HQ area about 230 s after spawning (9 of 10; the
+  10th was the test's runner); waves 2 and 3 were moving leg to leg when the HQ fell at 406 s (`wave_arrival_report.py`).
+  Before the fixes the first waves stood at their first waypoint for 4-5 minutes.
+- **Not run:** NewToRTS, Hard, Brutal/Ironman (all their units exist in the Soviet spawn tables, checked in PIE: T-26,
+  BT-7, SU-76, T-34/76, T-34/85, KV-1 L-11, KV-2, PTRS and hazmat bazooka squads); heavy-tank routes only by the static
+  probe. The on-disk navmesh is judged by the map size (70.94 MB) and by PIE after the editor rebuild.
+
+- **Waves wait for the alarm** (after the owner's correction): in PIE the `RT_AttackWaves` spawner stayed off until
+  the alarm at 251 s, started at that moment (`RT_WAVES started`) and sent waves at 2-minute intervals after it.
+
+### 17.7 For the owner
+
+Decisions I took that you may want to change:
+- Holding the relay bunker no longer raises the alarm (`bRelayBunkerRaisesAlarm` on StayUndetected) — the finale race
+  only happens if the alarm went earlier.
+- The waves appear east of the ruin, not at the factory door.
+- One stranded survivor of an air patrol blocks every later flight (the "previous patrol still alive" rule).
+- CellarPeople's "detection zone" reveal now shows nothing (the zones are gone).
+- The pad site is my best match for your screenshot (south edge, start camera looks west so "left" = south); the
+  landscape under the pads was levelled (`Saved/BerlinAlarm/flatten/*_before.r16` hold the old heights).
+- `DA_Berlin_AirPatrols` units and the 240 s interval are mine; BT-7 stands in for BT-5 in the NewToRTS waves.
+- The minimap shows each wave as one marker (the wave chevron with its badge).
+- Two engine-wide C++ changes are not opt-in: the retreat controller re-sends idle units that stopped short (and walks
+  route legs for rally retreats), and an attack wave whose owning building died now logs instead of showing an error.
+
+To test: the alarm cinematic framing and the Mosin line over it; the siren loudness at the Reichstag; air-landed tanks
+leaving the pads; wave pressure per difficulty (10-13 units every 2 min is a lot); runners from your base reaching the
+alarm; patrol points of `AirPatrol_South` (drag the diamonds). Press Play only after the editor's navmesh build has
+finished. The Development DLL (built 16:33) has all of this; rebuild DebugGame before using it.

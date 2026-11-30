@@ -181,6 +181,20 @@ namespace FieldTrenchLayout
 		const FFieldTrenchPlanOptions& Options,
 		FFieldTrenchOpenPort& OutOpenEnd);
 
+	/**
+	 * @brief Replaces the part of a drag next to the port it starts on by a curve the bends can follow: out of the
+	 * port, a turn no tighter than a bend, then onto the drag. Without it the trench chases the mouse's last wobbles
+	 * by the port and folds back on itself in a knot of corners.
+	 * @param Port The port the trench is planned from, such as a pit's trench anchor.
+	 * @param JoinRadiusCm The drag this near the port is replaced; it rejoins the drag further on, where it can
+	 * without turning more than the drag itself does.
+	 * @param InOutPath The drag, starting on the port's location; becomes the path the planner follows.
+	 */
+	RTS_SURVIVAL_API void LeadPathOutOfPort(
+		const FFieldTrenchOpenPort& Port,
+		float JoinRadiusCm,
+		TArray<FVector2D>& InOutPath);
+
 	/** @return A port of a placed piece in world space, pointing out of the piece; unset for a port it has not. */
 	RTS_SURVIVAL_API TOptional<FFieldTrenchOpenPort> GetPlacedPort(
 		const FFieldTrenchPiecePlacement& Placement,

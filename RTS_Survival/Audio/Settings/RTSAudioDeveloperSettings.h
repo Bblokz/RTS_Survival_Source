@@ -9,6 +9,7 @@
 
 class UAircraftGunAudioDataAsset;
 class UBulletFlyByDataAsset;
+class UFarLaunchAudioDataAsset;
 class USoundClass;
 class USoundMix;
 
@@ -45,4 +46,9 @@ public:
 	 * Unset: aircraft guns keep their Blueprint launch and impact sounds. Keep the asset in an always-cooked folder. */
 	UPROPERTY(Config, EditAnywhere, Category="Aircraft Guns")
 	TSoftObjectPtr<UAircraftGunAudioDataAsset> AircraftGunAudioData;
+
+	/** Far layers of weapon launch sounds (distant versions heard when zoomed out), played by UFarLaunchAudioSubsystem.
+	 * Unset: launch sounds play as before. Keep the asset in an always-cooked folder. */
+	UPROPERTY(Config, EditAnywhere, Category="Far Launch Audio")
+	TSoftObjectPtr<UFarLaunchAudioDataAsset> FarLaunchAudioData;
 };
