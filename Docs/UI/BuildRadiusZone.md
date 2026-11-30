@@ -27,8 +27,13 @@ masked at most 3 neighbours (so clusters of 4+ radii showed crossing rings).
 
 Scalar/vector parameters on the material (defaults in `Source/Tools/BuildRadiusZone/build_build_radius_zone_material.py`):
 `LineHalfWidthCm`, `HaloWidthCm`, `SegmentLengthCm`, `GapFraction`, `MarchSpeed`, `TintBandCm`, `TintAlpha`,
-`InteriorAlpha`, `SteepFade`, `EmissiveStrength`, `LineColor`, `TintColor`, `HaloColor`. Re-running the script on an
-existing material only replaces the Custom node code; change defaults in the editor or delete the asset to rebuild.
+`InteriorAlpha`, `SteepFade`, `EmissiveStrength`, `LineColor`, `TintColor`, `HaloColor`. Emissive is masked to the
+near-opaque border, so the faint interior tint is unlit and never washes the ground out. Re-running the script in a live
+editor only replaces the Custom node code; the headless runner's `-BuildMaterial` rebuilds the whole graph with the
+script's defaults (`RTS_BUILD_RADIUS_ZONE_REBUILD=1`).
+
+The test runner turns post-process materials off (`r.PostProcessing.DisableMaterials 1`) so the fog of war does not
+hide the cluster; in game the zone sits under the fog like any other decal.
 
 ## Test
 

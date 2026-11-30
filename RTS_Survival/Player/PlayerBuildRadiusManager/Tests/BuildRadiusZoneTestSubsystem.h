@@ -7,6 +7,7 @@
 
 class ABuildRadiusZoneDecal;
 class ACPPController;
+class ANomadicVehicle;
 class UBuildRadiusComp;
 class UPlayerBuildRadiusManager;
 
@@ -36,8 +37,12 @@ public:
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual TStatId GetStatId() const override;
 	virtual void Tick(float DeltaTime) override;
+	// The map boots paused behind the start-game widget; the test must tick to unpause it.
+	virtual bool IsTickableWhenPaused() const override { return true; }
 
 private:
+	// Real (wall clock) start of the test; a hung run fails after BuildRadiusZoneTestPrivate::TimeoutRealSeconds.
+	double M_TestStartRealSeconds = -1.0;
 	EBuildRadiusZoneTestPhase M_Phase = EBuildRadiusZoneTestPhase::Inactive;
 	float M_PhaseStartSeconds = -1.f;
 	int32 M_FailedChecks = 0;
@@ -67,7 +72,9 @@ private:
 	void Check(bool bCondition, const FString& Description, const FString& Details = FString());
 	void Finish();
 
-	void SpawnTestRadii();
+	ANomadicVehicle* FindPlayerHQ() const;
+	void FrameClusterWithCamera() const;
+	void SpawnTestRadii(const FVector2D& ClusterCenter);
 	UBuildRadiusComp* SpawnTestRadius(const FVector2D& Offset, float Radius, UStaticMesh* RadiusMesh);
 	FVector TraceGround(const FVector2D& Location) const;
 

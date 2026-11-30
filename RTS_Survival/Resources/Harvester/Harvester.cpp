@@ -652,8 +652,9 @@ void UHarvester::SetupHarvester(
 	const TArray<ERTSResourceType> NewAllowedResources,
 	TMap<ERTSResourceType, int32> MaxCargoPerResource,
 	const float AcceptanceRadiusResource,
-	UMeshComponent* OwnerMeshComponent, const float HarvesterRadius)
+	UMeshComponent* OwnerMeshComponent, const float HarvesterRadius, const bool bUseExactCargoCapacity)
 {
+	const int32 BaseCargoMultiplier = bUseExactCargoCapacity ? 1 : HarvesterYield::CargoCapacityMultiplier;
 	M_AllowedResources = NewAllowedResources;
 	for (ERTSResourceType ResourceType : M_AllowedResources)
 	{
@@ -661,7 +662,7 @@ void UHarvester::SetupHarvester(
 		{
 			FHarvesterCargoSlot CargoSlot;
 			CargoSlot.ResourceType = ResourceType;
-			CargoSlot.MaxCapacity = MaxCargoPerResource[ResourceType] * HarvesterYield::CargoCapacityMultiplier;
+			CargoSlot.MaxCapacity = MaxCargoPerResource[ResourceType] * BaseCargoMultiplier;
 			CargoSlot.CurrentAmount = 0;
 			M_CargoSpace.Add(ResourceType, CargoSlot);
 		}

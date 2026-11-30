@@ -72,6 +72,8 @@ To make up for that, harvesters carry and cut three times as much since 2026-11-
 cargo capacity x3 (Blueprint `SetupHarvester` values and tech capacity upgrades) and every harvest operation takes
 `AmountPerHarvest` x3 from the resource (so fields run dry three times as fast in cuts). An unload still takes 3 trips,
 each carrying a third of the larger cargo. See `Docs/Balance` before touching harvest numbers again.
+Exception since 2026-11-29: the Pz I harvester passes `bUseExactCargoCapacity` to `SetupHarvester`, so its base cargo is
+exactly the Blueprint value (200 radixite, 100 metal). Its tech capacity upgrade and its cuts are still x3.
 
 ## Headless test
 

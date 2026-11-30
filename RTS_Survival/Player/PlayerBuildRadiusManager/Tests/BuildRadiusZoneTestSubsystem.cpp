@@ -14,6 +14,9 @@
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/PlayerBuildRadiusManager.h"
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/BuildRadiusZoneDecal/BuildRadiusZoneDecal.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/BuildRadiusComp/BuildRadiusComp.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -22,10 +25,19 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSBuildRadiusZoneTest, Log, All);
 namespace BuildRadiusZoneTestPrivate
 {
 	constexpr float StartDelaySeconds = 3.f;
+	// The HQ comes with the player profile after an async load; the cluster is built beside it (explored ground).
+	constexpr float HQWaitSeconds = 30.f;
+	constexpr int32 PlayerOwner = 1;
+	// The cluster sits this far from the HQ so the HQ model does not hide the merged border.
+	const FVector2D ClusterOffsetFromHQ(1500.f, 0.f);
+	// Spring arm length that frames the whole ~100 m cluster in the captures.
+	constexpr float ClusterOverviewArmLength = 11000.f;
 	constexpr float CheckDelaySeconds = 0.75f;
 	constexpr float CaptureDelaySeconds = 2.5f;
 	constexpr float StepSeconds = 3.5f;
 	constexpr int32 ExitFrames = 30;
+	// Wall clock limit for the whole test; world time stalls while the game is paused, so it cannot be the guard.
+	constexpr double TimeoutRealSeconds = 240.0;
 	constexpr float GroundTraceHalfHeight = 100000.f;
 	constexpr float TestRadiusMeshUnitsPerScale = 100.f;
 	const TCHAR* EnginePlanePath = TEXT("/Engine/BasicShapes/Plane.Plane");
@@ -86,6 +98,18 @@ void UBuildRadiusZoneTestSubsystem::Tick(const float DeltaTime)
 	{
 		return;
 	}
+	if (M_TestStartRealSeconds < 0.0)
+	{
+		M_TestStartRealSeconds = FPlatformTime::Seconds();
+	}
+	if (FPlatformTime::Seconds() - M_TestStartRealSeconds > BuildRadiusZoneTestPrivate::TimeoutRealSeconds)
+	{
+		Check(false, TEXT("test_timeout"), FString::Printf(TEXT("phase=%d"), static_cast<int32>(M_Phase)));
+		// Captures run on world time, which may be stalled; drop them so the exit is not held up.
+		M_PendingCaptures.Reset();
+		Finish();
+		return;
+	}
 	TakeDueCapture();
 	if (M_Phase != EBuildRadiusZoneTestPhase::WaitingForStart)
 	{
@@ -130,14 +154,26 @@ void UBuildRadiusZoneTestSubsystem::TickWaitingForStart()
 		return;
 	}
 	UPlayerBuildRadiusManager* Manager = GetBuildRadiusManager();
-	Check(IsValid(Controller) && IsValid(Manager), TEXT("controller_and_manager_found"));
 	if (not IsValid(Controller) || not IsValid(Manager))
 	{
+		Check(false, TEXT("controller_and_manager_found"));
 		Finish();
 		return;
 	}
-	SpawnTestRadii();
-	Controller->FocusCameraOnLocation(M_ClusterCenter);
+	const ANomadicVehicle* HQ = FindPlayerHQ();
+	if (not IsValid(HQ))
+	{
+		if (GetPhaseSeconds() < BuildRadiusZoneTestPrivate::StartDelaySeconds + BuildRadiusZoneTestPrivate::HQWaitSeconds)
+		{
+			return;
+		}
+		Check(false, TEXT("player_hq_found"));
+		Finish();
+		return;
+	}
+	Check(true, TEXT("controller_manager_and_hq_found"));
+	SpawnTestRadii(FVector2D(HQ->GetActorLocation()) + BuildRadiusZoneTestPrivate::ClusterOffsetFromHQ);
+	FrameClusterWithCamera();
 	Manager->ShowBuildRadius(true);
 	EnterPhase(EBuildRadiusZoneTestPhase::ShowingMerged);
 	ScheduleCapture(TEXT("zone_merged"), BuildRadiusZoneTestPrivate::CaptureDelaySeconds);
@@ -263,13 +299,42 @@ void UBuildRadiusZoneTestSubsystem::Finish()
 	bM_IsExitPending = true;
 }
 
-void UBuildRadiusZoneTestSubsystem::SpawnTestRadii()
+ANomadicVehicle* UBuildRadiusZoneTestSubsystem::FindPlayerHQ() const
+{
+	for (TActorIterator<ANomadicVehicle> NomadicIterator(GetWorld()); NomadicIterator; ++NomadicIterator)
+	{
+		ANomadicVehicle* Nomadic = *NomadicIterator;
+		const URTSComponent* RTSComponent = IsValid(Nomadic) ? Nomadic->GetRTSComponent() : nullptr;
+		if (IsValid(RTSComponent) && RTSComponent->GetOwningPlayer() == BuildRadiusZoneTestPrivate::PlayerOwner
+			&& RTSComponent->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_GerHq)
+		{
+			return Nomadic;
+		}
+	}
+	return nullptr;
+}
+
+void UBuildRadiusZoneTestSubsystem::FrameClusterWithCamera() const
+{
+	ACPPController* Controller = GetController();
+	UPlayerCameraController* CameraController = IsValid(Controller)
+		                                            ? Controller->FindComponentByClass<UPlayerCameraController>()
+		                                            : nullptr;
+	if (not IsValid(Controller) || not IsValid(CameraController))
+	{
+		return;
+	}
+	// Focus resets the zoom to base, and a disabled camera ignores zoom; zoom out last, then hold the camera.
+	Controller->SetCameraMovementDisabled(false);
+	Controller->FocusCameraOnLocation(M_ClusterCenter);
+	CameraController->SetCustomCameraZoomLevel(BuildRadiusZoneTestPrivate::ClusterOverviewArmLength);
+	Controller->SetCameraMovementDisabled(true);
+}
+
+void UBuildRadiusZoneTestSubsystem::SpawnTestRadii(const FVector2D& ClusterCenter)
 {
 	using namespace BuildRadiusZoneTestPrivate;
-	const ACPPController* Controller = GetController();
-	const APawn* CameraPawn = IsValid(Controller) ? Controller->GetPawn() : nullptr;
-	const FVector2D CameraLocation = IsValid(CameraPawn) ? FVector2D(CameraPawn->GetActorLocation()) : FVector2D::ZeroVector;
-	M_ClusterCenter = TraceGround(CameraLocation);
+	M_ClusterCenter = TraceGround(ClusterCenter);
 	// InitRadiusComp gets a real mesh so the test proves a build radius never draws it.
 	UStaticMesh* PlaneMesh = LoadObject<UStaticMesh>(nullptr, EnginePlanePath);
 	for (const FTestCircle& TestCircle : TestCircles)
