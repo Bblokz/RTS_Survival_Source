@@ -3,6 +3,7 @@
 #include "Components/AudioComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Environment/ImpactDecals/LandscapeImpactDecalSubsystem.h"
 #include "RTS_Survival/Physics/FRTS_PhysicsHelper.h"
@@ -364,14 +365,10 @@ void AICBMActor::SpawnImpactEffects(const FVector& ImpactLocation, const ERTSSur
 	}
 	if (IsValid(SurfaceData->ImpactSound))
 	{
-		UGameplayStatics::PlaySoundAtLocation(
+		UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(
 			this,
 			SurfaceData->ImpactSound,
 			ImpactLocation,
-			FRotator::ZeroRotator,
-			1.0f,
-			1.0f,
-			0.0f,
 			M_LaunchSettings.ImpactSettings.ImpactAttenuation,
 			M_LaunchSettings.ImpactSettings.ImpactConcurrency);
 	}

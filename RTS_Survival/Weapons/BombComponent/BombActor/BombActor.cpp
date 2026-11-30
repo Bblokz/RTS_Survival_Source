@@ -1,6 +1,7 @@
 #include "BombActor.h"
 
 #include "NiagaraFunctionLibrary.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 #include "RTS_Survival/Environment/ImpactDecals/LandscapeImpactDecalSubsystem.h"
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
 #include "TimerManager.h"
@@ -428,9 +429,9 @@ void ABombActor::SpawnExplosion(const FVector& Location, const ERTSSurfaceType H
 		}
 		if (IsValid(Sound))
 		{
-			UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, FRotator::ZeroRotator, 1,
-			                                      1, 0, M_BombSettings.M_ImpactAttenuation,
-			                                      M_BombSettings.M_ImpactConcurrency);
+			UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, Sound, Location,
+			                                                    M_BombSettings.M_ImpactAttenuation,
+			                                                    M_BombSettings.M_ImpactConcurrency);
 		}
 		return;
 	}

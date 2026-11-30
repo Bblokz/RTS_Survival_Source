@@ -2,6 +2,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "AttachedRockets.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -696,8 +697,8 @@ void UAttachedRockets::CreateLaunchFX(const FVector& LaunchLocation, const FRota
 	const FName RocketSocketName = M_RocketIndexToSocketName.Contains(RocketInstanceIndex)
 		                               ? M_RocketIndexToSocketName[RocketInstanceIndex]
 		                               : NAME_None;
-	UGameplayStatics::PlaySoundAtLocation(World, RocketLaunchSound, LaunchLocation, FRotator::ZeroRotator, 1,
-	                                      1, 0, RocketLaunchSoundAttenuation, RocketLaunchSoundConcurrency);
+	UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, RocketLaunchSound, LaunchLocation,
+	                                                     RocketLaunchSoundAttenuation, RocketLaunchSoundConcurrency);
 
 	// Attach the burst launch effect particle system to the mesh component, preserving scale.
 	UNiagaraComponent* SpawnedSystem = UNiagaraFunctionLibrary::SpawnSystemAttached(

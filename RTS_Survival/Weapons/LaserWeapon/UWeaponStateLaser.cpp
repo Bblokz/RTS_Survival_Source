@@ -1,4 +1,5 @@
 ﻿#include "UWeaponStateLaser.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -65,14 +66,8 @@ void UWeaponStateLaser::CreateLaunchVfx(const FVector& LaunchLocation, const FVe
 		return;
 	}
 
-	UGameplayStatics::PlaySoundAtLocation(
-		World,
-		M_LaserWeaponSettings.LaunchSound,
-		LaunchLocation,
-		FRotator::ZeroRotator,
-		1.f, 1.f, 0.f,
-		M_LaserWeaponSettings.LaunchAttenuation,
-		M_LaserWeaponSettings.LaunchConcurrency);
+	UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_LaserWeaponSettings.LaunchSound, LaunchLocation,
+		M_LaserWeaponSettings.LaunchAttenuation, M_LaserWeaponSettings.LaunchConcurrency);
 
 	// Show the beam immediately for the pulse. Give it an initial reasonable length.
 	StartBeamPulse(LaunchLocation + ForwardVector * 100.f);
@@ -374,12 +369,10 @@ void UWeaponStateLaser::PlayImpactSound(const FVector& ImpactLocation) const
 		return;
 	}
 
-	UGameplayStatics::PlaySoundAtLocation(
+	UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(
 		World,
 		M_LaserWeaponSettings.ImpactSound,
 		ImpactLocation,
-		FRotator::ZeroRotator,
-		1.f, 1.f, 0.f,
 		M_LaserWeaponSettings.ImpactAttenuation,
 		M_LaserWeaponSettings.ImpactConcurrency
 	);

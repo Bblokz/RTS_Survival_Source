@@ -2,6 +2,7 @@
 
 
 #include "Projectile.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -466,16 +467,8 @@ void AProjectile::SpawnBarrageLaunchEffects(
 {
 	if (IsValid(WeaponVfx.LaunchSound))
 	{
-		UGameplayStatics::SpawnSoundAtLocation(
-			this,
-			WeaponVfx.LaunchSound,
-			LaunchLocation,
-			LaunchRotation,
-			1.0f,
-			1.0f,
-			0.0f,
-			WeaponVfx.LaunchAttenuation,
-			WeaponVfx.LaunchConcurrency);
+		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(this, WeaponVfx.LaunchSound, LaunchLocation,
+			WeaponVfx.LaunchAttenuation, WeaponVfx.LaunchConcurrency);
 	}
 	if (not IsValid(WeaponVfx.LaunchEffectSettings.LaunchEffect))
 	{
@@ -2401,7 +2394,8 @@ void AProjectile::SpawnShieldAbsorbedImpact(const FVector& Location, const FRota
 	}
 
 	PlayNiagaraAt(World, ImpactData->ImpactEffect, Location, ImpactRotation, M_ImpactScale);
-	PlaySoundAt(World, ImpactData->ImpactSound, Location, ImpactRotation, M_ImpactAttenuation, M_ImpactConcurrency);
+	UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, ImpactData->ImpactSound, Location, M_ImpactAttenuation,
+	                                                    M_ImpactConcurrency);
 }
 
 
@@ -2508,8 +2502,8 @@ void AProjectile::SpawnExplosionHandleAOE(const FVector& Location, const FRotato
 	if (UWorld* World = GetWorld())
 	{
 		PlayNiagaraAt(World, Data->ImpactEffect, Location, FRotator::ZeroRotator, M_ImpactScale);
-		PlaySoundAt(World, Data->ImpactSound, Location, FRotator::ZeroRotator, M_ImpactAttenuation,
-		            M_ImpactConcurrency);
+		UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, Data->ImpactSound, Location, M_ImpactAttenuation,
+		                                                    M_ImpactConcurrency);
 	}
 }
 
@@ -2528,7 +2522,8 @@ void AProjectile::SpawnBounce(const FVector& Location, const FRotator& BounceDir
 		{
 			PlayNiagaraAt(World, M_BounceVfx, Location, BounceDirection, M_BounceScale);
 		}
-		PlaySoundAt(World, M_BounceSound, Location, FRotator::ZeroRotator, M_ImpactAttenuation, M_ImpactConcurrency);
+		UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, M_BounceSound, Location, M_ImpactAttenuation,
+		                                                    M_ImpactConcurrency);
 	}
 }
 
