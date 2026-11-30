@@ -244,8 +244,10 @@ def hold_relay():
 
 def stay_undetected():
     g = Graph()
-    g.row([('evStart', 'ev.BP_OnMissionStart', None), ('zones', 'fn.Self.CreateDetectionZoneTriggers', None),
-           ('bunker', 'fn.Self.CreateRelayBunkerTrigger', None), ('fallback', 'fn.Self.StartEnemyFallback', None)])
+    # 2026-11-30 (owner): no detection zones any more. The relay bunker trigger stays, but the C++ parent drops its
+    # overlaps unless bRelayBunkerRaisesAlarm; only a fleeing Soviet at the Reichstag alarm raises the alarm.
+    g.row([('evStart', 'ev.BP_OnMissionStart', None), ('bunker', 'fn.Self.CreateRelayBunkerTrigger', None),
+           ('fallback', 'fn.Self.StartEnemyFallback', None)])
     g.end_row()
     g.row([('evTrigger', 'ev.BP_OnTriggerAreaCallback', None), ('isAlarm', 'fn.Self.IsAlarmOverlap', None),
            ('br', 'k2.Branch', None), ('raise', 'fn.Self.RaiseAlarm', None)])
@@ -253,17 +255,22 @@ def stay_undetected():
     g.wire('evTrigger.TriggerID', 'isAlarm.TriggerID')
     g.wire('isAlarm.bRaisesAlarm', 'br.Condition')
     g.end_row()
-    g.comment('Alarm sources: detection zones (ids 100+), the relay bunker (1), fleeing enemies at the Reichstag '
-              'forecourt (2). Also starts the enemy fallback watch.', ['evStart', 'zones', 'bunker', 'fallback'])
-    g.comment('Alarm = this stage FAILS (ResponseForce starts; RailYard and StopRunners fail)',
-              ['evTrigger', 'isAlarm', 'br', 'raise'])
+    g.comment('Prevent alarm: the enemy fallback watch (beaten Soviets run to the Reichstag) and the forecourt trigger '
+              'at the alarm megaphone (2). The relay bunker (1) only counts with bRelayBunkerRaisesAlarm.',
+              ['evStart', 'bunker', 'fallback'])
+    g.comment('Alarm = this stage FAILS (C++: siren, every patrol attacks the HQ; ResponseForce starts; RailYard and '
+              'StopRunners fail)', ['evTrigger', 'isAlarm', 'br', 'raise'])
     return g
 
 
 def response_force():
     g = Graph()
-    g.row([('evStart', 'ev.BP_OnMissionStart', None), ('alarmLine', 'fn.Self.PlayAlarmLine', None),
+    g.row([('evStart', 'ev.BP_OnMissionStart', None),
            ('reichstagAttacks', 'fn.Self.StartReichstagAttacks', None),
+           ('reichstagWaves', 'fn.Self.StartReichstagWaves', None),
+           ('cinematic', 'fn.Self.PlayAlarmCinematic', None)])
+    g.end_row()
+    g.row([('evTourDone', 'ev.BP_OnCameraTourFinished', None), ('alarmLine', 'fn.Self.PlayAlarmLine', None),
            ('sabotage', 'fn.Self.ApplyRailYardSabotage', None),
            ('sched', 'fn.MissionBase.ScheduleSingleCallback', None),
            ('evHold', 'ev.CustomEvent', {'custom_name': 'OnHoldOver', 'no_chain': True}),
@@ -271,9 +278,11 @@ def response_force():
     g.wire('sabotage.HoldSeconds', 'sched.DelaySeconds')
     g.wire('evHold.OutputDelegate', 'sched.Callback')
     g.end_row()
-    g.comment('Alarm line, the Reichstag base starts sending groups at the HQ, hold (longer if the rail yard was '
-              'sabotaged), complete: Counterattack starts on this',
-              ['evStart', 'alarmLine', 'reichstagAttacks', 'sabotage', 'sched', 'evHold', 'complete'])
+    g.comment('The alarm: the Reichstag base sends every group at the HQ and starts its attack waves '
+              '(DA_Berlin_ReichstagWaves, only from now on), then the skippable alarm cinematic (siren already going, '
+              'Soviet radio over the first shot)', ['evStart', 'reichstagAttacks', 'reichstagWaves', 'cinematic'])
+    g.comment('Cinematic played or skipped: alarm line, hold (longer if the rail yard was sabotaged), complete: '
+              'Counterattack starts on this', ['evTourDone', 'alarmLine', 'sabotage', 'sched', 'evHold', 'complete'])
     return g
 
 
@@ -458,8 +467,12 @@ def supply_point():
               'with the Advisor explaining supply points, then check every CaptureCheckSeconds',
               ['evStart', 'find', 'held', 'brHeld', 'rewardNow', 'completeNow', 'tour', 'schedCheck', 'getCheck',
                'setTask'])
+    g.row([('evTourDone', 'ev.BP_OnCameraTourFinished', None), ('t26Intel', 'fn.Self.ShowT26SovietIntel', None)])
+    g.end_row()
     g.comment('Each check: held by the player? stop checking, three armoured cars flown in at the HQ, complete',
               ['evCheck', 'heldNow', 'brCaptured', 'cancel', 'getTask', 'reward', 'complete'])
+    g.comment('Crane tour played or skipped: unit intel on the Soviet T-26 (T26SovietIntel)',
+              ['evTourDone', 't26Intel'])
     return g
 
 
