@@ -19,12 +19,6 @@ namespace BerlinReichstagTrainingConstants
 {
 	constexpr float FormationOffsetMultiplier = 1.f;
 	constexpr int32 MinPatrolPoints = 2;
-	// Attack groups walk to the player's base in legs of at most this length (cm).
-	constexpr float MaxAttackLegLength = 25000.f;
-	// Attack groups gather this far short of the player's HQ before they go in (owner 2026-11-26), so they meet the
-	// base's defenders as a group instead of trickling onto the HQ.
-	constexpr float StagingDistanceBeforeTarget = 7000.f;
-	const FVector WaypointProjectionExtent(2000.f, 2000.f, 3000.f);
 }
 
 UBerlinReichstagTrainingSubsystem* UBerlinReichstagTrainingSubsystem::GetBerlinReichstagTrainingSubsystem(
@@ -77,15 +71,49 @@ bool UBerlinReichstagTrainingSubsystem::StartReichstagTraining(UBerlinReichstagT
 
 void UBerlinReichstagTrainingSubsystem::StartAttacksOnPlayerBase(AActor* Target)
 {
+	// Both the alarm (StayUndetected) and Mission_Berlin_ResponseForce call this; the second call only re-targets.
+	const bool bWasAttackPhase = bM_IsAttackPhase;
 	bM_IsAttackPhase = true;
-	M_AttackTarget = Target;
 	if (IsValid(Target))
 	{
+		M_AttackTarget = Target;
 		M_LastAttackTargetLocation = Target->GetActorLocation();
 	}
 	UE_LOG(LogBerlinReichstagTraining, Display, TEXT("RT_TRAIN attack phase, target %s at %s"),
 	       IsValid(Target) ? *Target->GetName() : TEXT("none"), *M_LastAttackTargetLocation.ToCompactString());
+	if (not bWasAttackPhase && GetDoPatrolsAttackAfterAlarm())
+	{
+		SendPatrolsToAttack();
+	}
 	DispatchGroups();
+}
+
+bool UBerlinReichstagTrainingSubsystem::GetDoPatrolsAttackAfterAlarm() const
+{
+	return IsValid(M_TrainingData) && M_TrainingData->bPatrolsAttackAfterAlarm;
+}
+
+void UBerlinReichstagTrainingSubsystem::SendPatrolsToAttack()
+{
+	// Copied out first: SendAttack does not touch M_Patrols, but the groups are emptied as they leave.
+	TArray<FBerlinReichstagUnitGroup> PatrolsToSend = M_Patrols;
+	M_Patrols.Empty();
+	for (const FBerlinReichstagUnitGroup& Patrol : PatrolsToSend)
+	{
+		TArray<AActor*> LivingUnits;
+		for (const TWeakObjectPtr<AActor>& Unit : Patrol.Units)
+		{
+			if (UEnemyFallbackSubsystem::GetIsUnitActorAlive(Unit.Get()))
+			{
+				LivingUnits.Add(Unit.Get());
+			}
+		}
+		if (not LivingUnits.IsEmpty())
+		{
+			constexpr bool bFromTheBase = false;
+			SendAttack(LivingUnits, bFromTheBase);
+		}
+	}
 }
 
 int32 UBerlinReichstagTrainingSubsystem::GetActivePatrolCount()
@@ -156,7 +184,8 @@ void UBerlinReichstagTrainingSubsystem::DispatchGroups()
 			return;
 		}
 		const TArray<AActor*> Units = TakeGarrisonUnits(GroupSize);
-		const bool bSent = Kind == EGroupKind::Patrol ? SendPatrol(Units) : SendAttack(Units);
+		constexpr bool bFromTheBase = true;
+		const bool bSent = Kind == EGroupKind::Patrol ? SendPatrol(Units) : SendAttack(Units, bFromTheBase);
 		if (not bSent)
 		{
 			// Back to the garrison; try again with the next trained unit.
@@ -183,6 +212,10 @@ UBerlinReichstagTrainingSubsystem::EGroupKind UBerlinReichstagTrainingSubsystem:
 	if (not bM_IsAttackPhase)
 	{
 		return bPatrolSlotFree ? EGroupKind::Patrol : EGroupKind::None;
+	}
+	if (GetDoPatrolsAttackAfterAlarm())
+	{
+		return EGroupKind::Attack;
 	}
 	if (not bPatrolSlotFree || M_AttackShareAccumulator + M_Level.AttackShareAfterAlarm >= 1.f)
 	{
@@ -230,7 +263,7 @@ bool UBerlinReichstagTrainingSubsystem::SendPatrol(const TArray<AActor*>& Units)
 	return true;
 }
 
-bool UBerlinReichstagTrainingSubsystem::SendAttack(const TArray<AActor*>& Units)
+bool UBerlinReichstagTrainingSubsystem::SendAttack(const TArray<AActor*>& Units, const bool bFromTheBase)
 {
 	if (not GetIsValidEnemyController() || not IsValid(M_TrainingData))
 	{
@@ -244,59 +277,20 @@ bool UBerlinReichstagTrainingSubsystem::SendAttack(const TArray<AActor*>& Units)
 	{
 		return false;
 	}
-	TArray<ASquadController*> Squads;
-	TArray<ATankMaster*> Tanks;
-	FVector AverageLocation;
-	SplitUnits(Units, Squads, Tanks, AverageLocation);
-	if (Squads.IsEmpty() && Tanks.IsEmpty())
+	// Leaves any patrol formation and the idle pool, then walks in navmesh-checked legs with a staging point 70 m short
+	// of the HQ (owner 2026-11-26: meet the defenders as a group).
+	const TArray<FVector> LeadIn = bFromTheBase ? M_TrainingData->AttackLeadInPoints : TArray<FVector>();
+	const int32 UnitsSent = M_EnemyController->SendUnitsToAttackLocation(
+		Units, M_LastAttackTargetLocation, M_TrainingData->AttackSettings, M_TrainingData->MaxFormationWidth,
+		BerlinReichstagTrainingConstants::FormationOffsetMultiplier, LeadIn);
+	if (UnitsSent <= 0)
 	{
 		return false;
 	}
-	ClaimUnits(Units);
-	const TArray<FVector> Waypoints = BuildAttackWaypoints(AverageLocation, M_LastAttackTargetLocation);
-	M_EnemyController->MoveAttackMoveFormationToLocation(
-		Squads, Tanks, Waypoints, FRotator::ZeroRotator, M_TrainingData->MaxFormationWidth,
-		BerlinReichstagTrainingConstants::FormationOffsetMultiplier, M_TrainingData->AttackSettings, AverageLocation);
-	UE_LOG(LogBerlinReichstagTraining, Display, TEXT("RT_TRAIN attack sent: %d units at %s via %d waypoints"),
-	       Units.Num(), *M_LastAttackTargetLocation.ToCompactString(), Waypoints.Num());
+	UE_LOG(LogBerlinReichstagTraining, Display, TEXT("RT_TRAIN attack sent: %d units at %s"), UnitsSent,
+	       *M_LastAttackTargetLocation.ToCompactString());
 	OnReichstagAttackSent.Broadcast(Units);
 	return true;
-}
-
-TArray<FVector> UBerlinReichstagTrainingSubsystem::BuildAttackWaypoints(const FVector& From, const FVector& To) const
-{
-	using namespace BerlinReichstagTrainingConstants;
-	// Long path queries fail on the navmesh node limit (about 600 m on Ger_Berlin): go in legs.
-	const float Distance = FVector::Dist2D(From, To);
-	const int32 LegCount = FMath::Max(1, FMath::CeilToInt(Distance / MaxAttackLegLength));
-	const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	TArray<FVector> Waypoints;
-	for (int32 Leg = 1; Leg < LegCount; ++Leg)
-	{
-		const FVector Point = FMath::Lerp(From, To, static_cast<float>(Leg) / LegCount);
-		FNavLocation Projected;
-		if (IsValid(NavSystem) && NavSystem->ProjectPointToNavigation(Point, Projected, WaypointProjectionExtent))
-		{
-			Waypoints.Add(Projected.Location);
-		}
-	}
-	if (Distance > StagingDistanceBeforeTarget * 1.5f)
-	{
-		const FVector Staging = To - (To - From).GetSafeNormal2D() * StagingDistanceBeforeTarget;
-		FNavLocation Projected;
-		if (IsValid(NavSystem) && NavSystem->ProjectPointToNavigation(Staging, Projected, WaypointProjectionExtent))
-		{
-			// The last leg point may lie past the staging point; it is dropped so the group never turns back.
-			while (not Waypoints.IsEmpty()
-				&& FVector::Dist2D(Waypoints.Last(), To) < StagingDistanceBeforeTarget)
-			{
-				Waypoints.Pop();
-			}
-			Waypoints.Add(Projected.Location);
-		}
-	}
-	Waypoints.Add(To);
-	return Waypoints;
 }
 
 void UBerlinReichstagTrainingSubsystem::ClaimUnits(const TArray<AActor*>& Units) const

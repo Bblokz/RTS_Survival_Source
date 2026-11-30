@@ -2,7 +2,10 @@
 
 #include "Mission_BerlinStayUndetected.h"
 
+#include "Kismet/GameplayStatics.h"
+#include "RTS_Survival/Enemy/AirPatrol/EnemyAirPatrolBase.h"
 #include "RTS_Survival/Enemy/EnemyWaves/WaveSpawner/EnemyWaveSpawner.h"
+#include "RTS_Survival/Missions/Berlin/Reichstag/BerlinReichstagTrainingSubsystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -15,14 +18,33 @@ namespace BerlinStayUndetectedConstants
 {
 	// The human player's number in the unit manager.
 	constexpr uint8 HumanPlayer = 1;
+	const FName PlaySirenFunctionName(TEXT("PlaySiren"));
 }
 
 void UMission_BerlinStayUndetected::OnTriggerAreaCallback(AActor* OverlappingActor, const int32 TriggerID,
                                                          ATriggerArea* TriggerVolume)
 {
+	if (not GetIsTriggerAllowedToRaiseAlarm(TriggerID))
+	{
+		// A switched-off source (detection zone, relay bunker): the Blueprint never hears of the overlap.
+		return;
+	}
 	// Recorded first: the Blueprint may raise the alarm (OnMissionFailed) from inside this callback.
 	RecordAlarmCandidate(OverlappingActor, TriggerID);
 	Super::OnTriggerAreaCallback(OverlappingActor, TriggerID, TriggerVolume);
+}
+
+bool UMission_BerlinStayUndetected::GetIsTriggerAllowedToRaiseAlarm(const int32 TriggerID) const
+{
+	if (TriggerID >= AlarmFirstZoneTriggerId)
+	{
+		return bDetectionZonesRaiseAlarm;
+	}
+	if (TriggerID == AlarmRelayBunkerTriggerId)
+	{
+		return bRelayBunkerRaisesAlarm;
+	}
+	return true;
 }
 
 void UMission_BerlinStayUndetected::RecordAlarmCandidate(const AActor* OverlappingActor, const int32 TriggerID)
@@ -66,12 +88,80 @@ void UMission_BerlinStayUndetected::RespondToAlarm()
 	bM_HasRespondedToAlarm = true;
 	// Played before Super fails the stage, so it queues ahead of the advisor's alarm line (ResponseForce).
 	USoundBase* const Line = GetLineForCause(M_AlarmCause);
-	if (IsValid(Line))
+	if (bPlayAlarmLineOnPortrait && IsValid(Line))
 	{
 		PlayPortrait(AlarmLines.Portrait, Line);
 	}
+	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM raised: cause %s at %s"), *UEnum::GetValueAsString(M_AlarmCause),
+	       *M_AlarmLocation.ToCompactString());
+	StartAlarmSirens();
+	if (bPatrolsStayOnAttack)
+	{
+		SendPatrolsToAttackPlayerBase();
+		return;
+	}
 	AEnemyWaveSpawner::ConvergeAllPatrolsOnAlarm(this, GetPatrolTargetLocation(), PatrolCombatSecondsBeforeReturn,
 	                                             PatrolCombatCheckDelaySeconds);
+}
+
+void UMission_BerlinStayUndetected::StartAlarmSirens() const
+{
+	TArray<AActor*> AlarmActors;
+	UGameplayStatics::GetAllActorsWithTag(this, AlarmSirenActorTag, AlarmActors);
+	int32 SirensStarted = 0;
+	for (AActor* AlarmActor : AlarmActors)
+	{
+		if (not RTSFunctionLibrary::RTSIsValid(AlarmActor))
+		{
+			// Destroyed by the player before the alarm: it stays silent.
+			continue;
+		}
+		UFunction* PlaySiren = AlarmActor->FindFunction(BerlinStayUndetectedConstants::PlaySirenFunctionName);
+		if (PlaySiren == nullptr || PlaySiren->NumParms != 0)
+		{
+			RTSFunctionLibrary::ReportError("Berlin alarm actor " + AlarmActor->GetName() +
+				" has no PlaySiren event without parameters (expected a Rus_Bxp_Megaphone).");
+			continue;
+		}
+		AlarmActor->ProcessEvent(PlaySiren, nullptr);
+		++SirensStarted;
+	}
+	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM sirens started: %d (tag %s)"), SirensStarted,
+	       *AlarmSirenActorTag.ToString());
+}
+
+void UMission_BerlinStayUndetected::SendPatrolsToAttackPlayerBase() const
+{
+	AActor* const HQ = GetPlayerHQActor();
+	const FVector Target = IsValid(HQ) ? HQ->GetActorLocation() : GetPatrolTargetLocation();
+	const int32 WaveUnits = AEnemyWaveSpawner::SendAllPatrolsToAttack(this, Target);
+	const int32 AirUnits = AEnemyAirPatrolBase::SendAllAirPatrolsToAttack(this, Target);
+	// The Reichstag's own route patrols and every group it trains from now on.
+	if (UBerlinReichstagTrainingSubsystem* Reichstag =
+		UBerlinReichstagTrainingSubsystem::GetBerlinReichstagTrainingSubsystem(this))
+	{
+		Reichstag->StartAttacksOnPlayerBase(HQ);
+	}
+	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM patrols sent at %s: wave patrols %d units, air patrols %d units"),
+	       *Target.ToCompactString(), WaveUnits, AirUnits);
+}
+
+AActor* UMission_BerlinStayUndetected::GetPlayerHQActor() const
+{
+	const ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
+	ANomadicVehicle* const HQ = IsValid(PlayerController) ? PlayerController->GetPlayerHq() : nullptr;
+	if (RTSFunctionLibrary::RTSIsValid(HQ))
+	{
+		return HQ;
+	}
+	for (ANomadicVehicle* const Nomadic : GetPlayerNomadicsOfType(ENomadicSubtype::Nomadic_GerHq))
+	{
+		if (RTSFunctionLibrary::RTSIsValid(Nomadic))
+		{
+			return Nomadic;
+		}
+	}
+	return nullptr;
 }
 
 FVector UMission_BerlinStayUndetected::GetPatrolTargetLocation() const

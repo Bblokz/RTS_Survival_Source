@@ -73,6 +73,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Routing", meta = (ClampMin = "1"))
 	int32 MaxFormationWidth = 2;
 
+	// On (owner 2026-11-30): at the alarm every Reichstag patrol out on its route attacks the player base, and every
+	// group trained after the alarm attacks too (AttackShareAfterAlarm is then not used). Off: the patrols keep their
+	// routes and new groups split by AttackShareAfterAlarm.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Routing")
+	bool bPatrolsAttackAfterAlarm = true;
+
+	// Attack groups that leave the base walk these points first (world), then go on to the HQ in legs. The default is
+	// the open ground east of the ruin: straight from the hall they drove through the inner courtyards or squeezed
+	// through the Brandenburg Gate ruin and jammed (PIE 2026-11-30). Patrols already out in the field go straight.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Routing")
+	TArray<FVector> AttackLeadInPoints = {FVector(6000.f, -5000.f, 0.f)};
+
 	/** @return The level of a difficulty; Ironman uses Brutal. */
 	UFUNCTION(BlueprintPure, Category = "Berlin|Reichstag")
 	FBerlinReichstagTrainingLevel GetLevelForDifficulty(const ERTSGameDifficulty Difficulty) const;

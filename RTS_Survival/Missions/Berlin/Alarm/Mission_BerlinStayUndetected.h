@@ -46,11 +46,11 @@ struct FBerlinAlarmLines
 };
 
 /**
- * @brief C++ parent of Mission_Berlin_StayUndetected (the stage whose failure is the alarm). The Blueprint keeps its
- * graph; natively this class remembers the last alarm trigger (cause and where the player was seen) and, when the
- * Blueprint fails the stage, plays the cause's Soviet radio line and sends every patrol to attack the player HQ
- * (AEnemyWaveSpawner::ConvergeAllPatrolsOnAlarm). Fights in the first PatrolCombatCheckDelaySeconds do not count; after
- * that a group returns to its route PatrolCombatSecondsBeforeReturn after its first fight.
+ * @brief C++ parent of Mission_Berlin_StayUndetected ("Prevent alarm": the stage whose failure is the alarm). The
+ * Blueprint keeps its graph; natively this class filters which triggers may raise the alarm (since 2026-11-30 only a
+ * fleeing Soviet reaching the Reichstag forecourt), remembers the cause and, when the Blueprint fails the stage, starts
+ * the siren of the alarm megaphone at the Reichstag and sends every patrol (placed wave spawners, the Reichstag's own
+ * patrols, the air-landed patrols) to attack the player HQ for good.
  */
 UCLASS(Blueprintable, EditInlineNew)
 class RTS_SURVIVAL_API UMission_BerlinStayUndetected : public UMissionBase
@@ -61,6 +61,10 @@ public:
 	virtual void OnMissionFailed() override;
 
 	EBerlinAlarmCause GetAlarmCause() const { return M_AlarmCause; }
+
+	/** @return The cause's Soviet radio line; Mission_Berlin_ResponseForce plays it over the alarm cinematic. */
+	UFUNCTION(BlueprintPure, Category = "Alarm")
+	USoundBase* GetAlarmLine() const { return GetLineForCause(M_AlarmCause); }
 	bool GetHasRespondedToAlarm() const { return bM_HasRespondedToAlarm; }
 
 protected:
@@ -69,6 +73,31 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
 	FBerlinAlarmLines AlarmLines;
+
+	// Off (owner 2026-11-30): the Mosin line is not played on the HUD portrait at the alarm, because
+	// Mission_Berlin_ResponseForce plays it over its alarm cinematic (a cinematic would cut the portrait off).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
+	bool bPlayAlarmLineOnPortrait = false;
+
+	// Off (owner 2026-11-30): a player unit in a BP_BerlinDetectionZone no longer raises the alarm; only fleeing units
+	// do. The zone triggers still exist, their overlaps are dropped here.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Sources")
+	bool bDetectionZonesRaiseAlarm = false;
+
+	// Off (owner 2026-11-30, "only retreating units"): player infantry in the Zoo relay bunker no longer raises the
+	// alarm. On restores the 2026-11-22 finale (holding the relay always brings the response force).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Sources")
+	bool bRelayBunkerRaisesAlarm = false;
+
+	// Actors with this tag get PlaySiren called at the alarm (the Rus_Bxp_Megaphone alarm at the Reichstag forecourt);
+	// the siren loops until the megaphone is destroyed.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
+	FName AlarmSirenActorTag = FName(TEXT("BerlinReichstagAlarm"));
+
+	// On (owner 2026-11-30): at the alarm every patrol attacks the player base and stays on the attack. Off: the
+	// 2026-11-25 converge (the patrols go to the HQ and return to their routes after a fight).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
+	bool bPatrolsStayOnAttack = true;
 
 	// True: the patrols attack-move to the player HQ. False (or no HQ): to where the alarm unit was seen.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
@@ -104,6 +133,10 @@ private:
 	void RecordAlarmCandidate(const AActor* OverlappingActor, const int32 TriggerID);
 	USoundBase* GetLineForCause(const EBerlinAlarmCause Cause) const;
 	void RespondToAlarm();
+	bool GetIsTriggerAllowedToRaiseAlarm(const int32 TriggerID) const;
+	void StartAlarmSirens() const;
+	void SendPatrolsToAttackPlayerBase() const;
+	AActor* GetPlayerHQActor() const;
 
 	/** @return The location of the player unit closest to the runner, or the runner's own location if none. */
 	FVector GetClosestPlayerUnitLocation(const FVector& From) const;

@@ -4,6 +4,7 @@
 
 namespace BerlinReichstagTrainingDefaults
 {
+	constexpr float StragglerWaitSeconds = 90.f;
 	// Patrol guarding, as the placed patrol wave spawners use it.
 	constexpr int32 IterationsAtPatrolPoint = 2;
 	constexpr float GuardSecondsPerIteration = 12.f;
@@ -25,6 +26,8 @@ UBerlinReichstagTrainingData::UBerlinReichstagTrainingData()
 	AttackSettings.HelpOffsetRadiusMltMax = HelpOffsetRadiusMltMax;
 	AttackSettings.MaxTriesFindNavPointForHelpOffset = MaxTriesFindNavPointForHelpOffset;
 	AttackSettings.MaxAttackTimeBeforeAdvancingToNextWayPoint = AttackLingerSeconds;
+	// A soldier stranded in a ruin must not hold the group (PIE 2026-11-30).
+	AttackSettings.MaxStragglerWaitSeconds = StragglerWaitSeconds;
 }
 
 FBerlinReichstagTrainingLevel UBerlinReichstagTrainingData::GetLevelForDifficulty(
