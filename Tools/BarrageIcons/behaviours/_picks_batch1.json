@@ -1,0 +1,14 @@
+{
+  "AdrenalineShot": "B (refined v2, accepted)",
+  "ArmorPiercing": "keep original texture",
+  "BeingCommanded": "B",
+  "BeingCommanded_Icon": "B",
+  "BeingHealed": "B",
+  "BeingRepaired": "A",
+  "BeingResupplied": "A",
+  "BollwerkBarrage": "B",
+  "BrummbarShells": "A",
+  "CommandRadius": "B",
+  "CrewStunned": "A (real Panzer IV turret mesh + PBR textures)",
+  "EngineOverclocking": "B"
+}
