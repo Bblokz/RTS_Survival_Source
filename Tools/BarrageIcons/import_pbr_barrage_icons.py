@@ -8,7 +8,7 @@ Settings: UI texture group, BC7, no mips, never stream, sRGB (the old icons were
 Run headless (Development editor, no DebugGame lock). Nothing else may hold the .uasset files open (error 32 on save:
 the user's editor or a -game run that loaded the action UI):
   UnrealEditor-Cmd.exe RTS_Survival.uproject -run=pythonscript -script="<this file>" -unattended -nullrhi -nosplash -nosound
-Optional env ICON_FILTER=<substring> limits the run to matching PNG names.
+Optional env ICON_FILTER=<substr>[,<substr>...] limits the run to PNG names containing any of them.
 """
 import os
 import unreal
@@ -26,11 +26,11 @@ def existing_textures():
 
 
 def main():
-    flt = os.environ.get("ICON_FILTER", "")
+    flt = [x for x in os.environ.get("ICON_FILTER", "").split(",") if x]
     known = existing_textures()
     tasks = []
     for f in sorted(os.listdir(PNG_DIR)):
-        if not f.endswith(".png") or flt not in f:
+        if not f.endswith(".png") or (flt and not any(x in f for x in flt)):
             continue
         name = f[:-4]
         if name not in known:

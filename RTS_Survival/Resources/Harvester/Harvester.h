@@ -36,6 +36,7 @@ enum class EUnloadEndReason : uint8;
  * Harvester economy bonus (2026-11-24): the crane unload takes ~37 s, so harvesters carry and cut three times as much.
  * Applied in code on top of the Blueprint values (SetupHarvester cargo, tech capacity upgrades, the resource's
  * AmountPerHarvest), so every harvester gets it without data edits.
+ * A harvester can opt its base cargo out with SetupHarvester's bUseExactCargoCapacity (Pz I).
  */
 namespace HarvesterYield
 {
@@ -213,6 +214,8 @@ protected:
 	 * @param OwnerMeshComponent The mesh component of the owner of this component.
 	 * @param HarvesterRadius The radius from the harvester location to the end of the tools; Used to determine the right
 	 * harvesting position.
+	 * @param bUseExactCargoCapacity True to use MaxCargoPerResource as it is, without
+	 * HarvesterYield::CargoCapacityMultiplier. Capacity upgrades are still multiplied.
 	 */
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void SetupHarvester(
@@ -220,7 +223,8 @@ protected:
 		TMap<ERTSResourceType, int32> MaxCargoPerResource,
 		const float AcceptanceRadiusResource,
 		UMeshComponent* OwnerMeshComponent,
-		const float HarvesterRadius = 100
+		const float HarvesterRadius = 100,
+		const bool bUseExactCargoCapacity = false
 	);
 
 	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)

@@ -22,6 +22,8 @@ New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 if ($BuildMaterial) {
 	$MaterialLog = Join-Path $OutputDirectory 'material.log'
 	Write-Output "== building M_BuildRadiusZone -> $MaterialLog"
+	# Nothing holds the asset in this throwaway editor, so the script deletes and rebuilds the whole graph.
+	$env:RTS_BUILD_RADIUS_ZONE_REBUILD = '1'
 	$MaterialArguments = @($Project, '-run=pythonscript', "-script=$MaterialScript", '-unattended', '-nop4', '-nosplash',
 		'-DisablePlugins=Fab,BpGeneratorUltimate', "-abslog=$MaterialLog")
 	$MaterialProcess = Start-Process -FilePath $Exe -ArgumentList $MaterialArguments -PassThru -WindowStyle Hidden
@@ -40,11 +42,17 @@ $Log = Join-Path $OutputDirectory 'zone.log'
 $Arguments = @($Project, $Map, '-game', '-unattended', '-nop4', '-nosound',
 	# Not -nullrhi: the captures need a renderer.
 	'-RenderOffscreen', '-windowed', '-ResX=1280', '-ResY=720', '-DisablePlugins=Fab,BpGeneratorUltimate',
+	# The fog of war is a post-process material; off, so the captures show the whole cluster in true colour.
+	'-ExecCmds="r.PostProcessing.DisableMaterials 1"',
 	'-BuildRadiusZoneValidate', "-BuildRadiusZoneCapture=$OutputDirectory", "-abslog=$Log")
 
 Write-Output "== build radius zone test -> $OutputDirectory"
 $Process = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru -WindowStyle Hidden
-$Process.WaitForExit()
+# The test fails itself after 240 s; this is the backstop for a hang before the test ticks.
+if (-not $Process.WaitForExit(600000)) {
+	Write-Output 'RTS_BUILD_RADIUS_ZONE runner timeout, killing the game process'
+	Stop-Process -Id $Process.Id -Force
+}
 
 $Result = $null
 if (Test-Path $Log) {

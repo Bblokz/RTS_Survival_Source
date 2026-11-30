@@ -6,7 +6,10 @@ overlapping radii merge into one border with no inner arcs.
 Run headless (throwaway editor, see Docs/UI/BuildRadiusZone.md) or through the UECP bridge:
     exec(open(r"D:/UE5Projects/RTS_Survival/Source/Tools/BuildRadiusZone/build_build_radius_zone_material.py").read())
 A new material is built from scratch; an existing one only gets its Custom node code replaced, because the zone decal
-may hold it and emptying a live material can crash the editor."""
+may hold it and emptying a live material can crash the editor. With RTS_BUILD_RADIUS_ZONE_REBUILD=1 (set by the
+headless runner's -BuildMaterial, where nothing holds the asset) an existing material is deleted and built anew."""
+import os
+
 import unreal
 
 FOLDER = "/Game/RTS_Survival/Materials/RadiusMaterials/BuildRadiusZone"
@@ -20,13 +23,17 @@ SCALARS = {
     "SegmentLengthCm": 520.0,
     "GapFraction": 0.28,
     "MarchSpeed": 0.12,
-    "TintBandCm": 1600.0,
-    "TintAlpha": 0.16,
-    "InteriorAlpha": 0.035,
+    "TintBandCm": 700.0,
+    "TintAlpha": 0.10,
+    "InteriorAlpha": 0.025,
     "SteepFade": 0.45,
 }
 # Multiplies the emissive output only; the Custom node never reads it.
 EMISSIVE_STRENGTH = 1.2
+# Emissive glows only where the zone is near opaque (the border); the faint tint stays unlit so the interior does not
+# wash out. Emissive mask = saturate((opacity - start) * gain).
+EMISSIVE_OPACITY_START = 0.3
+EMISSIVE_OPACITY_GAIN = 2.5
 VECTORS = {
     "LineColor": (1.0, 0.82, 0.46),
     "TintColor": (1.0, 0.86, 0.56),
@@ -180,9 +187,20 @@ def build_new():
         opacity.set_editor_property(channel, keep)
     lib.connect_material_expressions(custom, "", opacity, "")
     strength = add_scalar(material, "EmissiveStrength", EMISSIVE_STRENGTH, -120, -260)
-    emissive = lib.create_material_expression(material, unreal.MaterialExpressionMultiply, 100, -180)
-    lib.connect_material_expressions(colour, "", emissive, "A")
-    lib.connect_material_expressions(strength, "", emissive, "B")
+    glow = lib.create_material_expression(material, unreal.MaterialExpressionMultiply, 100, -220)
+    lib.connect_material_expressions(colour, "", glow, "A")
+    lib.connect_material_expressions(strength, "", glow, "B")
+    mask_offset = lib.create_material_expression(material, unreal.MaterialExpressionSubtract, 100, 40)
+    mask_offset.set_editor_property("const_b", EMISSIVE_OPACITY_START)
+    lib.connect_material_expressions(opacity, "", mask_offset, "A")
+    mask_gain = lib.create_material_expression(material, unreal.MaterialExpressionMultiply, 260, 40)
+    mask_gain.set_editor_property("const_b", EMISSIVE_OPACITY_GAIN)
+    lib.connect_material_expressions(mask_offset, "", mask_gain, "A")
+    mask = lib.create_material_expression(material, unreal.MaterialExpressionSaturate, 420, 40)
+    lib.connect_material_expressions(mask_gain, "", mask, "")
+    emissive = lib.create_material_expression(material, unreal.MaterialExpressionMultiply, 420, -180)
+    lib.connect_material_expressions(glow, "", emissive, "A")
+    lib.connect_material_expressions(mask, "", emissive, "B")
 
     lib.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lib.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -192,6 +210,8 @@ def build_new():
 
 def build():
     path = FOLDER + "/" + NAME
+    if os.environ.get("RTS_BUILD_RADIUS_ZONE_REBUILD") == "1" and unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         material = unreal.load_asset(path)
         custom = find_custom(material)

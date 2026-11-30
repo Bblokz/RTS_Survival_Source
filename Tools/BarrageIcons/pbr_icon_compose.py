@@ -16,7 +16,9 @@ Config keys (all optional):
   escape_x_min  float    metal may cross the rim only right of this x (share of width); keeps the crosshair
                          (lower left) inside. Default 0.4. Use 2.0 to forbid any breakout.
   bloom         bool     glow on hot saturated pixels (plumes, crosshair). Default true
-  texture / cancel_texture  output texture names. Default T_AimAbility_<Name> / T_Cancel_AimAbility_<Name>
+  texture / cancel_texture  output texture names. Default T_AimAbility_<Name> / T_Cancel_AimAbility_<Name>;
+                cancel_texture null = no cancel version
+  hex           "red" (aim abilities, default) or "blue" (unit commands)
 """
 import json, math, os, sys
 import numpy as np
@@ -52,17 +54,29 @@ def _over(rgba, col, alpha):
     rgba[..., 3:4] = out_a
 
 
-def make_hex(size, rim_only=False):
+# Hex colour themes, measured on the old action icons (red = aim abilities, blue = unit commands).
+HEX_THEMES = {
+    "red": dict(glow=(255, 0, 0), fill_rim=(122, 4, 3), fill_mid=(80, 5, 4), line=(179, 2, 2),
+                edge=(253, 169, 171), core=(255, 200, 200)),
+    "blue": dict(glow=(0, 132, 255), fill_rim=(3, 65, 124), fill_mid=(4, 40, 77), line=(2, 93, 179),
+                 edge=(169, 216, 253), core=(205, 232, 255)),
+}
+HEX = HEX_THEMES["red"]
+
+
+def make_hex(size, rim_only=False, theme=None):
+    th = HEX_THEMES[theme] if theme else HEX
     d = hex_dist(size)
     rgba = np.zeros((size, size, 4), np.float32)
     if not rim_only:
-        _over(rgba, (255, 0, 0), np.clip(1 + d / 17.0, 0, 1) ** 2 * 0.2 * (d < 0.5))
-        t = np.clip((d - 3.0) / 22.0, 0, 1)
-        _over(rgba, np.stack([122 - 42 * t, 4 + 1 * t, 3 + 1 * t], -1), (0.76 - 0.06 * t) * np.clip(d / 0.6 + 0.5, 0, 1))
-    _over(rgba, (179, 2, 2), band(d, 6.0, 8.6) * 0.9)
+        _over(rgba, th["glow"], np.clip(1 + d / 17.0, 0, 1) ** 2 * 0.2 * (d < 0.5))
+        t = np.clip((d - 3.0) / 22.0, 0, 1)[..., None]
+        fr, fm = np.asarray(th["fill_rim"], np.float32), np.asarray(th["fill_mid"], np.float32)
+        _over(rgba, fr * (1 - t) + fm * t, (0.76 - 0.06 * t[..., 0]) * np.clip(d / 0.6 + 0.5, 0, 1))
+    _over(rgba, th["line"], band(d, 6.0, 8.6) * 0.9)
     if not rim_only:
-        _over(rgba, (253, 169, 171), band(d, 0.0, 2.6))
-        _over(rgba, (255, 200, 200), band(d, 0.7, 1.9) * 0.5)
+        _over(rgba, th["edge"], band(d, 0.0, 2.6))
+        _over(rgba, th["core"], band(d, 0.7, 1.9) * 0.5)
     rgba[..., 3] *= 255.0
     return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), "RGBA"), d
 
@@ -88,7 +102,9 @@ def bloom(im, thr=200, radius=0.02, amount=0.9):
 
 
 def compose(render_png, cfg, size=WORK):
+    global HEX
     cfg = {**DEFAULTS, **cfg}
+    HEX = HEX_THEMES[cfg.get("hex", "red")]
     hexim, d = make_hex(size)
     src = Image.open(render_png).convert("RGBA")
     if cfg["bloom"]:
@@ -143,8 +159,11 @@ def cancel(im):
 
 
 def load_cfg(name):
-    p = os.path.join(HERE, "designs", f"{name}.json")
-    return json.load(open(p)) if os.path.exists(p) else {}
+    """designs/<name>.json, also in sub folders (designs/cmd/...)."""
+    for root, _, files in os.walk(os.path.join(HERE, "designs")):
+        if f"{name}.json" in files:
+            return json.load(open(os.path.join(root, f"{name}.json")))
+    return {}
 
 
 def build(render_dir, out_dir, name):
@@ -153,11 +172,12 @@ def build(render_dir, out_dir, name):
     tex = cfg.pop("texture", f"T_AimAbility_{name}")
     tex_x = cfg.pop("cancel_texture", f"T_Cancel_AimAbility_{name}")
     big = compose(os.path.join(render_dir, f"{name}.png"), cfg)
-    big_x = cancel(big)
     big.save(os.path.join(out_dir, "preview", f"{name}_540.png"))
-    big_x.save(os.path.join(out_dir, "preview", f"{name}_Cancel_540.png"))
     big.resize((GAME_SIZE, GAME_SIZE), Image.LANCZOS).save(os.path.join(out_dir, f"{tex}.png"))
-    big_x.resize((GAME_SIZE, GAME_SIZE), Image.LANCZOS).save(os.path.join(out_dir, f"{tex_x}.png"))
+    if tex_x:   # "cancel_texture": null -> no cancel version
+        big_x = cancel(big)
+        big_x.save(os.path.join(out_dir, "preview", f"{name}_Cancel_540.png"))
+        big_x.resize((GAME_SIZE, GAME_SIZE), Image.LANCZOS).save(os.path.join(out_dir, f"{tex_x}.png"))
     print("ICON", name)
 
 
