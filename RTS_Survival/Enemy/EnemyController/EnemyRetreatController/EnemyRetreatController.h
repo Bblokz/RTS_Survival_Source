@@ -83,6 +83,26 @@ private:
 	void DestroyRetreatUnit(ICommands* Commands) const;
 	void DestroyRetreatElements(const TArray<FRetreatElement>& RetreatElements) const;
 	bool GetHasReachedRetreatLocation(const ICommands* Commands, const FVector& RetreatLocation) const;
+	/**
+	 * @brief An idle unit far short of its retreat location stopped on a partial path (navmesh search limit): it is
+	 * sent again while that still brings it closer, so runners do not vanish short of their rally point.
+	 * @param Commands The retreating unit.
+	 * @param RetreatElement Its element; the progress counters are updated.
+	 * @param Target The point the unit is on its way to (a leg point or the retreat location).
+	 * @return True when the retreat order should be sent again instead of counting the unit as arrived.
+	 */
+	bool GetShouldReissueIdleRetreat(const ICommands* Commands, FRetreatElement& RetreatElement,
+	                                 const FVector& Target) const;
+
+	/**
+	 * @brief A long retreat walks its legs: at a leg (or when the unit cannot get any closer to it) the order goes on
+	 * to the next leg, then to the retreat location; an idle unit short of its leg is sent again.
+	 * @param Commands The retreating unit.
+	 * @param RetreatElement Its element; NextLegIndex advances.
+	 * @param bUseReverseMove Vehicles reverse, squads run.
+	 */
+	void AdvanceRetreatLeg(ICommands* Commands, FRetreatElement& RetreatElement, const bool bUseReverseMove) const;
+
 	bool TryReissueRetreatOrder(ICommands* Commands, const FVector& RetreatLocation, const bool bUseReverseMove) const;
 	void DrawDebugTextAtLocation(const FString& Message, const FVector& Location, const FColor& Color) const;
 	void ProcessRetreatElementsForCheck(

@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "Engine/Texture2D.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementShapesComponent.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/UnitGroupMiniMapMarker.h"
@@ -180,6 +181,11 @@ void AEnemyWaveSpawner::LaunchWave(AEnemyController* EnemyController, const ERTS
 	}
 	M_EnemyController = EnemyController;
 	M_ActiveWaveId = INDEX_NONE;
+	M_UnitsPerWave = Request.WaveElements.Num();
+	if (Timing.bAddsOwnWaveSupply)
+	{
+		TopUpOwnWaveSupply();
+	}
 	const int32 WaveId = EnemyController->StartWaveFromRequest(Request);
 	if (WaveId == INDEX_NONE)
 	{
@@ -225,6 +231,10 @@ bool AEnemyWaveSpawner::BuildWaveRequest(const ERTSGameDifficulty Difficulty, FA
 	}
 	BuildRequestTiming(OutRequest);
 	BuildRequestMovement(GetWorldPoints(Waypoints), OutRequest);
+	if (not GetIsPatrol() && AttackSettings.bEndAtPlayerHQ)
+	{
+		AppendRouteToPlayerHQ(OutRequest);
+	}
 	BuildRequestOwnership(OutRequest);
 	OutRequest.OnUnitsSpawned.BindUObject(this, &AEnemyWaveSpawner::HandleWaveUnitsSpawned);
 	OutRequest.OnWaveEnded.BindUObject(this, &AEnemyWaveSpawner::HandleWaveEnded);
@@ -406,11 +416,116 @@ void AEnemyWaveSpawner::HandleWaveUnitsSpawned(const int32 WaveId, const TArray<
 	{
 		AddMinimapMarker(SpawnedUnits);
 	}
-	if (GetIsPatrol() && PatrolSettings.bInfantryFleesWhenVehiclesLost)
+	if (GetShouldInfantryFleeWhenVehiclesLost())
 	{
 		WatchPatrolForVehicleLoss(SpawnedUnits);
 	}
+	if (GetIsPatrol() && bM_PatrolsAttack)
+	{
+		// The alarm already went: a patrol spawned now goes straight for the target.
+		SendUnitsToAttack(SpawnedUnits, M_PatrolAttackTarget);
+	}
+	if (Timing.bAddsOwnWaveSupply && Timing.Repeat != EEnemyWaveSpawnerRepeat::Once)
+	{
+		// Supply for the next wave; the units of this one hold theirs until they die.
+		TopUpOwnWaveSupply();
+	}
 	OnWaveUnitsSpawned.Broadcast(this, SpawnedUnits);
+}
+
+bool AEnemyWaveSpawner::GetShouldInfantryFleeWhenVehiclesLost() const
+{
+	return GetIsPatrol() ? PatrolSettings.bInfantryFleesWhenVehiclesLost : AttackSettings.bInfantryFleesWhenVehiclesLost;
+}
+
+void AEnemyWaveSpawner::TopUpOwnWaveSupply() const
+{
+	AEnemyController* EnemyController = M_EnemyController.Get();
+	if (not IsValid(EnemyController) || M_UnitsPerWave <= 0)
+	{
+		return;
+	}
+	const int32 Missing = M_UnitsPerWave - EnemyController->GetEnemyWaveSupply();
+	if (Missing > 0)
+	{
+		EnemyController->AddToWaveSupply(Missing);
+	}
+}
+
+void AEnemyWaveSpawner::AppendRouteToPlayerHQ(FAttackWaveRequest& OutRequest) const
+{
+	FVector HQLocation;
+	if (not FEnemyAttackRoute::FindPlayerHQLocation(this, HQLocation))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Wave spawner %s: no player HQ when the wave launched; it stops at its last "
+			       "waypoint."), *GetName());
+		return;
+	}
+	const FVector From = OutRequest.Waypoints.IsEmpty()
+		                     ? GetSpawnCentre(GetWorldPoints(SpawnPoints))
+		                     : OutRequest.Waypoints.Last();
+	const TArray<FVector> Route = FEnemyAttackRoute::BuildLeggedRoute(
+		this, From, HQLocation, EnemyAttackRouteConstants::DefaultMaxLegLength, AttackSettings.StagingDistanceBeforeHQ);
+	OutRequest.Waypoints.Append(Route);
+	if (AttackSettings.bFaceAlongLastLeg && OutRequest.Waypoints.Num() >= 2)
+	{
+		const FVector LegStart = OutRequest.Waypoints[OutRequest.Waypoints.Num() - 2];
+		OutRequest.FinalWaypointDirection = FRotator(0.f, (OutRequest.Waypoints.Last() - LegStart).Rotation().Yaw, 0.f);
+	}
+}
+
+void AEnemyWaveSpawner::SetTiming(const FEnemyWaveSpawnerTiming& NewTiming)
+{
+	if (bM_IsRunning)
+	{
+		RTSFunctionLibrary::ReportError("SetTiming on wave spawner " + SpawnerId.ToString() +
+			" while it runs; the running wave keeps its old pace.");
+	}
+	Timing = NewTiming;
+}
+
+int32 AEnemyWaveSpawner::SendPatrolsToAttack(const FVector TargetLocation)
+{
+	if (not GetIsPatrol())
+	{
+		return 0;
+	}
+	bM_PatrolsAttack = true;
+	M_PatrolAttackTarget = TargetLocation;
+	return SendUnitsToAttack(GetLivingNotFleeingSpawnedUnits(), TargetLocation);
+}
+
+int32 AEnemyWaveSpawner::SendUnitsToAttack(const TArray<AActor*>& UnitsToSend, const FVector& TargetLocation) const
+{
+	if (UnitsToSend.IsEmpty() || not GetIsValidEnemyController())
+	{
+		return 0;
+	}
+	// The attack defaults (fight up to 30 s at a waypoint) also hold on a patrol spawner, whose own patrol settings
+	// never wait at a point.
+	return M_EnemyController->SendUnitsToAttackLocation(UnitsToSend, TargetLocation, AttackSettings.CombatSupport,
+	                                                    AttackSettings.Formation.MaxFormationWidth,
+	                                                    AttackSettings.Formation.FormationOffsetMultiplier);
+}
+
+int32 AEnemyWaveSpawner::SendAllPatrolsToAttack(const UObject* WorldContextObject, const FVector TargetLocation)
+{
+	const UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
+	if (not IsValid(World))
+	{
+		RTSFunctionLibrary::ReportError("SendAllPatrolsToAttack needs a valid world context.");
+		return 0;
+	}
+	int32 UnitsSent = 0;
+	for (TActorIterator<AEnemyWaveSpawner> It(World); It; ++It)
+	{
+		AEnemyWaveSpawner* Spawner = *It;
+		if (IsValid(Spawner) && Spawner->GetIsPatrol())
+		{
+			UnitsSent += Spawner->SendPatrolsToAttack(TargetLocation);
+		}
+	}
+	return UnitsSent;
 }
 
 void AEnemyWaveSpawner::SetUnits(const FEnemyWaveSpawnerUnits& NewUnits)

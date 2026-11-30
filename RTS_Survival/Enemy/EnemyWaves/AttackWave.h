@@ -58,6 +58,13 @@ struct FAttackMoveWaveSettings
 	// Scale applied to RTSToNavProjectionExtent for help offset projections.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack Move", meta = (ClampMin = "0.01"))
 	float ProjectionScale = 1.f;
+
+	// 0 (default): the formation waits at each waypoint until every unit is there. > 0: once at least half of it has
+	// arrived and it has waited this many seconds, units still missing that are not fighting are dropped from the
+	// formation (they join the AI's idle pool) and the rest go on, so one soldier stranded in a ruin cannot hold a
+	// whole wave (Ger_Berlin 2026-11-30).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack Move", meta = (ClampMin = "0.0"))
+	float MaxStragglerWaitSeconds = 0.f;
 };
 
 USTRUCT(Blueprintable)

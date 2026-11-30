@@ -745,7 +745,9 @@ bool UEnemyWaveController::DidAttackWaveCreatorDie(const FAttackWave* AttackWave
 	}
 	if (not AttackWave->WaveCreator.IsValid() || not RTSFunctionLibrary::RTSIsValid(AttackWave->WaveCreator.Get()))
 	{
-		RTSFunctionLibrary::ReportError("Attack wave creator is not valid! Will invalidate attackWave.");
+		// The owning building was destroyed (a raid on the base): normal play, the wave just stops.
+		UE_LOG(LogTemp, Log, TEXT("Attack wave %d: its owning building is gone; the wave stops."),
+		       AttackWave->UniqueWaveID);
 		return true;
 	}
 	return false;

@@ -26,6 +26,19 @@ struct FRetreatElement
 
 	TWeakInterfacePtr<ICommands> Unit = nullptr;
 	FVector RetreatLocation = FVector::ZeroVector;
+
+	// A unit that went idle short of its retreat location (a long path query came back partial on the navmesh search
+	// limit) is sent again from where it stopped; these track whether those re-sends still bring it closer.
+	int32 IdleReissueCount = 0;
+	float ClosestIdleDistance = TNumericLimits<float>::Max();
+
+	// Long retreats (a beaten squad running across the map) go via these points first (FEnemyAttackRoute legs), so
+	// no single order needs a path longer than the navmesh search limit; only RetreatLocation counts as arrival.
+	TArray<FVector> RouteLegs;
+	int32 NextLegIndex = 0;
+
+	bool GetIsOnLeg() const { return RouteLegs.IsValidIndex(NextLegIndex); }
+	FVector GetCurrentTarget() const { return GetIsOnLeg() ? RouteLegs[NextLegIndex] : RetreatLocation; }
 };
 
 USTRUCT()
