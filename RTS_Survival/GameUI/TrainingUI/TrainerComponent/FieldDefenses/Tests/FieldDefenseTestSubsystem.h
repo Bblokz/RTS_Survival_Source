@@ -258,6 +258,14 @@ private:
 	/** @brief Checks that a planned trench starts on the anchor's port, without a start cap, and ends with one. */
 	void CheckPlanStartsOnAnchor(const FFieldTrenchAnchorHandle& Anchor, const TArray<FFieldTrenchPiecePlacement>& Plan,
 	                             const FString& Description);
+	/** @brief Checks that a planned trench has no corner and no piece lying back on an earlier one (no knot). */
+	void CheckPlanDoesNotFoldBack(const TArray<FFieldTrenchPiecePlacement>& Plan, const FString& Description);
+	/**
+	 * @brief Checks that a visible sphere floats over the anchor, larger when the trench shown is joined to it,
+	 * and that no other anchor's sphere claims the join.
+	 */
+	void CheckAnchorMarker(const UFieldTrenchPlacementComponent& Placement, const FFieldTrenchAnchorHandle& Anchor,
+	                       const bool bIsJoinedExpected, const FString& Description);
 	/** @brief Places the Breakthrough bunkers beside the pit's spot, facing the HQ, as a level designer would. */
 	void SpawnTestBunkers();
 	/** @brief Checks each placed bunker's anchors against its socket table and lists them for the trenches. */

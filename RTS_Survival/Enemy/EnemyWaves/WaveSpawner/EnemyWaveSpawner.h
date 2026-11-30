@@ -91,6 +91,31 @@ public:
 	                                       const float CombatSecondsBeforeReturn = 20.f,
 	                                       const float CombatCheckDelaySeconds = 0.f);
 
+	/**
+	 * @brief Patrol waves only: every living, not fleeing patrol unit of this spawner stops patrolling and attack-moves
+	 * to the target for good (AEnemyController::SendUnitsToAttackLocation); patrols this spawner spawns later go
+	 * straight for the target too.
+	 * @param TargetLocation Where the patrols attack (the player HQ).
+	 * @return Units sent now.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Wave Spawner")
+	int32 SendPatrolsToAttack(const FVector TargetLocation);
+
+	/**
+	 * @brief SendPatrolsToAttack on every patrol-wave spawner in the world (an alarm that sends every patrol at the
+	 * player base).
+	 * @param WorldContextObject Any object in the mission world.
+	 * @param TargetLocation Where the patrols attack.
+	 * @return Units sent over all patrol spawners.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Wave Spawner",
+		meta = (WorldContext = "WorldContextObject"))
+	static int32 SendAllPatrolsToAttack(const UObject* WorldContextObject, const FVector TargetLocation);
+
+	/** @brief Replaces the timing of the following waves (a mission data asset sets the pace); call before StartSpawner. */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Wave Spawner")
+	void SetTiming(const FEnemyWaveSpawnerTiming& NewTiming);
+
 	// Strongpoints warn when a spawner linked as their reinforcements also starts by itself.
 	bool GetStartsOnBeginPlay() const { return Timing.bStartOnBeginPlay; }
 
@@ -184,6 +209,18 @@ private:
 
 	// Spawned units still alive and not running to the fallback rally point; ConvergeOnAlarm sends only these.
 	TArray<AActor*> GetLivingNotFleeingSpawnedUnits() const;
+
+	// Set by SendPatrolsToAttack: patrols spawned from then on attack M_PatrolAttackTarget instead of patrolling.
+	bool bM_PatrolsAttack = false;
+	FVector M_PatrolAttackTarget = FVector::ZeroVector;
+
+	// Units one wave spawns on this difficulty; the supply bAddsOwnWaveSupply tops up before each wave.
+	int32 M_UnitsPerWave = 0;
+
+	void TopUpOwnWaveSupply() const;
+	void AppendRouteToPlayerHQ(FAttackWaveRequest& OutRequest) const;
+	bool GetShouldInfantryFleeWhenVehiclesLost() const;
+	int32 SendUnitsToAttack(const TArray<AActor*>& UnitsToSend, const FVector& TargetLocation) const;
 
 	// Set when the wave launches; the wave lives on this controller's wave controller.
 	UPROPERTY()

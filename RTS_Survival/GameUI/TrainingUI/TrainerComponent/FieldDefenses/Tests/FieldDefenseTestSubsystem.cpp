@@ -16,6 +16,7 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
@@ -126,6 +127,17 @@ namespace FieldDefenseTestPrivate
 	const FVector PakRearSocket(-528.f, 0.f, 0.f);
 	// How far a click lands from the anchor; inside the snap radius.
 	constexpr float AnchorClickOffset = 200.f;
+	// The end-snapped drag runs across in front of the pit and stops beside its anchor, as a player hunting for
+	// the snap does; before 2026-11-30 the trench folded into a knot of corners there. Out of the anchor, then
+	// sideways (towards the HQ side for the start).
+	constexpr float CrossingDragStartOut = 400.f;
+	constexpr float CrossingDragStartSide = 900.f;
+	constexpr float CrossingDragPassOut = 250.f;
+	constexpr float CrossingDragEndOut = 150.f;
+	constexpr float CrossingDragEndSide = -250.f;
+	// Pieces this many apart in the trench lie at least FoldBackMinimumGapCm apart, unless it folds back on itself.
+	constexpr int32 FoldBackPieceGap = 4;
+	constexpr float FoldBackMinimumGapCm = 150.f;
 	constexpr float AnchorTolerance = 1.f;
 	// Time for a capture before the scene changes.
 	constexpr float AnchorCaptureSeconds = 2.f;
@@ -2017,16 +2029,84 @@ void UFieldDefenseTestSubsystem::CheckPlanStartsOnAnchor(
 		                                          Plan.Num()));
 		return;
 	}
-	// The first piece joins the anchor's port with its entry port, which lies at the piece origin.
+	// The first piece joins the anchor's port with one of its ports, lying on it and facing back into the anchor.
+	// A straight or a bend turning to a smaller yaw enters by its first port; a bend turning the other way by its
+	// second, whose origin is then at the far end.
 	const FFieldTrenchOpenPort& Port = AnchorComponent->GetAnchorPort(Anchor.AnchorIndex);
-	const float LocationError = FVector2D::Distance(FVector2D(Plan[0].Location), Port.Location);
-	const float YawError = FMath::Abs(FRotator::NormalizeAxis(Plan[0].Yaw - Port.Yaw));
+	float LocationError = TNumericLimits<float>::Max();
+	float YawError = TNumericLimits<float>::Max();
+	for (int32 PortIndex = 0; PortIndex < FieldTrenchLayout::GetPieceDefinition(Plan[0].Piece).Ports.Num(); ++PortIndex)
+	{
+		const TOptional<FFieldTrenchOpenPort> PiecePort = FieldTrenchLayout::GetPlacedPort(Plan[0], PortIndex);
+		const float PortLocationError = PiecePort.IsSet()
+			? static_cast<float>(FVector2D::Distance(PiecePort->Location, Port.Location))
+			: TNumericLimits<float>::Max();
+		if (PortLocationError < LocationError)
+		{
+			LocationError = PortLocationError;
+			YawError = FMath::Abs(FRotator::NormalizeAxis(PiecePort->Yaw - FieldTrenchLayout::GetReversedPort(Port).Yaw));
+		}
+	}
 	const bool bJoined = Plan[0].Piece != EFieldTrenchPiece::End && Plan.Last().Piece == EFieldTrenchPiece::End &&
 		LocationError < AnchorTolerance && YawError < AnchorTolerance;
 	Check(bJoined, Description, FString::Printf(
 		      TEXT("pieces=%d first=%s last=%s location_error=%.2f yaw_error=%.2f"), Plan.Num(),
 		      *UEnum::GetValueAsString(Plan[0].Piece), *UEnum::GetValueAsString(Plan.Last().Piece), LocationError,
 		      YawError));
+}
+
+void UFieldDefenseTestSubsystem::CheckPlanDoesNotFoldBack(
+	const TArray<FFieldTrenchPiecePlacement>& Plan,
+	const FString& Description)
+{
+	using namespace FieldDefenseTestPrivate;
+	const int32 CornerCount = Plan.FilterByPredicate([](const FFieldTrenchPiecePlacement& Piece)
+	{
+		return Piece.Piece == EFieldTrenchPiece::Corner_90;
+	}).Num();
+	float ClosestGapCm = TNumericLimits<float>::Max();
+	for (int32 PieceIndex = 0; PieceIndex < Plan.Num(); ++PieceIndex)
+	{
+		for (int32 LaterIndex = PieceIndex + FoldBackPieceGap; LaterIndex < Plan.Num(); ++LaterIndex)
+		{
+			ClosestGapCm = FMath::Min(ClosestGapCm, static_cast<float>(
+				FVector::Dist2D(Plan[PieceIndex].Location, Plan[LaterIndex].Location)));
+		}
+	}
+	Check(Plan.Num() >= 2 && CornerCount == 0 && ClosestGapCm >= FoldBackMinimumGapCm, Description,
+	      FString::Printf(TEXT("pieces=%d corners=%d closest_gap=%.0f"), Plan.Num(), CornerCount,
+	                      ClosestGapCm == TNumericLimits<float>::Max() ? -1.f : ClosestGapCm));
+}
+
+void UFieldDefenseTestSubsystem::CheckAnchorMarker(
+	const UFieldTrenchPlacementComponent& Placement,
+	const FFieldTrenchAnchorHandle& Anchor,
+	const bool bIsJoinedExpected,
+	const FString& Description)
+{
+	using namespace FieldDefenseTestPrivate;
+	const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
+	const TArray<FFieldTrenchAnchorMarker>& Markers = Placement.MapTest_GetAnchorMarkers();
+	const FVector AnchorLocation = IsValid(AnchorComponent)
+		? AnchorComponent->GetAnchorLocation(Anchor.AnchorIndex)
+		: FVector::ZeroVector;
+	const FFieldTrenchAnchorMarker* Marker = IsValid(AnchorComponent)
+		? Markers.FindByPredicate([&AnchorLocation](const FFieldTrenchAnchorMarker& Candidate)
+		{
+			return FVector::Dist2D(Candidate.Location, AnchorLocation) < AnchorTolerance;
+		})
+		: nullptr;
+	const int32 JoinedCount = Markers.FilterByPredicate([](const FFieldTrenchAnchorMarker& Candidate)
+	{
+		return Candidate.bIsJoined;
+	}).Num();
+	const int32 VisibleCount = Placement.MapTest_GetVisibleAnchorMarkerCount();
+	const bool bIsAboveAnchor = Marker != nullptr && Marker->Location.Z > AnchorLocation.Z;
+	const bool bIsJoinedRight = Marker != nullptr && Marker->bIsJoined == bIsJoinedExpected &&
+		JoinedCount == (bIsJoinedExpected ? 1 : 0);
+	Check(bIsAboveAnchor && bIsJoinedRight && VisibleCount == Markers.Num(), Description,
+	      FString::Printf(TEXT("markers=%d visible=%d joined=%d found=%d above=%d"), Markers.Num(), VisibleCount,
+	                      JoinedCount, Marker != nullptr ? 1 : 0, bIsAboveAnchor ? 1 : 0));
 }
 
 bool UFieldDefenseTestSubsystem::GetIsNeckShown() const
@@ -2161,6 +2241,9 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 	case 3:
 		{
 			Check(Placement->MapTest_GetPlanAnchor().Get() == Anchor, TEXT("first_click_near_anchor_snaps_start"));
+			CheckAnchorMarker(*Placement, {M_TestAnchor, 0}, true, TEXT("start_anchor_shows_the_joined_sphere"));
+			Check(Placement->MapTest_GetAnchorMarkers().Num() == 1, TEXT("trench_from_an_anchor_shows_no_other_sphere"),
+			      FString::Printf(TEXT("markers=%d"), Placement->MapTest_GetAnchorMarkers().Num()));
 			CheckPlanStartsOnAnchor({M_TestAnchor, 0}, Placement->MapTest_GetPlannedPieces(),
 			                        TEXT("start_snapped_plan_leaves_the_anchor"));
 			const bool bConfirmed = Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath.Last());
@@ -2221,18 +2304,23 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 				Finish();
 				return;
 			}
-			// A trench started away from the pit and drawn to just outside its anchor.
+			// A trench started away from the pit, drawn across in front of it and stopped beside its anchor.
 			const FFieldTrenchOpenPort& Port = Anchor->GetAnchorPort(0);
 			const FVector2D Out(FMath::Cos(FMath::DegreesToRadians(Port.Yaw)), FMath::Sin(FMath::DegreesToRadians(Port.Yaw)));
-			const FVector2D Side(-Out.Y, Out.X);
-			const FVector2D Start = Port.Location + Out * TrenchFirstLegLength + Side * TrenchSecondLegLength;
-			const FVector2D Near = Port.Location + Out * TrenchSecondLegLength;
-			M_TrenchPath = {OnGround(Start), OnGround(Near), OnGround(Port.Location + Out * AnchorClickOffset)};
+			const FVector2D LeftOfOut(-Out.Y, Out.X);
+			const bool bIsHQOnTheLeft = FVector2D::DotProduct(FVector2D(HQ->GetActorLocation()) - Port.Location,
+			                                                  LeftOfOut) >= 0.f;
+			const FVector2D Side = bIsHQOnTheLeft ? LeftOfOut : -LeftOfOut;
+			const FVector2D Start = Port.Location + Out * CrossingDragStartOut + Side * CrossingDragStartSide;
+			const FVector2D Pass = Port.Location + Out * CrossingDragPassOut;
+			const FVector2D End = Port.Location + Out * CrossingDragEndOut + Side * CrossingDragEndSide;
+			M_TrenchPath = {OnGround(Start), OnGround(Pass), OnGround(End)};
 			M_TrenchCursorDistance = 0.f;
 			Controller->StartFieldTrenchPlacement(Trainer, CostPerMetre);
 			Placement->MapTest_SetCursorOverride(M_TrenchPath[0]);
 			Check(not Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath[0]) && Placement->GetIsDrawing() &&
 			      not Placement->MapTest_GetPlanAnchor().IsSet(), TEXT("free_start_away_from_anchor"));
+			CheckAnchorMarker(*Placement, {M_TestAnchor, 0}, false, TEXT("anchor_in_range_shows_a_sphere_before_the_snap"));
 			++M_PhaseStep;
 			return;
 		}
@@ -2247,9 +2335,11 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 	case 8:
 		{
 			Check(Placement->MapTest_GetPlanAnchor().Get() == Anchor, TEXT("mouse_near_anchor_snaps_the_end"));
+			CheckAnchorMarker(*Placement, {M_TestAnchor, 0}, true, TEXT("snapped_end_anchor_shows_the_joined_sphere"));
 			// Planned from the anchor out: the anchor end comes first and the free start gets the cap.
 			const TArray<FFieldTrenchPiecePlacement> Plan = Placement->MapTest_GetPlannedPieces();
 			CheckPlanStartsOnAnchor({M_TestAnchor, 0}, Plan, TEXT("end_snapped_plan_is_laid_from_the_anchor"));
+			CheckPlanDoesNotFoldBack(Plan, TEXT("end_snapped_plan_curves_into_the_anchor_without_a_knot"));
 			if (not Plan.IsEmpty())
 			{
 				const float CapToClick = FVector::Dist2D(Plan.Last().Location, M_TrenchPath[0]);
@@ -2261,6 +2351,10 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 			Placement->MapTest_SetCursorOverride(TOptional<FVector>());
 			Check(bConfirmed && M_TestTrench.IsValid() && IsValid(Anchor) && not Anchor->GetIsAnchorFree(0),
 			      TEXT("end_snapped_trench_claims_the_anchor"));
+			Check(Placement->MapTest_GetAnchorMarkers().IsEmpty() && Placement->MapTest_GetVisibleAnchorMarkerCount() == 0,
+			      TEXT("anchor_spheres_hide_once_the_trench_is_placed"),
+			      FString::Printf(TEXT("markers=%d visible=%d"), Placement->MapTest_GetAnchorMarkers().Num(),
+			                      Placement->MapTest_GetVisibleAnchorMarkerCount()));
 			if (not M_TestTrench.IsValid())
 			{
 				Finish();

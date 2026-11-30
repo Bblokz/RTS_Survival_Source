@@ -56,6 +56,10 @@ struct FFormationData
 	// current wait has not been seen yet (UEnemyFormationController::LogAttackMoveFormationWaiting).
 	float M_NextWaypointWaitLogTimeSeconds = -1.f;
 
+	// Attack-move formations: world time the current waypoint wait began (AttackMoveSettings.MaxStragglerWaitSeconds);
+	// negative while nobody waits.
+	float M_WaypointWaitStartSeconds = -1.f;
+
 	// Whether this formation uses random patrol with attack move support logic.
 	bool bIsRandomPatrolWithAttackMoveFormation = false;
 

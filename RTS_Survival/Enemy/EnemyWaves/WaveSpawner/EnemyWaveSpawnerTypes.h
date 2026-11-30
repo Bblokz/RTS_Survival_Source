@@ -102,6 +102,11 @@ struct FEnemyWaveSpawnerTiming
 		meta = (ClampMin = "0.0", ClampMax = "0.95", EditCondition = "Repeat != EEnemyWaveSpawnerRepeat::Once",
 			EditConditionHides))
 	float IntervalVarianceFraction = 0.1f;
+
+	// On: before each wave the enemy gets the wave supply this wave needs (topped up, never banked), so a mission
+	// wave never comes up short because other waves still hold the supply. Off: the wave draws on the shared supply.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Timing")
+	bool bAddsOwnWaveSupply = false;
 };
 
 /**
@@ -176,6 +181,21 @@ struct FEnemyWaveSpawnerAttackSettings
 	// How the formation helps its units in combat and how long it lingers at a waypoint while fighting.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
 	FAttackMoveWaveSettings CombatSupport;
+
+	// On: after the waypoints the wave goes on to the player's HQ (found when the wave launches), in legs short enough
+	// for the navmesh search limit, with a regroup point StagingDistanceBeforeHQ short of it. The waypoints then only
+	// shape the way out of the base.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
+	bool bEndAtPlayerHQ = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack",
+		meta = (ClampMin = "0.0", EditCondition = "bEndAtPlayerHQ", EditConditionHides))
+	float StagingDistanceBeforeHQ = 7000.f;
+
+	// On: once the last vehicle of a spawned wave is destroyed, its infantry gives up and runs to the enemy fallback
+	// rally point (UEnemyFallbackSubsystem; needs a running fallback watch).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
+	bool bInfantryFleesWhenVehiclesLost = false;
 };
 
 /** Settings only a patrol wave uses. */
