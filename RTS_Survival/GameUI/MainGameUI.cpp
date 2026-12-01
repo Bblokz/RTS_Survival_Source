@@ -51,6 +51,7 @@
 #include "TrainingUI/TrainingMenuWidget/W_TrainingBuildingColumn.h"
 #include "TrainingUI/TrainingMenuWidget/W_TrainingMenu.h"
 #include "RTS_Survival/GameUI/Archive/W_ArchiveNotificationHolder/W_ArchiveNotificationHolder.h"
+#include "RTS_Survival/GameUI/InfoTakeover/InfoTakeoverSettings.h"
 #include "RTS_Survival/GlobalAbilitySystem/UI/GlobalAbilityPanel/W_GlobalAbilityPanel.h"
 #include "RTS_Survival/Utils/RTSInputModeDefaults.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
@@ -275,10 +276,17 @@ void UMainGameUI::AddNewCustomArchiveItem(const FArchiveCustomContent& Content, 
 		OnArchiveLoadedCallbacks.CallbackOnArchiveReady(CallbackItem, WeakThis);
 		return;
 	}
-	// Only a new entry pops up; the same vehicle in a later mission is already archived.
-	if (M_Archive->AddCustomArchiveItem(Content, SortingPriority))
+	// An entry that brings no picture (a lore sheet from a mission) shows the archive's captured-sheet picture; without
+	// it the item and its pop-up would keep the widgets' designer default.
+	FArchiveCustomContent ContentWithPicture = Content;
+	if (not IsValid(ContentWithPicture.ImageTexture) && not ContentWithPicture.bHasImage)
 	{
-		M_ArchiveNotificationHolder->AddNewCustomArchiveNotification(Content, NotificationTime);
+		ContentWithPicture.ImageTexture = UInfoTakeoverSettings::Get()->LoadArchiveFallbackPicture();
+	}
+	// Only a new entry pops up; the same vehicle in a later mission is already archived.
+	if (M_Archive->AddCustomArchiveItem(ContentWithPicture, SortingPriority))
+	{
+		M_ArchiveNotificationHolder->AddNewCustomArchiveNotification(ContentWithPicture, NotificationTime);
 	}
 }
 

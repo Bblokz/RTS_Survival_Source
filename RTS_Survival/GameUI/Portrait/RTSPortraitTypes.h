@@ -30,4 +30,6 @@ enum class ERTSPortraitTypes :uint8
 	// Intercepted Soviet radio, no face: a receiver card with a live signal trace. Speaker "Starik", the recurring
 	// 1945 veteran first heard on Oder-Warthe; Shield operator intercepts reuse it with a transcript speaker override.
 	SovietInterceptStarik,
+	// Il-2 Sturmovik pilot of the Berlin boulevard airstrip: radio call at every take-off (2026-12-01).
+	SovietSturmovikPilot,
 };
