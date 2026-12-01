@@ -1814,6 +1814,8 @@ namespace DeveloperSettings
 			inline constexpr int32 FuelStorageLargeShots = 5;
 			inline constexpr int32 WarehouseShots = 5;
 			inline constexpr int32 CoolingTowersShots = 6;
+			// Steel lattice tower on a camo drum: as tough as the cooling towers.
+			inline constexpr int32 AirControlTowerShots = 6;
 			// Reinforced armor.
 			inline constexpr int32 AquirfierVerticalShots = 8;
 			inline constexpr int32 AquirfierShots = 10;

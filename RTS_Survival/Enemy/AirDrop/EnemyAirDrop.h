@@ -127,6 +127,18 @@ struct FEnemyAirDropDeliverySettings
 	// itself (it listens to OnUnitDelivered). Parachuting squads always go to the enemy AI.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Delivery")
 	bool bHandUnitsToEnemyAI = true;
+
+	// Cargo planes come in from the map edge on a fixed bearing from their landing point and leave the same way,
+	// instead of from a random point on the enemy's aircraft edge. Use it to keep the planes off the player's base.
+	// Parachute aircraft keep the enemy's edge.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Delivery")
+	bool bUseFixedApproach = false;
+
+	// World yaw (degrees) of the direction the cargo planes come from, seen from the landing point: 0 = from +X,
+	// 90 = from +Y, 180 = from -X, -90 = from -Y.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Delivery",
+		meta = (EditCondition = "bUseFixedApproach", ClampMin = "-180.0", ClampMax = "180.0"))
+	float ApproachFromYaw = 180.f;
 };
 
 /** When the air drop starts and how often it comes; the same rules as the wave spawner and the convoy route. */

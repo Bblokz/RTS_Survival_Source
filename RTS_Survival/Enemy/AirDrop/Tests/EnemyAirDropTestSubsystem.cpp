@@ -19,6 +19,8 @@
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -55,6 +57,14 @@ namespace EnemyAirDropTestPrivate
 	constexpr ESquadSubtype CargoSquad = ESquadSubtype::Squad_Rus_HazmatEngineers;
 	constexpr ETankSubtype CargoHardVehicle = ETankSubtype::Tank_T34_76;
 	constexpr ESquadSubtype LinkedSquad = ESquadSubtype::Squad_Rus_Okhotnik;
+
+	// Fixed approach of the cargo drop: a plane counts as one of its planes when it spawned within this angle of the
+	// approach bearing and at least this far out; it may swing at most this far past its landing point (the turn
+	// after take-off) before it flies back out.
+	constexpr float ApproachBearingToleranceCos = 0.97f;
+	// The edge point is the map edge plus a 2000 cm margin; a landing point near that edge gives a short approach.
+	constexpr float ApproachMinSpawnDistance = 1500.f;
+	constexpr float ApproachMaxOvershoot = 6000.f;
 
 	FEnemyAirDropUnitEntry MakeEntry(const FEnemyPlacementUnit& Unit)
 	{
@@ -125,6 +135,7 @@ void UEnemyAirDropTestSubsystem::Tick(const float DeltaTime)
 	}
 	TrackParaRuns();
 	TrackDeliveredUnits();
+	TrackAircraft();
 	TickSteps();
 #endif
 }
@@ -165,6 +176,7 @@ void UEnemyAirDropTestSubsystem::TickSteps()
 			CheckWhenDestroyedStarted();
 			CheckParaDrops();
 			CheckDeliveredUnits();
+			CheckCargoFixedApproach();
 			CheckNothingVisibleInGame(M_ParaDrop, TEXT("para_drop"));
 			CheckNothingVisibleInGame(M_CargoDrop, TEXT("cargo_drop"));
 			Evaluate();
@@ -214,6 +226,38 @@ void UEnemyAirDropTestSubsystem::OnActorSpawned(AActor* SpawnedActor)
 	{
 		M_SpawnedUnits.Add(SpawnedActor);
 	}
+	if (IsValid(Cast<AAircraftMaster>(SpawnedActor)))
+	{
+		FTrackedAircraft& Tracked = M_Aircraft.AddDefaulted_GetRef();
+		Tracked.Aircraft = SpawnedActor;
+		Tracked.SpawnLocation = SpawnedActor->GetActorLocation();
+		Tracked.LastLocation = Tracked.SpawnLocation;
+	}
+}
+
+void UEnemyAirDropTestSubsystem::TrackAircraft()
+{
+	for (FTrackedAircraft& Tracked : M_Aircraft)
+	{
+		const AActor* const Aircraft = Tracked.Aircraft.Get();
+		if (not IsValid(Aircraft))
+		{
+			continue;
+		}
+		Tracked.LastLocation = Aircraft->GetActorLocation();
+		const float Along = FVector::DotProduct(Tracked.LastLocation - M_CargoLandingPoint, M_CargoApproachFrom);
+		Tracked.MinAlongApproach = FMath::Min(Tracked.MinAlongApproach, Along);
+	}
+}
+
+bool UEnemyAirDropTestSubsystem::GetIsOnCargoApproach(const FTrackedAircraft& Tracked) const
+{
+	using namespace EnemyAirDropTestPrivate;
+	FVector FromLanding = Tracked.SpawnLocation - M_CargoLandingPoint;
+	FromLanding.Z = 0.f;
+	const float Distance = FromLanding.Size();
+	return Distance >= ApproachMinSpawnDistance
+		&& FVector::DotProduct(FromLanding / Distance, M_CargoApproachFrom) >= ApproachBearingToleranceCos;
 }
 
 void UEnemyAirDropTestSubsystem::TrackParaRuns()
@@ -330,6 +374,20 @@ void UEnemyAirDropTestSubsystem::SpawnCargoDrop()
 	M_CargoDrop->Units.BaseUnits = {MakeEntry(FEnemyPlacementUnit::MakeSquad(CargoSquad))};
 	M_CargoDrop->Units.ExtraUnitsHard = {MakeEntry(FEnemyPlacementUnit::MakeVehicle(CargoHardVehicle))};
 	M_CargoDrop->Delivery.Delivery = EEnemyAirDropDelivery::CargoPlane;
+	// Fixed approach from the side opposite the enemy's aircraft edge: without it the planes would come from there.
+	M_CargoLandingPoint = M_CargoDrop->GetActorLocation();
+	AEnemyController* const EnemyController = M_EnemyController.Get();
+	const UGlobalAbilitiesManager* const Manager = IsValid(EnemyController)
+		                                               ? EnemyController->GetGlobalAbilitiesManager()
+		                                               : nullptr;
+	const FVector EdgeSample = IsValid(Manager)
+		                           ? Manager->GetAircraftBombingSpawnLocation(nullptr, M_CargoLandingPoint)
+		                           : M_CargoLandingPoint + FVector::ForwardVector;
+	M_CargoApproachFrom = -(EdgeSample - M_CargoLandingPoint).GetSafeNormal2D();
+	M_CargoDrop->Delivery.bUseFixedApproach = true;
+	M_CargoDrop->Delivery.ApproachFromYaw = M_CargoApproachFrom.Rotation().Yaw;
+	UE_LOG(LogRTSEnemyAirDropTest, Display, TEXT("RTS_AIRDROP_TEST cargo approach from yaw %.1f, landing %s"),
+	       M_CargoDrop->Delivery.ApproachFromYaw, *M_CargoLandingPoint.ToCompactString());
 	M_CargoDrop->OnAirDropFinished.AddDynamic(this, &UEnemyAirDropTestSubsystem::OnCargoAirDropFinished);
 	M_CargoDrop->FinishSpawning(M_CargoDrop->GetActorTransform());
 }
@@ -530,6 +588,46 @@ void UEnemyAirDropTestSubsystem::CheckDeliveredUnits()
 	      FString::Printf(TEXT("registered=%d of %d"), TotalRegistered, TotalDelivered));
 }
 
+void UEnemyAirDropTestSubsystem::CheckCargoFixedApproach()
+{
+	using namespace EnemyAirDropTestPrivate;
+	FRTSGameDifficulty GameDifficulty;
+	GameDifficulty.DifficultyLevel = M_Difficulty;
+	// One plane for the squad, one more for the Hard extra vehicle.
+	const int32 ExpectedPlanes = GameDifficulty.IsHardOrHigher() ? 2 : 1;
+	int32 OnApproach = 0;
+	int32 StayedOnSide = 0;
+	int32 LeftTheWayTheyCame = 0;
+	float WorstOvershoot = 0.f;
+	for (const FTrackedAircraft& Tracked : M_Aircraft)
+	{
+		const FVector FromLanding = (Tracked.SpawnLocation - M_CargoLandingPoint) * FVector(1.f, 1.f, 0.f);
+		UE_LOG(LogRTSEnemyAirDropTest, Display, TEXT("RTS_AIRDROP_TEST plane spawned %.0f cm out, bearing cos %.3f"),
+		       FromLanding.Size(), FVector::DotProduct(FromLanding.GetSafeNormal(), M_CargoApproachFrom));
+		if (not GetIsOnCargoApproach(Tracked))
+		{
+			continue;
+		}
+		++OnApproach;
+		WorstOvershoot = FMath::Max(WorstOvershoot, -Tracked.MinAlongApproach);
+		StayedOnSide += Tracked.MinAlongApproach >= -ApproachMaxOvershoot ? 1 : 0;
+		// Destroyed at its retreat point: the last position is far out on the approach side again.
+		const float SpawnAlong = FVector::DotProduct(Tracked.SpawnLocation - M_CargoLandingPoint, M_CargoApproachFrom);
+		const float LastAlong = FVector::DotProduct(Tracked.LastLocation - M_CargoLandingPoint, M_CargoApproachFrom);
+		LeftTheWayTheyCame += not Tracked.Aircraft.IsValid() && LastAlong >= 0.5f * SpawnAlong ? 1 : 0;
+		UE_LOG(LogRTSEnemyAirDropTest, Display,
+		       TEXT("RTS_AIRDROP_TEST approach plane spawn_along=%.0f min_along=%.0f last_along=%.0f gone=%d"),
+		       SpawnAlong, Tracked.MinAlongApproach, LastAlong, not Tracked.Aircraft.IsValid());
+	}
+	Check(OnApproach == ExpectedPlanes, TEXT("fixed_approach_planes_spawn_on_bearing"),
+	      FString::Printf(TEXT("%d of %d planes seen (expected %d)"), OnApproach, M_Aircraft.Num(), ExpectedPlanes));
+	Check(OnApproach > 0 && StayedOnSide == OnApproach, TEXT("fixed_approach_never_crosses_past_landing_point"),
+	      FString::Printf(TEXT("%d of %d; worst %.0f cm past (max %.0f)"), StayedOnSide, OnApproach, WorstOvershoot,
+	                      ApproachMaxOvershoot));
+	Check(OnApproach > 0 && LeftTheWayTheyCame == OnApproach, TEXT("fixed_approach_leaves_the_way_it_came"),
+	      FString::Printf(TEXT("%d of %d"), LeftTheWayTheyCame, OnApproach));
+}
+
 void UEnemyAirDropTestSubsystem::CheckNothingVisibleInGame(const AActor* PlacedActor, const FString& Name)
 {
 	if (not IsValid(PlacedActor))
@@ -601,6 +699,9 @@ void UEnemyAirDropTestSubsystem::CheckParaDrops() {}
 int32 UEnemyAirDropTestSubsystem::CountDeliveredUnits(const bool, const uint8, int32&) const { return 0; }
 void UEnemyAirDropTestSubsystem::CheckDeliveredUnits() {}
 void UEnemyAirDropTestSubsystem::CheckNothingVisibleInGame(const AActor*, const FString&) {}
+void UEnemyAirDropTestSubsystem::TrackAircraft() {}
+bool UEnemyAirDropTestSubsystem::GetIsOnCargoApproach(const FTrackedAircraft&) const { return false; }
+void UEnemyAirDropTestSubsystem::CheckCargoFixedApproach() {}
 bool UEnemyAirDropTestSubsystem::FindNavigableCenter(FVector&) const { return false; }
 
 #endif

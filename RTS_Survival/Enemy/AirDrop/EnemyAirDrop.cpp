@@ -414,6 +414,10 @@ UGA_AircraftDrop* AEnemyAirDrop::CreateCargoPlaneCopy(const TArray<ETankSubtype>
 	Copy->SetDropPayload(Vehicles, Squads);
 	Copy->SetRopeSlungTanks(Delivery.bRopeSlungVehicles);
 	Copy->SetHandPayloadToEnemyAI(Delivery.bHandUnitsToEnemyAI);
+	if (Delivery.bUseFixedApproach)
+	{
+		Copy->SetFixedApproachFromYaw(Delivery.ApproachFromYaw);
+	}
 	return Copy;
 }
 

@@ -55,6 +55,7 @@ namespace SovietBuildingShotBenchPrivate
 		TEXT("Rus_Building_Factory"),
 		TEXT("Rus_Building_PlatformFactory"),
 		TEXT("AssemblyYard/Rus_Building_AssemblyYard"),
+		TEXT("AirControlTower/Rus_Building_AirControlTower"),
 	};
 
 	constexpr uint8 SovietPlayer = 2;
