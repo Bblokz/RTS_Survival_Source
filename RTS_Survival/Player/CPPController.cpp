@@ -2900,6 +2900,8 @@ void ACPPController::UpdateAimAbilityAtCursorProjection(const float DeltaTime, c
 		return;
 	}
 	M_PlayerAimAbility->SetActorLocation(CursorProjection.Location);
+	// No-op unless a grenade is aimed; every selected squad gets the order, so every one is previewed.
+	M_PlayerAimAbility->UpdateGrenadeThrowPreview(CursorProjection.Location, TSelectedSquadControllers);
 	const AActor* PrimarySelectedUnit = nullptr;
 	if (GetIsValidGameUIController())
 	{

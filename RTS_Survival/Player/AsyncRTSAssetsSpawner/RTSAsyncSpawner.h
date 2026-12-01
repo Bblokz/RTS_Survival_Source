@@ -493,7 +493,20 @@ private:
 
 	TQueue<FAsyncOptionQueueItem> M_TrainingQueue;
 
-	AActor* AttemptSpawnAsset(const FSoftObjectPath& AssetPath) const;
+	/**
+	 * @brief Pre-spawns a trained unit at its trainer's spawn point, hidden and without collision from its first frame,
+	 * so it can never show or touch mission triggers anywhere else (it used to appear at this spawner, at the origin).
+	 * @param AssetPath Loaded class of the unit to spawn.
+	 * @param TrainerComponent Trainer the unit is held at until its training completes.
+	 * @return The spawned unit, or nullptr when the class could not be resolved or spawned.
+	 */
+	AActor* AttemptSpawnTrainedAsset(const FSoftObjectPath& AssetPath, const UTrainerComponent& TrainerComponent) const;
+
+	// Where a trained unit waits hidden until it is released: the trainer's spawn point, else the trainer's owner.
+	static FTransform GetTrainedUnitPreSpawnTransform(const UTrainerComponent& TrainerComponent);
+
+	// Before the unit's construction and BeginPlay: hidden, no collision, and a squad keeps soldiers it spawns hidden.
+	static void HoldTrainedActorHiddenBeforeSpawnFinishes(AActor& DeferredActor);
 
 
 	// Callbacks used to the player profile loader to indicate when a unit has been spawned.

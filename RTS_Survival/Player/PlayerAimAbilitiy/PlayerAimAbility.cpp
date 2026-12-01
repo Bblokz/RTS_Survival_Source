@@ -33,6 +33,16 @@ namespace PlayerAimAbilityAreaConstants
 	const FName IsDrawingParameter(TEXT("IsDrawing"));
 }
 
+namespace PlayerAimAbilityGrenadePreviewConstants
+{
+	// The walk and throw spots are replanned when the cursor moved this far.
+	constexpr float ReplanCursorDistance = 25.f;
+	// Upper bound on replans per second while the cursor keeps moving; each replan runs a path query per squad.
+	constexpr double MinimumReplanIntervalSeconds = 0.04;
+	// A standing cursor still replans at this pace, because the squads walk and their range changes.
+	constexpr double IdleReplanIntervalSeconds = 0.3;
+}
+
 APlayerAimAbility::APlayerAimAbility(const FObjectInitializer& ObjectInitializer)
 	: AActorObjectsMaster(ObjectInitializer)
 {
@@ -117,6 +127,89 @@ void APlayerAimAbility::DetermineShowAimRadiusForAbility(const EAbilityID MainAb
 	{
 		OnAimActivated_PlayAnnouncerVl();
 	}
+	if (MainAbility == EAbilityID::IdThrowGrenade)
+	{
+		StartGrenadeThrowPreview(static_cast<EGrenadeAbilityType>(AbilitySubType));
+		return;
+	}
+	StopGrenadeThrowPreview();
+}
+
+void APlayerAimAbility::UpdateGrenadeThrowPreview(const FVector& CursorLocation,
+                                                  const TArray<ASquadController*>& SelectedSquads)
+{
+	if (not M_GrenadeThrowPreviewState.bIsGrenadeAimActive)
+	{
+		return;
+	}
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	uint32 SelectionHash = GetTypeHash(SelectedSquads.Num());
+	for (const ASquadController* SquadController : SelectedSquads)
+	{
+		SelectionHash = HashCombine(SelectionHash, GetTypeHash(SquadController));
+	}
+	const double WorldSeconds = World->GetTimeSeconds();
+	if (not GetShouldReplanGrenadeThrowPreview(CursorLocation, SelectionHash, WorldSeconds))
+	{
+		return;
+	}
+	M_GrenadeThrowPreviewState.bHasPlan = true;
+	M_GrenadeThrowPreviewState.PlannedCursorLocation = CursorLocation;
+	M_GrenadeThrowPreviewState.PlannedAtWorldSeconds = WorldSeconds;
+	M_GrenadeThrowPreviewState.SelectionHash = SelectionHash;
+
+	TArray<FGrenadeThrowPreviewSquad> SquadsThatWalk;
+	for (ASquadController* SquadController : SelectedSquads)
+	{
+		if (not RTSFunctionLibrary::RTSIsValid(SquadController))
+		{
+			continue;
+		}
+		FGrenadeThrowPreviewSquad PlannedSquad;
+		if (GrenadeThrowPreviewPlanning::TryPlanSquad(*SquadController, M_GrenadeThrowPreviewState.GrenadeType,
+		                                              CursorLocation, PlannedSquad))
+		{
+			SquadsThatWalk.Add(MoveTemp(PlannedSquad));
+		}
+	}
+	M_GrenadeThrowPreview.Show(SquadsThatWalk, CursorLocation);
+}
+
+void APlayerAimAbility::StartGrenadeThrowPreview(const EGrenadeAbilityType GrenadeType)
+{
+	M_GrenadeThrowPreviewState = FGrenadeThrowPreviewState();
+	M_GrenadeThrowPreviewState.bIsGrenadeAimActive = true;
+	M_GrenadeThrowPreviewState.GrenadeType = GrenadeType;
+	M_GrenadeThrowPreview.Hide();
+}
+
+void APlayerAimAbility::StopGrenadeThrowPreview()
+{
+	M_GrenadeThrowPreviewState = FGrenadeThrowPreviewState();
+	M_GrenadeThrowPreview.Hide();
+}
+
+bool APlayerAimAbility::GetShouldReplanGrenadeThrowPreview(const FVector& CursorLocation, const uint32 SelectionHash,
+                                                           const double WorldSeconds) const
+{
+	using namespace PlayerAimAbilityGrenadePreviewConstants;
+	const FGrenadeThrowPreviewState& State = M_GrenadeThrowPreviewState;
+	if (not State.bHasPlan || SelectionHash != State.SelectionHash)
+	{
+		return true;
+	}
+	const double SecondsSincePlan = WorldSeconds - State.PlannedAtWorldSeconds;
+	if (SecondsSincePlan < MinimumReplanIntervalSeconds)
+	{
+		return false;
+	}
+	const bool bCursorMoved = FVector::DistSquared2D(CursorLocation, State.PlannedCursorLocation) >
+		FMath::Square(ReplanCursorDistance);
+	return bCursorMoved || SecondsSincePlan >= IdleReplanIntervalSeconds;
 }
 
 void APlayerAimAbility::ShowGlobalAbilityRadius(const float Radius, const EPlayerAimAbilityTypes AimType)
@@ -137,6 +230,7 @@ void APlayerAimAbility::ShowGlobalAbilityRadius(const float Radius, const EPlaye
 		return;
 	}
 	bM_IsPlayerAimActive = true;
+	StopGrenadeThrowPreview();
 	SetActorHiddenInGame(false);
 	const float ScaleValue = Radius / UnitsPerScale;
 	SetActorScale3D(FVector(ScaleValue, ScaleValue, 1));
@@ -147,6 +241,7 @@ void APlayerAimAbility::ShowGlobalAbilityRadius(const float Radius, const EPlaye
 void APlayerAimAbility::HideRadius()
 {
 	bM_IsPlayerAimActive = false;
+	StopGrenadeThrowPreview();
 	HideArea();
 	SetActorHiddenInGame(true);
 }
@@ -174,6 +269,7 @@ void APlayerAimAbility::ShowGlobalAbilityArea(const FGlobalAbilityAimSettings& A
 	M_AreaAimState = EGlobalAbilityAreaAimState::FollowingCursor;
 
 	bM_IsPlayerAimActive = true;
+	StopGrenadeThrowPreview();
 	SetActorHiddenInGame(false);
 	// The plane carries the size: a scaled actor would also scale the world-space drop point instances.
 	SetActorScale3D(FVector::OneVector);
@@ -364,6 +460,18 @@ void APlayerAimAbility::BeginPlay()
 		AimMeshComponent->SetReceivesDecals(false);
 		AimMeshComponent->SetCanEverAffectNavigation(false);
 	}
+	// A dedicated server has nobody to show a preview to.
+	UWorld* World = GetWorld();
+	if (IsValid(World) && not IsRunningDedicatedServer())
+	{
+		M_GrenadeThrowPreview.Setup(*World);
+	}
+}
+
+void APlayerAimAbility::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	M_GrenadeThrowPreview.Destroy();
+	Super::EndPlay(EndPlayReason);
 }
 
 bool APlayerAimAbility::GetIsValidAimMeshComponent() const

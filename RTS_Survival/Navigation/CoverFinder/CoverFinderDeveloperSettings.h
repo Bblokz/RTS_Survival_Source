@@ -84,6 +84,12 @@ public:
 	TSoftObjectPtr<UStaticMesh> M_PreviewStanceTrenchCover = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Stances/SM_Stance_TrenchCover.SM_Stance_TrenchCover")));
 
+	// Soldier caught mid-throw, stood where a squad would throw from when a grenade is aimed out of its range.
+	// Baked with RTS.GrenadePreview.BakeThrowStance; when unset the no-cover stance stands in.
+	UPROPERTY(Config, EditAnywhere, Category="Squad Move Preview")
+	TSoftObjectPtr<UStaticMesh> M_PreviewStanceGrenadeThrow = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Stances/SM_Stance_GrenadeThrow.SM_Stance_GrenadeThrow")));
+
 	// Instances of each stance mesh that are created up front, so a preview never has to allocate while the
 	// cursor moves. A selection that needs more of one stance makes that stance's pool grow once.
 	UPROPERTY(Config, EditAnywhere, Category="Squad Move Preview", meta=(ClampMin="0", ClampMax="512", UIMin="0", UIMax="128"))

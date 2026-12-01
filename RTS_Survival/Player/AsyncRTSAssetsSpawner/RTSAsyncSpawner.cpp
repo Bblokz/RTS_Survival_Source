@@ -9,6 +9,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptionLibrary/TrainingOptionLibrary.h"
 #include "RTS_Survival/Interfaces/RTSInterface/RTSUnit.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
@@ -878,7 +879,7 @@ void ARTSAsyncSpawner::HandleAsyncTrainingLoadComplete(
 	}
 	if (TrainerComponent.IsValid())
 	{
-		if (AActor* TrainedUnit = AttemptSpawnAsset(AssetPath))
+		if (AActor* TrainedUnit = AttemptSpawnTrainedAsset(AssetPath, *TrainerComponent.Get()))
 		{
 			OnTrainingOptionSpawned(TrainedUnit, TrainerComponent, TrainingOption);
 		}
@@ -930,7 +931,9 @@ void ARTSAsyncSpawner::OnTrainingOptionSpawned(
 	StrongTrainerComponent->OnOptionSpawned(SpawnedActor, TrainingOption);
 }
 
-AActor* ARTSAsyncSpawner::AttemptSpawnAsset(const FSoftObjectPath& AssetPath) const
+AActor* ARTSAsyncSpawner::AttemptSpawnTrainedAsset(
+	const FSoftObjectPath& AssetPath,
+	const UTrainerComponent& TrainerComponent) const
 {
 	UWorld* World = GetWorld();
 	if (not World)
@@ -949,25 +952,63 @@ AActor* ARTSAsyncSpawner::AttemptSpawnAsset(const FSoftObjectPath& AssetPath) co
 	{
 		return nullptr;
 	}
-	// Spawn the trained actor at the current location of this spawner
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AActor* SpawnedActor = World->SpawnActor<AActor>(
-		AssetClass, GetActorLocation(), FRotator::ZeroRotator, SpawnParams);
-	if (IsValid(SpawnedActor))
+	// Deferred, so the unit is hidden and without collision before it exists in the world: a unit spawned with
+	// collision gets its begin-overlaps (mission trigger areas) in the spawn call itself.
+	const FTransform PreSpawnTransform = GetTrainedUnitPreSpawnTransform(TrainerComponent);
+	AActor* SpawnedActor = World->SpawnActorDeferred<AActor>(
+		AssetClass, PreSpawnTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (not IsValid(SpawnedActor))
 	{
-		// Explicitly call BeginPlay if necessary
-		if (!SpawnedActor->HasActorBegunPlay())
-		{
-			SpawnedActor->DispatchBeginPlay();
-		}
-		if (APawn* SpawnedPawn = Cast<APawn>(SpawnedActor))
-		{
-			SpawnedPawn->SpawnDefaultController();
-		}
-		return SpawnedActor;
+		return nullptr;
 	}
-	return nullptr;
+	HoldTrainedActorHiddenBeforeSpawnFinishes(*SpawnedActor);
+	SpawnedActor->FinishSpawning(PreSpawnTransform);
+	if (not IsValid(SpawnedActor))
+	{
+		return nullptr;
+	}
+	if (APawn* SpawnedPawn = Cast<APawn>(SpawnedActor))
+	{
+		SpawnedPawn->SpawnDefaultController();
+	}
+	return SpawnedActor;
+}
+
+FTransform ARTSAsyncSpawner::GetTrainedUnitPreSpawnTransform(const UTrainerComponent& TrainerComponent)
+{
+	FTransform PreSpawnTransform;
+	if (TrainerComponent.GetSpawnTransform(PreSpawnTransform))
+	{
+		PreSpawnTransform.SetScale3D(FVector::OneVector);
+		return PreSpawnTransform;
+	}
+	const AActor* TrainerOwner = TrainerComponent.GetOwner();
+	if (IsValid(TrainerOwner))
+	{
+		return FTransform(FRotator::ZeroRotator, TrainerOwner->GetActorLocation());
+	}
+	RTSFunctionLibrary::ReportError(
+		"Trained unit has no trainer location to pre-spawn at; it is held hidden at the world origin."
+		"\n in function ARTSAsyncSpawner::GetTrainedUnitPreSpawnTransform");
+	return FTransform::Identity;
+}
+
+void ARTSAsyncSpawner::HoldTrainedActorHiddenBeforeSpawnFinishes(AActor& DeferredActor)
+{
+	if (ASquadController* const SquadController = Cast<ASquadController>(&DeferredActor))
+	{
+		// The controller keeps its own visibility and collision (nothing restores them on release); its soldiers are
+		// what is held, including the ones whose classes finish loading later.
+		SquadController->HoldSquadHiddenForTraining();
+		return;
+	}
+	if (Cast<IRTSUnit>(&DeferredActor) == nullptr)
+	{
+		// Only RTS units show and collide again on release (OnRTSUnitSpawned with bSetDisabled false).
+		return;
+	}
+	DeferredActor.SetActorHiddenInGame(true);
+	DeferredActor.SetActorEnableCollision(false);
 }
 
 void ARTSAsyncSpawner::AsyncBatchLoadInstantPlaceExpansions(
