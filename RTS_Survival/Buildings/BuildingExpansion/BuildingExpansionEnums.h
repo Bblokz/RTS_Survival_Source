@@ -194,6 +194,9 @@ enum class EBuildingExpansionType : uint8
 	// ammunition crates from a ground bunker into a box at the casemate's corner (looping VAT); built at the building
 	// origin.
 	BTX_GerExperimentalPantherturm UMETA(DisplayName = "Ger Experimental Pantherturm"),
+	// Soviet AI base building: a Shukhov hyperboloid air control tower (KDP) with a turning radar on the cab roof
+	// (Rus_Building_AirControlTower); placed by maps / the enemy AI, not built by the player. Long vision (radar).
+	BTX_RusAirControlTower UMETA(DisplayName = "Rus Air Control Tower"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -446,6 +449,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_RusWarehouse: return TEXT("Warehouse");
 	case EBuildingExpansionType::BTX_RusChemicalPlant: return TEXT("Chemical Plant");
 	case EBuildingExpansionType::BTX_RusAntenna: return TEXT("Antenna");
+	case EBuildingExpansionType::BTX_RusAirControlTower: return TEXT("Air Control Tower");
 
 	case EBuildingExpansionType::BXT_SolarSmall: return TEXT("Small Solar Panel");
 	case EBuildingExpansionType::BXT_SolarLarge: return TEXT("Radixite Solar Trailer");

@@ -3,7 +3,9 @@
 #include "FarLaunchAudioSubsystem.h"
 
 #include "Engine/Engine.h"
+#include "Curves/RichCurve.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "FarLaunchAudioDataAsset.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -27,11 +29,74 @@ namespace FarLaunchAudio
 		TEXT("1 plays weapon impact sounds (shell hits, explosions, bounces) with their far layer, 0 as before (A/B)."),
 		ECVF_Default);
 
+	static TAutoConsoleVariable<int32> CVarSkipSilentFarLayers(
+		TEXT("RTS.Audio.SkipSilentFarLayers"),
+		1,
+		TEXT("1 skips a far layer (launch or impact) when the listener is inside the distance where its far attenuation is "
+			"still silent, so close-up shots do not hold far voices; 0 always plays it."),
+		ECVF_Default);
+
+	static TAutoConsoleVariable<int32> CVarCalibreLoudness(
+		TEXT("RTS.Audio.CalibreLoudness"),
+		1,
+		TEXT("1 evens out cannon launch sounds and makes them louder the bigger the calibre (Project Settings > RTS Audio "
+			"Settings > Calibre Loudness), 0 plays every launch sound at its own level as before (A/B)."),
+		ECVF_Default);
+
+	// Curve values at or below this count as silent when finding where a far attenuation starts to be heard.
+	constexpr float SilentCurveValue = 1.e-4f;
+
 	void PlayPlain(UWorld* World, USoundBase* Sound, const FVector& Location, USoundAttenuation* Attenuation,
-	               USoundConcurrency* Concurrency)
+	               USoundConcurrency* Concurrency, const float VolumeMultiplier = 1.f)
 	{
-		UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, FRotator::ZeroRotator, 1.f, 1.f, 0.f,
+		UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, FRotator::ZeroRotator, VolumeMultiplier, 1.f, 0.f,
 		                                      Attenuation, Concurrency);
+	}
+
+	/** @return Calibre boost (dB) of the Calibre Loudness curve. */
+	float GetCalibreBoostDb(const URTSAudioDeveloperSettings& Settings, const float CalibreMm)
+	{
+		const float Span = FMath::Max(1.f, Settings.MaxBoostCalibreMm - Settings.MinBoostCalibreMm);
+		const float Alpha = FMath::Clamp((CalibreMm - Settings.MinBoostCalibreMm) / Span, 0.f, 1.f);
+		return Settings.TopCalibreBoostDb * FMath::Pow(Alpha, FMath::Max(0.1f, Settings.CalibreBoostExponent));
+	}
+
+	/**
+	 * @return Volume multiplier that brings one launch sound to its Calibre Loudness level; 1 when it keeps its own level.
+	 * @param Entry The launch sound's entry in the far launch data (nullptr: not listed).
+	 * @param WeaponCalibreMm Calibre of the firing weapon; 0 or less uses the entry's DefaultCalibreMm.
+	 */
+	float GetLaunchLoudnessMultiplier(const FFarLaunchSound* Entry, const float WeaponCalibreMm)
+	{
+		if (Entry == nullptr || Entry->LoudnessGroup == ELaunchLoudnessGroup::None
+			|| CVarCalibreLoudness.GetValueOnGameThread() == 0)
+		{
+			return 1.f;
+		}
+		const URTSAudioDeveloperSettings* const Settings = GetDefault<URTSAudioDeveloperSettings>();
+		if (Settings == nullptr)
+		{
+			return 1.f;
+		}
+		float TargetDb = Settings->ReferenceShotLevelDb + Entry->LevelOffsetDb;
+		if (Entry->LoudnessGroup == ELaunchLoudnessGroup::NonCannon)
+		{
+			TargetDb += Settings->NonCannonOffsetDb;
+		}
+		else
+		{
+			const float CalibreMm = WeaponCalibreMm > 0.f ? WeaponCalibreMm : Entry->DefaultCalibreMm;
+			TargetDb += GetCalibreBoostDb(*Settings, CalibreMm);
+			if (CalibreMm >= Settings->LargeCalibreThresholdMm)
+			{
+				TargetDb += Settings->LargeCalibreExtraDb;
+			}
+			if (Entry->LoudnessGroup == ELaunchLoudnessGroup::Autocannon)
+			{
+				TargetDb += Settings->AutocannonOffsetDb;
+			}
+		}
+		return FMath::Pow(10.f, (TargetDb - Entry->MeasuredShotLevelDb) / 20.f);
 	}
 
 	const FFarLaunchSound* FindLayer(const TMap<TObjectPtr<USoundBase>, FFarLaunchSound>& Layers,
@@ -51,6 +116,74 @@ namespace FarLaunchAudio
 		}
 		OutClassAudio = ClassAudio;
 		return FarLayer;
+	}
+
+	/**
+	 * @return Distance (cm) inside which the far attenuation is silent: the last zero key of its custom curve before it
+	 * fades in. 0 for other distance models.
+	 */
+	float GetSilentFarRadius(const USoundAttenuation& FarAttenuation)
+	{
+		const FSoundAttenuationSettings& Settings = FarAttenuation.Attenuation;
+		const FRichCurve* const Curve = Settings.CustomAttenuationCurve.GetRichCurveConst();
+		if (Settings.DistanceAlgorithm != EAttenuationDistanceModel::Custom || Curve == nullptr)
+		{
+			return 0.f;
+		}
+		float LastSilentTime = 0.f;
+		for (const FRichCurveKey& Key : Curve->GetConstRefOfKeys())
+		{
+			if (Key.Value > SilentCurveValue)
+			{
+				break;
+			}
+			LastSilentTime = Key.Time;
+		}
+		return LastSilentTime * Settings.FalloffDistance + Settings.AttenuationShapeExtents.X;
+	}
+
+	/** @return Where the local player hears from: the attenuation override (ground ear) if set, else the listener. */
+	bool GetListenerLocation(const APlayerController& PlayerController, FVector& OutLocation)
+	{
+		if (not PlayerController.IsLocalController())
+		{
+			return false;
+		}
+		if (PlayerController.GetAudioListenerAttenuationOverridePosition(OutLocation))
+		{
+			return true;
+		}
+		FVector FrontDirection;
+		FVector RightDirection;
+		PlayerController.GetAudioListenerPosition(OutLocation, FrontDirection, RightDirection);
+		return true;
+	}
+
+	/** @return Whether every local listener is inside the far attenuation's silent radius around Location. */
+	bool GetIsFarLayerSilentForListeners(const UWorld* World, const FVector& Location,
+	                                     const USoundAttenuation& FarAttenuation)
+	{
+		if (CVarSkipSilentFarLayers.GetValueOnGameThread() == 0 || not IsValid(World))
+		{
+			return false;
+		}
+		const double SilentRadius = GetSilentFarRadius(FarAttenuation);
+		bool bAnyListener = false;
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			const APlayerController* const PlayerController = It->Get();
+			FVector ListenerLocation;
+			if (not IsValid(PlayerController) || not GetListenerLocation(*PlayerController, ListenerLocation))
+			{
+				continue;
+			}
+			if (FVector::DistSquared(ListenerLocation, Location) >= FMath::Square(SilentRadius))
+			{
+				return false;
+			}
+			bAnyListener = true;
+		}
+		return bAnyListener;
 	}
 
 	/** @return The far audio subsystem of the context's world; OutWorld is set whenever that world is valid. */
@@ -85,23 +218,43 @@ void UFarLaunchAudioSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 void UFarLaunchAudioSubsystem::PlayLaunchSound(USoundBase* LaunchSound, const FVector& Location,
                                                USoundAttenuation* WeaponAttenuation,
-                                               USoundConcurrency* WeaponConcurrency)
+                                               USoundConcurrency* WeaponConcurrency, const float WeaponCalibreMm)
 {
 	if (not IsValid(LaunchSound))
 	{
 		return;
 	}
 	UWorld* World = GetWorld();
+	// The same multiplier goes on the close-up shot and its far layer, so the hand-over between them stays level.
+	const float Volume = FarLaunchAudio::GetLaunchLoudnessMultiplier(FindLaunchEntry(LaunchSound), WeaponCalibreMm);
 	const FFarLaunchSizeClassAudio* ClassAudio = nullptr;
 	const FFarLaunchSound* const FarLayer = FindFarLayer(LaunchSound, ClassAudio);
 	if (FarLayer == nullptr)
 	{
-		FarLaunchAudio::PlayPlain(World, LaunchSound, Location, WeaponAttenuation, WeaponConcurrency);
+		FarLaunchAudio::PlayPlain(World, LaunchSound, Location, WeaponAttenuation, WeaponConcurrency, Volume);
 		return;
 	}
-	FarLaunchAudio::PlayPlain(World, LaunchSound, Location, ClassAudio->NearAttenuation, WeaponConcurrency);
+	FarLaunchAudio::PlayPlain(World, LaunchSound, Location, ClassAudio->NearAttenuation, WeaponConcurrency, Volume);
+	if (FarLaunchAudio::GetIsFarLayerSilentForListeners(World, Location, *ClassAudio->FarAttenuation))
+	{
+		return;
+	}
 	FarLaunchAudio::PlayPlain(World, FarLayer->FarSound, Location, ClassAudio->FarAttenuation,
-	                          ClassAudio->FarConcurrency);
+	                          ClassAudio->FarConcurrency, Volume);
+}
+
+float UFarLaunchAudioSubsystem::GetLaunchVolumeMultiplier(USoundBase* LaunchSound, const float WeaponCalibreMm) const
+{
+	return FarLaunchAudio::GetLaunchLoudnessMultiplier(FindLaunchEntry(LaunchSound), WeaponCalibreMm);
+}
+
+const FFarLaunchSound* UFarLaunchAudioSubsystem::FindLaunchEntry(USoundBase* LaunchSound) const
+{
+	if (not IsValid(M_Data) || not IsValid(LaunchSound))
+	{
+		return nullptr;
+	}
+	return M_Data->FarLayersByLaunchSound.Find(LaunchSound);
 }
 
 bool UFarLaunchAudioSubsystem::HasFarLayer(USoundBase* LaunchSound) const
@@ -113,7 +266,8 @@ bool UFarLaunchAudioSubsystem::HasFarLayer(USoundBase* LaunchSound) const
 void UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(const UObject* WorldContextObject, USoundBase* LaunchSound,
                                                          const FVector& Location,
                                                          USoundAttenuation* WeaponAttenuation,
-                                                         USoundConcurrency* WeaponConcurrency)
+                                                         USoundConcurrency* WeaponConcurrency,
+                                                         const float WeaponCalibreMm)
 {
 	if (not IsValid(LaunchSound) || GEngine == nullptr)
 	{
@@ -130,7 +284,7 @@ void UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(const UObject* WorldCon
 		FarLaunchAudio::PlayPlain(World, LaunchSound, Location, WeaponAttenuation, WeaponConcurrency);
 		return;
 	}
-	Subsystem->PlayLaunchSound(LaunchSound, Location, WeaponAttenuation, WeaponConcurrency);
+	Subsystem->PlayLaunchSound(LaunchSound, Location, WeaponAttenuation, WeaponConcurrency, WeaponCalibreMm);
 }
 
 void UFarLaunchAudioSubsystem::PlayImpactSound(USoundBase* ImpactSound, const FVector& Location,
@@ -158,8 +312,11 @@ USoundAttenuation* UFarLaunchAudioSubsystem::PlayImpactFarLayer(USoundBase* Impa
 	{
 		return WeaponAttenuation;
 	}
-	FarLaunchAudio::PlayPlain(GetWorld(), FarLayer->FarSound, Location, ClassAudio->FarAttenuation,
-	                          ClassAudio->FarConcurrency);
+	if (not FarLaunchAudio::GetIsFarLayerSilentForListeners(GetWorld(), Location, *ClassAudio->FarAttenuation))
+	{
+		FarLaunchAudio::PlayPlain(GetWorld(), FarLayer->FarSound, Location, ClassAudio->FarAttenuation,
+		                          ClassAudio->FarConcurrency);
+	}
 	return ClassAudio->NearAttenuation;
 }
 

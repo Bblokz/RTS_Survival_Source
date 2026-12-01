@@ -22,6 +22,20 @@ enum class EFarLaunchSizeClass : uint8
 	SuperHeavy
 };
 
+/** How a launch sound's level is set when it fires (see URTSAudioDeveloperSettings > Calibre Loudness). */
+UENUM(BlueprintType)
+enum class ELaunchLoudnessGroup : uint8
+{
+	// Plays at its own level, as before (small arms, rifle grenades, MGs under 20 mm).
+	None,
+	// Evened out to the reference level, then raised by the calibre curve.
+	Cannon,
+	// A cannon that fires bursts: like Cannon, plus the autocannon offset.
+	Autocannon,
+	// Lasers, rail guns, rockets, Panzerfaust and the like: evened out to the reference level, no calibre curve.
+	NonCannon
+};
+
 /** Distance behaviour shared by every weapon of one size class. */
 USTRUCT(BlueprintType)
 struct FFarLaunchSizeClassAudio
@@ -56,6 +70,27 @@ struct FFarLaunchSound
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Far Launch Audio")
 	EFarLaunchSizeClass SizeClass = EFarLaunchSizeClass::Medium;
+
+	/** Launch sounds only: how this sound's level is set when it fires. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Calibre Loudness")
+	ELaunchLoudnessGroup LoudnessGroup = ELaunchLoudnessGroup::None;
+
+	/** Measured loudness of one shot of this cue as it plays today (wave, cue nodes and cue volume; K-weighted 50 ms
+	 * peak, dB). Written by Source/Tools/LongRangeAudio/lr_loudness_data.py; rerun it after replacing the sound. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Calibre Loudness",
+		meta = (EditCondition = "LoudnessGroup != ELaunchLoudnessGroup::None"))
+	float MeasuredShotLevelDb = 0.f;
+
+	/** Calibre used for the curve when the firing weapon reports none (mm). The weapon's own calibre wins otherwise, so a
+	 * cue shared by guns of different calibres gets each gun's level. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Calibre Loudness",
+		meta = (EditCondition = "LoudnessGroup != ELaunchLoudnessGroup::None"))
+	float DefaultCalibreMm = 0.f;
+
+	/** Hand tweak on top of the measured level (dB, + is louder). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Calibre Loudness",
+		meta = (EditCondition = "LoudnessGroup != ELaunchLoudnessGroup::None"))
+	float LevelOffsetDb = 0.f;
 };
 
 /**

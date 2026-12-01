@@ -20,7 +20,8 @@ struct FFarLaunchSound;
  * the close-up shot with their size class's near attenuation (fades out with distance) plus the far layer (fades in
  * and carries to 260-800 m); all other sounds play exactly as before. Weapon impacts (shell hits, explosions, bounces)
  * go through PlayImpactSoundAtLocation / PlayImpactFarLayerAtLocation the same way. RTS.Audio.FarLaunchLayers 0 and
- * RTS.Audio.FarImpactLayers 0 turn far layers off for A/B listening.
+ * RTS.Audio.FarImpactLayers 0 turn far layers off for A/B listening. A far layer is skipped while the listener is inside the
+ * distance where its far attenuation is still silent (RTS.Audio.SkipSilentFarLayers), so close fights hold no far voices.
  * Data: Project Settings > Game > RTS Audio Settings > Far Launch Audio Data.
  */
 UCLASS()
@@ -38,10 +39,20 @@ public:
 	 * @param Location Where the shot is fired.
 	 * @param WeaponAttenuation The weapon's own launch attenuation; used when the sound has no far layer.
 	 * @param WeaponConcurrency The weapon's own launch concurrency; kept for the close-up shot either way.
+	 * @param WeaponCalibreMm Calibre of the firing weapon for Calibre Loudness; 0 uses the sound's default calibre.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Far Launch")
 	void PlayLaunchSound(USoundBase* LaunchSound, const FVector& Location, USoundAttenuation* WeaponAttenuation,
-	                     USoundConcurrency* WeaponConcurrency);
+	                     USoundConcurrency* WeaponConcurrency, const float WeaponCalibreMm = 0.f);
+
+	/**
+	 * @brief Calibre Loudness volume for a launch sound, for weapons that play their launch audio themselves.
+	 * @param LaunchSound The weapon's launch sound.
+	 * @param WeaponCalibreMm Calibre of the firing weapon; 0 uses the sound's default calibre.
+	 * @return Volume multiplier (1 when the sound keeps its own level or RTS.Audio.CalibreLoudness is 0).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Audio|Far Launch")
+	float GetLaunchVolumeMultiplier(USoundBase* LaunchSound, const float WeaponCalibreMm = 0.f) const;
 
 	/** @return Whether this launch sound gets a far layer (data loaded and RTS.Audio.FarLaunchLayers on). */
 	UFUNCTION(BlueprintPure, Category = "Audio|Far Launch")
@@ -54,11 +65,12 @@ public:
 	 * @param Location Where the shot is fired.
 	 * @param WeaponAttenuation The weapon's own launch attenuation.
 	 * @param WeaponConcurrency The weapon's own launch concurrency.
+	 * @param WeaponCalibreMm Calibre of the firing weapon for Calibre Loudness; 0 uses the sound's default calibre.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Far Launch", meta = (WorldContext = "WorldContextObject"))
 	static void PlayLaunchSoundAtLocation(const UObject* WorldContextObject, USoundBase* LaunchSound,
 	                                      const FVector& Location, USoundAttenuation* WeaponAttenuation,
-	                                      USoundConcurrency* WeaponConcurrency);
+	                                      USoundConcurrency* WeaponConcurrency, const float WeaponCalibreMm = 0.f);
 
 	/**
 	 * @brief Plays a weapon impact sound and, when it has one, its far layer on top (shells, explosions, bounces).
@@ -79,6 +91,7 @@ public:
 	 * @return The attenuation the caller must play the close-up sound with: the size class's near attenuation when a
 	 * far layer played, else WeaponAttenuation.
 	 */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Far Launch")
 	USoundAttenuation* PlayImpactFarLayer(USoundBase* ImpactSound, const FVector& Location,
 	                                      USoundAttenuation* WeaponAttenuation);
 
@@ -124,6 +137,10 @@ private:
 	 * @return The far layer, or nullptr when the sound plays without one.
 	 */
 	const FFarLaunchSound* FindFarLayer(USoundBase* LaunchSound, const FFarLaunchSizeClassAudio*& OutClassAudio) const;
+
+	/** @return The launch sound's data entry whether or not far layers are on (Calibre Loudness reads it); nullptr if
+	 * the sound is not listed. */
+	const FFarLaunchSound* FindLaunchEntry(USoundBase* LaunchSound) const;
 
 	/** @return Whether the weapon's impact attenuation marks it as small arms (no impact far layer). */
 	bool GetIsImpactAttenuationWithoutFarLayer(const USoundAttenuation* WeaponAttenuation) const;
