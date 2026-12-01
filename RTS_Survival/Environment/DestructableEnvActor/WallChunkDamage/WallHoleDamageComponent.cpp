@@ -892,6 +892,10 @@ void UWallHoleDamageComponent::OnDestructibleOwnerDied()
 
 void UWallHoleDamageComponent::OnDestructibleOwnerDied_KeepOwnDeath()
 {
+	if (bM_KeepDamageOnOwnerDeath)
+	{
+		return;
+	}
 	RestoreIntactMaterials();
 }
 

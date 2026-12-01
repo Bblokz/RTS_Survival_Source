@@ -20,7 +20,7 @@ class UConvoyDefinition;
  * @brief -EnemyPlacementValidate on a mission map with an enemy controller (UT_EnemyAI): places a strongpoint and
  * convoy routes near the camera and checks posts, facing, dig-in, the trench base, reinforcements, the release to
  * direct control, the cleared event, convoy guard tiers per difficulty, waiting convoys, truck tallies, the owning
- * building stop and that nothing shows in game. Writes Saved/EnemyPlacementTest/results.txt and quits.
+ * building stop, the fallback route and that nothing shows in game. Writes Saved/EnemyPlacementTest/results.txt and quits.
  * Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
@@ -70,6 +70,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<AEnemyConvoyRoute> M_DeadBuildingRoute;
 
+	// Main points end off the navmesh, so its convoy must launch on FallbackRoutePoints.
+	UPROPERTY()
+	TObjectPtr<AEnemyConvoyRoute> M_FallbackRoute;
+
 	UPROPERTY()
 	TObjectPtr<UConvoyDefinition> M_ConvoyDefinition;
 
@@ -88,6 +92,8 @@ private:
 	int32 M_ClearedBroadcasts = 0;
 	int32 M_RouteFinishedBroadcasts = 0;
 	int32 M_DeadRouteFinishedBroadcasts = 0;
+	int32 M_FallbackConvoysStarted = 0;
+	bool bM_FallbackConvoyUsedFallback = false;
 	double M_SecondConvoyStartSeconds = -1.0;
 	double M_GarrisonSpawnedSeconds = -1.0;
 	double M_LastStepSeconds = 0.0;
@@ -120,6 +126,9 @@ private:
 	UFUNCTION()
 	void OnDeadRouteFinished(AEnemyConvoyRoute* Route);
 
+	UFUNCTION()
+	void OnFallbackConvoyStarted(AEnemyConvoyRoute* Route, AConvoy* Convoy);
+
 	double GetTestSeconds() const;
 	void StartTest();
 	void TickSteps();
@@ -131,6 +140,8 @@ private:
 	void SpawnConvoyRoutes();
 	AEnemyConvoyRoute* SpawnConfiguredRoute(const FVector& Location, const FName RouteId);
 	bool FindDrivableRouteStart(FVector& InOutStart) const;
+	void SpawnFallbackRoute(const FVector& DrivableStart);
+	void CheckFallbackRoute();
 	void CheckGarrison();
 	void CheckDefenderOnPost(const AActor* Defender, const int32 PostIndex);
 	void CheckDigIn();

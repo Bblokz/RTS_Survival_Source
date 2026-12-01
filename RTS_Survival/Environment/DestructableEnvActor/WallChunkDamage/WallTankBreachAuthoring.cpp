@@ -262,6 +262,7 @@ namespace WallTankBreachAuthoring
 		}
 		Settings.bAnyVehicleBreaks = GetArg(Line, TEXT("AnyVehicle")) == TEXT("1");
 		Settings.bAnySideBreaks = GetArg(Line, TEXT("AnySide")) == TEXT("1");
+		Settings.bCrumbleInPlaceOnDeath = GetArg(Line, TEXT("Crumble")) == TEXT("1");
 		if (GetArg(Line, TEXT("NoDecal")) == TEXT("1"))
 		{
 			Settings.bSpawnRubbleDecal = false;
@@ -276,6 +277,7 @@ namespace WallTankBreachAuthoring
 			{TEXT("HealthScale"), &Settings.HealthDamageScale},
 			{TEXT("TopDelay"), &Settings.TopCollapseDelay},
 			{TEXT("TopDuration"), &Settings.TopCollapseDuration},
+			{TEXT("RubbleMaxScale"), &Settings.RubbleMaxMeshScale},
 		};
 		for (const TPair<const TCHAR*, float*>& FloatArg : FloatArgs)
 		{
@@ -293,6 +295,22 @@ namespace WallTankBreachAuthoring
 		return Settings;
 	}
 
+	/** @return The static meshes of a "a|b|c" path list; paths that do not load are left out. */
+	TArray<UStaticMesh*> LoadDebrisMeshes(const FString& PathList)
+	{
+		TArray<UStaticMesh*> Debris;
+		TArray<FString> DebrisPaths;
+		PathList.ParseIntoArray(DebrisPaths, TEXT("|"));
+		for (const FString& Path : DebrisPaths)
+		{
+			if (UStaticMesh* const Mesh = LoadByPath<UStaticMesh>(Path))
+			{
+				Debris.Add(Mesh);
+			}
+		}
+		return Debris;
+	}
+
 	/** @return The Blueprint's own hole component, added (named WallHoleDamage) when it has none. */
 	UWallHoleDamageComponent* AddHoleComponent(UBlueprint& Blueprint, const FString& Line)
 	{
@@ -304,16 +322,7 @@ namespace WallTankBreachAuthoring
 		{
 			return nullptr;
 		}
-		TArray<UStaticMesh*> Debris;
-		TArray<FString> DebrisPaths;
-		GetArg(Line, TEXT("Debris")).ParseIntoArray(DebrisPaths, TEXT("|"));
-		for (const FString& Path : DebrisPaths)
-		{
-			if (UStaticMesh* const Mesh = LoadByPath<UStaticMesh>(Path))
-			{
-				Debris.Add(Mesh);
-			}
-		}
+		const TArray<UStaticMesh*> Debris = LoadDebrisMeshes(GetArg(Line, TEXT("Debris")));
 		const bool bOwnDeath = GetArg(Line, TEXT("OwnDeath")) == TEXT("1");
 		Holes->Editor_SetUp(FName(*GetArg(Line, TEXT("AddHoles"))), Debris, not bOwnDeath);
 		UE_LOG(LogWallBreachAuthoring, Display, TEXT("RTS_WALL_BREACH_SETUP %s added WallHoleDamage on %s debris=%d own_death=%d"),
@@ -347,6 +356,16 @@ namespace WallTankBreachAuthoring
 			return;
 		}
 		const TArray<UMaterialInterface*> Materials = ParseMaterials(GetArg(Line, TEXT("Materials")));
+		const FString OwnDebris = GetArg(Line, TEXT("SetDebris"));
+		if (not OwnDebris.IsEmpty() && not bHolesInherited)
+		{
+			Holes->Editor_SetDebrisMeshes(LoadDebrisMeshes(OwnDebris));
+		}
+		// Crumble=1: the breach component's death replaces the hole component's collapse-and-vanish.
+		if (GetArg(Line, TEXT("Crumble")) == TEXT("1") && not bHolesInherited)
+		{
+			Holes->Editor_SetCollapseIntoChunksOnDeath(false);
+		}
 		int32 NavBlockers = 0;
 		if (bHolesInherited)
 		{
@@ -393,9 +412,9 @@ namespace WallTankBreachAuthoring
 		TEXT("Field holes + tank breaches on a wall BP. Args: Blueprint= Materials=a|b [Path=x,y;x,y] [Thickness=] "
 			"[NavArea=] [NavBlocker=] [Dust=] [Sound=] [Attenuation=] [Concurrency=] [HeavyOnly=1] [Unowned=1] "
 			"[KillOnFall=1] [NavHalfDepth=] [SideMargin=] [VSlope=] [MeshNoNav=<mesh component name>] [AnyVehicle=1] [AnySide=1] "
-			"[AddHoles=<mesh component> Debris=a|b OwnDeath=1] "
+			"[AddHoles=<mesh component> Debris=a|b OwnDeath=1] [SetDebris=a|b] [Crumble=1] "
 			"[NoDecal=1] [LightShare=] [MediumShare=] [HeavyShare=] [StubHeight=] [EdgeBand=] [DustScale=] "
-			"[HealthScale=] [TopDelay=] [TopDuration=] [RubblePieces=]"),
+			"[HealthScale=] [TopDelay=] [TopDuration=] [RubblePieces=] [RubbleMaxScale=]"),
 		FConsoleCommandWithArgsDelegate::CreateStatic(&ConfigureRusWall));
 }
 

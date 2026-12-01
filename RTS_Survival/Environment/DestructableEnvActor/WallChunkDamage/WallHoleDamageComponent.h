@@ -249,6 +249,13 @@ public:
 	// Pieces the wall breaks into (its debris meshes), for rubble that stays.
 	const TArray<TObjectPtr<UStaticMesh>>& GetDebrisMeshes() const { return DebrisMeshes; }
 
+	// Direction of the last shell (or tank travel) that struck the wall; zero before the first hit.
+	FVector GetLastShotDirection() const { return M_LastShotDirection; }
+
+	// A wall that crumbles in place on death (UWallTankBreachComponent) keeps its field materials when the owner dies,
+	// instead of the intact ones being put back for the owner's own death.
+	void SetKeepDamageOnOwnerDeath(const bool bKeep) { bM_KeepDamageOnOwnerDeath = bKeep; }
+
 #if WITH_EDITOR
 	// Authoring (RTS.WallBreach.ConfigureRusWall): switch a wall template to field mode.
 	void Editor_SetFieldMode(const TArray<UMaterialInterface*>& InDamagedMaterials, const TArray<FVector2D>& PathPoints,
@@ -266,6 +273,24 @@ public:
 			DebrisMeshes.Add(Mesh);
 		}
 		CollapseSettings.bCollapseIntoChunksOnDeath = bInCollapseIntoChunksOnDeath;
+	}
+
+	// Authoring: a wall that crumbles in place (UWallTankBreachComponent) must not also collapse and vanish on death.
+	void Editor_SetCollapseIntoChunksOnDeath(const bool bCollapse)
+	{
+		Modify();
+		CollapseSettings.bCollapseIntoChunksOnDeath = bCollapse;
+	}
+
+	// Authoring: the wall's own debris pieces (shell holes, breaches, rubble) replace the ones it had.
+	void Editor_SetDebrisMeshes(const TArray<UStaticMesh*>& InDebrisMeshes)
+	{
+		Modify();
+		DebrisMeshes.Reset();
+		for (UStaticMesh* const Mesh : InDebrisMeshes)
+		{
+			DebrisMeshes.Add(Mesh);
+		}
 	}
 #endif
 
@@ -525,6 +550,9 @@ private:
 	TArray<TObjectPtr<UMaterialInterface>> M_IntactMaterials;
 
 	bool bM_HasCollapsed = false;
+
+	// Set by a breach component that crumbles the wall in place on death: the field materials stay on.
+	bool bM_KeepDamageOnOwnerDeath = false;
 
 	// Environment walls have no max health field: their max is the highest health seen.
 	bool bM_HasKnownMaxHealth = false;

@@ -57,6 +57,8 @@ namespace EnemyPlacementTestPrivate
 	const FVector DeadRouteOffset(-4000.f, 9000.f, 0.f);
 	constexpr float RouteProbeSpacing = 600.f;
 	const FVector ConvoyExitPoint(8000.f, 0.f, 0.f);
+	// Far below the map: no navmesh projection reaches it, so the fallback route's main points have no drive path.
+	const FVector UnreachableExitPoint(8000.f, 0.f, -500000.f);
 	const FVector VehiclePostLocation(600.f, 0.f, 0.f);
 	constexpr float VehiclePostYaw = 90.f;
 	const FVector SquadPostLocation(-600.f, 300.f, 0.f);
@@ -604,6 +606,7 @@ void UEnemyPlacementTestSubsystem::SpawnConvoyRoutes()
 	M_DeadBuildingRoute->OnRouteFinished.AddDynamic(this, &UEnemyPlacementTestSubsystem::OnDeadRouteFinished);
 	M_ConvoyRoute->StartRoute();
 	M_DeadBuildingRoute->StartRoute();
+	SpawnFallbackRoute(RouteStart);
 	Check(AEnemyConvoyRoute::FindEnemyConvoyRoute(this, TEXT("Test_Convoy")) == M_ConvoyRoute,
 	      TEXT("find_convoy_route_by_id"), TEXT("Test_Convoy"));
 }
@@ -633,6 +636,46 @@ AEnemyConvoyRoute* UEnemyPlacementTestSubsystem::SpawnConfiguredRoute(const FVec
 	Route->Escort.GuardTierStepPerConvoy = TierStepPerConvoy;
 	Route->FinishSpawning(FTransform(Location));
 	return Route;
+}
+
+void UEnemyPlacementTestSubsystem::SpawnFallbackRoute(const FVector& DrivableStart)
+{
+	using namespace EnemyPlacementTestPrivate;
+	// Starts at the far end of the drivable test stretch and drives it backwards, clear of Test_Convoy's forming column.
+	M_FallbackRoute = SpawnConfiguredRoute(DrivableStart + ConvoyExitPoint, TEXT("Test_FallbackConvoy"));
+	if (not IsValid(M_FallbackRoute))
+	{
+		Check(false, TEXT("spawn_fallback_route"), TEXT("could not spawn"));
+		return;
+	}
+	M_FallbackRoute->RoutePoints = {FVector::ZeroVector, UnreachableExitPoint};
+	M_FallbackRoute->FallbackRoutePoints = {FVector::ZeroVector, -ConvoyExitPoint};
+	M_FallbackRoute->Timing.Repeat = EEnemyWaveSpawnerRepeat::Once;
+	M_FallbackRoute->OnConvoyStarted.AddDynamic(this, &UEnemyPlacementTestSubsystem::OnFallbackConvoyStarted);
+	M_FallbackRoute->StartRoute();
+}
+
+void UEnemyPlacementTestSubsystem::OnFallbackConvoyStarted(AEnemyConvoyRoute* Route, AConvoy* Convoy)
+{
+	M_FallbackConvoysStarted++;
+	bM_FallbackConvoyUsedFallback = IsValid(Route) && Route->GetIsUsingFallbackRoute();
+	UE_LOG(LogRTSEnemyPlacementTest, Display, TEXT("RTS_PLACEMENT_TEST fallback convoy started, on fallback %d"),
+	       bM_FallbackConvoyUsedFallback);
+	// Ended next tick, not inside the route's start broadcast; it only has to prove that it launched.
+	TWeakObjectPtr<AConvoy> WeakConvoy = Convoy;
+	GetWorld()->GetTimerManager().SetTimerForNextTick([WeakConvoy]()
+	{
+		if (WeakConvoy.IsValid())
+		{
+			WeakConvoy->EndConvoy(true);
+		}
+	});
+}
+
+void UEnemyPlacementTestSubsystem::CheckFallbackRoute()
+{
+	Check(M_FallbackConvoysStarted == 1 && bM_FallbackConvoyUsedFallback, TEXT("unreachable_route_drives_fallback"),
+	      FString::Printf(TEXT("started=%d on_fallback=%d"), M_FallbackConvoysStarted, bM_FallbackConvoyUsedFallback));
 }
 
 bool UEnemyPlacementTestSubsystem::FindDrivableRouteStart(FVector& InOutStart) const
@@ -780,6 +823,7 @@ void UEnemyPlacementTestSubsystem::CheckRoutes()
 		      ? FString::Printf(TEXT("started=%d finished=%d"), M_DeadBuildingRoute->GetStartedConvoyCount(),
 		                        M_DeadRouteFinishedBroadcasts)
 		      : TEXT("route gone"));
+	CheckFallbackRoute();
 }
 
 void UEnemyPlacementTestSubsystem::CheckNothingVisibleInGame(const AActor* PlacedActor, const FString& Name)
@@ -851,6 +895,9 @@ void UEnemyPlacementTestSubsystem::CheckCleared() {}
 void UEnemyPlacementTestSubsystem::SpawnConvoyRoutes() {}
 AEnemyConvoyRoute* UEnemyPlacementTestSubsystem::SpawnConfiguredRoute(const FVector&, const FName) { return nullptr; }
 bool UEnemyPlacementTestSubsystem::FindDrivableRouteStart(FVector&) const { return false; }
+void UEnemyPlacementTestSubsystem::SpawnFallbackRoute(const FVector&) {}
+void UEnemyPlacementTestSubsystem::OnFallbackConvoyStarted(AEnemyConvoyRoute*, AConvoy*) {}
+void UEnemyPlacementTestSubsystem::CheckFallbackRoute() {}
 int32 UEnemyPlacementTestSubsystem::GetExpectedGuardTier(const int32) const { return 0; }
 void UEnemyPlacementTestSubsystem::OnConvoyStarted(AEnemyConvoyRoute*, AConvoy*) {}
 void UEnemyPlacementTestSubsystem::OnConvoyFinished(AEnemyConvoyRoute*, AConvoy*, EConvoyOutcome) {}
