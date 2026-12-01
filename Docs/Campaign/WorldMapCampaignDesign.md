@@ -1003,3 +1003,10 @@ Generated anchors keep the minimum anchor distance to a pinned place; the anchor
 land against a mission piece. `AGeneratorWorldCampaign::RemoveHandPlacedAnchorsCrowdingPinnedPlaces` now removes such
 anchors at generation, in game worlds only (seed 1337: 11 removed; log line `RTS_PINCROWDING`). The Svarog landmark
 moved to the left of its mission, away from the wall gate.
+
+### World enlarged again: 2.13 in total (2026-12-01)
+
+The owner asked for 33% more room after playing the 1.6 map. Applied as a second step on the level as it stood
+(`WORLDSCALE=1.33 WORLDSCALE_STEP=2` for `scale_world.py`; backups in `Saved/WorldScaleBackup/step2`), and
+`WorldCampaignMapScale::DistanceScale` is now 1.6 * 1.33. Navmesh rebuilt. Campaign saves from before do not fit.
+The division Blueprint could not be saved in that run because an editor held it; `fix_division_influence.py` finishes it.

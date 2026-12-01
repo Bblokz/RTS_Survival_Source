@@ -176,6 +176,21 @@ projectile MK 108 did none (projectile shell splash starts at 45 mm).
 version A "Hammer" from `build_30mm_versions.py`, 600 rpm a cannon, with an impact churn of heavy HE bursts at about
 13 a second. It plays 3.5 dB above the MG set.
 
+**23 mm VYa-23 (Il-2, 2026-12-01):** `EWeaponName::VYa_23MM_Il2`, the second strafe cannon in `GetIsStrafeCannon`. The
+Il-2 Blueprint sets it up with `SetupMultiTraceWeapon` (W1/W2, random bursts of 4-8, 0.1 s apart);
+`UAircraftWeapon::SetupMultiTraceWeapon` gives any strafe cannon the owner fire direction and the cannon tracer, whichever
+setup call the Blueprint uses. Strafe cannons always use the HeavyCannon sound set, below 28 mm too. Data
+(`InitAllGameLightWeapons`, after the MK 108): 23 mm, 10 g TNT, 46 damage, **130 mm pen (115 at max range)**, AP only,
+0.4 s cooldown, 75 rounds, 6 s reload, accuracy 55, `AircraftSmallArmsRange`. The pen is far above the real gun (about
+25 mm) by design: a Sturmovik pass must hurt heavy tanks through their side armour. Strafe dives hit side plates 30-39
+deg down: a Tiger's 82 mm side reads 98-139 mm effective and the angle cuts pen by 13-26 %. Measured 2026-12-01
+(`RTS_STRAFE_UNIT_HIT` lines): at 100 pen all 9 Tiger side hits bounced; at 130 a side hit at about 106 effective went
+through (110 pen at angle) while 113 and 139 bounced. Of the earlier 9 hits about 7 would pass at 130. Direct hits go through the regular
+trace path (plate, angle, side x1.5 kinetic damage); each landed round also splashes like the MK 108. Test against a heavy
+tank: `-AircraftStrafeValidate -AircraftStrafeAbility=GA_2xIl2Strafing -AircraftStrafeClassMarker=Sturmovic
+-AircraftStrafeTargetOwner=1 -AircraftStrafeTargetClass=TrackBasedVehicle/Ger_Heavy/Tiger/Ger_Vehicle_TigerH1`
+(`-AircraftStrafeTargetClass=` takes a path under `Blueprints/GroundVehicles/`).
+
 Which aircraft get what. All strafe MGs use the MG 15 weapon data, so the number of fire sockets picks the loop. The
 gun sounds are made when the weapon is set up, and the strafe QA spawns every aircraft Blueprint and lists them
 (`AIRCRAFT_GUN_AUDIO` lines, 2026-11-18):
@@ -186,7 +201,8 @@ gun sounds are made when the weapon is set up, and the strafe QA spawns every ai
 | Ju 87, Ju 87 (airborne), Ju 87 G | MG 15, 2 sockets | MG, 2-gun loops |
 | Me 410 (all three), Fw 189 | MG 151/20 | Cannon + 20 mm impacts; their BK 5 keeps its own |
 | Ho 229 | MK 108 (30 mm), fired as a strafe gun | 30 mm set ("Hammer") |
-| Il-2 (Sturmovik), Pe-2 (both) | MG 15, 4 sockets | MG, 4-gun loops. Wired 2026-11-22: each Blueprint's `Setup4xMG` macro was never called; it now runs at the end of `BP_BeginplayInitAircraft` and fires from W1-W4 on the frame mesh (Il-2 wing leading edges at 2.5 m and 3 m out, Pe-2 nose) instead of the shared Stuka rig |
+| Il-2 (Sturmovik) | VYa-23 (23 mm) on W1/W2 + MG 15 on W3/W4 | Cannon: 30 mm set ("Hammer"); MGs: 2-gun loops. 2026-12-01: `Setup4xMG` now sets up two weapons, the VYa-23 strafe cannon on the inner sockets (2.5 m out) and the MG 15 pair on the outer ones (3 m out) |
+| Pe-2 (both) | MG 15, 4 sockets | MG, 4-gun loops. Wired 2026-11-22: each Blueprint's `Setup4xMG` macro was never called; it now runs at the end of `BP_BeginplayInitAircraft` and fires from W1-W4 on the frame mesh (Pe-2 nose) instead of the shared Stuka rig |
 | Pe-8 (all), Ju 390 (all) | MG 15 (unused) | Their `Setup4xMG` macro is still never called: bombers and transports stay gunless on purpose |
 
 ## Enemy Soviet strafes (2026-11-24)

@@ -871,6 +871,32 @@ At66 / At33 / destroyed meshes. Script: `Tools/RusFactoryA2/ue_rusfactory_a2_hol
 - **Open:** aim points still the class default; a front hit at the bastion's corner (mesh x -600) struck the
   collision ~1.5 m behind the face (no visible hole).
 
+## Soviet air control tower (A + B, 2026-12-01)
+
+`Rus_Building_AirControlTower` (`RusBuildings/AirControlTower/`, type `BTX_RusAirControlTower`) is a copy of
+`Rus_Building_CoolingTowers` with the Shukhov tower mesh `SM_Rus_AirControlTower` (concept E; Blender source
+`SovietsStuff/AirControlTower`, tools `Source/Tools/SovietAirControlTower`).
+
+- **Holes** (`ue_act_holes.py`): slot 0 `MI_SovietConcrete` -> `Holes/MI_SM_Rus_AirControlTower_MI_SovietConcrete_WallHoles`
+  (PS 438 vs 319, on the existing `M_RusBunker_Concrete_WallHoles`), slot 1 `M_ZoneIndustry_Atlas2` ->
+  `..._M_ZoneIndustry_Atlas2_WallHoles` on the NEW master `M_ZoneIndustry_Atlas2_WallHoles` (PS 423 vs 304); lattice steel and
+  glass get `None`. Two-sided, NoGrid; `HoleRadiusPerCalibreMm` 1.1, `MaxHoleRadius` 180; 8 debris pieces in the camo look.
+  Trap: the holes library defines `HOLES = 6`; a calling script that reuses the name `HOLES` breaks `_inject` with
+  "'str' object cannot be interpreted as an integer" and leaves an unsaved half master (delete it before retrying).
+- **Mesh sockets** `Exp1..Exp4`, `Fire1` feed the inherited `ExplosionsAt66/33` (drum, lattice, radio hut, cab).
+- **Death:** `VerticalDestruction` 2300 cm over 10 s, pitch/roll 3-7, cooling-tower smoke; the radar stops, switches to
+  `PhysicsActor`, simulates and is pushed off the roof; barrels spawn at +2300 (ground) from `BP_OnVerticalDestructionComplete`.
+- **Radar:** `Radar` mesh at (0, 0, 1940) turned by `RadarSpin` (RotatingMovement, 36 deg/s, updated component set on
+  BeginPlay); hidden and stopped during construction.
+- **Aim points:** (+-460, 0, 160), (0, 460, 160), radio hut (620, -460, 150). Not the cab or lattice: their hulls sit 1.3-2.5 m outside the visible surface, so hits there leave little or no visible hole.
+- **Headless check** (`act_headless_test.py`, RTS_ToCopySmall): health 1110 (6 medium-tank shots), radar +108 deg in 3 s,
+  6 holes from 6 of 7 debug hits (one aimed above the cab), both slots swapped, sink -2090 cm at 9 s, radar on the ground,
+  actor gone at 14 s. Pictures `Saved/AirControlTower/`.
+- **Berlin:** `ACT_Rus_Building_AirControlTower` (folder `Berlin/AirControlTower`, owner 2) at (-2753, -40438), yaw 80,
+  next to `Rus_Building_AdminBunker`, outside the star ring and arms, 3.4 m from the dead-tree crowns; no nav rebuild
+  (Berlin is DynamicModifiersOnly and buildings are not carved into the baked mesh). Backup before the save:
+  `Saved/AirControlTower/backup/`.
+
 ## Field holes and tank breaches on the Rus concrete walls (2026-11-16)
 
 The 9 Rus concrete walls (`Rus_Wall_Concrete_Corner`, `_CornerNoFlag` (+`_Soviet`), `_Long` (+`_Soviet`, `_Holes`),
@@ -1052,6 +1078,88 @@ one table (wall line, thickness, field materials per slot, settings):
 - **Saved** 2026-11-18 20:35: all 8 Blueprints saved by `run_fence_breach_setup.sh` after a Development rebuild
   (the airport fence got its `WallHoleDamage` component). Run `fences_disk` (`FENCE_FROM_DISK=1`, Development
   `UnrealEditor.exe`, the saved Blueprints): ALL PASSED, same 11 lanes and both test hits.
+
+### PostApo concrete fences: own debris, baked Long panel, crumble in place (2026-12-01)
+
+Owner's request (the walls round the Berlin power station): the concrete particles must make sense ("give it its
+own") and the walls must be fully dynamically crushable, with no vertical death. Applies to `BP_Dest_PostApo_
+ConcreteFence`, `_Long`, `_Corner` and `_Gate`.
+
+- **Own debris.** `Military/ConcreteWall/Holes/Debris/SM_ScorchFence_Debris_0..7` are cut from
+  `SM_Scorch_Fence_Concrete` in Blender (`D:/Blender/BlenderProjects/BlenderTanks/ScorchFenceDebris/
+  build_scorch_fence_debris.py`). They are slab chunks of the panel's 10 cm centre slab, post pieces and chips, two
+  with rebar stubs, on `M_ScorchAtlas` with the source's UVs. They replace the Rus walls' `SM_Wall_14_Chunks_Debris_*`
+  for shell-hole pieces, breach debris, rubble and the death. The gate keeps its sheet-metal shards.
+- **Baked Long panel.** `SM_Scorch_Fence_Concrete_Long` is three real panels in a row (`build_scorch_fence_long.py`,
+  Y -510..510, one box collision). `_Long` now uses it at scale 1. It used to stretch one panel Y×3, which made shell
+  holes 3:1 ovals and stretched the texture. Its wall line is `0,-510;0,510`.
+- **No vertical death.** `FWallTankBreachSettings::bCrumbleInPlaceOnDeath` (authoring arg `Crumble=1`). When the wall
+  dies, from shells or from a breach that took nearly all of it, `UWallTankBreachComponent::OnWallDied_CrumbleInPlace`
+  cuts one breach over the whole run. Everything standing falls to the jagged stub with its rebar, and the debris flies
+  along the last tank travel or shot. Dust rises along the run, one collapse sound plays, a rubble decal lands every
+  5 m, and rubble lies along the whole length (`RubblePieces` per 4.5 m, 14 on these fences). The nav and weapon blocks
+  go and the stub has no collision. The actor stays: it neither sinks nor vanishes.
+  - `RubbleMaxMeshScale` (authoring `RubbleMaxScale=`, 1.6 on the concrete panels) caps how far a rubble piece is scaled
+    up from its debris mesh. Rubble is sized 70-170 cm, so a 30 cm chip of a 10 cm slab used to lie up to 6x thick.
+  - The hole component keeps its field materials on that death (`SetKeepDamageOnOwnerDeath`).
+  - The Blueprints' `BP_OnUnitDies` no longer runs `CollapseIntoPieces(false)` and `VerticalDestruction`; the event
+    goes straight to the old Scavenging branch (`Tools/WallChunks/ConcreteFence/rewire_fence_deaths.py`). The two old
+    nodes are left orphaned, because `delete_nodes` is refused headless.
+- **Authoring:** `Breach/fence_breach_setup.py` (`POSTAPO_ARGS`: `SetDebris=`, `Crumble=1`, `RubblePieces=14`,
+  `StubHeight=14`); `ConcreteFence/import_fence_assets.py` imports the meshes and switches the Long template. The new
+  `SetDebris=a|b` arg replaces the debris of an existing hole component.
+- **Trap: placed instances keep stale component values.** The authoring writes the component templates without
+  propagating to placed actors. If a map is open while the Blueprints are re-authored, its instances keep the old values
+  as per-instance overrides, and saving the map writes them out. Ger_Berlin got the old debris, the 3.4 m line and no
+  crumble that way; `ConcreteFence/respawn_placed_fences.py` respawned its 33 panels.
+  `ConcreteFence/check_map_fences.py` lists the instance state per map: all six maps that use these fences match.
+- **Tests:**
+  - `fence_breach_test.py` gained `postapo_long_pziv` (a Pz IV takes 38 % of the 10.2 m panel; it stands, 92 HP left)
+    and shell kills of a Long panel and a corner (`KILLS`).
+  - Every dead PostApo fence must crumble: same Z, still visible, no collision, rubble on the ground, at least 85 % of
+    the face removed.
+  - Run `crumble1` (`FENCE_FROM_DISK=1`, Development): all crumble checks and both kills passed (dz 0, 14-32 rubble
+    pieces, 97 % removed, ScorchFence debris). The only failures were the old intact-material check on dead fences,
+    which no longer applies to crumbling fences and was changed.
+  - Run `crumble2` (after the rubble cap, saved Blueprints, Development): **ALL PASSED**. That is all 12 lanes, both
+    shell tests and both kills.
+  - `mission_wall_replay.py` gained `BREACH_LABEL_PREFIX`, `BREACH_STAND_OFF` and `BREACH_KILL_OTHER=1` (a heavy hit
+    on a second panel, crumble checks).
+  - Ger_Berlin run `berlin_fence2` (never saved): a player Tiger drove straight through a `BER_Power_Wall_*` panel and
+    took 46 % of it; the panel stood at 81 HP. A neighbouring panel killed by a heavy hit crumbled in place: dz 0, no
+    collision, 32 rubble pieces, ScorchFence debris.
+    - The run reads "failed" only because the Luchs control lane crossed through the station's deliberate
+      missing-panel gap, 4 s before the Tiger.
+- **Military walls too** (`BP_Dest_Military_ConcreteFence_1/_2`, same day):
+  - **Own debris:** `SM_ScorchMilWall_Debris_0..7`, thick chunks cut from `SM_Scorch_MilitaryWalls1`
+    (`D:/Blender/BlenderProjects/BlenderTanks/ScorchMilWallDebris/`).
+  - **Baked mesh:** `_2` uses `SM_Scorch_MilitaryWalls1_Long` at scale 1 (three walls, X -976..976, wall line
+    `-978,0;978,0`); it used to stretch one wall X×3.
+  - **Death:** `Crumble=1` and `RubbleMaxScale=1.6`. `Crumble=1` also switches off the hole component's
+    collapse-and-vanish death (`Editor_SetCollapseIntoChunksOnDeath(false)`).
+  - **Setup:** `ConcreteFence/import_milwall_assets.py` and `setup_military_walls.py`, run headless with no map open.
+  - **Maps:** `check_map_fences.py` (maps found through the asset registry) shows every placed instance on all 15
+    maps matching the Blueprints.
+  - **Test:** run `crumble4` (`fence_breach_test.py` with `military1` and `military2` kills; the military lanes are
+    under the crumble checks): **ALL PASSED**. All 12 lanes, both shell tests and all 4 kills passed.
+    - Both killed military walls crumbled in place: dz 0, no collision, MilWall debris, 98 % removed; 32 rubble pieces
+      on `_1` and 66 on `_2`.
+    - Lanes: a Pz IV broke `_1` (74 % removed, 65 HP left), a Tiger broke `_2` (28 %, 120 HP left), and a Luchs was
+      blocked by `_1`.
+- **Destruction critic** (independent review of the debris previews, kills and breaches): own debris on both
+  families, no vertical death anywhere, and the breaches read as tank-sized jagged gaps. Three fixes followed:
+  - The fence rubble lay as fat lumps. It is now `RubbleMaxScale=1.0` (real size, 10 cm shards) with `RubblePieces=20`.
+  - Stray chips floated at the fence breach edges. The fence edge band went from 110 to 50 cm.
+  - The military walls left too little rubble for their volume. They now use `RubblePieces=40`.
+  - Run `crumble5` after the fixes: **ALL PASSED**. Rubble per kill: 45 on the Long panel, 20 on the corner, 58 on
+    Military `_1`, 120 on Military `_2`. The pictures show clean breach edges, flat shards and a heap that fits the
+    wall.
+- **Clean Ger_Berlin replay** `berlin_fence3` (`BREACH_LABEL_PREFIX=BER_Power_Wall_02`, a mid-side panel):
+  **MISSION PASSED True, KILL PASSED True**.
+  - A Tiger drove through (46 % broken, 80 HP left) and the Luchs control drove round.
+  - The killed neighbour crumbled in place.
+- **Remnant rule:** a fence breached to 97.8 % with a few HP left stays standing as a remnant until it is killed (the
+  corner lane in the tests).
 
 ### Adversarial reviews after completion (2026-11-16)
 

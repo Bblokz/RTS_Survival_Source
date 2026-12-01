@@ -561,6 +561,34 @@ UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject -run=pythonscript   -
 - The 2026-11-15 recording: volleys at frames 8-15, 145, 260-274, 375-411 and 522-546; the first shells land around
   frame 80. Both targets survived that run (the previous one lost one).
 
+### Brummbär version (every division but the Strike Division)
+
+The same node and widget show the Brummbär instead of the Wespe when the player is not the Strike Division, matching the
+intro reinforcements (Strike Division gets the Wespe, the others the Brummbär).
+`UW_WespeBarrageTakeover::GetBarrageVehicleForPlayer` reads `FRTS_Statics::GetPlayerFaction`;
+`SetupWespeBarrage(EBarrageTakeoverVehicle)` switches the kind label ("BRUMMBÄR - ARTILLERY ABILITY"), description,
+facts, caption and clip (`M_BrummbarClip`, C++ defaults: `WespeBarrage/T_BrummbarBarrage_ClipAtlas`, 104 frames in
+8 x 13 cells). The archive entry keeps one key and takes the matching summary; its square thumb is still the Wespe one.
+
+The Brummbär's barrage is `TankAimAbility` (`EAimAbilityType::PanzerIVArtilleryExplosiveShot`) on
+`Ger_Vehicle_Brummbar`, read 2026-12-01 with `Source/Tools/InfoTakeover/BrummbarBarrage/dump_brummbar_barrage.py`:
+`BehaviourDuration` 15 s, `Beh_Aim_BrumbarBarrage` (`ReloadSpeedMlt` 0.15, `AccuracyMlt` 0.01), Move and Reverse Move
+removed, radius 1500, cooldown 120 s. The StuH 43 reloads in 17.2 s, so a Brummbär fires about every 2.6 s in a barrage.
+
+```
+Source/Tools/InfoTakeover/BrummbarBarrage/capture_clip.sh      (-WespeBarrageClipCapture -BarrageClipVehicle=Brummbar)
+python Source/Tools/InfoTakeover/VulturesAt/make_clip_atlas.py --clip BrummbarBarrage --segments 0-48,Target:49-205   --labels "0-48:THREE BRUMMBÄRS FIRE A BARRAGE,49-205:TARGET AREA"
+UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject -run=pythonscript   -script=Source/Tools/InfoTakeover/BrummbarBarrage/import_brummbar_clip_atlas.py -unattended -nullrhi   -DisablePlugins=Fab,BpGeneratorUltimate
+```
+
+- Label ranges are matched on recorded frame numbers whatever the camera, so camera segments must not overlap (30-186
+  on the target camera stamped both tags on battery frames 30-48).
+- The 2026-12-01 recording: 17 shots (frames 8-15, 87-94, 159-173, 231-253, 310-325, 387-399), shells land from
+  about target frame 48, both targets destroyed. The grid in C++ (`BrummbarClip*`) must match `clip_atlas.json`.
+- `-WespeBarrageTakeoverValidate -BarrageTakeoverFaction=Breakthrough` (or `=Strike`) sets the player faction first and
+  checks the shown vehicle; Brummbär screenshots go to `Saved/InfoTakeover/BrummbarBarrage/<res>p`. Both PASS
+  2026-12-01 (DebugGame, `RTS_ToCopySmall`, 720p).
+
 ## Dig In takeover (field manual)
 
 One page titled "Dig In" under "TANKS - VEHICLE ABILITY". Left: a clip spliced from two cameras: a Panzer IV H piling
@@ -811,7 +839,8 @@ The rows are authored by `Source/Tools/InfoTakeover/author_info_takeovers.py`. E
 script and re-run it; it overwrites only its own rows.
 
 Rows so far: T26, BT7, BT7_4, T34_76, T34E, KV1_L11, IS1 (IS1 and the new KV1_L11 text: user 2026-11-26, the IS-1 has no portrait yet). Their portraits are `UnitIcons/Rus/T_Rus_*`, made with the unit
-portrait tool (`Source/Tools/UnitPortraits`, list `rus_info_takeover.txt`).
+portrait tool (`Source/Tools/UnitPortraits`, list `rus_info_takeover.txt`). The Soviet T-26 (side plates, Berlin supply point intel) has `T_Rus_LightTank_T26_Soviet` from list
+`rus_t26_soviet.txt` (2026-12-01).
 
 ## The squad library
 
@@ -1009,6 +1038,25 @@ Archive item!" pop-up with the picture:
   `RichDescription`) and `W_BP_ArchivePushNotification` (`ArchiveButton`) from C++, so the Blueprints are unchanged.
 - **Not saved to the player profile yet:** archive save data (`SetupArchiveWithPlayerProfileSaveData`) is still a todo
   for every archive item.
+
+### Archive pictures
+
+The archive item and its pop-up show a square 128 x 128 picture. Unit intel uses the unit's portrait. A field manual's
+own picture is a 16:9 render, a flipbook atlas or an animated widget, so each one has a square still instead:
+
+- **Assets:** `GameUI/InfoTakeover/ArchiveThumbs/T_ArchiveThumb_<Kind>` (256 x 256, UI group, no mips). The folder is
+  always cooked, which matters because only C++ soft references point at them.
+- **Mapping:** `UInfoTakeoverSettings::ArchivePictures` (kind to texture, C++ defaults; Project Settings > Game > Info
+  Takeovers > Archive). `UInfoTakeoverSubsystem` sets it on every field manual's archive content.
+- **Fallback:** `UInfoTakeoverSettings::ArchiveFallbackPicture` (the captured-sheet picture, also used by documents).
+  `UMainGameUI::AddNewCustomArchiveItem` gives it to any custom entry that brings no picture, such as a lore entry a
+  mission adds. Without it the widgets would keep their designer default, the Radixite icon.
+- **Building them:** `Source/Tools/InfoTakeover/ArchiveThumbs/make_archive_thumbs.py` crops one frame per kind out of
+  what the takeover tools saved under `Saved/InfoTakeover` (frame and crop per kind are at the top of the script), and
+  writes a `contact_sheet.png`. `import_archive_thumbs.sh` imports them headless.
+- **A new field manual:** add its crop to the script, run both steps, and add the kind to
+  `UInfoTakeoverSettings::SetupDefaultArchivePictures`. `-InfoTakeoverValidate` fails when a kind has no picture, and
+  captures the whole list as `Archive_3_manuals_<page>.png`.
 
 ## The setting
 

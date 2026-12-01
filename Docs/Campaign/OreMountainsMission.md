@@ -723,10 +723,12 @@ test between steps. This step:
   - As the tour starts, the Advisor lines `ConvoyApproachLine1..3` play in order: `OreMountains_Convoy1Approach_01`
     to `_03` in `.../OreMountains/Mission` (owner's set A; 17.8 s in all; subtitles in `DT_CinematicTranscripts`).
     "Look east, Kommandant. Ze first convoy is rolling past ze convoy yard." / "Fuel trucks, und only a light escort
-    to watch over zhem." / "Zhey must come down ze valley, right below our ridge. We want zat fuel."
+    to watch over zhem." / "Zhey will climb onto our ridge, right past our HQ. We want zat fuel." (line 3 re-recorded
+    for the convoy reroute on 2026-12-01; it was "Zhey must come down ze valley, right below our ridge").
     `ApproachShot2Seconds` went from 7 to 8.5 so the tour (8 + 8.5 + 1.75 s return) covers the lines.
-  - When the tour ends, the ambush hint appears and the old `StartLine` ("set your ambush below ze ridge, at ze spot I
-    have marked") plays.
+  - When the tour ends, the ambush hint appears and `StartLine` plays: "Fuel trucks are climbing onto our ridge,
+    Kommandant. Set your ambush up here, at ze spot I have marked." (re-recorded 2026-12-01; it said "coming down ze
+    valley" and "below ze ridge").
 - **Later objectives:**
   - `RadioOutpost` (bonus) now starts after Convoy 1, `DestroyBaseB` after Convoy 2. Before, both started after the
     Opening.
@@ -907,6 +909,102 @@ reskinned) and a `SealedCacheClass` Blueprint for the case truck.
 - Still needed, Advisor: convoy 1 coaching, the convoy warnings, the two counterattack warnings, the manifest, the
   cases recovered, and the Berlin ending line.
 - Still needed, other: tower and station capture lines.
+
+## Convoy reroute over the ridge (2026-12-01)
+
+The owner found that the player had too little time to react to a convoy on the valley road. The convoys now drive
+over the player's ridge and end on the Base B knoll, so escaped cargo is delivered to Base B. The owner picked both
+loops, alternating:
+
+| Loop | Convoys | Way | Drive path |
+|---|---|---|---|
+| A | 1, 3, 5 | South off the road right after the east edge, up the east ramp, the whole bench along the rim (about 30-50 m north of the HQ), down the west ramp, north past the broken viaduct's west side on the depot track, up the knoll's west ramp | 832 m |
+| B | 2, 4, 6 | Valley road past Base A, the ammo fork, the weighbridge and the ambush corridor, up the prow sally ramp, a short bench leg, then as A from the west ramp | 858 m |
+
+The old route was 566 m, from the east edge to the west exit.
+
+- **Tools:**
+  - `Source/Tools/OreMountainsMission/place_convoy_content.py` holds `ROUTE_SHAPE` and the control points.
+    `run_routes_only()` re-places only the six routes, so the director's tier responses survive.
+  - `run_convoy_reroute.py` is the job that places the routes and moves the stage values.
+  - `run_convoy_reroute_verify.py` re-checks the map on a fresh load.
+  - Both ran in a throwaway editor with `-nullrhi`. Reports are in `Saved/OreMountains/reroute/`, with the picture
+    `drive_paths.png`.
+- **Per-convoy features:**
+  - Route 2 (B) still stops at the weighbridge.
+  - Route 3 (A) forks its ammo trucks at the turn-off and drives the layout's ammo road past Base A to the battery
+    lane head (228 m).
+  - Route 4 (B) still drops its hunters at the ambush corridor.
+  - The ambush zones (routes 4-6) are the east ramp top and the west ramp foot on A, and the ambush corridor and the
+    west ramp foot on B.
+- **Stage values moved** (class defaults and the map's mission instances):
+  - Convoy 1's `AmbushHintLocation` is on the bench rim east of the HQ, about 225 m along A.
+  - Convoy 5's tour shot 2 is now "Over our ridge".
+  - Convoy 6's shot 2 follows the depot track to the knoll.
+  - RecoverCases shot 1 is now "Capture it on our ridge".
+  - `INTROS` in `build_ore_stages.py` match.
+- **Voice lines re-recorded (owner picks, same day).** The audition page is
+  `VoiceLines/OreMissionLines/OreMissionLines_Reroute_Takes.html`. The new takes were imported over the old
+  SoundWaves (same asset names, so the stage variables stay valid), and their `DT_CinematicTranscripts` rows were
+  rebuilt.
+
+  | Asset | Was | Now |
+  |---|---|---|
+  | `OreMountains_Convoy1_Start` (Advisor, take b, 7.3 s) | "Fuel trucks coming down ze valley, Kommandant. Set your ambush below ze ridge, at ze spot I have marked." | "Fuel trucks are climbing onto our ridge, Kommandant. Set your ambush up here, at ze spot I have marked." |
+  | `OreMountains_Convoy1Approach_03` (Advisor, take a, 5.9 s) | "Zhey must come down ze valley, right below our ridge. We want zat fuel." | "Zhey will climb onto our ridge, right past our HQ. We want zat fuel." |
+  | `OreMountains_Convoy5_CasesIntro_01` (Rifleman, Russian, V6, 9.9 s) | V2: "...And still we crawl across the bridge one truck at a time. I don't like this." | "Sealed cases, an armoured truck and orders not to stop. And the route runs right over their ridge. I don't like this." |
+
+  - The approach lines 1-3 still total 17.8 s.
+  - The convoy 5 versions V1-V5 all mention the bridge, so V6-V8 were added in `ore_intro_tour_takes.py`.
+  - **Checked and kept**, because none of them describes the route:
+    - every other Advisor stage line, approach lines 1 and 2, and the KV-3 line;
+    - the other picked intro-tour lines;
+    - briefings 01-03.
+- **Checked:** every route reached its end. Each leg was checked on its own and none detours. The branch reached the
+  battery lane.
+- **Known gaps:**
+  1. **Fallback route (added the same day).** The drive path is built when a convoy launches, with breachable walls
+     closed (`URTSClosedBreachableWallsQueryFilter`). A route point inside a closed ring of player walls made the
+     launch fail, and the convoy stages complete only on `OnConvoyFinished`, so the stage never ended.
+     - `AEnemyConvoyRoute::FallbackRoutePoints` (C++, relative points, dimmed dashes in the detail layer) is driven
+       instead when the main points have no drivable path at launch. `GetIsUsingFallbackRoute()` tells missions.
+     - The six Ore routes get the old valley road through the viaduct gap, then the depot track to the same Base B
+       end (630 m). It has the same start, so the weighbridge stop, the ammo fork and the dismount stay on it.
+     - Test (`run_convoy_fallback_job.py`, `fallback.json`): a ring of four walls round A's bench point by the HQ.
+       A's main path failed (it stopped 247 m in), while B and the fallback reached. With the walls removed, all
+       three reached again.
+     - A single wall across the bench only makes A detour (down the main ramp, up the prow; 876 m), which is fine.
+     - Live launch: `-EnemyPlacementValidate` has a new check, `unreachable_route_drives_fallback` (main points end
+       off the navmesh, the convoy launches on the fallback and `GetIsUsingFallbackRoute` is true). 25/25 PASS on
+       DebugGame with `-nullrhi`.
+     - A fresh load read back 47 main and 31 fallback points on all six routes (832/858 m and 630 m, all reached).
+       It found no test walls left, and convoy 1's hint on both the class default and the instance.
+     - Still hangs if both the main and the fallback path fail. Walls built after a convoy launched can strand every
+       truck, so the convoy never finishes until the player destroys them.
+     - When the fallback trips, convoys 1/3/5 take the 630 m valley route, and convoy 1's ambush hint is then off it.
+  2. **Loop A keeps out of the HQ build radius (owner, same day).**
+     - `BENCH_A` now has no point within 57 m of the HQ. The leg past the HQ, from (-13300, 14000) to (-13000, 2000),
+       is one control-point leg that `densify` leaves alone (a `None` in the list). The path built at launch finds its
+       own way past whatever the player built.
+     - The closest A point is 71 m from the HQ. Convoy 1's ambush hint moved to (-13300, 14000), about 210 m along A.
+     - Test: `run_convoy_hq_ring_job.py` (`hq_ring.json`, picture `route_a_walled_hq.png`) put a 100 x 100 m ring of
+       70 m tall walls round the HQ. A's main points still reached Base B without the fallback: 1060 m against 830 m
+       with the bench open. The convoy climbs the east ramp, finds the base walled, goes back down, along the valley,
+       up the main ramp and round the base's north side on the rim strip.
+     - The fallback now only trips when every way to Base B is closed.
+     - The map was saved by the DebugGame editor. The Development editor DLL has to be rebuilt before the map is
+       saved there, or the fallback points are dropped.
+  2. **Convoy 1's tour caption still describes the valley road.** The approach tour's shot-2 title "The valley road
+     / Below our ridge" is baked into its graph (`PlayConvoyApproachCinematic`). The voice lines were re-recorded (see
+     "Voice lines re-recorded" above), so the caption now disagrees with line 3.
+  3. **Units vanish at Base B.** An escaped convoy despawns its trucks and escorts at the route end, on the knoll
+     top. Convoy 6's escorts do not stay as the garrison.
+  4. **Watch in the first play test:**
+     - Trucks on the 34 % sally ramp (B).
+     - Flank escorts on the 12-17 m ramps.
+     - Columns bunching on the knoll top.
+  5. **B adds little warning time.** It runs the old road as far as the prow, so it gives no more time before the
+     ambush corridor than before.
 
 ## Dependencies
 
