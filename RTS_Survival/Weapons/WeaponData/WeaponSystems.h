@@ -389,7 +389,10 @@ enum class
 	// GAZ-MM 72-K: the 25mm 72-K automatic anti-aircraft gun on a full-traverse truck pedestal; fast 7-round clips.
 	Gun72K_25MM UMETA(DisplayName = "25 mm 72-K (GAZ-MM AA)"),
 	// Frozen Lake fixed emplacement; values are per active barrel.
-	TripleCrown_Radixite_300MM UMETA(DisplayName = "Triple Crown 300 mm Ice Cannon")
+	TripleCrown_Radixite_300MM UMETA(DisplayName = "Triple Crown 300 mm Ice Cannon"),
+	// Il-2 Sturmovik: one of its two wing VYa-23 23mm cannons (both weapons share this entry), fired as a strafe cannon.
+	// Pen set well above the real gun so a strafe pass can hurt heavy tanks through their side armour.
+	VYa_23MM_Il2 UMETA(DisplayName = "VYa-23 23MM (Il-2)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -397,6 +400,7 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	switch (WeaponName)
 	{
 	case EWeaponName::TripleCrown_Radixite_300MM: return "Triple Crown Ice Cannon";
+	case EWeaponName::VYa_23MM_Il2: return "VYa-23";
 	case EWeaponName::T26_Mg: return "7.62 DT";
 	case EWeaponName::MP46: return "MP46";
 	case EWeaponName::F_35_76MM: return "F-35";

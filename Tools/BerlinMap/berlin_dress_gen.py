@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import berlin_terrain_gen as tg
+from airfield.airfield_keepout import in_airfield
 
 KIT_PROBE = os.path.join(tg.ROOT, "Saved", "Berlin", "logs", "probe_kit.json")
 OUT_FILE = os.path.join(tg.OUT, "Ger_Berlin_dress.json")
@@ -114,6 +115,9 @@ class Dress:
         return self.at(self.gen.masks[rid], x, y)
 
     def add(self, mesh, x, y, z, yaw=0.0, pitch=0.0, roll=0.0, scale=1.0):
+        # The Soviet air patrol field was cleared by hand (airfield/airfield_build.py, 2026-12-01): no rubble there.
+        if in_airfield(x, y):
+            return
         self.ism.setdefault(mesh, []).append([round(x, 1), round(y, 1), round(z, 1), round(yaw, 2), round(pitch, 2),
                                               round(roll, 2), round(scale, 3)])
 
@@ -1190,9 +1194,12 @@ class Dress:
     }
 
     def decal(self, kind, x, y, size, yaw=None):
-        self.decals.append({"mat": "/Game/RTS_Survival/Materials/Decals/" + self.choice(self.DECALS[kind]),
-                            "kind": kind, "x": round(x, 1), "y": round(y, 1), "z": round(self.z(x, y), 1),
-                            "size": round(size, 1), "yaw": round(self.rng.uniform(0.0, 360.0) if yaw is None else yaw, 1)})
+        entry = {"mat": "/Game/RTS_Survival/Materials/Decals/" + self.choice(self.DECALS[kind]),
+                 "kind": kind, "x": round(x, 1), "y": round(y, 1), "z": round(self.z(x, y), 1),
+                 "size": round(size, 1), "yaw": round(self.rng.uniform(0.0, 360.0) if yaw is None else yaw, 1)}
+        # Drawn first, skipped after: the random draws stay the same, so the rest of the layout does not shift.
+        if not in_airfield(x, y):
+            self.decals.append(entry)
 
     def district(self, x, y):
         """Which part of the city a point is in: each gets a different mix of ground marks."""

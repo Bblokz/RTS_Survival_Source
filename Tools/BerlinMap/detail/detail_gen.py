@@ -22,6 +22,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from airfield.airfield_keepout import in_airfield  # noqa: E402  (the hand-cleared air patrol field, 2026-12-01)
+
 ROOT = "D:/UE5Projects/RTS_Survival/Saved/Berlin/"
 DUMP = ROOT + "detail/dump/"
 OUT = ROOT + "detail/plan/"
@@ -202,6 +205,9 @@ P = []          # placements
 
 
 def add_decal(group, mat, x, y, half, rot=None, sort=3, color=None, half2=None, depth=160):
+    rot = RNG.uniform(0, 360) if rot is None else rot          # drawn before the keep-out, so the layout stays put
+    if in_airfield(x, y):
+        return
     P.append({"kind": "decal", "group": group, "mat": mat, "x": round(x, 1), "y": round(y, 1),
               "half": round(half, 1), "rot": round(RNG.uniform(0, 360) if rot is None else rot, 1), "sort": sort,
               **({"color": color} if color else {}), **({"half2": round(half2, 1)} if half2 else {}),
@@ -211,6 +217,8 @@ def add_decal(group, mat, x, y, half, rot=None, sort=3, color=None, half2=None, 
 
 
 def add_bp(group, path, x, y, yaw, hx, hy, extra=None, pad=50, solid=True):
+    if in_airfield(x, y):
+        return False
     if solid and not claim(x, y, yaw, hx, hy, pad):
         return False
     P.append({"kind": "bp", "group": group, "path": path, "x": round(x, 1), "y": round(y, 1), "yaw": round(yaw, 1),
@@ -220,6 +228,8 @@ def add_bp(group, path, x, y, yaw, hx, hy, extra=None, pad=50, solid=True):
 
 def add_ism(mesh, x, y, yaw, scale=1.0, collide=False, sink=0.0, check=True, pad=20, pitch=0.0, roll=0.0, cpd=None):
     b = SMBOX[mesh]
+    if in_airfield(x, y):
+        return False
     if check:
         hx, hy = (b[3] - b[0]) * 0.5 * scale, (b[4] - b[1]) * 0.5 * scale
         if collide and not claim(x, y, yaw, hx, hy, pad):

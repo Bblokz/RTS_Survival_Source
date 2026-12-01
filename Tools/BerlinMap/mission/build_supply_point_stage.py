@@ -17,8 +17,8 @@ LINE = '/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/
 PLAYER = 1
 T26_SOVIET = ('/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/'
               'Rus_Vehicle_T26_Soviet.Rus_Vehicle_T26_Soviet_C')
-# Placeholder picture: the plain T-26 portrait (no side plates); the Soviet variant has no portrait of its own yet.
-T26_PICTURE = '/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_T26.T_Rus_LightTank_T26'
+# Own portrait (side plates + camo): unit portrait tool, list UnitPortraits/rus_t26_soviet.txt (2026-12-01).
+T26_PICTURE = '/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_T26_Soviet.T_Rus_LightTank_T26_Soviet'
 T26_TEXT = ('An improved version of the classic T-26 design, it has added armor plates to the sides to help against AT '
             'rifles and fires more capable heat rounds. Still this light tank is rather underwhelming on its own but in '
             'large numbers they can prove to be dangerous.')

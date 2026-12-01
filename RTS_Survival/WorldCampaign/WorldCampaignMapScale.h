@@ -12,5 +12,6 @@
  */
 namespace WorldCampaignMapScale
 {
-	constexpr float DistanceScale = 1.6f;
+	// 1.6 on 2026-11-27, times 1.33 on 2026-12-01.
+	constexpr float DistanceScale = 1.6f * 1.33f;
 }
