@@ -1,0 +1,2 @@
+# Soviet T-26 (side armour plates, camo) for the Berlin supply point unit intel (2026-12-01).
+T_Rus_LightTank_T26_Soviet=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Rus_Vehicle_T26_Soviet.Rus_Vehicle_T26_Soviet_C

@@ -1,0 +1,2 @@
+# Picked 2026-12-01 from the rus_t26_soviet.txt run (crops at --zoom 1.1). <portrait name>=<cropped picture>.
+T_Rus_LightTank_T26_Soviet=T_Rus_LightTank_T26_Soviet_FrontRight_shot3_t2.png
