@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
+#include "InfoTakeoverTypes.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponShellType/WeaponShellType.h"
 
 #include "InfoTakeoverSettings.generated.h"
@@ -123,6 +124,24 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Documents")
 	TSoftClassPtr<UW_DocumentTakeover> DocumentTakeoverWidgetClass;
 
+	// The square picture a field manual's archive entry and pop-up show (GameUI/InfoTakeover/ArchiveThumbs, built by
+	// Tools/InfoTakeover/ArchiveThumbs). The takeovers' own pictures are 16:9 renders, flipbooks or animated widgets
+	// that the archive's square slot cannot show. Unit intel archives its portrait and needs no entry here.
+	UPROPERTY(EditAnywhere, Config, Category = "Archive")
+	TMap<EInfoTakeoverKind, TSoftObjectPtr<UTexture2D>> ArchivePictures;
+
+	// Shown by any custom archive entry that brings no picture (lore sheets added by missions), so the archive
+	// widgets never keep their designer default.
+	UPROPERTY(EditAnywhere, Config, Category = "Archive")
+	TSoftObjectPtr<UTexture2D> ArchiveFallbackPicture;
+
+	/** @return The archive picture of Kind, loaded; null when the kind has none (unit intel) or it is missing. */
+	UTexture2D* LoadArchivePicture(const EInfoTakeoverKind Kind) const;
+
+	/** @return The picture for custom archive entries without one, loaded; null when it is missing. */
+	UTexture2D* LoadArchiveFallbackPicture() const;
+
 private:
 	void SetupDefaultShellIcons();
+	void SetupDefaultArchivePictures();
 };

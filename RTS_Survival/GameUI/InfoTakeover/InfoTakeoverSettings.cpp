@@ -29,6 +29,7 @@ UInfoTakeoverSettings::UInfoTakeoverSettings()
 	SquadLibrary = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/DT_SquadInfoTakeovers.DT_SquadInfoTakeovers")));
 	SetupDefaultShellIcons();
+	SetupDefaultArchivePictures();
 	CameraControlsTakeoverWidgetClass = TSoftClassPtr<UW_CameraControlsTakeover>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/WBP_CameraControlsTakeover.WBP_CameraControlsTakeover_C")));
 	CoverTakeoverWidgetClass = TSoftClassPtr<UW_CoverTakeover>(FSoftObjectPath(TEXT(
@@ -91,4 +92,53 @@ void UInfoTakeoverSettings::SetupDefaultShellIcons()
 	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_Ammo_Radixite.T_Ammo_Radixite"));
 	AddShellIcon(EWeaponShellType::Shell_Railgun,
 	             TEXT("/Game/RTS_Survival/Textures/GameUI/WeaponUI/AmmoIcons/T_Ammo_Railgun.T_Ammo_Railgun"));
+}
+
+namespace InfoTakeoverSettingsPrivate
+{
+	// T_ArchiveThumb_<Kind> lives here; the InfoTakeover folder is always cooked, so the soft references ship.
+	const TCHAR* const ArchiveThumbFolder = TEXT("/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/ArchiveThumbs/");
+
+	TSoftObjectPtr<UTexture2D> MakeArchiveThumb(const TCHAR* KindName)
+	{
+		const FString AssetName = FString(TEXT("T_ArchiveThumb_")) + KindName;
+		return TSoftObjectPtr<UTexture2D>(FSoftObjectPath(ArchiveThumbFolder + AssetName + TEXT(".") + AssetName));
+	}
+}
+
+void UInfoTakeoverSettings::SetupDefaultArchivePictures()
+{
+	using namespace InfoTakeoverSettingsPrivate;
+	ArchivePictures.Add(EInfoTakeoverKind::CameraControls, MakeArchiveThumb(TEXT("CameraControls")));
+	ArchivePictures.Add(EInfoTakeoverKind::Cover, MakeArchiveThumb(TEXT("Cover")));
+	ArchivePictures.Add(EInfoTakeoverKind::SpacedArmour, MakeArchiveThumb(TEXT("SpacedArmour")));
+	ArchivePictures.Add(EInfoTakeoverKind::NomadicConversion, MakeArchiveThumb(TEXT("NomadicConversion")));
+	ArchivePictures.Add(EInfoTakeoverKind::BxpPackUp, MakeArchiveThumb(TEXT("BxpPackUp")));
+	ArchivePictures.Add(EInfoTakeoverKind::VulturesAt, MakeArchiveThumb(TEXT("VulturesAt")));
+	ArchivePictures.Add(EInfoTakeoverKind::RattleFeed, MakeArchiveThumb(TEXT("RattleFeed")));
+	ArchivePictures.Add(EInfoTakeoverKind::AdrenalineShot, MakeArchiveThumb(TEXT("AdrenalineShot")));
+	ArchivePictures.Add(EInfoTakeoverKind::WespeBarrage, MakeArchiveThumb(TEXT("WespeBarrage")));
+	ArchivePictures.Add(EInfoTakeoverKind::DigIn, MakeArchiveThumb(TEXT("DigIn")));
+	ArchivePictures.Add(EInfoTakeoverKind::WallBreach, MakeArchiveThumb(TEXT("WallBreach")));
+	ArchivePictures.Add(EInfoTakeoverKind::CapturingTrucks, MakeArchiveThumb(TEXT("CapturingTrucks")));
+	ArchivePictures.Add(EInfoTakeoverKind::DirectionFinding, MakeArchiveThumb(TEXT("DirectionFinding")));
+	ArchivePictures.Add(EInfoTakeoverKind::CapturableBunkers, MakeArchiveThumb(TEXT("CapturableBunkers")));
+	ArchivePictures.Add(EInfoTakeoverKind::Document, MakeArchiveThumb(TEXT("Document")));
+	// A captured sheet without readable text fits any lore entry.
+	ArchiveFallbackPicture = MakeArchiveThumb(TEXT("Document"));
+}
+
+UTexture2D* UInfoTakeoverSettings::LoadArchivePicture(const EInfoTakeoverKind Kind) const
+{
+	const TSoftObjectPtr<UTexture2D>* const Picture = ArchivePictures.Find(Kind);
+	if (Picture == nullptr)
+	{
+		return nullptr;
+	}
+	return Picture->LoadSynchronous();
+}
+
+UTexture2D* UInfoTakeoverSettings::LoadArchiveFallbackPicture() const
+{
+	return ArchiveFallbackPicture.LoadSynchronous();
 }

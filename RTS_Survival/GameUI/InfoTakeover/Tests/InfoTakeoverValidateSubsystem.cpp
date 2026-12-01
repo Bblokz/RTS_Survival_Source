@@ -5,6 +5,8 @@
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
+#include "Components/Image.h"
+#include "Components/ScrollBox.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
@@ -15,6 +17,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
+#include "RTS_Survival/GameUI/Archive/W_Archive/W_Archive.h"
 #include "RTS_Survival/GameUI/Archive/W_ArchiveItem/W_ArchiveItem.h"
 #include "RTS_Survival/GameUI/Archive/W_ArchivePushNotification/W_ArchivePushNotification.h"
 #include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
@@ -111,6 +114,9 @@ void UInfoTakeoverValidateSubsystem::Tick(float DeltaTime)
 		break;
 	case EInfoTakeoverValidatePhase::ArchiveOpen:
 		TickArchiveOpen();
+		break;
+	case EInfoTakeoverValidatePhase::ArchiveFieldManuals:
+		TickArchiveFieldManuals();
 		break;
 	default:
 		break;
@@ -650,15 +656,143 @@ void UInfoTakeoverValidateSubsystem::TickArchiveOpen()
 	}
 	if (GetSecondsInPhase() >= ArchiveSettleSeconds + CaptureRenderSeconds)
 	{
+		EnterPhase(EInfoTakeoverValidatePhase::ArchiveFieldManuals);
+	}
+}
+
+void UInfoTakeoverValidateSubsystem::TickArchiveFieldManuals()
+{
+	// Each page: scroll, let the list lay out, capture, let the capture render on a later frame.
+	constexpr double ScrollSettleSeconds = 1.0;
+	constexpr double CaptureRenderSeconds = 1.0;
+	constexpr float PageScrollStep = 600.f;
+	constexpr int32 MaxPages = 12;
+	// The scroll box in W_BP_Archive.
+	const FName ScrollBoxName(TEXT("ArchiveScrollBox"));
+	if (not bM_HasAddedFieldManualEntries)
+	{
+		bM_HasAddedFieldManualEntries = true;
+		AddFieldManualArchiveEntries();
+		return;
+	}
+	TArray<UUserWidget*> Archives;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(GetWorld(), Archives, UW_Archive::StaticClass(), false);
+	UScrollBox* const ScrollBox = Archives.Num() > 0 && IsValid(Archives[0]->WidgetTree)
+		                              ? Cast<UScrollBox>(Archives[0]->WidgetTree->FindWidget(ScrollBoxName))
+		                              : nullptr;
+	if (not IsValid(ScrollBox))
+	{
+		Fail(TEXT("no archive scroll box to page through the field manual pictures"));
 		RestoreSettingAndFinish();
+		return;
+	}
+	const float PageOffset = FMath::Min(M_FieldManualPagesCaptured * PageScrollStep, ScrollBox->GetScrollOffsetOfEnd());
+	if (not bM_HasScrolledToFieldManualPage)
+	{
+		bM_HasScrolledToFieldManualPage = true;
+		M_FieldManualPageSeconds = GetSecondsInPhase();
+		ScrollBox->SetScrollOffset(PageOffset);
+		return;
+	}
+	const double SecondsOnPage = GetSecondsInPhase() - M_FieldManualPageSeconds;
+	if (not bM_HasCapturedFieldManualPage)
+	{
+		if (SecondsOnPage < ScrollSettleSeconds)
+		{
+			return;
+		}
+		bM_HasCapturedFieldManualPage = true;
+		Capture(FString::Printf(TEXT("Archive_3_manuals_%d"), M_FieldManualPagesCaptured + 1));
+		return;
+	}
+	if (SecondsOnPage < ScrollSettleSeconds + CaptureRenderSeconds)
+	{
+		return;
+	}
+	const bool bIsLastPage = PageOffset >= ScrollBox->GetScrollOffsetOfEnd() || M_FieldManualPagesCaptured + 1 >= MaxPages;
+	++M_FieldManualPagesCaptured;
+	bM_HasScrolledToFieldManualPage = false;
+	bM_HasCapturedFieldManualPage = false;
+	if (bIsLastPage)
+	{
+		CheckArchivePictures();
+		RestoreSettingAndFinish();
+	}
+}
+
+void UInfoTakeoverValidateSubsystem::AddFieldManualArchiveEntries()
+{
+	UMainGameUI* const MainGameUI = FRTS_Statics::GetMainGameUI(this);
+	const UEnum* const KindEnum = StaticEnum<EInfoTakeoverKind>();
+	if (MainGameUI == nullptr || KindEnum == nullptr)
+	{
+		Fail(TEXT("no main game UI to add the field manual archive entries"));
+		return;
+	}
+	// NumEnums counts the hidden _MAX entry.
+	for (int32 EnumIndex = 0; EnumIndex < KindEnum->NumEnums() - 1; ++EnumIndex)
+	{
+		const EInfoTakeoverKind Kind = static_cast<EInfoTakeoverKind>(KindEnum->GetValueByIndex(EnumIndex));
+		if (InfoTakeoverKinds::GetIsUnitIntel(Kind))
+		{
+			continue;
+		}
+		const FString KindName = KindEnum->GetNameStringByIndex(EnumIndex);
+		FArchiveCustomContent Content;
+		Content.Key = FName(TEXT("InfoTakeoverValidate.FieldManual.") + KindName);
+		Content.Title = FText::FromString(KindName);
+		Content.Description = FText::FromString(TEXT("Archive picture check for the ") + KindName + TEXT(" field manual."));
+		Content.ImageTexture = UInfoTakeoverSettings::Get()->LoadArchivePicture(Kind);
+		Content.SortType = ERTSArchiveType::GameMechanics;
+		if (not IsValid(Content.ImageTexture))
+		{
+			Fail(FString::Printf(TEXT("field manual %s has no archive picture (UInfoTakeoverSettings::ArchivePictures)"),
+			                     *KindName));
+		}
+		MainGameUI->AddNewCustomArchiveItem(Content, 0, 1.f);
+	}
+	// A lore sheet that brings no picture must fall back to the captured-sheet picture.
+	FArchiveCustomContent LoreContent;
+	LoreContent.Key = TEXT("InfoTakeoverValidate.LoreWithoutPicture");
+	LoreContent.Title = FText::FromString(TEXT("Lore without a picture"));
+	LoreContent.Description = FText::FromString(TEXT("Must show the archive's fallback picture."));
+	LoreContent.SortType = ERTSArchiveType::GameMechanics;
+	MainGameUI->AddNewCustomArchiveItem(LoreContent, 0, 1.f);
+}
+
+void UInfoTakeoverValidateSubsystem::CheckArchivePictures()
+{
+	// ItemImage in W_BP_ArchiveItem and the designer default it must never keep.
+	const FName ImageWidgetName(TEXT("ItemImage"));
+	const FString DesignerDefaultPicture(TEXT("T_Radixite_Icon"));
+	TArray<UUserWidget*> ArchiveItems;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(GetWorld(), ArchiveItems, UW_ArchiveItem::StaticClass(), false);
+	for (const UUserWidget* const Widget : ArchiveItems)
+	{
+		const UW_ArchiveItem* const ArchiveItem = Cast<UW_ArchiveItem>(Widget);
+		if (not IsValid(ArchiveItem) || ArchiveItem->GetArchiveItem() != ERTSArchiveItem::CustomContent
+			|| not IsValid(ArchiveItem->WidgetTree))
+		{
+			continue;
+		}
+		const UImage* const ItemImage = Cast<UImage>(ArchiveItem->WidgetTree->FindWidget(ImageWidgetName));
+		const UObject* const Picture = IsValid(ItemImage) ? ItemImage->GetBrush().GetResourceObject() : nullptr;
+		const FString PictureName = GetNameSafe(Picture);
+		UE_LOG(LogTemp, Display, TEXT("INFO_TAKEOVER archive picture %s = %s"),
+		       *ArchiveItem->GetCustomContentKey().ToString(), *PictureName);
+		if (Picture == nullptr || PictureName == DesignerDefaultPicture)
+		{
+			Fail(FString::Printf(TEXT("archive entry %s shows no picture of its own (%s)"),
+			                     *ArchiveItem->GetCustomContentKey().ToString(), *PictureName));
+		}
 	}
 }
 
 void UInfoTakeoverValidateSubsystem::CheckArchiveEntries()
 {
-	// One per distinct vehicle name: the six rows and the long-name layout test; the other custom takeovers fall back
+	// One per distinct vehicle name: the seven rows and the long-name layout test; the other custom takeovers fall back
 	// to "T-26" and must not be archived twice. Plus one for the cover field manual (opened twice, archived once).
-	constexpr int32 ExpectedCustomEntries = 8;
+	constexpr int32 ExpectedCustomEntries = 9;
 	TArray<UUserWidget*> ArchiveItems;
 	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(GetWorld(), ArchiveItems, UW_ArchiveItem::StaticClass(), false);
 	int32 CustomEntryCount = 0;

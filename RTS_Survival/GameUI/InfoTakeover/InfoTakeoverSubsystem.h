@@ -14,6 +14,7 @@ class ATankMaster;
 class UDataTable;
 class UW_InfoTakeover;
 class UW_VehicleInfoTakeover;
+enum class EBarrageTakeoverVehicle : uint8;
 
 /** How a takeover that a caller waits on ended. */
 enum class EInfoTakeoverRequestResult : uint8
@@ -308,7 +309,7 @@ private:
 	static FArchiveCustomContent MakeBxpPackUpArchiveContent();
 	static FArchiveCustomContent MakeVulturesAtArchiveContent();
 	static FArchiveCustomContent MakeRattleFeedArchiveContent();
-	static FArchiveCustomContent MakeWespeBarrageArchiveContent();
+	static FArchiveCustomContent MakeWespeBarrageArchiveContent(const EBarrageTakeoverVehicle Vehicle);
 	static FArchiveCustomContent MakeDigInArchiveContent();
 	static FArchiveCustomContent MakeDirectionFindingArchiveContent();
 	static FArchiveCustomContent MakeCapturableBunkersArchiveContent();

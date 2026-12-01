@@ -56,6 +56,14 @@ namespace InfoTakeoverSubsystemPrivate
 	const FName AdrenalineShotArchiveKey(TEXT("InfoTakeover.AdrenalineShot"));
 	const FName CapturingTrucksArchiveKey(TEXT("InfoTakeover.CapturingTrucks"));
 	const TCHAR* const DocumentArchiveKeyPrefix = TEXT("InfoTakeover.Document.");
+
+	// Field manuals archive a square still (UInfoTakeoverSettings::ArchivePictures): their own pictures are 16:9
+	// renders, flipbook atlases or animated widgets, which the archive item's fixed square slot cannot show.
+	void SetFieldManualPicture(FArchiveCustomContent& ArchiveContent, const EInfoTakeoverKind Kind)
+	{
+		ArchiveContent.ImageTexture = UInfoTakeoverSettings::Get()->LoadArchivePicture(Kind);
+		ArchiveContent.bHasImage = false;
+	}
 }
 
 bool UInfoTakeoverSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -649,7 +657,7 @@ UW_InfoTakeover* UInfoTakeoverSubsystem::CreateWespeBarrageTakeoverWidget() cons
 	{
 		return nullptr;
 	}
-	WespeBarrageTakeover->SetupWespeBarrage();
+	WespeBarrageTakeover->SetupWespeBarrage(UW_WespeBarrageTakeover::GetBarrageVehicleForPlayer(this));
 	return WespeBarrageTakeover;
 }
 
@@ -893,7 +901,7 @@ void UInfoTakeoverSubsystem::AddToArchive(const FQueuedInfoTakeover& Takeover) c
 		ArchiveContent = MakeRattleFeedArchiveContent();
 		break;
 	case EInfoTakeoverKind::WespeBarrage:
-		ArchiveContent = MakeWespeBarrageArchiveContent();
+		ArchiveContent = MakeWespeBarrageArchiveContent(UW_WespeBarrageTakeover::GetBarrageVehicleForPlayer(this));
 		break;
 	case EInfoTakeoverKind::DigIn:
 		ArchiveContent = MakeDigInArchiveContent();
@@ -960,7 +968,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeCameraControlsArchiveContent()
 	ArchiveContent.Key = CameraControlsArchiveKey;
 	ArchiveContent.Title = UW_CameraControlsTakeover::GetCameraControlsTitle();
 	ArchiveContent.Description = UW_CameraControlsTakeover::GetCameraControlsSummary();
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::CameraControls);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -972,7 +980,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeCoverArchiveContent()
 	ArchiveContent.Key = CoverArchiveKey;
 	ArchiveContent.Title = UW_CoverTakeover::GetCoverTitle();
 	ArchiveContent.Description = UW_CoverTakeover::GetCoverSummary();
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::Cover);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -984,8 +992,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeSpacedArmourArchiveContent()
 	ArchiveContent.Key = SpacedArmourArchiveKey;
 	ArchiveContent.Title = UW_SpacedArmourTakeover::GetSpacedArmourTitle();
 	ArchiveContent.Description = UW_SpacedArmourTakeover::GetSpacedArmourSummary();
-	// Like cover: the archive item's picture slot has a fixed size that would squash the 16:9 render.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::SpacedArmour);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -997,8 +1004,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeNomadicConversionArchiveConten
 	ArchiveContent.Key = NomadicConversionArchiveKey;
 	ArchiveContent.Title = UW_NomadicConversionTakeover::GetNomadicConversionTitle();
 	ArchiveContent.Description = UW_NomadicConversionTakeover::GetNomadicConversionSummary();
-	// The picture is an animated widget; the archive item only takes a still image.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::NomadicConversion);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1010,8 +1016,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeBxpPackUpArchiveContent()
 	ArchiveContent.Key = BxpPackUpArchiveKey;
 	ArchiveContent.Title = UW_BxpPackUpTakeover::GetBxpPackUpTitle();
 	ArchiveContent.Description = UW_BxpPackUpTakeover::GetBxpPackUpSummary();
-	// The picture is an animated widget; the archive item only takes a still image.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::BxpPackUp);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1023,8 +1028,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeVulturesAtArchiveContent()
 	ArchiveContent.Key = VulturesAtArchiveKey;
 	ArchiveContent.Title = UW_VulturesAtTakeover::GetVulturesAtTitle();
 	ArchiveContent.Description = UW_VulturesAtTakeover::GetVulturesAtSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::VulturesAt);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1036,21 +1040,19 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeRattleFeedArchiveContent()
 	ArchiveContent.Key = RattleFeedArchiveKey;
 	ArchiveContent.Title = UW_RattleFeedTakeover::GetRattleFeedTitle();
 	ArchiveContent.Description = UW_RattleFeedTakeover::GetRattleFeedSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::RattleFeed);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
 
-FArchiveCustomContent UInfoTakeoverSubsystem::MakeWespeBarrageArchiveContent()
+FArchiveCustomContent UInfoTakeoverSubsystem::MakeWespeBarrageArchiveContent(const EBarrageTakeoverVehicle Vehicle)
 {
 	using namespace InfoTakeoverSubsystemPrivate;
 	FArchiveCustomContent ArchiveContent;
 	ArchiveContent.Key = WespeBarrageArchiveKey;
 	ArchiveContent.Title = UW_WespeBarrageTakeover::GetWespeBarrageTitle();
-	ArchiveContent.Description = UW_WespeBarrageTakeover::GetWespeBarrageSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	ArchiveContent.Description = UW_WespeBarrageTakeover::GetWespeBarrageSummary(Vehicle);
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::WespeBarrage);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1062,8 +1064,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeDirectionFindingArchiveContent
 	ArchiveContent.Key = DirectionFindingArchiveKey;
 	ArchiveContent.Title = UW_DirectionFindingTakeover::GetDirectionFindingTitle();
 	ArchiveContent.Description = UW_DirectionFindingTakeover::GetDirectionFindingSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::DirectionFinding);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1075,8 +1076,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeCapturableBunkersArchiveConten
 	ArchiveContent.Key = CapturableBunkersArchiveKey;
 	ArchiveContent.Title = UW_CapturableBunkersTakeover::GetCapturableBunkersTitle();
 	ArchiveContent.Description = UW_CapturableBunkersTakeover::GetCapturableBunkersSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::CapturableBunkers);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1088,8 +1088,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeDigInArchiveContent()
 	ArchiveContent.Key = DigInArchiveKey;
 	ArchiveContent.Title = UW_DigInTakeover::GetDigInTitle();
 	ArchiveContent.Description = UW_DigInTakeover::GetDigInSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::DigIn);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1101,8 +1100,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeWallBreachArchiveContent()
 	ArchiveContent.Key = WallBreachArchiveKey;
 	ArchiveContent.Title = UW_WallBreachTakeover::GetWallBreachTitle();
 	ArchiveContent.Description = UW_WallBreachTakeover::GetWallBreachSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::WallBreach);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1114,8 +1112,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeAdrenalineShotArchiveContent()
 	ArchiveContent.Key = AdrenalineShotArchiveKey;
 	ArchiveContent.Title = UW_AdrenalineShotTakeover::GetAdrenalineShotTitle();
 	ArchiveContent.Description = UW_AdrenalineShotTakeover::GetAdrenalineShotSummary();
-	// The picture is a flipbook atlas; the archive item only takes a still image of a fixed size.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::AdrenalineShot);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1127,8 +1124,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeCapturingTrucksArchiveContent(
 	ArchiveContent.Key = CapturingTrucksArchiveKey;
 	ArchiveContent.Title = UW_CapturingTrucksTakeover::GetCapturingTrucksTitle();
 	ArchiveContent.Description = UW_CapturingTrucksTakeover::GetCapturingTrucksSummary();
-	// The picture is an animated widget; the archive item only takes a still image.
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::CapturingTrucks);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }
@@ -1154,7 +1150,7 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeDocumentArchiveContent(
 	Paragraphs.Add(DocumentContent.PaperFooter.ToString());
 	Paragraphs.RemoveAll([](const FString& Paragraph) { return Paragraph.IsEmpty(); });
 	ArchiveContent.Description = FText::FromString(FString::Join(Paragraphs, TEXT("\n\n")));
-	ArchiveContent.bHasImage = false;
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::Document);
 	ArchiveContent.SortType = ERTSArchiveType::Lore;
 	return ArchiveContent;
 }
