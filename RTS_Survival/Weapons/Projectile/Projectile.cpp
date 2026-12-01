@@ -468,7 +468,7 @@ void AProjectile::SpawnBarrageLaunchEffects(
 	if (IsValid(WeaponVfx.LaunchSound))
 	{
 		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(this, WeaponVfx.LaunchSound, LaunchLocation,
-			WeaponVfx.LaunchAttenuation, WeaponVfx.LaunchConcurrency);
+			WeaponVfx.LaunchAttenuation, WeaponVfx.LaunchConcurrency, static_cast<float>(M_WeaponCalibre));
 	}
 	if (not IsValid(WeaponVfx.LaunchEffectSettings.LaunchEffect))
 	{

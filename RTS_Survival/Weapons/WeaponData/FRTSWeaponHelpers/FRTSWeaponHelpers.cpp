@@ -26,13 +26,21 @@ int32 FRTSWeaponHelpers::ResolveWeaponOwningPlayer(const int32 OwnerFromInitStru
 
 UArmorCalculation* FRTSWeaponHelpers::GetArmorAndActorOrParentFromHit(const FHitResult& HitResult, AActor*& OutHitActor)
 {
-	UArmorCalculation* ArmorCalculationComp = HitResult.GetActor()->FindComponentByClass<UArmorCalculation>();
-	OutHitActor = HitResult.GetActor();
-	if (not ArmorCalculationComp && HitResult.GetActor() && HitResult.GetActor()->GetParentActor())
+	AActor* const HitActor = HitResult.GetActor();
+	OutHitActor = HitActor;
+	// The hit can outlive its actor, e.g. a strafe round still in flight when its target dies.
+	if (not IsValid(HitActor))
 	{
-		ArmorCalculationComp = HitResult.GetActor()->GetParentActor()->FindComponentByClass<UArmorCalculation>();
+		OutHitActor = nullptr;
+		return nullptr;
+	}
+	UArmorCalculation* ArmorCalculationComp = HitActor->FindComponentByClass<UArmorCalculation>();
+	AActor* const ParentActor = HitActor->GetParentActor();
+	if (not ArmorCalculationComp && IsValid(ParentActor))
+	{
+		ArmorCalculationComp = ParentActor->FindComponentByClass<UArmorCalculation>();
 		// In this case we hit an armor component on a child actor.
-		OutHitActor = HitResult.GetActor()->GetParentActor();
+		OutHitActor = ParentActor;
 	}
 	return ArmorCalculationComp;
 }

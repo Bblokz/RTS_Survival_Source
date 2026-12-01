@@ -227,7 +227,8 @@ void UWeaponStateMultiTrace::CreateLaunchVfx_PlayLaunchSoundOnce() const
 	if (M_WeaponVfx.LaunchSound)
 	{
 		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound,
-		MeshComponent->GetComponentLocation(), M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		MeshComponent->GetComponentLocation(), M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency,
+		WeaponData.WeaponCalibre);
 	}
 }
 

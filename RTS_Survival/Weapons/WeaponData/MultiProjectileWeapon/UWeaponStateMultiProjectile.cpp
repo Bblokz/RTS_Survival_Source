@@ -207,7 +207,8 @@ void UWeaponStateMultiProjectile::PlayLaunchSoundOnce()
 	}
 
 	UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound,
-		MeshComponent->GetComponentLocation(), M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		MeshComponent->GetComponentLocation(), M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency,
+		WeaponData.WeaponCalibre);
 }
 
 void UWeaponStateMultiProjectile::SpawnMuzzleVfxForAllSockets()

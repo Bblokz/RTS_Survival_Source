@@ -1827,7 +1827,8 @@ void UWeaponState::CreateLaunchVfx(
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
 		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchLocation,
-		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency,
+		                                                     WeaponData.WeaponCalibre);
 	}
 
 	CreateLaunchAndSmokeVfx(FireSocketName, ForwardVector.Rotation(), LaunchLocation);
@@ -4093,7 +4094,8 @@ void UWeaponStateRocketProjectile::CreateLaunchVfx(
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
 		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchData.LaunchLocation,
-		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency,
+		                                                     WeaponData.WeaponCalibre);
 	}
 
 	CreateLaunchAndSmokeVfx(LaunchData.SocketName, LaunchData.ForwardVector.Rotation(), LaunchData.LaunchLocation);
@@ -4615,7 +4617,8 @@ void UVerticalRocketWeaponState::CreateLaunchVfx(
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
 		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchData.LaunchLocation,
-		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency);
+		                                                     M_WeaponVfx.LaunchAttenuation, M_WeaponVfx.LaunchConcurrency,
+		                                                     WeaponData.WeaponCalibre);
 	}
 
 	CreateLaunchAndSmokeVfx(LaunchData.SocketName, LaunchData.ForwardVector.Rotation(), LaunchData.LaunchLocation);
