@@ -258,6 +258,8 @@ void AAircraftMaster::UnitDies_StopAllActions()
 	M_StrafeState.ResetRuntime();
 	M_StrafeState.bM_IsRetreatingToDestroy = false;
 	M_CarpetBombingState.ResetRuntime();
+	// The wreck falls with the speed it had; the take-off no longer places it.
+	M_RunwayTakeOff.Reset();
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_AircraftLandedData.Vto_PrepareHandle);
@@ -456,6 +458,12 @@ void AAircraftMaster::Tick(float DeltaTime)
 					DeltaTime);
 			}
 		}
+	}
+	if (M_RunwayTakeOff.GetIsActive())
+	{
+		// Rolling and climbing out on its own kinematic path: no flight model, terrain following or commands.
+		Tick_RunwayTakeOff(DeltaTime);
+		return;
 	}
 	float AnimMovementSpeed = GetVelocity().Size();
 	if (AircraftDrop_GetIsRopeSlingFlightActive())
@@ -681,6 +689,11 @@ void AAircraftMaster::ExecuteReturnToBase()
 
 void AAircraftMaster::TakeOffFromGroundOrOwner()
 {
+	if (M_RunwayTakeOff.GetIsActive())
+	{
+		// Already taking off on a runway; a queued post-lift-off order runs when the climb-out ends.
+		return;
+	}
 	bool bCanLiftOffFromOwner = false;
 	// If we are assigned to an airbase owner, request VTO from it; it will open our bay
 	// and call StartVTO() when safe to lift off.
@@ -876,7 +889,7 @@ void AAircraftMaster::SetOwnerAircraft(UAircraftOwnerComp* NewOwner)
 
 void AAircraftMaster::StartVto()
 {
-	if (not EnsureAircraftMovementIsValid())
+	if (not EnsureAircraftMovementIsValid() || M_RunwayTakeOff.GetIsActive())
 	{
 		return;
 	}
@@ -3431,6 +3444,71 @@ void AAircraftMaster::Tick_StraightRun(const float DeltaTime)
 		M_StraightRunState.bM_IsActive = false;
 		Destroy();
 	}
+}
+
+bool AAircraftMaster::StartRunwayTakeOff(const FAircraftRunwayTakeOffRoute& Route)
+{
+	if (not IsUnitAlive() || not EnsureAircraftMovementIsValid())
+	{
+		return false;
+	}
+	if (not M_RunwayTakeOff.Start(Route, M_AircraftMovementSettings.MaxMoveSpeed))
+	{
+		RTSFunctionLibrary::ReportError("AAircraftMaster::StartRunwayTakeOff: unusable runway route (needs a roll of "
+			"at least 1 m and one climb-out point) for " + GetName());
+		return false;
+	}
+	// Nothing else may move the aircraft meanwhile.
+	M_StraightRunState.bM_IsActive = false;
+	M_PendingPostLiftOffAction.Reset();
+	SetMovementToIdle();
+	// Weapons off and the landed vision until the climb-out ends.
+	UpdateLandedState(EAircraftLandingState::Landed);
+	RunwayTakeOff_ApplyPose(M_RunwayTakeOff.GetStartPose());
+	return true;
+}
+
+void AAircraftMaster::Tick_RunwayTakeOff(const float DeltaTime)
+{
+	const FAircraftRunwayTakeOffPose Pose = M_RunwayTakeOff.Tick(DeltaTime);
+	RunwayTakeOff_ApplyPose(Pose);
+	if (M_RunwayTakeOff.GetPhase() == EAircraftRunwayTakeOffPhase::Finished)
+	{
+		RunwayTakeOff_Complete(Pose);
+	}
+}
+
+void AAircraftMaster::RunwayTakeOff_ApplyPose(const FAircraftRunwayTakeOffPose& Pose)
+{
+	SetActorLocationAndRotation(Pose.Location, Pose.Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+	if (EnsureAircraftMovementIsValid())
+	{
+		// Read by the death component, the engine sound and weapon leads; the pose above stays authoritative.
+		M_AircraftMovement->Velocity = Pose.Direction * Pose.Speed;
+	}
+	if (not IsValid(M_AnimInstAircraft))
+	{
+		return;
+	}
+	// The propeller runs at take-off power from the first metre of the roll.
+	constexpr float TakeOffPropellerSpeedFraction = 0.6f;
+	const float PropellerSpeed = FMath::Max(Pose.Speed,
+	                                        M_AircraftMovementSettings.MaxMoveSpeed * TakeOffPropellerSpeedFraction);
+	M_AnimInstAircraft->UpdateAnim(Pose.Rotation, PropellerSpeed);
+}
+
+void AAircraftMaster::RunwayTakeOff_Complete(const FAircraftRunwayTakeOffPose& EndPose)
+{
+	M_RunwayTakeOff.Reset();
+	UpdateLandedState(EAircraftLandingState::Airborne);
+	SetTargetAirborneHeight(EndPose.Location.Z);
+	if (EnsureAircraftMovementIsValid())
+	{
+		M_AircraftMovement->Velocity = EndPose.Direction.GetSafeNormal2D() * EndPose.Speed;
+	}
+	// Idle circling from the climb-out heading unless an order was given during the take-off.
+	IssuePostLifOffAction();
+	OnRunwayTakeOffCompleted.Broadcast(this);
 }
 
 void AAircraftMaster::SetStraightRunHoldAtEnd(const bool bHoldAtEnd)

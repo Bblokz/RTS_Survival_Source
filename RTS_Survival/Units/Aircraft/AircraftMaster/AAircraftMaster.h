@@ -9,6 +9,7 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 #include "RTS_Survival/Units/Aircraft/AircraftReloadManager/AircraftReloadManager.h"
+#include "RTS_Survival/Units/Aircraft/AircraftRunway/AircraftRunwayTakeOff.h"
 #include "RTS_Survival/Units/Aircraft/AircraftTerrainFollow/AircraftTerrainFollow.h"
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
 
@@ -55,6 +56,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnAircraftDropPayloadReleased, AAircraftMa
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnAircraftDropSquadReleased, AAircraftMaster* /*Aircraft*/,
                                      AActor* /*ReleasedSquad*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnAircraftDropLanded, AAircraftMaster* /*Aircraft*/);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnAircraftRunwayTakeOffCompleted, AAircraftMaster* /*Aircraft*/);
 
 UCLASS()
 class AAircraftMaster : public ASelectablePawnMaster, public IExperienceInterface, public IRTSUnit
@@ -217,6 +219,20 @@ public:
 	 * @param bHoldAtEnd True to keep flying at the end, false to destroy as soon as the end has been passed.
 	 */
 	void SetStraightRunHoldAtEnd(bool bHoldAtEnd);
+
+	/**
+	 * @brief Conventional take-off from an airstrip (no VTOL): the aircraft is placed at the roll start, rolls down the
+	 * runway, lifts off and climbs through the route's climb-out points, then flies on as a normal airborne aircraft
+	 * (idle, or the order given meanwhile) and fires OnRunwayTakeOffCompleted. Weapons stay off until then.
+	 * @param Route Runway and climb points in world space.
+	 * @return False (nothing happens) for an unusable route or a dead aircraft.
+	 */
+	bool StartRunwayTakeOff(const FAircraftRunwayTakeOffRoute& Route);
+
+	bool GetIsRunwayTakeOffActive() const { return M_RunwayTakeOff.GetIsActive(); }
+
+	// Fired once when a runway take-off reached its last climb-out point and the aircraft flies normally.
+	FOnAircraftRunwayTakeOffCompleted OnRunwayTakeOffCompleted;
 
 private:
 	/**
@@ -884,6 +900,12 @@ private:
 		bool bM_HasPassedPoint = false;
 		bool bM_HoldAtEnd = false;
 	};
+
+	// Owns the aircraft's pose while active (ground roll and climb-out); Tick routes here before everything else.
+	FAircraftRunwayTakeOff M_RunwayTakeOff;
+	void Tick_RunwayTakeOff(const float DeltaTime);
+	void RunwayTakeOff_ApplyPose(const FAircraftRunwayTakeOffPose& Pose);
+	void RunwayTakeOff_Complete(const FAircraftRunwayTakeOffPose& EndPose);
 
 	// Owns the aircraft's movement while active; Tick routes here before every other movement state.
 	FAircraftStraightRunState M_StraightRunState;

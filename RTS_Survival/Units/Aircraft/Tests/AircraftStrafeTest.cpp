@@ -84,6 +84,19 @@ namespace AircraftStrafeTestPrivate
 	// Lightly armoured (the MG 15 has 12 mm penetration), owned by the enemy of the strafing player.
 	const TCHAR* const StrafeTargetClassPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BTR152A/Rus_ArmoredCar_BTR152A.Rus_ArmoredCar_BTR152A_C");
+	// -AircraftStrafeTargetClass=<path under Blueprints/GroundVehicles/> swaps the BTR for another vehicle, e.g. a heavy
+	// tank (TrackBasedVehicle/Ger_Heavy/Tiger/Ger_Vehicle_TigerH1) for the Il-2's VYa-23 side-armour check.
+	FString GetStrafeTargetClassPath()
+	{
+		FString RelativePath;
+		if (not FParse::Value(FCommandLine::Get(), TEXT("AircraftStrafeTargetClass="), RelativePath)
+			|| RelativePath.IsEmpty())
+		{
+			return StrafeTargetClassPath;
+		}
+		const FString AssetName = FPaths::GetBaseFilename(RelativePath);
+		return FString::Printf(TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/%s.%s_C"), *RelativePath, *AssetName);
+	}
 	// Owner of the strafe targets: the enemy of the strafing player by default. The strafe abilities spawn their aircraft
 	// with the Blueprint's owner, so Soviet aircraft (enemy-owned) need -AircraftStrafeTargetOwner=1.
 	constexpr uint8 DefaultStrafeTargetOwner = 2;
@@ -361,7 +374,8 @@ void UAircraftTestSubsystem::PlaceStrafeTargets(const FVector& ApproachingAircra
 			SpawnStrafeTargetSquad(FTransform(Broadside, Ground));
 			continue;
 		}
-		AActor* Target = SpawnUnitForPlayer(StrafeTargetClassPath, FTransform(Broadside, Ground), GetStrafeTargetOwner());
+		AActor* Target = SpawnUnitForPlayer(GetStrafeTargetClassPath(),FTransform(Broadside, Ground),
+		                                    GetStrafeTargetOwner());
 		const UHealthComponent* Health = IsValid(Target) ? Target->FindComponentByClass<UHealthComponent>() : nullptr;
 		if (not IsValid(Health))
 		{
@@ -489,6 +503,8 @@ void UAircraftTestSubsystem::FinishAircraftStrafeQA()
 		return;
 	}
 	const bool bIsStrafeCannonUnderTest = GetStrafeAircraftClassMarker().Contains(TEXT("Horten229"));
+	// The Il-2 carries a VYa-23 strafe cannon next to its MGs: its rounds splash, its MGs' rounds may hit near misses.
+	const bool bIsMixedGunsUnderTest = GetStrafeAircraftClassMarker().Contains(TEXT("Sturmovic"));
 	Check(FAircraftStrafeShotRecorder::GetShotCount()
 	      >= (bIsStrafeCannonUnderTest ? MinMeasuredStrafeCannonShots : MinMeasuredShots), TEXT("strafe_gun_enough_rounds"),
 	      FString::Printf(TEXT("shots=%d"), FAircraftStrafeShotRecorder::GetShotCount()));
@@ -516,6 +532,11 @@ void UAircraftTestSubsystem::FinishAircraftStrafeQA()
 		      FString::Printf(TEXT("cannon_splashes=%d near_miss_hits=%d"),
 		                      FAircraftStrafeShotRecorder::GetCannonSplashCount(),
 		                      FAircraftStrafeShotRecorder::GetNearMissHitCount()));
+	}
+	else if (bIsMixedGunsUnderTest)
+	{
+		Check(FAircraftStrafeShotRecorder::GetCannonSplashCount() > 0, TEXT("strafe_mixed_guns_cannon_splashes"),
+		      FString::Printf(TEXT("cannon_splashes=%d"), FAircraftStrafeShotRecorder::GetCannonSplashCount()));
 	}
 	else
 	{
@@ -626,7 +647,9 @@ void UAircraftTestSubsystem::CheckGunAudioOfEveryAircraft()
 			{
 				const UAircraftGunAudioPlayer* const GunAudio = StrafeGun->GetGunAudio();
 				++StrafeGuns;
-				const bool bIsHeavy = Data != nullptr && Data->GetIsHeavyCannonCalibre(Calibre);
+				// Strafe cannons (the MK 108, the Il-2's 23 mm VYa) take the heavy cannon set whatever their calibre.
+				const bool bIsHeavy = UWeaponStateAircraftStrafeGun::GetIsStrafeCannon(Weapon->GetRawWeaponData().WeaponName)
+					|| (Data != nullptr && Data->GetIsHeavyCannonCalibre(Calibre));
 				const EAircraftGunAudioKind WantedKind = bIsHeavy ? EAircraftGunAudioKind::HeavyCannon
 					                                         : EAircraftGunAudioKind::MachineGun;
 				const bool bIsWired = GunAudio != nullptr && GunAudio->GetKind() == WantedKind;

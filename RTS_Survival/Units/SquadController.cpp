@@ -591,6 +591,35 @@ void ASquadController::RequestSquadMoveForAbility(const FVector& MoveToLocation,
 	GeneralMoveToForAbility(MoveToLocation, AbilityID);
 }
 
+FVector ASquadController::GetPredictedAbilityMoveDestination(const FVector& SquadPathEnd, const int32 UnitOrder) const
+{
+	// Same projection radius as GeneratePaths_Assign uses for the offset path points.
+	constexpr float DestinationProjectionRadius = 200.f;
+	const int32 OffsetCount = M_SqPath_Offsets.Num();
+	if (UnitOrder <= 0 || OffsetCount <= 0)
+	{
+		return SquadPathEnd;
+	}
+	const FVector UnitOffset = M_SqPath_Offsets[UnitOrder % OffsetCount];
+	return ProjectLocationOnNavMesh(SquadPathEnd + GetFinalPathPointOffset(UnitOffset), DestinationProjectionRadius,
+	                                false);
+}
+
+bool ASquadController::TryGetAbilityMovePathPoints(const FVector& MoveToLocation, TArray<FVector>& OutPathPoints)
+{
+	OutPathPoints.Reset();
+	FNavPathSharedPtr SquadPath;
+	if (GenerateBaseSquadPath(MoveToLocation, SquadPath) != ESquadPathFindingError::NoError || not SquadPath.IsValid())
+	{
+		return false;
+	}
+	for (const FNavPathPoint& PathPoint : SquadPath->GetPathPoints())
+	{
+		OutPathPoints.Add(PathPoint.Location);
+	}
+	return not OutPathPoints.IsEmpty();
+}
+
 bool ASquadController::GetIsSquadFullyLoaded() const
 {
 	return M_SquadLoadingStatus.bM_HasFinishedLoading;
@@ -933,15 +962,18 @@ void ASquadController::OnRTSUnitSpawned(const bool bSetDisabled, const float Tim
 {
 	if (bSetDisabled)
 	{
+		// Soldiers whose classes are still loading are held too when they spawn (OnSquadUnitClassLoaded).
+		bM_IsHeldHiddenForTraining = true;
 		for (auto eachSqUnit : M_TSquadUnits)
 		{
 			if (GetIsValidSquadUnit(eachSqUnit))
 			{
-				eachSqUnit->OnSquadSpawned(bSetDisabled, TimeNotSelectable, GetActorLocation());
+				eachSqUnit->HoldHiddenForTraining();
 			}
 		}
 		return;
 	}
+	bM_IsHeldHiddenForTraining = false;
 	// center grid generation around squad controller location.
 	StartGeneratingSpawnLocations(GetSpawnLocationForSquad());
 	for (auto eachSqUnit : M_TSquadUnits)
@@ -984,6 +1016,11 @@ void ASquadController::OnRTSUnitSpawned(const bool bSetDisabled, const float Tim
 		});
 		World->GetTimerManager().SetTimer(M_SpawningTimer, Del, 0.5, false);
 	}
+}
+
+void ASquadController::HoldSquadHiddenForTraining()
+{
+	bM_IsHeldHiddenForTraining = true;
 }
 
 void ASquadController::BeginParachuteDrop()
@@ -4263,17 +4300,10 @@ void ASquadController::OnSquadUnitClassLoaded(TSoftClassPtr<ASquadUnit> LoadedCl
 		{
 			// Uses the grid initialized around the squad controller earlier;
 			FVector Spawnlocation = FindIdealSpawnLocation();
-			// Find a random point in the navigable radius from the controller's location
-			const UNavigationSystemV1* NavSystem = UNavigationSystemV1::GetCurrent(GetWorld());
-			// Use the hit location for spawning
-			FActorSpawnParameters SpawnParameters;
-			SpawnParameters.SpawnCollisionHandlingOverride =
-				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 			Spawnlocation.Z += 50;
 
 			// Spawn the unit
-			ASquadUnit* SpawnedUnit = GetWorld()->SpawnActor<ASquadUnit>(
-				UnitClass, Spawnlocation, FRotator::ZeroRotator, SpawnParameters);
+			ASquadUnit* SpawnedUnit = SpawnSquadUnitOfClass(UnitClass, Spawnlocation);
 			if (IsValid(SpawnedUnit))
 			{
 				// The soldier belongs to the player of its squad, whatever owner its own Blueprint has.
@@ -4284,6 +4314,10 @@ void ASquadController::OnSquadUnitClassLoaded(TSoftClassPtr<ASquadUnit> LoadedCl
 				if (bM_IsInParachuteDrop)
 				{
 					ParachuteDrop_HideUnit(SpawnedUnit);
+				}
+				if (bM_IsHeldHiddenForTraining)
+				{
+					SpawnedUnit->HoldHiddenForTraining();
 				}
 			}
 			else
@@ -4308,6 +4342,35 @@ void ASquadController::OnSquadUnitClassLoaded(TSoftClassPtr<ASquadUnit> LoadedCl
 		// All squad units have been loaded
 		OnAllSquadUnitsLoaded();
 	}
+}
+
+ASquadUnit* ASquadController::SpawnSquadUnitOfClass(UClass* UnitClass, const FVector& SpawnLocation)
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World) || UnitClass == nullptr)
+	{
+		return nullptr;
+	}
+	constexpr ESpawnActorCollisionHandlingMethod CollisionHandling =
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	const FTransform SpawnTransform(FRotator::ZeroRotator, SpawnLocation);
+	if (not bM_IsHeldHiddenForTraining)
+	{
+		FActorSpawnParameters SpawnParameters;
+		SpawnParameters.SpawnCollisionHandlingOverride = CollisionHandling;
+		return World->SpawnActor<ASquadUnit>(UnitClass, SpawnTransform, SpawnParameters);
+	}
+	// Deferred: a soldier that spawns with collision gets its begin-overlaps (mission trigger areas) in the spawn call.
+	ASquadUnit* DeferredUnit = World->SpawnActorDeferred<ASquadUnit>(
+		UnitClass, SpawnTransform, nullptr, nullptr, CollisionHandling);
+	if (not IsValid(DeferredUnit))
+	{
+		return nullptr;
+	}
+	DeferredUnit->SetActorHiddenInGame(true);
+	DeferredUnit->SetActorEnableCollision(false);
+	DeferredUnit->FinishSpawning(SpawnTransform);
+	return IsValid(DeferredUnit) ? DeferredUnit : nullptr;
 }
 
 void ASquadController::OnAllSquadUnitsLoaded()

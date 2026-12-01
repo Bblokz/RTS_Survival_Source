@@ -365,6 +365,18 @@ public:
 
 	float GetGrenadeAoeRange() const;
 	float GetThrowRange() const;
+	int32 GetSquadUnitsThrowing() const { return M_Settings.SquadUnitsThrowing; }
+
+	/** @return True when an order at this location would be acted on now: grenades in hand and not mid-throw. */
+	bool GetCanThrowGrenadeNow() const { return CanUseGrenades(); }
+
+	/**
+	 * @brief The same range test and walk target an order at this location uses, for the aim preview.
+	 * @param TargetLocation Where the grenade would land.
+	 * @param OutThrowLocation Where the squad walks to before throwing; only set when out of range.
+	 * @return True when the squad has to walk before it can throw.
+	 */
+	bool GetMustMoveToThrow(const FVector& TargetLocation, FVector& OutThrowLocation) const;
 
 	/**
 	 * @brief Initializes the component with its owning squad controller.
