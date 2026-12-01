@@ -558,6 +558,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Turrets")
 	void SetTurretsDisabled();
 
+	/** Set by UDugInContactWarningSubsystem while this dug-in tank should report its shots and hits to it. */
+	void SetReportsDugInContact(const bool bReportsContact) { bM_ReportsDugInContact = bReportsContact; }
+
 protected:
 
 	/**
@@ -996,6 +999,10 @@ private:
 	bool bM_IsAmmoCookingOff = false;
 	// Snapshot of bM_IsAmmoCookingOff taken as UnitDies starts, before teardown can remove the cook-off behaviour.
 	bool bM_DiedWhileAmmoCookingOff = false;
+
+	// True only while UDugInContactWarningSubsystem watches this dug-in tank; keeps the fire and damage hooks to one
+	// bool check for every other tank.
+	bool bM_ReportsDugInContact = false;
 
 	// ---- Engine fire death ----
 	bool bM_IsEngineBurning = false;

@@ -654,6 +654,9 @@ protected:
 
 
 	void OnSquadSpawned(const bool bSetDisabled, const float TimeNotSelectable, const FVector& SquadUnitLocation);
+	// Pre-spawned at a trainer: hidden, no collision, unselectable and frozen in place (without collision a moving
+	// character falls through the ground) until OnSquadSpawned(false) places and releases it.
+	void HoldHiddenForTraining();
 	virtual void StrafeToLocation(const FVector& StrafeLocation);
 
 	// setup RTS comp, AI controller and Squad Anim instance.
@@ -1444,7 +1447,18 @@ private:
 	bool EnsureRepairComponentIsValid() const;
 
 	void OnSquadUnitSpawned_SetEnabled(const float TimeNotSelectable, const FVector& SquadUnitLocation);
-	void OnSquadUnitSpawned_TeleportAndSetSelectable(const FVector& SquadUnitLocation);
+	void SetSelectableAfterSpawn() const;
+	// Gives back the movement and attached-actor visibility HoldHiddenForTraining took away.
+	void ReleaseMovementHeldForTraining();
+	void HideAttachedActorsHeldForTraining();
+	void ShowAttachedActorsHeldForTraining();
+
+	// Set by HoldHiddenForTraining while the character movement is switched off.
+	bool bM_IsMovementHeldForTraining = false;
+
+	// Attached actors (weapons) HoldHiddenForTraining hid, so release shows exactly those again.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> M_AttachedActorsHiddenForTraining;
 
 	UPROPERTY()
 	float M_LastPatrolMoveTimeOut = 0.f;

@@ -359,6 +359,22 @@ public:
 	 */
 	virtual void RequestSquadMoveForAbility(const FVector& MoveToLocation, EAbilityID AbilityID);
 
+	/**
+	 * @brief Where a soldier ends an ability move, the way GeneratePaths_Assign spreads them, for previews.
+	 * @param SquadPathEnd Last point of the squad's path; the first soldier stops exactly there.
+	 * @param UnitOrder Index of the soldier among the valid squad units, in GetSquadUnitsChecked order.
+	 * @return Ground location on the navmesh where that soldier would stand.
+	 */
+	FVector GetPredictedAbilityMoveDestination(const FVector& SquadPathEnd, int32 UnitOrder) const;
+
+	/**
+	 * @brief Runs the same path query an ability move would, without moving anyone, for previews.
+	 * @param MoveToLocation Destination of the move.
+	 * @param OutPathPoints Points of the squad's path, start first; its last point is where the first soldier stops.
+	 * @return False when no path could be found.
+	 */
+	bool TryGetAbilityMovePathPoints(const FVector& MoveToLocation, TArray<FVector>& OutPathPoints);
+
 	// To register callbacks once the data from blueprint is loaded into the squad.
 	FSquadDataCallbacks SquadDataCallbacks;
 
@@ -380,6 +396,13 @@ public:
 	// Called once every soldier has landed: the squad accepts commands again.
 	void EndParachuteDrop();
 	bool GetIsInParachuteDrop() const { return bM_IsInParachuteDrop; }
+
+	/**
+	 * @brief A trainer pre-spawns the squad before its training completes: call before the squad's BeginPlay so every
+	 * soldier, also those whose classes finish loading later, spawns hidden, without collision and frozen in place.
+	 * Ends at OnRTSUnitSpawned(false).
+	 */
+	void HoldSquadHiddenForTraining();
 
 	void PlaySquadUnitLostVoiceLine();
 	void OnSquadUnitKilledActor(AActor* KilledActor) const;
@@ -1174,6 +1197,19 @@ protected:
 	// Set between BeginParachuteDrop and EndParachuteDrop; units spawned meanwhile start hidden.
 	bool bM_IsInParachuteDrop = false;
 	void ParachuteDrop_HideUnit(ASquadUnit* SquadUnit) const;
+
+	// Set from HoldSquadHiddenForTraining or OnRTSUnitSpawned(true) until OnRTSUnitSpawned(false); soldiers spawned
+	// meanwhile start hidden, without collision and frozen, so they never touch mission triggers where they wait.
+	bool bM_IsHeldHiddenForTraining = false;
+
+	/**
+	 * @brief Spawns a soldier hidden and without collision from before its construction while the squad is held, so
+	 * its spawn produces no overlaps; otherwise a plain spawn.
+	 * @param UnitClass Loaded soldier class.
+	 * @param SpawnLocation Where the soldier spawns.
+	 * @return The spawned soldier, or nullptr.
+	 */
+	ASquadUnit* SpawnSquadUnitOfClass(UClass* UnitClass, const FVector& SpawnLocation);
 
 	void Debug_Scavenging(const FString& DebugMessage) const;
 	void Debug_ItemPickup(const FString& DebugMessage) const;

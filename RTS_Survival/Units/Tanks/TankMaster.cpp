@@ -7,6 +7,7 @@
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSettings.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSubsystem.h"
@@ -1419,6 +1420,14 @@ void ATankMaster::OnFireWeapon(ACPPTurretsMaster* CallingTurret)
 		return;
 	}
 	RTSComponent->SetUnitInCombat(true);
+	if (bM_ReportsDugInContact)
+	{
+		if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
+		{
+			const AActor* TargetActor = IsValid(CallingTurret) ? CallingTurret->GetCurrentTargetActor() : nullptr;
+			ContactWarning->OnWatchedTankFired(this, TargetActor);
+		}
+	}
 	if (not GetIsValidSpatialVoiceLinePlayer())
 	{
 		return;

@@ -53,13 +53,6 @@
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 
-namespace SquadUnitSpawnPlacement
-{
-	// A soldier this close to its spawn spot when it shows is placed at once; moving it later, while it can be seen,
-	// reads as a jump.
-	constexpr float PlaceAtOnceDistanceCm = 600.f;
-}
-
 namespace SquadUnitGroundRecovery
 {
 	// A soldier that keeps falling through the world after this many recoveries dies instead.
@@ -2991,6 +2984,69 @@ void ASquadUnit::OnSquadSpawned(const bool bSetDisabled, const float TimeNotSele
 }
 
 
+void ASquadUnit::HoldHiddenForTraining()
+{
+	OnSquadSpawned(true, 0.f, GetActorLocation());
+	HideAttachedActorsHeldForTraining();
+	UCharacterMovementComponent* CharacterMovementComponent = GetCharacterMovement();
+	if (not IsValid(CharacterMovementComponent))
+	{
+		return;
+	}
+	CharacterMovementComponent->StopMovementImmediately();
+	CharacterMovementComponent->DisableMovement();
+	bM_IsMovementHeldForTraining = true;
+}
+
+void ASquadUnit::HideAttachedActorsHeldForTraining()
+{
+	// Hiding the soldier does not hide its child actors (the weapons), so they would float where it waits.
+	TArray<AActor*> AttachedActors;
+	constexpr bool bResetArray = true;
+	constexpr bool bRecursivelyIncludeAttachedActors = true;
+	GetAttachedActors(AttachedActors, bResetArray, bRecursivelyIncludeAttachedActors);
+	for (AActor* AttachedActor : AttachedActors)
+	{
+		// Already hidden ones (a holstered weapon) are left to whatever hid them.
+		if (not IsValid(AttachedActor) || AttachedActor->IsHidden())
+		{
+			continue;
+		}
+		AttachedActor->SetActorHiddenInGame(true);
+		M_AttachedActorsHiddenForTraining.Add(AttachedActor);
+	}
+}
+
+void ASquadUnit::ShowAttachedActorsHeldForTraining()
+{
+	for (const TWeakObjectPtr<AActor>& HiddenActor : M_AttachedActorsHiddenForTraining)
+	{
+		if (not HiddenActor.IsValid())
+		{
+			continue;
+		}
+		HiddenActor->SetActorHiddenInGame(false);
+	}
+	M_AttachedActorsHiddenForTraining.Reset();
+}
+
+void ASquadUnit::ReleaseMovementHeldForTraining()
+{
+	ShowAttachedActorsHeldForTraining();
+	if (not bM_IsMovementHeldForTraining)
+	{
+		return;
+	}
+	bM_IsMovementHeldForTraining = false;
+	UCharacterMovementComponent* CharacterMovementComponent = GetCharacterMovement();
+	if (not IsValid(CharacterMovementComponent))
+	{
+		return;
+	}
+	CharacterMovementComponent->SetMovementMode(MOVE_Walking);
+	CharacterMovementComponent->bForceNextFloorCheck = true;
+}
+
 void ASquadUnit::CancelPendingSpawnPlacement()
 {
 	if (const UWorld* World = GetWorld())
@@ -4997,47 +5053,36 @@ bool ASquadUnit::EnsureRepairComponentIsValid() const
 
 void ASquadUnit::OnSquadUnitSpawned_SetEnabled(const float TimeNotSelectable, const FVector& SquadUnitLocation)
 {
+	// Placed before it shows or collides, wherever it waited: a soldier used to show (and overlap mission triggers) at
+	// its holding spot for the whole delay before it moved, and trained soldiers waited at the world origin.
+	CancelPendingSpawnPlacement();
+	SetActorLocation(SquadUnitLocation, false, nullptr, ETeleportType::TeleportPhysics);
+	ReleaseMovementHeldForTraining();
 	SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
 	if (FMath::IsNearlyZero(TimeNotSelectable) || TimeNotSelectable <= 0.f)
 	{
-		OnSquadUnitSpawned_TeleportAndSetSelectable(SquadUnitLocation);
+		SetSelectableAfterSpawn();
 		return;
 	}
-	// Already standing by its spot (a unit spawned where it appears, like the AI's building-trained squads): place it
-	// in the frame it shows and only delay the selection. One elsewhere still moves when the delay ends.
-	const bool bPlaceAtOnce = FVector::Dist2D(GetActorLocation(), SquadUnitLocation)
-		<= SquadUnitSpawnPlacement::PlaceAtOnceDistanceCm;
-	if (bPlaceAtOnce)
-	{
-		SetActorLocation(SquadUnitLocation);
-	}
 	TWeakObjectPtr<ASquadUnit> WeakThis(this);
-	auto TeleportAfterDelay = [WeakThis, SquadUnitLocation, bPlaceAtOnce]()
+	auto SetSelectableAfterDelay = [WeakThis]()
 	{
 		if (not WeakThis.IsValid())
 		{
 			return;
 		}
-		if (bPlaceAtOnce)
-		{
-			if (IsValid(WeakThis->SelectionComponent))
-			{
-				WeakThis->SelectionComponent->SetCanBeSelected(true);
-			}
-			return;
-		}
-		WeakThis->OnSquadUnitSpawned_TeleportAndSetSelectable(SquadUnitLocation);
+		WeakThis->SetSelectableAfterSpawn();
 	};
 	if (const UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().SetTimer(M_SpawnSelectionTimerHandle, TeleportAfterDelay, TimeNotSelectable, false);
+		World->GetTimerManager().SetTimer(M_SpawnSelectionTimerHandle, SetSelectableAfterDelay, TimeNotSelectable,
+		                                  false);
 	}
 }
 
-void ASquadUnit::OnSquadUnitSpawned_TeleportAndSetSelectable(const FVector& SquadUnitLocation)
+void ASquadUnit::SetSelectableAfterSpawn() const
 {
-	SetActorLocation(SquadUnitLocation);
 	if (IsValid(SelectionComponent))
 	{
 		SelectionComponent->SetCanBeSelected(true);
