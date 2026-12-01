@@ -4,6 +4,7 @@
 
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Enemy/AirPatrol/EnemyAirPatrolBase.h"
+#include "RTS_Survival/Enemy/AirSortie/EnemyRunwaySortieBase.h"
 #include "RTS_Survival/Enemy/EnemyWaves/WaveSpawner/EnemyWaveSpawner.h"
 #include "RTS_Survival/Missions/Berlin/Reichstag/BerlinReichstagTrainingSubsystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -95,6 +96,11 @@ void UMission_BerlinStayUndetected::RespondToAlarm()
 	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM raised: cause %s at %s"), *UEnum::GetValueAsString(M_AlarmCause),
 	       *M_AlarmLocation.ToCompactString());
 	StartAlarmSirens();
+	if (bStartRunwaySortiesOnAlarm)
+	{
+		const int32 AirstripsStarted = AEnemyRunwaySortieBase::StartAllRunwaySorties(this);
+		UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM runway sorties started on %d airstrip(s)"), AirstripsStarted);
+	}
 	if (bPatrolsStayOnAttack)
 	{
 		SendPatrolsToAttackPlayerBase();

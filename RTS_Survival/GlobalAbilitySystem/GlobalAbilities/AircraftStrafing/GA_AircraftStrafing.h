@@ -65,6 +65,9 @@ public:
 	int32 GetAircraftCount() const { return M_AircraftStrafingSettings.AircraftClasses.Num(); }
 	float GetTotalStrafeTime() const { return M_AircraftStrafingSettings.TotalStrafeTime; }
 
+	/** @return The template's aircraft, strafe and attack-run tuning (mission sorties fly their own aircraft with it). */
+	const FAircraftStrafingGlobalAbilitySettings& GetStrafingSettings() const { return M_AircraftStrafingSettings; }
+
 private:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (AllowPrivateAccess = "true"))
 	FAircraftStrafingGlobalAbilitySettings M_AircraftStrafingSettings;

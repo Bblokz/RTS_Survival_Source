@@ -94,6 +94,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
 	FName AlarmSirenActorTag = FName(TEXT("BerlinReichstagAlarm"));
 
+	// On (owner 2026-12-01): the alarm starts every placed AEnemyRunwaySortieBase (the boulevard Sturmoviks); their
+	// first take-off follows after the sortie data's FirstSortieDelaySeconds.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
+	bool bStartRunwaySortiesOnAlarm = true;
+
 	// On (owner 2026-11-30): at the alarm every patrol attacks the player base and stays on the attack. Off: the
 	// 2026-11-25 converge (the patrols go to the HQ and return to their routes after a fight).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")

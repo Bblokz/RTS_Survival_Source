@@ -20,6 +20,8 @@ namespace
 	constexpr int32 MaxAircraftFormationProjectionAttempts = 64;
 	constexpr float AircraftDropProjectionScale = 7.0f;
 	constexpr float AircraftExecuteLocationDuplicateToleranceSquared = 1.0f;
+	// Longest fixed approach; the edge point is normally the map edge plus the manager's margin, well within this.
+	constexpr float MaxFixedApproachDistance = 500000.0f;
 }
 
 void UGA_AircraftDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
@@ -77,6 +79,37 @@ void UGA_AircraftDrop::SetDropPayload(const TArray<ETankSubtype>& TankSubtypes,
 		Entry.TankAttachZOffset = TemplateTank.TankAttachZOffset;
 	}
 	M_AircraftDropSettings.SquadSubtypes = SquadSubtypes;
+}
+
+void UGA_AircraftDrop::SetFixedApproachFromYaw(const float ApproachFromYaw)
+{
+	M_FixedApproachFromDirection = FRotator(0.f, ApproachFromYaw, 0.f).Vector().GetSafeNormal2D();
+}
+
+FVector UGA_AircraftDrop::BuildFixedApproachEdgeLocation(const FVector& ExecuteLocation,
+                                                         const int32 AircraftIndex) const
+{
+	const FVector FromDirection = M_FixedApproachFromDirection.GetValue();
+	// GetStraightFlightSpawnLocation walks back against the flight direction to the map edge plus its margin.
+	FVector EdgeLocation = GetGlobalAbilityManager()->GetStraightFlightSpawnLocation(
+		ExecuteLocation, -FromDirection, MaxFixedApproachDistance);
+	const FVector Sideways(-FromDirection.Y, FromDirection.X, 0.f);
+	EdgeLocation += Sideways * AircraftDropSpacing * static_cast<float>(AircraftIndex);
+	return EdgeLocation;
+}
+
+void UGA_AircraftDrop::FaceFixedApproachLandingPoint(AAircraftMaster* Aircraft, const FVector& ExecuteLocation) const
+{
+	if (not M_FixedApproachFromDirection.IsSet() || not IsValid(Aircraft))
+	{
+		return;
+	}
+	FVector ToLandingPoint = ExecuteLocation - Aircraft->GetActorLocation();
+	ToLandingPoint.Z = 0.f;
+	if (ToLandingPoint.Normalize())
+	{
+		Aircraft->SetActorRotation(ToLandingPoint.Rotation());
+	}
 }
 
 void UGA_AircraftDrop::BeginDestroy()
@@ -179,6 +212,7 @@ void UGA_AircraftDrop::SpawnTankDropAircraft(
 	}
 
 	++M_ActiveAircraftCount;
+	FaceFixedApproachLandingPoint(SpawnedAircraft, ExecuteLocation);
 	SpawnedAircraft->OnDestroyed.AddUniqueDynamic(this, &UGA_AircraftDrop::OnSpawnedAircraftDestroyed);
 	SpawnedAircraft->SetUnitSelectable(false);
 	BindAircraftReleaseEvents(SpawnedAircraft);
@@ -262,6 +296,7 @@ void UGA_AircraftDrop::SpawnSquadDropAircraft(
 		return;
 	}
 	++M_ActiveAircraftCount;
+	FaceFixedApproachLandingPoint(SpawnedAircraft, ExecuteLocation);
 	SpawnedAircraft->OnDestroyed.AddUniqueDynamic(this, &UGA_AircraftDrop::OnSpawnedAircraftDestroyed);
 	SpawnedAircraft->SetUnitSelectable(false);
 	BindAircraftReleaseEvents(SpawnedAircraft);
@@ -301,8 +336,16 @@ FAircraftDropRequest UGA_AircraftDrop::BuildBaseDropRequest(
 	DropRequest.PayloadType = PayloadType;
 	DropRequest.OwningPlayer = GetOwningPlayer();
 	DropRequest.ExecuteLocation = TargetLocation;
-	DropRequest.RetreatLocation = GetGlobalAbilityManager()->GetAircraftBombingRetreatLocation(this, TargetLocation);
-	DropRequest.RetreatLocation.Y += AircraftDropSpacing * static_cast<float>(AircraftIndex);
+	if (M_FixedApproachFromDirection.IsSet())
+	{
+		// Leaves the way it came, so the exit keeps clear of the same area as the approach.
+		DropRequest.RetreatLocation = BuildFixedApproachEdgeLocation(TargetLocation, AircraftIndex);
+	}
+	else
+	{
+		DropRequest.RetreatLocation = GetGlobalAbilityManager()->GetAircraftBombingRetreatLocation(this, TargetLocation);
+		DropRequest.RetreatLocation.Y += AircraftDropSpacing * static_cast<float>(AircraftIndex);
+	}
 	DropRequest.HowLongStayLanded = PayloadType == EAircraftDropPayloadType::Tank
 		? M_AircraftDropSettings.HowLongStayLandedTankDrop
 		: M_AircraftDropSettings.HowLongStayLanded;
@@ -317,6 +360,10 @@ FAircraftDropRequest UGA_AircraftDrop::BuildBaseDropRequest(
 
 FVector UGA_AircraftDrop::BuildAircraftSpawnLocation(const FVector& TargetLocation, const int32 AircraftIndex) const
 {
+	if (M_FixedApproachFromDirection.IsSet())
+	{
+		return BuildFixedApproachEdgeLocation(TargetLocation, AircraftIndex);
+	}
 	FVector SpawnLocation = GetGlobalAbilityManager()->GetAircraftBombingSpawnLocation(this, TargetLocation);
 	SpawnLocation.Y += AircraftDropSpacing * static_cast<float>(AircraftIndex);
 	return SpawnLocation;

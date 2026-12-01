@@ -120,6 +120,15 @@ public:
 	 */
 	void SetBuildingClearanceRadius(const float ClearanceRadius) { M_BuildingClearanceRadius = ClearanceRadius; }
 
+	/**
+	 * @brief On a copy (mission drops that must keep clear of an area, such as the player's base): every aircraft
+	 * comes in from the map edge on this bearing from its own landing point, flies a straight line to it and leaves
+	 * the same way, instead of using a random point on the owner's aircraft edge for both legs.
+	 * @param ApproachFromYaw World yaw in degrees of the direction the aircraft come from, seen from the landing point
+	 * (0 = from +X, 90 = from +Y, 180 = from -X, -90 = from -Y).
+	 */
+	void SetFixedApproachFromYaw(const float ApproachFromYaw);
+
 	// Every vehicle and squad this ability's aircraft deliver, as each is released.
 	FOnAircraftDropUnitReleased OnUnitReleased;
 
@@ -128,6 +137,18 @@ private:
 
 	// > 0: execute locations keep this 2D distance from buildings (set on mission copies only).
 	float M_BuildingClearanceRadius = 0.f;
+
+	// Set on mission copies only: unit vector from a landing point towards the edge the aircraft come from and leave
+	// to. Unset: the random edge spawn and retreat of the ability manager.
+	TOptional<FVector> M_FixedApproachFromDirection;
+
+	/**
+	 * @brief The fixed-approach edge point of one aircraft: on the approach bearing from its landing point, past the
+	 * map edge, at the manager's aircraft height; later aircraft of the drop sit AircraftDropSpacing apart sideways.
+	 */
+	FVector BuildFixedApproachEdgeLocation(const FVector& ExecuteLocation, int32 AircraftIndex) const;
+	/** @brief With a fixed approach the aircraft spawns facing its landing point, so its first turn is not over the map. */
+	void FaceFixedApproachLandingPoint(AAircraftMaster* Aircraft, const FVector& ExecuteLocation) const;
 
 	void BindAircraftReleaseEvents(AAircraftMaster* Aircraft);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (AllowPrivateAccess = "true"))
