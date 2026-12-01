@@ -71,5 +71,10 @@ ERTSArchiveType UW_ArchiveItem::SetupCustomArchiveItem(const FArchiveCustomConte
 	{
 		ItemImage->SetBrush(Content.ImageBrush);
 	}
+	else
+	{
+		// No picture at all: an empty slot is better than the designer's placeholder passing for this entry's picture.
+		ItemImage->SetVisibility(ESlateVisibility::Hidden);
+	}
 	return Content.SortType;
 }

@@ -3540,6 +3540,38 @@ void ACPPGameState::InitAllGameLightWeapons()
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::MK108_30MM_Horten, Mk108WeaponData);
 	}
 
+	// VYa-23 23mm (Il-2 Sturmovik; both wing cannons share this entry), fired as a strafe cannon. Pen is far above the
+	// real gun on purpose (design: a Sturmovik pass must hurt heavy tanks through their side armour); the small HE
+	// share gives each landed round the strafe cannon splash against infantry.
+	{
+		FWeaponData Vya23WeaponData = WeaponData;
+		Vya23WeaponData.WeaponName = EWeaponName::VYa_23MM_Il2;
+		Vya23WeaponData.DamageType = ERTSDamageType::Kinetic;
+		Vya23WeaponData.ShellType = EWeaponShellType::Shell_AP;
+		Vya23WeaponData.ShellTypes = {EWeaponShellType::Shell_AP};
+		Vya23WeaponData.WeaponCalibre = 23;
+		Vya23WeaponData.TNTExplosiveGrams = 10;
+		Vya23WeaponData.BaseDamage = DamagePerMM * Vya23WeaponData.WeaponCalibre
+			+ Vya23WeaponData.TNTExplosiveGrams * DamagePerTNTEquivalentGrams;
+		Vya23WeaponData.DamageFlux = DamageFluxPercentage;
+		Vya23WeaponData.Range = DeveloperSettings::GameBalance::Ranges::AircraftSmallArmsRange;
+		// 130, not 100: strafe dives hit side plates 30-37 deg down, where the angle raises a Tiger's 82 mm side to
+		// about 100 mm and cuts pen by about 13 % (measured 2026-12-01, 100 pen bounced every time).
+		Vya23WeaponData.ArmorPen = 130;
+		Vya23WeaponData.ArmorPenMaxRange = 115;
+		Vya23WeaponData.MagCapacity = 75;
+		Vya23WeaponData.ReloadSpeed = 6;
+		Vya23WeaponData.BaseCooldown = 0.4f;
+		Vya23WeaponData.CooldownFlux = CooldownFluxPercentage;
+		Vya23WeaponData.Accuracy = 55;
+		Vya23WeaponData.ShrapnelRange = Vya23WeaponData.WeaponCalibre * ShrapnelRangePerMM;
+		Vya23WeaponData.ShrapnelDamage = Vya23WeaponData.TNTExplosiveGrams * ShrapnelDamagePerTNTGram;
+		Vya23WeaponData.ShrapnelParticles = Vya23WeaponData.WeaponCalibre * ShrapnelAmountPerMM;
+		Vya23WeaponData.ShrapnelPen = Vya23WeaponData.WeaponCalibre * ShrapnelPenPerMM;
+		Vya23WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::VYa_23MM_Il2, Vya23WeaponData);
+	}
+
 
 	// Ba 12 23mm
 	WeaponData.WeaponName = EWeaponName::Ba12_23MM;
@@ -5702,6 +5734,8 @@ void ACPPGameState::InitAllGameDigInData()
 	DigInData.DigInTime = AATruckRingDigInWallBuildingTime;
 	DigInData.DigInWallHealth = AATruckRingDigInWallHealth;
 	M_TPlayerDigInDataHashMap.Add(EDigInType::RusAATruckRingWall, DigInData);
+	// The flak half-track octagon ring: same health and build time as the GAZ-MM ring.
+	M_TPlayerDigInDataHashMap.Add(EDigInType::GerFlakTruckRingWall, DigInData);
 
 	M_TEnemyDigInDataHashMap = M_TPlayerDigInDataHashMap;
 }
@@ -6554,13 +6588,15 @@ void ACPPGameState::InitAllGameLightTankData()
 	{
 		const float LuchsHealthMlt = 1.15f;
 		const float LuchsExpWorthMlt = 1.1f;
+		// Recon tank: backs out of contact faster than the other Pz II hulls (7 km/h).
+		const float LuchsReverseSpeedKmh = 12.f;
 
 		TankData.MaxHealth = RTSFunctionLibrary::RoundToNearestMultipleOf(LightTankHealthBase * LuchsHealthMlt, 10);
 		TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetILightArmorResistances(TankData.MaxHealth);
 		TankData.VehicleRotationSpeed = 40 * TankTurnRateMultiplier;
 		TankData.TurretRotationSpeed = 14 * TankTurretTurnRateMultiplier;
 		TankData.VehicleMaxSpeedKmh = 22;
-		TankData.VehicleReverseSpeedKmh = 7;
+		TankData.VehicleReverseSpeedKmh = LuchsReverseSpeedKmh;
 		TankData.VisionRadius = T1TankVisionRadius;
 		TankData.Cost = FUnitCost({
 			{ERTSResourceType::Resource_Radixite, PzIILuchs_Radixite},

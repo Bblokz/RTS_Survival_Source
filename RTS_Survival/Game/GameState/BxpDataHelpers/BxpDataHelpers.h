@@ -783,6 +783,8 @@ namespace BxpHelpers
 		};
 
 		inline constexpr float AntennaVisionRadiusMultiplier = 2.f;
+		// The air control tower's radar sees further than the antenna.
+		inline constexpr float AirControlTowerVisionRadiusMultiplier = 2.5f;
 
 		// Health comes from medium tank shots, in line with the other Soviet base buildings.
 		inline constexpr FRusIndustrialBxpDefinition IndustrialBxpDefinitions[] =
@@ -821,6 +823,14 @@ namespace BxpHelpers
 				DeveloperSettings::GameBalance::TrainingTime::T1BxpBuildTime,
 				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius
 				* AntennaVisionRadiusMultiplier,
+				EResistancePresetType::BasicBuildingArmor
+			},
+			{
+				EBuildingExpansionType::BTX_RusAirControlTower,
+				DeveloperSettings::GameBalance::SovietBuildingShotHealth::AirControlTowerShots,
+				DeveloperSettings::GameBalance::TrainingTime::BxpT2BuildTime,
+				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius
+				* AirControlTowerVisionRadiusMultiplier,
 				EResistancePresetType::BasicBuildingArmor
 			}
 		};

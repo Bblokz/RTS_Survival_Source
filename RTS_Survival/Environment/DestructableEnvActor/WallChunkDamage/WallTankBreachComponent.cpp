@@ -100,6 +100,14 @@ namespace WallTankBreachConstants
 	constexpr float WholeWallFallenShare = 0.95f;
 	constexpr float AttachmentFallDegrees = 80.f;
 	constexpr float AttachmentFallSeconds = 0.7f;
+	// A wall crumbling on death: RubblePieces for every this much wall (cm), dust every this much (at most
+	// MaxCrumbleDustPoints) and a rubble decal every this much.
+	constexpr float CrumbleRubbleReferenceLength = 450.f;
+	constexpr float CrumbleDustSpacing = 400.f;
+	constexpr int32 MaxCrumbleDustPoints = 4;
+	constexpr float CrumbleDecalSpacing = 500.f;
+	// Rubble falls to both sides alike when nothing pushed the wall one way.
+	constexpr float UndirectedRubbleSideShare = 0.5f;
 }
 
 UWallTankBreachComponent::UWallTankBreachComponent()
@@ -117,11 +125,17 @@ void UWallTankBreachComponent::BeginPlay()
 	}
 	CollectKitObstacleBoxes();
 	BeginPlay_SetUpOwnBreachSoon();
-	if (GetIsValidHoleDamage() && not M_HoleDamage->GetIsFieldMode())
+	if (not GetIsValidHoleDamage())
+	{
+		return;
+	}
+	if (not M_HoleDamage->GetIsFieldMode())
 	{
 		RTSFunctionLibrary::ReportError(TEXT("UWallTankBreachComponent on ") + GetNameSafe(GetOwner())
 			+ TEXT(": the wall hole component must use the FieldTexture mask storage for breaches."));
 	}
+	// The remnant shows the broken field, not the intact wall the hole component would otherwise put back on death.
+	M_HoleDamage->SetKeepDamageOnOwnerDeath(Settings.bCrumbleInPlaceOnDeath);
 }
 
 void UWallTankBreachComponent::BeginPlay_SetUpOwnBreachSoon()
@@ -972,7 +986,14 @@ void UWallTankBreachComponent::AddWeaponBlock(const int32 SegmentIndex, const fl
 
 void UWallTankBreachComponent::OnWallDied()
 {
+	// Before the crossings are dropped: a tank still pushing through decides which way the rest of the wall falls.
+	const FVector DeathTravel = GetDeathTravelDirection();
 	ReleaseAllTanks();
+	if (Settings.bCrumbleInPlaceOnDeath && M_KitObstacleBoxes.IsEmpty())
+	{
+		OnWallDied_CrumbleInPlace(DeathTravel);
+		return;
+	}
 	if (not M_KitObstacleBoxes.IsEmpty() && not GetOpenNavIntervals().IsEmpty())
 	{
 		OnWallDied_KeepBreachInRemnant();
@@ -1026,6 +1047,148 @@ void UWallTankBreachComponent::OnWallDied_KeepBreachInRemnant()
 	RemoveDeathHeapsOverOpenBreaches();
 	UE_LOG(LogWallTankBreach, Display, TEXT("RTS_WALL_BREACH remnant %s keeps its gap: nav blocks=%d weapon blocks=%d"),
 	       *GetNameSafe(GetOwner()), M_NavBlocks.Num(), M_WeaponBlocks.Num());
+}
+
+void UWallTankBreachComponent::OnWallDied_CrumbleInPlace(const FVector& TravelDirection)
+{
+	using namespace WallTankBreachConstants;
+	// Nothing is left standing to block: the nav boxes and weapon blocks go and the stub blocks no unit, shell or sight.
+	for (URTSNavCollisionEnvObstacle* const NavBlock : M_NavBlocks)
+	{
+		if (IsValid(NavBlock))
+		{
+			NavBlock->DestroyComponent();
+		}
+	}
+	M_NavBlocks.Reset();
+	for (UBoxComponent* const Block : M_WeaponBlocks)
+	{
+		if (IsValid(Block))
+		{
+			Block->DestroyComponent();
+		}
+	}
+	M_WeaponBlocks.Reset();
+	bM_HasTakenOverWeaponCollision = false;
+	if (not GetIsValidWallMesh() || not GetIsValidHoleDamage())
+	{
+		return;
+	}
+	M_WallMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	const FWallHoleField& Field = M_HoleDamage->GetField();
+	if (not M_HoleDamage->GetIsFieldMode() || not Field.GetIsInitialised())
+	{
+		// Killed before its field was laid out: there is no stub to cut, so the wall goes from view.
+		M_WallMesh->SetVisibility(false, false);
+		return;
+	}
+	// One breach over the whole run, wider than the wall by the jagged band on each side: all of it falls to the stub.
+	FWallTankCrossing Crumble;
+	Crumble.LastTravel = TravelDirection;
+	FWallHoleFieldBreach& Breach = Crumble.Breach;
+	Breach.UMin = -Settings.EdgeBand;
+	Breach.UMax = Field.GetPathLength() + Settings.EdgeBand;
+	Breach.GroundZ = Field.GetZMin();
+	Breach.HullHeight = Field.GetZMax() - Field.GetZMin();
+	Breach.TopCollapse = 1.f;
+	Breach.VSlope = Settings.VSlope;
+	Breach.EdgeBand = Settings.EdgeBand;
+	Breach.StubHeight = Settings.StubHeight;
+	constexpr bool bKeepDebrisOutOfHull = false;
+	ApplyBreachStep(Crumble, Settings.PushDebrisSpeedScale, bKeepDebrisOutOfHull);
+	// The wall is dead already: the health this step would take has nowhere to go.
+	M_PendingBreachDamage = 0.f;
+	PlayCrumbleEffects(Breach);
+	if (Settings.bSpawnRubbleDecal)
+	{
+		const int32 DecalCount = FMath::Max(1, FMath::RoundToInt32(GetWorldPathLength() / CrumbleDecalSpacing));
+		for (int32 DecalIndex = 0; DecalIndex < DecalCount; ++DecalIndex)
+		{
+			FWallHoleFieldBreach DecalSpot = Breach;
+			DecalSpot.UMin = DecalSpot.UMax = (DecalIndex + 0.5f) * Field.GetPathLength() / DecalCount;
+			URTSBlueprintFunctionLibrary::RTSSpawnDecal(this, ERTS_DecalType::StoneDestroyed,
+			                                            GetBreachWorldPoint(DecalSpot, 0.f), RubbleDecalSize, 0.f,
+			                                            RubbleDecalOffset);
+		}
+	}
+	constexpr bool bSpreadAlongWholeBreach = true;
+	SpawnRubble(Crumble, bSpreadAlongWholeBreach);
+	if (Settings.bHideAttachmentsOverBreach)
+	{
+		DropAttachmentsOverBreach(Crumble);
+	}
+	UE_LOG(LogWallTankBreach, Display, TEXT("RTS_WALL_BREACH crumbled in place %s removed share=%.2f travel=%s"),
+	       *GetNameSafe(GetOwner()), M_HoleDamage->GetRemovedFaceShare(), *TravelDirection.ToCompactString());
+}
+
+void UWallTankBreachComponent::PlayCrumbleEffects(const FWallHoleFieldBreach& Breach) const
+{
+	using namespace WallTankBreachConstants;
+	// Fog of war hides enemy walls; their dust and noise would give them away.
+	if (GetOwner()->IsHidden())
+	{
+		return;
+	}
+	const float PathLength = M_HoleDamage->GetField().GetPathLength();
+	FWallHoleFieldBreach Spot = Breach;
+	if (IsValid(Settings.DustSystem))
+	{
+		const int32 DustCount = FMath::Clamp(FMath::CeilToInt32(GetWorldPathLength() / CrumbleDustSpacing), 1,
+		                                     MaxCrumbleDustPoints);
+		for (int32 DustIndex = 0; DustIndex < DustCount; ++DustIndex)
+		{
+			Spot.UMin = Spot.UMax = (DustIndex + 0.5f) * PathLength / DustCount;
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				GetWorld(), Settings.DustSystem, GetBreachWorldPoint(Spot, Breach.HullHeight * FallDustHeightShare),
+				FRotator::ZeroRotator, FVector(Settings.DustScale), true, true, ENCPoolMethod::AutoRelease);
+		}
+	}
+	if (IsValid(Settings.BreachSound))
+	{
+		Spot.UMin = Spot.UMax = PathLength * 0.5f;
+		UGameplayStatics::PlaySoundAtLocation(this, Settings.BreachSound, GetBreachWorldPoint(Spot, 0.f),
+		                                      FRotator::ZeroRotator, 1.f, 1.f, 0.f, Settings.BreachAttenuation,
+		                                      Settings.BreachConcurrency);
+	}
+}
+
+FVector UWallTankBreachComponent::GetDeathTravelDirection() const
+{
+	for (const FWallTankCrossing& Crossing : M_Crossings)
+	{
+		if (Crossing.Tank.IsValid() && not Crossing.LastTravel.IsNearlyZero())
+		{
+			return Crossing.LastTravel;
+		}
+	}
+	if (not GetIsValidHoleDamage())
+	{
+		return FVector::ZeroVector;
+	}
+	const FVector ShotDirection = M_HoleDamage->GetLastShotDirection();
+	return FVector(ShotDirection.X, ShotDirection.Y, 0.0).GetSafeNormal();
+}
+
+float UWallTankBreachComponent::GetWorldPathLength() const
+{
+	if (not GetIsValidWallMesh() || not GetIsValidHoleDamage())
+	{
+		return 0.f;
+	}
+	const FWallHoleField& Field = M_HoleDamage->GetField();
+	const FTransform MeshTransform = M_WallMesh->GetComponentTransform();
+	float WorldLength = 0.f;
+	for (int32 SegmentIndex = 0; SegmentIndex < Field.GetSegmentCount(); ++SegmentIndex)
+	{
+		FVector2D Start;
+		FVector2D End;
+		float UStart = 0.f;
+		float UEnd = 0.f;
+		Field.GetSegment(SegmentIndex, Start, End, UStart, UEnd);
+		WorldLength += static_cast<float>(FVector::Dist(MeshTransform.TransformPosition(FVector(Start, 0.0)),
+		                                                MeshTransform.TransformPosition(FVector(End, 0.0))));
+	}
+	return WorldLength;
 }
 
 void UWallTankBreachComponent::CollectKitObstacleBoxes()
@@ -1248,7 +1411,7 @@ void UWallTankBreachComponent::PlayBreachEffects(const FVector& WorldLocation, c
 	}
 }
 
-void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing)
+void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing, const bool bSpreadAlongWholeBreach)
 {
 	using namespace WallTankBreachConstants;
 	const TArray<TObjectPtr<UStaticMesh>>& Meshes = M_HoleDamage->GetDebrisMeshes();
@@ -1265,9 +1428,14 @@ void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing)
 	const FVector2f Lane = M_TankLanes.IsValidIndex(Crossing.LaneIndex)
 		                       ? M_TankLanes[Crossing.LaneIndex]
 		                       : FVector2f(Breach.UMin, Breach.UMax);
-	const float RubbleScale = FMath::Clamp((Breach.UMax - Breach.UMin) / FMath::Max(Lane.Y - Lane.X, 1.f), 1.f,
-	                                       MaxRubbleScale);
+	// A whole wall crumbling on death: as much rubble as its length holds, up to the same cap.
+	const float RubbleScale = bSpreadAlongWholeBreach
+		                          ? FMath::Clamp(GetWorldPathLength() / CrumbleRubbleReferenceLength, 1.f, MaxRubbleScale)
+		                          : FMath::Clamp((Breach.UMax - Breach.UMin) / FMath::Max(Lane.Y - Lane.X, 1.f), 1.f,
+		                                         MaxRubbleScale);
 	const int32 RubbleCount = FMath::RoundToInt32(Settings.RubblePieces * RubbleScale);
+	// Most of the wall falls the way it was pushed (tank travel or shot); with neither known, to both sides alike.
+	const float TravelSideShare = Crossing.LastTravel.IsNearlyZero() ? UndirectedRubbleSideShare : RubbleTravelSideShare;
 	for (int32 PieceIndex = 0; PieceIndex < RubbleCount; ++PieceIndex)
 	{
 		UStaticMesh* const Mesh = Meshes[FMath::RandRange(0, Meshes.Num() - 1)];
@@ -1275,20 +1443,24 @@ void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing)
 		{
 			continue;
 		}
-		// Outer quarter of the gap and beyond on either side: the tank's track stays clear.
+		// Outer quarter of the gap and beyond on either side: the tank's track stays clear. A crumbled wall lies along
+		// its whole run.
 		const float EdgeReach = (Breach.UMax - Breach.UMin) * RubbleGapEdgeShare;
 		const float AlongEdge = FMath::FRandRange(-Spill, EdgeReach);
-		const float U = FMath::Clamp(FMath::RandBool() ? Breach.UMin + AlongEdge : Breach.UMax - AlongEdge, 0.f,
-		                             Field.GetPathLength());
+		const float UOnRun = bSpreadAlongWholeBreach
+			                     ? FMath::FRandRange(0.f, Field.GetPathLength())
+			                     : (FMath::RandBool() ? Breach.UMin + AlongEdge : Breach.UMax - AlongEdge);
+		const float U = FMath::Clamp(UOnRun, 0.f, Field.GetPathLength());
 		FVector FrontNormal;
 		const FVector OnWall = MeshTransform.TransformPosition(Field.GetMeshPoint(U, Breach.GroundZ, 0.f, FrontNormal));
 		const FVector WorldNormal = MeshTransform.TransformVectorNoScale(FrontNormal).GetSafeNormal();
-		// Most of the wall falls the way the tank pushed it.
 		const float TravelSide = FVector::DotProduct(WorldNormal, Crossing.LastTravel) >= 0.0 ? 1.f : -1.f;
-		const float Side = FMath::FRand() < RubbleTravelSideShare ? TravelSide : -TravelSide;
+		const float Side = FMath::FRand() < TravelSideShare ? TravelSide : -TravelSide;
 		FVector Location = OnWall + WorldNormal * Side * FMath::FRandRange(RubbleMinDistance, RubbleMaxDistance);
 		const FVector MeshSize = Mesh->GetBoundingBox().GetSize();
-		const float Scale = FMath::FRandRange(RubbleMinSize, RubbleMaxSize) / FMath::Max(MeshSize.GetMax(), 1.0);
+		const float SizeScale = FMath::FRandRange(RubbleMinSize, RubbleMaxSize) / FMath::Max(MeshSize.GetMax(), 1.0);
+		const float Scale = Settings.RubbleMaxMeshScale > 0.f ? FMath::Min(SizeScale, Settings.RubbleMaxMeshScale)
+		                                                      : SizeScale;
 		Location.Z = WallDamageShared::GetGroundHeightBelow(*GetOwner(), Location + FVector::UpVector * RubbleMaxSize)
 			- MeshSize.Z * Scale * RubbleSinkShare;
 		UInstancedStaticMeshComponent* const Instances = GetOrCreateRubbleInstances(Mesh);

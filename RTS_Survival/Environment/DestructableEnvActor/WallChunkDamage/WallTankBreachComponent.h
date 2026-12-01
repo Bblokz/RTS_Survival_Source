@@ -52,6 +52,13 @@ struct FWallTankBreachSettings
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
 	bool bKillWhenTopFalls = false;
 
+	// Concrete fences: when the wall dies (shells, or a breach that took nearly all of it) it neither sinks nor vanishes.
+	// Everything still standing breaks down to the jagged stub as one fallen breach along the whole run, its debris
+	// flies, rubble stays on both sides and the remnant keeps no collision or nav. The death graph must not move or hide
+	// the mesh.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
+	bool bCrumbleInPlaceOnDeath = false;
+
 	// Wall broken beyond the hull on each side, cm.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
 	float SideMargin = 25.f;
@@ -129,6 +136,11 @@ struct FWallTankBreachSettings
 	// Broken pieces of the wall left lying on both sides of a fallen breach (the wall's own debris meshes).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach", meta=(ClampMin="0", ClampMax="40"))
 	int32 RubblePieces = 22;
+
+	// Rubble pieces are never scaled past this multiple of their debris mesh (0: no cap). Thin walls' small chips would
+	// otherwise come out thicker than the wall they broke from.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach", meta=(ClampMin="0.0"))
+	float RubbleMaxMeshScale = 0.f;
 
 	// Flags, banner poles and other meshes on the fallen part of the wall topple and fall to the ground with it.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
@@ -311,7 +323,21 @@ private:
 	void OnTopStartsFalling(const FWallTankCrossing& Crossing);
 	void OnTopFallen(const FWallTankCrossing& Crossing);
 	void PlayBreachEffects(const FVector& WorldLocation, float DustScale) const;
-	void SpawnRubble(const FWallTankCrossing& Crossing);
+	/**
+	 * @brief Leaves broken pieces of the wall on the ground beside a fallen breach.
+	 * @param Crossing The crossing whose breach has fallen (its lane and travel decide the count and the side).
+	 * @param bSpreadAlongWholeBreach A wall crumbling on death: pieces lie along the whole run, not at the gap edges
+	 * (a tank's track), and their count follows the run's length.
+	 */
+	void SpawnRubble(const FWallTankCrossing& Crossing, bool bSpreadAlongWholeBreach = false);
+	// bCrumbleInPlaceOnDeath: the whole wall comes down to its stub where it stands (no sink, no vanishing).
+	void OnWallDied_CrumbleInPlace(const FVector& TravelDirection);
+	// Dust along the fallen run and one collapse sound (PlayBreachEffects would play the sound per dust point).
+	void PlayCrumbleEffects(const FWallHoleFieldBreach& Breach) const;
+	/** @return Travel of a tank still pushing through, else the last shot's direction; zero when neither is known. */
+	FVector GetDeathTravelDirection() const;
+	/** @return World length of the wall's centre line (scaled walls too), cm. */
+	float GetWorldPathLength() const;
 	void ApplyPendingBreachDamage();
 	/**
 	 * @brief Everything standing on the fallen stretch (flags, poles) tips over along the tank's travel and drops.
