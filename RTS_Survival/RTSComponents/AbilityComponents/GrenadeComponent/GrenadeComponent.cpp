@@ -902,8 +902,8 @@ void UGrenadeComponent::ExecuteThrowGrenade_MoveOrThrow(const FVector& TargetLoc
 	}
 
 	CacheThrowSequenceLocations(TargetLocation);
-	const float DistanceToTarget = FVector::Dist(M_SquadController->GetActorLocation(), TargetLocation);
-	if (DistanceToTarget > M_Settings.ThrowRange)
+	FVector ThrowLocation;
+	if (GetMustMoveToThrow(TargetLocation, ThrowLocation))
 	{
 		M_AbilityState = EGrenadeAbilityState::MovingToThrowPosition;
 		M_ThrowSequenceState.bM_IsWaitingForArrival = true;
@@ -913,6 +913,21 @@ void UGrenadeComponent::ExecuteThrowGrenade_MoveOrThrow(const FVector& TargetLoc
 	}
 
 	StartThrowSequence();
+}
+
+bool UGrenadeComponent::GetMustMoveToThrow(const FVector& TargetLocation, FVector& OutThrowLocation) const
+{
+	if (not GetIsValidSquadController())
+	{
+		return false;
+	}
+	const float DistanceToTarget = FVector::Dist(M_SquadController->GetActorLocation(), TargetLocation);
+	if (DistanceToTarget <= M_Settings.ThrowRange)
+	{
+		return false;
+	}
+	OutThrowLocation = CalculateThrowMoveLocation(TargetLocation);
+	return true;
 }
 
 FVector UGrenadeComponent::CalculateThrowMoveLocation(const FVector& TargetLocation) const

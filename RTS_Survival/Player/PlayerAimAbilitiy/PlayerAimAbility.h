@@ -6,10 +6,12 @@
 #include "PlayerAimAbilityTypes/PlayerAimAbilityTypes.h"
 #include "RTS_Survival/GameUI/ActionUI/ActionUIManager/ActionUIManager.h"
 #include "RTS_Survival/MasterObjects/ActorObjectsMaster.h"
+#include "GrenadeThrowPreview/GrenadeThrowPreview.h"
 #include "PlayerAimAbility.generated.h"
 
 enum class EGrenadeAbilityType : uint8;
 enum class EAbilityID : uint8;
+class ASquadController;
 class UGlobalAbility;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
@@ -71,9 +73,20 @@ public:
 
 	[[nodiscard]] bool IsPlayerAimActive() const { return bM_IsPlayerAimActive; }
 
+	/**
+	 * @brief While a grenade is aimed, shows for every selected squad that is out of range the path it would run
+	 * and its throwers on the spots they would throw from; squads in range show nothing extra.
+	 * @param CursorLocation Hovered landing spot.
+	 * @param SelectedSquads The selection a click would order to throw.
+	 */
+	void UpdateGrenadeThrowPreview(const FVector& CursorLocation, const TArray<ASquadController*>& SelectedSquads);
+
+	const FGrenadeThrowPreview& GetGrenadeThrowPreview() const { return M_GrenadeThrowPreview; }
+
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(BlueprintReadOnly)
 	TObjectPtr<UStaticMeshComponent> AimMeshComponent;
@@ -158,4 +171,25 @@ private:
 	void PlaceArea(const FVector& LineStart, const FVector& LineEnd, const float Yaw);
 	void ApplyAreaParameters(const float StripLength, const float PlaneLength, const float PlaneWidth) const;
 	void UpdateDropPointMarkers(const FVector& LineStart, const FVector& LineEnd);
+
+	// Remembers which grenade is aimed and what the preview on screen was planned from, so it only replans on change.
+	struct FGrenadeThrowPreviewState
+	{
+		bool bIsGrenadeAimActive = false;
+		EGrenadeAbilityType GrenadeType = static_cast<EGrenadeAbilityType>(0);
+		bool bHasPlan = false;
+		FVector PlannedCursorLocation = FVector::ZeroVector;
+		double PlannedAtWorldSeconds = 0.0;
+		uint32 SelectionHash = 0;
+	};
+
+	FGrenadeThrowPreviewState M_GrenadeThrowPreviewState;
+
+	UPROPERTY(Transient)
+	FGrenadeThrowPreview M_GrenadeThrowPreview;
+
+	void StartGrenadeThrowPreview(const EGrenadeAbilityType GrenadeType);
+	void StopGrenadeThrowPreview();
+	bool GetShouldReplanGrenadeThrowPreview(const FVector& CursorLocation, uint32 SelectionHash,
+	                                        double WorldSeconds) const;
 };

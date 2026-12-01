@@ -101,6 +101,12 @@ private:
 	void StartBuildTimer(float BuildTime, float Interval, const float StartHpMlt);
 	void OnBuildInterval();
 	void OnBuildingComplete();
+	/** Swaps the construction material for the mesh's own material; waits for OnLoadedWallMesh if the mesh is still loading. */
+	void ApplyFinishedWallMaterial();
+
+	// The build timer and the async wall mesh load finish in either order; this tells the mesh load whether to
+	// apply the construction material or keep the finished wall material.
+	bool bM_IsBuildComplete = false;
 
 	void CreateProgressBar(const float TotalTime, const float StartPercentage);
 	void DestroyProgressBar();

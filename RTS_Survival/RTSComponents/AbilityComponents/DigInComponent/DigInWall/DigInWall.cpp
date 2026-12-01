@@ -4,6 +4,9 @@
 #include "DigInWall.h"
 
 #include "Engine/AssetManager.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "TimerManager.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInComponent.h"
@@ -202,6 +205,12 @@ void ADigInWall::OnLoadedWallMesh(UStaticMesh* LoadedMesh)
 	WallMeshComponent->SetStaticMesh(LoadedMesh);
 	M_ChosenMesh = LoadedMesh;
 	M_WallMaterial = WallMeshComponent->GetMaterial(0);
+	if (bM_IsBuildComplete)
+	{
+		// The build timer finished before the async mesh load (common at game start when the streaming queue is
+		// busy); keep the mesh's own wall material instead of the construction material.
+		return;
+	}
 	WallMeshComponent->SetMaterial(0, ConstructionMaterial);
 }
 
@@ -273,15 +282,27 @@ void ADigInWall::OnBuildInterval()
 
 void ADigInWall::OnBuildingComplete()
 {
-	if (EnsureWallMaterialIsValid() && GetIsValidWallMeshComponent())
-	{
-		WallMeshComponent->SetMaterial(0, M_WallMaterial);
-	}
+	bM_IsBuildComplete = true;
+	ApplyFinishedWallMaterial();
 	if (EnsureIsValidDigInOwner())
 	{
 		M_OwningDigInComponent->OnWallCompletedBuilding(this);
 	}
 	DestroyProgressBar();
+}
+
+void ADigInWall::ApplyFinishedWallMaterial()
+{
+	if (not IsValid(M_ChosenMesh))
+	{
+		// The mesh is still loading; OnLoadedWallMesh keeps the mesh's own material as the build is complete.
+		return;
+	}
+	if (not EnsureWallMaterialIsValid() || not GetIsValidWallMeshComponent())
+	{
+		return;
+	}
+	WallMeshComponent->SetMaterial(0, M_WallMaterial);
 }
 
 void ADigInWall::CreateProgressBar(const float TotalTime, const float StartPercentage)
