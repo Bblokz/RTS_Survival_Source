@@ -32,6 +32,7 @@ damage changes do not move the count. The helper and shot counts live in
 | FuelStorage2 / SuppliesStorage | FuelStorage2, Supplies | Basic | 5 | 910 |
 | Warehouse | (industrial set) | Basic | 5 | 910 |
 | CoolingTowers | CoolingTowers (+ _Soviet, _Concrete) | Basic | 6 | 1110 |
+| AirControlTower (industrial set, vision 2.5 x T2) | AirControlTower | Basic | 6 | 1110 |
 | AquirfierVertical | (industrial set) | Reinforced | 8 | 970 |
 | Aquirfier | (industrial set) | Reinforced | 10 | 1230 |
 | ResearchCenter | ResearchCenter, AdminBunker | Reinforced | 8 | 970 |

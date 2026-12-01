@@ -156,10 +156,10 @@ alarm).
 ### Phase 0: Arrival (0:00-1:30)
 
 1. Location intro "BERLIN" (`UMissionLocationIntroSession`).
-2. Advisor: `Berlin_Briefing_Crater` (32.7 s).
+2. Advisor: `Berlin_Briefing_Crater` (35.2 s since 2026-12-01; the tour waits 37 s).
 3. Camera shot on the Zoo tower under its vision bubble (cinematic take-over, sequence still to be made), with
-   `Berlin_Cinematic_Leitturm` (12.5 s).
-4. Advisor: `Berlin_Briefing_StayQuiet` (16.2 s).
+   `Berlin_Cinematic_Leitturm` (16.9 s since the 2026-12-01 retake).
+4. Advisor: `Berlin_Briefing_StayQuiet` (16.1 s since the 2026-12-01 retake).
 5. **MAJOR 1: "Set up in the Friedrichshain ruins."** Deploy the HQ. Completes on deployment (**(open)** also a first
    refinery on the start crater).
 

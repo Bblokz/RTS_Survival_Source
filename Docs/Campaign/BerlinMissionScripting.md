@@ -309,7 +309,7 @@ them at start.
 ### 7.3 The stages
 
 - **Arrival:**
-  - Flow: location intro → crater line → wait 33 s → Zoo tower camera tour (two shots, the Leitturm line as its
+  - Flow: location intro → crater line → wait `CraterLineSeconds` (37 s since 2026-12-01: the re-recorded 35.2 s line + 1.5 s, rounded up; a takeover stops a playing portrait, so the wait must cover the whole line; reset with `Source/Tools/BerlinMap/mission/set_crater_line.py`) → Zoo tower camera tour (two shots, 7 s + 11 s since 2026-12-01 so the 16.9 s Leitturm retake fits; the Leitturm line as its
     `StartSound`) → stay-quiet line.
   - The tour lifts the fog 45 m around both shots (`RevealRadius` 4500), so the tower and the radio bunker show. The
     announcer's words run in the subtitle strip at the top (2026-11-24). Skippable (hold Space; prompt visible since
@@ -582,7 +582,28 @@ The B2 "Kuppelwerk" layout is on `Ger_Berlin`. The buildings are the existing So
   to the forecourt. Trained tanks appear there, not out of the gate.
 - **Navigation** (rebuilt with the buildings): all exits reach the forecourt for infantry; both barracks exits and the
   factory exit for all tank sizes.
-- **Not placed:** the CSD banner on the pediment, because no asset exists.
+- **Director of Shield banners (placed 2026-12-01, owner picks: layout F "Grosses Ensemble", cloth 1 "Parade"):**
+  10 `RT_Banner_*` static mesh actors with 20 `RT_BannerBracket_*` iron arms attached, in folder `Mission/ReichstagBase`.
+  They are separate from `BP_ReichstagRuin_B2`. No collision, `can_ever_affect_navigation` off, decals off.
+  - The layout: 1 Drape on the pediment over DEM DEUTSCHEN VOLKE (hem at 10.8 m) and 4 Portico banners in the outer bays
+    (hems at 8.1 / 9.0 m; the 8 m gate stays clear).
+  - 2 Block banners on each front corner tower: Tower_Mid at +/-3.4 m, Tower_Low on its outer window columns at
+    +/-4.2 m and scale 0.78 under a broken top, with hems 1.7 m above the z 0 pad.
+  - 1 Turret banner on Tower_Mid's back-right corner turret, turned 45 degrees to the camera. That is where the
+    approved concept picture has it; the README's Tower_Tall turret is hidden behind Tower_Mid from the owner's camera.
+  - Assets are in `Environment/Berlin/ReichstagRuin/Banners`: `SM_ShieldBanner_{Drape,Portico,Block,Turret,Bracket}`,
+    and `M_ShieldBanner` (masked, two-sided, BC/N/ORM).
+    `M_NotMovingBanner` was not reused: it is opaque, one-sided, and has a Diff texture only.
+  - The variant MIs use `Tint` 2.3/2.1/2.0, because the facade is in shade and the plain albedo read near black.
+    `MI_ShieldBanner_Iron` is a child of `M_BG_BronzePatina`.
+  - Fit at vertex level in Blender against the kit Assembly (`Source/Tools/ReichstagRuin/banner_fit_blender.py`):
+    no cloth/kit triangle intersections, cloth at least 6 cm from the masonry, and bracket plates flush with the wall.
+  - Placed by `ue_reichstag_banners_place.py` from `Saved/BerlinReichstagBanners/fit/fit_v5.json`, through the ruin
+    actor's transform. Saved and checked headless with `ue_reichstag_banners_commandlet.py` (`--verify`).
+  - Portico paths through the gate are unchanged after the navmesh rebuild: 33 m and straight on Character, Light,
+    Medium and Heavy.
+  - Owner-angle camera: `banner_owner_camera_pnp.py`. Shots are in `Saved/BerlinReichstagBanners/shots`; the map
+    backup is in `Saved/BerlinReichstagBanners/backup`.
 - **Not built yet:** what the base trains and how fast (flow 4.6), the patrol refill from it, and the Shield waves.
   "Raid the Reichstag" now has its target.
 - **Tools:** `Source/Tools/BerlinMap/mission/berlin_reichstag_base.py` (`place()`, `set_factory_exit()`,
@@ -723,7 +744,9 @@ Owner ask:
   no panel. Not shown when the point was already held (no tour) or is captured during the tour (completing cancels
   the tour without the finished event). The title is "Improved T-26" because the Soviet variant shares the plain
   T-26 subtype (`Tank_T26`): the default title and the archive key would be the plain T-26's. Year empty (`????`);
-  picture = the plain T-26 portrait `T_Rus_LightTank_T26` as a placeholder (no side plates). Built by
+  picture = its own portrait `UnitIcons/Rus/T_Rus_LightTank_T26_Soviet` (2026-12-01: unit portrait tool, list
+  `rus_t26_soviet.txt`, pick `FrontRight_shot3_t2` in `rus_t26_soviet_picks.txt`, UI settings copied from the plain
+  T-26 portrait). Built by
   `build_supply_point_stage.py <port> --t26-intel-only`; the row is in `layout_eventgraphs.py`.
 
 ### 11.2 The Advisor's line: `Berlin_Cinematic_SupplyPoint` (28.3 s)
@@ -1115,6 +1138,21 @@ data asset; test and fix the pathfinding (waves got stuck: a map problem, not a 
 - `DA_Berlin_AirPatrols` starting values (mine, for the owner to tune): first flight 90 s, every 240 s;
   NewToRTS 2 PTRS + 2 BT-7; Normal 2 PTRS + 1 hazmat bazooka + 2 BT-7 + 1 T-34/76; Hard 2 PTRS + 2 hazmat + 1 BT-7 +
   2 T-34/76; Brutal 3 PTRS + 2 hazmat + 2 T-34/76 + 1 T-34/85. No announcer warning (`bWarnPlayer` off).
+- **Flight route (2026-12-01, owner: "the planes must not go over the German start base").** Enemy aircraft normally
+  spawn and leave on a random point of the enemy's aircraft edge: the map edge beyond the enemy controller, +/- half the
+  map along it. Ger_Berlin's `RTS_BP_EnemyController` stands at (16042, 44144), next to the player start, so that edge
+  lies behind the German HQ (13542, 44444) and the old flights could pass within 1 m of it.
+  `DA_Berlin_AirPatrols` now has `bUseFixedApproach` on with `ApproachFromYaw` 180: each plane comes in from the west
+  map edge on a straight line to its own pad and leaves back along it.
+  - Legs: about 310-355 m long, at y 13059-22278. The least distance from the HQ to any leg is 410 m
+    (`Source/Tools/BerlinMap/mission/set_air_patrol_approach.py`, run through `berlin_editor_server`; it prints the
+    check and saves only the asset).
+  - The turn after take-off swung at most 23 m past the landing point in `-EnemyAirDropValidate`.
+  - To change the bearing, edit `ApproachFromYaw` in the asset. Selecting `AirPatrol_South` draws the approach lines.
+  - Generic code: `FEnemyAirDropDeliverySettings::bUseFixedApproach`/`ApproachFromYaw` (cargo planes only) and
+    `UGA_AircraftDrop::SetFixedApproachFromYaw` (edge point from `GetStraightFlightSpawnLocation`, the plane spawns
+    facing its pad, and the retreat point equals the entry point).
+  - Not changed: the Berlin enemy controller's position still sets the edge for any other enemy aircraft ability.
 
 ### 17.5 Path fixes
 
@@ -1224,3 +1262,38 @@ To test: the alarm cinematic framing and the Mosin line over it; the siren loudn
 leaving the pads; wave pressure per difficulty (10-13 units every 2 min is a lot); runners from your base reaching the
 alarm; patrol points of `AirPatrol_South` (drag the diamonds). Press Play only after the editor's navmesh build has
 finished. The Development DLL (built 16:33) has all of this; rebuild DebugGame before using it.
+
+## 18. Boulevard Sturmovik sorties after the alarm (2026-12-01)
+
+Owner request: after the Reichstag alarm the Soviets now and then send Il-2 Sturmoviks from the boulevard airstrip at
+the player's units or HQ (coin flip). They take off on the runway (no VTOL), climb over the Brandenburg Gate, strafe
+once, hunt player units they see, and leave over the map edge when the sortie time is up. No other mission logic.
+
+- **Runway take-off (generic):** `AAircraftMaster::StartRunwayTakeOff(FAircraftRunwayTakeOffRoute)`
+  (`Units/Aircraft/AircraftRunway/`). Kinematic: ground roll with constant acceleration to the lift-off speed
+  (`LiftOffSpeedFraction` of cruise speed) exactly at the lift-off point, then a Hermite climb curve through the
+  climb-out points that leaves the runway level and arrives level at the last point. Weapons stay off (Landed state)
+  until the end; then the aircraft is Airborne at that height, runs any order queued meanwhile and fires
+  `OnRunwayTakeOffCompleted`. Unit test `RTS.Aircraft.RunwayTakeOff`.
+- **Placed airstrip:** `AEnemyRunwaySortieBase` (`Enemy/AirSortie/`), an enemy placement actor. The actor stands on the
+  roll start; `LiftOffPoint`, `ClimbOutPoints` and optional `ExitPoints` are diamonds. `bStartOnBeginPlay` off:
+  `UMission_BerlinStayUndetected` calls `StartAllRunwaySorties` at the alarm (`bStartRunwaySortiesOnAlarm`).
+- **Balance:** `UEnemyRunwaySortieData` asset `DA_Berlin_SturmovikSorties` (Maps/GerMissions/Berlin/DataAssets):
+  `FirstSortieDelaySeconds` (after the alarm, all difficulties), per difficulty `AircraftCount`,
+  `SecondsBetweenSorties` (from the end of a sortie: last aircraft shot down or off the map) and
+  `SortieDurationSeconds` (per aircraft, from its climb-out to the break-off: transit, strafe and hunting; the Berlin
+  targets are up to 800 m away, ~30 s for an Il-2 at 25 m/s), `TakeOffSpacingSeconds`, `TargetPlayerHQChance`
+  (0.5). The aircraft class and strafe tuning are copied from `StrafeTemplateAbility` (GA_2xIl2Strafing), with
+  `bRepeatRunsOverTarget` forced off (one run, then free hunting).
+- **Voice:** one random `TakeOffPilotLines` line (portrait `SovietSturmovikPilot`) per sortie, queued with one random
+  `AnnouncerResponseLines` line (GermanAnnouncer). Lines and portrait are made by separate sessions.
+- Berlin points (placed by `Source/Tools/BerlinMap/mission/place_sturmovik_sorties.py`, actor `BLV_SturmovikSorties`):
+  roll start (-2210, -30170, -10), lift-off (-2360, -14740, -60), over the Gate at (-2423, -8263, 2145) = highest
+  obstacle in the 15 m flight band (945, the Gate's west wing) + 12 m, level-off at (-2510, 737, 2745): about the
+  strafe cruise height (26 m), as at 45 m the aircraft circled over the units after their first run. Il-2 pivot sits
+  88.9 cm above its wheels (`TakeOffTuning.GroundPivotHeight`); lift-off at 0.8 of cruise speed = ~15 s roll.
+- PIE check: `Source/Tools/BerlinMap/mission/pie_sturmovik_sortie_check.py` (throwaway -nullrhi editor, never saves;
+  `STURMPROBE_MODE=airspawn` = control Il-2 spawned in the air). 2026-12-01: roll 15 s, over the Gate at ~18 m,
+  level at ~27 m after ~21 s, strafe dive to 12-15 m over the target with gun impacts, break-off after 75 s, exit and
+  next sortie scheduled. Open: no free-hunting dives after the first run were seen headless (the air-spawned control
+  did not attack at all either), so the hunt needs a check in a real play test.

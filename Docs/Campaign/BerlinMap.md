@@ -465,3 +465,59 @@ remap them.
   - `leitturm_relay_mission_bps.py`: the stage wiring, see `BerlinMissionScripting.md` section 16.
 
 **Rerun warning:** `berlin_map_build.step_custom_poi()` would put the old bunker mesh back on `POI_*`.
+
+## Soviet air patrol field (2026-12-01)
+
+Owner's request: clear the instanced rubble round the Soviet landing plates (`AIRPAD_Pad_1..4`, `AirPatrol_South`),
+give them more space, and make the area read as an organised base, not plates in the rubble. Several QA rounds.
+Tools: `Source/Tools/BerlinMap/airfield/`. Run the steps in the throwaway Berlin editor (`berlin_editor_server.py`)
+with `python run_airfield.py <step>`; the round-3 to round-5 steps run as `run_airfield.py r3 <step>`. Backup:
+`Saved/BerlinAirfield/backup/Ger_Berlin_2026-12-01_preairfield.umap`.
+
+- **Layout.** Pads 4, 3 and 2 already stood close to one line, and pad 1 stood 35 m off it. All four now sit on one
+  row: heading 115.33 deg, 34 m apart, the same offset, every slab turned to the row (`step_layout`, `PAD_ALONG`). The
+  ground under each slab is levelled, the slab tops sit 8 cm over the traced ground, and the slabs no longer receive
+  decals.
+  - The Berlin landscape draws a few cm above its collision. A slab only 2 cm over the trace was hidden; that is why
+    pad 3 looked half buried before.
+  - `AirPatrol_South` landing points are rebuilt from the pads. Point 2 had been 13.5 m off pad 2.
+- **Cleared ground:** one strip along the row plus a supply yard past pad 1 (`field_shape`, `STRIP_*`, `DUMP_*`).
+  - **Removed:** rubble and DBK prop HISM instances, FOOT skirts not under a standing ruin, loose decals out to 10 m,
+    furniture and detail props, and the cover heaps on the strip and yard edges with their NAVFIX blockers. Every
+    removal is recorded in `Saved/BerlinAirfield/removed_r*.json`. Ruins stay.
+  - **Paint:** the strip and yard are painted with the `BerlinCobble` layer, with a ragged 3.5 m feather.
+- **Edge:** rubble berms (`DBK` rubble HISMs) 1.8-3.2 m outside the cleared shape, with locations in `berms.json`.
+  A wire fence (`BP_Airport_Dest_FenceWire`) runs along the north-east side only, wherever 15 m or more stays 3 m clear
+  of ruins, plinths and heaps, with an exit between pads 3 and 2.
+  - **Why only one side:** a path check (`airfield_fence_paths.py`) found that the patrol routes from every landing
+    point leave over the south-west edge. A fence there is breached by any vehicle, so the first patrol would have torn
+    it down. The south-west edge is berm only.
+- **Dressing** (`AF_*`):
+  - green lamps at the pad corners
+  - per pad, on its north-east side, off the routes: a flood mast with a red obstruction lamp and a pallet of gasoline
+    drums
+  - between pads: a dashed painted taxi line with paired amber lamps
+  - supply blocks on the north-east side
+  - flags at the row ends and at the north-east exit
+  - the yard: crate stacks, drum blocks, two fuel tanks, pallet stacks, a mast and a flag
+  - **Collision:** the crates, pallets, drums, fuel tanks and masts block and cut the navmesh
+    (`airfield_round3.solidify`), so units path round them. The routes run along the apron, and ghost props would be
+    driven through. Lamps, the painted line and the pads have no collision.
+- **Nav:** from every landing point, infantry and light, medium and heavy tanks reach both patrol points. Patrol point 0
+  lies about 1 m off the medium and heavy navmesh, which predates this work; runtime moves project onto the mesh.
+- **Round 7** (`run_airfield.py r3 edges`, `r3 tidy`, `r7`):
+  - white edge lamps every 5 m along both apron edges, the full length of the row, with no collision
+  - pad 4's mast and drum pallet moved to the open row end
+  - the supply block in the pad 4-3 gap removed (that gap's north-east side is all ruin)
+- **QA rounds:** fixed cameras in `Saved/BerlinAirfield/shots/r0..r7`. A fresh critic judged rounds 2-7 from the
+  pictures only. Grades for "organised base": r0 2, r2 4.5, r3 6, r4 6, r5 8, r6 7.
+  - From r5 on, every critic said the goal is met. Round 6 was the route fix; round 7 is in the session record.
+- **Removed gameplay objects:** pads 1-4 were moved, and about eight cover heaps (`BP_BerlinCoverHeap_*`, infantry
+  cover) were removed with their NAVFIX blockers.
+- **Generators:** `airfield_keepout.py` covers rubble (`add`) and decals (`decal`) in `berlin_dress_gen.py`, and
+  `add_decal`, `add_bp` and `add_ism` in `detail/detail_gen.py`. Random draws are kept, so the rest of their layout does
+  not shift. Not covered: heaps, furniture or ruins placed through `berlin_dress_gen.actor()` or other generators.
+- **Traps:**
+  - The editor server's namespace persists between requests. `globals().get(NAME, default)` constants kept their first
+    value; they are plain constants now.
+  - Instance indices shift on every removal: berm pieces are found by location, never by index.
