@@ -12,6 +12,7 @@ class AActor;
 class ASceneCapture2D;
 class UTextureRenderTarget2D;
 class UWeaponState;
+enum class EAimAbilityType : uint8;
 
 enum class EWespeBarrageClipPhase : uint8
 {
@@ -37,12 +38,25 @@ struct FWespeBarrageClipCamera
 	FString OutputDirectory;
 };
 
+/** Which vehicle the battery is made of; the Brummbar version is picked with -BarrageClipVehicle=Brummbar. */
+struct FBarrageClipBattery
+{
+	const TCHAR* VehicleClassPath = nullptr;
+	EAimAbilityType AbilityType{};
+	// Under Saved/InfoTakeover; the frame folders go inside it.
+	const TCHAR* SavedFolderName = nullptr;
+	// The barrage behaviour's duration plus the flight time of the last shells.
+	double RecordingSeconds = 0.0;
+};
+
 /**
  * @brief Records the frames of the Wespe Barrage clip shown in the Wespe Barrage takeover, started with
  * -WespeBarrageClipCapture (with -game -RenderOffscreen -benchmark -fps=24): a battery of three player Wespes uses the
  * Barrage aim ability on an enemy T-26 and Mosin squad far out, which a player Panzer II spots. Two cameras record every tick: one on the battery
  * (Saved/InfoTakeover/WespeBarrage/Frames) and one on the target area (.../FramesTarget), spliced by
- * make_clip_atlas.py. Optional -AbilityClipAt=X,Y picks the battery spot. Grep WESPE_BARRAGE_CLIP. Quits when done.
+ * make_clip_atlas.py. Optional -AbilityClipAt=X,Y picks the battery spot. -BarrageClipVehicle=Brummbar films three
+ * Brummbars instead (Saved/InfoTakeover/BrummbarBarrage), the Breakthrough version of the takeover. Grep
+ * WESPE_BARRAGE_CLIP. Quits when done.
  */
 UCLASS()
 class RTS_SURVIVAL_API UWespeBarrageClipCaptureSubsystem : public UTickableWorldSubsystem
@@ -66,6 +80,7 @@ private:
 	bool bM_IsSuppressingErrorDialogs = false;
 	FVector M_Spot = FVector::ZeroVector;
 	FVector M_TargetCenter = FVector::ZeroVector;
+	FBarrageClipBattery M_Battery;
 
 	TWeakObjectPtr<ACPPController> M_PlayerController;
 	TArray<TWeakObjectPtr<AActor>> M_Wespes;

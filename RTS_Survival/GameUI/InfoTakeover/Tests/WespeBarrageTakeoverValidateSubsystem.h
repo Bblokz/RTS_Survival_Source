@@ -102,6 +102,8 @@ private:
 	void SetTakeoversEnabled(const bool bEnabled) const;
 	UW_WespeBarrageTakeover* GetActiveWespeBarrageTakeover() const;
 	void DismissDifficultyPicker() const;
+	/** -BarrageTakeoverFaction=Breakthrough|Strike sets the player faction before the node is called. */
+	void ApplyFactionSwitch() const;
 	void Capture(const FString& Label) const;
 	void Fail(const FString& Reason);
 	void Finish();

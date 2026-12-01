@@ -24,6 +24,9 @@ enum class EInfoTakeoverValidatePhase : uint8
 	// Pop-ups on the HUD, then the opened archive, captured; the custom entries are counted.
 	ArchivePopups,
 	ArchiveOpen,
+	// One entry per field manual kind is added and the Game Mechanics list is captured page by page: every archive
+	// picture in the real item widget.
+	ArchiveFieldManuals,
 	Done
 };
 
@@ -33,7 +36,7 @@ enum class EInfoTakeoverValidatePhase : uint8
  * show, queues them all plus a very long and a very short custom one, screenshots the typing stages to
  * Saved/InfoTakeover/, ticks "never show again" on the last unit one and checks the switch: a field manual queued
  * behind it must still open (without the box) while a unit takeover queued after it is dropped. Then checks a locked
- * screen and the archive entries. Grep INFO_TAKEOVER. Restores the player's setting and quits. Not created in shipping.
+ * screen, the archive entries and every field manual's archive picture. Grep INFO_TAKEOVER. Restores the player's setting and quits. Not created in shipping.
  */
 UCLASS()
 class RTS_SURVIVAL_API UInfoTakeoverValidateSubsystem : public UTickableWorldSubsystem
@@ -68,6 +71,12 @@ private:
 	uint64 M_DoneShotFrame = 0;
 	bool bM_HasCapturedArchive = false;
 	bool bM_HasCapturedPopups = false;
+	bool bM_HasAddedFieldManualEntries = false;
+	// Pages of the field manual list captured so far; the current page's scroll and capture steps and when it began.
+	int32 M_FieldManualPagesCaptured = 0;
+	bool bM_HasScrolledToFieldManualPage = false;
+	bool bM_HasCapturedFieldManualPage = false;
+	double M_FieldManualPageSeconds = 0.0;
 
 	// The takeovers expected to open, in order: the unit ones, then the field manual.
 	TArray<FString> M_TakeoverLabels;
@@ -107,6 +116,9 @@ private:
 	void TickArchivePopups();
 	void TickArchiveOpen();
 	void CheckArchiveEntries();
+	void TickArchiveFieldManuals();
+	void AddFieldManualArchiveEntries();
+	void CheckArchivePictures();
 	void DismissDifficultyPicker() const;
 	void Fail(const FString& Reason);
 	void Finish();

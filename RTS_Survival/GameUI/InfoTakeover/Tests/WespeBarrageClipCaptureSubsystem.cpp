@@ -29,9 +29,14 @@ namespace WespeBarrageClipPrivate
 {
 	const TCHAR* const CaptureSwitch = TEXT("WespeBarrageClipCapture");
 	const TCHAR* const SpotSwitch = TEXT("AbilityClipAt=");
+	const TCHAR* const VehicleSwitch = TEXT("BarrageClipVehicle=");
+	const TCHAR* const BrummbarVehicleName = TEXT("Brummbar");
 	const TCHAR* const WespeClassPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Ger_Vehicle_Wespe."
 		"Ger_Vehicle_Wespe_C");
+	const TCHAR* const BrummbarClassPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Brumbar/Ger_Vehicle_Brummbar."
+		"Ger_Vehicle_Brummbar_C");
 	const TCHAR* const T26Tank = TEXT(
 		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Rus_Vehicle_T26.Rus_Vehicle_T26_C");
 	const TCHAR* const MosinSquad = TEXT("/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C");
@@ -66,8 +71,25 @@ namespace WespeBarrageClipPrivate
 	constexpr double UnitSettleSeconds = 4.0;
 	const FVector SpotNavExtent(3000.f, 3000.f, 2000.f);
 	constexpr double MaxUnitWaitSeconds = 60.0;
-	// The barrage behaviour lasts 20 s; shells still in the air land a few seconds later.
-	constexpr double RecordingSeconds = 24.0;
+	// The Wespe's barrage behaviour lasts 20 s, the Brummbar's 15 s; shells still in the air land a few seconds later.
+	constexpr double WespeRecordingSeconds = 24.0;
+	constexpr double BrummbarRecordingSeconds = 19.0;
+
+	FBarrageClipBattery MakeBattery()
+	{
+		FString VehicleName;
+		const bool bIsBrummbar = FParse::Value(FCommandLine::Get(), VehicleSwitch, VehicleName)
+			&& VehicleName.Equals(BrummbarVehicleName, ESearchCase::IgnoreCase);
+		FBarrageClipBattery Battery;
+		// The Brummbar's barrage card is its PanzerIVArtilleryExplosiveShot aim ability (Beh_Aim_BrumbarBarrage).
+		Battery.VehicleClassPath = bIsBrummbar ? BrummbarClassPath : WespeClassPath;
+		Battery.AbilityType = bIsBrummbar
+			                      ? EAimAbilityType::PanzerIVArtilleryExplosiveShot
+			                      : EAimAbilityType::HeArtilleryBarrage;
+		Battery.SavedFolderName = bIsBrummbar ? TEXT("BrummbarBarrage") : TEXT("WespeBarrage");
+		Battery.RecordingSeconds = bIsBrummbar ? BrummbarRecordingSeconds : WespeRecordingSeconds;
+		return Battery;
+	}
 	constexpr float HowitzerMinimalCalibre = 100.f;
 }
 
@@ -84,6 +106,7 @@ bool UWespeBarrageClipCaptureSubsystem::ShouldCreateSubsystem(UObject* Outer) co
 void UWespeBarrageClipCaptureSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	M_Battery = WespeBarrageClipPrivate::MakeBattery();
 	// The enemy AI would otherwise use the targets' abilities; the clip only shows the barrage.
 	GetMutableDefault<UEnemyUnitAbilityAISettings>()->bEnabled = false;
 }
@@ -94,7 +117,7 @@ void UWespeBarrageClipCaptureSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	RTSFunctionLibrary::PushModalDialogSuppression();
 	bM_IsSuppressingErrorDialogs = true;
 	EnterPhase(EWespeBarrageClipPhase::WaitingForGameStart);
-	UE_LOG(LogRTSWespeBarrageClip, Display, TEXT("WESPE_BARRAGE_CLIP started"));
+	UE_LOG(LogRTSWespeBarrageClip, Display, TEXT("WESPE_BARRAGE_CLIP started with %s"), M_Battery.VehicleClassPath);
 }
 
 void UWespeBarrageClipCaptureSubsystem::Deinitialize()
@@ -201,7 +224,7 @@ void UWespeBarrageClipCaptureSubsystem::TickRecording()
 {
 	SaveFrames();
 	TrackShots();
-	if (GetSecondsInPhase() < WespeBarrageClipPrivate::RecordingSeconds)
+	if (GetSecondsInPhase() < M_Battery.RecordingSeconds)
 	{
 		return;
 	}
@@ -236,7 +259,7 @@ bool UWespeBarrageClipCaptureSubsystem::SpawnUnits()
 	for (const FVector& WespeOffset : WespeOffsets)
 	{
 		M_Wespes.Add(FGrenadeTestHelpers::SpawnUnitForPlayer(
-			World, WespeClassPath, FTransform(WespeRotation, M_Spot + WespeOffset), PlayerOwner));
+			World, M_Battery.VehicleClassPath, FTransform(WespeRotation, M_Spot + WespeOffset), PlayerOwner));
 		M_LastHowitzerRounds.Add(INDEX_NONE);
 	}
 	M_Spotter = FGrenadeTestHelpers::SpawnUnitForPlayer(World, SpotterTank,
@@ -289,7 +312,7 @@ bool UWespeBarrageClipCaptureSubsystem::CreateCamera(const FVector& LookAt, cons
 	Capture->SetActorLocationAndRotation(LookAt - Rotation.Vector() * Distance, Rotation);
 	OutCamera.Capture = Capture;
 	OutCamera.RenderTarget = RenderTarget;
-	OutCamera.OutputDirectory = FPaths::ProjectSavedDir() / TEXT("InfoTakeover/WespeBarrage") / FolderName;
+	OutCamera.OutputDirectory = FPaths::ProjectSavedDir() / TEXT("InfoTakeover") / M_Battery.SavedFolderName / FolderName;
 	return true;
 }
 
@@ -378,7 +401,7 @@ void UWespeBarrageClipCaptureSubsystem::OrderBarrage()
 		// As a plain click on the card and then the ground: the aim ability runs at once.
 		const ECommandQueueError OrderResult = WespeCommands != nullptr
 			                                       ? WespeCommands->AimAbility(
-				                                       M_TargetCenter, true, EAimAbilityType::HeArtilleryBarrage)
+				                                       M_TargetCenter, true, M_Battery.AbilityType)
 			                                       : ECommandQueueError::AbilityNotAllowed;
 		if (OrderResult == ECommandQueueError::NoError)
 		{

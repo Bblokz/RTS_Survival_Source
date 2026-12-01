@@ -12,6 +12,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
+#include "RTS_Survival/FactionSystem/Factions/Factions.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
 #include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
 #include "RTS_Survival/GameUI/InfoTakeover/AsyncShowInfoTakeover.h"
@@ -26,6 +28,10 @@
 namespace WespeBarrageTakeoverValidateConstants
 {
 	const TCHAR* const CommandLineSwitch = TEXT("WespeBarrageTakeoverValidate");
+	// -BarrageTakeoverFaction=Breakthrough checks the Brummbar version; without it the map's faction decides.
+	const TCHAR* const FactionSwitch = TEXT("BarrageTakeoverFaction=");
+	const TCHAR* const BreakthroughFactionName = TEXT("Breakthrough");
+	const TCHAR* const StrikeFactionName = TEXT("Strike");
 	constexpr double HudBuildSeconds = 5.0;
 	constexpr double BeforeStartWaitSeconds = 1.5;
 	constexpr double StartGameSeconds = 3.0;
@@ -120,6 +126,7 @@ void UWespeBarrageTakeoverValidateSubsystem::TickWaitingForHud()
 		return;
 	}
 	SetTakeoversEnabled(true);
+	ApplyFactionSwitch();
 	M_StartGameControl = M_PlayerController->FindComponentByClass<UPlayerStartGameControl>();
 	if (M_StartGameControl.IsValid() && M_StartGameControl->GetIsWaitingForPlayerToStart())
 	{
@@ -269,6 +276,34 @@ void UWespeBarrageTakeoverValidateSubsystem::StartWatching(UW_WespeBarrageTakeov
 	{
 		Fail(TEXT("the game is not paused while the takeover is open"));
 	}
+	const EBarrageTakeoverVehicle ExpectedVehicle = UW_WespeBarrageTakeover::GetBarrageVehicleForPlayer(this);
+	UE_LOG(LogTemp, Display, TEXT("WESPE_BARRAGE_TAKEOVER shows %s (expected %s for the player's faction)"),
+	       *UEnum::GetValueAsString(Takeover.GetShownVehicle()), *UEnum::GetValueAsString(ExpectedVehicle));
+	if (Takeover.GetShownVehicle() != ExpectedVehicle)
+	{
+		Fail(TEXT("the takeover shows the other division's vehicle"));
+	}
+}
+
+void UWespeBarrageTakeoverValidateSubsystem::ApplyFactionSwitch() const
+{
+	using namespace WespeBarrageTakeoverValidateConstants;
+	FString FactionName;
+	if (not FParse::Value(FCommandLine::Get(), FactionSwitch, FactionName))
+	{
+		return;
+	}
+	URTSGameInstance* const GameInstance = Cast<URTSGameInstance>(GetWorld()->GetGameInstance());
+	if (not IsValid(GameInstance))
+	{
+		return;
+	}
+	const ERTSFaction Faction = FactionName.Equals(BreakthroughFactionName, ESearchCase::IgnoreCase)
+		                            ? ERTSFaction::GerBreakthroughDoctrine
+		                            : ERTSFaction::GerStrikeDivision;
+	GameInstance->SetPlayerFaction(Faction);
+	UE_LOG(LogTemp, Display, TEXT("WESPE_BARRAGE_TAKEOVER player faction set to %s (switch %s, %s = Strike)"),
+	       *UEnum::GetValueAsString(Faction), *FactionName, StrikeFactionName);
 }
 
 void UWespeBarrageTakeoverValidateSubsystem::TickCheckingClosed()
@@ -401,7 +436,10 @@ void UWespeBarrageTakeoverValidateSubsystem::Capture(const FString& Label) const
 		                               ? GEngine->GameViewport->Viewport->GetSizeXY()
 		                               : FIntPoint::ZeroValue;
 	const FString Folder = FString::Printf(TEXT("%dp"), ViewportSize.Y);
-	const FString ScreenshotPath = FPaths::ProjectSavedDir() / TEXT("InfoTakeover") / TEXT("WespeBarrage") / Folder
+	const UW_WespeBarrageTakeover* const Takeover = M_WatchedTakeover.Get();
+	const bool bIsBrummbar = Takeover != nullptr && Takeover->GetShownVehicle() == EBarrageTakeoverVehicle::Brummbar;
+	const FString ScreenshotPath = FPaths::ProjectSavedDir() / TEXT("InfoTakeover")
+		/ (bIsBrummbar ? TEXT("BrummbarBarrage") : TEXT("WespeBarrage")) / Folder
 		/ (Label + TEXT(".png"));
 	FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
 	UE_LOG(LogTemp, Display, TEXT("WESPE_BARRAGE_TAKEOVER capture %s"), *ScreenshotPath);
