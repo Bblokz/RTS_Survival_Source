@@ -45,6 +45,22 @@ WIRE_ARGS = {
 # Concrete fences break like the Rus walls (their defaults), any side, medium and heavy only.
 CONCRETE_ARGS = {'AnySide': 1, 'NavHalfDepth': 120, 'Sound': CONCRETE_SOUND}
 GATE_ARGS = dict(CONCRETE_ARGS, Sound=METAL_SOUND, EdgeBand=40, StubHeight=6, VSlope=0.2)
+# PostApo precast panels (2026-12-01, owner: "own concrete particles", "fully dynamically crushable, no vertical death"):
+# their own debris cut from SM_Scorch_Fence_Concrete (ConcreteFence/import_fence_assets.py), and Crumble=1: on death the
+# whole panel breaks down to its stub where it stands (UWallTankBreachComponent::bCrumbleInPlaceOnDeath); the Blueprint
+# death graph no longer sinks it (ConcreteFence/rewire_fence_deaths.py). A 20 cm panel leaves less rubble than a Rus wall.
+SCORCH_DEBRIS = '|'.join(f'{CONCRETE}Holes/Debris/SM_ScorchFence_Debris_{i}' for i in range(8))
+# Destruction critic (2026-12-01): rubble read as fat lumps -> real size only (RubbleMaxScale 1, slab shards 10 cm
+# thick) and more of them; the 110 cm jagged edge band left stray chips floating beside a 10 cm panel's breach -> 50.
+POSTAPO_ARGS = dict(CONCRETE_ARGS, SetDebris=SCORCH_DEBRIS, Crumble=1, RubblePieces=20, StubHeight=14, RubbleMaxScale=1.0,
+                    EdgeBand=50)
+GATE_ARGS = dict(GATE_ARGS, Crumble=1)
+# The Military concrete walls got the same treatment (own debris cut from SM_Scorch_MilitaryWalls1, crumble in place
+# instead of collapse-and-vanish; ConcreteFence/import_milwall_assets.py). _2 is the baked three-wall mesh at scale 1.
+MIL_DEBRIS = '|'.join(f'{CONCRETE}Holes/Debris/SM_ScorchMilWall_Debris_{i}' for i in range(8))
+# Destruction critic: a 6.3 m wall left too little rubble for its volume -> the maximum 40 pieces per 4.5 m.
+MILITARY_ARGS = dict(CONCRETE_ARGS, SetDebris=MIL_DEBRIS, Crumble=1, RubbleMaxScale=1.6, RubblePieces=40)
+MIL_LONG_PATH = '-978,0;978,0'      # SM_Scorch_MilitaryWalls1_Long: three 652 cm walls, X -978..978
 
 # Field instance: (slot instance to copy, source master of the field master, rebar, inner darken, inner colour).
 FIELD_INSTANCES = {
@@ -77,12 +93,14 @@ FENCES = {
         ['AirportWire'], '-3,0;373,0', 20,
         dict(WIRE_ARGS, AddHoles='StaticMesh', Debris=FENCE_DEBRIS, OwnDeath=1)),
     CONCRETE + 'BP_Dest_Military_ConcreteFence_1': (['MilitaryConcrete', 'MilitaryBarbed'], '-326,0;326,0', 92,
-                                                    CONCRETE_ARGS),
-    CONCRETE + 'BP_Dest_Military_ConcreteFence_2': (['MilitaryConcrete', 'MilitaryBarbed'], '-326,0;326,0', 92,
-                                                    CONCRETE_ARGS),
-    CONCRETE + 'BP_Dest_PostApo_ConcreteFence': (['PostApoConcrete'], '0,-170;0,170', 20, CONCRETE_ARGS),
-    CONCRETE + 'BP_Dest_PostApo_ConcreteFenceLong': (['PostApoConcrete'], '0,-170;0,170', 20, CONCRETE_ARGS),
-    CONCRETE + 'BP_Dest_PostApo_ConcreteFenceCorner': (['PostApoCorner'], '0,-170;0,0;175,0', 20, CONCRETE_ARGS),
+                                                    MILITARY_ARGS),
+    CONCRETE + 'BP_Dest_Military_ConcreteFence_2': (['MilitaryConcrete', 'MilitaryBarbed'], MIL_LONG_PATH, 92,
+                                                    MILITARY_ARGS),
+    CONCRETE + 'BP_Dest_PostApo_ConcreteFence': (['PostApoConcrete'], '0,-170;0,170', 20, POSTAPO_ARGS),
+    # Long: the baked three-panel mesh SM_Scorch_Fence_Concrete_Long at scale 1 (was the single panel stretched Y x3,
+    # which stretched shell holes 3:1).
+    CONCRETE + 'BP_Dest_PostApo_ConcreteFenceLong': (['PostApoConcrete'], '0,-510;0,510', 20, POSTAPO_ARGS),
+    CONCRETE + 'BP_Dest_PostApo_ConcreteFenceCorner': (['PostApoCorner'], '0,-170;0,0;175,0', 20, POSTAPO_ARGS),
     CONCRETE + 'BP_Dest_PostApo_ConcreteFenceGate': (['ContainerGate'], '-5,-3;-5,338', 10, GATE_ARGS),
 }
 

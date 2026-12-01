@@ -2,7 +2,8 @@
 # (code: RTS_Survival/Enemy/AirDrop/Tests/EnemyAirDropTestSubsystem.cpp, compiled only where RTS_WITH_MAP_TESTS is on).
 # Hold Saved/AgentLocks/debuggame_build.lockdir while this runs (it locks the DebugGame DLL).
 # Places air drops near the camera on UT_EnemyAI and checks a mixed parachute drop repeated a fixed count, a cargo plane
-# drop with per-difficulty extras, both linked-actor rules, the delivered units and that nothing shows in game.
+# drop with per-difficulty extras and a fixed approach (flown positions sampled), both linked-actor rules, the delivered
+# units and that nothing shows in game.
 # Usage: powershell -File run_enemy_air_drop_test.ps1 [-Map /Game/...] [-Log <path>]
 param(
     [string]$Map = "/Game/RTS_Survival/Maps/UnitTests/UT_EnemyAI",

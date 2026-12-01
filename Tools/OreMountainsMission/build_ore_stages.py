@@ -234,10 +234,13 @@ INTROS = {
                                 'The ammo trucks turn off here')),
     'Convoy4_Hunters': ('SovietMosin', ('Convoy 4', 'Infantry rides in the trucks'),
                         _shot((-1000, 6000, 0), (-2814, 1842, 52), 'Below our ridge', 'They dismount and climb')),
+    # 2026-12-01 convoy reroute (place_convoy_content ROUTE_SHAPE): convoy 5 takes loop A over the bench, convoy 6
+    # loop B down the west ramp and up the depot track west of the viaduct. Heights re-traced by run_convoy_reroute.
     'Convoy5_Cases': ('SovietMosin', ('Convoy 5', 'An armoured truck rides along'),
-                      _shot((2500, 3000, 78), (3685, -2948, 364), 'The broken viaduct', 'One truck at a time')),
+                      _shot((-12712, 17420, 1793), (-13400, 3000, 1801), 'Over our ridge',
+                            'The armoured truck crosses the bench')),
     'Convoy6_Heavy': ('SovietMosin', ('Heavy column', 'Tanks with the trucks'),
-                      _shot((3685, -2948, 364), (7705, -6030, 862), 'The knoll road', 'Reinforcing Base B')),
+                      _shot((1654, -14070, -12), (14194, -7345, 1594), 'The knoll road', 'Reinforcing Base B')),
     'LightCounterattack': ('SovietMosin',
                            _shot((2010, 22500, 0), (1000, 15000, -12), 'Soviet counterattack',
                                  'Trucks and light armour from the yard'),
@@ -251,7 +254,7 @@ INTROS = {
                      _shot((11335, -6260, 1590), (12500, -5000, 1600), 'Guns, radio mast, depot',
                            'Destroy them all')),
     'RecoverCases': ('GermanAnnouncer',
-                     _shot((-1000, 6000, 0), (-2814, 1842, 52), 'The case truck', 'Capture it on the valley road'),
+                     _shot((-12712, 17420, 1793), (-13400, 8000, 1798), 'The case truck', 'Capture it on our ridge'),
                      _shot((-21938, 8196, 1800), (-21938, 8196, 1800), 'The adit', 'It drives itself up here')),
 }
 
@@ -654,7 +657,7 @@ def keep_hq(path):
 
 def convoy1(path):
     sl.add_vars(path, convoy_vars('ORE_Convoy1') + [
-        ('AmbushHintLocation', 'struct:Vector', '(X=-2814,Y=1842,Z=52)', 'Ore|Places', True,
+        ('AmbushHintLocation', 'struct:Vector', '(X=-13300,Y=14000,Z=1800)', 'Ore|Places', True,
          'Ambush spot below the ridge, marked on the minimap.'),
         ('FirstCaptureLine', 'object:SoundBase', None, 'Ore|Lines', True, 'Advisor line on the first captured truck.'),
         ('TruckSubsystem', 'object:SurrenderingTruckSubsystem', None, 'Ore|State', False),

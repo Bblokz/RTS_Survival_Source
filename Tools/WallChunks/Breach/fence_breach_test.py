@@ -49,7 +49,12 @@ LANES = {
     'corner_tiger': (20800, 'corner', 'TigerH1', 1, 'breach'),
     'airport_enemy_pziv': (-16000, 'airport', 'PzIV_G', 2, 'breach'),
     'postapo_long_enemy_tiger': (-19000, 'postapo_long', 'TigerH1', 2, 'breach'),
+    # 2026-12-01: the Long panel is the baked 10.2 m mesh at scale 1; a Pz IV leaves a gap, the rest stands.
+    'postapo_long_pziv': (23400, 'postapo_long', 'PzIV_G', 1, 'breach'),
 }
+# Killed by shells (no tank): the PostApo fences crumble in place (UWallTankBreachComponent bCrumbleInPlaceOnDeath).
+KILLS = {'postapo_long': 26000, 'corner': 28600, 'military1': 31200, 'military2': 34800}
+CRUMBLE_FENCES = ('postapo', 'postapo_long', 'corner', 'gate', 'military1', 'military2')
 SHOTS = {'industrial': -8000, 'postapo': -10600}
 MIN_ROW = 1000.0
 START_Y = 2400.0
@@ -176,7 +181,7 @@ def place_all():
                                              unreal.Vector(x, START_Y, ground_z(world, x, START_Y) + 50),
                                              unreal.Rotator(0, 0, -90))
         log(f'{key}: placed {len(positions)} x {fence} and {vehicle} owner {owner} set {set_owner(tank, owner)}')
-    for fence, x in SHOTS.items():
+    for fence, x in list(SHOTS.items()) + list(KILLS.items()):
         pieces = row_pieces(x, fence)
         _, px, py, _ = pieces[len(pieces) // 2]
         actors.spawn_actor_from_class(fence_class(fence), unreal.Vector(px, py, ground_z(world, px, py)),
@@ -195,6 +200,10 @@ def find_runtime(world):
     for f, x in SHOTS.items():
         pieces = row_pieces(x, f)
         shot_at[(round(pieces[len(pieces) // 2][1]), round(pieces[len(pieces) // 2][2]))] = f
+    kill_at = {}
+    for f, x in KILLS.items():
+        pieces = row_pieces(x, f)
+        kill_at[(round(pieces[len(pieces) // 2][1]), round(pieces[len(pieces) // 2][2]))] = f
     for actor in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.DestructableEnvActor):
         loc = actor.get_actor_location()
         for (px, py), (key, i, count) in expected.items():
@@ -205,6 +214,9 @@ def find_runtime(world):
         for (px, py), fence in shot_at.items():
             if abs(loc.x - px) < 30 and abs(loc.y - py) < 30:
                 S['shot_fences'][fence] = actor
+        for (px, py), fence in kill_at.items():
+            if abs(loc.x - px) < 30 and abs(loc.y - py) < 30:
+                S.setdefault('kill_fences', {})[fence] = actor
     for actor in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor):
         if actor.get_class().get_name().startswith('BP_FogOfWar_Manager'):
             for comp in actor.get_components_by_class(unreal.PostProcessComponent):
@@ -248,6 +260,42 @@ def actor_state(wall):
                 breach_comp=breach is not None,
                 any_vehicle=bool(settings.get_editor_property('any_vehicle_breaks')) if settings else None,
                 any_side=bool(settings.get_editor_property('any_side_breaks')) if settings else None)
+
+
+def crumble_state(actor, z0):
+    """A dead PostApo fence must stay where it stood as a stub: no sink, no vanishing, nothing left to collide."""
+    if not alive(actor):
+        return dict(passed=False, gone=True)
+    mesh = wall_mesh(actor)
+    holes = actor.get_component_by_class(unreal.WallHoleDamageComponent)
+    rubble = sum(c.get_instance_count() for c in actor.get_components_by_class(unreal.InstancedStaticMeshComponent))
+    z = actor.get_actor_location().z
+    mesh_z = mesh.get_world_location().z
+    collision = str(mesh.get_collision_enabled())
+    removed = holes.get_removed_face_share() if holes else 0.0
+    debris = [m.get_name() for m in holes.get_editor_property('debris_meshes')] if holes else []
+    ok = bool(abs(z - z0) < 1.0 and abs(mesh_z - z0) < 1.0 and mesh.is_visible() and 'NO_COLLISION' in collision
+              and rubble > 0 and removed > 0.85)
+    return dict(passed=ok, dz=round(z - z0, 2), mesh_dz=round(mesh_z - z0, 2), visible=bool(mesh.is_visible()),
+                collision=collision, rubble=rubble, removed=round(removed, 3), debris=debris[:3])
+
+
+def kill_test():
+    out = {}
+    for fence, actor in S.get('kill_fences', {}).items():
+        holes = actor.get_component_by_class(unreal.WallHoleDamageComponent)
+        origin, _ = actor.get_actor_bounds(True)
+        S.setdefault('kill_z', {})[fence] = actor.get_actor_location().z
+        x = KILLS[fence]
+        holes.debug_fire_test_hit(unreal.Vector(x, 10, origin.z), unreal.Vector(0, -1, 0), 75)
+        holes.debug_fire_test_hit(unreal.Vector(x + 200, 10, origin.z + 40), unreal.Vector(0, -1, 0), 75)
+        unreal.GameplayStatics.apply_damage(actor, 5000.0, None, None, unreal.DamageType)
+        out[fence] = dict(killed_at=round(S['t'], 1))
+        eye, look = lane_view(x, ground_z(game_world(), x, 1500))
+        queue_picture(f'kill_{fence}', S['t'] + 0.15, eye, look)
+        queue_picture(f'kill_{fence}_after', S['t'] + 6.0, eye, look)
+        log(f'kill test {fence} applied')
+    S['result']['kills'] = out
 
 
 def wall_state(key):
@@ -405,10 +453,22 @@ def verdict(key, world):
         nav_ok = bool(before['PlayerHeavy'].get('through') and before['PlayerMedium'].get('through')
                       and before['EnemyMedium'].get('through') and not before['PlayerLight'].get('through'))
     nav_ok = nav_ok and not before['Character'].get('through') and bool(before['Planner'].get('through'))
-    material_ok = state.get('alive') or state.get('gone') or not str(state.get('material')).startswith('MID_')
+    # A dead fence that keeps its own death shows the intact material again; a PostApo fence that crumbles in place
+    # keeps its broken field (the stub) on purpose.
+    material_ok = (state.get('alive') or state.get('gone') or fence in CRUMBLE_FENCES
+                   or not str(state.get('material')).startswith('MID_'))
+    # PostApo fences that died crumble in place (no sink); the Long panel survives a Pz IV with a partial gap.
+    crumble = None
+    if fence in CRUMBLE_FENCES and alive(S['walls'].get(key)) and not state.get('alive'):
+        crumble = crumble_state(S['walls'][key], S['setup_z'].get(key, 0.0))
+    crumble_ok = crumble is None or crumble['passed']
+    if fence in CRUMBLE_FENCES and state.get('gone'):
+        crumble_ok = False
+    if key == 'postapo_long_pziv':
+        crumble_ok = crumble_ok and bool(state.get('alive')) and 0.15 < (state.get('removed') or 0) < 0.8
     if expected == 'breach':
         ok = bool(breached and damaged and crossed and abs(track['cross_side']) < 300 and nav_ok
-                  and after['Character'].get('through') and material_ok)
+                  and after['Character'].get('through') and material_ok and crumble_ok)
     elif expected == 'breach_only':
         ok = bool(breached and damaged and material_ok)
     else:
@@ -416,7 +476,7 @@ def verdict(key, world):
     out = dict(fence=fence, vehicle=vehicle, owner=owner, expected=expected, passed=ok, breached=breached,
                damaged=damaged, crossed=crossed, cross_dx=track.get('cross_side'), cross_time=track.get('cross_time'),
                breach_at=track.get('breach_at'), min_speed_near=track.get('min_speed_near'), nav_ok=nav_ok,
-               material_ok=material_ok, health0=health0, end_state=state, neighbours=neighbours_state(key),
+               material_ok=material_ok, crumble=crumble, crumble_ok=crumble_ok, health0=health0, end_state=state, neighbours=neighbours_state(key),
                states=track.get('states'))
     log(f'{key} verdict {json.dumps({k: v for k, v in out.items() if k != "states"})}')
     log(f'{key} paths before {json.dumps(before)}')
@@ -475,6 +535,8 @@ def step():
             for key in LANES:
                 log(f'{key} setup {json.dumps(S["result"]["setup"][key])}')
             shot_test()
+            kill_test()
+            S['setup_z'] = {k: S['walls'][k].get_actor_location().z for k in LANES if alive(S['walls'].get(k))}
             S['order_time'] = S['t']
             for key, tank in S['tanks'].items():
                 target = unreal.Vector(LANES[key][0], -START_Y, S['ground'][key] + 20)
@@ -505,7 +567,13 @@ def step():
                 row['end_state'] = actor_state(S['shot_fences'].get(fence))
             lanes_ok = all(r['passed'] for r in out.values())
             shots_ok = all(r.get('passed') for r in shots.values())
-            S['result']['all_passed'] = bool(lanes_ok and shots_ok)
+            kills = S['result'].get('kills', {})
+            for fence in kills:
+                kills[fence]['crumble'] = crumble_state(S['kill_fences'][fence], S['kill_z'][fence])
+                log(f'kill verdict {fence} {json.dumps(kills[fence], default=str)}')
+            kills_ok = bool(kills) and all(r['crumble']['passed'] for r in kills.values())
+            S['result']['all_passed'] = bool(lanes_ok and shots_ok and kills_ok)
+            log(f'kills_ok {kills_ok}')
             log(f'failed lanes {[k for k, r in out.items() if not r["passed"]]}')
             log(f'lanes_ok {lanes_ok} shots_ok {shots_ok}')
             log(f'ALL PASSED {S["result"]["all_passed"]}')
