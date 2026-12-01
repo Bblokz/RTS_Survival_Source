@@ -32,6 +32,8 @@ namespace EnemyConvoyRouteConstants
 	constexpr float DrivePathDashSize = 160.f;
 	constexpr float DrivePathBrightness = 0.65f;
 	constexpr float PreviewMatchTolerance = 1.f;
+	constexpr float FallbackRouteDashSize = 400.f;
+	constexpr float FallbackRouteBrightness = 0.4f;
 }
 
 namespace
@@ -115,6 +117,7 @@ void AEnemyConvoyRoute::BeginRun()
 	bM_IsRunning = true;
 	bM_HasLaunchedLastConvoy = false;
 	bM_HasBuiltRoute = false;
+	bM_IsOnFallbackRoute = false;
 	bM_HasTriedBranchRoute = false;
 	M_BuiltBranchRoute.Points.Reset();
 	M_ConvoysThisRun = 0;
@@ -234,21 +237,35 @@ bool AEnemyConvoyRoute::TryGetBuiltRoute(FConvoyRoute& OutRoute)
 		RTSFunctionLibrary::ReportError("Convoy route " + GetName() + " cannot start: " + Problem);
 		return false;
 	}
-	bool bReachedEnd = false;
-	const FName BuiltRouteId = RouteId.IsNone() ? GetFName() : RouteId;
-	M_BuiltRoute = UConvoyRouteLibrary::BuildNavigableRoute(this, GetWorldPoints(RoutePoints),
-	                                                        EnemyConvoyRouteConstants::DrivePathResampleSpacing,
-	                                                        BuiltRouteId, bReachedEnd);
-	if (not bReachedEnd || M_BuiltRoute.Points.Num() < 2)
+	bM_IsOnFallbackRoute = false;
+	if (not TryBuildDrivePath(RoutePoints, M_BuiltRoute))
 	{
-		// A shortened route would let the trucks "escape" in the middle of the map.
-		RTSFunctionLibrary::ReportError("Convoy route " + GetName() + " has no drivable path from its start to its exit;"
-			" move the route points onto the vehicle navmesh (Preview Drive Path shows where it stops).");
-		return false;
+		// The main way can be closed at launch (player walls count as closed); drive the fallback instead of failing.
+		if (FallbackRoutePoints.Num() < 2 || not TryBuildDrivePath(FallbackRoutePoints, M_BuiltRoute))
+		{
+			// A shortened route would let the trucks "escape" in the middle of the map.
+			RTSFunctionLibrary::ReportError("Convoy route " + GetName() + " has no drivable path from its start to its"
+				" exit (nor on its fallback route); move the route points onto the vehicle navmesh (Preview Drive Path"
+				" shows where it stops).");
+			return false;
+		}
+		bM_IsOnFallbackRoute = true;
+		UE_LOG(LogTemp, Warning, TEXT("Convoy route %s: the main route has no drivable path; driving the fallback route."),
+		       *GetName());
 	}
 	bM_HasBuiltRoute = true;
 	OutRoute = M_BuiltRoute;
 	return true;
+}
+
+bool AEnemyConvoyRoute::TryBuildDrivePath(const TArray<FVector>& LocalPoints, FConvoyRoute& OutRoute) const
+{
+	bool bReachedEnd = false;
+	const FName BuiltRouteId = RouteId.IsNone() ? GetFName() : RouteId;
+	OutRoute = UConvoyRouteLibrary::BuildNavigableRoute(this, GetWorldPoints(LocalPoints),
+	                                                    EnemyConvoyRouteConstants::DrivePathResampleSpacing,
+	                                                    BuiltRouteId, bReachedEnd);
+	return bReachedEnd && OutRoute.Points.Num() >= 2;
 }
 
 int32 AEnemyConvoyRoute::GetBaseGuardTierForDifficulty() const
@@ -501,6 +518,10 @@ FString AEnemyConvoyRoute::GetConfigurationProblem() const
 	{
 		return TEXT("needs a start and an exit point");
 	}
+	if (FallbackRoutePoints.Num() == 1)
+	{
+		return TEXT("the fallback route needs a start and an exit point (or no points)");
+	}
 	if (Ownership.bHasOwningBuilding && Ownership.OwningBuilding == nullptr)
 	{
 		return TEXT("no owning building");
@@ -545,6 +566,7 @@ void AEnemyConvoyRoute::BuildEditorShapes(FEnemyPlacementShapes& OutSummary, FEn
 {
 	const TArray<FVector> WorldRoutePoints = GetWorldPoints(RoutePoints);
 	AddRoutePointShapes(WorldRoutePoints, OutSummary, OutDetail);
+	AddFallbackRouteShapes(OutDetail);
 	AddPreviewShapes(OutDetail);
 	AddBehaviourShapes(OutSummary, OutDetail);
 }
@@ -582,6 +604,20 @@ void AEnemyConvoyRoute::AddRoutePointShapes(const TArray<FVector>& WorldRoutePoi
 	const FVector Exit = WorldRoutePoints.Last();
 	OutSummary.AddCircle(LiftRoutePoint(Exit), GetExitRadius(), Color, ExitRingThickness);
 	OutSummary.Lines.Emplace(Exit, Exit + FVector(0.f, 0.f, PointStemHeight), Color, StemThickness);
+}
+
+void AEnemyConvoyRoute::AddFallbackRouteShapes(FEnemyPlacementShapes& OutDetail) const
+{
+	using namespace EnemyConvoyRouteConstants;
+	// Dimmed dashes, detail layer only: the fallback is the exception, the main route stays the readable line.
+	const TArray<FVector> WorldFallbackPoints = GetWorldPoints(FallbackRoutePoints);
+	const FColor FallbackColor = EnemyPlacementColors::GetDimmed(GetPlacementColor(), FallbackRouteBrightness);
+	for (int32 PointIndex = 1; PointIndex < WorldFallbackPoints.Num(); ++PointIndex)
+	{
+		OutDetail.DashedLines.Emplace(LiftRoutePoint(WorldFallbackPoints[PointIndex - 1]),
+		                              LiftRoutePoint(WorldFallbackPoints[PointIndex]), FallbackColor,
+		                              FallbackRouteDashSize);
+	}
 }
 
 void AEnemyConvoyRoute::AddPreviewShapes(FEnemyPlacementShapes& OutDetail) const

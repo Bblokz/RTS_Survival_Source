@@ -16,7 +16,9 @@ class AEnemyController;
  * @brief -EnemyAirDropValidate on a mission map with an enemy controller (UT_EnemyAI): places air drops near the
  * camera and checks a mixed parachute drop (squads jump, vehicles land) repeated a fixed count while waiting for the
  * previous drop, a cargo plane drop with per-difficulty extras, Only While Alive with a destroyed linked actor,
- * Start When Destroyed, the delivered units (owner, type, direct control) and that nothing shows in game.
+ * Start When Destroyed, the delivered units (owner, type, direct control), a cargo drop with a fixed approach (its
+ * planes come from the side opposite the enemy's aircraft edge, never fly far past their landing point and leave the
+ * way they came; the flown positions are sampled) and that nothing shows in game.
  * Writes Saved/EnemyAirDropTest/results.txt and quits. Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
@@ -84,6 +86,20 @@ private:
 	TMap<FObjectKey, FSeenUnit> M_SeenUnits;
 	TArray<FVector> M_LandingPoints;
 
+	/** One aircraft seen in the test, with what its flown positions told about the cargo drop's fixed approach. */
+	struct FTrackedAircraft
+	{
+		TWeakObjectPtr<AActor> Aircraft;
+		FVector SpawnLocation = FVector::ZeroVector;
+		FVector LastLocation = FVector::ZeroVector;
+		// Least distance along the approach direction from the cargo landing point (negative = past it).
+		float MinAlongApproach = TNumericLimits<float>::Max();
+	};
+	TArray<FTrackedAircraft> M_Aircraft;
+	FVector M_CargoLandingPoint = FVector::ZeroVector;
+	// Unit vector from the cargo landing point towards the edge its planes come from.
+	FVector M_CargoApproachFrom = FVector::ZeroVector;
+
 	// Abilities each para drop flew, by drop number (read from the run while it flies).
 	TMap<int32, int32> M_ParaAbilitiesPerDrop;
 	TArray<double> M_ParaDropStartSeconds;
@@ -121,6 +137,10 @@ private:
 	void OnActorSpawned(AActor* SpawnedActor);
 	void TrackParaRuns();
 	void TrackDeliveredUnits();
+	void TrackAircraft();
+	/** @return Whether the aircraft spawned on the cargo drop's fixed approach bearing (not on the enemy's edge). */
+	bool GetIsOnCargoApproach(const FTrackedAircraft& Tracked) const;
+	void CheckCargoFixedApproach();
 	bool GetIsNearLandingPoint(const FVector& Location) const;
 	AEnemyAirDrop* SpawnAirDrop(const FVector& Offset, const FName AirDropId);
 	void SpawnParaDrop();

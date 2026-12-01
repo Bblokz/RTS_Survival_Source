@@ -409,6 +409,10 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Convoy Route|Behaviours")
 	void SetHunterAttackTarget(AActor* Target) { Hunters.AttackTarget = Target; }
 
+	/** @return True when this run's convoys drive FallbackRoutePoints (the main route had no drivable path). */
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Convoy Route")
+	bool GetIsUsingFallbackRoute() const { return bM_IsOnFallbackRoute; }
+
 	/** @return The placed route with this RouteId, or null (reports an error) when there is none. */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Convoy Route",
 		meta = (WorldContext = "WorldContextObject"))
@@ -505,6 +509,12 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Points", meta = (MakeEditWidget = "true"))
 	TArray<FVector> RoutePoints;
 
+	// Relative to the actor: driven instead of RoutePoints when those have no drivable path at launch (e.g. the player
+	// walled off a stretch, breachable walls count as closed). Keep its start, exit and the road past stops, forks and
+	// dismount points the same as RoutePoints. Empty = no fallback (the launch fails and is reported).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Points", meta = (MakeEditWidget = "true"))
+	TArray<FVector> FallbackRoutePoints;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Escort")
 	FEnemyConvoyRouteEscort Escort;
 
@@ -565,6 +575,8 @@ private:
 	// Built once per run from the route points; every convoy of the run drives it.
 	FConvoyRoute M_BuiltRoute;
 	bool bM_HasBuiltRoute = false;
+	// True when this run's drive path was built from FallbackRoutePoints.
+	bool bM_IsOnFallbackRoute = false;
 
 	// Built once per run from BranchPoints (+ the destination actor); empty when it could not be built.
 	FConvoyRoute M_BuiltBranchRoute;
@@ -605,6 +617,8 @@ private:
 	void LaunchConvoy();
 	bool GetIsOwningBuildingAlive() const;
 	bool TryGetBuiltRoute(FConvoyRoute& OutRoute);
+	/** @return True when LocalPoints (relative to the actor) give a drive path that reaches their last point. */
+	bool TryBuildDrivePath(const TArray<FVector>& LocalPoints, FConvoyRoute& OutRoute) const;
 	int32 GetGuardTierIndex(const int32 ConvoyIndex) const;
 	int32 GetBaseGuardTierForDifficulty() const;
 	FConvoyStartParams BuildStartParams(const int32 ConvoyIndex) const;
@@ -676,5 +690,6 @@ private:
 	void AddRoutePointShapes(const TArray<FVector>& WorldRoutePoints, FEnemyPlacementShapes& OutSummary,
 	                         FEnemyPlacementShapes& OutDetail) const;
 	void AddPreviewShapes(FEnemyPlacementShapes& OutDetail) const;
+	void AddFallbackRouteShapes(FEnemyPlacementShapes& OutDetail) const;
 	void AddBehaviourShapes(FEnemyPlacementShapes& OutSummary, FEnemyPlacementShapes& OutDetail) const;
 };

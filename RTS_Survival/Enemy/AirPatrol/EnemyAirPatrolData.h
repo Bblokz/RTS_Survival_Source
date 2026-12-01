@@ -66,6 +66,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Delivery")
 	bool bWarnPlayer = false;
 
+	// The planes come in from the map edge on a fixed bearing from each pad and leave the same way, instead of from a
+	// random point on the enemy's aircraft edge (which lies beyond the enemy controller and can be behind the player's
+	// base). Use it to keep the flights off the player's base.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Delivery")
+	bool bUseFixedApproach = false;
+
+	// World yaw (degrees) of the direction the planes come from, seen from the pads: 0 = from +X, 90 = from +Y,
+	// 180 = from -X, -90 = from -Y. The placed base draws the approach lines when selected.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Delivery",
+		meta = (EditCondition = "bUseFixedApproach", ClampMin = "-180.0", ClampMax = "180.0"))
+	float ApproachFromYaw = 180.f;
+
 	// How the patrol guards each point and helps its units in combat.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Patrol")
 	FRandomPatrolWithAttackMoveSettings PatrolSettings;

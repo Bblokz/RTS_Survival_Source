@@ -33,6 +33,9 @@ namespace EnemyAirPatrolConstants
 	constexpr float PatrolDashSize = 120.f;
 	constexpr float OriginLinkThickness = 1.5f;
 	constexpr float PlaneStemHeight = 2500.f;
+	// Fixed approach: length of the drawn approach line from each pad (the planes start at the map edge beyond it).
+	constexpr float ApproachLineLength = 15000.f;
+	constexpr float ApproachDashSize = 400.f;
 }
 
 namespace
@@ -282,6 +285,8 @@ bool AEnemyAirPatrolBase::SpawnPadDrop(const FVector& PadLocation, const FEnemyA
 	Delivery.bWarnPlayer = PatrolData->bWarnPlayer && M_ActiveDrops.IsEmpty();
 	// This base gives the orders.
 	Delivery.bHandUnitsToEnemyAI = false;
+	Delivery.bUseFixedApproach = PatrolData->bUseFixedApproach;
+	Delivery.ApproachFromYaw = PatrolData->ApproachFromYaw;
 	const FName DropId(*FString::Printf(TEXT("%s_Flight%d_Pad%d"), *GetPlacementId().ToString(), M_FlightCount + 1,
 	                                    PadIndex));
 	AirDrop->EnemyPlayer = EnemyPlayer;
@@ -567,6 +572,17 @@ void AEnemyAirPatrolBase::BuildEditorShapes(FEnemyPlacementShapes& OutSummary, F
 		OutSummary.AddCircle(LiftAirPatrolPoint(Pad), PadRadius, Color, PadRingThickness);
 		OutSummary.ArrowLines.Emplace(Pad + FVector(0.f, 0.f, PlaneStemHeight), LiftAirPatrolPoint(Pad), Color);
 		OutDetail.Lines.Emplace(GetActorLocation(), Pad, Color, OriginLinkThickness);
+	}
+	if (IsValid(PatrolData) && PatrolData->bUseFixedApproach)
+	{
+		// The planes fly in along these lines from the map edge and leave back along them.
+		const FVector FromDirection = FRotator(0.f, PatrolData->ApproachFromYaw, 0.f).Vector().GetSafeNormal2D();
+		for (const FVector& Pad : WorldPads)
+		{
+			const FVector PadAir = Pad + FVector(0.f, 0.f, PlaneStemHeight);
+			OutDetail.DashedLines.Emplace(PadAir + FromDirection * ApproachLineLength, PadAir, Color,
+			                              ApproachDashSize);
+		}
 	}
 	if (not WorldPads.IsEmpty() && not WorldPatrol.IsEmpty())
 	{
