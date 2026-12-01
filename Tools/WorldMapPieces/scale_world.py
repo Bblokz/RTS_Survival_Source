@@ -32,8 +32,12 @@ DRY_RUN = os.environ.get("WORLDSCALE_DRYRUN", "") == "1"
 MAP = "/Game/RTS_Survival/Maps/Campaign/RTS_WorldCampaign"
 CAMPAIGN_CONTENT = "/Game/RTS_Survival/WorldCampaign"
 PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+# A later enlargement is a new step: WORLDSCALE_STEP=2 with WORLDSCALE as the factor on top of what is there (the
+# level was scaled 1.6 as step 1 on 2026-11-27 and 1.33 as step 2 on 2026-12-01). Each step refuses to run twice and
+# keeps its own backups.
+STEP = int(os.environ.get("WORLDSCALE_STEP", "1"))
 BACKUP_DIR = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()),
-                          "WorldScaleBackup")
+                          "WorldScaleBackup" if STEP == 1 else os.path.join("WorldScaleBackup", "step%d" % STEP))
 APPLIED_FILE = os.path.join(BACKUP_DIR, "applied.json")
 INI_PATH = os.path.join(PROJECT_DIR, "Config", "DefaultGame.ini")
 TAG_PREFIX = "WorldScale_"
@@ -232,8 +236,10 @@ def scale_level():
         lib.log("LEVEL FAILED: expected one generator, found %d" % len(generators))
         return False
     generator = generators[0]
-    if any(str(tag).startswith(TAG_PREFIX) for tag in generator.tags):
-        lib.log("LEVEL REFUSED: the level already carries %s" % [str(tag) for tag in generator.tags])
+    applied_steps = [str(tag) for tag in generator.tags if str(tag).startswith(TAG_PREFIX)]
+    if len(applied_steps) != STEP - 1:
+        lib.log("LEVEL REFUSED: step %d needs %d earlier steps, the level carries %s" % (
+            STEP, STEP - 1, applied_steps))
         return False
 
     ini_text = open(INI_PATH, encoding="utf-8").read()
@@ -279,7 +285,7 @@ def scale_level():
             lib.log("LEVEL FAILED: places changed country; the level is NOT saved")
             return False
         tags = list(generator.tags)
-        tags.append(unreal.Name("%s%s" % (TAG_PREFIX, SCALE)))
+        tags.append(unreal.Name("%s%s" % (TAG_PREFIX, SCALE if STEP == 1 else "step%d_%s" % (STEP, SCALE))))
         generator.set_editor_property("tags", tags)
         saved = unreal.EditorLoadingAndSavingUtils.save_map(world, MAP)
         lib.log("level saved: %s" % saved)

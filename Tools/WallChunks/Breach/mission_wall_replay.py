@@ -15,7 +15,7 @@ ROOT = f'D:/UE5Projects/RTS_Survival/Saved/WallChunks/Breach/{RUN}/'
 TIGER = ('/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/Tiger/'
          'Ger_Vehicle_TigerH1.Ger_Vehicle_TigerH1_C')
 HEAVY_FILTER = '/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_HeavyTanks.RTS_NavFilter_HeavyTanks_C'
-STAND_OFF = 1500.0
+STAND_OFF = float(os.environ.get('BREACH_STAND_OFF', '1500'))
 LUCHS = ('/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII_Luchs/'
          'Ger_Vehicle_PanzerII_Luchs.Ger_Vehicle_PanzerII_Luchs_C')
 # Which walls: Rus walls (wall along actor X, across = actor right) or the Berlin ruin wall pieces
@@ -173,7 +173,7 @@ def tick(delta):
         finish()
     finally:
         S['busy'] = False
-    if S['t'] > 400.0 and S['phase'] != 'done':
+    if S['t'] > float(os.environ.get('BREACH_LIMIT_S', '400')) and S['phase'] != 'done':
         log('timeout')
         finish()
 
@@ -181,10 +181,15 @@ def tick(delta):
 def step():
     phase = S['phase']
     if phase == 'wait_pie' and S['t'] > 25.0:
+        # A fresh Ger_Berlin load rebuilds every navmesh for minutes; PIE started before that has an empty navmesh.
+        editor_world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+        if nav_building(editor_world) and S['t'] < 400.0:
+            return
         # Placed in the editor world before play (Python cannot spawn into the PIE world); the map is never saved.
         world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
         walls = [a for a in unreal.EditorLevelLibrary.get_all_level_actors()
-                 if a.get_class().get_name().startswith(WALL_PREFIX)]
+                 if a.get_class().get_name().startswith(WALL_PREFIX)
+                 and a.get_actor_label().startswith(os.environ.get('BREACH_LABEL_PREFIX', ''))]
         pick = pick_wall(world, walls)
         if pick is None:
             log('no Soviet wall with open ground on both sides')
@@ -291,7 +296,46 @@ def step():
             log(f'luchs {json.dumps(S["result"].get("luchs_drive"))} ok {luchs_ok}')
             log(f'after {json.dumps(S["result"]["after"], default=str)}')
             log(f'MISSION PASSED {S["result"]["passed"]}')
-            finish()
+            if os.environ.get('BREACH_KILL_OTHER') != '1':
+                finish()
+                return
+            S['phase'], S['mark'] = 'kill', S['t']
+    elif phase == 'kill':
+        # 2026-12-01: a second wall of the same kind, killed by a heavy hit (no tank): a PostApo fence must crumble in
+        # place (no sink, no vanishing, no collision left, rubble on the ground).
+        world = game_world()
+        walls = [a for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor)
+                 if a.get_class().get_name().startswith(WALL_PREFIX) and a != S['wall']]
+        other = min(walls, key=lambda w: (w.get_actor_location() - S['origin']).length())
+        S['kill'] = other
+        S['kill_z'] = other.get_actor_location().z
+        origin, _ = other.get_actor_bounds(True)
+        S['kill_origin'] = origin
+        unreal.GameplayStatics.apply_damage(other, 5000.0, None, None, unreal.DamageType)
+        S['kill_eye'] = origin + across_of(other) * 1600 + along_of(other) * 700 + unreal.Vector(0, 0, 800)
+        shoot('kill_t0', S['kill_eye'], origin)
+        log(f'killed {other.get_name()} at {[round(v) for v in origin.to_tuple()]}')
+        S['phase'], S['mark'] = 'kill_wait', S['t']
+    elif phase == 'kill_wait' and S['t'] - S['mark'] > 6.0:
+        other = S['kill']
+        result = dict(gone=not alive(other))
+        if alive(other):
+            mesh = [c for c in other.get_components_by_class(unreal.StaticMeshComponent) if c.get_name() == 'StaticMesh'][0]
+            holes = other.get_component_by_class(unreal.WallHoleDamageComponent)
+            rubble = sum(c.get_instance_count() for c in other.get_components_by_class(unreal.InstancedStaticMeshComponent))
+            result.update(dz=round(other.get_actor_location().z - S['kill_z'], 2), visible=bool(mesh.is_visible()),
+                          collision=str(mesh.get_collision_enabled()), rubble=rubble,
+                          removed=round(holes.get_removed_face_share(), 3) if holes else None,
+                          debris=[m.get_name() for m in holes.get_editor_property('debris_meshes')][:2] if holes else None)
+            result['passed'] = bool(abs(result['dz']) < 1.0 and result['visible'] and 'NO_COLLISION' in result['collision']
+                                    and rubble > 0 and (result['removed'] or 0) > 0.85)
+        else:
+            result['passed'] = False
+        shoot('kill_t6', S['kill_eye'], S['kill_origin'])
+        S['result']['kill'] = result
+        log(f'kill {json.dumps(result, default=str)}')
+        log(f'KILL PASSED {result["passed"]}')
+        finish()
 
 
 unreal.register_slate_post_tick_callback(tick)
