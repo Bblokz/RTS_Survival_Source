@@ -3,6 +3,7 @@
 #include "TankMaster.h"
 
 #include "AITankMaster.h"
+#include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "Engine/GameInstance.h"
 #include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SpatialVoiceLinePlayer.h"
@@ -394,6 +395,13 @@ float ATankMaster::TakeDamage(const float DamageAmount, FDamageEvent const& Dama
 			                                : ProjectileVelocity.GetSafeNormal();
 	}
 	RecordIncomingBlastToss(DamageEvent);
+	if (bM_ReportsDugInContact)
+	{
+		if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
+		{
+			ContactWarning->OnWatchedTankDamaged(this, DamageCauser, EventInstigator);
+		}
+	}
 	// A killing hit dies inside Super; UnitDies snapshots the direction before it is cleared again.
 	const float Result = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	M_IncomingProjectileDirection = FVector::ZeroVector;

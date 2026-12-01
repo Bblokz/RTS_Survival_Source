@@ -4,6 +4,7 @@
 #include "TrackedTankMaster.h"
 
 #include "TrackedAnimationInstance.h"
+#include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
@@ -260,6 +261,10 @@ void ATrackedTankMaster::UnitDies(const ERTSDeathType DeathType)
 	if (GetIsValidDigInComponent())
 	{
 		M_DigInComponent->OnOwningUnitDeath();
+	}
+	if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
+	{
+		ContactWarning->OnTankLeftDugIn(this);
 	}
 	// The death and wreck flows expect a simulating chassis, as before the dig-in.
 	SetChassisAnchored(false);
@@ -1292,6 +1297,10 @@ void ATrackedTankMaster::OnDigInCompleted()
 {
 	// Re-enable the mounted weapons.
 	SetTurretsToAutoEngage(true);
+	if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
+	{
+		ContactWarning->OnTankDugIn(this);
+	}
 
 	if (not GetIsValidSpatialVoiceLinePlayer())
 	{
@@ -1312,6 +1321,10 @@ void ATrackedTankMaster::OnDigInCompleted()
 void ATrackedTankMaster::OnBreakCoverCompleted()
 {
 	SetChassisAnchored(false);
+	if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
+	{
+		ContactWarning->OnTankLeftDugIn(this);
+	}
 	if (not GetIsValidRTSComponent())
 	{
 		return;

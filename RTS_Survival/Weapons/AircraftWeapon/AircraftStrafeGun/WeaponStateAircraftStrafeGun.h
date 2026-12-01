@@ -95,7 +95,10 @@ public:
 	static bool GetIsLegacyAircraftGunsRequested();
 
 	// Aircraft cannons set up as projectile weapons in their Blueprint that UAircraftWeapon fires as strafe guns.
-	static bool GetIsStrafeCannon(const EWeaponName WeaponName) { return WeaponName == EWeaponName::MK108_30MM_Horten; }
+	static bool GetIsStrafeCannon(const EWeaponName WeaponName)
+	{
+		return WeaponName == EWeaponName::MK108_30MM_Horten || WeaponName == EWeaponName::VYa_23MM_Il2;
+	}
 	// Tracer visual of the strafe cannons (a Blueprint projectile system does not apply to pooled tracers).
 	static constexpr int32 StrafeCannonTracerType = 1;
 
@@ -237,6 +240,10 @@ private:
 	void ApplyRoundImpact(const FStrafeRoundInFlight& Round);
 	// Runs the regular trace path (armour, damage, impact) for a queued round without a second tracer.
 	void ApplyQueuedRoundThroughTracePath(FTraceDatum& TraceDatum, const FStrafeRoundInFlight& Round);
+#if RTS_WITH_MAP_TESTS
+	// QA: one RTS_STRAFE_UNIT_HIT line per round that hits a unit (plate, raw / effective armour, pen at that angle).
+	void LogUnitHitArmour(const FHitResult& UnitHit) const;
+#endif
 	void DrawGroundImpact(const FStrafeRoundInFlight& Round);
 
 	// Weapons with explosive filler (the MK 108) splash on every round; the others hurt soldiers with near misses.

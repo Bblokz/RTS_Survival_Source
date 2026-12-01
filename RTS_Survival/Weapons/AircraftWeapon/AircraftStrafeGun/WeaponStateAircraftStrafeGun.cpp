@@ -10,6 +10,7 @@
 #include "RTS_Survival/Audio/AircraftGuns/AircraftGunAudioPlayer.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/Physics/FRTS_PhysicsHelper.h"
 #include "RTS_Survival/Physics/RTSSurfaceSubtypes.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
@@ -105,9 +106,12 @@ UAircraftGunAudioPlayer* UWeaponStateAircraftStrafeGun::GetOrCreateGunAudio()
 		return nullptr;
 	}
 	bM_HasTriedCreatingGunAudio = true;
-	// 30 mm strafe cannons (the MK 108) use the heavy cannon set; rifle-calibre MGs the MG set.
+	// Strafe cannons (the MK 108, the Il-2's 23 mm VYa) and anything of 30 mm use the heavy cannon set; rifle-calibre
+	// MGs the MG set.
 	const UAircraftGunAudioDataAsset* const AudioData = UAircraftGunAudioDataAsset::Get();
-	const EAircraftGunAudioKind Kind = AudioData != nullptr && AudioData->GetIsHeavyCannonCalibre(WeaponData.WeaponCalibre)
+	const bool bIsCannonSound = GetIsStrafeCannon(WeaponData.WeaponName)
+		|| (AudioData != nullptr && AudioData->GetIsHeavyCannonCalibre(WeaponData.WeaponCalibre));
+	const EAircraftGunAudioKind Kind = AudioData != nullptr && bIsCannonSound
 		                                   ? EAircraftGunAudioKind::HeavyCannon
 		                                   : EAircraftGunAudioKind::MachineGun;
 	M_GunAudio = UAircraftGunAudioPlayer::Create(this, Kind, MeshComponent,
@@ -525,6 +529,9 @@ void UWeaponStateAircraftStrafeGun::ApplyRoundImpact(const FStrafeRoundInFlight&
 	if (Round.UnitHits.Num() > 0)
 	{
 		// The regular trace path resolves armour, damage, kills and the hit's own impact effect.
+#if RTS_WITH_MAP_TESTS
+		LogUnitHitArmour(Round.UnitHits[0]);
+#endif
 		FTraceDatum UnitTrace;
 		UnitTrace.OutHits = Round.UnitHits;
 		ApplyQueuedRoundThroughTracePath(UnitTrace, Round);
@@ -704,6 +711,38 @@ void UWeaponStateAircraftStrafeGun::ApplyQueuedRoundThroughTracePath(
 	OnAsyncTraceComplete(TraceDatum, Round.LaunchTime, Round.LaunchLocation, Round.ImpactLocation);
 	bM_IsApplyingQueuedRound = false;
 }
+
+#if RTS_WITH_MAP_TESTS
+void UWeaponStateAircraftStrafeGun::LogUnitHitArmour(const FHitResult& UnitHit) const
+{
+	if (not IsValid(UnitHit.GetActor()))
+	{
+		// The target died while the round was in flight; the trace path draws it as a plain impact.
+		return;
+	}
+	AActor* HitActor = nullptr;
+	UArmorCalculation* const ArmorCalculation = FRTSWeaponHelpers::GetArmorAndActorOrParentFromHit(UnitHit, HitActor);
+	float RawArmor = 0.f;
+	float EffectiveArmor = 0.f;
+	float PenAtAngle = WeaponData.ArmorPen;
+	EArmorPlate PlateHit = EArmorPlate::Plate_Front;
+	if (IsValid(ArmorCalculation))
+	{
+		EffectiveArmor = ArmorCalculation->GetEffectiveArmorOnHit(
+			UnitHit.Component, UnitHit.Location, UnitHit.TraceEnd - UnitHit.TraceStart, UnitHit.ImpactNormal, RawArmor,
+			PenAtAngle, PlateHit);
+	}
+	const float DownAngleDegrees = FMath::RadiansToDegrees(
+		FMath::Asin(FMath::Clamp(-(UnitHit.TraceEnd - UnitHit.TraceStart).GetSafeNormal().Z, -1.f, 1.f)));
+	UE_LOG(LogTemp, Display,
+	       TEXT("RTS_STRAFE_UNIT_HIT weapon=%s target=%s component=%s armour_comp=%d plate=%s raw=%.0f effective=%.0f "
+		       "pen_at_angle=%.0f pen=%d down_angle=%.0f"),
+	       *Global_GetWeaponEnumAsString(WeaponData.WeaponName), *GetNameSafe(HitActor),
+	       *GetNameSafe(UnitHit.GetComponent()), IsValid(ArmorCalculation) ? 1 : 0,
+	       *UEnum::GetValueAsString(PlateHit), RawArmor, EffectiveArmor, PenAtAngle,
+	       not IsValid(ArmorCalculation) || EffectiveArmor < PenAtAngle ? 1 : 0, DownAngleDegrees);
+}
+#endif
 
 void UWeaponStateAircraftStrafeGun::DrawGroundImpact(const FStrafeRoundInFlight& Round)
 {

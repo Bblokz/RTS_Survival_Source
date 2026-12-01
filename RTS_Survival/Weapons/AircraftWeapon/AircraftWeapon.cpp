@@ -525,6 +525,15 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 
 	const int32 WeaponIndex = M_TWeapons.Num();
 
+	// A strafe cannon set up in the Blueprint as a multi trace weapon (the Il-2's VYa-23) fires like one set up as a
+	// projectile gun: along the nose, with the cannon tracer.
+	if (UWeaponStateAircraftStrafeGun::GetIsStrafeCannon(MultiTraceWeaponParameters.GetWeaponNameEnum())
+		&& not UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested())
+	{
+		MultiTraceWeaponParameters.bUseOwnerFireDirection = true;
+		MultiTraceWeaponParameters.TraceProjectileType = UWeaponStateAircraftStrafeGun::StrafeCannonTracerType;
+	}
+
 	// Every multi-socket aircraft MG is a strafe gun: fire along the nose into a walking beaten zone, impacts timed
 	// to the tracers. -AircraftStrafeLegacyGuns brings back the plain multi-trace weapon for comparisons.
 	UWeaponStateMultiTrace* MultiTrace = UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested()
