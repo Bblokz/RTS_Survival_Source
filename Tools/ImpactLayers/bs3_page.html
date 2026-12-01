@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BS-3 Impact Directions</title>
+<style>
+:root{--bg:#f4f1ea;--panel:#fffdf8;--ink:#23211c;--mute:#6b665a;--line:#d9d3c4;--acc:#8a5a14;--accbg:#f3e3c6;--chip:#ebe6da;
+--a:#2f6f4f;--b:#1f5f8a;--c:#8a5a14;--d:#7a3b6b;--e:#9a3a2a;--cur:#55524a;--ref:#7d7766}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1a17;--panel:#24231f;--ink:#ece7dc;--mute:#a59f90;
+--line:#3a3831;--acc:#e0a94f;--accbg:#3b2f1b;--chip:#2f2d27;--a:#6fc39a;--b:#6fb2e0;--c:#e0a94f;--d:#d38ac2;--e:#e88a6f;--cur:#b8b2a4;--ref:#8f897a}}
+:root[data-theme="dark"]{--bg:#1b1a17;--panel:#24231f;--ink:#ece7dc;--mute:#a59f90;--line:#3a3831;--acc:#e0a94f;--accbg:#3b2f1b;
+--chip:#2f2d27;--a:#6fc39a;--b:#6fb2e0;--c:#e0a94f;--d:#d38ac2;--e:#e88a6f;--cur:#b8b2a4;--ref:#8f897a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px}
+h1{font-size:19px;margin:0 0 2px}main{max-width:1100px;margin:0 auto;padding:0 16px 48px}
+.mute{color:var(--mute)}.small{font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;margin-top:6px}
+button{font:inherit;cursor:pointer;color:var(--ink)}
+.tbtn{padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--chip);font-size:13px}
+.tbtn.on{background:var(--accbg);border-color:var(--acc)}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:14px 0}
+.lg{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--k);border-radius:8px;padding:8px 10px}
+.lg b{color:var(--k)}.lg p{margin:2px 0 0;font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 8px}
+.tab{padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--chip);font-size:15px}
+.tab.on{background:var(--panel);border-color:var(--acc);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.meta{font-size:13px;color:var(--mute);margin:2px 0 10px}
+.warn{font-size:13px;margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--accbg);border:1px solid var(--acc)}
+.rows{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.row{display:grid;grid-template-columns:minmax(180px,250px) 1fr;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.play{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);
+background:var(--chip);text-align:left;width:100%}
+.play .k{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:5px;background:var(--k);color:var(--panel);
+font-weight:700;font-size:13px;flex:0 0 auto}
+.play .n{font-weight:600}.play .s{font-size:12px;color:var(--mute);display:block}
+.play.playing{outline:2px solid var(--k)}
+.layers{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ly{padding:3px 9px;border-radius:12px;border:1px solid var(--k);background:transparent;font-size:12px}
+.ly.off{border-style:dashed;color:var(--mute);text-decoration:line-through;border-color:var(--line)}
+.lvl{font-size:12px;color:var(--mute)}
+.takes{font-size:12px;color:var(--mute);display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.tk{padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:12px}
+.tk.on{background:var(--accbg);border-color:var(--acc);color:var(--ink)}
+.fb{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:grid;gap:6px}
+.picks{display:flex;gap:10px;flex-wrap:wrap;font-size:14px;align-items:center}
+textarea{width:100%;min-height:54px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;
+font:inherit;font-size:13px;padding:6px 8px}
+#status{font-size:12px;color:var(--mute);min-height:1.2em}
+.out{display:none;margin-top:10px}.out.show{display:block}
+kbd{font-size:11px;border:1px solid var(--line);border-radius:3px;padding:0 4px;background:var(--chip)}
+@media (max-width:640px){.row{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>BS-3 (100 mm) impacts: dangerous directions</h1>
+<div class="small mute">Each button plays the next take. All 5 directions are built on the 88 mm impact waves (the T-34/100 already uses them) and
+level-matched to the 88 mm cue, so you hear danger, not volume. The last row plays what the BS-3 has in game right now (its medium cues).
+Headphones or decent speakers recommended (sub layers around 50 Hz).</div>
+<div class="tools">
+<button class="tbtn" id="stop">Stop <kbd>Space</kbd></button>
+<button class="tbtn" id="salvo">Salvo ×5 <kbd>S</kbd></button>
+<button class="tbtn" id="cmp">Compare with current <kbd>C</kbd></button>
+<label>Volume <input id="vol" type="range" min="0" max="1.4" step="0.01" value="0.9"></label>
+<span class="small mute">Keys <kbd>1</kbd>–<kbd>7</kbd> play rows</span>
+<span id="status"></span>
+</div></header>
+<main>
+<div class="legend" id="legend"></div>
+<div class="tabs" id="tabs"></div>
+<div class="card" id="panel"></div>
+<div class="card out" id="out"><b>Your feedback</b> (copied to clipboard; paste it in the chat)<textarea id="outtxt" readonly></textarea></div>
+</main>
+<script>
+const DATA=/*__DATA__*/null;
+const VK=Object.keys(DATA.variants);
+const KEYS=['cur',...VK,'ref'];
+const COLORS={cur:'var(--cur)',A:'var(--a)',B:'var(--b)',C:'var(--c)',D:'var(--d)',E:'var(--e)',F:'var(--acc)',ref:'var(--ref)'};
+const LAYER_NAMES={body:'88 mm body',sub:'sub thump',crack:'crack',debris:'debris tail',whomp:'whomp',snap:'supersonic snap',slam:'slam',
+ shrapnel:'fragment cloud',whiz:'fragment whizz',pen:'tear / cave-in',echo:'terrain echo',whine:'fragment whine'};
+const P='bs3imp_';
+const store={get(k,d){try{const v=localStorage.getItem(P+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
+ set(k,v){try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){}}};
+let ctx=null,master,limiter,active=[];
+const cache=new Map();
+let si=store.get('si',0),takeSel={},muted=store.get('muted',{}),salvo=false,compare=false,salvoN=0;
+if(!(si>=0&&si<DATA.surfaces.length))si=0;
+function ac(){if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();
+ limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-1;limiter.knee.value=0;limiter.ratio.value=20;
+ limiter.attack.value=0.002;limiter.release.value=0.12;master.connect(limiter);limiter.connect(ctx.destination);
+ master.gain.value=+document.getElementById('vol').value/DATA.stem_scale}if(ctx.state==='suspended')ctx.resume();return ctx}
+function b64buf(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer}
+function stemBuf(key,b64){if(cache.has(key))return cache.get(key);const p=ac().decodeAudioData(b64buf(b64));cache.set(key,p);return p}
+function S(){return DATA.surfaces[si]}
+function status(t){document.getElementById('status').textContent=t}
+async function decodeTake(s,ti,vk){const st=s.takes[ti].stems[vk];const out={};
+ await Promise.all(Object.entries(st).map(async([k,b])=>{out[k]=await stemBuf(`${s.id}/${ti}/${vk}/${k}`,b)}));return out}
+const takeIdx={},lastVk={};
+function pickTake(s,vk){const sel=takeSel[s.id]??-1;if(sel>=0)return sel;
+ if(takeIdx[s.id]===undefined)takeIdx[s.id]=0;else if(lastVk[s.id]===vk)takeIdx[s.id]=(takeIdx[s.id]+1)%s.takes.length;
+ lastVk[s.id]=vk;return takeIdx[s.id]}
+/* whole surface trimmed to the quietest direction (limiter cap); current and the 88 mm reference get the same trim */
+function trimGain(s,vk){const floor=Math.min(0,...Object.values(s.levels));
+ if(vk==='cur'||vk==='ref')return Math.pow(10,floor/20);return Math.pow(10,(floor-s.levels[vk])/20)}
+function label(vk){return vk==='cur'?'88 mm body':vk==='ref'?'BS-3 in game now':vk+' '+DATA.variants[vk].name}
+async function playOnce(vk,when,ti,btn){const s=S();const bufs=await decodeTake(s,ti,vk);const c=ac();
+ const t0=Math.max(c.currentTime+0.03,when||0);let dur=0;const trim=c.createGain();trim.gain.value=trimGain(s,vk);trim.connect(master);
+ for(const[k,b]of Object.entries(bufs)){if(VK.includes(vk)&&muted[vk+'_'+k])continue;const src=c.createBufferSource();src.buffer=b;
+  src.connect(trim);src.start(t0);dur=Math.max(dur,b.duration);active.push(src);src.onended=()=>{active=active.filter(x=>x!==src)}}
+ if(btn){btn.classList.add('playing');setTimeout(()=>btn.classList.remove('playing'),(t0-c.currentTime+Math.min(dur,3))*1000)}
+ return t0+dur}
+function stopAll(){active.forEach(s=>{try{s.stop()}catch(e){}});active=[];document.querySelectorAll('.playing').forEach(b=>b.classList.remove('playing'))}
+async function play(vk,btn){stopAll();const s=S();const c=ac();status('decoding…');
+ try{const seq=compare&&vk!=='cur'?['cur',vk]:[vk];let t=c.currentTime+0.05;const labels=[];let lastTi=0;
+  for(const v of seq){
+   if(salvo){let tt=t,end=t;
+    for(let i=0;i<5;i++){const ti=(salvoN++)%s.takes.length;end=Math.max(end,await playOnce(v,tt+(Math.random()-0.5)*0.1,ti,v===vk?btn:null));tt+=0.55}
+    labels.push(label(v)+' salvo');t=end+0.6}
+   else{const ti=v===seq[0]?pickTake(s,vk):lastTi;lastTi=ti;const end=await playOnce(v,t,ti,v===vk?btn:null);const tk=s.takes[ti];
+    labels.push(`${label(v)} · take ${ti+1} (${v==='ref'?tk.ref_wave:tk.wave}${v==='ref'?'':', pitch '+tk.pitch})`);t=end+0.4}}
+  status(labels.join('  →  '))}catch(e){status('could not decode audio: '+e)}}
+function legend(){document.getElementById('legend').innerHTML=VK.map(k=>{const v=DATA.variants[k];
+ return `<div class="lg" style="--k:${COLORS[k]}"><b>${k} · ${v.name}</b><p>${v.blurb}</p></div>`}).join('')}
+function tabs(){document.getElementById('tabs').innerHTML=DATA.surfaces.map((s,i)=>`<button class="tab${i===si?' on':''}" data-s="${i}">${s.label}</button>`).join('');
+ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{si=+b.dataset.s;store.set('si',si);render()})}
+function fmt(d){return (d>=0?'+':'')+d.toFixed(1)+' dB'}
+function render(){tabs();const s=S();const sel=takeSel[s.id]??-1;const fb=store.get('fb_'+s.id,{pick:'',note:''});
+ let h=`<div class="meta">Built on <b>${s.cue}</b> · for the BS-3 only (towed gun + BS-3 pit)</div>
+ <div class="takes" style="margin-top:10px">Take: <button class="tk${sel<0?' on':''}" data-t="-1">cycle</button>${s.takes.map((t,i)=>`<button class="tk${sel===i?' on':''}" data-t="${i}">${i+1}</button>`).join('')}</div>
+ <div class="rows">`;
+ KEYS.forEach((k,i)=>{const v=VK.includes(k)?DATA.variants[k]:null;const tg=20*Math.log10(trimGain(s,k));
+  const sub=k==='cur'?`${s.cue} as is (the base of every direction)`:k==='ref'?`${s.ref_cue} · real level (${fmt(s.ref_level)} vs 88 mm)`:'level-matched to the 88 mm cue';
+  h+=`<div class="row" style="--k:${COLORS[k]}"><button class="play" data-v="${k}"><span class="k">${i+1}</span><span><span class="n">${k==='cur'?'88 mm body':k==='ref'?'BS-3 in game now':k+' · '+v.name}</span>
+  <span class="s">${sub}${tg<-0.1?' · page trim '+fmt(tg):''}</span></span></button>
+  <div class="layers">${v?v.layers.map(l=>`<button class="ly${muted[k+'_'+l]?' off':''}" data-ly="${k}_${l}" title="click to mute / unmute">${LAYER_NAMES[l]||l}</button>`).join(''):`<span class="lvl">${k==='ref'?'its medium pair cues (current)':'88 mm wave only'}</span>`}</div></div>`});
+ h+=`</div><div class="fb"><div class="picks"><b>${s.label}: I like</b>${[...VK,'none'].map(p=>`<label><input type="radio" name="pick" value="${p}"${fb.pick===p?' checked':''}> ${p==='none'?'none':p+' '+DATA.variants[p].name}</label>`).join('')}</div>
+ <textarea id="note" placeholder="What to change (e.g. 'all but E', 'B with fewer whizzes', 'C tear longer on metal', 'D echo quieter')">${fb.note}</textarea>
+ <div><button class="tbtn" id="copy">Copy feedback for all surfaces</button> <span class="small mute">Muted layers are included in the feedback.</span></div></div>`;
+ const p=document.getElementById('panel');p.innerHTML=h;
+ p.querySelectorAll('.tk').forEach(b=>b.onclick=()=>{takeSel[s.id]=+b.dataset.t;render()});
+ p.querySelectorAll('.play').forEach(b=>b.onclick=()=>play(b.dataset.v,b));
+ p.querySelectorAll('.ly').forEach(b=>b.onclick=()=>{const k=b.dataset.ly;muted[k]=!muted[k];store.set('muted',muted);b.classList.toggle('off',!!muted[k])});
+ p.querySelectorAll('input[name=pick]').forEach(r=>r.onchange=()=>{fb.pick=r.value;store.set('fb_'+s.id,fb)});
+ document.getElementById('note').oninput=e=>{fb.note=e.target.value;store.set('fb_'+s.id,fb)};
+ document.getElementById('copy').onclick=copyFb}
+function copyFb(){const lines=['BS-3 impact feedback:'];
+ DATA.surfaces.forEach(s=>{const fb=store.get('fb_'+s.id,{pick:'',note:''});
+  lines.push(`- ${s.label}: ${fb.pick?(fb.pick==='none'?'none':fb.pick+' '+DATA.variants[fb.pick].name):'(no pick)'}${fb.note?' — '+fb.note.trim():''}`)});
+ const m=Object.entries(muted).filter(([k,v])=>v).map(([k])=>{const[v,l]=k.split('_');return `${v} without ${LAYER_NAMES[l]||l}`});
+ if(m.length)lines.push('- Muted while listening: '+m.join(', '));
+ const t=lines.join('\n');document.getElementById('out').classList.add('show');document.getElementById('outtxt').value=t;
+ try{navigator.clipboard.writeText(t).catch(()=>{})}catch(e){}}
+document.getElementById('stop').onclick=stopAll;
+document.getElementById('salvo').onclick=e=>{salvo=!salvo;e.currentTarget.classList.toggle('on',salvo)};
+document.getElementById('cmp').onclick=e=>{compare=!compare;e.currentTarget.classList.toggle('on',compare)};
+document.getElementById('vol').oninput=e=>{if(master)master.gain.value=+e.target.value/DATA.stem_scale};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'&&e.target.type!=='radio')return;
+ if(e.code==='Space'){e.preventDefault();stopAll()}
+ else if(e.key>='1'&&e.key<=String(KEYS.length)){const k=KEYS[+e.key-1];play(k,document.querySelector(`.play[data-v="${k}"]`))}
+ else if(e.key==='s'||e.key==='S')document.getElementById('salvo').click();else if(e.key==='c'||e.key==='C')document.getElementById('cmp').click()});
+legend();render();
+</script></body></html>
