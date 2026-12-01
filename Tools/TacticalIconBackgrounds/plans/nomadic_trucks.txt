@@ -1,0 +1,15 @@
+# Placard plan: German nomadic TRUCK pictures for the pack-up button (DT_TruckButtons TruckBrush), 2026-12-01.
+# Same icon picks as plans/nomadic.txt (owner 2026-11-27); portrait = the clean truck render (GerTrucks/WithoutIcon).
+# fill_nomadic_truck_buttons.py imports them as T_Ger_NomadicTruck_<B> + SB_Ger_NomadicTruck_<B>.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_HQ=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_HQTruck.png|T_HQCrane_Icon@panzergrau|T_ResourceDropOff_Icon@hazard yellow+steel blue+oxide red
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_Refinery=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_RefineryTruck.png|T_RadixiteStorageClass_Icon_V2_CrystalsOnly@hazard yellow|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_MetalVault=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_MetalDepot_Truck.png|T_MetalStorageClass_Icon_V2@steel blue|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_GammaFacility=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_GammaTruck.png|T_EnergyBuilidngClass_Icon_V2@sand|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_LightSteelForge=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_ForgeTruck.png|T_LightFactory_Icon_V3@sand|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_Barracks=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_BarracksTruck.png|-|T_BarracksIcon_NoHouse@amber
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_MechanizedDepot=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_MechanizedDepotTruck.png|T_ArmoredCar_Icon@sand|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_Armory=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_ArmoryTruck.png|T_Tier2InfantryBuildingClass_Icon_V2@olive|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_CommunicationCenter=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_Tier2_Truck.png|T_Tier2BuildingClass_Icon_V2@olive|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_MedTankFactory=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_MediumFactory_Truck.png|T_MediumFactory_Icon_V3@olive|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_Airbase=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_AircraftBuilding_Truck.png|T_CASAircraftClass_Icon_V3_Clean@olive|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_NomadicTruck_ExperimentalUnitsFactory=D:/UE_Assets/Icons/TrainingUI/GerTrucks/WithoutIcon/T_Ger_ExperimentalTruck.png|T_HeavyFactory_Icon_V3@panzergrau|-
