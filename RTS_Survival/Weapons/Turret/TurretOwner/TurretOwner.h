@@ -91,5 +91,11 @@ protected:
 	/** @return The world rotation of the owner. */
 	virtual FRotator GetOwnerRotation() const = 0;
 
+	/**
+	 * @return False while the owner cannot use its mounted weapons (e.g. an expansion that is still being built);
+	 * engage orders to its turrets and hull weapons are then ignored.
+	 */
+	virtual bool GetCanMountedWeaponsEngage() const { return true; }
+
 	
 };

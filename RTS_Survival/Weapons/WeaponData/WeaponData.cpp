@@ -337,6 +337,26 @@ void FShellVfxOverwrites::RestoreImpactsWithStoredAP(
 }
 
 
+namespace WeaponDataShellSpeed
+{
+	// One source for the shell speed multipliers, used when firing and by anti-air lead aiming.
+	float GetProjectileSpeedMltForShellType(const EWeaponShellType ShellType)
+	{
+		using namespace DeveloperSettings::GameBalance::Weapons::Projectiles;
+		switch (ShellType)
+		{
+		case EWeaponShellType::Shell_HE:
+			return HE_ProjectileSpeedMlt;
+		case EWeaponShellType::Shell_HEAT:
+			return HEAT_ProjectileSpeedMlt;
+		case EWeaponShellType::Shell_APCR:
+			return APCR_ProjectileSpeedMlt;
+		default:
+			return 1.f;
+		}
+	}
+}
+
 FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 {
 	FWeaponData NewWeaponData = OldWeaponData;
@@ -370,7 +390,7 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 		NewWeaponData.ShrapnelParticles *=
 			DeveloperSettings::GameBalance::Weapons::Projectiles::HE_ShrapnelParticlesMlt;
 		NewWeaponData.ProjectileMovementSpeed *=
-			DeveloperSettings::GameBalance::Weapons::Projectiles::HE_ProjectileSpeedMlt;
+			WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(OldWeaponData.ShellType);
 
 		break;
 
@@ -379,7 +399,7 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 		NewWeaponData.ArmorPen *= DeveloperSettings::GameBalance::Weapons::Projectiles::HEAT_ArmorPenMlt;
 		NewWeaponData.ArmorPenMaxRange = NewWeaponData.ArmorPen;
 		NewWeaponData.ProjectileMovementSpeed *=
-			DeveloperSettings::GameBalance::Weapons::Projectiles::HEAT_ProjectileSpeedMlt;
+			WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(OldWeaponData.ShellType);
 		break;
 
 	case EWeaponShellType::Shell_Radixite:
@@ -397,7 +417,7 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 		NewWeaponData.BaseDamage *= DeveloperSettings::GameBalance::Weapons::Projectiles::APCR_DamageMlt;
 		NewWeaponData.ShrapnelParticles = 0;
 		NewWeaponData.ProjectileMovementSpeed *=
-			DeveloperSettings::GameBalance::Weapons::Projectiles::APCR_ProjectileSpeedMlt;
+			WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(OldWeaponData.ShellType);
 		break;
 
 	default:
@@ -1121,6 +1141,12 @@ bool UWeaponState::IsWeaponFullyLoaded() const
 const FWeaponData& UWeaponState::GetRawWeaponData() const
 {
 	return WeaponData;
+}
+
+float UWeaponState::GetShellAdjustedProjectileSpeed() const
+{
+	return WeaponData.ProjectileMovementSpeed
+		* WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(WeaponData.ShellType);
 }
 
 FWeaponVFX* UWeaponState::GetWeaponVfx()

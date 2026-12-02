@@ -235,6 +235,10 @@ struct FWeaponData
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float ShrapnelPen = 0.0f;
 
+	// Multiplies shrapnel damage on infantry only; artillery and anti-infantry guns raise it above 1.
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	float ShrapnelVsInfantryMlt = 1.0f;
+
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float ProjectileMovementSpeed = 6000;
 
@@ -708,6 +712,9 @@ public:
 	/** @return The weapon data of this weapon disregarding any changes that are made to fired projectiles by the
 	 * shell type, only returns pure primitive weapon data values. */
 	const FWeaponData& GetRawWeaponData() const;
+
+	/** @return Speed in cm/s of the shells fired now: the raw speed with the loaded shell type's multiplier. */
+	float GetShellAdjustedProjectileSpeed() const;
 	UMeshComponent* GetWeaponMeshComponent() const { return MeshComponent; }
 	UObject* GetWeaponOwnerObject() const { return WeaponOwner.GetObject(); }
 

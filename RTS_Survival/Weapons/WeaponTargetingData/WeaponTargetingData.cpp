@@ -1,12 +1,24 @@
 ﻿// Copyright (C) Bas Blokzijl
 
 #include "WeaponTargetingData.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/AimOffsetProvider/AimOffsetProvider.h"
 #include "RTS_Survival/Weapons/WeaponRangeData/WeaponRangeData.h"
+
+namespace WeaponTargetingDataPrivate
+{
+	TAutoConsoleVariable<int32> CVarAntiAirLeadAim(
+		TEXT("RTS.AntiAir.LeadAim"),
+		1,
+		TEXT("1: ground weapons aim ahead of moving aircraft. 0: they aim at the aircraft itself (A/B tests)."),
+		ECVF_Default);
+}
 
 // Default fallback aim offsets (local space)
 const FVector FWeaponTargetingData::M_FallbackOffsets[NumAimPoints] =
@@ -53,6 +65,11 @@ void FWeaponTargetingData::SetTargetActor(AActor* NewTarget)
 	// Whoever hands over a target has just judged it; it is only judged again once relations change.
 	M_TargetRelationsVersion = FRTSPlayers::GetRelationsVersion();
 	bM_IsAircraftTarget = FWeaponRangeData::GetIsAntiAirRangeTarget(NewTarget);
+	M_AircraftVelocityEstimate = FAircraftLeadVelocityEstimate();
+	if (bM_IsAircraftTarget)
+	{
+		SeedAircraftVelocityEstimate(NewTarget);
+	}
 	LoadAimOffsetsFromActor(NewTarget);
 
 	M_SelectedIndex = 0;
@@ -68,6 +85,7 @@ void FWeaponTargetingData::SetTargetGround(const FVector& GroundWorldLocation)
 	M_TargetMode = ETargetMode::Ground;
 	M_TargetActor = nullptr;
 	bM_IsAircraftTarget = false;
+	M_AircraftVelocityEstimate = FAircraftLeadVelocityEstimate();
 	M_GroundWorldLocation = GroundWorldLocation;
 
 	M_SelectedIndex = 0;
@@ -80,6 +98,7 @@ void FWeaponTargetingData::ResetTarget()
 	M_TargetMode = ETargetMode::None;
 	M_TargetActor = nullptr;
 	bM_IsAircraftTarget = false;
+	M_AircraftVelocityEstimate = FAircraftLeadVelocityEstimate();
 	M_GroundWorldLocation = FVector::ZeroVector;
 	M_SelectedIndex = 0;
 	M_SwitchCounter = 0;
@@ -90,6 +109,83 @@ FVector& FWeaponTargetingData::GetActiveTargetLocation()
 {
 	RecomputeActiveWorldLocation();
 	return M_ActiveTargetLocation;
+}
+
+FVector FWeaponTargetingData::GetAircraftLeadAimLocation(const FVector& ShooterLocation,
+                                                         const FAircraftLeadShot& LeadShot)
+{
+	RecomputeActiveWorldLocation();
+	if (not GetIsAircraftTarget() || not GetIsValidTargetActor()
+		|| WeaponTargetingDataPrivate::CVarAntiAirLeadAim.GetValueOnGameThread() == 0)
+	{
+		return M_ActiveTargetLocation;
+	}
+	UpdateAircraftVelocityEstimate();
+	const float LeadSeconds = GetAircraftLeadSeconds(ShooterLocation, LeadShot);
+	return M_ActiveTargetLocation + M_AircraftVelocityEstimate.Velocity * LeadSeconds;
+}
+
+void FWeaponTargetingData::SeedAircraftVelocityEstimate(const AActor* Target)
+{
+	const UWorld* World = IsValid(Target) ? Target->GetWorld() : nullptr;
+	if (not World)
+	{
+		return;
+	}
+	// An aircraft pawn reports its movement component's velocity; it carries the first aim refresh.
+	M_AircraftVelocityEstimate.Velocity = Target->GetVelocity();
+	M_AircraftVelocityEstimate.LastSampledLocation = Target->GetActorLocation();
+	M_AircraftVelocityEstimate.LastSampleSeconds = World->GetTimeSeconds();
+	M_AircraftVelocityEstimate.bHasSample = true;
+}
+
+void FWeaponTargetingData::UpdateAircraftVelocityEstimate()
+{
+	using namespace DeveloperSettings::GameBalance::AntiAirLeadAim;
+	const UWorld* World = M_TargetActor->GetWorld();
+	if (not World)
+	{
+		return;
+	}
+	const double NowSeconds = World->GetTimeSeconds();
+	const FVector Location = M_TargetActor->GetActorLocation();
+	FAircraftLeadVelocityEstimate& Estimate = M_AircraftVelocityEstimate;
+	const double ElapsedSeconds = NowSeconds - Estimate.LastSampleSeconds;
+	if (not Estimate.bHasSample || ElapsedSeconds > MaxVelocitySampleAgeSeconds)
+	{
+		// Too old to tell how the aircraft flies now (the owner stopped asking for a while): restart the samples.
+		SeedAircraftVelocityEstimate(M_TargetActor);
+		return;
+	}
+	if (ElapsedSeconds < MinVelocitySampleSeconds)
+	{
+		return;
+	}
+	// Measured from positions, so it holds however the aircraft is moved (flight model, dives, scripted runs).
+	const FVector MeasuredVelocity = (Location - Estimate.LastSampledLocation) / ElapsedSeconds;
+	Estimate.Velocity = FMath::Lerp(Estimate.Velocity, MeasuredVelocity, NewVelocitySampleWeight);
+	Estimate.LastSampledLocation = Location;
+	Estimate.LastSampleSeconds = NowSeconds;
+}
+
+float FWeaponTargetingData::GetAircraftLeadSeconds(const FVector& ShooterLocation,
+                                                   const FAircraftLeadShot& LeadShot) const
+{
+	using namespace DeveloperSettings::GameBalance::AntiAirLeadAim;
+	const FVector& AircraftVelocity = M_AircraftVelocityEstimate.Velocity;
+	float TimeOfFlightSeconds = 0.f;
+	if (LeadShot.ProjectileSpeed > KINDA_SMALL_NUMBER)
+	{
+		FVector PredictedLocation = M_ActiveTargetLocation;
+		for (int32 Pass = 0; Pass < InterceptPasses; ++Pass)
+		{
+			TimeOfFlightSeconds = FVector::Dist(ShooterLocation, PredictedLocation) / LeadShot.ProjectileSpeed;
+			PredictedLocation = M_ActiveTargetLocation
+				+ AircraftVelocity * (TimeOfFlightSeconds + AimRefreshCompensationSeconds);
+		}
+	}
+	const float FullLeadSeconds = FMath::Min(TimeOfFlightSeconds + AimRefreshCompensationSeconds, MaxLeadSeconds);
+	return FullLeadSeconds * FMath::Clamp(LeadShot.LeadFraction, 0.f, 1.f);
 }
 
 bool FWeaponTargetingData::GetIsTargetValid() const
