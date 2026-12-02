@@ -67,6 +67,7 @@ namespace GMRDirectorPrivate
 	const TCHAR* const AnnouncerSoundClass = TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_Announcer.RTS_SClass_Announcer");
 	const TCHAR* const VoiceLineSoundClass = TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_VoiceLine.RTS_SClass_VoiceLine");
 	const TCHAR* const CinematicSoundClass = TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_CinematicAndTransmissions.RTS_SClass_CinematicAndTransmissions");
+	const TCHAR* const AmbienceSoundClass = TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_Ambience.RTS_SClass_Ambience");
 	const TCHAR* const VoiceLineClassName = TEXT("RTS_SClass_VoiceLine");
 
 	bool GetIsLiveActor(const AActor* Actor)
@@ -453,6 +454,10 @@ void AGMRDirector::PushSoundMix()
 	if (not M_Job.bKeepVoiceLines)
 	{
 		MutedPaths.Add(VoiceLineSoundClass);
+	}
+	if (not M_Job.bKeepAmbience)
+	{
+		MutedPaths.Add(AmbienceSoundClass);
 	}
 	M_SoundMix = NewObject<USoundMix>(this, TEXT("GMR_SoundMix"));
 	for (const TCHAR* Path : MutedPaths)

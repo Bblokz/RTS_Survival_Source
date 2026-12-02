@@ -151,6 +151,9 @@ struct FRTSAudioSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Audio")
 	float M_UiVolume = RTSGameUserSettingsRanges::DefaultVolume;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Audio")
+	float M_AmbienceVolume = RTSGameUserSettingsRanges::DefaultVolume;
 };
 
 USTRUCT(BlueprintType)

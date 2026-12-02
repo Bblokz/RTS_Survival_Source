@@ -105,6 +105,9 @@ public:
 	/** @brief Returns the volume used for the UI audio channel in the settings menu. */
 	float GetUiVolume() const;
 
+	/** @brief Returns the volume used for the map ambience audio channel in the settings menu. */
+	float GetAmbienceVolume() const;
+
 	/** @brief Returns the mouse sensitivity multiplier applied by the settings menu. */
 	float GetMouseSensitivity() const;
 
@@ -152,6 +155,9 @@ public:
 
 	/** @brief Writes the UI volume value before clamping and saving. */
 	void SetUiVolume(const float NewUiVolume);
+
+	/** @brief Writes the ambience volume value before clamping and saving. */
+	void SetAmbienceVolume(const float NewAmbienceVolume);
 
 	/** @brief Writes the mouse sensitivity multiplier before clamping and saving. */
 	void SetMouseSensitivity(const float NewMouseSensitivity);
@@ -358,6 +364,9 @@ private:
 
 	UPROPERTY(config)
 	float M_UiVolume = RTSGameUserSettingsRanges::DefaultVolume;
+
+	UPROPERTY(config)
+	float M_AmbienceVolume = RTSGameUserSettingsRanges::DefaultVolume;
 
 	UPROPERTY(config)
 	float M_MouseSensitivity = RTSGameUserSettingsRanges::DefaultMouseSensitivity;

@@ -238,6 +238,7 @@ void UW_EscapeMenuSettings::PopulateComboBoxOptions()
 	SetSliderRange(M_SliderMusicVolume, RTSGameUserSettingsRanges::MinVolume, RTSGameUserSettingsRanges::MaxVolume);
 	SetSliderRange(M_SliderSfxVolume, RTSGameUserSettingsRanges::MinVolume, RTSGameUserSettingsRanges::MaxVolume);
 	SetSliderRange(M_SliderTransmissionsAndCinematicsVolume, RTSGameUserSettingsRanges::MinVolume, RTSGameUserSettingsRanges::MaxVolume);
+	SetSliderRange(M_SliderAmbienceVolume, RTSGameUserSettingsRanges::MinVolume, RTSGameUserSettingsRanges::MaxVolume);
 	SetSliderRange(
 		M_SliderEnvironmentDetail,
 		RTSGameUserSettingsRanges::MinEnvironmentDensity,
@@ -596,6 +597,10 @@ void UW_EscapeMenuSettings::UpdateAllRichTextBlocks()
 	M_TextAnnouncerVolumeLabel->SetText(M_AudioText.M_AnnouncerVolumeLabelText);
 	M_TextTransmissionsAndCinematicsVolumeLabel->SetText(M_AudioText.M_TransmissionsAndCinematicsVolumeLabelText);
 	M_TextUiVolumeLabel->SetText(M_AudioText.M_UiVolumeLabelText);
+	if (IsValid(M_TextAmbienceVolumeLabel))
+	{
+		M_TextAmbienceVolumeLabel->SetText(M_AudioText.M_AmbienceVolumeLabelText);
+	}
 
 	M_TextControlsHeader->SetText(M_ControlsText.M_HeaderText);
 	M_TextMouseSensitivityLabel->SetText(M_ControlsText.M_MouseSensitivityLabelText);
@@ -785,6 +790,10 @@ void UW_EscapeMenuSettings::InitialiseAudioControls(const FRTSAudioSettings& Aud
 	M_SliderAnnouncerVolume->SetValue(AudioSettings.M_AnnouncerVolume);
 	M_SliderTransmissionsAndCinematicsVolume->SetValue(AudioSettings.M_TransmissionsAndCinematicsVolume);
 	M_SliderUiVolume->SetValue(AudioSettings.M_UiVolume);
+	if (GetHasAmbienceVolumeSlider())
+	{
+		M_SliderAmbienceVolume->SetValue(AudioSettings.M_AmbienceVolume);
+	}
 }
 
 void UW_EscapeMenuSettings::InitialiseControlSettingsControls(const FRTSControlSettings& ControlSettings)
@@ -1252,6 +1261,12 @@ void UW_EscapeMenuSettings::BindAudioSettingCallbacks()
 
 	M_SliderUiVolume->OnValueChanged.RemoveAll(this);
 	M_SliderUiVolume->OnValueChanged.AddDynamic(this, &UW_EscapeMenuSettings::HandleUiVolumeChanged);
+
+	if (GetHasAmbienceVolumeSlider())
+	{
+		M_SliderAmbienceVolume->OnValueChanged.RemoveAll(this);
+		M_SliderAmbienceVolume->OnValueChanged.AddDynamic(this, &UW_EscapeMenuSettings::HandleAmbienceVolumeChanged);
+	}
 }
 
 void UW_EscapeMenuSettings::BindControlSettingCallbacks()
@@ -2361,6 +2376,11 @@ bool UW_EscapeMenuSettings::GetIsValidSliderUiVolume() const
 	}
 
 	return true;
+}
+
+bool UW_EscapeMenuSettings::GetHasAmbienceVolumeSlider() const
+{
+	return IsValid(M_SliderAmbienceVolume);
 }
 
 bool UW_EscapeMenuSettings::GetIsValidTextControlsHeader() const
@@ -4436,6 +4456,21 @@ void UW_EscapeMenuSettings::HandleUiVolumeChanged(const float NewValue)
 	}
 
 	M_SettingsSubsystem->SetPendingAudioVolume(ERTSAudioType::UI, NewValue);
+}
+
+void UW_EscapeMenuSettings::HandleAmbienceVolumeChanged(const float NewValue)
+{
+	if (bM_IsInitialisingControls)
+	{
+		return;
+	}
+
+	if (not GetIsValidSettingsSubsystem())
+	{
+		return;
+	}
+
+	M_SettingsSubsystem->SetPendingAudioVolume(ERTSAudioType::Ambience, NewValue);
 }
 
 void UW_EscapeMenuSettings::HandleMouseSensitivityChanged(const float NewValue)

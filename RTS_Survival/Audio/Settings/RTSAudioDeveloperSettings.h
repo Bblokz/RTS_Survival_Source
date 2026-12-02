@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
+#include "RTS_Survival/Audio/Ambience/RTSAmbienceType.h"
 #include "RTS_Survival/Audio/Settings/RTSAudioType.h"
 #include "RTS_Survival/Audio/Settings/RTSExplosionTypeAudio.h"
 #include "RTS_Survival/Game/GameState/GameExplosionManager/ExplosionTypeSystems.h/ExplosionTypeSystems.h"
@@ -12,6 +13,7 @@
 class UAircraftGunAudioDataAsset;
 class UBulletFlyByDataAsset;
 class UFarLaunchAudioDataAsset;
+class URTSAmbienceDataAsset;
 class USoundClass;
 class USoundEffectSubmixPreset;
 class USoundSubmix;
@@ -55,6 +57,12 @@ public:
 	 * Unset: launch sounds play as before. Keep the asset in an always-cooked folder. */
 	UPROPERTY(Config, EditAnywhere, Category="Far Launch Audio")
 	TSoftObjectPtr<UFarLaunchAudioDataAsset> FarLaunchAudioData;
+
+	/** The ambience (looping bed + loose sounds) per level type, played by URTSAmbienceSubsystem; a map picks its type
+	 * on its mission manager. A type without an entry is reported when a map uses it. The sounds play in the Ambience
+	 * class of Sound Classes By Type. Keep the assets in /Game/RTS_Survival/Sounds/Ambience (always cooked). */
+	UPROPERTY(Config, EditAnywhere, Category="Ambience")
+	TMap<ERTSAmbienceType, TSoftObjectPtr<URTSAmbienceDataAsset>> AmbienceByType;
 
 	// ------------------------------- Ground ear (URTSAudioMixSubsystem) ------------------------------- //
 

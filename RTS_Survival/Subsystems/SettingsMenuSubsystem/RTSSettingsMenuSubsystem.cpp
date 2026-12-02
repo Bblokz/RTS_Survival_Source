@@ -391,6 +391,9 @@ void URTSSettingsMenuSubsystem::SetPendingAudioVolume(const ERTSAudioType AudioT
 	case ERTSAudioType::UI:
 		M_PendingSettings.M_AudioSettings.M_UiVolume = ClampedVolume;
 		return;
+	case ERTSAudioType::Ambience:
+		M_PendingSettings.M_AudioSettings.M_AmbienceVolume = ClampedVolume;
+		return;
 	default:
 		RTSFunctionLibrary::ReportError(TEXT("Unhandled audio type when setting pending volume."));
 		return;
@@ -624,6 +627,7 @@ void URTSSettingsMenuSubsystem::SetPendingSettingsToDefaults()
 	DefaultSettings.M_AudioSettings.M_AnnouncerVolume = RTSGameUserSettingsRanges::DefaultVolume;
 	DefaultSettings.M_AudioSettings.M_TransmissionsAndCinematicsVolume = RTSGameUserSettingsRanges::DefaultVolume;
 	DefaultSettings.M_AudioSettings.M_UiVolume = RTSGameUserSettingsRanges::DefaultVolume;
+	DefaultSettings.M_AudioSettings.M_AmbienceVolume = RTSGameUserSettingsRanges::DefaultVolume;
 
 	DefaultSettings.M_ControlSettings.M_MouseSensitivity = RTSGameUserSettingsRanges::DefaultMouseSensitivity;
 	DefaultSettings.M_ControlSettings.bM_InvertYAxis = RTSSettingsMenuSubsystemPrivate::bDefaultInvertYAxis;
@@ -895,6 +899,7 @@ void URTSSettingsMenuSubsystem::ApplyAudioSettings()
 	ApplyAudioChannelVolume(ERTSAudioType::Announcer, GameUserSettings->GetAnnouncerVolume());
 	ApplyAudioChannelVolume(ERTSAudioType::TransmissionsAndCinematics, GameUserSettings->GetTransmissionsAndCinematicsVolume());
 	ApplyAudioChannelVolume(ERTSAudioType::UI, GameUserSettings->GetUiVolume());
+	ApplyAudioChannelVolume(ERTSAudioType::Ambience, GameUserSettings->GetAmbienceVolume());
 }
 
 void URTSSettingsMenuSubsystem::ApplyControlSettings()
@@ -1172,6 +1177,7 @@ FRTSSettingsSnapshot URTSSettingsMenuSubsystem::BuildSnapshotFromSettings(const 
 	Snapshot.M_AudioSettings.M_AnnouncerVolume = GameUserSettings.GetAnnouncerVolume();
 	Snapshot.M_AudioSettings.M_TransmissionsAndCinematicsVolume = GameUserSettings.GetTransmissionsAndCinematicsVolume();
 	Snapshot.M_AudioSettings.M_UiVolume = GameUserSettings.GetUiVolume();
+	Snapshot.M_AudioSettings.M_AmbienceVolume = GameUserSettings.GetAmbienceVolume();
 
 	Snapshot.M_ControlSettings.M_MouseSensitivity = GameUserSettings.GetMouseSensitivity();
 	Snapshot.M_ControlSettings.bM_InvertYAxis = GameUserSettings.GetInvertYAxis();
@@ -1227,6 +1233,7 @@ void URTSSettingsMenuSubsystem::ApplySnapshotToSettings(
 	GameUserSettingsToApply.SetAnnouncerVolume(SnapshotToApply.M_AudioSettings.M_AnnouncerVolume);
 	GameUserSettingsToApply.SetTransmissionsAndCinematicsVolume(SnapshotToApply.M_AudioSettings.M_TransmissionsAndCinematicsVolume);
 	GameUserSettingsToApply.SetUiVolume(SnapshotToApply.M_AudioSettings.M_UiVolume);
+	GameUserSettingsToApply.SetAmbienceVolume(SnapshotToApply.M_AudioSettings.M_AmbienceVolume);
 	GameUserSettingsToApply.SetMouseSensitivity(SnapshotToApply.M_ControlSettings.M_MouseSensitivity);
 	GameUserSettingsToApply.SetInvertYAxis(SnapshotToApply.M_ControlSettings.bM_InvertYAxis);
 	GameUserSettingsToApply.SetCameraMovementSpeedMultiplier(SnapshotToApply.M_ControlSettings.M_CameraMovementSpeedMultiplier);

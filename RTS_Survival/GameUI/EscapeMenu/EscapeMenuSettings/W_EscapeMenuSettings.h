@@ -122,6 +122,11 @@ struct FEscapeMenuSettingsAudioText
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Text")
 	FText M_UiVolumeLabelText = FText::FromString(TEXT("SETTINGS_UI_VOLUME_LABEL"));
+
+	// Shown as it is: the Widget Blueprint overrides the keys above with rich text in the Text_Armor style, a new entry
+	// keeps its C++ default until it is set there.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Text")
+	FText M_AmbienceVolumeLabelText = FText::FromString(TEXT("<Text_Armor>Ambience Volume</>"));
 };
 
 /**
@@ -475,6 +480,8 @@ private:
 	bool GetIsValidSliderAnnouncerVolume() const;
 	bool GetIsValidSliderTransmissionsAndCinematicsVolume() const;
 	bool GetIsValidSliderUiVolume() const;
+	// The ambience slider is optional in the Widget Blueprint: no error without it, the volume then stays at its saved value.
+	bool GetHasAmbienceVolumeSlider() const;
 
 	bool GetIsValidTextControlsHeader() const;
 	bool GetIsValidTextMouseSensitivityLabel() const;
@@ -645,6 +652,9 @@ private:
 
 	UFUNCTION()
 	void HandleUiVolumeChanged(float NewValue);
+
+	UFUNCTION()
+	void HandleAmbienceVolumeChanged(float NewValue);
 
 	UFUNCTION()
 	void HandleMouseSensitivityChanged(float NewValue);
@@ -1251,6 +1261,19 @@ private:
 	 */
 	UPROPERTY(VisibleAnywhere, Transient, meta=(BindWidget, AllowPrivateAccess="true"), Category="Settings|Widgets")
 	TObjectPtr<USlider> M_SliderUiVolume = nullptr;
+
+	/**
+	 * @brief Optional RichTextBlock named M_TextAmbienceVolumeLabel in the Widget Blueprint; C++ sets its text.
+	 */
+	UPROPERTY(VisibleAnywhere, Transient, meta=(BindWidgetOptional, AllowPrivateAccess="true"), Category="Settings|Widgets")
+	TObjectPtr<URichTextBlock> M_TextAmbienceVolumeLabel = nullptr;
+
+	/**
+	 * @brief Optional Slider named M_SliderAmbienceVolume in the Widget Blueprint: volume of the map ambience
+	 * (URTSAmbienceSubsystem). C++ applies the range and binds the callback.
+	 */
+	UPROPERTY(VisibleAnywhere, Transient, meta=(BindWidgetOptional, AllowPrivateAccess="true"), Category="Settings|Widgets")
+	TObjectPtr<USlider> M_SliderAmbienceVolume = nullptr;
 
 	/**
 	 * @brief BindWidget variable must reference a RichTextBlock named M_TextControlsHeader in the Widget Blueprint.

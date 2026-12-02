@@ -239,6 +239,11 @@ float URTSGameUserSettings::GetUiVolume() const
 	return M_UiVolume;
 }
 
+float URTSGameUserSettings::GetAmbienceVolume() const
+{
+	return M_AmbienceVolume;
+}
+
 float URTSGameUserSettings::GetMouseSensitivity() const
 {
 	return M_MouseSensitivity;
@@ -323,6 +328,12 @@ void URTSGameUserSettings::SetTransmissionsAndCinematicsVolume(const float NewTr
 void URTSGameUserSettings::SetUiVolume(const float NewUiVolume)
 {
 	M_UiVolume = NewUiVolume;
+	ApplyCustomSettingClamps();
+}
+
+void URTSGameUserSettings::SetAmbienceVolume(const float NewAmbienceVolume)
+{
+	M_AmbienceVolume = NewAmbienceVolume;
 	ApplyCustomSettingClamps();
 }
 
@@ -675,6 +686,13 @@ void URTSGameUserSettings::ApplyCustomSettingClamps()
 	{
 		RTSFunctionLibrary::ReportError(TEXT("UI volume was out of range and has been clamped."));
 		M_UiVolume = ClampedUiVolume;
+	}
+
+	const float ClampedAmbienceVolume = FMath::Clamp(M_AmbienceVolume, RTSGameUserSettingsRanges::MinVolume, RTSGameUserSettingsRanges::MaxVolume);
+	if (not FMath::IsNearlyEqual(ClampedAmbienceVolume, M_AmbienceVolume))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Ambience volume was out of range and has been clamped."));
+		M_AmbienceVolume = ClampedAmbienceVolume;
 	}
 
 	const float ClampedMouseSensitivity = FMath::Clamp(M_MouseSensitivity, RTSGameUserSettingsRanges::MinMouseSensitivity, RTSGameUserSettingsRanges::MaxMouseSensitivity);

@@ -302,6 +302,10 @@ struct FGMRJob
 	UPROPERTY()
 	bool bKeepMusic = false;
 
+	// The map ambience of URTSAmbienceSubsystem (looping bed + loose sounds).
+	UPROPERTY()
+	bool bKeepAmbience = false;
+
 	// Every spatialized sound renders silent in -deterministicaudio renders (see headless-render-audio-mute);
 	// they are forced 2D. With this flag distance attenuation is dropped too.
 	UPROPERTY()

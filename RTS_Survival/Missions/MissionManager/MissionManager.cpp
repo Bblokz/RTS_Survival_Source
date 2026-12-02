@@ -1,4 +1,6 @@
 ﻿#include "MissionManager.h"
+
+#include "RTS_Survival/Audio/Ambience/RTSAmbienceSubsystem.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 
 #include "Engine/AssetManager.h"
@@ -1159,6 +1161,20 @@ void AMissionManager::BeginPlay()
 	BeginPlay_CheckForDifficultyOverrideWithWidget();
 	BeginPlay_InitUnexploredFogReveal();
 	BeginPlay_InitPlayerSquadSafetyNet();
+	BeginPlay_InitAmbience();
+}
+
+void AMissionManager::BeginPlay_InitAmbience() const
+{
+	if (M_AmbienceType == ERTSAmbienceType::None)
+	{
+		return;
+	}
+	// No subsystem outside game worlds.
+	if (URTSAmbienceSubsystem* const AmbienceSubsystem = URTSAmbienceSubsystem::Get(this))
+	{
+		AmbienceSubsystem->StartAmbience(M_AmbienceType);
+	}
 }
 
 void AMissionManager::BeginPlay_InitPlayerSquadSafetyNet()

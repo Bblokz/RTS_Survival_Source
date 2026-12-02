@@ -14,6 +14,7 @@
 #include "MissionLostAllUnitsGlobalAbilityCheck.h"
 #include "MissionScheduler/MissionScheduler.h"
 #include "RTS_Survival/Music/RTSMusicTypes.h"
+#include "RTS_Survival/Audio/Ambience/RTSAmbienceType.h"
 #include "RTS_Survival/Enemy/EnemyAIBehaviour/EnemyAIBehaviour.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirector.h"
 #include "RTS_Survival/Utils/CollisionSetup/TriggerOverlapLogic.h"
@@ -516,6 +517,12 @@ protected:
 		meta=(EditCondition="bRevealUnexploredFog", ClampMin="0.0", ClampMax="0.15", UIMin="0.0", UIMax="0.15"))
 	float UnexploredFogReveal = 0.1f;
 
+	// The kind of level this map is: its ambience (looping bed + loose sounds) plays for the whole mission, the same
+	// everywhere on the map. The sounds per type are set in Project Settings > Game > RTS Audio Settings > Ambience By
+	// Type. None plays no ambience.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Ambience")
+	ERTSAmbienceType M_AmbienceType = ERTSAmbienceType::None;
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void InitMissionSounds(const FMissionSoundSettings MissionSettings);
 
@@ -588,6 +595,7 @@ private:
 	void BeginPlay_InitMissionScheduler();
 	void BeginPlay_InitMissionTriggerVolumesManager();
 	void BeginPlay_InitUnexploredFogReveal() const;
+	void BeginPlay_InitAmbience() const;
 	void BeginPlay_InitPlayerSquadSafetyNet();
 	void HidePlayerGlobalAbilityPanelIfNeeded() const;
 	bool EnsureValidPlayerController() const;

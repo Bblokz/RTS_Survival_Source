@@ -88,6 +88,8 @@ namespace RTSShortsDirectorPrivate
 		TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_Announcer.RTS_SClass_Announcer"),
 		TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_VoiceLine.RTS_SClass_VoiceLine"),
 		TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_CinematicAndTransmissions.RTS_SClass_CinematicAndTransmissions"),
+		// The map ambience (URTSAmbienceSubsystem): a Short gets its own sound bed in the edit.
+		TEXT("/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_Ambience.RTS_SClass_Ambience"),
 	};
 
 	FName ReadNameProperty(const AActor* Actor, const TCHAR* PropertyName)
