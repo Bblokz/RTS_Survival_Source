@@ -4,6 +4,8 @@
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
 #include "RTS_Survival/Audio/Settings/RTSAudioType.h"
+#include "RTS_Survival/Audio/Settings/RTSExplosionTypeAudio.h"
+#include "RTS_Survival/Game/GameState/GameExplosionManager/ExplosionTypeSystems.h/ExplosionTypeSystems.h"
 
 #include "RTSAudioDeveloperSettings.generated.h"
 
@@ -148,4 +150,39 @@ public:
 	/** Added to non-cannons (lasers, rail guns, rockets, Panzerfaust) on top of the reference level (dB). */
 	UPROPERTY(Config, EditAnywhere, Category="Calibre Loudness")
 	float NonCannonOffsetDb = 0.f;
+
+	// ---- Bounce Loudness: armour bounces get louder with the firing gun's calibre, following the launch calibre curve
+	// (without LargeCalibreExtraDb: the bounce cue itself already steps up per calibre class). No evening out: bounce
+	// cues have no measured level, so only the difference to the reference calibre is added, on the close-up bounce and
+	// its far layer alike. Also switched by RTS.Audio.CalibreLoudness. The engine caps one voice at about x5.6 of the
+	// asset volume, so the loudest super heavy bounce cue only gains ~3 dB before it clamps.
+
+	/** Bounces at or below this calibre play at their cue volume; above it they gain the curve difference (mm). */
+	UPROPERTY(Config, EditAnywhere, Category="Bounce Loudness", meta=(ClampMin="1.0"))
+	float BounceReferenceCalibreMm = 50.f;
+
+	/** Part of the launch calibre curve difference that bounces get (1 = as much as the launch, 0 = off). */
+	UPROPERTY(Config, EditAnywhere, Category="Bounce Loudness", meta=(ClampMin="0.0"))
+	float BounceCalibreBoostScale = 0.5f;
+
+	/** Cap on the bounce boost (dB). */
+	UPROPERTY(Config, EditAnywhere, Category="Bounce Loudness", meta=(ClampMin="0.0"))
+	float BounceMaxBoostDb = 6.f;
+
+	// ---- Explosion Audio: explosions from UGameExplosionsManager (tank deaths, chain reactions, turret toss, fuel
+	// explosions) and the ammo cook-off loop get their own distance, voice cap and priority instead of the shared
+	// building-collapse settings wired into InitExplosionManager. Read when the explosion manager initialises / a
+	// cook-off starts.
+
+	/** Sound class for explosions with bUnducked (not ducked, ducks nothing; the bus limiter still applies). */
+	UPROPERTY(Config, EditAnywhere, Category="Explosion Audio")
+	TSoftObjectPtr<USoundClass> UnduckedSoundClass;
+
+	/** Per explosion type; a type without an entry keeps InitExplosionManager's attenuation and concurrency. */
+	UPROPERTY(Config, EditAnywhere, Category="Explosion Audio")
+	TMap<ERTS_ExplosionType, FRTSExplosionTypeAudio> ExplosionAudioByType;
+
+	/** The ammo cook-off loop; a cook-off Blueprint's own attenuation / concurrency win when set. */
+	UPROPERTY(Config, EditAnywhere, Category="Explosion Audio")
+	FRTSExplosionTypeAudio AmmoCookOffAudio;
 };

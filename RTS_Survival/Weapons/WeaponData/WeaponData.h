@@ -538,6 +538,9 @@ public:
 	/** Play only the sound of an impact; for weapons whose impact visuals are drawn elsewhere. */
 	void PlaySound(const FVector& Location, USoundBase* Sound);
 
+	/** Play only the sound of a bounce (Bounce Loudness by calibre); for weapons whose bounce visuals are drawn elsewhere. */
+	void PlayBounceSound(const FVector& Location, USoundBase* Sound);
+
 	void Cleanup();
 
 	/** Heuristic to size pool based on weapon stats. */
@@ -578,12 +581,16 @@ private:
 		const FRotator& Rotation,
 		UNiagaraSystem* NiagaraSystem,
 		const FVector& NiagaraScale,
-		USoundBase* Sound, const bool bIsUsingHeBounceOverwrite);
+		USoundBase* Sound, const bool bIsUsingHeBounceOverwrite, const float VolumeMultiplier);
 
-	/** Swap the sound of the slot's audio component if needed, relocate and play it. */
-	void PlaySlotAudio(FSlot& Slot, const FVector& Location, const FRotator& Rotation, USoundBase* Sound);
+	/**
+	 * @brief Swap the sound of the slot's audio component if needed, relocate and play it.
+	 * @param VolumeMultiplier Set on every play (1 for impacts), so a reused slot never keeps a bounce boost.
+	 */
+	void PlaySlotAudio(FSlot& Slot, const FVector& Location, const FRotator& Rotation, USoundBase* Sound,
+	                   const float VolumeMultiplier);
 
-	// Used to scale bounce vfx of he overwrites.
+	// Scales bounce vfx of he overwrites and sets the Bounce Loudness of bounce sounds.
 	float M_WeaponCalibre = 1.f;
 };
 
@@ -875,6 +882,9 @@ protected:
 
 	// Plays an impact sound through this weapon's pooled audio components, without any impact visuals.
 	void PlayPooledImpactSound(const FVector& HitLocation, USoundBase* Sound);
+
+	// Bounce counterpart of PlayPooledImpactSound: louder for bigger calibres (Bounce Loudness).
+	void PlayPooledBounceSound(const FVector& HitLocation, USoundBase* Sound);
 
 	UPROPERTY()
 	FWeaponVFX M_WeaponVfx;

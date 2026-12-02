@@ -5,16 +5,29 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
+#include "RTS_Survival/Audio/Settings/RTSAudioDeveloperSettings.h"
 #include "RTS_Survival/Subsystems/FireSubsystem/RTSFireSubsystem.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
 namespace AmmoCookOffConstants
 {
 	constexpr float PermanentFireLifetimeSeconds = 0.0f;
+
+	// Calibre band (mm) of magazine-fed guns that count as autocannons for the cook-off sound.
+	constexpr float MinAutocannonCalibreMm = 20.f;
+	constexpr float MaxAutocannonCalibreMm = 50.f;
+	// Magazine-fed weapons in that band that are not autocannons.
+	const TCHAR* const NonAutocannonWeaponNameTags[] = {
+		TEXT("Mortar"), TEXT("Rocket"), TEXT("Rail"), TEXT("Werfer"), TEXT("Laser"), TEXT("Coilgun"), TEXT("Sniper"),
+		TEXT("LightStorm"), TEXT("SPEKTR"), TEXT("LB14")
+	};
 }
 
 UAmmoCookOffBehaviour::UAmmoCookOffBehaviour()
@@ -151,12 +164,8 @@ void UAmmoCookOffBehaviour::StartCookOffSound()
 	CookOffAudioComponent->bAutoActivate = false;
 	CookOffAudioComponent->bAutoDestroy = false;
 	CookOffAudioComponent->bAllowSpatialization = true;
-	CookOffAudioComponent->SetSound(M_CookOffSound.Get());
-	CookOffAudioComponent->AttenuationSettings = M_SoundAttenuation;
-	if (USoundConcurrency* SoundConcurrency = M_SoundConcurrency.Get())
-	{
-		CookOffAudioComponent->ConcurrencySet.Add(SoundConcurrency);
-	}
+	CookOffAudioComponent->SetSound(GetCookOffSoundForTank());
+	ApplyCookOffAudioSettings(*CookOffAudioComponent);
 
 	AttachActor->AddInstanceComponent(CookOffAudioComponent);
 	CookOffAudioComponent->SetupAttachment(AttachComponent, SocketName);
@@ -164,6 +173,96 @@ void UAmmoCookOffBehaviour::StartCookOffSound()
 	CookOffAudioComponent->RegisterComponent();
 	M_CookOffAudioComponent = CookOffAudioComponent;
 	CookOffAudioComponent->Play();
+}
+
+USoundBase* UAmmoCookOffBehaviour::GetCookOffSoundForTank() const
+{
+	if (not IsValid(M_AutocannonOrFlakCookOffSound) || not GetIsValidTankMaster())
+	{
+		return M_CookOffSound.Get();
+	}
+	const FWeaponData* const MainWeaponData = GetLargestCalibreWeaponData(*M_TankMaster.Get());
+	if (MainWeaponData == nullptr || not GetIsAutocannonOrFlak(*MainWeaponData))
+	{
+		return M_CookOffSound.Get();
+	}
+	return M_AutocannonOrFlakCookOffSound.Get();
+}
+
+const FWeaponData* UAmmoCookOffBehaviour::GetLargestCalibreWeaponData(ATankMaster& TankMaster)
+{
+	TArray<UWeaponState*> Weapons;
+	for (ACPPTurretsMaster* const Turret : TankMaster.GetTurrets())
+	{
+		if (IsValid(Turret))
+		{
+			Weapons.Append(Turret->GetWeapons());
+		}
+	}
+	for (UHullWeaponComponent* const HullWeapon : TankMaster.GetHullWeapons())
+	{
+		if (IsValid(HullWeapon))
+		{
+			Weapons.Append(HullWeapon->GetWeapons());
+		}
+	}
+	const FWeaponData* LargestWeaponData = nullptr;
+	for (const UWeaponState* const Weapon : Weapons)
+	{
+		if (not IsValid(Weapon))
+		{
+			continue;
+		}
+		const FWeaponData& WeaponData = Weapon->GetRawWeaponData();
+		if (LargestWeaponData == nullptr || WeaponData.WeaponCalibre > LargestWeaponData->WeaponCalibre)
+		{
+			LargestWeaponData = &WeaponData;
+		}
+	}
+	return LargestWeaponData;
+}
+
+bool UAmmoCookOffBehaviour::GetIsAutocannonOrFlak(const FWeaponData& WeaponData)
+{
+	using namespace AmmoCookOffConstants;
+	const FString WeaponName = UEnum::GetValueAsString(WeaponData.WeaponName);
+	if (WeaponName.Contains(TEXT("Flak")))
+	{
+		return true;
+	}
+	for (const TCHAR* const NonAutocannonTag : NonAutocannonWeaponNameTags)
+	{
+		if (WeaponName.Contains(NonAutocannonTag))
+		{
+			return false;
+		}
+	}
+	// Autocannons: small calibre cannons that fire from a magazine (single-shot 37 mm tank guns are not).
+	return WeaponData.WeaponCalibre >= MinAutocannonCalibreMm && WeaponData.WeaponCalibre <= MaxAutocannonCalibreMm
+		&& WeaponData.MagCapacity > 1;
+}
+
+void UAmmoCookOffBehaviour::ApplyCookOffAudioSettings(UAudioComponent& CookOffAudioComponent) const
+{
+	const URTSAudioDeveloperSettings* const Settings = GetDefault<URTSAudioDeveloperSettings>();
+	FRTSLoadedExplosionAudio CookOffAudio = Settings != nullptr
+		                                        ? RTSExplosionAudio::Load(Settings->AmmoCookOffAudio)
+		                                        : FRTSLoadedExplosionAudio();
+	// The cook-off Blueprint's own attenuation / concurrency win over the project-wide defaults.
+	if (IsValid(M_SoundAttenuation))
+	{
+		CookOffAudio.Attenuation = M_SoundAttenuation;
+	}
+	if (IsValid(M_SoundConcurrency))
+	{
+		CookOffAudio.Concurrency = M_SoundConcurrency;
+	}
+	CookOffAudioComponent.AttenuationSettings = CookOffAudio.Attenuation;
+	if (IsValid(CookOffAudio.Concurrency))
+	{
+		CookOffAudioComponent.ConcurrencySet.Add(CookOffAudio.Concurrency);
+	}
+	RTSExplosionAudio::ApplyToComponent(CookOffAudioComponent, CookOffAudio);
 }
 
 void UAmmoCookOffBehaviour::StopCookOffSound()

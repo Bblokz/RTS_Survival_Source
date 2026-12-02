@@ -99,6 +99,18 @@ namespace FarLaunchAudio
 		return FMath::Pow(10.f, (TargetDb - Entry->MeasuredShotLevelDb) / 20.f);
 	}
 
+	/** @return Bounce Loudness boost (dB): the scaled calibre curve difference to the reference calibre, capped. */
+	float GetBounceBoostDb(const URTSAudioDeveloperSettings& Settings, const float WeaponCalibreMm)
+	{
+		if (WeaponCalibreMm <= Settings.BounceReferenceCalibreMm)
+		{
+			return 0.f;
+		}
+		const float CurveDifferenceDb = GetCalibreBoostDb(Settings, WeaponCalibreMm)
+			- GetCalibreBoostDb(Settings, Settings.BounceReferenceCalibreMm);
+		return FMath::Clamp(CurveDifferenceDb * Settings.BounceCalibreBoostScale, 0.f, Settings.BounceMaxBoostDb);
+	}
+
 	const FFarLaunchSound* FindLayer(const TMap<TObjectPtr<USoundBase>, FFarLaunchSound>& Layers,
 	                                 const TMap<EFarLaunchSizeClass, FFarLaunchSizeClassAudio>& Classes,
 	                                 USoundBase* Sound, const FFarLaunchSizeClassAudio*& OutClassAudio)
@@ -287,20 +299,36 @@ void UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(const UObject* WorldCon
 	Subsystem->PlayLaunchSound(LaunchSound, Location, WeaponAttenuation, WeaponConcurrency, WeaponCalibreMm);
 }
 
+float UFarLaunchAudioSubsystem::GetBounceVolumeMultiplier(const float WeaponCalibreMm)
+{
+	if (FarLaunchAudio::CVarCalibreLoudness.GetValueOnGameThread() == 0)
+	{
+		return 1.f;
+	}
+	const URTSAudioDeveloperSettings* const Settings = GetDefault<URTSAudioDeveloperSettings>();
+	if (Settings == nullptr)
+	{
+		return 1.f;
+	}
+	return FMath::Pow(10.f, FarLaunchAudio::GetBounceBoostDb(*Settings, WeaponCalibreMm) / 20.f);
+}
+
 void UFarLaunchAudioSubsystem::PlayImpactSound(USoundBase* ImpactSound, const FVector& Location,
                                                USoundAttenuation* WeaponAttenuation,
-                                               USoundConcurrency* WeaponConcurrency)
+                                               USoundConcurrency* WeaponConcurrency, const float VolumeMultiplier)
 {
 	if (not IsValid(ImpactSound))
 	{
 		return;
 	}
-	USoundAttenuation* const NearAttenuation = PlayImpactFarLayer(ImpactSound, Location, WeaponAttenuation);
-	FarLaunchAudio::PlayPlain(GetWorld(), ImpactSound, Location, NearAttenuation, WeaponConcurrency);
+	USoundAttenuation* const NearAttenuation = PlayImpactFarLayer(ImpactSound, Location, WeaponAttenuation,
+	                                                              VolumeMultiplier);
+	FarLaunchAudio::PlayPlain(GetWorld(), ImpactSound, Location, NearAttenuation, WeaponConcurrency, VolumeMultiplier);
 }
 
 USoundAttenuation* UFarLaunchAudioSubsystem::PlayImpactFarLayer(USoundBase* ImpactSound, const FVector& Location,
-                                                                USoundAttenuation* WeaponAttenuation)
+                                                                USoundAttenuation* WeaponAttenuation,
+                                                                const float VolumeMultiplier)
 {
 	if (GetIsImpactAttenuationWithoutFarLayer(WeaponAttenuation))
 	{
@@ -315,7 +343,7 @@ USoundAttenuation* UFarLaunchAudioSubsystem::PlayImpactFarLayer(USoundBase* Impa
 	if (not FarLaunchAudio::GetIsFarLayerSilentForListeners(GetWorld(), Location, *ClassAudio->FarAttenuation))
 	{
 		FarLaunchAudio::PlayPlain(GetWorld(), FarLayer->FarSound, Location, ClassAudio->FarAttenuation,
-		                          ClassAudio->FarConcurrency);
+		                          ClassAudio->FarConcurrency, VolumeMultiplier);
 	}
 	return ClassAudio->NearAttenuation;
 }
@@ -329,7 +357,8 @@ bool UFarLaunchAudioSubsystem::HasImpactFarLayer(USoundBase* ImpactSound) const
 void UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(const UObject* WorldContextObject, USoundBase* ImpactSound,
                                                          const FVector& Location,
                                                          USoundAttenuation* WeaponAttenuation,
-                                                         USoundConcurrency* WeaponConcurrency)
+                                                         USoundConcurrency* WeaponConcurrency,
+                                                         const float VolumeMultiplier)
 {
 	if (not IsValid(ImpactSound))
 	{
@@ -339,19 +368,20 @@ void UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(const UObject* WorldCon
 	UFarLaunchAudioSubsystem* const Subsystem = FarLaunchAudio::GetSubsystem(WorldContextObject, World);
 	if (IsValid(Subsystem))
 	{
-		Subsystem->PlayImpactSound(ImpactSound, Location, WeaponAttenuation, WeaponConcurrency);
+		Subsystem->PlayImpactSound(ImpactSound, Location, WeaponAttenuation, WeaponConcurrency, VolumeMultiplier);
 		return;
 	}
 	if (World != nullptr)
 	{
-		FarLaunchAudio::PlayPlain(World, ImpactSound, Location, WeaponAttenuation, WeaponConcurrency);
+		FarLaunchAudio::PlayPlain(World, ImpactSound, Location, WeaponAttenuation, WeaponConcurrency, VolumeMultiplier);
 	}
 }
 
 USoundAttenuation* UFarLaunchAudioSubsystem::PlayImpactFarLayerAtLocation(const UObject* WorldContextObject,
                                                                           USoundBase* ImpactSound,
                                                                           const FVector& Location,
-                                                                          USoundAttenuation* WeaponAttenuation)
+                                                                          USoundAttenuation* WeaponAttenuation,
+                                                                          const float VolumeMultiplier)
 {
 	if (not IsValid(ImpactSound))
 	{
@@ -363,7 +393,7 @@ USoundAttenuation* UFarLaunchAudioSubsystem::PlayImpactFarLayerAtLocation(const 
 	{
 		return WeaponAttenuation;
 	}
-	return Subsystem->PlayImpactFarLayer(ImpactSound, Location, WeaponAttenuation);
+	return Subsystem->PlayImpactFarLayer(ImpactSound, Location, WeaponAttenuation, VolumeMultiplier);
 }
 
 void UFarLaunchAudioSubsystem::LoadData()

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "ExplosionTypeSystems.h/ExplosionTypeSystems.h"
+#include "RTS_Survival/Audio/Settings/RTSExplosionTypeAudio.h"
 #include "ExplosionManager.generated.h"
 
 class UNiagaraSystem;
@@ -83,6 +84,16 @@ private:
 	USoundAttenuation* M_SoundAttenuation = nullptr;
 	UPROPERTY()
 	USoundConcurrency* M_SoundConcurrency = nullptr;
+
+	// Per-type distance, voice cap, priority and sound class (RTS Audio Settings > Explosion Audio); types without an
+	// entry play with M_SoundAttenuation / M_SoundConcurrency.
+	UPROPERTY()
+	TMap<ERTS_ExplosionType, FRTSLoadedExplosionAudio> M_TypeAudio;
+
+	void LoadTypeAudio();
+
+	/** Plays an explosion sound with its type's audio settings (falls back to the shared attenuation/concurrency). */
+	void PlayExplosionSound(ERTS_ExplosionType ExplosionType, USoundBase* Sound, const FVector& Location) const;
 
 	USoundCue* PickRandomSoundForType(const ERTS_ExplosionType ExplosionType, const bool bPlaySound = false);
 	UNiagaraSystem* PickRandomExplForType(const ERTS_ExplosionType ExplosionType);

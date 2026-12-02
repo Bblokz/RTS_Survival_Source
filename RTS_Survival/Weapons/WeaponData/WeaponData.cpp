@@ -566,7 +566,7 @@ void FWeaponImpactPool::PlayImpact(
 	USoundBase* Sound)
 {
 	FSlot& Slot = NextSlot();
-	Activate(Slot, Location, Rotation, NiagaraSystem, NiagaraScale, Sound, false);
+	Activate(Slot, Location, Rotation, NiagaraSystem, NiagaraScale, Sound, false, 1.f);
 }
 
 void FWeaponImpactPool::PlayBounce(
@@ -577,7 +577,8 @@ void FWeaponImpactPool::PlayBounce(
 	USoundBase* Sound, const bool bIsUsingHEBounceOverwrite)
 {
 	FSlot& Slot = NextSlot();
-	Activate(Slot, Location, Rotation, NiagaraSystem, NiagaraScale, Sound, bIsUsingHEBounceOverwrite);
+	Activate(Slot, Location, Rotation, NiagaraSystem, NiagaraScale, Sound, bIsUsingHEBounceOverwrite,
+	         UFarLaunchAudioSubsystem::GetBounceVolumeMultiplier(M_WeaponCalibre));
 }
 
 
@@ -767,7 +768,7 @@ void FWeaponImpactPool::Activate(
 	const FRotator& Rotation,
 	UNiagaraSystem* NiagaraSystem,
 	const FVector& NiagaraScale,
-	USoundBase* Sound, const bool bIsUsingHeBounceOverwrite)
+	USoundBase* Sound, const bool bIsUsingHeBounceOverwrite, const float VolumeMultiplier)
 {
 	if (not WeaponImpactValidation::GetIsSafeWorldLocation(Location)
 		|| not WeaponImpactValidation::GetIsFiniteRotator(Rotation)
@@ -799,14 +800,15 @@ void FWeaponImpactPool::Activate(
 	}
 
 	// --- Audio ---
-	PlaySlotAudio(Slot, Location, Rotation, Sound);
+	PlaySlotAudio(Slot, Location, Rotation, Sound, VolumeMultiplier);
 }
 
 void FWeaponImpactPool::PlaySlotAudio(
 	FSlot& Slot,
 	const FVector& Location,
 	const FRotator& Rotation,
-	USoundBase* Sound)
+	USoundBase* Sound,
+	const float VolumeMultiplier)
 {
 	if (not Sound)
 	{
@@ -826,7 +828,8 @@ void FWeaponImpactPool::PlaySlotAudio(
 	// Impacts with a far layer play it here and the close-up sound fades out with the class's near attenuation;
 	// set on every play because a reused slot may hold the other attenuation.
 	AudioComp->AttenuationSettings = UFarLaunchAudioSubsystem::PlayImpactFarLayerAtLocation(
-		World.Get(), Sound, Location, Attenuation);
+		World.Get(), Sound, Location, Attenuation, VolumeMultiplier);
+	AudioComp->VolumeMultiplier = VolumeMultiplier;
 	AudioComp->SetWorldLocation(Location);
 	AudioComp->SetWorldRotation(Rotation);
 	AudioComp->Play(0.f);
@@ -839,7 +842,17 @@ void FWeaponImpactPool::PlaySound(const FVector& Location, USoundBase* Sound)
 	{
 		return;
 	}
-	PlaySlotAudio(NextSlot(), Location, FRotator::ZeroRotator, Sound);
+	PlaySlotAudio(NextSlot(), Location, FRotator::ZeroRotator, Sound, 1.f);
+}
+
+void FWeaponImpactPool::PlayBounceSound(const FVector& Location, USoundBase* Sound)
+{
+	if (not Sound || Capacity < 1 || not WeaponImpactValidation::GetIsSafeWorldLocation(Location))
+	{
+		return;
+	}
+	PlaySlotAudio(NextSlot(), Location, FRotator::ZeroRotator, Sound,
+	              UFarLaunchAudioSubsystem::GetBounceVolumeMultiplier(M_WeaponCalibre));
 }
 
 // ===== END FWeaponShellCase ======================================================
@@ -1715,6 +1728,11 @@ void UWeaponState::CreateWeaponNonPenVfx(const FVector& HitLocation, const FRota
 void UWeaponState::PlayPooledImpactSound(const FVector& HitLocation, USoundBase* Sound)
 {
 	M_ImpactPool.PlaySound(HitLocation, Sound);
+}
+
+void UWeaponState::PlayPooledBounceSound(const FVector& HitLocation, USoundBase* Sound)
+{
+	M_ImpactPool.PlayBounceSound(HitLocation, Sound);
 }
 
 void UWeaponState::ReportErrorForWeapon(const FString& ErrorMessage) const
@@ -2614,7 +2632,7 @@ void UWeaponStateTrace::CreateTraceBounce(
 		HitLocation,
 		ImpactNormal,
 		static_cast<float>(M_WeaponVfx.BounceScale.GetMax()));
-	PlayPooledImpactSound(HitLocation, M_WeaponVfx.BounceSound);
+	PlayPooledBounceSound(HitLocation, M_WeaponVfx.BounceSound);
 }
 
 void UWeaponStateTrace::OnAsyncTraceComplete(

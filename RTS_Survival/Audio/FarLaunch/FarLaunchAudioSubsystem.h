@@ -73,27 +73,38 @@ public:
 	                                      USoundConcurrency* WeaponConcurrency, const float WeaponCalibreMm = 0.f);
 
 	/**
+	 * @brief Bounce Loudness volume: armour bounces of bigger guns play louder (RTS Audio Settings > Bounce Loudness).
+	 * @param WeaponCalibreMm Calibre of the weapon whose shell bounced.
+	 * @return Volume multiplier for the bounce and its far layer; 1 at or below the reference calibre, or when
+	 * RTS.Audio.CalibreLoudness is 0.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Audio|Far Launch")
+	static float GetBounceVolumeMultiplier(const float WeaponCalibreMm);
+
+	/**
 	 * @brief Plays a weapon impact sound and, when it has one, its far layer on top (shells, explosions, bounces).
 	 * @param ImpactSound The impact sound (surface impact, bounce or HE/HEAT overwrite).
 	 * @param Location Where the shell hits.
 	 * @param WeaponAttenuation The weapon's own impact attenuation; used when the sound has no far layer.
 	 * @param WeaponConcurrency The weapon's own impact concurrency; kept for the close-up sound either way.
+	 * @param VolumeMultiplier Applied to the close-up sound and its far layer alike (bounces: GetBounceVolumeMultiplier).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Far Launch")
 	void PlayImpactSound(USoundBase* ImpactSound, const FVector& Location, USoundAttenuation* WeaponAttenuation,
-	                     USoundConcurrency* WeaponConcurrency);
+	                     USoundConcurrency* WeaponConcurrency, const float VolumeMultiplier = 1.f);
 
 	/**
 	 * @brief For impact sounds the caller plays itself (pooled audio components): plays only the far layer.
 	 * @param ImpactSound The impact sound the caller is about to play.
 	 * @param Location Where the shell hits.
 	 * @param WeaponAttenuation The weapon's own impact attenuation.
+	 * @param VolumeMultiplier Volume of the far layer; pass the same one the caller plays the close-up sound with.
 	 * @return The attenuation the caller must play the close-up sound with: the size class's near attenuation when a
 	 * far layer played, else WeaponAttenuation.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Far Launch")
 	USoundAttenuation* PlayImpactFarLayer(USoundBase* ImpactSound, const FVector& Location,
-	                                      USoundAttenuation* WeaponAttenuation);
+	                                      USoundAttenuation* WeaponAttenuation, const float VolumeMultiplier = 1.f);
 
 	/** @return Whether this impact sound gets a far layer (data loaded and RTS.Audio.FarImpactLayers on). */
 	UFUNCTION(BlueprintPure, Category = "Audio|Far Launch")
@@ -106,11 +117,12 @@ public:
 	 * @param Location Where the shell hits.
 	 * @param WeaponAttenuation The weapon's own impact attenuation.
 	 * @param WeaponConcurrency The weapon's own impact concurrency.
+	 * @param VolumeMultiplier Applied to the close-up sound and its far layer alike (bounces: GetBounceVolumeMultiplier).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Far Launch", meta = (WorldContext = "WorldContextObject"))
 	static void PlayImpactSoundAtLocation(const UObject* WorldContextObject, USoundBase* ImpactSound,
 	                                      const FVector& Location, USoundAttenuation* WeaponAttenuation,
-	                                      USoundConcurrency* WeaponConcurrency);
+	                                      USoundConcurrency* WeaponConcurrency, const float VolumeMultiplier = 1.f);
 
 	/**
 	 * @brief Static form of PlayImpactFarLayer for pooled impact voices.
@@ -118,11 +130,13 @@ public:
 	 * @param ImpactSound The impact sound the caller is about to play.
 	 * @param Location Where the shell hits.
 	 * @param WeaponAttenuation The weapon's own impact attenuation.
+	 * @param VolumeMultiplier Volume of the far layer; pass the same one the caller plays the close-up sound with.
 	 * @return The attenuation for the close-up sound (near attenuation when a far layer played, else WeaponAttenuation).
 	 */
 	static USoundAttenuation* PlayImpactFarLayerAtLocation(const UObject* WorldContextObject, USoundBase* ImpactSound,
 	                                                       const FVector& Location,
-	                                                       USoundAttenuation* WeaponAttenuation);
+	                                                       USoundAttenuation* WeaponAttenuation,
+	                                                       const float VolumeMultiplier = 1.f);
 
 private:
 	UPROPERTY()

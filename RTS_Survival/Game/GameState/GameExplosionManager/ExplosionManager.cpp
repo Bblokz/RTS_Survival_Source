@@ -8,6 +8,7 @@
 #include "TimerManager.h"  // Required for SetTimer
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundCue.h"
+#include "RTS_Survival/Audio/Settings/RTSAudioDeveloperSettings.h"
 
 UGameExplosionsManager::UGameExplosionsManager()
 {
@@ -26,6 +27,7 @@ void UGameExplosionsManager::InitExplosionManager(
 
 	M_SoundAttenuation = ExplSoundAtt;
 	M_SoundConcurrency = ExplSoundConc;
+	LoadTypeAudio();
 	// Build the TMap from ExplosionSystemsData array
 	for (const FExplosionTypeSystems& Entry : ExplSystemsData)
 	{
@@ -167,17 +169,7 @@ void UGameExplosionsManager::DelayedExplosionSpawn(ERTS_ExplosionType ExplosionT
 		{
 			return;
 		}
-		UGameplayStatics::PlaySoundAtLocation(
-			World,
-			SoundToPlay,
-			SpawnLocation,
-			FRotator::ZeroRotator,
-			1.0f, // Volume multiplier
-			1.0f, // Pitch multiplier
-			0.0f, // Start time
-			M_SoundAttenuation, // Attenuation settings
-			M_SoundConcurrency, // Concurrency settings
-			nullptr);
+		PlayExplosionSound(ExplosionType, SoundToPlay, SpawnLocation);
 	}
 	else
 	{
@@ -212,18 +204,35 @@ void UGameExplosionsManager::DelayedExplosionSpawnCustomSound(ERTS_ExplosionType
 		{
 			return;
 		}
-		UGameplayStatics::PlaySoundAtLocation(
-			World,
-			CustomSound,
-			SpawnLocation,
-			FRotator::ZeroRotator,
-			1.0f, // Volume multiplier
-			1.0f, // Pitch multiplier
-			0.0f, // Start time
-			M_SoundAttenuation, // Attenuation settings
-			M_SoundConcurrency, // Concurrency settings
-			nullptr);
+		PlayExplosionSound(ExplosionType, CustomSound, SpawnLocation);
 	}
+}
+
+void UGameExplosionsManager::LoadTypeAudio()
+{
+	M_TypeAudio.Empty();
+	const URTSAudioDeveloperSettings* const Settings = GetDefault<URTSAudioDeveloperSettings>();
+	if (Settings == nullptr)
+	{
+		return;
+	}
+	for (const TPair<ERTS_ExplosionType, FRTSExplosionTypeAudio>& Entry : Settings->ExplosionAudioByType)
+	{
+		M_TypeAudio.Add(Entry.Key, RTSExplosionAudio::Load(Entry.Value));
+	}
+}
+
+void UGameExplosionsManager::PlayExplosionSound(const ERTS_ExplosionType ExplosionType, USoundBase* Sound,
+                                                const FVector& Location) const
+{
+	UWorld* World = GetWorld();
+	if (const FRTSLoadedExplosionAudio* const TypeAudio = M_TypeAudio.Find(ExplosionType))
+	{
+		RTSExplosionAudio::PlayAtLocation(World, Sound, Location, *TypeAudio, M_SoundAttenuation, M_SoundConcurrency);
+		return;
+	}
+	UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, FRotator::ZeroRotator, 1.f, 1.f, 0.f,
+	                                      M_SoundAttenuation, M_SoundConcurrency);
 }
 
 USoundCue* UGameExplosionsManager::PickRandomSoundForType(const ERTS_ExplosionType ExplosionType, const bool bPlaySound)

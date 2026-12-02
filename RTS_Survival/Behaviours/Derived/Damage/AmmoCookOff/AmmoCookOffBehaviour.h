@@ -18,6 +18,7 @@ class USoundAttenuation;
 class USoundBase;
 class USoundConcurrency;
 class USoundCue;
+struct FWeaponData;
 
 /**
  * @brief Add this permanent behaviour to a tank to burn its health and show a pooled ammunition fire.
@@ -44,6 +45,18 @@ private:
 	void StopCookOffEffect();
 	void StartCookOffSound();
 	void StopCookOffSound();
+
+	/** Distance, voice cap, priority and sound class of the cook-off loop (RTS Audio Settings > AmmoCookOffAudio). */
+	void ApplyCookOffAudioSettings(UAudioComponent& CookOffAudioComponent) const;
+
+	/** @return M_AutocannonOrFlakCookOffSound when the tank's biggest gun is an autocannon or flak, else M_CookOffSound. */
+	USoundBase* GetCookOffSoundForTank() const;
+
+	/** @return Raw data of the largest-calibre turret or hull weapon; nullptr when the tank has no weapons. */
+	static const FWeaponData* GetLargestCalibreWeaponData(ATankMaster& TankMaster);
+
+	/** @return Whether the weapon is a flak gun (by name) or a magazine-fed 20-50 mm autocannon. */
+	static bool GetIsAutocannonOrFlak(const FWeaponData& WeaponData);
 	ACPPTurretsMaster* GetFirstMountedTurret() const;
 
 	/**
@@ -83,6 +96,11 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Ammo Cook Off|Sound", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<USoundBase> M_CookOffSound = nullptr;
+
+	// Plays instead of M_CookOffSound on vehicles whose biggest gun is an autocannon or flak; empty always uses
+	// M_CookOffSound.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Ammo Cook Off|Sound", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<USoundBase> M_AutocannonOrFlakCookOffSound = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Ammo Cook Off|Sound", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<USoundConcurrency> M_SoundConcurrency = nullptr;

@@ -2523,7 +2523,9 @@ void AProjectile::SpawnBounce(const FVector& Location, const FRotator& BounceDir
 			PlayNiagaraAt(World, M_BounceVfx, Location, BounceDirection, M_BounceScale);
 		}
 		UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, M_BounceSound, Location, M_ImpactAttenuation,
-		                                                    M_ImpactConcurrency);
+		                                                    M_ImpactConcurrency,
+		                                                    UFarLaunchAudioSubsystem::GetBounceVolumeMultiplier(
+			                                                    static_cast<float>(M_WeaponCalibre)));
 	}
 }
 
