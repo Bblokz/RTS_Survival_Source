@@ -166,15 +166,15 @@ namespace BxpHelpers
 				BxpData.Abilities = ArmedBxpAbilities;
 				InPlayerDataMap.Add(Pit.Type, BxpData);
 			}
-			// The field trench is not an expansion: the menu shows its price per metre, the trench actor charges it
+			// The field trench is not an expansion: the menu shows its price per piece, the trench actor charges it
 			// for each piece it digs and digs at its own pace.
 			FBxpData FieldTrenchData;
-			FieldTrenchData.Cost = FUnitCost({{ERTSResourceType::Resource_Radixite, GerFieldTrench_RadixitePerMetre}});
+			FieldTrenchData.Cost = FUnitCost({{ERTSResourceType::Resource_Radixite, GerFieldTrench_RadixitePerPiece}});
 			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerFieldTrench, FieldTrenchData);
-			// The barbed wire line likewise: its price per metre, charged by the line for each piece it strings.
+			// The barbed wire line likewise: its price per piece, charged by the line for each piece it strings.
 			FBxpData BarbedWireLineData;
 			BarbedWireLineData.Cost = FUnitCost({
-				{ERTSResourceType::Resource_Radixite, GerBarbedWireLine_RadixitePerMetre}
+				{ERTSResourceType::Resource_Radixite, GerBarbedWireLine_RadixitePerPiece}
 			});
 			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerBarbedWireLine, BarbedWireLineData);
 		}
@@ -235,7 +235,7 @@ namespace BxpHelpers
 			InPlayerDataMap.Add(EBuildingExpansionType::BTX_RefKaskade, KaskadeData);
 
 			// ----------------------- SD Refinery flak stand origin expansion -----------------------
-			// A 3.7 cm Flak 37 and its two crew on a steel stand over the storage tanks; priced like the Flak 37 pit.
+			// A 3.7 cm Flak 37 and its two crew on a steel stand over the storage tanks.
 			FBxpData FlakStandData;
 			FlakStandData.ConstructionTime = RoundToNearestMultipleOfFive(25);
 			FlakStandData.Health = RoundToNearestMultipleOfFive(T1BxpHealth * 2);

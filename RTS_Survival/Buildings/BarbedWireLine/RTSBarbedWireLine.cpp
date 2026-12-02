@@ -179,12 +179,12 @@ void ARTSBarbedWireLine::SetPlanIsValid(const bool bIsValid)
 	}
 }
 
-void ARTSBarbedWireLine::StartConstruction(const int32 OwningPlayer, const TMap<ERTSResourceType, int32>& CostPerMetre)
+void ARTSBarbedWireLine::StartConstruction(const int32 OwningPlayer, const TMap<ERTSResourceType, int32>& CostPerPiece)
 {
 	SetPlanIsValid(true);
 	bM_IsConstructionStarted = true;
 	M_OwningPlayer = OwningPlayer;
-	M_CostPerMetre = CostPerMetre;
+	M_CostPerPiece = CostPerPiece;
 	M_TimeUntilRetry = 0.0f;
 	M_ClearSpotWaitSeconds = 0.0f;
 	SetActorTickEnabled(FindPieceToBuild() != INDEX_NONE);
@@ -332,22 +332,6 @@ bool ARTSBarbedWireLine::FindOpenEndNear(
 		OutEnd = Candidate.Value;
 	}
 	return NearestDistance < TNumericLimits<float>::Max();
-}
-
-TMap<ERTSResourceType, int32> ARTSBarbedWireLine::GetCostOfLength(
-	const TMap<ERTSResourceType, int32>& CostPerMetre,
-	const float LengthCm)
-{
-	TMap<ERTSResourceType, int32> Cost;
-	for (const TPair<ERTSResourceType, int32>& ResourcePrice : CostPerMetre)
-	{
-		if (ResourcePrice.Value <= 0)
-		{
-			continue;
-		}
-		Cost.Add(ResourcePrice.Key, FMath::Max(1, FMath::RoundToInt32(ResourcePrice.Value * LengthCm / 100.0f)));
-	}
-	return Cost;
 }
 
 void ARTSBarbedWireLine::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -602,8 +586,7 @@ FBox ARTSBarbedWireLine::GetPieceWorldBounds(const FBarbedWirePieceRuntime& Piec
 
 bool ARTSBarbedWireLine::TryPayForPiece() const
 {
-	const TMap<ERTSResourceType, int32> PieceCost = GetCostOfLength(M_CostPerMetre, PieceLength);
-	if (PieceCost.IsEmpty())
+	if (M_CostPerPiece.IsEmpty())
 	{
 		return true;
 	}
@@ -613,11 +596,11 @@ bool ARTSBarbedWireLine::TryPayForPiece() const
 		return false;
 	}
 	// Checked first: paying reports every shortfall to the player, and a waiting line asks twice a second.
-	if (ResourceManager->GetCanPayForCost(PieceCost) != EPlayerError::Error_None)
+	if (ResourceManager->GetCanPayForCost(M_CostPerPiece) != EPlayerError::Error_None)
 	{
 		return false;
 	}
-	return ResourceManager->PayForCosts(PieceCost);
+	return ResourceManager->PayForCosts(M_CostPerPiece);
 }
 
 void ARTSBarbedWireLine::FinishPiece(const int32 PieceIndex)

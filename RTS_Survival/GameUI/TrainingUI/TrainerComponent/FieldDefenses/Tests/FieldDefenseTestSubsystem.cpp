@@ -1803,8 +1803,8 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 		Finish();
 		return;
 	}
-	const TMap<ERTSResourceType, int32> CostPerMetre = {
-		{ERTSResourceType::Resource_Radixite, DeveloperSettings::GameBalance::UnitCosts::Bxps::GerFieldTrench_RadixitePerMetre}
+	const TMap<ERTSResourceType, int32> CostPerPiece = {
+		{ERTSResourceType::Resource_Radixite, DeveloperSettings::GameBalance::UnitCosts::Bxps::GerFieldTrench_RadixitePerPiece}
 	};
 	// A straight run away from the HQ in the given direction, then a turn of 45 degrees; on the ground.
 	auto MakePath = [HQ, this](const float DirectionYaw) -> TArray<FVector>
@@ -1858,7 +1858,7 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 			if (not Placement->GetIsPlacing())
 			{
 				// Without the widget the rest of the trench is still tested through the controller.
-				Controller->StartFieldTrenchPlacement(Trainer, CostPerMetre);
+				Controller->StartFieldTrenchPlacement(Trainer, CostPerPiece);
 			}
 			const int32 HoverPieceCount = Placement->MapTest_GetPlannedPieces().Num();
 			Check(not Placement->GetIsDrawing() && HoverPieceCount >= 3 && IsValid(Placement->MapTest_GetPreviewTrench()),
@@ -1907,12 +1907,7 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 			Check(bCapped && bHasBend, TEXT("trench_follows_the_cursor_with_caps_and_a_bend"),
 			      FString::Printf(TEXT("pieces=%d length_cm=%.0f bend=%d"), Plan.Num(),
 			                      FieldTrenchLayout::GetTotalLengthCm(Plan), bHasBend ? 1 : 0));
-			M_ExpectedTrenchRadixite = 0;
-			for (const FFieldTrenchPiecePlacement& Piece : Plan)
-			{
-				M_ExpectedTrenchRadixite += ARTSFieldTrench::GetCostOfLength(CostPerMetre, Piece.LengthCm)
-					.FindRef(ERTSResourceType::Resource_Radixite);
-			}
+			M_ExpectedTrenchRadixite = Plan.Num() * CostPerPiece.FindRef(ERTSResourceType::Resource_Radixite);
 			M_RadixiteBeforeTrench = GetResourceAmount(ERTSResourceType::Resource_Radixite);
 			CheckPlacementPanelClear(*Controller, TEXT("trench"));
 			const bool bConfirmed = Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath.Last());
@@ -1937,7 +1932,7 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 				return;
 			}
 			const int32 Spent = M_RadixiteBeforeTrench - GetResourceAmount(ERTSResourceType::Resource_Radixite);
-			Check(Spent == M_ExpectedTrenchRadixite, TEXT("trench_dug_and_paid_per_metre"),
+			Check(Spent == M_ExpectedTrenchRadixite, TEXT("trench_dug_and_paid_per_piece"),
 			      FString::Printf(TEXT("pieces=%d spent=%d expected=%d after=%.1fs"), Trench->GetPieceCount(), Spent,
 			                      M_ExpectedTrenchRadixite, GetPhaseSeconds()));
 			// The HQ's trench is always the German kit: pallets, never the Soviet logs.
@@ -1948,7 +1943,7 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 			// Almost nothing left: the next trench has to wait for resources.
 			const int32 Radixite = GetResourceAmount(ERTSResourceType::Resource_Radixite);
 			ResourceManager->PayForCostsNoCheck({{ERTSResourceType::Resource_Radixite, Radixite - TrenchShortfallRadixite}});
-			Controller->StartFieldTrenchPlacement(Trainer, CostPerMetre);
+			Controller->StartFieldTrenchPlacement(Trainer, CostPerPiece);
 			M_TrenchPath = MakePath(HQ->GetActorRotation().Yaw + 180.f);
 			Placement->MapTest_SetCursorOverride(M_TrenchPath[0]);
 			(void)Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath[0]);
@@ -1991,7 +1986,7 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 			Check(IsValid(Trench) && not Trench->GetIsWaitingForResources(), TEXT("trench_digs_on_once_resources_come_in"));
 			// A trench that is never confirmed goes with the placement.
 			M_TrenchCountBeforeCancel = CountFieldTrenches();
-			Controller->StartFieldTrenchPlacement(Trainer, CostPerMetre);
+			Controller->StartFieldTrenchPlacement(Trainer, CostPerPiece);
 			M_TrenchPath = MakePath(HQ->GetActorRotation().Yaw + 90.f);
 			Placement->MapTest_SetCursorOverride(M_TrenchPath[0]);
 			(void)Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath[0]);
@@ -2143,8 +2138,8 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 		Finish();
 		return;
 	}
-	const TMap<ERTSResourceType, int32> CostPerMetre = {
-		{ERTSResourceType::Resource_Radixite, DeveloperSettings::GameBalance::UnitCosts::Bxps::GerFieldTrench_RadixitePerMetre}
+	const TMap<ERTSResourceType, int32> CostPerPiece = {
+		{ERTSResourceType::Resource_Radixite, DeveloperSettings::GameBalance::UnitCosts::Bxps::GerFieldTrench_RadixitePerPiece}
 	};
 	auto OnGround = [this, HQ](const FVector2D& Point)
 	{
@@ -2208,7 +2203,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 				TrenchSecondLegLength;
 			M_TrenchPath = {OnGround(Clicked), OnGround(Bend), OnGround(TowardsHQ)};
 			M_TrenchCursorDistance = 0.f;
-			Controller->StartFieldTrenchPlacement(Trainer, CostPerMetre);
+			Controller->StartFieldTrenchPlacement(Trainer, CostPerPiece);
 			Placement->MapTest_SetCursorOverride(M_TrenchPath[0]);
 			Check(not Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath[0]) && Placement->GetIsDrawing(),
 			      TEXT("anchor_trench_first_click_near_anchor"));
@@ -2316,7 +2311,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 			const FVector2D End = Port.Location + Out * CrossingDragEndOut + Side * CrossingDragEndSide;
 			M_TrenchPath = {OnGround(Start), OnGround(Pass), OnGround(End)};
 			M_TrenchCursorDistance = 0.f;
-			Controller->StartFieldTrenchPlacement(Trainer, CostPerMetre);
+			Controller->StartFieldTrenchPlacement(Trainer, CostPerPiece);
 			Placement->MapTest_SetCursorOverride(M_TrenchPath[0]);
 			Check(not Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath[0]) && Placement->GetIsDrawing() &&
 			      not Placement->MapTest_GetPlanAnchor().IsSet(), TEXT("free_start_away_from_anchor"));
@@ -2448,7 +2443,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 			const FVector2D Out(FMath::Cos(FMath::DegreesToRadians(Port.Yaw)), FMath::Sin(FMath::DegreesToRadians(Port.Yaw)));
 			M_TrenchPath = {OnGround(Port.Location + Out * AnchorClickOffset), OnGround(Port.Location + Out * BunkerTrenchLength)};
 			M_TrenchCursorDistance = 0.f;
-			Controller->StartFieldTrenchPlacement(Trainer, CostPerMetre);
+			Controller->StartFieldTrenchPlacement(Trainer, CostPerPiece);
 			Placement->MapTest_SetCursorOverride(M_TrenchPath[0]);
 			(void)Controller->MapTest_ClickFieldTrenchAt(M_TrenchPath[0]);
 			++M_PhaseStep;
@@ -2970,8 +2965,8 @@ void UFieldDefenseTestSubsystem::CheckDefaultKitIsGerman(
 	UFieldTrenchPlacementComponent& Placement)
 {
 	using namespace FieldDefenseTestPrivate;
-	const TMap<ERTSResourceType, int32> CostPerMetre = {
-		{ERTSResourceType::Resource_Radixite, DeveloperSettings::GameBalance::UnitCosts::Bxps::GerFieldTrench_RadixitePerMetre}
+	const TMap<ERTSResourceType, int32> CostPerPiece = {
+		{ERTSResourceType::Resource_Radixite, DeveloperSettings::GameBalance::UnitCosts::Bxps::GerFieldTrench_RadixitePerPiece}
 	};
 	// Near the HQ, so the trench shown before the first click is laid out at once.
 	const ANomadicVehicle* HQ = M_HQ.Get();
@@ -2980,7 +2975,7 @@ void UFieldDefenseTestSubsystem::CheckDefaultKitIsGerman(
 		                       : FVector2D::ZeroVector;
 	FVector Ground;
 	Placement.MapTest_SetCursorOverride(GetGroundAt(Spot, Ground) ? Ground : FVector(Spot, 0.f));
-	Controller.StartFieldTrenchPlacement(&Trainer, CostPerMetre);
+	Controller.StartFieldTrenchPlacement(&Trainer, CostPerPiece);
 	const ARTSFieldTrench* PreviewTrench = Placement.MapTest_GetPreviewTrench();
 	Check(IsValid(PreviewTrench) && PreviewTrench->GetKit() == EFieldTrenchKit::German &&
 	      GetAreAllPiecesGermanKit(*PreviewTrench), TEXT("player_hq_trench_stays_german_beside_the_ai"),

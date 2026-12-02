@@ -199,35 +199,35 @@
     "name": "Pak 40 Pit",
     "tooltip": "Anti-tank gun",
     "description": "A 7.5 cm Pak 40 in a low sandbag ring; gun and crew turn a full circle. Fires <Text_Weapon>APCR</> every 5.9 s. <Text_Accent>Strong against tanks</>.",
-    "facts": "Turret RTS_BP_EmbTurret_GerPit_Pak40, weapon Pak40_3_L46_75MM_TW: APCR only, 148 mm pen, 5.9 s reload (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4453). Health heavy bunker*0.9, cost 380 R / 200 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:109). Old row was the 37mm Flak text.",
+    "facts": "Turret RTS_BP_EmbTurret_GerPit_Pak40, weapon Pak40_3_L46_75MM_TW: APCR only, 148 mm pen, 5.9 s reload (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4453). Health heavy bunker*0.9, cost 700 R / 300 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:109). Old row was the 37mm Flak text.",
     "offered_by": "both doctrines: HQ Field Defenses tab, no requirement Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:217"
   },
   "BTX_GerLeFH18Pit": {
     "name": "leFH 18 Pit",
     "tooltip": "Light howitzer pit",
     "description": "A 10.5 cm leFH 18 in a high sandbag ring with a four-man crew. Fires <Text_Weapon>105mm HE</> every 8 s. <Text_Accent>Long-range fire</> on infantry and positions.",
-    "facts": "Weapon LeFH_18_105MM_TW: HE, 8 s reload, HowitzerArtilleryRange 9680 (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:5139). Health heavy bunker*1.1, cost 620 R / 320 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:110). Needs the Communication Center (Source/RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.cpp:3026-3028). Old row was the 37mm Flak text.",
+    "facts": "Weapon LeFH_18_105MM_TW: HE, 8 s reload, HowitzerArtilleryRange 9680 (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:5139). Health heavy bunker*1.1, cost 900 R / 500 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:110). Needs the Communication Center (Source/RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.cpp:3026-3028). Old row was the 37mm Flak text.",
     "offered_by": "both doctrines: HQ Field Defenses tab, needs Comm Center Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:222"
   },
   "BTX_GerSFH18Pit": {
     "name": "sFH 18 Pit",
     "tooltip": "Heavy howitzer pit",
     "description": "A 15 cm sFH 18 in a high sandbag ring with a four-man crew. Fires <Text_Weapon>150mm HE</> every 14.4 s and <Text_Accent>outranges the leFH 18 by 20%</>.",
-    "facts": "Weapon sFH18_150MM_TW = sIG 33 data (14.4 s reload) with range HowitzerArtilleryRange*1.2 = 11600 (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:5254-5262; the comment there says 10600, the formula gives 11600). Health heavy bunker*1.25, cost 950 R / 520 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:111). Needs Comm Center.",
+    "facts": "Weapon sFH18_150MM_TW = sIG 33 data (14.4 s reload) with range HowitzerArtilleryRange*1.2 = 11600 (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:5254-5262; the comment there says 10600, the formula gives 11600). Health heavy bunker*1.25, cost 1200 R / 600 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:111). Needs Comm Center.",
     "offered_by": "both doctrines: HQ Field Defenses tab, needs Comm Center Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:223"
   },
   "BTX_GerFlak37Pit": {
     "name": "Flak 37 Pit",
     "tooltip": "Anti-air pit",
     "description": "A 3.7 cm Flak 37 in a sandbag ring; a loader's mate passes up <Text_Weapon>6-round clips</> (4.5 s change). <Text_Accent>Good against aircraft and light vehicles</>.",
-    "facts": "Turret RTS_BP_EmbTurret_GerPit_Flak37, weapon Flak36_37MM_Pit: 6-round clip, 4.5 s reload (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4040). Health heavy bunker*0.9, cost 420 R / 220 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:112). Old row was the generic 37mm Flak text with 8-round mags.",
+    "facts": "Turret RTS_BP_EmbTurret_GerPit_Flak37, weapon Flak36_37MM_Pit: 6-round clip, 4.5 s reload (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4040). Health heavy bunker*0.9, cost 500 R / 250 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:112). Old row was the generic 37mm Flak text with 8-round mags.",
     "offered_by": "both doctrines: HQ Field Defenses tab, no requirement Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:218"
   },
   "BTX_GerFlak88Pit": {
     "name": "Flak 88 Emplacement",
     "tooltip": "Heavy anti-tank gun",
     "description": "An 8.8 cm Flak behind high sandbag walls with a three-man drill. Fires <Text_Weapon>APHE, APCR and HE</> every 5 s. <Text_Accent>Strong against tanks at long range</>.",
-    "facts": "Turret RTS_BP_EmbTurret_GerPit_Flak88, weapon Flak37_88MM: APHE/APCR/HE, 5 s reload, HeavyCannonRange (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:5007); pitch limited to 0-10 deg (Docs/Units/GerFlak88Pit.md). Health heavy bunker*1.3, cost 560 R / 360 M. Needs Comm Center.",
+    "facts": "Turret RTS_BP_EmbTurret_GerPit_Flak88, weapon Flak37_88MM: APHE/APCR/HE, 5 s reload, HeavyCannonRange (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:5007); pitch limited to 0-10 deg (Docs/Units/GerFlak88Pit.md). Health heavy bunker*1.3, cost 1200 R / 600 M. Needs Comm Center.",
     "offered_by": "both doctrines: HQ Field Defenses tab, needs Comm Center Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:225"
   },
   "BTX_GerMortarPit": {
@@ -241,21 +241,21 @@
     "name": "Puppchen Pit",
     "tooltip": "Rocket anti-tank gun",
     "description": "A Raketenwerfer 43 'Puppchen' in a small bag ring. Fires <Text_Weapon>88mm HEAT rockets</> every 6 s, further than a Panzerschreck. <Text_Accent>Strong against tanks</>.",
-    "facts": "Weapon Raketenwerfer43_88MM: HEAT, 6 s reload, LightCannonRange vs Panzerschreck small-arms range (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4794). Health heavy bunker*0.55, cost 280 R / 130 M, 15 s build (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:114-117).",
+    "facts": "Weapon Raketenwerfer43_88MM: HEAT, 6 s reload, LightCannonRange vs Panzerschreck small-arms range (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4794). Health heavy bunker*0.55, cost 400 R / 150 M, 15 s build (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:114-117).",
     "offered_by": "both doctrines: HQ Field Defenses tab, no requirement Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:220"
   },
   "BTX_GerPanzerschreckPit": {
     "name": "Panzerschreck Foxhole",
     "tooltip": "Cheap anti-tank post",
     "description": "A Panzerschreck team in a foxhole behind a ring of bags, firing <Text_Weapon>88mm HEAT rockets</> every 8 s. <Text_Accent>The cheapest anti-tank defence</>, but fragile.",
-    "facts": "Weapon PanzerSchreck_Pit: HEAT, 8 s reload, small-arms range (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4781). Health heavy bunker*0.4 (lowest), cost 160 R / 60 M (cheapest field defence), 12 s build (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:118-121).",
+    "facts": "Weapon PanzerSchreck_Pit: HEAT, 8 s reload, small-arms range (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:4781). Health heavy bunker*0.4 (lowest), cost 250 R / 60 M (cheapest field defence), 12 s build (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:118-121).",
     "offered_by": "both doctrines: HQ Field Defenses tab, no requirement Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:224"
   },
   "BTX_GerRailPakBunker": {
     "name": "Rail Pak Bunker",
     "tooltip": "Rail anti-tank bunker",
     "description": "A concrete pillbox with a rail-fitted Pak 40 on its roof, firing <Text_Weapon>50mm rail slugs</> that punch through targets. <Text_Accent>Twice as tough as a Pak 40 pit</>.",
-    "facts": "Turret RTS_BP_EmbTurret_GerRailPak, weapon RailGun50MM via SetupRailgunWeapon (rail projectile, over-penetration), 10 s reload (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:3335, Docs/Units/GerRailPakBunker.md). Health heavy bunker*1.8 vs Pak 40 pit 0.9, cost 850 R / 420 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:131-135). Needs Comm Center.",
+    "facts": "Turret RTS_BP_EmbTurret_GerRailPak, weapon RailGun50MM via SetupRailgunWeapon (rail projectile, over-penetration), 10 s reload (Source/RTS_Survival/Game/GameState/CPPGameState.cpp:3335, Docs/Units/GerRailPakBunker.md). Health heavy bunker*1.8 vs Pak 40 pit 0.9, cost 900 R / 500 M (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:131-135). Needs Comm Center.",
     "offered_by": "Breakthrough only: HQ Field Defenses tab, needs Comm Center Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:400-403"
   },
   "BTX_GerTwinMG42Pit": {
@@ -268,8 +268,8 @@
   "BTX_GerFieldTrench": {
     "name": "Field Trench",
     "tooltip": "Infantry cover",
-    "description": "A trench you drag out from the HQ; it is dug piece by piece for <Text_Accent>10 radixite per metre</>. Soldiers inside take trench cover.",
-    "facts": "GerFieldTrench_RadixitePerMetre 10 (Source/RTS_Survival/DeveloperSettings.h:1038, Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:156-160); ARTSFieldTrench pays per piece as it digs and hands its cargo sockets to the cover finder as trench cover (Buildings/FieldTrench/RTSFieldTrench.h:66-71). Requisition Office discount applies.",
+    "description": "A trench you drag out from the HQ; it is dug piece by piece for <Text_Accent>25 radixite per piece</>. Soldiers inside take trench cover.",
+    "facts": "GerFieldTrench_RadixitePerPiece 25 (Source/RTS_Survival/DeveloperSettings.h:1038, Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:156-160); ARTSFieldTrench pays per piece as it digs and hands its cargo sockets to the cover finder as trench cover (Buildings/FieldTrench/RTSFieldTrench.h:66-71). Requisition Office discount applies.",
     "offered_by": "both doctrines: HQ Barriers tab Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:257-259"
   },
   "BXT_GerFLakBunker": {

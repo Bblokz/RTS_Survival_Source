@@ -3,7 +3,7 @@ failure. Needs the C++ of 2026-11-26 (Tech_FieldKit_HatchGunnerMG42, UTE_Embedde
 
 Steps (python setup_field_kit_mg42.py [step ...], default all):
   gunner    Ger_EIT_MG42_Scavenger: copy of the MG 34 scavenger with the twin MG 42 pit's weapon (Ger_PitMG42_7_92MM,
-            10-round bursts 0.055 s apart, Cue_MG42_GerTank_11Burst). Still the MG 34 model (no MG 42 static mesh yet).
+            42-round bursts 0.048 s apart, S_FireWeapon_MG42_Long). Still the MG 34 model (no MG 42 static mesh yet).
   sockets   KitGunner_<family> sockets (the gunner's feet) on the turret collision meshes and two engine decks
   mounts    KitGunnerMount (RequiredTechnology = the kit) on the 8 base tanks, StandardPlus CupolaMount unmounts on it
   effect    TEBP_Ger_FieldKitHatchMG42 (child of UTE_EmbeddedGunnerKit)
@@ -27,11 +27,11 @@ KIT_TECH = "Tech_FieldKit_HatchGunnerMG42"
 GERMAN = "/Game/RTS_Survival/Blueprints/Turrets/EmbInfantryTurrets/German"
 MG34_GUNNER = GERMAN + "/Ger_EIT_MG34_Scavenger"
 MG42_GUNNER = GERMAN + "/Ger_EIT_MG42_Scavenger"
-MG42_SOUND = ("/Game/RTS_Survival/Sounds/WeaponSounds/SmallArms/MachineGuns/MG42_Tank_AJ/11Burst/"
-              "Cue_MG42_GerTank_11Burst.Cue_MG42_GerTank_11Burst")
+MG42_SOUND = ("/Game/RTS_Survival/Sounds/WeaponSounds/SmallArms/MachineGuns/MG42/Long/"
+              "S_FireWeapon_MG42_Long.S_FireWeapon_MG42_Long")
 # The twin MG 42 pit's weapon setup: the same gun, so it shares the balance entry.
-GUNNER_PINS = {"WeaponName": "Ger_PitMG42_7_92MM", "BurstCooldown": "0.055",
-               "SingleBurstAmountMaxBurstAmount": "10", "MinBurstAmount": "6", "LaunchSound": MG42_SOUND}
+GUNNER_PINS = {"WeaponName": "Ger_PitMG42_7_92MM", "BurstCooldown": "0.048",
+               "SingleBurstAmountMaxBurstAmount": "42", "MinBurstAmount": "42", "LaunchSound": MG42_SOUND}
 VEH = "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle"
 TUR = "/Game/RTS_Survival/Blueprints/Turrets/German/Medium"
 # Socket = where the gunner's feet go (the mount adds no offset). Cupolas: hatch top - 80 (only his upper body shows,

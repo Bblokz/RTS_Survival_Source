@@ -858,30 +858,30 @@ namespace DeveloperSettings
 			{
 				inline constexpr int32 GerHq_Radixite = 100;
 				inline constexpr int32 GerHq_VehicleParts = 100;
-				inline constexpr int32 GerGammaFacility_Radixite = 200;
-				inline constexpr int32 GerGammaFacility_Metal = 100;
-				inline constexpr int32 GerRefinery_Radixite = 250;
-				inline constexpr int32 GerRefinery_Metal = 125;
-				inline constexpr int32 GerMetalVault_Radixite = 250;
-				inline constexpr int32 GerMetalVault_Metal = 125;
-				inline constexpr int32 GerBarracks_Radixite = 300;
-				inline constexpr int32 GerBarracks_Metal = 150;
-				inline constexpr int32 GerMechanizedDepot_Radixite = 350;
-				inline constexpr int32 GerMechanizedDepot_Metal = 200;
-				inline constexpr int32 GerLightSteelForge_Radixite = 500;
-				inline constexpr int32 GerLightSteelForge_Metal = 250;
-				inline constexpr int32 GerCommunicationCenter_Radixite = 600;
-				inline constexpr int32 GerCommunicationCenter_Metal = 300;
-				inline constexpr int32 GerArmory_Radixite = 350;
-				inline constexpr int32 GerArmory_Metal = 250;
-				inline constexpr int32 GerMedTankFactory_Radixite = 600;
+				inline constexpr int32 GerGammaFacility_Radixite = 500;
+				inline constexpr int32 GerGammaFacility_Metal = 200;
+				inline constexpr int32 GerRefinery_Radixite = 700;
+				inline constexpr int32 GerRefinery_Metal = 300;
+				inline constexpr int32 GerMetalVault_Radixite = 700;
+				inline constexpr int32 GerMetalVault_Metal = 300;
+				inline constexpr int32 GerBarracks_Radixite = 500;
+				inline constexpr int32 GerBarracks_Metal = 200;
+				inline constexpr int32 GerMechanizedDepot_Radixite = 700;
+				inline constexpr int32 GerMechanizedDepot_Metal = 300;
+				inline constexpr int32 GerLightSteelForge_Radixite = 800;
+				inline constexpr int32 GerLightSteelForge_Metal = 400;
+				inline constexpr int32 GerCommunicationCenter_Radixite = 1200;
+				inline constexpr int32 GerCommunicationCenter_Metal = 600;
+				inline constexpr int32 GerArmory_Radixite = 1000;
+				inline constexpr int32 GerArmory_Metal = 500;
+				inline constexpr int32 GerMedTankFactory_Radixite = 1200;
 				inline constexpr int32 GerMedTankFactory_Metal = 600;
 				inline constexpr int32 GerTrainingCentre_Radixite = 0;
 				inline constexpr int32 GerTrainingCentre_Metal = 0;
-				inline constexpr int32 GerAirbase_Radixite = 800;
-				inline constexpr int32 GerAirbase_Metal = 500;
-				inline constexpr int32 GerExperimentalUnitsFactory_Radixite = 1000;
-				inline constexpr int32 GerExperimentalUnitsFactory_Metal = 500;
+				inline constexpr int32 GerAirbase_Radixite = 1200;
+				inline constexpr int32 GerAirbase_Metal = 600;
+				inline constexpr int32 GerExperimentalUnitsFactory_Radixite = 1600;
+				inline constexpr int32 GerExperimentalUnitsFactory_Metal = 800;
 			}
 
 			namespace Bxps
@@ -988,17 +988,17 @@ namespace DeveloperSettings
 				inline constexpr int32 RusML20Pit_Metal = 700;
 				inline constexpr int32 RusBS3Pit_Radixite = 650;
 				inline constexpr int32 RusBS3Pit_Metal = 320;
-				inline constexpr int32 GerPak40Pit_Radixite = 380;
-				inline constexpr int32 GerPak40Pit_Metal = 200;
-				inline constexpr int32 GerLeFH18Pit_Radixite = 620;
-				inline constexpr int32 GerLeFH18Pit_Metal = 320;
-				inline constexpr int32 GerSFH18Pit_Radixite = 950;
-				inline constexpr int32 GerSFH18Pit_Metal = 520;
-				inline constexpr int32 GerFlak37Pit_Radixite = 420;
-				inline constexpr int32 GerFlak37Pit_Metal = 220;
-				inline constexpr int32 GerPuppchenPit_Radixite = 280;
-				inline constexpr int32 GerPuppchenPit_Metal = 130;
-				inline constexpr int32 GerPanzerschreckPit_Radixite = 160;
+				inline constexpr int32 GerPak40Pit_Radixite = 700;
+				inline constexpr int32 GerPak40Pit_Metal = 300;
+				inline constexpr int32 GerLeFH18Pit_Radixite = 900;
+				inline constexpr int32 GerLeFH18Pit_Metal = 500;
+				inline constexpr int32 GerSFH18Pit_Radixite = 1200;
+				inline constexpr int32 GerSFH18Pit_Metal = 600;
+				inline constexpr int32 GerFlak37Pit_Radixite = 500;
+				inline constexpr int32 GerFlak37Pit_Metal = 250;
+				inline constexpr int32 GerPuppchenPit_Radixite = 400;
+				inline constexpr int32 GerPuppchenPit_Metal = 150;
+				inline constexpr int32 GerPanzerschreckPit_Radixite = 250;
 				inline constexpr int32 GerPanzerschreckPit_Metal = 60;
 				inline constexpr int32 GerTwinMG42Pit_Radixite = 320;
 				inline constexpr int32 GerTwinMG42Pit_Metal = 140;
@@ -1023,7 +1023,7 @@ namespace DeveloperSettings
 				inline constexpr int32 GerMedFactorySchuerzenRack_Radixite = 380;
 				inline constexpr int32 GerMedFactorySchuerzenRack_Metal = 260;
 				// Experimental units factory Pantherturm: a Panther D turret (KwK 42 L/70) on a raised concrete casemate,
-				// priced like the breakthrough Flak 88 bunker, the other heavy anti-armour concrete emplacement.
+				// a heavy anti-armour concrete emplacement like the breakthrough Flak 88 bunker.
 				inline constexpr int32 GerExperimentalPantherturm_Radixite = 900;
 				inline constexpr int32 GerExperimentalPantherturm_Metal = 450;
 				// While the player has a Wurfrahmen shop, Panzerwerfers reload in this fraction of their reload time.
@@ -1031,23 +1031,23 @@ namespace DeveloperSettings
 				// Priced like the Schreck frame: a crewed origin defence on a raised deck.
 				inline constexpr int32 GerBarracksSniperLoft_Radixite = 340;
 				inline constexpr int32 GerBarracksSniperLoft_Metal = 160;
-				inline constexpr int32 GerRailPakBunker_Radixite = 850;
-				inline constexpr int32 GerRailPakBunker_Metal = 420;
-				// Breakthrough concrete bunkers (user pick 2026-11-20), priced around the rail Pak bunker.
-				inline constexpr int32 GerFlak88Bunker_Radixite = 900;
-				inline constexpr int32 GerFlak88Bunker_Metal = 450;
+				inline constexpr int32 GerRailPakBunker_Radixite = 900;
+				inline constexpr int32 GerRailPakBunker_Metal = 500;
+				// Breakthrough concrete bunkers (user pick 2026-11-20).
+				inline constexpr int32 GerFlak88Bunker_Radixite = 1500;
+				inline constexpr int32 GerFlak88Bunker_Metal = 800;
 				inline constexpr int32 GerFlakvierlingBunker_Radixite = 600;
-				inline constexpr int32 GerFlakvierlingBunker_Metal = 300;
-				inline constexpr int32 GerPZ38TBunker_Radixite = 500;
-				inline constexpr int32 GerPZ38TBunker_Metal = 250;
-				inline constexpr int32 GerFlak88Pit_Radixite = 560;
-				inline constexpr int32 GerFlak88Pit_Metal = 360;
+				inline constexpr int32 GerFlakvierlingBunker_Metal = 350;
+				inline constexpr int32 GerPZ38TBunker_Radixite = 600;
+				inline constexpr int32 GerPZ38TBunker_Metal = 350;
+				inline constexpr int32 GerFlak88Pit_Radixite = 1200;
+				inline constexpr int32 GerFlak88Pit_Metal = 600;
 				inline constexpr int32 GerMortarPit_Radixite = 340;
 				inline constexpr int32 GerMortarPit_Metal = 160;
-				// Per metre of trench: the field trench pays for each piece as it is dug.
-				inline constexpr int32 GerFieldTrench_RadixitePerMetre = 10;
-				// Per metre of barbed wire: the HQ's wire line pays for each 4 m piece as it is strung.
-				inline constexpr int32 GerBarbedWireLine_RadixitePerMetre = 5;
+				// Per trench piece of any length (caps and junctions too): paid when its digging starts.
+				inline constexpr int32 GerFieldTrench_RadixitePerPiece = 25;
+				// Per 4 m piece of the HQ's barbed wire line: paid when it is strung.
+				inline constexpr int32 GerBarbedWireLine_RadixitePerPiece = 10;
 				inline constexpr int32 Rus120MortarPit_Radixite = 480;
 				inline constexpr int32 Rus120MortarPit_Metal = 240;
 			}

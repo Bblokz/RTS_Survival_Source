@@ -135,7 +135,7 @@ enum class EBuildingExpansionType : uint8
 	// Soviet vehicle assembly yard: a large platform where four cranes relay parts onto the vehicle being trained,
 	// with a 53-K in a concrete-roofed casemate on its front corner.
 	BTX_RusAssemblyYard UMETA(DisplayName = "Rus Assembly Yard"),
-	// German field trench the player drags out from the HQ; priced per metre and dug piece by piece (ARTSFieldTrench).
+	// German field trench the player drags out from the HQ; priced and dug piece by piece (ARTSFieldTrench).
 	BTX_GerFieldTrench UMETA(DisplayName = "Ger Field Trench"),
 	// Communication Center: an artillery observation bunker with a stereo rangefinder that clicks onto either
 	// sandbag-wing end (BXP_WingEndA / BXP_WingEndB sockets).
@@ -181,7 +181,7 @@ enum class EBuildingExpansionType : uint8
 	BTX_GerFlak88Bunker UMETA(DisplayName = "Ger Flak 88 Bunker"),
 	BTX_GerFlakvierlingBunker UMETA(DisplayName = "Ger Flakvierling Bunker"),
 	BTX_GerPZ38TBunker UMETA(DisplayName = "Ger Pz 38(t) Turret Bunker"),
-	// German barbed wire line the player drags out from the HQ; priced per metre, strung piece by piece
+	// German barbed wire line the player drags out from the HQ; priced and strung piece by piece
 	// (ARTSBarbedWireLine), every piece its own scavenger barbed wire.
 	BTX_GerBarbedWireLine UMETA(DisplayName = "Ger Barbed Wire Line"),
 	// Strike Division medium tank factory: a lean-to Schuerzen loft on the hall roof and a luffing pillar davit that
@@ -503,7 +503,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 
 // The expansions the HQ's Field Defenses tab plans and builds; keep in sync with
 // UTrainingMenuManager::InitAllGameFieldDefenseTrainingOptions. A Requisition office lowers their price
-// (FBxpData::FieldDefenseCostMlt), the field trench's per-metre price included.
+// (FBxpData::FieldDefenseCostMlt), the field trench's per-piece price included.
 static bool Global_GetIsFieldDefenseBxpType(const EBuildingExpansionType BxpType)
 {
 	switch (BxpType)

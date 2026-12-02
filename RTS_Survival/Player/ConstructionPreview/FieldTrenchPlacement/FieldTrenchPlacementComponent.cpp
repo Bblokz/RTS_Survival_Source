@@ -23,8 +23,9 @@ namespace FieldTrenchPlacementPrivate
 {
 	// The local player; trenches are only laid out by the player.
 	constexpr int32 PlayerOwnedTeam = 1;
-	// Shortening a plan to the buildable part of it rarely takes more than one try.
-	constexpr int32 MaximumShortenAttempts = 6;
+	// Shortening a plan to the buildable part of it rarely takes more than two tries (cut at the bad piece, then
+	// once more when the end cap lands on the same bad ground); the rest is headroom for winding drags.
+	constexpr int32 MaximumShortenAttempts = 8;
 	// Lengths are summed from floats; the shortened plan must still have room for the pieces it keeps.
 	constexpr float LengthTolerance = 1.0f;
 	// A short trench turns to the mouse once the mouse is this far from the start; closer, a shaking hand would
@@ -64,12 +65,12 @@ UFieldTrenchPlacementComponent::UFieldTrenchPlacementComponent()
 
 void UFieldTrenchPlacementComponent::StartPlacement(
 	UTrainerComponent* Trainer,
-	const TMap<ERTSResourceType, int32>& CostPerMetre,
+	const TMap<ERTSResourceType, int32>& CostPerPiece,
 	const TArray<URadiusComp*>& BuildRadii)
 {
 	CancelPlacement();
 	M_Trainer = Trainer;
-	M_CostPerMetre = CostPerMetre;
+	M_CostPerPiece = CostPerPiece;
 	M_BuildRadii.Reset();
 	for (URadiusComp* BuildRadius : BuildRadii)
 	{
@@ -106,7 +107,7 @@ bool UFieldTrenchPlacementComponent::OnPrimaryClick(const FVector& ClickedLocati
 		return false;
 	}
 	// The trench claims the anchor its plan starts at.
-	M_PreviewTrench->StartConstruction({}, PlayerOwnedTeam, M_CostPerMetre);
+	M_PreviewTrench->StartConstruction({}, PlayerOwnedTeam, M_CostPerPiece);
 	M_LastConfirmedTrench = M_PreviewTrench;
 	// Handed over: the trench digs itself from here on and must outlive the placement.
 	M_PreviewTrench = nullptr;
@@ -676,8 +677,24 @@ TArray<FFieldTrenchPiecePlacement> UFieldTrenchPlacementComponent::PlanBuildable
 		{
 			KeptLength += Pieces[PieceIndex].LengthCm;
 		}
-		MaximumLength = KeptLength + FieldTrenchLayout::GetPieceDefinition(EFieldTrenchPiece::End).LengthCm +
-			LengthTolerance;
+		const float EndCapLength = FieldTrenchLayout::GetPieceDefinition(EFieldTrenchPiece::End).LengthCm;
+		const float ShortenedLength = KeptLength + EndCapLength + LengthTolerance;
+		if (ShortenedLength < MaximumLength - LengthTolerance)
+		{
+			MaximumLength = ShortenedLength;
+			continue;
+		}
+		// No progress: the end cap of the shortened plan sits where the bad piece started, on the same bad ground
+		// (past the build radius edge or on a slope), so the same plan came back. Without this every drag across the
+		// radius edge planned nothing at all after the last try. The last kept piece goes too, so the cap lands on
+		// ground the plan already found good.
+		const int32 LastKeptPiece = FirstBadPiece - 1;
+		if (LastKeptPiece <= PiecesBeforeTrench)
+		{
+			Pieces.Reset();
+			return Pieces;
+		}
+		MaximumLength = KeptLength - Pieces[LastKeptPiece].LengthCm + EndCapLength + LengthTolerance;
 	}
 	Pieces.Reset();
 	return Pieces;
@@ -703,7 +720,7 @@ void UFieldTrenchPlacementComponent::ResetPlacement()
 {
 	M_Trainer.Reset();
 	M_BuildRadii.Reset();
-	M_CostPerMetre.Reset();
+	M_CostPerPiece.Reset();
 	M_DragPath.Reset();
 	M_LastPlanPath.Reset();
 	M_PlannedPieces.Reset();
@@ -776,7 +793,7 @@ FPlacementPanelContent UFieldTrenchPlacementComponent::MakePlacementPanelContent
 	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "TrenchLengthLabel", "Length"),
 		FText::FromString(FString::Printf(TEXT("%.1f / %.0f m"), LengthCm / CentimetresPerMetre,
 		                                  MaximumTrenchLength / CentimetresPerMetre)), false});
-	if (not M_CostPerMetre.IsEmpty())
+	if (not M_CostPerPiece.IsEmpty())
 	{
 		Content.Stats.Add({NSLOCTEXT("PlacementPanel", "TrenchCostLabel", "Cost while dug"), MakeCostText(),
 			false});
@@ -806,20 +823,12 @@ float UFieldTrenchPlacementComponent::GetPlannedLengthCm() const
 
 FText UFieldTrenchPlacementComponent::MakeCostText() const
 {
-	// Each piece pays for its own length when its digging starts, rounded per piece as ARTSFieldTrench charges it.
-	TMap<ERTSResourceType, int32> TotalCost;
-	for (const FFieldTrenchPiecePlacement& Piece : M_PlannedPieces)
-	{
-		for (const TPair<ERTSResourceType, int32>& PieceCost :
-		     ARTSFieldTrench::GetCostOfLength(M_CostPerMetre, Piece.LengthCm))
-		{
-			TotalCost.FindOrAdd(PieceCost.Key) += PieceCost.Value;
-		}
-	}
+	// Every piece, whatever its length, pays the same price when its digging starts.
 	TArray<FString> CostParts;
-	for (const TPair<ERTSResourceType, int32>& Cost : TotalCost)
+	for (const TPair<ERTSResourceType, int32>& Cost : M_CostPerPiece)
 	{
-		CostParts.Add(FString::Printf(TEXT("%d %s"), Cost.Value, *Global_GetResourceTypeDisplayString(Cost.Key)));
+		CostParts.Add(FString::Printf(TEXT("%d %s"), Cost.Value * M_PlannedPieces.Num(),
+		                              *Global_GetResourceTypeDisplayString(Cost.Key)));
 	}
 	return FText::FromString(FString::Join(CostParts, TEXT(", ")));
 }

@@ -159,7 +159,7 @@ private:
 	bool FindHQ();
 	void GivePlayerResources() const;
 	void KeepHQAnimating() const;
-	TMap<ERTSResourceType, int32> GetCostPerMetre() const;
+	TMap<ERTSResourceType, int32> GetCostPerPiece() const;
 	int32 GetRadixite() const;
 	bool GetGroundAt(const FVector2D& Location2D, FVector& OutGround) const;
 	FVector GetHQForward() const;

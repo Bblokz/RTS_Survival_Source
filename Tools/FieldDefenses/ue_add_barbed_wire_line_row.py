@@ -19,7 +19,7 @@ ROW = {
     "Description": "Barbed wire that stops infantry; vehicles drive through and crush it. Click where it starts, "
                    "move the mouse to draw it and click again to end it. Both ends snap to open ends of your other "
                    "wire, also to the gap a destroyed piece left. Every 4 m piece stands on its own: shells destroy "
-                   "it and a vehicle crushes it without taking the rest of the line. The cost shown is per metre: "
+                   "it and a vehicle crushes it without taking the rest of the line. The cost shown is per piece: "
                    "each piece is paid for as it is strung, and stringing waits while resources run short.",
 }
 

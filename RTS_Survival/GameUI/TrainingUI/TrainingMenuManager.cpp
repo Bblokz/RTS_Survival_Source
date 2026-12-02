@@ -3187,13 +3187,13 @@ void UTrainingMenuManager::OnLeftClickFieldDefenseItem(const FTrainingWidgetStat
 	{
 		return;
 	}
-	// A trench is dragged out and pays per metre while it is dug, so it does not go through the trainer's queue.
+	// A trench is dragged out and pays per piece while it is dug, so it does not go through the trainer's queue.
 	if (static_cast<EBuildingExpansionType>(TrainingItem.ItemID.SubtypeValue) == EBuildingExpansionType::BTX_GerFieldTrench)
 	{
 		PlayerController->StartFieldTrenchPlacement(M_PrimarySelectedTrainer, GetTrainingCosts(TrainingItem.ItemID));
 		return;
 	}
-	// Barbed wire is dragged out the same way and pays per metre while each piece is strung.
+	// Barbed wire is dragged out the same way and pays for each piece as it is strung.
 	if (static_cast<EBuildingExpansionType>(TrainingItem.ItemID.SubtypeValue) == EBuildingExpansionType::BTX_GerBarbedWireLine)
 	{
 		PlayerController->StartBarbedWirePlacement(M_PrimarySelectedTrainer, GetTrainingCosts(TrainingItem.ItemID));

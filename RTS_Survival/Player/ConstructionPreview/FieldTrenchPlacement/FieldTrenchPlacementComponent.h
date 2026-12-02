@@ -70,12 +70,12 @@ public:
 	/**
 	 * @brief Starts laying out a trench; the next primary click sets its start.
 	 * @param Trainer The HQ the trench was picked from; placing stops when it can no longer train.
-	 * @param CostPerMetre What the player pays per metre of trench while it is dug.
+	 * @param CostPerPiece What the player pays per piece of trench while it is dug.
 	 * @param BuildRadii The trench is only laid inside these; none allows it anywhere.
 	 */
 	void StartPlacement(
 		UTrainerComponent* Trainer,
-		const TMap<ERTSResourceType, int32>& CostPerMetre,
+		const TMap<ERTSResourceType, int32>& CostPerPiece,
 		const TArray<URadiusComp*>& BuildRadii);
 
 	/**
@@ -170,7 +170,7 @@ private:
 	TArray<TWeakObjectPtr<URadiusComp>> M_BuildRadii;
 
 	UPROPERTY()
-	TMap<ERTSResourceType, int32> M_CostPerMetre;
+	TMap<ERTSResourceType, int32> M_CostPerPiece;
 
 	// Shows the trench while it follows the mouse; becomes the real trench on the confirming click.
 	UPROPERTY()

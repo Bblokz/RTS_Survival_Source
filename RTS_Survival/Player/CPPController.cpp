@@ -7386,7 +7386,7 @@ void ACPPController::StartFieldDefensePlacement(
 
 void ACPPController::StartFieldTrenchPlacement(
 	UTrainerComponent* Trainer,
-	const TMap<ERTSResourceType, int32>& CostPerMetre)
+	const TMap<ERTSResourceType, int32>& CostPerPiece)
 {
 	if (not IsValid(Trainer) || not IsValid(M_FieldTrenchPlacement))
 	{
@@ -7399,7 +7399,7 @@ void ACPPController::StartFieldTrenchPlacement(
 	const TArray<URadiusComp*> Radii = GetIsValidPlayerBuildRadiusManager()
 		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible()
 		                                   : TArray<URadiusComp*>();
-	M_FieldTrenchPlacement->StartPlacement(Trainer, CostPerMetre, Radii);
+	M_FieldTrenchPlacement->StartPlacement(Trainer, CostPerPiece, Radii);
 }
 
 void ACPPController::StopFieldTrenchPlacement()
@@ -7410,7 +7410,7 @@ void ACPPController::StopFieldTrenchPlacement()
 
 void ACPPController::StartBarbedWirePlacement(
 	UTrainerComponent* Trainer,
-	const TMap<ERTSResourceType, int32>& CostPerMetre)
+	const TMap<ERTSResourceType, int32>& CostPerPiece)
 {
 	if (not IsValid(Trainer) || not IsValid(M_BarbedWirePlacement))
 	{
@@ -7423,7 +7423,7 @@ void ACPPController::StartBarbedWirePlacement(
 	const TArray<URadiusComp*> Radii = GetIsValidPlayerBuildRadiusManager()
 		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible()
 		                                   : TArray<URadiusComp*>();
-	M_BarbedWirePlacement->StartPlacement(Trainer, CostPerMetre, Radii);
+	M_BarbedWirePlacement->StartPlacement(Trainer, CostPerPiece, Radii);
 }
 
 void ACPPController::StopBarbedWirePlacement()

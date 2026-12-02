@@ -450,7 +450,7 @@ void UBarbedWireLineTestSubsystem::TickPickingWire()
 	if (not Placement->GetIsPlacing())
 	{
 		// Without the widget the rest is still tested through the controller.
-		Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerMetre());
+		Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerPiece());
 	}
 	Check(not Placement->GetIsDrawing() && Placement->MapTest_GetPlannedSpans().Num() == 1 &&
 	      IsValid(Placement->MapTest_GetPreviewLine()), TEXT("wire_hover_shows_one_piece"),
@@ -505,9 +505,7 @@ void UBarbedWireLineTestSubsystem::TickConfirming()
 	Check(Plan.Num() >= MinimumFirstLinePieces && BendDegrees >= MinimumBendDegrees,
 	      TEXT("wire_follows_the_cursor_round_the_bend"),
 	      FString::Printf(TEXT("pieces=%d bend=%.1f"), Plan.Num(), BendDegrees));
-	const float PieceLength = GetDefault<ARTSBarbedWireLine>()->GetPieceLength();
-	M_ExpectedRadixite = Plan.Num() * ARTSBarbedWireLine::GetCostOfLength(GetCostPerMetre(), PieceLength)
-		.FindRef(ERTSResourceType::Resource_Radixite);
+	M_ExpectedRadixite = Plan.Num() * GetCostPerPiece().FindRef(ERTSResourceType::Resource_Radixite);
 	M_RadixiteBefore = GetRadixite();
 	const bool bConfirmed = Controller->MapTest_ClickBarbedWireAt(M_Path.Last());
 	M_FirstLine = Placement->MapTest_GetLastConfirmedLine();
@@ -537,7 +535,7 @@ void UBarbedWireLineTestSubsystem::TickWaitingForBuild()
 	ScheduleCapture(TEXT("BarbedWire_3_Built"), M_Path[1], 0.5f);
 	const int32 Spent = M_RadixiteBefore - GetRadixite();
 	Check(Spent == M_ExpectedRadixite && Line->GetBuiltPieceCount() == Line->GetPieceCount(),
-	      TEXT("wire_strung_piece_by_piece_and_paid_per_metre"),
+	      TEXT("wire_strung_and_paid_piece_by_piece"),
 	      FString::Printf(TEXT("pieces=%d built=%d spent=%d expected=%d after=%.1fs"), Line->GetPieceCount(),
 	                      Line->GetBuiltPieceCount(), Spent, M_ExpectedRadixite, GetStepSeconds()));
 	CheckBuiltPieces(*Line);
@@ -695,7 +693,7 @@ void UBarbedWireLineTestSubsystem::TickStartingSnappedLine()
 	FVector Ground;
 	const FVector Cursor = GetGroundAt(LineEnd + FVector2D(SnapCursorOffset), Ground) ? Ground : M_Path.Last();
 	Placement->MapTest_SetCursorOverride(Cursor);
-	Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerMetre());
+	Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerPiece());
 	Check(Placement->MapTest_GetIsStartSnapped(), TEXT("hover_snaps_to_the_open_end"));
 	(void)Controller->MapTest_ClickBarbedWireAt(Cursor);
 	const FVector2D Left = FVector2D(-GetHQRight());
@@ -749,7 +747,7 @@ void UBarbedWireLineTestSubsystem::TickStartingPatch()
 		                            ? Ground
 		                            : FVector(GapStart, M_Path[0].Z);
 	Placement->MapTest_SetCursorOverride(StartCursor);
-	Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerMetre());
+	Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerPiece());
 	(void)Controller->MapTest_ClickBarbedWireAt(StartCursor);
 	Check(Placement->GetIsDrawing() && Placement->MapTest_GetIsStartSnapped(), TEXT("patch_starts_on_the_gap"));
 	M_SnapCursor = GetGroundAt(GapEnd - FVector2D(SnapCursorOffset) * 0.5f, Ground) ? Ground : FVector(GapEnd, 0.0f);
@@ -1027,7 +1025,7 @@ void UBarbedWireLineTestSubsystem::TickStartingCancel()
 		IntoHQ = FVector(IntoHQSpot, HQ->GetActorLocation().Z);
 	}
 	Placement->MapTest_SetCursorOverride(Start);
-	Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerMetre());
+	Controller->StartBarbedWirePlacement(M_Trainer.Get(), GetCostPerPiece());
 	(void)Controller->MapTest_ClickBarbedWireAt(Start);
 	Placement->MapTest_SetCursorOverride(IntoHQ);
 	EnterStep(EBarbedWireTestStep::CheckingCancel);
@@ -1186,11 +1184,11 @@ void UBarbedWireLineTestSubsystem::KeepHQAnimating() const
 	}
 }
 
-TMap<ERTSResourceType, int32> UBarbedWireLineTestSubsystem::GetCostPerMetre() const
+TMap<ERTSResourceType, int32> UBarbedWireLineTestSubsystem::GetCostPerPiece() const
 {
 	return {{
 		ERTSResourceType::Resource_Radixite,
-		DeveloperSettings::GameBalance::UnitCosts::Bxps::GerBarbedWireLine_RadixitePerMetre
+		DeveloperSettings::GameBalance::UnitCosts::Bxps::GerBarbedWireLine_RadixitePerPiece
 	}};
 }
 

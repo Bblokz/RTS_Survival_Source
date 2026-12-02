@@ -768,9 +768,9 @@ public:
 	 * follows the mouse and a second click ends it. The trench is dug piece by piece afterwards and pays for each
 	 * piece when its digging starts, so the trainer's queue is not used.
 	 * @param Trainer The HQ the trench was picked from.
-	 * @param CostPerMetre What one metre of trench costs.
+	 * @param CostPerPiece What one piece of trench costs.
 	 */
-	void StartFieldTrenchPlacement(UTrainerComponent* Trainer, const TMap<ERTSResourceType, int32>& CostPerMetre);
+	void StartFieldTrenchPlacement(UTrainerComponent* Trainer, const TMap<ERTSResourceType, int32>& CostPerPiece);
 
 	/** @brief Ends laying out a field trench; a trench that was not confirmed yet is removed. */
 	void StopFieldTrenchPlacement();
@@ -780,9 +780,9 @@ public:
 	 * an open end of the player's wire), the line follows the mouse and a second click ends it. The line strings its
 	 * pieces afterwards and pays for each when stringing starts, so the trainer's queue is not used.
 	 * @param Trainer The HQ the wire was picked from.
-	 * @param CostPerMetre What one metre of wire costs.
+	 * @param CostPerPiece What one piece of wire costs.
 	 */
-	void StartBarbedWirePlacement(UTrainerComponent* Trainer, const TMap<ERTSResourceType, int32>& CostPerMetre);
+	void StartBarbedWirePlacement(UTrainerComponent* Trainer, const TMap<ERTSResourceType, int32>& CostPerPiece);
 
 	/** @brief Ends laying out a barbed wire line; a line that was not confirmed yet is removed. */
 	void StopBarbedWirePlacement();

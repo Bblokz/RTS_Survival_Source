@@ -55,7 +55,7 @@ enum class EFieldDefenseTestPhase : uint8
 	WaitingForNextConstruction,
 	CheckingOwnerDeath,
 	// -FieldDefenseValidateTrench: the field trench of the Barriers tab is laid out with two clicks along a bent
-	// path, dug piece by piece and paid per metre; it waits while the player cannot pay, and a trench that was not
+	// path, dug and paid piece by piece; it waits while the player cannot pay, and a trench that was not
 	// confirmed goes when the placement is cancelled.
 	LayingTrench,
 	// -FieldDefenseValidateTrenchAnchor: a Pak 40 pit is built; a trench started near its anchor joins it and opens

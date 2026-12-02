@@ -13,6 +13,8 @@
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 
 namespace RTSFieldTrenchPrivate
 {
@@ -86,7 +88,7 @@ void ARTSFieldTrench::SetPlannedPieces(const TArray<FFieldTrenchPiecePlacement>&
 			: M_Pieces.AddDefaulted_GetRef();
 		if (bReusesPiece && Piece.State == EFieldTrenchPieceState::Digging)
 		{
-			RefundPiece(Piece);
+			RefundPiece();
 		}
 		EnsurePieceComponents(Piece, Pieces[PlanIndex].Piece);
 		Piece.Placement = Pieces[PlanIndex];
@@ -181,7 +183,7 @@ void ARTSFieldTrench::SetPlanIsValid(const bool bIsValid)
 void ARTSFieldTrench::StartConstruction(
 	const TArray<FFieldTrenchPiecePlacement>& Pieces,
 	const int32 OwningPlayer,
-	const TMap<ERTSResourceType, int32>& CostPerMetre)
+	const TMap<ERTSResourceType, int32>& CostPerPiece)
 {
 	if (not Pieces.IsEmpty())
 	{
@@ -190,7 +192,15 @@ void ARTSFieldTrench::StartConstruction(
 	SetPlanIsValid(true);
 	ClaimStartAnchor();
 	M_OwningPlayer = OwningPlayer;
-	M_CostPerMetre = CostPerMetre;
+	// The plan was made before the trench had an owner; pieces made from now on are set up in CreatePieceComponent.
+	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
+	{
+		if (IsValid(Piece.Component))
+		{
+			ApplyHumanOwnerWeaponPassThrough(*Piece.Component);
+		}
+	}
+	M_CostPerPiece = CostPerPiece;
 	M_TimeUntilResourceRetry = 0.0f;
 	SetActorTickEnabled(FindPieceToDig() != INDEX_NONE);
 }
@@ -222,7 +232,7 @@ void ARTSFieldTrench::RemovePiece(const int32 PieceIndex)
 	}
 	if (RemovedPiece.State == EFieldTrenchPieceState::Digging)
 	{
-		RefundPiece(RemovedPiece);
+		RefundPiece();
 	}
 	DestroyPieceComponents(RemovedPiece);
 	if (RemovedPiece.State == EFieldTrenchPieceState::Built)
@@ -239,7 +249,7 @@ void ARTSFieldTrench::ClearAllPieces()
 	{
 		if (Piece.State == EFieldTrenchPieceState::Digging)
 		{
-			RefundPiece(Piece);
+			RefundPiece();
 		}
 		DestroyPieceComponents(Piece);
 	}
@@ -287,22 +297,6 @@ float ARTSFieldTrench::GetSteepestPlannedSlopeDegrees() const
 	return SteepestSlope;
 }
 
-TMap<ERTSResourceType, int32> ARTSFieldTrench::GetCostOfLength(
-	const TMap<ERTSResourceType, int32>& CostPerMetre,
-	const float LengthCm)
-{
-	TMap<ERTSResourceType, int32> Cost;
-	for (const TPair<ERTSResourceType, int32>& ResourcePrice : CostPerMetre)
-	{
-		if (ResourcePrice.Value <= 0)
-		{
-			continue;
-		}
-		Cost.Add(ResourcePrice.Key, FMath::Max(1, FMath::RoundToInt32(ResourcePrice.Value * LengthCm / 100.0f)));
-	}
-	return Cost;
-}
-
 void ARTSFieldTrench::GetUsableCoverSockets(TArray<FRTSActorCoverSocket>& OutCoverSockets) const
 {
 	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
@@ -344,10 +338,24 @@ UStaticMeshComponent* ARTSFieldTrench::CreatePieceComponent(const EFieldTrenchPi
 	PieceComponent->SetCollisionResponseToChannels(PieceCollisionTemplate->GetCollisionResponseToChannels());
 	PieceComponent->SetCollisionEnabled(PieceCollisionTemplate->GetCollisionEnabled());
 	PieceComponent->SetGenerateOverlapEvents(PieceCollisionTemplate->GetGenerateOverlapEvents());
+	ApplyHumanOwnerWeaponPassThrough(*PieceComponent);
 	SetPieceMesh(*PieceComponent, Piece);
 	PieceComponent->SetupAttachment(RootComponent);
 	RegisterPieceComponent(*PieceComponent);
 	return PieceComponent;
+}
+
+void ARTSFieldTrench::ApplyHumanOwnerWeaponPassThrough(UStaticMeshComponent& PieceComponent) const
+{
+	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
+	{
+		return;
+	}
+	// No owner bit: a hit on a body with the bit resolves to its owner, and AI firing lanes would then read the trench
+	// wall as a hostile unit in the way and count the lane as open. The AI weapon channel stays blocked, so the trench
+	// is still cover against enemy fire.
+	PieceComponent.SetCollisionResponseToChannel(
+		FRTSPlayerCollision::GetWeaponTraceChannel(M_OwningPlayer), ECR_Ignore);
 }
 
 UStaticMeshComponent* ARTSFieldTrench::CreateRampComponent(UStaticMeshComponent& PieceComponent,
@@ -681,7 +689,7 @@ void ARTSFieldTrench::TickDigging(const float DeltaSeconds)
 		{
 			return;
 		}
-		if (not TryPayForPiece(Piece))
+		if (not TryPayForPiece())
 		{
 			bM_IsWaitingForResources = true;
 			M_TimeUntilResourceRetry = ResourceRetrySeconds;
@@ -704,10 +712,9 @@ void ARTSFieldTrench::TickDigging(const float DeltaSeconds)
 	ShowPieceState(Piece);
 }
 
-bool ARTSFieldTrench::TryPayForPiece(const FFieldTrenchPieceRuntime& Piece) const
+bool ARTSFieldTrench::TryPayForPiece() const
 {
-	const TMap<ERTSResourceType, int32> PieceCost = GetCostOfLength(M_CostPerMetre, Piece.Placement.LengthCm);
-	if (PieceCost.IsEmpty())
+	if (M_CostPerPiece.IsEmpty())
 	{
 		return true;
 	}
@@ -717,22 +724,21 @@ bool ARTSFieldTrench::TryPayForPiece(const FFieldTrenchPieceRuntime& Piece) cons
 		return false;
 	}
 	// Checked first: paying reports every shortfall to the player, and a waiting trench asks twice a second.
-	if (ResourceManager->GetCanPayForCost(PieceCost) != EPlayerError::Error_None)
+	if (ResourceManager->GetCanPayForCost(M_CostPerPiece) != EPlayerError::Error_None)
 	{
 		return false;
 	}
-	return ResourceManager->PayForCosts(PieceCost);
+	return ResourceManager->PayForCosts(M_CostPerPiece);
 }
 
-void ARTSFieldTrench::RefundPiece(const FFieldTrenchPieceRuntime& Piece) const
+void ARTSFieldTrench::RefundPiece() const
 {
-	const TMap<ERTSResourceType, int32> PieceCost = GetCostOfLength(M_CostPerMetre, Piece.Placement.LengthCm);
 	UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
-	if (PieceCost.IsEmpty() || not IsValid(ResourceManager))
+	if (M_CostPerPiece.IsEmpty() || not IsValid(ResourceManager))
 	{
 		return;
 	}
-	ResourceManager->RefundCosts(PieceCost);
+	ResourceManager->RefundCosts(M_CostPerPiece);
 }
 
 void ARTSFieldTrench::OnPieceBuilt(FFieldTrenchPieceRuntime& Piece)

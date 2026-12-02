@@ -476,8 +476,22 @@ TArray<FFieldTrenchPiecePlacement> UEnemyBaseTrenchComponent::PlanBuildablePiece
 		{
 			KeptLength += Pieces[PieceIndex].LengthCm;
 		}
-		MaximumLength = KeptLength + FieldTrenchLayout::GetPieceDefinition(EFieldTrenchPiece::End).LengthCm +
-			LengthTolerance;
+		const float EndCapLength = FieldTrenchLayout::GetPieceDefinition(EFieldTrenchPiece::End).LengthCm;
+		const float ShortenedLength = KeptLength + EndCapLength + LengthTolerance;
+		if (ShortenedLength < MaximumLength - LengthTolerance)
+		{
+			MaximumLength = ShortenedLength;
+			continue;
+		}
+		// No progress: the shortened plan's end cap sits where the bad piece started, on the same bad ground, so
+		// the same plan came back (as in UFieldTrenchPlacementComponent::PlanBuildableTrench). The last kept piece
+		// goes too, so the cap lands on ground already found good.
+		const int32 LastKeptPiece = FirstBadPiece - 1;
+		if (LastKeptPiece <= PiecesBeforeTrench)
+		{
+			break;
+		}
+		MaximumLength = KeptLength - Pieces[LastKeptPiece].LengthCm + EndCapLength + LengthTolerance;
 	}
 	Pieces.Reset();
 	return Pieces;

@@ -46,12 +46,12 @@ public:
 	/**
 	 * @brief Starts laying out a barbed wire line; the next primary click sets its start.
 	 * @param Trainer The HQ the wire was picked from; placing stops when it can no longer train.
-	 * @param CostPerMetre What the player pays per metre of wire while it is strung.
+	 * @param CostPerPiece What the player pays per piece of wire while it is strung.
 	 * @param BuildRadii The wire is only laid inside these; none allows it anywhere.
 	 */
 	void StartPlacement(
 		UTrainerComponent* Trainer,
-		const TMap<ERTSResourceType, int32>& CostPerMetre,
+		const TMap<ERTSResourceType, int32>& CostPerPiece,
 		const TArray<URadiusComp*>& BuildRadii);
 
 	/**
@@ -117,7 +117,7 @@ private:
 	TArray<TWeakObjectPtr<URadiusComp>> M_BuildRadii;
 
 	UPROPERTY()
-	TMap<ERTSResourceType, int32> M_CostPerMetre;
+	TMap<ERTSResourceType, int32> M_CostPerPiece;
 
 	// Shows the line while it follows the mouse; becomes the real line on the confirming click.
 	UPROPERTY()

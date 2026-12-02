@@ -340,7 +340,7 @@ FBxpData ACPPGameState::GetPlayerBxpData(const EBuildingExpansionType BxpType, A
 		{
 			return *BxpData;
 		}
-		// Every price reader (tooltips, the can-pay check, the queue item, the trench's per-metre price) comes here.
+		// Every price reader (tooltips, the can-pay check, the queue item, the trench's per-piece price) comes here.
 		FBxpData DiscountedData = *BxpData;
 		ApplyFieldDefenseCostMlt(DiscountedData, GetPlayerFieldDefenseCostMlt());
 		return DiscountedData;
@@ -412,7 +412,7 @@ void ACPPGameState::ApplyFieldDefenseCostMlt(FBxpData& InOutBxpData, const float
 	{
 		return;
 	}
-	// Prices from this value on are rounded to 5 like every other price; the trench's per-metre price stays exact.
+	// Prices from this value on are rounded to 5 like every other price; the per-piece prices of trench and wire stay exact.
 	constexpr int32 RoundToFiveFromPrice = 50;
 	constexpr int32 MinRoundedPrice = 5;
 	constexpr int32 MinExactPrice = 1;
@@ -3135,19 +3135,21 @@ void ACPPGameState::InitAllGameSmallArmsWeapons()
 	WeaponData.MagCapacity = 100;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Ger_TankMG_13, WeaponData);
 
-	// MG 42 on the pit field mounts. The turret BPs fire it in SingleBurst mode: 10 rounds 0.055 s apart (about 1100 rpm,
-	// the rhythm of Cue_MG42_GerTank_11Burst, which plays once per burst and rings out after ~0.85 s). The 1.5 s
-	// cooldown starts after the last round, so bursts never overlap and land about 2 s apart. 10 bursts per belt;
-	// the 6 s reload matches the pit loader's ammo-box drill.
+	// MG 42 on the field mounts (HQ MG, twin MG42 pit, comm centre MG42 nests, hatch gunner kit). The turret BPs fire
+	// it in SingleBurst mode to match S_FireWeapon_MG42_Long, which plays once per burst: its four waves hold 43-48
+	// rounds 0.048 s apart (~1250 rpm) over 2.1-2.4 s. 42 rounds 0.048 s apart = 1.97 s of fire, which stays inside
+	// the shortest wave even with the 10% cooldown flux applied to the round spacing. The 3.7 s cooldown starts after
+	// the last round, so a burst lands every ~5.7 s (~70 damage/s, owner pick 2026-12-02) and the 2.5 s sound never
+	// overlaps itself. 5 bursts per belt; the 6 s reload matches the pit loader's ammo-box drill.
 	WeaponData.WeaponName = EWeaponName::Ger_PitMG42_7_92MM;
 	WeaponData.WeaponCalibre = 7.92f;
 	WeaponData.BaseDamage = WeaponData.WeaponCalibre * DamagePerMM;
 	WeaponData.Range = RTSFunctionLibrary::RoundToNearestMultipleOf(BasicSmallArmsRange * 1.1, 10);
 	WeaponData.ArmorPen = 13.f;
 	WeaponData.ArmorPenMaxRange = 10.f;
-	WeaponData.MagCapacity = 100;
+	WeaponData.MagCapacity = 210;
 	WeaponData.ReloadSpeed = 6.f;
-	WeaponData.BaseCooldown = 1.5f;
+	WeaponData.BaseCooldown = 3.7f;
 	WeaponData.Accuracy = HMGAccuracy;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Ger_PitMG42_7_92MM, WeaponData);
 
@@ -8812,7 +8814,8 @@ TArray<FExperienceLevel> ACPPGameState::GetTier1InfantryExpLevels() const
 	// Level 3
 	CulumativeExp += 275;
 	Levels.Add(FExperienceLevel(CulumativeExp));
-	// Level 4
+	// Level 4 (had no increment, so levels 3 and 4 were reached at once and rank 3 was skipped).
+	CulumativeExp += 350;
 	Levels.Add(FExperienceLevel(CulumativeExp));
 	// Level 5
 	CulumativeExp += 425;
@@ -9775,7 +9778,7 @@ void ACPPGameState::InitAllGameNomadicData()
 	// ---------------------------------Nomadic Ger Metal Vault----------------------------
 	NomadicData.Abilities = BasicNomadicAbilities;
 	NomadicData.Cost = FUnitCost({
-		{ERTSResourceType::Resource_Metal, GerMetalVault_Radixite},
+		{ERTSResourceType::Resource_Radixite, GerMetalVault_Radixite},
 		{ERTSResourceType::Resource_Metal, GerMetalVault_Metal}
 	});
 	NomadicData.EnergySupply = T1ResourceStorageBuildingSupply;

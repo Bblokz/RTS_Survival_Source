@@ -399,9 +399,9 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_AfterConfirm(ACPPController& Co
 			{
 				return;
 			}
-			const TMap<ERTSResourceType, int32> WireCostPerMetre = {
+			const TMap<ERTSResourceType, int32> WireCostPerPiece = {
 				{ERTSResourceType::Resource_Radixite,
-					DeveloperSettings::GameBalance::UnitCosts::Bxps::GerBarbedWireLine_RadixitePerMetre}
+					DeveloperSettings::GameBalance::UnitCosts::Bxps::GerBarbedWireLine_RadixitePerPiece}
 			};
 			const FVector2D AwayFromTrench = (FVector2D(M_HQ->GetActorLocation()) - FVector2D(TrenchMiddle)).GetSafeNormal();
 			FVector WireSpot;
@@ -411,7 +411,7 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_AfterConfirm(ACPPController& Co
 				WireSpot = FVector(WireSpot2D, M_HQ->GetActorLocation().Z);
 			}
 			AimCaptureCamera(WireSpot, false);
-			Controller.StartBarbedWirePlacement(&Trainer, WireCostPerMetre);
+			Controller.StartBarbedWirePlacement(&Trainer, WireCostPerPiece);
 			const UBarbedWirePlacementComponent* WirePlacement = Controller.MapTest_GetBarbedWirePlacement();
 			Check(IsValid(WirePlacement) && WirePlacement->GetIsPlacing(), TEXT("mouse_wire_placement_starts"));
 			M_PhaseSpot = WireSpot;

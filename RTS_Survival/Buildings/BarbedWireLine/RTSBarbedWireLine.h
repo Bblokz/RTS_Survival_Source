@@ -83,7 +83,7 @@ struct FBarbedWirePieceRuntime
 
 /**
  * @brief A barbed wire line the player dragged out from the HQ's Barriers tab: a chain of straight wire pieces along
- * the dragged path. Pieces are strung one after another from the start of the line; each is paid for, per metre, when
+ * the dragged path. Pieces are strung one after another from the start of the line; each is paid for, at one price per piece, when
  * stringing starts and waits while the player cannot pay or a unit stands on its spot. A finished piece becomes its
  * own scavenger barbed wire actor (PieceClass), so every piece is destroyed by weapons, crushed by any vehicle (its
  * mesh's convex hull overlaps vehicles; the Blueprint binds the crush) and blocks infantry navigation on its own,
@@ -128,9 +128,9 @@ public:
 	/**
 	 * @brief Starts stringing the planned pieces in order.
 	 * @param OwningPlayer The player that pays for the wire and owns its pieces.
-	 * @param CostPerMetre What one metre of wire costs; empty builds for free.
+	 * @param CostPerPiece What one piece of wire costs; empty builds for free.
 	 */
-	void StartConstruction(const int32 OwningPlayer, const TMap<ERTSResourceType, int32>& CostPerMetre);
+	void StartConstruction(const int32 OwningPlayer, const TMap<ERTSResourceType, int32>& CostPerPiece);
 
 	const TArray<FBarbedWirePieceRuntime>& GetPieces() const { return M_Pieces; }
 	int32 GetPieceCount() const { return M_Pieces.Num(); }
@@ -168,11 +168,6 @@ public:
 		const int32 OwningPlayer,
 		const ARTSBarbedWireLine* IgnoredLine,
 		FVector& OutEnd);
-
-	/** @return What a piece of this length costs at the given price per metre; at least 1 of every priced resource. */
-	static TMap<ERTSResourceType, int32> GetCostOfLength(
-		const TMap<ERTSResourceType, int32>& CostPerMetre,
-		const float LengthCm);
 
 	/** @brief Collects the ends of standing or coming pieces of this line that no other piece of this line continues from. */
 	void GetOpenEndsWithinLine(TArray<FVector>& OutOpenEnds) const;
@@ -222,7 +217,7 @@ private:
 	TArray<FBarbedWirePieceRuntime> M_Pieces;
 
 	UPROPERTY()
-	TMap<ERTSResourceType, int32> M_CostPerMetre;
+	TMap<ERTSResourceType, int32> M_CostPerPiece;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> M_PlannedMaterial;

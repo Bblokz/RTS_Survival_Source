@@ -43,12 +43,12 @@ UBarbedWirePlacementComponent::UBarbedWirePlacementComponent()
 
 void UBarbedWirePlacementComponent::StartPlacement(
 	UTrainerComponent* Trainer,
-	const TMap<ERTSResourceType, int32>& CostPerMetre,
+	const TMap<ERTSResourceType, int32>& CostPerPiece,
 	const TArray<URadiusComp*>& BuildRadii)
 {
 	CancelPlacement();
 	M_Trainer = Trainer;
-	M_CostPerMetre = CostPerMetre;
+	M_CostPerPiece = CostPerPiece;
 	M_BuildRadii.Reset();
 	for (URadiusComp* BuildRadius : BuildRadii)
 	{
@@ -83,7 +83,7 @@ bool UBarbedWirePlacementComponent::OnPrimaryClick(const FVector& ClickedLocatio
 		PlayerController->DisplayErrorMessage(EPlayerError::Error_CannotBuildHere);
 		return false;
 	}
-	M_PreviewLine->StartConstruction(BarbedWirePlacementPrivate::PlayerOwnedTeam, M_CostPerMetre);
+	M_PreviewLine->StartConstruction(BarbedWirePlacementPrivate::PlayerOwnedTeam, M_CostPerPiece);
 	M_LastConfirmedLine = M_PreviewLine;
 	// Handed over: the line strings itself from here on and must outlive the placement.
 	M_PreviewLine = nullptr;
@@ -425,7 +425,7 @@ void UBarbedWirePlacementComponent::ResetPlacement()
 {
 	M_Trainer.Reset();
 	M_BuildRadii.Reset();
-	M_CostPerMetre.Reset();
+	M_CostPerPiece.Reset();
 	M_DragPath.Reset();
 	M_LastPlanPath.Reset();
 	bM_LastPlanEndSnapped = false;
@@ -494,7 +494,7 @@ FPlacementPanelContent UBarbedWirePlacementComponent::MakePlacementPanelContent(
 	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "WireLengthLabel", "Length"),
 		FText::FromString(FString::Printf(TEXT("%.0f / %.0f m (%d pieces)"), LengthCm / CentimetresPerMetre,
 		                                  MaximumLineLength / CentimetresPerMetre, M_PlannedSpans.Num())), false});
-	if (not M_CostPerMetre.IsEmpty())
+	if (not M_CostPerPiece.IsEmpty())
 	{
 		Content.Stats.Add({NSLOCTEXT("PlacementPanel", "WireCostLabel", "Cost while strung"), MakeCostText(), false});
 	}
@@ -513,10 +513,9 @@ FPlacementPanelContent UBarbedWirePlacementComponent::MakePlacementPanelContent(
 
 FText UBarbedWirePlacementComponent::MakeCostText() const
 {
-	// Every piece pays for its own length when it is strung, rounded per piece as ARTSBarbedWireLine charges it.
-	const TMap<ERTSResourceType, int32> PieceCost = ARTSBarbedWireLine::GetCostOfLength(M_CostPerMetre, GetPieceLength());
+	// Every piece pays the same price when it is strung.
 	TArray<FString> CostParts;
-	for (const TPair<ERTSResourceType, int32>& Cost : PieceCost)
+	for (const TPair<ERTSResourceType, int32>& Cost : M_CostPerPiece)
 	{
 		CostParts.Add(FString::Printf(TEXT("%d %s"), Cost.Value * M_PlannedSpans.Num(),
 		                              *Global_GetResourceTypeDisplayString(Cost.Key)));

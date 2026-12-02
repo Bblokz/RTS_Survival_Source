@@ -65,7 +65,7 @@ struct FFieldTrenchPieceRuntime
 /**
  * @brief A trench the player dragged out at runtime: one actor holding a chain of field trench kit pieces, each
  * its own static mesh component laid onto the ground. Pieces are dug one after another from the start of the
- * trench; every piece is paid for, per metre of trench, when its digging starts, and digging waits while the
+ * trench; every piece is paid for, at one price per piece, when its digging starts, and digging waits while the
  * player cannot pay.
  * Built pieces give trench cover: the cargo sockets of their meshes are handed to the cover finder through
  * IRTSCoverSocketSource, so soldiers are placed on the sockets (on the trench floor, level with its planks) the same
@@ -94,12 +94,12 @@ public:
 	 * @brief Starts digging the planned pieces in order; replaces the plan first when pieces are given.
 	 * @param Pieces The pieces to dig; empty digs the plan that is shown.
 	 * @param OwningPlayer The player that pays for the digging.
-	 * @param CostPerMetre What one metre of trench costs; empty digs for free.
+	 * @param CostPerPiece What one piece of trench costs; empty digs for free.
 	 */
 	void StartConstruction(
 		const TArray<FFieldTrenchPiecePlacement>& Pieces,
 		const int32 OwningPlayer,
-		const TMap<ERTSResourceType, int32>& CostPerMetre);
+		const TMap<ERTSResourceType, int32>& CostPerPiece);
 
 	/**
 	 * @brief Adds a finished piece at once, without paying; for trenches set up by script and for tests.
@@ -185,11 +185,6 @@ public:
 	 */
 	virtual void OnStartAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight);
 
-	/** @return What a piece of this length costs at the given price per metre; at least 1 of every priced resource. */
-	static TMap<ERTSResourceType, int32> GetCostOfLength(
-		const TMap<ERTSResourceType, int32>& CostPerMetre,
-		const float LengthCm);
-
 	// IRTSCoverSocketSource
 	virtual void GetUsableCoverSockets(TArray<FRTSActorCoverSocket>& OutCoverSockets) const override;
 
@@ -244,7 +239,7 @@ private:
 	TArray<FFieldTrenchPieceRuntime> M_Pieces;
 
 	UPROPERTY()
-	TMap<ERTSResourceType, int32> M_CostPerMetre;
+	TMap<ERTSResourceType, int32> M_CostPerPiece;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> M_PlannedMaterial;
@@ -263,6 +258,11 @@ private:
 	bool bM_CoverRefreshScheduled = false;
 
 	UStaticMeshComponent* CreatePieceComponent(const EFieldTrenchPiece Piece);
+	/**
+	 * @brief Lets the human's weapons shoot through a trench the human dug, so its soldiers fire out of it and its
+	 * tanks fire across it; AI weapons still hit it. Does nothing for AI or unowned trenches (plans, script trenches).
+	 */
+	void ApplyHumanOwnerWeaponPassThrough(UStaticMeshComponent& PieceComponent) const;
 	UStaticMeshComponent* CreateRampComponent(UStaticMeshComponent& PieceComponent, const EFieldTrenchPiece Piece);
 	// Gives the piece its mesh and ramp components, made new or switched to another piece's meshes.
 	void EnsurePieceComponents(FFieldTrenchPieceRuntime& Piece, const EFieldTrenchPiece PieceType);
@@ -283,8 +283,8 @@ private:
 	/** @return Index of the first piece that is not built, or INDEX_NONE when the trench is finished. */
 	int32 FindPieceToDig() const;
 	void TickDigging(const float DeltaSeconds);
-	bool TryPayForPiece(const FFieldTrenchPieceRuntime& Piece) const;
-	void RefundPiece(const FFieldTrenchPieceRuntime& Piece) const;
+	bool TryPayForPiece() const;
+	void RefundPiece() const;
 	void OnPieceBuilt(FFieldTrenchPieceRuntime& Piece);
 	void ClaimStartAnchor();
 	void ReleaseStartAnchor();

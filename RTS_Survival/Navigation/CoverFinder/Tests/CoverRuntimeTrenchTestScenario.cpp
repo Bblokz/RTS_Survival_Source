@@ -203,16 +203,6 @@ void FCoverRuntimeTrenchTestScenario::Tick(
 		{
 			return;
 		}
-		const TMap<ERTSResourceType, int32> PieceCost = ARTSFieldTrench::GetCostOfLength(
-			{{ERTSResourceType::Resource_Radixite, 4}, {ERTSResourceType::Resource_Metal, 1}}, 65.0f);
-		Check(
-			PieceCost.FindRef(ERTSResourceType::Resource_Radixite) == 3 &&
-			PieceCost.FindRef(ERTSResourceType::Resource_Metal) == 1,
-			TEXT("a piece costs its length times the price per metre, at least one of each resource"),
-			FString::Printf(
-				TEXT("radixite=%d metal=%d"),
-				PieceCost.FindRef(ERTSResourceType::Resource_Radixite),
-				PieceCost.FindRef(ERTSResourceType::Resource_Metal)));
 		if (not SpawnTrenches(*World))
 		{
 			Finish(*World, 0);
