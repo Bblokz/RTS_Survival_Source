@@ -8,6 +8,7 @@
 #include "RTS_Survival/GameUI/InfoTakeover/InfoTakeoverSubsystem.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionCinematicTakeOverSession.h"
+#include "RTS_Survival/Missions/PlayerAirDrop/PlayerAirDropSubsystem.h"
 
 #include "SovietCounterattackMission.generated.h"
 

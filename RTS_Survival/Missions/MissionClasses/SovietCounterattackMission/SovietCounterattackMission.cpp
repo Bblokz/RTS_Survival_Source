@@ -2417,34 +2417,91 @@ void USovietCounterattackMission::Arrival_OnOver()
 FVector USovietCounterattackMission::BaseReinforcements_GetLandingPoint() const
 {
 	const FSovietCounterattackBaseReinforcementSettings& Reinforcements = Settings->BaseReinforcements;
+	return BaseReinforcements_GetDropPoint(Reinforcements.LandingOffsetFromHQ, Reinforcements.BuildingClearanceRadius);
+}
+
+FVector USovietCounterattackMission::BaseReinforcements_GetDropPoint(const FVector& OffsetFromHQ,
+                                                                     const float ClearanceRadius) const
+{
+	const FSovietCounterattackBaseReinforcementSettings& Reinforcements = Settings->BaseReinforcements;
 	FVector Point = Reinforcements.FallbackLandingPoint;
 	const ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
 	ANomadicVehicle* const HQ = IsValid(PlayerController) ? PlayerController->GetPlayerHq() : nullptr;
 	if (RTSFunctionLibrary::RTSIsValid(HQ))
 	{
-		Point = HQ->GetActorLocation() + FVector(Reinforcements.LandingOffsetFromHQ.X,
-		                                         Reinforcements.LandingOffsetFromHQ.Y, 0.f);
+		Point = HQ->GetActorLocation() + FVector(OffsetFromHQ.X, OffsetFromHQ.Y, 0.f);
 		Point.Z = 0.f;
 	}
 	const FVector Ground = Spawn_GetGroundLocation(Point);
-	// The first aircraft lands on this exact point: keep it on the navmesh (off buildings), like the others.
+	// The first aircraft (or the glider) stops on this exact point: keep it on the navmesh (off buildings).
 	bool bProjected = false;
 	const FVector Projected = RTSFunctionLibrary::GetLocationProjected(GetMissionManagerChecked(), Ground, true,
 	                                                                   bProjected);
 	const FVector OnNavMesh = bProjected ? Projected : Ground;
-	if (Reinforcements.BuildingClearanceRadius <= 0.f)
+	if (ClearanceRadius <= 0.f)
 	{
 		return OnNavMesh;
 	}
 	// The same spot the cargo plane ability would pick for its first aircraft, so the minimap ping matches it.
 	FVector BuildingFree = OnNavMesh;
-	if (not FBuildingFreeDropSpots::FindBuildingFreeSpot(GetMissionManagerChecked(), OnNavMesh,
-	                                                     Reinforcements.BuildingClearanceRadius, BuildingFree))
+	if (not FBuildingFreeDropSpots::FindBuildingFreeSpot(GetMissionManagerChecked(), OnNavMesh, ClearanceRadius,
+	                                                     BuildingFree))
 	{
-		RTSFunctionLibrary::ReportError("Soviet counterattack mission " + GetName() + ": no landing point clear of "
+		RTSFunctionLibrary::ReportError("Soviet counterattack mission " + GetName() + ": no drop point clear of "
 			"the player's buildings near the HQ; the reinforcements use the offset point.");
 	}
 	return BuildingFree;
+}
+
+FPlayerAirDropPayload USovietCounterattackMission::BaseReinforcements_BuildPayload(const bool bStrikeDivision) const
+{
+	const FSovietCounterattackBaseReinforcementSettings& Reinforcements = Settings->BaseReinforcements;
+	const TArray<ETankSubtype>& Subtypes = bStrikeDivision
+		                                       ? Reinforcements.StrikeDivisionVehicles
+		                                       : Reinforcements.BreakthroughVehicles;
+	const TArray<TSoftClassPtr<ATankMaster>>& Classes = bStrikeDivision
+		                                                    ? Reinforcements.StrikeDivisionVehicleClasses
+		                                                    : Reinforcements.BreakthroughVehicleClasses;
+	FPlayerAirDropPayload Payload;
+	for (int32 Index = 0; Index < Subtypes.Num(); ++Index)
+	{
+		if (Subtypes[Index] == ETankSubtype::Tank_None)
+		{
+			continue;
+		}
+		Payload.Vehicles.Add(Subtypes[Index]);
+		Payload.VehicleClassOverrides.Add(Classes.IsValidIndex(Index)
+			                                  ? Classes[Index]
+			                                  : TSoftClassPtr<ATankMaster>());
+	}
+	Payload.CargoPlaneAbility = Reinforcements.CargoPlaneAbility;
+	Payload.BuildingClearanceRadius = Reinforcements.BuildingClearanceRadius;
+	return Payload;
+}
+
+bool USovietCounterattackMission::BaseReinforcements_LaunchGlider(UPlayerAirDropSubsystem* AirDrop,
+                                                                  const bool bStrikeDivision)
+{
+	const FSovietCounterattackBaseReinforcementSettings& Reinforcements = Settings->BaseReinforcements;
+	const EGlobalAbility GliderAbility = bStrikeDivision
+		                                     ? Reinforcements.StrikeDivisionGliderAbility
+		                                     : Reinforcements.BreakthroughGliderAbility;
+	if (GliderAbility == EGlobalAbility::GA_None)
+	{
+		return false;
+	}
+	const FVector StopPoint = BaseReinforcements_GetDropPoint(Reinforcements.GliderStopOffsetFromHQ,
+	                                                          Reinforcements.GliderBuildingClearanceRadius);
+	if (not AirDrop->DeliverPlayerTankByGlider(StopPoint, GliderAbility, Reinforcements.bGliderUsesFixedApproach,
+	                                           Reinforcements.GliderApproachFromYaw))
+	{
+		return false;
+	}
+	if (Reinforcements.MiniMapPingSeconds > 0.f)
+	{
+		ShowReinforcementsOnMiniMap(StopPoint, Reinforcements.MiniMapPingSeconds);
+	}
+	return true;
 }
 
 void USovietCounterattackMission::DropBaseReinforcements()
@@ -2456,19 +2513,18 @@ void USovietCounterattackMission::DropBaseReinforcements()
 	bM_BaseReinforcementsDropped = true;
 	const FSovietCounterattackBaseReinforcementSettings& Reinforcements = Settings->BaseReinforcements;
 	const bool bStrikeDivision = GetPlayerFaction() == ERTSFaction::GerStrikeDivision;
-	FPlayerAirDropPayload Payload;
-	Payload.Vehicles = bStrikeDivision ? Reinforcements.StrikeDivisionVehicles : Reinforcements.BreakthroughVehicles;
-	Payload.Vehicles.Remove(ETankSubtype::Tank_None);
-	Payload.CargoPlaneAbility = Reinforcements.CargoPlaneAbility;
-	Payload.BuildingClearanceRadius = Reinforcements.BuildingClearanceRadius;
+	const FPlayerAirDropPayload Payload = BaseReinforcements_BuildPayload(bStrikeDivision);
+	const EGlobalAbility GliderAbility = bStrikeDivision
+		                                     ? Reinforcements.StrikeDivisionGliderAbility
+		                                     : Reinforcements.BreakthroughGliderAbility;
 	if (Reinforcements.VoiceLine != nullptr)
 	{
 		PlayPortrait(Reinforcements.VoiceLinePortrait, Reinforcements.VoiceLine);
 	}
-	if (Payload.GetIsEmpty())
+	if (Payload.GetIsEmpty() && GliderAbility == EGlobalAbility::GA_None)
 	{
 		RTSFunctionLibrary::ReportError("Soviet counterattack mission " + GetName() + ": BaseReinforcements has no "
-			"vehicles for the player's faction; nothing is dropped.");
+			"vehicles and no glider for the player's faction; nothing is dropped.");
 		return;
 	}
 	UPlayerAirDropSubsystem* const AirDrop = UPlayerAirDropSubsystem::Get(this);
@@ -2478,16 +2534,17 @@ void USovietCounterattackMission::DropBaseReinforcements()
 			"subsystem; the base reinforcements are not dropped.");
 		return;
 	}
-	const FVector LandingPoint = BaseReinforcements_GetLandingPoint();
-	if (not AirDrop->DeliverPlayerUnitsByAir(LandingPoint, Payload))
+	const bool bGliderLaunched = BaseReinforcements_LaunchGlider(AirDrop, bStrikeDivision);
+	if (not Payload.GetIsEmpty())
 	{
-		return;
+		const FVector LandingPoint = BaseReinforcements_GetLandingPoint();
+		if (AirDrop->DeliverPlayerUnitsByAir(LandingPoint, Payload) && Reinforcements.MiniMapPingSeconds > 0.f)
+		{
+			ShowReinforcementsOnMiniMap(LandingPoint, Reinforcements.MiniMapPingSeconds);
+		}
 	}
-	if (Reinforcements.MiniMapPingSeconds > 0.f)
-	{
-		ShowReinforcementsOnMiniMap(LandingPoint, Reinforcements.MiniMapPingSeconds);
-	}
-	RTSFunctionLibrary::PrintString(FString::Printf(TEXT("Soviet counterattack: %d base reinforcements flying in (%s)"),
-	                                                Payload.Vehicles.Num(),
-	                                                bStrikeDivision ? TEXT("Strike Division") : TEXT("Breakthrough")));
+	RTSFunctionLibrary::PrintString(FString::Printf(
+		TEXT("Soviet counterattack: %d base reinforcements flying in%s (%s)"), Payload.Vehicles.Num(),
+		bGliderLaunched ? TEXT(" + 1 glider tank") : TEXT(""),
+		bStrikeDivision ? TEXT("Strike Division") : TEXT("Breakthrough")));
 }
