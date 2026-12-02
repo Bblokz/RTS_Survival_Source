@@ -50,7 +50,7 @@ void UHullWeaponComponent::SetTargetPreference(const ETargetPreference NewTarget
 void UHullWeaponComponent::SetAutoEngageTargets(const bool bUseLastTarget)
 {
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
-	if (IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock())
+	if ((IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock()) || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
@@ -67,7 +67,7 @@ void UHullWeaponComponent::SetAutoEngageTargets(const bool bUseLastTarget)
 void UHullWeaponComponent::SetEngageSpecificTarget(AActor* Target)
 {
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
-	if (IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock())
+	if ((IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock()) || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
@@ -86,7 +86,7 @@ void UHullWeaponComponent::SetEngageSpecificTarget(AActor* Target)
 void UHullWeaponComponent::SetEngageGroundLocation(const FVector& GroundLocation)
 {
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
-	if (IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock())
+	if ((IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock()) || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
@@ -669,6 +669,16 @@ bool UHullWeaponComponent::EnsureWorldIsValid()
 	}
 	M_WorldSpawnedIn = GetWorld();
 	return IsValid(M_WorldSpawnedIn);
+}
+
+bool UHullWeaponComponent::GetIsEngagementBlockedByOwner() const
+{
+	const ITurretOwner* const OwnerInterface = TurretOwner.GetInterface();
+	if (OwnerInterface == nullptr || not IsValid(TurretOwner.GetObject()))
+	{
+		return false;
+	}
+	return not OwnerInterface->GetCanMountedWeaponsEngage();
 }
 
 bool UHullWeaponComponent::GetIsValidTurretOwner() const

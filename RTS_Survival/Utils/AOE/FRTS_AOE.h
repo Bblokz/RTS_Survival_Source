@@ -132,7 +132,8 @@ struct RTS_SURVIVAL_API FRTS_AOE
 		const TArray<TWeakObjectPtr<AActor>>& ActorsToIgnore = TArray<TWeakObjectPtr<AActor>>(),
 		EVehicleModuleSplashPolicy ModuleSplashPolicy = EVehicleModuleSplashPolicy::Ignore,
 		EWeaponShellType ModuleDamageShellType = static_cast<EWeaponShellType>(0),
-		EAoeFalloffDistance FalloffDistance = EAoeFalloffDistance::ActorOrigin
+		EAoeFalloffDistance FalloffDistance = EAoeFalloffDistance::ActorOrigin,
+		float InfantryDamageMlt = 1.f
 	);
 
 	/**
@@ -208,7 +209,8 @@ struct RTS_SURVIVAL_API FRTS_AOE
 		const TArray<TWeakObjectPtr<AActor>>& ActorsToIgnore = TArray<TWeakObjectPtr<AActor>>(),
 		EVehicleModuleSplashPolicy ModuleSplashPolicy = EVehicleModuleSplashPolicy::Ignore,
 		EWeaponShellType ModuleDamageShellType = static_cast<EWeaponShellType>(0),
-		EAoeFalloffDistance FalloffDistance = EAoeFalloffDistance::ActorOrigin
+		EAoeFalloffDistance FalloffDistance = EAoeFalloffDistance::ActorOrigin,
+		float InfantryDamageMlt = 1.f
 	);
 
 	/**
@@ -335,7 +337,8 @@ private:
 		const TArray<TWeakObjectPtr<AActor>>& ActorsToIgnore,
 		EVehicleModuleSplashPolicy ModuleSplashPolicy,
 		EWeaponShellType ModuleDamageShellType,
-		EAoeFalloffDistance FalloffDistance
+		EAoeFalloffDistance FalloffDistance,
+		float InfantryDamageMlt
 	);
 
 	static FCollisionObjectQueryParams BuildObjectQueryParams(ETriggerOverlapLogic OverlapLogic);

@@ -14,6 +14,7 @@
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldOwner/ShieldOwner.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
@@ -390,6 +391,8 @@ namespace
 		EWeaponShellType ModuleDamageShellType = static_cast<EWeaponShellType>(0);
 		// Player the damage is attributed to in map tests; INDEX_NONE when no player caused the explosion.
 		int32 AttackingPlayer = INDEX_NONE;
+		// Scales the splash on soldiers only, so anti-infantry shells do not also hit vehicles harder.
+		float InfantryDamageMlt = 1.f;
 	};
 
 	void ApplyRearArmorAoeToActor(
@@ -399,7 +402,8 @@ namespace
 		FDamageEvent& DamageEvent)
 	{
 		const FVector EnemyLocation = HitActor.GetActorLocation();
-		const float DamageToApply = CalculateDamageAtDistance(
+		const float InfantryMlt = HitActor.IsA<ASquadUnit>() ? Params.InfantryDamageMlt : 1.f;
+		const float DamageToApply = InfantryMlt * CalculateDamageAtDistance(
 			Params.BaseDamage, Params.SafeRadius, Params.SafeFalloffExponent, DistanceFromEpicenter);
 		if (DamageToApply <= 0.f)
 		{
@@ -547,12 +551,14 @@ void FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(
 	const TArray<TWeakObjectPtr<AActor>>& ActorsToIgnore,
 	const EVehicleModuleSplashPolicy ModuleSplashPolicy,
 	const EWeaponShellType ModuleDamageShellType,
-	const EAoeFalloffDistance FalloffDistance)
+	const EAoeFalloffDistance FalloffDistance,
+	const float InfantryDamageMlt)
 {
 	SweepAndDealDamageVsRearArmor(DamageCauser, Epicenter, Radius, BaseDamage, DamageFalloffExponent,
 	                              FullDmgArmorPen, ArmorPenFallOff, MaxArmorPen, DamageType,
 	                              MakeLiteralSweepTargets(OverlapLogic), ShieldDamageSource, ActorsToIgnore,
-	                              ModuleSplashPolicy, ModuleDamageShellType, FalloffDistance);
+	                              ModuleSplashPolicy, ModuleDamageShellType, FalloffDistance,
+	                              InfantryDamageMlt);
 }
 
 void FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(
@@ -570,12 +576,14 @@ void FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(
 	const TArray<TWeakObjectPtr<AActor>>& ActorsToIgnore,
 	const EVehicleModuleSplashPolicy ModuleSplashPolicy,
 	const EWeaponShellType ModuleDamageShellType,
-	const EAoeFalloffDistance FalloffDistance)
+	const EAoeFalloffDistance FalloffDistance,
+	const float InfantryDamageMlt)
 {
 	SweepAndDealDamageVsRearArmor(DamageCauser, Epicenter, Radius, BaseDamage, DamageFalloffExponent,
 	                              FullDmgArmorPen, ArmorPenFallOff, MaxArmorPen, DamageType,
 	                              MakeOwnerRelativeSweepTargets(Instigator), ShieldDamageSource, ActorsToIgnore,
-	                              ModuleSplashPolicy, ModuleDamageShellType, FalloffDistance);
+	                              ModuleSplashPolicy, ModuleDamageShellType, FalloffDistance,
+	                              InfantryDamageMlt);
 }
 
 void FRTS_AOE::SweepAndDealDamageVsRearArmor(
@@ -593,7 +601,8 @@ void FRTS_AOE::SweepAndDealDamageVsRearArmor(
 	const TArray<TWeakObjectPtr<AActor>>& ActorsToIgnore,
 	const EVehicleModuleSplashPolicy ModuleSplashPolicy,
 	const EWeaponShellType ModuleDamageShellType,
-	const EAoeFalloffDistance FalloffDistance)
+	const EAoeFalloffDistance FalloffDistance,
+	const float InfantryDamageMlt)
 {
 	if (not IsValid(DamageCauser))
 	{
@@ -621,6 +630,7 @@ void FRTS_AOE::SweepAndDealDamageVsRearArmor(
 	Params.ModuleExplosionId = Params.bDamagesVehicleModules ? ++GModuleSplashExplosionSerial : 0;
 	Params.ModuleDamageShellType = ModuleDamageShellType;
 	Params.AttackingPlayer = SweepTargets.AttackingPlayer;
+	Params.InfantryDamageMlt = FMath::Max(InfantryDamageMlt, 0.f);
 	StartAsyncSphereSweep(
 		DamageCauser,
 		Epicenter,

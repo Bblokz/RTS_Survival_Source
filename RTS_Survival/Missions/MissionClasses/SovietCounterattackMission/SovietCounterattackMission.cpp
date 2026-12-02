@@ -183,6 +183,7 @@ void USovietCounterattackMission::ClearRuntime(const bool bDestroyPendingActors)
 {
 	Arrival_Clear(false);
 	HeavyWave_Clear();
+	LastWaveTank_Clear();
 	Intro_UnbindTakeover();
 	Intro_RemoveMarkers();
 	if (M_IntroStage != EIntroStage::NotStarted)
@@ -461,7 +462,7 @@ void USovietCounterattackMission::SpawnNextWave()
 		Queued.WaveNumber = WaveNumber;
 	}
 	AirDrop_LaunchNextBatchIfIdle();
-	Train_Start(Train, WaveNumber);
+	Train_Start(Train, WaveNumber, LastWaveTank_PrepareForWave(WaveNumber));
 }
 
 TArray<FEnemyPlacementUnit> USovietCounterattackMission::RollWaveUnits(const FSovietCounterattackDifficulty& Difficulty,
@@ -793,12 +794,15 @@ TArray<FVector> USovietCounterattackMission::BuildSpawnGrid(const FVector& Cente
 
 void USovietCounterattackMission::SpawnGroundGroup(const TArray<FEnemyPlacementUnit>& Units,
                                                    const ESovietCounterattackSpawn Spawn, const int32 WaveNumber,
-                                                   const FVector& Center)
+                                                   const FVector& Center, const bool bWithLastWaveTank)
 {
-	if (Units.IsEmpty() || not IsValid(Settings))
+	if ((Units.IsEmpty() && not bWithLastWaveTank) || not IsValid(Settings))
 	{
 		return;
 	}
+	// The extra tank leads the group: grid slot 0 (front row), the regular units after it.
+	const int32 FirstUnitSlot = bWithLastWaveTank ? 1 : 0;
+	const int32 SlotCount = Units.Num() + FirstUnitSlot;
 	ARTSAsyncSpawner* const AsyncSpawner = FRTS_Statics::GetAsyncSpawner(GetMissionManagerChecked());
 	if (not IsValid(AsyncSpawner))
 	{
@@ -815,7 +819,7 @@ void USovietCounterattackMission::SpawnGroundGroup(const TArray<FEnemyPlacementU
 			break;
 		}
 	}
-	const TArray<FVector> Grid = BuildSpawnGrid(Center, Units.Num(), FacingTarget);
+	const TArray<FVector> Grid = BuildSpawnGrid(Center, SlotCount, FacingTarget);
 	const FRotator Facing(0.f, (FacingTarget - Center).GetSafeNormal2D().Rotation().Yaw, 0.f);
 
 	const int32 GroupId = M_NextGroupId++;
@@ -823,18 +827,27 @@ void USovietCounterattackMission::SpawnGroundGroup(const TArray<FEnemyPlacementU
 	Group.GroupId = GroupId;
 	Group.Spawn = Spawn;
 	Group.WaveNumber = WaveNumber;
-	for (int32 Index = 0; Index < Units.Num(); ++Index)
+	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
 	{
-		Group.PendingSpawnKeys.Add(GroupId * SovietCounterattackConstants::SpawnKeysPerGroup + Index);
+		Group.PendingSpawnKeys.Add(GroupId * SovietCounterattackConstants::SpawnKeysPerGroup + Slot);
+	}
+	if (bWithLastWaveTank)
+	{
+		const int32 TankSpawnKey = GroupId * SovietCounterattackConstants::SpawnKeysPerGroup;
+		if (not LastWaveTank_QueueSpawn(AsyncSpawner, GroupId, TankSpawnKey, Grid[0], Facing))
+		{
+			// Resolves the key unless the spawner's callback already did.
+			OnGroundUnitSpawned(GroupId, TankSpawnKey, nullptr);
+		}
 	}
 
 	TWeakObjectPtr<USovietCounterattackMission> WeakThis(this);
 	for (int32 Index = 0; Index < Units.Num(); ++Index)
 	{
-		const int32 SpawnKey = GroupId * SovietCounterattackConstants::SpawnKeysPerGroup + Index;
+		const int32 SpawnKey = GroupId * SovietCounterattackConstants::SpawnKeysPerGroup + FirstUnitSlot + Index;
 		const bool bQueued = AsyncSpawner->AsyncSpawnOptionAtLocation(
 			Units[Index].ToTrainingOption(),
-			Grid[Index],
+			Grid[FirstUnitSlot + Index],
 			this,
 			SpawnKey,
 			[WeakThis, GroupId, SpawnKey](const FTrainingOption&, AActor* SpawnedActor, const int32)
@@ -1100,9 +1113,10 @@ bool USovietCounterattackMission::GetCanUseTrain() const
 	return IsValid(Settings) && Settings->Train.TrainClass != nullptr && Settings->Train.PathPoints.Num() >= 2;
 }
 
-void USovietCounterattackMission::Train_Start(const TArray<FEnemyPlacementUnit>& Units, const int32 WaveNumber)
+void USovietCounterattackMission::Train_Start(const TArray<FEnemyPlacementUnit>& Units, const int32 WaveNumber,
+                                              const bool bCarriesLastWaveTank)
 {
-	if (Units.IsEmpty())
+	if (Units.IsEmpty() && not bCarriesLastWaveTank)
 	{
 		return;
 	}
@@ -1110,12 +1124,14 @@ void USovietCounterattackMission::Train_Start(const TArray<FEnemyPlacementUnit>&
 	{
 		RTSFunctionLibrary::ReportError("Soviet counterattack mission " + GetName() + ": no train class or train path "
 			"in the settings; the station units spawn without a train.");
-		SpawnGroundGroup(Units, ESovietCounterattackSpawn::Train, WaveNumber, Settings->Spawns.StationSpawnLocation);
+		SpawnGroundGroup(Units, ESovietCounterattackSpawn::Train, WaveNumber, Settings->Spawns.StationSpawnLocation,
+		                 bCarriesLastWaveTank);
 		return;
 	}
 	FQueuedTrain& Queued = M_TrainQueue.AddDefaulted_GetRef();
 	Queued.Units = Units;
 	Queued.WaveNumber = WaveNumber;
+	Queued.bCarriesLastWaveTank = bCarriesLastWaveTank;
 	Train_StartNextIfIdle();
 }
 
@@ -1146,6 +1162,10 @@ void USovietCounterattackMission::Train_StartNextIfIdle()
 				                          Num()].Get();
 		CargoMeshes.Add(Mesh);
 	}
+	if (Queued.bCarriesLastWaveTank)
+	{
+		CargoMeshes.Add(LastWaveTank_GetCargoMesh(CargoMeshes.Num()));
+	}
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -1156,7 +1176,7 @@ void USovietCounterattackMission::Train_StartNextIfIdle()
 		RTSFunctionLibrary::ReportError("Soviet counterattack mission " + GetName() + " could not spawn the train; "
 			"its units spawn at the station.");
 		SpawnGroundGroup(Queued.Units, ESovietCounterattackSpawn::Train, Queued.WaveNumber,
-		                 Settings->Spawns.StationSpawnLocation);
+		                 Settings->Spawns.StationSpawnLocation, Queued.bCarriesLastWaveTank);
 		Train_StartNextIfIdle();
 		return;
 	}
@@ -1164,6 +1184,7 @@ void USovietCounterattackMission::Train_StartNextIfIdle()
 	Run.Train = Train;
 	Run.Units = Queued.Units;
 	Run.WaveNumber = Queued.WaveNumber;
+	Run.bCarriesLastWaveTank = Queued.bCarriesLastWaveTank;
 	Train->OnArrived.AddUObject(this, &USovietCounterattackMission::Train_OnArrived);
 	Train->OnDeparted.AddUObject(this, &USovietCounterattackMission::Train_OnDeparted);
 	// Squads ride in one goods wagon behind the flatcars.
@@ -1207,7 +1228,9 @@ void USovietCounterattackMission::Train_Unload(ASovietCargoTrain* Train)
 	}
 	const TArray<FEnemyPlacementUnit> Units = Run->Units;
 	const int32 WaveNumber = Run->WaveNumber;
+	const bool bWithLastWaveTank = Run->bCarriesLastWaveTank;
 	Run->Units.Empty();
+	Run->bCarriesLastWaveTank = false;
 	if (IsValid(Train))
 	{
 		Train->HideCargo();
@@ -1221,7 +1244,8 @@ void USovietCounterattackMission::Train_Unload(ASovietCargoTrain* Train)
 		}
 	}), FMath::Max(0.01f, Settings->Train.DepartDelaySeconds), false);
 	// Last: the spawn callbacks may run inside this call and touch M_TrainRuns' neighbours.
-	SpawnGroundGroup(Units, ESovietCounterattackSpawn::Train, WaveNumber, Settings->Spawns.StationSpawnLocation);
+	SpawnGroundGroup(Units, ESovietCounterattackSpawn::Train, WaveNumber, Settings->Spawns.StationSpawnLocation,
+	                 bWithLastWaveTank);
 }
 
 void USovietCounterattackMission::Train_OnDeparted(ASovietCargoTrain* Train)
@@ -1235,10 +1259,10 @@ void USovietCounterattackMission::Train_OnDeparted(ASovietCargoTrain* Train)
 	// A train that left without unloading (should not happen) still delivers its units at the station.
 	const FPendingTrainRun Run = M_TrainRuns[RunIndex];
 	M_TrainRuns.RemoveAt(RunIndex);
-	if (not Run.Units.IsEmpty())
+	if (not Run.Units.IsEmpty() || Run.bCarriesLastWaveTank)
 	{
 		SpawnGroundGroup(Run.Units, ESovietCounterattackSpawn::Train, Run.WaveNumber,
-		                 Settings->Spawns.StationSpawnLocation);
+		                 Settings->Spawns.StationSpawnLocation, Run.bCarriesLastWaveTank);
 	}
 	Train_StartNextIfIdle();
 }
@@ -1302,9 +1326,10 @@ void USovietCounterattackMission::Remaining_AddUnit(AActor* Unit)
 	}
 	FSovietCounterattackRemainingUnit& Remaining = M_RemainingUnits.AddDefaulted_GetRef();
 	Remaining.Unit = Unit;
-	// The heavy wave's priority tank keeps its own marker; it still counts as remaining. Per group, the unit's group
+	// The heavy wave's priority tank and the last wave's tank keep their own markers; they still count as remaining. Per group, the unit's group
 	// marker shows it (a unit still waiting for its order gets the marker with that order).
 	if ((Unit == M_HeavyWave.PriorityTank.Get() && not M_HeavyWave.PriorityIconId.IsNone())
+		|| (Unit == M_LastWaveTank.Tank.Get() && not M_LastWaveTank.MarkerId.IsNone())
 		|| GetMarksRemainingPerGroup())
 	{
 		return;
@@ -1415,6 +1440,11 @@ int32 USovietCounterattackMission::GetUndeliveredUnitCount() const
 	for (const FQueuedTrain& Queued : M_TrainQueue)
 	{
 		Count += Queued.Units.Num();
+	}
+	// The last wave's tank while it rides (or waits for) its train; once queued its spawn key counts above.
+	if (not M_LastWaveTank.TankClass.IsNull() && not M_LastWaveTank.bSpawnQueued)
+	{
+		++Count;
 	}
 	return Count;
 }

@@ -907,6 +907,9 @@ protected:
 
 	virtual void OnTankKilledAnyActor(AActor* KilledActor);
 
+	/** Bound to URTSComponent::OnUnitEnteredCombat: armed vehicles call the contact with a voice line. */
+	void OnRTSComponentEnteredCombat();
+
 	/**
 	 * Called by turret to be able to rotate the turret back to the base position.
 	 * @return The world rotation of the tank.
