@@ -104,5 +104,7 @@ enum class EBehaviourIcon : uint8
 	HastyReload,
 	TwinAutocannonOverload,
 	// Unit variant batch 4: the JagdPanther Bollwerk barrage behaviour.
-	JagdPantherBollwerkBarrage
+	JagdPantherBollwerkBarrage,
+	// Ammo resupply (BP_Beh_Weapon_AmmoResupply): the same PBR art as the rising world icon, T_Beh_BeingResupplied.
+	AmmoResupply
 };
