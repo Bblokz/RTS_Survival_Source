@@ -17,6 +17,13 @@ URTSWeaponVFXSettings::URTSWeaponVFXSettings()
 		TEXT("/Game/RTS_Survival/ImpactSfxVfx/StrafeImpacts/NS_AircraftStrafeImpacts.NS_AircraftStrafeImpacts"));
 	TankShellTrailNiagaraSystem = FSoftObjectPath(
 		TEXT("/Game/RTS_Survival/ImpactSfxVfx/TankShellTrail/NS_TankShellTrail.NS_TankShellTrail"));
+	// Built by Source/Tools/SniperAimLaser/build_sniper_aim_laser_assets.py; the folder is always cooked.
+	SniperAimLaser.BeamMesh = FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/ImpactSfxVfx/SniperAimLaser/SM_SniperAimLaser_Beam.SM_SniperAimLaser_Beam"));
+	SniperAimLaser.DotMesh = FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/ImpactSfxVfx/SniperAimLaser/SM_SniperAimLaser_Dot.SM_SniperAimLaser_Dot"));
+	SniperAimLaser.LaserMaterial = FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/ImpactSfxVfx/SniperAimLaser/M_SniperAimLaser.M_SniperAimLaser"));
 	// The launch effects the infantry weapons were given before the batcher; see BPF_ImpactHelpers.
 	SmallArmsLaunchEffectsToBatch = {
 		TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT(

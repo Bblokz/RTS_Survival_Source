@@ -20,6 +20,7 @@
 #include "RTS_Survival/Weapons/FlameThrowerWeapon/UWeaponStateFlameThrower.h"
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateLaser.h"
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateMultiHitLaser.h"
+#include "RTS_Survival/Weapons/SniperWeapon/WeaponStateSniper.h"
 #include "RTS_Survival/Weapons/WeaponAIState/WeaponAIState.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
@@ -857,7 +858,11 @@ void AInfantryWeaponMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPar
 		RTSFunctionLibrary::ReportError("World is null for SquadUnitWeapon: " + GetName());
 		return;
 	}
-	UWeaponStateTrace* Trace = NewObject<UWeaponStateTrace>(this);
+	// Sniper rifles keep the trace setup of their Blueprint but fire as a sniper: aim laser, infantry die in one hit.
+	const bool bIsSniperRifle = UWeaponStateSniper::GetIsSniperWeaponName(TraceWeaponParameters.GetWeaponNameEnum());
+	UWeaponStateTrace* Trace = bIsSniperRifle
+		                           ? NewObject<UWeaponStateSniper>(this)
+		                           : NewObject<UWeaponStateTrace>(this);
 	Trace->InitTraceWeapon(
 		TraceWeaponParameters.OwningPlayer,
 		WeaponIndex,
@@ -874,6 +879,10 @@ void AInfantryWeaponMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPar
 		TraceWeaponParameters.MinBurstAmount,
 		TraceWeaponParameters.CreateShellCasingOnEveryRandomBurst,
 		TraceWeaponParameters.TraceProjectileType);
+	if (bIsSniperRifle)
+	{
+		CastChecked<UWeaponStateSniper>(Trace)->InitSniperAimLaser();
+	}
 	WeaponState = Trace;
 	SetupRange();
 

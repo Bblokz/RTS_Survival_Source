@@ -995,6 +995,7 @@ void UWeaponState::Fire(const FVector& AimPointOpt /*= nullptr*/)
 	}
 	if (IsValid(WeaponOwner.GetObject()) && FireModeFunc)
 	{
+		OnFireRequested();
 		ExplicitAimPoint = AimPointOpt;
 		// Fires the weapon based on the EWeaponFireMode.
 		(this->*FireModeFunc)();

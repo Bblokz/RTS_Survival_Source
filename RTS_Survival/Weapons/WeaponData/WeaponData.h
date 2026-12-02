@@ -774,6 +774,10 @@ protected:
 	virtual void OnDisableWeapon();
 	virtual void OnReloadFinished_PostReload();
 
+	// Called on every Fire request the owner makes (also while reloading or on cooldown); the sniper's aim laser
+	// uses it as the heartbeat that the weapon is still engaging.
+	virtual void OnFireRequested() {}
+
 
 	// The explicit aim point for this shot.
 	FVector ExplicitAimPoint = FVector::ZeroVector;
@@ -1261,6 +1265,31 @@ protected:
 	// Null until the projectile manager has loaded.
 	ASmallArmsProjectileManager* GetTraceProjectileManager() const { return M_ProjectileManager.Get(); }
 
+	/**
+	 * @brief Resolves a trace that hit an RTS actor: penetration, damage and impact; the sniper overrides it to kill
+	 * infantry outright.
+	 * @param TraceHit The blocking hit of the trace.
+	 * @param OutEndLocation [out] Where the visual tracer ends.
+	 * @param ImpactRotation Impact orientation aligned with the surface normal.
+	 * @param SurfaceTypeHit Picks the impact effect and sound.
+	 */
+	virtual void OnAsyncTraceHitValidActor(const FHitResult& TraceHit, FVector& OutEndLocation,
+	                                       const FRotator& ImpactRotation, const ERTSSurfaceType SurfaceTypeHit);
+
+	/**
+	 * @brief Draws a trace hit with the centralised trace impact system; the impact systems configured on
+	 * the weapon are ignored, only its impact sound is used. Falls back to the weapon's own when not available.
+	 * @param HitLocation Where the trace hit.
+	 * @param HitSurface Picks the effect and the sound.
+	 * @param ImpactNormal Surface normal the effect is oriented along.
+	 * @param ImpactRotation Same orientation as a rotator, for the fallback.
+	 */
+	void CreateTraceImpact(
+		const FVector& HitLocation,
+		const ERTSSurfaceType HitSurface,
+		const FVector& ImpactNormal,
+		const FRotator& ImpactRotation);
+
 private:
 	/**
 	 * @brief Spawns a trace from the provided location using the collision channel of this weapon state.
@@ -1306,23 +1335,7 @@ private:
 	 */
 	inline void OnActorPenArmor(const FHitResult& HitResult, AActor* HitActor);
 
-	void OnAsyncTraceHitValidActor(const FHitResult& TraceHit, FVector& OutEndLocation,
-	                               const FRotator& ImpactRotation, const ERTSSurfaceType SurfaceTypeHit);
 	void OnAsyncTraceNoHit(const FVector& TraceEnd);
-
-	/**
-	 * @brief Draws a trace hit with the centralised trace impact system; the impact systems configured on
-	 * the weapon are ignored, only its impact sound is used. Falls back to the weapon's own when not available.
-	 * @param HitLocation Where the trace hit.
-	 * @param HitSurface Picks the effect and the sound.
-	 * @param ImpactNormal Surface normal the effect is oriented along.
-	 * @param ImpactRotation Same orientation as a rotator, for the fallback.
-	 */
-	void CreateTraceImpact(
-		const FVector& HitLocation,
-		const ERTSSurfaceType HitSurface,
-		const FVector& ImpactNormal,
-		const FRotator& ImpactRotation);
 
 	// Same as CreateTraceImpact, for a trace that did not penetrate the armor it hit.
 	void CreateTraceBounce(const FVector& HitLocation, const FVector& ImpactNormal, const FRotator& ImpactRotation);
