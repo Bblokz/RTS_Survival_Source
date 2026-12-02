@@ -6,6 +6,7 @@
 #include "Engine/DeveloperSettings.h"
 #include "VeterancyFXSettings.generated.h"
 
+class UBehaviour;
 class UNiagaraSystem;
 class USoundAttenuation;
 class USoundBase;
@@ -39,6 +40,11 @@ public:
 
 	UPROPERTY(EditAnywhere, Config, Category="Veterancy FX", meta=(ClampMin="0.01"))
 	float M_VeterancyFXActiveDuration = 2.0f;
+
+	// Level-up behaviour per level index (0 = first promotion) for every squad whose experience component has no
+	// LevelUpBehaviourPerLevel of its own; a squad Blueprint that fills its own list keeps that list.
+	UPROPERTY(EditAnywhere, Config, Category="Veterancy Level-Up")
+	TArray<TSoftClassPtr<UBehaviour>> M_DefaultSquadLevelUpBehaviours;
 
 	static const UVeterancyFXSettings* Get();
 };

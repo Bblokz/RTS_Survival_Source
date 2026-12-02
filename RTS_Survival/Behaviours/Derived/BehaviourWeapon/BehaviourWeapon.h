@@ -115,8 +115,12 @@ protected:
         /** @brief Remove the behaviour from the target weapon. */
         virtual void RemoveBehaviourFromWeapon(UWeaponState* WeaponState);
 
-	/** @brief Reapplies a module weapon behaviour after its yellow/red context changes. */
-	void RefreshAppliedWeaponEffects();
+	/**
+	 * @brief Takes the behaviour off every tracked weapon and applies it again to the owner's current weapons
+	 * (module context changes, reinforced soldiers with new weapons).
+	 * @param StackCount How many times the behaviour is stacked; each stack is applied once.
+	 */
+	void RefreshAppliedWeaponEffects(const int32 StackCount = 1);
 
         /** @brief Hook executed when a new stack is added; override for stack-specific logic. */
         virtual void OnWeaponBehaviourStack(UWeaponState* WeaponState);

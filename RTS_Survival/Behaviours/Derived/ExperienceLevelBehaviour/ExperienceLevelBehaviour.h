@@ -57,12 +57,18 @@ protected:
 	bool GetIsValidHealthComponent() const;
 	bool GetIsValidFowComponent() const;
 
+	/**
+	 * @brief Applies HealthMultiplier and VisionRadiusMultiplier once (on add and on every stack).
+	 * @note Squads override this: their health and vision live on the soldiers, not on the controller.
+	 */
+	virtual void ApplyOwnerComponentMultipliers();
+	/** @brief Takes every applied health and vision multiplier off again (on remove). */
+	virtual void RestoreOwnerComponentMultipliers();
+
 private:
 	void CacheOwnerComponents();
-	void ApplyOwnerComponentMultipliers();
 	void ApplyHealthMultiplier();
 	void ApplyVisionRadiusMultiplier();
-	void RestoreOwnerComponentMultipliers();
 	void RestoreHealthMultiplier();
 	void RestoreVisionRadiusMultiplier();
 	void ClearCachedOwnerComponents();

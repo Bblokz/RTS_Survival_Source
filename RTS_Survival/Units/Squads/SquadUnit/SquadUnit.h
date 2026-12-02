@@ -928,6 +928,9 @@ private:
 
 	void SetOwningPlayerAndStartFow(const int32 NewOwningPlayer, const float NewVisionRange);
 
+	// Resizes the vision bubble of the existing fow component (veterancy vision bonus); no-op before fow started.
+	void SetFowVisionRadius(const float NewVisionRange) const;
+
 	// A soldier handed to another player at runtime: its capsule and weapon must fight for the new player.
 	void BeginPlay_BindToOwningPlayerChanges();
 	void OnOwningPlayerChanged(uint8 OldOwningPlayer, uint8 NewOwningPlayer);

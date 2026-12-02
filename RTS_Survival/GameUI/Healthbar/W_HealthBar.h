@@ -53,6 +53,8 @@ public:
 
 	void UpdateRankIcon(const int32 NewRankLevel,
 	                         const EVeterancyIconSet VeterancyIconSet);
+	// Null on health bars without a rank icon.
+	UImage* GetRankIconImage() const { return M_RankIconImage; }
 
 	// For squad units, gets the icon from settings and loads it in blueprints.
         void UpdateSquadWeaponIcon(const FSquadWeaponIconDisplaySettings& NewWeaponIconSettings);

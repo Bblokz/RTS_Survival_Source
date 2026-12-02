@@ -8,22 +8,13 @@
 #include "SquadExperienceBehaviour.generated.h"
 
 class ASquadController;
-class ASquadUnit;
-
-USTRUCT()
-struct FSquadExperienceUnitMovementState
-{
-	GENERATED_BODY()
-
-	UPROPERTY()
-	float M_BaseMaxWalkSpeed = 0.f;
-
-	UPROPERTY()
-	float M_AppliedMultiplier = 1.f;
-};
 
 /**
- * @brief Experience behaviour for squads that applies max-walk-speed multipliers to loaded squad units.
+ * @brief Experience (veterancy) behaviour for squads.
+ * Health, vision and walk-speed multipliers go through ASquadController::ApplyExperienceStatMultipliers, which scales
+ * every soldier and keeps the bonus through reinforcements; weapon changes are re-applied to the weapons of
+ * reinforced soldiers.
+ * @note Set per level on the squad's experience component (LevelUpBehaviourPerLevel).
  */
 UCLASS()
 class RTS_SURVIVAL_API USquadExperienceBehaviour : public UExperienceLevelBehaviour
@@ -31,33 +22,31 @@ class RTS_SURVIVAL_API USquadExperienceBehaviour : public UExperienceLevelBehavi
 	GENERATED_BODY()
 
 protected:
-	virtual void OnAdded(AActor* BehaviourOwner) override;
 	virtual void OnRemoved(AActor* BehaviourOwner) override;
-	virtual void OnStack(UBehaviour* StackedBehaviour) override;
+
+	virtual void ApplyOwnerComponentMultipliers() override;
+	virtual void RestoreOwnerComponentMultipliers() override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Behaviour|Experience Multipliers")
 	float SquadMovementSpeedMultiplier = 1.0f;
 
 private:
-	void SetupInitializationForOwner();
+	void ApplyPendingStacksToSquad();
 	void RegisterSquadFullyLoadedCallback(ASquadController* SquadController);
-	void HandleSquadDataLoaded();
-	void ApplySquadSpeedMultiplier();
-	void ApplyMultiplierToSquadUnit(ASquadUnit* SquadUnit);
-	void RestoreSquadSpeedMultiplier();
-	void ClearCachedSquadData();
+	void RegisterReinforcementCallback(ASquadController* SquadController);
+	void UnregisterReinforcementCallback();
+	void OnSquadReinforcementDataApplied();
 
 	bool TryGetSquadController(ASquadController*& OutSquadController);
-	bool TryGetSquadUnits(TArray<ASquadUnit*>& OutSquadUnits);
-	bool GetIsValidSquadController() const;
 
 	UPROPERTY()
 	TWeakObjectPtr<ASquadController> M_SquadController;
 
-	UPROPERTY()
-	TMap<TWeakObjectPtr<ASquadUnit>, FSquadExperienceUnitMovementState> M_MovementStateBySquadUnit;
+	// Stacks that still need to reach the squad because it was not fully loaded when they were added.
+	int32 M_PendingStackCount = 0;
+	// Stacks whose stat multipliers are on the squad; restore divides them off again.
+	int32 M_AppliedStackCount = 0;
 
+	FDelegateHandle M_ReinforcementHandle;
 	bool bM_HasRegisteredSquadLoadedCallback = false;
-	bool bM_HasAppliedMovementAtLeastOnce = false;
-	bool bM_IsBehaviourActive = false;
 };

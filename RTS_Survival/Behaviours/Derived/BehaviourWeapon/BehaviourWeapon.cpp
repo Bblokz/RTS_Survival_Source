@@ -339,7 +339,7 @@ void UBehaviourWeapon::PostBeginPlayLogicInitialized()
 	}
 }
 
-void UBehaviourWeapon::RefreshAppliedWeaponEffects()
+void UBehaviourWeapon::RefreshAppliedWeaponEffects(const int32 StackCount)
 {
 	if (not bM_IsActive || not bM_HasInitializedPostBeginPlayLogic)
 	{
@@ -347,10 +347,23 @@ void UBehaviourWeapon::RefreshAppliedWeaponEffects()
 	}
 	RemoveBehaviourFromTrackedWeapons();
 	TArray<UWeaponState*> Weapons;
-	if (TryGetAircraftWeapons(Weapons) || TryGetTankWeapons(Weapons) || TryGetSquadWeapons(Weapons)
-		|| TryGetBxpWeapons(Weapons))
+	if (not TryGetAircraftWeapons(Weapons) && not TryGetTankWeapons(Weapons) && not TryGetSquadWeapons(Weapons)
+		&& not TryGetBxpWeapons(Weapons))
 	{
-		ApplyBehaviourToMountedWeapons(Weapons);
+		return;
+	}
+	ApplyBehaviourToMountedWeapons(Weapons);
+	// The first stack is applied above; every further stack adds once more, like OnStack does.
+	for (int32 ExtraStack = 1; ExtraStack < StackCount; ++ExtraStack)
+	{
+		for (const TWeakObjectPtr<UWeaponState>& WeaponPtr : M_AffectedWeapons)
+		{
+			if (not WeaponPtr.IsValid())
+			{
+				continue;
+			}
+			OnWeaponBehaviourStack(WeaponPtr.Get());
+		}
 	}
 }
 

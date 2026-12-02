@@ -541,6 +541,74 @@ void ASquadController::ApplyTechMaxHealthMultiplier(const float HealthMultiplier
 	}
 }
 
+void ASquadController::ApplyExperienceStatMultipliers(const float HealthMultiplier, const float WalkSpeedMultiplier,
+                                                      const float VisionMultiplier)
+{
+	if (HealthMultiplier <= 0.f || WalkSpeedMultiplier <= 0.f || VisionMultiplier <= 0.f)
+	{
+		RTSFunctionLibrary::ReportError("ApplyExperienceStatMultipliers needs positive multipliers on " + GetName());
+		return;
+	}
+	ApplyExperienceHealthMultiplierToSoldiers(HealthMultiplier);
+	ApplyExperienceWalkSpeedMultiplierToSoldiers(WalkSpeedMultiplier);
+	ApplyExperienceVisionMultiplier(VisionMultiplier);
+}
+
+void ASquadController::ApplyExperienceHealthMultiplierToSoldiers(const float HealthMultiplier)
+{
+	if (FMath::IsNearlyEqual(HealthMultiplier, 1.f))
+	{
+		return;
+	}
+	M_ExperienceMaxHealthMultiplier *= HealthMultiplier;
+	for (ASquadUnit* EachSquadUnit : GetSquadUnitsChecked())
+	{
+		if (not IsValid(EachSquadUnit->HealthComponent))
+		{
+			continue;
+		}
+		// Keeps each soldier's health percentage; the squad health bar receives the change from the soldier.
+		EachSquadUnit->HealthComponent->SetMaxHealth(EachSquadUnit->HealthComponent->GetMaxHealth() * HealthMultiplier);
+	}
+}
+
+void ASquadController::ApplyExperienceWalkSpeedMultiplierToSoldiers(const float WalkSpeedMultiplier)
+{
+	if (FMath::IsNearlyEqual(WalkSpeedMultiplier, 1.f))
+	{
+		return;
+	}
+	M_ExperienceWalkSpeedMultiplier *= WalkSpeedMultiplier;
+	for (ASquadUnit* EachSquadUnit : GetSquadUnitsChecked())
+	{
+		UCharacterMovementComponent* MovementComponent = EachSquadUnit->GetCharacterMovement();
+		if (not IsValid(MovementComponent))
+		{
+			continue;
+		}
+		MovementComponent->MaxWalkSpeed *= WalkSpeedMultiplier;
+	}
+}
+
+void ASquadController::ApplyExperienceVisionMultiplier(const float VisionMultiplier)
+{
+	if (FMath::IsNearlyEqual(VisionMultiplier, 1.f))
+	{
+		return;
+	}
+	M_ExperienceVisionMultiplier *= VisionMultiplier;
+	M_SquadVisionRange *= VisionMultiplier;
+	for (ASquadUnit* EachSquadUnit : GetSquadUnitsChecked())
+	{
+		// Every soldier has its own vision bubble; resize it instead of creating a new fow component.
+		EachSquadUnit->SetFowVisionRadius(M_SquadVisionRange);
+	}
+	if (IsValid(M_FowComponent))
+	{
+		M_FowComponent->SetVisionRadius(M_SquadVisionRange);
+	}
+}
+
 bool ASquadController::GetIsUnitInCombat() const
 {
 	if (not GetIsValidRTSComponent())
@@ -3829,6 +3897,8 @@ void ASquadController::OnSquadFullyReinforced()
 	                        RTSComponent->GetSubtypeAsSquadSubtype(), SquadData.ResistancesAndDamageMlt);
 	// After units are fully valid and any BP HP tweaks have run
 	InitSquadData_SetupSquadHealthAggregation();
+	// Lets behaviours (veterancy weapon bonuses) reach the weapons of the new soldiers.
+	OnSquadReinforcementDataApplied.Broadcast();
 
 	if (GetIsValidPlayerController())
 	{
@@ -4044,13 +4114,15 @@ void ASquadController::InitSquadData_SetValues(const float MaxWalkSpeed, const f
                                                const FResistanceAndDamageReductionData& ResistanceData)
 {
 	EnsureSquadUnitsValid();
-	// Researched health technologies scale the data value; see M_TechMaxHealthMultiplier.
-	const float TechAdjustedMaxHealth = MaxHealth * M_TechMaxHealthMultiplier;
+	// Researched health technologies and veterancy scale the data value; see M_TechMaxHealthMultiplier and
+	// M_ExperienceMaxHealthMultiplier.
+	const float TechAdjustedMaxHealth = MaxHealth * M_TechMaxHealthMultiplier * M_ExperienceMaxHealthMultiplier;
+	const float ExperienceAdjustedWalkSpeed = MaxWalkSpeed * M_ExperienceWalkSpeedMultiplier;
 	for (const auto EachSqUnit : M_TSquadUnits)
 	{
 		if (IsValid(EachSqUnit->GetCharacterMovement()))
 		{
-			EachSqUnit->GetCharacterMovement()->MaxWalkSpeed = MaxWalkSpeed;
+			EachSqUnit->GetCharacterMovement()->MaxWalkSpeed = ExperienceAdjustedWalkSpeed;
 			EachSqUnit->GetCharacterMovement()->MaxAcceleration = MaxAcceleration;
 		}
 		if (IsValid(EachSqUnit->HealthComponent))
@@ -4077,7 +4149,7 @@ void ASquadController::InitSquadData_SetValues(const float MaxWalkSpeed, const f
 		SquadHealthComponent->InitHealthAndResistance(ResistanceData, TechAdjustedMaxHealth);
 	}
 
-	SetSquadVisionRange(VisionRadius);
+	SetSquadVisionRange(VisionRadius * M_ExperienceVisionMultiplier);
 }
 
 void ASquadController::InitSquadData_SetAbilities(const TArray<FUnitAbilityEntry>& Abilities)

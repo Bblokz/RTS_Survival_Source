@@ -3,169 +3,117 @@
 #include "SquadExperienceBehaviour.h"
 
 #include "RTS_Survival/Units/SquadController.h"
-#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
-#include "RTS_Survival/Utils/HFunctionLibary.h"
-#include "GameFramework/CharacterMovementComponent.h"
-
-void USquadExperienceBehaviour::OnAdded(AActor* BehaviourOwner)
-{
-	bM_IsBehaviourActive = true;
-	SetupInitializationForOwner();
-	Super::OnAdded(BehaviourOwner);
-}
 
 void USquadExperienceBehaviour::OnRemoved(AActor* BehaviourOwner)
 {
-	RestoreSquadSpeedMultiplier();
-	ClearCachedSquadData();
-	bM_IsBehaviourActive = false;
-	bM_HasAppliedMovementAtLeastOnce = false;
+	UnregisterReinforcementCallback();
+	// Base restores the stat multipliers (our override) and the weapon changes.
 	Super::OnRemoved(BehaviourOwner);
+	M_PendingStackCount = 0;
+	M_SquadController = nullptr;
+	bM_HasRegisteredSquadLoadedCallback = false;
 }
 
-void USquadExperienceBehaviour::OnStack(UBehaviour* StackedBehaviour)
+void USquadExperienceBehaviour::ApplyOwnerComponentMultipliers()
 {
-	Super::OnStack(StackedBehaviour);
-
-	SetupInitializationForOwner();
-	if (not bM_HasAppliedMovementAtLeastOnce)
+	// Called once on add and once per stack; the squad's health and vision live on its soldiers.
+	ASquadController* SquadController = nullptr;
+	if (not TryGetSquadController(SquadController))
 	{
 		return;
 	}
-
-	ApplySquadSpeedMultiplier();
+	RegisterReinforcementCallback(SquadController);
+	M_PendingStackCount++;
+	if (not SquadController->GetIsSquadFullyLoadedAndInitialized())
+	{
+		RegisterSquadFullyLoadedCallback(SquadController);
+		return;
+	}
+	ApplyPendingStacksToSquad();
 }
 
-void USquadExperienceBehaviour::SetupInitializationForOwner()
+void USquadExperienceBehaviour::RestoreOwnerComponentMultipliers()
+{
+	M_PendingStackCount = 0;
+	if (M_AppliedStackCount <= 0)
+	{
+		return;
+	}
+	ASquadController* SquadController = nullptr;
+	if (not TryGetSquadController(SquadController))
+	{
+		M_AppliedStackCount = 0;
+		return;
+	}
+	const float Stacks = static_cast<float>(M_AppliedStackCount);
+	SquadController->ApplyExperienceStatMultipliers(
+		1.f / FMath::Pow(HealthMultiplier, Stacks),
+		1.f / FMath::Pow(SquadMovementSpeedMultiplier, Stacks),
+		1.f / FMath::Pow(VisionRadiusMultiplier, Stacks));
+	M_AppliedStackCount = 0;
+}
+
+void USquadExperienceBehaviour::ApplyPendingStacksToSquad()
 {
 	ASquadController* SquadController = nullptr;
 	if (not TryGetSquadController(SquadController))
 	{
 		return;
 	}
-
-	if (SquadController->GetIsSquadFullyLoaded())
+	for (; M_PendingStackCount > 0; --M_PendingStackCount)
 	{
-		HandleSquadDataLoaded();
-		return;
+		SquadController->ApplyExperienceStatMultipliers(HealthMultiplier, SquadMovementSpeedMultiplier,
+		                                                VisionRadiusMultiplier);
+		M_AppliedStackCount++;
 	}
-
-	RegisterSquadFullyLoadedCallback(SquadController);
 }
 
 void USquadExperienceBehaviour::RegisterSquadFullyLoadedCallback(ASquadController* SquadController)
 {
-	if (bM_HasRegisteredSquadLoadedCallback)
+	if (bM_HasRegisteredSquadLoadedCallback || not IsValid(SquadController))
 	{
 		return;
 	}
-
-	if (not IsValid(SquadController))
-	{
-		return;
-	}
-
 	const TWeakObjectPtr<USquadExperienceBehaviour> WeakThis(this);
-	const TFunction<void()> SquadLoadedCallback = [WeakThis]()
+	SquadController->SquadDataCallbacks.CallbackOnSquadDataLoaded([WeakThis]()
 	{
 		if (not WeakThis.IsValid())
 		{
 			return;
 		}
-
-		USquadExperienceBehaviour* StrongThis = WeakThis.Get();
-		StrongThis->HandleSquadDataLoaded();
-	};
-
-	SquadController->SquadDataCallbacks.CallbackOnSquadDataLoaded(SquadLoadedCallback, this);
+		WeakThis->ApplyPendingStacksToSquad();
+	}, this);
 	bM_HasRegisteredSquadLoadedCallback = true;
 }
 
-void USquadExperienceBehaviour::HandleSquadDataLoaded()
+void USquadExperienceBehaviour::RegisterReinforcementCallback(ASquadController* SquadController)
 {
-	if (not bM_IsBehaviourActive)
+	if (M_ReinforcementHandle.IsValid() || not IsValid(SquadController))
 	{
 		return;
 	}
-
-	if (not GetIsValidSquadController())
-	{
-		return;
-	}
-
-	ApplySquadSpeedMultiplier();
-	bM_HasAppliedMovementAtLeastOnce = true;
+	M_ReinforcementHandle = SquadController->OnSquadReinforcementDataApplied.AddUObject(
+		this, &USquadExperienceBehaviour::OnSquadReinforcementDataApplied);
 }
 
-void USquadExperienceBehaviour::ApplySquadSpeedMultiplier()
+void USquadExperienceBehaviour::UnregisterReinforcementCallback()
 {
-	if (FMath::IsNearlyEqual(SquadMovementSpeedMultiplier, 1.f))
+	if (not M_ReinforcementHandle.IsValid())
 	{
 		return;
 	}
-
-	TArray<ASquadUnit*> SquadUnits;
-	if (not TryGetSquadUnits(SquadUnits))
+	if (M_SquadController.IsValid())
 	{
-		return;
+		M_SquadController->OnSquadReinforcementDataApplied.Remove(M_ReinforcementHandle);
 	}
-
-	for (ASquadUnit* SquadUnit : SquadUnits)
-	{
-		ApplyMultiplierToSquadUnit(SquadUnit);
-	}
+	M_ReinforcementHandle.Reset();
 }
 
-void USquadExperienceBehaviour::ApplyMultiplierToSquadUnit(ASquadUnit* SquadUnit)
+void USquadExperienceBehaviour::OnSquadReinforcementDataApplied()
 {
-	if (not IsValid(SquadUnit))
-	{
-		return;
-	}
-
-	UCharacterMovementComponent* CharacterMovementComponent = SquadUnit->GetCharacterMovement();
-	if (not IsValid(CharacterMovementComponent))
-	{
-		return;
-	}
-
-	const TWeakObjectPtr<ASquadUnit> SquadUnitPtr = SquadUnit;
-	FSquadExperienceUnitMovementState& MovementState = M_MovementStateBySquadUnit.FindOrAdd(SquadUnitPtr);
-	if (FMath::IsNearlyZero(MovementState.M_BaseMaxWalkSpeed))
-	{
-		MovementState.M_BaseMaxWalkSpeed = CharacterMovementComponent->MaxWalkSpeed;
-	}
-
-	MovementState.M_AppliedMultiplier *= SquadMovementSpeedMultiplier;
-	CharacterMovementComponent->MaxWalkSpeed = MovementState.M_BaseMaxWalkSpeed * MovementState.M_AppliedMultiplier;
-}
-
-void USquadExperienceBehaviour::RestoreSquadSpeedMultiplier()
-{
-	for (auto It = M_MovementStateBySquadUnit.CreateIterator(); It; ++It)
-	{
-		const TWeakObjectPtr<ASquadUnit> SquadUnitPtr = It.Key();
-		const FSquadExperienceUnitMovementState MovementState = It.Value();
-		if (not SquadUnitPtr.IsValid())
-		{
-			continue;
-		}
-
-		UCharacterMovementComponent* CharacterMovementComponent = SquadUnitPtr->GetCharacterMovement();
-		if (not IsValid(CharacterMovementComponent))
-		{
-			continue;
-		}
-
-		CharacterMovementComponent->MaxWalkSpeed = MovementState.M_BaseMaxWalkSpeed;
-	}
-}
-
-void USquadExperienceBehaviour::ClearCachedSquadData()
-{
-	M_MovementStateBySquadUnit.Empty();
-	M_SquadController = nullptr;
-	bM_HasRegisteredSquadLoadedCallback = false;
+	// Health, speed and vision were re-initialised by the squad with its experience multipliers included;
+	// the new soldiers' weapons still need this level's weapon bonus.
+	RefreshAppliedWeaponEffects(FMath::Max(1, M_AppliedStackCount));
 }
 
 bool USquadExperienceBehaviour::TryGetSquadController(ASquadController*& OutSquadController)
@@ -175,48 +123,11 @@ bool USquadExperienceBehaviour::TryGetSquadController(ASquadController*& OutSqua
 	{
 		return true;
 	}
-
 	OutSquadController = Cast<ASquadController>(GetOwningActor());
 	if (not IsValid(OutSquadController))
 	{
 		return false;
 	}
-
 	M_SquadController = OutSquadController;
 	return true;
-}
-
-bool USquadExperienceBehaviour::TryGetSquadUnits(TArray<ASquadUnit*>& OutSquadUnits)
-{
-	OutSquadUnits.Reset();
-
-	ASquadController* SquadController = nullptr;
-	if (not TryGetSquadController(SquadController))
-	{
-		return false;
-	}
-
-	if (not SquadController->GetIsSquadFullyLoaded())
-	{
-		return false;
-	}
-
-	OutSquadUnits = SquadController->GetSquadUnitsChecked();
-	return OutSquadUnits.Num() > 0;
-}
-
-bool USquadExperienceBehaviour::GetIsValidSquadController() const
-{
-	if (M_SquadController.IsValid())
-	{
-		return true;
-	}
-
-	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
-		this,
-		"M_SquadController",
-		"GetIsValidSquadController",
-		GetOwningActor()
-	);
-	return false;
 }

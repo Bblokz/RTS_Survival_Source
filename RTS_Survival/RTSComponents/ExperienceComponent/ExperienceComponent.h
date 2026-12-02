@@ -29,6 +29,17 @@ public:
 
 	inline float GetExperienceWorth() const { return M_ExperienceWorth; };
 
+	// -1 until the first promotion; index into the experience levels (and into LevelUpBehaviourPerLevel).
+	int32 GetCurrentLevel() const { return M_UnitExperience.M_CurrentLevel; }
+	int32 GetLevelCount() const { return M_UnitExperience.Levels.Num(); }
+	int32 GetCumulativeExperienceNeededForLevel(const int32 LevelIndex) const
+	{
+		return M_UnitExperience.Levels.IsValidIndex(LevelIndex)
+			       ? M_UnitExperience.Levels[LevelIndex].CumulativeExperienceNeeded
+			       : INDEX_NONE;
+	}
+	EVeterancyIconSet GetVeterancyIconSet() const { return M_UnitExperience.M_VeterancyIconSet; }
+
 	void InitExperienceComponent(const TScriptInterface<IExperienceInterface>& Owner,
 	                             const FTrainingOption& UnitTypeAndSubtype, const int8 OwningPlayer);
 
@@ -85,6 +96,9 @@ private:
 
 	void SetupExperienceLevels(const FTrainingOption& UnitTypeAndSubtype, const uint8 OwningPlayer);
 	void SetupVeterancyIconSet(const FTrainingOption& UnitTypeAndSubtype);
+	static bool GetIsSovietSquadSubtype(const int32 SquadSubtypeValue);
+	// Squads without their own LevelUpBehaviourPerLevel use the project-wide list in the Veterancy FX settings.
+	void SetupDefaultSquadLevelUpBehaviours();
 
 	void SetupTankExp(const ACPPGameState* GameState, ETankSubtype TankSubType, const uint8 OwningPlayer);
 	void SetupSquadExp(const ACPPGameState* GameState, ESquadSubtype SquadSubType, const uint8 OwningPlayer);

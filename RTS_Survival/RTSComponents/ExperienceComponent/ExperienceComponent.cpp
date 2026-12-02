@@ -1,12 +1,15 @@
 #include "ExperienceComponent.h"
 
 #include "ExperienceInterface/ExperienceInterface.h"
+#include "RTS_Survival/Behaviours/Behaviour.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Game/GameSettings/VeterancyFXSettings.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/GameUI/ActionUI/ActionUIManager/ActionUIManager.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/UnitData/AircraftData.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -60,6 +63,29 @@ void URTSExperienceComp::InitExperienceComponent(const TScriptInterface<IExperie
 	}
 	SetupExperienceLevels(UnitTypeAndSubtype, OwningPlayer);
 	SetupVeterancyIconSet(UnitTypeAndSubtype);
+	if (UnitTypeAndSubtype.UnitType == EAllUnitType::UNType_Squad)
+	{
+		SetupDefaultSquadLevelUpBehaviours();
+	}
+}
+
+void URTSExperienceComp::SetupDefaultSquadLevelUpBehaviours()
+{
+	if (not LevelUpBehaviourPerLevel.IsEmpty())
+	{
+		// The squad Blueprint chose its own level-up behaviours.
+		return;
+	}
+	const UVeterancyFXSettings* VeterancySettings = UVeterancyFXSettings::Get();
+	if (not IsValid(VeterancySettings))
+	{
+		return;
+	}
+	for (const TSoftClassPtr<UBehaviour>& DefaultBehaviour : VeterancySettings->M_DefaultSquadLevelUpBehaviours)
+	{
+		// Small behaviour Blueprints, loaded once and kept by the class registry afterwards.
+		LevelUpBehaviourPerLevel.Add(DefaultBehaviour.LoadSynchronous());
+	}
 }
 
 TFunction<void(float)> URTSExperienceComp::GetExperienceCallback()
@@ -378,7 +404,9 @@ void URTSExperienceComp::SetupVeterancyIconSet(const FTrainingOption& UnitTypeAn
 		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
 		break;
 	case EAllUnitType::UNType_Squad:
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerInfantry;
+		M_UnitExperience.M_VeterancyIconSet = GetIsSovietSquadSubtype(UnitTypeAndSubtype.SubtypeValue)
+			                                      ? EVeterancyIconSet::EVI_RusInfantry
+			                                      : EVeterancyIconSet::EVI_GerInfantry;
 		break;
 	case EAllUnitType::UNType_Harvester:
 		OnInvalidUnitForVeterancy("Harvester");
@@ -402,6 +430,18 @@ void URTSExperienceComp::SetupVeterancyIconSet(const FTrainingOption& UnitTypeAn
 		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
 		break;
 	}
+}
+
+bool URTSExperienceComp::GetIsSovietSquadSubtype(const int32 SquadSubtypeValue)
+{
+	// Every Soviet squad subtype is named Squad_Rus_*.
+	const UEnum* SquadSubtypeEnum = StaticEnum<ESquadSubtype>();
+	if (not IsValid(SquadSubtypeEnum))
+	{
+		return false;
+	}
+	const FString SubtypeName = SquadSubtypeEnum->GetNameStringByValue(SquadSubtypeValue);
+	return SubtypeName.StartsWith(TEXT("Squad_Rus_"));
 }
 
 void URTSExperienceComp::SetupTankExp(const ACPPGameState* GameState, const ETankSubtype TankSubType,

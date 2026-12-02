@@ -3631,6 +3631,15 @@ void ASquadUnit::SetOwningPlayerAndStartFow(const int32 NewOwningPlayer, const f
 	FowComponent->StartFow(FowBehaviour, false);
 }
 
+void ASquadUnit::SetFowVisionRadius(const float NewVisionRange) const
+{
+	if (not IsValid(FowComponent))
+	{
+		return;
+	}
+	FowComponent->SetVisionRadius(NewVisionRange);
+}
+
 bool ASquadUnit::GetIsValidSquadController() const
 {
 	if (IsValid(M_SquadController))

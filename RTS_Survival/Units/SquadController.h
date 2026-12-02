@@ -149,6 +149,8 @@ struct FSquadSpawnLocation
 
 DECLARE_MULTICAST_DELEGATE(FOnWeaponPickup);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnSquadFullyLoaded, ASquadController*);
+// Fired after a reinforced squad re-applied its data values to every soldier (new soldiers included).
+DECLARE_MULTICAST_DELEGATE(FOnSquadReinforcementDataApplied);
 
 USTRUCT()
 struct FTargetPickupItemState
@@ -306,6 +308,8 @@ public:
 	friend class RTS_SURVIVAL_API UCargoSquad;
 	friend class RTS_SURVIVAL_API UGrenadeComponent;
 	friend class RTS_SURVIVAL_API USquadReinforcementComponent;
+	// Map test: re-runs the reinforcement data re-init (OnSquadFullyReinforced) on a promoted squad.
+	friend class RTS_SURVIVAL_API UInfantryVeterancyTestSubsystem;
 	friend class RTS_SURVIVAL_API UFieldConstructionAbilityComponent;
 	friend class RTS_SURVIVAL_API USquadAimAbilityComponent;
 	ASquadController();
@@ -332,6 +336,17 @@ public:
 	 */
 	void ApplyTechMaxHealthMultiplier(const float HealthMultiplier);
 	float GetTechMaxHealthMultiplier() const { return M_TechMaxHealthMultiplier; }
+
+	/**
+	 * @brief Veterancy stat bonus for the whole squad: scales every soldier's max health (keeping their health
+	 * percentage), walk speed and vision, and keeps the bonus through reinforcements. Bonuses stack by multiplying;
+	 * pass the inverse factors to take a bonus off again.
+	 * @param HealthMultiplier Positive factor on max health, 1 = unchanged.
+	 * @param WalkSpeedMultiplier Positive factor on max walk speed, 1 = unchanged.
+	 * @param VisionMultiplier Positive factor on vision radius, 1 = unchanged.
+	 */
+	void ApplyExperienceStatMultipliers(const float HealthMultiplier, const float WalkSpeedMultiplier,
+	                                    const float VisionMultiplier);
 
 	virtual bool GetIsUnitInCombat() const override;
 
@@ -387,6 +402,9 @@ public:
 
 	// Fired once when async-created squad units are available for commands that need squad members.
 	FOnSquadFullyLoaded OnSquadFullyLoaded;
+
+	// Fired every time the squad finished reinforcing and re-applied its data values to all soldiers.
+	FOnSquadReinforcementDataApplied OnSquadReinforcementDataApplied;
 
 	/**
 	 * @brief Paratrooper drop: keeps the squad hidden, unselectable and unarmed (also units that finish loading
@@ -1169,6 +1187,16 @@ protected:
 	// Product of every researched max-health technology on this squad. Health is re-initialised from the
 	// game-state squad data when the squad finishes reinforcing, so the bonus is applied there again.
 	float M_TechMaxHealthMultiplier = 1.0f;
+
+	// Products of the veterancy (experience level-up) bonuses on this squad. Like the tech multiplier they are
+	// applied again when the squad re-initialises its data after reinforcing.
+	float M_ExperienceMaxHealthMultiplier = 1.0f;
+	float M_ExperienceWalkSpeedMultiplier = 1.0f;
+	float M_ExperienceVisionMultiplier = 1.0f;
+
+	void ApplyExperienceHealthMultiplierToSoldiers(const float HealthMultiplier);
+	void ApplyExperienceWalkSpeedMultiplierToSoldiers(const float WalkSpeedMultiplier);
+	void ApplyExperienceVisionMultiplier(const float VisionMultiplier);
 
 	UPROPERTY()
 	FSquadRangeClosingGuard M_RangeClosingGuard;
