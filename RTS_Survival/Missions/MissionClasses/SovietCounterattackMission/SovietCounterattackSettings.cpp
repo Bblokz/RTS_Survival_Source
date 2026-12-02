@@ -6,6 +6,7 @@
 #include "RTS_Survival/Missions/MissionProps/SovietCargoTrain/SovietCargoTrain.h"
 #include "LevelSequence.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_MissionTimer.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 
 #define LOCTEXT_NAMESPACE "SovietCounterattack"
 
@@ -185,6 +186,35 @@ const FSovietCounterattackDifficulty& USovietCounterattackSettings::GetDifficult
 	default:
 		return Normal;
 	}
+}
+
+const TSoftClassPtr<ATankMaster>& FSovietCounterattackLastWaveTankSettings::GetTankClass(
+	const ERTSGameDifficulty Difficulty) const
+{
+	switch (Difficulty)
+	{
+	case ERTSGameDifficulty::NewToRTS:
+		return NewToRTSTankClass;
+	case ERTSGameDifficulty::Hard:
+		return HardTankClass;
+	case ERTSGameDifficulty::Brutal:
+		return BrutalTankClass;
+	case ERTSGameDifficulty::Ironman:
+		return IronmanTankClass;
+	default:
+		return NormalTankClass;
+	}
+}
+
+TSoftClassPtr<ATankMaster> USovietCounterattackSettings::GetLastWaveTankClass(const ERTSGameDifficulty Difficulty,
+                                                                              const int32 WaveNumber,
+                                                                              const int32 WaveCount) const
+{
+	if (WaveCount <= 0 || WaveNumber != WaveCount)
+	{
+		return nullptr;
+	}
+	return LastWaveTank.GetTankClass(Difficulty);
 }
 
 #undef LOCTEXT_NAMESPACE

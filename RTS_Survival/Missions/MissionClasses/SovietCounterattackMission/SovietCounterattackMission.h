@@ -17,9 +17,11 @@ class ACameraActor;
 class AEnemyAirDrop;
 class ALevelSequenceActor;
 class ASovietCargoTrain;
+class ARTSAsyncSpawner;
 class ATankMaster;
 class UMissionCinematicTakeOverSession;
 class UMovieSceneSequencePlayer;
+class UStaticMesh;
 class USovietCounterattackSettings;
 class USovietCounterattackHeavyWaveSettings;
 class UW_MissionTimer;
@@ -139,6 +141,25 @@ struct FSovietCounterattackHeavyWaveRuntime
 	FTimerHandle CameraTimer;
 	FTimerHandle PresentationTimer;
 	FTimerHandle IconTimer;
+};
+
+/** Runtime state of the last wave's extra tank (USovietCounterattackSettings::LastWaveTank): its unit and marker. */
+USTRUCT()
+struct FSovietCounterattackLastWaveTankRuntime
+{
+	GENERATED_BODY()
+
+	// The class the last wave's train carries for it; null when this difficulty has none (or before the last wave).
+	TSoftClassPtr<ATankMaster> TankClass;
+
+	// Its spawn was queued (on unload, or at the station without a train); it is no longer counted as undelivered.
+	bool bSpawnQueued = false;
+
+	UPROPERTY()
+	TWeakObjectPtr<ATankMaster> Tank;
+
+	FName MarkerId = NAME_None;
+	FTimerHandle MarkerTimer;
 };
 
 /** One Soviet unit marked on the minimap after the Survive timer ran out. */
@@ -291,6 +312,15 @@ public:
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Heavy Wave")
 	bool GetHasHeavyWaveVoiceLinePlayed() const { return M_HeavyWave.bVoiceLinePlayed; }
 
+	// ---- Last wave tank (Settings->LastWaveTank) ----
+	// The extra tank of the last wave once it spawned (null before, after it died, or on a difficulty without one).
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Last Wave Tank")
+	ATankMaster* GetLastWaveTank() const { return M_LastWaveTank.Tank.Get(); }
+
+	// Its minimap marker; None before it spawned and once it died.
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack|Last Wave Tank")
+	FName GetLastWaveTankMarkerId() const { return M_LastWaveTank.MarkerId; }
+
 	// The first wave's arrival cinematic is over: it finished, was skipped, or never played (bWasShown false).
 	UFUNCTION(BlueprintImplementableEvent, Category = "Soviet Counterattack|Presentation")
 	void BP_OnArrivalCinematicOver(const bool bWasShown, const bool bWasSkipped);
@@ -427,8 +457,16 @@ private:
 	UPROPERTY()
 	TArray<FSovietCounterattackGroundGroup> M_GroundGroups;
 
+	/**
+	 * @brief Spawns one ground group on a grid around Center; it attack-moves once its last unit is in.
+	 * @param Units The group's units (subtypes).
+	 * @param Spawn Where the group comes from (route, offset and minimap marker).
+	 * @param WaveNumber The wave, counting from 1.
+	 * @param Center Grid centre.
+	 * @param bWithLastWaveTank Also spawns the last wave's extra tank (exact class) at the head of the group.
+	 */
 	void SpawnGroundGroup(const TArray<FEnemyPlacementUnit>& Units, const ESovietCounterattackSpawn Spawn,
-	                      const int32 WaveNumber, const FVector& Center);
+	                      const int32 WaveNumber, const FVector& Center, const bool bWithLastWaveTank = false);
 	TArray<FVector> BuildSpawnGrid(const FVector& Center, const int32 Count, const FVector& FacingTarget) const;
 	void OnGroundUnitSpawned(const int32 GroupId, const int32 SpawnKey, AActor* SpawnedActor);
 	void FinishGroundGroupIfDone(const int32 GroupId);
@@ -461,6 +499,8 @@ private:
 		TWeakObjectPtr<ASovietCargoTrain> Train;
 		TArray<FEnemyPlacementUnit> Units;
 		int32 WaveNumber = 0;
+		// Carries the last wave's extra tank on its own flatcar (cleared once it unloads).
+		bool bCarriesLastWaveTank = false;
 		FTimerHandle UnloadTimer;
 		FTimerHandle DepartTimer;
 	};
@@ -472,6 +512,7 @@ private:
 	{
 		TArray<FEnemyPlacementUnit> Units;
 		int32 WaveNumber = 0;
+		bool bCarriesLastWaveTank = false;
 	};
 
 	TArray<FQueuedTrain> M_TrainQueue;
@@ -479,7 +520,8 @@ private:
 	// The first wave's train waits for the arrival cinematic (see FSovietCounterattackArrivalCinematicSettings).
 	bool bM_HoldTrainForCinematic = false;
 
-	void Train_Start(const TArray<FEnemyPlacementUnit>& Units, const int32 WaveNumber);
+	void Train_Start(const TArray<FEnemyPlacementUnit>& Units, const int32 WaveNumber,
+	                 const bool bCarriesLastWaveTank = false);
 	void Train_StartNextIfIdle();
 	bool GetCanUseTrain() const;
 	void Train_OnArrived(ASovietCargoTrain* Train);
@@ -592,6 +634,22 @@ private:
 	void Remaining_RefreshObjective(const int32 AliveCount);
 
 	void ClearRuntime(const bool bDestroyPendingActors);
+
+	// ----- Last wave tank (Settings->LastWaveTank) -----
+	UPROPERTY()
+	FSovietCounterattackLastWaveTankRuntime M_LastWaveTank;
+
+	/** @return True when this wave brings the extra tank; the class is kept in M_LastWaveTank for its spawn. */
+	bool LastWaveTank_PrepareForWave(const int32 WaveNumber);
+	/** @return False when the spawn could not be queued (error reported); the tank is then dropped. */
+	bool LastWaveTank_QueueSpawn(ARTSAsyncSpawner* AsyncSpawner, const int32 GroupId, const int32 SpawnKey,
+	                             const FVector& Location, const FRotator& Facing);
+	void LastWaveTank_OnSpawned(AActor* SpawnedActor);
+	void LastWaveTank_PollMarker();
+	void LastWaveTank_RemoveMarker();
+	void LastWaveTank_Clear();
+	// Cargo mesh of the extra flatcar (LastWaveTank.CargoMesh, else the next of Train.CargoTankMeshes).
+	UStaticMesh* LastWaveTank_GetCargoMesh(const int32 CargoIndex) const;
 
 	// ----- Heavy wave (SovietCounterattackHeavyWave.cpp) -----
 	UPROPERTY()

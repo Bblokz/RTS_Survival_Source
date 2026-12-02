@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_Mission.h"
 #include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -66,6 +67,51 @@ void UMissionBase::SetMissionObjectiveText(const FText& Title, const FText& Desc
 		return;
 	}
 	M_MissionWidget->RefreshMissionWidget(MissionWidgetState);
+}
+
+void UMissionBase::SetObjectivePlateShown(const bool bShow)
+{
+	// Only a running stage that owns a plate can lend it out; the start and the end handle the plate themselves.
+	if (bHideObjectivePlate || MissionState.bIsMissionComplete || not MissionState.bIsTriggered)
+	{
+		return;
+	}
+	if (bShow == GetIsObjectivePlateShown())
+	{
+		return;
+	}
+	if (bShow)
+	{
+		ReacquireObjectivePlate();
+		return;
+	}
+	ReleaseObjectivePlate();
+}
+
+void UMissionBase::ReleaseObjectivePlate()
+{
+	// Flagged first: freeing a plate the stage never got must not report an error.
+	bM_IsObjectivePlateReleased = true;
+	MarkWidgetAsFree();
+	// The pooled plate may go to another stage; this stage's text updates must not reach it.
+	M_MissionWidget.Reset();
+}
+
+void UMissionBase::ReacquireObjectivePlate()
+{
+	if (not GetIsValidMissionManager())
+	{
+		return;
+	}
+	UW_Mission* const Plate = M_MissionManager->OnMissionRequestSetupWidget(this);
+	if (not IsValid(Plate))
+	{
+		return;
+	}
+	bM_IsObjectivePlateReleased = false;
+	M_MissionWidget = Plate;
+	Plate->InitMissionWidget(MissionWidgetState, this, bIsTextOnlyMission, bStartAsCollapsedWidget);
+	M_MissionManager->OnMissionObjectivePlateReturned();
 }
 
 TArray<ANomadicVehicle*> UMissionBase::GetPlayerNomadicsOfType(const ENomadicSubtype NomadicSubtype) const

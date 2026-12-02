@@ -645,6 +645,18 @@ protected:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Widget")
 	void SetMissionObjectiveText(const FText& Title, const FText& Description);
 
+	/**
+	 * @brief Takes the objective plate off the mission panel while the stage keeps running, or puts it back with the
+	 * new-objective sound. Berlin's "Stop the runners" plate is gone while nobody flees and returns with a new runner.
+	 * Repeated calls with the same value do nothing; set the text first so a returning plate shows it at once.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Widget")
+	void SetObjectivePlateShown(const bool bShow);
+
+	/** @return False while SetObjectivePlateShown(false) keeps the plate off the panel. */
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Mission|Widget")
+	bool GetIsObjectivePlateShown() const { return not bM_IsObjectivePlateReleased; }
+
 	/** @return The player's nomadics of this subtype, trucks and buildings alike (trained ones included). */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Units")
 	TArray<ANomadicVehicle*> GetPlayerNomadicsOfType(const ENomadicSubtype NomadicSubtype) const;
@@ -1606,6 +1618,12 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<UW_Mission> M_MissionWidget;
+
+	// Set by SetObjectivePlateShown(false): the stage runs without a plate, so ending it has no widget to free.
+	bool bM_IsObjectivePlateReleased = false;
+
+	void ReleaseObjectivePlate();
+	void ReacquireObjectivePlate();
 
 	bool GetHasValidTrigger() const;
 	bool GetHasConfiguredNextMission() const;

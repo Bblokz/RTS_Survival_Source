@@ -465,6 +465,44 @@ struct FSovietCounterattackBaseReinforcementSettings
 };
 
 /**
+ * One extra heavy tank on the last wave's train (Berlin, owner 2026-12-02: IS-1 on Hard, IS-2 on Brutal and Ironman).
+ * It spawns as exactly the class of the difficulty (a Soviet variant, not the enemy director's pick for the subtype),
+ * attack-moves with the rest of its train group and carries its own minimap marker until it dies. Every difficulty
+ * left empty brings no extra tank, so the default adds nothing.
+ */
+USTRUCT(BlueprintType)
+struct FSovietCounterattackLastWaveTankSettings
+{
+	GENERATED_BODY()
+
+	/** @return The tank class of the difficulty (Ironman has its own entry); null when that difficulty has none. */
+	const TSoftClassPtr<ATankMaster>& GetTankClass(const ERTSGameDifficulty Difficulty) const;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Last Wave Tank", DisplayName = "New To RTS")
+	TSoftClassPtr<ATankMaster> NewToRTSTankClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Last Wave Tank", DisplayName = "Normal")
+	TSoftClassPtr<ATankMaster> NormalTankClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Last Wave Tank", DisplayName = "Hard")
+	TSoftClassPtr<ATankMaster> HardTankClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Last Wave Tank", DisplayName = "Brutal")
+	TSoftClassPtr<ATankMaster> BrutalTankClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Last Wave Tank", DisplayName = "Ironman")
+	TSoftClassPtr<ATankMaster> IronmanTankClass;
+
+	// Static tank mesh on the extra flatcar the train brings for it; none = the next mesh of Train.CargoTankMeshes.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Last Wave Tank")
+	TObjectPtr<UStaticMesh> CargoMesh = nullptr;
+
+	// Its own minimap marker, attached to it until it dies (it keeps it in the kill-the-remaining phase too).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Last Wave Tank")
+	EMinimapIconType MarkerIcon = EMinimapIconType::EnemyBoss;
+};
+
+/**
  * @brief Data of USovietCounterattackMission: per difficulty the time until the Soviets arrive, the waves and their
  * unit pool; plus the three spawns, the attack route, the timer and the objective texts.
  */
@@ -477,6 +515,16 @@ public:
 	USovietCounterattackSettings();
 
 	const FSovietCounterattackDifficulty& GetDifficultySettings(const ERTSGameDifficulty Difficulty) const;
+
+	/**
+	 * @brief Which extra tank (LastWaveTank) a wave's train brings: only the last wave gets one.
+	 * @param Difficulty The mission's difficulty.
+	 * @param WaveNumber The wave, counting from 1.
+	 * @param WaveCount The difficulty's number of waves.
+	 * @return The tank class; null for any other wave or a difficulty without an extra tank.
+	 */
+	TSoftClassPtr<ATankMaster> GetLastWaveTankClass(const ERTSGameDifficulty Difficulty, const int32 WaveNumber,
+	                                                const int32 WaveCount) const;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Difficulty", DisplayName = "New To RTS")
 	FSovietCounterattackDifficulty NewToRTS;
@@ -536,6 +584,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawns")
 	FSovietCounterattackTrainSettings Train;
+
+	// Extra heavy tank per difficulty on the last wave's train (no train: it spawns at the station with that wave).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawns")
+	FSovietCounterattackLastWaveTankSettings LastWaveTank;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UW_MissionTimer> TimerWidgetClass;
