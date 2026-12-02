@@ -323,13 +323,88 @@ void UGlobalAbilitiesManager::OnHoveredAbilityButton(UGlobalAbility* HoveredAbil
 	}
 	if (not bIsHover || GetHasActiveAbility() || not IsValid(HoveredAbility))
 	{
-		M_GA_Description.Get()->HideDescription();
+		HideHoverDescription();
 		return;
 	}
+	ShowHoverDescription(HoveredAbility);
+}
+
+void UGlobalAbilitiesManager::ShowHoverDescription(UGlobalAbility* Ability)
+{
+	if (not IsValid(Ability) || not EnsureIsValidGlobalAbilityDescription())
+	{
+		return;
+	}
+	M_HoveredAbility = Ability;
 	M_GA_Description.Get()->ShowDescription(
-		HoveredAbility->M_UISettings,
-		HoveredAbility->M_AbilityCosts,
-		GetHoverDescriptionForAbility(HoveredAbility));
+		Ability->M_UISettings,
+		Ability->M_AbilityCosts,
+		GetMissingResourcesForAbility(Ability),
+		GetHoverDescriptionForAbility(Ability));
+}
+
+void UGlobalAbilitiesManager::HideHoverDescription()
+{
+	M_HoveredAbility.Reset();
+	if (EnsureIsValidGlobalAbilityDescription())
+	{
+		M_GA_Description.Get()->HideDescription();
+	}
+}
+
+void UGlobalAbilitiesManager::RefreshHoveredAbilityDescription()
+{
+	if (not M_HoveredAbility.IsValid() || not IsPlayerAbilityManager())
+	{
+		return;
+	}
+	// A panel that hides under the cursor sends no mouse leave; only refresh while the item is still hovered.
+	if (GetHasActiveAbility() || not GetIsAbilityItemHovered(M_HoveredAbility.Get()))
+	{
+		HideHoverDescription();
+		return;
+	}
+	ShowHoverDescription(M_HoveredAbility.Get());
+}
+
+bool UGlobalAbilitiesManager::GetIsAbilityItemHovered(const UGlobalAbility* Ability) const
+{
+	if (not EnsureIsValidGlobalAbilityPanel())
+	{
+		return false;
+	}
+	for (const UW_GA_Item* AbilityItem : M_GlobalAbilityPanel.Get()->GetAbilityItems())
+	{
+		if (IsValid(AbilityItem) && AbilityItem->GetLoadedAbility() == Ability)
+		{
+			return AbilityItem->IsVisible() && AbilityItem->IsHovered();
+		}
+	}
+	return false;
+}
+
+TSet<ERTSResourceType> UGlobalAbilitiesManager::GetMissingResourcesForAbility(const UGlobalAbility* Ability) const
+{
+	TSet<ERTSResourceType> MissingResources;
+	if (not IsValid(Ability) || not IsPlayerAbilityManager() || GetAreResourceCostsDisabled())
+	{
+		return MissingResources;
+	}
+#if !RTS_WITH_ALL_GLOBAL_ABILITIES
+	// The ability test target makes the player's abilities free, so nothing is ever missing there.
+	if (not EnsureIsValidPlayerResourceManager())
+	{
+		return MissingResources;
+	}
+	for (const TPair<ERTSResourceType, int32>& Cost : Ability->M_AbilityCosts.Costs.ResourceCosts)
+	{
+		if (not M_PlayerResourceManager.Get()->GetHasEnoughOfResource(Cost.Key, Cost.Value))
+		{
+			MissingResources.Add(Cost.Key);
+		}
+	}
+#endif
+	return MissingResources;
 }
 
 void UGlobalAbilitiesManager::OnClickedAbilityButton(UGlobalAbility* ClickedAbility)
@@ -339,10 +414,7 @@ void UGlobalAbilitiesManager::OnClickedAbilityButton(UGlobalAbility* ClickedAbil
 		return;
 	}
 	ClickedAbility->OnClickedAbilityButton();
-	if (EnsureIsValidGlobalAbilityDescription())
-	{
-		M_GA_Description.Get()->HideDescription();
-	}
+	HideHoverDescription();
 }
 
 
@@ -721,6 +793,7 @@ void UGlobalAbilitiesManager::ReleaseLoadedAbilities()
 	M_BaseCooldownTimes.Reset();
 	M_GlobalAbilityPanel.Reset();
 	M_GA_Description.Reset();
+	M_HoveredAbility.Reset();
 	M_PlayerTechManager.Reset();
 	M_PlayerResourceManager.Reset();
 	M_GameUnitManager.Reset();
@@ -732,6 +805,7 @@ void UGlobalAbilitiesManager::CheckRequirements()
 	{
 		UpdateAbilityAvailability(Ability);
 	}
+	RefreshHoveredAbilityDescription();
 }
 
 void UGlobalAbilitiesManager::UpdateAbilityAvailability(UGlobalAbility* Ability)
@@ -816,13 +890,25 @@ FText UGlobalAbilitiesManager::GetHoverDescriptionForAbility(const UGlobalAbilit
 				Ability->M_AbilityRequirements.RequiredUnit),
 			ERTSRichText::Text_Bad14));
 	}
+	// Cooldown and missing resources only pause the ability: the player still reads what it does below the red lines.
+	FString BlockingLines;
 	if (Ability->M_AbilityCosts.CoolDownRemaining > 0)
 	{
-		return AppendChargesToDescription(Ability, FText::FromString(FRTSRichTextConverter::MakeRTSRich(
+		BlockingLines += FRTSRichTextConverter::MakeRTSRich(
 			FString::Printf(TEXT("On Cooldown: %d"), Ability->M_AbilityCosts.CoolDownRemaining),
-			ERTSRichText::Text_Bad14)));
+			ERTSRichText::Text_Bad14) + TEXT("\n");
 	}
-	return AppendChargesToDescription(Ability, Ability->M_UISettings.Description);
+	if (GetMissingResourcesForAbility(Ability).Num() > 0)
+	{
+		BlockingLines += FRTSRichTextConverter::MakeRTSRich(
+			TEXT("Not enough resources"), ERTSRichText::Text_Bad14) + TEXT("\n");
+	}
+	if (BlockingLines.IsEmpty())
+	{
+		return AppendChargesToDescription(Ability, Ability->M_UISettings.Description);
+	}
+	return AppendChargesToDescription(Ability, FText::FromString(
+		BlockingLines + Ability->M_UISettings.Description.ToString()));
 }
 
 FText UGlobalAbilitiesManager::AppendChargesToDescription(const UGlobalAbility* Ability, const FText& Description) const

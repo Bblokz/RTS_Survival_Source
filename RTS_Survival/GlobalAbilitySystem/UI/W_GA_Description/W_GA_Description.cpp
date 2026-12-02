@@ -9,6 +9,7 @@
 
 void UW_GA_Description::ShowDescription(const FGlobalAbilityUISettings& UISettings,
                                          const FGLobalAbilityCostState& CostState,
+                                         const TSet<ERTSResourceType>& MissingResources,
                                          const FText& OverrideDescription)
 {
 	SetVisibility(ESlateVisibility::Visible);
@@ -28,7 +29,7 @@ void UW_GA_Description::ShowDescription(const FGlobalAbilityUISettings& UISettin
 	}
 	if (IsValid(CostDisplay))
 	{
-		CostDisplay->SetupCost(CostState.Costs.ResourceCosts);
+		CostDisplay->SetupCost(CostState.Costs.ResourceCosts, MissingResources);
 		// A free ability would otherwise leave an empty cost panel beside the description.
 		const bool bHasCosts = CostState.Costs.ResourceCosts.Num() > 0;
 		CostDisplay->SetVisibility(bHasCosts ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);

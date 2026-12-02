@@ -51,6 +51,7 @@ struct FGlobalAbilityCooldownSource
 };
 
 class UW_GA_Description;
+enum class ERTSResourceType : uint8;
 class UW_GA_Item;
 class UGameUnitManager;
 struct FTrainingOption;
@@ -212,6 +213,17 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<UW_GA_Description> M_GA_Description;
 	[[nodiscard]] bool EnsureIsValidGlobalAbilityDescription()const;
+
+	// The ability whose description is open; the requirement timer refreshes it so costs turn from red to normal
+	// while the player keeps hovering.
+	UPROPERTY()
+	TWeakObjectPtr<UGlobalAbility> M_HoveredAbility;
+	void ShowHoverDescription(UGlobalAbility* Ability);
+	void HideHoverDescription();
+	void RefreshHoveredAbilityDescription();
+	bool GetIsAbilityItemHovered(const UGlobalAbility* Ability) const;
+	// Player manager only: the cost resources the player cannot pay right now. Empty when costs are not charged.
+	TSet<ERTSResourceType> GetMissingResourcesForAbility(const UGlobalAbility* Ability) const;
 	
 	UPROPERTY()
 	TWeakObjectPtr<UPlayerTechManager> M_PlayerTechManager;

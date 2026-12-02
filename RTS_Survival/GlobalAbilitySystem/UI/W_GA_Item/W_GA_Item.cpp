@@ -171,13 +171,24 @@ void UW_GA_Item::OnHoveredAbilityButton(const bool bIsHover)
 	OnAbilityHovered(M_GlobalAbility.Get(), bIsHover);
 }
 
-void UW_GA_Item::HandleAbilityButtonHovered()
+void UW_GA_Item::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
+	// Unused slots hold no ability; hovering them is not an error.
+	if (not M_GlobalAbility.IsValid())
+	{
+		return;
+	}
 	OnHoveredAbilityButton(true);
 }
 
-void UW_GA_Item::HandleAbilityButtonUnhovered()
+void UW_GA_Item::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
 {
+	Super::NativeOnMouseLeave(InMouseEvent);
+	if (not M_GlobalAbility.IsValid())
+	{
+		return;
+	}
 	OnHoveredAbilityButton(false);
 }
 
@@ -236,12 +247,8 @@ void UW_GA_Item::BindAbilityButtonCallbacks()
 	}
 
 	CooldownButton->OnClicked.RemoveDynamic(this, &UW_GA_Item::OnClickedAbilityButton);
-	CooldownButton->OnHovered.RemoveDynamic(this, &UW_GA_Item::HandleAbilityButtonHovered);
-	CooldownButton->OnUnhovered.RemoveDynamic(this, &UW_GA_Item::HandleAbilityButtonUnhovered);
 
 	CooldownButton->OnClicked.AddDynamic(this, &UW_GA_Item::OnClickedAbilityButton);
-	CooldownButton->OnHovered.AddDynamic(this, &UW_GA_Item::HandleAbilityButtonHovered);
-	CooldownButton->OnUnhovered.AddDynamic(this, &UW_GA_Item::HandleAbilityButtonUnhovered);
 }
 
 void UW_GA_Item::UnbindAbilityButtonCallbacks()
@@ -259,8 +266,6 @@ void UW_GA_Item::UnbindAbilityButtonCallbacks()
 	}
 
 	CooldownButton->OnClicked.RemoveDynamic(this, &UW_GA_Item::OnClickedAbilityButton);
-	CooldownButton->OnHovered.RemoveDynamic(this, &UW_GA_Item::HandleAbilityButtonHovered);
-	CooldownButton->OnUnhovered.RemoveDynamic(this, &UW_GA_Item::HandleAbilityButtonUnhovered);
 }
 
 UButton* UW_GA_Item::GetCooldownButton() const

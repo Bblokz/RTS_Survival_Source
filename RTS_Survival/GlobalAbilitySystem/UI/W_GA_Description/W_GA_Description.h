@@ -11,6 +11,7 @@
 class UImage;
 struct FGlobalAbilityUISettings;
 struct FGLobalAbilityCostState;
+enum class ERTSResourceType : uint8;
 /**
  * 
  */
@@ -20,7 +21,10 @@ class RTS_SURVIVAL_API UW_GA_Description : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	void ShowDescription(const FGlobalAbilityUISettings& UISettings, const FGLobalAbilityCostState& CostState, const FText& OverrideDescription = FText::GetEmpty());
+	/** @param MissingResources Costs the player cannot pay right now; shown in red. */
+	void ShowDescription(const FGlobalAbilityUISettings& UISettings, const FGLobalAbilityCostState& CostState,
+	                     const TSet<ERTSResourceType>& MissingResources,
+	                     const FText& OverrideDescription = FText::GetEmpty());
 	void HideDescription();
 
 	protected:
