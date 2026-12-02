@@ -10,7 +10,7 @@ Results: BERLIN_RESPONSE lines in the log; the editor quits when done.
 """
 import unreal
 
-DATA = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ResponseForce'
+DATA = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ResponseForce'
 
 
 def log(text):

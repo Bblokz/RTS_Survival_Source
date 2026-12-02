@@ -6,7 +6,7 @@ and AI_TRAIN.
 """
 import unreal
 
-DATA = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ReichstagTraining'
+DATA = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ReichstagTraining'
 START_AT = 5.0
 ATTACK_AT = 480.0
 STATUS_EVERY = 60.0

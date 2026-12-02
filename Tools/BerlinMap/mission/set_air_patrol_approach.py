@@ -12,8 +12,8 @@ import unreal
 
 APPLY = globals().get("APPLY_OVERRIDE", True)
 APPROACH_FROM_YAW = globals().get("YAW_OVERRIDE", 180.0)
-DA_PATH = "/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_AirPatrols"
-ARRIVAL_PATH = "/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ArrivalForce"
+DA_PATH = "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_AirPatrols"
+ARRIVAL_PATH = "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ArrivalForce"
 MAP_PATH = "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin"
 MARGIN_OUTSIDE_MAP = 2000.0
 SPACING = 450.0  # AircraftDropSpacing, sideways per extra plane of one pad

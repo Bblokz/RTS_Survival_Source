@@ -19,7 +19,7 @@ wire(), check describe(), then save the level (run_wire_berlin_stages.py does al
 import unreal
 
 STAGE_DIR = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/'
-DATA_DIR = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/'  # Berlin data assets live next to the map
+DATA_DIR = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/'  # Berlin data assets (moved here by the owner 2026-12-02)
 
 STAGES = [
     ('Mission_Berlin_Arrival', None),

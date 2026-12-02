@@ -28,7 +28,11 @@ FILTERS = {a: "/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_%s.RTS_Na
            for a, n in (("Character", "Characters"), ("LightTank", "LightTanks"), ("MediumTank", "MediumTanks"),
                         ("HeavyTank", "HeavyTanks"))}
 MAX_H = 400.0
-EXPECT = {"gate": (True, True, False, False), "breach": (True, True, True, True), "infantry": (True, False, False, False)}
+# Since 2026-12-02 the wall itself is a breach wall (cmt_wall_breach.py): every tank class drives straight through it, so
+# in the editor world (no BeginPlay, baked navmesh only) every class passes every opening and every wall stretch. Its
+# infantry block is a runtime nav block (UNavArea_BreachableAnyVehicle, filter excludes characters): see
+# cmt_wall_pie_check.py for the per-class check in PIE.
+EXPECT = {"gate": (True, True, True, True), "breach": (True, True, True, True), "infantry": (True, True, True, True)}
 LINES = []
 
 
