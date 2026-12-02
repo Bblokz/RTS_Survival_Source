@@ -16,6 +16,7 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
@@ -749,6 +750,8 @@ void UFieldDefenseTestSubsystem::TickConstructing()
 	{
 		Check(FMath::Abs(BarElapsed - TrainedSeconds) <= BarToQueueTolerance, TEXT("pit_bar_follows_queue"),
 		      FString::Printf(TEXT("bar=%.2f queue=%.2f"), BarElapsed, TrainedSeconds));
+		// The pit Blueprints arm their gun in BeginPlay; an unfinished pit must not search for targets.
+		CheckPitWeaponSearch(*Pit, false, TEXT("pit_gun_idle_while_building"));
 		Trainer->SetPauseQueue(true);
 		M_PausedTrainedSeconds = TrainedSeconds;
 		// Pausing puts the bar exactly at the queue's progress; from then on it must hold.
@@ -773,6 +776,28 @@ void UFieldDefenseTestSubsystem::TickConstructing()
 	}
 }
 
+void UFieldDefenseTestSubsystem::CheckPitWeaponSearch(
+	const ABuildingExpansion& Pit,
+	const bool bExpectSearching,
+	const FString& Description)
+{
+	const TArray<ACPPTurretsMaster*> Turrets = Pit.GetTurrets();
+	int32 SearchingTurrets = 0;
+	for (const ACPPTurretsMaster* EachTurret : Turrets)
+	{
+		if (IsValid(EachTurret) && EachTurret->MapTest_GetIsWeaponSearchActive())
+		{
+			++SearchingTurrets;
+		}
+	}
+	const bool bAllMatch = bExpectSearching
+		                       ? Turrets.Num() > 0 && SearchingTurrets == Turrets.Num()
+		                       : SearchingTurrets == 0;
+	Check(bAllMatch, Description, FString::Printf(TEXT("turrets=%d searching=%d status=%d"),
+	                                              Turrets.Num(), SearchingTurrets,
+	                                              static_cast<int32>(Pit.GetBuildingExpansionStatus())));
+}
+
 void UFieldDefenseTestSubsystem::TickWaitingForFinish()
 {
 	using namespace FieldDefenseTestPrivate;
@@ -793,6 +818,7 @@ void UFieldDefenseTestSubsystem::TickWaitingForFinish()
 	      FString::Printf(TEXT("took=%.1f expected=%.1f"), BuildSeconds, ExpectedSeconds));
 	Check(GetQueuedCount(Pak40PitOption) == 0, TEXT("finished_pit_left_queue"));
 	Check(Pit->GetIsFieldDefense(), TEXT("pit_marked_field_defense"));
+	CheckPitWeaponSearch(*Pit, true, TEXT("built_pit_gun_searches_for_targets"));
 	ScheduleCapture(TEXT("3_pit_built"), M_FirstPitSpot, 1.f);
 	EnterPhase(EFieldDefenseTestPhase::CancellingPlanned, UnitTrainingTimeoutSeconds);
 }

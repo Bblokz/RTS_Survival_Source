@@ -297,6 +297,9 @@ private:
 	void InitAllGameWeaponData();
 	void InitAllGameSmallArmsWeapons();
 	void InitAllGameRailGunData();
+	/** @brief Widens howitzer splash and adds the infantry splash bonus; runs once after every weapon initializer. */
+	void ApplyArtilleryAoeBonus();
+
 	void InitAllGameLaserWeapons();
 	void InitAllGameFlameWeapons();
 	void InitAllGameBombWeapons();

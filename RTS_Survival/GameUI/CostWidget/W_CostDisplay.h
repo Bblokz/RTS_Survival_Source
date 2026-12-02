@@ -19,6 +19,8 @@ class RTS_SURVIVAL_API UW_CostDisplay : public UUserWidget
 
 public:
 	void SetupCost(const TMap<ERTSResourceType, int32>& ResourceCosts);
+	/** @param MissingResources Resources the player cannot pay; their amounts show in red. */
+	void SetupCost(const TMap<ERTSResourceType, int32>& ResourceCosts, const TSet<ERTSResourceType>& MissingResources);
 
 
 protected:
@@ -31,7 +33,8 @@ protected:
 
 
 private:
-	FString GetCostText(const TMap<ERTSResourceType, int32>& ResourceCosts, const bool bIsBlueprintCost) const;
+	FString GetCostText(const TMap<ERTSResourceType, int32>& ResourceCosts, const bool bIsBlueprintCost,
+	                    const TSet<ERTSResourceType>& MissingResources) const;
 
 	UPROPERTY()
 	TMap<ERTSResourceType, int32> M_ResourceCostsMap;

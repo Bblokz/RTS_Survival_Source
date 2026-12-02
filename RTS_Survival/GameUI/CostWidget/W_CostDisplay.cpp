@@ -9,21 +9,28 @@
 
 void UW_CostDisplay::SetupCost(const TMap<ERTSResourceType, int32>& ResourceCosts)
 {
+	SetupCost(ResourceCosts, TSet<ERTSResourceType>());
+}
+
+void UW_CostDisplay::SetupCost(const TMap<ERTSResourceType, int32>& ResourceCosts,
+                               const TSet<ERTSResourceType>& MissingResources)
+{
 	if (IsValid(CostTextBlock))
 	{
-		const FString CostText = GetCostText(ResourceCosts, false);
+		const FString CostText = GetCostText(ResourceCosts, false, MissingResources);
 		CostTextBlock->SetText(FText::FromString(CostText));
 	}
 	if (IsValid(BlueprintTextBlock))
 	{
-		const FString BlueprintCostText = GetCostText(ResourceCosts, true);
+		const FString BlueprintCostText = GetCostText(ResourceCosts, true, MissingResources);
 		BlueprintTextBlock->SetText(FText::FromString(BlueprintCostText));
 	}
 }
 
 
 FString UW_CostDisplay::GetCostText(const TMap<ERTSResourceType, int32>& ResourceCosts,
-                                    const bool bIsBlueprintCost) const
+                                    const bool bIsBlueprintCost,
+                                    const TSet<ERTSResourceType>& MissingResources) const
 {
 	FString RewardText;
 	for (const auto Cost : ResourceCosts)
@@ -35,8 +42,10 @@ FString UW_CostDisplay::GetCostText(const TMap<ERTSResourceType, int32>& Resourc
 		}
 
 		// Obtain the amount text and styling.
-		FString Amount = FRTSRichTextConverter::MakeStringRTSResource(FString::FromInt(Cost.Value),
-		                                                             ERTSResourceRichText::DisplayAmount);
+		const ERTSResourceRichText AmountStyle = MissingResources.Contains(Cost.Key)
+			                                         ? ERTSResourceRichText::Red
+			                                         : ERTSResourceRichText::DisplayAmount;
+		FString Amount = FRTSRichTextConverter::MakeStringRTSResource(FString::FromInt(Cost.Value), AmountStyle);
 
 		// Obtain the resource image.
 		FString ResourceImage = FRTSRichTextConverter::GetResourceRichImage(Cost.Key);

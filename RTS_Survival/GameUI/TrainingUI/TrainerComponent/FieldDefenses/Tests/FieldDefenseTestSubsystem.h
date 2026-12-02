@@ -198,6 +198,14 @@ private:
 	void TickWaitingBehindUnit();
 	void TickConstructing();
 	void TickWaitingForFinish();
+
+	/**
+	 * @brief Unfinished pits must not search for targets (their Blueprints arm the gun in BeginPlay); built ones must.
+	 * @param Pit The field defense whose turrets are checked.
+	 * @param bExpectSearching True when every turret must run its target search, false when none may.
+	 * @param Description Name of the check in the log.
+	 */
+	void CheckPitWeaponSearch(const ABuildingExpansion& Pit, const bool bExpectSearching, const FString& Description);
 	void TickCancellingPlanned();
 	void TickCancellingConstructing();
 	void TickLosingConstruction();
