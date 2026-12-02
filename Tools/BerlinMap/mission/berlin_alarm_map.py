@@ -27,7 +27,7 @@ import struct
 import unreal
 
 MAP = '/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin'
-DATA = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/'
+DATA = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/'
 MEGAPHONE_BP = '/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Bxp_Megaphone'
 PAD_MESH = '/Game/RTS_Survival/Blueprints/Environment/IntroMission/LandingField/SM_LandingPad_Soviet'
 PAD_MI = '/Game/RTS_Survival/Blueprints/Environment/IntroMission/LandingField/MI_LandingPad_Soviet_%d'

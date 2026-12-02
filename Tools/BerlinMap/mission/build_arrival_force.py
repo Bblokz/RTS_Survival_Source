@@ -17,7 +17,7 @@ Owner's units:
 """
 import unreal
 
-DATA_DIR = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets'
+DATA_DIR = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets'
 NAME = 'DA_Berlin_ArrivalForce'
 SIEGE = ('/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/JagdPanzerIV70/'
          'Ger_Vehicle_JagdPanzerIV70_Siege.Ger_Vehicle_JagdPanzerIV70_Siege_C')

@@ -11,7 +11,7 @@
 """
 import unreal
 
-DATA_DIR = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets'
+DATA_DIR = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets'
 OLD_DIR = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin'
 MOVE = ['DA_BerlinForces_NewToRTS', 'DA_BerlinForces_Normal', 'DA_BerlinForces_Hard', 'DA_BerlinForces_Brutal',
         'DA_Berlin_ResponseForce']

@@ -22,7 +22,7 @@ ARRIVAL = BASE + 'Mission_Berlin_Arrival'
 STAY = BASE + 'Mission_Berlin_StayUndetected'
 RUNNER_LINE = ('/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/'
                'Berlin_Alarm_RunnerArrived.Berlin_Alarm_RunnerArrived')
-WAVES = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ReichstagWaves.DA_Berlin_ReichstagWaves'
+WAVES = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ReichstagWaves.DA_Berlin_ReichstagWaves'
 MANAGER = {'op': 'call', 'func': 'Self.GetMissionManagerChecked'}
 
 PLATE_TITLE = 'Prevent alarm'

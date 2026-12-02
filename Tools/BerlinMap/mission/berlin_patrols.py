@@ -9,7 +9,7 @@ The spawners are plain placed actors: move them (and drag their spawn / waypoint
 import unreal
 
 BASE = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/'
-DATA = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/'  # Berlin data assets live next to the map
+DATA = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/'  # Berlin data assets (moved here by the owner 2026-12-02)
 FOLDER = 'Mission/Patrols'
 
 # Reichstag forecourt: beaten squads run here (same point as StayUndetected's forecourt alarm).
