@@ -28,6 +28,10 @@
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_Morser210=D:/UE_Assets/Icons/TrainingUI/GerTeamWeapons/NoIcon/T_Ger_TeamWeapon_Morser210.png|-|T_ArtilleryClass_Icon_V3
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_Pak38=D:/UE_Assets/Icons/TrainingUI/GerTeamWeapons/NoIcon/T_Ger_TeamWeapon_Pak38.png|-|T_TankDestroyerClass_Icon
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_Pak40=D:/UE_Assets/Icons/TrainingUI/GerTeamWeapons/NoIcon/T_Ger_TeamWeapon_Pak40.png|-|T_TankDestroyerClass_Icon
+# Support weapons rendered 2026-12-02 (UnitPortraits/ger_training_gaps_tw2.txt), FrontRight, hand-cropped.
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_Flak37=D:/UE_Assets/Icons/TrainingUI/GerTeamWeapons/NoIcon/T_Ger_TeamWeapon_Flak37.png|-|T_AntiAirClass_Icon_V3_NoStar
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_GrW42=D:/UE_Assets/Icons/TrainingUI/GerTeamWeapons/NoIcon/T_Ger_TeamWeapon_GrW42.png|-|T_ArtilleryClass_Icon_V3
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_SFH18=D:/UE_Assets/Icons/TrainingUI/GerTeamWeapons/NoIcon/T_Ger_TeamWeapon_SFH18.png|-|T_ArtilleryClass_Icon_V3
 
 # --- Aircraft (class left) ---
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Aircraft/T_Ger_Aircraft_Bf109=D:/UE_Assets/Icons/TrainingUI/Aircraft/NoIcon/T_Ger_Aircraft_Bf109.png|T_CASAircraftClass_Icon_V3_Clean|-

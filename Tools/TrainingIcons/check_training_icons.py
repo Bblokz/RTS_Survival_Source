@@ -13,7 +13,8 @@ import unreal
 
 TABLE = "/Game/RTS_Survival/Blueprints/GameUI/TrainingUI/DT_TrainingOptions"
 SUBTYPES = ["Squad_Ger_EliteScavengers", "Squad_Ger_RedSpine", "Squad_Ger_RailTroopers", "Squad_Ger_FelsKrieger",
-            "Squad_Ger_Scavengers"]
+            "Squad_Ger_Scavengers",
+            "Squad_Ger_37mmFlak", "Squad_Ger_GrW42_80mm", "Squad_Ger_SFH18_150mm"]  # support weapons, 2026-12-02
 OPTIONAL = {"Squad_Ger_FelsKrieger"}  # composed but not registered (lead, 16:24)
 LOG = "TRAINING_ICONS_CHECK "
 

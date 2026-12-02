@@ -1,0 +1,4 @@
+# Support weapon guns missing a DT_TrainingOptions image (2026-12-02); run with -UnitPortraitShots=0.
+T_Ger_TeamWeapon_Flak37=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Flak37mm/Ger_TW_Flak37MM.Ger_TW_Flak37MM_C
+T_Ger_TeamWeapon_GrW42=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/WheeledMortar/BP_TW_Ger80MM_Mortar.BP_TW_Ger80MM_Mortar_C
+T_Ger_TeamWeapon_SFH18=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/LFH18/BP_TW_Sfh18.BP_TW_Sfh18_C
