@@ -11,6 +11,7 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
 #include "RTS_Survival/Weapons/WeaponRangeData/WeaponRangeData.h"
 #include "RTS_Survival/Weapons/WeaponTargetingData/WeaponTargetingData.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 #include "CPPTurretsMaster.generated.h"
 
@@ -162,6 +163,11 @@ public:
 
 	inline bool GetIsRotatedToEngage() const { return bM_IsRotatedToEngage; }
 	inline float GetTurretRange() const { return M_WeaponRangeData.M_MaxWeaponRange; }
+
+#if RTS_WITH_MAP_TESTS
+	/** @return True while the turret runs its target search (auto, specific or ground engage). */
+	bool MapTest_GetIsWeaponSearchActive() const;
+#endif
 
 	virtual TArray<UWeaponState*> GetWeapons() override final;
 	int32 GetWeaponCount() const { return M_TWeapons.Num(); }
@@ -472,6 +478,9 @@ private:
 	bool EnsureWorldIsValid();
 	void SetOwningPlayer(const int32 NewOwningPlayer);
 
+	/** @return True when the owner cannot use its weapons yet (e.g. an unfinished expansion); engage orders are ignored. */
+	bool GetIsEngagementBlockedByOwner() const;
+
 	/**
 	 * @brief Listens for a runtime owner change of the unit this turret is mounted on; a turret has no RTS component
 	 * of its own and would otherwise keep firing for the old player.
@@ -517,6 +526,20 @@ private:
 	 * @param Target Unused (kept to preserve call sites); rotation is computed from cached target location.
 	 */
 	void RotateTurretToActor(const AActor* const Target);
+
+	/**
+	 * @brief Where the guns point: ahead of an aircraft target so the shells meet it, at the target otherwise.
+	 * Ground targets cost one cached bool compare; only aircraft targets read weapon data.
+	 * @param TurretLocation Where the shells start.
+	 * @return Aim point for the turret's yaw, pitch and fire direction.
+	 */
+	FVector GetAimLocationForActiveTarget(const FVector& TurretLocation);
+
+	/** @return Shell speed and gunner skill of M_AircraftLeadWeapon; no lead at all when there is none. */
+	FAircraftLeadShot GetAircraftLeadShot() const;
+
+	// Picks M_AircraftLeadWeapon from the mounted weapons; runs whenever the weapons change.
+	void UpdateAircraftLeadWeapon();
 
 	/**
 	 * @brief Dispatch steering per mode: local idle-steering vs world-steering.
@@ -593,6 +616,15 @@ private:
 	// Keeps track of range and squared range as well as the search radius for this weapon.
 	UPROPERTY()
 	FWeaponRangeData M_WeaponRangeData;
+
+	// The weapon whose shells set the lead on aircraft targets: the fastest straight-flying projectile weapon,
+	// else a hit-scan weapon. Null when the turret has neither: rockets, arcing shells, flame and lasers keep aiming
+	// at the aircraft itself.
+	UPROPERTY()
+	TWeakObjectPtr<UWeaponState> M_AircraftLeadWeapon;
+
+	// Whether M_AircraftLeadWeapon is hit-scan: it leads only by the aim refresh interval, not by a time of flight.
+	bool bM_IsAircraftLeadWeaponHitScan = false;
 
 	void OnTargetsFound(const TArray<AActor*>& Targets);
 	bool GetIsTargetBelowMinimumRange(const FVector& TargetLocation) const;

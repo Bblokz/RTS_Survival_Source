@@ -448,6 +448,9 @@ private:
 	UPROPERTY()
 	float M_ShrapnelArmorPen = 0;
 
+	// Splash damage multiplier on infantry, taken from the firing weapon's data at launch.
+	float M_ShrapnelVsInfantryMlt = 1.f;
+
 	UPROPERTY()
 	TMap<ERTSSurfaceType, FRTSSurfaceImpactData> M_ImpactVfx;
 

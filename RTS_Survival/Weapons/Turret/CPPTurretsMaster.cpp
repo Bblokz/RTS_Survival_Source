@@ -25,6 +25,7 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
+#include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateLaser.h"
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateMultiHitLaser.h"
@@ -62,6 +63,10 @@ void ACPPTurretsMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 	{
 		return;
 	}
+	if (GetIsEngagementBlockedByOwner())
+	{
+		return;
+	}
 
 	// Rebuild from the mounted weapons before target search resumes; lock-bound state changes can leave this cache stale.
 	UpdateTurretRangeBasedOnWeapons();
@@ -79,7 +84,7 @@ void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 		return;
 	}
 
-	if (not Target)
+	if (not Target || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
@@ -105,7 +110,7 @@ void ACPPTurretsMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 		return;
 	}
 
-	if (not EnsureWorldIsValid())
+	if (not EnsureWorldIsValid() || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
@@ -214,6 +219,23 @@ bool ACPPTurretsMaster::EnsureWorldIsValid()
 	}
 	M_WorldSpawnedIn = GetWorld();
 	return IsValid(M_WorldSpawnedIn);
+}
+
+#if RTS_WITH_MAP_TESTS
+bool ACPPTurretsMaster::MapTest_GetIsWeaponSearchActive() const
+{
+	return IsValid(M_WorldSpawnedIn) && M_WorldSpawnedIn->GetTimerManager().IsTimerActive(M_WeaponSearchHandle);
+}
+#endif
+
+bool ACPPTurretsMaster::GetIsEngagementBlockedByOwner() const
+{
+	const ITurretOwner* const OwnerInterface = TurretOwner.GetInterface();
+	if (OwnerInterface == nullptr || not IsValid(TurretOwner.GetObject()))
+	{
+		return false;
+	}
+	return not OwnerInterface->GetCanMountedWeaponsEngage();
 }
 
 void ACPPTurretsMaster::SetOwningPlayer(const int32 NewOwningPlayer)
@@ -1794,12 +1816,11 @@ void ACPPTurretsMaster::SetTarget(AActor* NewTarget)
 void ACPPTurretsMaster::RotateTurretToActor(const AActor* const /*Target*/)
 {
 	// TRACE_CPUPROFILER_EVENT_SCOPE(RotateTurretToActiveTarget);
-	const FVector TargetLocation = TargetingData.GetActiveTargetLocation();
+	const FTransform CurrentTransform = GetTurretTransform();
+	const FVector TargetLocation = GetAimLocationForActiveTarget(CurrentTransform.GetLocation());
 
 	bIsTargetRotatorUpdated = true;
 	SteeringState.M_LastTargetPosition = TargetLocation;
-
-	const FTransform CurrentTransform = GetTurretTransform();
 
 	// Update pitch & fire direction using target LOCATION (not actor).
 	const FRotator LookAtRotation = UKismetMathLibrary::FindLookAtRotation(
@@ -1816,6 +1837,89 @@ void ACPPTurretsMaster::RotateTurretToActor(const AActor* const /*Target*/)
 	if constexpr (DeveloperSettings::Debugging::GTurret_Master_Compile_DebugSymbols)
 	{
 		RTSFunctionLibrary::PrintString("new target rotator is set.");
+	}
+}
+
+FVector ACPPTurretsMaster::GetAimLocationForActiveTarget(const FVector& TurretLocation)
+{
+	if (not TargetingData.GetIsAircraftTarget())
+	{
+		return TargetingData.GetActiveTargetLocation();
+	}
+	return TargetingData.GetAircraftLeadAimLocation(TurretLocation, GetAircraftLeadShot());
+}
+
+FAircraftLeadShot ACPPTurretsMaster::GetAircraftLeadShot() const
+{
+	using namespace DeveloperSettings::GameBalance::AntiAirLeadAim;
+	FAircraftLeadShot LeadShot;
+	const UWeaponState* LeadWeapon = M_AircraftLeadWeapon.Get();
+	if (not IsValid(LeadWeapon))
+	{
+		LeadShot.LeadFraction = 0.f;
+		return LeadShot;
+	}
+	constexpr float PerfectAccuracy = 100.f;
+	const float AccuracyAlpha = FMath::Clamp(
+		static_cast<float>(LeadWeapon->GetRawWeaponData().Accuracy) / PerfectAccuracy, 0.f, 1.f);
+	LeadShot.LeadFraction = FMath::Lerp(MinLeadFraction, MaxLeadFraction, AccuracyAlpha);
+	LeadShot.ProjectileSpeed = bM_IsAircraftLeadWeaponHitScan ? 0.f : LeadWeapon->GetShellAdjustedProjectileSpeed();
+	return LeadShot;
+}
+
+namespace TurretAircraftLeadPrivate
+{
+	enum class EAircraftLeadWeaponKind : uint8
+	{
+		None,
+		HitScan,
+		StraightProjectile
+	};
+
+	EAircraftLeadWeaponKind GetAircraftLeadWeaponKind(const UWeaponState* Weapon)
+	{
+		if (Weapon->IsA<UWeaponStateTrace>())
+		{
+			return EAircraftLeadWeaponKind::HitScan;
+		}
+		// Arcing, rocket and railway shells fly their own paths; only shells that fly straight down the barrel are led.
+		const bool bIsStraightProjectile = Weapon->GetClass() == UWeaponStateProjectile::StaticClass()
+			|| Weapon->IsA<UWeaponStateMultiProjectile>()
+			|| Weapon->IsA<URailgunWeaponState>();
+		return bIsStraightProjectile ? EAircraftLeadWeaponKind::StraightProjectile : EAircraftLeadWeaponKind::None;
+	}
+}
+
+void ACPPTurretsMaster::UpdateAircraftLeadWeapon()
+{
+	using namespace TurretAircraftLeadPrivate;
+	M_AircraftLeadWeapon = nullptr;
+	bM_IsAircraftLeadWeaponHitScan = false;
+	float FastestShellSpeed = 0.f;
+	for (UWeaponState* const Weapon : M_TWeapons)
+	{
+		if (not IsValid(Weapon))
+		{
+			continue;
+		}
+		const EAircraftLeadWeaponKind LeadWeaponKind = GetAircraftLeadWeaponKind(Weapon);
+		if (LeadWeaponKind == EAircraftLeadWeaponKind::StraightProjectile)
+		{
+			const float ShellSpeed = Weapon->GetRawWeaponData().ProjectileMovementSpeed;
+			if (ShellSpeed > FastestShellSpeed)
+			{
+				FastestShellSpeed = ShellSpeed;
+				M_AircraftLeadWeapon = Weapon;
+				bM_IsAircraftLeadWeaponHitScan = false;
+			}
+			continue;
+		}
+		// A hit-scan weapon leads only while no projectile weapon has been found: the main gun sets the lead.
+		if (LeadWeaponKind == EAircraftLeadWeaponKind::HitScan && not M_AircraftLeadWeapon.IsValid())
+		{
+			M_AircraftLeadWeapon = Weapon;
+			bM_IsAircraftLeadWeaponHitScan = true;
+		}
 	}
 }
 
@@ -2000,17 +2104,22 @@ void ACPPTurretsMaster::DisableAllWeapons()
 
 void ACPPTurretsMaster::FireAllWeapons()
 {
+	// Both callers rotate the turret first, which stored the lead aim point of an aircraft target there.
+	const FVector AimPoint = TargetingData.GetIsAircraftTarget()
+		                         ? SteeringState.M_LastTargetPosition
+		                         : TargetingData.GetActiveTargetLocation();
 	for (const auto EachWeapon : M_TWeapons)
 	{
 		if (EachWeapon)
 		{
-			EachWeapon->Fire(TargetingData.GetActiveTargetLocation());
+			EachWeapon->Fire(AimPoint);
 		}
 	}
 }
 
 void ACPPTurretsMaster::UpdateTurretRangeBasedOnWeapons()
 {
+	UpdateAircraftLeadWeapon();
 	float FlameThrowerRange = 0.f;
 	// Check if we have a flamethrower, if so set range to the range of that weapon.
 	if (FRTSWeaponHelpers::GetAdjustedRangeIfFlameThrowerPresent(M_TWeapons, FlameThrowerRange))

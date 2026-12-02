@@ -170,6 +170,9 @@ private:
 	bool EnsureWorldIsValid();
 	bool GetIsValidTurretOwner() const;
 
+	/** @return True when the owner cannot use its weapons yet (e.g. an unfinished expansion); engage orders are ignored. */
+	bool GetIsEngagementBlockedByOwner() const;
+
 	void InitiateAutoEngageTimers();
 	void InitiateSpecificEngageTimers();
 

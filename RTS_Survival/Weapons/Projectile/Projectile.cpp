@@ -365,6 +365,9 @@ void AProjectile::SetupProjectileForNewLaunch(
 	M_ShrapnelRange = ShrapnelRange;
 	M_ShrapnelDamage = ShrapnelDamage;
 	M_ShrapnelArmorPen = ShrapnelArmorPen;
+	M_ShrapnelVsInfantryMlt = IsValid(NewProjectileOwner)
+		                          ? NewProjectileOwner->GetRawWeaponData().ShrapnelVsInfantryMlt
+		                          : 1.f;
 	// SetupCollision(OwningPlayer);
 	M_ImpactVfx = ImpactSurfaceData;
 	M_ImpactScale = ImpactScale;
@@ -445,6 +448,7 @@ void AProjectile::ApplyBarrageProjectileLaunchData(
 	M_ShrapnelRange = WeaponData.ShrapnelRange;
 	M_ShrapnelDamage = WeaponData.ShrapnelDamage;
 	M_ShrapnelArmorPen = WeaponData.ShrapnelPen;
+	M_ShrapnelVsInfantryMlt = WeaponData.ShrapnelVsInfantryMlt;
 	M_ImpactVfx = WeaponVfx.SurfaceImpactEffects;
 	M_ImpactScale = WeaponVfx.ImpactScale;
 	M_BounceSound = WeaponVfx.BounceSound;
@@ -3301,7 +3305,9 @@ void AProjectile::HandleAoe(const FVector& HitLocation, AActor* HitActor)
 		ActorsToIgnore,
 		// Shell splash reaches external vehicle modules; the directly hit actor is ignored above.
 		EVehicleModuleSplashPolicy::DamageExternalModules,
-		M_ShellType
+		M_ShellType,
+		EAoeFalloffDistance::ActorOrigin,
+		M_ShrapnelVsInfantryMlt
 	);
 }
 
