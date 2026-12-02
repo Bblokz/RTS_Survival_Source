@@ -174,8 +174,9 @@ All three alarm sources sit in this one graph, so no other stage has to raise th
 
 - **StopRunners:**
   - On start: `PlayPortrait(RunnerFleeing)`, then `TrackFleeingGroup` (minimap markers, count text).
-  - A repeated 1 s callback runs `RefreshRunnerCount`. The count rises with new runners and falls with kills; at 0 the
-    text changes to "No runners. Stay quiet." and the plate collapses.
+  - A repeated 1 s callback runs `RefreshRunnerCount`. The count rises with new runners and falls with kills. At 0
+    the plate leaves the panel (`SetObjectivePlateShown(false)`); the next runner brings it back
+    (`SetObjectivePlateShown(true)`, new-objective sound). Owner 2026-12-02.
   - `BP_OnOtherMissionEnded(StayUndetected, failed)` → `OnMissionFailed`.
   - This **replaces the "completes and re-opens" rule** in flow 4.3: one stage instance cannot complete twice. See
     question 3.
@@ -350,13 +351,29 @@ them at start.
   - One train per wave; the next train leaves only after the previous one has driven out again, so later waves can
     come later than the wave timer.
   - No air drops, no dig-in intro, no arrival cinematic.
-  - `BaseReinforcements` is still on (copied from the Intro): at the alarm four Strike Division tanks are flown into the
-    player's base. **(open)** whether Berlin keeps that.
+  - `BaseReinforcements` (owner, 2026-12-02) replaces the Intro's Panthers / Tigers:
+    - The Advisor line `Berlin_Alarm_AirliftReinforcements` (14.1 s): "Oh well, I guess that triggering ze alarm was
+      inevitable here. Now that they know we are here, we might as well use planes to fly in more reinforcements... HQ
+      is providing us with a special heavy tank to defend, Kommandant!" It is ElevenLabs take a of 3, whisper-checked
+      (`VoiceLines/VoiceChanger/berlin_airlift_line.py`).
+    - Strike Division: one E-50 by Mammut glider (`GA_GerE50Drop`) and 2 plain Pz III AA (`Ger_Vehicle_PanzerIII_AA`)
+      by Ju 390 cargo plane.
+    - Any other faction: one King Tiger 105 by glider (`GA_GerKingTiger105Drop`) and 3 Flak Luchs
+      (`Ger_Vehicle_PanzerII_Luchs_FlakLuchs`) by cargo plane.
+    - The cargo planes land at HQ + (-1200, 0) as before.
+    - The glider stops at HQ + (0, -2500) and comes in from the south (yaw -90). Its 70 m run was traced from the
+      arrival HQ point (13542, 44444, `DA_Berlin_ArrivalForce.HQLocation`): flat ground (z -1..2), nothing on it. The
+      other 7 runs tried clip ruins, cars, a flak bunker or the crater rim
+      (`Source/Tools/BerlinMap/mission/berlin_airlift_reinforcements.py`, probe + apply). A moved HQ moves the run with it.
+    - It fires 1.5 s after the first wave spawns (its train sets off; Berlin has no arrival cinematic). That is about
+      35-70 s after the alarm: line + `BaseHoldSeconds` 8 + the 25-60 s countdown per difficulty (90 s more after the
+      rail yard sabotage). Portraits queue, so the line waits for the alarm lines. A takeover stops a playing portrait.
   - Its own countdown ("Response force arrives") follows ResponseForce.
   - Wave sizes and timings are still the Intro's per-difficulty values. **They are the owner's to tune.**
 - **StopRunners:**
   - On start: line, then a refresh every second. The refresh counts the living fleeing units, marks them on the
-    minimap (`TrackUnitGroupOnMiniMap`) and updates the text: "Runners left: N", or "No runners. Stay quiet." at zero.
+    minimap (`TrackUnitGroupOnMiniMap`) and updates the text: "Runners left: N". At zero the plate is taken off the
+    panel and returns with the next runner (`UMissionBase::SetObjectivePlateShown`, 2026-12-02).
   - The stopped line plays when the count drops to zero. The stage fails on the alarm (`BP_OnOtherMissionEnded`).
 - **CellarPeople:** line → every detection zone marked on the minimap (a `Warning` icon labelled "Detection zone") →
   one `Squad_Ger_Burrowers` (subtype 61) at (-7600, 36400) with a reinforcements ping → complete after 4 s.
@@ -622,7 +639,7 @@ Owner picks (2026-11-24):
 
 ### 10.1 Data: `DA_Berlin_ReichstagTraining`
 
-The asset is in `/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/` (`UBerlinReichstagTrainingData`). It has one
+The asset is in `/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/` (`UBerlinReichstagTrainingData`). It has one
 block per difficulty; Ironman uses Brutal.
 
 | | NewToRTS | Normal | Hard | Brutal / Ironman |
@@ -686,8 +703,9 @@ block per difficulty; Ironman uses Brutal.
 
 ### 10.5 Also changed
 
-- **Data folder:** all Berlin data assets now live in `/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/`, next
-  to the map. That is `DA_BerlinForces_*` (4), `DA_Berlin_ResponseForce` and `DA_Berlin_ReichstagTraining`. The old
+- **Data folder:** all Berlin data assets now live in `/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/`.
+  The owner moved them there on 2026-12-02; before that they sat next to the map in `Maps/GerMissions/Berlin/DataAssets/`.
+  That is `DA_BerlinForces_*` (4), `DA_Berlin_ResponseForce` and `DA_Berlin_ReichstagTraining`. The old
   folder's redirectors are fixed up and deleted. Paths are updated in `ForgeStationTestSubsystem.cpp`,
   `forge_assets_build.py`, `forge_place.py`, `berlin_patrols.py`, `wire_berlin_stages.py` and the Ore session's
   `make_counterattack_settings.py`.
@@ -1073,6 +1091,14 @@ data asset; test and fix the pathfinding (waves got stuck: a map problem, not a 
   - **Changes the finale:** holding the Zoo relay bunker no longer raises the alarm. Turn `bRelayBunkerRaisesAlarm` on
     (class default or the map instance) to get the 2026-11-22 race back.
   - The Forge station's own sighting trigger (`UForgeStationSightedTrigger`, the crater lore) is untouched.
+- **Stuck runners (owner, 2026-12-02):** runners sometimes get stuck on the way. A runner still alive
+  `StuckRunnerAlarmSeconds` (150 s) after it started to flee raises the alarm anyway, as if it had reached the forecourt
+  (cause `RunnerArrived`, same line and response). `bStuckRunnersRaiseAlarm` (on) switches it off.
+  - C++: `UEnemyFallbackSubsystem` keeps each runner's first flee time (`GetFleeStartSeconds`); the stage checks every
+    second from `OnMissionStartedNative`. A runner that fled before this stage started counts from the stage start.
+  - It calls the graph's `RaiseAlarm` (its guard flag); without it, or if that did not fail the stage, it stops the
+    fallback watch and calls `OnMissionFailed` itself.
+  - Log: `BERLIN_ALARM stuck runner <name> still alive 150 s after it fled, at <location>: alarm`.
 - **The alarm itself** is `RT_Alarm_Megaphone`: a `Rus_Bxp_Megaphone` (owner 2, tag `BerlinReichstagAlarm`, folder
   `Mission/ReichstagBase`) at (3300, -15400), 7 m from the forecourt rally point (2600, -15994) where runners go and
   the forecourt trigger (20 m) raises the alarm. It is the same siren megaphone as the First mission's fuel depot.
@@ -1278,7 +1304,7 @@ once, hunt player units they see, and leave over the map edge when the sortie ti
 - **Placed airstrip:** `AEnemyRunwaySortieBase` (`Enemy/AirSortie/`), an enemy placement actor. The actor stands on the
   roll start; `LiftOffPoint`, `ClimbOutPoints` and optional `ExitPoints` are diamonds. `bStartOnBeginPlay` off:
   `UMission_BerlinStayUndetected` calls `StartAllRunwaySorties` at the alarm (`bStartRunwaySortiesOnAlarm`).
-- **Balance:** `UEnemyRunwaySortieData` asset `DA_Berlin_SturmovikSorties` (Maps/GerMissions/Berlin/DataAssets):
+- **Balance:** `UEnemyRunwaySortieData` asset `DA_Berlin_SturmovikSorties` (Blueprints/Missions/GerCampaign/Berlin/DataAssets):
   `FirstSortieDelaySeconds` (after the alarm, all difficulties), per difficulty `AircraftCount`,
   `SecondsBetweenSorties` (from the end of a sortie: last aircraft shot down or off the map) and
   `SortieDurationSeconds` (per aircraft, from its climb-out to the break-off: transit, strafe and hunting; the Berlin
@@ -1355,8 +1381,26 @@ slot has a full path for Character / Light / Medium / Heavy tank).
 
 `Mission_Berlin_Arrival`: after `TryWatchPlayerHQ` on `BP_OnCameraTourFinished` (played or skipped),
 `ScheduleSingleCallback(BunkerIntelDelaySeconds = 30)` -> `ShowCapturableBunkersTakeover`. The stay-quiet line is 16 s,
-so the takeover never cuts it. The callback outlives the stage's completion (the mission scheduler only needs the stage
-object, which `Missions[]` keeps). Graph: `berlin_improvements_graphs.py pre`.
+so the takeover never cuts it. Graph: `berlin_improvements_graphs.py pre`.
+
+**Fix 2026-12-02 (owner did not see the takeover):** with the HQ already deployed when the tour ends, `TryWatchPlayerHQ`
+completes the stage *before* the callback is scheduled. `Missions[]` is emptied once the stages start, and the
+scheduler only holds its owners weakly, so the completed stage could be garbage-collected and its callback dropped
+silently (most likely cause; GC is not logged, and no control run on the old DLL was possible). `AMissionManager` now
+keeps a stage that is no longer active in `M_EndedMissionsWithPendingCallbacks` while it has a one-off callback due (one
+execution left, `UMissionScheduler::GetHasPendingOneOffTaskForObject`), also when it is scheduled after completion;
+`Tick` prunes the list. Check: `Tools/BerlinMap/mission/pie_bunker_intel_music_check.py` (forces GC 2/12/22 s after
+scheduling; 2026-12-02 DebugGame run: takeover opened at +29.7 s, only the ambience bed played).
+
+### 19.3b Music: ambience only outside combat (2026-12-02)
+
+Ger_Berlin's mission manager runs the dynamic battle music with an empty No Combat list. That used to fall back to the
+project default (`PostApoNotDesert`), the post-apocalyptic music the owner heard. Now an empty state on a map's profile
+is silence (the playing track fades out, only the RuinedCity ambience bed stays); only a profile with every state
+empty uses the project defaults. Long No Combat (Main Theme, after `LongNoCombatAfterSeconds` = 180 s of no combat)
+plays one track, then returns to the silent No Combat state and the wait starts again. Combat / Intense Combat keep the
+map's lists. Code: `URTSMusicManager::FadeOutDynamicMusic`, `PlayDynamicMusic(..., bPlayOnce)`,
+`OnDynamicMusicPlayedOnce`; `URTSDynamicMusicSubsystem::ResolveMusicTypesForState`.
 
 ### 19.4 One "Prevent alarm" plate with the patrols (item 4)
 

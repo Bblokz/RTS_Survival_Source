@@ -183,7 +183,16 @@ are filtered by `IsHidden()`, so a unit hidden for another reason (outside the f
 - **Strikes:** a fixed radixite band per tier.
 - **Intel:** a little radixite.
 - **Economy:** pays its radixite back in about 3-4 minutes.
-- **Cooldowns:** Tier I 60-90 s, Tier II 120-180 s, Tier III 180-240 s, Tier IV 300-420 s.
+- **Cooldowns:** Tier I 120-150 s, Tier II 250-280 s, Tier III 280-300 s, Tier IV 360-420 s (user decision
+  2026-12-02, after the building price rise: 60 -> 120, 90 -> 150, 150 -> 250, 180 -> 280, 210 and 240 -> 300; 360
+  and 420 kept). Applied by `Source/Tools/Tuning/set_cooldowns_2026_12.py` to the German templates only (Soviet and
+  test templates keep theirs). The authoring scripts still write the old cooldowns: re-run that script after any of
+  them. The tables below show the cooldowns as they were authored.
+- **Cost rise 2026-12-02** (same reason; `Source/Tools/Tuning/set_costs_2026_12.py`): supply drops x2 (400 -> 800,
+  Radixite Cache 500 -> 1000; crate contents and the x1 / Scavenger x3 collection unchanged), light air raids x1.5
+  (Bf 109 300, Ju 87 450, Me 410 600, Incendiary Ju 87 675, 2x Bf 109 750), super-heavy glider drops x1.5 (E-50 2175
+  ... E-100 2850, Jagdpanther Flamer 1125) and special weapons x1.5 (V2 2700, Radixite V-Weapon 3000, Sonnengewehr
+  1000). The authoring scripts and the tables below still show the old prices: re-run the script after any of them.
 - **Super-heavy drops:** planned as one use per mission (needs a uses-per-mission field; not built yet).
 - **Building requirements:** the building of the ability's unit line (Refinery for economy, Barracks or a vehicle
   factory for drops, HQ for intel).

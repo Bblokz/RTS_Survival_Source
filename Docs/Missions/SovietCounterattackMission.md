@@ -113,6 +113,17 @@ the arrival cinematic is over (finished, skipped, timed out, or never played), `
   that same spot. The player's own aircraft drop abilities and enemy air drops leave the clearance at 0 and are unchanged.
   - Breakthrough Doctrine (any non-Strike faction): 2 x `Tank_TigerH1`, 3 x `Tank_PzII_Luchs`.
   - Strike Division: 2 x `Tank_PantherD`, 2 x `Tank_PzIII_AA`.
+  - (2026-12-02) `BreakthroughVehicleClasses` / `StrikeDivisionVehicleClasses`, index-matched with the subtype lists,
+    pin an exact class per vehicle (a variant such as the Flak Luchs). They reach the aircraft through
+    `FPlayerAirDropPayload::VehicleClassOverrides` and `UGA_AircraftDrop::SetDropPayloadClassOverrides`. Empty = the
+    subtype's class.
+- (2026-12-02) Optional glider tank: `BreakthroughGliderAbility` / `StrikeDivisionGliderAbility` (any
+  `UGA_GliderTankDrop`, default `GA_None` = none). `UPlayerAirDropSubsystem::DeliverPlayerTankByGlider` runs a free copy
+  of the template, so the tank class and Mammut glider are the template's. The skid ends at HQ +
+  `GliderStopOffsetFromHQ`, projected and kept `GliderBuildingClearanceRadius` from buildings. With
+  `bGliderUsesFixedApproach` the glider comes in from `GliderApproachFromYaw` (`UGA_GliderTankDrop::ExecuteFromDirection`),
+  so the 70 m run can be laid over open ground. The glider has no collision and slides through anything on the run.
+  The stop point gets its own reinforcements ping. The Intro asset has no glider.
 - a reinforcements ping on the minimap at the landing point for `MiniMapPingSeconds` (8 s).
 
 Test: `Source/Tools/IntroMission/counterattack/counterattack_presentation_test.py`, env `PRESENT_MODE`:

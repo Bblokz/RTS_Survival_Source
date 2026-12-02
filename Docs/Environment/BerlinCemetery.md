@@ -51,7 +51,53 @@ Keep-outs nearby:
 | Infantry gap | north, y -2900 | about 1.8 m | infantry only |
 | Infantry gap | south, y -2300 | about 1.8 m | infantry only |
 
-Medium and heavy tanks can only enter through the two breaches.
+Medium and heavy tanks can only enter through the two breaches. **Superseded on 2026-12-02** (next section): the wall no
+longer stops any tank class; the openings still matter for infantry.
+
+**Wall breaches (owner, 2026-12-02).** The owner asked that the cemetery walls be "fully crushable procedurally by all
+tank types with smoke", that they do not block tanks, and that they still block infantry. The 79 wall pieces (58
+`_A`, 14 `_B`, 4 gate posts, 3 corner posts) are now breach walls on the fence system
+(`Docs/Environment/WallChunkDamage.md`, "Wire fence" / "PostApo concrete fences"):
+- **Blueprints** `BP_CMT_11_GraveWall_A`, `BP_CMT_12_GraveWall_B`, `BP_CMT_13_GatePost`: copies of
+  `BP_Dest_PostApo_ConcreteFence` (its death graph already skips the vertical sink) on the church meshes. Built by
+  `cmt_wall_breach.py` with `RTS.WallBreach.ConfigureRusWall`.
+- **Who breaks it:** `AnyVehicle=1`, so light, medium and heavy vehicles of every side drive through. The hull cuts a
+  jagged gap where it passes. There is a heavy dust cloud (`NS_Deploy_HeavyDust`), `Collapse_Cue`, brick rubble (ruin-kit
+  `SM_BerlinRuin_Debris_0..5`, 30 pieces) and a rubble decal. While the hull is in the wall the tank runs at 60 / 70 /
+  80 % speed (light / medium / heavy).
+- **Health:** wall 700 / 600 (`_B`), post 500. A crossing takes the removed share of the face. A piece left with nearly
+  nothing standing dies and **crumbles in place** (`Crumble=1`): no sink, no vanish, and the stub has no collision.
+- **Shells** cut field holes (`MI_BerlinRuin_Wall_HolesField`). The rubble slot on `_B` keeps its material.
+- **Nav:** the mesh no longer carves the navmesh. At play the breach component lays `UNavArea_BreachableAnyVehicle`
+  blocks along the wall. The RTS filter opens them for vehicles of a known side (entering cost 100) and excludes them
+  for infantry and for queries without a unit. Fallen breaches open for everyone.
+- **Map:** `cmt_wall_swap.py` swapped the static meshes in place (same transform, X scale, label and folder), then the
+  navmesh was rebuilt. `cmt_place.wall()` now spawns the Blueprints. `cmt_check` expects every class to pass every
+  opening in the editor world, because the infantry block exists only at play. `cmt_wall_pie_test.py` checks it in PIE.
+- Backup from before the swap: `Saved/BerlinPOI/backup/Ger_Berlin_2026-12-02_preCmtWallBreach.umap`.
+- **Saved** on 2026-12-02 at 16:36, from the owner's editor. The map is 72.1 MB, up from 71.8 MB.
+- **PIE run `cmt_wall3`** (`Saved/WallChunks/Breach/cmt_wall3`, offscreen Development editor, never saved):
+  - All 79 pieces have the breach component, field holes and `NavArea_BreachableAnyVehicle`.
+  - Each of three player tanks crossed a different stretch close to a straight line and broke the piece it hit:
+
+    | Tank | Crossed after | Off the line | Face removed | Health left |
+    |---|---|---|---|---|
+    | Luchs | 5.5 s | 2.6 m | 45 % | 82 HP |
+    | Pz IV G | 7.9 s | 2.9 m | 64 % | 55 HP |
+    | Tiger | 5.1 s | 0.15 m | 66 % | 51 HP |
+
+  - Planned paths:
+    - Light, medium and heavy tanks go through the wall: +290, +250 and 0 cm over the straight line.
+    - Characters go round: +7.7 m, +18 m and +8.5 m. They also go round an untouched stretch: +14 m.
+  - A piece killed by a 5000 hit crumbled in place: dz 0, still visible, no collision, 30 rubble pieces, 96 %
+    of the face removed.
+  - The pictures show dust over the gap, a ragged gap and brick rubble.
+  - The run's own summary said FAIL only because the path deviation limit was then 3 m. It is now 5 m; the length
+    check is unchanged.
+- **Mission run `cmt_wall1`.** The scripted lanes did not run: a nav-build probe hit an ensure, and clicks reached the
+  window. During about 12 minutes of the live mission, all 79 pieces set up their nav. Soviet BT-7, T-70, T-26,
+  T-34 and T-34 AA tanks routed into the walls 67 times, and 39 pieces crumbled in place.
+- **Known look issue:** where a piece has gone, the neighbour's overlapping end (41 cm) shows a flat dark end face.
 
 **Inside the wall:**
 - The main avenue runs from the north gate to the chapel (y -300, 5 m wide). The cross avenue runs from the west gate

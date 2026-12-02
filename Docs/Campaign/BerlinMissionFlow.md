@@ -101,8 +101,10 @@ new.
 ### 4.3 The "Stop the runners" plate
 
 > **Changed 2026-11-22** ([BerlinMissionScripting.md](BerlinMissionScripting.md) 4.5): a mission stage cannot complete
-> and re-open. The plate therefore **stays open** with a live count, collapses to "No runners. Stay quiet." at zero and
-> **fails on the alarm**. Where the list below says "completes" or "re-opens", read this instead.
+> and re-open. The stage therefore **stays running** with a live count and **fails on the alarm**.
+> **Changed 2026-12-02 (owner):** at zero runners the plate is **taken off the panel** (no more "No runners. Stay
+> quiet.") and comes back, with the new-objective sound, when the next unit flees. Any later batch that reaches the
+> forecourt still raises the alarm.
 
 - **No plate before the first break.** The player first meets the rule when a unit starts to flee.
 - **When it appears:** the first time any enemy unit enters the Fleeing state (a patrol's last vehicle dies, or a squad
