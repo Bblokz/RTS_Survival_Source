@@ -703,8 +703,14 @@ float UW_Mission::ApplyObjectivePlate_DockedKnob(const FVector2D& BodySize, cons
 void UW_Mission::RequestWidgetStateFromPlate(const EMissionWidgetState NewState)
 {
 	M_WidgetState = NewState;
+	if (not GetIsExpandedState())
+	{
+		FinishDescriptionTypewriter();
+	}
 	ApplyObjectivePlateState();
 	OnChangeWidgetState(NewState, EMissionTextSpeed::TS_None);
+	// A mission that started collapsed types its description the first time the player opens it.
+	TryStartDescriptionTypewriter(M_ShownWidgetState.TextSpeed);
 }
 
 void UW_Mission::OnClickedObjectiveToggle()

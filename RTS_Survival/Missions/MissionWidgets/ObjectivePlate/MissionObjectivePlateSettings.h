@@ -8,6 +8,7 @@
 
 class UFont;
 class UMaterialInterface;
+class USoundBase;
 class UTexture2D;
 
 /**
@@ -135,4 +136,20 @@ public:
 	/** How far a bonus objective is indented under the major ones, in UI units. */
 	UPROPERTY(Config, EditAnywhere, Category="Layout", meta=(ClampMin="0.0"))
 	float BonusIndent = 24.f;
+
+	/**
+	 * The first time a mission's description shows, one of these is picked at random and replayed back to back
+	 * until the typewriter is done. Leave the C++ default unless replacing it here: a TArray in the ini is read
+	 * one element per +line.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Description Typewriter")
+	TArray<TSoftObjectPtr<USoundBase>> DescriptionTypewriterLoopSounds;
+
+	/** Seconds per description letter for missions without a TextSpeed. */
+	UPROPERTY(Config, EditAnywhere, Category="Description Typewriter", meta=(ClampMin="0.002"))
+	float DescriptionLetterInterval = 0.02f;
+
+	/** Long descriptions type faster so they never take longer than this (missions without a TextSpeed). */
+	UPROPERTY(Config, EditAnywhere, Category="Description Typewriter", meta=(ClampMin="0.5"))
+	float DescriptionMaxTypingSeconds = 5.f;
 };

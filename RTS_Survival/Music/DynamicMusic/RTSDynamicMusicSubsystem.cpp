@@ -374,7 +374,8 @@ void URTSDynamicMusicSubsystem::PlayMusicForCurrentState(const bool bEscalating)
 	if (Settings->bLogStateChanges)
 	{
 		UE_LOG(LogTemp, Display, TEXT("Dynamic battle music: %s for state %s %s"),
-		       *UEnum::GetValueAsString(MusicType), *UEnum::GetValueAsString(M_State),
+		       MusicType == ERTSMusicType::None ? TEXT("silence") : *UEnum::GetValueAsString(MusicType),
+		       *UEnum::GetValueAsString(M_State),
 		       bPlays
 			       ? TEXT("plays")
 			       : MusicManager->GetIsScriptedMusicActive()

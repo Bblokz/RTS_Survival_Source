@@ -30,14 +30,18 @@ void UW_Mission::InitMissionWidget(const FMissionWidgetState& WidgetState,
 	M_WidgetState = WidgetType;
 	M_ShownWidgetState = WidgetState;
 	M_RichTitle->SetText(WidgetState.MissionTitle);
-	M_RichDescription->SetText(WidgetState.MissionDescription);
+	SetDescriptionText(WidgetState.MissionDescription);
+	// A new mission types its description again, whenever it first shows.
+	bM_HasTypedDescription = false;
 	M_NextButtonType = WidgetState.NextButtonType;
 
 	// Respect global-hide and pooling state.
 	ApplyVisibilityPolicy();
 
 	ApplyObjectivePlateState();
-	OnChangeWidgetState(WidgetType, WidgetState.TextSpeed);
+	// C++ owns the typewriter; the Blueprint's TextSpeed animations would type and play a second sound.
+	OnChangeWidgetState(WidgetType, EMissionTextSpeed::TS_None);
+	TryStartDescriptionTypewriter(WidgetState.TextSpeed);
 
 	// After the state is set so the manager sorts on this mission's objective type.
 	if (M_MissionWidgetManager.IsValid())
@@ -56,7 +60,7 @@ void UW_Mission::RefreshMissionWidget(const FMissionWidgetState& WidgetState)
 	const bool bObjectiveTypeChanged = M_ShownWidgetState.ObjectiveType != WidgetState.ObjectiveType;
 	M_ShownWidgetState = WidgetState;
 	M_RichTitle->SetText(WidgetState.MissionTitle);
-	M_RichDescription->SetText(WidgetState.MissionDescription);
+	SetDescriptionText(WidgetState.MissionDescription);
 	M_NextButtonType = WidgetState.NextButtonType;
 	ApplyObjectivePlateState();
 	// Free widgets are collapsed and sorted last anyway; only a shown mission needs to move to its new group.
@@ -78,6 +82,7 @@ void UW_Mission::EnsureMissionShowsTitleOnly()
 		return;
 	}
 
+	FinishDescriptionTypewriter();
 	constexpr EMissionWidgetState CollapsedState = EMissionWidgetState::OMS_Minimized;
 	M_WidgetState = CollapsedState;
 	ApplyObjectivePlateState();
@@ -86,6 +91,8 @@ void UW_Mission::EnsureMissionShowsTitleOnly()
 
 void UW_Mission::MarkWidgetAsFree()
 {
+	FinishDescriptionTypewriter();
+	bM_HasTypedDescription = false;
 	M_WidgetState = EMissionWidgetState::OMS_Minimized;
 	OnChangeWidgetState(EMissionWidgetState::OMS_Minimized, EMissionTextSpeed::TS_None);
 	SetVisibility(ESlateVisibility::Collapsed);
@@ -109,6 +116,7 @@ void UW_Mission::OnHideAllGameUI(const bool bHide)
 			return;
 		}
 		bM_WasHiddenByAllGameUI = true;
+		FinishDescriptionTypewriter();
 		ApplyVisibilityPolicy();
 		return;
 	}
@@ -120,6 +128,8 @@ void UW_Mission::OnHideAllGameUI(const bool bHide)
 	}
 	bM_WasHiddenByAllGameUI = false;
 	ApplyVisibilityPolicy();
+	// An objective issued while the UI was hidden (cinematic, camera tour) types now that the player sees it.
+	TryStartDescriptionTypewriter(M_ShownWidgetState.TextSpeed);
 }
 
 

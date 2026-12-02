@@ -8,8 +8,10 @@
 
 #include "W_Mission.generated.h"
 
+class UAudioComponent;
 class UMissionBase;
 class UMissionObjectivePlateSettings;
+class USoundBase;
 class UW_MissionWidgetManager;
 class URichTextBlock;
 class UVerticalBox;
@@ -20,7 +22,8 @@ enum class EMissionWidgetState : uint8;
  * @brief Mission widget instances are pooled and reconfigured by missions through init/refresh calls.
  * With UMissionObjectivePlateSettings::bUseObjectivePlates the widget replaces W_BP_Mission's designer layout
  * at initialisation with a C++ built objective plate (major / bonus); the Blueprint graph keeps driving the
- * title, description, typewriter and sounds. See Source/Docs/UI/MissionObjectivePlates.md.
+ * title and buttons. The description typewriter and its looping sound run in C++ the first time a mission's
+ * description shows. See Source/Docs/UI/MissionObjectivePlates.md.
  */
 UCLASS()
 class RTS_SURVIVAL_API UW_Mission : public UUserWidget, public IRTSUIElement 
@@ -76,6 +79,7 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeDestruct() override;
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCallable, Category = "Objective")
 	void OnChangeWidgetState(const EMissionWidgetState NewState, EMissionTextSpeed NewTextSpeed);
@@ -194,4 +198,45 @@ private:
 
 	UFUNCTION()
 	void OnClickedObjectiveConfirm();
+
+	// ---- Description typewriter (W_MissionDescriptionTypewriter.cpp) ----
+
+	// The description already typed (or was skipped) for the mission this widget shows; later expands show it whole.
+	UPROPERTY()
+	bool bM_HasTypedDescription = false;
+
+	UPROPERTY()
+	bool bM_IsTypingDescription = false;
+
+	// Picked at random when the typing starts and replayed back to back until it ends.
+	UPROPERTY()
+	TObjectPtr<USoundBase> M_TypewriterLoopSound = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> M_TypewriterSoundComponent = nullptr;
+
+	/** Sets the description, wrapped so Proto types every untagged run; rich text tags stay as written. */
+	void SetDescriptionText(const FText& Description);
+
+	/**
+	 * @brief Types the description letter by letter with a looping typewriter sound, once per mission.
+	 * Call after the widget state and plate are applied, so the text is visible and wrapped.
+	 * @param TextSpeed The mission's text speed: a fixed total duration, or TS_None for the settings' letter pace.
+	 */
+	void TryStartDescriptionTypewriter(const EMissionTextSpeed TextSpeed);
+
+	/** Shows the rest of the description at once and stops the sound; the description counts as typed. */
+	void FinishDescriptionTypewriter();
+
+	USoundBase* PickTypewriterLoopSound() const;
+	void PlayTypewriterLoopSound();
+	void StopTypewriterSound();
+
+	UFUNCTION()
+	void HandleDescriptionPrintFinished(bool bStoppedEarly);
+
+	UFUNCTION()
+	void HandleTypewriterSoundFinished();
+
+	static float GetDescriptionLetterInterval(const FText& Description, const EMissionTextSpeed TextSpeed);
 };
