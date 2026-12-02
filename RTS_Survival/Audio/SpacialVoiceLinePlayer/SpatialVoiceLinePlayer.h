@@ -54,6 +54,18 @@ public:
 		ERTSVoiceLine VoiceLineType,
 		const FVector& Location);
 
+	/**
+	 * @brief Call when the owning unit goes from not fighting to fighting: the crew calls the contact with a
+	 * stressed attack line, so units that just run into the enemy are heard.
+	 * @param Location World-space point to emit the sound.
+	 * @note Skipped when the unit was in combat a short while ago (still the same fight) or when it spoke a fire
+	 * or contact line recently; see CombatEntry* in DeveloperSettings::GamePlay::Audio.
+	 * @note Respects the per-type player cooldown, so of several units that enter combat at once only one speaks.
+	 * The unit's own spatial cooldown only starts when the line actually plays, so a unit that loses that race
+	 * keeps its fire lines.
+	 */
+	void OnOwnerEnteredCombat(const FVector& Location);
+
 	/** @brief The regular way of playing a voice line to the player should only be called when selected. */
 	void PlayVoiceLineOverRadio(
 		ERTSVoiceLine VoiceLineType,
@@ -93,7 +105,16 @@ private:
 	/** True while waiting out the “spam” cooldown interval. */
 	bool bIsOnSpatialCooldown = false;
 	
-	void HandleNewSpatialAudio(UAudioComponent* SpatialAudio);
+	void HandleNewSpatialAudio(UAudioComponent* SpatialAudio, ERTSVoiceLine VoiceLineType);
+
+	/** Starts the per-unit "spam" cooldown with a random flux. */
+	void StartSpatialCooldown();
+
+	// World time at which this unit last actually played a fire line or a combat entry line.
+	float M_LastCombatVoiceLineTime = -1.e9f;
+
+	// World time at which the owner was last reported entering combat (OnOwnerEnteredCombat).
+	float M_LastEnteredCombatTime = -1.e9f;
 
 	/** Reference to the player’s controller for routing the play call. */
 	TWeakObjectPtr<ACPPController> M_PlayerController;

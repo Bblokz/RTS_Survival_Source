@@ -75,6 +75,7 @@ The game starts a single-shot weapon's reload at its next fire attempt, after th
 
 The Blender side is in `D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/GerDefenses/Scripts` (Blender **4.0**):
 - `puppchen_pit_build.py` and `panzerschreck_pit_build.py` build the rigged gun and its animations, both crews' animations (hand reach misses printed), the pit and `<pit>_pit_info.json` into `Exports/PuppchenPit` and `Exports/PanzerschreckPit`. Add `-- preview` for drill renders.
+- `-- pit` rebuilds and exports only the pit mesh (`SM_Ger<Pit>Pit`, with its skirt), without the gun, the crew bake or the .blend.
 - `ger_small_pit_common.py` holds what they share: the German atlas patches, rockets, crates, rig, grips, crew bake, bags (from `gerpit_build.py`, whose `main()` is now guarded so it can be imported) and preview.
 - `ger_small_pit_icons.py` renders the option pictures into `Exports/Icons`.
 
@@ -91,6 +92,16 @@ The training options and the HQ layout slots are C++:
 - `MakeDefaultHeadquartersLayout`: the Püppchen in the Field Defenses tab's first row, the Panzerschreck in its second.
 
 The import deletes and reimports the animation sequences. After reimporting them, run `build_gersmallpit_animbp.py <Pit> base,montages` and then `build_gersmallpit_turret.py <Pit> --crew-only`.
+
+### Skirt
+
+Pits are placed flat at the ground height under the cursor, so on uneven ground one side can stand up to 50 cm above the landscape. Each pit mesh carries a skirt below its pivot down to Z = -60 (bags end between -52 and -58; `Skirt` in `ger_small_pit_common.py`, `build_skirt()` in each pit script):
+- three buried courses of stretcher-laid bags under the ring's outer face (the lightest bag variant, 2.5 cm batter per course; inner and covered faces culled), with a plain band of bag cloth behind them that closes the cracks between the pillows;
+- Püppchen: the entrance stays open where the deck tongue runs out; boards close the sides and end of the tongue from its top (3.5 cm, the only skirt faces above Z = 0) down;
+- Panzerschreck: no floor runs out of the entrance, so the buried courses close the ring under it, and the cloth band also faces in (the foxhole has no floor);
+- plinths under the ammo boxes outside the ring: boards on the Püppchen, plain ammo-box material on the Panzerschreck (its mesh has no `GerPit_Atlas` faces, and Unreal keeps only the slots with faces, so an atlas face would add a slot and shift the material indices).
+
+The skirt has its own random seed and is joined after the pit is built, so the pit above Z = 0 is vertex for vertex as before. It adds about 13 % triangles (Püppchen 16912 → 19164, Panzerschreck 14416 → 16368). The pits use complex collision, so the skirt is part of it.
 
 ## Testing
 

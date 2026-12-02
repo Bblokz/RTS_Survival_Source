@@ -689,6 +689,11 @@ void ABuildingExpansion::DestroyAndSpawnActors(const FDestroySpawnActorsParamete
 
 void ABuildingExpansion::SetTurretsToAutoEngage()
 {
+	if (not GetCanMountedWeaponsEngage())
+	{
+		// Construction (or unpacking) finishing calls this again once the expansion stands.
+		return;
+	}
 	for (auto EachTurret : M_TTurrets)
 	{
 		if (EachTurret.IsValid())
@@ -803,6 +808,12 @@ FRotator ABuildingExpansion::GetOwnerRotation() const
 
 void ABuildingExpansion::ExecuteAttackCommand(AActor* TargetActor)
 {
+	if (not GetCanMountedWeaponsEngage())
+	{
+		// An unfinished expansion has nothing to attack with; do not leave the order hanging until it is built.
+		DoneExecutingCommand(EAbilityID::IdAttack);
+		return;
+	}
 	M_TargetActor = TargetActor;
 	for (const auto EachTurret : M_TTurrets)
 	{
@@ -815,7 +826,7 @@ void ABuildingExpansion::ExecuteAttackCommand(AActor* TargetActor)
 
 void ABuildingExpansion::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
-	if (GroundLocation.IsNearlyZero())
+	if (GroundLocation.IsNearlyZero() || not GetCanMountedWeaponsEngage())
 	{
 		DoneExecutingCommand(EAbilityID::IdAttackGround);
 		return;
@@ -1524,9 +1535,37 @@ bool ABuildingExpansion::GetIsStanding() const
 	}
 }
 
+bool ABuildingExpansion::GetCanMountedWeaponsEngage() const
+{
+	switch (M_StatusBuildingExpansion)
+	{
+	case EBuildingExpansionStatus::BXS_LookingForPlacement:
+	case EBuildingExpansionStatus::BXS_BeingBuild:
+	case EBuildingExpansionStatus::BXS_BeingPackedUp:
+	case EBuildingExpansionStatus::BXS_PackedUp:
+	case EBuildingExpansionStatus::BXS_LookingForUnpackingLocation:
+	case EBuildingExpansionStatus::BXS_BeingUnpacked:
+		return false;
+	default:
+		// Built, or never constructed through an owner: expansions placed in a level, dropped or spawned finished
+		// keep their initial status and fight right away.
+		return true;
+	}
+}
+
+void ABuildingExpansion::DisableWeaponsIfUnfinished()
+{
+	if (GetCanMountedWeaponsEngage())
+	{
+		return;
+	}
+	DisableAllWeapons();
+}
+
 void ABuildingExpansion::SetStatusAndPropagateToOwner(const EBuildingExpansionStatus NewStatus)
 {
 	M_StatusBuildingExpansion = NewStatus;
+	DisableWeaponsIfUnfinished();
 	// Propagate status change to the owner and to the UI if needed.
 	if (M_Owner)
 	{
@@ -1539,6 +1578,7 @@ void ABuildingExpansion::OnNewConstructionLocationPropagateStatus(const EBuildin
                                                                   const FName& NewSocketName)
 {
 	M_StatusBuildingExpansion = NewStatus;
+	DisableWeaponsIfUnfinished();
 	// Propagate status change to the owner and to the UI if needed.
 	if (M_Owner)
 	{

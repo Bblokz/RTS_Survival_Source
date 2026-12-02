@@ -188,7 +188,9 @@ enum class ERTSVoiceLineUnitType : uint8
 	RusElite,
 	PAK,
 	FLAK,
-	Harvester
+	Harvester,
+	// Howitzer pits (LeFH 18, sFH 18, captured B-4): the Flak gun crew voice with its own select and move lines.
+	Howitzer
 };
 
 USTRUCT(BlueprintType)

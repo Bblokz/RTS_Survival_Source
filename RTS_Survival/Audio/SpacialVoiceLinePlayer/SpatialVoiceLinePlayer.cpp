@@ -101,20 +101,7 @@ void USpatialVoiceLinePlayer::PlaySpatialVoiceLine(
 	Debug_SpatialAllowed(VoiceLineType, Location);
 
 	// 1) Start spam cooldown immediately
-	float FluxPct = 0.f;
-	const float Base = GetBaseIntervalBetweenSpatialVoiceLines(FluxPct);
-	const float RandPct = FMath::FRandRange(-FluxPct, FluxPct);
-	const float Multi = 1.f + RandPct * 0.01f;
-	const float CooldownTime = Base * Multi;
-
-	bIsOnSpatialCooldown = true;
-	GetWorld()->GetTimerManager().SetTimer(
-		TimerHandle_SpatialCooldown,
-		this,
-		&USpatialVoiceLinePlayer::ResetSpatialCooldown,
-		CooldownTime,
-		false
-	);
+	StartSpatialCooldown();
 
 	UAudioComponent* SpatialAudio = ExecuteSpatialVoiceLine(
 		VoiceLineType,
@@ -122,7 +109,82 @@ void USpatialVoiceLinePlayer::PlaySpatialVoiceLine(
 		bIgnorePlayerCooldown
 	);
 
-	HandleNewSpatialAudio(SpatialAudio);
+	HandleNewSpatialAudio(SpatialAudio, VoiceLineType);
+}
+
+void USpatialVoiceLinePlayer::OnOwnerEnteredCombat(const FVector& Location)
+{
+	// Check first: enemy units have no controller and must not report errors here.
+	if (not bIsEnabledForSpatialAudio)
+	{
+		return;
+	}
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	const float Now = World->GetTimeSeconds();
+
+	// The in-combat flag drops every few seconds during a fight; only a unit that was quiet for a while is
+	// running into the enemy.
+	const bool bIsNewEngagement = Now - M_LastEnteredCombatTime >= CombatEntryMinTimeSincePreviousCombat;
+	M_LastEnteredCombatTime = Now;
+	if (not bIsNewEngagement)
+	{
+		return;
+	}
+	if (Now - M_LastCombatVoiceLineTime < CombatEntryRecentFireVoiceLineWindow)
+	{
+		// Already heard firing; no need to call the contact.
+		return;
+	}
+	if (bIsOnSpatialCooldown || not EnsureControllerIsValid())
+	{
+		return;
+	}
+
+	constexpr ERTSVoiceLine ContactLine = ERTSVoiceLine::AttackStressed;
+	if (not ShouldPlaySpatialVoiceLine(ContactLine))
+	{
+		Debug_SpatialNotAllowed(ContactLine, Location);
+		return;
+	}
+	Debug_SpatialAllowed(ContactLine, Location);
+
+	// Keep the player cooldown so a column that enters combat together gets one voice.
+	constexpr bool bIgnorePlayerCooldown = false;
+	UAudioComponent* SpatialAudio = ExecuteSpatialVoiceLine(ContactLine, Location, bIgnorePlayerCooldown);
+	if (not SpatialAudio)
+	{
+		// Another unit called the contact; this unit stays free to speak its own fire lines.
+		return;
+	}
+	StartSpatialCooldown();
+	HandleNewSpatialAudio(SpatialAudio, ContactLine);
+}
+
+void USpatialVoiceLinePlayer::StartSpatialCooldown()
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	float FluxPct = 0.f;
+	const float Base = GetBaseIntervalBetweenSpatialVoiceLines(FluxPct);
+	const float RandPct = FMath::FRandRange(-FluxPct, FluxPct);
+	const float Multi = 1.f + RandPct * 0.01f;
+	const float CooldownTime = Base * Multi;
+
+	bIsOnSpatialCooldown = true;
+	World->GetTimerManager().SetTimer(
+		TimerHandle_SpatialCooldown,
+		this,
+		&USpatialVoiceLinePlayer::ResetSpatialCooldown,
+		CooldownTime,
+		false
+	);
 }
 
 void USpatialVoiceLinePlayer::ForcePlaySpatialVoiceLine(
@@ -144,11 +206,11 @@ void USpatialVoiceLinePlayer::ForcePlaySpatialVoiceLine(
 		bIgnorePlayerCooldown
 	);
 
-	HandleNewSpatialAudio(SpatialAudio);
+	HandleNewSpatialAudio(SpatialAudio, VoiceLineType);
 }
 
 
-void USpatialVoiceLinePlayer::HandleNewSpatialAudio(UAudioComponent* SpatialAudio)
+void USpatialVoiceLinePlayer::HandleNewSpatialAudio(UAudioComponent* SpatialAudio, const ERTSVoiceLine VoiceLineType)
 {
 	// Only save the weak reference to the spatial audio if it could actually be played.
 	if (!SpatialAudio)
@@ -157,6 +219,13 @@ void USpatialVoiceLinePlayer::HandleNewSpatialAudio(UAudioComponent* SpatialAudi
 	}
 
 	M_LastSpacialAudio = SpatialAudio;
+	if (VoiceLineType == ERTSVoiceLine::Fire || VoiceLineType == ERTSVoiceLine::AttackStressed)
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			M_LastCombatVoiceLineTime = World->GetTimeSeconds();
+		}
+	}
 
 	// Apply per-unit overrides (attenuation / concurrency) on the pooled component.
 	OverrideAttenuation(SpatialAudio);
