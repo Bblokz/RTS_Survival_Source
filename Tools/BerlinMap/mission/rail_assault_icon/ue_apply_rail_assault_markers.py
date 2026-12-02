@@ -22,7 +22,7 @@ SRC = 'D:/UE5Projects/RTS_Survival/Source/Tools/BerlinMap/mission/rail_assault_i
 TEX_DIR = '/Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons'
 TEX_NAME = 'T_MinimapIcon_Train'
 ICONS = '/Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/DA_MinimapIcon'
-DATA = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ResponseForce'
+DATA = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ResponseForce'
 ICON_SIZE = 32.0
 
 TEXTS = {

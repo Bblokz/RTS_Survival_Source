@@ -17,7 +17,7 @@ DRY_RUN = os.environ.get("STURMOVIK_DRY_RUN") == "1"
 UMAP = "D:/UE5Projects/RTS_Survival/Content/RTS_Survival/Maps/GerMissions/Ger_Berlin.umap"
 BACKUP_DIR = "D:/UE5Projects/RTS_Survival/Saved/BerlinSturmovik/backup"
 
-DA_DIR = "/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets"
+DA_DIR = "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets"
 DA_NAME = "DA_Berlin_SturmovikSorties"
 LABEL = "BLV_SturmovikSorties"
 FOLDER = "Berlin/POI_Boulevard"

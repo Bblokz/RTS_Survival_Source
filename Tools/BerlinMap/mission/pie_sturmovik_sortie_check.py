@@ -12,7 +12,7 @@ import time
 import unreal
 
 OUT_DIR = "D:/UE5Projects/RTS_Survival/Saved/BerlinSturmovik"
-DA_PATH = "/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_SturmovikSorties"
+DA_PATH = "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_SturmovikSorties"
 RUN_SECONDS = 170.0
 # STURMPROBE_MODE=airspawn: A/B control without the runway: one Il-2 spawned in the air 300 m south of the player HQ
 # gets the same strafe order the sortie gives (75 s), as the stock strafe ability does.

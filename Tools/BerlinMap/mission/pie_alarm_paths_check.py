@@ -178,7 +178,7 @@ class AlarmPathsCheck:
         stay = self.stage('Mission_Berlin_StayUndetected')
         enum_type = type(stay.call_method('GetGameDifficulty').get_editor_property('difficulty_level'))
         difficulty = getattr(enum_type, name)
-        data = unreal.load_asset('/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ReichstagWaves')
+        data = unreal.load_asset('/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ReichstagWaves')
         data.set_editor_property('first_wave_delay_seconds', 1.0)
         data.set_editor_property('wave_interval_seconds', 900.0)
         for spawner in unreal.GameplayStatics.get_all_actors_of_class(self.world(), unreal.EnemyWaveSpawner):

@@ -8,7 +8,7 @@ import sys
 from uecp_client import action
 
 BASE = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/'
-DATA = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ReichstagTraining'
+DATA = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ReichstagTraining'
 MANAGER = {'op': 'call', 'func': 'Self.GetMissionManagerChecked'}
 SUBSYSTEM = {'op': 'call', 'func': 'BerlinReichstagTrainingSubsystem.GetBerlinReichstagTrainingSubsystem',
              'args': {'WorldContextObject': MANAGER}, 'as': 'TrainingSubsystem'}
