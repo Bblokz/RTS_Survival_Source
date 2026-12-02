@@ -141,11 +141,23 @@ TArray<AActor*> UEnemyFallbackSubsystem::GetFleeingUnits() const
 	return AliveFleeingUnits;
 }
 
+double UEnemyFallbackSubsystem::GetFleeStartSeconds(const AActor* Actor) const
+{
+	const AActor* FallbackUnit = ResolveFallbackUnit(Actor);
+	if (not IsValid(FallbackUnit))
+	{
+		return -1.0;
+	}
+	const double* StartSeconds = M_FleeStartSeconds.Find(TWeakObjectPtr<AActor>(const_cast<AActor*>(FallbackUnit)));
+	return StartSeconds != nullptr ? *StartSeconds : -1.0;
+}
+
 void UEnemyFallbackSubsystem::Deinitialize()
 {
 	StopFallbackWatch();
 	M_SquadTracks.Empty();
 	M_FleeingUnits.Empty();
+	M_FleeStartSeconds.Empty();
 	M_EscortedGroups.Empty();
 	Super::Deinitialize();
 }
@@ -271,6 +283,12 @@ bool UEnemyFallbackSubsystem::SendUnitToRallyPoint(AActor* UnitActor)
 		return false;
 	}
 	M_FleeingUnits.Add(UnitActor);
+	const UWorld* World = GetWorld();
+	if (IsValid(World) && not M_FleeStartSeconds.Contains(UnitActor))
+	{
+		// Keep the first start: a re-sent runner must not restart its clock.
+		M_FleeStartSeconds.Add(UnitActor, World->GetTimeSeconds());
+	}
 	++M_TotalFledCount;
 	return true;
 }
@@ -310,6 +328,13 @@ void UEnemyFallbackSubsystem::PruneTracks()
 		if (not M_FleeingUnits[Index].IsValid())
 		{
 			M_FleeingUnits.RemoveAtSwap(Index);
+		}
+	}
+	for (auto It = M_FleeStartSeconds.CreateIterator(); It; ++It)
+	{
+		if (not It.Key().IsValid())
+		{
+			It.RemoveCurrent();
 		}
 	}
 }

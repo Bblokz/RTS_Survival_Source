@@ -1120,6 +1120,31 @@ namespace DeveloperSettings
 				3000 * GameRangeMlt * DirectFireRangeMlt, 5);
 		}
 
+		// Ground weapons aim ahead of a moving aircraft (FWeaponTargetingData::GetAircraftLeadAimLocation).
+		// Only aircraft targets pay for it; RTS.AntiAir.LeadAim 0 turns it off for A/B tests.
+		namespace AntiAirLeadAim
+		{
+			// Turrets refresh their aim every 0.3 s and fire along that direction until the next refresh; aiming
+			// half an interval further ahead centres the error of the shots in between on the aircraft.
+			inline constexpr float AimRefreshCompensationSeconds = 0.15f;
+			// Caps the lead so an aircraft far away or turning hard does not drag the aim far off its path.
+			inline constexpr float MaxLeadSeconds = 1.5f;
+			// Share of the full lead a gunner aims ahead, from a weapon of accuracy 0 to one of accuracy 100. Below
+			// 1 so anti-air keeps missing some shots: a perfect lead would multiply its damage.
+			inline constexpr float MinLeadFraction = 0.7f;
+			inline constexpr float MaxLeadFraction = 0.95f;
+			// Aircraft velocity is measured from positions sampled at the aim refreshes; closer samples are skipped.
+			inline constexpr float MinVelocitySampleSeconds = 0.05f;
+			// A sample older than this says little about how the aircraft flies now; the estimate restarts from the
+			// aircraft's movement velocity instead.
+			inline constexpr float MaxVelocitySampleAgeSeconds = 1.f;
+			// Weight of the newest measured velocity against the previous estimate (1 = no smoothing).
+			inline constexpr float NewVelocitySampleWeight = 0.6f;
+			// Passes of time of flight -> predicted point -> time of flight; two are within centimetres at these
+			// shell and aircraft speeds.
+			inline constexpr int32 InterceptPasses = 2;
+		}
+
 		namespace VisionRadii
 		{
 			namespace BuildingVision
@@ -1359,6 +1384,15 @@ namespace DeveloperSettings
 			}
 			// Bonus multiplier for mortar AOE ranges compared to standard shrapnel range.
 			inline constexpr float MortarAOEMlt = 3.f;
+			// Indirect-fire artillery (howitzers, gun-howitzers, siege mortars): splash radius over the calibre rule.
+			// Applied once after all initializers, see ACPPGameState::ApplyArtilleryAoeBonus.
+			inline constexpr float ArtilleryShrapnelRangeMlt = 1.5f;
+			// Artillery splash damage on infantry only; vehicles and buildings take the normal splash.
+			inline constexpr float ArtilleryShrapnelVsInfantryMlt = 1.5f;
+			// KwK 37 L/24 (Pz IV F1, Sd.Kfz. 250 howitzer, Stummel): the short 75mm is the anti-infantry support gun.
+			inline constexpr float KwK37ShrapnelRangeMlt = 2.f;
+			inline constexpr float KwK37ShrapnelDamageMlt = 2.5f;
+			inline constexpr float KwK37ShrapnelVsInfantryMlt = 1.5f;
 			// How much a projectile's penetration can differ from the base value in percentages
 			inline constexpr float ArmorPenFluxPercentage = 10.f;
 
@@ -1890,7 +1924,18 @@ namespace DeveloperSettings
 				{ERTSVoiceLine::ShotConnected, 1.5f},
 				{ERTSVoiceLine::IdleTalk, 8.0f},
 				{ERTSVoiceLine::InCombatTalk, 6.f},
+				// Vehicles that run into the enemy together: one of them calls the contact, not the whole column.
+				{ERTSVoiceLine::AttackStressed, 4.f},
 			};
+
+			// A player vehicle that enters combat calls a stressed attack line, when it has not spoken a fire or
+			// contact line within this many seconds (see USpatialVoiceLinePlayer::OnOwnerEnteredCombat).
+			// Longer than the unit's own spatial cooldown (BaseIntervalBetweenSpatialVoiceLines) so it adds lines.
+			inline constexpr float CombatEntryRecentFireVoiceLineWindow = 30.f;
+			// Entering combat only counts as running into the enemy when the unit was last reported entering combat
+			// at least this long ago. The in-combat flag drops every few seconds during one fight (URTSComponent),
+			// so without this the line would repeat in the middle of a fight.
+			inline constexpr float CombatEntryMinTimeSincePreviousCombat = 15.f;
 			/**
 			 * @brief Chance (0–1) that a given spatial voice line will actually fire.
 			 * Used by USpatialVoiceLinePlayer::ShouldPlaySpatialVoiceLine().
@@ -1902,6 +1947,8 @@ namespace DeveloperSettings
 				{ERTSVoiceLine::ShotConnected, 0.70f},
 				{ERTSVoiceLine::UnitDies, 1.00f},
 				{ERTSVoiceLine::EnemyDestroyed, 1.f},
+				// Played when a vehicle enters combat (USpatialVoiceLinePlayer::OnOwnerEnteredCombat).
+				{ERTSVoiceLine::AttackStressed, 1.f},
 			};
 
 			namespace SquadUnits

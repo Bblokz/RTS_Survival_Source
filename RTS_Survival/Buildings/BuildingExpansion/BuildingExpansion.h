@@ -354,6 +354,8 @@ protected:
 	virtual void OnProjectileHit(const bool bBounced) override;
 	virtual int32 GetOwningPlayer() override final;
 	virtual FRotator GetOwnerRotation() const override final;
+	/** @return False while placed, built, packed or unpacked: weapons only work on a finished (or level-placed) expansion. */
+	virtual bool GetCanMountedWeaponsEngage() const override final;
 
 	// ICommand functions
 	virtual void ExecuteAttackCommand(AActor* TargetActor) override final;
@@ -622,6 +624,9 @@ private:
 	void OnBxpStandAlone();
 
 	void SetAllTurretsDisabled();
+
+	// Blueprints arm their turrets in BeginPlay, before construction starts; entering an unfinished status disarms them.
+	void DisableWeaponsIfUnfinished();
 
 	void SetMeshToBuildingMesh();
 	void SetMeshToConstructionMesh();

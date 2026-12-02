@@ -1417,6 +1417,9 @@ void ACPPGameState::InitAllGameWeaponData()
 	// Batch 4 (Wespe, Pz III M, Hetzer, JagdPanther) clones entries above (VariantBatchFourWeaponData.cpp).
 	VariantBatchFourWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 
+	// Artillery splash bonus, after every initializer and clone so it applies exactly once per weapon.
+	ApplyArtilleryAoeBonus();
+
 	// Global projectile speed scale, after every initializer and clone so it applies exactly once per weapon.
 	for (TPair<EWeaponName, FWeaponData>& WeaponEntry : M_TPlayerWeaponDataHashMap)
 	{
@@ -1426,6 +1429,43 @@ void ACPPGameState::InitAllGameWeaponData()
 
 	// Set the enemy weapons to the same base data.
 	M_TEnemyWeaponDataHashMap = M_TPlayerWeaponDataHashMap;
+}
+
+void ACPPGameState::ApplyArtilleryAoeBonus()
+{
+	using DeveloperSettings::GameBalance::Weapons::ArtilleryShrapnelRangeMlt;
+	using DeveloperSettings::GameBalance::Weapons::ArtilleryShrapnelVsInfantryMlt;
+	// Indirect-fire howitzers, gun-howitzers and siege guns; mortars and rocket artillery keep MortarAOEMlt instead.
+	static const EWeaponName ArtilleryWeapons[] = {
+		EWeaponName::LeFH_18_105MM,
+		EWeaponName::LeFH_18_105MM_TW,
+		EWeaponName::LeFH_Radixite_200MM,
+		EWeaponName::sIG_33_150MM,
+		EWeaponName::sFH18_150MM_TW,
+		EWeaponName::sFH18_150MM_Bollwerk,
+		EWeaponName::Stu_H_43_L_12_150MM,
+		EWeaponName::Morser_18_210MM_TW,
+		EWeaponName::M1938_122MM,
+		EWeaponName::L_14_122MM_Arc,
+		EWeaponName::T44_155MM_Howitzer,
+		EWeaponName::ML20_152MM_TW,
+		EWeaponName::ML20_152MM_Pit,
+		EWeaponName::B4_203MM_TW,
+		EWeaponName::B4_203MM_Pit,
+	};
+	for (const EWeaponName WeaponName : ArtilleryWeapons)
+	{
+		FWeaponData* const ArtilleryData = M_TPlayerWeaponDataHashMap.Find(WeaponName);
+		if (not ArtilleryData)
+		{
+			RTSFunctionLibrary::ReportError(
+				"ApplyArtilleryAoeBonus: artillery weapon missing from the weapon map: "
+				+ Global_GetWeaponDisplayName(WeaponName));
+			continue;
+		}
+		ArtilleryData->ShrapnelRange *= ArtilleryShrapnelRangeMlt;
+		ArtilleryData->ShrapnelVsInfantryMlt = ArtilleryShrapnelVsInfantryMlt;
+	}
 }
 
 void ACPPGameState::InitAllGameLaserWeapons()
@@ -4390,12 +4430,17 @@ void ACPPGameState::InitAllGameMediumWeapons()
 	WeaponData.BaseCooldown = 1;
 	WeaponData.CooldownFlux = CooldownFluxPercentage;
 	WeaponData.Accuracy = 76;
-	WeaponData.ShrapnelRange = WeaponData.WeaponCalibre * ShrapnelRangePerMM;
-	WeaponData.ShrapnelDamage = WeaponData.TNTExplosiveGrams * ShrapnelDamagePerTNTGram;
+	WeaponData.ShrapnelRange = WeaponData.WeaponCalibre * ShrapnelRangePerMM
+		* DeveloperSettings::GameBalance::Weapons::KwK37ShrapnelRangeMlt;
+	WeaponData.ShrapnelDamage = WeaponData.TNTExplosiveGrams * ShrapnelDamagePerTNTGram
+		* DeveloperSettings::GameBalance::Weapons::KwK37ShrapnelDamageMlt;
+	WeaponData.ShrapnelVsInfantryMlt = DeveloperSettings::GameBalance::Weapons::KwK37ShrapnelVsInfantryMlt;
 	WeaponData.ShrapnelParticles = WeaponData.WeaponCalibre * ShrapnelAmountPerMM;
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK37_75MM, WeaponData);
+	// Reset so the weapons that reuse WeaponData below do not inherit the KwK 37's infantry splash bonus.
+	WeaponData.ShrapnelVsInfantryMlt = 1.f;
 
 	// Sd.Kfz. 250 Howitzer: the KwK 37's short 75mm firing HE only; slower to load and weak against armour.
 	{
@@ -4425,8 +4470,12 @@ void ACPPGameState::InitAllGameMediumWeapons()
 		HowitzerData.BaseCooldown = 1;
 		HowitzerData.CooldownFlux = CooldownFluxPercentage;
 		HowitzerData.Accuracy = 72;
-		HowitzerData.ShrapnelRange = HowitzerData.WeaponCalibre * ShrapnelRangePerMM;
-		HowitzerData.ShrapnelDamage = HowitzerData.TNTExplosiveGrams * ShrapnelDamagePerTNTGram;
+		// Same gun as the Pz IV F1: same anti-infantry splash.
+		HowitzerData.ShrapnelRange = HowitzerData.WeaponCalibre * ShrapnelRangePerMM
+			* DeveloperSettings::GameBalance::Weapons::KwK37ShrapnelRangeMlt;
+		HowitzerData.ShrapnelDamage = HowitzerData.TNTExplosiveGrams * ShrapnelDamagePerTNTGram
+			* DeveloperSettings::GameBalance::Weapons::KwK37ShrapnelDamageMlt;
+		HowitzerData.ShrapnelVsInfantryMlt = DeveloperSettings::GameBalance::Weapons::KwK37ShrapnelVsInfantryMlt;
 		HowitzerData.ShrapnelParticles = HowitzerData.WeaponCalibre * ShrapnelAmountPerMM;
 		HowitzerData.ShrapnelPen = HowitzerData.WeaponCalibre * ShrapnelPenPerMM;
 		HowitzerData.ProjectileMovementSpeed = BaseProjectileSpeed * HowitzerProjectileSpeedMlt;

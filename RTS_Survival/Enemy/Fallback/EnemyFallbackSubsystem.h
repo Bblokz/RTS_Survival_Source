@@ -129,6 +129,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy|Fallback")
 	TArray<AActor*> GetFleeingUnits() const;
 
+	/** @return World seconds at which the unit started to flee; negative when it is not a known runner. */
+	double GetFleeStartSeconds(const AActor* Actor) const;
+
 	UFUNCTION(BlueprintPure, Category = "Enemy|Fallback")
 	FVector GetRallyLocation() const { return M_Settings.RallyLocation; }
 
@@ -145,6 +148,9 @@ private:
 
 	// Units sent to the rally point (squad controllers and vehicles).
 	TArray<TWeakObjectPtr<AActor>> M_FleeingUnits;
+
+	// World seconds each fleeing unit was sent off (Berlin: the stuck-runner alarm counts from here).
+	TMap<TWeakObjectPtr<AActor>, double> M_FleeStartSeconds;
 
 	// Groups whose infantry runs when their vehicles are gone; dropped once that happened or the group is wiped out.
 	UPROPERTY()
