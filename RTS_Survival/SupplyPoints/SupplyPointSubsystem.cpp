@@ -283,17 +283,8 @@ USupplyTruckComponent* USupplyPointSubsystem::SpawnSupplyTruck(const uint8 Ownin
 
 void USupplyPointSubsystem::BindSupplyTruck(USupplyTruckComponent* SupplyTruck)
 {
-	SupplyTruck->OnSupplyTruckLoaded.AddUObject(this, &USupplyPointSubsystem::OnSupplyTruckLoaded);
+	// Only the outbound trip is announced: a line on every loaded truck as well made too many announcer lines.
 	SupplyTruck->OnSupplyTruckRunEnded.AddUObject(this, &USupplyPointSubsystem::OnSupplyTruckRunEnded);
-}
-
-void USupplyPointSubsystem::OnSupplyTruckLoaded(USupplyTruckComponent* SupplyTruck)
-{
-	if (not IsValid(SupplyTruck))
-	{
-		return;
-	}
-	PlaySupplyAnnouncement(ESupplyAnnouncement::SupplyTruckReturning, SupplyTruck->GetTruckOwningPlayer());
 }
 
 void USupplyPointSubsystem::OnSupplyTruckRunEnded(USupplyTruckComponent* SupplyTruck, const bool bDelivered)

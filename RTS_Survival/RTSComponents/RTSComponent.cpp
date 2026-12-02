@@ -73,6 +73,7 @@ void URTSComponent::SetUnitInCombat(const bool bInCombat)
 		World->GetTimerManager().SetTimer(M_UnitInCombatTimerHandle,
 		                                  OnOutOfCombat, M_UnitInCombatTimeElapse, false);
 	}
+	OnUnitEnteredCombat.Broadcast();
 }
 
 FString URTSComponent::GetDisplayName(bool& bOutIsValidString) const

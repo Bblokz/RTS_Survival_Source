@@ -22,6 +22,7 @@ class UTacticalAIComp;
 class UGameUnitManager;
 DECLARE_MULTICAST_DELEGATE(FOnSubTypeInitialized);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnOwningPlayerChanged, uint8 /*OldOwner*/, uint8 /*NewOwner*/);
+DECLARE_MULTICAST_DELEGATE(FOnUnitEnteredCombat);
 class RTS_SURVIVAL_API ACPPGameState;
 enum class EAllUnitType : uint8;
 
@@ -46,6 +47,12 @@ public:
 	// its new owner, carries the new owner's collision mask and has the tactical AI its owner needs.
 	// A change before BeginPlay only writes the value and does not call this.
 	FOnOwningPlayerChanged OnOwningPlayerChanged;
+
+	// Called when the unit goes from not fighting to fighting (by firing or by being hit).
+	// @note The in-combat flag drops M_UnitInCombatTimeElapse seconds after it was raised, also during a long fight,
+	// so in a sustained fight this is called again every few seconds; listeners that want first contact only
+	// must keep their own time window.
+	FOnUnitEnteredCombat OnUnitEnteredCombat;
 
 	inline EAllUnitType GetUnitType() const { return UnitType; };
 	inline void SetUnitType(const EAllUnitType NewUnitType) { UnitType = NewUnitType; };

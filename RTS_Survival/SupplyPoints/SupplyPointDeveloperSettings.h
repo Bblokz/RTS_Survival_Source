@@ -52,6 +52,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Announcer")
 	FSupplyAnnouncementLines SupplyTruckDispatchedLines;
 
+	// Not played since 2026-12-02 (too many announcer lines): only the truck leaving the HQ is announced. Kept so the
+	// recorded lines stay wired up should the return trip ever be announced again.
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Announcer")
 	FSupplyAnnouncementLines SupplyTruckReturningLines;
 
