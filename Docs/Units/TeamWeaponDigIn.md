@@ -2,7 +2,8 @@
 
 A deployed team weapon can dig in. Its crew build a square sandbag pit around the gun and themselves. The pit protects the gun:
 - +33 % max health;
-- the gun's damage-taken multiplier ×0.8 (1.0 on every gun today, so it becomes 0.8).
+- the gun's damage-taken multiplier ×0.8 (1.0 on every gun today, so it becomes 0.8);
+- +25 % range on the gun's weapons (not the crew's rifles). It is a flat add through `UWeaponState::Upgrade`, and the same amount comes off when the pit goes, so other range upgrades are left alone.
 
 Unlike the tank dig-in walls, the pit is not a unit and cannot be destroyed on its own. Shots that hit the sandbags hurt the gun, with the dig-in protection applied. The walls block the opponent's shots and navigation. Units enter through a small gap in the middle of the rear wall.
 
@@ -59,7 +60,7 @@ The B-4 pit is about 12.4 m across. LODs come from the LargeProp group.
 
 | Piece | What it does |
 |---|---|
-| `Units/TeamWeapons/DigIn/UTeamWeaponDigInComponent` | Default subobject on `ATeamWeapon`. Finds the pit mesh `/Game/RTS_Survival/Meshes/Props/TeamWeaponDigIn/SM_TWDigIn_<gun Blueprint>`: it strips `_C` and `_Soviet` and walks up parent Blueprints. A `WallMeshOverride` on the component replaces that. It loads the mesh asynchronously, spawns the wall, places it on the ground, and applies and removes the protection by the same factors. It tells the controller through `IDigInUnit` (`OnDigInCompleted`, `WallGotDestroyedForceBreakCover` when the mesh fails). Its settings per gun Blueprint: build time, health and damage multipliers. |
+| `Units/TeamWeapons/DigIn/UTeamWeaponDigInComponent` | Default subobject on `ATeamWeapon`. Finds the pit mesh `/Game/RTS_Survival/Meshes/Props/TeamWeaponDigIn/SM_TWDigIn_<gun Blueprint>`: it strips `_C` and `_Soviet` and walks up parent Blueprints. A `WallMeshOverride` on the component replaces that. It loads the mesh asynchronously, spawns the wall, places it on the ground, and applies and removes the protection by the same factors. It tells the controller through `IDigInUnit` (`OnDigInCompleted`, `WallGotDestroyedForceBreakCover` when the mesh fails). Its settings per gun Blueprint: build time, health, damage and range multipliers. |
 | `Units/TeamWeapons/DigIn/ATeamWeaponDigInWall` | The pit actor: a scene root plus the mesh. The mesh rises relative to the root while building, so the root must not be the mesh. Collision: one simple box per wall run (`collision_boxes` in the layout; slit walls leave the slit open between a box below it and one from the beam up), used for complex queries too. The bags' own triangles let a ray slip through the seam between two courses. Responses: `SetupWallActorMeshCollision` (blocks the opponent's weapon channel, overlaps building placement); Visibility is ignored, so clicks reach the gun. `TakeDamage` forwards to the gun and returns the gun's result, so kills are credited. It creates one `URTSNavCollisionEnvObstacle` (NavArea_Null) per `NavBox_<n>` socket. The boxes stand upright on the pit's yaw, 300 cm taller than the wall: boxes tilted with a pit on a slope did not carve, and the tall ones beside the entrance would lean into it. |
 | `ATeamWeaponController` | `ExecuteDigIn` deploys first if needed, then `StartTeamWeaponDigIn`. `ApplyDigInCommandCard` / `RestoreCommandCardAfterDigIn` handle the card. `RemoveTeamWeaponDigIn` runs on break cover, tow hook and abandon. The out-of-range reposition is gated while dug in. Guards use the pit's `GuardPost_<n>` sockets: `GetIsGuardMisplaced`, `MoveGuardsToGuardPositionsIfMisplaced`, and no engage-flow moves while dug in. A guard left standing inside a wall run (off the navmesh) is set on the nearest walkable spot before it walks to its post (`PlaceGuardOnNavMeshIfStranded`). The old `UDigInComponent` path is gone: no team weapon Blueprint had one. |
 | `UHealthComponent` | `Get/SetDamageReductionMultiplier`. |
@@ -86,14 +87,14 @@ Traps:
 ## Test
 
 `-TeamWeaponDigInValidate` (`Units/TeamWeapons/Tests/TeamWeaponDigInTestSubsystem`) spawns every team weapon squad Blueprint by class (16, one per gun) in a 4×4 grid. Each squad deploys, digs in, is checked, breaks cover, digs in again and cancels at 20 % of the build. The checks:
-- protection: max health ×1.33 and multiplier ×0.8;
+- protection: max health ×1.33, multiplier ×0.8 and turret range ×1.25;
 - hit transfer: a 200-damage hit on the wall equals a direct hit, and is smaller than before the dig-in;
 - traces on the opponent's channel: the wall stops a shot, and the slit lets one through at barrel height;
 - navmesh: carved under the front wall, and a path from in front into the pit runs through the entrance;
 - crew: operators at their posts, guards at the pit's posts;
 - the wall stands on the ground (at most 12 cm gap at 9 points; 20 cm for slit pits);
 - command card: while building, while dug in, a move order refused, and restored slot for slot;
-- removal: break cover and cancel take off the pit, the health and the multiplier;
+- removal: break cover and cancel take off the pit, the health, the multiplier and the range;
 - after removal: the navmesh comes back where the front wall stood, and the gun drives out through it.
 
 ```bash

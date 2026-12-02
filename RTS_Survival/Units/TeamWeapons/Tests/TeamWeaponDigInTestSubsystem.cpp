@@ -645,6 +645,7 @@ void UTeamWeaponDigInTestSubsystem::StartDigInRound(FTWDigInTestSubject& Subject
 	}
 	Subject.BaseMaxHealth = Health->GetMaxHealth();
 	Subject.BaseDamageMultiplier = Health->GetDamageReductionMultiplier();
+	Subject.BaseTurretRange = Weapon.GetMaxWeaponRange();
 	Subject.BaselineHitDrop = TakeTestHit(Weapon, *Health);
 	Subject.CardBeforeDigIn = Controller.GetUnitAbilities();
 
@@ -749,6 +750,7 @@ void UTeamWeaponDigInTestSubsystem::TickSettlingDugIn(FTWDigInTestSubject& Subje
 	Check(Controller.GetTeamWeaponState() == ETeamWeaponState::Ready_Deployed, Subject.Name, TEXT("deployed_in_pit"),
 	      UEnum::GetValueAsString(Controller.GetTeamWeaponState()));
 	CheckProtection(Subject, *Health);
+	CheckRangeBoost(Subject, Weapon);
 	CheckHitTransfer(Subject, Weapon, *Wall, *Health);
 	CheckWallTraces(Subject, Weapon, *Wall);
 	Subject.bHasNavMeshAroundGun = GetHasNavMeshAroundPit(*Wall);
@@ -852,6 +854,16 @@ void UTeamWeaponDigInTestSubsystem::CheckHitTransfer(const FTWDigInTestSubject& 
 	Check(DirectHitDrop <= Subject.BaselineHitDrop * TeamWeaponDigInDefaults::DamageTakenMultiplier +
 	      HitDropToleranceHealth, Subject.Name, TEXT("dug_in_hit_reduced"),
 	      FString::Printf(TEXT("before=%.1f dug_in=%.1f"), Subject.BaselineHitDrop, DirectHitDrop));
+}
+
+void UTeamWeaponDigInTestSubsystem::CheckRangeBoost(const FTWDigInTestSubject& Subject, const ATeamWeapon& Weapon)
+{
+	using namespace TeamWeaponDigInTestPrivate;
+	const float ExpectedRange = Subject.BaseTurretRange * TeamWeaponDigInDefaults::RangeMultiplier;
+	Check(FMath::IsNearlyEqual(Weapon.GetMaxWeaponRange(), ExpectedRange, ExpectedRange * HealthTolerance),
+	      Subject.Name, TEXT("range_plus_25_percent"),
+	      FString::Printf(TEXT("%.0f -> %.0f (expected %.0f)"), Subject.BaseTurretRange, Weapon.GetMaxWeaponRange(),
+	                      ExpectedRange));
 }
 
 void UTeamWeaponDigInTestSubsystem::CheckWallTraces(const FTWDigInTestSubject& Subject, const ATeamWeapon& Weapon,
@@ -1140,6 +1152,10 @@ void UTeamWeaponDigInTestSubsystem::CheckDigInRemoved(const FTWDigInTestSubject&
 		                      Subject.BaseMaxHealth, Health->GetDamageReductionMultiplier(),
 		                      Subject.BaseDamageMultiplier));
 	}
+	Check(FMath::IsNearlyEqual(Weapon.GetMaxWeaponRange(), Subject.BaseTurretRange,
+	                           Subject.BaseTurretRange * HealthTolerance), Subject.Name,
+	      *FString::Printf(TEXT("%s_restores_range"), Label),
+	      FString::Printf(TEXT("range=%.0f (base %.0f)"), Weapon.GetMaxWeaponRange(), Subject.BaseTurretRange));
 	const TArray<EAbilityID> CardNow = Controller.GetUnitAbilities();
 	Check(CardNow == Subject.CardBeforeDigIn, Subject.Name, *FString::Printf(TEXT("%s_restores_card"), Label),
 	      FString::Printf(TEXT("move=%d dig_in=%d break_cover=%d"), Controller.HasAbility(EAbilityID::IdMove),

@@ -45,6 +45,8 @@ struct FTWDigInTestSubject
 	// Gun health and damage multiplier before the dig-in; the protection must come off back to these.
 	float BaseMaxHealth = 0.f;
 	float BaseDamageMultiplier = 1.f;
+	// The gun's turret range before the dig-in; dug in it must be RangeMultiplier times this, after it this again.
+	float BaseTurretRange = 0.f;
 	// Health a test hit took off the gun before it dug in.
 	float BaselineHitDrop = 0.f;
 	// Command card before the dig-in; break cover must restore it slot for slot.
@@ -142,6 +144,7 @@ private:
 	                            const UTeamWeaponDigInComponent& DigIn, const float StepSeconds);
 	void CheckDugInCard(const FTWDigInTestSubject& Subject, ATeamWeaponController& Controller, const TCHAR* Label);
 	void CheckProtection(const FTWDigInTestSubject& Subject, const UHealthComponent& Health);
+	void CheckRangeBoost(const FTWDigInTestSubject& Subject, const ATeamWeapon& Weapon);
 	void CheckHitTransfer(const FTWDigInTestSubject& Subject, ATeamWeapon& Weapon, ATeamWeaponDigInWall& Wall,
 	                      UHealthComponent& Health);
 	void CheckWallTraces(const FTWDigInTestSubject& Subject, const ATeamWeapon& Weapon,

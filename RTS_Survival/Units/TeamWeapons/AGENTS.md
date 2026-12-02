@@ -167,7 +167,7 @@ Run it after any change to movement, deploy, crew placement or towing.
 Doc and test: `Source/Docs/Units/TeamWeaponDigIn.md`, `-TeamWeaponDigInValidate` (`Tests/TeamWeaponDigInTestSubsystem`).
 
 - `UTeamWeaponDigInComponent` (on `ATeamWeapon`) owns the pit and the protection (+33 % max health, damage multiplier
-  x0.8, both taken off by the same factors). The pit mesh is found by gun Blueprint name
+  x0.8, +25 % gun weapon range as a flat `UWeaponState::Upgrade` add; all taken off by the same amounts). The pit mesh is found by gun Blueprint name
   (`SM_TWDigIn_<Gun>`, `_Soviet` copies and Blueprint children share it); there is no per-subtype table because some
   squad Blueprints carry the wrong subtype.
 - `ATeamWeaponDigInWall` has a scene root: the mesh rises relative to it while building. Hits on it forward to the gun.

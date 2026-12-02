@@ -13,6 +13,7 @@
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 namespace TeamWeaponDigInStatics
 {
@@ -85,6 +86,7 @@ void UTeamWeaponDigInComponent::RemoveDigIn()
 	}
 	M_Wall.Reset();
 	RemoveProtection();
+	RemoveRangeBoost();
 	M_Status = ETeamWeaponDigInStatus::None;
 }
 
@@ -117,6 +119,7 @@ void UTeamWeaponDigInComponent::OnWallBuilt(ATeamWeaponDigInWall& Wall)
 	}
 	M_Status = ETeamWeaponDigInStatus::DugIn;
 	ApplyProtection();
+	ApplyRangeBoost();
 	NotifyControllerDigInCompleted();
 }
 
@@ -320,6 +323,58 @@ void UTeamWeaponDigInComponent::RemoveProtection()
 	HealthComponent->SetMaxHealth(HealthComponent->GetMaxHealth() / M_Protection.AppliedMaxHealthMultiplier);
 	HealthComponent->SetDamageReductionMultiplier(
 		HealthComponent->GetDamageReductionMultiplier() / M_Protection.AppliedDamageTakenMultiplier);
+}
+
+void UTeamWeaponDigInComponent::ApplyRangeBoost()
+{
+	if (not M_Protection.RangeBoosts.IsEmpty())
+	{
+		return;
+	}
+	ATeamWeapon* TeamWeapon = GetTeamWeapon();
+	if (not IsValid(TeamWeapon))
+	{
+		return;
+	}
+	// Copy: every Upgrade makes the gun rebuild its range from its weapons.
+	const TArray<UWeaponState*> Weapons = TeamWeapon->GetWeapons();
+	for (UWeaponState* Weapon : Weapons)
+	{
+		if (not IsValid(Weapon))
+		{
+			continue;
+		}
+		const float AddedRangeCm = Weapon->GetRange() * (RangeMultiplier - 1.f);
+		if (AddedRangeCm <= 0.f)
+		{
+			continue;
+		}
+		FBehaviourWeaponAttributes RangeAttributes;
+		RangeAttributes.Range = AddedRangeCm;
+		Weapon->Upgrade(RangeAttributes, true);
+
+		FTeamWeaponDigInRangeBoost& Boost = M_Protection.RangeBoosts.AddDefaulted_GetRef();
+		Boost.Weapon = Weapon;
+		Boost.AddedRangeCm = AddedRangeCm;
+	}
+}
+
+void UTeamWeaponDigInComponent::RemoveRangeBoost()
+{
+	// Taken out first: each boost comes off exactly once, however often this runs.
+	const TArray<FTeamWeaponDigInRangeBoost> Boosts = MoveTemp(M_Protection.RangeBoosts);
+	M_Protection.RangeBoosts.Reset();
+	for (const FTeamWeaponDigInRangeBoost& Boost : Boosts)
+	{
+		UWeaponState* Weapon = Boost.Weapon.Get();
+		if (not IsValid(Weapon))
+		{
+			continue;
+		}
+		FBehaviourWeaponAttributes RangeAttributes;
+		RangeAttributes.Range = Boost.AddedRangeCm;
+		Weapon->Upgrade(RangeAttributes, false);
+	}
 }
 
 void UTeamWeaponDigInComponent::FailDigIn(const FString& Reason)

@@ -10,6 +10,7 @@ class ATeamWeapon;
 class ATeamWeaponDigInWall;
 class UHealthComponent;
 class UStaticMesh;
+class UWeaponState;
 struct FStreamableHandle;
 
 UENUM()
@@ -20,7 +21,7 @@ enum class ETeamWeaponDigInStatus : uint8
 	LoadingWall,
 	// The sandbags rise around the gun; no protection yet.
 	Building,
-	// The pit stands and the gun has its extra health and damage reduction.
+	// The pit stands and the gun has its extra health, damage reduction and range.
 	DugIn
 };
 
@@ -28,8 +29,21 @@ namespace TeamWeaponDigInDefaults
 {
 	constexpr float MaxHealthMultiplier = 1.33f;
 	constexpr float DamageTakenMultiplier = 0.8f;
+	constexpr float RangeMultiplier = 1.25f;
 	constexpr float BuildSeconds = 10.f;
 }
+
+/** One gun weapon whose range the pit raised; the exact amount is taken off again when the pit goes. */
+USTRUCT()
+struct FTeamWeaponDigInRangeBoost
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TWeakObjectPtr<UWeaponState> Weapon;
+
+	float AddedRangeCm = 0.f;
+};
 
 /** What the dig-in added to the gun's health component; taken off again by the same factors when the pit goes. */
 USTRUCT()
@@ -40,11 +54,15 @@ struct FTeamWeaponDigInProtection
 	float AppliedMaxHealthMultiplier = 1.f;
 	float AppliedDamageTakenMultiplier = 1.f;
 	bool bIsApplied = false;
+
+	// Flat range adds through UWeaponState::Upgrade, so other range upgrades on the same weapon stay untouched.
+	UPROPERTY()
+	TArray<FTeamWeaponDigInRangeBoost> RangeBoosts;
 };
 
 /**
  * @brief Sandbag dig-in of a team weapon: spawns the gun's pit (ATeamWeaponDigInWall), raises the gun's max health and
- * lowers the damage it takes while the pit stands, and takes both off again when the pit is removed for any reason.
+ * range and lowers the damage it takes while the pit stands, and takes all three off again when the pit is removed.
  * Created by ATeamWeapon; the squad controller starts and removes it and gets OnDigInCompleted through IDigInUnit.
  * The pit mesh is /Game/RTS_Survival/Meshes/Props/TeamWeaponDigIn/SM_TWDigIn_<gun Blueprint> unless overridden.
  */
@@ -66,6 +84,7 @@ public:
 	ATeamWeaponDigInWall* GetDigInWall() const { return M_Wall.Get(); }
 	float GetMaxHealthMultiplier() const { return MaxHealthMultiplier; }
 	float GetDamageTakenMultiplier() const { return DamageTakenMultiplier; }
+	float GetRangeMultiplier() const { return RangeMultiplier; }
 
 	/**
 	 * @brief Where a guard stands inside the pit; guards beyond the pit's posts share them, a little apart.
@@ -94,6 +113,10 @@ protected:
 	// Multiplies the damage the gun takes while dug in.
 	UPROPERTY(EditDefaultsOnly, Category = "DigIn", meta = (ClampMin = "0.01", ClampMax = "1.0"))
 	float DamageTakenMultiplier = TeamWeaponDigInDefaults::DamageTakenMultiplier;
+
+	// Multiplies the range of the gun's weapons (not the crew's rifles) while dug in.
+	UPROPERTY(EditDefaultsOnly, Category = "DigIn", meta = (ClampMin = "1.0"))
+	float RangeMultiplier = TeamWeaponDigInDefaults::RangeMultiplier;
 
 private:
 	ETeamWeaponDigInStatus M_Status = ETeamWeaponDigInStatus::None;
@@ -133,6 +156,8 @@ private:
 	                             TArray<FVector>& OutLocalGroundPoints) const;
 	void ApplyProtection();
 	void RemoveProtection();
+	void ApplyRangeBoost();
+	void RemoveRangeBoost();
 	void FailDigIn(const FString& Reason);
 	void NotifyControllerDigInCompleted() const;
 	uint8 GetOwningPlayer() const;
