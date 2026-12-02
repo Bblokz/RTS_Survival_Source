@@ -304,6 +304,27 @@ int32 UMissionScheduler::GetTaskCountForObject(const UObject* CallbackOwner) con
 	return TaskCount;
 }
 
+bool UMissionScheduler::GetHasPendingFiniteTaskForObject(const UObject* CallbackOwner) const
+{
+	if (CallbackOwner == nullptr)
+	{
+		return false;
+	}
+	for (const auto& EachTaskPair : M_Tasks)
+	{
+		const FMissionScheduledTask& Task = EachTaskPair.Value;
+		if (Task.M_WeakOwner.Get() != CallbackOwner || GetIsTaskPendingRemoval(EachTaskPair.Key))
+		{
+			continue;
+		}
+		if (not Task.bM_RepeatForever && Task.M_RemainingExecutions > 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 int32 UMissionScheduler::GetTotalScheduledTaskCount() const
 {
 	int32 ActiveTaskCount = 0;

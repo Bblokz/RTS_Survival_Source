@@ -9,6 +9,12 @@
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
+namespace RTSMusicManagerConstants
+{
+    // Fade-out of a scripted (mission or menu) switch that asks for a fade.
+    constexpr float ScriptedFadeOutSeconds = 5.f;
+}
+
 void URTSMusicManager::InitMusicManagerTracks(const TArray<FRTSMusicTypes>& InMusicTypes)
 {
     M_MusicDefinitions = InMusicTypes;
@@ -41,15 +47,73 @@ void URTSMusicManager::PlayNewMusicTracks(
     const bool bFade,
     const ERTSMusicType MusicPlayedOnExhaustion)
 {
+    const float FadeOutSeconds = bFade ? RTSMusicManagerConstants::ScriptedFadeOutSeconds : 0.f;
+    constexpr float NoFadeInSeconds = 0.f;
+    if (StartMusicCategory(NewMusicType, FadeOutSeconds, NoFadeInSeconds, MusicPlayedOnExhaustion))
+    {
+        MarkScriptedMusicActive();
+    }
+}
+
+bool URTSMusicManager::PlayDynamicMusic(
+    const ERTSMusicType NewMusicType,
+    const float FadeOutSeconds,
+    const float FadeInSeconds,
+    const bool bPlayOnce)
+{
+    if (bM_ScriptedMusicActive || not GetCanPlayMusic())
+    {
+        return false;
+    }
+    return StartMusicCategory(NewMusicType, FadeOutSeconds, FadeInSeconds, ERTSMusicType::None, bPlayOnce);
+}
+
+bool URTSMusicManager::FadeOutDynamicMusic(const float FadeOutSeconds)
+{
+    if (bM_ScriptedMusicActive || not GetCanPlayMusic())
+    {
+        return false;
+    }
+    bM_LoopMode = false;
+    bM_DynamicPlayOnce = false;
+    M_PendingFadeInSeconds = 0.f;
+    ResetMusicExhaustion(ERTSMusicType::None);
+    M_CurrentMusicType = ERTSMusicType::None;
+    // Counts as a request, so a release that ends in silence does not start the exhausted category again.
+    ++M_PlayRequestSerial;
+    // Unbinds OnTrackFinished and drops a pending fade-to-next-track: nothing may follow the fade.
+    CancelPendingTrackCompletion();
+    if (not M_AudioComponent->IsPlaying())
+    {
+        return true;
+    }
+    if (FadeOutSeconds > 0.f)
+    {
+        // Stops the component when the fade ends; a later request fades it out again or restarts it.
+        M_AudioComponent->FadeOut(FadeOutSeconds, 0.f);
+        return true;
+    }
+    M_AudioComponent->Stop();
+    return true;
+}
+
+bool URTSMusicManager::StartMusicCategory(
+    const ERTSMusicType NewMusicType,
+    const float FadeOutSeconds,
+    const float FadeInSeconds,
+    const ERTSMusicType MusicPlayedOnExhaustion,
+    const bool bPlayOnce)
+{
     if (not EnsureValidWorldContext() || not EnsureValidAudioComponent())
     {
-        return;
+        return false;
     }
+    bM_DynamicPlayOnce = bPlayOnce;
     if (M_CurrentMusicType == NewMusicType && M_AudioComponent->IsPlaying())
     {
         // Keep the current song and progress when updating the same category's fallback.
         M_MusicPlayedOnExhaustion = MusicPlayedOnExhaustion;
-        return;
+        return true;
     }
 
     bM_LoopMode = false;
@@ -58,20 +122,23 @@ void URTSMusicManager::PlayNewMusicTracks(
     if (not DefPtr || DefPtr->MusicTracks.Num() == 0)
     {
         OnNoMusicForType(NewMusicType);
-        return;
+        return false;
     }
 
     M_CurrentMusicType   = NewMusicType;
     ResetMusicExhaustion(MusicPlayedOnExhaustion);
-    M_CurrentTrackIndex  = GetNextRandomTrackIndex(*DefPtr, M_CurrentTrackIndex);
+    M_CurrentTrackIndex  = GetNextRandomTrackIndex(*DefPtr, GetLastTrackIndexForType(NewMusicType));
+    M_PendingFadeInSeconds = FadeInSeconds;
+    ++M_PlayRequestSerial;
 
-    if (bFade && M_AudioComponent->IsPlaying())
+    if (FadeOutSeconds > 0.f && M_AudioComponent->IsPlaying())
     {
-        FadeOutCurrentTrack();
-        return;
+        FadeOutCurrentTrack(FadeOutSeconds);
+        return true;
     }
 
     StopAndPlayCurrentTrack();
+    return true;
 }
 
 void URTSMusicManager::PlayMusicLoop(
@@ -93,12 +160,16 @@ void URTSMusicManager::PlayMusicLoop(
     }
 
     SetupLoopState(NewMusicType, NumLoops, bFadeIntoLoop);
+    bM_DynamicPlayOnce = false;
     ResetMusicExhaustion(MusicPlayedOnExhaustion);
-    M_CurrentTrackIndex = GetNextRandomTrackIndex(*DefPtr, M_CurrentTrackIndex);
+    M_CurrentTrackIndex = GetNextRandomTrackIndex(*DefPtr, GetLastTrackIndexForType(NewMusicType));
+    M_PendingFadeInSeconds = 0.f;
+    ++M_PlayRequestSerial;
+    MarkScriptedMusicActive();
 
     if (bM_LoopFade && M_AudioComponent->IsPlaying())
     {
-        FadeOutCurrentTrack();
+        FadeOutCurrentTrack(RTSMusicManagerConstants::ScriptedFadeOutSeconds);
         return;
     }
 
@@ -108,6 +179,8 @@ void URTSMusicManager::PlayMusicLoop(
 void URTSMusicManager::StopMusic()
 {
     bM_LoopMode = false;
+    bM_DynamicPlayOnce = false;
+    M_PendingFadeInSeconds = 0.f;
     ResetMusicExhaustion(ERTSMusicType::None);
     CancelPendingTrackCompletion();
     if (M_AudioComponent.Get() && M_AudioComponent->IsPlaying())
@@ -125,6 +198,80 @@ void URTSMusicManager::TeardownForOldWorld()
     StopMusic();
     DestroyAudioComponent();
     M_WorldContextObject = nullptr;
+    // The manager outlives the map: no override or dynamic music state may reach the next one.
+    bM_ScriptedMusicActive = false;
+    M_DynamicMusicWorld = nullptr;
+    M_LastTrackIndexPerType.Reset();
+}
+
+void URTSMusicManager::ReleaseScriptedMusic()
+{
+    if (not bM_ScriptedMusicActive)
+    {
+        return;
+    }
+    bM_ScriptedMusicActive = false;
+    // The mission's loop count must not carry over into the music that follows.
+    bM_LoopMode = false;
+    if (GetIsDynamicMusicEnabled())
+    {
+        UE_LOG(LogTemp, Log, TEXT("RTSMusicManager: mission music %s released to the dynamic battle music."),
+               *UEnum::GetValueAsString(M_CurrentMusicType));
+        OnScriptedMusicReleased.Broadcast();
+    }
+}
+
+void URTSMusicManager::SetDynamicMusicWorld(UWorld* DynamicMusicWorld)
+{
+    M_DynamicMusicWorld = DynamicMusicWorld;
+    // Requests from before the dynamic battle music started (opening music) are not overrides.
+    bM_ScriptedMusicActive = false;
+}
+
+bool URTSMusicManager::GetHasTracksForType(const ERTSMusicType MusicType) const
+{
+    const FRTSMusicTypes* const MusicDefinition = FindMusicDef(MusicType);
+    return MusicDefinition != nullptr && not MusicDefinition->MusicTracks.IsEmpty();
+}
+
+bool URTSMusicManager::GetCanPlayMusic() const
+{
+    return M_WorldContextObject.IsValid() && M_AudioComponent.IsValid();
+}
+
+void URTSMusicManager::MarkScriptedMusicActive()
+{
+    if (not GetIsDynamicMusicEnabled() || bM_ScriptedMusicActive)
+    {
+        return;
+    }
+    bM_ScriptedMusicActive = true;
+    UE_LOG(LogTemp, Log, TEXT("RTSMusicManager: mission music %s overrides the dynamic battle music."),
+           *UEnum::GetValueAsString(M_CurrentMusicType));
+    // The request may continue a category the dynamic battle music already played; count its tracks from here.
+    M_CompletedTrackIndices.Reset();
+}
+
+bool URTSMusicManager::GetEndsScriptedMusicOnExhaustion() const
+{
+    return bM_ScriptedMusicActive && GetIsDynamicMusicEnabled();
+}
+
+bool URTSMusicManager::TryReleaseScriptedMusicOnExhaustion()
+{
+    if (not GetEndsScriptedMusicOnExhaustion())
+    {
+        return false;
+    }
+    const uint32 SerialBeforeRelease = M_PlayRequestSerial;
+    ReleaseScriptedMusic();
+    return M_PlayRequestSerial != SerialBeforeRelease;
+}
+
+int32 URTSMusicManager::GetLastTrackIndexForType(const ERTSMusicType MusicType) const
+{
+    const int32* const LastTrackIndex = M_LastTrackIndexPerType.Find(MusicType);
+    return LastTrackIndex != nullptr ? *LastTrackIndex : INDEX_NONE;
 }
 
 
@@ -188,12 +335,10 @@ void URTSMusicManager::StopAndPlayCurrentTrack()
 
 void URTSMusicManager::CancelPendingTrackCompletion()
 {
-    if (UObject* WorldContextObject = M_WorldContextObject.Get())
+    if (M_FadeTickerHandle.IsValid())
     {
-        if (UWorld* World = WorldContextObject->GetWorld())
-        {
-            World->GetTimerManager().ClearTimer(M_FadeTimerHandle);
-        }
+        FTSTicker::GetCoreTicker().RemoveTicker(M_FadeTickerHandle);
+        M_FadeTickerHandle.Reset();
     }
 
     if (UAudioComponent* AudioComponent = M_AudioComponent.Get())
@@ -231,7 +376,7 @@ bool URTSMusicManager::TryPlayMusicOnExhaustion()
     return true;
 }
 
-void URTSMusicManager::FadeOutCurrentTrack()
+void URTSMusicManager::FadeOutCurrentTrack(const float FadeDurationSeconds)
 {
     if (not EnsureValidAudioComponent() || not EnsureValidWorldContext())
     {
@@ -239,15 +384,25 @@ void URTSMusicManager::FadeOutCurrentTrack()
     }
 
     CancelPendingTrackCompletion();
-    constexpr float FadeDurationSeconds = 5.f;
     M_AudioComponent->FadeOut(FadeDurationSeconds, 0.f);
-    UWorld* World = GEngine->GetWorldFromContextObjectChecked(M_WorldContextObject.Get());
-    World->GetTimerManager().SetTimer(
-        M_FadeTimerHandle,
-        this,
-        &URTSMusicManager::OnFadeFinished,
-        FadeDurationSeconds,
-        false
+    TWeakObjectPtr<URTSMusicManager> WeakThis(this);
+    M_FadeTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+        FTickerDelegate::CreateLambda([WeakThis](float /*DeltaSeconds*/)
+        {
+            if (not WeakThis.IsValid())
+            {
+                return false;
+            }
+            WeakThis->M_FadeTickerHandle.Reset();
+            // The ticker outlives a map change, the audio component does not.
+            if (WeakThis->GetCanPlayMusic())
+            {
+                WeakThis->OnFadeFinished();
+            }
+            // One shot.
+            return false;
+        }),
+        FadeDurationSeconds
     );
 }
 
@@ -339,11 +494,23 @@ void URTSMusicManager::OnTrackFinished()
         return;
     }
 
+    if (bM_DynamicPlayOnce)
+    {
+        // A one-off of the dynamic battle music: it decides what follows (silence on a map without no combat music).
+        bM_DynamicPlayOnce = false;
+        M_CurrentMusicType = ERTSMusicType::None;
+        CancelPendingTrackCompletion();
+        OnDynamicMusicPlayedOnce.Broadcast();
+        return;
+    }
+
     M_CompletedTrackIndices.Add(M_CurrentTrackIndex);
     int32 NextTrackIndex = ChooseNextTrackIndex();
     if (NextTrackIndex == INDEX_NONE)
     {
-        if (TryPlayMusicOnExhaustion())
+        // On a map with dynamic battle music that system decides what follows a mission's music; the exhaustion
+        // fallback only plays when it started nothing.
+        if (TryReleaseScriptedMusicOnExhaustion() || TryPlayMusicOnExhaustion())
         {
             return;
         }
@@ -373,12 +540,22 @@ void URTSMusicManager::PlayTrack(const int32 TrackIndex)
     }
 
     USoundBase* Sound = DefPtr->MusicTracks[TrackIndex];
-    if (Sound)
+    if (not Sound)
     {
-        M_AudioComponent->OnAudioFinished.AddUniqueDynamic(this, &URTSMusicManager::OnTrackFinished);
-        M_AudioComponent->SetSound(Sound);
-        M_AudioComponent->Play();
+        return;
     }
+
+    M_LastTrackIndexPerType.Add(M_CurrentMusicType, TrackIndex);
+    const float FadeInSeconds = M_PendingFadeInSeconds;
+    M_PendingFadeInSeconds = 0.f;
+    M_AudioComponent->OnAudioFinished.AddUniqueDynamic(this, &URTSMusicManager::OnTrackFinished);
+    M_AudioComponent->SetSound(Sound);
+    if (FadeInSeconds > 0.f)
+    {
+        M_AudioComponent->FadeIn(FadeInSeconds, 1.f);
+        return;
+    }
+    M_AudioComponent->Play();
 }
 
 int32 URTSMusicManager::ChooseNextTrackIndex() const
@@ -389,7 +566,7 @@ int32 URTSMusicManager::ChooseNextTrackIndex() const
         return INDEX_NONE;
     }
 
-    if (M_MusicPlayedOnExhaustion != ERTSMusicType::None)
+    if (M_MusicPlayedOnExhaustion != ERTSMusicType::None || GetEndsScriptedMusicOnExhaustion())
     {
         return ChooseUnplayedTrackIndex(*DefPtr);
     }

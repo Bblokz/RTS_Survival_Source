@@ -11,6 +11,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
+#include "RTS_Survival/Music/DynamicMusic/RTSDynamicMusicSubsystem.h"
 #include "RTS_Survival/UnitTests/TestTurrets/ATestTurretOwner.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -61,6 +62,12 @@ void URTSComponent::SetUnitInCombat(const bool bInCombat)
 	};
 	if (UWorld* World = GetWorld())
 	{
+		// Only reached when the unit goes from not fighting to fighting, at most once per in-combat period; the
+		// subsystem returns at once on maps that do not run the dynamic battle music.
+		if (URTSDynamicMusicSubsystem* const DynamicMusicSubsystem = World->GetSubsystem<URTSDynamicMusicSubsystem>())
+		{
+			DynamicMusicSubsystem->ReportUnitEnteredCombat(*this);
+		}
 		FTimerDelegate TimerDelegate;
 		TimerDelegate.BindLambda(OnOutOfCombat);
 		World->GetTimerManager().SetTimer(M_UnitInCombatTimerHandle,

@@ -14,6 +14,7 @@
 #include "MissionLostAllUnitsGlobalAbilityCheck.h"
 #include "MissionScheduler/MissionScheduler.h"
 #include "RTS_Survival/Music/RTSMusicTypes.h"
+#include "RTS_Survival/Music/DynamicMusic/RTSDynamicMusicTypes.h"
 #include "RTS_Survival/Audio/Ambience/RTSAmbienceType.h"
 #include "RTS_Survival/Enemy/EnemyAIBehaviour/EnemyAIBehaviour.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirector.h"
@@ -523,6 +524,25 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Ambience")
 	ERTSAmbienceType M_AmbienceType = ERTSAmbienceType::None;
 
+	// On: the music follows the fighting on this map (no combat, combat, intense combat) instead of only playing what
+	// missions request. Music a mission requests still wins; when that has played through, or the mission calls
+	// Release Scripted Music on the music manager, the music follows the fighting again. How much fighting counts
+	// is set in Project Settings > Game > Dynamic Battle Music.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Music")
+	bool bUseDynamicBattleMusic = false;
+
+	// The music per battle state on this map, so each map has its own no combat and combat music. A state left
+	// empty plays no music (only the map ambience); with every state empty the defaults from Project Settings >
+	// Game > Dynamic Battle Music are used.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Music",
+		meta=(EditCondition="bUseDynamicBattleMusic"))
+	FRTSDynamicMusicProfile DynamicMusicProfile;
+
+	// Changes the music per battle state during the map (for instance when the fight moves into the city); used from
+	// the next state change, the playing track is not cut.
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Music")
+	void SetDynamicMusicProfile(const FRTSDynamicMusicProfile& NewProfile);
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void InitMissionSounds(const FMissionSoundSettings MissionSettings);
 
@@ -596,6 +616,7 @@ private:
 	void BeginPlay_InitMissionTriggerVolumesManager();
 	void BeginPlay_InitUnexploredFogReveal() const;
 	void BeginPlay_InitAmbience() const;
+	void BeginPlay_InitDynamicMusic() const;
 	void BeginPlay_InitPlayerSquadSafetyNet();
 	void HidePlayerGlobalAbilityPanelIfNeeded() const;
 	bool EnsureValidPlayerController() const;
@@ -608,6 +629,17 @@ private:
 	UW_MissionWidgetManager* M_MissionWidgetManager;
 
 	void RemoveActiveMission(UMissionBase* Mission);
+
+	// Completed or failed stages whose one-off callbacks have yet to fire. The scheduler holds owners weakly and
+	// Missions[] is emptied once the stages start, so without this list a callback a stage scheduled around its
+	// completion (Berlin Arrival's bunker intel) died silently at the next garbage collection. Callbacks that
+	// repeat forever do not keep a stage here.
+	UPROPERTY()
+	TArray<TObjectPtr<UMissionBase>> M_EndedMissionsWithPendingCallbacks;
+
+	// Keeps CallbackOwner alive while it is a stage that is no longer active and still has one-off callbacks due.
+	void KeepEndedMissionWhileCallbacksPending(UObject* CallbackOwner);
+	void PruneEndedMissionsWithoutPendingCallbacks();
 
 	UPROPERTY()
 	TObjectPtr<UW_MissionEnd> M_MissionEndWidget;

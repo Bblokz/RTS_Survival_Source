@@ -27,6 +27,7 @@
 #include "RTS_Survival/Missions/MissionDebrief/MissionDebriefStage.h"
 #include "RTS_Survival/Missions/MissionDebrief/W_MissionEnd.h"
 #include "RTS_Survival/Music/RTSMusicManager/RTSMusicManager.h"
+#include "RTS_Survival/Music/DynamicMusic/RTSDynamicMusicSubsystem.h"
 #include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -556,7 +557,7 @@ int32 AMissionManager::ScheduleMissionCallback(
 		return INDEX_NONE;
 	}
 
-	return M_MissionScheduler->ScheduleCallback(
+	const int32 TaskID = M_MissionScheduler->ScheduleCallback(
 		Callback,
 		TotalCalls,
 		IntervalSeconds,
@@ -566,6 +567,8 @@ int32 AMissionManager::ScheduleMissionCallback(
 		bFireBeforeFirstInterval,
 		bRepeatForever
 	);
+	KeepEndedMissionWhileCallbacksPending(CallbackOwner);
+	return TaskID;
 }
 
 int32 AMissionManager::ScheduleSingleMissionCallback(
@@ -580,7 +583,39 @@ int32 AMissionManager::ScheduleSingleMissionCallback(
 		return INDEX_NONE;
 	}
 
-	return M_MissionScheduler->ScheduleSingleCallback(Callback, DelaySeconds, CallbackOwner, RequiredActors);
+	const int32 TaskID = M_MissionScheduler->ScheduleSingleCallback(Callback, DelaySeconds, CallbackOwner,
+	                                                                RequiredActors);
+	// A stage may schedule right after it completed (completion and scheduling in one event).
+	KeepEndedMissionWhileCallbacksPending(CallbackOwner);
+	return TaskID;
+}
+
+void AMissionManager::KeepEndedMissionWhileCallbacksPending(UObject* CallbackOwner)
+{
+	UMissionBase* const Mission = Cast<UMissionBase>(CallbackOwner);
+	if (not IsValid(Mission) || not IsValid(M_MissionScheduler) || M_ActiveMissions.Contains(Mission))
+	{
+		return;
+	}
+	if (not M_MissionScheduler->GetHasPendingFiniteTaskForObject(Mission))
+	{
+		return;
+	}
+	M_EndedMissionsWithPendingCallbacks.AddUnique(Mission);
+}
+
+void AMissionManager::PruneEndedMissionsWithoutPendingCallbacks()
+{
+	if (M_EndedMissionsWithPendingCallbacks.IsEmpty())
+	{
+		return;
+	}
+	const UMissionScheduler* const Scheduler = M_MissionScheduler;
+	M_EndedMissionsWithPendingCallbacks.RemoveAll([Scheduler](const TObjectPtr<UMissionBase>& Mission)
+	{
+		return not IsValid(Mission) || not IsValid(Scheduler)
+			|| not Scheduler->GetHasPendingFiniteTaskForObject(Mission);
+	});
 }
 
 void AMissionManager::CancelMissionCallback(const int32 TaskID)
@@ -1162,6 +1197,29 @@ void AMissionManager::BeginPlay()
 	BeginPlay_InitUnexploredFogReveal();
 	BeginPlay_InitPlayerSquadSafetyNet();
 	BeginPlay_InitAmbience();
+	BeginPlay_InitDynamicMusic();
+}
+
+void AMissionManager::BeginPlay_InitDynamicMusic() const
+{
+	if (not bUseDynamicBattleMusic)
+	{
+		return;
+	}
+	// No subsystem outside game worlds.
+	if (URTSDynamicMusicSubsystem* const DynamicMusicSubsystem = URTSDynamicMusicSubsystem::Get(this))
+	{
+		DynamicMusicSubsystem->StartDynamicMusic(DynamicMusicProfile);
+	}
+}
+
+void AMissionManager::SetDynamicMusicProfile(const FRTSDynamicMusicProfile& NewProfile)
+{
+	DynamicMusicProfile = NewProfile;
+	if (URTSDynamicMusicSubsystem* const DynamicMusicSubsystem = URTSDynamicMusicSubsystem::Get(this))
+	{
+		DynamicMusicSubsystem->SetMissionProfile(NewProfile);
+	}
 }
 
 void AMissionManager::BeginPlay_InitAmbience() const
@@ -1299,6 +1357,7 @@ void AMissionManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 
 	M_ActiveMissions.Empty();
+	M_EndedMissionsWithPendingCallbacks.Empty();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -1328,6 +1387,7 @@ void AMissionManager::Tick(float DeltaSeconds)
 	RemoveFinishedCargoVehicleSpawnRequests();
 	RemoveFinishedSpawnCommandQueueRequests();
 	RemoveCompletedEnemyUnitDestroyedCallbacks();
+	PruneEndedMissionsWithoutPendingCallbacks();
 	TickLostAllUnitsGlobalAbilityChecks();
 	TickCommandVehicleWarningSystem();
 }
@@ -1995,6 +2055,7 @@ void AMissionManager::RemoveActiveMission(UMissionBase* Mission)
 			"\n Mission : " + Mission->GetName());
 	}
 	M_ActiveMissions.Remove(Mission);
+	KeepEndedMissionWhileCallbacksPending(Mission);
 }
 
 bool AMissionManager::EnsureMissionIsValid(UMissionBase* Mission)
@@ -3034,6 +3095,11 @@ void AMissionManager::PlayEndStateMusic(const ERTSMusicType MusicType) const
 		return;
 	}
 
+	// The mission is over: the end music must stay, whatever still fights.
+	if (URTSDynamicMusicSubsystem* const DynamicMusicSubsystem = URTSDynamicMusicSubsystem::Get(this))
+	{
+		DynamicMusicSubsystem->StopDynamicMusic();
+	}
 	MusicManager->PlayNewMusicTracks(MusicType);
 }
 
