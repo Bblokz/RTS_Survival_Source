@@ -19,6 +19,7 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Font.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MissionObjectivePlateButton.h"
 #include "MissionObjectivePlateSettings.h"
@@ -65,6 +66,18 @@ namespace MissionObjectivePlateLayout
 	constexpr float TitleBonusKnobSize = 22.f;
 	constexpr float KnobLeftGap = 8.f;
 
+	// Design B (no backplate): the knob's centre measured from the emblem body's lower-right corner, in knob sizes.
+	// The knob's left edge meets the body's right edge (0.5) and it sits a little above the body's bottom, beside the
+	// corner where the heater shield and the diamond taper, so it covers none of the emblem's art or rim.
+	constexpr float DockedKnobCenterRightOfBody = 0.55f;
+	constexpr float DockedKnobCenterAboveBodyBottom = 0.25f;
+	constexpr float KnobHalfSize = 0.5f;
+	constexpr float DockedKnobTitleGap = 6.f;
+	// The scrim texture's outer half on every side is its feathered edge (9-slice margin).
+	constexpr float ScrimBrushMargin = 0.5f;
+	// Keeps the title's last letters off the scrim's feathered right edge.
+	constexpr float ScrimContentRightPadding = 22.f;
+
 	constexpr float GrooveHeight = 2.f;
 	const FMargin GroovePadding(0.f, 7.f, 4.f, 8.f);
 	// The typewriter text block reports a little less height than its last line draws; the bottom pad covers it.
@@ -110,6 +123,21 @@ namespace MissionObjectivePlateHelpers
 	{
 		FSlateBrush Brush;
 		Brush.DrawAs = ESlateBrushDrawType::NoDrawType;
+		return Brush;
+	}
+
+	// A missing scrim leaves the text without a plate or scrim; the caller reports it.
+	FSlateBrush MakeScrimBrush(UTexture2D* const ScrimTexture, const FVector2D& ImageSize)
+	{
+		if (not IsValid(ScrimTexture))
+		{
+			return MakeInvisibleBrush();
+		}
+		FSlateBrush Brush;
+		Brush.SetResourceObject(ScrimTexture);
+		Brush.ImageSize = ImageSize;
+		Brush.DrawAs = ESlateBrushDrawType::Box;
+		Brush.Margin = FMargin(MissionObjectivePlateLayout::ScrimBrushMargin);
 		return Brush;
 	}
 
@@ -190,6 +218,7 @@ void UW_Mission::BuildObjectivePlate()
 		return;
 	}
 	BuildObjectivePlate_KnobMaterials(*Settings);
+	M_ObjectivePlate.bHasBackplate = Settings->bShowPlateBackplate;
 
 	// The Blueprint's text blocks keep their styles and graph bindings; only their parent changes.
 	M_RichTitle->RemoveFromParent();
@@ -220,7 +249,9 @@ bool UW_Mission::BuildObjectivePlate_LoadMaterials(const UMissionObjectivePlateS
 	M_ObjectivePlate.BonusIconMaterial = Settings.BonusIconMaterial.LoadSynchronous();
 	const bool bHasShieldLook = IsValid(M_ObjectivePlate.MajorShieldMaterial) && IsValid(M_ObjectivePlate.BonusShieldMaterial)
 		&& IsValid(M_ObjectivePlate.MajorIconMaterial) && IsValid(M_ObjectivePlate.BonusIconMaterial);
-	if (IsValid(Settings.PlateMaterial.LoadSynchronous()) && IsValid(Settings.KnobMaterial.LoadSynchronous())
+	// Without a backplate the plate material is never drawn; a missing scrim is reported where it is built.
+	const bool bHasPlateLook = not Settings.bShowPlateBackplate || IsValid(Settings.PlateMaterial.LoadSynchronous());
+	if (bHasPlateLook && IsValid(Settings.KnobMaterial.LoadSynchronous())
 		&& (M_ObjectivePlate.GetUsesEmblems() || bHasShieldLook))
 	{
 		return true;
@@ -239,7 +270,10 @@ UVerticalBox* UW_Mission::BuildObjectivePlate_Frame(const UMissionObjectivePlate
 	M_ObjectivePlate.IndentBorder = IndentBorder;
 
 	UOverlay* const Stack = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("ObjPlate_Stack"));
+	// Only the buttons take clicks; the space between them must not block orders on the map.
+	Stack->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	IndentBorder->SetContent(Stack);
+	M_ObjectivePlate.Stack = Stack;
 
 	UBorder* const PlateOffset = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ObjPlate_Offset"));
 	PlateOffset->SetBrush(MissionObjectivePlateHelpers::MakeInvisibleBrush());
@@ -254,11 +288,9 @@ UVerticalBox* UW_Mission::BuildObjectivePlate_Frame(const UMissionObjectivePlate
 	M_ObjectivePlate.PlateSizeBox = PlateSizeBox;
 
 	UBorder* const PlateBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ObjPlate_Plate"));
-	PlateBorder->SetBrush(MissionObjectivePlateHelpers::MakeMaterialBrush(
-		Settings.PlateMaterial.LoadSynchronous(), Settings.PlateBrushSize, true));
-	PlateBorder->SetBrushColor(FLinearColor::White);
 	PlateSizeBox->SetContent(PlateBorder);
 	M_ObjectivePlate.PlateBorder = PlateBorder;
+	BuildObjectivePlate_PlateBrush(Settings);
 
 	// Added after the plate so the shield draws over the plate's left edge.
 	UOverlaySlot* const ShieldSlot = Stack->AddChildToOverlay(BuildObjectivePlate_Shield(Settings));
@@ -268,6 +300,29 @@ UVerticalBox* UW_Mission::BuildObjectivePlate_Frame(const UMissionObjectivePlate
 	UVerticalBox* const Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ObjPlate_Content"));
 	PlateBorder->SetContent(Content);
 	return Content;
+}
+
+void UW_Mission::BuildObjectivePlate_PlateBrush(const UMissionObjectivePlateSettings& Settings)
+{
+	UBorder* const PlateBorder = M_ObjectivePlate.PlateBorder;
+	if (M_ObjectivePlate.bHasBackplate)
+	{
+		// The solid plate takes the clicks that land on it, like a HUD panel.
+		PlateBorder->SetBrush(MissionObjectivePlateHelpers::MakeMaterialBrush(
+			Settings.PlateMaterial.LoadSynchronous(), Settings.PlateBrushSize, true));
+		PlateBorder->SetBrushColor(FLinearColor::White);
+		return;
+	}
+	UTexture2D* const ScrimTexture = Settings.ScrimTexture.LoadSynchronous();
+	if (not IsValid(ScrimTexture))
+	{
+		RTSFunctionLibrary::ReportError("Mission objective scrim texture is missing (Project Settings > Mission Objective "
+			"Plates > Scrim Texture); plateless objectives show without it.\nAt: " + GetName());
+	}
+	PlateBorder->SetBrush(MissionObjectivePlateHelpers::MakeScrimBrush(ScrimTexture, Settings.ScrimBrushSize));
+	PlateBorder->SetBrushColor(Settings.ScrimColor);
+	// The scrim is only shading: clicks on it reach the map.
+	PlateBorder->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 }
 
 UWidget* UW_Mission::BuildObjectivePlate_Shield(const UMissionObjectivePlateSettings& Settings)
@@ -305,6 +360,7 @@ UWidget* UW_Mission::BuildObjectivePlate_Shield(const UMissionObjectivePlateSett
 UWidget* UW_Mission::BuildObjectivePlate_Header(const UMissionObjectivePlateSettings& Settings)
 {
 	UHorizontalBox* const HeaderRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("ObjPlate_Header"));
+	HeaderRow->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
 	// Clicking the title toggles like the knob does (W_BP_Mission's title button expanded the mission too).
 	// Mouse-only: a click on the panel never takes keyboard focus from the RTS hotkeys.
@@ -326,6 +382,15 @@ UWidget* UW_Mission::BuildObjectivePlate_Header(const UMissionObjectivePlateSett
 		TitleColumnSlot->SetVerticalAlignment(VAlign_Center);
 	}
 
+	if (not M_ObjectivePlate.bHasBackplate)
+	{
+		// Docked beside the emblem (padding set per state in ApplyObjectivePlate_DockedKnob); added last so it
+		// draws and takes clicks above the emblem.
+		UOverlaySlot* const DockedKnobSlot = M_ObjectivePlate.Stack->AddChildToOverlay(BuildObjectivePlate_Knob());
+		DockedKnobSlot->SetHorizontalAlignment(HAlign_Left);
+		DockedKnobSlot->SetVerticalAlignment(VAlign_Top);
+		return HeaderRow;
+	}
 	UHorizontalBoxSlot* const KnobSlot = HeaderRow->AddChildToHorizontalBox(BuildObjectivePlate_Knob());
 	KnobSlot->SetVerticalAlignment(VAlign_Center);
 	KnobSlot->SetPadding(FMargin(MissionObjectivePlateLayout::KnobLeftGap, 0.f, 0.f, 0.f));
@@ -528,14 +593,22 @@ void UW_Mission::ApplyObjectivePlate_Sizes(const bool bIsBonus, const bool bIsEx
 		M_ObjectivePlate.GetUsesEmblems());
 	ApplyObjectivePlate_ShieldImageSize(ShieldSize);
 
+	const float KnobSize = MissionObjectivePlateHelpers::GetKnobSize(bIsBonus, bIsExpanded);
+	M_ObjectivePlate.KnobSizeBox->SetWidthOverride(KnobSize);
+	M_ObjectivePlate.KnobSizeBox->SetHeightOverride(KnobSize);
+
 	const float IndentWidth = bIsBonus ? Settings->BonusIndent : 0.f;
 	M_ObjectivePlate.IndentBorder->SetPadding(FMargin(IndentWidth, 0.f, 0.f, 0.f));
 	const float PlateLeft = FMath::RoundToFloat(ShieldSize.X * PlateUnderShieldFraction);
 	M_ObjectivePlate.PlateOffsetBorder->SetPadding(FMargin(PlateLeft, PlateTopOffset, 0.f, 0.f));
-	const float ContentLeft = ShieldSize.X - PlateLeft + ContentGapAfterShield;
+	const float TitleStart = M_ObjectivePlate.bHasBackplate
+		                         ? ShieldSize.X + ContentGapAfterShield
+		                         : ApplyObjectivePlate_DockedKnob(ShieldSize, KnobSize);
+	const float ContentLeft = TitleStart - PlateLeft;
+	const float ContentRight = M_ObjectivePlate.bHasBackplate ? ContentRightPadding : ScrimContentRightPadding;
 	M_ObjectivePlate.PlateBorder->SetPadding(FMargin(ContentLeft,
 	                                                 bIsExpanded ? ExpandedTopPadding : TitleTopPadding,
-	                                                 ContentRightPadding,
+	                                                 ContentRight,
 	                                                 bIsExpanded ? ExpandedBottomPadding : TitleBottomPadding));
 
 	// Untagged titles take the plate's font; tagged ones keep their DT_RichText row.
@@ -545,19 +618,21 @@ void UW_Mission::ApplyObjectivePlate_Sizes(const bool bIsBonus, const bool bIsEx
 	M_RichTitle->SetDefaultShadowOffset(TextShadowOffset);
 	M_RichTitle->SetDefaultShadowColorAndOpacity(TextShadowColor);
 
-	const float KnobSize = MissionObjectivePlateHelpers::GetKnobSize(bIsBonus, bIsExpanded);
-	M_ObjectivePlate.KnobSizeBox->SetWidthOverride(KnobSize);
-	M_ObjectivePlate.KnobSizeBox->SetHeightOverride(KnobSize);
-
 	if (not bIsExpanded)
 	{
 		M_ObjectivePlate.PlateSizeBox->ClearWidthOverride();
-		M_ObjectivePlate.PlateSizeBox->SetMinDesiredWidth(Settings->MinTitlePlateWidth - IndentWidth);
+		if (M_ObjectivePlate.bHasBackplate)
+		{
+			M_ObjectivePlate.PlateSizeBox->SetMinDesiredWidth(Settings->MinTitlePlateWidth - IndentWidth);
+			return;
+		}
+		// The scrim hugs the title; a minimum width would only stretch the title button over the map.
+		M_ObjectivePlate.PlateSizeBox->ClearMinDesiredWidth();
 		return;
 	}
 	const float PlateWidth = Settings->ExpandedPlateWidth - (bIsBonus ? IndentWidth + BonusExpandedWidthReduction : 0.f);
 	M_ObjectivePlate.PlateSizeBox->SetWidthOverride(PlateWidth);
-	M_RichDescription->SetWrapTextAt(FMath::Max(PlateWidth - ContentLeft - ContentRightPadding - DescriptionWrapSlack, 1.f));
+	M_RichDescription->SetWrapTextAt(FMath::Max(PlateWidth - ContentLeft - ContentRight - DescriptionWrapSlack, 1.f));
 }
 
 void UW_Mission::ApplyObjectivePlate_ShieldMaterials(const bool bIsBonus)
@@ -609,6 +684,20 @@ void UW_Mission::ApplyObjectivePlate_ShieldImageSize(const FVector2D& BodySize)
 	{
 		IconSlot->SetPadding(FMargin(0.f, FMath::RoundToFloat(BodySize.Y * IconTopFraction), 0.f, 0.f));
 	}
+}
+
+float UW_Mission::ApplyObjectivePlate_DockedKnob(const FVector2D& BodySize, const float KnobSize)
+{
+	using namespace MissionObjectivePlateLayout;
+	const float KnobLeft = FMath::RoundToFloat(BodySize.X + KnobSize * (DockedKnobCenterRightOfBody - KnobHalfSize));
+	const float KnobTop = FMath::RoundToFloat(BodySize.Y - KnobSize * (DockedKnobCenterAboveBodyBottom + KnobHalfSize));
+	// The knob may hang a little below the body; a negative bottom pad keeps that out of the row's height.
+	const float BottomOverhang = FMath::Max(KnobTop + KnobSize - BodySize.Y, 0.f);
+	if (UOverlaySlot* const KnobSlot = Cast<UOverlaySlot>(M_ObjectivePlate.KnobSizeBox->Slot))
+	{
+		KnobSlot->SetPadding(FMargin(KnobLeft, KnobTop, 0.f, -BottomOverhang));
+	}
+	return KnobLeft + KnobSize + DockedKnobTitleGap;
 }
 
 void UW_Mission::RequestWidgetStateFromPlate(const EMissionWidgetState NewState)

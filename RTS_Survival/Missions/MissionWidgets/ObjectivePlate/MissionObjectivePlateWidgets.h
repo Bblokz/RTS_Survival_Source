@@ -11,13 +11,15 @@ class UHorizontalBox;
 class UImage;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UOverlay;
 class USizeBox;
 class UTextBlock;
 class UWidget;
 
 /**
- * @brief The C++ built objective plate of one mission widget (design A1-c): gunmetal plate, rendered emblem (or the
- * older enamel shield with its own glass icon image), MAJOR / BONUS labels, knurled expand knob and the OK / Next button.
+ * @brief The C++ built objective plate of one mission widget (design A1-c): gunmetal plate (or, design B, a soft scrim
+ * with the knob docked at the emblem), rendered emblem (or the older enamel shield with its own glass icon image),
+ * MAJOR / BONUS labels, knurled expand knob and the OK / Next button.
  * Built once by UW_Mission; the mission's own title and description text blocks are moved into it.
  */
 USTRUCT()
@@ -34,6 +36,15 @@ struct FMissionObjectivePlateWidgets
 	// Left padding of the whole plate: bonus objectives sit indented under the major ones.
 	UPROPERTY()
 	TObjectPtr<UBorder> IndentBorder = nullptr;
+
+	// Layers plate, emblem and, without a backplate, the knob docked at the emblem's lower-right corner.
+	UPROPERTY()
+	TObjectPtr<UOverlay> Stack = nullptr;
+
+	// Taken from the settings when the plate is built, so a later settings change cannot mismatch the built tree.
+	// False: no gunmetal plate, a soft scrim behind the text and the knob docked at the emblem (design B).
+	UPROPERTY()
+	bool bHasBackplate = true;
 
 	// Width of the plate: fixed when expanded so the description wraps, a minimum when only the title shows.
 	UPROPERTY()

@@ -8,6 +8,7 @@
 
 class UFont;
 class UMaterialInterface;
+class UTexture2D;
 
 /**
  * @brief Project settings for the mission panel's objective plates (design A1-c, Source/Docs/UI/MissionObjectivePlates.md).
@@ -32,6 +33,26 @@ public:
 	/** The BrushSize parameter of PlateMaterial; the brush must use it as its image size. */
 	UPROPERTY(Config, EditAnywhere, Category="Plate")
 	FVector2D PlateBrushSize = FVector2D(128.0, 128.0);
+
+	/**
+	 * On: every objective sits on its own gunmetal plate with the knob after the title (design A1-c).
+	 * Off: no plate; a soft scrim keeps the text readable and the knob is docked beside the emblem's lower-right
+	 * corner, so it never drifts with the title length (design B, picked 2026-12-02).
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Plate")
+	bool bShowPlateBackplate = false;
+
+	/** Soft dark blob drawn as a 9-slice box behind a plateless objective (Tools/MissionObjectivePlates/build_objective_scrim.py). */
+	UPROPERTY(Config, EditAnywhere, Category="Plate", meta=(EditCondition="not bShowPlateBackplate"))
+	TSoftObjectPtr<UTexture2D> ScrimTexture;
+
+	/** Image size of the scrim brush in UI units; half of it is the feathered edge on each side. */
+	UPROPERTY(Config, EditAnywhere, Category="Plate", meta=(EditCondition="not bShowPlateBackplate"))
+	FVector2D ScrimBrushSize = FVector2D(48.0, 48.0);
+
+	/** Tint of the scrim; alpha sets how much it darkens the ground behind the text. */
+	UPROPERTY(Config, EditAnywhere, Category="Plate", meta=(EditCondition="not bShowPlateBackplate"))
+	FLinearColor ScrimColor = FLinearColor(0.002f, 0.002f, 0.0025f, 0.6f);
 
 	/**
 	 * M_UI_ObjectiveEmblem instances: the PBR-rendered emblem (body + baked drop shadow) from

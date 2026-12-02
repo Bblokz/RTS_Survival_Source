@@ -150,6 +150,8 @@ private:
 	bool BuildObjectivePlate_LoadMaterials(const UMissionObjectivePlateSettings& Settings);
 	/** Builds indent, stack, plate frame and shield; returns the column the header and body go into. */
 	UVerticalBox* BuildObjectivePlate_Frame(const UMissionObjectivePlateSettings& Settings);
+	// Gunmetal plate with a backplate, else the soft scrim (design B).
+	void BuildObjectivePlate_PlateBrush(const UMissionObjectivePlateSettings& Settings);
 	UWidget* BuildObjectivePlate_Shield(const UMissionObjectivePlateSettings& Settings);
 	UWidget* BuildObjectivePlate_Header(const UMissionObjectivePlateSettings& Settings);
 	UWidget* BuildObjectivePlate_TitleColumn(const UMissionObjectivePlateSettings& Settings);
@@ -171,6 +173,14 @@ private:
 	 * @param BodySize The visible shield / emblem body in UI units, which the plate layout is built around.
 	 */
 	void ApplyObjectivePlate_ShieldImageSize(const FVector2D& BodySize);
+	/**
+	 * @brief Without a backplate the knob sits beside the emblem's lower-right corner, where both emblem shapes taper,
+	 * so it keeps one spot on every row instead of trailing the title.
+	 * @param BodySize The visible emblem body in UI units; the stack's origin is its top-left corner.
+	 * @param KnobSize Edge length of the knob in UI units.
+	 * @return Where the title column must start (from the body's left edge) to clear the knob.
+	 */
+	float ApplyObjectivePlate_DockedKnob(const FVector2D& BodySize, const float KnobSize);
 
 	/**
 	 * @brief The plate's buttons route through C++ (unlike W_BP_Mission's own buttons) so the plate follows the

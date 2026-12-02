@@ -9,6 +9,26 @@ The plate was picked from the sketch rounds on 2026-11-18 (canvas "Mission Overv
 replaced the procedural enamel shield + glass icon on 2026-11-26. They are Blender Cycles renders, as in Company of
 Heroes' objective markers: the 3D look is baked in, not shaded at runtime.
 
+## No backplate (design B, default since 2026-12-02)
+
+The owner wanted the list to take less space with the same text and emblem sizes. Three layouts were drawn
+(`RTS_Shorts/Saved/ObjectiveListDesigns/ObjectiveList_Designs.png`). The owner picked B, with the knob moved a bit
+further from the emblem so more of its art shows:
+- **No gunmetal plate.** A soft dark scrim (`T_ObjectiveScrim`, a 9-slice box tinted by `ScrimColor`) keeps the title
+  readable on bright ground. It starts under the emblem's middle and hugs the title.
+- **The knob sits beside the emblem's lower-right corner**, not after the title. It stays in the same spot on every row,
+  whatever the title length, and the title starts just past it. Both emblem shapes taper there, so the knob covers no art.
+  `DockedKnobCenterRightOfBody` / `DockedKnobCenterAboveBodyBottom` (in knob sizes, from the body's lower-right corner)
+  place it.
+- **Clicks reach the map.** The scrim, stack and header row are self-hit-test-invisible, and a collapsed row has no
+  minimum width. Only the title and the knob take clicks.
+
+In the offscreen captures (Test_TrainingUI, RTS_ToCopySmall) the ground under the panel is black (fog of war), so
+they show the knob and layout but not how the scrim reads on bright ground; check that in a real mission.
+
+`bShowPlateBackplate` = true brings back the plate with the knob after the title. The scrim texture comes from
+`Tools/MissionObjectivePlates/make_objective_scrim.py` (PIL), imported headless by `build_objective_scrim.py`.
+
 ## Emblem pipeline
 
 1. `Source/Tools/MissionObjectivePlates/build_emblems_blender.py` (Blender 4.0; all six round-1 designs are in it):
