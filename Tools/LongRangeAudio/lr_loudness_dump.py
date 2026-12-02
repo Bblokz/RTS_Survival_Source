@@ -14,6 +14,10 @@ import unreal
 ROOT = 'D:/UE5Projects/RTS_Survival/Saved/LongRangeAudio/'
 PROBE_CM = 2000.0
 MAX_OUTCOMES = 64
+# LR_LOUD_ALL=1: also dump the small-arms cues (writes loudness/cues_all.json, leaves cues.json alone)
+import os
+INCLUDE_SMALL_ARMS = os.environ.get('LR_LOUD_ALL') == '1'
+OUT_NAME = 'cues_all.json' if INCLUDE_SMALL_ARMS else 'cues.json'
 
 
 def prop(o, n, d=None):
@@ -106,7 +110,7 @@ def main():
     cat = cat if isinstance(cat, list) else list(cat.values())
     res = {}
     for c in cat:
-        if c['cls'] == 'SmallArms':
+        if c['cls'] == 'SmallArms' and not INCLUDE_SMALL_ARMS:
             continue
         cue = unreal.load_asset(c['cue'].split('.')[0])
         if cue is None:
@@ -118,7 +122,7 @@ def main():
                             outcomes=walk(prop(cue, 'first_node')))
     import os
     os.makedirs(ROOT + 'loudness', exist_ok=True)
-    json.dump(res, open(ROOT + 'loudness/cues.json', 'w'), indent=1)
+    json.dump(res, open(ROOT + 'loudness/' + OUT_NAME, 'w'), indent=1)
     unreal.log_warning('LR_LOUD dumped %d cues' % len(res))
 
 
