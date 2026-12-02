@@ -220,7 +220,7 @@ void UAircraftAnimInstance::OnLandingComplete()
 
 float UAircraftAnimInstance::GetPropSpeed()
 {
-	if (WingRotorAnimSettings.LandedState == EAircraftLandingState::Landed)
+	if (WingRotorAnimSettings.LandedState == EAircraftLandingState::Landed && not bM_IsRunwayTakeOffActive)
 	{
 		return 0.0f;
 	}

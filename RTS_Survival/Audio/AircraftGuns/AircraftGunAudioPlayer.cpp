@@ -47,7 +47,7 @@ UAircraftGunAudioPlayer* UAircraftGunAudioPlayer::Create(
 		return nullptr;
 	}
 	const FAircraftGunSoundSet& Set = Data->GetSet(Kind);
-	if (not Set.HasFireLoop())
+	if (not Set.HasFireSound())
 	{
 		return nullptr;
 	}
@@ -117,7 +117,11 @@ void UAircraftGunAudioPlayer::OnVolleyFired()
 		}
 	}
 	M_LastVolleyTime = Now;
-	if (not bM_IsFiring)
+	if (Set->UsesVolleyOneShots())
+	{
+		PlayVolleyOneShot(*Set);
+	}
+	else if (not bM_IsFiring)
 	{
 		StartFireLoop(*Set);
 	}
@@ -177,6 +181,30 @@ void UAircraftGunAudioPlayer::StartFireLoop(const FAircraftGunSoundSet& Set)
 	M_FireLoop->SetPitchMultiplier(PickPitch(Set));
 	// A random start point: two aircraft firing together, or two bursts in a row, never start on the same round.
 	M_FireLoop->Play(FMath::FRandRange(0.f, FMath::Max(Loop->GetDuration() - 0.05f, 0.f)));
+}
+
+void UAircraftGunAudioPlayer::PlayVolleyOneShot(const FAircraftGunSoundSet& Set)
+{
+	// The burst state runs without an audio device too (-nosound), so the burst logic is testable headless.
+	bM_IsFiring = true;
+	const float Now = GetNow();
+	if (M_LastVolleyOneShotTime >= 0.f && Now - M_LastVolleyOneShotTime < Set.VolleyOneShotMinIntervalSeconds)
+	{
+		return;
+	}
+	M_LastVolleyOneShotTime = Now;
+	RTS_AIRCRAFT_GUN_AUDIO_COUNT(VolleyOneShots);
+	const UAircraftGunAudioDataAsset* const Data = M_Data.Get();
+	USceneComponent* const AttachTo = M_AttachTo.Get();
+	USoundBase* const Volley = PickRandom(Set.FireVolleyOneShots);
+	if (Data == nullptr || not IsValid(AttachTo) || Volley == nullptr)
+	{
+		return;
+	}
+	// Attached: the report and its slap-back travel with the aircraft (25 m/s) instead of hanging where it fired.
+	UGameplayStatics::SpawnSoundAttached(Volley, AttachTo, NAME_None, FVector::ZeroVector,
+	                                     EAttachLocation::KeepRelativeOffset, true, Set.FireVolume, PickPitch(Set), 0.f,
+	                                     Data->FireAttenuation, Data->FireConcurrency, true);
 }
 
 USoundBase* UAircraftGunAudioPlayer::GetImpactLoopFor(

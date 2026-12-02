@@ -28,6 +28,8 @@ public:
 	void OnWaitForLanding();
 	void OnStartLanding(const float TotalLandingTime);
 	void OnLandingComplete();
+	// A runway take-off rolls in the Landed state (weapons off) with the engine at take-off power.
+	void SetIsRunwayTakeOffActive(const bool bIsActive) { bM_IsRunwayTakeOffActive = bIsActive; }
 	inline float GetAnimPropSpeed() const { return M_PropSpeed; }
 
 	// Last registered airspeed at anim instance; public so aircraft sound controller can access.
@@ -91,6 +93,9 @@ protected:
 	
 private:
 	float M_PropSpeed = 0.f;
+
+	// Keeps the propeller turning while landed: the runway roll is landed for weapons and vision, not for the engine.
+	bool bM_IsRunwayTakeOffActive = false;
 
 	// Hysteresis for deciding stabilizer animation states (degrees). C++ EXPOSED ONLY.
 	// Default is small but effective to avoid rapid flipping close to thresholds.

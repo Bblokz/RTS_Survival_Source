@@ -3464,6 +3464,10 @@ bool AAircraftMaster::StartRunwayTakeOff(const FAircraftRunwayTakeOffRoute& Rout
 	SetMovementToIdle();
 	// Weapons off and the landed vision until the climb-out ends.
 	UpdateLandedState(EAircraftLandingState::Landed);
+	if (IsValid(M_AnimInstAircraft))
+	{
+		M_AnimInstAircraft->SetIsRunwayTakeOffActive(true);
+	}
 	RunwayTakeOff_ApplyPose(M_RunwayTakeOff.GetStartPose());
 	return true;
 }
@@ -3501,6 +3505,10 @@ void AAircraftMaster::RunwayTakeOff_Complete(const FAircraftRunwayTakeOffPose& E
 {
 	M_RunwayTakeOff.Reset();
 	UpdateLandedState(EAircraftLandingState::Airborne);
+	if (IsValid(M_AnimInstAircraft))
+	{
+		M_AnimInstAircraft->SetIsRunwayTakeOffActive(false);
+	}
 	SetTargetAirborneHeight(EndPose.Location.Z);
 	if (EnsureAircraftMovementIsValid())
 	{

@@ -179,7 +179,7 @@ version A "Hammer" from `build_30mm_versions.py`, 600 rpm a cannon, with an impa
 **23 mm VYa-23 (Il-2, 2026-12-01):** `EWeaponName::VYa_23MM_Il2`, the second strafe cannon in `GetIsStrafeCannon`. The
 Il-2 Blueprint sets it up with `SetupMultiTraceWeapon` (W1/W2, random bursts of 4-8, 0.1 s apart);
 `UAircraftWeapon::SetupMultiTraceWeapon` gives any strafe cannon the owner fire direction and the cannon tracer, whichever
-setup call the Blueprint uses. Strafe cannons always use the HeavyCannon sound set, below 28 mm too. Data
+setup call the Blueprint uses. Sound: the `StrafeCannon` set (below). Data
 (`InitAllGameLightWeapons`, after the MK 108): 23 mm, 10 g TNT, 46 damage, **130 mm pen (115 at max range)**, AP only,
 0.4 s cooldown, 75 rounds, 6 s reload, accuracy 55, `AircraftSmallArmsRange`. The pen is far above the real gun (about
 25 mm) by design: a Sturmovik pass must hurt heavy tanks through their side armour. Strafe dives hit side plates 30-39
@@ -191,6 +191,16 @@ tank: `-AircraftStrafeValidate -AircraftStrafeAbility=GA_2xIl2Strafing -Aircraft
 -AircraftStrafeTargetOwner=1 -AircraftStrafeTargetClass=TrackBasedVehicle/Ger_Heavy/Tiger/Ger_Vehicle_TigerH1`
 (`-AircraftStrafeTargetClass=` takes a path under `Blueprints/GroundVehicles/`).
 
+**23 mm volley set (`StrafeCannon`, 2026-12-01).** On the 30 mm loop (20 reports a second) the VYa-23 read as one more
+machine gun next to the Il-2's MG 15 pair. Strafe cannons below `HeavyCannonFromCalibreMm` now use their own set
+(`UAircraftGunAudioDataAsset::GetStrafeGunKind`; empty set = back to HeavyCannon), which plays **volley one-shots**
+(`FireVolleyOneShots`: both guns ~40 ms apart, a deep report with a sub boom, 37 mm body and crack, plus slap-back, 1.3 s)
+instead of a fire loop. The Blueprint fires random bursts (4-8 volleys 0.1 s apart), so `VolleyOneShotMinIntervalSeconds`
+= 0.36 keeps a "BOM-BOM" every ~0.4 s, the cadence the owner picked by ear (candidate A, then "more bass"). Impacts: a
+23 mm HE churn loop at about 5 a second + tails, the 30 mm set's metal clusters. `SC_AircraftGun_Fire` went from 10 to 16
+voices. Build: `Source/Tools/AircraftStrafeAudio/build_23mm_volley.py` (candidates: `build_23mm_versions.py`), import:
+`import_23mm_volley.py` (fills only `StrafeCannon`; `import_aircraft_gun_sounds.py` keeps it on a full re-run).
+
 Which aircraft get what. All strafe MGs use the MG 15 weapon data, so the number of fire sockets picks the loop. The
 gun sounds are made when the weapon is set up, and the strafe QA spawns every aircraft Blueprint and lists them
 (`AIRCRAFT_GUN_AUDIO` lines, 2026-11-18):
@@ -201,7 +211,7 @@ gun sounds are made when the weapon is set up, and the strafe QA spawns every ai
 | Ju 87, Ju 87 (airborne), Ju 87 G | MG 15, 2 sockets | MG, 2-gun loops |
 | Me 410 (all three), Fw 189 | MG 151/20 | Cannon + 20 mm impacts; their BK 5 keeps its own |
 | Ho 229 | MK 108 (30 mm), fired as a strafe gun | 30 mm set ("Hammer") |
-| Il-2 (Sturmovik) | VYa-23 (23 mm) on W1/W2 + MG 15 on W3/W4 | Cannon: 30 mm set ("Hammer"); MGs: 2-gun loops. 2026-12-01: `Setup4xMG` now sets up two weapons, the VYa-23 strafe cannon on the inner sockets (2.5 m out) and the MG 15 pair on the outer ones (3 m out) |
+| Il-2 (Sturmovik) | VYa-23 (23 mm) on W1/W2 + MG 15 on W3/W4 | Cannon: 23 mm volley set (`StrafeCannon`, 2026-12-01; was the 30 mm set); MGs: 2-gun loops. 2026-12-01: `Setup4xMG` now sets up two weapons, the VYa-23 strafe cannon on the inner sockets (2.5 m out) and the MG 15 pair on the outer ones (3 m out) |
 | Pe-2 (both) | MG 15, 4 sockets | MG, 4-gun loops. Wired 2026-11-22: each Blueprint's `Setup4xMG` macro was never called; it now runs at the end of `BP_BeginplayInitAircraft` and fires from W1-W4 on the frame mesh (Pe-2 nose) instead of the shared Stuka rig |
 | Pe-8 (all), Ju 390 (all) | MG 15 (unused) | Their `Setup4xMG` macro is still never called: bombers and transports stay gunless on purpose |
 

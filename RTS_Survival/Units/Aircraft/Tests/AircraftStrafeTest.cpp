@@ -571,10 +571,12 @@ void UAircraftTestSubsystem::CheckStrafeGunAudio()
 	// A -nosound run cannot listen: the burst logic runs without an audio device, so its counts are checked instead.
 	const UAircraftGunAudioPlayer::FTestCounters& Audio = UAircraftGunAudioPlayer::GetTestCounters();
 	UE_LOG(LogRTSAircraftStrafeTest, Display,
-	       TEXT("RTS_AIRCRAFT_TEST STRAFE_AUDIO players=%d volleys=%d fire_loop_starts=%d fire_tails=%d rounds=%d "
-		       "impact_loop_starts=%d impact_loop_switches=%d impact_tails=%d unit_hit_clusters=%d"),
-	       Audio.PlayersCreated, Audio.Volleys, Audio.FireLoopStarts, Audio.FireTails, Audio.RoundsArrived,
-	       Audio.ImpactLoopStarts, Audio.ImpactLoopSwitches, Audio.ImpactTails, Audio.UnitHitClusters);
+	       TEXT("RTS_AIRCRAFT_TEST STRAFE_AUDIO players=%d volleys=%d fire_loop_starts=%d volley_one_shots=%d "
+		       "fire_tails=%d rounds=%d impact_loop_starts=%d impact_loop_switches=%d impact_tails=%d "
+		       "unit_hit_clusters=%d"),
+	       Audio.PlayersCreated, Audio.Volleys, Audio.FireLoopStarts, Audio.VolleyOneShots, Audio.FireTails,
+	       Audio.RoundsArrived, Audio.ImpactLoopStarts, Audio.ImpactLoopSwitches, Audio.ImpactTails,
+	       Audio.UnitHitClusters);
 	Check(Audio.PlayersCreated >= ExpectedAircraftCount, TEXT("strafe_audio_player_per_gun"),
 	      FString::Printf(TEXT("players=%d"), Audio.PlayersCreated));
 	// One fire loop per burst, not per volley; every burst but the ones still firing at the end got its tail.
@@ -647,15 +649,20 @@ void UAircraftTestSubsystem::CheckGunAudioOfEveryAircraft()
 			{
 				const UAircraftGunAudioPlayer* const GunAudio = StrafeGun->GetGunAudio();
 				++StrafeGuns;
-				// Strafe cannons (the MK 108, the Il-2's 23 mm VYa) take the heavy cannon set whatever their calibre.
-				const bool bIsHeavy = UWeaponStateAircraftStrafeGun::GetIsStrafeCannon(Weapon->GetRawWeaponData().WeaponName)
-					|| (Data != nullptr && Data->GetIsHeavyCannonCalibre(Calibre));
-				const EAircraftGunAudioKind WantedKind = bIsHeavy ? EAircraftGunAudioKind::HeavyCannon
+				// 30 mm and up: the heavy cannon set; smaller strafe cannons (the Il-2's 23 mm VYa): the strafe cannon
+				// volleys once that set has sounds; MGs: the MG set.
+				const bool bIsStrafeCannon =
+					UWeaponStateAircraftStrafeGun::GetIsStrafeCannon(Weapon->GetRawWeaponData().WeaponName);
+				const EAircraftGunAudioKind WantedKind = Data != nullptr
+					                                         ? Data->GetStrafeGunKind(bIsStrafeCannon, Calibre)
 					                                         : EAircraftGunAudioKind::MachineGun;
+				const bool bIsHeavy = WantedKind != EAircraftGunAudioKind::MachineGun;
 				const bool bIsWired = GunAudio != nullptr && GunAudio->GetKind() == WantedKind;
 				StrafeGunsWithAudio += bIsWired ? 1 : 0;
-				const TCHAR* const SetText = bIsHeavy
+				const TCHAR* const SetText = WantedKind == EAircraftGunAudioKind::HeavyCannon
 					                             ? TEXT("30 mm set")
+					                             : WantedKind == EAircraftGunAudioKind::StrafeCannon
+					                             ? TEXT("23 mm volley set")
 					                             : (GunAudio != nullptr && GunAudio->GetUsesManyGunLoops()
 						                                ? TEXT("MG set, 4-gun loops")
 						                                : TEXT("MG set, 2-gun loops"));

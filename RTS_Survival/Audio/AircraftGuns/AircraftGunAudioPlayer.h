@@ -68,6 +68,7 @@ public:
 		int32 PlayersCreated = 0;
 		int32 Volleys = 0;
 		int32 FireLoopStarts = 0;
+		int32 VolleyOneShots = 0;
 		int32 FireTails = 0;
 		int32 RoundsArrived = 0;
 		int32 ImpactLoopStarts = 0;
@@ -102,6 +103,7 @@ private:
 	float M_VolleyIntervalSeconds = -1.f;
 	float M_LastArrivalTime = -1.f;
 	float M_LastUnitHitSoundTime = -1.f;
+	float M_LastVolleyOneShotTime = -1.f;
 	FVector M_ImpactCentre = FVector::ZeroVector;
 	FTimerHandle M_StopCheckTimer;
 
@@ -111,6 +113,7 @@ private:
 	float GetStopGapSeconds() const;
 
 	void StartFireLoop(const FAircraftGunSoundSet& Set);
+	void PlayVolleyOneShot(const FAircraftGunSoundSet& Set);
 	void StartOrMoveImpactLoop(const FAircraftGunSoundSet& Set, const FVector& Location, EAircraftStrafeImpactSurface Surface);
 	USoundBase* GetImpactLoopFor(const FAircraftGunSoundSet& Set, EAircraftStrafeImpactSurface Surface) const;
 	void PlayUnitHitCluster(const FAircraftGunSoundSet& Set, const FVector& Location);

@@ -106,13 +106,12 @@ UAircraftGunAudioPlayer* UWeaponStateAircraftStrafeGun::GetOrCreateGunAudio()
 		return nullptr;
 	}
 	bM_HasTriedCreatingGunAudio = true;
-	// Strafe cannons (the MK 108, the Il-2's 23 mm VYa) and anything of 30 mm use the heavy cannon set; rifle-calibre
-	// MGs the MG set.
+	// Anything of 30 mm uses the heavy cannon set (the Ho 229's MK 108), smaller strafe cannons the strafe cannon set
+	// (the Il-2's 23 mm VYa volleys), rifle-calibre MGs the MG set.
 	const UAircraftGunAudioDataAsset* const AudioData = UAircraftGunAudioDataAsset::Get();
-	const bool bIsCannonSound = GetIsStrafeCannon(WeaponData.WeaponName)
-		|| (AudioData != nullptr && AudioData->GetIsHeavyCannonCalibre(WeaponData.WeaponCalibre));
-	const EAircraftGunAudioKind Kind = AudioData != nullptr && bIsCannonSound
-		                                   ? EAircraftGunAudioKind::HeavyCannon
+	const EAircraftGunAudioKind Kind = AudioData != nullptr
+		                                   ? AudioData->GetStrafeGunKind(GetIsStrafeCannon(WeaponData.WeaponName),
+		                                                                 WeaponData.WeaponCalibre)
 		                                   : EAircraftGunAudioKind::MachineGun;
 	M_GunAudio = UAircraftGunAudioPlayer::Create(this, Kind, MeshComponent,
 	                                             M_FireSocketNames.Num(),

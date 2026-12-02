@@ -21,7 +21,9 @@ enum class EAircraftGunAudioKind : uint8
 	// 15-25 mm aircraft cannons fired as projectiles (the MG 151/20 of the Me 410 and Fw 189).
 	Cannon,
 	// 30 mm strafe cannons (strafe guns from HeavyCannonFromCalibreMm up: the MK 108 of the Ho 229).
-	HeavyCannon
+	HeavyCannon,
+	// Strafe cannons below HeavyCannonFromCalibreMm (the Il-2's 23 mm VYa-23): a volley one-shot per volley.
+	StrafeCannon
 };
 
 /**
@@ -47,6 +49,16 @@ struct FAircraftGunSoundSet
 	/** One of these plays on the aircraft when a burst ends: the last round and its echo. */
 	UPROPERTY(EditAnywhere, Category = "Fire")
 	TArray<TObjectPtr<USoundBase>> FireTails;
+
+	/** Slow cannons: one of these plays on the aircraft for every volley instead of a fire loop, so each report lands
+	 * with its tracers. Used when not empty; the fire loops and tails are then ignored. */
+	UPROPERTY(EditAnywhere, Category = "Fire")
+	TArray<TObjectPtr<USoundBase>> FireVolleyOneShots;
+
+	/** Volley one-shots: at least this long between two (s). A random burst fires a volley every ~0.1 s; each one-shot
+	 * rings ~1.3 s, so playing every volley stacks a dozen voices and blurs the reports back into a rattle. */
+	UPROPERTY(EditAnywhere, Category = "Fire", meta = (ClampMin = "0.0"))
+	float VolleyOneShotMinIntervalSeconds = 0.f;
 
 	UPROPERTY(EditAnywhere, Category = "Fire", meta = (ClampMin = "0.0", ClampMax = "4.0"))
 	float FireVolume = 0.8f;
@@ -117,6 +129,8 @@ struct FAircraftGunSoundSet
 	float ImpactCentreFollowShare = 0.3f;
 
 	bool HasFireLoop() const { return FireLoopFewGuns != nullptr || FireLoopManyGuns != nullptr; }
+	bool UsesVolleyOneShots() const { return not FireVolleyOneShots.IsEmpty(); }
+	bool HasFireSound() const { return HasFireLoop() || UsesVolleyOneShots(); }
 	bool HasImpactLoop() const { return ImpactLoopSoftFewGuns != nullptr || ImpactLoopSoftManyGuns != nullptr; }
 };
 
@@ -140,6 +154,11 @@ public:
 	/** 30 mm strafe cannons; without a fire loop they keep their Blueprint sounds. */
 	UPROPERTY(EditAnywhere, Category = "Sets")
 	FAircraftGunSoundSet HeavyCannon;
+
+	/** Strafe cannons below HeavyCannonFromCalibreMm (the Il-2's 23 mm VYa-23); without a fire sound they use
+	 * HeavyCannon. */
+	UPROPERTY(EditAnywhere, Category = "Sets")
+	FAircraftGunSoundSet StrafeCannon;
 
 	/** Strafe guns with this calibre (mm) or more use the HeavyCannon set. */
 	UPROPERTY(EditAnywhere, Category = "Sets")
@@ -170,12 +189,34 @@ public:
 			return Cannon;
 		case EAircraftGunAudioKind::HeavyCannon:
 			return HeavyCannon;
+		case EAircraftGunAudioKind::StrafeCannon:
+			return StrafeCannon;
 		default:
 			return MachineGun;
 		}
 	}
 
 	bool GetIsHeavyCannonCalibre(const float CalibreMm) const { return CalibreMm >= HeavyCannonFromCalibreMm; }
+
+	/**
+	 * @brief The set a strafe gun plays: cannons below the heavy calibre get their own set once it has sounds, so the
+	 * Il-2's 23 mm does not borrow the Ho 229's 30 mm loop.
+	 * @param bIsStrafeCannon UWeaponStateAircraftStrafeGun::GetIsStrafeCannon for the weapon.
+	 * @param CalibreMm The weapon's calibre.
+	 * @return MachineGun, StrafeCannon or HeavyCannon.
+	 */
+	EAircraftGunAudioKind GetStrafeGunKind(const bool bIsStrafeCannon, const float CalibreMm) const
+	{
+		if (GetIsHeavyCannonCalibre(CalibreMm))
+		{
+			return EAircraftGunAudioKind::HeavyCannon;
+		}
+		if (not bIsStrafeCannon)
+		{
+			return EAircraftGunAudioKind::MachineGun;
+		}
+		return StrafeCannon.HasFireSound() ? EAircraftGunAudioKind::StrafeCannon : EAircraftGunAudioKind::HeavyCannon;
+	}
 
 	bool GetIsCannonCalibre(const float CalibreMm) const
 	{

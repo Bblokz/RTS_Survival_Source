@@ -199,7 +199,7 @@ def run():
     cue = cannon_impact_cue([waves[f'S_Aircraft20mm_Impact_{i}'] for i in range(1, 9)], sound_class)
     fire_att = attenuation('Att_AircraftGun_Fire', 3000.0, 12000.0)
     impact_att = attenuation('Att_AircraftGun_Impact', 2500.0, 8000.0)
-    fire_conc = concurrency('SC_AircraftGun_Fire', 10)
+    fire_conc = concurrency('SC_AircraftGun_Fire', 16)  # 16 since the Il-2 volley one-shots (2026-12-01)
     impact_conc = concurrency('SC_AircraftGun_Impact', 10)
 
     factory = unreal.DataAssetFactory()
@@ -225,9 +225,13 @@ def run():
         impact_loop_soft_few_guns='S_Aircraft30mm_ImpactLoop', impact_loop_soft_many_guns='S_Aircraft30mm_ImpactLoop',
         impact_tails=[f'S_Aircraft30mm_ImpactTail_{i}' for i in (1, 2, 3)],
         unit_hit_clusters=[f'S_AircraftMG_MetalCluster_{i}' for i in range(1, 7)], impact_volume=1.25))
+    # The Il-2's 23 mm VYa-23: volley one-shots from build_23mm_volley.py, imported and filled by import_23mm_volley.py
+    # (its own folder of waves). Kept as it is so a re-run of this script does not drop it.
+    strafe_cannon = data.get_editor_property('strafe_cannon')
     data.set_editor_property('machine_gun', mg)
     data.set_editor_property('cannon', cannon)
     data.set_editor_property('heavy_cannon', heavy)
+    data.set_editor_property('strafe_cannon', strafe_cannon)
     data.set_editor_property('heavy_cannon_from_calibre_mm', 28.0)
     data.set_editor_property('cannon_calibre_range_mm', unreal.Vector2D(15.0, 25.0))
     data.set_editor_property('fire_attenuation', fire_att)
