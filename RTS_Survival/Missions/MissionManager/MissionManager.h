@@ -220,6 +220,8 @@ public:
 	void OnAnyMissionCompleted(UMissionBase* CompletedMission, const bool bPlaySound = true);
 	void OnAnyMissionStarted(UMissionBase* LoadedMission);
 	void OnAnyMissionFailed(UMissionBase* FailedMission);
+	// A running stage put its objective plate back on the panel (UMissionBase::SetObjectivePlateShown).
+	void OnMissionObjectivePlateReturned();
 	void SetMissionDifficulty(const int32 NewDifficultyPercentage, const ERTSGameDifficulty GameDifficulty);
 	/** @return A configured picker that restarts the current map after the player chooses a difficulty. */
 	UW_GameDifficultyPicker* CreateRestartDifficultyPicker() const;
@@ -632,8 +634,8 @@ private:
 
 	// Completed or failed stages whose one-off callbacks have yet to fire. The scheduler holds owners weakly and
 	// Missions[] is emptied once the stages start, so without this list a callback a stage scheduled around its
-	// completion (Berlin Arrival's bunker intel) died silently at the next garbage collection. Callbacks that
-	// repeat forever do not keep a stage here.
+	// completion (Berlin Arrival's bunker intel) died silently at the next garbage collection. Only one-off callbacks
+	// (one execution left) keep a stage here; repeating ones of a finished stage still end at garbage collection.
 	UPROPERTY()
 	TArray<TObjectPtr<UMissionBase>> M_EndedMissionsWithPendingCallbacks;
 

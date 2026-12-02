@@ -304,7 +304,7 @@ int32 UMissionScheduler::GetTaskCountForObject(const UObject* CallbackOwner) con
 	return TaskCount;
 }
 
-bool UMissionScheduler::GetHasPendingFiniteTaskForObject(const UObject* CallbackOwner) const
+bool UMissionScheduler::GetHasPendingOneOffTaskForObject(const UObject* CallbackOwner) const
 {
 	if (CallbackOwner == nullptr)
 	{
@@ -317,7 +317,7 @@ bool UMissionScheduler::GetHasPendingFiniteTaskForObject(const UObject* Callback
 		{
 			continue;
 		}
-		if (not Task.bM_RepeatForever && Task.M_RemainingExecutions > 0)
+		if (not Task.bM_RepeatForever && Task.M_RemainingExecutions == 1)
 		{
 			return true;
 		}

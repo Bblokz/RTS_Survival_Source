@@ -5,6 +5,7 @@
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInterface.h"
+#include "Sound/SoundBase.h"
 
 namespace MissionObjectivePlateDefaults
 {
@@ -37,6 +38,11 @@ namespace MissionObjectivePlateDefaults
 		"/Game/RTS_Survival/Textures/GameUI/Skins/13_Frontstahl_Gunmetal/Slice/Instances/"
 		"MI9_Theme01_T_Btn06_p_368x138_f_p.MI9_Theme01_T_Btn06_p_368x138_f_p");
 	const TCHAR* const LabelFontPath = TEXT("/Engine/EngineFonts/Roboto.Roboto");
+	// The two typing beds cut to loop; the other TextAnimations sounds are one-shots with a start and an end.
+	const TCHAR* const TypewriterLoopFastPath = TEXT(
+		"/Game/RTS_Survival/Sounds/UI/TextAnimations/Mission_Title_Fast_OnGoing_3Sec.Mission_Title_Fast_OnGoing_3Sec");
+	const TCHAR* const TypewriterLoopSlowPath = TEXT(
+		"/Game/RTS_Survival/Sounds/UI/TextAnimations/Mission_Title_Slowt_OnGoing_5Sec.Mission_Title_Slowt_OnGoing_5Sec");
 
 	// sRGB hex from the A1-c sketch (steel blue major, signal green bonus, bone text).
 	const TCHAR* const MajorLabelHex = TEXT("92BCE6");
@@ -56,6 +62,10 @@ UMissionObjectivePlateSettings::UMissionObjectivePlateSettings()
 	MajorIconMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(MajorIconPath));
 	BonusIconMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(BonusIconPath));
 	KnobMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(KnobPath));
+	DescriptionTypewriterLoopSounds = {
+		TSoftObjectPtr<USoundBase>(FSoftObjectPath(TypewriterLoopFastPath)),
+		TSoftObjectPtr<USoundBase>(FSoftObjectPath(TypewriterLoopSlowPath))
+	};
 	ConfirmButtonNormal = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(ButtonNormalPath));
 	ConfirmButtonHovered = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(ButtonHoveredPath));
 	ConfirmButtonPressed = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(ButtonPressedPath));

@@ -82,8 +82,9 @@ public:
 
 	bool GetIsTaskActive(const int32 TaskID) const;
 	int32 GetTaskCountForObject(const UObject* CallbackOwner) const;
-	// True while the owner has a task with executions left that does not repeat forever.
-	bool GetHasPendingFiniteTaskForObject(const UObject* CallbackOwner) const;
+	// True while the owner has a one-off task still due (one execution left, not repeating forever). Polls with more
+	// executions left do not count, so they cannot keep a finished stage alive.
+	bool GetHasPendingOneOffTaskForObject(const UObject* CallbackOwner) const;
 	int32 GetTotalScheduledTaskCount() const;
 
 protected:

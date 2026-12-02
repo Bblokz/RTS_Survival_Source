@@ -290,6 +290,11 @@ void AMissionManager::OnAnyMissionFailed(UMissionBase* FailedMission)
 	NotifyActiveMissionsOfEndedMission(FailedMission, false);
 }
 
+void AMissionManager::OnMissionObjectivePlateReturned()
+{
+	PlayMissionSound(EMissionSoundType::MissionLoaded);
+}
+
 void AMissionManager::NotifyActiveMissionsOfEndedMission(const UMissionBase* EndedMission, const bool bCompleted)
 {
 	if (not IsValid(EndedMission))
@@ -597,7 +602,7 @@ void AMissionManager::KeepEndedMissionWhileCallbacksPending(UObject* CallbackOwn
 	{
 		return;
 	}
-	if (not M_MissionScheduler->GetHasPendingFiniteTaskForObject(Mission))
+	if (not M_MissionScheduler->GetHasPendingOneOffTaskForObject(Mission))
 	{
 		return;
 	}
@@ -614,7 +619,7 @@ void AMissionManager::PruneEndedMissionsWithoutPendingCallbacks()
 	M_EndedMissionsWithPendingCallbacks.RemoveAll([Scheduler](const TObjectPtr<UMissionBase>& Mission)
 	{
 		return not IsValid(Mission) || not IsValid(Scheduler)
-			|| not Scheduler->GetHasPendingFiniteTaskForObject(Mission);
+			|| not Scheduler->GetHasPendingOneOffTaskForObject(Mission);
 	});
 }
 
