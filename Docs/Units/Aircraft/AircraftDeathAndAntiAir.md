@@ -67,6 +67,40 @@ run counts while it flies.
 Aircraft destroyed without being shot down (a bombing run that retreats off the map) now leave the alive lists in
 `AAircraftMaster::EndPlay`, so the per-type aircraft counters stay right.
 
+### Lead aiming (2026-12-02)
+
+Turrets used to aim at where the aircraft was when they last refreshed their aim. A turret refreshes every 0.3 s
+(`M_WeaponSearchTimeInterval`), and every shot until the next refresh flies along that stored direction. A 30 mm
+shell flies 112 m/s and an aircraft about 20 m/s, so at 30 m the shells arrived about 8 m behind a crossing aircraft.
+
+Now every `ACPPTurretsMaster` (tank turrets, embedded flak, bunkers, towed flak team weapons) aims ahead of an
+aircraft target:
+
+- **Only aircraft pay.** `ACPPTurretsMaster::GetAimLocationForActiveTarget` checks the cached
+  `FWeaponTargetingData::GetIsAircraftTarget` first; any other target returns the active target location as before.
+  `RotateTurretToActor` (yaw, pitch, fire direction) and `FireAllWeapons` (explicit aim point) use the lead point.
+  Range and traverse-arc checks keep the aircraft's real position.
+- **Velocity** (`FAircraftLeadVelocityEstimate`) is measured from the aircraft's positions at the aim refreshes
+  (smoothed, `NewVelocitySampleWeight`), so it holds however the aircraft is moved. When the aircraft becomes the
+  target, the estimate is seeded with the aircraft's movement velocity, so the first shots already lead.
+- **Lead time** (`FWeaponTargetingData::GetAircraftLeadSeconds`): the shell's time of flight to the predicted point
+  (two passes) plus half an aim refresh (0.15 s), capped at 1.5 s. Gravity is ignored (direct-fire gravity scale 0.05).
+- **The leading weapon** (`ACPPTurretsMaster::UpdateAircraftLeadWeapon`, run whenever the weapons change): the
+  fastest straight-flying projectile weapon (plain, multi-barrel or railgun), with `UWeaponState::
+  GetShellAdjustedProjectileSpeed` for the loaded shell. A turret with only hit-scan weapons leads by the half refresh
+  only. Rockets, arcing shells, flame and lasers keep aiming at the aircraft itself.
+- **Gunner skill.** Gunners aim 0.7 to 0.95 of the full lead (`MinLeadFraction`, `MaxLeadFraction`), set by the
+  weapon's accuracy (80 gives 0.9), so anti-air still misses some shots.
+- Settings: `DeveloperSettings::GameBalance::AntiAirLeadAim`. Console variable `RTS.AntiAir.LeadAim` (1 by default; 0
+  aims at the aircraft as before).
+
+Not covered: `AStandaloneTurret`, hull weapons and infantry weapons still aim at the aircraft itself.
+
+Measured 2026-12-02 (`-AntiAirValidate -AntiAirLeadCompare=20`, UT_Nomadics, Bf 110 circling 25-70 m from the
+guns, all ten units, 2 x 20 s per setting): lead off 77 shots for 149 damage (1.9 per shot), lead on 85 shots for
+3933 damage (46 per shot), 24 times as much. Without lead almost every shot missed the circling aircraft. The
+88 mm flak BXP fired no shot in either setting (it fails `_fired_at_aircraft` with lead off too).
+
 ## The burning crash
 
 `AAircraftMaster::UnitDies` no longer destroys the actor. It marks the unit dead, takes it out of the target lists,
@@ -229,6 +263,9 @@ collections. Rebuild after an aircraft mesh changes. Lessons:
     and the towed Flak 37 and Flak 88 squads must target, fire at and damage an enemy aircraft circling over them,
     then turn on an enemy tank. Optional `-AntiAirUnit=<label>`. `-AntiAirRingRadius=<cm>` (default 1800) moves the
     ring out: beyond ground range the units must still engage the aircraft (anti-air range) and must ignore the tank.
+    `-AntiAirLeadCompare=<seconds>`: once every unit has engaged, `RTS.AntiAir.LeadAim` alternates off, on, off, on in
+    windows of that length. `LEAD_WINDOW` and `LEAD_COMPARE` lines give the shots and damage of each setting, and
+    `lead_aim_raises_damage_per_shot` checks that lead aiming deals more damage per shot.
   - `-AircraftDeathValidate`: shoots down a Bf 109, Ju 87, Ju 87 G, Fw 189, Sturmovik, Me 410, Pe-2, Pe-8, Ju 390, Ho 229, both drop ships and
     the VTOL shuttle in flight, a Bf 109 parked on a field and a Bf 109 parked in a bay of an unpacked German airbase
     (`Ger_Airbase_Truck`, placed the way a trained aircraft is); checks dead-not-destroyed, out of the target lists,

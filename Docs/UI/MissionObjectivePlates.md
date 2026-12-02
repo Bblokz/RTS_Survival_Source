@@ -59,10 +59,20 @@ own `MissionWidgetState` before changing the title keeps its type.
 (`Missions/MissionWidgets/ObjectivePlate/W_MissionObjectivePlate.cpp`). It then makes the plate the root of the
 instance's widget tree.
 
-**Moved from the Blueprint, not rebuilt:** `W_BP_Mission`'s own `M_RichTitle` and `M_RichDescription`. Its graph
-keeps working on them: the typewriter (`DetermineTextAnimation`), the sounds and `UpdateText`. The rest of the
-Blueprint layout (switchers, backplate, old buttons) stays off-screen. Its `OnChangeWidgetState` graph still runs and
-does no harm.
+**Moved from the Blueprint, not rebuilt:** `W_BP_Mission`'s own `M_RichTitle` and `M_RichDescription`. The rest of
+the Blueprint layout (switchers, backplate, old buttons) stays off-screen. Its `OnChangeWidgetState` graph still runs and
+does no harm. C++ always passes it `TS_None`, so its old `DetermineTextAnimation` (2 s / 3 s typing with a one-shot
+sound) never runs.
+
+**Description typewriter** (`Missions/MissionWidgets/W_MissionDescriptionTypewriter.cpp`): the first time a mission's
+description shows (expanded at init, or the first knob click on a mission that started collapsed), it types in letter
+by letter. One sound from `DescriptionTypewriterLoopSounds` (Project Settings > Mission Objective Plates; C++ default
+`Mission_Title_Fast_OnGoing_3Sec` + `Mission_Title_Slowt_OnGoing_5Sec`) is picked at random and replayed back to back
+until the last letter. The pace is `DescriptionLetterInterval` per letter, capped at `DescriptionMaxTypingSeconds`; a
+mission's `TS_2Seconds` / `TS_3Seconds` sets the total instead. Collapsing, a description refresh, hide-all-UI or
+freeing the widget shows the rest at once and fades the sound. Later expands show the text whole. The text is wrapped
+with `UPauseSafeProtoRichTextBlock::MakeTypewriterText`, because Proto only types tagged runs. The sound is not a UI
+sound, so it pauses with the game together with Proto's world-timer letters.
 
 **The plate's buttons route through C++** (`OnClickedObjectiveToggle` / `OnClickedObjectiveConfirm`). They set the state,
 update the plate, then fire the Blueprint event. The Blueprint's own buttons called that event without telling C++,

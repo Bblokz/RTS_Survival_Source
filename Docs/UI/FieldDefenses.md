@@ -61,13 +61,14 @@ The preview stats show the plane's incline. The constants live in `DeveloperSett
 
 ## Testing
 
-`-FieldDefenseValidate` on `UT_Nomadics` runs `UFieldDefenseTestSubsystem` (95 checks). It needs a rendered viewport for the mouse step, so run it with `-RenderOffscreen` rather than `-NullRHI`; no window appears. The map holds a German HQ truck on a navmesh. The truck's expansion montage never finishes headless, so after 30 s the scenario calls `ShippingTest_ForceFinishConversionToBuilding`, which is compiled for map tests too. `Test_TrainingUI` does not work: it has no navmesh, so the truck cannot move to its building spot. The scenario:
+`-FieldDefenseValidate` on `UT_Nomadics` runs `UFieldDefenseTestSubsystem` (99 checks on 2026-12-02). It needs a rendered viewport for the mouse step, so run it with `-RenderOffscreen` rather than `-NullRHI`; no window appears. The map holds a German HQ truck on a navmesh. The truck's expansion montage never finishes headless, so after 30 s the scenario calls `ShippingTest_ForceFinishConversionToBuilding`, which is compiled for map tests too. `Test_TrainingUI` does not work: it has no navmesh, so the truck cannot move to its building spot. The scenario:
 1. expands the HQ and checks the tab, the removed expansion options and the Communication Center requirement;
 2. drives the controller the way the training menu does;
 3. plans a Pak 40 pit behind a harvester in training and checks that the preview waits for its turn;
 4. checks that the planned footprint blocks the spot and half a footprint over;
 5. checks that a 10° slab is refused and a 2° slab accepted, with the measured incline within 0.5°;
 6. checks that the pit is built at its spot and its bar stays within 1.25 s of the queue item, also across a 3 s pause;
+   it also checks that the pit's gun runs no target search while the pit is under construction (`pit_gun_idle_while_building`) and does once it stands (`built_pit_gun_searches_for_targets`). Pit and bunker Blueprints arm their guns in `BeginPlay`; `ABuildingExpansion::GetCanMountedWeaponsEngage` (asked by turrets and hull weapons through `ITurretOwner`) refuses while the expansion is being placed, built, packed up or unpacked, and entering those states disarms the weapons;
 7. cancels a planned pit (nothing refunded) and a pit under construction (exactly the paid ticks refunded);
 8. destroys a pit while it is built and checks that it leaves the queue and the next pit starts;
 9. spawns a Communication Center, checks that leFH 18 and sFH 18 unlock, plans a leFH pit and kills the center, which removes the pit and its preview;

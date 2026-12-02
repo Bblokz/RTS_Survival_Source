@@ -18,7 +18,7 @@ A concrete pillbox whose sandbagged roof is the gun pit of a Pak 40 refitted wit
 | Asset | |
 |---|---|
 | `Mesh/SK_Pak40Rail` | the Pak 40 with the Tiger rails, on `Sk_FullAnimPak40TW_Skeleton`; materials `M_Pak40`, `Pak_40_Wheel_D_Mat`, `MI_Tiger1H_PostApo_Rail` |
-| `Meshes/SM_GerRailPakBunker` | the pillbox, 20.3k triangles (cut), Nanite off, complex collision |
+| `Meshes/SM_GerRailPakBunker` | the pillbox, 23.7k triangles (cut, with its ground skirt), Nanite off, complex collision |
 | `RTS_BP_EmbTurret_GerRailPak` | a copy of the German Pak 40 pit turret: the rail Pak, `SetupRailgunWeapon` in place of `SetupProjectileWeapon` |
 | `Ger_BXP_RailPakBunker` | a copy of the Pak 40 pit expansion; the turret stands on the roof deck (z 254) |
 | `Meshes/SM_RailSlug`, `Materials/M_RailSlug_Metal`, `Materials/M_RailSlug_Glow` | the rail slug the crew hand along and the spares lying about (see [Rail slugs](#rail-slugs)) |
@@ -89,14 +89,22 @@ Built by `railpak_bunker_build.py` on `gerpit_build.py`'s pieces:
 
 The block, ladder, vestibule, plates, mast and drums are wound outwards by hand. They skip `gerpit_build`'s normal recalculation, which turns the open concrete shell inside out. The pit, bags and ammo boxes go through it as in the pits.
 
-The sandbags and ammo props are cut for non-Nanite rendering (see [GunPitMeshes.md](GunPitMeshes.md)): from 47.4k to 20.3k triangles.
+The sandbags and ammo props are cut for non-Nanite rendering (see [GunPitMeshes.md](GunPitMeshes.md)): from 52.8k to 23.7k triangles (51.1k to 23.0k before the skirt).
+
+**Ground skirt.** The bunker is placed flat on sloped ground (up to 50 cm proud), so everything standing on the ground
+runs straight on down to Z = -55 cm (`SKIRT_BOTTOM`): the block's walls and the vestibule (each poured panel's UVs
+continued), the door posts, drums, slug pallet and ladder rails, a plank crib under each ammo stack, and three buried
+bag courses under each door cheek (their own `random.Random`, built as a separate piece). Nothing above Z = 0 changes:
+the raw export keeps every vertex, face and UV of the pre-skirt build.
 
 ## Rebuilding
 
 **Blender** (`CustomMapItems/GerDefenses/RailPakBunker/Scripts`, Blender 4.0):
 1. `pak40rail_build.py` writes `Exports/SK_Pak40Rail.fbx`.
 2. `railpak_bunker_build.py` writes `Exports/SM_GerRailPakBunker.fbx`.
-3. `Marketplace/Scritps/PitOptimize/pit_mesh_optimize.py -- <export>/SM_GerRailPakBunker.fbx GerPit_Sandbag=0.4,GerPit_Ammo=0.5` writes `SM_GerRailPakBunker_Opt.fbx`.
+3. `railpak_skirt_optimize.py` writes `SM_GerRailPakBunker_Opt.fbx`. It cuts the pre-skirt export (`Exports/Backup_PreSkirt/SM_GerRailPakBunker.fbx`) with `pit_mesh_optimize.py`'s own steps (`GerPit_Sandbag=0.4,GerPit_Ammo=0.5`), so everything above ground is the pre-skirt `_Opt` exactly. It then cuts the skirt (the faces the new export adds) on its own and joins it, unwelded.
+   - Running `pit_mesh_optimize.py` on the whole new export instead cuts about 2 % of the bags and ammo props above ground differently, because the decimation runs per material.
+   - If the bunker above ground changes, rebuild it without the skirt first and replace the pre-skirt export.
 4. `railpak_bunker_icon.py` writes `GerDefenses/Exports/Icons/T_BxpOption_GerRailPakBunker.png`.
 
 **Unreal:** `Tools/GerPits/build_railpak_bunker.py [gun,mesh,turret,slug,bxp,register,icon]`.

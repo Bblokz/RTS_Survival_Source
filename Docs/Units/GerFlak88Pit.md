@@ -27,7 +27,7 @@ The gun, the loader and the handler turn a full circle. The runner and the ring 
 | Build time | `BxpT2BuildTime` (25 s) |
 | Footprint | 1200 × 1200 |
 
-## The emplacement (`SM_GerFlak88Pit`, 30,400 triangles)
+## The emplacement (`SM_GerFlak88Pit`, 34,000 triangles with the skirt)
 
 All in pit space: x forward, y right, ground at 0.
 - **Gun and deck.** The 88 stands on the ground with its cross legs showing. The plank floor is a deck 56 cm up, level with the tops of the legs (50 to 55 cm). The legs show through slots cut round them, and the slot sides are planked down to the ground. The crew stand on the deck, so nobody who turns with the gun walks through a leg, and the bore is 117 cm above them, where the loader lays the round. The deck has a round hole of 1.16 m radius, where the turning carriage passes below deck level. Under the crate ring the deck is closed, so the crates stand on planks.
@@ -35,6 +35,7 @@ All in pit space: x forward, y right, ground at 0.
 - **Stepped corners.** From the seventh course up, each course stops one bag length shorter towards every outer corner, so each corner steps down from nine courses to six.
 - **Entrance.** A gap in the rear wall, right of the centre, with cheeks that step back half a bag per course, a landing at deck height and three plank steps down to the ground.
 - **Ammo niche.** An open-topped bay through the left wall, 1.44 m wide, bulging 1.2 m out past it, with its own two-bag walls and a floor at deck height. Fifteen 88 mm rounds (`SM_Ammo_88mm`, its own UVs) lie in a 6-5-4 pyramid on a plank rack, their brass bases towards the pit.
+- **Skirt.** Everything below the pivot, so a pit that stands up to 50 cm above uneven ground shows no gap: three buried courses (lightest bags, down to about -57 cm) under every wall's outer row, the full wall ends at the four outer corners and the niche corners, a dark band behind them (seen through the bag joints instead of the ground under the pit), plank boards under the entrance steps' outer edge, and the deck hole and leg slot sides carried down. The skirt has its own random stream and is joined after the pit is built, so nothing above z = 0 changes (3,800 triangles, +12.7 %). The trench anchor necks get buried courses and a band under their outer bag rows and a mud face under the port end of the floor, the right neck boards under its steps, and the right plug the skirt of its wall gap.
 - **Ready-round ring.** 24 closed crates at 2.62 m radius (the ammo box texture's "Luftdichter Patronenkasten" side), with a round lying on the runner's drop crate (rear left) and on one more.
 
 Materials: `GerPit_Atlas` (deck, rack), `GerPit_Ammo` (crates), `GerPit_Sandbag` (bags) and `Flak88Pit_Shell` (`M_Flak88_Ammo`). Nanite is off.
