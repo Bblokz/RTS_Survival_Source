@@ -4,6 +4,8 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "GameFramework/DamageType.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/BuildRadiusComp/BuildRadiusComp.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpOwnerComp/BuildingExpansionOwnerComp.h"
@@ -162,6 +164,7 @@ void ANomadicVehicle::UnitDies(const ERTSDeathType DeathType)
 		PlayerController->StopNomadicPreviewPlacementForDestroyedVehicle(this);
 	}
 	DestroyAllBuildingAttachments();
+	KillBuildingExpansionsOnDeath();
 	if (GetIsValidAircraftOwnerComp())
 	{
 		M_AircraftOwnerComp->OnAirbaseDies();
@@ -174,6 +177,28 @@ void ANomadicVehicle::UnitDies(const ERTSDeathType DeathType)
 
 	// Calls bp event on tank of BP_OnUnitDies(); sets is alive to false.
 	Super::UnitDies(DeathType);
+}
+
+void ANomadicVehicle::KillBuildingExpansionsOnDeath()
+{
+	constexpr float ExpansionKillDamage = 100000000.f;
+	// Copied first: every expansion that dies updates this owner's expansion entries.
+	TArray<TWeakObjectPtr<ABuildingExpansion>> LiveExpansions;
+	for (const FBuildingExpansionItem& Item : GetBuildingExpansions())
+	{
+		if (IsValid(Item.Expansion) && Item.Expansion->IsUnitAlive())
+		{
+			LiveExpansions.Add(Item.Expansion);
+		}
+	}
+	for (const TWeakObjectPtr<ABuildingExpansion>& Expansion : LiveExpansions)
+	{
+		ABuildingExpansion* Bxp = Expansion.Get();
+		if (IsValid(Bxp) && Bxp->IsUnitAlive())
+		{
+			UGameplayStatics::ApplyDamage(Bxp, ExpansionKillDamage, nullptr, this, UDamageType::StaticClass());
+		}
+	}
 }
 
 EAnnouncerVoiceLineType ANomadicVehicle::OverrideAnnouncerDeathVoiceLine(
@@ -664,6 +689,13 @@ void ANomadicVehicle::OnFinishedStandaloneRotation()
 // Step 3
 void ANomadicVehicle::OnTruckMontageFinished()
 {
+	// The Blueprint reports the end of the truck montage; a late report (after the deploy was cancelled, finished
+	// early or already moved on to packing up) must not restart the deploy: it would set the status back to
+	// Building in the middle of a pack-up, which then never finishes.
+	if (M_NomadStatus != ENomadStatus::CreatingBuildingTruckAnim)
+	{
+		return;
+	}
 	const UWorld* World = GetWorld();
 	if (World && IsValid(BuildingMeshComponent))
 	{
@@ -2011,6 +2043,11 @@ bool ANomadicVehicle::GetIsValidDeployAnimationComponent() const
 
 void ANomadicVehicle::OnDeployAnimationFinished()
 {
+	// Only the deploy in progress finishes; a stale callback must not turn a truck or a packing building back into one.
+	if (M_NomadStatus != ENomadStatus::CreatingBuildingMeshAnim)
+	{
+		return;
+	}
 	if (IsValid(BuildingMeshComponent))
 	{
 		BuildingMeshComponent->SetVisibility(true);

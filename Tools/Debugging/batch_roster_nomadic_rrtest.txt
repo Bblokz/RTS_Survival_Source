@@ -1,0 +1,1 @@
+roster_nomadic_kvarc|3000|-RTSRunMapTest=UnitRoster -RTSUnitRosterFilter=Train_Nomadic;Kvarc77 -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster0

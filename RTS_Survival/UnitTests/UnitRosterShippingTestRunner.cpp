@@ -34,10 +34,15 @@
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "EngineUtils.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
@@ -305,6 +310,12 @@ struct FUnitRosterScenario
 	TArray<FString> Warnings;
 	TArray<TWeakObjectPtr<AActor>> SpawnedParts;
 	FString UnitClassName = TEXT("-");
+	// Shots fired during the duel (OnMagConsumed of every weapon), to tell "did not fire" from "fired, no damage".
+	// Stage seconds of the next duel attack order.
+	double NextDuelOrderSeconds = 0.0;
+	TSharedPtr<int32> UnitShots;
+	TSharedPtr<int32> EnemyShots;
+	TArray<TPair<TWeakObjectPtr<UWeaponState>, FDelegateHandle>> ShotBindings;
 	// The owner the unit spawned with; its enemy copy gets the other player.
 	uint8 UnitOwner = RTS::UnitTests::UnitRoster::PlayerIndex;
 
@@ -383,6 +394,14 @@ private:
 	static FVector GetUnitLocation(AActor* Unit);
 	static float GetHealthFraction(AActor* Unit);
 	static bool GetIsAnyPartAlive(AActor* Unit);
+	// The origin is the camera start, usually beside the map's own base: its turrets, pits and units would shoot
+	// the enemy-owned roster spawns. Removes those combat actors, armed nomadic buildings included.
+	void ClearMapUnitsNearOrigin() const;
+	// Why a unit is gone right after spawning: actor state, soldiers and where they are.
+	void LogUnitDiagnostics(const FUnitRosterScenario& Scenario, const TCHAR* When) const;
+	static TArray<UWeaponState*> GetUnitWeapons(AActor* Unit);
+	static void BindDuelShots(FUnitRosterScenario& Scenario);
+	static void UnbindDuelShots(FUnitRosterScenario& Scenario);
 	static void KillUnit(AActor* Unit);
 
 	TWeakObjectPtr<UWorld> M_World;
@@ -468,6 +487,7 @@ void FRTSUnitRosterShippingTestRunner::Tick(const float DeltaTime)
 		ResumeStartGameFlowIfPaused();
 		GatherEntries();
 		M_Origin = ChooseOrigin();
+		ClearMapUnitsNearOrigin();
 		StartNextScenario();
 		return;
 	}
@@ -881,6 +901,7 @@ void FRTSUnitRosterShippingTestRunner::AdvanceWaitForSpawn(FUnitRosterScenario& 
 		return;
 	}
 	Scenario.UnitClassName = Scenario.Unit->GetClass()->GetName();
+	LogUnitDiagnostics(Scenario, TEXT("spawned"));
 	WatchActorClass(Scenario.Unit.Get());
 	CheckSpawnedClass(Scenario);
 	SetStage(Scenario, EUnitRosterStage::Settle);
@@ -920,6 +941,7 @@ void FRTSUnitRosterShippingTestRunner::AdvanceSettle(FUnitRosterScenario& Scenar
 	AActor* Unit = Scenario.Unit.Get();
 	if (not GetIsAnyPartAlive(Unit))
 	{
+		LogUnitDiagnostics(Scenario, TEXT("missing_at_settle"));
 		Scenario.Failures.Add(TEXT("dead_or_missing_after_spawn"));
 		SetStage(Scenario, EUnitRosterStage::Done);
 		return;
@@ -1006,10 +1028,18 @@ void FRTSUnitRosterShippingTestRunner::AdvanceDuel(FUnitRosterScenario& Scenario
 	}
 	const double DuelSeconds = GetStageSeconds(Scenario);
 	constexpr double AttackOrderDelaySeconds = 2.0;
-	if (DuelSeconds >= AttackOrderDelaySeconds && Scenario.EnemyHealthLost == 0.f && Scenario.UnitHealthLost == 0.f)
+	// Re-issued every few seconds until someone is hurt (squads spawn their soldiers after the first frames), not
+	// every tick: a new attack order replaces the running one, so per-tick orders kept the units from ever firing.
+	constexpr double AttackOrderIntervalSeconds = 3.0;
+	if (DuelSeconds >= AttackOrderDelaySeconds && DuelSeconds >= Scenario.NextDuelOrderSeconds
+		&& Scenario.EnemyHealthLost == 0.f && Scenario.UnitHealthLost == 0.f)
 	{
-		// Re-issued until someone is hurt: squads spawn their soldiers after the first frames.
+		Scenario.NextDuelOrderSeconds = DuelSeconds + AttackOrderIntervalSeconds;
 		IssueDuelAttacks(Scenario);
+		if (not Scenario.UnitShots.IsValid())
+		{
+			BindDuelShots(Scenario);
+		}
 	}
 	Scenario.EnemyHealthLost = 1.f - GetHealthFraction(Scenario.Enemy.Get());
 	Scenario.UnitHealthLost = 1.f - GetHealthFraction(Scenario.Unit.Get());
@@ -1017,9 +1047,13 @@ void FRTSUnitRosterShippingTestRunner::AdvanceDuel(FUnitRosterScenario& Scenario
 	{
 		return;
 	}
+	const int32 UnitShots = Scenario.UnitShots.IsValid() ? *Scenario.UnitShots : -1;
+	const int32 EnemyShots = Scenario.EnemyShots.IsValid() ? *Scenario.EnemyShots : -1;
+	UnbindDuelShots(Scenario);
 	if (Scenario.EnemyHealthLost <= 0.f && Scenario.UnitHealthLost <= 0.f)
 	{
-		Scenario.Warnings.Add(TEXT("no_damage_in_duel"));
+		// Shots without damage: the copy's own armour (mirror duel) stops its gun; no shots: the weapons never fired.
+		Scenario.Warnings.Add(FString::Printf(TEXT("no_damage_in_duel(shots=%d/%d)"), UnitShots, EnemyShots));
 	}
 	SetStage(Scenario, EUnitRosterStage::Kill);
 }
@@ -1057,14 +1091,24 @@ void FRTSUnitRosterShippingTestRunner::IssueDuelAttacks(const FUnitRosterScenari
 	AActor* Enemy = Scenario.Enemy.Get();
 	AActor* UnitTarget = GetAttackTarget(Enemy);
 	AActor* EnemyTarget = GetAttackTarget(Unit);
+	int32 UnitError = -1;
+	int32 EnemyError = -1;
+	int32 UnitActive = -1;
+	int32 EnemyActive = -1;
 	if (ICommands* UnitCommands = Cast<ICommands>(Unit); UnitCommands != nullptr && IsValid(UnitTarget))
 	{
-		(void)UnitCommands->AttackActor(UnitTarget, true);
+		UnitError = static_cast<int32>(UnitCommands->AttackActor(UnitTarget, true));
+		UnitActive = static_cast<int32>(UnitCommands->GetActiveCommandID());
 	}
 	if (ICommands* EnemyCommands = Cast<ICommands>(Enemy); EnemyCommands != nullptr && IsValid(EnemyTarget))
 	{
-		(void)EnemyCommands->AttackActor(EnemyTarget, true);
+		EnemyError = static_cast<int32>(EnemyCommands->AttackActor(EnemyTarget, true));
+		EnemyActive = static_cast<int32>(EnemyCommands->GetActiveCommandID());
 	}
+	UE_LOG(LogRTSUnitRosterTests, Display,
+	       TEXT("RTS_UNIT_ROSTER_ATTACK %s unit_error=%d unit_active=%d enemy_error=%d enemy_active=%d unit_target=%s enemy_target=%s"),
+	       *Scenario.Entry.Name, UnitError, UnitActive, EnemyError, EnemyActive, *GetNameSafe(UnitTarget),
+	       *GetNameSafe(EnemyTarget));
 }
 
 void FRTSUnitRosterShippingTestRunner::AdvanceDeployNomadic(FUnitRosterScenario& Scenario)
@@ -1412,6 +1456,146 @@ float FRTSUnitRosterShippingTestRunner::GetHealthFraction(AActor* Unit)
 		return 0.f;
 	}
 	return PartsWithHealth > 0 ? HealthSum / PartsWithHealth : 1.f;
+}
+
+void FRTSUnitRosterShippingTestRunner::LogUnitDiagnostics(const FUnitRosterScenario& Scenario, const TCHAR* When) const
+{
+	AActor* Unit = Scenario.Unit.Get();
+	FString Details = FString::Printf(TEXT("valid=%d destroying=%d"), IsValid(Unit) ? 1 : 0,
+	                                  IsValid(Unit) && Unit->IsActorBeingDestroyed() ? 1 : 0);
+	if (IsValid(Unit))
+	{
+		Details += FString::Printf(TEXT(" location=%s"), *Unit->GetActorLocation().ToCompactString());
+	}
+	if (ASquadController* Squad = Cast<ASquadController>(Unit))
+	{
+		Details += FString::Printf(TEXT(" squad_slots=%d"), Squad->GetSquadUnitsCount());
+		for (ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+		{
+			const UHealthComponent* Health = IsValid(Soldier) ? Soldier->FindComponentByClass<UHealthComponent>() : nullptr;
+			Details += FString::Printf(TEXT(" [%s hp=%.0f at=%s destroying=%d]"), *GetNameSafe(Soldier),
+			                           IsValid(Health) ? Health->GetCurrentHealth() : -1.f,
+			                           IsValid(Soldier) ? *Soldier->GetActorLocation().ToCompactString() : TEXT("-"),
+			                           IsValid(Soldier) && Soldier->IsActorBeingDestroyed() ? 1 : 0);
+		}
+	}
+	UE_LOG(LogRTSUnitRosterTests, Display, TEXT("RTS_UNIT_ROSTER_DIAG %s %s %s"), *Scenario.Entry.Name, When, *Details);
+}
+
+void FRTSUnitRosterShippingTestRunner::ClearMapUnitsNearOrigin() const
+{
+	// Unit test maps only: long-range pits and artillery reach the origin from far away, so the whole map is cleared.
+	constexpr float IsolationRadiusCm = 1000000.f;
+	if (FParse::Param(FCommandLine::Get(), TEXT("RTSUnitRosterKeepMapUnits")))
+	{
+		return;
+	}
+	TArray<AActor*> ToRemove;
+	for (TActorIterator<AActor> It(M_World.Get()); It; ++It)
+	{
+		AActor* Actor = *It;
+		const URTSComponent* RTSComponent = IsValid(Actor) ? Actor->FindComponentByClass<URTSComponent>() : nullptr;
+		// Armed nomadic buildings of the map (the HQ) shoot too; the roster trains its own nomadic vehicles.
+		if (not IsValid(RTSComponent) || RTSComponent->GetOwningPlayer() == 0
+			|| FVector::Dist2D(Actor->GetActorLocation(), M_Origin) > IsolationRadiusCm)
+		{
+			continue;
+		}
+		ToRemove.Add(Actor);
+	}
+	for (AActor* Actor : ToRemove)
+	{
+		Actor->Destroy();
+	}
+	UE_LOG(LogRTSUnitRosterTests, Display, TEXT("RTS_UNIT_ROSTER_ISOLATE removed=%d radius_cm=%.0f"), ToRemove.Num(),
+	       IsolationRadiusCm);
+}
+
+TArray<UWeaponState*> FRTSUnitRosterShippingTestRunner::GetUnitWeapons(AActor* Unit)
+{
+	TArray<UWeaponState*> Weapons;
+	if (not IsValid(Unit))
+	{
+		return Weapons;
+	}
+	if (ASquadController* Squad = Cast<ASquadController>(Unit))
+	{
+		return Squad->GetWeaponsOfSquad();
+	}
+	if (const AAircraftMaster* Aircraft = Cast<AAircraftMaster>(Unit))
+	{
+		return Aircraft->GetAllAircraftWeapons();
+	}
+	if (const ATankMaster* Tank = Cast<ATankMaster>(Unit))
+	{
+		for (ACPPTurretsMaster* Turret : Tank->GetTurrets())
+		{
+			if (IsValid(Turret))
+			{
+				Weapons.Append(Turret->GetWeapons());
+			}
+		}
+		for (UHullWeaponComponent* HullWeapon : Tank->GetHullWeapons())
+		{
+			if (IsValid(HullWeapon))
+			{
+				Weapons.Append(HullWeapon->GetWeapons());
+			}
+		}
+		return Weapons;
+	}
+	TArray<AActor*> Attached;
+	Unit->GetAttachedActors(Attached, true, true);
+	for (AActor* Child : Attached)
+	{
+		if (ACPPTurretsMaster* Turret = Cast<ACPPTurretsMaster>(Child))
+		{
+			Weapons.Append(Turret->GetWeapons());
+		}
+	}
+	return Weapons;
+}
+
+void FRTSUnitRosterShippingTestRunner::BindDuelShots(FUnitRosterScenario& Scenario)
+{
+	Scenario.UnitShots = MakeShared<int32>(0);
+	Scenario.EnemyShots = MakeShared<int32>(0);
+	const auto BindSide = [&Scenario](AActor* Side, const TSharedPtr<int32>& Counter)
+	{
+		for (UWeaponState* Weapon : GetUnitWeapons(Side))
+		{
+			if (not IsValid(Weapon))
+			{
+				continue;
+			}
+			TWeakPtr<int32> WeakCounter = Counter;
+			const FDelegateHandle Handle = Weapon->OnMagConsumed.AddLambda([WeakCounter](int32)
+			{
+				if (const TSharedPtr<int32> Shots = WeakCounter.Pin())
+				{
+					++(*Shots);
+				}
+			});
+			Scenario.ShotBindings.Add({Weapon, Handle});
+		}
+	};
+	BindSide(Scenario.Unit.Get(), Scenario.UnitShots);
+	const int32 UnitWeaponCount = Scenario.ShotBindings.Num();
+	BindSide(Scenario.Enemy.Get(), Scenario.EnemyShots);
+	UE_LOG(LogRTSUnitRosterTests, Display, TEXT("RTS_UNIT_ROSTER_DUEL %s weapons=%d/%d"), *Scenario.Entry.Name,
+	       UnitWeaponCount, Scenario.ShotBindings.Num() - UnitWeaponCount);
+}
+
+void FRTSUnitRosterShippingTestRunner::UnbindDuelShots(FUnitRosterScenario& Scenario)
+{
+	for (const TPair<TWeakObjectPtr<UWeaponState>, FDelegateHandle>& Binding : Scenario.ShotBindings)
+	{
+		if (UWeaponState* Weapon = Binding.Key.Get())
+		{
+			Weapon->OnMagConsumed.Remove(Binding.Value);
+		}
+	}
+	Scenario.ShotBindings.Reset();
 }
 
 bool FRTSUnitRosterShippingTestRunner::GetIsAnyPartAlive(AActor* Unit)

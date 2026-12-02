@@ -1,0 +1,2 @@
+nomadic_bxp|3600|-RTSRunMapTest=NomadicBxp -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+bxp_redeploy|1800|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -BxpPackUpRedeployValidate -UserDir=E:/RR_test/userdir

@@ -692,6 +692,10 @@ private:
 	// Destroys all building attachments.
 	void DestroyAllBuildingAttachments();
 
+	// Built and building expansions stand on this building's sockets; they die with it instead of floating on as
+	// armed orphans (packed expansions are kept with the truck's data and are not touched).
+	void KillBuildingExpansionsOnDeath();
+
 	// The spawned attachments to destroy when the building is destroyed.
 	UPROPERTY()
 	TArray<AActor*> M_SpawnedAttachments;

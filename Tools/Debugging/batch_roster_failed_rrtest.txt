@@ -1,0 +1,1 @@
+roster_failed_set|2400|-RTSRunMapTest=UnitRoster -RTSUnitRosterFilter=Rus_B4_203mm;Rus_120mm_Mortar;Rus_ML20_152mm;Kvarc77;Train_Tank_BT7;Train_Tank_Ba12;Train_Tank_Ba14;Train_Tank_T26;Train_Tank_BTR152A;Train_Tank_SovietTanker -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster0

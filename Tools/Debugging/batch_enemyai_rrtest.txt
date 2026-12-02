@@ -1,0 +1,1 @@
+enemy_ai|2700|-RTSRunMapTest=EnemyAI -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir

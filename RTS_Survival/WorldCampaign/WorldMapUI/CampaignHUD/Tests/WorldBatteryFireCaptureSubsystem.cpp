@@ -378,7 +378,10 @@ bool UWorldBatteryFireCaptureSubsystem::Fire(AWorldPlayerController& Controller)
 	}
 
 	// Without a renderer the show's timeline still runs, so a headless run exercises the whole mission.
+#if !UE_BUILD_SHIPPING
+	// The setter only exists outside shipping; this subsystem is never created in a shipping build anyway.
 	Director->SetPlaysShowWithoutRenderer(true);
+#endif
 	FText FailReason;
 	const bool bDidFire = Director->RequestFireMission(M_BatteryNodeId, M_TargetDivisionKey, FailReason);
 	const AWorldDivisionBase* const DivisionAfter = DivisionManager->FindDivisionByKey(M_TargetDivisionKey);

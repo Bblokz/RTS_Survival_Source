@@ -1,0 +1,1 @@
+roster_shots_s0of6|3000|-RTSRunMapTest=UnitRoster -RTSUnitRosterShard=0 -RTSUnitRosterShardCount=6 -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster0

@@ -1,0 +1,6 @@
+smoke_berlin|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=600 -UserDir=E:/RR_test/userdir
+chaos_berlin|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+chaos_enemyai_map|1800|/Game/RTS_Survival/Maps/UnitTests/UT_EnemyAI -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_nomadics|1800|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_intro|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+gcstress_chaos_berlin|2700|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=240 -RTSChaos -RTSChaosStartDelay=20 -RTSChaosSpamSeconds=20 -RTSChaosKillSeconds=15 -DPCVars=gc.CollectGarbageEveryFrame=1 -UserDir=E:/RR_test/userdir

@@ -1,0 +1,22 @@
+chaos_intro|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+chaos_berlin|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+chaos_nomadics|1800|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_enemyai_map|1800|/Game/RTS_Survival/Maps/UnitTests/UT_EnemyAI -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+victory_intro|1500|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestVictory -RTSMapSmokeTestSeconds=90 -UserDir=E:/RR_test/userdir
+victory_berlin|1500|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestVictory -RTSMapSmokeTestSeconds=90 -UserDir=E:/RR_test/userdir
+menu_flow|1800|/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame -RTSMenuFlowTest -RTSMapSmokeTestSeconds=120 -UserDir=E:/RR_test/userdir
+smoke_Ger_2ndOreMountains|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_2ndOreMountains -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_DestroyT35|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_DestroyT35 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_FirstMission|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_FirstMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_FrozenLake|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_FrozenLake -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_MarderStugMission|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_MarderStugMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_OderWarthe|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_OderWarthe -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_PripyatMe410|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_PripyatMe410 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_Trains|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_Trains -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_Ger_UralShieldWall|1200|/Game/RTS_Survival/Maps/GerMissions/Ger_UralShieldWall -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_RedLine|1200|/Game/RTS_Survival/Maps/GerMissions/RedLine -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_tutorial|1200|/Game/RTS_Survival/Maps/AA_StartGameTutorial/RTS_GameStartTutorial -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -UserDir=E:/RR_test/userdir
+smoke_survival_desert|1200|/Game/RTS_Survival/SurvivalMode/Maps/SM_Desert_01 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -SurvivalAutoStart -UserDir=E:/RR_test/userdir
+smoke_survival_kessel|1200|/Game/RTS_Survival/SurvivalMode/Maps/SM_Kessel_01 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -SurvivalAutoStart -UserDir=E:/RR_test/userdir
+nomadic_bxp|3600|-RTSRunMapTest=NomadicBxp -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+unit_roster|5400|-RTSRunMapTest=UnitRoster -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir

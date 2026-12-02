@@ -1,0 +1,20 @@
+# name|timeout seconds|game arguments. Run with RTS_BATCH_RHI=-NullRHI (logic only) unless noted.
+# Mission maps: smoke (the real start flow) + chaos on top. The smoke test owns the end of the run.
+smoke_intro|1500|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=600 -UserDir=E:/RR_test/userdir
+smoke_berlin|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=600 -UserDir=E:/RR_test/userdir
+chaos_intro|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+chaos_berlin|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+# Unit test maps: chaos including Doomsday (HQ dies mid-trench, everyone dies in one frame).
+chaos_nomadics|1800|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_enemyai_map|1800|/Game/RTS_Survival/Maps/UnitTests/UT_EnemyAI -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+# GC every frame + chaos: dangling UObject pointers crash quickly.
+gcstress_chaos_intro|2700|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=240 -RTSChaos -RTSChaosStartDelay=20 -RTSChaosSpamSeconds=20 -RTSChaosKillSeconds=15 -DPCVars=gc.CollectGarbageEveryFrame=1 -UserDir=E:/RR_test/userdir
+# Existing deep suites.
+nomadic_bxp|3600|-RTSRunMapTest=NomadicBxp -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+enemy_ai|2400|-RTSRunMapTest=EnemyAI -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+field_trench|2400|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -FieldDefenseValidateTrench -UserDir=E:/RR_test/userdir
+field_trench_anchor|2400|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -FieldDefenseValidateTrenchAnchor -UserDir=E:/RR_test/userdir
+field_trench_enemy|2400|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -FieldDefenseValidateEnemyTrenches -UserDir=E:/RR_test/userdir
+field_defense|2400|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -FieldDefenseValidate -UserDir=E:/RR_test/userdir
+bxp_redeploy|1800|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -BxpPackUpRedeployValidate -UserDir=E:/RR_test/userdir
+unit_roster|3600|-RTSRunMapTest=UnitRoster -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir

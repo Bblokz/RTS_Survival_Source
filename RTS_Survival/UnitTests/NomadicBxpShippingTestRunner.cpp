@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
+#include "GameFramework/DamageType.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/DefaultValueHelper.h"
@@ -52,6 +53,8 @@ enum class ENomadicBxpShippingScenarioType : uint8
 	CancelConstructionThenBuildAgain,
 	BuildPackAndRebuild,
 	BuildAndDestroyCleanly,
+	// Last scenario of a run: the owner is killed with a built expansion on it; the expansion must not outlive it.
+	BuildThenKillOwner,
 };
 
 enum class ENomadicBxpShippingScenarioStage : uint8
@@ -823,6 +826,11 @@ private:
 	void AdvanceWaitForRebuildSpawn(FNomadicBxpShippingScenario& Scenario);
 	void AdvanceWaitForRebuiltBxp(FNomadicBxpShippingScenario& Scenario);
 	void AdvanceVerifyNoLiveBxp(FNomadicBxpShippingScenario& Scenario);
+	// The built expansion of a BuildThenKillOwner scenario must die or go once its owner died.
+	void AdvanceVerifyBxpDiedWithOwner(FNomadicBxpShippingScenario& Scenario);
+	void KillScenarioOwner(FNomadicBxpShippingScenario& Scenario);
+	// Appends one BuildThenKillOwner scenario (the last nomadic and option gathered); it runs last.
+	void AddKillOwnerScenario();
 
 	bool GetIsStageTimedOut(const FNomadicBxpShippingScenario& Scenario, float TimeoutSeconds) const;
 	bool TryQueueNomadicBuildCommand(ANomadicVehicle& Nomadic) const;
@@ -1270,6 +1278,7 @@ void FRTSNomadicBxpShippingTestRunner::GatherScenarios()
 		}
 	}
 
+	AddKillOwnerScenario();
 	UE_LOG(LogRTSNomadicBxpShippingTests, Display,
 	       TEXT("RTS_NOMADIC_BXP_TEST_SCENARIOS gathered=%d"),
 	       M_Scenarios.Num());
@@ -1706,6 +1715,11 @@ void FRTSNomadicBxpShippingTestRunner::AdvanceWaitForBxpBuilt(FNomadicBxpShippin
 	if (RTS::UnitTests::NomadicBxpShipping::GetIsBxpBuilt(Bxp))
 	{
 		Scenario.Bxp = Bxp;
+		if (Scenario.Type == ENomadicBxpShippingScenarioType::BuildThenKillOwner)
+		{
+			KillScenarioOwner(Scenario);
+			return;
+		}
 		if (Scenario.Type == ENomadicBxpShippingScenarioType::BuildPackAndRebuild)
 		{
 			ACPPController* Controller = GetPlayerController();
@@ -1903,6 +1917,11 @@ void FRTSNomadicBxpShippingTestRunner::AdvanceWaitForRebuiltBxp(FNomadicBxpShipp
 
 void FRTSNomadicBxpShippingTestRunner::AdvanceVerifyNoLiveBxp(FNomadicBxpShippingScenario& Scenario)
 {
+	if (Scenario.Type == ENomadicBxpShippingScenarioType::BuildThenKillOwner)
+	{
+		AdvanceVerifyBxpDiedWithOwner(Scenario);
+		return;
+	}
 	if (GetHasNoLiveBxpAtScenarioSlot(Scenario))
 	{
 		LogScenarioSuccess(Scenario);
@@ -2208,6 +2227,8 @@ FString FRTSNomadicBxpShippingTestRunner::GetScenarioTypeString(
 		return TEXT("BuildPackAndRebuild");
 	case ENomadicBxpShippingScenarioType::BuildAndDestroyCleanly:
 		return TEXT("BuildAndDestroyCleanly");
+	case ENomadicBxpShippingScenarioType::BuildThenKillOwner:
+		return TEXT("BuildThenKillOwner");
 	}
 	return TEXT("Unknown");
 }
@@ -2296,6 +2317,52 @@ void FRTSNomadicBxpShippingTestRunner::LogScenarioSuccess(FNomadicBxpShippingSce
 	CleanupScenario(Scenario);
 	Scenario.Stage = ENomadicBxpShippingScenarioStage::Done;
 	StartNextScenario();
+}
+
+void FRTSNomadicBxpShippingTestRunner::AddKillOwnerScenario()
+{
+	// Expansions die with their nomadic owner (ANomadicVehicle::KillBuildingExpansionsOnDeath); -RTSNomadicBxpNoKillOwner skips it.
+	if (bM_IsVariantRun || M_Scenarios.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("RTSNomadicBxpNoKillOwner")))
+	{
+		return;
+	}
+	const FNomadicBxpShippingScenario& LastScenario = M_Scenarios.Last();
+	ANomadicVehicle* Nomadic = LastScenario.Nomadic.Get();
+	if (IsValid(Nomadic))
+	{
+		AddScenario(*Nomadic, LastScenario.BxpOption, ENomadicBxpShippingScenarioType::BuildThenKillOwner);
+	}
+}
+
+void FRTSNomadicBxpShippingTestRunner::KillScenarioOwner(FNomadicBxpShippingScenario& Scenario)
+{
+	constexpr float OwnerKillDamage = 100000000.f;
+	ANomadicVehicle* Nomadic = Scenario.Nomadic.Get();
+	if (not IsValid(Nomadic))
+	{
+		LogScenarioFailure(Scenario, TEXT("Owner invalid before it could be killed."));
+		return;
+	}
+	UE_LOG(LogRTSNomadicBxpShippingTests, Display, TEXT("RTS_NOMADIC_BXP_KILL_OWNER name=%s owner=%s bxp=%s"),
+	       *Scenario.Name, *Nomadic->GetName(), Scenario.Bxp.IsValid() ? *Scenario.Bxp->GetName() : TEXT("-"));
+	UGameplayStatics::ApplyDamage(Nomadic, OwnerKillDamage, nullptr, nullptr, UDamageType::StaticClass());
+	SetScenarioStage(Scenario, ENomadicBxpShippingScenarioStage::VerifyNoLiveBxp);
+}
+
+void FRTSNomadicBxpShippingTestRunner::AdvanceVerifyBxpDiedWithOwner(FNomadicBxpShippingScenario& Scenario)
+{
+	constexpr float ExpansionDeathTimeoutSeconds = 30.0f;
+	ABuildingExpansion* Bxp = Scenario.Bxp.Get();
+	if (not IsValid(Bxp) || Bxp->IsActorBeingDestroyed() || not Bxp->IsUnitAlive())
+	{
+		LogScenarioSuccess(Scenario);
+		return;
+	}
+	if (GetIsStageTimedOut(Scenario, ExpansionDeathTimeoutSeconds))
+	{
+		LogScenarioFailure(Scenario, FString::Printf(TEXT("Expansion %s still alive %.0fs after its owner died."),
+		                                             *Bxp->GetName(), ExpansionDeathTimeoutSeconds));
+	}
 }
 
 void FRTSNomadicBxpShippingTestRunner::CleanupScenario(FNomadicBxpShippingScenario& Scenario) const

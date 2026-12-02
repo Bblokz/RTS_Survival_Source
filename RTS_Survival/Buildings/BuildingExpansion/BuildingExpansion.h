@@ -382,9 +382,15 @@ protected:
 	void BP_OnResourceConversionStopped();
 
 private:
-	
+
 	UFUNCTION()
 	void OnVerticalDestructionComplete();
+
+	/**
+	 * @brief Takes the expansion out of the game unit manager's lists and subtype counters (target search, global
+	 * abilities that need an expansion type, missions) when it dies or is destroyed; safe to call twice.
+	 */
+	void DeregisterFromGameUnitManager() const;
 
 	/** @return A copy of CollapseFX that carries DeathVfxLifetime when this class sets one. */
 	FCollapseFX GetCollapseFXWithDeathVfxLifetime(const FCollapseFX& CollapseFX) const;

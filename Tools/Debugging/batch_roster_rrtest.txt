@@ -1,0 +1,3 @@
+unit_roster_s0|4200|-RTSRunMapTest=UnitRoster -RTSUnitRosterShard=0 -RTSUnitRosterShardCount=3 -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster0
+unit_roster_s1|4200|-RTSRunMapTest=UnitRoster -RTSUnitRosterShard=1 -RTSUnitRosterShardCount=3 -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster1
+unit_roster_s2|4200|-RTSRunMapTest=UnitRoster -RTSUnitRosterShard=2 -RTSUnitRosterShardCount=3 -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster2

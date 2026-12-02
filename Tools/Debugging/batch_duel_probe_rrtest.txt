@@ -1,0 +1,1 @@
+roster_duel_probe|1800|-RTSRunMapTest=UnitRoster -RTSUnitRosterFilter=Train_Tank_PzIII_M;Train_Tank_Stug;Train_Tank_PantherD;Train_Tank_E25;Train_Tank_Sdkfz_231;Train_Tank_T70;Train_Squad_Ger_Scavengers;Train_Squad_Ger_LightBringers;Train_Tank_Sdkfz_140 -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster0

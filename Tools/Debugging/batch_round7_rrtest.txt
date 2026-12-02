@@ -1,0 +1,5 @@
+nomadic_bxp|3600|-RTSRunMapTest=NomadicBxp -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_nomadics|1800|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_enemyai_map|1800|/Game/RTS_Survival/Maps/UnitTests/UT_EnemyAI -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_berlin|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+smoke_intro|1500|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=300 -UserDir=E:/RR_test/userdir

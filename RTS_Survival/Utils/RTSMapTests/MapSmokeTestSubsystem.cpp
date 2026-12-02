@@ -52,6 +52,8 @@ namespace MapSmokeTestPrivate
 	// The campaign map generates its world first; a mission is launched after this and retried until it travels.
 	constexpr float CampaignSettleSeconds = 20.f;
 	constexpr float MissionLaunchRetrySeconds = 5.f;
+	// Which campaign mission object the next launch tries; each retry moves on to the next one.
+	int32 GCampaignMissionLaunchAttempt = 0;
 	const TCHAR* const RunSecondsSwitch = TEXT("RTSMapSmokeTestSeconds=");
 	// -RTSGarrisonBarSnapshot=<dir>: renders a transport's and a tank's health bar with module icons once.
 	const TCHAR* const GarrisonBarSnapshotSwitch = TEXT("RTSGarrisonBarSnapshot=");
@@ -459,15 +461,31 @@ void UMapSmokeTestSubsystem::LaunchFirstCampaignMission()
 	}
 	M_NextMissionLaunchSeconds = WorldSeconds + MapSmokeTestPrivate::MissionLaunchRetrySeconds;
 	AWorldPlayerController* WorldController = Cast<AWorldPlayerController>(World->GetFirstPlayerController());
-	TActorIterator<AWorldMissionObject> MissionIterator(World);
-	if (not IsValid(WorldController) || not MissionIterator)
+	// Every retry tries the next mission object: one whose mission has no level yet (the Ural finale since the
+	// story places were pinned) never travels, and the route through the menus should still reach a mission.
+	TArray<AWorldMissionObject*> MissionObjects;
+	for (TActorIterator<AWorldMissionObject> MissionIterator(World); MissionIterator; ++MissionIterator)
+	{
+		if (IsValid(*MissionIterator))
+		{
+			MissionObjects.Add(*MissionIterator);
+		}
+	}
+	if (not IsValid(WorldController) || MissionObjects.IsEmpty())
 	{
 		UE_LOG(LogRTSMapSmokeTest, Warning, TEXT("RTS_MAP_SMOKE_TEST campaign_has_no_mission_object"));
 		return;
 	}
-	UE_LOG(LogRTSMapSmokeTest, Display, TEXT("RTS_MAP_SMOKE_TEST campaign_mission_launch mission=%s"),
-	       *MissionIterator->GetName());
-	WorldController->LaunchOperationForWorldObject(*MissionIterator);
+	MissionObjects.Sort([](const AWorldMissionObject& Left, const AWorldMissionObject& Right)
+	{
+		return Left.GetName() < Right.GetName();
+	});
+	AWorldMissionObject* MissionObject = MissionObjects[MapSmokeTestPrivate::GCampaignMissionLaunchAttempt % MissionObjects.Num()];
+	UE_LOG(LogRTSMapSmokeTest, Display, TEXT("RTS_MAP_SMOKE_TEST campaign_mission_launch mission=%s type=%d attempt=%d of=%d"),
+	       *MissionObject->GetName(), static_cast<int32>(MissionObject->GetMissionType()), MapSmokeTestPrivate::GCampaignMissionLaunchAttempt,
+	       MissionObjects.Num());
+	++MapSmokeTestPrivate::GCampaignMissionLaunchAttempt;
+	WorldController->LaunchOperationForWorldObject(MissionObject);
 }
 
 bool UMapSmokeTestSubsystem::TryStartGame()

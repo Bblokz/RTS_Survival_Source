@@ -1,0 +1,2 @@
+roster_rendered_s0of6|3000|-RTSRunMapTest=UnitRoster -RTSUnitRosterShard=0 -RTSUnitRosterShardCount=6 -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_roster0
+chaos_berlin_rendered|1800|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=40 -UserDir=E:/RR_test/userdir

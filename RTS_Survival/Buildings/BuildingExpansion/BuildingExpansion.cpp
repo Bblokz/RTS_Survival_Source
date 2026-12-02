@@ -562,6 +562,8 @@ void ABuildingExpansion::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		RemoveGlobalAbilityCooldownBonus();
 		RemovePanzerwerferReloadBonus();
 		RemoveSchuerzenRackBonus();
+		// Packed up, cancelled or removed by script: leave the unit manager too (a no-op after UnitDies did).
+		DeregisterFromGameUnitManager();
 	}
 
 	if (M_StatusBuildingExpansion == EBuildingExpansionStatus::BXS_PackedUp)
@@ -626,6 +628,8 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 	RemoveSchuerzenRackBonus();
 
 	SetUnitDying();
+	// Like tanks and squads: a dead expansion no longer counts for its owner (abilities, missions, targets).
+	DeregisterFromGameUnitManager();
 	StopDeployAnimationForDeath();
 	// The moving pieces stop where they are and go down with the building mesh they are attached to.
 	M_VatLoopMeshes.Freeze(GetWorld());
@@ -646,6 +650,17 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 	}
 	PitDefenseComponent->HandlePitDeathWithoutSink();
 	BP_OnUnitDies();
+}
+
+void ABuildingExpansion::DeregisterFromGameUnitManager() const
+{
+	const URTSComponent* const OwnRTSComponent = GetRTSComponent();
+	// Expansions that never joined the game state (previews, survival base dressing) have nothing to leave.
+	if (not IsValid(OwnRTSComponent) || not OwnRTSComponent->GetAddToGameState())
+	{
+		return;
+	}
+	OwnRTSComponent->DeregisterFromGameState();
 }
 
 bool ABuildingExpansion::GetHasBlueprintDeath() const

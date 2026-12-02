@@ -1,0 +1,5 @@
+chaos_trench_nomadics|1200|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -RTSChaos -RTSChaosPhases=Trench,Bxp -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
+chaos_trench_berlin|1500|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=150 -RTSChaos -RTSChaosPhases=Trench -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+field_trench|2400|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -FieldDefenseValidateTrench -UserDir=E:/RR_test/userdir
+field_trench_enemy|2400|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -FieldDefenseValidateEnemyTrenches -UserDir=E:/RR_test/userdir
+chaos_trench_enemyai|1200|/Game/RTS_Survival/Maps/UnitTests/UT_EnemyAI -RTSChaos -RTSChaosPhases=Trench -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir
