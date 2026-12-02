@@ -6,7 +6,7 @@ engineers. Wave sizes per difficulty are starter values for the owner to tune. U
 """
 import ue
 
-SRC = '/Game/RTS_Survival/Maps/GerMissions/Berlin/DataAssets/DA_Berlin_ResponseForce'
+SRC = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ResponseForce'
 UNITS = {
     'Light': {'tanks': ['BT7', 'T26', 'T70', 'BA12', 'BA14'],
               'squads': ['RUS_MOSIN', 'RUS_OKHOTNIK', 'RUS_MAXIM']},

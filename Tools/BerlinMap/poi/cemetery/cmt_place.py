@@ -15,7 +15,8 @@ What place() does, in order:
      cemetery paint (grass/mud, gravel avenues, rubble in the craters and the chapel). Refuses to write when the
      region was edited by anything else since (current ground is neither gasometer-new, gasometer-orig nor
      cemetery-new);
-  4. wall (church kit SM_Church_GraveWall_A/B + SM_Church_GatePost) with gates, breaches and infantry gaps;
+  4. wall (church kit SM_Church_GraveWall_A/B + SM_Church_GatePost as the breach-wall Blueprints BP_CMT_11..13) with
+     gates, breaches and infantry gaps;
   5. set pieces (chapel, obelisk, mausoleums, walled plots, family steles) and the headstone fields (BP_CMT_* natural
      cover: sockets, crushable stones, nav boxes);
   6. garrison: AEnemyStrongpoint "Cemetery" (player 2): Mosin squad in the chapel, Maxim on the main avenue behind the
@@ -466,7 +467,8 @@ def footprint_z(piece, c, yaw):
 def wall(report):
     rnd = random.Random(1871)
     folder = Lay.FOLDER + "/Wall"
-    wa, wb, post = load(WALL_A), load(WALL_B), load(POST)
+    # Breach-wall Blueprints (cmt_wall_breach.py, 2026-12-02): every tank class drives through, infantry are kept out.
+    wa, wb, post = bp("11_GraveWall_A"), bp("12_GraveWall_B"), bp("13_GatePost")
     pieces = posts = 0
     for side, (p0, p1) in Lay.SIDES.items():
         ln = math.dist(p0, p1)
@@ -490,7 +492,6 @@ def wall(report):
                 x, y = p0[0] + (p1[0] - p0[0]) * s / ln, p0[1] + (p1[1] - p0[1]) * s / ln
                 a = spawn(wb if broken else wa, "Wall_%s_%02d" % (side, pieces), (x, y), yaw, folder,
                           dz=-3.0, scale=(seg / 400.0, 1.0, 1.0))
-                a.static_mesh_component.set_editor_property("can_ever_affect_navigation", True)
                 pieces += 1
         for s0, s1, kind in ops:
             if kind != "gate":

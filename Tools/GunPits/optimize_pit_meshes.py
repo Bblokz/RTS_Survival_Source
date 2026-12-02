@@ -22,8 +22,8 @@ GER_EXPORTS = BLENDER + '/CustomMapItems/GerDefenses/Exports'
 REDLINE_EXPORTS = BLENDER + '/(KADO-3D)/(EXPORTS)/RedLine'
 # Asset -> its cut FBX.
 HEAVY = {
-    EXPANSIONS + '/GerPits/Meshes/SM_GerPit_Flak': GER_EXPORTS + '/SM_GerPit_Flak_Opt.fbx',
-    EXPANSIONS + '/GerPits/Meshes/SM_GerPit_Howitzer': GER_EXPORTS + '/SM_GerPit_Howitzer_Opt.fbx',
+    EXPANSIONS + '/GerPits/Meshes/SM_GerPit_Flak': GER_EXPORTS + '/TrenchAnchors/Flak/SM_GerPit_Flak_Opt.fbx',
+    EXPANSIONS + '/GerPits/Meshes/SM_GerPit_Howitzer': GER_EXPORTS + '/TrenchAnchors/Howitzer/SM_GerPit_Howitzer_Opt.fbx',
     EXPANSIONS + '/GerPits/Meshes/SM_GerPit_Pak': GER_EXPORTS + '/SM_GerPit_Pak_Opt.fbx',
     B4_PIT + '/SM_B4Pit_Sandbags': BLENDER + '/(KADO-3D)/(EXPORTS)/B4_203mm/PitProps/SM_B4Pit_Sandbags_Opt.fbx',
     EXPANSIONS + '/RusDShKPit/Meshes/SM_DShKPit': BLENDER + '/CustomMapItems/SovietsStuff/MGPit/Exports/SM_DShKPit_Opt.fbx',
