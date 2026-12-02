@@ -257,6 +257,25 @@ struct FAntiAirUnitUnderTest
 	FString LastTargetName;
 };
 
+/**
+ * @brief -AntiAirLeadCompare=<seconds>: once every anti-air unit engages (or after a warm-up), RTS.AntiAir.LeadAim
+ * alternates off and on in windows of that length; damage per shot of each setting is summed and compared at the end.
+ */
+struct FAntiAirLeadCompareState
+{
+	float WindowSeconds = 0.f;
+	bool bStarted = false;
+	int32 WindowIndex = 0;
+	float WindowStartSeconds = 0.f;
+	int32 WindowStartShots = 0;
+	float WindowStartDamage = 0.f;
+	// Shots of every anti-air unit (same order as M_AntiAirUnits) when the window started.
+	TArray<int32> WindowStartShotsPerUnit;
+	// Index 0: lead aiming off; index 1: on.
+	int32 ShotsPerSetting[2] = {0, 0};
+	float DamagePerSetting[2] = {0.f, 0.f};
+};
+
 UENUM()
 enum class EAircraftDeathTestStep : uint8
 {
@@ -343,6 +362,7 @@ private:
 	TWeakObjectPtr<AAircraftMaster> M_TargetAircraft;
 
 	float M_TargetAircraftDamageTaken = 0.f;
+	FAntiAirLeadCompareState M_AntiAirLeadCompare;
 
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_GroundTarget;
@@ -423,6 +443,12 @@ private:
 	void FinishAntiAirGround();
 	void LogAntiAirStatus() const;
 	void FinishAntiAir();
+	/** @return Rounds every anti-air unit has fired at the aircraft so far. */
+	int32 GetAntiAirShotsAtAircraft() const;
+	/** @return True once every -AntiAirLeadCompare window has run and the comparison is logged. */
+	bool TickAntiAirLeadCompare();
+	void BeginAntiAirLeadCompareWindow(int32 WindowIndex, int32 ShotsSoFar);
+	void FinishAntiAirLeadCompare();
 
 	// ---------------- Aircraft death ----------------
 	void StartAircraftDeath();

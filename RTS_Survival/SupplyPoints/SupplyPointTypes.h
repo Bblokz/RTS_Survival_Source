@@ -45,7 +45,7 @@ enum class ESupplyTruckState : uint8
 	Delivered
 };
 
-/** The three announcer moments of a supply run; each has its own deck of lines. */
+/** The announcer moments of a supply run; each has its own deck of lines. SupplyTruckReturning is not played. */
 UENUM(BlueprintType)
 enum class ESupplyAnnouncement : uint8
 {

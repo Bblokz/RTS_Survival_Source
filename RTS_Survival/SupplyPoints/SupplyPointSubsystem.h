@@ -102,7 +102,6 @@ private:
 	USupplyTruckComponent* SpawnSupplyTruck(uint8 OwningPlayer, const FTransform& BaseTransform) const;
 	UClass* LoadSupplyTruckClass(uint8 OwningPlayer) const;
 	void BindSupplyTruck(USupplyTruckComponent* SupplyTruck);
-	void OnSupplyTruckLoaded(USupplyTruckComponent* SupplyTruck);
 	void OnSupplyTruckRunEnded(USupplyTruckComponent* SupplyTruck, bool bDelivered);
 	FSupplyPointRun* FindRun(const ASupplyPoint* SupplyPoint);
 	bool GetPlayerBaseTransform(FTransform& OutBaseTransform) const;

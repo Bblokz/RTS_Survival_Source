@@ -589,6 +589,10 @@ void ATankMaster::BeginPlay()
 	{
 		CheckForUpgrades();
 	}
+	if (GetIsValidRTSComponent())
+	{
+		RTSComponent->OnUnitEnteredCombat.AddUObject(this, &ATankMaster::OnRTSComponentEnteredCombat);
+	}
 }
 
 void ATankMaster::CheckForUpgrades()
@@ -1433,6 +1437,20 @@ void ATankMaster::OnFireWeapon(ACPPTurretsMaster* CallingTurret)
 		return;
 	}
 	M_SpatialVoiceLinePlayer->PlaySpatialVoiceLine(ERTSVoiceLine::Fire, GetActorLocation(), false);
+}
+
+void ATankMaster::OnRTSComponentEnteredCombat()
+{
+	// Unarmed vehicles (trucks, harvesters) that are shot at have no attack to call.
+	if (Turrets.IsEmpty() && HullWeapons.IsEmpty())
+	{
+		return;
+	}
+	if (not GetIsValidSpatialVoiceLinePlayer())
+	{
+		return;
+	}
+	M_SpatialVoiceLinePlayer->OnOwnerEnteredCombat(GetActorLocation());
 }
 
 void ATankMaster::OnProjectileHit(const bool bBounced)

@@ -14,6 +14,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "NiagaraComponent.h"
@@ -57,6 +58,12 @@ namespace AircraftTestPrivate
 	constexpr float AntiAirRingRadius = 1800.f;
 	constexpr float TargetAircraftHeightAboveGround = 1800.f;
 	constexpr float AntiAirTimeoutSeconds = 90.f;
+	// -AntiAirLeadCompare: windows off, on, off, on, so drift in the aircraft's circling evens out between settings.
+	constexpr int32 LeadCompareWindowCount = 4;
+	// The comparison starts after this long even when a slow gun has not fired its rounds yet; the per-unit window
+	// lines then show whether that gun fires with lead aiming off but not on.
+	constexpr float LeadCompareWarmupSeconds = 20.f;
+	const TCHAR* const LeadAimCVarName = TEXT("RTS.AntiAir.LeadAim");
 	// Health the target aircraft is held at so it survives until every unit has fired.
 	constexpr float TargetAircraftTestHealth = 1000000.f;
 
@@ -506,6 +513,8 @@ AActor* UAircraftTestSubsystem::SpawnUnitForPlayer(const FString& ClassPath, con
 void UAircraftTestSubsystem::StartAntiAir()
 {
 	UE_LOG(LogRTSAircraftTest, Display, TEXT("RTS_AIRCRAFT_TEST START anti_air anchor=%s"), *M_Anchor.ToCompactString());
+	M_AntiAirLeadCompare = FAntiAirLeadCompareState();
+	FParse::Value(FCommandLine::Get(), TEXT("AntiAirLeadCompare="), M_AntiAirLeadCompare.WindowSeconds);
 	SpawnAntiAirUnits();
 	SpawnTargetAircraft();
 	if (not M_TargetAircraft.IsValid())
@@ -713,10 +722,111 @@ void UAircraftTestSubsystem::TickAntiAir()
 		LogAntiAirStatus();
 		M_NextStatusSeconds = GetNow() + StatusIntervalSeconds;
 	}
+	const bool bIsComparingLeadAim = M_AntiAirLeadCompare.WindowSeconds > 0.f
+		&& (bAllEngaged || M_AntiAirLeadCompare.bStarted
+			|| GetNow() - M_PhaseStartSeconds > LeadCompareWarmupSeconds);
+	if (bIsComparingLeadAim)
+	{
+		if (TickAntiAirLeadCompare())
+		{
+			FinishAntiAir();
+		}
+		return;
+	}
 	if (bAllEngaged || GetNow() - M_PhaseStartSeconds > AntiAirTimeoutSeconds)
 	{
 		FinishAntiAir();
 	}
+}
+
+int32 UAircraftTestSubsystem::GetAntiAirShotsAtAircraft() const
+{
+	int32 Shots = 0;
+	for (const FAntiAirUnitUnderTest& Unit : M_AntiAirUnits)
+	{
+		Shots += Unit.ShotsWhileTargetingAircraft;
+	}
+	return Shots;
+}
+
+bool UAircraftTestSubsystem::TickAntiAirLeadCompare()
+{
+	using namespace AircraftTestPrivate;
+	FAntiAirLeadCompareState& Compare = M_AntiAirLeadCompare;
+	const int32 ShotsSoFar = GetAntiAirShotsAtAircraft();
+	if (not Compare.bStarted)
+	{
+		Compare.bStarted = true;
+		BeginAntiAirLeadCompareWindow(0, ShotsSoFar);
+		return false;
+	}
+	if (GetNow() - Compare.WindowStartSeconds < Compare.WindowSeconds)
+	{
+		return false;
+	}
+	const int32 Setting = Compare.WindowIndex % 2;
+	const int32 WindowShots = ShotsSoFar - Compare.WindowStartShots;
+	const float WindowDamage = M_TargetAircraftDamageTaken - Compare.WindowStartDamage;
+	Compare.ShotsPerSetting[Setting] += WindowShots;
+	Compare.DamagePerSetting[Setting] += WindowDamage;
+	UE_LOG(LogRTSAircraftTest, Display, TEXT("RTS_AIRCRAFT_TEST LEAD_WINDOW %d lead=%d shots=%d damage=%.0f"),
+	       Compare.WindowIndex, Setting, WindowShots, WindowDamage);
+	for (int32 UnitIndex = 0; UnitIndex < M_AntiAirUnits.Num(); ++UnitIndex)
+	{
+		const int32 StartShots = Compare.WindowStartShotsPerUnit.IsValidIndex(UnitIndex)
+			                         ? Compare.WindowStartShotsPerUnit[UnitIndex]
+			                         : 0;
+		UE_LOG(LogRTSAircraftTest, Display, TEXT("RTS_AIRCRAFT_TEST LEAD_UNIT window=%d lead=%d %s shots=%d"),
+		       Compare.WindowIndex, Setting, *M_AntiAirUnits[UnitIndex].Label,
+		       M_AntiAirUnits[UnitIndex].ShotsWhileTargetingAircraft - StartShots);
+	}
+	if (Compare.WindowIndex + 1 >= LeadCompareWindowCount)
+	{
+		FinishAntiAirLeadCompare();
+		return true;
+	}
+	BeginAntiAirLeadCompareWindow(Compare.WindowIndex + 1, ShotsSoFar);
+	return false;
+}
+
+void UAircraftTestSubsystem::BeginAntiAirLeadCompareWindow(const int32 WindowIndex, const int32 ShotsSoFar)
+{
+	using namespace AircraftTestPrivate;
+	FAntiAirLeadCompareState& Compare = M_AntiAirLeadCompare;
+	Compare.WindowIndex = WindowIndex;
+	Compare.WindowStartSeconds = GetNow();
+	Compare.WindowStartShots = ShotsSoFar;
+	Compare.WindowStartDamage = M_TargetAircraftDamageTaken;
+	Compare.WindowStartShotsPerUnit.Reset();
+	for (const FAntiAirUnitUnderTest& Unit : M_AntiAirUnits)
+	{
+		Compare.WindowStartShotsPerUnit.Add(Unit.ShotsWhileTargetingAircraft);
+	}
+	IConsoleVariable* LeadAimCVar = IConsoleManager::Get().FindConsoleVariable(LeadAimCVarName);
+	Check(LeadAimCVar != nullptr, TEXT("lead_aim_cvar_found"));
+	if (LeadAimCVar)
+	{
+		LeadAimCVar->Set(WindowIndex % 2, ECVF_SetByCode);
+	}
+}
+
+void UAircraftTestSubsystem::FinishAntiAirLeadCompare()
+{
+	using namespace AircraftTestPrivate;
+	const FAntiAirLeadCompareState& Compare = M_AntiAirLeadCompare;
+	if (IConsoleVariable* LeadAimCVar = IConsoleManager::Get().FindConsoleVariable(LeadAimCVarName))
+	{
+		LeadAimCVar->Set(1, ECVF_SetByCode);
+	}
+	const float OffPerShot = Compare.DamagePerSetting[0] / FMath::Max(1, Compare.ShotsPerSetting[0]);
+	const float OnPerShot = Compare.DamagePerSetting[1] / FMath::Max(1, Compare.ShotsPerSetting[1]);
+	UE_LOG(LogRTSAircraftTest, Display,
+	       TEXT("RTS_AIRCRAFT_TEST LEAD_COMPARE off_shots=%d off_damage=%.0f off_per_shot=%.2f on_shots=%d on_damage=%.0f on_per_shot=%.2f ratio=%.2f"),
+	       Compare.ShotsPerSetting[0], Compare.DamagePerSetting[0], OffPerShot,
+	       Compare.ShotsPerSetting[1], Compare.DamagePerSetting[1], OnPerShot,
+	       OnPerShot / FMath::Max(OffPerShot, KINDA_SMALL_NUMBER));
+	Check(OnPerShot > OffPerShot, TEXT("lead_aim_raises_damage_per_shot"),
+	      FString::Printf(TEXT("off=%.2f on=%.2f"), OffPerShot, OnPerShot));
 }
 
 void UAircraftTestSubsystem::LogAntiAirStatus() const
