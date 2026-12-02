@@ -14,6 +14,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 
 namespace RTSFieldTrenchPrivate
@@ -692,6 +693,7 @@ void ARTSFieldTrench::TickDigging(const float DeltaSeconds)
 		if (not TryPayForPiece())
 		{
 			bM_IsWaitingForResources = true;
+			ShowInsufficientResourcesText(Piece);
 			M_TimeUntilResourceRetry = ResourceRetrySeconds;
 			return;
 		}
@@ -729,6 +731,25 @@ bool ARTSFieldTrench::TryPayForPiece() const
 		return false;
 	}
 	return ResourceManager->PayForCosts(M_CostPerPiece);
+}
+
+void ARTSFieldTrench::ShowInsufficientResourcesText(const FFieldTrenchPieceRuntime& Piece)
+{
+	// The text is feedback for the human about a trench they ordered.
+	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
+	{
+		return;
+	}
+	const UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	if (not IsValid(ResourceManager))
+	{
+		return;
+	}
+	const EPlayerError Shortfall = ResourceManager->GetCanPayForCost(M_CostPerPiece);
+	// The piece origin is at one end; the text rises from the middle of the piece.
+	const FVector PieceMiddle = Piece.GroundTransform.TransformPosition(
+		FVector(Piece.Placement.LengthCm * 0.5f, 0.f, 0.f));
+	M_InsufficientResourceText.TryShow(this, Shortfall, PieceMiddle);
 }
 
 void ARTSFieldTrench::RefundPiece() const

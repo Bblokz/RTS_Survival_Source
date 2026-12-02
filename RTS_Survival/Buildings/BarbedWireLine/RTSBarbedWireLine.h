@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
+#include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 
 #include "RTSBarbedWireLine.generated.h"
 
@@ -234,6 +235,9 @@ private:
 	bool bM_IsWaitingForClearSpot = false;
 	bool bM_IsRemovalScheduled = false;
 
+	// Shows the human which resource stalls the line, at the piece that waits to be paid for.
+	FInsufficientResourceText M_InsufficientResourceText;
+
 	UStaticMeshComponent* CreateGhostComponent();
 	UStaticMesh* GetPieceMesh();
 	UMaterialInterface* GetPlannedMaterial();
@@ -257,6 +261,7 @@ private:
 	bool GetIsSpotTakenAndClearOwnUnits(const FBarbedWirePieceRuntime& Piece) const;
 	FBox GetPieceWorldBounds(const FBarbedWirePieceRuntime& Piece) const;
 	bool TryPayForPiece() const;
+	void ShowInsufficientResourcesText(const FBarbedWirePieceRuntime& Piece);
 
 	/** @brief The piece stands: spawns its wire actor and listens for its death. */
 	void FinishPiece(const int32 PieceIndex);

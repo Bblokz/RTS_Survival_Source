@@ -21,6 +21,8 @@
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Player/PlayerError/PlayerError.h"
 
 namespace RTSBarbedWireLinePrivate
 {
@@ -532,6 +534,7 @@ bool ARTSBarbedWireLine::TryStartPiece(FBarbedWirePieceRuntime& Piece, const flo
 	if (not TryPayForPiece())
 	{
 		bM_IsWaitingForResources = true;
+		ShowInsufficientResourcesText(Piece);
 		M_TimeUntilRetry = RetrySeconds;
 		return false;
 	}
@@ -601,6 +604,22 @@ bool ARTSBarbedWireLine::TryPayForPiece() const
 		return false;
 	}
 	return ResourceManager->PayForCosts(M_CostPerPiece);
+}
+
+void ARTSBarbedWireLine::ShowInsufficientResourcesText(const FBarbedWirePieceRuntime& Piece)
+{
+	// The text is feedback for the human about a wire line they ordered.
+	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
+	{
+		return;
+	}
+	const UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	if (not IsValid(ResourceManager))
+	{
+		return;
+	}
+	const EPlayerError Shortfall = ResourceManager->GetCanPayForCost(M_CostPerPiece);
+	M_InsufficientResourceText.TryShow(this, Shortfall, Piece.GroundTransform.GetLocation());
 }
 
 void ARTSBarbedWireLine::FinishPiece(const int32 PieceIndex)

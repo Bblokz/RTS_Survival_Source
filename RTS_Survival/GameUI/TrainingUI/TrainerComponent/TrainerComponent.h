@@ -7,6 +7,7 @@
 #include "Containers/Queue.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutTypes.h"
 #include "FieldDefenses/TrainerFieldDefenses.h"
+#include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 #include "TraineSettings/Trainersettings.h"
 #include "TrainingQueueItem/QueueItem.h"
 
@@ -402,6 +403,15 @@ private:
 	bool PayForItemTick(FTrainingQueueItem* const ActiveQueueItem, const TMap<ERTSResourceType, int32>& TickCost) const;
 
 	bool bM_AtInsufficientResources = false;
+
+	// Shows which resource stalls the field defense under construction, at its pit.
+	FInsufficientResourceText M_FieldDefenseInsufficientResourceText;
+
+	/**
+	 * @brief Tells the player in the world, at the pit, which resource stalls the field defense under construction.
+	 * @param ActiveItem The active queue item that could not pay for this tick.
+	 */
+	void ShowFieldDefenseInsufficientResourcesText(const FTrainingQueueItem& ActiveItem);
 
 	bool EnsureActiveItemIsValid(const FTrainingQueueItem* const ActiveQueueItem) const;
 

@@ -7,6 +7,7 @@
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverSocketSource.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
+#include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 
 #include "RTSFieldTrench.generated.h"
 
@@ -257,6 +258,9 @@ private:
 	bool bM_IsWaitingForResources = false;
 	bool bM_CoverRefreshScheduled = false;
 
+	// Shows the human which resource stalls the digging, at the piece that waits to be paid for.
+	FInsufficientResourceText M_InsufficientResourceText;
+
 	UStaticMeshComponent* CreatePieceComponent(const EFieldTrenchPiece Piece);
 	/**
 	 * @brief Lets the human's weapons shoot through a trench the human dug, so its soldiers fire out of it and its
@@ -284,6 +288,7 @@ private:
 	int32 FindPieceToDig() const;
 	void TickDigging(const float DeltaSeconds);
 	bool TryPayForPiece() const;
+	void ShowInsufficientResourcesText(const FFieldTrenchPieceRuntime& Piece);
 	void RefundPiece() const;
 	void OnPieceBuilt(FFieldTrenchPieceRuntime& Piece);
 	void ClaimStartAnchor();

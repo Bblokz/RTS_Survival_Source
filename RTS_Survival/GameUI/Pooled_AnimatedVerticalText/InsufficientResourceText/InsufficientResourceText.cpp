@@ -1,0 +1,89 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "InsufficientResourceText.h"
+
+#include "Engine/World.h"
+#include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
+#include "RTS_Survival/Player/PlayerError/PlayerError.h"
+#include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+
+namespace InsufficientResourceTextPrivate
+{
+	// Long enough for the previous text to fade out before the next one rises from the site.
+	constexpr float MinTimeBetweenTexts = 5.f;
+	// Lifts the text off the ground so it starts above the construction.
+	constexpr float TextHeightAboveSite = 150.f;
+	constexpr float TextRiseDeltaZ = 75.f;
+	constexpr float TextVisibleDuration = 1.5f;
+	constexpr float TextFadeOutDuration = 1.f;
+	constexpr float TextWrapAt = 400.f;
+}
+
+bool FInsufficientResourceText::TryShow(
+	const UObject* WorldContextObject,
+	const EPlayerError PlayerError,
+	const FVector& WorldLocation)
+{
+	using namespace InsufficientResourceTextPrivate;
+	const UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
+	if (not World)
+	{
+		return false;
+	}
+	const float TimeNow = World->GetTimeSeconds();
+	const bool bHasShownTextBefore = M_LastShownTime >= 0.f;
+	if (bHasShownTextBefore && TimeNow - M_LastShownTime < MinTimeBetweenTexts)
+	{
+		return false;
+	}
+	const FString Text = GetNotEnoughResourceRichText(PlayerError);
+	UAnimatedTextWidgetPoolManager* TextPoolManager =
+		FRTS_Statics::GetVerticalAnimatedTextWidgetPoolManager(WorldContextObject);
+	if (Text.IsEmpty() || not IsValid(TextPoolManager))
+	{
+		return false;
+	}
+	FRTSVerticalAnimTextSettings Settings;
+	Settings.DeltaZ = TextRiseDeltaZ;
+	Settings.VisibleDuration = TextVisibleDuration;
+	Settings.FadeOutDuration = TextFadeOutDuration;
+	M_LastShownTime = TimeNow;
+	return TextPoolManager->ShowAnimatedText(
+		Text,
+		WorldLocation + FVector(0.f, 0.f, TextHeightAboveSite),
+		false,
+		TextWrapAt,
+		ETextJustify::Type::Center,
+		Settings);
+}
+
+FString FInsufficientResourceText::GetNotEnoughResourceRichText(const EPlayerError PlayerError)
+{
+	FString Message;
+	switch (PlayerError)
+	{
+	case EPlayerError::Error_NotEnoughRadixite:
+		Message = "Not Enough Radixite!";
+		break;
+	case EPlayerError::Error_NotEnoughMetal:
+		Message = "Not Enough Metal!";
+		break;
+	case EPlayerError::Error_NotEnoughVehicleParts:
+		Message = "Not Enough Vehicle Parts!";
+		break;
+	case EPlayerError::Error_NotEnoughtFuel:
+		Message = "Not Enough Fuel!";
+		break;
+	case EPlayerError::Error_NotENoughAmmo:
+		Message = "Not Enough Ammo!";
+		break;
+	case EPlayerError::Error_NotEnoughIntel:
+		Message = "Not Enough Intel!";
+		break;
+	default:
+		// Not a resource shortfall: nothing to tell at the construction site.
+		return FString();
+	}
+	return FRTSRichTextConverter::MakeRTSRich(Message, ERTSRichText::Text_Bad14);
+}

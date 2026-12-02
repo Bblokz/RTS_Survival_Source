@@ -26,6 +26,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Player/ConstructionPreview/MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
+#include "RTS_Survival/Player/PlayerError/PlayerError.h"
 
 UTrainerComponent::UTrainerComponent()
 	: M_TTrainingOptions{},
@@ -1105,6 +1106,7 @@ void UTrainerComponent::UpdateQueue()
 			bM_AtInsufficientResources = true;
 			// The remaining time will not be altered; pause the UI clock with current remaining time.
 			UpdateUIQueueForInsufficientResourceState(true, *ActiveItem);
+			ShowFieldDefenseInsufficientResourcesText(*ActiveItem);
 			return;
 		}
 		ActiveItem->RemainingTrainingTime--;
@@ -1165,6 +1167,26 @@ bool UTrainerComponent::UpdateQueue_PauseQueueInsufficientResources(FTrainingQue
 	// Not enough resources this tick: pause the queue
 	DebugTrainingComp("Queue On insufficientResources", FColor::Red);
 	return false;
+}
+
+void UTrainerComponent::ShowFieldDefenseInsufficientResourcesText(const FTrainingQueueItem& ActiveItem)
+{
+	if (not ActiveItem.GetIsFieldDefense() || not GetIsValidPlayerResourceManager())
+	{
+		return;
+	}
+	const FFieldDefensePlacement* Placement = M_FieldDefenses.FindPlacement(ActiveItem.FieldDefenseId);
+	if (not Placement || Placement->State != EFieldDefenseConstructionState::Constructing)
+	{
+		return;
+	}
+	TMap<ERTSResourceType, int32> TickCost;
+	if (GetCanPayForItemTick(&ActiveItem, TickCost))
+	{
+		return;
+	}
+	const EPlayerError Shortfall = M_PlayerResourceManager->GetCanPayForCost(TickCost);
+	M_FieldDefenseInsufficientResourceText.TryShow(this, Shortfall, Placement->Location);
 }
 
 bool UTrainerComponent::GetCanPayForItemTick(
