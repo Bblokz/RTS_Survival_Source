@@ -3,6 +3,8 @@
 #include "Mission_BerlinStayUndetected.h"
 
 #include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+#include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Enemy/AirPatrol/EnemyAirPatrolBase.h"
 #include "RTS_Survival/Enemy/AirSortie/EnemyRunwaySortieBase.h"
 #include "RTS_Survival/Enemy/EnemyWaves/WaveSpawner/EnemyWaveSpawner.h"
@@ -20,6 +22,9 @@ namespace BerlinStayUndetectedConstants
 	// The human player's number in the unit manager.
 	constexpr uint8 HumanPlayer = 1;
 	const FName PlaySirenFunctionName(TEXT("PlaySiren"));
+	// The Blueprint graph's alarm function: guard flag, stop the fallback watch, OnMissionFailed.
+	const FName RaiseAlarmFunctionName(TEXT("RaiseAlarm"));
+	constexpr float StuckRunnerCheckIntervalSeconds = 1.f;
 }
 
 void UMission_BerlinStayUndetected::RefreshPatrolObjectiveText()
@@ -112,8 +117,97 @@ void UMission_BerlinStayUndetected::RecordAlarmCandidate(const AActor* Overlappi
 
 void UMission_BerlinStayUndetected::OnMissionFailed()
 {
+	StopStuckRunnerWatch();
 	RespondToAlarm();
 	Super::OnMissionFailed();
+}
+
+void UMission_BerlinStayUndetected::OnCleanUpMission()
+{
+	StopStuckRunnerWatch();
+	Super::OnCleanUpMission();
+}
+
+void UMission_BerlinStayUndetected::OnMissionStartedNative()
+{
+	Super::OnMissionStartedNative();
+	StartStuckRunnerWatch();
+}
+
+void UMission_BerlinStayUndetected::StartStuckRunnerWatch()
+{
+	UWorld* const World = GetWorld();
+	if (not bStuckRunnersRaiseAlarm || not IsValid(World))
+	{
+		return;
+	}
+	M_StageStartSeconds = World->GetTimeSeconds();
+	World->GetTimerManager().SetTimer(M_StuckRunnerTimerHandle, this,
+	                                  &UMission_BerlinStayUndetected::CheckStuckRunners,
+	                                  BerlinStayUndetectedConstants::StuckRunnerCheckIntervalSeconds, true);
+}
+
+void UMission_BerlinStayUndetected::StopStuckRunnerWatch()
+{
+	if (UWorld* const World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_StuckRunnerTimerHandle);
+	}
+}
+
+void UMission_BerlinStayUndetected::CheckStuckRunners()
+{
+	const UWorld* const World = GetWorld();
+	if (bM_HasRespondedToAlarm || GetIsMissionComplete() || not IsValid(World))
+	{
+		StopStuckRunnerWatch();
+		return;
+	}
+	const UEnemyFallbackSubsystem* const Fallback = UEnemyFallbackSubsystem::GetEnemyFallbackSubsystem(this);
+	if (not IsValid(Fallback))
+	{
+		return;
+	}
+	const double NowSeconds = World->GetTimeSeconds();
+	for (const AActor* const Runner : Fallback->GetFleeingUnits())
+	{
+		const double FleeStartSeconds = Fallback->GetFleeStartSeconds(Runner);
+		if (FleeStartSeconds < 0.0)
+		{
+			continue;
+		}
+		const double FleeingSeconds = NowSeconds - FMath::Max(FleeStartSeconds, M_StageStartSeconds);
+		if (FleeingSeconds >= StuckRunnerAlarmSeconds)
+		{
+			RaiseAlarmForStuckRunner(Runner, FleeingSeconds);
+			return;
+		}
+	}
+}
+
+void UMission_BerlinStayUndetected::RaiseAlarmForStuckRunner(const AActor* Runner, const double FleeingSeconds)
+{
+	StopStuckRunnerWatch();
+	// Same cause as a runner at the forecourt: the patrols go for the player units it ran from.
+	M_AlarmCause = EBerlinAlarmCause::RunnerArrived;
+	M_AlarmLocation = GetClosestPlayerUnitLocation(Runner->GetActorLocation());
+	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM stuck runner %s still alive %.0f s after it fled, at %s: alarm"),
+	       *Runner->GetName(), FleeingSeconds, *Runner->GetActorLocation().ToCompactString());
+	UFunction* const RaiseAlarm = FindFunction(BerlinStayUndetectedConstants::RaiseAlarmFunctionName);
+	if (RaiseAlarm != nullptr && RaiseAlarm->NumParms == 0)
+	{
+		ProcessEvent(RaiseAlarm, nullptr);
+		if (bM_HasRespondedToAlarm || GetIsMissionComplete())
+		{
+			return;
+		}
+	}
+	// No Blueprint RaiseAlarm, a changed one, or its guard swallowed the call: do what it does natively.
+	if (UEnemyFallbackSubsystem* const Fallback = UEnemyFallbackSubsystem::GetEnemyFallbackSubsystem(this))
+	{
+		Fallback->StopFallbackWatch();
+	}
+	OnMissionFailed();
 }
 
 void UMission_BerlinStayUndetected::RespondToAlarm()

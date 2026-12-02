@@ -3743,7 +3743,7 @@ bool UMissionBase::GetHasMissionWidget() const
 
 void UMissionBase::MarkWidgetAsFree() const
 {
-	if (bHideObjectivePlate and not GetHasMissionWidget())
+	if ((bHideObjectivePlate || bM_IsObjectivePlateReleased) and not GetHasMissionWidget())
 	{
 		return;
 	}

@@ -59,6 +59,7 @@ class RTS_SURVIVAL_API UMission_BerlinStayUndetected : public UMissionBase
 
 public:
 	virtual void OnMissionFailed() override;
+	virtual void OnCleanUpMission() override;
 
 	EBerlinAlarmCause GetAlarmCause() const { return M_AlarmCause; }
 
@@ -107,6 +108,18 @@ protected:
 
 	virtual void OnTriggerAreaCallback(AActor* OverlappingActor, const int32 TriggerID,
 	                                   ATriggerArea* TriggerVolume) override;
+
+	virtual void OnMissionStartedNative() override;
+
+	// On (owner 2026-12-02): runners sometimes get stuck on the way to the Reichstag. A runner still alive this long
+	// after it started to flee raises the alarm as if it had reached the forecourt. Runners that fled before this
+	// stage started count from the stage start.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Sources")
+	bool bStuckRunnersRaiseAlarm = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Sources",
+		meta = (ClampMin = "1.0", Units = "s", EditCondition = "bStuckRunnersRaiseAlarm"))
+	float StuckRunnerAlarmSeconds = 150.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
 	FBerlinAlarmLines AlarmLines;
@@ -171,6 +184,16 @@ private:
 	EBerlinAlarmCause M_AlarmCause = EBerlinAlarmCause::None;
 	FVector M_AlarmLocation = FVector::ZeroVector;
 	bool bM_HasRespondedToAlarm = false;
+
+	// World seconds at which this stage started; the stuck-runner clock never starts earlier.
+	double M_StageStartSeconds = 0.0;
+	FTimerHandle M_StuckRunnerTimerHandle;
+
+	void StartStuckRunnerWatch();
+	void StopStuckRunnerWatch();
+	void CheckStuckRunners();
+	/** Raises the alarm through the Blueprint's RaiseAlarm (its guard flag), or fails the stage when that is missing. */
+	void RaiseAlarmForStuckRunner(const AActor* Runner, const double FleeingSeconds);
 
 	void RecordAlarmCandidate(const AActor* OverlappingActor, const int32 TriggerID);
 	USoundBase* GetLineForCause(const EBerlinAlarmCause Cause) const;

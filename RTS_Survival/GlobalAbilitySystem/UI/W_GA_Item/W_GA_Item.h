@@ -38,6 +38,11 @@ class RTS_SURVIVAL_API UW_GA_Item : public UUserWidget
 
 	protected:
 	virtual void NativeDestruct() override;
+
+	// Hover comes from the item, not its button: Slate drops a disabled button (unaffordable, on cooldown, locked)
+	// from the hover path, but its parents still get mouse enter/leave, so the description shows in every state.
+	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 	
 	UPROPERTY( BlueprintReadOnly, meta=(BindWidget))
 	TObjectPtr<UW_CoolDownItem> AbilityButton;
@@ -50,12 +55,6 @@ class RTS_SURVIVAL_API UW_GA_Item : public UUserWidget
 	
 	UFUNCTION( BlueprintCallable, NotBlueprintable)
 	void OnHoveredAbilityButton(const bool bIsHover);
-
-	UFUNCTION()
-	void HandleAbilityButtonHovered();
-
-	UFUNCTION()
-	void HandleAbilityButtonUnhovered();
 	
 private:
 	UPROPERTY()
