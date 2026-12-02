@@ -48,6 +48,14 @@ public:
 	                                TArray<FVector>& OutDropPoints) const override;
 	virtual void BeginDestroy() override;
 
+	/**
+	 * @brief Missions: the glider comes in from FromDirection and its landing run (the aim strip's MaxStripLength)
+	 * ends on StopLocation, where the tank drives out. Lets a mission keep the run off the player's base.
+	 * @param StopLocation Where the skid ends.
+	 * @param FromDirection Horizontal direction from StopLocation towards the side the glider comes from.
+	 */
+	void ExecuteFromDirection(const FVector& StopLocation, const FVector& FromDirection);
+
 private:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (AllowPrivateAccess = "true"))
 	FGliderTankDropSettings M_GliderDropSettings;

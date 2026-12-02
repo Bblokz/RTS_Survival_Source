@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = r"D:\Blender\BlenderProjects\BlenderTanks\VoiceLines\Announcer\AAAGerMissions\Berlin"
 DEST = "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin"
 SCLASS = "/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_CinematicAndTransmissions"
-NAMES = ["Berlin_Cinematic_SupplyPoint"]
+NAMES = ["Berlin_SupplyPoint_CheckOut", "Berlin_Burrowers_Join"]
 
 sclass = unreal.load_asset(SCLASS)
 rep = {"sound_class": str(sclass.get_path_name()) if sclass else None, "items": []}

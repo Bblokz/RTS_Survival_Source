@@ -10,6 +10,7 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementShapesComponent.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
+#include "RTS_Survival/GameUI/MiniMap/RouteHighlights/RTSMiniMapRouteHighlightSubsystem.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -201,6 +202,7 @@ void AEnemyConvoyRoute::LaunchConvoy()
 	M_StartedConvoyCount++;
 	M_ConvoysThisRun++;
 	TrackStartedConvoy(Convoy, Params.GuardTierIndex, RouteConvoyIndex);
+	HighlightRouteOnMinimap(Route);
 	OnConvoyStarted.Broadcast(this, Convoy);
 	if (not GetHasMoreConvoysToStart())
 	{
@@ -317,6 +319,45 @@ void AEnemyConvoyRoute::TrackStartedConvoy(AConvoy* Convoy, const int32 GuardTie
 	Tally.BehaviourHandle = Convoy->OnBehaviourEventNative.AddUObject(this,
 	                                                                  &AEnemyConvoyRoute::HandleConvoyBehaviourEvent);
 	Convoy->OnConvoyFinished.AddDynamic(this, &AEnemyConvoyRoute::HandleConvoyFinished);
+}
+
+void AEnemyConvoyRoute::HighlightRouteOnMinimap(const FConvoyRoute& Route) const
+{
+	if (not bShowOnMinimap || not bHighlightRouteOnMinimapAtLaunch)
+	{
+		return;
+	}
+	const UWorld* const World = GetWorld();
+	URTSMiniMapRouteHighlightSubsystem* const RouteHighlightSubsystem = IsValid(World)
+		? World->GetSubsystem<URTSMiniMapRouteHighlightSubsystem>()
+		: nullptr;
+	if (not IsValid(RouteHighlightSubsystem))
+	{
+		// Editor-preview worlds have no subsystem; the game and PIE always do.
+		return;
+	}
+	RouteHighlightSubsystem->AddRouteHighlight(Route.Points, RouteHighlightDrawSeconds, RouteHighlightHoldSeconds,
+	                                           RouteHighlightColor, RouteHighlightThickness);
+}
+
+float AEnemyConvoyRoute::GetSecondsUntilNextConvoy() const
+{
+	if (not bM_IsRunning || bM_HasLaunchedLastConvoy)
+	{
+		return -1.f;
+	}
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World))
+	{
+		return -1.f;
+	}
+	const FTimerManager& TimerManager = World->GetTimerManager();
+	if (TimerManager.IsTimerActive(M_NextConvoyTimerHandle))
+	{
+		return TimerManager.GetTimerRemaining(M_NextConvoyTimerHandle);
+	}
+	// The first convoy of a run launches when the enemy AI check after FirstConvoyDelay passes (-1 when not waiting).
+	return GetSecondsUntilEnemyAICheck();
 }
 
 bool AEnemyConvoyRoute::GetHasMoreConvoysToStart() const

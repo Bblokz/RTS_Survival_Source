@@ -186,6 +186,15 @@ bool AEnemyPlacementActor::GetIsWaitingForEnemyAI() const
 	return IsValid(World) && World->GetTimerManager().IsTimerActive(M_EnemyAIReadyTimerHandle);
 }
 
+float AEnemyPlacementActor::GetSecondsUntilEnemyAICheck() const
+{
+	if (not GetIsWaitingForEnemyAI())
+	{
+		return -1.f;
+	}
+	return GetWorld()->GetTimerManager().GetTimerRemaining(M_EnemyAIReadyTimerHandle);
+}
+
 void AEnemyPlacementActor::OnEnemyAIReady(AEnemyController* EnemyController, const ERTSGameDifficulty Difficulty)
 {
 }

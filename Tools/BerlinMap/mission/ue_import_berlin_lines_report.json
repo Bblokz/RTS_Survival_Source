@@ -2,12 +2,21 @@
  "sound_class": "/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_CinematicAndTransmissions.RTS_SClass_CinematicAndTransmissions",
  "items": [
   {
-   "asset": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_SupplyPoint.Berlin_Cinematic_SupplyPoint",
+   "asset": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_SupplyPoint_CheckOut.Berlin_SupplyPoint_CheckOut",
    "saved": true,
-   "duration": 28.306,
+   "duration": 9.078,
    "sound_class": "/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_CinematicAndTransmissions.RTS_SClass_CinematicAndTransmissions",
    "source": [
-    "D:/Blender/BlenderProjects/BlenderTanks/VoiceLines/Announcer/AAAGerMissions/Berlin/Berlin_Cinematic_SupplyPoint.wav"
+    "D:/Blender/BlenderProjects/BlenderTanks/VoiceLines/Announcer/AAAGerMissions/Berlin/Berlin_SupplyPoint_CheckOut.wav"
+   ]
+  },
+  {
+   "asset": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Burrowers_Join.Berlin_Burrowers_Join",
+   "saved": true,
+   "duration": 9.331,
+   "sound_class": "/Game/RTS_Survival/Sounds/Settings/SoundClasses/RTS_SClass_CinematicAndTransmissions.RTS_SClass_CinematicAndTransmissions",
+   "source": [
+    "D:/Blender/BlenderProjects/BlenderTanks/VoiceLines/Announcer/AAAGerMissions/Berlin/Berlin_Burrowers_Join.wav"
    ]
   }
  ]

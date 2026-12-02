@@ -19,6 +19,7 @@
 #include "RTS_Survival/Audio/Settings/RTSAudioType.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
+#include "RTS_Survival/GameUI/MiniMap/RouteHighlights/RTSMiniMapRouteHighlightSubsystem.h"
 #include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionCinematicTakeOverSession.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionLocationIntroSession.h"
@@ -113,7 +114,7 @@ void UMissionBase::OnMissionComplete()
 	DebugMission("Completed mission " + GetName());
 	if (GetMissionManagerChecked())
 	{
-		const bool bPlaySound = not bIsTextOnlyMission;
+		const bool bPlaySound = not bIsTextOnlyMission and not bHideObjectivePlate;
 		M_MissionManager->OnAnyMissionCompleted(this, bPlaySound);
 	}
 	if (not bStartNextMissionWhenAirDeliveredHQLands)
@@ -383,6 +384,26 @@ void UMissionBase::ShowReinforcementsOnMiniMap(const FVector WorldLocation, cons
 		return;
 	}
 	CombatPingSubsystem->AddReinforcementsPing(WorldLocation, DurationSeconds);
+}
+
+void UMissionBase::ShowRouteOnMiniMap(const TArray<FVector>& WorldPoints, const float DrawSeconds,
+                                      const float HoldSeconds, const FLinearColor Color, const float Thickness)
+{
+	const AMissionManager* const MissionManager = GetMissionManagerChecked();
+	if (MissionManager == nullptr)
+	{
+		return;
+	}
+	const UWorld* const World = MissionManager->GetWorld();
+	URTSMiniMapRouteHighlightSubsystem* const RouteHighlightSubsystem = IsValid(World)
+		? World->GetSubsystem<URTSMiniMapRouteHighlightSubsystem>()
+		: nullptr;
+	if (not IsValid(RouteHighlightSubsystem))
+	{
+		RTSFunctionLibrary::ReportError("No route highlight subsystem in ShowRouteOnMiniMap.");
+		return;
+	}
+	RouteHighlightSubsystem->AddRouteHighlight(WorldPoints, DrawSeconds, HoldSeconds, Color, Thickness);
 }
 
 bool UMissionBase::RemoveCustomMiniMapIcon(const FName IconId)
@@ -3722,6 +3743,10 @@ bool UMissionBase::GetHasMissionWidget() const
 
 void UMissionBase::MarkWidgetAsFree() const
 {
+	if (bHideObjectivePlate and not GetHasMissionWidget())
+	{
+		return;
+	}
 	if (not GetIsValidMissionWidget())
 	{
 		return;
@@ -3734,7 +3759,10 @@ void UMissionBase::CompleteMissionStartSetUIAndNotifyMgr()
 	if (GetMissionManagerChecked())
 	{
 		M_MissionManager->OnAnyMissionStarted(this);
-		M_MissionWidget = M_MissionManager->OnMissionRequestSetupWidget(this);
+		if (not bHideObjectivePlate)
+		{
+			M_MissionWidget = M_MissionManager->OnMissionRequestSetupWidget(this);
+		}
 	}
 	if (M_MissionWidget.IsValid())
 	{

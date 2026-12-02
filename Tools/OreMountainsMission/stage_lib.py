@@ -143,4 +143,4 @@ def remove_functions(path, names):
     have = {f.get('name') for f in skeleton.get('functions', [])} if isinstance(skeleton, dict) else set()
     for name in names:
         if name in have:
-            log(f'remove function {name}', ue.a('delete_function', blueprint_path=path, function_name=name))
+            log(f'remove function {name}', ue.a('delete_function', blueprint_path=path, function_name=name, force=True))

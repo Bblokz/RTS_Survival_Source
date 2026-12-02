@@ -81,6 +81,19 @@ void UGA_AircraftDrop::SetDropPayload(const TArray<ETankSubtype>& TankSubtypes,
 	M_AircraftDropSettings.SquadSubtypes = SquadSubtypes;
 }
 
+void UGA_AircraftDrop::SetDropPayloadClassOverrides(const TArray<TSoftClassPtr<ATankMaster>>& ClassOverrides)
+{
+	TArray<FAircraftDropTankWithOffset>& Tanks = M_AircraftDropSettings.TanksWithOffsets;
+	const int32 Count = FMath::Min(Tanks.Num(), ClassOverrides.Num());
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		if (not ClassOverrides[Index].IsNull())
+		{
+			Tanks[Index].TankClassOverride = ClassOverrides[Index];
+		}
+	}
+}
+
 void UGA_AircraftDrop::SetFixedApproachFromYaw(const float ApproachFromYaw)
 {
 	M_FixedApproachFromDirection = FRotator(0.f, ApproachFromYaw, 0.f).Vector().GetSafeNormal2D();

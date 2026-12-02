@@ -278,6 +278,11 @@ private:
 	                                 FSlateWindowElementList& OutDrawElements,
 	                                 const int32 LayerId) const;
 
+	// Lit routes (URTSMiniMapRouteHighlightSubsystem, e.g. a convoy's road at launch); over the wedges, under the icons.
+	int32 DrawRouteHighlights(const FGeometry& AllottedGeometry,
+	                          FSlateWindowElementList& OutDrawElements,
+	                          const int32 LayerId) const;
+
 	// Ripples where enemies hit player units (URTSCombatPingSubsystem); drawn over the icons, under the glass.
 	int32 DrawCombatPings(const FGeometry& AllottedGeometry,
 	                      FSlateWindowElementList& OutDrawElements,

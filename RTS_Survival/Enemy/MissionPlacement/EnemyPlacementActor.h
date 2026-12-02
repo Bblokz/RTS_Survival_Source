@@ -74,6 +74,8 @@ protected:
 	void WaitForEnemyAI(const float DelaySeconds);
 	void CancelWaitForEnemyAI();
 	bool GetIsWaitingForEnemyAI() const;
+	/** @return Seconds until the next enemy AI check (the first one is DelaySeconds away), or -1 when not waiting. */
+	float GetSecondsUntilEnemyAICheck() const;
 
 	virtual void OnEnemyAIReady(AEnemyController* EnemyController, const ERTSGameDifficulty Difficulty);
 	// Called when no enemy controller was found while GetNeedsEnemyController is true; the error is already reported.

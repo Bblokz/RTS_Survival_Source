@@ -105,6 +105,12 @@ public:
 	 */
 	void SetDropPayload(const TArray<ETankSubtype>& TankSubtypes, const TArray<ESquadSubtype>& SquadSubtypes);
 
+	/**
+	 * @brief On a copy, after SetDropPayload: vehicle i spawns exactly ClassOverrides[i] instead of what its subtype
+	 * maps to for the player (a promised variant). Missing or null entries keep the subtype's class.
+	 */
+	void SetDropPayloadClassOverrides(const TArray<TSoftClassPtr<ATankMaster>>& ClassOverrides);
+
 	/** @brief On a copy: vehicles hang on ropes and are lowered while the aircraft hovers (see bRopeSlungTanks). */
 	void SetRopeSlungTanks(const bool bRopeSlung) { M_AircraftDropSettings.bRopeSlungTanks = bRopeSlung; }
 

@@ -5,10 +5,14 @@
 #include "EngineUtils.h"
 #include "Engine/Texture2D.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Enemy/EnemyController/EnemyDirectControlComponent/EnemyDirectControlComponent.h"
+#include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
 #include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementShapesComponent.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/UnitGroupMiniMapMarker.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -548,7 +552,68 @@ int32 AEnemyWaveSpawner::GetLivingSpawnedUnitCount() const
 			++LivingCount;
 		}
 	}
+	// Released units fight elsewhere but are still this spawner's (the Berlin patrol counter reads this).
+	for (const TWeakObjectPtr<AActor>& ReleasedUnit : M_ReleasedUnits)
+	{
+		if (UEnemyFallbackSubsystem::GetIsUnitActorAlive(ReleasedUnit.Get()))
+		{
+			++LivingCount;
+		}
+	}
 	return LivingCount;
+}
+
+TArray<AActor*> AEnemyWaveSpawner::ReleaseLivingUnitsForExternalControl()
+{
+	const TArray<AActor*> UnitsToRelease = GetLivingNotFleeingSpawnedUnits();
+	if (UnitsToRelease.IsEmpty())
+	{
+		return UnitsToRelease;
+	}
+	TSet<AActor*> ReleasedSet;
+	for (AActor* UnitToRelease : UnitsToRelease)
+	{
+		ReleasedSet.Add(UnitToRelease);
+	}
+	M_SpawnedUnits.RemoveAll([&ReleasedSet](const TWeakObjectPtr<AActor>& SpawnedUnit)
+	{
+		return ReleasedSet.Contains(SpawnedUnit.Get());
+	});
+	for (AActor* ReleasedUnit : UnitsToRelease)
+	{
+		M_ReleasedUnits.Add(ReleasedUnit);
+	}
+	DetachUnitsFromEnemyAI(UnitsToRelease);
+	return UnitsToRelease;
+}
+
+void AEnemyWaveSpawner::DetachUnitsFromEnemyAI(const TArray<AActor*>& UnitsToDetach) const
+{
+	if (not GetIsValidEnemyController())
+	{
+		return;
+	}
+	TArray<ASquadController*> SquadControllers;
+	TArray<ATankMaster*> TankMasters;
+	for (AActor* Unit : UnitsToDetach)
+	{
+		if (ASquadController* SquadController = Cast<ASquadController>(Unit))
+		{
+			SquadControllers.Add(SquadController);
+		}
+		else if (ATankMaster* TankMaster = Cast<ATankMaster>(Unit))
+		{
+			TankMasters.Add(TankMaster);
+		}
+	}
+	if (UEnemyFormationController* FormationController = M_EnemyController->GetEnemyFormationController())
+	{
+		FormationController->RemoveUnitsFromAnyFormation(SquadControllers, TankMasters);
+	}
+	if (UEnemyDirectControlComponent* DirectControl = M_EnemyController->GetEnemyDirectControlComponent())
+	{
+		DirectControl->DeregisterDirectControlUnits(UnitsToDetach);
+	}
 }
 
 int32 AEnemyWaveSpawner::ConvergeOnAlarm(const FVector AlarmLocation, const float CombatSecondsBeforeReturn,

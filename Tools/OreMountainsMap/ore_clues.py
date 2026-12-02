@@ -368,7 +368,8 @@ INTERCEPT_LINES = "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAG
 FOLDER_I = omb.FOLDER + "Clues/Intercepts"
 # owner's picks 2026-11-16; a spot with two lines gets a second trigger further in (see intercept_triggers)
 INTERCEPT_PICKS = {
-    "Checkpoint": ["OreMountains_Intercept_Checkpoint", "OreMountains_Intercept_Checkpoint_B"],
+    # "Checkpoint" lines moved to the convoy 2 weighbridge stop (Mission_Ore_Convoy2, 2026-12-02); its triggers were
+    # removed from the map, so a re-run must not bring the lines back on a proximity trigger.
     "BaseA": ["OreMountains_Intercept_BaseA", "OreMountains_Intercept_BaseA_B"],
     "BaseB": "OreMountains_Intercept_BaseB",
     "Battery": "OreMountains_Intercept_Battery",

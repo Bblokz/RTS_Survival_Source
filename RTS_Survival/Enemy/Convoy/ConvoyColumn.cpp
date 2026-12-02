@@ -522,7 +522,8 @@ void AConvoy::UpdateMinimapIcon()
 		URTSBlueprintFunctionLibrary::BP_RemoveCustomMiniMapIcon(this, M_ConvoyIconId);
 	}
 	FMinimapIconTextPayload Text;
-	Text.bAlsoWriteText = true;
+	// The minimap rejects an icon whose text is empty, so a definition without a display name gets the bare mark.
+	Text.bAlsoWriteText = not M_Definition->DisplayName.IsEmpty();
 	Text.Text = M_Definition->DisplayName;
 	M_ConvoyIconId = URTSBlueprintFunctionLibrary::BP_AddCustomMiniMapIconAttachedToActor(
 		this, FName(*FString::Printf(TEXT("Convoy_%d"), M_ConvoyId)), M_Definition->MinimapIcon,

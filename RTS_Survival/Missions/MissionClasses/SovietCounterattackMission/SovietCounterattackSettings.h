@@ -16,6 +16,7 @@
 #include "SovietCounterattackSettings.generated.h"
 
 class ASovietCargoTrain;
+class ATankMaster;
 class ULevelSequence;
 class USoundBase;
 class USovietCounterattackHeavyWaveSettings;
@@ -372,7 +373,8 @@ struct FSovietCounterattackArrivalCinematicSettings
 /**
  * Heavy tanks HQ flies into the player's base once the first wave's arrival cinematic is over (also when it was
  * skipped or never played): an announcer line and one cargo plane per vehicle (CargoPlaneAbility's aircraft) landing
- * around LandingPoint. The payload depends on the player's faction.
+ * around LandingPoint, plus optionally one heavy tank by towed glider beside them. The payload depends on the player's
+ * faction.
  */
 USTRUCT(BlueprintType)
 struct FSovietCounterattackBaseReinforcementSettings
@@ -414,6 +416,41 @@ struct FSovietCounterattackBaseReinforcementSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements")
 	TArray<ETankSubtype> StrikeDivisionVehicles;
+
+	// Optional, index-matched with BreakthroughVehicles: entry i spawns exactly this class (a promised variant, such
+	// as the Flak Luchs) instead of the player's pick for that subtype. Empty entries keep the subtype's class.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements")
+	TArray<TSoftClassPtr<ATankMaster>> BreakthroughVehicleClasses;
+
+	// Optional, index-matched with StrikeDivisionVehicles (see BreakthroughVehicleClasses).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements")
+	TArray<TSoftClassPtr<ATankMaster>> StrikeDivisionVehicleClasses;
+
+	// Optional heavy tank landed by towed glider next to the cargo planes (a UGA_GliderTankDrop ability such as
+	// GA_GerKingTiger105Drop; its tank class and glider are the template's). GA_None = no glider.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements|Glider")
+	EGlobalAbility BreakthroughGliderAbility = EGlobalAbility::GA_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements|Glider")
+	EGlobalAbility StrikeDivisionGliderAbility = EGlobalAbility::GA_None;
+
+	// The glider's skid ends (and its tank drives out) at the player HQ plus this XY offset, kept
+	// GliderBuildingClearanceRadius away from the player's buildings like the cargo planes' landing point.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements|Glider")
+	FVector GliderStopOffsetFromHQ = FVector(-1200.f, 2500.f, 0.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements|Glider", meta = (ClampMin = "0.0"))
+	float GliderBuildingClearanceRadius = 1200.f;
+
+	// True: the glider comes in from GliderApproachFromYaw (the 70 m skid lies on that side of the stop point, so it
+	// can be kept off the base); false: from the ability's own aircraft spawn side.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements|Glider")
+	bool bGliderUsesFixedApproach = true;
+
+	// World yaw of the side the glider comes from, seen from its stop point (180 = from -X, the west).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements|Glider",
+		meta = (EditCondition = "bGliderUsesFixedApproach"))
+	float GliderApproachFromYaw = 180.f;
 
 	// "Kommandant, HQ provides us with more heavy tanks..." Set on the data asset so the cook sees it.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Reinforcements")

@@ -9,6 +9,7 @@
 
 #include "PlayerAirDropSubsystem.generated.h"
 
+class ATankMaster;
 class UGlobalAbility;
 class UGlobalAbilitiesManager;
 
@@ -21,6 +22,11 @@ struct FPlayerAirDropPayload
 	// Landed by the cargo plane ability.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Air Drop")
 	TArray<ETankSubtype> Vehicles;
+
+	// Optional, index-matched with Vehicles: vehicle i spawns exactly this class (a promised variant, e.g. the Flak
+	// Luchs) instead of what its subtype maps to for the player. Missing or empty entries keep the subtype's class.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Air Drop")
+	TArray<TSoftClassPtr<ATankMaster>> VehicleClassOverrides;
 
 	// Parachuted by the paratrooper ability (or landed by the cargo plane when bParachuteSquads is off).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Air Drop")
@@ -64,6 +70,19 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Air Drop")
 	bool DeliverPlayerUnitsByAir(const FVector& LandingPoint, const FPlayerAirDropPayload& Payload);
 
+	/**
+	 * @brief Lands one tank by towed glider with a copy of a glider tank drop ability (its tank class and glider
+	 * are the template's), no cost or cooldown. The copy is kept alive here until the tank is out.
+	 * @param StopLocation Where the glider's skid ends and the tank drives out.
+	 * @param GliderAbility Any UGA_GliderTankDrop ability (GA_GerE50Drop, GA_GerKingTiger105Drop, ...).
+	 * @param bUseFixedApproach True: the glider comes in from ApproachFromYaw; false: from the ability's own side.
+	 * @param ApproachFromYaw World yaw in degrees of the side the glider comes from, seen from StopLocation
+	 * (0 = from +X, 90 = from +Y, 180 = from -X, -90 = from -Y).
+	 * @return False when the ability is not a glider drop or the player has no global ability manager.
+	 */
+	bool DeliverPlayerTankByGlider(const FVector& StopLocation, EGlobalAbility GliderAbility, bool bUseFixedApproach,
+	                               float ApproachFromYaw);
+
 	static UPlayerAirDropSubsystem* Get(const UObject* WorldContextObject);
 
 	// Blueprint access for mission stages (rewards flown in for the player).
@@ -83,5 +102,6 @@ private:
 	UGlobalAbility* CreateCargoPlaneCopy(const FPlayerAirDropPayload& Payload) const;
 	UGlobalAbility* CreateParachuteCopy(const FPlayerAirDropPayload& Payload) const;
 	UGlobalAbilitiesManager* GetPlayerGlobalAbilitiesManager() const;
+	void StartRunningAbility(UGlobalAbility* Ability, UGlobalAbilitiesManager* Manager);
 	void HandleAbilityEnded(UGlobalAbility* Ability);
 };

@@ -3,6 +3,12 @@ not the profile's start units, but the HQ deploying during the opening and colum
 Run in my own UECP editor with Ger_Berlin open: python ep.py <port> build_arrival_force.py
 (the event-graph call is added by layout_eventgraphs.py arrival()). Re-runnable: it overwrites the asset's values.
 
+2026-12-02 (owner): every starting unit except the HQ comes from behind the start Radixite crater (east band, Y ~49500)
+and lines up ~12 m in front of the HQ (west of its front wall, X/Y axes: +Y east). The three columns spawn 2100 apart so
+their +-350 side spots never overlap, and line up square facing west (bUseLineYaw, LineYaw -90) at back row
+Y = 44444 - 850 (HQ collision front face) - 1200 = 42394; rows fill west from there (front row Y 41494, 20-30 m from the
+HQ centre). Checked by arrival_behind_crater_probe.py and arrival_spread_spawn_probe.py (all spots open, all paths full).
+
 Owner's units:
   Strike Division: 2 harvesters, 2 scavenger squads, 2 Pz III J, Pz III J Commander, 2 PaK 38 (50 mm),
                    3 Sd.Kfz. 251 mortars, 1 Wespe.
@@ -19,19 +25,21 @@ SIEGE = ('/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Med
 # The old RTS_PLayerStart spot and yaw (the profile HQ stood there).
 HQ_LOCATION = (13542.0, 44444.0)
 HQ_YAW = -90.0
-# 0 north-east, 1 east, 2 south-east; all paths checked on the tank and infantry navmeshes (91-111 m to the HQ).
-ENTRY_POINTS = [((24800.0, 45000.0), (19800.0, 42200.0), 1.0),
-                ((13000.0, 49200.0), (13300.0, 47900.0), 3.0),
-                ((7000.0, 49200.0), (8600.0, 44200.0), 2.0)]
-NORTH_EAST, EAST, SOUTH_EAST = 0, 1, 2
+# (spawn, gather, start delay, line yaw); 0 = behind the crater centre -> in front of the HQ, 1 = north -> north of it,
+# 2 = south -> south of it. Gather = the front row's centre (rows fill back toward the HQ, the last row 12 m from it).
+LINE_YAW = -90.0
+ENTRY_POINTS = [((17300.0, 49600.0), (13542.0, 41494.0), 1.0, LINE_YAW),
+                ((19400.0, 49500.0), (16242.0, 41494.0), 2.0, LINE_YAW),
+                ((15200.0, 49500.0), (10842.0, 41494.0), 3.0, LINE_YAW)]
+CENTRE, NORTH, SOUTH = 0, 1, 2
 
-STRIKE = [('veh', 'Tank_PzIII_J', 2, NORTH_EAST), ('veh', 'Tank_PzIII_J_Commander', 1, NORTH_EAST),
-          ('veh', 'Tank_Wespe', 1, NORTH_EAST),
-          ('veh', 'Tank_PzI_Harvester', 2, EAST), ('squad', 'Squad_Ger_Scavengers', 2, EAST),
-          ('squad', 'Squad_Ger_PaK38', 2, SOUTH_EAST), ('veh', 'Tank_Sdkfz251_Mortar', 3, SOUTH_EAST)]
-OTHER = [('veh', 'Tank_PzIV_F1', 2, NORTH_EAST), ('veh', 'Tank_PzIV_F1_Commander', 1, NORTH_EAST),
-         ('veh', 'Tank_PzI_Harvester', 2, EAST), ('squad', 'Squad_Ger_Scavengers', 2, EAST),
-         ('squad', 'Squad_Ger_PaK38', 2, SOUTH_EAST), ('siege', 'Tank_PzIV_70', 2, SOUTH_EAST)]
+STRIKE = [('veh', 'Tank_PzIII_J', 2, CENTRE), ('veh', 'Tank_PzIII_J_Commander', 1, CENTRE),
+          ('veh', 'Tank_Wespe', 1, CENTRE),
+          ('veh', 'Tank_PzI_Harvester', 2, NORTH), ('squad', 'Squad_Ger_Scavengers', 2, NORTH),
+          ('squad', 'Squad_Ger_PaK38', 2, SOUTH), ('veh', 'Tank_Sdkfz251_Mortar', 3, SOUTH)]
+OTHER = [('veh', 'Tank_PzIV_F1', 2, CENTRE), ('veh', 'Tank_PzIV_F1_Commander', 1, CENTRE),
+         ('veh', 'Tank_PzI_Harvester', 2, NORTH), ('squad', 'Squad_Ger_Scavengers', 2, NORTH),
+         ('squad', 'Squad_Ger_PaK38', 2, SOUTH), ('siege', 'Tank_PzIV_70', 2, SOUTH)]
 
 
 def log(text):
@@ -80,11 +88,13 @@ def main():
     data.set_editor_property('hq_yaw', HQ_YAW)
     data.set_editor_property('deploy_hq_at_once', True)
     entries = []
-    for (sx, sy), (gx, gy), delay in ENTRY_POINTS:
+    for (sx, sy), (gx, gy), delay, line_yaw in ENTRY_POINTS:
         entry = unreal.MissionArrivalEntryPoint()
         entry.set_editor_property('spawn_location', unreal.Vector(sx, sy, 0.0))
         entry.set_editor_property('gather_location', unreal.Vector(gx, gy, 0.0))
         entry.set_editor_property('start_delay_seconds', delay)
+        entry.set_editor_property('use_line_yaw', True)
+        entry.set_editor_property('line_yaw', line_yaw)
         entries.append(entry)
     data.set_editor_property('entry_points', entries)
     data.set_editor_property('strike_division_units', [make_unit(*u) for u in STRIKE])

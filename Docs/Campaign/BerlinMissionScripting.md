@@ -769,7 +769,7 @@ Owner ask:
 - The supply point is the 2026-11-17 recording's `BP_SupplyPoint_TowerCrane` at (-13555, 39306). It is now labelled
   `SupplyPoint_Crane`, in the outliner folder `Mission/SupplyPoint`.
 - Its settings are unchanged:
-  - enemy-held at the start; only the player captures;
+  - enemy-held at the start; only the player captures (changed 2026-12-02: the Soviets can retake it, see 19.6);
   - 12 s to capture; supplies ready 45 s after capture;
   - 150 Radixite + 100 metal + 25 vehicle parts per truck, repeated while held.
 
@@ -1297,3 +1297,95 @@ once, hunt player units they see, and leave over the map edge when the sortie ti
   level at ~27 m after ~21 s, strafe dive to 12-15 m over the target with gun impacts, break-off after 75 s, exit and
   next sortie scheduled. Open: no free-hunting dives after the first run were seen headless (the air-spawned control
   did not attack at all either), so the hunt needs a check in a real play test.
+
+## 19. Owner's improvement list (2026-12-02)
+
+Built across two sessions on 2026-12-02. Nothing here was play-tested; the owner tests. Tools are in
+`Source/Tools/BerlinMap/mission/` unless noted.
+
+### 19.1 Scavengable wrecks and old cars (item 1)
+
+Berlin-only classes, swapped in place on `Ger_Berlin` (label, folder, transform and car paint kept); the shared
+`BP_Env_Destroyed*`, `BP_Civilian_Dest_Bus` and `BP_Cover_OldCar*` assets are untouched (the cars stand on 7 maps).
+Instanced background wrecks stay decoration (owner's pick "Actors, Berlin-only").
+
+- Tank wrecks + bus: `/Game/RTS_Survival/Blueprints/Environment/Berlin/ScavengeWrecks/ScavObj_Berlin_*_Wreck`, children
+  of `ScavObj_Berlin_WreckBase` (on `Bp_ScavengableObject_Tank`); builder `Tools/BerlinMap/scavenge/make_wreck_children.py`.
+- Old cars: `/Game/RTS_Survival/Blueprints/Environment/Berlin/ScavengeCars/BP_Berlin_ScavCar_*` (copies of the cover
+  cars on native `AScavengeableObject`, still crushable cover with the per-instance paint).
+  Same mesh, bounds, `Paint`/`RandomPaint`/`Wear`/`Palette` and crush setup as the originals; scavenging gives 100
+  vehicle parts in 5 s (as `ScavObj_PostApo_Car_*`) and the car sinks with smoke and a metal sound (no fire); any other
+  death keeps the burnt-wreck swap. No health bar (the `HealthComp` of `BP_NaturalCover` is gone). Builder
+  `Tools/BerlinMap/scavenge/berlin_scavcar_build.py` (the older `oldcar_master_*.py` target the SHARED master: do not run).
+- Cover: the car master is no longer a `BP_NaturalCover`, so `Config/DefaultGame.ini`
+  `[/Script/RTS_Survival.RTSCoverFinderDeveloperSettings]` lists it in `M_SocketCoverActorClasses` next to the two C++
+  defaults (an ini list replaces the C++ default list, hence all three).
+- Wrecks: hull and turret fixed, decals randomised per construction as on the originals. The KV-1E and IS-3 copies use
+  their own subtype for health and rewards (the KV-1E original used Pz III J values).
+- Map swap: `berlin_improvements_map.py` (`swap_actors`, 16 wrecks + 40 cars, Ger_Berlin saved 2026-12-02 12:22, again 12:30 with the rebuilt navmesh);
+  check `berlin_improvements_map_check.py` against `Saved/BerlinImprovements/before_snapshot.json`: 56/56 same label,
+  folder, transform and paint, 0 old classes left, 77 scavengeable objects on the map. Map backup from before:
+  `Saved/BerlinImprovements/backup/Ger_Berlin_2026-12-02_pre.umap`.
+- Re-run trap: `berlin_dress_gen.py` (street wrecks, Alexanderplatz bus) and the detail-pass car placement still name the
+  old decorative classes; re-running them would bring non-scavengeable wrecks/cars back. Re-run the swap afterwards.
+- Navmesh: Ger_Berlin bakes its base navmesh (`DynamicModifiersOnly`); after the swap it was rebuilt (RebuildNavigation)
+  and the map saved again 12:30. `arrival_spread_spawn_probe.py` passes; `alarm_route_probe.py` shows no new problem
+  near a swapped actor (its remaining partial legs: air patrol start (-13673, 16596) for light/medium tanks, the
+  response train's light tanks at (-988, 16378), the runner route 53 m short; the nearest swapped actor is 9-36 m
+  away and the train/runner ones were there before).
+
+### 19.2 Opening force from behind the crater (item 2)
+
+`DA_Berlin_ArrivalForce` (builder `build_arrival_force.py`): every starting unit except the HQ spawns behind the start
+Radixite crater (east band, Y ~49 500) in three columns 2100 apart and lines up square, facing west like the HQ
+(new `FMissionArrivalEntryPoint::bUseLineYaw` / `LineYaw` = -90):
+
+| Entry | Spawn | Front row centre | Strike Division | Other factions |
+|---|---|---|---|---|
+| 0 centre | (17300, 49600) | (13542, 41494) | 2 Pz III J, Pz III J Cmd, Wespe | 2 Pz IV F1, Pz IV F1 Cmd |
+| 1 north | (19400, 49500) | (16242, 41494) | 2 harvesters, 2 Scavenger squads | same |
+| 2 south | (15200, 49500) | (10842, 41494) | 2 PaK 38, 3 Sd.Kfz. 251 mortars | 2 PaK 38, 2 Jagdpanzer IV/70 Siege |
+
+The row nearest the HQ is Y 42394 = 12 m past the HQ collision's front face (850 cm from its centre); the second row
+is 9 m further west, so units stand 20-30 m from the HQ centre. Nav checks: `arrival_behind_crater_probe.py` and
+`arrival_spread_spawn_probe.py` (every spawn spot incl. the +-350 side offsets projects for all four agents, every
+slot has a full path for Character / Light / Medium / Heavy tank).
+
+### 19.3 Capturable bunker intel (item 3)
+
+`Mission_Berlin_Arrival`: after `TryWatchPlayerHQ` on `BP_OnCameraTourFinished` (played or skipped),
+`ScheduleSingleCallback(BunkerIntelDelaySeconds = 30)` -> `ShowCapturableBunkersTakeover`. The stay-quiet line is 16 s,
+so the takeover never cuts it. The callback outlives the stage's completion (the mission scheduler only needs the stage
+object, which `Missions[]` keeps). Graph: `berlin_improvements_graphs.py pre`.
+
+### 19.4 One "Prevent alarm" plate with the patrols (item 4)
+
+- `Mission_Berlin_StayUndetected` calls `RefreshPatrolObjectiveText` (C++ on `UMission_BerlinStayUndetected`) at once
+  and every `PatrolTextSeconds` (2). The plate reads "Prevent alarm" / the alarm rule, then "Soviet patrols roam the
+  city: x units remain. Take them out or avoid them; don't let them retreat to the Reichstag after contact!" (texts
+  `AlarmObjectiveTitle`, `AlarmObjectiveDescription`, `PatrolsRemainFormat`, `PatrolsClearedText`). Before the first
+  patrol spawns only the alarm rule shows.
+- `Mission_Berlin_Patrols` keeps spawning and counting the patrols, with the new generic `UMissionBase::bHideObjectivePlate`
+  on, so it has no plate of its own.
+- Graphs: `berlin_improvements_graphs.py post`.
+
+### 19.5 Burrowers join (item 5)
+
+`Mission_Berlin_CellarPeople`: after `GiveBurrowerSquad`, `PlayBurrowerLine(BurrowerJoinLine)` plays
+`Berlin_Burrowers_Join` on the `GermanScavengers` portrait (subtitle speaker "Burrower" through the transcript row's
+speaker override): "We know these tunnels better than ze rats. The Ivans took our city... we vill help you take it back!" (about one in
+four th-words spelled z, per the accent rule)
+The reinforcements ping at `BurrowerSpawnLocation` (-7600, 36400) now lasts 10 s (was 6 s; the ping code has no other
+gate, so the old one most likely went unnoticed).
+
+### 19.6 Supply point check-out and retake (item 6)
+
+- `SupplyPoint_Crane`: `SupplyPointSettings.bEnemyCanCapture` on (the only thing that stopped a Soviet retake; enemy
+  capture by presence takes 12 s to lower the German flag plus 12 s to raise theirs).
+- `SPR_Crane` (`AEnemySupplyPointResponse`, doc `Docs/EnemyAI/EnemySupplyPointResponse.md`), no mission involved: on
+  the first player capture the nearest patrol of `BerlinPatrol_South/Central/North` that still has units leaves its
+  route for good, attack-moves to spread spots inside 0.6 x the capture radius, retakes the point and holds it until
+  dead. 4 s after the order the Mosin portrait plays `Berlin_SupplyPoint_CheckOut` (Russian, English subtitles:
+  "Hmm... one of our supply depots has stopped responding... 150th Rifle Division, move in and check it out!").
+- The released units still count on the "Prevent alarm" plate, and the alarm no longer pulls them off the point.
+- Map: `berlin_improvements_map.py` (`supply_point`); `SPR_Crane` stands 18 m west of the crane (-13555, 37506).

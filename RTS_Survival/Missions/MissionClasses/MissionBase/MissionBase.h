@@ -451,6 +451,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BaseSettings")
 	bool bStartAsCollapsedWidget = false;
 
+	// A background stage that runs logic only: no objective plate is taken from the mission panel and completing it
+	// plays no completion sound. Another stage shows its progress (Berlin patrols feed the "Prevent alarm" plate).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BaseSettings")
+	bool bHideObjectivePlate = false;
+
 	// NEW: Optional mission trigger. If non-null and not "None" as type, the mission waits for the trigger.
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Trigger")
 	UMissionTrigger* MissionTrigger;
@@ -703,6 +708,21 @@ protected:
 	 */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|MiniMap")
 	void ShowReinforcementsOnMiniMap(const FVector WorldLocation, const float DurationSeconds = 5.f);
+
+	/**
+	 * @brief Lights up a route on the minimap and tactical map: the line grows from the first to the last point, stays
+	 * and fades out (defaults as RTSMiniMapRouteHighlightConstants; AEnemyConvoyRoute does this at each convoy launch).
+	 * @param WorldPoints The route in world space, start to end (Z is ignored).
+	 * @param DrawSeconds Real seconds the line takes to grow from start to end; 0 shows it whole at once.
+	 * @param HoldSeconds Real seconds the full line stays afterwards; then it fades out over half a second.
+	 * @param Color Line colour; alpha scales the whole line.
+	 * @param Thickness Line thickness in minimap pixels (the tactical map draws it thicker).
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|MiniMap")
+	void ShowRouteOnMiniMap(const TArray<FVector>& WorldPoints, const float DrawSeconds = 3.f,
+	                        const float HoldSeconds = 2.f,
+	                        const FLinearColor Color = FLinearColor(1.f, 0.45f, 0.08f, 1.f),
+	                        const float Thickness = 3.f);
 
 	/**
 	 * @brief Build-up stages: once the player HQ stands, supply crates are parachuted next to it whenever the player

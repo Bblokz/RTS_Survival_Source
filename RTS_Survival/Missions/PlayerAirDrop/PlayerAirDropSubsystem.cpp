@@ -7,6 +7,7 @@
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/RTSGlobalAbilitySettings.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftDrop/GA_AircraftDrop.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GliderDrop/GA_GliderTankDrop.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/GA_Paratroopers.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -63,15 +64,52 @@ bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAir(const FVector& LandingPoin
 			Abilities.Add(Parachute);
 		}
 	}
-	ACPPController* PlayerController = Cast<ACPPController>(Manager->GetOwner());
 	for (UGlobalAbility* Ability : Abilities)
 	{
-		M_RunningAbilities.Add(Ability);
-		Ability->OnGlobalAbilityEnded.AddUObject(this, &UPlayerAirDropSubsystem::HandleAbilityEnded);
-		Ability->InitGlobalAbility(PlayerAirDropConstants::LocalPlayerNumber, Manager, PlayerController);
+		StartRunningAbility(Ability, Manager);
 		Ability->ExecuteAbilityAtLocation(LandingPoint);
 	}
 	return not Abilities.IsEmpty();
+}
+
+bool UPlayerAirDropSubsystem::DeliverPlayerTankByGlider(const FVector& StopLocation, const EGlobalAbility GliderAbility,
+                                                        const bool bUseFixedApproach, const float ApproachFromYaw)
+{
+	UGlobalAbilitiesManager* Manager = GetPlayerGlobalAbilitiesManager();
+	if (not IsValid(Manager))
+	{
+		RTSFunctionLibrary::ReportError("DeliverPlayerTankByGlider: the player has no global ability manager.");
+		return false;
+	}
+	UGlobalAbilitySetDataAsset* AbilitySet = GetAbilitySet();
+	UGA_GliderTankDrop* Glider = IsValid(AbilitySet)
+		                             ? Cast<UGA_GliderTankDrop>(
+			                             AbilitySet->GetGLobalAbilityForTypeAsCopyFromTemplate(GliderAbility))
+		                             : nullptr;
+	if (not IsValid(Glider))
+	{
+		RTSFunctionLibrary::ReportError("Player glider drop: " + UEnum::GetValueAsString(GliderAbility) +
+			" is not a glider tank drop ability in the global ability data asset.");
+		return false;
+	}
+	StartRunningAbility(Glider, Manager);
+	if (bUseFixedApproach)
+	{
+		Glider->ExecuteFromDirection(StopLocation, FRotator(0.f, ApproachFromYaw, 0.f).Vector());
+	}
+	else
+	{
+		Glider->ExecuteAbilityAtLocation(StopLocation);
+	}
+	return true;
+}
+
+void UPlayerAirDropSubsystem::StartRunningAbility(UGlobalAbility* Ability, UGlobalAbilitiesManager* Manager)
+{
+	ACPPController* PlayerController = Cast<ACPPController>(Manager->GetOwner());
+	M_RunningAbilities.Add(Ability);
+	Ability->OnGlobalAbilityEnded.AddUObject(this, &UPlayerAirDropSubsystem::HandleAbilityEnded);
+	Ability->InitGlobalAbility(PlayerAirDropConstants::LocalPlayerNumber, Manager, PlayerController);
 }
 
 UGlobalAbility* UPlayerAirDropSubsystem::CreateCargoPlaneCopy(const FPlayerAirDropPayload& Payload) const
@@ -89,6 +127,7 @@ UGlobalAbility* UPlayerAirDropSubsystem::CreateCargoPlaneCopy(const FPlayerAirDr
 	}
 	const TArray<ESquadSubtype> CargoSquads = Payload.bParachuteSquads ? TArray<ESquadSubtype>() : Payload.Squads;
 	Copy->SetDropPayload(Payload.Vehicles, CargoSquads);
+	Copy->SetDropPayloadClassOverrides(Payload.VehicleClassOverrides);
 	Copy->SetBuildingClearanceRadius(Payload.BuildingClearanceRadius);
 	return Copy;
 }

@@ -59,9 +59,30 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Wave Spawner")
 	void SetUnits(const FEnemyWaveSpawnerUnits& NewUnits);
 
-	/** @return Units this spawner spawned that are still alive (squads with men left, vehicles not destroyed). */
+	/**
+	 * @return Units this spawner spawned that are still alive (squads with men left, vehicles not destroyed). Units
+	 * released with ReleaseLivingUnitsForExternalControl still count: they are this patrol's soldiers until they die.
+	 */
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Wave Spawner")
 	int32 GetLivingSpawnedUnitCount() const;
+
+	/**
+	 * @return Living, not fleeing units this spawner still commands (released units excluded); what
+	 * ReleaseLivingUnitsForExternalControl would hand over now.
+	 */
+	TArray<AActor*> GetUnitsAvailableForRelease() const { return GetLivingNotFleeingSpawnedUnits(); }
+
+	/**
+	 * @brief Hands every living, not fleeing unit of this spawner to another system for good (an
+	 * AEnemySupplyPointResponse): they leave their formation and the AI's direct control, and SendPatrolsToAttack and
+	 * ConvergeOnAlarm never order them again. No new order is given; the caller drives them. They still count in
+	 * GetLivingSpawnedUnitCount, and the vehicle-loss flee watch and the minimap marker keep following them.
+	 * @return The released units; empty when none was alive.
+	 */
+	TArray<AActor*> ReleaseLivingUnitsForExternalControl();
+
+	// True once SendPatrolsToAttack ran: this spawner's patrols are committed to an attack on the player.
+	bool GetArePatrolsSentToAttack() const { return bM_PatrolsAttack; }
 
 	/**
 	 * @brief Patrol waves only: every living group of this spawner, minus units running to the fallback rally point,
@@ -200,9 +221,17 @@ private:
 	UPROPERTY()
 	TArray<FEnemyWaveSpawnerMinimapMarker> M_MinimapMarkers;
 
-	// Every unit any wave of this spawner spawned; weak, the units die. Read by GetLivingSpawnedUnitCount.
+	// Every unit any wave of this spawner spawned and still commands; weak, the units die. Read by
+	// GetLivingSpawnedUnitCount and by every order the spawner gives its patrols.
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> M_SpawnedUnits;
+
+	// Units moved out of M_SpawnedUnits by ReleaseLivingUnitsForExternalControl: counted as living, never ordered.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> M_ReleasedUnits;
+
+	// Takes the units out of any enemy formation and out of the enemy AI's direct control (its idle pool).
+	void DetachUnitsFromEnemyAI(const TArray<AActor*>& UnitsToDetach) const;
 
 	// Patrol option bInfantryFleesWhenVehiclesLost: hands the wave to the enemy fallback watch.
 	void WatchPatrolForVehicleLoss(const TArray<AActor*>& SpawnedUnits) const;

@@ -16,6 +16,17 @@ void UGA_GliderTankDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 	ExecuteAbilityAlongLine(TargetLocation - Direction * M_AimSettings.AreaAim.MaxStripLength, TargetLocation);
 }
 
+void UGA_GliderTankDrop::ExecuteFromDirection(const FVector& StopLocation, const FVector& FromDirection)
+{
+	const FVector From2D = FromDirection.GetSafeNormal2D();
+	if (From2D.IsNearlyZero())
+	{
+		ExecuteAbilityAtLocation(StopLocation);
+		return;
+	}
+	ExecuteAbilityAlongLine(StopLocation + From2D * M_AimSettings.AreaAim.MaxStripLength, StopLocation);
+}
+
 void UGA_GliderTankDrop::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
 	ResetAbilityEndedBroadcast();

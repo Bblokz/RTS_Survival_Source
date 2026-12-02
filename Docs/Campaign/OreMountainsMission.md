@@ -1006,6 +1006,62 @@ The old route was 566 m, from the east edge to the west exit.
   5. **B adds little warning time.** It runs the old road as far as the prow, so it gives no more time before the
      ambush corridor than before.
 
+## Start force, convoy timer and convoy 2 on the old road (2026-12-02)
+
+Owner's list for this round, built from our own editor (the owner's editor had Berlin open):
+
+- **Start force drives in.**
+  - `Mission_Ore_Opening` now flies in only the HQ truck and the three harvesters (`FollowUpDrops` 3,
+    `ExpectedDrops` 4). The Gamma, refinery and barracks trucks and the four flown-in vehicles are gone
+    (`DeliverStartVehicle`, `DeliverBaseTruck`, the three truck drop spots and `StartForceLocation` were deleted).
+  - Two Scavenger squads ride in with the HQ truck (they capture convoy 1's trucks; any player squad can). Owner
+    2026-12-02: Scavengers instead of the earlier Jager Trupp Kar98k squads (`SpawnStartForce`, subtype 1).
+  - When the HQ truck lands (drop ID 1), `StartDrivingStartForce` calls `StartArrivalForce(ArrivalForce)` with the
+    new `DA_Ore_ArrivalForce` (next to the level; script `Source/Tools/OreMountainsMission/place_arrival_force.py`).
+  - The asset has `bSpawnHQ` and `bDeployHQAtOnce` off, so the flown-in HQ truck is taken over without a second
+    profile start and the player still deploys it.
+  - One entry point: the tanks appear beside the main adit mouth (-21600, 8000), every 2.5 s, alternating 3.5 m
+    left and right. They drive to a single row of five, 9 m apart, 1200 cm in front (north, +X) of the HQ drop spot:
+    (-15885, 6240..9840). The harvesters still land 22 m in front. All spots trace onto the landscape and the navmesh.
+  - Strike Division: 2 Marder, 2 Pz III J, 1 Pz III J command tank. Breakthrough (and any other faction): 2 StuG III,
+    2 Pz 38(t), 1 Pz IV F1 command tank. Each is the player's own pick for that subtype (no `ExactClass`).
+- **Convoy timer on the minimap.**
+  - `Mission_Ore_Base.ShowConvoyTimer(RouteId, ExtraSeconds)` spawns `W_BP_MissionTimer` ("Next Soviet convoy";
+    it sits centred between the minimap plate's top screws). The countdown is `ExtraSeconds` plus the route's
+    `Timing.FirstConvoyDelay`, so it ends when the column spawns. The widget removes itself at zero.
+  - Every convoy stage calls it as it starts: convoys 1-3 with 0, convoys 4-6 with their `GapSeconds` (240).
+  - `ConvoyTimerLine` plays with it. It is set on convoy 1 only: `OreMountains_ConvoyTimer`, "Kommandant, I have put
+    a timer on your minimap, so you have an indication of when the Soviet convoys arrive."
+  - `bShowConvoyTimer` (default on) turns it off per stage.
+- **Convoy 2 on the old road.**
+  - `ORE_Convoy2` has a new route shape "V" in `place_convoy_content.ROUTE_SHAPE`: the valley road down the middle of
+    the map, the weighbridge, the ambush corridor, through the broken viaduct gap, then the depot track and knoll ramp
+    to Base B. The points are the same as the fallback (630 m, reached, every leg checked, 11 m from the gap). Its
+    ambush zones are the corridor and the viaduct gap. `run_convoy2_valley()` re-applies only this route.
+  - The weighbridge stop (60 s) stays; it projects 10 m from the deck.
+  - `Mission_Ore_Convoy2_Weighbridge` has its own builder now (`convoy2`). It binds the route's `OnConvoyStopStarted`
+    and `OnConvoyStopEnded`. The intercepted Checkpoint radio plays "Overweight again! ..." when the column stops, and
+    "Convoy's through, all twelve weighed. Putting the kettle on." when it drives on after the full stop (reason
+    `TimedOut`, not when attacked). These are `CheckpointStopLine` and `CheckpointLeaveLine`, with the Rifleman portrait.
+  - The map's `ORE_Intercept_Checkpoint` and `_2` proximity triggers were deleted so the lines are not heard twice.
+    `ore_clues.INTERCEPT_PICKS` no longer lists Checkpoint.
+  - Convoys 4 and 6 still drive loop B.
+- **Route highlight on the minimap (C++).** `URTSMiniMapRouteHighlightSubsystem` (GameUI/MiniMap/RouteHighlights)
+  holds lit routes that `UW_MiniMap` paints under the icons (the full map view too, 1.6x thicker). At each launch
+  `AEnemyConvoyRoute` sends its built drive path (the fallback path when the main one is closed): drawn over
+  `RouteHighlightDrawSeconds` 3, fully lit for `RouteHighlightHoldSeconds` 2, then a 0.5 s fade. Orange by default;
+  `bHighlightRouteOnMinimapAtLaunch` (default on, needs `bShowOnMinimap`). Real time, so it also runs while paused.
+  Blueprints can call `UMissionBase::ShowRouteOnMiniMap`. `AEnemyConvoyRoute::GetSecondsUntilNextConvoy` is a pure
+  getter for the countdown (-1 when nothing is pending).
+- **Convoy marker.** The Warning icon rides the front living truck and is not gated by fog or the minimap filters.
+  It now leaves a destroyed lead truck at once, and a convoy with an empty `DisplayName` no longer loses its icon.
+- **Advisor lines retaken at ~25 % z** (33 lines + the new `OreMountains_ConvoyTimer`, 7.5 s): audition page
+  `VoiceLines/OreMissionLines/OreMissionLines_ZQuarter_Takes.html`, picks in `VoiceLines/OreMissionLines/ZQuarter/picks.json`,
+  old SoundWaves in `Saved/OreZQuarterRetake/backup_2026-12-02`. Briefing waits follow the new lengths:
+  `Line1/2/3Seconds` 10 / 21 / 11 (lines 9.9 / 20.9 / 10.2 s). The convoy 1 approach lines (17.3 s) still fit the
+  18.25 s tour.
+- **Backups:** the stage assets from before this round are in `Saved/OreMountains/stages/backup_2026-12-02`.
+
 ## Dependencies
 
 The full build list is in "What has to be built" under "Mission structure"; this list is the older summary.

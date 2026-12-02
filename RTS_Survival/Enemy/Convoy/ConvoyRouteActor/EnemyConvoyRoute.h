@@ -362,6 +362,14 @@ public:
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Convoy Route")
 	int32 GetStartedConvoyCount() const { return M_StartedConvoyCount; }
 
+	/**
+	 * @return Seconds until this route launches its next convoy (the first one FirstConvoyDelay after StartRoute or
+	 * BeginPlay, later ones ConvoyInterval apart); -1 when none is pending (not running, done, or waiting for the
+	 * driving convoy to finish with Wait For Previous Convoy on).
+	 */
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Convoy Route")
+	float GetSecondsUntilNextConvoy() const;
+
 	// Convoys whose trucks reached the exit with at least one truck.
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Convoy Route")
 	int32 GetEscapedConvoyCount() const { return M_EscapedConvoyCount; }
@@ -528,6 +536,30 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap")
 	bool bShowOnMinimap = true;
 
+	// At each convoy launch the road it drives lights up on the minimap: drawn start to exit, then held and faded.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
+		meta = (EditCondition = "bShowOnMinimap"))
+	bool bHighlightRouteOnMinimapAtLaunch = true;
+
+	// Real seconds the highlight takes to draw from the start to the exit.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
+		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
+	float RouteHighlightDrawSeconds = 3.f;
+
+	// Real seconds the full highlight stays after it is drawn; then it fades out over half a second.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
+		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
+	float RouteHighlightHoldSeconds = 2.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
+		meta = (EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
+	FLinearColor RouteHighlightColor = FLinearColor(1.f, 0.45f, 0.08f, 1.f);
+
+	// Minimap pixels; the tactical map draws it thicker.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
+		meta = (ClampMin = "0.5", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
+	float RouteHighlightThickness = 3.f;
+
 	// Relative to the actor: where the column stops (Stop); projected onto the drive path.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Stop", meta = (MakeEditWidget = "true"))
 	FVector StopPoint = FVector(4000.f, 0.f, 0.f);
@@ -623,6 +655,8 @@ private:
 	int32 GetBaseGuardTierForDifficulty() const;
 	FConvoyStartParams BuildStartParams(const int32 ConvoyIndex) const;
 	void TrackStartedConvoy(AConvoy* Convoy, const int32 GuardTierIndex, const int32 ConvoyIndex);
+	// Lights up the drive path of the convoy just launched on the minimap (bHighlightRouteOnMinimapAtLaunch).
+	void HighlightRouteOnMinimap(const FConvoyRoute& Route) const;
 	bool GetHasMoreConvoysToStart() const;
 	void ScheduleNextConvoy();
 	void MarkLastConvoyLaunched();

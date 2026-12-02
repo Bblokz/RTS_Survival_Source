@@ -17,6 +17,7 @@
 #include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSettings.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSubsystem.h"
+#include "RTS_Survival/GameUI/MiniMap/RouteHighlights/MiniMapRouteHighlightPainter.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace MiniMapCombatPingConstants
@@ -219,7 +220,8 @@ int32 UW_MiniMap::NativePaint(const FPaintArgs& Args,
 		bParentEnabled);
 
 	const int32 WedgeLayerId = DrawDirectionFindingWedges(AllottedGeometry, OutDrawElements, NextLayerId);
-	const int32 FilterLayerId = DrawMapObjectFilters(AllottedGeometry, OutDrawElements, WedgeLayerId);
+	const int32 RouteLayerId = DrawRouteHighlights(AllottedGeometry, OutDrawElements, WedgeLayerId);
+	const int32 FilterLayerId = DrawMapObjectFilters(AllottedGeometry, OutDrawElements, RouteLayerId);
 	const int32 IconLayerId = DrawMiniMapUnitColorIcons(AllottedGeometry, OutDrawElements, FilterLayerId);
 	const int32 CustomIconLayerId = DrawCustomMiniMapTextureIcons(AllottedGeometry, OutDrawElements, IconLayerId);
 	const int32 TextLayerId = DrawCustomMiniMapText(AllottedGeometry, OutDrawElements, CustomIconLayerId);
@@ -662,6 +664,27 @@ int32 UW_MiniMap::DrawDirectionFindingWedges(const FGeometry& AllottedGeometry,
 	// window position in a windowed game.
 	return FMiniMapDirectionFindingPainter::Paint(World, *FowManager, MiniMapImage->GetPaintSpaceGeometry(),
 	                                              AllottedGeometry, bM_IsTacticalMapView, OutDrawElements, LayerId);
+}
+
+int32 UW_MiniMap::DrawRouteHighlights(const FGeometry& AllottedGeometry,
+                                      FSlateWindowElementList& OutDrawElements,
+                                      const int32 LayerId) const
+{
+	// Highlights are rare and short; check them first so the validators only run while one is on screen.
+	const UWorld* const World = GetWorld();
+	if (not FMiniMapRouteHighlightPainter::GetHasHighlights(World))
+	{
+		return LayerId;
+	}
+	const AFowManager* const FowManager = GetIsValidFowManager();
+	const UImage* const MiniMapImage = GetIsValidMiniMapImg();
+	if (not IsValid(FowManager) || not IsValid(MiniMapImage))
+	{
+		return LayerId;
+	}
+	// Paint space, like the direction-finding wedges: the cached geometry is off by the window position.
+	return FMiniMapRouteHighlightPainter::Paint(World, *FowManager, MiniMapImage->GetPaintSpaceGeometry(),
+	                                            AllottedGeometry, bM_IsTacticalMapView, OutDrawElements, LayerId);
 }
 
 int32 UW_MiniMap::DrawCombatPings(const FGeometry& AllottedGeometry,

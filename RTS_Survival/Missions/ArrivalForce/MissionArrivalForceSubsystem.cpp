@@ -315,7 +315,7 @@ void UMissionArrivalForceSubsystem::TryOrderToSlot(TWeakObjectPtr<AActor> WeakUn
 	{
 		return;
 	}
-	const FRotator Facing(0.f, GetColumnForward(EntryIndex).Rotation().Yaw, 0.f);
+	const FRotator Facing(0.f, GetLineForward(EntryIndex).Rotation().Yaw, 0.f);
 	(void)Commands->MoveToLocation(GetSlotLocation(EntryIndex, SlotIndex), true, Facing);
 }
 
@@ -326,14 +326,24 @@ FVector UMissionArrivalForceSubsystem::GetColumnForward(const int32 EntryIndex) 
 	return Forward.IsNearlyZero() ? FVector::ForwardVector : Forward;
 }
 
+FVector UMissionArrivalForceSubsystem::GetLineForward(const int32 EntryIndex) const
+{
+	const FMissionArrivalEntryPoint& Entry = M_Data->EntryPoints[EntryIndex];
+	if (not Entry.bUseLineYaw)
+	{
+		return GetColumnForward(EntryIndex);
+	}
+	return FRotator(0.f, Entry.LineYaw, 0.f).Vector();
+}
+
 FVector UMissionArrivalForceSubsystem::GetSlotLocation(const int32 EntryIndex, const int32 SlotIndex) const
 {
 	const int32 PerRow = FMath::Max(1, M_Data->SlotsPerRow);
 	const int32 Row = SlotIndex / PerRow;
 	const int32 Column = SlotIndex % PerRow;
-	const FVector Forward = GetColumnForward(EntryIndex);
+	const FVector Forward = GetLineForward(EntryIndex);
 	const FVector Right(-Forward.Y, Forward.X, 0.f);
-	// Rows fill backwards from the gather point, the way the column arrived.
+	// Rows fill backwards from the gather point, the way the column arrived (or against LineYaw).
 	const FVector Slot = M_Data->EntryPoints[EntryIndex].GatherLocation
 		+ Right * ((Column - (PerRow - 1) * 0.5f) * M_Data->SlotSpacing)
 		- Forward * (Row * M_Data->SlotSpacing);

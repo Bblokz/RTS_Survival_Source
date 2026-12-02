@@ -49,6 +49,15 @@ struct FMissionArrivalEntryPoint
 	// Seconds after the start before this column's first unit appears.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Entry", meta = (ClampMin = "0.0"))
 	float StartDelaySeconds = 0.f;
+
+	// On: the rows at the gather point face LineYaw instead of the drive direction, so columns that come in at an
+	// angle still line up square (Berlin 2026-12-02: three columns from behind the crater face west like the HQ).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Entry")
+	bool bUseLineYaw = false;
+
+	// World yaw the line faces when bUseLineYaw is on; rows still fill backwards from the gather point.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Entry", meta = (EditCondition = "bUseLineYaw"))
+	float LineYaw = 0.f;
 };
 
 /**

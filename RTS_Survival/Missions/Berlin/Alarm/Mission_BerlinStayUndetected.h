@@ -67,7 +67,44 @@ public:
 	USoundBase* GetAlarmLine() const { return GetLineForCause(M_AlarmCause); }
 	bool GetHasRespondedToAlarm() const { return bM_HasRespondedToAlarm; }
 
+	/**
+	 * @brief The "Prevent alarm" plate also carries the early patrols (owner 2026-12-02: the separate "Soviet patrols"
+	 * plate is merged in). Writes AlarmObjectiveTitle + description with the living patrol unit count; call it from
+	 * a repeated callback in the graph.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Alarm|Patrols")
+	void RefreshPatrolObjectiveText();
+
+	/** @return Living units of the placed patrol spawners in PatrolSpawnerIds; -1 before any of them spawned a wave. */
+	UFUNCTION(BlueprintPure, Category = "Alarm|Patrols")
+	int32 GetLivingPatrolUnitCount() const;
+
 protected:
+	// Plate title of the merged objective.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols")
+	FText AlarmObjectiveTitle = FText::FromString(TEXT("Prevent alarm"));
+
+	// First paragraph of the plate: the alarm rule.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols", meta = (MultiLine = true))
+	FText AlarmObjectiveDescription = FText::FromString(
+		TEXT("Prevent any Soviet unit from reaching the alarm at the Reichstag base."));
+
+	// Second paragraph while patrol units live; {Count} = living units of all placed patrols.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols", meta = (MultiLine = true))
+	FText PatrolsRemainFormat = FText::FromString(TEXT(
+		"Soviet patrols roam the city: {Count} {Count}|plural(one=unit remains,other=units remain). Take them out or "
+		"avoid them; don't let them retreat to the Reichstag after contact!"));
+
+	// Second paragraph once every patrol unit is gone (the alarm rule stays: garrison runners can still raise it).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols", meta = (MultiLine = true))
+	FText PatrolsClearedText = FText::FromString(TEXT("The Soviet patrols are gone. Stay quiet."));
+
+	// SpawnerId of every placed patrol wave spawner counted on the plate (same list as Mission_Berlin_Patrols).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols")
+	TArray<FName> PatrolSpawnerIds = {
+		FName(TEXT("BerlinPatrol_Central")), FName(TEXT("BerlinPatrol_North")), FName(TEXT("BerlinPatrol_South"))
+	};
+
 	virtual void OnTriggerAreaCallback(AActor* OverlappingActor, const int32 TriggerID,
 	                                   ATriggerArea* TriggerVolume) override;
 

@@ -53,6 +53,8 @@ private:
 	                    const float SecondsWaited);
 	FVector GetSlotLocation(const int32 EntryIndex, const int32 SlotIndex) const;
 	FVector GetColumnForward(const int32 EntryIndex) const;
+	// The facing of the entry's line at the gather point: LineYaw when set, else the drive direction.
+	FVector GetLineForward(const int32 EntryIndex) const;
 	void OrderHarvest(AActor* Harvester) const;
 
 	FVector GetGroundLocation(const FVector& Point) const;

@@ -68,8 +68,32 @@ def build_base():
         ('AmmoWarningLine', 'object:SoundBase', None, 'Ore|Lines|Lookout', True, 'Lookout: an ammo convoy is coming.'),
         ('PartsWarningLine', 'object:SoundBase', None, 'Ore|Lines|Lookout', True, 'Lookout: a parts convoy is coming.'),
         ('ConcreteWarningLine', 'object:SoundBase', None, 'Ore|Lines|Lookout', True,
-         'Lookout: a concrete convoy is coming.')])
+         'Lookout: a concrete convoy is coming.'),
+        # 2026-12-02 (owner): a countdown to the next convoy on top of the minimap (W_BP_MissionTimer sits centred
+        # between the minimap plate's top screws); convoy 1 also plays the Advisor line that explains it.
+        ('bShowConvoyTimer', 'bool', 'true', 'Ore|Convoy timer', True,
+         'Show the countdown to this stage\'s convoy on top of the minimap.'),
+        ('ConvoyTimerWidgetClass', 'class:W_MissionTimer', None, 'Ore|Convoy timer', True),
+        ('ConvoyTimerText', 'text', 'Next Soviet convoy', 'Ore|Convoy timer', True),
+        ('ConvoyTimerLine', 'object:SoundBase', None, 'Ore|Lines', True,
+         'Advisor line as the convoy timer appears (set on convoy 1 only: it explains the timer once).')])
     sl.compile_bp(path)
+    sl.set_defaults(path, {'ConvoyTimerWidgetClass': "unreal.load_class(None, "
+                                                     "'/Game/RTS_Survival/Blueprints/Missions/MissionUI/"
+                                                     "W_BP_MissionTimer.W_BP_MissionTimer_C')"})
+    sl.syn(path, 'ShowConvoyTimer', [
+        {'op': 'branch', 'condition': '=!$bShowConvoyTimer', 'then': [{'op': 'return'}]},
+        {'op': 'call', 'func': 'EnemyConvoyRoute.FindEnemyConvoyRoute',
+         'args': {'WorldContextObject': '$self', 'RouteIdToFind': '$RouteId'}, 'as': 'Found'},
+        {'op': 'is_valid', 'value': '$Found', 'then': [
+            {'op': 'prop_get', 'target': '$Found', 'property': 'Timing', 'as': 'Timing'},
+            {'op': 'break_struct', 'value': '$Timing', 'into': {'FirstConvoyDelay': 'Delay'}},
+            {'op': 'make_struct', 'struct': 'MissionTimerLifetimeSettings', 'as': 'NoFollowUps', 'fields': {}},
+            {'op': 'call', 'func': 'SpawnMissionTimerWidget',
+             'args': {'MissionTimerWidgetClass': '$ConvoyTimerWidgetClass', 'TimerText': '$ConvoyTimerText',
+                      'TimerInSeconds': '=$Delay + $ExtraSeconds', 'LifetimeSettings': '$NoFollowUps'}},
+            {'op': 'call', 'func': 'PlayAdvisorLine', 'args': {'Line': '$ConvoyTimerLine'}}]}],
+        inputs=[{'name': 'RouteId', 'type': 'name'}, {'name': 'ExtraSeconds', 'type': 'int'}])
     sl.syn(path, 'GetOreBattery', [
         {'op': 'call', 'func': 'GetMissionManagerChecked', 'as': 'Manager'},
         {'op': 'call', 'func': 'EnemyArtilleryBattery.FindEnemyArtilleryBattery',
@@ -202,6 +226,17 @@ def start_convoy_nodes(first_id='play'):
             ('setRoute', 'var.set.ConvoyRoute', None),
             ('bind', 'ev.DispatcherBind.EnemyConvoyRoute.OnConvoyFinished', None),
             ('listen', 'fn.Self.ListenToLookoutTowers', None)]
+
+
+def wire_convoy_timer(g, extra_var=None):
+    """ShowConvoyTimer(RouteId, ExtraSeconds): the countdown = ExtraSeconds (a stage wait before StartRoute) + the
+    route's Timing.FirstConvoyDelay."""
+    g.getters('timer', [('getIdTimer', var('RouteId'), 'RouteId', 'RouteId')])
+    if extra_var:
+        g.getters('timer', [('getExtraTimer', var(extra_var), 'ExtraSeconds', extra_var)])
+
+
+TIMER_IDS = ['timer', 'getIdTimer']
 
 
 def wire_start_convoy(g, play_id='play'):
@@ -447,11 +482,17 @@ def convoy_intro_rows(g):
 def opening(path):
     """2026-11-24 owner rework: a short panning location intro (no tour, no Advisor), then cargo planes fly in the HQ
     truck, the start vehicles (faction picks), three harvesters and the base trucks (profile units are off on
-    RTS_PLayerStart); the two rifle squads come with the HQ truck. Once every plane has set its load down, briefing
+    RTS_PLayerStart); the two Scavenger squads come with the HQ truck. Once every plane has set its load down, briefing
     01-03, then complete. (Second pass the same day: start vehicles flown in early instead of spawned after the
-    briefing.)"""
-    sl.remove_own_vars(path, ['WeighbridgeLocation', 'BaseBLocation', 'BatteryLocation', 'AditLocation'])
-    sl.remove_functions(path, ['PlayValleyTour'])
+    briefing.)
+
+    2026-12-02 (owner): only the HQ truck and the three harvesters come by plane (no Gamma, refinery or barracks
+    trucks, no flown-in vehicles). When the HQ truck lands, the faction start force drives out from beside the main
+    adit to a line 12 m in front of the HQ drop spot: StartArrivalForce(DA_Ore_ArrivalForce, place_arrival_force.py).
+    The two Scavenger squads still ride in with the HQ truck."""
+    sl.remove_own_vars(path, ['WeighbridgeLocation', 'BaseBLocation', 'BatteryLocation', 'AditLocation',
+                              'GammaDropLocation', 'RefineryDropLocation', 'BarracksDropLocation', 'StartForceLocation'])
+    sl.remove_functions(path, ['PlayValleyTour', 'DeliverStartVehicle', 'DeliverBaseTruck'])
     sl.add_vars(path, [
         ('LocationText', 'text', 'Erzgebirge', 'Ore|Intro', True),
         ('DateText', 'text', '1976', 'Ore|Intro', True, 'Placeholder date; the owner decides.'),
@@ -466,16 +507,14 @@ def opening(path):
         ('HarvesterForwardOffset', 'float', '2200', 'Ore|Drops', True,
          'Harvesters land this far north (in front, over the valley) of HQDropLocation.'),
         ('HarvesterSpacing', 'float', '900', 'Ore|Drops', True, 'Side-by-side spacing of the three harvesters.'),
-        ('GammaDropLocation', 'struct:Vector', '(X=-19300,Y=4700,Z=1800)', 'Ore|Drops', True),
-        ('RefineryDropLocation', 'struct:Vector', '(X=-14400,Y=10600,Z=1800)', 'Ore|Drops', True),
-        ('BarracksDropLocation', 'struct:Vector', '(X=-17000,Y=4500,Z=1800)', 'Ore|Drops', True),
-        ('DropIntervalSeconds', 'int', '3', 'Ore|Drops', True,
-         'Seconds between the planes after the HQ plane (4 start vehicles, 3 harvesters, then the Gamma, refinery and '
-         'barracks trucks).'),
-        ('FollowUpDrops', 'int', '10', 'Ore|Drops', True, 'Planes after the HQ plane: 4 vehicles, 3 harvesters, 3 trucks.'),
-        ('ExpectedDrops', 'int', '11', 'Ore|Drops', True, 'HQ + 4 start vehicles + 3 harvesters + 3 base trucks.'),
+        ('DropIntervalSeconds', 'int', '3', 'Ore|Drops', True, 'Seconds between the planes after the HQ plane (3 harvesters).'),
+        ('FollowUpDrops', 'int', '3', 'Ore|Drops', True, 'Planes after the HQ plane: the 3 harvesters.'),
+        ('ExpectedDrops', 'int', '4', 'Ore|Drops', True, 'HQ + 3 harvesters.'),
+        ('ArrivalForce', 'object:MissionArrivalForceData',
+         '/Game/RTS_Survival/Maps/GerMissions/Ger_2ndOreMountains/DA_Ore_ArrivalForce.DA_Ore_ArrivalForce', 'Ore|Drops',
+         True, 'The faction start force that drives out from beside the main adit when the HQ truck lands.'),
         ('SquadOffset', 'struct:Vector', '(X=-900,Y=0,Z=0)', 'Ore|Drops', True,
-         'The two rifle squads appear this far from the HQ truck when it lands (they ride in with it).'),
+         'The two Scavenger squads appear this far from the HQ truck when it lands (they ride in with it).'),
         ('DropTimeoutSeconds', 'int', '150', 'Ore|Drops', True,
          'The briefing starts after this even if a plane never reported back.'),
         ('DropsSettledSeconds', 'int', '4', 'Ore|Drops', True, 'Pause between the last drop and briefing line 1.'),
@@ -485,11 +524,9 @@ def opening(path):
         ('BriefingLine1', 'object:SoundBase', sound('OreMountains_Briefing_01_Weighbridge'), 'Ore|Lines', True),
         ('BriefingLine2', 'object:SoundBase', sound('OreMountains_Briefing_02_DiggingIn'), 'Ore|Lines', True),
         ('BriefingLine3', 'object:SoundBase', sound('OreMountains_Briefing_03_SpecialConvoy'), 'Ore|Lines', True),
-        ('Line1Seconds', 'int', '11', 'Ore|Timing', True, 'Wait after briefing line 1 (its length, 10.5 s).'),
-        ('Line2Seconds', 'int', '22', 'Ore|Timing', True, 'Wait after briefing line 2 (21.3 s).'),
-        ('Line3Seconds', 'int', '12', 'Ore|Timing', True, 'Wait after briefing line 3 (11.1 s).'),
-        ('StartForceLocation', 'struct:Vector', '(X=-21000,Y=6400,Z=1850)', 'Ore|Places', True,
-         'Centre of the start force on the bench, west of the adit drop-off.'),
+        ('Line1Seconds', 'int', '10', 'Ore|Timing', True, 'Wait after briefing line 1 (its length, 9.9 s since the 2026-12-02 retake).'),
+        ('Line2Seconds', 'int', '21', 'Ore|Timing', True, 'Wait after briefing line 2 (20.9 s).'),
+        ('Line3Seconds', 'int', '11', 'Ore|Timing', True, 'Wait after briefing line 3 (10.2 s).'),
         ('StartForceRotation', 'struct:Rotator', '(Pitch=0,Yaw=0,Roll=0)', 'Ore|Places', True),
         ('EnemyWaveSupply', 'int', '40', 'Ore|Enemy', True,
          'Enemy wave supply for this map: patrols, raids, counterattacks and the director run 17-35 units at once.')])
@@ -506,51 +543,25 @@ def opening(path):
          'args': {'NomadicSubtype': 'Nomadic_GerHq', 'BuildLocation': '$HQDropLocation',
                   'BuildRotation': '$HQDropRotation', 'ID': 1, 'bBuildOnLanding': '$bBuildHQOnLanding'}}])
     zero_rot = '$HQDropRotation'
-    # One small helper per kind of load; DeliverNextDrop only picks which one (readable graphs, owner rule).
-    vehicle_offsets = ((0, 0), (0, 900), (700, 0), (700, 900))
-    vehicle_picks = ('GetPlayerLightMediumTank_PZIII_J_Or_PZIV_F1', 'GetPlayerLightMediumTank_PZIII_J_Or_PZIV_F1',
-                     'GetPlayerGerMediumTankDestroyer_StugIII_OrMarder', 'GetPlayerGerArmored_Transport_251_Or_250')
-    vehicle_cases = {}
-    for index, ((dx, dy), pick) in enumerate(zip(vehicle_offsets, vehicle_picks)):
-        vehicle_cases[str(index)] = [
-            {'op': 'call', 'func': 'RTSBlueprintFunctionLibrary.' + pick, 'args': {'WorldContext': '$Manager'},
-             'as': f'Pick{index}'},
-            {'op': 'call', 'func': 'DeliverPlayerTrainingOptionByCargoPlane',
-             'args': {'Vehicle': f'$Pick{index}', 'DropLocation': f'=$StartForceLocation + MakeVector({dx}, {dy}, 0)',
-                      'DropRotation': '$StartForceRotation', 'ID': 30 + index}}]
-    sl.syn(path, 'DeliverStartVehicle', [
-        {'op': 'call', 'func': 'GetMissionManagerChecked', 'as': 'Manager'},
-        {'op': 'switch', 'on': '$Index', 'cases': vehicle_cases}],
-        inputs=[{'name': 'Index', 'type': 'int'}])
     sl.syn(path, 'DeliverHarvester', [
         {'op': 'call', 'func': 'DeliverPlayerVehicleByCargoPlane',
          'args': {'VehicleSubtype': '$HarvesterSubtype',
                   'DropLocation': '=$HQDropLocation + MakeVector($HarvesterForwardOffset, ($Index - 1) * $HarvesterSpacing, 0)',
                   'DropRotation': zero_rot, 'ID': '=$Index + 10'}}],
         inputs=[{'name': 'Index', 'type': 'int'}])
-    trucks = (('Nomadic_GerGammaFacility', '$GammaDropLocation'), ('Nomadic_GerRefinery', '$RefineryDropLocation'),
-              ('Nomadic_GerBarracks', '$BarracksDropLocation'))
-    sl.syn(path, 'DeliverBaseTruck', [
-        {'op': 'switch', 'on': '$Index', 'cases': {
-            str(index): [{'op': 'call', 'func': 'DeliverPlayerNomadicByCargoPlane',
-                          'args': {'NomadicSubtype': subtype, 'BuildLocation': location, 'BuildRotation': zero_rot,
-                                   'ID': 21 + index, 'bBuildOnLanding': False}}]
-            for index, (subtype, location) in enumerate(trucks)}}],
-        inputs=[{'name': 'Index', 'type': 'int'}])
     sl.compile_bp(path)
-    # Plane order after the HQ: 0-3 start vehicles, 4-6 harvesters, 7-9 base trucks.
+    # Planes after the HQ: the three harvesters (2026-12-02: no base trucks, the tanks drive in).
     sl.syn(path, 'DeliverNextDrop', [
-        {'op': 'branch', 'condition': '=$DropIndex < 4',
-         'then': [{'op': 'call', 'func': 'DeliverStartVehicle', 'args': {'Index': '$DropIndex'}}],
-         'else': [{'op': 'branch', 'condition': '=$DropIndex < 7',
-                   'then': [{'op': 'call', 'func': 'DeliverHarvester', 'args': {'Index': '=$DropIndex - 4'}}],
-                   'else': [{'op': 'call', 'func': 'DeliverBaseTruck', 'args': {'Index': '=$DropIndex - 7'}}]}]},
+        {'op': 'call', 'func': 'DeliverHarvester', 'args': {'Index': '$DropIndex'}},
         {'op': 'set_var', 'var': 'DropIndex', 'value': '=$DropIndex + 1'}])
-    # Two rifle squads ride in with the HQ truck: only infantry captures surrendering trucks (convoy 1 teaches it).
+    sl.syn(path, 'StartDrivingStartForce', [
+        {'op': 'call', 'func': 'StartArrivalForce', 'args': {'ArrivalForce': '$ArrivalForce'}}])
+    # Two Scavenger squads ride in with the HQ truck: only infantry captures surrendering trucks (convoy 1 teaches it).
+    # 2026-12-02 owner: Scavengers (ESquadSubtype 1) instead of Jager Trupp Kar98k (2).
     body = []
     for side in (-1, 1):
         body.append({'op': 'make_struct', 'struct': 'TrainingOption', 'as': f'Squad{side + 1}',
-                     'fields': {'UnitType': 'UNType_Squad', 'SubtypeValue': 2}})
+                     'fields': {'UnitType': 'UNType_Squad', 'SubtypeValue': 1}})
         body.append({'op': 'call', 'func': 'AsyncSpawnActorAtLocation', 'args': {
             'TrainingOption': f'$Squad{side + 1}', 'ID': 0,
             'SpawnLocation': f'=$HQDropLocation + $SquadOffset + MakeVector(0, {side * 600}, 0)',
@@ -567,7 +578,8 @@ def opening(path):
     sl.compile_bp(path)
     sl.syn(path, 'CountLandedDrop', [
         {'op': 'branch', 'condition': '=$ID == 1', 'then': [{'op': 'call', 'func': 'GrantHQStart'},
-                                                          {'op': 'call', 'func': 'SpawnStartForce'}]},
+                                                          {'op': 'call', 'func': 'SpawnStartForce'},
+                                                          {'op': 'call', 'func': 'StartDrivingStartForce'}]},
         {'op': 'set_var', 'var': 'LandedCount', 'value': '=$LandedCount + 1'},
         {'op': 'return', 'values': {'bAllLanded': '=$LandedCount >= $ExpectedDrops'}}],
         inputs=[{'name': 'ID', 'type': 'int'}], outputs=[{'name': 'bAllLanded', 'type': 'bool'}])
@@ -634,14 +646,13 @@ def opening(path):
     g.end_row()
     g.comment('Enemy wave supply for this map, then the panning location intro (Erzgebirge, no Advisor)',
               ['evStart', 'supply', 'intro'])
-    g.comment('Fly the base in: the HQ plane now, then every DropIntervalSeconds one more plane (4 start vehicles, '
-              '3 harvesters in front of the HQ, then the Gamma, refinery and barracks trucks). Timeout: the briefing '
-              'starts anyway',
+    g.comment('Fly the base in: the HQ plane now, then every DropIntervalSeconds one more plane (the 3 harvesters in '
+              'front of the HQ). Timeout: the briefing starts anyway',
               ['evIntro', 'hq', 'schedTimeout', 'get_schedTimeout', 'schedDrops', 'getInterval', 'getInitial',
                'getFollowUps', 'evDropTick', 'nextDrop'])
     g.comment('A plane never reported back in time: go on', ['evTimeout', 'callAllA'])
     g.comment('Each set-down load (or failed delivery) counts; the HQ landing grants the profile start (resources, '
-              'cards) and brings the two rifle squads. All eleven down: go on', ['evLandedN', 'countN', 'brN', 'callAllN', 'evLandedV', 'countV',
+              'cards), brings the two Scavenger squads and starts the tanks driving out of the mine. All four down: go on', ['evLandedN', 'countN', 'brN', 'callAllN', 'evLandedV', 'countV',
                                                  'brV', 'callAllV'])
     g.comment('Once: a short pause, briefing 1 (weighbridge patrol), wait, briefing 2 (Shield digs in), wait',
               ['evAll', 'once', 'schedSettled', 'get_schedSettled', 'evSettled', 'play1', 'getL1', 'sched1',
@@ -701,10 +712,12 @@ def convoy1(path):
         inputs=[{'name': 'Convoy', 'type': 'object:Convoy'}])
     sl.compile_bp(path)
     g = Graph()
-    g.row([('evStart', 'ev.BP_OnMissionStart', None), ('hint', 'fn.Self.ShowAmbushHint', None)]
+    g.row([('evStart', 'ev.BP_OnMissionStart', None), ('hint', 'fn.Self.ShowAmbushHint', None),
+           ('timer', 'fn.Self.ShowConvoyTimer', None)]
           + start_convoy_nodes()[1:] + [('bindStarted', 'ev.DispatcherBind.EnemyConvoyRoute.OnConvoyStarted', None),
                                         ('bindCap', 'ev.DispatcherBind.EnemyConvoyRoute.OnConvoyTruckCaptured', None),
                                         ('listenCd', 'fn.Self.ListenForScuttleCountdown', None)])
+    wire_convoy_timer(g)
     g.getters('start', [('getId', var('RouteId'), 'RouteId', 'RouteId')])
     g.wire('start.Route', 'setRoute.ConvoyRoute')
     bind_route_finished(g, 'bind')
@@ -756,8 +769,9 @@ def convoy1(path):
     g.end_row()
     g.comment('The guided fuel run: mark the ambush spot at once (owner 2026-11-24: the player walks there during '
               'the 80 s before the convoy), start convoy 1 and listen for its end, for the column setting off, for '
-              'captured trucks and for the first scuttle countdown',
-              ['evStart', 'hint', 'start', 'getId', 'setRoute', 'bind', 'bind_route', 'bind_mk', 'bindStarted',
+              'captured trucks and for the first scuttle countdown. The convoy timer appears on the minimap (with the '
+              'Advisor line that explains it)',
+              ['evStart', 'hint'] + TIMER_IDS + ['start', 'getId', 'setRoute', 'bind', 'bind_route', 'bind_mk', 'bindStarted',
                'bindStarted_route', 'bindStarted_mk', 'listen', 'bindCap', 'bindCap_route', 'bindCap_mk', 'listenCd'])
     g.comment('The column has spawned (once): skippable cinematic of it setting off (fog lifted there), the Advisor '
               'talks over it', ['evConvoyStarted', 'onceStart', 'cinematic'])
@@ -778,16 +792,84 @@ def simple_convoy(route_id, note):
         sl.compile_bp(path)
         add_intro_tour(path, short_of(path))
         g = Graph()
-        g.row([('evStart', 'ev.BP_OnMissionStart', None)] + start_convoy_nodes() + [INTRO_BIND])
+        g.row([('evStart', 'ev.BP_OnMissionStart', None), ('timer', 'fn.Self.ShowConvoyTimer', None)]
+              + start_convoy_nodes() + [INTRO_BIND])
+        wire_convoy_timer(g)
         wire_start_convoy(g)
         convoy_intro_bind(g)
         g.end_row()
         convoy_intro_rows(g)
         convoy_end_row(g)
-        g.comment(note, ['evStart', 'play', 'get_play', 'start', 'getId', 'setRoute', 'bind', 'bind_route', 'bind_mk', 'listen']
-                  + INTRO_BIND_IDS)
+        g.comment(note, ['evStart'] + TIMER_IDS + ['play', 'get_play', 'start', 'getId', 'setRoute', 'bind', 'bind_route',
+                                                  'bind_mk', 'listen'] + INTRO_BIND_IDS)
         return g
     return build
+
+
+INTERCEPT_LINES = '/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/OreMountains/'
+
+
+def convoy2(path):
+    """2026-12-02 (owner): convoy 2 drives the old valley road through the viaduct (route shape V) and stops at the
+    weighbridge; the intercepted Checkpoint radio lines play there: "Overweight again!" when the column stops, "Convoy's
+    through ... putting the kettle on" when it drives on after the full stop (not when it was attacked). The map's
+    ORE_Intercept_Checkpoint proximity triggers were removed so the lines are not heard twice."""
+    note = ('Convoy 2 drives the valley road through the viaduct gap and stops 60 s at the weighbridge (route Stop '
+            'settings). Start it and wait for its end')
+    graph = simple_convoy('ORE_Convoy2', note)(path)
+    sl.add_vars(path, [
+        ('CheckpointStopLine', 'object:SoundBase', INTERCEPT_LINES + 'OreMountains_Intercept_Checkpoint.'
+         'OreMountains_Intercept_Checkpoint', 'Ore|Lines|Weighbridge', True,
+         'Intercepted Soviet radio as the column stops at the weighbridge.'),
+        ('CheckpointLeaveLine', 'object:SoundBase', INTERCEPT_LINES + 'OreMountains_Intercept_Checkpoint_B.'
+         'OreMountains_Intercept_Checkpoint_B', 'Ore|Lines|Weighbridge', True,
+         'Intercepted Soviet radio as the column drives on after the full stop.')])
+    sl.compile_bp(path)
+    sl.syn(path, 'PlayRadioLine', [
+        {'op': 'is_valid', 'value': '$Line', 'then': [
+            {'op': 'call', 'func': 'PlayPortrait', 'args': {'PortraitType': 'SovietMosin', 'VoiceLine': '$Line'}}]}],
+        inputs=[{'name': 'Line', 'type': 'object:SoundBase'}])
+    sl.syn(path, 'PlayLeaveLine', [
+        {'op': 'switch', 'on': '$Reason', 'cases': {
+            'TimedOut': [{'op': 'call', 'func': 'PlayRadioLine', 'args': {'Line': '$CheckpointLeaveLine'}}]}}],
+        inputs=[{'name': 'Reason', 'type': 'enum:EConvoyStopEndReason'}])
+    sl.compile_bp(path)
+    g = graph
+    sx, sy = g.pos['evStart']
+    top = g.bottom + 80
+    g.row([('evRouteSet', 'ev.CustomEvent', {'custom_name': 'ListenToWeighbridge'}),
+           ('bindStop', 'ev.DispatcherBind.EnemyConvoyRoute.OnConvoyStopStarted', None),
+           ('bindLeave', 'ev.DispatcherBind.EnemyConvoyRoute.OnConvoyStopEnded', None)], x=sx, y=top)
+    bx, by = g.pos['bindStop']
+    g._place('bindStop_route', var('ConvoyRoute'), bx - 20, by + 150)
+    bind_named(g, 'bindStop', 'bindStop_route.ConvoyRoute', 'OnWeighbridgeStop', extra_y=65)
+    lx, ly = g.pos['bindLeave']
+    g._place('bindLeave_route', var('ConvoyRoute'), lx - 20, ly + 150)
+    bind_named(g, 'bindLeave', 'bindLeave_route.ConvoyRoute', 'OnWeighbridgeLeave', extra_y=65)
+    g.end_row()
+    g.row([('evStop', 'ev.CustomEvent', {'custom_name': 'OnWeighbridgeStop'}), ('radioStop', 'fn.Self.PlayRadioLine', None)])
+    g.nodes[-2]['params'] = [{'name': 'Route', 'type': 'object:EnemyConvoyRoute'}, {'name': 'Convoy', 'type': 'object:Convoy'},
+                             {'name': 'ConvoyIndex', 'type': 'int'}]
+    g.getters('radioStop', [('getStopLine', var('CheckpointStopLine'), 'Line', 'CheckpointStopLine')])
+    g.end_row()
+    g.row([('evLeave', 'ev.CustomEvent', {'custom_name': 'OnWeighbridgeLeave'}), ('radioLeave', 'fn.Self.PlayLeaveLine', None)])
+    g.nodes[-2]['params'] = [{'name': 'Route', 'type': 'object:EnemyConvoyRoute'}, {'name': 'Convoy', 'type': 'object:Convoy'},
+                             {'name': 'ConvoyIndex', 'type': 'int'}, {'name': 'Reason', 'type': 'enum:EConvoyStopEndReason'}]
+    g.wire('evLeave.Reason', 'radioLeave.Reason')
+    g.end_row()
+    # The start chain ends at the OnConvoyStarted bind; the weighbridge binds follow it.
+    g.row([('callListenWb', 'fn.Self.ListenToWeighbridge', None)], x=g.pos['bindStarted'][0] + 320,
+          y=g.pos['bindStarted'][1])
+    g.connections = [c for c in g.connections if c['to'] != 'callListenWb.execute']
+    g.wire('bindStarted.then', 'callListenWb.execute')
+    g.end_row()
+    g.comment('Once the route is set: listen for the column stopping at the weighbridge and driving on',
+              ['evRouteSet', 'bindStop', 'bindStop_route', 'bindStop_mk', 'bindLeave', 'bindLeave_route', 'bindLeave_mk'])
+    g.comment('The column stands on the weighbridge: the guard\'s radio ("Overweight again!")',
+              ['evStop', 'radioStop', 'getStopLine'])
+    g.comment('It drives on after the full minute (not when attacked): "all twelve weighed, putting the kettle on"',
+              ['evLeave', 'radioLeave'])
+    return g
 
 
 def convoy3(path):
@@ -801,8 +883,9 @@ def convoy3(path):
         inputs=[{'name': 'Truck', 'type': 'object:Actor'}])
     sl.compile_bp(path)
     g = Graph()
-    g.row([('evStart', 'ev.BP_OnMissionStart', None)] + start_convoy_nodes()
+    g.row([('evStart', 'ev.BP_OnMissionStart', None), ('timer', 'fn.Self.ShowConvoyTimer', None)] + start_convoy_nodes()
           + [('bindBranch', 'ev.DispatcherBind.EnemyConvoyRoute.OnBranchTruckArrived', None), INTRO_BIND])
+    wire_convoy_timer(g)
     wire_start_convoy(g)
     convoy_intro_bind(g)
     bx, by = g.pos['bindBranch']
@@ -819,8 +902,9 @@ def convoy3(path):
     convoy_end_row(g)
     g.comment('Convoy 3 splits: its ammo trucks turn off to the battery (route Branch settings). Start it, wait for its '
               'end, and tell the battery about every ammo truck that arrives',
-              ['evStart', 'play', 'get_play', 'start', 'getId', 'setRoute', 'bind', 'bind_route', 'bind_mk', 'listen',
-               'bindBranch', 'bindBranch_route', 'bindBranch_mk'] + INTRO_BIND_IDS)
+              ['evStart'] + TIMER_IDS + ['play', 'get_play', 'start', 'getId', 'setRoute', 'bind', 'bind_route',
+                                         'bind_mk', 'listen', 'bindBranch', 'bindBranch_route', 'bindBranch_mk']
+              + INTRO_BIND_IDS)
     g.comment('An ammo truck reached the battery: about 3 min supplied (the battery also detects it itself; each truck '
               'counts once)', ['evAmmo', 'notify'])
     return g
@@ -871,17 +955,19 @@ def timed_convoy(route_id, note, extra_vars=(), warning_fn=None):
             warning_fn(path)
             sl.compile_bp(path)
         g = Graph()
-        g.row([('evStart', 'ev.BP_OnMissionStart', None), ('sched', 'fn.MissionBase.ScheduleSingleCallback', None),
+        g.row([('evStart', 'ev.BP_OnMissionStart', None), ('timer', 'fn.Self.ShowConvoyTimer', None),
+               ('sched', 'fn.MissionBase.ScheduleSingleCallback', None),
                ('evGap', 'ev.CustomEvent', {'custom_name': 'OnGapOver', 'no_chain': True})]
               + ([('warn', 'fn.Self.PlayConvoyWarning', None)] if warning_fn else [])
               + start_convoy_nodes('play' if not warning_fn else 'playStart') + [INTRO_BIND])
         schedule_wait(g, 'sched', 'evGap', 'OnGapOver', 'GapSeconds')
+        wire_convoy_timer(g, 'GapSeconds')
         wire_start_convoy(g, 'play' if not warning_fn else 'playStart')
         convoy_intro_bind(g)
         g.end_row()
         convoy_intro_rows(g)
         convoy_end_row(g)
-        ids = ['evStart', 'sched', 'get_sched', 'evGap', 'start', 'getId', 'setRoute', 'bind', 'bind_route', 'bind_mk', 'listen']
+        ids = ['evStart'] + TIMER_IDS + ['getExtraTimer', 'sched', 'get_sched', 'evGap', 'start', 'getId', 'setRoute', 'bind', 'bind_route', 'bind_mk', 'listen']
         ids += ['warn', 'playStart', 'get_playStart'] if warning_fn else ['play', 'get_play']
         g.comment(note, ids + INTRO_BIND_IDS)
         return g
@@ -1270,17 +1356,22 @@ def kv3_drop(path):
     return g
 
 
+def convoy2_entry(_route_id, _note):
+    """Keeps the STAGES row readable: convoy 2 has its own builder since the weighbridge radio lines."""
+    return convoy2
+
+
 # name: (parent, builder, plate title, plate description, objective type, extra CDO defaults)
 STAGES = {
     'Opening': (ORE, opening, 'Set up the base',
-                'The HQ, your first vehicles, three harvesters and the base trucks are flown in. Deploy them where you '
-                'want.', 'MAJOR', {}),
+                'The HQ and three harvesters are flown in and your first tanks drive out of the mine. Deploy the HQ '
+                'where you want.', 'MAJOR', {'FollowUpDrops': '3', 'ExpectedDrops': '4'}),
     'KeepHQ': (DONT_LOSE_HQ, keep_hq, 'Keep the HQ alive', 'If the HQ falls, the ridge falls with it.', 'MAJOR',
                {'start_as_collapsed_widget': 'True'}),
     'Convoy1_FuelRun': (ORE, convoy1, 'Ambush the fuel convoy',
                         'Kill the escort, then bring a squad within 20 m of a truck before its crew scuttles it.',
                         'MAJOR', {}),
-    'Convoy2_Weighbridge': (ORE, simple_convoy('ORE_Convoy2', 'Convoy 2 stops 60 s at the weighbridge (route '
+    'Convoy2_Weighbridge': (ORE, convoy2_entry('ORE_Convoy2', 'Convoy 2 stops 60 s at the weighbridge (route '
                                                'settings); start it and wait for its end'),
                             'Strike at the weighbridge', 'The convoy stops at the weighbridge. Hit it there.',
                             'MAJOR', {}),
@@ -1372,7 +1463,9 @@ LINE_SLOTS = {
     'Convoy1_FuelRun': {'StartLine': 'Convoy1_Start', 'FirstCaptureLine': 'Convoy1_FirstCapture',
                         # Approach cinematic (2026-11-24); recorded by a separate lines session.
                         'ConvoyApproachLine1': 'Convoy1Approach_01', 'ConvoyApproachLine2': 'Convoy1Approach_02',
-                        'ConvoyApproachLine3': 'Convoy1Approach_03'},
+                        'ConvoyApproachLine3': 'Convoy1Approach_03',
+                        # 2026-12-02: explains the convoy timer on the minimap (once, on convoy 1).
+                        'ConvoyTimerLine': 'ConvoyTimer'},
     'Convoy2_Weighbridge': {'StartLine': 'Convoy2_Start'},
     'Convoy3_AmmoSplit': {'StartLine': 'Convoy3_Start'},
     'Convoy4_Hunters': {'StartLine': 'Convoy4_Warning'},

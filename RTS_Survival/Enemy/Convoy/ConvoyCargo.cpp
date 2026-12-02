@@ -113,6 +113,8 @@ void AConvoy::HandleTruckLost(FConvoyMember& Member)
 {
 	Broadcast(EConvoyEventType::TruckDestroyed, &Member,
 	          FString::Printf(TEXT("%s trucks_left=%d"), *Member.UnitName, GetAliveTruckCount()));
+	// The mark leaves the wreck at once; UpdateMinimapIcon puts it on the new front truck (none after the last one).
+	RemoveConvoyIconIfAttachedTo(Member.Actor.Get());
 	// The armoured case truck leaves its own sealed cache instead of the cargo cache.
 	const ASurrenderingCargoTruck* SurrenderingTruck = Cast<ASurrenderingCargoTruck>(Member.Actor.Get());
 	const bool bDropsCargoCache = SurrenderingTruck == nullptr or SurrenderingTruck->GetDropsConvoyCargoCache();

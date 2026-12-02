@@ -22,6 +22,42 @@ namespace BerlinStayUndetectedConstants
 	const FName PlaySirenFunctionName(TEXT("PlaySiren"));
 }
 
+void UMission_BerlinStayUndetected::RefreshPatrolObjectiveText()
+{
+	const int32 LivingPatrolUnits = GetLivingPatrolUnitCount();
+	if (LivingPatrolUnits < 0)
+	{
+		// The patrols have not spawned yet: only the alarm rule.
+		SetMissionObjectiveText(AlarmObjectiveTitle, AlarmObjectiveDescription);
+		return;
+	}
+	FFormatNamedArguments PatrolArguments;
+	PatrolArguments.Add(TEXT("Count"), LivingPatrolUnits);
+	const FText PatrolText = LivingPatrolUnits > 0
+		                         ? FText::Format(PatrolsRemainFormat, PatrolArguments)
+		                         : PatrolsClearedText;
+	const FText Description = FText::Format(
+		FText::FromString(TEXT("{0}\n{1}")), AlarmObjectiveDescription, PatrolText);
+	SetMissionObjectiveText(AlarmObjectiveTitle, Description);
+}
+
+int32 UMission_BerlinStayUndetected::GetLivingPatrolUnitCount() const
+{
+	int32 LivingUnits = 0;
+	int32 SpawnedWaves = 0;
+	for (const FName& SpawnerId : PatrolSpawnerIds)
+	{
+		const AEnemyWaveSpawner* PatrolSpawner = AEnemyWaveSpawner::FindEnemyWaveSpawner(this, SpawnerId);
+		if (not IsValid(PatrolSpawner))
+		{
+			continue;
+		}
+		LivingUnits += PatrolSpawner->GetLivingSpawnedUnitCount();
+		SpawnedWaves += PatrolSpawner->GetSpawnedWaveCount();
+	}
+	return SpawnedWaves > 0 ? LivingUnits : INDEX_NONE;
+}
+
 void UMission_BerlinStayUndetected::OnTriggerAreaCallback(AActor* OverlappingActor, const int32 TriggerID,
                                                          ATriggerArea* TriggerVolume)
 {

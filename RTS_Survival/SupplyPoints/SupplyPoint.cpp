@@ -146,15 +146,18 @@ void ASupplyPoint::BeginPlay_AddMiniMapIcon()
 		{
 			return;
 		}
-		WeakThis->GetWorld()->GetTimerManager().ClearTimer(*RetryHandle);
-		if (not IsValid(FowManager))
+		if (IsValid(FowManager))
 		{
-			return;
+			const FName IconId(*FString::Printf(TEXT("SupplyPoint_%s"), *WeakThis->GetName()));
+			WeakThis->M_MiniMapIconId = FowManager->AddCustomMiniMapIcon(
+				IconId, WeakThis->GetMiniMapIconOfHolder(), WeakThis->GetActorLocation(), FRotator::ZeroRotator,
+				FMinimapIconTextPayload());
 		}
-		const FName IconId(*FString::Printf(TEXT("SupplyPoint_%s"), *WeakThis->GetName()));
-		WeakThis->M_MiniMapIconId = FowManager->AddCustomMiniMapIcon(
-			IconId, WeakThis->GetMiniMapIconOfHolder(), WeakThis->GetActorLocation(), FRotator::ZeroRotator,
-			FMinimapIconTextPayload());
+		// Clearing the running timer destroys this lambda and its captures (UE frees the delegate at once), so it
+		// is the last thing done, from locals. Reading WeakThis after the clear crashed packaged builds on Berlin.
+		UWorld* const TimerWorld = WeakThis->GetWorld();
+		const TSharedRef<FTimerHandle> HandleToClear = RetryHandle;
+		TimerWorld->GetTimerManager().ClearTimer(*HandleToClear);
 	}), SupplyPointPrivate::MiniMapIconRetryInterval, true);
 }
 

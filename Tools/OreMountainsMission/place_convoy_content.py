@@ -72,7 +72,10 @@ REPORT = []
 #     ramp, a short bench leg, down the west ramp, then the same depot track and knoll ramp.
 # Every point is world cm (layout ore_01_impl.layout.json, the 570 m build). Bench points are pushed south until they
 # stand RIM_MARGIN_CM inside the escarpment rim (bench_point), so the drive path never hugs the cliff edge.
-ROUTE_SHAPE = {1: "A", 2: "B", 3: "A", 4: "B", 5: "A", 6: "B"}
+# 2026-12-02 (owner): convoy 2 takes the old way again, "V": the valley road down the middle of the map, the
+# weighbridge stop, the ambush corridor, through the broken viaduct gap, then the depot track and knoll ramp to Base B
+# (the same points as the fallback). Its Checkpoint radio lines play at the weighbridge stop (Mission_Ore_Convoy2).
+ROUTE_SHAPE = {1: "A", 2: "V", 3: "A", 4: "B", 5: "A", 6: "B"}
 ROAD_TURN_XY = {"A": (-1039.0, 25962.0), "B": (-302.0, -1675.0)}   # last valley road point before the climb
 EAST_RAMP_UP = [(-5074.58, 24656.0), (-6883.58, 24455.0), (-8692.58, 23316.0), (-10032.58, 20971.0),
                 (-11573.58, 19564.0), (-12712.58, 17420.0)]
@@ -95,7 +98,8 @@ RIM_MARGIN_CM = 1200.0
 # ammo road past Base A (layout path ammo_route) to the battery lane head.
 BRANCH_VIA_A = [(2010.0, 24120.0), (5360.0, 23316.0), (8710.0, 22244.0)]
 # Ambush zones per shape (routes 4-6): A = east ramp top + west ramp foot, B = ambush corridor + west ramp foot.
-AMBUSH_XY = {"A": [(-12712.58, 17420.0), (-4097.05, -17286.0)], "B": [AMBUSH_CORRIDOR_XY, (-4097.05, -17286.0)]}
+AMBUSH_XY = {"A": [(-12712.58, 17420.0), (-4097.05, -17286.0)], "B": [AMBUSH_CORRIDOR_XY, (-4097.05, -17286.0)],
+             "V": [AMBUSH_CORRIDOR_XY, VIADUCT_GAP_XY]}
 # Fallback (AEnemyConvoyRoute::FallbackRoutePoints, 2026-12-01): driven when the loop has no drivable path at launch,
 # e.g. player walls sealing the bench. The old valley road through the viaduct gap to the depot-track turn-off, then
 # the same depot track and knoll ramp to the same end. Same start, so stops, forks and the dismount point stay on it.
@@ -323,6 +327,7 @@ def squad_unit(subtype):
 def place_routes(samples, hq_marker, radio_mast):
     shape_points = {shape: shape_world_points(samples, shape) for shape in ("A", "B")}
     fallback = fallback_world_points(samples)
+    shape_points["V"] = fallback
     routes = []
     stop_world = road_point(samples, WEIGHBRIDGE_STOP_XY)
     dismount_world = road_point(samples, AMBUSH_CORRIDOR_XY)
@@ -556,4 +561,41 @@ def run():
         log("PROBLEM: " + problem)
     log("done: %d routes, battery %s, director %s, %d dormant slots, %d problems (not saved)"
         % (len(routes), battery.get_actor_label(), director.get_actor_label(), len(slots), len(problems)))
+    return REPORT
+
+
+def run_convoy2_valley():
+    """2026-12-02: only route 2 onto shape V (its own fallback points become its main points; same start, so the
+    weighbridge stop, dismount and timing stay). Checks the drive path and the stop projection. Never saves."""
+    del REPORT[:]
+    DRIVE_PATHS.clear()
+    require_map()
+    route = find_by_label("ORE_Convoy2")
+    if route is None:
+        log("PROBLEM: ORE_Convoy2 missing")
+        return REPORT
+    origin = route.get_actor_location()
+    fallback_rel = route.get_editor_property("fallback_route_points")
+    route.modify()
+    route.set_editor_property("route_points", list(fallback_rel))
+    points = [unreal.Vector(origin.x + p.x, origin.y + p.y, origin.z + p.z) for p in fallback_rel]
+    route.set_editor_property("ambush_zone_points",
+                              relative(origin, [nearest_point(points, xy) for xy in AMBUSH_XY["V"]]))
+    problems = []
+    if nav_ready():
+        check_path(route, points, "ORE_Convoy2 (V)", problems)
+        check_segments(route, points, "shape V", problems)
+    stop = route.get_editor_property("stop")
+    stop_point = route.get_editor_property("stop_point")
+    near = nearest_point(points, (origin.x + stop_point.x, origin.y + stop_point.y))
+    log("stop enabled=%s seconds=%s point=(%.0f, %.0f), nearest route point %.0f m away"
+        % (stop.get_editor_property("enabled"), stop.get_editor_property("stop_seconds"), origin.x + stop_point.x,
+           origin.y + stop_point.y, ((near.x - origin.x - stop_point.x) ** 2 + (near.y - origin.y - stop_point.y) ** 2) ** 0.5 / 100.0))
+    gap = nearest_point(points, VIADUCT_GAP_XY)
+    log("nearest point to the viaduct gap: %.0f m" % (((gap.x - VIADUCT_GAP_XY[0]) ** 2 + (gap.y - VIADUCT_GAP_XY[1]) ** 2) ** 0.5 / 100.0))
+    log("route 2: %d main points (was the B loop), problems: %s" % (len(points), problems or "none"))
+    try:
+        route.call_method("PreviewDrivePath")
+    except Exception as error:
+        log("PreviewDrivePath not called: %s" % error)
     return REPORT

@@ -570,6 +570,12 @@ private:
 	bool bM_BaseReinforcementsDropped = false;
 	FTimerHandle M_BaseReinforcementsTimer;
 	FVector BaseReinforcements_GetLandingPoint() const;
+	/** @return The HQ (or the fallback point) plus OffsetFromHQ on the navmesh, ClearanceRadius from buildings. */
+	FVector BaseReinforcements_GetDropPoint(const FVector& OffsetFromHQ, float ClearanceRadius) const;
+	/** @return The faction's cargo plane payload: subtypes with their class overrides, Tank_None entries left out. */
+	FPlayerAirDropPayload BaseReinforcements_BuildPayload(bool bStrikeDivision) const;
+	/** Lands the faction's glider tank, if it has one. @return True when a glider was launched. */
+	bool BaseReinforcements_LaunchGlider(UPlayerAirDropSubsystem* AirDrop, bool bStrikeDivision);
 
 	// ----- Kill the remaining Soviets -----
 	UPROPERTY()
