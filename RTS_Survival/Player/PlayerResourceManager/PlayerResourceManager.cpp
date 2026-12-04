@@ -290,59 +290,95 @@ bool UPlayerResourceManager::PayForBxp(const EBuildingExpansionType BxpType)
 
 EPlayerError UPlayerResourceManager::GetCanPayForCost(const TMap<ERTSResourceType, int32>& Cost) const
 {
-	ERTSResourceType ResourceInsufficient = {};
-	bool bInsufficient = false;
-
-	if (Cost.Num() == 0)
+	int32 MissingAmount = 0;
+	const ERTSResourceType ShortResource = GetShortfallForCost(Cost, MissingAmount);
+	if (ShortResource == ERTSResourceType::Resource_None)
 	{
 		return EPlayerError::Error_None;
 	}
+	// Kept for the error message the caller shows right after this check (ACPPController::DisplayErrorMessage).
+	M_LastFailedPaymentResource = ShortResource;
+	M_LastFailedPaymentMissingAmount = MissingAmount;
+	M_LastFailedPaymentFrame = GFrameCounter;
+	return GetPlayerErrorForShortResource(ShortResource);
+}
 
-	// Iterate over the cost map and check if the player has enough resources
-	for (auto eachCost : Cost)
+ERTSResourceType UPlayerResourceManager::GetShortfallForCost(const TMap<ERTSResourceType, int32>& Cost,
+                                                              int32& OutMissingAmount) const
+{
+	OutMissingAmount = 0;
+	for (const TPair<ERTSResourceType, int32>& EachCost : Cost)
 	{
-		if (!GetHasEnoughOfResource(eachCost.Key, eachCost.Value))
+		if (GetHasEnoughOfResource(EachCost.Key, EachCost.Value))
 		{
-			bInsufficient = true;
-			ResourceInsufficient = eachCost.Key;
-			break;
+			continue;
 		}
+		const FRTSResourceStorage* Storage = M_PlayerResources.Find(EachCost.Key);
+		const int32 AmountOwned = Storage ? Storage->Amount : 0;
+		OutMissingAmount = FMath::Max(0, EachCost.Value - AmountOwned);
+		return EachCost.Key;
 	}
+	return ERTSResourceType::Resource_None;
+}
 
-	// If insufficient resources are found, map the resource type to a player error
-	if (bInsufficient)
+int32 UPlayerResourceManager::GetMissingAmountOfFailedPayment(const ERTSResourceType ResourceType) const
+{
+	const bool bFailedThisFrame = M_LastFailedPaymentFrame == GFrameCounter;
+	if (not bFailedThisFrame || ResourceType != M_LastFailedPaymentResource)
 	{
-		switch (ResourceInsufficient)
-		{
-		case ERTSResourceType::Resource_None:
-			return EPlayerError::Error_None;
-		case ERTSResourceType::Resource_Radixite:
-			return EPlayerError::Error_NotEnoughRadixite;
-		case ERTSResourceType::Resource_Metal:
-			return EPlayerError::Error_NotEnoughMetal;
-		case ERTSResourceType::Resource_VehicleParts:
-			return EPlayerError::Error_NotEnoughVehicleParts;
-		case ERTSResourceType::Resource_Fuel:
-			return EPlayerError::Error_NotEnoughtFuel;
-		case ERTSResourceType::Resource_Ammo:
-			return EPlayerError::Error_NotENoughAmmo;
-		case ERTSResourceType::Resource_Intel:
-			return EPlayerError::Error_NotEnoughIntel;
-		case ERTSResourceType::Blueprint_Weapon:
-			return EPlayerError::Error_NotEnoughWeaponBlueprints;
-		case ERTSResourceType::Blueprint_Vehicle:
-			return EPlayerError::Error_NotEnoughVehicleBlueprints;
-		case ERTSResourceType::Blueprint_Energy:
-			return EPlayerError::Error_NotEnoughEnergyBlueprints;
-		case ERTSResourceType::Blueprint_Construction:
-			return EPlayerError::Error_NotEnoughConstructionBlueprints;
-		default:
-			return EPlayerError::Error_None; // If no matching error is found
-		}
+		return 0;
 	}
+	return M_LastFailedPaymentMissingAmount;
+}
 
-	// If no insufficient resource is found, return no error
-	return EPlayerError::Error_None;
+EPlayerError UPlayerResourceManager::GetPlayerErrorForShortResource(const ERTSResourceType ResourceType)
+{
+	switch (ResourceType)
+	{
+	case ERTSResourceType::Resource_Radixite:
+		return EPlayerError::Error_NotEnoughRadixite;
+	case ERTSResourceType::Resource_Metal:
+		return EPlayerError::Error_NotEnoughMetal;
+	case ERTSResourceType::Resource_VehicleParts:
+		return EPlayerError::Error_NotEnoughVehicleParts;
+	case ERTSResourceType::Resource_Fuel:
+		return EPlayerError::Error_NotEnoughtFuel;
+	case ERTSResourceType::Resource_Ammo:
+		return EPlayerError::Error_NotENoughAmmo;
+	case ERTSResourceType::Resource_Intel:
+		return EPlayerError::Error_NotEnoughIntel;
+	case ERTSResourceType::Blueprint_Weapon:
+		return EPlayerError::Error_NotEnoughWeaponBlueprints;
+	case ERTSResourceType::Blueprint_Vehicle:
+		return EPlayerError::Error_NotEnoughVehicleBlueprints;
+	case ERTSResourceType::Blueprint_Energy:
+		return EPlayerError::Error_NotEnoughEnergyBlueprints;
+	case ERTSResourceType::Blueprint_Construction:
+		return EPlayerError::Error_NotEnoughConstructionBlueprints;
+	default:
+		return EPlayerError::Error_None;
+	}
+}
+
+ERTSResourceType UPlayerResourceManager::GetShortResourceOfPlayerError(const EPlayerError PlayerError)
+{
+	switch (PlayerError)
+	{
+	case EPlayerError::Error_NotEnoughRadixite:
+		return ERTSResourceType::Resource_Radixite;
+	case EPlayerError::Error_NotEnoughMetal:
+		return ERTSResourceType::Resource_Metal;
+	case EPlayerError::Error_NotEnoughVehicleParts:
+		return ERTSResourceType::Resource_VehicleParts;
+	case EPlayerError::Error_NotEnoughtFuel:
+		return ERTSResourceType::Resource_Fuel;
+	case EPlayerError::Error_NotENoughAmmo:
+		return ERTSResourceType::Resource_Ammo;
+	case EPlayerError::Error_NotEnoughIntel:
+		return ERTSResourceType::Resource_Intel;
+	default:
+		return ERTSResourceType::Resource_None;
+	}
 }
 
 TMap<ERTSResourceType, int32> UPlayerResourceManager::GetResourceCostsOfTrainingOption(

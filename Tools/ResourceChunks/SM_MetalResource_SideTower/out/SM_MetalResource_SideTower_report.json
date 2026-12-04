@@ -1,0 +1,33 @@
+{
+ "name": "SM_MetalResource_SideTower",
+ "chunks": 50,
+ "chunk_uv_channel": 2,
+ "uv_layers": [
+  "UVmap_0",
+  "LightMapUV",
+  "ChunkId"
+ ],
+ "slots": [
+  "M_RTS_MetalResource",
+  "Fracture"
+ ],
+ "cut_slots": [
+  0
+ ],
+ "fracture_slot": 1,
+ "layer_z": 1.0,
+ "collision_hulls": 1,
+ "triangles_before": 3096,
+ "triangles_after": 8646,
+ "surface_area_m2": 38.58,
+ "debris_from_chunks": [
+  35,
+  30,
+  45,
+  14,
+  49,
+  20,
+  41,
+  29
+ ]
+}

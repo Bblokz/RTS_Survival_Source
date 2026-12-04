@@ -1,0 +1,33 @@
+{
+ "name": "SM_MetalResource_rails",
+ "chunks": 50,
+ "chunk_uv_channel": 2,
+ "uv_layers": [
+  "UVmap_0",
+  "LightMapUV",
+  "ChunkId"
+ ],
+ "slots": [
+  "MI_MetalResource_Rails",
+  "Fracture"
+ ],
+ "cut_slots": [
+  0
+ ],
+ "fracture_slot": 1,
+ "layer_z": 0.8,
+ "collision_hulls": 1,
+ "triangles_before": 468,
+ "triangles_after": 17308,
+ "surface_area_m2": 69.8,
+ "debris_from_chunks": [
+  47,
+  33,
+  16,
+  23,
+  3,
+  36,
+  20,
+  13
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "name": "SM_Crystals1",
+ "chunks": 22,
+ "chunk_uv_channel": 2,
+ "uv_layers": [
+  "UVmap_0",
+  "LightMapUV",
+  "ChunkId"
+ ],
+ "slots": [
+  "MI_Crystals1",
+  "Fracture"
+ ],
+ "cut_slots": [
+  0
+ ],
+ "fracture_slot": 1,
+ "layer_z": 3.0,
+ "collision_hulls": 1,
+ "triangles_before": 660,
+ "triangles_after": 3204,
+ "surface_area_m2": 4.07,
+ "debris_from_chunks": [
+  19,
+  10,
+  12,
+  4,
+  6,
+  5,
+  3,
+  14
+ ]
+}

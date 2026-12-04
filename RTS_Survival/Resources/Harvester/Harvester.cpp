@@ -16,6 +16,11 @@
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Resources/Harvester/HarvesterInterface/HarvesterInterface.h"
 #include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
+#include "RTS_Survival/Resources/Resource.h"
+#include "Components/StaticMeshComponent.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
 #include "RTS_Survival/Resources/UnloadStation/UnloadStationTypes.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -49,6 +54,29 @@ namespace HarvesterAutonomousPrivate
 	constexpr uint8 HumanPlayer = 1;
 }
 
+namespace HarvesterCargoPackPrivate
+{
+	// Small, growth-free Blueprints of each cargo type; ChildBps is always cooked.
+	const TCHAR* const RadixitePackClassPath =
+		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal."
+			"Resource_Radixite_Crystal_NoDecal_C");
+	const TCHAR* const MetalPackClassPath =
+		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Metal/Resource_Metal_Barrels.Resource_Metal_Barrels_C");
+	constexpr float RadixitePackScale = 0.45f;
+	constexpr float MetalPackScale = 0.5f;
+	// Clear of the hull (about 3.5 m half length) and of the harvest spots around the pack.
+	constexpr float PackDistanceFromHarvester = 900.f;
+	// How far a candidate spot may be moved onto the navmesh; further means the spot is inside a building or cliff.
+	const FVector PackNavProjectionExtent(250.f, 250.f, 600.f);
+	constexpr float PackGroundTraceUp = 600.f;
+	constexpr float PackGroundTraceDown = 1500.f;
+	constexpr float DumpTextHeight = 300.f;
+	constexpr float DumpTextWrapAt = 400.f;
+	constexpr float DumpTextRiseDeltaZ = 75.f;
+	constexpr float DumpTextVisibleSeconds = 2.f;
+	constexpr float DumpTextFadeOutSeconds = 1.f;
+}
+
 // Sets default values for this component's properties
 UHarvester::UHarvester()
 	: M_HarvestStatus(), M_AllowedResources(),
@@ -61,6 +89,21 @@ UHarvester::UHarvester()
 	PrimaryComponentTick.bCanEverTick = false;
 	M_OccupiedHarvestingLocation.Location = FVector::ZeroVector;
 	M_OccupiedHarvestingLocation.Direction = EHarvestLocationDirection::INVALID;
+	InitDefaultCargoPackSettings();
+}
+
+void UHarvester::InitDefaultCargoPackSettings()
+{
+	using namespace HarvesterCargoPackPrivate;
+	FHarvesterCargoPackSettings RadixitePack;
+	RadixitePack.PackClass = TSoftClassPtr<ACPPResourceMaster>(FSoftObjectPath(RadixitePackClassPath));
+	RadixitePack.PackScale = RadixitePackScale;
+	CargoPackSettings.Add(ERTSResourceType::Resource_Radixite, RadixitePack);
+
+	FHarvesterCargoPackSettings MetalPack;
+	MetalPack.PackClass = TSoftClassPtr<ACPPResourceMaster>(FSoftObjectPath(MetalPackClassPath));
+	MetalPack.PackScale = MetalPackScale;
+	CargoPackSettings.Add(ERTSResourceType::Resource_Metal, MetalPack);
 }
 
 TArray<ERTSResourceType> UHarvester::GetAllowedResourceTypes()
@@ -1171,7 +1214,7 @@ void UHarvester::AsyncOnReceivedDropOffs(const TArray<TWeakObjectPtr<UResourceDr
 		return;
 	}
 
-	if (TryDiscardCargoForPendingResourceSwitch())
+	if (TryDumpCargoForPendingResourceSwitch())
 	{
 		return;
 	}
@@ -1193,6 +1236,7 @@ void UHarvester::HarvestAIAction_MoveToDropOff()
 	{
 		return;
 	}
+	M_LastDropOffLocation = M_TargetDropOff->GetDropOffLocationNotThreadSafe();
 	if (TryStartUnloadStationRoute())
 	{
 		return;
@@ -1447,7 +1491,7 @@ void UHarvester::HarvestAIAction_DropOffResources()
 	}
 }
 
-bool UHarvester::TryDiscardCargoForPendingResourceSwitch()
+bool UHarvester::TryDumpCargoForPendingResourceSwitch()
 {
 	if (M_TargetResourceTypeAfterDropOff == ERTSResourceType::Resource_None
 		|| M_TargetResourceTypeAfterDropOff == M_TargetResourceType
@@ -1462,15 +1506,147 @@ bool UHarvester::TryDiscardCargoForPendingResourceSwitch()
 		return false;
 	}
 
-	// No drop-off can accept the old cargo, so discard it to honor the player's resource switch.
+	// No drop-off can take the old cargo (storage full): leave it on the ground so the player's new order runs now and
+	// nothing is lost; any harvester can mine the pack later. Without a pack the cargo is discarded as before.
+	const int32 DumpedAmount = CargoSlot->CurrentAmount;
+	const ERTSResourceType DumpedType = M_TargetResourceType;
+	const ACPPResourceMaster* Pack = SpawnCargoPack(DumpedType, DumpedAmount);
+	if (IsValid(Pack))
+	{
+		ShowCargoDumpedText(Pack->GetActorLocation(), DumpedType, DumpedAmount);
+	}
+	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s dumped %d %s for a resource switch: pack %s"),
+	       *GetNameSafe(GetOwner()), DumpedAmount, *Global_GetResourceTypeAsString(DumpedType),
+	       IsValid(Pack) ? *Pack->GetName() : TEXT("none (cargo lost)"));
 	CargoSlot->CurrentAmount = 0;
 	M_TargetDropOff.Reset();
 	if (GetIsValidOwnerHarvesterInterface())
 	{
-		M_IOwnerHarvesterInterface->OnResourceStorageChanged(0, M_TargetResourceType);
+		M_IOwnerHarvesterInterface->OnResourceStorageChanged(0, DumpedType);
 	}
 	OnDroppedOffAllTargetResources();
 	return true;
+}
+
+ACPPResourceMaster* UHarvester::SpawnCargoPack(const ERTSResourceType ResourceType, const int32 Amount)
+{
+	const FHarvesterCargoPackSettings* PackSettings = CargoPackSettings.Find(ResourceType);
+	UClass* PackClass = PackSettings ? PackSettings->PackClass.LoadSynchronous() : nullptr;
+	UWorld* World = GetWorld();
+	if (not IsValid(PackClass) || not World)
+	{
+		RTSFunctionLibrary::ReportError("Harvester has no cargo pack class for its dumped cargo; the cargo is lost."
+			"\n Resource type: " + Global_GetResourceTypeAsString(ResourceType) + "\n Harvester: " + GetName());
+		return nullptr;
+	}
+	const FTransform PackTransform(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), GetCargoPackLocation());
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACPPResourceMaster* Pack = World->SpawnActor<ACPPResourceMaster>(PackClass, PackTransform, SpawnParameters);
+	UResourceComponent* PackResource = IsValid(Pack) ? Pack->GetResourceComponent() : nullptr;
+	if (not IsValid(PackResource))
+	{
+		RTSFunctionLibrary::ReportError("Harvester could not spawn its cargo pack; the cargo is lost."
+			"\n Harvester: " + GetName());
+		return nullptr;
+	}
+	// Scaled after spawning: the resource Blueprints set their own actor scale in the construction script.
+	FinishPackMeshCompilation(*Pack);
+	Pack->SetActorScale3D(Pack->GetActorScale3D() * PackSettings->PackScale);
+	// BeginPlay ran inside SpawnActor and multiplied the Blueprint's own amount: the pack holds exactly the cargo.
+	PackResource->SetExactAmount(Amount);
+	M_LastCargoPack = Pack;
+	return Pack;
+}
+
+void UHarvester::FinishPackMeshCompilation(const AActor& Pack)
+{
+#if WITH_EDITOR
+	// Editor only: a mesh still compiling would finish inside the nav octree update the rescale starts, and that
+	// re-entrant update asserts (MTAccessDetector). Cooked games compile nothing at runtime.
+	TArray<UStaticMesh*> PackMeshes;
+	TInlineComponentArray<UStaticMeshComponent*> MeshComponents(&Pack);
+	for (const UStaticMeshComponent* EachMeshComponent : MeshComponents)
+	{
+		UStaticMesh* Mesh = IsValid(EachMeshComponent) ? EachMeshComponent->GetStaticMesh() : nullptr;
+		if (IsValid(Mesh))
+		{
+			PackMeshes.AddUnique(Mesh);
+		}
+	}
+	FStaticMeshCompilingManager::Get().FinishCompilation(PackMeshes);
+#endif
+}
+
+FVector UHarvester::GetCargoPackLocation() const
+{
+	using namespace HarvesterCargoPackPrivate;
+	const AActor* Owner = GetOwner();
+	if (not IsValid(Owner))
+	{
+		return GetHarvesterLocation();
+	}
+	const FVector HarvesterLocation = Owner->GetActorLocation();
+	const FVector Forward = Owner->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Right = Owner->GetActorRightVector().GetSafeNormal2D();
+	TArray<FVector> Candidates = {Right, -Right, Forward, -Forward};
+	if (not M_LastDropOffLocation.IsNearlyZero())
+	{
+		// Away from the drop-off first, so the pack does not end up in an unload bay or on the approach.
+		const FVector AwayFromDropOff = (HarvesterLocation - M_LastDropOffLocation).GetSafeNormal2D();
+		Candidates.Sort([&AwayFromDropOff](const FVector& A, const FVector& B)
+		{
+			return (A | AwayFromDropOff) > (B | AwayFromDropOff);
+		});
+	}
+	const UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	FVector PackLocation = HarvesterLocation + Candidates[0] * PackDistanceFromHarvester;
+	for (const FVector& Direction : Candidates)
+	{
+		FNavLocation Projected;
+		const FVector Candidate = HarvesterLocation + Direction * PackDistanceFromHarvester;
+		if (NavigationSystem && NavigationSystem->ProjectPointToNavigation(Candidate, Projected,
+		                                                                   PackNavProjectionExtent))
+		{
+			PackLocation = Projected.Location;
+			break;
+		}
+	}
+	// Seat the pack on the ground under the navmesh point (the navmesh floats a little above it).
+	FHitResult GroundHit;
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(HarvesterCargoPackGround), false, Owner);
+	const FVector TraceStart = PackLocation + FVector(0.f, 0.f, PackGroundTraceUp);
+	const FVector TraceEnd = PackLocation - FVector(0.f, 0.f, PackGroundTraceDown);
+	if (GetWorld()->LineTraceSingleByObjectType(GroundHit, TraceStart, TraceEnd,
+	                                            FCollisionObjectQueryParams(ECC_WorldStatic), QueryParams))
+	{
+		PackLocation = GroundHit.Location;
+	}
+	return PackLocation;
+}
+
+void UHarvester::ShowCargoDumpedText(const FVector& PackLocation, const ERTSResourceType ResourceType,
+                                     const int32 Amount) const
+{
+	using namespace HarvesterCargoPackPrivate;
+	if (not GetIsOwnedByHumanPlayer() || not M_AnimatedTextWidgetPoolManager.IsValid())
+	{
+		return;
+	}
+	const ERTSRichText Style = ResourceType == ERTSResourceType::Resource_Radixite
+		                           ? ERTSRichText::Text_Radixite
+		                           : ResourceType == ERTSResourceType::Resource_Metal
+		                           ? ERTSRichText::Text_Metal
+		                           : ERTSRichText::Text_Popup;
+	const FString Text = FRTSRichTextConverter::MakeRTSRich(
+		FString::Printf(TEXT("Cargo dumped: %d %s"), Amount, *Global_GetResourceTypeDisplayString(ResourceType)),
+		Style);
+	FRTSVerticalAnimTextSettings Settings;
+	Settings.DeltaZ = DumpTextRiseDeltaZ;
+	Settings.VisibleDuration = DumpTextVisibleSeconds;
+	Settings.FadeOutDuration = DumpTextFadeOutSeconds;
+	M_AnimatedTextWidgetPoolManager->ShowAnimatedText(Text, PackLocation + FVector(0.f, 0.f, DumpTextHeight), false,
+	                                                  DumpTextWrapAt, ETextJustify::Type::Center, Settings);
 }
 
 bool UHarvester::GetIsValidOwnerHarvesterInterface() const

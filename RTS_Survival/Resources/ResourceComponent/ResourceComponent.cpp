@@ -16,6 +16,22 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 
+namespace ResourceFieldAmountPrivate
+{
+	int32 GetFieldAmountMultiplier(const ERTSResourceType ResourceType)
+	{
+		switch (ResourceType)
+		{
+		case ERTSResourceType::Resource_Radixite:
+			return ResourceFieldAmount::RadixiteMultiplier;
+		case ERTSResourceType::Resource_Metal:
+			return ResourceFieldAmount::MetalMultiplier;
+		default:
+			return 1;
+		}
+	}
+}
+
 // Sets default values for this component's properties
 UResourceComponent::UResourceComponent()
 	: ResourceType(ERTSResourceType::Resource_None),
@@ -81,6 +97,40 @@ void UResourceComponent::RegisterOccupiedLocation(
 }
 
 
+void UResourceComponent::SetExactAmount(const int32 NewAmount)
+{
+	TotalAmount = FMath::Max(0, NewAmount);
+	M_OriginalTotalAmount = TotalAmount;
+	bM_HasFieldAmountBonus = true;
+	OnAmountChanged.Broadcast();
+}
+
+float UResourceComponent::GetFractionLeft() const
+{
+	if (M_OriginalTotalAmount <= 0)
+	{
+		return 1.f;
+	}
+	return FMath::Clamp(static_cast<float>(TotalAmount) / static_cast<float>(M_OriginalTotalAmount), 0.f, 1.f);
+}
+
+void UResourceComponent::ApplyFieldAmountBonus()
+{
+	if (bM_HasFieldAmountBonus)
+	{
+		return;
+	}
+	bM_HasFieldAmountBonus = true;
+	if (TotalAmount <= 0)
+	{
+		return;
+	}
+	// The depletion visuals scale with the result.
+	TotalAmount *= ResourceFieldAmountPrivate::GetFieldAmountMultiplier(ResourceType);
+	M_OriginalTotalAmount = TotalAmount;
+	OnAmountChanged.Broadcast();
+}
+
 int32 UResourceComponent::HarvestResource(const int32 MaxAmountHarvesterCapacity, const int32 YieldMultiplier)
 {
 	if (StillContainsResources())
@@ -89,6 +139,8 @@ int32 UResourceComponent::HarvestResource(const int32 MaxAmountHarvesterCapacity
 		const int32 StandardYield = AmountPerHarvest * FMath::Max(1, YieldMultiplier);
 		const int32 AmountHarvested = FMath::Max(0, FMath::Min3(StandardYield, MaxAmountHarvesterCapacity, TotalAmount));
 		TotalAmount -= AmountHarvested;
+		// Before the owner callbacks: an empty resource collapses there, and its chunks must be current first.
+		OnAmountChanged.Broadcast();
 		if (M_ResourceOwner && IsValid(M_ResourceOwner.GetObject()))
 		{
 			const int32 PercentageResourcesFilled = M_OriginalTotalAmount > 0
@@ -481,6 +533,7 @@ void UResourceComponent::BeginPlay()
 	}
 	else
 	{
+		// The owner applies the field bonus after its Blueprint BeginPlay (ApplyFieldAmountBonus).
 		M_OriginalTotalAmount = TotalAmount;
 	}
 	if (GatherType == EGatherType::Gather_None)

@@ -1,0 +1,32 @@
+{
+ "name": "SM_OreMetal_Blutbarren",
+ "chunks": 60,
+ "chunk_uv_channel": 1,
+ "uv_layers": [
+  "LightMapUV",
+  "ChunkId"
+ ],
+ "slots": [
+  "MI_OreMetal_Blutbarren",
+  "Fracture"
+ ],
+ "cut_slots": [
+  0
+ ],
+ "fracture_slot": 1,
+ "layer_z": 4.0,
+ "collision_hulls": 1,
+ "triangles_before": 3444,
+ "triangles_after": 17306,
+ "surface_area_m2": 155.64,
+ "debris_from_chunks": [
+  36,
+  23,
+  2,
+  39,
+  7,
+  5,
+  48,
+  22
+ ]
+}

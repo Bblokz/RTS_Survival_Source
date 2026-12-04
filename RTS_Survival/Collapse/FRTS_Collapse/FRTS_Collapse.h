@@ -58,6 +58,15 @@ public:
 		TFunction<void(AActor*)> OnActorSpawned = nullptr
 	);
 
+	/**
+	 * @brief Plays the collapse sound and Niagara system of a collapse without any geometry collection, for meshes
+	 * that break apart another way (chunked resources).
+	 * @param CollapseFX The Blueprint's collapse effects; null entries are skipped.
+	 * @param World World to spawn in.
+	 * @param BaseLocationFX Location the FX offset is added to.
+	 */
+	static void PlayCollapseEffects(const FCollapseFX& CollapseFX, UWorld* World, const FVector& BaseLocationFX);
+
 private:
 	static bool GetIsValidCollapseRequest(
 		const AActor* CollapseOwner,

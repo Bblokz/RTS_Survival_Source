@@ -457,6 +457,12 @@ void FRTS_Collapse::HandleDestroyOwner(TWeakObjectPtr<AActor> Owner)
 	}
 }
 
+void FRTS_Collapse::PlayCollapseEffects(const FCollapseFX& CollapseFX, UWorld* World, const FVector& BaseLocationFX)
+{
+	SpawnCollapseSFX(CollapseFX, World, BaseLocationFX);
+	SpawnCollapseVFX(CollapseFX, World, BaseLocationFX);
+}
+
 void FRTS_Collapse::SpawnCollapseVFX(const FCollapseFX& CollapseFX, UWorld* World, const FVector& BaseLocationFX)
 {
 	if (IsValid(CollapseFX.CollapseVfx) && World)

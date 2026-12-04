@@ -78,6 +78,11 @@ protected:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 
+	// Chunked resources (UResourceDepletionComponent) throw their stump instead of the geometry collection.
+	virtual bool TryCollapseMeshWithoutGeometry(UMeshComponent* MeshToCollapse,
+	                                            const FCollapseDuration& CollapseDuration,
+	                                            const FCollapseFX& CollapseFX) override;
+
 	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly)
 	TObjectPtr<UResourceComponent> ResourceComponent;
 
@@ -140,5 +145,7 @@ private:
 	void DebugShowOccupyingHarvesters() const;
 	bool GetIsValidResourceComponent() const;
 	void OnResourceStorageChangedNoMeshes(int32 PercentageResourcesFilled);
+	/** @return Whether UResourceDepletionComponent breaks this mesh chunk by chunk (never removed whole then). */
+	bool GetIsBrokenByDepletion(const UStaticMeshComponent* MeshComponent) const;
 
 };

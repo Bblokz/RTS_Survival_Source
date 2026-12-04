@@ -13,6 +13,18 @@ class UHarvester;
 class UNavigationSystemV1;
 enum class ERTSResourceType : uint8;
 
+/**
+ * Field amount bonus (2026-12-04, owner's request): every radixite crystal holds three times and every metal field
+ * twice the amount its Blueprint sets. Applied once by ACPPResourceMaster::BeginPlay after the Blueprint's own
+ * BeginPlay (some, like Resource_MetalTower, set the amount from a data table there), so every map Blueprint gets it
+ * without data edits. Amounts set from code after BeginPlay (air-dropped deposits, dumped harvester cargo) stay exact.
+ */
+namespace ResourceFieldAmount
+{
+	constexpr int32 RadixiteMultiplier = 3;
+	constexpr int32 MetalMultiplier = 2;
+}
+
 UENUM(BlueprintType)
 enum class EGatherType : uint8
 {
@@ -20,6 +32,9 @@ enum class EGatherType : uint8
 	Gaher_Instant,
 	Gather_Harvest
 };
+
+/** Broadcast whenever the amount left changes from code (harvest, field bonus, exact amount). */
+DECLARE_MULTICAST_DELEGATE(FOnResourceAmountChanged);
 
 // A wrapper for the amount to harvest on a resource and why type of resource it is.
 // Expects the owner of this component to implement the IResourceStorageOwner Interface.
@@ -51,6 +66,28 @@ public:
 	inline bool StillContainsResources() const { return TotalAmount > 0; }
 
 	int32 GetTotalAmount() const { return TotalAmount; }
+
+	/** @return The amount at full, after the field bonus; 100% for the depletion visuals. */
+	int32 GetOriginalTotalAmount() const { return M_OriginalTotalAmount; }
+
+	/** @return Share of the full amount still in the resource, 0..1 (1 when the full amount is unknown). */
+	float GetFractionLeft() const;
+
+	// Fires after every change of the amount made by code; the depletion visuals follow it.
+	FOnResourceAmountChanged OnAmountChanged;
+
+	/**
+	 * @brief Gives a resource spawned from code (a harvester's dumped cargo) exactly this amount, which counts as full.
+	 * Call after the owner's BeginPlay, which applies the field bonus (ResourceFieldAmount) to the Blueprint's amount.
+	 * @param NewAmount The amount the resource holds now.
+	 */
+	void SetExactAmount(const int32 NewAmount);
+
+	/**
+	 * @brief Multiplies the amount by the field bonus of its type (ResourceFieldAmount); only the first call counts.
+	 * The owner calls it at the end of its BeginPlay, once the Blueprint set its final amount.
+	 */
+	void ApplyFieldAmountBonus();
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	inline ERTSResourceType GetResourceType() const { return ResourceType; }
@@ -142,6 +179,9 @@ private:
 
 	// How much of the resource was originally stored.
 	int32 M_OriginalTotalAmount;
+
+	// The field bonus was applied, or an exact amount was set from code: the amount is final.
+	bool bM_HasFieldAmountBonus = false;
 
 	/**
 	 * @brief Determines the closest socket and its location and returns the array of sockets

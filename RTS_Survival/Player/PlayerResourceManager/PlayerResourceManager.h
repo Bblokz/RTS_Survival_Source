@@ -94,6 +94,26 @@ public:
 	 * resource that is missing has its error is returned. */
 	EPlayerError GetCanPayForCost(const TMap<ERTSResourceType, int32>& Cost) const;
 
+	/**
+	 * @brief Finds the first resource of the cost the player cannot pay, for messages that say how much more is needed.
+	 * @param Cost The full cost to check.
+	 * @param OutMissingAmount How much more of the returned resource the player needs; 0 when the cost can be paid.
+	 * @return The first resource that is short; Resource_None when the player can pay.
+	 */
+	ERTSResourceType GetShortfallForCost(const TMap<ERTSResourceType, int32>& Cost, int32& OutMissingAmount) const;
+
+	/**
+	 * @return How much of the resource was missing when GetCanPayForCost last failed on it, in this frame only (the
+	 * error message right after a failed payment); 0 when it did not fail on that resource this frame.
+	 */
+	int32 GetMissingAmountOfFailedPayment(const ERTSResourceType ResourceType) const;
+
+	/** @return The "not enough" error of a short resource; Error_None for Resource_None. */
+	static EPlayerError GetPlayerErrorForShortResource(const ERTSResourceType ResourceType);
+
+	/** @return The resource a "not enough" error is about; Resource_None for other errors. */
+	static ERTSResourceType GetShortResourceOfPlayerError(const EPlayerError PlayerError);
+
 
 	/** @return Whether we can pay for the bxp.
 	 * @note Handles resource insufficient errors with player controller*/
@@ -179,6 +199,11 @@ protected:
 
 private:
 	TMap<ERTSResourceType, FRTSResourceStorage> M_PlayerResources;
+
+	// The last failed GetCanPayForCost; the controller's "Not Enough" message reads it in the same frame.
+	mutable ERTSResourceType M_LastFailedPaymentResource = ERTSResourceType::Resource_None;
+	mutable int32 M_LastFailedPaymentMissingAmount = 0;
+	mutable uint64 M_LastFailedPaymentFrame = 0;
 
 	void UpdateEnergySupplyWithComponent(UEnergyComp* EnergyComponent, const bool bRegister);
 	void HandleEnergySupplyChanged();

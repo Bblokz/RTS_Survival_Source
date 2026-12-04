@@ -1,0 +1,35 @@
+{
+ "name": "SM_SM_MetalResource_Ruin1",
+ "chunks": 75,
+ "chunk_uv_channel": 2,
+ "uv_layers": [
+  "UVmap_0",
+  "LightMapUV",
+  "ChunkId"
+ ],
+ "slots": [
+  "M_RTS_MetalResource",
+  "M_ScorchAtlas",
+  "Fracture"
+ ],
+ "cut_slots": [
+  0,
+  1
+ ],
+ "fracture_slot": 2,
+ "layer_z": 2.5,
+ "collision_hulls": 1,
+ "triangles_before": 8348,
+ "triangles_after": 21653,
+ "surface_area_m2": 1011.6,
+ "debris_from_chunks": [
+  35,
+  58,
+  1,
+  17,
+  28,
+  21,
+  9,
+  7
+ ]
+}

@@ -428,8 +428,12 @@ void ADestructableEnvActor::CollapseMesh(UGeometryCollectionComponent* GeoCollap
                                          const FCollapseFX CollapseFX)
 {
 	OnDestructibleCollapse.Broadcast();
-	FRTS_Collapse::CollapseMesh(this, GeoCollapseComp, GeoCollection, MeshToCollapse, CollapseDuration, CollapseForce,
-	                            CollapseFX);
+	// Chunked meshes (resources) break into their own pieces; the geometry collection is never loaded for them.
+	if (not TryCollapseMeshWithoutGeometry(MeshToCollapse, CollapseDuration, CollapseFX))
+	{
+		FRTS_Collapse::CollapseMesh(this, GeoCollapseComp, GeoCollection, MeshToCollapse, CollapseDuration,
+		                            CollapseForce, CollapseFX);
+	}
 	if (not CollapseDuration.bDestroyOwningActorAfterCollapse)
 	{
 		TWeakObjectPtr<ADestructableEnvActor> WeakThis(this);

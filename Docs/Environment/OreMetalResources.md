@@ -14,6 +14,10 @@ Built 2026-11-22. On `Ger_2ndOreMountains` since the same day (section "On the m
 All: `ResourceType` Resource_Metal, 50 per harvest, 4 harvesters, health 700, nav box 9 x 9 m (unchanged from the
 stock barrels), one material slot, no Nanite, two box collision shapes.
 
+Amount is what the Blueprint rolls. Since 2026-12-04 the game doubles every metal field at BeginPlay (and triples every
+radixite crystal): `ResourceFieldAmount` in `Resources/ResourceComponent/ResourceComponent.h`. In game a Blutbarren
+holds 3000 - 3450.
+
 Assets under `/Game/RTS_Survival/Blueprints/Resources/Metal/OreMountains/`:
 - `Materials/M_RTS_MetalResource_Ore`, `MI_OreMetal_<Name>`
 - `Meshes/SM_OreMetal_<Name>`, `Meshes/Fractured/SM_OreMetal_<Name>_Fractured` (source of the collection; no Blueprint uses it,

@@ -260,6 +260,13 @@ protected:
 	void BP_OnMeshCollapsed();
 
 
+	/**
+	 * @brief Lets a subclass break MeshToCollapse apart without the geometry collection (chunked resources).
+	 * @return True when it handled the collapse; CollapseMesh then skips the geometry collection.
+	 */
+	virtual bool TryCollapseMeshWithoutGeometry(UMeshComponent* MeshToCollapse, const FCollapseDuration& CollapseDuration,
+	                                            const FCollapseFX& CollapseFX) { return false; }
+
 	// Disables the collision on the mesh, calls FRTS_Collapse::CollapseMesh to async load geo collection and
 	// collapse it with physics.
 	// if set to NOT destroy owning actor after collapse then calls OnMeshCollapsedNoDestroy when done.

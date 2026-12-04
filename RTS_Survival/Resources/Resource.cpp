@@ -8,6 +8,7 @@
 #include "Rendering/PositionVertexBuffer.h"
 #include "Rendering/StaticMeshVertexBuffer.h"
 #include "ResourceComponent/ResourceComponent.h"
+#include "ResourceDepletion/ResourceDepletionComponent.h"
 #include "ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Collapse/FRTS_Collapse/FRTS_Collapse.h"
@@ -36,10 +37,10 @@ void ACPPResourceMaster::OnResourceStorageChanged(const int32 PercentageResource
 	int32 AmountToRemove = AttachedMeshes.Num() + ManuallyAttachedMeshes.Num() - AmountOfMeshesToKeep;
 	const int32 DebugAmountToRemove = AmountToRemove;
 
-	// Remove generated meshes first.
+	// Remove generated meshes first. Chunked meshes are never removed whole: UResourceDepletionComponent breaks them.
 	for (int32 i = AttachedMeshes.Num() - 1; i >= 0 && AmountToRemove > 0; --i)
 	{
-		if (IsValid(AttachedMeshes[i]))
+		if (IsValid(AttachedMeshes[i]) && not GetIsBrokenByDepletion(AttachedMeshes[i]))
 		{
 			AttachedMeshes[i]->DestroyComponent();
 			AttachedMeshes.RemoveAt(i);
@@ -50,7 +51,7 @@ void ACPPResourceMaster::OnResourceStorageChanged(const int32 PercentageResource
 	// Remove manually added meshes if necessary.
 	for (int32 i = ManuallyAttachedMeshes.Num() - 1; i >= 0 && AmountToRemove > 0; --i)
 	{
-		if (IsValid(ManuallyAttachedMeshes[i]))
+		if (IsValid(ManuallyAttachedMeshes[i]) && not GetIsBrokenByDepletion(ManuallyAttachedMeshes[i]))
 		{
 			ManuallyAttachedMeshes[i]->DestroyComponent();
 			ManuallyAttachedMeshes.RemoveAt(i);
@@ -73,7 +74,23 @@ void ACPPResourceMaster::OnResourceStorageChanged(const int32 PercentageResource
 
 void ACPPResourceMaster::OnResourceStorageEmpty()
 {
+	UResourceDepletionComponent* const Depletion = FindComponentByClass<UResourceDepletionComponent>();
+	if (IsValid(Depletion) && Depletion->TryHandleEmptyInsteadOfBlueprint())
+	{
+		return;
+	}
 	BP_OnResourceStorageEmpty();
+	// Chunk meshes the Blueprint did not collapse (resource attachments, a crater core) throw their stump now.
+	if (IsValid(Depletion))
+	{
+		Depletion->CollapseStandingChunkMeshes();
+	}
+}
+
+bool ACPPResourceMaster::GetIsBrokenByDepletion(const UStaticMeshComponent* MeshComponent) const
+{
+	UResourceDepletionComponent* const Depletion = FindComponentByClass<UResourceDepletionComponent>();
+	return IsValid(Depletion) && Depletion->GetIsChunkMesh(MeshComponent);
 }
 
 void ACPPResourceMaster::SetupResourceCollisions(TArray<UMeshComponent*> ResourceMeshComponents,
@@ -103,8 +120,21 @@ void ACPPResourceMaster::PostInitializeComponents()
 void ACPPResourceMaster::BeginPlay()
 {
 	Super::BeginPlay();
+	// After the Blueprint BeginPlay: some resource Blueprints set their amount there, and the bonus must include it.
+	if (IsValid(ResourceComponent))
+	{
+		ResourceComponent->ApplyFieldAmountBonus();
+	}
 
 	BeginPlay_InitDebugShowOccupyingHarvesters();
+}
+
+bool ACPPResourceMaster::TryCollapseMeshWithoutGeometry(UMeshComponent* MeshToCollapse,
+                                                        const FCollapseDuration& CollapseDuration,
+                                                        const FCollapseFX& CollapseFX)
+{
+	UResourceDepletionComponent* const Depletion = FindComponentByClass<UResourceDepletionComponent>();
+	return IsValid(Depletion) && Depletion->TryCollapseMesh(MeshToCollapse, CollapseDuration, CollapseFX);
 }
 
 void ACPPResourceMaster::BeginPlay_InitDebugShowOccupyingHarvesters()

@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -23,7 +24,8 @@ namespace InsufficientResourceTextPrivate
 bool FInsufficientResourceText::TryShow(
 	const UObject* WorldContextObject,
 	const EPlayerError PlayerError,
-	const FVector& WorldLocation)
+	const FVector& WorldLocation,
+	const int32 MissingAmount)
 {
 	using namespace InsufficientResourceTextPrivate;
 	const UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
@@ -37,7 +39,7 @@ bool FInsufficientResourceText::TryShow(
 	{
 		return false;
 	}
-	const FString Text = GetNotEnoughResourceRichText(PlayerError);
+	const FString Text = GetNotEnoughResourceRichText(PlayerError, MissingAmount);
 	UAnimatedTextWidgetPoolManager* TextPoolManager =
 		FRTS_Statics::GetVerticalAnimatedTextWidgetPoolManager(WorldContextObject);
 	if (Text.IsEmpty() || not IsValid(TextPoolManager))
@@ -58,7 +60,33 @@ bool FInsufficientResourceText::TryShow(
 		Settings);
 }
 
-FString FInsufficientResourceText::GetNotEnoughResourceRichText(const EPlayerError PlayerError)
+int32 FInsufficientResourceText::GetMissingAmountToFinish(
+	const UPlayerResourceManager& ResourceManager,
+	const EPlayerError PlayerError,
+	const TMap<ERTSResourceType, int32>& RemainingCost)
+{
+	const ERTSResourceType ShortResource = UPlayerResourceManager::GetShortResourceOfPlayerError(PlayerError);
+	const int32* RemainingAmount = RemainingCost.Find(ShortResource);
+	if (ShortResource == ERTSResourceType::Resource_None || RemainingAmount == nullptr)
+	{
+		return 0;
+	}
+	int32 MissingAmount = 0;
+	ResourceManager.GetShortfallForCost({{ShortResource, *RemainingAmount}}, MissingAmount);
+	return MissingAmount;
+}
+
+FString FInsufficientResourceText::AppendMissingAmount(const FString& NotEnoughMessage, const int32 MissingAmount)
+{
+	if (MissingAmount <= 0)
+	{
+		return NotEnoughMessage;
+	}
+	return FString::Printf(TEXT("%s (%d missing)"), *NotEnoughMessage, MissingAmount);
+}
+
+FString FInsufficientResourceText::GetNotEnoughResourceRichText(const EPlayerError PlayerError,
+                                                                const int32 MissingAmount)
 {
 	FString Message;
 	switch (PlayerError)
@@ -85,5 +113,5 @@ FString FInsufficientResourceText::GetNotEnoughResourceRichText(const EPlayerErr
 		// Not a resource shortfall: nothing to tell at the construction site.
 		return FString();
 	}
-	return FRTSRichTextConverter::MakeRTSRich(Message, ERTSRichText::Text_Bad14);
+	return FRTSRichTextConverter::MakeRTSRich(AppendMissingAmount(Message, MissingAmount), ERTSRichText::Text_Bad14);
 }

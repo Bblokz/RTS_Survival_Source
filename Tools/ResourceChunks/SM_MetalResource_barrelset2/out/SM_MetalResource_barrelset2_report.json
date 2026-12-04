@@ -1,0 +1,33 @@
+{
+ "name": "SM_MetalResource_barrelset2",
+ "chunks": 70,
+ "chunk_uv_channel": 2,
+ "uv_layers": [
+  "UVmap_0",
+  "LightMapUV",
+  "ChunkId"
+ ],
+ "slots": [
+  "MI_MetalResource_Barrels",
+  "Fracture"
+ ],
+ "cut_slots": [
+  0
+ ],
+ "fracture_slot": 1,
+ "layer_z": 3.0,
+ "collision_hulls": 1,
+ "triangles_before": 3672,
+ "triangles_after": 8734,
+ "surface_area_m2": 135.02,
+ "debris_from_chunks": [
+  66,
+  48,
+  56,
+  64,
+  16,
+  29,
+  57,
+  10
+ ]
+}

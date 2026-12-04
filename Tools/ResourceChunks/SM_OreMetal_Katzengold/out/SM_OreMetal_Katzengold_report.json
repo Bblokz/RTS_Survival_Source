@@ -1,0 +1,32 @@
+{
+ "name": "SM_OreMetal_Katzengold",
+ "chunks": 50,
+ "chunk_uv_channel": 1,
+ "uv_layers": [
+  "LightMapUV",
+  "ChunkId"
+ ],
+ "slots": [
+  "MI_OreMetal_Katzengold",
+  "Fracture"
+ ],
+ "cut_slots": [
+  0
+ ],
+ "fracture_slot": 1,
+ "layer_z": 4.0,
+ "collision_hulls": 1,
+ "triangles_before": 3348,
+ "triangles_after": 22332,
+ "surface_area_m2": 279.92,
+ "debris_from_chunks": [
+  48,
+  9,
+  3,
+  36,
+  19,
+  24,
+  22,
+  17
+ ]
+}

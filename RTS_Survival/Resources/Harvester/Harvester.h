@@ -30,6 +30,7 @@ class UAsyncFindClosestDropOff;
 class AResourceUnloadStation;
 class UW_HealthBar;
 class UHealthComponent;
+class ACPPResourceMaster;
 enum class EUnloadEndReason : uint8;
 
 /**
@@ -45,6 +46,23 @@ namespace HarvesterYield
 	// Multiplier on the resource's AmountPerHarvest for every harvest operation (saw cut).
 	constexpr int32 HarvestYieldMultiplier = 3;
 }
+
+/**
+ * @brief What a harvester leaves on the ground when it dumps cargo it cannot deliver: a small resource of the cargo's
+ * type holding exactly the dumped amount, which any harvester can mine later like a map field.
+ */
+USTRUCT(BlueprintType)
+struct FHarvesterCargoPackSettings
+{
+	GENERATED_BODY()
+
+	// A resource Blueprint of the cargo's type; use one without radixite growth, or the pack would grow more.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	TSoftClassPtr<ACPPResourceMaster> PackClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = "0.05"))
+	float PackScale = 0.5f;
+};
 
 /** Unload progress shown in the owner's health bar (UW_HealthBar::ActionProgressBar) while a crane unloads it. */
 struct FHarvesterUnloadProgressState
@@ -177,8 +195,16 @@ public:
 
 	/** @brief Test hook: fill one cargo slot without harvesting. */
 	void MapTest_SetCargo(ERTSResourceType ResourceType, int32 Amount);
+	/** @return What is on board of the type; 0 when the harvester has no slot for it. */
+	int32 MapTest_GetCargo(const ERTSResourceType ResourceType) const
+	{
+		const FHarvesterCargoSlot* Slot = M_CargoSpace.Find(ResourceType);
+		return Slot ? Slot->CurrentAmount : 0;
+	}
 	EHarvesterAIAction MapTest_GetHarvestStatus() const { return M_HarvestStatus; }
 	UResourceDropOff* MapTest_GetTargetDropOff() const { return M_TargetDropOff.Get(); }
+	/** @return The last pack this harvester left with dumped cargo (TryDumpCargoForPendingResourceSwitch), or null. */
+	ACPPResourceMaster* MapTest_GetLastCargoPack() const { return M_LastCargoPack.Get(); }
 	/** @return How often the watchdog had to end a harvest animation (0 when montages end on their own). */
 	int32 MapTest_GetWatchdogFinishCount() const { return M_HarvestWatchdogFinishCount; }
 
@@ -195,6 +221,9 @@ public:
 	/** @brief Stops the autonomous loop; the running harvest command (if any) goes on until it ends. */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Harvester")
 	void StopAutonomousHarvest();
+
+	bool GetCanHarvestResource(ERTSResourceType ResourceType) const { return M_CargoSpace.Contains(ResourceType); }
+	ERTSResourceType GetAutonomousResourceType() const { return M_AutonomousResourceType; }
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Harvester")
 	bool GetIsHarvestingAutonomously() const { return M_AutonomousResourceType != ERTSResourceType::Resource_None; }
@@ -232,7 +261,11 @@ protected:
 	
 	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
 	float HarvestingAnimationPlayRate = 1.f;
-	
+
+	// Per cargo type: the pack left behind when the player orders another resource and no drop-off takes this cargo.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvester|Cargo Pack")
+	TMap<ERTSResourceType, FHarvesterCargoPackSettings> CargoPackSettings;
+
 
 private:
 	enum class EDropOffMoveDestination : uint8
@@ -354,8 +387,37 @@ private:
 
 	void OnDroppedOffAllTargetResources();
 
-	/** @return Whether blocked cargo was discarded so a pending order for another resource could continue. */
-	bool TryDiscardCargoForPendingResourceSwitch();
+	/**
+	 * @brief The player ordered another resource but no drop-off takes the cargo on board (storage full): the cargo is
+	 * left on the ground as a harvestable pack so the harvester starts on the new order at once.
+	 * @return Whether the cargo was dumped and the harvester moved on to the pending resource.
+	 */
+	bool TryDumpCargoForPendingResourceSwitch();
+
+	/**
+	 * @brief Spawns the pack for the dumped cargo beside the harvester.
+	 * @param ResourceType The cargo's type.
+	 * @param Amount Exactly what the pack holds.
+	 * @return The pack, or null when the type has no pack class or the spawn failed.
+	 */
+	ACPPResourceMaster* SpawnCargoPack(const ERTSResourceType ResourceType, const int32 Amount);
+
+	/** @brief Editor builds: finishes compiling the pack's meshes so the rescale cannot finish them mid nav update. */
+	static void FinishPackMeshCompilation(const AActor& Pack);
+
+	/** @return A free spot on the ground beside the harvester, away from the drop-off it last went to. */
+	FVector GetCargoPackLocation() const;
+
+	void ShowCargoDumpedText(const FVector& PackLocation, const ERTSResourceType ResourceType, const int32 Amount) const;
+
+	/** @brief Fills CargoPackSettings with the default radixite crystal and metal barrels (constructor). */
+	void InitDefaultCargoPackSettings();
+
+	// Where the last drop-off attempt went; the pack is placed away from it so it does not block the unload bays.
+	FVector M_LastDropOffLocation = FVector::ZeroVector;
+
+	UPROPERTY()
+	TWeakObjectPtr<ACPPResourceMaster> M_LastCargoPack;
 
 	bool GetIsValidOwnerHarvesterInterface() const;
 
