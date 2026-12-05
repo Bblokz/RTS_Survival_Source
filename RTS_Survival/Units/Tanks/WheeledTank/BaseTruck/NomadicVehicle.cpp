@@ -1,5 +1,6 @@
 ﻿// Copyright Bas Blokzijl - All rights reserved.
 #include "NomadicVehicle.h"
+#include "NomadicVehicleNavFootprint.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -137,9 +138,19 @@ void ANomadicVehicle::OnBuildingExpansionDestroyed(ABuildingExpansion* BuildingE
 	FResourceConversionHelper::OnBxpCreatedOrDestroyed(this);
 }
 
+void ANomadicVehicle::OnExpansionResourceConversionChanged()
+{
+	FResourceConversionHelper::RefreshConversionAbilities(this);
+}
+
 void ANomadicVehicle::NoQueue_ExecuteSetResourceConversionEnabled(const bool bEnabled)
 {
 	FResourceConversionHelper::ManuallySetConvertersEnabled(bEnabled, this);
+}
+
+void ANomadicVehicle::NoQueue_ExecuteSetResourceConversionTypeEnabled(const bool bEnabled, const int32 ConversionType)
+{
+	FResourceConversionHelper::ManuallySetConvertersOfTypeEnabled(bEnabled, ConversionType, this);
 }
 
 bool ANomadicVehicle::IsBuildingAbleToExpand() const
@@ -153,7 +164,7 @@ bool ANomadicVehicle::IsBuildingAbleToExpand() const
 
 void ANomadicVehicle::UnitDies(const ERTSDeathType DeathType)
 {
-	if (not IsUnitAlive())
+	if (not IsUnitAlive() || bM_IsBeingSold)
 	{
 		// no double calls.
 		return;
@@ -177,6 +188,85 @@ void ANomadicVehicle::UnitDies(const ERTSDeathType DeathType)
 
 	// Calls bp event on tank of BP_OnUnitDies(); sets is alive to false.
 	Super::UnitDies(DeathType);
+}
+
+bool ANomadicVehicle::SellBuilding()
+{
+	if (not IsUnitAlive() || bM_IsBeingSold || M_NomadStatus != ENomadStatus::Building)
+	{
+		return false;
+	}
+	bM_IsBeingSold = true;
+	PlayRandomConstructionSound();
+	// Same order as a pack-up, then the parts a death would only clean up at garbage collection.
+	SellBuilding_StopBuildingComponents();
+	// Before the drop off leaves: an expansion's extra storage is taken off that drop off when the expansion goes.
+	SellBuilding_RemoveExpansions();
+	if (IsValid(M_ResourceDropOff))
+	{
+		M_ResourceDropOff->DeregisterForOwnerSale();
+	}
+	if (IsValid(M_TrainerComponent))
+	{
+		// After the drop off left: a refund put into this building's storage would leave with it.
+		// Refunds what the queued items paid, as cancelling them would, and drops planned field defenses.
+		M_TrainerComponent->CancelQueueForOwnerSale();
+	}
+	DestroyStaticPreviewMesh();
+	if (IsValid(PlayerController))
+	{
+		PlayerController->StopNomadicPreviewPlacementForDestroyedVehicle(this);
+	}
+	DestroyAllBuildingAttachments();
+
+	// The unit bookkeeping of UnitDies without its effects: no wreck, crew, announcer or BP death event.
+	SetUnitDying();
+	if (IsValid(RTSComponent))
+	{
+		RTSComponent->DeregisterFromGameState();
+	}
+	OnUnitDies.Broadcast();
+	// EndPlay deselects it and leaves the selection UI.
+	Destroy();
+	return true;
+}
+
+void ANomadicVehicle::SellBuilding_StopBuildingComponents()
+{
+	FResourceConversionHelper::OnNomadicExpanded(this, false);
+	SetTrainingEnabled(false);
+	// Moves garrisoned infantry out before the building goes.
+	SetCargoEnabled(false);
+	SetReinforcementPointActive(false);
+	SetRadiusComponentActive(false);
+	SetEnergyComponentActive(false);
+	if (GetIsValidAircraftOwnerComp())
+	{
+		M_AircraftOwnerComp->OnAirbaseDies();
+	}
+}
+
+void ANomadicVehicle::SellBuilding_RemoveExpansions()
+{
+	// Copied first: every expansion that goes resets its entry in this owner's expansion array.
+	TArray<TWeakObjectPtr<ABuildingExpansion>> LiveExpansions;
+	for (const FBuildingExpansionItem& Item : GetBuildingExpansions())
+	{
+		if (IsValid(Item.Expansion))
+		{
+			LiveExpansions.Add(Item.Expansion);
+		}
+	}
+	for (const TWeakObjectPtr<ABuildingExpansion>& Expansion : LiveExpansions)
+	{
+		ABuildingExpansion* Bxp = Expansion.Get();
+		if (not IsValid(Bxp))
+		{
+			continue;
+		}
+		// EndPlay takes back its storage and bonuses and frees its slot on this owner.
+		Bxp->Destroy();
+	}
 }
 
 void ANomadicVehicle::KillBuildingExpansionsOnDeath()
@@ -714,6 +804,8 @@ void ANomadicVehicle::OnTruckMontageFinished()
 		// building has no baked deploy, then it simply stands there for the mesh animation time).
 		BuildingMeshComponent->SetStaticMesh(M_BuildingMesh);
 		BuildingMeshComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		// Vehicles path around the solid mesh from now on, through the deploy animation too.
+		FNomadicVehicleNavFootprint::SetFootprintEnabled(*this, true);
 
 		// Offset the truck UI.
 		MoveTruckUIWithLocalOffsets(true);
@@ -742,6 +834,9 @@ void ANomadicVehicle::OnFinishedConvertingToBuilding()
 {
 	AnnounceConversion();
 	FResourceConversionHelper::OnNomadicExpanded(this, true);
+	// Rebuilt on the final mesh and sockets (a building that starts converted never played the mesh animation);
+	// before the packed expansions come back, which keep this building's lanes open.
+	FNomadicVehicleNavFootprint::SetFootprintEnabled(*this, true);
 	OnConvertToBuilding_PlacePackedBxps();
 	OnFinishedConvertToBuilding_HandleInstanceSpecificComponents();
 
@@ -755,6 +850,8 @@ void ANomadicVehicle::OnFinishedConvertingToBuilding()
 	if (IsValid(M_ConversionProgressBar) && IsValid(PlayerController))
 	{
 		M_NomadStatus = ENomadStatus::Building;
+		// Re-placed expansions may have reported their converters before the status reached Building.
+		FResourceConversionHelper::RefreshConversionAbilities(this);
 		SetConversionKeepsAnimating(false);
 		// Stop before the training component uses the same progress bar.
 		M_ConversionProgressBar->StopProgressBar();
@@ -1204,6 +1301,7 @@ void ANomadicVehicle::OnFinishedConvertingToVehicle()
 	// hide the building mesh.
 	BuildingMeshComponent->SetVisibility(false);
 	BuildingMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FNomadicVehicleNavFootprint::SetFootprintEnabled(*this, false);
 
 	// free up the command queue, important to call this after the status is set to truck as otherwise the
 	// terminate conversion command will trigger because enableing the queue will clear it first -> Sets unit to idle.
@@ -2118,6 +2216,7 @@ void ANomadicVehicle::CancelBuildingMeshAnimation()
 		// hide the building mesh.
 		BuildingMeshComponent->SetVisibility(false);
 		BuildingMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FNomadicVehicleNavFootprint::SetFootprintEnabled(*this, false);
 
 		// Move Truck UI back in place.
 		MoveTruckUIWithLocalOffsets(false);

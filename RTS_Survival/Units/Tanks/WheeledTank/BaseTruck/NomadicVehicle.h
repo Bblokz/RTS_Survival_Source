@@ -143,6 +143,16 @@ public:
 	inline ENomadStatus GetNomadicStatus() const { return M_NomadStatus; }
 
 	/**
+	 * @brief The player sells this building (sell mode): it leaves without death effects (no wreck, explosion,
+	 * announcer line or thrown crew). Its queue is cancelled with refunds, its expansions go with it and its storage
+	 * leaves the player's storage at once. The sell price itself is paid by RTSSellRules, not here.
+	 * @return Whether the building was torn down; only a standing, living building can be sold.
+	 */
+	bool SellBuilding();
+
+	inline bool GetIsBeingSold() const { return bM_IsBeingSold; }
+
+	/**
 	 * @brief Adds or removes a turret that belongs to the expanded building (UNomadicBuildingTurretComponent), so it
 	 * only takes the vehicle's turret commands while the building stands.
 	 */
@@ -195,6 +205,9 @@ public:
 
 	// from IBuidling Expansion owner.
 	virtual UStaticMeshComponent* GetAttachToMeshComponent() const override final;
+
+	/** @return The unload crane this building spawns on its mesh once built; null for buildings without one. */
+	TSubclassOf<AResourceUnloadStation> GetUnloadStationClass() const { return M_UnloadStationClass; }
 	virtual TArray<UStaticMeshSocket*> GetFreeSocketList(const int32 ExpansionSlotToIgnore) const override final;
 
 	virtual float GetUnitRepairRadius() override;
@@ -275,8 +288,10 @@ protected:
 	// From IBuildingExpansionOwner.
 	virtual UBuildingExpansionOwnerComp& GetBuildingExpansionData() const override final;
 	virtual void OnBuildingExpansionDestroyed(ABuildingExpansion* BuildingExpansion, const bool bDestroyedPackedExpansion) override;
+	virtual void OnExpansionResourceConversionChanged() override;
 
 	virtual void NoQueue_ExecuteSetResourceConversionEnabled(const bool bEnabled) override;
+	virtual void NoQueue_ExecuteSetResourceConversionTypeEnabled(const bool bEnabled, const int32 ConversionType) override;
 	virtual void ExecuteMoveCommand(const FVector MoveToLocation) override;
 	virtual void OnUnitIdleAndNoNewCommands() override final;
 	virtual void TerminateMoveCommand() override;
@@ -831,6 +846,13 @@ private:
 	UPROPERTY()
 	UAircraftOwnerComp* M_AircraftOwnerComp = nullptr;
 
+	// Set once SellBuilding starts its teardown; the building is gone at the end of that call.
+	bool bM_IsBeingSold = false;
+
+	// Expansions leave first, while the drop off still holds their extra storage (see SellBuilding).
+	void SellBuilding_RemoveExpansions();
+	void SellBuilding_StopBuildingComponents();
+
 	// Validation helper (rule 0.5)
 	bool GetIsValidAircraftOwnerComp() const;
 
@@ -838,9 +860,6 @@ private:
 	FTrainingPreviewHelper M_TrainingPreviewHelper;
 
 	bool UseTrainingPreview() const;
-
-	// Used by FResourceConversionHelper to sync all resource conversion components of this nomadic vehicle.
-	FNomadicResourceConversionState M_ResourceConversionState;
 
 	void AnnounceConversion() const;
 };

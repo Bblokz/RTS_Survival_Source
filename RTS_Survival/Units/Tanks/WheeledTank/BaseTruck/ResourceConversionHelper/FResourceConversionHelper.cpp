@@ -1,88 +1,209 @@
 ﻿#include "FResourceConversionHelper.h"
 
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/RTSComponents/ResourceConverter/ResourceConverterComponent.h"
+#include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 
 void FResourceConversionHelper::OnBxpCreatedOrDestroyed(ANomadicVehicle* NomadicVehicle)
 {
-	if (not IsValidNomadic(NomadicVehicle))
-	{
-		return;
-	}
-	const bool bConversionEnabled = GetHasConversionEnabled(NomadicVehicle);
-	const bool bHasAnyConverters = GetHasAnyConverterComponents(NomadicVehicle);
-	UpdateConverterAbility(NomadicVehicle, bConversionEnabled, bHasAnyConverters);
+	RefreshConversionAbilities(NomadicVehicle);
 }
 
 void FResourceConversionHelper::OnNomadicExpanded(ANomadicVehicle* NomadicVehicle, const bool bIsExpanded)
 {
-	if (not IsValidNomadic(NomadicVehicle))
+	if (not IsValid(NomadicVehicle))
 	{
 		return;
 	}
-	const bool bHasAnyConverters = UpdateAllConvertersTemporarilySuspended(NomadicVehicle, not bIsExpanded);
-	if (not bIsExpanded)
-	{
-		// Make sure the abilties are no longer on the command card as the nomadic vehicle is not expanded anymore.
-		RemoveAllConversionAbilities(NomadicVehicle);
-		return;
-	}
+	UpdateAllConvertersTemporarilySuspended(NomadicVehicle, not bIsExpanded);
+	// The vehicle reports expanded before its status reaches Building, so pass the lifecycle state explicitly.
+	UpdateConversionAbilities(NomadicVehicle, bIsExpanded);
+}
 
-	UpdateConverterAbility(NomadicVehicle, GetHasConversionEnabled(NomadicVehicle), bHasAnyConverters);
+void FResourceConversionHelper::RefreshConversionAbilities(ANomadicVehicle* NomadicVehicle)
+{
+	if (not IsValid(NomadicVehicle))
+	{
+		return;
+	}
+	UpdateConversionAbilities(NomadicVehicle, GetIsExpandedForConversion(NomadicVehicle));
 }
 
 void FResourceConversionHelper::ManuallySetConvertersEnabled(const bool bEnabled, ANomadicVehicle* NomadicVehicle)
 {
-	if (not IsValidNomadic(NomadicVehicle))
+	if (not IsValid(NomadicVehicle))
 	{
 		return;
 	}
-	SetHasConversionEnabled(NomadicVehicle, bEnabled);
-	const bool bHasAnyConverters = UpdateAllConvertersWithConversionEnabled(NomadicVehicle, bEnabled);
-	UpdateConverterAbility(NomadicVehicle, bEnabled, bHasAnyConverters);
-}
-
-bool FResourceConversionHelper::UpdateAllConvertersWithConversionEnabled(ANomadicVehicle* NomadicVehicle,
-                                                                         const bool bConversionEnabled)
-{
-	bool bHasAnyConverters = false;
-	if (UResourceConverterComponent* Converter = GetConverter(NomadicVehicle))
-	{
-		bHasAnyConverters = true;
-		// Note: is idempotent.
-		Converter->SetResourceConversionEnabled(bConversionEnabled);
-	}
+	const EBuildingExpansionResourceConversionState SavedState = bEnabled
+		                                                             ? EBuildingExpansionResourceConversionState::Enabled
+		                                                             : EBuildingExpansionResourceConversionState::Disabled;
+	// Packed expansions have no converter to ask; keep their saved intent in line with the all-converters toggle.
 	for (FBuildingExpansionItem& EachBxpItem : NomadicVehicle->GetBuildingExpansions())
 	{
-		if (EachBxpItem.ResourceConversionState !=
-			EBuildingExpansionResourceConversionState::Uninitialized)
+		if (EachBxpItem.ResourceConversionState != EBuildingExpansionResourceConversionState::Uninitialized)
 		{
-			EachBxpItem.ResourceConversionState = bConversionEnabled
-				                                            ? EBuildingExpansionResourceConversionState::Enabled
-				                                            : EBuildingExpansionResourceConversionState::Disabled;
+			EachBxpItem.ResourceConversionState = SavedState;
 		}
-		if (not IsValid(EachBxpItem.Expansion))
+	}
+	for (UResourceConverterComponent* EachConverter : GetCardConverters(NomadicVehicle))
+	{
+		// Note: is idempotent.
+		EachConverter->SetResourceConversionEnabled(bEnabled);
+	}
+	RefreshConversionAbilities(NomadicVehicle);
+}
+
+void FResourceConversionHelper::ManuallySetConvertersOfTypeEnabled(const bool bEnabled, const int32 ConversionType,
+                                                                    ANomadicVehicle* NomadicVehicle)
+{
+	if (not IsValid(NomadicVehicle))
+	{
+		return;
+	}
+	for (UResourceConverterComponent* EachConverter : GetCardConverters(NomadicVehicle))
+	{
+		if (EachConverter->GetConversionAbilityCustomType() != ConversionType)
 		{
 			continue;
 		}
-		if (UResourceConverterComponent* Converter = GetConverter(EachBxpItem.Expansion))
-		{
-			bHasAnyConverters = true;
-			// Note: is idempotent.
-			Converter->SetResourceConversionEnabled(bConversionEnabled);
-		}
+		// Note: is idempotent; also saves the intent on the converter's expansion.
+		EachConverter->SetResourceConversionEnabled(bEnabled);
 	}
-	return bHasAnyConverters;
+	RefreshConversionAbilities(NomadicVehicle);
 }
 
-bool FResourceConversionHelper::UpdateAllConvertersTemporarilySuspended(
+TArray<UResourceConverterComponent*> FResourceConversionHelper::GetCardConverters(
+	const ANomadicVehicle* NomadicVehicle)
+{
+	TArray<UResourceConverterComponent*> Converters;
+	UResourceConverterComponent* OwnConverter = GetConverter(NomadicVehicle);
+	if (OwnConverter && OwnConverter->GetHasBeenInitialized())
+	{
+		Converters.Add(OwnConverter);
+	}
+	for (const FBuildingExpansionItem& EachBxpItem : NomadicVehicle->GetBuildingExpansions())
+	{
+		const ABuildingExpansion* Expansion = EachBxpItem.Expansion;
+		if (not IsValid(Expansion) || Expansion->GetStatus() != EBuildingExpansionStatus::BXS_Built)
+		{
+			continue;
+		}
+		UResourceConverterComponent* ExpansionConverter = GetConverter(Expansion);
+		if (ExpansionConverter && ExpansionConverter->GetHasBeenInitialized())
+		{
+			Converters.Add(ExpansionConverter);
+		}
+	}
+	return Converters;
+}
+
+TArray<FResourceConversionHelper::FConversionTypeCardState> FResourceConversionHelper::GetConversionTypeCardStates(
+	const ANomadicVehicle* NomadicVehicle)
+{
+	TArray<FConversionTypeCardState> TypeStates;
+	for (const UResourceConverterComponent* EachConverter : GetCardConverters(NomadicVehicle))
+	{
+		const int32 ConversionType = EachConverter->GetConversionAbilityCustomType();
+		FConversionTypeCardState* TypeState = TypeStates.FindByPredicate(
+			[ConversionType](const FConversionTypeCardState& State)
+			{
+				return State.ConversionType == ConversionType;
+			});
+		if (not TypeState)
+		{
+			FConversionTypeCardState NewTypeState;
+			NewTypeState.ConversionType = ConversionType;
+			TypeState = &TypeStates.Add_GetRef(NewTypeState);
+		}
+		TypeState->bAllConvertersRequested &= EachConverter->GetIsConversionRequested();
+	}
+	return TypeStates;
+}
+
+void FResourceConversionHelper::UpdateConversionAbilities(ANomadicVehicle* NomadicVehicle, const bool bIsExpanded)
+{
+	if (not bIsExpanded)
+	{
+		// A packed vehicle runs no conversion; its buttons return once it deploys again.
+		RemoveAllConversionAbilities(NomadicVehicle);
+		return;
+	}
+	const TArray<FConversionTypeCardState> TypeStates = GetConversionTypeCardStates(NomadicVehicle);
+	const TArray<FUnitAbilityEntry> CardEntries = NomadicVehicle->GetUnitAbilityEntries();
+	// Free slots first so a converter type that replaces another still finds room on the card.
+	RemoveConversionEntriesWithoutConverter(NomadicVehicle, CardEntries, TypeStates);
+	for (const FConversionTypeCardState& EachTypeState : TypeStates)
+	{
+		EnsureConversionEntryForType(NomadicVehicle, CardEntries, EachTypeState);
+	}
+}
+
+void FResourceConversionHelper::RemoveConversionEntriesWithoutConverter(
+	ANomadicVehicle* NomadicVehicle,
+	const TArray<FUnitAbilityEntry>& CardEntries,
+	const TArray<FConversionTypeCardState>& TypeStates)
+{
+	for (const FUnitAbilityEntry& EachEntry : CardEntries)
+	{
+		if (not GetIsConversionAbility(EachEntry))
+		{
+			continue;
+		}
+		const bool bHasConverterOfType = TypeStates.ContainsByPredicate(
+			[&EachEntry](const FConversionTypeCardState& State)
+			{
+				return State.ConversionType == EachEntry.CustomType;
+			});
+		if (not bHasConverterOfType)
+		{
+			(void)NomadicVehicle->RemoveAbility(EachEntry.AbilityId, EachEntry.CustomType);
+		}
+	}
+}
+
+void FResourceConversionHelper::EnsureConversionEntryForType(ANomadicVehicle* NomadicVehicle,
+                                                             const TArray<FUnitAbilityEntry>& CardEntries,
+                                                             const FConversionTypeCardState& TypeState)
+{
+	// All converters of this type running: offer to stop them; otherwise offer to start them all.
+	const EAbilityID DesiredAbility = TypeState.bAllConvertersRequested
+		                                  ? EAbilityID::IdDisableResourceConversion
+		                                  : EAbilityID::IdEnableResourceConversion;
+	const EAbilityID OppositeAbility = TypeState.bAllConvertersRequested
+		                                   ? EAbilityID::IdEnableResourceConversion
+		                                   : EAbilityID::IdDisableResourceConversion;
+	const int32 ConversionType = TypeState.ConversionType;
+	const bool bHasOpposite = GetHasCardEntry(CardEntries, OppositeAbility, ConversionType);
+	if (GetHasCardEntry(CardEntries, DesiredAbility, ConversionType))
+	{
+		if (bHasOpposite)
+		{
+			(void)NomadicVehicle->RemoveAbility(OppositeAbility, ConversionType);
+		}
+		return;
+	}
+	const FUnitAbilityEntry DesiredEntry = MakeConversionEntry(DesiredAbility, ConversionType);
+	// Swap in place so the button keeps its card slot while it flips between Enable and Disable.
+	if (bHasOpposite && NomadicVehicle->SwapAbility(OppositeAbility, ConversionType, DesiredEntry))
+	{
+		return;
+	}
+	if (not NomadicVehicle->AddAbility(DesiredEntry))
+	{
+		RTSFunctionLibrary::ReportError("Failed to add resource conversion ability " +
+			Global_GetAbilityIDAsString(DesiredAbility) + " (conversion type " + FString::FromInt(ConversionType) +
+			") to nomadic vehicle: " + NomadicVehicle->GetName() + "; is its command card full?");
+	}
+}
+
+void FResourceConversionHelper::UpdateAllConvertersTemporarilySuspended(
 	ANomadicVehicle* NomadicVehicle,
 	const bool bTemporarilySuspended)
 {
-	bool bHasAnyConverters = false;
 	if (UResourceConverterComponent* Converter = GetConverter(NomadicVehicle))
 	{
-		bHasAnyConverters = true;
 		Converter->SetResourceConversionTemporarilySuspended(bTemporarilySuspended);
 	}
 
@@ -94,109 +215,37 @@ bool FResourceConversionHelper::UpdateAllConvertersTemporarilySuspended(
 		}
 		if (UResourceConverterComponent* Converter = GetConverter(EachBxpItem.Expansion))
 		{
-			bHasAnyConverters = true;
 			Converter->SetResourceConversionTemporarilySuspended(bTemporarilySuspended);
 		}
 	}
-
-	return bHasAnyConverters;
 }
 
-bool FResourceConversionHelper::GetHasAnyConverterComponents(const ANomadicVehicle* NomadicVehicle)
+bool FResourceConversionHelper::GetIsExpandedForConversion(const ANomadicVehicle* NomadicVehicle)
 {
-	if (GetConverter(NomadicVehicle) != nullptr)
-	{
-		return true;
-	}
-
-	for (const FBuildingExpansionItem& EachBxpItem : NomadicVehicle->GetBuildingExpansions())
-	{
-		if (IsValid(EachBxpItem.Expansion) && GetConverter(EachBxpItem.Expansion) != nullptr)
-		{
-			return true;
-		}
-	}
-
-	return false;
+	return NomadicVehicle->GetNomadicStatus() == ENomadStatus::Building;
 }
 
-void FResourceConversionHelper::UpdateConverterAbility(ANomadicVehicle* NomadicVehicle, const bool bConversionEnabled,
-                                                       const bool bHasAnyConverterComponents)
+bool FResourceConversionHelper::GetIsConversionAbility(const FUnitAbilityEntry& Entry)
 {
-	if (not bHasAnyConverterComponents)
-	{
-		// Make sure that both the disable as well as the enable Abilities are removed.
-		RemoveAllConversionAbilities(NomadicVehicle);
-		return;
-	}
-	if (bConversionEnabled)
-	{
-		// Make sure to not double enable.
-		RemoveEnableConversionAbility(NomadicVehicle);
-
-		// Either this is the first time a converter component is added and we need to add the ability
-		// Or we are re-enabling after a disable.
-		if (not NomadicVehicle->HasAbility(EAbilityID::IdDisableResourceConversion))
-		{
-			const bool bResult = NomadicVehicle->AddAbility(EAbilityID::IdDisableResourceConversion);
-			if (not bResult)
-			{
-				RTSFunctionLibrary::ReportError("Failed to add disable conversion ability on : " +
-					NomadicVehicle->GetName() + " but conversion is enabled!");
-			}
-		}
-	}
-	else
-	{
-		// We have conversion components, but they are set to disabled; make sure we do not have the disable ability and
-		// add the enable ability if not already present.
-		RemoveDisableConversionAbility(NomadicVehicle);
-		if (not NomadicVehicle->HasAbility(EAbilityID::IdEnableResourceConversion))
-		{
-			const bool bResult = NomadicVehicle->AddAbility(EAbilityID::IdEnableResourceConversion);
-			if (not bResult)
-			{
-				RTSFunctionLibrary::ReportError("Failed to add enable conversion ability on : " +
-					NomadicVehicle->GetName() + " but conversion is disabled!");
-			}
-		}
-	}
+	return Entry.AbilityId == EAbilityID::IdEnableResourceConversion ||
+		Entry.AbilityId == EAbilityID::IdDisableResourceConversion;
 }
 
-bool FResourceConversionHelper::IsValidNomadic(const ANomadicVehicle* NomadicVehicle)
+bool FResourceConversionHelper::GetHasCardEntry(const TArray<FUnitAbilityEntry>& CardEntries,
+                                                const EAbilityID AbilityId, const int32 ConversionType)
 {
-	if (not IsValid(NomadicVehicle))
+	return CardEntries.ContainsByPredicate([AbilityId, ConversionType](const FUnitAbilityEntry& Entry)
 	{
-		return false;
-	}
-	return true;
+		return Entry.AbilityId == AbilityId && Entry.CustomType == ConversionType;
+	});
 }
 
-void FResourceConversionHelper::SetHasConversionEnabled(ANomadicVehicle* Nomadic,
-                                                        const bool bHasConversionEnabled)
+FUnitAbilityEntry FResourceConversionHelper::MakeConversionEntry(const EAbilityID AbilityId,
+                                                                 const int32 ConversionType)
 {
-	Nomadic->M_ResourceConversionState.bM_ResourceConversionEnabled = bHasConversionEnabled;
-}
-
-bool FResourceConversionHelper::GetHasConversionEnabled(const ANomadicVehicle* Nomadic)
-{
-	return Nomadic->M_ResourceConversionState.bM_ResourceConversionEnabled;
-}
-
-void FResourceConversionHelper::RemoveEnableConversionAbility(ANomadicVehicle* NomadicVehicle)
-{
-	if (NomadicVehicle->HasAbility(EAbilityID::IdEnableResourceConversion))
-	{
-		(void)NomadicVehicle->RemoveAbility(EAbilityID::IdEnableResourceConversion);
-	}
-}
-
-void FResourceConversionHelper::RemoveDisableConversionAbility(ANomadicVehicle* NomadicVehicle)
-{
-	if (NomadicVehicle->HasAbility(EAbilityID::IdDisableResourceConversion))
-	{
-		(void)NomadicVehicle->RemoveAbility(EAbilityID::IdDisableResourceConversion);
-	}
+	FUnitAbilityEntry Entry = FAbilityHelpers::CreateAbilityEntryFromId(AbilityId);
+	Entry.CustomType = ConversionType;
+	return Entry;
 }
 
 UResourceConverterComponent* FResourceConversionHelper::GetConverter(const AActor* Owner)
@@ -215,6 +264,12 @@ UResourceConverterComponent* FResourceConversionHelper::GetConverter(const AActo
 
 void FResourceConversionHelper::RemoveAllConversionAbilities(ANomadicVehicle* NomadicVehicle)
 {
-	RemoveEnableConversionAbility(NomadicVehicle);
-	RemoveDisableConversionAbility(NomadicVehicle);
+	const TArray<FUnitAbilityEntry> CardEntries = NomadicVehicle->GetUnitAbilityEntries();
+	for (const FUnitAbilityEntry& EachEntry : CardEntries)
+	{
+		if (GetIsConversionAbility(EachEntry))
+		{
+			(void)NomadicVehicle->RemoveAbility(EachEntry.AbilityId, EachEntry.CustomType);
+		}
+	}
 }

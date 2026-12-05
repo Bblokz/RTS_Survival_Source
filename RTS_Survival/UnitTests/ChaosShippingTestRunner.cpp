@@ -891,10 +891,10 @@ ECommandQueueError FRTSChaosShippingTestRunner::ExecuteAbility(
 	case EAbilityID::IdEnterCargo: return Commands.EnterCargo(Target, bReplace);
 	case EAbilityID::IdExitCargo: return Commands.ExitCargo(bReplace);
 	case EAbilityID::IdEnableResourceConversion:
-		Commands.NoQueue_SetResourceConversionEnabled(true);
+		Commands.NoQueue_SetResourceConversionTypeEnabled(true, Entry.CustomType);
 		return ECommandQueueError::NoError;
 	case EAbilityID::IdDisableResourceConversion:
-		Commands.NoQueue_SetResourceConversionEnabled(false);
+		Commands.NoQueue_SetResourceConversionTypeEnabled(false, Entry.CustomType);
 		return ECommandQueueError::NoError;
 	case EAbilityID::IdCapture: return Commands.CaptureActor(Target, bReplace);
 	case EAbilityID::IdReinforceSquad: return Commands.Reinforce(bReplace);

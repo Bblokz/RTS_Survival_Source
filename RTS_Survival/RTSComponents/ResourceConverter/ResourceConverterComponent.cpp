@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
 #include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
@@ -168,6 +169,7 @@ void UResourceConverterComponent::ApplyResourceConversionState()
 
 	UpdateConversionProgressBar();
 	UpdateBuildingExpansionConversionAbility();
+	NotifyBuildingExpansionOwnerConversionChanged();
 
 	if (bWasConversionEnabled == bM_Enabled || not bM_IsOwnedByBuildingExpansion)
 	{
@@ -313,6 +315,21 @@ void UResourceConverterComponent::UpdateBuildingExpansionConversionAbility()
 		RTSFunctionLibrary::ReportError(TEXT("ResourceConverter: Failed to add the building expansion "
 			"conversion ability."));
 	}
+}
+
+void UResourceConverterComponent::NotifyBuildingExpansionOwnerConversionChanged() const
+{
+	if (not bM_IsOwnedByBuildingExpansion || not GetIsValidBuildingExpansion())
+	{
+		return;
+	}
+	// Unset while the expansion is still being spawned; its owner refreshes once the expansion is placed and built.
+	IBuildingExpansionOwner* ExpansionOwner = M_BuildingExpansion->GetBuildingExpansionOwner().GetInterface();
+	if (not ExpansionOwner)
+	{
+		return;
+	}
+	ExpansionOwner->OnExpansionResourceConversionChanged();
 }
 
 FUnitAbilityEntry UResourceConverterComponent::MakeConversionAbilityEntry(const EAbilityID ConversionAbility) const

@@ -628,10 +628,10 @@ namespace RTS::UnitTests::ShippingUnitAbilityStress
 		case EAbilityID::IdEnterCargo: return Commands.EnterCargo(AlliedTarget, true);
 		case EAbilityID::IdExitCargo: return Commands.ExitCargo(true);
 		case EAbilityID::IdEnableResourceConversion:
-			Commands.NoQueue_SetResourceConversionEnabled(true);
+			Commands.NoQueue_SetResourceConversionTypeEnabled(true, Scenario.AbilityEntry.CustomType);
 			return ECommandQueueError::NoError;
 		case EAbilityID::IdDisableResourceConversion:
-			Commands.NoQueue_SetResourceConversionEnabled(false);
+			Commands.NoQueue_SetResourceConversionTypeEnabled(false, Scenario.AbilityEntry.CustomType);
 			return ECommandQueueError::NoError;
 		case EAbilityID::IdCapture: return Commands.CaptureActor(OpposingTarget, true);
 		case EAbilityID::IdReinforceSquad: return Commands.Reinforce(true);

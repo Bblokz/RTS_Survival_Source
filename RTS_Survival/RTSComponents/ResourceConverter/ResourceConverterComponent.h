@@ -162,6 +162,14 @@ public:
 	/** Restores persisted conversion intent after a building expansion is assigned to its owner slot. */
 	void OnBuildingExpansionOwnerAssigned();
 
+	/** EResourceConversionAbilityType of this converter; converters of one type share a button on their owner's card. */
+	inline int32 GetConversionAbilityCustomType() const { return M_ConversionAbilityCustomType; }
+
+	/** @return Whether the player wants this converter running (it may still wait on construction or packing). */
+	inline bool GetIsConversionRequested() const { return bM_ConversionRequested; }
+
+	inline bool GetHasBeenInitialized() const { return bM_HasBeenInitialized; }
+
 protected:
 	// Unreal component entry points
 	virtual void BeginPlay() override;
@@ -257,6 +265,8 @@ private:
 	void HandleBuildingExpansionPackingUp();
 	void HandleBuildingExpansionPackingCancelled();
 	void UpdateBuildingExpansionConversionAbility();
+	/** Lets the expansion's owner (a deployed nomadic vehicle) mirror this converter's button on its own card. */
+	void NotifyBuildingExpansionOwnerConversionChanged() const;
 	void RemoveBuildingExpansionConversionAbilities();
 	FUnitAbilityEntry MakeConversionAbilityEntry(const EAbilityID ConversionAbility) const;
 
