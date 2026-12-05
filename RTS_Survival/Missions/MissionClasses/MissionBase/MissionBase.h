@@ -270,6 +270,8 @@ class RTS_SURVIVAL_API UMissionBase : public UObject
 	friend class UMissionCinematicTakeOverSession;
 	friend class UMissionLocationIntroSession;
 	friend class UMissionCameraTourSession;
+	// An airstrip's take-off shot runs as a takeover hosted by an active mission (reveal, tour check, takeover).
+	friend class UEnemyRunwayTakeOffCinematic;
 	// Headless tests start a location intro on a throwaway mission.
 	friend class UMissionMapTestLibrary;
 
@@ -1393,6 +1395,17 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Mission|AirDelivery")
 	void BP_OnAirDeliveredVehicleLanded(ATankMaster* Vehicle, const ETankSubtype VehicleSubtype, const int32 ID);
 
+	/**
+	 * @brief Parachutes squads in beside the player's tanks (the tank nearest their centre, so a spread-out force still
+	 * gets them on open, reachable ground), e.g. a repair crew before its field manual. Free, no ability card.
+	 * @param Squads The squads to drop, one entry per squad.
+	 * @param OnLanded Runs once every paratrooper is down (or the plane is lost); wire a custom event.
+	 * @return False when the player has no living tank or nothing could be launched; OnLanded never runs then.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|AirDelivery")
+	bool ParadropPlayerSquadsNearPlayerTanks(const TArray<ESquadSubtype>& Squads,
+	                                         const FMissionScheduledCallback& OnLanded);
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void MoveCamera(FMovePlayerCamera CameraMove);
 
@@ -1887,6 +1900,13 @@ private:
 
 	void ActivateNextMissionIfConfigured();
 	void AirDelivery_Start(const FNomadicAirDeliveryOrder& Order, const int32 ID);
+	/**
+	 * @brief Where ParadropPlayerSquadsNearPlayerTanks sets its men down: beside the living player tank nearest the
+	 * tanks' centre, behind it (away from its guns), projected onto the navmesh.
+	 * @param OutLandingPoint The point when found.
+	 * @return False when the player has no living tank.
+	 */
+	bool GetParadropPointNearPlayerTanks(FVector& OutLandingPoint) const;
 	void AirDelivery_OnLanded(ANomadicVehicle* NomadicVehicle, const ENomadicSubtype NomadicSubtype,
 	                          const bool bIsHQDelivery, const bool bWaitForGliderExit, const int32 ID);
 	void AirDelivery_RegisterPlayerHQ(ANomadicVehicle* NomadicVehicle) const;

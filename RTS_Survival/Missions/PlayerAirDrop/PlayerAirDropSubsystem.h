@@ -71,6 +71,17 @@ public:
 	bool DeliverPlayerUnitsByAir(const FVector& LandingPoint, const FPlayerAirDropPayload& Payload);
 
 	/**
+	 * @brief DeliverPlayerUnitsByAir for a mission step that waits on the drop (a field manual once the men are down).
+	 * @param LandingPoint Where the units land or the paratroopers come down.
+	 * @param Payload The units and the abilities that bring them.
+	 * @param OnDelivered Runs once, after every aircraft of this drop has set its units down or ended (shot down
+	 * included); not called when this returns false.
+	 * @return False when nothing could be launched (empty payload, missing ability template or player manager).
+	 */
+	bool DeliverPlayerUnitsByAirThen(const FVector& LandingPoint, const FPlayerAirDropPayload& Payload,
+	                                 TFunction<void()> OnDelivered);
+
+	/**
 	 * @brief Lands one tank by towed glider with a copy of a glider tank drop ability (its tank class and glider
 	 * are the template's), no cost or cooldown. The copy is kept alive here until the tank is out.
 	 * @param StopLocation Where the glider's skid ends and the tank drives out.
@@ -95,10 +106,27 @@ public:
 	int32 GetRunningAbilityCount() const { return M_RunningAbilities.Num(); }
 
 private:
+	/** One DeliverPlayerUnitsByAirThen call that still has aircraft out. */
+	struct FPendingAirDropDelivery
+	{
+		// Kept alive by M_RunningAbilities; removed here as each one ends.
+		TArray<TWeakObjectPtr<UGlobalAbility>> AbilitiesInFlight;
+		TFunction<void()> OnDelivered;
+	};
+
+	TArray<FPendingAirDropDelivery> M_PendingDeliveries;
+
 	// Copies in flight; the transient package does not keep them alive.
 	UPROPERTY()
 	TArray<TObjectPtr<UGlobalAbility>> M_RunningAbilities;
 
+	/** @return The ability copies that fly the payload in, not started yet; empty when nothing can be launched. */
+	TArray<UGlobalAbility*> CreatePayloadAbilities(const FPlayerAirDropPayload& Payload,
+	                                               UGlobalAbilitiesManager*& OutManager) const;
+	void LaunchAbilities(const TArray<UGlobalAbility*>& Abilities, UGlobalAbilitiesManager* Manager,
+	                     const FVector& LandingPoint);
+	/** Drops the ended ability from every pending delivery and runs the deliveries that have nothing left out. */
+	void RunFinishedDeliveries(const UGlobalAbility* EndedAbility);
 	UGlobalAbility* CreateCargoPlaneCopy(const FPlayerAirDropPayload& Payload) const;
 	UGlobalAbility* CreateParachuteCopy(const FPlayerAirDropPayload& Payload) const;
 	UGlobalAbilitiesManager* GetPlayerGlobalAbilitiesManager() const;

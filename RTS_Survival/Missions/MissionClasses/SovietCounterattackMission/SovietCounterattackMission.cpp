@@ -13,6 +13,7 @@
 #include "LevelSequence.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
+#include "NavigationSystem.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
@@ -163,7 +164,42 @@ void USovietCounterattackMission::OnMissionComplete()
 {
 	M_Phase = EPhase::Done;
 	ClearRuntime(false);
+	// Read before Super: the manager may release a completed mission.
+	const bool bTriggerVictory = IsValid(Settings) && Settings->bTriggerVictoryOnComplete;
+	const float VictoryDelaySeconds = IsValid(Settings) ? Settings->VictoryDelaySeconds : 0.f;
+	AMissionManager* const MissionManager = GetMissionManagerChecked();
+	UWorld* const World = GetWorld();
 	Super::OnMissionComplete();
+	if (bTriggerVictory)
+	{
+		ScheduleVictory(MissionManager, World, VictoryDelaySeconds);
+	}
+}
+
+void USovietCounterattackMission::ScheduleVictory(AMissionManager* MissionManager, UWorld* World,
+                                                  const float DelaySeconds)
+{
+	if (not IsValid(MissionManager))
+	{
+		RTSFunctionLibrary::ReportError("Soviet counterattack mission: no mission manager, so no victory.");
+		return;
+	}
+	UE_LOG(LogTemp, Display, TEXT("SOVIET_COUNTERATTACK every Soviet unit is dead: victory in %.1f s"), DelaySeconds);
+	if (not IsValid(World) || DelaySeconds <= 0.f)
+	{
+		MissionManager->TriggerVictory(false);
+		return;
+	}
+	// The timer holds the manager, not this mission: a completed mission may be released before it fires.
+	TWeakObjectPtr<AMissionManager> WeakMissionManager(MissionManager);
+	FTimerHandle VictoryTimerHandle;
+	World->GetTimerManager().SetTimer(VictoryTimerHandle, FTimerDelegate::CreateLambda([WeakMissionManager]()
+	{
+		if (WeakMissionManager.IsValid())
+		{
+			WeakMissionManager->TriggerVictory(false);
+		}
+	}), DelaySeconds, false);
 }
 
 void USovietCounterattackMission::OnMissionFailed()
@@ -760,7 +796,8 @@ void USovietCounterattackMission::OrderGroup(const TArray<TWeakObjectPtr<AActor>
 // ------------------------------------------------------------------
 
 TArray<FVector> USovietCounterattackMission::BuildSpawnGrid(const FVector& Center, const int32 Count,
-                                                            const FVector& FacingTarget) const
+                                                            const FVector& FacingTarget,
+                                                            const TArray<bool>& InfantrySlots) const
 {
 	TArray<FVector> Grid;
 	if (Count <= 0)
@@ -775,19 +812,20 @@ TArray<FVector> USovietCounterattackMission::BuildSpawnGrid(const FVector& Cente
 	}
 	const FVector Right(-Forward.Y, Forward.X, 0.f);
 	const int32 Columns = FMath::Max(1, FMath::CeilToInt(FMath::Sqrt(static_cast<float>(Count))));
-	const AMissionManager* const MissionManager = GetMissionManagerChecked();
+	UNavigationSystemV1* const NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const int32 Row = Index / Columns;
 		const int32 Column = Index % Columns;
 		const int32 ColumnsInRow = FMath::Min(Columns, Count - Row * Columns);
-		// Rows trail behind the front row, away from where the group heads.
-		const FVector Offset = Right * ((Column - (ColumnsInRow - 1) * 0.5f) * Spacing) - Forward * (Row * Spacing);
-		const FVector Candidate = Center + Offset;
-		bool bProjected = false;
-		const FVector Projected = RTSFunctionLibrary::GetLocationProjected(MissionManager, Candidate, true,
-		                                                                   bProjected);
-		Grid.Add((bProjected ? Projected : Candidate) + FVector(0.f, 0.f, SovietCounterattackConstants::SpawnZLift));
+		// Rows trail behind the front row, away from where the group heads; a slot off the navmesh (or on an island)
+		// moves in and forward until its unit can path from it.
+		const FVector RowCentre = Center - Forward * (Row * Spacing);
+		const FVector Lateral = Right * ((Column - (ColumnsInRow - 1) * 0.5f) * Spacing);
+		const bool bInfantry = InfantrySlots.IsValidIndex(Index) && InfantrySlots[Index];
+		Grid.Add(FindReachableSpawnSlot(NavSystem, bInfantry, RowCentre, Lateral, Forward, Spacing, Center,
+		                                FacingTarget, Index, TEXT("COUNTERATTACK_SPAWN"))
+			+ FVector(0.f, 0.f, SovietCounterattackConstants::SpawnZLift));
 	}
 	return Grid;
 }
@@ -819,7 +857,13 @@ void USovietCounterattackMission::SpawnGroundGroup(const TArray<FEnemyPlacementU
 			break;
 		}
 	}
-	const TArray<FVector> Grid = BuildSpawnGrid(Center, SlotCount, FacingTarget);
+	TArray<bool> InfantrySlots;
+	InfantrySlots.Init(false, SlotCount);
+	for (int32 Index = 0; Index < Units.Num(); ++Index)
+	{
+		InfantrySlots[FirstUnitSlot + Index] = Units[Index].Kind == EEnemyPlacementUnitKind::Squad;
+	}
+	const TArray<FVector> Grid = BuildSpawnGrid(Center, SlotCount, FacingTarget, InfantrySlots);
 	const FRotator Facing(0.f, (FacingTarget - Center).GetSafeNormal2D().Rotation().Yaw, 0.f);
 
 	const int32 GroupId = M_NextGroupId++;

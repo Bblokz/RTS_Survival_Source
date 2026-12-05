@@ -644,6 +644,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	EMinimapIconType RemainingUnitIcon = EMinimapIconType::AttackTarget;
 
+	// On (Intro, owner 2026-12-04): once every Soviet unit of the counterattack is dead (the mission completes), the
+	// map is won (AMissionManager::TriggerVictory). Off where other stages decide the end (Berlin's response force).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Victory")
+	bool bTriggerVictoryOnComplete = false;
+
+	// Seconds between the last Soviet's death and the victory screen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Victory",
+		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bTriggerVictoryOnComplete"))
+	float VictoryDelaySeconds = 3.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	FSovietCounterattackDigInIntroSettings DigInIntro;
 

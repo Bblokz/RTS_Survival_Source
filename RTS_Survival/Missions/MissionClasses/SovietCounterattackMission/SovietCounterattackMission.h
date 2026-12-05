@@ -20,6 +20,7 @@ class ASovietCargoTrain;
 class ARTSAsyncSpawner;
 class ATankMaster;
 class UMissionCinematicTakeOverSession;
+class UNavigationSystemV1;
 class UMovieSceneSequencePlayer;
 class UStaticMesh;
 class USovietCounterattackSettings;
@@ -467,7 +468,9 @@ private:
 	 */
 	void SpawnGroundGroup(const TArray<FEnemyPlacementUnit>& Units, const ESovietCounterattackSpawn Spawn,
 	                      const int32 WaveNumber, const FVector& Center, const bool bWithLastWaveTank = false);
-	TArray<FVector> BuildSpawnGrid(const FVector& Center, const int32 Count, const FVector& FacingTarget) const;
+	// InfantrySlots[i]: slot i holds a squad (tested on the infantry navmesh); missing entries are vehicles.
+	TArray<FVector> BuildSpawnGrid(const FVector& Center, const int32 Count, const FVector& FacingTarget,
+	                               const TArray<bool>& InfantrySlots) const;
 	void OnGroundUnitSpawned(const int32 GroupId, const int32 SpawnKey, AActor* SpawnedActor);
 	void FinishGroundGroupIfDone(const int32 GroupId);
 
@@ -666,7 +669,20 @@ private:
 	 * @param OutFacing Rotation every unit spawns with (towards its route).
 	 * @return Slot kinds in spawn order; empty when the settings give no units.
 	 */
+	/** Settings->bTriggerVictoryOnComplete: the map is won DelaySeconds after the counterattack's last Soviet died. */
+	static void ScheduleVictory(AMissionManager* MissionManager, UWorld* World, const float DelaySeconds);
+
 	TArray<ESovietCounterattackHeavySlot> HeavyWave_BuildSlots(TArray<FVector>& OutLocations, FRotator& OutFacing) const;
+	/**
+	 * @brief A spawn slot on its unit's navmesh (infantry, or heavy tank for any vehicle) with a full path to the
+	 * group's spawn point: the wanted spot, else pulled in towards the row centre and stepped forward (towards the
+	 * route). Owner 2026-12-04: slots at the map edge put squads off the navmesh, where they never moved.
+	 * @return The slot location; the projected spawn point when nothing near is reachable.
+	 */
+	FVector FindReachableSpawnSlot(UNavigationSystemV1* NavSystem, const bool bInfantry, const FVector& RowCentre,
+	                               const FVector& LateralOffset, const FVector& Forward, const float Spacing,
+	                               const FVector& GroupFront, const FVector& FacingTarget, const int32 SlotIndex,
+	                               const TCHAR* LogTag) const;
 	void HeavyWave_OnSlotSpawned(const int32 GroupId, const int32 SpawnKey, const int32 SlotIndex,
 	                             AActor* SpawnedActor);
 	// From FinishGroundGroupIfDone: orders the group in slot order, then starts the icon and the presentation.

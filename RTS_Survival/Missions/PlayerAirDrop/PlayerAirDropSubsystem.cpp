@@ -37,18 +37,48 @@ UPlayerAirDropSubsystem* UPlayerAirDropSubsystem::Get(const UObject* WorldContex
 
 bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAir(const FVector& LandingPoint, const FPlayerAirDropPayload& Payload)
 {
+	UGlobalAbilitiesManager* Manager = nullptr;
+	const TArray<UGlobalAbility*> Abilities = CreatePayloadAbilities(Payload, Manager);
+	LaunchAbilities(Abilities, Manager, LandingPoint);
+	return not Abilities.IsEmpty();
+}
+
+bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAirThen(const FVector& LandingPoint,
+                                                          const FPlayerAirDropPayload& Payload,
+                                                          TFunction<void()> OnDelivered)
+{
+	UGlobalAbilitiesManager* Manager = nullptr;
+	const TArray<UGlobalAbility*> Abilities = CreatePayloadAbilities(Payload, Manager);
+	if (Abilities.IsEmpty())
+	{
+		return false;
+	}
+	// Registered before launch: an ability that cannot fly ends inside ExecuteAbilityAtLocation.
+	FPendingAirDropDelivery& Delivery = M_PendingDeliveries.AddDefaulted_GetRef();
+	for (UGlobalAbility* Ability : Abilities)
+	{
+		Delivery.AbilitiesInFlight.Add(Ability);
+	}
+	Delivery.OnDelivered = MoveTemp(OnDelivered);
+	LaunchAbilities(Abilities, Manager, LandingPoint);
+	return true;
+}
+
+TArray<UGlobalAbility*> UPlayerAirDropSubsystem::CreatePayloadAbilities(const FPlayerAirDropPayload& Payload,
+                                                                         UGlobalAbilitiesManager*& OutManager) const
+{
+	TArray<UGlobalAbility*> Abilities;
 	if (Payload.GetIsEmpty())
 	{
 		RTSFunctionLibrary::ReportError("DeliverPlayerUnitsByAir got an empty payload.");
-		return false;
+		return Abilities;
 	}
-	UGlobalAbilitiesManager* Manager = GetPlayerGlobalAbilitiesManager();
-	if (not IsValid(Manager))
+	OutManager = GetPlayerGlobalAbilitiesManager();
+	if (not IsValid(OutManager))
 	{
 		RTSFunctionLibrary::ReportError("DeliverPlayerUnitsByAir: the player has no global ability manager.");
-		return false;
+		return Abilities;
 	}
-	TArray<UGlobalAbility*> Abilities;
 	const bool bCargoPlaneCarriesSquads = not Payload.bParachuteSquads;
 	if (not Payload.Vehicles.IsEmpty() || (bCargoPlaneCarriesSquads && not Payload.Squads.IsEmpty()))
 	{
@@ -64,12 +94,17 @@ bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAir(const FVector& LandingPoin
 			Abilities.Add(Parachute);
 		}
 	}
+	return Abilities;
+}
+
+void UPlayerAirDropSubsystem::LaunchAbilities(const TArray<UGlobalAbility*>& Abilities,
+                                              UGlobalAbilitiesManager* Manager, const FVector& LandingPoint)
+{
 	for (UGlobalAbility* Ability : Abilities)
 	{
 		StartRunningAbility(Ability, Manager);
 		Ability->ExecuteAbilityAtLocation(LandingPoint);
 	}
-	return not Abilities.IsEmpty();
 }
 
 bool UPlayerAirDropSubsystem::DeliverPlayerTankByGlider(const FVector& StopLocation, const EGlobalAbility GliderAbility,
@@ -158,4 +193,32 @@ UGlobalAbilitiesManager* UPlayerAirDropSubsystem::GetPlayerGlobalAbilitiesManage
 void UPlayerAirDropSubsystem::HandleAbilityEnded(UGlobalAbility* Ability)
 {
 	M_RunningAbilities.Remove(Ability);
+	RunFinishedDeliveries(Ability);
+}
+
+void UPlayerAirDropSubsystem::RunFinishedDeliveries(const UGlobalAbility* EndedAbility)
+{
+	// Collected first: a callback may start a new delivery, which adds to M_PendingDeliveries.
+	TArray<TFunction<void()>> FinishedCallbacks;
+	for (int32 DeliveryIndex = M_PendingDeliveries.Num() - 1; DeliveryIndex >= 0; --DeliveryIndex)
+	{
+		FPendingAirDropDelivery& Delivery = M_PendingDeliveries[DeliveryIndex];
+		Delivery.AbilitiesInFlight.RemoveAll([EndedAbility](const TWeakObjectPtr<UGlobalAbility>& InFlight)
+		{
+			return not InFlight.IsValid() || InFlight.Get() == EndedAbility;
+		});
+		if (not Delivery.AbilitiesInFlight.IsEmpty())
+		{
+			continue;
+		}
+		FinishedCallbacks.Add(MoveTemp(Delivery.OnDelivered));
+		M_PendingDeliveries.RemoveAt(DeliveryIndex);
+	}
+	for (const TFunction<void()>& OnDelivered : FinishedCallbacks)
+	{
+		if (OnDelivered)
+		{
+			OnDelivered();
+		}
+	}
 }

@@ -18,6 +18,7 @@ import time
 import unreal
 
 OUT = os.environ.get('HEAVYWAVE_OUT', 'D:/UE5Projects/RTS_Survival/Saved/IntroMission/heavy_wave_result.json')
+COUNTER_DA = '/Game/RTS_Survival/Blueprints/Missions/GerCampaign/IntroMission/DA_Intro_SovietCounterattack'
 TESTER = '/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission/BP_IntroTest_StartAtCounterattack'
 COUNTER = 'Mission_Intro_SovietCounterattack_C'
 S = {'wall0': time.time(), 'phase': 'wait_load', 't': 0.0, 'mark': 0.0, 'log': [], 'checks': {}, 'closed': 0}
@@ -85,6 +86,12 @@ def tick(delta):
     if phase == 'wait_load':
         if S['t'] < 15.0:
             return
+        # 2026-12-04 (owner): the Intro is won once the counterattack's last Soviet is dead.
+        settings = unreal.load_asset(COUNTER_DA)
+        settings.set_editor_property('trigger_victory_on_complete', True)
+        saved = unreal.EditorAssetLibrary.save_loaded_asset(settings, only_if_is_dirty=False)
+        check('victory_flag_saved', saved and settings.get_editor_property('trigger_victory_on_complete'),
+              f"saved {saved}, delay {settings.get_editor_property('victory_delay_seconds')}")
         # -nullrhi has no level viewport (EditorActorSubsystem placement divides by its zero size), so no test-start
         # actor: as counterattack_headless_test.py, the manager keeps only the counterattack, without its trigger.
         editor_world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
@@ -145,6 +152,25 @@ def tick(delta):
             check('priority_icon_added', str(m.get_heavy_wave_priority_icon_id()) != 'None',
                   m.get_heavy_wave_priority_icon_id())
             S['start_xy'] = {u.get_name(): xy(u) for u in units if 'Rus_Vehicle' in u.get_class().get_name()}
+            # 2026-12-04: escorts on the row ends spawned off the navmesh and never moved. Remember each escort's
+            # soldiers (squad units of the AI player within 6 m of the squad's spawn point).
+            soldiers = [a for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.SquadUnit)]
+            S['escort_soldiers'] = []
+            for u in units:
+                if 'Rus_Vehicle' in u.get_class().get_name():
+                    continue
+                c = xy(u)
+                mine = [(a, xy(a)) for a in soldiers
+                        if ((xy(a)[0] - c[0]) ** 2 + (xy(a)[1] - c[1]) ** 2) ** 0.5 < 600.0]
+                S['escort_soldiers'].append((u.get_name(), c, mine))
+                log(f'escort {u.get_name()} at {round(c[0])},{round(c[1])} with {len(mine)} soldiers')
+            # The first wave's centre group spawns at the same moment at the +Y edge (15500, 23900).
+            centre = (15500.0, 23900.0)
+            ground = soldiers + list(unreal.GameplayStatics.get_all_actors_of_class(world, unreal.TankMaster))
+            S['centre_units'] = [(a, xy(a)) for a in ground
+                                 if ((xy(a)[0] - centre[0]) ** 2 + (xy(a)[1] - centre[1]) ** 2) ** 0.5 < 4000.0]
+            log(f"centre spawn: {len(S['centre_units'])} soldiers/vehicles: "
+                + str([(a.get_class().get_name(), round(p[0]), round(p[1])) for a, p in S['centre_units']]))
             # User 2026-11-27: from the middle of the east edge on the EastFade road, well inside the edge blocker.
             spots = [xy(u) for u in units]
             near = [p for p in spots if ((p[0] - 21000) ** 2 + (p[1] + 1000) ** 2) ** 0.5 < 2500.0]
@@ -189,7 +215,7 @@ def tick(delta):
             S['phase'], S['mark'] = 'move', S['t']
         return
     if phase == 'move':
-        if elapsed < 20.0:
+        if elapsed < 40.0:
             return
         moved = []
         for u in m.get_heavy_wave_units():
@@ -198,6 +224,23 @@ def tick(delta):
                 now = xy(u)
                 moved.append(((now[0] - start[0]) ** 2 + (now[1] - start[1]) ** 2) ** 0.5)
         check('group_attack_moves', moved and max(moved) > 500.0, [round(d) for d in moved])
+        escort_moves = []
+        for name, start, mine in S.get('escort_soldiers', []):
+            alive = [(a, p) for a, p in mine if a is not None and unreal.SystemLibrary.is_valid(a)]
+            dists = sorted(((xy(a)[0] - p[0]) ** 2 + (xy(a)[1] - p[1]) ** 2) ** 0.5 for a, p in alive)
+            escort_moves.append((name, round(start[0]), round(start[1]), round(dists[len(dists) // 2]) if dists else -1))
+        centre_moves = []
+        for a, p in S.get('centre_units', []):
+            if a is None or not unreal.SystemLibrary.is_valid(a):
+                continue
+            now = xy(a)
+            centre_moves.append((a.get_class().get_name(), round(p[0]), round(p[1]),
+                                 round(((now[0] - p[0]) ** 2 + (now[1] - p[1]) ** 2) ** 0.5)))
+        stuck = [m for m in centre_moves if m[3] <= 500]
+        check('centre_wave_all_move', len(centre_moves) > 0 and not stuck,
+              f'{len(centre_moves)} units, stuck {stuck}')
+        check('every_escort_moves', len(escort_moves) == 4 and all(d > 500 for *_, d in escort_moves),
+              escort_moves)
         tank = m.get_heavy_wave_priority_tank()
         unreal.GameplayStatics.apply_damage(tank, 1.0e7, None, None, unreal.DamageType)
         S['phase'], S['mark'] = 'icon_gone', S['t']

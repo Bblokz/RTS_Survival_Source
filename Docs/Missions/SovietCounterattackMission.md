@@ -14,6 +14,10 @@ the base-building tutorial). C++: `Source/RTS_Survival/Missions/MissionClasses/S
    "Kill remaining Soviet forces N", where N counts the living units plus the ones still on their way. Every living
    unit gets an `AttackTarget` icon on the minimap (moved every 0.5 s, removed when it dies). When none is left and
    nothing is still coming, the mission completes.
+4. **Victory (owner, 2026-12-04).** With `bTriggerVictoryOnComplete` on the settings asset, the map is won
+   `VictoryDelaySeconds` (3 s) after that (`AMissionManager::TriggerVictory`). On for `DA_Intro_SovietCounterattack`
+   (the Intro's last stage; before this nothing ended the map). Off by default, so Berlin's `DA_Berlin_ResponseForce`
+   does not end its map. Log: `SOVIET_COUNTERATTACK every Soviet unit is dead: victory in 3.0 s`.
 
 ## Presentation (2026-11-22)
 
@@ -154,6 +158,18 @@ default is never written into the asset, so a cook would not have seen them.
   faces the first route point (8400, -1500), the start of that road. (The counterattack's "centre" spawn is at
   (15500, 23900), on the +Y edge under the rail line; without an own spot the group forms `DistanceBehindCentreSpawn`
   behind it, which there points off the map.)
+- **Regular groups use the same slot search (2026-12-04).** `BuildSpawnGrid` (centre spawn, station) used to project
+  each grid slot and keep the raw point when that failed. At the centre spawn (15500, 23900) the rows trail towards the
+  +Y map edge, so a four-unit wave's back row (two squads at about (15330, 24778) and (16100, 24563)) sat off the
+  navmesh and never moved; the player had to hunt them down for the kill-remaining objective. Now every grid slot goes
+  through `FindReachableSpawnSlot` too (squads on `Character`, vehicles on `HeavyTank`); log tag `COUNTERATTACK_SPAWN`.
+  Test: `heavy_wave_headless_test.py` checks that every escort and every unit at the centre spawn has left its spot
+  40 s later (19/19, Development, 2026-12-04).
+- **Slots on the navmesh (owner, 2026-12-04):** escorts at the ends of the row spawned off the navmesh and never moved
+  (the player had to hunt them down at the end). Each slot now has to project onto its unit's own navmesh (`Character`
+  for the escorts, `HeavyTank` for the tanks) and have a full path to the group's front point; otherwise it is pulled
+  in towards the row centre and stepped forward towards the route until one fits, as a last resort the front point
+  itself. The log shows every slot: `HEAVY_WAVE slot N (escort|tank): wanted ..., placed ... after N tries`.
 - **Units** (exact classes, the regular variants, spawned for AI player 2): `HeavyTankClass` Rus_Vehicle_KV-1_L11 and
   `PriorityTankClass` Rus_Vehicle_IS-1 in a front row with the IS-1 in the middle, `EscortSquad` Mosin squads in a row
   behind. Counts per difficulty: New to RTS 1 KV-1, Normal 2, Hard 3, Brutal and Ironman 4; always 1 IS-1 and 4 Mosin
@@ -170,6 +186,16 @@ default is never written into the asset, so a cook would not have seen them.
   switched off it plays right after the shot.
 - Tests: `SpawnHeavyWaveNow`, getters `GetHeavyWave*`; `heavy_wave_headless_test.py` (with
   `BP_IntroTest_StartAtCounterattack`).
+
+## Last wave tank (`LastWaveTank`, Berlin 2026-12-02)
+
+- One extra tank per difficulty (exact class) on the last wave's train, on its own flatcar (`CargoMesh`, else the next
+  `Train.CargoTankMeshes` entry). Empty difficulties bring none; the default is empty everywhere (the Intro is
+  unchanged).
+- It takes grid slot 0 of its train group, attack-moves with it and keeps its own minimap marker (`MarkerIcon`) until
+  it dies. In the kill-the-remaining phase it counts, but gets no second icon. Without a train it spawns at the station.
+- `GetLastWaveTank` / `GetLastWaveTankMarkerId` for tests; code in `SovietCounterattackLastWaveTank.cpp`. Berlin:
+  `Campaign/BerlinMissionScripting.md` section 20.1.
 
 ## Waves
 

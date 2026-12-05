@@ -8,6 +8,7 @@
 #include "LevelSequence.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
+#include "NavigationSystem.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/InfoTakeover/InfoTakeoverSubsystem.h"
@@ -34,6 +35,18 @@ namespace SovietCounterattackHeavyWaveConstants
 	constexpr float CameraLookLift = 150.f;
 	constexpr float ActorLifeSpanAfterShot = 0.5f;
 	constexpr float RevealExtraSeconds = 3.f;
+	// Slot placement: a slot must project onto its unit's navmesh and have a full path to the group's front point,
+	// else it is pulled in towards the row centre and stepped towards the map interior (owner 2026-12-04: escorts on
+	// the row's ends spawned off the navmesh and never moved).
+	const FVector SlotProjectionExtent(300.f, 300.f, 600.f);
+	const TArray<float> SlotLateralScales = {1.f, 0.6f, 0.3f, 0.f};
+	constexpr int32 SlotForwardSteps = 4;
+	// A slot this close to its anchor needs no path test.
+	constexpr float SlotPathTestMinDistance = 150.f;
+	// The anchor's own path test only runs when the facing point is this close (longer paths hit the search limit).
+	constexpr float AnchorPathTestMaxDistance = 40000.f;
+	const FName InfantryAgentName(TEXT("Character"));
+	const FName HeavyTankAgentName(TEXT("HeavyTank"));
 }
 
 namespace
@@ -41,6 +54,44 @@ namespace
 	FVector GetHeavyWaveUnitLocation(const AActor* Unit)
 	{
 		return IsValid(Unit) ? Unit->GetActorLocation() : FVector::ZeroVector;
+	}
+
+	const ANavigationData* GetSpawnSlotNavData(const UNavigationSystemV1* NavSystem, const bool bInfantry)
+	{
+		using namespace SovietCounterattackHeavyWaveConstants;
+		if (not IsValid(NavSystem))
+		{
+			return nullptr;
+		}
+		// Vehicles test on the heavy-tank navmesh, the narrowest: a slot that fits a heavy tank fits every vehicle.
+		const ANavigationData* NavData = NavSystem->GetNavDataForAgentName(
+			bInfantry ? InfantryAgentName : HeavyTankAgentName);
+		return IsValid(NavData) ? NavData : NavSystem->GetDefaultNavDataInstance();
+	}
+
+	bool ProjectHeavyWaveSlot(const ANavigationData* NavData, const FVector& Point, FVector& OutProjected)
+	{
+		FNavLocation Projected;
+		if (not IsValid(NavData)
+			|| not NavData->ProjectPoint(Point, Projected, SovietCounterattackHeavyWaveConstants::SlotProjectionExtent))
+		{
+			return false;
+		}
+		OutProjected = Projected.Location;
+		return true;
+	}
+
+	bool GetHasFullHeavyWavePath(UNavigationSystemV1* NavSystem, const ANavigationData* NavData, const FVector& Start,
+	                             const FVector& End)
+	{
+		if (FVector::Dist2D(Start, End) < SovietCounterattackHeavyWaveConstants::SlotPathTestMinDistance)
+		{
+			return true;
+		}
+		FPathFindingQuery Query(nullptr, *NavData, Start, End);
+		Query.SetAllowPartialPaths(false);
+		const FPathFindingResult Result = NavSystem->FindPathSync(Query);
+		return Result.IsSuccessful() && Result.Path.IsValid() && not Result.IsPartial();
 	}
 }
 
@@ -133,18 +184,22 @@ TArray<ESovietCounterattackHeavySlot> USovietCounterattackMission::HeavyWave_Bui
 	{
 		FrontRow.Add(ESovietCounterattackHeavySlot::HeavyTank);
 	}
-	const AMissionManager* const MissionManager = GetMissionManagerChecked();
+	UNavigationSystemV1* const NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	UE_LOG(LogTemp, Display, TEXT("HEAVY_WAVE spawn: own location %s, origin %s, front %s, facing %s"),
+	       HeavyWave->bUseOwnSpawnLocation ? TEXT("on") : TEXT("off"), *Origin.ToCompactString(),
+	       *GroupFront.ToCompactString(), *FacingTarget.ToCompactString());
 	const auto PlaceRow = [&](const int32 Count, const float Spacing, const FVector& RowCentre,
 	                          const ESovietCounterattackHeavySlot* Kinds, const ESovietCounterattackHeavySlot Fill)
 	{
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
-			const FVector Candidate = RowCentre + Right * ((Index - (Count - 1) * 0.5f) * Spacing);
-			bool bProjected = false;
-			const FVector Projected = RTSFunctionLibrary::GetLocationProjected(MissionManager, Candidate, true,
-			                                                                   bProjected);
-			OutLocations.Add((bProjected ? Projected : Candidate) + FVector(0.f, 0.f, SpawnZLift));
-			Slots.Add(Kinds != nullptr ? Kinds[Index] : Fill);
+			const ESovietCounterattackHeavySlot Kind = Kinds != nullptr ? Kinds[Index] : Fill;
+			const float Lateral = (Index - (Count - 1) * 0.5f) * Spacing;
+			OutLocations.Add(FindReachableSpawnSlot(NavSystem, Kind == ESovietCounterattackHeavySlot::Escort,
+			                                        RowCentre, Right * Lateral, Forward, Spacing, GroupFront,
+			                                        FacingTarget, Index, TEXT("HEAVY_WAVE"))
+				+ FVector(0.f, 0.f, SpawnZLift));
+			Slots.Add(Kind);
 		}
 	};
 	PlaceRow(FrontRow.Num(), HeavyWave->TankSpacing, GroupFront, FrontRow.GetData(),
@@ -152,6 +207,61 @@ TArray<ESovietCounterattackHeavySlot> USovietCounterattackMission::HeavyWave_Bui
 	PlaceRow(Composition.EscortSquadCount, HeavyWave->EscortSpacing,
 	         GroupFront - Forward * HeavyWave->EscortRowDistance, nullptr, ESovietCounterattackHeavySlot::Escort);
 	return Slots;
+}
+
+FVector USovietCounterattackMission::FindReachableSpawnSlot(UNavigationSystemV1* NavSystem, const bool bInfantry,
+                                                            const FVector& RowCentre, const FVector& LateralOffset,
+                                                            const FVector& Forward, const float Spacing,
+                                                            const FVector& GroupFront, const FVector& FacingTarget,
+                                                            const int32 SlotIndex, const TCHAR* LogTag) const
+{
+	using namespace SovietCounterattackHeavyWaveConstants;
+	const FVector Desired = RowCentre + LateralOffset;
+	const ANavigationData* const NavData = GetSpawnSlotNavData(NavSystem, bInfantry);
+	const TCHAR* const KindName = bInfantry ? TEXT("squad") : TEXT("vehicle");
+	FVector Anchor = GroupFront;
+	if (not IsValid(NavData) || not ProjectHeavyWaveSlot(NavData, GroupFront, Anchor))
+	{
+		RTSFunctionLibrary::ReportError("Soviet counterattack mission " + GetName() + ": the spawn point " +
+			GroupFront.ToCompactString() + " is not on the navmesh; move it onto open ground (" + LogTag + ").");
+		return Desired;
+	}
+	if (FVector::Dist2D(Anchor, FacingTarget) <= AnchorPathTestMaxDistance)
+	{
+		FVector ProjectedFacing;
+		if (not ProjectHeavyWaveSlot(NavData, FacingTarget, ProjectedFacing)
+			|| not GetHasFullHeavyWavePath(NavSystem, NavData, Anchor, ProjectedFacing))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s spawn point %s has no full %s path to its route %s"), LogTag,
+			       *Anchor.ToCompactString(), KindName, *FacingTarget.ToCompactString());
+		}
+	}
+	int32 Tries = 0;
+	for (int32 Step = 0; Step < SlotForwardSteps; ++Step)
+	{
+		for (const float LateralScale : SlotLateralScales)
+		{
+			if (Step == 0 && LateralScale == 0.f && not LateralOffset.IsNearlyZero())
+			{
+				// The row centre itself belongs to the middle slot; keep the others apart.
+				continue;
+			}
+			++Tries;
+			const FVector Candidate = RowCentre + LateralOffset * LateralScale + Forward * (Step * Spacing);
+			FVector Projected;
+			if (ProjectHeavyWaveSlot(NavData, Candidate, Projected)
+				&& GetHasFullHeavyWavePath(NavSystem, NavData, Projected, Anchor))
+			{
+				UE_LOG(LogTemp, Display, TEXT("%s slot %d (%s): wanted %s, placed %s after %d tr%s"), LogTag,
+				       SlotIndex, KindName, *Desired.ToCompactString(), *Projected.ToCompactString(), Tries,
+				       Tries == 1 ? TEXT("y") : TEXT("ies"));
+				return Projected;
+			}
+		}
+	}
+	UE_LOG(LogTemp, Warning, TEXT("%s slot %d (%s): nothing reachable near %s, placed at the spawn point %s"), LogTag,
+	       SlotIndex, KindName, *Desired.ToCompactString(), *Anchor.ToCompactString());
+	return Anchor;
 }
 
 void USovietCounterattackMission::HeavyWave_Spawn()
