@@ -101,7 +101,14 @@ public:
 	void UpdateDecalScale(const FVector NewScale);
 
 	UDecalComponent* GetSelectedDecal() const {return M_SelectedDecalRef.Get();}
-	
+
+	/**
+	 * @brief Hostile soldiers keep a red ring under them while deselected, so a squad spread over cover stays readable.
+	 * Takes priority over the player's deselected-decal setting; needs HostileMarkerMaterial.
+	 * @param bShowHostileMarker True for a unit hostile to the human player; false again when it dies.
+	 */
+	void SetShowHostileMarker(const bool bShowHostileMarker);
+
 
 protected:
 	virtual void BeginPlay() override;
@@ -122,6 +129,11 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Material")
 	TObjectPtr<UMaterialInterface> DeselectedMaterial = nullptr;
+
+	// Ring shown while deselected on units hostile to the human player (see SetShowHostileMarker). Set on the infantry
+	// base Blueprints; left empty, hostile units show no ring.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Material")
+	TObjectPtr<UMaterialInterface> HostileMarkerMaterial = nullptr;
 
 	// The unit can never be selected, by click, marquee or control group: helpers the player does not command,
 	// such as the Recovery Crews field kit's repairmen.
@@ -148,6 +160,8 @@ private:
 	void SetDecalDeselected() const;
 
 	bool bM_UseDeselectDecal = false;
+
+	bool bM_ShowHostileMarker = false;
 
 	// Set with init function; area in which the unit can be selected.
 	UPROPERTY()

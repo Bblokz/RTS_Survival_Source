@@ -24,6 +24,7 @@
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/SquadTargetAcquisition/SquadTargetAcquisition.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "Components/WidgetComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
@@ -928,9 +929,24 @@ void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSel
 	Destroy();
 }
 
+void ASquadController::OnSquadUnitDiedBeforeCompletingCommand(const EAbilityID UnfinishedAbilityID)
+{
+	// An empty squad already went idle and destroys itself in UnitInSquadDied.
+	if (UnfinishedAbilityID == EAbilityID::IdIdle || M_TSquadUnits.IsEmpty())
+	{
+		return;
+	}
+	TGuardValue<bool> ReportingDeadUnitCommand(bM_IsReportingDeadUnitCommand, true);
+	OnSquadUnitCommandComplete(UnfinishedAbilityID);
+}
+
 void ASquadController::OnSquadUnitCommandComplete(const EAbilityID CompletedAbilityID)
 {
-	M_UnitsCompletedCommand++;
+	// The dead unit already left M_TSquadUnits: counting it as well would end the command one arrival early.
+	if (not bM_IsReportingDeadUnitCommand)
+	{
+		M_UnitsCompletedCommand++;
+	}
 	if (CompletedAbilityID == EAbilityID::IdPickupItem)
 	{
 		// Check if the overlap failed, if so we need to force a pickup.
@@ -1553,6 +1569,7 @@ void ASquadController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateControllerPositionToAverage();
+	UpdateHealthBarAnchor(DeltaSeconds);
 	UpdateSquadUnitAnimationStates();
 }
 
@@ -3486,6 +3503,11 @@ void ASquadController::SetSquadUnitsCanBeSelected(const bool bCanBeSelected)
 			continue;
 		}
 
+		// A body stays unselectable, also when its squad's retreat ends while it is still being taken out.
+		if (bCanBeSelected && not SquadUnit->IsUnitAlive())
+		{
+			continue;
+		}
 		USelectionComponent* SelectionComponent = SquadUnit->GetSelectionComponent();
 		if (not IsValid(SelectionComponent))
 		{
@@ -4161,6 +4183,133 @@ void ASquadController::UpdateControllerPositionToAverage()
 		// Move the controller to the average position of the squad units
 		SetActorLocation(AveragePosition);
 	}
+}
+
+namespace SquadHealthBarAnchorSettings
+{
+	// Time the bar takes to glide to the next soldier when its soldier dies or is hidden.
+	constexpr float SwitchBlendSeconds = 0.2f;
+	// Below this distance (cm) the bar is not moved again.
+	constexpr float MinMoveDistanceCm = 0.5f;
+}
+
+bool ASquadController::GetShouldAnchorHealthBarToSoldier() const
+{
+	return true;
+}
+
+void ASquadController::UpdateHealthBarAnchor(const float DeltaSeconds)
+{
+	if (not IsValid(SquadHealthComponent))
+	{
+		return;
+	}
+	UWidgetComponent* const HealthBarWidget = SquadHealthComponent->GetHealthBarWidgetComp();
+	if (not IsValid(HealthBarWidget))
+	{
+		return;
+	}
+	if (not M_HealthBarAnchor.bM_HasCapturedOffset)
+	{
+		M_HealthBarAnchor.M_BarOffset = HealthBarWidget->GetRelativeLocation();
+		M_HealthBarAnchor.bM_HasCapturedOffset = true;
+	}
+	if (not GetShouldAnchorHealthBarToSoldier() || not GetIsSquadFullyLoaded())
+	{
+		ReleaseHealthBarAnchor(*HealthBarWidget);
+		return;
+	}
+	if (not GetIsValidHealthBarAnchor(M_HealthBarAnchor.M_AnchorUnit.Get()))
+	{
+		SwitchHealthBarAnchor();
+	}
+	const ASquadUnit* const AnchorUnit = M_HealthBarAnchor.M_AnchorUnit.Get();
+	if (not IsValid(AnchorUnit))
+	{
+		// Every soldier is hidden: the bar goes back to the squad centre.
+		ReleaseHealthBarAnchor(*HealthBarWidget);
+		return;
+	}
+	const FVector TargetLocation = AnchorUnit->GetActorLocation() + M_HealthBarAnchor.M_BarOffset;
+	const FVector BarLocation = GetBlendedHealthBarLocation(TargetLocation, DeltaSeconds);
+	M_HealthBarAnchor.M_LastBarLocation = BarLocation;
+	M_HealthBarAnchor.bM_IsAnchored = true;
+	// The controller moved this tick and carried the bar along; only skip when the bar already sits on its spot.
+	if (HealthBarWidget->GetComponentLocation().Equals(BarLocation, SquadHealthBarAnchorSettings::MinMoveDistanceCm))
+	{
+		return;
+	}
+	HealthBarWidget->SetWorldLocation(BarLocation);
+}
+
+void ASquadController::SwitchHealthBarAnchor()
+{
+	ASquadUnit* const NewAnchor = FindHealthBarAnchorCandidate();
+	M_HealthBarAnchor.M_AnchorUnit = NewAnchor;
+	// Only glide when the bar was standing on a soldier; the first placement after spawning is immediate.
+	if (not M_HealthBarAnchor.bM_IsAnchored || not IsValid(NewAnchor))
+	{
+		M_HealthBarAnchor.bM_IsBlending = false;
+		return;
+	}
+	M_HealthBarAnchor.M_BlendStartLocation = M_HealthBarAnchor.M_LastBarLocation;
+	M_HealthBarAnchor.M_BlendElapsedSeconds = 0.f;
+	M_HealthBarAnchor.bM_IsBlending = true;
+}
+
+void ASquadController::ReleaseHealthBarAnchor(UWidgetComponent& HealthBarWidget)
+{
+	M_HealthBarAnchor.M_AnchorUnit = nullptr;
+	M_HealthBarAnchor.bM_IsBlending = false;
+	if (not M_HealthBarAnchor.bM_IsAnchored)
+	{
+		return;
+	}
+	M_HealthBarAnchor.bM_IsAnchored = false;
+	HealthBarWidget.SetRelativeLocation(M_HealthBarAnchor.M_BarOffset);
+}
+
+bool ASquadController::GetIsValidHealthBarAnchor(const ASquadUnit* Candidate) const
+{
+	return IsValid(Candidate) && not Candidate->IsHidden() && M_TSquadUnits.Contains(Candidate);
+}
+
+ASquadUnit* ASquadController::FindHealthBarAnchorCandidate() const
+{
+	// The controller already stands on the squad centre this tick.
+	const FVector SquadCentre = GetActorLocation();
+	ASquadUnit* ClosestUnit = nullptr;
+	float ClosestDistanceSquared = TNumericLimits<float>::Max();
+	for (ASquadUnit* SquadUnit : M_TSquadUnits)
+	{
+		if (not GetIsValidHealthBarAnchor(SquadUnit))
+		{
+			continue;
+		}
+		const float DistanceSquared = FVector::DistSquared(SquadUnit->GetActorLocation(), SquadCentre);
+		if (DistanceSquared < ClosestDistanceSquared)
+		{
+			ClosestDistanceSquared = DistanceSquared;
+			ClosestUnit = SquadUnit;
+		}
+	}
+	return ClosestUnit;
+}
+
+FVector ASquadController::GetBlendedHealthBarLocation(const FVector& TargetLocation, const float DeltaSeconds)
+{
+	if (not M_HealthBarAnchor.bM_IsBlending)
+	{
+		return TargetLocation;
+	}
+	M_HealthBarAnchor.M_BlendElapsedSeconds += DeltaSeconds;
+	const float Alpha = M_HealthBarAnchor.M_BlendElapsedSeconds / SquadHealthBarAnchorSettings::SwitchBlendSeconds;
+	if (Alpha >= 1.f)
+	{
+		M_HealthBarAnchor.bM_IsBlending = false;
+		return TargetLocation;
+	}
+	return FMath::Lerp(M_HealthBarAnchor.M_BlendStartLocation, TargetLocation, FMath::SmoothStep(0.f, 1.f, Alpha));
 }
 
 void ASquadController::Debug_Scavenging(const FString& DebugMessage) const

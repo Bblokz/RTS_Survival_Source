@@ -22,6 +22,7 @@
 #include "RTS_Survival/Audio/RTSVoiceLineHelpers/RTS_VoiceLineHelpers.h"
 #include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SquadUnitSpacialVoiceLinePlayer/SquadUnitSpatialVoiceLinePlayer.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/GameState/UnitDataHelpers/UnitDataHelpers.h"
 #include "RTS_Survival/PickupItems/Items/WeaponPickUp/WeaponPickup.h"
 #include "Components/ChildActorComponent.h"
@@ -2890,12 +2891,23 @@ void ASquadUnit::OnOwningPlayerChanged(const uint8 /*OldOwningPlayer*/, const ui
 	{
 		M_InfantryWeapon->SetOwningPlayer(NewOwningPlayer);
 	}
+	UpdateHostileMarker();
+}
+
+void ASquadUnit::UpdateHostileMarker() const
+{
+	if (not IsValid(SelectionComponent) || not IsValid(RTSComponent))
+	{
+		return;
+	}
+	SelectionComponent->SetShowHostileMarker(FRTSPlayers::IsHostileToHuman(RTSComponent->GetOwningPlayer()));
 }
 
 void ASquadUnit::BeginPlay()
 {
 	Super::BeginPlay();
 	BeginPlay_BindToOwningPlayerChanges();
+	UpdateHostileMarker();
 	// A spawn point set under the terrain (or a squad grid point under a hill) starts the unit inside the landscape,
 	// where it falls through the world: one trace now instead of any check later.
 	// The origin is the capsule centre, so any depth under the surface already means the soldier is inside it.
@@ -3310,6 +3322,10 @@ void ASquadUnit::MoveToAndBindOnCompleted(const FVector& MoveToLocation, const b
 		if (MoveContext == EAbilityID::IdNoAbility_MoveCloserToTarget)
 		{
 			RestoreCombatAbilityAfterRangeClosing();
+		}
+		if (MoveContext == EAbilityID::IdRetreat)
+		{
+			ReportUnstartedRetreatMoveNextTick();
 		}
 		return;
 	}
@@ -4361,6 +4377,9 @@ void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 			NotifyCoverSocketSource(false);
 		}
 		M_CoverMoveGuard.bIsSnappedToCoverSocket = false;
+		// The move order this cover walk stood in for is reported with the other unfinished commands below,
+		// once the unit left its squad; reporting it from here would count the body as arrived.
+		M_CoverApproachMove.bReplacedMoveCommandWalk = false;
 		ClearCoverState();
 	}
 
@@ -4381,12 +4400,13 @@ void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 	}
 
 	bool bIsSelected = false;
+	EAbilityID UnfinishedCommand = EAbilityID::IdIdle;
 
-	// Update selection state and complete any active command.
-	UnitDies_HandleSelectionAndCommand(bIsSelected);
+	// Update selection state and take the active command off the unit.
+	UnitDies_HandleSelectionAndCommand(bIsSelected, UnfinishedCommand);
 
-	// Inform the squad controller that this unit has died.
-	UnitDies_RemoveFromSquadController(bIsSelected, DeathType);
+	// Inform the squad controller that this unit has died, then report the command it did not finish.
+	UnitDies_RemoveFromSquadController(bIsSelected, DeathType, UnfinishedCommand);
 
 	// Notify the animation instance (unbind selection delegates etc.).
 	UnitDies_NotifyAnimInstance();
@@ -4435,23 +4455,26 @@ void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 }
 
 
-void ASquadUnit::UnitDies_HandleSelectionAndCommand(bool& OutIsSelected)
+void ASquadUnit::UnitDies_HandleSelectionAndCommand(bool& OutIsSelected, EAbilityID& OutUnfinishedCommand)
 {
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_SquadUnit_UnitDies_HandleSelectionAndCommand);
 	OutIsSelected = false;
 	if (IsValid(SelectionComponent))
 	{
 		SelectionComponent->SetCanBeSelected(false);
+		// No hostile ring under a body, whatever re-shows the decals later (settings changes, retry timers).
+		SelectionComponent->SetShowHostileMarker(false);
 		SelectionComponent->HideDecals();
 		OutIsSelected = SelectionComponent->IsSelected();
 	}
-	if (M_ActiveCommand != EAbilityID::IdIdle)
-	{
-		OnCommandComplete();
-	}
+	OutUnfinishedCommand = M_ActiveCommand;
+	M_ActiveCommand = EAbilityID::IdIdle;
 }
 
-void ASquadUnit::UnitDies_RemoveFromSquadController(bool bIsSelected, const ERTSDeathType DeathType)
+void ASquadUnit::UnitDies_RemoveFromSquadController(
+	bool bIsSelected,
+	const ERTSDeathType DeathType,
+	const EAbilityID UnfinishedCommand)
 {
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_SquadUnit_UnitDies_RemoveFromSquadController);
 	if (not GetIsValidSquadController())
@@ -4461,6 +4484,11 @@ void ASquadUnit::UnitDies_RemoveFromSquadController(bool bIsSelected, const ERTS
 
 	M_SquadController->HandleWeaponSwitchOnUnitDeath(this);
 	M_SquadController->UnitInSquadDied(this, bIsSelected, DeathType);
+	// Silent: the last unit's death destroys its squad, which went idle instead of finishing the command.
+	if (IsValid(M_SquadController))
+	{
+		M_SquadController->OnSquadUnitDiedBeforeCompletingCommand(UnfinishedCommand);
+	}
 }
 
 void ASquadUnit::UnitDies_NotifyAnimInstance()
@@ -4698,6 +4726,8 @@ void ASquadUnit::UnitDies_RemoveFromAIController()
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_SquadUnit_UnitDies_RemoveFromAIController);
 	if (IsValid(M_AISquadUnit))
 	{
+		// The walk the controller aborts on its way out belongs to a command this unit no longer carries out.
+		M_AISquadUnit->ReceiveMoveCompleted.RemoveDynamic(this, &ASquadUnit::OnMoveCompleted);
 		if (IsValid(M_AISquadUnit->GetBrainComponent()))
 		{
 			M_AISquadUnit->GetBrainComponent()->StopLogic("Unit Died");
@@ -4862,6 +4892,28 @@ void ASquadUnit::OnMoveToSelfPathFindingFailed(const EPathFollowingRequestResult
 	{
 		RestoreCombatAbilityAfterRangeClosing();
 	}
+	if (MoveContext == EAbilityID::IdRetreat)
+	{
+		ReportUnstartedRetreatMoveNextTick();
+	}
+}
+
+void ASquadUnit::ReportUnstartedRetreatMoveNextTick()
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		// A newer order, a walk that did start after all, or death took over in the meantime.
+		if (not IsUnitAlive() || M_ActiveCommand != EAbilityID::IdRetreat || GetIsPathFollowingActive())
+		{
+			return;
+		}
+		OnCommandComplete();
+	}));
 }
 
 void ASquadUnit::OnMoveToActorRequestFailed(const AActor* TargetActor, const EAbilityID AbilityToMoveFor,

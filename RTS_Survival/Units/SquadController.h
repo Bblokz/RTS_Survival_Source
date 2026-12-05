@@ -35,6 +35,7 @@ class URTSExperienceComp;
 enum class ESquadSubtype : uint8;
 class AItemsMaster;
 class ASquadUnit;
+class UWidgetComponent;
 class UGrenadeComponent;
 class ACPPController;
 class AWeaponPickup;
@@ -279,6 +280,33 @@ struct FSquadLoadingStatus
 };
 
 /**
+ * @brief Keeps the squad health bar above one living, visible soldier: the squad centre often lies over empty ground
+ * when the men spread over cover. Owned by ASquadController and updated from its tick.
+ */
+USTRUCT()
+struct FSquadHealthBarAnchor
+{
+	GENERATED_BODY()
+
+	// The soldier the bar stands above; kept until he dies, leaves the squad or is hidden (fog, cargo, drop).
+	UPROPERTY()
+	TWeakObjectPtr<ASquadUnit> M_AnchorUnit;
+
+	// The bar's offset above the controller root as the health component created it; captured once.
+	FVector M_BarOffset = FVector::ZeroVector;
+	bool bM_HasCapturedOffset = false;
+
+	// Last world location the anchor gave the bar; a switch to another soldier glides from here.
+	FVector M_LastBarLocation = FVector::ZeroVector;
+	FVector M_BlendStartLocation = FVector::ZeroVector;
+	float M_BlendElapsedSeconds = 0.f;
+	bool bM_IsBlending = false;
+
+	// True while the anchor places the bar, so it can be put back on the controller when anchoring stops.
+	bool bM_IsAnchored = false;
+};
+
+/**
  * @brief Per-soldier destinations of one player-planned move, waiting for the move command at the same location.
  * The command queue only stores a location, so the squad matches a starting move to its plan by that location.
  */
@@ -482,6 +510,13 @@ public:
 
 	// Checks if all squad units did complete the command; if so, calls DoneExecutingCommand with the CompletedAbilityID.
 	virtual void OnSquadUnitCommandComplete(EAbilityID CompletedAbilityID);
+
+	/**
+	 * @brief Called by a dying unit after UnitInSquadDied took it out of the squad, for the command it had not
+	 * finished. It is not counted as arrived: the squad only checks whether its remaining units are all done.
+	 * @param UnfinishedAbilityID The command the unit was still carrying out when it died.
+	 */
+	void OnSquadUnitDiedBeforeCompletingCommand(EAbilityID UnfinishedAbilityID);
 
 	/**
 	 * @brief Initialise spawn grid for reinforcing units around the provided location.
@@ -1000,6 +1035,9 @@ protected:
 
 	int M_UnitsCompletedCommand = 0;
 
+	// Set while a dead unit's unfinished command is reported; that report checks completion without counting.
+	bool bM_IsReportingDeadUnitCommand = false;
+
 	/** Generates paths for each squad unit based on the move location. */
 	virtual ESquadPathFindingError GeneratePathsForSquadUnits(const FVector& MoveToLocation);
 	ESquadPathFindingError GenerateBaseSquadPath(const FVector& MoveToLocation, FNavPathSharedPtr& OutSquadPath);
@@ -1199,6 +1237,20 @@ protected:
 	 * @note Called every 0.33 seconds by a timer set in BeginPlay().
 	 */
 	virtual void UpdateControllerPositionToAverage();
+
+	// Team weapons keep the bar on the gun while it is crewed.
+	virtual bool GetShouldAnchorHealthBarToSoldier() const;
+
+	// Once a frame, after the controller moved: puts the squad health bar above its anchor soldier.
+	void UpdateHealthBarAnchor(const float DeltaSeconds);
+	void SwitchHealthBarAnchor();
+	void ReleaseHealthBarAnchor(UWidgetComponent& HealthBarWidget);
+	bool GetIsValidHealthBarAnchor(const ASquadUnit* Candidate) const;
+	// The visible squad member closest to the squad centre, or null when every member is hidden.
+	ASquadUnit* FindHealthBarAnchorCandidate() const;
+	FVector GetBlendedHealthBarLocation(const FVector& TargetLocation, const float DeltaSeconds);
+
+	FSquadHealthBarAnchor M_HealthBarAnchor;
 
 	// Once a frame every soldier's speed goes to its animation instance. Done here, in one pass over the
 	// squad, instead of from a looping timer on every soldier.
