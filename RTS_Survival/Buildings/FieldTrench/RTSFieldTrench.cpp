@@ -746,10 +746,23 @@ void ARTSFieldTrench::ShowInsufficientResourcesText(const FFieldTrenchPieceRunti
 		return;
 	}
 	const EPlayerError Shortfall = ResourceManager->GetCanPayForCost(M_CostPerPiece);
+	// The missing amount is for the whole rest of the trench: every piece not paid for yet.
+	int32 UnpaidPieces = 0;
+	for (const FFieldTrenchPieceRuntime& EachPiece : M_Pieces)
+	{
+		UnpaidPieces += EachPiece.State == EFieldTrenchPieceState::Planned ? 1 : 0;
+	}
+	TMap<ERTSResourceType, int32> RemainingCost;
+	for (const TPair<ERTSResourceType, int32>& EachCost : M_CostPerPiece)
+	{
+		RemainingCost.Add(EachCost.Key, EachCost.Value * UnpaidPieces);
+	}
+	const int32 MissingAmount = FInsufficientResourceText::GetMissingAmountToFinish(
+		*ResourceManager, Shortfall, RemainingCost);
 	// The piece origin is at one end; the text rises from the middle of the piece.
 	const FVector PieceMiddle = Piece.GroundTransform.TransformPosition(
 		FVector(Piece.Placement.LengthCm * 0.5f, 0.f, 0.f));
-	M_InsufficientResourceText.TryShow(this, Shortfall, PieceMiddle);
+	M_InsufficientResourceText.TryShow(this, Shortfall, PieceMiddle, MissingAmount);
 }
 
 void ARTSFieldTrench::RefundPiece() const

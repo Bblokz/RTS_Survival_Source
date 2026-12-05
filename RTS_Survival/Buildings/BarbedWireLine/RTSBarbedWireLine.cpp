@@ -619,7 +619,20 @@ void ARTSBarbedWireLine::ShowInsufficientResourcesText(const FBarbedWirePieceRun
 		return;
 	}
 	const EPlayerError Shortfall = ResourceManager->GetCanPayForCost(M_CostPerPiece);
-	M_InsufficientResourceText.TryShow(this, Shortfall, Piece.GroundTransform.GetLocation());
+	// The missing amount is for the whole rest of the line: every piece not paid for yet.
+	int32 UnpaidPieces = 0;
+	for (const FBarbedWirePieceRuntime& EachPiece : M_Pieces)
+	{
+		UnpaidPieces += EachPiece.State == EBarbedWirePieceState::Planned ? 1 : 0;
+	}
+	TMap<ERTSResourceType, int32> RemainingCost;
+	for (const TPair<ERTSResourceType, int32>& EachCost : M_CostPerPiece)
+	{
+		RemainingCost.Add(EachCost.Key, EachCost.Value * UnpaidPieces);
+	}
+	const int32 MissingAmount = FInsufficientResourceText::GetMissingAmountToFinish(
+		*ResourceManager, Shortfall, RemainingCost);
+	M_InsufficientResourceText.TryShow(this, Shortfall, Piece.GroundTransform.GetLocation(), MissingAmount);
 }
 
 void ARTSBarbedWireLine::FinishPiece(const int32 PieceIndex)
