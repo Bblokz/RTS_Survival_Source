@@ -26,6 +26,9 @@ masked at most 3 neighbours (so clusters of 4+ radii showed crossing rings).
   **any of their grid squares** has its centre inside a radius, not only the building's centre, so a building may
   stick out past the border. The distance is measured on the ground (XY) from the radius owner to the nearest square;
   without grid squares it falls back to the preview location. The placement panel's distance is to that nearest square.
+- The rules themselves live in `FBuildRadiusPlacementRules` (`Player/PlayerBuildRadiusManager/BuildRadiusPlacementRules`):
+  nearest-square distance for buildings, `GetIsBarrierLocationInRadius` for trench pieces and wire posts, and the
+  barrier scale the zone draws with.
 - Radii: HQ 4500 cm, Gamma Facility `GammaFacilityBuildRadius` 6600 cm (doubled from 3300), in
   `DeveloperSettings::GameBalance::BuildingRadii` / `CPPGameState.cpp`.
 
@@ -61,3 +64,8 @@ hide the cluster; in game the zone sits under the fog like any other decal.
 radii (one fully covered, one crossing four others), shows the zone, disables one, shows the barrier zone (checks the
 1.33x radius, its own colour, and that the regular colour and radius come back), hides it, screenshots each step and
 logs `RTS_BUILD_RADIUS_ZONE RESULT PASS|FAIL`. Runner: `Source/Tools/BuildRadiusZone/run_build_radius_zone_test.ps1`.
+
+Unit tests for the rules: `RTS.BuildRadius.Rules.*` (`Tests/BuildRadiusPlacementRulesTests.cpp`): footprint squares
+(one square inside is enough, border counts, ground distance, no-square fallback), barrier radius (1.33x, a building
+square at the same spot still fails) and the Gamma Facility radius (2 x 3300 cm, HQ unchanged). Runner:
+`Source/Tools/BuildRadiusZone/run_build_radius_rules_tests.ps1` (headless, -nullrhi).

@@ -78,8 +78,9 @@ your damaged vehicles, Kommandant!" and the Repair field manual opens. One row u
 - **Line:** `IntroMission_ScavengersRepair` (Scavenger ElevenLabs voice, eleven_v3, take 3 of 4 "[confident]", 5.5 s,
   scavchain radio band), subtitle row in `DT_CinematicTranscripts`. The other takes are in
   `VoiceLines/VoiceChanger/Output/ScavRepairAudition`.
-- **Variables** (class defaults, Intro|Repair Crew): `RepairCrewSquads` (two `Squad_Ger_Scavengers`),
-  `ScavengerRepairLine`, `RepairTakeoverDelaySeconds`.
+- **Variables** (class defaults, Intro|Repair Crew): `RepairCrewSquads` (two `Squad_Ger_Scavengers`, set on the
+  class default because an array variable takes no literal default), `ScavengerRepairLine`,
+  `RepairTakeoverDelaySeconds` (a float; the Truncate node above the row feeds the scheduler whole seconds).
 - The takeover pauses the game like every field manual; headless intro tests that run past the tour must close it.
 
 ### Assault response (ramp trigger, 2026-11-16)

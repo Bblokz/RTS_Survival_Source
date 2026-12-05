@@ -1010,3 +1010,114 @@ The owner asked for 33% more room after playing the 1.6 map. Applied as a second
 (`WORLDSCALE=1.33 WORLDSCALE_STEP=2` for `scale_world.py`; backups in `Saved/WorldScaleBackup/step2`), and
 `WorldCampaignMapScale::DistanceScale` is now 1.6 * 1.33. Navmesh rebuilt. Campaign saves from before do not fit.
 The division Blueprint could not be saved in that run because an editor held it; `fix_division_influence.py` finishes it.
+
+## Freeze relay chain (picked 2026-12-05)
+
+The freeze is the campaign's clock. It now has a shape on the map: a chain of freeze relays that the enemy builds
+along the roads from the freeze engine at the Ural Shield toward the player's HQ.
+
+**Owner's picks**
+- Idea: the relay chain (over a rolling frost front and a winter storm).
+- Relay piece: **B, Cold Mortar**. Sheets, scripts and the pick note: `Saved/WorldMapUIDesigns/FreezeRelay`.
+- Frozen ground: a **frozen corridor** that follows the road between linked relays and widens at each relay.
+- Under fog: the **frost and the frosted pipeline show above the fog**, like the roads; the relay piece itself stays
+  hidden until the player has vision.
+- Cutting the chain: destroying a relay **thaws everything beyond it**; the enemy must **pay to rebuild** that relay
+  before the chain grows again.
+- Strike in a mission on frozen ground: **freeze in place**. After a warning ring a frost shell lands; vehicles in
+  the area are frozen still for a short time, infantry take damage, the ground stays iced for a while. No direct
+  damage to vehicles.
+
+**Rules** (`WorldCampaign/FreezeChain/WorldFreezeChainRules`, tests `RTS.WorldCampaign.FreezeChain`)
+- Route: the shortest road route from the enemy HQ place to the player HQ place.
+- Slots: one relay on every road of the route, counted from the engine. Every place on the map already holds a
+  piece, so a relay stands beside the road halfway between two places, not on a place.
+- Growth: relays built = slots * freeze points paid / points for all stages, in whole relays. The chain reaches the
+  player's HQ exactly when the last freeze stage is paid.
+- Working relays: the chain works up to the first destroyed relay; only that part is frozen.
+- Rebuild: while a relay lies destroyed, freeze payments go to its rebuild debt first; the freeze stages do not
+  advance until the debt is paid.
+- Frozen ground: a place within the corridor's half width of a road that carries a working relay.
+
+**Still to build**
+1. State and enemy turn: route and relay count in the campaign state, the rebuild debt, save and load.
+2. Map: the Cold Mortar game model, the relay as an attackable piece beside the road, the frozen corridor and the
+   frosted pipeline drawn above the fog.
+3. Operation: attacking a relay, and what map it is fought on.
+4. Mission: the Soviet freeze strike (from the V2 template) on missions in frozen ground.
+
+**Open numbers**: rebuild cost of a relay, corridor width, how long vehicles stay frozen, strikes per mission.
+
+### Freeze relay chain: what is built (2026-12-05)
+
+- **State** (`FWorldEnemyTurnState`, saved): `DestroyedRelaySlot`, `RelayRebuildDebt`, `LastTurnRelayRebuildPoints`.
+  Nothing else is saved: the route and the relay count follow from the map and the freeze points paid.
+- **`UWorldFreezeChainManager`** (on the world player controller): builds the route, keeps a snapshot
+  (`GetFreezeChainSnapshot`), draws the relays and the frost, answers `GetIsLocationFrozen` /
+  `GetFreezeStrikeCountAt`, and `DestroyRelay(Slot)`. It refreshes after every enemy turn. Log line `RTS_FREEZECHAIN`.
+- **Enemy turn**: `PayFreeze` pays a destroyed relay's rebuild first (`WorldFreezeChainRules::PayRebuildFirst`);
+  the relay stands again when the debt is 0.
+- **Map look**: relay piece and wreck `SM_WorldRelay_ColdMortar(_Wreck)` and frost `M_WorldFrostCorridor` in
+  `MapObjects/Enemy/FreezeRelay` (built by `Source/Tools/WorldMapPieces/build_freeze_chain.py`). The frost is a wide
+  band along each frozen road, on the ground and above the fog (`AWorldConnectionSplineRenderer::SetFrostedRoads`).
+- **Mission**: `FWorldMissionContext::FreezeStrikeCount` = strikes for an operation whose place lies in frozen ground
+  (1, plus 1 per 2 finished freeze stages, at most 3). The strike itself: `Docs/Campaign/FreezeStrikeMission.md`.
+- **Numbers**: `UWorldFreezeChainSettings` (rebuild cost 15, corridor half width, strike counts, frost width 620,
+  relay side offset).
+- **Try it**: `-WorldCampaignUICapture -WorldCampaignFreezePoints=120 [-WorldCampaignDestroyRelay=4]
+  [-WorldCampaignRevealRelays] [-WorldCampaignCaptureFocus=X,Y] [-WorldCampaignCaptureZoom=1500]`. The relays are
+  their own actors (a component on the player controller does not render: a controller is a hidden actor).
+- **Not built**: the operation in which the player attacks a relay (the relay is not clickable; `DestroyRelay` is
+  only reachable from code and the capture switch), a relay under construction, the pipeline between relays, a
+  strike for operations against divisions (they have no place), and a three-way road junction on the route gets no
+  frost.
+
+## Enemy personalities (2026-12-05)
+
+One enemy commander per campaign. A personality is data: an entry in `UWorldEnemyPersonalitySettings`
+(Project Settings > Game > World Campaign Enemy Personalities). It bends the choices the enemy turn already makes;
+`WorldEnemyPersonalityRules` are the pure functions (tests `RTS.WorldCampaign.EnemyPersonality`).
+
+| Knob | What it bends |
+|---|---|
+| `ReactionShareBias`, `MinReactionShare`, `MaxReactionShare` | Budget split between reaction and the freeze |
+| `MaxPiecesPerTurn`, `SaveUpUntilPoints`, `DivisionShare` | How much it buys, in waves or steadily, divisions or convoys |
+| `DivisionTypeWeights` | Light, medium or heavy armour (all use the tank division piece with their own roster) |
+| `MaxTargetsPerTurn`, `TargetWeightNear...` | Where pieces go: the player's last strike, the player's HQ, the head of the freeze chain, its own HQ |
+| `SiegeShare` | Share of divisions sent to besiege a building of the player |
+
+**Which one plays**: the id is saved in `FWorldEnemyTurnState::PersonalityId` on the first enemy turn.
+`-WorldEnemyPersonality=<Id>` forces one; else `bPickPersonalityBySeed` (off for now) lets the campaign seed pick;
+else `DefaultPersonalityId` ("Standard"). Log line `RTS_ENEMYPERSONALITY`.
+
+**The six to try** (budget 10 a turn; turns until the freeze is complete):
+
+| Id | Character | Quiet player | Wins a mission every turn |
+|---|---|---|---|
+| Standard | The plain enemy, as before | 23 | 45 |
+| Hammer | Armour in big waves against every strike; never more than 80% of the budget | 29 | 113 |
+| Quartermaster | Convoys, three targets, fortifies ahead of the player | 29 | 45 |
+| Engineer | Freeze first, guards the head of the relay chain | 23 | 33 |
+| Raider | Acts without being struck; light divisions besiege the player's buildings | 38 | 45 |
+| Warden | Stacks heavy armour near its own HQ | 29 | 45 |
+
+**New action: siege.** A division sent to a build spot of the player besieges it once it stands within
+`SiegeRadius` (450): the building pays no income, gives no support and reveals nothing new, until the division is
+destroyed (attack it, or shell it with a battery). `UWorldEnemyTurnDirector::GetIsBuildNodeBesieged`,
+`SiegeBuildNodeByPieceKey` in the save. The building is not destroyed, and nothing in the UI shows the siege yet.
+
+**Open**: the numbers are first guesses and were not played; the UI does not name the commander; a personality cannot
+yet change what the enemy does with the freeze relays (for example rebuilding a second chain).
+
+### Verified on 2026-12-05 (DebugGame, seed 1337, Normal)
+
+- Route of 15 places, 14 relay slots; 120 freeze points (stage 3) build 7 relays. Destroying slot 5 leaves 5 working
+  and a rebuild debt of 15.
+- Captures in `Saved/WorldMapPieces`: `capture_freeze_chain.png` (frost band above the fog), `capture_freeze_chain_cut.png`
+  (thawed beyond the break), `capture_freeze_relay_close.png` (relay and wreck with the fog opened).
+- Enemy turn at full alert, same budget of 10: Raider pays 0 into the freeze, Hammer 2, Engineer 5.
+- Mission strike: a headless run on `DesignBaseMap` with `-FreezeStrikeDebug -FreezeStrikeDebugUnpause` warned and
+  landed 8.5 s later without errors. Its look was not seen (the run had no renderer).
+- Tests: `RTS.WorldCampaign` and `RTS.Enemy.FreezeStrike`, 103 of 103.
+- Not verified: a campaign played over many turns, the siege (no player building existed in the capture), saving and
+  loading with a destroyed relay, the strike inside a real campaign mission, the Development build.

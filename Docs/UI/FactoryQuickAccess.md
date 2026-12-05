@@ -42,7 +42,8 @@ Render transforms go back to identity when an animation ends, so nothing at rest
 ## Files
 
 - `Source/RTS_Survival/GameUI/FactoryQuickAccess/W_FactoryQuickAccessPanel.*`: the panel. It builds its own widget
-  tree: a 316-wide plate, a "BASE" small-caps header with a groove, and a wrap box of buttons.
+  tree: a 316-wide plate with a wrap box of buttons and no header, to keep the panel short (one row of buttons
+  is about 72 units high).
 - `Source/RTS_Survival/GameUI/FactoryQuickAccess/W_FactoryQuickAccessButton.*`: one building type.
 - `UMainGameUI`: binds `M_FactoryQuickAccessPanel` (BindWidgetOptional), initialises it with the training menu
   manager, and decides when it is wanted (`UpdateFactoryQuickAccessPanel`, called from `SetTrainingUIVisibility`
@@ -55,17 +56,18 @@ Render transforms go back to identity when an animation ends, so nothing at rest
 
 The art is set on the panel instance in `MainGameUI_HUD` (Details > Factory Quick Access): the plate
 (`MI9_RTS_T_Sidebar_TrainingPanel_128x128_u_n`), the button states (`MI9_Theme02_T_Btn_SceneItem_*_32x32`), the
-width, padding, button size and gap, the header text, and whether the panel shows with nothing selected. If an art
+width, padding, button size and gap, and whether the panel shows with nothing selected. If an art
 slot is empty, the panel loads the same instances by path. The HUD's training menu also uses them, so they are
 always cooked.
 
 ## Testing
 
-Use the offscreen HUD capture with `-UISnapshotSquadsOnly`. In the units step it selects only soldiers, so no trainer
-is primary and the panel shows. The trainer step should show the training menu without the panel:
+Use the offscreen HUD capture with `-UISnapshotNonTrainer`. In the units step it selects one player unit without a
+training menu (on `Test_TrainingUI`, a truck that trains nothing, such as the metal vault), so the panel shows. The
+trainer step should show the training menu without the panel:
 
 ```
-UnrealEditor-Cmd.exe RTS_Survival.uproject /Game/RTS_Survival/Maps/UnitTests/Test_TrainingUI -game -unattended -nosound -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -UISnapshot -UISnapshotFinishTruckAnims -UISnapshotDelay=35 -UISnapshotSquadsOnly
+UnrealEditor-Cmd.exe RTS_Survival.uproject /Game/RTS_Survival/Maps/UnitTests/Test_TrainingUI -game -unattended -nosound -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -UISnapshot -UISnapshotFinishTruckAnims -UISnapshotDelay=35 -UISnapshotNonTrainer
 ```
 
 Add `-UISnapshotHoverAction` to check that the panel hides while an action button is hovered.
