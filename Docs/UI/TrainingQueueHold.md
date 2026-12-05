@@ -33,6 +33,15 @@ On a training item:
 
 The menu sets the status in `CreateWidgetStateForOption` on every refresh. `UpdateUIClockAtInsufficientResources` sets it right away on the item in training.
 
+## Menu clock
+
+The clock on the item in training (`UW_CoolDownItem`, material `M_CooldownClock` on `MPC_Time.WorldTime`) sweeps continuously, but the queue pays and counts down in whole seconds. The menu also refreshes every second from `CheckRequirementsAndRefreshUI`, on its own timer, and every refresh restarts the clock.
+- Restart the clock from `UTrainerComponent::GetActiveItemClockSecondsLeft`, never from `RemainingTrainingTime`. Whole seconds set the clock back by the part of the second it already showed, so it stepped back and swept the same arc again every second.
+  - The getter subtracts how far the queue timer is into its current second. Inside the queue's own tick it wraps that to 0, because the timer reports a full second until it reschedules.
+  - During a resource stall it returns one second less than the whole seconds left: the clock already swept the unpaid second, and the next paid second continues from there.
+- The clock is paused whenever `GetIsActiveItemCountingDown` is false: queue paused, stalled, held, waiting for the asset, or a field defense whose pit is not standing yet.
+- Pausing the whole queue (`SetPauseQueue`) still restarts its current second when it resumes, so the clock can step back once at that moment.
+
 ## Testing
 
-`-FieldDefenseValidate` covers the hold controls with the `HoldingOptions` phase; see [FieldDefenses.md](FieldDefenses.md). Add `-FieldDefenseCapture=<folder>` to get the menu screenshots and the item renders in `TrainingItemLooks/`. `*_real.png` is drawn at the item's DPI scale on screen, so it shows true pixel size at the run's resolution; `*_x1` and `*_x3` are for reading the layout.
+`-FieldDefenseValidate` covers the hold controls with the `HoldingOptions` phase; see [FieldDefenses.md](FieldDefenses.md). That phase also reads the active item's clock every frame, while the released pit and then the harvester train (`active_clock_never_steps_back`). Any reading that goes up for the same item fails the check. Add `-FieldDefenseCapture=<folder>` to get the menu screenshots and the item renders in `TrainingItemLooks/`. `*_real.png` is drawn at the item's DPI scale on screen, so it shows true pixel size at the run's resolution; `*_x1` and `*_x3` are for reading the layout.

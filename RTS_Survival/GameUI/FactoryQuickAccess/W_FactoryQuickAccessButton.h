@@ -70,17 +70,23 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_CountText;
+	bool GetIsValidCountText() const;
 
 	// Thin strip along the bottom of the button that fills while one of the buildings trains.
 	UPROPERTY()
 	TObjectPtr<UProgressBar> M_TrainingProgressBar;
+	bool GetIsValidTrainingProgressBar() const;
 
 	// Gold glow over the whole button; its opacity follows M_AnimationState.FlashAlpha.
 	UPROPERTY()
 	TObjectPtr<UImage> M_FlashImage;
+	bool GetIsValidFlashImage() const;
 
 	ENomadicSubtype M_Building = ENomadicSubtype::Nomadic_None;
 	int32 M_BuildingCount = 0;
+
+	// The building count the tooltip text was made for; INDEX_NONE until the first update.
+	int32 M_TooltipBuildingCount = INDEX_NONE;
 
 	// Position in the building list for the next right click, so repeated right clicks visit every building.
 	int32 M_CameraCycleIndex = 0;

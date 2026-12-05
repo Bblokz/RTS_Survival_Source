@@ -71,9 +71,13 @@ struct RTS_SURVIVAL_API FWorldMissionContext
 	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
 	FPlayerCardSaveData CampaignCardData;
 
-	// Finished stages of the enemy superweapon when the operation started. No effect is designed yet.
+	// Finished stages of the enemy superweapon when the operation started.
 	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
 	int32 FreezeStage = 0;
+
+	/** Freeze strikes the Soviets may fire in this mission; 0 when the mission is not fought on frozen ground. */
+	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
+	int32 FreezeStrikeCount = 0;
 
 	/**
 	 * @brief Sums the signed contribution ledger so the total cannot become stale.

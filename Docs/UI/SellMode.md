@@ -25,6 +25,13 @@ The sell mode ignores these completely (no outline, no refusal):
 
 The 75% is `RTSSellRules::RefundFraction`. Each resource is rounded down separately.
 
+A field defense placed in a level or spawned already built (a drop) never goes through owner construction. It keeps the
+status `BXS_NotUnlocked` or `BXS_UnlockedButNotBuild` while it stands. `GetFieldDefenseStatusRefusal` therefore treats
+those statuses as built.
+
+Buildings and expansions are refunded from the current price, not the price that was paid. Only field defenses store
+the price paid.
+
 ## Flow
 
 1. The button calls `UMainGameUI::OnSellButtonClicked`, which calls `ACPPController::ToggleSellMode`. The controller
@@ -38,13 +45,23 @@ The 75% is `RTSSellRules::RefundFraction`. Each resource is rounded down separat
      `ERTSOutLineTypes::SellTarget` (5, the orange slot of `M_PP_Outliner_Master`). The previous custom depth of each
      component is stored and restored afterwards.
    - `UW_SellCursorTooltip` follows the cursor and shows the same quote. It flips side near the viewport edges.
+     - Over empty ground it is a small "SELL MODE" tag with the exit key.
+     - Over a building that needs a confirm, it shows only the name and the refund. The confirm adds the details.
+   - A crew pawn attached to a pit or bunker resolves to that structure, so the outline does not drop while the
+     cursor crosses the crew.
 3. Left click: `RegularPrimaryClick` gives the click to `USellModeComponent::TryHandlePrimaryClick` before the
    selection proxy redirect and before any other handling.
-   - A field defense is sold at once. The mode then ends, unless Shift is held.
-   - A building or expansion opens `UW_SellConfirmDialog`: "Are you sure you want to sell the Barracks?". The dialog
-     dims the screen and takes all clicks. Enter or Sell confirms. Esc, Cancel, a right click or a click beside the
-     plate cancels. A sale through the confirm always ends the mode.
-4. Right click, Esc or the button again ends the mode. The right press and its release are both swallowed, so the
+   - A field defense is sold at once.
+   - A building or expansion opens `UW_SellConfirmDialog`: "Are you sure you want to sell the Barracks?".
+     - The plate opens beside the click, to its right, or to its left near the right edge. Its buttons are never
+       under the cursor.
+     - The screen dims lightly, and the dialog takes all clicks.
+     - For 0.35 s after it opens, the dialog ignores clicks and keys, so the second click of a double click cannot
+       answer it. Double clicks are always ignored.
+     - Enter or Sell confirms.
+     - Esc, Cancel, a right click or a click beside the plate cancels.
+   - The mode stays on after every sale, so the player can sell one structure after another.
+4. Only a right click, Esc or the button again ends the mode. The right press and its release are both swallowed, so the
    release gives no move order and does not deselect.
 5. The mode ends by itself when a global ability, a placement or an action button starts, and when the tech tree, the
    full map or a cinematic opens (`GetIsSellModeBlockedByOtherMode`).
@@ -62,10 +79,11 @@ Selling removes storage: the building's `UResourceDropOff` capacity and the extr
 
 `RTSSellRules::ExecuteSale` order:
 1. Quote again.
-2. Tear down. A building uses `ANomadicVehicle::SellBuilding`; an expansion uses `Destroy`.
-3. Pay the refund with `UPlayerResourceManager::RefundCosts`. The storage is gone by now, so the refund cannot land in
+2. Start the sink and the smoke ring (`RTSSellTeardownFx::Play`, see below) while the structure still stands.
+3. Tear down. A building uses `ANomadicVehicle::SellBuilding`; an expansion uses `Destroy`.
+4. Pay the refund with `UPlayerResourceManager::RefundCosts`. The storage is gone by now, so the refund cannot land in
    it.
-4. Spawn the dust (`NS_Deploy_HeavyDust`, scaled to the footprint) and the rising "+ N Resource" text.
+5. Spawn the dust (`NS_Deploy_HeavyDust`, scaled to the footprint) and the rising "+ N Resource" text.
 
 `ANomadicVehicle::SellBuilding` is the sale teardown. Unlike `UnitDies` it plays no announcer line, no death event and
 no crew effects. It:
@@ -76,12 +94,30 @@ no crew effects. It:
   deregistration so the refund is not lost into the sold storage);
 - deregisters from the game state and destroys the actor.
 
+### Sink and smoke ring
+
+Every sale ends with the structure sinking straight into the ground inside a ring of smoke around its footprint.
+`RTSSellTeardownFx::Play` does this. The gameplay teardown stays instant: storage, refund and selection do not wait
+for the animation.
+- **Copy:** the visible meshes of everything sold (`RTSSellRules::GatherActorsSoldWithTarget`: the structure, its
+  expansions, turrets, attachments, a pit's crew) are copied into a temporary actor (root `SellSinkRoot`, no
+  collision), with their materials, custom primitive data, instances and pose. Skeletal meshes become posed
+  `UPoseableMeshComponent`s, so no animation runs.
+- **Sink:** `FRTS_VerticalCollapse` moves the copy down by its height plus 1.5 m, with a small random tilt, in 2.5 to
+  4.5 s (about 2.6 m/s). The copy destroys itself at the end.
+- **Footprint:** the box of the copied meshes in the structure's yaw frame. A skeletal mesh counts with its imported
+  bounds: the medium factory's crane reports runtime bounds about 100 m wide.
+- **Smoke ring:** `NS_DestructionSmoke_Large` at scale 0.45, one plume about every 3.2 m along the footprint's edge,
+  0.6 m outside it, 6 to 16 per wave, each snapped to the ground. A second wave between the first one's plumes starts
+  at 45% of the sink.
+
 ## Look
 
 - **Button:** `UW_GlassIconButton`. Art from `UISkins/_generator/glass_buttons.py` (`Sell`: a stack of coins in amber
   glass), imported by `UISkins/_generator/import_sell_button.py` to
   `/Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Sell_{n,h,p,a}`. The `a` art is the
-  lit state, shown while the mode is on (`SetLatched`).
+  lit state, shown while the mode is on (`SetLatched`): brighter glass and an amber ring inside the bezel
+  (`LIT_RING`). Hovering the lit button brightens it a little more.
 - **Cursor plate and confirm:** built in C++ from the HUD's small-panel plates and the placement panel wear. Styles
   are in `GameUI/SellMode/SellModeUIStyle`. Amounts use the HUD's resource rich text (`DT_Resources_RichText`,
   `ResourceImage_Decorator`). The accent is the button's amber, not the placement panel's cyan.
@@ -90,7 +126,10 @@ no crew effects. It:
 ## Files
 
 - `Player/SellMode/RTSSellTypes.h`, `RTSSellRules.*`: rules, quote, sale.
+- `Player/SellMode/RTSSellTeardownFx.*`: the sink and the smoke ring.
 - `Player/SellMode/SellModeComponent.*`: mode state, outline, widgets, input. A component of `ACPPController`.
 - `GameUI/SellMode/W_SellCursorTooltip.*`, `W_SellConfirmDialog.*`, `SellModeUIStyle.*`: widgets.
 - `GameUI/MainGameUI.cpp`: `InitMainGameUI_InitSellButton`, `PlaceSellButtonOnCanvas`.
-- `Player/SellMode/Tests/SellModeTestSubsystem.*`: the `-SellModeValidate` headless check.
+- `Player/SellMode/Tests/SellModeTestSubsystem.*`: the `-SellModeValidate` headless check. The test map runs enemy
+  AI and strafing planes, so the check makes its trucks invulnerable. A sale fails only on an error text that the
+  run had not logged before it, so repeating map errors do not count.

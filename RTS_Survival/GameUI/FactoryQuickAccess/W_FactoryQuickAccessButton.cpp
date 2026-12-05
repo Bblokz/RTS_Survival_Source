@@ -180,27 +180,31 @@ void UW_FactoryQuickAccessButton::UpdateBuildingState(const int32 BuildingCount,
 {
 	M_BuildingCount = BuildingCount;
 	SetVisibility(BuildingCount > 0 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	if (IsValid(M_CountText))
-	{
-		// One building needs no number; from two on the badge says how many there are.
-		constexpr int32 MinBuildingsForCount = 2;
-		M_CountText->SetText(FText::AsNumber(BuildingCount));
-		M_CountText->SetVisibility(BuildingCount >= MinBuildingsForCount
-			                           ? ESlateVisibility::HitTestInvisible
-			                           : ESlateVisibility::Collapsed);
-	}
-	if (IsValid(M_TrainingProgressBar))
-	{
-		M_TrainingProgressBar->SetPercent(FMath::Clamp(TrainingProgress, 0.f, 1.f));
-		M_TrainingProgressBar->SetVisibility(bIsTraining
-			                                     ? ESlateVisibility::HitTestInvisible
-			                                     : ESlateVisibility::Collapsed);
-	}
 	UpdateTooltip();
+	if (not GetIsValidCountText() || not GetIsValidTrainingProgressBar())
+	{
+		return;
+	}
+	// One building needs no number; from two on the badge says how many there are.
+	constexpr int32 MinBuildingsForCount = 2;
+	M_CountText->SetText(FText::AsNumber(BuildingCount));
+	M_CountText->SetVisibility(BuildingCount >= MinBuildingsForCount
+		                           ? ESlateVisibility::HitTestInvisible
+		                           : ESlateVisibility::Collapsed);
+	M_TrainingProgressBar->SetPercent(FMath::Clamp(TrainingProgress, 0.f, 1.f));
+	M_TrainingProgressBar->SetVisibility(bIsTraining
+		                                     ? ESlateVisibility::HitTestInvisible
+		                                     : ESlateVisibility::Collapsed);
 }
 
 void UW_FactoryQuickAccessButton::UpdateTooltip()
 {
+	// Setting a tooltip builds a new one, which would restart an open tooltip on every refresh.
+	if (M_TooltipBuildingCount == M_BuildingCount)
+	{
+		return;
+	}
+	M_TooltipBuildingCount = M_BuildingCount;
 	FString Tooltip = Global_GetNomadicDisplayName(M_Building);
 	if (M_BuildingCount > 1)
 	{
@@ -216,7 +220,7 @@ void UW_FactoryQuickAccessButton::PlayAppearAnimation(const float DelaySeconds, 
 	M_AnimationState.AppearElapsed = 0.f;
 	M_AnimationState.bIsAppearing = true;
 	M_AnimationState.bHasIdleTransform = false;
-	if (bFlash && IsValid(M_FlashImage))
+	if (bFlash && GetIsValidFlashImage())
 	{
 		M_AnimationState.FlashElapsed = 0.f;
 		M_AnimationState.bIsFlashing = true;
@@ -287,7 +291,7 @@ void UW_FactoryQuickAccessButton::TickHoverAnimation(const float DeltaTime)
 void UW_FactoryQuickAccessButton::TickFlashAnimation(const float DeltaTime)
 {
 	using namespace FactoryQuickAccessButtonConstants;
-	if (not M_AnimationState.bIsFlashing || not IsValid(M_FlashImage))
+	if (not M_AnimationState.bIsFlashing || not GetIsValidFlashImage())
 	{
 		return;
 	}
@@ -412,6 +416,57 @@ bool UW_FactoryQuickAccessButton::GetIsValidTrainingMenuManager() const
 		this,
 		"M_TrainingMenuManager",
 		"GetIsValidTrainingMenuManager",
+		this
+	);
+
+	return false;
+}
+
+bool UW_FactoryQuickAccessButton::GetIsValidCountText() const
+{
+	if (IsValid(M_CountText))
+	{
+		return true;
+	}
+
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this,
+		"M_CountText",
+		"GetIsValidCountText",
+		this
+	);
+
+	return false;
+}
+
+bool UW_FactoryQuickAccessButton::GetIsValidTrainingProgressBar() const
+{
+	if (IsValid(M_TrainingProgressBar))
+	{
+		return true;
+	}
+
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this,
+		"M_TrainingProgressBar",
+		"GetIsValidTrainingProgressBar",
+		this
+	);
+
+	return false;
+}
+
+bool UW_FactoryQuickAccessButton::GetIsValidFlashImage() const
+{
+	if (IsValid(M_FlashImage))
+	{
+		return true;
+	}
+
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this,
+		"M_FlashImage",
+		"GetIsValidFlashImage",
 		this
 	);
 
