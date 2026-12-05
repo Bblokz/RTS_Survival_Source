@@ -153,6 +153,9 @@ private:
 	                                const FGuid& SourceKey, const FWorldStrengthReason& StrengthReason) const;
 
 	void ApplyBuildingEffectsAfterBuild(EWorldCampaignBuilding Building);
+
+	/** @return true while an enemy division besieges the spot (UWorldEnemyTurnDirector); its building gives nothing. */
+	bool GetIsBuildNodeBesieged(const AWorldBuildNode* BuildNode) const;
 	int32 GetCurrentTurn() const;
 
 	/** @return The fog manager, found once in the world; nullptr when none was spawned. */

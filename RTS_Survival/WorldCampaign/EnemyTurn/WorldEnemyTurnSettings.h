@@ -73,6 +73,10 @@ struct RTS_SURVIVAL_API FWorldEnemyTurnNumbers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0"))
 	float SpawnDistanceFromSource = 1600.f * WorldCampaignMapScale::DistanceScale;
 
+	/** A division this close (XY) to a build spot of the player besieges it: the building there gives nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn", meta = (ClampMin = "0"))
+	float SiegeRadius = 450.f;
+
 	/** Roster and fallback strength per piece type. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy Turn")
 	TMap<EWorldFieldDivisions, FWorldEnemyReactionPieceSetup> PieceSetups;

@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 #include "RTS_Survival/WorldCampaign/StrengthTypes/WorldStrengthTypes.h"
+#include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyPersonality.h"
 #include "WorldEnemyTurnDirector.generated.h"
 
 class AAnchorPoint;
@@ -19,6 +20,17 @@ class UWorldFortificationModificationsComponent;
 class UWorldStrengthEstimationComponent;
 struct FWorldEnemyTurnPlace;
 struct FWorldEnemyTurnState;
+struct FWorldEnemyTurnPlace;
+struct FWorldEnemyTargetContext;
+
+/**
+ * @brief A building of the player the enemy can besiege.
+ */
+struct FWorldEnemySiegeTarget
+{
+	FName BuildNodeId = NAME_None;
+	FVector Location = FVector::ZeroVector;
+};
 
 /**
  * @brief What the last enemy turn did, for a future enemy-turn UI. Built from saved state, so it survives a reload.
@@ -127,6 +139,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Enemy Turn")
 	bool GetIsEnemyTurnInProgress() const { return bM_IsEnemyTurnInProgress; }
 
+	/** @return Id of the enemy commander of this campaign; None before the first enemy turn. */
+	UFUNCTION(BlueprintPure, Category = "World Campaign|Enemy Turn")
+	FName GetPersonalityId() const;
+
+	/**
+	 * @brief Whether an enemy division stands at a build spot of the player. A besieged building gives no income,
+	 * no support and no new reveal until the division is destroyed or driven off.
+	 * @param BuildNodeId The build spot.
+	 * @param BuildNodeLocation Where the build spot is.
+	 * @return true while a division sent to besiege this spot stands within the siege radius.
+	 */
+	bool GetIsBuildNodeBesieged(FName BuildNodeId, const FVector& BuildNodeLocation) const;
+
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Enemy Turn")
 	FWorldEnemyTurnSummary GetLastEnemyTurnSummary() const;
 
@@ -166,6 +191,45 @@ private:
 
 	// Held from PlayEnemyTurn until all enemy movement ended.
 	FSimpleDelegate M_OnTurnFinished;
+
+	// The commander of the running enemy turn; picked once per campaign and kept in the save by its id.
+	FWorldEnemyPersonality M_ActivePersonality;
+
+	/** Picks the campaign's commander on its first enemy turn and loads its numbers for this turn. */
+	void SelectActivePersonality(FWorldEnemyTurnState& EnemyTurnState);
+
+	/** @return Where the player struck and where the HQs and the head of the freeze chain are. */
+	FWorldEnemyTargetContext BuildTargetContext(const FWorldEnemyTurnState& EnemyTurnState) const;
+
+	/** @return Division types the commander may field: with weights, every type that has a class; else the settings'. */
+	TArray<EWorldFieldDivisions> BuildAvailableDivisionTypes() const;
+
+	/** @return The player's buildings as siege targets, sorted by build spot id. */
+	TArray<FWorldEnemySiegeTarget> BuildSiegeTargets() const;
+
+	/**
+	 * @brief Spawns one piece at the source nearest a location and orders it there.
+	 * @param EnemyTurnState State of the turn, for the piece's key.
+	 * @param PieceType Convoy or division type.
+	 * @param TargetLocation Where the piece goes.
+	 * @param PieceIndex Index of the piece this turn; part of its key.
+	 * @param Sources Places that can send pieces.
+	 * @param InOutSpawnCountBySource Pieces already sent from each source this turn, to fan them out.
+	 * @param OutPieceKey Receives the key of the piece.
+	 * @return The piece with its move order, or nullptr when it could not be placed.
+	 */
+	AWorldDivisionBase* SpawnPieceWithOrder(const FWorldEnemyTurnState& EnemyTurnState, EWorldFieldDivisions PieceType,
+	                                        const FVector& TargetLocation, int32 PieceIndex,
+	                                        const TArray<FWorldEnemyTurnPlace>& Sources,
+	                                        TMap<FGuid, int32>& InOutSpawnCountBySource, FGuid& OutPieceKey);
+
+	/** Sends one division to besiege a building of the player; see FWorldEnemyPersonality::SiegeShare. */
+	bool TrySendSiegePiece(FWorldEnemyTurnState& EnemyTurnState, EWorldFieldDivisions PieceType,
+	                       const FWorldEnemySiegeTarget& SiegeTarget, int32 PieceIndex,
+	                       const TArray<FWorldEnemyTurnPlace>& Sources, TMap<FGuid, int32>& InOutSpawnCountBySource);
+
+	/** Keeps besieging divisions on their way and frees those whose building is gone. */
+	void RefreshSiegeOrders(FWorldEnemyTurnState& EnemyTurnState);
 
 	ERTSGameDifficulty M_ActiveDifficulty = ERTSGameDifficulty::Normal;
 	int32 M_ActiveTurnSeed = 0;

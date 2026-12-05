@@ -7,7 +7,13 @@
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignProgressManager.h"
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignRules.h"
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignRulesSettings.h"
+#include "RTS_Survival/WorldCampaign/DeveloperSettings/WorldCampaignSettings.h"
+#include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyPersonalitySettings.h"
 #include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnPlanning.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainManager.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainRules.h"
+#include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNode.h"
+#include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNodeManager.h"
 #include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnSettings.h"
 #include "RTS_Survival/WorldCampaign/SaveAndState/WorldStateAndSaveManager/WorldStateAndSaveManager.h"
 #include "RTS_Survival/WorldCampaign/StrengthTypes/WorldFortificationModificationsComponent.h"
@@ -113,12 +119,14 @@ void UWorldEnemyTurnDirector::PlayEnemyTurn(const ERTSGameDifficulty GameDifficu
 
 	// The split uses the alert the player's last operation left; the cooling follows when the turn ends.
 	OnAlertChanged.Broadcast(EnemyTurnState->Alert);
-	const FWorldEnemyBudgetSplit BudgetSplit = WorldCampaignRules::SplitEnemyBudget(
-		UWorldCampaignRulesSettings::GetNumbers(), EnemyTurnState->Alert);
+	SelectActivePersonality(*EnemyTurnState);
+	const FWorldEnemyBudgetSplit BudgetSplit = WorldEnemyPersonalityRules::SplitBudget(
+		UWorldCampaignRulesSettings::GetNumbers(), EnemyTurnState->Alert, M_ActivePersonality);
 	EnemyTurnState->LastTurnReactionPoints = BudgetSplit.ReactionPoints;
 	EnemyTurnState->LastTurnFreezePoints = BudgetSplit.FreezePoints;
 
 	RefreshExistingReactionOrders(*EnemyTurnState);
+	RefreshSiegeOrders(*EnemyTurnState);
 	SpendReactionPoints(*EnemyTurnState, BudgetSplit.ReactionPoints);
 	PayFreeze(*EnemyTurnState, BudgetSplit.FreezePoints);
 	StartEnemyMovement();
@@ -271,16 +279,20 @@ void UWorldEnemyTurnDirector::SpendReactionPoints(FWorldEnemyTurnState& EnemyTur
 	const FWorldCampaignRuleNumbers& RuleNumbers = UWorldCampaignRulesSettings::GetNumbers();
 	const FWorldEnemyTurnNumbers& EnemyTurnNumbers = UWorldEnemyTurnSettings::GetNumbers();
 	const int32 AvailablePoints = FMath::Max(0, ReactionPoints) + FMath::Max(0, EnemyTurnState.BankedReactionPoints);
-	const FWorldEnemyReactionPurchase Purchase = WorldEnemyTurnPlanning::PlanReactionPurchase(
-		AvailablePoints, RuleNumbers.ConvoyReactionCost, RuleNumbers.DivisionReactionCost,
-		EnemyTurnNumbers.MaxReactionPiecesPerTurn);
-	const TArray<EWorldFieldDivisions> PieceTypes = WorldEnemyTurnPlanning::PlanPieceTypes(
-		Purchase, EnemyTurnNumbers.ReactionDivisionTypes, M_ActiveTurnSeed);
+	const FWorldEnemyReactionPurchase Purchase = WorldEnemyPersonalityRules::PlanPurchase(
+		AvailablePoints, RuleNumbers.ConvoyReactionCost, RuleNumbers.DivisionReactionCost, M_ActivePersonality);
+	const TArray<EWorldFieldDivisions> PieceTypes = WorldEnemyPersonalityRules::PlanPieceTypes(
+		Purchase, BuildAvailableDivisionTypes(), M_ActivePersonality, M_ActiveTurnSeed);
 
 	const TArray<FWorldEnemyTurnPlace> TargetCandidates = BuildTargetCandidates();
-	const TArray<int32> TargetIndices = WorldEnemyTurnPlanning::SelectReactionTargetIndices(
-		BuildStruckLocations(EnemyTurnState), TargetCandidates, EnemyTurnNumbers.MaxReactionTargetsPerTurn);
+	const TArray<int32> TargetIndices = WorldEnemyPersonalityRules::SelectTargetIndices(
+		BuildTargetContext(EnemyTurnState), TargetCandidates, M_ActivePersonality);
 	const TArray<FWorldEnemyTurnPlace> Sources = BuildSourceCandidates();
+	// Divisions come first in PieceTypes, so the first SiegeCount pieces are the besiegers.
+	const TArray<FWorldEnemySiegeTarget> SiegeTargets = BuildSiegeTargets();
+	const int32 DivisionsBought = PieceTypes.Num() - Purchase.ConvoyCount;
+	const int32 SiegeCount = WorldEnemyPersonalityRules::GetSiegeDivisionCount(
+		DivisionsBought, SiegeTargets.Num(), M_ActivePersonality);
 
 	// Points of pieces that could not be placed go back to the bank instead of being lost.
 	// Divisions dropped because no division type is configured are refunded too.
@@ -290,9 +302,15 @@ void UWorldEnemyTurnDirector::SpendReactionPoints(FWorldEnemyTurnState& EnemyTur
 	for (int32 PieceIndex = 0; PieceIndex < PieceTypes.Num(); PieceIndex++)
 	{
 		const int32 TargetSlot = WorldEnemyTurnPlanning::GetTargetIndexForPiece(PieceIndex, TargetIndices.Num());
-		const bool bWasSent = TargetIndices.IsValidIndex(TargetSlot)
-			&& TrySendReactionPiece(EnemyTurnState, PieceTypes[PieceIndex], TargetCandidates[TargetIndices[TargetSlot]],
-			                        PieceIndex, Sources, SpawnCountBySource);
+		const bool bIsBesieger = PieceIndex < SiegeCount;
+		const bool bWasSent = bIsBesieger
+			                      ? TrySendSiegePiece(EnemyTurnState, PieceTypes[PieceIndex],
+			                                          SiegeTargets[PieceIndex % SiegeTargets.Num()], PieceIndex, Sources,
+			                                          SpawnCountBySource)
+			                      : TargetIndices.IsValidIndex(TargetSlot)
+			                      && TrySendReactionPiece(EnemyTurnState, PieceTypes[PieceIndex],
+			                                              TargetCandidates[TargetIndices[TargetSlot]], PieceIndex, Sources,
+			                                              SpawnCountBySource);
 		if (not bWasSent)
 		{
 			UnspentPoints += WorldEnemyTurnDirectorPrivate::GetReactionCost(PieceTypes[PieceIndex], RuleNumbers);
@@ -309,35 +327,14 @@ bool UWorldEnemyTurnDirector::TrySendReactionPiece(FWorldEnemyTurnState& EnemyTu
                                                    const TArray<FWorldEnemyTurnPlace>& Sources,
                                                    TMap<FGuid, int32>& InOutSpawnCountBySource)
 {
-	const int32 SourceIndex = WorldEnemyTurnPlanning::SelectNearestPlaceIndex(Target.Location, Sources);
-	const AAnchorPoint* SourceAnchor = Sources.IsValidIndex(SourceIndex) ? FindAnchorByKey(Sources[SourceIndex].Key)
-		                                   : nullptr;
 	const AAnchorPoint* TargetAnchor = FindAnchorByKey(Target.Key);
-	const FGuid PieceKey = WorldEnemyTurnPlanning::BuildReactionPieceKey(
-		GetCampaignSeed(), EnemyTurnState.EnemyTurnsPlayed, PieceIndex);
-	if (not IsValid(SourceAnchor) || not IsValid(TargetAnchor) || IsValid(M_DivisionManager->FindDivisionByKey(PieceKey)))
-	{
-		return false;
-	}
-
-	int32& SpawnCountAtSource = InOutSpawnCountBySource.FindOrAdd(Sources[SourceIndex].Key);
-	const FVector2D SpawnDirection = WorldEnemyTurnPlanning::BuildSpawnDirection(
-		Sources[SourceIndex].Location, Target.Location, SpawnCountAtSource);
-	SpawnCountAtSource++;
-	const FVector2D SpawnXY = Sources[SourceIndex].Location
-		+ SpawnDirection * UWorldEnemyTurnSettings::GetNumbers().SpawnDistanceFromSource;
-	const FVector SpawnLocation(SpawnXY.X, SpawnXY.Y, SourceAnchor->GetActorLocation().Z);
-
-	AWorldDivisionBase* Piece = M_DivisionManager->SpawnEnemyReactionPiece(
-		PieceType, SpawnLocation, PieceKey, M_ActiveDifficulty);
+	FGuid PieceKey;
+	AWorldDivisionBase* Piece = IsValid(TargetAnchor)
+		                            ? SpawnPieceWithOrder(EnemyTurnState, PieceType, TargetAnchor->GetActorLocation(),
+		                                                        PieceIndex, Sources, InOutSpawnCountBySource, PieceKey)
+		                                  : nullptr;
 	if (not IsValid(Piece))
 	{
-		return false;
-	}
-
-	if (not Piece->IssueMoveOrderToPoint(TargetAnchor->GetActorLocation()))
-	{
-		(void)M_DivisionManager->RemoveDivisionByKey(PieceKey);
 		return false;
 	}
 
@@ -355,13 +352,253 @@ bool UWorldEnemyTurnDirector::TrySendReactionPiece(FWorldEnemyTurnState& EnemyTu
 	return true;
 }
 
+FName UWorldEnemyTurnDirector::GetPersonalityId() const
+{
+	// Quiet check on purpose: the UI may ask before the director was initialized.
+	const UWorldCampaignProgressManager* const ProgressManager = M_ProgressManager.Get();
+	return IsValid(ProgressManager) ? ProgressManager->GetProgressState().EnemyTurn.PersonalityId : NAME_None;
+}
+
+void UWorldEnemyTurnDirector::SelectActivePersonality(FWorldEnemyTurnState& EnemyTurnState)
+{
+	const UWorldEnemyPersonalitySettings* const PersonalitySettings = UWorldEnemyPersonalitySettings::Get();
+	if (EnemyTurnState.PersonalityId.IsNone())
+	{
+		EnemyTurnState.PersonalityId = PersonalitySettings->ChoosePersonalityIdForCampaign(GetCampaignSeed());
+	}
+
+	M_ActivePersonality = PersonalitySettings->GetPersonalityOrDefault(EnemyTurnState.PersonalityId);
+	UE_LOG(LogTemp, Display, TEXT("RTS_ENEMYPERSONALITY turn=%d personality=%s alert=%.2f"),
+	       EnemyTurnState.EnemyTurnsPlayed, *EnemyTurnState.PersonalityId.ToString(), EnemyTurnState.Alert);
+}
+
+FWorldEnemyTargetContext UWorldEnemyTurnDirector::BuildTargetContext(const FWorldEnemyTurnState& EnemyTurnState) const
+{
+	FWorldEnemyTargetContext Context;
+	Context.StruckLocations = BuildStruckLocations(EnemyTurnState);
+	// About the distance between two neighbouring places: the generator's own spacing, not a second number.
+	Context.HalfPullDistance = UWorldEnemyTurnSettings::GetNumbers().SpawnDistanceFromSource;
+	if (not GetIsValidWorldGenerator())
+	{
+		return Context;
+	}
+
+	const FWorldCampaignPlacementState& PlacementState = M_WorldGenerator->GetPlacementState();
+	if (IsValid(PlacementState.PlayerHQAnchor))
+	{
+		Context.bHasPlayerHQ = true;
+		Context.PlayerHQLocation = WorldEnemyTurnDirectorPrivate::GetXY(PlacementState.PlayerHQAnchor->GetActorLocation());
+	}
+
+	if (const AAnchorPoint* const EnemyHQAnchor = FindAnchorByKey(PlacementState.EnemyHQAnchorKey))
+	{
+		Context.bHasEnemyHQ = true;
+		Context.EnemyHQLocation = WorldEnemyTurnDirectorPrivate::GetXY(EnemyHQAnchor->GetActorLocation());
+	}
+
+	const AWorldPlayerController* const WorldPlayerController = M_WorldPlayerController.Get();
+	const UWorldFreezeChainManager* const FreezeChainManager = IsValid(WorldPlayerController)
+		                                                          ? WorldPlayerController->GetWorldFreezeChainManager()
+		                                                          : nullptr;
+	FVector ChainHeadLocation;
+	if (IsValid(FreezeChainManager) && FreezeChainManager->TryGetChainHeadLocation(ChainHeadLocation))
+	{
+		Context.bHasChainHead = true;
+		Context.ChainHeadLocation = WorldEnemyTurnDirectorPrivate::GetXY(ChainHeadLocation);
+	}
+	return Context;
+}
+
+TArray<EWorldFieldDivisions> UWorldEnemyTurnDirector::BuildAvailableDivisionTypes() const
+{
+	const TArray<EWorldFieldDivisions>& SettingsTypes = UWorldEnemyTurnSettings::GetNumbers().ReactionDivisionTypes;
+	const UWorldCampaignSettings* const CampaignSettings = UWorldCampaignSettings::Get();
+	// A commander without weights is the plain enemy and keeps the settings' list.
+	if (M_ActivePersonality.DivisionTypeWeights.Num() == 0 || not IsValid(CampaignSettings))
+	{
+		return SettingsTypes;
+	}
+
+	TArray<EWorldFieldDivisions> AvailableTypes;
+	for (const TPair<EWorldFieldDivisions, TSubclassOf<AWorldDivisionBase>>& ClassByType :
+	     CampaignSettings->WorldDivisionClassByType)
+	{
+		const bool bIsDivision = ClassByType.Key != EWorldFieldDivisions::None
+			&& ClassByType.Key != EWorldFieldDivisions::SovietSupplyConvoy;
+		if (bIsDivision && ClassByType.Value != nullptr)
+		{
+			AvailableTypes.Add(ClassByType.Key);
+		}
+	}
+
+	// Sorted so the pick never depends on the order of the settings map.
+	AvailableTypes.Sort([](const EWorldFieldDivisions Left, const EWorldFieldDivisions Right)
+	{
+		return static_cast<uint8>(Left) < static_cast<uint8>(Right);
+	});
+	return AvailableTypes.Num() > 0 ? AvailableTypes : SettingsTypes;
+}
+
+TArray<FWorldEnemySiegeTarget> UWorldEnemyTurnDirector::BuildSiegeTargets() const
+{
+	TArray<FWorldEnemySiegeTarget> SiegeTargets;
+	const AWorldPlayerController* const WorldPlayerController = M_WorldPlayerController.Get();
+	const UWorldBuildNodeManager* const BuildNodeManager = IsValid(WorldPlayerController)
+		                                                      ? WorldPlayerController->GetWorldBuildNodeManager()
+		                                                      : nullptr;
+	if (not IsValid(BuildNodeManager))
+	{
+		return SiegeTargets;
+	}
+
+	for (const AWorldBuildNode* const BuildNode : BuildNodeManager->GetBuildNodes())
+	{
+		if (IsValid(BuildNode) && BuildNode->GetBuilding() != EWorldCampaignBuilding::None)
+		{
+			FWorldEnemySiegeTarget SiegeTarget;
+			SiegeTarget.BuildNodeId = BuildNode->GetBuildNodeId();
+			SiegeTarget.Location = BuildNode->GetActorLocation();
+			SiegeTargets.Add(SiegeTarget);
+		}
+	}
+
+	SiegeTargets.Sort([](const FWorldEnemySiegeTarget& Left, const FWorldEnemySiegeTarget& Right)
+	{
+		return Left.BuildNodeId.LexicalLess(Right.BuildNodeId);
+	});
+	return SiegeTargets;
+}
+
+AWorldDivisionBase* UWorldEnemyTurnDirector::SpawnPieceWithOrder(const FWorldEnemyTurnState& EnemyTurnState,
+                                                                 const EWorldFieldDivisions PieceType,
+                                                                 const FVector& TargetLocation, const int32 PieceIndex,
+                                                                 const TArray<FWorldEnemyTurnPlace>& Sources,
+                                                                 TMap<FGuid, int32>& InOutSpawnCountBySource,
+                                                                 FGuid& OutPieceKey)
+{
+	const FVector2D TargetXY = WorldEnemyTurnDirectorPrivate::GetXY(TargetLocation);
+	const int32 SourceIndex = WorldEnemyTurnPlanning::SelectNearestPlaceIndex(TargetXY, Sources);
+	const AAnchorPoint* SourceAnchor = Sources.IsValidIndex(SourceIndex) ? FindAnchorByKey(Sources[SourceIndex].Key)
+		                                   : nullptr;
+	OutPieceKey = WorldEnemyTurnPlanning::BuildReactionPieceKey(
+		GetCampaignSeed(), EnemyTurnState.EnemyTurnsPlayed, PieceIndex);
+	if (not IsValid(SourceAnchor) || IsValid(M_DivisionManager->FindDivisionByKey(OutPieceKey)))
+	{
+		return nullptr;
+	}
+
+	int32& SpawnCountAtSource = InOutSpawnCountBySource.FindOrAdd(Sources[SourceIndex].Key);
+	const FVector2D SpawnDirection = WorldEnemyTurnPlanning::BuildSpawnDirection(
+		Sources[SourceIndex].Location, TargetXY, SpawnCountAtSource);
+	SpawnCountAtSource++;
+	const FVector2D SpawnXY = Sources[SourceIndex].Location
+		+ SpawnDirection * UWorldEnemyTurnSettings::GetNumbers().SpawnDistanceFromSource;
+	const FVector SpawnLocation(SpawnXY.X, SpawnXY.Y, SourceAnchor->GetActorLocation().Z);
+
+	AWorldDivisionBase* Piece = M_DivisionManager->SpawnEnemyReactionPiece(
+		PieceType, SpawnLocation, OutPieceKey, M_ActiveDifficulty);
+	if (not IsValid(Piece))
+	{
+		return nullptr;
+	}
+
+	if (not Piece->IssueMoveOrderToPoint(TargetLocation))
+	{
+		(void)M_DivisionManager->RemoveDivisionByKey(OutPieceKey);
+		return nullptr;
+	}
+	return Piece;
+}
+
+bool UWorldEnemyTurnDirector::TrySendSiegePiece(FWorldEnemyTurnState& EnemyTurnState,
+                                                const EWorldFieldDivisions PieceType,
+                                                const FWorldEnemySiegeTarget& SiegeTarget, const int32 PieceIndex,
+                                                const TArray<FWorldEnemyTurnPlace>& Sources,
+                                                TMap<FGuid, int32>& InOutSpawnCountBySource)
+{
+	FGuid PieceKey;
+	AWorldDivisionBase* const Piece = SpawnPieceWithOrder(EnemyTurnState, PieceType, SiegeTarget.Location, PieceIndex,
+	                                                      Sources, InOutSpawnCountBySource, PieceKey);
+	if (not IsValid(Piece))
+	{
+		return false;
+	}
+
+	EnemyTurnState.SiegeBuildNodeByPieceKey.Add(PieceKey, SiegeTarget.BuildNodeId);
+	EnemyTurnState.LastTurnDivisionsSpawned++;
+	OnEnemyReactionSpawned.Broadcast(Piece);
+	return true;
+}
+
+void UWorldEnemyTurnDirector::RefreshSiegeOrders(FWorldEnemyTurnState& EnemyTurnState)
+{
+	const TArray<FWorldEnemySiegeTarget> SiegeTargets = BuildSiegeTargets();
+	const float SiegeRadiusSquared = FMath::Square(UWorldEnemyTurnSettings::GetNumbers().SiegeRadius);
+	TArray<FGuid> PieceKeys;
+	EnemyTurnState.SiegeBuildNodeByPieceKey.GetKeys(PieceKeys);
+	PieceKeys.Sort();
+	for (const FGuid& PieceKey : PieceKeys)
+	{
+		const FName BuildNodeId = EnemyTurnState.SiegeBuildNodeByPieceKey.FindRef(PieceKey);
+		const FWorldEnemySiegeTarget* const SiegeTarget = SiegeTargets.FindByPredicate(
+			[BuildNodeId](const FWorldEnemySiegeTarget& Candidate) { return Candidate.BuildNodeId == BuildNodeId; });
+		AWorldDivisionBase* const Piece = M_DivisionManager->FindDivisionByKey(PieceKey);
+		// The piece is gone, or the building is: the siege is over. A surviving piece stays where it stands.
+		if (not IsValid(Piece) || SiegeTarget == nullptr)
+		{
+			EnemyTurnState.SiegeBuildNodeByPieceKey.Remove(PieceKey);
+			continue;
+		}
+
+		const bool bHasArrived = FVector::DistSquared2D(Piece->GetActorLocation(), SiegeTarget->Location) <= SiegeRadiusSquared;
+		if (not bHasArrived && not Piece->GetHasPendingMoveOrder())
+		{
+			(void)Piece->IssueMoveOrderToPoint(SiegeTarget->Location);
+		}
+	}
+}
+
+bool UWorldEnemyTurnDirector::GetIsBuildNodeBesieged(const FName BuildNodeId, const FVector& BuildNodeLocation) const
+{
+	// Quiet checks on purpose: asked every turn by the build spots, also before the first enemy turn.
+	const UWorldCampaignProgressManager* const ProgressManager = M_ProgressManager.Get();
+	const UWorldDivisionManager* const DivisionManager = M_DivisionManager.Get();
+	if (not IsValid(ProgressManager) || not IsValid(DivisionManager))
+	{
+		return false;
+	}
+
+	const float SiegeRadiusSquared = FMath::Square(UWorldEnemyTurnSettings::GetNumbers().SiegeRadius);
+	for (const TPair<FGuid, FName>& SiegeByPiece : ProgressManager->GetProgressState().EnemyTurn.SiegeBuildNodeByPieceKey)
+	{
+		const AWorldDivisionBase* const Piece = SiegeByPiece.Value == BuildNodeId
+			                                        ? DivisionManager->FindDivisionByKey(SiegeByPiece.Key)
+			                                        : nullptr;
+		if (IsValid(Piece) && FVector::DistSquared2D(Piece->GetActorLocation(), BuildNodeLocation) <= SiegeRadiusSquared)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void UWorldEnemyTurnDirector::PayFreeze(FWorldEnemyTurnState& EnemyTurnState, const int32 FreezePoints)
 {
 	const FWorldCampaignRuleNumbers& RuleNumbers = UWorldCampaignRulesSettings::GetNumbers();
 	const bool bWasComplete = WorldCampaignRules::GetIsFreezeComplete(RuleNumbers, EnemyTurnState.FreezeStage);
 	const int32 StageBefore = EnemyTurnState.FreezeStage;
+	// A destroyed relay is rebuilt before the freeze advances again (WorldFreezeChainRules).
+	const FWorldFreezeChainPayment ChainPayment = WorldFreezeChainRules::PayRebuildFirst(
+		FreezePoints, EnemyTurnState.RelayRebuildDebt);
+	EnemyTurnState.LastTurnRelayRebuildPoints = FMath::Max(0, FreezePoints) - ChainPayment.PointsToFreeze;
+	EnemyTurnState.RelayRebuildDebt = ChainPayment.RebuildDebtAfter;
+	if (ChainPayment.RebuildDebtAfter == 0)
+	{
+		EnemyTurnState.DestroyedRelaySlot = INDEX_NONE;
+	}
+
 	const FWorldFreezeAdvance FreezeAdvance = WorldCampaignRules::AdvanceFreeze(
-		RuleNumbers, EnemyTurnState.FreezeProgressPoints, EnemyTurnState.FreezeStage, FreezePoints);
+		RuleNumbers, EnemyTurnState.FreezeProgressPoints, EnemyTurnState.FreezeStage, ChainPayment.PointsToFreeze);
 	EnemyTurnState.FreezeProgressPoints = FreezeAdvance.NewProgressPoints;
 	EnemyTurnState.FreezeStage = FreezeAdvance.NewStage;
 	EnemyTurnState.LastTurnFreezeStagesGained = FreezeAdvance.StagesGained;
@@ -551,6 +788,7 @@ void UWorldEnemyTurnDirector::OnDivisionRemoved(const FGuid& DivisionKey, const 
 	}
 
 	EnemyTurnState->ReactionTargetAnchorByPieceKey.Remove(DivisionKey);
+	EnemyTurnState->SiegeBuildNodeByPieceKey.Remove(DivisionKey);
 }
 
 AAnchorPoint* UWorldEnemyTurnDirector::FindAnchorByKey(const FGuid& AnchorKey) const

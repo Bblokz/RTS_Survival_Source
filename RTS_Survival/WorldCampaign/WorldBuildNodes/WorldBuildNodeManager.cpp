@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNodeManager.h"
+#include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnDirector.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -183,7 +184,8 @@ void UWorldBuildNodeManager::ApplyStartOfPlayerTurnIncome()
 	{
 		const FWorldBuildingEffectDefinition* BuildingEffect =
 			UWorldBuildingSettings::FindBuildingEffect(BuildingSaveData.Building);
-		if (BuildingEffect != nullptr && BuildingEffect->bPaysSupplyDepotIncome)
+		const bool bIsBesieged = GetIsBuildNodeBesieged(GetBuildNode(BuildingSaveData.BuildNodeId));
+		if (BuildingEffect != nullptr && BuildingEffect->bPaysSupplyDepotIncome && not bIsBesieged)
 		{
 			PayingBuildingCount++;
 		}
@@ -197,6 +199,16 @@ void UWorldBuildNodeManager::ApplyStartOfPlayerTurnIncome()
 	const FWorldMapResources TurnIncome = WorldBuildNodeRules::GetTurnIncome(
 		UWorldCampaignRulesSettings::GetNumbers().SupplyDepotIncomePerTurn, PayingBuildingCount);
 	M_CampaignProgressManager->AddResources(TurnIncome);
+}
+
+bool UWorldBuildNodeManager::GetIsBuildNodeBesieged(const AWorldBuildNode* BuildNode) const
+{
+	const AWorldPlayerController* const WorldPlayerController = M_WorldPlayerController.Get();
+	const UWorldEnemyTurnDirector* const EnemyTurnDirector = IsValid(WorldPlayerController)
+		                                                        ? WorldPlayerController->GetWorldEnemyTurnDirector()
+		                                                        : nullptr;
+	return IsValid(BuildNode) && IsValid(EnemyTurnDirector)
+		&& EnemyTurnDirector->GetIsBuildNodeBesieged(BuildNode->GetBuildNodeId(), BuildNode->GetActorLocation());
 }
 
 void UWorldBuildNodeManager::ApplyPlayerBuildingSupport()
@@ -217,7 +229,8 @@ void UWorldBuildNodeManager::ApplyPlayerBuildingSupport()
 
 		const FWorldBuildingEffectDefinition* BuildingEffect =
 			UWorldBuildingSettings::FindBuildingEffect(BuildNode->GetBuilding());
-		if (BuildingEffect == nullptr || not BuildingEffect->GetReducesEnemyStrength())
+		if (BuildingEffect == nullptr || not BuildingEffect->GetReducesEnemyStrength()
+			|| GetIsBuildNodeBesieged(BuildNode))
 		{
 			continue;
 		}
@@ -252,7 +265,7 @@ TArray<FWorldFowRevealSource> UWorldBuildNodeManager::GetWatchPostRevealSources(
 
 		const FWorldBuildingEffectDefinition* BuildingEffect =
 			UWorldBuildingSettings::FindBuildingEffect(BuildNode->GetBuilding());
-		if (BuildingEffect == nullptr || not BuildingEffect->GetRevealsFow())
+		if (BuildingEffect == nullptr || not BuildingEffect->GetRevealsFow() || GetIsBuildNodeBesieged(BuildNode))
 		{
 			continue;
 		}
