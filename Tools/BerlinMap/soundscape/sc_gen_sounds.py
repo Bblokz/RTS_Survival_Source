@@ -54,8 +54,11 @@ CONCEPTS = {
     "BellSway": (
         "a cracked church bell hanging in a ruined bell tower swaying in the wind, faint irregular dull metal clangs "
         "and wooden beam creaks, wind whistling through broken windows, " + DRY, 26.0, -26.0),
+    "FuselageRattle": (
+        "wind gusting through the torn fuselage of a crashed transport plane, loose corrugated aluminium skin panels "
+        "rattling and flapping, a hollow metal bang now and then, cable ticking against metal, " + DRY, 24.0, -26.0),
     "WreckFire": (
-        "a burning wrecked aircraft fuselage, crackling fire, wood and fabric popping, small metal pings as it heats, "
+        "a burnt-out bus wreck still burning, crackling fire, upholstery and wood popping, small metal pings as it heats, "
         "low roar of flames, " + DRY, 18.0, -25.0),
 }
 
