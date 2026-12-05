@@ -85,7 +85,10 @@ def show_decal(actor, selected):
     if len(selection) == 0:
         log(f'{actor.get_name()} has no SelectionComponent')
         return
-    material = selection[0].get_editor_property('selected_material' if selected else 'deselected_material')
+    # SELDECAL_DESELECTED=hostile shows the red ring hostile soldiers get instead of the deselected ring.
+    deselected_slot = ('hostile_marker_material' if os.environ.get('SELDECAL_DESELECTED') == 'hostile'
+                       else 'deselected_material')
+    material = selection[0].get_editor_property('selected_material' if selected else deselected_slot)
     log(f'{actor.get_name()} {"selected" if selected else "deselected"} material '
         f'{material.get_path_name() if material else None}')
     for component in actor.get_components_by_class(unreal.DecalComponent):

@@ -3,7 +3,7 @@
 # Usage: run_selection_decal_capture.sh [case-name]   -> Saved/SelectionDecals/<case>_{close,mid,far}.png
 set -u
 PROJECT_DIR="/d/UE5Projects/RTS_Survival"
-EDITOR="/d/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor.exe"
+EDITOR="${UE_EDITOR:-/d/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor.exe}"
 OUT_DIR="$PROJECT_DIR/Saved/SelectionDecals"
 SCRIPT="$PROJECT_DIR/Source/Tools/SelectionDecals/selection_decal_capture.py"
 TEST_MAP="/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall"

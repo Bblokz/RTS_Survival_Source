@@ -119,12 +119,19 @@ def run_press_steps(world, since, steps, next_phase):
         return next_phase
     name, key, expect_open = steps[index]
     sub = S.get('sub', 'down')
+    # Slate keeps ticking through a game hitch (first map open); wait on world time so the game sees press and release
+    # in separate frames.
+    world_since = unreal.GameplayStatics.get_real_time_seconds(world) - S.get('world_mark', 0.0)
+    if world_since < 0.15:
+        return S['phase']
     if sub == 'down' and since > 0.5:
         console(world, f'Input.+key {key}')
         S['sub'], S['mark'] = 'up', S['t']
+        S['world_mark'] = unreal.GameplayStatics.get_real_time_seconds(world)
     elif sub == 'up' and since > 0.2:
         console(world, f'Input.-key {key}')
         S['sub'], S['mark'] = 'check', S['t']
+        S['world_mark'] = unreal.GameplayStatics.get_real_time_seconds(world)
     elif sub == 'check' and since > 0.5:
         is_open = map_is_open(world)
         S['checks'][name] = {'key': key, 'open': is_open, 'pass': is_open == expect_open}
