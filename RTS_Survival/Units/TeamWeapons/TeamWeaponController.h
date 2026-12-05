@@ -345,6 +345,8 @@ protected:
 		EAbilityID CombatAbility) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void UpdateControllerPositionToAverage() override;
+	// The controller stands on the gun while crewed, so the bar stays there; an abandoned gun's crew is a plain squad.
+	virtual bool GetShouldAnchorHealthBarToSoldier() const override;
 	virtual void UnitInSquadDied(ASquadUnit* UnitDied, bool bUnitSelected, ERTSDeathType DeathType) override;
 	virtual void OnSquadUnitCommandComplete(EAbilityID CompletedAbilityID) override;
 

@@ -190,6 +190,30 @@ struct RTS_SURVIVAL_API FWorldEnemyTurnState
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
 	int32 LastTurnFreezeStagesGained = 0;
+
+	// --- Freeze relay chain (WorldFreezeChainRules) ---
+
+	/** Slot of the freeze relay the player destroyed, counted from the engine; INDEX_NONE while the chain is whole. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
+	int32 DestroyedRelaySlot = INDEX_NONE;
+
+	/** Freeze points the enemy still owes to rebuild the destroyed relay; the freeze stands still until it is 0. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
+	int32 RelayRebuildDebt = 0;
+
+	/** Freeze points that went into the rebuild in the last enemy turn, for the UI summary. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
+	int32 LastTurnRelayRebuildPoints = 0;
+
+	// --- Enemy personality (WorldEnemyPersonality) ---
+
+	/** The enemy commander of this campaign; None until the first enemy turn picks one. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
+	FName PersonalityId = NAME_None;
+
+	/** Build spot every besieging division was sent to, by the division's key. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
+	TMap<FGuid, FName> SiegeBuildNodeByPieceKey;
 };
 
 /**

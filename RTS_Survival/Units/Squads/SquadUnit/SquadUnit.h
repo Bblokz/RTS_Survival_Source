@@ -968,6 +968,10 @@ private:
 	void BeginPlay_BindToOwningPlayerChanges();
 	void OnOwningPlayerChanged(uint8 OldOwningPlayer, uint8 NewOwningPlayer);
 
+	// Red ground ring under soldiers hostile to the human player; called at BeginPlay and on every owner change
+	// because squads hand their owner to soldiers after the soldiers' BeginPlay.
+	void UpdateHostileMarker() const;
+
 
 	/** The AI controller for this squad unit. */
 	UPROPERTY()
@@ -1131,11 +1135,20 @@ private:
 	void BeginPlay_SetPhysicalMaterials() const;
 	void BeginPlay_BindSelectionFunctions();
 
-	/** @brief Handles selection updates and command completion when the unit dies. */
-	void UnitDies_HandleSelectionAndCommand(bool& OutIsSelected);
+	/**
+	 * @brief Makes the dying unit unselectable and takes its command off it without reporting it yet.
+	 * @param OutIsSelected Whether the unit was selected.
+	 * @param OutUnfinishedCommand The command it had not finished; reported once it left its squad.
+	 */
+	void UnitDies_HandleSelectionAndCommand(bool& OutIsSelected, EAbilityID& OutUnfinishedCommand);
 
-	/** @brief Removes the unit from the squad controller. */
-	void UnitDies_RemoveFromSquadController(bool bIsSelected, ERTSDeathType DeathType);
+	/**
+	 * @brief Removes the unit from the squad controller, then lets the squad check whether its remaining units
+	 * finished the command the dead unit was still on. Reporting it while the unit was still a squad member
+	 * counted the body as arrived and ran the squad's command follow-up (retreat cleanup, the next queued order)
+	 * in the middle of the death.
+	 */
+	void UnitDies_RemoveFromSquadController(bool bIsSelected, ERTSDeathType DeathType, EAbilityID UnfinishedCommand);
 
 	/** @brief Notifies the animation instance that the unit is dying. */
 	void UnitDies_NotifyAnimInstance();
@@ -1468,6 +1481,13 @@ private:
 	void OnMoveToSelfPathFindingFailed(
 		const EPathFollowingRequestResult::Type RequestResult,
 		const FVector& MoveToLocation, const EAbilityID MoveContext);
+
+	/**
+	 * @brief A retreat walk that never started (already at the goal, or the move request failed) still has to
+	 * reach the squad, or the squad stays unselectable and falling back until this unit dies. Reported on the
+	 * next tick: the squad is still handing out the walks to its units right now.
+	 */
+	void ReportUnstartedRetreatMoveNextTick();
 
 	void OnMoveToActorRequestFailed(const AActor* TargetActor,
 	                                const EAbilityID AbilityToMoveFor,

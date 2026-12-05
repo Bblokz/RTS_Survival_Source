@@ -1227,28 +1227,6 @@ void UTrackPathFollowingComponent::ResetMovingOverlapYieldDependency()
 }
 
 
-// TEMP_REVERSE_DEBUG begin
-namespace TempReverseDebug
-{
-	static TMap<const void*, double> GLastLogTime;
-	static bool ShouldLog(const UObject* Comp, const UWorld* World)
-	{
-		if (not World)
-		{
-			return false;
-		}
-		const double Now = World->GetTimeSeconds();
-		double& Last = GLastLogTime.FindOrAdd(Comp, -100.0);
-		if (Now - Last < 0.5)
-		{
-			return false;
-		}
-		Last = Now;
-		return true;
-	}
-}
-// TEMP_REVERSE_DEBUG end
-
 void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float DeltaTime)
 {
 	// .65 ms for 100 vehicles.
@@ -1277,14 +1255,6 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	// Disables engine block detection while waiting.
 	if (CheckOverlapIdleAllies(DeltaTime))
 	{
-		// TEMP_REVERSE_DEBUG
-		if (bWantsReverse && TempReverseDebug::ShouldLog(this, GetWorld()))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("TEMP_REV %s t=%.2f OVERLAP_IDLE_WAIT loc=%s yaw=%.1f speed=%.0f"),
-			       *GetNameSafe(ControlledPawn), GetWorld()->GetTimeSeconds(),
-			       *ControlledPawn->GetActorLocation().ToCompactString(), ControlledPawn->GetActorRotation().Yaw,
-			       ControlledPawn->GetVelocity().Size2D());
-		}
 		ResetMovingOverlapYieldDependency();
 		UpdateEngineBlockDetectionForOverlapResponse(true);
 		return;
@@ -1319,14 +1289,6 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 			const float Steering = SteeringScale * FMath::Sign(SignedReverseFacingAngle);
 			M_LastSteeringInput = Steering;
 			M_LastThrottleInput = 0.f;
-			// TEMP_REVERSE_DEBUG
-			if (TempReverseDebug::ShouldLog(this, GetWorld()))
-			{
-				UE_LOG(LogTemp, Warning, TEXT("TEMP_REV %s t=%.2f REVERSE_POSITION_PIVOT loc=%s yaw=%.1f speed=%.0f dest=%s facing=%.1f steer=%.2f"),
-				       *GetNameSafe(ControlledPawn), GetWorld()->GetTimeSeconds(),
-				       *ControlledPawn->GetActorLocation().ToCompactString(), ControlledPawn->GetActorRotation().Yaw,
-				       M_CurrentSpeed, *Destination.ToCompactString(), SignedReverseFacingAngle, Steering);
-			}
 			UpdateVehicle(/*Throttle*/0.f, /*CurrentSpeed*/M_CurrentSpeed, DeltaTime, /*Brake*/0.f, /*Steering*/
 			                          Steering);
 			return;
@@ -1484,23 +1446,6 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	}
 	M_LastSteeringInput = Steering;
 	M_LastThrottleInput = CalculatedThrottleValue;
-	// TEMP_REVERSE_DEBUG
-	if (bWantsReverse && TempReverseDebug::ShouldLog(this, GetWorld()))
-	{
-		UE_LOG(LogTemp, Warning,
-		       TEXT("TEMP_REV %s t=%.2f DRIVE loc=%s yaw=%.1f speed=%.0f dest=%s steerDest=%s angle=%.1f dist=%.0f finalDist=%.0f rev=%d dz=%d rdz=%d revPosDz=%d thr=%.2f steer=%.2f adjSpeed=%.0f avCap=%.0f avThrLim=%.2f avBackOff=%d avLimit=%d offNav=%d ovCap=%.0f ovThr=%.2f ovSteer=%d stuck=%d seg=%d last=%d dzDist=%.0f dzAngle=%.0f"),
-		       *GetNameSafe(ControlledPawn), GetWorld()->GetTimeSeconds(),
-		       *ControlledPawn->GetActorLocation().ToCompactString(), ControlledPawn->GetActorRotation().Yaw,
-		       M_CurrentSpeed, *Destination.ToCompactString(), *AvoidanceOutput.SteeringDestination.ToCompactString(),
-		       SignedTargetAngle, DestinationDistance, FinalDestinationDistance, bReversing ? 1 : 0,
-		       bM_IsInDeadzone ? 1 : 0, bM_IsInReverseDeadzone ? 1 : 0, bM_ReverseToPositionInDeadzone ? 1 : 0,
-		       CalculatedThrottleValue, Steering, AdjustedDesiredSpeed, AvoidanceOutput.SpeedCap,
-		       AvoidanceOutput.ThrottleLimit, AvoidanceOutput.bShouldBackOff ? 1 : 0,
-		       AvoidanceOutput.bIsLimitingSpeed ? 1 : 0, M_VehicleAvoidance.bIsOffOwnNavMesh ? 1 : 0,
-		       OverlapAdjustment.DesiredSpeedCap, OverlapAdjustment.ThrottleScale,
-		       OverlapAdjustment.bShouldAdjustSteering ? 1 : 0, bIsStuck ? 1 : 0, MoveSegmentEndIndex,
-		       bIsLastPathPoint ? 1 : 0, DeadZoneDistance, DeadZoneAngle);
-	}
 	M_TrackPhysicsMovement->SetDriveStrength(AvoidanceOutput.DriveStrength);
 	UpdateVehicle(CalculatedThrottleValue,
 	              M_CurrentSpeed,

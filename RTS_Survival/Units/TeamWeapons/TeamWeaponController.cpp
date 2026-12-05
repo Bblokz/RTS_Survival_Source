@@ -230,6 +230,11 @@ void ATeamWeaponController::UpdateControllerPositionToAverage()
 	SetActorLocation(M_TeamWeapon->GetActorLocation());
 }
 
+bool ATeamWeaponController::GetShouldAnchorHealthBarToSoldier() const
+{
+	return bM_IsTeamWeaponAbandoned;
+}
+
 void ATeamWeaponController::ExecuteMoveCommand(const FVector MoveToLocation)
 {
 	if (bM_IsTeamWeaponAbandoned)
