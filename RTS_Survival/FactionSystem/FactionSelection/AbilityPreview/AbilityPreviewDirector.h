@@ -67,8 +67,17 @@ public:
 	/** Seconds since StartPreview; 0 while no preview runs. */
 	float GetSecondsSincePreviewStart() const;
 
-	/** Seconds until the finished preview returns by itself; negative while the ability still runs. */
+	/** Real seconds until the finished preview returns by itself; negative while the ability still runs. */
 	float GetAutoReturnSecondsLeft() const;
+
+	/**
+	 * @brief How fast the preview plays (1 = normal); applied as global time dilation while a preview runs, so every
+	 * timer of the ability speeds up too. Kept for later previews; StopPreview puts the hangar back at 1.
+	 * @param TimeDilation Game seconds per real second.
+	 */
+	void SetPreviewTimeDilation(const float TimeDilation);
+
+	float GetPreviewTimeDilation() const { return M_PreviewTimeDilation; }
 
 	/** The ability finished and the linger time passed, or the safety timeout hit: the owner closes the preview. */
 	FSimpleDelegate OnPreviewWantsToClose;
@@ -245,6 +254,13 @@ private:
 	bool bM_HasAbilityFinished = false;
 	double M_PreviewStartTime = 0.0;
 	FString M_CloseReason;
+
+	// The player's preview speed (overlay speed button); global time dilation follows it only while a preview runs.
+	float M_PreviewTimeDilation = 1.f;
+	bool bM_HasChangedGlobalTimeDilation = false;
+
+	void ApplyPreviewTimeDilation();
+	void RestoreHangarTimeDilation();
 
 	bool LoadAbilityDataAsset();
 	void ShortenForPreview(UGlobalAbility& AbilityCopy) const;

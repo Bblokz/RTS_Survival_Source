@@ -67,6 +67,8 @@ private:
 	bool bM_ManualBack = false;
 	// -AbilityPreviewTestBurst: a screenshot every BurstShotInterval seconds while the ability runs, to see dives.
 	bool bM_BurstShots = false;
+	// -AbilityPreviewTestSpeedUp: the first case clicks the 3x speed button, later ones expect it kept.
+	bool bM_SpeedUp = false;
 	double M_NextBurstShotTime = 0.0;
 	bool bM_LaunchRequested = false;
 	bool bM_VariantsConfirmed = false;
@@ -81,6 +83,8 @@ private:
 	int32 M_MaxTargetsDamaged = 0;
 	int32 M_MaxTargetsDestroyed = 0;
 	int32 M_MaxSoldiersDamaged = 0;
+	int32 M_MaxSoldiersKilled = 0;
+	float M_MaxDamageDealt = 0.f;
 	TArray<FString> M_ResultLines;
 	TArray<TWeakObjectPtr<AActor>> M_CaseSpawns;
 	FDelegateHandle M_SpawnHandle;
@@ -106,6 +110,7 @@ private:
 	FString GetMusicName() const;
 	FString GetTrackName() const;
 	void CheckTargetsSpawned();
+	void CheckSpeedUpOnOpen();
 	void RecordTargetHealth();
 	// Strafing cases: logs every dive and fails when the dives after each aircraft's first one miss.
 	void CheckLaterStrafeDives();

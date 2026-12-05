@@ -327,6 +327,8 @@ namespace FactionPlayerControllerAbilityPreview
 	const FVector DefaultDirectorLocation(200000.f, 0.f, 0.f);
 	constexpr float CountdownUpdateSeconds = 0.2f;
 	constexpr int32 OverlayZOrder = 20;
+	// The preview overlay's speed button plays the preview this many times faster.
+	constexpr float SpedUpTimeDilation = 3.f;
 }
 
 AAbilityPreviewDirector* AFactionPlayerController::GetOrSpawnAbilityPreviewDirector()
@@ -361,7 +363,12 @@ bool AFactionPlayerController::HandleAbilityPreviewRequested(const FCommanderSel
 		return false;
 	}
 	AAbilityPreviewDirector* const Director = GetOrSpawnAbilityPreviewDirector();
-	if (not IsValid(Director) || not Director->StartPreview(AbilitySlot.Ability))
+	if (not IsValid(Director))
+	{
+		return false;
+	}
+	Director->SetPreviewTimeDilation(GetAbilityPreviewTimeDilation());
+	if (not Director->StartPreview(AbilitySlot.Ability))
 	{
 		return false;
 	}
@@ -385,6 +392,8 @@ bool AFactionPlayerController::HandleAbilityPreviewRequested(const FCommanderSel
 		Overlay->SetupOverlay(M_CommanderSelectionMenu->GetSelectionStyle(),
 		                      M_CommanderSelectionMenu->GetAbilityRichTextStyle(), AbilitySlot);
 		Overlay->OnBackRequested.BindUObject(this, &AFactionPlayerController::HandleAbilityPreviewBack);
+		Overlay->SetSpeedUpActive(bM_IsAbilityPreviewSpedUp);
+		Overlay->OnSpeedUpToggled.BindUObject(this, &AFactionPlayerController::HandleAbilityPreviewSpeedUpToggled);
 		M_AbilityPreviewOverlay = Overlay;
 		InitInputModeForWidget(Overlay);
 	}
@@ -409,6 +418,25 @@ void AFactionPlayerController::UpdateAbilityPreviewCountdown()
 	{
 		M_AbilityPreviewOverlay->ShowAutoReturnCountdown(SecondsLeft);
 	}
+}
+
+void AFactionPlayerController::HandleAbilityPreviewSpeedUpToggled(const bool bSpeedUp)
+{
+	bM_IsAbilityPreviewSpedUp = bSpeedUp;
+	if (M_AbilityPreviewDirector.IsValid())
+	{
+		M_AbilityPreviewDirector->SetPreviewTimeDilation(GetAbilityPreviewTimeDilation());
+	}
+	if (M_AbilityPreviewOverlay.IsValid())
+	{
+		M_AbilityPreviewOverlay->SetSpeedUpActive(bSpeedUp);
+	}
+	UpdateAbilityPreviewCountdown();
+}
+
+float AFactionPlayerController::GetAbilityPreviewTimeDilation() const
+{
+	return bM_IsAbilityPreviewSpedUp ? FactionPlayerControllerAbilityPreview::SpedUpTimeDilation : 1.f;
 }
 
 void AFactionPlayerController::HandleAbilityPreviewBack()
@@ -439,6 +467,7 @@ void AFactionPlayerController::HandleAbilityPreviewBack()
 	if (M_AbilityPreviewOverlay.IsValid())
 	{
 		M_AbilityPreviewOverlay->OnBackRequested.Unbind();
+		M_AbilityPreviewOverlay->OnSpeedUpToggled.Unbind();
 		M_AbilityPreviewOverlay->RemoveFromParent();
 	}
 	M_AbilityPreviewOverlay.Reset();

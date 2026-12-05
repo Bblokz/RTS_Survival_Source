@@ -301,6 +301,7 @@ void UAbilityPreviewTargetsComponent::ClearTargets()
 	}
 	M_TargetSoldiers.Reset();
 	M_Targets.Reset();
+	M_TargetMaxHealth.Reset();
 	M_SpawnedKind = EAbilityPreviewTargetKind::None;
 }
 
@@ -368,15 +369,31 @@ void UAbilityPreviewTargetsComponent::PrepareTarget(AActor& Target)
 	if (const UHealthComponent* const Health = Target.FindComponentByClass<UHealthComponent>())
 	{
 		Health->MakeHealthBarInvisible();
+		M_TargetMaxHealth.Add(&Target, Health->GetMaxHealth());
 	}
+}
+
+void UAbilityPreviewTargetsComponent::AddTargetDamage(const TWeakObjectPtr<AActor>& Unit,
+                                                      FAbilityPreviewTargetHealth& InOutHealth) const
+{
+	const float* const MaxHealth = M_TargetMaxHealth.Find(Unit);
+	if (MaxHealth == nullptr)
+	{
+		return;
+	}
+	InOutHealth.TotalHealth += *MaxHealth;
+	const UHealthComponent* const Health = Unit.IsValid() ? Unit->FindComponentByClass<UHealthComponent>() : nullptr;
+	const float CurrentHealth = IsValid(Health) ? FMath::Max(0.f, Health->GetCurrentHealth()) : 0.f;
+	InOutHealth.DamageDealt += FMath::Max(0.f, *MaxHealth - CurrentHealth);
 }
 
 FAbilityPreviewTargetHealth UAbilityPreviewTargetsComponent::GetTargetHealth() const
 {
 	FAbilityPreviewTargetHealth TargetHealth;
-	auto CountUnit = [&TargetHealth](const TWeakObjectPtr<AActor>& Unit)
+	auto CountUnit = [this, &TargetHealth](const TWeakObjectPtr<AActor>& Unit)
 	{
 		++TargetHealth.Units;
+		AddTargetDamage(Unit, TargetHealth);
 		if (GetIsUnitDestroyed(Unit.Get()))
 		{
 			++TargetHealth.Destroyed;
@@ -398,11 +415,13 @@ FAbilityPreviewTargetHealth UAbilityPreviewTargetsComponent::GetTargetHealth() c
 		CountUnit(Target);
 	}
 	const int32 DamagedBeforeSoldiers = TargetHealth.Damaged;
+	const int32 DestroyedBeforeSoldiers = TargetHealth.Destroyed;
 	for (const TWeakObjectPtr<AActor>& Soldier : M_TargetSoldiers)
 	{
 		CountUnit(Soldier);
 	}
 	TargetHealth.SoldiersDamaged = TargetHealth.Damaged - DamagedBeforeSoldiers;
+	TargetHealth.SoldiersKilled = TargetHealth.Destroyed - DestroyedBeforeSoldiers;
 	return TargetHealth;
 }
 

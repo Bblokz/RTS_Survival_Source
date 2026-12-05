@@ -7,6 +7,11 @@ the bottom; the commander screen is hidden behind them. Combat music plays durin
 the commander screen comes back with the hangar. When the ability is done (units landed, bombs down, area strafed) the
 preview waits six seconds, counting down under the explanation, and returns to the hangar by itself.
 
+A 3x SPEED button sits right of BACK (Space or gamepad Y too): it plays the preview three times faster through global
+time dilation, so every timer of the ability speeds up with it, the six second wait included (the countdown shows real
+seconds). The choice is kept for the next previews while the hangar is open; the hangar itself always runs at 1x
+(`AAbilityPreviewDirector::SetPreviewTimeDilation`, reset in `StopPreview`).
+
 ## Code
 
 `Source/RTS_Survival/FactionSystem/FactionSelection/AbilityPreview/`
@@ -25,7 +30,8 @@ preview waits six seconds, counting down under the explanation, and returns to t
 - Every actor spawned during a preview within `M_CleanupRadius` of the centre (and every aircraft) is destroyed on
   stop; spawns of a stopped preview that arrive later (async loads) are destroyed on arrival. Pools, managers and
   projectiles are never touched (`KeptClassNameParts`).
-- `UW_AbilityPreviewOverlay` is the preview's whole UI (Escape, Backspace and gamepad B go back too).
+- `UW_AbilityPreviewOverlay` is the preview's whole UI (Escape, Backspace and gamepad B go back too; Space and
+  gamepad Y toggle 3x speed).
 - `AFactionPlayerController::HandleAbilityPreviewRequested` / `HandleAbilityPreviewBack` swap the view target (hard cut
   with `SetGameCameraCutThisFrame`), hide and restore the commander screen, focus and music.
 - `UW_CommanderAbilityRow` is the kit row button; `UW_CommanderSelectionMenu::PreviewAbilitySlot` opens a preview
@@ -115,6 +121,9 @@ bunched 7 squads into one blob).
   The test still only logs the Bf 110's hits; the Bf 109 must hit.
 - Test: `targets_match_ability`, `targets_spawned`, `targets_hit` (the most damage seen during the case) and, for
   the infantry spread and vehicles + infantry sets, `soldiers_hit` (at least one soldier damaged).
+  The `targets=` summary also gives `soldierskilled` and `damage<dealt>_of_<total>` (health lost, a destroyed target counting
+  its full health). 2026-12-03, one run each: Bf 110 512 of 6,080, Bf 109 119 of 8,640, Ho 229 239 of 4,705,
+  Ju 87 G 490 of 4,705 (one vehicle destroyed); no soldier killed in any of them.
   `-AbilityPreviewTestBurst` takes a screenshot every 0.4 s.
 
 ## Ability endings
@@ -137,5 +146,7 @@ end:
 clicks every kit ability's row and checks the cut, the overlay, the combat music, the auto return six seconds after the
 end (or BACK with `-AbilityPreviewTestManualBack`), the camera and music back in the hangar, leftovers and logged
 errors. `-AbilityPreviewTestOnly=GA_A+GA_B` limits it; `-AbilityPreviewTestRepeat` runs every case twice in a row.
+`-AbilityPreviewTestSpeedUp` clicks 3x SPEED in the first case, expects it kept in later ones and checks a 2 s linger
+and the hangar back at 1x.
 Screenshots and `results.txt` go to `Saved/AbilityPreviewTest`. Errors of known Blueprint content gaps of the dropped
 units (they fire the same way in missions) are counted apart in the summary, not as failures.

@@ -8,6 +8,7 @@
 #include "Components/Button.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/WorldSettings.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/OutputDevice.h"
@@ -105,6 +106,14 @@ namespace AbilityPreviewTestPrivate
 	const TCHAR* const CommandLineSwitch = TEXT("AbilityPreviewTest");
 	const TCHAR* const ManualBackSwitch = TEXT("AbilityPreviewTestManualBack");
 	const TCHAR* const OnlySwitch = TEXT("AbilityPreviewTestOnly=");
+	const TCHAR* const SpeedUpSwitch = TEXT("AbilityPreviewTestSpeedUp");
+	constexpr float SpedUpTimeDilation = 3.f;
+
+	float GetGlobalTimeDilation(const UWorld* World)
+	{
+		const AWorldSettings* const WorldSettings = IsValid(World) ? World->GetWorldSettings() : nullptr;
+		return IsValid(WorldSettings) ? WorldSettings->TimeDilation : -1.f;
+	}
 	// Shaders compile on the first frames of a fresh run.
 	constexpr double FirstStepDelaySeconds = 14.0;
 	constexpr double SettleSeconds = 1.0;
@@ -196,6 +205,7 @@ void UAbilityPreviewTestSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	RTSFunctionLibrary::PushModalDialogSuppression();
 	bM_ManualBack = FParse::Param(FCommandLine::Get(), AbilityPreviewTestPrivate::ManualBackSwitch);
 	bM_BurstShots = FParse::Param(FCommandLine::Get(), TEXT("AbilityPreviewTestBurst"));
+	bM_SpeedUp = FParse::Param(FCommandLine::Get(), AbilityPreviewTestPrivate::SpeedUpSwitch);
 	M_ErrorCounter = MakeShared<FAbilityPreviewTestErrorCounter>();
 	GLog->AddOutputDevice(M_ErrorCounter.Get());
 	TWeakObjectPtr<UAbilityPreviewTestSubsystem> WeakThis(this);
@@ -452,6 +462,8 @@ void UAbilityPreviewTestSubsystem::StartCase(const double Now)
 	M_MaxTargetsDamaged = 0;
 	M_MaxTargetsDestroyed = 0;
 	M_MaxSoldiersDamaged = 0;
+	M_MaxSoldiersKilled = 0;
+	M_MaxDamageDealt = 0.f;
 	M_NextBurstShotTime = 0.0;
 	M_FinishedTime = -1.0;
 	const int32 FailedBefore = M_Failed;
@@ -481,6 +493,7 @@ void UAbilityPreviewTestSubsystem::StartCase(const double Now)
 	      TEXT("overlay_shown"));
 	Check(M_Controller->GetViewTarget() == M_Controller->GetAbilityPreviewDirector(), TEXT("camera_on_desert"));
 	CheckTargetsSpawned();
+	CheckSpeedUpOnOpen();
 	// Every strafe dive is measured against what it attacked: later dives (hunting after the first run) must hit too.
 	FString RecorderLabelSuffix;
 	FParse::Value(FCommandLine::Get(), TEXT("AbilityPreviewTestLabel="), RecorderLabelSuffix);
@@ -586,8 +599,11 @@ void UAbilityPreviewTestSubsystem::FinishCase(const double Now)
 		Check(Reason == TEXT("finished"), TEXT("auto_return_after_finish"), Reason);
 		if (bM_SawFinished)
 		{
+			// The 6 s linger runs on game time: a sped-up preview lingers a third of it.
+			const double LingerScale = bM_SpeedUp ? 1.0 / AbilityPreviewTestPrivate::SpedUpTimeDilation : 1.0;
 			const double Linger = Duration - M_FinishedTime;
-			Check(Linger > 5.0 && Linger < 7.5, TEXT("six_second_linger"), FString::Printf(TEXT("%.1f"), Linger));
+			Check(Linger > 5.0 * LingerScale && Linger < 7.5 * LingerScale, TEXT("six_second_linger"),
+			      FString::Printf(TEXT("%.1f"), Linger));
 		}
 	}
 	Check(M_Controller.IsValid() && M_Controller->GetViewTarget() != M_Controller->GetAbilityPreviewDirector(),
@@ -603,6 +619,9 @@ void UAbilityPreviewTestSubsystem::FinishCase(const double Now)
 	CheckLaterStrafeDives();
 	const int32 Leftovers = CountLeftoverSpawns();
 	Check(Leftovers == 0, TEXT("no_leftovers"), FString::FromInt(Leftovers));
+	const float HangarDilation = AbilityPreviewTestPrivate::GetGlobalTimeDilation(GetWorld());
+	Check(FMath::IsNearlyEqual(HangarDilation, 1.f), TEXT("hangar_normal_speed"),
+	      FString::Printf(TEXT("%.2f"), HangarDilation));
 	TArray<FString> ErrorSamples;
 	const int32 Errors = M_ErrorCounter->GetErrorCount(ErrorSamples);
 	Check(Errors == 0, TEXT("no_errors"), FString::Join(ErrorSamples, TEXT(" | ")));
@@ -623,6 +642,34 @@ void UAbilityPreviewTestSubsystem::FinishCase(const double Now)
 	++M_CaseIndex;
 	SetPhase(EPhase::SelectCommander, Now);
 	M_NextActionTime = Now + AbilityPreviewTestPrivate::SettleSeconds;
+}
+
+void UAbilityPreviewTestSubsystem::CheckSpeedUpOnOpen()
+{
+	using namespace AbilityPreviewTestPrivate;
+	if (not bM_SpeedUp)
+	{
+		return;
+	}
+	UW_AbilityPreviewOverlay* const Overlay = FindLiveWidget<UW_AbilityPreviewOverlay>(GetWorld());
+	if (not IsValid(Overlay) || not IsValid(Overlay->GetSpeedUpButton()))
+	{
+		Check(false, TEXT("speed_button_exists"));
+		return;
+	}
+	if (M_CaseIndex == 0)
+	{
+		Check(not Overlay->GetIsSpedUp(), TEXT("first_preview_normal_speed"));
+		// The button's own click, as the player's mouse would send it.
+		Overlay->GetSpeedUpButton()->OnClicked.Broadcast();
+	}
+	else
+	{
+		Check(Overlay->GetIsSpedUp(), TEXT("speed_kept_for_next_preview"));
+	}
+	const float Dilation = GetGlobalTimeDilation(GetWorld());
+	Check(Overlay->GetIsSpedUp() && FMath::IsNearlyEqual(Dilation, SpedUpTimeDilation), TEXT("preview_sped_up"),
+	      FString::Printf(TEXT("%.2f"), Dilation));
 }
 
 int32 UAbilityPreviewTestSubsystem::CountLeftoverSpawns() const
@@ -697,9 +744,10 @@ void UAbilityPreviewTestSubsystem::RecordTargetHealth()
 	}
 	TrackTargetHealth();
 	const FAbilityPreviewTargetHealth Health = Targets->GetTargetHealth();
-	M_TargetSummary = FString::Printf(TEXT("%s/units%d/damaged%d/destroyed%d/soldiersdamaged%d"),
-	                                  *UEnum::GetValueAsString(Targets->GetSpawnedKind()), Health.Units,
-	                                  M_MaxTargetsDamaged, M_MaxTargetsDestroyed, M_MaxSoldiersDamaged);
+	M_TargetSummary = FString::Printf(
+		TEXT("%s/units%d/damaged%d/destroyed%d/soldiersdamaged%d/soldierskilled%d/damage%.0f_of_%.0f"),
+		*UEnum::GetValueAsString(Targets->GetSpawnedKind()), Health.Units, M_MaxTargetsDamaged, M_MaxTargetsDestroyed,
+		M_MaxSoldiersDamaged, M_MaxSoldiersKilled, M_MaxDamageDealt, Health.TotalHealth);
 	// The point of the targets: the aircraft must hit them (the Bf 110 only logs it).
 	if (GetIsTargetHitRequired(M_Cases[M_CaseIndex].Ability))
 	{
@@ -725,6 +773,8 @@ void UAbilityPreviewTestSubsystem::TrackTargetHealth()
 	M_MaxTargetsDamaged = FMath::Max(M_MaxTargetsDamaged, Health.Damaged);
 	M_MaxTargetsDestroyed = FMath::Max(M_MaxTargetsDestroyed, Health.Destroyed);
 	M_MaxSoldiersDamaged = FMath::Max(M_MaxSoldiersDamaged, Health.SoldiersDamaged);
+	M_MaxSoldiersKilled = FMath::Max(M_MaxSoldiersKilled, Health.SoldiersKilled);
+	M_MaxDamageDealt = FMath::Max(M_MaxDamageDealt, Health.DamageDealt);
 }
 
 FString UAbilityPreviewTestSubsystem::GetTrackName() const

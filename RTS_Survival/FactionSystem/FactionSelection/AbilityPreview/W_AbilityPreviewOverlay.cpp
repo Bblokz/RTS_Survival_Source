@@ -35,6 +35,8 @@ namespace AbilityPreviewOverlayLayout
 	const FMargin CountdownPadding(0.f, 8.f, 0.f, 0.f);
 	constexpr float BottomMargin = 40.f;
 	const FVector2D BackButtonSize(240.f, 48.f);
+	// The speed toggle sits right of the centred BACK button, so BACK keeps its place.
+	constexpr float SpeedUpButtonGap = 16.f;
 	constexpr int32 HeaderFontSize = 12;
 	constexpr int32 HeaderLetterSpacing = 300;
 	constexpr int32 TitleFontSize = 26;
@@ -172,6 +174,50 @@ void UW_AbilityPreviewOverlay::BuildBackButton(const FUnitVariantSelectionStyle&
 	BackSlot->SetAutoSize(true);
 }
 
+void UW_AbilityPreviewOverlay::BuildSpeedUpButton(const FUnitVariantSelectionStyle& Style)
+{
+	using namespace AbilityPreviewOverlayLayout;
+	if (IsValid(M_SpeedUpButton) || not IsValid(M_LayoutCanvas))
+	{
+		return;
+	}
+	M_SpeedUpLabelColor = Style.TextColor;
+	M_SpeedUpActiveColor = Style.SelectedTextColor;
+	UWidget* const SpeedUpBox = UnitVariantSelectionWidgets::BuildTextButton(
+		*WidgetTree, Style, FText::GetEmpty(), Style.BackButton, BackButtonSize, M_SpeedUpButton);
+	M_SpeedUpLabel = Cast<UTextBlock>(M_SpeedUpButton->GetContent());
+	M_SpeedUpButton->OnClicked.AddDynamic(this, &UW_AbilityPreviewOverlay::OnSpeedUpClicked);
+	UCanvasPanelSlot* const SpeedUpSlot = M_LayoutCanvas->AddChildToCanvas(SpeedUpBox);
+	SpeedUpSlot->SetAnchors(FAnchors(0.5f, 1.f));
+	SpeedUpSlot->SetAlignment(FVector2D(0.f, 1.f));
+	SpeedUpSlot->SetPosition(FVector2D(BackButtonSize.X * 0.5f + SpeedUpButtonGap, -BottomMargin));
+	SpeedUpSlot->SetAutoSize(true);
+}
+
+void UW_AbilityPreviewOverlay::SetSpeedUpActive(const bool bIsSpedUp)
+{
+	bM_IsSpedUp = bIsSpedUp;
+	UpdateSpeedUpVisuals();
+}
+
+void UW_AbilityPreviewOverlay::UpdateSpeedUpVisuals()
+{
+	// The label says what a click does; while sped up it lights in the selected text colour (no cyan accent).
+	if (IsValid(M_SpeedUpLabel))
+	{
+		M_SpeedUpLabel->SetText(bM_IsSpedUp
+			                        ? NSLOCTEXT("AbilityPreview", "NormalSpeed", "1x SPEED")
+			                        : NSLOCTEXT("AbilityPreview", "SpeedUp", "3x SPEED"));
+		M_SpeedUpLabel->SetColorAndOpacity(bM_IsSpedUp ? M_SpeedUpActiveColor : M_SpeedUpLabelColor);
+	}
+	if (IsValid(M_HeaderText))
+	{
+		M_HeaderText->SetText(bM_IsSpedUp
+			                      ? NSLOCTEXT("AbilityPreview", "HeaderSpedUp", "ABILITY PREVIEW   3x")
+			                      : NSLOCTEXT("AbilityPreview", "Header", "ABILITY PREVIEW"));
+	}
+}
+
 void UW_AbilityPreviewOverlay::SetupOverlay(const FUnitVariantSelectionStyle& Style, UDataTable* RichTextStyle,
                                             const FCommanderSelectionAbilitySlot& AbilitySlot)
 {
@@ -182,6 +228,7 @@ void UW_AbilityPreviewOverlay::SetupOverlay(const FUnitVariantSelectionStyle& St
 		return;
 	}
 	BuildBackButton(Style);
+	BuildSpeedUpButton(Style);
 	M_IconWell->SetBrush(Style.UnitIconWell);
 	if (IsValid(AbilitySlot.Icon))
 	{
@@ -212,6 +259,7 @@ void UW_AbilityPreviewOverlay::SetupOverlay(const FUnitVariantSelectionStyle& St
 	M_DescriptionText->SetDefaultShadowColorAndOpacity(TextShadowColor);
 	M_DescriptionText->SetText(AbilitySlot.Description);
 	ApplyTextOnMetal(M_CountdownText, MakeFont(Style.BodyFont, CountdownFontSize), Style.MutedTextColor);
+	UpdateSpeedUpVisuals();
 }
 
 void UW_AbilityPreviewOverlay::ShowAutoReturnCountdown(const float SecondsLeft)
@@ -234,6 +282,11 @@ FReply UW_AbilityPreviewOverlay::NativeOnKeyDown(const FGeometry& InGeometry, co
 		RequestBack();
 		return FReply::Handled();
 	}
+	if (Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Top)
+	{
+		RequestSpeedUpToggle();
+		return FReply::Handled();
+	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
 
@@ -245,4 +298,14 @@ void UW_AbilityPreviewOverlay::RequestBack()
 void UW_AbilityPreviewOverlay::OnBackClicked()
 {
 	RequestBack();
+}
+
+void UW_AbilityPreviewOverlay::RequestSpeedUpToggle()
+{
+	OnSpeedUpToggled.ExecuteIfBound(not bM_IsSpedUp);
+}
+
+void UW_AbilityPreviewOverlay::OnSpeedUpClicked()
+{
+	RequestSpeedUpToggle();
 }

@@ -186,6 +186,7 @@ bool AAbilityPreviewDirector::StartPreview(const EGlobalAbility Ability)
 	M_CloseReason.Reset();
 	M_PreviewStartTime = FPlatformTime::Seconds();
 	ApplyPreviewLook();
+	ApplyPreviewTimeDilation();
 	// After the preview counts as running: the targets are tracked spawns, cleaned up with the rest.
 	SpawnPreviewTargets(*AbilityCopy, GroundCentre, ApproachDirection);
 
@@ -607,6 +608,7 @@ void AAbilityPreviewDirector::StopPreview()
 		M_PreviewTargets->ClearTargets();
 	}
 	RestoreHangarLook();
+	RestoreHangarTimeDilation();
 	if (bM_IsPreviewRunning_SuppressingDialogs)
 	{
 		bM_IsPreviewRunning_SuppressingDialogs = false;
@@ -631,7 +633,38 @@ float AAbilityPreviewDirector::GetAutoReturnSecondsLeft() const
 	{
 		return -1.f;
 	}
-	return FMath::Max(0.f, World->GetTimerManager().GetTimerRemaining(M_LingerTimerHandle));
+	// The linger timer runs on game time; a sped-up preview counts it down faster.
+	const float GameSecondsLeft = World->GetTimerManager().GetTimerRemaining(M_LingerTimerHandle);
+	return FMath::Max(0.f, GameSecondsLeft / FMath::Max(M_PreviewTimeDilation, UE_KINDA_SMALL_NUMBER));
+}
+
+void AAbilityPreviewDirector::SetPreviewTimeDilation(const float TimeDilation)
+{
+	M_PreviewTimeDilation = FMath::Max(TimeDilation, UE_KINDA_SMALL_NUMBER);
+	if (bM_IsPreviewRunning)
+	{
+		ApplyPreviewTimeDilation();
+	}
+}
+
+void AAbilityPreviewDirector::ApplyPreviewTimeDilation()
+{
+	if (FMath::IsNearlyEqual(M_PreviewTimeDilation, 1.f) && not bM_HasChangedGlobalTimeDilation)
+	{
+		return;
+	}
+	UGameplayStatics::SetGlobalTimeDilation(this, M_PreviewTimeDilation);
+	bM_HasChangedGlobalTimeDilation = true;
+}
+
+void AAbilityPreviewDirector::RestoreHangarTimeDilation()
+{
+	if (not bM_HasChangedGlobalTimeDilation)
+	{
+		return;
+	}
+	bM_HasChangedGlobalTimeDilation = false;
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
 }
 
 void AAbilityPreviewDirector::RetireAbility()

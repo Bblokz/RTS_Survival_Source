@@ -60,6 +60,11 @@ struct FAbilityPreviewTargetHealth
 	int32 Destroyed = 0;
 	// Soldiers of the target squads below full health, including dead ones: the strafe's area damage on infantry.
 	int32 SoldiersDamaged = 0;
+	// Soldiers of the target squads that died.
+	int32 SoldiersKilled = 0;
+	// Health the targets lost, a destroyed target counting its full health, and their health when spawned.
+	float DamageDealt = 0.f;
+	float TotalHealth = 0.f;
 };
 
 /**
@@ -137,6 +142,9 @@ private:
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> M_TargetSoldiers;
 
+	// Each target's full health when it was prepared, so a target that is already gone still counts its damage.
+	TMap<TWeakObjectPtr<AActor>, float> M_TargetMaxHealth;
+
 	EAbilityPreviewTargetKind M_SpawnedKind = EAbilityPreviewTargetKind::None;
 
 	// Keeps every target class loaded, so spawning at preview start does not hitch.
@@ -152,7 +160,8 @@ private:
 	// Each tick of the timer: soldiers take the squad's owner, nothing is hidden by the fog, no health bars show.
 	void KeepTargetsPresentable();
 	void CollectSquadSoldiers();
-	static void PrepareTarget(AActor& Target);
+	void PrepareTarget(AActor& Target);
+	void AddTargetDamage(const TWeakObjectPtr<AActor>& Unit, FAbilityPreviewTargetHealth& InOutHealth) const;
 	static bool GetIsUnitDestroyed(const AActor* Unit);
 	static bool GetIsUnitDamaged(const AActor* Unit);
 };

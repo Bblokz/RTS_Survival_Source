@@ -226,10 +226,14 @@ private:
 	TWeakObjectPtr<AActor> M_ViewTargetBeforeAbilityPreview;
 
 	bool bM_IsAbilityPreviewOpen = false;
+	// The preview overlay's 3x speed toggle; kept for the next previews while the hangar is open.
+	bool bM_IsAbilityPreviewSpedUp = false;
 	FTimerHandle M_AbilityPreviewCountdownTimerHandle;
 
 	AAbilityPreviewDirector* GetOrSpawnAbilityPreviewDirector();
 	void UpdateAbilityPreviewCountdown();
+	void HandleAbilityPreviewSpeedUpToggled(const bool bSpeedUp);
+	float GetAbilityPreviewTimeDilation() const;
 
 	// The faction's units the variant selection was opened with; Back on the commander screen reopens it with them.
 	TArray<FTrainingOption> M_FactionUnitsForVariantSelection;

@@ -19,8 +19,8 @@ class UTextBlock;
 
 /**
  * @brief The only UI while an ability preview runs: the ability with its explanation along the top of the screen and
- * a BACK button at the bottom, so the rest of the view shows the desert. Builds its own widget tree with the commander
- * screen's skin. Escape, Backspace and the gamepad B button go back too.
+ * BACK plus a 3x SPEED toggle at the bottom, so the rest of the view shows the desert. Builds its own widget tree with
+ * the commander screen's skin. Escape, Backspace and the gamepad B button go back; Space and gamepad Y toggle speed.
  */
 UCLASS()
 class RTS_SURVIVAL_API UW_AbilityPreviewOverlay : public UUserWidget
@@ -45,7 +45,21 @@ public:
 
 	UButton* GetBackButton() const { return M_BackButton; }
 
+	UButton* GetSpeedUpButton() const { return M_SpeedUpButton; }
+
+	bool GetIsSpedUp() const { return bM_IsSpedUp; }
+
+	/** Shows the speed button (and the header) as sped up or normal; the owner applies the speed itself. */
+	void SetSpeedUpActive(const bool bIsSpedUp);
+
+	/** Same as the speed button. */
+	UFUNCTION(BlueprintCallable, Category = "Ability Preview")
+	void RequestSpeedUpToggle();
+
 	FSimpleDelegate OnBackRequested;
+
+	// Bound by the owner; receives the speed state the player asked for.
+	TDelegate<void(bool)> OnSpeedUpToggled;
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -83,6 +97,17 @@ private:
 	UPROPERTY()
 	TObjectPtr<UButton> M_BackButton;
 
+	UPROPERTY()
+	TObjectPtr<UButton> M_SpeedUpButton;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> M_SpeedUpLabel;
+
+	// Text colours from the style, kept to restyle the speed label and header when the speed changes.
+	FSlateColor M_SpeedUpLabelColor;
+	FSlateColor M_SpeedUpActiveColor;
+	bool bM_IsSpedUp = false;
+
 	// Holds the 1920x1080 layout, so the plate and BACK keep their sizes and edge distances at any aspect ratio.
 	UPROPERTY()
 	FMenuDesignFrame M_DesignFrame;
@@ -94,7 +119,12 @@ private:
 	void BuildWidgetTree();
 	void BuildAbilityPlate();
 	void BuildBackButton(const FUnitVariantSelectionStyle& Style);
+	void BuildSpeedUpButton(const FUnitVariantSelectionStyle& Style);
+	void UpdateSpeedUpVisuals();
 
 	UFUNCTION()
 	void OnBackClicked();
+
+	UFUNCTION()
+	void OnSpeedUpClicked();
 };
