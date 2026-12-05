@@ -64,6 +64,11 @@ void UW_GlassIconButton::BuildWidgetTree()
 	ApplyStyle();
 }
 
+namespace GlassIconButtonLook
+{
+	const FLinearColor LatchedHoverTint(1.18f, 1.14f, 1.06f, 1.f);
+}
+
 void UW_GlassIconButton::ApplyStyle() const
 {
 	if (not IsValid(M_Button))
@@ -75,7 +80,10 @@ void UW_GlassIconButton::ApplyStyle() const
 	{
 		// Lit while its mode is on; pressing it again (to turn the mode off) still shows the pressed art.
 		Style.SetNormal(MakeGlassBrush(M_LatchedTexture));
-		Style.SetHovered(MakeGlassBrush(M_LatchedTexture));
+		// Hovering a lit button still answers: the lit art a touch brighter.
+		FSlateBrush LatchedHovered = MakeGlassBrush(M_LatchedTexture);
+		LatchedHovered.TintColor = FSlateColor(GlassIconButtonLook::LatchedHoverTint);
+		Style.SetHovered(LatchedHovered);
 	}
 	else
 	{

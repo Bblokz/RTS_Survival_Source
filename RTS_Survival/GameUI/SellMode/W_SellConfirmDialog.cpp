@@ -18,6 +18,9 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "HAL/PlatformTime.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Player/SellMode/RTSSellRules.h"
 #include "RTS_Survival/Player/SellMode/RTSSellTypes.h"
 
@@ -26,8 +29,15 @@ namespace SellConfirmDialogLayout
 	// Above the HUD, the placement panel (3) and the sell tooltip (4); below the camera tour skip prompt (8).
 	constexpr int32 ViewportZOrder = 6;
 	constexpr float FadeInSeconds = 0.12f;
-	// The world stays visible (the game is not paused), just pushed back.
-	const FLinearColor BackdropColor(0.f, 0.f, 0.f, 0.45f);
+	// Clicks and keys this soon after the open are the rest of the click that opened it (a double click).
+	constexpr double InputGraceSeconds = 0.35;
+	// The world stays visible (the game is not paused), only pushed back a little.
+	const FLinearColor BackdropColor(0.f, 0.f, 0.f, 0.2f);
+	// Slate units between the click and the plate's near edge; the plate opens right of the click, else left of it.
+	constexpr float AnchorGap = 36.f;
+	constexpr float EdgeMargin = 16.f;
+	// Used before the first layout pass gives the plate its real height.
+	constexpr float EstimatedPlateHeight = 220.f;
 
 	constexpr float PanelWidth = 400.f;
 	const FMargin PanelPadding(20.f, 14.f, 20.f, 16.f);
@@ -87,8 +97,12 @@ void UW_SellConfirmDialog::NativeTick(const FGeometry& MyGeometry, const float I
 	SetRenderOpacity(M_FadeAlpha);
 }
 
-void UW_SellConfirmDialog::OpenDialog(const FRTSSellQuote& Quote)
+void UW_SellConfirmDialog::OpenDialog(const FRTSSellQuote& Quote, const FVector2D& AnchorViewportPixels)
 {
+	if (not GetIsValidBuiltParts())
+	{
+		return;
+	}
 	if (not IsInViewport())
 	{
 		AddToViewport(SellConfirmDialogLayout::ViewportZOrder);
@@ -96,15 +110,62 @@ void UW_SellConfirmDialog::OpenDialog(const FRTSSellQuote& Quote)
 	M_QuestionText->SetText(FText::Format(
 		NSLOCTEXT("RTSSell", "ConfirmQuestion", "Are you sure you want to sell the {0}?"), Quote.DisplayName));
 	RefreshQuote(Quote);
+	PlacePlateBesideAnchor(AnchorViewportPixels);
 	bM_IsOpen = true;
+	M_OpenedAtRealSeconds = FPlatformTime::Seconds();
 	M_FadeAlpha = 0.f;
 	SetRenderOpacity(0.f);
 	SetVisibility(ESlateVisibility::Visible);
 	SetKeyboardFocus();
 }
 
+void UW_SellConfirmDialog::PlacePlateBesideAnchor(const FVector2D& AnchorViewportPixels)
+{
+	using namespace SellConfirmDialogLayout;
+	const float ViewportScale = UWidgetLayoutLibrary::GetViewportScale(this);
+	if (ViewportScale <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+	const FVector2D Anchor = AnchorViewportPixels / ViewportScale;
+	const FVector2D Viewport = UWidgetLayoutLibrary::GetViewportSize(this) / ViewportScale;
+	M_Plate->ForceLayoutPrepass();
+	const float PlateHeight = M_Plate->GetDesiredSize().Y > 0.f ? M_Plate->GetDesiredSize().Y : EstimatedPlateHeight;
+
+	// Right of the click, or left of it near the right edge: either way the buttons never sit under the cursor.
+	float Left = Anchor.X + AnchorGap;
+	if (Left + PanelWidth > Viewport.X - EdgeMargin)
+	{
+		Left = Anchor.X - AnchorGap - PanelWidth;
+	}
+	const float MaxTop = FMath::Max(EdgeMargin, Viewport.Y - EdgeMargin - PlateHeight);
+	const float Top = FMath::Clamp(Anchor.Y - PlateHeight * 0.5f, EdgeMargin, MaxTop);
+	M_PlateSlot->SetPadding(FMargin(FMath::Max(EdgeMargin, Left), Top, 0.f, 0.f));
+}
+
+bool UW_SellConfirmDialog::GetIsValidBuiltParts() const
+{
+	if (IsValid(M_Plate) && IsValid(M_PlateSlot) && IsValid(M_QuestionText) && IsValid(M_RefundText)
+		&& IsValid(M_DetailText) && IsValid(M_WarningsBox))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(this, "M_Plate / dialog texts",
+	                                                             "GetIsValidBuiltParts", this);
+	return false;
+}
+
+bool UW_SellConfirmDialog::GetIsPastInputGrace() const
+{
+	return FPlatformTime::Seconds() - M_OpenedAtRealSeconds >= SellConfirmDialogLayout::InputGraceSeconds;
+}
+
 void UW_SellConfirmDialog::RefreshQuote(const FRTSSellQuote& Quote)
 {
+	if (not GetIsValidBuiltParts())
+	{
+		return;
+	}
 	const FText RefundText = FText::FromString(SellModeUIStyle::MakeResourceAmountsRichText(
 		RTSSellRules::GetGrantedResources(Quote), /*bAsLoss=*/ false));
 	if (not M_RefundText->GetText().EqualTo(RefundText))
@@ -137,8 +198,12 @@ void UW_SellConfirmDialog::CloseDialog()
 FReply UW_SellConfirmDialog::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
-	if (Key == EKeys::Enter || Key == EKeys::SpaceBar)
+	if (Key == EKeys::Enter || Key == EKeys::Virtual_Accept)
 	{
+		if (not GetIsPastInputGrace())
+		{
+			return FReply::Handled();
+		}
 		Answer(true);
 		return FReply::Handled();
 	}
@@ -156,11 +221,18 @@ FReply UW_SellConfirmDialog::NativeOnMouseButtonDown(const FGeometry& InGeometry
 	const bool bOnPlate = IsValid(M_Plate) && M_Plate->GetCachedGeometry().IsUnderLocation(
 		InMouseEvent.GetScreenSpacePosition());
 	const bool bRightClick = InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton;
-	if (bRightClick || not bOnPlate)
+	if (GetIsPastInputGrace() && (bRightClick || not bOnPlate))
 	{
 		Answer(false);
 	}
 	// Never let a click fall through to the world while the question is open.
+	return FReply::Handled();
+}
+
+FReply UW_SellConfirmDialog::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry,
+                                                            const FPointerEvent& InMouseEvent)
+{
+	// The second half of a double click on the structure: it answers nothing.
 	return FReply::Handled();
 }
 
@@ -191,9 +263,9 @@ UVerticalBox* UW_SellConfirmDialog::BuildPlate(UOverlay& Root)
 	using namespace SellConfirmDialogLayout;
 	USizeBox* const PlateSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	PlateSize->SetWidthOverride(PanelWidth);
-	UOverlaySlot* const PlateSlot = Root.AddChildToOverlay(PlateSize);
-	PlateSlot->SetHorizontalAlignment(HAlign_Center);
-	PlateSlot->SetVerticalAlignment(VAlign_Center);
+	M_PlateSlot = Root.AddChildToOverlay(PlateSize);
+	M_PlateSlot->SetHorizontalAlignment(HAlign_Left);
+	M_PlateSlot->SetVerticalAlignment(VAlign_Top);
 
 	M_Plate = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SellConfirmPlate"));
 	M_Plate->SetBrush(SellModeUIStyle::MakePlateBrush(SellModeUIStyle::PanelPlatePath));
@@ -356,11 +428,19 @@ void UW_SellConfirmDialog::SetWarnings(const TArray<FText>& Warnings)
 
 void UW_SellConfirmDialog::OnSellClicked()
 {
+	if (not GetIsPastInputGrace())
+	{
+		return;
+	}
 	Answer(true);
 }
 
 void UW_SellConfirmDialog::OnCancelClicked()
 {
+	if (not GetIsPastInputGrace())
+	{
+		return;
+	}
 	Answer(false);
 }
 

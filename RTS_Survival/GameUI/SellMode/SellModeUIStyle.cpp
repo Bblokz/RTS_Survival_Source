@@ -20,6 +20,8 @@ namespace SellModeUIStylePrivate
 {
 	// The wear only decorates: a tiny desired size so it never makes a panel bigger than its content.
 	const FVector2D WearBrushDesiredSize(1.f, 1.f);
+	// Dark steel stand-in when the plate material is missing, so the text stays readable.
+	const FLinearColor MissingPlateFallbackTint(0.02f, 0.022f, 0.025f, 0.92f);
 	// Spaces between the resources of one amounts line.
 	const TCHAR* const ResourceGap = TEXT("   ");
 	// The cost display's rich text setup (W_CostDisplay in the action UI uses the same two assets).
@@ -53,7 +55,7 @@ FSlateBrush SellModeUIStyle::MakePlateBrush(const TCHAR* const MaterialPath)
 		RTSFunctionLibrary::ReportError(FString::Printf(
 			TEXT("The sell mode UI could not load its plate %s.\nAt function: SellModeUIStyle::MakePlateBrush"),
 			MaterialPath));
-		Brush.TintColor = FSlateColor(FLinearColor(0.02f, 0.022f, 0.025f, 0.92f));
+		Brush.TintColor = FSlateColor(SellModeUIStylePrivate::MissingPlateFallbackTint);
 		return Brush;
 	}
 	Brush.SetResourceObject(PlateMaterial);
@@ -116,7 +118,7 @@ FString SellModeUIStyle::MakeResourceAmountsRichText(const TMap<ERTSResourceType
 			continue;
 		}
 		const FString Amount = (bAsLoss ? TEXT("-") : TEXT("+")) + FString::FromInt(Pair.Value);
-		const ERTSResourceRichText Style = bAsLoss ? ERTSResourceRichText::Red : ERTSResourceRichText::DisplayAmount;
+		const ERTSResourceRichText Style = bAsLoss ? ERTSResourceRichText::Red : ERTSResourceRichText::Yellow;
 		if (not Text.IsEmpty())
 		{
 			Text += SellModeUIStylePrivate::ResourceGap;

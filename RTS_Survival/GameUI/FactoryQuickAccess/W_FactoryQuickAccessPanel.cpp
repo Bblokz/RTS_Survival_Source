@@ -4,15 +4,8 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/Image.h"
 #include "Components/SizeBox.h"
-#include "Components/TextBlock.h"
-#include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
 #include "Components/WrapBox.h"
-#include "Styling/CoreStyle.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/Interface/Trainer.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
@@ -34,18 +27,6 @@ namespace FactoryQuickAccessPanelConstants
 	// The size the slice instances were made for (their MI9_<name>_<W>x<H> name).
 	const FVector2D PanelPlateSliceSize(128.f, 128.f);
 	const FVector2D ButtonSliceSize(32.f, 32.f);
-
-	// Small caps label like the mission objective plates: muted cream, wide letter spacing.
-	const FLinearColor HeaderColor = FLinearColor::FromSRGBColor(FColor(0x9F, 0xA0, 0x9A));
-	const FLinearColor HeaderShadowColor(0.f, 0.f, 0.f, 0.8f);
-	const FVector2D HeaderShadowOffset(1.f, 1.f);
-	constexpr int32 HeaderFontSize = 9;
-	constexpr int32 HeaderLetterSpacing = 220;
-	// sRGB #08090A groove that runs from the label to the panel's right edge.
-	const FLinearColor GrooveColor(0.0024f, 0.0027f, 0.003f, 1.f);
-	constexpr float GrooveHeight = 2.f;
-	const FMargin GroovePadding(8.f, 0.f, 0.f, 0.f);
-	const FMargin HeaderRowPadding(0.f, 0.f, 0.f, 6.f);
 
 	// Opening slides the panel down from under the minimap panel's rim; closing pulls it back up, faster.
 	constexpr float OpenDurationSeconds = 0.3f;
@@ -136,49 +117,20 @@ void UW_FactoryQuickAccessPanel::BuildWidgetTree()
 	Plate->SetVisibility(ESlateVisibility::Visible);
 	SizeBox->SetContent(Plate);
 
-	UVerticalBox* const Layout = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Plate->SetContent(Layout);
-	BuildHeaderRow(*Layout);
-
+	// No header: the buttons sit right on the plate to keep the panel short.
 	M_ButtonBox = WidgetTree->ConstructWidget<UWrapBox>(UWrapBox::StaticClass());
 	M_ButtonBox->SetInnerSlotPadding(FVector2D(M_ButtonGap, M_ButtonGap));
-	Layout->AddChildToVerticalBox(M_ButtonBox);
-}
-
-void UW_FactoryQuickAccessPanel::BuildHeaderRow(UVerticalBox& Layout)
-{
-	using namespace FactoryQuickAccessPanelConstants;
-	UHorizontalBox* const HeaderRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	HeaderRow->SetVisibility(ESlateVisibility::HitTestInvisible);
-	UVerticalBoxSlot* const HeaderRowSlot = Layout.AddChildToVerticalBox(HeaderRow);
-	HeaderRowSlot->SetPadding(HeaderRowPadding);
-
-	UTextBlock* const HeaderText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	FSlateFontInfo HeaderFont = FCoreStyle::GetDefaultFontStyle("Bold", HeaderFontSize);
-	HeaderFont.LetterSpacing = HeaderLetterSpacing;
-	HeaderText->SetFont(HeaderFont);
-	HeaderText->SetText(M_HeaderText);
-	HeaderText->SetColorAndOpacity(FSlateColor(HeaderColor));
-	HeaderText->SetShadowOffset(HeaderShadowOffset);
-	HeaderText->SetShadowColorAndOpacity(HeaderShadowColor);
-	UHorizontalBoxSlot* const TextSlot = HeaderRow->AddChildToHorizontalBox(HeaderText);
-	TextSlot->SetVerticalAlignment(VAlign_Center);
-
-	UImage* const Groove = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-	Groove->SetColorAndOpacity(GrooveColor);
-	Groove->SetDesiredSizeOverride(FVector2D(1.f, GrooveHeight));
-	UHorizontalBoxSlot* const GrooveSlot = HeaderRow->AddChildToHorizontalBox(Groove);
-	GrooveSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	GrooveSlot->SetVerticalAlignment(VAlign_Center);
-	GrooveSlot->SetPadding(GroovePadding);
+	Plate->SetContent(M_ButtonBox);
 }
 
 FSlateBrush UW_FactoryQuickAccessPanel::MakeSliceBrush(UObject* Resource, const FVector2D& SliceSize) const
 {
 	FSlateBrush Brush;
 	Brush.SetResourceObject(Resource);
+	// The slice material keeps its corners at 1:1 for any widget size: it measures the widget as UV tiling times
+	// its BrushSize, so the brush must tile both ways at the size the instance was made for, drawn as an image.
 	Brush.ImageSize = SliceSize;
-	// The slice material keeps its corners at 1:1 for any widget size, so it is drawn as an image, not a box.
+	Brush.Tiling = ESlateBrushTileType::Both;
 	Brush.DrawAs = IsValid(Resource) ? ESlateBrushDrawType::Image : ESlateBrushDrawType::NoDrawType;
 	return Brush;
 }

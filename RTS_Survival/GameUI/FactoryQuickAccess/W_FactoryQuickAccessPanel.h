@@ -8,7 +8,6 @@
 
 class UTrainingMenuManager;
 class UW_FactoryQuickAccessButton;
-class UVerticalBox;
 class UWrapBox;
 
 /**
@@ -64,19 +63,16 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Factory Quick Access|Layout", meta = (ClampMin = "60.0"))
 	float M_PanelWidth = 316.f;
 
-	// Space between the plate's edge and the buttons. The top part includes the strip that is tucked under the
-	// minimap panel's rim.
+	// Space between the plate's edge and the buttons. The top is kept small because the plate's thin top edge
+	// shows right under the minimap panel's rim, while the thick bottom rim takes most of the bottom part.
 	UPROPERTY(EditAnywhere, Category = "Factory Quick Access|Layout")
-	FMargin M_PanelPadding = FMargin(22.f, 22.f, 14.f, 16.f);
+	FMargin M_PanelPadding = FMargin(22.f, 10.f, 14.f, 22.f);
 
 	UPROPERTY(EditAnywhere, Category = "Factory Quick Access|Layout", meta = (ClampMin = "16.0"))
 	float M_ButtonSize = 40.f;
 
 	UPROPERTY(EditAnywhere, Category = "Factory Quick Access|Layout", meta = (ClampMin = "0.0"))
 	float M_ButtonGap = 5.f;
-
-	UPROPERTY(EditAnywhere, Category = "Factory Quick Access|Layout")
-	FText M_HeaderText = NSLOCTEXT("FactoryQuickAccess", "Header", "BASE");
 
 	// Also show the panel while nothing is selected, so the buildings are always one click away.
 	UPROPERTY(EditAnywhere, Category = "Factory Quick Access|Behaviour")
@@ -109,7 +105,6 @@ private:
 	FFactoryQuickAccessOpenState M_OpenState;
 
 	void BuildWidgetTree();
-	void BuildHeaderRow(UVerticalBox& Layout);
 	FButtonStyle MakeButtonStyle() const;
 	FSlateBrush MakeSliceBrush(UObject* Resource, const FVector2D& SliceSize) const;
 	void LoadMissingLookAssets();
