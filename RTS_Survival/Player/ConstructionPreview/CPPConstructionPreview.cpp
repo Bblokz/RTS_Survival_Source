@@ -7,6 +7,7 @@
 #include "MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
 #include "NomadicPreviewAttachments/FNomadicPreviewAttachmentState.h"
 #include "PreviewToGridHelpers/PreviewToGridHelpers.h"
+#include "RTS_Survival/Player/PlayerBuildRadiusManager/BuildRadiusPlacementRules/BuildRadiusPlacementRules.h"
 #include "RTS_Survival/Player/ConstructionPreview/BuildingGridOverlay/BuildingGridOverlay.h"
 #include "PreviewWidget/W_PreviewStats.h"
 #include "PlacementPanel/W_PlacementPanel.h"
@@ -971,17 +972,9 @@ bool ACPPConstructionPreview::GetisWithinBuildRadii(const FVector& PreviewLocati
 float ACPPConstructionPreview::GetClosestFootprintDistanceToHost(const FVector& PreviewLocation,
                                                                  const FVector& HostLocation) const
 {
-	const FVector2D Host(HostLocation);
-	if (M_FootprintSquareCenters.IsEmpty())
-	{
-		return FVector2D::Distance(FVector2D(PreviewLocation), Host);
-	}
-	float ClosestDistance = TNumericLimits<float>::Max();
-	for (const FVector2D& SquareCenter : M_FootprintSquareCenters)
-	{
-		ClosestDistance = FMath::Min(ClosestDistance, FVector2D::Distance(SquareCenter, Host));
-	}
-	return ClosestDistance;
+	return FBuildRadiusPlacementRules::GetDistanceToNearestSquare(M_FootprintSquareCenters,
+	                                                              FVector2D(PreviewLocation),
+	                                                              FVector2D(HostLocation));
 }
 
 bool ACPPConstructionPreview::GetIsBuildingPreviewBlocked() const

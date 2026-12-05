@@ -69,4 +69,5 @@ private:
 	void CheckBarPicksUnit(const UHealthComponent* HealthComponent, const FString& Label, const AActor* ExpectedUnit,
 	                       const ASquadController* ExpectedSquad);
 	void CheckSpotAwayFromBarsPicksNothing();
+	void CheckSquadBarAboveSoldier(const UHealthComponent* SquadBar);
 };

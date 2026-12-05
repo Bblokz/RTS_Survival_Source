@@ -2,6 +2,8 @@
 
 #include "PlayerBuildRadiusManager.h"
 
+#include "BuildRadiusPlacementRules/BuildRadiusPlacementRules.h"
+
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/BuildRadiusComp/BuildRadiusComp.h"
@@ -194,9 +196,11 @@ TArray<FBuildRadiusZoneCircle> UPlayerBuildRadiusManager::CollectZoneCircles() c
 
 float UPlayerBuildRadiusManager::GetZoneRadiusMultiplier() const
 {
+	// The same scale the trench and wire placement check with, so the border matches what they accept.
+	constexpr float UnitRadius = 1.f;
 	return M_ZoneStyle == EBuildRadiusZoneStyle::Barrier
-		       ? DeveloperSettings::GameBalance::BuildingRadii::BarrierBuildRadiusMlt
-		       : 1.f;
+		       ? FBuildRadiusPlacementRules::GetBarrierRadius(UnitRadius)
+		       : UnitRadius;
 }
 
 void UPlayerBuildRadiusManager::RefreshZone()

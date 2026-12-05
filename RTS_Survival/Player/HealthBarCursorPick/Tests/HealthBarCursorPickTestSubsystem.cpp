@@ -8,6 +8,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Components/WidgetComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Input/HittestGrid.h"
@@ -237,6 +238,7 @@ void UHealthBarCursorPickTestSubsystem::TickWaitingForBars()
 	CheckBarPicksUnit(OwnBar, TEXT("own_tank"), M_OwnTank.Get(), nullptr);
 	CheckBarPicksUnit(EnemyBar, TEXT("enemy_tank"), M_EnemyTank.Get(), nullptr);
 	CheckBarPicksUnit(SquadBar, TEXT("own_squad"), nullptr, M_OwnSquad.Get());
+	CheckSquadBarAboveSoldier(SquadBar);
 	CheckSpotAwayFromBarsPicksNothing();
 	Finish();
 }
@@ -370,6 +372,28 @@ void UHealthBarCursorPickTestSubsystem::CheckBarPicksUnit(const UHealthComponent
 		return;
 	}
 	Check(IsValid(ExpectedUnit) && Picked == ExpectedUnit, Label + TEXT("_bar_picks_unit"), Details);
+}
+
+void UHealthBarCursorPickTestSubsystem::CheckSquadBarAboveSoldier(const UHealthComponent* SquadBar)
+{
+	// The squad bar stands above one soldier (ASquadController::UpdateHealthBarAnchor), not over the squad centre.
+	constexpr float MaxHorizontalOffsetCm = 5.f;
+	const UWidgetComponent* BarComponent = IsValid(SquadBar) ? SquadBar->GetHealthBarWidgetComp() : nullptr;
+	ASquadController* Squad = M_OwnSquad.Get();
+	if (not IsValid(BarComponent) || not IsValid(Squad))
+	{
+		Check(false, TEXT("squad_bar_above_soldier"), TEXT("no squad bar component or squad"));
+		return;
+	}
+	const FVector BarLocation = BarComponent->GetComponentLocation();
+	float ClosestOffset = TNumericLimits<float>::Max();
+	for (const ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+	{
+		ClosestOffset = FMath::Min(ClosestOffset, FVector::Dist2D(Soldier->GetActorLocation(), BarLocation));
+	}
+	const float CentreOffset = FVector::Dist2D(Squad->GetActorLocation(), BarLocation);
+	Check(ClosestOffset <= MaxHorizontalOffsetCm, TEXT("squad_bar_above_soldier"),
+	      FString::Printf(TEXT("closest soldier %.1f cm, squad centre %.1f cm"), ClosestOffset, CentreOffset));
 }
 
 void UHealthBarCursorPickTestSubsystem::CheckSpotAwayFromBarsPicksNothing()
