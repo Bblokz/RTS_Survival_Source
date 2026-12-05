@@ -96,6 +96,13 @@ void UTrainingMenuManager::UpdateUIClockAtInsufficientResources(const bool bAtIn
 		TimeRemaining,
 		ActiveItemOption,
 		bPauseClock);
+	if (M_ActiveTrainingItem)
+	{
+		// Shows the stall, and which resource causes it, on the item at once instead of at the next menu refresh.
+		ERTSResourceType ShortResource = ERTSResourceType::Resource_None;
+		const ETrainingItemQueueStatus QueueStatus = GetQueueStatusOfOption(ActiveItemOption, ShortResource);
+		M_ActiveTrainingItem->SetQueueStatus(QueueStatus, ShortResource);
+	}
 }
 
 
@@ -164,18 +171,52 @@ bool UTrainingMenuManager::GetIsValidPrimarySelectedTrainer() const
 	return false;
 }
 
-void UTrainingMenuManager::PauseQueueOrRemove(const FTrainingWidgetState& TrainingItem) const
+void UTrainingMenuManager::HoldOrCancelOption(const FTrainingWidgetState& TrainingItem) const
 {
-	if (M_PrimarySelectedTrainer->GetIsPaused())
+	if (TrainingItem.ItemID.IsNone())
+	{
+		return;
+	}
+	if (M_PrimarySelectedTrainer->GetIsOptionOnHold(TrainingItem.ItemID))
 	{
 		RemoveLastOptionFromQueue(TrainingItem.ItemID);
 		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::Cancelled);
+		return;
 	}
-	else if (M_ActiveTrainingItem)
+	constexpr bool bHold = true;
+	if (M_PrimarySelectedTrainer->SetOptionOnHold(TrainingItem.ItemID, bHold))
 	{
-		SetTrainingPause(true);
 		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::OnHold);
 	}
+}
+
+ETrainingItemQueueStatus UTrainingMenuManager::GetQueueStatusOfOption(const FTrainingOption& Option,
+                                                                      ERTSResourceType& OutShortResource) const
+{
+	OutShortResource = ERTSResourceType::Resource_None;
+	if (not GetIsValidPrimarySelectedTrainer() || Option.IsNone())
+	{
+		return ETrainingItemQueueStatus::QS_Normal;
+	}
+	if (M_PrimarySelectedTrainer->GetIsOptionOnHold(Option))
+	{
+		return ETrainingItemQueueStatus::QS_OnHold;
+	}
+	FTrainingOption ActiveOption;
+	float ActiveProgress = 0.f;
+	int32 ActiveTotalTime = 0;
+	if (not M_PrimarySelectedTrainer->GetActiveTrainingProgressDetails(ActiveOption, ActiveProgress, ActiveTotalTime)
+		|| not (ActiveOption == Option))
+	{
+		return ETrainingItemQueueStatus::QS_Normal;
+	}
+	const EPlayerError Shortfall = M_PrimarySelectedTrainer->GetActiveItemShortfall();
+	if (Shortfall == EPlayerError::Error_None)
+	{
+		return ETrainingItemQueueStatus::QS_Normal;
+	}
+	OutShortResource = UPlayerResourceManager::GetShortResourceOfPlayerError(Shortfall);
+	return ETrainingItemQueueStatus::QS_ShortOfResources;
 }
 
 void UTrainingMenuManager::PlayAnnouncerTrainingSound(const EAnnouncerVoiceLineType VoiceLineType) const
@@ -319,7 +360,7 @@ void UTrainingMenuManager::OnTrainingItemClicked(
 	}
 	else
 	{
-		PauseQueueOrRemove(TrainingItem);
+		HoldOrCancelOption(TrainingItem);
 	}
 }
 
@@ -3105,16 +3146,13 @@ void UTrainingMenuManager::OnLeftClickTrainingItem(const FTrainingWidgetState& T
 	}
 	// Queue items remember their option by its index over all sub sections.
 	const int32 FlatOptionIndex = SubSections[M_ShownSubSectionIndex].FirstFlatOptionIndex + Index;
-	const bool bIsQueueEmpty = M_PrimarySelectedTrainer->GetIsQueueEmpty();
-	if (M_PrimarySelectedTrainer->GetIsPaused())
+	if (M_PrimarySelectedTrainer->GetIsOptionOnHold(TrainingItem.ItemID))
 	{
-		SetTrainingPause(false);
-		// If we activated a queue that still has items in the queue then only unpause.
-		// If the queue was empty then immediately add the new item too.
-		if (not bIsQueueEmpty)
-		{
-			return;
-		}
+		// A left click on a held option releases it; the next click queues more.
+		constexpr bool bHold = false;
+		(void)M_PrimarySelectedTrainer->SetOptionOnHold(TrainingItem.ItemID, bHold);
+		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::Training);
+		return;
 	}
 	if (TrainingItem.ItemID.UnitType == EAllUnitType::UNType_BuildingExpansion)
 	{
@@ -3260,7 +3298,8 @@ void UTrainingMenuManager::UpdateWidgetsWithPrimaryQueue()
 	// Check if there is an active item.
 	if (TrainingOptions.IsValidIndex(ActiveItemIndex))
 	{
-		const bool bSetClockToPausedState = M_PrimarySelectedTrainer->GetIsPaused() || bIsPausedByResourceInsufficiency;
+		const bool bSetClockToPausedState = M_PrimarySelectedTrainer->GetIsPaused() || bIsPausedByResourceInsufficiency
+			|| M_PrimarySelectedTrainer->GetIsActiveItemWaitingOnHold();
 		StartClockOnTrainingItem(ActiveItemIndex, TimeRemaining, TrainingOptions[ActiveItemIndex],
 		                         bSetClockToPausedState);
 	}
@@ -3353,6 +3392,7 @@ FTrainingWidgetState UTrainingMenuManager::CreateWidgetStateForOption(const FTra
 		WidgetState.RequiredTech = ETechnology::Tech_NONE;
 	}
 	WidgetState.VariantPresentation = GetVariantPresentationForOption(Option);
+	WidgetState.QueueStatus = GetQueueStatusOfOption(Option, WidgetState.ShortResource);
 	return WidgetState;
 }
 
@@ -3697,21 +3737,6 @@ void UTrainingMenuManager::ResetActiveItem()
 		M_ActiveTrainingItem->StopClock();
 	}
 	M_ActiveTrainingItem = nullptr;
-}
-
-void UTrainingMenuManager::SetTrainingPause(const bool bPause) const
-{
-	const FString Pause = bPause ? "true" : "false";
-	RTSFunctionLibrary::PrintString("Set training pause: " + Pause, FColor::Red, 20);
-	if (not GetIsValidPrimarySelectedTrainer())
-	{
-		return;
-	}
-	if (M_ActiveTrainingItem)
-	{
-		M_ActiveTrainingItem->SetClockPaused(bPause);
-	}
-	M_PrimarySelectedTrainer->SetPauseQueue(bPause);
 }
 
 void UTrainingMenuManager::RefreshRequirements()

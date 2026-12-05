@@ -3,6 +3,7 @@
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
 #include "RTS_Survival/CaptureMechanic/CaptureInterface/CaptureInterface.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconTypes.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -43,13 +44,13 @@ namespace
 		return IconIfAllowed(bCanRepair, ERTSVerticalAnimatedIcon::Command_Repair);
 	}
 
-	// Mirrors IssueOrderHarvestResource: only selected pawns harvest.
-	ERTSVerticalAnimatedIcon PredictHarvest(AActor* PrimaryUnit, ICommands& PrimaryCommands)
+	// Mirrors IssueOrderHarvestResource: only selected pawns harvest. Metal shows its own icon.
+	ERTSVerticalAnimatedIcon PredictHarvest(AActor* TargetActor, AActor* PrimaryUnit, ICommands& PrimaryCommands)
 	{
 		const bool bCanHarvest = PrimaryUnit->IsA(ASelectablePawnMaster::StaticClass())
 			&& PrimaryCommands.GetIsHarvester() != nullptr
 			&& PrimaryCommands.HasAbility(EAbilityID::IdHarvestResource);
-		return IconIfAllowed(bCanHarvest, ERTSVerticalAnimatedIcon::Command_HarvestResource);
+		return IconIfAllowed(bCanHarvest, FRallyPointActionHelpers::GetHarvestIconForResource(TargetActor));
 	}
 
 	ERTSVerticalAnimatedIcon PredictPickupItem(ASquadController* PrimarySquad)
@@ -165,7 +166,7 @@ namespace
 		case ECommandType::AlliedCharacter:
 			return PredictRepair(TargetActor, PrimaryCommands);
 		case ECommandType::HarvestResource:
-			return PredictHarvest(PrimaryUnit, PrimaryCommands);
+			return PredictHarvest(TargetActor, PrimaryUnit, PrimaryCommands);
 		case ECommandType::PickupItem:
 			return PredictPickupItem(PrimarySquad);
 		case ECommandType::ScavengeObject:
@@ -198,16 +199,27 @@ ERTSVerticalAnimatedIcon FHoverCommandPrediction::PredictCommandIcon(
 	{
 		return ERTSVerticalAnimatedIcon::None;
 	}
-	ICommands* PrimaryCommands = Cast<ICommands>(PrimarySelectedUnit);
-	if (PrimaryCommands == nullptr)
-	{
-		return ERTSVerticalAnimatedIcon::None;
-	}
 	// The decoder may redirect a turret to its owning vehicle, exactly as it does for the click.
 	AActor* DecodedTargetActor = HoveredActor;
 	FTargetUnion UnusedTarget;
 	const ECommandType CommandType = CommandTypeDecoder.DecodeTargetedActor(DecodedTargetActor, UnusedTarget);
 	if (not IsValid(DecodedTargetActor))
+	{
+		return ERTSVerticalAnimatedIcon::None;
+	}
+	// A selected training building puts its rally point on the target, as ACPPController::CheckChangeCommandToMoveRallyPoint.
+	if (FRallyPointActionHelpers::GetIsEnabledTrainer(PrimarySelectedUnit))
+	{
+		const ERallyPointAction RallyAction = FRallyPointActionHelpers::GetActionForCommand(CommandType);
+		const bool bIsOwnTrainer = DecodedTargetActor == PrimarySelectedUnit;
+		const bool bCanUseTarget = not bIsOwnTrainer
+			&& FRallyPointActionHelpers::GetIsTargetUsable(RallyAction, DecodedTargetActor);
+		return bCanUseTarget
+			       ? FRallyPointActionHelpers::GetIconForAction(RallyAction, DecodedTargetActor)
+			       : ERTSVerticalAnimatedIcon::None;
+	}
+	ICommands* PrimaryCommands = Cast<ICommands>(PrimarySelectedUnit);
+	if (PrimaryCommands == nullptr)
 	{
 		return ERTSVerticalAnimatedIcon::None;
 	}

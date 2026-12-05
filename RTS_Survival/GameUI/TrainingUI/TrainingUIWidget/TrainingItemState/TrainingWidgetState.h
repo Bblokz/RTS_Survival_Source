@@ -4,6 +4,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Units/Variants/UnitVariantTypes.h"
+#include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 
 #include "TrainingWidgetState.generated.h"
 
@@ -20,6 +21,18 @@ enum class ETrainingItemStatus : uint8
 	TS_Unlocked,
 	// A mission (tutorial) does not allow this option yet, see UMissionTrainingRestrictionSubsystem.
 	TS_LockedByMission
+};
+
+// What the trainer's queue does with an option right now; the training item shows it over its icon.
+UENUM(BlueprintType)
+enum class ETrainingItemQueueStatus : uint8
+{
+	// Training, waiting in line or not queued.
+	QS_Normal,
+	// The player put the option on hold; its queued items wait while the other options train.
+	QS_OnHold,
+	// The option trains now but the player cannot pay its next second; ShortResource says what is missing.
+	QS_ShortOfResources
 };
 
 UENUM()
@@ -69,4 +82,10 @@ struct FTrainingWidgetState
 	// Holds the variant brush asset as a UPROPERTY so every widget copy of this state keeps it alive for GC.
 	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
 	FUnitVariantTrainingPresentation VariantPresentation;
+	// On hold or stalled by a shortage; set by the training menu from the primary selected trainer's queue.
+	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
+	ETrainingItemQueueStatus QueueStatus = ETrainingItemQueueStatus::QS_Normal;
+	// The resource the player is short of while QueueStatus is QS_ShortOfResources.
+	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
+	ERTSResourceType ShortResource = ERTSResourceType::Resource_None;
 };

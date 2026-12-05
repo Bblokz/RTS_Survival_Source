@@ -38,13 +38,13 @@ The four pits are no longer expansion options of the HQ. Their training time is 
    - `ARTSAsyncSpawner::AsyncSpawnFieldDefenseExpansion` loads and spawns the normal expansion class. This load runs apart from the player's own expansion placement, so the two never cancel each other.
    - `ABuildingExpansion::StartFieldDefenseConstruction` builds the pit at the preview's spot. Units are moved out again and the preview is removed.
    - The item does not spend time or resources before its pit stands.
-5. **Building.** Every queue tick syncs the pit to its item through `ABuildingExpansion::SyncFieldDefenseConstructionProgress`: the progress bar (`UTimeProgressBarWidget::SyncProgressBar`) and the construction animation. The construction animation puts the original materials back slot by slot. The pit pauses whenever the queue pauses: a player pause, insufficient resources, or the HQ packing up. When construction starts, the queue clock restarts, so the queue ticks, the HQ's bar, the menu clock and the pit's bar all line up.
+5. **Building.** Every queue tick syncs the pit to its item through `ABuildingExpansion::SyncFieldDefenseConstructionProgress`: the progress bar (`UTimeProgressBarWidget::SyncProgressBar`) and the construction animation. The construction animation puts the original materials back slot by slot. The pit pauses whenever its item stops: the player holds the option, the player is short of resources, or the HQ packs up. A held pit stands at its spot with its progress while the items behind it train (see [TrainingQueueHold.md](TrainingQueueHold.md)). When construction starts, the queue clock restarts, so the queue ticks, the HQ's bar, the menu clock and the pit's bar all line up.
 6. **Done.** When the item completes, `FinishFieldDefenseConstruction` finishes the pit and the trainer gets `OnTrainingComplete` with the pit. A finished pit has no expansion owner and belongs to nobody's queue.
 
 ## Limits and cleanup
 
 - **Planned limit:** at most `MaxPlannedFieldDefenses` (8) field defenses per trainer may wait for their construction. The one under construction does not count.
-- **Cancel:** a right click on the item with the queue paused removes the last placed one of that type. Its preview, or its unfinished pit, is destroyed and the paid part is refunded.
+- **Hold and cancel:** the first right click on the item puts that option on hold; the next right click removes the last placed one of that type. A left click releases the hold. Its preview, or its unfinished pit, is destroyed and the paid part is refunded.
 - **Requirement lost:** an item whose requirement fails while it is queued is removed and refunded, like a unit item. Its preview or unfinished pit is destroyed.
 - **Pit destroyed while building:** the one-second requirement check removes the item. Nothing is refunded, as for a regular expansion.
 - **HQ dies:** `ANomadicVehicle::UnitDies` calls `UTrainerComponent::OnOwnerDies`. That stops the queue and destroys every planned preview and the pit under construction. Finished pits stay. The trainer's `EndPlay` does the same for an owner that is destroyed without dying first.
@@ -70,13 +70,14 @@ The preview stats show the plane's incline. The constants live in `DeveloperSett
 6. checks that the pit is built at its spot and its bar stays within 1.25 s of the queue item, also across a 3 s pause;
    it also checks that the pit's gun runs no target search while the pit is under construction (`pit_gun_idle_while_building`) and does once it stands (`built_pit_gun_searches_for_targets`). Pit and bunker Blueprints arm their guns in `BeginPlay`; `ABuildingExpansion::GetCanMountedWeaponsEngage` (asked by turrets and hull weapons through `ITurretOwner`) refuses while the expansion is being placed, built, packed up or unpacked, and entering those states disarms the weapons;
 7. cancels a planned pit (nothing refunded) and a pit under construction (exactly the paid ticks refunded);
+   between those two it holds a pit under construction from its training item. The harvester behind it trains, the pit's bar stands still, and the item shows ON HOLD. With the player's resources taken away, the harvester's item shows which resource is missing. With both held, nothing trains. A left click releases each one without queueing another. With `-FieldDefenseCapture`, the harvester's item is also rendered in every look into `TrainingItemLooks/`, at its menu size and at three times that size;
 8. destroys a pit while it is built and checks that it leaves the queue and the next pit starts;
 9. spawns a Communication Center, checks that leFH 18 and sFH 18 unlock, plans a leFH pit and kills the center, which removes the pit and its preview;
 10. does what the player does:
     - a click on the Pak 40 item in the Field Defenses tab;
     - the viewport cursor over a free spot, with the preview following it;
     - a left click there;
-    - two right clicks on the item: the first pauses the queue, the second cancels the pit.
+    - two right clicks on the item: the first holds the option, the second cancels the pit; a left click releases the pits that are left.
 
     The cursor and clicks go straight to the game's scene viewport, so the machine's own cursor stays where it is. `Slate.EnableSyntheticCursorMoves` is off during this step, so Slate does not move the viewport cursor back to the real one. The press and the release come one frame apart, as from a player.
 11. checks that eight pits can be planned and the ninth is refused;

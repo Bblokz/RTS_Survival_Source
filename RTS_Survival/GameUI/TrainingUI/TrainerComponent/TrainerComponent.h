@@ -8,6 +8,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutTypes.h"
 #include "FieldDefenses/TrainerFieldDefenses.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
+#include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "TraineSettings/Trainersettings.h"
 #include "TrainingQueueItem/QueueItem.h"
 
@@ -17,6 +18,7 @@
 class ABuildingExpansion;
 class USelectionComponent;
 class ARTSRallyPointActor;
+enum class ERallyPointAction : uint8;
 enum class ERTSResourceType : uint8;
 class UPlayerResourceManager;
 class UTimeProgressBarWidget;
@@ -65,6 +67,8 @@ UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent), BlueprintTyp
 class RTS_SURVIVAL_API UTrainerComponent : public UActorComponent
 {
 	GENERATED_BODY()
+	// Hands spawned units to MakeActorReadyForSpawn as if they finished training (-RallyTargetValidate).
+	friend class URallyTargetTestSubsystem;
 
 public:
 	// Sets default values for this component's properties
@@ -101,6 +105,27 @@ public:
 	/** @return True if the queue is paused. */
 	bool GetIsPaused() const;
 	bool GetIsQueueEmpty() const;
+
+	/** @return Whether the player put this option on hold and it still has items in the queue. */
+	bool GetIsOptionOnHold(const FTrainingOption& Option) const;
+
+	/**
+	 * @brief Puts every queued item of one option on hold, or releases it; the other options keep training.
+	 * A released option trains after the item that trains now, so releasing never interrupts it.
+	 * @param Option The option the player clicked in the training menu.
+	 * @param bHold True to hold the option, false to release it.
+	 * @return Whether the hold state changed; holding fails for an option without queued items.
+	 */
+	bool SetOptionOnHold(const FTrainingOption& Option, const bool bHold);
+
+	/**
+	 * @return Why the item in training could not pay for its last queue second; Error_None while it is paying.
+	 * @note The menu shows this on the item's widget, so the player sees which resource stalls it.
+	 */
+	EPlayerError GetActiveItemShortfall() const;
+
+	/** @return Whether the head of the queue is an item that waits on hold, so nothing trains. */
+	bool GetIsActiveItemWaitingOnHold() const;
 
 	// Note if you use training preview ensure that the building mesh on the nomadic vehicle has a socket named TrainingPreview.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="ReferenceCasts")
@@ -144,6 +169,16 @@ public:
 
 	/** @return Whether the player may place another field defense for this trainer. */
 	bool GetCanPlanFieldDefense() const;
+
+	/** @return What the queued items have paid so far; selling the owner refunds exactly this, as a cancel would. */
+	TMap<ERTSResourceType, int32> GetPaidProgressOfQueue();
+
+	/**
+	 * @brief The owner is sold: every queued item is cancelled with its paid progress refunded, then the trainer
+	 * stops as for a dying owner.
+	 * @return The resources refunded.
+	 */
+	TMap<ERTSResourceType, int32> CancelQueueForOwnerSale();
 
 	/**
 	 * @brief Queues a field defense the player placed. It waits in the queue like any other item and is built at
@@ -238,6 +273,15 @@ public:
 	 */
 	void MoveRallyPointActor(const FVector NewWorldLocation);
 
+	/**
+	 * @brief Put the rally point on a target so trained units act on it (harvest, capture, pick up, ...).
+	 * Units that cannot do the action walk to the rally point instead.
+	 * @param ClickedLocation Where the target was clicked; the marker drops to the ground under it.
+	 * @param Target The clicked actor.
+	 * @param Action What trained units do with the target; None makes this a plain move.
+	 */
+	void MoveRallyPointToTarget(const FVector& ClickedLocation, AActor* Target, const ERallyPointAction Action);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -261,7 +305,16 @@ private:
 
 	void RequestFieldDefenseExpansion(const int32 FieldDefenseId);
 	void OnFieldDefenseExpansionSpawned(const int32 FieldDefenseId, ABuildingExpansion* SpawnedExpansion);
-	void StartFieldDefenseConstruction(FFieldDefensePlacement& Placement, ABuildingExpansion* Expansion);
+	/**
+	 * @brief Starts building the pit at its spot; it only advances while its item is the head that is not held.
+	 * @param FieldDefenseId The placement's key in M_FieldDefenses.
+	 * @param Placement The placement the expansion was spawned for.
+	 * @param Expansion The spawned expansion.
+	 */
+	void StartFieldDefenseConstruction(
+		const int32 FieldDefenseId,
+		FFieldDefensePlacement& Placement,
+		ABuildingExpansion* Expansion);
 
 	/**
 	 * @brief Puts the progress bar and construction animation of the active field defense at the progress of its
@@ -351,6 +404,12 @@ private:
 
 	/** @brief Compute the desired rally point location (actor if valid; otherwise fallback default). */
 	FVector GetDesiredRallyPointLocation() const;
+
+	/** @return Where the rally line starts: the spawn socket on the training mesh, else the owner's location. */
+	FVector GetRallyLineStart() const;
+
+	/** @brief Redraw the rally point's dashed line from the trainer's exit; no-op without a rally point actor. */
+	void UpdateRallyLine() const;
 	/**
 	 * @return Whether the Training Menu Manager is valid and hence this component is primary selected.
 	 * @note If Fails no error is reported.
@@ -404,6 +463,48 @@ private:
 
 	bool bM_AtInsufficientResources = false;
 
+	// The short resource of the last unpaid queue second; Error_None while the active item pays.
+	EPlayerError M_ActiveItemShortfall = EPlayerError::Error_None;
+
+	/** @return Why the player cannot pay the next queue second of the item; Error_None when they can. */
+	EPlayerError GetItemTickShortfall(const FTrainingQueueItem& ActiveItem) const;
+
+	// ----------------------------- Hold --------------------------
+
+	// Options the player put on hold from the training menu. An entry only counts while the option still has queued
+	// items (see GetIsOptionOnHold), so a later queued item of that option starts released.
+	UPROPERTY()
+	TSet<FTrainingOption> M_HeldOptions;
+
+	/**
+	 * @return Whether the item waits for the player to release it. An item that already started spawning its unit
+	 * finishes: it is seconds from done and its spawn belongs to the head of the queue.
+	 */
+	bool GetIsQueueItemWaitingOnHold(const FTrainingQueueItem& Item) const;
+
+	/**
+	 * @brief Keeps the head of the queue the item that trains: when the head waits on hold, the first item that
+	 * does not wait moves to the front. The other items keep their order.
+	 * @return Whether another item became the head.
+	 */
+	bool BringFirstReleasedItemToFront();
+
+	// The head changed because of a hold: the old head keeps its progress, the new head starts its bar and preview.
+	void StartActiveItemAfterHoldChange();
+
+	// Every item waits on hold: the bar, the pit under construction and the menu clock hold still.
+	void HoldActiveItemProgress();
+
+	/**
+	 * @brief Puts the pit of a field defense item at the item's progress.
+	 * @param Item The queue item; does nothing for items that train a unit or whose pit is not built yet.
+	 * @param bIsPaused Whether the pit holds still (paused queue, held item, short of resources).
+	 */
+	void SyncFieldDefenseProgressOfItem(const FTrainingQueueItem& Item, const bool bIsPaused);
+
+	/** @return A copy of the queued item that builds this field defense; false when no item builds it. */
+	bool FindQueueItemOfFieldDefense(const int32 FieldDefenseId, FTrainingQueueItem& OutItem);
+
 	// Shows which resource stalls the field defense under construction, at its pit.
 	FInsufficientResourceText M_FieldDefenseInsufficientResourceText;
 
@@ -441,6 +542,12 @@ private:
 	AActor* M_SpawnedActor;
 
 	void MakeActorReadyForSpawn(AActor* ActorToMakeReady) const;
+
+	/**
+	 * @brief Gives a trained unit its rally point's action. Squads act when they would make their spawn move;
+	 * other units replace the spawn move at once. Units that cannot do the action keep the spawn move.
+	 */
+	void IssueRallyActionToTrainedUnit(AActor* TrainedActor, const FVector& RallyLocation) const;
 	void PlayTrainingCompletedVoiceLine(const AActor* TrainedActor) const;
 
 	/**

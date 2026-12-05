@@ -51,6 +51,13 @@
 #include "RTS_Survival/Requirement/RTSRequirement.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "RenderingThread.h"
+#include "Serialization/BufferArchive.h"
+#include "Slate/WidgetRenderer.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSFieldDefenseTest, Log, All);
@@ -101,6 +108,11 @@ namespace FieldDefenseTestPrivate
 	const TCHAR* const SyntheticCursorMovesCVar = TEXT("Slate.EnableSyntheticCursorMoves");
 	// The mouse phase's step that checks the selection and right clicks the item, after the pit is planned.
 	constexpr int32 MousePhaseRightClickStep = 5;
+	// Hold phase: how long a held or released item is watched, how long a stall needs to show, and how long the
+	// off screen item gets to load its icon before it is rendered.
+	constexpr float HoldObserveSeconds = 3.f;
+	constexpr float ShortageObserveSeconds = 2.5f;
+	constexpr float SnapshotSettleSeconds = 1.f;
 	constexpr int32 TierTwoSpawnId = 1;
 	const FTrainingOption CommunicationCenterOption(EAllUnitType::UNType_Nomadic,
 	                                               static_cast<uint8>(ENomadicSubtype::Nomadic_GerCommunicationCenter));
@@ -300,6 +312,9 @@ void UFieldDefenseTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EFieldDefenseTestPhase::CancellingPlanned:
 		TickCancellingPlanned();
+		return;
+	case EFieldDefenseTestPhase::HoldingOptions:
+		TickHoldingOptions();
 		return;
 	case EFieldDefenseTestPhase::CancellingConstructing:
 		TickCancellingConstructing();
@@ -869,10 +884,360 @@ void UFieldDefenseTestSubsystem::TickCancellingPlanned()
 		// The next pit must start right away, so the harvester ahead finishes first.
 		if (GetQueuedCount(HarvesterOption) == 0)
 		{
+			EnterPhase(EFieldDefenseTestPhase::HoldingOptions, UnitTrainingTimeoutSeconds);
+		}
+		return;
+	}
+}
+
+void UFieldDefenseTestSubsystem::TickHoldingOptions()
+{
+	using namespace FieldDefenseTestPrivate;
+	UTrainerComponent* Trainer = M_Trainer.Get();
+	ACPPController* Controller = GetController();
+	if (not IsValid(Trainer) || not IsValid(Controller))
+	{
+		Check(false, TEXT("trainer_valid"));
+		Finish();
+		return;
+	}
+	const float SecondsSinceMark = GetWorld()->GetTimeSeconds() - M_PhaseMarkSeconds;
+	switch (M_PhaseStep)
+	{
+	case 0:
+		// The pit starts at once on the empty queue; the harvester waits behind it.
+		Controller->SelectSingleUnitFromUI(M_HQ.Get());
+		Check(PlacePitAtValidSpot(M_PhaseSpot, Pak40PitOption), TEXT("hold_pit_placed"));
+		Trainer->AddToQueue(MakeQueueItem(HarvesterOption));
+		M_PhaseMarkSeconds = GetWorld()->GetTimeSeconds();
+		++M_PhaseStep;
+		return;
+	case 1:
+		{
+			ABuildingExpansion* Pit = FindPitNear(M_PhaseSpot);
+			if (not IsValid(Pit) || SecondsSinceMark < BuildBeforePauseSeconds)
+			{
+				return;
+			}
+			M_PhasePit = Pit;
+			TickHoldingOptions_HoldPit(*Trainer);
+			return;
+		}
+	case 2:
+		if (SecondsSinceMark >= HoldObserveSeconds)
+		{
+			const ABuildingExpansion* Pit = M_PhasePit.Get();
+			float HarvesterProgress = 0.f;
+			(void)Trainer->GetActiveTrainingProgress(HarvesterProgress);
+			const float PitBarElapsed = IsValid(Pit) ? Pit->MapTest_GetConstructionBarElapsedTime() : -1.f;
+			Check(FMath::Abs(PitBarElapsed - M_HoldMarkPitBarElapsed) <= PausedProgressTolerance,
+			      TEXT("held_pit_bar_stands_still"),
+			      FString::Printf(TEXT("before=%.2f after=%.2f"), M_HoldMarkPitBarElapsed, PitBarElapsed));
+			Check(IsValid(Pit) && Pit->GetBuildingExpansionStatus() == EBuildingExpansionStatus::BXS_BeingBuild,
+			      TEXT("held_pit_still_under_construction"));
+			Check(GetActiveOption() == HarvesterOption && HarvesterProgress > 0.f,
+			      TEXT("harvester_trains_while_pit_held"), FString::Printf(TEXT("progress=%.2f"), HarvesterProgress));
+			constexpr bool bFocusCamera = false;
+			ScheduleCapture(TEXT("7_pit_on_hold_harvester_trains"), M_PhaseSpot, 0.f, bFocusCamera);
+			// Takes every resource the harvester pays with, so its next queue second cannot be paid.
+			UPlayerResourceManager* ResourceManager = Controller->GetPlayerResourceManager();
+			M_HoldDrainedResources.Reset();
+			for (const TPair<ERTSResourceType, int32>& Cost : MakeQueueItem(HarvesterOption).TotalResourceCosts)
+			{
+				const int32 Owned = GetResourceAmount(Cost.Key);
+				if (IsValid(ResourceManager) && Cost.Value > 0 && Owned > 0)
+				{
+					ResourceManager->SubtractResource(Cost.Key, Owned);
+					M_HoldDrainedResources.Add(Cost.Key, Owned);
+				}
+			}
+			M_PhaseMarkSeconds = GetWorld()->GetTimeSeconds();
+			++M_PhaseStep;
+		}
+		return;
+	case 3:
+		if (SecondsSinceMark >= ShortageObserveSeconds)
+		{
+			TickHoldingOptions_CheckShortage(*Trainer);
+		}
+		return;
+	case 4:
+		if (SecondsSinceMark >= SnapshotSettleSeconds)
+		{
+			WriteTrainingItemLookSnapshots(HarvesterOption);
+			CancelHoldResourceDrain();
+			TickHoldingOptions_HoldAll(*Trainer);
+		}
+		return;
+	case 5:
+		if (SecondsSinceMark >= HoldObserveSeconds)
+		{
+			TickHoldingOptions_ReleasePit(*Trainer);
+		}
+		return;
+	case 6:
+		if (SecondsSinceMark >= HoldObserveSeconds)
+		{
+			const ABuildingExpansion* Pit = M_PhasePit.Get();
+			const float PitBarElapsed = IsValid(Pit) ? Pit->MapTest_GetConstructionBarElapsedTime() : -1.f;
+			Check(PitBarElapsed > M_HoldMarkPitBarElapsed + PausedProgressTolerance, TEXT("released_pit_builds_again"),
+			      FString::Printf(TEXT("before=%.2f after=%.2f"), M_HoldMarkPitBarElapsed, PitBarElapsed));
+			Check(ShowTabOfOption(HarvesterOption) && ClickTrainingItemWidget(HarvesterOption, true),
+			      TEXT("harvester_item_left_clicked"));
+			Check(not Trainer->GetIsOptionOnHold(HarvesterOption) && GetQueuedCount(HarvesterOption) == 1,
+			      TEXT("left_click_releases_harvester_without_queueing"));
+			++M_PhaseStep;
+		}
+		return;
+	default:
+		// The next phase starts a pit on an empty queue.
+		if (GetQueuedCount(HarvesterOption) == 0 && GetQueuedCount(Pak40PitOption) == 0)
+		{
 			EnterPhase(EFieldDefenseTestPhase::CancellingConstructing, ConstructionTimeoutSeconds);
 		}
 		return;
 	}
+}
+
+void UFieldDefenseTestSubsystem::TickHoldingOptions_HoldPit(UTrainerComponent& Trainer)
+{
+	using namespace FieldDefenseTestPrivate;
+	Check(ShowTabOfOption(Pak40PitOption) && ClickTrainingItemWidget(Pak40PitOption, false),
+	      TEXT("pit_item_right_clicked"));
+	Check(Trainer.GetIsOptionOnHold(Pak40PitOption) && not Trainer.GetIsOptionOnHold(HarvesterOption),
+	      TEXT("right_click_holds_only_that_option"));
+	Check(GetActiveOption() == HarvesterOption, TEXT("next_option_trains_while_pit_held"),
+	      GetActiveOption().GetTrainingName());
+	const UW_TrainingItem* PitItem = FindTrainingItemWidget(Pak40PitOption);
+	Check(IsValid(PitItem) && PitItem->GetTrainingItemState().QueueStatus == ETrainingItemQueueStatus::QS_OnHold,
+	      TEXT("held_item_shows_on_hold"));
+	const ABuildingExpansion* Pit = M_PhasePit.Get();
+	M_HoldMarkPitBarElapsed = IsValid(Pit) ? Pit->MapTest_GetConstructionBarElapsedTime() : -1.f;
+	M_PhaseMarkSeconds = GetWorld()->GetTimeSeconds();
+	++M_PhaseStep;
+}
+
+void UFieldDefenseTestSubsystem::TickHoldingOptions_CheckShortage(UTrainerComponent& Trainer)
+{
+	using namespace FieldDefenseTestPrivate;
+	const EPlayerError Shortfall = Trainer.GetActiveItemShortfall();
+	Check(Shortfall != EPlayerError::Error_None, TEXT("harvester_stalls_without_resources"),
+	      FString::FromInt(static_cast<int32>(Shortfall)));
+	const bool bShowsHarvester = ShowTabOfOption(HarvesterOption);
+	const UW_TrainingItem* HarvesterItem = FindTrainingItemWidget(HarvesterOption);
+	const FTrainingWidgetState ItemState = IsValid(HarvesterItem)
+		                                       ? HarvesterItem->GetTrainingItemState()
+		                                       : FTrainingWidgetState();
+	Check(bShowsHarvester && ItemState.QueueStatus == ETrainingItemQueueStatus::QS_ShortOfResources
+	      && ItemState.ShortResource == UPlayerResourceManager::GetShortResourceOfPlayerError(Shortfall)
+	      && ItemState.ShortResource != ERTSResourceType::Resource_None,
+	      TEXT("stalled_item_shows_short_resource"),
+	      FString::Printf(TEXT("status=%d resource=%d"), static_cast<int32>(ItemState.QueueStatus),
+	                      static_cast<int32>(ItemState.ShortResource)));
+	constexpr bool bFocusCamera = false;
+	ScheduleCapture(TEXT("8_harvester_short_of_resources"), M_PhaseSpot, 0.f, bFocusCamera);
+	PrepareTrainingItemLookSnapshots(HarvesterOption);
+	M_PhaseMarkSeconds = GetWorld()->GetTimeSeconds();
+	++M_PhaseStep;
+}
+
+void UFieldDefenseTestSubsystem::TickHoldingOptions_HoldAll(UTrainerComponent& Trainer)
+{
+	using namespace FieldDefenseTestPrivate;
+	Check(ShowTabOfOption(HarvesterOption) && ClickTrainingItemWidget(HarvesterOption, false),
+	      TEXT("harvester_item_right_clicked"));
+	Check(Trainer.GetIsOptionOnHold(HarvesterOption) && Trainer.GetIsActiveItemWaitingOnHold(),
+	      TEXT("everything_held_nothing_trains"));
+	const UW_TrainingItem* HarvesterItem = FindTrainingItemWidget(HarvesterOption);
+	Check(IsValid(HarvesterItem)
+	      && HarvesterItem->GetTrainingItemState().QueueStatus == ETrainingItemQueueStatus::QS_OnHold,
+	      TEXT("held_harvester_shows_hold_not_shortage"));
+	(void)Trainer.GetActiveTrainingProgress(M_HoldMarkActiveProgress);
+	const ABuildingExpansion* Pit = M_PhasePit.Get();
+	M_HoldMarkPitBarElapsed = IsValid(Pit) ? Pit->MapTest_GetConstructionBarElapsedTime() : -1.f;
+	M_PhaseMarkSeconds = GetWorld()->GetTimeSeconds();
+	++M_PhaseStep;
+}
+
+void UFieldDefenseTestSubsystem::TickHoldingOptions_ReleasePit(UTrainerComponent& Trainer)
+{
+	using namespace FieldDefenseTestPrivate;
+	float ActiveProgress = 0.f;
+	(void)Trainer.GetActiveTrainingProgress(ActiveProgress);
+	Check(FMath::IsNearlyEqual(ActiveProgress, M_HoldMarkActiveProgress), TEXT("all_held_queue_stands_still"),
+	      FString::Printf(TEXT("before=%.3f after=%.3f"), M_HoldMarkActiveProgress, ActiveProgress));
+	const int32 QueuedPits = GetQueuedCount(Pak40PitOption);
+	Check(ShowTabOfOption(Pak40PitOption) && ClickTrainingItemWidget(Pak40PitOption, true),
+	      TEXT("pit_item_left_clicked"));
+	Check(not Trainer.GetIsOptionOnHold(Pak40PitOption) && GetQueuedCount(Pak40PitOption) == QueuedPits,
+	      TEXT("left_click_releases_pit_without_queueing"));
+	Check(GetActiveOption() == Pak40PitOption, TEXT("released_pit_trains_while_harvester_held"),
+	      GetActiveOption().GetTrainingName());
+	const UW_TrainingItem* PitItem = FindTrainingItemWidget(Pak40PitOption);
+	Check(IsValid(PitItem) && PitItem->GetTrainingItemState().QueueStatus == ETrainingItemQueueStatus::QS_Normal,
+	      TEXT("released_item_drops_hold_look"));
+	const ABuildingExpansion* Pit = M_PhasePit.Get();
+	M_HoldMarkPitBarElapsed = IsValid(Pit) ? Pit->MapTest_GetConstructionBarElapsedTime() : -1.f;
+	M_PhaseMarkSeconds = GetWorld()->GetTimeSeconds();
+	++M_PhaseStep;
+}
+
+bool UFieldDefenseTestSubsystem::ShowTabOfOption(const FTrainingOption& Option) const
+{
+	const UTrainerComponent* Trainer = M_Trainer.Get();
+	const ACPPController* Controller = GetController();
+	const UMainGameUI* MainGameUI = IsValid(Controller) ? Controller->GetMainMenuUI() : nullptr;
+	UTrainingMenuManager* MenuManager = IsValid(MainGameUI) ? MainGameUI->GetTrainingMenuManager() : nullptr;
+	if (not IsValid(Trainer) || not IsValid(MenuManager))
+	{
+		return false;
+	}
+	const TArray<FTrainingSubSectionState>& SubSections = Trainer->GetTrainingSubSections();
+	for (int32 SubSectionIndex = 0; SubSectionIndex < SubSections.Num(); ++SubSectionIndex)
+	{
+		if (SubSections[SubSectionIndex].Options.Contains(Option))
+		{
+			MenuManager->OnSubSectionTabClicked(SubSectionIndex);
+			return IsValid(FindTrainingItemWidget(Option));
+		}
+	}
+	return false;
+}
+
+FTrainingOption UFieldDefenseTestSubsystem::GetActiveOption() const
+{
+	const UTrainerComponent* Trainer = M_Trainer.Get();
+	FTrainingOption ActiveOption;
+	float Progress = 0.f;
+	int32 TotalTime = 0;
+	if (IsValid(Trainer))
+	{
+		(void)Trainer->GetActiveTrainingProgressDetails(ActiveOption, Progress, TotalTime);
+	}
+	return ActiveOption;
+}
+
+void UFieldDefenseTestSubsystem::CancelHoldResourceDrain()
+{
+	const ACPPController* Controller = GetController();
+	UPlayerResourceManager* ResourceManager = IsValid(Controller) ? Controller->GetPlayerResourceManager() : nullptr;
+	if (IsValid(ResourceManager))
+	{
+		for (const TPair<ERTSResourceType, int32>& Drained : M_HoldDrainedResources)
+		{
+			ResourceManager->AddResource(Drained.Key, Drained.Value);
+		}
+	}
+	M_HoldDrainedResources.Reset();
+}
+
+void UFieldDefenseTestSubsystem::PrepareTrainingItemLookSnapshots(const FTrainingOption& Option)
+{
+	if (M_CaptureDirectory.IsEmpty())
+	{
+		return;
+	}
+	const UW_TrainingItem* LiveItem = FindTrainingItemWidget(Option);
+	ACPPController* Controller = GetController();
+	if (not IsValid(LiveItem) || not IsValid(Controller))
+	{
+		Check(false, TEXT("item_found_for_look_snapshots"));
+		return;
+	}
+	M_LookSnapshotSize = LiveItem->GetCachedGeometry().GetLocalSize();
+	M_LookSnapshotItem = CreateWidget<UW_TrainingItem>(Controller, LiveItem->GetClass());
+	if (not IsValid(M_LookSnapshotItem))
+	{
+		Check(false, TEXT("look_snapshot_item_created"));
+		return;
+	}
+	// Building the Slate widget runs the Blueprint's construction; the state then loads the option's icon.
+	(void)M_LookSnapshotItem->TakeWidget();
+	FTrainingWidgetState SnapshotState = LiveItem->GetTrainingItemState();
+	SnapshotState.QueueStatus = ETrainingItemQueueStatus::QS_Normal;
+	M_LookSnapshotItem->UpdateTrainingItem(SnapshotState);
+}
+
+void UFieldDefenseTestSubsystem::WriteTrainingItemLookSnapshots(const FTrainingOption& Option)
+{
+	if (M_CaptureDirectory.IsEmpty() || not IsValid(M_LookSnapshotItem))
+	{
+		return;
+	}
+	struct FItemLook
+	{
+		const TCHAR* Name;
+		ETrainingItemQueueStatus Status;
+		ERTSResourceType Resource;
+		int32 Count;
+		bool bClockMidway;
+	};
+	const FItemLook Looks[] = {
+		{TEXT("normal"), ETrainingItemQueueStatus::QS_Normal, ERTSResourceType::Resource_None, 1, true},
+		{TEXT("on_hold"), ETrainingItemQueueStatus::QS_OnHold, ERTSResourceType::Resource_None, 1, false},
+		{TEXT("on_hold_count12"), ETrainingItemQueueStatus::QS_OnHold, ERTSResourceType::Resource_None, 12, true},
+		{TEXT("no_radixite"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Radixite, 1, true},
+		{TEXT("no_metal"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Metal, 1, true},
+		{TEXT("no_parts"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_VehicleParts, 1,
+		 true},
+		{TEXT("no_fuel"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Fuel, 3, true},
+		{TEXT("no_radixite_count12"), ETrainingItemQueueStatus::QS_ShortOfResources,
+		 ERTSResourceType::Resource_Radixite, 12, true},
+	};
+	const FVector2D DrawSize = M_LookSnapshotSize.X > 1.f && M_LookSnapshotSize.Y > 1.f
+		                           ? M_LookSnapshotSize
+		                           : M_LookSnapshotItem->TakeWidget()->GetDesiredSize();
+	const int32 TotalTime = FMath::Max(M_LookSnapshotItem->GetTrainingItemState().TotalTrainingTime, 2);
+	constexpr int32 ScaleCount = 2;
+	const TCHAR* const ScaleNames[ScaleCount] = {TEXT("x1"), TEXT("x3")};
+	const float Scales[ScaleCount] = {1.f, 3.f};
+	int32 Written = 0;
+	for (const FItemLook& Look : Looks)
+	{
+		M_LookSnapshotItem->OnUpdateCountItem(Look.Count);
+		if (Look.bClockMidway)
+		{
+			M_LookSnapshotItem->StartClock(TotalTime / 2, TotalTime, true);
+		}
+		else
+		{
+			M_LookSnapshotItem->StopClock();
+		}
+		M_LookSnapshotItem->SetQueueStatus(Look.Status, Look.Resource);
+		for (int32 ScaleIndex = 0; ScaleIndex < ScaleCount; ++ScaleIndex)
+		{
+			const float Scale = Scales[ScaleIndex];
+			const FVector2D TargetSize = DrawSize * Scale;
+			UTextureRenderTarget2D* Target = FWidgetRenderer::CreateTargetFor(TargetSize, TF_Bilinear, false);
+			if (not IsValid(Target))
+			{
+				continue;
+			}
+			Target->ClearColor = FLinearColor(0.08f, 0.08f, 0.08f, 1.f);
+			FWidgetRenderer Renderer(true, false);
+			// A DPI scaler lays the item out at its menu size and draws it Scale times larger, like a larger screen.
+			const TSharedRef<SWidget> ScaledItem = SNew(SDPIScaler)
+				.DPIScale(Scale)
+				[
+					M_LookSnapshotItem->TakeWidget()
+				];
+			// Twice: the first pass lays the item out, the second draws it with that layout.
+			Renderer.DrawWidget(Target, ScaledItem, TargetSize, 0.f);
+			Renderer.DrawWidget(Target, ScaledItem, TargetSize, 0.f);
+			FlushRenderingCommands();
+			FBufferArchive PngBytes;
+			const FString FilePath = FPaths::Combine(M_CaptureDirectory, TEXT("TrainingItemLooks"),
+			                                         FString::Printf(TEXT("%s_%s.png"), Look.Name,
+			                                                         ScaleNames[ScaleIndex]));
+			if (FImageUtils::ExportRenderTarget2DAsPNG(Target, PngBytes) && FFileHelper::SaveArrayToFile(PngBytes, *FilePath))
+			{
+				++Written;
+			}
+		}
+	}
+	UE_LOG(LogRTSFieldDefenseTest, Display, TEXT("RTS_FIELD_DEFENSE_TEST item_looks written=%d size=%.0fx%.0f option=%s"),
+	       Written, DrawSize.X, DrawSize.Y, *Option.GetTrainingName());
+	// Kept referenced (and skipped by FindTrainingItemWidget) so the menu lookups never pick it up before GC.
 }
 
 void UFieldDefenseTestSubsystem::TickCancellingConstructing()
@@ -1209,16 +1574,23 @@ void UFieldDefenseTestSubsystem::TickPlacingWithMouse()
 			Check(PrimaryAfterClick == M_HQ.Get(), TEXT("hq_stays_selected_after_placement"),
 			      IsValid(PrimaryAfterClick) ? PrimaryAfterClick->GetName() : TEXT("none"));
 		}
-		// The first right click on the item pauses the queue, as in the training menu.
+		// The first right click on the item puts that option on hold; the queue itself keeps running.
 		Check(ClickTrainingItemWidget(Pak40PitOption, false), TEXT("menu_item_right_clicked"));
-		Check(Trainer->GetIsPaused(), TEXT("menu_right_click_pauses_queue"));
+		Check(Trainer->GetIsOptionOnHold(Pak40PitOption) && not Trainer->GetIsPaused(),
+		      TEXT("menu_right_click_holds_option"));
 		++M_PhaseStep;
 		return;
 	case 6:
 		// The second right click removes the last pit of that type.
 		Check(ClickTrainingItemWidget(Pak40PitOption, false), TEXT("menu_item_right_clicked_again"));
 		Check(GetQueuedCount(Pak40PitOption) == M_QueuedBeforeMouse, TEXT("menu_right_click_cancels_pit"));
-		Trainer->SetPauseQueue(false);
+		if (Trainer->GetIsOptionOnHold(Pak40PitOption))
+		{
+			// Pits placed before this phase stay queued; a left click releases them.
+			Check(ClickTrainingItemWidget(Pak40PitOption, true), TEXT("menu_item_left_clicked_to_release"));
+		}
+		Check(not Trainer->GetIsOptionOnHold(Pak40PitOption), TEXT("menu_left_click_releases_hold"));
+		Check(GetQueuedCount(Pak40PitOption) == M_QueuedBeforeMouse, TEXT("menu_release_click_queues_nothing"));
 		++M_PhaseStep;
 		return;
 	default:
@@ -1361,7 +1733,9 @@ UW_TrainingItem* UFieldDefenseTestSubsystem::FindTrainingItemWidget(const FTrain
 	for (UUserWidget* Widget : Widgets)
 	{
 		UW_TrainingItem* TrainingItem = Cast<UW_TrainingItem>(Widget);
-		if (IsValid(TrainingItem) && TrainingItem->GetTrainingItemState().ItemID == Option)
+		// The off screen copy rendered for -FieldDefenseCapture is not part of the menu.
+		if (IsValid(TrainingItem) && TrainingItem != M_LookSnapshotItem
+			&& TrainingItem->GetTrainingItemState().ItemID == Option)
 		{
 			return TrainingItem;
 		}

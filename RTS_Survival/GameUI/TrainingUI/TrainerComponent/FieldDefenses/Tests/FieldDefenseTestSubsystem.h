@@ -42,6 +42,10 @@ enum class EFieldDefenseTestPhase : uint8
 	WaitingForFinish,
 	// A planned pit is cancelled (nothing to refund) and so is one under construction (its paid part is refunded).
 	CancellingPlanned,
+	// A pit under construction is put on hold from its training item: the harvester behind it trains, the pit's bar
+	// stands still and the item shows the hold. A shortage shows on the harvester's item; with both held nothing
+	// trains, and released they continue. With -FieldDefenseCapture the item is rendered in every look.
+	HoldingOptions,
 	CancellingConstructing,
 	// A pit destroyed while it is built leaves the queue and the next pit starts.
 	LosingConstruction,
@@ -143,6 +147,22 @@ private:
 
 	// Where the mouse phase put the viewport cursor, in Slate's absolute coordinates.
 	FVector2D M_CursorAbsolutePosition = FVector2D::ZeroVector;
+
+	// Hold phase: the progress read when something was put on hold, which must then stand still.
+	float M_HoldMarkPitBarElapsed = 0.f;
+	float M_HoldMarkActiveProgress = 0.f;
+	// Resources taken away to stall the harvester; given back after the shortage was seen.
+	TMap<ERTSResourceType, int32> M_HoldDrainedResources;
+
+	// -FieldDefenseCapture: an item of the training menu's class, made off screen to render the hold looks.
+	UPROPERTY()
+	TObjectPtr<class UW_TrainingItem> M_LookSnapshotItem;
+
+	// The size the live item has in the menu; the off screen item is rendered at it.
+	FVector2D M_LookSnapshotSize = FVector2D::ZeroVector;
+
+	/** @brief Makes the off screen item with the option's icon; it is rendered a moment later, once the icon loaded. */
+	void PrepareTrainingItemLookSnapshots(const FTrainingOption& Option);
 	int32 M_QueuedBeforeMouse = 0;
 
 	void Check(const bool bCondition, const FString& Description, const FString& Details = FString());
@@ -207,6 +227,24 @@ private:
 	 */
 	void CheckPitWeaponSearch(const ABuildingExpansion& Pit, const bool bExpectSearching, const FString& Description);
 	void TickCancellingPlanned();
+	void TickHoldingOptions();
+	void TickHoldingOptions_HoldPit(UTrainerComponent& Trainer);
+	void TickHoldingOptions_CheckShortage(UTrainerComponent& Trainer);
+	void TickHoldingOptions_HoldAll(UTrainerComponent& Trainer);
+	void TickHoldingOptions_ReleasePit(UTrainerComponent& Trainer);
+
+	/** @return Whether the training menu now shows the tab that holds the option, so its item widget exists. */
+	bool ShowTabOfOption(const FTrainingOption& Option) const;
+
+	/** @return The option that trains now, or a default option when nothing trains. */
+	FTrainingOption GetActiveOption() const;
+
+	/**
+	 * @brief -FieldDefenseCapture: renders the option's training item in every hold / shortage look, also with a
+	 * two digit count, at its own size and three times larger, to check the label is readable and never clipped.
+	 */
+	void WriteTrainingItemLookSnapshots(const FTrainingOption& Option);
+	void CancelHoldResourceDrain();
 	void TickCancellingConstructing();
 	void TickLosingConstruction();
 	void TickCheckingTierTwo();

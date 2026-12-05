@@ -5,6 +5,8 @@
 #include "NavigationSystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "RallyPointActor/RallyPoint.h"
+#include "RallyPointActor/RallyPointAction.h"
+#include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutSubsystem.h"
@@ -99,6 +101,127 @@ bool UTrainerComponent::GetIsPaused() const
 	const FString StringPause = M_TrainingEnabled.bIsQueueOnPause ? "true" : "false";;
 	DebugTrainingComp("Is queue paused: " + StringPause);
 	return M_TrainingEnabled.bIsQueueOnPause;
+}
+
+bool UTrainerComponent::GetIsOptionOnHold(const FTrainingOption& Option) const
+{
+	return M_HeldOptions.Contains(Option) && M_TQueueCounts.FindRef(Option) > 0;
+}
+
+bool UTrainerComponent::SetOptionOnHold(const FTrainingOption& Option, const bool bHold)
+{
+	if (bHold == GetIsOptionOnHold(Option))
+	{
+		return false;
+	}
+	if (bHold && M_TQueueCounts.FindRef(Option) <= 0)
+	{
+		return false;
+	}
+	const bool bWasActiveItemWaiting = GetIsActiveItemWaitingOnHold();
+	if (bHold)
+	{
+		M_HeldOptions.Add(Option);
+	}
+	else
+	{
+		M_HeldOptions.Remove(Option);
+	}
+	if (M_TTrainingQueue.IsEmpty())
+	{
+		RefreshTrainingMenuIfPrimary();
+		return true;
+	}
+	if (GetIsActiveItemWaitingOnHold())
+	{
+		// The head that is now held keeps its progress; a field defense's pit stops building where it is.
+		SyncActiveFieldDefenseProgress(true);
+	}
+	if (BringFirstReleasedItemToFront())
+	{
+		StartActiveItemAfterHoldChange();
+	}
+	else if (GetIsActiveItemWaitingOnHold())
+	{
+		HoldActiveItemProgress();
+	}
+	else if (bWasActiveItemWaiting && not M_TrainingEnabled.bIsQueueOnPause)
+	{
+		// Everything was on hold and the head itself was released: it carries on where it stood.
+		bM_AtInsufficientResources = false;
+		M_ActiveItemShortfall = EPlayerError::Error_None;
+		StartQueueTimer(true);
+	}
+	RefreshTrainingMenuIfPrimary();
+	return true;
+}
+
+EPlayerError UTrainerComponent::GetActiveItemShortfall() const
+{
+	return bM_AtInsufficientResources ? M_ActiveItemShortfall : EPlayerError::Error_None;
+}
+
+bool UTrainerComponent::GetIsQueueItemWaitingOnHold(const FTrainingQueueItem& Item) const
+{
+	if (not GetIsOptionOnHold(Item.ItemID))
+	{
+		return false;
+	}
+	const bool bIsSpawningUnit = Item.AsyncRequestState == EAsyncTrainingRequestState::Async_LoadingAsset
+		|| Item.AsyncRequestState == EAsyncTrainingRequestState::Async_TrainingSpawned;
+	return not bIsSpawningUnit;
+}
+
+bool UTrainerComponent::GetIsActiveItemWaitingOnHold() const
+{
+	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
+	return ActiveItem && GetIsQueueItemWaitingOnHold(*ActiveItem);
+}
+
+bool UTrainerComponent::BringFirstReleasedItemToFront()
+{
+	if (not GetIsActiveItemWaitingOnHold())
+	{
+		return false;
+	}
+	TArray<FTrainingQueueItem> Items;
+	RTSQueueHelpers::DrainQueueToArray(M_TTrainingQueue, Items);
+	const int32 FirstReleasedIndex = Items.IndexOfByPredicate([this](const FTrainingQueueItem& Item)
+	{
+		return not GetIsQueueItemWaitingOnHold(Item);
+	});
+	if (FirstReleasedIndex != INDEX_NONE)
+	{
+		const FTrainingQueueItem ReleasedItem = Items[FirstReleasedIndex];
+		Items.RemoveAt(FirstReleasedIndex);
+		Items.Insert(ReleasedItem, 0);
+	}
+	RTSQueueHelpers::RequeueFromArray(M_TTrainingQueue, Items);
+	return FirstReleasedIndex != INDEX_NONE;
+}
+
+void UTrainerComponent::StartActiveItemAfterHoldChange()
+{
+	// The new head calculates for itself whether the player can pay for it.
+	bM_AtInsufficientResources = false;
+	M_ActiveItemShortfall = EPlayerError::Error_None;
+	StopQueueTimer(EStopTrainingQueueTimerReason::QueuePaused_RemovedActive_ResetProgressBar_QueueNotEmpty);
+	if (not M_TrainingEnabled.bIsQueueOnPause)
+	{
+		StartQueueTimer(false);
+	}
+}
+
+void UTrainerComponent::HoldActiveItemProgress()
+{
+	bM_AtInsufficientResources = false;
+	M_ActiveItemShortfall = EPlayerError::Error_None;
+	SyncActiveFieldDefenseProgress(true);
+	if (GetIsValidProgressionBar())
+	{
+		constexpr bool bHideBarWhilePaused = false;
+		M_OwnerProgressBar->PauseProgressBar(bHideBarWhilePaused);
+	}
 }
 
 bool UTrainerComponent::GetIsQueueEmpty() const
@@ -311,21 +434,34 @@ bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
 			"\n ItemID: " + TrainingItem.ItemID.GetTrainingName());
 		return false;
 	}
-	const bool bIsFirstItem = M_TTrainingQueue.IsEmpty();
+	// Nothing trains while the queue is empty or every queued item waits on hold.
+	const bool bHadTrainingItem = not M_TTrainingQueue.IsEmpty() && not GetIsActiveItemWaitingOnHold();
+	if (M_TQueueCounts[TrainingItem.ItemID] <= 0)
+	{
+		// A hold covers the items that were queued when the player held the option, not a newly queued first one.
+		M_HeldOptions.Remove(TrainingItem.ItemID);
+	}
 	M_TTrainingQueue.Enqueue(TrainingItem);
 	M_OwningTrainer->OnTrainingItemAddedToQueue(TrainingItem.ItemID);
 	// Count this item in the queue.
 	M_TQueueCounts[TrainingItem.ItemID]++;
-	RefreshTrainingMenuIfPrimary();
 
-	// Start the queue timer if this is the first item in the queue.
-	if (bIsFirstItem)
+	// Start the queue timer if this is the first item that trains.
+	if (not bHadTrainingItem)
 	{
-		StartQueueTimer(false);
-		// this is the first item.
-		return true;
+		const bool bPassedHeldItems = BringFirstReleasedItemToFront();
+		if (not GetIsActiveItemWaitingOnHold())
+		{
+			if (bPassedHeldItems)
+			{
+				// The held head waits behind the new item; the bar starts over for the new item.
+				StopQueueTimer(EStopTrainingQueueTimerReason::QueuePaused_RemovedActive_ResetProgressBar_QueueNotEmpty);
+			}
+			StartQueueTimer(false);
+		}
 	}
-	return false;
+	RefreshTrainingMenuIfPrimary();
+	return not bHadTrainingItem;
 }
 
 bool UTrainerComponent::GetCanPlanFieldDefense() const
@@ -374,6 +510,41 @@ void UTrainerComponent::OnOwnerDies()
 	}
 }
 
+TMap<ERTSResourceType, int32> UTrainerComponent::GetPaidProgressOfQueue()
+{
+	TArray<FTrainingQueueItem> Items;
+	RTSQueueHelpers::DrainQueueToArray(M_TTrainingQueue, Items);
+	RTSQueueHelpers::RequeueFromArray(M_TTrainingQueue, Items);
+	TMap<ERTSResourceType, int32> PaidProgress;
+	for (const FTrainingQueueItem& Item : Items)
+	{
+		for (const TPair<ERTSResourceType, int32>& Paid : RTSQueueHelpers::ComputePaidCosts(Item))
+		{
+			PaidProgress.FindOrAdd(Paid.Key) += Paid.Value;
+		}
+	}
+	return PaidProgress;
+}
+
+TMap<ERTSResourceType, int32> UTrainerComponent::CancelQueueForOwnerSale()
+{
+	const TMap<ERTSResourceType, int32> PaidProgress = GetPaidProgressOfQueue();
+	TArray<FTrainingQueueItem> Items;
+	RTSQueueHelpers::DrainQueueToArray(M_TTrainingQueue, Items);
+	if (Items.Num() > 0 && Items[0].AsyncRequestState != EAsyncTrainingRequestState::Async_NoTrainingRequest)
+	{
+		// The active unit may be loading; it must not spawn at a building that is gone.
+		CancelAsyncLoadingRequest(Items[0].AsyncRequestState);
+	}
+	M_TQueueCounts.Empty();
+	if (PaidProgress.Num() > 0 && GetIsValidPlayerResourceManager())
+	{
+		M_PlayerResourceManager->RefundCosts(PaidProgress);
+	}
+	OnOwnerDies();
+	return PaidProgress;
+}
+
 bool UTrainerComponent::UpdateQueue_GetIsActiveItemReadyToTrain(const FTrainingQueueItem& ActiveItem)
 {
 	if (not ActiveItem.GetIsFieldDefense())
@@ -405,7 +576,7 @@ bool UTrainerComponent::UpdateQueue_GetIsActiveItemReadyToTrain(const FTrainingQ
 
 void UTrainerComponent::RequestActiveFieldDefenseIfPlanned()
 {
-	if (M_TrainingEnabled.bIsQueueOnPause)
+	if (M_TrainingEnabled.bIsQueueOnPause || GetIsActiveItemWaitingOnHold())
 	{
 		return;
 	}
@@ -484,10 +655,13 @@ void UTrainerComponent::OnFieldDefenseExpansionSpawned(const int32 FieldDefenseI
 		RemoveFieldDefenseItemFromQueue(FieldDefenseId, true);
 		return;
 	}
-	StartFieldDefenseConstruction(*Placement, SpawnedExpansion);
+	StartFieldDefenseConstruction(FieldDefenseId, *Placement, SpawnedExpansion);
 }
 
-void UTrainerComponent::StartFieldDefenseConstruction(FFieldDefensePlacement& Placement, ABuildingExpansion* Expansion)
+void UTrainerComponent::StartFieldDefenseConstruction(
+	const int32 FieldDefenseId,
+	FFieldDefensePlacement& Placement,
+	ABuildingExpansion* Expansion)
 {
 	Placement.Expansion = Expansion;
 	Placement.State = EFieldDefenseConstructionState::Constructing;
@@ -503,6 +677,19 @@ void UTrainerComponent::StartFieldDefenseConstruction(FFieldDefensePlacement& Pl
 	}
 	Expansion->StartFieldDefenseConstruction(Location, Rotation);
 
+	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
+	const bool bIsActiveItem = ActiveItem && ActiveItem->FieldDefenseId == FieldDefenseId;
+	if (not bIsActiveItem || GetIsActiveItemWaitingOnHold())
+	{
+		// Put on hold while its expansion loaded: the pit stands at its spot but does not build.
+		FTrainingQueueItem HeldItem;
+		if (FindQueueItemOfFieldDefense(FieldDefenseId, HeldItem))
+		{
+			SyncFieldDefenseProgressOfItem(HeldItem, true);
+		}
+		RefreshTrainingMenuIfPrimary();
+		return;
+	}
 	if (M_TrainingEnabled.bIsQueueOnPause)
 	{
 		SyncActiveFieldDefenseProgress(true);
@@ -516,11 +703,20 @@ void UTrainerComponent::StartFieldDefenseConstruction(FFieldDefensePlacement& Pl
 void UTrainerComponent::SyncActiveFieldDefenseProgress(const bool bIsPaused)
 {
 	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
-	if (not ActiveItem || not ActiveItem->GetIsFieldDefense() || ActiveItem->TotalTrainingTime <= 0)
+	if (not ActiveItem)
 	{
 		return;
 	}
-	const FFieldDefensePlacement* Placement = M_FieldDefenses.FindPlacement(ActiveItem->FieldDefenseId);
+	SyncFieldDefenseProgressOfItem(*ActiveItem, bIsPaused);
+}
+
+void UTrainerComponent::SyncFieldDefenseProgressOfItem(const FTrainingQueueItem& Item, const bool bIsPaused)
+{
+	if (not Item.GetIsFieldDefense() || Item.TotalTrainingTime <= 0)
+	{
+		return;
+	}
+	const FFieldDefensePlacement* Placement = M_FieldDefenses.FindPlacement(Item.FieldDefenseId);
 	if (not Placement || Placement->State != EFieldDefenseConstructionState::Constructing)
 	{
 		return;
@@ -530,9 +726,26 @@ void UTrainerComponent::SyncActiveFieldDefenseProgress(const bool bIsPaused)
 	{
 		return;
 	}
-	const float TotalTime = static_cast<float>(ActiveItem->TotalTrainingTime);
-	const float ElapsedTime = static_cast<float>(ActiveItem->TotalTrainingTime - ActiveItem->RemainingTrainingTime);
+	const float TotalTime = static_cast<float>(Item.TotalTrainingTime);
+	const float ElapsedTime = static_cast<float>(Item.TotalTrainingTime - Item.RemainingTrainingTime);
 	Expansion->SyncFieldDefenseConstructionProgress(TotalTime, ElapsedTime, bIsPaused);
+}
+
+bool UTrainerComponent::FindQueueItemOfFieldDefense(const int32 FieldDefenseId, FTrainingQueueItem& OutItem)
+{
+	TArray<FTrainingQueueItem> Items;
+	RTSQueueHelpers::DrainQueueToArray(M_TTrainingQueue, Items);
+	RTSQueueHelpers::RequeueFromArray(M_TTrainingQueue, Items);
+	const FTrainingQueueItem* FoundItem = Items.FindByPredicate([FieldDefenseId](const FTrainingQueueItem& Item)
+	{
+		return Item.FieldDefenseId == FieldDefenseId;
+	});
+	if (not FoundItem)
+	{
+		return false;
+	}
+	OutItem = *FoundItem;
+	return true;
 }
 
 void UTrainerComponent::PropagateFinishedFieldDefenseToTrainer(const FTrainingQueueItem& FinishedItem)
@@ -545,6 +758,7 @@ void UTrainerComponent::PropagateFinishedFieldDefenseToTrainer(const FTrainingQu
 		// Destroyed in the last second of its construction; the check that removes lost constructions missed it.
 		return;
 	}
+	Expansion->SetPaidFieldDefenseCost(FinishedItem.TotalResourceCosts);
 	Expansion->FinishFieldDefenseConstruction();
 	if (GetIsValidOwningTrainer())
 	{
@@ -916,11 +1130,12 @@ bool UTrainerComponent::RemoveLastInstanceOfTypeFromQueue(const FTrainingOption&
 	{
 		return false;
 	}
-	if (not M_TrainingEnabled.bIsQueueOnPause)
+	// The training menu cancels an option only once it is on hold, so nothing trains it while it leaves the queue.
+	if (not M_TrainingEnabled.bIsQueueOnPause && not GetIsOptionOnHold(TrainingID))
 	{
 		const FString OwnerName = GetOwnerNameForError();
-		RTSFunctionLibrary::ReportError("Attempted to remove item from queue while the queue is not paused."
-			"\n this is note supported."
+		RTSFunctionLibrary::ReportError("Attempted to remove item from queue while the queue is not paused and the "
+			"option is not on hold.\n this is not supported."
 			"\n Training comp: " + GetName() +
 			"\n Owner: " + OwnerName);
 		return false;
@@ -969,11 +1184,19 @@ bool UTrainerComponent::RemoveLastInstanceOfTypeFromQueue(const FTrainingOption&
 		{
 			// otherwise, reset the progress bar as it is paused for an item type that is no longer in the queue.
 			StopQueueTimer(EStopTrainingQueueTimerReason::QueuePaused_RemovedActive_ResetProgressBar_QueueNotEmpty);
+			if (not M_TrainingEnabled.bIsQueueOnPause)
+			{
+				// The cancelled head was on hold; the first item that is not on hold trains next.
+				StartQueueTimer(false);
+			}
 		}
 
 		// Make sure that for the next item in the queue we do not have a resource issue at the start; rather,
 		// let it be recalculated for  this new item at the UpdateQueue tick.
 		bM_AtInsufficientResources = false;
+		M_ActiveItemShortfall = EPlayerError::Error_None;
+		// The cancelled head may have waited for its unit to load; the next item must not wait for that load.
+		M_WaitForLoadingAsset = false;
 
 		// also cancel any in‐flight async load for that active item
 		CancelAsyncLoadingRequest(RemovedActiveState);
@@ -1038,13 +1261,25 @@ void UTrainerComponent::StartQueueTimer(const bool bIsStartAfterPause)
 	{
 		return;
 	}
+	// The item that starts is the first one the player did not put on hold.
+	const bool bPassedHeldItems = BringFirstReleasedItemToFront();
+	if (GetIsActiveItemWaitingOnHold())
+	{
+		HoldActiveItemProgress();
+		return;
+	}
 	FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
+	if (bPassedHeldItems && GetIsValidProgressionBar())
+	{
+		// The bar may still be paused at the held item's progress; the new item starts its own.
+		M_OwnerProgressBar->ResetProgressBarKeepVisible();
+	}
 	if (ActiveItem && GetIsValidProgressionBar() && ActiveItem->RemainingTrainingTime > 0)
 	{
 		M_OwnerProgressBar->StartProgressBar(ActiveItem->RemainingTrainingTime);
 	}
 
-	if (not bIsStartAfterPause && M_OwningTrainer.IsValid())
+	if ((not bIsStartAfterPause || bPassedHeldItems) && M_OwningTrainer.IsValid())
 	{
 		M_OwningTrainer->OnTrainingProgressStartedOrResumed(ActiveItem->ItemID);
 	}
@@ -1093,6 +1328,11 @@ void UTrainerComponent::UpdateQueue()
 	TRACE_CPUPROFILER_EVENT_SCOPE(Training_UpdateQueue);
 	if (!M_TTrainingQueue.IsEmpty() && !M_WaitForLoadingAsset)
 	{
+		if (GetIsActiveItemWaitingOnHold())
+		{
+			// Every queued item waits on hold; the player releases one from the training menu.
+			return;
+		}
 		FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
 		// A field defense neither pays nor trains before its pit stands at the planned spot.
 		if (not UpdateQueue_GetIsActiveItemReadyToTrain(*ActiveItem))
@@ -1104,6 +1344,7 @@ void UTrainerComponent::UpdateQueue()
 		{
 			// We cannot continue subtracting time as the player is out of resources.
 			bM_AtInsufficientResources = true;
+			M_ActiveItemShortfall = GetItemTickShortfall(*ActiveItem);
 			// The remaining time will not be altered; pause the UI clock with current remaining time.
 			UpdateUIQueueForInsufficientResourceState(true, *ActiveItem);
 			ShowFieldDefenseInsufficientResourcesText(*ActiveItem);
@@ -1114,8 +1355,9 @@ void UTrainerComponent::UpdateQueue()
 		{
 			// The queue was paused by resource insufficiency before and is now started again; the time for this tick
 			// is already updated -> set the UI clock to this remaining time and unpause it.
-			UpdateUIQueueForInsufficientResourceState(false, *ActiveItem);
 			bM_AtInsufficientResources = false;
+			M_ActiveItemShortfall = EPlayerError::Error_None;
+			UpdateUIQueueForInsufficientResourceState(false, *ActiveItem);
 		}
 		// The pit under construction shows the progress this tick paid for.
 		SyncActiveFieldDefenseProgress(false);
@@ -1169,6 +1411,20 @@ bool UTrainerComponent::UpdateQueue_PauseQueueInsufficientResources(FTrainingQue
 	return false;
 }
 
+EPlayerError UTrainerComponent::GetItemTickShortfall(const FTrainingQueueItem& ActiveItem) const
+{
+	if (not GetIsValidPlayerResourceManager())
+	{
+		return EPlayerError::Error_None;
+	}
+	TMap<ERTSResourceType, int32> TickCost;
+	if (GetCanPayForItemTick(&ActiveItem, TickCost))
+	{
+		return EPlayerError::Error_None;
+	}
+	return M_PlayerResourceManager->GetCanPayForCost(TickCost);
+}
+
 void UTrainerComponent::ShowFieldDefenseInsufficientResourcesText(const FTrainingQueueItem& ActiveItem)
 {
 	if (not ActiveItem.GetIsFieldDefense() || not GetIsValidPlayerResourceManager())
@@ -1186,7 +1442,18 @@ void UTrainerComponent::ShowFieldDefenseInsufficientResourcesText(const FTrainin
 		return;
 	}
 	const EPlayerError Shortfall = M_PlayerResourceManager->GetCanPayForCost(TickCost);
-	M_FieldDefenseInsufficientResourceText.TryShow(this, Shortfall, Placement->Location);
+	// Paying runs per second, so the tick cost is a small slice: the text says what the rest of the build still needs.
+	const int32 TotalTime = FMath::Max(ActiveItem.TotalTrainingTime, 1);
+	const int32 RemainingTime = FMath::Clamp(ActiveItem.RemainingTrainingTime, 1, TotalTime);
+	const int32 TicksPaid = TotalTime - RemainingTime;
+	TMap<ERTSResourceType, int32> RemainingCost;
+	for (const TPair<ERTSResourceType, int32>& EachCost : ActiveItem.TotalResourceCosts)
+	{
+		RemainingCost.Add(EachCost.Key, EachCost.Value - TicksPaid * EachCost.Value / TotalTime);
+	}
+	const int32 MissingAmount = FInsufficientResourceText::GetMissingAmountToFinish(
+		*M_PlayerResourceManager, Shortfall, RemainingCost);
+	M_FieldDefenseInsufficientResourceText.TryShow(this, Shortfall, Placement->Location, MissingAmount);
 }
 
 bool UTrainerComponent::GetCanPayForItemTick(
@@ -1279,12 +1546,20 @@ void UTrainerComponent::TrainingCompleteRemoveFromQueue()
 	// Remove the requirement snapshot for this item
 	UnregisterRequirementSnapshot(FinishedItem.RequirementKey);
 
+	// The next item to train is the first one the player did not put on hold.
+	(void)BringFirstReleasedItemToFront();
+	const bool bIsNextItemWaitingOnHold = GetIsActiveItemWaitingOnHold();
+
 	// Update UI/progress bar, then propagate spawn
 	if (const FTrainingQueueItem* NextItem = M_TTrainingQueue.Peek())
 	{
 		if (M_OwnerProgressBar.IsValid())
 		{
 			M_OwnerProgressBar->StartProgressBar(NextItem->RemainingTrainingTime);
+		}
+		if (bIsNextItemWaitingOnHold)
+		{
+			HoldActiveItemProgress();
 		}
 	}
 	else
@@ -1297,7 +1572,7 @@ void UTrainerComponent::TrainingCompleteRemoveFromQueue()
 	PropagateSpawnedActorToTrainer(FinishedItem);
 
 	//  if the queue continues without pausing, notify that the NEXT item has started/resumed
-	if (!M_TrainingEnabled.bIsQueueOnPause && M_OwningTrainer.IsValid())
+	if (!M_TrainingEnabled.bIsQueueOnPause && not bIsNextItemWaitingOnHold && M_OwningTrainer.IsValid())
 	{
 		if (const FTrainingQueueItem* NewActive = M_TTrainingQueue.Peek())
 		{
@@ -1376,6 +1651,7 @@ void UTrainerComponent::MakeActorReadyForSpawn(AActor* ActorToMakeReady) const
 		constexpr float DebugLifeTime = 5.0f;
 		constexpr float DebugThickness = 2.0f;
 		RTSUnit->OnRTSUnitSpawned(false, M_TrainerSettings.TimeNotSelectable, Waypoint);
+		IssueRallyActionToTrainedUnit(ActorToMakeReady, Waypoint);
 		return;
 	}
 
@@ -1635,6 +1911,7 @@ void UTrainerComponent::SpawnRallyPointActorIfNeeded(TSubclassOf<ARTSRallyPointA
 	Spawned->SetActorEnableCollision(false);
 
 	M_RallyPointActor = Spawned;
+	UpdateRallyLine();
 }
 
 
@@ -1667,8 +1944,15 @@ void UTrainerComponent::OnSelectedAsSameTypePrimary(const bool bIsInPrimarySameT
 	{
 		return;
 	}
+	// A target used up while the trainer was not selected must not show its icon again.
+	M_RallyPointActor.Get()->RefreshRallyTarget();
 	// Show rally point only while this trainer's unit is in the primary-same-type bucket.
 	M_RallyPointActor.Get()->SetActorHiddenInGame(not bIsInPrimarySameType);
+	if (bIsInPrimarySameType)
+	{
+		// The trainer may have moved (nomadic buildings) since the line was last drawn.
+		UpdateRallyLine();
+	}
 }
 
 
@@ -1854,8 +2138,81 @@ void UTrainerComponent::MoveRallyPointActor(const FVector NewWorldLocation)
 		return;
 	}
 	// Ignore collisions: no sweep; teleport type is fine (no physics).
+	// A plain move drops any target, so trained units only walk there.
+	M_RallyPointActor.Get()->ClearRallyTarget();
 	M_RallyPointActor.Get()->SetActorLocation(NewWorldLocation, /*bSweep*/ false, /*OutHit*/ nullptr,
 	                                          ETeleportType::TeleportPhysics);
+	UpdateRallyLine();
+}
+
+void UTrainerComponent::MoveRallyPointToTarget(const FVector& ClickedLocation, AActor* Target,
+                                               const ERallyPointAction Action)
+{
+	// The trainer itself (a garrisonable building) is never its own rally target.
+	if (Action == ERallyPointAction::None || Target == GetOwner()
+		|| not FRallyPointActionHelpers::GetIsTargetUsable(Action, Target))
+	{
+		MoveRallyPointActor(ClickedLocation);
+		return;
+	}
+	if (not GetIsValidRallyPointActor())
+	{
+		return;
+	}
+	ARTSRallyPointActor* RallyPoint = M_RallyPointActor.Get();
+	// The click hit the target's mesh; the marker and line belong on the ground under it.
+	MoveRallyPointActor(RallyPoint->GetGroundLocationUnder(ClickedLocation));
+	RallyPoint->SetRallyTarget(Action, Target);
+}
+
+void UTrainerComponent::IssueRallyActionToTrainedUnit(AActor* TrainedActor, const FVector& RallyLocation) const
+{
+	if (not M_RallyPointActor.IsValid())
+	{
+		return;
+	}
+	ARTSRallyPointActor* RallyPoint = M_RallyPointActor.Get();
+	RallyPoint->RefreshRallyTarget();
+	const ERallyPointAction Action = RallyPoint->GetRallyAction();
+	AActor* Target = RallyPoint->GetRallyTarget();
+	if (Action == ERallyPointAction::None || not IsValid(Target))
+	{
+		return;
+	}
+	if (ASquadController* Squad = Cast<ASquadController>(TrainedActor))
+	{
+		// Soldiers may still be loading now; the squad runs this when its spawn move would start.
+		const TWeakObjectPtr<AActor> WeakTarget = Target;
+		Squad->SetSpawnRallyOrder([WeakTarget, Action, RallyLocation](ASquadController& SpawnedSquad)
+		{
+			return FRallyPointActionHelpers::TryIssueAction(Action, WeakTarget.Get(), &SpawnedSquad, RallyLocation);
+		});
+		return;
+	}
+	FRallyPointActionHelpers::TryIssueAction(Action, Target, TrainedActor, RallyLocation);
+}
+
+FVector UTrainerComponent::GetRallyLineStart() const
+{
+	if (IsValid(M_TrainerSettings.TrainingMesh) &&
+		M_TrainerSettings.TrainingMesh->DoesSocketExist(M_TrainerSettings.SpawnSocketName))
+	{
+		return M_TrainerSettings.TrainingMesh->GetSocketLocation(M_TrainerSettings.SpawnSocketName);
+	}
+	if (IsValid(GetOwner()))
+	{
+		return GetOwner()->GetActorLocation();
+	}
+	return GetDesiredRallyPointLocation();
+}
+
+void UTrainerComponent::UpdateRallyLine() const
+{
+	if (not M_RallyPointActor.IsValid())
+	{
+		return;
+	}
+	M_RallyPointActor.Get()->UpdateLineFrom(GetRallyLineStart());
 }
 
 bool UTrainerComponent::RemoveInvalidRequirementItems_AndRefund()

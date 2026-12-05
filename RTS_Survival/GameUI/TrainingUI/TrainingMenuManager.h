@@ -51,6 +51,14 @@ public:
 	/** Makes the player's first expanded building of this type the primary selected unit. */
 	void OnQuickNavButtonClicked(const ENomadicSubtype Building);
 
+	/**
+	 * @brief Also used by the factory quick access panel, which shows these buildings while no trainer is selected.
+	 * @param Building The building type to look for.
+	 * @param OutBuildings The player's buildings of that type whose training is enabled; trucks that are
+	 * not expanded are left out.
+	 */
+	void GetTrainingBuildingsOfPlayer(const ENomadicSubtype Building, TArray<AActor*>& OutBuildings) const;
+
 	/** Makes the building behind this entry of the building column the primary selected unit. */
 	void OnBuildingColumnEntryClicked(const int32 EntryIndex);
 
@@ -128,7 +136,20 @@ private:
 
 	bool GetIsValidPrimarySelectedTrainer() const;
 
-	void PauseQueueOrRemove(const FTrainingWidgetState& TrainingItem) const;
+	/**
+	 * @brief Right click on a training item: the first puts the option on hold, the next one cancels its last queued
+	 * item. Only that option stops; the trainer keeps training the others.
+	 */
+	void HoldOrCancelOption(const FTrainingWidgetState& TrainingItem) const;
+
+	/**
+	 * @return The hold or shortage the item of this option shows; the shortage only shows on the option that
+	 * trains now.
+	 * @param Option The option of the widget.
+	 * @param OutShortResource The missing resource for QS_ShortOfResources, else Resource_None.
+	 */
+	ETrainingItemQueueStatus GetQueueStatusOfOption(const FTrainingOption& Option,
+	                                                ERTSResourceType& OutShortResource) const;
 
 	void PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType VoiceLineType) const;
 
@@ -162,13 +183,6 @@ private:
 
 	/** @return The player's first building of this type whose training is enabled, null when there is none. */
 	AActor* FindFirstTrainingBuildingOfPlayer(const ENomadicSubtype Building) const;
-
-	/**
-	 * @param Building The building type to look for.
-	 * @param OutBuildings The player's buildings of that type whose training is enabled; trucks that are
-	 * not expanded are left out.
-	 */
-	void GetTrainingBuildingsOfPlayer(const ENomadicSubtype Building, TArray<AActor*>& OutBuildings) const;
 
 	UPROPERTY()
 	TObjectPtr<UW_TrainingBuildingColumn> M_BuildingColumn;
@@ -311,7 +325,6 @@ ETrainingItemStatus CheckRequirement(
 	// Stops the clock on the active item and resets it.
 	void ResetActiveItem();
 
-	void SetTrainingPause(const bool bPause) const;
 
 	// Goes through the requirements of the current widgets; updates their status.
 	void RefreshRequirements();

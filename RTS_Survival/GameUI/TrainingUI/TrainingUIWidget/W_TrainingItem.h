@@ -11,10 +11,41 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingUIWidget/TrainingItemState/TrainingWidgetState.h"
 #include "W_TrainingItem.generated.h"
 
+class UBorder;
+class UImage;
+class UScaleBox;
 class USlateBrushAsset;
 class UTexture2D;
 class UW_CoolDownItem;
 class RTS_SURVIVAL_API UTrainingMenuManager;
+
+/**
+ * @brief The hold / shortage marker the training item builds over its own content at runtime, so the Blueprint
+ * layout needs no change: a veil that dims the icon and a plate with a label that scales down to fit the tile.
+ */
+USTRUCT()
+struct FTrainingItemQueueStatusWidgets
+{
+	GENERATED_BODY()
+
+	// Dims the icon while the option is on hold; tints it while it is short of resources.
+	UPROPERTY()
+	TObjectPtr<UImage> Veil = nullptr;
+
+	// Dark plate behind the label; centred for a hold, along the bottom for a shortage.
+	UPROPERTY()
+	TObjectPtr<UBorder> Plate = nullptr;
+
+	// Shrinks the label when it is wider than the tile, so it never clips.
+	UPROPERTY()
+	TObjectPtr<UScaleBox> LabelScaleBox = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> Label = nullptr;
+
+	// Set once the widgets were built and wrapped around the item's content.
+	bool bIsBuilt = false;
+};
 
 
 /**
@@ -65,6 +96,13 @@ public:
 	*/
 	void SetClockPaused(const bool bPause);
 
+	/**
+	 * @brief Shows at once that this option is on hold, or which resource stalls it, without a full menu refresh.
+	 * @param NewQueueStatus The status to show.
+	 * @param ShortResource The missing resource for QS_ShortOfResources; ignored otherwise.
+	 */
+	void SetQueueStatus(const ETrainingItemQueueStatus NewQueueStatus, const ERTSResourceType ShortResource);
+
 	FTrainingWidgetState GetTrainingItemState() const { return M_TrainingItemState; }
 
 protected:
@@ -113,6 +151,16 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> M_CooldownIconTexture;
+
+	UPROPERTY(Transient)
+	FTrainingItemQueueStatusWidgets M_QueueStatusWidgets;
+
+	/** @return Whether the marker widgets exist; builds them over the size box content the first time. */
+	bool EnsureQueueStatusWidgets();
+	void ApplyQueueStatus();
+	void ApplyOnHoldLook();
+	void ApplyShortOfResourcesLook(const ERTSResourceType ShortResource);
+	static FText GetShortResourceLabel(const ERTSResourceType ShortResource);
 
 	int32 M_ClockSecondsLeft = 0;
 	int32 M_ClockTotalTrainingTime = 0;
