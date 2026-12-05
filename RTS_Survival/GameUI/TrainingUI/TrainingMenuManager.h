@@ -89,7 +89,7 @@ public:
 	 * 
 	 * @param bAtInsufficient Whether the queue is paused or unpaused from insufficient resources.
 	 * @param ActiveItemIndex The index of the training item that is active.
-	 * @param TimeRemaining The time remaining of the active item.
+	 * @param ClockSecondsLeft Seconds left on the active item as its clock shows them, to a fraction of a second.
 	 * @param ActiveItemOption The training option of the active item.
 	 * @param RequestingTrainer The trainer that requests the update.
 	 * @pre IMPORTANT: IF the queue jumped from paused by resources to unpaused by resources then make sure that
@@ -97,7 +97,7 @@ public:
 	 */
 	void UpdateUIClockAtInsufficientResources(const bool bAtInsufficient,
 	                                          const int32 ActiveItemIndex,
-	                                          const int32 TimeRemaining,
+	                                          const float ClockSecondsLeft,
 	                                          const FTrainingOption& ActiveItemOption,
 	                                          UTrainerComponent* RequestingTrainer
 	);
@@ -207,10 +207,11 @@ private:
 	/**
 	 * @param FlatIndexActiveOption Index of the active option in the trainer's training options; no clock
 	 * starts when that option is in a sub section that is not on screen.
+	 * @param ClockSecondsLeft Seconds left to a fraction of a second, so a restarted clock continues where it was.
 	 */
 	void StartClockOnTrainingItem(
 		const int32 FlatIndexActiveOption,
-		const int32 TimeRemaining,
+		const float ClockSecondsLeft,
 		const FTrainingOption ActiveOption,
 		const bool bIsPaused = false);
 

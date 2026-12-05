@@ -47,7 +47,7 @@ UW_TrainingItem::UW_TrainingItem(const FObjectInitializer& ObjectInitializer)
 	, M_TrainingUIManager(nullptr)
 	, M_Index(0)
 	, M_CooldownIconTexture(nullptr)
-	, M_ClockSecondsLeft(0)
+	, M_ClockSecondsLeft(0.f)
 	, M_ClockTotalTrainingTime(0)
 	, bM_HasActiveClockState(false)
 	, bM_IsClockPaused(false)
@@ -280,21 +280,30 @@ void UW_TrainingItem::SetTrainingButtonRenderOpacity(const float NewRenderOpacit
 
 
 void UW_TrainingItem::StartClock(
-	const int32 TimeRemaining,
+	const float SecondsLeft,
 	const int32 TotalTrainingTime,
 	const bool bIsPaused)
 {
-	if (TimeRemaining < 0 || TotalTrainingTime <= 0)
+	if (SecondsLeft < 0.f || TotalTrainingTime <= 0)
 	{
 		return;
 	}
 
-	M_ClockSecondsLeft = TimeRemaining;
+	M_ClockSecondsLeft = SecondsLeft;
 	M_ClockTotalTrainingTime = TotalTrainingTime;
-	bM_HasActiveClockState = TimeRemaining > 0;
+	bM_HasActiveClockState = SecondsLeft > 0.f;
 	bM_IsClockPaused = bIsPaused;
 
 	ApplyCooldownItemFromCachedState();
+}
+
+float UW_TrainingItem::GetClockSecondsLeftShown() const
+{
+	if (not GetIsValidCoolDownItem() || not M_CoolDownItem->GetWasInitialized(false))
+	{
+		return 0.f;
+	}
+	return M_CoolDownItem->GetCooldownRemaining();
 }
 
 void UW_TrainingItem::StopClock()
@@ -380,7 +389,7 @@ void UW_TrainingItem::OnObtainedSlateBrushFromTrainingTable(USlateBrushAsset* Sl
 
 void UW_TrainingItem::ResetCachedCooldownState()
 {
-	M_ClockSecondsLeft = 0;
+	M_ClockSecondsLeft = 0.f;
 	M_ClockTotalTrainingTime = 0;
 	bM_HasActiveClockState = false;
 	bM_IsClockPaused = false;
@@ -422,7 +431,7 @@ void UW_TrainingItem::ApplyCooldownItemFromCachedState()
 	}
 
 	const float SecondsLeft = bM_HasActiveClockState
-		                          ? static_cast<float>(M_ClockSecondsLeft)
+		                          ? M_ClockSecondsLeft
 		                          : 0.0f;
 
 	M_CoolDownItem->Init(

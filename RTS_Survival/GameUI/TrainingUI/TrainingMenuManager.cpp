@@ -96,7 +96,7 @@ void UTrainingMenuManager::RequestRefreshTrainingUI(
 }
 
 void UTrainingMenuManager::UpdateUIClockAtInsufficientResources(const bool bAtInsufficient, const int32 ActiveItemIndex,
-                                                                const int32 TimeRemaining,
+                                                                const float ClockSecondsLeft,
                                                                 const FTrainingOption& ActiveItemOption,
                                                                 UTrainerComponent* RequestingTrainer)
 {
@@ -107,7 +107,7 @@ void UTrainingMenuManager::UpdateUIClockAtInsufficientResources(const bool bAtIn
 	const bool bPauseClock = bAtInsufficient;
 	if constexpr (DeveloperSettings::Debugging::GTrainingComponent_Compile_DebugSymbols)
 	{
-		const FString StrTime = "TimeRemaining: " + FString::Printf(TEXT("%d"), TimeRemaining);
+		const FString StrTime = "TimeRemaining: " + FString::Printf(TEXT("%.2f"), ClockSecondsLeft);
 		const FString StrPause = "Clock Pause status: " + FString::Printf(
 			TEXT("%s"), bPauseClock ? TEXT("true") : TEXT("false"));
 		const FColor Color = bPauseClock ? FColor::Red : FColor::Green;
@@ -118,7 +118,7 @@ void UTrainingMenuManager::UpdateUIClockAtInsufficientResources(const bool bAtIn
 	}
 	StartClockOnTrainingItem(
 		ActiveItemIndex,
-		TimeRemaining,
+		ClockSecondsLeft,
 		ActiveItemOption,
 		bPauseClock);
 	if (M_ActiveTrainingItem)
@@ -424,7 +424,7 @@ void UTrainingMenuManager::OnTrainingItemHovered(const FTrainingWidgetState& Tra
 
 void UTrainingMenuManager::StartClockOnTrainingItem(
 	const int32 FlatIndexActiveOption,
-	const int32 TimeRemaining,
+	const float ClockSecondsLeft,
 	const FTrainingOption ActiveOption,
 	const bool bIsPaused)
 {
@@ -454,7 +454,7 @@ void UTrainingMenuManager::StartClockOnTrainingItem(
 			"\n ActiveOption: " + ActiveOption.GetTrainingName());
 		return;
 	}
-	M_ActiveTrainingItem->StartClock(TimeRemaining, ActiveOptionState->TrainingTime, bIsPaused);
+	M_ActiveTrainingItem->StartClock(ClockSecondsLeft, ActiveOptionState->TrainingTime, bIsPaused);
 }
 
 
@@ -3323,10 +3323,13 @@ void UTrainingMenuManager::UpdateWidgetsWithPrimaryQueue()
 	// Check if there is an active item.
 	if (TrainingOptions.IsValidIndex(ActiveItemIndex))
 	{
+		// Also waits while a field defense's pit is not standing yet: its time does not run down then either.
 		const bool bSetClockToPausedState = M_PrimarySelectedTrainer->GetIsPaused() || bIsPausedByResourceInsufficiency
-			|| M_PrimarySelectedTrainer->GetIsActiveItemWaitingOnHold();
-		StartClockOnTrainingItem(ActiveItemIndex, TimeRemaining, TrainingOptions[ActiveItemIndex],
-		                         bSetClockToPausedState);
+			|| not M_PrimarySelectedTrainer->GetIsActiveItemCountingDown();
+		// This refresh runs every second, out of step with the queue's own second: a whole-second restart would
+		// set the clock back by the part of the second it already showed.
+		StartClockOnTrainingItem(ActiveItemIndex, M_PrimarySelectedTrainer->GetActiveItemClockSecondsLeft(),
+		                         TrainingOptions[ActiveItemIndex], bSetClockToPausedState);
 	}
 	// We do not start a new clock but make sure to stop the old one.
 	else if (M_ActiveTrainingItem)

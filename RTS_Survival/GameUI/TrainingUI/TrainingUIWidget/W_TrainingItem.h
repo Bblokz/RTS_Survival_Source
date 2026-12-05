@@ -76,12 +76,12 @@ public:
 
 	/**
 	 * @brief Starts the cooldown clock from the active training queue state.
-	 * @param TimeRemaining Seconds left for the active queue item.
+	 * @param SecondsLeft Seconds left for the active queue item, to a fraction of a second.
 	 * @param TotalTrainingTime Total training duration used by the cooldown material.
 	 * @param bIsPaused Whether the clock should initialize paused.
 	 */
 	void StartClock(
-		const int32 TimeRemaining,
+		const float SecondsLeft,
 		const int32 TotalTrainingTime,
 		const bool bIsPaused = false);
 
@@ -104,6 +104,9 @@ public:
 	void SetQueueStatus(const ETrainingItemQueueStatus NewQueueStatus, const ERTSResourceType ShortResource);
 
 	FTrainingWidgetState GetTrainingItemState() const { return M_TrainingItemState; }
+
+	/** @return The seconds left the cooldown clock shows right now (paused clocks included); 0 without a clock. */
+	float GetClockSecondsLeftShown() const;
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -164,7 +167,7 @@ private:
 	void ApplyShortOfResourcesLook(const ERTSResourceType ShortResource);
 	static FText GetShortResourceLabel(const ERTSResourceType ShortResource);
 
-	int32 M_ClockSecondsLeft = 0;
+	float M_ClockSecondsLeft = 0.f;
 	int32 M_ClockTotalTrainingTime = 0;
 	bool bM_HasActiveClockState = false;
 	bool bM_IsClockPaused = false;

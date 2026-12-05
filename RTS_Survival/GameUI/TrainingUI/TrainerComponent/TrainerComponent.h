@@ -127,6 +127,16 @@ public:
 	/** @return Whether the head of the queue is an item that waits on hold, so nothing trains. */
 	bool GetIsActiveItemWaitingOnHold() const;
 
+	/** @return Whether the active item's time runs down right now; while it does not, the menu clock must wait. */
+	bool GetIsActiveItemCountingDown() const;
+
+	/**
+	 * @brief The queue pays and counts in whole seconds, but the menu clock sweeps continuously: a clock restarted
+	 * from whole seconds jumps back by the part of the second already shown, so restarts use this value instead.
+	 * @return Seconds left on the active item as its clock shows them now; 0 when the queue is empty.
+	 */
+	float GetActiveItemClockSecondsLeft() const;
+
 	// Note if you use training preview ensure that the building mesh on the nomadic vehicle has a socket named TrainingPreview.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="ReferenceCasts")
 	void InitUTrainerComponent(
