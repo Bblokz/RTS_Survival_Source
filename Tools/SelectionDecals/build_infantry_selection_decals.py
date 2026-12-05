@@ -25,6 +25,11 @@ INFANTRY_BASES = [
     '/Game/RTS_Survival/Blueprints/Squads/SoloInfantry/RTS_BP_SoloInfantryUnit',
 ]
 # Set INFSEL_SKIP_MATERIALS=1 to reuse the built materials and only (re)apply them.
+# Set INFSEL_HOSTILE_ONLY=1 to build only the red hostile ring and set it as hostile_marker_material on the bases
+# (USelectionComponent::HostileMarkerMaterial; needs editor binaries with that property). Nothing else is touched.
+HOSTILE_NAME = 'M_Selection_Infantry_Hostile'
+# Fixed red, not from the collection: the player's selection colour setting must not recolour enemies.
+HOSTILE_COLOUR = unreal.LinearColor(0.85, 0.05, 0.03, 1.0)
 
 # Decal box (cm, half extents): X is the projection depth (slopes up to ~25 deg across the ring stay painted),
 # Y/Z the ring's square. The material's DecalHalfSizeCm must match Y/Z.
@@ -44,6 +49,10 @@ RING = {
 }
 SELECTED = dict(RING, HaloOpacity=0.6, EmissiveBoost=1.5)
 DESELECTED = dict(RING, HaloOpacity=0.35, RingOpacity=0.85)
+# A bit thinner and dimmer than the selection ring so a field of enemies does not shout; light emissive so it
+# still reads in dark maps.
+HOSTILE = dict(RING, WidthPerCameraCm=0.0026, MinWidthCm=5.0, MaxWidthCm=12.0, HaloOpacity=0.35, RingOpacity=0.9,
+               EmissiveBoost=0.6)
 
 LOG = []
 
@@ -146,12 +155,21 @@ def build_material(name, params, colour, selected):
     ring = g.band(8, inner, outer, soft, radius)
     halo_band = g.band(8, g.op(sub, 7, inner, halo), g.op(add, 7, outer, halo), soft, radius)
 
-    collection, parameter = colour
-    colour_node = g.node(unreal.MaterialExpressionCollectionParameter, 9, collection=collection,
-                         parameter_name=parameter)
+    if isinstance(colour, unreal.LinearColor):
+        colour_node = g.node(unreal.MaterialExpressionVectorParameter, 9, parameter_name='RingColor',
+                             default_value=colour)
+        colour_label = 'RingColor %s' % colour
+    else:
+        collection, parameter = colour
+        colour_node = g.node(unreal.MaterialExpressionCollectionParameter, 9, collection=collection,
+                             parameter_name=parameter)
+        colour_label = '%s.%s' % (collection.get_name(), parameter)
     ring_alpha = ring if selected else g.op(mul, 10, ring, p['RingOpacity'])
     opacity = g.op(mx, 11, ring_alpha, g.op(mul, 10, halo_band, p['HaloOpacity']))
     coloured_ring = g.op(mul, 10, colour_node, ring)
+    if not selected and 'EmissiveBoost' in p:
+        MEL.connect_material_property(g.op(mul, 11, coloured_ring, p['EmissiveBoost']), '',
+                                      unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if selected:
         MEL.connect_material_property(g.op(mul, 11, coloured_ring, p['EmissiveBoost']), '',
                                       unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -161,7 +179,7 @@ def build_material(name, params, colour, selected):
     MEL.connect_material_property(opacity, '', unreal.MaterialProperty.MP_OPACITY)
     MEL.recompile_material(material)
     saved = unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
-    log('%s built (colour %s.%s) saved=%s' % (path, collection.get_name(), parameter, saved))
+    log('%s built (colour %s) saved=%s' % (path, colour_label, saved))
     return material
 
 
@@ -209,7 +227,31 @@ def report_old_referencers():
         log('%s referencers (%d): %s' % (path.split('/')[-1], len(refs), [str(r).split('/')[-1] for r in refs][:40]))
 
 
+def apply_hostile_to_base(path, hostile):
+    bp = unreal.load_asset(path)
+    name = path.split('/')[-1]
+    selections = squad_unit_templates(bp)[1]
+    if len(selections) != 1:
+        log('ERROR %s: expected one selection component, skipped' % name)
+        return
+    selections[0].set_editor_property('hostile_marker_material', hostile)
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+    saved = unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
+    log('%s hostile=%s saved=%s' % (
+        name, selections[0].get_editor_property('hostile_marker_material').get_name(), saved))
+
+
+def main_hostile_only():
+    hostile = build_material(HOSTILE_NAME, HOSTILE, HOSTILE_COLOUR, False)
+    for path in INFANTRY_BASES:
+        apply_hostile_to_base(path, hostile)
+    log('done')
+
+
 def main():
+    if os.environ.get('INFSEL_HOSTILE_ONLY') == '1':
+        main_hostile_only()
+        return
     report_old_referencers()
     old_selected = unreal.load_asset(OLD_SELECTED)
     old_deselected = unreal.load_asset(OLD_DESELECTED)

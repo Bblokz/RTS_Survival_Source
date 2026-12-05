@@ -44,25 +44,42 @@ def snapshot():
 
 
 def node_mentions(node, text):
-    return text in json.dumps(node.get("detail") or {}) or text in node.get("title", "")
+    return text in json.dumps(node)
+
+
+def node_y(node):
+    """The node's top in graph units, wherever this bridge build puts it."""
+    for key in ("position", "pos", "location"):
+        position = node.get(key)
+        if isinstance(position, dict) and "y" in position:
+            return int(position["y"])
+        if isinstance(position, (list, tuple)) and len(position) > 1:
+            return int(position[1])
+    for key in ("y", "node_pos_y", "pos_y"):
+        if key in node:
+            return int(node[key])
+    return 0
 
 
 def graph_bottom(nodes):
-    bottom = 0
-    for node in nodes:
-        position = node.get("position") or node.get("pos") or {}
-        y = position.get("y", node.get("y", 0)) if isinstance(position, dict) else position[1]
-        bottom = max(bottom, int(y) + 200)
-    return bottom
+    # A tall node (the repeat scheduler) is about 300 units; 300 more keeps the new row clear of it.
+    return max([node_y(node) + 300 for node in nodes] or [0])
+
+
+def full_graph():
+    return dispatch("blueprint", "get_blueprint_graph", {
+        "blueprint_path": BP_PATH, "graph_name": "EventGraph", "detail": "full", "include_unconnected_pins": False})
 
 
 def inspect():
-    snap = snapshot()
-    for node in snap.get("nodes", []):
-        log("node %s | %s | %s" % (node.get("id"), node.get("title"), json.dumps(
-            {k: node.get(k) for k in ("position", "pos", "x", "y") if k in node})))
-    log("add_variable docs: " + unreal.UECPScriptBridge.action_docs("blueprint", "add_variable")[:3000])
-    return snap
+    graph = full_graph()
+    nodes = graph.get("nodes", [])
+    if nodes:
+        log("first node raw: " + json.dumps(nodes[0])[:1500])
+    for node in nodes:
+        log("node %s | %s | %s | y=%d" % (node.get("id") or node.get("node_id"), node.get("title"),
+                                          node.get("handle"), node_y(node)))
+    return graph
 
 
 def add_variables():
@@ -73,13 +90,22 @@ def add_variables():
         {"variable_name": "RepairTakeoverDelaySeconds", "variable_type": "float", "default_value": "2.0",
          "instance_editable": True, "category": "Intro|Repair Crew",
          "tooltip": "Seconds after the last Scavenger is down before the Repair field manual opens."},
-        {"variable_name": "RepairCrewSquads", "variable_type": "byte:SquadSubtype", "is_array": True,
-         "instance_editable": True, "category": "Intro|Repair Crew",
-         "tooltip": "The squads parachuted in beside the player's tanks after the tour."},
     ]
     for item in variables:
         result = dispatch("blueprint", "add_variable", dict(item, blueprint_path=BP_PATH))
         log("add_variable %s: %s" % (item["variable_name"], json.dumps(result)[:400]))
+        if not result.get("ok"):
+            raise RuntimeError("add_variable failed")
+    # The bridge's spelling for an enum array is not documented: try the likely ones until one takes.
+    for squad_type in ("Array:SquadSubtype", "Array:ESquadSubtype", "Array:enum:SquadSubtype"):
+        result = dispatch("blueprint", "add_variable", {
+            "blueprint_path": BP_PATH, "variable_name": "RepairCrewSquads", "variable_type": squad_type,
+            "instance_editable": True, "category": "Intro|Repair Crew",
+            "tooltip": "The squads parachuted in beside the player's tanks after the tour."})
+        log("add_variable RepairCrewSquads as %s: %s" % (squad_type, json.dumps(result)[:400]))
+        if result.get("ok"):
+            return
+    raise RuntimeError("no enum array spelling worked")
 
 
 def set_squad_defaults():
@@ -138,7 +164,7 @@ def main():
     if any(node_mentions(node, DROP_FUNCTION) for node in snap.get("nodes", [])):
         log("drop row already in the event graph; nothing to do")
         return
-    if any(node_mentions(node, "BP_OnCameraTourFinished") for node in snap.get("nodes", [])):
+    if any(node_mentions(node, "OnCameraTourFinished") for node in snap.get("nodes", [])):
         raise RuntimeError("the graph already has BP_OnCameraTourFinished; chain the row onto it by hand")
     add_variables()
     compiled = dispatch("blueprint", "compile_blueprint", {"blueprint_path": BP_PATH})
