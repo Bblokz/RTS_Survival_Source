@@ -93,6 +93,7 @@ class UFieldTrenchPlacementComponent;
 class UBarbedWirePlacementComponent;
 enum class ERTSResourceType : uint8;
 class UHoverCommandIconComponent;
+class USellModeComponent;
 class UFormationMovePreviewComponent;
 enum class ERTSPauseGameOptions : uint8;
 enum class ERTSVoiceLine : uint8;
@@ -106,6 +107,7 @@ class UPlayerControlGroupManager;
 class AFowManager;
 enum class EPlayerError : uint8;
 class UPlayerBuildRadiusManager;
+enum class EBuildRadiusZoneStyle : uint8;
 class URadiusComp;
 enum class ETechnology : uint8;
 enum class EHealAbilityType : uint8;
@@ -128,6 +130,7 @@ class IBuildingExpansionOwner;
 enum class EBuildingExpansionType : uint8;
 class UMainGameUI;
 class ANomadicVehicle;
+enum class ERallyPointAction : uint8;
 // forward declaration
 class RTS_SURVIVAL_API ASquadController;
 class RTS_SURVIVAL_API ACPPHUD;
@@ -580,6 +583,11 @@ public:
 	inline UPlayerControlGroupManager* GetPlayerControlGroupManager() const { return M_PlayerControlGroupManager; }
 
 	inline bool GetIsShiftPressed() const { return bIsHoldingShift; }
+
+	/** The minimap's sell button: ends the other cursor modes (abilities, placement) and switches the sell mode. */
+	void ToggleSellMode();
+	inline USellModeComponent* GetSellModeComponent() const { return M_SellModeComponent; }
+	bool GetIsSellModeActive() const;
 	inline bool GetIsControlPressed() const { return bIsHoldingControl; }
 
 	ALandscapedeformManager* GetLandscapeDeformManager();
@@ -1140,6 +1148,14 @@ protected:
 	bool GetSecondaryClickHitActorAndLocation(
 		AActor*& OutClickedActor, FVector& OutHitLocation) const;
 
+	/**
+	 * @brief The cursor trace every click and the hover use. With the cursor over a health bar, the hit actor is the
+	 * bar's unit (health bars are screen-space widgets, so the trace itself passes through them); the hit location
+	 * stays the ground under the cursor. See FHealthBarCursorPick.
+	 * @return Whether anything was hit.
+	 */
+	bool GetHitResultUnderCursorOrHealthBar(FHitResult& OutHit) const;
+
 	void BeginPlay_SetupRotationArrow();
 	void BeginPlay_SetupOutlineRules();
 	void BeginPlay_InitEscapeMenuHelper();
@@ -1444,7 +1460,15 @@ private:
 	 */
 	void ExecuteCommandsForEachUnitSelected(AActor* ClickedActor, FVector& ClickedLocation);
 
-	void CheckChangeCommandToMoveRallyPoint(ECommandType& OutCommand) const;
+	/**
+	 * @brief With a training building primary selected, a move or a rally-capable target command moves its rally point.
+	 * @param OutCommand Becomes MoveRallyPoint when the rally point is moved.
+	 * @param OutRallyAction What trained units do at the target; None for a plain move.
+	 */
+	void CheckChangeCommandToMoveRallyPoint(ECommandType& OutCommand, ERallyPointAction& OutRallyAction) const;
+
+	/** @return Whether squads or non-training pawns are selected; they act on a clicked target themselves. */
+	bool GetIsSelectionWithUnitsBesideTrainers() const;
 
 	/**
 	 * @brief Propagates the command to the selected units.
@@ -1542,9 +1566,21 @@ private:
 	uint32 OrderUnitsToAttackActor(AActor* TargetActor);
 	/** @brief Orders all selected squads (only squads) to capture the given capture actor. */
 	uint32 OrderUnitsCaptureActor(AActor* CaptureTargetActor);
-	uint32 OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocation);
+	/**
+	 * @param RallyPointLocation The clicked location.
+	 * @param RallyTarget The clicked actor when RallyAction is not None.
+	 * @param RallyAction What trained units do at the target; None for a plain move.
+	 */
+	uint32 OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocation, AActor* RallyTarget,
+	                                  const ERallyPointAction RallyAction);
 	uint32 OrderUnitsAttackGround(const FVector& GroundLocation);
-	void DirectActionButtonConversion(const EAbilityID ConversionAbility);
+	/**
+	 * @brief Toggles the converters of the clicked button's conversion type on every selected unit that shows it;
+	 * a deployed nomadic vehicle carries one such button per type for all its expansions' converters.
+	 * @param ConversionAbility Enable or Disable Resource Conversion.
+	 * @param ConversionType The clicked entry's CustomType (EResourceConversionAbilityType).
+	 */
+	void DirectActionButtonConversion(const EAbilityID ConversionAbility, const int32 ConversionType);
 
 	/**
 	 * @brief Rotates the selected units to the provided WorldRotation
@@ -1814,6 +1850,24 @@ private:
 
 	bool GetIsValidHoverCommandIcon() const;
 
+	// The sell mode of the minimap's sell button; takes primary and secondary clicks and Esc first while it is on.
+	UPROPERTY()
+	TObjectPtr<USellModeComponent> M_SellModeComponent;
+
+	bool GetIsValidSellModeComponent() const;
+
+	/**
+	 * @brief Feeds this frame's cursor target to the sell mode, or ends the mode once another mode or overlay
+	 * (ability aim, placement, tech tree, full map, cinematic) has taken over.
+	 * @param MouseScreenPosition Cursor position in viewport pixels.
+	 * @param CursorHit What the cursor currently points at.
+	 * @param bCursorHit Whether CursorHit is a valid hit.
+	 */
+	void Tick_UpdateSellMode(const FVector2D& MouseScreenPosition, const FHitResult& CursorHit, const bool bCursorHit);
+
+	/** @return Whether another cursor mode or a full-screen overlay is active, which the sell mode yields to. */
+	bool GetIsSellModeBlockedByOtherMode() const;
+
 	/**
 	 * @brief Feeds this frame's cursor target to the hover command icon, or hides it when a click would not command.
 	 * @param MouseScreenPosition Cursor position in viewport pixels.
@@ -2061,7 +2115,13 @@ private:
 		* FieldConstructionComponent);
 
 
-	TArray<URadiusComp*> Get_NOMADIC_BuildRadiiAndMakeThemVisible() const;
+	/**
+	 * @brief Shows the build zone and returns the radii placement is checked against.
+	 * @param ZoneStyle Barrier (trench, barbed wire) shows the radii times BarrierBuildRadiusMlt in the barrier
+	 * colour; the placement components scale their own checks by the same multiplier.
+	 * @return The enabled player build radii, unscaled.
+	 */
+	TArray<URadiusComp*> Get_NOMADIC_BuildRadiiAndMakeThemVisible(const EBuildRadiusZoneStyle ZoneStyle) const;
 
 	void PlayVoiceLineForPrimarySelected(ERTSVoiceLine VoiceLineType, const bool bForcePlay = false,
 	                                     const bool bQueueIfNotPlayed = false) const;
@@ -2093,7 +2153,7 @@ private:
 	// Survival flies the HQ in after the game started; its absence at profile load is expected, not an error.
 	bool bM_IsHQDeliveredAfterStart = false;
 
-	void ShowPlayerBuildRadius(const bool bShowRadius) const;
+	void ShowPlayerBuildRadius(const bool bShowRadius, const EBuildRadiusZoneStyle ZoneStyle) const;
 
 
 	// Resets the current active ability and cursor.
@@ -2137,6 +2197,12 @@ private:
 		void (ACPPController::*OnSlotHotkeyStarted)(const FInputActionInstance&));
 	void OnGlobalAbilityHotkeyStarted(const FInputActionInstance& ActionInstance);
 	void OnBuildingExpansionHotkeyStarted(const FInputActionInstance& ActionInstance);
+	// Binds IA_TacticalMap from the default mapping context in C++ so its key stays rebindable in the key bindings menu.
+	void SetupInput_BindTacticalMapHotkey();
+	void OnTacticalMapHotkeyStarted(const FInputActionInstance& ActionInstance);
+	// The tactical map only opens over the regular HUD: not from the main menu, tech tree, archive, a cinematic or
+	// while the escape menu / an info takeover holds the locked pause.
+	[[nodiscard]] bool GetCanOpenTacticalMapFromHotkey() const;
 
 	void InitFowManager();
 

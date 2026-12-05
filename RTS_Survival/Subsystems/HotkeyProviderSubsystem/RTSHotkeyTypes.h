@@ -68,6 +68,8 @@ namespace RTSHotkeyTypes
 	const FName ModifierShiftActionName = TEXT("IA_Modifier_Shift");
 	const FName ModifierAltActionName = TEXT("IA_Modifier_Alt");
 	const FName NomadicExpansionActionName = TEXT("IA_NomadicExpansion");
+	// Default-context action (default M) that toggles the full-screen tactical map; rebindable in the key bindings menu.
+	const FName TacticalMapActionName = TEXT("IA_TacticalMap");
 	// Chorded actions IA_GlobalAbility1..8 (default Ctrl+A/S/D/F/Z/X/C/V) fire the matching global ability panel slot.
 	constexpr int32 GlobalAbilityHotkeySlotCount = 8;
 	// Chorded actions IA_BuildingExpansion1..10 (default Alt+Q/W/E/R/T/A/S/D/F/G) click the matching bxp item.

@@ -60,6 +60,9 @@ public:
         void UpdateSquadWeaponIcon(const FSquadWeaponIconDisplaySettings& NewWeaponIconSettings);
 	
 	void SetupUnitName(const FString& UnitName);
+	/** @return The health component this bar shows; null before the bar is initialised. */
+	UHealthComponent* GetOwningHealthComponent() const { return M_OwningHealthComponent.Get(); }
+
 	void SetSettingsFromHealthComponent(UHealthComponent* OwningHealthComp,
 	                                    const FHealthBarCustomization& CustomizationSettings, const
 	                                    int8 OwningPlayer);

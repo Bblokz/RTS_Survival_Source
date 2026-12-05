@@ -8,6 +8,7 @@
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
 #include "RTS_Survival/Player/Formation/FormationMovePreview/FormationMovePreviewComponent.h"
 #include "RTS_Survival/Player/HoverCommandIcon/HoverCommandIconComponent.h"
+#include "RTS_Survival/Player/SellMode/SellModeComponent.h"
 #include "Misc/ScopeExit.h"
 
 #include "Abilities.h"
@@ -46,6 +47,7 @@
 #include "ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpConstructionRulesHelpers.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
 #include "RTS_Survival/Requirement/RTSRequirement.h"
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
 #include "RTS_Survival/CaptureMechanic/CaptureInterface/CaptureInterface.h"
@@ -114,8 +116,10 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
+#include "HealthBarCursorPick/HealthBarCursorPick.h"
 #include "SelectionHelpers/PlayerSelectionHelpers.h"
 #include "StartGameProfileManager/PlayerProfileLoader.h"
+#include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 
 namespace
 {
@@ -285,6 +289,7 @@ ACPPController::ACPPController()
 	M_BarbedWirePlacement = CreateDefaultSubobject<UBarbedWirePlacementComponent>(TEXT("BarbedWirePlacement"));
 	M_FormationMovePreview = CreateDefaultSubobject<UFormationMovePreviewComponent>(TEXT("FormationMovePreview"));
 	M_HoverCommandIcon = CreateDefaultSubobject<UHoverCommandIconComponent>(TEXT("HoverCommandIcon"));
+	M_SellModeComponent = CreateDefaultSubobject<USellModeComponent>(TEXT("SellModeComponent"));
 
 
 	M_PlayerProfileLoader = CreateDefaultSubobject<UPlayerProfileLoader>(TEXT("PlayerProfileLoader"));
@@ -1231,7 +1236,7 @@ void ACPPController::Tick(float DeltaTime)
 
 	// Get the current projected mouse location on the landscape.
 	FHitResult HitResultCursorProjection;
-	const bool bHit = GetHitResultUnderCursor(ECC_Visibility, false, HitResultCursorProjection);
+	const bool bHit = GetHitResultUnderCursorOrHealthBar(HitResultCursorProjection);
 
 	// --------------------------------------------------------
 	// ----- Tick player component updates
@@ -1241,6 +1246,7 @@ void ACPPController::Tick(float DeltaTime)
 	Tick_UpdateFormationMovePreview(HitResultCursorProjection, bHit);
 	UpdateHoveringActorInfo(DeltaTime, MouseScreenPosition, HitResultCursorProjection, bHit);
 	Tick_UpdateHoverCommandIcon(MouseScreenPosition, HitResultCursorProjection, bHit);
+	Tick_UpdateSellMode(MouseScreenPosition, HitResultCursorProjection, bHit);
 	UpdateAimAbilityAtCursorProjection(DeltaTime, HitResultCursorProjection);
 
 
@@ -1298,7 +1304,8 @@ bool ACPPController::GetIsSecondaryClickCommandContext() const
 		return false;
 	}
 	// Each of these makes the secondary click cancel a mode instead of commanding the selection.
-	if (GetIsPreviewBuildingActive() || bM_IsActionButtonActive || M_ActiveGlobalAbility.IsValid())
+	if (GetIsPreviewBuildingActive() || bM_IsActionButtonActive || M_ActiveGlobalAbility.IsValid()
+		|| GetIsSellModeActive())
 	{
 		return false;
 	}
@@ -1418,6 +1425,75 @@ void ACPPController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	SetupInput_BindChordedSlotHotkeys();
+	SetupInput_BindTacticalMapHotkey();
+}
+
+void ACPPController::SetupInput_BindTacticalMapHotkey()
+{
+	// Same silent gate as the chorded hotkeys: the main menu controller has no default mapping context.
+	if (bM_IsMainMenuController || not IsValid(M_DefaultInputMappingContext))
+	{
+		return;
+	}
+
+	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
+	if (not IsValid(EnhancedInputComponent))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("The tactical map hotkey needs an EnhancedInputComponent on the controller."));
+		return;
+	}
+
+	const UInputAction* TacticalMapAction = FindInputActionByName(
+		M_DefaultInputMappingContext, RTSHotkeyTypes::TacticalMapActionName);
+	if (not IsValid(TacticalMapAction))
+	{
+		RTSFunctionLibrary::ReportError(
+			TEXT("Default mapping context has no tactical map action: ")
+			+ RTSHotkeyTypes::TacticalMapActionName.ToString());
+		return;
+	}
+
+	EnhancedInputComponent->BindAction(
+		TacticalMapAction, ETriggerEvent::Started, this, &ACPPController::OnTacticalMapHotkeyStarted);
+}
+
+void ACPPController::OnTacticalMapHotkeyStarted(const FInputActionInstance& ActionInstance)
+{
+	if (not IsValid(M_MainGameUI))
+	{
+		// Main menu or HUD not created yet: there is no tactical map to toggle.
+		return;
+	}
+
+	if (bM_IsInFullMapView)
+	{
+		M_MainGameUI->CloseFullMapView();
+		return;
+	}
+
+	if (not GetCanOpenTacticalMapFromHotkey())
+	{
+		return;
+	}
+
+	M_MainGameUI->OpenFullMapView();
+}
+
+bool ACPPController::GetCanOpenTacticalMapFromHotkey() const
+{
+	if (bM_IsMainMenuController || bM_IsInTechTree || bM_IsInArchive || bM_IsCinematicTakeOverActive)
+	{
+		return false;
+	}
+
+	// IA_TacticalMap triggers while paused so it works under a regular pause (P); a locked pause means the escape
+	// menu or an info takeover owns the screen.
+	if (M_PauseGameState.bM_IsGameLocked)
+	{
+		return false;
+	}
+
+	return IsValid(M_MainGameUI) && M_MainGameUI->IsVisible();
 }
 
 void ACPPController::DisplayErrorMessage(const EPlayerError Error)
@@ -1428,30 +1504,41 @@ void ACPPController::DisplayErrorMessage(const EPlayerError Error)
 		PlayAnnouncerVoiceLine(AnnouncerVoiceLine, true, true);
 	}
 
+	// The payment check that failed just before this message recorded how much is missing.
+	const ERTSResourceType ShortResource = UPlayerResourceManager::GetShortResourceOfPlayerError(Error);
+	const int32 MissingAmount = ShortResource != ERTSResourceType::Resource_None && GetIsValidPlayerResourceManager()
+		                            ? M_PlayerResourceManager->GetMissingAmountOfFailedPayment(ShortResource)
+		                            : 0;
 	switch (Error)
 	{
 	case EPlayerError::Error_None:
 		break;
 	case EPlayerError::Error_NotEnoughRadixite:
-		DisplayErrorMessageCpp(FText::FromString("Not Enough Radixite"));
+		DisplayErrorMessageCpp(FText::FromString(
+			FInsufficientResourceText::AppendMissingAmount("Not Enough Radixite", MissingAmount)));
 		break;
 	case EPlayerError::Error_NotEnoughMetal:
-		DisplayErrorMessageCpp(FText::FromString("Not Enough Metal"));
+		DisplayErrorMessageCpp(FText::FromString(
+			FInsufficientResourceText::AppendMissingAmount("Not Enough Metal", MissingAmount)));
 		break;
 	case EPlayerError::Error_NotEnoughEnergy:
 		DisplayErrorMessageCpp(FText::FromString("Not Enough Energy"));
 		break;
 	case EPlayerError::Error_NotEnoughVehicleParts:
-		DisplayErrorMessageCpp(FText::FromString("Not Enough Vehicle Parts"));
+		DisplayErrorMessageCpp(FText::FromString(
+			FInsufficientResourceText::AppendMissingAmount("Not Enough Vehicle Parts", MissingAmount)));
 		break;
 	case EPlayerError::Error_NotEnoughtFuel:
-		DisplayErrorMessageCpp(FText::FromString("Not Enough Fuel"));
+		DisplayErrorMessageCpp(FText::FromString(
+			FInsufficientResourceText::AppendMissingAmount("Not Enough Fuel", MissingAmount)));
 		break;
 	case EPlayerError::Error_NotENoughAmmo:
-		DisplayErrorMessageCpp(FText::FromString("Not Enough Ammo"));
+		DisplayErrorMessageCpp(FText::FromString(
+			FInsufficientResourceText::AppendMissingAmount("Not Enough Ammo", MissingAmount)));
 		break;
 	case EPlayerError::Error_NotEnoughIntel:
-		DisplayErrorMessageCpp(FText::FromString("Not Enough Intel"));
+		DisplayErrorMessageCpp(FText::FromString(
+			FInsufficientResourceText::AppendMissingAmount("Not Enough Intel", MissingAmount)));
 		break;
 	case EPlayerError::Error_LocationNotReachable:
 		DisplayErrorMessageCpp(FText::FromString("Location Not Reachable"));
@@ -1700,6 +1787,11 @@ void ACPPController::CPPMarqueeSelectionStart()
 	if (GetIsLineBarrierPlacementActive() || bM_BlockMarqueeUntilPrimaryRelease)
 	{
 		// Holding the button while laying out a trench or wire line is part of laying it out, not a selection.
+		return;
+	}
+	if (GetIsSellModeActive())
+	{
+		// The sell mode's clicks sell; a held button must not drag a selection box over the base.
 		return;
 	}
 	if (HUDRef != nullptr)
@@ -2644,6 +2736,10 @@ void ACPPController::SecondaryClickStart()
 	{
 		return;
 	}
+	if (GetIsValidSellModeComponent() && M_SellModeComponent->TryHandleSecondaryClickStart())
+	{
+		return;
+	}
 	// This captures the primary click for formation widget creation.
 	M_PrimaryClickContext = ERTSPrimaryClickContext::SecondaryActive;
 	// Get current mouse position in screen space.
@@ -2652,7 +2748,7 @@ void ACPPController::SecondaryClickStart()
 
 	// Get the current projected mouse location on the landscape.
 	FHitResult HitResult;
-	if (GetHitResultUnderCursor(ECC_Visibility, false, HitResult))
+	if (GetHitResultUnderCursorOrHealthBar(HitResult))
 	{
 		M_SecondaryStartMouseProjectedLocation = HitResult.Location;
 		M_SecondaryStartClickedActor = HitResult.GetActor();
@@ -2670,6 +2766,11 @@ void ACPPController::SecondaryClickStart()
 
 void ACPPController::SecondaryClick()
 {
+	if (GetIsValidSellModeComponent() && M_SellModeComponent->TryConsumeSecondaryClickRelease())
+	{
+		// The press ended the sell mode; its release must not also command or deselect.
+		return;
+	}
 	// Sets primary click back to regular if no formation widget was started.
 	OnSecondaryClickFinished_CheckPrimaryClickContext();
 	EnsureSelectionsAreRTSValid();
@@ -3114,7 +3215,7 @@ void ACPPController::HandleBxpPlacementVoiceLine(const TScriptInterface<IBuildin
 void ACPPController::RegularPrimaryClick()
 {
 	FHitResult HitUnderCursor;
-	if (not GetHitResultUnderCursor(ECC_Visibility, false, HitUnderCursor))
+	if (not GetHitResultUnderCursorOrHealthBar(HitUnderCursor))
 	{
 		return;
 	}
@@ -3122,6 +3223,12 @@ void ACPPController::RegularPrimaryClick()
 	EnsureSelectionsAreRTSValid();
 	AActor* ClickedActor = HitUnderCursor.GetActor();
 	ChangeClickedActorIfIsChildActor(ClickedActor);
+	// Before the selection proxy: the sell mode sells the structure it outlined under the cursor (see its tick).
+	if (GetIsValidSellModeComponent()
+		&& M_SellModeComponent->TryHandlePrimaryClick(ClickedActor, GetIsShiftPressed()))
+	{
+		return;
+	}
 	ChangeClickedActorIfHasSelectionProxy(ClickedActor);
 	FVector ClickedLocation = HitUnderCursor.Location;
 
@@ -4116,7 +4223,7 @@ bool ACPPController::GetSecondaryClickHitActorAndLocation(AActor*& OutClickedAct
 	if (not M_SecondaryStartClickedActor.IsValid() || M_SecondaryStartMouseProjectedLocation.IsNearlyZero())
 	{
 		FHitResult HitResult;
-		const bool bHit = GetHitResultUnderCursor(ECC_Visibility, false, HitResult);
+		const bool bHit = GetHitResultUnderCursorOrHealthBar(HitResult);
 		OutClickedActor = HitResult.GetActor();
 		OutHitLocation = HitResult.Location;
 		return bHit;
@@ -4124,6 +4231,13 @@ bool ACPPController::GetSecondaryClickHitActorAndLocation(AActor*& OutClickedAct
 	OutClickedActor = M_SecondaryStartClickedActor.Get();
 	OutHitLocation = M_SecondaryStartMouseProjectedLocation;
 	return true;
+}
+
+bool ACPPController::GetHitResultUnderCursorOrHealthBar(FHitResult& OutHit) const
+{
+	const bool bTraceHit = GetHitResultUnderCursor(ECC_Visibility, false, OutHit);
+	// A bar drawn over a unit (or over the ground) means the player clicked that bar's unit.
+	return FHealthBarCursorPick::ApplyHealthBarUnderCursor(OutHit) || bTraceHit;
 }
 
 void ACPPController::BeginPlay_SetupRotationArrow()
@@ -4636,7 +4750,14 @@ void ACPPController::ExecuteCommandsForEachUnitSelected(
 		CommandType = M_CommandTypeDecoder->DecodeTargetedActor(ClickedActor, TargetUnion);
 	}
 	// If the primary selected unit is a trainer that can train then change movement commands to move rally point.
-	CheckChangeCommandToMoveRallyPoint(CommandType);
+	ERallyPointAction RallyAction = ERallyPointAction::None;
+	CheckChangeCommandToMoveRallyPoint(CommandType, RallyAction);
+	if (CommandType == ECommandType::MoveRallyPoint)
+	{
+		// Moving a rally point issues no unit command, so there is no placement effect or voice line to play.
+		OrderUnitsToMoveRallyPoint(ClickedLocation, ClickedActor, RallyAction);
+		return;
+	}
 	EAbilityID AbilityActivated;
 	const uint32 CommandsExe = IssueCommandToSelectedUnits(CommandType, AbilityActivated, TargetUnion, ClickedLocation,
 	                                                       ClickedActor);
@@ -4650,16 +4771,39 @@ void ACPPController::ExecuteCommandsForEachUnitSelected(
 	}
 }
 
-void ACPPController::CheckChangeCommandToMoveRallyPoint(ECommandType& OutCommand) const
+void ACPPController::CheckChangeCommandToMoveRallyPoint(ECommandType& OutCommand,
+                                                       ERallyPointAction& OutRallyAction) const
 {
-	if (not GetIsValidGameUIController() || OutCommand != ECommandType::Movement)
+	OutRallyAction = FRallyPointActionHelpers::GetActionForCommand(OutCommand);
+	// Units selected along with the building still harvest, capture, ... the target themselves.
+	if (OutRallyAction != ERallyPointAction::None && GetIsSelectionWithUnitsBesideTrainers())
 	{
+		OutRallyAction = ERallyPointAction::None;
+	}
+	const bool bIsRallyCommand = OutCommand == ECommandType::Movement || OutRallyAction != ERallyPointAction::None;
+	if (not bIsRallyCommand || not GetIsValidGameUIController()
+		|| not M_GameUIController->GetIsPrimarySelectedEnabledTrainer())
+	{
+		OutRallyAction = ERallyPointAction::None;
 		return;
 	}
-	if (M_GameUIController->GetIsPrimarySelectedEnabledTrainer())
+	OutCommand = ECommandType::MoveRallyPoint;
+}
+
+bool ACPPController::GetIsSelectionWithUnitsBesideTrainers() const
+{
+	if (not TSelectedSquadControllers.IsEmpty())
 	{
-		OutCommand = ECommandType::MoveRallyPoint;
+		return true;
 	}
+	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
+	{
+		if (IsValid(EachPawn) && not FRallyPointActionHelpers::GetIsEnabledTrainer(EachPawn))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 uint32 ACPPController::IssueCommandToSelectedUnits(
@@ -4751,7 +4895,7 @@ uint32 ACPPController::IssueCommandToSelectedUnits(
 	case ECommandType::MoveRallyPoint:
 		OutCommand = ECommandType::MoveRallyPoint;
 		OutAbilityActivated = EAbilityID::IdGeneral_Confirm;
-		OrderUnitsToMoveRallyPoint(ClickedLocation);
+		OrderUnitsToMoveRallyPoint(ClickedLocation, nullptr, ERallyPointAction::None);
 		break;
 
 	case ECommandType::CaptureActor:
@@ -5256,7 +5400,8 @@ uint32 ACPPController::OrderUnitsCaptureActor(AActor* CaptureTargetActor)
 }
 
 
-uint32 ACPPController::OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocation)
+uint32 ACPPController::OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocation, AActor* RallyTarget,
+                                                  const ERallyPointAction RallyAction)
 {
 	if (not GetIsValidGameUIController())
 	{
@@ -5276,7 +5421,7 @@ uint32 ACPPController::OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocat
 		{
 			continue;
 		}
-		TrainerComp->MoveRallyPointActor(RallyPointLocation);
+		TrainerComp->MoveRallyPointToTarget(RallyPointLocation, RallyTarget, RallyAction);
 		AmountCommandsExe++;
 	}
 	return AmountCommandsExe;
@@ -5304,27 +5449,40 @@ uint32 ACPPController::OrderUnitsAttackGround(const FVector& GroundLocation)
 	return AmountCommandsExe;
 }
 
-void ACPPController::DirectActionButtonConversion(const EAbilityID ConversionAbility)
+namespace ConversionButtonHelpers
+{
+	// A nomadic vehicle can show one conversion button per conversion type, so the id alone is not enough.
+	bool GetHasConversionEntry(ICommands& Commands, const EAbilityID ConversionAbility, const int32 ConversionType)
+	{
+		const TArray<FUnitAbilityEntry> CardEntries = Commands.GetUnitAbilityEntries();
+		return CardEntries.ContainsByPredicate([ConversionAbility, ConversionType](const FUnitAbilityEntry& Entry)
+		{
+			return Entry.AbilityId == ConversionAbility && Entry.CustomType == ConversionType;
+		});
+	}
+}
+
+void ACPPController::DirectActionButtonConversion(const EAbilityID ConversionAbility, const int32 ConversionType)
 {
 	EnsureSelectionsAreRTSValid();
 	uint32 CommandsExecuted = 0;
 	const bool bEnable = ConversionAbility == EAbilityID::IdEnableResourceConversion;
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		if (not EachPawn->HasAbility(ConversionAbility))
+		if (not ConversionButtonHelpers::GetHasConversionEntry(*EachPawn, ConversionAbility, ConversionType))
 		{
 			continue;
 		}
-		EachPawn->NoQueue_SetResourceConversionEnabled(bEnable);
+		EachPawn->NoQueue_SetResourceConversionTypeEnabled(bEnable, ConversionType);
 		++CommandsExecuted;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		if (not EachActor->HasAbility(ConversionAbility))
+		if (not ConversionButtonHelpers::GetHasConversionEntry(*EachActor, ConversionAbility, ConversionType))
 		{
 			continue;
 		}
-		EachActor->NoQueue_SetResourceConversionEnabled(bEnable);
+		EachActor->NoQueue_SetResourceConversionTypeEnabled(bEnable, ConversionType);
 		++CommandsExecuted;
 	}
 	if (CommandsExecuted > 0)
@@ -5530,7 +5688,7 @@ void ACPPController::ActivateActionButton(const int32 ActionButtonAbilityIndex)
 	// Falls through.
 	case EAbilityID::IdDisableResourceConversion:
 	case EAbilityID::IdEnableResourceConversion:
-		this->DirectActionButtonConversion(ActiveAbilityEntry.AbilityId);
+		this->DirectActionButtonConversion(ActiveAbilityEntry.AbilityId, ActiveAbilityEntry.CustomType);
 		break;
 	case EAbilityID::IdReinforceSquad:
 		this->DirectActionButtonReinforce();
@@ -7379,7 +7537,7 @@ void ACPPController::StartFieldDefensePlacement(
 	M_IsBuildingPreviewModeActive = EPlayerBuildingPreviewMode::FieldDefensePreviewMode;
 	// Field defenses are planned inside the player's building radii, like the buildings themselves.
 	const TArray<URadiusComp*> Radii = GetIsValidPlayerBuildRadiusManager()
-		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible()
+		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Regular)
 		                                   : TArray<URadiusComp*>();
 	CPPConstructionPreviewRef->StartFieldDefensePreview(FieldDefensePreviewMesh, ConstructionRules->Footprint, Radii);
 }
@@ -7395,9 +7553,10 @@ void ACPPController::StartFieldTrenchPlacement(
 	// Ends whatever placement was active, including another trench that was not confirmed.
 	StopBuildingPreviewMode();
 	M_IsBuildingPreviewModeActive = EPlayerBuildingPreviewMode::FieldTrenchPreviewMode;
-	// Trenches are laid inside the player's building radii, like the field defenses.
+	// Trenches are laid inside the player's building radii, which barriers may exceed by BarrierBuildRadiusMlt so a
+	// trench fits in front of the buildings at the zone's edge.
 	const TArray<URadiusComp*> Radii = GetIsValidPlayerBuildRadiusManager()
-		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible()
+		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Barrier)
 		                                   : TArray<URadiusComp*>();
 	M_FieldTrenchPlacement->StartPlacement(Trainer, CostPerPiece, Radii);
 }
@@ -7419,9 +7578,10 @@ void ACPPController::StartBarbedWirePlacement(
 	// Ends whatever placement was active, including another line that was not confirmed.
 	StopBuildingPreviewMode();
 	M_IsBuildingPreviewModeActive = EPlayerBuildingPreviewMode::BarbedWirePreviewMode;
-	// Wire is strung inside the player's building radii, like the trenches and field defenses.
+	// Wire is strung inside the player's building radii, which barriers may exceed by BarrierBuildRadiusMlt, like
+	// the trenches, so a line fits in front of the buildings at the zone's edge.
 	const TArray<URadiusComp*> Radii = GetIsValidPlayerBuildRadiusManager()
-		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible()
+		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Barrier)
 		                                   : TArray<URadiusComp*>();
 	M_BarbedWirePlacement->StartPlacement(Trainer, CostPerPiece, Radii);
 }
@@ -7657,7 +7817,7 @@ void ACPPController::StopPreviewAndBuildingMode(const bool bIsPlacedSuccessfully
 	{
 		M_BarbedWirePlacement->CancelPlacement();
 	}
-	ShowPlayerBuildRadius(false);
+	ShowPlayerBuildRadius(false, EBuildRadiusZoneStyle::Regular);
 	if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
 	{
 		RTSFunctionLibrary::PrintString("Stopped Building Preview Mode", FColor::Magenta);
@@ -7938,10 +8098,10 @@ void ACPPController::StartNomadicBuildingPreview(
 	M_IsBuildingPreviewModeActive = PreviewMode;
 	if (bUseBuildRadius)
 	{
-		ShowPlayerBuildRadius(true);
+		ShowPlayerBuildRadius(true, EBuildRadiusZoneStyle::Regular);
 		// For nomadic buildings we use the player build radii manager.
 		const TArray<URadiusComp*> Radii = GetIsValidPlayerBuildRadiusManager()
-			                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible()
+			                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Regular)
 			                                   : TArray<URadiusComp*>();
 
 		CPPConstructionPreviewRef->StartNomadicPreview(BuildingMesh, Radii, true, NomadicPreviewAttachments);
@@ -7969,18 +8129,19 @@ void ACPPController::StartFieldConstructionPreview(UStaticMesh* PreviewMesh,
 	if (FieldConstructionData.bNeedsToBeWithinBuildRadii)
 	{
 		// Use the player build radii for this field construction.
-		ShowPlayerBuildRadius(true);
+		ShowPlayerBuildRadius(true, EBuildRadiusZoneStyle::Regular);
 		Radii = GetIsValidPlayerBuildRadiusManager()
-			        ? Get_NOMADIC_BuildRadiiAndMakeThemVisible()
+			        ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Regular)
 			        : TArray<URadiusComp*>();
 	}
 	CPPConstructionPreviewRef->StartFieldConstructionPreview(PreviewMesh, FieldConstructionData, Radii);
 }
 
 
-TArray<URadiusComp*> ACPPController::Get_NOMADIC_BuildRadiiAndMakeThemVisible() const
+TArray<URadiusComp*> ACPPController::Get_NOMADIC_BuildRadiiAndMakeThemVisible(
+	const EBuildRadiusZoneStyle ZoneStyle) const
 {
-	ShowPlayerBuildRadius(true);
+	ShowPlayerBuildRadius(true, ZoneStyle);
 	TArray<URadiusComp*> Radii;
 	if (GetIsValidPlayerBuildRadiusManager())
 	{
@@ -8139,11 +8300,11 @@ bool ACPPController::SetupPlayerHQReference()
 	return GetIsValidPlayerHQ(not bM_IsHQDeliveredAfterStart);
 }
 
-void ACPPController::ShowPlayerBuildRadius(const bool bShowRadius) const
+void ACPPController::ShowPlayerBuildRadius(const bool bShowRadius, const EBuildRadiusZoneStyle ZoneStyle) const
 {
 	if (GetIsValidPlayerBuildRadiusManager())
 	{
-		M_PlayerBuildRadiusManager->ShowBuildRadius(bShowRadius);
+		M_PlayerBuildRadiusManager->ShowBuildRadius(bShowRadius, ZoneStyle);
 	}
 }
 
@@ -8528,6 +8689,10 @@ void ACPPController::OnHitEscape()
 		return;
 	}
 
+	if (GetIsValidSellModeComponent() && M_SellModeComponent->TryHandleEscape())
+	{
+		return;
+	}
 	if (TryHandleEscapeMenuBuildingModeActive())
 	{
 		return;
@@ -8681,9 +8846,11 @@ void ACPPController::ApplyHoverRangeIndicatorSettingChanged(const bool bNewCheck
 void ACPPController::UpdateHoveringActorInfo(float DeltaTime, const FVector2D CurrentMouseScreenPosition,
                                              const FHitResult& MouseHitResult, const bool bHit)
 {
-	if (bM_IsInTechTree || bM_IsInFullMapView || bM_IsCinematicTakeOverActive || GetIsCursorOverWorldHoverBlockingHUD())
+	if (bM_IsInTechTree || bM_IsInFullMapView || bM_IsCinematicTakeOverActive || GetIsCursorOverWorldHoverBlockingHUD()
+		|| GetIsSellModeActive())
 	{
 		// Do not use hovering widgets under top-level UI overlays, the main HUD panels or during cinematic takeover.
+		// The sell mode's own plate follows the cursor instead of the unit info.
 		HandleHoveringBlockedState();
 		return;
 	}
@@ -9069,7 +9236,69 @@ void ACPPController::UpdatePlayerOutlineWithHoverActor(AActor* HoveredActor) con
 	{
 		return;
 	}
-	M_PlayerOutlineComponent->OnNewHoverActor(HoveredActor);
+	// The sell mode outlines only what it would sell; resources and capture targets stay dark meanwhile.
+	M_PlayerOutlineComponent->OnNewHoverActor(GetIsSellModeActive() ? nullptr : HoveredActor);
+}
+
+void ACPPController::ToggleSellMode()
+{
+	if (not GetIsValidSellModeComponent())
+	{
+		return;
+	}
+	if (not M_SellModeComponent->GetIsSellModeActive())
+	{
+		// One cursor mode at a time: the sell click must not also aim an ability or place a building.
+		TryCancelActiveGlobalAbility();
+		if (GetIsPreviewBuildingActive())
+		{
+			StopBuildingPreviewMode();
+		}
+		if (bM_IsActionButtonActive)
+		{
+			DeactivateActionButton();
+		}
+	}
+	M_SellModeComponent->ToggleSellMode();
+}
+
+bool ACPPController::GetIsSellModeActive() const
+{
+	return IsValid(M_SellModeComponent) && M_SellModeComponent->GetIsSellModeActive();
+}
+
+bool ACPPController::GetIsValidSellModeComponent() const
+{
+	if (IsValid(M_SellModeComponent))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_SellModeComponent",
+	                                                      "GetIsValidSellModeComponent", this);
+	return false;
+}
+
+bool ACPPController::GetIsSellModeBlockedByOtherMode() const
+{
+	return bM_IsInTechTree || bM_IsInFullMapView || bM_IsCinematicTakeOverActive || GetIsPreviewBuildingActive()
+		|| bM_IsActionButtonActive || M_ActiveGlobalAbility.IsValid();
+}
+
+void ACPPController::Tick_UpdateSellMode(const FVector2D& MouseScreenPosition, const FHitResult& CursorHit,
+                                         const bool bCursorHit)
+{
+	if (not GetIsSellModeActive())
+	{
+		return;
+	}
+	if (GetIsSellModeBlockedByOtherMode())
+	{
+		M_SellModeComponent->ExitSellMode();
+		return;
+	}
+	AActor* HitActor = bCursorHit ? CursorHit.GetActor() : nullptr;
+	ChangeClickedActorIfIsChildActor(HitActor);
+	M_SellModeComponent->TickSellMode(MouseScreenPosition, HitActor, GetIsCursorOverWorldHoverBlockingHUD());
 }
 
 void ACPPController::OutlinerUpdateForActionButton(const EAbilityID ActivatedAbilityForSecondClick) const
