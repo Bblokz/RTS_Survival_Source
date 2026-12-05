@@ -115,6 +115,12 @@ private:
 	void Finish();
 
 	void SelectPlayerUnits() const;
+	/**
+	 * @param SquadUnits The player's soldiers; the first one is picked when there is any.
+	 * @param Pawns The player's vehicles and buildings; otherwise the first without training options is picked.
+	 */
+	void SelectPlayerNonTrainer(const TArray<ASquadUnit*>& SquadUnits,
+	                            const TArray<ASelectablePawnMaster*>& Pawns) const;
 	void SelectTrainer() const;
 	// -UISnapshotTrainingTab=N: shows that sub section of the selected trainer's training menu.
 	void ShowTrainingTab() const;

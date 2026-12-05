@@ -78,8 +78,9 @@ namespace UISnapshotConstants
 	const TCHAR* const HoverPortraitSwitch = TEXT("UISnapshotHoverPortrait");
 	const FName UnitInfoBorderName(TEXT("UnitInfoBorder"));
 	const TCHAR* const HoverActionSwitch = TEXT("UISnapshotHoverAction");
-	// The units step selects only soldiers, so no trainer becomes primary and the factory quick access panel shows.
-	const TCHAR* const SquadsOnlySwitch = TEXT("UISnapshotSquadsOnly");
+	// The units step selects one player unit without a training menu (a soldier, tank or a truck that trains
+	// nothing), so the factory quick access panel takes the training UI's place.
+	const TCHAR* const NonTrainerSwitch = TEXT("UISnapshotNonTrainer");
 	const FName ActionButtonName(TEXT("M_ActionItemButton"));
 	const TCHAR* const HoverTrainingSwitch = TEXT("UISnapshotHoverTraining");
 	const FName TrainingButtonName(TEXT("M_TrainingItemButton"));
@@ -826,9 +827,10 @@ void UUISnapshotSubsystem::SelectPlayerUnits() const
 	TArray<ASquadUnit*> SquadUnits;
 	TArray<ASelectablePawnMaster*> Pawns;
 	GatherPlayerUnits(SquadUnits, Pawns);
-	if (FParse::Param(FCommandLine::Get(), UISnapshotConstants::SquadsOnlySwitch))
+	if (FParse::Param(FCommandLine::Get(), UISnapshotConstants::NonTrainerSwitch))
 	{
-		Pawns.Reset();
+		SelectPlayerNonTrainer(SquadUnits, Pawns);
+		return;
 	}
 	M_PlayerController->SelectUnitsFromMarquee(SquadUnits, {}, Pawns);
 	UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT selected %d pawns and %d soldiers"), Pawns.Num(), SquadUnits.Num());
@@ -1346,6 +1348,32 @@ void UUISnapshotSubsystem::FinishTruckUnfoldAnimations() const
 		It->ProcessEvent(MontageFinished, nullptr);
 		UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT finished truck unfold of %s"), *It->GetName());
 	}
+}
+
+void UUISnapshotSubsystem::SelectPlayerNonTrainer(const TArray<ASquadUnit*>& SquadUnits,
+                                                  const TArray<ASelectablePawnMaster*>& Pawns) const
+{
+	AActor* NonTrainer = SquadUnits.IsEmpty() ? nullptr : SquadUnits[0];
+	for (ASelectablePawnMaster* const Pawn : Pawns)
+	{
+		if (IsValid(NonTrainer))
+		{
+			break;
+		}
+		// Like the HUD: only a trainer with training options opens the training menu.
+		const UTrainerComponent* const TrainerComponent = Pawn->FindComponentByClass<UTrainerComponent>();
+		if (not IsValid(TrainerComponent) || TrainerComponent->GetTrainingOptions().IsEmpty())
+		{
+			NonTrainer = Pawn;
+		}
+	}
+	if (not IsValid(NonTrainer))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UISNAPSHOT no player unit without a training menu on this map"));
+		return;
+	}
+	M_PlayerController->SelectSingleUnitFromUI(NonTrainer);
+	UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT selected non-trainer %s"), *NonTrainer->GetName());
 }
 
 AActor* UUISnapshotSubsystem::FindPlayerTrainer() const

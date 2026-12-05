@@ -11,6 +11,7 @@ class UBorder;
 class UHorizontalBox;
 class UImage;
 class URichTextBlock;
+class USizeBox;
 class UTextBlock;
 class UVerticalBox;
 struct FRTSSellQuote;
@@ -73,7 +74,18 @@ private:
 	UPROPERTY()
 	TObjectPtr<UVerticalBox> M_HintsBox;
 
+	// The plate's width limits; the idle badge drops the minimum so it stays a small tag at the cursor.
+	UPROPERTY()
+	TObjectPtr<USizeBox> M_RootSize;
+
+	// Hidden on the idle badge, which has no name or refund above its hint.
+	UPROPERTY()
+	TObjectPtr<UImage> M_HintsGroove;
+
 	bool bM_IsShown = false;
+
+	bool GetIsValidBuiltParts() const;
+	void SetIdleLayout(const bool bIdle) const;
 	float M_FadeAlpha = 0.f;
 	// Key of the hints row now built, so it is only rebuilt when the hints change.
 	FString M_HintsSignature;

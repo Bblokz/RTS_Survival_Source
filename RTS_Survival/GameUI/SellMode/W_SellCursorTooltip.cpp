@@ -18,6 +18,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "RTS_Survival/Player/SellMode/RTSSellRules.h"
 #include "RTS_Survival/Player/SellMode/RTSSellTypes.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace SellCursorTooltipLayout
 {
@@ -30,6 +31,8 @@ namespace SellCursorTooltipLayout
 	constexpr float FadeInSeconds = 0.1f;
 
 	constexpr float PanelMinWidth = 230.f;
+	// The idle badge (no structure under the cursor) is only as wide as its title and hint.
+	constexpr float IdleMinWidth = 0.f;
 	constexpr float PanelMaxWidth = 320.f;
 	const FMargin PanelPadding(14.f, 9.f, 14.f, 11.f);
 	const FVector2D GrooveSize(1.f, 2.f);
@@ -37,7 +40,7 @@ namespace SellCursorTooltipLayout
 	const FMargin DetailPadding(0.f, 2.f, 0.f, 0.f);
 	const FMargin WarningPadding(0.f, 3.f, 0.f, 0.f);
 	// Warnings wrap here so a long storage line never stretches the plate past its max width.
-	constexpr float WarningWrapAt = PanelMaxWidth - 28.f;
+	const float WarningWrapAt = PanelMaxWidth - PanelPadding.Left - PanelPadding.Right;
 	constexpr float HintGap = 12.f;
 	constexpr int32 HintsPerRow = 2;
 	const FMargin HintRowPadding(0.f, 1.f, 0.f, 1.f);
@@ -58,13 +61,10 @@ namespace SellCursorTooltipText
 	const FText SellModeTitle = NSLOCTEXT("RTSSell", "TooltipModeTitle", "SELL MODE");
 	const FText SellTitle = NSLOCTEXT("RTSSell", "TooltipSellTitle", "SELL");
 	const FText CannotSellTitle = NSLOCTEXT("RTSSell", "TooltipRefusedTitle", "CANNOT SELL");
-	const FText IdleLine = NSLOCTEXT("RTSSell", "TooltipIdle", "Point at a defense or a base building");
 	const FText KeyLeftMouse = NSLOCTEXT("RTSSell", "KeyLMB", "LMB");
 	const FText KeyRightMouse = NSLOCTEXT("RTSSell", "KeyRMB", "RMB");
-	const FText KeyShift = NSLOCTEXT("RTSSell", "KeyShift", "SHIFT");
 	const FText ActionSell = NSLOCTEXT("RTSSell", "ActionSell", "Sell");
 	const FText ActionSellConfirm = NSLOCTEXT("RTSSell", "ActionSellConfirm", "Sell...");
-	const FText ActionSellMore = NSLOCTEXT("RTSSell", "ActionSellMore", "Sell, keep mode");
 	const FText ActionExit = NSLOCTEXT("RTSSell", "ActionExit", "Exit");
 }
 
@@ -75,13 +75,6 @@ namespace SellCursorTooltipHelpers
 		FSellTooltipKeyHint Hint;
 		Hint.Keys.Add(Key);
 		Hint.Action = Action;
-		return Hint;
-	}
-
-	FSellTooltipKeyHint MakeChordHint(const FText& FirstKey, const FText& SecondKey, const FText& Action)
-	{
-		FSellTooltipKeyHint Hint = MakeHint(FirstKey, Action);
-		Hint.Keys.Add(SecondKey);
 		return Hint;
 	}
 
@@ -119,22 +112,54 @@ void UW_SellCursorTooltip::ShowIdle()
 {
 	using namespace SellCursorTooltipText;
 	using namespace SellCursorTooltipHelpers;
+	if (not GetIsValidBuiltParts())
+	{
+		return;
+	}
 	ShowTooltip();
+	// A small tag at the cursor: the mode is on; the full plate waits for a structure.
+	SetIdleLayout(true);
 	SellCursorTooltipHelpers::SetTextIfChanged(M_TitleText.Get(), SellModeTitle);
 	M_TitleText->SetColorAndOpacity(FSlateColor(SellModeUIStyle::AccentColor));
-	SellCursorTooltipHelpers::SetTextIfChanged(M_NameText.Get(), IdleLine);
-	M_NameText->SetColorAndOpacity(FSlateColor(SellModeUIStyle::MutedTextColor));
 	M_DetailText->SetVisibility(ESlateVisibility::Collapsed);
 	SetRefundVisible(false);
 	SetWarnings({});
 	SetKeyHints({MakeHint(KeyRightMouse, ActionExit)});
 }
 
+void UW_SellCursorTooltip::SetIdleLayout(const bool bIdle) const
+{
+	using namespace SellCursorTooltipLayout;
+	const ESlateVisibility FullPlateVisibility = bIdle ? ESlateVisibility::Collapsed
+		                                             : ESlateVisibility::HitTestInvisible;
+	M_NameText->SetVisibility(FullPlateVisibility);
+	M_HintsGroove->SetVisibility(FullPlateVisibility);
+	M_RootSize->SetMinDesiredWidth(bIdle ? IdleMinWidth : PanelMinWidth);
+}
+
+bool UW_SellCursorTooltip::GetIsValidBuiltParts() const
+{
+	if (IsValid(M_TitleText) && IsValid(M_NameText) && IsValid(M_RefundGroove) && IsValid(M_RefundText)
+		&& IsValid(M_DetailText) && IsValid(M_WarningsBox) && IsValid(M_HintsBox) && IsValid(M_RootSize)
+		&& IsValid(M_HintsGroove))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(this, "M_TitleText / tooltip parts",
+	                                                             "GetIsValidBuiltParts", this);
+	return false;
+}
+
 void UW_SellCursorTooltip::ShowQuote(const FRTSSellQuote& Quote)
 {
 	using namespace SellCursorTooltipText;
 	using namespace SellCursorTooltipHelpers;
+	if (not GetIsValidBuiltParts())
+	{
+		return;
+	}
 	ShowTooltip();
+	SetIdleLayout(false);
 	const bool bSellable = Quote.GetIsSellable();
 	SellCursorTooltipHelpers::SetTextIfChanged(M_TitleText.Get(), bSellable ? SellTitle : CannotSellTitle);
 	M_TitleText->SetColorAndOpacity(FSlateColor(bSellable ? SellModeUIStyle::AccentColor
@@ -153,15 +178,16 @@ void UW_SellCursorTooltip::ShowQuote(const FRTSSellQuote& Quote)
 		RTSSellRules::GetGrantedResources(Quote), /*bAsLoss=*/ false);
 	SellCursorTooltipHelpers::SetTextIfChanged(M_RefundText.Get(), FText::FromString(RefundRichText));
 	SetRefundVisible(not RefundRichText.IsEmpty());
-	SellCursorTooltipHelpers::SetTextIfChanged(M_DetailText.Get(), SellModeUIStyle::MakeQuoteDetail(Quote));
-	M_DetailText->SetVisibility(ESlateVisibility::HitTestInvisible);
 	if (Quote.GetNeedsConfirm())
 	{
+		// The confirm spells out the price share and what goes with it; the plate stays small over the building.
+		M_DetailText->SetVisibility(ESlateVisibility::Collapsed);
 		SetKeyHints({MakeHint(KeyLeftMouse, ActionSellConfirm), MakeHint(KeyRightMouse, ActionExit)});
 		return;
 	}
-	SetKeyHints({MakeHint(KeyLeftMouse, ActionSell), MakeHint(KeyRightMouse, ActionExit),
-		MakeChordHint(KeyShift, KeyLeftMouse, ActionSellMore)});
+	SellCursorTooltipHelpers::SetTextIfChanged(M_DetailText.Get(), SellModeUIStyle::MakeQuoteDetail(Quote));
+	M_DetailText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	SetKeyHints({MakeHint(KeyLeftMouse, ActionSell), MakeHint(KeyRightMouse, ActionExit)});
 }
 
 void UW_SellCursorTooltip::HideTooltip()
@@ -223,7 +249,7 @@ void UW_SellCursorTooltip::BuildWidgetTree()
 	BuildRefund(*Content);
 	M_WarningsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("SellWarnings"));
 	Content->AddChildToVerticalBox(M_WarningsBox);
-	AddGroove(*Content);
+	M_HintsGroove = AddGroove(*Content);
 	M_HintsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("SellKeyHints"));
 	Content->AddChildToVerticalBox(M_HintsBox);
 }
@@ -235,6 +261,7 @@ UVerticalBox* UW_SellCursorTooltip::BuildPlate()
 	Root->SetMinDesiredWidth(PanelMinWidth);
 	Root->SetMaxDesiredWidth(PanelMaxWidth);
 	WidgetTree->RootWidget = Root;
+	M_RootSize = Root;
 
 	UBorder* const Plate = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SellTooltipPlate"));
 	Plate->SetBrush(SellModeUIStyle::MakePlateBrush(SellModeUIStyle::PanelPlatePath));
