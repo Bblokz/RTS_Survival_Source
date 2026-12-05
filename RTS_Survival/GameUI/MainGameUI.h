@@ -47,6 +47,8 @@ class UActionUIManager;
 class UW_PlayerResource;
 class UTrainerComponent;
 class UW_TrainingBuildingColumn;
+class UW_FactoryQuickAccessPanel;
+class UW_GlassIconButton;
 class UW_TrainingMenu;
 class RTS_SURVIVAL_API UW_TrainingItem;
 struct RTS_SURVIVAL_API FBuildingExpansionItem;
@@ -355,6 +357,13 @@ public:
 	 */
 	bool GetIsPathOverWorldHoverBlockingPanel(const FWeakWidgetPath& WidgetsUnderCursor) const;
 
+	/**
+	 * The HUD covers the whole screen, so it is never hit-testable itself: Visible becomes SelfHitTestInvisible.
+	 * A Visible root hides the health bars under it from Slate's hit testing, so clicking a bar never found its unit.
+	 * The HUD's panels and buttons keep their own visibility and still take clicks.
+	 */
+	virtual void SetVisibility(ESlateVisibility InVisibility) override;
+
 protected:
 	virtual void NativeOnInitialized() override;
 
@@ -606,6 +615,22 @@ private:
 	TObjectPtr<UWidgetAnimation> M_TrainingUIAttachAnimation;
 
 	bool bM_WasTrainingUIHiddenDueToHoverInfoWidget = false;
+
+	// Quick access to the player's expanded training buildings; takes the training UI's place under the minimap
+	// while no trainer is selected. Placed by Source/Tools/FactoryQuickAccess/place_factory_quick_access.py.
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional, AllowPrivateAccess = "true"))
+	TObjectPtr<UW_FactoryQuickAccessPanel> M_FactoryQuickAccessPanel;
+
+	// True while an action, weapon or unit info description covers the strip under the minimap.
+	bool bM_IsHoverInfoWidgetShown = false;
+
+	/**
+	 * @brief The quick access panel is wanted while the training UI and the hover descriptions leave its spot free.
+	 * @param bIsTrainingUIShown Whether the training UI is (being made) visible.
+	 * @param bAnimate False to show or hide the panel at once.
+	 */
+	void UpdateFactoryQuickAccessPanel(const bool bIsTrainingUIShown, const bool bAnimate) const;
+
 	UPROPERTY()
 	UBorder* M_TrainingUIBorder = nullptr;
 	bool GetIsValidTrainingUIBorder() const;
@@ -661,4 +686,18 @@ private:
 	// Created on first open and added to the viewport; collapsed while closed.
 	UPROPERTY()
 	TObjectPtr<UW_FullMapView> M_FullMapView;
+
+	// The sell button in the minimap's top-left corner, mirroring the full map button (Docs/UI/SellMode.md).
+	UPROPERTY()
+	TObjectPtr<UW_GlassIconButton> M_SellButton;
+
+	/**
+	 * @brief Creates the sell button on the main canvas, mirrored from the full map button across the minimap, and
+	 * lights it while the controller's sell mode is on.
+	 */
+	void InitMainGameUI_InitSellButton();
+	/** @return The edge length the button got (the full map button's). */
+	float PlaceSellButtonOnCanvas() const;
+	void OnSellButtonClicked();
+	void OnSellModeChanged(const bool bIsSellModeActive);
 };

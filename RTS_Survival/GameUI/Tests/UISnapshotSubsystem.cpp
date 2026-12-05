@@ -78,6 +78,8 @@ namespace UISnapshotConstants
 	const TCHAR* const HoverPortraitSwitch = TEXT("UISnapshotHoverPortrait");
 	const FName UnitInfoBorderName(TEXT("UnitInfoBorder"));
 	const TCHAR* const HoverActionSwitch = TEXT("UISnapshotHoverAction");
+	// The units step selects only soldiers, so no trainer becomes primary and the factory quick access panel shows.
+	const TCHAR* const SquadsOnlySwitch = TEXT("UISnapshotSquadsOnly");
 	const FName ActionButtonName(TEXT("M_ActionItemButton"));
 	const TCHAR* const HoverTrainingSwitch = TEXT("UISnapshotHoverTraining");
 	const FName TrainingButtonName(TEXT("M_TrainingItemButton"));
@@ -824,6 +826,10 @@ void UUISnapshotSubsystem::SelectPlayerUnits() const
 	TArray<ASquadUnit*> SquadUnits;
 	TArray<ASelectablePawnMaster*> Pawns;
 	GatherPlayerUnits(SquadUnits, Pawns);
+	if (FParse::Param(FCommandLine::Get(), UISnapshotConstants::SquadsOnlySwitch))
+	{
+		Pawns.Reset();
+	}
 	M_PlayerController->SelectUnitsFromMarquee(SquadUnits, {}, Pawns);
 	UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT selected %d pawns and %d soldiers"), Pawns.Num(), SquadUnits.Num());
 }

@@ -17,6 +17,7 @@ void FRTSOutlineHelpers::SetRTSOutLineOnComponent(UPrimitiveComponent* ValidComp
 		StencilValue = 3;
 		break;
 	case ERTSOutLineTypes::VehicleParts:
+	case ERTSOutLineTypes::SellTarget:
 		StencilValue = 5;
 		break;
 	}

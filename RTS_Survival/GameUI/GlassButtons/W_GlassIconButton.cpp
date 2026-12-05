@@ -25,6 +25,22 @@ void UW_GlassIconButton::SetupGlassButton(UTexture2D* NormalTexture, UTexture2D*
 	ApplyStyle();
 }
 
+void UW_GlassIconButton::SetLatchedTexture(UTexture2D* LatchedTexture)
+{
+	M_LatchedTexture = LatchedTexture;
+	ApplyStyle();
+}
+
+void UW_GlassIconButton::SetLatched(const bool bLatched)
+{
+	if (bM_IsLatched == bLatched)
+	{
+		return;
+	}
+	bM_IsLatched = bLatched;
+	ApplyStyle();
+}
+
 void UW_GlassIconButton::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
@@ -55,8 +71,17 @@ void UW_GlassIconButton::ApplyStyle() const
 		return;
 	}
 	FButtonStyle Style;
-	Style.SetNormal(MakeGlassBrush(M_NormalTexture));
-	Style.SetHovered(MakeGlassBrush(M_HoveredTexture ? M_HoveredTexture : M_NormalTexture));
+	if (bM_IsLatched && M_LatchedTexture)
+	{
+		// Lit while its mode is on; pressing it again (to turn the mode off) still shows the pressed art.
+		Style.SetNormal(MakeGlassBrush(M_LatchedTexture));
+		Style.SetHovered(MakeGlassBrush(M_LatchedTexture));
+	}
+	else
+	{
+		Style.SetNormal(MakeGlassBrush(M_NormalTexture));
+		Style.SetHovered(MakeGlassBrush(M_HoveredTexture ? M_HoveredTexture : M_NormalTexture));
+	}
 	Style.SetPressed(MakeGlassBrush(M_PressedTexture ? M_PressedTexture : M_NormalTexture));
 	Style.SetDisabled(MakeGlassBrush(M_NormalTexture));
 	Style.SetNormalPadding(FMargin(0.0f));

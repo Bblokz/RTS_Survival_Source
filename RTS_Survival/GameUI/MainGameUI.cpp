@@ -6,6 +6,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Engine/Texture2D.h"
 #include "Components/HorizontalBox.h"
 #include "Layout/WidgetPath.h"
 #include "Resources/PlayerEnergyBar/EnergyBarInfo/W_EnergyBarInfo.h"
@@ -49,6 +50,7 @@
 #include "TrainingUI/TrainingDescription/W_TrainingDescription.h"
 #include "Animation/WidgetAnimation.h"
 #include "TrainingUI/TrainingMenuWidget/W_TrainingBuildingColumn.h"
+#include "FactoryQuickAccess/W_FactoryQuickAccessPanel.h"
 #include "TrainingUI/TrainingMenuWidget/W_TrainingMenu.h"
 #include "RTS_Survival/GameUI/Archive/W_ArchiveNotificationHolder/W_ArchiveNotificationHolder.h"
 #include "RTS_Survival/GameUI/InfoTakeover/InfoTakeoverSettings.h"
@@ -57,6 +59,8 @@
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/Missions/MissionWidgets/MissionWidgetManager/W_MissionWidgetManager.h"
 #include "RTS_Survival/GameUI/MiniMap/FullMapView/W_FullMapView.h"
+#include "RTS_Survival/GameUI/GlassButtons/W_GlassIconButton.h"
+#include "RTS_Survival/Player/SellMode/SellModeComponent.h"
 
 
 void UMainGameUI::OpenTechTree()
@@ -96,7 +100,12 @@ void UMainGameUI::SetMainMenuVisiblity(const bool bVisible)
 	}
 
 	const bool bShouldShow = bVisible && (not bWasHiddenByAllGameUI);
-	const ESlateVisibility NewVisibility = bShouldShow ? ESlateVisibility::Visible : ESlateVisibility::Hidden;
+	// Shown, these full-screen containers must not be hit-testable themselves: a Visible root covers the whole screen
+	// and hides the health bars under it from Slate's hit testing, so clicking a bar never found its unit. Their
+	// panels and buttons keep their own visibility and still take clicks.
+	const ESlateVisibility NewVisibility = bShouldShow
+		                                       ? ESlateVisibility::SelfHitTestInvisible
+		                                       : ESlateVisibility::Hidden;
 
 	MainUICanvas->SetVisibility(NewVisibility);
 	SetVisibility(NewVisibility);
@@ -590,6 +599,8 @@ void UMainGameUI::SetTrainingUIVisibility(const bool bVisible, const bool bPlayA
 	{
 		return;
 	}
+	// The training UI opens in the panel's spot, so the panel leaves at once; it slides in when the training UI closes.
+	UpdateFactoryQuickAccessPanel(bVisible, bPlayAttachAnimation && not bVisible);
 	if (M_TrainingBuildingColumn)
 	{
 		M_TrainingBuildingColumn->SetVisibility(bVisible
@@ -619,6 +630,8 @@ void UMainGameUI::SetTrainingUIVisibility(const bool bVisible, const bool bPlayA
 
 void UMainGameUI::OnHoverInfoWidget_HandleTrainingUI(const bool bIsHovering)
 {
+	// The descriptions cover the strip under the minimap, which the quick access panel shares with the training UI.
+	bM_IsHoverInfoWidgetShown = bIsHovering;
 	if (bIsHovering)
 	{
 		if (GetIsTrainingUIVisible())
@@ -626,6 +639,8 @@ void UMainGameUI::OnHoverInfoWidget_HandleTrainingUI(const bool bIsHovering)
 			SetTrainingUIVisibility(false);
 			bM_WasTrainingUIHiddenDueToHoverInfoWidget = true;
 		}
+		constexpr bool bAnimateHide = false;
+		UpdateFactoryQuickAccessPanel(GetIsTrainingUIVisible(), bAnimateHide);
 		return;
 	}
 	if (bM_WasTrainingUIHiddenDueToHoverInfoWidget)
@@ -633,7 +648,24 @@ void UMainGameUI::OnHoverInfoWidget_HandleTrainingUI(const bool bIsHovering)
 		constexpr bool bPlayAttachAnimation = false;
 		SetTrainingUIVisibility(true, bPlayAttachAnimation);
 		bM_WasTrainingUIHiddenDueToHoverInfoWidget = false;
+		return;
 	}
+	// Back at once, like the training UI after a hover.
+	constexpr bool bAnimateShow = false;
+	UpdateFactoryQuickAccessPanel(GetIsTrainingUIVisible(), bAnimateShow);
+}
+
+void UMainGameUI::UpdateFactoryQuickAccessPanel(const bool bIsTrainingUIShown, const bool bAnimate) const
+{
+	if (not IsValid(M_FactoryQuickAccessPanel))
+	{
+		// Optional: a HUD without the panel simply has no quick access.
+		return;
+	}
+	const bool bHasSelectionForPanel = IsValid(PrimarySelectedActor)
+		|| M_FactoryQuickAccessPanel->GetShowsWhileNothingSelected();
+	const bool bIsWanted = not bIsTrainingUIShown && not bM_IsHoverInfoWidgetShown && bHasSelectionForPanel;
+	M_FactoryQuickAccessPanel->SetIsWanted(bIsWanted, bAnimate);
 }
 
 bool UMainGameUI::GetIsTrainingUIVisible() const
@@ -1352,6 +1384,19 @@ void UMainGameUI::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	OnArchiveLoadedCallbacks.SetMainMenu(this);
+	// The Blueprint default does not go through SetVisibility; apply the same rule to it.
+	SetVisibility(GetVisibility());
+	if (IsValid(MainUICanvas) && MainUICanvas->GetVisibility() == ESlateVisibility::Visible)
+	{
+		MainUICanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	}
+}
+
+void UMainGameUI::SetVisibility(const ESlateVisibility InVisibility)
+{
+	Super::SetVisibility(InVisibility == ESlateVisibility::Visible
+		                     ? ESlateVisibility::SelfHitTestInvisible
+		                     : InVisibility);
 }
 
 
@@ -1769,6 +1814,10 @@ void UMainGameUI::InitMainGameUI(
 		RTSFunctionLibrary::ReportError(
 			"NULL: MainGameUI failed to create TrainingMenuManager! \n At function: InitMainGameUI");
 	}
+	if (IsValid(M_FactoryQuickAccessPanel) && IsValid(M_TrainingMenuManager))
+	{
+		M_FactoryQuickAccessPanel->InitFactoryQuickAccessPanel(M_TrainingMenuManager);
+	}
 	InitMainGameUI_InitActionAndWeaponUI(
 		ActionUIContainerWidgets,
 		WeaponUIWidgets, ActionUIWidgets, BehaviourUIWidgets, NewPlayerController, AmmoDescriptionWidget);
@@ -1797,9 +1846,117 @@ void UMainGameUI::InitMainGameUI(
 	SetupResources(NewPlayerResourceWidgets, NewPlayerController, NewPlayerEnergyBar, NewPlayerEnergyBarInfo);
 	InitMainGameUI_InitWorldHoverBlockingPanels(ActionUIContainerWidgets, NewTrainingUIBorder, NewBottomCenterUI,
 	                                            NewPlayerResourceWidgets, NewPlayerEnergyBar, NewPlayerEnergyBarInfo);
+	InitMainGameUI_InitSellButton();
 	PropagateControlGroupsToPlayer(NewControlGroups);
 	// Start async loading archive.
 	LoadArchiveMenu();
+}
+
+namespace MainGameUISellButton
+{
+	const TCHAR* const TextureFolder = TEXT("/Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/");
+	// glass_buttons.py 'Sell': normal, hovered, pressed and the lit art shown while the sell mode is on.
+	const TCHAR* const NormalTexture = TEXT("T_GlassButton_Sell_n");
+	const TCHAR* const HoveredTexture = TEXT("T_GlassButton_Sell_h");
+	const TCHAR* const PressedTexture = TEXT("T_GlassButton_Sell_p");
+	const TCHAR* const LatchedTexture = TEXT("T_GlassButton_Sell_a");
+	// The full map button the sell button mirrors (same size, same inset from the minimap's edge).
+	const FName FullMapButtonName(TEXT("M_OpenFullMapButton"));
+	constexpr float FallbackButtonSize = 38.f;
+	constexpr float FallbackInset = 6.f;
+
+	UTexture2D* LoadSellTexture(const TCHAR* const TextureName)
+	{
+		const FString Path = FString(TextureFolder) + TextureName + TEXT(".") + TextureName;
+		UTexture2D* const Texture = LoadObject<UTexture2D>(nullptr, *Path);
+		if (not IsValid(Texture))
+		{
+			RTSFunctionLibrary::ReportError("The sell button could not load its art " + Path +
+				"\n See MainGameUISellButton::LoadSellTexture");
+		}
+		return Texture;
+	}
+}
+
+void UMainGameUI::InitMainGameUI_InitSellButton()
+{
+	using namespace MainGameUISellButton;
+	if (not IsValid(MainUICanvas) || not IsValid(WidgetTree) || IsValid(M_SellButton))
+	{
+		return;
+	}
+	M_SellButton = WidgetTree->ConstructWidget<UW_GlassIconButton>(UW_GlassIconButton::StaticClass(),
+	                                                                TEXT("M_SellButton"));
+	MainUICanvas->AddChildToCanvas(M_SellButton);
+	const float ButtonSize = PlaceSellButtonOnCanvas();
+	M_SellButton->SetupGlassButton(LoadSellTexture(NormalTexture), LoadSellTexture(HoveredTexture),
+	                               LoadSellTexture(PressedTexture), ButtonSize,
+	                               NSLOCTEXT("MainGameUI", "SellButtonTooltip",
+	                                         "Sell structures: defenses at once, base buildings after a confirm. "
+	                                         "Pays back 75% of the price."));
+	M_SellButton->SetLatchedTexture(LoadSellTexture(LatchedTexture));
+	M_SellButton->OnGlassButtonClicked.AddUObject(this, &UMainGameUI::OnSellButtonClicked);
+	AddWorldHoverBlockingPanel(M_SellButton);
+	if (IsValid(M_PlayerController) && IsValid(M_PlayerController->GetSellModeComponent()))
+	{
+		M_PlayerController->GetSellModeComponent()->OnSellModeChanged.AddUObject(
+			this, &UMainGameUI::OnSellModeChanged);
+	}
+}
+
+float UMainGameUI::PlaceSellButtonOnCanvas() const
+{
+	using namespace MainGameUISellButton;
+	UCanvasPanelSlot* const SellSlot = Cast<UCanvasPanelSlot>(M_SellButton->Slot);
+	const UCanvasPanelSlot* const MiniMapSlot = IsValid(M_MiniMap) ? Cast<UCanvasPanelSlot>(M_MiniMap->Slot) : nullptr;
+	if (not SellSlot || not MiniMapSlot)
+	{
+		RTSFunctionLibrary::ReportError("The sell button needs the minimap on the main canvas."
+			"\n See UMainGameUI::PlaceSellButtonOnCanvas");
+		return FallbackButtonSize;
+	}
+	const UWidget* const FullMapButton = WidgetTree->FindWidget(FullMapButtonName);
+	const UCanvasPanelSlot* const FullMapSlot = IsValid(FullMapButton)
+		                                            ? Cast<UCanvasPanelSlot>(FullMapButton->Slot)
+		                                            : nullptr;
+	const FVector2D MiniMapTopLeft = MiniMapSlot->GetPosition();
+	const FVector2D MiniMapSize = MiniMapSlot->GetSize();
+	FVector2D ButtonSize(FallbackButtonSize, FallbackButtonSize);
+	FVector2D ButtonTopLeft = MiniMapTopLeft + FVector2D(FallbackInset, FallbackInset);
+	const bool bCanMirror = FullMapSlot && FullMapSlot->GetAnchors() == MiniMapSlot->GetAnchors()
+		&& FullMapSlot->GetAlignment() == MiniMapSlot->GetAlignment();
+	if (bCanMirror)
+	{
+		// Same distance from the minimap's left edge as the full map button keeps from its right edge.
+		ButtonSize = FullMapSlot->GetSize();
+		const float RightInset = MiniMapTopLeft.X + MiniMapSize.X - (FullMapSlot->GetPosition().X + ButtonSize.X);
+		ButtonTopLeft = FVector2D(MiniMapTopLeft.X + RightInset, FullMapSlot->GetPosition().Y);
+	}
+	SellSlot->SetAnchors(MiniMapSlot->GetAnchors());
+	SellSlot->SetAlignment(MiniMapSlot->GetAlignment());
+	SellSlot->SetAutoSize(false);
+	SellSlot->SetSize(ButtonSize);
+	SellSlot->SetPosition(ButtonTopLeft);
+	// Above the minimap, like the full map button.
+	SellSlot->SetZOrder(FMath::Max(MiniMapSlot->GetZOrder(), FullMapSlot ? FullMapSlot->GetZOrder() : 0) + 1);
+	return ButtonSize.X;
+}
+
+void UMainGameUI::OnSellButtonClicked()
+{
+	if (not IsValid(M_PlayerController))
+	{
+		return;
+	}
+	M_PlayerController->ToggleSellMode();
+}
+
+void UMainGameUI::OnSellModeChanged(const bool bIsSellModeActive)
+{
+	if (IsValid(M_SellButton))
+	{
+		M_SellButton->SetLatched(bIsSellModeActive);
+	}
 }
 
 namespace MainGameUIWorldHover
@@ -1826,6 +1983,7 @@ void UMainGameUI::InitMainGameUI_InitWorldHoverBlockingPanels(
 	AddWorldHoverBlockingPanel(ActionUIContainerWidgets.M_ActionUIHorizontalBox);
 	AddWorldHoverBlockingPanel(TrainingUIBorder);
 	AddWorldHoverBlockingPanel(M_TrainingBuildingColumn);
+	AddWorldHoverBlockingPanel(M_FactoryQuickAccessPanel);
 	AddWorldHoverBlockingPanel(M_MiniMap);
 	AddWorldHoverBlockingPanel(EnergyBar);
 	AddWorldHoverBlockingPanel(EnergyBarInfo);

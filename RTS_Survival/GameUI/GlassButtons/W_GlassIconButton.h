@@ -36,6 +36,13 @@ public:
 	void SetupGlassButton(UTexture2D* NormalTexture, UTexture2D* HoveredTexture, UTexture2D* PressedTexture,
 	                      const float ButtonSize, const FText& Tooltip);
 
+	/**
+	 * @brief A toggle button (the sell button) shows this art while its mode is on, in place of the normal and hovered
+	 * art, so the player sees the mode is still on.
+	 */
+	void SetLatchedTexture(UTexture2D* LatchedTexture);
+	void SetLatched(const bool bLatched);
+
 	FOnGlassIconButtonClicked OnGlassButtonClicked;
 
 protected:
@@ -63,6 +70,11 @@ protected:
 private:
 	UPROPERTY()
 	TObjectPtr<UButton> M_Button;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> M_LatchedTexture;
+
+	bool bM_IsLatched = false;
 
 	void BuildWidgetTree();
 	void ApplyStyle() const;

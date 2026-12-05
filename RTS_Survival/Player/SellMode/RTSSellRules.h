@@ -1,0 +1,47 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RTSSellTypes.h"
+
+/**
+ * @brief What the player may sell and for how much (Docs/UI/SellMode.md). The sell mode asks MakeQuote for the
+ * hovered actor every frame and ExecuteSale on the click (or the confirm), so the cursor preview, the outline and
+ * the refund always agree.
+ */
+namespace RTSSellRules
+{
+	// The share of a structure's price that selling it pays back.
+	inline constexpr float RefundFraction = 0.75f;
+
+	/**
+	 * @brief Turrets, guns and building attachments are actors of their own; a click on them sells the structure
+	 * they belong to. Units (pawns, characters) are never part of a structure.
+	 * @param HitActor The actor under the cursor.
+	 * @return The expansion or base building HitActor belongs to, or null.
+	 */
+	AActor* ResolveSellTarget(AActor* HitActor);
+
+	/**
+	 * @brief Prices a sale of the target as it stands now, including what storage it takes along and what of the
+	 * refund will not fit.
+	 * @param Target A resolved sell target (see ResolveSellTarget); anything else gives a NotSellable quote.
+	 * @return The quote; GetIsSellable tells whether a click may sell it.
+	 */
+	FRTSSellQuote MakeQuote(AActor* Target);
+
+	/**
+	 * @brief Prices the target again and, when it is still sellable, removes it and pays the refund.
+	 * @param Target The structure to sell.
+	 * @param OutQuote The quote the sale was paid by (refund, training refund and what storage could not take).
+	 * @return Whether the target was sold.
+	 */
+	bool ExecuteSale(AActor* Target, FRTSSellQuote& OutQuote);
+
+	/** @return What the player gets per resource: refund and training refund, less what does not fit. */
+	TMap<ERTSResourceType, int32> GetGrantedResources(const FRTSSellQuote& Quote);
+
+	/** @return One short line on why the structure cannot be sold; empty for None and NotSellable. */
+	FText GetRefusalText(const ERTSSellRefusal Refusal);
+}
