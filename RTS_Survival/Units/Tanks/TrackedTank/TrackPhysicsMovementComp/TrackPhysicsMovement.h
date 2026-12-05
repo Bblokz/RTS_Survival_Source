@@ -188,6 +188,8 @@ public:
 	 */
 	void SetIsAnchored(bool bIsAnchored);
 
+	bool GetHasConfiguredChassis() const;
+
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;

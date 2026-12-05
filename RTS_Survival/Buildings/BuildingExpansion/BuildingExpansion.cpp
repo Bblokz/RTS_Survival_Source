@@ -2,6 +2,7 @@
 
 
 #include "BuildingExpansion.h"
+#include "BuildingExpansionNavFootprint.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 
 #include "BuildingExpansionEnums.h"
@@ -155,6 +156,7 @@ void ABuildingExpansion::StartExpansionConstructionAtLocation(
 
 	// Set the construction mesh on the building expansion.
 	BuildingMeshComponent->SetStaticMesh(M_ConstructionMesh);
+	FBuildingExpansionNavFootprint::EnableOnPlacement(*this);
 
 	if (GetUsesDeployAnimation())
 	{
@@ -185,6 +187,7 @@ void ABuildingExpansion::StartFieldDefenseConstruction(const FVector& Location, 
 	SetActorEnableCollision(true);
 
 	BuildingMeshComponent->SetStaticMesh(M_ConstructionMesh);
+	FBuildingExpansionNavFootprint::EnableOnPlacement(*this);
 	// The queue item drives the progress: the materials are cached here and revealed by each progress sync.
 	CacheOriginalMaterials();
 	ApplyConstructionMaterial();
@@ -1518,6 +1521,11 @@ void ABuildingExpansion::DestroyBuildingAttachments()
 }
 
 
+void ABuildingExpansion::PrepareForStandaloneConstruction()
+{
+	M_StatusBuildingExpansion = EBuildingExpansionStatus::BXS_LookingForPlacement;
+}
+
 bool ABuildingExpansion::GetIsStanding() const
 {
 	switch (M_StatusBuildingExpansion)
@@ -1806,6 +1814,7 @@ void ABuildingExpansion::SetMeshToBuildingMesh()
 	}
 	// Set the new static mesh
 	BuildingMeshComponent->SetStaticMesh(M_BuildingMesh);
+	FBuildingExpansionNavFootprint::RefreshAfterMeshChange(*this);
 
 	// Now ensure the materials of the new building mesh are applied correctly
 	int32 NumMaterials = M_BuildingMesh->GetStaticMaterials().Num();
@@ -1832,6 +1841,7 @@ void ABuildingExpansion::SetMeshToConstructionMesh()
 		return;
 	}
 	BuildingMeshComponent->SetStaticMesh(M_ConstructionMesh);
+	FBuildingExpansionNavFootprint::RefreshAfterMeshChange(*this);
 
 	// Ensure that the construction materials are applied correctly
 	int32 NumMaterials = M_ConstructionMesh->GetStaticMaterials().Num();

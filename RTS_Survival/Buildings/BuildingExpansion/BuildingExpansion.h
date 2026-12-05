@@ -110,7 +110,12 @@ public:
 	 */
 	bool GetIsStanding() const;
 
+	/** @brief Keeps components inactive through BeginPlay until staged construction starts. */
+	void PrepareForStandaloneConstruction();
+
 	inline TScriptInterface<IBuildingExpansionOwner> GetBuildingExpansionOwner() const { return M_Owner; }
+
+	UStaticMeshComponent* GetBuildingMeshComponent() const { return BuildingMeshComponent; }
 
 	/**
 	 * Unhides the building expansion and sets the location.
@@ -150,6 +155,18 @@ public:
 	void FinishFieldDefenseConstruction();
 
 	inline bool GetIsFieldDefense() const { return bM_IsFieldDefense; }
+
+	/** @brief What the player paid for this field defense (its queue item's total); a sale refunds a share of it. */
+	void SetPaidFieldDefenseCost(const TMap<ERTSResourceType, int32>& PaidCost) { M_PaidFieldDefenseCost = PaidCost; }
+
+	/** @return What the player paid for this field defense; empty when it was not built from a queue item. */
+	const TMap<ERTSResourceType, int32>& GetPaidFieldDefenseCost() const { return M_PaidFieldDefenseCost; }
+
+	/** @return The storage this expansion adds to a drop off; it leaves with the expansion. */
+	const TMap<ERTSResourceType, int32>& GetExtraResourceStorage() const { return M_ExtraResourceStorage; }
+
+	/** @return The drop off that holds this expansion's extra storage, or null when none was applied. */
+	UResourceDropOff* GetExtraStorageDropOff() const { return M_ExtraStorageDropOff.Get(); }
 
 #if RTS_WITH_MAP_TESTS
 	/** @return Map tests: how much construction time the progress bar shows as done; negative without a bar. */
@@ -613,6 +630,11 @@ private:
 	// Set when a trainer's field defense queue item builds this bxp; such a bxp has no expansion owner and its
 	// construction progress comes from the queue item instead of the material reapply timer.
 	bool bM_IsFieldDefense = false;
+
+	// The queue item's total when this field defense was built; the sell price is based on what was really paid
+	// (a Requisition Office discount may have ended since).
+	UPROPERTY()
+	TMap<ERTSResourceType, int32> M_PaidFieldDefenseCost;
 
 	/**
 	 * @brief Puts the cached original materials back on the first slots, the field defense version of the

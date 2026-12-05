@@ -168,7 +168,7 @@ bool AAITankMaster::IssueTurretRangeMovementRequest(
 	return MoveResult.Code == EPathFollowingRequestResult::AlreadyAtGoal;
 }
 
-bool AAITankMaster::TryRepathActiveMovementRequest(const FVector& GoalLocation)
+bool AAITankMaster::TryRepathActiveMovementRequest(const FVector& GoalLocation, const bool bAcceptFartherPathEnd)
 {
 	if (M_QueuedMovementRequest.State != EQueuedTankMovementRequestState::Active || not GetIsValidVehiclePathComp())
 	{
@@ -197,7 +197,7 @@ bool AAITankMaster::TryRepathActiveMovementRequest(const FVector& GoalLocation)
 	constexpr float EndPointTolerance = 100.0f;
 	const float NewEndDistance = FVector::Dist2D(NewPathResult.Path->GetEndLocation(), GoalLocation);
 	const float CurrentEndDistance = FVector::Dist2D(CurrentPath->GetEndLocation(), GoalLocation);
-	if (NewEndDistance > CurrentEndDistance + EndPointTolerance)
+	if (not bAcceptFartherPathEnd && NewEndDistance > CurrentEndDistance + EndPointTolerance)
 	{
 		return false;
 	}

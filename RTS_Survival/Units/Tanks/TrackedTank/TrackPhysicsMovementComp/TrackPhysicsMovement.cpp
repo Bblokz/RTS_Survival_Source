@@ -581,6 +581,11 @@ bool UTrackPhysicsMovement::TryGetDeadzoneAngularVelocityStrategyB(
 	return true;
 }
 
+bool UTrackPhysicsMovement::GetHasConfiguredChassis() const
+{
+	return IsValid(M_TankMesh);
+}
+
 bool UTrackPhysicsMovement::GetIsValidTankMesh() const
 {
 	if (IsValid(M_TankMesh))

@@ -69,6 +69,14 @@ struct FVehicleAvoidanceState
 	bool bWantsRepath = false;
 	bool bIsRepathing = false;
 
+	// A vehicle pushed off its path steers straight at the next path point, which can cut through a building.
+	// The line it drives is checked against its own navmesh now and then; a blocked one gets a new path.
+	float SecondsUntilNavLineCheck = 0.f;
+	float SecondsUntilNavLineRepathAllowed = 0.f;
+	// Shoved or drifted off its own navmesh, the hull is near a building; it is steered back to the nearest navmesh.
+	bool bIsOffOwnNavMesh = false;
+	FVector NearestOwnNavMeshLocation = FVector::ZeroVector;
+
 	// Leaning on a hull without moving; after a moment the vehicle backs off to find another way past.
 	float WedgedSeconds = 0.f;
 	float BackOffSecondsLeft = 0.f;
@@ -101,6 +109,8 @@ struct FVehicleAvoidanceState
 	int32 DisplacementsAsked = 0;
 	float LastBlockerGap = 0.f;
 	float LastPush = 0.f;
+	// How often the line to the next path point crossed ground the vehicle may not drive on.
+	int32 NavLineRepaths = 0;
 #endif
 
 	void ResetForNewPath()

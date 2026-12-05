@@ -159,6 +159,10 @@ public:
 	virtual void OnBuildingExpansionDestroyed(ABuildingExpansion* BuildingExpansion,
 	                                  const bool bDestroyedPackedExpansion);
 
+	/** Called by an expansion's resource converter whenever its conversion state or availability changed, so the
+	 * owner can mirror the conversion buttons on its own command card. */
+	virtual void OnExpansionResourceConversionChanged() {}
+
 	/** @return The list of all sockets that are available for Bxps but do not have Bxps on them yet.*/
 	virtual TArray<UStaticMeshSocket*> GetFreeSocketList(const int32 ExpansionSlotToIgnore) const = 0;
 

@@ -125,9 +125,11 @@ public:
 	 * @brief Plans the move that is under way again, for a vehicle held up by vehicles that parked on its path.
 	 * The command that owns the move keeps owning it; nothing changes when no path at least as good is found.
 	 * @param GoalLocation Where the move that is under way goes.
+	 * @param bAcceptFartherPathEnd Take the new path even when it ends farther from the goal: a building that deployed
+	 * on the goal makes every path partial, and the old one would drive into it.
 	 * @return True when the vehicle now follows a new path.
 	 */
-	bool TryRepathActiveMovementRequest(const FVector& GoalLocation);
+	bool TryRepathActiveMovementRequest(const FVector& GoalLocation, bool bAcceptFartherPathEnd = false);
 
 	/** Clears all completion ownership without aborting the physical path, allowing seamless request replacement. */
 	void ClearMovementRequestOwnership();

@@ -2,6 +2,7 @@
 
 #include "RTSVehicleAvoidanceSubsystem.h"
 
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -20,6 +21,21 @@ namespace RTSVehicleAvoidanceSubsystemPrivate
 	constexpr int32 FreeLocationSpotsOnFirstRing = 8;
 	constexpr int32 FreeLocationMostSpotsOnRing = 48;
 	const FVector FreeLocationNavExtent(60.f, 60.f, 400.f);
+
+	/**
+	 * @return Whether the pawn has a hull other vehicles can run into. A deployed nomadic building keeps its
+	 * controller but its truck has no collision; the building itself is kept off the vehicle navmesh instead.
+	 */
+	bool GetIsSolidVehicle(const APawn* Pawn)
+	{
+		if (not IsValid(Pawn) || not Pawn->GetActorEnableCollision())
+		{
+			return false;
+		}
+		const ATankMaster* Tank = Cast<ATankMaster>(Pawn);
+		const USkeletalMeshComponent* Chassis = IsValid(Tank) ? Tank->GetTankMesh() : nullptr;
+		return not IsValid(Chassis) || Chassis->GetCollisionEnabled() != ECollisionEnabled::NoCollision;
+	}
 }
 
 void URTSVehicleAvoidanceSubsystem::RegisterVehicle(
@@ -118,8 +134,8 @@ void URTSVehicleAvoidanceSubsystem::FindNeighbours(
 		{
 			continue;
 		}
-		// A vehicle that waits disabled for its spawn has no hull to run into.
-		if (not Pawn->GetActorEnableCollision() || not TryCompleteAgent(Agent))
+		// A vehicle that waits disabled for its spawn has no hull to run into, nor has a deployed nomadic building.
+		if (not RTSVehicleAvoidanceSubsystemPrivate::GetIsSolidVehicle(Pawn) || not TryCompleteAgent(Agent))
 		{
 			continue;
 		}
@@ -152,7 +168,8 @@ bool URTSVehicleAvoidanceSubsystem::FindNearestVehicle(
 	for (FRTSVehicleAvoidanceAgent& Agent : M_Agents)
 	{
 		const APawn* Pawn = Agent.Pawn.Get();
-		if (not IsValid(Pawn) || Pawn == Asker || not Pawn->GetActorEnableCollision() || not TryCompleteAgent(Agent))
+		if (Pawn == Asker || not RTSVehicleAvoidanceSubsystemPrivate::GetIsSolidVehicle(Pawn) ||
+			not TryCompleteAgent(Agent))
 		{
 			continue;
 		}
@@ -200,6 +217,12 @@ bool URTSVehicleAvoidanceSubsystem::FindFreeLocationNear(
 		NavigationSystem->ProjectPointToNavigation(Origin, OriginOnNavmesh, FreeLocationNavExtent)
 			? Origin.Z - OriginOnNavmesh.Location.Z
 			: 0.f;
+	// Spots are tested on the vehicle's own navmesh: on the default (infantry) one buildings are walkable, so a
+	// vehicle trained beside a busy exit could be put inside the building.
+	const ANavigationData* VehicleNavData = IsValid(IgnoredPawn)
+		                                        ? NavigationSystem->GetNavDataForProps(
+			                                        IgnoredPawn->GetNavAgentPropertiesRef(), Origin)
+		                                        : nullptr;
 
 	for (int32 RingIndex = 1; RingIndex <= FreeLocationRingCount; ++RingIndex)
 	{
@@ -211,7 +234,8 @@ bool URTSVehicleAvoidanceSubsystem::FindFreeLocationNear(
 			const FVector Candidate = Origin + FRotator(0.f, AngleDegrees, 0.f).Vector() * RingDistance;
 			FNavLocation CandidateOnNavmesh;
 			if (not GetIsLocationFreeOfVehicles(Candidate, Radius, IgnoredPawn) ||
-				not NavigationSystem->ProjectPointToNavigation(Candidate, CandidateOnNavmesh, FreeLocationNavExtent))
+				not NavigationSystem->ProjectPointToNavigation(Candidate, CandidateOnNavmesh, FreeLocationNavExtent,
+				                                               VehicleNavData))
 			{
 				continue;
 			}
@@ -245,7 +269,7 @@ bool URTSVehicleAvoidanceSubsystem::GetIsLocationFreeOfVehicles(
 	for (const FRTSVehicleAvoidanceAgent& Agent : M_Agents)
 	{
 		const APawn* Pawn = Agent.Pawn.Get();
-		if (not IsValid(Pawn) || Pawn == IgnoredPawn || not Pawn->GetActorEnableCollision())
+		if (Pawn == IgnoredPawn || not RTSVehicleAvoidanceSubsystemPrivate::GetIsSolidVehicle(Pawn))
 		{
 			continue;
 		}

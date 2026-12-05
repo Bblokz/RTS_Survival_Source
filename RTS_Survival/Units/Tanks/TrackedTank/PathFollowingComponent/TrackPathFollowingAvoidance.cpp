@@ -5,6 +5,7 @@
 #include "TrackPathFollowingComponent.h"
 
 #include "AISystem.h"
+#include "NavigationData.h"
 #include "GameFramework/Pawn.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -104,6 +105,32 @@ namespace TrackFollowingAvoidance
 	/** Room needed behind the hull to back off into, and how far behind to look for it. */
 	constexpr float BackOffMinimumRoom = 60.f;
 	constexpr float BackOffLookBehind = 220.f;
+	// A sideways push is checked on the navmesh this far beyond the hull's corners.
+	constexpr float PushNavProbeBeyondCorners = 150.f;
+	/** How often the line to the next path point is checked against the vehicle's navmesh. */
+	constexpr float NavLineCheckSeconds = 0.25f;
+	/** A new path takes a moment to drive onto; the line is not judged again before then. */
+	constexpr float NavLineRepathCooldownSeconds = 1.f;
+	/** Path points lie on the navmesh border; a ray that stops this close to its target only grazed that border. */
+	constexpr float NavLineTargetTolerance = 60.f;
+	/** How far ahead along its heading a vehicle looks for the end of its navmesh. */
+	constexpr float NavSpeedProbeDistance = 700.f;
+	/** Speed allowed per cm of navmesh left ahead: about a second of driving before the edge. */
+	constexpr float NavSpeedPerFreeDistance = 1.2f;
+	/** Slow enough to pivot in a hull length, fast enough that stuck detection does not go off. */
+	constexpr float NavMinimumCrawlSpeed = 100.f;
+	/** A hull pointing this close to where it wants to go follows its path; the path is on the navmesh already. */
+	constexpr float NavSpeedCapMinimumHeadingErrorDegrees = 15.f;
+	/** Backing off at speed carries the hull on; the navmesh behind must hold this many seconds of its speed. */
+	constexpr float BackOffNavRoomSeconds = 0.6f;
+	/** How far behind the navmesh is checked while backing off. */
+	constexpr float BackOffNavLookBehind = 600.f;
+	/** Navmesh a pushed vehicle must have behind it, in the push direction, before it is leaned on. */
+	constexpr float PushedVehicleNavRoom = 200.f;
+	/** Off its navmesh a hull drives back at this speed: slow enough not to sweep into the building beside it. */
+	constexpr float OffNavMeshSpeedCap = 200.f;
+	/** The point steered at to rejoin the navmesh lies this far past the nearest navmesh, along the travel direction. */
+	constexpr float OffNavMeshRejoinLead = 150.f;
 
 	/** Held up this long by a parked vehicle, the path is planned again; parked vehicles are cut out of the navmesh. */
 	constexpr float RepathAfterBlockedSeconds = 2.f;
@@ -783,6 +810,21 @@ void UTrackPathFollowingComponent::TryRequestRepathAroundParkedBlocker(
 	State.bWantsRepath = true;
 }
 
+void UTrackPathFollowingComponent::RepathAfterNavigationChange()
+{
+	AAITankMaster* TankController = Cast<AAITankMaster>(GetOwner());
+	if (not IsValid(TankController) || not GetIsFollowingPath() ||
+		not FAISystem::IsValidLocation(OriginalMoveRequestGoalLocation))
+	{
+		return;
+	}
+	M_VehicleAvoidance.bIsRepathing = true;
+	constexpr bool bAcceptFartherPathEnd = true;
+	TankController->TryRepathActiveMovementRequest(OriginalMoveRequestGoalLocation, bAcceptFartherPathEnd);
+	M_VehicleAvoidance.bIsRepathing = false;
+	M_VehicleAvoidance.LastMoveEnd = EVehicleMoveEnd::None;
+}
+
 void UTrackPathFollowingComponent::RepathAroundParkedVehicles()
 {
 	AAITankMaster* TankController = Cast<AAITankMaster>(GetOwner());
@@ -820,7 +862,196 @@ float UTrackPathFollowingComponent::GetFreeDistanceBehind(const FVehicleAvoidanc
 			Neighbour.Footprint,
 			BackOffLookBehind));
 	}
-	return FreeDistance;
+	// Nor into a building: the navmesh behind must be open too.
+	const FVector PawnLocation = ControlledPawn->GetActorLocation();
+	return FMath::Min(FreeDistance, GetNavigableDistance(PawnLocation, -Frame.DriveDirection, BackOffLookBehind));
+}
+
+float UTrackPathFollowingComponent::KeepPushOnNavMesh(
+	const float Push,
+	const FVehicleAvoidanceFrame& Frame,
+	const FVector& PawnLocation)
+{
+	using namespace TrackFollowingAvoidance;
+	if (FMath::IsNearlyZero(Push) || not IsValid(MyNavData))
+	{
+		return Push;
+	}
+	const float ProbeDistance = M_VehicleAvoidance.Footprint.GetCornerRadius() + PushNavProbeBeyondCorners;
+	const auto GetIsSideOpen = [&](const float SidePush)
+	{
+		const FVector2D Direction = (Frame.TravelDirection + Frame.TravelRight * SidePush).GetSafeNormal();
+		return GetNavigableDistance(PawnLocation, Direction, ProbeDistance) >= ProbeDistance;
+	};
+	if (GetIsSideOpen(Push))
+	{
+		return Push;
+	}
+	if (not GetIsSideOpen(-Push))
+	{
+		// Both sides closed: the path itself keeps clear of buildings.
+		return 0.f;
+	}
+	M_VehicleAvoidance.PassSide = Push > 0.f ? -1.f : 1.f;
+	M_VehicleAvoidance.PassSideHoldSecondsLeft = PassSideHoldSeconds;
+	return -Push;
+}
+
+void UTrackPathFollowingComponent::TryRepathWhenLineToTargetLeavesNavMesh(
+	const FVector& Destination,
+	const float DeltaTime)
+{
+	using namespace TrackFollowingAvoidance;
+	FVehicleAvoidanceState& State = M_VehicleAvoidance;
+	State.SecondsUntilNavLineRepathAllowed -= DeltaTime;
+	State.SecondsUntilNavLineCheck -= DeltaTime;
+	if (State.SecondsUntilNavLineCheck > 0.f || State.bIsRepathing)
+	{
+		return;
+	}
+	State.SecondsUntilNavLineCheck = NavLineCheckSeconds;
+	UpdateOffOwnNavMesh();
+	// Getting unstuck and nav links drive to points off the path on purpose.
+	if (State.SecondsUntilNavLineRepathAllowed > 0.f || not IsValid(MyNavData) || bIsStuck || bWalkingNavLinkStart ||
+		not GetIsFollowingPath())
+	{
+		return;
+	}
+	FVector HitLocation;
+	const FVector RayStart = ProjectOntoOwnNavMesh(ControlledPawn->GetActorLocation());
+	const bool bIsLineBlocked = MyNavData->Raycast(RayStart, Destination, HitLocation,
+	                                               MyNavData->GetDefaultQueryFilter(), GetOwner());
+	if (not bIsLineBlocked ||
+		FVector::DistSquared2D(HitLocation, Destination) <= FMath::Square(NavLineTargetTolerance))
+	{
+		return;
+	}
+	State.SecondsUntilNavLineRepathAllowed = NavLineRepathCooldownSeconds;
+#if RTS_WITH_MAP_TESTS
+	++State.NavLineRepaths;
+#endif
+	RepathAfterNavigationChange();
+}
+
+void UTrackPathFollowingComponent::CapSpeedByNavMeshAhead(
+	const FVector& Destination,
+	const FVehicleAvoidanceFrame& Frame,
+	FVehicleAvoidanceOutput& Output) const
+{
+	using namespace TrackFollowingAvoidance;
+	if (bIsStuck || bWalkingNavLinkStart)
+	{
+		return;
+	}
+	const float MinimumHeadingErrorCosine = FMath::Cos(FMath::DegreesToRadians(NavSpeedCapMinimumHeadingErrorDegrees));
+	if (FVector2D::DotProduct(Frame.DriveDirection, Frame.TravelDirection) >= MinimumHeadingErrorCosine)
+	{
+		return;
+	}
+	const FVector PawnLocation = ControlledPawn->GetActorLocation();
+	const float FreeDistance = GetNavigableDistance(PawnLocation, Frame.DriveDirection, NavSpeedProbeDistance);
+	const float DistanceToDestination = FVector::Dist2D(PawnLocation, Destination);
+	// The edge at or past the target is the corner the path bends round, not something to drive into.
+	if (FreeDistance >= NavSpeedProbeDistance || FreeDistance >= DistanceToDestination - NavLineTargetTolerance)
+	{
+		return;
+	}
+	const float NavSpeedCap = FMath::Max(NavMinimumCrawlSpeed, FreeDistance * NavSpeedPerFreeDistance);
+	if (NavSpeedCap >= Output.SpeedCap)
+	{
+		return;
+	}
+	Output.SpeedCap = NavSpeedCap;
+	Output.bIsLimitingSpeed = true;
+}
+
+float UTrackPathFollowingComponent::GetNavigableDistance(
+	const FVector& PawnLocation,
+	const FVector2D& Direction,
+	const float MaxDistance) const
+{
+	if (not IsValid(MyNavData) || Direction.IsNearlyZero())
+	{
+		return MaxDistance;
+	}
+	const FVector RayStart = ProjectOntoOwnNavMesh(PawnLocation);
+	const FVector RayEnd(FVector2D(RayStart) + Direction.GetSafeNormal() * MaxDistance, RayStart.Z);
+	FVector HitLocation;
+	if (not MyNavData->Raycast(RayStart, RayEnd, HitLocation, MyNavData->GetDefaultQueryFilter(), GetOwner()))
+	{
+		return MaxDistance;
+	}
+	return FVector::Dist2D(RayStart, HitLocation);
+}
+
+void UTrackPathFollowingComponent::UpdateOffOwnNavMesh()
+{
+	// Within this of the navmesh the centre counts as on it; path points lie on its edge.
+	const FVector OnNavMeshExtent(40.f, 40.f, 400.f);
+	FVehicleAvoidanceState& State = M_VehicleAvoidance;
+	State.bIsOffOwnNavMesh = false;
+	if (not IsValid(MyNavData))
+	{
+		return;
+	}
+	const FVector PawnLocation = ControlledPawn->GetActorLocation();
+	FNavLocation OnNavMeshLocation;
+	if (MyNavData->ProjectPoint(PawnLocation, OnNavMeshLocation, OnNavMeshExtent))
+	{
+		return;
+	}
+	const FVector NearestLocation = ProjectOntoOwnNavMesh(PawnLocation);
+	// Nothing near: deep inside a building (spawned or deployed over) the regular path following gets it out.
+	if (NearestLocation.Equals(PawnLocation))
+	{
+		return;
+	}
+	State.bIsOffOwnNavMesh = true;
+	State.NearestOwnNavMeshLocation = NearestLocation;
+}
+
+void UTrackPathFollowingComponent::SteerBackOntoNavMesh(
+	const FVehicleAvoidanceFrame& Frame,
+	FVehicleAvoidanceOutput& Output) const
+{
+	using namespace TrackFollowingAvoidance;
+	const FVehicleAvoidanceState& State = M_VehicleAvoidance;
+	if (not State.bIsOffOwnNavMesh || bIsStuck || bWalkingNavLinkStart || Output.bShouldBackOff)
+	{
+		return;
+	}
+	const FVector2D RejoinPoint = FVector2D(State.NearestOwnNavMeshLocation) +
+		Frame.TravelDirection * OffNavMeshRejoinLead;
+	Output.SteeringDestination = FVector(RejoinPoint, State.NearestOwnNavMeshLocation.Z);
+	if (OffNavMeshSpeedCap < Output.SpeedCap)
+	{
+		Output.SpeedCap = OffNavMeshSpeedCap;
+		Output.bIsLimitingSpeed = true;
+	}
+}
+
+bool UTrackPathFollowingComponent::GetWouldPushBlockerOffNavMesh(const FVehicleAvoidanceFrame& Frame) const
+{
+	using namespace TrackFollowingAvoidance;
+	if (not IsValid(Frame.Blocker))
+	{
+		return false;
+	}
+	const FVector BlockerLocation = Frame.Blocker->GetActorLocation();
+	const FVector2D PushDirection = FVector2D(BlockerLocation - ControlledPawn->GetActorLocation()).GetSafeNormal();
+	return GetNavigableDistance(BlockerLocation, PushDirection, PushedVehicleNavRoom) < PushedVehicleNavRoom;
+}
+
+FVector UTrackPathFollowingComponent::ProjectOntoOwnNavMesh(const FVector& Location) const
+{
+	// Far enough to find the edge from a hull pressed past it; not so far that it lands on the other side of a building.
+	const FVector OwnNavMeshProjectExtent(250.f, 250.f, 500.f);
+	FNavLocation ProjectedLocation;
+	if (not IsValid(MyNavData) || not MyNavData->ProjectPoint(Location, ProjectedLocation, OwnNavMeshProjectExtent))
+	{
+		return Location;
+	}
+	return ProjectedLocation.Location;
 }
 
 void UTrackPathFollowingComponent::UpdateBackOff(
@@ -834,7 +1065,10 @@ void UTrackPathFollowingComponent::UpdateBackOff(
 	if (State.BackOffSecondsLeft > 0.f)
 	{
 		State.BackOffSecondsLeft -= DeltaTime;
-		if (GetFreeDistanceBehind(Frame) < BackOffMinimumRoom)
+		const float NavRoomNeeded = BackOffMinimumRoom + Frame.Speed * BackOffNavRoomSeconds;
+		const float NavRoomBehind = GetNavigableDistance(ControlledPawn->GetActorLocation(), -Frame.DriveDirection,
+		                                                 BackOffNavLookBehind);
+		if (GetFreeDistanceBehind(Frame) < BackOffMinimumRoom || NavRoomBehind < NavRoomNeeded)
 		{
 			State.BackOffSecondsLeft = 0.f;
 			return;
@@ -933,6 +1167,7 @@ FVehicleAvoidanceOutput UTrackPathFollowingComponent::UpdateVehicleAvoidance(
 	}
 	RefreshVehicleAvoidanceNeighbours(DeltaTime);
 	State.PassSideHoldSecondsLeft -= DeltaTime;
+	TryRepathWhenLineToTargetLeavesNavMesh(Destination, DeltaTime);
 
 	FVehicleAvoidanceFrame Frame;
 	if (not State.Footprint.GetIsValid() || not BuildVehicleAvoidanceFrame(Destination, Frame))
@@ -950,6 +1185,8 @@ FVehicleAvoidanceOutput UTrackPathFollowingComponent::UpdateVehicleAvoidance(
 	const bool bIsHeldBack = UpdateTimeHeldBackByVehicles(Frame, DeltaTime);
 
 	Output = BuildVehicleAvoidanceOutput(Destination, Frame, bIsHeldBack);
+	CapSpeedByNavMeshAhead(Destination, Frame, Output);
+	SteerBackOntoNavMesh(Frame, Output);
 	TryRequestRepathAroundParkedBlocker(Frame, DeltaTime);
 	UpdateBackOff(Frame, DeltaTime, Output);
 	if (Output.bShouldBackOff)
@@ -1068,7 +1305,8 @@ FVehicleAvoidanceOutput UTrackPathFollowingComponent::BuildVehicleAvoidanceOutpu
 	{
 		WantedPush = State.PassSide * FlockingMinimumPush;
 	}
-	const float Push = FMath::Clamp(WantedPush, -PushLimit, PushLimit) * GoalWeight;
+	const float Push = KeepPushOnNavMesh(FMath::Clamp(WantedPush, -PushLimit, PushLimit) * GoalWeight, Frame,
+	                                     PawnLocation);
 	const FVector2D SteeringDirection = (Frame.TravelDirection + Frame.TravelRight * Push).GetSafeNormal();
 	const float DestinationDistance2D = FVector::Dist2D(Destination, PawnLocation);
 	Output.SteeringDestination = FVector(
@@ -1085,7 +1323,8 @@ FVehicleAvoidanceOutput UTrackPathFollowingComponent::BuildVehicleAvoidanceOutpu
 	// After long enough without getting anywhere the engine may end the move as blocked again.
 	Output.bShouldSuppressBlockDetection = bIsHeldBack && State.BlockedSeconds < MaximumBlockedSeconds;
 	const bool bIsPushing = bIsFlocking && Frame.Blocker != nullptr && Frame.BlockerGap < PushingContactGap;
-	Output.ThrottleLimit = bIsPushing ? PushingThrottleLimit : 1.f;
+	const bool bWouldShoveIntoBuilding = bIsPushing && GetWouldPushBlockerOffNavMesh(Frame);
+	Output.ThrottleLimit = bIsPushing ? (bWouldShoveIntoBuilding ? 0.f : PushingThrottleLimit) : 1.f;
 	const bool bIsWaitingInPlace = not bIsFlocking && Frame.SpeedCap < WaitingSpeedCap;
 	Output.DriveStrength = bIsWaitingInPlace ? WaitingHoldStrength : 1.f;
 	Output.DriveStrength = bIsPushing ? PushingDriveStrength : Output.DriveStrength;

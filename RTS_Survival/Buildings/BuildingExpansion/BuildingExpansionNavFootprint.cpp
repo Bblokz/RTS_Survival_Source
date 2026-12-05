@@ -1,0 +1,34 @@
+// Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
+#include "BuildingExpansionNavFootprint.h"
+
+#include "BuildingExpansion.h"
+#include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Navigation/VehicleNavFootprint/RTSVehicleNavFootprintComponent.h"
+
+void FBuildingExpansionNavFootprint::EnableOnPlacement(ABuildingExpansion& Expansion)
+{
+	UStaticMeshComponent* BuildingMesh = Expansion.GetBuildingMeshComponent();
+	if (not IsValid(BuildingMesh))
+	{
+		return;
+	}
+	URTSVehicleNavFootprintComponent* Footprint = URTSVehicleNavFootprintComponent::FindOrCreate(Expansion);
+	if (not IsValid(Footprint))
+	{
+		return;
+	}
+	const AActor* OwnerBuilding = Cast<AActor>(Expansion.GetBuildingExpansionOwner().GetObject());
+	Footprint->SetSourceComponents({BuildingMesh});
+	Footprint->SetKeepClearLanes(URTSVehicleNavFootprintComponent::GetKeepClearLanesOf(OwnerBuilding));
+	Footprint->SetFootprintEnabled(true);
+}
+
+void FBuildingExpansionNavFootprint::RefreshAfterMeshChange(ABuildingExpansion& Expansion)
+{
+	URTSVehicleNavFootprintComponent* Footprint = Expansion.FindComponentByClass<URTSVehicleNavFootprintComponent>();
+	if (not IsValid(Footprint))
+	{
+		return;
+	}
+	Footprint->RefreshFootprint();
+}
