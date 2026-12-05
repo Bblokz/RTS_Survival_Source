@@ -702,6 +702,22 @@ def ridge_move_checks(world):
               f'(need {need}, or an enemy within {round(ENGAGE_RANGE)} cm: attack-move stops to fight): {rows}')
 
 
+REPAIR_TAKEOVER = 'WBP_RepairTakeover_C'
+
+
+def close_repair_takeover(world):
+    """Secure the Line drops two Scavenger squads after its tour and opens the Repair manual (paused) once they are
+    down: close it like a player, or the base targets' deaths and the HQ glider would wait behind the pause."""
+    panels = takeovers(world, REPAIR_TAKEOVER)
+    if not panels or S['t'] - S.get('repair_takeover_press_t', -99.0) <= 1.5:
+        return
+    S['repair_takeover_press_t'] = S['t']
+    if 'repair_takeover_seen' not in S:
+        S['repair_takeover_seen'] = S['t']
+        log(f'Repair takeover opened {round(S["t"], 1)} s in')
+    panels[0].call_method('HandleUnderstoodClicked')
+
+
 def tick(delta):
     S['t'] += delta
     S['last_delta'] = delta
@@ -714,6 +730,7 @@ def tick(delta):
             note_voice_lines(world_now)
             note_t26_spawns(world_now)
             handle_panzer_takeovers(world_now)
+            close_repair_takeover(world_now)
             watch_convoy(world_now)
             note_completions(world_now)
             if 'ridge_start' not in S and mission_complete(world_now, 'Mission_Intro_HangarT26s_C') is True:

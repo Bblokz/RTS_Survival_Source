@@ -125,7 +125,25 @@ def step_setup():
     go('wait_pie')
 
 
+# Secure the Line drops two Scavenger squads after its tour and opens the Repair manual (paused) once they are down;
+# close it like a player so the stage keeps running.
+REPAIR_TAKEOVER = 'WBP_RepairTakeover_C'
+REPAIR_CLOSE = {'pressed_at': 0.0}
+
+
+def close_repair_takeover(world):
+    if world is None or time.time() - REPAIR_CLOSE['pressed_at'] < 1.5:
+        return
+    panels = [w for w in unreal.ObjectIterator(unreal.UserWidget)
+              if w.get_class().get_name() == REPAIR_TAKEOVER and w.get_world() == world and w.is_in_viewport()]
+    if panels:
+        REPAIR_CLOSE['pressed_at'] = time.time()
+        log('closing the Repair takeover')
+        panels[0].call_method('HandleUnderstoodClicked')
+
+
 def step(world):
+    close_repair_takeover(world)
     phase = T['phase']
     if phase == 'wait_pie':
         if world is not None and since_mark() > 8.0:

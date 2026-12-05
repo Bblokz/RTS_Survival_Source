@@ -40,6 +40,7 @@ class UWorldCameraController;
 class UPlayerWorldOutliner;
 class AWorldFowManager;
 class AWorldConnectionSplineRenderer;
+class UWorldFreezeChainManager;
 class UW_AsyncWorldGeneration;
 class UWorldPlayerAudioController;
 class USoundBase;
@@ -197,6 +198,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Battery Fire")
 	UWorldBatteryFireDirector* GetWorldBatteryFireDirector() const { return M_WorldBatteryFireDirector; }
 
+	UFUNCTION(BlueprintPure, Category = "World Campaign|Freeze Chain")
+	UWorldFreezeChainManager* GetWorldFreezeChainManager() const { return M_WorldFreezeChainManager; }
+
+	/** @return The actor that draws the roads; nullptr before the map is set up. */
+	AWorldConnectionSplineRenderer* GetConnectionSplineRenderer() const { return M_ConnectionSplineRenderer.Get(); }
+
 	/** @return The fog manager, or nullptr before the map is set up; quiet, since a map may have no fog. */
 	AWorldFowManager* GetWorldFowManager() const { return M_WorldFowManager.Get(); }
 
@@ -344,6 +351,9 @@ private:
 
 	/** Adds what only the campaign knows (tier cap, bought tech, the deck) to an operation's mission context. */
 	void FillCampaignFieldsOnMissionContext(FWorldMissionContext& WorldMissionContext) const;
+
+	/** @return Freeze strikes for an operation at this place; 0 off frozen ground or without a place. */
+	int32 GetFreezeStrikeCountForOperation(const FGuid& SourceAnchorKey) const;
 
 	/**
 	 * @brief Commits the player's operation for this turn: records it as pending and saves, so the result the
@@ -542,6 +552,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UWorldBatteryFireDirector> M_WorldBatteryFireDirector = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "World Campaign|Freeze Chain",
+		meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UWorldFreezeChainManager> M_WorldFreezeChainManager = nullptr;
 	bool GetIsValidWorldBatteryFireDirector() const;
 
 	UPROPERTY()
