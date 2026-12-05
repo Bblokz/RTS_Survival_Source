@@ -12,6 +12,7 @@
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/Player/SellMode/RTSSellTeardownFx.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/UnitData/BuildingExpansionData.h"
@@ -181,6 +182,22 @@ namespace RTSSellRulesPrivate
 		}
 	}
 
+	/**
+	 * @brief A field defense placed in a level or spawned finished (a drop) never goes through owner construction and
+	 * keeps its initial NotUnlocked / UnlockedButNotBuild status while standing, so those count as built here.
+	 */
+	ERTSSellRefusal GetFieldDefenseStatusRefusal(const EBuildingExpansionStatus Status)
+	{
+		switch (Status)
+		{
+		case EBuildingExpansionStatus::BXS_NotUnlocked:
+		case EBuildingExpansionStatus::BXS_UnlockedButNotBuild:
+			return ERTSSellRefusal::None;
+		default:
+			return GetExpansionStatusRefusal(Status);
+		}
+	}
+
 	ERTSSellRefusal GetNomadicStatusRefusal(const ENomadStatus Status)
 	{
 		switch (Status)
@@ -246,7 +263,7 @@ namespace RTSSellRulesPrivate
 		{
 			// Standing on its own: a field defense (pit, emplacement, bunker) from the HQ queue, a drop or the map.
 			Quote.Kind = ERTSSellTargetKind::FieldDefense;
-			Quote.Refusal = GetExpansionStatusRefusal(Expansion.GetStatus());
+			Quote.Refusal = GetFieldDefenseStatusRefusal(Expansion.GetStatus());
 		}
 		if (not Quote.GetIsSellable())
 		{
@@ -406,7 +423,10 @@ AActor* RTSSellRules::ResolveSellTarget(AActor* HitActor)
 		}
 		if (Current->IsA(APawn::StaticClass()) || Current->IsA(ACharacter::StaticClass()))
 		{
-			return nullptr;
+			// A unit on its own is never a target; a crew attached to a pit or bunker points at that structure,
+			// so sweeping across the crew does not drop the outline.
+			Current = Current->GetAttachParentActor();
+			continue;
 		}
 		AActor* const ParentActor = Current->GetParentActor();
 		Current = IsValid(ParentActor) ? ParentActor : Current->GetAttachParentActor();
@@ -445,6 +465,10 @@ bool RTSSellRules::ExecuteSale(AActor* Target, FRTSSellQuote& OutQuote)
 	}
 	UWorld* const World = Target->GetWorld();
 	const FBox EffectBounds = GetEffectBounds(*Target);
+	// While the structure still stands: the sink copies its meshes, the smoke ring rises around its footprint.
+	TArray<AActor*> SoldActors;
+	GatherActorsSoldWithTarget(*Target, SoldActors);
+	RTSSellTeardownFx::Play(*Target, SoldActors);
 	if (not TearDownTarget(*Target, OutQuote.Kind))
 	{
 		RTSFunctionLibrary::ReportError("A sellable structure could not be torn down; nothing was refunded."
@@ -460,6 +484,35 @@ bool RTSSellRules::ExecuteSale(AActor* Target, FRTSSellQuote& OutQuote)
 	SpawnSaleDust(World, EffectBounds);
 	ShowRefundText(World, EffectBounds, GetGrantedResources(OutQuote));
 	return true;
+}
+
+void RTSSellRules::GatherActorsSoldWithTarget(AActor& Target, TArray<AActor*>& OutActors)
+{
+	OutActors.AddUnique(&Target);
+	// A building sells its built expansions along with it.
+	if (const ANomadicVehicle* const Nomadic = Cast<ANomadicVehicle>(&Target))
+	{
+		for (const FBuildingExpansionItem& Item : Nomadic->GetBuildingExpansions())
+		{
+			if (IsValid(Item.Expansion))
+			{
+				OutActors.AddUnique(Item.Expansion);
+			}
+		}
+	}
+	// Turrets, guns and attachments are actors of their own on the structure; units sheltering in it are not sold.
+	for (int32 Index = 0; Index < OutActors.Num(); ++Index)
+	{
+		TArray<AActor*> Attached;
+		OutActors[Index]->GetAttachedActors(Attached, /*bResetArray=*/ true, /*bRecursivelyIncludeAttachedActors=*/ false);
+		for (AActor* const AttachedActor : Attached)
+		{
+			if (IsValid(AttachedActor) && not AttachedActor->IsA<APawn>())
+			{
+				OutActors.AddUnique(AttachedActor);
+			}
+		}
+	}
 }
 
 TMap<ERTSResourceType, int32> RTSSellRules::GetGrantedResources(const FRTSSellQuote& Quote)
@@ -481,9 +534,9 @@ FText RTSSellRules::GetRefusalText(const ERTSSellRefusal Refusal)
 	switch (Refusal)
 	{
 	case ERTSSellRefusal::Headquarters:
-		return NSLOCTEXT("RTSSell", "RefuseHQ", "The HQ cannot be sold.");
+		return NSLOCTEXT("RTSSell", "RefuseHQ", "The HQ holds your base: pack it up to move it instead.");
 	case ERTSSellRefusal::HeadquartersExpansion:
-		return NSLOCTEXT("RTSSell", "RefuseHQExpansion", "Expansions of the HQ cannot be sold.");
+		return NSLOCTEXT("RTSSell", "RefuseHQExpansion", "HQ expansions stay with the HQ.");
 	case ERTSSellRefusal::UnderConstruction:
 		return NSLOCTEXT("RTSSell", "RefuseConstruction", "Still under construction.");
 	case ERTSSellRefusal::Converting:

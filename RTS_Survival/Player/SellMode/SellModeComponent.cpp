@@ -82,7 +82,7 @@ void USellModeComponent::TickSellMode(const FVector2D& MouseViewportPixels, AAct
 	}
 }
 
-bool USellModeComponent::TryHandlePrimaryClick(AActor* ClickedActor, const bool bKeepModeAfterSale)
+bool USellModeComponent::TryHandlePrimaryClick(AActor* ClickedActor)
 {
 	if (M_State != ESellModeState::Targeting)
 	{
@@ -101,7 +101,7 @@ bool USellModeComponent::TryHandlePrimaryClick(AActor* ClickedActor, const bool 
 		OpenConfirm(Target, Quote);
 		return true;
 	}
-	SellNow(Target, bKeepModeAfterSale);
+	SellNow(Target);
 	return true;
 }
 
@@ -211,6 +211,7 @@ void USellModeComponent::Tick_UpdateTargeting(const FVector2D& MouseViewportPixe
 	{
 		return;
 	}
+	M_LastMouseViewportPixels = MouseViewportPixels;
 	if (bCursorOverHUD)
 	{
 		// Over the HUD (the sell button itself, the minimap): nothing in the world is under the cursor.
@@ -256,16 +257,13 @@ void USellModeComponent::Tick_UpdateConfirm()
 	M_ConfirmDialog->RefreshQuote(Quote);
 }
 
-void USellModeComponent::SellNow(AActor* Target, const bool bKeepModeAfterSale)
+void USellModeComponent::SellNow(AActor* Target)
 {
-	// The target goes in the sale; take the outline off its components first.
+	// The target goes in the sale; take the outline off its components first. The mode stays on for the next
+	// structure: only a right click, Esc or the sell button ends it.
 	ClearOutline();
 	FRTSSellQuote PaidQuote;
-	const bool bSold = RTSSellRules::ExecuteSale(Target, PaidQuote);
-	if (bSold && not bKeepModeAfterSale)
-	{
-		ExitSellMode();
-	}
+	RTSSellRules::ExecuteSale(Target, PaidQuote);
 }
 
 void USellModeComponent::OpenConfirm(AActor* Target, const FRTSSellQuote& Quote)
@@ -282,7 +280,7 @@ void USellModeComponent::OpenConfirm(AActor* Target, const FRTSSellQuote& Quote)
 	// The outline stays on the structure the question is about.
 	SetOutlinedTarget(Target);
 	SetState(ESellModeState::Confirming);
-	M_ConfirmDialog->OpenDialog(Quote);
+	M_ConfirmDialog->OpenDialog(Quote, M_LastMouseViewportPixels);
 }
 
 void USellModeComponent::CloseConfirmAndReturnToTargeting()
@@ -301,8 +299,7 @@ void USellModeComponent::OnConfirmDialogConfirmed()
 	AActor* const Target = M_PendingSaleTarget.Get();
 	M_PendingSaleTarget.Reset();
 	SetState(ESellModeState::Targeting);
-	// A base building is a big decision: the mode ends with it, Shift or not.
-	SellNow(Target, /*bKeepModeAfterSale=*/ false);
+	SellNow(Target);
 }
 
 void USellModeComponent::OnConfirmDialogCancelled()
@@ -324,7 +321,7 @@ void USellModeComponent::SetOutlinedTarget(AActor* Target)
 	ClearOutline();
 	M_OutlinedTarget = Target;
 	TArray<AActor*> SoldActors;
-	GatherActorsSoldWithTarget(*Target, SoldActors);
+	RTSSellRules::GatherActorsSoldWithTarget(*Target, SoldActors);
 	for (AActor* const SoldActor : SoldActors)
 	{
 		OutlineActor(*SoldActor);
@@ -363,35 +360,6 @@ void USellModeComponent::OutlineActor(AActor& Actor)
 		Outlined.bHadRenderCustomDepth = Component->bRenderCustomDepth;
 		Outlined.PreviousStencilValue = Component->CustomDepthStencilValue;
 		FRTSOutlineHelpers::SetRTSOutLineOnComponent(Component, ERTSOutLineTypes::SellTarget);
-	}
-}
-
-void USellModeComponent::GatherActorsSoldWithTarget(AActor& Target, TArray<AActor*>& OutActors)
-{
-	OutActors.AddUnique(&Target);
-	// A building sells its built expansions along with it.
-	if (const ANomadicVehicle* const Nomadic = Cast<ANomadicVehicle>(&Target))
-	{
-		for (const FBuildingExpansionItem& Item : Nomadic->GetBuildingExpansions())
-		{
-			if (IsValid(Item.Expansion))
-			{
-				OutActors.AddUnique(Item.Expansion);
-			}
-		}
-	}
-	// Turrets, guns and attachments are actors of their own on the structure; units sheltering in it are not sold.
-	for (int32 Index = 0; Index < OutActors.Num(); ++Index)
-	{
-		TArray<AActor*> Attached;
-		OutActors[Index]->GetAttachedActors(Attached, /*bResetArray=*/ true, /*bRecursivelyIncludeAttachedActors=*/ false);
-		for (AActor* const AttachedActor : Attached)
-		{
-			if (IsValid(AttachedActor) && not AttachedActor->IsA<APawn>())
-			{
-				OutActors.AddUnique(AttachedActor);
-			}
-		}
 	}
 }
 

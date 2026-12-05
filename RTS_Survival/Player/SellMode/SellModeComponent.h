@@ -62,11 +62,11 @@ public:
 	void TickSellMode(const FVector2D& MouseViewportPixels, AActor* HitActor, const bool bCursorOverHUD);
 
 	/**
+	 * @brief Sells the clicked structure, or asks first; the mode stays on after a sale until the player exits it.
 	 * @param ClickedActor The actor of the primary click.
-	 * @param bKeepModeAfterSale Shift is held: a sale without confirm leaves the mode on for the next structure.
 	 * @return Whether the sell mode took the click (always, while it is on).
 	 */
-	bool TryHandlePrimaryClick(AActor* ClickedActor, const bool bKeepModeAfterSale);
+	bool TryHandlePrimaryClick(AActor* ClickedActor);
 
 	/** @return Whether the secondary press ended the mode; its release must then be swallowed too. */
 	bool TryHandleSecondaryClickStart();
@@ -85,6 +85,8 @@ protected:
 private:
 	ESellModeState M_State = ESellModeState::Inactive;
 	bool bM_SwallowNextSecondaryRelease = false;
+	// Where the cursor was last seen over the world; the confirm opens beside it.
+	FVector2D M_LastMouseViewportPixels = FVector2D::ZeroVector;
 
 	UPROPERTY()
 	TObjectPtr<UW_SellCursorTooltip> M_CursorTooltip;
@@ -107,7 +109,7 @@ private:
 	void Tick_UpdateTargeting(const FVector2D& MouseViewportPixels, AActor* HitActor, const bool bCursorOverHUD);
 	void Tick_UpdateConfirm();
 
-	void SellNow(AActor* Target, const bool bKeepModeAfterSale);
+	void SellNow(AActor* Target);
 	void OpenConfirm(AActor* Target, const FRTSSellQuote& Quote);
 	void CloseConfirmAndReturnToTargeting();
 	void OnConfirmDialogConfirmed();
@@ -117,7 +119,6 @@ private:
 	void SetOutlinedTarget(AActor* Target);
 	void ClearOutline();
 	void OutlineActor(AActor& Actor);
-	static void GatherActorsSoldWithTarget(AActor& Target, TArray<AActor*>& OutActors);
 
 	void SetState(const ESellModeState NewState);
 };

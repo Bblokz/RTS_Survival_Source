@@ -261,6 +261,25 @@ void USelectionComponent::InitSelectionComponent(
 		const FString OwnerName = IsValid(Owner) ? Owner->GetName() : TEXT("nullptr");
 		RTSFunctionLibrary::ReportError("No deselected material was set on " + OwnerName);
 	}
+	// The owner may have asked for the hostile ring before its decal was handed over.
+	if (bM_ShowHostileMarker && not bM_IsSelected)
+	{
+		SetDecalDeselected();
+	}
+}
+
+void USelectionComponent::SetShowHostileMarker(const bool bShowHostileMarker)
+{
+	if (bM_ShowHostileMarker == bShowHostileMarker)
+	{
+		return;
+	}
+	bM_ShowHostileMarker = bShowHostileMarker;
+	if (bM_IsSelected)
+	{
+		return;
+	}
+	SetDecalDeselected();
 }
 
 void USelectionComponent::SetDecalSelected() const
@@ -279,6 +298,13 @@ void USelectionComponent::SetDecalDeselected() const
 {
 	if (!IsValid(M_SelectedDecalRef))
 	{
+		return;
+	}
+	if (bM_ShowHostileMarker && IsValid(HostileMarkerMaterial))
+	{
+		M_SelectedDecalRef->SetVisibility(true, false);
+		M_SelectedDecalRef->SetHiddenInGame(false, false);
+		M_SelectedDecalRef->SetMaterial(0, HostileMarkerMaterial);
 		return;
 	}
 	if (bM_UseDeselectDecal && IsValid(DeselectedMaterial))

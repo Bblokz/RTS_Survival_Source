@@ -39,6 +39,14 @@ namespace RTSSellRules
 	 */
 	bool ExecuteSale(AActor* Target, FRTSSellQuote& OutQuote);
 
+	/**
+	 * @brief The outline and the sale's sink both cover what goes with a structure: a building's expansions, and
+	 * turrets, guns and attachments (actors of their own). Units sheltering in it are not part of it.
+	 * @param Target A resolved sell target.
+	 * @param OutActors Target first, then everything sold with it.
+	 */
+	void GatherActorsSoldWithTarget(AActor& Target, TArray<AActor*>& OutActors);
+
 	/** @return What the player gets per resource: refund and training refund, less what does not fit. */
 	TMap<ERTSResourceType, int32> GetGrantedResources(const FRTSSellQuote& Quote);
 
