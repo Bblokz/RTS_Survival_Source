@@ -21,7 +21,27 @@ masked at most 3 neighbours (so clusters of 4+ radii showed crossing rings).
   fade out. Colours stay off green/red, which belong to the placement grid.
 - `UBuildRadiusComp` no longer draws a mesh (`URadiusComp::SetDrawsRadiusMesh(false)`); its radius only feeds the zone
   and placement checks. The other `URadiusComp` users (expansion radius, aim radii, pooled aura radii) are unchanged.
-- Placement rules are unchanged: `GetBuildRadiiForConstruction` still returns every enabled radius.
+- `GetBuildRadiiForConstruction` returns every enabled radius, unscaled.
+- Buildings, field defenses and field constructions (`ACPPConstructionPreview::GetisWithinBuildRadii`) pass when
+  **any of their grid squares** has its centre inside a radius, not only the building's centre, so a building may
+  stick out past the border. The distance is measured on the ground (XY) from the radius owner to the nearest square;
+  without grid squares it falls back to the preview location. The placement panel's distance is to that nearest square.
+- Radii: HQ 4500 cm, Gamma Facility `GammaFacilityBuildRadius` 6600 cm (doubled from 3300), in
+  `DeveloperSettings::GameBalance::BuildingRadii` / `CPPGameState.cpp`.
+
+## Barrier radius (trenches, barbed wire)
+
+Barriers may be laid `BarrierBuildRadiusMlt` (1.33, `DeveloperSettings::GameBalance::BuildingRadii`) times further out
+than buildings, so a trench or wire line fits in front of the buildings at the zone's edge.
+
+- `UFieldTrenchPlacementComponent` and `UBarbedWirePlacementComponent` multiply each radius by it in
+  `GetIsWithinBuildRadii`.
+- The controller shows the zone with `EBuildRadiusZoneStyle::Barrier` for those two placements (`Regular` for every
+  other one). The manager keeps the style, so the refresh timer redraws with the same scale; `CollectZoneCircles`
+  scales every circle before the coverage check and the sort.
+- `ABuildRadiusZoneDecal` sets the material's `LineColor` and `TintColor` to a strong blue for the barrier style and
+  back to the material's own defaults (read when the MID is made) for the regular one. The blue is
+  `BarrierLineColor` / `BarrierTintColor` in `BuildRadiusZoneDecal.cpp`.
 
 ## Tuning the look
 
@@ -38,5 +58,6 @@ hide the cluster; in game the zone sits under the fog like any other decal.
 ## Test
 
 `-BuildRadiusZoneValidate -BuildRadiusZoneCapture=<dir>` on a unit-test map (UT_Nomadics): spawns six overlapping test
-radii (one fully covered, one crossing four others), shows the zone, disables one, hides it, screenshots each step and
+radii (one fully covered, one crossing four others), shows the zone, disables one, shows the barrier zone (checks the
+1.33x radius, its own colour, and that the regular colour and radius come back), hides it, screenshots each step and
 logs `RTS_BUILD_RADIUS_ZONE RESULT PASS|FAIL`. Runner: `Source/Tools/BuildRadiusZone/run_build_radius_zone_test.ps1`.

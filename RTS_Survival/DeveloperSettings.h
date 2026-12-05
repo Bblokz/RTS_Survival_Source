@@ -187,8 +187,14 @@ namespace DeveloperSettings
 			inline constexpr float HQExpansionRadius = 2500 * GameExpansionRadiusMlt;
 			inline constexpr float T1BuildingRadius = 2500.f * GameRadiusMlt;
 			inline constexpr float T2BuildingRadius = 3000.f * GameRadiusMlt;
+			// Twice its old 3300 cm: the Gamma Facility is the truck that pushes the base outward.
+			inline constexpr float GammaFacilityBuildRadius = 2.f * 3300.f * GameRadiusMlt;
 			inline constexpr float T1ExpansionRadius = 1400.f * GameExpansionRadiusMlt;
 			inline constexpr float T2ExpansionRadius = 2000.f * GameExpansionRadiusMlt;
+			// Barriers (field trenches, barbed wire) may be laid this much further out than buildings, so they fit
+			// in front of the buildings at the edge of the radius. The build zone shows the larger radius in its own
+			// colour while a barrier is placed.
+			inline constexpr float BarrierBuildRadiusMlt = 1.33f;
 		}
 
 

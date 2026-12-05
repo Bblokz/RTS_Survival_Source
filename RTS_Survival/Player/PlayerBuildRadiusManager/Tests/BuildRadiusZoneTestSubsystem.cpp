@@ -9,6 +9,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
+#include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/PlayerBuildRadiusManager.h"
@@ -42,6 +43,11 @@ namespace BuildRadiusZoneTestPrivate
 	constexpr float TestRadiusMeshUnitsPerScale = 100.f;
 	const TCHAR* EnginePlanePath = TEXT("/Engine/BasicShapes/Plane.Plane");
 	const TCHAR* ZoneCircleCountParameter = TEXT("CircleCount");
+	// Circles are pushed largest first, so Circle0's Z (radius) is the largest shown radius.
+	const TCHAR* ZoneLargestCircleParameter = TEXT("Circle0");
+	const TCHAR* ZoneLineColorParameter = TEXT("LineColor");
+	constexpr float RadiusToleranceCm = 1.f;
+	constexpr float ColorTolerance = 0.01f;
 
 	struct FTestCircle
 	{
@@ -123,6 +129,9 @@ void UBuildRadiusZoneTestSubsystem::Tick(const float DeltaTime)
 	case EBuildRadiusZoneTestPhase::ShowingMerged:
 		TickShowingMerged();
 		break;
+	case EBuildRadiusZoneTestPhase::ShowingBarrier:
+		TickShowingBarrier();
+		break;
 	case EBuildRadiusZoneTestPhase::ShowingOneDisabled:
 		TickShowingOneDisabled();
 		break;
@@ -186,6 +195,8 @@ void UBuildRadiusZoneTestSubsystem::TickShowingMerged()
 	{
 		bM_HasCheckedPhase = true;
 		M_MergedCircleCount = GetZoneCircleCount();
+		M_RegularLargestRadius = GetZoneVectorParameter(ZoneLargestCircleParameter).B;
+		M_RegularLineColor = GetZoneVectorParameter(ZoneLineColorParameter);
 		const int32 ExpectedTestCircles = TestCircleCount - CoveredCircleCount;
 		Check(GetIsZoneVisible(), TEXT("zone_visible_when_shown"));
 		// The map may bring its own deployed radii; the test cluster must add exactly its uncovered circles.
@@ -236,10 +247,62 @@ void UBuildRadiusZoneTestSubsystem::TickShowingOneDisabled()
 	UPlayerBuildRadiusManager* Manager = GetBuildRadiusManager();
 	if (IsValid(Manager))
 	{
-		Manager->ShowBuildRadius(false);
+		Manager->ShowBuildRadius(true, EBuildRadiusZoneStyle::Barrier);
+	}
+	EnterPhase(EBuildRadiusZoneTestPhase::ShowingBarrier);
+	ScheduleCapture(TEXT("zone_barrier"), CaptureDelaySeconds);
+}
+
+void UBuildRadiusZoneTestSubsystem::TickShowingBarrier()
+{
+	using namespace BuildRadiusZoneTestPrivate;
+	if (not bM_HasCheckedPhase && GetPhaseSeconds() >= CheckDelaySeconds)
+	{
+		bM_HasCheckedPhase = true;
+		Check(GetIsZoneVisible(), TEXT("barrier_zone_visible"));
+		const float ExpectedRadius = M_RegularLargestRadius
+			* DeveloperSettings::GameBalance::BuildingRadii::BarrierBuildRadiusMlt;
+		const float BarrierRadius = GetZoneVectorParameter(ZoneLargestCircleParameter).B;
+		Check(FMath::IsNearlyEqual(BarrierRadius, ExpectedRadius, RadiusToleranceCm),
+		      TEXT("barrier_zone_radius_scaled"),
+		      FString::Printf(TEXT("barrier=%.1f regular=%.1f expected=%.1f"), BarrierRadius,
+		                      M_RegularLargestRadius, ExpectedRadius));
+		const FLinearColor BarrierLineColor = GetZoneVectorParameter(ZoneLineColorParameter);
+		Check(not BarrierLineColor.Equals(M_RegularLineColor, ColorTolerance), TEXT("barrier_zone_own_colour"),
+		      FString::Printf(TEXT("barrier=%s regular=%s"), *BarrierLineColor.ToString(),
+		                      *M_RegularLineColor.ToString()));
+	}
+	if (GetPhaseSeconds() < StepSeconds)
+	{
+		return;
+	}
+	CheckRegularStyleRestored();
+	UPlayerBuildRadiusManager* Manager = GetBuildRadiusManager();
+	if (IsValid(Manager))
+	{
+		Manager->ShowBuildRadius(false, EBuildRadiusZoneStyle::Regular);
 	}
 	EnterPhase(EBuildRadiusZoneTestPhase::Hidden);
 	ScheduleCapture(TEXT("zone_hidden"), CheckDelaySeconds * 2.f);
+}
+
+void UBuildRadiusZoneTestSubsystem::CheckRegularStyleRestored()
+{
+	using namespace BuildRadiusZoneTestPrivate;
+	UPlayerBuildRadiusManager* Manager = GetBuildRadiusManager();
+	if (not IsValid(Manager))
+	{
+		return;
+	}
+	// A building placed after a barrier must get the regular radius and colour back.
+	Manager->ShowBuildRadius(true, EBuildRadiusZoneStyle::Regular);
+	const FLinearColor LineColor = GetZoneVectorParameter(ZoneLineColorParameter);
+	Check(LineColor.Equals(M_RegularLineColor, ColorTolerance), TEXT("regular_colour_restored_after_barrier"),
+	      FString::Printf(TEXT("now=%s regular=%s"), *LineColor.ToString(), *M_RegularLineColor.ToString()));
+	const float LargestRadius = GetZoneVectorParameter(ZoneLargestCircleParameter).B;
+	Check(FMath::IsNearlyEqual(LargestRadius, M_RegularLargestRadius, RadiusToleranceCm),
+	      TEXT("regular_radius_restored_after_barrier"),
+	      FString::Printf(TEXT("now=%.1f regular=%.1f"), LargestRadius, M_RegularLargestRadius));
 }
 
 void UBuildRadiusZoneTestSubsystem::TickHidden()
@@ -459,6 +522,21 @@ bool UBuildRadiusZoneTestSubsystem::GetIsZoneVisible() const
 	const ABuildRadiusZoneDecal* ZoneDecal = FindZoneDecal();
 	const UDecalComponent* Decal = IsValid(ZoneDecal) ? ZoneDecal->FindComponentByClass<UDecalComponent>() : nullptr;
 	return IsValid(Decal) && Decal->IsVisible() && IsValid(Decal->GetDecalMaterial());
+}
+
+FLinearColor UBuildRadiusZoneTestSubsystem::GetZoneVectorParameter(const TCHAR* ParameterName) const
+{
+	const ABuildRadiusZoneDecal* ZoneDecal = FindZoneDecal();
+	const UDecalComponent* Decal = IsValid(ZoneDecal) ? ZoneDecal->FindComponentByClass<UDecalComponent>() : nullptr;
+	const UMaterialInstanceDynamic* ZoneMaterial = IsValid(Decal)
+		                                               ? Cast<UMaterialInstanceDynamic>(Decal->GetDecalMaterial())
+		                                               : nullptr;
+	FLinearColor Value = FLinearColor::Black;
+	if (IsValid(ZoneMaterial))
+	{
+		ZoneMaterial->GetVectorParameterValue(FMaterialParameterInfo(ParameterName), Value);
+	}
+	return Value;
 }
 
 int32 UBuildRadiusZoneTestSubsystem::GetZoneCircleCount() const

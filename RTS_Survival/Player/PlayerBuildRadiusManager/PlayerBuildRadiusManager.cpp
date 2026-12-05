@@ -60,10 +60,11 @@ void UPlayerBuildRadiusManager::EnsureRadiiAreValid()
 	M_BuildRadii = ValidRadii;
 }
 
-void UPlayerBuildRadiusManager::ShowBuildRadius(const bool bShow)
+void UPlayerBuildRadiusManager::ShowBuildRadius(const bool bShow, const EBuildRadiusZoneStyle ZoneStyle)
 {
 	EnsureRadiiAreValid();
 	bM_IsZoneShown = bShow;
+	M_ZoneStyle = ZoneStyle;
 	if (not bShow)
 	{
 		StopZoneRefreshTimer();
@@ -133,10 +134,11 @@ TArray<UBuildRadiusComp*> UPlayerBuildRadiusManager::GetEnabledRadii() const
 }
 
 bool UPlayerBuildRadiusManager::IsRadiusCompletelyCovered(const UBuildRadiusComp* ValidRadiusComp,
-                                                          const TArray<UBuildRadiusComp*>& EnabledRadii)
+                                                          const TArray<UBuildRadiusComp*>& EnabledRadii,
+                                                          const float RadiusMultiplier)
 {
 	const FVector2D Center(ValidRadiusComp->GetOwner()->GetActorLocation());
-	const float Radius = ValidRadiusComp->GetRadius();
+	const float Radius = ValidRadiusComp->GetRadius() * RadiusMultiplier;
 	for (const UBuildRadiusComp* OtherRadiusComp : EnabledRadii)
 	{
 		if (OtherRadiusComp == ValidRadiusComp)
@@ -144,7 +146,7 @@ bool UPlayerBuildRadiusManager::IsRadiusCompletelyCovered(const UBuildRadiusComp
 			continue;
 		}
 		const FVector2D OtherCenter(OtherRadiusComp->GetOwner()->GetActorLocation());
-		const float OtherRadius = OtherRadiusComp->GetRadius();
+		const float OtherRadius = OtherRadiusComp->GetRadius() * RadiusMultiplier;
 		const float CenterDistance = FVector2D::Distance(Center, OtherCenter);
 		// Two identical circles cover each other; only the later one is dropped so one of them stays.
 		const bool bIsIdentical = CenterDistance <= KINDA_SMALL_NUMBER && FMath::IsNearlyEqual(Radius, OtherRadius);
@@ -167,17 +169,18 @@ bool UPlayerBuildRadiusManager::IsRadiusCompletelyCovered(const UBuildRadiusComp
 TArray<FBuildRadiusZoneCircle> UPlayerBuildRadiusManager::CollectZoneCircles() const
 {
 	const TArray<UBuildRadiusComp*> EnabledRadii = GetEnabledRadii();
+	const float RadiusMultiplier = GetZoneRadiusMultiplier();
 	TArray<FBuildRadiusZoneCircle> Circles;
 	for (const UBuildRadiusComp* RadiusComp : EnabledRadii)
 	{
-		if (RadiusComp->GetRadius() <= 0.f || IsRadiusCompletelyCovered(RadiusComp, EnabledRadii))
+		if (RadiusComp->GetRadius() <= 0.f || IsRadiusCompletelyCovered(RadiusComp, EnabledRadii, RadiusMultiplier))
 		{
 			continue;
 		}
 		const FVector OwnerLocation = RadiusComp->GetOwner()->GetActorLocation();
 		FBuildRadiusZoneCircle Circle;
 		Circle.Center = FVector2D(OwnerLocation);
-		Circle.Radius = RadiusComp->GetRadius();
+		Circle.Radius = RadiusComp->GetRadius() * RadiusMultiplier;
 		Circle.GroundHeight = OwnerLocation.Z;
 		Circles.Add(Circle);
 	}
@@ -187,6 +190,13 @@ TArray<FBuildRadiusZoneCircle> UPlayerBuildRadiusManager::CollectZoneCircles() c
 		return Left.Radius > Right.Radius;
 	});
 	return Circles;
+}
+
+float UPlayerBuildRadiusManager::GetZoneRadiusMultiplier() const
+{
+	return M_ZoneStyle == EBuildRadiusZoneStyle::Barrier
+		       ? DeveloperSettings::GameBalance::BuildingRadii::BarrierBuildRadiusMlt
+		       : 1.f;
 }
 
 void UPlayerBuildRadiusManager::RefreshZone()
@@ -206,7 +216,7 @@ void UPlayerBuildRadiusManager::RefreshZone()
 		return;
 	}
 	M_ShownZoneCircles = Circles;
-	ZoneDecal->ShowZone(Circles);
+	ZoneDecal->ShowZone(Circles, M_ZoneStyle);
 	if constexpr (DeveloperSettings::Debugging::GBuildRadius_Compile_DebugSymbols)
 	{
 		DebugDrawZoneCircles(Circles);

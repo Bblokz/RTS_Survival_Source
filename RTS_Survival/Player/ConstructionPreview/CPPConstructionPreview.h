@@ -488,7 +488,20 @@ private:
 	 */
 	void SetCursorPosition(const FVector& CursorLocation);
 
+	/**
+	 * @brief A placement is inside a build radius when any of its grid squares is, so the centre may stick out.
+	 * @param PreviewLocation Used when there are no footprint squares (no grid overlay).
+	 * @return Whether any footprint square (or the location) lies in a build radius; also updates the panel distance.
+	 */
 	bool GetisWithinBuildRadii(const FVector& PreviewLocation);
+
+	/**
+	 * @brief The distance the radius check uses: from the host to the nearest footprint square centre.
+	 * @param PreviewLocation Fallback when there are no footprint squares.
+	 * @param HostLocation The owner of the build radius.
+	 * @return Ground (XY) distance in cm.
+	 */
+	float GetClosestFootprintDistanceToHost(const FVector& PreviewLocation, const FVector& HostLocation) const;
 
 	/**
 	 * @brief Setup the preview mesh for tick-move-preview-with-mouse and set up the preview stats widget.
@@ -558,6 +571,11 @@ private:
 
 	bool EnsureIsValidGridOverlay() const;
 	void UpdateOverlayGridOverlaps();
+	void UpdateFootprintSquareCenters(const TArray<int32>& FootprintIndices);
+
+	// World XY centres of the grid squares under the preview, refreshed with the overlay each tick; the build radius
+	// check passes when any of them is inside a radius.
+	TArray<FVector2D> M_FootprintSquareCenters;
 
 	float GetRotationDegrees() const;
 };

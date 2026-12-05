@@ -12,6 +12,14 @@ namespace BuildRadiusZoneDecalPrivate
 	const TCHAR* ZoneMaterialPath =
 		TEXT("/Game/RTS_Survival/Materials/RadiusMaterials/BuildRadiusZone/M_BuildRadiusZone.M_BuildRadiusZone");
 	const FName CircleCountParameterName = TEXT("CircleCount");
+	const FName LineColorParameterName = TEXT("LineColor");
+	const FName TintColorParameterName = TEXT("TintColor");
+
+	// Barrier placement (trench, barbed wire) uses a larger radius; a strong blue tells it apart from the cream
+	// building zone and stays off the green/red of the placement grid. Kept saturated: the emissive border washes
+	// paler blues out to white.
+	const FLinearColor BarrierLineColor(0.04f, 0.28f, 1.f);
+	const FLinearColor BarrierTintColor(0.08f, 0.32f, 1.f);
 
 	// Room around the outermost circle for the dark halo outside the border line.
 	constexpr float BorderMarginCm = 400.f;
@@ -71,9 +79,15 @@ void ABuildRadiusZoneDecal::BeginPlay_InitZoneMaterial()
 	}
 	M_ZoneMaterial = UMaterialInstanceDynamic::Create(ZoneMaterial, this);
 	M_DecalComponent->SetDecalMaterial(M_ZoneMaterial);
+	// Nothing is set on the MID yet, so these are the material's defaults.
+	M_ZoneMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(
+		                                        BuildRadiusZoneDecalPrivate::LineColorParameterName), M_RegularLineColor);
+	M_ZoneMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(
+		                                        BuildRadiusZoneDecalPrivate::TintColorParameterName), M_RegularTintColor);
 }
 
-void ABuildRadiusZoneDecal::ShowZone(const TArray<FBuildRadiusZoneCircle>& Circles)
+void ABuildRadiusZoneDecal::ShowZone(const TArray<FBuildRadiusZoneCircle>& Circles,
+                                     const EBuildRadiusZoneStyle ZoneStyle)
 {
 	if (Circles.IsEmpty())
 	{
@@ -86,6 +100,7 @@ void ABuildRadiusZoneDecal::ShowZone(const TArray<FBuildRadiusZoneCircle>& Circl
 	}
 	FitDecalBoxAroundCircles(Circles);
 	PushCirclesToMaterial(Circles);
+	PushZoneStyleColorsToMaterial(ZoneStyle);
 	M_DecalComponent->SetVisibility(true);
 }
 
@@ -142,6 +157,19 @@ void ABuildRadiusZoneDecal::PushCirclesToMaterial(const TArray<FBuildRadiusZoneC
 		                                        FLinearColor(Circle.Center.X, Circle.Center.Y, Circle.Radius, 0.f));
 	}
 	M_ZoneMaterial->SetScalarParameterValue(BuildRadiusZoneDecalPrivate::CircleCountParameterName, CircleCount);
+}
+
+void ABuildRadiusZoneDecal::PushZoneStyleColorsToMaterial(const EBuildRadiusZoneStyle ZoneStyle) const
+{
+	const bool bIsBarrierStyle = ZoneStyle == EBuildRadiusZoneStyle::Barrier;
+	M_ZoneMaterial->SetVectorParameterValue(BuildRadiusZoneDecalPrivate::LineColorParameterName,
+	                                        bIsBarrierStyle
+		                                        ? BuildRadiusZoneDecalPrivate::BarrierLineColor
+		                                        : M_RegularLineColor);
+	M_ZoneMaterial->SetVectorParameterValue(BuildRadiusZoneDecalPrivate::TintColorParameterName,
+	                                        bIsBarrierStyle
+		                                        ? BuildRadiusZoneDecalPrivate::BarrierTintColor
+		                                        : M_RegularTintColor);
 }
 
 bool ABuildRadiusZoneDecal::GetIsValidDecalComponent() const

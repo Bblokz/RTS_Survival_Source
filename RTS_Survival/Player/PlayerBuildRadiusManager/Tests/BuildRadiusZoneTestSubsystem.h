@@ -18,6 +18,7 @@ enum class EBuildRadiusZoneTestPhase : uint8
 	WaitingForStart,
 	ShowingMerged,
 	ShowingOneDisabled,
+	ShowingBarrier,
 	Hidden,
 	Done
 };
@@ -25,7 +26,7 @@ enum class EBuildRadiusZoneTestPhase : uint8
 /**
  * @brief Headless check of the merged build zone, created only with -BuildRadiusZoneValidate.
  * Spawns a cluster of overlapping build radii (one fully covered, one crossing four others), shows the zone, disables
- * one radius, hides it, and screenshots each step to -BuildRadiusZoneCapture=<dir>. Logs RTS_BUILD_RADIUS_ZONE RESULT.
+ * one radius, shows the larger barrier (trench / wire) zone, hides it, and screenshots each step to -BuildRadiusZoneCapture=<dir>. Logs RTS_BUILD_RADIUS_ZONE RESULT.
  */
 UCLASS()
 class RTS_SURVIVAL_API UBuildRadiusZoneTestSubsystem : public UTickableWorldSubsystem
@@ -54,6 +55,9 @@ private:
 	FVector M_ClusterCenter = FVector::ZeroVector;
 	// The circle count the zone showed with every test radius enabled; the disabled step must show one fewer.
 	int32 M_MergedCircleCount = 0;
+	// The regular zone's largest radius and border colour; the barrier step must scale the one and change the other.
+	float M_RegularLargestRadius = 0.f;
+	FLinearColor M_RegularLineColor = FLinearColor::Black;
 
 	// Captures waiting for their time: due world seconds and file name.
 	TArray<TPair<float, FString>> M_PendingCaptures;
@@ -64,6 +68,8 @@ private:
 	void TickWaitingForStart();
 	void TickShowingMerged();
 	void TickShowingOneDisabled();
+	void TickShowingBarrier();
+	void CheckRegularStyleRestored();
 	void TickHidden();
 	void TickExitPending();
 
@@ -87,4 +93,5 @@ private:
 	ABuildRadiusZoneDecal* FindZoneDecal() const;
 	bool GetIsZoneVisible() const;
 	int32 GetZoneCircleCount() const;
+	FLinearColor GetZoneVectorParameter(const TCHAR* ParameterName) const;
 };

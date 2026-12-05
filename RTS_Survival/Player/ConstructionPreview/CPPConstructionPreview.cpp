@@ -919,10 +919,11 @@ bool ACPPConstructionPreview::GetisWithinBuildRadii(const FVector& PreviewLocati
 	{
 		if (IsValid(RadiusComp) && IsValid(RadiusComp->GetOwner()))
 		{
-			FVector HostLocation = RadiusComp->GetOwner()->GetActorLocation();
+			const FVector HostLocation = RadiusComp->GetOwner()->GetActorLocation();
 			const float Radius = RadiusComp->GetRadius();
 
-			const float DistanceToCenter = FVector::Dist(PreviewLocation, HostLocation);
+			// Not the building's centre: its nearest grid square, so a building may stick out of the radius.
+			const float DistanceToCenter = GetClosestFootprintDistanceToHost(PreviewLocation, HostLocation);
 
 			if (DistanceToCenter <= Radius)
 			{
@@ -966,6 +967,22 @@ bool ACPPConstructionPreview::GetisWithinBuildRadii(const FVector& PreviewLocati
 	return false;
 }
 
+
+float ACPPConstructionPreview::GetClosestFootprintDistanceToHost(const FVector& PreviewLocation,
+                                                                 const FVector& HostLocation) const
+{
+	const FVector2D Host(HostLocation);
+	if (M_FootprintSquareCenters.IsEmpty())
+	{
+		return FVector2D::Distance(FVector2D(PreviewLocation), Host);
+	}
+	float ClosestDistance = TNumericLimits<float>::Max();
+	for (const FVector2D& SquareCenter : M_FootprintSquareCenters)
+	{
+		ClosestDistance = FMath::Min(ClosestDistance, FVector2D::Distance(SquareCenter, Host));
+	}
+	return ClosestDistance;
+}
 
 bool ACPPConstructionPreview::GetIsBuildingPreviewBlocked() const
 {
@@ -1646,6 +1663,8 @@ bool ACPPConstructionPreview::EnsureIsValidPreviewStaticMesh() const
 
 void ACPPConstructionPreview::UpdateOverlayGridOverlaps()
 {
+	// Stale squares from the last tick must never pass the build radius check.
+	M_FootprintSquareCenters.Reset();
 	if (not EnsureIsValidGridOverlay() || not EnsureIsValidPreviewMesh())
 	{
 		return;
@@ -1679,10 +1698,24 @@ void ACPPConstructionPreview::UpdateOverlayGridOverlaps()
 	{
 		UpdateFieldDefenseFootprintArea(FootprintIndices);
 	}
+	UpdateFootprintSquareCenters(FootprintIndices);
 
 	// Apply and test overlaps.
 	M_GridOverlay->SetConstructionPreviewSquares(FootprintIndices);
 	M_GridOverlay->UpdateOverlaps_ForAllTiles();
+}
+
+void ACPPConstructionPreview::UpdateFootprintSquareCenters(const TArray<int32>& FootprintIndices)
+{
+	M_FootprintSquareCenters.Reset(FootprintIndices.Num());
+	for (const int32 TileIndex : FootprintIndices)
+	{
+		FTransform TileTransform;
+		if (M_GridOverlay->GetInstanceWorldTransform(TileIndex, TileTransform))
+		{
+			M_FootprintSquareCenters.Add(FVector2D(TileTransform.GetLocation()));
+		}
+	}
 }
 
 float ACPPConstructionPreview::GetRotationDegrees() const

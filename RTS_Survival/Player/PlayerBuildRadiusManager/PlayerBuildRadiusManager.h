@@ -51,8 +51,10 @@ public:
      * @brief Shows or hides the player's build zone: the merged area of all enabled build radii.
      *
      * @param bShow A boolean flag indicating whether to show (`true`) or hide (`false`) the build radii.
+     * @param ZoneStyle Barrier shows every radius times BarrierBuildRadiusMlt in the barrier colour; kept until the
+     * next show.
      */
-    void ShowBuildRadius(const bool bShow);
+    void ShowBuildRadius(const bool bShow, const EBuildRadiusZoneStyle ZoneStyle = EBuildRadiusZoneStyle::Regular);
 
     /**
      * @brief Retrieves the list of enabled build radii for construction purposes.
@@ -106,6 +108,9 @@ private:
 
     bool bM_IsZoneShown = false;
 
+    // Kept so the refresh timer and (un)registrations redraw the zone with the radius scale it was shown with.
+    EBuildRadiusZoneStyle M_ZoneStyle = EBuildRadiusZoneStyle::Regular;
+
     /**
      * @brief Validates and cleans up the list of build radius components.
      *
@@ -128,10 +133,15 @@ private:
      * @brief Checks if a radius lies entirely inside another enabled radius, so the zone can skip it.
      * @param ValidRadiusComp The radius to test; must be valid with a valid owner.
      * @param EnabledRadii The enabled radii it is compared against.
+     * @param RadiusMultiplier Scales every radius, as the zone style draws them.
      * @return true if another enabled radius fully contains it.
      */
     static bool IsRadiusCompletelyCovered(const UBuildRadiusComp* ValidRadiusComp,
-                                          const TArray<UBuildRadiusComp*>& EnabledRadii);
+                                          const TArray<UBuildRadiusComp*>& EnabledRadii,
+                                          const float RadiusMultiplier);
+
+    /** @return How much every radius is scaled for the current zone style. */
+    float GetZoneRadiusMultiplier() const;
 
     /** @return The circles of the enabled radii that add area to the zone, largest first. */
     TArray<FBuildRadiusZoneCircle> CollectZoneCircles() const;

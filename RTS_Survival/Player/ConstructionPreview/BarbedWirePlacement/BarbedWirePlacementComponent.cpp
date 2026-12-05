@@ -168,11 +168,14 @@ bool UBarbedWirePlacementComponent::TryGetCursorGround(FVector& OutGround) const
 
 bool UBarbedWirePlacementComponent::GetIsWithinBuildRadii(const FVector& Location) const
 {
+	// Barriers may go further out than buildings so they fit in front of them; the zone shows this larger radius.
+	constexpr float BarrierRadiusMultiplier = DeveloperSettings::GameBalance::BuildingRadii::BarrierBuildRadiusMlt;
 	for (const TWeakObjectPtr<URadiusComp>& BuildRadius : M_BuildRadii)
 	{
 		const URadiusComp* RadiusComp = BuildRadius.Get();
 		if (IsValid(RadiusComp) && IsValid(RadiusComp->GetOwner()) &&
-			FVector::Dist(Location, RadiusComp->GetOwner()->GetActorLocation()) <= RadiusComp->GetRadius())
+			FVector::Dist(Location, RadiusComp->GetOwner()->GetActorLocation())
+			<= RadiusComp->GetRadius() * BarrierRadiusMultiplier)
 		{
 			return true;
 		}
