@@ -113,6 +113,10 @@ namespace FieldDefenseTestPrivate
 	constexpr float HoldObserveSeconds = 3.f;
 	constexpr float ShortageObserveSeconds = 2.5f;
 	constexpr float SnapshotSettleSeconds = 1.f;
+	// A running clock may read the same value twice in a frame; anything larger going up is a visible step back.
+	constexpr float ClockStepBackToleranceSeconds = 0.01f;
+	// The released pit and the harvester train for several seconds, so a 30 fps run reads far more frames than this.
+	constexpr int32 MinClockFramesSampled = 60;
 	constexpr int32 TierTwoSpawnId = 1;
 	const FTrainingOption CommunicationCenterOption(EAllUnitType::UNType_Nomadic,
 	                                               static_cast<uint8>(ENomadicSubtype::Nomadic_GerCommunicationCenter));
@@ -976,6 +980,7 @@ void UFieldDefenseTestSubsystem::TickHoldingOptions()
 		}
 		return;
 	case 6:
+		SampleActiveItemClock();
 		if (SecondsSinceMark >= HoldObserveSeconds)
 		{
 			const ABuildingExpansion* Pit = M_PhasePit.Get();
@@ -990,13 +995,62 @@ void UFieldDefenseTestSubsystem::TickHoldingOptions()
 		}
 		return;
 	default:
+		SampleActiveItemClock();
 		// The next phase starts a pit on an empty queue.
 		if (GetQueuedCount(HarvesterOption) == 0 && GetQueuedCount(Pak40PitOption) == 0)
 		{
+			CheckActiveItemClockRanSmoothly();
 			EnterPhase(EFieldDefenseTestPhase::CancellingConstructing, ConstructionTimeoutSeconds);
 		}
 		return;
 	}
+}
+
+void UFieldDefenseTestSubsystem::SampleActiveItemClock()
+{
+	using namespace FieldDefenseTestPrivate;
+	const FTrainingOption ActiveOption = GetActiveOption();
+	const UW_TrainingItem* ActiveItem = ActiveOption.IsNone() ? nullptr : FindTrainingItemWidget(ActiveOption);
+	if (not IsValid(ActiveItem))
+	{
+		// No item trains, or it trains in a tab that is not on screen: nothing to read.
+		M_ClockSamples.LastSecondsLeft = -1.f;
+		return;
+	}
+	const int32 QueuedCount = GetQueuedCount(ActiveOption);
+	const float SecondsLeft = ActiveItem->GetClockSecondsLeftShown();
+	const bool bSameItem = ActiveOption == M_ClockSamples.Option && QueuedCount == M_ClockSamples.QueuedCountOfOption;
+	if (bSameItem && M_ClockSamples.LastSecondsLeft >= 0.f && SecondsLeft > 0.f)
+	{
+		const float StepBack = SecondsLeft - M_ClockSamples.LastSecondsLeft;
+		if (StepBack > ClockStepBackToleranceSeconds)
+		{
+			++M_ClockSamples.StepsBack;
+			if (StepBack > M_ClockSamples.LargestStepBackSeconds)
+			{
+				M_ClockSamples.LargestStepBackSeconds = StepBack;
+				M_ClockSamples.LargestStepBackDetails = FString::Printf(
+					TEXT("option=%s from=%.3f to=%.3f"), *ActiveOption.GetTrainingName(),
+					M_ClockSamples.LastSecondsLeft, SecondsLeft);
+			}
+		}
+		++M_ClockSamples.FramesSampled;
+	}
+	M_ClockSamples.Option = ActiveOption;
+	M_ClockSamples.QueuedCountOfOption = QueuedCount;
+	M_ClockSamples.LastSecondsLeft = SecondsLeft;
+}
+
+void UFieldDefenseTestSubsystem::CheckActiveItemClockRanSmoothly()
+{
+	using namespace FieldDefenseTestPrivate;
+	Check(M_ClockSamples.FramesSampled >= MinClockFramesSampled, TEXT("active_clock_sampled"),
+	      FString::Printf(TEXT("frames=%d"), M_ClockSamples.FramesSampled));
+	Check(M_ClockSamples.StepsBack == 0, TEXT("active_clock_never_steps_back"),
+	      FString::Printf(TEXT("steps_back=%d largest=%.3f frames=%d %s"), M_ClockSamples.StepsBack,
+	                      M_ClockSamples.LargestStepBackSeconds, M_ClockSamples.FramesSampled,
+	                      *M_ClockSamples.LargestStepBackDetails));
+	M_ClockSamples = FFieldDefenseTestClockSamples();
 }
 
 void UFieldDefenseTestSubsystem::TickHoldingOptions_HoldPit(UTrainerComponent& Trainer)

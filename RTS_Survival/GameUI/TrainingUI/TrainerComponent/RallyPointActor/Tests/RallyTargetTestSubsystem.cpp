@@ -10,6 +10,8 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "AIController.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconDataAsset.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconWidgetPoolManager.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconWorldSubsystem.h"
@@ -21,6 +23,8 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -65,6 +69,7 @@ namespace RallyTargetTestPrivate
 	constexpr float TrainerTimeoutSeconds = 40.f;
 	// Squads make their spawn move (or rally order) 0.5 s after spawning; tanks get it at once.
 	constexpr float OrderSettleSeconds = 4.f;
+	constexpr float SoldierLogIntervalSeconds = 10.f;
 	constexpr int32 FramesBeforeExit = 3;
 	// Targets ahead of the HQ (its +X), units spawned between the HQ and the targets.
 	constexpr float TargetAheadCm = 3800.f;
@@ -152,11 +157,14 @@ void URallyTargetTestSubsystem::TickWaitingForStart()
 void URallyTargetTestSubsystem::TickWaitingForTrainer()
 {
 	using namespace RallyTargetTestPrivate;
+#if RTS_WITH_MAP_TESTS
+	// The test hook only exists in builds with the map tests; elsewhere this subsystem is never created.
 	if (M_HQ.IsValid())
 	{
 		// Unattended runs never draw the truck, so its deploy montage never ends on its own.
 		M_HQ->ShippingTest_ForceFinishConversionToBuilding();
 	}
+#endif
 	const UTrainerComponent* Trainer = GetTrainer();
 	ARTSRallyPointActor* RallyPoint = GetRallyPoint();
 	if (not IsValid(Trainer) || not Trainer->GetIsAbleToTrain() || not IsValid(RallyPoint))
@@ -294,6 +302,7 @@ void URallyTargetTestSubsystem::StartTargetPhase(const TCHAR* TargetPath, const 
 	Check(M_PhaseSquad.IsValid(), FString::Printf(TEXT("%s_squad_spawned"), Label));
 	TrainUnit(M_PhaseSquad.Get());
 	bM_PhaseOrderChecked = false;
+	M_LastSoldierLogSeconds = 0.f;
 }
 
 bool URallyTargetTestSubsystem::TickTargetPhase(const EAbilityID ExpectedCommand, const TCHAR* Label)
@@ -307,12 +316,20 @@ bool URallyTargetTestSubsystem::TickTargetPhase(const EAbilityID ExpectedCommand
 	{
 		bM_PhaseOrderChecked = true;
 		LogUnitCommand(Label, M_PhaseSquad.Get());
-		Check(GetActiveCommand(M_PhaseSquad.Get()) == static_cast<uint8>(ExpectedCommand),
-		      FString::Printf(TEXT("squad_%s_rally_target"), Label));
+		// A quick action (a pickup next to the exit) can be done before this check: the target is then used up.
+		const bool bActionAlreadyDone = not M_PhaseTarget.IsValid();
+		Check(bActionAlreadyDone || GetActiveCommand(M_PhaseSquad.Get()) == static_cast<uint8>(ExpectedCommand),
+		      FString::Printf(TEXT("squad_%s_rally_target"), Label),
+		      bActionAlreadyDone ? TEXT("target already used up") : TEXT(""));
 	}
 	const ARTSRallyPointActor* RallyPoint = GetRallyPoint();
 	if (M_PhaseTarget.IsValid())
 	{
+		if (GetPhaseSeconds() - M_LastSoldierLogSeconds >= SoldierLogIntervalSeconds)
+		{
+			M_LastSoldierLogSeconds = GetPhaseSeconds();
+			LogPhaseSquadSoldiers(Label);
+		}
 		if (GetPhaseSeconds() < TargetUsedUpTimeoutSeconds)
 		{
 			return false;
@@ -524,8 +541,33 @@ void URallyTargetTestSubsystem::LogUnitCommand(const TCHAR* Label, AActor* Unit)
 	const float DistanceToRally = IsValid(Unit) && IsValid(RallyPoint)
 		                              ? FVector::Dist2D(Unit->GetActorLocation(), RallyPoint->GetActorLocation())
 		                              : -1.f;
-	UE_LOG(LogRTSRallyTargetTest, Display, TEXT("RTS_RALLY_TEST unit=%s active_command=%d dist_to_rally=%.0f"),
-	       Label, GetActiveCommand(Unit), DistanceToRally);
+	// Soldiers left: a capture takes the committed soldiers out of the squad, so a drop shows the capture started.
+	const ASquadController* Squad = Cast<ASquadController>(Unit);
+	const int32 Soldiers = IsValid(Squad) ? Squad->GetSquadUnitsCount() : -1;
+	UE_LOG(LogRTSRallyTargetTest, Display,
+	       TEXT("RTS_RALLY_TEST unit=%s active_command=%d dist_to_rally=%.0f soldiers=%d"),
+	       Label, GetActiveCommand(Unit), DistanceToRally, Soldiers);
+}
+
+void URallyTargetTestSubsystem::LogPhaseSquadSoldiers(const TCHAR* Label) const
+{
+	ASquadController* Squad = Cast<ASquadController>(M_PhaseSquad.Get());
+	if (not IsValid(Squad))
+	{
+		return;
+	}
+	const FVector TargetLocation = M_PhaseTarget.IsValid() ? M_PhaseTarget->GetActorLocation() : FVector::ZeroVector;
+	for (const ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+	{
+		const AAIController* SoldierAI = Cast<AAIController>(Soldier->GetController());
+		const UPathFollowingComponent* PathFollowing = IsValid(SoldierAI) ? SoldierAI->GetPathFollowingComponent() : nullptr;
+		const int32 MoveStatus = IsValid(PathFollowing) ? static_cast<int32>(PathFollowing->GetStatus()) : -1;
+		UE_LOG(LogRTSRallyTargetTest, Display,
+		       TEXT("RTS_RALLY_TEST soldier %s t=%.0f %s at=%s dist_to_target=%.0f speed=%.0f command=%d move_status=%d"),
+		       Label, GetPhaseSeconds(), *Soldier->GetName(), *Soldier->GetActorLocation().ToCompactString(),
+		       FVector::Dist2D(Soldier->GetActorLocation(), TargetLocation), Soldier->GetVelocity().Size(),
+		       static_cast<int32>(Soldier->GetActiveCommand()), MoveStatus);
+	}
 }
 
 uint8 URallyTargetTestSubsystem::GetActiveCommand(AActor* Unit)

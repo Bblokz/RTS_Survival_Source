@@ -22,6 +22,22 @@ struct FFieldDefenseTestPanelSamples
 	int32 FramesCovering = 0;
 	FString FirstCoveringDetails;
 };
+
+/**
+ * Per-frame reads of the active item's menu clock in the hold phase. The clock must only ever run down: the menu
+ * refreshes every second, and a refresh that restarts it from whole seconds shows as a step back.
+ */
+struct FFieldDefenseTestClockSamples
+{
+	int32 FramesSampled = 0;
+	int32 StepsBack = 0;
+	float LargestStepBackSeconds = 0.f;
+	FString LargestStepBackDetails;
+	// The item the last read belongs to; a new item restarts the clock, so reads only compare within one item.
+	FTrainingOption Option;
+	int32 QueuedCountOfOption = 0;
+	float LastSecondsLeft = -1.f;
+};
 class AStaticPreviewMesh;
 class URTSRequirement;
 class UTrainerComponent;
@@ -153,6 +169,10 @@ private:
 	float M_HoldMarkActiveProgress = 0.f;
 	// Resources taken away to stall the harvester; given back after the shortage was seen.
 	TMap<ERTSResourceType, int32> M_HoldDrainedResources;
+	// The active item's clock read every frame while the released pit and then the harvester train.
+	FFieldDefenseTestClockSamples M_ClockSamples;
+	void SampleActiveItemClock();
+	void CheckActiveItemClockRanSmoothly();
 
 	// -FieldDefenseCapture: an item of the training menu's class, made off screen to render the hold looks.
 	UPROPERTY()

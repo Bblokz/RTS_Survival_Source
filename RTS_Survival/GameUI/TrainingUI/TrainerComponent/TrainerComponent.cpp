@@ -30,6 +30,12 @@
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 
+namespace TrainerQueueTiming
+{
+	// The queue pays for and counts down its active item once per this many seconds.
+	constexpr float QueueTickSeconds = 1.f;
+}
+
 UTrainerComponent::UTrainerComponent()
 	: M_TTrainingOptions{},
 	  M_TrainingMenuManager(nullptr),
@@ -176,6 +182,63 @@ bool UTrainerComponent::GetIsActiveItemWaitingOnHold() const
 {
 	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
 	return ActiveItem && GetIsQueueItemWaitingOnHold(*ActiveItem);
+}
+
+bool UTrainerComponent::GetIsActiveItemCountingDown() const
+{
+	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
+	if (not ActiveItem || ActiveItem->RemainingTrainingTime <= 0)
+	{
+		return false;
+	}
+	if (M_TrainingEnabled.bIsQueueOnPause || bM_AtInsufficientResources || M_WaitForLoadingAsset
+		|| GetIsQueueItemWaitingOnHold(*ActiveItem))
+	{
+		return false;
+	}
+	const UWorld* World = GetWorld();
+	if (not World || not World->GetTimerManager().IsTimerActive(M_QueueHandle))
+	{
+		return false;
+	}
+	if (not ActiveItem->GetIsFieldDefense())
+	{
+		return true;
+	}
+	// A field defense only counts down once its pit stands, see UpdateQueue_GetIsActiveItemReadyToTrain.
+	const FFieldDefensePlacement* Placement = M_FieldDefenses.FindPlacement(ActiveItem->FieldDefenseId);
+	return Placement && Placement->State == EFieldDefenseConstructionState::Constructing;
+}
+
+float UTrainerComponent::GetActiveItemClockSecondsLeft() const
+{
+	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
+	if (not ActiveItem)
+	{
+		return 0.f;
+	}
+	const float WholeSecondsLeft = static_cast<float>(FMath::Max(ActiveItem->RemainingTrainingTime, 0));
+	if (bM_AtInsufficientResources)
+	{
+		// The clock swept through the second the player could not pay for; it waits at that point, which is where
+		// the next paid second picks up.
+		return FMath::Max(WholeSecondsLeft - TrainerQueueTiming::QueueTickSeconds, 0.f);
+	}
+	if (not GetIsActiveItemCountingDown())
+	{
+		return WholeSecondsLeft;
+	}
+	const UWorld* World = GetWorld();
+	if (not World)
+	{
+		return WholeSecondsLeft;
+	}
+	// Inside the queue's own tick the timer reports a full second (or a bit more) until it reschedules, while
+	// RemainingTrainingTime already counts the new second: wrap so that reads as the start of the new second.
+	const float SecondsIntoTick = FMath::Fmod(
+		FMath::Max(World->GetTimerManager().GetTimerElapsed(M_QueueHandle), 0.f),
+		TrainerQueueTiming::QueueTickSeconds);
+	return FMath::Max(WholeSecondsLeft - SecondsIntoTick, 0.f);
 }
 
 bool UTrainerComponent::BringFirstReleasedItemToFront()
@@ -1056,7 +1119,7 @@ void UTrainerComponent::UpdateUIQueueForInsufficientResourceState(
 		M_TrainingMenuManager->UpdateUIClockAtInsufficientResources(
 			bAtInsufficientResources,
 			ActiveItem.WidgetIndex,
-			ActiveItem.RemainingTrainingTime,
+			GetActiveItemClockSecondsLeft(),
 			ActiveItem.ItemID,
 			this);
 	}
@@ -1255,7 +1318,8 @@ void UTrainerComponent::StartQueueTimer(const bool bIsStartAfterPause)
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_QueueHandle);
-		World->GetTimerManager().SetTimer(M_QueueHandle, this, &UTrainerComponent::UpdateQueue, 1.f, true);
+		World->GetTimerManager().SetTimer(M_QueueHandle, this, &UTrainerComponent::UpdateQueue,
+		                                       TrainerQueueTiming::QueueTickSeconds, true);
 	}
 	if (M_TTrainingQueue.IsEmpty())
 	{

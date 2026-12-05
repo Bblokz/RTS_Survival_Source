@@ -73,6 +73,8 @@ private:
 	/** @brief Radixite gets the general harvest icon, metal its own, and the catalog has artwork for both. */
 	void CheckHarvestIconPerResource(const FVector& MetalLocation);
 	void LogUnitCommand(const TCHAR* Label, AActor* Unit) const;
+	// Logs each soldier of the phase squad (place, speed, command, path state) to show where a slow action stalls.
+	void LogPhaseSquadSoldiers(const TCHAR* Label) const;
 	static uint8 GetActiveCommand(AActor* Unit);
 
 	UTrainerComponent* GetTrainer() const;
@@ -101,6 +103,9 @@ private:
 	TWeakObjectPtr<AActor> M_PhaseTarget;
 	TWeakObjectPtr<AActor> M_PhaseSquad;
 	bool bM_PhaseOrderChecked = false;
+
+	// Game time of the last per-soldier log of the phase squad, so the walk to the target is logged every few seconds.
+	float M_LastSoldierLogSeconds = 0.f;
 	TWeakObjectPtr<AActor> M_ShotCamera;
 	bool bM_ShotRequested = false;
 };
