@@ -12,6 +12,8 @@
 
 class AAircraftMaster;
 class AEnemyController;
+class UEnemyRunwayTakeOffCinematic;
+enum class EEnemyRunwayTakeOffCinematicState : uint8;
 class UEnemyRunwaySortieData;
 struct FEnemyRunwaySortieLevel;
 class USoundBase;
@@ -69,6 +71,9 @@ public:
 
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Runway Sorties")
 	int32 GetActiveAircraftCount() const;
+
+	// The first take-off's shot (SortieData->FirstTakeOffCinematic) once it began; null before or when it is off.
+	UEnemyRunwayTakeOffCinematic* GetTakeOffCinematic() const { return M_TakeOffCinematic; }
 
 	virtual FColor GetPlacementColor() const override;
 	virtual FString GetConfigurationProblem() const override;
@@ -144,6 +149,13 @@ private:
 	FTimerHandle M_NextSortieTimerHandle;
 	FTimerHandle M_NextTakeOffTimerHandle;
 
+	// Shot of the first take-off; created once, for the first aircraft of the first sortie.
+	UPROPERTY()
+	TObjectPtr<UEnemyRunwayTakeOffCinematic> M_TakeOffCinematic = nullptr;
+
+	// The running sortie's take-off lines wait for the take-off shot to be over (a takeover stops portraits).
+	bool bM_TakeOffLinesHeldForCinematic = false;
+
 	int32 M_SortieCount = 0;
 	int32 M_AircraftLeftToLaunch = 0;
 	int32 M_LastPilotLineIndex = INDEX_NONE;
@@ -183,6 +195,13 @@ private:
 	AActor* FindPlayerHQ() const;
 	AActor* FindRandomPlayerUnit() const;
 	FVector GetExitLocation(const FVector& TargetLocation) const;
+
+	// ----- First take-off cinematic -----
+	/** @return True when the next take-off is to be filmed: the shot is on and was never begun. */
+	bool GetShouldFilmNextTakeOff() const;
+	void BeginTakeOffCinematic(AAircraftMaster* Aircraft, const FAircraftRunwayTakeOffRoute& Route);
+	void HandleTakeOffCinematicOver(EEnemyRunwayTakeOffCinematicState State);
+	void ReleaseHeldTakeOffLines();
 
 	// ----- Voice -----
 	void PlayTakeOffLines();

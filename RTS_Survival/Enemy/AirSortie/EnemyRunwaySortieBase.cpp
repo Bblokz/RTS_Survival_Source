@@ -4,6 +4,7 @@
 
 #include "EngineUtils.h"
 #include "EnemyRunwaySortieData.h"
+#include "EnemyRunwayTakeOffCinematic.h"
 #include "TimerManager.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -98,6 +99,10 @@ void AEnemyRunwaySortieBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		M_AircraftClassLoadHandle.Reset();
 	}
 	M_ActiveAircraft.Empty();
+	if (IsValid(M_TakeOffCinematic))
+	{
+		M_TakeOffCinematic->Cancel();
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -309,8 +314,17 @@ void AEnemyRunwaySortieBase::LaunchSortie()
 	UE_LOG(LogEnemyRunwaySortie, Display, TEXT("RUNWAY_SORTIE %s: sortie %d, %d aircraft, target %s (%s)."),
 	       *SortieId.ToString(), M_SortieCount, M_AircraftLeftToLaunch, *GetNameSafe(M_Target.TargetActor.Get()),
 	       M_Target.bM_IsPlayerHQ ? TEXT("HQ") : TEXT("unit"));
-	PlayTakeOffLines();
+	bM_TakeOffLinesHeldForCinematic = GetShouldFilmNextTakeOff();
+	if (not bM_TakeOffLinesHeldForCinematic)
+	{
+		PlayTakeOffLines();
+	}
 	LaunchNextAircraft();
+	// The filmed aircraft did not get onto the runway: no shot, the lines play now.
+	if (bM_TakeOffLinesHeldForCinematic && M_TakeOffCinematic == nullptr)
+	{
+		ReleaseHeldTakeOffLines();
+	}
 }
 
 void AEnemyRunwaySortieBase::LaunchNextAircraft()
@@ -357,6 +371,10 @@ AAircraftMaster* AEnemyRunwaySortieBase::SpawnAircraftOnRunway()
 	}
 	Aircraft->OnRunwayTakeOffCompleted.AddUObject(this, &AEnemyRunwaySortieBase::HandleAircraftAirborne);
 	Aircraft->OnDestroyed.AddUniqueDynamic(this, &AEnemyRunwaySortieBase::HandleAircraftDestroyed);
+	if (bM_TakeOffLinesHeldForCinematic && M_TakeOffCinematic == nullptr)
+	{
+		BeginTakeOffCinematic(Aircraft, Route);
+	}
 	return Aircraft;
 }
 
@@ -548,6 +566,49 @@ FVector AEnemyRunwaySortieBase::GetExitLocation(const FVector& TargetLocation) c
 	RTSFunctionLibrary::ReportError("Runway sortie " + GetName() + " has no exit points and no enemy global abilities "
 		"manager: its aircraft leave back over the runway.");
 	return GetActorLocation();
+}
+
+// ------------------------------------------------------------------
+// First take-off cinematic
+// ------------------------------------------------------------------
+
+bool AEnemyRunwaySortieBase::GetShouldFilmNextTakeOff() const
+{
+	return IsValid(SortieData) && SortieData->FirstTakeOffCinematic.bEnabled && M_TakeOffCinematic == nullptr;
+}
+
+void AEnemyRunwaySortieBase::BeginTakeOffCinematic(AAircraftMaster* Aircraft, const FAircraftRunwayTakeOffRoute& Route)
+{
+	if (not GetShouldFilmNextTakeOff())
+	{
+		return;
+	}
+	M_TakeOffCinematic = NewObject<UEnemyRunwayTakeOffCinematic>(this);
+	M_TakeOffCinematic->OnOver.AddUObject(this, &AEnemyRunwaySortieBase::HandleTakeOffCinematicOver);
+	if (not M_TakeOffCinematic->Begin(Aircraft, Route, SortieData->FirstTakeOffCinematic))
+	{
+		ReleaseHeldTakeOffLines();
+		return;
+	}
+	UE_LOG(LogEnemyRunwaySortie, Display, TEXT("RUNWAY_SORTIE %s: filming the first take-off of %s."),
+	       *SortieId.ToString(), *Aircraft->GetName());
+}
+
+void AEnemyRunwaySortieBase::HandleTakeOffCinematicOver(const EEnemyRunwayTakeOffCinematicState State)
+{
+	UE_LOG(LogEnemyRunwaySortie, Display, TEXT("RUNWAY_SORTIE %s: take-off shot over (%s)."), *SortieId.ToString(),
+	       *UEnum::GetValueAsString(State));
+	ReleaseHeldTakeOffLines();
+}
+
+void AEnemyRunwaySortieBase::ReleaseHeldTakeOffLines()
+{
+	if (not bM_TakeOffLinesHeldForCinematic)
+	{
+		return;
+	}
+	bM_TakeOffLinesHeldForCinematic = false;
+	PlayTakeOffLines();
 }
 
 // ------------------------------------------------------------------

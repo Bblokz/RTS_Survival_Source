@@ -1433,3 +1433,36 @@ gate, so the old one most likely went unnoticed).
   "Hmm... one of our supply depots has stopped responding... 150th Rifle Division, move in and check it out!").
 - The released units still count on the "Prevent alarm" plate, and the alarm no longer pulls them off the point.
 - Map: `berlin_improvements_map.py` (`supply_point`); `SPR_Crane` stands 18 m west of the crane (-13555, 37506).
+
+## 20. Last rail wave heavy tank and first Sturmovik take-off shot (2026-12-02)
+
+### 20.1 Extra IS on the last train
+
+- `DA_Berlin_ResponseForce.LastWaveTank` (generic `FSovietCounterattackLastWaveTankSettings`, off by default): the last
+  wave's train brings one extra tank on its own flatcar (`SM_CargoTank_IS2`), spawned as the exact class:
+  - Hard: `Rus_Vehicle_IS-1_Soviet` (HEAT shells, HEAT spaced skirts);
+  - Brutal and Ironman: `Rus_Vehicle_IS-2_Soviet` (Soviet add-on armour);
+  - New To RTS and Normal: none.
+- It leads its train group (front grid slot) and attack-moves with it. It has its own minimap marker (`EnemyBoss`)
+  until it dies, also in the kill-the-remaining phase (no second "remaining" icon). It counts as undelivered while on
+  the train.
+- Without a usable train it spawns at the station with the last wave (same fallback as the train's units).
+- Code: `SovietCounterattackLastWaveTank.cpp`; data set by `Tools/BerlinMap/mission/berlin_last_train_and_sturmovik_shot.py`.
+
+### 20.2 First Sturmovik take-off shot
+
+- `DA_Berlin_SturmovikSorties.FirstTakeOffCinematic` (generic `FEnemyRunwayTakeOffCinematicSettings` on
+  `UEnemyRunwaySortieData`, off by default; runtime `UEnemyRunwayTakeOffCinematic`).
+- Only the first aircraft of the first sortie. The shot opens when it has 60 m of runway left and lasts 9 s
+  (hold Space to skip). Clock sequence: `LS_Berlin_SturmovikTakeOff`, an empty copy of `LS_Intro_HeavyWave`.
+- Camera: 50 m west of the runway (the side away from the Reichstag), 30 m back from the lift-off point, 15 m up,
+  drifting 15 m north. It follows the Il-2 with the aim pulled 30 % towards the Reichstag ruin (8100, -15500, 12 m),
+  so the aircraft lifts off between the camera and the Reichstag. When a trace from the camera to the lift-off point
+  is blocked, the camera rises in 5 m steps (up to 30 m). Fog is lifted 90 m around the lift-off point and the ruin.
+- No map change: the camera is computed from the placed runway points and the data asset.
+- The takeover is hosted by an active mission stage. When the screen is busy at the moment the shot should open
+  (alarm cinematic, another takeover, an info takeover, a camera tour, a menu), the shot is dropped; the take-off never
+  waits. The first sortie's pilot and advisor lines wait until the shot is over, because a takeover stops the playing
+  portrait.
+- Tests: `RTS.Enemy.RunwaySortie.TakeOffCinematic` (Berlin framing flown through a simulated take-off at 25 and
+  40 m/s) and `RTS.Missions.SovietCounterattack.LastWaveTank`.

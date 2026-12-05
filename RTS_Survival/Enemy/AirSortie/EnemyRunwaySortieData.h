@@ -7,6 +7,7 @@
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 #include "RTS_Survival/GameUI/Portrait/RTSPortraitTypes.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilityType/EGlobalAbilityType.h"
+#include "RTS_Survival/Enemy/AirSortie/EnemyRunwayTakeOffCinematic.h"
 #include "RTS_Survival/Units/Aircraft/AircraftRunway/AircraftRunwayTakeOff.h"
 
 #include "EnemyRunwaySortieData.generated.h"
@@ -101,6 +102,11 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Voice")
 	ERTSPortraitTypes AnnouncerPortrait = ERTSPortraitTypes::GermanAnnouncer;
+
+	// Skippable shot of the very first take-off (the first aircraft of the first sortie); the first sortie's voice
+	// lines wait until it is over, because a cinematic takeover stops the portrait that is playing.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
+	FEnemyRunwayTakeOffCinematicSettings FirstTakeOffCinematic;
 
 	/** @return The sortie size and pace of a difficulty; Ironman uses Brutal. */
 	const FEnemyRunwaySortieLevel& GetLevelForDifficulty(const ERTSGameDifficulty Difficulty) const;
