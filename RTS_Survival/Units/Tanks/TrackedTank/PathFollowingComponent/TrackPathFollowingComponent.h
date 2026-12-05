@@ -212,6 +212,16 @@ public:
 
 	bool GetIsFollowingPath() const { return GetStatus() == EPathFollowingStatus::Moving; }
 
+	/**
+	 * @brief A building, expansion or field defence started blocking vehicles on or near this path (paths ignore
+	 * navmesh invalidation, see AAITankMaster::FindPathForMoveRequest); plans the move under way again around it.
+	 */
+	void RepathAfterNavigationChange();
+
+	bool GetIsStuck() const { return bIsStuck; }
+	float GetPathPointAcceptanceRadius() const { return CurrentAcceptanceRadius; }
+	FVector GetUnstuckDestination() const { return UnStuckDestination; }
+
 	const FVehicleAvoidanceState& GetVehicleAvoidanceState() const { return M_VehicleAvoidance; }
 
 	/**
@@ -244,6 +254,13 @@ public:
 	*/
 	UFUNCTION(BlueprintCallable, Category = "Vehicle AI|Reverse")
 	void SetReverse(bool Reverse);
+
+	/**
+	 * @brief A forced reverse that starts facing its target would back away from it in a wide arc; this pivots the
+	 * rear onto the target on the spot first, however far the target is. Set before the move; SetReverse(false) clears it.
+	 * @param bPivotFirst Whether the next forced reverse paths start with that pivot.
+	 */
+	void SetPivotRearToTargetBeforeReverse(bool bPivotFirst);
 
 
 	/**
@@ -492,6 +509,22 @@ protected:
 
 	/** sets properties relating to path following */
 	virtual void SetMoveSegment(int32 SegmentStartIndex) override;
+
+	/**
+	 * @brief A new path is followed from where the vehicle stands: the engine would resume it where the old segment's
+	 * navmesh polygons recur, which on open ground can be corners further on, and a tank steers straight at its target.
+	 * @param ConsideredPath The path about to be followed.
+	 * @return 0, or 1 when the vehicle already stands nearer the second point than the first.
+	 */
+	virtual int32 DetermineStartingPathPoint(const FNavigationPath* ConsideredPath) const override;
+
+	/**
+	 * @brief A corner counts as reached before the vehicle is on it (acceptance radius, passing its line); the vehicle
+	 * then steers straight at the next point. Only accepted early when that line stays on the vehicle's navmesh.
+	 * @param CurrentLocation The agent's location.
+	 * @return Whether to move on to the next path segment.
+	 */
+	virtual bool HasReachedCurrentTarget(const FVector& CurrentLocation) const override;
 
 	/** Keeps the request's goal acceptance radius, which SetMoveSegment would otherwise replace on the last segment. */
 	virtual FAIRequestID RequestMove(const FAIMoveRequest& RequestData, FNavPathSharedPtr InPath) override;
@@ -783,6 +816,9 @@ private:
 	FVector GetUnstuckLocation(const FVector& MoveFocus);
 	bool VisibilityTrace(const FVector& Start, const FVector& End) const;
 	FVector TeleportOrCalculateUnstuckDestination(const FVector& MoveFocus);
+
+	/** @return Whether the vehicle can drive to the unstuck spot on its own navmesh; buildings are not solid to it. */
+	bool GetIsUnstuckLocationOnNavMesh(const FVector& UnstuckLocation) const;
 	FVector FindTeleportLocation();
 	void ResetStuck();
 
@@ -958,6 +994,9 @@ private:
 	// Tracks if a reverse command starts inside the deadzone, requiring rear alignment before reversing.
 	bool bM_ReverseToPositionInDeadzone = false;
 
+	// Arms the rear alignment above for every new forced-reverse path, not only those that start inside the deadzone.
+	bool bM_PivotRearToTargetBeforeReverse = false;
+
 	/* Helper to return the agents current location in the world */
 	FVector GetAgentLocation() const;
 
@@ -1120,6 +1159,60 @@ private:
 	void RepathAroundParkedVehicles();
 	void UpdateBackOff(const FVehicleAvoidanceFrame& Frame, float DeltaTime, FVehicleAvoidanceOutput& Output);
 	float GetFreeDistanceBehind(const FVehicleAvoidanceFrame& Frame) const;
+
+	/**
+	 * @brief Avoidance steers off the path to pass vehicles; next to a building that would drive the hull into it.
+	 * Keeps the push on this vehicle's own navmesh, passing on the other side or not at all when that side is closed.
+	 * @param Push Wanted sideways push, positive to the right of the travel direction.
+	 * @param Frame This frame's travel direction.
+	 * @param PawnLocation Where the vehicle is.
+	 * @return The push to use.
+	 */
+	float KeepPushOnNavMesh(float Push, const FVehicleAvoidanceFrame& Frame, const FVector& PawnLocation);
+
+	/** @return How far the vehicle's own navmesh reaches from its location along Direction, up to MaxDistance. */
+	float GetNavigableDistance(const FVector& PawnLocation, const FVector2D& Direction, float MaxDistance) const;
+
+	/**
+	 * @return The location moved onto the vehicle's own navmesh, or unchanged when none is near. A hull pressed a few
+	 * cm past the navmesh edge would otherwise see every navmesh ray blocked where it starts.
+	 */
+	FVector ProjectOntoOwnNavMesh(const FVector& Location) const;
+
+	/**
+	 * @return Whether leaning on the blocker would shove it off the navmesh, into a building: buildings are not solid
+	 * to hulls, so a wedged vehicle pushed long enough ends up inside one. Then the vehicle stops pushing and backs off.
+	 */
+	bool GetWouldPushBlockerOffNavMesh(const FVehicleAvoidanceFrame& Frame) const;
+
+	/** Notes whether the hull's centre left its own navmesh, and where the nearest navmesh is. */
+	void UpdateOffOwnNavMesh();
+
+	/**
+	 * @brief A centre off the navmesh lies in a building's padding; driving on at speed or pivoting there sweeps the
+	 * hull into the building. Steers slowly back onto the navmesh, a little ahead along the way the vehicle goes.
+	 * @param Frame This frame's driving directions.
+	 * @param Output Receives the steering point and speed cap.
+	 */
+	void SteerBackOntoNavMesh(const FVehicleAvoidanceFrame& Frame, FVehicleAvoidanceOutput& Output) const;
+
+	/**
+	 * @brief The vehicle steers straight at its next path point; once pushed or knocked off its path that line can
+	 * run through a building. A line that leaves the vehicle's own navmesh gets a new path from where it stands.
+	 * @param Destination The point the vehicle steers at this frame.
+	 * @param DeltaTime Frame time; checks and repaths are throttled.
+	 */
+	void TryRepathWhenLineToTargetLeavesNavMesh(const FVector& Destination, float DeltaTime);
+
+	/**
+	 * @brief Buildings are not solid to a driving hull; the navmesh edge is what keeps it out. Caps the speed by how far
+	 * the vehicle can drive along its heading on its navmesh, so a hull that overshoots a corner turns before the edge.
+	 * @param Destination The point the vehicle steers at; an edge beyond it is not in the way.
+	 * @param Frame This frame's driving directions.
+	 * @param Output Receives the lower speed cap.
+	 */
+	void CapSpeedByNavMeshAhead(const FVector& Destination, const FVehicleAvoidanceFrame& Frame,
+	                            FVehicleAvoidanceOutput& Output) const;
 	bool GetIsTeleportLocationFreeOfVehicles(const FVector& TeleportLocation) const;
 	void DebugVehicleAvoidance(const FVehicleAvoidanceFrame& Frame, float DeltaTime) const;
 };

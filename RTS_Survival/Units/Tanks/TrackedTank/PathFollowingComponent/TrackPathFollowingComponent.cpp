@@ -141,6 +141,29 @@ namespace TrackFollowingReverseDeadzone
 	constexpr float ReverseDeadzoneDistanceBufferPercent = 0.15f;
 }
 
+namespace TrackFollowingStuckDetection
+{
+	// Yaw rate above which a vehicle counts as pivoting; tank turn rates are 40-80 deg/s, a wedged hull wobbles below.
+	constexpr float PivotingYawRateDegrees = 20.f;
+
+	/** @return Whether the pawn's physics body yaws faster than PivotingYawRateDegrees around its own up axis. */
+	bool GetIsPawnPivoting(const APawn* Pawn)
+	{
+		if (not IsValid(Pawn))
+		{
+			return false;
+		}
+		const UPrimitiveComponent* RootPrimitive = Cast<UPrimitiveComponent>(Pawn->GetRootComponent());
+		if (not IsValid(RootPrimitive) || not RootPrimitive->IsSimulatingPhysics())
+		{
+			return false;
+		}
+		const FVector AngularVelocityDegrees = RootPrimitive->GetPhysicsAngularVelocityInDegrees();
+		const float YawRateDegrees = FVector::DotProduct(AngularVelocityDegrees, Pawn->GetActorUpVector());
+		return FMath::Abs(YawRateDegrees) > PivotingYawRateDegrees;
+	}
+}
+
 int32 UTrackPathFollowingComponent::M_TicksCountCheckOverlappers = TrackFollowingOverlapCleanup::CleanupTickInterval;
 float UTrackPathFollowingComponent::M_TimeTillDiscardOverlap = 3.f;
 
@@ -743,7 +766,13 @@ void UTrackPathFollowingComponent::SetReverse(bool Reverse)
 	if (not bWantsReverse)
 	{
 		bM_ReverseToPositionInDeadzone = false;
+		bM_PivotRearToTargetBeforeReverse = false;
 	}
+}
+
+void UTrackPathFollowingComponent::SetPivotRearToTargetBeforeReverse(const bool bPivotFirst)
+{
+	bM_PivotRearToTargetBeforeReverse = bPivotFirst;
 }
 
 bool UTrackPathFollowingComponent::IsReversing()
@@ -1198,6 +1227,28 @@ void UTrackPathFollowingComponent::ResetMovingOverlapYieldDependency()
 }
 
 
+// TEMP_REVERSE_DEBUG begin
+namespace TempReverseDebug
+{
+	static TMap<const void*, double> GLastLogTime;
+	static bool ShouldLog(const UObject* Comp, const UWorld* World)
+	{
+		if (not World)
+		{
+			return false;
+		}
+		const double Now = World->GetTimeSeconds();
+		double& Last = GLastLogTime.FindOrAdd(Comp, -100.0);
+		if (Now - Last < 0.5)
+		{
+			return false;
+		}
+		Last = Now;
+		return true;
+	}
+}
+// TEMP_REVERSE_DEBUG end
+
 void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float DeltaTime)
 {
 	// .65 ms for 100 vehicles.
@@ -1226,6 +1277,14 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	// Disables engine block detection while waiting.
 	if (CheckOverlapIdleAllies(DeltaTime))
 	{
+		// TEMP_REVERSE_DEBUG
+		if (bWantsReverse && TempReverseDebug::ShouldLog(this, GetWorld()))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("TEMP_REV %s t=%.2f OVERLAP_IDLE_WAIT loc=%s yaw=%.1f speed=%.0f"),
+			       *GetNameSafe(ControlledPawn), GetWorld()->GetTimeSeconds(),
+			       *ControlledPawn->GetActorLocation().ToCompactString(), ControlledPawn->GetActorRotation().Yaw,
+			       ControlledPawn->GetVelocity().Size2D());
+		}
 		ResetMovingOverlapYieldDependency();
 		UpdateEngineBlockDetectionForOverlapResponse(true);
 		return;
@@ -1260,6 +1319,14 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 			const float Steering = SteeringScale * FMath::Sign(SignedReverseFacingAngle);
 			M_LastSteeringInput = Steering;
 			M_LastThrottleInput = 0.f;
+			// TEMP_REVERSE_DEBUG
+			if (TempReverseDebug::ShouldLog(this, GetWorld()))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("TEMP_REV %s t=%.2f REVERSE_POSITION_PIVOT loc=%s yaw=%.1f speed=%.0f dest=%s facing=%.1f steer=%.2f"),
+				       *GetNameSafe(ControlledPawn), GetWorld()->GetTimeSeconds(),
+				       *ControlledPawn->GetActorLocation().ToCompactString(), ControlledPawn->GetActorRotation().Yaw,
+				       M_CurrentSpeed, *Destination.ToCompactString(), SignedReverseFacingAngle, Steering);
+			}
 			UpdateVehicle(/*Throttle*/0.f, /*CurrentSpeed*/M_CurrentSpeed, DeltaTime, /*Brake*/0.f, /*Steering*/
 			                          Steering);
 			return;
@@ -1355,8 +1422,10 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	{
 		CalculatedThrottleValue = 0.f;
 
-		// Max steering.
-		Steering = FMath::Sign(SignedTargetAngle);
+		// Max steering: the nose turns to the target, or in the reverse deadzone the rear does (angle towards 180).
+		// Steering towards the target there parks the nose on it and the pivot stalls with the sign flipping round 0.
+		const float TurnTowardsTarget = SignedTargetAngle >= 0.f ? 1.f : -1.f;
+		Steering = bM_IsInReverseDeadzone ? -TurnTowardsTarget : TurnTowardsTarget;
 		if (bDebugSlowDown && not bM_IsInReverseDeadzone)
 		{
 			RTSFunctionLibrary::PrintString("Frontal deadzone, only steering!", FColor::Black);
@@ -1415,6 +1484,23 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	}
 	M_LastSteeringInput = Steering;
 	M_LastThrottleInput = CalculatedThrottleValue;
+	// TEMP_REVERSE_DEBUG
+	if (bWantsReverse && TempReverseDebug::ShouldLog(this, GetWorld()))
+	{
+		UE_LOG(LogTemp, Warning,
+		       TEXT("TEMP_REV %s t=%.2f DRIVE loc=%s yaw=%.1f speed=%.0f dest=%s steerDest=%s angle=%.1f dist=%.0f finalDist=%.0f rev=%d dz=%d rdz=%d revPosDz=%d thr=%.2f steer=%.2f adjSpeed=%.0f avCap=%.0f avThrLim=%.2f avBackOff=%d avLimit=%d offNav=%d ovCap=%.0f ovThr=%.2f ovSteer=%d stuck=%d seg=%d last=%d dzDist=%.0f dzAngle=%.0f"),
+		       *GetNameSafe(ControlledPawn), GetWorld()->GetTimeSeconds(),
+		       *ControlledPawn->GetActorLocation().ToCompactString(), ControlledPawn->GetActorRotation().Yaw,
+		       M_CurrentSpeed, *Destination.ToCompactString(), *AvoidanceOutput.SteeringDestination.ToCompactString(),
+		       SignedTargetAngle, DestinationDistance, FinalDestinationDistance, bReversing ? 1 : 0,
+		       bM_IsInDeadzone ? 1 : 0, bM_IsInReverseDeadzone ? 1 : 0, bM_ReverseToPositionInDeadzone ? 1 : 0,
+		       CalculatedThrottleValue, Steering, AdjustedDesiredSpeed, AvoidanceOutput.SpeedCap,
+		       AvoidanceOutput.ThrottleLimit, AvoidanceOutput.bShouldBackOff ? 1 : 0,
+		       AvoidanceOutput.bIsLimitingSpeed ? 1 : 0, M_VehicleAvoidance.bIsOffOwnNavMesh ? 1 : 0,
+		       OverlapAdjustment.DesiredSpeedCap, OverlapAdjustment.ThrottleScale,
+		       OverlapAdjustment.bShouldAdjustSteering ? 1 : 0, bIsStuck ? 1 : 0, MoveSegmentEndIndex,
+		       bIsLastPathPoint ? 1 : 0, DeadZoneDistance, DeadZoneAngle);
+	}
 	M_TrackPhysicsMovement->SetDriveStrength(AvoidanceOutput.DriveStrength);
 	UpdateVehicle(CalculatedThrottleValue,
 	              M_CurrentSpeed,
@@ -1579,7 +1665,7 @@ void UTrackPathFollowingComponent::UpdateReverseDeadzoneStateForNewPath()
 	const float ReverseDeadzoneRange = DeadZoneDistance *
 		(1.0f + TrackFollowingReverseDeadzone::ReverseDeadzoneDistanceBufferPercent);
 	const float DistanceToDestination = FVector::Dist(GetAgentLocation(), PathPoints.Last().Location);
-	if (DistanceToDestination > ReverseDeadzoneRange)
+	if (DistanceToDestination > ReverseDeadzoneRange && not bM_PivotRearToTargetBeforeReverse)
 	{
 		return;
 	}
@@ -1727,6 +1813,57 @@ FAIRequestID UTrackPathFollowingComponent::RequestMove(const FAIMoveRequest& Req
 {
 	M_RequestedGoalAcceptanceRadius = RequestData.GetAcceptanceRadius();
 	return Super::RequestMove(RequestData, InPath);
+}
+
+int32 UTrackPathFollowingComponent::DetermineStartingPathPoint(const FNavigationPath* ConsideredPath) const
+{
+	if (ConsideredPath == nullptr || not ConsideredPath->IsValid())
+	{
+		return INDEX_NONE;
+	}
+	// A start and a goal only: the engine starts such a path at point 0 as well.
+	constexpr int32 StartAndGoalPointCount = 2;
+	const TArray<FNavPathPoint>& PathPoints = ConsideredPath->GetPathPoints();
+	if (PathPoints.Num() <= StartAndGoalPointCount || not NavMovementInterface.IsValid())
+	{
+		return 0;
+	}
+	// Skipping point 0 only when nearer point 1: a path started where the vehicle was moved off (projected start).
+	const FVector FeetLocation = NavMovementInterface->GetFeetLocation();
+	const bool bIsNearerSecondPoint = FVector::DistSquared2D(FeetLocation, PathPoints[1].Location) <
+		FVector::DistSquared2D(FeetLocation, PathPoints[0].Location);
+	return bIsNearerSecondPoint ? 1 : 0;
+}
+
+bool UTrackPathFollowingComponent::HasReachedCurrentTarget(const FVector& CurrentLocation) const
+{
+	// Within this distance the vehicle stands on the corner; beyond it keeps steering at the corner first. The vehicle
+	// blueprints accept path points from 400 cm off, which cut corners straight through buildings.
+	constexpr float OnCornerDistance = 150.f;
+	// Path points lie on the navmesh border; a ray that stops this close to the next point only grazed that border.
+	constexpr float NextPointTolerance = 60.f;
+	if (not Super::HasReachedCurrentTarget(CurrentLocation))
+	{
+		return false;
+	}
+	if (bIsLastPathPoint || bWalkingNavLinkStart || not IsValid(MyNavData) || not Path.IsValid())
+	{
+		return true;
+	}
+	const TArray<FNavPathPoint>& PathPoints = Path->GetPathPoints();
+	const int32 FollowingPointIndex = MoveSegmentEndIndex + 1;
+	if (not PathPoints.IsValidIndex(FollowingPointIndex) ||
+		FVector::DistSquared2D(CurrentLocation, PathPoints[MoveSegmentEndIndex].Location) <=
+		FMath::Square(OnCornerDistance))
+	{
+		return true;
+	}
+	const FVector& FollowingPoint = PathPoints[FollowingPointIndex].Location;
+	FVector HitLocation;
+	const bool bIsLineBlocked = MyNavData->Raycast(ProjectOntoOwnNavMesh(CurrentLocation), FollowingPoint, HitLocation,
+	                                               MyNavData->GetDefaultQueryFilter(), GetOwner());
+	return not bIsLineBlocked ||
+		FVector::DistSquared2D(HitLocation, FollowingPoint) <= FMath::Square(NextPointTolerance);
 }
 
 void UTrackPathFollowingComponent::SetMoveSegment(int32 SegmentStartIndex)
@@ -2140,22 +2277,45 @@ FVector UTrackPathFollowingComponent::GetUnstuckLocation(const FVector& MoveFocu
 		SecondCheckLocation = AgentLocation + (RightVector * UnStuckTraceDistance);
 	}
 
+	// Off its navmesh the vehicle stands in a building's padding: the way out is the nearest navmesh, nothing else.
+	const FVector NearestNavMeshLocation = ProjectOntoOwnNavMesh(AgentLocation);
+	if (M_VehicleAvoidance.bIsOffOwnNavMesh)
+	{
+		return NearestNavMeshLocation;
+	}
+
 	// Perform visibility trace on the first preferred side
-	if (!VisibilityTrace(AgentLocation, FirstCheckLocation))
+	if (not VisibilityTrace(AgentLocation, FirstCheckLocation) && GetIsUnstuckLocationOnNavMesh(FirstCheckLocation))
 	{
 		DrawDebugSphere(GetWorld(), FirstCheckLocation, 50.f, 12, FColor::Purple, false, 1.f);
 		return FirstCheckLocation;
 	}
 
 	// If first trace fails, perform visibility trace on the opposite side
-	if (!VisibilityTrace(AgentLocation, SecondCheckLocation))
+	if (not VisibilityTrace(AgentLocation, SecondCheckLocation) && GetIsUnstuckLocationOnNavMesh(SecondCheckLocation))
 	{
 		DrawDebugSphere(GetWorld(), SecondCheckLocation, 50.f, 12, FColor::Purple, false, 1.f);
 		return SecondCheckLocation;
 	}
 
-	// Fallback: Move backward if both sides are blocked
-	return AgentLocation - (ForwardVector * UnStuckDistance);
+	// Fallback: Move backward if both sides are blocked; buildings are not solid, so never into one.
+	const FVector BackLocation = AgentLocation - (ForwardVector * UnStuckDistance);
+	return GetIsUnstuckLocationOnNavMesh(BackLocation) ? BackLocation : NearestNavMeshLocation;
+}
+
+bool UTrackPathFollowingComponent::GetIsUnstuckLocationOnNavMesh(const FVector& UnstuckLocation) const
+{
+	// Path points and edges are fine to drive to; a ray stopping this close to the spot only grazed the edge.
+	constexpr float UnstuckLocationTolerance = 60.f;
+	if (not IsValid(MyNavData))
+	{
+		return true;
+	}
+	FVector HitLocation;
+	const bool bIsLineBlocked = MyNavData->Raycast(ProjectOntoOwnNavMesh(GetAgentLocation()), UnstuckLocation,
+	                                               HitLocation, MyNavData->GetDefaultQueryFilter(), GetOwner());
+	return not bIsLineBlocked ||
+		FVector::DistSquared2D(HitLocation, UnstuckLocation) <= FMath::Square(UnstuckLocationTolerance);
 }
 
 bool UTrackPathFollowingComponent::VisibilityTrace(const FVector& Start, const FVector& End) const
@@ -2217,14 +2377,22 @@ FVector UTrackPathFollowingComponent::FindTeleportLocation()
 	const FVector Direction = (VehicleCurrentDestination - StartLocation).GetSafeNormal();
 	const FVector EndLocation = StartLocation + (Direction * TeleportDistance);
 
-	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	if (NavSys)
+	// The vehicle's own navmesh: on the default (infantry) one buildings are walkable, so the vehicle could be put
+	// inside one.
+	FNavLocation NavLocation;
+	const FVector TeleportProjectExtent(500.f, 500.f, 500.f);
+	if (IsValid(MyNavData))
 	{
-		FNavLocation NavLocation;
-		if (NavSys->ProjectPointToNavigation(EndLocation, NavLocation, FVector(500.f, 500.f, 500.f)))
+		if (MyNavData->ProjectPoint(EndLocation, NavLocation, TeleportProjectExtent))
 		{
 			return NavLocation.Location + FVector(0.f, 0.f, TeleportUnstuckZOffset);
 		}
+		return FVector::ZeroVector;
+	}
+	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (NavSys && NavSys->ProjectPointToNavigation(EndLocation, NavLocation, TeleportProjectExtent))
+	{
+		return NavLocation.Location + FVector(0.f, 0.f, TeleportUnstuckZOffset);
 	}
 
 	// Teleportation not possible, return zero vector
@@ -2449,6 +2617,17 @@ bool UTrackPathFollowingComponent::UpdateStuckSamples()
 		0)
 	{
 		LastStuckSampleTime = GameTime;
+
+		// Pivoting in place on a deadzone turn is progress: a short stuck window must not teleport a turning vehicle.
+		// A vehicle wedged so it cannot pivot has no yaw rate and is still caught.
+		const bool bIsPivotingInDeadzone = (bM_IsInDeadzone || bM_IsInReverseDeadzone) &&
+			TrackFollowingStuckDetection::GetIsPawnPivoting(ControlledPawn);
+		if (bIsPivotingInDeadzone)
+		{
+			StuckLocationSamples.Reset();
+			NextStuckSampleIdx = 0;
+			return false;
+		}
 
 		if (StuckLocationSamples.Num() < StuckDetectionSampleCount)
 		{

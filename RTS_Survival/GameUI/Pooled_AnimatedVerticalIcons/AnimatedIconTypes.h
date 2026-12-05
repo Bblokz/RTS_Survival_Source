@@ -22,7 +22,9 @@ enum class ERTSVerticalAnimatedIcon : uint8
 	Command_TowActor,
 	Command_ReturnToBase,
 	Command_Capture,
-	Command_ManTeamWeapon
+	Command_ManTeamWeapon,
+	// Harvesting a metal resource; Command_HarvestResource is the radixite (and any other resource) harvest.
+	Command_HarvestMetal
 };
 
 /** @brief Callers can override an icon's default lifetime without changing its shared artwork. */

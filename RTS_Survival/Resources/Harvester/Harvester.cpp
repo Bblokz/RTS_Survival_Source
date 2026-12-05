@@ -2456,6 +2456,13 @@ void UHarvester::CheckReverseIntoUnloadBayProgress()
 	}
 	const FVector Location = Owner->GetActorLocation();
 	const float Yaw = Owner->GetActorRotation().Yaw;
+	// TEMP_REVERSE_DEBUG
+	UE_LOG(LogTemp, Warning, TEXT("TEMP_REV_H %s t=%.2f loc=%s yaw=%.1f speed=%.0f pfStatus=%d noProgress=%.2f"),
+	       *GetNameSafe(Owner), GetWorld()->GetTimeSeconds(), *Location.ToCompactString(), Yaw,
+	       Owner->GetVelocity().Size2D(),
+	       (GetIsValidAIController() && M_AIController->GetPathFollowingComponent())
+		       ? static_cast<int32>(M_AIController->GetPathFollowingComponent()->GetStatus())
+		       : -1, M_ReverseSecondsWithoutProgress);
 	const bool bMoved = FVector::Dist2D(Location, M_ReverseLastMovedLocation) >= ReverseProgressStepCm;
 	const bool bTurned = FMath::Abs(FMath::FindDeltaAngleDegrees(M_ReverseLastMovedYaw, Yaw)) >= ReverseProgressStepDegrees;
 	if (bMoved || bTurned)
@@ -2519,6 +2526,9 @@ void UHarvester::StartDockAlignment()
 	                                                               M_DockAlignTarget.Rotator().Yaw));
 	M_DockAlignDuration = FMath::Max3(MinGuidedSlideSeconds, Distance / GuidedSlideSpeed,
 	                                  YawError / GuidedTurnDegreesPerSecond);
+	// TEMP_REVERSE_DEBUG
+	UE_LOG(LogTemp, Warning, TEXT("TEMP_REV_SLIDE %s t=%.2f dist=%.0f yawErr=%.1f dur=%.2f"), *GetNameSafe(Owner),
+	       World->GetTimeSeconds(), Distance, YawError, M_DockAlignDuration);
 	M_DockAlignElapsed = 0.f;
 	World->GetTimerManager().SetTimer(M_DockAlignTimer, this, &UHarvester::TickDockAlignment, DockAlignTickSeconds, true);
 }
@@ -2588,6 +2598,8 @@ void UHarvester::SetForceReverse(const bool bReverse)
 		M_AIController->GetPathFollowingComponent()))
 	{
 		TrackPathFollowing->SetReverse(bReverse);
+		// The harvester often arrives facing the bay: turn the rear onto it on the spot, not in a wide backing arc.
+		TrackPathFollowing->SetPivotRearToTargetBeforeReverse(bReverse);
 	}
 }
 
