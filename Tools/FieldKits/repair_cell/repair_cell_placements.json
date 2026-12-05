@@ -1,0 +1,163 @@
+{
+  "placements": {
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII/SpacedArmor/SM_PZIIF_SpacedArmor_Hull_AddOnPanels": {
+      "location": [
+        -155.0,
+        85.4,
+        122.3
+      ],
+      "rotation": [
+        8.97,
+        0.0,
+        -0.0
+      ],
+      "scale": 0.85
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII/StrikeFences/SM_PZIIF_Fenced_Hull_AddOnPanels": {
+      "location": [
+        -155.0,
+        85.4,
+        122.3
+      ],
+      "rotation": [
+        8.97,
+        0.0,
+        -0.0
+      ],
+      "scale": 0.85
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/FlamePuma/Sm_ArmoredPuma_Hull": {
+      "location": [
+        -111.9,
+        0.5,
+        158.7
+      ],
+      "rotation": [
+        1.32,
+        0.0,
+        0.0
+      ],
+      "scale": 0.63
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/Meshes/SM_PumaHull": {
+      "location": [
+        -117.9,
+        -0.1,
+        158.8
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        -0.1
+      ],
+      "scale": 0.9
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/OverchargedBeam/SM_Puma_OverchargedBeam_Hull": {
+      "location": [
+        -216.9,
+        2.9,
+        158.2
+      ],
+      "rotation": [
+        -0.29,
+        90.0,
+        10.42
+      ],
+      "scale": 0.9
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Meshes/SM_PanzerJager_LaserAmmo_SDFence_Hull_AddOnPanels": {
+      "location": [
+        -159.4,
+        0.1,
+        108.5
+      ],
+      "rotation": [
+        1.06,
+        -90.0,
+        -8.18
+      ],
+      "scale": 0.739
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/CommandMeshes/SM_PZIII_Commander_SDFence_Hull_AddOnPanels": {
+      "location": [
+        -240.8,
+        12.5,
+        147.4
+      ],
+      "rotation": [
+        6.0,
+        90.0,
+        6.25
+      ],
+      "scale": 1.0
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Meshes/SM_PanzerIII_SDFence_Hull_AddOnPanels": {
+      "location": [
+        -227.7,
+        -0.4,
+        142.1
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        -15.59
+      ],
+      "scale": 1.0
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/RadixiteCannon/SM_PanzerIIIJ_Radixite_Hull": {
+      "location": [
+        -221.7,
+        -0.4,
+        144.2
+      ],
+      "rotation": [
+        17.7,
+        0.0,
+        -0.02
+      ],
+      "scale": 0.85
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Flak41/SM_PzIIIAA_Flak41_SDFence_Hull_AddOnPanels": {
+      "location": [
+        -227.7,
+        -0.4,
+        143.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        -15.84
+      ],
+      "scale": 1.0
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer38T/IncendiarySalvo/Meshes/SM_Hull_Pz38tRockets_IncendiarySalvo": {
+      "location": [
+        -167.8,
+        -13.8,
+        115.3
+      ],
+      "rotation": [
+        1.01,
+        -90.0,
+        -18.62
+      ],
+      "scale": 0.85
+    },
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer38T/Meshes/SM_Hull_PZ38_T": {
+      "location": [
+        -167.8,
+        -13.8,
+        115.3
+      ],
+      "rotation": [
+        1.01,
+        -90.0,
+        -18.62
+      ],
+      "scale": 0.85
+    }
+  },
+  "excluded_classes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII/Ger_Vehicle_PanzerII_HFire.Ger_Vehicle_PanzerII_HFire_C"
+  ]
+}

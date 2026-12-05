@@ -59,8 +59,9 @@ public:
 	UFUNCTION(BlueprintCallable)
 	inline bool GetCanBeSelected() const {return bM_CanBeSelected;}
 
+	// A component with bNeverSelectable stays unselectable whatever asks for it (spawn timers, landings).
 	UFUNCTION(BlueprintCallable)
-	void SetCanBeSelected(bool bnewCanBeSelected) {bM_CanBeSelected = bnewCanBeSelected;}
+	void SetCanBeSelected(bool bnewCanBeSelected) {bM_CanBeSelected = bnewCanBeSelected && not bNeverSelectable;}
 
 	/**
 	 * @brief Update this seletion component's decal settings.
@@ -122,7 +123,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Material")
 	TObjectPtr<UMaterialInterface> DeselectedMaterial = nullptr;
 
-	
+	// The unit can never be selected, by click, marquee or control group: helpers the player does not command,
+	// such as the Recovery Crews field kit's repairmen.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Selection")
+	bool bNeverSelectable = false;
+
 private:
 	
 	bool bM_IsSelected;

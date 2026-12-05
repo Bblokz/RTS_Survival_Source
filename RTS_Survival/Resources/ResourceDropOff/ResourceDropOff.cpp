@@ -82,6 +82,18 @@ AResourceUnloadStation* UResourceDropOff::GetUnloadStation() const
 	return M_UnloadStation.Get();
 }
 
+void UResourceDropOff::SetUnloadSpeedMultiplier(const float NewMultiplier)
+{
+	constexpr float MinUnloadSpeedMultiplier = 0.1f;
+	if (NewMultiplier < MinUnloadSpeedMultiplier)
+	{
+		RTSFunctionLibrary::ReportError("Unload speed multiplier " + FString::SanitizeFloat(NewMultiplier)
+			+ " is too small; kept " + FString::SanitizeFloat(M_UnloadSpeedMultiplier) + " on " + GetName());
+		return;
+	}
+	M_UnloadSpeedMultiplier = NewMultiplier;
+}
+
 void UResourceDropOff::AddResourcesNotHarvested(const ERTSResourceType ResourceType, const int32 Amount)
 {
 	if (not M_ResourceDropOffCapacity.Contains(ResourceType) || Amount + M_ResourceDropOffCapacity[ResourceType].
@@ -468,6 +480,13 @@ void UResourceDropOff::RegisterWithGameResourceManager()
 			                                                  "RegisterWithGameResourceManager");
 		}
 	}
+}
+
+void UResourceDropOff::DeregisterForOwnerSale()
+{
+	bIsDropOffActive = false;
+	// Registration is idempotent: the later BeginDestroy call finds nothing registered and changes nothing.
+	DeRegisterFromGameResourceManager();
 }
 
 void UResourceDropOff::DeRegisterFromGameResourceManager()

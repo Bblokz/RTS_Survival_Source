@@ -76,6 +76,14 @@ public:
 
 	void DisableAllWeapons();
 
+	/**
+	 * @brief Stops the weapon for good: it stays visible but never searches for or fires at a target again, whatever
+	 * order or repair re-enables it. For soldiers that must not fight, such as the Recovery Crews field kit's
+	 * unkillable repairmen.
+	 */
+	void LockWeaponFire();
+	bool GetIsWeaponFireLocked() const { return bM_IsWeaponFireLocked; }
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void SetupOwner(AActor* InActor);
 
@@ -284,6 +292,9 @@ private:
 
 	// Whether the weapon is waiting for a target from the async GetClosestTarget function.
 	bool bM_IsPendingTarget;
+
+	// See LockWeaponFire: no engage call starts the weapon again.
+	bool bM_IsWeaponFireLocked = false;
 
 	void OnTargetsFound(const TArray<AActor*>& Targets);
 

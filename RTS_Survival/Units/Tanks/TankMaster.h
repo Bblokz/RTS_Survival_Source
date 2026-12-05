@@ -528,6 +528,10 @@ public:
 
 	inline TArray<ACPPTurretsMaster*> GetTurrets() const { return Turrets; };
 	inline TArray<UHullWeaponComponent*> GetHullWeapons() const { return HullWeapons; }
+
+	/** @brief Field kit traverse boost; kept on the tank so turrets registered or swapped later get it too. */
+	void SetFieldKitTraverseMultiplier(const float Multiplier);
+	float GetFieldKitTraverseMultiplier() const { return M_FieldKitTraverseMultiplier; }
 	float GetVehicleHighestWeaponRange() const;
 
 	virtual ERTSNavAgents GetRTSNavAgentType() const override { return NavAgentType; }
@@ -687,6 +691,7 @@ protected:
 		if (NewTurret)
 		{
 			NewTurret->OnSetupTurret(this);
+			NewTurret->SetFieldKitTraverseMultiplier(M_FieldKitTraverseMultiplier);
 			// Newly spawned or swapped turrets inherit an active weapon lock.
 			if (GetHasMountedWeaponLock())
 			{
@@ -962,6 +967,9 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FVehicleModuleTestAccess;
 #endif
+
+	// Electric Turret Drive kit: pushed to every turret in SetupTurret, 1 when no kit is researched.
+	float M_FieldKitTraverseMultiplier = 1.f;
 
 	// ---- Vehicle module integration ----
 	/** @brief Signals that Blueprint finished installing hull modules; turret modules join before HP is finalized.

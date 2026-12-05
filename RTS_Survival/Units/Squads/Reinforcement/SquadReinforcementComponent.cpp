@@ -122,6 +122,17 @@ bool USquadReinforcementComponent::Reinforce(UReinforcementPoint* ReinforcementP
 	return true;
 }
 
+void USquadReinforcementComponent::AddExpectedSquadUnitClass(const TSubclassOf<ASquadUnit> UnitClass)
+{
+	if (not UnitClass)
+	{
+		return;
+	}
+	M_InitialSquadUnitClasses.Add(UnitClass);
+	M_MaxSquadUnits = M_InitialSquadUnitClasses.Num();
+	UpdateMissingSquadMemberState();
+}
+
 void USquadReinforcementComponent::BeginPlay_InitSquadDataSnapshot()
 {
 	M_SquadController = Cast<ASquadController>(GetOwner());

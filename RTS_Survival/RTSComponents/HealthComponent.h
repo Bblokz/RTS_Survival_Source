@@ -152,6 +152,9 @@ public:
 	 */
 	virtual bool TakeDamage(float& InOutDamage, const ERTSDamageType DamageType);
 
+	/** @return Whether TakeDamage leaves this unit untouched (bIsInvulnerable). */
+	bool GetIsInvulnerable() const { return bIsInvulnerable; }
+
 	UFUNCTION(BlueprintCallable)
 	inline float GetCurrentHealth() const { return CurrentHealth; };
 
@@ -264,6 +267,11 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite)
 	FDamageReductionSettings DamageReductionSettings;
+
+	// Every hit (shells, splash, fire) does nothing. For helpers that must never die, such as the Recovery Crews
+	// field kit's repairmen; they are also kept out of the target lists, so enemies do not waste fire on them.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	bool bIsInvulnerable = false;
 
 
 	// Amount of health remaining.

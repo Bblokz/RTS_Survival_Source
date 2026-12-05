@@ -29,6 +29,12 @@ namespace FRTSUnitOwnerSpawning
 	                                            ESpawnActorCollisionHandlingMethod CollisionHandling =
 		                                            ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 
+	/** @brief Allows extra initialization before the spawn enters Blueprint construction and BeginPlay. */
+	RTS_SURVIVAL_API AActor* SpawnUnitForPlayer(UWorld& World, UClass* UnitClass, const FTransform& Transform,
+	                                            uint8 OwningPlayer,
+	                                            ESpawnActorCollisionHandlingMethod CollisionHandling,
+	                                            TFunctionRef<void(AActor&)> BeforeFinishSpawning);
+
 	/**
 	 * @brief Owner to hand to the async spawner (OwningPlayerOverride) for a unit made for a player.
 	 * @param OwningPlayer Player the unit is meant for.

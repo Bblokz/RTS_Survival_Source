@@ -65,6 +65,9 @@ public:
 	virtual float GetTurretYawLimit() const override;
 	virtual float GetIdleAnimationYawTarget() const override;
 
+	/** @return The hull's front in the mesh's local yaw space, kept inside the yaw limits of an assault turret. */
+	virtual float GetIdleFrontYaw() const override;
+
 	/** @copydoc ACPPTurretsMaster::GetCanTraverseToLocation */
 	virtual bool GetCanTraverseToLocation(const FVector& TargetLocation) const override;
 
@@ -195,6 +198,9 @@ private:
     
         /** @brief Clamp to yaw limits if those are used (assault turret / constrained designs). */
         float ClampYawToLimits(const float InYaw) const;
+
+	/** @return The owner's forward as a yaw in the mesh's local space: the front the idle animation stays near. */
+	float GetEmbeddedFrontLocalYaw() const;
     
         // Validators (no spammy logging; just return false if absent)
         bool GetIsValidEmbeddedOwner() const

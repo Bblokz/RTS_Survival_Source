@@ -88,6 +88,11 @@ void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 	{
 		return;
 	}
+	if (not GetFollowsOwnerAttackOrders() || not GetCanEngageTargetActor(Target))
+	{
+		KeepAutoEngagingInsteadOfOrder();
+		return;
+	}
 	// If already aiming at this actor: ignore.
 	if (TargetingData.GetTargetActor() == Target)
 	{
@@ -112,6 +117,11 @@ void ACPPTurretsMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 
 	if (not EnsureWorldIsValid() || GetIsEngagementBlockedByOwner())
 	{
+		return;
+	}
+	if (not GetFollowsOwnerAttackOrders())
+	{
+		KeepAutoEngagingInsteadOfOrder();
 		return;
 	}
 	M_WeaponAIState = EWeaponAIState::TargetGround;
@@ -368,7 +378,39 @@ bool ACPPTurretsMaster::GetHasFixedTraverseArc() const
 
 float ACPPTurretsMaster::GetIdleAnimationYawTarget() const
 {
-	return FMath::RandRange(0.f, 360.f);
+	return PickIdleYawNearFront(GetIdleFrontYaw());
+}
+
+float ACPPTurretsMaster::GetIdleFrontYaw() const
+{
+	// The root turns relative to its mount (the hull socket), so the mount's world yaw is the turret's front.
+	const USceneComponent* const TurretRootComponent = GetRootComponent();
+	const USceneComponent* const MountComponent = IsValid(TurretRootComponent)
+		                                              ? TurretRootComponent->GetAttachParent()
+		                                              : nullptr;
+	if (not IsValid(MountComponent))
+	{
+		return GetBaseRotation().Yaw;
+	}
+	return MountComponent->GetComponentRotation().Yaw;
+}
+
+float ACPPTurretsMaster::PickIdleYawNearFront(const float FrontYaw)
+{
+	return FRotator::NormalizeAxis(
+		FrontYaw + FMath::RandRange(-MaxIdleYawFromFrontDegrees, MaxIdleYawFromFrontDegrees));
+}
+
+float ACPPTurretsMaster::PickIdleYawNearFront(const float FrontYaw, const float MinLimitYaw, const float MaxLimitYaw)
+{
+	const float LowestIdleYaw = FMath::Max(FrontYaw - MaxIdleYawFromFrontDegrees, MinLimitYaw);
+	const float HighestIdleYaw = FMath::Min(FrontYaw + MaxIdleYawFromFrontDegrees, MaxLimitYaw);
+	if (LowestIdleYaw > HighestIdleYaw)
+	{
+		// The front lies outside the traverse arc: idle anywhere in the arc.
+		return FMath::RandRange(MinLimitYaw, MaxLimitYaw);
+	}
+	return FMath::RandRange(LowestIdleYaw, HighestIdleYaw);
 }
 
 
@@ -575,7 +617,7 @@ float ACPPTurretsMaster::GetTurretRotationSpeed() const
 			TraverseMultiplier = FMath::Min(TraverseMultiplier, M_ModuleTraverseMultipliers[Index]);
 		}
 	}
-	return RotationSpeed * TraverseMultiplier;
+	return RotationSpeed * TraverseMultiplier * M_FieldKitTraverseMultiplier;
 }
 
 UMeshComponent* ACPPTurretsMaster::GetModuleBindingMesh() const
@@ -1393,6 +1435,10 @@ void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 		{
 			continue;
 		}
+		if (not GetCanEngageTargetActor(Target))
+		{
+			continue;
+		}
 		if (GetIsTargetBelowMinimumRange(Target->GetActorLocation()))
 		{
 			continue;
@@ -1450,6 +1496,7 @@ void ACPPTurretsMaster::UpdateIdleAnimationRotation()
 		return;
 	}
 
+	IdleAnimationState.bM_IsRecentringToFront = false;
 	const float IdleYawTarget = GetIdleAnimationYawTarget();
 	// Create a new target rotation with only yaw changed (no pitch or roll).
 	SteeringState.M_TargetRotator = FRotator(0.f, IdleYawTarget, 0.f);
@@ -1518,8 +1565,8 @@ void ACPPTurretsMaster::OnTurretIdle()
 	case Idle_Animate:
 		if (IdleSelectState.bIsSelected)
 		{
-			// Selected while we normally animate → rotate to base (locally).
-			SetIdleBaseLocalTarget();
+			// Selected while we normally animate → turn back to the front.
+			SetIdleFrontTarget();
 		}
 		else
 		{
@@ -1539,6 +1586,7 @@ void ACPPTurretsMaster::OnTurretActive()
 	IdleSelectState.bIsIdle = false;
 	// back to world-space steering for targets
 	IdleAnimationState.bM_UseLocalYawTarget = false;
+	IdleAnimationState.bM_IsRecentringToFront = false;
 }
 
 void ACPPTurretsMaster::OnTurretSelected()
@@ -1552,7 +1600,7 @@ void ACPPTurretsMaster::OnTurretSelected()
 	if (IdleAnimationState.M_IdleTurretRotationType == EIdleRotation::Idle_Animate)
 	{
 		StopIdleAnimationTimer();
-		SetIdleBaseLocalTarget(); // rotate to base smoothly (local)
+		SetIdleFrontTarget(); // turn back to the front smoothly
 	}
 	else if (IdleAnimationState.M_IdleTurretRotationType == EIdleRotation::Idle_Base)
 	{
@@ -1571,6 +1619,7 @@ void ACPPTurretsMaster::OnTurretDeselected()
 	{
 		// resume animation; go back to world drive for animate
 		IdleAnimationState.bM_UseLocalYawTarget = false;
+		IdleAnimationState.bM_IsRecentringToFront = false;
 		bM_IsFullyRotatedToTarget = false;
 		StartIdleAnimationTimer();
 	}
@@ -1729,6 +1778,16 @@ bool ACPPTurretsMaster::GetIsTargetWithinWeaponRange(const FVector& TargetLocati
 float ACPPTurretsMaster::GetMaxWeaponRangeForCurrentTarget() const
 {
 	return GetMaxWeaponRange() * FWeaponRangeData::GetRangeMltForTarget(TargetingData.GetIsAircraftTarget());
+}
+
+void ACPPTurretsMaster::KeepAutoEngagingInsteadOfOrder()
+{
+	// Restarting an auto-engage that already runs would cut off the shot at its current target.
+	if (M_WeaponAIState == EWeaponAIState::AutoEngage)
+	{
+		return;
+	}
+	SetAutoEngageTargets(false);
 }
 
 void ACPPTurretsMaster::SearchForNewTargetBelowMinimumRange()
@@ -1932,6 +1991,12 @@ void ACPPTurretsMaster::RotateTurret(const float DeltaTime)
 		return;
 	}
 
+	if (IdleAnimationState.bM_IsRecentringToFront)
+	{
+		// Re-read the front each tick: the hull may turn while the turret swings back.
+		SteeringState.M_TargetRotator.Yaw = GetIdleFrontYaw();
+	}
+
 	// World-space steering (targets / Idle_Animate).
 	RotateTurret_LocalYaw_Root(DeltaTime);
 }
@@ -2058,6 +2123,17 @@ void ACPPTurretsMaster::SetIdleBaseLocalTarget()
 	}
 	IdleAnimationState.M_TargetLocalYaw = IdleAnimationState.M_BaseLocalYaw; // one fixed target (local)
 	IdleAnimationState.bM_UseLocalYawTarget = true;
+
+	bM_IsRotatedToEngage = false;
+	bM_IsFullyRotatedToTarget = false;
+}
+
+void ACPPTurretsMaster::SetIdleFrontTarget()
+{
+	// Steers through the same path as the idle animation, so the turret turns back from wherever it swung to.
+	IdleAnimationState.bM_UseLocalYawTarget = false;
+	IdleAnimationState.bM_IsRecentringToFront = true;
+	SteeringState.M_TargetRotator = FRotator(0.f, GetIdleFrontYaw(), 0.f);
 
 	bM_IsRotatedToEngage = false;
 	bM_IsFullyRotatedToTarget = false;

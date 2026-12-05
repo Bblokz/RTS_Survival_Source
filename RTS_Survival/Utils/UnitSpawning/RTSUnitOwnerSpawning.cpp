@@ -104,6 +104,14 @@ AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitCla
                                                   const uint8 OwningPlayer,
                                                   const ESpawnActorCollisionHandlingMethod CollisionHandling)
 {
+	return SpawnUnitForPlayer(World, UnitClass, Transform, OwningPlayer, CollisionHandling, [](AActor&) {});
+}
+
+AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitClass, const FTransform& Transform,
+                                                  const uint8 OwningPlayer,
+                                                  const ESpawnActorCollisionHandlingMethod CollisionHandling,
+                                                  TFunctionRef<void(AActor&)> BeforeFinishSpawning)
+{
 	using namespace RTSUnitOwnerSpawningPrivate;
 	if (not IsValid(UnitClass))
 	{
@@ -121,6 +129,7 @@ AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitCla
 		}
 		// Before the construction script runs in FinishSpawning.
 		SetActorOwningPlayerVariable(*Unit, OwningPlayer);
+		BeforeFinishSpawning(*Unit);
 		Unit->FinishSpawning(Transform);
 	}
 	RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);

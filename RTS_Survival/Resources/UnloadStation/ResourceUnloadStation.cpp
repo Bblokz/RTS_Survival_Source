@@ -460,7 +460,7 @@ void AResourceUnloadStation::OnHarvesterDocked(const int32 BayIndex, UHarvester&
 	Bay.DropOff = &DropOff;
 	Bay.Resource = Resource;
 	Bay.ChunkAmount = FMath::DivideAndRoundUp(CargoAmount, FMath::Max(1, TripsPerUnload));
-	Bay.DockedWorldSeconds = GetWorld()->GetTimeSeconds();
+	Bay.DockedStationSeconds = M_StationClockSeconds;
 	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD docked bay=%d resource=%s cargo=%d chunk=%d"), BayIndex,
 	       *Global_GetResourceTypeAsString(Resource), CargoAmount, Bay.ChunkAmount);
 }
@@ -475,7 +475,7 @@ void AResourceUnloadStation::EndBayUnload(const int32 BayIndex, const EUnloadEnd
 	UHarvester* Harvester = Bay.Harvester.Get();
 	if (Reason == EUnloadEndReason::CargoEmpty && Bay.bIsDocked)
 	{
-		M_MeasuredUnloadSeconds = static_cast<float>(GetWorld()->GetTimeSeconds() - Bay.DockedWorldSeconds);
+		M_MeasuredUnloadSeconds = static_cast<float>(M_StationClockSeconds - Bay.DockedStationSeconds);
 	}
 	// Clear first: the harvester's reaction may release the bay or reserve it again.
 	Bay.Harvester.Reset();
@@ -491,7 +491,18 @@ void AResourceUnloadStation::EndBayUnload(const int32 BayIndex, const EUnloadEnd
 
 float AResourceUnloadStation::GetExpectedUnloadSeconds() const
 {
-	return M_MeasuredUnloadSeconds > 0.f ? M_MeasuredUnloadSeconds : ExpectedUnloadSeconds;
+	const float NormalSpeedSeconds = M_MeasuredUnloadSeconds > 0.f ? M_MeasuredUnloadSeconds : ExpectedUnloadSeconds;
+	return NormalSpeedSeconds / GetUnloadSpeedMultiplier();
+}
+
+float AResourceUnloadStation::GetUnloadSpeedMultiplier() const
+{
+	// Silent fallback: this runs every tick, and a station without its drop-off is already reported elsewhere.
+	if (not M_DropOff.IsValid())
+	{
+		return 1.f;
+	}
+	return M_DropOff->GetUnloadSpeedMultiplier();
 }
 
 bool AResourceUnloadStation::GetIsValidBay(const int32 BayIndex) const
@@ -528,6 +539,16 @@ bool AResourceUnloadStation::GetOverflowDropOffLocation(FVector& OutLocation) co
 		return false;
 	}
 	OutLocation = FTransform(GetActorRotation(), GetActorLocation()).TransformPosition(OverflowDropOffPoint);
+	return true;
+}
+
+bool AResourceUnloadStation::GetOverflowDropOffPointLocal(FVector& OutLocalPoint) const
+{
+	if (not bUseOverflowDropOffPoint)
+	{
+		return false;
+	}
+	OutLocalPoint = OverflowDropOffPoint;
 	return true;
 }
 
@@ -604,13 +625,17 @@ void AResourceUnloadStation::Tick(const float DeltaSeconds)
 	{
 		return;
 	}
+	// Every rig motion (trolleys, cranes, belt, falling loads) runs on this one scaled time, so the Fast Unload field
+	// kit speeds the whole unload up evenly and each load is still credited when it lands.
+	const float StationDeltaSeconds = DeltaSeconds * GetUnloadSpeedMultiplier();
+	M_StationClockSeconds += StationDeltaSeconds;
 	for (FUnloadTrolley& Trolley : M_Trolleys)
 	{
-		TickTrolley(Trolley, DeltaSeconds);
+		TickTrolley(Trolley, StationDeltaSeconds);
 		UpdateTrolleyVisuals(Trolley);
 	}
-	TickUnloadStation(DeltaSeconds);
-	TickFallingItems(DeltaSeconds);
+	TickUnloadStation(StationDeltaSeconds);
+	TickFallingItems(StationDeltaSeconds);
 }
 
 void AResourceUnloadStation::EnterPhase(FUnloadTrolley& Trolley, const EUnloadTrolleyPhase NewPhase)

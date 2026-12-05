@@ -1076,6 +1076,13 @@ void ASquadController::OnRTSUnitSpawned(const bool bSetDisabled, const float Tim
 			}
 
 			ASquadController* StrongSquadController = WeakSquadController.Get();
+			// A rally point on a target (resource, item, capture point, ...) replaces the plain spawn move.
+			TFunction<bool(ASquadController&)> RallyOrder = MoveTemp(StrongSquadController->M_SpawnRallyOrder);
+			StrongSquadController->M_SpawnRallyOrder = nullptr;
+			if (RallyOrder && RallyOrder(*StrongSquadController))
+			{
+				return;
+			}
 			StrongSquadController->SetIsSpawning(true);
 			const FVector MoveToProjected = StrongSquadController->ProjectLocationOnNavMesh(MoveTo, 200.0f, true);
 			const FRotator FinalRotation = UKismetMathLibrary::FindLookAtRotation(
@@ -1089,6 +1096,11 @@ void ASquadController::OnRTSUnitSpawned(const bool bSetDisabled, const float Tim
 void ASquadController::HoldSquadHiddenForTraining()
 {
 	bM_IsHeldHiddenForTraining = true;
+}
+
+void ASquadController::SetSpawnRallyOrder(TFunction<bool(ASquadController&)> RallyOrder)
+{
+	M_SpawnRallyOrder = MoveTemp(RallyOrder);
 }
 
 void ASquadController::BeginParachuteDrop()
@@ -3881,7 +3893,7 @@ void ASquadController::MatchSoldierToSquadOwner(ASquadUnit* Soldier) const
 	FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(Soldier, SquadOwner);
 }
 
-void ASquadController::OnSquadFullyReinforced()
+void ASquadController::OnSquadFullyReinforced(const bool bPlayVoiceLine)
 {
 	ACPPGameState* GameState = FRTS_Statics::GetGameState(this);
 	if (not GameState)
@@ -3900,10 +3912,112 @@ void ASquadController::OnSquadFullyReinforced()
 	// Lets behaviours (veterancy weapon bonuses) reach the weapons of the new soldiers.
 	OnSquadReinforcementDataApplied.Broadcast();
 
-	if (GetIsValidPlayerController())
+	if (bPlayVoiceLine && GetIsValidPlayerController())
 	{
 		PlayerController->PlayVoiceLine(this, ERTSVoiceLine::SquadFullyReinforced, false, true);
 	}
+}
+
+namespace SquadFieldKitSoldierSettings
+{
+	// How often a squad that is still loading or sits inside cargo checks again whether its kit soldier can join.
+	constexpr float RetryIntervalSeconds = 1.f;
+}
+
+void ASquadController::AddFieldKitSoldier(const TSoftClassPtr<ASquadUnit>& SoldierClass)
+{
+	if (bM_HasFieldKitSoldier)
+	{
+		return;
+	}
+	if (SoldierClass.IsNull())
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Field kit soldier class is not set.")
+			TEXT("\nASquadController::AddFieldKitSoldier"));
+		return;
+	}
+	bM_HasFieldKitSoldier = true;
+	M_FieldKitSoldierClass = SoldierClass;
+	TrySpawnFieldKitSoldier();
+}
+
+void ASquadController::TrySpawnFieldKitSoldier()
+{
+	UWorld* World = GetWorld();
+	if (not World)
+	{
+		return;
+	}
+	const bool bIsInsideCargo = IsValid(CargoSquad) && CargoSquad->GetIsInsideCargo();
+	if (not GetIsSquadFullyLoadedAndInitialized() || bIsInsideCargo)
+	{
+		// A soldier spawned now would stand outside the vehicle or miss the squad data; try again shortly.
+		World->GetTimerManager().SetTimer(M_FieldKitSoldierTimer, this, &ASquadController::TrySpawnFieldKitSoldier,
+		                                  SquadFieldKitSoldierSettings::RetryIntervalSeconds, false);
+		return;
+	}
+	if (GetSquadUnitsCount() <= 0)
+	{
+		return;
+	}
+	if (M_FieldKitSoldierClass.IsValid())
+	{
+		OnFieldKitSoldierClassLoaded();
+		return;
+	}
+	UAssetManager::GetStreamableManager().RequestAsyncLoad(
+		M_FieldKitSoldierClass.ToSoftObjectPath(),
+		FStreamableDelegate::CreateUObject(this, &ASquadController::OnFieldKitSoldierClassLoaded));
+}
+
+void ASquadController::OnFieldKitSoldierClassLoaded()
+{
+	const TSubclassOf<ASquadUnit> SoldierClass = M_FieldKitSoldierClass.Get();
+	if (not SoldierClass)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Field kit soldier class failed to load: ")
+			+ M_FieldKitSoldierClass.ToString() + TEXT("\nASquadController::OnFieldKitSoldierClassLoaded"));
+		return;
+	}
+	SpawnFieldKitSoldier(SoldierClass);
+}
+
+void ASquadController::SpawnFieldKitSoldier(const TSubclassOf<ASquadUnit> SoldierClass)
+{
+	UWorld* World = GetWorld();
+	if (not World || GetSquadUnitsCount() <= 0)
+	{
+		return;
+	}
+	const bool bIsInsideCargo = IsValid(CargoSquad) && CargoSquad->GetIsInsideCargo();
+	if (bIsInsideCargo)
+	{
+		// The squad boarded while the class loaded.
+		TrySpawnFieldKitSoldier();
+		return;
+	}
+	BeginReinforcementSpawnGrid(GetActorLocation());
+	const FVector SpawnLocation = GetNextReinforcementSpawnLocation();
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	ASquadUnit* Soldier = World->SpawnActor<ASquadUnit>(SoldierClass, SpawnLocation, GetActorRotation(),
+	                                                    SpawnParameters);
+	if (not IsValid(Soldier))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Failed to spawn the field kit soldier.")
+			TEXT("\nASquadController::SpawnFieldKitSoldier"));
+		return;
+	}
+	MatchSoldierToSquadOwner(Soldier);
+	Soldier->SetSquadController(this);
+	Soldier->OnSquadSpawned(false, 0.f, SpawnLocation);
+	RegisterReinforcedUnit(Soldier);
+	if (GetIsValidSquadReinforcementComponent())
+	{
+		// Without this the roster still counts the old size: the kit soldier would never be reinforced.
+		SquadReinforcement->AddExpectedSquadUnitClass(SoldierClass);
+	}
+	OnSquadFullyReinforced(false);
 }
 
 TObjectPtr<USquadReinforcementComponent> ASquadController::GetSquadReinforcementComponent() const

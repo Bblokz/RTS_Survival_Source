@@ -212,7 +212,15 @@ void UHullWeaponComponent::OnWeaponKilledActor(const int32 WeaponIndex, AActor* 
 
 void UHullWeaponComponent::PlayWeaponAnimation(const int32 WeaponIndex, const EWeaponFireMode FireMode, const int32 WeaponCalibre)
 {
-	// No animations for hull components.
+	// No animations for hull components. A shot still puts the owner in combat, as a turret shot does
+	// (ACPPTurretsMaster::PlayWeaponAnimation -> OnFireWeapon); hull-armed units otherwise never counted as fighting.
+	const AActor* Owner = GetOwner();
+	URTSComponent* RTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
+	if (not IsValid(RTSComponent))
+	{
+		return;
+	}
+	RTSComponent->SetUnitInCombat(true);
 }
 
 void UHullWeaponComponent::OnProjectileHit(const bool bBounced)

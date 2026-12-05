@@ -1,4 +1,4 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #pragma once
 
@@ -422,6 +422,13 @@ public:
 	 */
 	void HoldSquadHiddenForTraining();
 
+	/**
+	 * @brief A trainer's rally point on a target: runs once, when the squad would start its spawn move, and replaces
+	 * that move when it returns true.
+	 * @param RallyOrder Gives the spawned squad its rally action; false keeps the plain spawn move.
+	 */
+	void SetSpawnRallyOrder(TFunction<bool(ASquadController&)> RallyOrder);
+
 	void PlaySquadUnitLostVoiceLine();
 	void OnSquadUnitKilledActor(AActor* KilledActor) const;
 
@@ -502,7 +509,22 @@ public:
 	 */
 	void MatchSoldierToSquadOwner(ASquadUnit* Soldier) const;
 
-	void OnSquadFullyReinforced();
+	/**
+	 * @brief Re-applies the squad data to all soldiers after new ones joined (reinforcement or a field kit soldier).
+	 * @param bPlayVoiceLine False for a soldier that joined without a reinforcement order (no "fully reinforced").
+	 */
+	void OnSquadFullyReinforced(const bool bPlayVoiceLine = true);
+
+	/**
+	 * @brief Field kit: adds one extra soldier of the given class to this squad for the rest of the mission.
+	 * Waits until the squad has loaded and is not inside cargo, spawns the soldier beside the squad and makes the
+	 * reinforcement roster expect him, so a lost kit soldier is reinforced like the others. Runs once per squad.
+	 * @param SoldierClass Soldier Blueprint to add.
+	 */
+	void AddFieldKitSoldier(const TSoftClassPtr<ASquadUnit>& SoldierClass);
+
+	/** @return True once a field kit soldier was requested for this squad (spawned or still waiting). */
+	bool GetHasFieldKitSoldier() const { return bM_HasFieldKitSoldier; }
 
 	/**
 	 * @brief Accessor for the reinforcement component managing this squad.
@@ -1165,6 +1187,9 @@ protected:
 
 	FTimerHandle M_SpawningTimer;
 
+	// Set by SetSpawnRallyOrder; consumed by the spawn move timer.
+	TFunction<bool(ASquadController&)> M_SpawnRallyOrder;
+
 
 	/**
 	 * @brief Updates the controller's position to the average position of all squad units.
@@ -1292,4 +1317,14 @@ protected:
 	bool bM_IsAutomaticCoverBlocked = false;
 
 	void OnLevelUp_UpdateHealthbarRankIcon(const int32 Level, const EVeterancyIconSet IconSetUsed) const;
+
+	// ----------------- Field kit soldier -----------------
+	bool bM_HasFieldKitSoldier = false;
+	TSoftClassPtr<ASquadUnit> M_FieldKitSoldierClass;
+	// Retries the spawn while the squad is still loading or sits inside cargo.
+	FTimerHandle M_FieldKitSoldierTimer;
+
+	void TrySpawnFieldKitSoldier();
+	void OnFieldKitSoldierClassLoaded();
+	void SpawnFieldKitSoldier(const TSubclassOf<ASquadUnit> SoldierClass);
 };

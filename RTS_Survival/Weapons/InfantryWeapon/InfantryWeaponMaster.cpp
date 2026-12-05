@@ -63,6 +63,11 @@ void AInfantryWeaponMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 	{
 		WeaponMesh->SetVisibility(true);
 	}
+	if (bM_IsWeaponFireLocked)
+	{
+		// Shown again (a repair hides it), but it stays quiet.
+		return;
+	}
 	if (not bUseLastTarget)
 	{
 		ResetTarget();
@@ -406,6 +411,11 @@ bool AInfantryWeaponMaster::GetIsTargetValidVisibleAndInRange()
 void AInfantryWeaponMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 {
 	bM_IsPendingTarget = false;
+	if (bM_IsWeaponFireLocked)
+	{
+		// A search that was under way when the fire was locked.
+		return;
+	}
 	// Silent: an owner that went away has no cover to keep its targets in.
 	const bool bHasOwner = IsValid(M_OwningSquadUnit);
 	for (AActor* NewTarget : Targets)
@@ -465,6 +475,10 @@ void AInfantryWeaponMaster::OnProjectileManagerLoaded(
 
 void AInfantryWeaponMaster::SetEngageSpecificTarget(AActor* Target)
 {
+	if (bM_IsWeaponFireLocked)
+	{
+		return;
+	}
 	// If we’re already in specific mode and the same actor is targeted, ignore.
 	if (M_WeaponAIState == EWeaponAIState::SpecificEngage && M_TargetingData.GetTargetActor() == Target)
 	{
@@ -487,6 +501,10 @@ void AInfantryWeaponMaster::SetEngageSpecificTarget(AActor* Target)
 
 void AInfantryWeaponMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 {
+	if (bM_IsWeaponFireLocked)
+	{
+		return;
+	}
 	if (IsValid(WeaponMesh) && !WeaponMesh->IsVisible())
 	{
 		WeaponMesh->SetVisibility(true);
@@ -546,6 +564,13 @@ void AInfantryWeaponMaster::DisableWeaponSearch(const bool bStopReload, const bo
 	{
 		M_WorldSpawnedIn->GetTimerManager().ClearTimer(M_WeaponSearchHandle);
 	}
+}
+
+void AInfantryWeaponMaster::LockWeaponFire()
+{
+	bM_IsWeaponFireLocked = true;
+	ResetTarget();
+	DisableWeaponSearch(true, false);
 }
 
 void AInfantryWeaponMaster::DisableAllWeapons()

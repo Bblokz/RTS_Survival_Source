@@ -43,6 +43,9 @@ struct FUnloadTestHarvester
 	FVector DockedLocation = FVector::ZeroVector;
 	// Test seconds when it docked; a stalled reverse into the bay shows up as a late dock.
 	float DockedPhaseSeconds = -1.f;
+	// World seconds when it docked and when its cargo was gone: the unload time, across test phases.
+	float DockedWorldSeconds = -1.f;
+	float FinishedWorldSeconds = -1.f;
 	// Where it stood when its cargo was gone (the overflow point for a harvester that found no free bay).
 	FVector FinishedLocation = FVector::ZeroVector;
 
@@ -75,6 +78,8 @@ struct FUnloadTestHarvester
  * -UnloadStationTruck=Refinery runs the same on Ger_Refinery_Truck (AKnuckleCraneUnloadStation, one bay): two radixite
  * harvesters, one docks and is unloaded by the knuckle boom, the other unloads the old way at the overflow point
  * without driving into the docked one.
+ * -UnloadStationFastUnloadKit researches the Fast Unload field kit before the truck spawns and checks every docked
+ * unload ran at the kit's speed and the progress bar's estimate followed.
  * Logs RTS_UNLOAD_TEST; not in shipping.
  */
 /** Which truck's station the run tests (-UnloadStationTruck=HQ|Refinery|MetalDepot). */
@@ -180,6 +185,14 @@ private:
 	void CheckUnloadProgressResults();
 	// How many docked harvesters got a lock order in the first unload; the second one gets the move + stop variant.
 	int32 M_LockOrdersGiven = 0;
+
+	/** @brief -UnloadStationFastUnloadKit: researched through the tech manager before the truck spawns. */
+	void ResearchFastUnloadKit();
+	/** @brief The deployed building got the kit's speed once; a second apply (redeploy, re-check) must not stack. */
+	void CheckFastUnloadKitApplied();
+	/** @brief Logs each docked unload's time; with the kit it must be the kit's share of a normal unload. */
+	void CheckUnloadTimeResults();
+	bool bM_UseFastUnloadKit = false;
 
 	/**
 	 * @brief Animation geometry: when a bay's grab starts grabbing it must hang over the pick point (the hopper), and

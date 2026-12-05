@@ -59,6 +59,13 @@ public:
 	inline ERTSVoiceLineUnitType GetUnitVoiceLineType() const {return UnitVoiceLineType;}
 	inline bool GetIsUnitInCombat() const { return bM_IsUnitInCombat; }
 	void SetUnitInCombat(const bool bInCombat);
+
+	/**
+	 * @brief Unlike GetIsUnitInCombat (which drops 5 s after the first shot or hit of a fight), this measures from the
+	 * latest shot or hit, so callers can wait for a real quiet period.
+	 * @return Seconds since the unit last fired or was hit; a large value when it never was.
+	 */
+	float GetSecondsSinceLastCombatEvent() const;
 	
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
@@ -132,6 +139,9 @@ public:
 	void SetAddToGameState(const bool bNewAddToGameState) { bAddToGameState = bNewAddToGameState; }
 	bool GetAddToGameState() const { return bAddToGameState; }
 
+	/** @return Whether this squad never takes the player's researched technologies (bSkipTechnologyUpgrades). */
+	bool GetSkipTechnologyUpgrades() const { return bSkipTechnologyUpgrades; }
+
 	bool HasTechnologyApplied(const ETechnology Technology) const;
 	void AddAppliedTechnology(const ETechnology Technology);
 
@@ -181,6 +191,11 @@ protected:
 	// Determines whether the owner of this component will be registered with the GameState.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "RTSComponent")
 	bool bAddToGameState = true;
+
+	// A squad with this set never takes the player's researched technologies. Used by the Recovery Crews field kit,
+	// whose Scavenger crew must not grow the Burrower StG 44 kit's soldier.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "RTSComponent")
+	bool bSkipTechnologyUpgrades = false;
 
 	// Helps determine how far this unit needs to be placed from others in the formation in cm.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "RTSComponent|Formation")
@@ -240,6 +255,10 @@ private:
 	const float M_UnitInCombatTimeElapse = 5.f;
 
 	FTimerHandle M_UnitInCombatTimerHandle;
+
+	// World time of the latest SetUnitInCombat(true) call (every shot and hit), also while already in combat.
+	// Negative until the unit first fights.
+	float M_LastCombatEventSeconds = -1.f;
 
 	// Units of every player but the human get a tactical AI component: at BeginPlay and when a unit changes to
 	// such an owner later.

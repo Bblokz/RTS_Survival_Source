@@ -159,6 +159,11 @@ void UHealthComponent::ChangeTargetIconType(const ETargetTypeIcon NewIconType)
 
 bool UHealthComponent::TakeDamage(float& InOutDamage, const ERTSDamageType DamageType)
 {
+	if (bIsInvulnerable)
+	{
+		InOutDamage = 0.f;
+		return false;
+	}
 	// Apply reductions
 	InOutDamage *= DamageReductionSettings.DamageReductionMlt;
 	InOutDamage -= DamageReductionSettings.DamageReduction;

@@ -4,6 +4,7 @@
 #include "EmbeddedTurretsMaster.h"
 
 #include "EmbededTurretInterface.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -75,9 +76,11 @@ bool AEmbeddedTurretsMaster::GetHasFixedTraverseArc() const
 
 float AEmbeddedTurretsMaster::GetIdleAnimationYawTarget() const
 {
+	// Embedded yaw is local to the owner's mesh, not world yaw: the base class's world front would read as a random angle.
+	const float FrontLocalYaw = GetEmbeddedFrontLocalYaw();
 	if (not bM_IsAssaultTurret)
 	{
-		return Super::GetIdleAnimationYawTarget();
+		return PickIdleYawNearFront(FrontLocalYaw);
 	}
 
 	constexpr float IdleYawPaddingDegrees = 1.f;
@@ -88,7 +91,30 @@ float AEmbeddedTurretsMaster::GetIdleAnimationYawTarget() const
 		return FMath::Clamp(M_MinYaw, M_MinYaw, M_MaxYaw);
 	}
 
-	return FMath::RandRange(MinIdleYaw, MaxIdleYaw);
+	return PickIdleYawNearFront(FrontLocalYaw, MinIdleYaw, MaxIdleYaw);
+}
+
+float AEmbeddedTurretsMaster::GetIdleFrontYaw() const
+{
+	const float FrontLocalYaw = GetEmbeddedFrontLocalYaw();
+	return bM_IsAssaultTurret ? ClampYawToLimits(FrontLocalYaw) : FrontLocalYaw;
+}
+
+float AEmbeddedTurretsMaster::GetEmbeddedFrontLocalYaw() const
+{
+	if (not GetIsValidEmbeddedTurretMesh())
+	{
+		return 0.f;
+	}
+	const AActor* const MeshOwner = EmbeddedTurretMesh->GetOwner();
+	if (not IsValid(MeshOwner))
+	{
+		return 0.f;
+	}
+	// The owner faces where the vehicle drives; its forward in mesh space is the front whatever yaw the mesh was imported at.
+	const FVector OwnerForwardInMeshSpace = EmbeddedTurretMesh->GetComponentTransform().InverseTransformVectorNoScale(
+		MeshOwner->GetActorForwardVector());
+	return OwnerForwardInMeshSpace.Rotation().Yaw;
 }
 
 void AEmbeddedTurretsMaster::Tick(float DeltaSeconds)
@@ -198,6 +224,11 @@ void AEmbeddedTurretsMaster::RotateTurret(const float DeltaTime)
     {
         // Any active targeting mode or different idle policy => let normal logic run
         bM_UseLocalIdleBaseTarget_Embedded = false;
+        if (IdleAnimationState.bM_IsRecentringToFront && not HasValidTarget())
+        {
+            // A selected idle unit: turn back to the front, re-read each tick as the hull may turn.
+            SteeringState.M_TargetRotator = FRotator(0.f, GetIdleFrontYaw(), 0.f);
+        }
     }
 
     const FRotator Current = GetTurretTransform().Rotator();
@@ -223,7 +254,8 @@ void AEmbeddedTurretsMaster::NormalTurretRotation(
 {
 	// RTSFunctionLibrary::PrintString("DeltaAngle: " + FString::SanitizeFloat(DeltaAngle));
 	// RTSFunctionLibrary::PrintString("LocalTargetyaw: " + FString::SanitizeFloat(LocalTargetYaw));
-	if (FMath::Abs(DeltaAngle) <= DeltaTime * RotationSpeed)
+	const float KitRotationSpeed = RotationSpeed * M_FieldKitTraverseMultiplier;
+	if (FMath::Abs(DeltaAngle) <= DeltaTime * KitRotationSpeed)
 	{
 		// Embedded Owner is check for validity beforehand.
 		SetEmbeddedTurretYaw(LocalTargetYaw);
@@ -233,7 +265,7 @@ void AEmbeddedTurretsMaster::NormalTurretRotation(
 	}
 	// Positive or negative direction.
 	const int direction = FMath::Sign(DeltaAngle);
-	const float yawIncreaseFactor = RotationSpeed * direction * DeltaTime;
+	const float yawIncreaseFactor = KitRotationSpeed * direction * DeltaTime;
 	// Set the new turret angle using the interface method.
 	// Embedded Owner is checked for validity beforehand.
 	SetEmbeddedTurretYaw(CurrentYaw + yawIncreaseFactor);

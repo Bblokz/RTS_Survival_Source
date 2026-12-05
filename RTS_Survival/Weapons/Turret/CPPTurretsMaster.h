@@ -72,6 +72,11 @@ struct FTurretIdleAnimationState
 	UPROPERTY()
 	bool bM_UseLocalYawTarget = false;
 
+	// Set while an idle-animating turret of a selected unit turns back to its front; RotateTurret re-reads the front
+	// each tick so a turning hull does not leave the turret off-centre.
+	UPROPERTY()
+	bool bM_IsRecentringToFront = false;
+
 	/** Which idle policy to apply (KeepLast / Base / Animate). */
 	UPROPERTY()
 	TEnumAsByte<EIdleRotation> M_IdleTurretRotationType;
@@ -192,6 +197,10 @@ public:
 	void OnSetupTurret(AActor* OwnerOfTurret);
 
 	float GetTurretRotationSpeed() const;
+	/** @return The tuned speed without module damage or field kit multipliers; cache and restore this one. */
+	float GetBaseTurretRotationSpeed() const { return RotationSpeed; }
+	// Separate from RotationSpeed so behaviours that cache and restore the base speed can never wipe the kit.
+	void SetFieldKitTraverseMultiplier(const float Multiplier) { M_FieldKitTraverseMultiplier = Multiplier; }
 	void SetModuleTraverseMultiplier(UObject* Source, float Multiplier);
 	void ClearModuleTraverseMultiplier(const UObject* Source);
 	UMeshComponent* GetModuleBindingMesh() const;
@@ -380,6 +389,9 @@ protected:
 	TArray<TWeakObjectPtr<UObject>> M_ModuleTraverseSources;
 	TArray<float> M_ModuleTraverseMultipliers;
 
+	// Set by the owning tank from field kits (Electric Turret Drive); multiplies on top of RotationSpeed.
+	float M_FieldKitTraverseMultiplier = 1.f;
+
 	/**
 	 * @brief Called on Bp to activate reload animations. After the specified time the reload is done.
 	 * @param WeaponIndexOnTurret Index to identify which weapon must be reloaded
@@ -458,6 +470,39 @@ protected:
 
 	/** @return False for a secondary turret that must not drive its owner into range of an attack target. */
 	virtual bool GetShouldReportRangeToOwner() const { return true; }
+
+	/**
+	 * @brief Lets a turret refuse whole kinds of targets (an infantry-only grenade gunner and a tank): the target
+	 * search skips them and an attack order on one leaves the turret auto-engaging.
+	 * @param Target A possible target; valid.
+	 * @return False when this turret must never engage the target.
+	 */
+	virtual bool GetCanEngageTargetActor(const AActor* Target) const { return true; }
+
+	/** @return False when the turret ignores its owner's attack and attack-ground orders and only auto-engages. */
+	virtual bool GetFollowsOwnerAttackOrders() const { return true; }
+
+	// An idle-animating turret never looks further than this from its front: a turret turned well away reads as
+	// a unit facing the wrong way.
+	static constexpr float MaxIdleYawFromFrontDegrees = 45.f;
+
+	/** Returns the next idle-animate yaw target, near the turret's front, in the rotation space used by the turret implementation. */
+	virtual float GetIdleAnimationYawTarget() const;
+
+	/** @return The yaw the turret faces when it looks straight ahead, in the rotation space its RotateTurret reads. */
+	virtual float GetIdleFrontYaw() const;
+
+	/** @return A random idle yaw within MaxIdleYawFromFrontDegrees of FrontYaw, normalised to -180..180. */
+	static float PickIdleYawNearFront(const float FrontYaw);
+
+	/**
+	 * @brief Picks an idle yaw near the front that stays inside a limited traverse arc.
+	 * @param FrontYaw The turret's front, in the same yaw space as the limits.
+	 * @param MinLimitYaw Lowest yaw the turret may idle at.
+	 * @param MaxLimitYaw Highest yaw the turret may idle at; not below MinLimitYaw.
+	 * @return A yaw within both the front arc and the limits; anywhere in the limits when they miss the front arc.
+	 */
+	static float PickIdleYawNearFront(const float FrontYaw, const float MinLimitYaw, const float MaxLimitYaw);
 
 private:
 #if WITH_DEV_AUTOMATION_TESTS
@@ -564,6 +609,9 @@ private:
 	/** Set local yaw idle target and mark rotation as pending. */
 	void SetIdleBaseLocalTarget();
 
+	/** @brief Turns an idle-animating turret of a selected unit back to its front, so the player reads where it faces. */
+	void SetIdleFrontTarget();
+
 	/** Per-pointer validator; no logging to avoid noise before Init. */
 	bool GetIsValidSceneSkeletalMesh() const;
 
@@ -630,6 +678,8 @@ private:
 	bool GetIsTargetBelowMinimumRange(const FVector& TargetLocation) const;
 	bool GetIsTargetWithinWeaponRange(const FVector& TargetLocation) const;
 	void SearchForNewTargetBelowMinimumRange();
+	// An attack order this turret refuses (GetCanEngageTargetActor, GetFollowsOwnerAttackOrders) leaves it auto-engaging.
+	void KeepAutoEngagingInsteadOfOrder();
 
 	bool bM_IsPendingTargetSearch;
 
@@ -649,9 +699,6 @@ private:
 
 	/** Called on timer to update idle animation rotation. */
 	void UpdateIdleAnimationRotation();
-
-	/** Returns the next idle-animate yaw target in the rotation space used by the turret implementation. */
-	virtual float GetIdleAnimationYawTarget() const;
 
 	/** Starts the idle animation timer if the turret is set to Idle_Animate. */
 	void StartIdleAnimationTimer();

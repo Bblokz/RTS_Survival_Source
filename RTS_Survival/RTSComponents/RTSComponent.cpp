@@ -41,6 +41,10 @@ void URTSComponent::SetUnitInCombat(const bool bInCombat)
 		bM_IsUnitInCombat = false;
 		return;
 	}
+	if (const UWorld* World = GetWorld())
+	{
+		M_LastCombatEventSeconds = World->GetTimeSeconds();
+	}
 	if (bM_IsUnitInCombat)
 	{
 		// Unit already in combat, no need to set it again.
@@ -74,6 +78,16 @@ void URTSComponent::SetUnitInCombat(const bool bInCombat)
 		                                  OnOutOfCombat, M_UnitInCombatTimeElapse, false);
 	}
 	OnUnitEnteredCombat.Broadcast();
+}
+
+float URTSComponent::GetSecondsSinceLastCombatEvent() const
+{
+	const UWorld* World = GetWorld();
+	if (M_LastCombatEventSeconds < 0.f || not IsValid(World))
+	{
+		return TNumericLimits<float>::Max();
+	}
+	return World->GetTimeSeconds() - M_LastCombatEventSeconds;
 }
 
 FString URTSComponent::GetDisplayName(bool& bOutIsValidString) const
@@ -559,7 +573,7 @@ void URTSComponent::OnNomadicInitializedLookingForUpgrades(ANomadicVehicle* Noma
 
 void URTSComponent::OnSquadInitializedLookingForUpgrades(ASquadController* Squad)
 {
-	if (OwningPlayer != UPlayerTechManager::PlayerTechOwnerIndex || not IsValid(Squad))
+	if (bSkipTechnologyUpgrades || OwningPlayer != UPlayerTechManager::PlayerTechOwnerIndex || not IsValid(Squad))
 	{
 		return;
 	}

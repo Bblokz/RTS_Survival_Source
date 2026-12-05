@@ -28,5 +28,7 @@ enum class ERTSRadiusType : uint8
 	FullCircle_DifficultyRadius,
 	// Blast radius of a grenade on its fuse; fills up until it explodes.
 	FullCircle_GrenadeFuse      UMETA(DisplayName="FullCircle_GrenadeFuse"),
-	FullCircle_AmmoResupplyAura UMETA(DisplayName="FullCircle_AmmoResupplyAura")
+	FullCircle_AmmoResupplyAura UMETA(DisplayName="FullCircle_AmmoResupplyAura"),
+	// Where a factory's Recovery Crews field kit repairs vehicles; shown while the factory is selected.
+	FullCircle_RecoveryCrewYard UMETA(DisplayName="FullCircle_RecoveryCrewYard")
 };

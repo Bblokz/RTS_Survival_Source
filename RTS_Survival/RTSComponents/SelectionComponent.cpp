@@ -192,6 +192,10 @@ void USelectionComponent::UpdateDecalScale(const FVector NewScale)
 void USelectionComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (bNeverSelectable)
+	{
+		bM_CanBeSelected = false;
+	}
 	AActor* Owner = GetOwner();
 	const FString OwnerName = IsValid(Owner) ? Owner->GetName() : TEXT("nullptr");
 	if (AGameStateBase* GameStateBase = GetWorld() != nullptr ? GetWorld()->GetGameState() : nullptr)

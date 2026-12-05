@@ -75,6 +75,16 @@ public:
 	/** @return Current missing-squad-member reinforcement cost for UI display. */
 	FUnitCost GetCurrentReinforcementCostForDisplay() const;
 
+	/**
+	 * @brief Grows the expected roster by one soldier of this class (a field kit soldier that joined mid-mission),
+	 * so a lost one counts as missing and is reinforced like the soldiers the squad spawned with.
+	 * @param UnitClass Class of the soldier that joined.
+	 */
+	void AddExpectedSquadUnitClass(const TSubclassOf<ASquadUnit> UnitClass);
+
+	/** @return How many soldiers the roster expects, field kit soldiers included. */
+	int32 GetExpectedSquadUnitCount() const { return M_MaxSquadUnits; }
+
 protected:
 	virtual void BeginPlay() override;
 

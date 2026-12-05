@@ -33,6 +33,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRocketsData/AttachedRocketsData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchThree/VariantBatchThreeWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchFour/VariantBatchFourWeaponData.h"
+#include "RTS_Survival/Weapons/WeaponData/FieldKits/FieldKitWeaponData.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInType/DigInType.h"
 #include "RTS_Survival/UnitData/AircraftData.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
@@ -47,6 +48,8 @@ namespace
 {
 	constexpr float TankTurnRateMultiplier = 1.33f;
 	constexpr float TankTurretTurnRateMultiplier = 1.1f;
+	// Harvesters shuttle short legs between fields and drop-offs and pivot at both ends (owner QA 2026-12-04: was 40).
+	constexpr float HarvesterBaseTurnRate = 60.f;
 }
 
 
@@ -1416,6 +1419,8 @@ void ACPPGameState::InitAllGameWeaponData()
 	VariantBatchThreeWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 	// Batch 4 (Wespe, Pz III M, Hetzer, JagdPanther) clones entries above (VariantBatchFourWeaponData.cpp).
 	VariantBatchFourWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
+	// Field modification kit weapons clone the batches above (FieldKitWeaponData.cpp).
+	FieldKitWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 
 	// Artillery splash bonus, after every initializer and clone so it applies exactly once per weapon.
 	ApplyArtilleryAoeBonus();
@@ -6681,7 +6686,7 @@ void ACPPGameState::InitAllGameLightTankData()
 	// Pz I Harvester
 	TankData.MaxHealth = LightTankHealthBase;
 	TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetILightArmorResistances(TankData.MaxHealth);
-	TankData.VehicleRotationSpeed = 40 * TankTurnRateMultiplier;
+	TankData.VehicleRotationSpeed = HarvesterBaseTurnRate * TankTurnRateMultiplier;
 	TankData.TurretRotationSpeed = 14 * TankTurretTurnRateMultiplier;
 	TankData.VehicleMaxSpeedKmh = 25;
 	TankData.VehicleReverseSpeedKmh = 15;
@@ -7397,7 +7402,7 @@ void ACPPGameState::InitAllGameMediumTankData()
 	// T-34 Harvester (pile-driver breaker): medium armour, slower than a T-34 with the mast and hopper.
 	TankData.MaxHealth = MediumTankHealthBase;
 	TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIMediumArmorResistances(TankData.MaxHealth);
-	TankData.VehicleRotationSpeed = 40 * TankTurnRateMultiplier;
+	TankData.VehicleRotationSpeed = HarvesterBaseTurnRate * TankTurnRateMultiplier;
 	TankData.TurretRotationSpeed = 14 * TankTurretTurnRateMultiplier;
 	TankData.VehicleMaxSpeedKmh = 22;
 	TankData.VehicleReverseSpeedKmh = 12;
@@ -7414,7 +7419,7 @@ void ACPPGameState::InitAllGameMediumTankData()
 	// Pz IV Harvester (twin saws + conveyor): medium armour, slower than a Pz IV with the saw frame and hopper.
 	TankData.MaxHealth = MediumTankHealthBase;
 	TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIMediumArmorResistances(TankData.MaxHealth);
-	TankData.VehicleRotationSpeed = 40 * TankTurnRateMultiplier;
+	TankData.VehicleRotationSpeed = HarvesterBaseTurnRate * TankTurnRateMultiplier;
 	TankData.TurretRotationSpeed = 14 * TankTurretTurnRateMultiplier;
 	TankData.VehicleMaxSpeedKmh = 22;
 	TankData.VehicleReverseSpeedKmh = 12;
@@ -9758,7 +9763,7 @@ void ACPPGameState::InitAllGameNomadicData()
 	});
 	NomadicData.EnergySupply = T1EnergyBuildingSupply;
 	NomadicData.ExpansionRadius = T1BuildingRadius - 200;
-	NomadicData.BuildRadius = 3300;
+	NomadicData.BuildRadius = GammaFacilityBuildRadius;
 	NomadicData.BuildingExpansionOptions = InitBxpOptions({
 		AsDefense(EBuildingExpansionType::BTX_37mmFlak),
 		AsEconomic(EBuildingExpansionType::BXT_SolarLarge),

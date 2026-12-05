@@ -80,6 +80,16 @@ public:
 	 */
 	bool GetOverflowDropOffLocation(FVector& OutLocation) const;
 
+	/** @return The bays as authored (station frame); valid on the class default object too, before any station spawns. */
+	const TArray<FUnloadBaySettings>& GetBaySettings() const { return BaySettings; }
+
+	/**
+	 * @brief The overflow point as authored; valid on the class default object too.
+	 * @param OutLocalPoint The point in the station frame (the building mesh's frame without scale, cm).
+	 * @return False when the station keeps the drop-off's own point.
+	 */
+	bool GetOverflowDropOffPointLocal(FVector& OutLocalPoint) const;
+
 	int32 GetBayCount() const { return M_Bays.Num(); }
 	bool GetIsBayDocked(int32 BayIndex) const;
 	const UHarvester* GetBayHarvester(int32 BayIndex) const;
@@ -93,9 +103,12 @@ public:
 
 	/**
 	 * @return How long one full unload takes from docking: the last measured one, or ExpectedUnloadSeconds before the
-	 * first. Harvesters fill their health bar's progress bar against it.
+	 * first, divided by the drop-off's unload speed (Fast Unload field kit). Harvesters fill their progress bar against it.
 	 */
 	float GetExpectedUnloadSeconds() const;
+
+	/** @return How fast the rig runs: the drop-off's unload speed multiplier (1 without the Fast Unload field kit). */
+	float GetUnloadSpeedMultiplier() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -273,8 +286,12 @@ private:
 	TWeakObjectPtr<UStaticMeshComponent> M_BuildingMesh;
 	bool bM_IsStationReady = false;
 
-	// Duration of the last unload that emptied a harvester; 0 until one did.
+	// Duration of the last unload that emptied a harvester, in normal-speed seconds; 0 until one did.
 	float M_MeasuredUnloadSeconds = 0.f;
+
+	// Sum of the scaled tick times: the rig's own clock, which runs faster with the Fast Unload field kit. Unloads are
+	// measured on it so the measurement stays in normal-speed seconds whatever the multiplier was.
+	double M_StationClockSeconds = 0.0;
 
 	void BuildRailSpline();
 	void BuildDefaults();

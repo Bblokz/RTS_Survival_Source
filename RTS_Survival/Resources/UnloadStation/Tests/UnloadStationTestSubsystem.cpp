@@ -15,6 +15,7 @@
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
 #include "RTS_Survival/Resources/Harvester/HarvesterStatus/HarvesterStatus.h"
@@ -34,6 +35,15 @@ namespace UnloadStationTestPrivate
 	const TCHAR* const AnchorSwitch = TEXT("UnloadStationAt=");
 	const TCHAR* const CaptureSwitch = TEXT("UnloadStationCapture=");
 	const TCHAR* const CaptureEverySwitch = TEXT("UnloadStationCaptureEvery=");
+	const TCHAR* const FastUnloadKitSwitch = TEXT("UnloadStationFastUnloadKit");
+	// UTE_FastUnloadKit's speed (owner's pick 2026-12-03).
+	constexpr float FastUnloadKitMultiplier = 1.33f;
+	// A normal unload takes ~37 s from docking (HQ, refinery) and ~38.5 s (metal depot); with the kit it must be
+	// clearly shorter (about 28 s). The bound leaves room for frame steps and the harvester's own status change.
+	constexpr float NormalUnloadSeconds = 37.f;
+	constexpr float MaxKitUnloadShareOfNormal = 0.85f;
+	// The progress bar's estimate (GetExpectedUnloadSeconds) must stay within this share of the measured unload.
+	constexpr float MaxExpectedUnloadError = 0.15f;
 	// Unload lock check: the held move goes this far ahead of the docked harvester; while it waits the harvester may
 	// not drift off the dock by more than the slack below.
 	constexpr float LockMoveDistanceCm = 1800.f;
@@ -190,6 +200,11 @@ void UUnloadStationTestSubsystem::TickWaitingForStart()
 		M_CaptureRig.Init(*GetWorld(), Capture);
 	}
 	(void)FParse::Value(FCommandLine::Get(), CaptureEverySwitch, M_CaptureEverySeconds);
+	bM_UseFastUnloadKit = FParse::Param(FCommandLine::Get(), FastUnloadKitSwitch);
+	if (bM_UseFastUnloadKit)
+	{
+		ResearchFastUnloadKit();
+	}
 	SpawnHQ();
 	Check(M_HQ.IsValid(), TEXT("hq_spawned"));
 	if (not M_HQ.IsValid())
@@ -417,6 +432,7 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 				TestHarvester.Actor->GetActorRotation().Yaw, Dock.Rotator().Yaw));
 			TestHarvester.DockedLocation = TestHarvester.Actor->GetActorLocation();
 			TestHarvester.DockedPhaseSeconds = GetPhaseSeconds();
+			TestHarvester.DockedWorldSeconds = GetWorld()->GetTimeSeconds();
 			UE_LOG(LogRTSUnloadStationTest, Display,
 			       TEXT("RTS_UNLOAD_TEST docked harvester=%s bay=%d dock_error_cm=%.0f yaw_error=%.1f t=%.1f"),
 			       *TestHarvester.Actor->GetName(), BayIndex, TestHarvester.DockErrorCm,
@@ -452,6 +468,7 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 		&& Status != EHarvesterAIAction::CraneUnloading)
 	{
 		TestHarvester.bFinished = true;
+		TestHarvester.FinishedWorldSeconds = GetWorld()->GetTimeSeconds();
 		TestHarvester.FinishedLocation = TestHarvester.Actor.IsValid()
 			                                 ? TestHarvester.Actor->GetActorLocation()
 			                                 : FVector::ZeroVector;
@@ -855,8 +872,77 @@ void UUnloadStationTestSubsystem::CheckLockResults()
 	}
 }
 
+void UUnloadStationTestSubsystem::ResearchFastUnloadKit()
+{
+	constexpr ETechnology KitTechnology = ETechnology::Tech_FieldKit_FastUnload;
+	const ACPPController* Controller = GetController();
+	UPlayerTechManager* TechManager = FRTS_Statics::GetPlayerTechManager(this);
+	const bool bInControllerMap = IsValid(Controller) && Controller->GetTechnologyEffectsMap().Contains(KitTechnology);
+	Check(bInControllerMap, TEXT("fast_unload_kit_in_controller_tech_map"));
+	Check(IsValid(TechManager), TEXT("tech_manager"));
+	if (not bInControllerMap || not IsValid(TechManager))
+	{
+		return;
+	}
+	TechManager->OnTechResearched(KitTechnology);
+	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST fast_unload_kit researched"));
+}
+
+void UUnloadStationTestSubsystem::CheckFastUnloadKitApplied()
+{
+	using namespace UnloadStationTestPrivate;
+	UResourceDropOff* DropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
+	if (not IsValid(DropOff))
+	{
+		return;
+	}
+	const float ExpectedMultiplier = bM_UseFastUnloadKit ? FastUnloadKitMultiplier : 1.f;
+	Check(FMath::IsNearlyEqual(DropOff->GetUnloadSpeedMultiplier(), ExpectedMultiplier), TEXT("unload_speed_multiplier"),
+	      FString::Printf(TEXT("multiplier=%.3f expected=%.3f"), DropOff->GetUnloadSpeedMultiplier(), ExpectedMultiplier));
+	UPlayerTechManager* TechManager = FRTS_Statics::GetPlayerTechManager(this);
+	if (not bM_UseFastUnloadKit || not IsValid(TechManager))
+	{
+		return;
+	}
+	// The same path a redeployed or newly built truck takes: applying again must set, not multiply.
+	TechManager->CheckTechsToApplyToNomadic(M_HQ.Get());
+	Check(FMath::IsNearlyEqual(DropOff->GetUnloadSpeedMultiplier(), FastUnloadKitMultiplier),
+	      TEXT("unload_speed_multiplier_does_not_stack"),
+	      FString::Printf(TEXT("multiplier=%.3f"), DropOff->GetUnloadSpeedMultiplier()));
+}
+
+void UUnloadStationTestSubsystem::CheckUnloadTimeResults()
+{
+	using namespace UnloadStationTestPrivate;
+	// After the unload: the kit's effect class loads asynchronously, so it may land after the station spawned.
+	CheckFastUnloadKitApplied();
+	const AResourceUnloadStation* Station = M_Station.Get();
+	const float ExpectedSeconds = IsValid(Station) ? Station->GetExpectedUnloadSeconds() : 0.f;
+	for (const FUnloadTestHarvester& TestHarvester : M_Harvesters)
+	{
+		if (not TestHarvester.bWasDocked || TestHarvester.FinishedWorldSeconds < 0.f)
+		{
+			continue;
+		}
+		const FString Name = TestHarvester.Actor.IsValid() ? TestHarvester.Actor->GetName() : TEXT("none");
+		const float UnloadSeconds = TestHarvester.FinishedWorldSeconds - TestHarvester.DockedWorldSeconds;
+		UE_LOG(LogRTSUnloadStationTest, Display,
+		       TEXT("RTS_UNLOAD_TEST unload_seconds harvester=%s seconds=%.1f expected=%.1f kit=%d"), *Name,
+		       UnloadSeconds, ExpectedSeconds, bM_UseFastUnloadKit ? 1 : 0);
+		Check(FMath::Abs(UnloadSeconds - ExpectedSeconds) <= MaxExpectedUnloadError * UnloadSeconds,
+		      TEXT("unload_estimate_matches"),
+		      FString::Printf(TEXT("%s seconds=%.1f expected=%.1f"), *Name, UnloadSeconds, ExpectedSeconds));
+		if (bM_UseFastUnloadKit)
+		{
+			Check(UnloadSeconds <= MaxKitUnloadShareOfNormal * NormalUnloadSeconds, TEXT("fast_unload_kit_faster"),
+			      FString::Printf(TEXT("%s seconds=%.1f"), *Name, UnloadSeconds));
+		}
+	}
+}
+
 void UUnloadStationTestSubsystem::CheckUnloadProgressResults()
 {
+	CheckUnloadTimeResults();
 	for (const FUnloadTestHarvester& TestHarvester : M_Harvesters)
 	{
 		if (not TestHarvester.bWasDocked)

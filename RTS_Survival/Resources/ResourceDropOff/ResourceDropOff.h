@@ -53,6 +53,14 @@ public:
 	void SetUnloadStation(AResourceUnloadStation* Station);
 	AResourceUnloadStation* GetUnloadStation() const;
 
+	/**
+	 * @brief Sets how fast this building's unload station runs (Fast Unload field kit); kept here, not on the station,
+	 * because the station is spawned only once the truck deploys and again after every redeploy.
+	 * @param NewMultiplier 1 = normal; a set value, so applying the kit twice does not stack.
+	 */
+	void SetUnloadSpeedMultiplier(float NewMultiplier);
+	float GetUnloadSpeedMultiplier() const { return M_UnloadSpeedMultiplier; }
+
 	/** @brief Provide the type and amount of the resource to add, this will add the amount to the
 	 * currently stored resources.
 	 * @post Updates visual of resources stored.
@@ -135,6 +143,12 @@ public:
 	/** @return Whether deliveries here count for the human player (owner 1). */
 	bool GetIsOwnedByHumanPlayer() const;
 
+	/**
+	 * @brief The owner is sold: takes this drop-off's capacity and what it holds out of the player's storage now,
+	 * while the owner still reports its player (the BeginDestroy deregistration runs too late to do that).
+	 */
+	void DeregisterForOwnerSale();
+
 	/** @brief Test hook: InitResourceDropOff for a drop-off added to an actor at runtime. */
 	void MapTest_InitResourceDropOff(
 		const TMap<ERTSResourceType, int32>& MaxDropOffPerResource,
@@ -201,6 +215,9 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<AResourceUnloadStation> M_UnloadStation;
+
+	// Scales the unload station's clock; the station reads it every tick.
+	float M_UnloadSpeedMultiplier = 1.f;
 
 	bool GetIsValidPlayerResourceManager() const;
 	bool GetIsValidOwnerMeshComponent() const;

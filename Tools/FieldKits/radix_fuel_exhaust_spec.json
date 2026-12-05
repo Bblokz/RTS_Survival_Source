@@ -1,0 +1,31 @@
+{
+  "_comment": "Radix Fuel Injection exhaust looks (RTS.FieldKit.RadixFuelExhaust.Build). Copies only; NS_ExhaustTank(_Single) stay untouched. M_SmokePuff1a is unlit translucent, so an HDR particle colour glows: burst = radixite green, overheat = near-black, bigger and longer-lived puffs. Source puff colour is (0.275, 0.204, 0.161).",
+  "systems": [
+    {
+      "source": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/TrackSmoke/NS_ExhaustTank",
+      "target": "/Game/RTS_Survival/Blueprints/TechTree/GerTechs/FieldKits/RadixFuel/NS_ExhaustTank_RadixBurst",
+      "set": [{"name": "InitializeParticle.Color", "value": [0.3, 3.0, 0.55, 1.0]}],
+      "scale": [{"name": "InitializeParticle.Sprite Size", "factor": 1.15}]
+    },
+    {
+      "source": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/TrackSmoke/NS_ExhaustTank_Single",
+      "target": "/Game/RTS_Survival/Blueprints/TechTree/GerTechs/FieldKits/RadixFuel/NS_ExhaustTank_Single_RadixBurst",
+      "set": [{"name": "InitializeParticle.Color", "value": [0.3, 3.0, 0.55, 1.0]}],
+      "scale": [{"name": "InitializeParticle.Sprite Size", "factor": 1.15}]
+    },
+    {
+      "source": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/TrackSmoke/NS_ExhaustTank",
+      "target": "/Game/RTS_Survival/Blueprints/TechTree/GerTechs/FieldKits/RadixFuel/NS_ExhaustTank_Overheat",
+      "set": [{"name": "InitializeParticle.Color", "value": [0.035, 0.03, 0.028, 1.0]}],
+      "scale": [{"name": "InitializeParticle.Sprite Size", "factor": 1.4},
+                {"name": "InitializeParticle.Lifetime", "factor": 1.6}]
+    },
+    {
+      "source": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/TrackSmoke/NS_ExhaustTank_Single",
+      "target": "/Game/RTS_Survival/Blueprints/TechTree/GerTechs/FieldKits/RadixFuel/NS_ExhaustTank_Single_Overheat",
+      "set": [{"name": "InitializeParticle.Color", "value": [0.035, 0.03, 0.028, 1.0]}],
+      "scale": [{"name": "InitializeParticle.Sprite Size", "factor": 1.4},
+                {"name": "InitializeParticle.Lifetime", "factor": 1.6}]
+    }
+  ]
+}

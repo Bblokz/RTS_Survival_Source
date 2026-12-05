@@ -41,13 +41,31 @@ enum class ETechnology: uint8
 	Tech_Pioneer_Entrenching UMETA(DisplayName = "Entrenching Tools"),
 	// Field modification kits: researched in a building expansion during a mission, never on the campaign tech tree,
 	// never saved. See Global_GetIsFieldModificationKit.
-	Tech_FieldKit_HatchGunnerMG42 UMETA(DisplayName = "Hatch MG 42 Gunner")
+	Tech_FieldKit_HatchGunnerMG42 UMETA(DisplayName = "Hatch MG 42 Gunner"),
+	Tech_FieldKit_FastUnload UMETA(DisplayName = "Fast Unload Gear"),
+	// Light Forge kits (2026-12-03). Reserved together so parallel kit sessions never touch the enum again.
+	Tech_FieldKit_ElectricTurretDrive UMETA(DisplayName = "Electric Turret Drive"),
+	Tech_FieldKit_RadixRepairCell UMETA(DisplayName = "Radixite Repair Cell"),
+	Tech_FieldKit_RadixFuelInjection UMETA(DisplayName = "Radix Fuel Injection"),
+	Tech_FieldKit_RoofGrenadeLauncher UMETA(DisplayName = "Roof Grenade Launcher"),
+	// Scavenger squads get one extra soldier: a Burrower with an StG 44. Appended to keep the stored values.
+	Tech_FieldKit_BurrowerStG44 UMETA(DisplayName = "Burrower StG 44"),
+	// Three unkillable Scavenger repairmen stand outside every Light Steel Forge and Medium Tank Factory and repair
+	// vehicles in range. Appended to keep the stored values.
+	Tech_FieldKit_RecoveryCrews UMETA(DisplayName = "Recovery Crews")
 };
 
 /** @return True for a field modification kit: mission-only, so it must never enter a campaign save or a card. */
 static bool Global_GetIsFieldModificationKit(const ETechnology Tech)
 {
-	return Tech == ETechnology::Tech_FieldKit_HatchGunnerMG42;
+	return Tech == ETechnology::Tech_FieldKit_HatchGunnerMG42
+		|| Tech == ETechnology::Tech_FieldKit_FastUnload
+		|| Tech == ETechnology::Tech_FieldKit_ElectricTurretDrive
+		|| Tech == ETechnology::Tech_FieldKit_RadixRepairCell
+		|| Tech == ETechnology::Tech_FieldKit_RadixFuelInjection
+		|| Tech == ETechnology::Tech_FieldKit_RoofGrenadeLauncher
+		|| Tech == ETechnology::Tech_FieldKit_BurrowerStG44
+		|| Tech == ETechnology::Tech_FieldKit_RecoveryCrews;
 }
 
 static FString Global_GetTechAsString(const ETechnology Tech)
@@ -104,6 +122,20 @@ static FString Global_GetTechAsString(const ETechnology Tech)
 		return "Tech_Pioneer_Entrenching";
 	case ETechnology::Tech_FieldKit_HatchGunnerMG42:
 		return "Tech_FieldKit_HatchGunnerMG42";
+	case ETechnology::Tech_FieldKit_FastUnload:
+		return "Tech_FieldKit_FastUnload";
+	case ETechnology::Tech_FieldKit_ElectricTurretDrive:
+		return "Tech_FieldKit_ElectricTurretDrive";
+	case ETechnology::Tech_FieldKit_RadixRepairCell:
+		return "Tech_FieldKit_RadixRepairCell";
+	case ETechnology::Tech_FieldKit_RadixFuelInjection:
+		return "Tech_FieldKit_RadixFuelInjection";
+	case ETechnology::Tech_FieldKit_RoofGrenadeLauncher:
+		return "Tech_FieldKit_RoofGrenadeLauncher";
+	case ETechnology::Tech_FieldKit_BurrowerStG44:
+		return "Tech_FieldKit_BurrowerStG44";
+	case ETechnology::Tech_FieldKit_RecoveryCrews:
+		return "Tech_FieldKit_RecoveryCrews";
 	default: break;
 	}
 	return "Tech_NONE";
@@ -163,6 +195,20 @@ static FString Global_GetTechDisplayName(const ETechnology Tech)
 			return "Entrenching Tools";
 		case ETechnology::Tech_FieldKit_HatchGunnerMG42:
 			return "Hatch MG 42 Gunner";
+		case ETechnology::Tech_FieldKit_FastUnload:
+			return "Fast Unload Gear";
+		case ETechnology::Tech_FieldKit_ElectricTurretDrive:
+			return "Electric Turret Drive";
+		case ETechnology::Tech_FieldKit_RadixRepairCell:
+			return "Radixite Repair Cell";
+		case ETechnology::Tech_FieldKit_RadixFuelInjection:
+			return "Radix Fuel Injection";
+		case ETechnology::Tech_FieldKit_RoofGrenadeLauncher:
+			return "Roof Grenade Launcher";
+		case ETechnology::Tech_FieldKit_BurrowerStG44:
+			return "Burrower StG 44";
+		case ETechnology::Tech_FieldKit_RecoveryCrews:
+			return "Recovery Crews";
 		default:
 			return "None";
 	}

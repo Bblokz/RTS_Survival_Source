@@ -125,7 +125,7 @@ void UBehVehicleStunned::ApplyTurretRotationPenalty()
 			continue;
 		}
 
-		const float BaseRotationSpeed = Turret->GetTurretRotationSpeed();
+		const float BaseRotationSpeed = Turret->GetBaseTurretRotationSpeed();
 		M_CachedTurretRotationSpeeds.Add(TurretPtr, BaseRotationSpeed);
 		Turret->SetTurretRotationSpeed(BaseRotationSpeed * M_TurretRotationSpeedMultiplier);
 	}

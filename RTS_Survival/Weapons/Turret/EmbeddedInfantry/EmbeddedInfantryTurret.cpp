@@ -6,6 +6,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace EmbeddedInfantryTurretConstants
@@ -22,7 +24,6 @@ namespace EmbeddedInfantryTurretConstants
 
 	// Idle yaw targets stay this far inside a limited traverse arc.
 	constexpr float IdleTraverseArcPaddingDegrees = 5.f;
-	constexpr float FullCircleDegrees = 360.f;
 }
 
 AEmbeddedInfantryTurret::AEmbeddedInfantryTurret()
@@ -74,6 +75,22 @@ bool AEmbeddedInfantryTurret::GetCanTraverseToLocation(const FVector& TargetLoca
 		&& YawFromMount <= InfantryTurretSettings.MaxTraverseYaw;
 }
 
+void AEmbeddedInfantryTurret::SetTargetPreference(const ETargetPreference NewTargetPreference)
+{
+	Super::SetTargetPreference(InfantryTurretSettings.bEngageInfantryOnly
+		                           ? ETargetPreference::Infantry
+		                           : NewTargetPreference);
+}
+
+bool AEmbeddedInfantryTurret::GetCanEngageTargetActor(const AActor* Target) const
+{
+	if (not InfantryTurretSettings.bEngageInfantryOnly)
+	{
+		return true;
+	}
+	return IsValid(Target) && Target->IsA<ASquadUnit>();
+}
+
 bool AEmbeddedInfantryTurret::GetHasFixedTraverseArc() const
 {
 	return InfantryTurretSettings.bLimitTraverseArc;
@@ -84,8 +101,8 @@ float AEmbeddedInfantryTurret::GetIdleAnimationYawTarget() const
 	float MountWorldYaw = 0.f;
 	if (not GetHasFixedTraverseArc() || not GetMountWorldYaw(MountWorldYaw))
 	{
-		// As the turret master: any world yaw (its version is private).
-		return FMath::RandRange(0.f, EmbeddedInfantryTurretConstants::FullCircleDegrees);
+		// As the turret master: near the front of the mount.
+		return Super::GetIdleAnimationYawTarget();
 	}
 	using EmbeddedInfantryTurretConstants::IdleTraverseArcPaddingDegrees;
 	const float MinIdleYaw = InfantryTurretSettings.MinTraverseYaw + IdleTraverseArcPaddingDegrees;
@@ -95,7 +112,23 @@ float AEmbeddedInfantryTurret::GetIdleAnimationYawTarget() const
 		constexpr float Half = 0.5f;
 		return MountWorldYaw + (InfantryTurretSettings.MinTraverseYaw + InfantryTurretSettings.MaxTraverseYaw) * Half;
 	}
-	return MountWorldYaw + FMath::RandRange(MinIdleYaw, MaxIdleYaw);
+	// The traverse arc is relative to the mount, whose front is yaw 0.
+	constexpr float MountFrontYaw = 0.f;
+	return FRotator::NormalizeAxis(MountWorldYaw + PickIdleYawNearFront(MountFrontYaw, MinIdleYaw, MaxIdleYaw));
+}
+
+float AEmbeddedInfantryTurret::GetIdleFrontYaw() const
+{
+	float MountWorldYaw = 0.f;
+	if (not GetHasFixedTraverseArc() || not GetMountWorldYaw(MountWorldYaw))
+	{
+		return Super::GetIdleFrontYaw();
+	}
+	// The traverse arc is relative to the mount, whose front is yaw 0; a post facing elsewhere looks at the arc's nearest edge.
+	constexpr float MountFrontYaw = 0.f;
+	const float FrontYawFromMount = FMath::Clamp(
+		MountFrontYaw, InfantryTurretSettings.MinTraverseYaw, InfantryTurretSettings.MaxTraverseYaw);
+	return FRotator::NormalizeAxis(MountWorldYaw + FrontYawFromMount);
 }
 
 bool AEmbeddedInfantryTurret::GetMountWorldYaw(float& OutMountWorldYaw) const
@@ -131,6 +164,17 @@ void AEmbeddedInfantryTurret::BeginPlay()
 	// Also covers meshes a derived Blueprint added.
 	BeginPlay_DisableCollisionNavigationAndDecals();
 	BeginPlay_CacheInfantryAnimInstance();
+	BeginPlay_InitInfantryOnlyTargetPreference();
+}
+
+void AEmbeddedInfantryTurret::BeginPlay_InitInfantryOnlyTargetPreference()
+{
+	if (not InfantryTurretSettings.bEngageInfantryOnly)
+	{
+		return;
+	}
+	// The target search then lists infantry before any other kind it also returns.
+	SetTargetPreference(ETargetPreference::Infantry);
 }
 
 FTransform AEmbeddedInfantryTurret::GetTurretTransform() const

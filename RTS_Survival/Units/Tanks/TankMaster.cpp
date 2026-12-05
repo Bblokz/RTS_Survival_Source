@@ -846,6 +846,19 @@ void ATankMaster::RemoveTurret(ACPPTurretsMaster* TurretToRemove)
 	Turrets.RemoveSingleSwap(TurretToRemove);
 }
 
+void ATankMaster::SetFieldKitTraverseMultiplier(const float Multiplier)
+{
+	M_FieldKitTraverseMultiplier = Multiplier;
+	for (ACPPTurretsMaster* Turret : Turrets)
+	{
+		if (not IsValid(Turret))
+		{
+			continue;
+		}
+		Turret->SetFieldKitTraverseMultiplier(Multiplier);
+	}
+}
+
 void ATankMaster::SetupCollisionForMeshAttachedToTracks(UMeshComponent* MeshToSetup, const bool bIsHarvester) const
 {
 	(void)bIsHarvester;

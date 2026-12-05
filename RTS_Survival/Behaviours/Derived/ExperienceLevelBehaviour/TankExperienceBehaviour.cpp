@@ -70,7 +70,7 @@ void UTankExperienceBehaviour::ApplyTurretRotationSpeedMultiplier()
 		FTankExperienceTurretState& TurretState = M_TurretStateByTurret.FindOrAdd(TurretPtr);
 		if (FMath::IsNearlyZero(TurretState.M_BaseRotationSpeed))
 		{
-			TurretState.M_BaseRotationSpeed = Turret->GetTurretRotationSpeed();
+			TurretState.M_BaseRotationSpeed = Turret->GetBaseTurretRotationSpeed();
 		}
 
 		TurretState.M_AppliedMultiplier *= TurretRotationSpeedMultiplier;
@@ -98,9 +98,11 @@ void UTankExperienceBehaviour::ApplyTankSpeedMultiplier()
 		M_SpeedState.bM_HasCachedBaseDesiredSpeed = true;
 	}
 
+	// Multiply the current speed (and divide it out on removal) instead of writing a cached base back: a speed
+	// modifier that changed the speed in between (Radix Fuel Injection burst, tracks tech) then stays intact.
 	M_SpeedState.M_AppliedMultiplier *= TankSpeedMultiplier;
 	TrackPathFollowingComponent->BP_SetNewVehicleSpeed(
-		M_SpeedState.M_BaseDesiredSpeed * M_SpeedState.M_AppliedMultiplier,
+		TrackPathFollowingComponent->BP_GetDesiredSpeed() * TankSpeedMultiplier,
 		ESpeedUnits::CentimetersPerSecond
 	);
 }
@@ -141,7 +143,7 @@ void UTankExperienceBehaviour::RestoreTankSpeedMultiplier()
 	}
 
 	M_TrackPathFollowingComponent->BP_SetNewVehicleSpeed(
-		M_SpeedState.M_BaseDesiredSpeed,
+		M_TrackPathFollowingComponent->BP_GetDesiredSpeed() / M_SpeedState.M_AppliedMultiplier,
 		ESpeedUnits::CentimetersPerSecond
 	);
 	M_SpeedState.M_AppliedMultiplier = 1.f;

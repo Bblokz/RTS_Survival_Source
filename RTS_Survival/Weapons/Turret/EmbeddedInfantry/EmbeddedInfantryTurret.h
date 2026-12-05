@@ -42,6 +42,19 @@ struct FEmbeddedInfantryTurretSettings
 	UPROPERTY(EditDefaultsOnly, Category = "Infantry Turret|Traverse Arc",
 		meta = (EditCondition = "bLimitTraverseArc", ClampMin = "-180", ClampMax = "180"))
 	float MaxTraverseYaw = 90.f;
+
+	// For a close-defence gunner (the roof grenade launcher kit): he only ever picks infantry squads as targets and
+	// keeps the Infantry target preference whatever the host's preference is. Vehicles, buildings and aircraft are skipped.
+	UPROPERTY(EditDefaultsOnly, Category = "Infantry Turret|Targets")
+	bool bEngageInfantryOnly = false;
+
+	// The gunner ignores the host's attack and attack-ground orders and only auto-engages what is in his range.
+	UPROPERTY(EditDefaultsOnly, Category = "Infantry Turret|Targets")
+	bool bIgnoreHostAttackOrders = false;
+
+	// Targets closer than this (cm, from the gunner) are skipped; 0 engages right up to the hull.
+	UPROPERTY(EditDefaultsOnly, Category = "Infantry Turret|Targets", meta = (ClampMin = "0"))
+	float MinimumTargetRange = 0.f;
 };
 
 /**
@@ -69,6 +82,9 @@ public:
 	/** @return False for targets outside the traverse arc, when InfantryTurretSettings limits it. */
 	virtual bool GetCanTraverseToLocation(const FVector& TargetLocation) const override;
 
+	/** @brief An infantry-only gunner keeps preferring infantry whatever the host asks for. */
+	virtual void SetTargetPreference(const ETargetPreference NewTargetPreference) override;
+
 protected:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
@@ -80,11 +96,24 @@ protected:
 
 	virtual bool GetHasFixedTraverseArc() const override;
 
-	/** @brief Idles inside the traverse arc when it is limited, so the gunner never looks into his post's blind side. */
+	/** @brief Idles near the mount's front and, when the arc is limited, inside it, so the gunner never looks into his post's blind side. */
 	virtual float GetIdleAnimationYawTarget() const override;
+
+	/** @return The mount's front, moved into the traverse arc when the arc is limited and does not include it. */
+	virtual float GetIdleFrontYaw() const override;
 
 	// A passenger: the host's own weapons decide whether it closes in on an attack target.
 	virtual bool GetShouldReportRangeToOwner() const override { return false; }
+
+	/** @return False for anything but an infantry squad unit when InfantryTurretSettings.bEngageInfantryOnly is set. */
+	virtual bool GetCanEngageTargetActor(const AActor* Target) const override;
+
+	virtual bool GetFollowsOwnerAttackOrders() const override
+	{
+		return not InfantryTurretSettings.bIgnoreHostAttackOrders;
+	}
+
+	virtual float GetMinimumTargetRange() const override { return InfantryTurretSettings.MinimumTargetRange; }
 
 	// Turned in yaw by the turret master; the soldier and weapon follow.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Infantry Turret")
@@ -104,6 +133,7 @@ protected:
 private:
 	void BeginPlay_DisableCollisionNavigationAndDecals() const;
 	void BeginPlay_CacheInfantryAnimInstance();
+	void BeginPlay_InitInfantryOnlyTargetPreference();
 
 	static void DisableCollisionNavigationAndDecals(UPrimitiveComponent* PrimitiveComponent);
 

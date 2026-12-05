@@ -43,6 +43,9 @@ public:
 
 	virtual void SetChassisAnimToIdle();
 
+	// The exhaust the vehicle drives with; field kits swap its Niagara system for a while (Radix Fuel Injection).
+	UNiagaraComponent* GetExhaustParticleComponent() const { return M_ExhaustParticleComponent; }
+
 protected:
 
 	virtual void NativeBeginPlay() override;

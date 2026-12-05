@@ -15,6 +15,7 @@
 #include "Engine/Blueprint.h"
 #include "FileHelpers.h"
 #include "HAL/IConsoleManager.h"
+#include "K2Node_FunctionResult.h"
 #include "K2Node_MakeMap.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -104,6 +105,60 @@ namespace TechSetupEditorCommands
 		}
 	}
 
+	UEdGraphPin* FindMapOutputPin(const UK2Node_MakeMap& MakeMapNode)
+	{
+		for (UEdGraphPin* const Pin : MakeMapNode.Pins)
+		{
+			if (Pin->Direction == EGPD_Output && Pin->PinType.IsMap())
+			{
+				return Pin;
+			}
+		}
+		return nullptr;
+	}
+
+	UEdGraphPin* FindResultMapPin(UEdGraph& Graph)
+	{
+		TArray<UK2Node_FunctionResult*> ResultNodes;
+		Graph.GetNodesOfClass(ResultNodes);
+		for (const UK2Node_FunctionResult* const ResultNode : ResultNodes)
+		{
+			for (UEdGraphPin* const Pin : ResultNode->Pins)
+			{
+				if (Pin->Direction == EGPD_Input && Pin->PinType.IsMap())
+				{
+					return Pin;
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	/**
+	 * The function only returns the map when the Make Map output is wired to the return node. That wire was found
+	 * missing once (GetPlayerTechs returned an empty map in game), so check it on every run and restore it.
+	 * @return Whether the Make Map output ends up linked to the return node's map pin.
+	 */
+	bool EnsureMapIsReturned(UEdGraph& Graph, const UK2Node_MakeMap& MakeMapNode)
+	{
+		UEdGraphPin* const MapOutputPin = FindMapOutputPin(MakeMapNode);
+		UEdGraphPin* const ResultMapPin = FindResultMapPin(Graph);
+		if (not MapOutputPin || not ResultMapPin)
+		{
+			UE_LOG(LogRTSTechSetup, Error, TEXT("RTS_TECH_SETUP no map output or return pin found"));
+			return false;
+		}
+		if (MapOutputPin->LinkedTo.Contains(ResultMapPin))
+		{
+			return true;
+		}
+		const UEdGraphSchema_K2* const Schema = GetDefault<UEdGraphSchema_K2>();
+		const bool bIsLinked = Schema->TryCreateConnection(MapOutputPin, ResultMapPin);
+		UE_LOG(LogRTSTechSetup, Warning, TEXT("RTS_TECH_SETUP Make Map output was not wired to the return node; relinked=%d"),
+		       bIsLinked ? 1 : 0);
+		return bIsLinked;
+	}
+
 	void AddMakeMapEntries(const TArray<FString>& Args)
 	{
 		if (Args.Num() < 3)
@@ -134,11 +189,20 @@ namespace TechSetupEditorCommands
 			}
 			AddedCount += AddEntry(*MakeMapNode, Key, Value) ? 1 : 0;
 		}
+		const bool bIsMapReturned = EnsureMapIsReturned(*Graph, *MakeMapNode);
 		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
 		FKismetEditorUtilities::CompileBlueprint(Blueprint);
-		const bool bIsSaved = UEditorLoadingAndSavingUtils::SavePackages({Blueprint->GetPackage()}, false);
-		UE_LOG(LogRTSTechSetup, Display, TEXT("RTS_TECH_SETUP RESULT %s entries ok=%d of %d saved=%d"),
-		       bIsSaved ? TEXT("DONE") : TEXT("FAIL"), AddedCount, Args.Num() - 2, bIsSaved ? 1 : 0);
+		if (MakeMapNode->bHasCompilerMessage)
+		{
+			UE_LOG(LogRTSTechSetup, Warning, TEXT("RTS_TECH_SETUP Make Map compiler message (type %d): %s"),
+			       MakeMapNode->ErrorType, *MakeMapNode->ErrorMsg);
+		}
+		const bool bIsWiredAfterCompile = EnsureMapIsReturned(*Graph, *MakeMapNode);
+		const bool bIsSaved = bIsMapReturned && bIsWiredAfterCompile
+			                      && UEditorLoadingAndSavingUtils::SavePackages({Blueprint->GetPackage()}, false);
+		UE_LOG(LogRTSTechSetup, Display, TEXT("RTS_TECH_SETUP RESULT %s entries ok=%d of %d map_returned=%d saved=%d"),
+		       bIsSaved ? TEXT("DONE") : TEXT("FAIL"), AddedCount, Args.Num() - 2,
+		       bIsMapReturned && bIsWiredAfterCompile ? 1 : 0, bIsSaved ? 1 : 0);
 	}
 
 	FAutoConsoleCommand AddMakeMapEntriesCommand(
