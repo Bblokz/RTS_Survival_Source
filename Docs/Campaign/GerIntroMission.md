@@ -58,6 +58,30 @@ class defaults written by `Source/Tools/IntroMission/setup_secure_line_mission.p
 - The placed Soviet tanks inside the base (two MS-1, T-50, BT-7) and the marching squads are not targets; the player
   fights them on the way in.
 
+### Scavenger repair crew (2026-12-05)
+
+The owner's request: once both tank waves are beaten and the player is sent to the ridge, two Scavenger squads
+parachute in on the player's tanks, the Scavengers' portrait says "Scavengers coming in! We can help you fix some of
+your damaged vehicles, Kommandant!" and the Repair field manual opens. One row under the stage's event graph
+(`Source/Tools/IntroMission/setup_scavenger_repair_drop.py`, headless, re-runnable):
+
+`BP_OnCameraTourFinished` -> `ParadropPlayerSquadsNearPlayerTanks(RepairCrewSquads, OnScavengersLanded)` ->
+`PlayPortrait(GermanScavengers, ScavengerRepairLine)`; `OnScavengersLanded` -> `ScheduleSingleCallback
+(RepairTakeoverDelaySeconds = 2)` -> `OnRepairTakeoverDue` -> `Show Repair Takeover`.
+
+- **Drop point** (`UMissionBase::GetParadropPointNearPlayerTanks`, `MissionPlayerParadrop.cpp`): of the living player
+  tanks, the one nearest their centre; 9 m behind its hull (clear of the gun), projected on the navmesh, else the
+  tank's own spot. No living tank: nothing drops and an error is reported.
+- **Delivery:** the player air drop subsystem (copies of `GA_GerParatroopers`, `bParachuteSquads`).
+  `UPlayerAirDropSubsystem::DeliverPlayerUnitsByAirThen` runs the callback when every paratrooper ability has ended,
+  that is when the last man is down.
+- **Line:** `IntroMission_ScavengersRepair` (Scavenger ElevenLabs voice, eleven_v3, take 3 of 4 "[confident]", 5.5 s,
+  scavchain radio band), subtitle row in `DT_CinematicTranscripts`. The other takes are in
+  `VoiceLines/VoiceChanger/Output/ScavRepairAudition`.
+- **Variables** (class defaults, Intro|Repair Crew): `RepairCrewSquads` (two `Squad_Ger_Scavengers`),
+  `ScavengerRepairLine`, `RepairTakeoverDelaySeconds`.
+- The takeover pauses the game like every field manual; headless intro tests that run past the tour must close it.
+
 ### Assault response (ramp trigger, 2026-11-16)
 
 `USecureBaseMission::AssaultResponse` (`FSecureBaseAssaultResponse`). Its values are written by

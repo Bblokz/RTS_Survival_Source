@@ -48,9 +48,7 @@ Target length: **30-40 minutes** on Normal (proposal).
 2. The **HQ truck and a light escort** drive in on the old road from Frankfurt (Oder) and up onto the ridge. **(open)**
    whether the player starts with only the HQ truck, or also a barracks truck and a refinery truck.
 3. **Briefing** (GermanAnnouncer portrait, about 30 s):
-   - "The radio in Berlin caught Shield command traffic. One bearing points here, into the old bunker line. One bearing
-     is a direction, not a place."
-   - "There are five bunker groups out there. One of them is talking. Build up, take the listening posts, and find it."
+   - Recorded as lines B1-B3; the text is in section 10.5.
 4. **Fog:** the unexplored-fog reveal is on (`AMissionManager::bRevealUnexploredFog`), so the player sees the lakes,
    causeways and the five bunker groups as landscape. Enemy units and buildings stay hidden until seen.
 
@@ -348,9 +346,9 @@ Positions in metres (map X north, Y east), from `Saved/OderWarthe/terrain/OW_lay
 
 | ID | Speaker | When | Line (draft) |
 |---|---|---|---|
-| B1 | Advisor | M00 | "Since Berlin, every cell has gone deaf. Shield is jamming us. The noise comes from here, the old bunker line." |
+| B1 | Advisor | M00 | "Since we took the radio tower at Berlin, every cell has gone basically deaf... The director of Shield seems to be jamming us, Kommandant. The jamming noise comes from this area; the old bunker lines..." (13.0 s; re-recorded 2026-12-03) |
 | B2 | Advisor | M00 | "The jammer drowns everything, but their own orders have to get through it. Those we can hear." |
-| B3 | Advisor | M00 | "Five bunker groups. One of them is talking. Build up, take the listening posts, and find it." |
+| B3 | Advisor | M00 | "There are five bunker groups. One of them gives the orders... To narrow down our search, we best take the listening posts that are used to boost those orders." (10.1 s; re-recorded 2026-12-03) |
 | A1 | Advisor | HQ deployed | "Good ground. Radixite on the ridge, scrap below. Get the refinery running." |
 | A2 | Advisor | DF 1 held | "Now we listen." |
 | A3 | Advisor | First attack-order burst | "Hear that? When they attack, they talk." |
