@@ -2098,7 +2098,7 @@ void ACPPController::ExpandBuildingWithBxpAndStartPreview(
 	{
 		// Will stop the previous load request if the previously requested bxp was not loaded yet.
 		// Also resets the previous request and building mode.
-		StopBxpPreviewPlacementResetAsyncRequest(M_AsyncBxpRequestState.M_BuildingExpansionOwner,
+		StopBxpPreviewPlacementResetAsyncRequest(M_AsyncBxpRequestState.GetOwnerIfAlive(),
 		                                         M_AsyncBxpRequestState.M_BxpLoadingType);
 		RTSFunctionLibrary::ReportError(
 			"Attempted to expand building while another expansion is in progress. Cancelling previous request.");
@@ -2190,7 +2190,7 @@ void ACPPController::RebuildPackedExpansion(const FBxpOptionData& BuildingExpans
 	{
 		// Will stop the previous load request if the previously requested bxp was not loaded yet.
 		// Also resets the previous request and building mode.
-		StopBxpPreviewPlacementResetAsyncRequest(M_AsyncBxpRequestState.M_BuildingExpansionOwner,
+		StopBxpPreviewPlacementResetAsyncRequest(M_AsyncBxpRequestState.GetOwnerIfAlive(),
 		                                         M_AsyncBxpRequestState.M_BxpLoadingType);
 		RTSFunctionLibrary::ReportError(
 			"Attempted to rebuild packed expansion while previous async request was active which is now cancelled.");
@@ -2369,6 +2369,11 @@ void ACPPController::OnBxpSpawnedAsync(
 	const int ExpansionSlotIndex,
 	const EAsyncBxpLoadingType BxpLoadingType)
 {
+	// The spawner's copy of the owner is not GC tracked; an owner destroyed during the load must not be called.
+	if (not M_AsyncBxpRequestState.GetOwnerIfAlive())
+	{
+		BxpOwner = nullptr;
+	}
 	if (not SpawnedBxp)
 	{
 		RTSFunctionLibrary::ReportError("Something went wrong when async spawning the bxp"
@@ -3225,7 +3230,7 @@ void ACPPController::RegularPrimaryClick()
 	ChangeClickedActorIfIsChildActor(ClickedActor);
 	// Before the selection proxy: the sell mode sells the structure it outlined under the cursor (see its tick).
 	if (GetIsValidSellModeComponent()
-		&& M_SellModeComponent->TryHandlePrimaryClick(ClickedActor, GetIsShiftPressed()))
+		&& M_SellModeComponent->TryHandlePrimaryClick(ClickedActor))
 	{
 		return;
 	}
@@ -7242,7 +7247,7 @@ bool ACPPController::PlaceBxpIfAsyncLoaded(FVector& InClickedLocation)
 		InClickedLocation,
 		BxpRotation,
 		BxpAttachToSocketName);
-	HandleBxpPlacementVoiceLine(M_AsyncBxpRequestState.M_BuildingExpansionOwner,
+	HandleBxpPlacementVoiceLine(M_AsyncBxpRequestState.GetOwnerIfAlive(),
 	                            M_AsyncBxpRequestState.M_Expansion->GetBuildingExpansionType());
 	// Set Bxp to null and reset the state to no async request.
 	M_AsyncBxpRequestState.Reset();
@@ -7456,7 +7461,7 @@ void ACPPController::StopBuildingPreviewMode()
 		// If we are previewing a bxp, make sure to cancel it and cache the packed state if we were
 		// unpacking a bxp instead of clean building it so we can place the packed bxp somewhere else later.
 		// Also resets the previous request and building mode.
-		StopBxpPreviewPlacementResetAsyncRequest(M_AsyncBxpRequestState.M_BuildingExpansionOwner,
+		StopBxpPreviewPlacementResetAsyncRequest(M_AsyncBxpRequestState.GetOwnerIfAlive(),
 		                                         M_AsyncBxpRequestState.M_BxpLoadingType);
 		break;
 	case EPlayerBuildingPreviewMode::NomadicPreviewMode:
@@ -7640,6 +7645,12 @@ void ACPPController::StopBxpPreviewPlacementResetAsyncRequest(const TScriptInter
 			const bool bIsPackedExpansion = M_AsyncBxpRequestState.GetIsPackedExpansionRequest();
 			BxpOwner->DestroyBuildingExpansion(M_AsyncBxpRequestState.M_Expansion,
 			                                   bIsPackedExpansion);
+		}
+		else if (IsValid(M_AsyncBxpRequestState.M_Expansion))
+		{
+			// The owner was destroyed while its expansion was being placed: no owner data is left to update,
+			// only the unplaced expansion is removed.
+			M_AsyncBxpRequestState.M_Expansion->Destroy();
 		}
 		else
 		{

@@ -50,9 +50,23 @@ struct FAsyncBxpRequestState
 	// Slot index in the array of bxps with widgets the bxp owner has.
 	int M_ExpansionSlotIndex = INDEX_NONE;
 
+	// Not GC tracked and its bool stays true after the owner is destroyed: read it through GetOwnerIfAlive.
 	TScriptInterface<IBuildingExpansionOwner> M_BuildingExpansionOwner = nullptr;
 
+	// Tracks whether the owner still lives; the owner can be destroyed while the player places its expansion.
+	TWeakObjectPtr<UObject> M_OwnerObject;
+
 	EAsyncBxpLoadingType M_BxpLoadingType = EAsyncBxpLoadingType::None;
+
+	/** @return The request's owner, or an empty interface once that owner is destroyed. */
+	TScriptInterface<IBuildingExpansionOwner> GetOwnerIfAlive() const
+	{
+		if (not M_OwnerObject.IsValid())
+		{
+			return TScriptInterface<IBuildingExpansionOwner>();
+		}
+		return M_BuildingExpansionOwner;
+	}
 
 	bool GetIsPackedExpansionRequest() const
 	{
@@ -77,6 +91,7 @@ struct FAsyncBxpRequestState
 		M_Status = EAsyncBxpStatus::Async_NoRequest;
 		M_ExpansionSlotIndex = INDEX_NONE;
 		M_BuildingExpansionOwner = nullptr;
+		M_OwnerObject.Reset();
 		M_BxpLoadingType = EAsyncBxpLoadingType::None;
 	}
 
@@ -91,6 +106,7 @@ struct FAsyncBxpRequestState
 			M_Status = InitStatus;
 			M_ExpansionSlotIndex = InitExpansionIndex;
 			M_BuildingExpansionOwner = Owner;
+			M_OwnerObject = Owner.GetObject();
 			M_BxpLoadingType = BxpLoadingType;
 		}
 		else

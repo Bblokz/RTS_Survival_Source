@@ -16,6 +16,7 @@
 #include "RTS_Survival/Units/Squads/Tests/SquadPerfScenario.h"
 #include "RTS_Survival/RTSComponents/MedicComponent/Tests/MedicHealTestScenario.h"
 #include "RTS_Survival/Units/Squads/Tests/SquadMarchTestScenario.h"
+#include "RTS_Survival/Units/Squads/Tests/SquadRetreatDeathTestScenario.h"
 #include "RTS_Survival/Units/Tanks/Tests/VehicleAvoidanceScenario.h"
 #include "RTS_Survival/Units/Tanks/Tests/AlliedVehiclePassageScenario.h"
 #include "RTS_Survival/Buildings/FieldTrench/Tests/TrenchRampCrossingScenario.h"
@@ -521,6 +522,7 @@ private:
 	FSquadPerfScenario M_SquadPerfScenario;
 	FMedicHealTestScenario M_MedicHealScenario;
 	FSquadMarchTestScenario M_SquadMarchScenario;
+	FSquadRetreatDeathTestScenario M_SquadRetreatDeathScenario;
 	FVehicleAvoidanceScenario M_VehicleAvoidanceScenario;
 	FAlliedVehiclePassageScenario M_AlliedVehiclePassageScenario;
 	FTrenchRampCrossingScenario M_TrenchRampCrossingScenario;

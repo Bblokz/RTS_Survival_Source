@@ -674,6 +674,10 @@ void URTSCoverFinderWorldSubsystem::StartCommandLineMapTests()
 	{
 		M_SquadMarchScenario.Start();
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("SquadRetreatDeathValidate")))
+	{
+		M_SquadRetreatDeathScenario.Start();
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("VehicleAvoidanceMeasure")))
 	{
 		M_VehicleAvoidanceScenario.Start();
@@ -734,6 +738,7 @@ void URTSCoverFinderWorldSubsystem::TickMapTests(const float DeltaTime)
 	M_SquadPerfScenario.Tick(*this);
 	M_MedicHealScenario.Tick(*this);
 	M_SquadMarchScenario.Tick(*this);
+	M_SquadRetreatDeathScenario.Tick(*this);
 	M_VehicleAvoidanceScenario.Tick(*this, DeltaTime);
 	M_AlliedVehiclePassageScenario.Tick(*this, DeltaTime);
 	M_TrenchRampCrossingScenario.Tick(*this, DeltaTime);

@@ -5,6 +5,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Player/PlayerBuildRadiusManager/BuildRadiusPlacementRules/BuildRadiusPlacementRules.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.h"
@@ -168,14 +169,14 @@ bool UBarbedWirePlacementComponent::TryGetCursorGround(FVector& OutGround) const
 
 bool UBarbedWirePlacementComponent::GetIsWithinBuildRadii(const FVector& Location) const
 {
-	// Barriers may go further out than buildings so they fit in front of them; the zone shows this larger radius.
-	constexpr float BarrierRadiusMultiplier = DeveloperSettings::GameBalance::BuildingRadii::BarrierBuildRadiusMlt;
 	for (const TWeakObjectPtr<URadiusComp>& BuildRadius : M_BuildRadii)
 	{
 		const URadiusComp* RadiusComp = BuildRadius.Get();
+		// Barriers may go further out than buildings so they fit in front of them; the zone shows this larger radius.
 		if (IsValid(RadiusComp) && IsValid(RadiusComp->GetOwner()) &&
-			FVector::Dist(Location, RadiusComp->GetOwner()->GetActorLocation())
-			<= RadiusComp->GetRadius() * BarrierRadiusMultiplier)
+			FBuildRadiusPlacementRules::GetIsBarrierLocationInRadius(Location,
+			                                                         RadiusComp->GetOwner()->GetActorLocation(),
+			                                                         RadiusComp->GetRadius()))
 		{
 			return true;
 		}
