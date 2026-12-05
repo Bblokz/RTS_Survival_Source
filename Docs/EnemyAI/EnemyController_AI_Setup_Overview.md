@@ -1,5 +1,7 @@
 # EnemyController AI Setup Overview
 
+For skirmish map setup, faction economies, scouting, and AI-versus-AI tests, see the [Skirmish enemy AI guide](SkirmishAI.md).
+
 This note summarizes what is already in place for EnemyController AI so we can keep the current wave behavior while extending with direct-control building blocks later.
 
 ## Current high-level architecture

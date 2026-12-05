@@ -232,6 +232,7 @@ public:
 	 * @param BuildingPoints Added to the pool; zero or less does nothing.
 	 */
 	void AddBuildingPoints(const int32 BuildingPoints);
+	bool TrySpendBuildingPoints(int32 Cost);
 	int32 GetBuildingPoints() const { return M_BuildingPoints; }
 	/**
 	 * @brief A building trainer of this AI's player finished a unit: it joins the fog hidden until seen, joins this

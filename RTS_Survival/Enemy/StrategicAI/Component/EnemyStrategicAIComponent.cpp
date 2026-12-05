@@ -1160,6 +1160,16 @@ void UEnemyStrategicAIComponent::AddBuildingPoints(const int32 BuildingPoints)
 	M_BuildingPoints += BuildingPoints;
 }
 
+bool UEnemyStrategicAIComponent::TrySpendBuildingPoints(const int32 Cost)
+{
+	if (Cost <= 0 || Cost > M_BuildingPoints)
+	{
+		return false;
+	}
+	M_BuildingPoints -= Cost;
+	return true;
+}
+
 void UEnemyStrategicAIComponent::OnBuildingTrainerUnitSpawned(
 	const FTrainingOption& TrainingOption,
 	AActor* SpawnedActor,

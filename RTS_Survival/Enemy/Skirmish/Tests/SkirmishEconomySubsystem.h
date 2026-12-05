@@ -1,0 +1,41 @@
+#pragma once
+
+#include "Subsystems/WorldSubsystem.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "SkirmishEconomySubsystem.generated.h"
+
+class ASkirmishEnemyController;
+
+/** @brief Exercises construction, expansion, and natural Soviet refinery income with -SkirmishEconomy. */
+UCLASS()
+class USkirmishEconomySubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual TStatId GetStatId() const override;
+	virtual bool IsTickableWhenPaused() const override { return true; }
+
+private:
+	UPROPERTY()
+	TWeakObjectPtr<ASkirmishEnemyController> M_Controller;
+#if RTS_WITH_MAP_TESTS
+	bool StartScenario();
+	bool TryFindFixtureLocations();
+	bool SpawnResourcePair(const FVector& Site) const;
+	bool CheckObjectives(bool bLog) const;
+	void Finish(bool bPassed, const TCHAR* Reason);
+
+	FVector M_BaseAnchor = FVector::ZeroVector;
+	FVector M_HomeField = FVector::ZeroVector;
+	FVector M_ExpansionField = FVector::ZeroVector;
+	double M_FirstTickTime = 0.0;
+	double M_ScenarioStartTime = 0.0;
+	double M_NextObjectiveCheck = 0.0;
+	double M_LastStatusTime = 0.0;
+	bool bM_Finished = false;
+#endif
+};
+

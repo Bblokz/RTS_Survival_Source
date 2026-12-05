@@ -1,0 +1,158 @@
+#include "SkirmishEnemyController.h"
+
+#include "SkirmishConstructionComponent.h"
+#include "SkirmishScoutingComponent.h"
+#include "StrikeDivisionSkirmishComponent.h"
+
+#include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
+#include "RTS_Survival/SurvivalMode/Waves/SurvivalWaveSettings.h"
+#include "TimerManager.h"
+#include "Components/SceneComponent.h"
+#include "RTS_Survival/Enemy/StrategicAI/StochasticDecisionTree/StochasticDecisionTree.h"
+
+ASkirmishEnemyController::ASkirmishEnemyController(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	if (not GetRootComponent())
+	{
+		SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("SkirmishBaseAnchor")));
+	}
+	CreateDefaultSubobject<USkirmishConstructionComponent>(TEXT("SkirmishConstruction"));
+	CreateDefaultSubobject<USkirmishScoutingComponent>(TEXT("SkirmishScouting"));
+	CreateDefaultSubobject<UStrikeDivisionSkirmishComponent>(TEXT("StrikeDivisionSkirmish"));
+	constexpr float SkirmishTrainingPointsPerMinute = 14.f;
+	M_EnemyLevelTraining.TrainingPointsPerMinute = SkirmishTrainingPointsPerMinute;
+	M_EnemyAIMissionSettings.bAllowBuilding = true;
+	// Skirmish combat orders use contacts seen by this side. The mission tree still supplies training pressure.
+	M_EnemyAIMissionSettings.bAllowDirectControlStochasticDecisionTree = false;
+	M_EnemyAIMissionSettings.bUnitsAttackMoveBetweenWaypoints = true;
+}
+
+void ASkirmishEnemyController::ApplySkirmishProfile(FEnemyAIMissionSettings& Settings, const FEnemyLevelTraining& Roster, const ESkirmishPersonality Personality, const ESkirmishBuildFocus BuildFocus, const bool bStrikeDivision)
+{
+	Settings.bAllowDirectControlStochasticDecisionTree = false;
+	switch (Personality)
+	{
+	case ESkirmishPersonality::Aggressive:
+		Settings.StrategicAIBehaviour = EEnemyStrategicAIBehaviour::PreferAggressive;
+		Settings.MinPickedUnitsForAction = 1;
+		break;
+	case ESkirmishPersonality::Defensive:
+		Settings.StrategicAIBehaviour = EEnemyStrategicAIBehaviour::PreferDefensive;
+		break;
+	case ESkirmishPersonality::Steamroller:
+		Settings.StrategicAIBehaviour = EEnemyStrategicAIBehaviour::PreferAggressive;
+		Settings.MinPickedUnitsForAction = 6;
+		Settings.MaxPickedUnitsForAction = 14;
+		break;
+	default:
+		break;
+	}
+	if (BuildFocus == ESkirmishBuildFocus::HeavyTankRoller)
+	{
+		constexpr int32 HeavyEconomyHarvesters = 4;
+		Settings.MaxHarvestersPerRefinery = FMath::Max(
+			Settings.MaxHarvestersPerRefinery, HeavyEconomyHarvesters);
+	}
+	if (bStrikeDivision)
+	{
+		Settings.bAllowBuilding = false;
+		Settings.bAllowUnitTraining = false;
+	}
+	if (not bStrikeDivision && BuildFocus == ESkirmishBuildFocus::InfantryAndArmoredCars)
+	{
+		Settings.RestrictTrainingToSquads = Roster.BasicInfantryOptions.TrainableSquadSubtypes;
+		Settings.RestrictTrainingToSquads.Append(Roster.AdvancedInfantryOptions.TrainableSquadSubtypes);
+		Settings.RestrictTrainingToSquads.Append(Roster.Tier2Options.TrainableSquadSubtypes);
+		Settings.RestrictTrainingToTanks = { ETankSubtype::Tank_Ba12, ETankSubtype::Tank_Ba14, ETankSubtype::Tank_BTR152A };
+	}
+}
+
+void ASkirmishEnemyController::BeginPlay()
+{
+	ApplySkirmishProfile(M_EnemyAIMissionSettings, M_EnemyLevelTraining, Personality, BuildFocus, bStrikeDivision);
+	if (not GetStrategicDecisionTree())
+	{
+		// Use the same authored training pressure definitions as survival mode.
+		const auto* Settings = LoadObject<USurvivalWaveSettings>(nullptr,
+			TEXT("/Game/RTS_Survival/SurvivalMode/Data/Waves/DA_SurvivalWaveSettings.DA_SurvivalWaveSettings"));
+		if (Settings && IsValid(Settings->StrategicAI.DecisionTreeTemplate))
+		{
+			M_StochasticDecisionTree = DuplicateObject<UStochasticDecisionTree>(Settings->StrategicAI.DecisionTreeTemplate.Get(), this);
+		}
+	}
+	Super::BeginPlay();
+	if (bStrikeDivision || BuildFocus == ESkirmishBuildFocus::Normal || BuildFocus == ESkirmishBuildFocus::Turtle)
+	{
+		return;
+	}
+	ApplyTrainingPreference();
+	constexpr float PreferenceIntervalSeconds = 15.f;
+	GetWorldTimerManager().SetTimer(M_TrainingPreferenceTimer, this,
+		&ASkirmishEnemyController::ApplyTrainingPreference, PreferenceIntervalSeconds, true);
+}
+
+void ASkirmishEnemyController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(M_TrainingPreferenceTimer);
+	Super::EndPlay(EndPlayReason);
+}
+
+void ASkirmishEnemyController::ApplyTrainingPreference()
+{
+	UEnemyStrategicAIComponent* const Strategy = GetEnemyStrategicAIComponent();
+	if (not IsValid(Strategy))
+	{
+		return;
+	}
+	auto& Training = Strategy->GetEditableEnemyTrainingState();
+	const auto Prefer = [&Training](const EAITrainingFocus Focus)
+	{
+		constexpr float PreferredFamilyPressure = 3.f;
+		FEnemyStrategicTrainingPressureContribution Contribution;
+		Contribution.FocusPressure = Focus;
+		Contribution.SourceDebugName = TEXT("Skirmish build focus");
+		Contribution.PressureAmount = FMath::Max(0.f, PreferredFamilyPressure -
+			Training.TrainingBuckets.FocusBuckets.FindRef(Focus));
+		if (Contribution.PressureAmount > 0.f)
+		{
+			Training.AddTrainingPressureContribution(Contribution);
+		}
+	};
+	switch (BuildFocus)
+	{
+	case ESkirmishBuildFocus::InfantryAndArmoredCars:
+		Prefer(EAITrainingFocus::Infantry);
+		Prefer(EAITrainingFocus::LightTanks);
+		break;
+	case ESkirmishBuildFocus::TankLover:
+		Prefer(EAITrainingFocus::MediumTanks);
+		break;
+	case ESkirmishBuildFocus::HeavyTankRoller:
+		Prefer(EAITrainingFocus::HeavyTanks);
+		break;
+	default:
+		break;
+	}
+}
+
+void ASkirmishEnemyController::ConfigureSkirmishPlayer(const int32 Player, const bool bUseStrikeDivision,
+	const ESkirmishPersonality NewPersonality, const ESkirmishBuildFocus NewFocus)
+{
+	if (HasActorBegunPlay() || Player < RTSPlayers::FirstAIPlayer || Player > RTSPlayers::MaxPlayers)
+	{
+		return;
+	}
+	ControlledPlayer = Player;
+	bStrikeDivision = bUseStrikeDivision;
+	Personality = NewPersonality;
+	BuildFocus = NewFocus;
+}
+
+
+
+
+
+
+

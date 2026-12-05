@@ -1,0 +1,1015 @@
+#include "StrikeDivisionSkirmishComponent.h"
+
+#include "Components/MeshComponent.h"
+#include "EngineUtils.h"
+#include "Engine/StaticMesh.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
+#include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
+#include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackPhysicsMovementComp/TrackPhysicsMovement.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "SkirmishEnemyController.h"
+
+namespace StrikeDivisionSkirmish
+{
+	constexpr float ThinkInterval = 2.f;
+	constexpr int32 PointLimit = 100;
+	constexpr int32 UnitLimit = 36;
+	constexpr int32 NormalCombatOptionCount = 5;
+	constexpr float SiteResourceDistance = 1800.f;
+	constexpr float MaxDeployedResourceDistance = 2500.f;
+	constexpr float ExistingDropOffDistance = 4600.f;
+	constexpr float ResourceSearchDistance = 24000.f;
+	constexpr int32 ResourcesPerPoint = 50;
+
+	int32 GetPointsFromStock(const int32 Stock, const int32 CurrentPoints)
+	{
+		return FMath::Max(0, FMath::Min(Stock / ResourcesPerPoint, PointLimit - CurrentPoints));
+	}
+
+	template <typename SubtypeType>
+	FTrainingOption Option(const EAllUnitType Type, const SubtypeType Subtype)
+	{
+		return FTrainingOption(Type, static_cast<uint8>(Subtype));
+	}
+
+	ENomadicSubtype GetSubtype(const ANomadicVehicle& Nomad)
+	{
+		const URTSComponent* RTS = Nomad.FindComponentByClass<URTSComponent>();
+		return IsValid(RTS) ? RTS->GetSubtypeAsNomadicSubtype() : ENomadicSubtype::Nomadic_None;
+	}
+
+	bool IsDeployed(const ANomadicVehicle* Nomad)
+	{
+		return UEnemyFallbackSubsystem::GetIsUnitActorAlive(Nomad) &&
+			Nomad->GetNomadicStatus() == ENomadStatus::Building;
+	}
+
+	ANomadicVehicle* FindNomad(const TArray<ANomadicVehicle*>& Nomads, const ENomadicSubtype Subtype,
+		const bool bDeployed)
+	{
+		ANomadicVehicle* const* Match = Nomads.FindByPredicate([Subtype, bDeployed](const ANomadicVehicle* Nomad)
+		{
+			return GetSubtype(*Nomad) == Subtype && (!bDeployed || IsDeployed(Nomad));
+		});
+		return Match != nullptr ? *Match : nullptr;
+	}
+
+	bool HasBuildingPrerequisites(const ENomadicSubtype Subtype, const TArray<ANomadicVehicle*>& Nomads)
+	{
+		const auto HasBuilding = [&Nomads](const ENomadicSubtype Required)
+		{
+			return FindNomad(Nomads, Required, true) != nullptr;
+		};
+		switch (Subtype)
+		{
+		case ENomadicSubtype::Nomadic_GerMechanizedDepot:
+			return HasBuilding(ENomadicSubtype::Nomadic_GerGammaFacility);
+		case ENomadicSubtype::Nomadic_GerLightSteelForge:
+			return HasBuilding(ENomadicSubtype::Nomadic_GerGammaFacility) &&
+				HasBuilding(ENomadicSubtype::Nomadic_GerBarracks);
+		case ENomadicSubtype::Nomadic_GerMedTankFactory:
+		case ENomadicSubtype::Nomadic_GerCommunicationCenter:
+			return HasBuilding(ENomadicSubtype::Nomadic_GerMechanizedDepot) ||
+				HasBuilding(ENomadicSubtype::Nomadic_GerLightSteelForge);
+		case ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory:
+			return HasBuilding(ENomadicSubtype::Nomadic_GerMedTankFactory) &&
+				HasBuilding(ENomadicSubtype::Nomadic_GerCommunicationCenter);
+		default:
+			return true;
+		}
+	}
+
+	bool HasResource(const UGameResourceManager* Resources, const ERTSResourceType Type)
+	{
+		return IsValid(Resources) && Resources->GetCopyOfMapResources().ContainsByPredicate(
+			[Type](const TWeakObjectPtr<UResourceComponent>& WeakResource)
+			{
+				const UResourceComponent* Resource = WeakResource.Get();
+				return IsValid(Resource) && Resource->GetResourceType() == Type && Resource->StillContainsResources();
+			});
+	}
+
+	struct FCombatOption
+	{
+		ENomadicSubtype Producer;
+		FTrainingOption Unit;
+		int32 Cost;
+	};
+
+	const FCombatOption CombatOptions[] = {
+		{ENomadicSubtype::Nomadic_GerBarracks, Option(EAllUnitType::UNType_Squad, ESquadSubtype::Squad_Ger_JagerTruppKar98k), 4},
+		{ENomadicSubtype::Nomadic_GerMechanizedDepot, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_Sdkfz_221), 6},
+		{ENomadicSubtype::Nomadic_GerLightSteelForge, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_PzIII_J), 9},
+		{ENomadicSubtype::Nomadic_GerMedTankFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_PzIII_M), 12},
+		{ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_PantherD), 16},
+		{ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_SturmTiger), 20},
+		{ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_E100), 24}
+	};
+
+	void RemoveUnusedDepotMovement(ANomadicVehicle& Depot)
+	{
+		const UTrackPhysicsMovement* Movement = Depot.GetTrackPhysicsMovement();
+		if (!IsValid(Movement))
+		{
+			return;
+		}
+
+		// The depot Blueprint still carries an unused movement component alongside the native driver.
+		const FName UnusedMovementName(TEXT("TrackPhysicsMovementComp"));
+		TInlineComponentArray<UTrackPhysicsMovement*> Components(&Depot);
+		for (UTrackPhysicsMovement* Component : Components)
+		{
+			if (IsValid(Component) && Component != Movement && Component->GetFName() == UnusedMovementName &&
+				!Component->GetHasConfiguredChassis())
+			{
+				Component->SetIsAnchored(true);
+				Component->DestroyComponent();
+				UE_LOG(LogTemp, Display, TEXT("SKIRMISH_DEPOT_REMOVED_UNUSED_MOVEMENT actor=%s"), *Depot.GetName());
+			}
+		}
+	}
+
+	bool IsMilitaryProducer(const ENomadicSubtype Subtype)
+	{
+		for (const FCombatOption& Entry : CombatOptions)
+		{
+			if (Entry.Producer == Subtype)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool IsMilitaryOrder(const FTrainingOption& Unit, const ENomadicSubtype Producer)
+	{
+		for (const FCombatOption& Entry : CombatOptions)
+		{
+			if (Entry.Unit == Unit && Entry.Producer == Producer)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	int32 PreferredCombatOption(const ESkirmishBuildFocus Focus, const int32 ProductionCount)
+	{
+		switch (Focus)
+		{
+		case ESkirmishBuildFocus::InfantryAndArmoredCars: return ProductionCount % 2;
+		case ESkirmishBuildFocus::TankLover: return 3;
+		case ESkirmishBuildFocus::HeavyTankRoller: return UE_ARRAY_COUNT(CombatOptions) - 1;
+		case ESkirmishBuildFocus::Turtle: return 0;
+		default: return ProductionCount % NormalCombatOptionCount;
+		}
+	}
+}
+
+ASkirmishEnemyController* UStrikeDivisionSkirmishComponent::GetController() const
+{
+	return Cast<ASkirmishEnemyController>(GetOwner());
+}
+
+void UStrikeDivisionSkirmishComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (ASkirmishEnemyController* Controller = GetController();
+		IsValid(Controller) && Controller->HasAuthority() && Controller->GetIsStrikeDivision())
+	{
+		LastThinkTime = GetWorld()->GetTimeSeconds();
+		GetWorld()->GetTimerManager().SetTimer(ThinkTimer, this, &ThisClass::Think,
+			StrikeDivisionSkirmish::ThinkInterval, true);
+	}
+}
+
+void UStrikeDivisionSkirmishComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ThinkTimer);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void UStrikeDivisionSkirmishComponent::Think()
+{
+	using namespace StrikeDivisionSkirmish;
+	const ASkirmishEnemyController* Controller = GetController();
+	if (!IsValid(Controller) || !IsValid(GetStrategy()))
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Elapsed = FMath::Max(0.f, Now - LastThinkTime);
+	LastThinkTime = Now;
+	BuildingPointRemainder += Elapsed * (12.f / 60.f);
+	const int32 EarnedPoints = FMath::FloorToInt(BuildingPointRemainder);
+	AddPoints(FMath::Min(EarnedPoints, PointLimit - GetBuildingPoints()), true);
+	BuildingPointRemainder -= EarnedPoints;
+
+	const ACPPGameState* State = FRTS_Statics::GetGameState(this);
+	const UGameResourceManager* Resources = IsValid(State) ? State->GetGameResourceManager() : nullptr;
+	if (IsValid(Resources))
+	{
+		CollectStock(*Resources);
+	}
+	ManageHarvesters(Resources);
+
+	TArray<ANomadicVehicle*> Nomads;
+	for (TActorIterator<ANomadicVehicle> It(GetWorld()); It; ++It)
+	{
+		ANomadicVehicle* Nomad = *It;
+		if (FRTSPlayers::GetOwningPlayerOfActor(Nomad) != Controller->GetControlledPlayer() ||
+			!UEnemyFallbackSubsystem::GetIsUnitActorAlive(Nomad))
+		{
+			continue;
+		}
+		Nomads.Add(Nomad);
+		if (GetSubtype(*Nomad) == ENomadicSubtype::Nomadic_GerHq)
+		{
+			bHadHQ = true;
+		}
+		if (IsDeployed(Nomad) && !DeployedBuildings.Contains(Nomad))
+		{
+			DeployedBuildings.Add(Nomad);
+			++DeployedBuildingCount;
+			if (IsMilitaryProducer(GetSubtype(*Nomad)))
+			{
+				++DeployedMilitaryProducerCount;
+			}
+			if (const FDeploymentOrder* Deployment = Deployments.Find(Nomad))
+			{
+				const UResourceComponent* Field = Deployment->ExpansionField.Get();
+				if (IsValid(Field) && IsValid(Field->GetOwner()) && Field->StillContainsResources() &&
+					FVector::DistSquared2D(Nomad->GetActorLocation(), Field->GetOwner()->GetActorLocation()) <=
+						FMath::Square(MaxDeployedResourceDistance))
+				{
+					++ExpansionCount;
+				}
+			}
+		}
+	}
+	for (auto It = Deployments.CreateIterator(); It; ++It)
+	{
+		if (!UEnemyFallbackSubsystem::GetIsUnitActorAlive(It.Key().Get()) || IsDeployed(It.Key().Get()))
+		{
+			It.RemoveCurrent();
+		}
+	}
+	for (auto It = DeployedBuildings.CreateIterator(); It; ++It)
+	{
+		if (!(*It).IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+	for (auto It = CombatUnits.CreateIterator(); It; ++It)
+	{
+		if (!UEnemyFallbackSubsystem::GetIsUnitActorAlive((*It).Get()))
+		{
+			It.RemoveCurrent();
+		}
+	}
+
+	PlanDefense(Nomads);
+	PlanBuilding(Nomads, Resources);
+	PlanTraining(Nomads, Resources);
+	AdvanceOrder(BuildingOrder, true);
+	AdvanceOrder(TrainingOrder, false);
+}
+
+void UStrikeDivisionSkirmishComponent::CollectStock(const UGameResourceManager& Resources)
+{
+	using namespace StrikeDivisionSkirmish;
+	for (const TWeakObjectPtr<UResourceDropOff>& WeakDropOff :
+		Resources.GetCopyOfResourceDropOffsOfPlayer(GetController()->GetControlledPlayer()))
+	{
+		UResourceDropOff* DropOff = WeakDropOff.Get();
+		if (!IsValid(DropOff) || !DropOff->GetIsDropOffActive())
+		{
+			continue;
+		}
+		for (const ERTSResourceType Type : DropOff->GetResourcesSupported())
+		{
+			if (Type != ERTSResourceType::Resource_Metal && Type != ERTSResourceType::Resource_Radixite)
+			{
+				continue;
+			}
+			const bool bBuilding = Type == ERTSResourceType::Resource_Metal;
+			const int32 CurrentPoints = bBuilding ? GetBuildingPoints() : GetTrainingPoints();
+			const int32 Points = GetPointsFromStock(DropOff->GetDropOffAmountStored(Type), CurrentPoints);
+			if (Points > 0)
+			{
+				DropOff->RemoveResources(Type, Points * ResourcesPerPoint);
+				AddPoints(Points, bBuilding);
+				int32& EarnedPoints = bBuilding ? BuildingPointsFromStock : TrainingPointsFromStock;
+				EarnedPoints += Points;
+			}
+		}
+	}
+}
+
+void UStrikeDivisionSkirmishComponent::ManageHarvesters(const UGameResourceManager* Resources)
+{
+	using namespace StrikeDivisionSkirmish;
+	if (!IsValid(Resources))
+	{
+		return;
+	}
+	const bool bHasRadixite = HasResource(Resources, ERTSResourceType::Resource_Radixite);
+	const bool bHasMetal = HasResource(Resources, ERTSResourceType::Resource_Metal);
+	const int32 Player = GetController()->GetControlledPlayer();
+	int32 RadixiteHarvesterCount = 0;
+	int32 MetalHarvesterCount = 0;
+	ManagedHarvesterCount = 0;
+	TArray<UHarvester*> IdleHarvesters;
+	for (TActorIterator<ATankMaster> It(GetWorld()); It; ++It)
+	{
+		ATankMaster* Tank = *It;
+		if (FRTSPlayers::GetOwningPlayerOfActor(Tank) != Player ||
+			!UEnemyFallbackSubsystem::GetIsUnitActorAlive(Tank))
+		{
+			continue;
+		}
+		UHarvester* Harvester = Tank->FindComponentByClass<UHarvester>();
+		if (!IsValid(Harvester))
+		{
+			continue;
+		}
+		++ManagedHarvesterCount;
+		const ERTSResourceType Current = Harvester->GetAutonomousResourceType();
+		if (Current == ERTSResourceType::Resource_Radixite && bHasRadixite)
+		{
+			++RadixiteHarvesterCount;
+		}
+		else if (Current == ERTSResourceType::Resource_Metal && bHasMetal)
+		{
+			++MetalHarvesterCount;
+		}
+		else
+		{
+			IdleHarvesters.Add(Harvester);
+		}
+	}
+	for (UHarvester* Harvester : IdleHarvesters)
+	{
+		const bool bCanGatherRadixite = bHasRadixite && Harvester->GetCanHarvestResource(ERTSResourceType::Resource_Radixite);
+		const bool bCanGatherMetal = bHasMetal && Harvester->GetCanHarvestResource(ERTSResourceType::Resource_Metal);
+		if (bCanGatherRadixite && (!bCanGatherMetal || RadixiteHarvesterCount <= MetalHarvesterCount))
+		{
+			Harvester->StartAutonomousHarvest(ERTSResourceType::Resource_Radixite);
+			++RadixiteHarvesterCount;
+		}
+		else if (bCanGatherMetal)
+		{
+			Harvester->StartAutonomousHarvest(ERTSResourceType::Resource_Metal);
+			++MetalHarvesterCount;
+		}
+	}
+}
+
+void UStrikeDivisionSkirmishComponent::PlanBuilding(const TArray<ANomadicVehicle*>& Nomads,
+	const UGameResourceManager* Resources)
+{
+	using namespace StrikeDivisionSkirmish;
+	for (ANomadicVehicle* Nomad : Nomads)
+	{
+		const FDeploymentOrder* Deployment = Deployments.Find(Nomad);
+		if (!Nomad->GetIsInTruckMode() || GetSubtype(*Nomad) < ENomadicSubtype::Nomadic_GerHq ||
+			(Deployment && Deployment->RetryAt > GetWorld()->GetTimeSeconds()))
+		{
+			continue;
+		}
+		FVector Destination;
+		UResourceComponent* ExpansionField = nullptr;
+		if (TryFindDeploymentSite(*Nomad, Nomads, Resources, Destination, ExpansionField) &&
+			Nomad->CreateBuildingAtLocation(Destination, Nomad->GetActorRotation(), true) == ECommandQueueError::NoError)
+		{
+			Deployments.Add(Nomad, FDeploymentOrder{Destination, GetWorld()->GetTimeSeconds() + 90.0, ExpansionField});
+		}
+	}
+	if (!BuildingOrder.Option.IsNone())
+	{
+		return;
+	}
+
+	ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
+	if (!IsValid(HQ))
+	{
+		if (!bHadHQ)
+		{
+			TrySpawn(Option(EAllUnitType::UNType_Nomadic, ENomadicSubtype::Nomadic_GerHq), nullptr, 0, true);
+		}
+		return;
+	}
+
+	if (FindNomad(Nomads, ENomadicSubtype::Nomadic_GerBarracks, true) &&
+		TryOrderAdditionalDropOff(*HQ, Nomads, Resources))
+	{
+		return;
+	}
+	const ESkirmishBuildFocus Focus = GetController()->GetBuildFocus();
+	TArray<TPair<ENomadicSubtype, int32>> BuildPlan;
+	if (Focus == ESkirmishBuildFocus::HeavyTankRoller)
+	{
+		BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerRefinery, 7);
+		BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerMetalVault, 8);
+	}
+	BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerBarracks, 6);
+	BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerGammaFacility, 8);
+	BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerMechanizedDepot, 7);
+	if (Focus != ESkirmishBuildFocus::HeavyTankRoller)
+	{
+		BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerRefinery, 7);
+		BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerMetalVault, 8);
+	}
+	BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerLightSteelForge, 9);
+	BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerMedTankFactory, 12);
+	BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerCommunicationCenter, 10);
+	BuildPlan.Emplace(ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, 16);
+
+	for (const auto& Entry : BuildPlan)
+	{
+		if (!FindNomad(Nomads, Entry.Key, false) && HasBuildingPrerequisites(Entry.Key, Nomads))
+		{
+			if ((Entry.Key == ENomadicSubtype::Nomadic_GerRefinery &&
+				!HasResource(Resources, ERTSResourceType::Resource_Radixite)) ||
+				(Entry.Key == ENomadicSubtype::Nomadic_GerMetalVault &&
+				!HasResource(Resources, ERTSResourceType::Resource_Metal)))
+			{
+				continue;
+			}
+			if (TrySpawn(Option(EAllUnitType::UNType_Nomadic, Entry.Key), HQ, Entry.Value, true))
+			{
+				return;
+			}
+			// Save for the next available step in the build order.
+			if (GetBuildingPoints() < Entry.Value)
+			{
+				return;
+			}
+		}
+	}
+}
+
+bool UStrikeDivisionSkirmishComponent::TryOrderAdditionalDropOff(ANomadicVehicle& HQ,
+	const TArray<ANomadicVehicle*>& Nomads, const UGameResourceManager* Resources)
+{
+	using namespace StrikeDivisionSkirmish;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!IsValid(Resources) || Now < NextExpansionReviewAt || GetBuildingPoints() < 7)
+	{
+		return false;
+	}
+	NextExpansionReviewAt = Now + 10.0;
+
+	const TPair<ENomadicSubtype, int32> DropOffs[] = {
+		{ENomadicSubtype::Nomadic_GerRefinery, 7}, {ENomadicSubtype::Nomadic_GerMetalVault, 8}
+	};
+	for (const auto& Entry : DropOffs)
+	{
+		const TArray<ANomadicVehicle*> Existing = Nomads.FilterByPredicate([Subtype = Entry.Key](const ANomadicVehicle* Nomad)
+		{
+			return GetSubtype(*Nomad) == Subtype;
+		});
+		// At most two drop-offs of either type, with the first in service before buying the second.
+		if (Existing.Num() != 1 || !IsDeployed(Existing[0]) || GetBuildingPoints() < Entry.Value)
+		{
+			continue;
+		}
+		FVector Destination;
+		UResourceComponent* Field = nullptr;
+		if (TryFindDeploymentSite(*Existing[0], Nomads, Resources, Destination, Field, false) &&
+			TrySpawn(Option(EAllUnitType::UNType_Nomadic, Entry.Key), &HQ, Entry.Value, true))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void UStrikeDivisionSkirmishComponent::PlanTraining(const TArray<ANomadicVehicle*>& Nomads,
+	const UGameResourceManager* Resources)
+{
+	using namespace StrikeDivisionSkirmish;
+	const ARTSAsyncSpawner* Spawner = FRTS_Statics::GetAsyncSpawner(this);
+	if (!TrainingOrder.Option.IsNone() || !IsValid(Spawner))
+	{
+		return;
+	}
+	const ESkirmishBuildFocus Focus = GetController()->GetBuildFocus();
+	const int32 HarvesterTarget = Focus == ESkirmishBuildFocus::HeavyTankRoller ? 4 : 2;
+	ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
+	if (IsValid(HQ))
+	{
+		const bool bHasRadixite = HasResource(Resources, ERTSResourceType::Resource_Radixite);
+		const bool bHasMetal = HasResource(Resources, ERTSResourceType::Resource_Metal);
+		const FTrainingOption Harvester = Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_PzI_Harvester);
+		if ((bHasRadixite || bHasMetal) && ManagedHarvesterCount < HarvesterTarget &&
+			TrySpawn(Harvester, HQ, 3, false))
+		{
+			return;
+		}
+	}
+	if (CombatUnits.Num() >= UnitLimit)
+	{
+		return;
+	}
+	const int32 Preferred = PreferredCombatOption(Focus, ProducedUnitCount);
+	for (int32 Index = Preferred; Index >= 0; --Index)
+	{
+		const FCombatOption& Entry = CombatOptions[Index];
+		if (ANomadicVehicle* Building = FindNomad(Nomads, Entry.Producer, true);
+			Building && Spawner->GetHasClassForTrainingOption(Entry.Unit))
+		{
+			if (TrySpawn(Entry.Unit, Building, Entry.Cost, false) || GetTrainingPoints() < Entry.Cost)
+			{
+				return;
+			}
+		}
+	}
+	// A surviving higher-tier producer can still train after the barracks is lost.
+	for (int32 Index = Preferred + 1; Index < UE_ARRAY_COUNT(CombatOptions); ++Index)
+	{
+		const FCombatOption& Entry = CombatOptions[Index];
+		if (ANomadicVehicle* Building = FindNomad(Nomads, Entry.Producer, true);
+			Building && Spawner->GetHasClassForTrainingOption(Entry.Unit))
+		{
+			if (TrySpawn(Entry.Unit, Building, Entry.Cost, false) || GetTrainingPoints() < Entry.Cost)
+			{
+				return;
+			}
+		}
+	}
+}
+
+bool UStrikeDivisionSkirmishComponent::TryFindDeploymentSite(const ANomadicVehicle& Truck,
+	const TArray<ANomadicVehicle*>& Nomads, const UGameResourceManager* Resources, FVector& OutLocation,
+	UResourceComponent*& OutExpansionField, const bool bAllowLocalSite) const
+{
+	using namespace StrikeDivisionSkirmish;
+	UWorld* World = GetWorld();
+	const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+	if (!IsValid(Nav))
+	{
+		return false;
+	}
+	const FVector Origin = Truck.GetActorLocation();
+	FVector PathStart = Origin;
+	if (IsDeployed(&Truck))
+	{
+		FNavLocation ProjectedStart;
+		if (!Nav->ProjectPointToNavigation(Origin, ProjectedStart, FVector(2200.f, 2200.f, 650.f)))
+		{
+			return false;
+		}
+		PathStart = ProjectedStart.Location;
+	}
+	const ENomadicSubtype Subtype = GetSubtype(Truck);
+	ERTSResourceType TargetType = ERTSResourceType::Resource_None;
+	if (Subtype == ENomadicSubtype::Nomadic_GerRefinery)
+	{
+		TargetType = ERTSResourceType::Resource_Radixite;
+	}
+	else if (Subtype == ENomadicSubtype::Nomadic_GerMetalVault)
+	{
+		TargetType = ERTSResourceType::Resource_Metal;
+	}
+
+	const UStaticMesh* Preview = Truck.GetPreviewMesh();
+	const double Clearance = IsValid(Preview)
+		? FMath::Max(600.0, FVector2D(Preview->GetBounds().BoxExtent).Size()) : 600.0;
+	const auto TrySample = [&](const FVector& Center, const float Radius, const bool bIncludeCenter)
+	{
+
+		const int32 FirstSample = bIncludeCenter ? -1 : 0;
+		const double ApproachAngle = FMath::Atan2(Origin.Y - Center.Y, Origin.X - Center.X);
+		for (int32 Sample = FirstSample; Sample < 12; ++Sample)
+		{
+			const double Angle = ApproachAngle + Sample * (UE_TWO_PI / 12.f);
+			const FVector Desired = Sample < 0 ? Center :
+				Center + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Radius;
+			FNavLocation Projected;
+			if (!Nav->ProjectPointToNavigation(Desired, Projected, FVector(300.f, 300.f, 650.f)))
+			{
+				continue;
+			}
+			const bool bNearBuilding = Nomads.ContainsByPredicate([&](ANomadicVehicle* Other)
+			{
+				if (Other == &Truck)
+				{
+					return false;
+				}
+				const UStaticMesh* OtherPreview = Other->GetPreviewMesh();
+				const double OtherClearance = IsValid(OtherPreview)
+					? FVector2D(OtherPreview->GetBounds().BoxExtent).Size() : 600.0;
+				const FDeploymentOrder* Deployment = Deployments.Find(Other);
+				const FVector OtherLocation = Deployment ? Deployment->Destination : Other->GetActorLocation();
+				return FVector::DistSquared2D(Projected.Location, OtherLocation) <
+					FMath::Square(Clearance + OtherClearance + 250.0);
+			});
+			if (bNearBuilding)
+			{
+				continue;
+			}
+			UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(
+				GetWorld(), PathStart, Projected.Location, const_cast<ANomadicVehicle*>(&Truck));
+			if (FVector::DistSquared2D(Origin, Projected.Location) > FMath::Square(90.f) &&
+				(!IsValid(Path) || !Path->IsValid() || Path->IsPartial()))
+			{
+				continue;
+			}
+			OutLocation = Projected.Location;
+			return true;
+		}
+		return false;
+	};
+
+	if (TargetType != ERTSResourceType::Resource_None && IsValid(Resources))
+	{
+		struct FField
+		{
+			UResourceComponent* Resource;
+			double Score;
+		};
+
+		const auto DropOffs = Resources->GetCopyOfResourceDropOffsOfPlayer(GetController()->GetControlledPlayer());
+		TArray<FField> Fields;
+		for (const TWeakObjectPtr<UResourceComponent>& WeakResource : Resources->GetCopyOfMapResources())
+		{
+			UResourceComponent* Field = WeakResource.Get();
+			if (!IsValid(Field) || !IsValid(Field->GetOwner()) || !Field->StillContainsResources() ||
+				Field->GetResourceType() != TargetType)
+			{
+				continue;
+			}
+			const FVector Location = Field->GetOwner()->GetActorLocation();
+			const double Distance = FVector::Dist2D(Origin, Location);
+			if (Distance > ResourceSearchDistance || DropOffs.ContainsByPredicate([&](const auto& Entry)
+			{
+				const UResourceDropOff* DropOff = Entry.Get();
+				return IsValid(DropOff) && IsValid(DropOff->GetOwner()) && DropOff->GetIsDropOffActive() &&
+					DropOff->GetResourcesSupported().Contains(TargetType) &&
+					FVector::DistSquared2D(Location, DropOff->GetOwner()->GetActorLocation()) <
+						FMath::Square(ExistingDropOffDistance);
+			}))
+			{
+				continue;
+			}
+			Fields.Add({Field, Distance - FMath::Min(4000.0, Field->GetTotalAmount() * 2.0)});
+		}
+		Fields.Sort([](const FField& A, const FField& B) { return A.Score < B.Score; });
+		for (int32 Index = 0; Index < FMath::Min(Fields.Num(), 3); ++Index)
+		{
+			if (TrySample(Fields[Index].Resource->GetOwner()->GetActorLocation(), SiteResourceDistance, false))
+			{
+				OutExpansionField = Fields[Index].Resource;
+				return true;
+			}
+		}
+	}
+
+	const ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
+	const FVector Center = IsValid(HQ) ? HQ->GetActorLocation() : Origin;
+	OutExpansionField = nullptr;
+	return bAllowLocalSite && (TrySample(Center, 2800.f, !IsValid(HQ)) || TrySample(Center, 5000.f, false));
+}
+
+bool UStrikeDivisionSkirmishComponent::TrySpawn(const FTrainingOption& Option, ANomadicVehicle* Producer,
+	const int32 Cost, const bool bBuilding)
+{
+	ARTSAsyncSpawner* Spawner = FRTS_Statics::GetAsyncSpawner(this);
+	UEnemyStrategicAIComponent* Strategy = GetStrategy();
+	if (!IsValid(Strategy) || !IsValid(Spawner) || !Spawner->GetHasClassForTrainingOption(Option))
+	{
+		return false;
+	}
+	if (Cost > 0 && bBuilding && !Strategy->TrySpendBuildingPoints(Cost))
+	{
+		return false;
+	}
+	if (!bBuilding)
+	{
+		int32& Points = Strategy->GetEditableEnemyTrainingState().TrainingPoints;
+		if (Points < Cost)
+		{
+			return false;
+		}
+		Points -= Cost;
+	}
+	FProductionOrder& Order = bBuilding ? BuildingOrder : TrainingOrder;
+	Order.Option = Option;
+	Order.Producer = Producer;
+	Order.Cost = Cost;
+	Order.ReadyAt = GetWorld()->GetTimeSeconds() + Cost * (bBuilding ? 0.75f : 1.5f);
+	Order.bNeedsProducer = IsValid(Producer);
+	return true;
+}
+
+void UStrikeDivisionSkirmishComponent::AdvanceOrder(FProductionOrder& Order, const bool bBuilding)
+{
+	using namespace StrikeDivisionSkirmish;
+	if (Order.Option.IsNone() || Order.Request != INDEX_NONE || Order.ReadyAt > GetWorld()->GetTimeSeconds())
+	{
+		return;
+	}
+	ANomadicVehicle* Producer = Order.Producer.Get();
+	ARTSAsyncSpawner* Spawner = FRTS_Statics::GetAsyncSpawner(this);
+	if ((Order.bNeedsProducer && !IsDeployed(Producer)) || !IsValid(Spawner))
+	{
+		AddPoints(Order.Cost, bBuilding);
+		Order = {};
+		return;
+	}
+
+	const ASkirmishEnemyController* Controller = GetController();
+	FTransform SpawnTransform = Controller->GetActorTransform();
+	if (IsValid(Producer))
+	{
+		const UTrainerComponent* Trainer = Producer->GetTrainerComponent();
+		const FTrainerSettings Settings = IsValid(Trainer) ? Trainer->GetTrainerSettings() : FTrainerSettings{};
+		if (!IsValid(Settings.TrainingMesh) || !Settings.TrainingMesh->DoesSocketExist(Settings.SpawnSocketName) ||
+			!Trainer->GetSpawnTransform(SpawnTransform))
+		{
+			FVector BoundsOrigin;
+			FVector BoundsExtent;
+			Producer->GetActorBounds(true, BoundsOrigin, BoundsExtent);
+			SpawnTransform = FTransform(Producer->GetActorRotation(), Producer->GetActorLocation() +
+				Producer->GetActorForwardVector() * (FVector2D(BoundsExtent).Size() + 550.f));
+		}
+	}
+	FNavLocation Projected;
+	const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (IsValid(Nav) && Nav->ProjectPointToNavigation(SpawnTransform.GetLocation(), Projected,
+		FVector(750.f, 750.f, 750.f)))
+	{
+		SpawnTransform.SetLocation(Projected.Location);
+	}
+
+	if (Order.Option.UnitType == EAllUnitType::UNType_Tank || Order.Option.UnitType == EAllUnitType::UNType_Nomadic)
+	{
+		const FVector Location = SpawnTransform.GetLocation();
+		const FVector TraceRange(0, 0, 2500);
+		constexpr double VehicleSpawnClearance = 140.0;
+		FHitResult Ground;
+		if (GetWorld()->LineTraceSingleByChannel(Ground, Location + TraceRange, Location - TraceRange,
+			COLLISION_TRACE_LANDSCAPE))
+		{
+			SpawnTransform.SetLocation(Ground.ImpactPoint + FVector(0, 0, VehicleSpawnClearance));
+		}
+	}
+
+	const int32 Request = NextRequest++;
+	const FTrainingOption Option = Order.Option;
+	Order.Request = Request;
+	const TWeakObjectPtr<UStrikeDivisionSkirmishComponent> WeakThis(this);
+	if (!Spawner->AsyncSpawnOptionAtLocation(Option, SpawnTransform.GetLocation(), this, Request,
+		[WeakThis](const FTrainingOption& SpawnedOption, AActor* Unit, const int32 ID)
+		{
+			if (UStrikeDivisionSkirmishComponent* Component = WeakThis.Get())
+			{
+				Component->FinishSpawn(ID, SpawnedOption, Unit);
+			}
+		}, SpawnTransform.Rotator(), Controller->GetControlledPlayer()))
+	{
+		FinishSpawn(Request, Option, nullptr);
+	}
+}
+
+void UStrikeDivisionSkirmishComponent::FinishSpawn(const int32 Request, const FTrainingOption& Option, AActor* Unit)
+{
+	using namespace StrikeDivisionSkirmish;
+	const bool bBuilding = BuildingOrder.Request == Request;
+	FProductionOrder& Order = bBuilding ? BuildingOrder : TrainingOrder;
+	if (Order.Request != Request)
+	{
+		return;
+	}
+	const ASkirmishEnemyController* Controller = GetController();
+	if (!IsValid(Unit) || FRTSPlayers::GetOwningPlayerOfActor(Unit) != Controller->GetControlledPlayer())
+	{
+		Controller->LogSpawnedUnitOwnerMismatch(Unit);
+		AddPoints(Order.Cost, bBuilding);
+	}
+	else if (bBuilding)
+	{
+		const ENomadicSubtype Subtype = static_cast<ENomadicSubtype>(Option.SubtypeValue);
+		bHadHQ |= Subtype == ENomadicSubtype::Nomadic_GerHq;
+		if (Subtype == ENomadicSubtype::Nomadic_GerMechanizedDepot)
+		{
+			if (ANomadicVehicle* Depot = Cast<ANomadicVehicle>(Unit))
+			{
+				StrikeDivisionSkirmish::RemoveUnusedDepotMovement(*Depot);
+			}
+		}
+	}
+	else if (const ANomadicVehicle* Producer = Order.Producer.Get();
+		IsValid(Producer) && IsMilitaryOrder(Option, GetSubtype(*Producer)))
+	{
+		++ProducedUnitCount;
+		CombatUnits.Add(Unit);
+		if (UEnemyStrategicAIComponent* Strategy = GetStrategy())
+		{
+			Strategy->OnBuildingTrainerUnitSpawned(Option, Unit, Unit->GetActorLocation());
+		}
+	}
+	Order = {};
+}
+
+UEnemyStrategicAIComponent* UStrikeDivisionSkirmishComponent::GetStrategy() const
+{
+	const ASkirmishEnemyController* Controller = GetController();
+	return IsValid(Controller) ? Controller->GetEnemyStrategicAIComponent() : nullptr;
+}
+
+int32 UStrikeDivisionSkirmishComponent::GetTrainingPoints() const
+{
+	UEnemyStrategicAIComponent* Strategy = GetStrategy();
+	return IsValid(Strategy) ? Strategy->GetEditableEnemyTrainingState().TrainingPoints : 0;
+}
+
+int32 UStrikeDivisionSkirmishComponent::GetBuildingPoints() const
+{
+	const UEnemyStrategicAIComponent* Strategy = GetStrategy();
+	return IsValid(Strategy) ? Strategy->GetBuildingPoints() : 0;
+}
+
+void UStrikeDivisionSkirmishComponent::AddPoints(const int32 Points, const bool bBuilding)
+{
+	UEnemyStrategicAIComponent* Strategy = GetStrategy();
+	if (!IsValid(Strategy) || Points <= 0)
+	{
+		return;
+	}
+	if (bBuilding)
+	{
+		Strategy->AddBuildingPoints(Points);
+	}
+	else
+	{
+		Strategy->AddBonusTrainingPoints(Points);
+	}
+}
+
+
+
+void UStrikeDivisionSkirmishComponent::PlanDefense(const TArray<ANomadicVehicle*>& Nomads)
+{
+	constexpr double BuildTime = 12.0;
+	constexpr int32 PointCost = 8;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (ABuildingExpansion* Defense = ActiveDefense.Get(); IsValid(Defense) && Defense->IsUnitAlive())
+	{
+		const float Elapsed = static_cast<float>(Now - DefenseStartedAt);
+		Defense->SyncFieldDefenseConstructionProgress(BuildTime, Elapsed, false);
+		if (Elapsed >= BuildTime)
+		{
+			Defense->FinishFieldDefenseConstruction();
+			ActiveDefense.Reset();
+		}
+		return;
+	}
+
+	const ASkirmishEnemyController* Controller = GetController();
+	if (Controller->GetBuildFocus() != ESkirmishBuildFocus::Turtle || GetBuildingPoints() < PointCost)
+	{
+		return;
+	}
+	using namespace StrikeDivisionSkirmish;
+	const ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
+	if (!IsValid(HQ))
+	{
+		return;
+	}
+
+	Defenses.RemoveAll([](const TWeakObjectPtr<ABuildingExpansion>& Defense)
+	{
+		return !UEnemyFallbackSubsystem::GetIsUnitActorAlive(Defense.Get());
+	});
+	if (Defenses.Num() >= 3)
+	{
+		return;
+	}
+
+	UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (!IsValid(Nav))
+	{
+		return;
+	}
+	const FVector Origin = HQ->GetActorLocation();
+	FNavLocation Site;
+	FRotator Facing;
+	bool bFoundSite = false;
+	for (int32 Index = 0; Index < 12 && !bFoundSite; ++Index)
+	{
+		Facing = FRotator(0.f, Index * 30.f, 0.f);
+		const FVector Desired = Origin + Facing.Vector() * 4300.f;
+		if (!Nav->ProjectPointToNavigation(Desired, Site, FVector(300.f, 300.f, 650.f)))
+		{
+			continue;
+		}
+		bFoundSite = !Nomads.ContainsByPredicate([&Site](const ANomadicVehicle* Nomad)
+		{
+			return FVector::DistSquared2D(Site.Location, Nomad->GetActorLocation()) < FMath::Square(2100.f);
+		}) && !Defenses.ContainsByPredicate([&Site](const auto& Defense)
+		{
+			return FVector::DistSquared2D(Site.Location, Defense->GetActorLocation()) < FMath::Square(2300.f);
+		});
+	}
+	if (!bFoundSite)
+	{
+		return;
+	}
+	const TCHAR* DefenseClass = Defenses.Num() == 0
+		? TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42.Ger_BXP_GerPit_TwinMG42_C")
+		: TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Pak40.Ger_BXP_GerPit_Pak40_C");
+	UClass* Class = LoadClass<ABuildingExpansion>(nullptr, DefenseClass);
+	UEnemyStrategicAIComponent* Strategy = GetStrategy();
+	if (!IsValid(Class) || !IsValid(Strategy) || !Strategy->TrySpendBuildingPoints(PointCost))
+	{
+		return;
+	}
+	const FTransform Transform(Facing, Site.Location);
+	ABuildingExpansion* Defense = Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+		*GetWorld(), Class, Transform, Controller->GetControlledPlayer(),
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn, [](AActor& Actor)
+		{
+			CastChecked<ABuildingExpansion>(&Actor)->PrepareForStandaloneConstruction();
+		}));
+	if (IsValid(Defense))
+	{
+		Defense->StartFieldDefenseConstruction(Site.Location, Facing);
+		if (Defense->GetBuildingExpansionStatus() == EBuildingExpansionStatus::BXS_BeingBuild)
+		{
+			DefenseStartedAt = Now;
+			ActiveDefense = Defense;
+			Defenses.Add(Defense);
+			return;
+		}
+		Defense->Destroy();
+	}
+	AddPoints(PointCost, true);
+}
+
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStrikeDivisionSkirmishDoctrineTest,
+	"RTS.Skirmish.StrikeDivision.Doctrine",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FStrikeDivisionSkirmishDoctrineTest::RunTest(const FString& Parameters)
+{
+	using namespace StrikeDivisionSkirmish;
+	const auto& Infantry = CombatOptions[PreferredCombatOption(ESkirmishBuildFocus::InfantryAndArmoredCars, 0)];
+	const auto& Car = CombatOptions[PreferredCombatOption(ESkirmishBuildFocus::InfantryAndArmoredCars, 1)];
+	const auto& Medium = CombatOptions[PreferredCombatOption(ESkirmishBuildFocus::TankLover, 0)];
+	const auto& Heavy = CombatOptions[PreferredCombatOption(ESkirmishBuildFocus::HeavyTankRoller, 0)];
+	TestTrue(TEXT("Infantry comes from the barracks"), Infantry.Producer == ENomadicSubtype::Nomadic_GerBarracks);
+	TestTrue(TEXT("Armored cars come from the depot"), Car.Producer == ENomadicSubtype::Nomadic_GerMechanizedDepot);
+	TestTrue(TEXT("Tank Lover wants the medium factory"), Medium.Producer == ENomadicSubtype::Nomadic_GerMedTankFactory);
+	TestTrue(TEXT("Heavy Tank Roller wants an E-100 from the experimental factory"),
+		Heavy.Producer == ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory &&
+		Heavy.Unit.SubtypeValue == static_cast<uint8>(ETankSubtype::Tank_E100));
+	TestTrue(TEXT("Heavy units spend more points"), Heavy.Cost > Medium.Cost && Medium.Cost > Infantry.Cost);
+	TestTrue(TEXT("The actual barracks unit counts as military production"), IsMilitaryOrder(Infantry.Unit, Infantry.Producer));
+	TestFalse(TEXT("A worker from the HQ does not count as military production"),
+		IsMilitaryOrder(Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_PzI_Harvester), ENomadicSubtype::Nomadic_GerHq));
+	TestFalse(TEXT("A Scavenger from the HQ does not count as military production"),
+		IsMilitaryOrder(Option(EAllUnitType::UNType_Squad, ESquadSubtype::Squad_Ger_Scavengers), ENomadicSubtype::Nomadic_GerHq));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStrikeDivisionSkirmishStockTest,
+	"RTS.Skirmish.StrikeDivision.StockConversion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FStrikeDivisionSkirmishStockTest::RunTest(const FString& Parameters)
+{
+	using namespace StrikeDivisionSkirmish;
+	TestEqual(TEXT("Partial deposits stay in storage"), GetPointsFromStock(ResourcesPerPoint - 1, 0), 0);
+	TestEqual(TEXT("Whole points convert"), GetPointsFromStock(2 * ResourcesPerPoint + 1, 0), 2);
+	TestEqual(TEXT("Conversion cannot overflow the point pool"), GetPointsFromStock(2 * ResourcesPerPoint, PointLimit - 1), 1);
+	TestEqual(TEXT("A full pool leaves the deposit in storage"), GetPointsFromStock(ResourcesPerPoint, PointLimit), 0);
+	return true;
+}
+
+#endif

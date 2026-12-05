@@ -1,0 +1,835 @@
+#include "SkirmishConstructionComponent.h"
+
+#include "SkirmishEnemyController.h"
+#include "SkirmishScoutingComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/Paths.h"
+#include "NavigationSystem.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Enemy/SovietRefinery/SovietRefineryComponent.h"
+#include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Resources/Resource.h"
+#include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "TimerManager.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
+#include "Misc/AutomationTest.h"
+#include "RTS_Survival/Enemy/TrainingAndUnitCreation/EnemyBuildingTrainer/EnemyBuildingTrainerComponent.h"
+#include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Player/AsyncRTSAssetsSpawner/TrainingOptionClassSetup.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "UObject/UnrealType.h"
+#endif
+
+DEFINE_LOG_CATEGORY_STATIC(LogSkirmishConstruction, Log, All);
+
+namespace
+{
+	using EBxp = EBuildingExpansionType;
+	constexpr float ThinkInterval = 2.f;
+	constexpr float FirstThinkDelay = 3.f;
+	constexpr float HomeSearchRadius = 9000.f;
+	constexpr float ExpansionSearchRadius = 5200.f;
+	constexpr float MinExpansionDistance = 8500.f;
+	constexpr float MaxExpansionDistance = 32000.f;
+	constexpr float ResourceServiceRadius = 6500.f;
+	constexpr float MinimumEnemySeparation = 3500.f;
+	constexpr float DefenseSpacing = 2350.f;
+	constexpr float DefenseCoverage = 6900.f;
+	constexpr float PlacementRetrySeconds = 20.f;
+	constexpr int32 MaximumRefineries = 2;
+	constexpr int32 MaxDefensesPerSite = 7;
+	constexpr float DefaultYaw = 0.f;
+
+	struct FRecipe
+	{
+		EBxp Type;
+		const TCHAR* Asset;
+		int32 Cost;
+		float Seconds;
+		FVector2D HalfExtent;
+		bool bFacesThreat;
+	};
+
+	const FRecipe Recipes[] =
+	{
+		{EBxp::BTX_RusBarracks, TEXT("RusBuildings/Rus_Building_Barracks"), 10, 12.f, {650, 650}, false},
+		{EBxp::BTX_RusFactory, TEXT("RusBuildings/Rus_Building_Factory"), 18, 18.f, {1150, 900}, false},
+		{EBxp::BTX_RusIndustrialRefinery, TEXT("RusBuildings/SovietRefinery/Rus_Building_SovietRefinery_G2"), 15, 16.f, {1100, 1250}, false},
+		{EBxp::BTX_RusResearchCenter, TEXT("RusBuildings/Rus_Building_ResearchCenter"), 25, 22.f, {1050, 950}, false},
+		{EBxp::BTX_RusAssemblyYard, TEXT("RusBuildings/AssemblyYard/Rus_Building_AssemblyYard"), 38, 28.f, {1550, 1400}, false},
+		{EBxp::BTX_RusDShKPit, TEXT("RusDShKPit/Rus_BXP_DShKPit"), 8, 10.f, {500, 500}, true},
+		{EBxp::BTX_Rus53KPit, TEXT("Rus53KPit/Rus_BXP_53KPit"), 10, 12.f, {550, 550}, true},
+		{EBxp::BTX_Rus120MortarPit, TEXT("RusMortarPit/Rus_BXP_120MortarPit"), 15, 14.f, {600, 600}, true},
+		{EBxp::BTX_RusBS3Pit, TEXT("RusBS3Pit/Rus_BXP_BS3Pit"), 22, 18.f, {700, 700}, true}
+	};
+
+	const FRecipe* FindRecipe(const EBxp Type)
+	{
+		for (const FRecipe& Recipe : Recipes)
+		{
+			if (Recipe.Type == Type)
+			{
+				return &Recipe;
+			}
+		}
+		return nullptr;
+	}
+
+	FString GetRecipeClassPath(const FRecipe& Recipe)
+	{
+		const FString Asset(Recipe.Asset);
+		return FString::Printf(TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/%s.%s_C"),
+		                       *Asset, *FPaths::GetCleanFilename(Asset));
+	}
+
+	bool IsOwnedBuilding(ABuildingExpansion& Building, const int32 Player)
+	{
+		return Building.IsUnitAlive() && FRTSPlayers::GetOwningPlayerOfActor(&Building) == Player;
+	}
+
+	struct FHarvestField
+	{
+		FVector Location;
+		ERTSResourceType Resource;
+		int32 RemainingAmount;
+	};
+
+	struct FConstructionSurvey
+	{
+		TArray<FHarvestField> HarvestFields;
+		TArray<FVector> Refineries;
+		TArray<FVector> Defenses;
+		TArray<FVector> HostileStructures;
+		TMap<EBxp, int32> BuildingCounts;
+	};
+
+	FConstructionSurvey SurveyWorld(UWorld& World, const ASkirmishEnemyController& Controller)
+	{
+		FConstructionSurvey Survey;
+		const int32 Player = Controller.GetControlledPlayer();
+		if (const USkirmishScoutingComponent* Scouting = Controller.FindComponentByClass<USkirmishScoutingComponent>())
+		{
+			Survey.HostileStructures = Scouting->GetKnownHostileStructureLocations();
+		}
+		for (TActorIterator<ABuildingExpansion> Building(&World); Building; ++Building)
+		{
+			if (not IsOwnedBuilding(**Building, Player))
+			{
+				continue;
+			}
+			const EBxp Type = Building->GetBuildingExpansionType();
+			++Survey.BuildingCounts.FindOrAdd(Type);
+			if (Building->FindComponentByClass<USovietRefineryComponent>())
+			{
+				Survey.Refineries.Add(Building->GetActorLocation());
+			}
+			const FRecipe* Recipe = FindRecipe(Type);
+			if (Recipe && Recipe->bFacesThreat)
+			{
+				Survey.Defenses.Add(Building->GetActorLocation());
+			}
+		}
+		for (TActorIterator<ACPPResourceMaster> Field(&World); Field; ++Field)
+		{
+			const UResourceComponent* Resources = Field->GetResourceComponent();
+			if (not IsValid(Resources) || Resources->GetTotalAmount() <= 0)
+			{
+				continue;
+			}
+			const ERTSResourceType Resource = Resources->GetResourceType();
+			if (Resource == ERTSResourceType::Resource_Radixite || Resource == ERTSResourceType::Resource_Metal)
+			{
+				Survey.HarvestFields.Add({Field->GetActorLocation(), Resource, Resources->GetTotalAmount()});
+			}
+		}
+		return Survey;
+	}
+
+	bool HasPointWithin(const TArray<FVector>& Positions, const FVector& Origin, const float Radius)
+	{
+		return Positions.ContainsByPredicate([&Origin, Radius](const FVector& Point)
+		{
+			return FVector::DistSquared2D(Point, Origin) < FMath::Square(Radius);
+		});
+	}
+
+	bool IsUnservedField(const FConstructionSurvey& Survey, const FVector& Home, const FHarvestField& Field)
+	{
+		return Field.RemainingAmount > 0
+			&& FVector::DistSquared2D(Field.Location, Home) < FMath::Square(MaxExpansionDistance)
+			&& not HasPointWithin(Survey.HostileStructures, Field.Location, MinimumEnemySeparation)
+			&& not HasPointWithin(Survey.Refineries, Field.Location, ResourceServiceRadius);
+	}
+
+	bool IsRefineryAnchor(const FConstructionSurvey& Survey, const FVector& Home, const FHarvestField& Field)
+	{
+		return IsUnservedField(Survey, Home, Field) && (Survey.Refineries.IsEmpty()
+			|| FVector::DistSquared2D(Field.Location, Home) >= FMath::Square(MinExpansionDistance));
+	}
+
+	double ScoreRefineryField(const FVector& Anchor, const FVector& Home, const TArray<FHarvestField>& Fields)
+	{
+		double Radixite = 0.0;
+		double Metal = 0.0;
+		for (const FHarvestField& Field : Fields)
+		{
+			const double Distance = FVector::Dist2D(Field.Location, Anchor);
+			if (Distance >= ResourceServiceRadius)
+			{
+				continue;
+			}
+			// More of a distant deposit is tied up in transit; favor the clusters that keep harvesters cycling.
+			const double LocalYield = Field.RemainingAmount * (1.0 - Distance / ResourceServiceRadius);
+			if (Field.Resource == ERTSResourceType::Resource_Radixite)
+			{
+				Radixite += LocalYield;
+			}
+			else
+			{
+				Metal += LocalYield;
+			}
+		}
+		constexpr double BalancedSupplyBonus = 2.0;
+		const double HomeDistancePenalty = 1.0 + FVector::Dist2D(Anchor, Home) / MaxExpansionDistance;
+		return (Radixite + Metal + BalancedSupplyBonus * FMath::Min(Radixite, Metal)) / HomeDistancePenalty;
+	}
+
+	TArray<FVector> RankRefineryFields(const FConstructionSurvey& Survey, const FVector& Home)
+	{
+		struct FScoredField
+		{
+			FVector Location;
+			double Score;
+		};
+		const TArray<FHarvestField> Available = Survey.HarvestFields.FilterByPredicate([&Survey, &Home](const FHarvestField& Field)
+		{
+			return IsUnservedField(Survey, Home, Field);
+		});
+		TArray<FScoredField> Ranked;
+		for (const FHarvestField& Field : Available)
+		{
+			if (IsRefineryAnchor(Survey, Home, Field))
+			{
+				Ranked.Add({Field.Location, ScoreRefineryField(Field.Location, Home, Available)});
+			}
+		}
+		Ranked.StableSort([](const FScoredField& First, const FScoredField& Second)
+		{
+			return First.Score > Second.Score;
+		});
+		TArray<FVector> Locations;
+		for (const FScoredField& Field : Ranked)
+		{
+			Locations.Add(Field.Location);
+		}
+		return Locations;
+	}
+
+	bool TraceGround(const UWorld& World, const FVector& Location, FHitResult& Hit)
+	{
+		const FVector VerticalTrace(0.f, 0.f, 4500.f);
+		return World.LineTraceSingleByChannel(Hit, Location + VerticalTrace, Location - VerticalTrace,
+		                                     COLLISION_TRACE_LANDSCAPE);
+	}
+
+	bool CanSeatBuilding(const UWorld& World, const FTransform& Transform, const FVector2D& HalfExtent)
+	{
+		constexpr double MaxGrade = 0.0875; // tan(5 degrees)
+		constexpr double MaxDeviation = 70.0;
+		const FVector Location = Transform.GetLocation();
+		for (const double X : {-HalfExtent.X, 0.0, HalfExtent.X})
+		{
+			for (const double Y : {-HalfExtent.Y, 0.0, HalfExtent.Y})
+			{
+				const FVector Sample = Transform.TransformPosition(FVector(X, Y, 0));
+				FHitResult Hit;
+				const double AllowedHeightChange = FVector::Dist2D(Sample, Location) * MaxGrade + MaxDeviation;
+				if (not TraceGround(World, Sample, Hit) || FMath::Abs(Hit.ImpactPoint.Z - Location.Z) > AllowedHeightChange
+					|| Hit.ImpactNormal.Z < FMath::Cos(FMath::DegreesToRadians(5.0)))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	bool IsSiteClear(const UWorld& World, const FTransform& Transform, const FVector2D& HalfExtent, const AActor* Ground)
+	{
+		constexpr double HalfHeight = 425.0;
+		constexpr double BuildingSpacing = 260.0;
+		const FCollisionShape Box = FCollisionShape::MakeBox(
+			FVector(HalfExtent.X + BuildingSpacing, HalfExtent.Y + BuildingSpacing, HalfHeight));
+		const FVector Center = Transform.GetLocation() + FVector(0, 0, HalfHeight + 20.0);
+		FCollisionObjectQueryParams Objects;
+		Objects.AddObjectTypesToQuery(COLLISION_OBJ_BUILDING_PLACEMENT);
+		Objects.AddObjectTypesToQuery(COLLISION_OBJ_ENEMY);
+		Objects.AddObjectTypesToQuery(COLLISION_OBJ_PLAYER);
+		Objects.AddObjectTypesToQuery(ECC_Pawn);
+		Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+		Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+		const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(SkirmishPlacement), false, Ground);
+		return not World.OverlapAnyTestByObjectType(Center, Transform.GetRotation(), Objects, Box, QueryParams);
+	}
+
+	bool HasNavigableApron(UWorld& World, const FTransform& Transform, const FVector2D& HalfExtent)
+	{
+		const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+		if (not IsValid(Navigation))
+		{
+			return false;
+		}
+		const FVector Apron = Transform.TransformPosition(FVector(0, HalfExtent.Y + 400.0, 0));
+		FNavLocation Projected;
+		return Navigation->ProjectPointToNavigation(Apron, Projected, FVector(275, 275, 400));
+	}
+
+	float FacingYaw(const FVector& Site, const TOptional<FVector>& Target, const bool bFacesThreat)
+	{
+		if (not Target.IsSet() || FVector::DistSquared2D(Site, Target.GetValue()) < KINDA_SMALL_NUMBER)
+		{
+			return DefaultYaw;
+		}
+		// The pit forward axis is +X and the refinery dock is on +Y.
+		constexpr float DockYawOffset = 90.f;
+		return (Target.GetValue() - Site).Rotation().Yaw - (bFacesThreat ? 0.f : DockYawOffset);
+	}
+
+	TArray<FVector> GetDefenseAnchors(const FConstructionSurvey& Survey, const FVector& Home)
+	{
+		TArray<FVector> Anchors = {Home};
+		for (const FVector& Refinery : Survey.Refineries)
+		{
+			if (not HasPointWithin(Anchors, Refinery, MinExpansionDistance))
+			{
+				Anchors.Add(Refinery);
+			}
+		}
+		return Anchors;
+	}
+
+	int32 GetDefenseCoverage(const FConstructionSurvey& Survey, const FVector& Anchor)
+	{
+		return Survey.Defenses.FilterByPredicate([&Anchor](const FVector& Position)
+		{
+			return FVector::DistSquared2D(Position, Anchor) < FMath::Square(DefenseCoverage);
+		}).Num();
+	}
+
+	TOptional<FVector> FindClosestThreat(const FConstructionSurvey& Survey, const FVector& Anchor)
+	{
+		TOptional<FVector> Target;
+		double BestDistance = TNumericLimits<double>::Max();
+		const auto ScoreThreat = [&Target, &Anchor, &BestDistance](const FVector& Position)
+		{
+			const double Distance = FVector::DistSquared2D(Position, Anchor);
+			if (Distance < BestDistance)
+			{
+				BestDistance = Distance;
+				Target = Position;
+			}
+		};
+		for (const FVector& Structure : Survey.HostileStructures)
+		{
+			ScoreThreat(Structure);
+		}
+		return Target;
+	}
+
+	bool WantsExtraDefenses(const ASkirmishEnemyController& Controller)
+	{
+		return Controller.GetBuildFocus() == ESkirmishBuildFocus::Turtle
+			|| Controller.GetPersonality() == ESkirmishPersonality::Defensive;
+	}
+
+	TOptional<FTransform> TryPlacementSite(UWorld& World, const FConstructionSurvey& Survey,
+		const FRecipe& Recipe, const FVector& XY, const TOptional<FVector>& Target)
+	{
+		FHitResult Ground;
+		if (HasPointWithin(Survey.HostileStructures, XY, MinimumEnemySeparation)
+			|| (Recipe.bFacesThreat && HasPointWithin(Survey.Defenses, XY, DefenseSpacing))
+			|| not TraceGround(World, XY, Ground))
+		{
+			return {};
+		}
+		const FTransform Site(FRotator(0.f, FacingYaw(XY, Target, Recipe.bFacesThreat), 0.f), Ground.Location);
+		if (not IsSiteClear(World, Site, Recipe.HalfExtent, Ground.GetActor())
+			|| not CanSeatBuilding(World, Site, Recipe.HalfExtent) || not HasNavigableApron(World, Site, Recipe.HalfExtent))
+		{
+			return {};
+		}
+		return Site;
+	}
+
+	TOptional<FTransform> SearchAroundAnchor(UWorld& World, const FConstructionSurvey& Survey, const FRecipe& Recipe,
+		const FVector& Anchor, const TOptional<FVector>& Target)
+	{
+		const bool bDefense = Recipe.bFacesThreat;
+		const float StartRadius = bDefense ? 3300.f : 1800.f;
+		const float MaxRadius = bDefense ? DefenseCoverage
+			: (Recipe.Type == EBxp::BTX_RusIndustrialRefinery ? ExpansionSearchRadius : HomeSearchRadius);
+		constexpr float RadiusStep = 1150.f;
+		constexpr int32 SitesPerRing = 12;
+		constexpr float SiteAngle = 360.f / SitesPerRing;
+		const float StartAngle = bDefense && Target.IsSet() ? (Target.GetValue() - Anchor).Rotation().Yaw : DefaultYaw;
+		for (float Radius = StartRadius; Radius <= MaxRadius; Radius += RadiusStep)
+		{
+			for (int32 Index = 0; Index < SitesPerRing; ++Index)
+			{
+				const float Angle = StartAngle + SiteAngle * Index;
+				const FVector XY = Anchor + FRotator(0.f, Angle, 0.f).Vector() * Radius;
+				const TOptional<FVector> FacingTarget = bDefense && not Target.IsSet()
+					? TOptional<FVector>(XY + (XY - Anchor)) : Target;
+				const TOptional<FTransform> Site = TryPlacementSite(World, Survey, Recipe, XY, FacingTarget);
+				if (Site.IsSet())
+				{
+					return Site;
+				}
+			}
+		}
+		return {};
+	}
+}
+
+TArray<EBuildingExpansionType> SkirmishConstruction::MakeBuildOrder(
+	const ESkirmishBuildFocus Focus, const ESkirmishPersonality Personality)
+{
+	const bool bDefendsEarly = Focus == ESkirmishBuildFocus::Turtle || Personality == ESkirmishPersonality::Defensive;
+	const bool bHeavy = Focus == ESkirmishBuildFocus::HeavyTankRoller || Personality == ESkirmishPersonality::Steamroller;
+	TArray<EBxp> Order = {EBxp::BTX_RusBarracks};
+	if (bDefendsEarly)
+	{
+		Order.Add(EBxp::BTX_RusDShKPit);
+	}
+	Order.Add(EBxp::BTX_RusFactory);
+	Order.Add(EBxp::BTX_RusIndustrialRefinery);
+	if (not bHeavy)
+	{
+		Order.Add(EBxp::BTX_Rus53KPit);
+	}
+	Order.Add(EBxp::BTX_RusResearchCenter);
+	if (bHeavy || Focus == ESkirmishBuildFocus::TankLover)
+	{
+		Order.Add(EBxp::BTX_RusAssemblyYard);
+	}
+	if (not bDefendsEarly)
+	{
+		Order.Add(EBxp::BTX_RusDShKPit);
+	}
+	if (bHeavy)
+	{
+		Order.Add(EBxp::BTX_Rus53KPit);
+	}
+	Order.Add(EBxp::BTX_Rus120MortarPit);
+	Order.Add(EBxp::BTX_RusBS3Pit);
+	return Order;
+}
+
+void USkirmishConstructionComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	const ASkirmishEnemyController* Controller = Cast<ASkirmishEnemyController>(GetOwner());
+	UWorld* World = GetWorld();
+	if (not IsValid(Controller) || not IsValid(World) || not Controller->HasAuthority() || Controller->GetIsStrikeDivision())
+	{
+		return;
+	}
+	World->GetTimerManager().SetTimer(M_ThinkTimer, this, &USkirmishConstructionComponent::Think,
+	                                 ThinkInterval, true, FirstThinkDelay);
+}
+
+void USkirmishConstructionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_ThinkTimer);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void USkirmishConstructionComponent::Think()
+{
+	ASkirmishEnemyController* Controller = Cast<ASkirmishEnemyController>(GetOwner());
+	if (not IsValid(Controller) || Controller->GetIsStrikeDivision() || not IsValid(GetWorld()))
+	{
+		return;
+	}
+	UEnemyStrategicAIComponent* Economy = Controller->GetEnemyStrategicAIComponent();
+	if (not IsValid(Economy))
+	{
+		return;
+	}
+
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (M_PreviousThinkTime <= 0.f)
+	{
+		Economy->AddBuildingPoints(M_StartingBuildingPoints);
+	}
+	else
+	{
+		constexpr float SecondsPerMinute = 60.f;
+		M_PassivePointRemainder += (Now - M_PreviousThinkTime) * M_BuildingPointsPerMinute / SecondsPerMinute;
+		const int32 EarnedPoints = FMath::FloorToInt(M_PassivePointRemainder);
+		M_PassivePointRemainder -= EarnedPoints;
+		Economy->AddBuildingPoints(EarnedPoints);
+	}
+	M_PreviousThinkTime = Now;
+	UpdateActiveConstruction(Now, Controller->GetControlledPlayer());
+	if (M_ConstructionDuration <= 0.f)
+	{
+		TryStartNextBuilding(*Controller, *Economy, Now);
+	}
+}
+
+void USkirmishConstructionComponent::UpdateActiveConstruction(const float Now, const int32 Player)
+{
+	constexpr float NoConstruction = 0.f;
+	ABuildingExpansion* Building = M_ActiveBuilding.Get();
+	if (not IsValid(Building) || not Building->IsUnitAlive())
+	{
+		M_ActiveBuilding.Reset();
+		M_ConstructionDuration = NoConstruction;
+		return;
+	}
+	const float Elapsed = Now - M_ConstructionStartTime;
+	Building->SyncFieldDefenseConstructionProgress(M_ConstructionDuration, Elapsed, false);
+	if (Elapsed < M_ConstructionDuration)
+	{
+		return;
+	}
+	Building->FinishFieldDefenseConstruction();
+	if (IsOwnedBuilding(*Building, Player) && Building->GetIsStanding())
+	{
+		++M_ConstructedBuildingCount;
+		UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_CONSTRUCTION_COMPLETE player=%d building=%s location=%s"),
+		       Player, *GetNameSafe(Building), *Building->GetActorLocation().ToCompactString());
+	}
+	else if (not Building->GetIsStanding())
+	{
+		UE_LOG(LogSkirmishConstruction, Warning, TEXT("Skirmish construction did not finish for %s"), *GetNameSafe(Building));
+		Building->Destroy();
+	}
+	M_ActiveBuilding.Reset();
+	M_ConstructionDuration = NoConstruction;
+}
+
+void USkirmishConstructionComponent::TryStartNextBuilding(
+	ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy, const float Now)
+{
+	const EBxp Type = ChooseNextBuilding(Controller);
+	const FRecipe* Recipe = FindRecipe(Type);
+	if (Recipe && Economy.GetBuildingPoints() >= Recipe->Cost && not TryStartBuilding(Controller, Economy, Type, Now))
+	{
+		M_NextPlacementAttempt.Add(Type, Now + PlacementRetrySeconds);
+	}
+}
+
+EBuildingExpansionType USkirmishConstructionComponent::ChooseNextBuilding(const ASkirmishEnemyController& Controller) const
+{
+	const FConstructionSurvey Survey = SurveyWorld(*GetWorld(), Controller);
+	const float Now = GetWorld()->GetTimeSeconds();
+	const FVector Home = Controller.GetActorLocation();
+	const bool bCanBuildRefinery = Survey.Refineries.Num() < MaximumRefineries
+		&& Survey.HarvestFields.ContainsByPredicate([&Survey, &Home](const FHarvestField& Field)
+		{
+			return IsRefineryAnchor(Survey, Home, Field);
+		});
+	const TArray<EBxp> Order = SkirmishConstruction::MakeBuildOrder(Controller.GetBuildFocus(), Controller.GetPersonality());
+	for (const EBxp Type : Order)
+	{
+		if (M_NextPlacementAttempt.FindRef(Type) > Now)
+		{
+			continue;
+		}
+		if (Type == EBxp::BTX_RusIndustrialRefinery)
+		{
+			if (bCanBuildRefinery && Survey.Refineries.IsEmpty())
+			{
+				return Type;
+			}
+			continue;
+		}
+		if (Survey.BuildingCounts.FindRef(Type) == 0)
+		{
+			return Type;
+		}
+	}
+	if (bCanBuildRefinery && M_NextPlacementAttempt.FindRef(EBxp::BTX_RusIndustrialRefinery) <= Now)
+	{
+		return EBxp::BTX_RusIndustrialRefinery;
+	}
+	if (WantsExtraDefenses(Controller))
+	{
+		const int32 DefenseCap = GetDefenseAnchors(Survey, Controller.GetActorLocation()).Num() * MaxDefensesPerSite;
+		if (Survey.Defenses.Num() < DefenseCap)
+		{
+			const EBxp DefenseOptions[] = {EBxp::BTX_Rus53KPit, EBxp::BTX_RusDShKPit,
+			                               EBxp::BTX_Rus120MortarPit, EBxp::BTX_RusBS3Pit};
+			EBxp BestType = EBxp::BXT_Invalid;
+			int32 LowestCount = MAX_int32;
+			for (const EBxp Option : DefenseOptions)
+			{
+				const int32 Count = Survey.BuildingCounts.FindRef(Option);
+				if (Count < LowestCount && M_NextPlacementAttempt.FindRef(Option) <= Now)
+				{
+					BestType = Option;
+					LowestCount = Count;
+				}
+			}
+			return BestType;
+		}
+	}
+	return EBxp::BXT_Invalid;
+}
+
+bool USkirmishConstructionComponent::TryStartBuilding(
+	const ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy, const EBxp Type, const float Now)
+{
+	const FRecipe* Recipe = FindRecipe(Type);
+	if (Recipe == nullptr || Economy.GetBuildingPoints() < Recipe->Cost)
+	{
+		return false;
+	}
+	const TOptional<FTransform> Site = FindPlacement(Controller, Type);
+	if (not Site.IsSet())
+	{
+		return false;
+	}
+	UClass* BuildingClass = LoadClass<ABuildingExpansion>(nullptr, *GetRecipeClassPath(*Recipe));
+	if (not IsValid(BuildingClass) || not Economy.TrySpendBuildingPoints(Recipe->Cost))
+	{
+		return false;
+	}
+	ABuildingExpansion* Building = Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+		*GetWorld(), BuildingClass, Site.GetValue(), static_cast<uint8>(Controller.GetControlledPlayer()),
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn, [](AActor& Actor)
+		{
+			if (ABuildingExpansion* Expansion = Cast<ABuildingExpansion>(&Actor))
+			{
+				Expansion->PrepareForStandaloneConstruction();
+			}
+		}));
+	if (not IsValid(Building))
+	{
+		Economy.AddBuildingPoints(Recipe->Cost);
+		return false;
+	}
+	Building->StartFieldDefenseConstruction(Site.GetValue().GetLocation(), Site.GetValue().Rotator());
+	if (Building->GetBuildingExpansionStatus() != EBuildingExpansionStatus::BXS_BeingBuild)
+	{
+		Building->Destroy();
+		Economy.AddBuildingPoints(Recipe->Cost);
+		return false;
+	}
+	M_ActiveBuilding = Building;
+	M_ConstructionStartTime = Now;
+	M_ConstructionDuration = Recipe->Seconds;
+	return true;
+}
+
+TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
+	const ASkirmishEnemyController& Controller, const EBxp Type) const
+{
+	const FRecipe* Recipe = FindRecipe(Type);
+	if (Recipe == nullptr)
+	{
+		return {};
+	}
+	UWorld& World = *GetWorld();
+	const FConstructionSurvey Survey = SurveyWorld(World, Controller);
+	const FVector Home = Controller.GetActorLocation();
+	const bool bRefinery = Type == EBxp::BTX_RusIndustrialRefinery;
+	const bool bDefense = Recipe->bFacesThreat;
+	TArray<FVector> Anchors = bDefense ? GetDefenseAnchors(Survey, Home) : TArray<FVector>{Home};
+	if (bDefense)
+	{
+		Anchors.StableSort([&Survey](const FVector& First, const FVector& Second)
+		{
+			return GetDefenseCoverage(Survey, First) < GetDefenseCoverage(Survey, Second);
+		});
+	}
+	if (bRefinery)
+	{
+		Anchors = RankRefineryFields(Survey, Home);
+	}
+	for (const FVector& Anchor : Anchors)
+	{
+		if (bDefense && GetDefenseCoverage(Survey, Anchor) >= MaxDefensesPerSite)
+		{
+			continue;
+		}
+		const TOptional<FVector> Target = bDefense ? FindClosestThreat(Survey, Anchor)
+			: (bRefinery ? TOptional<FVector>(Anchor) : TOptional<FVector>());
+		const TOptional<FTransform> Site = SearchAroundAnchor(World, Survey, *Recipe, Anchor, Target);
+		if (Site.IsSet())
+		{
+			return Site;
+		}
+	}
+	return {};
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkirmishRefineryExpansionTest, "RTS.Skirmish.Construction.RefineryExpansion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkirmishRefineryExpansionTest::RunTest(const FString& Parameters)
+{
+	const FVector Home = FVector::ZeroVector;
+	const FVector HomeField(5200, 0, 0);
+	const FVector ExhaustedField(1000, 0, 0);
+	const FVector ThreatenedField(13000, 0, 0);
+	const FVector ExpansionField(-16000, 0, 0);
+	const FVector IsolatedField(0, -24000, 0);
+	constexpr ERTSResourceType Radixite = ERTSResourceType::Resource_Radixite;
+	constexpr ERTSResourceType Metal = ERTSResourceType::Resource_Metal;
+	FConstructionSurvey Survey;
+	Survey.HarvestFields = {{HomeField, Radixite, 2400}, {ExhaustedField, Metal, 0}, {ThreatenedField, Metal, 9000},
+	                       {ExpansionField, Metal, 1700}, {IsolatedField, Radixite, 500}};
+	Survey.HostileStructures = {ThreatenedField};
+
+	const TArray<FVector> FirstFields = RankRefineryFields(Survey, Home);
+	TestTrue(TEXT("The opening refinery serves a productive field near home"),
+	         not FirstFields.IsEmpty() && FirstFields[0] == HomeField);
+	TestFalse(TEXT("Depleted field is excluded"), FirstFields.Contains(ExhaustedField));
+	TestFalse(TEXT("Observed hostile structure excludes its nearby field"), FirstFields.Contains(ThreatenedField));
+	Survey.Refineries = {FVector(4000, 0, 0)};
+	const TArray<FVector> SecondFields = RankRefineryFields(Survey, Home);
+	TestTrue(TEXT("The expansion skips served fields and prioritizes a useful unserved field"),
+	         SecondFields.Num() == 2 && SecondFields[0] == ExpansionField && SecondFields[1] == IsolatedField);
+	Survey.Refineries.Add(ExpansionField);
+	TestEqual(TEXT("Only distant refineries get another perimeter"), GetDefenseAnchors(Survey, Home).Num(), 2);
+	const TArray<FVector> IsolatedFields = RankRefineryFields(Survey, Home);
+	TestTrue(TEXT("A productive isolated deposit is a valid fallback"),
+	         IsolatedFields.Num() == 1 && IsolatedFields[0] == IsolatedField);
+	Survey.Refineries.Add(IsolatedField);
+	TestTrue(TEXT("No new refinery is planned when safe fields are served"), RankRefineryFields(Survey, Home).IsEmpty());
+	Survey.Defenses = {FVector(4000, 0, 0), FVector(0, 4000, 0)};
+	TestEqual(TEXT("Existing pits cover the home anchor"), GetDefenseCoverage(Survey, Home), 2);
+	TestEqual(TEXT("The expansion requires separate coverage"), GetDefenseCoverage(Survey, ExpansionField), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkirmishRefineryYieldTest, "RTS.Skirmish.Construction.RefineryYield",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkirmishRefineryYieldTest::RunTest(const FString& Parameters)
+{
+	const FVector Home = FVector::ZeroVector;
+	const FVector NearEmpty(1800, 0, 0);
+	const FVector RichField(-8000, 0, 0);
+	const FVector BalancedRadixite(0, 9000, 0);
+	const FVector BalancedMetal(0, 10000, 0);
+	FConstructionSurvey Survey;
+	Survey.HarvestFields = {{NearEmpty, ERTSResourceType::Resource_Radixite, 10},
+	                       {RichField, ERTSResourceType::Resource_Radixite, 1800}};
+	const TArray<FVector> SingleResourceRanks = RankRefineryFields(Survey, Home);
+	TestTrue(TEXT("A rich field outranks the closer field that is nearly depleted"),
+	         SingleResourceRanks.Num() == 2 && SingleResourceRanks[0] == RichField);
+	Survey.HarvestFields.Add({BalancedRadixite, ERTSResourceType::Resource_Radixite, 700});
+	Survey.HarvestFields.Add({BalancedMetal, ERTSResourceType::Resource_Metal, 700});
+	const TArray<FVector> MixedRanks = RankRefineryFields(Survey, Home);
+	TestTrue(TEXT("Nearby metal and radixite together outrank one moderately richer source"),
+	         not MixedRanks.IsEmpty() && MixedRanks[0] == BalancedRadixite);
+	return true;
+}
+
+namespace SkirmishConstructionTests
+{
+	const UActorComponent* FindComponentTemplate(UClass* ActorClass, UClass* ComponentClass)
+	{
+		const AActor* Defaults = IsValid(ActorClass) ? Cast<AActor>(ActorClass->GetDefaultObject()) : nullptr;
+		if (not IsValid(Defaults))
+		{
+			return nullptr;
+		}
+		if (const UActorComponent* Component = Defaults->GetComponentByClass(ComponentClass))
+		{
+			return Component;
+		}
+		for (UClass* Class = ActorClass; Class; Class = Class->GetSuperClass())
+		{
+			const UBlueprintGeneratedClass* Blueprint = Cast<UBlueprintGeneratedClass>(Class);
+			if (not IsValid(Blueprint) || not IsValid(Blueprint->SimpleConstructionScript))
+			{
+				continue;
+			}
+			for (const USCS_Node* Node : Blueprint->SimpleConstructionScript->GetAllNodes())
+			{
+				if (IsValid(Node) && IsValid(Node->ComponentTemplate) && Node->ComponentTemplate->IsA(ComponentClass))
+				{
+					return Node->ComponentTemplate;
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	bool HasBreakerSpawnRow(const UClass& SpawnerClass, const UClass* Breaker)
+	{
+		const FName Properties[] = {TEXT("SetupLightRusVehicles"), TEXT("SetupMediumRusVehicles"), TEXT("SetupHeavyRusVehicles")};
+		for (const FName PropertyName : Properties)
+		{
+			const FArrayProperty* Property = FindFProperty<FArrayProperty>(&SpawnerClass, PropertyName);
+			if (not Property)
+			{
+				continue;
+			}
+			const auto* Rows = Property->ContainerPtrToValuePtr<TArray<FTankTrainingOptionSetup>>(SpawnerClass.GetDefaultObject());
+			if (Rows->ContainsByPredicate([Breaker](const FTankTrainingOptionSetup& Row)
+			{
+				return Row.TankSubtype == ETankSubtype::Tank_T34_Harvester && Row.UnitClass.LoadSynchronous() == Breaker;
+			}))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkirmishConstructionAssetsTest, "RTS.Skirmish.Construction.SovietAssets",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkirmishConstructionAssetsTest::RunTest(const FString& Parameters)
+{
+	using namespace SkirmishConstructionTests;
+	for (const FRecipe& Recipe : Recipes)
+	{
+		const FString ClassPath = GetRecipeClassPath(Recipe);
+		UClass* BuildingClass = LoadClass<ABuildingExpansion>(nullptr, *ClassPath);
+		TestNotNull(ClassPath, BuildingClass);
+		TestTrue(TEXT("Every structure has a nonzero staged construction cost and duration"),
+		         Recipe.Cost > 0 && Recipe.Seconds > 0.f);
+		if (Recipe.Type == EBxp::BTX_RusIndustrialRefinery)
+		{
+			TestNotNull(TEXT("The refinery Blueprint includes the Soviet drop-off and training component"),
+			            FindComponentTemplate(BuildingClass, USovietRefineryComponent::StaticClass()));
+		}
+		if (Recipe.Type == EBxp::BTX_RusBarracks || Recipe.Type == EBxp::BTX_RusFactory || Recipe.Type == EBxp::BTX_RusAssemblyYard)
+		{
+			TestNotNull(ClassPath + TEXT(" has a strategic unit trainer"),
+			            FindComponentTemplate(BuildingClass, UEnemyBuildingTrainerComponent::StaticClass()));
+		}
+	}
+	const TCHAR* BreakerPath = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvester/Rus_Harvester_T34Breaker.Rus_Harvester_T34Breaker_C");
+	UClass* Breaker = LoadClass<AActor>(nullptr, BreakerPath);
+	TestNotNull(TEXT("The T-34 Breaker Blueprint can harvest"), FindComponentTemplate(Breaker, UHarvester::StaticClass()));
+	UClass* Spawner = LoadClass<ARTSAsyncSpawner>(nullptr,
+		TEXT("/Game/RTS_Survival/Blueprints/Player/RTS_BP_RTSAsyncSpawner.RTS_BP_RTSAsyncSpawner_C"));
+	TestTrue(TEXT("The registered Soviet harvester training option spawns the actual T-34 Breaker"),
+	         IsValid(Breaker) && IsValid(Spawner) && HasBreakerSpawnRow(*Spawner, Breaker));
+	return true;
+}
+
+#endif
+
