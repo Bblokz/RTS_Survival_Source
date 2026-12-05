@@ -20,6 +20,7 @@
 #include "RTS_Survival/WorldCampaign/WorldPlayer/Controller/WorldPlayerController.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/AnchorPoint/AnchorPoint.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Boundary/WorldSplineBoundary.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainSettings.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Connection/Connection.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/Objects/WorldMissionObject/WorldMissionObject.h"
 
@@ -133,6 +134,7 @@ void AWorldConnectionSplineRenderer::BuildAndDrawAllConnections()
 		FRibbonEdge FinalEdge = Edge;
 		FinalEdge.Width = SolvedEdge.HalfWidth * 2.f;
 		// Only what is drawn is shortened; SolvedEdge keeps the whole path for the overlap checks of later edges.
+		RememberSolvedRoad(Edge, WorldPath);
 		TArray<FVector> FogRoadPath = WorldPath;
 		TrimPathAtPieces(Edge, false, WorldPath);
 		TrimPathAtPieces(Edge, true, FogRoadPath);
@@ -145,7 +147,160 @@ void AWorldConnectionSplineRenderer::BuildAndDrawAllConnections()
 		FinalizedEdges.Add(MoveTemp(SolvedEdge));
 	}
 
+	// The roads were rebuilt: lay the frost of the freeze chain on them again.
+	const TArray<TPair<FGuid, FGuid>> FrostedRoads = M_FrostedRoads;
+	(void)SetFrostedRoads(FrostedRoads);
 	RefreshFogRoads();
+}
+
+void AWorldConnectionSplineRenderer::RememberSolvedRoad(const FRibbonEdge& Edge, const TArray<FVector>& WorldPath)
+{
+	// A junction leg has no anchor at one end and is not a road between two places.
+	if (not Edge.StartAnchor.IsValid() || not Edge.EndAnchor.IsValid() || WorldPath.Num() < 2)
+	{
+		return;
+	}
+
+	FSolvedRoad SolvedRoad;
+	SolvedRoad.Connection = Edge.OwningConnection;
+	SolvedRoad.StartAnchorKey = Edge.StartAnchor->GetAnchorKey();
+	SolvedRoad.EndAnchorKey = Edge.EndAnchor->GetAnchorKey();
+	SolvedRoad.Path = WorldPath;
+	M_SolvedRoads.Add(MoveTemp(SolvedRoad));
+}
+
+const AWorldConnectionSplineRenderer::FSolvedRoad* AWorldConnectionSplineRenderer::FindSolvedRoad(
+	const FGuid& AnchorKeyA, const FGuid& AnchorKeyB) const
+{
+	return M_SolvedRoads.FindByPredicate([&AnchorKeyA, &AnchorKeyB](const FSolvedRoad& SolvedRoad)
+	{
+		return (SolvedRoad.StartAnchorKey == AnchorKeyA && SolvedRoad.EndAnchorKey == AnchorKeyB)
+			|| (SolvedRoad.StartAnchorKey == AnchorKeyB && SolvedRoad.EndAnchorKey == AnchorKeyA);
+	});
+}
+
+bool AWorldConnectionSplineRenderer::TryGetRoadMiddle(const FGuid& AnchorKeyA, const FGuid& AnchorKeyB,
+                                                      FVector& OutMiddle, FVector& OutDirection) const
+{
+	const FSolvedRoad* const SolvedRoad = FindSolvedRoad(AnchorKeyA, AnchorKeyB);
+	if (SolvedRoad == nullptr)
+	{
+		return false;
+	}
+
+	float RoadLength = 0.f;
+	for (int32 PointIndex = 0; PointIndex < SolvedRoad->Path.Num() - 1; ++PointIndex)
+	{
+		RoadLength += FVector::Dist(SolvedRoad->Path[PointIndex], SolvedRoad->Path[PointIndex + 1]);
+	}
+
+	constexpr float HalfWay = 0.5f;
+	float RemainingLength = RoadLength * HalfWay;
+	for (int32 PointIndex = 0; PointIndex < SolvedRoad->Path.Num() - 1; ++PointIndex)
+	{
+		const FVector SegmentStart = SolvedRoad->Path[PointIndex];
+		const FVector SegmentEnd = SolvedRoad->Path[PointIndex + 1];
+		const float SegmentLength = FVector::Dist(SegmentStart, SegmentEnd);
+		if (SegmentLength > 0.f && RemainingLength <= SegmentLength)
+		{
+			OutMiddle = FMath::Lerp(SegmentStart, SegmentEnd, RemainingLength / SegmentLength);
+			OutDirection = (SegmentEnd - SegmentStart).GetSafeNormal2D();
+			return true;
+		}
+		RemainingLength -= SegmentLength;
+	}
+	return false;
+}
+
+int32 AWorldConnectionSplineRenderer::SetFrostedRoads(const TArray<TPair<FGuid, FGuid>>& FrostedRoads)
+{
+	ClearFrostRibbons();
+	M_FrostedRoads = FrostedRoads;
+	// Quiet without the material: the frost look is optional content.
+	UMaterialInterface* const FrostMaterial = UWorldFreezeChainSettings::Get()->FrostRoadMaterial.LoadSynchronous();
+	if (not IsValid(FrostMaterial))
+	{
+		return 0;
+	}
+
+	int32 FrostedRoadCount = 0;
+	for (const TPair<FGuid, FGuid>& FrostedRoad : FrostedRoads)
+	{
+		const FSolvedRoad* const SolvedRoad = FindSolvedRoad(FrostedRoad.Key, FrostedRoad.Value);
+		if (SolvedRoad != nullptr)
+		{
+			SpawnFrostForRoad(*SolvedRoad, FrostMaterial);
+			++FrostedRoadCount;
+		}
+	}
+
+	const AWorldFowManager* const FowManager = M_WorldFowManager.Get();
+	for (const FWorldFogRoadRibbon& FrostRibbon : M_FrostRibbons)
+	{
+		(void)RefreshFogRoadRibbon(FrostRibbon, FowManager);
+	}
+	return FrostedRoadCount;
+}
+
+void AWorldConnectionSplineRenderer::SpawnFrostForRoad(const FSolvedRoad& SolvedRoad, UMaterialInterface* FrostMaterial)
+{
+	const UWorldFreezeChainSettings* const FreezeSettings = UWorldFreezeChainSettings::Get();
+	FWorldConnectionRibbonStyle FrostStyle;
+	FrostStyle.Mesh = M_RibbonMesh;
+	FrostStyle.Material = FrostMaterial;
+	FrostStyle.ForwardAxis = M_ForwardAxis;
+	FrostStyle.Width = FMath::Max(FreezeSettings->FrostRoadWidth, KINDA_SMALL_NUMBER);
+	FrostStyle.MeshWidthAtUnitScale = M_MeshWidthAtUnitScale;
+	FrostStyle.bCastShadow = false;
+	FrostStyle.bAllowDecals = false;
+
+	// The solved path lies at road height; the frost lies under the road and over the country fill.
+	TArray<FVector> GroundPath = SolvedRoad.Path;
+	for (FVector& PathPoint : GroundPath)
+	{
+		PathPoint.Z += FreezeSettings->FrostRoadZOffset - M_RibbonZOffset;
+	}
+
+	FWorldFogRoadRibbon FrostRibbon;
+	FrostRibbon.Connection = SolvedRoad.Connection;
+	FrostRibbon.RoadRibbon = SpawnRibbonActor();
+	if (IsValid(FrostRibbon.RoadRibbon))
+	{
+		FrostRibbon.RoadRibbon->BuildRibbon(GroundPath, FrostStyle);
+	}
+
+	if (bM_DrawsFogRoads)
+	{
+		// One unit under the road's copy above the fog, so the road still reads on the frost.
+		constexpr float FrostBelowFogRoad = 1.f;
+		const UWorldFogHintSettings* const FogSettings = UWorldFogHintSettings::Get();
+		TArray<FVector> FogPath;
+		WorldFogHintRules::BuildFogRoadPath(SolvedRoad.Path, M_FogTopZ + FogSettings->HeightAboveFog - FrostBelowFogRoad,
+		                                    FogSettings->FogRoadSegmentLength, FogPath);
+		FrostRibbon.FogRibbon = FogPath.Num() >= 2 ? SpawnRibbonActor() : nullptr;
+		if (IsValid(FrostRibbon.FogRibbon))
+		{
+			FrostRibbon.FogRibbon->BuildRibbon(FogPath, FrostStyle);
+		}
+	}
+
+	M_FrostRibbons.Add(FrostRibbon);
+}
+
+void AWorldConnectionSplineRenderer::ClearFrostRibbons()
+{
+	for (const FWorldFogRoadRibbon& FrostRibbon : M_FrostRibbons)
+	{
+		for (AWorldConnectionRibbon* const Ribbon : {FrostRibbon.RoadRibbon.Get(), FrostRibbon.FogRibbon.Get()})
+		{
+			if (IsValid(Ribbon))
+			{
+				M_Ribbons.Remove(Ribbon);
+				Ribbon->Destroy();
+			}
+		}
+	}
+	M_FrostRibbons.Reset();
 }
 
 float AWorldConnectionSplineRenderer::GetRoadTrimAtAnchor(const TWeakObjectPtr<AAnchorPoint>& AnchorPoint,
@@ -304,6 +459,11 @@ void AWorldConnectionSplineRenderer::RefreshFogRoads()
 	{
 		SegmentCount += IsValid(FogRoadRibbon.FogRibbon) ? FogRoadRibbon.FogRibbon->GetSegmentCount() : 0;
 		ShownSegmentCount += RefreshFogRoadRibbon(FogRoadRibbon, FowManager);
+	}
+
+	for (const FWorldFogRoadRibbon& FrostRibbon : M_FrostRibbons)
+	{
+		(void)RefreshFogRoadRibbon(FrostRibbon, FowManager);
 	}
 
 	UE_LOG(LogRTSWorldFogRoads, Display,
@@ -738,6 +898,9 @@ void AWorldConnectionSplineRenderer::ClearRibbons()
 
 	M_Ribbons.Reset();
 	M_FogRoadRibbons.Reset();
+	// The frost ribbons were in M_Ribbons too; which roads are frozen is kept in M_FrostedRoads.
+	M_FrostRibbons.Reset();
+	M_SolvedRoads.Reset();
 }
 
 FWorldConnectionRibbonStyle AWorldConnectionSplineRenderer::BuildStyleForEdge(const FRibbonEdge& Edge) const

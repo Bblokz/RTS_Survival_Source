@@ -48,6 +48,7 @@
 #include "RTS_Survival/WorldCampaign/WorldStatics/FRTS_WorldStatics.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFowParticipant.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFowManager.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainManager.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/ConnectionSpline/WorldConnectionSplineRenderer.h"
 
 namespace WorldPlayerAsyncGenerationUIConstants
@@ -130,6 +131,7 @@ AWorldPlayerController::AWorldPlayerController()
 	M_WorldCommanderMapKit = CreateDefaultSubobject<UWorldCommanderMapKit>(TEXT("WorldCommanderMapKit"));
 	M_WorldBuildNodeManager = CreateDefaultSubobject<UWorldBuildNodeManager>(TEXT("WorldBuildNodeManager"));
 	M_WorldBatteryFireDirector = CreateDefaultSubobject<UWorldBatteryFireDirector>(TEXT("WorldBatteryFireDirector"));
+	M_WorldFreezeChainManager = CreateDefaultSubobject<UWorldFreezeChainManager>(TEXT("WorldFreezeChainManager"));
 	M_WorldDivisionManager = CreateDefaultSubobject<UWorldDivisionManager>(TEXT("WorldDivisionManager"));
 	M_PlayerResourceManager = CreateDefaultSubobject<UPlayerResourceManager>(TEXT("PlayerResourceManager"));
 	M_WorldPlayerAudioController = CreateDefaultSubobject<UWorldPlayerAudioController>(TEXT("WorldPlayerAudioController"));
@@ -1637,6 +1639,25 @@ void AWorldPlayerController::FillCampaignFieldsOnMissionContext(FWorldMissionCon
 	WorldMissionContext.CampaignCardData =
 		M_WorldStateAndSaveManager->GetCachedPlayerProfileSaveData().PlayerData.CardData;
 	WorldMissionContext.FreezeStage = ProgressState.EnemyTurn.FreezeStage;
+	WorldMissionContext.FreezeStrikeCount = GetFreezeStrikeCountForOperation(WorldMissionContext.SourceAnchorKey);
+}
+
+int32 AWorldPlayerController::GetFreezeStrikeCountForOperation(const FGuid& SourceAnchorKey) const
+{
+	// An operation without a place (against a division on the move) gets no strike for now.
+	if (not IsValid(M_WorldFreezeChainManager) || not SourceAnchorKey.IsValid() || not GetIsValidWorldGenerator())
+	{
+		return 0;
+	}
+
+	for (const TObjectPtr<AAnchorPoint>& AnchorPoint : M_WorldGenerator->GetPlacementState().CachedAnchors)
+	{
+		if (IsValid(AnchorPoint) && AnchorPoint->GetAnchorKey() == SourceAnchorKey)
+		{
+			return M_WorldFreezeChainManager->GetFreezeStrikeCountAt(AnchorPoint->GetActorLocation());
+		}
+	}
+	return 0;
 }
 
 bool AWorldPlayerController::BeginCampaignOperation(const EWorldOperationTarget Target, const FGuid& AnchorKey,
@@ -1967,6 +1988,11 @@ void AWorldPlayerController::OnAllWorldObjectsAndTheirDataReady()
 		M_WorldBuildNodeManager->InitializeBuildNodes(this);
 	}
 	WorldGenerated_SpawnConnectionSplineRenderer();
+	// The freeze chain follows the roads, so it comes after the road renderer.
+	if (IsValid(M_WorldFreezeChainManager))
+	{
+		M_WorldFreezeChainManager->InitializeFreezeChain(this);
+	}
 	OnInitialWorldSetupComplete();
 }
 

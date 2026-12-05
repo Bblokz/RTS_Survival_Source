@@ -4,6 +4,7 @@
 
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
@@ -19,7 +20,11 @@
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignProgressManager.h"
 #include "RTS_Survival/WorldCampaign/CommanderMapKit/WorldCommanderMapKitTypes.h"
 #include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnDirector.h"
+#include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignRules.h"
+#include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignRulesSettings.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainManager.h"
 #include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNode.h"
+#include "RTS_Survival/WorldCampaign/WorldFow/WorldFowManager.h"
 #include "RTS_Survival/WorldCampaign/WorldCountryOccupation/WorldCountryOccupationRegulator.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/AnchorPoint/AnchorPoint.h"
 #include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNodeManager.h"
@@ -47,6 +52,11 @@ namespace WorldCampaignUICaptureConstants
 	// Optional: camera distance for the pictures; the controller clamps it to its zoom limits.
 	const TCHAR* const ZoomSwitch = TEXT("-WorldCampaignCaptureZoom=");
 	const TCHAR* const FocusSwitch = TEXT("-WorldCampaignCaptureFocus=");
+	// Optional: pays this many freeze points before the first picture, to see the relay chain.
+	const TCHAR* const FreezePointsSwitch = TEXT("-WorldCampaignFreezePoints=");
+	// Optional, with the freeze points: destroys the relay of this slot (0 = at the engine).
+	const TCHAR* const DestroyRelaySwitch = TEXT("-WorldCampaignDestroyRelay=");
+	const TCHAR* const RevealAllSwitch = TEXT("WorldCampaignRevealRelays");
 	const TCHAR* const OutputFolder = TEXT("WorldCampaignUICapture");
 	// The same seed the deck builder capture uses, so both look at the same campaign.
 	constexpr int32 WorldCampaignGenerationSeed = 1337;
@@ -226,6 +236,7 @@ FString UWorldCampaignUICaptureSubsystem::ApplyStep(const int32 StepIndex)
 		}
 		ApplyStep_LiberateCountryFromCommandLine(*Controller);
 		ApplyStep_ZoomFromCommandLine(*Controller);
+		ApplyStep_FreezeChainFromCommandLine(*Controller);
 		CampaignHUD->RefreshAtTurnStart();
 		return TEXT("01_map");
 	case 1:
@@ -332,7 +343,63 @@ void UWorldCampaignUICaptureSubsystem::ApplyStep_LiberateCountryFromCommandLine(
 #endif
 }
 
-void UWorldCampaignUICaptureSubsystem::ApplyStep_ZoomFromCommandLine(const AWorldPlayerController& Controller) const
+void UWorldCampaignUICaptureSubsystem::ApplyStep_FreezeChainFromCommandLine(
+	const AWorldPlayerController& Controller) const
+{
+#if !UE_BUILD_SHIPPING
+	int32 FreezePoints = 0;
+	UWorldCampaignProgressManager* const ProgressManager = Controller.GetWorldCampaignProgressManager();
+	UWorldFreezeChainManager* const FreezeChainManager = Controller.GetWorldFreezeChainManager();
+	if (not IsValid(ProgressManager) || not IsValid(FreezeChainManager)
+		|| not FParse::Value(FCommandLine::Get(), WorldCampaignUICaptureConstants::FreezePointsSwitch, FreezePoints))
+	{
+		return;
+	}
+
+	// Pays the points as the enemy turn would, so the relay chain can be looked at without playing the turns.
+	FWorldEnemyTurnState& EnemyTurnState = ProgressManager->GetMutableProgressState().EnemyTurn;
+	const FWorldFreezeAdvance FreezeAdvance = WorldCampaignRules::AdvanceFreeze(
+		UWorldCampaignRulesSettings::GetNumbers(), EnemyTurnState.FreezeProgressPoints, EnemyTurnState.FreezeStage,
+		FreezePoints);
+	EnemyTurnState.FreezeProgressPoints = FreezeAdvance.NewProgressPoints;
+	EnemyTurnState.FreezeStage = FreezeAdvance.NewStage;
+	FreezeChainManager->RefreshFreezeChain();
+
+	int32 RelaySlotToDestroy = INDEX_NONE;
+	const bool bWasDestroyed = FParse::Value(FCommandLine::Get(), WorldCampaignUICaptureConstants::DestroyRelaySwitch,
+	                                         RelaySlotToDestroy)
+		&& FreezeChainManager->DestroyRelay(RelaySlotToDestroy);
+	const FWorldFreezeChainSnapshot Snapshot = FreezeChainManager->GetFreezeChainSnapshot();
+	// Optional: opens the fog around every relay, to look at the relay pieces themselves.
+	AWorldFowManager* const FowManager = Controller.GetWorldFowManager();
+	if (IsValid(FowManager) && FParse::Param(FCommandLine::Get(), WorldCampaignUICaptureConstants::RevealAllSwitch))
+	{
+		constexpr float RelayRevealRadius = 900.f;
+		constexpr float RelayRevealFalloff = 200.f;
+		for (int32 RelaySlot = 0; RelaySlot < Snapshot.RelaysBuilt; ++RelaySlot)
+		{
+			FWorldFowRevealSource RevealSource;
+			RevealSource.SourceId = FName(*FString::Printf(TEXT("CaptureRelay%d"), RelaySlot));
+			RevealSource.RevealRadius = RelayRevealRadius;
+			RevealSource.RevealFalloff = RelayRevealFalloff;
+			if (FreezeChainManager->TryGetRelayLocation(RelaySlot, RevealSource.WorldLocation))
+			{
+				FowManager->SetRevealSource(RevealSource);
+			}
+		}
+		FowManager->RefreshWorldFow();
+	}
+	FVector ChainHeadLocation = FVector::ZeroVector;
+	(void)FreezeChainManager->TryGetChainHeadLocation(ChainHeadLocation);
+	UE_LOG(LogRTSWorldCampaignUICapture, Display,
+	       TEXT("UICAPTURE freeze chain points=%d stage=%d slots=%d built=%d working=%d destroyed=%d(%s) head=(%.0f,%.0f)"),
+	       FreezePoints, EnemyTurnState.FreezeStage, Snapshot.RelaySlotCount, Snapshot.RelaysBuilt,
+	       Snapshot.WorkingRelays, Snapshot.DestroyedRelaySlot, bWasDestroyed ? TEXT("now") : TEXT("no"),
+	       ChainHeadLocation.X, ChainHeadLocation.Y);
+#endif
+}
+
+void UWorldCampaignUICaptureSubsystem::ApplyStep_ZoomFromCommandLine(AWorldPlayerController& Controller) const
 {
 	float ZoomDistance = 0.f;
 	UWorldCameraController* const CameraController = Controller.FindComponentByClass<UWorldCameraController>();
@@ -347,13 +414,14 @@ void UWorldCampaignUICaptureSubsystem::ApplyStep_ZoomFromCommandLine(const AWorl
 	FString FocusX;
 	FString FocusY;
 	if (IsValid(CameraController)
-		&& FParse::Value(FCommandLine::Get(), WorldCampaignUICaptureConstants::FocusSwitch, FocusText)
+		// The last argument stops FParse from cutting the value at its comma.
+		&& FParse::Value(FCommandLine::Get(), WorldCampaignUICaptureConstants::FocusSwitch, FocusText, false)
 		&& FocusText.Split(TEXT(","), &FocusX, &FocusY))
 	{
+		// The same call the build-site step uses: a timed move, which is not stopped by pieces in the way.
 		FMovePlayerCamera MoveRequest;
 		MoveRequest.MoveToLocation = FVector(FCString::Atof(*FocusX), FCString::Atof(*FocusY), 0.f);
-		MoveRequest.TimeToMove = 0.f;
-		CameraController->MoveCameraTo(MoveRequest);
+		Controller.WorldCamera_MoveTo(MoveRequest);
 	}
 }
 

@@ -67,6 +67,25 @@ public:
 	 */
 	void InitializeConnectionSplines(AWorldPlayerController* WorldPlayerController, AGeneratorWorldCampaign* WorldGenerator);
 
+	/**
+	 * @brief The middle of the drawn road between two places, for things that stand beside a road.
+	 * @param AnchorKeyA One end of the road.
+	 * @param AnchorKeyB The other end.
+	 * @param OutMiddle Receives the point halfway along the road as it is drawn.
+	 * @param OutDirection Receives the road's direction there, on the map plane.
+	 * @return false when no drawn road joins the two places.
+	 */
+	bool TryGetRoadMiddle(const FGuid& AnchorKeyA, const FGuid& AnchorKeyB, FVector& OutMiddle,
+	                      FVector& OutDirection) const;
+
+	/**
+	 * @brief Draws frozen ground along the given roads, on the ground and above the fog, replacing earlier frost.
+	 * The freeze relay chain calls this; look and width come from UWorldFreezeChainSettings.
+	 * @param FrostedRoads The two places of every frozen road.
+	 * @return Number of roads that got frost; a road that is not drawn as one piece gets none.
+	 */
+	int32 SetFrostedRoads(const TArray<TPair<FGuid, FGuid>>& FrostedRoads);
+
 	/** @brief Clears and rebuilds every ribbon from the current generated graph (editor/debug helper). */
 	UFUNCTION(CallInEditor, Category = "World Campaign|Connection Spline")
 	void RebuildConnectionSplines();
@@ -105,7 +124,25 @@ private:
 		float HalfWidth = 0.f;
 	};
 
+	/** A road as it was solved, kept so frost and relays can follow it after the build. */
+	struct FSolvedRoad
+	{
+		TWeakObjectPtr<AConnection> Connection;
+		FGuid StartAnchorKey;
+		FGuid EndAnchorKey;
+		TArray<FVector> Path;
+	};
+
 	bool GetIsValidWorldGenerator() const;
+
+	/** @return The solved road between two places in either direction, or nullptr. */
+	const FSolvedRoad* FindSolvedRoad(const FGuid& AnchorKeyA, const FGuid& AnchorKeyB) const;
+
+	void RememberSolvedRoad(const FRibbonEdge& Edge, const TArray<FVector>& WorldPath);
+
+	/** Spawns the frost of one road: a band on the ground and its copy above the fog. */
+	void SpawnFrostForRoad(const FSolvedRoad& SolvedRoad, UMaterialInterface* FrostMaterial);
+	void ClearFrostRibbons();
 
 	void BuildAndDrawAllConnections();
 	bool GatherEdges(TArray<FRibbonEdge>& OutEdges) const;
@@ -217,6 +254,16 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> M_FogRoadMaterial;
+
+	// Frost bands of the freeze chain: the band on the ground and its copy above the fog, per frozen road.
+	UPROPERTY()
+	TArray<FWorldFogRoadRibbon> M_FrostRibbons;
+
+	// Not a UPROPERTY: plain data with weak pointers, rebuilt with the roads.
+	TArray<FSolvedRoad> M_SolvedRoads;
+
+	// Kept so a rebuild of the roads brings the frost back.
+	TArray<TPair<FGuid, FGuid>> M_FrostedRoads;
 
 	// Spawned by the controller before this renderer; not valid on a map without fog.
 	UPROPERTY()
