@@ -161,6 +161,12 @@ void UMedicComponent::UpdateMedic()
 		OnOwnerDied();
 		return;
 	}
+	// A suppressed medic lies down with his squad: healing, and the walk to a patient, wait until he is up again.
+	if (M_OwnerSquadUnit->GetIsSuppressed())
+	{
+		StopHealing();
+		return;
+	}
 	if (M_HealState == EMedicHealState::Idle)
 	{
 		UpdateIdle();

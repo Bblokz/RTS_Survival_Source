@@ -262,6 +262,11 @@ private:
 	 * @brief Enable or disable ticking depending on current behaviour needs.
 	 */
 	void UpdateComponentTickEnabled();
+	/** @brief Ticks as fast as the most demanding active behaviour asks for, or at the default interval. */
+	void UpdateComponentTickInterval();
+	float GetDesiredTickIntervalSeconds() const;
+	// The interval the component was set up with (2 s unless a Blueprint changed it); behaviours may only shorten it.
+	float GetDefaultTickIntervalSeconds() const;
 	/**
 	 * @brief Queue a behaviour class for addition after ticking finishes.
 	 * @param BehaviourClass Behaviour class to add.

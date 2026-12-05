@@ -355,12 +355,50 @@ bool UBehaviourComp::ShouldComponentTick() const
 void UBehaviourComp::UpdateComponentTickEnabled()
 {
 	const bool bShouldTick = ShouldComponentTick();
+	if (bShouldTick)
+	{
+		UpdateComponentTickInterval();
+	}
 	if (bShouldTick == IsComponentTickEnabled())
 	{
 		return;
 	}
 
 	SetComponentTickEnabled(bShouldTick);
+}
+
+void UBehaviourComp::UpdateComponentTickInterval()
+{
+	const float DesiredIntervalSeconds = GetDesiredTickIntervalSeconds();
+	if (FMath::IsNearlyEqual(DesiredIntervalSeconds, GetComponentTickInterval()))
+	{
+		return;
+	}
+	// Also restarts the cooldown: a behaviour that needs a fast tick must not wait out the slow one first.
+	SetComponentTickIntervalAndCooldown(DesiredIntervalSeconds);
+}
+
+float UBehaviourComp::GetDesiredTickIntervalSeconds() const
+{
+	float DesiredIntervalSeconds = GetDefaultTickIntervalSeconds();
+	for (const UBehaviour* Behaviour : M_Behaviours)
+	{
+		if (Behaviour == nullptr || Behaviour->GetComponentTickIntervalSeconds() <= 0.f)
+		{
+			continue;
+		}
+		DesiredIntervalSeconds = FMath::Min(DesiredIntervalSeconds, Behaviour->GetComponentTickIntervalSeconds());
+	}
+	return DesiredIntervalSeconds;
+}
+
+float UBehaviourComp::GetDefaultTickIntervalSeconds() const
+{
+	// The archetype keeps the configured value; this instance's own interval may have been shortened by a behaviour.
+	const UBehaviourComp* Archetype = Cast<UBehaviourComp>(GetArchetype());
+	return IsValid(Archetype)
+		       ? Archetype->PrimaryComponentTick.TickInterval
+		       : BehaviourCompConstants::ComponentTickIntervalSeconds;
 }
 
 void UBehaviourComp::QueueAddBehaviour(const TSubclassOf<UBehaviour>& BehaviourClass,

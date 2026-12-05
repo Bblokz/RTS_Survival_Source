@@ -8,6 +8,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Audio/AircraftGuns/AircraftGunAudioPlayer.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/BehSquadSuppressed.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
@@ -545,9 +546,11 @@ void UWeaponStateAircraftStrafeGun::ApplyRoundImpact(const FStrafeRoundInFlight&
 		DrawGroundImpact(Round);
 		ApplyNearMissDamage(Round);
 	}
+	ApplySuppression(Round);
 	if (GetUsesCannonSplash())
 	{
 		ApplyCannonSplash(Round);
+		ApplyCannonInfantryDamage(Round);
 	}
 	PlayRoundImpactSound(Round);
 }
@@ -564,10 +567,7 @@ float UWeaponStateAircraftStrafeGun::GetRadiusForWeaponCalibre(const float Radiu
 TSharedPtr<const UWeaponStateAircraftStrafeGun::FNearMissSoldiers> UWeaponStateAircraftStrafeGun::CollectNearMissSoldiers(
 	const TArray<FStrafeUnitCandidate>& Candidates) const
 {
-	if (GetUsesCannonSplash())
-	{
-		return nullptr;
-	}
+	// Cannons too: their rounds splash instead of hitting near misses, but they suppress like any gun.
 	TSharedPtr<FNearMissSoldiers> Soldiers;
 	for (const FStrafeUnitCandidate& Candidate : Candidates)
 	{
@@ -587,7 +587,8 @@ TSharedPtr<const UWeaponStateAircraftStrafeGun::FNearMissSoldiers> UWeaponStateA
 
 void UWeaponStateAircraftStrafeGun::ApplyNearMissDamage(const FStrafeRoundInFlight& Round)
 {
-	if (not Round.NearMissSoldiers.IsValid())
+	// Explosive filler splashes instead (ApplyCannonSplash).
+	if (GetUsesCannonSplash() || not Round.NearMissSoldiers.IsValid())
 	{
 		return;
 	}
@@ -616,7 +617,8 @@ void UWeaponStateAircraftStrafeGun::ApplyNearMissAtImpact(
 	{
 		return;
 	}
-	const bool bDidSoldierDie = FluxDamageHitActor_DidActorDie(Soldier, WeaponData.BaseDamage);
+	const bool bDidSoldierDie = FluxDamageHitActor_DidActorDie(
+		Soldier, WeaponData.BaseDamage * AircraftStrafeGunSettings::NearMissDamageMlt);
 #if RTS_WITH_MAP_TESTS
 	FAircraftStrafeShotRecorder::RecordNearMissHit(bDidSoldierDie);
 #endif
@@ -636,19 +638,11 @@ ASquadUnit* UWeaponStateAircraftStrafeGun::FindNearestSoldierInReach(
 	for (const TWeakObjectPtr<ASquadUnit>& WeakSoldier : Soldiers)
 	{
 		ASquadUnit* Soldier = WeakSoldier.Get();
-		// Dead, seated in cargo (a building or a vehicle takes the hits) or not deployed yet: out of the strafe's reach.
-		// Not IsHidden(): fog of war hides enemy soldiers that the strafe can still hit.
-		if (not RTSFunctionLibrary::RTSIsValid(Soldier) || IsValid(Soldier->GetAttachParentActor())
-			|| not Soldier->GetActorEnableCollision())
+		if (not GetCanImpactReachSoldier(Soldier, ImpactLocation))
 		{
 			continue;
 		}
-		const FVector SoldierLocation = Soldier->GetActorLocation();
-		if (FMath::Abs(SoldierLocation.Z - ImpactLocation.Z) > AircraftStrafeGunSettings::NearMissMaxHeightDifferenceCm)
-		{
-			continue;
-		}
-		const float DistanceSquared = FVector::DistSquared2D(SoldierLocation, ImpactLocation);
+		const float DistanceSquared = FVector::DistSquared2D(Soldier->GetActorLocation(), ImpactLocation);
 		if (DistanceSquared > NearestDistanceSquared)
 		{
 			continue;
@@ -657,6 +651,106 @@ ASquadUnit* UWeaponStateAircraftStrafeGun::FindNearestSoldierInReach(
 		NearestSoldier = Soldier;
 	}
 	return NearestSoldier;
+}
+
+bool UWeaponStateAircraftStrafeGun::GetCanImpactReachSoldier(ASquadUnit* Soldier, const FVector& ImpactLocation)
+{
+	// Dead, seated in cargo (a building or a vehicle takes the hits) or not deployed yet: out of the strafe's reach.
+	// Not IsHidden(): fog of war hides enemy soldiers that the strafe can still hit.
+	if (not RTSFunctionLibrary::RTSIsValid(Soldier) || IsValid(Soldier->GetAttachParentActor())
+		|| not Soldier->GetActorEnableCollision())
+	{
+		return false;
+	}
+	return FMath::Abs(Soldier->GetActorLocation().Z - ImpactLocation.Z)
+		<= AircraftStrafeGunSettings::NearMissMaxHeightDifferenceCm;
+}
+
+void UWeaponStateAircraftStrafeGun::ApplySuppression(const FStrafeRoundInFlight& Round) const
+{
+	if (not Round.NearMissSoldiers.IsValid())
+	{
+		return;
+	}
+	const TSharedPtr<const FNearMissSoldiers> Soldiers = Round.NearMissSoldiers;
+	const float RadiusCm = GetRadiusForWeaponCalibre(AircraftStrafeGunSettings::SuppressionRadiusAtReferenceCalibreCm);
+	// Collected first: suppressing a squad stops and lies down its soldiers, which must not happen mid-search.
+	TArray<ASquadUnit*, TInlineAllocator<8>> SoldiersInReach;
+	for (const TWeakObjectPtr<ASquadUnit>& WeakSoldier : *Soldiers)
+	{
+		ASquadUnit* Soldier = WeakSoldier.Get();
+		if (GetCanImpactReachSoldier(Soldier, Round.ImpactLocation)
+			&& GetIsAnyImpactInReach(Round, Soldier->GetActorLocation(), RadiusCm))
+		{
+			SoldiersInReach.Add(Soldier);
+		}
+	}
+	for (ASquadUnit* Soldier : SoldiersInReach)
+	{
+		// Soldiers of one squad share its suppression; the behaviour drops repeats within a split second.
+		if (UBehSquadSuppressed::SuppressSquadOf(Soldier))
+		{
+#if RTS_WITH_MAP_TESTS
+			FAircraftStrafeShotRecorder::RecordSquadSuppressed();
+#endif
+		}
+	}
+}
+
+bool UWeaponStateAircraftStrafeGun::GetIsAnyImpactInReach(
+	const FStrafeRoundInFlight& Round,
+	const FVector& SoldierLocation,
+	const float RadiusCm)
+{
+	const float RadiusSquared = FMath::Square(RadiusCm);
+	if (FVector::DistSquared2D(SoldierLocation, Round.ImpactLocation) <= RadiusSquared)
+	{
+		return true;
+	}
+	for (const FVector& ExtraSpurt : Round.ExtraSpurts)
+	{
+		if (FVector::DistSquared2D(SoldierLocation, ExtraSpurt) <= RadiusSquared)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void UWeaponStateAircraftStrafeGun::ApplyCannonInfantryDamage(const FStrafeRoundInFlight& Round)
+{
+	using namespace AircraftStrafeGunSettings;
+	if (not Round.NearMissSoldiers.IsValid())
+	{
+		return;
+	}
+	const TSharedPtr<const FNearMissSoldiers> Soldiers = Round.NearMissSoldiers;
+	const AActor* DirectlyHitActor = Round.UnitHits.IsEmpty() ? nullptr : Round.UnitHits[0].GetActor();
+	const float RadiusCm = GetRadiusForWeaponCalibre(CannonSplashRadiusAtReferenceCalibreCm);
+	const float CentreDamage = WeaponData.BaseDamage * CannonInfantryDamageShareOfRound;
+	// Collected first: a kill callback must not run while the list is read.
+	TArray<TPair<ASquadUnit*, float>, TInlineAllocator<8>> SoldierHits;
+	for (const TWeakObjectPtr<ASquadUnit>& WeakSoldier : *Soldiers)
+	{
+		ASquadUnit* Soldier = WeakSoldier.Get();
+		// A soldier the round hit directly took the whole round already.
+		if (Soldier == DirectlyHitActor || not GetCanImpactReachSoldier(Soldier, Round.ImpactLocation))
+		{
+			continue;
+		}
+		const float DistanceCm = FVector::Dist2D(Soldier->GetActorLocation(), Round.ImpactLocation);
+		if (DistanceCm < RadiusCm)
+		{
+			SoldierHits.Emplace(Soldier, CentreDamage * (1.f - DistanceCm / RadiusCm));
+		}
+	}
+	for (const TPair<ASquadUnit*, float>& SoldierHit : SoldierHits)
+	{
+		if (IsValid(SoldierHit.Key) && FluxDamageHitActor_DidActorDie(SoldierHit.Key, SoldierHit.Value))
+		{
+			OnActorKilled(SoldierHit.Key);
+		}
+	}
 }
 
 void UWeaponStateAircraftStrafeGun::ApplyCannonSplash(const FStrafeRoundInFlight& Round) const

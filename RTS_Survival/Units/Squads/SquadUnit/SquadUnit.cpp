@@ -250,6 +250,11 @@ void ASquadUnit::UpdateAutomaticCover(URTSCoverFinderWorldSubsystem& CoverSubsys
 		ClearCoverStateInternal(false);
 		return;
 	}
+	// A suppressed soldier lies where he went down; he neither looks for cover nor walks to it.
+	if (GetIsSuppressed())
+	{
+		return;
+	}
 	if (not M_CoverRuntimeState.GetHasAssignment())
 	{
 		if (TryAssignPlannedCoverForWalk(CoverSubsystem))

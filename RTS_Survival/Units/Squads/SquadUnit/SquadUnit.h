@@ -574,6 +574,27 @@ public:
 	                         AController* EventInstigator, AActor* DamageCauser) override;
 	bool GetIsStressed() const { return M_Stress.Phase != ESquadUnitStressPhase::None; }
 	const FSquadUnitStressState& GetStressState() const { return M_Stress; }
+
+	/**
+	 * @brief Suppression, driven by UBehSquadSuppressed on the squad: the soldier lies down where he is and neither
+	 * moves nor fires until every source that suppressed him has let go. Cover and stress he was in end; a soldier
+	 * in a trench or on a team weapon stays where he is and only stops firing.
+	 * @param Source Owner of this suppression; also the source of the weapon's fire restriction.
+	 */
+	void BeginSuppression(UObject* Source);
+
+	/** Called while suppressed: stops the soldier and lies him back down when he was still moving or stood up. */
+	void MaintainSuppression();
+
+	/**
+	 * @brief Lets go of one source's suppression; once none is left the soldier gets up and may fire again.
+	 * @param Source The source given to BeginSuppression.
+	 * @param bStandUpInPlace True plays the stand-up clip; false stands him up at once, for a squad that resumes an
+	 * order and would otherwise slide along the ground while the clip plays.
+	 */
+	void EndSuppression(UObject* Source, bool bStandUpInPlace);
+
+	bool GetIsSuppressed() const;
 	const FSquadUnitRagdoll& GetRagdollSettings() const { return M_RagdollSettings; }
 	void OnProjectileHit(const bool bBounced);
 
@@ -914,6 +935,18 @@ private:
 	bool GetStressThreatLocation(FVector& OutThreatLocation) const;
 	void ApplyStressSpeed();
 	void RemoveStressSpeed();
+
+	// Sources keeping this soldier suppressed (BeginSuppression); a destroyed source no longer counts.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<UObject>> M_SuppressionSources;
+
+	// Halts the soldier where he is, also mid-stride, so his animation can lie him down this frame.
+	void StopSuppressedSoldierInPlace();
+
+	// @return True once he lies in the prone pose, or when he stays in his trench or at his team weapon instead.
+	bool TryLieDownForSuppression();
+	bool GetStaysInPlaceWhenSuppressed() const;
+	void StandUpFromSuppression(bool bStandUpInPlace);
 
 	/** The squad controller managing this unit. */
 	UPROPERTY()

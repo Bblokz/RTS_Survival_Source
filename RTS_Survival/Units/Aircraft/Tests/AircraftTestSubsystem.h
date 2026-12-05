@@ -10,6 +10,8 @@
 class AAircraftMaster;
 class ACPPTurretsMaster;
 class ANomadicVehicle;
+class ASquadController;
+class ASquadUnit;
 class UGlobalAbility;
 
 UENUM()
@@ -326,6 +328,61 @@ struct FAircraftDeathUnderTest
 	TWeakObjectPtr<AActor> Wreck;
 	int32 NextCaptureIndex = 0;
 };
+/** Steps of the suppression probe of -AircraftStrafeValidate -AircraftStrafeTargets=Infantry. */
+enum class ESquadSuppressionProbeStep : uint8
+{
+	NotStarted,
+	WaitingForSoldiers,
+	Walking,
+	Suppressed,
+	WaitingForRelease,
+	ResumedOrder,
+	Done
+};
+
+/**
+ * @brief A squad of the strafing player far from the strafe, suppressed straight through its behaviour component
+ * while it walks: checks the suppression behaviour on its own, without an aircraft, and that it lets the squad go.
+ */
+USTRUCT()
+struct FSquadSuppressionProbe
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TWeakObjectPtr<AActor> Squad;
+
+	ESquadSuppressionProbeStep Step = ESquadSuppressionProbeStep::NotStarted;
+	float StepStartSeconds = 0.f;
+	FVector StartLocation = FVector::ZeroVector;
+	// The squad walks to the first; the second is ordered while it is suppressed and must wait for the end.
+	FVector FirstDestination = FVector::ZeroVector;
+	FVector SecondDestination = FVector::ZeroVector;
+	// Soldier locations at the start of whatever the current step measures.
+	TArray<FVector> SoldierLocations;
+	bool bHasSettledBaseline = false;
+};
+
+/** What suppression did to the strafed squads of -AircraftStrafeTargets=Infantry, sampled every frame. */
+USTRUCT()
+struct FStrafeSuppressionSamples
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> SquadsSeenSuppressed;
+
+	int32 SuppressedSoldierSamples = 0;
+	// Suppressed soldiers whose weapon was free to fire: must stay zero.
+	int32 UnblockedFireSamples = 0;
+	// Suppressed soldiers down in their pose, and of those the ones lying prone (not the crouch fallback).
+	int32 LyingSoldierSamples = 0;
+	int32 ProneSamples = 0;
+	float MaxDisplacementWhileLyingCm = 0.f;
+	// Where each suppressed soldier lay when first seen down; dropped when he is no longer suppressed.
+	TMap<TWeakObjectPtr<ASquadUnit>, FVector> LyingLocations;
+};
+
 /**
  * @brief Map tests for aircraft, started from the command line on a map with open ground (UT_Nomadics):
  * -AntiAirValidate spawns the player's anti-air units around the camera and an enemy aircraft circling over them;
@@ -393,6 +450,10 @@ private:
 	// -AircraftStrafeTargets=Infantry: enemy squads instead; their soldiers join M_StrafeTargets once they exist.
 	TArray<TWeakObjectPtr<AActor>> M_StrafeTargetSquads;
 	bool bM_StrafeSoldiersRecorded = false;
+	UPROPERTY()
+	FSquadSuppressionProbe M_SuppressionProbe;
+	UPROPERTY()
+	FStrafeSuppressionSamples M_StrafeSuppression;
 	// Load during the QA window: the most strafe impact particles alive at once, and the frame times.
 	int32 M_StrafePeakLiveParticles = 0;
 	// VFX showcase while the aircraft fly in: synthetic strafe bands drawn straight into the impact batcher.
@@ -580,6 +641,19 @@ private:
 	// Puts enemy armoured cars on the strafe line, broadside, between the target and 30 m past it.
 	void PlaceStrafeTargets(const FVector& ApproachingAircraftLocation);
 	void SpawnStrafeTargetSquad(const FTransform& Transform);
+	// Suppression (AircraftStrafeTest.cpp), with -AircraftStrafeTargets=Infantry.
+	void SpawnSuppressionProbeSquad();
+	void TickSuppressionProbe();
+	void SuppressionProbe_StartWalking(ASquadController& Squad);
+	void SuppressionProbe_Suppress(ASquadController& Squad);
+	void SuppressionProbe_TickSuppressed(ASquadController& Squad, float StepSeconds);
+	void SuppressionProbe_CheckWhileSuppressed(ASquadController& Squad);
+	void SuppressionProbe_CheckReleased(ASquadController& Squad);
+	void SuppressionProbe_CheckResumedOrder(ASquadController& Squad);
+	void SuppressionProbe_EnterStep(ESquadSuppressionProbeStep NewStep);
+	void SampleStrafeSuppression();
+	void SampleSuppressedSoldier(ASquadUnit& Soldier);
+	void CheckStrafeSuppression();
 	// Squads spawn their soldiers after BeginPlay: records each soldier and its health as a target once they are there.
 	void RecordStrafeTargetSoldiers();
 	// Total health the strafe targets lost (destroyed ones count their whole start health).

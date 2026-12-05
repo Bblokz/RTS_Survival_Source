@@ -721,6 +721,8 @@ public:
 	/** @brief Restricts only this weapon while a module-owned behaviour is active. */
 	void SetModuleFireRestriction(UObject* Source, bool bBlocked);
 	void SetModuleReloadRestriction(UObject* Source, bool bBlocked);
+	/** @return True while any source restricts firing (a module behaviour, cover or a suppression). */
+	bool GetIsFireRestricted() const { return GetHasModuleRestriction(M_ModuleFireRestrictionSources); }
 
 	FWeaponVFX* GetWeaponVfx();
 	const FWeaponVFX* GetWeaponVfx() const;

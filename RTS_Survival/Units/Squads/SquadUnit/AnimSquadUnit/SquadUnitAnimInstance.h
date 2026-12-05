@@ -753,6 +753,8 @@ public:
 	ESquadCoverAnimAction GetCoverAnimAction() const { return M_CoverAnimRuntime.M_Action; }
 	ESquadCoverGraphPose GetCoverGraphPose() const { return CoverGraphPose; }
 	ESquadIdleAnimationPose GetIdleAnimationPose() const { return IdleAnimationPose; }
+	// Prone only once the prone clips are assigned: prone cover without them falls back to the crouch set.
+	ESquadAimPosition GetAimPosition() const { return AimPositionMontages.AimPosition; }
 
 	/** One-line snapshot of what drives the pose right now, for cover test diagnostics. */
 	FString GetPoseDebugString() const;

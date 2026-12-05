@@ -908,6 +908,14 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 		return;
 	}
 
+	if (GetIsCommandExecutionHeld())
+	{
+		// Starts when the last hold ends, checked against cooldowns and the card as it is then.
+		bM_IsActiveCommandWaitingForHoldRelease = true;
+		return;
+	}
+	bM_IsActiveCommandWaitingForHoldRelease = false;
+
 
 	FQueueCommand& Cmd = M_TCommands[CurrentIndex];
 
@@ -1209,11 +1217,14 @@ void UCommandData::ClearCommands(const ECommandQueueClearReason Reason)
 	}
 	NumCommands = 0;
 	CurrentIndex = -1;
+	bM_IsActiveCommandWaitingForHoldRelease = false;
 }
 
 void UCommandData::InsertCommandBeforeActive(const FQueueCommand& NewCommand)
 {
 	// Stop the running command first; it stays in the queue and runs again once the new command is done.
+	// One that waits for a hold to end is not running, so there is nothing to stop.
+	if (not bM_IsActiveCommandWaitingForHoldRelease)
 	{
 		TGuardValue<bool> StoppingGuard(bM_IsStoppingActiveForInsertedCommand, true);
 		M_Owner->TerminateCommand(M_TCommands[CurrentIndex].CommandType);
@@ -1273,6 +1284,79 @@ void UCommandData::StopAttackMoveScan()
 		return;
 	}
 	World->GetTimerManager().ClearTimer(M_AttackMoveScanTimerHandle);
+}
+
+void UCommandData::BeginCommandExecutionHold(UObject* Source)
+{
+	if (not IsValid(Source))
+	{
+		return;
+	}
+	PruneDestroyedCommandExecutionHoldSources();
+	const bool bAlreadyHolding = M_CommandExecutionHoldSources.ContainsByPredicate(
+		[Source](const TWeakObjectPtr<UObject>& HoldSource)
+		{
+			return HoldSource.Get() == Source;
+		});
+	if (bAlreadyHolding)
+	{
+		return;
+	}
+	M_CommandExecutionHoldSources.Add(Source);
+	StopActiveCommandForHold();
+}
+
+void UCommandData::EndCommandExecutionHold(UObject* Source)
+{
+	M_CommandExecutionHoldSources.RemoveAll([Source](const TWeakObjectPtr<UObject>& HoldSource)
+	{
+		return not HoldSource.IsValid() || HoldSource.Get() == Source;
+	});
+	if (GetIsCommandExecutionHeld() || not bM_IsActiveCommandWaitingForHoldRelease)
+	{
+		return;
+	}
+	bM_IsActiveCommandWaitingForHoldRelease = false;
+	if (CurrentIndex < 0 || CurrentIndex >= NumCommands)
+	{
+		return;
+	}
+	ExecuteCommand(true);
+}
+
+bool UCommandData::GetIsCommandExecutionHeld() const
+{
+	for (const TWeakObjectPtr<UObject>& HoldSource : M_CommandExecutionHoldSources)
+	{
+		if (HoldSource.IsValid())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void UCommandData::StopActiveCommandForHold()
+{
+	if (bM_IsActiveCommandWaitingForHoldRelease || CurrentIndex < 0 || CurrentIndex >= NumCommands || not M_Owner)
+	{
+		return;
+	}
+	// Set first: whatever the termination calls back into must see a command that is no longer running.
+	bM_IsActiveCommandWaitingForHoldRelease = true;
+	// Executing an attack move again starts a new scan.
+	StopAttackMoveScan();
+	// As for an inserted command: a move queued behind this one is no hand-off, so the unit brakes.
+	TGuardValue<bool> StoppingGuard(bM_IsStoppingActiveForInsertedCommand, true);
+	M_Owner->TerminateCommand(M_TCommands[CurrentIndex].CommandType);
+}
+
+void UCommandData::PruneDestroyedCommandExecutionHoldSources()
+{
+	M_CommandExecutionHoldSources.RemoveAll([](const TWeakObjectPtr<UObject>& HoldSource)
+	{
+		return not HoldSource.IsValid();
+	});
 }
 
 void UCommandData::AttackMoveScanTick()
@@ -1848,6 +1932,11 @@ bool ICommands::GetIsSpawning()
 void ICommands::NoQueue_SetResourceConversionEnabled(const bool bEnabled)
 {
 	NoQueue_ExecuteSetResourceConversionEnabled(bEnabled);
+}
+
+void ICommands::NoQueue_SetResourceConversionTypeEnabled(const bool bEnabled, const int32 ConversionType)
+{
+	NoQueue_ExecuteSetResourceConversionTypeEnabled(bEnabled, ConversionType);
 }
 
 ECommandQueueError ICommands::MoveToLocation(
@@ -3399,6 +3488,12 @@ void ICommands::NoQueue_ExecuteSetResourceConversionEnabled(const bool bEnabled)
 {
 }
 
+void ICommands::NoQueue_ExecuteSetResourceConversionTypeEnabled(const bool bEnabled, const int32 ConversionType)
+{
+	static_cast<void>(ConversionType);
+	NoQueue_ExecuteSetResourceConversionEnabled(bEnabled);
+}
+
 
 void ICommands::ExecuteRotateTowardsCommand(const FRotator RotateToRotator, const bool IsQueueCommand)
 {
@@ -3454,7 +3549,8 @@ void ICommands::SetUnitToIdleForNewOrder()
 
 void ICommands::TerminateActiveCommand(const UCommandData* CommandData)
 {
-	if (not CommandData)
+	// A command that waits for a hold to end is not running: terminating it again could undo another command's setup.
+	if (not CommandData || CommandData->GetIsActiveCommandWaitingForHoldRelease())
 	{
 		return;
 	}
@@ -3470,7 +3566,9 @@ void ICommands::PrepareForImmediateMovementCommand(UCommandData* UnitCommandData
 		return;
 	}
 
-	if (not UnitCommandData->GetIsCurrentCommandAMovementCommand())
+	// A held move is not running, so there is no locomotion to hand over to the new one.
+	if (not UnitCommandData->GetIsCurrentCommandAMovementCommand() ||
+		UnitCommandData->GetIsActiveCommandWaitingForHoldRelease())
 	{
 		SetUnitToIdleForNewOrder();
 		return;
@@ -3527,6 +3625,12 @@ void ICommands::DoneExecutingCommand(const EAbilityID AbilityFinished)
 {
 	if (UCommandData* CommandData = GetIsValidCommandData())
 	{
+		// The active command waits for a hold to end and is not running: this report is stale, and acting on it would
+		// drop the command the hold is keeping.
+		if (CommandData->GetIsActiveCommandWaitingForHoldRelease())
+		{
+			return;
+		}
 		if constexpr (DeveloperSettings::Debugging::GCommands_Compile_DebugSymbols)
 		{
 			RTSFunctionLibrary::PrintString("Unit done executing command!", FColor::Red);

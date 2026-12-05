@@ -98,6 +98,45 @@ Before, two Bf 110s did 0-49 damage to two BTRs in the same window, and an infan
 soldier per pass. The Ho 229's first run measured to the actor origin: 53 damage from 42 splashes.
 - Legacy guns and air-to-air fire are unchanged.
 
+## Infantry damage raised (2026-12-03)
+
+Strafes wounded whole squads but killed almost no one, and in the commander preview nobody died. At the user's
+request:
+
+- **Machine guns:** a near miss deals 2.4x one round's damage (`NearMissDamageMlt`; MG 15: 28.8 instead of 12).
+- **Cannons:** besides the splash, soldiers inside it take 60 % of the round's damage at the centre, falling off
+  linearly to none at the edge (`CannonInfantryDamageShareOfRound`; MK 108: 48 more at the centre). Vehicles take
+  the same damage as before.
+
+These started at 2x and 50 %; the user asked for another +20 % the same day.
+
+Test map, `-AircraftStrafeTargets=Infantry` (two Mosin squads, 12 soldiers, one run each unless a range is given):
+
+| | Before | 2x / 50 % | 2.4x / 60 % |
+| --- | --- | --- | --- |
+| 2x Bf 110 | about 1,000-1,250 damage, 2-5 killed | 1,670 damage, 8 killed | 1,567 damage, 6 killed (160 rounds, 33 near misses) |
+| 2x Ho 229 | about 900 damage, 1-4 killed | 733-1,337 damage, 1-6 killed | 1,582 damage, 8 killed (30 rounds) |
+
+Commander preview (`-AbilityPreviewTest`, 25 s strafe; damage of the targets' total health):
+
+| | 2x / 50 % | 2.4x / 60 % |
+| --- | --- | --- |
+| Bf 110 | 443 of 6,080, 0 killed | 1,356 of 6,080, 19 soldiers hit, 1 killed |
+| Bf 109 | 343 of 8,640, 0 killed | 236 of 8,640, 7 hit, 0 killed |
+| Ho 229 | 512 of 4,705, 0 killed | 289 of 4,705, 7 hit, 0 killed |
+| Ju 87 G | 763 of 4,705 (one vehicle) | 531 of 4,705 (one vehicle), 0 soldiers killed |
+
+Both the test map and the preview vary a lot between runs, because where the rounds land decides the damage. In
+the preview the strafe stops after 25 s (two passes per aircraft) and only a few rounds land within a near miss
+of a soldier, so few soldiers die there at any of these values.
+
+## Suppression (2026-12-03)
+
+Every round that lands, from a machine gun or a cannon, also suppresses the squad of each enemy soldier within
+300 cm x (calibre / 7.92)^0.6 of its impact or spurts (`ApplySuppression`, `SuppressionRadiusAtReferenceCalibreCm`).
+The squad lies prone for 3 s and cannot move or fire; more impacts refresh the 3 s. Damage is unchanged. See
+[SquadSuppression.md](../Squads/SquadSuppression.md) for the behaviour and its test.
+
 ## Strafe impact VFX
 
 `UAircraftStrafeImpactBatcher` lives on `ASmallArmsProjectileManager`. It uses the same pattern as the trace impact

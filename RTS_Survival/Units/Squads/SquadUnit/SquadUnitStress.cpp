@@ -95,8 +95,9 @@ bool ASquadUnit::GetIsHoldingTrenchCover() const
 
 void ASquadUnit::RecordHealthLossForStress(const float HealthLost)
 {
-	// This runs for every hit on every soldier, so whatever rules most hits out is asked first.
-	if (HealthLost <= 0.0f || GetIsStressed())
+	// This runs for every hit on every soldier, so whatever rules most hits out is asked first. A suppressed soldier
+	// lies down and may neither spray nor run, which is all that stress would make him do.
+	if (HealthLost <= 0.0f || GetIsStressed() || GetIsSuppressed())
 	{
 		return;
 	}

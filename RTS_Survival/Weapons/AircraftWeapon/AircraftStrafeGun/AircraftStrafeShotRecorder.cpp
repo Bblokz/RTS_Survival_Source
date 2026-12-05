@@ -71,6 +71,7 @@ namespace AircraftStrafeShotRecorderPrivate
 		int32 NearMissHits = 0;
 		int32 NearMissKills = 0;
 		int32 CannonSplashes = 0;
+		int32 SquadSuppressions = 0;
 		TArray<FString> CsvLines;
 	};
 
@@ -305,6 +306,22 @@ void FAircraftStrafeShotRecorder::RecordCannonSplash()
 	++State.CannonSplashes;
 }
 
+void FAircraftStrafeShotRecorder::RecordSquadSuppressed()
+{
+	using namespace AircraftStrafeShotRecorderPrivate;
+	FRecorderState& State = GetState();
+	if (not State.bIsEnabled)
+	{
+		return;
+	}
+	++State.SquadSuppressions;
+}
+
+int32 FAircraftStrafeShotRecorder::GetSquadSuppressionCount()
+{
+	return AircraftStrafeShotRecorderPrivate::GetState().SquadSuppressions;
+}
+
 void FAircraftStrafeShotRecorder::BeginDive(const AActor* Aircraft, const FString& Description,
                                             const AActor* TargetActor, const FVector& RunStart, const FVector& RunEnd)
 {
@@ -434,14 +451,15 @@ FString FAircraftStrafeShotRecorder::DescribeMetrics()
 		TEXT("label=%s shots=%d impacts=%d ground_hit_share=%.2f air_impacts=%d nose_angle_mean=%.1f nose_angle_max=%.1f "
 			"off_nose_share=%.2f impact_lead_abs_mean_s=%.3f slant_mean_cm=%.0f cross_track_miss_mean_cm=%.0f "
 			"along_track_miss_mean_cm=%.0f along_track_sigma_cm=%.0f impacts_per_s=%.1f ground_probes=%d probe_hits=%d "
-			"near_miss_hits=%d near_miss_kills=%d cannon_splashes=%d"),
+			"near_miss_hits=%d near_miss_kills=%d cannon_splashes=%d squad_suppressions=%d"),
 		*State.Label, State.ShotCount, State.ImpactCount, GetGroundHitShare(),
 		State.ImpactCount - State.GroundOrUnitHits,
 		State.ShotCount > 0 ? State.SumNoseAngleDeg / State.ShotCount : 0.0, State.MaxNoseAngleDeg,
 		GetShareOfShotsOutsideNoseCone(), GetMeanAbsImpactLeadSeconds(),
 		State.ImpactCount > 0 ? State.SumSlantDistanceCm / State.ImpactCount : 0.0,
 		GetMeanCrossTrackMissCm(), MeanAlong, AlongSigma, State.ImpactCount / FiringSeconds, State.GroundProbes,
-		State.GroundProbeHits, State.NearMissHits, State.NearMissKills, State.CannonSplashes);
+		State.GroundProbeHits, State.NearMissHits, State.NearMissKills, State.CannonSplashes,
+		State.SquadSuppressions);
 }
 
 void FAircraftStrafeShotRecorder::WriteCsv()

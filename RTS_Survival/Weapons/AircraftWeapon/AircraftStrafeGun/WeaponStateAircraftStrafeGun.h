@@ -46,6 +46,9 @@ namespace AircraftStrafeGunSettings
 	// spurts, hits the nearest enemy soldier within this radius for one round's damage. The band of spurts stands for
 	// the real rate of fire, so what the player sees landing next to a soldier hurts him.
 	constexpr float NearMissRadiusAtReferenceCalibreCm = 90.f;
+	// A near miss deals this many times one round's damage (MG 15: 28.8 instead of 12). At one round's damage a strafe
+	// spread over a squad wounded everyone and killed almost no one (2026-12-03, user ask: 2x, then another +20%).
+	constexpr float NearMissDamageMlt = 2.4f;
 	// A soldier this far above or below an impact (on a roof, on a bridge) is not hit by it.
 	constexpr float NearMissMaxHeightDifferenceCm = 300.f;
 	// Strafe cannons with explosive filler splash on every round that lands instead (the spurts stay visual): radius
@@ -55,6 +58,14 @@ namespace AircraftStrafeGunSettings
 	// The splash hurts vehicles through their rear armour: full damage up to the shrapnel pen, none from this multiple.
 	constexpr float CannonSplashMaxArmorPenMlt = 1.5f;
 	constexpr float CannonSplashArmorPenFallOff = 1.f;
+	// On top of the splash, soldiers inside it take this share of the round's damage at the centre, falling off
+	// linearly to none at the splash's edge (MK 108: 48 more at the centre). Vehicles are not affected.
+	// 0.5 at first, +20% on 2026-12-03 (user ask).
+	constexpr float CannonInfantryDamageShareOfRound = 0.6f;
+	// Suppression (UBehSquadSuppressed): every drawn impact, a round, one of its extra spurts or a round on a unit,
+	// suppresses the squads of all enemy soldiers within this radius, for machine guns and cannons alike. Wider than
+	// the near miss: the line of fire pins a squad down well before it hits anyone.
+	constexpr float SuppressionRadiusAtReferenceCalibreCm = 300.f;
 
 	// One probe per volley finds the ground under the aim point; it starts this far above and ends this far below.
 	constexpr float GroundProbeAboveCm = 3000.f;
@@ -168,7 +179,7 @@ private:
 		FBox LocalBounds;
 	};
 
-	// Enemy soldiers under a volley, shared by its rounds for the near-miss check.
+	// Enemy soldiers under a volley, shared by its rounds for the near-miss damage and the suppression.
 	using FNearMissSoldiers = TArray<TWeakObjectPtr<ASquadUnit>>;
 
 	// A resolved round whose tracer is still in the air; impact (and damage, for a unit hit) waits for its arrival.
@@ -176,7 +187,7 @@ private:
 	{
 		// Only for a round that hit a unit: the hit that the regular trace damage path resolves.
 		TArray<FHitResult> UnitHits;
-		// Null for cannons with explosive filler and for volleys with no enemy soldier near them.
+		// Null for volleys with no enemy soldier near them.
 		TSharedPtr<const FNearMissSoldiers> NearMissSoldiers;
 		FVector LaunchLocation = FVector::ZeroVector;
 		FVector ImpactLocation = FVector::ZeroVector;
@@ -250,8 +261,21 @@ private:
 	bool GetUsesCannonSplash() const { return WeaponData.TNTExplosiveGrams > 0.f; }
 	float GetRadiusForWeaponCalibre(float RadiusAtReferenceCalibreCm) const;
 	TSharedPtr<const FNearMissSoldiers> CollectNearMissSoldiers(const TArray<FStrafeUnitCandidate>& Candidates) const;
-	// A ground round and, when they are drawn, its extra spurts each hit the nearest soldier in reach.
+	// A ground round and, when they are drawn, its extra spurts each hit the nearest soldier in reach (machine guns).
 	void ApplyNearMissDamage(const FStrafeRoundInFlight& Round);
+
+	// The squads of the enemy soldiers this round's drawn impacts land near are suppressed: they lie down.
+	void ApplySuppression(const FStrafeRoundInFlight& Round) const;
+	static bool GetIsAnyImpactInReach(const FStrafeRoundInFlight& Round, const FVector& SoldierLocation, float RadiusCm);
+
+	/**
+	 * @brief Whether a strafe impact can reach a soldier at all: not dead, not seated in cargo (the building or
+	 * vehicle takes the hits) and not far above or below the impact.
+	 * @param Soldier The soldier.
+	 * @param ImpactLocation Where the round or spurt lands.
+	 * @return False when the soldier is out of every strafe's reach for this impact.
+	 */
+	static bool GetCanImpactReachSoldier(ASquadUnit* Soldier, const FVector& ImpactLocation);
 
 	/**
 	 * @brief One drawn impact hurts at most one soldier, through the regular damage and kill path so kill credit and
@@ -275,6 +299,8 @@ private:
 
 	// Explosive filler: area damage around the round's impact, leaving out the unit it hit directly.
 	void ApplyCannonSplash(const FStrafeRoundInFlight& Round) const;
+	/** @brief Extra damage on soldiers inside a cannon round's splash, see CannonInfantryDamageShareOfRound. */
+	void ApplyCannonInfantryDamage(const FStrafeRoundInFlight& Round);
 	void PlayRoundImpactSound(const FStrafeRoundInFlight& Round);
 	void PlayThrottledImpactSound(const FVector& Location);
 	UAircraftGunAudioPlayer* GetOrCreateGunAudio();

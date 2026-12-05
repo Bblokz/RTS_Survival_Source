@@ -49,6 +49,9 @@ public:
 	static void RecordNearMissHit(const bool bKilled);
 	// A strafe cannon round with explosive filler splashed.
 	static void RecordCannonSplash();
+	// An impact landed close enough to an enemy soldier to suppress (or keep suppressing) his squad.
+	static void RecordSquadSuppressed();
+	static int32 GetSquadSuppressionCount();
 	static int32 GetNearMissHitCount();
 	static int32 GetNearMissKillCount();
 	static int32 GetCannonSplashCount();

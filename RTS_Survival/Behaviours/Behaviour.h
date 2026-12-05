@@ -50,6 +50,8 @@ public:
 	int32 GetMaxStackCount() const;
 	bool UsesTick() const;
 	bool IsTimedBehaviour() const;
+	/** @return The tick interval this behaviour needs from its component while active; 0 keeps the default (2 s). */
+	float GetComponentTickIntervalSeconds() const;
 	const FRepeatedBehaviourTextSettings& GetAnimatedTextSettings() const;
 	const FRepeatedBehaviourIconSettings& GetAnimatedIconSettings() const;
 
@@ -82,6 +84,11 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Behaviour")
 	bool bM_UsesTick = false;
+
+	// The component ticks every 2 s, so a timed behaviour ends up to 2 s late. A short one (a 3 s stun) sets a
+	// shorter interval here; the component ticks that fast while this behaviour is active. 0 keeps the default.
+	UPROPERTY(EditDefaultsOnly, Category = "Behaviour", meta = (ClampMin = "0.0"))
+	float M_ComponentTickIntervalSeconds = 0.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Behaviour|UI")
 	EBehaviourIcon BehaviourIcon = EBehaviourIcon::None;

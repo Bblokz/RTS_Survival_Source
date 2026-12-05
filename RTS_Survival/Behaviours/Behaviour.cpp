@@ -91,6 +91,11 @@ bool UBehaviour::UsesTick() const
 	return bM_UsesTick;
 }
 
+float UBehaviour::GetComponentTickIntervalSeconds() const
+{
+	return M_ComponentTickIntervalSeconds;
+}
+
 bool UBehaviour::IsTimedBehaviour() const
 {
 	return BehaviourLifeTime == EBehaviourLifeTime::Timed;

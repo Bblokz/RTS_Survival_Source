@@ -346,6 +346,22 @@ public:
 	/** @brief Releases one suppression; an entry reappears only when no other source hides it. Idempotent. */
 	void EndAbilitySuppression(FAbilitySuppressionHandle& InOutHandle);
 
+	/**
+	 * @brief Pauses the queue for a source such as a suppressed squad: the running command stops but stays in the
+	 * queue, and orders given meanwhile queue up as usual, but none starts until every hold has ended. Then the
+	 * waiting command runs, so neither a player's order nor an AI formation's move is lost or refused.
+	 * @param Source Owner of this hold; holding again with the same source does nothing.
+	 */
+	void BeginCommandExecutionHold(UObject* Source);
+
+	/** @brief Ends one source's hold; when none is left the command that waited starts. Idempotent. */
+	void EndCommandExecutionHold(UObject* Source);
+
+	bool GetIsCommandExecutionHeld() const;
+
+	/** @return True while the active queue entry is not running because a hold stopped it or kept it from starting. */
+	bool GetIsActiveCommandWaitingForHoldRelease() const { return bM_IsActiveCommandWaitingForHoldRelease; }
+
 	/** @brief Reserves the final card slot for CrewRepair; fails if the loadout already uses it. */
 	bool ReserveCrewRepairAbilitySlot();
 
@@ -466,6 +482,18 @@ private:
 
 	// Only set through a scoped guard in ICommands::AttackMoveToLocation: the next move is queued as an attack move.
 	bool bM_QueueNextMoveAsAttackMove = false;
+
+	// ---- Command execution hold ----
+	// Sources pausing the queue (BeginCommandExecutionHold); a destroyed source no longer holds it.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<UObject>> M_CommandExecutionHoldSources;
+
+	// The entry at CurrentIndex is not running: a hold terminated it or kept it from starting. It must not be
+	// terminated again, and it starts when the last hold ends.
+	bool bM_IsActiveCommandWaitingForHoldRelease = false;
+
+	void StopActiveCommandForHold();
+	void PruneDestroyedCommandExecutionHoldSources();
 
 	// ---- Attack move ----
 	// Runs for as long as an attack move or the attack it inserted is active and stops itself after that.
@@ -716,6 +744,14 @@ public:
 	// to enabled or disabled.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Commands")
 	virtual void NoQueue_SetResourceConversionEnabled(const bool bEnabled);
+
+	/**
+	 * @brief Command-card path: a unit with several converters (a deployed nomadic vehicle and its expansions) only
+	 * toggles the converters of the clicked button's conversion type.
+	 * @param bEnabled Whether to start or stop conversion.
+	 * @param ConversionType The clicked entry's CustomType (EResourceConversionAbilityType).
+	 */
+	void NoQueue_SetResourceConversionTypeEnabled(const bool bEnabled, const int32 ConversionType);
 	/**
 	 * @brief Moves the unit to the provided location, adds the move command to the command queue.
 	 * or executes it immediately depending on the provided reset.
@@ -1374,6 +1410,8 @@ protected:
 	virtual void TerminateResearchTechnologyCommand(ETechnology Technology);
 
 	virtual void NoQueue_ExecuteSetResourceConversionEnabled(const bool bEnabled);
+	// Defaults to the untyped toggle: units with a single converter have nothing to filter.
+	virtual void NoQueue_ExecuteSetResourceConversionTypeEnabled(const bool bEnabled, const int32 ConversionType);
 	/**
 	 * @brief Allows for custom unit-specific logic when the unit is reset for a new command.
 	 * Logic common to all units like stopping behaviour trees and movement is handled by the CommandData struct.

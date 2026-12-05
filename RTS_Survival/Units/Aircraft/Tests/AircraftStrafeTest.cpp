@@ -42,6 +42,11 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/BehSquadSuppressed.h"
+#include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSAircraftStrafeTest, Log, All);
 
@@ -119,6 +124,90 @@ namespace AircraftStrafeTestPrivate
 			&& Targets.Equals(TEXT("Infantry"), ESearchCase::IgnoreCase);
 	}
 
+	// Suppression probe: a squad of the strafing player this far from the strafe target, out of the run and out of
+	// rifle range of the enemy target squads. It walks, is suppressed through its behaviour component, gets a new
+	// order while down, and must carry that order out once the suppression is over.
+	const FVector SuppressionProbeOffset = FVector(0.f, -6000.f, 0.f);
+	const FVector SuppressionProbeFirstMove = FVector(0.f, -3000.f, 0.f);
+	const FVector SuppressionProbeSecondMove = FVector(2500.f, -1000.f, 0.f);
+	constexpr float SuppressionProbeSpawnSettleSeconds = 2.f;
+	constexpr float SuppressionProbeWalkSeconds = 1.5f;
+	// After the suppression starts: when the soldiers count as down (they decelerate and lie down first), when they
+	// are checked, and when the 3 s suppression must be over.
+	constexpr float SuppressionProbeSettleSeconds = 0.8f;
+	constexpr float SuppressionProbeCheckSeconds = 2.2f;
+	constexpr float SuppressionProbeReleaseCheckSeconds = 3.5f;
+	// After the release check: how long the squad has to carry out the order it got while down.
+	constexpr float SuppressionProbeResumeSeconds = 3.f;
+	constexpr float SuppressionProbeMinWalkCm = 60.f;
+	constexpr float SuppressionProbeMaxDriftWhileDownCm = 40.f;
+	constexpr float SuppressionProbeMinResumedWalkCm = 150.f;
+	// Strafed squads: a soldier lying down may drift this far (a hit nudging the capsule), no more.
+	constexpr float StrafeSuppressedMaxDriftCm = 60.f;
+	constexpr float MinProneShareOfLyingSamples = 0.95f;
+
+	TArray<ASquadUnit*> GetLivingSoldiers(ASquadController& Squad)
+	{
+		TArray<ASquadUnit*> Soldiers = Squad.GetSquadUnitsChecked();
+		Soldiers.RemoveAll([](ASquadUnit* Soldier)
+		{
+			return not RTSFunctionLibrary::RTSIsValid(Soldier);
+		});
+		return Soldiers;
+	}
+
+	TArray<FVector> GetSoldierLocations(const TArray<ASquadUnit*>& Soldiers)
+	{
+		TArray<FVector> Locations;
+		for (const ASquadUnit* Soldier : Soldiers)
+		{
+			Locations.Add(Soldier->GetActorLocation());
+		}
+		return Locations;
+	}
+
+	// Mean and largest ground distance the soldiers covered since the locations were taken (same order).
+	void MeasureSoldierTravel(const TArray<ASquadUnit*>& Soldiers, const TArray<FVector>& Since, float& OutMeanCm,
+	                          float& OutMaxCm)
+	{
+		OutMeanCm = 0.f;
+		OutMaxCm = 0.f;
+		const int32 Count = FMath::Min(Soldiers.Num(), Since.Num());
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const float Travel = FVector::Dist2D(Soldiers[Index]->GetActorLocation(), Since[Index]);
+			OutMeanCm += Travel;
+			OutMaxCm = FMath::Max(OutMaxCm, Travel);
+		}
+		OutMeanCm = Count > 0 ? OutMeanCm / Count : 0.f;
+	}
+
+	bool GetIsSoldierLyingProne(const ASquadUnit& Soldier)
+	{
+		const USquadUnitAnimInstance* Anim = Soldier.GetAnimBP_SquadUnit();
+		return IsValid(Anim) && Anim->GetIdleAnimationPose() == ESquadIdleAnimationPose::ProneCover
+			&& Anim->GetAimPosition() == ESquadAimPosition::Prone;
+	}
+
+	bool GetIsSoldierFireRestricted(const ASquadUnit& Soldier)
+	{
+		const UWeaponState* WeaponState = Soldier.GetWeaponState();
+		return IsValid(WeaponState) && WeaponState->GetIsFireRestricted();
+	}
+
+	FString DescribeSoldierPoses(const TArray<ASquadUnit*>& Soldiers)
+	{
+		FString Description;
+		for (const ASquadUnit* Soldier : Soldiers)
+		{
+			const USquadUnitAnimInstance* Anim = Soldier->GetAnimBP_SquadUnit();
+			Description += FString::Printf(TEXT("[%s suppressed=%d fire_blocked=%d %s] "), *Soldier->GetName(),
+			                               Soldier->GetIsSuppressed() ? 1 : 0, GetIsSoldierFireRestricted(*Soldier) ? 1 : 0,
+			                               IsValid(Anim) ? *Anim->GetPoseDebugString() : TEXT("no_anim"));
+		}
+		return Description;
+	}
+
 	// Strafe gun acceptance (the legacy guns are only measured, for the comparison).
 	constexpr int32 MinMeasuredShots = 100;
 	// The Ho 229's MK 108 strafe cannons fire 3-6 round bursts with a 0.45 s cooldown: two aircraft land about 50.
@@ -188,6 +277,10 @@ void UAircraftTestSubsystem::StartAircraftStrafe()
 		Finish();
 		return;
 	}
+	if (GetIsInfantryTargetRequested())
+	{
+		SpawnSuppressionProbeSquad();
+	}
 	FAircraftStrafeShotRecorder::Enable(UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested()
 		                                    ? TEXT("strafe_legacy_guns")
 		                                    : TEXT("strafe_gun"));
@@ -203,6 +296,8 @@ void UAircraftTestSubsystem::TickAircraftStrafe()
 	using namespace AircraftStrafeTestPrivate;
 	const bool bAnyFired = TrackStrafeAircraft();
 	RecordStrafeTargetSoldiers();
+	TickSuppressionProbe();
+	SampleStrafeSuppression();
 	const float Now = GetNow();
 	const float Waited = Now - M_PhaseStartSeconds;
 	// The showcase gives way (camera and all) as soon as the real strafe fires.
@@ -402,6 +497,305 @@ void UAircraftTestSubsystem::SpawnStrafeTargetSquad(const FTransform& Transform)
 	M_StrafeTargetSquads.Add(Squad);
 }
 
+void UAircraftTestSubsystem::SpawnSuppressionProbeSquad()
+{
+	using namespace AircraftStrafeTestPrivate;
+	FVector Ground;
+	if (not GetGroundAt(FVector2D(M_Anchor + SuppressionProbeOffset), Ground))
+	{
+		Check(false, TEXT("suppression_probe_ground"), (M_Anchor + SuppressionProbeOffset).ToCompactString());
+		return;
+	}
+	UClass* SquadClass = LoadClass<AActor>(nullptr, StrafeInfantryTargetClassPath);
+	AActor* Squad = IsValid(SquadClass)
+		                ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*GetWorld(), SquadClass, FTransform(Ground), StrafingPlayer)
+		                : nullptr;
+	Check(IsValid(Squad), TEXT("suppression_probe_squad_spawned"), StrafeInfantryTargetClassPath);
+	M_SuppressionProbe.Squad = Squad;
+	M_SuppressionProbe.StartLocation = Ground;
+	M_SuppressionProbe.FirstDestination = Ground + SuppressionProbeFirstMove;
+	M_SuppressionProbe.SecondDestination = Ground + SuppressionProbeSecondMove;
+	SuppressionProbe_EnterStep(ESquadSuppressionProbeStep::WaitingForSoldiers);
+}
+
+void UAircraftTestSubsystem::SuppressionProbe_EnterStep(const ESquadSuppressionProbeStep NewStep)
+{
+	M_SuppressionProbe.Step = NewStep;
+	M_SuppressionProbe.StepStartSeconds = GetNow();
+	UE_LOG(LogRTSAircraftStrafeTest, Display, TEXT("RTS_AIRCRAFT_TEST SUPPRESSION_PROBE step=%d at=%.1f"),
+	       static_cast<int32>(NewStep), M_SuppressionProbe.StepStartSeconds);
+}
+
+void UAircraftTestSubsystem::TickSuppressionProbe()
+{
+	using namespace AircraftStrafeTestPrivate;
+	FSquadSuppressionProbe& Probe = M_SuppressionProbe;
+	if (Probe.Step == ESquadSuppressionProbeStep::NotStarted || Probe.Step == ESquadSuppressionProbeStep::Done)
+	{
+		return;
+	}
+	ASquadController* Squad = Cast<ASquadController>(Probe.Squad.Get());
+	if (not IsValid(Squad))
+	{
+		Check(false, TEXT("suppression_probe_squad_alive"));
+		SuppressionProbe_EnterStep(ESquadSuppressionProbeStep::Done);
+		return;
+	}
+	const float StepSeconds = GetNow() - Probe.StepStartSeconds;
+	switch (Probe.Step)
+	{
+	case ESquadSuppressionProbeStep::WaitingForSoldiers:
+		if (StepSeconds >= SuppressionProbeSpawnSettleSeconds && Squad->GetIsSquadFullyLoadedAndInitialized())
+		{
+			SuppressionProbe_StartWalking(*Squad);
+		}
+		break;
+	case ESquadSuppressionProbeStep::Walking:
+		if (StepSeconds >= SuppressionProbeWalkSeconds)
+		{
+			SuppressionProbe_Suppress(*Squad);
+		}
+		break;
+	case ESquadSuppressionProbeStep::Suppressed:
+		SuppressionProbe_TickSuppressed(*Squad, StepSeconds);
+		break;
+	case ESquadSuppressionProbeStep::WaitingForRelease:
+		if (StepSeconds >= SuppressionProbeReleaseCheckSeconds - SuppressionProbeCheckSeconds)
+		{
+			SuppressionProbe_CheckReleased(*Squad);
+		}
+		break;
+	case ESquadSuppressionProbeStep::ResumedOrder:
+		if (StepSeconds >= SuppressionProbeResumeSeconds)
+		{
+			SuppressionProbe_CheckResumedOrder(*Squad);
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void UAircraftTestSubsystem::SuppressionProbe_StartWalking(ASquadController& Squad)
+{
+	using namespace AircraftStrafeTestPrivate;
+	const TArray<ASquadUnit*> Soldiers = GetLivingSoldiers(Squad);
+	for (ASquadUnit* Soldier : Soldiers)
+	{
+		FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(Soldier, StrafingPlayer);
+	}
+	const ECommandQueueError MoveError = Squad.MoveToLocation(M_SuppressionProbe.FirstDestination, true,
+	                                                          FRotator::ZeroRotator);
+	Check(Soldiers.Num() > 0 && MoveError == ECommandQueueError::NoError, TEXT("suppression_probe_first_order"),
+	      FString::Printf(TEXT("soldiers=%d error=%d"), Soldiers.Num(), static_cast<int32>(MoveError)));
+	M_SuppressionProbe.SoldierLocations = GetSoldierLocations(Soldiers);
+	SuppressionProbe_EnterStep(ESquadSuppressionProbeStep::Walking);
+}
+
+void UAircraftTestSubsystem::SuppressionProbe_Suppress(ASquadController& Squad)
+{
+	using namespace AircraftStrafeTestPrivate;
+	const TArray<ASquadUnit*> Soldiers = GetLivingSoldiers(Squad);
+	float MeanWalkCm = 0.f;
+	float MaxWalkCm = 0.f;
+	MeasureSoldierTravel(Soldiers, M_SuppressionProbe.SoldierLocations, MeanWalkCm, MaxWalkCm);
+	Check(MeanWalkCm >= SuppressionProbeMinWalkCm, TEXT("suppression_probe_walks_before"),
+	      FString::Printf(TEXT("mean_walk_cm=%.0f"), MeanWalkCm));
+	// The plain way any ability, aura or Blueprint applies a behaviour: no aircraft, no helper.
+	UBehaviourComp* BehaviourComp = Squad.GetBehaviourComponentOfSquad();
+	if (IsValid(BehaviourComp))
+	{
+		BehaviourComp->AddBehaviour(UBehSquadSuppressed::StaticClass());
+	}
+	Check(UBehSquadSuppressed::GetIsSquadSuppressed(Squad), TEXT("suppression_probe_behaviour_added"));
+	M_SuppressionProbe.bHasSettledBaseline = false;
+	SuppressionProbe_EnterStep(ESquadSuppressionProbeStep::Suppressed);
+}
+
+void UAircraftTestSubsystem::SuppressionProbe_TickSuppressed(ASquadController& Squad, const float StepSeconds)
+{
+	using namespace AircraftStrafeTestPrivate;
+	FSquadSuppressionProbe& Probe = M_SuppressionProbe;
+	if (not Probe.bHasSettledBaseline && StepSeconds >= SuppressionProbeSettleSeconds)
+	{
+		Probe.bHasSettledBaseline = true;
+		Probe.SoldierLocations = GetSoldierLocations(GetLivingSoldiers(Squad));
+		// An order given while down is taken, and waits.
+		const ECommandQueueError MoveError = Squad.MoveToLocation(Probe.SecondDestination, true, FRotator::ZeroRotator);
+		Check(MoveError == ECommandQueueError::NoError, TEXT("suppression_probe_order_while_down_accepted"),
+		      FString::Printf(TEXT("error=%d"), static_cast<int32>(MoveError)));
+	}
+	if (StepSeconds < SuppressionProbeCheckSeconds)
+	{
+		return;
+	}
+	SuppressionProbe_CheckWhileSuppressed(Squad);
+	SuppressionProbe_EnterStep(ESquadSuppressionProbeStep::WaitingForRelease);
+}
+
+void UAircraftTestSubsystem::SuppressionProbe_CheckWhileSuppressed(ASquadController& Squad)
+{
+	using namespace AircraftStrafeTestPrivate;
+	const TArray<ASquadUnit*> Soldiers = GetLivingSoldiers(Squad);
+	int32 SuppressedSoldiers = 0;
+	int32 ProneSoldiers = 0;
+	int32 FireBlockedSoldiers = 0;
+	for (const ASquadUnit* Soldier : Soldiers)
+	{
+		SuppressedSoldiers += Soldier->GetIsSuppressed() ? 1 : 0;
+		ProneSoldiers += GetIsSoldierLyingProne(*Soldier) ? 1 : 0;
+		FireBlockedSoldiers += GetIsSoldierFireRestricted(*Soldier) ? 1 : 0;
+	}
+	float MeanDriftCm = 0.f;
+	float MaxDriftCm = 0.f;
+	MeasureSoldierTravel(Soldiers, M_SuppressionProbe.SoldierLocations, MeanDriftCm, MaxDriftCm);
+	const UCommandData* CommandData = Squad.GetIsValidCommandData();
+	const bool bOrderWaits = IsValid(CommandData) && CommandData->GetIsActiveCommandWaitingForHoldRelease()
+		&& CommandData->GetCurrentActiveCommand() == EAbilityID::IdMove;
+	const FString Poses = DescribeSoldierPoses(Soldiers);
+	UE_LOG(LogRTSAircraftStrafeTest, Display, TEXT("RTS_AIRCRAFT_TEST SUPPRESSION_PROBE down %s"), *Poses);
+	Check(UBehSquadSuppressed::GetIsSquadSuppressed(Squad) && SuppressedSoldiers == Soldiers.Num()
+	      && Soldiers.Num() > 0, TEXT("suppression_probe_soldiers_suppressed"),
+	      FString::Printf(TEXT("suppressed=%d of %d"), SuppressedSoldiers, Soldiers.Num()));
+	Check(ProneSoldiers == Soldiers.Num(), TEXT("suppression_probe_soldiers_lie_prone"),
+	      FString::Printf(TEXT("prone=%d of %d"), ProneSoldiers, Soldiers.Num()));
+	Check(FireBlockedSoldiers == Soldiers.Num(), TEXT("suppression_probe_weapons_blocked"),
+	      FString::Printf(TEXT("blocked=%d of %d"), FireBlockedSoldiers, Soldiers.Num()));
+	Check(MaxDriftCm <= SuppressionProbeMaxDriftWhileDownCm, TEXT("suppression_probe_soldiers_stay_put"),
+	      FString::Printf(TEXT("max_drift_cm=%.0f mean_drift_cm=%.0f"), MaxDriftCm, MeanDriftCm));
+	Check(bOrderWaits, TEXT("suppression_probe_order_waits"),
+	      IsValid(CommandData) ? Global_GetAbilityIDAsString(CommandData->GetCurrentActiveCommand()) : TEXT("none"));
+}
+
+void UAircraftTestSubsystem::SuppressionProbe_CheckReleased(ASquadController& Squad)
+{
+	using namespace AircraftStrafeTestPrivate;
+	const TArray<ASquadUnit*> Soldiers = GetLivingSoldiers(Squad);
+	int32 StillSuppressed = 0;
+	int32 FireBlocked = 0;
+	for (const ASquadUnit* Soldier : Soldiers)
+	{
+		StillSuppressed += Soldier->GetIsSuppressed() ? 1 : 0;
+		FireBlocked += GetIsSoldierFireRestricted(*Soldier) ? 1 : 0;
+	}
+	const UCommandData* CommandData = Squad.GetIsValidCommandData();
+	const bool bOrderRuns = IsValid(CommandData) && not CommandData->GetIsActiveCommandWaitingForHoldRelease()
+		&& CommandData->GetCurrentActiveCommand() == EAbilityID::IdMove;
+	UE_LOG(LogRTSAircraftStrafeTest, Display, TEXT("RTS_AIRCRAFT_TEST SUPPRESSION_PROBE released %s"),
+	       *DescribeSoldierPoses(Soldiers));
+	Check(not UBehSquadSuppressed::GetIsSquadSuppressed(Squad) && StillSuppressed == 0,
+	      TEXT("suppression_probe_ends_after_3s"), FString::Printf(TEXT("still_suppressed=%d"), StillSuppressed));
+	Check(FireBlocked == 0, TEXT("suppression_probe_weapons_free_again"),
+	      FString::Printf(TEXT("blocked=%d of %d"), FireBlocked, Soldiers.Num()));
+	Check(bOrderRuns, TEXT("suppression_probe_waiting_order_starts"),
+	      IsValid(CommandData) ? Global_GetAbilityIDAsString(CommandData->GetCurrentActiveCommand()) : TEXT("none"));
+	M_SuppressionProbe.SoldierLocations = GetSoldierLocations(Soldiers);
+	SuppressionProbe_EnterStep(ESquadSuppressionProbeStep::ResumedOrder);
+}
+
+void UAircraftTestSubsystem::SuppressionProbe_CheckResumedOrder(ASquadController& Squad)
+{
+	using namespace AircraftStrafeTestPrivate;
+	const TArray<ASquadUnit*> Soldiers = GetLivingSoldiers(Squad);
+	float MeanWalkCm = 0.f;
+	float MaxWalkCm = 0.f;
+	MeasureSoldierTravel(Soldiers, M_SuppressionProbe.SoldierLocations, MeanWalkCm, MaxWalkCm);
+	int32 StillProne = 0;
+	float ClosingCm = 0.f;
+	const int32 Count = FMath::Min(Soldiers.Num(), M_SuppressionProbe.SoldierLocations.Num());
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		StillProne += GetIsSoldierLyingProne(*Soldiers[Index]) ? 1 : 0;
+		ClosingCm += FVector::Dist2D(M_SuppressionProbe.SoldierLocations[Index], M_SuppressionProbe.SecondDestination)
+			- FVector::Dist2D(Soldiers[Index]->GetActorLocation(), M_SuppressionProbe.SecondDestination);
+	}
+	ClosingCm = Count > 0 ? ClosingCm / Count : 0.f;
+	UE_LOG(LogRTSAircraftStrafeTest, Display, TEXT("RTS_AIRCRAFT_TEST SUPPRESSION_PROBE resumed %s"),
+	       *DescribeSoldierPoses(Soldiers));
+	Check(MeanWalkCm >= SuppressionProbeMinResumedWalkCm && ClosingCm >= SuppressionProbeMinResumedWalkCm,
+	      TEXT("suppression_probe_carries_out_order_given_while_down"),
+	      FString::Printf(TEXT("mean_walk_cm=%.0f closing_on_second_destination_cm=%.0f"), MeanWalkCm, ClosingCm));
+	Check(StillProne == 0, TEXT("suppression_probe_soldiers_stood_up"),
+	      FString::Printf(TEXT("still_prone=%d"), StillProne));
+	SuppressionProbe_EnterStep(ESquadSuppressionProbeStep::Done);
+}
+
+void UAircraftTestSubsystem::SampleStrafeSuppression()
+{
+	for (const TWeakObjectPtr<AActor>& WeakSquad : M_StrafeTargetSquads)
+	{
+		ASquadController* Squad = Cast<ASquadController>(WeakSquad.Get());
+		if (not IsValid(Squad))
+		{
+			continue;
+		}
+		if (UBehSquadSuppressed::GetIsSquadSuppressed(*Squad))
+		{
+			M_StrafeSuppression.SquadsSeenSuppressed.AddUnique(Squad);
+		}
+		const TArray<ASquadUnit*> Soldiers = AircraftStrafeTestPrivate::GetLivingSoldiers(*Squad);
+		for (ASquadUnit* Soldier : Soldiers)
+		{
+			SampleSuppressedSoldier(*Soldier);
+		}
+	}
+}
+
+void UAircraftTestSubsystem::SampleSuppressedSoldier(ASquadUnit& Soldier)
+{
+	FStrafeSuppressionSamples& Samples = M_StrafeSuppression;
+	const TWeakObjectPtr<ASquadUnit> SoldierKey(&Soldier);
+	if (not Soldier.GetIsSuppressed())
+	{
+		Samples.LyingLocations.Remove(SoldierKey);
+		return;
+	}
+	++Samples.SuppressedSoldierSamples;
+	Samples.UnblockedFireSamples += AircraftStrafeTestPrivate::GetIsSoldierFireRestricted(Soldier) ? 0 : 1;
+	const USquadUnitAnimInstance* Anim = Soldier.GetAnimBP_SquadUnit();
+	if (not IsValid(Anim) || Anim->GetCoverAnimAction() != ESquadCoverAnimAction::Protected)
+	{
+		return;
+	}
+	++Samples.LyingSoldierSamples;
+	Samples.ProneSamples += AircraftStrafeTestPrivate::GetIsSoldierLyingProne(Soldier) ? 1 : 0;
+	const FVector* LyingLocation = Samples.LyingLocations.Find(SoldierKey);
+	if (LyingLocation == nullptr)
+	{
+		Samples.LyingLocations.Add(SoldierKey, Soldier.GetActorLocation());
+		return;
+	}
+	Samples.MaxDisplacementWhileLyingCm = FMath::Max(Samples.MaxDisplacementWhileLyingCm,
+	                                                 FVector::Dist2D(*LyingLocation, Soldier.GetActorLocation()));
+}
+
+void UAircraftTestSubsystem::CheckStrafeSuppression()
+{
+	using namespace AircraftStrafeTestPrivate;
+	const FStrafeSuppressionSamples& Samples = M_StrafeSuppression;
+	UE_LOG(LogRTSAircraftStrafeTest, Display,
+	       TEXT("RTS_AIRCRAFT_TEST STRAFE_SUPPRESSION impacts_suppressing=%d squads=%d suppressed_samples=%d "
+		       "unblocked_fire_samples=%d lying_samples=%d prone_samples=%d max_drift_lying_cm=%.0f"),
+	       FAircraftStrafeShotRecorder::GetSquadSuppressionCount(), Samples.SquadsSeenSuppressed.Num(),
+	       Samples.SuppressedSoldierSamples, Samples.UnblockedFireSamples, Samples.LyingSoldierSamples,
+	       Samples.ProneSamples, Samples.MaxDisplacementWhileLyingCm);
+	Check(FAircraftStrafeShotRecorder::GetSquadSuppressionCount() > 0 && Samples.SquadsSeenSuppressed.Num() > 0,
+	      TEXT("strafe_suppresses_infantry"),
+	      FString::Printf(TEXT("impacts_suppressing=%d squads=%d"), FAircraftStrafeShotRecorder::GetSquadSuppressionCount(),
+	                      Samples.SquadsSeenSuppressed.Num()));
+	Check(Samples.SuppressedSoldierSamples > 0 && Samples.UnblockedFireSamples == 0,
+	      TEXT("strafe_suppressed_soldiers_cannot_fire"),
+	      FString::Printf(TEXT("unblocked=%d of %d"), Samples.UnblockedFireSamples, Samples.SuppressedSoldierSamples));
+	Check(Samples.LyingSoldierSamples > 0
+	      && Samples.ProneSamples >= MinProneShareOfLyingSamples * Samples.LyingSoldierSamples,
+	      TEXT("strafe_suppressed_soldiers_lie_prone"),
+	      FString::Printf(TEXT("prone=%d of %d"), Samples.ProneSamples, Samples.LyingSoldierSamples));
+	Check(Samples.MaxDisplacementWhileLyingCm <= StrafeSuppressedMaxDriftCm, TEXT("strafe_suppressed_soldiers_stay_put"),
+	      FString::Printf(TEXT("max_drift_cm=%.0f"), Samples.MaxDisplacementWhileLyingCm));
+	Check(M_SuppressionProbe.Step == ESquadSuppressionProbeStep::Done, TEXT("suppression_probe_completed"),
+	      FString::Printf(TEXT("step=%d"), static_cast<int32>(M_SuppressionProbe.Step)));
+}
+
 void UAircraftTestSubsystem::RecordStrafeTargetSoldiers()
 {
 	using namespace AircraftStrafeTestPrivate;
@@ -551,6 +945,7 @@ void UAircraftTestSubsystem::FinishAircraftStrafeQA()
 		Check(TargetDamage > 0.f, TEXT("strafe_infantry_takes_damage"),
 		      FString::Printf(TEXT("damage=%.0f killed=%d near_miss_hits=%d"), TargetDamage, TargetsDestroyed,
 		                      FAircraftStrafeShotRecorder::GetNearMissHitCount()));
+		CheckStrafeSuppression();
 	}
 	// Unit_Spark only spawns when a round hits a unit, which a run need not have; the three ground emitters must.
 	Check(EmittersWithoutSpawns >= 0 && EmittersWithoutSpawns <= (UnitImpactsDrawn > 0 ? 0 : 1),
