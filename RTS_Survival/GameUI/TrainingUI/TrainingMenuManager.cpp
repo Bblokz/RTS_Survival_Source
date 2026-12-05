@@ -31,6 +31,31 @@
 #include "TrainingUIWidget/TrainingItemState/TrainingWidgetState.h"
 #include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
 
+namespace TrainingMenuQueueStatus
+{
+	/**
+	 * @return The resource the stalled item lacks; blueprint shortfalls map to a blueprint type so the item can say
+	 * "NO PLANS". Kept here: the shared resource-manager mapping drives other messages that have no blueprint case.
+	 */
+	ERTSResourceType GetShortResourceOfQueueShortfall(const EPlayerError Shortfall)
+	{
+		switch (Shortfall)
+		{
+		case EPlayerError::Error_NotEnoughWeaponBlueprints:
+			return ERTSResourceType::Blueprint_Weapon;
+		case EPlayerError::Error_NotEnoughVehicleBlueprints:
+			return ERTSResourceType::Blueprint_Vehicle;
+		case EPlayerError::Error_NotEnoughEnergyBlueprints:
+			return ERTSResourceType::Blueprint_Energy;
+		case EPlayerError::Error_NotEnoughBuildingBlueprints:
+		case EPlayerError::Error_NotEnoughConstructionBlueprints:
+			return ERTSResourceType::Blueprint_Construction;
+		default:
+			return UPlayerResourceManager::GetShortResourceOfPlayerError(Shortfall);
+		}
+	}
+}
+
 class UTrainerComponent;
 
 FTrainingWidgetState UTrainingMenuManager::M_EmptyTrainingOptionState = FTrainingWidgetState();
@@ -215,7 +240,7 @@ ETrainingItemQueueStatus UTrainingMenuManager::GetQueueStatusOfOption(const FTra
 	{
 		return ETrainingItemQueueStatus::QS_Normal;
 	}
-	OutShortResource = UPlayerResourceManager::GetShortResourceOfPlayerError(Shortfall);
+	OutShortResource = TrainingMenuQueueStatus::GetShortResourceOfQueueShortfall(Shortfall);
 	return ETrainingItemQueueStatus::QS_ShortOfResources;
 }
 

@@ -14,29 +14,30 @@
 #include "Components/OverlaySlot.h"
 #include "Components/ScaleBox.h"
 #include "Components/SizeBoxSlot.h"
-#include "Engine/Font.h"
+#include "Styling/CoreStyle.h"
 
 namespace TrainingItemQueueStatusLook
 {
-	// Plain bold sans-serif: the HUD's display face smears into its speed streaks at this size.
-	const TCHAR* const LabelFontPath = TEXT("/Engine/EngineFonts/Roboto.Roboto");
-	const FName LabelTypeface(TEXT("Bold"));
+	// Plain Roboto, condensed: the HUD's display face smears into its speed streaks at this size, and the condensed
+	// cut fits "NO RADIXITE" across the tile at full size, so the label is not shrunk at 720p.
+	const FName LabelTypeface(TEXT("BoldCondensed"));
 	constexpr int32 LabelFontSize = 10;
-	const FVector2D LabelShadowOffset(1.f, 1.f);
-	const FLinearColor LabelShadowColor(0.f, 0.f, 0.f, 0.9f);
 	// Keeps the plate inside the item's frame rim: clear of the bevel at the top and the queue count at the bottom.
 	const FMargin HoldPlateMargin(4.f, 0.f, 4.f, 0.f);
 	const FMargin ShortPlateMargin(4.f, 9.f, 4.f, 0.f);
-	const FMargin PlatePadding(3.f, 1.f, 3.f, 1.f);
+	const FMargin PlatePadding(1.f, 1.f, 1.f, 1.f);
+	// Keeps the veil inside the frame art, so the gutter around a held item is not darkened into a fake outline.
+	const FMargin VeilInset(3.f);
 
-	const FLinearColor HoldVeilColor(0.f, 0.f, 0.f, 0.5f);
+	// Light enough that the queue count and type icon under the veil stay readable.
+	const FLinearColor HoldVeilColor(0.f, 0.f, 0.f, 0.35f);
 	const FLinearColor HoldPlateColor(0.02f, 0.02f, 0.02f, 0.85f);
-	const FLinearColor HoldLabelColor(1.f, 0.76f, 0.26f, 1.f);
+	const FColor HoldLabelAmberSRGB(255, 184, 28);
 
 	// No red tint over the icon: the menu already tints items locked by a requirement red.
 	const FLinearColor ShortVeilColor(0.f, 0.f, 0.f, 0.f);
 	const FLinearColor ShortPlateColor(0.03f, 0.01f, 0.01f, 0.88f);
-	const FLinearColor ShortLabelColor(1.f, 0.42f, 0.22f, 1.f);
+	const FColor ShortLabelOrangeSRGB(255, 112, 40);
 }
 
 UW_TrainingItem::UW_TrainingItem(const FObjectInitializer& ObjectInitializer)
@@ -51,6 +52,21 @@ UW_TrainingItem::UW_TrainingItem(const FObjectInitializer& ObjectInitializer)
 	, bM_HasActiveClockState(false)
 	, bM_IsClockPaused(false)
 {
+}
+
+void UW_TrainingItem::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	if (IsDesignTime())
+	{
+		return;
+	}
+	// Wrapped once before Slate builds the item: wrapping it later would rebuild the button and the cooldown clock.
+	if (EnsureQueueStatusWidgets())
+	{
+		M_QueueStatusWidgets.Veil->SetVisibility(ESlateVisibility::Collapsed);
+		M_QueueStatusWidgets.Plate->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UW_TrainingItem::InitW_TrainingItem(
@@ -132,6 +148,7 @@ bool UW_TrainingItem::EnsureQueueStatusWidgets()
 	{
 		VeilSlot->SetHorizontalAlignment(HAlign_Fill);
 		VeilSlot->SetVerticalAlignment(VAlign_Fill);
+		VeilSlot->SetPadding(VeilInset);
 	}
 
 	UBorder* const Plate = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
@@ -139,6 +156,8 @@ bool UW_TrainingItem::EnsureQueueStatusWidgets()
 	Plate->SetPadding(PlatePadding);
 	Plate->SetHorizontalAlignment(HAlign_Center);
 	Plate->SetVerticalAlignment(VAlign_Center);
+	// Safety net next to the scale box: no glyph may ever draw outside the plate, and so outside the tile.
+	Plate->SetClipping(EWidgetClipping::ClipToBounds);
 	if (UOverlaySlot* const PlateSlot = StatusOverlay->AddChildToOverlay(Plate))
 	{
 		PlateSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -151,13 +170,8 @@ bool UW_TrainingItem::EnsureQueueStatusWidgets()
 	Plate->SetContent(LabelScaleBox);
 
 	UTextBlock* const Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	const UFont* const LabelFontObject = LoadObject<UFont>(nullptr, LabelFontPath);
-	const FSlateFontInfo LabelFont = IsValid(LabelFontObject)
-		                                 ? FSlateFontInfo(LabelFontObject, LabelFontSize, LabelTypeface)
-		                                 : FCoreStyle::GetDefaultFontStyle(LabelTypeface, LabelFontSize);
-	Label->SetFont(LabelFont);
-	Label->SetShadowOffset(LabelShadowOffset);
-	Label->SetShadowColorAndOpacity(LabelShadowColor);
+	// No drop shadow: at 720p it lands between pixels and blurs the glyphs; the plate gives the contrast.
+	Label->SetFont(FCoreStyle::GetDefaultFontStyle(LabelTypeface, LabelFontSize));
 	Label->SetJustification(ETextJustify::Center);
 	Label->SetAutoWrapText(false);
 	LabelScaleBox->SetContent(Label);
@@ -204,7 +218,7 @@ void UW_TrainingItem::ApplyOnHoldLook()
 	using namespace TrainingItemQueueStatusLook;
 	M_QueueStatusWidgets.Veil->SetColorAndOpacity(HoldVeilColor);
 	M_QueueStatusWidgets.Plate->SetBrushColor(HoldPlateColor);
-	M_QueueStatusWidgets.Label->SetColorAndOpacity(FSlateColor(HoldLabelColor));
+	M_QueueStatusWidgets.Label->SetColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(HoldLabelAmberSRGB)));
 	M_QueueStatusWidgets.Label->SetText(NSLOCTEXT("TrainingItem", "OnHold", "ON HOLD"));
 	if (UOverlaySlot* const PlateSlot = Cast<UOverlaySlot>(M_QueueStatusWidgets.Plate->Slot))
 	{
@@ -219,7 +233,7 @@ void UW_TrainingItem::ApplyShortOfResourcesLook(const ERTSResourceType ShortReso
 	using namespace TrainingItemQueueStatusLook;
 	M_QueueStatusWidgets.Veil->SetColorAndOpacity(ShortVeilColor);
 	M_QueueStatusWidgets.Plate->SetBrushColor(ShortPlateColor);
-	M_QueueStatusWidgets.Label->SetColorAndOpacity(FSlateColor(ShortLabelColor));
+	M_QueueStatusWidgets.Label->SetColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(ShortLabelOrangeSRGB)));
 	M_QueueStatusWidgets.Label->SetText(GetShortResourceLabel(ShortResource));
 	if (UOverlaySlot* const PlateSlot = Cast<UOverlaySlot>(M_QueueStatusWidgets.Plate->Slot))
 	{
@@ -245,8 +259,14 @@ FText UW_TrainingItem::GetShortResourceLabel(const ERTSResourceType ShortResourc
 		return NSLOCTEXT("TrainingItem", "NoAmmo", "NO AMMO");
 	case ERTSResourceType::Resource_Intel:
 		return NSLOCTEXT("TrainingItem", "NoIntel", "NO INTEL");
+	case ERTSResourceType::Blueprint_Weapon:
+	case ERTSResourceType::Blueprint_Vehicle:
+	case ERTSResourceType::Blueprint_Energy:
+	case ERTSResourceType::Blueprint_Construction:
+		return NSLOCTEXT("TrainingItem", "NoBlueprints", "NO PLANS");
 	default:
-		return NSLOCTEXT("TrainingItem", "NoResources", "NO RESOURCES");
+		// Short words only: a longer label would be shrunk below a readable size on the small tile.
+		return NSLOCTEXT("TrainingItem", "NoFunds", "NO FUNDS");
 	}
 }
 

@@ -28,11 +28,11 @@ struct FTrainingItemQueueStatusWidgets
 {
 	GENERATED_BODY()
 
-	// Dims the icon while the option is on hold; tints it while it is short of resources.
+	// Dims the icon while the option is on hold; clear while it is short of resources.
 	UPROPERTY()
 	TObjectPtr<UImage> Veil = nullptr;
 
-	// Dark plate behind the label; centred for a hold, along the bottom for a shortage.
+	// Dark plate behind the label; centred for a hold, along the top for a shortage.
 	UPROPERTY()
 	TObjectPtr<UBorder> Plate = nullptr;
 
@@ -106,6 +106,8 @@ public:
 	FTrainingWidgetState GetTrainingItemState() const { return M_TrainingItemState; }
 
 protected:
+	virtual void NativeOnInitialized() override;
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "TrainingItem")
 	void OnClickedTrainingItem(const bool bIsLeftClick);
 
@@ -155,7 +157,7 @@ private:
 	UPROPERTY(Transient)
 	FTrainingItemQueueStatusWidgets M_QueueStatusWidgets;
 
-	/** @return Whether the marker widgets exist; builds them over the size box content the first time. */
+	/** @return Whether the marker widgets exist; builds them over the size box content the first time (at init). */
 	bool EnsureQueueStatusWidgets();
 	void ApplyQueueStatus();
 	void ApplyOnHoldLook();

@@ -22,16 +22,17 @@ On a training item:
 
 ## Stall display
 
-`FTrainingWidgetState::QueueStatus` drives a marker that `UW_TrainingItem` builds in C++ over its own size box content. The Blueprint layout needs no change.
-- `QS_OnHold`: the icon dims and a dark plate across the middle says **ON HOLD** in amber.
-- `QS_ShortOfResources`: only on the item in training while it cannot pay its next second. A dark plate along the top names the missing resource in orange (**NO RADIXITE**, **NO METAL**, **NO PARTS**, **NO FUEL**, and so on). It comes from `UTrainerComponent::GetActiveItemShortfall`, so it changes when another resource runs out.
+`FTrainingWidgetState::QueueStatus` drives a marker that `UW_TrainingItem` builds in C++ over its own size box content in `NativeOnInitialized`, before Slate builds the item. Wrapping it later would rebuild the button and the cooldown clock. The Blueprint layout needs no change.
+- `QS_OnHold`: the icon dims (35% black veil, inset 3 units so the frame gutter stays clear) and a dark plate across the middle says **ON HOLD** in amber.
+- `QS_ShortOfResources`: only on the item in training while it cannot pay its next second. A dark plate along the top names the missing resource in orange (**NO RADIXITE**, **NO METAL**, **NO PARTS**, **NO FUEL**, **NO AMMO**, **NO INTEL**). It comes from `UTrainerComponent::GetActiveItemShortfall`, so it changes when another resource runs out.
+  - Blueprint shortfalls show **NO PLANS**; anything else shows **NO FUNDS**. The menu maps blueprint errors itself, in `TrainingMenuQueueStatus::GetShortResourceOfQueueShortfall`.
   - The plate sits at the top so the queue count in the bottom corner stays readable.
   - The icon is not tinted red, because the menu already tints items locked by a requirement red.
-- The label uses Roboto Bold 10. The HUD's display face smears into its speed streaks at this size.
-- The label sits in a `UScaleBox` (scale to fit, down only), so it shrinks rather than clips on a small tile. The veil and the plate are `HitTestInvisible`, so clicks and hover still reach the item's button.
+- The label uses Roboto Bold Condensed 10 with no drop shadow. The HUD's display face smears into its speed streaks at this size. The condensed cut fits the longest label, NO RADIXITE, across the tile at full size.
+- Keep labels short. The label sits in a `UScaleBox` (scale to fit, down only), so it shrinks rather than clips, but a long label shrinks below a readable size at 720p, where the tile is about 61x57 px. The veil and the plate are `HitTestInvisible`, so clicks and hover still reach the item's button.
 
 The menu sets the status in `CreateWidgetStateForOption` on every refresh. `UpdateUIClockAtInsufficientResources` sets it right away on the item in training.
 
 ## Testing
 
-`-FieldDefenseValidate` covers the hold controls with the `HoldingOptions` phase; see [FieldDefenses.md](FieldDefenses.md). Add `-FieldDefenseCapture=<folder>` to get the menu screenshots and the item renders in `TrainingItemLooks/`.
+`-FieldDefenseValidate` covers the hold controls with the `HoldingOptions` phase; see [FieldDefenses.md](FieldDefenses.md). Add `-FieldDefenseCapture=<folder>` to get the menu screenshots and the item renders in `TrainingItemLooks/`. `*_real.png` is drawn at the item's DPI scale on screen, so it shows true pixel size at the run's resolution; `*_x1` and `*_x3` are for reading the layout.

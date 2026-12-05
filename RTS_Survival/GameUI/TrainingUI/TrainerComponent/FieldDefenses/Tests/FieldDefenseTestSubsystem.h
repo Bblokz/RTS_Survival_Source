@@ -161,6 +161,9 @@ private:
 	// The size the live item has in the menu; the off screen item is rendered at it.
 	FVector2D M_LookSnapshotSize = FVector2D::ZeroVector;
 
+	// The live item's DPI scale on screen (about 0.67 at 720p); the "real" renders use it to show true pixel size.
+	float M_LookSnapshotScreenScale = 1.f;
+
 	/** @brief Makes the off screen item with the option's icon; it is rendered a moment later, once the icon loaded. */
 	void PrepareTrainingItemLookSnapshots(const FTrainingOption& Option);
 	int32 M_QueuedBeforeMouse = 0;

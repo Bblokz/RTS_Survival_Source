@@ -1145,6 +1145,7 @@ void UFieldDefenseTestSubsystem::PrepareTrainingItemLookSnapshots(const FTrainin
 		return;
 	}
 	M_LookSnapshotSize = LiveItem->GetCachedGeometry().GetLocalSize();
+	M_LookSnapshotScreenScale = LiveItem->GetCachedGeometry().Scale;
 	M_LookSnapshotItem = CreateWidget<UW_TrainingItem>(Controller, LiveItem->GetClass());
 	if (not IsValid(M_LookSnapshotItem))
 	{
@@ -1183,14 +1184,21 @@ void UFieldDefenseTestSubsystem::WriteTrainingItemLookSnapshots(const FTrainingO
 		{TEXT("no_fuel"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Fuel, 3, true},
 		{TEXT("no_radixite_count12"), ETrainingItemQueueStatus::QS_ShortOfResources,
 		 ERTSResourceType::Resource_Radixite, 12, true},
+		{TEXT("no_ammo"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Ammo, 1, true},
+		{TEXT("no_intel"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Intel, 1, true},
+		{TEXT("no_plans"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Blueprint_Vehicle, 1,
+		 true},
+		{TEXT("no_funds"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_None, 1, true},
 	};
 	const FVector2D DrawSize = M_LookSnapshotSize.X > 1.f && M_LookSnapshotSize.Y > 1.f
 		                           ? M_LookSnapshotSize
 		                           : M_LookSnapshotItem->TakeWidget()->GetDesiredSize();
 	const int32 TotalTime = FMath::Max(M_LookSnapshotItem->GetTrainingItemState().TotalTrainingTime, 2);
-	constexpr int32 ScaleCount = 2;
-	const TCHAR* const ScaleNames[ScaleCount] = {TEXT("x1"), TEXT("x3")};
-	const float Scales[ScaleCount] = {1.f, 3.f};
+	// "real" is the size the player sees at the run's resolution; x1 and x3 are for reading the layout.
+	constexpr int32 ScaleCount = 3;
+	const TCHAR* const ScaleNames[ScaleCount] = {TEXT("real"), TEXT("x1"), TEXT("x3")};
+	constexpr float MinRenderScale = 0.1f;
+	const float Scales[ScaleCount] = {FMath::Max(M_LookSnapshotScreenScale, MinRenderScale), 1.f, 3.f};
 	int32 Written = 0;
 	for (const FItemLook& Look : Looks)
 	{
@@ -1221,9 +1229,13 @@ void UFieldDefenseTestSubsystem::WriteTrainingItemLookSnapshots(const FTrainingO
 				[
 					M_LookSnapshotItem->TakeWidget()
 				];
-			// Twice: the first pass lays the item out, the second draws it with that layout.
-			Renderer.DrawWidget(Target, ScaledItem, TargetSize, 0.f);
-			Renderer.DrawWidget(Target, ScaledItem, TargetSize, 0.f);
+			// The first passes lay the item out at the new scale (the scale box needs the label's size from the pass
+			// before), the last draws it with that layout.
+			constexpr int32 LayoutPasses = 3;
+			for (int32 Pass = 0; Pass < LayoutPasses; ++Pass)
+			{
+				Renderer.DrawWidget(Target, ScaledItem, TargetSize, 0.f);
+			}
 			FlushRenderingCommands();
 			FBufferArchive PngBytes;
 			const FString FilePath = FPaths::Combine(M_CaptureDirectory, TEXT("TrainingItemLooks"),
