@@ -423,6 +423,8 @@ private:
 		FVector TargetVehicleLocalOffset = FVector::ZeroVector;
 		bool bM_IsWaitingForArrival = false;
 		bool bM_HasStarted = false;
+		// Once a grenade has left a hand, cancelling the throw keeps the cooldown so cancelling cannot dodge it.
+		bool bM_HasReleasedGrenade = false;
 	};
 
 	FUnitAbilityEntry CreateGrenadeAbilityEntry(const EAbilityID AbilityId) const;
@@ -477,6 +479,8 @@ private:
 	void OnThrowFinished();
 	void StartCooldown();
 	void ResetCooldown();
+	// A throw cancelled before any grenade left a hand gives back its grenade and stops the cooldown.
+	void RefundCancelledThrow();
 	bool CanUseGrenades() const;
 	AGrenadeActor* AcquireGrenade();
 	AGrenadeActor* SpawnFallbackGrenade();

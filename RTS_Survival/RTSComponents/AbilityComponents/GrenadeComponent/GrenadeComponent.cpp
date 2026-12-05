@@ -722,6 +722,11 @@ void UGrenadeComponent::ExecuteThrowGrenade(const FVector& TargetLocation)
 {
 	if (not CanUseGrenades())
 	{
+		// Nothing to throw: finish the order, so it does not block the queue.
+		if (GetIsValidSquadController())
+		{
+			M_SquadController->DoneExecutingCommand(EAbilityID::IdThrowGrenade);
+		}
 		return;
 	}
 	ResetThrowSequenceState();
@@ -730,20 +735,25 @@ void UGrenadeComponent::ExecuteThrowGrenade(const FVector& TargetLocation)
 
 void UGrenadeComponent::TerminateThrowGrenade()
 {
-	if (M_AbilityState == EGrenadeAbilityState::Throwing)
+	// A running throw finishes, and resupplying ends with the cooldown: neither is undone by a new order.
+	if (M_AbilityState == EGrenadeAbilityState::Throwing ||
+		M_AbilityState == EGrenadeAbilityState::ResupplyingGrenades)
 	{
 		return;
 	}
 
-	if (M_AbilityState == EGrenadeAbilityState::MovingToThrowPosition)
+	const bool bWasMovingToThrow = M_AbilityState == EGrenadeAbilityState::MovingToThrowPosition;
+	// Leave the walk before stopping it: the stop reports the aborted move as an arrival, which would start the
+	// throw (and its cooldown) inside this cancel.
+	M_AbilityState = EGrenadeAbilityState::NotActive;
+	if (bWasMovingToThrow)
 	{
+		ResetThrowSequenceState();
 		if (GetIsValidSquadController())
 		{
 			M_SquadController->StopMovement();
 		}
-		ResetThrowSequenceState();
 	}
-	M_AbilityState = EGrenadeAbilityState::NotActive;
 	SetAbilityToThrowGrenade();
 }
 
@@ -755,9 +765,14 @@ void UGrenadeComponent::CancelThrowGrenade()
 		return;
 	}
 
+	const bool bHasReleasedGrenade = M_ThrowSequenceState.bM_HasReleasedGrenade;
 	CancelThrowSequence();
-	M_AbilityState = EGrenadeAbilityState::NotActive;
-	SetAbilityToThrowGrenade();
+	if (bHasReleasedGrenade)
+	{
+		M_AbilityState = EGrenadeAbilityState::ResupplyingGrenades;
+		return;
+	}
+	RefundCancelledThrow();
 }
 
 EGrenadeAbilityType UGrenadeComponent::GetGrenadeAbilityType() const
@@ -1245,6 +1260,7 @@ void UGrenadeComponent::OnThrowMontageFinished(TWeakObjectPtr<ASquadUnit> SquadU
 	Grenade->ThrowAndExplode(M_Settings, StartLocation, M_ThrowSequenceState.TargetLocation,
 	                         M_OwningPlayer, M_Settings.GrenadeMesh);
 	TrackTargetVehicle(*Grenade, StartLocation);
+	M_ThrowSequenceState.bM_HasReleasedGrenade = true;
 	ThrowerState->M_AttachedGrenade = nullptr;
 	ThrowerState->M_AttachedGrenadeScale = FVector::OneVector;
 	ThrowerState->M_GrenadesRemaining = FMath::Max(0, ThrowerState->M_GrenadesRemaining - 1);
@@ -1426,6 +1442,17 @@ void UGrenadeComponent::ResetCooldown()
 	SetAbilityToThrowGrenade();
 }
 
+void UGrenadeComponent::RefundCancelledThrow()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_CooldownTimerHandle);
+	}
+	M_GrenadesRemaining = FMath::Min(M_GrenadesRemaining + 1, M_Settings.GrenadesPerSquad);
+	M_AbilityState = EGrenadeAbilityState::NotActive;
+	SetAbilityToThrowGrenade();
+}
+
 bool UGrenadeComponent::CanUseGrenades() const
 {
 	if (M_AbilityState == EGrenadeAbilityState::Throwing || M_AbilityState == EGrenadeAbilityState::ResupplyingGrenades)
@@ -1521,19 +1548,21 @@ void UGrenadeComponent::SetAbilityToThrowGrenade()
 		return;
 	}
 
+	// Whichever grenade button the card shows is replaced by a fresh entry, which also clears the cooldown the
+	// throw order put on the card when it started.
 	const FUnitAbilityEntry GrenadeAbilityEntry = CreateGrenadeAbilityEntry(EAbilityID::IdThrowGrenade);
-
-	if (M_SquadController->HasAbility(EAbilityID::IdGrenadesResupplying))
+	const EAbilityID GrenadeButtons[] = {
+		EAbilityID::IdGrenadesResupplying, EAbilityID::IdCancelThrowGrenade, EAbilityID::IdThrowGrenade
+	};
+	for (const EAbilityID GrenadeButton : GrenadeButtons)
 	{
-		M_SquadController->SwapAbility(EAbilityID::IdGrenadesResupplying, GrenadeAbilityEntry);
-		return;
+		if (M_SquadController->HasAbility(GrenadeButton))
+		{
+			M_SquadController->SwapAbility(GrenadeButton, GrenadeAbilityEntry);
+			return;
+		}
 	}
-
-	if (not M_SquadController->HasAbility(EAbilityID::IdThrowGrenade))
-	{
-		M_SquadController->AddAbility(GrenadeAbilityEntry, M_Settings.PreferredIndex);
-	}
-	M_SquadController->SwapAbility(EAbilityID::IdCancelThrowGrenade, GrenadeAbilityEntry);
+	M_SquadController->AddAbility(GrenadeAbilityEntry, M_Settings.PreferredIndex);
 }
 
 void UGrenadeComponent::SetAbilityToCancel()
