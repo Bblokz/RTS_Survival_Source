@@ -19,6 +19,7 @@
 #include "W_WallBreachTakeover.h"
 #include "W_AdrenalineShotTakeover.h"
 #include "W_VulturesAtTakeover.h"
+#include "W_RepairTakeover.h"
 
 UInfoTakeoverSettings::UInfoTakeoverSettings()
 {
@@ -64,6 +65,8 @@ UInfoTakeoverSettings::UInfoTakeoverSettings()
 	CapturableBunkersTakeoverWidgetClass = TSoftClassPtr<UW_CapturableBunkersTakeover>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/CapturableBunkers/WBP_CapturableBunkersTakeover."
 		"WBP_CapturableBunkersTakeover_C")));
+	RepairTakeoverWidgetClass = TSoftClassPtr<UW_RepairTakeover>(FSoftObjectPath(TEXT(
+		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Repair/WBP_RepairTakeover.WBP_RepairTakeover_C")));
 	DocumentTakeoverWidgetClass = TSoftClassPtr<UW_DocumentTakeover>(FSoftObjectPath(TEXT(
 		"/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Document/WBP_DocumentTakeover.WBP_DocumentTakeover_C")));
 }
@@ -124,6 +127,7 @@ void UInfoTakeoverSettings::SetupDefaultArchivePictures()
 	ArchivePictures.Add(EInfoTakeoverKind::DirectionFinding, MakeArchiveThumb(TEXT("DirectionFinding")));
 	ArchivePictures.Add(EInfoTakeoverKind::CapturableBunkers, MakeArchiveThumb(TEXT("CapturableBunkers")));
 	ArchivePictures.Add(EInfoTakeoverKind::Document, MakeArchiveThumb(TEXT("Document")));
+	ArchivePictures.Add(EInfoTakeoverKind::Repair, MakeArchiveThumb(TEXT("Repair")));
 	// A captured sheet without readable text fits any lore entry.
 	ArchiveFallbackPicture = MakeArchiveThumb(TEXT("Document"));
 }

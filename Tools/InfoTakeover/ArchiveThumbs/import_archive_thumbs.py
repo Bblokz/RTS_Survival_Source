@@ -2,7 +2,8 @@
 (no mips, never streamed: the archive shows them at 128 x 128 and only C++ soft references point at them, so the
 always-cooked InfoTakeover folder is what ships them).
 
-Run headless (import_archive_thumbs.sh); re-running replaces the textures.
+Run headless (import_archive_thumbs.sh); re-running replaces the textures. ARCHIVE_THUMBS_ONLY=Repair,DigIn imports
+only those kinds, so a new takeover's picture does not touch the others.
 """
 import glob
 import os
@@ -44,6 +45,9 @@ def import_texture(source_file):
 
 def main():
     sources = sorted(glob.glob(os.path.join(SOURCE_DIR, 'T_ArchiveThumb_*.png')))
+    only = [kind.strip() for kind in os.environ.get('ARCHIVE_THUMBS_ONLY', '').split(',') if kind.strip()]
+    if only:
+        sources = [s for s in sources if os.path.basename(s)[len('T_ArchiveThumb_'):-len('.png')] in only]
     if not sources:
         raise RuntimeError('ARCHIVE_THUMBS no pictures in ' + SOURCE_DIR + '; run make_archive_thumbs.py first')
     for source_file in sources:

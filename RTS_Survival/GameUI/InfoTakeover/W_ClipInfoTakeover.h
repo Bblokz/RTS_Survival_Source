@@ -13,7 +13,7 @@ class UVerticalBox;
 class UWidget;
 class UWidgetSwitcher;
 
-/** One fact of the right column: a small red label, a heading and a line of text. */
+/** One fact of the facts column: a small red label, a heading and a line of text. */
 USTRUCT()
 struct FClipTakeoverFact
 {
@@ -28,6 +28,10 @@ struct FClipTakeoverFact
 
 	UPROPERTY()
 	FText Body;
+
+	// Optional: a small picture beside the heading (the command button the fact is about). Null shows none.
+	UPROPERTY()
+	TObjectPtr<UTexture2D> Icon = nullptr;
 };
 
 /** The flipbook of one clip page: ClipColumns x ClipRows frames, left to right, top to bottom. */
@@ -119,6 +123,9 @@ protected:
 	/** @return The caption under the page's clip; the first page's is GetClipCaption. */
 	virtual FText GetPageClipCaption(const int32 PageIndex) const;
 
+	/** @return True to put the facts card left of the clip; the default keeps the clip on the left. */
+	virtual bool GetShowsFactsLeftOfClip() const { return false; }
+
 	/** Sets the page's title, description, kind label and footer button text when it shows; multi-page only. */
 	virtual void ApplyClipPageTexts(const int32 PageIndex)
 	{
@@ -165,6 +172,8 @@ private:
 	UWidget* BuildFactsCard(const int32 PageIndex);
 	UWidget* WrapInGlassPane(UWidget* Content);
 	void AddFactText(UVerticalBox& FactsColumn, const FClipTakeoverFact& Fact, const bool bIsFirst) const;
+	/** @return The fact's heading, with its icon beside it when the fact has one. */
+	UWidget* MakeFactHeading(const FClipTakeoverFact& Fact, UWidget& TitleText) const;
 
 	void AdvanceClip(const float RealDeltaSeconds);
 	/** Points the shown page's clip image at one cell of its atlas. */

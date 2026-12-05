@@ -781,6 +781,35 @@ key `InfoTakeover.CapturableBunkers` (Game Mechanics, no picture). Assets `GameU
 (`-CapturableBunkerClip`), atlas, asset and check steps: `Source/Tools/InfoTakeover/CapturableBunkers/README.md`.
 Validation: `-CapturableBunkersTakeoverValidate` (grep `CAPTURABLE_BUNKERS_TAKEOVER`). Not wired into a mission yet.
 
+## Repair takeover (field manual)
+
+Built 2026-12-05 at the owner's request for the Intro mission: when "Secure the Line" starts (both tank waves beaten,
+the player sent to the ridge), two Scavenger squads parachute in beside the player's tanks, the Scavengers' portrait
+says "Scavengers coming in! We can help you fix some of your damaged vehicles, Kommandant!" and this page opens once
+the men are down (`Campaign/GerIntroMission.md`).
+
+- **Page:** one page titled "Repair" under "SCAVENGERS  -  FIELD REPAIRS". Typed intro, the owner's text: "Scavengers
+  can repair damaged vehicles."
+- **Left, three sections** (the facts sit left of the clip on this page only: `GetShowsFactsLeftOfClip`):
+  - **Repair ability**, with the Repair command button (`T_AB_Repair`, the IdRepair row of `Buttons_DataTableb`) beside
+    the heading: select the Scavengers, press the Repair button and click a damaged vehicle; a right click on a damaged
+    vehicle with the squad selected does the same.
+  - **At work:** the men gather around the vehicle and put their rifles away; they do not fight while they repair.
+  - **Done:** the health bar fills up and damaged parts are fixed as well; the squad stops at full health and follows
+    a vehicle that drives off; two squads repair twice as fast.
+- **Right, the clip:** filmed in game: two selected Scavenger squads walk to a Panther at 30 % health, repair it
+  (sped up 3x, tagged "REPAIRING x3") until the bar is full, then stand by it.
+- **The rules behind it:** `ACPPController::IssueOrderRepairAlly` (right click) and `ActionButtonRepair` (the button)
+  both end in `ICommands::RepairActor`; `URepairComponent` walks each man to a spot around the target, disables his
+  weapon, heals every tick (vehicles 7.5 HP/s per man; modules count too), re-paths after a target that moved and stops
+  at full health. Every man adds his own HP, so a second squad doubles the rate.
+- **Fact icons:** `FClipTakeoverFact::Icon` (optional, any clip takeover) puts a 56 px picture before a fact's heading.
+
+Node `Show Repair Takeover` (`UAsyncShowRepairTakeover`, kind `Repair`), archive key `InfoTakeover.Repair` (Game
+Mechanics, picture `T_ArchiveThumb_Repair`). Assets `GameUI/InfoTakeover/Repair/` (`WBP_RepairTakeover`, a copy of
+`WBP_DigInTakeover`; `T_Repair_ClipAtlas`, 8 x 12, 96 frames). Capture (`-RepairClip`), atlas, asset and check steps:
+`Source/Tools/InfoTakeover/Repair/README.md`. Validation: `-RepairTakeoverValidate` (grep `REPAIR_TAKEOVER`).
+
 ## Document takeover (captured papers) and the Ore manifest
 
 Built 2026-11-23. A generic takeover for a document the player finds: the typed kind label, title and intro on the
@@ -1053,7 +1082,8 @@ own picture is a 16:9 render, a flipbook atlas or an animated widget, so each on
   mission adds. Without it the widgets would keep their designer default, the Radixite icon.
 - **Building them:** `Source/Tools/InfoTakeover/ArchiveThumbs/make_archive_thumbs.py` crops one frame per kind out of
   what the takeover tools saved under `Saved/InfoTakeover` (frame and crop per kind are at the top of the script), and
-  writes a `contact_sheet.png`. `import_archive_thumbs.sh` imports them headless.
+  writes a `contact_sheet.png`. `import_archive_thumbs.sh` imports them headless;
+  `ARCHIVE_THUMBS_ONLY=Repair` (comma separated kinds) imports only those, leaving the other textures untouched.
 - **A new field manual:** add its crop to the script, run both steps, and add the kind to
   `UInfoTakeoverSettings::SetupDefaultArchivePictures`. `-InfoTakeoverValidate` fails when a kind has no picture, and
   captures the whole list as `Archive_3_manuals_<page>.png`.

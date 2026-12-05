@@ -33,6 +33,8 @@ ATLAS_THUMBS = {
     'WallBreach': ('InfoTakeover/WallBreach/T_WallBreach_ClipAtlas.png', 36, 130, 10, 250),
     'AdrenalineShot': ('InfoTakeover/AdrenalineShot/T_AdrenalineShot_ClipAtlas.png', 51, 30, 35, 210),
     'DirectionFinding': ('DirectionFindingClip/T_DirectionFinding_ClipAtlas.png', 68, 121, 27, 236),
+    # The two squads at work around the Panther, its health bar full.
+    'Repair': ('InfoTakeover/Repair/T_Repair_ClipAtlas.png', 78, 258, 40, 220),
 }
 
 # Kind -> (image under Saved/, crop x, crop y, crop size) in image pixels.

@@ -28,6 +28,7 @@
 #include "W_DigInTakeover.h"
 #include "W_DirectionFindingTakeover.h"
 #include "W_CapturableBunkersTakeover.h"
+#include "W_RepairTakeover.h"
 #include "W_WallBreachTakeover.h"
 #include "W_AdrenalineShotTakeover.h"
 #include "W_VulturesAtTakeover.h"
@@ -52,6 +53,7 @@ namespace InfoTakeoverSubsystemPrivate
 	const FName DigInArchiveKey(TEXT("InfoTakeover.DigIn"));
 	const FName DirectionFindingArchiveKey(TEXT("InfoTakeover.DirectionFinding"));
 	const FName CapturableBunkersArchiveKey(TEXT("InfoTakeover.CapturableBunkers"));
+	const FName RepairArchiveKey(TEXT("InfoTakeover.Repair"));
 	const FName WallBreachArchiveKey(TEXT("InfoTakeover.WallBreach"));
 	const FName AdrenalineShotArchiveKey(TEXT("InfoTakeover.AdrenalineShot"));
 	const FName CapturingTrucksArchiveKey(TEXT("InfoTakeover.CapturingTrucks"));
@@ -257,6 +259,11 @@ int32 UInfoTakeoverSubsystem::QueueCapturableBunkersTakeover()
 	return QueueWaitedTutorialTakeover(EInfoTakeoverKind::CapturableBunkers);
 }
 
+int32 UInfoTakeoverSubsystem::QueueRepairTakeover()
+{
+	return QueueWaitedTutorialTakeover(EInfoTakeoverKind::Repair);
+}
+
 int32 UInfoTakeoverSubsystem::QueueWallBreachTakeover()
 {
 	return QueueWaitedTutorialTakeover(EInfoTakeoverKind::WallBreach);
@@ -410,6 +417,8 @@ UW_InfoTakeover* UInfoTakeoverSubsystem::CreateTakeoverWidget(const FQueuedInfoT
 		return CreateDirectionFindingTakeoverWidget();
 	case EInfoTakeoverKind::CapturableBunkers:
 		return CreateCapturableBunkersTakeoverWidget();
+	case EInfoTakeoverKind::Repair:
+		return CreateRepairTakeoverWidget();
 	case EInfoTakeoverKind::WallBreach:
 		return CreateWallBreachTakeoverWidget();
 	case EInfoTakeoverKind::AdrenalineShot:
@@ -736,6 +745,30 @@ UW_InfoTakeover* UInfoTakeoverSubsystem::CreateCapturableBunkersTakeoverWidget()
 	return CapturableBunkersTakeover;
 }
 
+UW_InfoTakeover* UInfoTakeoverSubsystem::CreateRepairTakeoverWidget() const
+{
+	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
+	if (not IsValid(PlayerController))
+	{
+		return nullptr;
+	}
+	TSubclassOf<UW_RepairTakeover> WidgetClass =
+		UInfoTakeoverSettings::Get()->RepairTakeoverWidgetClass.LoadSynchronous();
+	if (WidgetClass == nullptr)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Info takeover: WBP_RepairTakeover could not be loaded; "
+			"showing the unstyled C++ widget."));
+		WidgetClass = UW_RepairTakeover::StaticClass();
+	}
+	UW_RepairTakeover* const RepairTakeover = CreateWidget<UW_RepairTakeover>(PlayerController, WidgetClass);
+	if (not IsValid(RepairTakeover))
+	{
+		return nullptr;
+	}
+	RepairTakeover->SetupRepair();
+	return RepairTakeover;
+}
+
 UW_InfoTakeover* UInfoTakeoverSubsystem::CreateWallBreachTakeoverWidget() const
 {
 	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
@@ -912,6 +945,9 @@ void UInfoTakeoverSubsystem::AddToArchive(const FQueuedInfoTakeover& Takeover) c
 	case EInfoTakeoverKind::CapturableBunkers:
 		ArchiveContent = MakeCapturableBunkersArchiveContent();
 		break;
+	case EInfoTakeoverKind::Repair:
+		ArchiveContent = MakeRepairArchiveContent();
+		break;
 	case EInfoTakeoverKind::WallBreach:
 		ArchiveContent = MakeWallBreachArchiveContent();
 		break;
@@ -1065,6 +1101,18 @@ FArchiveCustomContent UInfoTakeoverSubsystem::MakeDirectionFindingArchiveContent
 	ArchiveContent.Title = UW_DirectionFindingTakeover::GetDirectionFindingTitle();
 	ArchiveContent.Description = UW_DirectionFindingTakeover::GetDirectionFindingSummary();
 	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::DirectionFinding);
+	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
+	return ArchiveContent;
+}
+
+FArchiveCustomContent UInfoTakeoverSubsystem::MakeRepairArchiveContent()
+{
+	using namespace InfoTakeoverSubsystemPrivate;
+	FArchiveCustomContent ArchiveContent;
+	ArchiveContent.Key = RepairArchiveKey;
+	ArchiveContent.Title = UW_RepairTakeover::GetRepairTitle();
+	ArchiveContent.Description = UW_RepairTakeover::GetRepairSummary();
+	SetFieldManualPicture(ArchiveContent, EInfoTakeoverKind::Repair);
 	ArchiveContent.SortType = ERTSArchiveType::GameMechanics;
 	return ArchiveContent;
 }

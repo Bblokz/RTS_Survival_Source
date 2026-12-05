@@ -22,6 +22,7 @@ class UW_WespeBarrageTakeover;
 class UW_DigInTakeover;
 class UW_DirectionFindingTakeover;
 class UW_CapturableBunkersTakeover;
+class UW_RepairTakeover;
 class UW_WallBreachTakeover;
 class UW_AdrenalineShotTakeover;
 class UW_CapturingTrucksTakeover;
@@ -119,6 +120,10 @@ public:
 	// WBP_CapturableBunkersTakeover: the Blueprint child that carries the style for the Capturable Bunkers field manual.
 	UPROPERTY(EditAnywhere, Config, Category = "Tutorials")
 	TSoftClassPtr<UW_CapturableBunkersTakeover> CapturableBunkersTakeoverWidgetClass;
+
+	// WBP_RepairTakeover: the Blueprint child that carries the style for the Repair field manual.
+	UPROPERTY(EditAnywhere, Config, Category = "Tutorials")
+	TSoftClassPtr<UW_RepairTakeover> RepairTakeoverWidgetClass;
 
 	// WBP_DocumentTakeover: the Blueprint child that carries the style for captured documents (the Ore manifest).
 	UPROPERTY(EditAnywhere, Config, Category = "Documents")

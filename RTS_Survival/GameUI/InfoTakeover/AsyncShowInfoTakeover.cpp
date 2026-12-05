@@ -194,6 +194,16 @@ int32 UAsyncShowCapturableBunkersTakeover::QueueTakeover(UInfoTakeoverSubsystem&
 	return InfoTakeoverSubsystem.QueueCapturableBunkersTakeover();
 }
 
+UAsyncShowRepairTakeover* UAsyncShowRepairTakeover::ShowRepairTakeover(UObject* WorldContextObject)
+{
+	return CreateNode<UAsyncShowRepairTakeover>(WorldContextObject);
+}
+
+int32 UAsyncShowRepairTakeover::QueueTakeover(UInfoTakeoverSubsystem& InfoTakeoverSubsystem) const
+{
+	return InfoTakeoverSubsystem.QueueRepairTakeover();
+}
+
 UAsyncShowDigInTakeover* UAsyncShowDigInTakeover::ShowDigInTakeover(UObject* WorldContextObject)
 {
 	return CreateNode<UAsyncShowDigInTakeover>(WorldContextObject);

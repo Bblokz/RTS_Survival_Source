@@ -330,6 +330,32 @@ protected:
 };
 
 /**
+ * @brief Mission node that pauses the game with the Repair field manual (how to order Scavengers to repair a damaged
+ * vehicle, with a clip of two squads repairing a Panther) and continues from On Closed once the player pressed
+ * UNDERSTOOD.
+ */
+UCLASS()
+class RTS_SURVIVAL_API UAsyncShowRepairTakeover : public UAsyncShowInfoTakeoverBase
+{
+	GENERATED_BODY()
+
+public:
+	/**
+	 * @brief Shows the Repair takeover and waits for it to close.
+	 * @param WorldContextObject The mission (or any object in the game world); filled in as self.
+	 * @return The node; On Closed fires once the player closed it; field manuals ignore "never show again".
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Mission|Info Takeover",
+		meta = (BlueprintInternalUseOnly = "true", DefaultToSelf = "WorldContextObject",
+			HidePin = "WorldContextObject", DisplayName = "Show Repair Takeover"))
+	static UAsyncShowRepairTakeover* ShowRepairTakeover(UObject* WorldContextObject);
+
+protected:
+	virtual int32 QueueTakeover(UInfoTakeoverSubsystem& InfoTakeoverSubsystem) const override;
+	virtual FString GetNodeName() const override { return TEXT("Show Repair Takeover"); }
+};
+
+/**
  * @brief Mission node that pauses the game with the Dig In field manual (a Panzer IV digging in
  * behind sandbags while two T-26s fire at it, and how the wall works) and continues from On Closed once the player pressed
  * UNDERSTOOD.

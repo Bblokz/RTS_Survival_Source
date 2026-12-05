@@ -38,6 +38,9 @@ namespace ClipInfoTakeoverLayout
 	constexpr int32 FactLabelLetterSpacing = 100;
 	constexpr int32 FactTitleFontSize = 19;
 	constexpr int32 BodyFontSize = 15;
+	// The command button icons are square hexes; drawn at about the size of a button on the command card.
+	constexpr float FactIconSize = 56.f;
+	const FMargin FactIconTitleGap(12.f, 0.f, 0.f, 0.f);
 	// Half a texel kept off every cell edge, so bilinear filtering never pulls in the neighbouring frame.
 	constexpr float CellEdgeInsetTexels = 0.5f;
 }
@@ -142,6 +145,16 @@ UWidget* UW_ClipInfoTakeover::BuildClipPage(const int32 PageIndex)
 {
 	using namespace ClipInfoTakeoverLayout;
 	UHorizontalBox* const CardRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	// The gap always sits between the cards, whichever side the clip is on.
+	if (GetShowsFactsLeftOfClip())
+	{
+		UHorizontalBoxSlot* const FactsSlot = CardRow->AddChildToHorizontalBox(BuildFactsCard(PageIndex));
+		FactsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		FactsSlot->SetPadding(FMargin(0.f, 0.f, CardGap, 0.f));
+		UHorizontalBoxSlot* const ClipSlot = CardRow->AddChildToHorizontalBox(BuildClipCard(PageIndex));
+		ClipSlot->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
+		return CardRow;
+	}
 	UHorizontalBoxSlot* const ClipSlot = CardRow->AddChildToHorizontalBox(BuildClipCard(PageIndex));
 	ClipSlot->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
 	ClipSlot->SetPadding(FMargin(0.f, 0.f, CardGap, 0.f));
@@ -244,7 +257,7 @@ void UW_ClipInfoTakeover::AddFactText(UVerticalBox& FactsColumn, const FClipTake
 	const FMargin TitlePadding = bHasLabel
 		                             ? FactTitlePadding
 		                             : FMargin(0.f, LeadPadding.Top, 0.f, FactTitlePadding.Bottom);
-	FactsColumn.AddChildToVerticalBox(TitleText)->SetPadding(TitlePadding);
+	FactsColumn.AddChildToVerticalBox(MakeFactHeading(Fact, *TitleText))->SetPadding(TitlePadding);
 
 	UTextBlock* const BodyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	BodyText->SetText(Fact.Body);
@@ -253,6 +266,27 @@ void UW_ClipInfoTakeover::AddFactText(UVerticalBox& FactsColumn, const FClipTake
 		BodyText, UnitVariantSelectionWidgets::MakeFont(M_Style.Skin.BodyFont, BodyFontSize),
 		M_Style.Skin.DescriptionColor);
 	FactsColumn.AddChildToVerticalBox(BodyText);
+}
+
+UWidget* UW_ClipInfoTakeover::MakeFactHeading(const FClipTakeoverFact& Fact, UWidget& TitleText) const
+{
+	using namespace ClipInfoTakeoverLayout;
+	if (not IsValid(Fact.Icon))
+	{
+		return &TitleText;
+	}
+	UHorizontalBox* const HeadingRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	USizeBox* const IconBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	IconBox->SetWidthOverride(FactIconSize);
+	IconBox->SetHeightOverride(FactIconSize);
+	UImage* const IconImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+	IconImage->SetBrushFromTexture(Fact.Icon, false);
+	IconBox->SetContent(IconImage);
+	HeadingRow->AddChildToHorizontalBox(IconBox)->SetVerticalAlignment(VAlign_Center);
+	UHorizontalBoxSlot* const TitleSlot = HeadingRow->AddChildToHorizontalBox(&TitleText);
+	TitleSlot->SetVerticalAlignment(VAlign_Center);
+	TitleSlot->SetPadding(FactIconTitleGap);
+	return HeadingRow;
 }
 
 void UW_ClipInfoTakeover::AdvanceClip(const float RealDeltaSeconds)

@@ -64,7 +64,10 @@ enum class EInfoTakeoverKind : uint8
 	CapturableBunkers,
 	// A captured paper document (title, typed intro, the sheet's lines and an optional stamp) whose text the caller
 	// gives; opened by the Show Document Takeover and Show Ore Manifest Takeover nodes.
-	Document
+	Document,
+	// How Scavengers repair damaged vehicles (the Repair button, right click, the men at work), with a clip of two
+	// squads repairing a damaged Panther; opened by the Show Repair Takeover node.
+	Repair
 };
 
 namespace InfoTakeoverKinds

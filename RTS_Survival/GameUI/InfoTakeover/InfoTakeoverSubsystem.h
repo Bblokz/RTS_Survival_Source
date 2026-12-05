@@ -175,6 +175,13 @@ public:
 	int32 QueueCapturableBunkersTakeover();
 
 	/**
+	 * @brief Queues the Repair field manual (a clip of Scavengers repairing a damaged Panther and how to order a
+	 * repair), waited on like the camera controls takeover.
+	 * @return The request id that OnTakeoverRequestFinished reports exactly once; field manuals show even while unit intel is off.
+	 */
+	int32 QueueRepairTakeover();
+
+	/**
 	 * @brief Queues the Wall Breach field manual (a short clip and how medium and heavy tanks drive through Soviet
 	 * concrete walls), waited on like the camera controls takeover.
 	 * @return The request id that OnTakeoverRequestFinished reports exactly once; field manuals show even while unit intel is off.
@@ -280,6 +287,7 @@ private:
 	UW_InfoTakeover* CreateDigInTakeoverWidget() const;
 	UW_InfoTakeover* CreateDirectionFindingTakeoverWidget() const;
 	UW_InfoTakeover* CreateCapturableBunkersTakeoverWidget() const;
+	UW_InfoTakeover* CreateRepairTakeoverWidget() const;
 	UW_InfoTakeover* CreateWallBreachTakeoverWidget() const;
 	UW_InfoTakeover* CreateAdrenalineShotTakeoverWidget() const;
 	UW_InfoTakeover* CreateCapturingTrucksTakeoverWidget() const;
@@ -313,6 +321,7 @@ private:
 	static FArchiveCustomContent MakeDigInArchiveContent();
 	static FArchiveCustomContent MakeDirectionFindingArchiveContent();
 	static FArchiveCustomContent MakeCapturableBunkersArchiveContent();
+	static FArchiveCustomContent MakeRepairArchiveContent();
 	static FArchiveCustomContent MakeWallBreachArchiveContent();
 	static FArchiveCustomContent MakeAdrenalineShotArchiveContent();
 	static FArchiveCustomContent MakeCapturingTrucksArchiveContent();
