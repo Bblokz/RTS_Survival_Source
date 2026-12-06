@@ -275,6 +275,13 @@ public:
 		CollapseSettings.bCollapseIntoChunksOnDeath = bInCollapseIntoChunksOnDeath;
 	}
 
+	// Authoring: shells fly through this wall's openings (RTS.WallHoles.SetShellPassThrough).
+	void Editor_SetLetShellsPassThrough(const bool bLetThrough)
+	{
+		Modify();
+		bLetShellsPassThrough = bLetThrough;
+	}
+
 	// Authoring: a wall that crumbles in place (UWallTankBreachComponent) must not also collapse and vanish on death.
 	void Editor_SetCollapseIntoChunksOnDeath(const bool bCollapse)
 	{
@@ -305,6 +312,19 @@ public:
 
 	// The mesh this component cuts holes into; null before BeginPlay. Owners with several hole components route hits by it.
 	UStaticMeshComponent* GetWallMeshComponent() const { return M_WallMesh; }
+
+	// Opted-in flat walls let shells fly through their openings (WallChunkDamage.md "Shells through walls").
+	bool GetLetsShellsPassThrough() const { return bLetShellsPassThrough; }
+
+	/**
+	 * @brief Whether a shell's path through the wall at this point runs through an opening on both faces. The collision
+	 * has no holes, so the projectile asks this instead of trusting its trace.
+	 * @param WorldPoint Where the shell struck the wall's collision.
+	 * @param WorldDirection The shell's travel.
+	 * @return True on a collapsed wall, or where the entry and the exit face are both removed; false on walls that do
+	 * not let shells through, on towers and other closed shapes, and for grazing shots that would run inside the wall.
+	 */
+	bool GetIsOpenThroughAt(const FVector& WorldPoint, const FVector& WorldDirection) const;
 
 	/**
 	 * @brief Test hit without a projectile, for tuning.
@@ -349,6 +369,11 @@ protected:
 	// their own death.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="WallHoles")
 	FWallChunkCollapseSettings CollapseSettings;
+
+	// Shells fly through openings that go through the wall. AP-type shells whose own hole goes through fly on;
+	// HE and HEAT only pass through openings already there. Flat walls only: field mode or a grid along X or Y.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="WallHoles|PassThrough")
+	bool bLetShellsPassThrough = false;
 
 private:
 	void BeginPlay_FindWallMesh();
@@ -428,6 +453,17 @@ private:
 	void GetCellRect(int32 CellIndex, FVector2D& OutMin, FVector2D& OutMax) const;
 	bool GetIsCellHidden(int32 CellIndex) const;
 	bool GetIsMeshPointRemoved(const FVector& MeshPoint) const;
+	/**
+	 * @brief The flat wall's front normal, thickness and the point's offset from its centre plane, mesh space.
+	 * @return False for closed shapes (no grid in slot mode) and before the shape is known.
+	 */
+	bool GetFlatWallFaceAt(const FVector& MeshPoint, FVector& OutMeshFaceNormal, float& OutThickness,
+	                       float& OutCentreOffset) const;
+	/**
+	 * @brief Corner walls (field paths of two segments): whether the shell's path runs on into the other leg. The
+	 * projectile ignores the whole mesh once through, so it would cross that leg without a hole.
+	 */
+	bool GetDoesPathCrossOtherLeg(const FVector& MeshPoint, const FVector& MeshDirection) const;
 	// Field mode counts the breaches only when asked: the shell hole budget ignores what tanks broke.
 	float GetRemovedAreaEstimate(bool bIncludeBreaches = true) const;
 	float GetFaceArea() const;

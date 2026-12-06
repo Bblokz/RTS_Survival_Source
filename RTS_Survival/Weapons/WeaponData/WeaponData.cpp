@@ -1128,6 +1128,11 @@ float UWeaponState::GetFlightRangeMltForCurrentTarget() const
 	return FWeaponRangeData::GetRangeMltForTarget(FWeaponRangeData::GetIsAntiAirRangeTarget(TargetActor));
 }
 
+AActor* UWeaponState::GetCurrentTargetActor() const
+{
+	return WeaponOwner ? WeaponOwner->GetTargetActor(WeaponIndex) : nullptr;
+}
+
 void UWeaponState::ForceInstantReload()
 {
 	OnReloadFinished();

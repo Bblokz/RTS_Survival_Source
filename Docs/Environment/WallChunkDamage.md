@@ -1284,6 +1284,43 @@ Owner-picked fixes from the final-state reviews (2026-11-16; `r28` and `berlin16
   tank only drives where its route goes, so the Tiger must cross the wall line within 3 m of the straight line front
   -> back (run `mission10`: crossed after 10 s, 196 cm off the line at most, 21 % of the sandbag wall removed).
 
+## Shells through walls (2026-12-06)
+
+Opted-in flat walls let shells fly on through them instead of exploding on the concrete. The hole is still cut.
+
+- **Opt-in:** `UWallHoleDamageComponent::bLetShellsPassThrough` (default off). It only works on flat walls: field mode,
+  or slot mode with a grid along X or Y. Towers, pits and other `NoGrid` shapes never pass shells. It is on for the 9 Rus
+  concrete walls, the 6 Military/PostApo concrete fences and the 3 walkable walls (set with
+  `RTS.WallHoles.SetShellPassThrough Blueprint=<bp> [Value=0|1]`, script `Tools/WallChunks/PassThrough/pass_through_setup.py`).
+- **The wall decides:** `GetIsOpenThroughAt(point, direction)` follows the shell's path to points just inside both faces,
+  measured from the wall's centre plane (the collision can be thicker than the drawn wall, such as sandbags). It is true
+  only when both points are removed, or when the wall has collapsed. Shots within about 17° of the face never pass
+  (cos 0.3, computed, not tested). On corner walls (two-segment field paths), a path that would run on into the other
+  leg never passes: the shell ignores the whole mesh once through, so it would cross that leg without a hole.
+- **AP, APHE, APHEBC, APCR, railgun** (`AProjectile::GetIsWallPunchingShell`): damage the wall first, so the hole is cut
+  from the shell's calibre. If the wall then reports open through, the shell keeps flying. It spawns the concrete impact
+  without blast or AOE, keeps 75% of its penetration and 85% of its damage, and ignores the struck wall mesh. Its next
+  trace starts at the wall, so a unit right behind is not skipped. Otherwise it explodes there, without a second hit.
+  "Sufficient calibre" falls out of the field: the far face only opens when the hole is larger than the wall's thickness
+  (Rus walls 20 cm, walkable walls 2.6 m). Observed on the Rus long wall: 75 mm always went through, while 20 mm and
+  37 mm single hits did not. Sustained 20 mm fire on one spot grows that hole until it does go through (hit 56 of 62).
+- **HE, HEAT and the rest:** they only pass openings that already go through.
+- **The target is always struck:** a shell passes an existing opening only when that wall is not its weapon's target
+  (`UWeaponState::GetCurrentTargetActor`, stored at launch). Fire ordered on a wall therefore keeps damaging it, even when
+  its few aim points already sit inside holes. Barrage shells never punch through.
+- **Tests** (`Tools/WallChunks/PassThrough/run_pass_through_test.sh`, 2026-12-06, RTS_ToCopySmall, DebugGame):
+  - r1: a Pz IV G attacked a Soviet long wall. Both 75 mm APHE shells punched it and the wall 8 m behind it
+    (`through=1`), and both walls lost health. A Luchs on the same setup made 47 hits, all `through=0`, and its wall
+    behind stayed at full health.
+  - r2 (lanes C to E added): a shell passed the pre-opened wall behind its target without damaging it (`through opening`).
+    Shells that landed outside the opened stretch punched it normally. A Military concrete fence (field mode) let a
+    75 mm shell through to the wall behind, then died. A walkable wall (slot mode, grid branch) stopped its shell. The
+    Luchs bored through after 56 hits, so the lane B check is now "the first 10 hits stop".
+  - Not exercised: HE/HEAT shells (the test shooters only fired AP/APHE), corner walls, and walls already placed in
+    mission maps (the flag was confirmed only on freshly spawned walls: a Soviet child wall and a fence).
+- Log: `LogProjectileWallPass Verbose` prints `RTS_WALL_PASS` for every punch (calibre, shell enum, through) and every
+  pass through an opening.
+
 ## Open points
 
 - The collapse reads as a blast, not a falling wall. Tune `CollapseSettings.DeathSpeedScale`, or add a slumping

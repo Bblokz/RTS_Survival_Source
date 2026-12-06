@@ -706,6 +706,9 @@ public:
 	 */
 	float GetFlightRangeMltForCurrentTarget() const;
 
+	/** @return The actor this weapon is shooting at right now; null for ground fire or without a target. */
+	AActor* GetCurrentTargetActor() const;
+
 	void ForceInstantReload();
 	bool IsWeaponFullyLoaded() const;
 

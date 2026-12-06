@@ -18,6 +18,8 @@ class UMaterialInterface;
 class IRTSNavAgentInterface;
 class ABuildingExpansion;
 class ADestructableEnvActor;
+class UNavArea;
+class URTSNavCollisionEnvObstacle;
 
 /**
  * @brief Authoring + runtime state for a single destructible piece on the spline.
@@ -45,6 +47,10 @@ struct FSplineDestructibleSegment
 	// True once this piece has begun collapsing; guards against double-destruction
 	// (e.g. crush overlap and weapon kill in the same frame).
 	bool bIsCollapsing = false;
+
+	// Runtime nav box over this piece (only when ADestructibleSplineActor::PieceNavArea is set); removed with the piece.
+	UPROPERTY()
+	TObjectPtr<URTSNavCollisionEnvObstacle> NavBlock = nullptr;
 };
 
 /**
@@ -153,6 +159,23 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mutual Destruction")
 	TArray<TObjectPtr<ADestructableEnvActor>> MutualDestructionEnvActors;
+
+	/**
+	 * Optional nav area laid as an exact box over every piece when play starts (game worlds only); a piece's box goes
+	 * when that piece collapses, so a crushed or shot-out gap opens for the units that went round. None (default) keeps
+	 * the pieces out of navigation, as before. Pipelines use UNavArea_BreachableAnyVehicle: infantry path round,
+	 * vehicles plan through (paying its entering cost) and crush the piece.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Navigation")
+	TSubclassOf<UNavArea> PieceNavArea = nullptr;
+
+	/** Half width of each piece's nav box across the spline, cm; 0 = the piece mesh's half width plus 40 cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Navigation", meta=(ClampMin="0.0", Units="cm"))
+	float PieceNavHalfWidth = 0.f;
+
+	/** Half height of each piece's nav box, cm (centred on the piece). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Navigation", meta=(ClampMin="10.0", Units="cm"))
+	float PieceNavHalfHeight = 200.f;
 
 	/** Editor button to force a rebuild after changing the spline or settings. */
 	UFUNCTION(CallInEditor, Category="Spline")
@@ -304,6 +327,14 @@ private:
 
 	/** Subscribes to the death delegate of every valid linked BXP / env actor (game world only). */
 	void BindMutualDestructionListeners();
+
+	// ------------------------- NAVIGATION -----------------------------
+	/** Lays one PieceNavArea box over every standing piece (game world, PieceNavArea set). */
+	void AddPieceNavBlocks();
+	/** Exact oriented box along the piece's start-end chord; overlaps its neighbours slightly so no seam opens. */
+	void AddPieceNavBlock(FSplineDestructibleSegment& Segment);
+	/** Removes the piece's nav box so the gap becomes passable for units that went round. */
+	static void RemovePieceNavBlock(FSplineDestructibleSegment& Segment);
 
 	/** Removes this actor's subscriptions from every still-valid linked actor (teardown). */
 	void UnbindMutualDestructionListeners();

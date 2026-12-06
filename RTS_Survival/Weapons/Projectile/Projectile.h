@@ -35,6 +35,7 @@ struct FProjectilePoolSettings
 
 class ATankMaster;
 class UArmorCalculation;
+class UWallHoleDamageComponent;
 class UAudioComponent;
 class UPrimitiveComponent;
 class UProjectileMovementComponent;
@@ -430,6 +431,12 @@ private:
 	UPROPERTY()
 	bool bM_CanArmorOverPenetrate = false;
 
+	// AP-type shells punch through opted-in walls when their own hole goes through (WallChunkDamage.md).
+	bool bM_CanPunchThroughWalls = false;
+
+	// What the weapon shot at: a wall that is the target is always struck, never passed through an opening.
+	TWeakObjectPtr<AActor> M_LaunchTargetActor;
+
 	UPROPERTY()
 	FPointDamageEvent M_DamageEvent;
 
@@ -772,6 +779,20 @@ private:
 	void HandleHitActorAndClearTimer(AActor* HitActor, const FVector& HitLocation, const ERTSSurfaceType HitSurface,
 	                                 const FRotator& HitRotation, const float DamageMlt,
 	                                 const FVehicleModuleDamageEvent* ModuleDamageEvent = nullptr);
+
+	/**
+	 * @brief Shells through walls: any shell flies through an opening that already goes through an opted-in wall; an
+	 * AP-type shell damages the wall first and flies on when the hole it cut goes through.
+	 * @param HitResult Trace hit on an actor without armour.
+	 * @param SurfaceType Surface of the hit, for the impact effect.
+	 * @return True when the hit is handled: the shell flew on, or it damaged the wall and exploded.
+	 */
+	bool TryPassThroughWall(const FHitResult& HitResult, const ERTSSurfaceType SurfaceType);
+	/** @return The struck mesh's hole component when it lets shells through; else the actor's only such component. */
+	static UWallHoleDamageComponent* FindPassThroughWall(const FHitResult& HitResult);
+	// Keeps flying: the wall's collision is ignored and the next trace starts where the shell struck it.
+	void ContinueThroughWall(const FHitResult& HitResult);
+	static bool GetIsWallPunchingShell(const EWeaponShellType ShellType);
 
 	/**
 	 * @brief Initiates and displays an explosion effect at the specified location upon projectile impact.

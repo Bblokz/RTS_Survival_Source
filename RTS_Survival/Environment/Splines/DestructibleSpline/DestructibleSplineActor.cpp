@@ -5,12 +5,14 @@
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
 #include "Engine/DamageEvents.h"
+#include "NavAreas/NavArea.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "SplinePieceCollapseProxy.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/FRTSCrushGate.h"
 #include "RTS_Survival/Navigation/RTSNavAgents/IRTSNavAgent/IRTSNavAgent.h"
+#include "RTS_Survival/RTSComponents/NavCollision/NavCollisionEnvObstacle/RTSNavCollisionEnvObstacle.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -57,6 +59,7 @@ void ADestructibleSplineActor::BeginPlay()
 	M_SegmentIndexByComponent.Empty();
 
 	BuildSpline();
+	AddPieceNavBlocks();
 
 	// After the pieces exist so a same-frame linked death has a spline to tear down.
 	BindMutualDestructionListeners();
@@ -83,6 +86,10 @@ void ADestructibleSplineActor::ClearBuiltSegments()
 		if (IsValid(Segment.MeshComponent))
 		{
 			Segment.MeshComponent->DestroyComponent();
+		}
+		if (IsValid(Segment.NavBlock))
+		{
+			Segment.NavBlock->DestroyComponent();
 		}
 	}
 	M_Segments.Empty();
@@ -531,6 +538,7 @@ bool ADestructibleSplineActor::GetIsValidDestructionConfig() const
 
 void ADestructibleSplineActor::RemovePieceComponent(FSplineDestructibleSegment& Segment)
 {
+	RemovePieceNavBlock(Segment);
 	if (not IsValid(Segment.MeshComponent))
 	{
 		return;
@@ -662,4 +670,61 @@ void ADestructibleSplineActor::HandleMutualDestructionActorDied()
 	// Regular spline death path: collapse every remaining piece (idempotent, so redundant linked
 	// deaths are safe no-ops) and fire BP_OnSplineFullyDestroyed once the last piece goes.
 	DestroyAllSegments();
+}
+
+// ------------------------- NAVIGATION -----------------------------
+
+void ADestructibleSplineActor::AddPieceNavBlocks()
+{
+	const UWorld* World = GetWorld();
+	if (not PieceNavArea || not World || not World->IsGameWorld())
+	{
+		return;
+	}
+	for (FSplineDestructibleSegment& Segment : M_Segments)
+	{
+		if (not Segment.bIsCollapsing && IsValid(Segment.MeshComponent))
+		{
+			AddPieceNavBlock(Segment);
+		}
+	}
+}
+
+void ADestructibleSplineActor::AddPieceNavBlock(FSplineDestructibleSegment& Segment)
+{
+	// Neighbouring boxes overlap by this much so the chord boxes leave no seam at bends.
+	constexpr float SeamOverlap = 25.f;
+	constexpr float DefaultWidthPadding = 40.f;
+	const FTransform SplineWorld = Spline->GetComponentTransform();
+	const FVector Start = SplineWorld.TransformPosition(Segment.StartPos);
+	const FVector End = SplineWorld.TransformPosition(Segment.EndPos);
+	const FVector Chord = End - Start;
+	const float HalfLength = Chord.Size() * 0.5f;
+	if (HalfLength <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+	float HalfWidth = PieceNavHalfWidth;
+	if (HalfWidth <= 0.f)
+	{
+		const float MeshHalfWidth = IsValid(PieceMesh) ? PieceMesh->GetBoundingBox().GetExtent().Y : 0.f;
+		HalfWidth = MeshHalfWidth * SplineWorld.GetScale3D().Y + DefaultWidthPadding;
+	}
+	URTSNavCollisionEnvObstacle* const NavBlock = NewObject<URTSNavCollisionEnvObstacle>(this);
+	NavBlock->SetAreaClass(PieceNavArea);
+	NavBlock->SetKeepExactBoxWhenOwnerMoves(true);
+	NavBlock->RegisterComponent();
+	NavBlock->SetUpNavModifierVolume((Start + End) * 0.5f,
+	                                 FVector(HalfLength + SeamOverlap, HalfWidth, PieceNavHalfHeight),
+	                                 FRotationMatrix::MakeFromX(Chord.GetSafeNormal()).ToQuat());
+	Segment.NavBlock = NavBlock;
+}
+
+void ADestructibleSplineActor::RemovePieceNavBlock(FSplineDestructibleSegment& Segment)
+{
+	if (IsValid(Segment.NavBlock))
+	{
+		Segment.NavBlock->DestroyComponent();
+	}
+	Segment.NavBlock = nullptr;
 }

@@ -52,6 +52,10 @@ namespace WallHoleDamageConstants
 	// Breach debris: candidate spacing as a share of one piece's side, and the most pieces one breach step throws.
 	constexpr float BreachPieceSpacingShare = 1.2f;
 	constexpr int32 MaxBreachPiecesPerStep = 60;
+	// Shells through walls: a shot closer to the face than this cosine would run inside the wall, so it never passes.
+	constexpr float MinPassThroughNormalCos = 0.3f;
+	// The faces are tested this share of the half thickness out from the centre plane, inside the concrete.
+	constexpr float PassThroughFaceSampleShare = 0.7f;
 	// Breach debris candidates sit on a grid jittered by this share of the spacing.
 	constexpr float PieceJitterShare = 0.3f;
 }
@@ -693,6 +697,132 @@ bool UWallHoleDamageComponent::GetIsMeshPointRemoved(const FVector& MeshPoint) c
 	for (const FWallHole& Hole : M_Holes)
 	{
 		if (FVector::DistSquared(MeshPoint, Hole.Centre) < FMath::Square(Hole.Radius))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UWallHoleDamageComponent::GetFlatWallFaceAt(const FVector& MeshPoint, FVector& OutMeshFaceNormal,
+                                                 float& OutThickness, float& OutCentreOffset) const
+{
+	if (GetIsFieldMode())
+	{
+		if (not M_Field.GetIsInitialised())
+		{
+			return false;
+		}
+		float U = 0.f;
+		M_Field.ProjectToPath(MeshPoint, U, OutCentreOffset);
+		(void)M_Field.GetMeshPoint(U, static_cast<float>(MeshPoint.Z), 0.f, OutMeshFaceNormal);
+		OutThickness = M_Field.GetThickness();
+		return OutThickness > 0.f;
+	}
+	if (not GetHasGrid() || not M_MeshBounds.IsValid)
+	{
+		return false;
+	}
+	// The grid runs along one axis: the wall faces the other horizontal one.
+	const bool bRunsAlongY = GridSettings.GridAxis == EWallHoleGridAxis::AlongY;
+	OutMeshFaceNormal = bRunsAlongY ? FVector::XAxisVector : FVector::YAxisVector;
+	const FVector Size = M_MeshBounds.GetSize();
+	OutThickness = static_cast<float>(bRunsAlongY ? Size.X : Size.Y);
+	OutCentreOffset = static_cast<float>(FVector::DotProduct(MeshPoint - M_MeshBounds.GetCenter(), OutMeshFaceNormal));
+	return OutThickness > 0.f;
+}
+
+bool UWallHoleDamageComponent::GetIsOpenThroughAt(const FVector& WorldPoint, const FVector& WorldDirection) const
+{
+	using namespace WallHoleDamageConstants;
+	if (not bLetShellsPassThrough || not IsValid(M_WallMesh))
+	{
+		return false;
+	}
+	// Nothing is left standing to stop the shell.
+	if (bM_HasCollapsed)
+	{
+		return true;
+	}
+	const FTransform MeshTransform = M_WallMesh->GetComponentTransform();
+	const FVector MeshPoint = MeshTransform.InverseTransformPosition(WorldPoint);
+	const FVector MeshDirection = MeshTransform.InverseTransformVector(WorldDirection).GetSafeNormal();
+	FVector FaceNormal;
+	float Thickness = 0.f;
+	float CentreOffset = 0.f;
+	if (MeshDirection.IsNearlyZero() || not GetFlatWallFaceAt(MeshPoint, FaceNormal, Thickness, CentreOffset))
+	{
+		return false;
+	}
+	const float DirectionAlongNormal = static_cast<float>(FVector::DotProduct(MeshDirection, FaceNormal));
+	if (FMath::Abs(DirectionAlongNormal) < MinPassThroughNormalCos)
+	{
+		return false;
+	}
+	// Where the shell's path is inside each face, measured from the centre plane: the collision may be thicker than
+	// the wall the mask draws (sandbags), so the hit point itself does not tell which face it is on.
+	const float FaceSampleOffset = Thickness * 0.5f * PassThroughFaceSampleShare;
+	for (const float SampleOffset : {FaceSampleOffset, -FaceSampleOffset})
+	{
+		const float AlongPath = (SampleOffset - CentreOffset) / DirectionAlongNormal;
+		if (not GetIsMeshPointRemoved(MeshPoint + MeshDirection * AlongPath))
+		{
+			return false;
+		}
+	}
+	return not GetDoesPathCrossOtherLeg(MeshPoint, MeshDirection);
+}
+
+bool UWallHoleDamageComponent::GetDoesPathCrossOtherLeg(const FVector& MeshPoint, const FVector& MeshDirection) const
+{
+	if (not GetIsFieldMode() || M_Field.GetSegmentCount() < 2)
+	{
+		return false;
+	}
+	const FVector2D Point(MeshPoint.X, MeshPoint.Y);
+	const FVector2D Direction(MeshDirection.X, MeshDirection.Y);
+	// The struck leg: the segment nearest the hit (same rule as ProjectToPath).
+	int32 StruckSegment = 0;
+	double BestDistanceSquared = TNumericLimits<double>::Max();
+	for (int32 SegmentIndex = 0; SegmentIndex < M_Field.GetSegmentCount(); ++SegmentIndex)
+	{
+		FVector2D Start;
+		FVector2D End;
+		float UStart = 0.f;
+		float UEnd = 0.f;
+		M_Field.GetSegment(SegmentIndex, Start, End, UStart, UEnd);
+		const FVector2D Closest = FMath::ClosestPointOnSegment2D(Point, Start, End);
+		const double DistanceSquared = FVector2D::DistSquared(Point, Closest);
+		if (DistanceSquared < BestDistanceSquared)
+		{
+			BestDistanceSquared = DistanceSquared;
+			StruckSegment = SegmentIndex;
+		}
+	}
+	for (int32 SegmentIndex = 0; SegmentIndex < M_Field.GetSegmentCount(); ++SegmentIndex)
+	{
+		if (SegmentIndex == StruckSegment)
+		{
+			continue;
+		}
+		FVector2D Start;
+		FVector2D End;
+		float UStart = 0.f;
+		float UEnd = 0.f;
+		M_Field.GetSegment(SegmentIndex, Start, End, UStart, UEnd);
+		const FVector2D Leg = End - Start;
+		const double Denominator = FVector2D::CrossProduct(Direction, Leg);
+		if (FMath::Abs(Denominator) < UE_KINDA_SMALL_NUMBER)
+		{
+			continue;
+		}
+		// Point + Direction * AlongPath = Start + Leg * AlongLeg.
+		const FVector2D ToStart = Start - Point;
+		const double AlongPath = FVector2D::CrossProduct(ToStart, Leg) / Denominator;
+		const double AlongLeg = FVector2D::CrossProduct(ToStart, Direction) / Denominator;
+		const double CrossingZ = MeshPoint.Z + MeshDirection.Z * AlongPath;
+		if (AlongPath > 0.0 && AlongLeg >= 0.0 && AlongLeg <= 1.0
+			&& CrossingZ >= M_Field.GetZMin() && CrossingZ <= M_Field.GetZMax())
 		{
 			return true;
 		}

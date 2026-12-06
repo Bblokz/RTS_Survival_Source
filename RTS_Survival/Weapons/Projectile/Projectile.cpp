@@ -43,6 +43,9 @@
 #include "RTS_Survival/Subsystems/FireSubsystem/RTSFireSubsystem.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Weapons/Projectile/Tests/ProjectileMapTestHooks.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogProjectileWallPass, Log, All);
 
 // --- local helpers (file-scope) ------------------------------------------------
 namespace
@@ -61,6 +64,13 @@ namespace
 	constexpr float RocketSwingMinCurveDistance = 50.0f;
 	// Floor for the rail rocket's rail-speed and arc-speed-cap multipliers, so a zero setting cannot stall the rocket.
 	constexpr float RailRocketMinSpeedMultiplier = 0.05f;
+
+	// Shells through walls (WallChunkDamage.md "Shells through walls"): what is left after punching through concrete.
+	namespace WallPassThroughConstants
+	{
+		constexpr float ArmorPenCarryOver = 0.75f;
+		constexpr float DamageCarryOver = 0.85f;
+	}
 
 	namespace RadixiteDamageConstants
 	{
@@ -359,6 +369,8 @@ void AProjectile::SetupProjectileForNewLaunch(
 	}
 #endif
 	bM_CanArmorOverPenetrate = bCanArmorOverPenetrate;
+	bM_CanPunchThroughWalls = GetIsWallPunchingShell(ShellType);
+	M_LaunchTargetActor = IsValid(NewProjectileOwner) ? NewProjectileOwner->GetCurrentTargetActor() : nullptr;
 	M_PostPenArmorPenCarryOver = FMath::Clamp(PostPenArmorPenCarryOver, 0.0f, 1.0f);
 	M_FloorArmorPenPercentageNeededAllowOverpen = FMath::Clamp(FloorArmorPenPercentageNeededAllowOverpen, 0.0f, 1.0f);
 	M_ShrapnelParticles = ShrapnelParticles;
@@ -442,6 +454,9 @@ void AProjectile::ApplyBarrageProjectileLaunchData(
 	M_ArmorPen = WeaponData.ArmorPen;
 	M_ArmorPenAtMaxRange = WeaponData.ArmorPenMaxRange;
 	bM_CanArmorOverPenetrate = false;
+	// Barrage shells come down on their target; they only pass openings that are already there.
+	bM_CanPunchThroughWalls = false;
+	M_LaunchTargetActor = nullptr;
 	M_PostPenArmorPenCarryOver = 0.0f;
 	M_FloorArmorPenPercentageNeededAllowOverpen = 0.0f;
 	M_ShrapnelParticles = WeaponData.ShrapnelParticles;
@@ -2321,15 +2336,134 @@ void AProjectile::OnAsyncTraceComplete(const FTraceHandle& TraceHandle, FTraceDa
 		OnHitArmorCalcComponent(ArmorCalculationComp, HitResult, HitActor);
 		return;
 	}
+	ERTSSurfaceType SurfaceType = FRTS_PhysicsHelper::GetRTSSurfaceType(HitResult.PhysMaterial);
+	if (TryPassThroughWall(HitResult, SurfaceType))
+	{
+		return;
+	}
 	// Handle propagation of succesful hit.
 	ProjectileHitPropagateNotification(false);
-	ERTSSurfaceType SurfaceType = FRTS_PhysicsHelper::GetRTSSurfaceType(HitResult.PhysMaterial);
 	// Always deals damage; no armor detected.
 	HandleHitActorAndClearTimer(
 		HitResult.GetActor(),
 		HitResult.Location,
 		SurfaceType,
 		MakeImpactOutwardRotationZ(HitResult), 1.f);
+}
+
+bool AProjectile::GetIsWallPunchingShell(const EWeaponShellType ShellType)
+{
+	switch (ShellType)
+	{
+	case EWeaponShellType::Shell_AP:
+	case EWeaponShellType::Shell_APHE:
+	case EWeaponShellType::Shell_APHEBC:
+	case EWeaponShellType::Shell_APCR:
+	case EWeaponShellType::Shell_Railgun:
+		return true;
+	default:
+		return false;
+	}
+}
+
+UWallHoleDamageComponent* AProjectile::FindPassThroughWall(const FHitResult& HitResult)
+{
+	const AActor* const HitActor = HitResult.GetActor();
+	if (not IsValid(HitActor))
+	{
+		return nullptr;
+	}
+	TInlineComponentArray<UWallHoleDamageComponent*> WallComponents(HitActor);
+	UWallHoleDamageComponent* OnlyPassThroughWall = nullptr;
+	int32 PassThroughWallCount = 0;
+	for (UWallHoleDamageComponent* const WallComponent : WallComponents)
+	{
+		if (not IsValid(WallComponent) || not WallComponent->GetLetsShellsPassThrough())
+		{
+			continue;
+		}
+		if (WallComponent->GetWallMeshComponent() == HitResult.GetComponent())
+		{
+			return WallComponent;
+		}
+		OnlyPassThroughWall = WallComponent;
+		++PassThroughWallCount;
+	}
+	// The collision may sit on another component than the mesh the holes are drawn on.
+	return PassThroughWallCount == 1 ? OnlyPassThroughWall : nullptr;
+}
+
+bool AProjectile::TryPassThroughWall(const FHitResult& HitResult, const ERTSSurfaceType SurfaceType)
+{
+	UWallHoleDamageComponent* const Wall = FindPassThroughWall(HitResult);
+	if (Wall == nullptr || not GetIsValidProjectileMovement())
+	{
+		return false;
+	}
+	const FVector Direction = M_ProjectileMovement->Velocity.GetSafeNormal();
+	// Any shell flies through an opening that is already there, without touching the wall; a wall that is the target
+	// is always struck, or fire aimed at its few aim points would sail through their holes and never bring it down.
+	const bool bIsAimedAtWall = M_LaunchTargetActor.Get() == HitResult.GetActor();
+	if (not bIsAimedAtWall && Wall->GetIsOpenThroughAt(HitResult.ImpactPoint, Direction))
+	{
+		UE_LOG(LogProjectileWallPass, Verbose, TEXT("RTS_WALL_PASS %s through opening in %s at %s"), *GetName(),
+		       *GetNameSafe(HitResult.GetActor()), *HitResult.ImpactPoint.ToCompactString());
+		ContinueThroughWall(HitResult);
+		return true;
+	}
+	if (not bM_CanPunchThroughWalls)
+	{
+		return false;
+	}
+	AActor* const WallActor = HitResult.GetActor();
+	ProjectileHitPropagateNotification(false);
+	// The wall cuts its hole from this damage; the shell flies on only when that hole goes through.
+	// The struck mesh routes the hit on actors with several hole components; the wall reads the shot direction from
+	// this projectile's velocity.
+	M_DamageEvent.HitInfo.Location = HitResult.ImpactPoint;
+	M_DamageEvent.HitInfo.Component = HitResult.GetComponent();
+	{
+		RTS_MAPTEST_DAMAGE_ATTACKER_WEAPON_SCOPE(M_OwningPlayer, M_ProjectileOwner);
+		if (WallActor->TakeDamage(M_FullDamage, M_DamageEvent, nullptr, this) == 0 && M_ProjectileOwner)
+		{
+			M_ProjectileOwner->OnProjectileKilledActor(WallActor);
+		}
+	}
+	// Pooled: the next launch must not route its hits by this wall's mesh.
+	M_DamageEvent.HitInfo.Component = nullptr;
+	const FRotator ImpactRotation = MakeImpactOutwardRotationZ(HitResult);
+	const bool bIsThrough = IsValid(Wall) && Wall->GetIsOpenThroughAt(HitResult.ImpactPoint, Direction);
+	UE_LOG(LogProjectileWallPass, Verbose, TEXT("RTS_WALL_PASS %s punched %s calibre=%d shell=%d through=%d at %s"),
+	       *GetName(), *GetNameSafe(WallActor), M_WeaponCalibre, static_cast<int32>(M_ShellType), bIsThrough ? 1 : 0, *HitResult.ImpactPoint.ToCompactString());
+	if (not bIsThrough)
+	{
+		// The wall already took the damage: explode here without hitting it again.
+		SpawnExplosionHandleAOE(HitResult.Location, ImpactRotation, SurfaceType, WallActor);
+		OnProjectileDormant();
+		GetWorld()->GetTimerManager().ClearTimer(M_LineTraceTimerHandle);
+		return true;
+	}
+	// Concrete dust and sound where it went in; no blast, the shell is still flying.
+	if (M_ProjectileOwner)
+	{
+		M_ProjectileOwner->CreateWeaponImpact(HitResult.ImpactPoint, SurfaceType, ImpactRotation);
+	}
+	M_ArmorPen *= WallPassThroughConstants::ArmorPenCarryOver;
+	M_ArmorPenAtMaxRange *= WallPassThroughConstants::ArmorPenCarryOver;
+	M_FullDamage *= WallPassThroughConstants::DamageCarryOver;
+	ContinueThroughWall(HitResult);
+	return true;
+}
+
+void AProjectile::ContinueThroughWall(const FHitResult& HitResult)
+{
+	// Only the struck wall mesh, for the rest of the flight: other actors (a wall behind) still stop or hole the shell.
+	// A path that would cross another leg of the same mesh (corner walls) never gets here (GetIsOpenThroughAt).
+	M_ComponentsToIgnore.AddUnique(TWeakObjectPtr<UPrimitiveComponent>(HitResult.GetComponent()));
+	// The trace that found the wall already ran on to where the shell is now; trace that stretch again without the
+	// wall, or a unit right behind it is never hit.
+	M_LastTraceLocation = HitResult.ImpactPoint;
+	bM_HasLastTraceLocation = true;
 }
 
 bool AProjectile::HandleShieldHit(UArmorCalculation* ArmorCalculation, const FHitResult& HitResult)

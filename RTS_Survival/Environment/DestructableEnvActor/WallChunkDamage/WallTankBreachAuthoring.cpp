@@ -407,6 +407,41 @@ namespace WallTankBreachAuthoring
 		       NavBlockers);
 	}
 
+	// RTS.WallHoles.SetShellPassThrough Blueprint=<wall BP> [Value=0|1]: shells through the wall's openings.
+	void SetShellPassThrough(const TArray<FString>& Args)
+	{
+		const FString Line = FString::Join(Args, TEXT(" "));
+		const FString BlueprintPath = GetArg(Line, TEXT("Blueprint"));
+		UBlueprint* const Blueprint = LoadByPath<UBlueprint>(BlueprintPath);
+		if (Blueprint == nullptr || Blueprint->SimpleConstructionScript == nullptr)
+		{
+			UE_LOG(LogWallBreachAuthoring, Error, TEXT("RTS_WALL_PASS_SETUP FAIL no actor Blueprint %s"), *BlueprintPath);
+			return;
+		}
+		Blueprint->Modify();
+		bool bHolesInherited = false;
+		USCS_Node* const HolesNode = FindNodeOfClass(*Blueprint, UWallHoleDamageComponent::StaticClass(), bHolesInherited);
+		UWallHoleDamageComponent* const Holes = Cast<UWallHoleDamageComponent>(
+			GetEditableTemplate(*Blueprint, HolesNode, bHolesInherited));
+		if (Holes == nullptr)
+		{
+			UE_LOG(LogWallBreachAuthoring, Error, TEXT("RTS_WALL_PASS_SETUP FAIL %s has no WallHoleDamage"), *BlueprintPath);
+			return;
+		}
+		const FString Value = GetArg(Line, TEXT("Value"));
+		Holes->Editor_SetLetShellsPassThrough(Value.IsEmpty() || Value == TEXT("1"));
+		FKismetEditorUtilities::CompileBlueprint(Blueprint);
+		const bool bSaved = Blueprint->Status != BS_Error && SaveAsset(*Blueprint);
+		UE_LOG(LogWallBreachAuthoring, Display, TEXT("RTS_WALL_PASS_SETUP %s %s inherited=%d field=%d pass=%d"),
+		       bSaved ? TEXT("SAVED") : TEXT("FAIL"), *BlueprintPath, bHolesInherited ? 1 : 0,
+		       Holes->GetIsFieldMode() ? 1 : 0, Holes->GetLetsShellsPassThrough() ? 1 : 0);
+	}
+
+	FAutoConsoleCommand SetShellPassThroughCommand(
+		TEXT("RTS.WallHoles.SetShellPassThrough"),
+		TEXT("Shells fly through the wall's openings. Args: Blueprint= [Value=0|1]"),
+		FConsoleCommandWithArgsDelegate::CreateStatic(&SetShellPassThrough));
+
 	FAutoConsoleCommand ConfigureRusWallCommand(
 		TEXT("RTS.WallBreach.ConfigureRusWall"),
 		TEXT("Field holes + tank breaches on a wall BP. Args: Blueprint= Materials=a|b [Path=x,y;x,y] [Thickness=] "
