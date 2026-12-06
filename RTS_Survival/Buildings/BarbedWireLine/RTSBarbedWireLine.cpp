@@ -16,6 +16,7 @@
 #include "RTS_Survival/Player/ConstructionPreview/MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldConstruction.h"
 #include "RTS_Survival/RTSComponents/NavCollision/RTSNavCollision.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
@@ -24,12 +25,18 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 
+// A piece's mesh footprint on the ground plan: a box turned with the piece.
+struct FBarrierPieceFootprint
+{
+	FVector2D Centre = FVector2D::ZeroVector;
+	FVector2D AxisX = FVector2D(1.0f, 0.0f);
+	FVector2D AxisY = FVector2D(0.0f, 1.0f);
+	FVector2D HalfExtent = FVector2D::ZeroVector;
+};
+
 namespace RTSBarbedWireLinePrivate
 {
 	constexpr float GroundTraceHalfHeight = 2000.0f;
-	// The ground is sampled this far to either side of the wire to lean the piece with a side slope; about the depth
-	// of the coil.
-	constexpr float GroundSampleHalfDepth = 60.0f;
 	// Piece ends this close together continue each other: a line started on another line's end joins it there.
 	constexpr float JoinedEndTolerance = 75.0f;
 	// A closing line whose length is this little more than whole pieces gets no extra piece for it.
@@ -39,13 +46,15 @@ namespace RTSBarbedWireLinePrivate
 	// Obstacles are looked for in a box over the coil, from this far above the ground under the piece.
 	constexpr float ObstacleQueryGroundClearance = 25.0f;
 	constexpr float ObstacleQueryHalfHeight = 75.0f;
-	constexpr float ObstacleQueryHalfDepth = 45.0f;
 	const FName PlacementOkayParameter(TEXT("PlacementOkay"));
 	const TCHAR* const DefaultPieceClass = TEXT(
 		"/Game/RTS_Survival/Blueprints/Squads/FieldConstructions/Ger_BarbedWire_FieldConstruction."
 		"Ger_BarbedWire_FieldConstruction_C");
 	const TCHAR* const DefaultPieceMesh = TEXT(
 		"/Game/RTS_Survival/Meshes/Military/Barriers/SM_RTS_Barrier_BarbWire.SM_RTS_Barrier_BarbWire");
+	// Footprints of solid pieces are shrunk this much before they are compared: the mesh bounds box a piece (such as a
+	// hedgehog's crossed beams) that does not fill its corners.
+	constexpr float StackFootprintScale = 0.9f;
 	const TCHAR* const DefaultPlannedPieceMaterial = TEXT(
 		"/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/MI_ConstructionPrev.MI_ConstructionPrev");
 
@@ -57,6 +66,43 @@ namespace RTSBarbedWireLinePrivate
 			Length += FVector2D::Distance(Path[PointIndex - 1], Path[PointIndex]);
 		}
 		return Length;
+	}
+
+	bool GetDoSpansShareAnEnd(const FBarbedWireSpan& First, const FBarbedWireSpan& Second)
+	{
+		for (const FVector2D& FirstEnd : {First.Start, First.End})
+		{
+			for (const FVector2D& SecondEnd : {Second.Start, Second.End})
+			{
+				if (FVector2D::Distance(FirstEnd, SecondEnd) <= JoinedEndTolerance)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** @return Half the footprint's width along an axis. */
+	float GetFootprintRadiusAlong(const FBarrierPieceFootprint& Footprint, const FVector2D& Axis)
+	{
+		return Footprint.HalfExtent.X * FMath::Abs(Footprint.AxisX | Axis) +
+			Footprint.HalfExtent.Y * FMath::Abs(Footprint.AxisY | Axis);
+	}
+
+	/** @return Whether two footprints overlap: no axis of either separates them. */
+	bool GetDoFootprintsOverlap(const FBarrierPieceFootprint& First, const FBarrierPieceFootprint& Second)
+	{
+		const FVector2D Between = Second.Centre - First.Centre;
+		for (const FVector2D& Axis : {First.AxisX, First.AxisY, Second.AxisX, Second.AxisY})
+		{
+			const float Separation = FMath::Abs(Between | Axis);
+			if (Separation >= GetFootprintRadiusAlong(First, Axis) + GetFootprintRadiusAlong(Second, Axis))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** @return The way the path runs at its end; X when it has no length. */
@@ -106,7 +152,8 @@ TArray<FBarbedWireSpan> ARTSBarbedWireLine::PlanAlongPath(
 	const TArray<FVector2D>& Path,
 	const float PieceLength,
 	const float MaximumLength,
-	const bool bEndOnPathEnd)
+	const bool bEndOnPathEnd,
+	const EBarrierLineClosingFit ClosingFit)
 {
 	using namespace RTSBarbedWireLinePrivate;
 	TArray<FBarbedWireSpan> Spans;
@@ -116,6 +163,20 @@ TArray<FBarbedWireSpan> ARTSBarbedWireLine::PlanAlongPath(
 		return Spans;
 	}
 	const int32 MaximumPieces = FMath::Max(1, FMath::FloorToInt32((MaximumLength + KINDA_SMALL_NUMBER) / PieceLength));
+	const int32 EvenPieceCount = FMath::Max(1, FMath::RoundToInt32(PathLength / PieceLength));
+	if (bEndOnPathEnd && ClosingFit == EBarrierLineClosingFit::SpreadEvenly && PathLength > 1.0f &&
+		EvenPieceCount <= MaximumPieces)
+	{
+		// Evenly long pieces from start to end: no two solid pieces stand inside each other where the line closes.
+		const float EvenPieceLength = PathLength / EvenPieceCount;
+		for (int32 PieceIndex = 0; PieceIndex < EvenPieceCount; ++PieceIndex)
+		{
+			FBarbedWireSpan& Span = Spans.AddDefaulted_GetRef();
+			Span.Start = GetPointAlongPath(Path, PieceIndex * EvenPieceLength);
+			Span.End = GetPointAlongPath(Path, (PieceIndex + 1) * EvenPieceLength);
+		}
+		return Spans;
+	}
 	const int32 ClosingPieceCount = FMath::Max(1, FMath::CeilToInt32(PathLength / PieceLength - ClosingPieceTolerance));
 	// A line too long to close within the maximum is laid as a free line instead.
 	const bool bCloses = bEndOnPathEnd && PathLength > 1.0f && ClosingPieceCount <= MaximumPieces;
@@ -233,7 +294,7 @@ bool ARTSBarbedWireLine::GetIsPieceOnObstacle(const FBarbedWirePieceRuntime& Pie
 	TArray<FOverlapResult> Overlaps;
 	World->OverlapMultiByChannel(Overlaps, QueryCentre, PieceRotation, COLLISION_OBJ_BUILDING_PLACEMENT, QueryBox,
 	                             FCollisionQueryParams(SCENE_QUERY_STAT(BarbedWireObstacle), false, this));
-	const UClass* WireClass = PieceClass.Get();
+	const UClass* WireClass = PieceClass.LoadSynchronous();
 	return Overlaps.ContainsByPredicate([WireClass](const FOverlapResult& Overlap)
 	{
 		const AActor* OverlappedActor = Overlap.GetActor();
@@ -248,6 +309,112 @@ bool ARTSBarbedWireLine::GetIsPieceOnObstacle(const FBarbedWirePieceRuntime& Pie
 			(IsValid(WireClass) && OverlappedActor->IsA(WireClass));
 		return not bIsUnit && not bIsWire && not OverlappedActor->IsA<ABuildingGridOverlay>();
 	});
+}
+
+bool ARTSBarbedWireLine::GetIsPieceStackedOnOwnKind(const int32 PieceIndex)
+{
+	using namespace RTSBarbedWireLinePrivate;
+	if (bMayStackOnOwnKind || not M_Pieces.IsValidIndex(PieceIndex))
+	{
+		return false;
+	}
+	const FBarbedWireSpan Span = M_Pieces[PieceIndex].Span;
+	const FBarrierPieceFootprint Footprint = GetPieceFootprint(GetPieceActorTransform(M_Pieces[PieceIndex]));
+	// Its own earlier pieces, for a drag that crosses itself.
+	for (int32 EarlierIndex = 0; EarlierIndex < PieceIndex; ++EarlierIndex)
+	{
+		const FBarbedWirePieceRuntime& EarlierPiece = M_Pieces[EarlierIndex];
+		if (GetDoSpansShareAnEnd(Span, EarlierPiece.Span))
+		{
+			continue;
+		}
+		if (GetDoFootprintsOverlap(Footprint, GetPieceFootprint(GetPieceActorTransform(EarlierPiece))))
+		{
+			return true;
+		}
+	}
+	TSet<const AActor*> LinePieceActors;
+	if (GetIsOverlappingOtherLines(Span, Footprint, LinePieceActors))
+	{
+		return true;
+	}
+	return GetIsOverlappingLonePieces(Footprint, LinePieceActors);
+}
+
+bool ARTSBarbedWireLine::GetIsOverlappingOtherLines(const FBarbedWireSpan& Span,
+                                                    const FBarrierPieceFootprint& Footprint,
+                                                    TSet<const AActor*>& OutLinePieceActors)
+{
+	using namespace RTSBarbedWireLinePrivate;
+	for (TActorIterator<ARTSBarbedWireLine> LineIterator(GetWorld()); LineIterator; ++LineIterator)
+	{
+		ARTSBarbedWireLine* OtherLine = *LineIterator;
+		if (not IsValid(OtherLine) || OtherLine == this || OtherLine->GetClass() != GetClass())
+		{
+			continue;
+		}
+		for (const FBarbedWirePieceRuntime& OtherPiece : OtherLine->GetPieces())
+		{
+			OutLinePieceActors.Add(OtherPiece.WireActor.Get());
+			if (not OtherPiece.GetIsStanding() || GetDoSpansShareAnEnd(Span, OtherPiece.Span))
+			{
+				continue;
+			}
+			// Same class, so the same mesh: this line's footprint fits the other line's pieces too.
+			if (GetDoFootprintsOverlap(Footprint, GetPieceFootprint(OtherLine->GetPieceActorTransform(OtherPiece))))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool ARTSBarbedWireLine::GetIsOverlappingLonePieces(const FBarrierPieceFootprint& Footprint,
+                                                    const TSet<const AActor*>& LinePieceActors)
+{
+	const UClass* LonePieceClass = PieceClass.LoadSynchronous();
+	if (not IsValid(LonePieceClass))
+	{
+		return false;
+	}
+	for (TActorIterator<AFieldConstruction> PieceIterator(GetWorld()); PieceIterator; ++PieceIterator)
+	{
+		AFieldConstruction* LonePiece = *PieceIterator;
+		// A dying piece leaves a gap that may be filled at once, as the line pieces do.
+		if (not IsValid(LonePiece) || not LonePiece->IsA(LonePieceClass) || LinePieceActors.Contains(LonePiece) ||
+			not LonePiece->IsUnitAlive())
+		{
+			continue;
+		}
+		if (RTSBarbedWireLinePrivate::GetDoFootprintsOverlap(Footprint,
+		                                                     GetPieceFootprint(LonePiece->GetActorTransform())))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+FBarrierPieceFootprint ARTSBarbedWireLine::GetPieceFootprint(const FTransform& PieceActorTransform)
+{
+	using namespace RTSBarbedWireLinePrivate;
+	FBarrierPieceFootprint Footprint;
+	const UStaticMesh* Mesh = GetPieceMesh();
+	if (not IsValid(Mesh))
+	{
+		Footprint.Centre = FVector2D(PieceActorTransform.GetLocation());
+		return Footprint;
+	}
+	const FBox MeshBox = Mesh->GetBoundingBox();
+	const FVector Scale = PieceActorTransform.GetScale3D().GetAbs();
+	const float YawRadians = FMath::DegreesToRadians(PieceActorTransform.Rotator().Yaw);
+	Footprint.Centre = FVector2D(PieceActorTransform.TransformPosition(MeshBox.GetCenter()));
+	Footprint.AxisX = FVector2D(FMath::Cos(YawRadians), FMath::Sin(YawRadians));
+	Footprint.AxisY = FVector2D(-Footprint.AxisX.Y, Footprint.AxisX.X);
+	Footprint.HalfExtent = FVector2D(MeshBox.GetExtent().X * Scale.X, MeshBox.GetExtent().Y * Scale.Y) *
+		StackFootprintScale;
+	return Footprint;
 }
 
 void ARTSBarbedWireLine::GetOpenEndsWithinLine(TArray<FVector>& OutOpenEnds) const
@@ -279,7 +446,8 @@ bool ARTSBarbedWireLine::FindOpenEndNear(
 	const float Radius,
 	const int32 OwningPlayer,
 	const ARTSBarbedWireLine* IgnoredLine,
-	FVector& OutEnd)
+	FVector& OutEnd,
+	const UClass* LineClass)
 {
 	using namespace RTSBarbedWireLinePrivate;
 	if (not IsValid(World))
@@ -292,8 +460,9 @@ bool ARTSBarbedWireLine::FindOpenEndNear(
 	for (TActorIterator<ARTSBarbedWireLine> LineIterator(World); LineIterator; ++LineIterator)
 	{
 		const ARTSBarbedWireLine* Line = *LineIterator;
+		const bool bIsOtherKindOfLine = LineClass != nullptr && IsValid(Line) && Line->GetClass() != LineClass;
 		if (not IsValid(Line) || Line == IgnoredLine || not Line->GetIsUnderConstruction() ||
-			Line->GetOwningPlayer() != OwningPlayer)
+			Line->GetOwningPlayer() != OwningPlayer || bIsOtherKindOfLine)
 		{
 			continue;
 		}
@@ -389,6 +558,31 @@ UStaticMesh* ARTSBarbedWireLine::GetPieceMesh()
 	return M_LoadedPieceMesh;
 }
 
+FVector ARTSBarbedWireLine::GetPieceMeshCentreOffset()
+{
+	if (M_PieceMeshCentreOffset.IsSet())
+	{
+		return M_PieceMeshCentreOffset.GetValue();
+	}
+	const UStaticMesh* Mesh = GetPieceMesh();
+	if (not bCentrePieceMeshOnSpan || not IsValid(Mesh))
+	{
+		M_PieceMeshCentreOffset = FVector::ZeroVector;
+		return FVector::ZeroVector;
+	}
+	// Only across the ground: the mesh keeps standing on its own origin's height.
+	const FVector MeshCentre = Mesh->GetBoundingBox().GetCenter();
+	M_PieceMeshCentreOffset = FVector(-MeshCentre.X, -MeshCentre.Y, 0.0f);
+	return M_PieceMeshCentreOffset.GetValue();
+}
+
+FTransform ARTSBarbedWireLine::GetPieceActorTransform(const FBarbedWirePieceRuntime& Piece)
+{
+	FTransform ActorTransform = Piece.GroundTransform;
+	ActorTransform.AddToTranslation(Piece.GroundTransform.TransformVectorNoScale(GetPieceMeshCentreOffset()));
+	return ActorTransform;
+}
+
 UMaterialInterface* ARTSBarbedWireLine::GetPlannedMaterial()
 {
 	if (IsValid(M_PlannedMaterial))
@@ -473,7 +667,7 @@ void ARTSBarbedWireLine::ShowPieceState(FBarbedWirePieceRuntime& Piece)
 	const float SinkDepth = Piece.State == EBarbedWirePieceState::Building
 		                        ? (1.0f - Piece.BuildProgress) * BuildStartDepth
 		                        : 0.0f;
-	FTransform ShownTransform = Piece.GroundTransform;
+	FTransform ShownTransform = GetPieceActorTransform(Piece);
 	ShownTransform.AddToTranslation(-Piece.GroundTransform.GetRotation().GetUpVector() * SinkDepth);
 	GhostComponent->SetWorldTransform(ShownTransform);
 }
@@ -650,7 +844,7 @@ void ARTSBarbedWireLine::FinishPiece(const int32 PieceIndex)
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AFieldConstruction* WireActor = World->SpawnActor<AFieldConstruction>(
-		WireClass, Piece.GroundTransform, SpawnParameters);
+		WireClass, GetPieceActorTransform(Piece), SpawnParameters);
 	if (not IsValid(WireActor) || WireActor->IsActorBeingDestroyed())
 	{
 		// A vehicle that stood on the spot when the piece was strung crushed it while it spawned.
@@ -662,9 +856,49 @@ void ARTSBarbedWireLine::FinishPiece(const int32 PieceIndex)
 	Piece.BuildProgress = 1.0f;
 	DestroyGhost(Piece);
 	BindToWireActor(PieceIndex, *WireActor);
+	if (bPiecesGiveSocketCover)
+	{
+		RegisterPieceCover(*WireActor);
+	}
 	// Soldiers that walked onto the spot while it was strung now stand in wire; they step out of it.
 	FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromBounds(
 		this, GetPieceWorldBounds(Piece), FRotator::ZeroRotator);
+}
+
+void ARTSBarbedWireLine::RegisterPieceCover(AFieldConstruction& WireActor)
+{
+	URTSCoverFinderWorldSubsystem* CoverFinder = GetWorld()->GetSubsystem<URTSCoverFinderWorldSubsystem>();
+	const UStaticMesh* Mesh = GetPieceMesh();
+	if (not IsValid(CoverFinder) || not IsValid(Mesh))
+	{
+		return;
+	}
+	// The piece meshes carry no cover sockets, so they are laid out here around the piece mesh, which is what shows
+	// while the piece stands: across the line is the mesh's Y axis, as the pieces are laid.
+	const FBox MeshBounds = Mesh->GetBoundingBox();
+	const FVector MeshCentre = MeshBounds.GetCenter();
+	const float SocketDistanceAcross = MeshBounds.GetExtent().Y + CoverSocketStandOff;
+	const FTransform ActorTransform = WireActor.GetActorTransform();
+	constexpr float SideSigns[] = {1.0f, -1.0f};
+	constexpr float AlongSigns[] = {-1.0f, 1.0f};
+	TArray<FRTSSpawnedCoverSocket> CoverSockets;
+	for (const float SideSign : SideSigns)
+	{
+		// The soldier looks across the line at the piece.
+		const FRotator LocalFacing(0.0f, SideSign > 0.0f ? -90.0f : 90.0f, 0.0f);
+		for (const float AlongSign : AlongSigns)
+		{
+			const FVector LocalSocket(MeshCentre.X + AlongSign * CoverSocketHalfSpacing,
+			                          MeshCentre.Y + SideSign * SocketDistanceAcross, 0.0f);
+			FRTSSpawnedCoverSocket& CoverSocket = CoverSockets.AddDefaulted_GetRef();
+			CoverSocket.SocketName = FName(*FString::Printf(TEXT("crouch_%s_%d"),
+			                                                SideSign > 0.0f ? TEXT("right") : TEXT("left"),
+			                                                CoverSockets.Num()));
+			CoverSocket.WorldTransform = FTransform(LocalFacing, LocalSocket) * ActorTransform;
+			CoverSocket.MaxStepBackToNavigation = CoverSocketMaxStepBack;
+		}
+	}
+	CoverFinder->RegisterSocketCoverOfSpawnedActor(&WireActor, CoverSockets);
 }
 
 void ARTSBarbedWireLine::BindToWireActor(const int32 PieceIndex, AFieldConstruction& WireActor)
@@ -688,6 +922,12 @@ void ARTSBarbedWireLine::OnWireActorDied(const int32 PieceIndex)
 		if (URTSNavCollision* NavCollision = WireActor->FindComponentByClass<URTSNavCollision>())
 		{
 			NavCollision->EnableAffectNavmesh(false);
+		}
+		// The collapsing wreck shelters nobody; its points go now, not when it is removed.
+		URTSCoverFinderWorldSubsystem* CoverFinder = GetWorld()->GetSubsystem<URTSCoverFinderWorldSubsystem>();
+		if (bPiecesGiveSocketCover && IsValid(CoverFinder))
+		{
+			CoverFinder->UnregisterSocketCoverOfActor(WireActor);
 		}
 	}
 	MarkPieceDestroyed(PieceIndex);

@@ -20,6 +20,21 @@ struct FRTSActorCoverSocket
 	FVector ApproachLocation = FVector::ZeroVector;
 };
 
+/**
+ * @brief One named cover socket of an actor spawned during play whose mesh carries no sockets for it, such as a
+ * hedgehog of a row. Handed to URTSCoverFinderWorldSubsystem::RegisterSocketCoverOfSpawnedActor and treated like a
+ * mesh cover socket: the name decides the kind, and the point is moved onto the navmesh close by.
+ */
+struct FRTSSpawnedCoverSocket
+{
+	FName SocketName;
+	// Where the soldier holds, looking along the forward axis toward the cover.
+	FTransform WorldTransform = FTransform::Identity;
+	// How far the point may move back from the cover to reach navmesh soldiers may stand on. A spawned actor's own
+	// nav area can reach past where its sockets are laid out; 0 keeps the usual nearest-navmesh projection.
+	float MaxStepBackToNavigation = 0.0f;
+};
+
 UINTERFACE(MinimalAPI)
 class URTSCoverSocketSource : public UInterface
 {

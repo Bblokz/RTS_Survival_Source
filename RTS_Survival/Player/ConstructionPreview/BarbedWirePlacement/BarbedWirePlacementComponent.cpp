@@ -5,6 +5,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Buildings/BarbedWireLine/RTSHedgehogLine.h"
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/BuildRadiusPlacementRules/BuildRadiusPlacementRules.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -40,14 +41,18 @@ UBarbedWirePlacementComponent::UBarbedWirePlacementComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	LineClass = ARTSBarbedWireLine::StaticClass();
+	HedgehogLineClass = ARTSHedgehogLine::StaticClass();
 }
 
 void UBarbedWirePlacementComponent::StartPlacement(
 	UTrainerComponent* Trainer,
 	const TMap<ERTSResourceType, int32>& CostPerPiece,
-	const TArray<URadiusComp*>& BuildRadii)
+	const TArray<URadiusComp*>& BuildRadii,
+	const EBarrierLineKind LineKind)
 {
 	CancelPlacement();
+	M_LineKind = LineKind;
+	M_ActiveLineClass = ResolveLineClass(LineKind);
 	M_Trainer = Trainer;
 	M_CostPerPiece = CostPerPiece;
 	M_BuildRadii.Reset();
@@ -188,7 +193,30 @@ float UBarbedWirePlacementComponent::GetPieceLength() const
 {
 	return IsValid(M_PreviewLine)
 		       ? M_PreviewLine->GetPieceLength()
-		       : GetDefault<ARTSBarbedWireLine>()->GetPieceLength();
+		       : GetActiveLineClass()->GetDefaultObject<ARTSBarbedWireLine>()->GetPieceLength();
+}
+
+EBarrierLineClosingFit UBarbedWirePlacementComponent::GetClosingFit() const
+{
+	return IsValid(M_PreviewLine)
+		       ? M_PreviewLine->GetClosingFit()
+		       : GetActiveLineClass()->GetDefaultObject<ARTSBarbedWireLine>()->GetClosingFit();
+}
+
+TSubclassOf<ARTSBarbedWireLine> UBarbedWirePlacementComponent::ResolveLineClass(const EBarrierLineKind LineKind) const
+{
+	const bool bIsHedgehogs = LineKind == EBarrierLineKind::Hedgehogs;
+	UClass* LoadedClass = bIsHedgehogs ? HedgehogLineClass.LoadSynchronous() : LineClass.LoadSynchronous();
+	if (IsValid(LoadedClass))
+	{
+		return LoadedClass;
+	}
+	return bIsHedgehogs ? ARTSHedgehogLine::StaticClass() : ARTSBarbedWireLine::StaticClass();
+}
+
+TSubclassOf<ARTSBarbedWireLine> UBarbedWirePlacementComponent::GetActiveLineClass() const
+{
+	return M_ActiveLineClass ? M_ActiveLineClass : TSubclassOf<ARTSBarbedWireLine>(ARTSBarbedWireLine::StaticClass());
 }
 
 bool UBarbedWirePlacementComponent::EnsurePreviewLine(const FVector& SpawnLocation)
@@ -202,11 +230,7 @@ bool UBarbedWirePlacementComponent::EnsurePreviewLine(const FVector& SpawnLocati
 	{
 		return false;
 	}
-	UClass* SpawnClass = LineClass.LoadSynchronous();
-	if (not IsValid(SpawnClass))
-	{
-		SpawnClass = ARTSBarbedWireLine::StaticClass();
-	}
+	UClass* SpawnClass = GetActiveLineClass();
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	M_PreviewLine = World->SpawnActor<ARTSBarbedWireLine>(SpawnClass, FTransform(SpawnLocation), SpawnParameters);
@@ -244,7 +268,7 @@ FVector UBarbedWirePlacementComponent::GetSnappedStart(const FVector& Location, 
 	FVector OpenEnd;
 	bOutIsSnapped = ARTSBarbedWireLine::FindOpenEndNear(
 		GetWorld(), FVector2D(Location), SnapRadius, BarbedWirePlacementPrivate::PlayerOwnedTeam, M_PreviewLine,
-		OpenEnd);
+		OpenEnd, GetActiveLineClass());
 	return bOutIsSnapped ? OpenEnd : Location;
 }
 
@@ -315,7 +339,7 @@ void UBarbedWirePlacementComponent::UpdateEndSnap(const FVector2D& PathEnd, cons
 	}
 	FVector OpenEnd;
 	const bool bFoundOpenEnd = ARTSBarbedWireLine::FindOpenEndNear(
-		GetWorld(), PathEnd, Radius, PlayerOwnedTeam, M_PreviewLine, OpenEnd);
+		GetWorld(), PathEnd, Radius, PlayerOwnedTeam, M_PreviewLine, OpenEnd, GetActiveLineClass());
 	// The end the line started on is open while the line is only laid out; the line never closes back onto it.
 	const bool bIsStartEnd = bFoundOpenEnd && FVector2D::Distance(FVector2D(OpenEnd), LineStart) <= StartEndTolerance;
 	if (bFoundOpenEnd && not bIsStartEnd)
@@ -343,7 +367,7 @@ void UBarbedWirePlacementComponent::ShowPlan(TArray<FVector2D> PlanPath, const b
 	M_LastPlanPath = PlanPath;
 	bM_LastPlanEndSnapped = bEndsOnPathEnd;
 	const TArray<FBarbedWireSpan> Spans = ARTSBarbedWireLine::PlanAlongPath(
-		PlanPath, GetPieceLength(), MaximumLineLength, bEndsOnPathEnd);
+		PlanPath, GetPieceLength(), MaximumLineLength, bEndsOnPathEnd, GetClosingFit());
 	M_PlannedSpans = KeepBuildablePieces(Spans);
 	if (not M_PlannedSpans.IsEmpty())
 	{
@@ -394,11 +418,17 @@ TArray<FBarbedWireSpan> UBarbedWirePlacementComponent::KeepBuildablePieces(const
 {
 	// The preview lays the pieces onto the ground, which tells how far each leans and whether it has ground.
 	M_PreviewLine->SetPlannedPieces(Spans, M_StartHeight);
-	const int32 FirstUnbuildablePiece = M_PreviewLine->GetPieces().IndexOfByPredicate(
-		[this](const FBarbedWirePieceRuntime& Piece)
+	int32 FirstUnbuildablePiece = INDEX_NONE;
+	for (int32 PieceIndex = 0; PieceIndex < M_PreviewLine->GetPieceCount(); ++PieceIndex)
+	{
+		// Solid pieces (hedgehogs) also stop before pieces of their kind they would stand in.
+		if (not GetIsPieceBuildable(M_PreviewLine->GetPieces()[PieceIndex]) ||
+			M_PreviewLine->GetIsPieceStackedOnOwnKind(PieceIndex))
 		{
-			return not GetIsPieceBuildable(Piece);
-		});
+			FirstUnbuildablePiece = PieceIndex;
+			break;
+		}
+	}
 	if (FirstUnbuildablePiece == INDEX_NONE)
 	{
 		return Spans;
@@ -472,40 +502,78 @@ FPlacementPanelContent UBarbedWirePlacementComponent::MakePlacementPanelContent(
 	const bool bIsDrawing = M_Phase == EBarbedWirePlacementPhase::Drawing;
 	const bool bCanBuildPlan = not M_PlannedSpans.IsEmpty();
 	const bool bIsJoined = bIsDrawing ? M_EndSnap.IsSet() || bM_IsStartSnapped : bM_IsStartSnapped;
+	const bool bIsHedgehogs = GetIsHedgehogs();
 	FPlacementPanelContent Content;
-	Content.Title = NSLOCTEXT("PlacementPanel", "WireTitle", "STRING BARBED WIRE");
+	Content.Title = bIsHedgehogs
+		                ? NSLOCTEXT("PlacementPanel", "HedgehogTitle", "SET HEDGEHOGS")
+		                : NSLOCTEXT("PlacementPanel", "WireTitle", "STRING BARBED WIRE");
 	if (not bCanBuildPlan)
 	{
 		Content.Status = EPlacementPanelStatus::Blocked;
-		Content.StatusText = NSLOCTEXT("PlacementPanel", "WireBlocked",
-		                               "Can't string wire here: blocked, too steep or outside the build radius");
+		Content.StatusText = bIsHedgehogs
+			                     ? NSLOCTEXT("PlacementPanel", "HedgehogBlocked",
+			                                 "Can't set hedgehogs here: blocked, too steep or outside the build radius")
+			                     : NSLOCTEXT("PlacementPanel", "WireBlocked",
+			                                 "Can't string wire here: blocked, too steep or outside the build radius");
 	}
 	else if (bIsDrawing)
 	{
 		Content.Status = EPlacementPanelStatus::Ready;
-		Content.StatusText = M_EndSnap.IsSet()
-			                     ? NSLOCTEXT("PlacementPanel", "WireFinishJoined", "Click to finish, joined to the wire end")
-			                     : NSLOCTEXT("PlacementPanel", "WireFinish", "Click to finish the wire");
+		if (bIsHedgehogs)
+		{
+			Content.StatusText = M_EndSnap.IsSet()
+				                     ? NSLOCTEXT("PlacementPanel", "HedgehogFinishJoined",
+				                                 "Click to finish, joined to the hedgehog row")
+				                     : NSLOCTEXT("PlacementPanel", "HedgehogFinish", "Click to finish the row");
+		}
+		else
+		{
+			Content.StatusText = M_EndSnap.IsSet()
+				                     ? NSLOCTEXT("PlacementPanel", "WireFinishJoined", "Click to finish, joined to the wire end")
+				                     : NSLOCTEXT("PlacementPanel", "WireFinish", "Click to finish the wire");
+		}
 	}
 	else
 	{
 		Content.Status = EPlacementPanelStatus::Info;
-		Content.StatusText = bM_IsStartSnapped
-			                     ? NSLOCTEXT("PlacementPanel", "WireStartJoined", "Click to start on the wire end")
-			                     : NSLOCTEXT("PlacementPanel", "WireStart", "Click to set the start");
+		if (bIsHedgehogs)
+		{
+			Content.StatusText = bM_IsStartSnapped
+				                     ? NSLOCTEXT("PlacementPanel", "HedgehogStartJoined", "Click to start on the row's end")
+				                     : NSLOCTEXT("PlacementPanel", "WireStart", "Click to set the start");
+		}
+		else
+		{
+			Content.StatusText = bM_IsStartSnapped
+				                     ? NSLOCTEXT("PlacementPanel", "WireStartJoined", "Click to start on the wire end")
+				                     : NSLOCTEXT("PlacementPanel", "WireStart", "Click to set the start");
+		}
 	}
 	const float LengthCm = M_PlannedSpans.Num() * GetPieceLength();
-	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "WireLengthLabel", "Length"),
-		FText::FromString(FString::Printf(TEXT("%.0f / %.0f m (%d pieces)"), LengthCm / CentimetresPerMetre,
-		                                  MaximumLineLength / CentimetresPerMetre, M_PlannedSpans.Num())), false});
+	const FString LengthText = FString::Printf(TEXT("%.0f / %.0f m (%d %s)"), LengthCm / CentimetresPerMetre,
+	                                           MaximumLineLength / CentimetresPerMetre, M_PlannedSpans.Num(),
+	                                           bIsHedgehogs ? TEXT("hedgehogs") : TEXT("pieces"));
+	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "WireLengthLabel", "Length"), FText::FromString(LengthText), false});
 	if (not M_CostPerPiece.IsEmpty())
 	{
-		Content.Stats.Add({NSLOCTEXT("PlacementPanel", "WireCostLabel", "Cost while strung"), MakeCostText(), false});
+		Content.Stats.Add({
+			bIsHedgehogs
+				? NSLOCTEXT("PlacementPanel", "HedgehogCostLabel", "Cost while set")
+				: NSLOCTEXT("PlacementPanel", "WireCostLabel", "Cost while strung"),
+			MakeCostText(), false
+		});
 	}
-	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "WireJoinLabel", "Wire end"),
+	Content.Stats.Add({
+		bIsHedgehogs
+			? NSLOCTEXT("PlacementPanel", "HedgehogJoinLabel", "Row end")
+			: NSLOCTEXT("PlacementPanel", "WireJoinLabel", "Wire end"),
 		bIsJoined
 			? NSLOCTEXT("PlacementPanel", "WireJoined", "Joined")
-			: NSLOCTEXT("PlacementPanel", "WireNotJoined", "Move near an open wire end"), false});
+			: bIsHedgehogs
+			? NSLOCTEXT("PlacementPanel", "HedgehogNotJoined", "Move near an open row end")
+			: NSLOCTEXT("PlacementPanel", "WireNotJoined", "Move near an open wire end"),
+		false
+	});
 	Content.KeyHints.Add({{NSLOCTEXT("PlacementPanel", "PrimaryKey", "LMB")},
 		bIsDrawing
 			? NSLOCTEXT("PlacementPanel", "WireFinishAction", "Finish")

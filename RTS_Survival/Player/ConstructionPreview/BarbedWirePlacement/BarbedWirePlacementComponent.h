@@ -15,6 +15,16 @@ class UTrainerComponent;
 class UW_PlacementPanel;
 struct FPlacementPanelContent;
 
+/** Which line the player drags out from the HQ's Barriers tab; both are laid out the same way. */
+UENUM()
+enum class EBarrierLineKind : uint8
+{
+	// Barbed wire coils (ARTSBarbedWireLine): stop infantry, every vehicle crushes them.
+	BarbedWire,
+	// Czech hedgehogs (ARTSHedgehogLine): stop light and medium vehicles, heavy tanks crush them.
+	Hedgehogs
+};
+
 UENUM()
 enum class EBarbedWirePlacementPhase : uint8
 {
@@ -33,6 +43,8 @@ enum class EBarbedWirePlacementPhase : uint8
  * builds; pieces outside the build radii, on too steep ground or on a building cut the line short. Both ends snap to the open ends
  * of the player's other wire (also the gap a destroyed piece left), and the end snaps to the line's own start to
  * close a ring. Nothing is paid here: the line pays for each piece when it is strung.
+ * The hedgehog row is laid out the same way (EBarrierLineKind::Hedgehogs, ARTSHedgehogLine); its ends snap only to
+ * other hedgehog rows, as wire snaps only to wire.
  * Lives on the player controller, which routes the clicks of its barbed wire preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
@@ -48,11 +60,13 @@ public:
 	 * @param Trainer The HQ the wire was picked from; placing stops when it can no longer train.
 	 * @param CostPerPiece What the player pays per piece of wire while it is strung.
 	 * @param BuildRadii The wire is only laid inside these; none allows it anywhere.
+	 * @param LineKind Barbed wire or a row of hedgehogs.
 	 */
 	void StartPlacement(
 		UTrainerComponent* Trainer,
 		const TMap<ERTSResourceType, int32>& CostPerPiece,
-		const TArray<URadiusComp*>& BuildRadii);
+		const TArray<URadiusComp*>& BuildRadii,
+		const EBarrierLineKind LineKind = EBarrierLineKind::BarbedWire);
 
 	/**
 	 * @brief Sets the start of the line, or confirms where it ends.
@@ -68,6 +82,7 @@ public:
 	// The start of the line is set and the line follows the mouse.
 	bool GetIsDrawing() const;
 	const UTrainerComponent* GetTrainer() const { return M_Trainer.Get(); }
+	EBarrierLineKind GetLineKind() const { return M_LineKind; }
 
 #if RTS_WITH_MAP_TESTS
 	/** @brief Makes the line follow this point instead of the mouse; unset to follow the mouse again. */
@@ -87,9 +102,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Barbed Wire")
 	TSoftClassPtr<ARTSBarbedWireLine> LineClass;
 
+	// The line actor of the hedgehog row; laid out exactly like the wire.
+	UPROPERTY(EditDefaultsOnly, Category = "Barbed Wire")
+	TSoftClassPtr<ARTSBarbedWireLine> HedgehogLineClass;
+
 	// The longest line one drag lays out.
 	UPROPERTY(EditDefaultsOnly, Category = "Barbed Wire", meta = (ClampMin = "400.0", Units = "cm"))
-	float MaximumLineLength = 6000.0f;
+	float MaximumLineLength = 12000.0f;
 
 	// The mouse path is recorded in steps of this length; the line follows the recorded path.
 	UPROPERTY(EditDefaultsOnly, Category = "Barbed Wire", meta = (ClampMin = "10.0", Units = "cm"))
@@ -139,6 +158,10 @@ private:
 	// mouse went from the start, so the short line does not flip when the mouse returns to it.
 	FVector2D M_ShortLineDirection = FVector2D(1.0f, 0.0f);
 	EBarbedWirePlacementPhase M_Phase = EBarbedWirePlacementPhase::Idle;
+	EBarrierLineKind M_LineKind = EBarrierLineKind::BarbedWire;
+	// The class of line the current placement spawns, resolved from LineKind when placing starts.
+	UPROPERTY()
+	TSubclassOf<ARTSBarbedWireLine> M_ActiveLineClass;
 
 #if RTS_WITH_MAP_TESTS
 	TOptional<FVector> M_MapTestCursorOverride;
@@ -149,6 +172,12 @@ private:
 	bool GetIsWithinBuildRadii(const FVector& Location) const;
 	bool GetHasRadiiConstraint() const { return not M_BuildRadii.IsEmpty(); }
 	float GetPieceLength() const;
+	EBarrierLineClosingFit GetClosingFit() const;
+	/** @return The line class for the kind; falls back to the C++ class when the soft class does not load. */
+	TSubclassOf<ARTSBarbedWireLine> ResolveLineClass(const EBarrierLineKind LineKind) const;
+	/** @return The line class the current placement spawns; plain barbed wire until placing starts. */
+	TSubclassOf<ARTSBarbedWireLine> GetActiveLineClass() const;
+	bool GetIsHedgehogs() const { return M_LineKind == EBarrierLineKind::Hedgehogs; }
 
 	/**
 	 * @brief Spawns the line that shows the plan, if there is none yet.

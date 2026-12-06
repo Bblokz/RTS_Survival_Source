@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverCombatScoring.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderTypes.h"
+#include "RTS_Survival/Navigation/CoverFinder/CoverSocketSource.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorker.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #if RTS_WITH_MAP_TESTS
@@ -27,6 +28,8 @@
 #endif
 #include "Subsystems/WorldSubsystem.h"
 #include "CoverFinderWorldSubsystem.generated.h"
+
+struct FNavLocation;
 
 class ANavigationData;
 class ASquadUnit;
@@ -407,6 +410,23 @@ public:
 	 */
 	void RefreshCoverSocketsOfActor(AActor* CoverActor);
 
+	/**
+	 * @brief Publishes cover sockets of an actor spawned during play whose mesh has none for it, such as a hedgehog
+	 * of a row (a geometry collection). The sockets work like mesh cover sockets; the class need not be listed.
+	 * Read once more when the navigation mesh has taken in the actor's own nav areas. Registering an actor again
+	 * replaces its points; they go when it is destroyed or UnregisterSocketCoverOfActor is called.
+	 * @param CoverActor Actor the sockets belong to.
+	 * @param CoverSockets Named world transforms; the name decides the kind of cover as on a mesh socket.
+	 * @param bSnapSoldiersToSockets Whether soldiers hold these points on the socket instead of on the navmesh.
+	 */
+	void RegisterSocketCoverOfSpawnedActor(
+		AActor* CoverActor,
+		const TArray<FRTSSpawnedCoverSocket>& CoverSockets,
+		bool bSnapSoldiersToSockets = false);
+
+	/** @brief Takes an actor's socket cover away while it still stands, such as a hedgehog that was shot down. */
+	void UnregisterSocketCoverOfActor(const AActor* CoverActor);
+
 	// True for a short while after the point's socket was taken away by its actor, such as a wall that fell.
 	bool GetWasCoverPointRevoked(int64 PointId) const;
 	AActor* ResolveBlockingProvider(const FRTSCoverPoint& CoverPoint) const;
@@ -587,6 +607,23 @@ private:
 	// first frame; their class need not be listed in the cover settings.
 	TArray<TWeakObjectPtr<AActor>> M_ActorSocketSourcesAwaitingRegistration;
 
+	/** @brief A spawned actor whose cover sockets are read, and when. */
+	struct FSpawnedSocketCoverRead
+	{
+		TWeakObjectPtr<AActor> CoverActor;
+		TArray<FRTSSpawnedCoverSocket> CoverSockets;
+		bool bSnapSoldiersToSockets = false;
+		float ReadAtWorldSeconds = 0.0f;
+		int32 RereadsLeft = 0;
+	};
+
+	// Spawned actors with cover sockets that asked before the map start registration; read at its end.
+	TArray<FSpawnedSocketCoverRead> M_SpawnedSocketCoverAwaitingRegistration;
+
+	// Spawned actors read again a few times while their own nav areas get into the navigation mesh: a point first
+	// projected onto the ground under the new actor would otherwise stay inside the area that now keeps soldiers out.
+	TArray<FSpawnedSocketCoverRead> M_SpawnedSocketCoverRereads;
+
 	// Rings around the thin obstacles found while gathering the bounds of the next environment scan.
 	TArray<FCoverFocusedSample> M_PendingThinObstacleSamples;
 
@@ -663,8 +700,59 @@ private:
 		const FCoverSocketNameParts& NameParts,
 		bool bSnapSoldiersToSockets) const;
 
+	/**
+	 * @brief Turns named socket transforms into cover points: the name decides the kind, the point is moved onto
+	 * the navmesh close by, and a socket with only navmesh far below it is skipped.
+	 * @param CoverActor Actor the sockets belong to; for the log.
+	 * @param CoverSockets The sockets, in world space.
+	 * @param NameParts Part of a socket name that marks each kind of cover.
+	 * @param bSnapSoldiersToSockets Whether soldiers hold these points on the socket instead of on the navmesh.
+	 * @param NavigationFilter Filter for moving points onto the navmesh; empty takes any navmesh, as the map start
+	 * does. Spawned actors pass the infantry filter so no point lands in an area soldiers may not enter.
+	 * @return One point per socket with a cover name, facing along the socket's forward axis.
+	 */
+	TArray<FRTSCoverPoint> BuildCoverPointsFromSockets(
+		const AActor& CoverActor,
+		const TArray<FRTSSpawnedCoverSocket>& CoverSockets,
+		const FCoverSocketNameParts& NameParts,
+		bool bSnapSoldiersToSockets,
+		const TSharedPtr<const struct FNavigationQueryFilter, ESPMode::ThreadSafe>& NavigationFilter) const;
+
+	/**
+	 * @brief A spawned actor's nav area can cover the spot its socket was laid out on; the soldier then holds at
+	 * the area's edge on the socket's side instead of being projected round to wherever navmesh is nearest.
+	 * @param CoverSocket The socket, with how far it may step back.
+	 * @param NavigationFilter Areas the soldier may stand in.
+	 * @param OutNavigationLocation The first navmesh point stepping back from the socket.
+	 * @return Whether such a point was found within the socket's step back.
+	 */
+	/** @return Whether the registration already publishes these points, so reading them again changes nothing. */
+	bool GetAreSocketPointsUnchanged(uint64 PreviousRegistrationId, const TArray<FRTSCoverPoint>& SocketPoints) const;
+
+	bool TryStepCoverSocketBackToNavigation(
+		const FRTSSpawnedCoverSocket& CoverSocket,
+		const TSharedPtr<const struct FNavigationQueryFilter, ESPMode::ThreadSafe>& NavigationFilter,
+		FNavLocation& OutNavigationLocation) const;
+
 	// Takes out the socket cover of actors that no longer exist, such as a sandbag wall that was destroyed.
 	void RemoveSocketCoverOfDestroyedActors();
+
+	/** @return The socket cover registration of the actor; zero when it has none. */
+	uint64 FindSocketCoverRegistration(const AActor* CoverActor) const;
+
+	/**
+	 * @brief Builds and publishes the cover of one spawned actor's sockets, in place of what it had.
+	 * @param CoverActor Actor the sockets belong to; its points go when it is destroyed.
+	 * @param CoverSockets The actor's cover sockets in world space.
+	 * @param bSnapSoldiersToSockets Whether soldiers hold these points on the socket instead of on the navmesh.
+	 */
+	void ReadSocketCoverOfSpawnedActor(
+		AActor& CoverActor,
+		const TArray<FRTSSpawnedCoverSocket>& CoverSockets,
+		bool bSnapSoldiersToSockets);
+
+	// Reads the spawned socket cover actors again whose navigation has had time to settle.
+	void RereadSpawnedSocketCover();
 
 	// Registers the actors of the configured classes that list their own cover sockets; part of the map start.
 	void RegisterActorSocketCover(TSet<const AActor*>& InOutRegisteredActors);

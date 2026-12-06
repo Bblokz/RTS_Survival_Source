@@ -141,6 +141,12 @@ namespace CoverFinderWorldSubsystemPrivate
 
 	// How long to wait before reading an actor's sockets again when some could not be placed, and how often.
 	constexpr float ActorSocketCoverRetrySeconds = 3.0f;
+	// A spawned actor's sockets are read again this many times, ActorSocketCoverRetrySeconds apart, so a navmesh
+	// rebuild that takes longer under load still moves the points out of the actor's own nav area.
+	constexpr int32 SpawnedSocketCoverRereads = 3;
+	// Stepping a socket back from its cover to the navmesh: the step, and a projection box only as wide as it.
+	constexpr float CoverSocketStepBackInterval = 10.0f;
+	const FVector CoverSocketStepBackProjectionExtent(5.0f, 5.0f, 250.0f);
 	constexpr int32 MaximumActorSocketCoverRetries = 5;
 
 	// The walk-to spot of an actor socket: tried where the actor says, then further out from the wall.
@@ -906,6 +912,18 @@ void URTSCoverFinderWorldSubsystem::RegisterSocketCoverOnce()
 		}
 	}
 	RegisterActorSocketCover(RegisteredActors);
+	const TArray<FSpawnedSocketCoverRead> AwaitingSpawnedActors = MoveTemp(M_SpawnedSocketCoverAwaitingRegistration);
+	M_SpawnedSocketCoverAwaitingRegistration.Reset();
+	for (const FSpawnedSocketCoverRead& AwaitingRead : AwaitingSpawnedActors)
+	{
+		AActor* CoverActor = AwaitingRead.CoverActor.Get();
+		if (IsValid(CoverActor) && not RegisteredActors.Contains(CoverActor))
+		{
+			RegisteredActors.Add(CoverActor);
+			RegisterSocketCoverOfSpawnedActor(
+				CoverActor, AwaitingRead.CoverSockets, AwaitingRead.bSnapSoldiersToSockets);
+		}
+	}
 	M_SocketCoverActorCount = RegisteredActors.Num();
 	if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
 	{
@@ -925,7 +943,6 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildSocketCoverPoints(
 	const FCoverSocketNameParts& NameParts,
 	const bool bSnapSoldiersToSockets) const
 {
-	TArray<FRTSCoverPoint> SocketPoints;
 	const UMeshComponent* CoverMesh = CoverFinderWorldSubsystemPrivate::FindFirstMeshWithSockets(CoverActor);
 	if (not IsValid(CoverMesh))
 	{
@@ -938,18 +955,50 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildSocketCoverPoints(
 				*CoverActor.GetName(),
 				*GetNameSafe(CoverActor.GetClass()));
 		}
-		return SocketPoints;
+		return TArray<FRTSCoverPoint>();
 	}
-	const UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
-	const ANavigationData* NavigationData = GetCharacterNavigationData();
+	TArray<FRTSSpawnedCoverSocket> MeshSockets;
 	for (const FName& SocketName : CoverMesh->GetAllSocketNames())
 	{
+		MeshSockets.Add({SocketName, CoverMesh->GetSocketTransform(SocketName, RTS_World)});
+	}
+	TArray<FRTSCoverPoint> SocketPoints = BuildCoverPointsFromSockets(
+		CoverActor, MeshSockets, NameParts, bSnapSoldiersToSockets, FSharedConstNavQueryFilter());
+	if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
+	{
+		if (SocketPoints.IsEmpty())
+		{
+			UE_LOG(
+				LogRTSCoverFinder,
+				Verbose,
+				TEXT("RTS_COVER_SOCKET_NONE actor=%s class=%s reason=no_cover_socket_names mesh=%s sockets=%d"),
+				*CoverActor.GetName(),
+				*GetNameSafe(CoverActor.GetClass()),
+				*CoverMesh->GetName(),
+				MeshSockets.Num());
+		}
+	}
+	return SocketPoints;
+}
+
+TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildCoverPointsFromSockets(
+	const AActor& CoverActor,
+	const TArray<FRTSSpawnedCoverSocket>& CoverSockets,
+	const FCoverSocketNameParts& NameParts,
+	const bool bSnapSoldiersToSockets,
+	const FSharedConstNavQueryFilter& NavigationFilter) const
+{
+	TArray<FRTSCoverPoint> SocketPoints;
+	const UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
+	const ANavigationData* NavigationData = GetCharacterNavigationData();
+	for (const FRTSSpawnedCoverSocket& CoverSocket : CoverSockets)
+	{
 		ERTSCoverType SocketCoverType = ERTSCoverType::Crouch;
-		if (not FCoverFinderAlgorithms::TryGetSocketCoverType(SocketName.ToString(), NameParts, SocketCoverType))
+		if (not FCoverFinderAlgorithms::TryGetSocketCoverType(CoverSocket.SocketName.ToString(), NameParts, SocketCoverType))
 		{
 			continue;
 		}
-		const FTransform SocketTransform = CoverMesh->GetSocketTransform(SocketName, RTS_World);
+		const FTransform& SocketTransform = CoverSocket.WorldTransform;
 		const FVector FacingDirection = SocketTransform.GetRotation().GetForwardVector().GetSafeNormal2D();
 		FRTSCoverPoint& SocketPoint = SocketPoints.AddDefaulted_GetRef();
 		SocketPoint.CoverType = SocketCoverType;
@@ -959,12 +1008,17 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildSocketCoverPoints(
 		SocketPoint.SnapLocation = SocketTransform.GetLocation();
 		// Soldiers walk to the point, so it is moved onto the navmesh when that is close by.
 		FNavLocation ProjectedSocketLocation;
-		const bool bFoundNavigation = IsValid(NavigationSystem) && IsValid(NavigationData) &&
-			NavigationSystem->ProjectPointToNavigation(
-				SocketPoint.Location,
-				ProjectedSocketLocation,
-				CoverFinderWorldSubsystemPrivate::CoverSocketProjectionExtent,
-				NavigationData);
+		bool bFoundNavigation = TryStepCoverSocketBackToNavigation(CoverSocket, NavigationFilter, ProjectedSocketLocation);
+		if (not bFoundNavigation)
+		{
+			bFoundNavigation = IsValid(NavigationSystem) && IsValid(NavigationData) &&
+				NavigationSystem->ProjectPointToNavigation(
+					SocketPoint.Location,
+					ProjectedSocketLocation,
+					CoverFinderWorldSubsystemPrivate::CoverSocketProjectionExtent,
+					NavigationData,
+					NavigationFilter);
+		}
 		// Navmesh well below the socket is not where a soldier steps to from it: it is a patch underneath the
 		// actor, cut off from the rest of the map. A soldier put there could never walk anywhere again.
 		const bool bIsOnNavigation = bFoundNavigation &&
@@ -973,6 +1027,22 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildSocketCoverPoints(
 		if (bIsOnNavigation)
 		{
 			SocketPoint.Location = ProjectedSocketLocation.Location;
+		}
+		else if (CoverSocket.MaxStepBackToNavigation > 0.0f)
+		{
+			// A spawned actor's socket with no infantry navmesh near it, such as one against a wall, is a point no
+			// soldier could ever reach.
+			if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
+			{
+				UE_LOG(
+					LogRTSCoverFinder,
+					Verbose,
+					TEXT("RTS_COVER_SOCKET_SKIPPED actor=%s socket=%s reason=no_infantry_navmesh_within_step_back"),
+					*CoverActor.GetName(),
+					*CoverSocket.SocketName.ToString());
+			}
+			SocketPoints.Pop(EAllowShrinking::No);
+			continue;
 		}
 		else if (bFoundNavigation)
 		{
@@ -983,7 +1053,7 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildSocketCoverPoints(
 					Verbose,
 					TEXT("RTS_COVER_SOCKET_SKIPPED actor=%s socket=%s reason=navmesh_only_%.0f_cm_below_socket"),
 					*CoverActor.GetName(),
-					*SocketName.ToString(),
+					*CoverSocket.SocketName.ToString(),
 					SocketPoint.SnapLocation.Z - ProjectedSocketLocation.Location.Z);
 			}
 			SocketPoints.Pop(EAllowShrinking::No);
@@ -998,7 +1068,7 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildSocketCoverPoints(
 				Verbose,
 				TEXT("RTS_COVER_SOCKET actor=%s socket=%s type=%s on_navigation=%d location=%s snap=%d socket_offset_cm=(%.0f flat, %.0f up)"),
 				*CoverActor.GetName(),
-				*SocketName.ToString(),
+				*CoverSocket.SocketName.ToString(),
 				*UEnum::GetValueAsString(SocketCoverType),
 				bIsOnNavigation ? 1 : 0,
 				*SocketPoint.Location.ToCompactString(),
@@ -1007,21 +1077,41 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildSocketCoverPoints(
 				SocketPoint.SnapLocation.Z - SocketPoint.Location.Z);
 		}
 	}
-	if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
+	return SocketPoints;
+}
+
+bool URTSCoverFinderWorldSubsystem::TryStepCoverSocketBackToNavigation(
+	const FRTSSpawnedCoverSocket& CoverSocket,
+	const FSharedConstNavQueryFilter& NavigationFilter,
+	FNavLocation& OutNavigationLocation) const
+{
+	using namespace CoverFinderWorldSubsystemPrivate;
+	if (CoverSocket.MaxStepBackToNavigation <= 0.0f)
 	{
-		if (SocketPoints.IsEmpty())
+		return false;
+	}
+	const UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
+	const ANavigationData* NavigationData = GetCharacterNavigationData();
+	if (not IsValid(NavigationSystem) || not IsValid(NavigationData))
+	{
+		return false;
+	}
+	const FVector SocketLocation = CoverSocket.WorldTransform.GetLocation();
+	// The socket looks at its cover, so back is against its forward axis.
+	const FVector AwayFromCover = -CoverSocket.WorldTransform.GetRotation().GetForwardVector().GetSafeNormal2D();
+	for (float StepBack = 0.0f; StepBack <= CoverSocket.MaxStepBackToNavigation; StepBack += CoverSocketStepBackInterval)
+	{
+		if (NavigationSystem->ProjectPointToNavigation(
+			SocketLocation + AwayFromCover * StepBack,
+			OutNavigationLocation,
+			CoverSocketStepBackProjectionExtent,
+			NavigationData,
+			NavigationFilter))
 		{
-			UE_LOG(
-				LogRTSCoverFinder,
-				Verbose,
-				TEXT("RTS_COVER_SOCKET_NONE actor=%s class=%s reason=no_cover_socket_names mesh=%s sockets=%d"),
-				*CoverActor.GetName(),
-				*GetNameSafe(CoverActor.GetClass()),
-				*CoverMesh->GetName(),
-				CoverMesh->GetAllSocketNames().Num());
+			return true;
 		}
 	}
-	return SocketPoints;
+	return false;
 }
 
 void URTSCoverFinderWorldSubsystem::ReportActorSocketCoverClassMissingInEditor(
@@ -1301,6 +1391,202 @@ void URTSCoverFinderWorldSubsystem::RetryActorSocketCover()
 	for (AActor* CoverActor : ActorsToRead)
 	{
 		RefreshCoverSocketsOfActor(CoverActor);
+	}
+}
+
+void URTSCoverFinderWorldSubsystem::RegisterSocketCoverOfSpawnedActor(
+	AActor* CoverActor,
+	const TArray<FRTSSpawnedCoverSocket>& CoverSockets,
+	const bool bSnapSoldiersToSockets)
+{
+	const UWorld* World = GetWorld();
+	if (not IsValid(CoverActor) || not IsValid(World))
+	{
+		return;
+	}
+	FSpawnedSocketCoverRead SocketCoverRead;
+	SocketCoverRead.CoverActor = CoverActor;
+	SocketCoverRead.CoverSockets = CoverSockets;
+	SocketCoverRead.bSnapSoldiersToSockets = bSnapSoldiersToSockets;
+	// Before the map start registration there may be no navigation data to place the sockets with.
+	if (not bM_HasRegisteredSocketCover)
+	{
+		M_SpawnedSocketCoverAwaitingRegistration.Add(SocketCoverRead);
+		return;
+	}
+	ReadSocketCoverOfSpawnedActor(*CoverActor, CoverSockets, bSnapSoldiersToSockets);
+	M_SpawnedSocketCoverRereads.RemoveAll([CoverActor](const FSpawnedSocketCoverRead& PendingRead)
+	{
+		return PendingRead.CoverActor.Get() == CoverActor;
+	});
+	SocketCoverRead.ReadAtWorldSeconds =
+		World->GetTimeSeconds() + CoverFinderWorldSubsystemPrivate::ActorSocketCoverRetrySeconds;
+	SocketCoverRead.RereadsLeft = CoverFinderWorldSubsystemPrivate::SpawnedSocketCoverRereads;
+	M_SpawnedSocketCoverRereads.Add(SocketCoverRead);
+}
+
+void URTSCoverFinderWorldSubsystem::UnregisterSocketCoverOfActor(const AActor* CoverActor)
+{
+	M_SpawnedSocketCoverAwaitingRegistration.RemoveAll([CoverActor](const FSpawnedSocketCoverRead& PendingRead)
+	{
+		return PendingRead.CoverActor.Get() == CoverActor;
+	});
+	M_SpawnedSocketCoverRereads.RemoveAll([CoverActor](const FSpawnedSocketCoverRead& PendingRead)
+	{
+		return PendingRead.CoverActor.Get() == CoverActor;
+	});
+	const uint64 RegistrationId = FindSocketCoverRegistration(CoverActor);
+	if (RegistrationId == 0)
+	{
+		return;
+	}
+	M_SocketCoverProviders.Remove(RegistrationId);
+	UnregisterAuthoredCoverProvider(RegistrationId);
+}
+
+uint64 URTSCoverFinderWorldSubsystem::FindSocketCoverRegistration(const AActor* CoverActor) const
+{
+	if (CoverActor == nullptr)
+	{
+		return 0;
+	}
+	for (const TPair<uint64, TWeakObjectPtr<AActor>>& SocketCoverProvider : M_SocketCoverProviders)
+	{
+		if (SocketCoverProvider.Value.Get() == CoverActor)
+		{
+			return SocketCoverProvider.Key;
+		}
+	}
+	return 0;
+}
+
+void URTSCoverFinderWorldSubsystem::ReadSocketCoverOfSpawnedActor(
+	AActor& CoverActor,
+	const TArray<FRTSSpawnedCoverSocket>& CoverSockets,
+	const bool bSnapSoldiersToSockets)
+{
+	const UWorld* World = GetWorld();
+	const URTSCoverFinderDeveloperSettings* CoverSettings = GetCoverFinderSettings();
+	const ANavigationData* NavigationData = GetCharacterNavigationData();
+	if (not IsValid(World) || not IsValid(CoverSettings))
+	{
+		return;
+	}
+	const TSubclassOf<UNavigationQueryFilter> InfantryFilterClass =
+		CoverSettings->M_ActorSocketInfantryNavFilter.LoadSynchronous();
+	const FSharedConstNavQueryFilter InfantryFilter = InfantryFilterClass != nullptr && IsValid(NavigationData)
+		? UNavigationQueryFilter::GetQueryFilter(*NavigationData, GetWorld(), InfantryFilterClass)
+		: FSharedConstNavQueryFilter();
+	const uint64 PreviousRegistrationId = FindSocketCoverRegistration(&CoverActor);
+	TArray<FRTSCoverPoint> SocketPoints = BuildCoverPointsFromSockets(
+		CoverActor,
+		CoverSockets,
+		CoverFinderWorldSubsystemPrivate::BuildCoverSocketNameParts(*CoverSettings),
+		bSnapSoldiersToSockets,
+		InfantryFilter);
+	// Re-registering hands out new point ids and revokes the old ones, which sends soldiers holding them away.
+	if (GetAreSocketPointsUnchanged(PreviousRegistrationId, SocketPoints))
+	{
+		return;
+	}
+	const TSet<int64> PreviouslyPublishedPointIds = CollectPublishedPointIds(PreviousRegistrationId);
+	if (PreviousRegistrationId != 0)
+	{
+		M_SocketCoverProviders.Remove(PreviousRegistrationId);
+		M_AuthoredCoverProviders.Remove(PreviousRegistrationId);
+	}
+	const uint64 RegistrationId = RegisterAuthoredCoverProvider(&CoverActor, MoveTemp(SocketPoints));
+	if (RegistrationId != 0)
+	{
+		M_SocketCoverProviders.Add(RegistrationId, &CoverActor);
+	}
+	else if (PreviousRegistrationId != 0)
+	{
+		// Registering nothing does not republish, and the previous points still have to go.
+		RebuildPublishedCoverPoints();
+		DrawPublishedCover();
+	}
+	const float RememberUntilWorldSeconds =
+		World->GetTimeSeconds() + CoverFinderWorldSubsystemPrivate::RevokedCoverPointMemorySeconds;
+	for (const int64 PreviousPointId : PreviouslyPublishedPointIds)
+	{
+		if (not GetIsCoverPointPublished(PreviousPointId))
+		{
+			M_RevokedCoverPointExpiry.Add(PreviousPointId, RememberUntilWorldSeconds);
+		}
+	}
+	if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
+	{
+		UE_LOG(
+			LogRTSCoverFinder,
+			Verbose,
+			TEXT("RTS_COVER_SPAWNED_SOCKETS actor=%s registration=%llu points=%d"),
+			*CoverActor.GetName(),
+			RegistrationId,
+			CollectPublishedPointIds(RegistrationId).Num());
+	}
+}
+
+bool URTSCoverFinderWorldSubsystem::GetAreSocketPointsUnchanged(
+	const uint64 PreviousRegistrationId,
+	const TArray<FRTSCoverPoint>& SocketPoints) const
+{
+	// Navmesh projections of the same socket land within this of each other.
+	constexpr float SamePointToleranceCm = 1.0f;
+	const TArray<FRTSCoverPoint>* PreviousPoints = M_AuthoredCoverProviders.Find(PreviousRegistrationId);
+	if (PreviousPoints == nullptr || PreviousPoints->Num() != SocketPoints.Num())
+	{
+		return false;
+	}
+	for (int32 PointIndex = 0; PointIndex < SocketPoints.Num(); ++PointIndex)
+	{
+		const FRTSCoverPoint& PreviousPoint = (*PreviousPoints)[PointIndex];
+		const FRTSCoverPoint& SocketPoint = SocketPoints[PointIndex];
+		if (PreviousPoint.CoverType != SocketPoint.CoverType ||
+			not PreviousPoint.Location.Equals(SocketPoint.Location, SamePointToleranceCm))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void URTSCoverFinderWorldSubsystem::RereadSpawnedSocketCover()
+{
+	const UWorld* World = GetWorld();
+	if (M_SpawnedSocketCoverRereads.IsEmpty() || not IsValid(World))
+	{
+		return;
+	}
+	const float WorldSeconds = World->GetTimeSeconds();
+	TArray<FSpawnedSocketCoverRead, TInlineAllocator<8>> DueReads;
+	for (int32 ReadIndex = M_SpawnedSocketCoverRereads.Num() - 1; ReadIndex >= 0; --ReadIndex)
+	{
+		FSpawnedSocketCoverRead& PendingRead = M_SpawnedSocketCoverRereads[ReadIndex];
+		if (PendingRead.CoverActor.IsValid() && WorldSeconds < PendingRead.ReadAtWorldSeconds)
+		{
+			continue;
+		}
+		if (not PendingRead.CoverActor.IsValid())
+		{
+			M_SpawnedSocketCoverRereads.RemoveAtSwap(ReadIndex);
+			continue;
+		}
+		DueReads.Add(PendingRead);
+		--PendingRead.RereadsLeft;
+		PendingRead.ReadAtWorldSeconds = WorldSeconds + CoverFinderWorldSubsystemPrivate::ActorSocketCoverRetrySeconds;
+		if (PendingRead.RereadsLeft <= 0)
+		{
+			M_SpawnedSocketCoverRereads.RemoveAtSwap(ReadIndex);
+		}
+	}
+	// Reading republishes the cover, so it is done after the walk over the list.
+	for (const FSpawnedSocketCoverRead& DueRead : DueReads)
+	{
+		if (AActor* CoverActor = DueRead.CoverActor.Get())
+		{
+			ReadSocketCoverOfSpawnedActor(*CoverActor, DueRead.CoverSockets, DueRead.bSnapSoldiersToSockets);
+		}
 	}
 }
 
@@ -2216,6 +2502,7 @@ void URTSCoverFinderWorldSubsystem::RemoveInvalidTacticalReferences()
 	M_NextTacticalUnitIndex = FMath::Min(M_NextTacticalUnitIndex, M_RegisteredSquadUnits.Num());
 	RemoveSocketCoverOfDestroyedActors();
 	RetryActorSocketCover();
+	RereadSpawnedSocketCover();
 }
 
 FIntPoint URTSCoverFinderWorldSubsystem::GetCoverSpatialCell(const FVector& Location) const

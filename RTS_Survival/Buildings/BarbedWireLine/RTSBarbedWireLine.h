@@ -9,6 +9,7 @@
 #include "RTSBarbedWireLine.generated.h"
 
 class AFieldConstruction;
+struct FBarrierPieceFootprint;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
@@ -82,6 +83,16 @@ struct FBarbedWirePieceRuntime
 	bool GetIsStanding() const { return State != EBarbedWirePieceState::Destroyed; }
 };
 
+/** How a line whose end snapped onto other pieces makes its pieces fit the path exactly. */
+UENUM()
+enum class EBarrierLineClosingFit : uint8
+{
+	// Every piece keeps its length; the last one is pulled back and overlaps the one before it (wire coils mesh).
+	OverlapLastPiece,
+	// The path is split into evenly long pieces, so solid pieces such as hedgehogs never stand inside each other.
+	SpreadEvenly
+};
+
 /**
  * @brief A barbed wire line the player dragged out from the HQ's Barriers tab: a chain of straight wire pieces along
  * the dragged path. Pieces are strung one after another from the start of the line; each is paid for, at one price per piece, when
@@ -107,13 +118,15 @@ public:
 	 * @param PieceLength Distance between the two ends of a piece.
 	 * @param MaximumLength The line is not planned longer than this.
 	 * @param bEndOnPathEnd The last piece ends exactly at the end of the path, as when the end snapped to other wire.
+	 * @param ClosingFit How a closing line fits its pieces onto the path.
 	 * @return The pieces, from the start of the path; empty for an empty path.
 	 */
 	static TArray<FBarbedWireSpan> PlanAlongPath(
 		const TArray<FVector2D>& Path,
 		const float PieceLength,
 		const float MaximumLength,
-		const bool bEndOnPathEnd);
+		const bool bEndOnPathEnd,
+		const EBarrierLineClosingFit ClosingFit = EBarrierLineClosingFit::OverlapLastPiece);
 
 	/**
 	 * @brief Shows a plan as ghosts while the player lays the line out; nothing is paid or built yet. Ghosts are reused,
@@ -141,6 +154,13 @@ public:
 	bool GetIsWaitingForClearSpot() const { return bM_IsWaitingForClearSpot; }
 	int32 GetOwningPlayer() const { return M_OwningPlayer; }
 	float GetPieceLength() const { return PieceLength; }
+	EBarrierLineClosingFit GetClosingFit() const { return ClosingFit; }
+
+	/**
+	 * @return Where the piece's actor (and its ghost) stands: the ground transform, moved so the piece mesh's footprint
+	 * is centred on the span when bCentrePieceMeshOnSpan is set.
+	 */
+	FTransform GetPieceActorTransform(const FBarbedWirePieceRuntime& Piece);
 
 	/** @return The steepest lean of any piece that is not built yet, in degrees. */
 	float GetSteepestPlannedSlopeDegrees() const;
@@ -152,6 +172,14 @@ public:
 	bool GetIsPieceOnObstacle(const FBarbedWirePieceRuntime& Piece) const;
 
 	/**
+	 * @brief Keeps solid pieces from standing in each other when bMayStackOnOwnKind is off: a row drawn across another
+	 * row, a lone piece of its kind or itself stops before it. Pieces sharing an end with it continue it and don't count.
+	 * @param PieceIndex The piece of this line to check; of this line only the pieces before it are compared.
+	 * @return Whether its footprint overlaps a standing or coming piece of its kind.
+	 */
+	bool GetIsPieceStackedOnOwnKind(const int32 PieceIndex);
+
+	/**
 	 * @brief Finds the open end of the player's wire nearest to a location, for a new line to start or end on: an end
 	 * of a standing or coming piece that no other piece continues from, also the ends a destroyed piece left open.
 	 * @param World The world to look in.
@@ -160,6 +188,8 @@ public:
 	 * @param OwningPlayer Only this player's lines count.
 	 * @param IgnoredLine A line left out, such as the one being laid out.
 	 * @param OutEnd The open end, on the ground.
+	 * @param LineClass Only lines of exactly this class count, so wire joins wire and hedgehogs join hedgehogs; null
+	 * counts every line.
 	 * @return Whether an open end lies within the radius.
 	 */
 	static bool FindOpenEndNear(
@@ -168,7 +198,8 @@ public:
 		const float Radius,
 		const int32 OwningPlayer,
 		const ARTSBarbedWireLine* IgnoredLine,
-		FVector& OutEnd);
+		FVector& OutEnd,
+		const UClass* LineClass = nullptr);
 
 	/** @brief Collects the ends of standing or coming pieces of this line that no other piece of this line continues from. */
 	void GetOpenEndsWithinLine(TArray<FVector>& OutOpenEnds) const;
@@ -213,6 +244,48 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire", meta = (ClampMin = "0.0", Units = "cm"))
 	float SpotHalfDepth = 75.0f;
 
+	// Half the depth of the box over a piece in which buildings, pits and walls stop the line; about the piece's own.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire", meta = (ClampMin = "0.0", Units = "cm"))
+	float ObstacleQueryHalfDepth = 45.0f;
+
+	// The ground is sampled this far to either side of the line to lean a piece with a side slope; about its depth.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire", meta = (ClampMin = "0.0", Units = "cm"))
+	float GroundSampleHalfDepth = 60.0f;
+
+	// Moves each piece so its mesh's footprint is centred on its span, for a mesh whose origin is off its centre.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire")
+	bool bCentrePieceMeshOnSpan = false;
+
+	// How a line that closes onto other pieces fits its pieces onto the path.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire")
+	EBarrierLineClosingFit ClosingFit = EBarrierLineClosingFit::OverlapLastPiece;
+
+	// Pieces may stand in other pieces of their kind, as wire coils cross; off for solid pieces such as hedgehogs, whose
+	// rows then stop before another row's, a lone piece's or their own earlier footprint (GetIsPieceStackedOnOwnKind).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire")
+	bool bMayStackOnOwnKind = true;
+
+	// Each finished piece gets crouch cover sockets on both sides of the line, facing it, as soon as it stands,
+	// instead of waiting for the cover scan to find cover around it. On for hedgehogs; wire is no cover.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire|Cover")
+	bool bPiecesGiveSocketCover = false;
+
+	// How far from the piece mesh's side the soldier crouches; he is moved further out if the navmesh says so.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire|Cover",
+		meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bPiecesGiveSocketCover"))
+	float CoverSocketStandOff = 50.0f;
+
+	// Each side of a piece has two sockets, this far either way of its middle along the line.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire|Cover",
+		meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bPiecesGiveSocketCover"))
+	float CoverSocketHalfSpacing = 70.0f;
+
+	// The piece's own nav area keeps soldiers further out than its mesh: a socket inside it moves back from the piece
+	// up to this far to the area's edge, so soldiers hold right where they may stand.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Barbed Wire|Cover",
+		meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bPiecesGiveSocketCover"))
+	float CoverSocketMaxStepBack = 200.0f;
+
 private:
 	UPROPERTY()
 	TArray<FBarbedWirePieceRuntime> M_Pieces;
@@ -225,6 +298,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> M_LoadedPieceMesh;
+
+	// Local offset from a span's centre to where the piece actor stands, so the mesh's footprint is centred on the
+	// span; read once from the mesh bounds (bCentrePieceMeshOnSpan).
+	TOptional<FVector> M_PieceMeshCentreOffset;
 
 	int32 M_OwningPlayer = INDEX_NONE;
 	float M_TimeUntilRetry = 0.0f;
@@ -240,6 +317,22 @@ private:
 
 	UStaticMeshComponent* CreateGhostComponent();
 	UStaticMesh* GetPieceMesh();
+	FVector GetPieceMeshCentreOffset();
+
+	/**
+	 * @brief Whether a footprint overlaps a standing or coming piece of another line of this class, other than one
+	 * that shares an end with the span.
+	 * @param Span The span the footprint belongs to.
+	 * @param Footprint The piece's footprint on the ground, as GetPieceFootprint makes it.
+	 * @param OutLinePieceActors Gets the actors of those lines' built pieces, which the lone piece check skips.
+	 */
+	bool GetIsOverlappingOtherLines(const FBarbedWireSpan& Span, const FBarrierPieceFootprint& Footprint,
+	                                TSet<const AActor*>& OutLinePieceActors);
+	/** @return Whether a footprint overlaps a living piece actor that belongs to no line, such as a squad's hedgehog. */
+	bool GetIsOverlappingLonePieces(const FBarrierPieceFootprint& Footprint,
+	                                const TSet<const AActor*>& LinePieceActors);
+	/** @return The footprint of the piece mesh standing at this actor transform. */
+	FBarrierPieceFootprint GetPieceFootprint(const FTransform& PieceActorTransform);
 	UMaterialInterface* GetPlannedMaterial();
 
 	// Lays the piece onto the ground: its centre on the ground, its length and depth along the slope.
@@ -266,6 +359,8 @@ private:
 	/** @brief The piece stands: spawns its wire actor and listens for its death. */
 	void FinishPiece(const int32 PieceIndex);
 	void BindToWireActor(const int32 PieceIndex, AFieldConstruction& WireActor);
+	/** @brief Publishes the crouch sockets on both sides of a finished piece with the cover finder. */
+	void RegisterPieceCover(AFieldConstruction& WireActor);
 	void OnWireActorDied(const int32 PieceIndex);
 
 	UFUNCTION()
