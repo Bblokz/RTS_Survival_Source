@@ -8,10 +8,26 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+#include "Components/PrimitiveComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
 #include "RTS_Survival/Player/Camera/CameraPawn.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+
+namespace PlayerCameraTerrainFollow
+{
+	// Starts far above and ends far below the pivot so ridges higher than the pivot are found too.
+	constexpr float GroundTraceHalfHeight = 200000.f;
+	// Movable blockers on the landscape channel (team weapon meshes) skipped before giving up on the ground.
+	constexpr int32 MaxSkippedMovableHits = 3;
+	// A pivot jump wider than this in one frame is a teleport (minimap click, scripted move): snap the height.
+	constexpr float SnapHorizontalJumpDistance = 5000.f;
+	// Part of the camera clearance the lagged camera (spring arm lag) must keep; the rest is headroom for the lag.
+	constexpr float LaggedCameraClearanceShare = 0.25f;
+	// Height changes smaller than this are not worth moving the pivot for.
+	constexpr float MinHeightChange = 0.01f;
+}
 
 UPlayerCameraController::UPlayerCameraController(): M_PlayerCamera(nullptr), M_SpringArmComponent(nullptr),
                                                     M_EdgeScrollAccelX(1),
@@ -202,6 +218,7 @@ void UPlayerCameraController::EdgeScroll(const float DeltaTime)
 {
 	// Early‐return and reset *only* the untouched axis
 	if (bM_IsPlayerInTechTreeOrArchive
+		|| bM_IsEdgeScrollSuppressed
 		|| GetIsLockedOrDisabled()
 		|| not GetIsValidCameraPawn())
 	{
@@ -527,6 +544,29 @@ void UPlayerCameraController::ApplyScriptedCameraPose(const FVector& Location, c
 	M_PlayerCamera->SetActorRotation(Rotation);
 }
 
+void UPlayerCameraController::ApplyScriptedCameraPoseWithHeight(const FVector& Location, const FRotator& Rotation)
+{
+	if (not GetIsValidCameraPawn())
+	{
+		return;
+	}
+	TryMoveCameraToLocationWithHeight(Location);
+	M_PlayerCamera->SetActorRotation(Rotation);
+}
+
+float UPlayerCameraController::GetReferenceCameraPawnHeight() const
+{
+	if (M_TerrainFollow.bM_HasHeightAboveGround)
+	{
+		return M_TerrainFollow.M_ReferencePawnHeight;
+	}
+	if (not GetIsValidCameraPawn())
+	{
+		return 0.f;
+	}
+	return M_PlayerCamera->GetActorLocation().Z;
+}
+
 bool UPlayerCameraController::GetScriptedCameraArmState(float& OutArmLength, FRotator& OutArmRelativeRotation) const
 {
 	if (not IsValid(M_PlayerCamera) || not IsValid(M_SpringArmComponent))
@@ -625,6 +665,162 @@ void UPlayerCameraController::TickComponent(float DeltaTime, ELevelTick TickType
 		TryMoveCameraToLocation(NewLocation);
 	}
 	EdgeScroll(DeltaTime);
+	Tick_FollowTerrainHeight(DeltaTime);
+}
+
+void UPlayerCameraController::Tick_FollowTerrainHeight(const float DeltaTime)
+{
+	if (not M_CachedCameraSettings.bM_FollowTerrainHeight)
+	{
+		return;
+	}
+	// Measured regardless of locks: the start-location flow disables the camera and may move it away from the start.
+	if (not M_TerrainFollow.bM_HasHeightAboveGround && not TryCaptureHeightAboveGround())
+	{
+		return;
+	}
+	using namespace PlayerCameraTerrainFollow;
+	const FVector PawnLocation = M_PlayerCamera->GetActorLocation();
+	const FVector2D PawnXY(PawnLocation.X, PawnLocation.Y);
+	const bool bHasJumped = FVector2D::DistSquared(PawnXY, M_TerrainFollow.M_LastPawnXY)
+		> FMath::Square(SnapHorizontalJumpDistance);
+	M_TerrainFollow.M_LastPawnXY = PawnXY;
+	if (GetIsLockedOrDisabled())
+	{
+		return;
+	}
+
+	float GroundHeightUnderPawn = 0.f;
+	if (not TraceLandscapeGroundHeight(PawnLocation, GroundHeightUnderPawn))
+	{
+		return;
+	}
+	M_PlayerCamera->SetMiniMapProjectionGroundHeight(GroundHeightUnderPawn);
+	float TargetHeight = 0.f;
+	float MinHeight = 0.f;
+	GetTerrainFollowHeights(PawnLocation, GroundHeightUnderPawn, TargetHeight, MinHeight);
+	const float GlidedHeight = bHasJumped
+		                           ? TargetHeight
+		                           : FMath::FInterpTo(PawnLocation.Z, TargetHeight, DeltaTime,
+		                                              M_CachedCameraSettings.M_TerrainFollowInterpSpeed);
+	// The glide lags behind when panning fast uphill; it may never sink the pivot or the camera into the ground.
+	const float NewHeight = FMath::Max(GlidedHeight, MinHeight);
+	if (FMath::IsNearlyEqual(NewHeight, PawnLocation.Z, MinHeightChange))
+	{
+		return;
+	}
+	M_PlayerCamera->SetActorLocation(FVector(PawnLocation.X, PawnLocation.Y, NewHeight), false);
+}
+
+bool UPlayerCameraController::TryCaptureHeightAboveGround()
+{
+	const FVector PawnLocation = M_PlayerCamera->GetActorLocation();
+	float GroundHeight = 0.f;
+	if (not TraceLandscapeGroundHeight(PawnLocation, GroundHeight))
+	{
+		return false;
+	}
+	M_TerrainFollow.M_HeightAboveGround = FMath::Max(0.f, PawnLocation.Z - GroundHeight);
+	M_TerrainFollow.M_ReferencePawnHeight = PawnLocation.Z;
+	M_TerrainFollow.M_LastPawnXY = FVector2D(PawnLocation.X, PawnLocation.Y);
+	M_TerrainFollow.bM_HasHeightAboveGround = true;
+	return true;
+}
+
+void UPlayerCameraController::GetTerrainFollowHeights(const FVector& PawnLocation, const float GroundHeightUnderPawn,
+                                                      float& OutTargetHeight, float& OutMinHeight) const
+{
+	OutTargetHeight = GroundHeightUnderPawn + M_TerrainFollow.M_HeightAboveGround;
+	OutMinHeight = GroundHeightUnderPawn;
+	if (not IsValid(M_SpringArmComponent))
+	{
+		return;
+	}
+	// Where the spring arm puts the camera once its lag settles. The lagged camera itself would make each frame's
+	// correction chase a moving target; the clearance below absorbs the lag instead.
+	const FRotator ArmRotation = M_SpringArmComponent->GetTargetRotation();
+	const FVector ArmOrigin = M_SpringArmComponent->GetComponentLocation() + M_SpringArmComponent->TargetOffset;
+	const FVector CameraLocation = ArmOrigin - ArmRotation.Vector() * M_SpringArmComponent->TargetArmLength
+		+ ArmRotation.RotateVector(M_SpringArmComponent->SocketOffset);
+	float GroundHeightUnderCamera = 0.f;
+	if (not TraceLandscapeGroundHeight(CameraLocation, GroundHeightUnderCamera))
+	{
+		return;
+	}
+	// The clearance is a hard minimum rather than a glide target: the spring arm's camera lag trails a rising pivot,
+	// and the clearance is the headroom that keeps the trailing camera out of the slope.
+	const float CameraHeightAbovePawn = CameraLocation.Z - PawnLocation.Z;
+	const float PawnHeightWithCameraClear = GroundHeightUnderCamera - CameraHeightAbovePawn
+		+ M_CachedCameraSettings.M_TerrainFollowMinCameraClearance;
+	OutTargetHeight = FMath::Max(OutTargetHeight, PawnHeightWithCameraClear);
+	OutMinHeight = FMath::Max(OutMinHeight, PawnHeightWithCameraClear);
+	OutMinHeight = FMath::Max(OutMinHeight, GetPawnHeightToLiftLaggedCamera(PawnLocation));
+}
+
+float UPlayerCameraController::GetPawnHeightToLiftLaggedCamera(const FVector& PawnLocation) const
+{
+	constexpr float NoMinimumHeight = TNumericLimits<float>::Lowest();
+	const UCameraComponent* const CameraComponent = M_PlayerCamera->GetCameraComponent();
+	if (not IsValid(CameraComponent))
+	{
+		return NoMinimumHeight;
+	}
+	// On a fast climb the lag trails the camera further below its rest spot than the clearance covers; raise the pivot
+	// by what the real camera lacks. It only acts while the camera is that low, so it does not keep lifting.
+	const FVector LaggedCameraLocation = CameraComponent->GetComponentLocation();
+	float GroundHeightUnderLaggedCamera = 0.f;
+	if (not TraceLandscapeGroundHeight(LaggedCameraLocation, GroundHeightUnderLaggedCamera))
+	{
+		return NoMinimumHeight;
+	}
+	const float MinLaggedCameraHeight = GroundHeightUnderLaggedCamera
+		+ M_CachedCameraSettings.M_TerrainFollowMinCameraClearance * PlayerCameraTerrainFollow::LaggedCameraClearanceShare;
+	const float LaggedCameraShortfall = MinLaggedCameraHeight - LaggedCameraLocation.Z;
+	if (LaggedCameraShortfall <= 0.f)
+	{
+		return NoMinimumHeight;
+	}
+	return PawnLocation.Z + LaggedCameraShortfall;
+}
+
+bool UPlayerCameraController::GetTerrainFollowHeightAboveGround(float& OutHeightAboveGround) const
+{
+	OutHeightAboveGround = M_TerrainFollow.M_HeightAboveGround;
+	return M_TerrainFollow.bM_HasHeightAboveGround;
+}
+
+bool UPlayerCameraController::TraceLandscapeGroundHeight(const FVector& Location, float& OutGroundHeight) const
+{
+	const UWorld* const World = GetWorld();
+	if (World == nullptr)
+	{
+		return false;
+	}
+	using namespace PlayerCameraTerrainFollow;
+	const FVector TraceStart(Location.X, Location.Y, Location.Z + GroundTraceHalfHeight);
+	const FVector TraceEnd(Location.X, Location.Y, Location.Z - GroundTraceHalfHeight);
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(PlayerCameraTerrainFollow), false, M_PlayerCamera);
+	for (int32 TraceIndex = 0; TraceIndex <= MaxSkippedMovableHits; ++TraceIndex)
+	{
+		FHitResult GroundHit;
+		if (not World->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, COLLISION_TRACE_LANDSCAPE,
+		                                        TraceParams))
+		{
+			return false;
+		}
+		const UPrimitiveComponent* const HitComponent = GroundHit.GetComponent();
+		if (not IsValid(HitComponent))
+		{
+			return false;
+		}
+		if (HitComponent->Mobility != EComponentMobility::Movable)
+		{
+			OutGroundHeight = GroundHit.ImpactPoint.Z;
+			return true;
+		}
+		TraceParams.AddIgnoredComponent(HitComponent);
+	}
+	return false;
 }
 
 bool UPlayerCameraController::GetIsLockedOrDisabled() const
@@ -949,10 +1145,19 @@ void UPlayerCameraController::TryMoveCameraToLocation(const FVector& TargetCamer
 
 	FVector HorizontalTargetLocation = TargetCameraLocation;
 	HorizontalTargetLocation.Z = M_PlayerCamera->GetActorLocation().Z;
-	if (not GetCanMoveCameraToLocation(HorizontalTargetLocation))
+	TryMoveCameraToLocationWithHeight(HorizontalTargetLocation);
+}
+
+void UPlayerCameraController::TryMoveCameraToLocationWithHeight(const FVector& TargetCameraLocation) const
+{
+	if (not GetIsValidCameraPawn())
+	{
+		return;
+	}
+	if (not GetCanMoveCameraToLocation(TargetCameraLocation))
 	{
 		return;
 	}
 
-	M_PlayerCamera->SetActorLocation(HorizontalTargetLocation, true);
+	M_PlayerCamera->SetActorLocation(TargetCameraLocation, true);
 }

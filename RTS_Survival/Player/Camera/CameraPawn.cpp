@@ -96,9 +96,15 @@ void ACameraPawn::OnMainMenuLoaded()
 	// Bind click events
 	M_MiniMap->OnMiniMapClicked.RemoveDynamic(this, &ACameraPawn::HandleMiniMapClick);
 	M_MiniMap->OnMiniMapClicked.AddDynamic(this, &ACameraPawn::HandleMiniMapClick);
-	// Set the landscape plane at 0,0 100 z and normal 0,0,1
-	M_LandscapePlane = FPlane(FVector(0, 0, 100), FVector(0, 0, 1));
+	// Set the landscape plane at the ground height under the camera (100 until the camera controller reports one).
+	M_LandscapePlane = FPlane(FVector(0, 0, M_MiniMapProjectionGroundHeight), FVector::UpVector);
 	bM_UpdateMiniMapWithCamera = true;
+}
+
+void ACameraPawn::SetMiniMapProjectionGroundHeight(const float GroundHeight)
+{
+	M_MiniMapProjectionGroundHeight = GroundHeight;
+	M_LandscapePlane = FPlane(FVector(0, 0, GroundHeight), FVector::UpVector);
 }
 
 void ACameraPawn::DrawCameraOnMiniMap()

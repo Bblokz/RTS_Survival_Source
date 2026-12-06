@@ -56,6 +56,13 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, BlueprintPure)
 	inline UW_MiniMap* GetMiniMap() const { return M_MiniMap; }
 
+	/**
+	 * @brief The minimap frame projects the screen corners onto a flat plane; the camera controller moves that plane
+	 * to the landscape height under the camera so the frame stays right on high or low ground.
+	 * @param GroundHeight World Z of the landscape under the camera pivot.
+	 */
+	void SetMiniMapProjectionGroundHeight(const float GroundHeight);
+
 	/** @brief Receives UV click from the mini‐map [0,1] and moves camera there. */
 	UFUNCTION()
 	void HandleMiniMapClick(FVector2D LocalClickUV);
@@ -103,6 +110,9 @@ private:
 
 	UPROPERTY()
 	FPlane M_LandscapePlane;
+
+	// Height of the plane the minimap frame is projected on; follows the landscape under the camera.
+	float M_MiniMapProjectionGroundHeight = 100.f;
 
 	FVector2D GetMiniMapLocationRelativeToFow(
 		const float SpringArmLength,

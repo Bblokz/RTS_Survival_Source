@@ -62,6 +62,30 @@ struct FRTSCameraTuningSettings
 	float M_DefaultModifierCameraMovementSpeed = 1.f;
 
 	/**
+	 * @brief Lets the camera pivot rise and sink with the landscape under it, so the zoom range is measured from the
+	 * ground the player looks at instead of from the player start's height. It keeps the height above the ground
+	 * that the pivot had at the player start.
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category="Camera|Terrain Follow")
+	bool bM_FollowTerrainHeight = true;
+
+	/**
+	 * @brief How quickly the pivot height catches up with the landscape height (interp speed, per second).
+	 * Higher follows small bumps closely; lower glides over them.
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category="Camera|Terrain Follow",
+		meta=(ClampMin="0.1", UIMin="0.1", EditCondition="bM_FollowTerrainHeight"))
+	float M_TerrainFollowInterpSpeed = 4.f;
+
+	/**
+	 * @brief Smallest height the camera itself keeps above the landscape right under it, in Unreal units.
+	 * Keeps the camera out of a steep slope behind it when the pivot sits low in a valley.
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category="Camera|Terrain Follow",
+		meta=(ClampMin="0.0", UIMin="0.0", EditCondition="bM_FollowTerrainHeight"))
+	float M_TerrainFollowMinCameraClearance = 100.f;
+
+	/**
 	 * @brief Builds the cinematic preset: a wider zoom range and a higher pitch limit for capture work.
 	 * All other values match the gameplay defaults.
 	 */

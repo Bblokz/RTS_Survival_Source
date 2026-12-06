@@ -74,6 +74,8 @@ private:
 		float Yaw = 0.f;
 		float Pitch = 0.f;
 		float ArmLength = 0.f;
+		// Camera pivot height: shots use the start height they were authored at, the player pose its real height.
+		float PawnHeight = 0.f;
 	};
 
 	UPROPERTY()
@@ -115,6 +117,8 @@ private:
 	// The player's view when the tour took the screen; the tour eases back to it.
 	FTourPose M_PlayerPose;
 	FVector M_PlayerPawnLocation = FVector::ZeroVector;
+	// The pivot follows the landscape during play; shots were authored with it at the player start height.
+	float M_ShotPawnHeight = 0.f;
 	FRotator M_ArmRelativeRotation = FRotator::ZeroRotator;
 	// Where the camera was when the current shot (or the return) began; the blend-in starts from it.
 	FTourPose M_BlendFromPose;

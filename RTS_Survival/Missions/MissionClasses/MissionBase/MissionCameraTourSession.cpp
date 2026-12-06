@@ -557,6 +557,8 @@ bool UMissionCameraTourSession::CachePlayerPose()
 	M_PlayerPose.Yaw = PawnRotation.Yaw;
 	M_PlayerPose.Pitch = PawnRotation.Pitch;
 	M_PlayerPose.ArmLength = ArmLength;
+	M_PlayerPose.PawnHeight = M_PlayerPawnLocation.Z;
+	M_ShotPawnHeight = M_CameraController->GetReferenceCameraPawnHeight();
 	bM_HasCameraPose = true;
 	return true;
 }
@@ -612,6 +614,7 @@ UMissionCameraTourSession::FTourPose UMissionCameraTourSession::GetShotPose(cons
 	const float ArmStart = Shot.ArmLengthStart > 0.f ? Shot.ArmLengthStart : M_PlayerPose.ArmLength;
 	const float ArmEnd = Shot.ArmLengthEnd > 0.f ? Shot.ArmLengthEnd : M_PlayerPose.ArmLength;
 	Pose.ArmLength = FMath::Lerp(ArmStart, ArmEnd, ShotAlpha);
+	Pose.PawnHeight = M_ShotPawnHeight;
 	return Pose;
 }
 
@@ -623,6 +626,7 @@ UMissionCameraTourSession::FTourPose UMissionCameraTourSession::BlendPoses(const
 	Pose.Yaw = From.Yaw + FMath::FindDeltaAngleDegrees(From.Yaw, To.Yaw) * Alpha;
 	Pose.Pitch = FMath::Lerp(From.Pitch, To.Pitch, Alpha);
 	Pose.ArmLength = FMath::Lerp(From.ArmLength, To.ArmLength, Alpha);
+	Pose.PawnHeight = FMath::Lerp(From.PawnHeight, To.PawnHeight, Alpha);
 	return Pose;
 }
 
@@ -634,17 +638,17 @@ void UMissionCameraTourSession::ApplyPose(const FTourPose& Pose)
 		return;
 	}
 	const FRotator PawnRotation(Pose.Pitch, Pose.Yaw, 0.f);
-	// The camera hangs on the spring arm behind the pawn and looks through it. The pawn keeps its own height, so to
-	// put a ground point at another height in the middle of the screen the pawn slides along the view direction.
+	// The camera hangs on the spring arm behind the pawn and looks through it. The pawn sits at the pose's height, so
+	// to put a ground point at another height in the middle of the screen the pawn slides along the view direction.
 	const FVector Forward = (PawnRotation.Quaternion() * M_ArmRelativeRotation.Quaternion()).GetForwardVector();
-	FVector PawnLocation(Pose.Focus.X, Pose.Focus.Y, M_PlayerPawnLocation.Z);
+	FVector PawnLocation(Pose.Focus.X, Pose.Focus.Y, Pose.PawnHeight);
 	if (Forward.Z < -MissionCameraTourSessionPrivate::MinDownwardForwardZ)
 	{
-		const float HeightAbovePawn = Pose.Focus.Z - M_PlayerPawnLocation.Z;
+		const float HeightAbovePawn = Pose.Focus.Z - Pose.PawnHeight;
 		PawnLocation.X -= Forward.X * HeightAbovePawn / Forward.Z;
 		PawnLocation.Y -= Forward.Y * HeightAbovePawn / Forward.Z;
 	}
-	M_CameraController->ApplyScriptedCameraPose(PawnLocation, PawnRotation);
+	M_CameraController->ApplyScriptedCameraPoseWithHeight(PawnLocation, PawnRotation);
 	M_CameraController->ApplyScriptedCameraArmLength(Pose.ArmLength);
 }
 
@@ -722,8 +726,8 @@ void UMissionCameraTourSession::RestorePlayerView()
 	{
 		return;
 	}
-	M_CameraController->ApplyScriptedCameraPose(M_PlayerPawnLocation,
-	                                             FRotator(M_PlayerPose.Pitch, M_PlayerPose.Yaw, 0.f));
+	M_CameraController->ApplyScriptedCameraPoseWithHeight(M_PlayerPawnLocation,
+	                                                       FRotator(M_PlayerPose.Pitch, M_PlayerPose.Yaw, 0.f));
 	M_CameraController->ApplyScriptedCameraArmLength(M_PlayerPose.ArmLength);
 }
 

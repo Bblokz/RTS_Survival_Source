@@ -75,6 +75,28 @@ struct FPlayerCameraBoundarySubmissionCache
 };
 
 /**
+ * @brief Terrain-follow state of the camera pivot: the pivot keeps the height above the landscape it had at the
+ * player start, so zooming in works the same in a valley as on a ridge.
+ */
+USTRUCT()
+struct FPlayerCameraTerrainFollowState
+{
+	GENERATED_BODY()
+
+	// Set once the pivot's height above the ground at the player start is known.
+	bool bM_HasHeightAboveGround = false;
+
+	// Pivot height above the landscape, measured once at the player start.
+	float M_HeightAboveGround = 0.f;
+
+	// Pivot height at the player start: the height scripted camera tours were authored against.
+	float M_ReferencePawnHeight = 0.f;
+
+	// Pivot XY last frame; a jump larger than a pan (minimap click, scripted move) snaps the height instead of gliding.
+	FVector2D M_LastPawnXY = FVector2D::ZeroVector;
+};
+
+/**
  * @brief Handles runtime camera movement requests and applies movement constraints for the local player.
  */
 UCLASS()
@@ -124,6 +146,13 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Camera")
 	void SetCameraMovementDisabled(const bool bIsDisabled) { bM_IsCameraMovementDisabled = bIsDisabled; }
+
+	/**
+	 * While the player drags on the minimap (near the screen edge), the drag alone moves the camera; while the
+	 * cursor rests on the minimap's zoom controls, the camera stays put.
+	 */
+	void SetIsEdgeScrollSuppressed(const bool bIsSuppressed) { bM_IsEdgeScrollSuppressed = bIsSuppressed; }
+	bool GetIsEdgeScrollSuppressed() const { return bM_IsEdgeScrollSuppressed; }
 
 	void SetCameraMovementSpeedMultiplier(float NewMultiplier);
 
@@ -197,6 +226,23 @@ public:
 	void ApplyScriptedCameraPose(const FVector& Location, const FRotator& Rotation);
 
 	/**
+	 * @brief Like ApplyScriptedCameraPose, but also places the pivot at Location.Z.
+	 * Camera tours use it to frame shots from the height they were authored at, wherever the player was looking.
+	 */
+	void ApplyScriptedCameraPoseWithHeight(const FVector& Location, const FRotator& Rotation);
+
+	/**
+	 * @brief The pivot follows the landscape height; scripted shots were authored with it at the player start height.
+	 * @return The pivot height at the player start, or the current pivot height before that is known.
+	 */
+	float GetReferenceCameraPawnHeight() const;
+
+	/** @return False until the pivot's height above the landscape at the player start has been measured. */
+	bool GetTerrainFollowHeightAboveGround(float& OutHeightAboveGround) const;
+
+	bool GetIsCameraMovementDisabled() const { return bM_IsCameraMovementDisabled; }
+
+	/**
 	 * @brief Reads what a scripted shot needs to aim the camera at a ground point.
 	 * @param OutArmLength Current spring arm length (zoom).
 	 * @param OutArmRelativeRotation Spring arm rotation relative to the camera pawn (its fixed RTS tilt).
@@ -243,6 +289,7 @@ private:
 	float M_CameraMovementSpeedMultiplier;
 
 	bool bM_IsCameraMovementDisabled;
+	bool bM_IsEdgeScrollSuppressed = false;
 	bool bM_IsPlayerInTechTreeOrArchive;
 	float M_BaseCameraZoomLevel;
 
@@ -341,6 +388,46 @@ private:
 	void RebuildCachedAdditionalPlaneConstraints();
 	void TryMoveCameraByWorldDelta(const FVector& WorldDelta) const;
 	void TryMoveCameraToLocation(const FVector& TargetCameraLocation) const;
+	void TryMoveCameraToLocationWithHeight(const FVector& TargetCameraLocation) const;
+
+	/**
+	 * @brief Raises or lowers the camera pivot with the landscape under it, the way aircraft follow terrain.
+	 * Paused while the camera is locked or disabled, so scripted shots keep the height they computed with.
+	 */
+	void Tick_FollowTerrainHeight(const float DeltaTime);
+
+	// Measures the pivot's height above the ground once, at the first frame the ground under it is found.
+	bool TryCaptureHeightAboveGround();
+
+	/**
+	 * @brief Pivot heights that keep the pivot at its height above ground and the camera (hanging behind the pivot on
+	 * the spring arm) clear of the ground under it.
+	 * @param PawnLocation Current pivot location.
+	 * @param GroundHeightUnderPawn Landscape height under the pivot.
+	 * @param OutTargetHeight Height the pivot glides towards.
+	 * @param OutMinHeight Lowest pivot height that keeps the pivot on and the camera clear of the ground; no glide goes lower.
+	 */
+	void GetTerrainFollowHeights(const FVector& PawnLocation, const float GroundHeightUnderPawn,
+	                             float& OutTargetHeight, float& OutMinHeight) const;
+
+	/**
+	 * @brief Spring arm lag trails the camera behind a pivot that climbs fast; this lifts the pivot so the trailing
+	 * camera itself stays out of the slope.
+	 * @param PawnLocation Current pivot location.
+	 * @return Lowest pivot height for the lagged camera; the lowest float when the lagged camera is clear.
+	 */
+	float GetPawnHeightToLiftLaggedCamera(const FVector& PawnLocation) const;
+
+	/**
+	 * @brief Traces the landscape channel straight down, skipping movable blockers.
+	 * @param Location XY to trace at; the trace spans far above and below it.
+	 * @param OutGroundHeight Landscape height when found.
+	 * @return False when there is no static ground under the location (off the landscape, menu maps).
+	 */
+	bool TraceLandscapeGroundHeight(const FVector& Location, float& OutGroundHeight) const;
+
+	UPROPERTY()
+	FPlayerCameraTerrainFollowState M_TerrainFollow;
 
 	bool bM_IsCameraLocked = false;
 	bool bM_HasFowPlayableAreaBounds = false;
