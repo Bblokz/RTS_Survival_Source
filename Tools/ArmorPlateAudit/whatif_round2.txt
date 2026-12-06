@@ -1,0 +1,54 @@
+# Round 2 (owner picks 2026-12-06). Box values are what the Blueprint authors (mesh space, inside the plate transform).
+# SU-85 Soviet: glacis slabs (Turret_Front 50, unit scale) left and right of the mantlet, so front-corner hits on the
+# add-on skirts read front. Glacis plane pitch 52.1 through mesh (147.7, 0, 86.3).
+Rus_Vehicle_Su85_Soviet plate 0 add Turret_Front 50
+Rus_Vehicle_Su85_Soviet plate 0 8 loc 147.7,0,86.3
+Rus_Vehicle_Su85_Soviet plate 0 8 rot 52.1,0,0
+Rus_Vehicle_Su85_Soviet plate 0 8 boxmin -20,-178,-120
+Rus_Vehicle_Su85_Soviet plate 0 8 boxmax 10,-79,155
+Rus_Vehicle_Su85_Soviet plate 0 add Turret_Front 50
+Rus_Vehicle_Su85_Soviet plate 0 9 loc 147.7,0,86.3
+Rus_Vehicle_Su85_Soviet plate 0 9 rot 52.1,0,0
+Rus_Vehicle_Su85_Soviet plate 0 9 boxmin -20,79,-120
+Rus_Vehicle_Su85_Soviet plate 0 9 boxmax 10,178,155
+# SU-100 family: the casemate Turret_Front box stops short of the rear (as the SU-85 fix).
+Rus_Vehicle_Su100 plate 0 1 boxmin -21,-32,-32
+Rus_Vehicle_Su100_Soviet plate 0 3 boxmin -21,-32,-32
+# StuG III: left side equal to the right side; small front plate on the left casemate step.
+Ger_Vehicle_StugIII plate 0 8 type Plate_SideLeft
+Ger_Vehicle_StugIII plate 0 8 armour 50
+Ger_Vehicle_StugIII plate 0 add Turret_Front 50
+Ger_Vehicle_StugIII plate 0 10 loc -46.07,-96,194
+Ger_Vehicle_StugIII plate 0 10 boxmin -10,-10,-12
+Ger_Vehicle_StugIII plate 0 10 boxmax 10,10,12
+# Pz IV F1 Assault: 30 mm front plate along the sloped compartment front (pitch 44).
+# The compartment's side/rear box was 132 cm wide on a 230 cm compartment: it now covers the whole compartment, so
+# side hits outside the old box no longer fall back to the nearest box centre (the new front plate).
+Ger_Vehicle_PanzerIV_F1_Assault plate 1 0 boxmin -130,-122,-56
+Ger_Vehicle_PanzerIV_F1_Assault plate 1 0 boxmax 175,122,52
+Ger_Vehicle_PanzerIV_F1_Assault plate 1 add Turret_Front 30
+Ger_Vehicle_PanzerIV_F1_Assault plate 1 1 loc 76,-2,227
+Ger_Vehicle_PanzerIV_F1_Assault plate 1 1 rot 44,0,0
+Ger_Vehicle_PanzerIV_F1_Assault plate 1 1 boxmin -15,-120,-65
+Ger_Vehicle_PanzerIV_F1_Assault plate 1 1 boxmax 20,120,55
+# Pz IV Rocket family hull: the lower nose plate as on the F1 hull (same mesh).
+Ger_Vehicle_PanzerIV_Rocket plate 0 1 loc 225,0,55
+Ger_Vehicle_PanzerIV_Rocket plate 0 1 rot 64,0,0
+Ger_Vehicle_PanzerIV_Rocket plate 0 1 scale 2,5.5,1.5
+Ger_Vehicle_PanzerIV_Rocket_IncendiarySalvo plate 0 1 loc 225,0,55
+Ger_Vehicle_PanzerIV_Rocket_IncendiarySalvo plate 0 1 rot 64,0,0
+Ger_Vehicle_PanzerIV_Rocket_IncendiarySalvo plate 0 1 scale 2,5.5,1.5
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 0 1 loc 225,0,55
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 0 1 rot 64,0,0
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 0 1 scale 2,5.5,1.5
+# Incendiary Salvo: upper launcher-rack fronts read turret front.
+Ger_Vehicle_PanzerIV_Rocket_IncendiarySalvo plate 1 add Turret_Front 30
+Ger_Vehicle_PanzerIV_Rocket_IncendiarySalvo plate 1 2 loc 24,-2,177.5
+Ger_Vehicle_PanzerIV_Rocket_IncendiarySalvo plate 1 2 boxmin -15,-118,-28.5
+Ger_Vehicle_PanzerIV_Rocket_IncendiarySalvo plate 1 2 boxmax 15,118,28.5
+# Radixite Hail: a front slab on both tilted racks (same transform as the rack side plates).
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 1 add Turret_Front 30
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 1 4 loc -3.9,0,90.9
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 1 4 rot 35,0,0
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 1 4 boxmin 40,-105,-50
+Ger_Vehicle_PanzerIV_Rocket_RadixiteHail plate 1 4 boxmax 62,105,50

@@ -1,0 +1,20 @@
+# SU-85 family: aim points up onto the casemate; casemate Turret_Front box stops short of the rear casemate.
+Rus_Vehicle_Su85 aim 0,0,150 0,25,140 100,0,135
+Rus_Vehicle_Su85 plate 0 1 boxmin -21,-32,-32
+Rus_Vehicle_Su85_Soviet aim 0,0,150 0,25,140 100,0,135
+Rus_Vehicle_Su85_Soviet plate 0 3 boxmin -21,-32,-32
+Rus_Vehicle_Su85_Harvest aim 0,0,150 0,25,140 100,0,135
+Rus_Vehicle_Su85_Harvest plate 0 1 boxmin -21,-32,-32
+Rus_Vehicle_Su122 aim 0,0,150 0,25,140 100,0,135
+Rus_Vehicle_Su122 plate 0 1 boxmin -21,-32,-32
+Ger_Vehicle_JagdPanzerIV70 aim 0,0,110 25,0,115 100,0,100
+Ger_Vehicle_StugIII plate 0 2 boxmax 60,32,32
+Ger_Vehicle_StugIII plate 0 7 type Plate_FrontLowerGlacis
+# Pz IV family: Turret_Front slab reaches forward onto the lower turret face, keeps covering the sloped top.
+Ger_Vehicle_PanzerIV_F1 plate 1 2 boxmax 70,32,32
+Ger_Vehicle_PanzerIV_G plate 1 2 boxmax 70,32,32
+Ger_Vehicle_PanzerIV_H plate 1 2 boxmax 70,32,32
+Ger_Vehicle_PanzerIV_H_StandardPlus plate 1 2 boxmax 70,32,32
+Ger_Vehicle_PanzerIV_F1_Spotter plate 1 2 boxmax 70,32,32
+Ger_Vehicle_PanzerIV_Rocket plate 1 2 loc 80,0,28
+Ger_Vehicle_PanzerIV_G_DoubleTurret plate 2 2 loc 90,0,28

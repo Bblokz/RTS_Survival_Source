@@ -1,0 +1,2 @@
+Ger_Vehicle_TigerII_Rocketeer plate 1 4 type Turret_SideLeft
+Ger_Vehicle_TigerII_Rocketeer plate 1 5 type Turret_SideRight

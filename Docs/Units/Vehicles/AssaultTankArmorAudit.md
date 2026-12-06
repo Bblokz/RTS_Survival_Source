@@ -64,6 +64,39 @@ TAG=Name Tools/ArmorPlateAudit/run_armor_audit.sh -ArmorPlateAuditAsDrawn
 On `UT_B4Howitzer` the map's artillery killed 9 tanks within two seconds in the first run. The audit now waits at
 most 3 game seconds for the modules, and all 54 vehicles were audited.
 
+### Sweep: every vehicle, ranked, with draft fixes
+
+`Tools/ArmorPlateAudit/armor_sweep.sh` audits every Blueprint whose native parent derives from `ATankMaster`
+(`list_tank_classes.py` writes `all_vehicles.txt` from the asset registry; base `RTS_BP_*` classes are skipped). It
+then runs `armor_audit_report.py`, which writes `Saved/ArmorAudit/<TAG>_report.md` and `<TAG>_whatif.txt`:
+
+- a ranking by wrong-face shells (hull front grid, hull aim points, turret grids), ghosts, wrong probes and fallback
+  hits (outside every box, resolved by the nearest box centre);
+- a ghost table per aim point: a collision problem, not a box problem;
+- per vehicle, clusters of wrong hits with a fix: retype (a side box typed for the other side), grow (an existing box
+  of the right facing that the lookup reaches first, within 50 cm), or add (a unit-scale slab fitted to the hits and
+  oriented to their face, copying the nearest plate of that facing's type and armour);
+- the draft what-if with those fixes. Run it with `WHATIF=<file> TAG=<name> armor_sweep.sh`; the report then compares
+  every vehicle with its `@whatif` copy and marks REGRESSED ones (more wrong faces or wrong probes).
+
+Each shell line carries `slot= box=` (`box=-1`: fallback) and, for a wrong face, `grow=<index>:<authored point>:<cm>`,
+`add=<mesh point>` and `ref=<index>`. A passing what-if proves the faces, not the armour values: new plates copy the
+nearest plate's armour, so check the values before you put them in a Blueprint.
+
+```bash
+Tools/ArmorPlateAudit/armor_sweep.sh                                      # REFRESH_LIST=1 to list vehicles again
+WHATIF=D:/UE5Projects/RTS_Survival/Saved/ArmorAudit/Sweep_whatif.txt TAG=SweepWhatIf LIST=<flagged list>   Tools/ArmorPlateAudit/armor_sweep.sh
+```
+
+First sweep (2026-12-06, 249 vehicles, `Saved/ArmorAudit/Sweep_report.md`): 163 flagged, 26 without an armour component
+(building trucks, trains, Sd.Kfz. 234/3 and BM-13). The draft what-if cut wrong-face shells on 131 vehicles from 3,799
+to 524; 8 regressed. Main causes:
+- Turret side plates typed for the other side: Tiger II, Tiger II 105, E-50, E-75 (shared turret, about 100 hits each).
+- Turret fronts with no front plate covering them: Panzer 38(t) family, Pz III J/M/AA family, Sd.Kfz. 140, Pumas.
+- Hull fronts reading side plates: T-26, T-28, Tiger H1 family, Wespe, Sd.Kfz. 251 family, BA-11/14, T-44.
+- Ghost shells: ZIL trucks and ore trucks (about 130 of 144), Opel supply truck, IS-1 family (aim point (50,0,125): 26 of 36),
+  Luchs, Brummbar.
+
 ## Root cause: legacy boxes cover extent × scale²
 
 Most wrong-side results are not mirrored or swapped boxes. `InitArmorCalculation` multiplies each box by its
@@ -221,6 +254,93 @@ on every box: they were authored at unit scale. That is the model for a migratio
     Rotation and Scale from function-local variables (for example the Brummbar's `LeftLocation`, `TurretLeftScale`).
     `Make Box` Min and Max are pin literals. So converting a box takes three patch steps (`apply_graph_patch`) and no
     local-variable edit: unwire the Scale pin, set Scale to 1,1,1, and multiply Min and Max by the old scale.
+
+## SU / StuG / Pz IV QA (2026-12-06)
+
+Reported: shells pass through SU casemates, StuG front hits use side armour, Pz IV turret front hits use the side and
+rear turret armour. The audit now also fires world traces the way a hostile projectile does (its weapon channel,
+simple collision): from 36 directions at each aim point, and a 7 x 5 x 5 grid at each turret's front arc. A miss at an
+aim point is a ghost. A front face that resolves a side or rear plate is a wrong face.
+`-ArmorPlateAuditWhatIf=<file>` re-probes a vehicle with edited aim points or plates (`<name>@whatif`), without saving.
+
+| Problem | Cause | Fix (applied, all compile clean) |
+|---|---|---|
+| SU-85, SU-85 Soviet, SU-85 Harvest, SU-122: 29-31 of 108 shells are ghosts | `SM_SU85_Hull` and `SM_SU85_Soviet_SpacedArmor_Hull_AddOnPanels` use complex-as-simple collision, with the wreck `SM_SU85_Destroyed` as the complex mesh. That mesh has no lower hull: nothing below actor Z ~115 stops a shell. The aim points (0,0,90), (0,25,80), (100,0,70) are in that hole. | Complex collision mesh set to `SM_SU85_Collision` (the one `SM_SU100_Hull` already uses; `fix_su85_hull_collision.py`). Shells now stop from Z 60 to 200 at the centre and from Z 70 at nose and tail. Aim points also moved to the casemate centre: (0,0,150), (0,25,140), (100,0,135), so projectile spread (about ±0.8° per 10 points under 100 accuracy) stays on the hull. |
+| SU casemate rear reads `Turret_Front` (50) | The casemate `Turret_Front` box (scale X 4) reaches past the rear casemate | `Make Box` Min X -32 to -21 (Su85, Su85_Soviet, Su122) |
+| JagdPanzer IV/70: 10 ghosts | Aim point (25,0,130) misses from front and rear | Aim points (0,0,110), (25,0,115), (100,0,100) |
+| StuG III: 11-16 front hits read side armour | `Plate_Front` ends about 20 cm short of the nose. The lower nose plate is typed `Plate_SideLowerLeft`. | `Plate_Front` box Max X 32 to 60. Nose plate type to `Plate_FrontLowerGlacis`. |
+| Pz IV F1, G, H, H StandardPlus, F1 Spotter: 17-22 turret front hits read `Turret_SidesAndRear` | `Turret_Front` covers turret X 34-75. The face is at 77-89 low and about 42 at the top. | Box Max X 32 to 70 (covers 34-99.5). StandardPlus: location X 66.75, scale X 1.01 (same coverage; its box is shared). |
+| Pz IV Rocket: 43 | Same, on the rocket shield | Box Max X 32 to 133 |
+| Pz IV G DoubleTurret, rear Pz III turret: 33 | Same | Location X 65 to 90 (box node shared by four plates) |
+| Pz IV G NavArea: 17 | Same as the G (a copy of its `SetupArmor`) | Box Max X 32 to 70 |
+
+After the fixes, on the full list (`su_stug_pz4.txt` plus `siblings.txt`, 25 vehicles; `ArmorPlateAudit_Final.log`):
+- Ghosts: 0 on every SU, the StuG and the JagdPanzer. 1 of 108 on the Pz IV family.
+- Wrong faces: 0 on every fixed turret, the StuG, SU-85, SU-122 and SU-85 Harvest.
+- Backups of the 12 Blueprints and 2 hull meshes: `Saved/BlueprintBackups/ArmorQA_2026-12-06/`.
+- Apply script: `Tools/ArmorPlateAudit/apply_armor_qa_fixes.py`.
+
+Left for the owner (values, not wrong boxes):
+- StuG III: the nose plate is now `Plate_FrontLowerGlacis`, still at 45 (`Plate_Front` is 80).
+- SU-85 family: the casemate rear wall (actor X about -15) reads `Turret_Front` 50: 3 probes and 1 shell. A `Plate_Rear`
+  80 box sits exactly on that wall, but `Turret_Front` sorts first and hides it. To use it, set the `Turret_Front`
+  box Min X to -10 and decide whether 80 is right. The nose box (`LowerGlacis*` variables) is also typed
+  `Plate_SideLowerLeft` 45 and sits inside the `Turret_Front` coverage.
+- SU casemate `Turret_Front` trim (Min X -32 to -21): rear casemate hits now resolve `Turret_Rear` 45 instead of
+  `Turret_Front` 50. This changes armour on those hits; undo it if the 50 was intended.
+- SU hull: from the sides, shells aimed at Z 220-240 still pass over `SM_SU85_Collision` (its top is at about actor
+  Z 225) through the visible roof fittings. No aim point is that high.
+- Pz IV family: 1 ghost at aim point (0,0,100) from 200 degrees. Pz IV H: one front shot over the turret hits the
+  engine deck and reads `Plate_RearUpperGlacis`.
+
+### Round 2 (owner picks, 2026-12-06)
+
+Proved with `Tools/ArmorPlateAudit/whatif_round2.txt` and applied with `apply_armor_qa_round2.py` (backups:
+`Saved/BlueprintBackups/ArmorQA_2026-12-06_round2/`). New plates are unit scale, so they sort before legacy boxes.
+A hit outside every box resolves to the nearest box centre, so a small new box can pull stray hits; check the side
+and rear probes, not only the front shells.
+
+| Vehicle | Change | Wrong faces before -> after |
+|---|---|---|
+| SU-85 Soviet | Two `Turret_Front` 50 slabs on the glacis plane (pitch 52.1), left and right of the mantlet (mesh \|Y\| 79-178). The skirt front corners now read 50 front, not 45 + 20 add-on side. | front grid 12 -> 0, aim shells 5 -> 0 |
+| SU-100, SU-100 Soviet | Casemate `Turret_Front` box Min X -32 to -21 (as the SU-85). Rear plate hits now read `Turret_Rear` 45. | aim shells 10 / 9 -> 0 |
+| StuG III | Left side `Plate_SideLowerLeft` 45 -> `Plate_SideLeft` 50 (equal to the right). A `Turret_Front` 50 box on the left casemate step (one az -60 hit in an earlier run). | 1 -> 0 |
+| Pz IV F1 Assault | `Turret_Front` 30 slab along the sloped compartment front (pitch 44). The 15 mm side/rear box widened to the whole compartment (it was 132 of 230 cm wide). | 118 -> 0 |
+| Pz IV Rocket, IncendiarySalvo, RadixiteHail | Lower nose plate takes the F1 hull values: location (225,0,55), pitch 64, scale (2,5.5,1.5). It read three SetupArmor locals; these are now unwired literals. The variants call this SetupArmor. | front grid 26 -> 0 each |
+| IncendiarySalvo | `Turret_Front` 30 box on the upper rack fronts (mesh X 9-39, Z 149-206). | 10 -> 0 |
+| RadixiteHail | `Turret_Front` 30 slab on the front 22 cm of both tilted racks (the rack plates' transform, pitch 35). | 21 -> 3 |
+
+Still open after round 2 (`ArmorPlateAudit_Round2Final.log`):
+- RadixiteHail: 3 shells on the raised centre block behind the racks (actor X -23) read `Turret_SidesAndRear` 20. A
+  box there pulled 2 rear probes onto `Turret_Front` (nearest-centre fallback), so it was left out.
+- F1 Assault: 4 side probes within about 20 cm of the compartment front read `Turret_Front` (front corner).
+- Not in this round: DoubleTurret (front-facing step of the rear turret platform, X -75, reads 30 mm hull
+  `Turret_SidesAndRear`), JagdPanzer IV/70 Ambush (skirt fronts and casemate top corners), ISU-152 (casemate
+  front-left top corner).
+
+### Tiger II family turret sides (2026-12-06)
+
+On Tiger II, Tiger II 105, E-50, E-75 and the Tiger II Rocketeer, the `Turret_SideLeft` box was on the right of the
+turret (+Y) and `Turret_SideRight` on the left (-Y). Left = -Y: the audit's left probes start at the actor's Min Y.
+Shells from the left read the right plate, and shells from the right read the left plate. Both plates are 80, so only
+the two types were swapped. No armour value changed and damage is the same; the side name shown is now correct.
+Proved with `tiger2_swap_whatif.txt` and `tiger2_rocketeer_whatif.txt`. Applied with `apply_tiger2_turret_sides.py`
+(backups: `Saved/BlueprintBackups/ArmorQA_2026-12-06_tiger2/`). Checked in `ArmorPlateAudit_Tiger2Fixed.log`.
+
+| Vehicle | Turret wrong faces before -> after |
+|---|---|
+| Tiger II | 71 -> 0 (what-if only: the save failed, see below) |
+| Tiger II 105 | 85 -> 17 |
+| E-50 | 68 -> 8 |
+| E-75 | 66 -> 0 |
+| Tiger II Rocketeer | 41 -> 9 |
+
+- **Not saved:** `Ger_Vehicle_TigerII.uasset`. Twice, the headless save could not move the file: another process held
+  it (an open interactive editor). Run `apply_tiger2_turret_sides.py` again when no editor has the file open. It skips
+  Blueprints that are already swapped.
+- **What is left is a different issue:** front-corner shells read a side plate. Tiger II 105 has 25 front shells on
+  `Turret_SideLeft`. E-50 has 8 front shells near the cupola. The Rocketeer has 9 front-corner shells. The sweep draft
+  adds a `Turret_Front` 185 box for this. That has not been applied.
 
 ## Open points
 
