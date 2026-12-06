@@ -140,6 +140,15 @@ UMaterialInstanceDynamic* UW_ItemActionUI::GetGlassPaneMaterial()
 	return M_GlassPaneMaterial;
 }
 
+UObject* UW_ItemActionUI::GetActionIconResource() const
+{
+	if (not GetIsValidActionItemImage())
+	{
+		return nullptr;
+	}
+	return M_ActionItemImage->GetBrush().GetResourceObject();
+}
+
 void UW_ItemActionUI::HideActionImageWithoutIcon() const
 {
 	if (not GetIsValidActionItemImage())

@@ -61,6 +61,9 @@ public:
 
 	void SetActionUIVisibility(const bool bShowActionUI) const;
 	void SetActionButtonHotkeysHidden(const bool bHideActionButtonHotkeys) const;
+
+	/** @return The icon the command card button at this index shows; null for an empty or unknown slot. */
+	UObject* GetActionButtonIconResource(const int32 ActionButtonIndex) const;
 	void HideAllHoverInfoWidgets() const;
 	void HideAmmoPicker() const;
 

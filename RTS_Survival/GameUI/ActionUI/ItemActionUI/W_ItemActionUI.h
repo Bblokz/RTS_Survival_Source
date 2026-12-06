@@ -74,6 +74,9 @@ public:
 
 	void SetActionButtonHotkeyHidden(const bool bHideActionButtonHotkey) const;
 
+	/** @return The texture or material this button shows, null for an empty slot; reused by the cursor badge. */
+	UObject* GetActionIconResource() const;
+
 protected:
 	/**
 	 * @brief Update the slate of this action UI button in blueprints.

@@ -169,6 +169,15 @@ void UActionUIManager::SetActionButtonHotkeysHidden(const bool bHideActionButton
 	}
 }
 
+UObject* UActionUIManager::GetActionButtonIconResource(const int32 ActionButtonIndex) const
+{
+	if (not M_TActionUI_Items.IsValidIndex(ActionButtonIndex) || not IsValid(M_TActionUI_Items[ActionButtonIndex]))
+	{
+		return nullptr;
+	}
+	return M_TActionUI_Items[ActionButtonIndex]->GetActionIconResource();
+}
+
 void UActionUIManager::HideAllHoverInfoWidgets() const
 {
 	SetWeaponDescriptionVisibility(false);
