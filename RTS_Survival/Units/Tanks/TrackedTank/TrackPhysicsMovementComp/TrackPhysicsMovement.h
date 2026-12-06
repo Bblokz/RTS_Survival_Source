@@ -1,4 +1,4 @@
-// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #pragma once
 
@@ -255,6 +255,8 @@ private:
 	bool TryBraceWhenShoved(const Chaos::FRigidBodyHandle_Internal* RigidBody);
 
 	bool GetIsValidTankMesh() const;
+	// Called from the physics thread: hands a one-time error report to the game thread.
+	void ReportMissingChassisOnce();
 	bool GetIsValidTankAnimationBP() const;
 	bool GetIsValidMovementDependencies() const;
 	void BeginPlay_InitRuntimeTrackPhysicsTuningSnapshot();
@@ -327,6 +329,8 @@ private:
 	TAtomic<float> M_KnockbackSecondsLeft{0.f};
 	// Set while dug in; the async step then leaves the kinematic chassis alone.
 	TAtomic<bool> bM_IsAnchored{false};
+	// Set by the physics thread the first time it ticks without a tank mesh, so the error is reported only once.
+	TAtomic<bool> bM_HasReportedMissingChassis{false};
 	TAtomic<float> M_CurrentSteeringInDeg{0.0f};
 	TAtomic<ETrackPhysicsMovementState> M_MovementState{ETrackPhysicsMovementState::Inactive};
 

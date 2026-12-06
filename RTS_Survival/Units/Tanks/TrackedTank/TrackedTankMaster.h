@@ -147,6 +147,9 @@ protected:
 	virtual void ExecuteHarvestResourceCommand(ACPPResourceMaster* TargetResource) override;
 	virtual void TerminateHarvestResourceCommand() override;
 
+	virtual void ExecuteScavengeObject(AActor* TargetObject) override;
+	virtual void TerminateScavengeObject() override;
+
 	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
 	URTSOverlapEvasionComponent* RTSOverlapEvasionComponent;
 	bool EnsureRTSOverlapEvasionComponent() const;

@@ -14,6 +14,8 @@
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleSubsystem.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleMountLayouts.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -245,9 +247,38 @@ namespace VehicleModuleTests
 			return Armor->SetupModule(Setup, AssignedModuleId) && AssignedModuleId == ExpectedModuleId;
 		}
 
+		bool InstallMounted(const int32 ExpectedModuleId, const EVehicleModuleTypes Type,
+		                    const EVehicleModuleMount Mount) const
+		{
+			FVehicleModuleSetup Setup;
+			Setup.Type = Type;
+			Setup.Mount = Mount;
+			int32 AssignedModuleId = INDEX_NONE;
+			return Armor->SetupModule(Setup, AssignedModuleId) && AssignedModuleId == ExpectedModuleId;
+		}
+
 		void Finalize() const
 		{
 			FVehicleModuleTestAccess::FinalizeTankModules(*Tank, *Armor);
+		}
+
+		bool GetIsModuleHit(const int32 ModuleId) const
+		{
+			const FVehicleModuleSnapshot Snapshot = Armor->GetModuleSnapshot(ModuleId);
+			return Snapshot.CurrentHp < Snapshot.MaxHp;
+		}
+
+		void HitPlate(const EArmorPlate PlateType, const bool bPenetrating, const int32 ImpactCount) const
+		{
+			constexpr float ProjectileBaseDamage = 400.f;
+			constexpr float EffectiveArmor = 50.f;
+			constexpr float ProjectileCalibreMm = 75.f;
+			for (int32 ImpactIndex = 0; ImpactIndex < ImpactCount; ++ImpactIndex)
+			{
+				Armor->CalculateModuleDamage(PlateType, EffectiveArmor, bPenetrating,
+				                             bPenetrating ? ProjectileBaseDamage : 0.f, ProjectileBaseDamage,
+				                             ProjectileCalibreMm);
+			}
 		}
 
 		UHealthComponent* GetHealth() const
@@ -264,6 +295,21 @@ namespace VehicleModuleTests
 		{
 			UStaticMeshComponent* HullMesh = NewObject<UStaticMeshComponent>(Tank);
 			RegisterMeshPlate(HullMesh, PlateType);
+			return HullMesh;
+		}
+
+		/** @brief One hull mesh carrying several plates; the armor component registers at most three meshes. */
+		UStaticMeshComponent* RegisterHullPlates(const TArray<EArmorPlate>& PlateTypes) const
+		{
+			UStaticMeshComponent* HullMesh = NewObject<UStaticMeshComponent>(Tank);
+			TArray<FArmorSettings> PlateSettings;
+			for (const EArmorPlate PlateType : PlateTypes)
+			{
+				FArmorSettings& Settings = PlateSettings.AddDefaulted_GetRef();
+				Settings.ArmorType = PlateType;
+				Settings.ArmorValue = 50.f;
+			}
+			Armor->InitArmorCalculation(HullMesh, PlateSettings, VehicleModuleTestConstants::TestPlayer);
 			return HullMesh;
 		}
 
@@ -315,7 +361,7 @@ bool FVehicleModuleBalanceTablesTest::RunTest(const FString& Parameters)
 	const float EngineAndTwoTracks = GetCrewRepairSeconds(EVehicleModuleTypes::Engine)
 		+ 2.f * GetCrewRepairSeconds(EVehicleModuleTypes::Tracks);
 	TestEqual(TEXT("Engine plus two tracks takes 44 crew seconds"), EngineAndTwoTracks, 44.f);
-	TestEqual(TEXT("Seventeen fixed module slots"), MaxModuleInstances, 17);
+	TestEqual(TEXT("Twenty fixed module slots"), MaxModuleInstances, 20);
 	return true;
 }
 
@@ -1223,6 +1269,380 @@ bool FVehicleModuleTurretSelfRegistrationTest::RunTest(const FString& Parameters
 	         Armor.GetBoundWeaponForSlot(WeaponModuleId).Get()
 	         == FVehicleModuleTestAccess::GetTurretWeapon(*SwappedTurret, 0));
 	TestEqual(TEXT("A swap installs no extra modules"), Armor.GetInstalledModuleCount(), ModulesAfterSpawn);
+	return true;
+}
+
+// ----------------------------------------------------------------------------------------------------
+// Transmission and fuel tanks: hull mounts decide which plates reach them
+// ----------------------------------------------------------------------------------------------------
+
+namespace VehicleModuleMountTestConstants
+{
+	constexpr int32 TransmissionModuleId = VehicleModuleBalance::SlotOffset::Transmission;
+	constexpr int32 FirstFuelTankModuleId = VehicleModuleBalance::SlotOffset::FuelTank;
+	constexpr int32 SecondFuelTankModuleId = VehicleModuleBalance::SlotOffset::FuelTank + 1;
+	// Hull rows list add-on armor, engine and ammo first; transmission and fuel follow.
+	constexpr int32 HullTransmissionCandidateIndex = 3;
+	constexpr int32 HullFuelTankCandidateIndex = 4;
+	// Side rows list add-on armor and running gear first, then the fuel tank.
+	constexpr int32 SideFuelTankCandidateIndex = 3;
+	// The lowest fuel chance on a facing plate is 15%; 128 misses in a row is about one in a billion.
+	constexpr int32 ImpactsPerPlate = 128;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleMountedModulePlateRulesTest, "RTS.VehicleModules.Mounted.PlateRules",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleMountedModulePlateRulesTest::RunTest(const FString& Parameters)
+{
+	using namespace VehicleModuleBalance;
+	using namespace VehicleModuleMountTestConstants;
+	constexpr EVehicleModuleProfile Profile = EVehicleModuleProfile::MediumTank;
+	const FPlateModuleRuleSet* Rules = GetProfilePlateRules(Profile, EVehicleRunningGear::Tracks);
+
+	const EArmorPlate HullPlates[] = {
+		EArmorPlate::Plate_Front, EArmorPlate::Plate_FrontUpperGlacis, EArmorPlate::Plate_FrontLowerGlacis,
+		EArmorPlate::Plate_Rear, EArmorPlate::Plate_RearUpperGlacis, EArmorPlate::Plate_RearLowerGlacis
+	};
+	for (const EArmorPlate Plate : HullPlates)
+	{
+		const FString PlateName = UEnum::GetValueAsString(Plate);
+		const FPlateModuleRuleSet& Row = Rules[TryGetPlateRuleIndex(Plate)];
+		const FPlateModuleDamage& Transmission = Row.Entries[HullTransmissionCandidateIndex];
+		const FPlateModuleDamage& FuelTank = Row.Entries[HullFuelTankCandidateIndex];
+		TestEqual(PlateName + TEXT(" lists the transmission"), Transmission.TypeToDamage,
+		          EVehicleModuleTypes::Transmission);
+		TestEqual(PlateName + TEXT(" lists the fuel tank"), FuelTank.TypeToDamage, EVehicleModuleTypes::FuelTank);
+		TestEqual(PlateName + TEXT(" routes the transmission by mount"), Transmission.TargetSelector,
+		          EModuleTargetSelector::MountedInstance);
+		TestEqual(PlateName + TEXT(" routes the fuel tank by mount"), FuelTank.TargetSelector,
+		          EModuleTargetSelector::MountedInstance);
+		TestEqual(PlateName + TEXT(" transmission is internal"), Transmission.NonPenPolicy, EModuleNonPenPolicy::Never);
+		TestEqual(PlateName + TEXT(" fuel tank is internal"), FuelTank.NonPenPolicy, EModuleNonPenPolicy::Never);
+		TestTrue(PlateName + TEXT(" transmission can be rolled"), Transmission.DamageProbability > 0.f);
+		TestTrue(PlateName + TEXT(" fuel tank can be rolled"), FuelTank.DamageProbability > 0.f);
+	}
+
+	const EArmorPlate SidePlates[] = {
+		EArmorPlate::Plate_SideLeft, EArmorPlate::Plate_SideRight,
+		EArmorPlate::Plate_SideLowerLeft, EArmorPlate::Plate_SideLowerRight
+	};
+	for (const EArmorPlate Plate : SidePlates)
+	{
+		const FString PlateName = UEnum::GetValueAsString(Plate);
+		const FPlateModuleDamage& FuelTank = Rules[TryGetPlateRuleIndex(Plate)].Entries[SideFuelTankCandidateIndex];
+		TestEqual(PlateName + TEXT(" lists the fuel tank"), FuelTank.TypeToDamage, EVehicleModuleTypes::FuelTank);
+		TestEqual(PlateName + TEXT(" side fuel chance"), FuelTank.DamageProbability,
+		          ClampRuleValue01(RuleSetProbabilities::SideFuelTankHitChance
+			          * GetDamageChanceMultiplier(Profile, EVehicleModuleTypes::FuelTank)),
+		          VehicleModuleTestConstants::Tolerance);
+	}
+
+	const FPlateModuleRuleSet& Front = Rules[TryGetPlateRuleIndex(EArmorPlate::Plate_Front)];
+	TestEqual(TEXT("Front transmission chance uses its named probability"),
+	          Front.Entries[HullTransmissionCandidateIndex].DamageProbability,
+	          ClampRuleValue01(RuleSetProbabilities::Plate_Front::Transmission
+		          * GetDamageChanceMultiplier(Profile, EVehicleModuleTypes::Transmission)),
+	          VehicleModuleTestConstants::Tolerance);
+	// Armored cars use the wheeled table; it carries the same mounted candidates.
+	const FPlateModuleRuleSet* CarRules = GetProfilePlateRules(EVehicleModuleProfile::ArmoredCar,
+	                                                           EVehicleRunningGear::Wheels);
+	TestEqual(TEXT("Wheeled rear row lists the transmission"),
+	          CarRules[TryGetPlateRuleIndex(EArmorPlate::Plate_Rear)].Entries[HullTransmissionCandidateIndex].TypeToDamage,
+	          EVehicleModuleTypes::Transmission);
+	TestEqual(TEXT("Wheeled side row lists the fuel tank"),
+	          CarRules[TryGetPlateRuleIndex(EArmorPlate::Plate_SideLowerLeft)].Entries[SideFuelTankCandidateIndex].TypeToDamage,
+	          EVehicleModuleTypes::FuelTank);
+	TestEqual(TEXT("Transmission has one slot"), GetSlotCountForType(EVehicleModuleTypes::Transmission), 1);
+	TestEqual(TEXT("Fuel tanks have two slots"), GetSlotCountForType(EVehicleModuleTypes::FuelTank), 2);
+	TestEqual(TEXT("Fuel tanks follow the transmission slot"), FirstFuelTankModuleId, TransmissionModuleId + 1);
+	TestEqual(TEXT("Fuel tanks are the last slots"), SecondFuelTankModuleId + 1, MaxModuleInstances);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleMountedTransmissionRoutingTest, "RTS.VehicleModules.Mounted.TransmissionRouting",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleMountedTransmissionRoutingTest::RunTest(const FString& Parameters)
+{
+	using namespace VehicleModuleMountTestConstants;
+	{
+		// German layout: the gearbox sits beside the driver.
+		VehicleModuleTests::FTankFixture Fixture;
+		Fixture.RegisterHullPlates({EArmorPlate::Plate_Front, EArmorPlate::Plate_FrontLowerGlacis,
+		                            EArmorPlate::Plate_Rear, EArmorPlate::Plate_SideLeft});
+		TestTrue(TEXT("Front transmission installs"), Fixture.InstallMounted(
+			         TransmissionModuleId, EVehicleModuleTypes::Transmission, EVehicleModuleMount::Front));
+		Fixture.Finalize();
+		TestEqual(TEXT("Snapshot reports the mount"), Fixture.Armor->GetModuleSnapshot(TransmissionModuleId).Mount,
+		          EVehicleModuleMount::Front);
+
+		Fixture.HitPlate(EArmorPlate::Plate_Rear, true, ImpactsPerPlate);
+		Fixture.HitPlate(EArmorPlate::Plate_SideLeft, true, ImpactsPerPlate);
+		TestFalse(TEXT("Rear and side penetrations never reach a front transmission"),
+		          Fixture.GetIsModuleHit(TransmissionModuleId));
+		Fixture.HitPlate(EArmorPlate::Plate_Front, false, ImpactsPerPlate);
+		TestFalse(TEXT("Non-penetrating front hits never reach the transmission"),
+		          Fixture.GetIsModuleHit(TransmissionModuleId));
+		Fixture.HitPlate(EArmorPlate::Plate_FrontLowerGlacis, true, ImpactsPerPlate);
+		TestTrue(TEXT("Lower-glacis penetrations damage a front transmission"),
+		         Fixture.GetIsModuleHit(TransmissionModuleId));
+	}
+	{
+		// Soviet layout: the gearbox sits behind the engine.
+		VehicleModuleTests::FTankFixture Fixture;
+		Fixture.RegisterHullPlates({EArmorPlate::Plate_Front, EArmorPlate::Plate_Rear});
+		TestTrue(TEXT("Rear transmission installs"), Fixture.InstallMounted(
+			         TransmissionModuleId, EVehicleModuleTypes::Transmission, EVehicleModuleMount::Rear));
+		Fixture.Finalize();
+
+		Fixture.HitPlate(EArmorPlate::Plate_Front, true, ImpactsPerPlate);
+		TestFalse(TEXT("Front penetrations never reach a rear transmission"),
+		          Fixture.GetIsModuleHit(TransmissionModuleId));
+		Fixture.HitPlate(EArmorPlate::Plate_Rear, true, ImpactsPerPlate);
+		TestTrue(TEXT("Rear penetrations damage a rear transmission"), Fixture.GetIsModuleHit(TransmissionModuleId));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleMountedFuelTankRoutingTest, "RTS.VehicleModules.Mounted.FuelTankRouting",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleMountedFuelTankRoutingTest::RunTest(const FString& Parameters)
+{
+	using namespace VehicleModuleMountTestConstants;
+	{
+		// T-34 layout: front sponson tanks plus tanks along both sides.
+		VehicleModuleTests::FTankFixture Fixture;
+		Fixture.RegisterHullPlates({EArmorPlate::Plate_Front, EArmorPlate::Plate_Rear,
+		                            EArmorPlate::Plate_SideLeft, EArmorPlate::Plate_SideLowerRight});
+		TestTrue(TEXT("Front fuel tank installs"), Fixture.InstallMounted(
+			         FirstFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::Front));
+		TestTrue(TEXT("Side fuel tanks install"), Fixture.InstallMounted(
+			         SecondFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::BothSides));
+		Fixture.Finalize();
+
+		Fixture.HitPlate(EArmorPlate::Plate_Rear, true, ImpactsPerPlate);
+		TestFalse(TEXT("Rear penetrations miss the front fuel tank"), Fixture.GetIsModuleHit(FirstFuelTankModuleId));
+		TestFalse(TEXT("Rear penetrations miss the side fuel tanks"), Fixture.GetIsModuleHit(SecondFuelTankModuleId));
+
+		Fixture.HitPlate(EArmorPlate::Plate_SideLeft, true, ImpactsPerPlate);
+		TestTrue(TEXT("Left side penetrations reach the side tanks"), Fixture.GetIsModuleHit(SecondFuelTankModuleId));
+		TestFalse(TEXT("Side penetrations miss the front tank"), Fixture.GetIsModuleHit(FirstFuelTankModuleId));
+
+		Fixture.HitPlate(EArmorPlate::Plate_Front, false, ImpactsPerPlate);
+		TestFalse(TEXT("Non-penetrating front hits never reach the fuel"), Fixture.GetIsModuleHit(FirstFuelTankModuleId));
+		Fixture.HitPlate(EArmorPlate::Plate_Front, true, ImpactsPerPlate);
+		TestTrue(TEXT("Front penetrations reach the front fuel tank"), Fixture.GetIsModuleHit(FirstFuelTankModuleId));
+	}
+	{
+		// A both-sides tank is reached from the right as well.
+		VehicleModuleTests::FTankFixture Fixture;
+		Fixture.RegisterHullPlates({EArmorPlate::Plate_SideLowerRight});
+		TestTrue(TEXT("Side fuel tank installs first"), Fixture.InstallMounted(
+			         FirstFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::BothSides));
+		Fixture.Finalize();
+		Fixture.HitPlate(EArmorPlate::Plate_SideLowerRight, true, ImpactsPerPlate);
+		TestTrue(TEXT("Right side penetrations reach a both-sides tank"), Fixture.GetIsModuleHit(FirstFuelTankModuleId));
+	}
+	{
+		// Separate left and right tanks: each side reaches only its own tank.
+		VehicleModuleTests::FTankFixture Fixture;
+		Fixture.RegisterHullPlates({EArmorPlate::Plate_SideRight});
+		TestTrue(TEXT("Left fuel tank installs"), Fixture.InstallMounted(
+			         FirstFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::Left));
+		TestTrue(TEXT("Right fuel tank installs"), Fixture.InstallMounted(
+			         SecondFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::Right));
+		Fixture.Finalize();
+		Fixture.HitPlate(EArmorPlate::Plate_SideRight, true, ImpactsPerPlate);
+		TestTrue(TEXT("Right penetrations reach the right tank"), Fixture.GetIsModuleHit(SecondFuelTankModuleId));
+		TestFalse(TEXT("Right penetrations never reach the left tank"), Fixture.GetIsModuleHit(FirstFuelTankModuleId));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleMountedModuleSetupValidationTest, "RTS.VehicleModules.Mounted.SetupValidation",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleMountedModuleSetupValidationTest::RunTest(const FString& Parameters)
+{
+	using namespace VehicleModuleMountTestConstants;
+	VehicleModuleTests::FTankFixture Fixture;
+	RTSFunctionLibrary::PushModalDialogSuppression();
+	AddExpectedError(TEXT("need a Mount"), EAutomationExpectedErrorFlags::Contains, 2);
+	AddExpectedError(TEXT("no free slot"), EAutomationExpectedErrorFlags::Contains, 3);
+
+	TestFalse(TEXT("A transmission without a mount is rejected"), Fixture.InstallMounted(
+		          TransmissionModuleId, EVehicleModuleTypes::Transmission, EVehicleModuleMount::Unspecified));
+	TestFalse(TEXT("A fuel tank without a mount is rejected"), Fixture.InstallMounted(
+		          FirstFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::Unspecified));
+	TestTrue(TEXT("The transmission installs"), Fixture.InstallMounted(
+		         TransmissionModuleId, EVehicleModuleTypes::Transmission, EVehicleModuleMount::Front));
+	TestFalse(TEXT("A second transmission is rejected"), Fixture.InstallMounted(
+		          TransmissionModuleId, EVehicleModuleTypes::Transmission, EVehicleModuleMount::Rear));
+	TestTrue(TEXT("The first fuel tank installs"), Fixture.InstallMounted(
+		         FirstFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::Rear));
+	TestFalse(TEXT("A second fuel tank at the same mount is rejected"), Fixture.InstallMounted(
+		          SecondFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::Rear));
+	TestTrue(TEXT("A second fuel tank at another mount installs"), Fixture.InstallMounted(
+		         SecondFuelTankModuleId, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::BothSides));
+	TestFalse(TEXT("A third fuel tank is rejected"), Fixture.InstallMounted(
+		          INDEX_NONE, EVehicleModuleTypes::FuelTank, EVehicleModuleMount::Front));
+	RTSFunctionLibrary::PopModalDialogSuppression();
+
+	TestTrue(TEXT("The engine installs"), Fixture.Install(VehicleModuleTestConstants::EngineModuleId,
+	                                                     EVehicleModuleTypes::Engine));
+	TestEqual(TEXT("The engine has no mount"), Fixture.Armor->GetModuleMountForSlot(
+		          VehicleModuleTestConstants::EngineModuleId), EVehicleModuleMount::Unspecified);
+	TestEqual(TEXT("Second fuel tank keeps its mount"), Fixture.Armor->GetModuleMountForSlot(SecondFuelTankModuleId),
+	          EVehicleModuleMount::BothSides);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleFuelFireChanceTest, "RTS.VehicleModules.Mounted.FuelFireChance",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleFuelFireChanceTest::RunTest(const FString& Parameters)
+{
+	// Fuel fires have their own tuning floats; they start at the engine-fire odds.
+	const EVehicleModuleState States[] = {
+		EVehicleModuleState::Healthy, EVehicleModuleState::Damaged, EVehicleModuleState::Destroyed
+	};
+	const EWeaponShellType Shells[] = {
+		EWeaponShellType::Shell_AP, EWeaponShellType::Shell_APHE, EWeaponShellType::Shell_APCR,
+		EWeaponShellType::Shell_HE, EWeaponShellType::Shell_HEAT
+	};
+	using VehicleModuleBalance::FuelFire::GetChance;
+	constexpr bool bRealistic = true;
+	for (const EVehicleModuleState State : States)
+	{
+		for (const EWeaponShellType Shell : Shells)
+		{
+			const FString Case = FString::Printf(TEXT("(%s, %s)"), *UEnum::GetValueAsString(State),
+			                                     *UEnum::GetValueAsString(Shell));
+			const float ArcadeChance = GetChance(State, Shell, not bRealistic);
+			const float RealisticChance = GetChance(State, Shell, bRealistic);
+			TestEqual(TEXT("Arcade fuel fire odds match engine fire odds ") + Case, ArcadeChance,
+			          VehicleModuleBalance::EngineFire::GetChance(State, Shell));
+			if (State == EVehicleModuleState::Healthy)
+			{
+				TestEqual(TEXT("A healthy fuel tank never ignites ") + Case, RealisticChance, 0.f);
+				continue;
+			}
+			TestTrue(TEXT("Realistic balance raises the fuel fire odds ") + Case, RealisticChance > ArcadeChance);
+			TestTrue(TEXT("Realistic fuel fire odds stay below certainty ") + Case, RealisticChance < 1.f);
+		}
+	}
+	TestTrue(TEXT("Explosive shells ignite a damaged tank more often"),
+	         GetChance(EVehicleModuleState::Damaged, EWeaponShellType::Shell_HE, bRealistic)
+	         > GetChance(EVehicleModuleState::Damaged, EWeaponShellType::Shell_AP, bRealistic));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleMountLayoutInstallTest, "RTS.VehicleModules.Mounted.LayoutInstall",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleMountLayoutInstallTest::RunTest(const FString& Parameters)
+{
+	using namespace VehicleModuleMountTestConstants;
+	struct FExpectedLayout
+	{
+		ETankSubtype Subtype;
+		EVehicleModuleMount Transmission;
+		EVehicleModuleMount FirstFuelTank;
+		EVehicleModuleMount SecondFuelTank;
+	};
+	const FExpectedLayout ExpectedLayouts[] = {
+		{ETankSubtype::Tank_T34_85, EVehicleModuleMount::Rear, EVehicleModuleMount::Front, EVehicleModuleMount::BothSides},
+		{ETankSubtype::Tank_PzIV_H, EVehicleModuleMount::Front, EVehicleModuleMount::BothSides, EVehicleModuleMount::Unspecified},
+		{ETankSubtype::Tank_Tiger, EVehicleModuleMount::Front, EVehicleModuleMount::Rear, EVehicleModuleMount::Unspecified},
+		{ETankSubtype::Tank_IS_2, EVehicleModuleMount::Rear, EVehicleModuleMount::BothSides, EVehicleModuleMount::Rear},
+		{ETankSubtype::Tank_E50, EVehicleModuleMount::Rear, EVehicleModuleMount::Rear, EVehicleModuleMount::Unspecified},
+		{ETankSubtype::Tank_Puma, EVehicleModuleMount::Rear, EVehicleModuleMount::BothSides, EVehicleModuleMount::Unspecified},
+		{ETankSubtype::Tank_Kettenkrad, EVehicleModuleMount::Front, EVehicleModuleMount::BothSides, EVehicleModuleMount::Unspecified}
+	};
+	for (const FExpectedLayout& Expected : ExpectedLayouts)
+	{
+		const FString Name = UEnum::GetValueAsString(Expected.Subtype);
+		FVehicleModuleMountLayout Layout;
+		TestTrue(Name + TEXT(" has a layout"), VehicleModuleMountLayouts::TryGetMountLayout(Expected.Subtype, Layout));
+		UArmorCalculation* Armor = NewObject<UArmorCalculation>();
+		TestTrue(Name + TEXT(" installs its mounted modules"), Armor->SetupMountedModules(Layout));
+		TestEqual(Name + TEXT(" transmission mount"), Armor->GetModuleMountForSlot(TransmissionModuleId),
+		          Expected.Transmission);
+		TestEqual(Name + TEXT(" first fuel tank mount"), Armor->GetModuleMountForSlot(FirstFuelTankModuleId),
+		          Expected.FirstFuelTank);
+		TestEqual(Name + TEXT(" second fuel tank mount"), Armor->GetModuleMountForSlot(SecondFuelTankModuleId),
+		          Expected.SecondFuelTank);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleMountLayoutCoverageTest, "RTS.VehicleModules.Mounted.LayoutCoverage",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleMountLayoutCoverageTest::RunTest(const FString& Parameters)
+{
+	// Every vehicle the tank masters give a module profile must also get a transmission and a fuel tank.
+	const UEnum* SubtypeEnum = StaticEnum<ETankSubtype>();
+	int32 CheckedSubtypes = 0;
+	for (int32 EnumIndex = 0; EnumIndex < SubtypeEnum->NumEnums() - 1; ++EnumIndex)
+	{
+		const ETankSubtype Subtype = static_cast<ETankSubtype>(SubtypeEnum->GetValueByIndex(EnumIndex));
+		const bool bIsHarvester = Subtype == ETankSubtype::Tank_PzI_Harvester
+			|| Subtype == ETankSubtype::Tank_T34_Harvester || Subtype == ETankSubtype::Tank_PzIV_Harvester;
+		const bool bHasModuleProfile = Global_GetIsArmoredCar(Subtype) || Global_GetIsLightTank(Subtype)
+			|| Global_GetIsMediumTank(Subtype) || Global_GetIsHeavyTank(Subtype) || bIsHarvester;
+		if (not bHasModuleProfile)
+		{
+			continue;
+		}
+		++CheckedSubtypes;
+		const FString Name = SubtypeEnum->GetNameStringByIndex(EnumIndex);
+		FVehicleModuleMountLayout Layout;
+		if (not TestTrue(Name + TEXT(" has a mount layout"), VehicleModuleMountLayouts::TryGetMountLayout(Subtype, Layout)))
+		{
+			continue;
+		}
+		TestNotEqual(Name + TEXT(" has a transmission"), Layout.TransmissionMount, EVehicleModuleMount::Unspecified);
+		TestNotEqual(Name + TEXT(" has a fuel tank"), Layout.FirstFuelTankMount, EVehicleModuleMount::Unspecified);
+		UArmorCalculation* Armor = NewObject<UArmorCalculation>();
+		TestTrue(Name + TEXT(" layout installs without errors"), Armor->SetupMountedModules(Layout));
+	}
+	TestTrue(TEXT("The subtype table was walked"), CheckedSubtypes > 50);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVehicleMountedModulePreMountSaveTest, "RTS.VehicleModules.Mounted.PreMountSaveImport",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FVehicleMountedModulePreMountSaveTest::RunTest(const FString& Parameters)
+{
+	using namespace VehicleModuleTestConstants;
+	using namespace VehicleModuleMountTestConstants;
+	VehicleModuleTests::FTankFixture Fixture;
+	Fixture.Install(EngineModuleId, EVehicleModuleTypes::Engine);
+	FVehicleModuleMountLayout Layout;
+	VehicleModuleMountLayouts::TryGetMountLayout(ETankSubtype::Tank_T34_85, Layout);
+	TestTrue(TEXT("T-34 mounted modules install"), Fixture.Armor->SetupMountedModules(Layout));
+	Fixture.Finalize();
+
+	Fixture.Armor->DamageModule(EngineModuleId, Fixture.Armor->GetModuleSnapshot(EngineModuleId).MaxHp * 0.5f);
+	FVehicleModuleSaveData SaveData = Fixture.Armor->ExportModuleState();
+	TestEqual(TEXT("A current save holds engine, transmission and two fuel tanks"), SaveData.Modules.Num(), 4);
+	SaveData.Modules.RemoveAll([](const FVehicleModuleSavedInstance& SavedInstance)
+	{
+		return SavedInstance.Type == EVehicleModuleTypes::Transmission
+			|| SavedInstance.Type == EVehicleModuleTypes::FuelTank;
+	});
+
+	Fixture.Armor->DamageModule(EngineModuleId, DestroyingDamage);
+	TestTrue(TEXT("A save made before transmissions and fuel tanks still loads"),
+	         Fixture.Armor->ImportModuleState(SaveData));
+	TestEqual(TEXT("The engine health comes from the old save"),
+	          Fixture.Armor->GetModuleSnapshot(EngineModuleId).CurrentHp,
+	          Fixture.Armor->GetModuleSnapshot(EngineModuleId).MaxHp * 0.5f, Tolerance);
+	TestFalse(TEXT("The new transmission loads at full health"), Fixture.GetIsModuleHit(TransmissionModuleId));
 	return true;
 }
 

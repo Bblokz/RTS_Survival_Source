@@ -88,7 +88,7 @@ bool UArmorCalculation::GetIsValidSaveData(const FVehicleModuleSaveData& SaveDat
 	const bool bSupportedRuleVersion = SaveData.RuleVersion == RuleVersion
 		|| SaveData.RuleVersion == DesignerAssignedModuleIdRuleVersion;
 	if (not bSupportedRuleVersion || SaveData.Profile != M_ModuleProfile
-		|| SaveData.RunningGear != M_RunningGear || SaveData.Modules.Num() != M_InstalledModuleCount)
+		|| SaveData.RunningGear != M_RunningGear || not GetDoesSavedModuleCountMatch(SaveData))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("ImportModuleState: saved rules, profile, running gear or module count")
 			TEXT(" do not match the installed setup on ") + OwnerName);
@@ -116,6 +116,35 @@ bool UArmorCalculation::GetIsValidSaveData(const FVehicleModuleSaveData& SaveDat
 		SeenSlotMask |= 1u << SlotIndex;
 	}
 	return true;
+}
+
+bool UArmorCalculation::GetDoesSavedModuleCountMatch(const FVehicleModuleSaveData& SaveData) const
+{
+	if (SaveData.Modules.Num() == M_InstalledModuleCount)
+	{
+		return true;
+	}
+	// Saves made before transmissions and fuel tanks existed hold every other module; the new ones keep their
+	// current health (full on a freshly spawned tank).
+	const bool bSaveHasMountedModules = SaveData.Modules.ContainsByPredicate(
+		[](const FVehicleModuleSavedInstance& SavedInstance)
+		{
+			return SavedInstance.Type == EVehicleModuleTypes::Transmission
+				|| SavedInstance.Type == EVehicleModuleTypes::FuelTank;
+		});
+	const int32 InstalledMountedModules = GetInstalledModuleCountOfType(EVehicleModuleTypes::Transmission)
+		+ GetInstalledModuleCountOfType(EVehicleModuleTypes::FuelTank);
+	return not bSaveHasMountedModules && SaveData.Modules.Num() == M_InstalledModuleCount - InstalledMountedModules;
+}
+
+int32 UArmorCalculation::GetInstalledModuleCountOfType(const EVehicleModuleTypes Type) const
+{
+	int32 Count = 0;
+	for (const FVehicleModule& Module : M_Modules)
+	{
+		Count += Module.bInstalled && Module.Type == Type ? 1 : 0;
+	}
+	return Count;
 }
 
 int32 UArmorCalculation::GetSlotForSavedModuleId(const FVehicleModuleSaveData& SaveData,

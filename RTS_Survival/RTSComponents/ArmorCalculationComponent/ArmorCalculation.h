@@ -144,6 +144,9 @@ struct FVehicleModuleBinding
 
 	bool bRightSide = false;
 
+	// Hull position of a transmission or fuel tank; selects which plates route to this slot.
+	EVehicleModuleMount Mount = EVehicleModuleMount::Unspecified;
+
 	UPROPERTY()
 	TWeakObjectPtr<UMeshComponent> BoundMesh;
 
@@ -330,6 +333,18 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ArmorSettings|VehicleModules")
 	bool SetupModule(const FVehicleModuleSetup& Setup, int32& OutModuleId);
+
+	/**
+	 * @brief Installs the transmission and fuel tanks at the hull positions of this vehicle type.
+	 * Tank Blueprints pass BP_GetVehicleModuleMountLayoutForTankSubtype; Unspecified entries install nothing.
+	 * @param Layout Mounts of the transmission and up to two fuel tanks.
+	 * @return True if every module the layout asks for was installed.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ArmorSettings|VehicleModules")
+	bool SetupMountedModules(const FVehicleModuleMountLayout& Layout);
+
+	/** @return Hull position of the module in this slot; Unspecified for unmounted types or empty slots. */
+	EVehicleModuleMount GetModuleMountForSlot(int32 SlotIndex) const;
 
 	/**
 	 * @brief Allows vehicle-specific armor coverage while retaining shared damage rules.
@@ -751,6 +766,9 @@ private:
 	FModulePlateRoute MakeRunningGearRoute(EArmorPlate Plate, EVehicleModuleTypes RunningGearType) const;
 	int32 FindBoundSlotOfType(EVehicleModuleTypes Type, int32 ArmorMeshSlot) const;
 	int32 FindSingletonSlotOfType(EVehicleModuleTypes Type) const;
+	/** @return The installed slot of this type whose hull mount faces the plate, or INDEX_NONE. */
+	int32 FindMountedSlotOfType(EVehicleModuleTypes Type, EArmorPlate Plate) const;
+	bool TryInstallMountedModule(EVehicleModuleTypes Type, EVehicleModuleMount Mount);
 	int32 FindCoveringAddOnSlot(int32 PlateRegistrationId) const;
 	void RefreshArmorContributionsAndRearCache();
 	float GetModuleMaxHpForType(EVehicleModuleTypes Type, float TankMaxHealth) const;
@@ -802,6 +820,9 @@ private:
 	void AppendSavedCoverageForSlot(int32 SlotIndex, FVehicleModuleSaveData& OutSaveData) const;
 	void ApplyImportedModuleHealth(const FVehicleModuleSaveData& SaveData);
 	bool GetIsValidSaveData(const FVehicleModuleSaveData& SaveData) const;
+	/** @return True when the save holds every installed module, or all but the transmission and fuel tanks. */
+	bool GetDoesSavedModuleCountMatch(const FVehicleModuleSaveData& SaveData) const;
+	int32 GetInstalledModuleCountOfType(EVehicleModuleTypes Type) const;
 	int32 GetSlotForSavedModuleId(const FVehicleModuleSaveData& SaveData, int32 SavedModuleId) const;
 	bool TryApplySavedCoverage(const FVehicleModuleSaveData& SaveData);
 };

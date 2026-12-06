@@ -22,7 +22,26 @@ enum class EVehicleModuleTypes : uint8
 	Ammo,
 	Turret,
 	Weapon,
-	Wheels
+	Wheels,
+	// Appended so saved enum values above keep their meaning.
+	Transmission,
+	FuelTank
+};
+
+/**
+ * @brief Where a transmission or fuel tank sits in the hull; only plates at that position can reach it.
+ * Unspecified keeps the shared plate table's routing (engine and ammo).
+ */
+UENUM(BlueprintType)
+enum class EVehicleModuleMount : uint8
+{
+	Unspecified,
+	Front,
+	Rear,
+	Left,
+	Right,
+	// Mid-hull, between the sides: reached through either side plate.
+	BothSides
 };
 
 UENUM(BlueprintType)
@@ -65,7 +84,9 @@ enum class EModuleTargetSelector : uint8
 	// The sole weapon module, only on plates of its bound mesh.
 	BoundWeapon,
 	// The add-on armor zone configured to cover the struck plate.
-	CoveringArmorZone
+	CoveringArmorZone,
+	// The installed instance whose hull mount faces the struck plate (transmission, fuel tanks).
+	MountedInstance
 };
 
 // Whether a non-penetrating hit may damage the candidate.
@@ -133,6 +154,37 @@ struct FVehicleModuleSetup
 	// Hull side of a running-gear instance.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vehicle Modules")
 	bool bRightSide = false;
+
+	// Hull position of a transmission or fuel tank; required for those types, ignored by the others.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vehicle Modules")
+	EVehicleModuleMount Mount = EVehicleModuleMount::Unspecified;
+};
+
+/**
+ * @brief Per-vehicle positions of the drivetrain and fuel modules, looked up from the tank subtype.
+ * Unspecified entries install nothing.
+ */
+USTRUCT(BlueprintType)
+struct FVehicleModuleMountLayout
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vehicle Modules")
+	EVehicleModuleMount TransmissionMount = EVehicleModuleMount::Unspecified;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vehicle Modules")
+	EVehicleModuleMount FirstFuelTankMount = EVehicleModuleMount::Unspecified;
+
+	// Second, separate fuel tank (e.g. front and side tanks); Unspecified when the vehicle has one.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vehicle Modules")
+	EVehicleModuleMount SecondFuelTankMount = EVehicleModuleMount::Unspecified;
+
+	bool GetHasAnyModule() const
+	{
+		return TransmissionMount != EVehicleModuleMount::Unspecified
+			|| FirstFuelTankMount != EVehicleModuleMount::Unspecified
+			|| SecondFuelTankMount != EVehicleModuleMount::Unspecified;
+	}
 };
 
 /** @brief Transient setup input naming one registered mesh/plate pair covered by an add-on armor zone. */
@@ -171,6 +223,10 @@ struct FVehicleModuleSnapshot
 
 	UPROPERTY(BlueprintReadOnly, Category="Vehicle Modules")
 	bool bInstalled = false;
+
+	// Hull position of a transmission or fuel tank; Unspecified for the other types.
+	UPROPERTY(BlueprintReadOnly, Category="Vehicle Modules")
+	EVehicleModuleMount Mount = EVehicleModuleMount::Unspecified;
 };
 
 /** @brief Copied state-transition payload; safe to hold across callbacks because it owns no references. */

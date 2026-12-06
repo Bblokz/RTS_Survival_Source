@@ -153,6 +153,14 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintPure, NotBlueprintable, Category = "TankSubtype")
 	static EVehicleModuleProfile BP_GetVehicleModuleProfileForTankSubtype(ETankSubtype TankSubtype);
 
+	/**
+	 * @brief Feeds UArmorCalculation::SetupMountedModules in the tank Blueprints' module setup.
+	 * @param TankSubtype Vehicle type.
+	 * @return Hull positions of its transmission and fuel tanks; all Unspecified for types without them.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintPure, NotBlueprintable, Category = "TankSubtype")
+	static FVehicleModuleMountLayout BP_GetVehicleModuleMountLayoutForTankSubtype(ETankSubtype TankSubtype);
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "AircraftSubtype")
 	static FString BP_GetAircraftSubtypeString(EAircraftSubtype AircraftSubtype);
 

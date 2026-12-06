@@ -421,6 +421,25 @@ void ATrackedTankMaster::TerminateHarvestResourceCommand()
 	Super::TerminateHarvestResourceCommand();
 }
 
+void ATrackedTankMaster::ExecuteScavengeObject(AActor* TargetObject)
+{
+	// Harvester scavenging drives like a harvest order: no overlap evasion while it saws a wreck.
+	if (EnsureRTSOverlapEvasionComponent())
+	{
+		RTSOverlapEvasionComponent->SetOverlapEvasionEnabled(false);
+	}
+	Super::ExecuteScavengeObject(TargetObject);
+}
+
+void ATrackedTankMaster::TerminateScavengeObject()
+{
+	if (EnsureRTSOverlapEvasionComponent())
+	{
+		RTSOverlapEvasionComponent->SetOverlapEvasionEnabled(true);
+	}
+	Super::TerminateScavengeObject();
+}
+
 bool ATrackedTankMaster::EnsureRTSOverlapEvasionComponent() const
 {
 	if (not IsValid(RTSOverlapEvasionComponent))

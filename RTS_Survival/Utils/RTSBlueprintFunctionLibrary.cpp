@@ -2,6 +2,7 @@
 
 
 #include "RTSBlueprintFunctionLibrary.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleMountLayouts.h"
 
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -129,6 +130,15 @@ EVehicleModuleProfile URTSBlueprintFunctionLibrary::BP_GetVehicleModuleProfileFo
 		TEXT("BP_GetVehicleModuleProfileForTankSubtype: no module profile for tank subtype %d."),
 		static_cast<int32>(TankSubtype)));
 	return EVehicleModuleProfile::MediumTank;
+}
+
+FVehicleModuleMountLayout URTSBlueprintFunctionLibrary::BP_GetVehicleModuleMountLayoutForTankSubtype(
+	const ETankSubtype TankSubtype)
+{
+	FVehicleModuleMountLayout Layout;
+	// Types without a layout (trains) simply get no transmission or fuel tank modules.
+	(void)VehicleModuleMountLayouts::TryGetMountLayout(TankSubtype, Layout);
+	return Layout;
 }
 
 FString URTSBlueprintFunctionLibrary::BP_GetAircraftSubtypeString(EAircraftSubtype AircraftSubtype)

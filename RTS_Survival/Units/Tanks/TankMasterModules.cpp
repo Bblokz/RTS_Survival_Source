@@ -16,6 +16,7 @@
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckTurretTossComponent.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckDeathVariantSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeath.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckWheelToss.h"
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -332,18 +333,33 @@ void ATankMaster::DestroyAndSpawnActors(const FDestroySpawnActorsParameters& Spa
 
 TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AActor*)> Inner) const
 {
-	if (not M_WreckSpawnedHook)
-	{
-		return Inner;
-	}
-	return [Inner = MoveTemp(Inner), Hook = M_WreckSpawnedHook](AActor* SpawnedActor)
+	// Read now: the tank may be destroyed before the wreck class finished loading.
+	return [Inner = MoveTemp(Inner), Hook = M_WreckSpawnedHook, AddedHooks = M_AddedWreckSpawnedHooks,
+			KillShotDirection = M_KillShotDirection](AActor* SpawnedActor)
 	{
 		if (Inner)
 		{
 			Inner(SpawnedActor);
 		}
-		Hook(SpawnedActor);
+		// After the death effects posed the wreck; wrecks without wheel parts are skipped.
+		FWreckWheelToss::StartOnWreck(SpawnedActor, KillShotDirection);
+		if (Hook)
+		{
+			Hook(SpawnedActor);
+		}
+		for (const TFunction<void(AActor*)>& AddedHook : AddedHooks)
+		{
+			AddedHook(SpawnedActor);
+		}
 	};
+}
+
+void ATankMaster::AddWreckSpawnedHook(TFunction<void(AActor*)> Hook)
+{
+	if (Hook)
+	{
+		M_AddedWreckSpawnedHooks.Add(MoveTemp(Hook));
+	}
 }
 
 void ATankMaster::DestroyAndSpawnActorsWithRegularDeath(const FDestroySpawnActorsParameters& SpawnParams,
@@ -742,6 +758,56 @@ void ATankMaster::OnModuleWheelsDamaged(
 	}
 	PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::GeneralDamage,
 	                                        Change.NewState == EVehicleModuleState::Destroyed);
+}
+
+void ATankMaster::OnModuleTransmissionDamaged(
+	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
+{
+	if (not bIsChangeToDamagedState)
+	{
+		return;
+	}
+	// The crew reports a drivetrain failure; a red transmission still crawls, so it is not a lost engine.
+	PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::EngineDamage,
+	                                        Change.NewState == EVehicleModuleState::Destroyed);
+}
+
+void ATankMaster::OnModuleFuelTankDamaged(
+	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
+{
+	if (not bIsChangeToDamagedState)
+	{
+		return;
+	}
+	if (not StartFuelFireChance(Change.NewState, Change.DamageShellType))
+	{
+		PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::GeneralDamage,
+		                                        Change.NewState == EVehicleModuleState::Destroyed);
+	}
+}
+
+bool ATankMaster::StartFuelFireChance(const EVehicleModuleState FuelTankState, const EWeaponShellType ShellType)
+{
+	// Fuel fires burn as the engine fire, so vehicles that opt out of engine fires opt out of these too.
+	if (not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreEngineFiresEnabled())
+	{
+		return false;
+	}
+
+	const float FireChance = FuelFire::GetChance(FuelTankState, ShellType,
+	                                             ACPPGameState::GetIsRealisticVehicleBalance(this));
+	if (FireChance <= 0.f || FMath::FRand() >= FireChance)
+	{
+		return false;
+	}
+	const TSubclassOf<UTankEngineFireBehaviour> FireBehaviourClass = GetEngineFireBehaviourClass();
+	if (FireBehaviourClass == nullptr || not GetIsValidBehaviourComponent())
+	{
+		return false;
+	}
+	BehaviourComponent->AddBehaviour(FireBehaviourClass);
+	ShowModuleFirePopup(TEXT("FUEL FIRE"));
+	return true;
 }
 
 bool ATankMaster::GetIsValidModuleArmor() const

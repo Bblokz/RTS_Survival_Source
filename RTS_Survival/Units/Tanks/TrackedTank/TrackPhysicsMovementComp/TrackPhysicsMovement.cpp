@@ -1,7 +1,9 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 
 #include "TrackPhysicsMovement.h"
+
+#include "Async/Async.h"
 
 #include "AsyncTickFunctions.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -58,6 +60,11 @@ void UTrackPhysicsMovement::InitTrackPhysicsMovement(
 	if (TankMesh)
 	{
 		M_TankMesh = TankMesh;
+		if (bM_HasReportedMissingChassis.Exchange(false))
+		{
+			// The missing-chassis report disabled the async tick; a late init gets it back.
+			SetAsyncPhysicsTickEnabled(true);
+		}
 	}
 	else
 	{
@@ -117,8 +124,14 @@ void UTrackPhysicsMovement::AsyncTick(float DeltaTime)
 		M_KnockbackSecondsLeft.Store(KnockbackSecondsLeft - DeltaTime);
 		return;
 	}
-	if (bM_IsAnchored.Load() || not GetIsValidTankMesh())
+	if (bM_IsAnchored.Load())
 	{
+		return;
+	}
+	if (not GetHasConfiguredChassis())
+	{
+		// Physics thread: no error report (log + stack walk) every step here; the game thread reports it once.
+		ReportMissingChassisOnce();
 		return;
 	}
 
@@ -579,6 +592,32 @@ bool UTrackPhysicsMovement::TryGetDeadzoneAngularVelocityStrategyB(
 		0.0f,
 		0.0f);
 	return true;
+}
+
+void UTrackPhysicsMovement::ReportMissingChassisOnce()
+{
+	if (bM_HasReportedMissingChassis.Exchange(true))
+	{
+		return;
+	}
+	AsyncTask(ENamedThreads::GameThread, [WeakThis = TWeakObjectPtr<UTrackPhysicsMovement>(this)]()
+	{
+		UTrackPhysicsMovement* TrackPhysicsMovement = WeakThis.Get();
+		if (not IsValid(TrackPhysicsMovement) || TrackPhysicsMovement->GetHasConfiguredChassis())
+		{
+			return;
+		}
+		// E.g. the mechanized depot Blueprint carries a second, never initialised movement component next to the
+		// native driver: stop paying a physics-thread tick per step for it.
+		TrackPhysicsMovement->SetAsyncPhysicsTickEnabled(false);
+		const AActor* Owner = TrackPhysicsMovement->GetOwner();
+		RTSFunctionLibrary::ReportError(
+			"Track physics movement async-ticks without a tank mesh (M_TankMesh); its async tick is now disabled."
+			" Remove the unused component from the Blueprint or call InitTrackPhysicsMovement with a valid mesh."
+			"\n Owner: " + (IsValid(Owner) ? Owner->GetName() : FString(TEXT("none"))) +
+			" Component: " + TrackPhysicsMovement->GetName() +
+			"\n Reported once per component; see UTrackPhysicsMovement::AsyncTick.");
+	});
 }
 
 bool UTrackPhysicsMovement::GetHasConfiguredChassis() const

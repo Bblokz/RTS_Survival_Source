@@ -32,6 +32,43 @@ namespace ArmorCalculationModuleHelpers
 	{
 		return Type == EVehicleModuleTypes::Turret || Type == EVehicleModuleTypes::Weapon;
 	}
+
+	bool GetUsesHullMount(const EVehicleModuleTypes Type)
+	{
+		return Type == EVehicleModuleTypes::Transmission || Type == EVehicleModuleTypes::FuelTank;
+	}
+
+	bool GetIsFrontHullPlate(const EArmorPlate Plate)
+	{
+		return Plate == EArmorPlate::Plate_Front || Plate == EArmorPlate::Plate_FrontUpperGlacis
+			|| Plate == EArmorPlate::Plate_FrontLowerGlacis;
+	}
+
+	bool GetIsRearHullPlate(const EArmorPlate Plate)
+	{
+		return Plate == EArmorPlate::Plate_Rear || Plate == EArmorPlate::Plate_RearUpperGlacis
+			|| Plate == EArmorPlate::Plate_RearLowerGlacis;
+	}
+
+	/** @return True when a module at this hull position sits behind the plate; turret plates never reach one. */
+	bool GetDoesMountFacePlate(const EVehicleModuleMount Mount, const EArmorPlate Plate)
+	{
+		switch (Mount)
+		{
+		case EVehicleModuleMount::Front:
+			return GetIsFrontHullPlate(Plate);
+		case EVehicleModuleMount::Rear:
+			return GetIsRearHullPlate(Plate);
+		case EVehicleModuleMount::Left:
+			return GetIsLeftHullSidePlate(Plate);
+		case EVehicleModuleMount::Right:
+			return GetIsRightHullSidePlate(Plate);
+		case EVehicleModuleMount::BothSides:
+			return GetIsLeftHullSidePlate(Plate) || GetIsRightHullSidePlate(Plate);
+		default:
+			return false;
+		}
+	}
 }
 
 namespace ArmorCalculationModuleDebug
@@ -242,6 +279,43 @@ bool UArmorCalculation::SetupModule(const FVehicleModuleSetup& Setup, int32& Out
 	return true;
 }
 
+bool UArmorCalculation::SetupMountedModules(const FVehicleModuleMountLayout& Layout)
+{
+	bool bInstalledAll = true;
+	const TPair<EVehicleModuleTypes, EVehicleModuleMount> RequestedModules[] = {
+		{EVehicleModuleTypes::Transmission, Layout.TransmissionMount},
+		{EVehicleModuleTypes::FuelTank, Layout.FirstFuelTankMount},
+		{EVehicleModuleTypes::FuelTank, Layout.SecondFuelTankMount}
+	};
+	for (const TPair<EVehicleModuleTypes, EVehicleModuleMount>& RequestedModule : RequestedModules)
+	{
+		if (RequestedModule.Value == EVehicleModuleMount::Unspecified)
+		{
+			continue;
+		}
+		bInstalledAll &= TryInstallMountedModule(RequestedModule.Key, RequestedModule.Value);
+	}
+	return bInstalledAll;
+}
+
+bool UArmorCalculation::TryInstallMountedModule(const EVehicleModuleTypes Type, const EVehicleModuleMount Mount)
+{
+	FVehicleModuleSetup Setup;
+	Setup.Type = Type;
+	Setup.Mount = Mount;
+	int32 IgnoredModuleId = INDEX_NONE;
+	return SetupModule(Setup, IgnoredModuleId);
+}
+
+EVehicleModuleMount UArmorCalculation::GetModuleMountForSlot(const int32 SlotIndex) const
+{
+	if (SlotIndex < 0 || SlotIndex >= MaxModuleInstances || not M_Modules[SlotIndex].bInstalled)
+	{
+		return EVehicleModuleMount::Unspecified;
+	}
+	return M_ModuleBindings[SlotIndex].Mount;
+}
+
 bool UArmorCalculation::GetIsValidModuleSetupInput(const FVehicleModuleSetup& Setup) const
 {
 	const FString OwnerName = GetNameSafe(GetOwner());
@@ -267,6 +341,12 @@ bool UArmorCalculation::GetIsValidModuleSetupInput(const FVehicleModuleSetup& Se
 			return false;
 		}
 		return true;
+	}
+	if (ArmorCalculationModuleHelpers::GetUsesHullMount(Setup.Type) && Setup.Mount == EVehicleModuleMount::Unspecified)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("SetupModule: transmission and fuel tank modules need a Mount (front,")
+			TEXT(" rear, left, right or both sides) so plate hits can reach them. Owner: ") + OwnerName);
+		return false;
 	}
 	const bool bRequiresMeshBinding = Setup.Type == EVehicleModuleTypes::Turret
 		|| Setup.Type == EVehicleModuleTypes::Weapon;
@@ -303,6 +383,11 @@ int32 UArmorCalculation::FindFreeSlotForSetup(const FVehicleModuleSetup& Setup) 
 		{
 			return INDEX_NONE;
 		}
+		// Two fuel tanks at the same hull position would split one plate's hits; they are one tank.
+		if (ArmorCalculationModuleHelpers::GetUsesHullMount(Setup.Type) && M_ModuleBindings[SlotIndex].Mount == Setup.Mount)
+		{
+			return INDEX_NONE;
+		}
 	}
 	return FreeSlot;
 }
@@ -323,6 +408,8 @@ void UArmorCalculation::InitializeModuleSlot(const int32 SlotIndex, const FVehic
 	FVehicleModuleBinding& Binding = M_ModuleBindings[SlotIndex];
 	Binding = FVehicleModuleBinding();
 	Binding.bRightSide = Setup.bRightSide;
+	Binding.Mount = ArmorCalculationModuleHelpers::GetUsesHullMount(Setup.Type) ? Setup.Mount
+		                : EVehicleModuleMount::Unspecified;
 	const bool bUsesMeshBinding = Setup.Type == EVehicleModuleTypes::Turret || Setup.Type == EVehicleModuleTypes::Weapon;
 	if (bUsesMeshBinding)
 	{
@@ -842,6 +929,9 @@ FModulePlateRoute UArmorCalculation::MakeRouteForCandidate(const int32 PlateRegi
 	case EModuleTargetSelector::RunningGearSide:
 		Route = MakeRunningGearRoute(Plate, Rule.TypeToDamage);
 		break;
+	case EModuleTargetSelector::MountedInstance:
+		Route.PrimarySlot = static_cast<int8>(FindMountedSlotOfType(Rule.TypeToDamage, Plate));
+		break;
 	default:
 		break;
 	}
@@ -913,6 +1003,27 @@ int32 UArmorCalculation::FindSingletonSlotOfType(const EVehicleModuleTypes Type)
 	return INDEX_NONE;
 }
 
+int32 UArmorCalculation::FindMountedSlotOfType(const EVehicleModuleTypes Type, const EArmorPlate Plate) const
+{
+	const int32 FirstSlot = GetFirstSlotForType(Type);
+	if (FirstSlot == INDEX_NONE)
+	{
+		return INDEX_NONE;
+	}
+	const int32 EndSlot = FirstSlot + GetSlotCountForType(Type);
+	for (int32 SlotIndex = FirstSlot; SlotIndex < EndSlot; ++SlotIndex)
+	{
+		const bool bIsInstalledOfType = M_Modules[SlotIndex].bInstalled && M_Modules[SlotIndex].Type == Type;
+		if (bIsInstalledOfType
+			&& ArmorCalculationModuleHelpers::GetDoesMountFacePlate(M_ModuleBindings[SlotIndex].Mount, Plate))
+		{
+			return SlotIndex;
+		}
+	}
+	// No module of this type sits behind the plate (e.g. a front transmission on a rear hit): the candidate is skipped.
+	return INDEX_NONE;
+}
+
 int32 UArmorCalculation::FindCoveringAddOnSlot(const int32 PlateRegistrationId) const
 {
 	const uint64 PlateBit = ArmorCalculationModuleHelpers::MakePlateBit(PlateRegistrationId);
@@ -968,6 +1079,7 @@ FVehicleModuleSnapshot UArmorCalculation::GetModuleSnapshotForSlot(const int32 S
 	Snapshot.CurrentHp = Module.CurrentHp;
 	Snapshot.MaxHp = Module.MaxHp;
 	Snapshot.bInstalled = true;
+	Snapshot.Mount = M_ModuleBindings[SlotIndex].Mount;
 	return Snapshot;
 }
 

@@ -63,6 +63,12 @@ void UVehicleModuleMobilityBehaviour::GetMobilityMultipliersForContext(float& Ou
 	OutTravelSpeedMultiplier = 1.f;
 	OutTurnRateMultiplier = 1.f;
 	OutAccelerationMultiplier = 1.f;
+	if (ModuleContext.Type == EVehicleModuleTypes::Transmission)
+	{
+		GetTransmissionMobilityMultipliers(ModuleContext.State, OutTravelSpeedMultiplier, OutTurnRateMultiplier,
+		                                   OutAccelerationMultiplier);
+		return;
+	}
 	if (ModuleContext.State == EVehicleModuleState::Destroyed)
 	{
 		const float SelectedDestroyedMobilityMultiplier = ModuleContext.Type == EVehicleModuleTypes::Engine
@@ -86,6 +92,26 @@ void UVehicleModuleMobilityBehaviour::GetMobilityMultipliersForContext(float& Ou
 	{
 		OutTravelSpeedMultiplier = RunningGearYellowTravelMultiplier;
 		OutTurnRateMultiplier = RunningGearYellowTurnMultiplier;
+	}
+}
+
+void UVehicleModuleMobilityBehaviour::GetTransmissionMobilityMultipliers(const EVehicleModuleState State,
+                                                                         float& OutTravelSpeedMultiplier,
+                                                                         float& OutTurnRateMultiplier,
+                                                                         float& OutAccelerationMultiplier)
+{
+	using namespace VehicleModuleBalance::DefaultBehaviours;
+	if (State == EVehicleModuleState::Destroyed)
+	{
+		OutTravelSpeedMultiplier = TransmissionDestroyedTravelMultiplier;
+		OutTurnRateMultiplier = TransmissionDestroyedTurnMultiplier;
+		OutAccelerationMultiplier = TransmissionDestroyedAccelerationMultiplier;
+		return;
+	}
+	if (State == EVehicleModuleState::Damaged)
+	{
+		OutTurnRateMultiplier = TransmissionYellowTurnMultiplier;
+		OutAccelerationMultiplier = TransmissionYellowAccelerationMultiplier;
 	}
 }
 

@@ -45,6 +45,57 @@ namespace VehicleModuleBalance
 		}
 	}
 
+	/**
+	 * @brief Chance to start a fire when damage changes the fuel tank's state. Arcade starts at the engine fire odds;
+	 * realistic balance raises them like the ammo cook-off (x1.5 when damaged, x1.25 when destroyed). All tune on
+	 * their own.
+	 */
+	namespace FuelFire
+	{
+		// Arcade vehicle balance: the engine fire odds.
+		inline constexpr float FuelFireChanceDamagedFuelTank = 0.25f;
+		inline constexpr float FuelFireChanceDestroyedFuelTank = 0.6f;
+		inline constexpr float FuelFireChanceDamagedFuelTank_HE_HEAT = 0.33f;
+		inline constexpr float FuelFireChanceDestroyedFuelTank_HE_HEAT = 0.8f;
+		// Realistic vehicle balance.
+		inline constexpr float RealisticFuelFireChanceDamagedFuelTank = 0.375f;
+		inline constexpr float RealisticFuelFireChanceDestroyedFuelTank = 0.75f;
+		inline constexpr float RealisticFuelFireChanceDamagedFuelTank_HE_HEAT = 0.5f;
+		inline constexpr float RealisticFuelFireChanceDestroyedFuelTank_HE_HEAT = 0.95f;
+
+		/**
+		 * @param FuelTankState State reached by the fuel tank after damage.
+		 * @param ShellType Shell responsible for that state change.
+		 * @param bIsRealisticVehicleBalance Whether the match runs the realistic vehicle balance.
+		 * @return Fire probability, or zero when the fuel tank remains healthy.
+		 */
+		constexpr float GetChance(const EVehicleModuleState FuelTankState, const EWeaponShellType ShellType,
+		                          const bool bIsRealisticVehicleBalance)
+		{
+			const bool bIsExplosiveShell = ShellType == EWeaponShellType::Shell_HE
+				|| ShellType == EWeaponShellType::Shell_HEAT;
+			switch (FuelTankState)
+			{
+			case EVehicleModuleState::Damaged:
+				if (bIsRealisticVehicleBalance)
+				{
+					return bIsExplosiveShell ? RealisticFuelFireChanceDamagedFuelTank_HE_HEAT
+						       : RealisticFuelFireChanceDamagedFuelTank;
+				}
+				return bIsExplosiveShell ? FuelFireChanceDamagedFuelTank_HE_HEAT : FuelFireChanceDamagedFuelTank;
+			case EVehicleModuleState::Destroyed:
+				if (bIsRealisticVehicleBalance)
+				{
+					return bIsExplosiveShell ? RealisticFuelFireChanceDestroyedFuelTank_HE_HEAT
+						       : RealisticFuelFireChanceDestroyedFuelTank;
+				}
+				return bIsExplosiveShell ? FuelFireChanceDestroyedFuelTank_HE_HEAT : FuelFireChanceDestroyedFuelTank;
+			default:
+				return 0.f;
+			}
+		}
+	}
+
 	/** @brief Chance to ignite ammunition when damage changes its module state, independent of shell type. */
 	namespace AmmoCookOff
 	{
@@ -87,63 +138,81 @@ namespace VehicleModuleBalance
 		{
 			inline constexpr float Engine = 0.10f;
 			inline constexpr float Ammo = 0.08f;
+			inline constexpr float Transmission = 0.25f;
+			inline constexpr float FuelTank = 0.20f;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_FrontUpperGlacis
 		{
 			inline constexpr float Ammo = 0.10f;
 			inline constexpr float Engine = 0.15f;
+			inline constexpr float Transmission = 0.20f;
+			inline constexpr float FuelTank = 0.20f;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_FrontLowerGlacis
 		{
 			inline constexpr float Engine = 0.35f;
 			inline constexpr float Ammo = 0.10f;
+			inline constexpr float Transmission = 0.40f;
+			inline constexpr float FuelTank = 0.15f;
 		}
 		
 		inline constexpr float SideAmmoHitChance= 0.3;
 		inline constexpr float SideTrackHitChance= 0.6;
+		// Side and mid-hull fuel tanks: the struck side or a BothSides mount.
+		inline constexpr float SideFuelTankHitChance = 0.25f;
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_SideLeft
 		{
 			inline constexpr float Tracks = SideTrackHitChance;
 			inline constexpr float Ammo = SideAmmoHitChance;
+			inline constexpr float FuelTank = SideFuelTankHitChance;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_SideRight
 		{
 			inline constexpr float Tracks = SideTrackHitChance;
 			inline constexpr float Ammo = SideAmmoHitChance;
+			inline constexpr float FuelTank = SideFuelTankHitChance;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_SideLowerLeft
 		{
 			inline constexpr float Tracks = SideTrackHitChance;
 			inline constexpr float Ammo = SideAmmoHitChance;
+			inline constexpr float FuelTank = SideFuelTankHitChance;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_SideLowerRight
 		{
 			inline constexpr float Tracks = SideTrackHitChance;
 			inline constexpr float Ammo = SideAmmoHitChance;
+			inline constexpr float FuelTank = SideFuelTankHitChance;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_Rear
 		{
 			inline constexpr float Engine = 0.8f;
 			inline constexpr float Ammo = 0.33f;
+			inline constexpr float Transmission = 0.25f;
+			inline constexpr float FuelTank = 0.30f;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_RearLowerGlacis
 		{
 			inline constexpr float Engine = 0.8f;
 			inline constexpr float Tracks = 0.30f;
+			inline constexpr float Transmission = 0.40f;
+			inline constexpr float FuelTank = 0.15f;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Plate_RearUpperGlacis
 		{
 			inline constexpr float Engine = 0.8f;
 			inline constexpr float Ammo = 0.33f;
+			inline constexpr float Transmission = 0.15f;
+			inline constexpr float FuelTank = 0.30f;
 		}
 		/** @brief Base module hit chances for this armor plate; each module rolls separately. */
 		namespace Turret_Front
@@ -203,6 +272,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 1.10f;
 			inline constexpr float Weapon = 1.10f;
 			inline constexpr float Wheels = 1.15f;
+			inline constexpr float Transmission = 1.15f;
+			inline constexpr float FuelTank = 1.15f;
 		}
 		/** @brief Scales each module damage roll for this profile, in module type order. */
 		namespace LightTank
@@ -214,6 +285,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 1.05f;
 			inline constexpr float Weapon = 1.05f;
 			inline constexpr float Wheels = 1.05f;
+			inline constexpr float Transmission = 1.05f;
+			inline constexpr float FuelTank = 1.05f;
 		}
 		/** @brief Scales each module damage roll for this profile, in module type order. */
 		namespace MediumTank
@@ -225,6 +298,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 1.00f;
 			inline constexpr float Weapon = 1.00f;
 			inline constexpr float Wheels = 1.00f;
+			inline constexpr float Transmission = 1.00f;
+			inline constexpr float FuelTank = 1.00f;
 		}
 		/** @brief Scales each module damage roll for this profile, in module type order. */
 		namespace HeavyTank
@@ -236,6 +311,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 0.90f;
 			inline constexpr float Weapon = 0.95f;
 			inline constexpr float Wheels = 0.90f;
+			inline constexpr float Transmission = 0.85f;
+			inline constexpr float FuelTank = 0.90f;
 		}
 		/** @brief Scales each module damage roll for this profile, in module type order. */
 		namespace SuperHeavyTank
@@ -247,6 +324,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 0.85f;
 			inline constexpr float Weapon = 0.90f;
 			inline constexpr float Wheels = 0.85f;
+			inline constexpr float Transmission = 0.75f;
+			inline constexpr float FuelTank = 0.85f;
 		}
 	}
 
@@ -279,6 +358,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 0.22f;
 			inline constexpr float Weapon = 0.20f;
 			inline constexpr float Wheels = 0.18f;
+			inline constexpr float Transmission = 0.22f;
+			inline constexpr float FuelTank = 0.18f;
 		}
 		/** @brief Module MaxHP / tank MaxHealth for this profile, in module type order. */
 		namespace LightTank
@@ -290,6 +371,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 0.26f;
 			inline constexpr float Weapon = 0.23f;
 			inline constexpr float Wheels = 0.22f;
+			inline constexpr float Transmission = 0.26f;
+			inline constexpr float FuelTank = 0.22f;
 		}
 		/** @brief Module MaxHP / tank MaxHealth for this profile, in module type order. */
 		namespace MediumTank
@@ -301,6 +384,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 0.30f;
 			inline constexpr float Weapon = 0.25f;
 			inline constexpr float Wheels = 0.25f;
+			inline constexpr float Transmission = 0.30f;
+			inline constexpr float FuelTank = 0.25f;
 		}
 		/** @brief Module MaxHP / tank MaxHealth for this profile, in module type order. */
 		namespace HeavyTank
@@ -312,6 +397,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 0.36f;
 			inline constexpr float Weapon = 0.30f;
 			inline constexpr float Wheels = 0.30f;
+			inline constexpr float Transmission = 0.38f;
+			inline constexpr float FuelTank = 0.30f;
 		}
 		/** @brief Module MaxHP / tank MaxHealth for this profile, in module type order. */
 		namespace SuperHeavyTank
@@ -323,6 +410,8 @@ namespace VehicleModuleBalance
 			inline constexpr float Turret = 0.42f;
 			inline constexpr float Weapon = 0.35f;
 			inline constexpr float Wheels = 0.35f;
+			inline constexpr float Transmission = 0.45f;
+			inline constexpr float FuelTank = 0.35f;
 		}
 	}
 
@@ -338,6 +427,8 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.30f;
 			inline constexpr float Engine = 0.30f;
 			inline constexpr float Ammo = 0.30f;
+			inline constexpr float Transmission = 0.45f;
+			inline constexpr float FuelTank = 0.40f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_FrontUpperGlacis
@@ -345,6 +436,8 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.35f;
 			inline constexpr float Ammo = 0.30f;
 			inline constexpr float Engine = 0.30f;
+			inline constexpr float Transmission = 0.45f;
+			inline constexpr float FuelTank = 0.40f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_FrontLowerGlacis
@@ -352,6 +445,8 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.25f;
 			inline constexpr float Engine = 0.55f;
 			inline constexpr float Ammo = 0.30f;
+			inline constexpr float Transmission = 0.55f;
+			inline constexpr float FuelTank = 0.40f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_SideLeft
@@ -359,6 +454,7 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.30f;
 			inline constexpr float Tracks = 0.40f;
 			inline constexpr float Ammo = 0.50f;
+			inline constexpr float FuelTank = 0.45f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_SideRight
@@ -366,6 +462,7 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.30f;
 			inline constexpr float Tracks = 0.40f;
 			inline constexpr float Ammo = 0.50f;
+			inline constexpr float FuelTank = 0.45f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_SideLowerLeft
@@ -373,6 +470,7 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.20f;
 			inline constexpr float Tracks = 0.70f;
 			inline constexpr float Ammo = 0.30f;
+			inline constexpr float FuelTank = 0.40f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_SideLowerRight
@@ -380,6 +478,7 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.20f;
 			inline constexpr float Tracks = 0.70f;
 			inline constexpr float Ammo = 0.30f;
+			inline constexpr float FuelTank = 0.40f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_Rear
@@ -387,6 +486,8 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.25f;
 			inline constexpr float Engine = 0.70f;
 			inline constexpr float Ammo = 0.40f;
+			inline constexpr float Transmission = 0.50f;
+			inline constexpr float FuelTank = 0.50f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_RearLowerGlacis
@@ -394,6 +495,8 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.20f;
 			inline constexpr float Engine = 0.65f;
 			inline constexpr float Tracks = 0.40f;
+			inline constexpr float Transmission = 0.55f;
+			inline constexpr float FuelTank = 0.40f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Plate_RearUpperGlacis
@@ -401,6 +504,8 @@ namespace VehicleModuleBalance
 			inline constexpr float AddOnArmor = 0.25f;
 			inline constexpr float Engine = 0.70f;
 			inline constexpr float Ammo = 0.45f;
+			inline constexpr float Transmission = 0.45f;
+			inline constexpr float FuelTank = 0.50f;
 		}
 		/** @brief Damage fraction passed to each module hit on this armor plate. */
 		namespace Turret_Front
@@ -478,7 +583,8 @@ namespace VehicleModuleBalance
 	// ------------------------------------------------------------------------------------------------
 	// Capacities
 	// ------------------------------------------------------------------------------------------------
-	inline constexpr int32 MaxModulesPerPlate = 3;
+	// Add-on armour, two shared-table modules, then the mounted transmission and fuel tank candidates.
+	inline constexpr int32 MaxModulesPerPlate = 5;
 	inline constexpr int32 AddOnArmorCandidateIndex = 0;
 	inline constexpr int32 MaxRunningGearModules = 2;
 	inline constexpr int32 MaxEngineModules = 1;
@@ -486,11 +592,15 @@ namespace VehicleModuleBalance
 	inline constexpr int32 MaxTurretModules = 4;
 	inline constexpr int32 MaxWeaponModules = 1;
 	inline constexpr int32 MaxAddOnArmorModules = 8;
+	inline constexpr int32 MaxTransmissionModules = 1;
+	// A vehicle can carry two separate fuel tanks, e.g. a front tank and side tanks.
+	inline constexpr int32 MaxFuelTankModules = 2;
 	inline constexpr int32 MaxModuleInstances = MaxRunningGearModules + MaxEngineModules
-		+ MaxAmmoModules + MaxTurretModules + MaxWeaponModules + MaxAddOnArmorModules;
+		+ MaxAmmoModules + MaxTurretModules + MaxWeaponModules + MaxAddOnArmorModules
+		+ MaxTransmissionModules + MaxFuelTankModules;
 	inline constexpr int32 ArmorPlateRuleCount = 17;
-	// Includes None and Wheels.
-	inline constexpr int32 ModuleTypeCount = 8;
+	// Includes None, Wheels, Transmission and FuelTank.
+	inline constexpr int32 ModuleTypeCount = 10;
 	inline constexpr int32 VehicleProfileCount = 5;
 	inline constexpr int32 RunningGearTypeCount = 2;
 	inline constexpr int32 MaxRegisteredArmorMeshes = 3;
@@ -506,7 +616,10 @@ namespace VehicleModuleBalance
 		inline constexpr int32 Turret = Ammo + MaxAmmoModules;
 		inline constexpr int32 Weapon = Turret + MaxTurretModules;
 		inline constexpr int32 AddOnArmor = Weapon + MaxWeaponModules;
-		inline constexpr int32 End = AddOnArmor + MaxAddOnArmorModules;
+		// Appended after the older ranges so saved module IDs (slot indices) keep pointing at the same modules.
+		inline constexpr int32 Transmission = AddOnArmor + MaxAddOnArmorModules;
+		inline constexpr int32 FuelTank = Transmission + MaxTransmissionModules;
+		inline constexpr int32 End = FuelTank + MaxFuelTankModules;
 	}
 
 	// Running-gear slots are fixed per hull side.
@@ -546,6 +659,10 @@ namespace VehicleModuleBalance
 			return SlotOffset::Weapon;
 		case EVehicleModuleTypes::AddOnArmor:
 			return SlotOffset::AddOnArmor;
+		case EVehicleModuleTypes::Transmission:
+			return SlotOffset::Transmission;
+		case EVehicleModuleTypes::FuelTank:
+			return SlotOffset::FuelTank;
 		default:
 			return INDEX_NONE;
 		}
@@ -568,6 +685,10 @@ namespace VehicleModuleBalance
 			return MaxWeaponModules;
 		case EVehicleModuleTypes::AddOnArmor:
 			return MaxAddOnArmorModules;
+		case EVehicleModuleTypes::Transmission:
+			return MaxTransmissionModules;
+		case EVehicleModuleTypes::FuelTank:
+			return MaxFuelTankModules;
 		default:
 			return 0;
 		}
@@ -595,6 +716,8 @@ namespace VehicleModuleBalance
 		inline constexpr float Ammo = 0.10f;
 		inline constexpr float Turret = 0.25f;
 		inline constexpr float Weapon = 0.20f;
+		inline constexpr float Transmission = 0.20f;
+		inline constexpr float FuelTank = 0.10f;
 	}
 
 	// Indexed by EVehicleModuleTypes.
@@ -606,7 +729,9 @@ namespace VehicleModuleBalance
 		DestroyedHealth01::Ammo,
 		DestroyedHealth01::Turret,
 		DestroyedHealth01::Weapon,
-		DestroyedHealth01::Wheels
+		DestroyedHealth01::Wheels,
+		DestroyedHealth01::Transmission,
+		DestroyedHealth01::FuelTank
 	};
 
 	constexpr float GetDestroyedHealthThreshold01(const EVehicleModuleTypes Type)
@@ -650,6 +775,8 @@ namespace VehicleModuleBalance
 		inline constexpr float Ammo = 18.0f;
 		inline constexpr float Turret = 15.0f;
 		inline constexpr float Weapon = 12.0f;
+		inline constexpr float Transmission = 16.0f;
+		inline constexpr float FuelTank = 10.0f;
 	}
 
 	// Indexed by EVehicleModuleTypes.
@@ -661,7 +788,9 @@ namespace VehicleModuleBalance
 		CrewRepairSeconds::Ammo,
 		CrewRepairSeconds::Turret,
 		CrewRepairSeconds::Weapon,
-		CrewRepairSeconds::Wheels
+		CrewRepairSeconds::Wheels,
+		CrewRepairSeconds::Transmission,
+		CrewRepairSeconds::FuelTank
 	};
 
 	constexpr float GetCrewRepairSeconds(const EVehicleModuleTypes Type)
@@ -672,10 +801,12 @@ namespace VehicleModuleBalance
 	// Order within each condition tier; destroyed modules precede damaged modules and stable slot order breaks ties.
 	inline constexpr EVehicleModuleTypes CrewRepairPriority[] = {
 		EVehicleModuleTypes::Engine,
+		EVehicleModuleTypes::Transmission,
 		EVehicleModuleTypes::Tracks,
 		EVehicleModuleTypes::Wheels,
 		EVehicleModuleTypes::Weapon,
 		EVehicleModuleTypes::Turret,
+		EVehicleModuleTypes::FuelTank,
 		EVehicleModuleTypes::Ammo,
 		EVehicleModuleTypes::AddOnArmor
 	};
@@ -718,7 +849,7 @@ namespace VehicleModuleBalance
 		EVehicleRunningGear DefaultRunningGear;
 	};
 
-	// Order per row: None, AddOnArmor, Tracks, Engine, Ammo, Turret, Weapon, Wheels.
+	// Order per row: None, AddOnArmor, Tracks, Engine, Ammo, Turret, Weapon, Wheels, Transmission, FuelTank.
 	inline constexpr FVehicleModuleProfileRule ModuleProfileRules[VehicleProfileCount] = {
 		// ArmoredCar
 		{
@@ -729,7 +860,9 @@ namespace VehicleModuleBalance
 				ProfileHealthMultipliers::ArmoredCar::Ammo,
 				ProfileHealthMultipliers::ArmoredCar::Turret,
 				ProfileHealthMultipliers::ArmoredCar::Weapon,
-				ProfileHealthMultipliers::ArmoredCar::Wheels},
+				ProfileHealthMultipliers::ArmoredCar::Wheels,
+				ProfileHealthMultipliers::ArmoredCar::Transmission,
+				ProfileHealthMultipliers::ArmoredCar::FuelTank},
 			{ProfileDamageChanceMultipliers::NoModule,
 				ProfileDamageChanceMultipliers::ArmoredCar::AddOnArmor,
 				ProfileDamageChanceMultipliers::ArmoredCar::Tracks,
@@ -737,7 +870,9 @@ namespace VehicleModuleBalance
 				ProfileDamageChanceMultipliers::ArmoredCar::Ammo,
 				ProfileDamageChanceMultipliers::ArmoredCar::Turret,
 				ProfileDamageChanceMultipliers::ArmoredCar::Weapon,
-				ProfileDamageChanceMultipliers::ArmoredCar::Wheels},
+				ProfileDamageChanceMultipliers::ArmoredCar::Wheels,
+				ProfileDamageChanceMultipliers::ArmoredCar::Transmission,
+				ProfileDamageChanceMultipliers::ArmoredCar::FuelTank},
 			EVehicleRunningGear::Wheels
 		},
 		// LightTank
@@ -749,7 +884,9 @@ namespace VehicleModuleBalance
 				ProfileHealthMultipliers::LightTank::Ammo,
 				ProfileHealthMultipliers::LightTank::Turret,
 				ProfileHealthMultipliers::LightTank::Weapon,
-				ProfileHealthMultipliers::LightTank::Wheels},
+				ProfileHealthMultipliers::LightTank::Wheels,
+				ProfileHealthMultipliers::LightTank::Transmission,
+				ProfileHealthMultipliers::LightTank::FuelTank},
 			{ProfileDamageChanceMultipliers::NoModule,
 				ProfileDamageChanceMultipliers::LightTank::AddOnArmor,
 				ProfileDamageChanceMultipliers::LightTank::Tracks,
@@ -757,7 +894,9 @@ namespace VehicleModuleBalance
 				ProfileDamageChanceMultipliers::LightTank::Ammo,
 				ProfileDamageChanceMultipliers::LightTank::Turret,
 				ProfileDamageChanceMultipliers::LightTank::Weapon,
-				ProfileDamageChanceMultipliers::LightTank::Wheels},
+				ProfileDamageChanceMultipliers::LightTank::Wheels,
+				ProfileDamageChanceMultipliers::LightTank::Transmission,
+				ProfileDamageChanceMultipliers::LightTank::FuelTank},
 			EVehicleRunningGear::Tracks
 		},
 		// MediumTank
@@ -769,7 +908,9 @@ namespace VehicleModuleBalance
 				ProfileHealthMultipliers::MediumTank::Ammo,
 				ProfileHealthMultipliers::MediumTank::Turret,
 				ProfileHealthMultipliers::MediumTank::Weapon,
-				ProfileHealthMultipliers::MediumTank::Wheels},
+				ProfileHealthMultipliers::MediumTank::Wheels,
+				ProfileHealthMultipliers::MediumTank::Transmission,
+				ProfileHealthMultipliers::MediumTank::FuelTank},
 			{ProfileDamageChanceMultipliers::NoModule,
 				ProfileDamageChanceMultipliers::MediumTank::AddOnArmor,
 				ProfileDamageChanceMultipliers::MediumTank::Tracks,
@@ -777,7 +918,9 @@ namespace VehicleModuleBalance
 				ProfileDamageChanceMultipliers::MediumTank::Ammo,
 				ProfileDamageChanceMultipliers::MediumTank::Turret,
 				ProfileDamageChanceMultipliers::MediumTank::Weapon,
-				ProfileDamageChanceMultipliers::MediumTank::Wheels},
+				ProfileDamageChanceMultipliers::MediumTank::Wheels,
+				ProfileDamageChanceMultipliers::MediumTank::Transmission,
+				ProfileDamageChanceMultipliers::MediumTank::FuelTank},
 			EVehicleRunningGear::Tracks
 		},
 		// HeavyTank
@@ -789,7 +932,9 @@ namespace VehicleModuleBalance
 				ProfileHealthMultipliers::HeavyTank::Ammo,
 				ProfileHealthMultipliers::HeavyTank::Turret,
 				ProfileHealthMultipliers::HeavyTank::Weapon,
-				ProfileHealthMultipliers::HeavyTank::Wheels},
+				ProfileHealthMultipliers::HeavyTank::Wheels,
+				ProfileHealthMultipliers::HeavyTank::Transmission,
+				ProfileHealthMultipliers::HeavyTank::FuelTank},
 			{ProfileDamageChanceMultipliers::NoModule,
 				ProfileDamageChanceMultipliers::HeavyTank::AddOnArmor,
 				ProfileDamageChanceMultipliers::HeavyTank::Tracks,
@@ -797,7 +942,9 @@ namespace VehicleModuleBalance
 				ProfileDamageChanceMultipliers::HeavyTank::Ammo,
 				ProfileDamageChanceMultipliers::HeavyTank::Turret,
 				ProfileDamageChanceMultipliers::HeavyTank::Weapon,
-				ProfileDamageChanceMultipliers::HeavyTank::Wheels},
+				ProfileDamageChanceMultipliers::HeavyTank::Wheels,
+				ProfileDamageChanceMultipliers::HeavyTank::Transmission,
+				ProfileDamageChanceMultipliers::HeavyTank::FuelTank},
 			EVehicleRunningGear::Tracks
 		},
 		// SuperHeavyTank
@@ -809,7 +956,9 @@ namespace VehicleModuleBalance
 				ProfileHealthMultipliers::SuperHeavyTank::Ammo,
 				ProfileHealthMultipliers::SuperHeavyTank::Turret,
 				ProfileHealthMultipliers::SuperHeavyTank::Weapon,
-				ProfileHealthMultipliers::SuperHeavyTank::Wheels},
+				ProfileHealthMultipliers::SuperHeavyTank::Wheels,
+				ProfileHealthMultipliers::SuperHeavyTank::Transmission,
+				ProfileHealthMultipliers::SuperHeavyTank::FuelTank},
 			{ProfileDamageChanceMultipliers::NoModule,
 				ProfileDamageChanceMultipliers::SuperHeavyTank::AddOnArmor,
 				ProfileDamageChanceMultipliers::SuperHeavyTank::Tracks,
@@ -817,7 +966,9 @@ namespace VehicleModuleBalance
 				ProfileDamageChanceMultipliers::SuperHeavyTank::Ammo,
 				ProfileDamageChanceMultipliers::SuperHeavyTank::Turret,
 				ProfileDamageChanceMultipliers::SuperHeavyTank::Weapon,
-				ProfileDamageChanceMultipliers::SuperHeavyTank::Wheels},
+				ProfileDamageChanceMultipliers::SuperHeavyTank::Wheels,
+				ProfileDamageChanceMultipliers::SuperHeavyTank::Transmission,
+				ProfileDamageChanceMultipliers::SuperHeavyTank::FuelTank},
 			EVehicleRunningGear::Tracks
 		}
 	};
@@ -870,6 +1021,9 @@ namespace VehicleModuleBalance
 			return EModuleTargetSelector::BoundTurret;
 		case EVehicleModuleTypes::Weapon:
 			return EModuleTargetSelector::BoundWeapon;
+		case EVehicleModuleTypes::Transmission:
+		case EVehicleModuleTypes::FuelTank:
+			return EModuleTargetSelector::MountedInstance;
 		default:
 			return EModuleTargetSelector::None;
 		}
@@ -919,15 +1073,20 @@ namespace VehicleModuleBalance
 
 	inline constexpr FPlateModuleDamage NoModuleRule = FPlateModuleDamage();
 
+	// Entries keep their positions: each candidate's roll is keyed by its index, so appending never shifts older odds.
 	constexpr FPlateModuleRuleSet MakeRuleSet(
 		const FPlateModuleDamage First,
 		const FPlateModuleDamage Second = NoModuleRule,
-		const FPlateModuleDamage Third = NoModuleRule)
+		const FPlateModuleDamage Third = NoModuleRule,
+		const FPlateModuleDamage Fourth = NoModuleRule,
+		const FPlateModuleDamage Fifth = NoModuleRule)
 	{
 		FPlateModuleRuleSet RuleSet;
 		RuleSet.Entries[0] = First;
 		RuleSet.Entries[1] = Second;
 		RuleSet.Entries[2] = Third;
+		RuleSet.Entries[3] = Fourth;
+		RuleSet.Entries[4] = Fifth;
 		return RuleSet;
 	}
 
@@ -950,7 +1109,13 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_Front::Engine),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_Front::Ammo,
-			              RuleSetDamageMultipliers::Plate_Front::Ammo)
+			              RuleSetDamageMultipliers::Plate_Front::Ammo),
+			MakeTypedRule(EModule::Transmission,
+			              RuleSetProbabilities::Plate_Front::Transmission,
+			              RuleSetDamageMultipliers::Plate_Front::Transmission),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_Front::FuelTank,
+			              RuleSetDamageMultipliers::Plate_Front::FuelTank)
 		),
 		// Plate_FrontUpperGlacis
 		MakeRuleSet(
@@ -960,7 +1125,13 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_FrontUpperGlacis::Ammo),
 			MakeTypedRule(EModule::Engine,
 			              RuleSetProbabilities::Plate_FrontUpperGlacis::Engine,
-			              RuleSetDamageMultipliers::Plate_FrontUpperGlacis::Engine)
+			              RuleSetDamageMultipliers::Plate_FrontUpperGlacis::Engine),
+			MakeTypedRule(EModule::Transmission,
+			              RuleSetProbabilities::Plate_FrontUpperGlacis::Transmission,
+			              RuleSetDamageMultipliers::Plate_FrontUpperGlacis::Transmission),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_FrontUpperGlacis::FuelTank,
+			              RuleSetDamageMultipliers::Plate_FrontUpperGlacis::FuelTank)
 		),
 		// Plate_FrontLowerGlacis
 		MakeRuleSet(
@@ -970,7 +1141,13 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_FrontLowerGlacis::Engine),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_FrontLowerGlacis::Ammo,
-			              RuleSetDamageMultipliers::Plate_FrontLowerGlacis::Ammo)
+			              RuleSetDamageMultipliers::Plate_FrontLowerGlacis::Ammo),
+			MakeTypedRule(EModule::Transmission,
+			              RuleSetProbabilities::Plate_FrontLowerGlacis::Transmission,
+			              RuleSetDamageMultipliers::Plate_FrontLowerGlacis::Transmission),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_FrontLowerGlacis::FuelTank,
+			              RuleSetDamageMultipliers::Plate_FrontLowerGlacis::FuelTank)
 		),
 		// Plate_SideLeft
 		MakeRuleSet(
@@ -980,7 +1157,10 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_SideLeft::Tracks),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_SideLeft::Ammo,
-			              RuleSetDamageMultipliers::Plate_SideLeft::Ammo)
+			              RuleSetDamageMultipliers::Plate_SideLeft::Ammo),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_SideLeft::FuelTank,
+			              RuleSetDamageMultipliers::Plate_SideLeft::FuelTank)
 		),
 		// Plate_SideRight
 		MakeRuleSet(
@@ -990,7 +1170,10 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_SideRight::Tracks),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_SideRight::Ammo,
-			              RuleSetDamageMultipliers::Plate_SideRight::Ammo)
+			              RuleSetDamageMultipliers::Plate_SideRight::Ammo),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_SideRight::FuelTank,
+			              RuleSetDamageMultipliers::Plate_SideRight::FuelTank)
 		),
 		// Plate_SideLowerLeft
 		MakeRuleSet(
@@ -1000,7 +1183,10 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_SideLowerLeft::Tracks),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_SideLowerLeft::Ammo,
-			              RuleSetDamageMultipliers::Plate_SideLowerLeft::Ammo)
+			              RuleSetDamageMultipliers::Plate_SideLowerLeft::Ammo),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_SideLowerLeft::FuelTank,
+			              RuleSetDamageMultipliers::Plate_SideLowerLeft::FuelTank)
 		),
 		// Plate_SideLowerRight
 		MakeRuleSet(
@@ -1010,7 +1196,10 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_SideLowerRight::Tracks),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_SideLowerRight::Ammo,
-			              RuleSetDamageMultipliers::Plate_SideLowerRight::Ammo)
+			              RuleSetDamageMultipliers::Plate_SideLowerRight::Ammo),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_SideLowerRight::FuelTank,
+			              RuleSetDamageMultipliers::Plate_SideLowerRight::FuelTank)
 		),
 		// Plate_Rear
 		MakeRuleSet(
@@ -1020,7 +1209,13 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_Rear::Engine),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_Rear::Ammo,
-			              RuleSetDamageMultipliers::Plate_Rear::Ammo)
+			              RuleSetDamageMultipliers::Plate_Rear::Ammo),
+			MakeTypedRule(EModule::Transmission,
+			              RuleSetProbabilities::Plate_Rear::Transmission,
+			              RuleSetDamageMultipliers::Plate_Rear::Transmission),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_Rear::FuelTank,
+			              RuleSetDamageMultipliers::Plate_Rear::FuelTank)
 		),
 		// Plate_RearLowerGlacis
 		MakeRuleSet(
@@ -1030,7 +1225,13 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_RearLowerGlacis::Engine),
 			MakeTypedRule(EModule::Tracks,
 			              RuleSetProbabilities::Plate_RearLowerGlacis::Tracks,
-			              RuleSetDamageMultipliers::Plate_RearLowerGlacis::Tracks)
+			              RuleSetDamageMultipliers::Plate_RearLowerGlacis::Tracks),
+			MakeTypedRule(EModule::Transmission,
+			              RuleSetProbabilities::Plate_RearLowerGlacis::Transmission,
+			              RuleSetDamageMultipliers::Plate_RearLowerGlacis::Transmission),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_RearLowerGlacis::FuelTank,
+			              RuleSetDamageMultipliers::Plate_RearLowerGlacis::FuelTank)
 		),
 		// Plate_RearUpperGlacis
 		MakeRuleSet(
@@ -1040,7 +1241,13 @@ namespace VehicleModuleBalance
 			              RuleSetDamageMultipliers::Plate_RearUpperGlacis::Engine),
 			MakeTypedRule(EModule::Ammo,
 			              RuleSetProbabilities::Plate_RearUpperGlacis::Ammo,
-			              RuleSetDamageMultipliers::Plate_RearUpperGlacis::Ammo)
+			              RuleSetDamageMultipliers::Plate_RearUpperGlacis::Ammo),
+			MakeTypedRule(EModule::Transmission,
+			              RuleSetProbabilities::Plate_RearUpperGlacis::Transmission,
+			              RuleSetDamageMultipliers::Plate_RearUpperGlacis::Transmission),
+			MakeTypedRule(EModule::FuelTank,
+			              RuleSetProbabilities::Plate_RearUpperGlacis::FuelTank,
+			              RuleSetDamageMultipliers::Plate_RearUpperGlacis::FuelTank)
 		),
 		// Turret_Front
 		MakeRuleSet(
@@ -1293,6 +1500,10 @@ namespace VehicleModuleBalance
 		// Weapon
 		20.f,
 		// Wheels
+		20.f,
+		// Transmission
+		20.f,
+		// FuelTank
 		20.f
 	};
 
@@ -1334,6 +1545,13 @@ namespace VehicleModuleBalance
 		// Red running gear or engine: no powered travel or turning.
 		inline constexpr float DestroyedEngineMobilityMlt = 0.0f;
 		inline constexpr float DestroyedTrackOrWheelMobilityMlt = 0.0f;
+		// Yellow transmission: gears slip, so the tank pulls away and turns slower.
+		inline constexpr float TransmissionYellowAccelerationMultiplier = 0.60f;
+		inline constexpr float TransmissionYellowTurnMultiplier = 0.60f;
+		// Red transmission: stuck in a low gear, it still crawls instead of stopping like a dead engine.
+		inline constexpr float TransmissionDestroyedTravelMultiplier = 0.35f;
+		inline constexpr float TransmissionDestroyedTurnMultiplier = 0.50f;
+		inline constexpr float TransmissionDestroyedAccelerationMultiplier = 0.50f;
 		inline constexpr float AmmoYellowReloadDurationMultiplier = 1.50f;
 		inline constexpr float AmmoAffectedWeaponCalibreExclusiveMm = 19.f;
 		inline constexpr float TurretYellowTraverseMultiplier = 0.50f;
@@ -1481,14 +1699,14 @@ namespace VehicleModuleBalance
 		return true;
 	}
 
-	static_assert(MaxModuleInstances == 17, "The fixed module slot budget is 17 instances.");
+	static_assert(MaxModuleInstances == 20, "The fixed module slot budget is 20 instances.");
 	static_assert(MaxWeaponModules == 1, "This version models at most one damaged weapon per tank.");
 	static_assert(SlotOffset::End == MaxModuleInstances, "Slot ranges must cover every instance exactly once.");
 	static_assert(MaxModuleInstances <= 32, "Module bitmasks use uint32.");
 	static_assert(MaxPlateBindings <= 64, "Add-on coverage masks use uint64 per module.");
 	static_assert(static_cast<int32>(EArmorPlate::Turret_Mantlet) + 1 == ArmorPlateRuleCount,
 		"Every EArmorPlate value needs one plate rule row.");
-	static_assert(static_cast<int32>(EVehicleModuleTypes::Wheels) + 1 == ModuleTypeCount,
+	static_assert(static_cast<int32>(EVehicleModuleTypes::FuelTank) + 1 == ModuleTypeCount,
 		"Every EVehicleModuleTypes value needs one table entry.");
 	static_assert(static_cast<int32>(EVehicleModuleProfile::SuperHeavyTank) + 1 == VehicleProfileCount,
 		"Every EVehicleModuleProfile value needs one profile rule.");
@@ -1502,6 +1720,8 @@ namespace VehicleModuleBalance
 	static_assert(NonPenWindowBucketCount > 1 && NonPenBucketSeconds > 0.f, "Invalid non-pen window.");
 	static_assert(FullModuleServiceWork > 0.f, "Finishing work must be positive.");
 	static_assert(CrewRepairAbilitySlotIndex >= 0, "The command card needs a final slot.");
+	static_assert(UE_ARRAY_COUNT(CrewRepairPriority) == ModuleTypeCount - 1,
+		"Every installable module type needs a CrewRepair priority, or it is never repaired by the crew.");
 	static_assert(MaxNewDestroyedModulesPerImpact >= 1 && MaxNewDestroyedModulesPerImpact <= MaxModulesPerPlate,
 		"Invalid destroyed-module limit.");
 }

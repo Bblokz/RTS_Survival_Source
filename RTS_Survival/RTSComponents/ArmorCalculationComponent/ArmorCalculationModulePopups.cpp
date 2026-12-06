@@ -27,6 +27,10 @@ namespace ArmorCalculationModulePopups
 			return TEXT("Weapon");
 		case EVehicleModuleTypes::Wheels:
 			return TEXT("Wheels");
+		case EVehicleModuleTypes::Transmission:
+			return TEXT("Transmission");
+		case EVehicleModuleTypes::FuelTank:
+			return TEXT("Fuel Tank");
 		default:
 			return FString();
 		}
