@@ -536,7 +536,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap")
 	bool bShowOnMinimap = true;
 
-	// At each convoy launch the road it drives lights up on the minimap: drawn start to exit, then held and faded.
+	// At each convoy launch the road it drives lights up on the minimap: drawn start to exit, held with pulses running
+	// towards the exit, then wiped away towards the exit (about 10 s in all with the defaults). The clock starts once
+	// the minimap shows, so a launch during a camera tour still plays when the HUD is back.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
 		meta = (EditCondition = "bShowOnMinimap"))
 	bool bHighlightRouteOnMinimapAtLaunch = true;
@@ -546,10 +548,15 @@ protected:
 		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
 	float RouteHighlightDrawSeconds = 3.f;
 
-	// Real seconds the full highlight stays after it is drawn; then it fades out over half a second.
+	// Real seconds the full highlight stays after it is drawn, with light pulses running towards the exit.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
 		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
-	float RouteHighlightHoldSeconds = 2.f;
+	float RouteHighlightHoldSeconds = 5.5f;
+
+	// Real seconds the highlight takes to wipe away from the start to the exit after the hold.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
+		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
+	float RouteHighlightEraseSeconds = 1.5f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
 		meta = (EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))

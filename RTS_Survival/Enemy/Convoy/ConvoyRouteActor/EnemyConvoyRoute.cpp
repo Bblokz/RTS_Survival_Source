@@ -337,7 +337,8 @@ void AEnemyConvoyRoute::HighlightRouteOnMinimap(const FConvoyRoute& Route) const
 		return;
 	}
 	RouteHighlightSubsystem->AddRouteHighlight(Route.Points, RouteHighlightDrawSeconds, RouteHighlightHoldSeconds,
-	                                           RouteHighlightColor, RouteHighlightThickness);
+	                                           RouteHighlightColor, RouteHighlightThickness,
+	                                           RouteHighlightEraseSeconds);
 }
 
 float AEnemyConvoyRoute::GetSecondsUntilNextConvoy() const

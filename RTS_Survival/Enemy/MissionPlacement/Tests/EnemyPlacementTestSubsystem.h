@@ -83,6 +83,8 @@ private:
 	TArray<int32> M_StartedGuardTiers;
 	TArray<int32> M_StartedTruckCounts;
 	int32 M_KilledTrucksInFirstConvoy = 0;
+	// The lead truck that carried the convoy's minimap icon when it was killed; the icon must move off it.
+	TWeakObjectPtr<AActor> M_KilledIconTruck;
 	int32 M_ReleasedUnitsRegistered = 0;
 	bool bM_ReleasedSquad = false;
 	TArray<EConvoyOutcome> M_ConvoyOutcomes;
@@ -133,6 +135,7 @@ private:
 	void StartTest();
 	void TickSteps();
 	void AdvanceStep(const EStep NextStep);
+	bool GetHasFirstConvoyIcon() const;
 	bool GetHasLivingTruckOrFinishedFirstConvoy() const;
 	void SpawnStrongpoint();
 	void ConfigureStrongpoint(AEnemyStrongpoint& Strongpoint) const;
@@ -152,6 +155,9 @@ private:
 	void CheckReleaseAndReinforcements();
 	void CheckCleared();
 	void KillFirstConvoyTruck();
+	// The convoy icon rides a truck and is drawn; the launch lit the route for about 10 s once the minimap painted.
+	void CheckConvoyMinimapIconAndRouteHighlight(const AConvoy& Convoy);
+	void CheckConvoyIconMovedOffKilledTruck();
 	void EndNewestConvoy();
 	void CheckRoutes();
 	int32 GetExpectedGuardTier(const int32 ConvoyIndex) const;

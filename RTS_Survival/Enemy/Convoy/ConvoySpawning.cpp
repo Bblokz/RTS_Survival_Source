@@ -345,6 +345,18 @@ void AConvoy::BindMemberDeath(FConvoyMember& Member)
 			WeakThis->OnMemberDied(MemberId);
 		}
 	});
+	if (Member.Role != EConvoyUnitRole::Truck)
+	{
+		return;
+	}
+	// The truck's wreck may carry its cargo (FConvoyCargoSettings::bLootOnTruckWreck).
+	Member.Tank->AddWreckSpawnedHook([WeakThis, MemberId](AActor* SpawnedActor)
+	{
+		if (WeakThis.IsValid())
+		{
+			WeakThis->OnTruckWreckSpawned(MemberId, SpawnedActor);
+		}
+	});
 }
 
 void AConvoy::OnSpawningComplete()

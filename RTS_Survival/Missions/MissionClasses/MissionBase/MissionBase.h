@@ -725,10 +725,11 @@ protected:
 
 	/**
 	 * @brief Lights up a route on the minimap and tactical map: the line grows from the first to the last point, stays
-	 * and fades out (defaults as RTSMiniMapRouteHighlightConstants; AEnemyConvoyRoute does this at each convoy launch).
+	 * and is wiped away towards its end (AEnemyConvoyRoute does this at each convoy launch, about 10 s in all).
 	 * @param WorldPoints The route in world space, start to end (Z is ignored).
 	 * @param DrawSeconds Real seconds the line takes to grow from start to end; 0 shows it whole at once.
-	 * @param HoldSeconds Real seconds the full line stays afterwards; then it fades out over half a second.
+	 * @param HoldSeconds Real seconds the full line stays afterwards; then it is wiped away towards its end over
+	 * RTSMiniMapRouteHighlightConstants::DefaultEraseSeconds.
 	 * @param Color Line colour; alpha scales the whole line.
 	 * @param Thickness Line thickness in minimap pixels (the tactical map draws it thicker).
 	 */

@@ -196,6 +196,7 @@ and on the branch. This stops the false Stuck and Repath logs.
 
 - **Cache spot (fixed 2026-11-23):** a lost truck's cache now lands beside its own wreck (ConvoyCargo.cpp), so branch trucks drop it where they died; it falls back to the route spot when the wreck is already gone.
 - **Cache cargo (fixed 2026-11-23):** a truck with an overridden cargo type pays its share in that type's resource, by the same mapping as a capture (`ASurrenderingCargoTruck::GetPayoutMapping`).
+- **Cargo on the truck wreck (2026-12-06):** with `bLootOnTruckWreck` (default) the destroyed truck's own scavengeable wreck carries the cargo, icon and expiry; the cache class only spawns when no wreck arrives within `WreckWaitSeconds`. See `Docs/Units/ZilTruckWreck.md`.
 - **Halts and branch fights:** an attack on a branch truck counts as an attack on the convoy (`HaltBehindEscorts`
   halts the column).
 - **Escort squads:** during any halt they may creep slowly towards their look-ahead point, because a squad never

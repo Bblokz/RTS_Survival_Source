@@ -89,6 +89,11 @@ struct FConvoyMember
 	EConvoyCargoType CargoType = EConvoyCargoType::Fuel;
 	// Trucks: what became of it (counted for FConvoyCargoOutcome).
 	EConvoyTruckFate Fate = EConvoyTruckFate::None;
+	// Trucks: the scavengeable wreck the dead truck left; it carries the cargo (FConvoyCargoSettings::bLootOnTruckWreck).
+	UPROPERTY()
+	TWeakObjectPtr<AScavengeableObject> Wreck;
+	// Set once the wreck spawned, so a wreck already scavenged or destroyed is told apart from one still loading.
+	bool bHasWreckSpawned = false;
 	FConvoyMemberBranchState Branch;
 
 	bool GetIsAlive() const;
@@ -117,6 +122,11 @@ struct FConvoyCargoCache
 	double SpawnTime = -1.0;
 	FName IconId = NAME_None;
 	FTimerHandle ExpiryTimer;
+	FTimerHandle WreckWaitTimer;
+	// The dead truck's own wreck carries the cargo: the convoy never destroys it, expiry only takes the cargo off.
+	bool bIsTruckWreck = false;
+	// Waiting for the truck's wreck to spawn; CacheClass spawns instead when it does not come in time.
+	bool bWaitingForWreck = false;
 	// Resolved: scavenged by a player unit or destroyed; bScavengeCompleted tells which.
 	bool bScavenged = false;
 	bool bScavengeCompleted = false;
@@ -298,6 +308,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	// Reads the minimap icon state (M_ConvoyIconId, M_IconActor) in -EnemyPlacementValidate.
+	friend class UEnemyPlacementTestSubsystem;
+
 	UPROPERTY()
 	TObjectPtr<UConvoyDefinition> M_Definition;
 
@@ -329,6 +342,8 @@ private:
 	FVector M_LastThreatLocation = FVector::ZeroVector;
 	FName M_ConvoyIconId = NAME_None;
 	TWeakObjectPtr<AActor> M_IconActor;
+	// A failed icon add (reported) is retried from this time on, not every tick.
+	double M_NextIconAttemptTime = 0.0;
 	FTimerHandle M_TickTimer;
 	FTimerHandle M_SelfDestroyTimer;
 	int32 M_NextCacheId = 0;
@@ -417,6 +432,15 @@ private:
 	void RemoveConvoyIconIfAttachedTo(const AActor* Actor);
 	void ScheduleCargoCache(const FConvoyMember& Truck);
 	void SpawnCargoCache(int32 CacheId);
+	// Wreck hook of every truck (BindMemberDeath): remembers the wreck and hands it a cache waiting for it.
+	void OnTruckWreckSpawned(int32 MemberId, AActor* SpawnedActor);
+	/** @return True when the dead truck's wreck took the cargo; false when the wreck is not (or no longer) there. */
+	bool TryAdoptTruckWreck(FConvoyCargoCache& Cache);
+	void OnWreckWaitTimedOut(int32 CacheId);
+	void ReplaceDestroyedTruckWreckCache(FConvoyCargoCache& Cache);
+	void SpawnCacheFromClass(int32 CacheId);
+	// Cargo rewards, scavenge delegates, expiry and minimap icon of a cache actor (spawned or the truck's wreck).
+	void RegisterCacheActor(FConvoyCargoCache& Cache, AScavengeableObject& CacheActor);
 	void OnCacheScavenged(int32 CacheId);
 	void OnCacheScavengedOrDestroyed(int32 CacheId);
 	void ResolveCache(int32 CacheId);

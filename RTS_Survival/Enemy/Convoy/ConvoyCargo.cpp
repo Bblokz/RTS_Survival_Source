@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-// Members of AConvoy that handle deaths, the cargo caches destroyed trucks leave, releasing units and the end.
+// Members of AConvoy that handle deaths, the cargo caches destroyed trucks leave (their own wrecks or a spawned cache),
+// releasing units and the end.
 
 #include "Convoy.h"
 
@@ -236,6 +237,96 @@ void AConvoy::ScheduleCargoCache(const FConvoyMember& Truck)
 
 void AConvoy::SpawnCargoCache(const int32 CacheId)
 {
+	FConvoyCargoCache* Cache = FindCache(CacheId);
+	if (not GetIsValidDefinition() or Cache == nullptr)
+	{
+		return;
+	}
+	if (not M_Definition->Cargo.bLootOnTruckWreck)
+	{
+		SpawnCacheFromClass(CacheId);
+		return;
+	}
+	if (TryAdoptTruckWreck(*Cache))
+	{
+		return;
+	}
+	const FConvoyMember* Truck = FindMember(Cache->TruckMemberId);
+	if (Truck == nullptr or Truck->bHasWreckSpawned)
+	{
+		// The wreck came and is already gone (scavenged or shot apart): the cargo lands beside the spot instead.
+		SpawnCacheFromClass(CacheId);
+		return;
+	}
+	Cache->bWaitingForWreck = true;
+	GetWorld()->GetTimerManager().SetTimer(
+		Cache->WreckWaitTimer, FTimerDelegate::CreateUObject(this, &AConvoy::OnWreckWaitTimedOut, CacheId),
+		FMath::Max(KINDA_SMALL_NUMBER, M_Definition->Cargo.WreckWaitSeconds), false);
+}
+
+void AConvoy::OnTruckWreckSpawned(const int32 MemberId, AActor* SpawnedActor)
+{
+	AScavengeableObject* Wreck = Cast<AScavengeableObject>(SpawnedActor);
+	FConvoyMember* Truck = FindMember(MemberId);
+	// Other spawned debris is no wreck to carry cargo; only the first scavengeable one counts.
+	if (Wreck == nullptr or Truck == nullptr or Truck->bHasWreckSpawned)
+	{
+		return;
+	}
+	Truck->Wreck = Wreck;
+	Truck->bHasWreckSpawned = true;
+	TArray<int32> WaitingCacheIds;
+	for (const FConvoyCargoCache& Cache : M_Caches)
+	{
+		if (Cache.TruckMemberId == MemberId and Cache.bWaitingForWreck)
+		{
+			WaitingCacheIds.Add(Cache.CacheId);
+		}
+	}
+	// Adopting broadcasts convoy events; look each cache up again instead of holding references across them.
+	for (const int32 CacheId : WaitingCacheIds)
+	{
+		if (FConvoyCargoCache* Cache = FindCache(CacheId))
+		{
+			TryAdoptTruckWreck(*Cache);
+		}
+	}
+}
+
+bool AConvoy::TryAdoptTruckWreck(FConvoyCargoCache& Cache)
+{
+	if (not GetIsValidDefinition())
+	{
+		return false;
+	}
+	const FConvoyMember* Truck = FindMember(Cache.TruckMemberId);
+	AScavengeableObject* Wreck = Truck != nullptr ? Truck->Wreck.Get() : nullptr;
+	if (not IsValid(Wreck) or Wreck->IsActorBeingDestroyed())
+	{
+		return false;
+	}
+	Cache.bWaitingForWreck = false;
+	GetWorld()->GetTimerManager().ClearTimer(Cache.WreckWaitTimer);
+	Cache.bIsTruckWreck = true;
+	Cache.Location = Wreck->GetActorLocation();
+	Wreck->SetIsScavengeEnabled(true);
+	RegisterCacheActor(Cache, *Wreck);
+	return true;
+}
+
+void AConvoy::OnWreckWaitTimedOut(const int32 CacheId)
+{
+	FConvoyCargoCache* Cache = FindCache(CacheId);
+	if (Cache == nullptr or not Cache->bWaitingForWreck)
+	{
+		return;
+	}
+	Cache->bWaitingForWreck = false;
+	SpawnCacheFromClass(CacheId);
+}
+
+void AConvoy::SpawnCacheFromClass(const int32 CacheId)
+{
 	if (not GetIsValidDefinition() or FindCache(CacheId) == nullptr)
 	{
 		return;
@@ -247,7 +338,7 @@ void AConvoy::SpawnCargoCache(const int32 CacheId)
 		AConvoy* Convoy = WeakThis.Get();
 		FConvoyCargoCache* Cache = IsValid(Convoy) ? Convoy->FindCache(CacheId) : nullptr;
 		UClass* CacheClass = Cast<UClass>(ClassPath.ResolveObject());
-		if (Cache == nullptr)
+		if (Cache == nullptr or not Convoy->GetIsValidDefinition())
 		{
 			return;
 		}
@@ -266,30 +357,37 @@ void AConvoy::SpawnCargoCache(const int32 CacheId)
 			Convoy->TryDestroySelfWhenCachesResolved();
 			return;
 		}
-		Spawned->SetFixedScavengeRewards(Cache->Value.Resources, Convoy->M_Definition->Cargo.CacheScavengeSeconds);
-		Spawned->OnScavenged.AddUObject(Convoy, &AConvoy::OnCacheScavenged, CacheId);
-		Spawned->OnScavengedOrDestroyed.AddUObject(Convoy, &AConvoy::OnCacheScavengedOrDestroyed, CacheId);
-		Cache->Cache = Spawned;
-		Cache->SpawnTime = Convoy->GetNow();
-		Convoy->GetWorld()->GetTimerManager().SetTimer(
-			Cache->ExpiryTimer, FTimerDelegate::CreateUObject(Convoy, &AConvoy::OnCacheExpired, CacheId),
-			Convoy->M_Definition->Cargo.CacheLifetimeSeconds, false);
-		if (Convoy->M_Params.bShowOnMinimap)
-		{
-			Cache->IconId = URTSBlueprintFunctionLibrary::BP_AddCustomMiniMapIconAttachedToActor(
-				Convoy, FName(*FString::Printf(TEXT("ConvoyCache_%d_%d"), Convoy->M_ConvoyId, CacheId)),
-				Convoy->M_Definition->CacheMinimapIcon, Cache->Location, Spawned, FRotator::ZeroRotator, true,
-				FMinimapIconTextPayload());
-		}
-		FString Rewards;
-		for (const TPair<ERTSResourceType, int32>& Pair : Cache->Value.Resources)
-		{
-			Rewards += FString::Printf(TEXT("%s:%d "), *Global_GetResourceTypeAsString(Pair.Key), Pair.Value);
-		}
-		Convoy->Broadcast(EConvoyEventType::CargoSpawned, nullptr,
-		                  FString::Printf(TEXT("cache=%d actor=%s %s"), CacheId, *Spawned->GetName(), *Rewards),
-		                  Cache->Location);
+		Convoy->RegisterCacheActor(*Cache, *Spawned);
 	});
+}
+
+void AConvoy::RegisterCacheActor(FConvoyCargoCache& Cache, AScavengeableObject& CacheActor)
+{
+	const int32 CacheId = Cache.CacheId;
+	CacheActor.SetFixedScavengeRewards(Cache.Value.Resources, M_Definition->Cargo.CacheScavengeSeconds);
+	CacheActor.OnScavenged.AddUObject(this, &AConvoy::OnCacheScavenged, CacheId);
+	CacheActor.OnScavengedOrDestroyed.AddUObject(this, &AConvoy::OnCacheScavengedOrDestroyed, CacheId);
+	Cache.Cache = &CacheActor;
+	Cache.SpawnTime = GetNow();
+	GetWorld()->GetTimerManager().SetTimer(
+		Cache.ExpiryTimer, FTimerDelegate::CreateUObject(this, &AConvoy::OnCacheExpired, CacheId),
+		M_Definition->Cargo.CacheLifetimeSeconds, false);
+	if (M_Params.bShowOnMinimap)
+	{
+		Cache.IconId = URTSBlueprintFunctionLibrary::BP_AddCustomMiniMapIconAttachedToActor(
+			this, FName(*FString::Printf(TEXT("ConvoyCache_%d_%d"), M_ConvoyId, CacheId)),
+			M_Definition->CacheMinimapIcon, Cache.Location, &CacheActor, FRotator::ZeroRotator, true,
+			FMinimapIconTextPayload());
+	}
+	FString Rewards;
+	for (const TPair<ERTSResourceType, int32>& Pair : Cache.Value.Resources)
+	{
+		Rewards += FString::Printf(TEXT("%s:%d "), *Global_GetResourceTypeAsString(Pair.Key), Pair.Value);
+	}
+	const FVector CacheLocation = Cache.Location;
+	Broadcast(EConvoyEventType::CargoSpawned, nullptr,
+	          FString::Printf(TEXT("cache=%d actor=%s truck_wreck=%d %s"), CacheId, *CacheActor.GetName(),
+	                          Cache.bIsTruckWreck ? 1 : 0, *Rewards), CacheLocation);
 }
 
 void AConvoy::OnCacheScavenged(const int32 CacheId)
@@ -320,6 +418,11 @@ void AConvoy::ResolveCache(const int32 CacheId)
 	{
 		return;
 	}
+	if (Cache->bIsTruckWreck and not Cache->bScavengeCompleted)
+	{
+		ReplaceDestroyedTruckWreckCache(*Cache);
+		return;
+	}
 	Cache->bScavenged = true;
 	GetWorld()->GetTimerManager().ClearTimer(Cache->ExpiryTimer);
 	if (Cache->IconId != NAME_None)
@@ -333,6 +436,23 @@ void AConvoy::ResolveCache(const int32 CacheId)
 	                          Cache->bScavengeCompleted ? Cache->Value.GetTotal() : 0,
 	                          Cache->bScavengeCompleted ? 1 : 0), Cache->Location);
 	TryDestroySelfWhenCachesResolved();
+}
+
+void AConvoy::ReplaceDestroyedTruckWreckCache(FConvoyCargoCache& Cache)
+{
+	// The wreck was shot apart in the fight it died in; the cargo it held lands beside the spot instead of vanishing.
+	GetWorld()->GetTimerManager().ClearTimer(Cache.ExpiryTimer);
+	if (Cache.IconId != NAME_None)
+	{
+		URTSBlueprintFunctionLibrary::BP_RemoveCustomMiniMapIcon(this, Cache.IconId);
+		Cache.IconId = NAME_None;
+	}
+	Cache.bIsTruckWreck = false;
+	Cache.Cache.Reset();
+	Broadcast(EConvoyEventType::CargoSpawned, nullptr,
+	          FString::Printf(TEXT("cache=%d truck wreck destroyed, cache class replaces it"), Cache.CacheId),
+	          Cache.Location);
+	SpawnCacheFromClass(Cache.CacheId);
 }
 
 void AConvoy::OnCacheExpired(const int32 CacheId)
@@ -352,7 +472,15 @@ void AConvoy::OnCacheExpired(const int32 CacheId)
 	{
 		Cache->Cache->OnScavengedOrDestroyed.RemoveAll(this);
 		Cache->Cache->OnScavenged.RemoveAll(this);
-		Cache->Cache->Destroy();
+		if (Cache->bIsTruckWreck)
+		{
+			// The wreck stays where it burns; only its cargo is gone.
+			Cache->Cache->SetIsScavengeEnabled(false);
+		}
+		else
+		{
+			Cache->Cache->Destroy();
+		}
 	}
 	Broadcast(EConvoyEventType::CargoExpired, nullptr, FString::Printf(TEXT("cache=%d"), CacheId), Cache->Location);
 	TryDestroySelfWhenCachesResolved();

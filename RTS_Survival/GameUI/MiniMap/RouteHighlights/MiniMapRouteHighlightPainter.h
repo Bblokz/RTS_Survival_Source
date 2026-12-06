@@ -12,7 +12,8 @@ struct FRTSMiniMapRouteHighlight;
 
 /**
  * @brief Paints the route highlights of URTSMiniMapRouteHighlightSubsystem for UW_MiniMap (minimap and tactical
- * map): each line grows from its start to its end, holds and fades, clipped to the map image.
+ * map): each line grows from its start to its end, holds with light pulses running towards the end, then is wiped
+ * away from its start to its end, clipped to the map image. The first paint starts a highlight's clock.
  */
 class FMiniMapRouteHighlightPainter
 {
@@ -37,9 +38,10 @@ public:
 
 private:
 	/**
-	 * @brief Draws one highlight at its current age: glow and line up to the drawn length, a bright head while growing.
+	 * @brief Draws one highlight at its current age: glow and line over the lit part of the route, a bright head on
+	 * the moving end while it grows or is wiped, and pulses running towards the end while it is held.
 	 * @param Highlight The route and its look.
-	 * @param AgeSeconds Real seconds since the highlight was added; within its lifetime.
+	 * @param AgeSeconds Real seconds since the highlight started; within its lifetime.
 	 * @param MapOrigin World XY of the minimap's centre.
 	 * @param MapSize World width of the minimap square.
 	 * @param ThicknessScale Multiplies the highlight's thickness (tactical map).
@@ -53,14 +55,30 @@ private:
 	                           const FGeometry& MiniMapGeometry, const FGeometry& AllottedGeometry,
 	                           FSlateWindowElementList& OutDrawElements, const int32 LayerId);
 
-	/** @return World XY points of the route from its start up to DrawnLength, the last one interpolated. */
-	static TArray<FVector2D> GetDrawnWorldPoints(const FRTSMiniMapRouteHighlight& Highlight, const double DrawnLength);
+	/** @return World XY points of the route between two distances along it, both ends interpolated. */
+	static TArray<FVector2D> GetLitWorldPoints(const FRTSMiniMapRouteHighlight& Highlight, const double StartLength,
+	                                           const double EndLength);
+
+	/** @return The world XY point at a distance along the route (clamped to the route). */
+	static FVector2D GetWorldPointAtDistance(const FRTSMiniMapRouteHighlight& Highlight, const double Distance);
 
 	/** @return 0..1 share of the route drawn at this age (eased, so the line settles onto its end). */
 	static float GetDrawnFraction(const FRTSMiniMapRouteHighlight& Highlight, const float AgeSeconds);
 
-	/** @return 0..1 opacity of the whole highlight: it fades out over the FadeOutSeconds after the hold. */
+	/** @return 0..1 share of the route wiped away from its start at this age (0 until the hold ends). */
+	static float GetErasedFraction(const FRTSMiniMapRouteHighlight& Highlight, const float AgeSeconds);
+
+	/** @return 0..1 opacity of the whole highlight: full until late in the wipe, then down to zero at its end. */
 	static float GetOpacity(const FRTSMiniMapRouteHighlight& Highlight, const float AgeSeconds);
+
+	/**
+	 * @brief The pulse running along the held line.
+	 * @param OutFraction 0..1 position of the pulse along the route.
+	 * @param OutOpacity 0..1 brightness: it swells in after the start and dies out before the end.
+	 * @return False outside the hold.
+	 */
+	static bool GetPulse(const FRTSMiniMapRouteHighlight& Highlight, const float AgeSeconds, float& OutFraction,
+	                     float& OutOpacity);
 
 	static void PaintHead(const FVector2f& HeadInWidget, const float Diameter, const FLinearColor& Color,
 	                      const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,

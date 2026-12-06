@@ -33,6 +33,8 @@ namespace ConvoyColumnConstants
 	constexpr float RegroupEndFraction = 0.5f;
 	constexpr float MinWantedSpeedToCheckStuck = 80.f;
 	constexpr int32 MaxStuckNudges = 4;
+	// Seconds between attempts to add the minimap icon after a failed add (each failure is reported).
+	constexpr double IconRetrySeconds = 3.0;
 }
 
 void AConvoy::TickConvoy()
@@ -513,22 +515,32 @@ void AConvoy::UpdateMinimapIcon()
 			Front = Member.Actor.Get();
 		}
 	}
-	if (Front == nullptr or Front == M_IconActor.Get())
+	if (Front == nullptr or (Front == M_IconActor.Get() and M_ConvoyIconId != NAME_None))
+	{
+		return;
+	}
+	const double Now = GetNow();
+	if (Now < M_NextIconAttemptTime)
 	{
 		return;
 	}
 	if (M_ConvoyIconId != NAME_None)
 	{
 		URTSBlueprintFunctionLibrary::BP_RemoveCustomMiniMapIcon(this, M_ConvoyIconId);
+		M_ConvoyIconId = NAME_None;
 	}
+	// No name label: the minimap writes it centred on the icon, where it hides the truck roundel.
 	FMinimapIconTextPayload Text;
-	// The minimap rejects an icon whose text is empty, so a definition without a display name gets the bare mark.
-	Text.bAlsoWriteText = not M_Definition->DisplayName.IsEmpty();
-	Text.Text = M_Definition->DisplayName;
+	Text.bAlsoWriteText = false;
 	M_ConvoyIconId = URTSBlueprintFunctionLibrary::BP_AddCustomMiniMapIconAttachedToActor(
 		this, FName(*FString::Printf(TEXT("Convoy_%d"), M_ConvoyId)), M_Definition->MinimapIcon,
 		Front->GetActorLocation(), Front, FRotator::ZeroRotator, false, Text);
 	M_IconActor = Front;
+	if (M_ConvoyIconId == NAME_None)
+	{
+		// Only latch on success: a failed add (no FOW manager yet, icon type without a texture) is retried.
+		M_NextIconAttemptTime = Now + ConvoyColumnConstants::IconRetrySeconds;
+	}
 }
 
 void AConvoy::CheckForExit()

@@ -25,6 +25,15 @@ namespace MiniMapRouteHighlightConstants
 	constexpr float HeadWhiteBlend = 0.6f;
 
 	constexpr float DrawEaseExponent = 2.f;
+	constexpr float EraseEaseExponent = 2.f;
+
+	// The last share of the wipe in which the whole highlight fades to nothing.
+	constexpr float EraseFadeShare = 0.35f;
+
+	// While held, a light pulse runs from the start to the end of the route this often (real seconds per run).
+	constexpr float PulseRunSeconds = 1.8f;
+	constexpr float PulseDiameterScale = 2.6f;
+	constexpr float PulseWhiteBlend = 0.75f;
 }
 
 namespace MiniMapRouteHighlightPrivate
@@ -73,7 +82,12 @@ int32 FMiniMapRouteHighlightPainter::Paint(const UWorld* World, const AFowManage
 	OutDrawElements.PushClip(FSlateClippingZone(MiniMapGeometry));
 	for (const FRTSMiniMapRouteHighlight& Highlight : Subsystem->GetHighlights())
 	{
-		const float AgeSeconds = static_cast<float>(NowSeconds - Highlight.M_SpawnRealTimeSeconds);
+		if (not Highlight.GetHasStarted())
+		{
+			// First paint of any map since it was added: its animation starts now, not behind a hidden HUD.
+			Highlight.M_StartRealTimeSeconds = NowSeconds;
+		}
+		const float AgeSeconds = static_cast<float>(NowSeconds - Highlight.M_StartRealTimeSeconds);
 		if (AgeSeconds < 0.f || AgeSeconds > Highlight.GetLifetimeSeconds())
 		{
 			continue;
@@ -94,18 +108,23 @@ void FMiniMapRouteHighlightPainter::PaintHighlight(const FRTSMiniMapRouteHighlig
 	using namespace MiniMapRouteHighlightConstants;
 	const float Opacity = GetOpacity(Highlight, AgeSeconds);
 	const float DrawnFraction = GetDrawnFraction(Highlight, AgeSeconds);
-	if (Opacity <= 0.f || DrawnFraction <= 0.f)
+	const float ErasedFraction = GetErasedFraction(Highlight, AgeSeconds);
+	if (Opacity <= 0.f || DrawnFraction <= ErasedFraction)
 	{
 		return;
 	}
-	const TArray<FVector2D> DrawnWorldPoints = GetDrawnWorldPoints(Highlight,
-	                                                               Highlight.GetTotalLength() * DrawnFraction);
-	if (DrawnWorldPoints.Num() < 2)
+	const double TotalLength = Highlight.GetTotalLength();
+	const TArray<FVector2D> LitWorldPoints = GetLitWorldPoints(Highlight, TotalLength * ErasedFraction,
+	                                                           TotalLength * DrawnFraction);
+	if (LitWorldPoints.Num() < 2)
 	{
 		return;
 	}
-	TArray<FVector2f> LocalPoints = ToLocal(DrawnWorldPoints, MapOrigin, MapSize, MiniMapGeometry, AllottedGeometry);
-	const FVector2f HeadInWidget = LocalPoints.Last();
+	TArray<FVector2f> LocalPoints = ToLocal(LitWorldPoints, MapOrigin, MapSize, MiniMapGeometry, AllottedGeometry);
+	// The moving end: the tip while the line grows, the tail while it is wiped towards the exit.
+	const bool bIsGrowing = DrawnFraction < 1.f;
+	const bool bIsErasing = ErasedFraction > 0.f;
+	const FVector2f MovingEndInWidget = bIsGrowing ? LocalPoints.Last() : LocalPoints[0];
 	const float Thickness = Highlight.M_Thickness * ThicknessScale;
 	const FPaintGeometry PaintGeometry = AllottedGeometry.ToPaintGeometry();
 	FSlateDrawElement::MakeLines(OutDrawElements, LayerId, PaintGeometry, LocalPoints, ESlateDrawEffect::None,
@@ -115,43 +134,83 @@ void FMiniMapRouteHighlightPainter::PaintHighlight(const FRTSMiniMapRouteHighlig
 	                             ESlateDrawEffect::None,
 	                             MiniMapRouteHighlightPrivate::WithOpacity(Highlight.M_Color, Opacity), true,
 	                             Thickness);
-	if (DrawnFraction >= 1.f)
+	if (bIsGrowing || bIsErasing)
+	{
+		FLinearColor HeadColor = FMath::Lerp(Highlight.M_Color, FLinearColor::White, HeadWhiteBlend);
+		HeadColor.A = Highlight.M_Color.A * Opacity;
+		PaintHead(MovingEndInWidget, Thickness * HeadDiameterScale, HeadColor, AllottedGeometry, OutDrawElements,
+		          LayerId + 2);
+		return;
+	}
+	float PulseFraction = 0.f;
+	float PulseOpacity = 0.f;
+	if (not GetPulse(Highlight, AgeSeconds, PulseFraction, PulseOpacity) || PulseOpacity <= 0.f)
 	{
 		return;
 	}
-	FLinearColor HeadColor = FMath::Lerp(Highlight.M_Color, FLinearColor::White, HeadWhiteBlend);
-	HeadColor.A = Highlight.M_Color.A * Opacity;
-	PaintHead(HeadInWidget, Thickness * HeadDiameterScale, HeadColor, AllottedGeometry, OutDrawElements, LayerId + 2);
+	const TArray<FVector2D> PulseWorldPoint = {GetWorldPointAtDistance(Highlight, TotalLength * PulseFraction)};
+	const TArray<FVector2f> PulseInWidget = ToLocal(PulseWorldPoint, MapOrigin, MapSize, MiniMapGeometry,
+	                                                AllottedGeometry);
+	FLinearColor PulseColor = FMath::Lerp(Highlight.M_Color, FLinearColor::White, PulseWhiteBlend);
+	PulseColor.A = Highlight.M_Color.A * Opacity * PulseOpacity;
+	PaintHead(PulseInWidget[0], Thickness * PulseDiameterScale, PulseColor, AllottedGeometry, OutDrawElements,
+	          LayerId + 2);
 }
 
-TArray<FVector2D> FMiniMapRouteHighlightPainter::GetDrawnWorldPoints(const FRTSMiniMapRouteHighlight& Highlight,
-                                                                     const double DrawnLength)
+TArray<FVector2D> FMiniMapRouteHighlightPainter::GetLitWorldPoints(const FRTSMiniMapRouteHighlight& Highlight,
+                                                                   const double StartLength, const double EndLength)
 {
 	const TArray<FVector2D>& Points = Highlight.M_WorldPoints;
 	const TArray<double>& DistancesAlong = Highlight.M_DistancesAlong;
-	TArray<FVector2D> DrawnPoints;
-	if (Points.Num() < 2 || DistancesAlong.Num() != Points.Num())
+	TArray<FVector2D> LitPoints;
+	if (Points.Num() < 2 || DistancesAlong.Num() != Points.Num() || EndLength <= StartLength)
 	{
-		return DrawnPoints;
+		return LitPoints;
 	}
-	DrawnPoints.Reserve(Points.Num());
-	DrawnPoints.Add(Points[0]);
-	for (int32 PointIndex = 1; PointIndex < Points.Num(); ++PointIndex)
+	LitPoints.Reserve(Points.Num() + 1);
+	LitPoints.Add(GetWorldPointAtDistance(Highlight, StartLength));
+	for (int32 PointIndex = 1; PointIndex < Points.Num() - 1; ++PointIndex)
 	{
-		if (DistancesAlong[PointIndex] < DrawnLength)
+		if (DistancesAlong[PointIndex] <= StartLength)
 		{
-			DrawnPoints.Add(Points[PointIndex]);
 			continue;
 		}
-		// The tip lies on this segment.
+		if (DistancesAlong[PointIndex] >= EndLength)
+		{
+			break;
+		}
+		LitPoints.Add(Points[PointIndex]);
+	}
+	LitPoints.Add(GetWorldPointAtDistance(Highlight, EndLength));
+	return LitPoints;
+}
+
+FVector2D FMiniMapRouteHighlightPainter::GetWorldPointAtDistance(const FRTSMiniMapRouteHighlight& Highlight,
+                                                                 const double Distance)
+{
+	const TArray<FVector2D>& Points = Highlight.M_WorldPoints;
+	const TArray<double>& DistancesAlong = Highlight.M_DistancesAlong;
+	if (Points.IsEmpty() || DistancesAlong.Num() != Points.Num())
+	{
+		return FVector2D::ZeroVector;
+	}
+	if (Distance <= 0.0)
+	{
+		return Points[0];
+	}
+	for (int32 PointIndex = 1; PointIndex < Points.Num(); ++PointIndex)
+	{
+		if (DistancesAlong[PointIndex] < Distance)
+		{
+			continue;
+		}
 		const double SegmentLength = DistancesAlong[PointIndex] - DistancesAlong[PointIndex - 1];
 		const double SegmentAlpha = SegmentLength > 0.0
-			                            ? (DrawnLength - DistancesAlong[PointIndex - 1]) / SegmentLength
+			                            ? (Distance - DistancesAlong[PointIndex - 1]) / SegmentLength
 			                            : 1.0;
-		DrawnPoints.Add(FMath::Lerp(Points[PointIndex - 1], Points[PointIndex], FMath::Clamp(SegmentAlpha, 0.0, 1.0)));
-		break;
+		return FMath::Lerp(Points[PointIndex - 1], Points[PointIndex], FMath::Clamp(SegmentAlpha, 0.0, 1.0));
 	}
-	return DrawnPoints;
+	return Points.Last();
 }
 
 float FMiniMapRouteHighlightPainter::GetDrawnFraction(const FRTSMiniMapRouteHighlight& Highlight,
@@ -165,10 +224,45 @@ float FMiniMapRouteHighlightPainter::GetDrawnFraction(const FRTSMiniMapRouteHigh
 	return FMath::InterpEaseOut(0.f, 1.f, LinearFraction, MiniMapRouteHighlightConstants::DrawEaseExponent);
 }
 
+float FMiniMapRouteHighlightPainter::GetErasedFraction(const FRTSMiniMapRouteHighlight& Highlight,
+                                                       const float AgeSeconds)
+{
+	const float SecondsIntoErase = AgeSeconds - Highlight.M_DrawSeconds - Highlight.M_HoldSeconds;
+	if (SecondsIntoErase <= 0.f)
+	{
+		return 0.f;
+	}
+	if (Highlight.M_EraseSeconds <= 0.f)
+	{
+		return 1.f;
+	}
+	const float LinearFraction = FMath::Clamp(SecondsIntoErase / Highlight.M_EraseSeconds, 0.f, 1.f);
+	// Starts slowly and speeds up towards the exit, as if the line is pulled along the road.
+	return FMath::InterpEaseIn(0.f, 1.f, LinearFraction, MiniMapRouteHighlightConstants::EraseEaseExponent);
+}
+
 float FMiniMapRouteHighlightPainter::GetOpacity(const FRTSMiniMapRouteHighlight& Highlight, const float AgeSeconds)
 {
 	const float SecondsLeft = Highlight.GetLifetimeSeconds() - AgeSeconds;
-	return FMath::Clamp(SecondsLeft / RTSMiniMapRouteHighlightConstants::FadeOutSeconds, 0.f, 1.f);
+	const float FadeSeconds = Highlight.M_EraseSeconds * MiniMapRouteHighlightConstants::EraseFadeShare;
+	if (FadeSeconds <= 0.f)
+	{
+		return SecondsLeft >= 0.f ? 1.f : 0.f;
+	}
+	return FMath::Clamp(SecondsLeft / FadeSeconds, 0.f, 1.f);
+}
+
+bool FMiniMapRouteHighlightPainter::GetPulse(const FRTSMiniMapRouteHighlight& Highlight, const float AgeSeconds,
+                                             float& OutFraction, float& OutOpacity)
+{
+	const float SecondsIntoHold = AgeSeconds - Highlight.M_DrawSeconds;
+	if (SecondsIntoHold < 0.f || SecondsIntoHold > Highlight.M_HoldSeconds)
+	{
+		return false;
+	}
+	OutFraction = FMath::Fractional(SecondsIntoHold / MiniMapRouteHighlightConstants::PulseRunSeconds);
+	OutOpacity = FMath::Sin(OutFraction * UE_PI);
+	return true;
 }
 
 void FMiniMapRouteHighlightPainter::PaintHead(const FVector2f& HeadInWidget, const float Diameter,

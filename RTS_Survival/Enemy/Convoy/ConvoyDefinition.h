@@ -47,9 +47,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
 	FConvoyRobustnessSettings Robustness;
 
-	// Minimap mark that follows the lead truck while the convoy drives.
+	// Minimap mark that follows the lead truck while the convoy drives (needs a texture in DA_MinimapIcon).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
-	EMinimapIconType MinimapIcon = EMinimapIconType::Warning;
+	EMinimapIconType MinimapIcon = EMinimapIconType::Convoy;
 
 	// Minimap mark of a cargo cache.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")

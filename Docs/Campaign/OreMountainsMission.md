@@ -1048,13 +1048,29 @@ Owner's list for this round, built from our own editor (the owner's editor had B
   - Convoys 4 and 6 still drive loop B.
 - **Route highlight on the minimap (C++).** `URTSMiniMapRouteHighlightSubsystem` (GameUI/MiniMap/RouteHighlights)
   holds lit routes that `UW_MiniMap` paints under the icons (the full map view too, 1.6x thicker). At each launch
-  `AEnemyConvoyRoute` sends its built drive path (the fallback path when the main one is closed): drawn over
-  `RouteHighlightDrawSeconds` 3, fully lit for `RouteHighlightHoldSeconds` 2, then a 0.5 s fade. Orange by default;
+  `AEnemyConvoyRoute` sends its built drive path (the fallback path when the main one is closed). Orange by default;
   `bHighlightRouteOnMinimapAtLaunch` (default on, needs `bShowOnMinimap`). Real time, so it also runs while paused.
   Blueprints can call `UMissionBase::ShowRouteOnMiniMap`. `AEnemyConvoyRoute::GetSecondsUntilNextConvoy` is a pure
   getter for the countdown (-1 when nothing is pending).
-- **Convoy marker.** The Warning icon rides the front living truck and is not gated by fog or the minimap filters.
+  - **2026-12-06, about 10 s:** drawn start to exit over `RouteHighlightDrawSeconds` 3, held `RouteHighlightHoldSeconds`
+    5.5 with a light pulse running towards the exit every 1.8 s, then wiped away from the start towards the exit over
+    `RouteHighlightEraseSeconds` 1.5 (a bright tail leads the wipe; the line fades in the last third). Was 3 + 2 + a
+    0.5 s fade. The Ore routes keep the C++ defaults, so no map save was needed.
+  - **The clock starts on the first paint of a map** (minimap or tactical map), not at the launch. A convoy launched
+    during a camera tour or cinematic (HUD hidden) still shows its route once the HUD is back. A highlight no map paints
+    within 60 s is dropped.
+- **Convoy marker.** The icon rides the front living truck and is not gated by fog or the minimap filters.
   It now leaves a destroyed lead truck at once, and a convoy with an empty `DisplayName` no longer loses its icon.
+  - **2026-12-06 fix: the icon never showed.** `UConvoyDefinition::MinimapIcon` defaulted to `Warning`, and the
+    `Warning` row of `DA_MinimapIcon` has no texture (size 0), so every add failed; `AConvoy` also latched the failed
+    truck and never tried again. Now: new `EMinimapIconType::Convoy` (upright red roundel with a cream cargo truck,
+    same look as the Train marker, 30 px; `T_MinimapIcon_Convoy`, made by `Source/Tools/ConvoyMiniMap/`), the default
+    of every convoy definition (none of the Ore assets override it), and a failed add is retried every 3 s. The
+    `DisplayName` label is no longer written with it: the minimap centres the text on the icon and it hid the truck.
+  - Not covered: a convoy outside the zoomed-in minimap view shows no icon (overlays are clipped to the circle), and
+    trucks that leave the column (convoy 3's ammo branch) carry no mark.
+  - Checked by `-EnemyPlacementValidate` (`convoy_minimap_icon_on_lead_truck`, `convoy_icon_moves_to_next_truck`,
+    `convoy_route_highlight_10s_started_on_paint`).
 - **Advisor lines retaken at ~25 % z** (33 lines + the new `OreMountains_ConvoyTimer`, 7.5 s): audition page
   `VoiceLines/OreMissionLines/OreMissionLines_ZQuarter_Takes.html`, picks in `VoiceLines/OreMissionLines/ZQuarter/picks.json`,
   old SoundWaves in `Saved/OreZQuarterRetake/backup_2026-12-02`. Briefing waits follow the new lengths:

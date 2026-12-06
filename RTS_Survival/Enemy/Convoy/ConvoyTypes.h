@@ -370,9 +370,18 @@ struct FConvoyCargoSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
 	EConvoyCargoType CargoType = EConvoyCargoType::Fuel;
 
-	// The scavengeable cache spawned next to each destroyed truck.
+	// The scavengeable cache spawned next to a destroyed truck whose own wreck does not carry the cargo.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
 	TSoftClassPtr<AScavengeableObject> CacheClass;
+
+	// The destroyed truck's own wreck carries its cargo and is scavenged where it burns (its rack is the loot).
+	// CacheClass then only spawns for a truck that leaves no scavengeable wreck within WreckWaitSeconds.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
+	bool bLootOnTruckWreck = true;
+
+	// Seconds after CacheSpawnDelaySeconds to wait for the truck's wreck before CacheClass spawns instead.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "0", EditCondition = "bLootOnTruckWreck"))
+	float WreckWaitSeconds = 6.f;
 
 	// Cargo of the whole convoy per training point of its escort (summed and split over the trucks).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
@@ -386,7 +395,7 @@ struct FConvoyCargoSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "1"))
 	float CacheScavengeSeconds = 12.f;
 
-	// Delay after the truck dies so its own wreck spawns first; the cache lands beside it.
+	// Delay after the truck dies so its own wreck spawns first; the wreck takes the cargo or the cache lands beside it.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "0"))
 	float CacheSpawnDelaySeconds = 1.5f;
 

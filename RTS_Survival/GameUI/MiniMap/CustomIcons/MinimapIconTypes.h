@@ -36,6 +36,8 @@ enum class EMinimapIconType : uint8
 	DFStation_DirectorOfForge UMETA(DisplayName = "DF Station Director of Forge"),
 	DFStation_GerBreakthrough UMETA(DisplayName = "DF Station Ger Breakthrough"),
 	DFStation_GerStrikeDivision UMETA(DisplayName = "DF Station Ger Strike Division"),
+	// Enemy convoys (AConvoy): upright red roundel with a cream cargo truck (side view) on the lead truck.
+	Convoy UMETA(DisplayName = "Convoy"),
 };
 
 /** @return True for icons drawn as upright pictures (side views, flags): they must not turn with the minimap. */
@@ -44,6 +46,7 @@ inline bool Global_GetIsUprightMinimapIcon(const EMinimapIconType IconType)
 	switch (IconType)
 	{
 	case EMinimapIconType::Train:
+	case EMinimapIconType::Convoy:
 	case EMinimapIconType::SupplyTruck:
 	case EMinimapIconType::SupplyFlag_DirectorOfShield:
 	case EMinimapIconType::SupplyFlag_DirectorOfForge:

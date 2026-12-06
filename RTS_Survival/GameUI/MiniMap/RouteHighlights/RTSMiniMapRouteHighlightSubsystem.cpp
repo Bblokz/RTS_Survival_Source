@@ -19,13 +19,15 @@ bool URTSMiniMapRouteHighlightSubsystem::DoesSupportWorldType(const EWorldType::
 
 bool URTSMiniMapRouteHighlightSubsystem::AddRouteHighlight(const TArray<FVector>& WorldPoints,
                                                            const float DrawSeconds, const float HoldSeconds,
-                                                           const FLinearColor& Color, const float Thickness)
+                                                           const FLinearColor& Color, const float Thickness,
+                                                           const float EraseSeconds)
 {
 	const float ClampedDrawSeconds = FMath::Max(DrawSeconds, 0.f);
 	const float ClampedHoldSeconds = FMath::Max(HoldSeconds, 0.f);
-	if (ClampedDrawSeconds + ClampedHoldSeconds <= 0.f)
+	const float ClampedEraseSeconds = FMath::Max(EraseSeconds, 0.f);
+	if (ClampedDrawSeconds + ClampedHoldSeconds + ClampedEraseSeconds <= 0.f)
 	{
-		RTSFunctionLibrary::ReportError("AddRouteHighlight needs a draw or hold duration above zero.");
+		RTSFunctionLibrary::ReportError("AddRouteHighlight needs a draw, hold or erase duration above zero.");
 		return false;
 	}
 	FRTSMiniMapRouteHighlight NewHighlight;
@@ -41,6 +43,7 @@ bool URTSMiniMapRouteHighlightSubsystem::AddRouteHighlight(const TArray<FVector>
 	NewHighlight.M_SpawnRealTimeSeconds = NowSeconds;
 	NewHighlight.M_DrawSeconds = ClampedDrawSeconds;
 	NewHighlight.M_HoldSeconds = ClampedHoldSeconds;
+	NewHighlight.M_EraseSeconds = ClampedEraseSeconds;
 	NewHighlight.M_Color = Color;
 	NewHighlight.M_Thickness = FMath::Max(Thickness, RTSMiniMapRouteHighlightPrivate::MinThickness);
 	M_Highlights.Add(MoveTemp(NewHighlight));
@@ -57,7 +60,12 @@ void URTSMiniMapRouteHighlightSubsystem::RemoveExpiredHighlights(const double No
 {
 	M_Highlights.RemoveAll([NowSeconds](const FRTSMiniMapRouteHighlight& Highlight)
 	{
-		return NowSeconds - Highlight.M_SpawnRealTimeSeconds > Highlight.GetLifetimeSeconds();
+		if (not Highlight.GetHasStarted())
+		{
+			return NowSeconds - Highlight.M_SpawnRealTimeSeconds >
+				RTSMiniMapRouteHighlightConstants::MaxSecondsWaitingForFirstPaint;
+		}
+		return NowSeconds - Highlight.M_StartRealTimeSeconds > Highlight.GetLifetimeSeconds();
 	});
 }
 
