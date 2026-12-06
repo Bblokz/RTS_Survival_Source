@@ -22,7 +22,10 @@ enum EHarvesterAIAction : uint8
 	// Crane unload at a drop-off with an unload station: line up ahead of the reserved bay, reverse in, wait.
 	MoveToUnloadBayApproach,
 	ReverseIntoUnloadBay,
-	CraneUnloading
+	CraneUnloading,
+	// Every bay of the drop-off's crane is taken: wait in the station's queue near the bays until one frees up. A crane
+	// drop-off never takes cargo the instant way.
+	WaitForUnloadBay
 };
 
 static FString GetStringHarvesterAIStatus(EHarvesterAIAction Status)
@@ -53,6 +56,8 @@ static FString GetStringHarvesterAIStatus(EHarvesterAIAction Status)
 		return "ReverseIntoUnloadBay";
 	case EHarvesterAIAction::CraneUnloading:
 		return "CraneUnloading";
+	case EHarvesterAIAction::WaitForUnloadBay:
+		return "WaitForUnloadBay";
 	case EHarvesterAIAction::UnstuckTowardsResource:
 		return "UnstuckTowardsResource";
 	case EHarvesterAIAction::UnstuckTowardsDropOff:

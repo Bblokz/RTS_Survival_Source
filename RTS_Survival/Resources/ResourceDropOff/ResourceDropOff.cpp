@@ -82,6 +82,28 @@ AResourceUnloadStation* UResourceDropOff::GetUnloadStation() const
 	return M_UnloadStation.Get();
 }
 
+bool UResourceDropOff::GetAcceptsHarvesterCargo(const ERTSResourceType Resource) const
+{
+	if (not M_UnloadStation.IsValid())
+	{
+		return true;
+	}
+	return not M_UnloadStation->GetRefusesHarvesterCargo(Resource);
+}
+
+TMap<ERTSResourceType, FHarvesterCargoSlot> UResourceDropOff::GetHarvesterCargoCapacity() const
+{
+	TMap<ERTSResourceType, FHarvesterCargoSlot> Capacity = M_ResourceDropOffCapacity;
+	for (auto It = Capacity.CreateIterator(); It; ++It)
+	{
+		if (not GetAcceptsHarvesterCargo(It.Key()))
+		{
+			It.RemoveCurrent();
+		}
+	}
+	return Capacity;
+}
+
 void UResourceDropOff::SetUnloadSpeedMultiplier(const float NewMultiplier)
 {
 	constexpr float MinUnloadSpeedMultiplier = 0.1f;
@@ -198,7 +220,8 @@ FVector UResourceDropOff::GetDropOffLocationNotThreadSafe() const
 		return FVector::ZeroVector;
 	}
 
-	// A crane whose bay covers the old drop-off point sends bay-less harvesters to its overflow point instead.
+	// A crane whose bay covers the old drop-off point uses its overflow point instead (cargo it has no bin for; cargo it
+	// does unload never arrives here: those harvesters wait for a bay).
 	FVector OverflowLocation;
 	if (M_UnloadStation.IsValid() && M_UnloadStation->GetOverflowDropOffLocation(OverflowLocation))
 	{

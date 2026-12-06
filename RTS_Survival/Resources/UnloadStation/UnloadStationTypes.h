@@ -35,6 +35,24 @@ enum class EUnloadChunkResult : uint8
 	Stopped
 };
 
+/** What a harvester's request for a bay got. */
+enum class EUnloadBayReservation : uint8
+{
+	// The harvester holds a bay now (or already did).
+	Reserved,
+	// Every bay is taken, or harvesters that queued earlier get the free ones first: wait in the queue.
+	AllBaysTaken,
+	// The station takes no harvesters (it has no bays): the drop-off is used the old way.
+	Unavailable
+};
+
+/** A harvester waiting for a bay, in queue order; the slot is its waiting spot (0 nearest the bays). */
+struct FUnloadStationWaiter
+{
+	TWeakObjectPtr<UHarvester> Harvester;
+	int32 Slot = INDEX_NONE;
+};
+
 /** Which way along the rail a bay's trolley runs from the bay to the bins. */
 UENUM()
 enum class EUnloadTrolleyRunDirection : uint8

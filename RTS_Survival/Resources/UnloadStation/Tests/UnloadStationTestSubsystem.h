@@ -67,17 +67,29 @@ struct FUnloadTestHarvester
 	bool bSawHealthBarHiddenWhileUnloading = false;
 	// Last harvester AI status written to the log (EHarvesterAIAction as uint8).
 	uint8 LastLoggedStatus = MAX_uint8;
+	// Waiting for a bay (WaitForUnloadBay): where it stood, whether its cargo stayed on board the whole time, and the
+	// test seconds when the wait ended (its dock time counts from there).
+	bool bSawWaitingForBay = false;
+	bool bCargoKeptWhileWaiting = true;
+	FVector WaitLocation = FVector::ZeroVector;
+	float WaitEndedPhaseSeconds = 0.f;
+	// The HQ's third harvester is ordered home only once both bays are taken.
+	bool bReturnOrdered = false;
 };
 
 /**
  * @brief Map test of the HQ's loop crane (AResourceUnloadStation), started with -UnloadStationValidate on a unit-test
  * map (default RTS_ToCopySmall, HQ at -UnloadStationAt=X,Y). Spawns an unpacked Ger_HQ_Truck and two Pz IV harvesters
  * with full cargo; both reverse into their bays at once and are unloaded chunk by chunk; checks docking accuracy,
- * that both trolleys work at the same time, and that exactly the cargo arrived. Then packs the HQ up while a load is
- * in the air and checks that cargo on board + credited stays the same. -UnloadStationCapture=<folder> saves pictures.
+ * that both trolleys work at the same time, and that exactly the cargo arrived. A third harvester is sent home once
+ * both bays are taken: it must wait at the station's waiting spot with its cargo on board, then dock in the first bay
+ * that frees up. Then packs the HQ up while a load is in the air and checks that cargo on board + credited stays the
+ * same. -UnloadStationCapture=<folder> saves pictures.
  * -UnloadStationTruck=Refinery runs the same on Ger_Refinery_Truck (AKnuckleCraneUnloadStation, one bay): two radixite
- * harvesters, one docks and is unloaded by the knuckle boom, the other unloads the old way at the overflow point
- * without driving into the docked one.
+ * harvesters, one docks and is unloaded by the knuckle boom, the other waits at the overflow point (clear of the
+ * docked one) and docks after it. No harvester may ever unload the instant way. A third harvester carries the cargo the
+ * station has no bin for (metal; radixite on the depot): the drop-off refuses it, so it skips the near station and
+ * unloads at a second HQ further away.
  * -UnloadStationFastUnloadKit researches the Fast Unload field kit before the truck spawns and checks every docked
  * unload ran at the kit's speed and the progress bar's estimate followed.
  * Logs RTS_UNLOAD_TEST; not in shipping.
@@ -112,7 +124,10 @@ private:
 	void TickExitPending();
 
 	void SpawnHQ();
-	AResourceUnloadStation* FindStation() const;
+	/** @brief Spawns a truck already unpacked (converted to a building) on the ground at the location. */
+	ANomadicVehicle* SpawnUnpackedTruck(const TCHAR* TruckPath, const FVector& Location) const;
+	/** @return The unload station attached to the truck (nullptr until it is spawned). */
+	AResourceUnloadStation* FindStation(const ANomadicVehicle* Truck) const;
 	AActor* SpawnHarvester(const FVector& Location) const;
 	void OrderReturnCargo(FUnloadTestHarvester& TestHarvester, ERTSResourceType Resource, int32 Amount);
 	void TrackHarvester(FUnloadTestHarvester& TestHarvester, AResourceUnloadStation& Station);
@@ -152,8 +167,15 @@ private:
 
 	FB4HowitzerCaptureRig M_CaptureRig;
 
-	// Refinery / metal depot run: one bay, both harvesters carry the station's resource, the bay-less one uses the
-	// overflow point.
+	// HQ run: the third harvester's radixite, sized to what the store can take on top of the first harvester's.
+	int32 M_QueuedHarvesterCargo = 0;
+	/** @brief HQ run: sends the third harvester home once both bays are reserved, so it has to wait. */
+	void TickOrderQueuedHarvester(const AResourceUnloadStation& Station);
+	/** @brief The harvester that waited kept its cargo, waited at the waiting spot clear of the docked ones, docked. */
+	void CheckQueuedHarvesterResults(const AResourceUnloadStation& Station, int32 ExpectedWaiters);
+
+	// Refinery / metal depot run: one bay, both harvesters carry the station's resource, the bay-less one waits at the
+	// overflow point and docks after the first.
 	EUnloadTestStation M_StationKind = EUnloadTestStation::HQ;
 	// Counted in chunks and used for the pack-up trip: radixite on the HQ and the refinery, metal on the depot.
 	ERTSResourceType M_TrackedResource = ERTSResourceType::Resource_Radixite;
@@ -170,6 +192,25 @@ private:
 	bool bM_HasPackUpBaseline = false;
 
 	void TickSingleBayUnloadResults(AResourceUnloadStation& Station);
+
+	// Single-bay runs: a harvester carrying the cargo the station has no bin for (metal at the refinery, radixite at
+	// the depot). The drop-off refuses that cargo, so the harvester must never queue, dock or unload here, and takes it
+	// to a second HQ further away instead (docked at its crane, cargo credited).
+	FUnloadTestHarvester M_RefusedHarvester;
+	ERTSResourceType M_RefusedResource = ERTSResourceType::Resource_None;
+	bool bM_RefusedHarvesterQueued = false;
+	bool bM_RefusedHarvesterDocked = false;
+	bool bM_RefusedHarvesterDockedAtRerouteHQ = false;
+	TWeakObjectPtr<ANomadicVehicle> M_RerouteHQ;
+	TWeakObjectPtr<AResourceUnloadStation> M_RerouteStation;
+	// What the second HQ held of the refused resource when the refused harvester was ordered home.
+	int32 M_RerouteStoredBefore = 0;
+	int32 GetRerouteStored() const;
+	/** @brief The HQ accepts radixite and metal; a single-bay station only its own resource and refuses the other. */
+	void CheckCargoAcceptance(const AResourceUnloadStation& Station, const UResourceDropOff& DropOff);
+	void TickRefusedHarvester(const AResourceUnloadStation& Station);
+	/** @brief The refused harvester never queued, docked or unloaded at this station; it unloaded at the second HQ. */
+	void CheckRefusedHarvesterResults();
 	void TickSingleBayCaptures(const AResourceUnloadStation& Station);
 	bool GetIsSingleBay() const { return M_StationKind != EUnloadTestStation::HQ; }
 

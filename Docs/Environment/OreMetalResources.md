@@ -24,6 +24,30 @@ Assets under `/Game/RTS_Survival/Blueprints/Resources/Metal/OreMountains/`:
   not checked whether the collection keeps a reference that pulls it into a cook)
 - `Geometry/GC_OreMetal_<Name>`
 
+## Small versions (2026-12-06)
+Owner's request: two smaller Katzengold and Glaskopf piles that each hold 60 % of the large one. The owner picked
+"two sizes, same shape" over stretched shapes or new cut meshes. They are duplicates of the large Blueprints (same mesh,
+material, collection and depletion chunks); only these literals and templates differ:
+
+| Blueprint | Mesh scale (random) | `BaseScale` | `WorthMlt` | Amount | Harvest inner radius | Star FX | Nav failsafe box |
+|---|---|---|---|---|---|---|---|
+| `Resource_Metal_Ore_<Ore>` (large, unchanged) | 1.00 - 1.15 | 1.0 | 1.5 | 1200 - 1380 | 125 | z 400, scale 8 | 9 x 9 m |
+| `Resource_Metal_Ore_<Ore>_Small` | 0.80 - 0.92 | 0.8 | 0.9 | 720 - 830 | 100 | z 320, scale 6.4 | 7.2 x 7.2 m |
+| `Resource_Metal_Ore_<Ore>_Smaller` | 0.70 - 0.805 | 0.7 | 0.9 | 720 - 830 | 87.5 | z 280, scale 5.6 | 6.3 x 6.3 m |
+
+`<Ore>` is Katzengold or Glaskopf. `CalculateResourceWorthFromScale` takes `BaseScale` equal to the minimum scale, so
+the smaller mesh does not cut the amount a second time: amount = ceil(800 x 0.9) x scale / BaseScale, rounded to 5,
+which is exactly 60 % of the large roll. In game the metal field bonus doubles it (1440 - 1660 vs 2400 - 2760).
+Checked by spawning 25 of each in the editor (amount and scale ranges above). The depletion chunks, debris and
+collision follow the component scale. Not on any map yet. Harvest test `small_ores1` (2026-12-06, `-nullrhi`, the
+four small plus both large ones and the stock barrels): every pile was harvested to zero and destroyed itself about
+4.5 s later. Start amounts in game were 2680 / 2740 (large), 1530 / 1640 (Small), 1490 / 1590 (Smaller). The verdict
+reads "passed false" for every station including the stock control, because the collection checks predate the
+depletion change (no collection collapse any more). Katzengold_Small and large Glaskopf each had 4 stuck harvesters,
+which come from the crowded neighbouring stations, not from the pile size.
+`ue_metal_build.py` does not make these copies. A change to the large `WorthMlt` (1.5) must be copied by hand:
+the small `WorthMlt` is 0.6 x the large one.
+
 ## How the amount works (stock behaviour)
 The Blueprints are duplicates of `Resource_Metal_Barrels`. Its construction script does not read variables: it sets
 the mesh, the collection and `WorthMlt` with literals, then reads row `Metalbarrels` of `DT_ResourceSettings`

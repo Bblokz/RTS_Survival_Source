@@ -61,9 +61,17 @@ namespace UnloadStationTestPrivate
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/OpelBlitz_Ref/Ger_Refinery_Truck.Ger_Refinery_Truck_C");
 	const TCHAR* const MetalDepotPath =
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/Opel_MetalVault/Ger_MetalVault_Truck.Ger_MetalVault_Truck_C");
-	// The bay-less harvester must unload near the overflow point and keep clear of the docked one (hull centres).
-	constexpr float MaxOverflowErrorCm = 550.f;
-	constexpr float MinOverflowClearanceCm = 450.f;
+	// A harvester that waits for a bay must wait near the station's waiting spot (the overflow point on single-bay
+	// stations) and keep clear of the docked ones (hull centres).
+	constexpr float MaxWaitSpotErrorCm = 550.f;
+	constexpr float MinWaitClearanceCm = 450.f;
+	// The HQ's third harvester starts this much further out than the first two, between them.
+	constexpr float QueuedHarvesterExtraAheadCm = 1000.f;
+	constexpr int32 MinQueuedHarvesterCargo = 60;
+	// Single-bay runs: what the harvester with refused cargo carries; credited only at the second HQ, which stands
+	// this far to the side of the tested truck (further from the harvesters than the tested truck).
+	constexpr int32 RefusedHarvesterCargo = 100;
+	constexpr float RerouteHQSideCm = 6500.f;
 	const TCHAR* const HQPath =
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/SKDFZ-7/Ger_HQ_Truck.Ger_HQ_Truck_C");
 	const TCHAR* const HarvesterPath =
@@ -191,6 +199,9 @@ void UUnloadStationTestSubsystem::TickWaitingForStart()
 	M_TrackedResource = M_StationKind == EUnloadTestStation::MetalDepot
 		                    ? ERTSResourceType::Resource_Metal
 		                    : ERTSResourceType::Resource_Radixite;
+	M_RefusedResource = M_TrackedResource == ERTSResourceType::Resource_Metal
+		                    ? ERTSResourceType::Resource_Radixite
+		                    : ERTSResourceType::Resource_Metal;
 	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST truck=%s"),
 	       M_StationKind == EUnloadTestStation::Refinery ? TEXT("Refinery")
 	       : M_StationKind == EUnloadTestStation::MetalDepot ? TEXT("MetalDepot") : TEXT("HQ"));
@@ -243,22 +254,43 @@ void UUnloadStationTestSubsystem::SpawnHQ()
 		return;
 	}
 	M_Anchor = Ground;
-	// On the ground: it starts converted to a building, so it never drops onto the terrain like a driving truck.
-	const FTransform SpawnTransform(FRotator::ZeroRotator, Ground);
-	ANomadicVehicle* HQ = World->SpawnActorDeferred<ANomadicVehicle>(
-		HQClass, SpawnTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	if (not IsValid(HQ))
+	M_HQ = SpawnUnpackedTruck(TruckPath, Ground);
+	if (not GetIsSingleBay())
 	{
 		return;
+	}
+	FVector RerouteGround;
+	if (GlobalAbilityHelpers::TryFindGroundLocation(this, Ground + FVector(0.f, RerouteHQSideCm, 0.f), RerouteGround))
+	{
+		M_RerouteHQ = SpawnUnpackedTruck(HQPath, RerouteGround);
+	}
+	Check(M_RerouteHQ.IsValid(), TEXT("reroute_hq_spawned"));
+}
+
+ANomadicVehicle* UUnloadStationTestSubsystem::SpawnUnpackedTruck(const TCHAR* TruckPath, const FVector& Location) const
+{
+	UWorld* World = GetWorld();
+	UClass* TruckClass = LoadClass<ANomadicVehicle>(nullptr, TruckPath);
+	if (not IsValid(World) || not IsValid(TruckClass))
+	{
+		return nullptr;
+	}
+	// On the ground: it starts converted to a building, so it never drops onto the terrain like a driving truck.
+	const FTransform SpawnTransform(FRotator::ZeroRotator, Location);
+	ANomadicVehicle* Truck = World->SpawnActorDeferred<ANomadicVehicle>(
+		TruckClass, SpawnTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (not IsValid(Truck))
+	{
+		return nullptr;
 	}
 	// Protected Blueprint setting; set through reflection like a level-placed, already unpacked HQ.
 	if (const FBoolProperty* StartAsBuilding = FindFProperty<FBoolProperty>(
 		ANomadicVehicle::StaticClass(), TEXT("bStartAsConvertedToBuilding")))
 	{
-		StartAsBuilding->SetPropertyValue_InContainer(HQ, true);
+		StartAsBuilding->SetPropertyValue_InContainer(Truck, true);
 	}
-	HQ->FinishSpawning(SpawnTransform);
-	M_HQ = HQ;
+	Truck->FinishSpawning(SpawnTransform);
+	return Truck;
 }
 
 void UUnloadStationTestSubsystem::TickWaitingForStation()
@@ -270,8 +302,15 @@ void UUnloadStationTestSubsystem::TickWaitingForStation()
 	{
 		M_HQ->ShippingTest_ForceFinishConversionToBuilding();
 	}
-	AResourceUnloadStation* Station = FindStation();
-	if (not IsValid(Station) || Station->GetBayCount() == 0)
+	if (M_RerouteHQ.IsValid())
+	{
+		M_RerouteHQ->ShippingTest_ForceFinishConversionToBuilding();
+		M_RerouteStation = FindStation(M_RerouteHQ.Get());
+	}
+	const bool bRerouteStationReady = not M_RerouteHQ.IsValid()
+		|| (M_RerouteStation.IsValid() && M_RerouteStation->GetBayCount() > 0);
+	AResourceUnloadStation* Station = FindStation(M_HQ.Get());
+	if (not IsValid(Station) || Station->GetBayCount() == 0 || not bRerouteStationReady)
 	{
 		if (GetPhaseSeconds() > StationTimeoutSeconds)
 		{
@@ -288,6 +327,10 @@ void UUnloadStationTestSubsystem::TickWaitingForStation()
 	      FString::FromInt(Station->GetBayCount()));
 	const UResourceDropOff* DropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
 	Check(IsValid(DropOff) && DropOff->GetUnloadStation() == Station, TEXT("dropoff_knows_station"));
+	if (IsValid(DropOff))
+	{
+		CheckCargoAcceptance(*Station, *DropOff);
+	}
 	EmptyStores();
 	const FVector Forward = M_HQ->GetActorForwardVector();
 	const FVector Right = M_HQ->GetActorRightVector();
@@ -295,28 +338,48 @@ void UUnloadStationTestSubsystem::TickWaitingForStation()
 	float AheadCm = HarvesterAheadCm;
 	(void)FParse::Value(FCommandLine::Get(), TEXT("UnloadStationAhead="), AheadCm);
 	const FVector Base = M_HQ->GetActorLocation() + Forward * AheadCm;
-	for (const float Side : {-HarvesterSideCm, HarvesterSideCm})
+	TArray<FVector> SpawnLocations = {Base - Right * HarvesterSideCm, Base + Right * HarvesterSideCm};
+	if (not GetIsSingleBay())
+	{
+		// The HQ has two bays: a third harvester has to queue.
+		SpawnLocations.Add(Base + Forward * QueuedHarvesterExtraAheadCm);
+	}
+	for (const FVector& SpawnLocation : SpawnLocations)
 	{
 		FUnloadTestHarvester TestHarvester;
-		TestHarvester.Actor = SpawnHarvester(Base + Right * Side);
+		TestHarvester.Actor = SpawnHarvester(SpawnLocation);
 		TestHarvester.Harvester = TestHarvester.Actor.IsValid()
 			                          ? TestHarvester.Actor->FindComponentByClass<UHarvester>()
 			                          : nullptr;
 		M_Harvesters.Add(TestHarvester);
 	}
+	if (GetIsSingleBay())
+	{
+		// Behind the other two, out of their way: it has no drop-off to drive to.
+		M_RefusedHarvester.Actor = SpawnHarvester(Base + Forward * QueuedHarvesterExtraAheadCm);
+		M_RefusedHarvester.Harvester = M_RefusedHarvester.Actor.IsValid()
+			                               ? M_RefusedHarvester.Actor->FindComponentByClass<UHarvester>()
+			                               : nullptr;
+		Check(M_RefusedHarvester.Harvester.IsValid(), TEXT("refused_cargo_harvester_spawned"));
+	}
 	// Heights matter: a harvester coming up from below the station must still find the bay approach.
-	Check(M_Harvesters[0].Harvester.IsValid() && M_Harvesters[1].Harvester.IsValid(), TEXT("harvesters_spawned"),
+	Check(not M_Harvesters.ContainsByPredicate([](const FUnloadTestHarvester& Each) { return not Each.Harvester.IsValid(); }),
+	      TEXT("harvesters_spawned"),
 	      FString::Printf(TEXT("hq_z=%.0f harvester_z=%.0f,%.0f"), M_HQ->GetActorLocation().Z,
 	                      M_Harvesters[0].Actor.IsValid() ? M_Harvesters[0].Actor->GetActorLocation().Z : 0.f,
 	                      M_Harvesters[1].Actor.IsValid() ? M_Harvesters[1].Actor->GetActorLocation().Z : 0.f));
 	EnterPhase(EUnloadStationTestPhase::WaitingForHarvesters);
 }
 
-AResourceUnloadStation* UUnloadStationTestSubsystem::FindStation() const
+AResourceUnloadStation* UUnloadStationTestSubsystem::FindStation(const ANomadicVehicle* Truck) const
 {
+	if (not IsValid(Truck))
+	{
+		return nullptr;
+	}
 	for (TActorIterator<AResourceUnloadStation> It(GetWorld()); It; ++It)
 	{
-		if (IsValid(*It) && It->GetAttachParentActor() == M_HQ.Get())
+		if (IsValid(*It) && It->GetAttachParentActor() == Truck)
 		{
 			return *It;
 		}
@@ -365,9 +428,19 @@ void UUnloadStationTestSubsystem::TickWaitingForHarvesters()
 		      FString::Printf(TEXT("room=%d each=%d"), Room, M_SingleBayCargoEach));
 		OrderReturnCargo(M_Harvesters[0], M_TrackedResource, M_SingleBayCargoEach);
 		OrderReturnCargo(M_Harvesters[1], M_TrackedResource, M_SingleBayCargoEach);
+		if (M_RefusedHarvester.Harvester.IsValid())
+		{
+			M_RerouteStoredBefore = GetRerouteStored();
+			OrderReturnCargo(M_RefusedHarvester, M_RefusedResource, RefusedHarvesterCargo);
+		}
 		EnterPhase(EUnloadStationTestPhase::BothBaysUnloading);
 		return;
 	}
+	const UResourceDropOff* DropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
+	const int32 RadixiteRoom = IsValid(DropOff) ? DropOff->GetDropOffCapacity(ERTSResourceType::Resource_Radixite) : 0;
+	M_QueuedHarvesterCargo = FMath::Min(RadixiteCargo, RadixiteRoom - RadixiteCargo);
+	Check(M_QueuedHarvesterCargo >= MinQueuedHarvesterCargo, TEXT("store_has_room_for_queued_harvester"),
+	      FString::Printf(TEXT("room=%d queued_cargo=%d"), RadixiteRoom, M_QueuedHarvesterCargo));
 	OrderReturnCargo(M_Harvesters[0], ERTSResourceType::Resource_Radixite, RadixiteCargo);
 	OrderReturnCargo(M_Harvesters[1], ERTSResourceType::Resource_Metal, MetalCargo);
 	EnterPhase(EUnloadStationTestPhase::BothBaysUnloading);
@@ -388,6 +461,7 @@ void UUnloadStationTestSubsystem::OrderReturnCargo(FUnloadTestHarvester& TestHar
 	TestHarvester.StartCargo = GetCargo(TestHarvester);
 	TestHarvester.bWasDocked = false;
 	TestHarvester.bFinished = false;
+	TestHarvester.bReturnOrdered = true;
 	Check(TestHarvester.StartCargo == Amount, TEXT("harvester_cargo_set"),
 	      FString::Printf(TEXT("%s=%d"), *Global_GetResourceTypeAsString(Resource), TestHarvester.StartCargo));
 	const ECommandQueueError Error = Commands->ReturnCargo(true);
@@ -404,12 +478,24 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 	const EHarvesterAIAction Status = Harvester->MapTest_GetHarvestStatus();
 	if (static_cast<uint8>(Status) != TestHarvester.LastLoggedStatus && TestHarvester.Actor.IsValid())
 	{
+		if (TestHarvester.LastLoggedStatus == static_cast<uint8>(EHarvesterAIAction::WaitForUnloadBay))
+		{
+			TestHarvester.WaitEndedPhaseSeconds = GetPhaseSeconds();
+		}
 		// The route into the bay, step by step: shows where a slow dock waits (approach, reverse, guided slide).
 		TestHarvester.LastLoggedStatus = static_cast<uint8>(Status);
 		const FVector Location = TestHarvester.Actor->GetActorLocation();
 		UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST status harvester=%s status=%s at=(%.0f,%.0f) t=%.1f"),
 		       *TestHarvester.Actor->GetName(), *GetStringHarvesterAIStatus(Status), Location.X, Location.Y,
 		       GetPhaseSeconds());
+	}
+	// Queued only: the same status covers the drive in from afar, before the harvester may claim anything.
+	if (Status == EHarvesterAIAction::WaitForUnloadBay && Harvester->MapTest_GetUnloadQueueSlot() != INDEX_NONE
+		&& TestHarvester.Actor.IsValid())
+	{
+		TestHarvester.bSawWaitingForBay = true;
+		TestHarvester.WaitLocation = TestHarvester.Actor->GetActorLocation();
+		TestHarvester.bCargoKeptWhileWaiting &= GetCargo(TestHarvester) == TestHarvester.StartCargo;
 	}
 	if (Status == EHarvesterAIAction::CraneUnloading && not TestHarvester.bWasDocked)
 	{
@@ -463,8 +549,8 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 				|| BarVisibility == ESlateVisibility::Collapsed;
 		}
 	}
-	// On a single-bay station the bay-less harvester empties at the overflow point without ever docking.
-	if ((TestHarvester.bWasDocked || GetIsSingleBay()) && GetCargo(TestHarvester) == 0
+	// Every harvester empties through a bay: the one that found the bays taken waits and docks later.
+	if (TestHarvester.bWasDocked && GetCargo(TestHarvester) == 0
 		&& Status != EHarvesterAIAction::CraneUnloading)
 	{
 		TestHarvester.bFinished = true;
@@ -500,6 +586,7 @@ void UUnloadStationTestSubsystem::TickBothBaysUnloading()
 		return;
 	}
 	TickRigGeometry(*Station);
+	TickOrderQueuedHarvester(*Station);
 	bM_SawBothDocked |= Station->GetIsBayDocked(0) && Station->GetIsBayDocked(1);
 	const bool bBothBusy = Station->GetTrolleyPhase(0) != EUnloadTrolleyPhase::Idle
 		&& Station->GetTrolleyPhase(1) != EUnloadTrolleyPhase::Idle;
@@ -515,7 +602,10 @@ void UUnloadStationTestSubsystem::TickBothBaysUnloading()
 		++M_RadixiteStoreChanges;
 		M_LastStoredRadixite = StoredRadixite;
 	}
-	const bool bAllFinished = M_Harvesters[0].bFinished && M_Harvesters[1].bFinished;
+	const bool bAllFinished = not M_Harvesters.ContainsByPredicate([](const FUnloadTestHarvester& Each)
+	{
+		return not Each.bFinished;
+	});
 	if (not bAllFinished && GetPhaseSeconds() < UnloadTimeoutSeconds)
 	{
 		return;
@@ -535,7 +625,8 @@ void UUnloadStationTestSubsystem::TickBothBaysUnloading()
 	Check(bM_SawBothTrolleysBusy, TEXT("both_trolleys_worked_at_once"));
 	const int32 RadixiteGain = GetStored(ERTSResourceType::Resource_Radixite) - M_StoredRadixiteBefore;
 	const int32 MetalGain = GetStored(ERTSResourceType::Resource_Metal) - M_StoredMetalBefore;
-	Check(RadixiteGain == RadixiteCargo, TEXT("radixite_credited_exactly"), FString::Printf(TEXT("gain=%d"), RadixiteGain));
+	Check(RadixiteGain == RadixiteCargo + M_QueuedHarvesterCargo, TEXT("radixite_credited_exactly"),
+	      FString::Printf(TEXT("gain=%d expected=%d"), RadixiteGain, RadixiteCargo + M_QueuedHarvesterCargo));
 	Check(MetalGain == MetalCargo, TEXT("metal_credited_exactly"), FString::Printf(TEXT("gain=%d"), MetalGain));
 	Check(M_RadixiteStoreChanges >= 3, TEXT("radixite_arrived_in_chunks"),
 	      FString::Printf(TEXT("store_changes=%d"), M_RadixiteStoreChanges));
@@ -543,8 +634,14 @@ void UUnloadStationTestSubsystem::TickBothBaysUnloading()
 	CheckLockResults();
 	CheckUnloadProgressResults();
 	CheckRigGeometryResults();
+	CheckQueuedHarvesterResults(*Station, 1);
 	CaptureViews(TEXT("after_unload"));
 
+	// The queued harvester goes, so a trip of its own cannot count in the pack-up case.
+	if (AActor* QueuedHarvester = M_Harvesters.IsValidIndex(2) ? M_Harvesters[2].Actor.Get() : nullptr)
+	{
+		QueuedHarvester->Destroy();
+	}
 	// Third trip, for the pack-up case: the radixite harvester goes again.
 	EmptyStores();
 	M_PackUpStoredBefore = GetStored(ERTSResourceType::Resource_Radixite);
@@ -557,6 +654,7 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 {
 	using namespace UnloadStationTestPrivate;
 	bM_SawCraneBusy |= Station.GetTrolleyPhase(0) != EUnloadTrolleyPhase::Idle;
+	TickRefusedHarvester(Station);
 	TickSingleBayCaptures(Station);
 	TickRigGeometry(Station);
 	const int32 StoredRadixite = GetStored(M_TrackedResource);
@@ -565,12 +663,13 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 		++M_RadixiteStoreChanges;
 		M_LastStoredRadixite = StoredRadixite;
 	}
-	const bool bAllFinished = M_Harvesters[0].bFinished && M_Harvesters[1].bFinished;
+	// The refused harvester unloads at the second HQ; wait until its cargo is gone too.
+	const bool bRefusedDone = not M_RefusedHarvester.Harvester.IsValid() || GetCargo(M_RefusedHarvester) == 0;
+	const bool bAllFinished = M_Harvesters[0].bFinished && M_Harvesters[1].bFinished && bRefusedDone;
 	if (not bAllFinished && GetPhaseSeconds() < UnloadTimeoutSeconds)
 	{
 		return;
 	}
-	int32 DockedIndex = INDEX_NONE;
 	int32 DockedCount = 0;
 	for (int32 Index = 0; Index < M_Harvesters.Num(); ++Index)
 	{
@@ -583,7 +682,6 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 		{
 			continue;
 		}
-		DockedIndex = Index;
 		++DockedCount;
 		Check(TestHarvester.DockErrorCm >= 0.f && TestHarvester.DockErrorCm <= MaxDockErrorCm,
 		      TEXT("dock_cargo_over_pick_point"),
@@ -592,21 +690,12 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 		      TEXT("dock_faces_bay_yaw"),
 		      FString::Printf(TEXT("%s yaw_error=%.1f"), *Name, TestHarvester.DockYawErrorDeg));
 	}
-	Check(DockedCount == 1, TEXT("one_harvester_docked"), FString::Printf(TEXT("docked=%d"), DockedCount));
+	Check(DockedCount == 2, TEXT("both_harvesters_docked"), FString::Printf(TEXT("docked=%d"), DockedCount));
 	Check(bM_SawCraneBusy, TEXT("station_rig_worked"));
-	if (DockedCount == 1)
-	{
-		const FUnloadTestHarvester& Docked = M_Harvesters[DockedIndex];
-		const FUnloadTestHarvester& Overflow = M_Harvesters[1 - DockedIndex];
-		FVector OverflowPoint = FVector::ZeroVector;
-		Check(Station.GetOverflowDropOffLocation(OverflowPoint), TEXT("station_has_overflow_point"));
-		const float OverflowError = FVector::Dist2D(Overflow.FinishedLocation, OverflowPoint);
-		const float Clearance = FVector::Dist2D(Overflow.FinishedLocation, Docked.DockedLocation);
-		Check(OverflowError <= MaxOverflowErrorCm, TEXT("bayless_harvester_used_overflow_point"),
-		      FString::Printf(TEXT("error_cm=%.0f"), OverflowError));
-		Check(Clearance >= MinOverflowClearanceCm, TEXT("bayless_harvester_clear_of_bay"),
-		      FString::Printf(TEXT("centre_distance_cm=%.0f"), Clearance));
-	}
+	FVector OverflowPoint = FVector::ZeroVector;
+	Check(Station.GetOverflowDropOffLocation(OverflowPoint), TEXT("station_has_overflow_point"));
+	CheckQueuedHarvesterResults(Station, 1);
+	CheckRefusedHarvesterResults();
 	const int32 StoredBefore = M_TrackedResource == ERTSResourceType::Resource_Metal
 		                           ? M_StoredMetalBefore
 		                           : M_StoredRadixiteBefore;
@@ -614,8 +703,8 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 	Check(Gain == 2 * M_SingleBayCargoEach, TEXT("cargo_credited_exactly"),
 	      FString::Printf(TEXT("%s gain=%d expected=%d"), *Global_GetResourceTypeAsString(M_TrackedResource), Gain,
 	                      2 * M_SingleBayCargoEach));
-	// Three (crane) or four (elevator) chunks plus the overflow drop.
-	Check(M_RadixiteStoreChanges >= 4, TEXT("cargo_arrived_in_chunks"),
+	// Three (crane) or four (elevator) chunks per harvester.
+	Check(M_RadixiteStoreChanges >= 6, TEXT("cargo_arrived_in_chunks"),
 	      FString::Printf(TEXT("store_changes=%d"), M_RadixiteStoreChanges));
 	Check(not Station.GetBayHarvester(0), TEXT("bay_released"));
 	CheckLockResults();
@@ -623,8 +712,8 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 	CheckRigGeometryResults();
 	CaptureViews(TEXT("after_unload"));
 
-	// Second trip of the crane harvester, for the pack-up case. The other one goes, so its deliveries cannot count.
-	M_PackUpHarvesterIndex = DockedIndex == INDEX_NONE ? 0 : DockedIndex;
+	// Second trip of one harvester, for the pack-up case. The other one goes, so its deliveries cannot count.
+	M_PackUpHarvesterIndex = 0;
 	if (AActor* Other = M_Harvesters[1 - M_PackUpHarvesterIndex].Actor.Get())
 	{
 		Other->Destroy();
@@ -859,8 +948,11 @@ void UUnloadStationTestSubsystem::CheckLockResults()
 		const FString Name = FString::Printf(TEXT("%s stop=%d"),
 		                                     TestHarvester.Actor.IsValid() ? *TestHarvester.Actor->GetName() : TEXT("none"),
 		                                     TestHarvester.bLockOrderIsStop ? 1 : 0);
-		Check(TestHarvester.DockedPhaseSeconds >= 0.f && TestHarvester.DockedPhaseSeconds <= MaxDockSeconds,
-		      TEXT("docked_without_stall"), FString::Printf(TEXT("%s t=%.1f"), *Name, TestHarvester.DockedPhaseSeconds));
+		// A harvester that waited for a bay starts its route into it when the wait ends.
+		const float DockSeconds = TestHarvester.DockedPhaseSeconds - TestHarvester.WaitEndedPhaseSeconds;
+		Check(TestHarvester.DockedPhaseSeconds >= 0.f && DockSeconds <= MaxDockSeconds,
+		      TEXT("docked_without_stall"), FString::Printf(TEXT("%s t=%.1f after_wait=%.1f"), *Name,
+		                                                   TestHarvester.DockedPhaseSeconds, DockSeconds));
 		Check(TestHarvester.bLockOrderHeld, TEXT("lock_order_held"), Name);
 		Check(TestHarvester.bLockKeptUnloading, TEXT("lock_kept_unloading"), Name);
 		Check(TestHarvester.MaxDockDriftCm <= MaxLockDriftCm, TEXT("lock_stayed_docked"),
@@ -1108,6 +1200,146 @@ void UUnloadStationTestSubsystem::TickExitPending()
 ACPPController* UUnloadStationTestSubsystem::GetController() const
 {
 	return FRTS_Statics::GetRTSController(GetWorld());
+}
+
+void UUnloadStationTestSubsystem::TickOrderQueuedHarvester(const AResourceUnloadStation& Station)
+{
+	constexpr int32 QueuedHarvesterIndex = 2;
+	if (not M_Harvesters.IsValidIndex(QueuedHarvesterIndex) || M_Harvesters[QueuedHarvesterIndex].bReturnOrdered)
+	{
+		return;
+	}
+	if (Station.GetBayHarvester(0) == nullptr || Station.GetBayHarvester(1) == nullptr)
+	{
+		return;
+	}
+	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST both bays taken; queued harvester ordered home t=%.1f"),
+	       GetPhaseSeconds());
+	OrderReturnCargo(M_Harvesters[QueuedHarvesterIndex], ERTSResourceType::Resource_Radixite, M_QueuedHarvesterCargo);
+}
+
+void UUnloadStationTestSubsystem::CheckQueuedHarvesterResults(const AResourceUnloadStation& Station,
+                                                              const int32 ExpectedWaiters)
+{
+	using namespace UnloadStationTestPrivate;
+	int32 Waiters = 0;
+	const FVector WaitSpot = Station.GetWaitingLocation(0);
+	for (const FUnloadTestHarvester& TestHarvester : M_Harvesters)
+	{
+		const FString Name = TestHarvester.Actor.IsValid() ? TestHarvester.Actor->GetName() : TEXT("none");
+		const UHarvester* Harvester = TestHarvester.Harvester.Get();
+		const int32 InstantDropOffs = IsValid(Harvester) ? Harvester->MapTest_GetInstantDropOffCount() : -1;
+		Check(InstantDropOffs == 0, TEXT("no_instant_drop_off"), FString::Printf(TEXT("%s count=%d"), *Name,
+		                                                                          InstantDropOffs));
+		if (not TestHarvester.bSawWaitingForBay)
+		{
+			continue;
+		}
+		++Waiters;
+		Check(TestHarvester.bCargoKeptWhileWaiting, TEXT("cargo_kept_while_waiting"), Name);
+		Check(TestHarvester.bWasDocked, TEXT("waiting_harvester_docked_later"), Name);
+		const float SpotError = FVector::Dist2D(TestHarvester.WaitLocation, WaitSpot);
+		Check(SpotError <= MaxWaitSpotErrorCm, TEXT("waited_at_waiting_spot"),
+		      FString::Printf(TEXT("%s error_cm=%.0f"), *Name, SpotError));
+		float Clearance = TNumericLimits<float>::Max();
+		for (const FUnloadTestHarvester& Other : M_Harvesters)
+		{
+			if (&Other == &TestHarvester || not Other.bWasDocked)
+			{
+				continue;
+			}
+			Clearance = FMath::Min(Clearance, FVector::Dist2D(TestHarvester.WaitLocation, Other.DockedLocation));
+		}
+		Check(Clearance >= MinWaitClearanceCm, TEXT("waited_clear_of_docked_harvesters"),
+		      FString::Printf(TEXT("%s centre_distance_cm=%.0f"), *Name, Clearance));
+		UE_LOG(LogRTSUnloadStationTest, Display,
+		       TEXT("RTS_UNLOAD_TEST waited harvester=%s at=(%.0f,%.0f) spot_error_cm=%.0f clearance_cm=%.0f wait_end=%.1f"),
+		       *Name, TestHarvester.WaitLocation.X, TestHarvester.WaitLocation.Y, SpotError, Clearance,
+		       TestHarvester.WaitEndedPhaseSeconds);
+	}
+	Check(Waiters == ExpectedWaiters, TEXT("harvester_waited_for_bay"),
+	      FString::Printf(TEXT("waiters=%d expected=%d"), Waiters, ExpectedWaiters));
+	Check(Station.GetWaitingHarvesterCount() == 0, TEXT("wait_queue_empty"),
+	      FString::Printf(TEXT("waiting=%d"), Station.GetWaitingHarvesterCount()));
+}
+
+void UUnloadStationTestSubsystem::CheckCargoAcceptance(const AResourceUnloadStation& Station,
+                                                       const UResourceDropOff& DropOff)
+{
+	for (const ERTSResourceType Resource : {ERTSResourceType::Resource_Radixite, ERTSResourceType::Resource_Metal})
+	{
+		const bool bShouldAccept = not GetIsSingleBay() || Resource == M_TrackedResource;
+		const bool bStationRefuses = Station.GetRefusesHarvesterCargo(Resource);
+		const bool bDropOffAccepts = DropOff.GetAcceptsHarvesterCargo(Resource);
+		Check(bDropOffAccepts == bShouldAccept && bStationRefuses != bShouldAccept, TEXT("dropoff_cargo_acceptance"),
+		      FString::Printf(TEXT("%s accepts=%d station_refuses=%d expected_accept=%d storage_room=%d"),
+		                      *Global_GetResourceTypeAsString(Resource), bDropOffAccepts ? 1 : 0,
+		                      bStationRefuses ? 1 : 0, bShouldAccept ? 1 : 0, DropOff.GetDropOffCapacity(Resource)));
+	}
+}
+
+int32 UUnloadStationTestSubsystem::GetRerouteStored() const
+{
+	const UResourceDropOff* DropOff = M_RerouteHQ.IsValid() ? M_RerouteHQ->GetResourceDropOff() : nullptr;
+	return IsValid(DropOff) ? DropOff->GetDropOffAmountStored(M_RefusedResource) : 0;
+}
+
+void UUnloadStationTestSubsystem::TickRefusedHarvester(const AResourceUnloadStation& Station)
+{
+	const UHarvester* Harvester = M_RefusedHarvester.Harvester.Get();
+	if (not IsValid(Harvester))
+	{
+		return;
+	}
+	bM_RefusedHarvesterQueued |= Harvester->GetIsQueuedAtUnloadStation(Station);
+	bM_RefusedHarvesterDocked |= Station.GetBayHarvester(0) == Harvester;
+	const AResourceUnloadStation* RerouteStation = M_RerouteStation.Get();
+	if (not IsValid(RerouteStation))
+	{
+		return;
+	}
+	for (int32 BayIndex = 0; BayIndex < RerouteStation->GetBayCount(); ++BayIndex)
+	{
+		bM_RefusedHarvesterDockedAtRerouteHQ |= RerouteStation->GetIsBayDocked(BayIndex)
+			&& RerouteStation->GetBayHarvester(BayIndex) == Harvester;
+	}
+}
+
+void UUnloadStationTestSubsystem::CheckRefusedHarvesterResults()
+{
+	const UHarvester* Harvester = M_RefusedHarvester.Harvester.Get();
+	Check(IsValid(Harvester), TEXT("refused_cargo_harvester_alive"));
+	if (not IsValid(Harvester))
+	{
+		return;
+	}
+	const FString Resource = Global_GetResourceTypeAsString(M_RefusedResource);
+	Check(not bM_RefusedHarvesterQueued && not bM_RefusedHarvesterDocked, TEXT("refused_cargo_never_queued_or_docked"),
+	      FString::Printf(TEXT("%s queued=%d docked=%d"), *Resource, bM_RefusedHarvesterQueued ? 1 : 0,
+	                      bM_RefusedHarvesterDocked ? 1 : 0));
+	Check(Harvester->MapTest_GetInstantDropOffCount() == 0, TEXT("refused_cargo_no_instant_drop_off"),
+	      FString::Printf(TEXT("%s instant=%d"), *Resource, Harvester->MapTest_GetInstantDropOffCount()));
+	const int32 Gain = GetRerouteStored() - M_RerouteStoredBefore;
+	Check(bM_RefusedHarvesterDockedAtRerouteHQ, TEXT("refused_cargo_docked_at_other_hq"),
+	      FString::Printf(TEXT("%s status=%s"), *Resource,
+	                      *GetStringHarvesterAIStatus(Harvester->MapTest_GetHarvestStatus())));
+	Check(GetCargo(M_RefusedHarvester) == 0 && Gain == M_RefusedHarvester.StartCargo,
+	      TEXT("refused_cargo_credited_at_other_hq"),
+	      FString::Printf(TEXT("%s cargo_left=%d gain=%d expected=%d"), *Resource, GetCargo(M_RefusedHarvester), Gain,
+	                      M_RefusedHarvester.StartCargo));
+	// Neither stays for the pack-up trip, which must find no other drop-off.
+	if (AActor* RefusedActor = M_RefusedHarvester.Actor.Get())
+	{
+		RefusedActor->Destroy();
+	}
+	if (ANomadicVehicle* RerouteHQ = M_RerouteHQ.Get())
+	{
+		if (UResourceDropOff* RerouteDropOff = RerouteHQ->GetResourceDropOff())
+		{
+			RerouteDropOff->SetIsDropOffActive(false);
+		}
+		RerouteHQ->Destroy();
+	}
 }
 
 #else

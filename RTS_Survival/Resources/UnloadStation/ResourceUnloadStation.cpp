@@ -334,19 +334,31 @@ float AResourceUnloadStation::GetTravelHeadZ() const
 
 // ---------------------------------------------------------------------------------------------------------------- bays
 
-bool AResourceUnloadStation::TryReserveBay(UHarvester& Harvester, int32& OutBayIndex)
+EUnloadBayReservation AResourceUnloadStation::TryReserveBay(UHarvester& Harvester, int32& OutBayIndex)
 {
 	if (not bM_IsStationReady)
 	{
-		return false;
+		// Not set up yet (it pops in after the deploy): wait for it. Set up without bays: the drop-off's old way.
+		return M_DropOff.IsValid() ? EUnloadBayReservation::Unavailable : EUnloadBayReservation::AllBaysTaken;
 	}
 	for (int32 BayIndex = 0; BayIndex < M_Bays.Num(); ++BayIndex)
 	{
 		if (M_Bays[BayIndex].Harvester.Get() == &Harvester)
 		{
 			OutBayIndex = BayIndex;
-			return true;
+			return EUnloadBayReservation::Reserved;
 		}
+	}
+	PurgeWaitQueue();
+	const int32 QueuePosition = M_WaitingHarvesters.IndexOfByPredicate([&Harvester](const FUnloadStationWaiter& Waiter)
+	{
+		return Waiter.Harvester.Get() == &Harvester;
+	});
+	// Harvesters that queued earlier get the free bays first; one that is not queued comes after all of them.
+	const int32 HarvestersAhead = QueuePosition == INDEX_NONE ? M_WaitingHarvesters.Num() : QueuePosition;
+	if (HarvestersAhead >= GetFreeBayCount())
+	{
+		return EUnloadBayReservation::AllBaysTaken;
 	}
 	// The bay whose pick point is nearest, so harvesters from the left take the left bay.
 	int32 BestBay = INDEX_NONE;
@@ -367,16 +379,136 @@ bool AResourceUnloadStation::TryReserveBay(UHarvester& Harvester, int32& OutBayI
 	}
 	if (BestBay == INDEX_NONE)
 	{
-		return false;
+		return EUnloadBayReservation::AllBaysTaken;
 	}
 	FUnloadBayState& Bay = M_Bays[BestBay];
 	Bay.Harvester = &Harvester;
 	Bay.bIsDocked = false;
 	Bay.ChunkAmount = 0;
 	OutBayIndex = BestBay;
-	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD reserved bay=%d harvester=%s"), BestBay,
-	       *GetNameSafe(Harvester.GetOwner()));
-	return true;
+	LeaveWaitQueue(&Harvester);
+	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD reserved bay=%d harvester=%s waited=%d still_waiting=%d"), BestBay,
+	       *GetNameSafe(Harvester.GetOwner()), QueuePosition == INDEX_NONE ? 0 : 1, M_WaitingHarvesters.Num());
+	return EUnloadBayReservation::Reserved;
+}
+
+bool AResourceUnloadStation::GetUnloadsResourceByCrane(const ERTSResourceType Resource) const
+{
+	if (bM_IsStationReady)
+	{
+		return GetCanUnloadResource(Resource);
+	}
+	if (M_DropOff.IsValid())
+	{
+		// Set up, but without bays (TryReserveBay says Unavailable).
+		return false;
+	}
+	return BinSettings.ContainsByPredicate([Resource](const FUnloadBinSettings& Bin)
+	{
+		return Bin.Resource == Resource;
+	});
+}
+
+bool AResourceUnloadStation::GetRefusesHarvesterCargo(const ERTSResourceType Resource) const
+{
+	if (bM_IsStationReady)
+	{
+		return not GetCanUnloadResource(Resource);
+	}
+	if (M_DropOff.IsValid())
+	{
+		// Set up without bays: the drop-off point takes every cargo.
+		return false;
+	}
+	return not BinSettings.ContainsByPredicate([Resource](const FUnloadBinSettings& Bin)
+	{
+		return Bin.Resource == Resource;
+	});
+}
+
+int32 AResourceUnloadStation::JoinWaitQueue(UHarvester& Harvester)
+{
+	PurgeWaitQueue();
+	const FUnloadStationWaiter* Existing = M_WaitingHarvesters.FindByPredicate(
+		[&Harvester](const FUnloadStationWaiter& Waiter)
+		{
+			return Waiter.Harvester.Get() == &Harvester;
+		});
+	if (Existing != nullptr)
+	{
+		return Existing->Slot;
+	}
+	// The lowest slot nobody stands in: a slot freed by a harvester that got its bay is filled again.
+	int32 Slot = 0;
+	while (M_WaitingHarvesters.ContainsByPredicate([Slot](const FUnloadStationWaiter& Waiter)
+	{
+		return Waiter.Slot == Slot;
+	}))
+	{
+		++Slot;
+	}
+	FUnloadStationWaiter Waiter;
+	Waiter.Harvester = &Harvester;
+	Waiter.Slot = Slot;
+	M_WaitingHarvesters.Add(Waiter);
+	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD queued harvester=%s slot=%d waiting=%d"),
+	       *GetNameSafe(Harvester.GetOwner()), Slot, M_WaitingHarvesters.Num());
+	return Slot;
+}
+
+void AResourceUnloadStation::LeaveWaitQueue(const UHarvester* Harvester)
+{
+	M_WaitingHarvesters.RemoveAll([Harvester](const FUnloadStationWaiter& Waiter)
+	{
+		return Waiter.Harvester.Get() == Harvester;
+	});
+}
+
+void AResourceUnloadStation::PurgeWaitQueue()
+{
+	M_WaitingHarvesters.RemoveAll([this](const FUnloadStationWaiter& Waiter)
+	{
+		const UHarvester* Harvester = Waiter.Harvester.Get();
+		return not IsValid(Harvester) || not Harvester->GetIsQueuedAtUnloadStation(*this);
+	});
+}
+
+int32 AResourceUnloadStation::GetFreeBayCount() const
+{
+	int32 FreeBays = 0;
+	for (const FUnloadBayState& Bay : M_Bays)
+	{
+		FreeBays += Bay.Harvester.IsValid() ? 0 : 1;
+	}
+	return FreeBays;
+}
+
+FVector AResourceUnloadStation::GetWaitingLocation(const int32 Slot) const
+{
+	const FTransform StationTransform(GetActorRotation(), GetActorLocation());
+	// A station whose old drop-off point lies in its bay picked the overflow point clear of the bay: wait there.
+	const FVector FirstSlotLocal = bUseOverflowDropOffPoint ? OverflowDropOffPoint : WaitingPoint;
+	FVector Location = StationTransform.TransformPosition(FirstSlotLocal);
+	FVector AwayFromStation = (Location - GetActorLocation()).GetSafeNormal2D();
+	if (AwayFromStation.IsNearlyZero())
+	{
+		AwayFromStation = GetActorForwardVector().GetSafeNormal2D();
+	}
+	Location += AwayFromStation * WaitingSlotSpacing * FMath::Max(0, Slot);
+	// The harvester projects it onto its navmesh, as it does the bay approach.
+	Location.Z = GetActorLocation().Z;
+	return Location;
+}
+
+int32 AResourceUnloadStation::GetWaitingHarvesterCount() const
+{
+	int32 Count = 0;
+	for (const FUnloadStationWaiter& Waiter : M_WaitingHarvesters)
+	{
+		const UHarvester* Harvester = Waiter.Harvester.Get();
+		Count += IsValid(Harvester) && Harvester->GetIsQueuedAtUnloadStation(*this) ? 1 : 0;
+	}
+	return Count;
 }
 
 void AResourceUnloadStation::ReleaseBay(const int32 BayIndex, const UHarvester* Harvester)

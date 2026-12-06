@@ -64,6 +64,21 @@ struct FHarvesterCargoPackSettings
 	float PackScale = 0.5f;
 };
 
+/**
+ * A harvester's place in an unload station's queue (WaitForUnloadBay) and its failed tries to dock this trip.
+ * A crane drop-off never takes cargo the instant way, so a harvester waits here until a bay is free.
+ */
+struct FHarvesterUnloadQueueState
+{
+	TWeakObjectPtr<AResourceUnloadStation> Station;
+	int32 Slot = INDEX_NONE;
+	// Asks the station for a bay every UnloadQueuePollSeconds while waiting.
+	FTimerHandle PollTimer;
+	// Docking attempts at the target drop-off that failed this trip (no path to the bay, slide too far). After
+	// MaxUnloadRouteFailures the drop-off is blacklisted for a while and another one is searched.
+	int32 RouteFailures = 0;
+};
+
 /** Unload progress shown in the owner's health bar (UW_HealthBar::ActionProgressBar) while a crane unloads it. */
 struct FHarvesterUnloadProgressState
 {
@@ -185,6 +200,12 @@ public:
 	bool GetIsLockedForUnload() const;
 
 	/**
+	 * @return True while the harvester waits in this station's queue for a free bay (WaitForUnloadBay). The station
+	 * purges queue entries that stop reporting this, so a harvester that leaves the queue any other way never blocks it.
+	 */
+	bool GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Station) const;
+
+	/**
 	 * @brief An order now waits behind the running harvest or return-cargo command: once the unload is over (or
 	 * docking fails), that command ends instead of going on harvesting, so the order runs.
 	 */
@@ -202,6 +223,10 @@ public:
 		return Slot ? Slot->CurrentAmount : 0;
 	}
 	EHarvesterAIAction MapTest_GetHarvestStatus() const { return M_HarvestStatus; }
+	/** @return How often this harvester unloaded the instant way (drop-offs without a crane for the cargo). */
+	int32 MapTest_GetInstantDropOffCount() const { return M_InstantDropOffCount; }
+	/** @return The waiting slot while queued for a bay; INDEX_NONE otherwise (also while still driving in). */
+	int32 MapTest_GetUnloadQueueSlot() const { return M_UnloadQueue.Slot; }
 	UResourceDropOff* MapTest_GetTargetDropOff() const { return M_TargetDropOff.Get(); }
 	/** @return The last pack this harvester left with dumped cargo (TryDumpCargoForPendingResourceSwitch), or null. */
 	ACPPResourceMaster* MapTest_GetLastCargoPack() const { return M_LastCargoPack.Get(); }
@@ -677,8 +702,10 @@ private:
 	/** @return The owner's health widget when it has an ActionProgressBar; null while it does not exist yet. */
 	UW_HealthBar* GetUnloadProgressHealthWidget();
 
-	// Set when the bay route failed for this trip; the old drop-off point is used until the cargo is delivered.
-	bool bM_SkipUnloadStationThisTrip = false;
+	FHarvesterUnloadQueueState M_UnloadQueue;
+
+	// Instant drop-offs (HarvestAIAction_DropOffResources) this harvester made; tests check crane cargo never does.
+	int32 M_InstantDropOffCount = 0;
 
 	// An order arrived while the harvester was locked for its unload; end the running command when the unload is over.
 	bool bM_EndCommandAfterUnload = false;
@@ -700,11 +727,33 @@ private:
 	float M_DockAlignElapsed = 0.f;
 	float M_DockAlignDuration = 0.f;
 
-	/** @return True when the drop-off has a crane with a free bay and this harvester now heads for it. */
+	/**
+	 * @return True when the target drop-off's crane unloads this cargo: the harvester now heads for a reserved bay or
+	 * waits in the station's queue. False: the drop-off takes the cargo the old way (no crane, or no bin for it).
+	 */
 	bool TryStartUnloadStationRoute();
+	/** @return The target drop-off's station when its crane unloads the cargo type; never unload those instantly. */
+	AResourceUnloadStation* GetTargetDropOffCraneStation() const;
 	void HarvestAIAction_MoveToUnloadBayApproach();
 	/** @return The bay approach moved onto this harvester's navmesh; Approach itself when nothing is found near it. */
 	FVector GetUnloadApproachOnNavMesh(const FVector& Approach) const;
+	/** @return Location moved onto this harvester's navmesh within Extent; Location itself when none is found. */
+	FVector ProjectOntoHarvesterNavMesh(const FVector& Location, const FVector& Extent) const;
+
+	/** @brief Joins the target station's queue, drives to its waiting slot and asks for a bay until one is free. */
+	void HarvestAIAction_WaitForUnloadBay();
+	void JoinUnloadQueue(AResourceUnloadStation& Station);
+	/** @return Within UnloadClaimRadius of the station: close enough to claim a bay or a queue place. */
+	bool GetIsNearUnloadStation(const AResourceUnloadStation& Station) const;
+	void MoveToUnloadWaitingSlot();
+	void PollUnloadBayWhileWaiting();
+	/** @brief Leaves the station's queue and stops asking for a bay (the harvester's own state; no movement change). */
+	void LeaveUnloadQueue();
+	/**
+	 * @brief The harvester could not get into its reserved bay. It gives the bay back and queues again; after
+	 * MaxUnloadRouteFailures in one trip it tries another drop-off. It never unloads the instant way instead.
+	 */
+	void OnUnloadRouteFailed(const FString& Reason);
 	void OnMoveToUnloadBayApproachFinished(FAIRequestID RequestID, const FPathFollowingResult& Result);
 	void HarvestAIAction_ReverseIntoUnloadBay();
 	void OnReverseIntoUnloadBayFinished(FAIRequestID RequestID, const FPathFollowingResult& Result);
@@ -715,8 +764,8 @@ private:
 	void OnDockedAtUnloadBay();
 	void SetForceReverse(bool bReverse);
 	void StopUnloadMovement();
-	/** @brief Gives the bay back; with bUseOldDropOffPoint the cargo goes to the drop-off point the old way this trip. */
-	void AbandonUnloadStation(bool bUseOldDropOffPoint);
+	/** @brief Stops the bay manoeuvre and gives the bay back. */
+	void AbandonUnloadStation();
 	void ReleaseUnloadBay();
 	bool GetIsValidUnloadStation() const;
 };

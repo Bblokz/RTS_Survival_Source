@@ -35,8 +35,26 @@ Design history: concept sheets and rough models in `_AssetSource/HQUnloadCrane/`
   pass of the rail over each bin socket (`Radixite`, `Metal`) in the bay's run direction.
 - **Harvester route.** At `MoveToDropOff`, if the drop-off has a station with a free bay, the harvester reserves the bay
   nearest to it, drives to a point 9 m ahead of the bay, then reverses in with the track path follower's force-reverse.
-  A short guided slide (teleport-lerp, at most 13 m, about 2.6 m/s and 90 deg/s) lines it up exactly. A third harvester, or one
-  whose route fails, uses the old drop-off point.
+  A short guided slide (teleport-lerp, at most 13 m, about 2.6 m/s and 90 deg/s) lines it up exactly.
+- **Waiting for a bay (2026-12-06).** A crane drop-off never takes cargo the instant way (owner's rule: more drop-off
+  buildings must matter for income, not only storage). When every bay is taken, the harvester joins the station's queue
+  (`JoinWaitQueue`, status `WaitForUnloadBay`), drives to its waiting slot and asks `TryReserveBay` every 0.5 s. Free
+  bays go to waiters in queue order, before harvesters that just arrived. Slot 0 is the overflow point on single-bay
+  stations, else `WaitingPoint` (HQ: station frame (1700, 1500), beside bay R's lane, outside the building's +Y side);
+  further slots line up `WaitingSlotSpacing` (800 cm) further from the station. A harvester whose route into the bay
+  fails (no path, approach not reached, slide too far) gives the bay back and queues again; after 3 failures in one trip
+  it blacklists that drop-off for a while and looks for another one. `HarvestAIAction_DropOffResources` refuses cargo a
+  crane unloads as a safety net.
+- **Refused cargo (2026-12-06).** A crane drop-off refuses cargo its crane has no bin for
+  (`UResourceDropOff::GetAcceptsHarvesterCargo` → `AResourceUnloadStation::GetRefusesHarvesterCargo`): the refinery
+  takes only radixite, the metal depot only metal, the HQ both. Harvesters skip a refusing drop-off when they look for
+  one, and one already heading there looks again, so metal goes to the HQ or a metal depot (and queues there when its
+  bays are busy). With no drop-off that takes it, the harvester stops with its cargo on board ("No Drop-Offs
+  Available!"). Player storage is unchanged; the refinery has no metal storage and the depot no radixite storage, so
+  nothing is stranded. The closest-drop-offs search (`UGameResourceManager::UpdateDropOffDataOnAsyncThread`) copies
+  `GetHarvesterCargoCapacity`, so refusing drop-offs never fill its 8 result slots. A station set up without
+  bays refuses nothing (old drop-off point). The Soviet refinery has bins for both.
+  Enemy AI harvesters use the same code, so their income also waits on bays.
 - **Unload.** The cargo is split into `TripsPerUnload` (3) chunks. Per trip the trolley runs to the bay, lowers, grabs (the
   pooled crystals (Pz I cargo mesh) or ingots (Pz IV cargo mesh) appear in the jaws), hoists, runs to the bin, lowers and opens. At that moment the chunk is
   credited through the drop-off and taken off the harvester in one step. The load in the air is only visual: if the
@@ -52,7 +70,7 @@ Design history: concept sheets and rough models in `_AssetSource/HQUnloadCrane/`
   unload ends for any reason, or docking fails, its next harvest step is replaced by ending the running command
   (`EndCommandForHeldOrder`), and the queue moves on to the order that waited. Shift-queued orders keep their old
   meaning (after the harvest command). System resets (`SetUnitToIdle`: towing, stuns, loading) still interrupt at once.
-  Bay-less harvesters at the overflow point are never locked.
+  Harvesters waiting for a bay are never locked: orders interrupt them and they leave the queue.
 - **Progress bar.** From docking until the unload ends, the harvester fills the `ActionProgressBar` in its health bar
   (`UW_HealthBar`, optional widget, collapsed by default; the harvesters use `W_BpHealthBar_Harvester`). The fill is the
   larger of the cargo already credited and the time since docking against `GetExpectedUnloadSeconds` (the station's last

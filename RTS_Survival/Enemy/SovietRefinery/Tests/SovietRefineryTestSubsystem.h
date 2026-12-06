@@ -21,7 +21,7 @@ enum class ESovietRefineryTestPhase : uint8
 	WaitingForActive,
 	WaitingForHarvesters,
 	// Each refinery's first harvester comes home with radixite, the second with metal: one docks under the crane,
-	// the other unloads at the overflow point.
+	// the other waits at the overflow point and docks after it.
 	ForcedUnload,
 	// No more help: the harvesters must find fields, harvest and deliver on their own.
 	NaturalHarvest

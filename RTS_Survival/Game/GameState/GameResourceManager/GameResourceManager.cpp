@@ -237,7 +237,8 @@ void UGameResourceManager::UpdateDropOffDataOnAsyncThread()
 			DropOffData.DropOff = EachDropOff;
 			DropOffData.OwningPlayer = Entry.OwningPlayer;
 			DropOffData.DropOffLocation = EachDropOff->GetDropOffLocationNotThreadSafe();
-			DropOffData.ResourceDropOffCapacity = EachDropOff->GetResourceDropOffCapacity();
+			// Without the cargo a crane drop-off refuses, so the closest-drop-offs search skips it for that cargo.
+			DropOffData.ResourceDropOffCapacity = EachDropOff->GetHarvesterCargoCapacity();
 			DropOffData.bIsActiveDropOff = EachDropOff->GetIsDropOffActive();
 			DropOffDataCollection.Add(DropOffData);
 		}

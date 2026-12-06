@@ -274,7 +274,8 @@ void USovietRefineryTestSubsystem::TickWaitingForHarvesters()
 		Finish();
 		return;
 	}
-	// Forced trip: harvester 0 brings radixite (crane bay), harvester 1 metal (crane or overflow).
+	// Forced trip: harvester 0 brings radixite, harvester 1 metal; both go through the crane's bay, the later one waits
+	// for it at the overflow point (ForcedTimeoutSeconds covers two unloads in a row).
 	for (FSovietRefineryUnderTest& Test : M_Refineries)
 	{
 		Test.DeliveredBaselineRadixite = GetDelivered(Test, ERTSResourceType::Resource_Radixite);

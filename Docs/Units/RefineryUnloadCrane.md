@@ -34,13 +34,14 @@ nose cranes (`build_nose_cranes.py`); option 4, the knuckle loader, was picked o
   in both.
 - **Bay and overflow.** The one bay sits on the old drop-off point, so a harvester that finds the bay taken would drive
   into the docked one. The station therefore has an overflow point at (1000, -1050), on the side the boom never swings
-  over, and the drop-off hands that out as its drop-off location. That harvester unloads instantly the old way, as a
-  third harvester does at the HQ. The path follower stops up to about 4.6 m short of the point (acceptance plus agent
+  over, and the drop-off hands that out as its drop-off location. Since 2026-12-06 that harvester waits there with its
+  cargo on board until the bay is free, then docks (see "Waiting for a bay" in HQUnloadCrane.md); nothing unloads
+  instantly there. The path follower stops up to about 4.6 m short of the point (acceptance plus agent
   radius), which is why the point is 11 m from the docked hull instead of right beside the bay, and why
   `UHarvester::OnMoveToDropOffFinished` counts a successful path to an overflow point as arrived (its 3D 2.5 m check
   would fail and send the harvester to the backup spot, which can lie in the bay).
-- **Cargo.** The refinery only has a radixite bin (socket `Radixite` on the bed). Metal harvesters never reserve the bay
-  and go to the overflow point.
+- **Cargo.** The refinery only has a radixite bin (socket `Radixite` on the bed). Since 2026-12-06 it refuses metal:
+  metal harvesters go to the HQ or a metal depot instead (see "Refused cargo" in HQUnloadCrane.md).
 - **Idle.** The boom waits halfway along the path, folded up over the open side.
 
 ## Tuning (BP_RefineryUnloadStation / C++ defaults)
@@ -63,9 +64,11 @@ MSYS_NO_PATHCONV=1 UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject /G
 ```
 
 Spawns an unpacked `Ger_Refinery_Truck` and two Pz IV harvesters carrying radixite (each half of the refinery's free
-storage, at most 450). Checks: exactly one docks (within 1.2 m and 12 deg) and is unloaded by the crane, the other
-unloads within 5.5 m of the overflow point and at least 4.5 m from the docked one, exactly the cargo is credited, in at least 4 store
-changes, and the bay is released. Then the pack-up check from the HQ test: the refinery packs up while a load is in the
+storage, at most 450). Checks: both dock (within 1.2 m and 12 deg) and are unloaded by the crane one after the other;
+the second waits within 5.5 m of the overflow point and at least 4.5 m from the docked one, with its cargo on board;
+no harvester unloads instantly; a third harvester carrying metal never queues, docks or unloads here and takes it to a
+second HQ spawned 65 m to the side (further away than the refinery), docks at its crane and is credited there; exactly
+the cargo is credited, in at least 6 store changes, and the bay is released. Then the pack-up check from the HQ test: the refinery packs up while a load is in the
 air, and cargo on board + credited must equal what was carried. Pictures: drop `-nullrhi`, add `-RenderOffscreen
 -UnloadStationCapture=<folder>`.
 

@@ -37,12 +37,41 @@ public:
 	void InitUnloadStation(UResourceDropOff* DropOff, UStaticMeshComponent* BuildingMesh);
 
 	/**
-	 * @brief Claims a free bay for a harvester on its way to the drop-off; a full station leaves it on the old path.
+	 * @brief Claims a free bay for a harvester. Harvesters waiting in the queue get free bays first, in the order they
+	 * queued, so one that just arrived cannot take the bay from one that has been waiting.
 	 * @param Harvester The harvester that wants to unload here.
 	 * @param OutBayIndex The claimed bay.
-	 * @return Whether a bay was claimed (or the harvester already held one).
+	 * @return Reserved (or it already held one), AllBaysTaken (wait: JoinWaitQueue), or Unavailable (no bays at all).
 	 */
-	bool TryReserveBay(UHarvester& Harvester, int32& OutBayIndex);
+	EUnloadBayReservation TryReserveBay(UHarvester& Harvester, int32& OutBayIndex);
+
+	/**
+	 * @brief Whether this station's crane unloads the resource, so the drop-off never takes it the instant way.
+	 * True before the station is set up too (it pops in after the deploy): harvesters wait for it.
+	 */
+	bool GetUnloadsResourceByCrane(ERTSResourceType Resource) const;
+
+	/**
+	 * @brief Whether this station turns the resource away: the crane has no bin for it (metal at the refinery), so
+	 * harvesters carrying it pick another drop-off. A station set up without bays refuses nothing (its drop-off point
+	 * still takes cargo the old way).
+	 */
+	bool GetRefusesHarvesterCargo(ERTSResourceType Resource) const;
+
+	/**
+	 * @brief Puts the harvester in the queue for the next free bay (no-op when it is already queued).
+	 * @param Harvester Must already report GetIsQueuedAtUnloadStation for this station, or the next purge drops it.
+	 * @return Its waiting slot: 0 is the spot nearest the bays, further slots line up away from the station.
+	 */
+	int32 JoinWaitQueue(UHarvester& Harvester);
+
+	void LeaveWaitQueue(const UHarvester* Harvester);
+
+	/** @return Where the harvester in this waiting slot parks (world, station height): clear of every bay lane. */
+	FVector GetWaitingLocation(int32 Slot) const;
+
+	/** @return Harvesters waiting for a bay right now (test hook and debugging). */
+	int32 GetWaitingHarvesterCount() const;
 
 	/** @brief Frees the bay if this harvester holds it; any unload in progress stops without crediting more. */
 	void ReleaseBay(int32 BayIndex, const UHarvester* Harvester);
@@ -74,7 +103,8 @@ public:
 	bool GetCanUnloadResource(ERTSResourceType Resource) const;
 
 	/**
-	 * @brief Where harvesters without a free bay unload the old way, when the old drop-off point lies in a bay.
+	 * @brief The drop-off point to use instead of the drop-off's own, when that one lies in a bay: where harvesters
+	 * with cargo the crane has no bin for unload, and where harvesters wait for a bay (GetWaitingLocation).
 	 * @param OutLocation The overflow point in world space.
 	 * @return False when the station keeps the drop-off's own point (the HQ).
 	 */
@@ -233,13 +263,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Payload")
 	float BinTextHeight = 260.f;
 
-	// When the drop-off's own point lies inside a bay, harvesters that find no free bay unload here instead, so they
-	// do not drive into the docked harvester (station frame, cm).
+	// When the drop-off's own point lies inside a bay, cargo the crane has no bin for is unloaded here instead, and
+	// harvesters wait here for a free bay, so they do not drive into the docked harvester (station frame, cm).
 	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Bays")
 	bool bUseOverflowDropOffPoint = false;
 
 	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Bays", meta=(EditCondition="bUseOverflowDropOffPoint"))
 	FVector OverflowDropOffPoint = FVector::ZeroVector;
+
+	// Where the first harvester waits for a free bay when the station has no overflow point (station frame, cm). The
+	// HQ's is beside bay R's lane, outside the building's +Y side; the bays' lanes and the -Y training lane stay free.
+	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Bays", meta=(EditCondition="!bUseOverflowDropOffPoint"))
+	FVector WaitingPoint = FVector(1700.f, 1500.f, 0.f);
+
+	// Further waiting harvesters line up this far apart, away from the station's centre (cm; a hull is ~6.5 m long).
+	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Bays", meta=(ClampMin="300"))
+	float WaitingSlotSpacing = 800.f;
 
 	/** @brief Hook for stations with more moving parts than the trolley (the refinery's knuckle boom). */
 	virtual void OnTrolleyCreated(FUnloadTrolley& Trolley) {}
@@ -281,6 +320,13 @@ private:
 	TArray<FUnloadBayState> M_Bays;
 	TArray<FUnloadTrolley> M_Trolleys;
 	TArray<FUnloadFallingItem> M_FallingItems;
+
+	// Harvesters waiting for a bay, first come first served. Entries whose harvester died or stopped waiting here are
+	// purged before every use, so a harvester that leaves without saying so never blocks the queue.
+	TArray<FUnloadStationWaiter> M_WaitingHarvesters;
+
+	void PurgeWaitQueue();
+	int32 GetFreeBayCount() const;
 
 	TWeakObjectPtr<UResourceDropOff> M_DropOff;
 	TWeakObjectPtr<UStaticMeshComponent> M_BuildingMesh;

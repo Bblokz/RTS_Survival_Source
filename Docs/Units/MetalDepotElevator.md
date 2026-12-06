@@ -45,9 +45,11 @@ picked and built the same day.
 - **Credit.** 32 bars per unload, four chunks (`TripsPerUnload`): every eighth bar that lands credits one chunk through
   the drop-off, with the pop-up. The last bar credits whatever is left. Bars in the air are only visual: when the
   harvester leaves or the bin fills, the ones still in flight vanish and the apron goes up.
-- **Overflow.** The old drop-off point (-92, -352) lies under the boot, so bay-less harvesters go to the overflow point
-  (1050, -750), east of the depot and about 11 m from the docked hull (see the refinery doc for why it is that far).
-- **Cargo.** Only metal has a bin. Vehicle-parts harvesters never reserve the bay and go to the overflow point.
+- **Overflow.** The old drop-off point (-92, -352) lies under the boot, so harvesters that find the bay taken wait at the
+  overflow point (1050, -750), east of the depot and about 11 m from the docked hull (see the refinery doc for why it is
+  that far), and dock once the bay is free.
+- **Cargo.** Only metal has a bin. Since 2026-12-06 the depot refuses every other cargo (radixite goes to the HQ or a
+  refinery; see "Refused cargo" in HQUnloadCrane.md).
 
 The rig numbers live in both the C++ defaults and `build_bucket_elevator.py`; change them in both.
 
@@ -75,8 +77,9 @@ MSYS_NO_PATHCONV=1 UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject /G
 
 The refinery's single-bay run with metal: an unpacked `Ger_MetalVault_Truck` and two Pz IV harvesters carrying metal
 (each half the depot's free metal storage, at most 225). Exactly one docks (within 1.2 m and 12 deg of the station's dock
-transform) and is unloaded by the elevator, the other unloads at the overflow point, exactly the cargo is credited in
-at least 4 store changes, and the bay is released. Then the pack-up check. Pictures: drop `-nullrhi`, add
+transform) and is unloaded by the elevator, the other waits at the overflow point and docks after it (no instant
+unload), a third harvester carrying radixite never queues, docks or unloads here and unloads at a second HQ further away, exactly the cargo
+is credited in at least 6 store changes, and the bay is released. Then the pack-up check. Pictures: drop `-nullrhi`, add
 `-RenderOffscreen -UnloadStationCapture=<folder>`. Single-bay runs capture `rig_lowering` (apron swing), `station_busy`,
 `mid_unload_06s/14s/24s` (bars on the belt and in the air), `after_unload` and `pack_up_moment`.
 

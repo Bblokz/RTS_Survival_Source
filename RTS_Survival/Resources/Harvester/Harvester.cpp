@@ -218,8 +218,9 @@ bool UHarvester::GetIsTargetResourceHarvestable() const
 
 bool UHarvester::GetHasTargetDropOffCapacity() const
 {
-	return M_TargetDropOff.IsValid() && M_TargetDropOff->GetIsDropOffActive() && M_TargetDropOff->GetDropOffCapacity(
-		M_TargetResourceType) > 0;
+	return M_TargetDropOff.IsValid() && M_TargetDropOff->GetIsDropOffActive()
+		&& M_TargetDropOff->GetAcceptsHarvesterCargo(M_TargetResourceType)
+		&& M_TargetDropOff->GetDropOffCapacity(M_TargetResourceType) > 0;
 }
 
 FVector UHarvester::GetHarvesterLocation() const
@@ -598,6 +599,7 @@ void UHarvester::TerminateHarvestCommand()
 		break;
 	case EHarvesterAIAction::AsyncFindResource:
 	case EHarvesterAIAction::AsyncFindDropOff:
+	case EHarvesterAIAction::WaitForUnloadBay:
 		if (GetIsValidAIController())
 		{
 			if (UPathFollowingComponent* PathFollowingComponent = M_AIController->GetPathFollowingComponent())
@@ -620,7 +622,8 @@ void UHarvester::TerminateHarvestCommand()
 	// Player orders wait out the unload (GetIsLockedForUnload); this runs mid-unload only for system resets (towing,
 	// stuns) and pack-up. The bay is freed; what already landed stays credited, the rest stays on board.
 	ReleaseUnloadBay();
-	bM_SkipUnloadStationThisTrip = false;
+	LeaveUnloadQueue();
+	M_UnloadQueue.RouteFailures = 0;
 	bM_EndCommandAfterUnload = false;
 	HarvestDebug("Harvester terminated logic: " + GetStringHarvesterAIStatus(M_HarvestStatus), FColor::Red);
 	ResetHarvesterLocation();
@@ -681,6 +684,7 @@ void UHarvester::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ResetHarvesterLocation();
 	ReleaseUnloadBay();
+	LeaveUnloadQueue();
 	Super::EndPlay(EndPlayReason);
 	if (const UWorld* World = GetWorld())
 	{
@@ -818,6 +822,9 @@ void UHarvester::HarvestAIExecuteAction(const EHarvesterAIAction Action)
 		HarvestAIAction_ReverseIntoUnloadBay();
 		break;
 	case EHarvesterAIAction::CraneUnloading:
+		break;
+	case EHarvesterAIAction::WaitForUnloadBay:
+		HarvestAIAction_WaitForUnloadBay();
 		break;
 	case EHarvesterAIAction::UnstuckTowardsResource:
 	case EHarvesterAIAction::UnstuckTowardsDropOff:
@@ -1153,7 +1160,9 @@ void UHarvester::AsyncOnReceiveResource(TArray<TWeakObjectPtr<UResourceComponent
 
 void UHarvester::HarvestAIAction_AsyncGetDropOff()
 {
-	bM_SkipUnloadStationThisTrip = false;
+	// A new search: the queue spot and the failed docking tries belonged to the previous target.
+	LeaveUnloadQueue();
+	M_UnloadQueue.RouteFailures = 0;
 	if (not IsValid(M_GameResourceManager))
 	{
 		HarvestDebug(
@@ -1194,7 +1203,9 @@ void UHarvester::AsyncOnReceivedDropOffs(const TArray<TWeakObjectPtr<UResourceDr
 	}
 	for (auto EachDropOff : DropOffs)
 	{
+		// A crane drop-off without a bin for this cargo (metal at the refinery) refuses it: find one that takes it.
 		if (not EachDropOff.IsValid() || not EachDropOff->GetIsDropOffActive()
+			|| not EachDropOff->GetAcceptsHarvesterCargo(M_TargetResourceType)
 			|| EachDropOff->GetDropOffCapacity(M_TargetResourceType) <= 0)
 		{
 			continue;
@@ -1236,7 +1247,14 @@ void UHarvester::HarvestAIAction_MoveToDropOff()
 	{
 		return;
 	}
+	if (not M_TargetDropOff->GetAcceptsHarvesterCargo(M_TargetResourceType))
+	{
+		HarvestDebug("Drop-off refuses this cargo (no bin for it); find another one.", FColor::Orange);
+		HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
+		return;
+	}
 	M_LastDropOffLocation = M_TargetDropOff->GetDropOffLocationNotThreadSafe();
+	// A crane drop-off: a reserved bay or the queue for one, never the instant drop-off below.
 	if (TryStartUnloadStationRoute())
 	{
 		return;
@@ -1468,6 +1486,20 @@ void UHarvester::HarvestAIAction_DropOffResources()
 		HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
 		return;
 	}
+	if (not M_TargetDropOff->GetAcceptsHarvesterCargo(M_TargetResourceType))
+	{
+		HarvestDebug("Drop-off refuses this cargo (no bin for it); find another one.", FColor::Orange);
+		HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
+		return;
+	}
+	if (IsValid(GetTargetDropOffCraneStation()))
+	{
+		// Safety net: cargo a crane unloads only arrives through a bay (route or queue), never in one step here.
+		HarvestDebug("Crane drop-off reached the instant drop-off; take the bay route instead.", FColor::Orange);
+		HarvestAIExecuteAction(EHarvesterAIAction::MoveToDropOff);
+		return;
+	}
+	++M_InstantDropOffCount;
 	RotateTowardsTargetLocation(M_TargetDropOff->GetDropOffLocationNotThreadSafe());
 	const int32 AmountLeft = M_TargetDropOff->DropOffResources(M_TargetResourceType, GetDropOffAmount());
 	if (M_CargoSpace.Contains(M_TargetResourceType))
@@ -1666,7 +1698,7 @@ bool UHarvester::GetIsValidOwnerHarvesterInterface() const
 
 void UHarvester::OnDroppedOffAllTargetResources()
 {
-	bM_SkipUnloadStationThisTrip = false;
+	M_UnloadQueue.RouteFailures = 0;
 	OnCargoEmptyRemoveReturnCargoAbility();
 	if (M_TargetResourceTypeAfterDropOff != ERTSResourceType::Resource_None)
 	{
@@ -2155,23 +2187,38 @@ namespace HarvesterUnloadPrivate
 	// The approach comes at the station's height; this box finds the navmesh under or over it (station origins are not
 	// always on the ground) without jumping to another level of the terrain far away.
 	const FVector ApproachProjectionExtent(150.f, 150.f, 800.f);
+	// Waiting for a bay: how often the harvester asks the station, and how close to its waiting slot counts as there.
+	constexpr float UnloadQueuePollSeconds = 0.5f;
+	constexpr float WaitingSlotReachedDistance = 300.f;
+	// A waiting slot may land on a prop or rock: search wider than for the approach.
+	const FVector WaitingSlotProjectionExtent(600.f, 600.f, 800.f);
+	// Failed tries to get into a bay of one drop-off in one trip before the harvester tries another drop-off.
+	constexpr int32 MaxUnloadRouteFailures = 3;
+	// A harvester claims a bay or a queue place only this close to the station (cm, from the building's origin):
+	// one claimed from a distant field would hold an empty bay for its whole drive. Covers the farthest first waiting
+	// slot (the Soviet crane's overflow point, ~30 m out).
+	constexpr float UnloadClaimRadius = 5000.f;
 }
 
 FVector UHarvester::GetUnloadApproachOnNavMesh(const FVector& Approach) const
 {
+	return ProjectOntoHarvesterNavMesh(Approach, HarvesterUnloadPrivate::ApproachProjectionExtent);
+}
+
+FVector UHarvester::ProjectOntoHarvesterNavMesh(const FVector& Location, const FVector& Extent) const
+{
 	const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 	if (not IsValid(NavSystem) || not IsValid(M_AIController))
 	{
-		return Approach;
+		return Location;
 	}
-	const ANavigationData* NavData = NavSystem->GetNavDataForProps(M_AIController->GetNavAgentPropertiesRef(), Approach);
+	const ANavigationData* NavData = NavSystem->GetNavDataForProps(M_AIController->GetNavAgentPropertiesRef(), Location);
 	FNavLocation Projected;
-	if (NavSystem->ProjectPointToNavigation(Approach, Projected, HarvesterUnloadPrivate::ApproachProjectionExtent,
-	                                        NavData))
+	if (NavSystem->ProjectPointToNavigation(Location, Projected, Extent, NavData))
 	{
 		return Projected.Location;
 	}
-	return Approach;
+	return Location;
 }
 
 FVector UHarvester::GetCargoWorldLocation() const
@@ -2281,6 +2328,11 @@ bool UHarvester::GetIsLockedForUnload() const
 		|| M_HarvestStatus == EHarvesterAIAction::CraneUnloading;
 }
 
+bool UHarvester::GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Station) const
+{
+	return M_HarvestStatus == EHarvesterAIAction::WaitForUnloadBay && M_UnloadQueue.Station.Get() == &Station;
+}
+
 void UHarvester::HoldNewOrderUntilUnloaded()
 {
 	if (not GetIsLockedForUnload())
@@ -2326,24 +2378,199 @@ void UHarvester::MapTest_SetCargo(const ERTSResourceType ResourceType, const int
 	OnHarvestedAddReturnCargoAbility();
 }
 
+AResourceUnloadStation* UHarvester::GetTargetDropOffCraneStation() const
+{
+	if (not M_TargetDropOff.IsValid())
+	{
+		return nullptr;
+	}
+	AResourceUnloadStation* Station = M_TargetDropOff->GetUnloadStation();
+	if (not IsValid(Station) || not Station->GetUnloadsResourceByCrane(M_TargetResourceType))
+	{
+		return nullptr;
+	}
+	return Station;
+}
+
 bool UHarvester::TryStartUnloadStationRoute()
 {
-	if (bM_SkipUnloadStationThisTrip || not M_TargetDropOff.IsValid())
+	AResourceUnloadStation* Station = GetTargetDropOffCraneStation();
+	if (not IsValid(Station))
 	{
 		return false;
 	}
-	AResourceUnloadStation* Station = M_TargetDropOff->GetUnloadStation();
-	int32 BayIndex = INDEX_NONE;
-	if (not IsValid(Station) || not Station->GetCanUnloadResource(M_TargetResourceType)
-		|| not Station->TryReserveBay(*this, BayIndex))
+	if (not GetIsNearUnloadStation(*Station))
 	{
+		// Claim nothing from afar: a bay held during a long drive would stand empty while others wait beside it.
+		HarvestAIExecuteAction(EHarvesterAIAction::WaitForUnloadBay);
+		return true;
+	}
+	int32 BayIndex = INDEX_NONE;
+	switch (Station->TryReserveBay(*this, BayIndex))
+	{
+	case EUnloadBayReservation::Reserved:
+		M_UnloadStation = Station;
+		M_UnloadBayIndex = BayIndex;
+		HarvestDebug("Reserved unload bay " + FString::FromInt(BayIndex), FColor::Green);
+		HarvestAIExecuteAction(EHarvesterAIAction::MoveToUnloadBayApproach);
+		return true;
+	case EUnloadBayReservation::AllBaysTaken:
+		HarvestAIExecuteAction(EHarvesterAIAction::WaitForUnloadBay);
+		return true;
+	case EUnloadBayReservation::Unavailable:
 		return false;
+	}
+	return false;
+}
+
+void UHarvester::HarvestAIAction_WaitForUnloadBay()
+{
+	AResourceUnloadStation* Station = GetTargetDropOffCraneStation();
+	UWorld* World = GetWorld();
+	if (not IsValid(Station) || not IsValid(World))
+	{
+		HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
+		return;
+	}
+	// Before joining: the station keeps only harvesters that report themselves queued there.
+	M_UnloadQueue.Station = Station;
+	M_UnloadQueue.Slot = INDEX_NONE;
+	if (GetIsNearUnloadStation(*Station))
+	{
+		JoinUnloadQueue(*Station);
+	}
+	else
+	{
+		// Far out: drive in first; the poll asks for a bay (or a queue place) once the harvester is near.
+		HarvestDebug("Drive to the unload station before claiming a bay.", FColor::Yellow);
+		MoveToUnloadWaitingSlot();
+	}
+	World->GetTimerManager().SetTimer(M_UnloadQueue.PollTimer, this, &UHarvester::PollUnloadBayWhileWaiting,
+	                                  HarvesterUnloadPrivate::UnloadQueuePollSeconds, true);
+}
+
+void UHarvester::JoinUnloadQueue(AResourceUnloadStation& Station)
+{
+	M_UnloadQueue.Slot = Station.JoinWaitQueue(*this);
+	HarvestDebug("All unload bays taken; wait in slot " + FString::FromInt(M_UnloadQueue.Slot), FColor::Yellow);
+	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s waits for an unload bay slot=%d"), *GetNameSafe(GetOwner()),
+	       M_UnloadQueue.Slot);
+	MoveToUnloadWaitingSlot();
+}
+
+bool UHarvester::GetIsNearUnloadStation(const AResourceUnloadStation& Station) const
+{
+	return FVector::Dist2D(GetHarvesterLocation(), Station.GetActorLocation())
+		<= HarvesterUnloadPrivate::UnloadClaimRadius;
+}
+
+void UHarvester::MoveToUnloadWaitingSlot()
+{
+	using namespace HarvesterUnloadPrivate;
+	const AResourceUnloadStation* Station = M_UnloadQueue.Station.Get();
+	if (not IsValid(Station) || not GetIsValidAIController())
+	{
+		return;
+	}
+	// Not queued yet (still driving in): head for the first slot.
+	const int32 Slot = FMath::Max(0, M_UnloadQueue.Slot);
+	const FVector WaitLocation = ProjectOntoHarvesterNavMesh(Station->GetWaitingLocation(Slot),
+	                                                         WaitingSlotProjectionExtent);
+	M_CurrentDropOffMoveGoal = WaitLocation;
+	if (FVector::Dist2D(GetHarvesterLocation(), WaitLocation) <= WaitingSlotReachedDistance)
+	{
+		return;
+	}
+	// No finish callback: the harvester waits wherever the move ends (another waiter may stand in the way), and the
+	// poll takes it to the bay as soon as one is free.
+	M_AIController->MoveToLocation(WaitLocation, ApproachAcceptanceRadius);
+}
+
+void UHarvester::PollUnloadBayWhileWaiting()
+{
+	AResourceUnloadStation* Station = M_UnloadQueue.Station.Get();
+	if (M_HarvestStatus != EHarvesterAIAction::WaitForUnloadBay)
+	{
+		LeaveUnloadQueue();
+		return;
+	}
+	if (not GetHasTargetDropOffCapacity() || not IsValid(Station) || Station != GetTargetDropOffCraneStation())
+	{
+		HarvestDebug("Waited-for drop-off is gone, full or packed up; find another.", FColor::Orange);
+		LeaveUnloadQueue();
+		HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
+		return;
+	}
+	const bool bIsInQueue = M_UnloadQueue.Slot != INDEX_NONE;
+	if (not bIsInQueue && not GetIsNearUnloadStation(*Station))
+	{
+		if (GetIsValidAIController() && M_AIController->GetMoveStatus() == EPathFollowingStatus::Idle)
+		{
+			OnUnloadRouteFailed(TEXT("the drive to the unload station ended far from it"));
+		}
+		return;
+	}
+	int32 BayIndex = INDEX_NONE;
+	const EUnloadBayReservation Reservation = Station->TryReserveBay(*this, BayIndex);
+	if (Reservation == EUnloadBayReservation::AllBaysTaken)
+	{
+		if (not bIsInQueue)
+		{
+			JoinUnloadQueue(*Station);
+		}
+		return;
+	}
+	LeaveUnloadQueue();
+	if (Reservation == EUnloadBayReservation::Unavailable)
+	{
+		// The station turned out to have no bays: the drop-off's old way.
+		HarvestAIExecuteAction(EHarvesterAIAction::MoveToDropOff);
+		return;
 	}
 	M_UnloadStation = Station;
 	M_UnloadBayIndex = BayIndex;
-	HarvestDebug("Reserved unload bay " + FString::FromInt(BayIndex), FColor::Green);
+	// End the drive to the waiting slot first, so nothing of it can finish into the approach move.
+	if (GetIsValidAIController())
+	{
+		M_AIController->StopMovement();
+	}
+	HarvestDebug("Bay " + FString::FromInt(BayIndex) + " is free after waiting", FColor::Green);
 	HarvestAIExecuteAction(EHarvesterAIAction::MoveToUnloadBayApproach);
-	return true;
+}
+
+void UHarvester::LeaveUnloadQueue()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_UnloadQueue.PollTimer);
+	}
+	if (AResourceUnloadStation* Station = M_UnloadQueue.Station.Get())
+	{
+		Station->LeaveWaitQueue(this);
+	}
+	M_UnloadQueue.Station.Reset();
+	M_UnloadQueue.Slot = INDEX_NONE;
+}
+
+void UHarvester::OnUnloadRouteFailed(const FString& Reason)
+{
+	AbandonUnloadStation();
+	++M_UnloadQueue.RouteFailures;
+	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s unload route failed (%d of %d): %s"), *GetNameSafe(GetOwner()),
+	       M_UnloadQueue.RouteFailures, HarvesterUnloadPrivate::MaxUnloadRouteFailures, *Reason);
+	if (M_UnloadQueue.RouteFailures < HarvesterUnloadPrivate::MaxUnloadRouteFailures)
+	{
+		HarvestDebug(Reason + "; queue for a bay again.", FColor::Orange);
+		HarvestAIExecuteAction(EHarvesterAIAction::WaitForUnloadBay);
+		return;
+	}
+	// This drop-off's bays cannot be reached from here: try another one for a while (the blacklist clears itself).
+	HarvestDebug(Reason + "; give up on this drop-off for now.", FColor::Red);
+	if (M_TargetDropOff.IsValid())
+	{
+		M_DropOffBlacklist.Add(M_TargetDropOff);
+	}
+	HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
 }
 
 void UHarvester::HarvestAIAction_MoveToUnloadBayApproach()
@@ -2351,7 +2578,7 @@ void UHarvester::HarvestAIAction_MoveToUnloadBayApproach()
 	using namespace HarvesterUnloadPrivate;
 	if (not GetIsValidAIController() || not GetIsValidUnloadStation())
 	{
-		AbandonUnloadStation(true);
+		OnUnloadRouteFailed(TEXT("no controller or station for the bay approach"));
 		return;
 	}
 	const FVector Approach = GetUnloadApproachOnNavMesh(M_UnloadStation->GetApproachLocation(M_UnloadBayIndex, *this));
@@ -2371,11 +2598,10 @@ void UHarvester::HarvestAIAction_MoveToUnloadBayApproach()
 		HarvestAIExecuteAction(EHarvesterAIAction::ReverseIntoUnloadBay);
 		return;
 	}
-	HarvestDebug("No path to the unload bay; use the old drop-off point.", FColor::Orange);
 	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s no path to unload bay %d approach=%s from=%s result=%d"),
 	       *GetNameSafe(GetOwner()), M_UnloadBayIndex, *Approach.ToCompactString(),
 	       *GetHarvesterLocation().ToCompactString(), static_cast<int32>(MoveResult));
-	AbandonUnloadStation(true);
+	OnUnloadRouteFailed(TEXT("no path to the unload bay"));
 }
 
 void UHarvester::OnMoveToUnloadBayApproachFinished(FAIRequestID RequestID, const FPathFollowingResult& Result)
@@ -2396,11 +2622,10 @@ void UHarvester::OnMoveToUnloadBayApproachFinished(FAIRequestID RequestID, const
 		HarvestAIExecuteAction(EHarvesterAIAction::ReverseIntoUnloadBay);
 		return;
 	}
-	HarvestDebug("Did not reach the unload bay approach; use the old drop-off point.", FColor::Orange);
 	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s did not reach unload bay %d approach=%s at=%s"),
 	       *GetNameSafe(GetOwner()), M_UnloadBayIndex, *M_CurrentDropOffMoveGoal.ToCompactString(),
 	       *GetHarvesterLocation().ToCompactString());
-	AbandonUnloadStation(true);
+	OnUnloadRouteFailed(TEXT("did not reach the unload bay approach"));
 }
 
 void UHarvester::HarvestAIAction_ReverseIntoUnloadBay()
@@ -2410,7 +2635,7 @@ void UHarvester::HarvestAIAction_ReverseIntoUnloadBay()
 	if (not GetIsValidAIController() || not GetIsValidUnloadStation()
 		|| not M_UnloadStation->GetDockTransform(M_UnloadBayIndex, *this, Dock))
 	{
-		AbandonUnloadStation(true);
+		OnUnloadRouteFailed(TEXT("no dock transform for the bay"));
 		return;
 	}
 	M_DockAlignTarget = Dock;
@@ -2504,14 +2729,14 @@ void UHarvester::StartDockAlignment()
 	if (not IsValid(Owner) || not IsValid(World) || not GetIsValidUnloadStation()
 		|| not M_UnloadStation->GetDockTransform(M_UnloadBayIndex, *this, M_DockAlignTarget))
 	{
-		AbandonUnloadStation(true);
+		OnUnloadRouteFailed(TEXT("no dock transform for the guided slide"));
 		return;
 	}
 	const float Distance = FVector::Dist2D(Owner->GetActorLocation(), M_DockAlignTarget.GetLocation());
 	if (Distance > MaxGuidedSlideDistance)
 	{
-		HarvestDebug("Ended too far from the unload bay; use the old drop-off point.", FColor::Orange);
-		AbandonUnloadStation(true);
+		OnUnloadRouteFailed(FString::Printf(TEXT("ended %.0f cm from the unload bay, too far for the guided slide"),
+		                                    Distance));
 		return;
 	}
 	M_DockAlignStart = Owner->GetActorTransform();
@@ -2566,7 +2791,7 @@ void UHarvester::OnDockedAtUnloadBay()
 {
 	if (not GetIsValidUnloadStation() || not M_TargetDropOff.IsValid())
 	{
-		AbandonUnloadStation(false);
+		AbandonUnloadStation();
 		HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
 		return;
 	}
@@ -2613,16 +2838,10 @@ void UHarvester::StopUnloadMovement()
 	SetForceReverse(false);
 }
 
-void UHarvester::AbandonUnloadStation(const bool bUseOldDropOffPoint)
+void UHarvester::AbandonUnloadStation()
 {
 	StopUnloadMovement();
 	ReleaseUnloadBay();
-	if (not bUseOldDropOffPoint)
-	{
-		return;
-	}
-	bM_SkipUnloadStationThisTrip = true;
-	HarvestAIExecuteAction(EHarvesterAIAction::MoveToDropOff);
 }
 
 void UHarvester::ReleaseUnloadBay()

@@ -49,9 +49,21 @@ public:
 	 */
 	int32 DropOffResourcesFromCrane(ERTSResourceType ResourceType, int32 Amount, const FVector& TextLocation);
 
-	/** @brief The crane that unloads harvesters here (the HQ's loop crane); harvesters without a free bay use the old path. */
+	/** @brief The crane that unloads harvesters here; harvesters without a free bay wait in its queue. */
 	void SetUnloadStation(AResourceUnloadStation* Station);
 	AResourceUnloadStation* GetUnloadStation() const;
+
+	/**
+	 * @brief Whether harvesters may bring this cargo here. A crane drop-off refuses cargo its crane has no bin for
+	 * (the refinery takes only radixite, the metal depot only metal); player storage is not affected.
+	 */
+	bool GetAcceptsHarvesterCargo(ERTSResourceType Resource) const;
+
+	/**
+	 * @return The drop-off capacity without the resources harvesters may not bring here (GetAcceptsHarvesterCargo), for
+	 * the harvesters' closest drop-off search: a refusing drop-off never takes one of its few result slots.
+	 */
+	TMap<ERTSResourceType, FHarvesterCargoSlot> GetHarvesterCargoCapacity() const;
 
 	/**
 	 * @brief Sets how fast this building's unload station runs (Fast Unload field kit); kept here, not on the station,
