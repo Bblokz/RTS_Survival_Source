@@ -71,3 +71,7 @@ UnrealEditor-Cmd.exe RTS_Survival.uproject /Game/RTS_Survival/Maps/UnitTests/Tes
 ```
 
 Add `-UISnapshotHoverAction` to check that the panel hides while an action button is hovered.
+
+Every capture logs `UISNAPSHOT factory quick access panel visible 0/1`. On a map without player trucks, such as
+`/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall`, it must say 0 with a soldier selected and with nothing
+selected.

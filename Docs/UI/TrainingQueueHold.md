@@ -24,6 +24,7 @@ On a training item:
 
 `FTrainingWidgetState::QueueStatus` drives a marker that `UW_TrainingItem` builds in C++ over its own size box content in `NativeOnInitialized`, before Slate builds the item. Wrapping it later would rebuild the button and the cooldown clock. The Blueprint layout needs no change.
 - `QS_OnHold`: the icon dims (35% black veil, inset 3 units so the frame gutter stays clear) and a dark plate across the middle says **ON HOLD** in amber.
+- `QS_Waiting`: the option is queued and not held, but an item of another option trains first. The same dark plate across the middle says **WAITING** in the same amber, with no veil: the item trains on its own once the items ahead finish. The option that trains now is never marked waiting, even when more of its own items are queued. With nothing in training (empty queue), no item shows it.
 - `QS_ShortOfResources`: only on the item in training while it cannot pay its next second. A dark plate along the top names the missing resource in orange (**NO RADIXITE**, **NO METAL**, **NO PARTS**, **NO FUEL**, **NO AMMO**, **NO INTEL**). It comes from `UTrainerComponent::GetActiveItemShortfall`, so it changes when another resource runs out.
   - Blueprint shortfalls show **NO PLANS**; anything else shows **NO FUNDS**. The menu maps blueprint errors itself, in `TrainingMenuQueueStatus::GetShortResourceOfQueueShortfall`.
   - The plate sits at the top so the queue count in the bottom corner stays readable.

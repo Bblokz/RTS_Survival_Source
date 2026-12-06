@@ -171,6 +171,8 @@ private:
 	// objects each filter has registered and discovered.
 	void ShowMapObjectFiltersForStep() const;
 	void LogMapObjectFilterCounts() const;
+	// Says whether the factory quick access panel shows, e.g. to check it stays away on maps without trucks.
+	void LogFactoryQuickAccessPanel() const;
 	// Gallery behaviour descriptions get sample data through SetupDescription (alternating buff and debuff).
 	void SetupSampleBehaviourDescription(UUserWidget& GalleryWidget);
 	bool ClickGlassButtonIn(UUserWidget* const OwnerWidget, const FName& GlassButtonName) const;

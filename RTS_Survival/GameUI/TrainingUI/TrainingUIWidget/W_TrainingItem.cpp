@@ -33,6 +33,8 @@ namespace TrainingItemQueueStatusLook
 	const FLinearColor HoldVeilColor(0.f, 0.f, 0.f, 0.35f);
 	const FLinearColor HoldPlateColor(0.02f, 0.02f, 0.02f, 0.85f);
 	const FColor HoldLabelAmberSRGB(255, 184, 28);
+	// No dimming: a waiting item trains on its own once the items ahead finish, so it should not look held.
+	const FLinearColor WaitingVeilColor(0.f, 0.f, 0.f, 0.f);
 
 	// No red tint over the icon: the menu already tints items locked by a requirement red.
 	const FLinearColor ShortVeilColor(0.f, 0.f, 0.f, 0.f);
@@ -205,21 +207,38 @@ void UW_TrainingItem::ApplyQueueStatus()
 	}
 	M_QueueStatusWidgets.Veil->SetVisibility(ESlateVisibility::HitTestInvisible);
 	M_QueueStatusWidgets.Plate->SetVisibility(ESlateVisibility::HitTestInvisible);
-	if (QueueStatus == ETrainingItemQueueStatus::QS_OnHold)
+	switch (QueueStatus)
 	{
+	case ETrainingItemQueueStatus::QS_OnHold:
 		ApplyOnHoldLook();
 		return;
+	case ETrainingItemQueueStatus::QS_Waiting:
+		ApplyWaitingLook();
+		return;
+	default:
+		ApplyShortOfResourcesLook(M_TrainingItemState.ShortResource);
 	}
-	ApplyShortOfResourcesLook(M_TrainingItemState.ShortResource);
 }
 
 void UW_TrainingItem::ApplyOnHoldLook()
 {
 	using namespace TrainingItemQueueStatusLook;
-	M_QueueStatusWidgets.Veil->SetColorAndOpacity(HoldVeilColor);
+	ApplyMiddlePlateLook(NSLOCTEXT("TrainingItem", "OnHold", "ON HOLD"), HoldVeilColor);
+}
+
+void UW_TrainingItem::ApplyWaitingLook()
+{
+	using namespace TrainingItemQueueStatusLook;
+	ApplyMiddlePlateLook(NSLOCTEXT("TrainingItem", "Waiting", "WAITING"), WaitingVeilColor);
+}
+
+void UW_TrainingItem::ApplyMiddlePlateLook(const FText& LabelText, const FLinearColor& VeilColor)
+{
+	using namespace TrainingItemQueueStatusLook;
+	M_QueueStatusWidgets.Veil->SetColorAndOpacity(VeilColor);
 	M_QueueStatusWidgets.Plate->SetBrushColor(HoldPlateColor);
 	M_QueueStatusWidgets.Label->SetColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(HoldLabelAmberSRGB)));
-	M_QueueStatusWidgets.Label->SetText(NSLOCTEXT("TrainingItem", "OnHold", "ON HOLD"));
+	M_QueueStatusWidgets.Label->SetText(LabelText);
 	if (UOverlaySlot* const PlateSlot = Cast<UOverlaySlot>(M_QueueStatusWidgets.Plate->Slot))
 	{
 		// Across the middle of the icon: the item as a whole waits.

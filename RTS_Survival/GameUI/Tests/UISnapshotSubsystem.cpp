@@ -29,6 +29,7 @@
 #include "RTS_Survival/GameUI/Resources/PlayerEnergyBar/W_PlayerEnergyBar.h"
 #include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
+#include "RTS_Survival/GameUI/FactoryQuickAccess/W_FactoryQuickAccessPanel.h"
 #include "RTS_Survival/Missions/MissionClasses/KillActorsMission/KillActorsMission.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_Mission.h"
 #include "RTS_Survival/Missions/MissionWidgets/MissionWidgetManager/W_MissionWidgetManager.h"
@@ -794,9 +795,25 @@ void UUISnapshotSubsystem::CaptureCurrentStep() const
 	const FString ScreenshotPath = FPaths::ProjectSavedDir() / TEXT("UISnapshot") / (StepName + TEXT(".png"));
 	LogMapObjectFilterCounts();
 	LogTacticalMapMissionHover();
+	LogFactoryQuickAccessPanel();
 	FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
 	IConsoleManager::Get().ProcessUserConsoleInput(UISnapshotConstants::ReflectorSnapshotCommand, *GLog, GetWorld());
 	UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT capture %s -> %s"), *StepName, *ScreenshotPath);
+}
+
+void UUISnapshotSubsystem::LogFactoryQuickAccessPanel() const
+{
+	const UWorld* const World = GetWorld();
+	for (TObjectIterator<UW_FactoryQuickAccessPanel> PanelIterator; PanelIterator; ++PanelIterator)
+	{
+		const UW_FactoryQuickAccessPanel* const Panel = *PanelIterator;
+		if (not IsValid(Panel) || Panel->GetWorld() != World || Panel->IsTemplate())
+		{
+			continue;
+		}
+		UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT factory quick access panel visible %d"),
+		       Panel->IsVisible() ? 1 : 0);
+	}
 }
 
 void UUISnapshotSubsystem::AdvanceStepOrFinish()

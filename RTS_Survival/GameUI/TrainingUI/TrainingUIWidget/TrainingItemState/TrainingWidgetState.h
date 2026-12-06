@@ -27,12 +27,14 @@ enum class ETrainingItemStatus : uint8
 UENUM(BlueprintType)
 enum class ETrainingItemQueueStatus : uint8
 {
-	// Training, waiting in line or not queued.
+	// Training, or not queued.
 	QS_Normal,
 	// The player put the option on hold; its queued items wait while the other options train.
 	QS_OnHold,
 	// The option trains now but the player cannot pay its next second; ShortResource says what is missing.
-	QS_ShortOfResources
+	QS_ShortOfResources,
+	// The option is queued and released, but an item of another option trains first.
+	QS_Waiting
 };
 
 UENUM()

@@ -164,6 +164,9 @@ private:
 	bool EnsureQueueStatusWidgets();
 	void ApplyQueueStatus();
 	void ApplyOnHoldLook();
+	void ApplyWaitingLook();
+	// ON HOLD and WAITING: an amber label on a plate across the middle of the icon.
+	void ApplyMiddlePlateLook(const FText& LabelText, const FLinearColor& VeilColor);
 	void ApplyShortOfResourcesLook(const ERTSResourceType ShortResource);
 	static FText GetShortResourceLabel(const ERTSResourceType ShortResource);
 

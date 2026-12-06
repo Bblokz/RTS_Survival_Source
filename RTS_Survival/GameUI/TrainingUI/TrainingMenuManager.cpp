@@ -4,6 +4,7 @@
 #include "TrainingMenuManager.h"
 
 #include "RTS_Survival/GameUI/MainGameUI.h"
+#include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
 #include "RTS_Survival/GameUI/BottomRightUIPanelState/BottomRightUIPanelState.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
@@ -125,7 +126,10 @@ void UTrainingMenuManager::UpdateUIClockAtInsufficientResources(const bool bAtIn
 	{
 		// Shows the stall, and which resource causes it, on the item at once instead of at the next menu refresh.
 		ERTSResourceType ShortResource = ERTSResourceType::Resource_None;
-		const ETrainingItemQueueStatus QueueStatus = GetQueueStatusOfOption(ActiveItemOption, ShortResource);
+		// The item in training is itself in the queue.
+		constexpr int32 ActiveItemQueuedCount = 1;
+		const ETrainingItemQueueStatus QueueStatus = GetQueueStatusOfOption(
+			ActiveItemOption, ActiveItemQueuedCount, ShortResource);
 		M_ActiveTrainingItem->SetQueueStatus(QueueStatus, ShortResource);
 	}
 }
@@ -216,6 +220,7 @@ void UTrainingMenuManager::HoldOrCancelOption(const FTrainingWidgetState& Traini
 }
 
 ETrainingItemQueueStatus UTrainingMenuManager::GetQueueStatusOfOption(const FTrainingOption& Option,
+                                                                      const int32 QueuedCount,
                                                                       ERTSResourceType& OutShortResource) const
 {
 	OutShortResource = ERTSResourceType::Resource_None;
@@ -230,10 +235,14 @@ ETrainingItemQueueStatus UTrainingMenuManager::GetQueueStatusOfOption(const FTra
 	FTrainingOption ActiveOption;
 	float ActiveProgress = 0.f;
 	int32 ActiveTotalTime = 0;
-	if (not M_PrimarySelectedTrainer->GetActiveTrainingProgressDetails(ActiveOption, ActiveProgress, ActiveTotalTime)
-		|| not (ActiveOption == Option))
+	if (not M_PrimarySelectedTrainer->GetActiveTrainingProgressDetails(ActiveOption, ActiveProgress, ActiveTotalTime))
 	{
 		return ETrainingItemQueueStatus::QS_Normal;
+	}
+	if (not (ActiveOption == Option))
+	{
+		// Released but behind an item of another option; an option's own later items are not marked.
+		return QueuedCount > 0 ? ETrainingItemQueueStatus::QS_Waiting : ETrainingItemQueueStatus::QS_Normal;
 	}
 	const EPlayerError Shortfall = M_PrimarySelectedTrainer->GetActiveItemShortfall();
 	if (Shortfall == EPlayerError::Error_None)
@@ -3069,6 +3078,7 @@ void UTrainingMenuManager::InitAllGameFieldDefenseTrainingOptions()
 	using DeveloperSettings::GameBalance::TrainingTime::GerRailPakBunkerBuildTime;
 	using DeveloperSettings::GameBalance::TrainingTime::GerConcreteBunkerBuildTime;
 	using DeveloperSettings::GameBalance::TrainingTime::GerTwinMG42PitBuildTime;
+	using DeveloperSettings::GameBalance::TrainingTime::GerSupplyCraneBuildTime;
 
 	auto AddFieldDefenseTrainingOption = [this](const EBuildingExpansionType BxpType, URTSRequirement* Requirement,
 	                                            const int32 TrainingTime = BxpT2BuildTime)
@@ -3119,6 +3129,16 @@ void UTrainingMenuManager::InitAllGameFieldDefenseTrainingOptions()
 	AddFieldDefenseTrainingOption(EBuildingExpansionType::BTX_GerFieldTrench, nullptr);
 	// Never queued either: the wire line strings its pieces itself.
 	AddFieldDefenseTrainingOption(EBuildingExpansionType::BTX_GerBarbedWireLine, nullptr);
+	// Nor the hedgehog row, which sets its hedgehogs itself.
+	AddFieldDefenseTrainingOption(EBuildingExpansionType::BTX_GerHedgehogLine, nullptr);
+	// The Strike Division HQ's Economy tab: placed and built like a field defense, locked until the player has a
+	// Gamma Facility.
+	const FTrainingOption RequiredGammaFacility(
+		EAllUnitType::UNType_Nomadic, static_cast<uint8>(ENomadicSubtype::Nomadic_GerGammaFacility));
+	AddFieldDefenseTrainingOption(
+		EBuildingExpansionType::BTX_GerSupplyCrane,
+		FRTS_RequirementHelpers::CreateUnitRequirement(GetTransientPackage(), RequiredGammaFacility),
+		GerSupplyCraneBuildTime);
 }
 
 URTSRequirement* UTrainingMenuManager::CreateTierTwoUnlockRequirement()
@@ -3260,6 +3280,13 @@ void UTrainingMenuManager::OnLeftClickFieldDefenseItem(const FTrainingWidgetStat
 	if (static_cast<EBuildingExpansionType>(TrainingItem.ItemID.SubtypeValue) == EBuildingExpansionType::BTX_GerBarbedWireLine)
 	{
 		PlayerController->StartBarbedWirePlacement(M_PrimarySelectedTrainer, GetTrainingCosts(TrainingItem.ItemID));
+		return;
+	}
+	// So is the hedgehog row, which pays for each hedgehog as it is set.
+	if (static_cast<EBuildingExpansionType>(TrainingItem.ItemID.SubtypeValue) == EBuildingExpansionType::BTX_GerHedgehogLine)
+	{
+		PlayerController->StartBarbedWirePlacement(M_PrimarySelectedTrainer, GetTrainingCosts(TrainingItem.ItemID),
+		                                           EBarrierLineKind::Hedgehogs);
 		return;
 	}
 	// The controller owns building placement; it checks the limit of planned field defenses and shows its error.
@@ -3420,7 +3447,7 @@ FTrainingWidgetState UTrainingMenuManager::CreateWidgetStateForOption(const FTra
 		WidgetState.RequiredTech = ETechnology::Tech_NONE;
 	}
 	WidgetState.VariantPresentation = GetVariantPresentationForOption(Option);
-	WidgetState.QueueStatus = GetQueueStatusOfOption(Option, WidgetState.ShortResource);
+	WidgetState.QueueStatus = GetQueueStatusOfOption(Option, QueuedCount, WidgetState.ShortResource);
 	return WidgetState;
 }
 

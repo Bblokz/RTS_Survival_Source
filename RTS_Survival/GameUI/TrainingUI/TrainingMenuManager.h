@@ -128,6 +128,9 @@ public:
 	 */
 	bool MapTest_ClickTrainingOption(UTrainerComponent* Trainer, const FTrainingOption& Option,
 	                                 bool& bOutLockedByMission);
+
+	/** @return Map tests: the trainer whose queue and options the menu shows now; null when none is selected. */
+	const UTrainerComponent* MapTest_GetPrimarySelectedTrainer() const { return M_PrimarySelectedTrainer; }
 #endif
 
 private:
@@ -143,12 +146,14 @@ private:
 	void HoldOrCancelOption(const FTrainingWidgetState& TrainingItem) const;
 
 	/**
-	 * @return The hold or shortage the item of this option shows; the shortage only shows on the option that
-	 * trains now.
+	 * @return The hold, wait or shortage the item of this option shows; the shortage only shows on the option that
+	 * trains now, the wait on a queued option behind another option.
 	 * @param Option The option of the widget.
+	 * @param QueuedCount How many items of this option are in the queue.
 	 * @param OutShortResource The missing resource for QS_ShortOfResources, else Resource_None.
 	 */
 	ETrainingItemQueueStatus GetQueueStatusOfOption(const FTrainingOption& Option,
+	                                                const int32 QueuedCount,
 	                                                ERTSResourceType& OutShortResource) const;
 
 	void PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType VoiceLineType) const;
