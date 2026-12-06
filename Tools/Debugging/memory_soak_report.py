@@ -9,6 +9,10 @@ How to read it: memory grows on purpose for a while (streaming, pools, corpses, 
 post_gc rows should level off. A steady slope in used virtual memory (the process commit, private bytes) or in
 the UObject count that keeps going while gameplay repeats is a leak; the class table names the UObject kinds that
 pile up.
+
+Compressed runs (-Fast: higher game speed, a map reload every few minutes) are judged per reload: the game forces a
+full GC at the same game time after every load (post_gc_reload rows). A world that is released completely gives the
+same commit, UObject and actor counts at that point every time; a leak adds a step per reload.
 """
 import argparse
 import csv
@@ -24,6 +28,15 @@ LEAK_ACTORS_PER_HOUR = 150.0
 LEAK_HANDLES_PER_HOUR = 500.0
 # The bot's own load (units alive) must stay level for the memory trend to mean anything.
 LOAD_UNITS_PER_HOUR = 15.0
+# Per-reload thresholds, compared at the same point after each map load (post_gc_reload rows).
+LEAK_MB_PER_RELOAD = 20.0
+LEAK_UOBJECTS_PER_RELOAD = 400.0
+LEAK_ACTORS_PER_RELOAD = 30.0
+# The first loads warm caches (shaders, pools, streaming); the per-reload trend skips them.
+RELOADS_TO_SKIP = 1
+MIN_RELOADS_FOR_VERDICT = 3
+# LLM tags shown in the per-reload table (largest growth first).
+LLM_TAGS_IN_TABLE = 30
 # A class counts as steadily growing when it rose in at least this share of the forced-GC intervals.
 STEADY_GROWTH_SHARE = 0.75
 CLASSES_IN_TABLE = 40
@@ -172,6 +185,82 @@ def verdict_line(label, value, threshold, unit):
             f'<td style="color:{colour};font-weight:bold">{state}</td></tr>')
 
 
+def slope_per_reload(rows, key):
+    return linear_slope([(index, row[key]) for index, row in enumerate(rows)])
+
+
+def per_reload_section(rows):
+    """Returns (verdict rows, table rows) from the post_gc_reload samples; empty when the run did not reload."""
+    reload_rows = [row for row in rows if row['kind'] == 'post_gc_reload']
+    table_rows = []
+    previous = None
+    for index, row in enumerate(reload_rows):
+        delta_virt = row['used_virt_mb'] - previous['used_virt_mb'] if previous else 0.0
+        delta_objects = row['uobjects'] - previous['uobjects'] if previous else 0.0
+        skipped = ' (warm-up, skipped)' if index < RELOADS_TO_SKIP else ''
+        table_rows.append(f'<tr><td>{index + 1}{skipped}</td><td>{row["real_s"] / 60:.1f}</td>'
+                          f'<td>{row["map_loads"]:.0f}</td><td>{row["used_virt_mb"]:,.0f}</td>'
+                          f'<td>{delta_virt:+,.0f}</td><td>{row["used_phys_mb"]:,.0f}</td>'
+                          f'<td>{row["uobjects"]:,.0f}</td><td>{delta_objects:+,.0f}</td><td>{row["actors"]:,.0f}</td>'
+                          f'<td>{row["worlds"]:.0f}</td></tr>')
+        previous = row
+    judged = reload_rows[RELOADS_TO_SKIP:]
+    if len(judged) < MIN_RELOADS_FOR_VERDICT:
+        return [], table_rows
+    verdict_rows = [
+        verdict_line('Per reload: virtual (commit) MB', slope_per_reload(judged, 'used_virt_mb'),
+                     LEAK_MB_PER_RELOAD, 'MB/reload'),
+        verdict_line('Per reload: UObjects', slope_per_reload(judged, 'uobjects'), LEAK_UOBJECTS_PER_RELOAD,
+                     '/reload'),
+        verdict_line('Per reload: actors', slope_per_reload(judged, 'actors'), LEAK_ACTORS_PER_RELOAD, '/reload'),
+    ]
+    worlds_after_load = max(row['worlds'] for row in judged)
+    world_state = 'ok' if worlds_after_load <= 1 else 'SUSPECT: an old world is still alive after the GC'
+    verdict_rows.append(f'<tr><td>Per reload: worlds alive after the GC</td><td>{worlds_after_load:.0f}</td>'
+                        f'<td>1</td><td>{html.escape(world_state)}</td></tr>')
+    return verdict_rows, table_rows
+
+
+def read_llm_reload_series(path):
+    """Returns {(tracker, tag): [mb per post_gc_reload sample]} from <name>_llm.csv; empty without an LLM run."""
+    if not os.path.exists(path):
+        return {}
+    samples = {}
+    with open(path, newline='', encoding='utf-8') as handle:
+        for row in csv.DictReader(handle):
+            if row['kind'] != 'post_gc_reload':
+                continue
+            samples.setdefault(float(row['real_s']), {})[(row['tracker'], row['tag'])] = float(row['mb'])
+    ordered = [amounts for _, amounts in sorted(samples.items())]
+    keys = set(key for amounts in ordered for key in amounts)
+    return {key: [amounts.get(key, 0.0) for amounts in ordered] for key in keys}
+
+
+def llm_section(path):
+    """LLM tags by growth per reload, compared at the same point after each map load."""
+    series_per_tag = read_llm_reload_series(path)
+    if not series_per_tag:
+        return ''
+    table_rows = []
+    ranked = []
+    for (tracker, tag), series in series_per_tag.items():
+        judged = series[RELOADS_TO_SKIP:]
+        if len(judged) < 2:
+            continue
+        slope = linear_slope(list(enumerate(judged)))
+        ranked.append((slope, tracker, tag, series))
+    ranked.sort(key=lambda entry: -entry[0])
+    for slope, tracker, tag, series in ranked[:LLM_TAGS_IN_TABLE]:
+        trail = ' '.join(f'{value:,.0f}' for value in series)
+        table_rows.append(f'<tr><td>{html.escape(tracker)}</td><td>{html.escape(tag)}</td><td>{slope:+,.1f}</td>'
+                          f'<td>{series[-1]:,.0f}</td><td style="font-size:11px">{trail}</td></tr>')
+    return ('<h2>LLM memory per tag, same point after each map load</h2><p>Unreal low level memory tracker '
+            '(Development build run with -llm). Sorted by growth per reload after the warm-up; "default" counts '
+            'engine allocations by what they are for, "platform" counts what the OS gave the process.</p>'
+            '<table><tr><th>Tracker</th><th>Tag</th><th>MB/reload</th><th>Last MB</th><th>MB at each reload</th></tr>'
+            + ''.join(table_rows) + '</table>')
+
+
 def build_report(csv_path, warmup_minutes, external_path=None):
     rows = read_rows(csv_path)
     external = read_external(external_path)
@@ -180,8 +269,9 @@ def build_report(csv_path, warmup_minutes, external_path=None):
     base, _ = os.path.splitext(csv_path)
     snapshots = read_class_counts(base + '_classes.csv')
     warmup_seconds = warmup_minutes * 60.0
-    post_gc = [row for row in rows if row['kind'] == 'post_gc' and row['real_s'] >= warmup_seconds]
-    samples_after_warmup = [row for row in rows if row['kind'] in ('sample', 'post_gc')
+    post_gc_kinds = ('post_gc', 'post_gc_reload')
+    post_gc = [row for row in rows if row['kind'] in post_gc_kinds and row['real_s'] >= warmup_seconds]
+    samples_after_warmup = [row for row in rows if row['kind'] in ('sample',) + post_gc_kinds
                             and row['real_s'] >= warmup_seconds]
     trend_rows = post_gc if len(post_gc) >= 3 else samples_after_warmup
     trend_source = 'post-GC rows' if trend_rows is post_gc else 'all samples (fewer than 3 post-GC rows)'
@@ -219,6 +309,10 @@ def build_report(csv_path, warmup_minutes, external_path=None):
                             f'<td>{gpu_slope:,.1f} MB/h</td><td>-</td><td>info only</td></tr>')
         verdict_rows.append(verdict_line('Outside: handles/h, second half',
                                          slope_per_hour(external_second_half, 'handles'), LEAK_HANDLES_PER_HOUR, '/h'))
+    reload_verdict_rows, reload_table_rows = per_reload_section(rows)
+    if reload_verdict_rows:
+        # With reloads the per-reload rows are the verdict; the hourly slopes include each map's own build-up.
+        verdict_rows = reload_verdict_rows + verdict_rows
     class_rows = []
     for class_name, first, last, growth, per_hour, steady, series in growing_classes(snapshots, warmup_seconds):
         trail = ' '.join(str(value) for value in series[-8:])
@@ -243,6 +337,14 @@ def build_report(csv_path, warmup_minutes, external_path=None):
                                  ('GPU used (whole card)', 'gpu_used_mb', '#d35400')], []))
         charts.append(svg_chart('Outside the game: handles and threads', external,
                                 [('handles', 'handles', '#555'), ('threads', 'threads', '#8a3ab9')], []))
+    reload_html = ''
+    if reload_table_rows:
+        reload_html = ('<h2>Same point after each map load (forced full GC)</h2><p>A released world gives the same '
+                       'numbers every time; a leak adds a step per reload. The first '
+                       f'{RELOADS_TO_SKIP} reload(s) warm caches and are skipped by the verdict.</p>'
+                       '<table><tr><th>Reload</th><th>Real min</th><th>Map loads</th><th>Commit MB</th><th>Step</th>'
+                       '<th>Physical MB</th><th>UObjects</th><th>Step</th><th>Actors</th><th>Worlds</th></tr>'
+                       + ''.join(reload_table_rows) + '</table>')
     page = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Memory soak report</title>
 <style>body{{font-family:Segoe UI,Arial,sans-serif;margin:24px;max-width:1100px}}
 table{{border-collapse:collapse;margin:8px 0 20px}}td,th{{border:1px solid #ccc;padding:4px 8px;text-align:left}}
@@ -253,6 +355,8 @@ warm-up skipped {warmup_minutes:.0f} min, trend from {trend_source}. Most worlds
 Longest GC: {worst_gc:.1f} ms.</p>
 <h2>Verdict</h2>
 <table><tr><th>Trend</th><th>Measured</th><th>Leak threshold</th><th>State</th></tr>{''.join(verdict_rows)}</table>
+{reload_html}
+{llm_section(base + '_llm.csv')}
 {''.join(f'<div>{chart}</div>' for chart in charts)}
 <h2>Growing UObject classes (after forced full GC)</h2>
 <p>First and last count after the warm-up. "Steady" = rose in at least {STEADY_GROWTH_SHARE:.0%} of the GC intervals,

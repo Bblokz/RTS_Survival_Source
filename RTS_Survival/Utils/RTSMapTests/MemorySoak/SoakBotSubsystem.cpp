@@ -1,4 +1,4 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SoakBotSubsystem.h"
 
@@ -12,6 +12,7 @@
 #include "Engine/StaticMeshSocket.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
@@ -19,7 +20,9 @@
 #include "Misc/OutputDevice.h"
 #include "Misc/Parse.h"
 #include "Misc/ScopeLock.h"
+#include "NavigationSystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -99,6 +102,14 @@ namespace SoakBotPrivate
 		int32 ResourceFloor = 400;
 		float ResourceStallSeconds = 180.f;
 		int32 TopUpAmount = 6000;
+		// Global time dilation once the game started: compressed runs get more spawns, deaths and reloads per hour.
+		float Speed = 1.f;
+		// Difficulty button the bot clicks in the picker: NewToRTS, Normal, Hard, Brutal or Ironman.
+		FString Difficulty = TEXT("Normal");
+		// Army units the bot trains: mixed, infantry, armor or air (economy units are always trained).
+		FString TrainProfile = TEXT("mixed");
+		// Empty, or Personality:BuildFocus[:strike] to add a base-building skirmish AI as player 3.
+		FString Skirmish;
 	};
 
 	/** What the bot did over the whole process, across map reloads. */
@@ -122,6 +133,7 @@ namespace SoakBotPrivate
 		int32 Reloads = 0;
 		int32 MissionEnds = 0;
 		int64 Income = 0;
+		int32 SkirmishSpawns = 0;
 		bool bHasFinished = false;
 	};
 
@@ -152,6 +164,66 @@ namespace SoakBotPrivate
 		return Option.UnitType == EAllUnitType::UNType_Harvester || Option.GetTrainingName().Contains(TEXT("Harvester"));
 	}
 
+	/** @return Whether the training profile (-RTSSoakTrain) lets the bot train this army option. */
+	bool GetIsInTrainingProfile(const FTrainingOption& Option)
+	{
+		const FString& Profile = GSettings.TrainProfile;
+		if (Profile == TEXT("infantry"))
+		{
+			return Option.UnitType == EAllUnitType::UNType_Squad;
+		}
+		if (Profile == TEXT("armor"))
+		{
+			return Option.UnitType == EAllUnitType::UNType_Tank;
+		}
+		if (Profile == TEXT("air"))
+		{
+			return Option.UnitType == EAllUnitType::UNType_Aircraft;
+		}
+		return true;
+	}
+
+	/**
+	 * The buildings a training profile cannot do without, in build order: the air profile needs the communication
+	 * center (the airbase's requirement) and the airbase, which random truck picks rarely reach before a reload.
+	 */
+	TArray<ENomadicSubtype> GetProfileKeyBuildings()
+	{
+		if (GSettings.TrainProfile == TEXT("air"))
+		{
+			return {ENomadicSubtype::Nomadic_GerCommunicationCenter, ENomadicSubtype::Nomadic_GerAirbase};
+		}
+		return {};
+	}
+
+	/** The skirmish AI the bot adds as an extra enemy (-RTSSoakSkirmish=Personality:BuildFocus[:strike]). */
+	struct FSoakSkirmishSetup
+	{
+		ESkirmishPersonality Personality = ESkirmishPersonality::Balanced;
+		ESkirmishBuildFocus BuildFocus = ESkirmishBuildFocus::Normal;
+		bool bIsStrikeDivision = false;
+	};
+
+	bool TryParseSkirmishSetup(const FString& Text, FSoakSkirmishSetup& OutSetup)
+	{
+		TArray<FString> Parts;
+		Text.ParseIntoArray(Parts, TEXT(":"));
+		if (Parts.Num() < 2)
+		{
+			return false;
+		}
+		const int64 Personality = StaticEnum<ESkirmishPersonality>()->GetValueByNameString(Parts[0]);
+		const int64 BuildFocus = StaticEnum<ESkirmishBuildFocus>()->GetValueByNameString(Parts[1]);
+		if (Personality == INDEX_NONE || BuildFocus == INDEX_NONE)
+		{
+			return false;
+		}
+		OutSetup.Personality = static_cast<ESkirmishPersonality>(Personality);
+		OutSetup.BuildFocus = static_cast<ESkirmishBuildFocus>(BuildFocus);
+		OutSetup.bIsStrikeDivision = Parts.Num() > 2 && Parts[2] == TEXT("strike");
+		return true;
+	}
+
 	bool GetIsBuildingInProgress(const ENomadStatus Status)
 	{
 		return Status == ENomadStatus::CreatingBuildingRotating || Status == ENomadStatus::CreatingBuildingTruckAnim
@@ -170,7 +242,7 @@ namespace SoakBotPrivate
 	{
 		// Trenches and wire are dragged out from the trainer menu, not built as an owner's expansion.
 		return Type == EBuildingExpansionType::BXT_Invalid || Type == EBuildingExpansionType::BTX_GerFieldTrench
-			|| Type == EBuildingExpansionType::BTX_GerBarbedWireLine;
+			|| Type == EBuildingExpansionType::BTX_GerBarbedWireLine || Type == EBuildingExpansionType::BTX_GerHedgehogLine;
 	}
 
 	int32 FindFreeBxpSlot(const ANomadicVehicle& Owner)
@@ -201,13 +273,19 @@ namespace SoakBotPrivate
 		FParse::Value(CommandLine, TEXT("RTSSoakResourceFloor="), GSettings.ResourceFloor);
 		FParse::Value(CommandLine, TEXT("RTSSoakResourceStallSeconds="), GSettings.ResourceStallSeconds);
 		FParse::Value(CommandLine, TEXT("RTSSoakTopUp="), GSettings.TopUpAmount);
+		FParse::Value(CommandLine, TEXT("RTSSoakSpeed="), GSettings.Speed);
+		FParse::Value(CommandLine, TEXT("RTSSoakDifficulty="), GSettings.Difficulty);
+		FParse::Value(CommandLine, TEXT("RTSSoakTrain="), GSettings.TrainProfile);
+		FParse::Value(CommandLine, TEXT("RTSSoakSkirmish="), GSettings.Skirmish);
+		GSettings.Speed = FMath::Clamp(GSettings.Speed, 0.25f, 16.f);
 		GTotals.RunStartRealSeconds = FPlatformTime::Seconds();
 		GTotals.LastActivityRealSeconds = GTotals.RunStartRealSeconds;
 		UE_LOG(LogRTSSoak, Display,
-		       TEXT("RTS_SOAK BEGIN minutes=%.0f reload_minutes=%.0f seed=%d max_army=%d wave=%d every %.0fs harvesters=%d max_buildings=%d resource_floor=%d"),
+		       TEXT("RTS_SOAK BEGIN minutes=%.0f reload_minutes=%.0f seed=%d max_army=%d wave=%d every %.0fs harvesters=%d max_buildings=%d resource_floor=%d speed=%.2f difficulty=%s train=%s skirmish=%s"),
 		       GSettings.RunMinutes, GSettings.ReloadMinutes, GSettings.Seed, GSettings.MaxArmy, GSettings.WaveSize,
 		       GSettings.WaveIntervalSeconds, GSettings.TargetHarvesters, GSettings.MaxBuildings,
-		       GSettings.ResourceFloor);
+		       GSettings.ResourceFloor, GSettings.Speed, *GSettings.Difficulty, *GSettings.TrainProfile,
+		       GSettings.Skirmish.IsEmpty() ? TEXT("none") : *GSettings.Skirmish);
 	}
 
 	double GetRealSecondsRun()
@@ -282,6 +360,7 @@ void USoakBotSubsystem::Tick(const float DeltaTime)
 	DismissDifficultyPicker();
 	ContinueTutorialOvertakes();
 	KeepGameUnpaused();
+	ApplyGameSpeed();
 	TickSampleAfterLoad();
 	if (FPlatformTime::Seconds() - SoakBotPrivate::GTotals.RunStartRealSeconds >= M_NextSummaryRealSeconds)
 	{
@@ -298,10 +377,11 @@ void USoakBotSubsystem::Tick(const float DeltaTime)
 
 void USoakBotSubsystem::TickSampleAfterLoad()
 {
-	// Once the map has settled after a reload, a full GC shows whether the previous world was released.
-	constexpr double SettleRealSeconds = 60.0;
-	if (bM_HasSampledAfterLoad || SoakBotPrivate::GTotals.Reloads == 0
-		|| FPlatformTime::Seconds() - M_WorldStartRealSeconds < SettleRealSeconds)
+	// Once the map has settled after a reload, a full GC shows whether the previous world was released. The sample
+	// is taken at the same game time after every load, so the reload-to-reload rows compare like with like at any
+	// soak speed.
+	constexpr double SettleGameSeconds = 90.0;
+	if (bM_HasSampledAfterLoad || SoakBotPrivate::GTotals.Reloads == 0 || GetGameSeconds() < SettleGameSeconds)
 	{
 		return;
 	}
@@ -341,11 +421,16 @@ void USoakBotSubsystem::DismissDifficultyPicker() const
 		{
 			continue;
 		}
-		UButton* const NormalButton = Cast<UButton>(Picker->WidgetTree->FindWidget(
-			SoakBotPrivate::NormalDifficultyButtonName));
-		if (IsValid(NormalButton))
+		// -RTSSoakDifficulty picks the button; an unknown name falls back to Normal.
+		const FName ChosenButtonName(*(TEXT("M_") + SoakBotPrivate::GSettings.Difficulty + TEXT("DifficultyButton")));
+		UButton* DifficultyButton = Cast<UButton>(Picker->WidgetTree->FindWidget(ChosenButtonName));
+		if (not IsValid(DifficultyButton))
 		{
-			NormalButton->OnClicked.Broadcast();
+			DifficultyButton = Cast<UButton>(Picker->WidgetTree->FindWidget(SoakBotPrivate::NormalDifficultyButtonName));
+		}
+		if (IsValid(DifficultyButton))
+		{
+			DifficultyButton->OnClicked.Broadcast();
 		}
 	}
 }
@@ -367,6 +452,19 @@ void USoakBotSubsystem::ContinueTutorialOvertakes() const
 			Overtake->ProcessEvent(ContinueFunction, nullptr);
 		}
 	}
+}
+
+void USoakBotSubsystem::ApplyGameSpeed() const
+{
+	const float Speed = SoakBotPrivate::GSettings.Speed;
+	const AWorldSettings* WorldSettings = GetWorld()->GetWorldSettings();
+	// Re-applied every tick: pause menus, cinematics or abilities may reset the dilation.
+	if (FMath::IsNearlyEqual(Speed, 1.f) || not IsValid(WorldSettings)
+		|| FMath::IsNearlyEqual(WorldSettings->TimeDilation, Speed))
+	{
+		return;
+	}
+	UGameplayStatics::SetGlobalTimeDilation(this, Speed);
 }
 
 void USoakBotSubsystem::KeepGameUnpaused() const
@@ -464,12 +562,12 @@ void USoakBotSubsystem::LogSummary(const FString& Tag) const
 {
 	using namespace SoakBotPrivate;
 	UE_LOG(LogRTSSoak, Display,
-	       TEXT("RTS_SOAK %s real=%.0fs map_game=%.0fs army=%d harvesters=%d buildings=%d train_clicks=%d (trucks %d, harvesters %d) deploy_orders=%d deploy_rejected=%d fast_forwarded=%d bxps=%d/%d cancelled=%d harvest_starts=%d income=%lld waves=%d lost=%d top_ups=%d mission_ends=%d reloads=%d"),
+	       TEXT("RTS_SOAK %s real=%.0fs map_game=%.0fs army=%d harvesters=%d buildings=%d train_clicks=%d (trucks %d, harvesters %d) deploy_orders=%d deploy_rejected=%d fast_forwarded=%d bxps=%d/%d cancelled=%d harvest_starts=%d income=%lld waves=%d lost=%d top_ups=%d mission_ends=%d reloads=%d skirmish_spawns=%d"),
 	       *Tag, GetRealSecondsRun(), GetGameSeconds(), GetArmyUnits().Num(), GetHarvesters().Num(),
 	       GetPlayerNomadics().Num(), GTotals.TrainClicks, GTotals.TruckTrainClicks, GTotals.HarvesterTrainClicks,
 	       GTotals.TruckDeployOrders, GTotals.DeployRejected, GTotals.ConversionsFastForwarded, GTotals.BxpsPlaced,
 	       GTotals.BxpsStarted, GTotals.BxpsCancelled, GTotals.HarvestersStarted, GTotals.Income, GTotals.AttackWaves,
-	       GTotals.UnitsLost, GTotals.TopUps, GTotals.MissionEnds, GTotals.Reloads);
+	       GTotals.UnitsLost, GTotals.TopUps, GTotals.MissionEnds, GTotals.Reloads, GTotals.SkirmishSpawns);
 }
 
 void USoakBotSubsystem::Decide()
@@ -479,6 +577,7 @@ void USoakBotSubsystem::Decide()
 	{
 		return;
 	}
+	TrySpawnSkirmishOpponent();
 	TickResourceFloor();
 	TrackArmyLosses();
 	StartHarvestersWithoutOrders();
@@ -608,6 +707,94 @@ bool USoakBotSubsystem::GetGroundLocation(const FVector2D& Point, FVector& OutGr
 	}
 	OutGround = Hit.Location;
 	return true;
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Skirmish opponent
+// ------------------------------------------------------------------------------------------------------------------
+
+void USoakBotSubsystem::TrySpawnSkirmishOpponent()
+{
+	using namespace SoakBotPrivate;
+	if (bM_HasTriedSkirmish || GSettings.Skirmish.IsEmpty())
+	{
+		return;
+	}
+	bM_HasTriedSkirmish = true;
+	FSoakSkirmishSetup Setup;
+	FVector Anchor;
+	if (not TryParseSkirmishSetup(GSettings.Skirmish, Setup) || not TryFindSkirmishAnchor(Anchor))
+	{
+		UE_LOG(LogRTSSoak, Warning, TEXT("RTS_SOAK skirmish_failed setup=%s (bad setup or no free ground)"),
+		       *GSettings.Skirmish);
+		return;
+	}
+	SpawnSkirmishResources(Anchor);
+	// Player 3: the map keeps its own enemy (player 2); the skirmish AI builds a base and attacks next to it.
+	constexpr int32 SkirmishPlayer = 3;
+	const FTransform Transform(FRotator::ZeroRotator, Anchor);
+	ASkirmishEnemyController* Controller = GetWorld()->SpawnActorDeferred<ASkirmishEnemyController>(
+		ASkirmishEnemyController::StaticClass(), Transform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (not IsValid(Controller))
+	{
+		return;
+	}
+	Controller->ConfigureSkirmishPlayer(SkirmishPlayer, Setup.bIsStrikeDivision, Setup.Personality, Setup.BuildFocus);
+	Controller->FinishSpawning(Transform);
+	GTotals.SkirmishSpawns++;
+	UE_LOG(LogRTSSoak, Display, TEXT("RTS_SOAK skirmish_spawned player=%d setup=%s at %s"), SkirmishPlayer,
+	       *GSettings.Skirmish, *Anchor.ToCompactString());
+}
+
+bool USoakBotSubsystem::TryFindSkirmishAnchor(FVector& OutAnchor)
+{
+	const ANomadicVehicle* HQ = IsValid(GetController()) ? GetController()->GetPlayerHq() : nullptr;
+	const UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (not IsValid(HQ) || not IsValid(NavigationSystem))
+	{
+		return false;
+	}
+	// Far enough that the base is not built on top of the player's, close enough that the two meet.
+	constexpr float MinDistanceCm = 14000.f;
+	constexpr float MaxDistanceCm = 24000.f;
+	constexpr int32 Attempts = 40;
+	const FVector NavExtent(300.f, 300.f, 800.f);
+	const FVector HqLocation = HQ->GetActorLocation();
+	for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
+	{
+		const float Angle = M_Random.FRandRange(0.f, 2.f * PI);
+		const float Distance = M_Random.FRandRange(MinDistanceCm, MaxDistanceCm);
+		const FVector2D Point(HqLocation.X + Distance * FMath::Cos(Angle), HqLocation.Y + Distance * FMath::Sin(Angle));
+		FVector Ground;
+		FNavLocation NavLocation;
+		if (GetGroundLocation(Point, Ground) && NavigationSystem->ProjectPointToNavigation(Ground, NavLocation, NavExtent))
+		{
+			OutAnchor = NavLocation.Location;
+			return true;
+		}
+	}
+	return false;
+}
+
+void USoakBotSubsystem::SpawnSkirmishResources(const FVector& Anchor) const
+{
+	// The skirmish economy needs fields near its base, as in the skirmish duel test.
+	const TCHAR* const ResourcePaths[] = {
+		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal.Resource_Radixite_Crystal_NoDecal_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Metal/Resource_Metal_Barrels.Resource_Metal_Barrels_C")
+	};
+	const FVector Offsets[] = {FVector(-800.f, -3200.f, 0.f), FVector(800.f, -3200.f, 0.f)};
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(ResourcePaths); ++Index)
+	{
+		UClass* ResourceClass = LoadClass<AActor>(nullptr, ResourcePaths[Index]);
+		FVector Ground;
+		const FVector Site = Anchor + Offsets[Index];
+		if (IsValid(ResourceClass) && GetGroundLocation(FVector2D(Site), Ground))
+		{
+			GetWorld()->SpawnActor<AActor>(ResourceClass, Ground, FRotator::ZeroRotator);
+		}
+	}
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -882,7 +1069,8 @@ void USoakBotSubsystem::TickBxpPlacement()
 			M_PlacementStep = ESoakPlacementStep::PlaceBxp;
 			return;
 		}
-		if (GetGameSeconds() - M_BxpPlacement.StepStartGameSeconds > BxpLoadTimeoutSeconds)
+		// The load runs in real time, so the game-time timeout is scaled by the soak speed.
+		if ((GetGameSeconds() - M_BxpPlacement.StepStartGameSeconds) / GSettings.Speed > BxpLoadTimeoutSeconds)
 		{
 			CancelBxpPlacement();
 		}
@@ -1029,7 +1217,7 @@ bool USoakBotSubsystem::GetWantsOption(const FTrainingOption& Option) const
 	{
 		return GetHarvesters().Num() < GSettings.TargetHarvesters;
 	}
-	return GetArmyUnits().Num() < GSettings.MaxArmy;
+	return GetIsInTrainingProfile(Option) && GetArmyUnits().Num() < GSettings.MaxArmy;
 }
 
 bool USoakBotSubsystem::TryTrainAt(ANomadicVehicle& Building, UTrainerComponent& Trainer)
@@ -1059,7 +1247,20 @@ bool USoakBotSubsystem::TryTrainAt(ANomadicVehicle& Building, UTrainerComponent&
 	{
 		return false;
 	}
-	const FTrainingOption Option = Pool[M_Random.RandRange(0, Pool.Num() - 1)];
+	FTrainingOption Option = Pool[M_Random.RandRange(0, Pool.Num() - 1)];
+	if (bPickEconomy)
+	{
+		// The profile's key buildings go first, in order, while the player has none of them yet.
+		for (const ENomadicSubtype KeyBuilding : GetProfileKeyBuildings())
+		{
+			const FTrainingOption KeyOption(EAllUnitType::UNType_Nomadic, static_cast<uint8>(KeyBuilding));
+			if (WantedEconomy.Contains(KeyOption) && CountNomadicsOfSubtype(KeyBuilding) == 0)
+			{
+				Option = KeyOption;
+				break;
+			}
+		}
+	}
 	bool bLockedByMission = false;
 	if (not MenuManager->MapTest_ClickTrainingOption(&Trainer, Option, bLockedByMission))
 	{

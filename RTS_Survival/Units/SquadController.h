@@ -673,6 +673,12 @@ protected:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+private:
+	/** Destroys the units still in the squad when the controller itself is destroyed (not on map unload). */
+	void EndPlay_DestroyRemainingSquadUnits();
+
+protected:
+
 	virtual bool GetCanCaptureUnits() override final;
 
 	// Will continuously try exe the action until the squad is fully loaded and actually exe it. 

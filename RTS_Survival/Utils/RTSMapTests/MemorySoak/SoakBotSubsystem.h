@@ -1,4 +1,4 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -77,12 +77,18 @@ private:
 	void DismissDifficultyPicker() const;
 	void ContinueTutorialOvertakes() const;
 	void KeepGameUnpaused() const;
+	void ApplyGameSpeed() const;
 	bool TickMissionEndOrReload();
 	void ReloadMap(const FString& Reason);
 	bool TickRunEnd();
 	void TickSampleAfterLoad();
 	void Decide();
 	void LogSummary(const FString& Tag) const;
+
+	// --- Skirmish opponent (-RTSSoakSkirmish) ---
+	void TrySpawnSkirmishOpponent();
+	bool TryFindSkirmishAnchor(FVector& OutAnchor);
+	void SpawnSkirmishResources(const FVector& Anchor) const;
 
 	// --- Economy ---
 	void TickResourceFloor();
@@ -121,6 +127,8 @@ private:
 	bool bM_HasStartedGame = false;
 	bool bM_IsReloading = false;
 	bool bM_HasSampledAfterLoad = false;
+	// The skirmish opponent is added once per world (map load).
+	bool bM_HasTriedSkirmish = false;
 	double M_NextDecisionGameSeconds = 0.0;
 	double M_NextSummaryRealSeconds = 0.0;
 	double M_MissionEndSeenRealSeconds = -1.0;

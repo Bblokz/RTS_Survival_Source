@@ -1543,6 +1543,26 @@ void ASquadController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Super::EndPlay(EndPlayReason);
 	M_SquadStartGameAction.OnUnitDies(GetWorld());
+	if (EndPlayReason == EEndPlayReason::Destroyed)
+	{
+		EndPlay_DestroyRemainingSquadUnits();
+	}
+}
+
+void ASquadController::EndPlay_DestroyRemainingSquadUnits()
+{
+	// A controller destroyed with living units (e.g. an enemy retreat despawning the squad) must take them along now:
+	// BeginDestroy only runs at the next GC, and by then the units were left ticking without a controller (soak: an
+	// orphaned enemy squad per retreat that lived, reporting errors, until the map unloaded).
+	const TArray<ASquadUnit*> SquadUnitsToDestroy = M_TSquadUnits;
+	M_TSquadUnits.Reset();
+	for (ASquadUnit* SquadUnit : SquadUnitsToDestroy)
+	{
+		if (IsValid(SquadUnit) && not SquadUnit->IsActorBeingDestroyed())
+		{
+			SquadUnit->Destroy();
+		}
+	}
 }
 
 void ASquadController::BeginDestroy()

@@ -1,4 +1,4 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "MemoryLogSubsystem.h"
 
@@ -10,6 +10,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "HAL/LowLevelMemTracker.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -33,6 +34,7 @@ namespace MemoryLogPrivate
 	const TCHAR* const ClassesSwitch = TEXT("RTSMemLogClasses=");
 	const TCHAR* const DefaultFileName = TEXT("RTSMemLog.csv");
 	const TCHAR* const ClassFileSuffix = TEXT("_classes.csv");
+	const TCHAR* const LlmFileSuffix = TEXT("_llm.csv");
 	constexpr double BytesPerMegabyte = 1024.0 * 1024.0;
 	constexpr double MillisecondsPerSecond = 1000.0;
 	constexpr float MinimumIntervalSeconds = 1.f;
@@ -130,6 +132,7 @@ void UMemoryLogSubsystem::ReadCommandLine()
 	FParse::Value(FCommandLine::Get(), FileSwitch, M_CsvPath);
 	M_CsvPath = FPaths::ConvertRelativePathToFull(M_CsvPath);
 	M_ClassCsvPath = FPaths::Combine(FPaths::GetPath(M_CsvPath), FPaths::GetBaseFilename(M_CsvPath) + ClassFileSuffix);
+	M_LlmCsvPath = FPaths::Combine(FPaths::GetPath(M_CsvPath), FPaths::GetBaseFilename(M_CsvPath) + LlmFileSuffix);
 	FParse::Value(FCommandLine::Get(), IntervalSwitch, M_SampleIntervalSeconds);
 	FParse::Value(FCommandLine::Get(), FullGCIntervalSwitch, M_FullGCIntervalSeconds);
 	FParse::Value(FCommandLine::Get(), ClassesSwitch, M_ClassesToWrite);
@@ -143,10 +146,12 @@ void UMemoryLogSubsystem::WriteCsvHeaders() const
 	// A new run starts new files; an old timeline in the same file would read as one long run.
 	IFileManager::Get().Delete(*M_CsvPath, false, true, true);
 	IFileManager::Get().Delete(*M_ClassCsvPath, false, true, true);
+	IFileManager::Get().Delete(*M_LlmCsvPath, false, true, true);
 	MemoryLogPrivate::AppendLine(M_CsvPath, TEXT("real_s,game_s,kind,map,map_loads,used_phys_mb,used_virt_mb,")
 	                             TEXT("peak_phys_mb,avail_phys_mb,uobjects,worlds,actors,player_units,enemy_units,")
 	                             TEXT("gc_runs,gc_runs_since,gc_last_ms,gc_max_ms_since"));
 	MemoryLogPrivate::AppendLine(M_ClassCsvPath, TEXT("real_s,class,count"));
+	MemoryLogPrivate::AppendLine(M_LlmCsvPath, TEXT("real_s,kind,tracker,tag,mb"));
 }
 
 TStatId UMemoryLogSubsystem::GetStatId() const
@@ -187,10 +192,21 @@ void UMemoryLogSubsystem::Tick(const float DeltaTime)
 
 void UMemoryLogSubsystem::ForceFullGCSample(const FString& Reason)
 {
-	if (not bM_IsActive || bM_IsWaitingForForcedGC || GEngine == nullptr)
+	if (not bM_IsActive || GEngine == nullptr)
 	{
 		return;
 	}
+	// The after-reload sample is what compressed runs compare reload to reload; it is never dropped.
+	const bool bIsReloadSample = Reason == TEXT("after_reload");
+	if (bM_IsWaitingForForcedGC)
+	{
+		if (bIsReloadSample)
+		{
+			M_ForcedGCKind = TEXT("post_gc_reload");
+		}
+		return;
+	}
+	M_ForcedGCKind = bIsReloadSample ? TEXT("post_gc_reload") : TEXT("post_gc");
 	UE_LOG(LogRTSMemLog, Display, TEXT("RTS_MEM requesting full GC (%s)"), *Reason);
 	// The engine runs it at the end of the frame, outside any actor or tickable update.
 	GEngine->ForceGarbageCollection(true);
@@ -208,8 +224,9 @@ void UMemoryLogSubsystem::TickWaitForForcedGC()
 		return;
 	}
 	bM_IsWaitingForForcedGC = false;
-	WriteSample(bHasCollected ? TEXT("post_gc") : TEXT("post_gc_timeout"));
+	WriteSample(bHasCollected ? M_ForcedGCKind : FString(TEXT("post_gc_timeout")));
 	WriteClassCounts(GetRealSecondsRun());
+	WriteLlmTags(GetRealSecondsRun(), bHasCollected ? M_ForcedGCKind : FString(TEXT("post_gc_timeout")));
 }
 
 void UMemoryLogSubsystem::OnPreGarbageCollect()
@@ -305,6 +322,34 @@ void UMemoryLogSubsystem::WriteClassCounts(const double RealSeconds) const
 	}
 	FFileHelper::SaveStringToFile(Rows, *M_ClassCsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
 	                              &IFileManager::Get(), FILEWRITE_Append);
+}
+
+void UMemoryLogSubsystem::WriteLlmTags(const double RealSeconds, const FString& Kind) const
+{
+#if ENABLE_LOW_LEVEL_MEM_TRACKER
+	// Only builds with the tracker compiled in (not Shipping) and runs started with -llm fill this file.
+	if (not FLowLevelMemTracker::IsEnabled())
+	{
+		return;
+	}
+	FString Rows;
+	const TPair<ELLMTracker, const TCHAR*> Trackers[] = {
+		{ELLMTracker::Default, TEXT("default")}, {ELLMTracker::Platform, TEXT("platform")}};
+	for (const TPair<ELLMTracker, const TCHAR*>& Tracker : Trackers)
+	{
+		TMap<FName, uint64> AmountPerTag;
+		FLowLevelMemTracker::Get().GetTrackedTagsNamesWithAmount(AmountPerTag, Tracker.Key, ELLMTagSet::None);
+		for (const TPair<FName, uint64>& TagAmount : AmountPerTag)
+		{
+			Rows += FString::Printf(TEXT("%.1f,%s,%s,%s,%.2f"), RealSeconds, *Kind, Tracker.Value,
+			                        *TagAmount.Key.ToString().Replace(TEXT(","), TEXT(";")),
+			                        static_cast<double>(TagAmount.Value) / MemoryLogPrivate::BytesPerMegabyte)
+				+ LINE_TERMINATOR;
+		}
+	}
+	FFileHelper::SaveStringToFile(Rows, *M_LlmCsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+	                              &IFileManager::Get(), FILEWRITE_Append);
+#endif
 }
 
 #else

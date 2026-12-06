@@ -2953,7 +2953,9 @@ void ASquadUnit::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		M_AISquadUnit->ReceiveMoveCompleted.RemoveDynamic(this, &ASquadUnit::OnMoveCompleted);
 	}
-	if (IsValid(SelectionComponent) && IsValid(M_SquadController))
+	// A controller that is being destroyed takes its units along (ASquadController::EndPlay_DestroyRemainingSquadUnits);
+	// reporting the death back would replay the squad-lost flow on it.
+	if (IsValid(SelectionComponent) && IsValid(M_SquadController) && not M_SquadController->IsActorBeingDestroyed())
 	{
 		// No error report as is valid.
 		const bool bIsSelected = SelectionComponent->GetIsSelected();

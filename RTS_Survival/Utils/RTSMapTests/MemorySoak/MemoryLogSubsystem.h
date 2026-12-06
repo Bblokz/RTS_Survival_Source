@@ -1,4 +1,4 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -59,6 +59,8 @@ private:
 	 */
 	void WriteSample(const FString& Kind);
 	void WriteClassCounts(double RealSeconds) const;
+	// Memory per LLM tag (Textures, RHIMisc, Audio, ...) after a forced GC; needs a non-Shipping build run with -llm.
+	void WriteLlmTags(double RealSeconds, const FString& Kind) const;
 	double GetRealSecondsRun() const;
 
 	bool bM_IsActive = false;
@@ -66,6 +68,8 @@ private:
 	bool bM_IsWaitingForForcedGC = false;
 	int32 M_GCRunsBeforeForcedGC = 0;
 	double M_ForcedGCRequestSeconds = 0.0;
+	// CSV kind of the pending forced GC row: post_gc, or post_gc_reload for the sample at a fixed point after a reload.
+	FString M_ForcedGCKind = TEXT("post_gc");
 	double M_StartRealSeconds = 0.0;
 	double M_NextSampleSeconds = 0.0;
 	double M_NextFullGCSeconds = 0.0;
@@ -75,6 +79,7 @@ private:
 	int32 M_MapLoads = 0;
 	FString M_CsvPath;
 	FString M_ClassCsvPath;
+	FString M_LlmCsvPath;
 	FMemoryLogGCTiming M_GCTiming;
 
 	FDelegateHandle M_PreGCHandle;

@@ -1,4 +1,4 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "HFunctionLibary.h"
 #include "NavigationSystem.h"
@@ -225,8 +225,12 @@ void RTSFunctionLibrary::ReportError(FString Text, const bool ResetErrorSuppress
 
 #if !UE_BUILD_SHIPPING
 	// Print the call stack to the RTSlog. Not in shipping: there are no symbols to resolve it with, and the
-	// stack walk on every error would cost players frame time.
-	FDebug::DumpStackTraceToLog(ELogVerbosity::Error);
+	// stack walk on every error would cost players frame time. Game thread only: stack walks from worker threads
+	// (async physics ticks) race the symbol handler and hung a Development soak.
+	if (IsInGameThread())
+	{
+		FDebug::DumpStackTraceToLog(ELogVerbosity::Error);
+	}
 #endif
 
 #endif
