@@ -1377,7 +1377,9 @@ void UMainGameUI::InitMiniMap(const TObjectPtr<AFowManager>& FowManager, const E
 		FowManager->GetIsValidPassiveRT(),
 		TerrainRenderTarget,
 		FowManager);
-	M_MiniMap->SetRenderTransform(Global_GetMiniMapTransform(StartDirection, M_MiniMap->GetRenderTransform()));
+	// The map image turns inside the fixed minimap frame (with the camera by default); the start direction is the
+	// angle it keeps when the minimap is set not to follow the camera.
+	M_MiniMap->SetFixedMapAngle(Global_GetMiniMapTransform(StartDirection, FWidgetTransform()).Angle);
 }
 
 void UMainGameUI::NativeOnInitialized()
@@ -1771,6 +1773,15 @@ void UMainGameUI::SetActionButtonHotkeysHidden(const bool bHideActionButtonHotke
 	}
 
 	M_ActionUIManager->SetActionButtonHotkeysHidden(bHideActionButtonHotkeys);
+}
+
+UObject* UMainGameUI::GetActionButtonIconResource(const int32 ActionButtonIndex) const
+{
+	if (not GetIsValidActionUIManager())
+	{
+		return nullptr;
+	}
+	return M_ActionUIManager->GetActionButtonIconResource(ActionButtonIndex);
 }
 
 void UMainGameUI::InitMainGameUI(

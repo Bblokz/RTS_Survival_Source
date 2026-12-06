@@ -223,6 +223,9 @@ public:
 	void OnHoverSelectedUnitInfo(const bool bIsHovering);
 	void SetActionButtonHotkeysHidden(const bool bHideActionButtonHotkeys);
 
+	/** @return The icon the command card button at this index shows; null for an empty or unknown slot. */
+	UObject* GetActionButtonIconResource(const int32 ActionButtonIndex) const;
+
 	TObjectPtr<UW_MiniMap> GetIsValidMiniMap() const;
 
 	/** Opens the full-screen map (minimap map button) and hides the main game UI until it closes. */

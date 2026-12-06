@@ -91,8 +91,10 @@ struct FPlayerRotationArrowSettings;
 class USquadMovePreviewComponent;
 class UFieldTrenchPlacementComponent;
 class UBarbedWirePlacementComponent;
+enum class EBarrierLineKind : uint8;
 enum class ERTSResourceType : uint8;
 class UHoverCommandIconComponent;
+class UActionCursorIndicatorComponent;
 class USellModeComponent;
 class UFormationMovePreviewComponent;
 enum class ERTSPauseGameOptions : uint8;
@@ -331,6 +333,8 @@ class RTS_SURVIVAL_API ACPPController : public APlayerController
 	friend struct FAllGlobalAbilitiesTestAccess;
 	// Map test that selects an apartment and presses its Exit Cargo button the way a click would.
 	friend class UApartmentDestructionTestSubsystem;
+	// -ActionCursorIndicatorValidate arms command card abilities, reads the armed state and cancels with Esc.
+	friend class UActionCursorIndicatorTestSubsystem;
 	// -SupplyPointValidate checks that a supply truck cannot be click-selected.
 	friend class FSupplyPointMapTest;
 	// For calling StartGameAtLocation with the picked location by the Start Location UI / Mngr.
@@ -584,6 +588,13 @@ public:
 
 	inline bool GetIsShiftPressed() const { return bIsHoldingShift; }
 
+	/**
+	 * @brief A right click on the minimap: like a right click on open ground at that spot (move, or move the rally
+	 * point of a selected trainer; Shift queues). Ends the cursor modes a world right click ends instead.
+	 * @param GroundLocation Ground under the clicked minimap spot.
+	 */
+	void IssueMiniMapMoveOrder(const FVector& GroundLocation);
+
 	/** The minimap's sell button: ends the other cursor modes (abilities, placement) and switches the sell mode. */
 	void ToggleSellMode();
 	inline USellModeComponent* GetSellModeComponent() const { return M_SellModeComponent; }
@@ -787,9 +798,13 @@ public:
 	 * @brief Starts laying out a barbed wire line picked in the HQ's training menu: a click sets its start (snapped to
 	 * an open end of the player's wire), the line follows the mouse and a second click ends it. The line strings its
 	 * pieces afterwards and pays for each when stringing starts, so the trainer's queue is not used.
+	 * The HQ's hedgehog row is laid out the same way, with LineKind Hedgehogs.
 	 * @param Trainer The HQ the wire was picked from.
-	 * @param CostPerPiece What one piece of wire costs.
+	 * @param CostPerPiece What one piece of wire (or one hedgehog) costs.
+	 * @param LineKind Barbed wire or a row of hedgehogs.
 	 */
+	void StartBarbedWirePlacement(UTrainerComponent* Trainer, const TMap<ERTSResourceType, int32>& CostPerPiece,
+	                              EBarrierLineKind LineKind);
 	void StartBarbedWirePlacement(UTrainerComponent* Trainer, const TMap<ERTSResourceType, int32>& CostPerPiece);
 
 	/** @brief Ends laying out a barbed wire line; a line that was not confirmed yet is removed. */
@@ -816,6 +831,14 @@ public:
 	 * @return Whether the spot was accepted; the trainer's queue tells whether the defense was queued.
 	 */
 	bool MapTest_PlaceFieldDefenseAt(const FVector& Location, float& OutInclineDegrees);
+
+	/**
+	 * @brief Map tests: a placement click at the spot and, when a rotatable preview took it as its spot, the
+	 * confirming click a player sends without moving the mouse.
+	 * @param ClickedLocation Ground location of both clicks.
+	 * @return Whether the placement was made.
+	 */
+	bool MapTest_ClickPlacementAndConfirm(FVector& ClickedLocation);
 
 	UFieldTrenchPlacementComponent* MapTest_GetFieldTrenchPlacement() const { return M_FieldTrenchPlacement; }
 
@@ -1044,9 +1067,6 @@ protected:
 	void MoveCameraToControlGroup(const int32 GroupIndex);
 
 
-	// Updates the cursor depending on the active ability set by action buttons.
-	// Will reset to default cursor when no ability is active.
-	void UpdateCursor();
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Activate action UI button")
 	void OnActionButtonShortCut(const int32 Index);
@@ -1546,6 +1566,9 @@ private:
 		AScavengeableObject* ScavObject,
 		EAbilityID& OutIssuedAbility, ECommandType& OutCommand, const FVector& ClickedLocation);
 
+	/** @return 1 when a selected harvester with Harvester Scavenging took the object, else 0. */
+	uint32 IssueOrderScavengeItem_Harvester(AScavengeableObject* ScavObject);
+
 	void CreateVfxAndVoiceLineForIssuedCommand(
 		const bool bResetAllPlacementEffects,
 		const uint32 CommandsExecuted,
@@ -1594,6 +1617,16 @@ private:
 	// Is set to true when an ActionButton is pressed that is not immediately executed
 	// Then, on the next right click this ActionButton's ability (ActiveAbility) will be used to determine the command
 	bool bM_IsActionButtonActive;
+
+	// Set when a secondary press cancelled an armed action button or global ability; that click's release
+	// then only ends the click instead of commanding the selection on whatever actor is under the cursor.
+	bool bM_IsSecondaryReleaseConsumedByCancel = false;
+
+	/** @return True if an armed action button was active and is now cancelled. */
+	bool TryCancelActiveActionButton();
+
+	// A cancel click swallows its release, which used to end these modes; end them on the press instead.
+	void EndPlacementAndSellModesOnCancelClick();
 
 	/**
 	 * @brief: Ability Activated by ActionButton when the button is not immediately executed,
@@ -1669,6 +1702,13 @@ private:
 	 * @param ClickedLocation Backup movement and feedback location.
 	 */
 	void ActionButtonHarvestResource(AActor* ClickedActor, const FVector& ClickedLocation);
+
+	/**
+	 * @brief Second click of the Scavenge button: the same order as a right-click on a scavengeable object.
+	 * @param ClickedActor Object selected by the second click; anything else is ignored.
+	 * @param ClickedLocation Backup movement and feedback location.
+	 */
+	void ActionButtonScavenge(AActor* ClickedActor, const FVector& ClickedLocation);
 
 	/** @return Amount of issued orders*/
 	int32 IssueOrderRepairToAllSelectedUnits(AActor* ClickedActor);
@@ -1850,6 +1890,23 @@ private:
 
 	bool GetIsValidHoverCommandIcon() const;
 
+	// Badge next to the normal cursor that shows which command card ability waits for its target click.
+	UPROPERTY(VisibleDefaultsOnly, Category = "ActionCursorIndicator", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UActionCursorIndicatorComponent> M_ActionCursorIndicator;
+
+	bool GetIsValidActionCursorIndicator() const;
+
+	/**
+	 * @brief Arms the cursor badge with the clicked command card button's own icon, so subtypes such as
+	 * grenade kinds show their specific artwork.
+	 * @param ActionButtonIndex Command card slot that armed the ability.
+	 * @param ArmedAbilityEntry The ability that now waits for its target click.
+	 */
+	void ShowActionCursorIndicator(const int32 ActionButtonIndex, const FUnitAbilityEntry& ArmedAbilityEntry);
+
+	/** @brief Moves the armed-action badge with the cursor; hidden while an overlay replaces the battlefield view. */
+	void Tick_UpdateActionCursorIndicator(const FVector2D& MouseScreenPosition);
+
 	// The sell mode of the minimap's sell button; takes primary and secondary clicks and Esc first while it is on.
 	UPROPERTY()
 	TObjectPtr<USellModeComponent> M_SellModeComponent;
@@ -1903,6 +1960,15 @@ private:
 	/** @return Whether the player is laying out a field trench or a barbed wire line, which a marquee would disturb. */
 	bool GetIsLineBarrierPlacementActive() const;
 
+	/** @return Whether a placed building waits for its confirming click while the mouse aims its front. */
+	bool GetIsAimingPlacementRotation() const;
+
+	/**
+	 * @brief A right click while aiming only takes back the first placement click, so the player can pick another
+	 * spot without reopening the build menu; a second right click then cancels the placement.
+	 * @return Whether the click was used to release the locked spot.
+	 */
+	bool TryStepBackPlacementRotation() const;
 
 	inline bool GetIsPreviewBuildingActive() const
 	{
@@ -1922,11 +1988,24 @@ private:
 
 
 	/**
-	 * Tries to place the building at the clicked location.
+	 * Tries to place the building at the clicked location. A preview the player can turn is placed on a second click:
+	 * the first fixes the spot, the mouse then aims the front.
 	 * @param ClickedLocation The location to place the building at.
-	 * @return True if the building was placed, false otherwise.
+	 * @return True if the building was placed, false otherwise (also after the first click of a rotatable preview).
 	 */
 	bool TryPlaceBuilding(FVector& ClickedLocation);
+
+	/**
+	 * @param ClickedLocation The first click on a rotatable preview.
+	 * @return Whether this click only fixed the spot; the placement then waits for the confirming click.
+	 */
+	bool TryLockPlacementForRotationClick(const FVector& ClickedLocation) const;
+
+	/**
+	 * @brief On the confirming click, places at the first click's location instead of where the mouse aimed.
+	 * @param InOutClickedLocation The confirming click; replaced by the first click's location.
+	 */
+	void ConsumeLockedPlacementClickLocation(FVector& InOutClickedLocation) const;
 
 	/**
 	 * Attempts to place the bpx if it was loaded async.
@@ -2170,6 +2249,7 @@ private:
 	[[nodiscard]] bool GetIsValidDefaultInputMappingContext() const;
 	[[nodiscard]] bool GetIsValidChordedActionInputMappingContext() const;
 	void BeginPlay_ApplySavedKeyBindings();
+	void BeginPlay_UseArrowCursor();
 	void ApplySavedKeyBindingsForContext(UInputMappingContext* MappingContext);
 	void ApplySavedChordedKeyBindings();
 	UInputAction* FindInputActionByName(UInputMappingContext* MappingContext, const FName& ActionName) const;

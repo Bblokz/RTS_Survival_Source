@@ -8,6 +8,7 @@
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
 #include "RTS_Survival/Player/Formation/FormationMovePreview/FormationMovePreviewComponent.h"
 #include "RTS_Survival/Player/HoverCommandIcon/HoverCommandIconComponent.h"
+#include "RTS_Survival/Player/ActionCursorIndicator/ActionCursorIndicatorComponent.h"
 #include "RTS_Survival/Player/SellMode/SellModeComponent.h"
 #include "Misc/ScopeExit.h"
 
@@ -84,6 +85,7 @@
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldOwner/ShieldOwner.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterScavenge/HarvesterScavengeComponent.h"
 #include "RTS_Survival/RTSComponents/RadiusComp/RadiusComp.h"
 #include "RTS_Survival/RTSComponents/RepairComponent/RepairHelpers/RepairHelpers.h"
 #include "RTS_Survival/StartLocation/PlayerStartLocationMngr/PlayerStartLocationManager.h"
@@ -289,6 +291,7 @@ ACPPController::ACPPController()
 	M_BarbedWirePlacement = CreateDefaultSubobject<UBarbedWirePlacementComponent>(TEXT("BarbedWirePlacement"));
 	M_FormationMovePreview = CreateDefaultSubobject<UFormationMovePreviewComponent>(TEXT("FormationMovePreview"));
 	M_HoverCommandIcon = CreateDefaultSubobject<UHoverCommandIconComponent>(TEXT("HoverCommandIcon"));
+	M_ActionCursorIndicator = CreateDefaultSubobject<UActionCursorIndicatorComponent>(TEXT("ActionCursorIndicator"));
 	M_SellModeComponent = CreateDefaultSubobject<USellModeComponent>(TEXT("SellModeComponent"));
 
 
@@ -1246,6 +1249,7 @@ void ACPPController::Tick(float DeltaTime)
 	Tick_UpdateFormationMovePreview(HitResultCursorProjection, bHit);
 	UpdateHoveringActorInfo(DeltaTime, MouseScreenPosition, HitResultCursorProjection, bHit);
 	Tick_UpdateHoverCommandIcon(MouseScreenPosition, HitResultCursorProjection, bHit);
+	Tick_UpdateActionCursorIndicator(MouseScreenPosition);
 	Tick_UpdateSellMode(MouseScreenPosition, HitResultCursorProjection, bHit);
 	UpdateAimAbilityAtCursorProjection(DeltaTime, HitResultCursorProjection);
 
@@ -1794,11 +1798,38 @@ void ACPPController::CPPMarqueeSelectionStart()
 		// The sell mode's clicks sell; a held button must not drag a selection box over the base.
 		return;
 	}
+	if (GetIsAimingPlacementRotation())
+	{
+		// The mouse aims the placed building's front; holding the button while aiming is not a selection.
+		return;
+	}
 	if (HUDRef != nullptr)
 	{
 		HUDRef->StartSelection();
 	}
 } //MarqueeSelectionStart
+
+bool ACPPController::GetIsAimingPlacementRotation() const
+{
+	// Off outside placement, so maps without a construction preview never report it missing.
+	if (M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::BuildingPreviewModeOFF
+		|| GetIsLineBarrierPlacementActive())
+	{
+		return false;
+	}
+	return GetIsValidConstructionPreview() && CPPConstructionPreviewRef->GetIsChoosingPlacementRotation();
+}
+
+bool ACPPController::TryStepBackPlacementRotation() const
+{
+	if (not GetIsAimingPlacementRotation())
+	{
+		return false;
+	}
+	// The preview follows the cursor again and keeps the facing it was aimed at.
+	CPPConstructionPreviewRef->UnlockPlacementLocation();
+	return true;
+}
 
 bool ACPPController::GetIsLineBarrierPlacementActive() const
 {
@@ -2300,7 +2331,7 @@ int32 ACPPController::MapTest_ConvertNomadicAt(ANomadicVehicle* NomadicTruck, co
 		return SpotRejected;
 	}
 	FVector ClickedLocation = Location;
-	if (TryPlaceBuilding(ClickedLocation))
+	if (MapTest_ClickPlacementAndConfirm(ClickedLocation))
 	{
 		StopPreviewAndBuildingMode(true);
 	}
@@ -2321,11 +2352,26 @@ bool ACPPController::MapTest_PlaceFieldDefenseAt(const FVector& Location, float&
 		return false;
 	}
 	FVector ClickedLocation = Location;
-	if (TryPlaceBuilding(ClickedLocation))
+	if (MapTest_ClickPlacementAndConfirm(ClickedLocation))
 	{
 		StopPreviewAndBuildingMode(true);
 	}
 	return true;
+}
+
+bool ACPPController::MapTest_ClickPlacementAndConfirm(FVector& ClickedLocation)
+{
+	if (TryPlaceBuilding(ClickedLocation))
+	{
+		return true;
+	}
+	if (not GetIsValidConstructionPreview() || not CPPConstructionPreviewRef->GetIsChoosingPlacementRotation())
+	{
+		return false;
+	}
+	// A rotatable preview took the first click as its spot; the cursor did not move, so the confirming click keeps
+	// the facing.
+	return TryPlaceBuilding(ClickedLocation);
 }
 #endif
 
@@ -2574,6 +2620,16 @@ void ACPPController::BeginPlay()
 	BeginPlay_SetupPlayerAimAbility();
 	BeginPlay_InitEscapeMenuHelper();
 	BeginPlay_ApplySavedKeyBindings();
+	BeginPlay_UseArrowCursor();
+}
+
+void ACPPController::BeginPlay_UseArrowCursor()
+{
+	// The game cursor is the plain arrow; armed abilities show the action cursor badge next to it instead of a
+	// cursor type. Overrides the Blueprint's Hand default, which the removed ability cursors used to reset to the
+	// arrow on the first right-click. DefaultMouseCursor too, as input re-initialisation copies it.
+	DefaultMouseCursor = EMouseCursor::Default;
+	CurrentMouseCursor = EMouseCursor::Default;
 }
 
 void ACPPController::BeginPlay_InitEscapeMenuHelper()
@@ -2737,8 +2793,15 @@ float ACPPController::GetCameraPitchLimit()
 
 void ACPPController::SecondaryClickStart()
 {
-	if (TryCancelActiveGlobalAbility())
+	// Reset first so a release that never arrived (focus loss) cannot swallow a later click.
+	bM_IsSecondaryReleaseConsumedByCancel = false;
+	const bool bCancelledGlobalAbility = TryCancelActiveGlobalAbility();
+	const bool bCancelledActionButton = TryCancelActiveActionButton();
+	if (bCancelledGlobalAbility || bCancelledActionButton)
 	{
+		// The release is swallowed, so it cannot end these modes; this click ends them now.
+		EndPlacementAndSellModesOnCancelClick();
+		bM_IsSecondaryReleaseConsumedByCancel = true;
 		return;
 	}
 	if (GetIsValidSellModeComponent() && M_SellModeComponent->TryHandleSecondaryClickStart())
@@ -2771,6 +2834,12 @@ void ACPPController::SecondaryClickStart()
 
 void ACPPController::SecondaryClick()
 {
+	if (bM_IsSecondaryReleaseConsumedByCancel)
+	{
+		// The press cancelled an armed action; this click must not also become an order for the clicked actor.
+		bM_IsSecondaryReleaseConsumedByCancel = false;
+		return;
+	}
 	if (GetIsValidSellModeComponent() && M_SellModeComponent->TryConsumeSecondaryClickRelease())
 	{
 		// The press ended the sell mode; its release must not also command or deselect.
@@ -2790,12 +2859,20 @@ void ACPPController::SecondaryClick()
 	};
 	if (GetIsPreviewBuildingActive())
 	{
+		if (TryStepBackPlacementRotation())
+		{
+			return;
+		}
 		// as building mode was active there still wasn't a valid building location provided for the vehicle.
 		// there is also no preview set on the vehicle so we only need to terminate the construction preview model.
 		StopBuildingPreviewMode();
 		return;
 	}
-	DeactivateActionButton();
+	// Armed between press and release (hotkey while holding): still only cancel.
+	if (TryCancelActiveActionButton())
+	{
+		return;
+	}
 	bool bHitGameObj = false;
 	M_InitMousePosGameLeftClick = GetCursorWorldPosition(DeveloperSettings::UIUX::SightDistanceMouse, bHitGameObj);
 	FVector MouseProjectedLocation;
@@ -2825,6 +2902,51 @@ void ACPPController::SecondaryClick()
 	{
 		ExecuteCommandsForEachUnitSelected(ClickedActor, MouseProjectedLocation);
 	}
+}
+
+void ACPPController::IssueMiniMapMoveOrder(const FVector& GroundLocation)
+{
+	// World clicks do not trigger while paused (the secondary click action is not TriggerWhenPaused); the minimap,
+	// whose tactical view opens under a pause, follows that.
+	if (GetIsGameOnPause())
+	{
+		return;
+	}
+	// The same modes a world right click ends first; the click then gives no order.
+	if (TryCancelActiveGlobalAbility())
+	{
+		return;
+	}
+	if (GetIsSellModeActive())
+	{
+		if (GetIsValidSellModeComponent())
+		{
+			M_SellModeComponent->TryHandleSecondaryClickStart();
+			M_SellModeComponent->TryConsumeSecondaryClickRelease();
+		}
+		return;
+	}
+	if (GetIsPreviewBuildingActive())
+	{
+		if (not TryStepBackPlacementRotation())
+		{
+			StopBuildingPreviewMode();
+		}
+		return;
+	}
+	// An armed action button is cancelled by the click, like a world right click; no move order follows.
+	if (TryCancelActiveActionButton())
+	{
+		return;
+	}
+	EnsureSelectionsAreRTSValid();
+	if (not IsAnyUnitSelected())
+	{
+		return;
+	}
+	// No clicked actor decodes to a movement order (or a rally point move for a selected trainer).
+	FVector OrderLocation = GroundLocation;
+	ExecuteCommandsForEachUnitSelected(nullptr, OrderLocation);
 }
 
 
@@ -5170,12 +5292,56 @@ uint32 ACPPController::IssueOrderScavengeItem(AScavengeableObject* ScavObject,
 	}
 	if (AmountCommandsExe == 0)
 	{
+		AmountCommandsExe += IssueOrderScavengeItem_Harvester(ScavObject);
+	}
+	if (AmountCommandsExe == 0)
+	{
 		// No scavengers selected, move to object instead.
 		OutCommand = ECommandType::Movement;
 		OutIssuedAbility = EAbilityID::IdMove;
 		AmountCommandsExe = MoveUnitsToLocation(ClickedLocation);
 	}
 	return AmountCommandsExe;
+}
+
+uint32 ACPPController::IssueOrderScavengeItem_Harvester(AScavengeableObject* ScavObject)
+{
+	// Technology Harvester Scavenging: like squads, one selected harvester takes the object.
+	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
+	{
+		ATankMaster* const Tank = Cast<ATankMaster>(EachPawn);
+		if (not IsValid(Tank))
+		{
+			continue;
+		}
+		const UHarvesterScavengeComponent* const ScavengeComponent =
+			Tank->FindComponentByClass<UHarvesterScavengeComponent>();
+		if (not IsValid(ScavengeComponent) || not ScavengeComponent->GetCanScavengeObject(ScavObject))
+		{
+			continue;
+		}
+		if (Tank->ScavengeObject(ScavObject, not bIsHoldingShift) == ECommandQueueError::NoError)
+		{
+			return 1;
+		}
+	}
+	return 0;
+}
+
+void ACPPController::ActionButtonScavenge(AActor* ClickedActor, const FVector& ClickedLocation)
+{
+	AScavengeableObject* const ScavObject = Cast<AScavengeableObject>(ClickedActor);
+	if (not IsValid(ScavObject))
+	{
+		return;
+	}
+	EAbilityID AbilityActivated = EAbilityID::IdScavenge;
+	ECommandType CommandType = ECommandType::ScavengeObject;
+	const uint32 CommandsExe = IssueOrderScavengeItem(ScavObject, AbilityActivated, CommandType, ClickedLocation);
+	const bool bResetAllPlacementEffects = not bIsHoldingShift;
+	constexpr bool bForcePlayVoiceLine = false;
+	CreateVfxAndVoiceLineForIssuedCommand(
+		bResetAllPlacementEffects, CommandsExe, ClickedLocation, CommandType, AbilityActivated, bForcePlayVoiceLine);
 }
 
 void ACPPController::CreateVfxAndVoiceLineForIssuedCommand(const bool bResetAllPlacementEffects,
@@ -5717,67 +5883,51 @@ void ACPPController::ActivateActionButton(const int32 ActionButtonAbilityIndex)
 		// execute a button on the next click
 		bM_IsActionButtonActive = true;
 		DetermineShowAimAbilityAtCursorProjection(M_ActiveAbility, ActiveAbilityEntry.CustomType);
-		UpdateCursor();
 	}
 	if (bM_IsActionButtonActive)
 	{
 		OutlinerUpdateForActionButton(M_ActiveAbility);
+		ShowActionCursorIndicator(ActionButtonAbilityIndex, ActiveAbilityEntry);
 	}
 }
 
-void ACPPController::UpdateCursor()
+void ACPPController::ShowActionCursorIndicator(const int32 ActionButtonIndex,
+                                               const FUnitAbilityEntry& ArmedAbilityEntry)
 {
-	if (bM_IsActionButtonActive)
+	if (not GetIsValidActionCursorIndicator())
 	{
-		// Ability requires a second click; set cursor to appropriate type
-		EMouseCursor::Type CursorType = EMouseCursor::Default;
-
-		switch (M_ActiveAbility)
-		{
-		case EAbilityID::IdAttack:
-			CursorType = EMouseCursor::Crosshairs;
-			break;
-		case EAbilityID::IdAttackGround:
-			CursorType = EMouseCursor::Crosshairs;
-			break;
-		case EAbilityID::IdAttachedWeapon:
-			CursorType = EMouseCursor::Crosshairs;
-			break;
-		case EAbilityID::IdMove:
-			CursorType = EMouseCursor::CardinalCross;
-			break;
-		case EAbilityID::IdRepair:
-			CursorType = EMouseCursor::Type::ResizeLeftRight;
-			break;
-		case EAbilityID::IdHeal:
-			CursorType = EMouseCursor::Type::Hand;
-			break;
-		case EAbilityID::IdHarvestResource:
-			CursorType = EMouseCursor::Type::ResizeUpDown;
-			break;
-		case EAbilityID::IdScavenge:
-			CursorType = EMouseCursor::Type::ResizeSouthEast;
-			break;
-		case EAbilityID::IdPatrol:
-		case EAbilityID::IdMarch:
-			CursorType = EMouseCursor::Type::ResizeSouthWest;
-			break;
-		case EAbilityID::IdPickupItem:
-			CursorType = EMouseCursor::Type::EyeDropper;
-			break;
-		default:
-			break;
-		}
-
-		CurrentMouseCursor = CursorType;
+		return;
 	}
-	else
-	{
-		// Reset cursor to default
-		CurrentMouseCursor = EMouseCursor::Default;
-	}
+	// Tests may arm abilities without a game UI; the badge then simply stays hidden.
+	UObject* ButtonIcon = IsValid(M_MainGameUI)
+		                      ? M_MainGameUI->GetActionButtonIconResource(ActionButtonIndex)
+		                      : nullptr;
+	M_ActionCursorIndicator->SetArmedAction(ButtonIcon, ArmedAbilityEntry.AbilityId, ArmedAbilityEntry.CustomType);
 }
 
+void ACPPController::Tick_UpdateActionCursorIndicator(const FVector2D& MouseScreenPosition)
+{
+	if (not GetIsValidActionCursorIndicator())
+	{
+		return;
+	}
+	const bool bIsOverlayOpen = bM_IsInTechTree || bM_IsInFullMapView || bM_IsCinematicTakeOverActive;
+	M_ActionCursorIndicator->UpdateIndicator(bM_IsActionButtonActive && not bIsOverlayOpen, MouseScreenPosition);
+}
+
+bool ACPPController::GetIsValidActionCursorIndicator() const
+{
+	if (IsValid(M_ActionCursorIndicator))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
+		this,
+		"M_ActionCursorIndicator",
+		"GetIsValidActionCursorIndicator",
+		this);
+	return false;
+}
 
 /*--------------------------------- ACTION BUTTON ABILITIES ---------------------------------*/
 
@@ -5824,6 +5974,9 @@ bool ACPPController::ExecuteActionButtonSecondClick(
 		break;
 	case EAbilityID::IdHarvestResource:
 		ActionButtonHarvestResource(ClickedActor, ClickedLocation);
+		break;
+	case EAbilityID::IdScavenge:
+		ActionButtonScavenge(ClickedActor, ClickedLocation);
 		break;
 	case EAbilityID::IdRepair:
 		ActionButtonRepair(ClickedActor);
@@ -6752,14 +6905,12 @@ void ACPPController::DirectActionButtonEnterCoverAndHold()
 void ACPPController::DirectActionButtonAttackGround()
 {
 	bM_IsActionButtonActive = true;
-	UpdateCursor();
 }
 
 void ACPPController::DirectActionButtonThrowGrenade(const EGrenadeAbilityType GrenadeAbilityType)
 {
 	M_ActiveGrenadeAbilityType = GrenadeAbilityType;
 	bM_IsActionButtonActive = true;
-	UpdateCursor();
 }
 
 void ACPPController::DirectActionButtonCancelThrowGrenade(const EGrenadeAbilityType GrenadeAbilityType)
@@ -6801,7 +6952,6 @@ void ACPPController::DirectActionButtonAimAbility(const EAimAbilityType AimAbili
 	}
 	M_ActiveAimAbilityType = AimAbilityType;
 	bM_IsActionButtonActive = true;
-	UpdateCursor();
 	AActor* PrimarySelected = M_GameUIController->GetPrimarySelectedUnit();
 	UAimAbilityComponent* AimAbilityComp = FAbilityHelpers::GetHasAimAbilityComponent(AimAbilityType, PrimarySelected);
 	CreateAimAbilityRadius(PrimarySelected, AimAbilityComp);
@@ -6851,7 +7001,6 @@ void ACPPController::DirectActionButtonAttachedWeaponAbility(
 	}
 	M_ActiveAttachedWeaponAbilityType = AttachedWeaponAbilityType;
 	bM_IsActionButtonActive = true;
-	UpdateCursor();
 	AActor* PrimarySelected = M_GameUIController->GetPrimarySelectedUnit();
 	UAttachedWeaponAbilityComponent* AbilityComp = FAbilityHelpers::GetAttachedWeaponAbilityComponent(
 		AttachedWeaponAbilityType, PrimarySelected);
@@ -7143,10 +7292,16 @@ bool ACPPController::TryPlaceBuilding(FVector& ClickedLocation)
 	}
 	if (CPPConstructionPreviewRef->GetIsBuildingPreviewBlocked())
 	{
-		// Need a click somewhere else.
+		// Need a click somewhere else, or, while aiming, a facing that fits.
 		DisplayErrorMessage(EPlayerError::Error_CannotBuildHere);
 		return false;
 	}
+	if (TryLockPlacementForRotationClick(ClickedLocation))
+	{
+		// Placed on the confirming click, after the mouse aimed the front.
+		return false;
+	}
+	ConsumeLockedPlacementClickLocation(ClickedLocation);
 	switch (M_IsBuildingPreviewModeActive)
 	{
 	case EPlayerBuildingPreviewMode::NomadicPreviewMode:
@@ -7165,6 +7320,31 @@ bool ACPPController::TryPlaceBuilding(FVector& ClickedLocation)
 		break;
 	}
 	return true;
+}
+
+bool ACPPController::TryLockPlacementForRotationClick(const FVector& ClickedLocation) const
+{
+	// Rotatable previews take two clicks: the first fixes the spot, the mouse then aims the front and the second
+	// confirms. Snapped expansions cannot turn and are placed by their single click.
+	if (not CPPConstructionPreviewRef->GetIsRotationAllowed()
+		|| CPPConstructionPreviewRef->GetIsChoosingPlacementRotation())
+	{
+		return false;
+	}
+	CPPConstructionPreviewRef->LockPlacementLocationForRotation(ClickedLocation);
+	return true;
+}
+
+void ACPPController::ConsumeLockedPlacementClickLocation(FVector& InOutClickedLocation) const
+{
+	if (not CPPConstructionPreviewRef->GetIsChoosingPlacementRotation())
+	{
+		return;
+	}
+	// The confirming click only aimed the front; the building goes where the first click put it.
+	InOutClickedLocation = CPPConstructionPreviewRef->GetLockedPlacementClickLocation();
+	// A preview that stays up after this click (shift planning, a refused order) follows the cursor again.
+	CPPConstructionPreviewRef->UnlockPlacementLocation();
 }
 
 bool ACPPController::TryPlaceFieldDefense()
@@ -7576,6 +7756,14 @@ void ACPPController::StartBarbedWirePlacement(
 	UTrainerComponent* Trainer,
 	const TMap<ERTSResourceType, int32>& CostPerPiece)
 {
+	StartBarbedWirePlacement(Trainer, CostPerPiece, EBarrierLineKind::BarbedWire);
+}
+
+void ACPPController::StartBarbedWirePlacement(
+	UTrainerComponent* Trainer,
+	const TMap<ERTSResourceType, int32>& CostPerPiece,
+	const EBarrierLineKind LineKind)
+{
 	if (not IsValid(Trainer) || not IsValid(M_BarbedWirePlacement))
 	{
 		return;
@@ -7588,7 +7776,7 @@ void ACPPController::StartBarbedWirePlacement(
 	const TArray<URadiusComp*> Radii = GetIsValidPlayerBuildRadiusManager()
 		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Barrier)
 		                                   : TArray<URadiusComp*>();
-	M_BarbedWirePlacement->StartPlacement(Trainer, CostPerPiece, Radii);
+	M_BarbedWirePlacement->StartPlacement(Trainer, CostPerPiece, Radii, LineKind);
 }
 
 void ACPPController::StopBarbedWirePlacement()
@@ -8783,12 +8971,39 @@ void ACPPController::SetupGlobalAbilityManager(UMainGameUI* MainMenuWidget, cons
 #endif
 }
 
+void ACPPController::EndPlacementAndSellModesOnCancelClick()
+{
+	if (GetIsPreviewBuildingActive())
+	{
+		StopBuildingPreviewMode();
+	}
+	if (GetIsSellModeActive() && GetIsValidSellModeComponent())
+	{
+		M_SellModeComponent->TryHandleSecondaryClickStart();
+		// Our own flag swallows this release; clear the sell mode's so it cannot eat the next one.
+		M_SellModeComponent->TryConsumeSecondaryClickRelease();
+	}
+}
+
+bool ACPPController::TryCancelActiveActionButton()
+{
+	if (not bM_IsActionButtonActive)
+	{
+		return false;
+	}
+	DeactivateActionButton();
+	return true;
+}
+
 void ACPPController::DeactivateActionButton()
 {
 	bM_IsActionButtonActive = false;
 	OutlinerResetAfterActionButton(M_ActiveAbility);
 	M_ActiveAbility = EAbilityID::IdNoAbility;
-	UpdateCursor();
+	if (GetIsValidActionCursorIndicator())
+	{
+		M_ActionCursorIndicator->ClearArmedAction();
+	}
 	HideAimAbilityRadiusIfNeeded();
 	HideAttachedWeaponAbilityRadiusIfNeeded();
 	if (GetIsValidPlayerAimAbilityActor())
@@ -9695,7 +9910,6 @@ void ACPPController::ActivateActionButtonHeal(const EHealAbilityType HealAbility
 	}
 	// The heal order is issued by the next click, on the squad unit to heal.
 	bM_IsActionButtonActive = true;
-	UpdateCursor();
 }
 
 void ACPPController::DirectActionButtonCancelHeal()
