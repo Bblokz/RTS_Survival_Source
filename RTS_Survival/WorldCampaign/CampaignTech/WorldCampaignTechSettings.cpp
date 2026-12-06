@@ -54,6 +54,7 @@ FWorldCampaignTechTable::FWorldCampaignTechTable()
 	AddDefinition(ETechnology::Tech_ScavengingReward, Branch::Economy, 1, {ETechnology::Tech_ScavengingSpeed});
 	AddDefinition(ETechnology::Tech_HarvesterCapacity, Branch::Economy, 1, {ETechnology::Tech_HarvesterSpeed});
 	AddDefinition(ETechnology::Tech_Barricades, Branch::Economy, 1, {});
+	AddDefinition(ETechnology::Tech_HarvesterScavenging, Branch::Economy, 2, {ETechnology::Tech_HarvesterSpeed});
 }
 
 void FWorldCampaignTechTable::AddDefinition(const ETechnology Technology, const EWorldCampaignTechBranch Branch,
@@ -106,6 +107,7 @@ namespace WorldTechWheelEffectDefaults
 		{ETechnology::Tech_Infantry_Kit, TEXT("InfantryKit/TEBP_Ger_InfantryKit")},
 		{ETechnology::Tech_Sniper_Ghillie, TEXT("GhillieSuits/TEBP_Ger_GhillieSuits")},
 		{ETechnology::Tech_Pioneer_Entrenching, TEXT("EntrenchingTools/TEBP_Ger_EntrenchingTools")},
+		{ETechnology::Tech_HarvesterScavenging, TEXT("HarvesterScavenging/TEBP_Ger_HarvesterScavenging")},
 	};
 }
 
@@ -300,6 +302,12 @@ FWorldTechWheelPresentationTable::FWorldTechWheelPresentationTable()
 	AddPresentation(ETechnology::Tech_Barricades, NSLOCTEXT("WorldTechWheel", "BarricadesName", "Barricades"),
 	                NSLOCTEXT("WorldTechWheel", "BarricadesText", "Base buildings are fortified: more health."),
 	                TEXT("T_TechIcon_BarricadesBuildingUpgrade"));
+	AddPresentation(ETechnology::Tech_HarvesterScavenging,
+	                NSLOCTEXT("WorldTechWheel", "HarvesterScavengingName", "Harvester Scavenging"),
+	                NSLOCTEXT("WorldTechWheel", "HarvesterScavengingText",
+	                          "Harvesters can scavenge wrecks and crates with their saw. Scavenging Speed and "
+	                          "Scavenging Reward also apply to them."),
+	                TEXT("T_TechIcon_HarvesterScavenging"));
 }
 
 void FWorldTechWheelPresentationTable::AddPresentation(const ETechnology Technology, const FText& DisplayName,

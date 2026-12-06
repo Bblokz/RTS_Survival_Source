@@ -9,6 +9,7 @@
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/RTSGamePlayTags/FRTSGamePlayTags.h"
 #include "RTS_Survival/RTSGamePlayTags/FRTSGamePlayTagsBPLibrary.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterScavenge/HarvesterScavengeComponent.h"
 #include "RTS_Survival/Scavenging/ProjectSettings/ScavengingSettings.h"
 #include "RTS_Survival/Scavenging/ScavengeRewardWidget/ScavRewardWidgetComp/ScavRewardComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -43,6 +44,61 @@ void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> 
 	M_ActiveScavengeRewardMultiplier = IsValid(ScavengingSquadController)
 		                                    ? ScavengingSquadController->GetScavengeRewardMultiplier()
 		                                    : 1.f;
+	StartScavengeTimerAndProgressBar(ScavengeDuration);
+}
+
+bool AScavengeableObject::StartHarvesterScavengeTimer(UHarvesterScavengeComponent* ScavengingHarvester,
+                                                      const float ScavengeDuration)
+{
+	if (not IsValid(ScavengingHarvester) || not IsUnitAlive() || not GetCanHarvesterScavenge())
+	{
+		return false;
+	}
+	UWorld* World = GetWorld();
+	if (not World || World->GetTimerManager().IsTimerActive(M_ScavengeTimerHandle))
+	{
+		return false;
+	}
+	// Squads use SetIsScavengeEnabled(false) as they arrive; the harvester claims the object here.
+	SetIsScavengeEnabled(false);
+	M_ScavengingSquad = nullptr;
+	M_ScavengingHarvester = ScavengingHarvester;
+	bM_IsHarvesterScavenging = true;
+	M_ActiveScavengeRewardMultiplier = ScavengingHarvester->GetScavengeRewardMultiplier();
+	StartScavengeTimerAndProgressBar(ScavengeDuration);
+	return true;
+}
+
+void AScavengeableObject::PauseHarvesterScavenging(const UHarvesterScavengeComponent* RequestingHarvester)
+{
+	if (not bM_IsHarvesterScavenging || M_ScavengingHarvester.Get() != RequestingHarvester)
+	{
+		return;
+	}
+	bM_IsHarvesterScavenging = false;
+	M_ScavengingHarvester.Reset();
+	UWorld* World = GetWorld();
+	if (not World || not IsUnitAlive() || not World->GetTimerManager().IsTimerActive(M_ScavengeTimerHandle))
+	{
+		return;
+	}
+	M_ScavengeTimeLeft -= (World->GetTimeSeconds() - M_ScavengeStartTime);
+	World->GetTimerManager().ClearTimer(M_ScavengeTimerHandle);
+	SetIsScavengeEnabled(true);
+	if (IsValid(M_ProgressBarWidget))
+	{
+		constexpr bool bHideBarWhilePaused = true;
+		M_ProgressBarWidget->PauseProgressBar(bHideBarWhilePaused);
+	}
+}
+
+bool AScavengeableObject::GetCanHarvesterScavenge() const
+{
+	return GetCanScavenge() && not bConsumeSquadWhenFinished && not GetIsScavengedOrDestroyed();
+}
+
+void AScavengeableObject::StartScavengeTimerAndProgressBar(const float ScavengeDuration)
+{
 	// Calculate remaining scavenge time
 	if (M_ScavengeTimeLeft <= 0.0f)
 	{
@@ -68,6 +124,11 @@ void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> 
 void AScavengeableObject::PauseScavenging(const TObjectPtr<ASquadController>& RequestingSquadController)
 {
 	if (not GetWorld())
+	{
+		return;
+	}
+	// A harvester holds the object; only it may pause (PauseHarvesterScavenging).
+	if (bM_IsHarvesterScavenging)
 	{
 		return;
 	}
@@ -164,11 +225,18 @@ bool AScavengeableObject::EnsureRequestingSquadIsActiveScavenger(
 
 void AScavengeableObject::OnScavengingComplete()
 {
-	if (IsValid(M_ScavengingSquad))
+	if (bM_IsHarvesterScavenging)
 	{
-		OnScavengeCompletedBySquad(*M_ScavengingSquad);
+		HandleScavengeCompletionForHarvester();
 	}
-	HandleScavengeCompletionForSquad();
+	else
+	{
+		if (IsValid(M_ScavengingSquad))
+		{
+			OnScavengeCompletedBySquad(*M_ScavengingSquad);
+		}
+		HandleScavengeCompletionForSquad();
+	}
 	DisableProgressBarAndTimers();
 
 	if (not IsUnitAlive())
@@ -212,6 +280,29 @@ void AScavengeableObject::DisableProgressBarAndTimers()
 void AScavengeableObject::OnRewardWidgetClassLoaded()
 {
 	CreateRewardWidgetComponent();
+}
+
+const FName AScavengeableObject::ScavengeMeshOverrideTag = TEXT("ScavengeMeshOverride");
+
+void AScavengeableObject::PostInit_ApplyScavengeMeshOverride()
+{
+	TInlineComponentArray<UStaticMeshComponent*> MeshComponents(this);
+	for (UStaticMeshComponent* Candidate : MeshComponents)
+	{
+		if (not IsValid(Candidate) || not Candidate->ComponentHasTag(ScavengeMeshOverrideTag)
+			|| Candidate == M_ScavengeMeshComp)
+		{
+			continue;
+		}
+		// The part the Blueprint picked keeps the collision of a scavenge mesh: wrecks rely on it for hits.
+		if (IsValid(M_ScavengeMeshComp))
+		{
+			FRTS_CollisionSetup::SetupScavengeableObjectCollision(M_ScavengeMeshComp);
+			M_ScavengeFootprintMeshComp = M_ScavengeMeshComp;
+		}
+		M_ScavengeMeshComp = Candidate;
+		return;
+	}
 }
 
 UStaticMeshComponent* AScavengeableObject::FindScavengeMeshComponent() const
@@ -491,6 +582,23 @@ bool AScavengeableObject::GetIsScavengedOrDestroyed() const
 	return bM_HasBroadcastScavengedOrDestroyed;
 }
 
+float AScavengeableObject::GetScavengeFootprintRadius() const
+{
+	const USceneComponent* const FootprintComponent = IsValid(M_ScavengeMeshComp)
+		                                                  ? M_ScavengeMeshComp.Get()
+		                                                  : GetRootComponent();
+	if (not IsValid(FootprintComponent))
+	{
+		return 0.f;
+	}
+	FVector Extent = FootprintComponent->Bounds.BoxExtent;
+	if (IsValid(M_ScavengeFootprintMeshComp))
+	{
+		Extent = Extent.ComponentMax(M_ScavengeFootprintMeshComp->Bounds.BoxExtent);
+	}
+	return FMath::Max(Extent.X, Extent.Y);
+}
+
 FVector AScavengeableObject::GetScavLocationClosestToPosition(const FVector& Position) const
 {
 	if (not GetIsValidMeshComp(TEXT("GetScavLocationClosestToPosition")))
@@ -612,6 +720,7 @@ void AScavengeableObject::PostInitializeComponents()
 		return;
 	}
 	BP_PostInitSetScavengerComponent();
+	PostInit_ApplyScavengeMeshOverride();
 	if (not M_ScavengeMeshComp)
 	{
 		RTSFunctionLibrary::DisplayNotification(
@@ -805,6 +914,11 @@ void AScavengeableObject::OnUnitDies(const ERTSDeathType DeathType)
 
 void AScavengeableObject::OnUnitDies_StopScavSquadIfValid()
 {
+	if (bM_IsHarvesterScavenging)
+	{
+		OnUnitDies_StopScavHarvester();
+		return;
+	}
 	// Note no error report! we expect a null here.
 	if (not IsValid(M_ScavengingSquad))
 	{
@@ -862,6 +976,31 @@ void AScavengeableObject::HandleScavengeCompletionForSquad()
 
 	M_ScavengingSquad->ConsumeSquadOnScavengingComplete();
 	bM_IsScavengeEnabled = false;
+}
+
+void AScavengeableObject::HandleScavengeCompletionForHarvester()
+{
+	// Cleared before the call: the harvester ends its command, and the command layer's terminate must not pause us.
+	UHarvesterScavengeComponent* const Harvester = M_ScavengingHarvester.Get();
+	bM_IsHarvesterScavenging = false;
+	M_ScavengingHarvester.Reset();
+	bM_IsScavengeEnabled = false;
+	if (IsValid(Harvester))
+	{
+		Harvester->OnScavengingComplete();
+	}
+}
+
+void AScavengeableObject::OnUnitDies_StopScavHarvester()
+{
+	UHarvesterScavengeComponent* const Harvester = M_ScavengingHarvester.Get();
+	bM_IsHarvesterScavenging = false;
+	M_ScavengingHarvester.Reset();
+	bM_IsScavengeEnabled = false;
+	if (IsValid(Harvester))
+	{
+		Harvester->OnScavengeObjectLost();
+	}
 }
 
 bool AScavengeableObject::GetIsValidScavengingSquad() const

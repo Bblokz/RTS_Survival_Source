@@ -106,5 +106,7 @@ enum class EBehaviourIcon : uint8
 	// Unit variant batch 4: the JagdPanther Bollwerk barrage behaviour.
 	JagdPantherBollwerkBarrage,
 	// Ammo resupply (BP_Beh_Weapon_AmmoResupply): the same PBR art as the rising world icon, T_Beh_BeingResupplied.
-	AmmoResupply
+	AmmoResupply,
+	// Campaign tech Harvester Scavenging (TEBP_Ger_HarvesterScavenging).
+	TechHarvesterScavenging
 };

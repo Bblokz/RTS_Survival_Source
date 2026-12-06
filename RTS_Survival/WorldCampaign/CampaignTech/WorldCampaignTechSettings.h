@@ -53,7 +53,7 @@ struct RTS_SURVIVAL_API FWorldCampaignTechDefinition
 
 /**
  * @brief The whole world-map tech tree as plain data, so the rules in WorldCampaignTechRules can be tested without a
- * world. The constructor holds the starting layout of the 24 technologies.
+ * world. The constructor holds the starting layout of the 25 campaign technologies.
  */
 USTRUCT(BlueprintType)
 struct RTS_SURVIVAL_API FWorldCampaignTechTable
@@ -182,7 +182,8 @@ struct RTS_SURVIVAL_API FWorldTechWheelTechPresentation
 };
 
 /**
- * @brief Names, descriptions and icons of the 24 technologies for the tech wheel; the constructor holds the defaults.
+ * @brief Names, descriptions and icons of the 25 campaign technologies for the tech wheel; the constructor holds the
+ * defaults.
  */
 USTRUCT(BlueprintType)
 struct RTS_SURVIVAL_API FWorldTechWheelPresentationTable

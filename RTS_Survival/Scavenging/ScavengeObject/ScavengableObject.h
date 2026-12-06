@@ -12,6 +12,7 @@ enum class ENomadicSubtype : uint8;
 struct FWeightedDecalMaterial;
 class UGeometryCollection;
 class UScavRewardComponent;
+class UHarvesterScavengeComponent;
 class ACPPController;
 class ASquadController;
 enum class ERTSResourceType : uint8;
@@ -77,6 +78,27 @@ public:
 	/** Pauses the scavenging process */
 	void PauseScavenging(const TObjectPtr<ASquadController>& RequestingSquadController);
 
+	/**
+	 * @brief Starts the scavenge timer for a harvester (technology Harvester Scavenging); the harvester's reward
+	 * multiplier applies and it is told when the timer ends or the object is destroyed.
+	 * @param ScavengingHarvester The harvester's scavenge component.
+	 * @param ScavengeDuration Scavenge duration after the harvester's speed multiplier.
+	 * @return False when the object cannot be scavenged by a harvester now; nothing changed then.
+	 */
+	bool StartHarvesterScavengeTimer(UHarvesterScavengeComponent* ScavengingHarvester, float ScavengeDuration);
+
+	/** Pauses the harvester's scavenging and makes the object available again; ignored for any other harvester. */
+	void PauseHarvesterScavenging(const UHarvesterScavengeComponent* RequestingHarvester);
+
+	/** @return Whether a harvester may scavenge this object now: objects that consume their squad need infantry. */
+	bool GetCanHarvesterScavenge() const;
+
+	/**
+	 * @return Half the larger horizontal size of the scavenge mesh (the root component's without one), in cm.
+	 * Not the actor bounds: helper components make those tens of metres wide (seen on the wreck and crate BPs).
+	 */
+	float GetScavengeFootprintRadius() const;
+
 	/** @return The time left for scavenging to complete from the timer. */
 	float GetScavengeTimeLeft() const;
 
@@ -126,6 +148,13 @@ protected:
 	// Gives BP the chance to set the scavenger component if needed.
 	UFUNCTION(BlueprintImplementableEvent, Category="ScavengeMesh")
 	void BP_PostInitSetScavengerComponent();
+
+public:
+	// Component tag of a static mesh that is the scavenge mesh even when the Blueprint picked another one
+	// (a truck wreck's cargo rack instead of its hull).
+	static const FName ScavengeMeshOverrideTag;
+
+protected:
 
 	// Sets the mesh component with the given name as the scavenger mesh component.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="ScavengeMesh")
@@ -227,6 +256,21 @@ private:
 	// Scavenging squad controller
 	TObjectPtr<ASquadController> M_ScavengingSquad = nullptr;
 
+	// The harvester scavenging this object (Harvester Scavenging technology); a squad and a harvester never share it.
+	TWeakObjectPtr<UHarvesterScavengeComponent> M_ScavengingHarvester;
+
+	// True from StartHarvesterScavengeTimer until the harvester pauses, finishes or loses the object; tells the
+	// completion apart from a squad's even when the harvester component is already gone.
+	bool bM_IsHarvesterScavenging = false;
+
+	/** Starts (or resumes) the timer and the progress bar; the scavenger is already stored. */
+	void StartScavengeTimerAndProgressBar(const float ScavengeDuration);
+
+	void HandleScavengeCompletionForHarvester();
+
+	/** Tells the harvester the object is gone and frees the object from it. */
+	void OnUnitDies_StopScavHarvester();
+
 	// Scavenge timer handle
 	FTimerHandle M_ScavengeTimerHandle;
 
@@ -294,12 +338,20 @@ private:
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> M_ScavengeMeshComp = nullptr;
 
+	// The mesh the Blueprint picked when ScavengeMeshOverrideTag replaced it (a wreck hull); harvesters keep measuring
+	// their reach against it, since the override (a cargo rack) covers only part of the object.
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> M_ScavengeFootprintMeshComp = nullptr;
+
 	/**
      * @brief Find the mesh component marked with FRTSGamePlayTags::ScavengeMeshComponent.
      * Tries Gameplay Tags (IGameplayTagAssetInterface) first, then falls back to ComponentTags (FName).
      * @return UStaticMeshComponent* if found, otherwise nullptr.
      */
 	UStaticMeshComponent* FindScavengeMeshComponent() const;
+
+	/** @brief A mesh tagged ScavengeMeshOverrideTag replaces the scavenge mesh the Blueprint set. */
+	void PostInit_ApplyScavengeMeshOverride();
 
 	/**
 	  * @brief Extract socket names containing "scav" (case-insensitive) from a mesh component.

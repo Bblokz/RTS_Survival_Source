@@ -52,7 +52,10 @@ enum class ETechnology: uint8
 	Tech_FieldKit_BurrowerStG44 UMETA(DisplayName = "Burrower StG 44"),
 	// Three unkillable Scavenger repairmen stand outside every Light Steel Forge and Medium Tank Factory and repair
 	// vehicles in range. Appended to keep the stored values.
-	Tech_FieldKit_RecoveryCrews UMETA(DisplayName = "Recovery Crews")
+	Tech_FieldKit_RecoveryCrews UMETA(DisplayName = "Recovery Crews"),
+	// Campaign tech tree (2026-12-05): harvesters strip wrecks and crates with their saw. Appended to keep the stored
+	// values; NOT a field kit, so it is saved like the techs above the kits.
+	Tech_HarvesterScavenging UMETA(DisplayName = "Harvester Scavenging")
 };
 
 /** @return True for a field modification kit: mission-only, so it must never enter a campaign save or a card. */
@@ -136,6 +139,8 @@ static FString Global_GetTechAsString(const ETechnology Tech)
 		return "Tech_FieldKit_BurrowerStG44";
 	case ETechnology::Tech_FieldKit_RecoveryCrews:
 		return "Tech_FieldKit_RecoveryCrews";
+	case ETechnology::Tech_HarvesterScavenging:
+		return "Tech_HarvesterScavenging";
 	default: break;
 	}
 	return "Tech_NONE";
@@ -209,6 +214,8 @@ static FString Global_GetTechDisplayName(const ETechnology Tech)
 			return "Burrower StG 44";
 		case ETechnology::Tech_FieldKit_RecoveryCrews:
 			return "Recovery Crews";
+		case ETechnology::Tech_HarvesterScavenging:
+			return "Harvester Scavenging";
 		default:
 			return "None";
 	}

@@ -12,6 +12,8 @@ namespace WorldCampaignTechWheelTestData
 	// Tech_NONE is value 0; the wheel must hold every value after it.
 	constexpr uint8 FirstTechnologyValue = 1;
 	constexpr uint8 LastTechnologyValue = static_cast<uint8>(ETechnology::Tech_Pioneer_Entrenching);
+	// Campaign technologies appended after the field kits (which never enter the campaign).
+	const TArray<ETechnology> CampaignTechnologiesAfterFieldKits = {ETechnology::Tech_HarvesterScavenging};
 	// HQ plus 12 nodes in each of the five sectors (sheet 13: "61 nodes").
 	constexpr int32 DefaultWheelNodeCount = 61;
 	constexpr int32 DefaultKeyCount = 4;
@@ -83,8 +85,20 @@ bool FWorldTechWheelDefaultWheelTest::RunTest(const FString& Parameters)
 		TestNotNull(FString::Printf(TEXT("%s is on the wheel"), *Global_GetTechAsString(Technology)),
 		            Wheel.FindNodeByTechnology(Technology));
 	}
-	TestEqual(TEXT("Every technology node holds one of the 24 technologies"), Wheel.GetTechnologyNodeCount(),
-	          static_cast<int32>(LastTechnologyValue));
+	for (const ETechnology Technology : CampaignTechnologiesAfterFieldKits)
+	{
+		TestNotNull(FString::Printf(TEXT("%s is on the wheel"), *Global_GetTechAsString(Technology)),
+		            Wheel.FindNodeByTechnology(Technology));
+	}
+	TestEqual(TEXT("Every technology node holds one of the campaign technologies"), Wheel.GetTechnologyNodeCount(),
+	          static_cast<int32>(LastTechnologyValue) + CampaignTechnologiesAfterFieldKits.Num());
+	const FWorldTechWheelNode* const HarvesterScavenging = Wheel.FindNodeByTechnology(
+		ETechnology::Tech_HarvesterScavenging);
+	if (TestNotNull(TEXT("Harvester Scavenging is on the wheel"), HarvesterScavenging))
+	{
+		TestTrue(TEXT("Harvester Scavenging is the economy centre node"),
+		         HarvesterScavenging->NodeId == FName(TEXT("Eco_3")));
+	}
 
 	int32 KeyCount = 0;
 	for (const FWorldTechWheelNode& Node : Wheel.Nodes)

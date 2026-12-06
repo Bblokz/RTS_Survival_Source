@@ -12,6 +12,8 @@ namespace WorldCampaignTechTestData
 	// Tech_NONE is value 0; the tree must hold every value after it.
 	constexpr uint8 FirstTechnologyValue = 1;
 	constexpr uint8 LastTechnologyValue = static_cast<uint8>(ETechnology::Tech_Pioneer_Entrenching);
+	// Campaign technologies appended after the field kits (which never enter the campaign).
+	const TArray<ETechnology> CampaignTechnologiesAfterFieldKits = {ETechnology::Tech_HarvesterScavenging};
 	constexpr int32 PlentyOfResources = 100000;
 
 	FWorldMapResources MakeResources(const int32 Radixite, const int32 Blueprints)
@@ -55,6 +57,11 @@ bool FWorldCampaignTechDefaultTableTest::RunTest(const FString& Parameters)
 	for (uint8 Value = FirstTechnologyValue; Value <= LastTechnologyValue; ++Value)
 	{
 		const ETechnology Technology = static_cast<ETechnology>(Value);
+		TestNotNull(FString::Printf(TEXT("%s is in the tree"), *Global_GetTechAsString(Technology)),
+		            Table.FindDefinition(Technology));
+	}
+	for (const ETechnology Technology : CampaignTechnologiesAfterFieldKits)
+	{
 		TestNotNull(FString::Printf(TEXT("%s is in the tree"), *Global_GetTechAsString(Technology)),
 		            Table.FindDefinition(Technology));
 	}

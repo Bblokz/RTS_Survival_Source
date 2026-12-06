@@ -391,6 +391,13 @@ public:
 	 */
 	void SetWreckSpawnedHook(TFunction<void(AActor*)> Hook) { M_WreckSpawnedHook = MoveTemp(Hook); }
 
+	/**
+	 * @brief Adds a hook that runs after the one SetWreckSpawnedHook sets; SetWreckSpawnedHook never clears it, so
+	 * a mission that sets or clears its own hook keeps the owner of this one (a convoy) informed.
+	 * @param Hook Called with each spawned actor.
+	 */
+	void AddWreckSpawnedHook(TFunction<void(AActor*)> Hook);
+
 	/** @brief Records the travel direction of a killing projectile for the regular death's debris. */
 	virtual float TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator,
 	                         AActor* DamageCauser) override;
@@ -820,6 +827,10 @@ protected:
 	virtual void ExecuteHarvestResourceCommand(ACPPResourceMaster* TargetResource) override;
 	virtual void TerminateHarvestResourceCommand() override;
 
+	// Harvesters with the Harvester Scavenging technology strip wrecks (UHarvesterScavengeComponent).
+	virtual void ExecuteScavengeObject(AActor* TargetObject) override;
+	virtual void TerminateScavengeObject() override;
+
 	virtual void ExecuteReturnCargoCommand() override final;
 	virtual void TerminateReturnCargoCommand() override final;
 	virtual void ExecuteExitCargoCommand() override final;
@@ -1052,8 +1063,13 @@ private:
 
 	// Optional per-instance reaction to the spawned wreck (see SetWreckSpawnedHook).
 	TFunction<void(AActor*)> M_WreckSpawnedHook;
+	// Hooks of AddWreckSpawnedHook; kept apart so SetWreckSpawnedHook cannot clear them.
+	TArray<TFunction<void(AActor*)>> M_AddedWreckSpawnedHooks;
 
-	/** @return Callback for FRTS_Collapse::OnDestroySpawnActors: runs Inner, then a copy of M_WreckSpawnedHook. */
+	/**
+	 * @return Callback for FRTS_Collapse::OnDestroySpawnActors: runs Inner, throws the wreck's wheel parts
+	 * (FWreckWheelToss), then copies of M_WreckSpawnedHook and M_AddedWreckSpawnedHooks.
+	 */
 	TFunction<void(AActor*)> MakeWreckSpawnedCallback(TFunction<void(AActor*)> Inner) const;
 
 	/** @brief Throws crew ragdolls out of the top of the vehicle; runs before the Blueprint can destroy it. */
@@ -1095,6 +1111,17 @@ private:
 		const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState);
 	void OnModuleWheelsDamaged(
 		const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState);
+	void OnModuleTransmissionDamaged(
+		const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState);
+	void OnModuleFuelTankDamaged(
+		const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState);
+	/**
+	 * @brief A hit fuel tank can start the same tank fire as the engine, with its own tunable odds.
+	 * @param FuelTankState Damaged or Destroyed state reached by the fuel tank.
+	 * @param ShellType Shell that caused this transition; HE and HEAT have their own chances.
+	 * @return True when a configured fire behaviour was added or refreshed.
+	 */
+	bool StartFuelFireChance(EVehicleModuleState FuelTankState, EWeaponShellType ShellType);
 
 	// ---- Turret-driven module registration (called by ACPPTurretsMaster only) ----
 	void AddPendingTurretModuleRegistration(ACPPTurretsMaster* Turret);

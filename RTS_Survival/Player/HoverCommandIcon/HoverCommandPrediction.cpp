@@ -8,6 +8,7 @@
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/CommandTypeDecoder/PlayerCommandTypeDecoder.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterScavenge/HarvesterScavengeComponent.h"
 #include "RTS_Survival/RTSComponents/RepairComponent/RepairHelpers/RepairHelpers.h"
 #include "RTS_Survival/RTSComponents/TowMechanic/TowedActor/TowedActor.h"
 #include "RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h"
@@ -60,14 +61,21 @@ namespace
 		return IconIfAllowed(bCanPickup, ERTSVerticalAnimatedIcon::Command_PickupItem);
 	}
 
-	ERTSVerticalAnimatedIcon PredictScavenge(AActor* TargetActor, ASquadController* PrimarySquad)
+	ERTSVerticalAnimatedIcon PredictScavenge(AActor* TargetActor, ASquadController* PrimarySquad, AActor* PrimaryUnit)
 	{
 		const AScavengeableObject* ScavengeObject = Cast<AScavengeableObject>(TargetActor);
 		const bool bIsScavengeable = IsValid(ScavengeObject) && ScavengeObject->GetCanScavenge()
 			&& not ScavengeObject->GetIsScavengedOrDestroyed();
-		const bool bCanScavenge = bIsScavengeable && IsValid(PrimarySquad) && PrimarySquad->GetIsScavenger()
+		const bool bSquadCanScavenge = bIsScavengeable && IsValid(PrimarySquad) && PrimarySquad->GetIsScavenger()
 			&& PrimarySquad->HasAbility(EAbilityID::IdScavenge);
-		return IconIfAllowed(bCanScavenge, ERTSVerticalAnimatedIcon::Command_Scavenge);
+		// Mirrors IssueOrderScavengeItem_Harvester: a harvester with the Harvester Scavenging technology.
+		const UHarvesterScavengeComponent* HarvesterScavenge = IsValid(PrimaryUnit)
+			                                                       ? PrimaryUnit->FindComponentByClass<
+				                                                       UHarvesterScavengeComponent>()
+			                                                       : nullptr;
+		const bool bHarvesterCanScavenge = IsValid(HarvesterScavenge)
+			&& HarvesterScavenge->GetCanScavengeObject(ScavengeObject);
+		return IconIfAllowed(bSquadCanScavenge || bHarvesterCanScavenge, ERTSVerticalAnimatedIcon::Command_Scavenge);
 	}
 
 	ERTSVerticalAnimatedIcon PredictEnterCargo(ASquadController* PrimarySquad)
@@ -170,7 +178,7 @@ namespace
 		case ECommandType::PickupItem:
 			return PredictPickupItem(PrimarySquad);
 		case ECommandType::ScavengeObject:
-			return PredictScavenge(TargetActor, PrimarySquad);
+			return PredictScavenge(TargetActor, PrimarySquad, PrimaryUnit);
 		case ECommandType::EnterCargo:
 			return PredictEnterCargo(PrimarySquad);
 		case ECommandType::ManAbandonedTeamWeapon:

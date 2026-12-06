@@ -18,6 +18,8 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterScavenge/HarvesterScavengeComponent.h"
+#include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelsComponent.h"
@@ -816,6 +818,12 @@ void ATankMaster::OnVehicleModuleStateChanged(const FModuleStateChange& Change)
 	case EVehicleModuleTypes::Wheels:
 		OnModuleWheelsDamaged(Change, RemainingModuleHp, bIsChangeToDamagedState);
 		break;
+	case EVehicleModuleTypes::Transmission:
+		OnModuleTransmissionDamaged(Change, RemainingModuleHp, bIsChangeToDamagedState);
+		break;
+	case EVehicleModuleTypes::FuelTank:
+		OnModuleFuelTankDamaged(Change, RemainingModuleHp, bIsChangeToDamagedState);
+		break;
 	case EVehicleModuleTypes::None:
 	default:
 		break;
@@ -1064,6 +1072,37 @@ void ATankMaster::TerminateHarvestResourceCommand()
 	if (IsValid(GetAIController()))
 	{
 		AITankController->StopMovement();
+	}
+}
+
+void ATankMaster::ExecuteScavengeObject(AActor* TargetObject)
+{
+	UHarvesterScavengeComponent* const ScavengeComponent = FindComponentByClass<UHarvesterScavengeComponent>();
+	AScavengeableObject* const ScavengeObject = Cast<AScavengeableObject>(TargetObject);
+	if (not IsValid(ScavengeComponent) || not ScavengeComponent->GetCanScavengeObject(ScavengeObject)
+		|| not GetIsValidAIController())
+	{
+		DoneExecutingCommand(EAbilityID::IdScavenge);
+		return;
+	}
+	// Same movement setup as a harvest order (ExecuteHarvestResourceCommand).
+	if (GetIsValidRTSNavCollision())
+	{
+		RTSNavCollision->EnableAffectNavmesh(false);
+	}
+	AITankController->SetHarvesterMoveBlockDetectionSuppressed(true);
+	ScavengeComponent->ExecuteScavengeCommand(ScavengeObject);
+}
+
+void ATankMaster::TerminateScavengeObject()
+{
+	if (UHarvesterScavengeComponent* const ScavengeComponent = FindComponentByClass<UHarvesterScavengeComponent>())
+	{
+		ScavengeComponent->TerminateScavengeCommand();
+	}
+	if (IsValid(AITankController))
+	{
+		AITankController->SetHarvesterMoveBlockDetectionSuppressed(false);
 	}
 }
 

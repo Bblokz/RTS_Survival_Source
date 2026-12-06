@@ -32,7 +32,10 @@ namespace WorldCampaignTechWheelPrivate
 	constexpr int32 RimTechnologyBlueprints = 4;
 	constexpr int32 MinorNodeRadixite = 40;
 
-	/** One sector of the default wheel: its branch, id prefix and the technologies of slots 1, 3a, 3b, 4a and 4. */
+	/**
+	 * One sector of the default wheel: its branch, id prefix and the technologies of slots 1, 3a, 3b, 4a and 4, plus
+	 * the optional centre technology of slot 3 (a minor pip when Tech_NONE).
+	 */
 	struct FDefaultSector
 	{
 		EWorldCampaignTechBranch Branch;
@@ -42,6 +45,7 @@ namespace WorldCampaignTechWheelPrivate
 		ETechnology SideTechnologyB;
 		ETechnology LateTechnology;
 		ETechnology RimTechnology;
+		ETechnology CentreTechnology = ETechnology::Tech_NONE;
 	};
 
 	TArray<FDefaultSector> GetDefaultSectors()
@@ -67,9 +71,12 @@ namespace WorldCampaignTechWheelPrivate
 				Branch::Air, TEXT("Sup"), ETechnology::Tech_AutoCannonDamage, ETechnology::Tech_Flak88_GroundRole,
 				ETechnology::Tech_HalfTrack_ArmoredBay, ETechnology::Tech_RepairUpgrade, ETechnology::Tech_NONE
 			},
+			// Slot 3 (between Harvester Speed and Scavenging Reward, on the path to the rim) holds Harvester Scavenging
+			// (the owner's pick, 2026-12-05).
 			{
 				Branch::Economy, TEXT("Eco"), ETechnology::Tech_ScavengingSpeed, ETechnology::Tech_HarvesterSpeed,
-				ETechnology::Tech_ScavengingReward, ETechnology::Tech_HarvesterCapacity, ETechnology::Tech_Barricades
+				ETechnology::Tech_ScavengingReward, ETechnology::Tech_HarvesterCapacity, ETechnology::Tech_Barricades,
+				ETechnology::Tech_HarvesterScavenging
 			}
 		};
 	}
@@ -173,7 +180,8 @@ namespace WorldCampaignTechWheelPrivate
 		              Kind::Minor, 0);
 		AddSectorNode(Wheel, Sector, CentreDegrees, TEXT("3a"), RingSideTechnologies, -SideTechnologyOffsetDegrees,
 		              Sector.SideTechnologyA, Kind::Technology, SideTechnologyBlueprints);
-		AddSectorNode(Wheel, Sector, CentreDegrees, TEXT("3"), RingSideTechnologies, 0.f, NoTechnology, Kind::Minor, 0);
+		AddSectorNode(Wheel, Sector, CentreDegrees, TEXT("3"), RingSideTechnologies, 0.f, Sector.CentreTechnology,
+		              Kind::Technology, SideTechnologyBlueprints);
 		AddSectorNode(Wheel, Sector, CentreDegrees, TEXT("3b"), RingSideTechnologies, SideTechnologyOffsetDegrees,
 		              Sector.SideTechnologyB, Kind::Technology, SideTechnologyBlueprints);
 		AddSectorNode(Wheel, Sector, CentreDegrees, TEXT("4a"), RingRim, LateTechnologyOffsetDegrees,
