@@ -19,9 +19,10 @@
 
 namespace RTSSellTeardownFxPrivate
 {
-	// The destruction smoke of the sink deaths; one burst lasts longer than the sink.
+	// A copy of the sink deaths' NS_DestructionSmoke_Large whose User.Color Smoke curve is dark dust instead of
+	// light grey; one burst lasts longer than the sink.
 	const TCHAR* const SmokePath = TEXT("/Game/RTS_Survival/Blueprints/Environment/DestructableEnvActor/Effects/"
-		"NS_DestructionSmoke_Large.NS_DestructionSmoke_Large");
+		"NS_DestructionSmoke_Dusty.NS_DestructionSmoke_Dusty");
 
 	// The sink is quick: a player who sells one structure after another is not kept waiting on it.
 	constexpr float SinkSpeedCmPerSecond = 260.f;

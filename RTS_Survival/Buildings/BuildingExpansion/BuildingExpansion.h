@@ -12,6 +12,7 @@
 #include "RTS_Survival/Collapse/DestroySpawnActorsParameters.h"
 #include "RTS_Survival/Collapse/VerticalCollapse/RTSVerticalCollapseSettings.h"
 #include "RTS_Survival/Weapons/AimOffsetProvider/AimOffsetProvider.h"
+#include "RTS_Survival/GameUI/TrainingUI/Interface/Trainer.h"
 #include "RTS_Survival/Weapons/Turret/TurretOwner/TurretOwner.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedWeaponAbilityComponent/AttachWeaponAbilityTypes.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/TurretSwapComponent/TurretSwapAbilityTypes.h"
@@ -23,6 +24,7 @@
 
 
 class UBuildingExpansionEnergyComponent;
+class UBoxComponent;
 class UNomadicDeployAnimationComponent;
 class UNomadicDeployAnimationData;
 class UResourceDropOff;
@@ -39,6 +41,7 @@ struct FCollapseForce;
 struct FCollapseDuration;
 struct FSwapToDestroyedMesh;
 class UGeometryCollection;
+class UBxpCraneRigComponent;
 enum class EBuildingExpansionStatus : uint8;
 enum class EBuildingExpansionType : uint8;
 class RTS_SURVIVAL_API IBuildingExpansionOwner;
@@ -56,9 +59,12 @@ DECLARE_MULTICAST_DELEGATE(FOnBxpCancelledPackingUp);
  *@note Ensure the rts subtype is set on the bxp with the post init event
  * @note Bxps are spawned async using the ARTSAsyncSpawner class.
  * @note The previewmesh is loaded sync with game thread.
+ * @note ITrainer: only a field defense builder (Global_GetIsFieldDefenseBuilderBxpType, the supply crane) gets a
+ * trainer component, once it is built; every other expansion returns no trainer and shows no training menu.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABuildingExpansion : public ASelectableActorObjectsMaster, public ITurretOwner, public IAimOffsetProvider
+class RTS_SURVIVAL_API ABuildingExpansion : public ASelectableActorObjectsMaster, public ITurretOwner, public IAimOffsetProvider,
+                                            public ITrainer
 {
 	GENERATED_BODY()
 
@@ -117,6 +123,9 @@ public:
 
 	UStaticMeshComponent* GetBuildingMeshComponent() const { return BuildingMeshComponent; }
 
+	/** @return The field defense queue of a built supply crane; null for every other expansion. */
+	virtual UTrainerComponent* GetTrainerComponent() override { return M_FieldDefenseTrainer; }
+
 	/**
 	 * Unhides the building expansion and sets the location.
 	 * @param Location The location to start the construction.
@@ -138,6 +147,19 @@ public:
 	 * @param Rotation The rotation the player gave the preview.
 	 */
 	void StartFieldDefenseConstruction(const FVector& Location, const FRotator& Rotation);
+
+	/**
+	 * @brief Field defenses take up exactly the grid tiles the player planned, built or not: these tiles replace the
+	 * meshes' collision (pit rim, gun barrel) as what this expansion reserves for building placement.
+	 * @param TileCenters World XY centres of the planned footprint tiles.
+	 * @param TileStep Centre-to-centre distance of the grid tiles.
+	 * @param CenterHeight The world height around which the tiles are reserved.
+	 */
+	void ReservePlacementTiles(const TArray<FVector2D>& TileCenters, const float TileStep, const float CenterHeight);
+
+#if RTS_WITH_MAP_TESTS
+	const TArray<TObjectPtr<UBoxComponent>>& MapTest_GetPlacementTileBlockers() const { return M_PlacementTileBlockers; }
+#endif
 
 	/**
 	 * @brief Keeps the progress bar and the construction animation at the progress of the queue item that builds
@@ -405,6 +427,22 @@ private:
 	UFUNCTION()
 	void OnVerticalDestructionComplete();
 
+	// ----------------------------- Field defense queue (ITrainer) --------------------------
+
+	// Created when a field defense builder finishes construction; the HQ's field defense tabs, see
+	// UTrainingLayoutSubsystem::BuildFieldDefenseSubSectionsOfHeadquarters.
+	UPROPERTY()
+	TObjectPtr<UTrainerComponent> M_FieldDefenseTrainer;
+
+	/** @brief Gives a built field defense builder of the human player its own queue; once, on finished construction. */
+	void InitFieldDefenseTrainer();
+
+	// The queue builds pits at their planned spots, so the expansion itself has nothing to show or reserve.
+	virtual void OnTrainingItemAddedToQueue(const FTrainingOption& AddedOption) override {}
+	virtual void OnTrainingProgressStartedOrResumed(const FTrainingOption& StartedOption) override {}
+	virtual void OnTrainingCancelled(const FTrainingOption& CancelledOption, const bool bRemovedActiveItem) override {}
+	virtual void OnTrainingComplete(const FTrainingOption& CompletedOption, AActor* TrainedUnit) override {}
+
 	/**
 	 * @brief Takes the expansion out of the game unit manager's lists and subtype counters (target search, global
 	 * abilities that need an expansion type, missions) when it dies or is destroyed; safe to call twice.
@@ -539,6 +577,16 @@ private:
 	UPROPERTY()
 	FBxpVatLoopMeshes M_VatLoopMeshes;
 
+	// Optional procedural crane (the supply crane): its moving parts follow the same states as the VAT loop meshes and
+	// it works while this expansion's field defense queue counts down. Null on every expansion without one.
+	UPROPERTY()
+	TObjectPtr<UBxpCraneRigComponent> M_CraneRig;
+
+	void CraneRig_Init();
+	void CraneRig_ShowAtRest() const;
+	void CraneRig_HideAtRest() const;
+	void CraneRig_Freeze() const;
+
 	void OnFinishedExpansionConstruction();
 
 	// Goes through the attachments array and spanws the actors at the sockets.
@@ -630,6 +678,10 @@ private:
 	// Set when a trainer's field defense queue item builds this bxp; such a bxp has no expansion owner and its
 	// construction progress comes from the queue item instead of the material reapply timer.
 	bool bM_IsFieldDefense = false;
+
+	// A field defense's planned footprint tiles, one box per row run; while set, only these boxes count for placement.
+	UPROPERTY()
+	TArray<TObjectPtr<UBoxComponent>> M_PlacementTileBlockers;
 
 	// The queue item's total when this field defense was built; the sell price is based on what was really paid
 	// (a Requisition Office discount may have ended since).

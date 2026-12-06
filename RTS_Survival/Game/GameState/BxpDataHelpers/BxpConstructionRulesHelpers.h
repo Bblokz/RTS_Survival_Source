@@ -144,6 +144,8 @@ namespace BxpConstructionRules
 		{EBuildingExpansionType::BTX_GerFlak88Bunker, WithFootprint(FreeConstructionRules, 1500.f, 1750.f)},
 		{EBuildingExpansionType::BTX_GerFlakvierlingBunker, WithFootprint(FreeConstructionRules, 960.f, 940.f)},
 		{EBuildingExpansionType::BTX_GerPZ38TBunker, WithFootprint(FreeConstructionRules, 720.f, 720.f)},
+		// The supply crane's cross-shaped sandbag yard is 15.5 m across both ways (6 m arms); the boom stays inside it.
+		{EBuildingExpansionType::BTX_GerSupplyCrane, WithFootprint(FreeConstructionRules, 1600.f, 1600.f)},
 		// The square bag walls are 9.5 m across; the ammo niche bulges 1.2 m out of the left wall.
 		{EBuildingExpansionType::BTX_GerFlak88Pit, WithFootprint(FreeConstructionRules, 1200.f, 1200.f)},
 		// Compact square mortar pits whose walls are approximately 9 m across.

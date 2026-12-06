@@ -54,43 +54,100 @@ bool UTrainingLayoutSubsystem::BuildSubSectionsForBuilding(
 	TArray<FTrainingSubSectionState>& OutSubSections)
 {
 	OutSubSections.Reset();
-	const UTrainingLayoutDataAsset* TrainingLayout = GetTrainingLayout();
-	if (not TrainingLayout)
+	const FTrainingLayoutBuilding* BuildingLayout = FindPlayerBuildingLayout(Building);
+	if (not BuildingLayout)
 	{
 		return false;
 	}
+	const int32 SubSectionCount = FMath::Min(BuildingLayout->SubSections.Num(),
+	                                         TrainingLayoutConstants::MaxSubSectionsPerBuilding);
+	for (int32 SubSectionIndex = 0; SubSectionIndex < SubSectionCount; ++SubSectionIndex)
+	{
+		AddSubSectionState(BuildingLayout->SubSections[SubSectionIndex], BuildingLayout->bRequiresUnitCards,
+		                   OutSubSections);
+	}
+	return true;
+}
 
+bool UTrainingLayoutSubsystem::BuildFieldDefenseSubSectionsOfHeadquarters(
+	TArray<FTrainingSubSectionState>& OutSubSections)
+{
+	OutSubSections.Reset();
+	const FTrainingLayoutBuilding* HeadquartersLayout = FindPlayerBuildingLayout(ENomadicSubtype::Nomadic_GerHq);
+	if (not HeadquartersLayout)
+	{
+		return false;
+	}
+	for (const FTrainingLayoutSubSection& LayoutSubSection : HeadquartersLayout->SubSections)
+	{
+		if (not GetHoldsOnlyFieldDefenses(LayoutSubSection))
+		{
+			continue;
+		}
+		AddSubSectionState(LayoutSubSection, HeadquartersLayout->bRequiresUnitCards, OutSubSections);
+	}
+	return not OutSubSections.IsEmpty();
+}
+
+const FTrainingLayoutBuilding* UTrainingLayoutSubsystem::FindPlayerBuildingLayout(const ENomadicSubtype Building)
+{
+	const UTrainingLayoutDataAsset* TrainingLayout = GetTrainingLayout();
+	if (not TrainingLayout)
+	{
+		return nullptr;
+	}
 	const FTrainingLayoutBuilding* BuildingLayout = TrainingLayout->FindBuildingLayout(
 		FRTS_Statics::GetPlayerFaction(this), Building);
 	if (not BuildingLayout || BuildingLayout->SubSections.IsEmpty())
 	{
-		return false;
+		return nullptr;
 	}
+	return BuildingLayout;
+}
 
-	const int32 SubSectionCount = FMath::Min(BuildingLayout->SubSections.Num(),
-	                                         TrainingLayoutConstants::MaxSubSectionsPerBuilding);
-	int32 FlatOptionIndex = 0;
-	for (int32 SubSectionIndex = 0; SubSectionIndex < SubSectionCount; ++SubSectionIndex)
+void UTrainingLayoutSubsystem::AddSubSectionState(const FTrainingLayoutSubSection& LayoutSubSection,
+                                                  const bool bRequiresUnitCards,
+                                                  TArray<FTrainingSubSectionState>& InOutSubSections)
+{
+	const int32 FirstFlatOptionIndex = InOutSubSections.IsEmpty()
+		                                   ? 0
+		                                   : InOutSubSections.Last().FirstFlatOptionIndex
+		                                   + InOutSubSections.Last().Options.Num();
+	FTrainingSubSectionState& SubSectionState = InOutSubSections.AddDefaulted_GetRef();
+	SubSectionState.DisplayName = LayoutSubSection.DisplayName;
+	SubSectionState.FirstFlatOptionIndex = FirstFlatOptionIndex;
+	// Every sub section fills the whole grid; missing slots at the end are empty.
+	SubSectionState.Options.SetNum(TrainingLayoutConstants::SlotsPerSubSection);
+
+	const int32 SlotCount = FMath::Min(LayoutSubSection.Slots.Num(), TrainingLayoutConstants::SlotsPerSubSection);
+	for (int32 SlotIndex = 0; SlotIndex < SlotCount; ++SlotIndex)
 	{
-		const FTrainingLayoutSubSection& LayoutSubSection = BuildingLayout->SubSections[SubSectionIndex];
-		FTrainingSubSectionState& SubSectionState = OutSubSections.AddDefaulted_GetRef();
-		SubSectionState.DisplayName = LayoutSubSection.DisplayName;
-		SubSectionState.FirstFlatOptionIndex = FlatOptionIndex;
-		// Every sub section fills the whole grid; missing slots at the end are empty.
-		SubSectionState.Options.SetNum(TrainingLayoutConstants::SlotsPerSubSection);
-
-		const int32 SlotCount = FMath::Min(LayoutSubSection.Slots.Num(), TrainingLayoutConstants::SlotsPerSubSection);
-		for (int32 SlotIndex = 0; SlotIndex < SlotCount; ++SlotIndex)
+		const FTrainingOption Option = LayoutSubSection.Slots[SlotIndex].ToTrainingOption();
+		if (GetIsOptionUnlocked(Option, bRequiresUnitCards))
 		{
-			const FTrainingOption Option = LayoutSubSection.Slots[SlotIndex].ToTrainingOption();
-			if (GetIsOptionUnlocked(Option, BuildingLayout->bRequiresUnitCards))
-			{
-				SubSectionState.Options[SlotIndex] = Option;
-			}
+			SubSectionState.Options[SlotIndex] = Option;
 		}
-		FlatOptionIndex += SubSectionState.Options.Num();
 	}
-	return true;
+}
+
+bool UTrainingLayoutSubsystem::GetHoldsOnlyFieldDefenses(const FTrainingLayoutSubSection& LayoutSubSection)
+{
+	bool bHasOption = false;
+	for (const FTrainingLayoutSlot& LayoutSlot : LayoutSubSection.Slots)
+	{
+		const FTrainingOption Option = LayoutSlot.ToTrainingOption();
+		if (Option.IsNone())
+		{
+			continue;
+		}
+		// The Economy tab also holds the supply crane, but next to units and buildings, so a crane never builds one.
+		if (Option.UnitType != EAllUnitType::UNType_BuildingExpansion)
+		{
+			return false;
+		}
+		bHasOption = true;
+	}
+	return bHasOption;
 }
 
 const TArray<FTrainingQuickNavEntry>& UTrainingLayoutSubsystem::GetQuickNavEntries()

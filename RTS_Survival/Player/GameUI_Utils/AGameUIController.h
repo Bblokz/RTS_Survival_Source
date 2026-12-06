@@ -75,7 +75,10 @@ public:
 	void UpdatePrimarySameTypeCacheAndNotify_FromList(
     	const TArray<AActor*>& PrimarySameTypeActors);
 
-	/** @return True if the primary selected has an enabled training component */
+	/**
+	 * @return True if the primary selected has an enabled training component with a rally point, so a right click
+	 * moves that rally point; a trainer that only builds field defenses (the supply crane) has none.
+	 */
 	bool GetIsPrimarySelectedEnabledTrainer() const;
 		
 	/**

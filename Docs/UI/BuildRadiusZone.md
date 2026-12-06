@@ -29,7 +29,7 @@ masked at most 3 neighbours (so clusters of 4+ radii showed crossing rings).
 - The rules themselves live in `FBuildRadiusPlacementRules` (`Player/PlayerBuildRadiusManager/BuildRadiusPlacementRules`):
   nearest-square distance for buildings, `GetIsBarrierLocationInRadius` for trench pieces and wire posts, and the
   barrier scale the zone draws with.
-- Radii: HQ 4500 cm, Gamma Facility `GammaFacilityBuildRadius` 6600 cm (doubled from 3300), in
+- Radii: HQ 4500 cm, Gamma Facility `GammaFacilityBuildRadius` 5280 cm (doubled from 3300, then cut by 20%), in
   `DeveloperSettings::GameBalance::BuildingRadii` / `CPPGameState.cpp`.
 
 ## Barrier radius (trenches, barbed wire)
@@ -67,5 +67,5 @@ logs `RTS_BUILD_RADIUS_ZONE RESULT PASS|FAIL`. Runner: `Source/Tools/BuildRadius
 
 Unit tests for the rules: `RTS.BuildRadius.Rules.*` (`Tests/BuildRadiusPlacementRulesTests.cpp`): footprint squares
 (one square inside is enough, border counts, ground distance, no-square fallback), barrier radius (1.33x, a building
-square at the same spot still fails) and the Gamma Facility radius (2 x 3300 cm, HQ unchanged). Runner:
+square at the same spot still fails) and the Gamma Facility radius (1.6 x 3300 cm, HQ unchanged). Runner:
 `Source/Tools/BuildRadiusZone/run_build_radius_rules_tests.ps1` (headless, -nullrhi).

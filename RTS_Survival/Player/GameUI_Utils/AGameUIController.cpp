@@ -150,7 +150,7 @@ bool AGameUIController::GetIsPrimarySelectedEnabledTrainer() const
 		{
 			if (UTrainerComponent* TrainerComponent = TrainerInterface->GetTrainerComponent())
 			{
-				return TrainerComponent->GetIsAbleToTrain();
+				return TrainerComponent->GetIsAbleToTrain() && TrainerComponent->GetUsesRallyPoint();
 			}
 		}
 	}

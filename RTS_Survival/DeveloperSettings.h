@@ -187,8 +187,8 @@ namespace DeveloperSettings
 			inline constexpr float HQExpansionRadius = 2500 * GameExpansionRadiusMlt;
 			inline constexpr float T1BuildingRadius = 2500.f * GameRadiusMlt;
 			inline constexpr float T2BuildingRadius = 3000.f * GameRadiusMlt;
-			// Twice its old 3300 cm: the Gamma Facility is the truck that pushes the base outward.
-			inline constexpr float GammaFacilityBuildRadius = 2.f * 3300.f * GameRadiusMlt;
+			// Twice its old 3300 cm, then cut by 20% (5280 cm): the Gamma Facility is the truck that pushes the base outward.
+			inline constexpr float GammaFacilityBuildRadius = 2.f * 3300.f * 0.8f * GameRadiusMlt;
 			inline constexpr float T1ExpansionRadius = 1400.f * GameExpansionRadiusMlt;
 			inline constexpr float T2ExpansionRadius = 2000.f * GameExpansionRadiusMlt;
 			// Barriers (field trenches, barbed wire) may be laid this much further out than buildings, so they fit
@@ -318,6 +318,8 @@ namespace DeveloperSettings
 			inline constexpr int32 GerRailPakBunkerBuildTime = RoundToNearestMultipleOf(40.f * GameTimeMlt, 2);
 			// The other breakthrough concrete bunkers pour as long as the rail Pak bunker.
 			inline constexpr int32 GerConcreteBunkerBuildTime = GerRailPakBunkerBuildTime;
+			// The supply crane yard (placeholder, not balanced yet): a big yard, as long as the concrete bunkers.
+			inline constexpr int32 GerSupplyCraneBuildTime = RoundToNearestMultipleOf(40.f * GameTimeMlt, 2);
 		}
 
 
@@ -1050,10 +1052,15 @@ namespace DeveloperSettings
 				inline constexpr int32 GerFlak88Pit_Metal = 600;
 				inline constexpr int32 GerMortarPit_Radixite = 340;
 				inline constexpr int32 GerMortarPit_Metal = 160;
+				// Supply crane yard: placeholder price (not balanced), below the Gamma Facility that unlocks it.
+				inline constexpr int32 GerSupplyCrane_Radixite = 400;
+				inline constexpr int32 GerSupplyCrane_Metal = 150;
 				// Per trench piece of any length (caps and junctions too): paid when its digging starts.
 				inline constexpr int32 GerFieldTrench_RadixitePerPiece = 25;
 				// Per 4 m piece of the HQ's barbed wire line: paid when it is strung.
 				inline constexpr int32 GerBarbedWireLine_RadixitePerPiece = 10;
+				// Per hedgehog of the HQ's hedgehog row (one every 3 m): paid when it is set.
+				inline constexpr int32 GerHedgehogLine_RadixitePerPiece = 20;
 				inline constexpr int32 Rus120MortarPit_Radixite = 480;
 				inline constexpr int32 Rus120MortarPit_Metal = 240;
 			}
@@ -2196,6 +2203,19 @@ namespace DeveloperSettings
 
 				// Keeps the blocker of a planned footprint off the neighbouring grid tiles.
 				inline constexpr float PlannedFootprintBlockerInset = 2.f;
+
+				// Edge length of the cells that sample a field defense mesh's top-down silhouette (FMeshFootprintMask).
+				// A cell lands wholly in one tile, so a thin edge strip can shift by half a cell along the tile's
+				// border; at 5 cm that stays well inside the coverage threshold below (10 cm cells missed 3 % tiles).
+				inline constexpr float FootprintMaskCellSize = 5.f;
+
+				// The share of a grid tile that the mesh's silhouette must cover before the tile joins the footprint;
+				// 2.5 % of a 2.05 m tile is a 32 x 32 cm corner or a 5 cm strip along a whole edge. Below it the mesh
+				// only grazes the tile, such as a round berm's curve cutting a diagonal tile's corner.
+				inline constexpr float MinFootprintTileCoverage = 0.025f;
+
+				// Triangles that lie wholly below this local height are buried skirts and leave the silhouette out.
+				inline constexpr float FootprintVisibleMinZ = 0.f;
 			}
 		}
 

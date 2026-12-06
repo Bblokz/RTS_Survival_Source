@@ -81,6 +81,12 @@ public:
 	bool GetUseTrainingPreview() const { return bM_UseTrainingPreview; }
 
 	/**
+	 * @return Whether something walks out of this trainer, so it has a rally point that right clicks move. A trainer
+	 * that only builds field defenses (the supply crane) has none.
+	 */
+	bool GetUsesRallyPoint() const { return bM_TrainsUnits; }
+
+	/**
 	 *  @brief IF there are any queued items go through them and check if their requirements are still met. If a requirement
 	 *  fails the item will be removed. IF this check changed the queue the timer will be restarted if needed and the UI will
 	 *  be updated.
@@ -375,6 +381,9 @@ private:
 	bool Init_TrySetupSubSectionsFromTrainingLayout();
 	void Init_SetupSingleSubSection(const TArray<FTrainingOption>& FallbackOptions);
 	void Init_FlattenSubSectionsIntoTrainingOptions();
+
+	// Set with the options: whether any option is a unit rather than a field defense, see GetUsesRallyPoint.
+	bool bM_TrainsUnits = false;
 
 	// The Training queue of this trainer; is loaded into main menu when primary selected.
 	TQueue<FTrainingQueueItem, EQueueMode::Spsc> M_TTrainingQueue;

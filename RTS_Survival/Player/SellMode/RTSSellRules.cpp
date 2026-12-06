@@ -270,6 +270,11 @@ namespace RTSSellRulesPrivate
 			return Quote;
 		}
 		Quote.Refund = ScaleCost(GetExpansionPrice(Expansion));
+		if (UTrainerComponent* Trainer = Expansion.GetTrainerComponent())
+		{
+			// A supply crane's field defense queue is refunded like a building's training queue.
+			Quote.TrainingRefund = Trainer->GetPaidProgressOfQueue();
+		}
 		FSellStorageChange StorageChange;
 		AddExpansionStorageRemoval(Expansion, StorageChange);
 		ComputeStorageOverflow(&Expansion, StorageChange, Quote);
@@ -406,6 +411,12 @@ namespace RTSSellRulesPrivate
 		{
 			ANomadicVehicle* const Nomadic = Cast<ANomadicVehicle>(&Target);
 			return IsValid(Nomadic) && Nomadic->SellBuilding();
+		}
+		ABuildingExpansion* const Expansion = Cast<ABuildingExpansion>(&Target);
+		if (UTrainerComponent* const Trainer = IsValid(Expansion) ? Expansion->GetTrainerComponent() : nullptr)
+		{
+			// Pays back the supply crane's queue and removes the pits it planned or was building.
+			Trainer->CancelQueueForOwnerSale();
 		}
 		// An expansion's EndPlay takes back its storage and bonuses, leaves the unit manager and frees its slot.
 		return Target.Destroy();

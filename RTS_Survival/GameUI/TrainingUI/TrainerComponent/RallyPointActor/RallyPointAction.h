@@ -49,7 +49,10 @@ namespace FRallyPointActionHelpers
 	/** @return Whether the target can still be acted on; a used-up target turns the rally point back into a move. */
 	bool GetIsTargetUsable(const ERallyPointAction Action, AActor* Target);
 
-	/** @return Whether Actor is a trainer that can train now, so a secondary click moves its rally point. */
+	/**
+	 * @return Whether Actor is a trainer that can train now and has a rally point, so a secondary click moves that rally
+	 * point; a trainer that only builds field defenses (the supply crane) has none.
+	 */
 	bool GetIsEnabledTrainer(AActor* Actor);
 
 	/**

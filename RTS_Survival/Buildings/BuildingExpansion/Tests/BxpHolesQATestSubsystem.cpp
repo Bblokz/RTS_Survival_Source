@@ -87,6 +87,8 @@ namespace BxpHolesQATestPrivate
 			Bxp + TEXT("GerBxps/MechDepot/RadioVan/Ger_Bxp_MechDepotRadioVan"),
 			Bxp + TEXT("GerBxps/MechDepot/WurfrahmenShop/Ger_Bxp_MechDepotWurfrahmenShop"),
 			Bxp + TEXT("GerBxps/Barracks/SniperLoft/Ger_Bxp_BarracksSniperLoft"),
+			// Strike Division supply crane: built from the HQ Economy tab like a field defense.
+			Bxp + TEXT("GerBxps/SupplyCrane/Ger_Bxp_SupplyCrane"),
 			// Map-placed capture bunkers and the expansions modelled but not offered yet.
 			Bxp + TEXT("GerBxps/CaptureBunkers/Ger_Bxp_CaptureBunker37mm"),
 			Bxp + TEXT("GerBxps/CaptureBunkers/Ger_Bxp_CaptureBunkerTurret"),

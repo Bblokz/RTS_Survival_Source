@@ -207,7 +207,7 @@ bool FRallyPointActionHelpers::GetIsEnabledTrainer(AActor* Actor)
 		return false;
 	}
 	const UTrainerComponent* TrainerComponent = Trainer->GetTrainerComponent();
-	return IsValid(TrainerComponent) && TrainerComponent->GetIsAbleToTrain();
+	return IsValid(TrainerComponent) && TrainerComponent->GetIsAbleToTrain() && TrainerComponent->GetUsesRallyPoint();
 }
 
 bool FRallyPointActionHelpers::TryIssueAction(const ERallyPointAction Action, AActor* Target, AActor* Unit,

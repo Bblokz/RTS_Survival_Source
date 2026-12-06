@@ -340,17 +340,22 @@ bool UTrainerComponent::Init_TrySetupSubSectionsFromTrainingLayout()
 		return false;
 	}
 	const URTSComponent* OwnerRTSComponent = OwnerActor->FindComponentByClass<URTSComponent>();
-	if (not IsValid(OwnerRTSComponent) || OwnerRTSComponent->GetUnitType() != EAllUnitType::UNType_Nomadic)
-	{
-		return false;
-	}
 	UTrainingLayoutSubsystem* TrainingLayoutSubsystem = UTrainingLayoutSubsystem::Get(this);
-	if (not IsValid(TrainingLayoutSubsystem))
+	if (not IsValid(OwnerRTSComponent) || not IsValid(TrainingLayoutSubsystem))
 	{
 		return false;
 	}
-	return TrainingLayoutSubsystem->BuildSubSectionsForBuilding(
-		OwnerRTSComponent->GetSubtypeAsNomadicSubtype(), M_TrainingSubSections);
+	switch (OwnerRTSComponent->GetUnitType())
+	{
+	case EAllUnitType::UNType_Nomadic:
+		return TrainingLayoutSubsystem->BuildSubSectionsForBuilding(
+			OwnerRTSComponent->GetSubtypeAsNomadicSubtype(), M_TrainingSubSections);
+	case EAllUnitType::UNType_BuildingExpansion:
+		// A field defense builder (the supply crane, see ABuildingExpansion::InitFieldDefenseTrainer).
+		return TrainingLayoutSubsystem->BuildFieldDefenseSubSectionsOfHeadquarters(M_TrainingSubSections);
+	default:
+		return false;
+	}
 }
 
 void UTrainerComponent::Init_SetupSingleSubSection(const TArray<FTrainingOption>& FallbackOptions)
@@ -380,9 +385,11 @@ void UTrainerComponent::Init_FlattenSubSectionsIntoTrainingOptions()
 	}
 	// Initialize counts for all training options
 	M_TQueueCounts.Reset();
+	bM_TrainsUnits = false;
 	for (const FTrainingOption& Option : M_TTrainingOptions)
 	{
 		M_TQueueCounts.Add(Option, 0);
+		bM_TrainsUnits |= not Option.IsNone() && Option.UnitType != EAllUnitType::UNType_BuildingExpansion;
 	}
 }
 
@@ -732,13 +739,20 @@ void UTrainerComponent::StartFieldDefenseConstruction(
 	const FRotator Rotation = Placement.Rotation;
 	AStaticPreviewMesh* StaticPreview = Placement.StaticPreview.Get();
 	Placement.StaticPreview.Reset();
+	// The expansion takes over the tiles the planned preview reserved, so it takes up the squares shown in green.
+	FStaticPreviewReservedTiles ReservedTiles;
 	if (IsValid(StaticPreview))
 	{
+		ReservedTiles = StaticPreview->GetReservedTiles();
 		// Units that walked onto the spot while it waited for its turn make room for the construction.
 		FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromConstruction(this, StaticPreview, Rotation);
 		StaticPreview->Destroy();
 	}
 	Expansion->StartFieldDefenseConstruction(Location, Rotation);
+	if (ReservedTiles.TileCenters.Num() > 0)
+	{
+		Expansion->ReservePlacementTiles(ReservedTiles.TileCenters, ReservedTiles.TileStep, ReservedTiles.CenterHeight);
+	}
 
 	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
 	const bool bIsActiveItem = ActiveItem && ActiveItem->FieldDefenseId == FieldDefenseId;
@@ -1937,7 +1951,7 @@ void UTrainerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void UTrainerComponent::SpawnRallyPointActorIfNeeded(TSubclassOf<ARTSRallyPointActor> RallyClass)
 {
 	UWorld* World = GetWorld();
-	if (not World || M_RallyPointActor.IsValid())
+	if (not World || M_RallyPointActor.IsValid() || not GetUsesRallyPoint())
 	{
 		return;
 	}
@@ -2197,7 +2211,7 @@ void UTrainerComponent::NotifyTrainerCancelled(const TScriptInterface<ITrainer>&
 
 void UTrainerComponent::MoveRallyPointActor(const FVector NewWorldLocation)
 {
-	if (not GetIsValidRallyPointActor())
+	if (not GetUsesRallyPoint() || not GetIsValidRallyPointActor())
 	{
 		return;
 	}
@@ -2212,6 +2226,10 @@ void UTrainerComponent::MoveRallyPointActor(const FVector NewWorldLocation)
 void UTrainerComponent::MoveRallyPointToTarget(const FVector& ClickedLocation, AActor* Target,
                                                const ERallyPointAction Action)
 {
+	if (not GetUsesRallyPoint())
+	{
+		return;
+	}
 	// The trainer itself (a garrisonable building) is never its own rally target.
 	if (Action == ERallyPointAction::None || Target == GetOwner()
 		|| not FRallyPointActionHelpers::GetIsTargetUsable(Action, Target))

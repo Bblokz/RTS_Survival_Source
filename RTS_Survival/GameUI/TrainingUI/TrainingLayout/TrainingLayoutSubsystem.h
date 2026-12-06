@@ -30,6 +30,14 @@ public:
 	 */
 	bool BuildSubSectionsForBuilding(const ENomadicSubtype Building, TArray<FTrainingSubSectionState>& OutSubSections);
 
+	/**
+	 * @brief The queue of a field defense builder (the supply crane) offers what the player's HQ offers in its tabs that
+	 * hold only field defenses (Field Defenses and Barriers), so it follows layout edits and never offers a crane.
+	 * @param OutSubSections Those tabs in HQ order, with their flat option indices filled in.
+	 * @return False when the HQ layout has no such tab.
+	 */
+	bool BuildFieldDefenseSubSectionsOfHeadquarters(TArray<FTrainingSubSectionState>& OutSubSections);
+
 	const TArray<FTrainingQuickNavEntry>& GetQuickNavEntries();
 
 	/**
@@ -55,4 +63,14 @@ private:
 	bool GetIsOptionUnlocked(const FTrainingOption& Option, const bool bBuildingRequiresUnitCards);
 
 	bool GetIconBrushFromTrainingOptionTable(const FTrainingOption& Option, FSlateBrush& OutIconBrush);
+
+	// The layout of the building for the player's sub faction; null when there is none or it has no sub sections.
+	const FTrainingLayoutBuilding* FindPlayerBuildingLayout(const ENomadicSubtype Building);
+
+	// Appends the tab with the options the player has unlocked; locked slots stay as empty slots.
+	void AddSubSectionState(const FTrainingLayoutSubSection& LayoutSubSection, const bool bRequiresUnitCards,
+	                        TArray<FTrainingSubSectionState>& InOutSubSections);
+
+	/** @return Whether the tab has at least one option and every option in it is a field defense. */
+	static bool GetHoldsOnlyFieldDefenses(const FTrainingLayoutSubSection& LayoutSubSection);
 };

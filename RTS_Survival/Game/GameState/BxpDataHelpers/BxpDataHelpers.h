@@ -177,6 +177,27 @@ namespace BxpHelpers
 				{ERTSResourceType::Resource_Radixite, GerBarbedWireLine_RadixitePerPiece}
 			});
 			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerBarbedWireLine, BarbedWireLineData);
+			// And the hedgehog row: its price per hedgehog, charged by the row for each hedgehog it sets.
+			FBxpData HedgehogLineData;
+			HedgehogLineData.Cost = FUnitCost({
+				{ERTSResourceType::Resource_Radixite, GerHedgehogLine_RadixitePerPiece}
+			});
+			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerHedgehogLine, HedgehogLineData);
+			// The supply crane yard, built from the HQ's Economy tab like a field defense. Unarmed; placeholder
+			// price, health and build time (no gameplay effect yet).
+			FBxpData SupplyCraneData;
+			SupplyCraneData.ConstructionTime = GerSupplyCraneBuildTime;
+			SupplyCraneData.VisionRadius = T2BxpVisionRadius;
+			SupplyCraneData.Health = RoundToNearestMultipleOfFive(T2BxpHealth * 2.f);
+			SupplyCraneData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(
+				SupplyCraneData.Health);
+			SupplyCraneData.Cost = FUnitCost({
+				{ERTSResourceType::Resource_Radixite, GerSupplyCrane_Radixite},
+				{ERTSResourceType::Resource_Metal, GerSupplyCrane_Metal},
+			});
+			SupplyCraneData.EnergySupply = 0;
+			SupplyCraneData.Abilities = NotArmedBxpAbilities;
+			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerSupplyCrane, SupplyCraneData);
 		}
 
 

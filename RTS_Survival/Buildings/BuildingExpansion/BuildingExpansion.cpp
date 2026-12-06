@@ -1,7 +1,8 @@
-// Copyright (C) Bas Blokzijl - All rights reserved.
+﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 
 #include "BuildingExpansion.h"
+#include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementTileReservation.h"
 #include "BuildingExpansionNavFootprint.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 
@@ -44,6 +45,7 @@
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/PanzerwerferReloadBonus/PanzerwerferReloadBonusSubsystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpCraneRig/BxpCraneRigComponent.h"
 
 ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializer) :
 	Super(ObjectInitializer),
@@ -195,6 +197,15 @@ void ABuildingExpansion::StartFieldDefenseConstruction(const FVector& Location, 
 	BP_OnStartBxpConstruction();
 }
 
+void ABuildingExpansion::ReservePlacementTiles(
+	const TArray<FVector2D>& TileCenters,
+	const float TileStep,
+	const float CenterHeight)
+{
+	(void)FPlacementTileReservation::Reserve(*this, GetRootComponent(), TileCenters, TileStep, CenterHeight,
+	                                         M_PlacementTileBlockers);
+}
+
 void ABuildingExpansion::SyncFieldDefenseConstructionProgress(
 	const float TotalConstructionTime,
 	const float ElapsedConstructionTime,
@@ -265,6 +276,7 @@ void ABuildingExpansion::StartPackUpBuildingExpansion(const float TotalTime)
 {
 	// The construction mesh (moving pieces at loop row 0) takes over for the pack-up.
 	M_VatLoopMeshes.Hide();
+	CraneRig_HideAtRest();
 	if (GetUsesDeployAnimation())
 	{
 		StartDeployAnimationPackUp(TotalTime);
@@ -339,6 +351,7 @@ void ABuildingExpansion::CancelPackUpBuildingExpansion()
 		ResetCachedMaterials();
 		SetStatusAndPropagateToOwner(EBuildingExpansionStatus::BXS_Built);
 		M_VatLoopMeshes.ShowAndRestart(GetWorld());
+		CraneRig_ShowAtRest();
 		OnBxpCancelPackingUp.Broadcast();
 		BP_OnCancelledPackUpBxp();
 	}
@@ -537,6 +550,7 @@ void ABuildingExpansion::PostInitializeComponents()
 	{
 		// Nothing of the expansion stands before construction; the construction mesh carries the looping pieces.
 		M_VatLoopMeshes.Init(*this);
+		CraneRig_Init();
 	}
 
 	UBehaviourComp* BehaviourComp = FindComponentByClass<UBehaviourComp>();
@@ -624,6 +638,11 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 		return;
 	}
 	DisableCargoComponent();
+	if (IsValid(M_FieldDefenseTrainer))
+	{
+		// A dead crane builds nothing more; the pits it planned but did not finish die with it, as at the HQ.
+		M_FieldDefenseTrainer->OnOwnerDies();
+	}
 	RemoveExtraResourceStorage();
 	RemoveFieldDefenseDiscount();
 	RemoveGlobalAbilityCooldownBonus();
@@ -636,6 +655,7 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 	StopDeployAnimationForDeath();
 	// The moving pieces stop where they are and go down with the building mesh they are attached to.
 	M_VatLoopMeshes.Freeze(GetWorld());
+	CraneRig_Freeze();
 	// Before bp event as the bp event may destroy the actor immediately.
 	OnUnitDies.Broadcast();
 	UPitDefenseComponent* PitDefenseComponent = FindComponentByClass<UPitDefenseComponent>();
@@ -1127,6 +1147,11 @@ void ABuildingExpansion::InitBuildingExpansion(
 	{
 		M_BuildingMesh = NewBuildingMesh;
 	}
+	if (IsValid(M_CraneRig) && IsValid(M_CraneRig->GetBuiltBuildingMesh()))
+	{
+		// The Blueprint's mesh is the whole crane (the construction mesh); built, its moving parts are the rig's own.
+		M_BuildingMesh = M_CraneRig->GetBuiltBuildingMesh();
+	}
 	else
 	{
 		RTSFunctionLibrary::ReportNullErrorComponent(this,
@@ -1212,8 +1237,66 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 	ApplyPanzerwerferReloadBonus();
 	ApplySchuerzenRackBonus();
 	M_VatLoopMeshes.ShowAndRestart(GetWorld());
+	CraneRig_ShowAtRest();
+	InitFieldDefenseTrainer();
 	OnBxpConstructed.Broadcast();
 	BP_OnFinishedExpansionConstruction();
+}
+
+void ABuildingExpansion::CraneRig_Init()
+{
+	M_CraneRig = FindComponentByClass<UBxpCraneRigComponent>();
+	if (not IsValid(M_CraneRig))
+	{
+		// Most expansions have no crane.
+		return;
+	}
+	M_CraneRig->InitRig();
+}
+
+void ABuildingExpansion::CraneRig_ShowAtRest() const
+{
+	if (IsValid(M_CraneRig))
+	{
+		M_CraneRig->ShowAtRest();
+	}
+}
+
+void ABuildingExpansion::CraneRig_HideAtRest() const
+{
+	if (IsValid(M_CraneRig))
+	{
+		M_CraneRig->HideAtRest();
+	}
+}
+
+void ABuildingExpansion::CraneRig_Freeze() const
+{
+	if (IsValid(M_CraneRig))
+	{
+		M_CraneRig->Freeze();
+	}
+}
+
+void ABuildingExpansion::InitFieldDefenseTrainer()
+{
+	if (IsValid(M_FieldDefenseTrainer) || not Global_GetIsFieldDefenseBuilderBxpType(M_BuildingExpansionType)
+		|| not IsValid(RTSComponent) || not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
+	{
+		return;
+	}
+	M_FieldDefenseTrainer = NewObject<UTrainerComponent>(this, TEXT("FieldDefenseTrainer"));
+	// Registered after BeginPlay, so the component begins play here and finds the selection component and player.
+	M_FieldDefenseTrainer->RegisterComponent();
+	FTrainerSettings TrainerSettings;
+	TrainerSettings.TrainingMesh = BuildingMeshComponent;
+	TrainerSettings.StartEnabled = true;
+	// The options come from the HQ's field defense tabs (UTrainerComponent::Init_TrySetupSubSectionsFromTrainingLayout).
+	const TArray<FTrainingOption> NoFallbackOptions;
+	// Only field defenses: nothing walks out of the crane, so it has no rally point.
+	constexpr bool bUseTrainingPreview = false;
+	M_FieldDefenseTrainer->InitUTrainerComponent(NoFallbackOptions, TScriptInterface<ITrainer>(this), TrainerSettings,
+	                                             M_ProgressBarWidget.Get(), nullptr, bUseTrainingPreview);
 }
 
 void ABuildingExpansion::ApplyExtraResourceStorage()
@@ -2271,6 +2354,7 @@ void ABuildingExpansion::CancelDeployAnimationPackUp()
 	}
 	SetStatusAndPropagateToOwner(EBuildingExpansionStatus::BXS_Built);
 	M_VatLoopMeshes.ShowAndRestart(GetWorld());
+	CraneRig_ShowAtRest();
 	OnBxpCancelPackingUp.Broadcast();
 	BP_OnCancelledPackUpBxp();
 	SetTurretsToAutoEngage();

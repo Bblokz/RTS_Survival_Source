@@ -62,7 +62,9 @@ private:
 	 * @param DoctrineFieldDefenses The doctrine's own field defense slots, shown in Barriers after the field trench.
 	 * @return The headquarters building layout.
 	 */
+	// DoctrineFieldDefenses go to the Barriers tab; DoctrineEconomySlot fills the last Economy slot (empty by default).
 	static FTrainingLayoutBuilding MakeDefaultHeadquartersLayout(
-		const TArray<FTrainingLayoutSlot>& DoctrineFieldDefenses = TArray<FTrainingLayoutSlot>());
+		const TArray<FTrainingLayoutSlot>& DoctrineFieldDefenses = TArray<FTrainingLayoutSlot>(),
+		const FTrainingLayoutSlot& DoctrineEconomySlot = FTrainingLayoutSlot());
 	static FTrainingLayoutBuilding MakeDefaultAirbaseLayout();
 };

@@ -208,7 +208,8 @@ void UTrainingLayoutDataAsset::InitDefaultQuickNavBuildings()
 }
 
 FTrainingLayoutBuilding UTrainingLayoutDataAsset::MakeDefaultHeadquartersLayout(
-	const TArray<FTrainingLayoutSlot>& DoctrineFieldDefenses)
+	const TArray<FTrainingLayoutSlot>& DoctrineFieldDefenses,
+	const FTrainingLayoutSlot& DoctrineEconomySlot)
 {
 	using namespace TrainingLayoutDefaults;
 	using Slot = FTrainingLayoutSlot;
@@ -227,7 +228,8 @@ FTrainingLayoutBuilding UTrainingLayoutDataAsset::MakeDefaultHeadquartersLayout(
 	// A sub section shows nine slots: the shared pits fill Field Defenses, a doctrine's own works go to Barriers.
 	TArray<FTrainingLayoutSlot> Barriers = {
 		Slot::FieldDefense(EBuildingExpansionType::BTX_GerFieldTrench),
-		Slot::FieldDefense(EBuildingExpansionType::BTX_GerBarbedWireLine)
+		Slot::FieldDefense(EBuildingExpansionType::BTX_GerBarbedWireLine),
+		Slot::FieldDefense(EBuildingExpansionType::BTX_GerHedgehogLine)
 	};
 	Barriers.Append(DoctrineFieldDefenses);
 
@@ -241,7 +243,8 @@ FTrainingLayoutBuilding UTrainingLayoutDataAsset::MakeDefaultHeadquartersLayout(
 			                                   Slot::Nomadic(ENomadicSubtype::Nomadic_GerMetalVault),
 			                                   Slot::Nomadic(ENomadicSubtype::Nomadic_GerArmory),
 			                                   Slot::Nomadic(ENomadicSubtype::Nomadic_GerCommunicationCenter),
-			                                   Slot::Empty()
+			                                   // A doctrine's own economic work, built like a field defense.
+			                                   DoctrineEconomySlot
 		                                   }),
 		                    // The trainer builds these at a spot the player places, see UTrainerComponent.
 		                    MakeSubSection(LOCTEXT("FieldDefenses", "Field Defenses"), FieldDefenses),
@@ -287,7 +290,9 @@ void UTrainingLayoutDataAsset::InitDefaultStrikeDivisionLayout()
 	TMap<ENomadicSubtype, FTrainingLayoutBuilding>& Buildings =
 		FactionLayouts.FindOrAdd(ERTSFaction::GerStrikeDivision).Buildings;
 
-	Buildings.Add(ENomadicSubtype::Nomadic_GerHq, MakeDefaultHeadquartersLayout());
+	// The Strike Division's supply crane yard takes the last Economy slot (locked behind the Gamma Facility).
+	Buildings.Add(ENomadicSubtype::Nomadic_GerHq, MakeDefaultHeadquartersLayout(
+		              {}, FTrainingLayoutSlot::FieldDefense(EBuildingExpansionType::BTX_GerSupplyCrane)));
 	Buildings.Add(ENomadicSubtype::Nomadic_GerAirbase, MakeDefaultAirbaseLayout());
 
 	Buildings.Add(ENomadicSubtype::Nomadic_GerBarracks, MakeBuilding({

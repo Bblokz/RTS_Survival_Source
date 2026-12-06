@@ -107,9 +107,14 @@ for the animation.
   4.5 s (about 2.6 m/s). The copy destroys itself at the end.
 - **Footprint:** the box of the copied meshes in the structure's yaw frame. A skeletal mesh counts with its imported
   bounds: the medium factory's crane reports runtime bounds about 100 m wide.
-- **Smoke ring:** `NS_DestructionSmoke_Large` at scale 0.45, one plume about every 3.2 m along the footprint's edge,
+- **Smoke ring:** `NS_DestructionSmoke_Dusty` at scale 0.45, one plume about every 3.2 m along the footprint's edge,
   0.6 m outside it, 6 to 16 per wave, each snapped to the ground. A second wave between the first one's plumes starts
   at 45% of the sink.
+  `NS_DestructionSmoke_Dusty` is a copy of `NS_DestructionSmoke_Large` (beside it in
+  `DestructableEnvActor/Effects`) whose `User.Color Smoke` curve is dark dust, (0.12, 0.10, 0.075) at birth to
+  (0.18, 0.155, 0.12) at death, instead of the original 0.66 to 0.88 grey. Python can't reach Niagara curve data
+  interfaces; the curves were written through UECP's `set_object_property_path` on
+  `ExposedParameters.DataInterfaces[0].RedCurve` (and Green, Blue). The editor rebuilds the shader LUT on load.
 
 ## Look
 

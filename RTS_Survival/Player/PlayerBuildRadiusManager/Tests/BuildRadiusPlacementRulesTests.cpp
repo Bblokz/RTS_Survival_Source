@@ -130,8 +130,8 @@ bool FBuildRadiusGammaFacilityTest::RunTest(const FString& Parameters)
 	const FNomadicData GammaFacilityData = GameState->GetNomadicDataOfPlayer(
 		PlayerOwner, ENomadicSubtype::Nomadic_GerGammaFacility);
 
-	TestEqual(TEXT("Gamma Facility build radius is twice the old 3300 cm"), GammaFacilityData.BuildRadius,
-	          2.f * OldGammaFacilityBuildRadius * GameRadiusMlt, Tolerance);
+	TestEqual(TEXT("Gamma Facility build radius is 1.6x the old 3300 cm (doubled, then cut by 20%)"),
+	          GammaFacilityData.BuildRadius, 2.f * 0.8f * OldGammaFacilityBuildRadius * GameRadiusMlt, Tolerance);
 	TestEqual(TEXT("Gamma Facility data uses GammaFacilityBuildRadius"), GammaFacilityData.BuildRadius,
 	          GammaFacilityBuildRadius, Tolerance);
 	TestEqual(TEXT("The HQ build radius is unchanged"),

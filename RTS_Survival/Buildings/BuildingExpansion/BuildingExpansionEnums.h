@@ -197,6 +197,13 @@ enum class EBuildingExpansionType : uint8
 	// Soviet AI base building: a Shukhov hyperboloid air control tower (KDP) with a turning radar on the cab roof
 	// (Rus_Building_AirControlTower); placed by maps / the enemy AI, not built by the player. Long vision (radar).
 	BTX_RusAirControlTower UMETA(DisplayName = "Rus Air Control Tower"),
+	// Strike Division supply crane (concept S5c Umschlag): a grab crane on a parked Sd.Kfz. 9 in a cross-shaped
+	// sandbag yard with metal barrel stores in three arms. Built like a field defense from the HQ's Economy tab
+	// once the player has a Gamma Facility.
+	BTX_GerSupplyCrane UMETA(DisplayName = "Ger Supply Crane"),
+	// German row of Czech hedgehogs the player drags out from the HQ's Barriers tab, beside the barbed wire; priced and
+	// set one by one (ARTSHedgehogLine), every hedgehog the squads' own: heavy tanks crush it, it stops light and medium.
+	BTX_GerHedgehogLine UMETA(DisplayName = "Ger Hedgehog Line"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -237,6 +244,10 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_GerFieldTrench");
 	case EBuildingExpansionType::BTX_GerBarbedWireLine:
 		return FString("BTX_GerBarbedWireLine");
+	case EBuildingExpansionType::BTX_GerHedgehogLine:
+		return FString("BTX_GerHedgehogLine");
+	case EBuildingExpansionType::BTX_GerSupplyCrane:
+		return FString("BTX_GerSupplyCrane");
 	case EBuildingExpansionType::BTX_RusFactory:
 		return FString("BTX_RusFactory");
 	case EBuildingExpansionType::BTX_GerMarderStugFactory:
@@ -440,6 +451,8 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_RusAssemblyYard: return TEXT("Assembly Yard");
 	case EBuildingExpansionType::BTX_GerFieldTrench: return TEXT("Field Trench");
 	case EBuildingExpansionType::BTX_GerBarbedWireLine: return TEXT("Barbed Wire");
+	case EBuildingExpansionType::BTX_GerHedgehogLine: return TEXT("Hedgehogs");
+	case EBuildingExpansionType::BTX_GerSupplyCrane: return TEXT("Supply Crane");
 	case EBuildingExpansionType::BTX_RusCoolingTowers: return TEXT("Cooling Towers");
 	case EBuildingExpansionType::BTX_RusFuelStorage1: return TEXT("Fuel Storage 1");
 	case EBuildingExpansionType::BTX_RusFuelStorage2: return TEXT("Fuel Storage 2");
@@ -501,9 +514,10 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	return Formatted.TrimStartAndEnd();
 }
 
-// The expansions the HQ's Field Defenses tab plans and builds; keep in sync with
-// UTrainingMenuManager::InitAllGameFieldDefenseTrainingOptions. A Requisition office lowers their price
-// (FBxpData::FieldDefenseCostMlt), the field trench's per-piece price included.
+// The defensive expansions the HQ's Field Defenses and Barriers tabs plan and build; a Requisition office lowers their
+// price (FBxpData::FieldDefenseCostMlt), the field trench's per-piece price included. Only that discount reads this
+// list: the HQ's economic works built the same way (BTX_GerSupplyCrane, see
+// UTrainingMenuManager::InitAllGameFieldDefenseTrainingOptions) are left out, so they keep their full price.
 static bool Global_GetIsFieldDefenseBxpType(const EBuildingExpansionType BxpType)
 {
 	switch (BxpType)
@@ -523,10 +537,18 @@ static bool Global_GetIsFieldDefenseBxpType(const EBuildingExpansionType BxpType
 	case EBuildingExpansionType::BTX_GerPZ38TBunker:
 	case EBuildingExpansionType::BTX_GerFieldTrench:
 	case EBuildingExpansionType::BTX_GerBarbedWireLine:
+	case EBuildingExpansionType::BTX_GerHedgehogLine:
 		return true;
 	default:
 		return false;
 	}
+}
+
+// Expansions that, once built, get a training queue of their own with the HQ's field defense tabs (Field Defenses and
+// Barriers), see ABuildingExpansion::InitFieldDefenseTrainer. The player builds there next to the HQ's own queue.
+static bool Global_GetIsFieldDefenseBuilderBxpType(const EBuildingExpansionType BxpType)
+{
+	return BxpType == EBuildingExpansionType::BTX_GerSupplyCrane;
 }
 
 // Defines the state of the building expansion.
