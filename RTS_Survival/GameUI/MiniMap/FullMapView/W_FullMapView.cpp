@@ -106,8 +106,9 @@ void UW_FullMapView::InitFullMapView(UW_MiniMap* SmallMiniMap, UMainGameUI* Owni
 		return;
 	}
 	InitLargeMapTextures(*SmallMiniMap);
-	// Same start direction as the minimap, so north points the same way in both.
-	M_LargeMap->SetRenderTransformAngle(SmallMiniMap->GetRenderTransformAngle());
+	// Same start direction as the minimap, so north points the same way in both; like the minimap, the large map
+	// turns with the camera unless its class defaults say otherwise.
+	M_LargeMap->SetFixedMapAngle(SmallMiniMap->GetFixedMapAngle());
 	ApplyLargeMapGlass(*SmallMiniMap);
 	MirrorCameraFrame();
 	SetIsTacticalMapOpenForFilters(true);
@@ -610,10 +611,12 @@ bool UW_FullMapView::GetLargeMapLocalRect(const FGeometry& AllottedGeometry, FVe
 	{
 		return false;
 	}
-	// Bounding rect: the map may be rotated by the start direction (a square keeps its bounds).
-	const FSlateRect MapRect = M_LargeMap->GetIsValidMiniMapImg()->GetCachedGeometry().GetRenderBoundingRect();
-	OutTopLeft = AllottedGeometry.AbsoluteToLocal(MapRect.GetTopLeft());
-	OutSize = AllottedGeometry.AbsoluteToLocal(MapRect.GetBottomRight()) - OutTopLeft;
+	// The fixed frame the map turns in (its layout rect, without the camera turn and fit scale).
+	const FGeometry MapGeometry = M_LargeMap->GetIsValidMiniMapImg()->GetCachedGeometry();
+	const FSlateLayoutTransform MapLayout = MapGeometry.GetAccumulatedLayoutTransform();
+	OutTopLeft = AllottedGeometry.AbsoluteToLocal(FVector2D(MapLayout.TransformPoint(FVector2f::ZeroVector)));
+	OutSize = AllottedGeometry.AbsoluteToLocal(
+		FVector2D(MapLayout.TransformPoint(FVector2f(MapGeometry.GetLocalSize())))) - OutTopLeft;
 	return OutSize.X > 1.0f && OutSize.Y > 1.0f;
 }
 
@@ -679,7 +682,8 @@ int32 UW_FullMapView::DrawGridCoordinates(const FGeometry& AllottedGeometry,
 	const FSlateFontInfo HintFont = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), HintFontSize,
 	                                                                FFontOutlineSettings(TextOutlineSize));
 	DrawCenteredText(AllottedGeometry, OutDrawElements, LayerId,
-	                 NSLOCTEXT("FullMapView", "Hint", "Click the map to move the camera there"), HintFont,
+	                 NSLOCTEXT("FullMapView", "Hint",
+	                           "Click or drag to move the camera, right-click to move the selected units"), HintFont,
 	                 FVector2D(MapCenterX, FrameBottom + HintGapBelowFrame), HintColor);
 	return LayerId;
 }

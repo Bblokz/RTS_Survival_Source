@@ -3,7 +3,10 @@
 
 #include "W_MiniMap.h"
 
+#include "Components/Button.h"
 #include "Components/Image.h"
+#include "Components/PanelWidget.h"
+#include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -12,13 +15,68 @@
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
+#include "RTS_Survival/GameUI/MiniMap/MiniMapOverlayLayer.h"
 #include "RTS_Survival/GameUI/MiniMap/DirectionFinding/MiniMapDirectionFindingPainter.h"
 #include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSettings.h"
 #include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSettings.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSubsystem.h"
 #include "RTS_Survival/GameUI/MiniMap/RouteHighlights/MiniMapRouteHighlightPainter.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "Camera/PlayerCameraManager.h"
+#include "CollisionQueryParams.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace MiniMapRotationConstants
+{
+	// Map U runs along world +X and V along +Y. At camera yaw 0 the view's right is world +Y, which an unturned map
+	// draws pointing down; turning the map by (-90 - yaw) degrees (clockwise on screen) puts the view's right at
+	// screen right and the view's forward at the top.
+	constexpr float CameraYawToMapAngleOffsetDegrees = -90.0f;
+	constexpr float AngleToleranceDegrees = 0.05f;
+	constexpr float RefractionShareTolerance = 0.01f;
+	// A square turned by 45 degrees needs 1/sqrt(2) of its size to fit its own frame.
+	constexpr float ConstantFitScale = 0.70710678f;
+	// Below this many UV units of mouse travel a drag does not move the camera again.
+	constexpr double DragUVTolerance = 0.0005;
+	// Same reach as the camera jump trace (ACameraPawn::HandleMiniMapClick).
+	constexpr float GroundTraceHalfHeight = 10000.0f;
+	const FVector2D RenderTransformPivotCentre(0.5, 0.5);
+}
+
+namespace MiniMapRoundConstants
+{
+	constexpr float MinZoom = 1.0f;
+	constexpr float ZoomTolerance = 0.001f;
+	constexpr double ViewCentreUVTolerance = 0.00001;
+	// A mask radius this large never cuts anything (map UV runs 0..1).
+	constexpr float RoundMaskOffRadius = 10.0f;
+	// Screen pixels of soft edge on the round mask.
+	constexpr float RoundMaskFeatherPixels = 1.25f;
+	// Three squares turned by 30 degrees intersect to a 12-gon around the circle.
+	constexpr int32 RoundClipSquareCount = 3;
+	constexpr float RoundClipTurnDegrees = 30.0f;
+	const FName InnerRadiusParameter(TEXT("InnerRadius"));
+	const FName DialAngleParameter(TEXT("DialAngle"));
+	const FName DialStartAngleParameter(TEXT("DialStartAngle"));
+	const FName DialEndAngleParameter(TEXT("DialEndAngle"));
+	const FName DialZoomStepsParameter(TEXT("ZoomSteps"));
+	const FName DialZoomShareParameter(TEXT("ZoomShare"));
+	const FName RoundMaskCenterParameter(TEXT("RoundMaskCenter"));
+	const FName RoundMaskRadiusParameter(TEXT("RoundMaskRadius"));
+	const FName RoundMaskFeatherParameter(TEXT("RoundMaskFeather"));
+	const FName CameraFrameTopParameter(TEXT("P1P2"));
+	const FName CameraFrameBottomParameter(TEXT("P3P4"));
+	// Test and look-dev hooks: swap the glass materials without editing the widget.
+	const TCHAR* const BorderMaterialCommandLineKey = TEXT("MiniMapBorderMaterial=");
+	const TCHAR* const GlassPaneMaterialCommandLineKey = TEXT("MiniMapGlassPaneMaterial=");
+}
 
 namespace MiniMapCombatPingConstants
 {
@@ -178,16 +236,56 @@ void UW_MiniMap::NativeConstruct()
 
 	ForceVolatile(true);
 	SetClipping(EWidgetClipping::ClipToBoundsAlways);
+	// The turned map leaves the frame corners open; the widget itself must take clicks there, or they fall through
+	// to the world behind the HUD.
+	if (GetVisibility() == ESlateVisibility::SelfHitTestInvisible)
+	{
+		SetVisibility(ESlateVisibility::Visible);
+	}
 	M_MinimapIconBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
 	EnsureGlassOverlayMaterial();
 	ApplyGlassSettings();
+	if (IsValid(MiniMapImg))
+	{
+		MiniMapImg->SetRenderTransformPivot(MiniMapRotationConstants::RenderTransformPivotCentre);
+	}
+	SetupRoundElements();
+	UpdateMapRotation();
+}
+
+void UW_MiniMap::NativeDestruct()
+{
+	StopCameraDrag();
+	StopZoomDialLock();
+	StopZoomDialDrag();
+	M_PointerState = FMiniMapPointerState();
+	// A hover can outlive the widget; never leave the camera's edge scroll switched off.
+	if (bM_IsEdgeScrollSuppressedByMiniMap)
+	{
+		bM_IsEdgeScrollSuppressedByMiniMap = false;
+		SetCameraEdgeScrollSuppressed(false);
+	}
+	Super::NativeDestruct();
 }
 
 void UW_MiniMap::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	// The start direction rotates the widget after construction; keep the glass lit from the screen's top left.
+	// Slate can drop the capture without telling this widget (e.g. a menu opening); never keep a stale drag.
+	if (M_PointerState.bM_IsDraggingCamera && not HasMouseCapture())
+	{
+		StopCameraDrag();
+	}
+	if (M_ZoomState.bM_IsDialDragging && not HasMouseCapture())
+	{
+		StopZoomDialDrag();
+	}
+	UpdateZoomDialLock();
+	// Hovering the zoom controls has no event here; check it every frame.
+	RefreshCameraEdgeScrollSuppression();
+	UpdateMapRotation();
+	// Something may still turn the whole widget; keep the glass lit from the screen's top left.
 	if (not FMath::IsNearlyEqual(GetRenderTransformAngle(), M_GlassAppliedAngle))
 	{
 		ApplyGlassSettings();
@@ -210,6 +308,7 @@ int32 UW_MiniMap::NativePaint(const FPaintArgs& Args,
                               const FWidgetStyle& InWidgetStyle,
                               bool bParentEnabled) const
 {
+	// Slate paints the children (map image, overlay layer, glass, zoom controls) before this.
 	const int32 NextLayerId = Super::NativePaint(
 		Args,
 		AllottedGeometry,
@@ -218,8 +317,24 @@ int32 UW_MiniMap::NativePaint(const FPaintArgs& Args,
 		LayerId,
 		InWidgetStyle,
 		bParentEnabled);
+	// Without an overlay layer in the tree the overlays go over everything, as before the round map.
+	const int32 OverlayLayerId = IsValid(MapOverlayLayer)
+		                             ? NextLayerId
+		                             : PaintMapOverlays(AllottedGeometry, OutDrawElements, NextLayerId);
+	if (GetIsRoundMap())
+	{
+		// The round map's glass is the pane and border widgets.
+		return OverlayLayerId;
+	}
+	return DrawGlassOverlay(AllottedGeometry, OutDrawElements, OverlayLayerId);
+}
 
-	const int32 WedgeLayerId = DrawDirectionFindingWedges(AllottedGeometry, OutDrawElements, NextLayerId);
+int32 UW_MiniMap::PaintMapOverlays(const FGeometry& AllottedGeometry,
+                                   FSlateWindowElementList& OutDrawElements,
+                                   const int32 LayerId) const
+{
+	const int32 PushedClipCount = GetIsRoundMap() ? PushRoundClip(AllottedGeometry, OutDrawElements) : 0;
+	const int32 WedgeLayerId = DrawDirectionFindingWedges(AllottedGeometry, OutDrawElements, LayerId);
 	const int32 RouteLayerId = DrawRouteHighlights(AllottedGeometry, OutDrawElements, WedgeLayerId);
 	const int32 FilterLayerId = DrawMapObjectFilters(AllottedGeometry, OutDrawElements, RouteLayerId);
 	const int32 IconLayerId = DrawMiniMapUnitColorIcons(AllottedGeometry, OutDrawElements, FilterLayerId);
@@ -227,7 +342,40 @@ int32 UW_MiniMap::NativePaint(const FPaintArgs& Args,
 	const int32 TextLayerId = DrawCustomMiniMapText(AllottedGeometry, OutDrawElements, CustomIconLayerId);
 	const int32 CombatPingLayerId = DrawCombatPings(AllottedGeometry, OutDrawElements, TextLayerId);
 	const int32 ReinforcementsLayerId = DrawReinforcementsPings(AllottedGeometry, OutDrawElements, CombatPingLayerId);
-	return DrawGlassOverlay(AllottedGeometry, OutDrawElements, ReinforcementsLayerId);
+	for (int32 ClipIndex = 0; ClipIndex < PushedClipCount; ++ClipIndex)
+	{
+		OutDrawElements.PopClip();
+	}
+	return ReinforcementsLayerId;
+}
+
+int32 UW_MiniMap::PushRoundClip(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements) const
+{
+	if (not IsValid(MiniMapImg))
+	{
+		return 0;
+	}
+	FVector2D Centre;
+	float Radius = 0.0f;
+	if (not GetMapCircle(AllottedGeometry, MiniMapImg->GetPaintSpaceGeometry(), Centre, Radius))
+	{
+		return 0;
+	}
+	using namespace MiniMapRoundConstants;
+	for (int32 SquareIndex = 0; SquareIndex < RoundClipSquareCount; ++SquareIndex)
+	{
+		// Square with the circle inscribed, turned about the centre.
+		const FQuat2D Turn(FMath::DegreesToRadians(RoundClipTurnDegrees * SquareIndex));
+		const auto ToAbsolute = [&](const double CornerX, const double CornerY)
+		{
+			const FVector2D Local = Centre + Turn.TransformVector(FVector2D(CornerX, CornerY) * Radius);
+			return FVector2f(AllottedGeometry.LocalToAbsolute(Local));
+		};
+		const FSlateClippingZone Zone(ToAbsolute(-1.0, -1.0), ToAbsolute(1.0, -1.0), ToAbsolute(-1.0, 1.0),
+		                              ToAbsolute(1.0, 1.0));
+		OutDrawElements.PushClip(Zone);
+	}
+	return RoundClipSquareCount;
 }
 
 void UW_MiniMap::EnsureGlassOverlayMaterial()
@@ -254,7 +402,8 @@ void UW_MiniMap::ApplyGlassSettings()
 	M_GlassAppliedAngle = GetRenderTransformAngle();
 	if (IsValid(M_GlassOverlayMaterialInstance))
 	{
-		ApplyGlassParameters(*M_GlassOverlayMaterialInstance);
+		// The overlay is drawn over the fixed frame, so it only turns with the widget itself.
+		ApplyGlassParameters(*M_GlassOverlayMaterialInstance, M_GlassAppliedAngle, 1.0f);
 	}
 	if (not IsValid(MiniMapImg))
 	{
@@ -262,17 +411,52 @@ void UW_MiniMap::ApplyGlassSettings()
 	}
 	if (UMaterialInstanceDynamic* const MapMaterial = MiniMapImg->GetDynamicMaterial())
 	{
-		ApplyGlassParameters(*MapMaterial);
+		const float MapAngle = M_MapRotationState.M_AppliedAngleDegrees;
+		M_MapRotationState.M_AppliedRefractionShare = GetMapRefractionShare(MapAngle);
+		ApplyGlassParameters(*MapMaterial, M_GlassAppliedAngle + MapAngle, M_MapRotationState.M_AppliedRefractionShare);
 	}
 }
 
-void UW_MiniMap::ApplyGlassParameters(UMaterialInstanceDynamic& MaterialInstance) const
+void UW_MiniMap::ApplyMapGlassRotation(UMaterialInstanceDynamic& MapMaterial) const
+{
+	const FMiniMapGlassSettings& Glass = M_GlassSettings;
+	const float Refraction = Glass.bShowGlass ? Glass.Refraction * M_MapRotationState.M_AppliedRefractionShare : 0.0f;
+	MapMaterial.SetScalarParameterValue(TEXT("Refraction"), Refraction);
+	MapMaterial.SetScalarParameterValue(TEXT("ScreenRotation"),
+	                                    M_GlassAppliedAngle + M_MapRotationState.M_AppliedAngleDegrees);
+}
+
+float UW_MiniMap::GetMapRefractionShare(const float AngleDegrees) const
+{
+	if (GetIsRoundMap())
+	{
+		// The round map's glass is the pane and border widgets; the map's own square refraction band is off.
+		return 0.0f;
+	}
+	if (not M_RotationSettings.bRotateWithCamera)
+	{
+		return 1.0f;
+	}
+	if (M_RotationSettings.Fit == EMiniMapRotationFit::ConstantFit)
+	{
+		// The map never reaches the frame edges, where the refraction band sits.
+		return 0.0f;
+	}
+	// 1 while axis aligned (the map's edges lie on the frame's), 0 at 45 degrees.
+	const float AngleRadians = FMath::DegreesToRadians(AngleDegrees);
+	return 1.0f - FMath::Abs(FMath::Sin(2.0f * AngleRadians));
+}
+
+void UW_MiniMap::ApplyGlassParameters(UMaterialInstanceDynamic& MaterialInstance,
+                                      const float ScreenRotationDegrees,
+                                      const float RefractionShare) const
 {
 	const FMiniMapGlassSettings& Glass = M_GlassSettings;
 	const float GlassWidth = Glass.bShowGlass ? Glass.GlassWidth : 0.0f;
 	MaterialInstance.SetScalarParameterValue(TEXT("GlassWidth"), GlassWidth);
 	MaterialInstance.SetScalarParameterValue(TEXT("GlassCornerRadius"), Glass.CornerRadius);
-	MaterialInstance.SetScalarParameterValue(TEXT("Refraction"), Glass.bShowGlass ? Glass.Refraction : 0.0f);
+	MaterialInstance.SetScalarParameterValue(TEXT("Refraction"),
+	                                         Glass.bShowGlass ? Glass.Refraction * RefractionShare : 0.0f);
 	MaterialInstance.SetScalarParameterValue(TEXT("FresnelPower"), Glass.FresnelPower);
 	MaterialInstance.SetVectorParameterValue(TEXT("EdgeTint"), Glass.EdgeTint);
 	MaterialInstance.SetScalarParameterValue(TEXT("RimIntensity"), Glass.RimIntensity);
@@ -291,8 +475,8 @@ void UW_MiniMap::ApplyGlassParameters(UMaterialInstanceDynamic& MaterialInstance
 	MaterialInstance.SetScalarParameterValue(TEXT("ScratchWidthPx"), Glass.ScratchWidthPx);
 	MaterialInstance.SetScalarParameterValue(TEXT("ScratchEdgeBias"), Glass.ScratchEdgeBias);
 	MaterialInstance.SetScalarParameterValue(TEXT("ScratchSeed"), Glass.ScratchSeed);
-	// Light and streak are given in screen space; undo the widget's rotation inside the shader.
-	MaterialInstance.SetScalarParameterValue(TEXT("ScreenRotation"), M_GlassAppliedAngle);
+	// Light and streak are given in screen space; undo the quad's rotation inside the shader.
+	MaterialInstance.SetScalarParameterValue(TEXT("ScreenRotation"), ScreenRotationDegrees);
 }
 
 int32 UW_MiniMap::DrawGlassOverlay(const FGeometry& AllottedGeometry,
@@ -303,15 +487,13 @@ int32 UW_MiniMap::DrawGlassOverlay(const FGeometry& AllottedGeometry,
 	{
 		return LayerId;
 	}
-	const FGeometry MiniMapGeometry = MiniMapImg->GetCachedGeometry();
-	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
-	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
+	// The glass sits on the fixed frame; the map turns under it.
+	FVector2D TopLeftInWidget;
+	FVector2D SizeInWidget;
+	if (not GetMapFrameRect(AllottedGeometry, MiniMapImg->GetPaintSpaceGeometry(), TopLeftInWidget, SizeInWidget))
 	{
 		return LayerId;
 	}
-	const FVector2D TopLeftInWidget = AllottedGeometry.AbsoluteToLocal(MiniMapGeometry.LocalToAbsolute(FVector2D::ZeroVector));
-	const FVector2D SizeInWidget = AllottedGeometry.AbsoluteToLocal(MiniMapGeometry.LocalToAbsolute(MiniMapSize))
-		- TopLeftInWidget;
 	const int32 GlassLayerId = LayerId + 1;
 	FSlateDrawElement::MakeBox(
 		OutDrawElements,
@@ -386,34 +568,441 @@ int32 UW_MiniMap::DrawMiniMapUnitColorIcons(const FGeometry& AllottedGeometry,
 FReply UW_MiniMap::NativeOnMouseButtonDown(const FGeometry& InGeometry,
                                            const FPointerEvent& InMouseEvent)
 {
-	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+	const FKey Button = InMouseEvent.GetEffectingButton();
+	const bool bIsLeftButton = Button == EKeys::LeftMouseButton;
+	const bool bIsRightButton = Button == EKeys::RightMouseButton;
+	if ((not bIsLeftButton && not bIsRightButton) || not IsValid(MiniMapImg))
 	{
-		const UImage* const MiniMapImage = GetIsValidMiniMapImg();
-		if (not IsValid(MiniMapImage))
-		{
-			return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-		}
-
-		const FGeometry MiniMapGeometry = MiniMapImage->GetCachedGeometry();
-		if (not MiniMapGeometry.IsUnderLocation(InMouseEvent.GetScreenSpacePosition()))
-		{
-			return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-		}
-
-		const FVector2D LocalPos = MiniMapGeometry.AbsoluteToLocal(InMouseEvent.GetScreenSpacePosition());
-		const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
-		if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
-		{
-			return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-		}
-
-		const FVector2D UV = LocalPos / MiniMapSize;
-		OnMiniMapClicked.Broadcast(UV);
+		return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+	}
+	const FVector2D ScreenPosition = InMouseEvent.GetScreenSpacePosition();
+	if (bIsLeftButton && GetIsRoundMap() && GetIsScreenPositionOnZoomDial(ScreenPosition))
+	{
+		StopZoomDialLock();
+		M_ZoomState.bM_IsDialDragging = true;
+		M_ZoomState.M_DialDragLastScreenY = ScreenPosition.Y;
+		RefreshCameraEdgeScrollSuppression();
+		return FReply::Handled().CaptureMouse(TakeWidget());
+	}
+	FVector2D UV;
+	const bool bIsOnMap = GetMiniMapUVFromScreenPosition(ScreenPosition, UV);
+	if (not bIsOnMap && not GetIsScreenPositionInMapFrame(ScreenPosition))
+	{
+		return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+	}
+	if (not bIsOnMap && GetIsRoundMap())
+	{
+		// The border ring and the plate corners take the press (the world behind must not) but do nothing.
 		return FReply::Handled();
 	}
-	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+
+	// Both presses are taken here, open frame corners included, so the world behind the HUD never gets them.
+	// The capture makes sure their release comes back here too.
+	if (bIsLeftButton)
+	{
+		M_PointerState.bM_IsDraggingCamera = true;
+		M_PointerState.M_LastDragUV = FVector2D(-1.0, -1.0);
+		M_PointerState.M_DragStartImageGeometry = MiniMapImg->GetCachedGeometry();
+		M_PointerState.bM_HasDragStartImageGeometry = true;
+		RefreshCameraEdgeScrollSuppression();
+		BroadcastCameraDragUV(UV);
+	}
+	else
+	{
+		M_PointerState.bM_IsRightPressOnMap = true;
+	}
+	return FReply::Handled().CaptureMouse(TakeWidget());
 }
 
+FReply UW_MiniMap::NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	const FVector2D ScreenPosition = InMouseEvent.GetScreenSpacePosition();
+	M_ZoomState.M_LastMouseScreenPosition = ScreenPosition;
+	if (M_ZoomState.bM_IsDialDragging && HasMouseCapture())
+	{
+		AddZoomFromDialTravel(M_ZoomState.M_DialDragLastScreenY - ScreenPosition.Y);
+		M_ZoomState.M_DialDragLastScreenY = ScreenPosition.Y;
+		return FReply::Handled();
+	}
+	if (M_ZoomState.bM_IsDialLocked && not GetIsZoomDialLockKeyDown())
+	{
+		// Ctrl went up since the last tick: this move is free cursor movement, not dial travel.
+		StopZoomDialLock();
+	}
+	if (M_ZoomState.bM_IsDialLocked)
+	{
+		// The cursor is put back on the dial after every move, so each move is measured from the lock spot.
+		AddZoomFromDialTravel(M_ZoomState.M_DialLockScreenPosition.Y - ScreenPosition.Y);
+		if (FSlateApplication::IsInitialized())
+		{
+			FSlateApplication::Get().SetCursorPos(M_ZoomState.M_DialLockScreenPosition);
+		}
+		return FReply::Handled();
+	}
+	if (not M_PointerState.bM_IsDraggingCamera || not HasMouseCapture())
+	{
+		return Super::NativeOnMouseMove(InGeometry, InMouseEvent);
+	}
+	FVector2D UV;
+	if (M_PointerState.bM_HasDragStartImageGeometry)
+	{
+		GetUVFromImageGeometry(M_PointerState.M_DragStartImageGeometry, ScreenPosition, UV);
+	}
+	else
+	{
+		GetMiniMapUVFromScreenPosition(ScreenPosition, UV);
+	}
+	BroadcastCameraDragUV(UV);
+	return FReply::Handled();
+}
+
+FReply UW_MiniMap::NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	const FKey Button = InMouseEvent.GetEffectingButton();
+	if (Button == EKeys::LeftMouseButton && M_ZoomState.bM_IsDialDragging)
+	{
+		StopZoomDialDrag();
+	}
+	else if (Button == EKeys::LeftMouseButton && M_PointerState.bM_IsDraggingCamera)
+	{
+		StopCameraDrag();
+	}
+	else if (Button == EKeys::RightMouseButton && M_PointerState.bM_IsRightPressOnMap)
+	{
+		M_PointerState.bM_IsRightPressOnMap = false;
+		FVector2D UV;
+		// Releasing off the map cancels the order, like dragging off a button.
+		if (GetMiniMapUVFromScreenPosition(InMouseEvent.GetScreenSpacePosition(), UV))
+		{
+			IssueMoveOrderAtMiniMapUV(UV);
+		}
+	}
+	else
+	{
+		return Super::NativeOnMouseButtonUp(InGeometry, InMouseEvent);
+	}
+
+	FReply Reply = FReply::Handled();
+	if (not M_PointerState.bM_IsDraggingCamera && not M_PointerState.bM_IsRightPressOnMap
+		&& not M_ZoomState.bM_IsDialDragging)
+	{
+		Reply.ReleaseMouseCapture();
+	}
+	return Reply;
+}
+
+void UW_MiniMap::NativeOnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent)
+{
+	Super::NativeOnMouseCaptureLost(CaptureLostEvent);
+	StopCameraDrag();
+	StopZoomDialDrag();
+	M_PointerState = FMiniMapPointerState();
+}
+
+FReply UW_MiniMap::NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	const FVector2D ScreenPosition = InMouseEvent.GetScreenSpacePosition();
+	if (not GetIsRoundMap()
+		|| (not GetIsScreenPositionInMapCircle(ScreenPosition) && not GetIsScreenPositionOnZoomDial(ScreenPosition)))
+	{
+		return Super::NativeOnMouseWheel(InGeometry, InMouseEvent);
+	}
+	SetZoomLevel(M_ZoomState.M_ZoomLevel + InMouseEvent.GetWheelDelta() * M_RoundSettings.ScrollZoomStep);
+	return FReply::Handled();
+}
+
+void UW_MiniMap::StopCameraDrag()
+{
+	if (not M_PointerState.bM_IsDraggingCamera)
+	{
+		return;
+	}
+	M_PointerState.bM_IsDraggingCamera = false;
+	M_PointerState.bM_HasDragStartImageGeometry = false;
+	RefreshCameraEdgeScrollSuppression();
+}
+
+void UW_MiniMap::RefreshCameraEdgeScrollSuppression()
+{
+	const bool bShouldSuppress = M_PointerState.bM_IsDraggingCamera || GetIsZoomDialHeld() || GetIsZoomControlHovered();
+	if (bShouldSuppress == bM_IsEdgeScrollSuppressedByMiniMap)
+	{
+		return;
+	}
+	bM_IsEdgeScrollSuppressedByMiniMap = bShouldSuppress;
+	SetCameraEdgeScrollSuppressed(bShouldSuppress);
+}
+
+bool UW_MiniMap::GetIsZoomControlHovered() const
+{
+	if (not GetIsRoundMap())
+	{
+		return false;
+	}
+	return (IsValid(ZoomDial) && ZoomDial->IsHovered())
+		|| (IsValid(ZoomInButton) && ZoomInButton->IsHovered())
+		|| (IsValid(ZoomOutButton) && ZoomOutButton->IsHovered());
+}
+
+void UW_MiniMap::SetCameraEdgeScrollSuppressed(const bool bIsSuppressed) const
+{
+	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
+	if (not IsValid(PlayerController))
+	{
+		return;
+	}
+	if (UPlayerCameraController* const CameraController = PlayerController->GetValidPlayerCameraController())
+	{
+		CameraController->SetIsEdgeScrollSuppressed(bIsSuppressed);
+	}
+}
+
+void UW_MiniMap::BroadcastCameraDragUV(const FVector2D& UnclampedUV)
+{
+	// Dragging past the edge keeps the camera on the map's border.
+	const FVector2D ClampedUV(FMath::Clamp(UnclampedUV.X, 0.0, 1.0), FMath::Clamp(UnclampedUV.Y, 0.0, 1.0));
+	if (ClampedUV.Equals(M_PointerState.M_LastDragUV, MiniMapRotationConstants::DragUVTolerance))
+	{
+		return;
+	}
+	M_PointerState.M_LastDragUV = ClampedUV;
+	OnMiniMapClicked.Broadcast(ClampedUV);
+}
+
+void UW_MiniMap::IssueMoveOrderAtMiniMapUV(const FVector2D& UV) const
+{
+	FVector GroundLocation;
+	if (not GetGroundLocationFromMiniMapUV(UV, GroundLocation))
+	{
+		return;
+	}
+	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
+	if (not IsValid(PlayerController))
+	{
+		return;
+	}
+	PlayerController->IssueMiniMapMoveOrder(GroundLocation);
+}
+
+bool UW_MiniMap::GetGroundLocationFromMiniMapUV(const FVector2D& UV, FVector& OutGroundLocation) const
+{
+	const AFowManager* const FowManager = GetIsValidFowManager();
+	UWorld* const World = GetWorld();
+	if (not IsValid(FowManager) || not IsValid(World))
+	{
+		return false;
+	}
+	const float MapSize = FowManager->GetMapExtent() * 2.0f;
+	if (MapSize <= UE_SMALL_NUMBER)
+	{
+		return false;
+	}
+	// Inverse of AFowManager::GetMiniMapUVFromWorldLocation (the half-texel shift is far below a click's precision).
+	const FVector2D OffsetUV = UV - FVector2D(0.5, 0.5);
+	const FVector MapLocation = FowManager->GetActorLocation() + FVector(OffsetUV.X * MapSize, OffsetUV.Y * MapSize, 0.0);
+	OutGroundLocation = MapLocation;
+
+	using MiniMapRotationConstants::GroundTraceHalfHeight;
+	FHitResult GroundHit;
+	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(MiniMapGroundTrace), false);
+	if (World->LineTraceSingleByChannel(GroundHit, MapLocation + FVector(0.0, 0.0, GroundTraceHalfHeight),
+	                                    MapLocation - FVector(0.0, 0.0, GroundTraceHalfHeight), ECC_Visibility,
+	                                    QueryParams))
+	{
+		OutGroundLocation = GroundHit.ImpactPoint;
+	}
+	return true;
+}
+
+void UW_MiniMap::SetFixedMapAngle(const float AngleDegrees)
+{
+	M_MapRotationState.M_FixedMapAngleDegrees = AngleDegrees;
+	UpdateMapRotation();
+}
+
+void UW_MiniMap::UpdateMapRotation()
+{
+	if (not IsValid(MiniMapImg))
+	{
+		return;
+	}
+	const float TargetAngle = GetTargetMapAngle();
+	const FVector2D FrameSize = FVector2D(MiniMapImg->GetCachedGeometry().GetLocalSize());
+	const FVector2D ViewCentreUV = GetRoundViewCentreUV();
+	if (M_MapRotationState.bM_HasAppliedRotation
+		&& FrameSize.Equals(M_MapRotationState.M_AppliedFrameSize)
+		&& FMath::IsNearlyEqual(TargetAngle, M_MapRotationState.M_AppliedAngleDegrees,
+		                        MiniMapRotationConstants::AngleToleranceDegrees)
+		&& FMath::IsNearlyEqual(M_ZoomState.M_ZoomLevel, M_ZoomState.M_AppliedZoomLevel,
+		                        MiniMapRoundConstants::ZoomTolerance)
+		&& ViewCentreUV.Equals(M_ZoomState.M_ViewCentreUV, MiniMapRoundConstants::ViewCentreUVTolerance))
+	{
+		return;
+	}
+	M_MapRotationState.M_AppliedFrameSize = FrameSize;
+	M_ZoomState.M_ViewCentreUV = ViewCentreUV;
+	M_ZoomState.M_AppliedZoomLevel = M_ZoomState.M_ZoomLevel;
+	ApplyMapRotation(TargetAngle);
+}
+
+float UW_MiniMap::GetTargetMapAngle() const
+{
+	// The tactical map keeps one orientation, whatever way the camera faces.
+	if (not M_RotationSettings.bRotateWithCamera || bM_IsTacticalMapView)
+	{
+		return M_MapRotationState.M_FixedMapAngleDegrees;
+	}
+	const APlayerController* PlayerController = GetOwningPlayer();
+	if (not IsValid(PlayerController))
+	{
+		const UWorld* const World = GetWorld();
+		PlayerController = IsValid(World) ? World->GetFirstPlayerController() : nullptr;
+	}
+	if (not IsValid(PlayerController) || not IsValid(PlayerController->PlayerCameraManager))
+	{
+		return M_MapRotationState.M_FixedMapAngleDegrees;
+	}
+	// The view's yaw, not the camera pawn's: whatever the spring arm adds is part of what the player sees.
+	const float ViewYawDegrees = PlayerController->PlayerCameraManager->GetCameraRotation().Yaw;
+	return FRotator::NormalizeAxis(MiniMapRotationConstants::CameraYawToMapAngleOffsetDegrees - ViewYawDegrees);
+}
+
+float UW_MiniMap::GetMapFitScale(const float AngleDegrees) const
+{
+	if (not M_RotationSettings.bRotateWithCamera)
+	{
+		return 1.0f;
+	}
+	switch (M_RotationSettings.Fit)
+	{
+	case EMiniMapRotationFit::ConstantFit:
+		return MiniMapRotationConstants::ConstantFitScale;
+	case EMiniMapRotationFit::ClipCorners:
+		return 1.0f;
+	case EMiniMapRotationFit::FitWholeMap:
+	default:
+		break;
+	}
+	// Bounding box of a W x H rect turned by the angle, fitted back into the W x H frame.
+	const FVector2D FrameSize = IsValid(MiniMapImg) ? FVector2D(MiniMapImg->GetCachedGeometry().GetLocalSize())
+		                            : FVector2D::ZeroVector;
+	const float AngleRadians = FMath::DegreesToRadians(AngleDegrees);
+	const float AbsCos = FMath::Abs(FMath::Cos(AngleRadians));
+	const float AbsSin = FMath::Abs(FMath::Sin(AngleRadians));
+	if (FrameSize.X <= 0.0 || FrameSize.Y <= 0.0)
+	{
+		return 1.0f / FMath::Max(AbsCos + AbsSin, 1.0f);
+	}
+	const float FrameWidth = static_cast<float>(FrameSize.X);
+	const float FrameHeight = static_cast<float>(FrameSize.Y);
+	const float TurnedWidth = FrameWidth * AbsCos + FrameHeight * AbsSin;
+	const float TurnedHeight = FrameWidth * AbsSin + FrameHeight * AbsCos;
+	return FMath::Min3(1.0f, FrameWidth / TurnedWidth, FrameHeight / TurnedHeight);
+}
+
+void UW_MiniMap::ApplyMapRotation(const float AngleDegrees)
+{
+	M_MapRotationState.M_AppliedAngleDegrees = AngleDegrees;
+	M_MapRotationState.bM_HasAppliedRotation = true;
+
+	FWidgetTransform MapTransform = MiniMapImg->GetRenderTransform();
+	MapTransform.Angle = AngleDegrees;
+	if (GetIsRoundMap())
+	{
+		// At zoom 1 the map's side equals the circle's diameter, so the circle is always full of map.
+		const float MapScale = M_RoundSettings.MapRadiusShare * M_ZoomState.M_ZoomLevel;
+		MapTransform.Scale = FVector2D(MapScale);
+		// Move the view centre's spot on the image to the frame centre (scale, then turn, then translate).
+		const FVector2D FrameSize = M_MapRotationState.M_AppliedFrameSize;
+		const FVector2D CentreOffset = (M_ZoomState.M_ViewCentreUV - FVector2D(0.5, 0.5)) * FrameSize;
+		MapTransform.Translation = -FQuat2D(FMath::DegreesToRadians(AngleDegrees)).TransformVector(
+			CentreOffset * MapScale);
+	}
+	else
+	{
+		MapTransform.Scale = FVector2D(GetMapFitScale(AngleDegrees));
+		MapTransform.Translation = FVector2D::ZeroVector;
+	}
+	MiniMapImg->SetRenderTransform(MapTransform);
+
+	UMaterialInstanceDynamic* const MapMaterial = MiniMapImg->GetDynamicMaterial();
+	if (not IsValid(MapMaterial))
+	{
+		return;
+	}
+	ApplyRoundMask(*MapMaterial);
+	const float RefractionShare = GetMapRefractionShare(AngleDegrees);
+	M_MapRotationState.M_AppliedRefractionShare = RefractionShare;
+	ApplyMapGlassRotation(*MapMaterial);
+}
+
+bool UW_MiniMap::GetMapFrameRect(const FGeometry& AllottedGeometry,
+                                 const FGeometry& ImageGeometry,
+                                 FVector2D& OutTopLeft,
+                                 FVector2D& OutSize)
+{
+	const FVector2D ImageSize = FVector2D(ImageGeometry.GetLocalSize());
+	if (ImageSize.X <= 0.0 || ImageSize.Y <= 0.0)
+	{
+		return false;
+	}
+	// Layout transforms leave out the image's own render transform (its turn and fit scale).
+	const FSlateLayoutTransform ImageLayout = ImageGeometry.GetAccumulatedLayoutTransform();
+	const FSlateLayoutTransform WidgetLayoutInverse = AllottedGeometry.GetAccumulatedLayoutTransform().Inverse();
+	OutTopLeft = FVector2D(WidgetLayoutInverse.TransformPoint(ImageLayout.TransformPoint(FVector2f::ZeroVector)));
+	const FVector2D BottomRight = FVector2D(
+		WidgetLayoutInverse.TransformPoint(ImageLayout.TransformPoint(FVector2f(ImageSize))));
+	OutSize = BottomRight - OutTopLeft;
+	return OutSize.X > 0.0 && OutSize.Y > 0.0;
+}
+
+bool UW_MiniMap::GetMiniMapUVFromScreenPosition(const FVector2D& ScreenPosition, FVector2D& OutUV) const
+{
+	OutUV = FVector2D(-1.0, -1.0);
+	if (not IsValid(MiniMapImg))
+	{
+		return false;
+	}
+	const bool bIsOnMapImage = GetUVFromImageGeometry(MiniMapImg->GetCachedGeometry(), ScreenPosition, OutUV);
+	if (not GetIsRoundMap())
+	{
+		return bIsOnMapImage;
+	}
+	// The round map only shows what lies inside its circle.
+	return bIsOnMapImage && GetIsScreenPositionInMapCircle(ScreenPosition);
+}
+
+bool UW_MiniMap::GetUVFromImageGeometry(const FGeometry& ImageGeometry, const FVector2D& ScreenPosition,
+                                        FVector2D& OutUV)
+{
+	OutUV = FVector2D(-1.0, -1.0);
+	// Absolute-to-local undoes the image's turn, scale and shift, so the UV is the map spot under the cursor.
+	const FVector2D MiniMapSize = FVector2D(ImageGeometry.GetLocalSize());
+	if (MiniMapSize.X <= 0.0 || MiniMapSize.Y <= 0.0)
+	{
+		return false;
+	}
+	OutUV = FVector2D(ImageGeometry.AbsoluteToLocal(ScreenPosition)) / MiniMapSize;
+	return OutUV.X >= 0.0 && OutUV.X <= 1.0 && OutUV.Y >= 0.0 && OutUV.Y <= 1.0;
+}
+
+bool UW_MiniMap::GetIsScreenPositionInMapFrame(const FVector2D& ScreenPosition) const
+{
+	if (not IsValid(MiniMapImg))
+	{
+		return false;
+	}
+	const FGeometry WidgetGeometry = GetCachedGeometry();
+	FVector2D FrameTopLeft;
+	FVector2D FrameSize;
+	if (not GetMapFrameRect(WidgetGeometry, MiniMapImg->GetCachedGeometry(), FrameTopLeft, FrameSize))
+	{
+		return false;
+	}
+	const FVector2D LocalPosition = FVector2D(WidgetGeometry.AbsoluteToLocal(ScreenPosition)) - FrameTopLeft;
+	return LocalPosition.X >= 0.0 && LocalPosition.X <= FrameSize.X
+		&& LocalPosition.Y >= 0.0 && LocalPosition.Y <= FrameSize.Y;
+}
 
 int32 UW_MiniMap::DrawCustomMiniMapTextureIcons(const FGeometry& AllottedGeometry,
                                                 FSlateWindowElementList& OutDrawElements,
@@ -487,11 +1076,12 @@ void UW_MiniMap::DrawCustomMiniMapTextureIcon(const FRTSMinimapCustomIconDrawDat
 	const FPaintGeometry IconGeometry = AllottedGeometry.ToPaintGeometry(
 		IconSize,
 		FSlateLayoutTransform(IconTopLeftInWidget));
-	// Upright pictures cancel the rotation of the minimap widget itself (maps that do not start facing east),
-	// like the minimap text does; every other icon turns with its world yaw.
+	// The icon is drawn in this widget's space while the map image turns inside it. Upright pictures cancel any
+	// rotation of the widget itself, like the minimap text does; every other icon turns with its world yaw on the
+	// turned map.
 	const float IconRotationDegrees = Global_GetIsUprightMinimapIcon(IconDrawData.M_IconType)
 		                                  ? -GetRenderTransformAngle()
-		                                  : IconDrawData.M_RotationDegrees;
+		                                  : IconDrawData.M_RotationDegrees + M_MapRotationState.M_AppliedAngleDegrees;
 	FSlateDrawElement::MakeRotatedBox(
 		OutDrawElements,
 		LayerId,
@@ -1017,4 +1607,370 @@ void UW_MiniMap::DrawMiniMapDisc(const FVector2D& CenterInWidget,
 		&M_MinimapIconBrush,
 		ESlateDrawEffect::None,
 		Color);
+}
+
+void UW_MiniMap::SetIsTacticalMapView(const bool bIsTacticalMapView)
+{
+	bM_IsTacticalMapView = bIsTacticalMapView;
+	if (bM_IsTacticalMapView)
+	{
+		M_ZoomState.M_ZoomLevel = MiniMapRoundConstants::MinZoom;
+	}
+	ApplyRoundElementVisibility();
+	UpdateMapRotation();
+}
+
+bool UW_MiniMap::GetIsRoundMap() const
+{
+	return M_RoundSettings.bIsRound && not bM_IsTacticalMapView;
+}
+
+void UW_MiniMap::SetZoomLevel(const float NewZoomLevel)
+{
+	const float MaxZoom = FMath::Max(MiniMapRoundConstants::MinZoom, M_RoundSettings.MaxZoom);
+	M_ZoomState.M_ZoomLevel = GetIsRoundMap()
+		                          ? FMath::Clamp(NewZoomLevel, MiniMapRoundConstants::MinZoom, MaxZoom)
+		                          : MiniMapRoundConstants::MinZoom;
+	UpdateZoomVisuals();
+	UpdateMapRotation();
+}
+
+void UW_MiniMap::SetupRoundElements()
+{
+	if (IsValid(MapOverlayLayer))
+	{
+		MapOverlayLayer->SetOwnerMiniMap(this);
+		MapOverlayLayer->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+	if (IsValid(ZoomInButton))
+	{
+		ZoomInButton->OnClicked.AddUniqueDynamic(this, &UW_MiniMap::OnZoomInClicked);
+	}
+	if (IsValid(ZoomOutButton))
+	{
+		ZoomOutButton->OnClicked.AddUniqueDynamic(this, &UW_MiniMap::OnZoomOutClicked);
+	}
+	ApplyMaterialOverrideFromCommandLine(MiniMapBorder, MiniMapRoundConstants::BorderMaterialCommandLineKey);
+	ApplyMaterialOverrideFromCommandLine(MiniMapGlassPane, MiniMapRoundConstants::GlassPaneMaterialCommandLineKey);
+	ApplyRoundElementVisibility();
+	ApplyBorderAndPaneRadius();
+	UpdateZoomVisuals();
+}
+
+void UW_MiniMap::ApplyRoundElementVisibility() const
+{
+	const bool bIsRound = GetIsRoundMap();
+	const ESlateVisibility GlassVisibility = bIsRound ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+	const ESlateVisibility ControlVisibility = bIsRound ? ESlateVisibility::Visible : ESlateVisibility::Collapsed;
+	if (IsValid(MiniMapGlassPane))
+	{
+		MiniMapGlassPane->SetVisibility(GlassVisibility);
+	}
+	if (IsValid(MiniMapBorder))
+	{
+		MiniMapBorder->SetVisibility(GlassVisibility);
+	}
+	// The container only passes hits on to the dial and buttons inside it.
+	if (IsValid(ZoomControls))
+	{
+		ZoomControls->SetVisibility(bIsRound ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	if (IsValid(ZoomLevelText))
+	{
+		ZoomLevelText->SetVisibility(GlassVisibility);
+	}
+	if (IsValid(ZoomDialScale))
+	{
+		ZoomDialScale->SetVisibility(GlassVisibility);
+	}
+	// The dial must be hit-testable so hovering it (for the Ctrl lock) and pressing it are seen.
+	if (IsValid(ZoomDial))
+	{
+		ZoomDial->SetVisibility(ControlVisibility);
+	}
+	if (IsValid(ZoomInButton))
+	{
+		ZoomInButton->SetVisibility(ControlVisibility);
+	}
+	if (IsValid(ZoomOutButton))
+	{
+		ZoomOutButton->SetVisibility(ControlVisibility);
+	}
+}
+
+void UW_MiniMap::ApplyBorderAndPaneRadius() const
+{
+	for (UImage* const GlassImage : {MiniMapGlassPane.Get(), MiniMapBorder.Get()})
+	{
+		if (not IsValid(GlassImage))
+		{
+			continue;
+		}
+		// A texture brush has no material to drive; that is a valid designer choice.
+		if (UMaterialInstanceDynamic* const GlassMaterial = GlassImage->GetDynamicMaterial())
+		{
+			GlassMaterial->SetScalarParameterValue(MiniMapRoundConstants::InnerRadiusParameter,
+			                                       M_RoundSettings.MapRadiusShare);
+		}
+	}
+}
+
+void UW_MiniMap::ApplyMaterialOverrideFromCommandLine(UImage* const Image, const TCHAR* const CommandLineKey) const
+{
+	FString MaterialPath;
+	if (not IsValid(Image) || not FParse::Value(FCommandLine::Get(), CommandLineKey, MaterialPath))
+	{
+		return;
+	}
+	UMaterialInterface* const Material = LoadObject<UMaterialInterface>(nullptr, *MaterialPath);
+	if (not IsValid(Material))
+	{
+		RTSFunctionLibrary::ReportError(FString::Printf(
+			TEXT("MiniMap material override %s%s could not be loaded.\n See UW_MiniMap::ApplyMaterialOverrideFromCommandLine"),
+			CommandLineKey, *MaterialPath));
+		return;
+	}
+	Image->SetBrushFromMaterial(Material);
+}
+
+void UW_MiniMap::UpdateZoomDialLock()
+{
+	if (not GetIsRoundMap() || not IsValid(ZoomDial))
+	{
+		StopZoomDialLock();
+		return;
+	}
+	const bool bIsLockKeyDown = GetIsZoomDialLockKeyDown();
+	if (M_ZoomState.bM_IsDialLocked)
+	{
+		if (not bIsLockKeyDown)
+		{
+			StopZoomDialLock();
+		}
+		return;
+	}
+	if (not bIsLockKeyDown || M_ZoomState.bM_IsDialDragging || not ZoomDial->IsHovered())
+	{
+		return;
+	}
+	M_ZoomState.bM_IsDialLocked = true;
+	M_ZoomState.M_DialLockScreenPosition = M_ZoomState.M_LastMouseScreenPosition;
+	RefreshCameraEdgeScrollSuppression();
+}
+
+void UW_MiniMap::StopZoomDialLock()
+{
+	if (not M_ZoomState.bM_IsDialLocked)
+	{
+		return;
+	}
+	M_ZoomState.bM_IsDialLocked = false;
+	RefreshCameraEdgeScrollSuppression();
+}
+
+void UW_MiniMap::StopZoomDialDrag()
+{
+	if (not M_ZoomState.bM_IsDialDragging)
+	{
+		return;
+	}
+	M_ZoomState.bM_IsDialDragging = false;
+	RefreshCameraEdgeScrollSuppression();
+}
+
+bool UW_MiniMap::GetIsZoomDialLockKeyDown() const
+{
+	if (FSlateApplication::IsInitialized() && FSlateApplication::Get().GetModifierKeys().IsControlDown())
+	{
+		return true;
+	}
+	// The game viewport's own key state also sees keys Slate sends to it (e.g. from automated tests).
+	const APlayerController* const PlayerController = GetOwningPlayer();
+	if (not IsValid(PlayerController))
+	{
+		return false;
+	}
+	return PlayerController->IsInputKeyDown(EKeys::LeftControl) || PlayerController->IsInputKeyDown(EKeys::RightControl);
+}
+
+bool UW_MiniMap::GetIsScreenPositionOnZoomDial(const FVector2D& ScreenPosition) const
+{
+	if (not IsValid(ZoomDial) || not ZoomDial->IsVisible())
+	{
+		return false;
+	}
+	// The knob is round: only presses inside its circle grab it, the corners stay map presses.
+	const FGeometry DialGeometry = ZoomDial->GetCachedGeometry();
+	const FVector2D DialSize = FVector2D(DialGeometry.GetLocalSize());
+	if (DialSize.X <= 0.0 || DialSize.Y <= 0.0)
+	{
+		return false;
+	}
+	const FVector2D DialHalfSize = DialSize * 0.5;
+	const FVector2D FromDialCentre = FVector2D(DialGeometry.AbsoluteToLocal(ScreenPosition)) - DialHalfSize;
+	return FromDialCentre.SizeSquared() <= FMath::Square(FMath::Min(DialHalfSize.X, DialHalfSize.Y));
+}
+
+void UW_MiniMap::AddZoomFromDialTravel(const double TravelUpPixels)
+{
+	if (FMath::IsNearlyZero(TravelUpPixels))
+	{
+		return;
+	}
+	SetZoomLevel(M_ZoomState.M_ZoomLevel + static_cast<float>(TravelUpPixels) * M_RoundSettings.DialZoomPerPixel);
+}
+
+void UW_MiniMap::UpdateZoomVisuals() const
+{
+	const float ZoomLevel = M_ZoomState.M_ZoomLevel;
+	if (IsValid(ZoomLevelText))
+	{
+		FNumberFormattingOptions ZoomFormat;
+		ZoomFormat.MinimumFractionalDigits = 0;
+		ZoomFormat.MaximumFractionalDigits = 1;
+		// Just the number: the readout's plate sits between the dial's 2 and 3 and has no room for an "x".
+		ZoomLevelText->SetText(FText::AsNumber(ZoomLevel, &ZoomFormat));
+	}
+	// A texture brush has no material to drive; that is a valid designer choice.
+	UMaterialInstanceDynamic* const DialMaterial = IsValid(ZoomDial) ? ZoomDial->GetDynamicMaterial() : nullptr;
+	if (DialMaterial != nullptr)
+	{
+		DialMaterial->SetScalarParameterValue(MiniMapRoundConstants::DialAngleParameter, GetDialAngleDegrees());
+	}
+	UMaterialInstanceDynamic* const ScaleMaterial = IsValid(ZoomDialScale) ? ZoomDialScale->GetDynamicMaterial() : nullptr;
+	if (ScaleMaterial != nullptr)
+	{
+		ScaleMaterial->SetScalarParameterValue(MiniMapRoundConstants::DialStartAngleParameter,
+		                                       M_RoundSettings.DialStartAngleDegrees);
+		ScaleMaterial->SetScalarParameterValue(MiniMapRoundConstants::DialEndAngleParameter,
+		                                       M_RoundSettings.DialEndAngleDegrees);
+		ScaleMaterial->SetScalarParameterValue(MiniMapRoundConstants::DialZoomStepsParameter,
+		                                       M_RoundSettings.MaxZoom - MiniMapRoundConstants::MinZoom);
+		ScaleMaterial->SetScalarParameterValue(MiniMapRoundConstants::DialZoomShareParameter, GetDialZoomShare());
+	}
+}
+
+float UW_MiniMap::GetDialZoomShare() const
+{
+	const float ZoomRange = M_RoundSettings.MaxZoom - MiniMapRoundConstants::MinZoom;
+	if (ZoomRange <= KINDA_SMALL_NUMBER)
+	{
+		return 0.0f;
+	}
+	return FMath::Clamp((M_ZoomState.M_ZoomLevel - MiniMapRoundConstants::MinZoom) / ZoomRange, 0.0f, 1.0f);
+}
+
+float UW_MiniMap::GetDialAngleDegrees() const
+{
+	return FMath::Lerp(M_RoundSettings.DialStartAngleDegrees, M_RoundSettings.DialEndAngleDegrees, GetDialZoomShare());
+}
+
+void UW_MiniMap::OnZoomInClicked()
+{
+	SetZoomLevel(M_ZoomState.M_ZoomLevel + M_RoundSettings.ButtonZoomStep);
+}
+
+void UW_MiniMap::OnZoomOutClicked()
+{
+	SetZoomLevel(M_ZoomState.M_ZoomLevel - M_RoundSettings.ButtonZoomStep);
+}
+
+bool UW_MiniMap::GetCameraViewUV(FVector2D& OutUV) const
+{
+	if (not IsValid(MiniMapImg))
+	{
+		return false;
+	}
+	// The camera pawn writes its view's four ground corners (map UV) into the map material each frame.
+	const UMaterialInstanceDynamic* const MapMaterial = Cast<UMaterialInstanceDynamic>(MiniMapImg->GetBrush().GetResourceObject());
+	if (not IsValid(MapMaterial))
+	{
+		return false;
+	}
+	FLinearColor FrameTop = FLinearColor::Transparent;
+	FLinearColor FrameBottom = FLinearColor::Transparent;
+	if (not MapMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(MiniMapRoundConstants::CameraFrameTopParameter), FrameTop)
+		|| not MapMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(MiniMapRoundConstants::CameraFrameBottomParameter), FrameBottom))
+	{
+		return false;
+	}
+	const FVector2D CornerSum = FVector2D(FrameTop.R + FrameTop.B + FrameBottom.R + FrameBottom.B,
+	                                      FrameTop.G + FrameTop.A + FrameBottom.G + FrameBottom.A);
+	if (CornerSum.IsNearlyZero())
+	{
+		return false;
+	}
+	constexpr double CornerCount = 4.0;
+	OutUV = CornerSum / CornerCount;
+	return true;
+}
+
+FVector2D UW_MiniMap::GetRoundViewCentreUV() const
+{
+	const FVector2D MapCentreUV(0.5, 0.5);
+	if (not GetIsRoundMap() || M_ZoomState.M_ZoomLevel <= MiniMapRoundConstants::MinZoom)
+	{
+		return MapCentreUV;
+	}
+	FVector2D CameraUV;
+	if (not GetCameraViewUV(CameraUV))
+	{
+		return M_ZoomState.M_ViewCentreUV;
+	}
+	// The circle shows a disc of radius 0.5 / zoom (map UV); keep it inside the map so the glass stays full.
+	const double VisibleRadiusUV = 0.5 / M_ZoomState.M_ZoomLevel;
+	return FVector2D(FMath::Clamp(CameraUV.X, VisibleRadiusUV, 1.0 - VisibleRadiusUV),
+	                 FMath::Clamp(CameraUV.Y, VisibleRadiusUV, 1.0 - VisibleRadiusUV));
+}
+
+void UW_MiniMap::ApplyRoundMask(UMaterialInstanceDynamic& MapMaterial) const
+{
+	using namespace MiniMapRoundConstants;
+	if (not GetIsRoundMap())
+	{
+		MapMaterial.SetScalarParameterValue(RoundMaskRadiusParameter, RoundMaskOffRadius);
+		return;
+	}
+	const float ZoomLevel = M_ZoomState.M_ZoomLevel;
+	const FVector2D ViewCentreUV = M_ZoomState.M_ViewCentreUV;
+	MapMaterial.SetVectorParameterValue(RoundMaskCenterParameter,
+	                                    FLinearColor(ViewCentreUV.X, ViewCentreUV.Y, 0.0f, 0.0f));
+	// The image is scaled so its side is the circle's diameter times the zoom: the circle is 0.5 / zoom in its UV.
+	MapMaterial.SetScalarParameterValue(RoundMaskRadiusParameter, 0.5f / ZoomLevel);
+	const double FrameWidth = FMath::Max(M_MapRotationState.M_AppliedFrameSize.X, 1.0);
+	const double PixelsPerUV = FrameWidth * M_RoundSettings.MapRadiusShare * ZoomLevel;
+	MapMaterial.SetScalarParameterValue(RoundMaskFeatherParameter,
+	                                    static_cast<float>(RoundMaskFeatherPixels / PixelsPerUV));
+}
+
+bool UW_MiniMap::GetMapCircle(const FGeometry& AllottedGeometry,
+                              const FGeometry& ImageGeometry,
+                              FVector2D& OutCentre,
+                              float& OutRadius) const
+{
+	FVector2D FrameTopLeft;
+	FVector2D FrameSize;
+	if (not GetMapFrameRect(AllottedGeometry, ImageGeometry, FrameTopLeft, FrameSize))
+	{
+		return false;
+	}
+	OutCentre = FrameTopLeft + FrameSize * 0.5;
+	OutRadius = static_cast<float>(FMath::Min(FrameSize.X, FrameSize.Y) * 0.5) * M_RoundSettings.MapRadiusShare;
+	return OutRadius > 0.0f;
+}
+
+bool UW_MiniMap::GetIsScreenPositionInMapCircle(const FVector2D& ScreenPosition) const
+{
+	if (not IsValid(MiniMapImg))
+	{
+		return false;
+	}
+	const FGeometry WidgetGeometry = GetCachedGeometry();
+	FVector2D Centre;
+	float Radius = 0.0f;
+	if (not GetMapCircle(WidgetGeometry, MiniMapImg->GetCachedGeometry(), Centre, Radius))
+	{
+		return false;
+	}
+	return FVector2D::Distance(FVector2D(WidgetGeometry.AbsoluteToLocal(ScreenPosition)), Centre) <= Radius;
 }
