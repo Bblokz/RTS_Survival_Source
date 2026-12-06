@@ -5,6 +5,7 @@
 
 class UStaticMeshComponent;
 class ABuildingGridOverlay;
+struct FMeshFootprintMask;
 
 /**
  * Helpers to map a preview mesh footprint to grid instance indices.
@@ -29,7 +30,22 @@ struct FPreviewToGridHelpers
 
 
 
-	
+	/**
+	 * Field defense footprint: the grid tiles that the preview mesh's top-down silhouette covers at its current
+	 * location, yaw and scale. A tile counts once the silhouette covers MinTileCoverage of it, so the green squares
+	 * show the mesh's own outline, also for an off-centre pivot or an oblong mesh turned to any yaw.
+	 *
+	 * @param Grid Overlay actor containing the instanced grid (attached to preview).
+	 * @param PreviewMesh Static mesh component of the construction preview.
+	 * @param MinTileCoverage Share of a tile (0..1) the silhouette must cover for the tile to be part of the footprint.
+	 * @param OutInstanceIndices Resulting instance indices within the overlay ISM, ascending.
+	 */
+	static void ComputeGridIndicesUnderMeshSilhouette(
+		const ABuildingGridOverlay* Grid,
+		const UStaticMeshComponent* PreviewMesh,
+		float MinTileCoverage,
+		TArray<int32>& OutInstanceIndices);
+
 /** Grid-aligned footprint: pick a fixed N×M block of tiles centered on CenterWorld (ignores preview yaw). */
 static void ComputeGridIndicesForFootprint_GridAligned(
 	const ABuildingGridOverlay* Grid,
@@ -39,6 +55,36 @@ static void ComputeGridIndicesForFootprint_GridAligned(
 	TArray<int32>& OutInstanceIndices);
 
 private:
+	/** How a silhouette lies on the grid; equal placements cover the same tiles relative to the mesh origin's tile. */
+	struct FSilhouettePlacement
+	{
+		TSharedPtr<const FMeshFootprintMask> Mask;
+		double Yaw = 0.0;
+		FVector2D Scale = FVector2D::UnitVector;
+		FVector2D Step = FVector2D::ZeroVector;
+		// The mesh origin's offset from the centre of the tile it stands on; zero for a preview snapped to the grid.
+		FVector2D OriginInTile = FVector2D::ZeroVector;
+		float MinTileCoverage = 0.f;
+
+		bool Matches(const FSilhouettePlacement& Other) const;
+	};
+
+	/**
+	 * @return The footprint tiles as offsets from the tile under the mesh origin; cached for the last placement, so
+	 * dragging the preview across the grid does not sample the silhouette again until the yaw changes.
+	 */
+	static const TArray<FIntPoint>& GetSilhouetteTileOffsets(const FSilhouettePlacement& Placement);
+
+	/**
+	 * Adds the free tiles that the footprint fully encloses (no 4-connected path to the outside), such as the sunken
+	 * centre of a gun pit whose floor lies below ground: from above it is part of the pit, and nothing may be placed
+	 * in it.
+	 */
+	static void AddEnclosedTiles(TArray<FIntPoint>& InOutTiles);
+
+	/** World centre of tile [0,0] and the centre-to-centre steps along X and Y; false for an empty grid. */
+	static bool GetGridAnchor(const ABuildingGridOverlay* Grid, FVector2D& OutTile00, float& OutStepX, float& OutStepY);
+
 	static void GetPreviewAABB2D(const UStaticMeshComponent* PreviewMesh, FBox2D& OutAABB2D);
 
 	/** Convert world AABB to grid-local AABB (XY only). */

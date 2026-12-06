@@ -805,7 +805,7 @@ FPlacementPanelContent UFieldTrenchPlacementComponent::MakePlacementPanelContent
 	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "TrenchJoinLabel", "Trench port"),
 		bIsJoinedToAnchor
 			? NSLOCTEXT("PlacementPanel", "TrenchJoined", "Joined")
-			: NSLOCTEXT("PlacementPanel", "TrenchNotJoined", "Move near a pit's port"), false});
+			: NSLOCTEXT("PlacementPanel", "TrenchNotJoined", "Move near a pit's port or a trench end"), false});
 	Content.KeyHints.Add({{NSLOCTEXT("PlacementPanel", "PrimaryKey", "LMB")},
 		bIsDrawing
 			? NSLOCTEXT("PlacementPanel", "TrenchFinishAction", "Finish")

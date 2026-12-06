@@ -84,6 +84,9 @@ struct FFieldTrenchAnchorRuntime
 	bool bIsJoined = false;
 };
 
+// An anchor of the component was claimed, released or joined; owners of port anchors close or open that end.
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldTrenchAnchorChanged, int32 /*AnchorIndex*/);
+
 /**
  * @brief Lets field trenches join an actor at the TrenchPort_ sockets of its static meshes. While the anchors
  * are available they are listed with UFieldTrenchAnchorSubsystem, where the trench placement looks for one
@@ -93,6 +96,8 @@ struct FFieldTrenchAnchorRuntime
  * On a building expansion the anchors are available while it is built (the construction mesh has no
  * sockets), or from the start when it was placed in the level; on any other actor from BeginPlay on. When the owner dies or packs up, joined trenches cap their
  * end where the anchor was.
+ * An owner without sockets, such as a dug trench offering its open ends, calls InitAsPortAnchors and places its
+ * anchors with AddPortAnchor instead.
  * @note Socket contract: Source/Docs/Units/GerPitTrenchAnchors.md.
  */
 UCLASS(ClassGroup = (RTS), meta = (BlueprintSpawnableComponent))
@@ -139,6 +144,27 @@ public:
 	/** @brief Shows the neck instead of the plug once the trench piece on the anchor is dug, or the reverse. */
 	void SetAnchorJoined(const int32 AnchorIndex, const bool bIsJoined);
 
+	/** @return The trench that starts at this anchor; null while it is free. */
+	ARTSFieldTrench* GetAnchorOccupant(const int32 AnchorIndex) const;
+
+	/**
+	 * @brief Makes this component hold anchors its owner places itself instead of TrenchPort_ sockets, available at
+	 * once; call before the component is registered, so its BeginPlay does not look for sockets.
+	 * @param OwningPlayer The player whose trenches may join.
+	 */
+	void InitAsPortAnchors(const int32 OwningPlayer);
+
+	/**
+	 * @brief Adds an anchor on a port the owner chose, for a component set up with InitAsPortAnchors.
+	 * @param Port Where a joining trench's first piece goes, pointing away from the owner.
+	 * @param Height The ground height of the port.
+	 * @return The new anchor's index; indices never shift, since trenches keep them.
+	 */
+	int32 AddPortAnchor(const FFieldTrenchOpenPort& Port, const float Height);
+
+	// Broadcast when an anchor is claimed, released or joined.
+	FOnFieldTrenchAnchorChanged OnAnchorChanged;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -153,6 +179,8 @@ private:
 
 	int32 M_OwningPlayer = INDEX_NONE;
 	bool bM_AreAnchorsAvailable = false;
+	// The owner places the anchors (InitAsPortAnchors); the owner's sockets are never read.
+	bool bM_HasPortAnchors = false;
 
 	void BindToBuildingExpansion();
 	void UnbindFromBuildingExpansion();

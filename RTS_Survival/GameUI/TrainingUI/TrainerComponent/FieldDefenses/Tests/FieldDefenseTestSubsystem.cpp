@@ -24,6 +24,8 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyBaseTrenchComponent/EnemyBaseTrenchComponent.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "FieldDefenseFootprintTestSubsystem.h"
+#include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/MeshFootprintMask.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
 #include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpConstructionRulesHelpers.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
@@ -255,8 +257,10 @@ bool UFieldDefenseTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 		&& (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidate"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrench"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchAnchor"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchEndJoin"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches"))
-			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse")));
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateSupplyCrane")));
 }
 
 TStatId UFieldDefenseTestSubsystem::GetStatId() const
@@ -347,11 +351,17 @@ void UFieldDefenseTestSubsystem::Tick(const float DeltaTime)
 	case EFieldDefenseTestPhase::LayingAnchoredTrench:
 		TickLayingAnchoredTrench();
 		return;
+	case EFieldDefenseTestPhase::LayingJoinedTrenches:
+		TickLayingJoinedTrenches();
+		return;
 	case EFieldDefenseTestPhase::DiggingEnemyBaseTrenches:
 		TickDiggingEnemyBaseTrenches();
 		return;
 	case EFieldDefenseTestPhase::LayingTrenchWithMouse:
 		TickLayingTrenchWithMouse();
+		return;
+	case EFieldDefenseTestPhase::BuildingSupplyCrane:
+		TickBuildingSupplyCrane();
 		return;
 	}
 }
@@ -367,6 +377,7 @@ void UFieldDefenseTestSubsystem::EnterPhase(const EFieldDefenseTestPhase NewPhas
 {
 	M_Phase = NewPhase;
 	M_PhaseStep = 0;
+	bM_SentPlacementConfirmClick = false;
 	M_PhaseTimeoutSeconds = TimeoutSeconds;
 	M_PhaseStartSeconds = IsValid(GetWorld()) ? GetWorld()->GetTimeSeconds() : 0.f;
 }
@@ -526,10 +537,23 @@ void UFieldDefenseTestSubsystem::TickExpandingHQ()
 		EnterPhase(EFieldDefenseTestPhase::DiggingEnemyBaseTrenches, FieldDefenseTestPrivate::EnemyTrenchTimeoutSeconds);
 		return;
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateSupplyCrane")))
+	{
+		// The crane, then a pit from its own queue: two constructions one after the other.
+		constexpr float SupplyCraneTimeoutSeconds = 700.f;
+		EnterPhase(EFieldDefenseTestPhase::BuildingSupplyCrane, SupplyCraneTimeoutSeconds);
+		return;
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse")))
 	{
 		constexpr float MouseTrenchTimeoutSeconds = 400.f;
 		EnterPhase(EFieldDefenseTestPhase::LayingTrenchWithMouse, MouseTrenchTimeoutSeconds);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchEndJoin")))
+	{
+		constexpr float EndJoinTimeoutSeconds = 200.f;
+		EnterPhase(EFieldDefenseTestPhase::LayingJoinedTrenches, EndJoinTimeoutSeconds);
 		return;
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchAnchor")))
@@ -628,7 +652,15 @@ void UFieldDefenseTestSubsystem::TickPlanningFirstPit()
 			Check(bFirstPitPlaced, TEXT("first_pit_placed"), M_FirstPitSpot.ToString());
 			Check(GetQueuedCount(Pak40PitOption) == 1, TEXT("first_pit_queued"));
 			Check(Trainer->GetPlannedFieldDefenseCount() == 1, TEXT("first_pit_planned"));
-			Check(IsValid(FindPreviewNear(M_FirstPitSpot)), TEXT("first_pit_preview_at_spot"));
+			const AStaticPreviewMesh* FirstPreview = FindPreviewNear(M_FirstPitSpot);
+			Check(IsValid(FirstPreview), TEXT("first_pit_preview_at_spot"));
+			if (IsValid(FirstPreview))
+			{
+				M_FirstPitPlannedTiles = FirstPreview->GetReservedTiles().TileCenters;
+				M_FirstPitTileStep = FirstPreview->GetReservedTiles().TileStep;
+				M_FirstPitTileHeight = FirstPreview->GetReservedTiles().CenterHeight;
+			}
+			Check(M_FirstPitPlannedTiles.Num() > 0, TEXT("first_pit_reserves_tiles"));
 			ScheduleCapture(TEXT("1_planned_pit_waits_behind_unit"), M_FirstPitSpot, 1.f);
 			return;
 		}
@@ -648,9 +680,7 @@ void UFieldDefenseTestSubsystem::TickPlanningFirstPit()
 			const bool bHalfOverValid = Controller->CPPConstructionPreviewRef->MapTest_EvaluateFieldDefensePlacement(
 				HalfOver, InclineDegrees);
 			Check(not bHalfOverValid, TEXT("overlapping_footprint_blocked"));
-			const FBox2D PlannedArea = Controller->CPPConstructionPreviewRef->MapTest_GetFieldDefenseFootprintArea();
-			Check(PlannedArea.GetSize().X >= Footprint.SizeX && PlannedArea.GetSize().Y >= Footprint.SizeY,
-			      TEXT("footprint_covers_rules_size"), PlannedArea.GetSize().ToString());
+			CheckFootprintFitsMesh(M_FirstPitSpot, TEXT("footprint_fits_mesh"));
 			return;
 		}
 	case 2:
@@ -838,8 +868,44 @@ void UFieldDefenseTestSubsystem::TickWaitingForFinish()
 	Check(GetQueuedCount(Pak40PitOption) == 0, TEXT("finished_pit_left_queue"));
 	Check(Pit->GetIsFieldDefense(), TEXT("pit_marked_field_defense"));
 	CheckPitWeaponSearch(*Pit, true, TEXT("built_pit_gun_searches_for_targets"));
+	CheckBuiltPitTakesUpPlannedTiles(*Pit);
 	ScheduleCapture(TEXT("3_pit_built"), M_FirstPitSpot, 1.f);
 	EnterPhase(EFieldDefenseTestPhase::CancellingPlanned, UnitTrainingTimeoutSeconds);
+}
+
+void UFieldDefenseTestSubsystem::CheckBuiltPitTakesUpPlannedTiles(const ABuildingExpansion& Pit)
+{
+	if (M_FirstPitPlannedTiles.Num() == 0 || M_FirstPitTileStep <= KINDA_SMALL_NUMBER)
+	{
+		Check(false, TEXT("built_pit_takes_up_planned_tiles"), TEXT("no planned tiles recorded"));
+		return;
+	}
+	// Offsets from the first planned tile, for the planned set and for what the built pit takes up.
+	const FVector2D Anchor = M_FirstPitPlannedTiles[0];
+	TSet<FIntPoint> PlannedTiles;
+	for (const FVector2D& TileCenter : M_FirstPitPlannedTiles)
+	{
+		PlannedTiles.Add(FIntPoint(FMath::RoundToInt((TileCenter.X - Anchor.X) / M_FirstPitTileStep),
+		                           FMath::RoundToInt((TileCenter.Y - Anchor.Y) / M_FirstPitTileStep)));
+	}
+	// The footprint test's tile query sits a little above the given height, around the planned tiles' height.
+	const FVector TileOrigin(Anchor.X, Anchor.Y, M_FirstPitTileHeight);
+	const TSet<FIntPoint> TakenUpTiles = UFieldDefenseFootprintTestSubsystem::GetTilesTakenUpForPlacement(
+		*GetWorld(), Pit, TileOrigin, M_FirstPitTileStep);
+	const TSet<FIntPoint> Missing = PlannedTiles.Difference(TakenUpTiles);
+	const TSet<FIntPoint> Extra = TakenUpTiles.Difference(PlannedTiles);
+	auto ToText = [](const TSet<FIntPoint>& Tiles)
+	{
+		FString Text;
+		for (const FIntPoint& Tile : Tiles)
+		{
+			Text += FString::Printf(TEXT("%d:%d,"), Tile.X, Tile.Y);
+		}
+		return Text;
+	};
+	Check(Missing.Num() == 0 && Extra.Num() == 0, TEXT("built_pit_takes_up_planned_tiles"),
+	      FString::Printf(TEXT("planned=%d taken_up=%d missing=%s extra=%s"), PlannedTiles.Num(), TakenUpTiles.Num(),
+	                      *ToText(Missing), *ToText(Extra)));
 }
 
 void UFieldDefenseTestSubsystem::TickCancellingPlanned()
@@ -1056,6 +1122,7 @@ void UFieldDefenseTestSubsystem::CheckActiveItemClockRanSmoothly()
 void UFieldDefenseTestSubsystem::TickHoldingOptions_HoldPit(UTrainerComponent& Trainer)
 {
 	using namespace FieldDefenseTestPrivate;
+	CheckReleasedOptionBehindOtherShowsWaiting();
 	Check(ShowTabOfOption(Pak40PitOption) && ClickTrainingItemWidget(Pak40PitOption, false),
 	      TEXT("pit_item_right_clicked"));
 	Check(Trainer.GetIsOptionOnHold(Pak40PitOption) && not Trainer.GetIsOptionOnHold(HarvesterOption),
@@ -1069,6 +1136,38 @@ void UFieldDefenseTestSubsystem::TickHoldingOptions_HoldPit(UTrainerComponent& T
 	M_HoldMarkPitBarElapsed = IsValid(Pit) ? Pit->MapTest_GetConstructionBarElapsedTime() : -1.f;
 	M_PhaseMarkSeconds = GetWorld()->GetTimeSeconds();
 	++M_PhaseStep;
+}
+
+void UFieldDefenseTestSubsystem::CheckReleasedOptionBehindOtherShowsWaiting()
+{
+	using namespace FieldDefenseTestPrivate;
+	const FTrainingOption ActiveOption = GetActiveOption();
+	const bool bPitTrains = ActiveOption == Pak40PitOption;
+	if (not bPitTrains && not (ActiveOption == HarvesterOption))
+	{
+		Check(false, TEXT("pit_or_harvester_trains_before_hold"), ActiveOption.GetTrainingName());
+		return;
+	}
+	const FTrainingOption& WaitingOption = bPitTrains ? HarvesterOption : Pak40PitOption;
+	if (GetQueuedCount(WaitingOption) <= 0)
+	{
+		Check(false, TEXT("other_option_queued_before_hold"), WaitingOption.GetTrainingName());
+		return;
+	}
+	const bool bShowsWaitingOption = ShowTabOfOption(WaitingOption);
+	const UW_TrainingItem* WaitingItem = FindTrainingItemWidget(WaitingOption);
+	const ETrainingItemQueueStatus WaitingStatus = IsValid(WaitingItem)
+		                                               ? WaitingItem->GetTrainingItemState().QueueStatus
+		                                               : ETrainingItemQueueStatus::QS_Normal;
+	Check(bShowsWaitingOption && WaitingStatus == ETrainingItemQueueStatus::QS_Waiting,
+	      TEXT("queued_item_behind_other_option_shows_waiting"),
+	      FString::Printf(TEXT("option=%s status=%d"), *WaitingOption.GetTrainingName(),
+	                      static_cast<int32>(WaitingStatus)));
+	const bool bShowsActiveOption = ShowTabOfOption(ActiveOption);
+	const UW_TrainingItem* ActiveItem = FindTrainingItemWidget(ActiveOption);
+	Check(bShowsActiveOption && IsValid(ActiveItem)
+	      && ActiveItem->GetTrainingItemState().QueueStatus != ETrainingItemQueueStatus::QS_Waiting,
+	      TEXT("training_item_never_shows_waiting"));
 }
 
 void UFieldDefenseTestSubsystem::TickHoldingOptions_CheckShortage(UTrainerComponent& Trainer)
@@ -1231,6 +1330,7 @@ void UFieldDefenseTestSubsystem::WriteTrainingItemLookSnapshots(const FTrainingO
 		{TEXT("normal"), ETrainingItemQueueStatus::QS_Normal, ERTSResourceType::Resource_None, 1, true},
 		{TEXT("on_hold"), ETrainingItemQueueStatus::QS_OnHold, ERTSResourceType::Resource_None, 1, false},
 		{TEXT("on_hold_count12"), ETrainingItemQueueStatus::QS_OnHold, ERTSResourceType::Resource_None, 12, true},
+		{TEXT("waiting"), ETrainingItemQueueStatus::QS_Waiting, ERTSResourceType::Resource_None, 1, false},
 		{TEXT("no_radixite"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Radixite, 1, true},
 		{TEXT("no_metal"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_Metal, 1, true},
 		{TEXT("no_parts"), ETrainingItemQueueStatus::QS_ShortOfResources, ERTSResourceType::Resource_VehicleParts, 1,
@@ -1479,11 +1579,7 @@ void UFieldDefenseTestSubsystem::TickCheckingTierTwo()
 			// A unit first, so the leFH pit stays planned while its requirement is taken away.
 			Trainer->AddToQueue(MakeQueueItem(HarvesterOption));
 			Check(PlacePitAtValidSpot(M_PhaseSpot, LeFHPitOption), TEXT("lefh_pit_planned"));
-			const FBox2D LeFHArea = GetController()->CPPConstructionPreviewRef->MapTest_GetFieldDefenseFootprintArea();
-			const FBuildingFootprint LeFHFootprint = BxpConstructionRules::TGameBxpConstructionRules.FindRef(
-				EBuildingExpansionType::BTX_GerLeFH18Pit).Footprint;
-			Check(LeFHArea.GetSize().X >= LeFHFootprint.SizeX && LeFHArea.GetSize().Y >= LeFHFootprint.SizeY,
-			      TEXT("lefh_footprint_covers_rules_size"), LeFHArea.GetSize().ToString());
+			CheckFootprintFitsMesh(M_PhaseSpot, TEXT("lefh_footprint_fits_mesh"));
 			++M_PhaseStep;
 			return;
 		}
@@ -1617,6 +1713,28 @@ void UFieldDefenseTestSubsystem::TickPlacingWithMouse()
 	case 4:
 		{
 			const bool bQueued = GetQueuedCount(Pak40PitOption) == M_QueuedBeforeMouse + 1;
+			if (not bM_SentPlacementConfirmClick)
+			{
+				// A field defense can turn: the first click fixes its spot and the mouse aims its front until a
+				// second click. The cursor stays on the spot, inside the dead zone, so the facing is kept.
+				const bool bSpotFixed = Controller->CPPConstructionPreviewRef->GetIsChoosingPlacementRotation();
+				if (not bSpotFixed && Now - M_PhaseMarkSeconds < ClickSettleSeconds)
+				{
+					return;
+				}
+				// A player's second click follows after a moment; a press on the frame right after the release does
+				// not reach the tap trigger of the primary click.
+				constexpr float ConfirmClickPauseSeconds = 0.35f;
+				if (Now - M_PhaseMarkSeconds < ConfirmClickPauseSeconds)
+				{
+					return;
+				}
+				Check(bSpotFixed && not bQueued, TEXT("first_click_fixes_spot_for_aiming"));
+				bM_SentPlacementConfirmClick = true;
+				SendViewportLeftButton(true);
+				M_PhaseStep = 3;
+				return;
+			}
 			if (not bQueued && Now - M_PhaseMarkSeconds < ClickSettleSeconds)
 			{
 				return;
@@ -2239,6 +2357,49 @@ ABuildingExpansion* UFieldDefenseTestSubsystem::FindPitNear(const FVector& Spot)
 		}
 	}
 	return nullptr;
+}
+
+void UFieldDefenseTestSubsystem::CheckFootprintFitsMesh(const FVector& Spot, const FString& Label)
+{
+	using namespace DeveloperSettings::GamePlay::Construction::FieldDefense;
+	const ACPPController* Controller = GetController();
+	const AStaticPreviewMesh* Planned = FindPreviewNear(Spot);
+	const UStaticMeshComponent* PlannedMesh = IsValid(Planned) ? Planned->GetPreviewMeshComponent() : nullptr;
+	if (not IsValid(Controller) || not IsValid(Controller->CPPConstructionPreviewRef) || not IsValid(PlannedMesh))
+	{
+		Check(false, Label, TEXT("no planned preview at the spot"));
+		return;
+	}
+	// The planned preview's own tiles: the live construction preview may have been moved to another spot since.
+	const FStaticPreviewReservedTiles& ReservedTiles = Planned->GetReservedTiles();
+	const float GridStep = ReservedTiles.TileStep;
+	FBox2D PlannedArea(ForceInit);
+	for (const FVector2D& TileCenter : ReservedTiles.TileCenters)
+	{
+		PlannedArea += TileCenter;
+	}
+	PlannedArea = PlannedArea.bIsValid ? PlannedArea.ExpandBy(GridStep * 0.5f) : PlannedArea;
+	// The mesh's visible top-down silhouette, as the footprint is made from it: its world bounds would also hold the
+	// buried skirt that reaches past the rim under the ground.
+	const TSharedPtr<const FMeshFootprintMask> Mask = FMeshFootprintMaskCache::GetOrBuild(PlannedMesh->GetStaticMesh());
+	if (not Mask.IsValid() || Mask->CoveredCellCenters.Num() == 0)
+	{
+		Check(false, Label, TEXT("no footprint mask for the planned mesh"));
+		return;
+	}
+	const FTransform MeshTransform = PlannedMesh->GetComponentTransform();
+	FBox2D MeshArea(ForceInit);
+	for (const FVector2f& CellCenter : Mask->CoveredCellCenters)
+	{
+		MeshArea += FVector2D(MeshTransform.TransformPosition(FVector(CellCenter.X, CellCenter.Y, 0.f)));
+	}
+	MeshArea = MeshArea.ExpandBy(Mask->CellSize * 0.5f);
+	// A left out tile holds at most MinFootprintTileCoverage of the mesh: a corner of this size at the most.
+	const float LeftOutCorner = FMath::Sqrt(MinFootprintTileCoverage) * GridStep;
+	const bool bCoversMesh = PlannedArea.bIsValid && PlannedArea.ExpandBy(LeftOutCorner).IsInside(MeshArea);
+	const bool bNoExtraRow = MeshArea.ExpandBy(GridStep).IsInside(PlannedArea);
+	Check(bCoversMesh && bNoExtraRow, Label, FString::Printf(TEXT("area=%s mesh=%s"), *PlannedArea.ToString(),
+	                                                         *MeshArea.ToString()));
 }
 
 AStaticPreviewMesh* UFieldDefenseTestSubsystem::FindPreviewNear(const FVector& Spot) const

@@ -2,6 +2,9 @@
 
 #include "BuildingGridOverlay.h"
 
+#include "Engine/OverlapResult.h"
+#include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementTileReservation.h"
+
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
@@ -547,12 +550,15 @@ void ABuildingGridOverlay::UpdateSingleInstanceOverlapState(const int32 Instance
 
 	const ECollisionChannel PlacementChannel = GetPlacementQueryChannel();
 
-	// Respect per-component responses:
-	// - OverlapAnyTestByChannel: finds components set to ECR_Overlap on this channel.
-	// - OverlapBlockingTestByChannel: finds components set to ECR_Block on this channel.
-	const bool bOverlaps = World->OverlapAnyTestByChannel(Center, Rot, PlacementChannel, Shape, Params);
-	const bool bBlocks   = World->OverlapBlockingTestByChannel(Center, Rot, PlacementChannel, Shape, Params);
-	const bool bHasConflict = bOverlaps || bBlocks;
+	// Respect per-component responses: the multi overlap finds components set to ECR_Overlap and ECR_Block on this
+	// channel. Actors that reserve exactly their footprint tiles (field defenses) count only through their tile
+	// blockers, so their meshes do not take up squares the player never saw in green.
+	TArray<FOverlapResult> Overlaps;
+	(void)World->OverlapMultiByChannel(Overlaps, Center, Rot, PlacementChannel, Shape, Params);
+	const bool bHasConflict = Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap)
+	{
+		return FPlacementTileReservation::CountsForPlacement(Overlap.GetComponent());
+	});
 
 	if (bHasConflict) { M_OverlappedIndexSet.Add(InstanceIndex); }
 	else { M_OverlappedIndexSet.Remove(InstanceIndex); }

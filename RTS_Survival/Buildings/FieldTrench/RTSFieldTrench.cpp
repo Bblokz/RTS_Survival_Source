@@ -133,7 +133,12 @@ void ARTSFieldTrench::OnStartAnchorLost(const FFieldTrenchOpenPort& AnchorPort, 
 	FieldTrenchLayout::PlacePieceOnPort(
 		EFieldTrenchPiece::End, 0, FieldTrenchLayout::GetReversedPort(AnchorPort), StartCap, UnusedExit);
 	StartCap.Location.Z = AnchorHeight;
-	AddBuiltPiece(StartCap);
+	const int32 StartCapIndex = AddBuiltPiece(StartCap);
+	// Not every trench offers its ends (only the human's do): no anchors here is no error.
+	if (IsValid(M_EndAnchors) && M_Pieces.IsValidIndex(StartCapIndex))
+	{
+		OfferEndCapAsAnchor(M_Pieces[StartCapIndex]);
+	}
 }
 
 void ARTSFieldTrench::ClaimStartAnchor()
@@ -203,7 +208,102 @@ void ARTSFieldTrench::StartConstruction(
 	}
 	M_CostPerPiece = CostPerPiece;
 	M_TimeUntilResourceRetry = 0.0f;
+	OfferEndCapsAsAnchors();
 	SetActorTickEnabled(FindPieceToDig() != INDEX_NONE);
+}
+
+void ARTSFieldTrench::OfferEndCapsAsAnchors()
+{
+	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer) || IsValid(M_EndAnchors))
+	{
+		return;
+	}
+	M_EndAnchors = NewObject<UFieldTrenchAnchorComponent>(this);
+	// Before registering: its BeginPlay must not look for TrenchPort_ sockets on the pieces.
+	M_EndAnchors->InitAsPortAnchors(M_OwningPlayer);
+	M_EndAnchors->RegisterComponent();
+	AddInstanceComponent(M_EndAnchors);
+	M_EndAnchors->OnAnchorChanged.AddUObject(this, &ARTSFieldTrench::OnEndAnchorChanged);
+	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
+	{
+		if (Piece.Placement.Piece == EFieldTrenchPiece::End)
+		{
+			OfferEndCapAsAnchor(Piece);
+		}
+	}
+}
+
+void ARTSFieldTrench::OfferEndCapAsAnchor(const FFieldTrenchPieceRuntime& CapPiece)
+{
+	if (not GetIsValidEndAnchors())
+	{
+		return;
+	}
+	const TOptional<FFieldTrenchOpenPort> CapPort = FieldTrenchLayout::GetPlacedPort(CapPiece.Placement, 0);
+	if (not CapPort.IsSet())
+	{
+		return;
+	}
+	// The cap's port faces back into the trench; a trench that continues this one leaves the other way, from the
+	// same spot, so its first piece lies where the cap was.
+	const FFieldTrenchOpenPort OpenEnd = FieldTrenchLayout::GetReversedPort(CapPort.GetValue());
+	const int32 AnchorIndex = M_EndAnchors->AddPortAnchor(OpenEnd, CapPiece.GroundTransform.GetLocation().Z);
+	if (AnchorIndex != M_EndAnchorCaps.Num())
+	{
+		RTSFunctionLibrary::ReportError("Field trench " + GetName() +
+			": its end anchors and their caps are out of step; the new end is not offered.");
+		return;
+	}
+	M_EndAnchorCaps.Add(CapPiece.Placement);
+}
+
+bool ARTSFieldTrench::GetIsValidEndAnchors() const
+{
+	if (IsValid(M_EndAnchors))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_EndAnchors", "GetIsValidEndAnchors", this);
+	return false;
+}
+
+void ARTSFieldTrench::OnEndAnchorChanged(const int32 AnchorIndex)
+{
+	const UWorld* World = GetWorld();
+	// A trench let go while the world or this trench is torn down leaves nothing to close.
+	if (IsActorBeingDestroyed() || not HasActorBegunPlay() || not IsValid(World) || World->bIsTearingDown ||
+		not M_EndAnchorCaps.IsValidIndex(AnchorIndex) || not GetIsValidEndAnchors())
+	{
+		return;
+	}
+	// Copied: removing or adding a piece below must not read from an element that moved.
+	const FFieldTrenchPiecePlacement Cap = M_EndAnchorCaps[AnchorIndex];
+	const int32 CapPieceIndex = FindEndCapPiece(Cap);
+	if (ARTSFieldTrench* JoinedTrench = M_EndAnchors->GetAnchorOccupant(AnchorIndex))
+	{
+		// The joined trench's first piece takes the cap's place: the end becomes a stretch of trench. A cap put back
+		// later must find the ground, not the joined trench's sandbags.
+		M_ExtraGroundIgnoredActors.AddUnique(JoinedTrench);
+		RemovePiece(CapPieceIndex);
+		return;
+	}
+	if (CapPieceIndex == INDEX_NONE)
+	{
+		// The joined trench is gone: this end is open again and is closed as it was.
+		AddBuiltPiece(Cap);
+	}
+}
+
+int32 ARTSFieldTrench::FindEndCapPiece(const FFieldTrenchPiecePlacement& Cap) const
+{
+	constexpr float SameSpotToleranceCm = 1.0f;
+	constexpr float SameYawToleranceDegrees = 1.0f;
+	return M_Pieces.IndexOfByPredicate([&Cap](const FFieldTrenchPieceRuntime& Piece)
+	{
+		return Piece.Placement.Piece == EFieldTrenchPiece::End &&
+			FVector::Dist2D(Piece.Placement.Location, Cap.Location) <= SameSpotToleranceCm &&
+			FMath::Abs(FRotator::NormalizeAxis(Piece.Placement.Yaw - Cap.Yaw)) <= SameYawToleranceDegrees;
+	});
 }
 
 int32 ARTSFieldTrench::AddBuiltPiece(const FFieldTrenchPiecePlacement& Placement)

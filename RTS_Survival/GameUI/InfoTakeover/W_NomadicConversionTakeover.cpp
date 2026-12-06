@@ -127,8 +127,9 @@ TArray<FNomadicConversionTakeoverStep> UW_NomadicConversionTakeover::MakeConvers
 {
 	// From the game: the truck's convert button is CreateBuildingButton in the bottom panel (W_BuildingUI_ItemPanel,
 	// picture and tooltip from DT_TruckButtons), hotkey IA_NomadicExpansion (Ctrl + Q in RTS_IMC_ChordedActions).
-	// ACPPController::ConstructBuilding starts the preview; a primary click places it (TryPlaceBuilding), a secondary
-	// click cancels; IA_RotateLeft / IA_RotateRight (comma, period) turn it by RotationDegrees. Only the player HQ skips
+	// ACPPController::ConstructBuilding starts the preview; a primary click fixes its spot, the mouse then aims its
+	// front and a second primary click places it (TryPlaceBuilding), a secondary click cancels; IA_RotateLeft /
+	// IA_RotateRight (comma, period) turn it by RotationDegrees, before or after the first click. Only the player HQ skips
 	// the build radius (bUseBuildRadius = NomadicVehicle != M_PlayerHQ); radii come from deployed nomadics with a
 	// UBuildRadiusComp. ConvertToVehicleButton packs a building up (ConvertBackToVehicle).
 	TArray<FNomadicConversionTakeoverStep> Steps;
@@ -143,8 +144,8 @@ TArray<FNomadicConversionTakeoverStep> UW_NomadicConversionTakeover::MakeConvers
 	PlaceStep.Label = NSLOCTEXT("NomadicConversionTakeover", "PlaceLabel", "LEFT CLICK  /  COMMA, PERIOD");
 	PlaceStep.Title = NSLOCTEXT("NomadicConversionTakeover", "PlaceTitle", "Place it");
 	PlaceStep.Body = NSLOCTEXT("NomadicConversionTakeover", "PlaceBody",
-	                           "Move the preview to a free spot and left click. Comma and period rotate it; right "
-	                           "click cancels. The truck drives there and unfolds.");
+	                           "Left click a free spot, aim it with the mouse and left click again. Comma and period "
+	                           "also rotate it; right click cancels. The truck drives there and unfolds.");
 
 	FNomadicConversionTakeoverStep& PackStep = Steps.AddDefaulted_GetRef();
 	PackStep.Label = NSLOCTEXT("NomadicConversionTakeover", "PackLabel", "PACK UP");

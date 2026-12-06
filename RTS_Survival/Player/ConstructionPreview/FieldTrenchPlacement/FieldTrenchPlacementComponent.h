@@ -53,7 +53,7 @@ enum class EFieldTrenchPlacementPhase : uint8
  * MinimumShownLength, and what is shown is what the confirming click builds. The trench is drawn as ghosts while it follows the mouse and is only laid where the player
  * may build. Nothing is paid here: the trench pays for each piece when its digging starts.
  * A trench joins the player's trench anchors (UFieldTrenchAnchorComponent), such as the sockets at the back of
- * a pit: a first click near a free anchor starts the trench on it, and while the start is free, moving the
+ * a pit or the capped ends of the player's other trenches: a first click near a free anchor starts the trench on it, and while the start is free, moving the
  * mouse near one ends the trench there. A trench joins one anchor; it is always planned from the anchor out,
  * so the pieces fit the anchor exactly and its free end gets the cap. A small sphere floats over every anchor near
  * the mouse that the trench can join, and a larger one over the anchor it is joined to.

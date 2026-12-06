@@ -63,6 +63,11 @@ UFieldTrenchAnchorComponent::UFieldTrenchAnchorComponent()
 void UFieldTrenchAnchorComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (bM_HasPortAnchors)
+	{
+		// The owner placed the anchors itself and takes them away with this component.
+		return;
+	}
 	if (IHealthBarOwner* HealthOwner = Cast<IHealthBarOwner>(GetOwner()))
 	{
 		if (FOnUnitDies* OnUnitDies = HealthOwner->GetOnUnitDiesDelegate())
@@ -207,6 +212,7 @@ bool UFieldTrenchAnchorComponent::TryClaimAnchor(const int32 AnchorIndex, ARTSFi
 		return false;
 	}
 	Anchor.Occupant = &Trench;
+	OnAnchorChanged.Broadcast(AnchorIndex);
 	return true;
 }
 
@@ -220,6 +226,7 @@ void UFieldTrenchAnchorComponent::ReleaseAnchor(const int32 AnchorIndex, const A
 	Anchor.Occupant.Reset();
 	Anchor.bIsJoined = false;
 	ShowAnchorState(Anchor);
+	OnAnchorChanged.Broadcast(AnchorIndex);
 }
 
 void UFieldTrenchAnchorComponent::SetAnchorJoined(const int32 AnchorIndex, const bool bIsJoined)
@@ -231,6 +238,45 @@ void UFieldTrenchAnchorComponent::SetAnchorJoined(const int32 AnchorIndex, const
 	FFieldTrenchAnchorRuntime& Anchor = M_Anchors[AnchorIndex];
 	Anchor.bIsJoined = bIsJoined;
 	ShowAnchorState(Anchor);
+	OnAnchorChanged.Broadcast(AnchorIndex);
+}
+
+ARTSFieldTrench* UFieldTrenchAnchorComponent::GetAnchorOccupant(const int32 AnchorIndex) const
+{
+	return M_Anchors.IsValidIndex(AnchorIndex) ? M_Anchors[AnchorIndex].Occupant.Get() : nullptr;
+}
+
+void UFieldTrenchAnchorComponent::InitAsPortAnchors(const int32 OwningPlayer)
+{
+	if (bM_AreAnchorsAvailable)
+	{
+		return;
+	}
+	bM_HasPortAnchors = true;
+	M_OwningPlayer = OwningPlayer;
+	M_Anchors.Reset();
+	bM_AreAnchorsAvailable = true;
+	UWorld* World = GetWorld();
+	if (UFieldTrenchAnchorSubsystem* AnchorSubsystem = IsValid(World)
+		? World->GetSubsystem<UFieldTrenchAnchorSubsystem>()
+		: nullptr)
+	{
+		AnchorSubsystem->RegisterAnchors(*this);
+	}
+}
+
+int32 UFieldTrenchAnchorComponent::AddPortAnchor(const FFieldTrenchOpenPort& Port, const float Height)
+{
+	if (not bM_HasPortAnchors)
+	{
+		RTSFunctionLibrary::ReportError("Trench anchors of " + GetNameSafe(GetOwner()) +
+			": AddPortAnchor needs InitAsPortAnchors first; the anchors come from sockets.");
+		return INDEX_NONE;
+	}
+	FFieldTrenchAnchorRuntime& Anchor = M_Anchors.AddDefaulted_GetRef();
+	Anchor.Port = Port;
+	Anchor.Height = Height;
+	return M_Anchors.Num() - 1;
 }
 
 void UFieldTrenchAnchorComponent::CreateAnchors()

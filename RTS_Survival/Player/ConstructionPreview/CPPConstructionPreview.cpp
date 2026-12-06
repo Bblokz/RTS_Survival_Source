@@ -24,6 +24,7 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Camera/PlayerCameraManager.h"
 FName ACPPConstructionPreview::PreviewMeshComponentName(TEXT("PreviewMesh"));
 
 namespace ConstructionPreviewFrontArrow
@@ -47,6 +48,73 @@ namespace ConstructionPreviewFrontArrow
 	constexpr float HeightAboveGround = 45.f;
 	// Pitch that turns the cone's +Z tip to the arrow's +X.
 	constexpr float HeadPitchToForward = -90.f;
+}
+
+namespace ConstructionPreviewRotateClick
+{
+	// Right after the first click the cursor sits on the spot, where its direction means nothing; inside this ground
+	// radius the facing chosen with the rotate keys is kept.
+	constexpr float CursorDeadZoneRadius = 150.f;
+}
+
+namespace ConstructionPreviewAimArrow
+{
+	// A little slimmer than the front arrow, so the two read as different things: facing versus "aiming now".
+	constexpr float ShaftWidth = 40.f;
+	constexpr float HeadLength = 110.f;
+	constexpr float HeadWidth = 130.f;
+	constexpr float Thickness = 10.f;
+	// Shorter than this and only a stub of shaft is left behind the head; the dead zone hides it anyway.
+	constexpr float MinShaftLength = 40.f;
+	// The hologram material is opaque: the arrow floats this far above the preview's top so the building never hides it.
+	constexpr float ClearanceAboveRoof = 40.f;
+	// The camera must sit at least this far above the arrow plane to project the cursor onto it.
+	constexpr float MinCameraHeightAboveArrow = 100.f;
+}
+
+namespace ConstructionPreviewArrowShapes
+{
+	/** Sizes of a flat arrow made of a cube shaft and a cone head, in cm. */
+	struct FFlatArrowSize
+	{
+		float ShaftLength = 0.f;
+		float ShaftWidth = 0.f;
+		float HeadLength = 0.f;
+		float HeadWidth = 0.f;
+		float Thickness = 0.f;
+	};
+
+	/** Constructor only: a pure visual shape under the arrow root, hidden and without collision. */
+	void SetupArrowShapeComponent(UStaticMeshComponent* ShapeComponent, USceneComponent* ArrowRoot,
+	                              UStaticMesh* ShapeMesh)
+	{
+		ShapeComponent->SetupAttachment(ArrowRoot);
+		ShapeComponent->SetStaticMesh(ShapeMesh);
+		// Pure visual: never part of the placement overlap checks, navigation or shadows.
+		ShapeComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ShapeComponent->SetGenerateOverlapEvents(false);
+		ShapeComponent->SetCanEverAffectNavigation(false);
+		ShapeComponent->SetCastShadow(false);
+		ShapeComponent->SetVisibility(false);
+	}
+
+	/** Lays the shaft and the head flat along the root's +X from the root, the head's base on the shaft's tip. */
+	void LayOutFlatArrow(UStaticMeshComponent* Shaft, UStaticMeshComponent* Head, const FFlatArrowSize& Size)
+	{
+		using namespace ConstructionPreviewFrontArrow;
+		// The cube is centred on its pivot: its middle sits halfway along the shaft.
+		Shaft->SetRelativeLocationAndRotation(FVector(Size.ShaftLength * 0.5f, 0.f, 0.f), FRotator::ZeroRotator);
+		Shaft->SetRelativeScale3D(FVector(Size.ShaftLength, Size.ShaftWidth, Size.Thickness) / BasicShapeSize);
+
+		// The cone points along its +Z; pitched so +Z becomes the arrow's +X, its local X becomes the (thin) height.
+		const float HeadLengthScale = Size.HeadLength / BasicShapeSize;
+		Head->SetRelativeScale3D(FVector(Size.Thickness, Size.HeadWidth, Size.HeadLength) / BasicShapeSize);
+		const UStaticMesh* const HeadMesh = Head->GetStaticMesh();
+		const float ConeBaseLocalZ = IsValid(HeadMesh) ? HeadMesh->GetBoundingBox().Min.Z : 0.f;
+		// Shift so the cone's base, wherever the mesh has its pivot, lands on the shaft's tip.
+		const float HeadOffsetX = Size.ShaftLength - ConeBaseLocalZ * HeadLengthScale;
+		Head->SetRelativeLocationAndRotation(FVector(HeadOffsetX, 0.f, 0.f), FRotator(HeadPitchToForward, 0.f, 0.f));
+	}
 }
 
 
@@ -97,6 +165,7 @@ ACPPConstructionPreview::ACPPConstructionPreview(const FObjectInitializer& Objec
 	}
 
 	CreateFrontArrowComponents();
+	CreateAimArrowComponents();
 	// Initialize rotation degrees
 	RotationDegrees = 10.f;
 }
@@ -173,6 +242,17 @@ bool ACPPConstructionPreview::MapTest_EvaluateFieldDefensePlacement(const FVecto
 	bM_IsValidBuildingLocation = TickFieldDefensePlacement(bHasValidIncline);
 	OutInclineDegrees = M_SlopeAngle;
 	return bM_IsValidBuildingLocation;
+}
+
+void ACPPConstructionPreview::MapTest_SetPreviewYaw(const float Yaw)
+{
+	if (not EnsureIsValidPreviewMesh())
+	{
+		return;
+	}
+	FRotator NewRotation = PreviewMesh->GetComponentRotation();
+	NewRotation.Yaw = Yaw;
+	PreviewMesh->SetWorldRotation(NewRotation);
 }
 
 bool ACPPConstructionPreview::MapTest_EvaluateNomadicPlacement(const FVector& CursorLocation)
@@ -461,10 +541,7 @@ void ACPPConstructionPreview::Tick(float DetlaTime)
 	{
 		return;
 	}
-	SetCursorPosition(
-		PlayerController->GetCursorWorldPosition(DeveloperSettings::UIUX::SightDistanceMouse,
-		                                         bM_IsValidCursorLocation));
-	if (not bM_IsValidCursorLocation)
+	if (not UpdateCursorPositionForTick())
 	{
 		// Location outside of view.
 		if constexpr (DeveloperSettings::Debugging::GConstruction_Preview_Compile_DebugSymbols)
@@ -503,6 +580,75 @@ void ACPPConstructionPreview::Tick(float DetlaTime)
 	UpdatePreviewMaterial(bM_IsValidBuildingLocation);
 	UpdateSocketMarkerVisibility();
 	UpdatePlacementPanel(DetlaTime);
+}
+
+bool ACPPConstructionPreview::UpdateCursorPositionForTick()
+{
+	bool bIsLiveCursorValid = false;
+	const FVector LiveCursorLocation = PlayerController->GetCursorWorldPosition(
+		DeveloperSettings::UIUX::SightDistanceMouse, bIsLiveCursorValid);
+	if (not M_RotateClickState.bIsLocked)
+	{
+		bM_IsValidCursorLocation = bIsLiveCursorValid;
+		SetCursorPosition(LiveCursorLocation);
+		return bM_IsValidCursorLocation;
+	}
+	// The first click fixed the spot: the checks keep running there while the cursor only aims the front. A cursor
+	// off the ground (sky, UI) keeps the last facing.
+	if (bIsLiveCursorValid)
+	{
+		TurnLockedPreviewTowardsCursor(LiveCursorLocation);
+		UpdateAimArrowTowardsCursor(LiveCursorLocation);
+	}
+	bM_IsValidCursorLocation = true;
+	SetCursorPosition(M_RotateClickState.AnchorCursorLocation);
+	return true;
+}
+
+void ACPPConstructionPreview::TurnLockedPreviewTowardsCursor(const FVector& LiveCursorLocation)
+{
+	if (not EnsureIsValidPreviewMesh())
+	{
+		return;
+	}
+	const FVector2D PreviewToCursor(LiveCursorLocation - GetActorLocation());
+	if (PreviewToCursor.SizeSquared() < FMath::Square(ConstructionPreviewRotateClick::CursorDeadZoneRadius))
+	{
+		return;
+	}
+	const float CursorYaw = FMath::RadiansToDegrees(FMath::Atan2(PreviewToCursor.Y, PreviewToCursor.X));
+	// The same steps as the rotate keys: a nomadic building only ever faces one of four grid directions.
+	const float YawStep = GetRotationDegrees();
+	const float SnappedYaw = YawStep > KINDA_SMALL_NUMBER ? FMath::GridSnap(CursorYaw, YawStep) : CursorYaw;
+	if (M_RotateClickState.bHasAppliedCursorYaw
+		&& FMath::IsNearlyEqual(SnappedYaw, M_RotateClickState.LastAppliedCursorYaw))
+	{
+		return;
+	}
+	M_RotateClickState.bHasAppliedCursorYaw = true;
+	M_RotateClickState.LastAppliedCursorYaw = SnappedYaw;
+	FRotator NewRotation = PreviewMesh->GetComponentRotation();
+	NewRotation.Yaw = SnappedYaw;
+	PreviewMesh->SetWorldRotation(NewRotation);
+}
+
+void ACPPConstructionPreview::LockPlacementLocationForRotation(const FVector& ClickedLocation)
+{
+	if (not GetHasActivePreview() || not GetIsRotationAllowed())
+	{
+		return;
+	}
+	M_RotateClickState.Reset();
+	M_RotateClickState.bIsLocked = true;
+	M_RotateClickState.ClickedLocation = ClickedLocation;
+	// The spot the last tick checked and showed, so the preview does not shift when the click locks it.
+	M_RotateClickState.AnchorCursorLocation = CursorWorldPosition;
+}
+
+void ACPPConstructionPreview::UnlockPlacementLocation()
+{
+	M_RotateClickState.Reset();
+	SetAimArrowVisible(false);
 }
 
 
@@ -831,8 +977,15 @@ AStaticPreviewMesh* ACPPConstructionPreview::CreateFieldDefenseStaticPreview() c
 		return nullptr;
 	}
 	StaticPreviewMesh->SetPreviewMesh(PreviewMesh->GetStaticMesh(), M_ConstructionPreviewMaterial);
-	// Reserves exactly the tiles that were checked; later previews and other buildings see them as occupied.
-	StaticPreviewMesh->BlockPlacementFootprint(M_FieldDefenseFootprintArea, GetActorLocation().Z);
+	// Reserves exactly the tiles that were checked and shown; later previews and other buildings see them as occupied.
+	if (M_FootprintSquareCenters.Num() > 0)
+	{
+		StaticPreviewMesh->BlockPlacementTiles(M_FootprintSquareCenters, GetGridStep(), GetActorLocation().Z);
+	}
+	else
+	{
+		StaticPreviewMesh->BlockPlacementFootprint(M_FieldDefenseFootprintArea, GetActorLocation().Z);
+	}
 	// Uses the bounds of the preview, which now include the whole footprint.
 	FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromConstruction(
 		this, StaticPreviewMesh, PreviewRotation);
@@ -1182,6 +1335,8 @@ void ACPPConstructionPreview::InitPreviewAndStatWidgetForConstruction(
 	// This starts the tick function to check for valid placement.
 	M_ActivePreviewStatus = PreviewMode;
 	M_PlacementIssue = EConstructionPlacementIssue::None;
+	// A new preview starts free on the cursor, also when it replaced one that was waiting for its confirming click.
+	UnlockPlacementLocation();
 	ShowFrontArrowForActivePreview();
 	RefreshRotateKeyTexts();
 	if (GetIsValidPlacementPanel())
@@ -1412,6 +1567,7 @@ bool ACPPConstructionPreview::EnsureIsValidGridOverlay() const
 
 void ACPPConstructionPreview::StopBuildingPreview(const bool bIsPlacedSuccessfully)
 {
+	UnlockPlacementLocation();
 	DestroySocketWidgets();
 	SetGridOverlayEnabled(false);
 	HideFrontArrow();
@@ -1664,12 +1820,20 @@ void ACPPConstructionPreview::UpdateOverlayGridOverlaps()
 	}
 
 	// Decide which footprinting method to use:
+	//  - Field defense: the tiles under the mesh's own top-down silhouette at its yaw, so the green squares match
+	//    the pit or bunker exactly, whatever its pivot offset or shape.
 	//  - Nomadic preview: always use mesh projection (existing behaviour)
-	//  - Otherwise: if the bxp rules or the field defense have a non-zero footprint, use a GRID-ALIGNED rectangle
+	//  - Otherwise: if the bxp rules have a non-zero footprint, use a GRID-ALIGNED rectangle
 	//    so the tile count is invariant under rotation; else, project the mesh.
 	TArray<int32> FootprintIndices;
 	const FBuildingFootprint Footprint = GetActiveGridFootprint();
-	if (Footprint.IsSet())
+	if (M_ActivePreviewStatus == EConstructionPreviewMode::Construct_FieldDefense)
+	{
+		FPreviewToGridHelpers::ComputeGridIndicesUnderMeshSilhouette(
+			M_GridOverlay, PreviewMesh,
+			DeveloperSettings::GamePlay::Construction::FieldDefense::MinFootprintTileCoverage, FootprintIndices);
+	}
+	else if (Footprint.IsSet())
 	{
 		// Grid-aligned: ignore the preview yaw and take a fixed block centered at the snapped location.
 		// This keeps the footprint constant (e.g., 3×3) for any rotation.
@@ -1815,7 +1979,8 @@ FBox ACPPConstructionPreview::GetPreviewBoundsWithFrontArrow() const
 		return FBox(ForceInit);
 	}
 	FBox Bounds = PreviewMesh->Bounds.GetBox();
-	if (not IsValid(M_FrontArrowRoot) || not M_FrontArrowRoot->IsVisible())
+	// By mode, not by visibility: the aim arrow hides the front arrow while aiming and the panel should not jump.
+	if (not IsValid(M_FrontArrowRoot) || not GetDoesActivePreviewShowFrontArrow())
 	{
 		return Bounds;
 	}
@@ -1853,15 +2018,138 @@ void ACPPConstructionPreview::CreateFrontArrowComponents()
 	};
 	for (const TPair<UStaticMeshComponent*, UStaticMesh*>& ArrowShape : ArrowShapes)
 	{
-		UStaticMeshComponent* const ShapeComponent = ArrowShape.Key;
-		ShapeComponent->SetupAttachment(M_FrontArrowRoot);
-		ShapeComponent->SetStaticMesh(ArrowShape.Value);
-		// Pure visual: never part of the placement overlap checks, navigation or shadows.
-		ShapeComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		ShapeComponent->SetGenerateOverlapEvents(false);
-		ShapeComponent->SetCanEverAffectNavigation(false);
-		ShapeComponent->SetCastShadow(false);
-		ShapeComponent->SetVisibility(false);
+		ConstructionPreviewArrowShapes::SetupArrowShapeComponent(ArrowShape.Key, M_FrontArrowRoot, ArrowShape.Value);
+	}
+}
+
+void ACPPConstructionPreview::CreateAimArrowComponents()
+{
+	if (not IsValid(PreviewMesh))
+	{
+		return;
+	}
+	M_AimArrowRoot = CreateDefaultSubobject<USceneComponent>(TEXT("AimArrowRoot"));
+	M_AimArrowShaft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AimArrowShaft"));
+	M_AimArrowHead = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AimArrowHead"));
+	if (not IsValid(M_AimArrowRoot) || not IsValid(M_AimArrowShaft) || not IsValid(M_AimArrowHead))
+	{
+		RTSFunctionLibrary::ReportNullErrorComponent(this, "AimArrow",
+		                                             "ACPPConstructionPreview::CreateAimArrowComponents");
+		return;
+	}
+	M_AimArrowRoot->SetupAttachment(PreviewMesh);
+	// Placed in world space every tick: it points at the cursor, not along the preview's snapped facing.
+	M_AimArrowRoot->SetUsingAbsoluteLocation(true);
+	M_AimArrowRoot->SetUsingAbsoluteRotation(true);
+	M_AimArrowRoot->SetUsingAbsoluteScale(true);
+	M_AimArrowRoot->SetVisibility(false, /*bPropagateToChildren=*/true);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ShaftMesh(ConstructionPreviewFrontArrow::ShaftMeshPath);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> HeadMesh(ConstructionPreviewFrontArrow::HeadMeshPath);
+	ConstructionPreviewArrowShapes::SetupArrowShapeComponent(M_AimArrowShaft, M_AimArrowRoot, ShaftMesh.Object);
+	ConstructionPreviewArrowShapes::SetupArrowShapeComponent(M_AimArrowHead, M_AimArrowRoot, HeadMesh.Object);
+}
+
+bool ACPPConstructionPreview::GetIsValidAimArrow() const
+{
+	if (IsValid(M_AimArrowRoot) && IsValid(M_AimArrowShaft) && IsValid(M_AimArrowHead))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
+		this,
+		"M_AimArrowRoot/Shaft/Head",
+		"GetIsValidAimArrow",
+		this
+	);
+	return false;
+}
+
+void ACPPConstructionPreview::UpdateAimArrowTowardsCursor(const FVector& LiveCursorLocation)
+{
+	using namespace ConstructionPreviewAimArrow;
+	if (not GetIsValidAimArrow())
+	{
+		return;
+	}
+	const FVector PreviewOrigin = GetActorLocation();
+	const float GroundDistanceToCursor = FVector2D::Distance(FVector2D(PreviewOrigin), FVector2D(LiveCursorLocation));
+	// Inside the dead zone the cursor does not turn the preview, so there is nothing to point at.
+	if (GroundDistanceToCursor < ConstructionPreviewRotateClick::CursorDeadZoneRadius)
+	{
+		SetAimArrowVisible(false);
+		return;
+	}
+	const float ArrowHeight = GetAimArrowWorldHeight();
+	const FVector ArrowTail(PreviewOrigin.X, PreviewOrigin.Y, ArrowHeight);
+	const FVector ArrowTip = GetCursorPointAtHeight(LiveCursorLocation, ArrowHeight);
+	const float ArrowLength = FVector::Dist(ArrowTail, ArrowTip);
+	if (ArrowLength < HeadLength + MinShaftLength)
+	{
+		SetAimArrowVisible(false);
+		return;
+	}
+	M_AimArrowRoot->SetWorldLocationAndRotation(ArrowTail, (ArrowTip - ArrowTail).Rotation());
+	ConstructionPreviewArrowShapes::FFlatArrowSize ArrowSize;
+	ArrowSize.ShaftLength = ArrowLength - HeadLength;
+	ArrowSize.ShaftWidth = ShaftWidth;
+	ArrowSize.HeadLength = HeadLength;
+	ArrowSize.HeadWidth = HeadWidth;
+	ArrowSize.Thickness = Thickness;
+	ConstructionPreviewArrowShapes::LayOutFlatArrow(M_AimArrowShaft, M_AimArrowHead, ArrowSize);
+	// The preview's own hologram material, so the arrow turns green or red with the building. Set once, not per tick.
+	const bool bHasHologramMaterial = M_DynamicMaterialPool.IsValidIndex(0) && IsValid(M_DynamicMaterialPool[0]);
+	if (bHasHologramMaterial && M_AimArrowShaft->GetMaterial(0) != M_DynamicMaterialPool[0])
+	{
+		M_AimArrowShaft->SetMaterial(0, M_DynamicMaterialPool[0]);
+		M_AimArrowHead->SetMaterial(0, M_DynamicMaterialPool[0]);
+	}
+	SetAimArrowVisible(true);
+}
+
+float ACPPConstructionPreview::GetAimArrowWorldHeight() const
+{
+	const float PreviewTopHeight = IsValid(PreviewMesh) && IsValid(PreviewMesh->GetStaticMesh())
+		                               ? PreviewMesh->Bounds.GetBox().Max.Z
+		                               : GetActorLocation().Z;
+	return PreviewTopHeight + ConstructionPreviewAimArrow::ClearanceAboveRoof;
+}
+
+FVector ACPPConstructionPreview::GetCursorPointAtHeight(const FVector& LiveCursorLocation, const float Height) const
+{
+	const FVector FallbackPoint(LiveCursorLocation.X, LiveCursorLocation.Y, Height);
+	const APlayerCameraManager* const CameraManager = GetIsValidPlayerController()
+		                                                  ? PlayerController->PlayerCameraManager.Get()
+		                                                  : nullptr;
+	if (not IsValid(CameraManager))
+	{
+		return FallbackPoint;
+	}
+	// The cursor's ground point and the camera lie on one view ray; where that ray crosses the arrow's height is
+	// under the mouse on screen, even though the arrow floats above the building's roof.
+	const FVector CameraLocation = CameraManager->GetCameraLocation();
+	const float CameraHeightAboveCursor = CameraLocation.Z - LiveCursorLocation.Z;
+	const float ArrowHeightAboveCursor = Height - LiveCursorLocation.Z;
+	if (CameraLocation.Z - Height < ConstructionPreviewAimArrow::MinCameraHeightAboveArrow
+		|| ArrowHeightAboveCursor <= 0.f)
+	{
+		return FallbackPoint;
+	}
+	const float RayFraction = ArrowHeightAboveCursor / CameraHeightAboveCursor;
+	return LiveCursorLocation + (CameraLocation - LiveCursorLocation) * RayFraction;
+}
+
+void ACPPConstructionPreview::SetAimArrowVisible(const bool bVisible) const
+{
+	if (not GetIsValidAimArrow())
+	{
+		return;
+	}
+	M_AimArrowRoot->SetVisibility(bVisible, /*bPropagateToChildren=*/true);
+	// While the aim arrow shows the facing, the front arrow would only clutter the same direction.
+	if (GetDoesActivePreviewShowFrontArrow() && GetIsValidFrontArrow())
+	{
+		M_FrontArrowRoot->SetVisibility(not bVisible, /*bPropagateToChildren=*/true);
 	}
 }
 
@@ -1919,20 +2207,13 @@ void ACPPConstructionPreview::ShowFrontArrowForActivePreview() const
 void ACPPConstructionPreview::LayOutFrontArrowShapes() const
 {
 	using namespace ConstructionPreviewFrontArrow;
-	// The cube is centred on its pivot: its middle sits halfway along the shaft.
-	M_FrontArrowShaft->SetRelativeLocationAndRotation(FVector(ShaftLength * 0.5f, 0.f, 0.f), FRotator::ZeroRotator);
-	M_FrontArrowShaft->SetRelativeScale3D(
-		FVector(ShaftLength, ShaftWidth, Thickness) / BasicShapeSize);
-
-	// The cone points along its +Z; pitched so +Z becomes the arrow's +X, its local X becomes the (thin) height.
-	const float HeadLengthScale = HeadLength / BasicShapeSize;
-	M_FrontArrowHead->SetRelativeScale3D(FVector(Thickness, HeadWidth, HeadLength) / BasicShapeSize);
-	const UStaticMesh* const HeadMesh = M_FrontArrowHead->GetStaticMesh();
-	const float ConeBaseLocalZ = IsValid(HeadMesh) ? HeadMesh->GetBoundingBox().Min.Z : 0.f;
-	// Shift so the cone's base, wherever the mesh has its pivot, lands on the shaft's tip.
-	const float HeadOffsetX = ShaftLength - ConeBaseLocalZ * HeadLengthScale;
-	M_FrontArrowHead->SetRelativeLocationAndRotation(
-		FVector(HeadOffsetX, 0.f, 0.f), FRotator(HeadPitchToForward, 0.f, 0.f));
+	ConstructionPreviewArrowShapes::FFlatArrowSize ArrowSize;
+	ArrowSize.ShaftLength = ShaftLength;
+	ArrowSize.ShaftWidth = ShaftWidth;
+	ArrowSize.HeadLength = HeadLength;
+	ArrowSize.HeadWidth = HeadWidth;
+	ArrowSize.Thickness = Thickness;
+	ConstructionPreviewArrowShapes::LayOutFlatArrow(M_FrontArrowShaft, M_FrontArrowHead, ArrowSize);
 }
 
 void ACPPConstructionPreview::HideFrontArrow() const
@@ -1953,10 +2234,21 @@ FPlacementPanelContent ACPPConstructionPreview::MakePlacementPanelContent() cons
 		                 : EPlacementPanelStatus::Blocked;
 	Content.StatusText = GetPlacementIssueText();
 	AddPlacementPanelStats(Content.Stats);
+	const bool bIsChoosingRotation = GetIsChoosingPlacementRotation();
 	Content.KeyHints.Add({{NSLOCTEXT("PlacementPanel", "PrimaryKey", "LMB")},
-		NSLOCTEXT("PlacementPanel", "PlaceAction", "Place")});
+		bIsChoosingRotation
+			? NSLOCTEXT("PlacementPanel", "ConfirmAction", "Confirm")
+			: NSLOCTEXT("PlacementPanel", "PlaceAction", "Place")});
+	if (bIsChoosingRotation)
+	{
+		Content.KeyHints.Add({{NSLOCTEXT("PlacementPanel", "MouseKey", "Mouse")},
+			NSLOCTEXT("PlacementPanel", "AimAction", "Aim front")});
+	}
+	// While aiming, a right click only takes back the first click; the next one cancels.
 	Content.KeyHints.Add({{NSLOCTEXT("PlacementPanel", "SecondaryKey", "RMB")},
-		NSLOCTEXT("PlacementPanel", "CancelAction", "Cancel")});
+		bIsChoosingRotation
+			? NSLOCTEXT("PlacementPanel", "BackAction", "Move spot")
+			: NSLOCTEXT("PlacementPanel", "CancelAction", "Cancel")});
 	if (GetIsRotationAllowed())
 	{
 		Content.KeyHints.Add({M_RotateKeyTexts, NSLOCTEXT("PlacementPanel", "RotateAction", "Rotate")});
@@ -1991,7 +2283,9 @@ FText ACPPConstructionPreview::GetPlacementIssueText() const
 	switch (M_PlacementIssue)
 	{
 	case EConstructionPlacementIssue::None:
-		return NSLOCTEXT("PlacementPanel", "Ready", "Ready to place");
+		return GetIsChoosingPlacementRotation()
+			       ? NSLOCTEXT("PlacementPanel", "ReadyToConfirm", "Aim with the mouse, click to confirm")
+			       : NSLOCTEXT("PlacementPanel", "Ready", "Ready to place");
 	case EConstructionPlacementIssue::NoGroundUnderCursor:
 		return NSLOCTEXT("PlacementPanel", "NoGround", "Point at open ground");
 	case EConstructionPlacementIssue::NoBuildRadius:

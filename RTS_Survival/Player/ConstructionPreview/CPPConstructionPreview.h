@@ -53,6 +53,27 @@ class RTS_SURVIVAL_API ACPPController;
 class RTS_SURVIVAL_API AStaticPreviewMesh;
 
 /**
+ * @brief The second step of placing a rotatable preview: the first click fixed the spot, the mouse now aims the
+ * preview's front (+X) and a second click confirms. Only ACPPConstructionPreview uses it.
+ */
+struct FConstructionPreviewRotateClickState
+{
+	bool bIsLocked = false;
+
+	// Where the first click hit: the placement commits here, not where the confirming click aimed.
+	FVector ClickedLocation = FVector::ZeroVector;
+
+	// The ground under the cursor that the tick used at the first click; the placement checks keep running there.
+	FVector AnchorCursorLocation = FVector::ZeroVector;
+
+	// The mouse turns the preview only when its snapped yaw changes, so the rotate keys still work while it rests.
+	bool bHasAppliedCursorYaw = false;
+	float LastAppliedCursorYaw = 0.f;
+
+	void Reset() { *this = FConstructionPreviewRotateClickState(); }
+};
+
+/**
  * @brief The construction preview of a building that is moved along a grid at the cursor location.
  * Start and stop the preview with StartBuildingPreview and StopBuildingPreview.
  * Needs to be initialized with InitConstructionPreview.
@@ -91,6 +112,18 @@ public:
 
 	/** @return Map tests: the world area of the last evaluated field defense footprint. */
 	FBox2D MapTest_GetFieldDefenseFootprintArea() const { return M_FieldDefenseFootprintArea; }
+
+	/** @return Map tests: world XY centres of the grid tiles of the last evaluated footprint. */
+	TArray<FVector2D> MapTest_GetFootprintSquareCenters() const { return M_FootprintSquareCenters; }
+
+	/** @return Map tests: centre-to-centre distance of the building grid tiles. */
+	float MapTest_GetGridStep() const { return GetGridStep(); }
+
+	/** Map tests: turns the active preview to this world yaw, as the rotate keys or the aiming click would. */
+	void MapTest_SetPreviewYaw(const float Yaw);
+
+	/** @return Map tests: the component that shows the active preview mesh. */
+	UStaticMeshComponent* MapTest_GetPreviewMeshComponent() const { return PreviewMesh; }
 
 	/**
 	 * @brief Map tests: judges a nomadic conversion placement with this spot standing in for the cursor, exactly as
@@ -194,6 +227,25 @@ public:
 	void RotatePreviewCounterclockwise() const;
 
 	FRotator GetPreviewRotation() const;
+
+	/** @return Whether the player may turn the active preview; snapped expansions take their host's facing. */
+	bool GetIsRotationAllowed() const;
+
+	/** @return Whether a first click fixed the spot and the mouse now turns the preview until a confirming click. */
+	bool GetIsChoosingPlacementRotation() const { return M_RotateClickState.bIsLocked; }
+
+	/**
+	 * @brief First click on a rotatable preview: players expect to drop the building and then aim it with the mouse,
+	 * so the preview stays on this spot until a second click confirms the facing.
+	 * @param ClickedLocation Where the first click hit; the placement commits at this location.
+	 */
+	void LockPlacementLocationForRotation(const FVector& ClickedLocation);
+
+	/** @return Where the first click hit; only meaningful while GetIsChoosingPlacementRotation. */
+	FVector GetLockedPlacementClickLocation() const { return M_RotateClickState.ClickedLocation; }
+
+	/** @brief The preview follows the cursor again; the facing chosen so far is kept. */
+	void UnlockPlacementLocation();
 
 	UStaticMeshSocket* GetBxpSocketSnappingSnappedToSocket() const { return M_SocketToSnapTo; }
 
@@ -434,6 +486,44 @@ private:
 
 	void HideFrontArrow() const;
 
+	// Flat arrow from above the building origin to the cursor while a locked preview waits for its confirming click, so
+	// the player sees the building follows the mouse. Floats over the roof and is world placed each tick (absolute
+	// transform), unlike the front arrow.
+	UPROPERTY()
+	TObjectPtr<USceneComponent> M_AimArrowRoot;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> M_AimArrowShaft;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> M_AimArrowHead;
+
+	/** @brief Constructor only: builds the aim arrow from engine basic shapes, hidden and without collision. */
+	void CreateAimArrowComponents();
+
+	bool GetIsValidAimArrow() const;
+
+	/**
+	 * @brief Stretches the aim arrow from the building origin to the cursor; hidden inside the rotate dead zone.
+	 * @param LiveCursorLocation The ground under the cursor this tick.
+	 */
+	void UpdateAimArrowTowardsCursor(const FVector& LiveCursorLocation);
+
+	/** @return World height just above the preview's top; the hologram is opaque, so lower parts would be hidden. */
+	float GetAimArrowWorldHeight() const;
+
+	/**
+	 * @brief The arrow floats above the roof, so its tip goes where the camera's view ray to the cursor crosses that
+	 * height: on screen the tip then sits under the mouse.
+	 * @param LiveCursorLocation The ground under the cursor this tick.
+	 * @param Height World height of the arrow.
+	 * @return The tip location; straight above the cursor when the camera cannot be used.
+	 */
+	FVector GetCursorPointAtHeight(const FVector& LiveCursorLocation, const float Height) const;
+
+	/** @brief Shows or hides the aim arrow; the front arrow takes the opposite state while its mode shows it. */
+	void SetAimArrowVisible(const bool bVisible) const;
+
 	/** @return The preview mesh bounds grown to hold the front arrow, so the placement panel docks clear of both. */
 	FBox GetPreviewBoundsWithFrontArrow() const;
 
@@ -543,7 +633,22 @@ private:
 
 	FConstructionPreviewSounds M_PreviewSounds;
 
-	bool GetIsRotationAllowed() const;
+	// Set by the first click on a rotatable preview; the tick then keeps the spot and lets the mouse aim the front.
+	FConstructionPreviewRotateClickState M_RotateClickState;
+
+	/**
+	 * @brief Reads the cursor for this tick: free previews follow it, a locked preview stays on its spot and only
+	 * turns towards it.
+	 * @return Whether there is a placement location to check this tick.
+	 */
+	bool UpdateCursorPositionForTick();
+
+	/**
+	 * @brief Points the locked preview's front at the cursor in steps of the rotate keys; inside a small dead zone
+	 * around the spot the facing is kept, so a click right after the first confirms the key rotation.
+	 * @param LiveCursorLocation The ground under the cursor this tick.
+	 */
+	void TurnLockedPreviewTowardsCursor(const FVector& LiveCursorLocation);
 
 	/** Widget class to use for socket indicators */
 	UPROPERTY()

@@ -11,6 +11,7 @@
 
 #include "RTSFieldTrench.generated.h"
 
+class UFieldTrenchAnchorComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMeshComponent;
@@ -71,6 +72,8 @@ struct FFieldTrenchPieceRuntime
  * Built pieces give trench cover: the cargo sockets of their meshes are handed to the cover finder through
  * IRTSCoverSocketSource, so soldiers are placed on the sockets (on the trench floor, level with its planks) the same
  * way they are in a hand-placed BP_TrenchMaster trench.
+ * Once the human confirms it, every end cap is a trench anchor (M_EndAnchors): a new trench laid from or onto it
+ * continues this one, and the cap goes while that trench is there.
  * @note PieceCollisionTemplate holds the collision every piece copies; its C++ defaults are BP_CargoTrench's.
  */
 UCLASS()
@@ -253,6 +256,14 @@ private:
 	bool bM_HasClaimedStartAnchor = false;
 	bool bM_HidePlannedPieces = false;
 
+	// The open ends of the human's trench, offered to the trenches laid after it; made on StartConstruction.
+	UPROPERTY()
+	TObjectPtr<UFieldTrenchAnchorComponent> M_EndAnchors;
+
+	// The cap that closes each end anchor while no trench continues there, by anchor index.
+	UPROPERTY()
+	TArray<FFieldTrenchPiecePlacement> M_EndAnchorCaps;
+
 	int32 M_OwningPlayer = INDEX_NONE;
 	float M_TimeUntilResourceRetry = 0.0f;
 	bool bM_IsWaitingForResources = false;
@@ -293,6 +304,16 @@ private:
 	void OnPieceBuilt(FFieldTrenchPieceRuntime& Piece);
 	void ClaimStartAnchor();
 	void ReleaseStartAnchor();
+
+	/** @brief Offers every end cap as an anchor; only the human's trenches, so the AI never chains its own. */
+	void OfferEndCapsAsAnchors();
+	/** @brief Offers the end the cap closes as an anchor to the trenches laid later. */
+	void OfferEndCapAsAnchor(const FFieldTrenchPieceRuntime& CapPiece);
+	bool GetIsValidEndAnchors() const;
+	/** @brief A trench claimed or let go of one of this trench's ends: the cap there goes, or comes back. */
+	void OnEndAnchorChanged(const int32 AnchorIndex);
+	/** @return Index of the End piece put down as this cap; INDEX_NONE when it is not there. */
+	int32 FindEndCapPiece(const FFieldTrenchPiecePlacement& Cap) const;
 
 	// Pieces often finish or go in the same frame; the cover finder reads the trench once at the next tick.
 	void ScheduleCoverRefresh();

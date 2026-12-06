@@ -15,6 +15,7 @@ This is not the field construction ability of squads (`UFieldConstructionAbility
 | leFH 18 Pit | `BTX_GerLeFH18Pit` | Communication Center (the tier II building) |
 | sFH 18 Pit | `BTX_GerSFH18Pit` | Communication Center (the tier II building) |
 | Flak 88 Emplacement | `BTX_GerFlak88Pit` | Communication Center (see [../Units/GerFlak88Pit.md](../Units/GerFlak88Pit.md)) |
+| Supply Crane (**Economy** tab, Strike Division HQ only) | `BTX_GerSupplyCrane` | Gamma Facility (see [Supply crane](#supply-crane-economy-tab)) |
 
 The Communication Center is the tier II building; Bas confirmed this on 2026-10-15. It is the tier II building because every existing tier II and III requirement already points to it: the Airbase, the Experimental Units Factory and five squad options. The Armory, the other tier II building in the HQ's economy tab, is required by nothing. Commit `321b314b` ("Update T3 factory requirement to med factory + comm center") moved the T3 factory's requirement from the Armory to the Communication Center.
 
@@ -101,6 +102,72 @@ The scenario holds the camera for the whole run and aims it itself. Edge scrolli
 
 To see the tab itself, run the offscreen UI capture with `-UISnapshot -UISnapshotDelay=35 -UISnapshotFinishTruckAnims -UISnapshotTrainingTab=1` on `Test_TrainingUI`. The trainer captures in `Saved/UISnapshot/` then show the HQ's Field Defenses tab. That map has no Communication Center, so the leFH and sFH pits show as locked.
 
+## Supply crane (Economy tab)
+
+Added 2026-12-06 from the picked concept S5c Umschlag (Blender sources in
+`D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/StrikeDivisionCrane/Model`, `cr_build.py`). A crane yard on its own
+Sd.Kfz. 9: the grab crane on the truck swings metal resource barrels between stores in a cross-shaped sandbag plot
+(16 x 16 m footprint, top 9 m). It is a field defense in everything but the tab: the Strike Division HQ offers it in the
+last slot of its **Economy** tab (`MakeDefaultHeadquartersLayout`'s `DoctrineEconomySlot`; the Breakthrough HQ leaves
+that slot empty), it is placed with the field defense preview and built by the HQ's queue, and it is locked until the
+player has a Gamma Facility. A crane still planned or building when the last Gamma Facility dies leaves the queue; a
+finished crane stays.
+
+- **Its own field defense queue** (2026-12-06): a built crane is a second queue for field defenses. Selecting it shows
+  the training menu with the HQ's **Field Defenses** and **Barriers** tabs; pits planned there wait in, and are built by,
+  the crane's queue while the HQ trains whatever it trains. The HQ keeps both tabs. Trenches and wire are still dragged
+  out and paid per piece, outside any queue, as from the HQ.
+  - `ABuildingExpansion` implements `ITrainer`. `InitFieldDefenseTrainer` creates the `UTrainerComponent` when an
+    expansion for which `Global_GetIsFieldDefenseBuilderBxpType` holds finishes construction (human player only); every
+    other expansion returns no trainer and shows no training menu.
+  - The tabs come from `UTrainingLayoutSubsystem::BuildFieldDefenseSubSectionsOfHeadquarters`: the HQ layout's tabs whose
+    options are all field defenses. Layout edits there reach the crane; the Economy tab (and so the crane itself) never does.
+  - A trainer whose options are all field defenses has no rally point (`UTrainerComponent::GetUsesRallyPoint`): no rally
+    actor, and a right click with the crane selected is not turned into a rally move.
+  - When the crane dies its planned and unfinished pits die with it (`OnOwnerDies`), as at the HQ. Selling it refunds what
+    its queue has paid (`RTSSellRules`, `CancelQueueForOwnerSale`).
+- Cost 400 Radixite + 150 Metal, 40 s, `T2BxpHealth * 2` with reinforced armour are placeholders (`DeveloperSettings`
+  `GerSupplyCrane_*`, `GerSupplyCraneBuildTime`, `BxpDataHelpers`).
+- `Global_GetIsFieldDefenseBxpType` leaves it out, so the Requisition Office discount does not apply to it.
+- Shell holes: `UWallHoleDamageComponent` on the base mesh, with hole materials on the sandbag and camo-concrete slots
+  and the German pit debris, as the other German expansions (the house's Panther sheets moved to the slewing upper,
+  which takes no holes). Covered by `-BxpHolesQAValidate` (`Source/Tools/BxpQA/run_holes_test.sh SupplyCrane`: 7 of 7
+  aim points hit the base, mesh kept at every health level, 2026-12-06).
+- Unreal assets: `/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/SupplyCrane/` (Blueprint
+  `Ger_Bxp_SupplyCrane`, meshes, LODs 28k/14k/7k), built by `Source/Tools/StrikeDivisionBxps/supply_crane_build.py`
+  (`run_supply_crane_build.sh [steps]`: assets, spawner, items, training). The placard icon
+  `T_Ger_Bxp_SupplyCrane` is a placeholder crop of a Blender render, not a `bxp_portraits.py` capture.
+- Test: `-FieldDefenseValidateSupplyCrane` on `UT_Nomadics` (`FieldDefenseSupplyCraneTest.cpp`): Economy tab slot,
+  Gamma Facility requirement, locked, spawned Gamma Facility unlocks it, planned and built in its training time with its
+  mesh and hole component, a second crane planned behind a harvester leaves the queue when the Gamma Facility dies, the
+  built one stays. Then the crane's queue: the HQ's two field defense tabs, no rally point, shown when the crane is
+  selected; a Pak 40 pit picked in its menu is queued there (not at the HQ), builds in its training time while the HQ
+  trains a harvester, and a pit planned when the crane dies is removed with its preview. The rig checks: the built crane
+  has its rig at rest, slews 20+ degrees and lowers the grab 50+ cm while its pit builds (capture `crane_rig_working`),
+  and returns to rest once the queue is empty.
+- **The crane works** (2026-12-06): while its queue counts down a pit, the crane slews to the left store, lowers the grab
+  onto it, lifts, swings round the back to the open deck behind the truck, sets down, lifts, swings on to the right
+  arm's deck, sets down, and repeats. The grab swings on its rope as the boom turns. When work stops (queue empty, paused,
+  held, short of resources) the grab comes up and the crane turns back to its rest pose (the concept pose). Gaps under
+  2 s between two pits don't stop it.
+  - `UBxpCraneRigComponent` (`Buildings/BuildingExpansion/BxpCraneRig`) drives the static mesh components tagged
+    `CraneSlew` (house + boom, `SM_GerSupplyCrane_Upper`, pivot on the turntable), `CraneRope` (`_Rope`, 1 m, scaled
+    to length) and `CraneGrab` (`_Grab`, grab + barrels, pivot on the rope end). Work = the owner's
+    `UTrainerComponent::GetIsActiveItemCountingDown`. It ticks every frame while moving, 4x a second at rest.
+  - `ABuildingExpansion` shows the parts at rest when built, hides them during construction and pack-up (the
+    construction mesh is the full `SM_GerSupplyCrane` at the concept pose) and freezes them on death, beside the VAT
+    loop meshes. The building mesh is `SM_GerSupplyCrane_Base` (everything that stands still).
+  - The stops (slew angle, set-down drop) come from `cr_build.py`'s rig check: it sweeps the moving parts over the whole
+    slew range and finds each stop's drop by ray cast (6 cm clearance). Only contact allowed: the house floor on the
+    turntable, where the truck's crew bench already reaches 19 cm into the closed house box in the concept pose.
+  - The moving parts have no collision; the base uses `SM_GerSupplyCrane_BaseCollision`, with a round block over the
+    turntable for every slew angle (the construction mesh keeps `_Collision`, boxes at the concept pose).
+    Shell holes stay on the base (the house's Panther-sheet slot moved to the upper, which takes no holes).
+  - The Blueprint's `BP_InitBuildingExp` pins keep the full crane for construction and building; the rig component's
+    `M_BuiltBuildingMesh` (`SM_GerSupplyCrane_Base`) replaces the building mesh in `InitBuildingExpansion`. The Health
+    component notifies on no level, so the copied office's 100 % / 50 % mesh swap never puts the full crane back over
+    the rig. Rebuild with the `rig` step after `assets` (DebugGame editor is fine: no graph edits).
+
 ## Adding a field defense
 
 1. The expansion needs a `TGameBxpConstructionRules` entry with a footprint, an entry in the async spawner's `BuildingExpansionMap` and `BxpPreviewMeshMap`, and expansion data.
@@ -136,6 +203,11 @@ The HQ's fourth tab, Barriers, holds procedural defenses that the player drags o
   - Confirming claims the anchor; no other trench can join it then. When the trench's first piece is dug, the anchor hides its plug and shows its neck. Removing that piece, or the trench, frees the anchor and closes it again.
   - When the owner dies, packs up or is destroyed, the trench closes the joined end with a built End cap.
   - Not yet: a trench joined at both ends (pit to pit). The kit's fixed piece lengths can't close exactly on a second port; it needs a closing solver.
+  - **Trench ends:** once the player confirms a trench, each of its End caps is a trench anchor too, so the next trench can continue it. `ARTSFieldTrench::OfferEndCapsAsAnchors` (called from `StartConstruction`) makes a `UFieldTrenchAnchorComponent` with port anchors (`InitAsPortAnchors`, `AddPortAnchor`) instead of sockets: one per cap, on the cap's port, pointing out of the trench. Only human trenches offer their ends; the enemy AI looks for anchors with `GetFreeAnchorsOfPlayer` and must not chain its own trenches.
+    - Snapping, the spheres, the curve out of the port and the end snap work as for a pit's anchor. The new trench's first piece lies where the cap was and gets no cap there.
+    - Claiming the end removes the old trench's cap at once, built or not (a cap being dug is refunded). The new trench's first piece takes its place, so the end becomes a stretch of trench. `OnAnchorChanged` on the anchor component tells the old trench.
+    - When the joining trench goes (or its first piece is removed), the old trench puts the cap back, built. When the old trench goes, the joining trench caps its end (`OnStartAnchorLost`), and that new cap is offered as an end too.
+    - A join to the side of a trench (a Tee) is only done by the level editor's spline trenches so far.
   - To give another building anchors: add `TrenchPort_<Name>` sockets to its mesh (on the trench's centreline, at ground level, +X pointing out), add the component, and list the neck and plug meshes if it has them. A building that is not a building expansion and gets its sockets later calls `SetAnchorsAvailable`.
 - **Cover:** built pieces give their `cargo_N` sockets to the cover finder through `IRTSCoverSocketSource`. Soldiers are snapped onto the sockets, which lie on the trench floor (level with the planks: 5.5 cm German, 8.5 cm Soviet; until 2026-11-10 they were 60 cm under the ground).
 - **Wall height (2026-11-10):** the walls are about 128 cm (German: two stacked pallets, seven bag courses) and 134 cm (Soviet: eleven logs, ten courses) high, so a crouching soldier is hidden from an enemy at eye height: crouched helmet tops are 104-124 cm above the feet (`SK_RussianSoldier` ~104, scavengers ~118, Project24 ~124). 1.25x-scaled infantry (SturmKommando, LightBringer) still shows. Behind the revetment every piece and neck has a two-sided mud backing up to 3 cm under the rim (`Piece.backing`, exempt from the generator's hidden-triangle cull via the `keep` face layer), because the culled bag berm was see-through from an enemy's eye height. The pit necks were rebuilt to the same height; where a neck meets a lower pit wall there is a step. `DigStartDepth` is 150 cm so a piece being dug starts out of sight. Never reimport the kit while PIE runs: the build sets `bDoFastBuild` on the asset, which saves unwelded LOD0 and empty LODs 1-3 (the piece vanishes beyond close range); restore such a `.uasset` from git and reimport.
@@ -165,7 +237,7 @@ The Barriers tab's second option, after the field trench, is barbed wire, `BTX_G
 - **Pieces:** `ARTSBarbedWireLine::PlanAlongPath` (`Buildings/BarbedWireLine`) lays straight pieces 400 cm apart along the path. The mesh is 4.14 m long, so neighbouring coils overlap a little.
   - A free end lands within half a piece of the mouse.
   - A line shorter than one piece is one piece long, pointing the last way the mouse went.
-  - At most 60 m per drag.
+  - At most 120 m per drag (30 wire pieces or 40 hedgehogs).
 - **Snapping (no anchors):** both ends snap within 3.5 m (let go beyond 5 m) to an *open end* of the player's other wire. An open end is the end of a standing or coming piece that no other piece continues from, of its own line or another line (`ARTSBarbedWireLine::FindOpenEndNear`; ends within 75 cm count as joined).
   - A new line therefore continues an existing line end to end.
   - A destroyed piece leaves two open ends. A short line drawn from one to the other patches the gap.
@@ -220,10 +292,68 @@ MSYS_NO_PATHCONV=1 UnrealEditor-Cmd.exe RTS_SurvivalShorts.uproject /Game/RTS_Su
 
 To see the wire, run with `-RenderOffscreen` instead of `-nullrhi` and add `-BarbedWireCapture=<folder>`. It saves six screenshots: planned, stringing, built, the gap, patched and crushed, and the scavenger wire crushed. Check GPU memory first.
 
+## Hedgehog row (Barriers tab)
+
+The Barriers tab's third option, right after the barbed wire, is a row of anti-tank hedgehogs, `BTX_GerHedgehogLine`. It is placed the same way as the wire: the same component, preview mode and panel, with the hedgehog line class.
+
+- **Code:** `ARTSHedgehogLine` (`Buildings/BarbedWireLine/RTSHedgehogLine`) is an `ARTSBarbedWireLine` with other defaults. `UBarbedWirePlacementComponent::StartPlacement` takes an `EBarrierLineKind` (`BarbedWire`, `Hedgehogs`) and spawns `HedgehogLineClass` for hedgehogs. `UTrainingMenuManager` calls `ACPPController::StartBarbedWirePlacement(Trainer, Cost, EBarrierLineKind::Hedgehogs)`. The panel says SET HEDGEHOGS, "Row end" and "(N hedgehogs)".
+- **Every hedgehog is the squads' hedgehog:** each piece becomes its own `Ger_Hedgehog_FieldConstruction`, the actor a squad builds. Each hedgehog therefore:
+  - blocks light and medium tanks (and infantry) through `RTS_NavArea_BlockCharLightMedium`, while the heavy tank navmesh goes through;
+  - is crushed by heavy tanks only (`ECrushDestructionType::HeavyTank`). Only the hedgehog under the hull goes;
+  - gets the scanned cover a lone hedgehog gets (the cover finder probes it as a thin obstacle), plus socket cover of its own (below).
+- **Socket cover (2026-12-06):** the scan alone did not reliably give row hedgehogs cover in play, so each finished hedgehog also publishes four crouch sockets at once: two on each side of the row, facing it (`bPiecesGiveSocketCover`, on for hedgehogs, off for wire).
+  - The hedgehog meshes carry no cover sockets: `SM_RTS_Barrier_TankTrap_Hedgehog`, which shows while the hedgehog stands, and the `BP_Military_Dest_Hedgehog` designers place alike. `ARTSBarbedWireLine::RegisterPieceCover` lays the sockets out from the piece mesh's bounds: `CoverSocketStandOff` (50 cm) beyond the mesh's side across the row, `CoverSocketHalfSpacing` (70 cm) either way of its middle along the row.
+  - `URTSCoverFinderWorldSubsystem::RegisterSocketCoverOfSpawnedActor` publishes them like mesh cover sockets: the name (`crouch_...`) gives the kind, and the point moves onto navmesh the infantry filter allows.
+  - The hedgehog's own nav area (BlockCharLightMedium, grown by the agent radius) reaches past the mesh, and unevenly. So each socket steps back from the hedgehog, 10 cm at a time, up to `CoverSocketMaxStepBack` (200 cm), to the first spot soldiers may stand on (`FRTSSpawnedCoverSocket::MaxStepBackToNavigation`). A socket with no such spot within that distance, such as one against a wall, publishes no point.
+  - The nav area only reaches the navmesh after a rebuild, so the actor is read again 3, 6 and 9 s after it is built. A re-read that finds the same points keeps the old ones, so soldiers already holding them stay.
+  - A hedgehog that dies loses its points at once (`UnregisterSocketCoverOfActor`); a destroyed one loses them through the usual destroyed-actor cleanup.
+  - The nav area is centred on the actor, but the mesh sits 47 cm off the actor's origin across the row. So soldiers on socket points hold about 0.9 m from the steel on one side and about 1.85 m on the other. The same holds for a squad's single hedgehog.
+  - Lone squad hedgehogs and designer-placed `BP_Military_Dest_Hedgehog` are unchanged: they have no sockets and keep the scanned cover only.
+  - Known, for every hedgehog: the cover scan's points around a hedgehog (crouch in its open frame and close beside it) are inside the area that keeps infantry out, so no infantry path reaches them (0 of 3 for a lone squad hedgehog and for `BP_Military_Dest_Hedgehog` in the test). The move preview still offers them; the row's socket points are the ones soldiers can walk to.
+- **Spacing:** 300 cm per hedgehog, so the steel hulls leave gaps of about 73 cm. Nav modifiers grow by the agent radius (light tank 120 cm), so no gap under 240 cm lets a light or medium tank through. Infantry (radius 35 cm) is blocked too, because the hedgehog's area also blocks characters: in the test, the infantry path goes around the row.
+- **Line settings** (on `ARTSBarbedWireLine`, for both lines):
+  - `bCentrePieceMeshOnSpan`: the hedgehog mesh's pivot is not at its centre. With this setting, each actor is moved so the mesh's bounds centre sits on the drawn row.
+  - `ClosingFit`: when a row closes onto an open end, `SpreadEvenly` lays equal spans (`round(length / 300)` hedgehogs) instead of pulling the last hedgehog back over the one before it. Wire keeps `OverlapLastPiece`.
+  - `ObstacleQueryHalfDepth` and `GroundSampleHalfDepth`: the size of the obstacle and ground checks across the piece (wider for hedgehogs).
+- **Snapping:** hedgehog rows snap only to hedgehog rows, and wire only to wire (`FindOpenEndNear` takes the line class).
+- **No stacking (2026-12-06):** wire may cross wire (`bMayStackOnOwnKind` true). Hedgehogs set it to false, so `ARTSBarbedWireLine::GetIsPieceStackedOnOwnKind` cuts a hedgehog row before the first hedgehog whose footprint overlaps one of these:
+  - a standing or coming hedgehog of another hedgehog row (any player);
+  - a living squad hedgehog that belongs to no row;
+  - an earlier hedgehog of the same row, for a drag that crosses itself.
+  - Footprints are the mesh bounds box turned with the piece, shrunk to 90% because the crossed beams don't fill the corners.
+  - A hedgehog that shares an end with the new one (within 75 cm) never counts, so continuing a row, also around a corner, patching a gap and closing a ring still work.
+  - Destroyed and dying hedgehogs don't count, so their gap can be filled at once.
+  - `UBarbedWirePlacementComponent::KeepBuildablePieces` runs the check after the other buildable checks.
+- **Cost and speed:** `GerHedgehogLine_RadixitePerPiece` is 20 Radixite per hedgehog. Setting takes 1 s per metre, so 3 s per hedgehog. A hedgehog rises 180 cm out of the ground.
+- **Assets:**
+  - `Source/Tools/FieldDefenses/ue_add_hedgehog_line_row.py` makes the menu row `Train_BTX_GerHedgehogLine` and the brush `Environment/BarbedWireLine/UI/SB_OptionImage_GerHedgehogLine`, which uses the squads' icon `T_FieldConstruction_HedgeHog`.
+  - `ue_add_hedgehog_line_layout_slot.py` puts the slot after the wire in the saved `DA_TrainingLayout`.
+
+Map test: `-HedgehogLineValidate` on `UT_Nomadics` (`UHedgehogLineTestSubsystem`, log prefix `RTS_HEDGEHOG_LINE_TEST`, headless with `-nullrhi`). It checks:
+- the closing fit of both lines;
+- that the hedgehogs are in the Barriers tab right after the wire;
+- the menu click and a straight 24 m row, paid per hedgehog;
+- that every piece is the squads' hedgehog with the LightMedium area, centred on the row;
+- that the widest gap is under 240 cm;
+- that hedgehog rows snap only to hedgehog rows;
+- the nav paths across the row: light and medium tanks blocked, heavy tank straight through;
+- cover points on every hedgehog and on a lone squad hedgehog;
+- socket cover on both sides of every row hedgehog (points the hedgehog itself provides), and an infantry path from that side of the row to every socket point;
+- the move preview's planner (`FSquadMovePlanner`), with the cursor just beside the middle hedgehog and facing across the row, puts all four soldiers of a squad in row-hedgehog cover, from either side. The log also lists every hedgehog's cover by type next to a lone squad hedgehog and a `BP_Military_Dest_Hedgehog`, and runs the cover explain on three of them;
+- stacking, with three drags through the placement component:
+  - a 6 m control row in front of the row plans 2 hedgehogs;
+  - the same drag continued across the row keeps the same 2 hedgehogs, where it would plan 4 if stacking were allowed;
+  - a row continued from the row's open end, square to it, keeps both hedgehogs;
+- that a hedgehog planned on a lone squad hedgehog counts as stacked, and one beside it does not;
+- crushing: a Pz 38(t) and a Panzer IV crush nothing, and a Tiger crushes only the hedgehog it is put on.
+
+On 2026-12-06, with socket cover, it passed 33 of 33 checks: all 32 socket points reachable 6.6 s after the row stood, and the preview put 4 of 4 soldiers in row cover from each side, 3 of them on socket points. `-BarbedWireValidate` still passed (35 checks).
+
 Map tests:
 - `-FieldDefenseValidateTrench` on `UT_Nomadics`: the menu click, the two clicks along a bent path, digging with per-piece payment, waiting while the player cannot pay, and cancelling.
 - `-FieldDefenseValidateTrenchAnchor` on `UT_Nomadics`: a Pak 40 pit is built and offers its rear anchor. A trench clicked near the anchor starts on its port, claims it, and shows the neck once the first piece is dug; removing the trench frees the anchor. A trench drawn across in front of the pit and stopped beside its anchor snaps its end and is planned from the anchor. Its first piece must sit on the port (`end_snapped_plan_is_laid_from_the_anchor`, any port of the first piece, since a bend entered by its second port has its origin at the far end). It must also curve in without a knot: no Corner_90, and no two pieces four or more apart within 150 cm (`end_snapped_plan_curves_into_the_anchor_without_a_knot`). Until 2026-11-30 the snap-hunting wobble beside the anchor folded the trench into stacked corners. Now `FieldTrenchLayout::LeadPathOutOfPort` replaces the drag within `AnchorReleaseRadius` of the port with an arc–straight–arc lead-in at the bend radius. The lead-in rejoins the drag where it needs at most 30° more turning than the drag itself. Near the drag's end it is an arc and a straight to the mouse, or straight out of the port while the mouse is inside the turning circle. The anchor spheres are checked along the way: the joined sphere on the start anchor and no other (`start_anchor_shows_the_joined_sphere`, `trench_from_an_anchor_shows_no_other_sphere`), a plain sphere over the anchor while the mouse is 10 m away (`anchor_in_range_shows_a_sphere_before_the_snap`), the joined sphere once the end snaps, and none after confirming. Destroying the pit caps that trench. Then the two Breakthrough bunkers are placed as in a level: each offers its two anchors on their sockets, and a trench is laid and dug from every anchor. The pit's capped trench is removed first: since the kit was widened it ran across the Flak 88 bunker's door anchor, and a trench is never laid over another one (that failed `bunker_plan_leaves_the_anchor` until 2026-11-25). When a plan from a bunker anchor comes out empty, the test logs `INFO trench_path` lines with what the ground trace hits along it.
 - `-FieldDefenseValidateTrench` also checks that the dug player trench is all `SM_FieldTrench_*` (German) pieces.
+- `-FieldDefenseValidateTrenchEndJoin` on `UT_Nomadics` (`FieldDefenseTrenchEndJoinTest.cpp`): a straight trench is laid and dug for free and fast; it must offer both caps as anchors. A trench clicked beside its far end starts on that end's port with no cap there, and confirming it removes the old cap. A trench drawn onto its start end snaps its end and is laid from that port, and the start cap goes too. Destroying the first joiner puts the far cap back, built. Destroying the base trench caps the trench joined to its start, and that cap is offered as a new end.
 - `-FieldDefenseValidateTrenchMouse` on `UT_Nomadics`, with `-RenderOffscreen` (it fails at once in a visible window that owns the cursor): the player's way, with viewport mouse events and the real cursor trace, no test cursor. The HQ is selected, the Barriers tab opened and the trench item clicked. The hover trench must show under the cursor and snap to the Pak 40 pit's anchor. The first click and the confirming click are each held past the controller's `TimeHoldLeftMarquee` and must not start a marquee or change the selection. The trench is dug and must open the pit's neck. A barbed wire click is held the same way, then a control hold without any line placement must start the marquee (so the other checks can fail). `trench_pieces_drawable_<moment>` checks every piece's mesh has vertices in every LOD (also in `-FieldDefenseValidateTrenchAnchor`). The trench leaves the pit's rear port and turns away from the HQ, so most of it lies on open ground. With `-FieldDefenseCapture=<folder>`: the empty ground close up before the trench (`TrenchMouse_0_Before_Close`), hover, drawing, dug at the default zoom, dug at the farthest zoom, the joined anchor close up, and the same close camera as the first picture with the trench dug (`TrenchMouse_6_Dug_Close`).
 - 2026-11-27: the German kit was invisible in game. Its 13 `SM_FieldTrench_*` assets had gone bad from being reimported over themselves (earth bank, 2026-11-12). LODs 1–3 were empty (`SetLODGroup` over an existing asset saves an empty raw mesh into them), so from the RTS camera, which draws LOD 1+, nothing showed. Loading the cached render data hit "SerializedElementSize == ElementSize". Builds of those assets also gave garbage bounds and distance-field volumes (NeverStream on, unwelded vertices), and the renderer hit "OriginX <= OriginMax" when a dug piece turned opaque. Patching LODs or build settings only moved the garbage around. The same FBX files imported into fresh assets build correctly with four LODs, so `Tools/FieldTrenches/ue_field_trench_fix_empty_lods.py` deletes the 13 pieces and imports them again at the same paths, then checks both kits (LOD vertices, bounds, NeverStream; `TRENCH_KIT_CHECK_ONLY=1` only checks). The import script drops any LOD the reducer leaves empty. The Soviet kit, the ramps and every pit/bunker neck and plug were fine. `trench_pieces_drawable_*` also checks each piece's distance-field volume.
 - Marquee: while a trench or wire line is laid out, and for the press whose click started or finished one, `ACPPController::CPPMarqueeSelectionStart` does nothing (`GetIsLineBarrierPlacementActive`, `GetIsPressFromLineBarrierClick`).

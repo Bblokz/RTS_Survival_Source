@@ -41,6 +41,36 @@ struct FFieldDefenseTestClockSamples
 class AStaticPreviewMesh;
 class URTSRequirement;
 class UTrainerComponent;
+
+/** The crane's own field defense queue in the -FieldDefenseValidateSupplyCrane phase, see FieldDefenseSupplyCraneTest.cpp. */
+struct FSupplyCraneQueueTestState
+{
+	// The queue the crane got when it finished; held weakly, the crane is killed at the end.
+	TWeakObjectPtr<UTrainerComponent> CraneTrainer;
+	TWeakObjectPtr<ABuildingExpansion> Crane;
+	FVector PitSpot = FVector::ZeroVector;
+	FVector DeathPitSpot = FVector::ZeroVector;
+	float PitStartSeconds = 0.f;
+	// Set once the crane's pit and the HQ's harvester gained progress in the same tick: the queues train side by side.
+	bool bSawCraneAndHqTrainTogether = false;
+	int32 HqQueuedHarvestersAtCraneDeath = 0;
+	// The working crane (UBxpCraneRigComponent): how far it slewed / lowered while its pit counted down.
+	float RigMaxYawDeg = 0.f;
+	float RigMaxDropCm = 0.f;
+	float RigRestWaitStartSeconds = 0.f;
+};
+/** The trenches of the -FieldDefenseValidateTrenchEndJoin phase, see FieldDefenseTrenchEndJoinTest.cpp. */
+struct FTrenchEndJoinTestState
+{
+	// Laid first, capped at both ends; the other two continue it.
+	TWeakObjectPtr<ARTSFieldTrench> BaseTrench;
+	// Started on the base trench's far end.
+	TWeakObjectPtr<ARTSFieldTrench> FromEndTrench;
+	// Drawn onto the base trench's start end, which snaps its end.
+	TWeakObjectPtr<ARTSFieldTrench> OntoEndTrench;
+	int32 BasePieceCountBeforeJoin = 0;
+	int32 OntoEndPieceCountBeforeLoss = 0;
+};
 struct FTrainingQueueItem;
 enum class ERTSResourceType : uint8;
 
@@ -92,7 +122,18 @@ enum class EFieldDefenseTestPhase : uint8
 	// Pak 40 pit's anchor, drawn and confirmed while the button is held past the marquee time (no marquee may start),
 	// dug, and its pieces must have every LOD drawable. A barbed wire hold and a control hold without any line
 	// placement (which must start the marquee) follow. Captures at the default and the farthest zoom.
-	LayingTrenchWithMouse
+	LayingTrenchWithMouse,
+	// -FieldDefenseValidateSupplyCrane: the Strike Division supply crane in the HQ's Economy tab, locked until a Gamma
+	// Facility stands, then planned, built like a field defense and checked for its shell-hole damage; a second crane
+	// planned while the Gamma Facility dies must leave the queue and lock again. The built crane's own queue (the HQ's
+	// Field Defenses and Barriers tabs) is picked through the selection and menu, builds a pit while the HQ trains,
+	// and its planned pit dies with the crane. See FieldDefenseSupplyCraneTest.cpp.
+	BuildingSupplyCrane,
+	// -FieldDefenseValidateTrenchEndJoin: a trench is laid and dug; its end caps are trench anchors. A trench started
+	// on its far end and one drawn onto its start end continue it: the caps there go and neither new trench has a cap
+	// at the join. Removing a joining trench puts the cap back; removing the base trench caps the trench joined to it.
+	// See FieldDefenseTrenchEndJoinTest.cpp.
+	LayingJoinedTrenches
 };
 
 /**
@@ -120,6 +161,8 @@ private:
 	float M_PhaseTimeoutSeconds = 0.f;
 	// Steps of the current phase; one step per tick so that new previews are in the physics scene for the next one.
 	int32 M_PhaseStep = 0;
+	// Mouse phase: the first viewport click only fixes a field defense's spot; this marks the confirming click as sent.
+	bool bM_SentPlacementConfirmClick = false;
 	int32 M_FailedCheckCount = 0;
 	float M_NextStatusSeconds = 0.f;
 
@@ -134,6 +177,12 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<ABuildingExpansion> M_FirstPit;
+
+	// The tiles the first pit's planned preview reserved (world XY centres) and the grid step; the built pit must
+	// take up exactly these.
+	TArray<FVector2D> M_FirstPitPlannedTiles;
+	float M_FirstPitTileStep = 0.f;
+	float M_FirstPitTileHeight = 0.f;
 
 	float M_ConstructionStartSeconds = 0.f;
 	float M_PausedTrainedSeconds = 0.f;
@@ -252,6 +301,8 @@ private:
 	void TickCancellingPlanned();
 	void TickHoldingOptions();
 	void TickHoldingOptions_HoldPit(UTrainerComponent& Trainer);
+	// Before the hold: the pit and the harvester are both released, so the one not in training shows WAITING.
+	void CheckReleasedOptionBehindOtherShowsWaiting();
 	void TickHoldingOptions_CheckShortage(UTrainerComponent& Trainer);
 	void TickHoldingOptions_HoldAll(UTrainerComponent& Trainer);
 	void TickHoldingOptions_ReleasePit(UTrainerComponent& Trainer);
@@ -291,6 +342,38 @@ private:
 	void TickCheckingOwnerDeath();
 	void TickLayingTrench();
 	void TickLayingAnchoredTrench();
+	// FieldDefenseSupplyCraneTest.cpp
+	void TickBuildingSupplyCrane();
+	/** @brief Crane phase step 0: the Economy tab slot, the Gamma Facility requirement and the spawn of one. */
+	void TickSupplyCrane_CheckLockAndSpawnGamma(UTrainerComponent& Trainer);
+	/**
+	 * @brief The built crane's queue: the HQ's field defense tabs, no rally point, shown when the crane is selected,
+	 * and a pit planned from its menu lands in its queue, not the HQ's.
+	 * @param Crane The built crane.
+	 * @param HqTrainer The HQ's queue, to compare the tabs with.
+	 */
+	void TickSupplyCrane_CheckCraneQueueAndPlanPit(ABuildingExpansion& Crane, const UTrainerComponent& HqTrainer);
+	/** @return Whether the crane's menu click and a placement planned the pit in the crane's queue; OutSpot is its spot. */
+	bool PlanPitFromCraneMenu(UTrainerComponent& CraneTrainer, FVector& OutSpot);
+	void TickSupplyCrane_WaitForCranePitBuilt(UTrainerComponent& HqTrainer);
+	void TickSupplyCrane_WaitForRigRestThenKillCrane(UTrainerComponent& HqTrainer);
+	void TickSupplyCrane_CheckCraneDeathCleanup(const UTrainerComponent& HqTrainer);
+	// FieldDefenseTrenchEndJoinTest.cpp
+	void TickLayingJoinedTrenches();
+	/**
+	 * @brief Starts a trench along M_TrenchPath with the test cursor: picked, clicked at the path's first point.
+	 * @return Whether the trench is being drawn.
+	 */
+	bool StartTestTrenchAlongPath(ACPPController& Controller, UTrainerComponent& Trainer,
+	                              UFieldTrenchPlacementComponent& Placement);
+	/** @return Whether the test cursor reached the end of M_TrenchPath; moves it one step along. */
+	bool MoveTestCursorAlongPath(UFieldTrenchPlacementComponent& Placement);
+	/** @return The trench the confirming click at the end of M_TrenchPath built; it is dug fast and for free. */
+	ARTSFieldTrench* ConfirmTestTrench(ACPPController& Controller, UFieldTrenchPlacementComponent& Placement);
+	/** @return How many End pieces of the trench lie on the anchor's port. */
+	static int32 CountCapsOnAnchor(const ARTSFieldTrench& Trench, const FFieldTrenchAnchorHandle& Anchor);
+	FTrenchEndJoinTestState M_EndJoin;
+	FSupplyCraneQueueTestState M_SupplyCraneQueue;
 	// FieldDefenseTrenchMouseTest.cpp
 	void TickLayingTrenchWithMouse();
 	/** @brief The real-mouse trench phase until the trench is confirmed: pit, menu click, hover, first click, drawing. */
@@ -408,4 +491,15 @@ private:
 	int32 GetQueuedCount(const FTrainingOption& Option) const;
 	ABuildingExpansion* FindPitNear(const FVector& Spot) const;
 	AStaticPreviewMesh* FindPreviewNear(const FVector& Spot) const;
+
+	/**
+	 * @brief The footprint just planned at the spot must follow its mesh: its visible silhouette inside the footprint
+	 * up to the slivers it leaves out, and no tile row past the mesh's edge.
+	 * @param Spot Where the field defense was planned.
+	 * @param Label Check name.
+	 */
+	void CheckFootprintFitsMesh(const FVector& Spot, const FString& Label);
+
+	/** The built pit takes up exactly the tiles its planned preview showed and reserved, by the grid overlay's rule. */
+	void CheckBuiltPitTakesUpPlannedTiles(const ABuildingExpansion& Pit);
 };
