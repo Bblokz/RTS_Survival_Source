@@ -9,6 +9,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "PhysicsEngine/PhysicsSettings.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
@@ -23,10 +27,179 @@ namespace PlayerCameraTerrainFollow
 	constexpr int32 MaxSkippedMovableHits = 3;
 	// A pivot jump wider than this in one frame is a teleport (minimap click, scripted move): snap the height.
 	constexpr float SnapHorizontalJumpDistance = 5000.f;
-	// Part of the camera clearance the lagged camera (spring arm lag) must keep; the rest is headroom for the lag.
-	constexpr float LaggedCameraClearanceShare = 0.25f;
 	// Height changes smaller than this are not worth moving the pivot for.
 	constexpr float MinHeightChange = 0.01f;
+	// Room above and below a structure's bounds for its traces.
+	constexpr float StructureTraceMargin = 100.f;
+	// Ramp grid cell size; very large pieces get coarser cells so no grid passes MaxRampCells.
+	constexpr float RampCellSize = 100.f;
+	constexpr int32 MaxRampCells = 40000;
+	// Ramp slopes 1, 2, 4, 8 and 16 (each level doubles); the camera blends the two around its current slope.
+	constexpr int32 RampSlopeLevelCount = 5;
+	constexpr float GentlestRampSlope = 1.f;
+	constexpr float SteepestRampSlope = 16.f;
+	// How quickly the measured pan speed (and with it the ramp slope) follows the pivot's real speed.
+	constexpr float PanSpeedSmoothing = 8.f;
+
+	/** @return False when the location is off the structure's top (the trace misses it). */
+	bool TraceStructureTop(UPrimitiveComponent& StructureComponent, const FBox& Bounds, const FVector2D& LocationXY,
+	                       float& OutTopHeight)
+	{
+		const FVector TraceStart(LocationXY.X, LocationXY.Y, Bounds.Max.Z + StructureTraceMargin);
+		const FVector TraceEnd(LocationXY.X, LocationXY.Y, Bounds.Min.Z - StructureTraceMargin);
+		const FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(PlayerCameraGroundStructure), false);
+		FHitResult StructureHit;
+		if (not StructureComponent.LineTraceComponent(StructureHit, TraceStart, TraceEnd, TraceParams))
+		{
+			return false;
+		}
+		OutTopHeight = StructureHit.ImpactPoint.Z;
+		return true;
+	}
+
+	void RaiseToNeighbourRamp(const FPlayerCameraGroundStructure& Structure, const int32 LevelStart,
+	                          const int32 NeighbourX, const int32 NeighbourY, const float Drop, float& InOutHeight)
+	{
+		if (NeighbourX < 0 || NeighbourY < 0 || NeighbourX >= Structure.M_CellCountX
+			|| NeighbourY >= Structure.M_CellCountY)
+		{
+			return;
+		}
+		const float NeighbourHeight =
+			Structure.M_RampHeights[LevelStart + NeighbourY * Structure.M_CellCountX + NeighbourX];
+		InOutHeight = FMath::Max(InOutHeight, NeighbourHeight - Drop);
+	}
+
+	/**
+	 * @brief Spreads the top heights of one slope level into a ramp: each cell becomes the highest of (top minus slope
+	 * times distance). Two chamfer passes over the grid (forward, then backward) with straight and diagonal neighbours.
+	 */
+	void SpreadRampHeights(FPlayerCameraGroundStructure& Structure, const int32 LevelStart, const float RampSlope)
+	{
+		const float StraightDrop = RampSlope * Structure.M_CellSize;
+		const float DiagonalDrop = StraightDrop * UE_SQRT_2;
+		const int32 CountX = Structure.M_CellCountX;
+		const int32 CountY = Structure.M_CellCountY;
+		for (int32 CellY = 0; CellY < CountY; ++CellY)
+		{
+			for (int32 CellX = 0; CellX < CountX; ++CellX)
+			{
+				float& Height = Structure.M_RampHeights[LevelStart + CellY * CountX + CellX];
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX - 1, CellY, StraightDrop, Height);
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX, CellY - 1, StraightDrop, Height);
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX - 1, CellY - 1, DiagonalDrop, Height);
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX + 1, CellY - 1, DiagonalDrop, Height);
+			}
+		}
+		for (int32 CellY = CountY - 1; CellY >= 0; --CellY)
+		{
+			for (int32 CellX = CountX - 1; CellX >= 0; --CellX)
+			{
+				float& Height = Structure.M_RampHeights[LevelStart + CellY * CountX + CellX];
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX + 1, CellY, StraightDrop, Height);
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX, CellY + 1, StraightDrop, Height);
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX + 1, CellY + 1, DiagonalDrop, Height);
+				RaiseToNeighbourRamp(Structure, LevelStart, CellX - 1, CellY + 1, DiagonalDrop, Height);
+			}
+		}
+	}
+
+	/** @brief Traces the piece's top on a grid once and spreads it into the ramps the camera reads every frame. */
+	FPlayerCameraGroundStructure BuildGroundStructure(UPrimitiveComponent& StructureComponent)
+	{
+		FPlayerCameraGroundStructure Structure;
+		Structure.M_Component = &StructureComponent;
+		const FBox Bounds = StructureComponent.Bounds.GetBox();
+		// The gentlest ramp runs out below the piece's foot inside the grid, so no grid edge leaves a step.
+		const float RunOut = Bounds.GetSize().Z / GentlestRampSlope + RampCellSize;
+		const FVector2D GridSize(Bounds.GetSize().X + 2.f * RunOut, Bounds.GetSize().Y + 2.f * RunOut);
+		Structure.M_CellSize = FMath::Max(RampCellSize, FMath::Sqrt(GridSize.X * GridSize.Y / MaxRampCells));
+		Structure.M_GridOrigin = FVector2D(Bounds.Min.X - RunOut, Bounds.Min.Y - RunOut);
+		Structure.M_CellCountX = FMath::CeilToInt32(GridSize.X / Structure.M_CellSize) + 1;
+		Structure.M_CellCountY = FMath::CeilToInt32(GridSize.Y / Structure.M_CellSize) + 1;
+		const int32 CellCount = Structure.M_CellCountX * Structure.M_CellCountY;
+		TArray<float> TopHeights;
+		TopHeights.Init(Bounds.Min.Z - RunOut * GentlestRampSlope, CellCount);
+		for (int32 CellIndex = 0; CellIndex < CellCount; ++CellIndex)
+		{
+			const FVector2D CellOffset(CellIndex % Structure.M_CellCountX, CellIndex / Structure.M_CellCountX);
+			const FVector2D CellXY = Structure.M_GridOrigin + CellOffset * Structure.M_CellSize;
+			TraceStructureTop(StructureComponent, Bounds, CellXY, TopHeights[CellIndex]);
+		}
+		Structure.M_RampHeights.Reserve(CellCount * RampSlopeLevelCount);
+		for (int32 SlopeLevel = 0; SlopeLevel < RampSlopeLevelCount; ++SlopeLevel)
+		{
+			const int32 LevelStart = Structure.M_RampHeights.Num();
+			Structure.M_RampHeights.Append(TopHeights);
+			SpreadRampHeights(Structure, LevelStart, GentlestRampSlope * FMath::Pow(2.f, SlopeLevel));
+		}
+		return Structure;
+	}
+
+	float SampleRampLevel(const FPlayerCameraGroundStructure& Structure, const int32 SlopeLevel, const int32 CellX,
+	                      const int32 CellY, const float AlphaX, const float AlphaY)
+	{
+		const int32 CountX = Structure.M_CellCountX;
+		const int32 RowStart = SlopeLevel * CountX * Structure.M_CellCountY + CellY * CountX + CellX;
+		const TArray<float>& Heights = Structure.M_RampHeights;
+		const float NearRow = FMath::Lerp(Heights[RowStart], Heights[RowStart + 1], AlphaX);
+		const float FarRow = FMath::Lerp(Heights[RowStart + CountX], Heights[RowStart + CountX + 1], AlphaX);
+		return FMath::Lerp(NearRow, FarRow, AlphaY);
+	}
+
+	/**
+	 * @brief Ramp height at the location for any slope between the gentlest and steepest: blends the two slope levels
+	 * around it, so the camera floor changes smoothly as the pan speed changes.
+	 * @return False when the location is outside the structure's ramp grid.
+	 */
+	bool SampleRampHeight(const FPlayerCameraGroundStructure& Structure, const FVector2D& LocationXY,
+	                      const float RampSlope, float& OutRampHeight)
+	{
+		const FVector2D GridLocation = (LocationXY - Structure.M_GridOrigin) / Structure.M_CellSize;
+		const int32 LastCellX = Structure.M_CellCountX - 1;
+		const int32 LastCellY = Structure.M_CellCountY - 1;
+		if (LastCellX < 1 || LastCellY < 1 || GridLocation.X < 0.f || GridLocation.Y < 0.f
+			|| GridLocation.X > LastCellX || GridLocation.Y > LastCellY)
+		{
+			return false;
+		}
+		const int32 CellX = FMath::Min(FMath::FloorToInt32(GridLocation.X), LastCellX - 1);
+		const int32 CellY = FMath::Min(FMath::FloorToInt32(GridLocation.Y), LastCellY - 1);
+		const float AlphaX = GridLocation.X - CellX;
+		const float AlphaY = GridLocation.Y - CellY;
+		const float SlopeLevel = FMath::Clamp(FMath::Log2(RampSlope / GentlestRampSlope), 0.f,
+		                                      static_cast<float>(RampSlopeLevelCount - 1));
+		const int32 LowerLevel = FMath::Min(FMath::FloorToInt32(SlopeLevel), RampSlopeLevelCount - 2);
+		const float LowerHeight = SampleRampLevel(Structure, LowerLevel, CellX, CellY, AlphaX, AlphaY);
+		const float UpperHeight = SampleRampLevel(Structure, LowerLevel + 1, CellX, CellY, AlphaX, AlphaY);
+		OutRampHeight = FMath::Lerp(LowerHeight, UpperHeight, SlopeLevel - LowerLevel);
+		return true;
+	}
+
+	/** @return False when neither the structure's top nor (with ramps) its ramp is at the location. */
+	bool TraceGroundStructure(const FPlayerCameraGroundStructure& Structure, const FVector& Location,
+	                          const EPlayerCameraGroundQuery Query, const float RampSlope, float& OutHeight)
+	{
+		UPrimitiveComponent* const StructureComponent = Structure.M_Component.Get();
+		if (not IsValid(StructureComponent))
+		{
+			return false;
+		}
+		const FVector2D LocationXY(Location.X, Location.Y);
+		const FBox Bounds = StructureComponent->Bounds.GetBox();
+		const bool bIsOverBounds = LocationXY.X >= Bounds.Min.X && LocationXY.X <= Bounds.Max.X
+			&& LocationXY.Y >= Bounds.Min.Y && LocationXY.Y <= Bounds.Max.Y;
+		bool bHasHeight = bIsOverBounds && TraceStructureTop(*StructureComponent, Bounds, LocationXY, OutHeight);
+		float RampHeight = 0.f;
+		if (Query != EPlayerCameraGroundQuery::WithStructureRamps
+			|| not SampleRampHeight(Structure, LocationXY, RampSlope, RampHeight))
+		{
+			return bHasHeight;
+		}
+		// The ramp grid is coarser than the top; the exact top right under the location wins where it is higher.
+		OutHeight = bHasHeight ? FMath::Max(OutHeight, RampHeight) : RampHeight;
+		return true;
+	}
 }
 
 UPlayerCameraController::UPlayerCameraController(): M_PlayerCamera(nullptr), M_SpringArmComponent(nullptr),
@@ -665,35 +838,42 @@ void UPlayerCameraController::TickComponent(float DeltaTime, ELevelTick TickType
 		TryMoveCameraToLocation(NewLocation);
 	}
 	EdgeScroll(DeltaTime);
-	Tick_FollowTerrainHeight(DeltaTime);
+	const float FollowHeightChange = Tick_FollowTerrainHeight(DeltaTime);
+	Tick_CancelTerrainFollowCameraLag(DeltaTime, FollowHeightChange);
 }
 
-void UPlayerCameraController::Tick_FollowTerrainHeight(const float DeltaTime)
+float UPlayerCameraController::Tick_FollowTerrainHeight(const float DeltaTime)
 {
+	constexpr float NoHeightChange = 0.f;
 	if (not M_CachedCameraSettings.bM_FollowTerrainHeight)
 	{
-		return;
+		return NoHeightChange;
+	}
+	if (not M_TerrainFollow.bM_HasGatheredGroundStructures)
+	{
+		GatherGroundStructures();
 	}
 	// Measured regardless of locks: the start-location flow disables the camera and may move it away from the start.
 	if (not M_TerrainFollow.bM_HasHeightAboveGround && not TryCaptureHeightAboveGround())
 	{
-		return;
+		return NoHeightChange;
 	}
 	using namespace PlayerCameraTerrainFollow;
 	const FVector PawnLocation = M_PlayerCamera->GetActorLocation();
 	const FVector2D PawnXY(PawnLocation.X, PawnLocation.Y);
 	const bool bHasJumped = FVector2D::DistSquared(PawnXY, M_TerrainFollow.M_LastPawnXY)
 		> FMath::Square(SnapHorizontalJumpDistance);
+	UpdateStructureRampSlope(DeltaTime, PawnXY, bHasJumped);
 	M_TerrainFollow.M_LastPawnXY = PawnXY;
 	if (GetIsLockedOrDisabled())
 	{
-		return;
+		return NoHeightChange;
 	}
 
 	float GroundHeightUnderPawn = 0.f;
-	if (not TraceLandscapeGroundHeight(PawnLocation, GroundHeightUnderPawn))
+	if (not TraceCameraGroundHeight(PawnLocation, EPlayerCameraGroundQuery::UnderLocation, GroundHeightUnderPawn))
 	{
-		return;
+		return NoHeightChange;
 	}
 	M_PlayerCamera->SetMiniMapProjectionGroundHeight(GroundHeightUnderPawn);
 	float TargetHeight = 0.f;
@@ -707,16 +887,87 @@ void UPlayerCameraController::Tick_FollowTerrainHeight(const float DeltaTime)
 	const float NewHeight = FMath::Max(GlidedHeight, MinHeight);
 	if (FMath::IsNearlyEqual(NewHeight, PawnLocation.Z, MinHeightChange))
 	{
-		return;
+		return NoHeightChange;
 	}
 	M_PlayerCamera->SetActorLocation(FVector(PawnLocation.X, PawnLocation.Y, NewHeight), false);
+	// A snap is a teleport; the spring arm lags it like any other move, and the lag correction then hides that too.
+	return NewHeight - PawnLocation.Z;
 }
+
+void UPlayerCameraController::Tick_CancelTerrainFollowCameraLag(const float DeltaTime, const float FollowHeightChange)
+{
+	if (not IsValid(M_SpringArmComponent))
+	{
+		return;
+	}
+	if (not M_TerrainFollow.bM_HasBaseSocketOffset)
+	{
+		M_TerrainFollow.M_BaseSocketOffset = M_SpringArmComponent->SocketOffset;
+		M_TerrainFollow.bM_HasBaseSocketOffset = true;
+	}
+	const float PreviousCameraLag = M_TerrainFollow.M_TerrainFollowCameraLag;
+	float CameraLag = GetSpringArmLagAfterFrame(PreviousCameraLag + FollowHeightChange, DeltaTime);
+	if (FMath::Abs(CameraLag) < PlayerCameraTerrainFollow::MinHeightChange)
+	{
+		CameraLag = 0.f;
+	}
+	M_TerrainFollow.M_TerrainFollowCameraLag = CameraLag;
+	if (CameraLag == 0.f && PreviousCameraLag == 0.f)
+	{
+		// Nothing to correct: leave the socket offset alone for anything else that sets it.
+		return;
+	}
+	// The socket offset is applied after the lag, in the arm's rotation frame.
+	const FRotator ArmRotation = M_SpringArmComponent->GetTargetRotation();
+	M_SpringArmComponent->SocketOffset = M_TerrainFollow.M_BaseSocketOffset
+		+ ArmRotation.UnrotateVector(FVector(0.f, 0.f, CameraLag));
+}
+
+float UPlayerCameraController::GetSpringArmLagAfterFrame(const float HeightGap, const float DeltaTime) const
+{
+	const USpringArmComponent* const SpringArm = M_SpringArmComponent;
+	if (not SpringArm->bEnableCameraLag || SpringArm->CameraLagSpeed <= 0.f || DeltaTime <= 0.f)
+	{
+		return 0.f;
+	}
+	const float LagDeltaTime = SpringArm->bClampToMaxPhysicsDeltaTime
+		                           ? FMath::Min(DeltaTime, UPhysicsSettings::Get()->MaxPhysicsDeltaTime)
+		                           : DeltaTime;
+	if (not SpringArm->bUseCameraLagSubstepping || LagDeltaTime <= SpringArm->CameraLagMaxTimeStep)
+	{
+		return HeightGap * (1.f - FMath::Clamp(LagDeltaTime * SpringArm->CameraLagSpeed, 0.f, 1.f));
+	}
+	// Substeps move the lag target across the gap in even steps and lag behind it each step.
+	const float GapPerSecond = HeightGap / LagDeltaTime;
+	float SubstepTarget = 0.f;
+	float LaggedHeight = 0.f;
+	float RemainingTime = LagDeltaTime;
+	while (RemainingTime > UE_KINDA_SMALL_NUMBER)
+	{
+		const float SubstepTime = FMath::Min(SpringArm->CameraLagMaxTimeStep, RemainingTime);
+		SubstepTarget += GapPerSecond * SubstepTime;
+		RemainingTime -= SubstepTime;
+		LaggedHeight += (SubstepTarget - LaggedHeight) * FMath::Clamp(SubstepTime * SpringArm->CameraLagSpeed, 0.f, 1.f);
+	}
+	return HeightGap - LaggedHeight;
+}
+
+FVector UPlayerCameraController::GetBaseSocketOffset() const
+{
+	if (M_TerrainFollow.bM_HasBaseSocketOffset || not IsValid(M_SpringArmComponent))
+	{
+		return M_TerrainFollow.M_BaseSocketOffset;
+	}
+	return M_SpringArmComponent->SocketOffset;
+}
+
+
 
 bool UPlayerCameraController::TryCaptureHeightAboveGround()
 {
 	const FVector PawnLocation = M_PlayerCamera->GetActorLocation();
 	float GroundHeight = 0.f;
-	if (not TraceLandscapeGroundHeight(PawnLocation, GroundHeight))
+	if (not TraceCameraGroundHeight(PawnLocation, EPlayerCameraGroundQuery::UnderLocation, GroundHeight))
 	{
 		return false;
 	}
@@ -731,7 +982,11 @@ void UPlayerCameraController::GetTerrainFollowHeights(const FVector& PawnLocatio
                                                       float& OutTargetHeight, float& OutMinHeight) const
 {
 	OutTargetHeight = GroundHeightUnderPawn + M_TerrainFollow.M_HeightAboveGround;
-	OutMinHeight = GroundHeightUnderPawn;
+	// The pivot may sink into a structure for the moment its glide needs to climb onto it; only the camera may not.
+	float LandscapeHeightUnderPawn = 0.f;
+	OutMinHeight = TraceLandscapeGroundHeight(PawnLocation, LandscapeHeightUnderPawn)
+		               ? LandscapeHeightUnderPawn
+		               : TNumericLimits<float>::Lowest();
 	if (not IsValid(M_SpringArmComponent))
 	{
 		return;
@@ -741,23 +996,24 @@ void UPlayerCameraController::GetTerrainFollowHeights(const FVector& PawnLocatio
 	const FRotator ArmRotation = M_SpringArmComponent->GetTargetRotation();
 	const FVector ArmOrigin = M_SpringArmComponent->GetComponentLocation() + M_SpringArmComponent->TargetOffset;
 	const FVector CameraLocation = ArmOrigin - ArmRotation.Vector() * M_SpringArmComponent->TargetArmLength
-		+ ArmRotation.RotateVector(M_SpringArmComponent->SocketOffset);
+		+ ArmRotation.RotateVector(GetBaseSocketOffset());
 	float GroundHeightUnderCamera = 0.f;
-	if (not TraceLandscapeGroundHeight(CameraLocation, GroundHeightUnderCamera))
+	if (not TraceCameraGroundHeight(CameraLocation, EPlayerCameraGroundQuery::WithStructureRamps,
+	                                GroundHeightUnderCamera))
 	{
 		return;
 	}
-	// The clearance is a hard minimum rather than a glide target: the spring arm's camera lag trails a rising pivot,
-	// and the clearance is the headroom that keeps the trailing camera out of the slope.
+	// The clearance is a hard minimum rather than a glide target: the glide lags behind a fast climb, and the camera
+	// may not cut into the slope meanwhile. The lag correction keeps the real camera at this rest height.
 	const float CameraHeightAbovePawn = CameraLocation.Z - PawnLocation.Z;
 	const float PawnHeightWithCameraClear = GroundHeightUnderCamera - CameraHeightAbovePawn
 		+ M_CachedCameraSettings.M_TerrainFollowMinCameraClearance;
 	OutTargetHeight = FMath::Max(OutTargetHeight, PawnHeightWithCameraClear);
 	OutMinHeight = FMath::Max(OutMinHeight, PawnHeightWithCameraClear);
-	OutMinHeight = FMath::Max(OutMinHeight, GetPawnHeightToLiftLaggedCamera(PawnLocation));
+	OutMinHeight = FMath::Max(OutMinHeight, GetPawnHeightToClearTrailingCamera(CameraHeightAbovePawn));
 }
 
-float UPlayerCameraController::GetPawnHeightToLiftLaggedCamera(const FVector& PawnLocation) const
+float UPlayerCameraController::GetPawnHeightToClearTrailingCamera(const float CameraHeightAbovePawn) const
 {
 	constexpr float NoMinimumHeight = TNumericLimits<float>::Lowest();
 	const UCameraComponent* const CameraComponent = M_PlayerCamera->GetCameraComponent();
@@ -765,22 +1021,17 @@ float UPlayerCameraController::GetPawnHeightToLiftLaggedCamera(const FVector& Pa
 	{
 		return NoMinimumHeight;
 	}
-	// On a fast climb the lag trails the camera further below its rest spot than the clearance covers; raise the pivot
-	// by what the real camera lacks. It only acts while the camera is that low, so it does not keep lifting.
-	const FVector LaggedCameraLocation = CameraComponent->GetComponentLocation();
-	float GroundHeightUnderLaggedCamera = 0.f;
-	if (not TraceLandscapeGroundHeight(LaggedCameraLocation, GroundHeightUnderLaggedCamera))
+	// Only the camera's XY trails (the lag correction cancels the height part), so it hangs at its rest height above
+	// the pivot, over the ground it trails across.
+	const FVector TrailingCameraLocation = CameraComponent->GetComponentLocation();
+	float GroundHeightUnderTrailingCamera = 0.f;
+	if (not TraceCameraGroundHeight(TrailingCameraLocation, EPlayerCameraGroundQuery::WithStructureRamps,
+	                                GroundHeightUnderTrailingCamera))
 	{
 		return NoMinimumHeight;
 	}
-	const float MinLaggedCameraHeight = GroundHeightUnderLaggedCamera
-		+ M_CachedCameraSettings.M_TerrainFollowMinCameraClearance * PlayerCameraTerrainFollow::LaggedCameraClearanceShare;
-	const float LaggedCameraShortfall = MinLaggedCameraHeight - LaggedCameraLocation.Z;
-	if (LaggedCameraShortfall <= 0.f)
-	{
-		return NoMinimumHeight;
-	}
-	return PawnLocation.Z + LaggedCameraShortfall;
+	return GroundHeightUnderTrailingCamera - CameraHeightAbovePawn
+		+ M_CachedCameraSettings.M_TerrainFollowMinCameraClearance;
 }
 
 bool UPlayerCameraController::GetTerrainFollowHeightAboveGround(float& OutHeightAboveGround) const
@@ -821,6 +1072,115 @@ bool UPlayerCameraController::TraceLandscapeGroundHeight(const FVector& Location
 		TraceParams.AddIgnoredComponent(HitComponent);
 	}
 	return false;
+}
+
+bool UPlayerCameraController::TraceCameraGroundHeight(const FVector& Location, const EPlayerCameraGroundQuery Query,
+                                                      float& OutGroundHeight) const
+{
+	float LandscapeHeight = 0.f;
+	const bool bHasLandscape = TraceLandscapeGroundHeight(Location, LandscapeHeight);
+	float StructureHeight = 0.f;
+	const bool bHasStructure = TraceGroundStructureHeight(Location, Query, StructureHeight);
+	if (not bHasLandscape && not bHasStructure)
+	{
+		return false;
+	}
+	if (not bHasStructure)
+	{
+		OutGroundHeight = LandscapeHeight;
+		return true;
+	}
+	OutGroundHeight = bHasLandscape ? FMath::Max(LandscapeHeight, StructureHeight) : StructureHeight;
+	return true;
+}
+
+bool UPlayerCameraController::TraceGroundStructureHeight(const FVector& Location, const EPlayerCameraGroundQuery Query,
+                                                         float& OutStructureHeight) const
+{
+	bool bHasStructure = false;
+	OutStructureHeight = TNumericLimits<float>::Lowest();
+	for (const FPlayerCameraGroundStructure& GroundStructure : M_TerrainFollow.M_GroundStructures)
+	{
+		float StructureHeight = 0.f;
+		if (not PlayerCameraTerrainFollow::TraceGroundStructure(GroundStructure, Location, Query,
+		                                                        M_TerrainFollow.M_StructureRampSlope, StructureHeight))
+		{
+			continue;
+		}
+		OutStructureHeight = FMath::Max(OutStructureHeight, StructureHeight);
+		bHasStructure = true;
+	}
+	return bHasStructure;
+}
+
+void UPlayerCameraController::GatherGroundStructures()
+{
+	M_TerrainFollow.bM_HasGatheredGroundStructures = true;
+	M_TerrainFollow.M_GroundStructures.Reset();
+	const URTSCameraDeveloperSettings* const CameraDeveloperSettings = URTSCameraDeveloperSettings::Get();
+	UWorld* const World = GetWorld();
+	if (CameraDeveloperSettings == nullptr || World == nullptr
+		|| CameraDeveloperSettings->M_TerrainFollowGroundMeshes.IsEmpty())
+	{
+		return;
+	}
+	TSet<FSoftObjectPath> GroundMeshPaths;
+	for (const TSoftObjectPtr<UStaticMesh>& GroundMesh : CameraDeveloperSettings->M_TerrainFollowGroundMeshes)
+	{
+		GroundMeshPaths.Add(GroundMesh.ToSoftObjectPath());
+	}
+	const double GatherStartSeconds = FPlatformTime::Seconds();
+	for (TActorIterator<AActor> ActorIterator(World); ActorIterator; ++ActorIterator)
+	{
+		AddGroundStructuresOfActor(**ActorIterator, GroundMeshPaths);
+	}
+	UE_LOG(LogTemp, Log, TEXT("PlayerCameraController: %d camera ground structures, ramps built in %.1f ms"),
+	       M_TerrainFollow.M_GroundStructures.Num(), (FPlatformTime::Seconds() - GatherStartSeconds) * 1000.0);
+}
+
+void UPlayerCameraController::UpdateStructureRampSlope(const float DeltaTime, const FVector2D& PawnXY,
+                                                       const bool bHasJumped)
+{
+	using namespace PlayerCameraTerrainFollow;
+	if (DeltaTime <= 0.f)
+	{
+		return;
+	}
+	const float PanSpeed = bHasJumped ? 0.f : FVector2D::Distance(PawnXY, M_TerrainFollow.M_LastPawnXY) / DeltaTime;
+	M_TerrainFollow.M_SmoothedPanSpeed = FMath::FInterpTo(M_TerrainFollow.M_SmoothedPanSpeed, PanSpeed, DeltaTime,
+	                                                      PanSpeedSmoothing);
+	// Steep enough that the climb onto a structure ahead never outpaces the rise speed; standing still is steepest.
+	const float RiseSpeed = M_CachedCameraSettings.M_TerrainFollowStructureRiseSpeed;
+	M_TerrainFollow.M_StructureRampSlope = FMath::Clamp(
+		RiseSpeed / FMath::Max(M_TerrainFollow.M_SmoothedPanSpeed, KINDA_SMALL_NUMBER),
+		GentlestRampSlope, SteepestRampSlope);
+}
+
+void UPlayerCameraController::AddGroundStructuresOfActor(AActor& Actor, const TSet<FSoftObjectPath>& GroundMeshPaths)
+{
+	const TInlineComponentArray<UStaticMeshComponent*> MeshComponents(&Actor);
+	for (UStaticMeshComponent* const MeshComponent : MeshComponents)
+	{
+		const UStaticMesh* const StaticMesh = MeshComponent->GetStaticMesh();
+		if (StaticMesh == nullptr || not GroundMeshPaths.Contains(FSoftObjectPath(StaticMesh)))
+		{
+			continue;
+		}
+		M_TerrainFollow.M_GroundStructures.Add(PlayerCameraTerrainFollow::BuildGroundStructure(*MeshComponent));
+	}
+}
+
+TArray<UPrimitiveComponent*> UPlayerCameraController::GetTerrainFollowGroundStructures() const
+{
+	TArray<UPrimitiveComponent*> StructureComponents;
+	for (const FPlayerCameraGroundStructure& GroundStructure : M_TerrainFollow.M_GroundStructures)
+	{
+		if (UPrimitiveComponent* const StructureComponent = GroundStructure.M_Component.Get())
+		{
+			StructureComponents.Add(StructureComponent);
+		}
+	}
+	return StructureComponents;
 }
 
 bool UPlayerCameraController::GetIsLockedOrDisabled() const

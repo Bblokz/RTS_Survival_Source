@@ -11,6 +11,7 @@
 class USpringArmComponent;
 class ACameraPawn;
 class AActor;
+class UPrimitiveComponent;
 
 UENUM(BlueprintType)
 enum class ECameraBoundaryAxisSpace : uint8
@@ -78,6 +79,32 @@ struct FPlayerCameraBoundarySubmissionCache
  * @brief Terrain-follow state of the camera pivot: the pivot keeps the height above the landscape it had at the
  * player start, so zooming in works the same in a valley as on a ridge.
  */
+// Which ground a camera ground query reads.
+enum class EPlayerCameraGroundQuery : uint8
+{
+	// The landscape or a ground structure right under the location.
+	UnderLocation,
+	// Also the ramps around ground structures, so the camera climbs onto them instead of jumping up their edges.
+	WithStructureRamps
+};
+
+/**
+ * @brief A placed viaduct or bridge piece the camera rides over, with its top heights spread into a ramp around it.
+ * Built once per piece; the camera reads its ramp heights instead of tracing the piece around it every frame.
+ */
+struct FPlayerCameraGroundStructure
+{
+	TWeakObjectPtr<UPrimitiveComponent> M_Component;
+	// World XY of the grid's first cell; the grid covers the piece's bounds plus the ramp's run-out.
+	FVector2D M_GridOrigin = FVector2D::ZeroVector;
+	float M_CellSize = 100.f;
+	int32 M_CellCountX = 0;
+	int32 M_CellCountY = 0;
+	// Per ramp slope (1, 2, 4, 8, 16), then per cell row by row: the highest of (piece top minus slope times distance
+	// to it). Steep slopes let a resting camera come down beside the piece; gentle ones lift a panning camera early.
+	TArray<float> M_RampHeights;
+};
+
 USTRUCT()
 struct FPlayerCameraTerrainFollowState
 {
@@ -94,6 +121,23 @@ struct FPlayerCameraTerrainFollowState
 
 	// Pivot XY last frame; a jump larger than a pan (minimap click, scripted move) snaps the height instead of gliding.
 	FVector2D M_LastPawnXY = FVector2D::ZeroVector;
+
+	// Placed meshes from the camera settings' ground mesh list (viaducts, bridges) that count as ground for the camera
+	// only; their collision stays off the Landscape channel. Gathered once, at the first terrain follow frame.
+	TArray<FPlayerCameraGroundStructure> M_GroundStructures;
+	bool bM_HasGatheredGroundStructures = false;
+
+	// Smoothed horizontal pivot speed; the faster the pan, the earlier (gentler ramp) the camera climbs onto a structure.
+	float M_SmoothedPanSpeed = 0.f;
+	// Ramp slope the camera floor reads this frame, from M_SmoothedPanSpeed and the structure rise speed setting.
+	float M_StructureRampSlope = 1.f;
+
+	// How far the spring arm's camera lag still holds the camera below the pivot's terrain follow climbs (or above
+	// its descents). The socket offset adds it back, so only panning lags and the camera keeps its ground clearance.
+	float M_TerrainFollowCameraLag = 0.f;
+	// The spring arm's own socket offset, before the lag correction is added to it.
+	FVector M_BaseSocketOffset = FVector::ZeroVector;
+	bool bM_HasBaseSocketOffset = false;
 };
 
 /**
@@ -239,6 +283,9 @@ public:
 
 	/** @return False until the pivot's height above the landscape at the player start has been measured. */
 	bool GetTerrainFollowHeightAboveGround(float& OutHeightAboveGround) const;
+
+	/** @return The placed viaduct and bridge pieces the camera rides over as ground (empty before the first frame). */
+	TArray<UPrimitiveComponent*> GetTerrainFollowGroundStructures() const;
 
 	bool GetIsCameraMovementDisabled() const { return bM_IsCameraMovementDisabled; }
 
@@ -393,8 +440,25 @@ private:
 	/**
 	 * @brief Raises or lowers the camera pivot with the landscape under it, the way aircraft follow terrain.
 	 * Paused while the camera is locked or disabled, so scripted shots keep the height they computed with.
+	 * @return How far it moved the pivot up (positive) or down this frame.
 	 */
-	void Tick_FollowTerrainHeight(const float DeltaTime);
+	float Tick_FollowTerrainHeight(const float DeltaTime);
+
+	/**
+	 * @brief Spring arm camera lag would trail the camera behind each terrain follow height change and into the slope
+	 * or structure ahead; this adds the trailing height back through the socket offset, so only panning lags.
+	 * @param DeltaTime Frame time, the same the spring arm lags with this frame.
+	 * @param FollowHeightChange How far terrain follow moved the pivot up or down this frame.
+	 */
+	void Tick_CancelTerrainFollowCameraLag(const float DeltaTime, const float FollowHeightChange);
+
+	/**
+	 * @brief Mirrors USpringArmComponent's location lag (substeps included) for a height gap alone.
+	 * @return The part of the gap the lag still holds back after this frame.
+	 */
+	float GetSpringArmLagAfterFrame(const float HeightGap, const float DeltaTime) const;
+
+	FVector GetBaseSocketOffset() const;
 
 	// Measures the pivot's height above the ground once, at the first frame the ground under it is found.
 	bool TryCaptureHeightAboveGround();
@@ -403,7 +467,7 @@ private:
 	 * @brief Pivot heights that keep the pivot at its height above ground and the camera (hanging behind the pivot on
 	 * the spring arm) clear of the ground under it.
 	 * @param PawnLocation Current pivot location.
-	 * @param GroundHeightUnderPawn Landscape height under the pivot.
+	 * @param GroundHeightUnderPawn Ground height under the pivot (landscape or ground structure).
 	 * @param OutTargetHeight Height the pivot glides towards.
 	 * @param OutMinHeight Lowest pivot height that keeps the pivot on and the camera clear of the ground; no glide goes lower.
 	 */
@@ -411,12 +475,11 @@ private:
 	                             float& OutTargetHeight, float& OutMinHeight) const;
 
 	/**
-	 * @brief Spring arm lag trails the camera behind a pivot that climbs fast; this lifts the pivot so the trailing
-	 * camera itself stays out of the slope.
-	 * @param PawnLocation Current pivot location.
-	 * @return Lowest pivot height for the lagged camera; the lowest float when the lagged camera is clear.
+	 * @brief Spring arm lag trails the camera behind the pivot while panning, over other ground than its rest spot.
+	 * @param CameraHeightAbovePawn The camera's height above the pivot at rest.
+	 * @return Lowest pivot height that keeps the trailing camera clear; the lowest float without a camera or ground.
 	 */
-	float GetPawnHeightToLiftLaggedCamera(const FVector& PawnLocation) const;
+	float GetPawnHeightToClearTrailingCamera(const float CameraHeightAbovePawn) const;
 
 	/**
 	 * @brief Traces the landscape channel straight down, skipping movable blockers.
@@ -425,6 +488,28 @@ private:
 	 * @return False when there is no static ground under the location (off the landscape, menu maps).
 	 */
 	bool TraceLandscapeGroundHeight(const FVector& Location, float& OutGroundHeight) const;
+
+	/**
+	 * @brief The ground the camera follows: the landscape, or a ground structure (viaduct, bridge) on top of it.
+	 * @param Location XY to trace at.
+	 * @param Query Whether the ramps around ground structures count too (for the camera, not the pivot).
+	 * @param OutGroundHeight The highest of them when found.
+	 * @return False when neither the landscape nor a structure is under the location.
+	 */
+	bool TraceCameraGroundHeight(const FVector& Location, const EPlayerCameraGroundQuery Query,
+	                             float& OutGroundHeight) const;
+
+	/**
+	 * @brief Highest ground structure (or structure ramp) at the location, see TraceCameraGroundHeight.
+	 * @return False when no ground structure or ramp covers the location.
+	 */
+	bool TraceGroundStructureHeight(const FVector& Location, const EPlayerCameraGroundQuery Query,
+	                                float& OutStructureHeight) const;
+
+	// Finds the placed components that use the camera settings' ground meshes.
+	void GatherGroundStructures();
+	void UpdateStructureRampSlope(const float DeltaTime, const FVector2D& PawnXY, const bool bHasJumped);
+	void AddGroundStructuresOfActor(AActor& Actor, const TSet<FSoftObjectPath>& GroundMeshPaths);
 
 	UPROPERTY()
 	FPlayerCameraTerrainFollowState M_TerrainFollow;

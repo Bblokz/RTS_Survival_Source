@@ -3,6 +3,7 @@
 #include "CameraTerrainFollowTestSubsystem.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -20,6 +21,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSCameraFollowTest, Log, All);
 namespace CameraTerrainFollowTestPrivate
 {
 	const TCHAR* const ValidateSwitch = TEXT("CameraTerrainFollowValidate");
+	// Skips the valley runs and only crosses the ground structure (faster iteration on structure changes).
+	const TCHAR* const StructureOnlySwitch = TEXT("CameraFollowStructureOnly");
 	constexpr float StartDelaySeconds = 5.f;
 	constexpr float StartTimeoutSeconds = 240.f;
 	constexpr float ZoomSettleSeconds = 1.5f;
@@ -53,6 +56,22 @@ namespace CameraTerrainFollowTestPrivate
 	constexpr int32 OscillationWindowFrames = 3;
 	// Mission cinematics that interrupt a run more often than this end the test.
 	constexpr int32 MaxRunRestarts = 6;
+
+	// The crossing starts and ends this far past the structure's bounds.
+	constexpr float CrossOvershoot = 3000.f;
+	// Without the look-ahead ramp a 10 m pier lifts the camera its full height in one frame at its edge.
+	constexpr float MaxStructureHeightStep = 300.f;
+	constexpr int32 CrossStepBegin = 0;
+	constexpr int32 CrossStepSettle = 1;
+	constexpr int32 CrossStepForward = 2;
+	constexpr int32 CrossStepBack = 3;
+	constexpr int32 CrossStepCentre = 4;
+	constexpr int32 CrossStepBeside = 5;
+	// The beside spot lies this far off the structure's edge, in the gap towards the crossing start.
+	constexpr float BesideEdgeDistance = 300.f;
+	constexpr float BesideSearchStep = 50.f;
+	// Settling beside the structure includes the pan speed decaying to rest and the glide coming down.
+	constexpr float BesideSettleSeconds = 4.f;
 }
 
 bool UCameraTerrainFollowTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -94,6 +113,9 @@ void UCameraTerrainFollowTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case ECameraTerrainFollowTestStage::PanBackToRidge:
 		TickPanBackToRidge(DeltaTime);
+		return;
+	case ECameraTerrainFollowTestStage::StructureCrossing:
+		TickStructureCrossing(DeltaTime);
 		return;
 	case ECameraTerrainFollowTestStage::LockedCamera:
 		TickLockedCamera();
@@ -199,6 +221,40 @@ bool UCameraTerrainFollowTestSubsystem::StartGameAndGetIsReady() const
 }
 
 bool UCameraTerrainFollowTestSubsystem::TraceGround(const FVector2D& LocationXY, float& OutGroundHeight) const
+{
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return false;
+	}
+	using namespace CameraTerrainFollowTestPrivate;
+	FHitResult Hit;
+	const FVector TraceStart(LocationXY.X, LocationXY.Y, GroundTraceHalfHeight);
+	const FVector TraceEnd(LocationXY.X, LocationXY.Y, -GroundTraceHalfHeight);
+	bool bHasGround = TraceLandscapeOnly(LocationXY, OutGroundHeight);
+	if (not bHasGround)
+	{
+		OutGroundHeight = TNumericLimits<float>::Lowest();
+	}
+	const UPlayerCameraController* CameraController = GetCameraController();
+	if (not IsValid(CameraController))
+	{
+		return bHasGround;
+	}
+	for (UPrimitiveComponent* GroundStructure : CameraController->GetTerrainFollowGroundStructures())
+	{
+		FHitResult StructureHit;
+		if (not GroundStructure->LineTraceComponent(StructureHit, TraceStart, TraceEnd, FCollisionQueryParams()))
+		{
+			continue;
+		}
+		OutGroundHeight = FMath::Max(OutGroundHeight, StructureHit.ImpactPoint.Z);
+		bHasGround = true;
+	}
+	return bHasGround;
+}
+
+bool UCameraTerrainFollowTestSubsystem::TraceLandscapeOnly(const FVector2D& LocationXY, float& OutGroundHeight) const
 {
 	const UWorld* World = GetWorld();
 	if (not IsValid(World))
@@ -322,6 +378,11 @@ void UCameraTerrainFollowTestSubsystem::TickWaitingForStart()
 	const bool bHasValley = FindValleyLocation();
 	LogInfo(FString::Printf(TEXT("valley %s ground=%.1f drop=%.1f meaningful=%d"), *M_ValleyXY.ToString(),
 	                        M_ValleyGroundHeight, M_StartGroundHeight - M_ValleyGroundHeight, bHasValley));
+	if (FParse::Param(FCommandLine::Get(), StructureOnlySwitch))
+	{
+		EnterStage(ECameraTerrainFollowTestStage::StructureCrossing);
+		return;
+	}
 	BeginRun(0);
 }
 
@@ -367,9 +428,11 @@ FString UCameraTerrainFollowTestSubsystem::GetRunLabel() const
 bool UCameraTerrainFollowTestSubsystem::GetIsWaitingForMissionCamera()
 {
 	using namespace CameraTerrainFollowTestPrivate;
+	const bool bIsStructureStage = M_Stage == ECameraTerrainFollowTestStage::StructureCrossing;
 	const bool bIsRunStage = M_Stage == ECameraTerrainFollowTestStage::RidgeAtMinZoom
 		|| M_Stage == ECameraTerrainFollowTestStage::Valley
-		|| M_Stage == ECameraTerrainFollowTestStage::PanBackToRidge;
+		|| M_Stage == ECameraTerrainFollowTestStage::PanBackToRidge
+		|| bIsStructureStage;
 	const UPlayerCameraController* CameraController = GetCameraController();
 	if (not bIsRunStage || not IsValid(CameraController))
 	{
@@ -395,6 +458,11 @@ bool UCameraTerrainFollowTestSubsystem::GetIsWaitingForMissionCamera()
 	{
 		Check(false, TEXT("runs"), TEXT("mission cinematics kept interrupting the runs"));
 		Finish();
+		return true;
+	}
+	if (bIsStructureStage)
+	{
+		EnterStage(ECameraTerrainFollowTestStage::StructureCrossing);
 		return true;
 	}
 	BeginRun(M_RunIndex);
@@ -427,6 +495,18 @@ void UCameraTerrainFollowTestSubsystem::TrackPanHeightStep(const float PawnHeigh
 		++M_PanOscillationCount;
 	}
 	M_PanFramesSinceReversal = 0;
+}
+
+void UCameraTerrainFollowTestSubsystem::ResetPanTracking(const float PawnHeight)
+{
+	M_PanAlpha = 0.f;
+	M_PanLastPawnHeight = PawnHeight;
+	M_PanMaxHeightStep = 0.f;
+	M_PanMaxHeightSpeed = 0.f;
+	M_PanLastSignificantStep = 0.f;
+	M_PanFramesSinceReversal = 0;
+	M_PanOscillationCount = 0;
+	M_PanMinCameraClearance = TNumericLimits<float>::Max();
 }
 
 void UCameraTerrainFollowTestSubsystem::TickRidgeAtMinZoom()
@@ -486,14 +566,7 @@ void UCameraTerrainFollowTestSubsystem::TickValley()
 		Check(GetCameraLocation().Z < M_StartGroundHeight, Label + TEXT(" camera goes below the ridge height"),
 		      FString::Printf(TEXT("cameraZ=%.1f ridgeGround=%.1f"), GetCameraLocation().Z, M_StartGroundHeight));
 	}
-	M_PanAlpha = 0.f;
-	M_PanLastPawnHeight = PawnLocation.Z;
-	M_PanMaxHeightStep = 0.f;
-	M_PanMaxHeightSpeed = 0.f;
-	M_PanLastSignificantStep = 0.f;
-	M_PanFramesSinceReversal = 0;
-	M_PanOscillationCount = 0;
-	M_PanMinCameraClearance = TNumericLimits<float>::Max();
+	ResetPanTracking(PawnLocation.Z);
 	EnterStage(ECameraTerrainFollowTestStage::PanBackToRidge);
 }
 
@@ -538,6 +611,221 @@ void UCameraTerrainFollowTestSubsystem::TickPanBackToRidge(const float DeltaTime
 		BeginRun(M_RunIndex + 1);
 		return;
 	}
+	EnterStage(ECameraTerrainFollowTestStage::StructureCrossing);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Structure crossing
+// ---------------------------------------------------------------------------------------------------------------
+
+void UCameraTerrainFollowTestSubsystem::TickStructureCrossing(const float DeltaTime)
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	switch (M_StageStep)
+	{
+	case CrossStepBegin:
+		BeginStructureCrossing();
+		return;
+	case CrossStepSettle:
+		TickStructureSettleAtStart();
+		return;
+	case CrossStepForward:
+		TickStructureForwardPan(DeltaTime);
+		return;
+	case CrossStepBack:
+		if (TickStructurePan(DeltaTime, M_CrossEndXY, M_CrossStartXY))
+		{
+			CheckStructurePans();
+		}
+		return;
+	case CrossStepCentre:
+		TickStructureCentre();
+		return;
+	case CrossStepBeside:
+		TickStructureBeside();
+		return;
+	default:
+		return;
+	}
+}
+
+void UCameraTerrainFollowTestSubsystem::BeginStructureCrossing()
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	UPlayerCameraController* CameraController = GetCameraController();
+	if (not IsValid(CameraController))
+	{
+		Finish();
+		return;
+	}
+	const UPrimitiveComponent* TallestStructure = nullptr;
+	float TallestHeight = 0.f;
+	const TArray<UPrimitiveComponent*> GroundStructures = CameraController->GetTerrainFollowGroundStructures();
+	for (const UPrimitiveComponent* GroundStructure : GroundStructures)
+	{
+		if (GroundStructure->Bounds.BoxExtent.Z > TallestHeight)
+		{
+			TallestStructure = GroundStructure;
+			TallestHeight = GroundStructure->Bounds.BoxExtent.Z;
+		}
+	}
+	LogInfo(FString::Printf(TEXT("[structure] %d ground structures on the map"), GroundStructures.Num()));
+	if (TallestStructure == nullptr)
+	{
+		LogInfo(TEXT("[structure] none: crossing skipped"));
+		EnterStage(ECameraTerrainFollowTestStage::LockedCamera);
+		return;
+	}
+	// Viaduct pieces run along their mesh +X; the crossing follows the line over the neighbouring pieces too.
+	FVector Along = TallestStructure->GetForwardVector();
+	Along.Z = 0.f;
+	const FVector2D AlongXY = FVector2D(Along.GetSafeNormal());
+	M_CrossAlongXY = AlongXY;
+	const float HalfLength = TallestStructure->Bounds.BoxExtent.Size2D() + CrossOvershoot;
+	M_CrossCentreXY = FVector2D(TallestStructure->Bounds.Origin.X, TallestStructure->Bounds.Origin.Y);
+	M_CrossStartXY = M_CrossCentreXY - AlongXY * HalfLength;
+	M_CrossEndXY = M_CrossCentreXY + AlongXY * HalfLength;
+	M_RunRotation = M_StartRotation;
+	CameraController->SetCustomCameraZoomLevel(CameraController->GetCameraSettings().M_MinZoomLimit);
+	MovePawnTo(M_CrossStartXY);
+	LogInfo(FString::Printf(TEXT("[structure] crossing %s from %s to %s over %s (top %.1f)"),
+	                        *GetNameSafe(TallestStructure->GetOwner()), *M_CrossStartXY.ToString(),
+	                        *M_CrossEndXY.ToString(), *M_CrossCentreXY.ToString(),
+	                        TallestStructure->Bounds.GetBox().Max.Z));
+	M_StageStartSeconds = GetNow();
+	M_StageStep = CrossStepSettle;
+}
+
+void UCameraTerrainFollowTestSubsystem::TickStructureSettleAtStart()
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	const ACameraPawn* CameraPawn = GetCameraPawn();
+	if (GetStageSeconds() < ValleySettleSeconds || not IsValid(CameraPawn))
+	{
+		return;
+	}
+	ResetPanTracking(CameraPawn->GetActorLocation().Z);
+	M_StageStep = CrossStepForward;
+}
+
+bool UCameraTerrainFollowTestSubsystem::TickStructurePan(const float DeltaTime, const FVector2D& FromXY,
+                                                         const FVector2D& ToXY)
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	const ACameraPawn* CameraPawn = GetCameraPawn();
+	if (not IsValid(CameraPawn))
+	{
+		return false;
+	}
+	TrackPanHeightStep(CameraPawn->GetActorLocation().Z, DeltaTime);
+	M_PanMinCameraClearance = FMath::Min(M_PanMinCameraClearance, GetCameraHeightAboveGround());
+	if (M_PanAlpha >= 1.f)
+	{
+		return true;
+	}
+	const float PanDistance = FMath::Max(1.f, FVector2D::Distance(FromXY, ToXY));
+	M_PanAlpha = FMath::Min(1.f, M_PanAlpha + DeltaTime * PanSpeed / PanDistance);
+	MovePawnTo(FMath::Lerp(FromXY, ToXY, M_PanAlpha));
+	return false;
+}
+
+void UCameraTerrainFollowTestSubsystem::TickStructureForwardPan(const float DeltaTime)
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	if (not TickStructurePan(DeltaTime, M_CrossStartXY, M_CrossEndXY))
+	{
+		return;
+	}
+	// The back pan keeps tracking from here, so the oscillation count and clearance cover both directions.
+	M_CrossForwardMaxHeightStep = M_PanMaxHeightStep;
+	LogInfo(FString::Printf(TEXT("[structure] forward: largest height step=%.1f (%.0f/s) lowest camera clearance=%.1f"),
+	                        M_PanMaxHeightStep, M_PanMaxHeightSpeed, M_PanMinCameraClearance));
+	M_PanAlpha = 0.f;
+	M_StageStep = CrossStepBack;
+}
+
+void UCameraTerrainFollowTestSubsystem::CheckStructurePans()
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	LogInfo(FString::Printf(TEXT("[structure] back: largest height step=%.1f (%.0f/s) lowest camera clearance=%.1f"),
+	                        M_PanMaxHeightStep, M_PanMaxHeightSpeed, M_PanMinCameraClearance));
+	const float LargestStep = FMath::Max(M_CrossForwardMaxHeightStep, M_PanMaxHeightStep);
+	Check(M_PanMinCameraClearance >= -1.f, TEXT("[structure] camera never inside the structure or the ground"),
+	      FString::Printf(TEXT("lowest=%.1f"), M_PanMinCameraClearance));
+	Check(LargestStep < MaxStructureHeightStep, TEXT("[structure] camera ramps up instead of jumping at the edges"),
+	      FString::Printf(TEXT("largest step=%.1f limit=%.1f"), LargestStep, MaxStructureHeightStep));
+	Check(M_PanOscillationCount == 0, TEXT("[structure] height follows without up-down-up oscillation"),
+	      FString::Printf(TEXT("oscillations=%d"), M_PanOscillationCount));
+	MovePawnTo(M_CrossCentreXY);
+	M_StageStartSeconds = GetNow();
+	M_StageStep = CrossStepCentre;
+}
+
+void UCameraTerrainFollowTestSubsystem::TickStructureCentre()
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	const ACameraPawn* CameraPawn = GetCameraPawn();
+	if (GetStageSeconds() < ValleySettleSeconds || not IsValid(CameraPawn))
+	{
+		return;
+	}
+	const FVector PawnLocation = CameraPawn->GetActorLocation();
+	float StructureGround = 0.f;
+	TraceGround(FVector2D(PawnLocation.X, PawnLocation.Y), StructureGround);
+	const float PawnGap = PawnLocation.Z - StructureGround;
+	LogInfo(FString::Printf(TEXT("[structure] on top: pawn=%s ground=%.1f gap=%.1f cameraAboveGround=%.1f"),
+	                        *PawnLocation.ToString(), StructureGround, PawnGap, GetCameraHeightAboveGround()));
+	Check(PawnGap > M_HeightAboveGround - HeightTolerance, TEXT("[structure] pivot rides on top of the structure"),
+	      FString::Printf(TEXT("gap=%.1f expected at least=%.1f"), PawnGap, M_HeightAboveGround));
+	if (not FindBesideStructureLocation())
+	{
+		LogInfo(TEXT("[structure] no open ground beside the structure along the crossing: beside check skipped"));
+		EnterStage(ECameraTerrainFollowTestStage::LockedCamera);
+		return;
+	}
+	MovePawnTo(M_BesideXY);
+	M_StageStartSeconds = GetNow();
+	M_StageStep = CrossStepBeside;
+}
+
+bool UCameraTerrainFollowTestSubsystem::FindBesideStructureLocation()
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	const float SearchLength = FVector2D::Distance(M_CrossCentreXY, M_CrossStartXY);
+	for (float Distance = 0.f; Distance <= SearchLength; Distance += BesideSearchStep)
+	{
+		const FVector2D CandidateXY = M_CrossCentreXY - M_CrossAlongXY * Distance;
+		float Ground = 0.f;
+		float Landscape = 0.f;
+		if (not TraceGround(CandidateXY, Ground) || not TraceLandscapeOnly(CandidateXY, Landscape)
+			|| Ground > Landscape + 1.f)
+		{
+			continue;
+		}
+		M_BesideXY = CandidateXY - M_CrossAlongXY * BesideEdgeDistance;
+		return TraceGround(M_BesideXY, Ground) && TraceLandscapeOnly(M_BesideXY, Landscape) && Ground <= Landscape + 1.f;
+	}
+	return false;
+}
+
+void UCameraTerrainFollowTestSubsystem::TickStructureBeside()
+{
+	using namespace CameraTerrainFollowTestPrivate;
+	const ACameraPawn* CameraPawn = GetCameraPawn();
+	if (GetStageSeconds() < BesideSettleSeconds || not IsValid(CameraPawn))
+	{
+		return;
+	}
+	const FVector PawnLocation = CameraPawn->GetActorLocation();
+	float Landscape = 0.f;
+	TraceLandscapeOnly(M_BesideXY, Landscape);
+	const float PawnGap = PawnLocation.Z - Landscape;
+	LogInfo(FString::Printf(TEXT("[structure] at rest %.0f off the edge: pawn=%s landscape=%.1f gap=%.1f cameraAboveLandscape=%.1f"),
+	                        BesideEdgeDistance, *PawnLocation.ToString(), Landscape, PawnGap,
+	                        GetCameraLocation().Z - Landscape));
+	Check(FMath::Abs(PawnGap - M_HeightAboveGround) < HeightTolerance,
+	      TEXT("[structure] camera at rest beside the structure comes down to its normal height"),
+	      FString::Printf(TEXT("gap=%.1f expected=%.1f"), PawnGap, M_HeightAboveGround));
 	EnterStage(ECameraTerrainFollowTestStage::LockedCamera);
 }
 

@@ -2,6 +2,8 @@
 
 #include "RTSCameraDeveloperSettings.h"
 
+#include "Engine/StaticMesh.h"
+
 FRTSCameraTuningSettings FRTSCameraTuningSettings::MakeCinematicDefaults()
 {
 	FRTSCameraTuningSettings CinematicDefaults = FRTSCameraTuningSettings();
@@ -19,6 +21,24 @@ URTSCameraDeveloperSettings::URTSCameraDeveloperSettings()
 {
 	CategoryName = TEXT("RTS");
 	SectionName = TEXT("Camera");
+	InitDefaultTerrainFollowGroundMeshes();
+}
+
+void URTSCameraDeveloperSettings::InitDefaultTerrainFollowGroundMeshes()
+{
+	// The broken A4 viaduct on the Ore Mountains map: its piers and ends stand 8-11 m tall, and units drive under the
+	// spur's arches, so the pieces keep BlockAll and only the camera rides over them. The flat rubble fans are left out.
+	const TCHAR* const A4ViaductFolder = TEXT("/Game/RTS_Survival/Blueprints/Environment/OreMountains/A4Viaduct/");
+	const TCHAR* const A4ViaductMeshNames[] = {
+		TEXT("SM_A4Viaduct_P1_SouthEnd"), TEXT("SM_A4Viaduct_P2_SouthPier"), TEXT("SM_A4Viaduct_P3_NorthPier"),
+		TEXT("SM_A4Viaduct_P4_NorthEnd"), TEXT("SM_A4Viaduct_R1_SouthSpan"), TEXT("SM_A4Viaduct_R2_NorthSpan"),
+		TEXT("SM_A4Viaduct_Spur_Kurve")
+	};
+	for (const TCHAR* const MeshName : A4ViaductMeshNames)
+	{
+		const FString MeshPath = FString::Printf(TEXT("%s%s.%s"), A4ViaductFolder, MeshName, MeshName);
+		M_TerrainFollowGroundMeshes.Add(TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(MeshPath)));
+	}
 }
 
 const URTSCameraDeveloperSettings* URTSCameraDeveloperSettings::Get()

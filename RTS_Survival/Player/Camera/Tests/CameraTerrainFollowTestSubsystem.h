@@ -16,6 +16,7 @@ enum class ECameraTerrainFollowTestStage : uint8
 	RidgeAtMinZoom,
 	Valley,
 	PanBackToRidge,
+	StructureCrossing,
 	LockedCamera,
 	ExitPending,
 	Finished
@@ -23,7 +24,8 @@ enum class ECameraTerrainFollowTestStage : uint8
 
 /**
  * @brief Headless check of the camera's terrain follow: launch a map with -CameraTerrainFollowValidate (-game).
- * It moves the camera between the start and the lowest ground nearby and logs RTS_CAMERA_FOLLOW_TEST PASS/FAIL lines.
+ * It moves the camera between the start and the lowest ground nearby, then along the tallest ground structure
+ * (viaduct, bridge) from the camera settings when the map has one, and logs RTS_CAMERA_FOLLOW_TEST PASS/FAIL lines.
  */
 UCLASS()
 class RTS_SURVIVAL_API UCameraTerrainFollowTestSubsystem : public UTickableWorldSubsystem
@@ -47,7 +49,9 @@ private:
 	UPlayerCameraController* GetCameraController() const;
 	ACameraPawn* GetCameraPawn() const;
 	bool StartGameAndGetIsReady() const;
+	// The ground the camera should follow: the landscape or a ground structure on it, whichever is higher.
 	bool TraceGround(const FVector2D& LocationXY, float& OutGroundHeight) const;
+	bool TraceLandscapeOnly(const FVector2D& LocationXY, float& OutGroundHeight) const;
 	float GetCameraHeightAboveGround() const;
 	FVector GetCameraLocation() const;
 	void MovePawnTo(const FVector2D& LocationXY) const;
@@ -62,6 +66,20 @@ private:
 	void BeginRun(const int32 RunIndex);
 	FString GetRunLabel() const;
 	void TrackPanHeightStep(const float PawnHeight, const float DeltaTime);
+	void ResetPanTracking(const float PawnHeight);
+
+	// Structure crossing: pan at min zoom over the tallest ground structure both ways, then stop on top of it.
+	void TickStructureCrossing(const float DeltaTime);
+	void BeginStructureCrossing();
+	void TickStructureSettleAtStart();
+	/** @return True once the pan reached its end. */
+	bool TickStructurePan(const float DeltaTime, const FVector2D& FromXY, const FVector2D& ToXY);
+	void TickStructureForwardPan(const float DeltaTime);
+	void CheckStructurePans();
+	void TickStructureCentre();
+	// Standing still in the gap beside the structure, the camera must come down to its normal height (no ramp).
+	bool FindBesideStructureLocation();
+	void TickStructureBeside();
 
 	/**
 	 * @brief Mission cinematics lock the camera (terrain follow pauses then, by design); the run waits and restarts.
@@ -107,4 +125,12 @@ private:
 	int32 M_PanFramesSinceReversal = 0;
 	int32 M_PanOscillationCount = 0;
 	float M_LockedPawnHeight = 0.f;
+
+	// The crossing line over the tallest ground structure: both ends lie past the structure, the centre on top of it.
+	FVector2D M_CrossStartXY = FVector2D::ZeroVector;
+	FVector2D M_CrossEndXY = FVector2D::ZeroVector;
+	FVector2D M_CrossCentreXY = FVector2D::ZeroVector;
+	float M_CrossForwardMaxHeightStep = 0.f;
+	FVector2D M_CrossAlongXY = FVector2D::ZeroVector;
+	FVector2D M_BesideXY = FVector2D::ZeroVector;
 };

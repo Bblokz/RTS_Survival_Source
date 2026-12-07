@@ -6,6 +6,8 @@
 #include "Engine/DeveloperSettings.h"
 #include "RTSCameraDeveloperSettings.generated.h"
 
+class UStaticMesh;
+
 /**
  * @brief Zoom, pitch and movement speed tuning for the player camera.
  * One instance holds the normal gameplay values, another holds the cinematic override values.
@@ -86,6 +88,15 @@ struct FRTSCameraTuningSettings
 	float M_TerrainFollowMinCameraClearance = 100.f;
 
 	/**
+	 * @brief How fast the camera may climb onto a ground structure (viaduct, bridge) while panning towards it, in Unreal
+	 * units per second: it starts rising as far before the edge as that takes (at most a 45 degree ramp) instead of
+	 * jumping up the edge. Standing still, the camera may come down right beside the structure.
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category="Camera|Terrain Follow",
+		meta=(ClampMin="100.0", UIMin="100.0", EditCondition="bM_FollowTerrainHeight"))
+	float M_TerrainFollowStructureRiseSpeed = 2500.f;
+
+	/**
 	 * @brief Builds the cinematic preset: a wider zoom range and a higher pitch limit for capture work.
 	 * All other values match the gameplay defaults.
 	 */
@@ -124,6 +135,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="Camera|Cinematic")
 	FRTSCameraTuningSettings M_CinematicCameraSettings = FRTSCameraTuningSettings::MakeCinematicDefaults();
 
+	/**
+	 * @brief Meshes the camera's terrain follow treats as ground on top of the landscape: viaducts and bridges whose
+	 * collision stays off the Landscape channel, so cursor clicks and unit ground traces still reach the ground under
+	 * them. Only pieces placed in the level when the game starts are seen.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Camera|Terrain Follow")
+	TArray<TSoftObjectPtr<UStaticMesh>> M_TerrainFollowGroundMeshes;
+
 	static const URTSCameraDeveloperSettings* Get();
 
 	/**
@@ -131,4 +150,7 @@ public:
 	 * @return The tuning the camera should be driven with this session.
 	 */
 	const FRTSCameraTuningSettings& GetActiveCameraSettings() const;
+
+private:
+	void InitDefaultTerrainFollowGroundMeshes();
 };
