@@ -29,6 +29,10 @@ public:
 	int32 GetHarvestBuildingPoints() const { return BuildingPointsFromStock; }
 	int32 GetTrainingPoints() const;
 	int32 GetBuildingPoints() const;
+	/** @return The supply crane once it stands (built and alive), else null. */
+	ABuildingExpansion* GetStandingCrane() const;
+	int32 GetCraneDefenseCount() const { return CraneDefenseCount; }
+	bool GetIsCraneQueueBusy() const { return CraneDefenseSlot.Building.IsValid(); }
 
 protected:
 	virtual void BeginPlay() override;
@@ -42,6 +46,29 @@ private:
 	bool TryOrderAdditionalDropOff(ANomadicVehicle& HQ, const TArray<ANomadicVehicle*>& Nomads,
 		const UGameResourceManager* Resources);
 	void PlanDefense(const TArray<ANomadicVehicle*>& Nomads);
+	// The supply crane: built once the Gamma Facility stands; while it stands it runs a second defense queue
+	// (like the player's crane), for every build focus.
+	void PlanCrane(const TArray<ANomadicVehicle*>& Nomads);
+	void PlanCraneDefense(const TArray<ANomadicVehicle*>& Nomads);
+	void SetCraneWorking(bool bWorking) const;
+
+	struct FStandaloneSlot
+	{
+		TWeakObjectPtr<ABuildingExpansion> Building;
+		double StartedAt = 0.0;
+		double Duration = 0.0;
+	};
+	/** @return Whether the slot's structure finished this think (the slot is then empty). */
+	bool UpdateStandaloneSlot(FStandaloneSlot& Slot, double Now) const;
+	/**
+	 * @brief Spends the points and spawns a field-defense style structure (built in place, no truck) on a ring around
+	 * Origin, clear of the nomads, the defenses and the crane. Refunds when nothing could start.
+	 * @return The structure being built, or null.
+	 */
+	ABuildingExpansion* TryStartStandalone(const TCHAR* ClassPath, const FVector& Origin, float Radius,
+		int32 SampleCount, float NomadClearance, float BuildingClearance, int32 PointCost,
+		const TArray<ANomadicVehicle*>& Nomads);
+	bool GetIsNearStandalone(const FVector& Location, float Clearance) const;
 	void PlanTraining(const TArray<ANomadicVehicle*>& Nomads, const UGameResourceManager* Resources);
 	bool TryFindDeploymentSite(const ANomadicVehicle& Truck, const TArray<ANomadicVehicle*>& Nomads,
 		const UGameResourceManager* Resources, FVector& OutLocation, UResourceComponent*& OutExpansionField, bool bAllowLocalSite = true) const;
@@ -75,6 +102,11 @@ private:
 
 	TWeakObjectPtr<ABuildingExpansion> ActiveDefense;
 	TArray<TWeakObjectPtr<ABuildingExpansion>> Defenses;
+	TWeakObjectPtr<ABuildingExpansion> Crane;
+	FStandaloneSlot CraneSlot;
+	FStandaloneSlot CraneDefenseSlot;
+	TArray<TWeakObjectPtr<ABuildingExpansion>> CraneDefenses;
+	int32 CraneDefenseCount = 0;
 	double DefenseStartedAt = 0.0;
 	double NextExpansionReviewAt = 0.0;
 	FProductionOrder BuildingOrder;

@@ -2,7 +2,7 @@
 param(
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame-Cmd.exe',
 	[string]$Project = (Resolve-Path "$PSScriptRoot\..\..\..\RTS_Survival.uproject"),
-	[ValidateSet('All', 'Units', 'Duel', 'Economy', 'StrikeEconomy', 'Crane', 'Trench')] [string]$Suite = 'All'
+	[ValidateSet('All', 'Units', 'Duel', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench')] [string]$Suite = 'All'
 )
 $ErrorActionPreference = 'Stop'
 $Root = Join-Path (Split-Path $Project) ('Saved\SkirmishAI\' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
@@ -56,6 +56,14 @@ if ($Suite -in @('Crane','All')) {
 	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_ECONOMY RESULT PASS'
 	if (-not $Result) { throw "Crane scenario did not meet its gameplay assertions. See $Log" }
 	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_ECONOMY crane|SKIRMISH_CRANE_QUEUE_START' | Select-Object -Last 6 | ForEach-Object { $_.Line }
+	Write-Output $Result.Line
+}
+
+if ($Suite -in @('StrikeCrane','All')) {
+	$Log = Invoke-SkirmishTest 'strikecrane' @('-game', '-SkirmishStrikeCrane', '-nullrhi')
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_ECONOMY RESULT PASS'
+	if (-not $Result) { throw "Strike crane scenario did not meet its gameplay assertions. See $Log" }
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_ECONOMY strike_crane|SKIRMISH_STRIKE_CRANE' | Select-Object -Last 6 | ForEach-Object { $_.Line }
 	Write-Output $Result.Line
 }
 

@@ -9,6 +9,7 @@
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpCraneRig/BxpCraneRigComponent.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
@@ -37,6 +38,40 @@ namespace StrikeDivisionSkirmish
 	constexpr float ExistingDropOffDistance = 4600.f;
 	constexpr float ResourceSearchDistance = 24000.f;
 	constexpr int32 ResourcesPerPoint = 50;
+
+	// Standalone structures (built in place like the player's field defenses).
+	constexpr float CraneFootprintClearance = 1150.f;
+	constexpr float PitFootprintClearance = 500.f;
+	const TCHAR* const TwinMG42PitClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42.Ger_BXP_GerPit_TwinMG42_C");
+	const TCHAR* const Pak40PitClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Pak40.Ger_BXP_GerPit_Pak40_C");
+
+	namespace Crane
+	{
+		const TCHAR* const ClassPath = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/SupplyCrane/Ger_Bxp_SupplyCrane.Ger_Bxp_SupplyCrane_C");
+		constexpr int32 PointCost = 20;
+		constexpr double BuildTime = 30.0;
+		// Between the HQ's first truck ring (2800) and its second (5000).
+		constexpr float SiteRadius = 3900.f;
+		constexpr int32 SiteSamples = 16;
+		constexpr float NomadClearance = 2400.f;
+
+		// The crane's own queue: an outer ring of pits around the HQ, past the trucks' rings.
+		constexpr int32 DefensePointCost = 8;
+		constexpr double DefenseBuildTime = 16.0;
+		constexpr int32 MaxDefenses = 8;
+		// Points the crane queue leaves for the next truck of the build order.
+		constexpr int32 ReservedForBuildOrder = 12;
+		constexpr float DefenseRadius = 6800.f;
+		constexpr int32 DefenseSamples = 16;
+		constexpr float DefenseNomadClearance = 2100.f;
+		constexpr float DefenseSpacing = 1800.f;
+		const TCHAR* const DefenseClasses[] = {
+			TwinMG42PitClass,
+			Pak40PitClass,
+			TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Mortar.Ger_BXP_GerPit_Mortar_C"),
+			TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Flak37.Ger_BXP_GerPit_Flak37_C"),
+		};
+	}
 
 	int32 GetPointsFromStock(const int32 Stock, const int32 CurrentPoints)
 	{
@@ -290,6 +325,8 @@ void UStrikeDivisionSkirmishComponent::Think()
 	}
 
 	PlanDefense(Nomads);
+	PlanCrane(Nomads);
+	PlanCraneDefense(Nomads);
 	PlanBuilding(Nomads, Resources);
 	PlanTraining(Nomads, Resources);
 	AdvanceOrder(BuildingOrder, true);
@@ -626,7 +663,7 @@ bool UStrikeDivisionSkirmishComponent::TryFindDeploymentSite(const ANomadicVehic
 				return FVector::DistSquared2D(Projected.Location, OtherLocation) <
 					FMath::Square(Clearance + OtherClearance + 250.0);
 			});
-			if (bNearBuilding)
+			if (bNearBuilding || GetIsNearStandalone(Projected.Location, static_cast<float>(Clearance + 250.0)))
 			{
 				continue;
 			}
@@ -908,65 +945,196 @@ void UStrikeDivisionSkirmishComponent::PlanDefense(const TArray<ANomadicVehicle*
 	{
 		return;
 	}
+	const TCHAR* DefenseClass = Defenses.Num() == 0 ? TwinMG42PitClass : Pak40PitClass;
+	if (ABuildingExpansion* Defense = TryStartStandalone(DefenseClass, HQ->GetActorLocation(), 4300.f, 12, 2100.f,
+		2300.f, PointCost, Nomads))
+	{
+		DefenseStartedAt = Now;
+		ActiveDefense = Defense;
+		Defenses.Add(Defense);
+	}
+}
 
-	UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	if (!IsValid(Nav))
+ABuildingExpansion* UStrikeDivisionSkirmishComponent::GetStandingCrane() const
+{
+	ABuildingExpansion* Standing = Crane.Get();
+	return UEnemyFallbackSubsystem::GetIsUnitActorAlive(Standing)
+		&& Standing->GetBuildingExpansionStatus() == EBuildingExpansionStatus::BXS_Built ? Standing : nullptr;
+}
+
+void UStrikeDivisionSkirmishComponent::PlanCrane(const TArray<ANomadicVehicle*>& Nomads)
+{
+	using namespace StrikeDivisionSkirmish;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (CraneSlot.Building.IsValid())
+	{
+		if (UpdateStandaloneSlot(CraneSlot, Now))
+		{
+			UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_CRANE_BUILT player=%d"),
+				GetController()->GetControlledPlayer());
+		}
+		return;
+	}
+	if (UEnemyFallbackSubsystem::GetIsUnitActorAlive(Crane.Get()))
 	{
 		return;
 	}
-	const FVector Origin = HQ->GetActorLocation();
+	// Like the player's: the crane unlocks with the Gamma Facility. It comes before the rest of the build order.
+	const ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
+	if (!IsValid(HQ) || !FindNomad(Nomads, ENomadicSubtype::Nomadic_GerGammaFacility, true)
+		|| GetBuildingPoints() < Crane::PointCost)
+	{
+		return;
+	}
+	if (ABuildingExpansion* NewCrane = TryStartStandalone(Crane::ClassPath, HQ->GetActorLocation(), Crane::SiteRadius,
+		Crane::SiteSamples, Crane::NomadClearance, CraneFootprintClearance + PitFootprintClearance, Crane::PointCost,
+		Nomads))
+	{
+		Crane = NewCrane;
+		CraneSlot = FStandaloneSlot{NewCrane, Now, Crane::BuildTime};
+		UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_CRANE_START player=%d at=%s"),
+			GetController()->GetControlledPlayer(), *NewCrane->GetActorLocation().ToCompactString());
+	}
+}
+
+void UStrikeDivisionSkirmishComponent::PlanCraneDefense(const TArray<ANomadicVehicle*>& Nomads)
+{
+	using namespace StrikeDivisionSkirmish;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (CraneDefenseSlot.Building.IsValid())
+	{
+		if (UpdateStandaloneSlot(CraneDefenseSlot, Now))
+		{
+			++CraneDefenseCount;
+			SetCraneWorking(false);
+		}
+		return;
+	}
+	SetCraneWorking(false);
+	CraneDefenses.RemoveAll([](const TWeakObjectPtr<ABuildingExpansion>& Defense)
+	{
+		return !UEnemyFallbackSubsystem::GetIsUnitActorAlive(Defense.Get());
+	});
+	const ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
+	if (!GetStandingCrane() || !IsValid(HQ) || CraneDefenses.Num() >= Crane::MaxDefenses
+		|| GetBuildingPoints() < Crane::DefensePointCost + Crane::ReservedForBuildOrder)
+	{
+		return;
+	}
+	const TCHAR* DefenseClass = Crane::DefenseClasses[CraneDefenseCount % UE_ARRAY_COUNT(Crane::DefenseClasses)];
+	if (ABuildingExpansion* Defense = TryStartStandalone(DefenseClass, HQ->GetActorLocation(), Crane::DefenseRadius,
+		Crane::DefenseSamples, Crane::DefenseNomadClearance, Crane::DefenseSpacing, Crane::DefensePointCost, Nomads))
+	{
+		CraneDefenseSlot = FStandaloneSlot{Defense, Now, Crane::DefenseBuildTime};
+		CraneDefenses.Add(Defense);
+		SetCraneWorking(true);
+		UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_CRANE_QUEUE_START player=%d defense=%s"),
+			GetController()->GetControlledPlayer(), *Defense->GetClass()->GetName());
+	}
+}
+
+void UStrikeDivisionSkirmishComponent::SetCraneWorking(const bool bWorking) const
+{
+	const ABuildingExpansion* Standing = GetStandingCrane();
+	if (UBxpCraneRigComponent* Rig = IsValid(Standing) ? Standing->FindComponentByClass<UBxpCraneRigComponent>() : nullptr)
+	{
+		Rig->SetExternalWork(bWorking);
+	}
+}
+
+bool UStrikeDivisionSkirmishComponent::UpdateStandaloneSlot(FStandaloneSlot& Slot, const double Now) const
+{
+	ABuildingExpansion* Building = Slot.Building.Get();
+	if (!IsValid(Building) || !Building->IsUnitAlive())
+	{
+		Slot = FStandaloneSlot();
+		return false;
+	}
+	const float Elapsed = static_cast<float>(Now - Slot.StartedAt);
+	Building->SyncFieldDefenseConstructionProgress(static_cast<float>(Slot.Duration), Elapsed, false);
+	if (Elapsed < Slot.Duration)
+	{
+		return false;
+	}
+	Building->FinishFieldDefenseConstruction();
+	Slot = FStandaloneSlot();
+	return true;
+}
+
+bool UStrikeDivisionSkirmishComponent::GetIsNearStandalone(const FVector& Location, const float Clearance) const
+{
+	using namespace StrikeDivisionSkirmish;
+	// Clearance: the other structure's own footprint radius is added per type.
+	const auto IsNear = [&Location](const ABuildingExpansion* Building, const float Distance)
+	{
+		return IsValid(Building) && FVector::DistSquared2D(Location, Building->GetActorLocation()) < FMath::Square(Distance);
+	};
+	if (IsNear(Crane.Get(), Clearance + CraneFootprintClearance))
+	{
+		return true;
+	}
+	const auto IsNearPit = [&](const TWeakObjectPtr<ABuildingExpansion>& Defense)
+	{
+		return IsNear(Defense.Get(), Clearance + PitFootprintClearance);
+	};
+	return Defenses.ContainsByPredicate(IsNearPit) || CraneDefenses.ContainsByPredicate(IsNearPit);
+}
+
+ABuildingExpansion* UStrikeDivisionSkirmishComponent::TryStartStandalone(const TCHAR* ClassPath, const FVector& Origin,
+	const float Radius, const int32 SampleCount, const float NomadClearance, const float BuildingClearance,
+	const int32 PointCost, const TArray<ANomadicVehicle*>& Nomads)
+{
+	UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	const ASkirmishEnemyController* Controller = GetController();
+	if (!IsValid(Nav) || !IsValid(Controller) || SampleCount <= 0)
+	{
+		return nullptr;
+	}
 	FNavLocation Site;
 	FRotator Facing;
 	bool bFoundSite = false;
-	for (int32 Index = 0; Index < 12 && !bFoundSite; ++Index)
+	for (int32 Index = 0; Index < SampleCount && !bFoundSite; ++Index)
 	{
-		Facing = FRotator(0.f, Index * 30.f, 0.f);
-		const FVector Desired = Origin + Facing.Vector() * 4300.f;
+		Facing = FRotator(0.f, Index * 360.f / SampleCount, 0.f);
+		const FVector Desired = Origin + Facing.Vector() * Radius;
 		if (!Nav->ProjectPointToNavigation(Desired, Site, FVector(300.f, 300.f, 650.f)))
 		{
 			continue;
 		}
-		bFoundSite = !Nomads.ContainsByPredicate([&Site](const ANomadicVehicle* Nomad)
+		bFoundSite = !Nomads.ContainsByPredicate([&Site, NomadClearance](const ANomadicVehicle* Nomad)
 		{
-			return FVector::DistSquared2D(Site.Location, Nomad->GetActorLocation()) < FMath::Square(2100.f);
-		}) && !Defenses.ContainsByPredicate([&Site](const auto& Defense)
+			return FVector::DistSquared2D(Site.Location, Nomad->GetActorLocation()) < FMath::Square(NomadClearance);
+		}) && !GetIsNearStandalone(Site.Location, BuildingClearance - StrikeDivisionSkirmish::PitFootprintClearance);
+		// Trucks on their way keep their destination free.
+		for (const auto& Deployment : Deployments)
 		{
-			return FVector::DistSquared2D(Site.Location, Defense->GetActorLocation()) < FMath::Square(2300.f);
-		});
+			bFoundSite &= FVector::DistSquared2D(Site.Location, Deployment.Value.Destination) >= FMath::Square(NomadClearance);
+		}
 	}
-	if (!bFoundSite)
-	{
-		return;
-	}
-	const TCHAR* DefenseClass = Defenses.Num() == 0
-		? TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42.Ger_BXP_GerPit_TwinMG42_C")
-		: TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Pak40.Ger_BXP_GerPit_Pak40_C");
-	UClass* Class = LoadClass<ABuildingExpansion>(nullptr, DefenseClass);
+	UClass* Class = bFoundSite ? LoadClass<ABuildingExpansion>(nullptr, ClassPath) : nullptr;
 	UEnemyStrategicAIComponent* Strategy = GetStrategy();
 	if (!IsValid(Class) || !IsValid(Strategy) || !Strategy->TrySpendBuildingPoints(PointCost))
 	{
-		return;
+		return nullptr;
 	}
 	const FTransform Transform(Facing, Site.Location);
-	ABuildingExpansion* Defense = Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+	ABuildingExpansion* Building = Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
 		*GetWorld(), Class, Transform, Controller->GetControlledPlayer(),
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn, [](AActor& Actor)
 		{
 			CastChecked<ABuildingExpansion>(&Actor)->PrepareForStandaloneConstruction();
 		}));
-	if (IsValid(Defense))
+	if (IsValid(Building))
 	{
-		Defense->StartFieldDefenseConstruction(Site.Location, Facing);
-		if (Defense->GetBuildingExpansionStatus() == EBuildingExpansionStatus::BXS_BeingBuild)
+		Building->StartFieldDefenseConstruction(Site.Location, Facing);
+		if (Building->GetBuildingExpansionStatus() == EBuildingExpansionStatus::BXS_BeingBuild)
 		{
-			DefenseStartedAt = Now;
-			ActiveDefense = Defense;
-			Defenses.Add(Defense);
-			return;
+			return Building;
 		}
-		Defense->Destroy();
+		Building->Destroy();
 	}
 	AddPoints(PointCost, true);
+	return nullptr;
 }
 
 
