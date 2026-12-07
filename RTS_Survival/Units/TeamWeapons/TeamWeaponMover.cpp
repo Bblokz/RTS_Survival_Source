@@ -269,7 +269,9 @@ void UTeamWeaponMover::UpdatePushedMovement(const float DeltaSeconds)
 
 	const FVector MoveDirection = DirectionToTarget / DistanceToTarget2D;
 	// The crew turns the gun before pushing it on, and the gun waits for operators that fell behind their post.
-	const float SpeedScale = M_PushedSpeedScale * GetTurnAlignmentSpeedScale(MoveDirection);
+	// A carried gun first has to be lifted off the ground.
+	const float SpeedScale = M_PushedSpeedScale * GetTurnAlignmentSpeedScale(MoveDirection) *
+		M_TeamWeapon->GetCarryMoveSpeedScale();
 	const float MaxStepDistance = M_TeamWeapon->GetPushedMoveSpeedCmPerSec() * SpeedScale * DeltaSeconds;
 	const float StepDistance = FMath::Min(MaxStepDistance, DistanceToTarget2D);
 	const FVector ProposedLocation = WeaponLocation + MoveDirection * StepDistance;

@@ -235,6 +235,8 @@ void ATeamWeapon::OnTeamWeaponAbandoned()
 	M_TeamWeaponDecalManager.CreateDecal(this);
 	ApplyAbandonedHealthBarCustomization();
 	DisableTurret();
+	// The crew let go of a carried gun.
+	DropCarryLiftInstantly();
 }
 
 void ATeamWeapon::OnTeamWeaponRemanned()
@@ -567,7 +569,8 @@ bool ATeamWeapon::ConformToGround(const float DeltaSeconds, const bool bInstant)
 	const bool bHasGroundPlane = M_GroundConformSettings.bAlignToSlope &&
 		TryGetFootprintGroundPlane(Location, HeadingRotation, NormalInHeadingSpace, PlaneCentreZ);
 	// The wheels sit near the origin: never let a bump under them push the origin into the ground.
-	const float OriginZ = bHasGroundPlane ? FMath::Max(CentreGroundZ, PlaneCentreZ) : CentreGroundZ;
+	// A carried gun hangs above that by its current lift.
+	const float OriginZ = (bHasGroundPlane ? FMath::Max(CentreGroundZ, PlaneCentreZ) : CentreGroundZ) + M_CarryLiftCm;
 	const FRotator TargetTilt = bHasGroundPlane ? GetClampedGroundTilt(NormalInHeadingSpace) : FRotator::ZeroRotator;
 	if (bInstant || DeltaSeconds <= KINDA_SMALL_NUMBER)
 	{
@@ -585,6 +588,51 @@ bool ATeamWeapon::ConformToGround(const float DeltaSeconds, const bool bInstant)
 	SetActorLocationAndRotation(FVector(Location.X, Location.Y, OriginZ), GroundedRotation, false, nullptr,
 	                            ETeleportType::TeleportPhysics);
 	return true;
+}
+
+bool ATeamWeapon::GetIsCarriedByCrew() const
+{
+	return M_CarrySettings.bCarriedByCrew &&
+		M_TeamWeaponConfig.M_MovementType == ETeamWeaponMovementType::PushedWeaponLeads;
+}
+
+void ATeamWeapon::SetCarryLifted(const bool bLifted)
+{
+	bM_IsCarryLiftWanted = bLifted && GetIsCarriedByCrew();
+}
+
+void ATeamWeapon::TickCarryLift(const float DeltaSeconds)
+{
+	const float TargetLiftCm = bM_IsCarryLiftWanted ? M_CarrySettings.LiftHeightCm : 0.f;
+	if (FMath::IsNearlyEqual(M_CarryLiftCm, TargetLiftCm) || DeltaSeconds <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+	const float MaxStepCm = M_CarrySettings.LiftSpeedCmPerSec * DeltaSeconds;
+	M_CarryLiftCm += FMath::Clamp(TargetLiftCm - M_CarryLiftCm, -MaxStepCm, MaxStepCm);
+	// The mover conforms a moving gun every frame; a standing gun (lifting before the push, setting down after it)
+	// is put at its new height here.
+	ConformToGround(DeltaSeconds, false);
+}
+
+float ATeamWeapon::GetCarryMoveSpeedScale() const
+{
+	if (not GetIsCarriedByCrew() || M_CarrySettings.LiftHeightCm <= KINDA_SMALL_NUMBER)
+	{
+		return 1.f;
+	}
+	return FMath::Clamp(M_CarryLiftCm / M_CarrySettings.LiftHeightCm, 0.f, 1.f);
+}
+
+void ATeamWeapon::DropCarryLiftInstantly()
+{
+	bM_IsCarryLiftWanted = false;
+	if (FMath::IsNearlyZero(M_CarryLiftCm))
+	{
+		return;
+	}
+	M_CarryLiftCm = 0.f;
+	ConformToGround(0.f, true);
 }
 
 bool ATeamWeapon::TryGetGroundHeightAt(const FVector& Location, float& OutGroundZ) const

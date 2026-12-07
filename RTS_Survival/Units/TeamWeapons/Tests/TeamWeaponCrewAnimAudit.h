@@ -112,6 +112,7 @@ struct FTWCrewAnimSubjectTrack
 	TArray<FName> WeaponBoneNames;
 	// Per-shot fire feedback of the gun mesh, measured against the barrel direction.
 	FTeamWeaponRecoilProbe RecoilProbe;
+	bool bDumpedSources = false;
 };
 
 /**
@@ -124,6 +125,8 @@ class FTeamWeaponCrewAnimAudit
 public:
 	/** @param OutputDirectory Folder for the pose CSVs; empty writes only log lines. */
 	void Initialise(const FString& OutputDirectory);
+	/** @param SourceDirectory Folder that gets one sub folder per subject with the posed gun and its crew spots. */
+	void SetSourceDirectory(const FString& SourceDirectory);
 	void RegisterSubject(const FString& Name, const ESquadSubtype SquadSubtype, ATeamWeaponController* Controller);
 	void Tick(const float GameSeconds);
 	void Finish(const float GameSeconds);
@@ -131,9 +134,18 @@ public:
 	/** @return Reload starts of weapon 0 seen on the subject so far; -1 when the subject is unknown. */
 	int32 GetReloadCount(const FString& SubjectName) const;
 	bool GetIsReloading(const FString& SubjectName) const;
+	/** @return Game seconds at which the subject's current or last reload started; negative when unknown. */
+	float GetReloadStartSeconds(const FString& SubjectName) const;
+	/**
+	 * @param Role Crew role name (Loader, Gunner, Spotter, ...).
+	 * @return True with the world location of the first living operator of that role.
+	 */
+	bool TryGetOperatorLocation(const FString& SubjectName, const FString& Role, FVector& OutLocation) const;
 
 private:
 	FString M_OutputDirectory;
+	// Empty: no gun.obj / spec.json is written.
+	FString M_SourceDirectory;
 	TArray<FTWCrewAnimSubjectTrack> M_Subjects;
 	TArray<FString> M_PendingCrewCsvLines;
 	TMap<FString, TArray<FString>> M_PendingWeaponCsvLines;
@@ -169,6 +181,9 @@ private:
 	void LogAnimClassTable(const USquadUnitAnimInstance& AnimInstance);
 	// Physics bodies, collision meshes and sockets of the deployed gun in its local space, for the pose plots.
 	void LogDeployedGeometry(FTWCrewAnimSubjectTrack& Subject, const ATeamWeapon& Weapon);
+	// Written once per subject at its first reload start: the pose the crew load the gun in.
+	void DumpSources(FTWCrewAnimSubjectTrack& Subject, const ATeamWeaponController& Controller,
+	                 const ATeamWeapon& Weapon) const;
 	void WriteWeaponCsvRow(FTWCrewAnimSubjectTrack& Subject, const ATeamWeapon& Weapon, const float GameSeconds);
 	void FlushCsv(const bool bForce);
 };

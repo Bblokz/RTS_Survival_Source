@@ -208,6 +208,7 @@ void ATeamWeaponController::Tick(float DeltaSeconds)
 
 	TickRotationRequest(DeltaSeconds);
 	TickPushedCrewFormation(DeltaSeconds);
+	TickCarryLift(DeltaSeconds);
 	TickTowedWeaponAnimation(DeltaSeconds);
 	TickCrewAnimationArming();
 	TickCrewTransitionMontages();
@@ -1378,6 +1379,8 @@ void ATeamWeaponController::TickPushedCrewFormation(const float DeltaSeconds)
 void ATeamWeaponController::BuildPushedCrewFormationMembers(TArray<FTeamWeaponFormationMember>& OutMembers) const
 {
 	OutMembers.Reset();
+	// Carrier posts of a carried gun go to the operators first, then to guards, so the whole squad lifts it.
+	int32 CarrierIndex = 0;
 	const int32 OperatorCount = M_CrewAssignment.M_Operators.Num();
 	for (int32 OperatorIndex = 0; OperatorIndex < OperatorCount; ++OperatorIndex)
 	{
@@ -1385,7 +1388,15 @@ void ATeamWeaponController::BuildPushedCrewFormationMembers(TArray<FTeamWeaponFo
 		Member.M_Unit = M_CrewAssignment.M_Operators[OperatorIndex];
 		Member.bM_IsOperator = true;
 		UCrewPosition* CrewPosition = nullptr;
-		if (TryGetCrewPositionForOperatorIndex(OperatorIndex, CrewPosition))
+		FVector CarrierPost;
+		if (TryGetCarrierPost(CarrierIndex, CarrierPost))
+		{
+			CarrierIndex++;
+			// A carried gun: the operator holds it at his carrier post instead of walking on his crew position.
+			Member.M_LocalPostOffset = CarrierPost;
+			Member.bM_IsCarrier = true;
+		}
+		else if (TryGetCrewPositionForOperatorIndex(OperatorIndex, CrewPosition))
 		{
 			Member.M_CrewPosition = CrewPosition;
 		}
@@ -1403,9 +1414,44 @@ void ATeamWeaponController::BuildPushedCrewFormationMembers(TArray<FTeamWeaponFo
 		FTeamWeaponFormationMember Member;
 		Member.M_Unit = M_CrewAssignment.M_Guards[GuardIndex];
 		Member.bM_IsOperator = false;
-		Member.M_LocalPostOffset = GetGuardTravelPostOffset(GuardIndex, GuardCount);
+		FVector CarrierPost;
+		if (TryGetCarrierPost(CarrierIndex, CarrierPost))
+		{
+			CarrierIndex++;
+			Member.M_LocalPostOffset = CarrierPost;
+			Member.bM_IsCarrier = true;
+		}
+		else
+		{
+			Member.M_LocalPostOffset = GetGuardTravelPostOffset(GuardIndex, GuardCount);
+		}
 		OutMembers.Add(Member);
 	}
+}
+
+bool ATeamWeaponController::TryGetCarrierPost(const int32 CarrierIndex, FVector& OutLocalPost) const
+{
+	if (not IsValid(M_TeamWeapon) || not M_TeamWeapon->GetIsCarriedByCrew())
+	{
+		return false;
+	}
+	const TArray<FVector>& CarrierPosts = M_TeamWeapon->GetCarrySettings().CarrierPosts;
+	if (not CarrierPosts.IsValidIndex(CarrierIndex))
+	{
+		return false;
+	}
+	OutLocalPost = CarrierPosts[CarrierIndex];
+	return true;
+}
+
+void ATeamWeaponController::TickCarryLift(const float DeltaSeconds) const
+{
+	// A towed gun hangs on its hook and an abandoned one was dropped; neither is lifted or set down here.
+	if (bM_IsTeamWeaponAbandoned || M_TeamWeaponState == ETeamWeaponState::Towed || not IsValid(M_TeamWeapon))
+	{
+		return;
+	}
+	M_TeamWeapon->TickCarryLift(DeltaSeconds);
 }
 
 FVector ATeamWeaponController::GetGuardTravelPostOffset(const int32 GuardIndex, const int32 GuardCount) const
@@ -2578,6 +2624,12 @@ void ATeamWeaponController::SetTeamWeaponState(const ETeamWeaponState NewState)
 		M_PushedCrewFormation.Stop();
 	}
 
+	if (M_TeamWeapon != nullptr)
+	{
+		// A carried gun is lifted while it moves and set down for everything else (deploy, turn, fire).
+		M_TeamWeapon->SetCarryLifted(NewState == ETeamWeaponState::Moving);
+	}
+
 	// Crew montages only exist while deployed. Arming on entering Ready_Deployed is deliberately not done here:
 	// the deploy flow re-issues crew moves right after, so arming waits for the settled checks.
 	if (NewState != ETeamWeaponState::Ready_Deployed)
@@ -3655,6 +3707,8 @@ void ATeamWeaponController::OnActorBeingTowed(AActor* TowingVehicle, UVehicleTow
 	CancelPendingDeployForTow();
 	if (GetIsValidTeamWeapon())
 	{
+		// A carried gun is hooked from the ground, not from the carriers' hands.
+		M_TeamWeapon->DropCarryLiftInstantly();
 		M_TeamWeapon->PlayPackingMontage(false);
 		M_TeamWeapon->StartTowSway();
 		SetTeamWeaponAutoEngageEnabled(false);

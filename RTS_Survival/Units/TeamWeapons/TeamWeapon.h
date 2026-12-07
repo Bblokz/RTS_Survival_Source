@@ -28,6 +28,7 @@ class UMaterialInterface;
 class UCrewPosition;
 class UAnimMeshFeedbackComponent;
 class URTSOptimizer;
+class UAnimMontage;
 struct FDestroySpawnActorsParameters;
 enum class ESquadSubtype : uint8;
 
@@ -176,6 +177,42 @@ struct FTeamWeaponGroundConformSettings
 	float TiltFollowSpeed = 8.f;
 };
 
+/**
+ * A gun without wheels that its operators lift and walk with (for example the Bofors). Only used with the
+ * PushedWeaponLeads movement type: the path following, crew formation and wait-for-crew logic stay the same; the gun
+ * is lifted before it moves, the operators hold it at their carrier posts and it is set down again when it stops.
+ */
+USTRUCT(BlueprintType)
+struct FTeamWeaponCarrySettings
+{
+	GENERATED_BODY()
+
+	// The operators lift and carry the gun instead of pushing it; needs M_MovementType PushedWeaponLeads.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Carry")
+	bool bCarriedByCrew = false;
+
+	// How far the gun is lifted off the ground while it is carried.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Carry", meta = (ClampMin = "0.0"))
+	float LiftHeightCm = 35.f;
+
+	// How fast the gun is lifted and set down; the gun only moves at full speed once it is fully lifted.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Carry", meta = (ClampMin = "1.0"))
+	float LiftSpeedCmPerSec = 60.f;
+
+	// Where each carrier holds the gun, in the gun's heading space. Posts go to the operators first, then to the
+	// guards; soldiers past the end of the list walk on their crew position or behind the gun as usual.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Carry")
+	TArray<FVector> CarrierPosts;
+
+	// Full-body in-place walk loop the carriers play (FullBody slot, first section loops); null keeps the regular walk.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Carry")
+	TObjectPtr<UAnimMontage> CarryWalkMontage = nullptr;
+
+	// Ground speed at which the carry walk loop plays at rate 1 without the feet sliding.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Carry", meta = (ClampMin = "1.0"))
+	float CarryWalkNaturalSpeed = 120.f;
+};
+
 USTRUCT(BlueprintType)
 struct FTeamWeaponAbandonedHealthBarState
 {
@@ -298,6 +335,18 @@ public:
 	FVector2D GetFootprintHalfExtent() const;
 	const FTeamWeaponPushedCrewSettings& GetPushedCrewSettings() const { return M_PushedCrewSettings; }
 
+	// True for a gun its operators lift and carry (pushed movement with bCarriedByCrew).
+	bool GetIsCarriedByCrew() const;
+	const FTeamWeaponCarrySettings& GetCarrySettings() const { return M_CarrySettings; }
+	// The gun is lifted while true and set down when false; ignored for a gun that is not carried.
+	void SetCarryLifted(const bool bLifted);
+	// Eases the lift towards its target and keeps the gun on (or above) the ground while it changes.
+	void TickCarryLift(const float DeltaSeconds);
+	// Fraction of its carry speed the gun may move at: 0 while still on the ground, 1 once fully lifted.
+	float GetCarryMoveSpeedScale() const;
+	// Puts a carried gun straight back on the ground (abandoned, hooked to a truck).
+	void DropCarryLiftInstantly();
+
 	// Called when a truck hooks the weapon; the sway starts from the attach pose.
 	void StartTowSway();
 	void TickTowSway(const float DeltaSeconds);
@@ -365,6 +414,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Movement")
 	FTeamWeaponPushedCrewSettings M_PushedCrewSettings;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Carry")
+	FTeamWeaponCarrySettings M_CarrySettings;
 
 	// A gun placed on a map without its squad: it turns abandoned on the first tick after BeginPlay, so any infantry
 	// squad with enough men can re-crew it (IdManAbandonedTeamWeapon). Keeps the owner set on its RTS component.
@@ -503,4 +555,8 @@ private:
 	FRotator M_GroundTilt = FRotator::ZeroRotator;
 
 	FTeamWeaponTowSwaySimulation M_TowSway;
+
+	// Current lift above the ground of a carried gun; added to the grounded height in ConformToGround.
+	float M_CarryLiftCm = 0.f;
+	bool bM_IsCarryLiftWanted = false;
 };

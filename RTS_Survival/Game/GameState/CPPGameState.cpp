@@ -11009,8 +11009,15 @@ void ACPPGameState::InitAllGameFlakTWSquadData()
 	});
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Veteran;
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Ger_88mmFlak, SquadData);
-	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_Bofors, SquadData);
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_KS30_130MM, SquadData);
+	// The Bofors has no wheels: its crew lifts and carries it, so there is nothing for a truck to hook.
+	SquadData.Abilities = FAbilityHelpers::ConvertAbilityIdsToEntries({
+		EAbilityID::IdAttack, EAbilityID::IdMove, EAbilityID::IdStop, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility,
+		EAbilityID::IdDigIn, EAbilityID::IdRotateTowards, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility,
+		EAbilityID::IdAttackGround, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility,
+		EAbilityID::IdNoAbility, EAbilityID::IdNoAbility
+	});
+	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_Bofors, SquadData);
 }
 
 void ACPPGameState::InitAllGameArtilleryTWSquadData()

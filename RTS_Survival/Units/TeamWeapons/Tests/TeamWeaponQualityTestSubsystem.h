@@ -126,6 +126,9 @@ struct FTWQualitySquadSubject
 	FVector FireTarget = FVector::ZeroVector;
 	float NextForcedReloadSeconds = 0.f;
 	int32 ForcedReloads = 0;
+	// Crew close-ups: the reload they were last taken in and how many of its moments are done.
+	int32 CloseUpReload = 0;
+	int32 CloseUpsTakenInReload = 0;
 };
 
 enum class ETWQualityTowStep : uint8
@@ -202,6 +205,11 @@ struct FTWQualityPictureRequest
 	TWeakObjectPtr<AActor> Focus;
 	FString Label;
 	int32 FramesAimed = 0;
+	// Close-ups place the camera themselves; other pictures use the fixed offset behind the focus.
+	bool bHasCameraPose = false;
+	FVector CameraLocation = FVector::ZeroVector;
+	FVector LookAtLocation = FVector::ZeroVector;
+	float FieldOfView = 0.f;
 };
 
 /**
@@ -244,6 +252,10 @@ private:
 	float M_FireYawOffsetDegrees = 0.f;
 	// -TWQualityCrewAnims: crew montage audit plus a firing step so reload montages play.
 	bool bM_AuditCrewAnims = false;
+	// -TWQualityCrewCloseUps: pictures of the crew at fixed moments of each reload, one camera per reload.
+	bool bM_TakeCrewCloseUps = false;
+	// -TWQualityCrewFireOnly: the subject is done after firing; no push legs.
+	bool bM_CrewFireOnly = false;
 	FTeamWeaponCrewAnimAudit M_CrewAnimAudit;
 
 	TArray<FTWQualitySquadSubject> M_Squads;
@@ -374,4 +386,11 @@ private:
 	bool CreateCaptureRig();
 	void RequestPicture(AActor* Focus, const FString& Label);
 	void TickPictures();
+	/**
+	 * @brief Requests the crew pictures of the reload in progress once its next moment is reached.
+	 * @param Subject Squad whose gun is reloading.
+	 * @param Weapon Its gun; the cameras are placed in its yaw frame.
+	 * @param Reload Number of the reload, which picks the camera.
+	 */
+	void TickCrewCloseUps(FTWQualitySquadSubject& Subject, ATeamWeapon& Weapon, const int32 Reload);
 };

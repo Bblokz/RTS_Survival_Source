@@ -5,6 +5,7 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/CrewPositions/CrewPosition.h"
 
@@ -17,6 +18,9 @@ namespace TeamWeaponCrewFormationStatics
 	constexpr float GunStandingStillSpeedCmPerSec = 15.f;
 	constexpr float WaitingSpeedScale = 0.05f;
 	constexpr float PostTeleportClearanceCm = 2.f;
+	// Below this ground speed a carrier is turned to the gun's heading.
+	constexpr float CarrierFaceGunMaxSpeedCmPerSec = 40.f;
+	constexpr float CarrierFaceGunInterpSpeed = 6.f;
 
 	FVector GetPlanar(const FVector& Vector)
 	{
@@ -27,6 +31,8 @@ namespace TeamWeaponCrewFormationStatics
 void FTeamWeaponPushedCrewFormation::Start(ATeamWeapon* Weapon, const TArray<FTeamWeaponFormationMember>& Members,
                                            const FTeamWeaponPushedCrewSettings& Settings)
 {
+	// Restarted when a soldier dies or joins mid-move: the previous carriers may have been handed other posts.
+	StopCarryWalks();
 	M_Weapon = Weapon;
 	M_Members = Members;
 	M_Settings = Settings;
@@ -34,10 +40,15 @@ void FTeamWeaponPushedCrewFormation::Start(ATeamWeapon* Weapon, const TArray<FTe
 	M_WeaponVelocity = FVector::ZeroVector;
 	M_SecondsWaitingForCrew = 0.f;
 	bM_IsActive = IsValid(Weapon) && Members.Num() > 0;
+	if (bM_IsActive)
+	{
+		StartCarryWalks();
+	}
 }
 
 void FTeamWeaponPushedCrewFormation::Stop()
 {
+	StopCarryWalks();
 	bM_IsActive = false;
 	M_Members.Reset();
 	M_Weapon.Reset();
@@ -71,7 +82,8 @@ float FTeamWeaponPushedCrewFormation::Tick(const float DeltaSeconds)
 	for (FTeamWeaponFormationMember& Member : M_Members)
 	{
 		const float DistanceToPostCm = SteerMember(Member, WeaponHeading, DeltaSeconds);
-		if (Member.bM_IsOperator)
+		// Every soldier holding the gun (operators, and carriers of a carried gun) makes it wait for him.
+		if (Member.bM_IsOperator || Member.bM_IsCarrier)
 		{
 			WorstOperatorDistanceCm = FMath::Max(WorstOperatorDistanceCm, DistanceToPostCm);
 		}
@@ -137,6 +149,11 @@ float FTeamWeaponPushedCrewFormation::SteerMember(FTeamWeaponFormationMember& Me
 		Member.M_SecondsFarFromPost = 0.f;
 	}
 
+	if (Member.bM_IsCarrier)
+	{
+		FaceCarrierAlongGun(*Unit, WeaponHeading, DeltaSeconds);
+	}
+
 	const bool bIsGunStandingStill = M_WeaponVelocity.Size() < GunStandingStillSpeedCmPerSec;
 	if (bIsGunStandingStill && DistanceToPostCm < M_Settings.PostToleranceCm * StandStillPostFraction)
 	{
@@ -165,6 +182,63 @@ void FTeamWeaponPushedCrewFormation::PutMemberOnPost(ASquadUnit& Unit, const FVe
 	const FVector TeleportLocation(PostLocation.X, PostLocation.Y,
 	                               GroundZ + Capsule->GetScaledCapsuleHalfHeight() + PostTeleportClearanceCm);
 	Unit.SetActorLocation(TeleportLocation, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void FTeamWeaponPushedCrewFormation::StartCarryWalks() const
+{
+	const ATeamWeapon* Weapon = M_Weapon.Get();
+	if (not IsValid(Weapon))
+	{
+		return;
+	}
+	const FTeamWeaponCarrySettings& CarrySettings = Weapon->GetCarrySettings();
+	if (not IsValid(CarrySettings.CarryWalkMontage))
+	{
+		return;
+	}
+	for (const FTeamWeaponFormationMember& Member : M_Members)
+	{
+		ASquadUnit* Unit = Member.M_Unit.Get();
+		if (not Member.bM_IsCarrier || not IsValid(Unit) || not Unit->IsUnitAlive())
+		{
+			continue;
+		}
+		if (USquadUnitAnimInstance* AnimInstance = Unit->GetAnimBP_SquadUnit(); IsValid(AnimInstance))
+		{
+			AnimInstance->StartMarchAnimation(CarrySettings.CarryWalkMontage, CarrySettings.CarryWalkNaturalSpeed);
+		}
+	}
+}
+
+void FTeamWeaponPushedCrewFormation::StopCarryWalks() const
+{
+	for (const FTeamWeaponFormationMember& Member : M_Members)
+	{
+		ASquadUnit* Unit = Member.M_Unit.Get();
+		if (not Member.bM_IsCarrier || not IsValid(Unit))
+		{
+			continue;
+		}
+		if (USquadUnitAnimInstance* AnimInstance = Unit->GetAnimBP_SquadUnit(); IsValid(AnimInstance))
+		{
+			AnimInstance->StopMarchAnimation();
+		}
+	}
+}
+
+void FTeamWeaponPushedCrewFormation::FaceCarrierAlongGun(ASquadUnit& Unit, const FTransform& WeaponHeading,
+                                                         const float DeltaSeconds) const
+{
+	using namespace TeamWeaponCrewFormationStatics;
+	if (GetPlanar(Unit.GetVelocity()).Size() > CarrierFaceGunMaxSpeedCmPerSec)
+	{
+		// Walking: the movement component turns him along his walk, which is the gun's way.
+		return;
+	}
+	const FRotator CurrentRotation = Unit.GetActorRotation();
+	const FRotator GunHeading(0.f, WeaponHeading.Rotator().Yaw, 0.f);
+	const FRotator NewRotation = FMath::RInterpTo(CurrentRotation, GunHeading, DeltaSeconds, CarrierFaceGunInterpSpeed);
+	Unit.SetActorRotation(FRotator(CurrentRotation.Pitch, NewRotation.Yaw, CurrentRotation.Roll));
 }
 
 float FTeamWeaponPushedCrewFormation::GetSpeedScaleForCrewLag(const float WorstOperatorDistanceCm,

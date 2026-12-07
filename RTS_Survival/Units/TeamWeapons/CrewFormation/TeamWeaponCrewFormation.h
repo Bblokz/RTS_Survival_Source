@@ -72,6 +72,10 @@ struct FTeamWeaponFormationMember
 	UPROPERTY()
 	bool bM_IsOperator = false;
 
+	// Holds a carried gun at M_LocalPostOffset: plays the carry walk and faces the gun's heading.
+	UPROPERTY()
+	bool bM_IsCarrier = false;
+
 	float M_SecondsFarFromPost = 0.f;
 };
 
@@ -110,6 +114,11 @@ private:
 	 */
 	float SteerMember(FTeamWeaponFormationMember& Member, const FTransform& WeaponHeading, const float DeltaSeconds) const;
 	void PutMemberOnPost(ASquadUnit& Unit, const FVector& PostLocation) const;
+	// Carriers loop the gun's carry walk while the formation runs; stopped for all of them when it ends.
+	void StartCarryWalks() const;
+	void StopCarryWalks() const;
+	// A carrier that stands still turns to the gun's heading instead of keeping the way he last walked.
+	void FaceCarrierAlongGun(ASquadUnit& Unit, const FTransform& WeaponHeading, const float DeltaSeconds) const;
 	float GetSpeedScaleForCrewLag(const float WorstOperatorDistanceCm, const float DeltaSeconds);
 
 	UPROPERTY()

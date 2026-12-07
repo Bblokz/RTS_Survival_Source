@@ -111,6 +111,24 @@ Design: `Source/DesignTexts/Teamweapons/AnimationsAndTWPositionIntegration.md`.
   `ITurretOwner::OnTurretWeaponReloadStart`, stretched to the flux-adjusted reload time. `OnFireWeapon` is not used.
 - Debug prints: `DeveloperSettings::Debugging::GTeamWeapon_CrewAnimations_Compile_DebugSymbols`.
 
+### Crew props (shell in the hands, binoculars)
+
+- A crew clip shows a static mesh on the soldier through the notify state `UAnimNotifyState_TeamWeaponCrewProp`
+  (`AnimSquadUnit/AnimNotifies/TeamWeaponCrewPropNotify`) on the **animation sequence**: mesh, bone, relative
+  transform (scale one round mesh to the calibre there). The clip animates the bone, normally the otherwise unused
+  `ik_hand_gun`, so the prop's whole path (lying ready, in the hands, pushed up the bore) is authored in Blender and
+  follows the reload stretch. Mesh origin = middle of the round, +X = nose.
+- The mesh is a `UTeamWeaponCrewPropComponent` created on the soldier when the window begins. It counts its windows,
+  so a loop seam or the blend from the idle loop into the reload keeps one mesh. Every crew animation stop
+  (`ClearTeamWeaponCrewAnimationRuntime`) removes all props at once.
+- Clips are made per gun against the gun as the game poses it: `-TWQualityCrewSourceDir=<folder>` on the crew
+  animation audit writes `gun.obj` + `spec.json` (crew spots, sockets) per subject. Generators:
+  Blender `CustomMapItems/InfantryAnimations/TeamWeaponCrew` (see its `CONTRACT.md`); import, montages and notifies:
+  `Source/Tools/TeamWeaponCrew/ue_import_crew_clips.py`.
+- Check a drill with `-TWQualityCrewCloseUps` (pictures at fixed moments of three reloads: RTS camera, breech,
+  front) and `-TWQualityCrewFireOnly` (skip the push legs); the pose CSV has the prop's position and nose direction
+  in gun space.
+
 ### Deploy and pack montages (operators handling the trails)
 
 - Designer data: `USquadUnitAnimInstance::TeamWeaponCrewTransitionMontages` (`FTeamWeaponCrewTransitionMontages`): a
@@ -148,6 +166,14 @@ Run it after any change to movement, deploy, crew placement or towing.
   the attachment stays). The hitch frame uses the truck actor's rotation, not the socket's. Hooking cancels deploy and
   pack timers, post actions, turns and pushes (`CancelPendingDeployForTow`); deploy/pack timer callbacks return when
   towed. `EndTowSway` after detaching keeps the swung position upright.
+
+### Guns carried by their crew (2026-12-07)
+
+`FTeamWeaponCarrySettings` on `ATeamWeapon` (`bCarriedByCrew`, pushed movement only) makes the crew lift the gun and
+carry it instead of pushing it: lift eased in `TickCarryLift` and added in `ConformToGround`, the mover waits on
+`GetCarryMoveSpeedScale()`, carriers take `CarrierPosts` (operators first, then guards) and loop `CarryWalkMontage`
+through `StartMarchAnimation(Montage, NaturalSpeed)`. Any state but `Moving` sets the gun down; abandon/tow drop it
+at once. First user: the Soviet Bofors, see `Source/Docs/Units/RusBofors.md`.
 
 ## Crewless guns placed on a map (2026-11-26)
 

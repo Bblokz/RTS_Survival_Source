@@ -10,6 +10,7 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "AnimNotifies/TeamWeaponCrewPropNotify.h"
 #include "SquadAnimationEnums/SquadAnimationEnums.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -899,29 +900,39 @@ void USquadUnitAnimInstance::StopParachuteDescentAnimation()
 	M_ActiveParachuteMontage = nullptr;
 }
 
-bool USquadUnitAnimInstance::StartMarchAnimation()
+bool USquadUnitAnimInstance::StartMarchAnimation(UAnimMontage* OverrideMontage, const float OverrideNaturalSpeed)
 {
-	if (not IsValid(MarchMontage))
+	UAnimMontage* WalkMontage = IsValid(OverrideMontage) ? OverrideMontage : MarchMontage.Get();
+	if (not IsValid(WalkMontage))
 	{
 		RTSFunctionLibrary::ReportError("No march montage set on anim blueprint " + GetName() +
 			"\n At function: USquadUnitAnimInstance::StartMarchAnimation");
 		return false;
 	}
-	bM_MarchAnimationRequested = true;
-	if (Montage_IsPlaying(MarchMontage))
+	if (IsValid(M_ActiveMarchMontage) && M_ActiveMarchMontage != WalkMontage)
 	{
-		M_ActiveMarchMontage = MarchMontage;
+		// Switching between the march and a carry walk.
+		constexpr float SwitchWalkBlendSeconds = 0.2f;
+		Montage_Stop(SwitchWalkBlendSeconds, M_ActiveMarchMontage);
+		M_ActiveMarchMontage = nullptr;
+	}
+	M_RequestedMarchMontage = WalkMontage;
+	M_RequestedMarchNaturalSpeed = IsValid(OverrideMontage) ? OverrideNaturalSpeed : MarchMontageNaturalSpeed;
+	bM_MarchAnimationRequested = true;
+	if (Montage_IsPlaying(WalkMontage))
+	{
+		M_ActiveMarchMontage = WalkMontage;
 		return true;
 	}
 	CancelCoverAnimation();
-	if (Montage_Play(MarchMontage, 1.0f) <= 0.0f)
+	if (Montage_Play(WalkMontage, 1.0f) <= 0.0f)
 	{
-		RTSFunctionLibrary::ReportError("Failed to play march montage " + MarchMontage->GetName() + " on " + GetName());
+		RTSFunctionLibrary::ReportError("Failed to play march montage " + WalkMontage->GetName() + " on " + GetName());
 		return false;
 	}
-	const FName LoopSectionName = MarchMontage->GetSectionName(0);
-	Montage_SetNextSection(LoopSectionName, LoopSectionName, MarchMontage);
-	M_ActiveMarchMontage = MarchMontage;
+	const FName LoopSectionName = WalkMontage->GetSectionName(0);
+	Montage_SetNextSection(LoopSectionName, LoopSectionName, WalkMontage);
+	M_ActiveMarchMontage = WalkMontage;
 	UpdateMarchPlayRate();
 	return true;
 }
@@ -929,6 +940,7 @@ bool USquadUnitAnimInstance::StartMarchAnimation()
 void USquadUnitAnimInstance::StopMarchAnimation()
 {
 	bM_MarchAnimationRequested = false;
+	M_RequestedMarchMontage = nullptr;
 	if (not IsValid(M_ActiveMarchMontage))
 	{
 		return;
@@ -947,12 +959,26 @@ void USquadUnitAnimInstance::UpdateMarchPlayRate()
 	// Back into the march cycle a little below the jog threshold, so the switch does not flicker.
 	constexpr float ResumeMarchPlayRate = 1.3f;
 	constexpr float JogBlendSeconds = 0.3f;
-	const float WantedRate = MarchMontageNaturalSpeed > 0.f ? Speed / MarchMontageNaturalSpeed : 0.f;
-	if (not bM_MarchAnimationRequested or not IsValid(MarchMontage))
+	// A carry walk (override montage, e.g. crew carrying a gun) never drops into the rifle jog: the soldier still
+	// holds the load while it catches up with its post, so the loop only speeds up, a little further than a march.
+	constexpr float MaxCarryWalkPlayRate = 1.8f;
+	const float WantedRate = M_RequestedMarchNaturalSpeed > 0.f ? Speed / M_RequestedMarchNaturalSpeed : 0.f;
+	UAnimMontage* WalkMontage = M_RequestedMarchMontage.Get();
+	if (not bM_MarchAnimationRequested or not IsValid(WalkMontage))
 	{
 		return;
 	}
+	const bool bIsCarryWalk = WalkMontage != MarchMontage.Get();
 	const bool bMontagePlaying = IsValid(M_ActiveMarchMontage) && Montage_IsPlaying(M_ActiveMarchMontage);
+	if (bIsCarryWalk)
+	{
+		if (not bMontagePlaying and not TryStartWalkLoop(WalkMontage))
+		{
+			return;
+		}
+		Montage_SetPlayRate(M_ActiveMarchMontage, FMath::Clamp(WantedRate, MinMarchPlayRate, MaxCarryWalkPlayRate));
+		return;
+	}
 	if (bMontagePlaying and WantedRate > MaxMarchPlayRate)
 	{
 		Montage_Stop(JogBlendSeconds, M_ActiveMarchMontage);
@@ -961,15 +987,24 @@ void USquadUnitAnimInstance::UpdateMarchPlayRate()
 	}
 	if (not bMontagePlaying)
 	{
-		if (WantedRate > ResumeMarchPlayRate or Montage_Play(MarchMontage, 1.0f) <= 0.0f)
+		if (WantedRate > ResumeMarchPlayRate or not TryStartWalkLoop(WalkMontage))
 		{
 			return;
 		}
-		const FName LoopSectionName = MarchMontage->GetSectionName(0);
-		Montage_SetNextSection(LoopSectionName, LoopSectionName, MarchMontage);
-		M_ActiveMarchMontage = MarchMontage;
 	}
 	Montage_SetPlayRate(M_ActiveMarchMontage, FMath::Clamp(WantedRate, MinMarchPlayRate, MaxMarchPlayRate));
+}
+
+bool USquadUnitAnimInstance::TryStartWalkLoop(UAnimMontage* WalkMontage)
+{
+	if (Montage_Play(WalkMontage, 1.0f) <= 0.0f)
+	{
+		return false;
+	}
+	const FName LoopSectionName = WalkMontage->GetSectionName(0);
+	Montage_SetNextSection(LoopSectionName, LoopSectionName, WalkMontage);
+	M_ActiveMarchMontage = WalkMontage;
+	return true;
 }
 
 void USquadUnitAnimInstance::StopAllMontages()
@@ -2879,6 +2914,8 @@ void USquadUnitAnimInstance::ClearTeamWeaponCrewAnimationRuntime(const bool bSto
 		}
 	}
 
+	// A stopped clip's prop windows close an update later; no shell or binoculars may outlive the crew animation.
+	UTeamWeaponCrewPropComponent::DestroyAllOnActor(GetOwningActor());
 	M_TeamWeaponCrewAnimRuntime.Reset();
 }
 

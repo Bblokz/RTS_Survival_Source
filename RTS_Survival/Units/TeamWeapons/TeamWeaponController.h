@@ -438,6 +438,9 @@ private:
 	 */
 	void StartMoveWithCrew(const FVector MoveToLocation);
 	void StartMoveWithPushedWeapon(const FVector MoveToLocation);
+	// Carried guns: where carrier CarrierIndex (operators first, then guards) holds the gun, in its heading space.
+	bool TryGetCarrierPost(const int32 CarrierIndex, FVector& OutLocalPost) const;
+	void TickCarryLift(const float DeltaSeconds) const;
 
 	// ---- Pushed crew formation ----
 	/** Stops the crew's own walks and lets the formation keep them on their posts around the pushed gun. */

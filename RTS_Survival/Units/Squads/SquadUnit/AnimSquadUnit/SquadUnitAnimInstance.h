@@ -849,9 +849,11 @@ public:
 
 	/**
 	 * @brief Loops the march montage (weapon carried over the shoulder); its play rate follows the walking speed.
+	 * @param OverrideMontage Another in-place walk loop to use instead, such as a carried team weapon's carry walk.
+	 * @param OverrideNaturalSpeed Ground speed at which OverrideMontage plays at rate 1.
 	 * @return False when the anim blueprint has no march montage set or it failed to play.
 	 */
-	bool StartMarchAnimation();
+	bool StartMarchAnimation(UAnimMontage* OverrideMontage = nullptr, const float OverrideNaturalSpeed = 0.f);
 	// Blends out of the march montage back to the regular locomotion.
 	void StopMarchAnimation();
 
@@ -1245,9 +1247,17 @@ private:
 	// True while the unit is in the march state, also while it jogs because it is driven faster than the march cycle.
 	bool bM_MarchAnimationRequested = false;
 
+	// The walk loop of the current march state: MarchMontage, or the override it was started with (carry walk).
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> M_RequestedMarchMontage = nullptr;
+
+	float M_RequestedMarchNaturalSpeed = 190.0f;
+
 	// Keeps the marching feet planted: the montage rate follows the current ground speed up to MaxMarchPlayRate; above
 	// that the montage blends out into the regular jog locomotion and comes back when the unit slows down.
 	void UpdateMarchPlayRate();
+	// Plays the walk montage looping its first section and makes it the active march montage.
+	bool TryStartWalkLoop(UAnimMontage* WalkMontage);
 	FOnSquadUnitDeathMontageFinished M_DeathMontageCompletionDelegate;
 
 	UPROPERTY(Transient)

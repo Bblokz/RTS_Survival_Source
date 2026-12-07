@@ -17,10 +17,12 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/AnimNotifies/TeamWeaponCrewPropNotify.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Units/TeamWeapons/CrewPositions/CrewPosition.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "TeamWeaponCrewSourceDump.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSTeamWeaponCrewAnimAudit, Log, All);
@@ -199,6 +201,11 @@ void FTeamWeaponCrewAnimAudit::Initialise(const FString& OutputDirectory)
 	IFileManager::Get().Delete(*FPaths::Combine(M_OutputDirectory, TeamWeaponCrewAnimAuditPrivate::CrewCsvName));
 }
 
+void FTeamWeaponCrewAnimAudit::SetSourceDirectory(const FString& SourceDirectory)
+{
+	M_SourceDirectory = SourceDirectory;
+}
+
 void FTeamWeaponCrewAnimAudit::RegisterSubject(const FString& Name, const ESquadSubtype SquadSubtype,
                                                ATeamWeaponController* Controller)
 {
@@ -249,6 +256,40 @@ int32 FTeamWeaponCrewAnimAudit::GetReloadCount(const FString& SubjectName) const
 	return INDEX_NONE;
 }
 
+float FTeamWeaponCrewAnimAudit::GetReloadStartSeconds(const FString& SubjectName) const
+{
+	for (const FTWCrewAnimSubjectTrack& Subject : M_Subjects)
+	{
+		if (Subject.Name == SubjectName && Subject.ReloadCount > 0)
+		{
+			return Subject.ReloadStartSeconds;
+		}
+	}
+	return -1.f;
+}
+
+bool FTeamWeaponCrewAnimAudit::TryGetOperatorLocation(const FString& SubjectName, const FString& Role,
+                                                      FVector& OutLocation) const
+{
+	for (const FTWCrewAnimSubjectTrack& Subject : M_Subjects)
+	{
+		if (Subject.Name != SubjectName)
+		{
+			continue;
+		}
+		for (const FTWCrewAnimOperatorTrack& Track : Subject.Operators)
+		{
+			const ASquadUnit* Operator = Track.Operator.Get();
+			if (Track.Role == Role && IsValid(Operator))
+			{
+				OutLocation = Operator->GetActorLocation();
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 bool FTeamWeaponCrewAnimAudit::GetIsReloading(const FString& SubjectName) const
 {
 	for (const FTWCrewAnimSubjectTrack& Subject : M_Subjects)
@@ -291,6 +332,10 @@ void FTeamWeaponCrewAnimAudit::TickSubject(FTWCrewAnimSubjectTrack& Subject, con
 		LogSubjectSetup(Subject, *Weapon);
 	}
 	TickReload(Subject, *Weapon, GameSeconds);
+	if (Subject.bWasReloading && not Subject.bDumpedSources && not M_SourceDirectory.IsEmpty())
+	{
+		DumpSources(Subject, *Controller, *Weapon);
+	}
 	TickGunMontage(Subject, *Weapon, GameSeconds);
 	bool bAnyCrewMontage = false;
 	for (FTWCrewAnimOperatorTrack& Track : Subject.Operators)
@@ -671,14 +716,24 @@ void FTeamWeaponCrewAnimAudit::SamplePose(FTWCrewAnimSubjectTrack& Subject, FTWC
 	}
 	const FString* Kind = Subject.MontageKinds.Find(Segment.MontageName);
 	const FVector ActorLocal = WeaponTransform.InverseTransformPosition(ActorLocation);
-	M_PendingCrewCsvLines.Add(FString::Printf(TEXT("%.3f,%s,%s,%s,%s,%s,%s,%.3f,%.3f,%.3f,%s,%.1f,%.1f,%.1f,%.1f%s"),
+	// The carried prop (shell, bomb, binoculars): its middle and nose direction against the gun.
+	FString CsvProp = TEXT(",,,,,,,");
+	TInlineComponentArray<UTeamWeaponCrewPropComponent*> Props(Operator);
+	if (Props.Num() > 0 && IsValid(Props[0]))
+	{
+		const FVector PropLocal = WeaponTransform.InverseTransformPosition(Props[0]->GetComponentLocation());
+		const FVector PropNose = WeaponTransform.InverseTransformVectorNoScale(Props[0]->GetForwardVector());
+		CsvProp = FString::Printf(TEXT(",%s,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f"), *GetNameSafe(Props[0]->GetStaticMesh()),
+		                          PropLocal.X, PropLocal.Y, PropLocal.Z, PropNose.X, PropNose.Y, PropNose.Z);
+	}
+	M_PendingCrewCsvLines.Add(FString::Printf(TEXT("%.3f,%s,%s,%s,%s,%s,%s,%.3f,%.3f,%.3f,%s,%.1f,%.1f,%.1f,%.1f%s%s"),
 	                                          GameSeconds, *Subject.Name, *Track.Label, *Track.Role,
 	                                          Track.bIsOnRightSide ? TEXT("R") : TEXT("L"), *Segment.MontageName,
 	                                          Kind != nullptr ? **Kind : TEXT("Other"), Segment.LastPosition,
 	                                          Segment.PlayRate.Count > 0 ? Segment.PlayRate.Max : 0.f,
 	                                          Segment.LastWeight, *Subject.LastState, ActorLocal.X, ActorLocal.Y,
 	                                          ActorLocal.Z, GetYawDelta(Weapon.GetActorRotation().Yaw, ActorYaw),
-	                                          *CsvBones));
+	                                          *CsvBones, *CsvProp));
 }
 
 float FTeamWeaponCrewAnimAudit::GetDistanceToWeaponCollision(const ATeamWeapon& Weapon, const FVector& WorldPoint)
@@ -903,6 +958,34 @@ void FTeamWeaponCrewAnimAudit::LogDeployedGeometry(FTWCrewAnimSubjectTrack& Subj
 	}
 }
 
+void FTeamWeaponCrewAnimAudit::DumpSources(FTWCrewAnimSubjectTrack& Subject, const ATeamWeaponController& Controller,
+                                           const ATeamWeapon& Weapon) const
+{
+	using namespace TeamWeaponCrewAnimAuditPrivate;
+	Subject.bDumpedSources = true;
+	FTWCrewSourceDumpRequest Request;
+	Request.Directory = M_SourceDirectory;
+	Request.SubjectName = Subject.Name;
+	UWeaponState* PrimaryWeapon = GetPrimaryWeapon(const_cast<ATeamWeapon&>(Weapon));
+	if (IsValid(PrimaryWeapon))
+	{
+		const FWeaponData& Data = PrimaryWeapon->GetRawWeaponData();
+		Request.ReloadSeconds = Data.ReloadSpeed;
+		Request.CooldownSeconds = Data.BaseCooldown;
+		Request.MagCapacity = Data.MagCapacity;
+	}
+	for (const FTWCrewAnimOperatorTrack& Track : Subject.Operators)
+	{
+		FTWCrewSourceDumpOperator& Entry = Request.Operators.AddDefaulted_GetRef();
+		Entry.Operator = Track.Operator;
+		Entry.OperatorIndex = FCString::Atoi(*Track.Label);
+		Entry.Role = Track.Role;
+		Entry.bIsOnRightSide = Track.bIsOnRightSide;
+		Entry.bHasPost = Controller.TryGetOperatorCrewPositionLocation(Entry.OperatorIndex, Entry.PostWorldLocation);
+	}
+	TeamWeaponCrewSourceDump::Write(Request, Weapon);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // CSV
 
@@ -975,6 +1058,7 @@ void FTeamWeaponCrewAnimAudit::FlushCsv(const bool bForce)
 		{
 			Header += FString::Printf(TEXT(",%s_x,%s_y,%s_z"), *Bone.ToString(), *Bone.ToString(), *Bone.ToString());
 		}
+		Header += TEXT(",prop,prop_x,prop_y,prop_z,prop_nose_x,prop_nose_y,prop_nose_z");
 		M_PendingCrewCsvLines.Insert(Header, 0);
 	}
 	if (M_PendingCrewCsvLines.Num() > 0)

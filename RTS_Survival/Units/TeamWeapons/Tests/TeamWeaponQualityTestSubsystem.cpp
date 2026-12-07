@@ -63,6 +63,10 @@ namespace TeamWeaponQualityPrivate
 	const TCHAR* const SearchRadiusSwitch = TEXT("TWQualitySearchCm=");
 	const TCHAR* const CrewAnimsSwitch = TEXT("TWQualityCrewAnims");
 	const TCHAR* const CrewAnimDirectorySwitch = TEXT("TWQualityCrewAnimDir=");
+	// Folder that gets the posed gun (OBJ) and crew spots (json) per subject, for authoring crew animations.
+	const TCHAR* const CrewSourceDirectorySwitch = TEXT("TWQualityCrewSourceDir=");
+	const TCHAR* const CrewCloseUpsSwitch = TEXT("TWQualityCrewCloseUps");
+	const TCHAR* const CrewFireOnlySwitch = TEXT("TWQualityCrewFireOnly");
 	// Degrees the attack ground target is turned away from the gun's spawn facing (fire feedback checks).
 	const TCHAR* const FireYawSwitch = TEXT("TWQualityFireYaw=");
 	const TCHAR* const AnchorClassPrefix = TEXT("BP_UnitImage_LandscapeAnchor");
@@ -181,6 +185,29 @@ namespace TeamWeaponQualityPrivate
 	const FVector PictureLookAtOffset(0.f, 0.f, 60.f);
 	constexpr int32 PictureAimFrames = 4;
 	constexpr float PictureCameraClearanceCm = 300.f;
+
+	// Crew close-ups: moments of a reload (fractions) and one camera per reload, offsets in the gun's yaw frame.
+	constexpr float CloseUpReloadFractions[] = {0.04f, 0.18f, 0.32f, 0.46f, 0.58f, 0.70f, 0.82f, 0.95f};
+	struct FCrewCloseUpCamera
+	{
+		const TCHAR* Name;
+		// Crew role the camera looks at; empty looks at the gun.
+		const TCHAR* FocusRole;
+		// From the focus to the camera; Y is mirrored for a focus on the gun's left.
+		FVector CameraOffset;
+		FVector LookAtOffset;
+		float FieldOfView;
+		// Pull the look-at point this far from the focus towards the gun's axis (0 = the focus, 1 = the axis).
+		float TowardsGunAxis;
+	};
+	const FCrewCloseUpCamera CrewCloseUpCameras[] = {
+		// What the player sees: high behind the gun.
+		{TEXT("rts"), TEXT(""), FVector(-620.f, 380.f, 760.f), FVector(-120.f, 0.f, 80.f), 30.f, 0.f},
+		// Over the loader's outer shoulder onto the breech.
+		{TEXT("breech"), TEXT("Loader"), FVector(-250.f, 210.f, 120.f), FVector(20.f, 0.f, 20.f), 42.f, 0.5f},
+		// From the front quarter: faces, binoculars, the gunner at the sight.
+		{TEXT("front"), TEXT(""), FVector(520.f, -430.f, 250.f), FVector(-140.f, 0.f, 100.f), 38.f, 0.f},
+	};
 
 	bool GetIsUnitActor(const AActor* Actor)
 	{
@@ -310,6 +337,11 @@ void UTeamWeaponQualityTestSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		FString CrewAnimDirectory;
 		FParse::Value(FCommandLine::Get(), CrewAnimDirectorySwitch, CrewAnimDirectory);
 		M_CrewAnimAudit.Initialise(CrewAnimDirectory);
+		FString CrewSourceDirectory;
+		FParse::Value(FCommandLine::Get(), CrewSourceDirectorySwitch, CrewSourceDirectory);
+		M_CrewAnimAudit.SetSourceDirectory(CrewSourceDirectory);
+		bM_TakeCrewCloseUps = FParse::Param(FCommandLine::Get(), CrewCloseUpsSwitch);
+		bM_CrewFireOnly = FParse::Param(FCommandLine::Get(), CrewFireOnlySwitch);
 	}
 	// Error dialogs stall unattended runs; they still reach the log.
 	RTSFunctionLibrary::PushModalDialogSuppression();
@@ -1366,8 +1398,17 @@ void UTeamWeaponQualityTestSubsystem::TickSquadFiring(FTWQualitySquadSubject& Su
 		UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC fire_done subject=%s reloads=%d forced=%d seconds=%.1f"),
 		       *Subject.Name, Reloads, Subject.ForcedReloads, StepSeconds);
 		Controller.StopCommand();
+		if (bM_CrewFireOnly)
+		{
+			EnterSquadStep(Subject, ETWQualitySquadStep::Done);
+			return;
+		}
 		OrderNextLeg(Subject);
 		return;
+	}
+	if (bIsReloading && bM_TakeCrewCloseUps)
+	{
+		TickCrewCloseUps(Subject, Weapon, Reloads);
 	}
 	// Any reload pushes the forced reload back: only a gun that cannot shoot the ground (minimum range, no line)
 	// gets its reloads from the test hook.
@@ -2181,6 +2222,67 @@ void UTeamWeaponQualityTestSubsystem::RequestPicture(AActor* Focus, const FStrin
 	M_Pictures.Add(Request);
 }
 
+void UTeamWeaponQualityTestSubsystem::TickCrewCloseUps(FTWQualitySquadSubject& Subject, ATeamWeapon& Weapon,
+                                                       const int32 Reload)
+{
+	using namespace TeamWeaponQualityPrivate;
+	if (not bM_TakePictures)
+	{
+		return;
+	}
+	if (Subject.CloseUpReload != Reload)
+	{
+		Subject.CloseUpReload = Reload;
+		Subject.CloseUpsTakenInReload = 0;
+	}
+	if (Subject.CloseUpsTakenInReload >= UE_ARRAY_COUNT(CloseUpReloadFractions))
+	{
+		return;
+	}
+	TArray<UWeaponState*> Weapons = Weapon.GetWeapons();
+	const float ReloadStartSeconds = M_CrewAnimAudit.GetReloadStartSeconds(Subject.Name);
+	if (Weapons.Num() == 0 || not IsValid(Weapons[0]) || ReloadStartSeconds < 0.f)
+	{
+		return;
+	}
+	const float ReloadSeconds = FMath::Max(Weapons[0]->GetRawWeaponData().ReloadSpeed, KINDA_SMALL_NUMBER);
+	const float Fraction = (GetGameSeconds() - ReloadStartSeconds) / ReloadSeconds;
+	if (Fraction < CloseUpReloadFractions[Subject.CloseUpsTakenInReload])
+	{
+		return;
+	}
+	Subject.CloseUpsTakenInReload++;
+
+	const FCrewCloseUpCamera& Camera = CrewCloseUpCameras[(Reload - 1) % UE_ARRAY_COUNT(CrewCloseUpCameras)];
+	const FTransform GunFrame(FRotator(0.f, Weapon.GetActorRotation().Yaw, 0.f), Weapon.GetActorLocation());
+	FVector FocusLocal = FVector::ZeroVector;
+	FVector FocusWorld;
+	if (Camera.FocusRole[0] != 0 && M_CrewAnimAudit.TryGetOperatorLocation(Subject.Name, Camera.FocusRole, FocusWorld))
+	{
+		FocusLocal = GunFrame.InverseTransformPosition(FocusWorld);
+		FocusLocal.Z = 0.f;
+	}
+	const float Side = FocusLocal.Y < 0.f ? -1.f : 1.f;
+	FVector LookAtLocal = FocusLocal + Camera.LookAtOffset;
+	LookAtLocal.Y = FMath::Lerp(LookAtLocal.Y, 0.f, Camera.TowardsGunAxis);
+	if (Camera.FocusRole[0] != 0)
+	{
+		// The focus is a soldier: aim at chest height.
+		LookAtLocal.Z += 100.f;
+	}
+	const FVector CameraLocal = FocusLocal + FVector(Camera.CameraOffset.X, Camera.CameraOffset.Y * Side,
+	                                                 Camera.CameraOffset.Z);
+	FTWQualityPictureRequest Request;
+	Request.Focus = &Weapon;
+	Request.Label = FString::Printf(TEXT("%s_reload%d_%s_%02d"), *Subject.Name, Reload, Camera.Name,
+	                                FMath::RoundToInt(Fraction * 100.f));
+	Request.bHasCameraPose = true;
+	Request.CameraLocation = GunFrame.TransformPosition(CameraLocal);
+	Request.LookAtLocation = GunFrame.TransformPosition(LookAtLocal);
+	Request.FieldOfView = Camera.FieldOfView;
+	M_Pictures.Add(Request);
+}
+
 void UTeamWeaponQualityTestSubsystem::TickPictures()
 {
 	using namespace TeamWeaponQualityPrivate;
@@ -2195,14 +2297,25 @@ void UTeamWeaponQualityTestSubsystem::TickPictures()
 		M_Pictures.RemoveAt(0);
 		return;
 	}
-	const FVector LookAt = Focus->GetActorLocation() + PictureLookAtOffset;
+	FVector LookAt = Focus->GetActorLocation() + PictureLookAtOffset;
 	FVector CameraLocation = LookAt + FRotator(0.f, Focus->GetActorRotation().Yaw, 0.f).RotateVector(PictureCameraOffset);
-	// On a slope the fixed offset can end inside the hill; keep the camera above the ground it stands over.
-	float GroundBelowCameraZ = 0.f;
-	if (TryGetGroundZ(CameraLocation, GroundBelowCameraZ))
+	if (M_Pictures[0].bHasCameraPose)
 	{
-		CameraLocation.Z = FMath::Max(CameraLocation.Z, GroundBelowCameraZ + PictureCameraClearanceCm);
+		LookAt = M_Pictures[0].LookAtLocation;
+		CameraLocation = M_Pictures[0].CameraLocation;
 	}
+	else
+	{
+		// On a slope the fixed offset can end inside the hill; keep the camera above the ground it stands over.
+		float GroundBelowCameraZ = 0.f;
+		if (TryGetGroundZ(CameraLocation, GroundBelowCameraZ))
+		{
+			CameraLocation.Z = FMath::Max(CameraLocation.Z, GroundBelowCameraZ + PictureCameraClearanceCm);
+		}
+	}
+	Capture->GetCaptureComponent2D()->FOVAngle = M_Pictures[0].bHasCameraPose
+		                                             ? M_Pictures[0].FieldOfView
+		                                             : PictureFieldOfView;
 	Capture->SetActorLocationAndRotation(CameraLocation, (LookAt - CameraLocation).Rotation());
 	if (++M_Pictures[0].FramesAimed < PictureAimFrames)
 	{
