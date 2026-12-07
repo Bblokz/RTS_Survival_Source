@@ -163,6 +163,8 @@ private:
 
 	/** Yaw the film camera orbits at around the wreck (-TurretTossDemoCamYaw=). */
 	float M_FilmOrbitYaw = 0.f;
+	/** Close-film camera height (-TurretTossDemoCamHeight=). */
+	float M_CloseFilmHeight = 0.f;
 	float M_RecordAfterDeathGameSeconds = 9.f;
 	bool bM_IsActive = false;
 	bool bM_HasKilledTank = false;

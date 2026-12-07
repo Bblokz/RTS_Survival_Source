@@ -103,6 +103,9 @@ struct FCrewEscapee
 	// of them (logged at the reveal as body_min_cm; negative when he crawled over one).
 	TArray<FRTSBodyFootprint> CrawlBodies;
 	float MinBodyDistanceCm = TNumericLimits<float>::Max();
+	// The hatch's own outward line, before any fan or steer: his start inside the hull is set back along it, so a
+	// turned exit still starts under the hull or in the doorway, not beside them.
+	float ExitYaw = 0.f;
 	// A second man out of the same hatch turns this far off the first man's line once out, so they do not end stacked.
 	float FanYaw = 0.f;
 	bool bRevealed = false;
@@ -234,15 +237,17 @@ private:
 	void AdvanceAfterEmerge(FCrewEscapeRun& Run, FCrewEscapee& Escapee);
 	void BeginFlight(FCrewEscapeRun& Run, FCrewEscapee& Escapee);
 	/**
-	 * @brief Slides a jump's landing along the hull edge when a thrown body or corpse lies on it or on the landing roll.
+	 * @brief Slides a jump's landing along the hull edge when a thrown body or corpse lies on it or on the landing
+	 * roll.
 	 * @param Run The escape run; candidates over the hull footprint are skipped.
+	 * @param Escapee The jumping man; his crewmates already down count as bodies.
 	 * @param Forward Direction of the jump.
 	 * @param LandTravelCm How far the landing clip carries him on from the landing point.
 	 * @param InOutLanding The landing point; moved sideways when that gives more room.
 	 * @return True when the landing was moved.
 	 */
-	bool MoveLandingOffBodies(const FCrewEscapeRun& Run, const FVector& Forward, float LandTravelCm,
-	                          FVector& InOutLanding) const;
+	bool MoveLandingOffBodies(const FCrewEscapeRun& Run, const FCrewEscapee& Escapee, const FVector& Forward,
+	                          float LandTravelCm, FVector& InOutLanding) const;
 	void BeginLanding(FCrewEscapeRun& Run, FCrewEscapee& Escapee);
 	void BeginCrawlCycle(FCrewEscapeRun& Run, FCrewEscapee& Escapee);
 	/** @return The highest wreck surface under a hatch (simple collision), e.g. the hull deck under a turret hatch. */
@@ -274,16 +279,19 @@ private:
 	 * @brief Turns the next crawl cycle off his line when a thrown body or corpse lies on it; logs RTS_CREW steer.
 	 * @return True when a body still lies on every line he may take.
 	 */
-	bool SteerCrawlAroundBodies(FCrewEscapee& Escapee) const;
+	bool SteerCrawlAroundBodies(const FCrewEscapeRun& Run, FCrewEscapee& Escapee) const;
 	/**
-	 * @brief A man crawling out from under the hull whose every line out crosses a body starts up to 120 cm to either
-	 * side, still under the hull, where a line is clear; logs RTS_CREW start_shifted.
-	 * @param ExitYaw His exit line before any steer.
-	 * @param SteerYawBefore His steer total before the exit steer.
-	 * @return True when his start moved.
+	 * @brief Sets a rear or belly crawl-out further back under the hull when his head would start past the hull edge,
+	 * so he does not pop into view on open ground; logs RTS_CREW crawl_out_deeper.
 	 */
-	bool ShiftCrawlOutStart(const FCrewEscapeRun& Run, FCrewEscapee& Escapee, float ExitYaw,
-	                        float SteerYawBefore) const;
+	void SinkHeadUnderHull(FCrewEscapeRun& Run, FCrewEscapee& Escapee, ACrewEscapeProxy& Proxy);
+	/**
+	 * @brief Appends the footprints of this run's other men who are already down, so landings and crawls keep off
+	 * them as they do off corpses.
+	 * @param bOnlyLying Only men lying shocked (revealed); otherwise also men landing or crawling.
+	 */
+	void AppendCrewmateFootprints(const FCrewEscapeRun& Run, const FCrewEscapee& Self, const FVector& Centre,
+	                              float Radius, bool bOnlyLying, TArray<FRTSBodyFootprint>& OutBodies) const;
 	/** @brief Appends the footprints of the thrown bodies and corpses whose pelvis lies within Radius of Centre. */
 	void GatherBodyFootprints(const FVector& Centre, float Radius, TArray<FRTSBodyFootprint>& OutBodies) const;
 	bool BeginClipPhase(FCrewEscapeRun& Run, FCrewEscapee& Escapee, ECrewEscapeePhase Phase,

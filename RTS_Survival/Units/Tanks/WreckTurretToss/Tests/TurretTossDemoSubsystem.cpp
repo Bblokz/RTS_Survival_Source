@@ -86,6 +86,9 @@ namespace TurretTossDemoPrivate
 	const TCHAR* const CloseFilmSwitch = TEXT("TurretTossDemoCloseFilm");
 	// -TurretTossDemoCamYaw=<degrees>: film from another side (default FilmOrbitYawDegrees).
 	const TCHAR* const CamYawSwitch = TEXT("TurretTossDemoCamYaw=");
+	// -TurretTossDemoCamHeight=<cm>: close-film camera height (default CloseFilmHeightCm); about 2200 looks down at
+	// the RTS camera's steep pitch instead of from near the ground.
+	const TCHAR* const CamHeightSwitch = TEXT("TurretTossDemoCamHeight=");
 	// -TurretTossDemoRecordSeconds=<s>: film longer after the death, e.g. to watch regular-death debris sink away.
 	const TCHAR* const RecordSecondsSwitch = TEXT("TurretTossDemoRecordSeconds=");
 	constexpr float CloseFilmDistanceCm = 1300.f;
@@ -106,7 +109,7 @@ namespace TurretTossDemoPrivate
 	// Far enough apart that a thrown turret never lands on a neighbour's wreck.
 	constexpr float AuditSpacingCm = 4500.f;
 	constexpr float AuditSpawnTimeoutGameSeconds = 25.f;
-	constexpr float AuditObserveGameSeconds = 10.f;
+	constexpr float AuditObserveGameSeconds = 16.f;
 	// A wreck within this distance of where its tank stood belongs to that tank.
 	constexpr float AuditWreckSearchRadiusCm = 1500.f;
 	// A turret that rose this far above its tank's origin was really thrown.
@@ -146,6 +149,8 @@ void UTurretTossDemoSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	bM_IsCloseFilm = FParse::Param(FCommandLine::Get(), CloseFilmSwitch);
 	M_FilmOrbitYaw = FilmOrbitYawDegrees;
 	FParse::Value(FCommandLine::Get(), CamYawSwitch, M_FilmOrbitYaw);
+	M_CloseFilmHeight = CloseFilmHeightCm;
+	FParse::Value(FCommandLine::Get(), CamHeightSwitch, M_CloseFilmHeight);
 	M_RecordAfterDeathGameSeconds = RecordAfterDeathGameSeconds;
 	FParse::Value(FCommandLine::Get(), RecordSecondsSwitch, M_RecordAfterDeathGameSeconds);
 	FString DeathText;
@@ -418,7 +423,7 @@ void UTurretTossDemoSubsystem::TickRecord()
 	KeepGameRunning();
 	if (bM_IsCloseFilm)
 	{
-		AimCapture(M_FilmOrbitYaw, CloseFilmDistanceCm, CloseFilmHeightCm, M_DeathLocation + CloseFilmLookAtOffset);
+		AimCapture(M_FilmOrbitYaw, CloseFilmDistanceCm, M_CloseFilmHeight, M_DeathLocation + CloseFilmLookAtOffset);
 	}
 	else
 	{

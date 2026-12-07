@@ -102,8 +102,9 @@ namespace CrewEscapeStatics
 	// overhang (seen on the Pz IV G).
 	constexpr float TurretTopFeetUnderRimCm = 137.f;
 	constexpr float DeckClearanceCm = 10.f;
-	// When his feet already start under that surface (a solid one-piece wreck, e.g. the Tiger), sinking deeper keeps them
-	// hidden in the hull, so he rises from this deep: from the cap of 45 cm his head and shoulders still popped in.
+	// When his feet already start under that surface (a solid one-piece wreck, e.g. the Tiger), sinking deeper keeps
+	// them hidden in the hull, so he rises from this deep: from the cap of 45 cm his head and shoulders still popped
+	// in.
 	constexpr float SolidTurretRiseInDepthCm = 80.f;
 	constexpr float DeckTraceStartUnderRimCm = 5.f;
 	constexpr float DeckTraceLengthCm = 400.f;
@@ -127,6 +128,9 @@ namespace CrewEscapeStatics
 	// his head on the first man's legs, Panther rear).
 	constexpr int32 HatchClearCrawlCycles = 2;
 	constexpr float CrawlOutSeconds = 0.6f;
+	// A crawl-out's head must start at least this far under the hull edge; the extra set-back is capped.
+	constexpr float CrawlOutHeadCoverCm = 25.f;
+	constexpr float MaxCrawlOutExtraSetBackCm = 120.f;
 	// PoseLog: each emerge logs every tick for this long (emerge_tick lines, to line films up with the clip).
 	constexpr float EmergeTickLogSeconds = 0.6f;
 	// PoseLog: how far above and below a roof hatch the hatch_gap trace looks for the roof.
@@ -134,8 +138,15 @@ namespace CrewEscapeStatics
 	constexpr float HatchGapTraceDownCm = 150.f;
 	const FName HeadBoneName(TEXT("head"));
 	// Crawling and landing: a body whose edge (head to feet, see FRTSBodyFootprint) lies closer than this to the
-	// line of his pelvis makes him turn off it; about half a crawling man's width with his elbows out, plus a margin.
-	constexpr float BodyClearanceCm = 45.f;
+	// line of his pelvis makes him turn off it: half a crawling man's width with elbows and trailing legs out, plus a
+	// corpse's splayed arm, which sticks out of its capsule.
+	constexpr float BodyClearanceCm = 60.f;
+	// Wreck meshes with this in their name are the hull, which the footprint is taken from.
+	const TCHAR* const HullMeshNameTag = TEXT("Hull");
+	// A crewmate already down, as a footprint from his pelvis along his facing.
+	constexpr float CrewmateFeetBehindCm = 95.f;
+	constexpr float CrewmateHeadAheadCm = 75.f;
+	constexpr float CrewmateRadiusCm = 30.f;
 	// How far a body reaches from its pelvis, which the searches are centred on.
 	constexpr float BodyReachCm = 110.f;
 	// The crawl check starts this far ahead of him: a body he lies beside or has passed does not turn him.
@@ -153,16 +164,14 @@ namespace CrewEscapeStatics
 	constexpr float MaxBodySteerDegrees = 75.f;
 	// The proxy shows a steer as a turn over this long at the start of the cycle.
 	constexpr float SteerTurnSeconds = 0.35f;
-	// From under the hull, a blocked man may start up to this many steps to either side, still this far under it.
-	constexpr float CrawlOutShiftStepCm = 60.f;
-	constexpr int32 CrawlOutShiftSteps = 2;
-	constexpr float CrawlOutShiftHullMarginCm = 20.f;
-	// Turns larger than this take proportionally longer, so a 75 degree steer does not whip round.
+	// Crawl steers larger than this take proportionally longer, so a 75 degree steer does not whip round. The push-off
+	// fan keeps SteerTurnSeconds: a longer blend would outlast the push-off clip and snap at take-off.
 	constexpr float SteerTurnReferenceDegrees = 45.f;
 	// Testing (rts.CrewEscape.DebugCorpseOnPath): where the corpses go, laid before he can reach them.
 	constexpr float DebugCorpseAtDoorCm = 110.f;
 	constexpr float DebugCorpseOnCrawlCm = 300.f;
 	constexpr float DebugCorpsePastLandingCm = 170.f;
+	constexpr float DebugCorpseOutsideHullCm = 60.f;
 	// When no turn clears a body, he stops crawling once he is at least this far outside the hull.
 	constexpr float BlockedStopOutsideHullCm = 60.f;
 	// A man turned off his exit line gains less distance per cycle; he may crawl this many cycles more.
@@ -202,7 +211,8 @@ namespace CrewEscapeStatics
 // Start
 // ---------------------------------------------------------------------------------------------------------------------
 
-void UVehicleCrewEscapeSubsystem::OnWreckActorSpawned(AActor* SpawnedActor, const TSharedRef<FCrewEscapeRequest>& Request)
+void UVehicleCrewEscapeSubsystem::OnWreckActorSpawned(AActor* SpawnedActor,
+                                                      const TSharedRef<FCrewEscapeRequest>& Request)
 {
 	if (Request->bConsumed || not IsValid(SpawnedActor))
 	{
@@ -219,7 +229,9 @@ void UVehicleCrewEscapeSubsystem::OnWreckActorSpawned(AActor* SpawnedActor, cons
 	}
 	Request->bConsumed = true;
 	UWorld* World = SpawnedActor->GetWorld();
-	UVehicleCrewEscapeSubsystem* Subsystem = IsValid(World) ? World->GetSubsystem<UVehicleCrewEscapeSubsystem>() : nullptr;
+	UVehicleCrewEscapeSubsystem* Subsystem = IsValid(World)
+		                                         ? World->GetSubsystem<UVehicleCrewEscapeSubsystem>()
+		                                         : nullptr;
 	if (not IsValid(Subsystem))
 	{
 		return;
@@ -297,7 +309,8 @@ bool UVehicleCrewEscapeSubsystem::StartEscape(AActor& Wreck, const FCrewEscapeRe
 	}
 	int32 TurretSurvivors = 0;
 	const int32 Survivors = RollSurvivors(Request, TurretSurvivors);
-	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW roll vehicle=%s class=%s death=%s turret_thrown=%d seen=%d survivors=%d"),
+	UE_LOG(LogRTSCrewEscape, Display,
+	       TEXT("RTS_CREW roll vehicle=%s class=%s death=%s turret_thrown=%d seen=%d survivors=%d"),
 	       *Request.VehicleName, *CrewEscapeTypes::GetSizeClassName(Request.SizeClass),
 	       *CrewEscapeTypes::GetDeathKindName(Request.DeathKind), Request.bTurretThrown ? 1 : 0,
 	       Request.bIsSeen ? 1 : 0, Survivors);
@@ -358,7 +371,8 @@ bool UVehicleCrewEscapeSubsystem::StartEscapeWithoutWreck(const FCrewEscapeReque
 	}
 	int32 TurretSurvivors = 0;
 	const int32 Survivors = RollSurvivors(Request, TurretSurvivors);
-	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW roll vehicle=%s class=%s death=%s turret_thrown=%d seen=%d survivors=%d wreck=none"),
+	UE_LOG(LogRTSCrewEscape, Display,
+	       TEXT("RTS_CREW roll vehicle=%s class=%s death=%s turret_thrown=%d seen=%d survivors=%d wreck=none"),
 	       *Request.VehicleName, *CrewEscapeTypes::GetSizeClassName(Request.SizeClass),
 	       *CrewEscapeTypes::GetDeathKindName(Request.DeathKind), Request.bTurretThrown ? 1 : 0,
 	       Request.bIsSeen ? 1 : 0, Survivors);
@@ -380,7 +394,8 @@ bool UVehicleCrewEscapeSubsystem::StartEscapeWithoutWreck(const FCrewEscapeReque
 	for (int32 Index = 0; Index < Survivors; ++Index)
 	{
 		const float ExitYaw = BaseYaw + Index * 360.f / Survivors
-			+ FMath::FRandRange(-CrewEscapeStatics::WrecklessYawJitterDegrees, CrewEscapeStatics::WrecklessYawJitterDegrees);
+			+ FMath::FRandRange(-CrewEscapeStatics::WrecklessYawJitterDegrees,
+			                    CrewEscapeStatics::WrecklessYawJitterDegrees);
 		FVector RestPoint;
 		if (not ProjectRestPoint(EstimateRestPoint(Run, Centre, ExitYaw), RestPoint))
 		{
@@ -395,7 +410,8 @@ bool UVehicleCrewEscapeSubsystem::StartEscapeWithoutWreck(const FCrewEscapeReque
 		FCrewEscapee& Escapee = Run.Escapees.AddDefaulted_GetRef();
 		Escapee.HatchIndex = Run.Hatches.Num() - 1;
 		Escapee.Kind = Exit.Kind;
-		Escapee.StartDelay = Index * FMath::FRandRange(Settings->OtherHatchDelaySeconds.X, Settings->OtherHatchDelaySeconds.Y);
+		Escapee.StartDelay = Index * FMath::FRandRange(Settings->OtherHatchDelaySeconds.X,
+		                                               Settings->OtherHatchDelaySeconds.Y);
 		// Faces away from the hull: the unseen reveal turns him by FanYaw off the hull's yaw.
 		Escapee.FanYaw = FRotator::NormalizeAxis(ExitYaw - VehicleYaw);
 	}
@@ -560,9 +576,12 @@ void UVehicleCrewEscapeSubsystem::AddTurretRingHatch(FCrewEscapeRun& Run) const
 
 void UVehicleCrewEscapeSubsystem::ComputeFootprint(FCrewEscapeRun& Run, const AActor& Wreck) const
 {
-	// The hull is the biggest mesh; the turret's box would include the barrel and push the crew far out in front.
+	// The hull, not the turret: the turret's box includes the barrel, so in front of the hull the crew would still
+	// count as under it and crawl their longest. A mesh named "Hull" wins; failing that, the biggest mesh (a
+	// one-piece wreck). The IS-6's turret box (with its long gun) is bigger than its hull's.
 	const UStaticMeshComponent* HullComponent = nullptr;
 	double HullVolume = -1.0;
+	bool bHullIsNamed = false;
 	TInlineComponentArray<UStaticMeshComponent*> MeshComponents(&Wreck);
 	for (const UStaticMeshComponent* MeshComponent : MeshComponents)
 	{
@@ -571,11 +590,15 @@ void UVehicleCrewEscapeSubsystem::ComputeFootprint(FCrewEscapeRun& Run, const AA
 		{
 			continue;
 		}
+		const bool bIsNamedHull = Mesh->GetName().Contains(CrewEscapeStatics::HullMeshNameTag);
 		const double Volume = Mesh->GetBoundingBox().GetVolume() * MeshComponent->GetComponentScale().GetAbsMax();
-		if (Volume > HullVolume)
+		const bool bBeatsNamedRank = bIsNamedHull && not bHullIsNamed;
+		const bool bSameRankAndBigger = bIsNamedHull == bHullIsNamed && Volume > HullVolume;
+		if (bBeatsNamedRank || bSameRankAndBigger)
 		{
 			HullVolume = Volume;
 			HullComponent = MeshComponent;
+			bHullIsNamed = bIsNamedHull;
 		}
 	}
 	Run.FootprintFrame = FTransform(FRotator(0.f, Wreck.GetActorRotation().Yaw, 0.f), Wreck.GetActorLocation());
@@ -586,6 +609,9 @@ void UVehicleCrewEscapeSubsystem::ComputeFootprint(FCrewEscapeRun& Run, const AA
 	}
 	const FTransform ComponentToFrame = HullComponent->GetComponentTransform().GetRelativeTransform(Run.FootprintFrame);
 	Run.FootprintBox = HullComponent->GetStaticMesh()->GetBoundingBox().TransformBy(ComponentToFrame);
+	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW footprint run=%d wreck=%s mesh=%s size=%s at=%s"),
+	       Run.RunId, *Wreck.GetName(), *GetNameSafe(HullComponent->GetStaticMesh()),
+	       *Run.FootprintBox.GetSize().ToCompactString(), *Wreck.GetActorLocation().ToCompactString());
 }
 
 bool UVehicleCrewEscapeSubsystem::AssignEscapees(FCrewEscapeRun& Run, const int32 TurretSurvivors,
@@ -1047,6 +1073,7 @@ void UVehicleCrewEscapeSubsystem::BeginEscapee(FCrewEscapeRun& Run, FCrewEscapee
 	const bool bHasHatch = GetHatchWorldTransform(Run, Hatch, HatchLocation, Yaw)
 		&& not GetIsBelowGround(Run, Hatch, HatchLocation);
 	Escapee.FacingYaw = bHasHatch ? Yaw : Run.FootprintFrame.Rotator().Yaw;
+	Escapee.ExitYaw = Escapee.FacingYaw;
 	UAnimSequence* EmergeClip = PickClip(GetDefault<UCrewEscapeSettings>()->GetEmergeClips(Escapee.Kind));
 	ACrewEscapeProxy* Proxy = nullptr;
 	if (Run.Request.bIsSeen && bHasHatch && IsValid(EmergeClip))
@@ -1081,17 +1108,8 @@ void UVehicleCrewEscapeSubsystem::BeginEscapee(FCrewEscapeRun& Run, FCrewEscapee
 			LayDebugCorpseAhead(Run, Escapee, HatchLocation, Escapee.FacingYaw,
 			                    CrewEscapeStatics::DebugCorpseOnCrawlCm);
 		}
-		const float ExitYaw = Escapee.FacingYaw;
-		const float SteerYawBefore = Escapee.CrawlSteerYaw;
-		const bool bBlocked = SteerCrawlAroundBodies(Escapee);
+		SteerCrawlAroundBodies(Run, Escapee);
 		Escapee.TurnBlendYaw = 0.f;
-		// From under the hull every line out may cross a body: start further along under the hull instead, where he
-		// is still hidden, rather than drag his legs over it.
-		const bool bIsUnderHull = Escapee.Kind == ECrewHatchKind::Belly || Escapee.Kind == ECrewHatchKind::Rear;
-		if (bBlocked && bIsUnderHull)
-		{
-			ShiftCrawlOutStart(Run, Escapee, ExitYaw, SteerYawBefore);
-		}
 	}
 	const bool bIsCrawlOut = Escapee.Kind == ECrewHatchKind::Belly || Escapee.Kind == ECrewHatchKind::Rear;
 	const bool bIsDownToGround = Escapee.Kind == ECrewHatchKind::Side || Escapee.Kind == ECrewHatchKind::Door;
@@ -1179,13 +1197,14 @@ void UVehicleCrewEscapeSubsystem::BeginFlight(FCrewEscapeRun& Run, FCrewEscapee&
 	}
 	Escapee.LandClip = LandClip;
 	const float LandTravelCm = IsValid(LandClip)
-		                           ? static_cast<float>(GetClipRootLocation(*LandClip, LandClip->GetPlayLength()).Size2D())
+		                           ? static_cast<float>(
+			                           GetClipRootLocation(*LandClip, LandClip->GetPlayLength()).Size2D())
 		                           : 0.f;
 	if (CrewEscapeCVars::DebugCorpseOnPath != 0)
 	{
 		LayDebugCorpseAt(Escapee, FVector(Landing.X, Landing.Y, GroundZ), Escapee.FacingYaw);
 	}
-	if (MoveLandingOffBodies(Run, Forward, LandTravelCm, Landing))
+	if (MoveLandingOffBodies(Run, Escapee, Forward, LandTravelCm, Landing))
 	{
 		TraceGroundZ(Run, Landing, GroundZ);
 	}
@@ -1222,13 +1241,16 @@ void UVehicleCrewEscapeSubsystem::BeginFlight(FCrewEscapeRun& Run, FCrewEscapee&
 	}
 }
 
-bool UVehicleCrewEscapeSubsystem::MoveLandingOffBodies(const FCrewEscapeRun& Run, const FVector& Forward,
-                                                       const float LandTravelCm, FVector& InOutLanding) const
+bool UVehicleCrewEscapeSubsystem::MoveLandingOffBodies(const FCrewEscapeRun& Run, const FCrewEscapee& Escapee,
+                                                       const FVector& Forward, const float LandTravelCm,
+                                                       FVector& InOutLanding) const
 {
 	TArray<FRTSBodyFootprint> Bodies;
 	const float SearchRadius = LandTravelCm + CrewEscapeStatics::BodyClearanceCm + CrewEscapeStatics::BodyReachCm
 		+ CrewEscapeStatics::LandingSideStepCm * CrewEscapeStatics::LandingSideSteps;
 	GatherBodyFootprints(InOutLanding, SearchRadius, Bodies);
+	// Crewmates already down (landed, crawling or lying shocked): his roll must not sweep over them.
+	AppendCrewmateFootprints(Run, Escapee, InOutLanding, SearchRadius, false, Bodies);
 	if (Bodies.IsEmpty())
 	{
 		return false;
@@ -1340,7 +1362,7 @@ void UVehicleCrewEscapeSubsystem::BeginCrawlCycle(FCrewEscapeRun& Run, FCrewEsca
 	UAnimSequence* CrawlClip = bDone ? nullptr : PickClip(Settings->Clips.CrawlLoop);
 	// A fanned man keeps his minimum cycles even at a body, so the next man out of his hatch does not land on him.
 	const bool bMayStopAtBody = FMath::IsNearlyZero(Escapee.FanYaw) || Escapee.CrawlCycles >= MinCycles;
-	if (not bDone && SteerCrawlAroundBodies(Escapee) && bMayStopAtBody
+	if (not bDone && SteerCrawlAroundBodies(Run, Escapee) && bMayStopAtBody
 		&& GetDistanceOutsideFootprint(Run, Escapee.Location) >= CrewEscapeStatics::BlockedStopOutsideHullCm)
 	{
 		// Every way on crosses a body: better to lie here, clear of the hull, than to crawl over it.
@@ -1366,7 +1388,13 @@ void UVehicleCrewEscapeSubsystem::LayDebugCorpseAhead(const FCrewEscapeRun& Run,
                                                       const float DistanceCm) const
 {
 	const FRotator Facing(0.f, Yaw, 0.f);
-	const FVector Location = From + Facing.Vector() * DistanceCm + Facing.RotateVector(FVector(0.f, 20.f, 0.f));
+	FVector Location = From + Facing.Vector() * DistanceCm + Facing.RotateVector(FVector(0.f, 20.f, 0.f));
+	// Clear of the hull, as a thrown body would lie: one laid under an overhang ends up on the deck.
+	const float Outside = GetDistanceOutsideFootprint(Run, Location);
+	if (Outside < CrewEscapeStatics::DebugCorpseOutsideHullCm)
+	{
+		Location += Facing.Vector() * (CrewEscapeStatics::DebugCorpseOutsideHullCm - Outside);
+	}
 	float GroundZ = From.Z;
 	TraceGroundZ(Run, Location, GroundZ);
 	LayDebugCorpseAt(Escapee, FVector(Location.X, Location.Y, GroundZ), Yaw + 90.f);
@@ -1394,13 +1422,15 @@ void UVehicleCrewEscapeSubsystem::LayDebugCorpseAt(const FCrewEscapee& Escapee, 
 	       Escapee.Unit.IsValid() ? *Escapee.Unit->GetName() : TEXT("none"), bLaid ? 1 : 0);
 }
 
-bool UVehicleCrewEscapeSubsystem::SteerCrawlAroundBodies(FCrewEscapee& Escapee) const
+bool UVehicleCrewEscapeSubsystem::SteerCrawlAroundBodies(const FCrewEscapeRun& Run, FCrewEscapee& Escapee) const
 {
 	Escapee.TurnBlendYaw = 0.f;
 	Escapee.CrawlBodies.Reset();
 	const float SearchRadius = CrewEscapeStatics::BodyLookAheadCm + CrewEscapeStatics::BodyClearanceCm
 		+ CrewEscapeStatics::BodyReachCm;
 	GatherBodyFootprints(Escapee.Location, SearchRadius, Escapee.CrawlBodies);
+	// Only crewmates lying still: men still crawling keep their own fanned lanes, steering round them over-steers.
+	AppendCrewmateFootprints(Run, Escapee, Escapee.Location, SearchRadius, true, Escapee.CrawlBodies);
 	if (Escapee.CrawlBodies.IsEmpty())
 	{
 		return false;
@@ -1427,55 +1457,34 @@ bool UVehicleCrewEscapeSubsystem::SteerCrawlAroundBodies(FCrewEscapee& Escapee) 
 	return bBlocked;
 }
 
-bool UVehicleCrewEscapeSubsystem::ShiftCrawlOutStart(const FCrewEscapeRun& Run, FCrewEscapee& Escapee,
-                                                     const float ExitYaw, const float SteerYawBefore) const
+void UVehicleCrewEscapeSubsystem::AppendCrewmateFootprints(const FCrewEscapeRun& Run, const FCrewEscapee& Self,
+                                                           const FVector& Centre, const float Radius,
+                                                           const bool bOnlyLying,
+                                                           TArray<FRTSBodyFootprint>& OutBodies) const
 {
-	const FVector Side = FRotator(0.f, ExitYaw + 90.f, 0.f).Vector();
-	float BestClearance = TNumericLimits<float>::Lowest();
-	float BestTurn = 0.f;
-	FVector BestStart = Escapee.Location;
-	for (int32 Step = 1; Step <= CrewEscapeStatics::CrawlOutShiftSteps; ++Step)
+	const float RadiusSquared = FMath::Square(Radius);
+	for (const FCrewEscapee& Other : Run.Escapees)
 	{
-		for (const float Sign : {1.f, -1.f})
+		const bool bIsDown = Other.bRevealed
+			|| (not bOnlyLying && (Other.Phase == ECrewEscapeePhase::Land || Other.Phase == ECrewEscapeePhase::Crawl));
+		if (&Other == &Self || not bIsDown)
 		{
-			const FVector Candidate = Escapee.Anchor + Side * (Sign * Step * CrewEscapeStatics::CrawlOutShiftStepCm);
-			// He must still start hidden under the hull.
-			if (GetDistanceOutsideFootprint(Run, Candidate) > -CrewEscapeStatics::CrawlOutShiftHullMarginCm)
-			{
-				continue;
-			}
-			float Turn = 0.f;
-			const float Clearance = CrewEscapeBodySteer::FindBestTurn(Candidate, ExitYaw, SteerYawBefore,
-			                                                          Escapee.CrawlBodies, Turn);
-			if (Clearance > BestClearance + 1.f)
-			{
-				BestClearance = Clearance;
-				BestTurn = Turn;
-				BestStart = Candidate;
-			}
+			continue;
 		}
-		if (BestClearance >= CrewEscapeStatics::BodyClearanceCm)
+		const AActor* Unit = Other.Unit.Get();
+		const FVector Location = Other.bRevealed && IsValid(Unit) ? Unit->GetActorLocation() : Other.Location;
+		if (FVector::DistSquared2D(Location, Centre) > RadiusSquared)
 		{
-			break;
+			continue;
 		}
+		// A man lying prone, pelvis at Location, along his facing: head ahead, feet behind.
+		const FVector2D Along(FRotator(0.f, Other.FacingYaw, 0.f).Vector());
+		const FVector2D Pelvis(Location);
+		OutBodies.Add({
+			Pelvis - Along * CrewEscapeStatics::CrewmateFeetBehindCm,
+			Pelvis + Along * CrewEscapeStatics::CrewmateHeadAheadCm, CrewEscapeStatics::CrewmateRadiusCm
+		});
 	}
-	float CurrentTurn = 0.f;
-	const float CurrentClearance = CrewEscapeBodySteer::FindBestTurn(Escapee.Anchor, ExitYaw, SteerYawBefore,
-	                                                                 Escapee.CrawlBodies, CurrentTurn);
-	if (BestClearance <= CurrentClearance + 1.f)
-	{
-		return false;
-	}
-	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW start_shifted soldier=%s side_cm=%.0f turn=%.0f clearance_cm=%.0f"),
-	       Escapee.Unit.IsValid() ? *Escapee.Unit->GetName() : TEXT("none"),
-	       static_cast<float>(FVector::DotProduct(BestStart - Escapee.Anchor, Side)), BestTurn,
-	       FMath::Min(BestClearance, 9999.f));
-	Escapee.Anchor = BestStart;
-	Escapee.Location = BestStart;
-	Escapee.FacingYaw = ExitYaw + BestTurn;
-	Escapee.CrawlSteerYaw = SteerYawBefore + BestTurn;
-	Escapee.TurnBlendYaw = 0.f;
-	return true;
 }
 
 void UVehicleCrewEscapeSubsystem::GatherBodyFootprints(const FVector& Centre, const float Radius,
@@ -1513,7 +1522,7 @@ bool UVehicleCrewEscapeSubsystem::BeginClipPhase(FCrewEscapeRun& Run, FCrewEscap
 	Escapee.EmergeStartOffset = FVector::ZeroVector;
 	Escapee.EmergeEaseSeconds = 0.f;
 	Escapee.bSlowRoofClimb = false;
-	const FVector Outward = FRotator(0.f, Escapee.FacingYaw, 0.f).Vector();
+	const FVector Outward = FRotator(0.f, Escapee.ExitYaw, 0.f).Vector();
 	// The turret ring (turret blown off) plays the turret top clip, so it gets the same rise-in.
 	const bool bIsTurretTopClimb = Escapee.Kind == ECrewHatchKind::TurretTop
 		|| Escapee.Kind == ECrewHatchKind::TurretRing;
@@ -1585,7 +1594,37 @@ bool UVehicleCrewEscapeSubsystem::BeginClipPhase(FCrewEscapeRun& Run, FCrewEscap
 	UpdateClipPhase(Run, Escapee);
 	// Pose him now: otherwise his first frame shows the previous pose (a standing man on a spawn).
 	Proxy->RefreshPose();
+	if (Phase == ECrewEscapeePhase::Emerge
+		&& (Escapee.Kind == ECrewHatchKind::Rear || Escapee.Kind == ECrewHatchKind::Belly))
+	{
+		SinkHeadUnderHull(Run, Escapee, *Proxy);
+	}
 	return true;
+}
+
+void UVehicleCrewEscapeSubsystem::SinkHeadUnderHull(FCrewEscapeRun& Run, FCrewEscapee& Escapee,
+                                                    ACrewEscapeProxy& Proxy)
+{
+	const USkeletalMeshComponent* Body = Proxy.FindComponentByClass<USkeletalMeshComponent>();
+	if (not IsValid(Body))
+	{
+		return;
+	}
+	// A crawl-out whose head already starts past the hull edge pops into view on open ground: set him back further
+	// along the hatch's outward line until his head starts under the hull.
+	const FVector Head = Body->GetBoneLocation(CrewEscapeStatics::HeadBoneName);
+	const float HeadOutsideCm = GetDistanceOutsideFootprint(Run, Head);
+	const float ExtraCm = FMath::Min(HeadOutsideCm + CrewEscapeStatics::CrawlOutHeadCoverCm,
+	                                 CrewEscapeStatics::MaxCrawlOutExtraSetBackCm);
+	if (ExtraCm <= 0.f)
+	{
+		return;
+	}
+	Escapee.EmergeStartOffset -= FRotator(0.f, Escapee.ExitYaw, 0.f).Vector() * ExtraCm;
+	UpdateClipPhase(Run, Escapee);
+	Proxy.RefreshPose();
+	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW crawl_out_deeper soldier=%s head_outside_cm=%.0f extra_cm=%.0f"),
+	       Escapee.Unit.IsValid() ? *Escapee.Unit->GetName() : TEXT("none"), HeadOutsideCm, ExtraCm);
 }
 
 void UVehicleCrewEscapeSubsystem::LogEmergeTick(const FCrewEscapee& Escapee, const ACrewEscapeProxy& Proxy,
@@ -1597,7 +1636,8 @@ void UVehicleCrewEscapeSubsystem::LogEmergeTick(const FCrewEscapee& Escapee, con
 			                               - Escapee.Anchor.Z)
 		                               : 0.f;
 	UE_LOG(LogRTSCrewEscape, Display,
-	       TEXT("RTS_CREW emerge_tick soldier=%s phase_t=%.3f clip_t=%.3f head_above_hatch_cm=%.0f hidden=%d rendered=%d"),
+	       TEXT("RTS_CREW emerge_tick soldier=%s phase_t=%.3f clip_t=%.3f head_above_hatch_cm=%.0f hidden=%d "
+		       "rendered=%d"),
 	       Escapee.Unit.IsValid() ? *Escapee.Unit->GetName() : TEXT("none"), Escapee.PhaseTime, ClipTime,
 	       HeadAboveHatchCm, Proxy.IsHidden() ? 1 : 0, Proxy.WasRecentlyRendered(0.05f) ? 1 : 0);
 }
@@ -1680,8 +1720,11 @@ void UVehicleCrewEscapeSubsystem::UpdateClipPhase(const FCrewEscapeRun& Run, FCr
 	// A crawl that steered round a body turns into its new line over a moment instead of snapping.
 	float ShownYaw = Yaw;
 	const bool bBlendsTurn = Escapee.Phase == ECrewEscapeePhase::Crawl || Escapee.Phase == ECrewEscapeePhase::JumpOff;
-	const float TurnSeconds = CrewEscapeStatics::SteerTurnSeconds
-		* FMath::Max(1.f, FMath::Abs(Escapee.TurnBlendYaw) / CrewEscapeStatics::SteerTurnReferenceDegrees);
+	const float TurnScale = Escapee.Phase == ECrewEscapeePhase::Crawl
+		                        ? FMath::Max(1.f, FMath::Abs(Escapee.TurnBlendYaw)
+		                                     / CrewEscapeStatics::SteerTurnReferenceDegrees)
+		                        : 1.f;
+	const float TurnSeconds = CrewEscapeStatics::SteerTurnSeconds * TurnScale;
 	if (bBlendsTurn && Escapee.PhaseTime < TurnSeconds)
 	{
 		ShownYaw -= Escapee.TurnBlendYaw * (1.f - Escapee.PhaseTime / TurnSeconds);
@@ -1751,7 +1794,8 @@ void UVehicleCrewEscapeSubsystem::RevealEscapee(FCrewEscapeRun& Run, FCrewEscape
 	Run.bShockApplied = true;
 	Run.LastRevealSeconds = Run.ElapsedSeconds;
 	PlayShockLying(Escapee);
-	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW reveal run=%d vehicle=%s soldier=%s at=%s outside_hull_cm=%.0f t=%.2f body_min_cm=%.0f"),
+	UE_LOG(LogRTSCrewEscape, Display,
+	       TEXT("RTS_CREW reveal run=%d vehicle=%s soldier=%s at=%s outside_hull_cm=%.0f t=%.2f body_min_cm=%.0f"),
 	       Run.RunId, *Run.Request.VehicleName, *Unit->GetName(), *RestPoint.ToCompactString(),
 	       GetDistanceOutsideFootprint(Run, RestPoint), Run.ElapsedSeconds,
 	       FMath::Min(Escapee.MinBodyDistanceCm, 9999.f));
@@ -1982,7 +2026,9 @@ bool UVehicleCrewEscapeSubsystem::GetHatchWorldTransform(const FCrewEscapeRun& R
 		return true;
 	}
 	// The ring has no exit direction: out to the left or the right of the hull.
-	const float SideYaw = FMath::RandBool() ? CrewEscapeStatics::TurretRingSideYaw : -CrewEscapeStatics::TurretRingSideYaw;
+	const float SideYaw = FMath::RandBool()
+		                      ? CrewEscapeStatics::TurretRingSideYaw
+		                      : -CrewEscapeStatics::TurretRingSideYaw;
 	OutYaw = Run.FootprintFrame.Rotator().Yaw + SideYaw;
 	return true;
 }
@@ -2024,8 +2070,11 @@ bool UVehicleCrewEscapeSubsystem::GetIsHatchStillOccupied(const FCrewEscapeRun& 
 		const bool bIsCrawlingFromHatch = Other.Phase == ECrewEscapeePhase::Crawl
 			&& Other.CrawlCycles < CrewEscapeStatics::HatchClearCrawlCycles
 			&& not GetIsRoofKind(Other.Kind);
+		// Off a roof the man ahead is still over the hatch until he lands: rising under him reads as one man
+		// standing on the other.
+		const bool bIsJumpingFromHatch = Other.Phase == ECrewEscapeePhase::Flight && GetIsRoofKind(Other.Kind);
 		const bool bIsInHatch = Other.Phase == ECrewEscapeePhase::Emerge || Other.Phase == ECrewEscapeePhase::JumpOff
-			|| bIsCrawlingFromHatch;
+			|| bIsCrawlingFromHatch || bIsJumpingFromHatch;
 		if (&Other != &Escapee && Other.HatchIndex == Escapee.HatchIndex && bIsInHatch)
 		{
 			return true;
@@ -2196,5 +2245,6 @@ bool UVehicleCrewEscapeSubsystem::GetIsRoofKind(const ECrewHatchKind Kind)
 
 bool UVehicleCrewEscapeSubsystem::GetIsTurretGroupKind(const ECrewHatchKind Kind)
 {
-	return Kind == ECrewHatchKind::TurretTop || Kind == ECrewHatchKind::TurretRear || Kind == ECrewHatchKind::TurretRing;
+	return Kind == ECrewHatchKind::TurretTop || Kind == ECrewHatchKind::TurretRear
+		|| Kind == ECrewHatchKind::TurretRing;
 }

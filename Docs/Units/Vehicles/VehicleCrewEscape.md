@@ -184,8 +184,23 @@ Polish rules (2026-12-07):
   edge (the hatch's facing or 90 degrees to either side, when that is at least 80 cm shorter), so nobody leaps the
   length of a Tiger.
 - **One man in a hatch at a time.** A man waits until the man before him out of the same hatch has finished his
-  emerge and push-off, even if his own start delay has passed, so two men never climb through each other. Out of a
+  emerge and push-off, even if his own start delay has passed, so two men never climb through each other. Off a
+  roof he also waits until that man has landed, so he never rises under a man still in the air above him. Out of a
   rear, belly, side or door hatch, he also waits until the man ahead has crawled two cycles clear.
+- **The hull footprint comes from the hull mesh.** The wreck's footprint (used for `outside_hull_cm`, the crawl
+  distance, the crawl-out set-back and landing spots) is the bounds of the wreck's static mesh whose name contains
+  "Hull". If no mesh name has "Hull", the largest mesh is used (`RTS_CREW footprint run= wreck= mesh= size=`).
+  Before this, the IS-6 wreck's turret mesh (1120 cm long with its barrel) was bigger than its hull, so men in
+  front of the hull counted as still inside and crawled their full distance.
+- **Crawl-outs start with the head under the hull.** After the first pose of a rear or belly crawl-out, his head
+  is measured against the hull footprint, and he is set back further along the hatch's outward line by 25 cm plus
+  however far his head sticks out past the hull edge, up to 120 cm in total (`RTS_CREW crawl_out_deeper
+  head_outside_cm= extra_cm=`). The footprint distance is 0 for any point inside, so every crawl-out gets at least
+  the 25 cm.
+  Without this, a man whose head started past the edge popped into view on open ground.
+- **Turned exits still start inside.** The set-back into the doorway, under the hull or into the turret rear uses the
+  hatch's own outward line (`FCrewEscapee::ExitYaw`), not his fanned or steered heading. Before this, a man turned
+  75 degrees round a body started beside the hull instead of under it.
 - **Second men take their own line.** Out of a door, side hatch or from under the hull, a fanned man (the 2nd or
   later out of one hatch) is turned by his fan angle from the start of his emerge, so the two do not crawl through
   each other. Off a roof, he turns into his fan angle during the push-off (blended over 0.35 s, no snap).
@@ -198,21 +213,21 @@ Polish rules (2026-12-07):
   capsule seen from above. A corpse's capsule runs along the long side of its pose mesh's bounds, as wide as the short
   side (`URTSCorpseSubsystem::GetCorpseFootprintsNear`). A ragdoll's capsule runs from its head to the middle of its
   feet, widened by spread legs (`URTSRagdollSubsystem::GetThrownBodyFootprintsNear`). At each crawl cycle a man checks
-  the stretch from 30 to 260 cm ahead of him. If the edge of a body lies within 45 cm of that line, he turns 25, 50
+  the stretch from 30 to 260 cm ahead of him. If the edge of a body lies within 60 cm of that line, he turns 25, 50
   or 75 degrees, 75 degrees at most in total (`RTS_CREW steer ... turn= clearance_cm=`; the clearance is to the body
   edge, negative when the line crosses a body). Bodies wholly behind him are skipped. The turn is blended over
-  0.35 s per 45 degrees (at least 0.35 s), so a 75 degree steer takes about 0.6 s. A man crawling out from under the hull
-  (rear or belly) whose every line out crosses a body first tries starting 60 or 120 cm to either side, still at
-  least 20 cm under the hull where nobody sees the shift (`RTS_CREW start_shifted side_cm= turn= clearance_cm=`). A
-  man who is still blocked on every line within 60 cm of the hull crawls on along the best one (seen once in 220
-  audit reveals before the start shift, a KV-1 rear crawl). If no turn gives 45 cm and he is already at least 60 cm outside the hull, he stops crawling and lies there
+  0.35 s per 45 degrees (at least 0.35 s), so a 75 degree steer takes about 0.6 s; the push-off fan keeps 0.35 s. Crewmates already down count too, as a 170 cm capsule along their facing: a jump's landing keeps
+  off men who have landed, are crawling or lie shocked, and a crawl keeps off men lying shocked (not off men still
+  crawling, who keep their own fanned lanes). A man who is blocked on every line while still
+  within 60 cm of the hull crawls on along the best one (a boxed-in door such as the Sd.Kfz. 231's Door_0 gets 36 cm
+  at the 75 degree cap; the reviewer saw a near brush, no contact). If no turn gives 60 cm and he is already at least 60 cm outside the hull, he stops crawling and lies there
   (`RTS_CREW body_stop`); a fanned man only after his 3 minimum cycles. A man still turned off his exit line may crawl
   2 cycles more than the usual cap, so the turn does not leave him by the hull. Rear and belly crawlers may crawl 4
   cycles more than the cap, so a man who comes out from under a long hull gets clear of it before he lies down. His
   closest pass to a body edge during the crawl loop is logged on the reveal line (`body_min_cm=`; negative means he
   crossed one, 9999 means no bodies were near). Ground-level emerges (door, side, crawl from under the hull) take the
   same look as they start: a body at the door turns his whole exit line (no blend, he only then appears); the emerge
-  itself is not measured. A jump whose landing or landing roll would come within 45 cm of a body edge slides its
+  itself is not measured. A jump whose landing or landing roll would come within 60 cm of a body edge slides its
   landing point along the hull edge, 100 or 200 cm to either side, to the spot with the most room. Spots less than
   40 cm outside the hull are skipped (`RTS_CREW land_moved side_cm= clearance_cm=`).
 
@@ -220,14 +235,16 @@ Testing: the turret toss demo films with a scene capture, not the player camera.
 camera and stops far soldiers' mesh ticks, so the demo switches the optimizer off for soldiers near the wreck
 (`KeepNearbySquadUnitsAnimated`); without that, revealed soldiers freeze in the films. `-TurretTossDemoOwner=<player>`
 spawns the demo tank for another player (2 = the AI). The demo also turns off the unseen-vehicle skip for every
-death kind. Other switches: `-TurretTossDemoNomadic=<ENomadicSubtype>` films a nomadic truck,
+death kind. Other switches: `-TurretTossDemoCamHeight=<cm>` raises the close-film camera (default 450; about 2200 looks down
+at the RTS camera's steep pitch), `-TurretTossDemoNomadic=<ENomadicSubtype>` films a nomadic truck,
 `-TurretTossDemoClass=<unit class path>` a vehicle without a training option (e.g. the MS-1),
 `-TurretTossAuditNomadic` audits every nomadic truck. `rts.CrewEscape.PoseLog 1` (the runner sets it) logs revealed
 soldiers' anim state as `RTS_CREW pose` lines; it also logs `RTS_CREW emerge_tick` (head height above the hatch
 while a man climbs out) and `RTS_CREW hatch_gap` (roof hatch socket height above the wreck surface under it, traced
 against complex collision; more than about 15 cm either way means the socket floats or is sunk). `rts.CrewEscape.DebugCorpseOnPath 1` lays corpses
 across each first man's path before he can reach them: 110 and 300 cm out of a ground hatch as he starts to emerge,
-and for a jump one on his landing and one 170 cm past his landing roll while he is in the air. Use it to film the
+and for a jump one on his landing and one 170 cm past his landing roll while he is in the air. A test corpse that
+would lie under the hull is pushed out to 60 cm clear of it (the corpse ground trace would put it on the deck). Use it to film the
 body steer (`CE_EXEC="rts.CrewEscape.DebugCorpseOnPath 1"` for the runner).
 Soviet demo tanks belong to the AI by default; their revealed crew is then hidden by fog of war a moment later (no
 player vision in the demo), so film them with `-TurretTossDemoOwner=1`. `Source/Tools/CrewEscape/run_film_sweep.sh`
