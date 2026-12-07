@@ -18,6 +18,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
+#include "RTS_Survival/Player/SellMode/RTSSellRules.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
@@ -2731,6 +2732,37 @@ void UFieldDefenseTestSubsystem::CheckAnchorMarker(
 	                      JoinedCount, Marker != nullptr ? 1 : 0, bIsAboveAnchor ? 1 : 0));
 }
 
+void UFieldDefenseTestSubsystem::CheckSellingAnchoredPiece()
+{
+	ARTSFieldTrench* Trench = M_TestTrench.Get();
+	if (not IsValid(Trench) || Trench->GetPieces().IsEmpty())
+	{
+		Check(false, TEXT("anchored_trench_there_to_sell_from"));
+		return;
+	}
+	// The first piece is the one on the pit's anchor.
+	FFieldTrenchPieceSale Plan;
+	const bool bPlanned = Trench->PlanPieceSale(0, Plan);
+	const int32 PiecesBefore = Trench->GetPieceCount();
+	FRTSSellQuote Quote;
+	const bool bSold = bPlanned && RTSSellRules::ExecuteSale(RTSSellRules::ResolveSellTarget(Trench),
+	                                                         Trench->GetPieces()[0].Component.Get(), Quote);
+	Check(bSold && Quote.Kind == ERTSSellTargetKind::FieldTrenchPiece, TEXT("anchored_trench_piece_sold"),
+	      FString::Printf(TEXT("planned=%d refusal=%d"), bPlanned ? 1 : 0, static_cast<int32>(Quote.Refusal)));
+	const UFieldTrenchAnchorComponent* Anchor = M_TestAnchor.Get();
+	Check(IsValid(Anchor) && Anchor->GetIsAnchorFree(0) && not Anchor->GetIsAnchorJoined(0) && not GetIsNeckShown(),
+	      TEXT("sold_anchored_piece_frees_the_anchor_and_hides_the_neck"));
+	const ARTSFieldTrench* Rest = M_TestTrench.Get();
+	const int32 ExpectedPieces = PiecesBefore - Plan.GetRemovedPieceCount() + Plan.NewCaps.Num();
+	const bool bRestCapped = Plan.bRemovesWholeTrench
+		                         ? not IsValid(Rest) || Rest->IsActorBeingDestroyed()
+		                         : IsValid(Rest) && Rest->GetPieceCount() == ExpectedPieces && Plan.NewCaps.Num() == 1 &&
+		                         not Rest->GetStartAnchor().IsSet() && Rest->GetBuiltPieceCount() == Rest->GetPieceCount();
+	Check(bRestCapped, TEXT("sold_anchored_piece_caps_the_rest"),
+	      FString::Printf(TEXT("whole=%d pieces=%d expected=%d caps=%d"), Plan.bRemovesWholeTrench ? 1 : 0,
+	                      IsValid(Rest) ? Rest->GetPieceCount() : -1, ExpectedPieces, Plan.NewCaps.Num()));
+}
+
 bool UFieldDefenseTestSubsystem::GetIsNeckShown() const
 {
 	const UFieldTrenchAnchorComponent* Anchor = M_TestAnchor.Get();
@@ -2905,11 +2937,14 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 		}
 	case 5:
 		{
-			// Leaves time for the capture before the trench goes.
-			if (GetWorld()->GetTimeSeconds() - M_PhaseMarkSeconds < AnchorCaptureSeconds)
+			// Leaves time for the capture before the trench goes; only a fully dug trench is sold from.
+			const ARTSFieldTrench* DugTrench = M_TestTrench.Get();
+			if (GetWorld()->GetTimeSeconds() - M_PhaseMarkSeconds < AnchorCaptureSeconds ||
+				(IsValid(DugTrench) && DugTrench->GetBuiltPieceCount() < DugTrench->GetPieceCount()))
 			{
 				return;
 			}
+			CheckSellingAnchoredPiece();
 			if (ARTSFieldTrench* Trench = M_TestTrench.Get())
 			{
 				Trench->Destroy();
@@ -3010,9 +3045,17 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 			}
 			const ARTSFieldTrench* Trench = M_TestTrench.Get();
 			M_TrenchPieceCountBeforePitLoss = IsValid(Trench) ? Trench->GetPieceCount() : 0;
-			if (ABuildingExpansion* Pit = M_PhasePit.Get())
+			// Sold the way the sell mode sells it: the trench joined to it must close its end as for a lost pit.
+			FRTSSellQuote PaidQuote;
+			const bool bSold = M_PhasePit.IsValid() && RTSSellRules::ExecuteSale(M_PhasePit.Get(), PaidQuote);
+			Check(bSold && PaidQuote.Kind == ERTSSellTargetKind::FieldDefense, TEXT("anchor_pit_sold"),
+			      FString::Printf(TEXT("refusal=%d"), static_cast<int32>(PaidQuote.Refusal)));
+			if (not bSold)
 			{
-				Pit->Destroy();
+				if (ABuildingExpansion* Pit = M_PhasePit.Get())
+				{
+					Pit->Destroy();
+				}
 			}
 			++M_PhaseStep;
 			return;
@@ -3024,7 +3067,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 				Trench->GetPieces().Last().Placement.Piece == EFieldTrenchPiece::End &&
 				Trench->GetPieces().Last().State == EFieldTrenchPieceState::Built &&
 				not Trench->GetStartAnchor().IsSet();
-			Check(bCapped, TEXT("lost_pit_caps_the_joined_end"),
+			Check(bCapped, TEXT("sold_pit_caps_the_joined_end"),
 			      FString::Printf(TEXT("pieces=%d before=%d"), IsValid(Trench) ? Trench->GetPieceCount() : -1,
 			                      M_TrenchPieceCountBeforePitLoss));
 			// The bunkers stand where the pit stood, facing the HQ. Since the kit was widened (2026-11-09) the pit's

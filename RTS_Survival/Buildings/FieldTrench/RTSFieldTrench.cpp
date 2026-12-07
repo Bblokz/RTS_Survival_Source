@@ -28,6 +28,31 @@ namespace RTSFieldTrenchPrivate
 	const FName PlacementOkayParameter(TEXT("PlacementOkay"));
 	const TCHAR* const DefaultPlannedPieceMaterial =
 		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/MI_ConstructionPrev.MI_ConstructionPrev");
+
+	// Two ports join where they lie on one spot and point away from each other; the planner puts them there exactly,
+	// a stretched closing straight to within a few millimetres.
+	constexpr float PortJoinToleranceCm = 5.0f;
+	constexpr float PortJoinYawToleranceDegrees = 5.0f;
+
+	bool GetDoPortsJoin(const FFieldTrenchOpenPort& PortA, const FFieldTrenchOpenPort& PortB)
+	{
+		return FVector2D::Distance(PortA.Location, PortB.Location) <= PortJoinToleranceCm &&
+			FMath::Abs(FRotator::NormalizeAxis(PortA.Yaw - PortB.Yaw - 180.0f)) <= PortJoinYawToleranceDegrees;
+	}
+
+	TArray<FFieldTrenchOpenPort, TInlineAllocator<4>> GetPlacedPorts(const FFieldTrenchPiecePlacement& Placement)
+	{
+		TArray<FFieldTrenchOpenPort, TInlineAllocator<4>> Ports;
+		const int32 PortCount = FieldTrenchLayout::GetPieceDefinition(Placement.Piece).Ports.Num();
+		for (int32 PortIndex = 0; PortIndex < PortCount; ++PortIndex)
+		{
+			if (const TOptional<FFieldTrenchOpenPort> Port = FieldTrenchLayout::GetPlacedPort(Placement, PortIndex))
+			{
+				Ports.Add(Port.GetValue());
+			}
+		}
+		return Ports;
+	}
 }
 
 ARTSFieldTrench::ARTSFieldTrench()
@@ -94,6 +119,7 @@ void ARTSFieldTrench::SetPlannedPieces(const TArray<FFieldTrenchPiecePlacement>&
 		EnsurePieceComponents(Piece, Pieces[PlanIndex].Piece);
 		Piece.Placement = Pieces[PlanIndex];
 		Piece.State = EFieldTrenchPieceState::Planned;
+		Piece.bWasPaidFor = false;
 		Piece.DigProgress = 0.0f;
 		FitPieceToGround(Piece);
 		ShowPieceState(Piece);
@@ -115,6 +141,39 @@ void ARTSFieldTrench::SetStartAnchor(const FFieldTrenchAnchorHandle& Anchor)
 	M_StartAnchor = Anchor;
 	const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
 	M_GroundIgnoredActor = IsValid(AnchorComponent) ? AnchorComponent->GetOwner() : nullptr;
+}
+
+bool ARTSFieldTrench::TryJoinStartToAnchor(const FFieldTrenchAnchorHandle& Anchor)
+{
+	constexpr float SamePortToleranceCm = 40.0f;
+	constexpr float SameYawToleranceDegrees = 5.0f;
+	UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
+	if (M_StartAnchor.IsSet() || not IsValid(AnchorComponent) || not AnchorComponent->GetIsAnchorFree(Anchor.AnchorIndex))
+	{
+		return false;
+	}
+	// The cap the anchor replaces is the one whose port is the anchor's: a trench started from that anchor would
+	// lay its first piece where the cap lies (OnStartAnchorLost puts it back the same way).
+	const FFieldTrenchOpenPort& AnchorPort = AnchorComponent->GetAnchorPort(Anchor.AnchorIndex);
+	const int32 CapIndex = M_Pieces.IndexOfByPredicate([&AnchorPort](const FFieldTrenchPieceRuntime& Piece)
+	{
+		if (Piece.Placement.Piece != EFieldTrenchPiece::End || Piece.State != EFieldTrenchPieceState::Built)
+		{
+			return false;
+		}
+		const TOptional<FFieldTrenchOpenPort> CapPort = FieldTrenchLayout::GetPlacedPort(Piece.Placement, 0);
+		return CapPort.IsSet() && FVector2D::Distance(CapPort->Location, AnchorPort.Location) <= SamePortToleranceCm &&
+			FMath::Abs(FRotator::NormalizeAxis(CapPort->Yaw - AnchorPort.Yaw)) <= SameYawToleranceDegrees;
+	});
+	if (CapIndex == INDEX_NONE || M_Pieces.Num() < 2)
+	{
+		return false;
+	}
+	RemovePiece(CapIndex);
+	SetStartAnchor(Anchor);
+	// The trench's first piece is the one the cap closed; ClaimStartAnchor puts it on the anchor.
+	ClaimStartAnchor();
+	return bM_HasClaimedStartAnchor;
 }
 
 void ARTSFieldTrench::OnStartAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight)
@@ -272,7 +331,8 @@ void ARTSFieldTrench::OnEndAnchorChanged(const int32 AnchorIndex)
 	const UWorld* World = GetWorld();
 	// A trench let go while the world or this trench is torn down leaves nothing to close.
 	if (IsActorBeingDestroyed() || not HasActorBegunPlay() || not IsValid(World) || World->bIsTearingDown ||
-		not M_EndAnchorCaps.IsValidIndex(AnchorIndex) || not GetIsValidEndAnchors())
+		not M_EndAnchorCaps.IsValidIndex(AnchorIndex) || not GetIsValidEndAnchors() ||
+		M_EndAnchors->GetIsAnchorRetired(AnchorIndex))
 	{
 		return;
 	}
@@ -304,6 +364,208 @@ int32 ARTSFieldTrench::FindEndCapPiece(const FFieldTrenchPiecePlacement& Cap) co
 			FVector::Dist2D(Piece.Placement.Location, Cap.Location) <= SameSpotToleranceCm &&
 			FMath::Abs(FRotator::NormalizeAxis(Piece.Placement.Yaw - Cap.Yaw)) <= SameYawToleranceDegrees;
 	});
+}
+
+int32 ARTSFieldTrench::FindEndAnchorOfCap(const FFieldTrenchPiecePlacement& Cap) const
+{
+	if (not IsValid(M_EndAnchors))
+	{
+		return INDEX_NONE;
+	}
+	constexpr float SameSpotToleranceCm = 1.0f;
+	constexpr float SameYawToleranceDegrees = 1.0f;
+	for (int32 AnchorIndex = 0; AnchorIndex < M_EndAnchorCaps.Num(); ++AnchorIndex)
+	{
+		const FFieldTrenchPiecePlacement& OfferedCap = M_EndAnchorCaps[AnchorIndex];
+		if (not M_EndAnchors->GetIsAnchorRetired(AnchorIndex) &&
+			FVector::Dist2D(OfferedCap.Location, Cap.Location) <= SameSpotToleranceCm &&
+			FMath::Abs(FRotator::NormalizeAxis(OfferedCap.Yaw - Cap.Yaw)) <= SameYawToleranceDegrees)
+		{
+			return AnchorIndex;
+		}
+	}
+	return INDEX_NONE;
+}
+
+int32 ARTSFieldTrench::FindPieceJoinedToPort(
+	const FFieldTrenchOpenPort& Port,
+	const TArray<int32>& ExcludedPieces,
+	FFieldTrenchOpenPort& OutJoinedPort) const
+{
+	for (int32 PieceIndex = 0; PieceIndex < M_Pieces.Num(); ++PieceIndex)
+	{
+		if (ExcludedPieces.Contains(PieceIndex))
+		{
+			continue;
+		}
+		for (const FFieldTrenchOpenPort& PiecePort : RTSFieldTrenchPrivate::GetPlacedPorts(M_Pieces[PieceIndex].Placement))
+		{
+			if (RTSFieldTrenchPrivate::GetDoPortsJoin(Port, PiecePort))
+			{
+				OutJoinedPort = PiecePort;
+				return PieceIndex;
+			}
+		}
+	}
+	return INDEX_NONE;
+}
+
+int32 ARTSFieldTrench::FindPieceIndexOfComponent(const UPrimitiveComponent* Component) const
+{
+	if (Component == nullptr)
+	{
+		return INDEX_NONE;
+	}
+	return M_Pieces.IndexOfByPredicate([Component](const FFieldTrenchPieceRuntime& Piece)
+	{
+		return Piece.Component.Get() == Component || Piece.RampComponent.Get() == Component;
+	});
+}
+
+bool ARTSFieldTrench::PlanPieceSale(const int32 PieceIndex, FFieldTrenchPieceSale& OutSale) const
+{
+	OutSale = FFieldTrenchPieceSale();
+	if (not M_Pieces.IsValidIndex(PieceIndex) || not FRTSPlayers::IsHumanPlayer(M_OwningPlayer) ||
+		GetHasUnbuiltPieces() || IsActorBeingDestroyed())
+	{
+		return false;
+	}
+	OutSale.SoldPieceIndex = ResolveSoldPieceIndex(PieceIndex);
+	OutSale.RemovedPieceIndices.Add(OutSale.SoldPieceIndex);
+	for (const FFieldTrenchOpenPort& SoldPort :
+	     RTSFieldTrenchPrivate::GetPlacedPorts(M_Pieces[OutSale.SoldPieceIndex].Placement))
+	{
+		PlanSaleAtPort(SoldPort, OutSale);
+	}
+	for (const int32 RemovedIndex : OutSale.RemovedPieceIndices)
+	{
+		const FFieldTrenchPiecePlacement& Removed = M_Pieces[RemovedIndex].Placement;
+		const int32 OfferedAnchor = Removed.Piece == EFieldTrenchPiece::End ? FindEndAnchorOfCap(Removed) : INDEX_NONE;
+		if (OfferedAnchor != INDEX_NONE)
+		{
+			OutSale.RetiredEndAnchors.AddUnique(OfferedAnchor);
+		}
+	}
+	bool bLeavesTrench = false;
+	for (int32 EachIndex = 0; EachIndex < M_Pieces.Num() && not bLeavesTrench; ++EachIndex)
+	{
+		bLeavesTrench = M_Pieces[EachIndex].Placement.Piece != EFieldTrenchPiece::End &&
+			not OutSale.RemovedPieceIndices.Contains(EachIndex);
+	}
+	if (not bLeavesTrench)
+	{
+		OutSale.bRemovesWholeTrench = true;
+		OutSale.NewCaps.Reset();
+		for (int32 EachIndex = 0; EachIndex < M_Pieces.Num(); ++EachIndex)
+		{
+			OutSale.RemovedPieceIndices.AddUnique(EachIndex);
+		}
+	}
+	// Only what was paid for comes back: the caps the trench put down to close itself were free.
+	for (const int32 RemovedIndex : OutSale.RemovedPieceIndices)
+	{
+		OutSale.RefundedPieceCount += M_Pieces[RemovedIndex].bWasPaidFor ? 1 : 0;
+	}
+	return true;
+}
+
+int32 ARTSFieldTrench::ResolveSoldPieceIndex(const int32 PickedIndex) const
+{
+	// A cap on its own is no length of trench: picking it sells the piece it closes, so the trench gets shorter.
+	if (M_Pieces[PickedIndex].Placement.Piece != EFieldTrenchPiece::End)
+	{
+		return PickedIndex;
+	}
+	const TArray<FFieldTrenchOpenPort, TInlineAllocator<4>> CapPorts =
+		RTSFieldTrenchPrivate::GetPlacedPorts(M_Pieces[PickedIndex].Placement);
+	FFieldTrenchOpenPort UnusedPort;
+	const int32 ClosedPiece = CapPorts.IsEmpty() ? INDEX_NONE : FindPieceJoinedToPort(CapPorts[0], {PickedIndex}, UnusedPort);
+	const bool bClosesTrench = ClosedPiece != INDEX_NONE && M_Pieces[ClosedPiece].Placement.Piece != EFieldTrenchPiece::End;
+	return bClosesTrench ? ClosedPiece : PickedIndex;
+}
+
+void ARTSFieldTrench::PlanSaleAtPort(const FFieldTrenchOpenPort& SoldPort, FFieldTrenchPieceSale& InOutSale) const
+{
+	FFieldTrenchOpenPort JoinedPort;
+	const int32 JoinedIndex = FindPieceJoinedToPort(SoldPort, InOutSale.RemovedPieceIndices, JoinedPort);
+	if (JoinedIndex == INDEX_NONE)
+	{
+		// Another trench may continue this one here, on an end anchor whose cap it replaced.
+		const int32 ContinuedEnd = FindOccupiedEndAnchorAt(SoldPort.Location);
+		if (ContinuedEnd != INDEX_NONE)
+		{
+			InOutSale.RetiredEndAnchors.AddUnique(ContinuedEnd);
+		}
+		return;
+	}
+	if (M_Pieces[JoinedIndex].Placement.Piece == EFieldTrenchPiece::End)
+	{
+		// The cap would close nothing.
+		InOutSale.RemovedPieceIndices.AddUnique(JoinedIndex);
+		return;
+	}
+	FFieldTrenchPiecePlacement& Cap = InOutSale.NewCaps.AddDefaulted_GetRef();
+	FFieldTrenchOpenPort UnusedExit;
+	FieldTrenchLayout::PlacePieceOnPort(EFieldTrenchPiece::End, 0, JoinedPort, Cap, UnusedExit);
+	Cap.Location.Z = M_Pieces[JoinedIndex].GroundTransform.GetLocation().Z;
+}
+
+int32 ARTSFieldTrench::FindOccupiedEndAnchorAt(const FVector2D& PortLocation) const
+{
+	if (not IsValid(M_EndAnchors))
+	{
+		return INDEX_NONE;
+	}
+	for (int32 AnchorIndex = 0; AnchorIndex < M_EndAnchors->GetAnchorCount(); ++AnchorIndex)
+	{
+		if (not M_EndAnchors->GetIsAnchorRetired(AnchorIndex) && IsValid(M_EndAnchors->GetAnchorOccupant(AnchorIndex)) &&
+			FVector2D::Distance(M_EndAnchors->GetAnchorPort(AnchorIndex).Location, PortLocation) <=
+			RTSFieldTrenchPrivate::PortJoinToleranceCm)
+		{
+			return AnchorIndex;
+		}
+	}
+	return INDEX_NONE;
+}
+
+bool ARTSFieldTrench::SellPiece(const int32 PieceIndex)
+{
+	FFieldTrenchPieceSale Sale;
+	if (not PlanPieceSale(PieceIndex, Sale))
+	{
+		return false;
+	}
+	if (Sale.bRemovesWholeTrench)
+	{
+		// EndPlay lets go of the start anchor, and the end anchors cap the trenches that continue this one.
+		Destroy();
+		return true;
+	}
+	// First: the trenches continuing a retired end cap their own end before the pieces next to them go.
+	for (const int32 AnchorIndex : Sale.RetiredEndAnchors)
+	{
+		if (IsValid(M_EndAnchors))
+		{
+			M_EndAnchors->RetirePortAnchor(AnchorIndex);
+		}
+	}
+	TArray<int32> RemovedIndices = Sale.RemovedPieceIndices;
+	// From the back, so the indices still to remove stay valid.
+	RemovedIndices.Sort(TGreater<int32>());
+	for (const int32 RemovedIndex : RemovedIndices)
+	{
+		RemovePiece(RemovedIndex);
+	}
+	for (const FFieldTrenchPiecePlacement& Cap : Sale.NewCaps)
+	{
+		const int32 CapIndex = AddBuiltPiece(Cap);
+		// Not every trench offers its ends (only the human's do): no anchors here is no error.
+		if (IsValid(M_EndAnchors) && M_Pieces.IsValidIndex(CapIndex))
+		{
+			OfferEndCapAsAnchor(M_Pieces[CapIndex]);
+		}
+	}
+	return true;
 }
 
 int32 ARTSFieldTrench::AddBuiltPiece(const FFieldTrenchPiecePlacement& Placement)
@@ -799,6 +1061,7 @@ void ARTSFieldTrench::TickDigging(const float DeltaSeconds)
 		}
 		bM_IsWaitingForResources = false;
 		Piece.State = EFieldTrenchPieceState::Digging;
+		Piece.bWasPaidFor = not M_CostPerPiece.IsEmpty();
 		Piece.DigProgress = 0.0f;
 	}
 	const float DigSeconds = DigSecondsPerMetre * Piece.Placement.LengthCm / 100.0f;

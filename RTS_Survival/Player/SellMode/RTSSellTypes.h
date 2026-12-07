@@ -7,6 +7,8 @@
 
 #include "RTSSellTypes.generated.h"
 
+class UPrimitiveComponent;
+
 /** What a sell click on an actor would sell; decides the refund and whether the player must confirm. */
 UENUM()
 enum class ERTSSellTargetKind : uint8
@@ -18,7 +20,9 @@ enum class ERTSSellTargetKind : uint8
 	// A non-HQ base building (expanded nomadic vehicle), sold with its expansions after a confirm.
 	NomadicBuilding,
 	// An expansion attached to a non-HQ base building, sold after a confirm.
-	BuildingExpansion
+	BuildingExpansion,
+	// One piece of a field trench the player dug: sold at once; the trench closes itself around the gap.
+	FieldTrenchPiece
 };
 
 /** Why a player structure under the cursor cannot be sold right now; None when it can (or it is no structure). */
@@ -48,6 +52,13 @@ struct FRTSSellQuote
 
 	UPROPERTY()
 	TWeakObjectPtr<AActor> Target;
+
+	// The part of Target under the cursor; only a field trench sells a part of itself (the piece it belongs to).
+	UPROPERTY()
+	TWeakObjectPtr<UPrimitiveComponent> TargetComponent;
+
+	// A trench piece sale: the pieces that go (the sold one and the caps that would close nothing), each refunded.
+	int32 TrenchPiecesRemoved = 0;
 
 	ERTSSellTargetKind Kind = ERTSSellTargetKind::None;
 

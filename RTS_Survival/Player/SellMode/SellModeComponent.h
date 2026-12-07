@@ -57,16 +57,19 @@ public:
 	 * @brief Called by the controller every frame while the mode is on: outline, cursor preview, open confirm.
 	 * @param MouseViewportPixels The mouse in viewport pixels.
 	 * @param HitActor What the cursor trace hit (its health bar counts as the unit); may be null.
+	 * @param HitComponent The component the trace hit; a field trench sells the piece it belongs to.
 	 * @param bCursorOverHUD The cursor is over a HUD panel: nothing in the world is targeted.
 	 */
-	void TickSellMode(const FVector2D& MouseViewportPixels, AActor* HitActor, const bool bCursorOverHUD);
+	void TickSellMode(const FVector2D& MouseViewportPixels, AActor* HitActor, UPrimitiveComponent* HitComponent,
+	                  const bool bCursorOverHUD);
 
 	/**
 	 * @brief Sells the clicked structure, or asks first; the mode stays on after a sale until the player exits it.
 	 * @param ClickedActor The actor of the primary click.
+	 * @param ClickedComponent The component clicked; a field trench sells the piece it belongs to.
 	 * @return Whether the sell mode took the click (always, while it is on).
 	 */
-	bool TryHandlePrimaryClick(AActor* ClickedActor);
+	bool TryHandlePrimaryClick(AActor* ClickedActor, UPrimitiveComponent* ClickedComponent = nullptr);
 
 	/** @return Whether the secondary press ended the mode; its release must then be swallowed too. */
 	bool TryHandleSecondaryClickStart();
@@ -99,6 +102,9 @@ private:
 
 	TWeakObjectPtr<AActor> M_OutlinedTarget;
 
+	// The part of the outlined target under the cursor: a trench outlines only the pieces its sale takes away.
+	TWeakObjectPtr<UPrimitiveComponent> M_OutlinedTargetComponent;
+
 	// Weak: a sold or destroyed structure takes its components along, there is nothing to restore then.
 	TArray<FSellOutlinedComponent> M_OutlinedComponents;
 
@@ -106,10 +112,11 @@ private:
 	bool GetIsValidCursorTooltip();
 	bool GetIsValidConfirmDialog();
 
-	void Tick_UpdateTargeting(const FVector2D& MouseViewportPixels, AActor* HitActor, const bool bCursorOverHUD);
+	void Tick_UpdateTargeting(const FVector2D& MouseViewportPixels, AActor* HitActor, UPrimitiveComponent* HitComponent,
+	                          const bool bCursorOverHUD);
 	void Tick_UpdateConfirm();
 
-	void SellNow(AActor* Target);
+	void SellNow(AActor* Target, UPrimitiveComponent* TargetComponent);
 	void OpenConfirm(AActor* Target, const FRTSSellQuote& Quote);
 	void CloseConfirmAndReturnToTargeting();
 	void OnConfirmDialogConfirmed();
@@ -117,6 +124,9 @@ private:
 
 	/** Outlines the target and the actors that are sold with it (turrets, attachments, expansions). */
 	void SetOutlinedTarget(AActor* Target);
+	/** Outlines what the quote sells: a trench's pieces that go, or the target and what is sold with it. */
+	void SetOutlinedQuote(const FRTSSellQuote& Quote);
+	void OutlineComponent(UPrimitiveComponent& Component);
 	void ClearOutline();
 	void OutlineActor(AActor& Actor);
 

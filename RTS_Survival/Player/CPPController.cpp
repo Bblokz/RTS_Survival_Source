@@ -3352,7 +3352,7 @@ void ACPPController::RegularPrimaryClick()
 	ChangeClickedActorIfIsChildActor(ClickedActor);
 	// Before the selection proxy: the sell mode sells the structure it outlined under the cursor (see its tick).
 	if (GetIsValidSellModeComponent()
-		&& M_SellModeComponent->TryHandlePrimaryClick(ClickedActor))
+		&& M_SellModeComponent->TryHandlePrimaryClick(ClickedActor, HitUnderCursor.GetComponent()))
 	{
 		return;
 	}
@@ -9524,7 +9524,8 @@ void ACPPController::Tick_UpdateSellMode(const FVector2D& MouseScreenPosition, c
 	}
 	AActor* HitActor = bCursorHit ? CursorHit.GetActor() : nullptr;
 	ChangeClickedActorIfIsChildActor(HitActor);
-	M_SellModeComponent->TickSellMode(MouseScreenPosition, HitActor, GetIsCursorOverWorldHoverBlockingHUD());
+	M_SellModeComponent->TickSellMode(MouseScreenPosition, HitActor, bCursorHit ? CursorHit.GetComponent() : nullptr,
+	                                  GetIsCursorOverWorldHoverBlockingHUD());
 }
 
 void ACPPController::OutlinerUpdateForActionButton(const EAbilityID ActivatedAbilityForSecondClick) const

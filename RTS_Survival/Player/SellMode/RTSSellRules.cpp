@@ -4,10 +4,12 @@
 
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Components/PrimitiveComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
@@ -354,6 +356,68 @@ namespace RTSSellRulesPrivate
 		return Quote;
 	}
 
+	/** @return The pieces a sale of the trench piece takes away, as their visible meshes. */
+	TArray<UPrimitiveComponent*> GetTrenchSaleComponents(const ARTSFieldTrench& Trench, const FFieldTrenchPieceSale& Sale)
+	{
+		TArray<UPrimitiveComponent*> Components;
+		for (const int32 PieceIndex : Sale.RemovedPieceIndices)
+		{
+			if (Trench.GetPieces().IsValidIndex(PieceIndex) && IsValid(Trench.GetPieces()[PieceIndex].Component))
+			{
+				Components.Add(Trench.GetPieces()[PieceIndex].Component);
+			}
+		}
+		return Components;
+	}
+
+	FBox GetComponentsBounds(const TArray<UPrimitiveComponent*>& Components)
+	{
+		FBox Bounds(ForceInit);
+		for (const UPrimitiveComponent* Component : Components)
+		{
+			Bounds += Component->Bounds.GetBox();
+		}
+		return Bounds;
+	}
+
+	/**
+	 * @brief A piece of a trench the player dug: sold at once while the trench is finished. Every piece that goes and
+	 * was paid for when dug pays back the share of one piece's price; caps the trench put down itself refund nothing.
+	 */
+	FRTSSellQuote QuoteTrenchPiece(ARTSFieldTrench& Trench, UPrimitiveComponent* HitComponent, FRTSSellQuote Quote)
+	{
+		Quote.TargetComponent = HitComponent;
+		if (not FRTSPlayers::IsHumanPlayer(Trench.GetOwningPlayer()))
+		{
+			return Quote;
+		}
+		Quote.DisplayName = NSLOCTEXT("RTSSell", "FieldTrenchPiece", "Field Trench");
+		Quote.Kind = ERTSSellTargetKind::FieldTrenchPiece;
+		if (Trench.GetHasUnbuiltPieces())
+		{
+			Quote.Refusal = ERTSSellRefusal::UnderConstruction;
+			return Quote;
+		}
+		FFieldTrenchPieceSale Sale;
+		if (not Trench.PlanPieceSale(Trench.FindPieceIndexOfComponent(HitComponent), Sale))
+		{
+			// The trench itself is under the cursor, but no piece of it (a component that is no piece).
+			Quote.Kind = ERTSSellTargetKind::None;
+			Quote.Refusal = ERTSSellRefusal::NotSellable;
+			return Quote;
+		}
+		Quote.Refusal = ERTSSellRefusal::None;
+		Quote.TrenchPiecesRemoved = Sale.GetRemovedPieceCount();
+		TMap<ERTSResourceType, int32> PaidForRemovedPieces;
+		for (const TPair<ERTSResourceType, int32>& Pair : Trench.GetCostPerPiece())
+		{
+			PaidForRemovedPieces.Add(Pair.Key, Pair.Value * Sale.RefundedPieceCount);
+		}
+		Quote.Refund = ScaleCost(PaidForRemovedPieces);
+		ComputeStorageOverflow(&Trench, FSellStorageChange(), Quote);
+		return Quote;
+	}
+
 	FBox GetEffectBounds(const AActor& Target)
 	{
 		constexpr bool bOnlyCollidingComponents = true;
@@ -428,7 +492,8 @@ AActor* RTSSellRules::ResolveSellTarget(AActor* HitActor)
 	AActor* Current = HitActor;
 	for (int32 Step = 0; Step < RTSSellRulesPrivate::MaxParentSteps && IsValid(Current); ++Step)
 	{
-		if (Current->IsA(ABuildingExpansion::StaticClass()) || Current->IsA(ANomadicVehicle::StaticClass()))
+		if (Current->IsA(ABuildingExpansion::StaticClass()) || Current->IsA(ANomadicVehicle::StaticClass()) ||
+			Current->IsA(ARTSFieldTrench::StaticClass()))
 		{
 			return Current;
 		}
@@ -447,9 +512,19 @@ AActor* RTSSellRules::ResolveSellTarget(AActor* HitActor)
 
 FRTSSellQuote RTSSellRules::MakeQuote(AActor* Target)
 {
+	return MakeQuote(Target, nullptr);
+}
+
+FRTSSellQuote RTSSellRules::MakeQuote(AActor* Target, UPrimitiveComponent* HitComponent)
+{
 	using namespace RTSSellRulesPrivate;
 	FRTSSellQuote Quote;
 	Quote.Target = Target;
+	// A trench has no RTS component to tell its owner; it keeps the player it was dug for itself.
+	if (ARTSFieldTrench* const Trench = Cast<ARTSFieldTrench>(Target); IsValid(Trench) && not Trench->IsActorBeingDestroyed())
+	{
+		return QuoteTrenchPiece(*Trench, HitComponent, Quote);
+	}
 	if (not RTSFunctionLibrary::RTSIsValid(Target)
 		|| not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(Target)))
 	{
@@ -497,6 +572,54 @@ bool RTSSellRules::ExecuteSale(AActor* Target, FRTSSellQuote& OutQuote)
 	return true;
 }
 
+bool RTSSellRules::ExecuteSale(AActor* Target, UPrimitiveComponent* HitComponent, FRTSSellQuote& OutQuote)
+{
+	using namespace RTSSellRulesPrivate;
+	ARTSFieldTrench* const Trench = Cast<ARTSFieldTrench>(Target);
+	if (not IsValid(Trench))
+	{
+		return ExecuteSale(Target, OutQuote);
+	}
+	OutQuote = MakeQuote(Target, HitComponent);
+	if (not OutQuote.GetIsSellable())
+	{
+		return false;
+	}
+	const int32 PieceIndex = Trench->FindPieceIndexOfComponent(HitComponent);
+	FFieldTrenchPieceSale Sale;
+	Trench->PlanPieceSale(PieceIndex, Sale);
+	// While the pieces still stand. The sinking copy of a whole structure is not played: only part of the trench goes.
+	const FBox EffectBounds = GetComponentsBounds(GetTrenchSaleComponents(*Trench, Sale));
+	UWorld* const World = Trench->GetWorld();
+	if (not Trench->SellPiece(PieceIndex))
+	{
+		RTSFunctionLibrary::ReportError("A sellable trench piece could not be sold; nothing was refunded."
+			"\n Trench: " + Trench->GetName() + "\n At function RTSSellRules::ExecuteSale");
+		return false;
+	}
+	if (UPlayerResourceManager* const ResourceManager = FRTS_Statics::GetPlayerResourceManager(World))
+	{
+		ResourceManager->RefundCosts(OutQuote.Refund);
+	}
+	SpawnSaleDust(World, EffectBounds);
+	ShowRefundText(World, EffectBounds, GetGrantedResources(OutQuote));
+	return true;
+}
+
+void RTSSellRules::GatherComponentsSoldWithQuote(const FRTSSellQuote& Quote, TArray<UPrimitiveComponent*>& OutComponents)
+{
+	const ARTSFieldTrench* const Trench = Cast<ARTSFieldTrench>(Quote.Target.Get());
+	if (Quote.Kind != ERTSSellTargetKind::FieldTrenchPiece || not IsValid(Trench))
+	{
+		return;
+	}
+	FFieldTrenchPieceSale Sale;
+	if (Trench->PlanPieceSale(Trench->FindPieceIndexOfComponent(Quote.TargetComponent.Get()), Sale))
+	{
+		OutComponents.Append(RTSSellRulesPrivate::GetTrenchSaleComponents(*Trench, Sale));
+	}
+}
+
 void RTSSellRules::GatherActorsSoldWithTarget(AActor& Target, TArray<AActor*>& OutActors)
 {
 	OutActors.AddUnique(&Target);
@@ -512,13 +635,16 @@ void RTSSellRules::GatherActorsSoldWithTarget(AActor& Target, TArray<AActor*>& O
 		}
 	}
 	// Turrets, guns and attachments are actors of their own on the structure; units sheltering in it are not sold.
+	// Only actors whose root hangs on the structure: a pooled text popup attaches one component of the shared pool's
+	// owner to the building, and that owner is no part of it.
 	for (int32 Index = 0; Index < OutActors.Num(); ++Index)
 	{
 		TArray<AActor*> Attached;
 		OutActors[Index]->GetAttachedActors(Attached, /*bResetArray=*/ true, /*bRecursivelyIncludeAttachedActors=*/ false);
 		for (AActor* const AttachedActor : Attached)
 		{
-			if (IsValid(AttachedActor) && not AttachedActor->IsA<APawn>())
+			if (IsValid(AttachedActor) && not AttachedActor->IsA<APawn>() &&
+				AttachedActor->GetAttachParentActor() == OutActors[Index])
 			{
 				OutActors.AddUnique(AttachedActor);
 			}

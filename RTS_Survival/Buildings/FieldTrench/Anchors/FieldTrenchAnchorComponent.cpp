@@ -170,7 +170,12 @@ void UFieldTrenchAnchorComponent::SetAnchorsAvailable(const bool bAvailable)
 bool UFieldTrenchAnchorComponent::GetIsAnchorFree(const int32 AnchorIndex) const
 {
 	return bM_AreAnchorsAvailable && M_Anchors.IsValidIndex(AnchorIndex) &&
-		not M_Anchors[AnchorIndex].Occupant.IsValid();
+		not M_Anchors[AnchorIndex].Occupant.IsValid() && not M_Anchors[AnchorIndex].bIsRetired;
+}
+
+bool UFieldTrenchAnchorComponent::GetIsAnchorRetired(const int32 AnchorIndex) const
+{
+	return M_Anchors.IsValidIndex(AnchorIndex) && M_Anchors[AnchorIndex].bIsRetired;
 }
 
 const FFieldTrenchOpenPort& UFieldTrenchAnchorComponent::GetAnchorPort(const int32 AnchorIndex) const
@@ -277,6 +282,24 @@ int32 UFieldTrenchAnchorComponent::AddPortAnchor(const FFieldTrenchOpenPort& Por
 	Anchor.Port = Port;
 	Anchor.Height = Height;
 	return M_Anchors.Num() - 1;
+}
+
+void UFieldTrenchAnchorComponent::RetirePortAnchor(const int32 AnchorIndex)
+{
+	if (not bM_HasPortAnchors || not M_Anchors.IsValidIndex(AnchorIndex) || M_Anchors[AnchorIndex].bIsRetired)
+	{
+		return;
+	}
+	FFieldTrenchAnchorRuntime& Anchor = M_Anchors[AnchorIndex];
+	Anchor.bIsRetired = true;
+	Anchor.bIsJoined = false;
+	ARTSFieldTrench* Occupant = Anchor.Occupant.Get();
+	Anchor.Occupant.Reset();
+	// Not broadcast: the owner retires its own end and must not put a cap back there.
+	if (IsValid(Occupant))
+	{
+		Occupant->OnStartAnchorLost(Anchor.Port, Anchor.Height);
+	}
 }
 
 void UFieldTrenchAnchorComponent::CreateAnchors()

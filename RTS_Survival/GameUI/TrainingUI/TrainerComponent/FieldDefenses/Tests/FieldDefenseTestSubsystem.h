@@ -428,6 +428,8 @@ private:
 	TArray<TWeakObjectPtr<ARTSFieldTrench>> M_BunkerTrenches;
 	int32 M_BunkerAnchorIndex = 0;
 	bool GetIsNeckShown() const;
+	/** @brief Sells the anchored trench's piece on the pit: the anchor goes free, the neck hides, the rest is capped. */
+	void CheckSellingAnchoredPiece();
 	/** @return Whether a TrenchNeck mesh of the actor is visible, i.e. a dug trench is joined to its anchor. */
 	static bool GetIsNeckShownOn(const AActor* AnchorOwner);
 

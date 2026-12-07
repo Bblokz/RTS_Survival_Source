@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "RTSSellTypes.h"
 
+class UPrimitiveComponent;
+
 /**
  * @brief What the player may sell and for how much (Docs/UI/SellMode.md). The sell mode asks MakeQuote for the
  * hovered actor every frame and ExecuteSale on the click (or the confirm), so the cursor preview, the outline and
@@ -32,12 +34,30 @@ namespace RTSSellRules
 	FRTSSellQuote MakeQuote(AActor* Target);
 
 	/**
+	 * @brief Prices a sale of the target as above; for a field trench the sale of the piece the component belongs to.
+	 * @param HitComponent The component under the cursor; a trench without one is not sellable.
+	 */
+	FRTSSellQuote MakeQuote(AActor* Target, UPrimitiveComponent* HitComponent);
+
+	/**
 	 * @brief Prices the target again and, when it is still sellable, removes it and pays the refund.
 	 * @param Target The structure to sell.
 	 * @param OutQuote The quote the sale was paid by (refund, training refund and what storage could not take).
 	 * @return Whether the target was sold.
 	 */
 	bool ExecuteSale(AActor* Target, FRTSSellQuote& OutQuote);
+
+	/**
+	 * @brief Sells the target as above; a field trench sells the piece the component belongs to and closes itself.
+	 * @param HitComponent The component the player clicked.
+	 */
+	bool ExecuteSale(AActor* Target, UPrimitiveComponent* HitComponent, FRTSSellQuote& OutQuote);
+
+	/**
+	 * @brief The components that go in the sale of the quote, for the outline: a trench sale's pieces. Empty for any
+	 * other sale, which goes as whole actors (GatherActorsSoldWithTarget).
+	 */
+	void GatherComponentsSoldWithQuote(const FRTSSellQuote& Quote, TArray<UPrimitiveComponent*>& OutComponents);
 
 	/**
 	 * @brief The outline and the sale's sink both cover what goes with a structure: a building's expansions, and

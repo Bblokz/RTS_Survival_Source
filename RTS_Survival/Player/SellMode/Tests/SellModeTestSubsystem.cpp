@@ -72,6 +72,8 @@ private:
 #include "Slate/SceneViewport.h"
 #include "Widgets/SViewport.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BXPConstructionRules/BXPConstructionRules.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
@@ -155,6 +157,16 @@ namespace SellModeTestPrivate
 	constexpr float SoldBuildingDeployYaw = 0.f;
 	// FRTSOutlineHelpers: the SellTarget outline shares the VehicleParts stencil value.
 	constexpr int32 SellOutlineStencilValue = 5;
+	// The paid trench: its price per piece refunds without rounding (40 x 0.75 = 30), it digs fast, the middle piece
+	// is hovered, and selling the rest is stopped if it never ends.
+	constexpr int32 TrenchRadixitePerPiece = 40;
+	constexpr float TrenchDigSecondsPerMetre = 0.02f;
+	constexpr float TrenchDigTimeoutSeconds = 30.f;
+	constexpr int32 TrenchHoveredPieceIndex = 2;
+	constexpr int32 MaxTrenchSales = 20;
+	const EFieldTrenchPiece PaidTrenchStraights[] = {
+		EFieldTrenchPiece::Straight_500_A, EFieldTrenchPiece::Straight_500_A, EFieldTrenchPiece::Straight_500_A
+	};
 	constexpr ENomadicSubtype SoldBuildingSubtype = ENomadicSubtype::Nomadic_GerMedTankFactory;
 	constexpr EBuildingExpansionType FieldDefenseType = EBuildingExpansionType::BTX_GerPak40Pit;
 	constexpr ETankSubtype TankSubtype = ETankSubtype::Tank_Pz38t;
@@ -413,6 +425,15 @@ void USellModeTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case ESellModeTestStage::WaitingAfterFieldDefenseSale:
 		TickWaitingAfterFieldDefenseSale();
+		return;
+	case ESellModeTestStage::DiggingPaidTrench:
+		TickDiggingPaidTrench();
+		return;
+	case ESellModeTestStage::ShotTrenchPieceHover:
+		TickShotTrenchPieceHover();
+		return;
+	case ESellModeTestStage::SellingTrenchRest:
+		TickSellingTrenchRest();
 		return;
 	case ESellModeTestStage::ExitPending:
 		TickExitPending();
@@ -1744,7 +1765,227 @@ void USellModeTestSubsystem::TickWaitingAfterFieldDefenseSale()
 	CheckSaleStorageDelta(TEXT("field_defense"));
 	const int32 NewErrors = GetNewErrorKindCount() - M_Sale.ErrorsBefore;
 	Check(NewErrors == 0, TEXT("field_defense_sale_logs_no_errors"), FString::Printf(TEXT("new_errors=%d"), NewErrors));
+	StartPaidTrench();
+}
+
+void USellModeTestSubsystem::StartPaidTrench()
+{
+	using namespace SellModeTestPrivate;
+	UWorld* World = GetWorld();
+	if (not IsValid(World) || bM_FieldDefenseSkipped)
+	{
+		LogInfo(TEXT("SKIP paid_trench reason=no free spot where the pit stood"));
+		Finish();
+		return;
+	}
+	// Away from the base, from where the pit stood.
+	const FVector2D Away = FVector2D(M_FieldDefenseLocation - M_Anchor).GetSafeNormal();
+	const float TrenchYaw = Away.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(Away.Y, Away.X));
+	TArray<FFieldTrenchPiecePlacement> Pieces;
+	FFieldTrenchOpenPort OpenPort;
+	OpenPort.Location = FVector2D(M_FieldDefenseLocation);
+	// The start cap joins a port facing back out of the trench.
+	OpenPort.Yaw = FRotator::NormalizeAxis(TrenchYaw + 180.f);
+	FFieldTrenchOpenPort UnusedExit;
+	FieldTrenchLayout::PlacePieceOnPort(EFieldTrenchPiece::End, 0, OpenPort, Pieces.AddDefaulted_GetRef(), UnusedExit);
+	OpenPort.Yaw = TrenchYaw;
+	for (const EFieldTrenchPiece Straight : PaidTrenchStraights)
+	{
+		FieldTrenchLayout::PlacePieceOnPort(Straight, 0, OpenPort, Pieces.AddDefaulted_GetRef(), OpenPort);
+	}
+	FieldTrenchLayout::PlacePieceOnPort(EFieldTrenchPiece::End, 0, OpenPort, Pieces.AddDefaulted_GetRef(), UnusedExit);
+	for (FFieldTrenchPiecePlacement& Piece : Pieces)
+	{
+		Piece.Location.Z = M_FieldDefenseLocation.Z;
+	}
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ARTSFieldTrench* Trench = World->SpawnActor<ARTSFieldTrench>(
+		ARTSFieldTrench::StaticClass(), FTransform(M_FieldDefenseLocation), SpawnParameters);
+	if (not IsValid(Trench))
+	{
+		FailAndFinish(TEXT("paid_trench_spawned"));
+		return;
+	}
+	M_PaidTrench = Trench;
+	M_Sale = FSellModeTestSaleRecord();
+	M_Sale.ErrorsBefore = GetNewErrorKindCount();
+	M_TrenchRadixiteBeforeDig = ReadRadixite();
+	Trench->SetDigSecondsPerMetre(TrenchDigSecondsPerMetre);
+	Trench->StartConstruction(Pieces, RTSPlayers::HumanPlayer,
+	                          TMap<ERTSResourceType, int32>{{ERTSResourceType::Resource_Radixite, TrenchRadixitePerPiece}});
+	LogInfo(FString::Printf(TEXT("paid_trench at=%s yaw=%.0f pieces=%d radixite_before=%d"),
+	                        *M_FieldDefenseLocation.ToCompactString(), TrenchYaw, Pieces.Num(), M_TrenchRadixiteBeforeDig));
+	EnterStage(ESellModeTestStage::DiggingPaidTrench);
+}
+
+void USellModeTestSubsystem::TickDiggingPaidTrench()
+{
+	using namespace SellModeTestPrivate;
+	ARTSFieldTrench* Trench = M_PaidTrench.Get();
+	if (not IsValid(Trench))
+	{
+		FailAndFinish(TEXT("paid_trench_alive_while_dug"));
+		return;
+	}
+	const bool bDug = not Trench->GetHasUnbuiltPieces() && Trench->GetBuiltPieceCount() == Trench->GetPieceCount();
+	if (not bDug)
+	{
+		if (GetStageElapsed() > TrenchDigTimeoutSeconds)
+		{
+			FailAndFinish(TEXT("paid_trench_dug"), FString::Printf(TEXT("built=%d of %d"),
+			                                                      Trench->GetBuiltPieceCount(), Trench->GetPieceCount()));
+		}
+		return;
+	}
+	M_TrenchPaidRadixite = M_TrenchRadixiteBeforeDig - ReadRadixite();
+	const int32 ExpectedPaid = TrenchRadixitePerPiece * Trench->GetPieceCount();
+	Check(M_TrenchPaidRadixite == ExpectedPaid, TEXT("paid_trench_charged_every_piece"),
+	      FString::Printf(TEXT("paid=%d expected=%d"), M_TrenchPaidRadixite, ExpectedPaid));
+	const UPrimitiveComponent* Hovered = Trench->GetPieces().IsValidIndex(TrenchHoveredPieceIndex)
+		                                     ? Trench->GetPieces()[TrenchHoveredPieceIndex].Component.Get()
+		                                     : nullptr;
+	if (not IsValid(Hovered))
+	{
+		FailAndFinish(TEXT("paid_trench_has_a_middle_piece"));
+		return;
+	}
+	FocusCamera(Hovered->Bounds.Origin);
+	EnterStage(ESellModeTestStage::ShotTrenchPieceHover);
+}
+
+void USellModeTestSubsystem::TickShotTrenchPieceHover()
+{
+	using namespace SellModeTestPrivate;
+	ARTSFieldTrench* Trench = M_PaidTrench.Get();
+	UPrimitiveComponent* Piece = IsValid(Trench) && Trench->GetPieces().IsValidIndex(TrenchHoveredPieceIndex)
+		                             ? Trench->GetPieces()[TrenchHoveredPieceIndex].Component.Get()
+		                             : nullptr;
+	if (not IsValid(Piece))
+	{
+		FailAndFinish(TEXT("paid_trench_hovered_piece_valid"));
+		return;
+	}
+	// Every tick: the controller's own tick traces under this cursor and feeds the hit to the sell mode.
+	const bool bCursorOnScreen = MoveViewportCursorTo(Piece->Bounds.Origin);
+	if (M_StageStep > 0)
+	{
+		if (GetStepElapsed() >= AfterShotSeconds)
+		{
+			SellTrenchPieceByClick(*Trench, TrenchHoveredPieceIndex, TEXT("trench_hovered_piece"));
+			EnterStage(ESellModeTestStage::SellingTrenchRest);
+		}
+		return;
+	}
+	FFieldTrenchPieceSale Plan;
+	FString OutlineDetails;
+	const bool bPlanned = Trench->PlanPieceSale(TrenchHoveredPieceIndex, Plan);
+	const bool bOutlineExact = bPlanned && GetIsTrenchOutlineExact(*Trench, Plan, OutlineDetails);
+	const float Elapsed = GetStageElapsed();
+	if (Elapsed < HoverSettleSeconds || (not (bOutlineExact && GetIsCursorTooltipShown()) && Elapsed < HoverTimeoutSeconds))
+	{
+		return;
+	}
+	Check(bCursorOnScreen, TEXT("trench_hover_cursor_on_piece"));
+	Check(bOutlineExact, TEXT("trench_hover_outlines_only_the_pieces_that_go"),
+	      FString::Printf(TEXT("planned=%d removed=%d %s"), bPlanned ? 1 : 0, Plan.GetRemovedPieceCount(), *OutlineDetails));
+	Check(GetIsCursorTooltipShown(), TEXT("trench_hover_cursor_plate_shown"));
+	TakeShot(TEXT("trench_piece_hover"));
+	AdvanceStep();
+}
+
+void USellModeTestSubsystem::TickSellingTrenchRest()
+{
+	using namespace SellModeTestPrivate;
+	if (GetStepElapsed() < AfterShotSeconds)
+	{
+		return;
+	}
+	ARTSFieldTrench* Trench = M_PaidTrench.Get();
+	if (IsValid(Trench) && not Trench->IsActorBeingDestroyed())
+	{
+		if (M_TrenchSaleCount >= MaxTrenchSales || Trench->GetPieces().IsEmpty())
+		{
+			FailAndFinish(TEXT("paid_trench_sold_off_piece_by_piece"),
+			              FString::Printf(TEXT("sales=%d pieces=%d"), M_TrenchSaleCount, Trench->GetPieceCount()));
+			return;
+		}
+		SellTrenchPieceByClick(*Trench, 0, FString::Printf(TEXT("trench_rest_%d"), M_TrenchSaleCount));
+		AdvanceStep();
+		return;
+	}
+	const int32 MaxRefund = FMath::FloorToInt32(M_TrenchPaidRadixite * RTSSellRules::RefundFraction);
+	const FString Totals = FString::Printf(TEXT("paid=%d refunded=%d max=%d sales=%d"), M_TrenchPaidRadixite,
+	                                       M_TrenchRefundedRadixite, MaxRefund, M_TrenchSaleCount);
+	Check(M_TrenchRefundedRadixite > 0, TEXT("paid_trench_sales_refund_something"), Totals);
+	Check(M_TrenchRefundedRadixite <= MaxRefund, TEXT("paid_trench_refunds_at_most_the_share_paid"), Totals);
+	const int32 NewErrors = GetNewErrorKindCount() - M_Sale.ErrorsBefore;
+	Check(NewErrors == 0, TEXT("trench_sales_log_no_errors"), FString::Printf(TEXT("new_errors=%d"), NewErrors));
 	Finish();
+}
+
+bool USellModeTestSubsystem::SellTrenchPieceByClick(ARTSFieldTrench& Trench, const int32 PieceIndex, const FString& Label)
+{
+	using namespace SellModeTestPrivate;
+	USellModeComponent* SellMode = GetSellModeComponent();
+	UPrimitiveComponent* Piece = Trench.GetPieces().IsValidIndex(PieceIndex)
+		                             ? Trench.GetPieces()[PieceIndex].Component.Get()
+		                             : nullptr;
+	FFieldTrenchPieceSale Plan;
+	if (not IsValid(SellMode) || not IsValid(Piece) || not Trench.PlanPieceSale(PieceIndex, Plan))
+	{
+		Check(false, Label + TEXT("_can_be_sold"));
+		return false;
+	}
+	const FRTSSellQuote Quote = RTSSellRules::MakeQuote(&Trench, Piece);
+	const int32 PiecesBefore = Trench.GetPieceCount();
+	const int32 RadixiteBefore = ReadRadixite();
+	const bool bTaken = SellMode->TryHandlePrimaryClick(&Trench, Piece);
+	const int32 Refunded = ReadRadixite() - RadixiteBefore;
+	M_TrenchRefundedRadixite += Refunded;
+	++M_TrenchSaleCount;
+	const int32 Expected = FMath::FloorToInt32(TrenchRadixitePerPiece * RTSSellRules::RefundFraction) *
+		Plan.RefundedPieceCount;
+	const bool bTrenchGone = not M_PaidTrench.IsValid() || Trench.IsActorBeingDestroyed();
+	const int32 ExpectedPieces = PiecesBefore - Plan.GetRemovedPieceCount() + Plan.NewCaps.Num();
+	Check(bTaken && not GetIsConfirmDialogOpen() && SellMode->GetIsSellModeActive(),
+	      Label + TEXT("_click_sells_at_once_and_keeps_the_mode"));
+	Check(Refunded == Expected && Quote.Refund.FindRef(ERTSResourceType::Resource_Radixite) == Expected,
+	      Label + TEXT("_refund_is_the_share_of_the_paid_pieces"),
+	      FString::Printf(TEXT("refunded=%d quoted=%d expected=%d paid_pieces=%d removed=%d"), Refunded,
+	                      Quote.Refund.FindRef(ERTSResourceType::Resource_Radixite), Expected,
+	                      Plan.RefundedPieceCount, Plan.GetRemovedPieceCount()));
+	Check(Plan.bRemovesWholeTrench ? bTrenchGone : (not bTrenchGone && Trench.GetPieceCount() == ExpectedPieces),
+	      Label + TEXT("_trench_closes_up"),
+	      FString::Printf(TEXT("whole=%d gone=%d pieces=%d expected=%d"), Plan.bRemovesWholeTrench ? 1 : 0,
+	                      bTrenchGone ? 1 : 0, bTrenchGone ? 0 : Trench.GetPieceCount(), ExpectedPieces));
+	return bTaken;
+}
+
+bool USellModeTestSubsystem::GetIsTrenchOutlineExact(const ARTSFieldTrench& Trench, const FFieldTrenchPieceSale& Sale,
+                                                     FString& OutDetails)
+{
+	using namespace SellModeTestPrivate;
+	bool bExact = true;
+	const TArray<FFieldTrenchPieceRuntime>& Pieces = Trench.GetPieces();
+	for (int32 PieceIndex = 0; PieceIndex < Pieces.Num(); ++PieceIndex)
+	{
+		const UPrimitiveComponent* Component = Pieces[PieceIndex].Component.Get();
+		const bool bOutlined = IsValid(Component) && Component->bRenderCustomDepth &&
+			Component->CustomDepthStencilValue == SellOutlineStencilValue;
+		if (bOutlined != Sale.RemovedPieceIndices.Contains(PieceIndex))
+		{
+			bExact = false;
+			OutDetails += FString::Printf(TEXT("piece%d_outlined=%d "), PieceIndex, bOutlined ? 1 : 0);
+		}
+	}
+	return bExact;
+}
+
+int32 USellModeTestSubsystem::ReadRadixite() const
+{
+	const UPlayerResourceManager* Resources = FRTS_Statics::GetPlayerResourceManager(this);
+	return IsValid(Resources) ? Resources->GetResourceAmount(ERTSResourceType::Resource_Radixite) : 0;
 }
 
 void USellModeTestSubsystem::RecordBeforeSale(AActor& Target)
@@ -1900,9 +2141,11 @@ void USellModeTestSubsystem::GatherStructureActors(AActor& Target, TArray<AActor
 		TArray<AActor*> Attached;
 		StructureActor->GetAttachedActors(Attached, true, false);
 		// Units sheltering in the structure are not part of the sale.
-		Attached.RemoveAll([](const AActor* AttachedActor)
+		// A pooled text popup hangs one component of the shared pool's owner on the structure; that owner is no part.
+		Attached.RemoveAll([StructureActor](const AActor* AttachedActor)
 		{
-			return not IsValid(AttachedActor) || AttachedActor->IsA<APawn>();
+			return not IsValid(AttachedActor) || AttachedActor->IsA<APawn>() ||
+				AttachedActor->GetAttachParentActor() != StructureActor;
 		});
 		for (AActor* AttachedActor : Attached)
 		{

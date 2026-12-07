@@ -82,6 +82,8 @@ struct FFieldTrenchAnchorRuntime
 	float Height = 0.0f;
 	// The trench piece on the anchor is dug: the neck shows instead of the plug.
 	bool bIsJoined = false;
+	// A port anchor whose end is gone (RetirePortAnchor); never offered again. Its index stays taken.
+	bool bIsRetired = false;
 };
 
 // An anchor of the component was claimed, released or joined; owners of port anchors close or open that end.
@@ -161,6 +163,14 @@ public:
 	 * @return The new anchor's index; indices never shift, since trenches keep them.
 	 */
 	int32 AddPortAnchor(const FFieldTrenchOpenPort& Port, const float Height);
+
+	/**
+	 * @brief The owner's end at this port anchor is gone, such as a trench end whose piece was sold: the anchor is no
+	 * longer offered, and a trench that continues there closes its own end with a cap. OnAnchorChanged is not
+	 * broadcast. Only for a component set up with InitAsPortAnchors; the index stays taken.
+	 */
+	void RetirePortAnchor(const int32 AnchorIndex);
+	bool GetIsAnchorRetired(const int32 AnchorIndex) const;
 
 	// Broadcast when an anchor is claimed, released or joined.
 	FOnFieldTrenchAnchorChanged OnAnchorChanged;

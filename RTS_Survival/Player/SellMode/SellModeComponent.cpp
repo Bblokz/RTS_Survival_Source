@@ -67,14 +67,14 @@ void USellModeComponent::ExitSellMode()
 }
 
 void USellModeComponent::TickSellMode(const FVector2D& MouseViewportPixels, AActor* HitActor,
-                                      const bool bCursorOverHUD)
+                                      UPrimitiveComponent* HitComponent, const bool bCursorOverHUD)
 {
 	switch (M_State)
 	{
 	case ESellModeState::Inactive:
 		return;
 	case ESellModeState::Targeting:
-		Tick_UpdateTargeting(MouseViewportPixels, HitActor, bCursorOverHUD);
+		Tick_UpdateTargeting(MouseViewportPixels, HitActor, HitComponent, bCursorOverHUD);
 		return;
 	case ESellModeState::Confirming:
 		Tick_UpdateConfirm();
@@ -82,7 +82,7 @@ void USellModeComponent::TickSellMode(const FVector2D& MouseViewportPixels, AAct
 	}
 }
 
-bool USellModeComponent::TryHandlePrimaryClick(AActor* ClickedActor)
+bool USellModeComponent::TryHandlePrimaryClick(AActor* ClickedActor, UPrimitiveComponent* ClickedComponent)
 {
 	if (M_State != ESellModeState::Targeting)
 	{
@@ -90,7 +90,7 @@ bool USellModeComponent::TryHandlePrimaryClick(AActor* ClickedActor)
 		return M_State == ESellModeState::Confirming;
 	}
 	AActor* const Target = RTSSellRules::ResolveSellTarget(ClickedActor);
-	const FRTSSellQuote Quote = RTSSellRules::MakeQuote(Target);
+	const FRTSSellQuote Quote = RTSSellRules::MakeQuote(Target, ClickedComponent);
 	if (not Quote.GetIsSellable())
 	{
 		// The cursor plate already says why; a click on anything else must not select or command.
@@ -101,7 +101,7 @@ bool USellModeComponent::TryHandlePrimaryClick(AActor* ClickedActor)
 		OpenConfirm(Target, Quote);
 		return true;
 	}
-	SellNow(Target);
+	SellNow(Target, ClickedComponent);
 	return true;
 }
 
@@ -205,7 +205,7 @@ bool USellModeComponent::GetIsValidConfirmDialog()
 }
 
 void USellModeComponent::Tick_UpdateTargeting(const FVector2D& MouseViewportPixels, AActor* HitActor,
-                                              const bool bCursorOverHUD)
+                                              UPrimitiveComponent* HitComponent, const bool bCursorOverHUD)
 {
 	if (not GetIsValidCursorTooltip())
 	{
@@ -220,10 +220,10 @@ void USellModeComponent::Tick_UpdateTargeting(const FVector2D& MouseViewportPixe
 		return;
 	}
 	AActor* const Target = RTSSellRules::ResolveSellTarget(HitActor);
-	const FRTSSellQuote Quote = RTSSellRules::MakeQuote(Target);
+	const FRTSSellQuote Quote = RTSSellRules::MakeQuote(Target, HitComponent);
 	if (Quote.GetIsSellable())
 	{
-		SetOutlinedTarget(Target);
+		SetOutlinedQuote(Quote);
 	}
 	else
 	{
@@ -257,13 +257,13 @@ void USellModeComponent::Tick_UpdateConfirm()
 	M_ConfirmDialog->RefreshQuote(Quote);
 }
 
-void USellModeComponent::SellNow(AActor* Target)
+void USellModeComponent::SellNow(AActor* Target, UPrimitiveComponent* TargetComponent)
 {
 	// The target goes in the sale; take the outline off its components first. The mode stays on for the next
 	// structure: only a right click, Esc or the sell button ends it.
 	ClearOutline();
 	FRTSSellQuote PaidQuote;
-	RTSSellRules::ExecuteSale(Target, PaidQuote);
+	RTSSellRules::ExecuteSale(Target, TargetComponent, PaidQuote);
 }
 
 void USellModeComponent::OpenConfirm(AActor* Target, const FRTSSellQuote& Quote)
@@ -299,7 +299,8 @@ void USellModeComponent::OnConfirmDialogConfirmed()
 	AActor* const Target = M_PendingSaleTarget.Get();
 	M_PendingSaleTarget.Reset();
 	SetState(ESellModeState::Targeting);
-	SellNow(Target);
+	// Only whole structures ask first; none of them sells a part of itself.
+	SellNow(Target, nullptr);
 }
 
 void USellModeComponent::OnConfirmDialogCancelled()
@@ -314,7 +315,7 @@ void USellModeComponent::SetOutlinedTarget(AActor* Target)
 		ClearOutline();
 		return;
 	}
-	if (M_OutlinedTarget.Get() == Target && not M_OutlinedComponents.IsEmpty())
+	if (M_OutlinedTarget.Get() == Target && not M_OutlinedTargetComponent.IsValid() && not M_OutlinedComponents.IsEmpty())
 	{
 		return;
 	}
@@ -342,6 +343,42 @@ void USellModeComponent::ClearOutline()
 	}
 	M_OutlinedComponents.Reset();
 	M_OutlinedTarget.Reset();
+	M_OutlinedTargetComponent.Reset();
+}
+
+void USellModeComponent::SetOutlinedQuote(const FRTSSellQuote& Quote)
+{
+	TArray<UPrimitiveComponent*> SoldComponents;
+	RTSSellRules::GatherComponentsSoldWithQuote(Quote, SoldComponents);
+	if (SoldComponents.IsEmpty())
+	{
+		SetOutlinedTarget(Quote.Target.Get());
+		return;
+	}
+	if (M_OutlinedTarget == Quote.Target && M_OutlinedTargetComponent == Quote.TargetComponent &&
+		not M_OutlinedComponents.IsEmpty())
+	{
+		return;
+	}
+	ClearOutline();
+	M_OutlinedTarget = Quote.Target;
+	M_OutlinedTargetComponent = Quote.TargetComponent;
+	for (UPrimitiveComponent* const Component : SoldComponents)
+	{
+		if (IsValid(Component) && Component->IsVisible() && not Component->bHiddenInGame)
+		{
+			OutlineComponent(*Component);
+		}
+	}
+}
+
+void USellModeComponent::OutlineComponent(UPrimitiveComponent& Component)
+{
+	FSellOutlinedComponent& Outlined = M_OutlinedComponents.AddDefaulted_GetRef();
+	Outlined.Component = &Component;
+	Outlined.bHadRenderCustomDepth = Component.bRenderCustomDepth;
+	Outlined.PreviousStencilValue = Component.CustomDepthStencilValue;
+	FRTSOutlineHelpers::SetRTSOutLineOnComponent(&Component, ERTSOutLineTypes::SellTarget);
 }
 
 void USellModeComponent::OutlineActor(AActor& Actor)
@@ -355,11 +392,7 @@ void USellModeComponent::OutlineActor(AActor& Actor)
 		{
 			continue;
 		}
-		FSellOutlinedComponent& Outlined = M_OutlinedComponents.AddDefaulted_GetRef();
-		Outlined.Component = Component;
-		Outlined.bHadRenderCustomDepth = Component->bRenderCustomDepth;
-		Outlined.PreviousStencilValue = Component->CustomDepthStencilValue;
-		FRTSOutlineHelpers::SetRTSOutLineOnComponent(Component, ERTSOutLineTypes::SellTarget);
+		OutlineComponent(*Component);
 	}
 }
 

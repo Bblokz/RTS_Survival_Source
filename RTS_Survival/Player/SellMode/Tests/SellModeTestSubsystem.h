@@ -10,6 +10,8 @@
 #include "SellModeTestSubsystem.generated.h"
 
 class ABuildingExpansion;
+class ARTSFieldTrench;
+struct FFieldTrenchPieceSale;
 class ACPPController;
 class ANomadicVehicle;
 class USellModeComponent;
@@ -31,6 +33,10 @@ enum class ESellModeTestStage : uint8
 	ConfirmDialog,
 	WaitingAfterBuildingSale,
 	WaitingAfterFieldDefenseSale,
+	// A paid field trench is dug where the pit stood; its pieces are then sold one by one.
+	DiggingPaidTrench,
+	ShotTrenchPieceHover,
+	SellingTrenchRest,
 	ExitPending,
 	Finished
 };
@@ -134,6 +140,13 @@ private:
 
 	FSellModeTestSaleRecord M_Sale;
 
+	// The paid trench of the trench stages, what digging it cost and what its sales paid back.
+	TWeakObjectPtr<ARTSFieldTrench> M_PaidTrench;
+	int32 M_TrenchRadixiteBeforeDig = 0;
+	int32 M_TrenchPaidRadixite = 0;
+	int32 M_TrenchRefundedRadixite = 0;
+	int32 M_TrenchSaleCount = 0;
+
 	// Shared, not unique: the counter class lives in the .cpp, and a shared pointer deletes an incomplete type safely.
 	TSharedPtr<FSellModeTestErrorCounter> M_ErrorCounter;
 
@@ -229,6 +242,24 @@ private:
 	void CheckSellSinkCopy(const FString& CheckName, const float MinDropCm);
 	void StartFieldDefenseSale();
 	void TickWaitingAfterFieldDefenseSale();
+
+	// ---- Paid field trench ----
+	/** @brief Digs a paid trench of the player where the pit stood, pointing away from the base. */
+	void StartPaidTrench();
+	void TickDiggingPaidTrench();
+	/** @brief The cursor hovers a middle piece: exactly the pieces its sale removes are outlined; then it is clicked. */
+	void TickShotTrenchPieceHover();
+	/** @brief Sells the first piece until the trench is gone; the refunds never pass the share of what was paid. */
+	void TickSellingTrenchRest();
+	/**
+	 * @brief Clicks the piece in sell mode as the controller does with the cursor hit, and checks the sale.
+	 * @return Whether the click sold it.
+	 */
+	bool SellTrenchPieceByClick(ARTSFieldTrench& Trench, int32 PieceIndex, const FString& Label);
+	/** @return Whether the outlined pieces of the trench are exactly those the sale removes; details name the misses. */
+	static bool GetIsTrenchOutlineExact(const ARTSFieldTrench& Trench, const FFieldTrenchPieceSale& Sale,
+	                                    FString& OutDetails);
+	int32 ReadRadixite() const;
 	void RecordBeforeSale(AActor& Target);
 	void RecordAfterSale();
 	void CheckSaleResourceDeltas(const FString& Context);

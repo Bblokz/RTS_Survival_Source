@@ -12,6 +12,7 @@
 #include "RTSFieldTrench.generated.h"
 
 class UFieldTrenchAnchorComponent;
+class UPrimitiveComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMeshComponent;
@@ -62,6 +63,33 @@ struct FFieldTrenchPieceRuntime
 	// 0 when digging starts, 1 when the piece is built.
 	UPROPERTY()
 	float DigProgress = 0.0f;
+
+	// The player paid for this piece when its digging started; only such pieces are refunded when sold. Caps the
+	// trench puts down itself (sales, a lost anchor, a trench end let go) are free.
+	UPROPERTY()
+	bool bWasPaidFor = false;
+};
+
+/**
+ * @brief What selling one piece of a trench does to the trench (ARTSFieldTrench::PlanPieceSale): the trench closes
+ * itself where the sold piece joined the rest, so every stretch that is left ends in a cap.
+ */
+struct FFieldTrenchPieceSale
+{
+	// The piece that is sold: the one the player picked, or for an end cap the piece the cap closes.
+	int32 SoldPieceIndex = INDEX_NONE;
+	// Every piece that goes, the sold piece first: also the end caps that would close nothing once it is gone.
+	TArray<int32> RemovedPieceIndices;
+	// The caps put down, built, on the ports of the pieces the sold piece was joined to.
+	TArray<FFieldTrenchPiecePlacement> NewCaps;
+	// The trench's own end anchors whose end goes; a trench that continues there caps its own end.
+	TArray<int32> RetiredEndAnchors;
+	// Nothing but caps would be left: the whole trench goes.
+	bool bRemovesWholeTrench = false;
+	// The removed pieces the player paid for when they were dug; each is refunded.
+	int32 RefundedPieceCount = 0;
+
+	int32 GetRemovedPieceCount() const { return RemovedPieceIndices.Num(); }
 };
 
 /**
@@ -116,6 +144,35 @@ public:
 
 	/** @brief Stops digging; pieces that are not built yet are removed and the one being dug is refunded. */
 	void CancelUnbuiltPieces();
+
+	/**
+	 * @brief Works out what selling a piece does, without changing anything: the piece goes, caps that would close
+	 * nothing go with it, every piece it was joined to gets a cap on that port, and a trench continuing one of this
+	 * trench's ends there caps its own end. Only a finished trench of the human can be sold from.
+	 * @param PieceIndex The piece the player picked; an end cap sells the piece it closes.
+	 * @param OutSale What the sale takes away and puts down.
+	 * @return False when the piece cannot be sold (no such piece, not the human's trench, still being dug).
+	 */
+	bool PlanPieceSale(const int32 PieceIndex, FFieldTrenchPieceSale& OutSale) const;
+
+	/**
+	 * @brief Sells a piece as PlanPieceSale says: the trench closes itself around the gap and the cover of the pieces
+	 * that go is withdrawn; soldiers on the other pieces keep theirs. Pays nothing; RTSSellRules pays the refund.
+	 * @return Whether the piece was sold. The trench destroys itself when nothing but caps would be left.
+	 */
+	bool SellPiece(const int32 PieceIndex);
+
+	/** @return Index of the piece whose mesh or vehicle ramp this is; INDEX_NONE for any other component. */
+	int32 FindPieceIndexOfComponent(const UPrimitiveComponent* Component) const;
+
+	/** @return Whether a piece is still planned or being dug. */
+	bool GetHasUnbuiltPieces() const { return FindPieceToDig() != INDEX_NONE; }
+
+	/** @return The player the trench was confirmed for; INDEX_NONE for plans and trenches set up by script. */
+	int32 GetOwningPlayer() const { return M_OwningPlayer; }
+
+	/** @return What one piece cost when it was dug; empty for a trench dug for free. */
+	const TMap<ERTSResourceType, int32>& GetCostPerPiece() const { return M_CostPerPiece; }
 
 	int32 GetPieceCount() const { return M_Pieces.Num(); }
 	EFieldTrenchKit GetKit() const { return Kit; }
@@ -181,6 +238,15 @@ public:
 	 */
 	void SetStartAnchor(const FFieldTrenchAnchorHandle& Anchor);
 	const FFieldTrenchAnchorHandle& GetStartAnchor() const { return M_StartAnchor; }
+
+	/**
+	 * @brief Lets the trench start at an anchor that came after it, such as a pit the enemy AI built with its
+	 * TrenchPort_ socket on the trench's start cap: the cap goes and the trench claims the anchor, as if it had been
+	 * laid from there. When the anchor's owner goes, the trench closes its start with a cap again.
+	 * @return False when the trench already starts at an anchor, no built End cap of it lies on the anchor's port
+	 * facing the same way, or the anchor is taken.
+	 */
+	bool TryJoinStartToAnchor(const FFieldTrenchAnchorHandle& Anchor);
 
 	/**
 	 * @brief The anchor this trench starts at is gone, with its owner; the trench closes that end with a cap.
@@ -314,6 +380,17 @@ private:
 	void OnEndAnchorChanged(const int32 AnchorIndex);
 	/** @return Index of the End piece put down as this cap; INDEX_NONE when it is not there. */
 	int32 FindEndCapPiece(const FFieldTrenchPiecePlacement& Cap) const;
+	/** @return Index of the end anchor this cap offers; INDEX_NONE when it offers none or that end is retired. */
+	int32 FindEndAnchorOfCap(const FFieldTrenchPiecePlacement& Cap) const;
+	/** @return The piece a pick sells: the piece itself, or for an end cap the piece it closes. */
+	int32 ResolveSoldPieceIndex(const int32 PickedIndex) const;
+	/** @brief What the sale does where one port of the sold piece was: a new cap, a cap that goes, or an end let go. */
+	void PlanSaleAtPort(const FFieldTrenchOpenPort& SoldPort, FFieldTrenchPieceSale& InOutSale) const;
+	/** @return The end anchor at this spot that another trench continues from; INDEX_NONE for none. */
+	int32 FindOccupiedEndAnchorAt(const FVector2D& PortLocation) const;
+	/** @return Index of a piece, other than the ones excluded, with a port joined to this port; INDEX_NONE for none. */
+	int32 FindPieceJoinedToPort(const FFieldTrenchOpenPort& Port, const TArray<int32>& ExcludedPieces,
+	                            FFieldTrenchOpenPort& OutJoinedPort) const;
 
 	// Pieces often finish or go in the same frame; the cover finder reads the trench once at the next tick.
 	void ScheduleCoverRefresh();

@@ -10,6 +10,7 @@ the full map button, in the same position on the other side.
 | Field defense: a pit, emplacement or bunker that stands on its own (`ABuildingExpansion` without an owner) | 75% of what its HQ queue item cost (`ABuildingExpansion::GetPaidFieldDefenseCost`), or 75% of its current BXP price when it was not built from the queue | No: sold on the click |
 | Non-HQ base building (`ANomadicVehicle` in `ENomadStatus::Building`) | 75% of the truck price plus 75% of every built expansion. The expansions are sold with it. The paid part of the training queue comes back in full. | Yes |
 | Expansion of a non-HQ base building | 75% of its BXP price | Yes |
+| Piece of a field trench the player dug (`ARTSFieldTrench`, human-owned, fully dug) | 75% of the per-piece price (`ARTSFieldTrench::GetCostPerPiece`) for every piece that goes and was paid for when it was dug (`bWasPaidFor`): the piece sold and any cap left closing nothing. The caps a sale puts down are free and refund nothing, so selling a trench piece by piece never pays back more than 75% of what was paid. | No: sold on the click |
 
 These targets are refused. The cursor plate shows the reason in red, and there is no outline:
 
@@ -21,7 +22,10 @@ The sell mode ignores these completely (no outline, no refusal):
 
 - units, including trucks;
 - enemy and neutral actors;
-- trenches, wire, hedgehogs and mines. These are not `ABuildingExpansion` actors and they store no price.
+- wire, hedgehogs and mines. These are not `ABuildingExpansion` actors and they store no price;
+- trenches placed in a level or by script, and the enemy AI's trenches (no human owner).
+
+A trench that is still being dug is refused with "under construction".
 
 The 75% is `RTSSellRules::RefundFraction`. Each resource is rounded down separately.
 
@@ -138,3 +142,58 @@ for the animation.
 - `Player/SellMode/Tests/SellModeTestSubsystem.*`: the `-SellModeValidate` headless check. The test map runs enemy
   AI and strafing planes, so the check makes its trucks invulnerable. A sale fails only on an error text that the
   run had not logged before it, so repeating map errors do not count.
+
+## Field trench pieces
+
+A trench is one actor that holds many pieces, so it is the only target that sells a part of itself. The controller
+passes the hit component along with the hit actor (`USellModeComponent::TickSellMode`, `TryHandlePrimaryClick`), and
+`RTSSellRules::MakeQuote(Target, HitComponent)` prices the piece that component belongs to. The outline covers only the
+pieces that go (`RTSSellRules::GatherComponentsSoldWithQuote`). A sale plays the dust cloud and the refund text over
+those pieces. It does not play the sinking copy, which copies whole actors.
+
+`ARTSFieldTrench::PlanPieceSale` works out the sale without changing anything; `SellPiece` applies it:
+
+- Picking an end cap sells the piece the cap closes. The trench gets one piece shorter and the cap comes back one piece
+  further in.
+- Every piece the sold piece was joined to gets a built cap on that port. The cap is offered as a trench end, so a
+  later trench can continue there. A sale in the middle leaves two closed stretches in one actor.
+- A cap that would close nothing goes too, and its trench end is retired (`UFieldTrenchAnchorComponent::RetirePortAnchor`):
+  it is never offered again.
+- A trench that continues one of this trench's ends next to the sold piece closes its own end. That end anchor is
+  retired too (`OnStartAnchorLost`).
+- Selling the piece on a pit's anchor frees the anchor, and the pit shows its plug again.
+- When nothing but caps would be left, the whole trench goes. Its EndPlay caps any trench joined to it.
+- Cover follows the pieces: the cover finder reads the trench again on the next tick. Soldiers on the pieces that stay
+  keep their cover point, because point ids come from the socket's location. Soldiers on a sold piece lose theirs
+  (revoked) and leave.
+
+Selling a pit that a trench is joined to caps that trench's end, the same as when the pit is destroyed.
+
+Test: `-FieldTrenchSellValidate` on `TestCover/TestFieldTrench` with `-NullRHI` (`Buildings/FieldTrench/Tests/FieldTrenchSellTestSubsystem.cpp`).
+A trench is dug (free: the test map has no radixite storage, so refunds are 0 here and paid refunds are covered by
+`-SellModeValidate`), a second trench continues its far end, and the map's player squad takes cover in
+the first trench. Then, through `RTSSellRules`, the test sells:
+
+1. an empty middle piece: two new caps, and soldiers on the other pieces keep their cover point;
+2. the piece most soldiers hold: they leave the cover that went, stand on the navigation mesh, no soldier dies, and the
+   squad still takes a move order;
+3. the piece next to the joined trench: that trench caps its own end, and the far end is retired;
+4. an end cap: the piece it closes goes, and the cap moves one piece in;
+5. the rest, piece after piece, until the trench is gone. The joined trench stays.
+
+After step 2 the squad is ordered back into the trench, and a soldier must walk off or take a trench point again.
+After every sale the test checks the quote, the refund in stock (only paid pieces refund), the outline set, and the piece
+count the plan gave. It also checks that every port of every piece is joined to a piece, the start anchor or a continuing
+trench, and that every cap is a free trench end. After steps 1 and 2 every published stand-up point of the trench must sit
+on a socket of a piece that is still there, and every straight left must still publish points. A trench still being dug
+and a trench without an owner must be refused.
+
+`-FieldDefenseValidateTrenchAnchor` sells the piece of its first trench that sits on the Pak 40 pit's anchor: the anchor
+goes free, the neck hides and the rest of the trench is capped (`anchored_trench_piece_sold`,
+`sold_anchored_piece_frees_the_anchor_and_hides_the_neck`, `sold_anchored_piece_caps_the_rest`). Later it sells the pit
+itself with `RTSSellRules::ExecuteSale` (`anchor_pit_sold`, `sold_pit_caps_the_joined_end`).
+
+`-SellModeValidate` ends with a paid trench (40 Radixite a piece) dug where the pit stood. The viewport cursor hovers a
+middle piece: exactly the pieces its sale removes must be outlined, with the cursor plate shown. The click sells it at
+once with the exact refund and keeps the mode on. The rest is then clicked off piece by piece; the total refund must be
+above 0 and at most 75% of what the trench cost.
