@@ -50,9 +50,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> M_BodyMesh;
 
-	void CopyBody(const USkeletalMeshComponent& SourceMesh);
-	void CopyAttachedMeshes(const ASquadUnit& SquadUnit, const USkeletalMeshComponent& SourceMesh);
-	void CopyAttachedMesh(const UMeshComponent& SourcePart, const USkeletalMeshComponent& SourceMesh);
 	void AttachParachute(UStaticMesh* ParachuteMesh);
 	void PlayHangAnimation(const UAnimMontage* ParachuteMontage);
 };

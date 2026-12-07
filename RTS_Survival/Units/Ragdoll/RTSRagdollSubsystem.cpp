@@ -162,6 +162,24 @@ bool URTSRagdollSubsystem::GetCanStartRagdoll() const
 	return GetSimulatingRagdollCount() < GetDefault<URTSRagdollSettings>()->MaxSimulatingRagdolls;
 }
 
+void URTSRagdollSubsystem::GetThrownBodyFootprintsNear(const FVector& Centre, const float Radius,
+                                                       TArray<FRTSBodyFootprint>& OutFootprints) const
+{
+	const float RadiusSquared = FMath::Square(Radius);
+	for (const FRTSActiveCrewBody& ActiveBody : M_ActiveBodies)
+	{
+		if (not IsValid(ActiveBody.Body))
+		{
+			continue;
+		}
+		const FVector Pelvis = ActiveBody.Body->GetPelvisTransform().GetLocation();
+		if (FVector::DistSquared2D(Pelvis, Centre) <= RadiusSquared)
+		{
+			OutFootprints.Add(ActiveBody.Body->GetFootprint());
+		}
+	}
+}
+
 int32 URTSRagdollSubsystem::GetParkedBodyCount(const ERTSCrewSide Side) const
 {
 	const int32 PoolIndex = static_cast<int32>(Side);

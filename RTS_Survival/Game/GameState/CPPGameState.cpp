@@ -10667,6 +10667,15 @@ void ACPPGameState::InitAllGameSquadData()
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Untrained;
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_Mosin, SquadData);
 
+	// Tank crews that bailed out of a wreck (UVehicleCrewEscapeSubsystem): the Mosin squad's health and pace with the
+	// plain squad card; not trainable, so the cost only matters to refunds and score screens.
+	FSquadData TankCrewSquadData = SquadData;
+	TankCrewSquadData.Abilities = BasicSquadAbilities;
+	TankCrewSquadData.ExperienceWorth = BaseInfantryExp;
+	TankCrewSquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Untrained;
+	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Ger_TankCrew, TankCrewSquadData);
+	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_TankCrew, TankCrewSquadData);
+
 	constexpr float ArmoredMosinHealthMultiplier = 1.25f;
 	FSquadData ArmoredMosinSquadData = SquadData;
 	ArmoredMosinSquadData.MaxHealth *= ArmoredMosinHealthMultiplier;

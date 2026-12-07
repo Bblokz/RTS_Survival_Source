@@ -47,6 +47,8 @@ struct FTurretTossAuditEntry
 {
 	FString SubtypeName;
 	uint8 SubtypeValue = 0;
+	// SubtypeValue is an ENomadicSubtype (spawned as a truck) instead of an ETankSubtype.
+	bool bIsNomadic = false;
 	FVector Location = FVector::ZeroVector;
 	TWeakObjectPtr<ATankMaster> Tank;
 	TWeakObjectPtr<AActor> Wreck;
@@ -59,10 +61,12 @@ struct FTurretTossAuditEntry
 
 /**
  * @brief Headless film of the ammo cook-off death: launch with -game -TurretTossDemo -TurretTossDemoDir=<dir>
- * -TurretTossDemoAt=X,Y [-TurretTossDemoTank=<ETankSubtype name>]. Spawns the tank, kills it during a cook-off,
+ * -TurretTossDemoAt=X,Y [-TurretTossDemoTank=<ETankSubtype name> | -TurretTossDemoNomadic=<ENomadicSubtype name>]. Spawns the tank
+ * (or nomadic truck), kills it during a cook-off,
  * writes one PNG per frame plus a few stills and logs the thrown turret (RTS_TTD lines), then quits.
  * With -TurretTossAudit instead every ETankSubtype is spawned in batches around -TurretTossDemoAt and killed the same
  * way; one RTS_TTA line per vehicle says whether its turret was thrown, only the hull burned, or nothing happened.
+ * -TurretTossAuditNomadic audits every ENomadicSubtype (as trucks) instead.
  */
 UCLASS()
 class RTS_SURVIVAL_API UTurretTossDemoSubsystem : public UTickableWorldSubsystem
@@ -80,7 +84,16 @@ public:
 private:
 	bool TryStartGame();
 	void KeepGameRunning() const;
+	/**
+	 * Keeps soldiers near the wreck animating: their optimizer judges the player camera, not the capture rig, and
+	 * would stop their mesh ticks (the crew escape's revealed soldiers froze in the films).
+	 */
+	void KeepNearbySquadUnitsAnimated() const;
+	/** Moves the player's camera pawn over the death spot, so what the game thinks the player sees is what is filmed. */
+	void CentrePlayerCameraOnDeath() const;
 	bool TrySpawnTank();
+	// -TurretTossDemoClass: spawns a unit Blueprint without a training option straight into M_Tank.
+	bool SpawnDemoUnitByClass(const FString& UnitClassPath);
 	void TickSettle();
 	void TickRecord();
 	void TickStills();
@@ -147,6 +160,9 @@ private:
 	int32 M_AuditCountsFailed = 0;
 	bool bM_IsAudit = false;
 	bool bM_IsCloseFilm = false;
+
+	/** Yaw the film camera orbits at around the wreck (-TurretTossDemoCamYaw=). */
+	float M_FilmOrbitYaw = 0.f;
 	float M_RecordAfterDeathGameSeconds = 9.f;
 	bool bM_IsActive = false;
 	bool bM_HasKilledTank = false;

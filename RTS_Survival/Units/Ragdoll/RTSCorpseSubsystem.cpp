@@ -21,6 +21,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSCorpses, Log, All);
 namespace RTSCorpseSubsystemStatics
 {
 	constexpr int32 DefaultCorpseCap = 100;
+	// A corpse footprint without a pose mesh: a disc as far as a lying man reaches from his pelvis.
+	constexpr float UnknownBodyReachCm = 90.f;
+	// The thinnest a body's footprint gets, so a pose baked edge-on still blocks a crawl.
+	constexpr float MinBodyRadiusCm = 20.f;
 	// Written by the settings menu (Battlefield Corpses); read on every new corpse and by the trim check.
 	TAutoConsoleVariable<int32> CVarCorpses(
 		TEXT("rts.Corpses"),
@@ -30,6 +34,11 @@ namespace RTSCorpseSubsystemStatics
 
 	constexpr float TrimCheckSeconds = 1.f;
 	const FName PelvisBone(TEXT("pelvis"));
+	const FName HeadBone(TEXT("head"));
+	const FName LeftFootBone(TEXT("foot_l"));
+	const FName RightFootBone(TEXT("foot_r"));
+	// Half the width of a lying man round his head-to-feet line.
+	constexpr float RagdollRadiusCm = 25.f;
 	// Hidden instances wait in per-batch slots; once all batches together hold twice the cap they are compacted.
 	constexpr int32 MaxInstancesPerCorpse = 2;
 	constexpr float GroundTraceUpCm = 100.f;
@@ -115,6 +124,37 @@ bool URTSCorpseSubsystem::GetHasPelvisBody(const USkeletalMeshComponent* Mesh)
 	}
 	const FBodyInstance* PelvisBody = Mesh->GetBodyInstance(RTSCorpseSubsystemStatics::PelvisBone);
 	return PelvisBody != nullptr && PelvisBody->IsValidBodyInstance();
+}
+
+FRTSBodyFootprint URTSCorpseSubsystem::GetRagdollFootprint(const USkeletalMeshComponent* Mesh)
+{
+	using namespace RTSCorpseSubsystemStatics;
+	const FVector2D Pelvis(GetPelvisTransform(Mesh).GetLocation());
+	FVector Head;
+	FVector LeftFoot;
+	FVector RightFoot;
+	if (not GetBodyPartLocation(Mesh, HeadBone, Head) || not GetBodyPartLocation(Mesh, LeftFootBone, LeftFoot)
+		|| not GetBodyPartLocation(Mesh, RightFootBone, RightFoot))
+	{
+		return {Pelvis, Pelvis, UnknownBodyReachCm};
+	}
+	// Spread legs widen the capsule rather than bend it.
+	const float LegSpread = static_cast<float>(FVector::Dist2D(LeftFoot, RightFoot)) * 0.5f;
+	return {FVector2D(Head), FVector2D((LeftFoot + RightFoot) * 0.5), FMath::Max(RagdollRadiusCm, LegSpread)};
+}
+
+bool URTSCorpseSubsystem::GetBodyPartLocation(const USkeletalMeshComponent* Mesh, const FName Bone,
+                                              FVector& OutLocation)
+{
+	if (not IsValid(Mesh) || Mesh->GetBoneIndex(Bone) == INDEX_NONE)
+	{
+		return false;
+	}
+	const FBodyInstance* BoneBody = Mesh->GetBodyInstance(Bone);
+	OutLocation = BoneBody != nullptr && BoneBody->IsValidBodyInstance()
+		              ? BoneBody->GetUnrealWorldTransform().GetLocation()
+		              : Mesh->GetBoneLocation(Bone);
+	return true;
 }
 
 int32 URTSCorpseSubsystem::GetInstanceCount() const
@@ -285,6 +325,49 @@ void URTSCorpseSubsystem::CompactBatch(const int32 BatchIndex)
 		}
 		Corpse.InstanceIndex -= RemovedBelow;
 	}
+}
+
+void URTSCorpseSubsystem::GetCorpseFootprintsNear(const FVector& Centre, const float Radius,
+                                                  TArray<FRTSBodyFootprint>& OutFootprints) const
+{
+	const float RadiusSquared = FMath::Square(Radius);
+	for (const FRTSCorpseSlot& Slot : M_Corpses)
+	{
+		if (not M_Batches.IsValidIndex(Slot.BatchIndex) || not IsValid(M_Batches[Slot.BatchIndex].Component))
+		{
+			continue;
+		}
+		const UInstancedStaticMeshComponent* Component = M_Batches[Slot.BatchIndex].Component;
+		FTransform InstanceTransform;
+		if (not Component->GetInstanceTransform(Slot.InstanceIndex, InstanceTransform, true)
+			|| FVector::DistSquared2D(InstanceTransform.GetLocation(), Centre) > RadiusSquared)
+		{
+			continue;
+		}
+		OutFootprints.Add(GetFootprint(Component->GetStaticMesh(), InstanceTransform));
+	}
+}
+
+FRTSBodyFootprint URTSCorpseSubsystem::GetFootprint(const UStaticMesh* PoseMesh, const FTransform& InstanceTransform)
+{
+	using namespace RTSCorpseSubsystemStatics;
+	const FVector2D Pelvis(InstanceTransform.GetLocation());
+	if (not IsValid(PoseMesh))
+	{
+		return {Pelvis, Pelvis, UnknownBodyReachCm};
+	}
+	// The pose mesh's box, seen from above: a capsule along its long side, as wide as its short side.
+	const FBox Box = PoseMesh->GetBoundingBox();
+	const FVector Centre = Box.GetCenter();
+	const FVector HalfSize = Box.GetExtent();
+	const bool bIsLongAlongX = HalfSize.X >= HalfSize.Y;
+	const float RadiusCm = FMath::Max(static_cast<float>(bIsLongAlongX ? HalfSize.Y : HalfSize.X), MinBodyRadiusCm);
+	const float HalfLength = FMath::Max(0.f, static_cast<float>(bIsLongAlongX ? HalfSize.X : HalfSize.Y) - RadiusCm);
+	const FVector Axis = bIsLongAlongX ? FVector(HalfLength, 0.0, 0.0) : FVector(0.0, HalfLength, 0.0);
+	return {
+		FVector2D(InstanceTransform.TransformPosition(Centre - Axis)),
+		FVector2D(InstanceTransform.TransformPosition(Centre + Axis)), RadiusCm
+	};
 }
 
 bool URTSCorpseSubsystem::GetCorpse(const int32 CorpseIndex, const URTSCorpsePoseLibrary*& OutLibrary,

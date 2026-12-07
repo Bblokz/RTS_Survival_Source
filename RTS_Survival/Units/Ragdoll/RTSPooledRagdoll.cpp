@@ -121,6 +121,16 @@ FTransform ARTSPooledRagdoll::GetPelvisTransform() const
 	return URTSCorpseSubsystem::GetPelvisTransform(M_CrewMesh);
 }
 
+FRTSBodyFootprint ARTSPooledRagdoll::GetFootprint() const
+{
+	if (not GetIsValidCrewMesh())
+	{
+		const FVector2D Location(GetActorLocation());
+		return {Location, Location, 0.f};
+	}
+	return URTSCorpseSubsystem::GetRagdollFootprint(M_CrewMesh);
+}
+
 bool ARTSPooledRagdoll::GetIsValidCrewMesh() const
 {
 	if (IsValid(M_CrewMesh))

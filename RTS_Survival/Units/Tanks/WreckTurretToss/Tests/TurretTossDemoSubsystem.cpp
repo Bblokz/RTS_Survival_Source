@@ -17,6 +17,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Misc/CommandLine.h"
 #include "UObject/UObjectIterator.h"
@@ -27,12 +28,15 @@
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
+#include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSettings.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckEngineFireDeathComponent.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckTurretTossComponent.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSTurretTossDemo, Log, All);
 
@@ -42,6 +46,15 @@ namespace TurretTossDemoPrivate
 	const TCHAR* const DirectorySwitch = TEXT("TurretTossDemoDir=");
 	const TCHAR* const LocationSwitch = TEXT("TurretTossDemoAt=");
 	const TCHAR* const TankSwitch = TEXT("TurretTossDemoTank=");
+	/** Spawns this ENomadicSubtype (in truck mode) instead of the tank, e.g. to film a nomadic truck's crew escape. */
+	const TCHAR* const NomadicSwitch = TEXT("TurretTossDemoNomadic=");
+	/** Spawns this unit Blueprint class directly, for vehicles that have no training option (e.g. the MS-1). */
+	const TCHAR* const ClassSwitch = TEXT("TurretTossDemoClass=");
+	// Player the demo tank is spawned for (e.g. 2 for the AI); default keeps the Blueprint's owner.
+	const TCHAR* const OwnerSwitch = TEXT("TurretTossDemoOwner=");
+	// Soldiers this close to the death are kept animating while the film records.
+	constexpr float KeepAnimatedRadiusCm = 4000.f;
+	constexpr int32 KeepAnimatedEveryFrames = 10;
 	// CookOff (default), EngineFire or Both.
 	const TCHAR* const DeathSwitch = TEXT("TurretTossDemoDeath=");
 	// Regular deaths: Standard (default), ChainReaction or Debris, and the pretend killing projectile's yaw.
@@ -71,6 +84,8 @@ namespace TurretTossDemoPrivate
 	const FVector FilmLookAtOffset(0.f, 0.f, 600.f);
 	// -TurretTossDemoCloseFilm: near and low enough to see small debris, for the regular deaths.
 	const TCHAR* const CloseFilmSwitch = TEXT("TurretTossDemoCloseFilm");
+	// -TurretTossDemoCamYaw=<degrees>: film from another side (default FilmOrbitYawDegrees).
+	const TCHAR* const CamYawSwitch = TEXT("TurretTossDemoCamYaw=");
 	// -TurretTossDemoRecordSeconds=<s>: film longer after the death, e.g. to watch regular-death debris sink away.
 	const TCHAR* const RecordSecondsSwitch = TEXT("TurretTossDemoRecordSeconds=");
 	constexpr float CloseFilmDistanceCm = 1300.f;
@@ -85,6 +100,7 @@ namespace TurretTossDemoPrivate
 	};
 
 	const TCHAR* const AuditSwitch = TEXT("TurretTossAudit");
+	const TCHAR* const AuditNomadicSwitch = TEXT("TurretTossAuditNomadic");
 	constexpr int32 AuditBatchColumns = 4;
 	constexpr int32 AuditBatchSize = AuditBatchColumns * AuditBatchColumns;
 	// Far enough apart that a thrown turret never lands on a neighbour's wreck.
@@ -126,8 +142,10 @@ void UTurretTossDemoSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		LocationText.Split(TEXT(","), &XText, &YText);
 		M_DemoLocation = FVector(FCString::Atof(*XText), FCString::Atof(*YText), 0.f);
 	}
-	bM_IsAudit = FParse::Param(FCommandLine::Get(), AuditSwitch);
+	bM_IsAudit = FParse::Param(FCommandLine::Get(), AuditSwitch) || FParse::Param(FCommandLine::Get(), AuditNomadicSwitch);
 	bM_IsCloseFilm = FParse::Param(FCommandLine::Get(), CloseFilmSwitch);
+	M_FilmOrbitYaw = FilmOrbitYawDegrees;
+	FParse::Value(FCommandLine::Get(), CamYawSwitch, M_FilmOrbitYaw);
 	M_RecordAfterDeathGameSeconds = RecordAfterDeathGameSeconds;
 	FParse::Value(FCommandLine::Get(), RecordSecondsSwitch, M_RecordAfterDeathGameSeconds);
 	FString DeathText;
@@ -263,6 +281,11 @@ void UTurretTossDemoSubsystem::KeepGameRunning() const
 bool UTurretTossDemoSubsystem::TrySpawnTank()
 {
 	using namespace TurretTossDemoPrivate;
+	FString UnitClassPath;
+	if (FParse::Value(FCommandLine::Get(), ClassSwitch, UnitClassPath))
+	{
+		return SpawnDemoUnitByClass(UnitClassPath);
+	}
 	ARTSAsyncSpawner* AsyncSpawner = FRTS_Statics::GetAsyncSpawner(GetWorld());
 	if (not IsValid(AsyncSpawner))
 	{
@@ -270,7 +293,15 @@ bool UTurretTossDemoSubsystem::TrySpawnTank()
 	}
 	FString TankSubtypeName = DefaultTankSubtype;
 	FParse::Value(FCommandLine::Get(), TankSwitch, TankSubtypeName);
-	const int64 TankSubtypeValue = StaticEnum<ETankSubtype>()->GetValueByNameString(TankSubtypeName);
+	FString NomadicSubtypeName;
+	const bool bSpawnNomadic = FParse::Value(FCommandLine::Get(), NomadicSwitch, NomadicSubtypeName);
+	if (bSpawnNomadic)
+	{
+		TankSubtypeName = NomadicSubtypeName;
+	}
+	const int64 TankSubtypeValue = bSpawnNomadic
+		                               ? StaticEnum<ENomadicSubtype>()->GetValueByNameString(TankSubtypeName)
+		                               : StaticEnum<ETankSubtype>()->GetValueByNameString(TankSubtypeName);
 	if (TankSubtypeValue == INDEX_NONE)
 	{
 		Finish(TEXT("unknown_tank_subtype"));
@@ -284,7 +315,10 @@ bool UTurretTossDemoSubsystem::TrySpawnTank()
 		return false;
 	}
 	M_DemoLocation.Z = GroundZ;
-	const FTrainingOption TrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(TankSubtypeValue));
+	const FTrainingOption TrainingOption(bSpawnNomadic ? EAllUnitType::UNType_Nomadic : EAllUnitType::UNType_Tank,
+	                                     static_cast<uint8>(TankSubtypeValue));
+	int32 OwningPlayer = INDEX_NONE;
+	FParse::Value(FCommandLine::Get(), OwnerSwitch, OwningPlayer);
 	TWeakObjectPtr<UTurretTossDemoSubsystem> WeakThis(this);
 	UE_LOG(LogRTSTurretTossDemo, Display, TEXT("RTS_TTD spawn tank=%s at=%s"), *TankSubtypeName,
 	       *M_DemoLocation.ToCompactString());
@@ -297,7 +331,28 @@ bool UTurretTossDemoSubsystem::TrySpawnTank()
 				WeakThis->M_Tank = Cast<ATankMaster>(SpawnedActor);
 			}
 		},
-		FRotator::ZeroRotator);
+		FRotator::ZeroRotator, OwningPlayer);
+}
+
+bool UTurretTossDemoSubsystem::SpawnDemoUnitByClass(const FString& UnitClassPath)
+{
+	using namespace TurretTossDemoPrivate;
+	UWorld* World = GetWorld();
+	UClass* UnitClass = LoadClass<ATankMaster>(nullptr, *UnitClassPath);
+	float GroundZ = 0.f;
+	if (not IsValid(World) || UnitClass == nullptr || not TryGetGroundZ(M_DemoLocation, GroundZ))
+	{
+		Finish(TEXT("unit_class_not_spawnable"));
+		return false;
+	}
+	M_DemoLocation.Z = GroundZ;
+	int32 OwningPlayer = 1;
+	FParse::Value(FCommandLine::Get(), OwnerSwitch, OwningPlayer);
+	UE_LOG(LogRTSTurretTossDemo, Display, TEXT("RTS_TTD spawn class=%s at=%s"), *UnitClassPath,
+	       *M_DemoLocation.ToCompactString());
+	M_Tank = Cast<ATankMaster>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+		*World, UnitClass, FTransform(M_DemoLocation + FVector(0.f, 0.f, 100.f)), static_cast<uint8>(OwningPlayer)));
+	return M_Tank.IsValid();
 }
 
 void UTurretTossDemoSubsystem::TickSettle()
@@ -320,8 +375,41 @@ void UTurretTossDemoSubsystem::TickSettle()
 	}
 	M_DeathLocation = M_Tank->GetActorLocation();
 	M_DeathYaw = M_Tank->GetActorRotation().Yaw;
+	CentrePlayerCameraOnDeath();
 	M_Step = ETurretTossDemoStep::Record;
 	M_StepStartGameSeconds = GetGameSeconds();
+}
+
+void UTurretTossDemoSubsystem::CentrePlayerCameraOnDeath() const
+{
+	// The optimizers and the "was the death seen" checks judge the player camera, not the capture rig.
+	const ACPPController* PlayerController = M_PlayerController.Get();
+	APawn* CameraPawn = IsValid(PlayerController) ? PlayerController->GetPawn() : nullptr;
+	if (not IsValid(CameraPawn))
+	{
+		return;
+	}
+	const FVector CameraLocation = CameraPawn->GetActorLocation();
+	CameraPawn->SetActorLocation(FVector(M_DeathLocation.X, M_DeathLocation.Y, CameraLocation.Z));
+	UE_LOG(LogRTSTurretTossDemo, Display, TEXT("RTS_TTD camera_centred from=%s to=%s"),
+	       *CameraLocation.ToCompactString(), *CameraPawn->GetActorLocation().ToCompactString());
+}
+
+void UTurretTossDemoSubsystem::KeepNearbySquadUnitsAnimated() const
+{
+	using namespace TurretTossDemoPrivate;
+	const float RadiusSquared = FMath::Square(KeepAnimatedRadiusCm);
+	for (TActorIterator<ASquadUnit> It(GetWorld()); It; ++It)
+	{
+		if (FVector::DistSquared(It->GetActorLocation(), M_DeathLocation) > RadiusSquared)
+		{
+			continue;
+		}
+		if (URTSOptimizer* Optimizer = It->FindComponentByClass<URTSOptimizer>())
+		{
+			Optimizer->SetOptimizationEnabled(false);
+		}
+	}
 }
 
 void UTurretTossDemoSubsystem::TickRecord()
@@ -330,14 +418,18 @@ void UTurretTossDemoSubsystem::TickRecord()
 	KeepGameRunning();
 	if (bM_IsCloseFilm)
 	{
-		AimCapture(FilmOrbitYawDegrees, CloseFilmDistanceCm, CloseFilmHeightCm, M_DeathLocation + CloseFilmLookAtOffset);
+		AimCapture(M_FilmOrbitYaw, CloseFilmDistanceCm, CloseFilmHeightCm, M_DeathLocation + CloseFilmLookAtOffset);
 	}
 	else
 	{
-		AimCapture(FilmOrbitYawDegrees, FilmDistanceCm, FilmHeightCm, M_DeathLocation + FilmLookAtOffset);
+		AimCapture(M_FilmOrbitYaw, FilmDistanceCm, FilmHeightCm, M_DeathLocation + FilmLookAtOffset);
 	}
 	ExportFrame(FString::Printf(TEXT("frame_%04d.png"), M_FrameIndex));
 	++M_FrameIndex;
+	if (M_FrameIndex % KeepAnimatedEveryFrames == 0)
+	{
+		KeepNearbySquadUnitsAnimated();
+	}
 
 	if (not bM_HasKilledTank && M_FrameIndex >= PreRollFrames)
 	{
@@ -561,11 +653,10 @@ void UTurretTossDemoSubsystem::ParseRegularDeathSwitches()
 	{
 		M_KillShotYaw = KillShotYaw;
 	}
-	// The film camera is a scene capture, not the player's view; without this every death counts as unseen.
-	if (M_DeathKind == ETurretTossDemoDeath::Regular)
-	{
-		GetMutableDefault<URTSRagdollSettings>()->bSkipUnseenVehicles = false;
-	}
+	// The film camera is a scene capture, not the player's view, and enemy tanks sit under fog of war; without this
+	// every such death counts as unseen (crews then appear without climbing out). Every death kind: the audits
+	// check the animated escape for cook-offs and fuel explosions too.
+	GetMutableDefault<URTSRagdollSettings>()->bSkipUnseenVehicles = false;
 }
 
 void UTurretTossDemoSubsystem::KillTankWithRegularDeath(ATankMaster& Tank) const
@@ -638,18 +729,21 @@ int32 UTurretTossDemoSubsystem::CountThrownDebris(const AActor* Wreck)
 
 void UTurretTossDemoSubsystem::BuildAuditEntries()
 {
-	const UEnum* TankSubtypeEnum = StaticEnum<ETankSubtype>();
+	using namespace TurretTossDemoPrivate;
+	const bool bAuditNomadic = FParse::Param(FCommandLine::Get(), AuditNomadicSwitch);
+	const UEnum* SubtypeEnum = bAuditNomadic ? StaticEnum<ENomadicSubtype>() : StaticEnum<ETankSubtype>();
 	// The last enum entry is the generated _MAX.
-	for (int32 EnumIndex = 0; EnumIndex < TankSubtypeEnum->NumEnums() - 1; ++EnumIndex)
+	for (int32 EnumIndex = 0; EnumIndex < SubtypeEnum->NumEnums() - 1; ++EnumIndex)
 	{
-		const FString SubtypeName = TankSubtypeEnum->GetNameStringByIndex(EnumIndex);
-		if (SubtypeName == TEXT("Tank_None"))
+		const FString SubtypeName = SubtypeEnum->GetNameStringByIndex(EnumIndex);
+		if (SubtypeName == TEXT("Tank_None") || SubtypeName == TEXT("Nomadic_None"))
 		{
 			continue;
 		}
 		FTurretTossAuditEntry Entry;
 		Entry.SubtypeName = SubtypeName;
-		Entry.SubtypeValue = static_cast<uint8>(TankSubtypeEnum->GetValueByIndex(EnumIndex));
+		Entry.SubtypeValue = static_cast<uint8>(SubtypeEnum->GetValueByIndex(EnumIndex));
+		Entry.bIsNomadic = bAuditNomadic;
 		M_AuditEntries.Add(Entry);
 	}
 	UE_LOG(LogRTSTurretTossDemo, Display, TEXT("RTS_TTA audit vehicles=%d"), M_AuditEntries.Num());
@@ -711,7 +805,8 @@ void UTurretTossDemoSubsystem::StartAuditBatch()
 		}
 		Entry.Location.Z = GroundZ;
 		Entry.bSpawnRequested = AsyncSpawner->AsyncSpawnOptionAtLocation(
-			FTrainingOption(EAllUnitType::UNType_Tank, Entry.SubtypeValue), Entry.Location, this, EntryIndex,
+			FTrainingOption(Entry.bIsNomadic ? EAllUnitType::UNType_Nomadic : EAllUnitType::UNType_Tank,
+			                Entry.SubtypeValue), Entry.Location, this, EntryIndex,
 			[WeakThis](const FTrainingOption&, AActor* SpawnedActor, const int32 SpawnedIndex)
 			{
 				if (WeakThis.IsValid() && WeakThis->M_AuditEntries.IsValidIndex(SpawnedIndex))

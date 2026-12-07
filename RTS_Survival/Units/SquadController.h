@@ -451,6 +451,16 @@ public:
 	void HoldSquadHiddenForTraining();
 
 	/**
+	 * @brief A crew bailing out of a wreck spawns with only its survivors: call before the squad's BeginPlay to keep
+	 * the first Count soldier classes and drop the rest.
+	 * @param Count Soldiers to keep; at least one.
+	 */
+	void KeepFirstSquadUnitClasses(int32 Count);
+
+	/** @brief Ends HoldSquadHiddenForTraining without placing or showing anyone: the caller reveals each soldier. */
+	void ReleaseSquadHiddenHold() { bM_IsHeldHiddenForTraining = false; }
+
+	/**
 	 * @brief A trainer's rally point on a target: runs once, when the squad would start its spawn move, and replaces
 	 * that move when it returns true.
 	 * @param RallyOrder Gives the spawned squad its rally action; false keeps the plain spawn move.

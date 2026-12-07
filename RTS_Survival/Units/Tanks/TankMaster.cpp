@@ -56,6 +56,8 @@
 #include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeSettings.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 
 namespace TankMasterGroundRecovery
@@ -661,8 +663,41 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
 	}
 	OnUnitDies_ThrowCrewBodies(DeathType);
+	OnUnitDies_BuildCrewEscapeRequest(DeathType);
 	OnUnitDies.Broadcast();
+	OnUnitDies_CallBpWithWreckCapture(DeathType);
+}
+
+void ATankMaster::OnUnitDies_CallBpWithWreckCapture(const ERTSDeathType DeathType)
+{
+	UWorld* World = GetWorld();
+	if (not M_CrewEscapeRequest.IsValid() || not IsValid(World))
+	{
+		BP_OnUnitDies(DeathType);
+		return;
+	}
+	// Copied first: the event may destroy this actor.
+	const TSharedRef<FCrewEscapeRequest> Request = M_CrewEscapeRequest.ToSharedRef();
+	TArray<TWeakObjectPtr<AActor>> SpawnedDuringDeath;
+	const FDelegateHandle SpawnHandle = World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda(
+		[&SpawnedDuringDeath](AActor* SpawnedActor)
+		{
+			SpawnedDuringDeath.Add(SpawnedActor);
+		}));
 	BP_OnUnitDies(DeathType);
+	World->RemoveOnActorSpawnedHandler(SpawnHandle);
+	// After the event: deferred spawns have finished constructing their mesh components by now.
+	UVehicleCrewEscapeSubsystem::OnActorsSpawnedDuringDeath(*World, SpawnedDuringDeath, Request);
+	// Not taken is normal for tanks (their wreck loads async later, pending=1); with pending=0 the death left no wreck
+	// with hatches and the crew is thrown clear without one.
+	FString SpawnedClassNames;
+	for (const TWeakObjectPtr<AActor>& SpawnedActor : SpawnedDuringDeath)
+	{
+		SpawnedClassNames += SpawnedActor.IsValid() ? SpawnedActor->GetClass()->GetName() + TEXT(" ") : TEXT("gone ");
+	}
+	UE_LOG(LogRTSCrewEscape, Log, TEXT("RTS_CREW bp_spawned vehicle=%s actors=%d taken=%d pending=%d classes=%s"),
+	       *Request->VehicleName, SpawnedDuringDeath.Num(), Request->bConsumed ? 1 : 0,
+	       Request->bWreckSpawnPending ? 1 : 0, *SpawnedClassNames);
 }
 
 void ATankMaster::CheckIfUpsideDown()
@@ -1652,6 +1687,75 @@ void ATankMaster::SetUnitOptimizationEnabled(const bool bEnable)
 bool ATankMaster::GetCanThrowCrewOnDeath() const
 {
 	return true;
+}
+
+ECrewEscapeSizeClass ATankMaster::GetCrewEscapeSizeClass() const
+{
+	if (not IsValid(RTSComponent) || RTSComponent->GetUnitType() != EAllUnitType::UNType_Tank)
+	{
+		return ECrewEscapeSizeClass::None;
+	}
+	if (bM_OverrideCrewEscapeSizeClass)
+	{
+		return M_CrewEscapeSizeClassOverride;
+	}
+	return CrewEscapeTypes::GetCrewEscapeSizeClass(RTSComponent->GetSubtypeAsTankSubtype());
+}
+
+bool ATankMaster::GetIsSovietCrew() const
+{
+	return IsValid(RTSComponent) && Global_GetIsSovietTank(RTSComponent->GetSubtypeAsTankSubtype());
+}
+
+void ATankMaster::OnUnitDies_BuildCrewEscapeRequest(const ERTSDeathType DeathType)
+{
+	M_CrewEscapeRequest.Reset();
+	const UCrewEscapeSettings* Settings = GetDefault<UCrewEscapeSettings>();
+	const bool bCanEscape = DeathType != ERTSDeathType::Scavenging && GetCanThrowCrewOnDeath()
+		&& Settings->bEnabled && IsValid(RTSComponent);
+	if (not bCanEscape)
+	{
+		UE_LOG(LogRTSCrewEscape, Log, TEXT("RTS_CREW skip vehicle=%s death=%d can_throw_crew=%d enabled=%d"), *GetName(),
+		       static_cast<int32>(DeathType), GetCanThrowCrewOnDeath() ? 1 : 0, Settings->bEnabled ? 1 : 0);
+		return;
+	}
+	const ECrewEscapeSizeClass SizeClass = GetCrewEscapeSizeClass();
+	if (SizeClass == ECrewEscapeSizeClass::None)
+	{
+		UE_LOG(LogRTSCrewEscape, Log, TEXT("RTS_CREW skip vehicle=%s reason=no_size_class"), *GetName());
+		return;
+	}
+	const TSharedPtr<FCrewEscapeRequest> Request = MakeShared<FCrewEscapeRequest>();
+	Request->SizeClass = SizeClass;
+	const bool bFuelExploded = bM_DiedWhileEngineBurning && M_EngineFireDeathSettings.bExplodeFuelOnEngineFireDeath;
+	Request->DeathKind = bM_DiedWhileAmmoCookingOff
+		                     ? ECrewEscapeDeathKind::AmmoCookOff
+		                     : bFuelExploded
+		                     ? ECrewEscapeDeathKind::FuelExplosion
+		                     : ECrewEscapeDeathKind::Regular;
+	Request->bTurretThrown = (bM_DiedWhileAmmoCookingOff && M_TurretTossSettings.bTossTurretOnCookOffDeath)
+		|| M_DiedBlastToss.GetIsSet();
+	Request->bIsSovietCrew = GetIsSovietCrew();
+	Request->OwningPlayer = RTSComponent->GetOwningPlayer();
+	Request->bIsSeen = OnUnitDies_GetIsSeen();
+	UE_LOG(LogRTSCrewEscape, Log, TEXT("RTS_CREW seen vehicle=%s seen=%d hidden=%d optimizer=%d in_fov=%d"), *GetName(),
+	       Request->bIsSeen ? 1 : 0, IsHidden() ? 1 : 0, IsValid(M_OptimizationComponent) ? 1 : 0,
+	       IsValid(M_OptimizationComponent) && M_OptimizationComponent->GetIsInFOV() ? 1 : 0);
+	// Only tanks store a tank subtype; nomadic trucks store theirs in the same field.
+	Request->TankSubtype = RTSComponent->GetUnitType() == EAllUnitType::UNType_Tank
+		                       ? RTSComponent->GetSubtypeAsTankSubtype()
+		                       : ETankSubtype::Tank_None;
+	Request->VehicleName = GetName();
+	Request->VehicleTransform = GetActorTransform();
+	// Chassis outline in the yaw-only frame, for deaths that leave no wreck (the crew is thrown clear of it).
+	const USkeletalMeshComponent* ChassisMesh = GetTankMesh();
+	if (IsValid(ChassisMesh))
+	{
+		const FTransform YawFrame(FRotator(0.f, GetActorRotation().Yaw, 0.f), GetActorLocation());
+		Request->VehicleFootprintBox = ChassisMesh->CalcBounds(
+			ChassisMesh->GetComponentTransform().GetRelativeTransform(YawFrame)).GetBox();
+	}
+	M_CrewEscapeRequest = Request;
 }
 
 bool ATankMaster::OnUnitDies_GetIsSeen() const

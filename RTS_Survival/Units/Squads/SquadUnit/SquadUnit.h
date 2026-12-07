@@ -333,6 +333,8 @@ class RTS_SURVIVAL_API ASquadUnit : public ACharacterObjectsMaster, public IExpe
 	friend class URTSCoverFinderWorldSubsystem;
 	// To walk the unit to its patients and to hold it there while it heals.
 	friend class UMedicComponent;
+	// Holds the bailed-out tank crew hidden while their look-alikes climb out, then reveals each where his ended.
+	friend class UVehicleCrewEscapeSubsystem;
 #if RTS_WITH_MAP_TESTS
 	// Times the private steps of a soldier's stress one by one.
 	friend struct FCoverStressPerfScenario;

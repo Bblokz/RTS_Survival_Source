@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTSBodyFootprint.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RTSRagdollSubsystem.generated.h"
 
@@ -97,6 +98,16 @@ public:
 	int32 GetSimulatingRagdollCount() const { return M_SimulatingCrew + M_SimulatingSoldiers; }
 	int32 GetParkedBodyCount(ERTSCrewSide Side) const;
 	int32 GetBodiesRefused() const { return M_BodiesRefused; }
+
+	/**
+	 * @brief The ground the thrown crew bodies still simulating or sinking cover (head to feet), for crawling
+	 * survivors to steer around.
+	 * @param Centre Search centre.
+	 * @param Radius Search radius (cm, horizontal) around each body's pelvis.
+	 * @param OutFootprints Appended to.
+	 */
+	void GetThrownBodyFootprintsNear(const FVector& Centre, float Radius,
+	                                 TArray<FRTSBodyFootprint>& OutFootprints) const;
 
 private:
 	void LoadPool(FRTSCrewPool& OutPool, const FRTSCrewBodyType& CrewType, int32 PoolSize) const;

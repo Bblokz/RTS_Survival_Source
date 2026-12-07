@@ -2452,4 +2452,7 @@ void ANomadicVehicle::DestroyAllBuildingAttachments()
 	DestroyNavModifierAttachments();
 }
 
-
+bool ANomadicVehicle::GetIsSovietCrew() const
+{
+	return IsValid(RTSComponent) && RTSComponent->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_RusHq;
+}

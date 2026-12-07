@@ -21,6 +21,7 @@
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckTurretTossSettings.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckEngineFireDeathSettings.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeathSettings.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeTypes.h"
 #include "TankMaster.generated.h"
 
 enum class ERTSAggroBehaviour : uint8;
@@ -583,6 +584,12 @@ protected:
 	/** @return False for vehicles with no crew to throw out, such as a nomadic vehicle deployed as a building. */
 	virtual bool GetCanThrowCrewOnDeath() const;
 
+	/** @return How many crew can bail out of this vehicle's wreck; by subtype unless a subclass knows better. */
+	virtual ECrewEscapeSizeClass GetCrewEscapeSizeClass() const;
+
+	/** @return True when the crew that bails out is Soviet (PPSh) rather than German (MP40). */
+	virtual bool GetIsSovietCrew() const;
+
 	/** @return True when an ammo cook-off was burning as this tank died; branch on it in BP_OnUnitDies. */
 	UFUNCTION(BlueprintPure, Category="Death")
 	bool GetDiedWhileAmmoCookingOff() const { return bM_DiedWhileAmmoCookingOff; }
@@ -1078,7 +1085,29 @@ private:
 	/** @return Whether the player can see this death; bodies nobody sees would only cost frames. */
 	bool OnUnitDies_GetIsSeen() const;
 
+	/** Reads what the crew escape needs from this death; null when no crew can bail out. */
+	void OnUnitDies_BuildCrewEscapeRequest(ERTSDeathType DeathType);
+
+	/**
+	 * @brief Calls BP_OnUnitDies; with a crew escape pending it also catches the actors that event spawns, because
+	 * some vehicles (nomadic trucks) spawn their wreck there instead of through DestroyAndSpawnActors.
+	 */
+	void OnUnitDies_CallBpWithWreckCapture(ERTSDeathType DeathType);
+
+	// Shared by every actor this death spawns; the first wreck with hatch sockets takes it.
+	TSharedPtr<FCrewEscapeRequest> M_CrewEscapeRequest;
+
 	bool GetIsValidOptimizationComponent() const;
+
+	// When set, M_CrewEscapeSizeClassOverride decides how many crew can bail out instead of the tank subtype;
+	// for BPs whose subtype borrows another tank's data (the MS-1 BPs carry Tank_BT7).
+	UPROPERTY(EditDefaultsOnly, Category="Death|Crew Escape", meta=(AllowPrivateAccess="true"))
+	bool bM_OverrideCrewEscapeSizeClass = false;
+
+	// The crew escape size class used when bM_OverrideCrewEscapeSizeClass is set.
+	UPROPERTY(EditDefaultsOnly, Category="Death|Crew Escape",
+		meta=(AllowPrivateAccess="true", EditCondition="bM_OverrideCrewEscapeSizeClass"))
+	ECrewEscapeSizeClass M_CrewEscapeSizeClassOverride = ECrewEscapeSizeClass::VerySmall;
 
 	// How the wreck turret is thrown when this tank dies during an ammo cook-off.
 	UPROPERTY(EditDefaultsOnly, Category="Death|Turret Toss", meta=(AllowPrivateAccess="true"))

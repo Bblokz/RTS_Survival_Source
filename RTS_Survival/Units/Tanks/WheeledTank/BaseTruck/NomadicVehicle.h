@@ -140,6 +140,11 @@ public:
 
 	virtual bool GetCanThrowCrewOnDeath() const override { return GetIsInTruckMode(); }
 
+	// Trucks: one driver at most.
+	virtual ECrewEscapeSizeClass GetCrewEscapeSizeClass() const override { return ECrewEscapeSizeClass::VerySmall; }
+
+	virtual bool GetIsSovietCrew() const override;
+
 	inline ENomadStatus GetNomadicStatus() const { return M_NomadStatus; }
 
 	/**

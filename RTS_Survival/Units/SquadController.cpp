@@ -1114,6 +1114,15 @@ void ASquadController::HoldSquadHiddenForTraining()
 	bM_IsHeldHiddenForTraining = true;
 }
 
+void ASquadController::KeepFirstSquadUnitClasses(const int32 Count)
+{
+	const int32 KeptCount = FMath::Clamp(Count, 1, FMath::Max(1, SquadUnitClasses.Num()));
+	if (SquadUnitClasses.Num() > KeptCount)
+	{
+		SquadUnitClasses.SetNum(KeptCount);
+	}
+}
+
 void ASquadController::SetSpawnRallyOrder(TFunction<bool(ASquadController&)> RallyOrder)
 {
 	M_SpawnRallyOrder = MoveTemp(RallyOrder);

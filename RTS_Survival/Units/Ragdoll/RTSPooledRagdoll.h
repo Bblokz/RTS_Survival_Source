@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "RTSBodyFootprint.h"
 #include "RTSPooledRagdoll.generated.h"
 
 class UMaterialInterface;
@@ -53,6 +54,9 @@ public:
 
 	/** @return The pelvis in world space, which the battlefield corpse is matched and placed by. */
 	FTransform GetPelvisTransform() const;
+
+	/** @return The ground the body covers, head to feet. */
+	FRTSBodyFootprint GetFootprint() const;
 
 private:
 	bool GetIsValidCrewMesh() const;

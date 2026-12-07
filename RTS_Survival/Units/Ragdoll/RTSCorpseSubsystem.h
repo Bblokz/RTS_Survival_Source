@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTSBodyFootprint.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RTSCorpseSubsystem.generated.h"
 
@@ -12,6 +13,7 @@ class UMaterialInterface;
 class URTSCorpsePoseLibrary;
 class USkeletalMesh;
 class USkeletalMeshComponent;
+class UStaticMesh;
 struct FRTSCorpsePose;
 
 /** A settled body, soldier or thrown crew, that should stay on the battlefield. */
@@ -87,6 +89,12 @@ public:
 	/** @return Whether the pelvis has a physics body, so GetPelvisTransform shows how a ragdoll came to lie. */
 	static bool GetHasPelvisBody(const USkeletalMeshComponent* Mesh);
 
+	/**
+	 * @return The ground a ragdoll covers, head to feet, from its physics bodies while they exist (see
+	 * GetPelvisTransform); a disc round the pelvis when the mesh lacks those bones.
+	 */
+	static FRTSBodyFootprint GetRagdollFootprint(const USkeletalMeshComponent* Mesh);
+
 	/** @return The baked poses of this soldier mesh, or nullptr when it has none. */
 	const URTSCorpsePoseLibrary* GetLibraryFor(const USkeletalMesh* SourceMesh) const;
 
@@ -97,6 +105,15 @@ public:
 	int32 GetInstanceCount() const;
 
 	int32 GetBatchCount() const { return M_Batches.Num(); }
+
+	/**
+	 * @brief The ground the visible corpses near a point cover (head to feet, from their pose mesh's bounds), for
+	 * crawling survivors to steer around.
+	 * @param Centre Search centre.
+	 * @param Radius Search radius (cm, horizontal) around each corpse's pelvis.
+	 * @param OutFootprints Appended to.
+	 */
+	void GetCorpseFootprintsNear(const FVector& Centre, float Radius, TArray<FRTSBodyFootprint>& OutFootprints) const;
 
 	/**
 	 * @brief Reads one visible corpse, oldest first; for tests and debugging.
@@ -117,6 +134,10 @@ private:
 	int32 PickPose(int32 LibraryIndex, const FRTSCorpseRequest& Request) const;
 
 	FTransform GetCorpseTransform(const FRTSCorpsePose& Pose, const FTransform& Pelvis) const;
+	/** @return The ground one corpse instance covers: its pose mesh's bounds seen from above. */
+	static FRTSBodyFootprint GetFootprint(const UStaticMesh* PoseMesh, const FTransform& InstanceTransform);
+	/** @return A bone's world location, from its physics body while one exists. */
+	static bool GetBodyPartLocation(const USkeletalMeshComponent* Mesh, FName Bone, FVector& OutLocation);
 	FQuat GetGroundTilt(const FVector& GroundNormal) const;
 	int32 FindBatch(int32 LibraryIndex, int32 PoseIndex, const TArray<UMaterialInterface*>& Materials) const;
 	int32 FindOrCreateBatch(int32 LibraryIndex, int32 PoseIndex, const TArray<UMaterialInterface*>& Materials);

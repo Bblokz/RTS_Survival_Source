@@ -17,6 +17,7 @@
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckDeathVariantSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeath.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckWheelToss.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -333,9 +334,14 @@ void ATankMaster::DestroyAndSpawnActors(const FDestroySpawnActorsParameters& Spa
 
 TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AActor*)> Inner) const
 {
+	// The wreck may load async: no wreck-less crew escape for this death.
+	if (M_CrewEscapeRequest.IsValid())
+	{
+		M_CrewEscapeRequest->bWreckSpawnPending = true;
+	}
 	// Read now: the tank may be destroyed before the wreck class finished loading.
 	return [Inner = MoveTemp(Inner), Hook = M_WreckSpawnedHook, AddedHooks = M_AddedWreckSpawnedHooks,
-			KillShotDirection = M_KillShotDirection](AActor* SpawnedActor)
+			KillShotDirection = M_KillShotDirection, CrewEscape = M_CrewEscapeRequest](AActor* SpawnedActor)
 	{
 		if (Inner)
 		{
@@ -350,6 +356,11 @@ TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AA
 		for (const TFunction<void(AActor*)>& AddedHook : AddedHooks)
 		{
 			AddedHook(SpawnedActor);
+		}
+		// Last: the hooks above may throw the turret or add parts the hatches sit on.
+		if (CrewEscape.IsValid())
+		{
+			UVehicleCrewEscapeSubsystem::OnWreckActorSpawned(SpawnedActor, CrewEscape.ToSharedRef());
 		}
 	};
 }

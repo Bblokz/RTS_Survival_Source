@@ -572,6 +572,10 @@ enum class ESquadSubtype: uint8
 	// given to the player on contact; not trainable. Scavenger body as SK_BurrowerKumpel (cap lamps). Appended to
 	// preserve the numeric subtype IDs stored in training options.
 	Squad_Ger_Burrowers UMETA(DisplayName = "Ger Burrowers (Berlin cellar miners)"),
+	// Survivors who bailed out of a destroyed vehicle (UVehicleCrewEscapeSubsystem): plain infantry with MP 40s and
+	// pistols (German) or PPSh and pistols (Soviet). Not trainable. Appended to preserve the numeric subtype IDs.
+	Squad_Ger_TankCrew UMETA(DisplayName = "Ger Tank Crew (bailed out)"),
+	Squad_Rus_TankCrew UMETA(DisplayName = "Rus Tank Crew (bailed out)"),
 };
 
 
@@ -728,6 +732,9 @@ static FString Global_GetSquadDisplayName(const ESquadSubtype SquadSubType)
 		return "Elite Scavengers";
 	case ESquadSubtype::Squad_Ger_Burrowers:
 		return "Burrowers";
+	case ESquadSubtype::Squad_Ger_TankCrew:
+	case ESquadSubtype::Squad_Rus_TankCrew:
+		return "Tank Crew";
 	case ESquadSubtype::Squad_Ger_RedSpine:
 		return "Red Spine Walkers";
 	case ESquadSubtype::Squad_Ger_FelsKrieger:
