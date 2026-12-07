@@ -41,6 +41,12 @@ ROUTES = {                                            # rev2 (round 1 rebuild) p
     # r6: the Kran stub walls the ramp corridor off from the west pocket; the pocket joins the base via gap_base
     "pocket_to_ramp": (-25000, -14000, -30600, -13700),   # must detour: gap_base -> base -> Kran gate
     "base_gap": (-24000, -6500, -24000, -12500),          # through the new base-pipe gap
+    # r9 (tech): the second node of a field was never routed to; the west-lane barrels are the far one
+    "base_to_west_barrels": (-29000, -500, -2400, -22400),
+    # owner (2026-12-07): the Westwerk plant must block (the pack meshes carry no simple collision; invisible boxes do):
+    # each straight line runs through a plant piece, so a blocking piece forces a detour (path well over the straight)
+    "ww_through_boiler": (-14500, -18450, -14500, -16700),
+    "ww_through_process": (-16000, -17400, -16000, -15200),
 }
 
 
@@ -97,7 +103,9 @@ def run(tag):
             result["lines"].append(line.split("RTS_SKIRMISH_MAP", 1)[1].strip())
         m = re.search(r"SKIRMISH_CONSTRUCTION_COMPLETE player=(\d+) building=(\S+) location=V\(X=([-\d.]+), Y=([-\d.]+)", line)
         if m:
-            result["buildings"].append(dict(player=int(m[1]), building=m[2], x=float(m[3]), y=float(m[4])))
+            ym = re.search(r"yaw=([-\d.]+)", line)
+            result["buildings"].append(dict(player=int(m[1]), building=m[2], x=float(m[3]), y=float(m[4]),
+                                            yaw=float(ym[1]) if ym else None))
         m = re.search(r"RTS_SKIRMISH_MAP path name=(\S+) kind=(\S+)(.*?)pts=(.*)$", line)
         if m:
             meta = dict(re.findall(r"(\w+)=([-\d.]+)", m[3]))
@@ -119,11 +127,15 @@ def run(tag):
             # from ~630 m); a same-half route must always be found
             ends = all_routes().get(name)
             crosses = ends is not None and ends[0] * ends[2] < 0
-            if float(p.get("straight", 0)) > (50000.0 if crosses else 1e9):
+            if name.startswith("ww_") and kind == "vehicle_gated":
+                pass     # the plant-block routes end beside the wire fence, whose breachable area the gated filter drops
+            elif float(p.get("straight", 0)) > (50000.0 if crosses else 1e9):
                 warnings.append("%s not found (%.0f m: node cap)" % (k, float(p.get("straight", 0)) / 100.0))
             else:
                 issues.append("%s not found" % k)
-        elif kind == "infantry":
+        elif name.startswith("ww_") and float(p.get("len", 0)) < 1.2 * float(p.get("straight", 1)):
+            issues.append("%s runs through the Westwerk plant (%.0f of %.0f cm)" % (k, float(p.get("len", 0)), float(p.get("straight", 0))))
+        elif kind in ("infantry", "vehicle_gated"):     # r9 (tech): gated tanks prove every gate is wide enough
             hits = spline_crossings(p["pts"], pipes)
             p["spline_crossings"] = len(hits)
             if hits:
@@ -144,6 +156,48 @@ def run(tag):
         if twin is not None and str(p.get("found", "1")) != str(twin.get("found", "1")):
             warnings.append("%s and its mirror twin disagree (found %s vs %s)" % (k, p.get("found", "1"),
                                                                                   twin.get("found", "1")))
+        elif twin is not None and str(p.get("found", "1")) == "1" and kind != "vehicle":
+            la, lb_ = float(p.get("len", 0) or 0), float(twin.get("len", 0) or 0)
+            if la > 0 and lb_ > 0 and abs(la - lb_) > 0.12 * max(la, lb_):     # r9 (tech): twins must be alike
+                warnings.append("%s and its mirror twin differ in length (%.0f vs %.0f m)" % (k, la / 100.0, lb_ / 100.0))
+    # r9 (tech): the AI's refinery must not stand on a resource node (its site check ignores resources: C++, owner)
+    nodes = [(a["x"], a["y"], a["label"]) for a in json.load(open(ASBUILT)) if "_Res_" in a.get("label", "")]
+    # r10 (tech): a centre distance of 13 m passed a crystal 0.5 m outside the refinery's rear wall (half-diagonal
+    # 16.7 m): the node is now tested against the building's rotated box (1100 x 1250 half) plus 3 m of node radius
+    for b in result["buildings"]:
+        if "Refinery" not in b["building"]:
+            continue
+        if b.get("yaw") is None:
+            issues.append("AI %s logged no yaw: rebuild the editor with the yaw log" % b["building"])
+            continue
+        c_, s_ = math.cos(math.radians(b["yaw"])), math.sin(math.radians(b["yaw"]))
+        for nx, ny, nl in nodes:
+            lx, ly = (nx - b["x"]) * c_ + (ny - b["y"]) * s_, -(nx - b["x"]) * s_ + (ny - b["y"]) * c_
+            if abs(lx) < 1100.0 + 300.0 and abs(ly) < 1250.0 + 300.0:
+                issues.append("AI %s at (%d, %d) yaw %.0f covers %s (local %.1f, %.1f m)" % (
+                    b["building"], b["x"], b["y"], b["yaw"], nl, lx / 100.0, ly / 100.0))
+        # r10 (tech): the site's overlap query ignores destructible props (C++ gap, owner's call): a home refinery stood
+        # against the road-gap steel tower. Props count with half their smaller bounds extent as radius, +2.6 m spacing
+        for a_ in json.load(open(ASBUILT)):
+            if not a_.get("label", "").startswith("LB_Dress_") or "ex" not in a_:
+                continue
+            if math.hypot(a_["bx"] - a_["x"], a_["by"] - a_["y"]) > 1500.0:
+                continue       # bounds reaching back to the world origin (a component left at 0,0): no footprint to test
+            r_ = min(0.5 * min(a_["ex"], a_["ey"]), 600.0)
+            lx, ly = (a_["x"] - b["x"]) * c_ + (a_["y"] - b["y"]) * s_, -(a_["x"] - b["x"]) * s_ + (a_["y"] - b["y"]) * c_
+            if abs(lx) < 1100.0 + 260.0 + r_ and abs(ly) < 1250.0 + 260.0 + r_:
+                issues.append("AI %s at (%d, %d) yaw %.0f stands against %s (local %.1f, %.1f m)" % (
+                    b["building"], b["x"], b["y"], b["yaw"], a_["label"], lx / 100.0, ly / 100.0))
+    # r10 (tech): a tank barred from the pipes needing far more than infantry means a gap only infantry fit through
+    for k, p in result["paths"].items():
+        name, kind = k.split("/")
+        inf = result["paths"].get(name + "/infantry")
+        if kind != "vehicle_gated" or inf is None or str(p.get("found", "1")) != "1" or str(inf.get("found", "1")) != "1":
+            continue
+        lg, li = float(p.get("len", 0) or 0), float(inf.get("len", 0) or 0)
+        if li > 0 and lg > 1.2 * li:
+            warnings.append("%s needs %.2fx the infantry route (%.0f vs %.0f m): an infantry-only slit?" % (
+                k, lg / li, lg / 100.0, li / 100.0))
     result["issues"] = issues
     result["warnings"] = warnings
     result["strict_pass"] = result["passed"] and not issues

@@ -66,45 +66,7 @@ CAPTURES = {
     "BP_CaptureGerPit_Flak88": ENV + "CaptureObjects/GerPits/BP_CaptureGerPit_Flak88",
     "BP_GarrisonableBuilding": ENV + "DestructableEnvActor/GarrisonableBuildings/PostApoNuclear/Garrison_PostApo_LargeHorizontal",
 }
-# radixite per field size: node offsets (cm) and Blueprints
-RADIXITE = {
-    "small": [((0, 0), "Resource_Radixite_Crystal_Large"), ((650, 520), "Resource_Radixite_Crystal")],
-    "normal": [((0, 0), "Resource_Radixite_Crystal_Large"), ((700, 450), "Resource_Radixite_Crystal_LargePoint"),
-               ((-520, 640), "Resource_Radixite_Crystal")],
-    # smoke run 1: 4 rich nodes out-scored the home pair and the AI's first refinery went to the exposed flank; the rich
-    # field now holds 3 regrowing nodes (rich over time, not at minute one) and home is a full 3-node field
-    "home": [((0, 0), "Resource_Radixite_Crystal_Large"), ((750, 500), "Resource_Radixite_Crystal_Large"),
-             ((-520, 640), "Resource_Radixite_Crystal")],
-    # round 1 (balance critic): one regrowing node per field, so "rich" means rich over time, not a turtle bank
-    # round 3 (balance): the safe home economy was 57 % of the map's radixite; the rich field loses its regrowing node
-    # and one Large, both regrowing nodes now sit at the contested mid field outside the pipe
-    # round 4 (balance): with every regrowing node in the middle, the winner of the first mid fight snowballed; the
-    # rich field gets one regrowing node back and the mid field keeps one
-    # round 6 (balance): 59 % of own-side radixite behind your own wall rewarded turtling: the rich field stops
-    # regrowing and the contested Pumpwerk node regrows instead
-    "rich": [((0, 0), "Resource_Radixite_Crystal_Large"), ((-600, 700), "Resource_Radixite_Crystal")],
-    "mid": [((0, 0), "Resource_Radixite_Crystal_Large"), ((760, -420), "Resource_Radixite_Crystal_Large"),
-            ((-560, -700), "Resource_Radixite_Crystal_LargeWithGrowth")],
-    # round 3 (balance): the centre field was not mirrored (a north-side regrowing node); symmetric about x = 0 now
-    "centre": [((0, 0), "Resource_Radixite_Crystal_LargeWithGrowth"), ((-700, 600), "Resource_Radixite_Crystal_Large"),
-               ((700, 600), "Resource_Radixite_Crystal_Large")],
-    "single": [((0, 0), "Resource_Radixite_Crystal_Large")],
-    "pump": [((0, 0), "Resource_Radixite_Crystal_LargeWithGrowth")],
-}
-METAL = {          # metal feature id stem -> Blueprint(s)
-    # smoke run 2: the metal tower (75 metal) gave home no balanced-supply bonus and the flank won again
-    # round 1 smoke: home (rdx + 2 barrels) lost to the rich field + water tank; home now holds a tank too
-    "home_metal": ["Resource_Metal_BrokenWaterTank", "Resource_Metal_Barrels"],
-    "rich_metal": ["Resource_Metal_BrokenWaterTank", "Resource_Metal_Barrels"],
-    "tank_metal": ["Resource_Metal_Barrels"],          # r8 (balance): the second pile moved to the west lane
-    # round 2 (balance): the 3,800 Ruin1 in the Hufeisen pulled the AI's refinery into no-man's land (2*min term);
-    # the jackpot moves to the Pumpwerk strip (score ~1,800: the AI never walks there), mid gets a water tank
-    # round 4 (balance): the water tank made the exposed mid field the AI's second refinery in ~31 % of simulated rolls
-    "mid_metal": ["Resource_Metal_BrokenWaterTank"],   # round 6 (balance): settles the AI's third site
-    "west_metal": ["Resource_Metal_Rails", "Resource_Metal_Barrels"],
-    "centre_metal": ["Resource_Metal_BrokenWaterTank"],
-    "pump_metal": ["Resource_Metal_Ruin1"],
-}
+from lb_resource_nodes import RADIXITE, METAL, metal_offset, metal_stem   # r10: shared with lb_dress_gen.py
 
 
 def log(text):
@@ -211,7 +173,7 @@ def tune_landscape_mi(scalars=None, vectors=None):
 # slabs twice as big again (the repeat read every third slab). The grade is gameplay-only: the minimap capture runs
 # without post-processing, so only albedo (paint, brightness, rock MI) reaches it.
 LOOK = {"sat": 0.76, "gain": (0.91, 0.95, 0.90), "contrast": 1.17,
-        "landscape": {"Brightness": 0.47, "ScorchConcreteTillingMlt": 0.2}}   # shared parent 0.592; r7 (art): smaller slabs
+        "landscape": {"Brightness": 0.47, "ScorchConcreteTillingMlt": 0.14}}  # shared parent 0.592; r7 (art): smaller slabs; r10 (art): 1.4x larger (fewer joints)
 LANDSCAPE_MI = "/Game/RTS_Survival/Maps/Skirmish/SK_Leitungsbruch/MI_LB_Landscape_DesertPaintable"
 
 
@@ -380,9 +342,9 @@ def step_resources():
                 a = _spawn_res("Radixite/" + bp, "Res_%s_%d" % (f["id"], i), x + sgn * dx, y + dy, yaw, "Resources/Radixite")
                 placed.append(a.get_actor_label())
         else:
-            stem = f["id"].rsplit("_", 1)[0] if f["id"].endswith(("_s", "_n")) else f["id"]
+            stem = metal_stem(f["id"])
             for i, bp in enumerate(METAL[stem]):
-                dx, dy = (0.0, 0.0) if i == 0 else ((600.0, -900.0) if stem == "west_metal" else (500.0, 900.0))
+                dx, dy = metal_offset(stem, i)
                 yaw = 90.0 if f["id"].endswith("_s") or not f["id"].endswith("_n") else 270.0
                 a = _spawn_res("Metal/" + bp, "Res_%s_%d" % (f["id"], i), x + sgn * dx, y + dy, yaw, "Resources/Metal")
                 placed.append(a.get_actor_label())
@@ -584,6 +546,7 @@ def path_actor(label, bp, points, width, material=None):
 
 
 ROAD_SPLINES = False
+SPLINE_TRACKS = ("road_westwerk_", "road_westgap_")
 
 
 def step_roads():
@@ -593,6 +556,12 @@ def step_roads():
     # round 3: the road splines (war-torn and two-track alike) render as white stripes in the game's minimap capture,
     # the brightest lines on it; the original's minimap shows none. Tracks are landscape paint only
     # (ScorchSandyStone bands from lb_terrain_gen). Set ROAD_SPLINES = True to bring the splines back.
+    # owner (2026-12-07): the Westwerk service tracks get the desert two-track rut spline (the paint alone did not read)
+    desert = unreal.load_asset(W.PATH_ROOT + "MI_GroundPath_TwoTrack_Desert")
+    for p in L()["paths"]:
+        if p["id"].startswith(SPLINE_TRACKS):
+            path_actor(PREFIX + "Road_" + p["id"], "BP_GroundPathSpline_TwoTrack", W._resample(p["points"], 1500.0),
+                       (p.get("width") or 600.0) * 0.6, desert)
     for p in (L()["paths"] if ROAD_SPLINES else []):
         if p["kind"] != "track":
             continue
@@ -649,8 +618,9 @@ DARK_ROCK_MI = "/Game/RTS_Survival/Maps/Skirmish/SK_Leitungsbruch/MI_LB_DarkRock
 # Pipeline Problems' outcrops are dark brown-grey against pale sand; the shared MI_DesertRock picks up 80 % ground dust
 # from the RVT and reads pale gold from the RTS camera. Map-local child, the shared one stays untouched.
 # round 3: the top-down camera sees mostly up-facing rock, where the dust lerp (DustColor) dominated the dark tint
-DARK_ROCK = {"scalar": {"DustAmount": 0.06, "GroundFromRVT": 0.0, "ContactStrength": 0.35, "CavityStrength": 1.0},
-             "vector": {"RockTint": (0.024, 0.015, 0.010), "DustColor": (0.09, 0.05, 0.03),
+# r10 (art): uniform cocoa lumps read as plastic: a dusty cap on the up-facing tops, the dark tint kept for the mass
+DARK_ROCK = {"scalar": {"DustAmount": 0.16, "GroundFromRVT": 0.0, "ContactStrength": 0.35, "CavityStrength": 1.0},
+             "vector": {"RockTint": (0.024, 0.015, 0.010), "DustColor": (0.16, 0.10, 0.055),
                         "GroundColor": (0.10, 0.05, 0.025)}}
 # (round 2 look test: RockTint 0.02 + no dust reads dark brown like the reference; 0.20 tint + 0.28 dust barely moved)
 
@@ -720,6 +690,12 @@ def step_props():
             actor.set_actor_scale3d(unreal.Vector(*e["scale"]))
         actor.set_actor_label(PREFIX + "Dress_" + e["label"])
         actor.set_folder_path(FOLDER + "Dressing/" + e["folder"])
+        if e.get("blocker"):     # owner (2026-12-07): invisible collision for pack meshes without simple collision
+            comp = actor.get_component_by_class(unreal.StaticMeshComponent)
+            comp.set_visibility(False)
+            comp.set_editor_property("cast_shadow", False)
+            comp.set_collision_profile_name("BlockAll")
+            actor.set_actor_hidden_in_game(True)
         placed += 1
     log("props: removed %d, placed %d, missing %s" % (removed, placed, sorted(missing)))
 

@@ -359,13 +359,17 @@ void USkirmishMapSmokeSubsystem::LogExtraRoutes(UNavigationSystemV1& NavSystem, 
 	ARecastNavMesh& VehicleNavMesh = FindVehicleNavMesh(*GetWorld(), NavMesh);
 	for (const FExtraRoute& Extra : ParseExtraRoutes())
 	{
-		for (const bool bInfantry : {true, false})
+		// Kind 0: infantry (pipes excluded); 1: vehicle (crushes pipes, HeavyTank navmesh); 2: vehicle_gated (HeavyTank
+		// navmesh with pipes excluded), which proves every gate and gap is wide enough for the widest tank.
+		for (const int32 Kind : {0, 1, 2})
 		{
-			const FSmokeRoute Route = FindRoute(NavSystem, bInfantry ? NavMesh : VehicleNavMesh, Extra.Start, Extra.End,
-			                                    bInfantry);
+			const bool bExcludePipes = Kind != 1;
+			const FSmokeRoute Route = FindRoute(NavSystem, Kind == 0 ? NavMesh : VehicleNavMesh, Extra.Start, Extra.End,
+			                                    bExcludePipes);
+			const TCHAR* const KindName = Kind == 0 ? TEXT("infantry") : Kind == 1 ? TEXT("vehicle") : TEXT("vehicle_gated");
 			UE_LOG(LogSkirmishMapSmoke, Display,
 			       TEXT("RTS_SKIRMISH_MAP path name=%s kind=%s found=%d straight=%.0f len=%.0f pipe_crossings=%d pts=%s"),
-			       *Extra.Name, bInfantry ? TEXT("infantry") : TEXT("vehicle"), Route.bFound ? 1 : 0,
+			       *Extra.Name, KindName, Route.bFound ? 1 : 0,
 			       FVector::Dist2D(Extra.Start, Extra.End), Route.Length, CountPipeCrossings(Route.Points),
 			       *RoutePointsToString(Route.Points));
 		}
