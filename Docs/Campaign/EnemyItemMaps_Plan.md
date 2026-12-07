@@ -513,6 +513,97 @@ review found the props unreadable from the RTS camera and that the coping and de
 - The map edge and horizon skirt were never shot.
 - `POI_BridgeN_Sandbags_-1_0` sits 8.7 m from the branch centre (the drive path still passes).
 
+### Round 5 (2026-12-07): church, graveyard, lanes, rubble hill, decals
+
+Owner asked for: more decals; a floating-object QA; a church and graveyard where the ring of half-house ruins stood
+(picture 1, view `P1_y90`); small roads on new spline lanes whose textures contrast with this map's pale ash ground,
+connecting properly to the roads; a realistic hill in the open ground (picture 2, view `C_y0`); three improvement
+rounds with an adversarial critic. Work ran in a throwaway editor (own bku server), never the shared one.
+
+**Tools** (all in `Source/Tools/FieldMaps/`):
+- `bku_r5_gen.py`: offline terrain patch and data. Church pad (crater dents, ash drifts on all four walls, gate mud
+  fans, a yard paint edge that leaks 1-3 m past the walls), the rubble hill, the lane definitions (`LANES`) and lane
+  beds. It calls `bku_r5_place.py` for every actor, decal and lane, and writes `Saved/FieldMaps/BerlinKanal/r5/BKU_r5.json`.
+- `bku_r5.py` (in the editor): `apply()` runs clear_own, clear_site, terrain, reseat, push_clear, place_actors,
+  place_decals and place_lanes. `qa_final(tag)` box-tests every actor and confirms floaters by the lowest vertex
+  over 50 cm cells (> 12 cm). `cap(tag, game=True)` takes scene captures (`take_high_res_screenshot` stopped saving),
+  tonemapped by `bku_tonemap.py`. Never use `fix_rims`: it sank good props.
+- `bku_lane_build.py` + `D:/Blender/BlenderProjects/BlenderTanks/GroundPath/gen_berlin_lanes.py`: textures, MIs and
+  `BP_GroundPathSpline_BerlinSett` (7 m basalt setts, granite kerbs) and `_BerlinTrack` (5 m mud track) in
+  `Blueprints/Environment/Splines/GroundPath/BerlinLane/`. After any reimport set `never_stream` on the six textures,
+  or the shots come out blurry.
+
+**What is in the map:**
+- Church (`Blueprints/Environment/Berlin/Church/`, scale 0.85): roofless nave, tower with its north door facing the
+  street gate, debris beds wedged in the shaft at ~45% height and fitted inside the walls. Two pier rows with three
+  broken (stump, fallen shaft, drum), rubble collars, spire and nave rubble, wall heaps. Pier and gravestone meshes have
+  no vertex colour (M_BerlinRuin reads them as fully dusted), so they use `MI_Church_PierBrick` and
+  `MI_Church_GraveStone` (dust/soot down; stones on the plaster branch, grey-ochre).
+- Graveyard: walls with four gates, 200 stones in rows (20% leaning, 10% toppled, craters blown through the rows), a
+  family-plot row, dead trees off the walls, crater decals.
+- Lanes: Kirchgasse, SideN (runs on to the branch road), SideN2 (service track along the embankment to a level
+  crossing), QuayN (to the quay rail's ballast toe), SideS (level crossing), SideS2, SideS3 (split by a trench).
+  Parents are drawn above branches; ends are
+  fitted to the painted road edge or the parent centreline. A mud spill across each mouth breaks the parent's kerb,
+  tracks carry mud onto setts, and free ends get a mud fan. One shell hole (crater, soot, brick spill) per ~60 m of
+  setts. No manhole or torn-sett stickers (they read as pale polygons). The texture's tar trench band is off: the
+  ribbon resets V on each 14 m spline segment, so it showed as a dark bar every 14 m.
+- Rubble hill (reworked after round 3, when the 6.5 m version still read flat from the 50 m game camera): lopsided,
+  peak 9.8 m, a 35-40 degree scarp facing the back road and a 1:6 tail, second knoll, gullies, three dug craters. Paint
+  is an olive weed/scrub cover (Truemmerberge greened over) with rubble patches, plus a hillshade baked against
+  Ger_Berlin's sun (yaw -120, pitch -48). The level's strong sky light flattens real shading, so the shaded scarp is
+  painted mud/rubble and the lit side lighter. Nine earth-tinted brick heaps lie tilted with the slope
+  (`Placer.slope_tilt`). Three masonry blocks sit in the scarp face, five dead trees stand off the crater lips, and a
+  foot trail with one switchback leads to a sandbag post on the crest.
+- Decals: ~640 placed in round 5 (church, hill, lanes, clustered spills from ~45% of the ruins).
+
+**Critique rounds** (`Saved/FieldMaps/BerlinKanal/r5/critique_r5_1..3.md`, shots `r5/shots/a0..a4`, junction sheets
+`a*j_sheet.png`):
+- Round 1 -> 2: hill rebuilt asymmetric (was paint rings), straight brick pier rows, craters dug, stones darkened and
+  knocked about, footpath removed, branch lane extended into the curve.
+- Round 2 -> 3: tower fill moved inside the shaft, piers brick, hill paint confined to the scarp, graveyard drifts /
+  gate mud / crater rims, stain decals removed, transverse bars removed, junction mud, lane ends run to rail/quay.
+- Round 3 (scores church 6, lanes 6, hill 5, decals 5, floating 6) -> final: the freight-line embankment no longer
+  stops dead (it dropped 4 m in 10 m with rail piece 28 hanging over the cliff, a pre-round-5 fault). A fill wedge
+  (`bku_r5_gen.rail_ramp`) now carries it down, and `bku_r5.rail_ramp()` pitches the rail pieces onto it. `bku_r5.clear_lane_decals()` removed 25 older pale paving/plaster/crack decals that projected onto the new
+  lanes (the "octagon stains"). QuayN stops 5 m short of the quay coping with a dirt apron. The wrecked wagon (WreckTrain_0)
+  is excluded from the lane push.
+  New dead trees keep 10 m from other trees and 5.6 m inside the churchyard walls. Old dress trees pushed off lanes
+  (`bku_r5.separate_trees()`) keep 8 m from trees and 5 m from buildings. The hill rubble is 9 earth-tinted brick
+  heaps instead of 18 loose blocks. Stones are less regular, the spire cone is sunk and the pier collars are bigger.
+- Final critique (`critique_r5_final.md`: church 7, lanes 6, hill 7, decals 6, floating 7) -> f5. Its four must-fixes:
+  (1) the raised freight line showed a seam strip where the track's ballast overhung the side slope; the whole raised
+  crest is now widened to 4.7 m each side of the track centre (fill only). Each cell takes the height of its *nearest*
+  rail sample: taking the maximum let uphill samples on the ramp bury the lower track by up to 70 cm. (2) SideS now
+  crosses the freight line at grade 2.6 m past the track centre (the wagon is clear of it). (3) Hill heaps stand only
+  where the slope is under 15 degrees and are sunk 30-45 cm, so the scarp no longer slices them. (4) Ramp: piece 28 stays flat
+  (the old crest runs on ~5.5 m past its pivot) and pieces 29-32 carry the line down 4 m over 39 m.
+- Critique f5 (`critique_r5_f5.md`: church 7, lanes 5, hill 6, decals 6, floating 6) -> f7:
+  - Ramp ties were buried: the rail pieces are rigid 9.8 m chords, so on a smooth curve they dipped 14 cm into the
+    convex top and floated over the concave foot. The ramp ground is now piecewise linear between the piece pivots
+    (`RAMP_KNOTS`, read by both scripts). The "two overlapping track pieces" were these half-buried ties: there is
+    only one track instance set.
+  - Level crossings hid their rails: the rail head is 24 cm over the ground (mesh top +59, pivot -35) and the sett
+    ribbon floats 26 cm. `bku_r5.rail_crossings()` lifts each flat piece a lane crosses to 5 cm over that lane's
+    ribbon (absolute, re-runnable). SideS's crossing ends 2 m past the centre (just past the far sleepers), with the
+    mud fan beyond the rails.
+  - SideN2 met the line on the 4 m embankment. It now turns along the embankment foot as a service track (17 m off
+    the centre) and crosses where the line is at grade past the ramp foot. A lane end must approach the rail
+    steeply: `_fit_end` extends the end along its tangent, so a shallow approach crept 15 m along the line.
+  - QuayN cannot cross: the quay rail runs ~2 m off the water. It runs to the ballast toe with a fan over the cut.
+  - Hill heaps: the brick heap blueprint has a thin base apron (~3.8 m radius) that lifts out as crescents where the
+    ground falls away from its plane. A spot is used only where the ground stays within 35 cm of that plane at the
+    rim (heaps sink 45-55 cm), shrinking the heap to 0.6 of its size where needed. Six heaps pass. The scarp masonry
+    blocks are earth-tinted and sunk 75 cm.
+
+**Checks (final):** `qa_final` confirms no floating actors (the box test's candidates are all on-ground by vertex).
+Drive paths main 911 m / branch 272 m, route problems none, all nav targets reached (director -> exit PARTIAL as
+before). Map saved from the throwaway editor. Final shots `r5/shots/f7` (56 views, `g_` = game camera).
+
+**Left open:** the tower's string courses
+read pale/cyan, its merlons are regular, and the pier tops are flat. The sandbag post is still orange. The SideS3
+trench ends stop at the barricade heaps. The QuayN track texture's verge tufts repeat per spline segment.
+
 ## 5i. Third field map: Field_DesertFelsentor (2026-11-26)
 
 Supply-convoy field map in the orange desert. The owner picked concept **C "Felsentor"** from three
