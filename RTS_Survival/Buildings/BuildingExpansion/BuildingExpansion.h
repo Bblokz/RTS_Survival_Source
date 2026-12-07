@@ -42,6 +42,7 @@ struct FCollapseDuration;
 struct FSwapToDestroyedMesh;
 class UGeometryCollection;
 class UBxpCraneRigComponent;
+class UBxpAnimatedCraneComponent;
 enum class EBuildingExpansionStatus : uint8;
 enum class EBuildingExpansionType : uint8;
 class RTS_SURVIVAL_API IBuildingExpansionOwner;
@@ -581,6 +582,14 @@ private:
 	// it works while this expansion's field defense queue counts down. Null on every expansion without one.
 	UPROPERTY()
 	TObjectPtr<UBxpCraneRigComponent> M_CraneRig;
+
+	// Optional skeletal crane (the Soviet construction crane): same states as the crane rig; whoever gives it work calls
+	// UBxpAnimatedCraneComponent::SetWorking. Null on every expansion without one.
+	UPROPERTY()
+	TObjectPtr<UBxpAnimatedCraneComponent> M_AnimatedCrane;
+
+	// The built mesh without the moving crane parts, from the crane rig or the animated crane; null without a crane.
+	UStaticMesh* GetCraneBuiltBuildingMesh() const;
 
 	void CraneRig_Init();
 	void CraneRig_ShowAtRest() const;

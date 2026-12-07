@@ -11,6 +11,7 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpAnimatedCrane/BxpAnimatedCraneComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishConstructionComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/StrikeDivisionSkirmishComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
@@ -30,7 +31,8 @@ bool USkirmishEconomySubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 #if RTS_WITH_MAP_TESTS
 	const UWorld* World = Cast<UWorld>(Outer);
-	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("SkirmishEconomy")) || FParse::Param(FCommandLine::Get(), TEXT("SkirmishStrikeEconomy")));
+	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("SkirmishEconomy")) || FParse::Param(FCommandLine::Get(), TEXT("SkirmishStrikeEconomy"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("SkirmishCrane")));
 #else
 	return false;
 #endif
@@ -57,6 +59,16 @@ namespace SkirmishEconomyFixture
 	const FVector BaseLocation(12796, -15808, 0);
 	const FVector HomeOffset(0, -3200, 0);
 	const FVector PatchOffsets[] = {FVector(-800, 0, 0), FVector(800, 0, 0)};
+	// -SkirmishCrane: enough building points that the crane queue is limited by build time, not by the budget.
+	constexpr int32 CraneScenarioBuildingPoints = 400;
+	// More defenses than the Balanced build order's one of each type: only the crane queue builds the rest.
+	constexpr int32 BuildOrderDefenseCount = 4;
+	constexpr int32 RequiredCraneDefenses = 2;
+
+	bool IsCraneScenario()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("SkirmishCrane"));
+	}
 	const TCHAR* ResourcePaths[] =
 	{
 		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal.Resource_Radixite_Crystal_NoDecal_C"),
@@ -222,7 +234,7 @@ void USkirmishEconomySubsystem::Tick(float DeltaSeconds)
 	}
 	if (CheckObjectives(bLog))
 	{
-		Finish(true, TEXT("expansion_with_natural_income"));
+		Finish(true, IsCraneScenario() ? TEXT("crane_defense_queue") : TEXT("expansion_with_natural_income"));
 	}
 	else if (Now - M_ScenarioStartTime > ScenarioTimeout)
 	{
@@ -285,6 +297,15 @@ bool USkirmishEconomySubsystem::StartScenario()
 		bStrike ? ESkirmishBuildFocus::HeavyTankRoller : ESkirmishBuildFocus::Normal);
 	Controller->FinishSpawning(Transform);
 	M_Controller = Controller;
+	if (IsCraneScenario())
+	{
+		UEnemyStrategicAIComponent* Economy = Controller->GetEnemyStrategicAIComponent();
+		if (not IsValid(Economy))
+		{
+			return false;
+		}
+		Economy->AddBuildingPoints(CraneScenarioBuildingPoints);
+	}
 	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), bStrike ? 2.f : TimeDilation);
 	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ECONOMY fixture P%d home=%s expansion=%s"),
 	       SovietPlayer, *M_HomeField.ToCompactString(), *M_ExpansionField.ToCompactString());
@@ -322,6 +343,10 @@ bool USkirmishEconomySubsystem::CheckObjectives(const bool bLog) const
 	if (not IsValid(Controller))
 	{
 		return false;
+	}
+	if (IsCraneScenario())
+	{
+		return CheckCraneObjectives(*Controller, bLog);
 	}
 	if (Controller->GetIsStrikeDivision())
 	{
@@ -373,6 +398,50 @@ bool USkirmishEconomySubsystem::CheckObjectives(const bool bLog) const
 	return IsValid(Construction) && IsValid(Economy) && Construction->GetConstructedBuildingCount() >= Observations.Structures
 		&& HasDistinctRefineries(Observations) && Observations.Harvesters > 0
 		&& (Observations.HarvestTrainingPoints > 0 || Observations.HarvestBuildingPoints > 0);
+}
+
+bool USkirmishEconomySubsystem::CheckCraneObjectives(const ASkirmishEnemyController& Controller, const bool bLog) const
+{
+	using namespace SkirmishEconomyFixture;
+	const USkirmishConstructionComponent* Construction = Controller.FindComponentByClass<USkirmishConstructionComponent>();
+	if (not IsValid(Construction))
+	{
+		return false;
+	}
+	int32 Defenses = 0;
+	int32 StandingCranes = 0;
+	int32 CraneCycles = 0;
+	bool bCraneShown = false;
+	for (TActorIterator<ABuildingExpansion> Building(GetWorld()); Building; ++Building)
+	{
+		if (FRTSPlayers::GetOwningPlayerOfActor(*Building) != Controller.GetControlledPlayer() || not Building->IsUnitAlive())
+		{
+			continue;
+		}
+		const EBuildingExpansionType Type = Building->GetBuildingExpansionType();
+		if (Type == EBuildingExpansionType::BTX_RusDShKPit || Type == EBuildingExpansionType::BTX_Rus53KPit
+			|| Type == EBuildingExpansionType::BTX_Rus120MortarPit || Type == EBuildingExpansionType::BTX_RusBS3Pit)
+		{
+			Defenses += Building->GetIsStanding() ? 1 : 0;
+		}
+		const UBxpAnimatedCraneComponent* Crane = Building->FindComponentByClass<UBxpAnimatedCraneComponent>();
+		if (Type != EBuildingExpansionType::BTX_RusConstructionCrane || not Building->GetIsStanding() || not IsValid(Crane))
+		{
+			continue;
+		}
+		++StandingCranes;
+		CraneCycles += Crane->GetStartedCycleCount();
+		bCraneShown |= Crane->GetIsShown() && Crane->GetHasCrane();
+	}
+	if (bLog)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ECONOMY crane P%d cranes=%d shown=%d cycles=%d crane_defenses=%d "
+		       "standing_defenses=%d crane_busy=%d built=%d"), Controller.GetControlledPlayer(), StandingCranes,
+		       bCraneShown, CraneCycles, Construction->GetCraneDefenseCount(), Defenses,
+		       Construction->GetIsCraneQueueBusy(), Construction->GetConstructedBuildingCount());
+	}
+	return StandingCranes > 0 && bCraneShown && CraneCycles > 0
+		&& Construction->GetCraneDefenseCount() >= RequiredCraneDefenses && Defenses > BuildOrderDefenseCount;
 }
 
 void USkirmishEconomySubsystem::Finish(const bool bPassed, const TCHAR* Reason)

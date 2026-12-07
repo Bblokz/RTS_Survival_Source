@@ -180,11 +180,11 @@ bool UBxpCraneRigComponent::UpdateIsOwnerWorking()
 {
 	const UTrainerComponent* Trainer = GetOwnerTrainer();
 	const UWorld* World = GetWorld();
-	if (not IsValid(Trainer) || not IsValid(World))
+	if (not IsValid(World))
 	{
 		return false;
 	}
-	if (Trainer->GetIsActiveItemCountingDown())
+	if (bM_HasExternalWork || (IsValid(Trainer) && Trainer->GetIsActiveItemCountingDown()))
 	{
 		M_LastWorkTime = World->GetTimeSeconds();
 		return true;

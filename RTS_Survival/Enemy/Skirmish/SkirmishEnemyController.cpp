@@ -1,9 +1,11 @@
 #include "SkirmishEnemyController.h"
 
 #include "SkirmishConstructionComponent.h"
+#include "SkirmishDefenseLineComponent.h"
 #include "SkirmishScoutingComponent.h"
 #include "StrikeDivisionSkirmishComponent.h"
 
+#include "RTS_Survival/Enemy/EnemyController/EnemyBaseTrenchComponent/EnemyBaseTrenchComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/SurvivalMode/Waves/SurvivalWaveSettings.h"
@@ -21,6 +23,7 @@ ASkirmishEnemyController::ASkirmishEnemyController(const FObjectInitializer& Obj
 	CreateDefaultSubobject<USkirmishConstructionComponent>(TEXT("SkirmishConstruction"));
 	CreateDefaultSubobject<USkirmishScoutingComponent>(TEXT("SkirmishScouting"));
 	CreateDefaultSubobject<UStrikeDivisionSkirmishComponent>(TEXT("StrikeDivisionSkirmish"));
+	CreateDefaultSubobject<USkirmishDefenseLineComponent>(TEXT("SkirmishDefenseLines"));
 	constexpr float SkirmishTrainingPointsPerMinute = 14.f;
 	M_EnemyLevelTraining.TrainingPointsPerMinute = SkirmishTrainingPointsPerMinute;
 	M_EnemyAIMissionSettings.bAllowBuilding = true;
@@ -72,6 +75,14 @@ void ASkirmishEnemyController::ApplySkirmishProfile(FEnemyAIMissionSettings& Set
 void ASkirmishEnemyController::BeginPlay()
 {
 	ApplySkirmishProfile(M_EnemyAIMissionSettings, M_EnemyLevelTraining, Personality, BuildFocus, bStrikeDivision);
+	// The Soviet defense lines plan every trench, around the base's real approaches with pits joined to them; the
+	// mission digging (a trench out of every pit, an arc facing the human HQ) would ring the base on top of them.
+	// The Strike Division has no lines and keeps the mission digging.
+	UEnemyBaseTrenchComponent* BaseTrenches = GetEnemyBaseTrenchComponent();
+	if (not bStrikeDivision && IsValid(BaseTrenches))
+	{
+		BaseTrenches->SetAutomaticDigging(false, false);
+	}
 	if (not GetStrategicDecisionTree())
 	{
 		// Use the same authored training pressure definitions as survival mode.

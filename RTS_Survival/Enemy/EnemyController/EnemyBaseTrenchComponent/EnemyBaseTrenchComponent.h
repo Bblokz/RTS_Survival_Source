@@ -63,6 +63,10 @@ struct FEnemyBaseTrenchSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Trenches", meta = (ClampMin = "0.0", Units = "cm"))
 	float BaseGroupingRadius = 8000.0f;
 
+	// A straight trench out of every free trench anchor of the AI's pits.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Trenches")
+	bool bDigFromPitAnchors = true;
+
 	// Fire trenches on an arc around the base, facing the player.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Trenches")
 	bool bDigPerimeterTrenches = true;
@@ -102,6 +106,20 @@ struct FEnemyBaseTrenchSettings
 	// The player does not see where the AI will dig: a piece shows once its digging starts.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Trenches")
 	bool bHidePlannedPieces = true;
+};
+
+/**
+ * @brief Where a trench may lie, for a trench laid out by a planner outside this component (DigPlannedTrench):
+ * within a radius of a centre and outside the planner's keep-out.
+ */
+struct FEnemyTrenchDigArea
+{
+	FVector Centre = FVector::ZeroVector;
+	float BuildRadius = 0.0f;
+	// Destructible props (fences, pipes) block a piece too; they do not answer the placement objects.
+	bool bBlockedByDestructibles = false;
+	// Optional: true for a ground point no piece may lie on, such as a building's exit or a harvester lane.
+	TFunction<bool(const FVector&)> IsKeptOut;
 };
 
 /** @brief One base the AI fortifies, with what it has dug so far. */
@@ -155,6 +173,24 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Base Trenches")
 	void AddFortifiedBase(const FVector& Centre, const float PerimeterRadius, const FVector2D ThreatDirection);
+
+	/**
+	 * @brief Switches the trenches this component plans itself on or off, for an owner that plans its own (the
+	 * skirmish AI's defense lines); trenches dug with DigPlannedTrench do not need them.
+	 */
+	void SetAutomaticDigging(const bool bFromPitAnchors, const bool bPerimeter);
+
+	/**
+	 * @brief Digs a trench another planner laid out, with the checks of this component's own trenches: slope,
+	 * buildings, props, spacing to the AI's other trenches; the trench ends before the first piece that does not fit.
+	 * Starts with an End cap at the first path point and counts towards no base's caps: the planner keeps its own.
+	 * @param Area Where its pieces may lie.
+	 * @param Path Ground-plane points the trench follows.
+	 * @param MaximumLengthCm The trench is no longer than this.
+	 * @return The trench, digging; null when not even its first piece fits.
+	 */
+	ARTSFieldTrench* DigPlannedTrench(const FEnemyTrenchDigArea& Area, const TArray<FVector2D>& Path,
+	                                  const float MaximumLengthCm);
 
 	bool GetIsDigging() const { return bM_IsDigging; }
 	// Placed strongpoints draw their trench arc in the editor with the map's arc width.
@@ -219,22 +255,26 @@ private:
 	 * @return True when at least one piece of real trench fitted and digging started.
 	 */
 	bool TryLayTrench(FEnemyTrenchBase& Base, const TArray<FVector2D>& Path, const FFieldTrenchAnchorHandle& Anchor);
+	/** @return The trench laid along the path as far as it fits, digging; null when no piece fits. */
+	ARTSFieldTrench* LayTrench(const FEnemyTrenchDigArea& Area, const TArray<FVector2D>& Path,
+	                           const FFieldTrenchAnchorHandle& Anchor, const float MaximumLengthCm);
+	FEnemyTrenchDigArea MakeDigArea(const FEnemyTrenchBase& Base) const;
 	/**
 	 * @brief The player placement's PlanBuildableTrench for the AI: replans shorter until every piece fits.
 	 * @return The pieces that fit; empty when not even the first one does.
 	 */
 	TArray<FFieldTrenchPiecePlacement> PlanBuildablePieces(
 		ARTSFieldTrench& Trench,
-		const FEnemyTrenchBase& Base,
+		const FEnemyTrenchDigArea& Area,
 		const TArray<FVector2D>& Path,
 		const FFieldTrenchPlanOptions& Options,
 		const float MaximumLengthCm,
 		const float GroundHeight,
 		const AActor* IgnoredActor) const;
-	bool GetIsPieceBuildable(const FFieldTrenchPieceRuntime& Piece, const FEnemyTrenchBase& Base,
+	bool GetIsPieceBuildable(const FFieldTrenchPieceRuntime& Piece, const FEnemyTrenchDigArea& Area,
 	                         const ARTSFieldTrench& Trench, const AActor* IgnoredActor) const;
 	bool GetIsPieceBlocked(const FFieldTrenchPieceRuntime& Piece, const ARTSFieldTrench& Trench,
-	                       const AActor* IgnoredActor) const;
+	                       const AActor* IgnoredActor, const bool bBlockedByDestructibles) const;
 	bool GetIsNearOtherTrench(const FVector& Location, const ARTSFieldTrench& Trench) const;
 	float GetBuildRadius(const FEnemyTrenchBase& Base) const;
 	int32 CountLiveTrenches() const;

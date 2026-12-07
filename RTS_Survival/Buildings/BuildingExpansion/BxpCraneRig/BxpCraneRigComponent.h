@@ -96,6 +96,13 @@ public:
 	 */
 	void Freeze();
 
+	/**
+	 * @brief Work handed to the crane from outside its own queue: the skirmish AI's crane queue (the AI owner has no
+	 * trainer). The crane works while this is set or its queue counts down.
+	 */
+	void SetExternalWork(const bool bWorking) { bM_HasExternalWork = bWorking; }
+	bool GetHasExternalWork() const { return bM_HasExternalWork; }
+
 	EBxpCraneRigPhase GetPhase() const { return M_Phase; }
 	float GetSlewYawOffsetDeg() const { return M_SlewYawDeg; }
 	float GetDropCm() const { return M_DropCm; }
@@ -164,6 +171,8 @@ private:
 
 	// Dead: no more work, only the visibility of the slew part's parent (the building mesh) is mirrored.
 	bool bM_IsFrozen = false;
+
+	bool bM_HasExternalWork = false;
 
 	void MirrorParentVisibility() const;
 

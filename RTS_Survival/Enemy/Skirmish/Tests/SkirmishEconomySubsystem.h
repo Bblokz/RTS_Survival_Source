@@ -6,7 +6,8 @@
 
 class ASkirmishEnemyController;
 
-/** @brief Exercises construction, expansion, and natural Soviet refinery income with -SkirmishEconomy. */
+/** @brief Exercises construction, expansion, and natural Soviet refinery income with -SkirmishEconomy; the Soviet
+ * construction crane's defense queue with -SkirmishCrane. */
 UCLASS()
 class USkirmishEconomySubsystem : public UTickableWorldSubsystem
 {
@@ -26,6 +27,8 @@ private:
 	bool TryFindFixtureLocations();
 	bool SpawnResourcePair(const FVector& Site) const;
 	bool CheckObjectives(bool bLog) const;
+	// -SkirmishCrane: a standing construction crane runs its own defense queue and animates while it builds.
+	bool CheckCraneObjectives(const ASkirmishEnemyController& Controller, bool bLog) const;
 	void Finish(bool bPassed, const TCHAR* Reason);
 
 	FVector M_BaseAnchor = FVector::ZeroVector;

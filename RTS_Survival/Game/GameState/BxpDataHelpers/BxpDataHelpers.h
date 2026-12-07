@@ -853,6 +853,13 @@ namespace BxpHelpers
 				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius
 				* AirControlTowerVisionRadiusMultiplier,
 				EResistancePresetType::BasicBuildingArmor
+			},
+			{
+				EBuildingExpansionType::BTX_RusConstructionCrane,
+				DeveloperSettings::GameBalance::SovietBuildingShotHealth::ConstructionCraneShots,
+				DeveloperSettings::GameBalance::TrainingTime::BxpT2BuildTime,
+				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius,
+				EResistancePresetType::BasicBuildingArmor
 			}
 		};
 

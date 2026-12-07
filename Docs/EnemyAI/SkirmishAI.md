@@ -41,7 +41,39 @@ Personality also affects Soviet construction. Defensive brings the DShK pit forw
 
 The planner supports two refineries. It ranks candidate sites using remaining yield, distance, and whether both metal and radixite are within hauling range. It skips depleted fields, sites already served, and sites too close to a known hostile structure. The refinery trains and replaces T-34 Breaker harvesters. Delivered radixite feeds training points and metal feeds building points alongside passive income. Unit and building orders spend those point pools directly. [Soviet refinery](SovietRefinery.md)
 
+**Construction crane (Soviet).** Every profile builds one construction crane (`Rus_Bxp_ConstructionCrane`, the Soviet grab crane on its camo concrete pedestal) once its refinery runs: defensive profiles (Turtle focus or Defensive personality) right after the first refinery, the rest after the research center and assembly yard. While a finished crane stands, the planner runs a second construction queue next to the base queue. The crane queue builds only defenses, choosing the pit type the base has fewest of, up to seven per perimeter like the Turtle profile, for every personality. The base queue spends first: when it is saving for its next building, the crane queue only spends points above that cost. The crane plays its work cycles while its queue builds and returns to rest afterwards. A crane destroyed mid-build does not stop the pit it started; the planner rebuilds the crane through the base queue. [Animated crane component](../../RTS_Survival/Buildings/BuildingExpansion/BxpAnimatedCrane/BxpAnimatedCraneComponent.h)
+
 **Strike Division.** The HQ produces nomadic trucks. The controller checks production prerequisites, finds a reachable deployment site, and orders the truck to deploy. A deployed military producer unlocks its combat roster. Panzer I harvesters use their supported cargo types, and the controller converts deliveries at its own drop-offs into the same strategic point pools. It can expand to an uncovered field with another refinery or metal vault, up to two of each. [Strike Division production and harvesting](../../RTS_Survival/Enemy/Skirmish/StrikeDivisionSkirmishComponent.cpp)
+
+## Defense lines (Soviet)
+
+The Soviet skirmish AI digs short trench lines across the routes enemies would use to reach a base. Later, it builds pits on the ends of those lines and joins each pit to its trench. For a Soviet player the skirmish controller turns off the mission trench digging, which digs a trench out of every pit and an arc that faces the human HQ. [Defense line planner](../../RTS_Survival/Enemy/Skirmish/SkirmishDefenseLineComponent.cpp)
+
+**When.** The home base plans its lines once its barracks, factory and refinery stand. If the base never gets all three, it plans them after 5 minutes, once two buildings stand. An expansion plans its lines once its refinery stands. The AI digs one line every 12 seconds.
+
+**Where.** The planner finds the routes into the base:
+1. It collects threat points: scouted hostile structures, the start positions of hostile skirmish controllers, and the human HQ when the human is hostile.
+2. For each threat point, it asks for a navigation path from the base. The approach is the point where that path crosses a ring outside the base.
+3. The ring radius is the reach of the farthest building plus 13 m. At home it stays between 46 and 70 m; at an expansion, between 30 and 52 m.
+4. Approaches less than 40° apart are merged. Nearer threats rank first.
+
+The home base takes at most two approaches and an expansion one. The planner looks again every 45 seconds in case scouting reveals a new direction.
+
+**Shape.** Each approach gets two lines, one on each side of the road. A line starts in a 4.5 m spur that runs inward from a pit slot, then follows the ring away from the road for 18 m. The slot sits 13 m from the road; if that spot does not work, the planner tries 18 m, then 24 m. Before it plans a line, it checks that the biggest slot pit (BS-3) fits on the slot. Trench pieces stay clear of:
+- building footprints, with 7 m around production buildings and an 18 m exit apron on their +Y side;
+- resource nodes and the lanes from each refinery to its nodes;
+- the approach roads;
+- destructible props such as fences and pipes.
+
+A line shorter than 9 m is removed. The home base digs at most 100 m of trench and an expansion 50 m. The base planner keeps other buildings off planned lines, dug trenches and free slots.
+
+**Pits on lines.** When the construction planner needs a pit, from either queue, it tries the free line slots before the ring around the base. It poses the pit so that the pit's `TrenchPort_` socket lies on the line's start cap. The socket is read from the pit mesh. The pit must face within 50° of outward:
+- The DShK, 53-K and BS-3 pits have rear ports, so they fit.
+- The mortar pit's port is in its side wall, so it would face along the line. The mortar always goes to the ring.
+
+When the pit finishes, the trench removes its start cap and claims the pit's anchor (`ARTSFieldTrench::TryJoinStartToAnchor`). If the pit is destroyed, the trench closes its start with a cap again, and the slot becomes free for a new pit. Slot pits count toward the normal defense limits.
+
+**Not covered.** Strike Division gets no lines: its base is made of nomadic trucks with German pits. It keeps the mission trench digging.
 
 ## Run and interpret the tests
 
@@ -57,6 +89,8 @@ Build the **DebugGame Editor** target, then run this from the project root in Po
 | Duel | Soviet and Strike Division controllers on `RTS_ToCopySmall` build, produce combat units, issue attack orders against each other's observed structures, and exchange damage. Strike Division must deploy a military producer. |
 | Economy | A Soviet player has separate home and expansion refineries, an owned harvester, and points earned from natural deliveries. |
 | StrikeEconomy | Strike Division deploys an economic building near the remote field, manages a harvester, and earns points from delivered stock. |
+| Crane | A Balanced Soviet player with extra building points builds the construction crane. The crane animates, its queue finishes at least two defenses, and more pits stand than the build order alone places (`-SkirmishCrane`). |
+| Trench | A Balanced Soviet player that faces a hostile human digs at least one line of 9 m or more. It builds a pit on a slot, and that pit's anchor is held by the line's trench. No piece lies within 3 m of a production building, home trench stays at or under 100 m, and a navigation path still runs from the factory exit to outside the ring (`-SkirmishTrench`). RTS_ToCopySmall has no human HQ, so the fixture spawns a deployed `Ger_HQ_Truck` about 160 m away for the lines to face. |
 
 The runner writes logs and the unit-test report under `Saved/SkirmishAI/<timestamp>/`. The duel ends when both sides meet its combat assertions. Use a longer match to evaluate victory conditions or faction balance.
 

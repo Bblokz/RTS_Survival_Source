@@ -1,12 +1,16 @@
 #include "SkirmishConstructionComponent.h"
 
 #include "SkirmishEnemyController.h"
+#include "SkirmishDefenseLineComponent.h"
 #include "SkirmishScoutingComponent.h"
+#include "SkirmishSiteChecks.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/Paths.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpAnimatedCrane/BxpAnimatedCraneComponent.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Enemy/SovietRefinery/SovietRefineryComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -68,8 +72,13 @@ namespace
 		{EBxp::BTX_RusDShKPit, TEXT("RusDShKPit/Rus_BXP_DShKPit"), 8, 10.f, {500, 500}, true},
 		{EBxp::BTX_Rus53KPit, TEXT("Rus53KPit/Rus_BXP_53KPit"), 10, 12.f, {550, 550}, true},
 		{EBxp::BTX_Rus120MortarPit, TEXT("RusMortarPit/Rus_BXP_120MortarPit"), 15, 14.f, {600, 600}, true},
-		{EBxp::BTX_RusBS3Pit, TEXT("RusBS3Pit/Rus_BXP_BS3Pit"), 22, 18.f, {700, 700}, true}
+		{EBxp::BTX_RusBS3Pit, TEXT("RusBS3Pit/Rus_BXP_BS3Pit"), 22, 18.f, {700, 700}, true},
+		// The pedestal is ~9 x 8.5 m; the extra room keeps the swinging boom and grab clear of the neighbours.
+		{EBxp::BTX_RusConstructionCrane, TEXT("RusBuildings/ConstructionCrane/Rus_Bxp_ConstructionCrane"), 20, 18.f,
+		 {750, 750}, false}
 	};
+
+	const EBxp DefenseOptions[] = {EBxp::BTX_Rus53KPit, EBxp::BTX_RusDShKPit, EBxp::BTX_Rus120MortarPit, EBxp::BTX_RusBS3Pit};
 
 	const FRecipe* FindRecipe(const EBxp Type)
 	{
@@ -109,6 +118,8 @@ namespace
 		TArray<FVector> Defenses;
 		TArray<FVector> HostileStructures;
 		TMap<EBxp, int32> BuildingCounts;
+		// A finished construction crane of this player (one under construction opens no queue).
+		ABuildingExpansion* StandingCrane = nullptr;
 	};
 
 	FConstructionSurvey SurveyWorld(UWorld& World, const ASkirmishEnemyController& Controller)
@@ -127,6 +138,10 @@ namespace
 			}
 			const EBxp Type = Building->GetBuildingExpansionType();
 			++Survey.BuildingCounts.FindOrAdd(Type);
+			if (Type == EBxp::BTX_RusConstructionCrane && Building->GetIsStanding())
+			{
+				Survey.StandingCrane = *Building;
+			}
 			if (Building->FindComponentByClass<USovietRefineryComponent>())
 			{
 				Survey.Refineries.Add(Building->GetActorLocation());
@@ -233,63 +248,24 @@ namespace
 		return Locations;
 	}
 
-	bool TraceGround(const UWorld& World, const FVector& Location, FHitResult& Hit)
-	{
-		const FVector VerticalTrace(0.f, 0.f, 4500.f);
-		return World.LineTraceSingleByChannel(Hit, Location + VerticalTrace, Location - VerticalTrace,
-		                                     COLLISION_TRACE_LANDSCAPE);
-	}
+	using SkirmishSiteChecks::TraceGround;
+	using SkirmishSiteChecks::CanSeatBuilding;
+	using SkirmishSiteChecks::HasNavigableApron;
 
-	bool CanSeatBuilding(const UWorld& World, const FTransform& Transform, const FVector2D& HalfExtent)
+	bool CoversHarvestField(const FConstructionSurvey& Survey, const FTransform& Site, const FVector2D& HalfExtent)
 	{
-		constexpr double MaxGrade = 0.0875; // tan(5 degrees)
-		constexpr double MaxDeviation = 70.0;
-		const FVector Location = Transform.GetLocation();
-		for (const double X : {-HalfExtent.X, 0.0, HalfExtent.X})
+		// Resource nodes do not answer the placement overlap test, so without this a site could bury a deposit.
+		constexpr double NodeClearance = 450.0;
+		for (const FHarvestField& Field : Survey.HarvestFields)
 		{
-			for (const double Y : {-HalfExtent.Y, 0.0, HalfExtent.Y})
+			const FVector LocalNode = Site.InverseTransformPosition(Field.Location);
+			if (FMath::Abs(LocalNode.X) < HalfExtent.X + NodeClearance
+				&& FMath::Abs(LocalNode.Y) < HalfExtent.Y + NodeClearance)
 			{
-				const FVector Sample = Transform.TransformPosition(FVector(X, Y, 0));
-				FHitResult Hit;
-				const double AllowedHeightChange = FVector::Dist2D(Sample, Location) * MaxGrade + MaxDeviation;
-				if (not TraceGround(World, Sample, Hit) || FMath::Abs(Hit.ImpactPoint.Z - Location.Z) > AllowedHeightChange
-					|| Hit.ImpactNormal.Z < FMath::Cos(FMath::DegreesToRadians(5.0)))
-				{
-					return false;
-				}
+				return true;
 			}
 		}
-		return true;
-	}
-
-	bool IsSiteClear(const UWorld& World, const FTransform& Transform, const FVector2D& HalfExtent, const AActor* Ground)
-	{
-		constexpr double HalfHeight = 425.0;
-		constexpr double BuildingSpacing = 260.0;
-		const FCollisionShape Box = FCollisionShape::MakeBox(
-			FVector(HalfExtent.X + BuildingSpacing, HalfExtent.Y + BuildingSpacing, HalfHeight));
-		const FVector Center = Transform.GetLocation() + FVector(0, 0, HalfHeight + 20.0);
-		FCollisionObjectQueryParams Objects;
-		Objects.AddObjectTypesToQuery(COLLISION_OBJ_BUILDING_PLACEMENT);
-		Objects.AddObjectTypesToQuery(COLLISION_OBJ_ENEMY);
-		Objects.AddObjectTypesToQuery(COLLISION_OBJ_PLAYER);
-		Objects.AddObjectTypesToQuery(ECC_Pawn);
-		Objects.AddObjectTypesToQuery(ECC_WorldStatic);
-		Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
-		const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(SkirmishPlacement), false, Ground);
-		return not World.OverlapAnyTestByObjectType(Center, Transform.GetRotation(), Objects, Box, QueryParams);
-	}
-
-	bool HasNavigableApron(UWorld& World, const FTransform& Transform, const FVector2D& HalfExtent)
-	{
-		const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
-		if (not IsValid(Navigation))
-		{
-			return false;
-		}
-		const FVector Apron = Transform.TransformPosition(FVector(0, HalfExtent.Y + 400.0, 0));
-		FNavLocation Projected;
-		return Navigation->ProjectPointToNavigation(Apron, Projected, FVector(275, 275, 400));
+		return false;
 	}
 
 	float FacingYaw(const FVector& Site, const TOptional<FVector>& Target, const bool bFacesThreat)
@@ -350,8 +326,32 @@ namespace
 			|| Controller.GetPersonality() == ESkirmishPersonality::Defensive;
 	}
 
+	bool HasDefenseRoom(const FConstructionSurvey& Survey, const FVector& Home)
+	{
+		return Survey.Defenses.Num() < GetDefenseAnchors(Survey, Home).Num() * MaxDefensesPerSite;
+	}
+
+	/** The defense type the base has least of and that is not waiting out a failed placement. */
+	EBxp ChooseLeastBuiltDefense(const FConstructionSurvey& Survey, const TMap<EBxp, float>& NextPlacementAttempt,
+	                             const float Now)
+	{
+		EBxp BestType = EBxp::BXT_Invalid;
+		int32 LowestCount = MAX_int32;
+		for (const EBxp Option : DefenseOptions)
+		{
+			const int32 Count = Survey.BuildingCounts.FindRef(Option);
+			if (Count < LowestCount && NextPlacementAttempt.FindRef(Option) <= Now)
+			{
+				BestType = Option;
+				LowestCount = Count;
+			}
+		}
+		return BestType;
+	}
+
 	TOptional<FTransform> TryPlacementSite(UWorld& World, const FConstructionSurvey& Survey,
-		const FRecipe& Recipe, const FVector& XY, const TOptional<FVector>& Target)
+		const FRecipe& Recipe, const FVector& XY, const TOptional<FVector>& Target,
+		const USkirmishDefenseLineComponent* DefenseLines)
 	{
 		FHitResult Ground;
 		if (HasPointWithin(Survey.HostileStructures, XY, MinimumEnemySeparation)
@@ -361,7 +361,10 @@ namespace
 			return {};
 		}
 		const FTransform Site(FRotator(0.f, FacingYaw(XY, Target, Recipe.bFacesThreat), 0.f), Ground.Location);
-		if (not IsSiteClear(World, Site, Recipe.HalfExtent, Ground.GetActor())
+		// The defense lines' trenches, planned lines and pit slots are kept free for them.
+		if (CoversHarvestField(Survey, Site, Recipe.HalfExtent)
+			|| (IsValid(DefenseLines) && DefenseLines->GetIsSiteReserved(Site, Recipe.HalfExtent))
+			|| not SkirmishSiteChecks::IsSiteClear(World, Site, Recipe.HalfExtent, {Ground.GetActor()})
 			|| not CanSeatBuilding(World, Site, Recipe.HalfExtent) || not HasNavigableApron(World, Site, Recipe.HalfExtent))
 		{
 			return {};
@@ -370,7 +373,7 @@ namespace
 	}
 
 	TOptional<FTransform> SearchAroundAnchor(UWorld& World, const FConstructionSurvey& Survey, const FRecipe& Recipe,
-		const FVector& Anchor, const TOptional<FVector>& Target)
+		const FVector& Anchor, const TOptional<FVector>& Target, const USkirmishDefenseLineComponent* DefenseLines)
 	{
 		const bool bDefense = Recipe.bFacesThreat;
 		const float StartRadius = bDefense ? 3300.f : 1800.f;
@@ -388,12 +391,45 @@ namespace
 				const FVector XY = Anchor + FRotator(0.f, Angle, 0.f).Vector() * Radius;
 				const TOptional<FVector> FacingTarget = bDefense && not Target.IsSet()
 					? TOptional<FVector>(XY + (XY - Anchor)) : Target;
-				const TOptional<FTransform> Site = TryPlacementSite(World, Survey, Recipe, XY, FacingTarget);
+				const TOptional<FTransform> Site = TryPlacementSite(World, Survey, Recipe, XY, FacingTarget, DefenseLines);
 				if (Site.IsSet())
 				{
 					return Site;
 				}
 			}
+		}
+		return {};
+	}
+
+	/**
+	 * @return A free defense line slot this pit can stand on, with its TrenchPort_ socket on the line's start cap;
+	 * unset when the lines have none for it (none dug yet, all taken, or a side-port pit).
+	 */
+	TOptional<FTransform> TryDefenseLineSlot(UWorld& World, const FConstructionSurvey& Survey, const FRecipe& Recipe,
+		const USkirmishDefenseLineComponent& DefenseLines, FIntPoint& OutSlotId)
+	{
+		UClass* PitClass = LoadClass<ABuildingExpansion>(nullptr, *GetRecipeClassPath(Recipe));
+		TArray<FSkirmishDefenseSlotSite> Slots;
+		DefenseLines.GetFreeSlotSites(Recipe.Type, PitClass, Slots);
+		for (const FSkirmishDefenseSlotSite& Slot : Slots)
+		{
+			FHitResult Ground;
+			const FVector SlotLocation = Slot.Site.GetLocation();
+			if (HasPointWithin(Survey.HostileStructures, SlotLocation, MinimumEnemySeparation)
+				|| not TraceGround(World, SlotLocation, Ground))
+			{
+				continue;
+			}
+			const FTransform Site(Slot.Site.GetRotation(), FVector(SlotLocation.X, SlotLocation.Y, Ground.Location.Z));
+			// The pit replaces the trench's start cap, so the trench itself is no obstacle.
+			if (CoversHarvestField(Survey, Site, Recipe.HalfExtent)
+				|| not SkirmishSiteChecks::IsSiteClear(World, Site, Recipe.HalfExtent, TArray<const AActor*>{Ground.GetActor(), Slot.Trench.Get()})
+				|| not CanSeatBuilding(World, Site, Recipe.HalfExtent))
+			{
+				continue;
+			}
+			OutSlotId = Slot.SlotId;
+			return Site;
 		}
 		return {};
 	}
@@ -411,6 +447,11 @@ TArray<EBuildingExpansionType> SkirmishConstruction::MakeBuildOrder(
 	}
 	Order.Add(EBxp::BTX_RusFactory);
 	Order.Add(EBxp::BTX_RusIndustrialRefinery);
+	// The crane's own queue raises the defenses; defensive profiles want it as soon as the economy runs.
+	if (bDefendsEarly)
+	{
+		Order.Add(EBxp::BTX_RusConstructionCrane);
+	}
 	if (not bHeavy)
 	{
 		Order.Add(EBxp::BTX_Rus53KPit);
@@ -419,6 +460,10 @@ TArray<EBuildingExpansionType> SkirmishConstruction::MakeBuildOrder(
 	if (bHeavy || Focus == ESkirmishBuildFocus::TankLover)
 	{
 		Order.Add(EBxp::BTX_RusAssemblyYard);
+	}
+	if (not bDefendsEarly)
+	{
+		Order.Add(EBxp::BTX_RusConstructionCrane);
 	}
 	if (not bDefendsEarly)
 	{
@@ -482,53 +527,129 @@ void USkirmishConstructionComponent::Think()
 		Economy->AddBuildingPoints(EarnedPoints);
 	}
 	M_PreviousThinkTime = Now;
-	UpdateActiveConstruction(Now, Controller->GetControlledPlayer());
-	if (M_ConstructionDuration <= 0.f)
+	const int32 Player = Controller->GetControlledPlayer();
+	UpdateConstructionSlot(M_BaseSlot, Now, Player);
+	if (M_CraneSlot.GetIsBusy())
 	{
-		TryStartNextBuilding(*Controller, *Economy, Now);
+		if (UpdateConstructionSlot(M_CraneSlot, Now, Player))
+		{
+			++M_CraneDefenseCount;
+		}
+		if (not M_CraneSlot.GetIsBusy())
+		{
+			SetCraneWorking(false);
+		}
+	}
+	const int32 ReservedPoints = M_BaseSlot.GetIsBusy() ? 0 : TryStartNextBuilding(*Controller, *Economy, Now);
+	if (not M_CraneSlot.GetIsBusy())
+	{
+		TryStartCraneDefense(*Controller, *Economy, Now, ReservedPoints);
 	}
 }
 
-void USkirmishConstructionComponent::UpdateActiveConstruction(const float Now, const int32 Player)
+bool USkirmishConstructionComponent::UpdateConstructionSlot(FSkirmishConstructionSlot& Slot, const float Now,
+                                                            const int32 Player)
 {
-	constexpr float NoConstruction = 0.f;
-	ABuildingExpansion* Building = M_ActiveBuilding.Get();
+	ABuildingExpansion* Building = Slot.Building.Get();
 	if (not IsValid(Building) || not Building->IsUnitAlive())
 	{
-		M_ActiveBuilding.Reset();
-		M_ConstructionDuration = NoConstruction;
-		return;
+		Slot.Reset();
+		return false;
 	}
-	const float Elapsed = Now - M_ConstructionStartTime;
-	Building->SyncFieldDefenseConstructionProgress(M_ConstructionDuration, Elapsed, false);
-	if (Elapsed < M_ConstructionDuration)
+	const float Elapsed = Now - Slot.StartTime;
+	Building->SyncFieldDefenseConstructionProgress(Slot.Duration, Elapsed, false);
+	if (Elapsed < Slot.Duration)
 	{
-		return;
+		return false;
 	}
 	Building->FinishFieldDefenseConstruction();
+	bool bFinished = false;
 	if (IsOwnedBuilding(*Building, Player) && Building->GetIsStanding())
 	{
+		bFinished = true;
 		++M_ConstructedBuildingCount;
-		UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_CONSTRUCTION_COMPLETE player=%d building=%s location=%s"),
-		       Player, *GetNameSafe(Building), *Building->GetActorLocation().ToCompactString());
+		if (Slot.DefenseLineSlot.X != INDEX_NONE)
+		{
+			if (USkirmishDefenseLineComponent* DefenseLines = GetOwner()->FindComponentByClass<USkirmishDefenseLineComponent>())
+			{
+				DefenseLines->OnDefenseFinished(*Building);
+			}
+		}
+		UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_CONSTRUCTION_COMPLETE player=%d building=%s location=%s yaw=%.1f queue=%s"),
+		       Player, *GetNameSafe(Building), *Building->GetActorLocation().ToCompactString(),
+		       Building->GetActorRotation().Yaw, &Slot == &M_CraneSlot ? TEXT("crane") : TEXT("base"));
 	}
 	else if (not Building->GetIsStanding())
 	{
 		UE_LOG(LogSkirmishConstruction, Warning, TEXT("Skirmish construction did not finish for %s"), *GetNameSafe(Building));
 		Building->Destroy();
 	}
-	M_ActiveBuilding.Reset();
-	M_ConstructionDuration = NoConstruction;
+	Slot.Reset();
+	return bFinished;
 }
 
-void USkirmishConstructionComponent::TryStartNextBuilding(
+int32 USkirmishConstructionComponent::TryStartNextBuilding(
 	ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy, const float Now)
 {
+	constexpr int32 NothingReserved = 0;
 	const EBxp Type = ChooseNextBuilding(Controller);
 	const FRecipe* Recipe = FindRecipe(Type);
-	if (Recipe && Economy.GetBuildingPoints() >= Recipe->Cost && not TryStartBuilding(Controller, Economy, Type, Now))
+	if (Recipe == nullptr)
+	{
+		return NothingReserved;
+	}
+	if (Economy.GetBuildingPoints() < Recipe->Cost)
+	{
+		return Recipe->Cost;
+	}
+	if (not TryStartBuilding(Controller, Economy, Type, Now, M_BaseSlot))
 	{
 		M_NextPlacementAttempt.Add(Type, Now + PlacementRetrySeconds);
+	}
+	return NothingReserved;
+}
+
+void USkirmishConstructionComponent::TryStartCraneDefense(const ASkirmishEnemyController& Controller,
+	UEnemyStrategicAIComponent& Economy, const float Now, const int32 ReservedPoints)
+{
+	const FConstructionSurvey Survey = SurveyWorld(*GetWorld(), Controller);
+	if (Survey.StandingCrane == nullptr || not HasDefenseRoom(Survey, Controller.GetActorLocation()))
+	{
+		return;
+	}
+	const EBxp Type = ChooseLeastBuiltDefense(Survey, M_NextPlacementAttempt, Now);
+	const FRecipe* Recipe = FindRecipe(Type);
+	if (Recipe == nullptr || Economy.GetBuildingPoints() < ReservedPoints + Recipe->Cost)
+	{
+		return;
+	}
+	if (not TryStartBuilding(Controller, Economy, Type, Now, M_CraneSlot))
+	{
+		M_NextPlacementAttempt.Add(Type, Now + PlacementRetrySeconds);
+		return;
+	}
+	M_WorkingCrane = Survey.StandingCrane;
+	SetCraneWorking(true);
+	UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_CRANE_QUEUE_START player=%d crane=%s defense=%s"),
+	       Controller.GetControlledPlayer(), *GetNameSafe(Survey.StandingCrane), *GetNameSafe(M_CraneSlot.Building.Get()));
+}
+
+void USkirmishConstructionComponent::SetCraneWorking(const bool bWorking)
+{
+	const ABuildingExpansion* Crane = M_WorkingCrane.Get();
+	if (not IsValid(Crane))
+	{
+		// The crane went down: its started defense still finishes, nothing is left to animate.
+		M_WorkingCrane.Reset();
+		return;
+	}
+	if (UBxpAnimatedCraneComponent* AnimatedCrane = Crane->FindComponentByClass<UBxpAnimatedCraneComponent>())
+	{
+		AnimatedCrane->SetWorking(bWorking);
+	}
+	if (not bWorking)
+	{
+		M_WorkingCrane.Reset();
 	}
 }
 
@@ -566,39 +687,23 @@ EBuildingExpansionType USkirmishConstructionComponent::ChooseNextBuilding(const 
 	{
 		return EBxp::BTX_RusIndustrialRefinery;
 	}
-	if (WantsExtraDefenses(Controller))
+	if (WantsExtraDefenses(Controller) && HasDefenseRoom(Survey, Controller.GetActorLocation()))
 	{
-		const int32 DefenseCap = GetDefenseAnchors(Survey, Controller.GetActorLocation()).Num() * MaxDefensesPerSite;
-		if (Survey.Defenses.Num() < DefenseCap)
-		{
-			const EBxp DefenseOptions[] = {EBxp::BTX_Rus53KPit, EBxp::BTX_RusDShKPit,
-			                               EBxp::BTX_Rus120MortarPit, EBxp::BTX_RusBS3Pit};
-			EBxp BestType = EBxp::BXT_Invalid;
-			int32 LowestCount = MAX_int32;
-			for (const EBxp Option : DefenseOptions)
-			{
-				const int32 Count = Survey.BuildingCounts.FindRef(Option);
-				if (Count < LowestCount && M_NextPlacementAttempt.FindRef(Option) <= Now)
-				{
-					BestType = Option;
-					LowestCount = Count;
-				}
-			}
-			return BestType;
-		}
+		return ChooseLeastBuiltDefense(Survey, M_NextPlacementAttempt, Now);
 	}
 	return EBxp::BXT_Invalid;
 }
 
-bool USkirmishConstructionComponent::TryStartBuilding(
-	const ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy, const EBxp Type, const float Now)
+bool USkirmishConstructionComponent::TryStartBuilding(const ASkirmishEnemyController& Controller,
+	UEnemyStrategicAIComponent& Economy, const EBxp Type, const float Now, FSkirmishConstructionSlot& Slot)
 {
 	const FRecipe* Recipe = FindRecipe(Type);
 	if (Recipe == nullptr || Economy.GetBuildingPoints() < Recipe->Cost)
 	{
 		return false;
 	}
-	const TOptional<FTransform> Site = FindPlacement(Controller, Type);
+	FIntPoint DefenseLineSlot(INDEX_NONE, INDEX_NONE);
+	const TOptional<FTransform> Site = FindPlacement(Controller, Type, DefenseLineSlot);
 	if (not Site.IsSet())
 	{
 		return false;
@@ -629,14 +734,24 @@ bool USkirmishConstructionComponent::TryStartBuilding(
 		Economy.AddBuildingPoints(Recipe->Cost);
 		return false;
 	}
-	M_ActiveBuilding = Building;
-	M_ConstructionStartTime = Now;
-	M_ConstructionDuration = Recipe->Seconds;
+	Slot.Building = Building;
+	Slot.StartTime = Now;
+	Slot.Duration = Recipe->Seconds;
+	Slot.DefenseLineSlot = DefenseLineSlot;
+	if (DefenseLineSlot.X != INDEX_NONE)
+	{
+		if (USkirmishDefenseLineComponent* DefenseLines = Controller.FindComponentByClass<USkirmishDefenseLineComponent>())
+		{
+			DefenseLines->ClaimSlot(DefenseLineSlot, *Building);
+		}
+		UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_DEFENSE_SLOT_START player=%d building=%s slot=%d,%d"),
+		       Controller.GetControlledPlayer(), *GetNameSafe(Building), DefenseLineSlot.X, DefenseLineSlot.Y);
+	}
 	return true;
 }
 
 TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
-	const ASkirmishEnemyController& Controller, const EBxp Type) const
+	const ASkirmishEnemyController& Controller, const EBxp Type, FIntPoint& OutDefenseLineSlot) const
 {
 	const FRecipe* Recipe = FindRecipe(Type);
 	if (Recipe == nullptr)
@@ -648,6 +763,16 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 	const FVector Home = Controller.GetActorLocation();
 	const bool bRefinery = Type == EBxp::BTX_RusIndustrialRefinery;
 	const bool bDefense = Recipe->bFacesThreat;
+	const USkirmishDefenseLineComponent* DefenseLines = Controller.FindComponentByClass<USkirmishDefenseLineComponent>();
+	// A pit goes on a dug defense line first, joined to its trench; the ring around the base takes the rest.
+	if (bDefense && IsValid(DefenseLines))
+	{
+		const TOptional<FTransform> LineSite = TryDefenseLineSlot(World, Survey, *Recipe, *DefenseLines, OutDefenseLineSlot);
+		if (LineSite.IsSet())
+		{
+			return LineSite;
+		}
+	}
 	TArray<FVector> Anchors = bDefense ? GetDefenseAnchors(Survey, Home) : TArray<FVector>{Home};
 	if (bDefense)
 	{
@@ -668,7 +793,7 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 		}
 		const TOptional<FVector> Target = bDefense ? FindClosestThreat(Survey, Anchor)
 			: (bRefinery ? TOptional<FVector>(Anchor) : TOptional<FVector>());
-		const TOptional<FTransform> Site = SearchAroundAnchor(World, Survey, *Recipe, Anchor, Target);
+		const TOptional<FTransform> Site = SearchAroundAnchor(World, Survey, *Recipe, Anchor, Target, DefenseLines);
 		if (Site.IsSet())
 		{
 			return Site;

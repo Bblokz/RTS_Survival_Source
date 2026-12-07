@@ -57,6 +57,24 @@ void UEnemyBaseTrenchComponent::StopBaseTrenchDigging()
 	}
 }
 
+void UEnemyBaseTrenchComponent::SetAutomaticDigging(const bool bFromPitAnchors, const bool bPerimeter)
+{
+	Settings.bDigFromPitAnchors = bFromPitAnchors;
+	Settings.bDigPerimeterTrenches = bPerimeter;
+}
+
+ARTSFieldTrench* UEnemyBaseTrenchComponent::DigPlannedTrench(
+	const FEnemyTrenchDigArea& Area,
+	const TArray<FVector2D>& Path,
+	const float MaximumLengthCm)
+{
+	if (not IsValid(GetWorld()))
+	{
+		return nullptr;
+	}
+	return LayTrench(Area, Path, FFieldTrenchAnchorHandle(), MaximumLengthCm);
+}
+
 void UEnemyBaseTrenchComponent::AddFortifiedBase(
 	const FVector& Centre,
 	const float PerimeterRadius,
@@ -241,6 +259,10 @@ bool UEnemyBaseTrenchComponent::TryDigForBase(const int32 BaseIndex, const TArra
 	// The pits first: they are what the base defends with, and their trenches are short.
 	for (const FFieldTrenchAnchorHandle& Anchor : FreeAnchors)
 	{
+		if (not Settings.bDigFromPitAnchors)
+		{
+			break;
+		}
 		const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
 		if (not IsValid(AnchorComponent) || not AnchorComponent->GetIsAnchorFree(Anchor.AnchorIndex) ||
 			FindBaseNear(AnchorComponent->GetAnchorLocation(Anchor.AnchorIndex), Settings.BaseGroupingRadius) !=
@@ -380,13 +402,43 @@ bool UEnemyBaseTrenchComponent::TryLayTrench(
 	const FFieldTrenchAnchorHandle& Anchor)
 {
 	using namespace EnemyBaseTrenchPrivate;
-	const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
 	const float RemainingLength = (Settings.MaxTrenchMetresPerBase - Base.DugMetres) * CentimetresPerMetre;
-	if (Path.Num() < 2 || RemainingLength <= 0.0f)
+	const ARTSFieldTrench* Trench = LayTrench(MakeDigArea(Base), Path, Anchor, RemainingLength);
+	if (not IsValid(Trench))
 	{
 		return false;
 	}
-	FVector GroundStart(Path[0], Base.Centre.Z);
+	float TrenchLength = 0.0f;
+	for (const FFieldTrenchPieceRuntime& Piece : Trench->GetPieces())
+	{
+		TrenchLength += Piece.Placement.LengthCm;
+	}
+	++Base.TrenchCount;
+	Base.DugMetres += TrenchLength / CentimetresPerMetre;
+	return true;
+}
+
+FEnemyTrenchDigArea UEnemyBaseTrenchComponent::MakeDigArea(const FEnemyTrenchBase& Base) const
+{
+	FEnemyTrenchDigArea Area;
+	Area.Centre = Base.Centre;
+	Area.BuildRadius = GetBuildRadius(Base);
+	return Area;
+}
+
+ARTSFieldTrench* UEnemyBaseTrenchComponent::LayTrench(
+	const FEnemyTrenchDigArea& Area,
+	const TArray<FVector2D>& Path,
+	const FFieldTrenchAnchorHandle& Anchor,
+	const float MaximumLengthCm)
+{
+	using namespace EnemyBaseTrenchPrivate;
+	const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
+	if (Path.Num() < 2 || MaximumLengthCm <= 0.0f)
+	{
+		return nullptr;
+	}
+	FVector GroundStart(Path[0], Area.Centre.Z);
 	if (IsValid(AnchorComponent))
 	{
 		GroundStart = AnchorComponent->GetAnchorLocation(Anchor.AnchorIndex);
@@ -394,8 +446,8 @@ bool UEnemyBaseTrenchComponent::TryLayTrench(
 	else
 	{
 		FHitResult GroundHit;
-		const FVector TraceStart(Path[0], Base.Centre.Z + GroundTraceHalfHeight);
-		const FVector TraceEnd(Path[0], Base.Centre.Z - GroundTraceHalfHeight);
+		const FVector TraceStart(Path[0], Area.Centre.Z + GroundTraceHalfHeight);
+		const FVector TraceEnd(Path[0], Area.Centre.Z - GroundTraceHalfHeight);
 		if (GetWorld()->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, COLLISION_TRACE_LANDSCAPE))
 		{
 			GroundStart = GroundHit.ImpactPoint;
@@ -404,7 +456,7 @@ bool UEnemyBaseTrenchComponent::TryLayTrench(
 	ARTSFieldTrench* Trench = SpawnSovietTrench(GroundStart);
 	if (not IsValid(Trench))
 	{
-		return false;
+		return nullptr;
 	}
 	FFieldTrenchPlanOptions Options;
 	if (IsValid(AnchorComponent))
@@ -414,29 +466,22 @@ bool UEnemyBaseTrenchComponent::TryLayTrench(
 		Options.StartPort = AnchorComponent->GetAnchorPort(Anchor.AnchorIndex);
 	}
 	const TArray<FFieldTrenchPiecePlacement> Pieces = PlanBuildablePieces(
-		*Trench, Base, Path, Options, RemainingLength, GroundStart.Z,
+		*Trench, Area, Path, Options, MaximumLengthCm, GroundStart.Z,
 		IsValid(AnchorComponent) ? AnchorComponent->GetOwner() : nullptr);
 	if (Pieces.IsEmpty())
 	{
 		Trench->Destroy();
-		return false;
-	}
-	float TrenchLength = 0.0f;
-	for (const FFieldTrenchPiecePlacement& Piece : Pieces)
-	{
-		TrenchLength += Piece.LengthCm;
+		return nullptr;
 	}
 	// The AI has no resources to pay with; the caps limit it instead.
 	Trench->StartConstruction(Pieces, GetControlledPlayer(), TMap<ERTSResourceType, int32>());
 	M_Trenches.Add(Trench);
-	++Base.TrenchCount;
-	Base.DugMetres += TrenchLength / CentimetresPerMetre;
-	return true;
+	return Trench;
 }
 
 TArray<FFieldTrenchPiecePlacement> UEnemyBaseTrenchComponent::PlanBuildablePieces(
 	ARTSFieldTrench& Trench,
-	const FEnemyTrenchBase& Base,
+	const FEnemyTrenchDigArea& Area,
 	const TArray<FVector2D>& Path,
 	const FFieldTrenchPlanOptions& Options,
 	const float MaximumLengthCm,
@@ -458,9 +503,9 @@ TArray<FFieldTrenchPiecePlacement> UEnemyBaseTrenchComponent::PlanBuildablePiece
 		// Laid out as planned pieces, which tells how far each leans and where it lies on the ground.
 		Trench.SetPlannedPieces(Pieces);
 		const int32 FirstBadPiece = Trench.GetPieces().IndexOfByPredicate(
-			[this, &Base, &Trench, IgnoredActor](const FFieldTrenchPieceRuntime& Piece)
+			[this, &Area, &Trench, IgnoredActor](const FFieldTrenchPieceRuntime& Piece)
 			{
-				return not GetIsPieceBuildable(Piece, Base, Trench, IgnoredActor);
+				return not GetIsPieceBuildable(Piece, Area, Trench, IgnoredActor);
 			});
 		if (FirstBadPiece == INDEX_NONE)
 		{
@@ -499,23 +544,37 @@ TArray<FFieldTrenchPiecePlacement> UEnemyBaseTrenchComponent::PlanBuildablePiece
 
 bool UEnemyBaseTrenchComponent::GetIsPieceBuildable(
 	const FFieldTrenchPieceRuntime& Piece,
-	const FEnemyTrenchBase& Base,
+	const FEnemyTrenchDigArea& Area,
 	const ARTSFieldTrench& Trench,
 	const AActor* IgnoredActor) const
 {
 	const FVector PieceLocation = Piece.GroundTransform.GetLocation();
 	if (Piece.SlopeDegrees > Settings.MaximumSlopeDegrees ||
-		FVector::Dist2D(PieceLocation, Base.Centre) > GetBuildRadius(Base))
+		FVector::Dist2D(PieceLocation, Area.Centre) > Area.BuildRadius)
 	{
 		return false;
 	}
-	return not GetIsNearOtherTrench(PieceLocation, Trench) && not GetIsPieceBlocked(Piece, Trench, IgnoredActor);
+	if (Area.IsKeptOut)
+	{
+		// Both ends of the piece: a straight is up to 5 m long. The End cap lies behind its origin.
+		const float PieceLength = FMath::Max(Piece.Placement.LengthCm,
+		                                     FieldTrenchLayout::GetPieceDefinition(Piece.Placement.Piece).LengthCm);
+		const float FarEndX = Piece.Placement.Piece == EFieldTrenchPiece::End ? -PieceLength : PieceLength;
+		if (Area.IsKeptOut(PieceLocation) ||
+			Area.IsKeptOut(Piece.GroundTransform.TransformPosition(FVector(FarEndX, 0.0f, 0.0f))))
+		{
+			return false;
+		}
+	}
+	return not GetIsNearOtherTrench(PieceLocation, Trench) &&
+		not GetIsPieceBlocked(Piece, Trench, IgnoredActor, Area.bBlockedByDestructibles);
 }
 
 bool UEnemyBaseTrenchComponent::GetIsPieceBlocked(
 	const FFieldTrenchPieceRuntime& Piece,
 	const ARTSFieldTrench& Trench,
-	const AActor* IgnoredActor) const
+	const AActor* IgnoredActor,
+	const bool bBlockedByDestructibles) const
 {
 	using namespace EnemyBaseTrenchPrivate;
 	const FFieldTrenchPieceDefinition& Definition = FieldTrenchLayout::GetPieceDefinition(Piece.Placement.Piece);
@@ -532,6 +591,10 @@ bool UEnemyBaseTrenchComponent::GetIsPieceBlocked(
 	ObjectTypes.AddObjectTypesToQuery(COLLISION_OBJ_ENEMY);
 	ObjectTypes.AddObjectTypesToQuery(COLLISION_OBJ_PLAYER);
 	ObjectTypes.AddObjectTypesToQuery(COLLISION_OBJ_BUILDING_PLACEMENT);
+	if (bBlockedByDestructibles)
+	{
+		ObjectTypes.AddObjectTypesToQuery(ECC_Destructible);
+	}
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(EnemyBaseTrenchPiece), false, &Trench);
 	if (IsValid(IgnoredActor))
 	{

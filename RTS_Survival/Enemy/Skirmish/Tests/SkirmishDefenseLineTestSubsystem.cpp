@@ -1,0 +1,413 @@
+#include "SkirmishDefenseLineTestSubsystem.h"
+
+#include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+#if RTS_WITH_MAP_TESTS
+#include "EngineUtils.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishDefenseLineComponent.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
+#include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
+#include "RTS_Survival/Resources/Resource.h"
+#include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
+#endif
+
+bool USkirmishDefenseLineTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+#if RTS_WITH_MAP_TESTS
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld() && FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrench"));
+#else
+	return false;
+#endif
+}
+
+TStatId USkirmishDefenseLineTestSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(USkirmishDefenseLineTestSubsystem, STATGROUP_Tickables);
+}
+
+#if RTS_WITH_MAP_TESTS
+namespace SkirmishDefenseLineFixture
+{
+	constexpr int32 SovietPlayer = 3;
+	constexpr int32 SovietTeam = 1;
+	constexpr int32 HostileTeam = 2;
+	constexpr double ReadinessDelay = 5.0;
+	constexpr double StartTimeout = 30.0;
+	constexpr double ScenarioTimeout = 600.0;
+	constexpr double ObjectiveCheckInterval = 1.0;
+	constexpr double StatusInterval = 20.0;
+	constexpr float TimeDilation = 4.f;
+	// Points enough that the build order, not the budget, decides when pits come.
+	constexpr int32 ScenarioBuildingPoints = 400;
+	const FVector BaseLocation(12796, -15808, 0);
+	const FVector HomeFieldOffset(0, -3200, 0);
+	const FVector PatchOffsets[] = {FVector(-800, 0, 0), FVector(800, 0, 0)};
+	const TCHAR* ResourcePaths[] =
+	{
+		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal.Resource_Radixite_Crystal_NoDecal_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Metal/Resource_Metal_Barrels.Resource_Metal_Barrels_C")
+	};
+	// The lines' own caps: home 100 m; a line never runs longer than its spur and section.
+	constexpr float MaximumHomeMetres = 100.f;
+	constexpr float MinimumLineMetres = 9.f;
+	// No trench piece comes this close to a production building's mesh box.
+	constexpr float BuildingClearance = 300.f;
+	constexpr float NavCheckBeyondRing = 2500.f;
+	// The map has no hostile HQ of its own; the lines face this one. Tried in order until one stands on reachable ground.
+	const TCHAR* const HostileHQPath =
+		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/SKDFZ-7/Ger_HQ_Truck.Ger_HQ_Truck_C");
+	const FVector HostileHQOffsets[] = {FVector(-16000, 0, 0), FVector(0, 16000, 0), FVector(-12000, 12000, 0),
+	                                   FVector(-9000, 0, 0)};
+	const FVector HostileHQNavExtent(500, 500, 1000);
+
+	bool TryLocateGround(const UWorld& World, const FVector& Position, FVector& Ground)
+	{
+		const FVector VerticalTrace(0, 0, 50000);
+		FHitResult Hit;
+		if (not World.LineTraceSingleByChannel(Hit, Position + VerticalTrace, Position - VerticalTrace,
+		                                     COLLISION_TRACE_LANDSCAPE))
+		{
+			return false;
+		}
+		Ground = Hit.ImpactPoint;
+		return true;
+	}
+
+	void UnpauseGame(ACPPController& Player)
+	{
+		if (UPlayerStartGameControl* Start = Player.FindComponentByClass<UPlayerStartGameControl>();
+			IsValid(Start) && Start->GetIsWaitingForPlayerToStart())
+		{
+			Start->PlayerStartedGame();
+		}
+		if (Player.GetIsGameOnPause())
+		{
+			Player.PauseAndLockGame(false);
+			Player.PauseGame(ERTSPauseGameOptions::ForceUnpause);
+		}
+	}
+
+	bool SpawnResourcePair(UWorld& World, const FVector& Site)
+	{
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(ResourcePaths); ++Index)
+		{
+			FVector Ground;
+			UClass* ResourceClass = LoadClass<ACPPResourceMaster>(nullptr, ResourcePaths[Index]);
+			if (not IsValid(ResourceClass) || not TryLocateGround(World, Site + PatchOffsets[Index], Ground))
+			{
+				return false;
+			}
+			FActorSpawnParameters Parameters;
+			Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (not IsValid(World.SpawnActor<ACPPResourceMaster>(ResourceClass, Ground, FRotator::ZeroRotator, Parameters)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** @return Whether a human HQ, deployed as a building, stands far from the base for the lines to face. */
+	bool SpawnHostileHQ(UWorld& World, const FVector& BaseAnchor)
+	{
+		UClass* HQClass = LoadClass<ANomadicVehicle>(nullptr, HostileHQPath);
+		const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+		if (not IsValid(HQClass) || not IsValid(Navigation))
+		{
+			return false;
+		}
+		for (const FVector& Offset : HostileHQOffsets)
+		{
+			FVector Ground;
+			FNavLocation Projected;
+			if (not TryLocateGround(World, BaseAnchor + Offset, Ground)
+				|| not Navigation->ProjectPointToNavigation(Ground, Projected, HostileHQNavExtent))
+			{
+				continue;
+			}
+			const FTransform SpawnTransform(FRotator::ZeroRotator, Ground);
+			ANomadicVehicle* HQ = World.SpawnActorDeferred<ANomadicVehicle>(
+				HQClass, SpawnTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (not IsValid(HQ))
+			{
+				return false;
+			}
+			// Protected Blueprint setting; set through reflection like a level-placed, already unpacked HQ.
+			if (const FBoolProperty* StartAsBuilding = FindFProperty<FBoolProperty>(
+				ANomadicVehicle::StaticClass(), TEXT("bStartAsConvertedToBuilding")))
+			{
+				StartAsBuilding->SetPropertyValue_InContainer(HQ, true);
+			}
+			HQ->FinishSpawning(SpawnTransform);
+			UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH hostile_hq=%s"), *Ground.ToCompactString());
+			return true;
+		}
+		return false;
+	}
+
+	bool IsProduction(const EBuildingExpansionType Type)
+	{
+		return Type == EBuildingExpansionType::BTX_RusBarracks || Type == EBuildingExpansionType::BTX_RusFactory
+			|| Type == EBuildingExpansionType::BTX_RusIndustrialRefinery || Type == EBuildingExpansionType::BTX_RusAssemblyYard
+			|| Type == EBuildingExpansionType::BTX_RusResearchCenter;
+	}
+
+	/** @return The first production building whose mesh box (grown by the clearance) holds a trench piece. */
+	const ABuildingExpansion* FindBuildingOnTrench(UWorld& World, const ARTSFieldTrench& Trench)
+	{
+		for (TActorIterator<ABuildingExpansion> Building(&World); Building; ++Building)
+		{
+			const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Building->GetRootComponent());
+			if (FRTSPlayers::GetOwningPlayerOfActor(*Building) != SovietPlayer || not IsProduction(Building->GetBuildingExpansionType())
+				|| not IsValid(Mesh) || not IsValid(Mesh->GetStaticMesh()))
+			{
+				continue;
+			}
+			const FBox Box = Mesh->GetStaticMesh()->GetBoundingBox();
+			const FTransform Frame(Building->GetActorRotation(), Mesh->GetComponentLocation(), Mesh->GetComponentScale());
+			for (const FFieldTrenchPieceRuntime& Piece : Trench.GetPieces())
+			{
+				const FVector Local = Frame.InverseTransformPosition(Piece.GroundTransform.GetLocation());
+				if (Local.X > Box.Min.X - BuildingClearance && Local.X < Box.Max.X + BuildingClearance
+					&& Local.Y > Box.Min.Y - BuildingClearance && Local.Y < Box.Max.Y + BuildingClearance)
+				{
+					return *Building;
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	/** @return Whether the pit's anchor is held by this trench and shows it joined. */
+	bool IsPitJoinedToTrench(const ABuildingExpansion& Pit, const ARTSFieldTrench& Trench)
+	{
+		const UFieldTrenchAnchorComponent* Anchors = Pit.FindComponentByClass<UFieldTrenchAnchorComponent>();
+		if (not IsValid(Anchors))
+		{
+			return false;
+		}
+		for (int32 AnchorIndex = 0; AnchorIndex < Anchors->GetAnchorCount(); ++AnchorIndex)
+		{
+			if (Anchors->GetAnchorOccupant(AnchorIndex) == &Trench)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** @return Whether units can still drive from the factory's exit out past the line ring. */
+	bool CanLeaveBase(UWorld& World, const FSkirmishDefenseSite& Home)
+	{
+		const ABuildingExpansion* Factory = nullptr;
+		for (TActorIterator<ABuildingExpansion> Building(&World); Building; ++Building)
+		{
+			if (FRTSPlayers::GetOwningPlayerOfActor(*Building) == SovietPlayer
+				&& Building->GetBuildingExpansionType() == EBuildingExpansionType::BTX_RusFactory && Building->GetIsStanding())
+			{
+				Factory = *Building;
+				break;
+			}
+		}
+		if (not IsValid(Factory) || Home.ApproachYaws.IsEmpty())
+		{
+			return false;
+		}
+		constexpr float ApronDistance = 1400.f;
+		const FVector Apron = Factory->GetActorTransform().TransformPosition(FVector(0.f, ApronDistance, 0.f));
+		const float Yaw = FMath::DegreesToRadians(Home.ApproachYaws[0]);
+		const FVector Outside = Home.Centre + FVector(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.f) * (Home.Radius + NavCheckBeyondRing);
+		const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(&World, Apron, Outside);
+		return IsValid(Path) && Path->IsValid() && not Path->IsPartial();
+	}
+}
+#endif
+
+void USkirmishDefenseLineTestSubsystem::Tick(float DeltaSeconds)
+{
+#if RTS_WITH_MAP_TESTS
+	using namespace SkirmishDefenseLineFixture;
+	if (bM_Finished)
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (M_FirstTickTime == 0.0)
+	{
+		M_FirstTickTime = Now;
+	}
+	if (Now - M_FirstTickTime < ReadinessDelay)
+	{
+		return;
+	}
+	if (M_ScenarioStartTime == 0.0)
+	{
+		if (not GetWorld()->GetMapName().EndsWith(TEXT("RTS_ToCopySmall")))
+		{
+			Finish(false, TEXT("requires_RTS_ToCopySmall"));
+			return;
+		}
+		if (not IsValid(GetWorld()->GetFirstPlayerController()))
+		{
+			if (Now - M_FirstTickTime > StartTimeout)
+			{
+				Finish(false, TEXT("player_controller_unavailable"));
+			}
+			return;
+		}
+		if (not StartScenario())
+		{
+			Finish(false, TEXT("fixture_setup_failed"));
+			return;
+		}
+		M_ScenarioStartTime = Now;
+	}
+	if (Now < M_NextObjectiveCheck)
+	{
+		return;
+	}
+	M_NextObjectiveCheck = Now + ObjectiveCheckInterval;
+	const bool bLog = Now - M_LastStatusTime >= StatusInterval;
+	if (bLog)
+	{
+		M_LastStatusTime = Now;
+	}
+	const bool bPassed = CheckObjectives(bLog);
+	if (not M_HardFailure.IsEmpty())
+	{
+		Finish(false, M_HardFailure);
+	}
+	else if (bPassed)
+	{
+		Finish(true, TEXT("lines_dug_and_pit_joined"));
+	}
+	else if (Now - M_ScenarioStartTime > ScenarioTimeout)
+	{
+		Finish(false, TEXT("objective_timeout"));
+	}
+#endif
+}
+
+#if RTS_WITH_MAP_TESTS
+bool USkirmishDefenseLineTestSubsystem::StartScenario()
+{
+	using namespace SkirmishDefenseLineFixture;
+	UWorld& World = *GetWorld();
+	ACPPController* Player = Cast<ACPPController>(World.GetFirstPlayerController());
+	FVector BaseAnchor;
+	FVector HomeField;
+	if (not IsValid(Player) || not TryLocateGround(World, BaseLocation, BaseAnchor)
+		|| not TryLocateGround(World, BaseAnchor + HomeFieldOffset, HomeField) || not SpawnResourcePair(World, HomeField)
+		|| not SpawnHostileHQ(World, BaseAnchor))
+	{
+		return false;
+	}
+	UnpauseGame(*Player);
+	// Only the human is hostile: the lines face the human HQ, and the map's own AI stays out of it.
+	for (int32 Slot = RTSPlayers::HumanPlayer; Slot <= RTSPlayers::MaxPlayers; ++Slot)
+	{
+		FRTSPlayers::SetPlayerTeam(Slot, Slot == RTSPlayers::HumanPlayer ? HostileTeam : SovietTeam);
+	}
+	const FTransform Transform(FRotator::ZeroRotator, BaseAnchor);
+	ASkirmishEnemyController* Controller = World.SpawnActorDeferred<ASkirmishEnemyController>(
+		ASkirmishEnemyController::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (not IsValid(Controller))
+	{
+		return false;
+	}
+	Controller->ConfigureSkirmishPlayer(SovietPlayer, false, ESkirmishPersonality::Balanced, ESkirmishBuildFocus::Normal);
+	Controller->FinishSpawning(Transform);
+	M_Controller = Controller;
+	UEnemyStrategicAIComponent* Economy = Controller->GetEnemyStrategicAIComponent();
+	if (not IsValid(Economy))
+	{
+		return false;
+	}
+	Economy->AddBuildingPoints(ScenarioBuildingPoints);
+	UGameplayStatics::SetGlobalTimeDilation(&World, TimeDilation);
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH fixture P%d base=%s"), SovietPlayer, *BaseAnchor.ToCompactString());
+	return true;
+}
+
+bool USkirmishDefenseLineTestSubsystem::CheckObjectives(const bool bLog)
+{
+	using namespace SkirmishDefenseLineFixture;
+	const ASkirmishEnemyController* Controller = M_Controller.Get();
+	const USkirmishDefenseLineComponent* Lines = IsValid(Controller)
+		? Controller->FindComponentByClass<USkirmishDefenseLineComponent>() : nullptr;
+	if (not IsValid(Lines) || Lines->GetSites().IsEmpty())
+	{
+		return false;
+	}
+	UWorld& World = *GetWorld();
+	const FSkirmishDefenseSite& Home = Lines->GetSites()[0];
+	int32 DugLines = 0;
+	int32 SlotPits = 0;
+	int32 JoinedPits = 0;
+	float LongestLineMetres = 0.f;
+	for (const FSkirmishDefenseLine& Line : Home.Lines)
+	{
+		const ARTSFieldTrench* Trench = Line.Trench.Get();
+		if (not IsValid(Trench))
+		{
+			continue;
+		}
+		++DugLines;
+		float Length = 0.f;
+		for (const FFieldTrenchPieceRuntime& Piece : Trench->GetPieces())
+		{
+			Length += Piece.Placement.LengthCm;
+		}
+		LongestLineMetres = FMath::Max(LongestLineMetres, Length / 100.f);
+		if (const ABuildingExpansion* Blocked = FindBuildingOnTrench(World, *Trench))
+		{
+			M_HardFailure = FString::Printf(TEXT("trench_in_building trench=%s building=%s"), *Trench->GetName(), *Blocked->GetName());
+		}
+		const ABuildingExpansion* Pit = Line.Pit.Get();
+		if (IsValid(Pit))
+		{
+			++SlotPits;
+			// The trench was dug before the pit (slots only exist on dug trenches); now the pit holds its start.
+			JoinedPits += Pit->GetIsStanding() && IsPitJoinedToTrench(*Pit, *Trench) ? 1 : 0;
+		}
+	}
+	if (Home.DugMetres > MaximumHomeMetres || DugLines > Home.Lines.Num())
+	{
+		M_HardFailure = FString::Printf(TEXT("trench_cap_exceeded metres=%.1f lines=%d"), Home.DugMetres, DugLines);
+	}
+	const bool bCanLeave = DugLines > 0 && CanLeaveBase(World, Home);
+	if (bLog)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH planned=%d approaches=%d radius=%.0f dug_lines=%d longest_m=%.1f "
+		       "total_m=%.1f slot_pits=%d joined_pits=%d can_leave=%d"),
+		       Home.bIsPlanned ? 1 : 0, Home.ApproachYaws.Num(), Home.Radius, DugLines, LongestLineMetres, Home.DugMetres,
+		       SlotPits, JoinedPits, bCanLeave ? 1 : 0);
+	}
+	return DugLines > 0 && LongestLineMetres >= MinimumLineMetres && JoinedPits > 0 && bCanLeave;
+}
+
+void USkirmishDefenseLineTestSubsystem::Finish(const bool bPassed, const FString& Reason)
+{
+	bM_Finished = true;
+	CheckObjectives(true);
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH RESULT %s reason=%s"), bPassed ? TEXT("PASS") : TEXT("FAIL"), *Reason);
+	FPlatformMisc::RequestExitWithStatus(false, bPassed ? 0 : 1);
+}
+#endif

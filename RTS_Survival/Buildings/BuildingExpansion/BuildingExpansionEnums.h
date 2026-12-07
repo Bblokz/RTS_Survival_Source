@@ -204,6 +204,10 @@ enum class EBuildingExpansionType : uint8
 	// German row of Czech hedgehogs the player drags out from the HQ's Barriers tab, beside the barbed wire; priced and
 	// set one by one (ARTSHedgehogLine), every hedgehog the squads' own: heavy tanks crush it, it stops light and medium.
 	BTX_GerHedgehogLine UMETA(DisplayName = "Ger Hedgehog Line"),
+	// Soviet AI construction crane: the existing Soviet grab crane on its camo concrete pedestal. The skirmish AI builds
+	// it like its other base buildings; while one stands, the AI runs a second construction queue for defenses, and
+	// the crane works (UBxpAnimatedCraneComponent) while that queue builds.
+	BTX_RusConstructionCrane UMETA(DisplayName = "Rus Construction Crane"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -248,6 +252,8 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_GerHedgehogLine");
 	case EBuildingExpansionType::BTX_GerSupplyCrane:
 		return FString("BTX_GerSupplyCrane");
+	case EBuildingExpansionType::BTX_RusConstructionCrane:
+		return FString("BTX_RusConstructionCrane");
 	case EBuildingExpansionType::BTX_RusFactory:
 		return FString("BTX_RusFactory");
 	case EBuildingExpansionType::BTX_GerMarderStugFactory:
@@ -453,6 +459,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_GerBarbedWireLine: return TEXT("Barbed Wire");
 	case EBuildingExpansionType::BTX_GerHedgehogLine: return TEXT("Hedgehogs");
 	case EBuildingExpansionType::BTX_GerSupplyCrane: return TEXT("Supply Crane");
+	case EBuildingExpansionType::BTX_RusConstructionCrane: return TEXT("Construction Crane");
 	case EBuildingExpansionType::BTX_RusCoolingTowers: return TEXT("Cooling Towers");
 	case EBuildingExpansionType::BTX_RusFuelStorage1: return TEXT("Fuel Storage 1");
 	case EBuildingExpansionType::BTX_RusFuelStorage2: return TEXT("Fuel Storage 2");

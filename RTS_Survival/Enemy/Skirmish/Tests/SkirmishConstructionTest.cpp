@@ -34,6 +34,13 @@ bool FSkirmishSovietConstructionDoctrineTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Every profile can build a refinery"), Order.Contains(EBxp::BTX_RusIndustrialRefinery));
 			TestTrue(TEXT("Every profile can build an anti-tank weapon pit"), Order.Contains(EBxp::BTX_Rus53KPit));
 			TestTrue(TEXT("Every profile can build an artillery pit"), Order.Contains(EBxp::BTX_Rus120MortarPit));
+			const int32 Refinery = Order.Find(EBxp::BTX_RusIndustrialRefinery);
+			const int32 Crane = Order.Find(EBxp::BTX_RusConstructionCrane);
+			TestTrue(TEXT("Every profile builds one construction crane once its economy runs"),
+			         Crane > Refinery && Order.FilterByPredicate([](const EBxp Type)
+			         {
+				         return Type == EBxp::BTX_RusConstructionCrane;
+			         }).Num() == 1);
 			if (Focus == ESkirmishBuildFocus::HeavyTankRoller || Personality == ESkirmishPersonality::Steamroller)
 			{
 				TestTrue(TEXT("Heavy production follows research"), Order.Find(EBxp::BTX_RusAssemblyYard) > Research);

@@ -46,6 +46,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/PanzerwerferReloadBonus/PanzerwerferReloadBonusSubsystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpCraneRig/BxpCraneRigComponent.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpAnimatedCrane/BxpAnimatedCraneComponent.h"
 
 ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializer) :
 	Super(ObjectInitializer),
@@ -1147,16 +1148,16 @@ void ABuildingExpansion::InitBuildingExpansion(
 	{
 		M_BuildingMesh = NewBuildingMesh;
 	}
-	if (IsValid(M_CraneRig) && IsValid(M_CraneRig->GetBuiltBuildingMesh()))
-	{
-		// The Blueprint's mesh is the whole crane (the construction mesh); built, its moving parts are the rig's own.
-		M_BuildingMesh = M_CraneRig->GetBuiltBuildingMesh();
-	}
 	else
 	{
 		RTSFunctionLibrary::ReportNullErrorComponent(this,
 		                                             "NewBuildingMesh",
 		                                             "ABuildingExpansion::InitBuildingExpansion");
+	}
+	if (UStaticMesh* CraneBuiltMesh = GetCraneBuiltBuildingMesh())
+	{
+		// The Blueprint's mesh is the whole crane (the construction mesh); built, its moving parts are the crane's own.
+		M_BuildingMesh = CraneBuiltMesh;
 	}
 	if (IsValid(NewProgressBar))
 	{
@@ -1245,6 +1246,11 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 
 void ABuildingExpansion::CraneRig_Init()
 {
+	M_AnimatedCrane = FindComponentByClass<UBxpAnimatedCraneComponent>();
+	if (IsValid(M_AnimatedCrane))
+	{
+		M_AnimatedCrane->InitCrane();
+	}
 	M_CraneRig = FindComponentByClass<UBxpCraneRigComponent>();
 	if (not IsValid(M_CraneRig))
 	{
@@ -1254,8 +1260,25 @@ void ABuildingExpansion::CraneRig_Init()
 	M_CraneRig->InitRig();
 }
 
+UStaticMesh* ABuildingExpansion::GetCraneBuiltBuildingMesh() const
+{
+	if (IsValid(M_CraneRig) && IsValid(M_CraneRig->GetBuiltBuildingMesh()))
+	{
+		return M_CraneRig->GetBuiltBuildingMesh();
+	}
+	if (IsValid(M_AnimatedCrane))
+	{
+		return M_AnimatedCrane->GetBuiltBuildingMesh();
+	}
+	return nullptr;
+}
+
 void ABuildingExpansion::CraneRig_ShowAtRest() const
 {
+	if (IsValid(M_AnimatedCrane))
+	{
+		M_AnimatedCrane->ShowAtRest();
+	}
 	if (IsValid(M_CraneRig))
 	{
 		M_CraneRig->ShowAtRest();
@@ -1264,6 +1287,10 @@ void ABuildingExpansion::CraneRig_ShowAtRest() const
 
 void ABuildingExpansion::CraneRig_HideAtRest() const
 {
+	if (IsValid(M_AnimatedCrane))
+	{
+		M_AnimatedCrane->HideAtRest();
+	}
 	if (IsValid(M_CraneRig))
 	{
 		M_CraneRig->HideAtRest();
@@ -1272,6 +1299,10 @@ void ABuildingExpansion::CraneRig_HideAtRest() const
 
 void ABuildingExpansion::CraneRig_Freeze() const
 {
+	if (IsValid(M_AnimatedCrane))
+	{
+		M_AnimatedCrane->Freeze();
+	}
 	if (IsValid(M_CraneRig))
 	{
 		M_CraneRig->Freeze();
