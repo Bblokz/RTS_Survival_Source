@@ -372,6 +372,17 @@ float AEmbeddedTurretsMaster::ComputeEmbeddedBaseLocalYaw() const
     return 0.f;
 }
 
+void AEmbeddedTurretsMaster::RefreshIdleBaseLocalYaw()
+{
+	M_EmbeddedBaseLocalYaw = ComputeEmbeddedBaseLocalYaw();
+	if (bM_IsAssaultTurret)
+	{
+		M_EmbeddedBaseLocalYaw = ClampYawToLimits(M_EmbeddedBaseLocalYaw);
+	}
+	// An idle gun that already rests on the old yaw takes the new one on its next turn.
+	bM_UseLocalIdleBaseTarget_Embedded = false;
+}
+
 float AEmbeddedTurretsMaster::ClampYawToLimits(const float InYaw) const
 {
     // If you use wrap-around yaw (-180..180), keep that scheme; otherwise simple clamp.
@@ -401,6 +412,14 @@ void AEmbeddedTurretsMaster::SetEmbeddedTurretYaw(const float NewYaw)
 	{
 		IEmbeddedTurretInterface::Execute_SetTurretAngle(EmbeddedOwner.GetObject(), NewYaw);
 	}
+}
+
+float AEmbeddedTurretsMaster::GetEmbeddedTurretWorldYaw() const
+{
+	const float MeshWorldYaw = IsValid(EmbeddedTurretMesh)
+		? EmbeddedTurretMesh->GetComponentRotation().Yaw
+		: GetActorRotation().Yaw;
+	return FRotator::NormalizeAxis(MeshWorldYaw + GetEmbeddedTurretYaw());
 }
 
 float AEmbeddedTurretsMaster::GetEmbeddedTurretYaw() const

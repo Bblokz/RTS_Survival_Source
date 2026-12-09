@@ -1833,7 +1833,8 @@ void ACPPTurretsMaster::ResetTarget()
 
 void ACPPTurretsMaster::SetTarget(AActor* NewTarget)
 {
-	if (not NewTarget)
+	// A pending target search may return after its operator left or ducked.
+	if (not NewTarget || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}

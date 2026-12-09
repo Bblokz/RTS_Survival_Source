@@ -112,6 +112,21 @@ The recording's dense part is about 0.55 s, and a 6-volley burst lasts 0.7 s, so
 
 **Not verified:** how it sounds in game (the test runs with `-nosound`), and the HQ trucks firing (they use the same weapon and Blueprint pattern, but no test covers them). The fire montage is one slow 1 s push, so the barrels recoil once per burst, not once per volley; a kick per volley needs `PlayWeaponAnimation` per round, which is C++ shared by every weapon. The Sd.Kfz. 7/1's multi projectile `Flakvierling38_20MM` still plays its volley cue on every shot.
 
+
+## Muzzle flash and per-volley recoil (2026-12-07)
+
+QA found that no Flakvierling had a launch effect: all four turrets had `LaunchEffect=None`, so the guns fired with no flash at all. On the Sd.Kfz. 7/1 the barrels also kicked only once per burst: one 0.67 s montage (`Montage_Sdkfz7Flak_Fire`, a 1-4-3-2 ripple), then about 2 s of firing with the barrels still.
+
+| | |
+|---|---|
+| Flash | `NS_TankCannon_Fire`, `ColorByShellType`, lifetime ×1.2, light ×2, on every barrel socket (`B1`-`B4`) each volley. Same effect as the Luchs and the Pz III Drilling 20 mm guns |
+| Flash scale | 0.4 on all four turrets (the Luchs value). `LaunchScale` is a world scale: `SpawnSystemAttached` with `SnapToTarget` divides out the parent's scale, so the ×44.2 import scale on the `SK_Flak4_20mm` bones (socket world scale 44.2035) needs no compensation |
+| Sd.Kfz. 7/1 recoil | `Montage_Sdkfz7Flak_Volley` (`Anim_Sdkfz7Flak_Volley`, 0.47 s, slot `Fire`, no blend in, 0.06 s blend out) plays on **every volley**: all four barrels kick 9 cm, diagonal pairs one frame apart (1 and 4, then 2 and 3), and spring back with a 0.3 cm overshoot. The old fire anim and montage are unused |
+| C++ | `FWeaponData::bPlayFireAnimationPerBurstRound`: in `RandomBurst` mode, `PlayWeaponAnimation` runs on every round in `UWeaponState::OnRandomBurst` instead of once in `InitRandomBurst`. It is on for `Flakvierling38_20MM` (the half-track) and `Flakvierling38_20MM_Emplaced`. Every volley therefore also drives the vehicle fire feedback and the turret owner's `OnFireWeapon` |
+| Emplaced recoil | `Flakvierling38_20MM_Emplaced` (bunker, both HQ trucks) also has `bPlayFireAnimationPerBurstRound`. `PlaySingleFireAnimation` now plays `Montage_Flak4_Volley1-4` (slots `FireGun1-4`, play rate 1, no blend in) on every volley. Each `Anim_Flak4_VolleyN` (0.33 s) kicks its gun 9.3 cm along bone +Y (0.21 local, because of the ×44.2 bone scale), guns 2 and 3 one frame after 1 and 4. The kick drops to 13 % by 0.13 s, so the next volley 0.14 s later kicks again: the barrels hammer through a burst. Before, the 1 s `Montage_Flak4_Fire1-4` (25 cm, eased in over 0.4 s, play rate 0.75) played once per burst. Those and `Anim_Flak4_Fire1-4` are now unused |
+
+Per volley, `OnGunFired` also runs: the crew brace holds through a burst (`UGunPitCrewAnimInstance::PlayFireFlinch` keeps an active brace), and crew fire montages skip while one is playing.
+
 ## The MG gunner
 
 `MGGunnerMount` (`UEmbeddedTurretMountComponent`) mounts `Ger_EIT_MG34_Scavenger` on socket `MG` with offset (0, 0, -140), which puts his feet on the concrete firing step in the ring at z 35.

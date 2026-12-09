@@ -219,6 +219,7 @@ void FWeaponData::CopyWeaponDataValues(const FWeaponData* const WeaponData)
 	RadixiteDotTotalDamage = WeaponData->RadixiteDotTotalDamage;
 	RadixiteDotDurationSeconds = WeaponData->RadixiteDotDurationSeconds;
 	bPlayLaunchSoundOncePerBurst = WeaponData->bPlayLaunchSoundOncePerBurst;
+	bPlayFireAnimationPerBurstRound = WeaponData->bPlayFireAnimationPerBurstRound;
 }
 
 bool FLaunchEffectSettings::HasLaunchSettings() const
@@ -1525,8 +1526,8 @@ void UWeaponState::InitRandomBurst()
 	}
 	World->GetTimerManager().ClearTimer(M_WeaponTimerHandle);
 
-	// One time animation for the full burst.
-	if (IsValid(WeaponOwner.GetObject()))
+	// One time animation for the full burst (per-round weapons play theirs in OnRandomBurst).
+	if (not WeaponData.bPlayFireAnimationPerBurstRound && IsValid(WeaponOwner.GetObject()))
 	{
 		WeaponOwner->PlayWeaponAnimation(WeaponIndex, M_WeaponFireMode, WeaponData.WeaponCalibre);
 	}
@@ -1573,6 +1574,10 @@ void UWeaponState::OnRandomBurst()
 		GetLaunchAndForwardVector().Key,
 		GetLaunchAndForwardVector().Value, bM_CreateShellCaseOnEachRandomBurst);
 	WeaponDataSmallArmsMuzzleAudit::NoteBatchedRoundFired(M_SmallArmsMuzzle.MuzzleClass, M_WeaponName, M_WeaponFireMode);
+	if (WeaponData.bPlayFireAnimationPerBurstRound && IsValid(WeaponOwner.GetObject()))
+	{
+		WeaponOwner->PlayWeaponAnimation(WeaponIndex, M_WeaponFireMode, WeaponData.WeaponCalibre);
+	}
 
 	M_CurrentMagCapacity--;
 	M_AmountLeftInBurst--;

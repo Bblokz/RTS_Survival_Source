@@ -63,6 +63,14 @@ public:
 		ArtilleryDistanceUseMaxPitch = 0.0f);
 
 	virtual float GetTurretYawLimit() const override;
+
+	/** @return The way the gun points in the world: its tracked yaw on top of the yaw of its own mesh. */
+	float GetEmbeddedTurretWorldYaw() const;
+	/**
+	 * @brief Reads the yaw the idle gun rests at again from the turret mesh as it is attached now. A turret spawned
+	 * as a child actor is initialised before it is attached, and then keeps its world yaw as that resting yaw.
+	 */
+	void RefreshIdleBaseLocalYaw();
 	virtual float GetIdleAnimationYawTarget() const override;
 
 	/** @return The hull's front in the mesh's local yaw space, kept inside the yaw limits of an assault turret. */

@@ -264,6 +264,12 @@ struct FWeaponData
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	bool bPlayLaunchSoundOncePerBurst = false;
 
+	// Random burst weapons: play the fire animation (owner's PlayWeaponAnimation: recoil montage, vehicle fire
+	// feedback) on every round of the burst instead of once at its start. For guns whose rounds are far enough apart
+	// to see each kick (the Sd.Kfz. 7/1 Flakvierling's quad volleys 0.5 s apart).
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	bool bPlayFireAnimationPerBurstRound = false;
+
 	void CopyWeaponDataValues(const FWeaponData* WeaponData);
 
 	bool GetHasRadixiteDotOverride() const
