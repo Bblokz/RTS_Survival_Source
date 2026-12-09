@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RTS_Survival/Units/Tanks/VehicleAvoidance/RTSVehicleFootprint.h"
+#include "RTS_Survival/Player/ConstructionPreview/NomadicPreviewAttachments/FNomadicPreviewAttachments.h"
 #include "VehicleBaseNavTestSubsystem.generated.h"
 
 class ABuildingExpansion;
@@ -26,6 +27,8 @@ enum class EVehicleBaseNavTestStage : uint8
 {
 	WaitingForStart,
 	WaitingForTrucks,
+	// The HQ truck's placement preview with its drop-off areas and training exit arrow, screenshot at default zoom.
+	PreviewMarkerShot,
 	WaitingForDeploy,
 	WaitingForSocketBxpLoaded,
 	WaitingForExpansionsBuilt,
@@ -92,6 +95,18 @@ struct FVehicleBaseNavTestHarvester
 	uint8 LastStatus = MAX_uint8;
 };
 
+/**
+ * The drop-off areas and training exit the placement preview showed for a truck, taken while it was still a truck,
+ * with the pose it was placed at: after the deploy they must lie where harvesters dock and trained units come out.
+ */
+struct FVehicleBaseNavTestPreviewMarkers
+{
+	bool bCaptured = false;
+	// The placed preview's pivot and yaw (the truck deploys on its own spot); markers are in this frame.
+	FTransform PreviewPose = FTransform::Identity;
+	FNomadicPreviewAttachments Markers;
+};
+
 /** A trainer of the base, its unit queued at fleet start; the unit must get out of the building it spawned in. */
 struct FVehicleBaseNavTestTrainer
 {
@@ -150,6 +165,16 @@ private:
 	// Labels of M_Nomadics, same order.
 	TArray<FString> M_NomadicLabels;
 
+	// Placement preview markers of M_Nomadics, same order.
+	TArray<FVehicleBaseNavTestPreviewMarkers> M_PreviewMarkers;
+
+	bool bM_PreviewMarkerShotRequested = false;
+	bool bM_PreviewMarkersRotated = false;
+	// Stage time at which shaders and textures were flushed for the preview marker shot; negative until then.
+	float M_PreviewShotPreparedAt = -1.f;
+	// The markers the preview marker shot shows, to check where its components land.
+	FNomadicPreviewAttachments M_PreviewShotAttachments;
+
 	UPROPERTY()
 	TWeakObjectPtr<ANomadicVehicle> M_Hq;
 
@@ -177,6 +202,11 @@ private:
 
 	void TickWaitingForStart();
 	void TickWaitingForTrucks();
+	void TickPreviewMarkerShot();
+	/** @brief Checks the shown marker components sit at the preview pose times their marker, on the ground. */
+	void CheckRenderedPreviewMarkers(const class ACPPConstructionPreview& Preview, float PreviewYaw);
+	void CheckRenderedPreviewMarkerRoot(const USceneComponent* Root, const FTransform& PreviewPose,
+	                                    const FVector2D& ExpectedLocation, float ExpectedYaw, const FString& Name);
 	void TickWaitingForDeploy();
 	void TickWaitingForSocketBxpLoaded();
 	void TickWaitingForExpansionsBuilt();
@@ -194,6 +224,21 @@ private:
 	void RequestNomadicSpawn(uint8 NomadicSubtype, const FVector2D& Offset, float Yaw, const FString& Label);
 	void SpawnNomadicFromClass(const TCHAR* ClassPath, const FVector2D& Offset, float Yaw, const FString& Label);
 	bool TryDeployNomadic(ANomadicVehicle& Nomadic) const;
+
+	// ----- Placement preview markers (drop-off areas, training exit arrow) -----
+	void CapturePreviewMarkers(int32 NomadicIndex);
+	void CheckPreviewMarkers();
+	void CheckPreviewTrainingExit(int32 NomadicIndex);
+	void CheckPreviewDropOffAreas(int32 NomadicIndex);
+	/** @brief At the start of each crane unload: the docked hull must stand in a drop-off area the preview showed. */
+	void CheckDockedHullInPreviewDropOffArea(const FVehicleBaseNavTestHarvester& TestHarvester);
+	/**
+	 * @return How far the points reach past the preview drop-off area that holds the first point (cm, <= 0 = inside);
+	 * a large positive value when no area holds it.
+	 */
+	float GetOverhangPastPreviewDropOffArea(int32 NomadicIndex, const TArray<FVector>& Points) const;
+	int32 GetNomadicIndexOfDropOff(const UResourceDropOff* DropOff) const;
+	void SetFogDarkeningEnabled(bool bEnabled) const;
 	void ClickHqPlatformOption();
 	void SpawnFieldDefense(const TCHAR* ClassPath, const FVector2D& Offset, float Yaw, const FString& Label);
 	void CollectObstacles();

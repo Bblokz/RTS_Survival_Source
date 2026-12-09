@@ -66,6 +66,13 @@ public:
 	// The progress last written to the deploy mesh (0 = packed, 1 = built).
 	float GetProgress() const { return M_Progress; }
 
+	/**
+	 * @brief Playing toward built stops at this progress until the cap is raised; it only finishes once the cap is 1.
+	 * Building expansions that pay while they build raise it with each payment. Every play start resets it to 1.
+	 * @param ProgressCap The highest progress the deploy may show, 0..1.
+	 */
+	void SetProgressCap(const float ProgressCap);
+
 	// Stops without calling OnFinished and hides the deploy mesh (cancelled conversions).
 	void StopAndHide();
 
@@ -94,6 +101,9 @@ private:
 	float M_Progress = 0.f;
 
 	float M_DurationSeconds = 1.f;
+
+	// Playing toward built holds at this progress (see SetProgressCap).
+	float M_ProgressCap = 1.f;
 
 	FOnNomadicDeployAnimationFinished M_OnFinished;
 

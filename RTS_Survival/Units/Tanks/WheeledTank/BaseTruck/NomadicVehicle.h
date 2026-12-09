@@ -174,6 +174,9 @@ public:
 	/** @return The preview mesh of the building that this unit constructs. */
 	inline UStaticMesh* GetPreviewMesh() const { return M_PreviewMesh; }
 
+	/** @return The mesh the building mesh component gets on deploy; holds the training and drop-off sockets. */
+	inline UStaticMesh* GetBuildingStaticMesh() const { return M_BuildingMesh; }
+
 	void SetStaticPreviewMesh(AStaticPreviewMesh* NewStaticPreviewMesh);
 
 	float GetTotalConstructionTime() const { return M_ConstructionMontageTime + M_MeshAnimationTime; }

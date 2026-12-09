@@ -86,6 +86,11 @@ void UNomadicDeployAnimationComponent::StopAndHide()
 	}
 }
 
+void UNomadicDeployAnimationComponent::SetProgressCap(const float ProgressCap)
+{
+	M_ProgressCap = FMath::Clamp(ProgressCap, 0.f, 1.f);
+}
+
 void UNomadicDeployAnimationComponent::TickComponent(const float DeltaTime, const ELevelTick TickType,
                                                      FActorComponentTickFunction* ThisTickFunction)
 {
@@ -96,10 +101,16 @@ void UNomadicDeployAnimationComponent::TickComponent(const float DeltaTime, cons
 		return;
 	}
 	const float PreviousProgress = M_Progress;
-	M_Progress = FMath::Clamp(M_Progress + M_Direction * DeltaTime / M_DurationSeconds, 0.f, 1.f);
+	const float MaxProgress = M_Direction > 0.f ? FMath::Max(M_ProgressCap, PreviousProgress) : 1.f;
+	M_Progress = FMath::Clamp(M_Progress + M_Direction * DeltaTime / M_DurationSeconds, 0.f, MaxProgress);
+	const bool bReachedEnd = M_Direction > 0.f ? M_Progress >= 1.f : M_Progress <= 0.f;
+	if (M_Progress == PreviousProgress && not bReachedEnd)
+	{
+		// Held at the cap: nothing to write until the cap is raised.
+		return;
+	}
 	WriteProgress(M_Progress);
 	FireCrossedBursts(PreviousProgress, M_Progress);
-	const bool bReachedEnd = M_Direction > 0.f ? M_Progress >= 1.f : M_Progress <= 0.f;
 	if (bReachedEnd)
 	{
 		FinishPlaying();
@@ -129,6 +140,7 @@ void UNomadicDeployAnimationComponent::StartPlaying(const float StartProgress, c
                                                     const FOnNomadicDeployAnimationFinished& OnFinished)
 {
 	M_OnFinished = OnFinished;
+	M_ProgressCap = 1.f;
 	M_DurationSeconds = FMath::Max(DurationSeconds, NomadicDeployAnimationConstants::MinDurationSeconds);
 	M_Progress = StartProgress;
 	M_Direction = Direction;

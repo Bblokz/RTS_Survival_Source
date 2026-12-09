@@ -25,6 +25,7 @@
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Materials/MaterialInterface.h"
 FName ACPPConstructionPreview::PreviewMeshComponentName(TEXT("PreviewMesh"));
 
 namespace ConstructionPreviewFrontArrow
@@ -48,6 +49,16 @@ namespace ConstructionPreviewFrontArrow
 	constexpr float HeightAboveGround = 45.f;
 	// Pitch that turns the cone's +Z tip to the arrow's +X.
 	constexpr float HeadPitchToForward = -90.f;
+}
+
+namespace ConstructionPreviewBuildingMarkers
+{
+	// Unlit colour (Color, Brightness) for the drop-off outlines and the training exit arrow.
+	const TCHAR* const ColorMaterialPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/M_PreviewMarkerColor.M_PreviewMarkerColor");
+	// Unlit copy of the engine's text material: the label keeps its colour on dark maps.
+	const TCHAR* const TextMaterialPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/M_PreviewMarkerText.M_PreviewMarkerText");
 }
 
 namespace ConstructionPreviewRotateClick
@@ -166,6 +177,7 @@ ACPPConstructionPreview::ACPPConstructionPreview(const FObjectInitializer& Objec
 
 	CreateFrontArrowComponents();
 	CreateAimArrowComponents();
+	CreateNomadicBuildingMarkerAssets();
 	// Initialize rotation degrees
 	RotationDegrees = 10.f;
 }
@@ -579,11 +591,20 @@ void ACPPConstructionPreview::Tick(float DetlaTime)
 	// Update materials depending on whether we can place the preview.
 	UpdatePreviewMaterial(bM_IsValidBuildingLocation);
 	UpdateSocketMarkerVisibility();
+	UpdateNomadicBuildingMarkers();
 	UpdatePlacementPanel(DetlaTime);
 }
 
 bool ACPPConstructionPreview::UpdateCursorPositionForTick()
 {
+#if RTS_WITH_MAP_TESTS
+	if (M_MapTestFixedCursorLocation.IsSet())
+	{
+		bM_IsValidCursorLocation = true;
+		SetCursorPosition(M_MapTestFixedCursorLocation.GetValue());
+		return true;
+	}
+#endif
 	bool bIsLiveCursorValid = false;
 	const FVector LiveCursorLocation = PlayerController->GetCursorWorldPosition(
 		DeveloperSettings::UIUX::SightDistanceMouse, bIsLiveCursorValid);
@@ -1205,6 +1226,11 @@ void ACPPConstructionPreview::StartNomadicPreview(
 	M_BuildRadii = BuildRadii;
 	InitPreviewAndStatWidgetForConstruction(NewPreviewMesh, EConstructionPreviewMode::Construct_NomadicPreview
 	                                        , true);
+	if (EnsureIsValidPreviewMesh())
+	{
+		M_NomadicBuildingMarkers.Show(*this, *PreviewMesh, PreviewAttachments);
+		UpdateNomadicBuildingMarkers();
+	}
 }
 
 void ACPPConstructionPreview::StartBxpPreview(UStaticMesh* NewPreviewMesh,
@@ -1331,6 +1357,8 @@ void ACPPConstructionPreview::InitPreviewAndStatWidgetForConstruction(
 	}
 
 	PreviewMesh->SetStaticMesh(NewPreviewMesh);
+	// Only a nomadic preview shows them; it shows its own after this.
+	M_NomadicBuildingMarkers.Hide();
 	FRTS_CollisionSetup::SetupStaticBuildingPreviewCollision(PreviewMesh, bPreviewUseCollision);
 	// This starts the tick function to check for valid placement.
 	M_ActivePreviewStatus = PreviewMode;
@@ -1571,6 +1599,7 @@ void ACPPConstructionPreview::StopBuildingPreview(const bool bIsPlacedSuccessful
 	DestroySocketWidgets();
 	SetGridOverlayEnabled(false);
 	HideFrontArrow();
+	M_NomadicBuildingMarkers.Hide();
 	M_NomadicPreviewAttachmentState.RemoveAttachmentRadius();
 	if (IsValid(PreviewMesh) && IsValid(M_PreviewStatsWidget))
 	{
@@ -1979,6 +2008,7 @@ FBox ACPPConstructionPreview::GetPreviewBoundsWithFrontArrow() const
 		return FBox(ForceInit);
 	}
 	FBox Bounds = PreviewMesh->Bounds.GetBox();
+	M_NomadicBuildingMarkers.AddShownMarkerBounds(Bounds);
 	// By mode, not by visibility: the aim arrow hides the front arrow while aiming and the panel should not jump.
 	if (not IsValid(M_FrontArrowRoot) || not GetDoesActivePreviewShowFrontArrow())
 	{
@@ -2020,6 +2050,36 @@ void ACPPConstructionPreview::CreateFrontArrowComponents()
 	{
 		ConstructionPreviewArrowShapes::SetupArrowShapeComponent(ArrowShape.Key, M_FrontArrowRoot, ArrowShape.Value);
 	}
+}
+
+void ACPPConstructionPreview::CreateNomadicBuildingMarkerAssets()
+{
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ColorMaterial(
+		ConstructionPreviewBuildingMarkers::ColorMaterialPath);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> TextMaterial(
+		ConstructionPreviewBuildingMarkers::TextMaterialPath);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(ConstructionPreviewFrontArrow::ShaftMeshPath);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(ConstructionPreviewFrontArrow::HeadMeshPath);
+	M_NomadicBuildingMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object, ConeMesh.Object);
+}
+
+void ACPPConstructionPreview::UpdateNomadicBuildingMarkers()
+{
+	if (not M_NomadicBuildingMarkers.GetIsShowingMarkers() || not GetIsValidPlayerController())
+	{
+		return;
+	}
+	const APlayerCameraManager* const CameraManager = PlayerController->PlayerCameraManager.Get();
+	if (not IsValid(CameraManager))
+	{
+		return;
+	}
+	M_NomadicBuildingMarkers.FaceLabelsToCamera(CameraManager->GetCameraRotation());
+	M_NomadicBuildingMarkers.FollowGround(
+		[this](const FVector2D& GroundLocation2D, const float PlacementHeight, FVector& OutGroundPoint)
+		{
+			return TraceFieldDefenseGroundSample(GroundLocation2D, PlacementHeight, OutGroundPoint);
+		});
 }
 
 void ACPPConstructionPreview::CreateAimArrowComponents()

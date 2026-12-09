@@ -12,6 +12,7 @@
 #include "ConstructionPreviewSounds/ConstructionPreviewSounds.h"
 #include "NomadicPreviewAttachments/FNomadicPreviewAttachments.h"
 #include "NomadicPreviewAttachments/FNomadicPreviewAttachmentState.h"
+#include "NomadicPreviewAttachments/FNomadicPreviewBuildingMarkers.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionData/FieldConstructionData.h"
 #include "RTS_Survival/RTSComponents/RadiusComp/RadiusComp.h"
 #include "SocketConstructionWidget/WSocketConstructionWidget.h"
@@ -132,6 +133,22 @@ public:
 	 * @return Whether a placement click there would be accepted.
 	 */
 	bool MapTest_EvaluateNomadicPlacement(const FVector& CursorLocation);
+
+	/**
+	 * @brief Map tests: the tick uses this spot in place of the live cursor (headless there is none), so placement,
+	 * markers and panel all run through the real tick path there.
+	 * @param CursorLocation The ground spot that stands in for the cursor; unset returns to the live cursor.
+	 */
+	void MapTest_SetFixedCursorLocation(const TOptional<FVector>& CursorLocation)
+	{
+		M_MapTestFixedCursorLocation = CursorLocation;
+	}
+
+	/** @return Map tests: whether the last tick judged the active preview's spot placeable. */
+	bool MapTest_GetIsValidBuildingLocation() const { return bM_IsValidBuildingLocation; }
+
+	/** @return Map tests: the drop-off areas and training exit arrow shown on a nomadic preview. */
+	const FNomadicPreviewBuildingMarkers& MapTest_GetNomadicBuildingMarkers() const { return M_NomadicBuildingMarkers; }
 
 	/** @return Map tests: whether the active preview must be placed inside a build radius. */
 	bool MapTest_GetNeedsBuildRadius() const { return bM_NeedWithinBuildRadius; }
@@ -319,6 +336,19 @@ private:
 	// Keeps track of the build radius that the nomadic building will provide once placed.
 	FNomadicPreviewAttachmentState M_NomadicPreviewAttachmentState;
 
+	// Where the nomadic building being placed takes harvester drop-offs and lets its trained units out.
+	UPROPERTY()
+	FNomadicPreviewBuildingMarkers M_NomadicBuildingMarkers;
+
+#if RTS_WITH_MAP_TESTS
+	// Map tests: stands in for the live cursor while set.
+	TOptional<FVector> M_MapTestFixedCursorLocation;
+#endif
+
+	/** @brief Lays the drop-off labels flat and upright for the camera; they would read sideways once rotated. */
+	/** @brief Keeps the nomadic markers on the ground under them and their labels upright for the camera. */
+	void UpdateNomadicBuildingMarkers();
+
 	// The tick used for nomadic building placement and free bxp building placement
 	// Note that it is still possible to not have to place in building radii if bM_NeedWithinBuildRadius is false for
 	// example when placing the Nomadic HQ building.
@@ -500,6 +530,9 @@ private:
 
 	/** @brief Constructor only: builds the aim arrow from engine basic shapes, hidden and without collision. */
 	void CreateAimArrowComponents();
+
+	/** @brief Constructor only: hands the drop-off and training exit markers their materials and shapes. */
+	void CreateNomadicBuildingMarkerAssets();
 
 	bool GetIsValidAimArrow() const;
 

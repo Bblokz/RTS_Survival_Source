@@ -4,12 +4,14 @@
 # bunker), checks the vehicle navmeshes around it, then drives 18 light to heavy tanks across it while a factory deploys
 # on their routes and the HQs train vehicles. Fails when a hull gets 40 cm inside a building or a trained unit is stuck.
 # Hold Saved/AgentLocks/debuggame_build.lockdir while this runs (it locks the DebugGame DLL).
-# Usage: powershell -File run_vehicle_base_nav_test.ps1 [-Map <path>] [-At "X,Y"] [-Log <path>]
+# Usage: powershell -File run_vehicle_base_nav_test.ps1 [-Map <path>] [-At "X,Y"] [-Log <path>] [-PreviewShotOnly]
 param(
     [string]$Map = "/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics",
     [string]$At = "",
     [int]$TimeoutMinutes = 15,
-    [string]$Log = ""
+    [string]$Log = "",
+    # Only the placement preview marker screenshot (Saved/VehicleBaseNavTest/preview_markers_hq.png), ~1 min.
+    [switch]$PreviewShotOnly
 )
 $OutDir = "D:\UE5Projects\RTS_Survival\Saved\VehicleBaseNavTest"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
@@ -22,6 +24,7 @@ $Arguments = @(
     "-VehicleBaseNavValidate", "-abslog=$Log"
 )
 if ($At -ne "") { $Arguments += "-VehicleBaseNavAt=$At" }
+if ($PreviewShotOnly) { $Arguments += "-VehicleBaseNavPreviewShotOnly" }
 $Process = Start-Process -FilePath $Engine -ArgumentList $Arguments -PassThru
 if (-not $Process.WaitForExit($TimeoutMinutes * 60000))
 {

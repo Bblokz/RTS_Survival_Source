@@ -4,6 +4,12 @@
 
 #if RTS_WITH_MAP_TESTS
 #include "EngineUtils.h"
+#include "Components/PostProcessComponent.h"
+#include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
+#include "UnrealClient.h"
+#include "ContentStreaming.h"
+#include "ShaderCompiler.h"
+#include "Misc/Paths.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Engine/Blueprint.h"
@@ -64,6 +70,23 @@ namespace VehicleBaseNavTestPrivate
 {
 	const TCHAR* const LocationSwitch = TEXT("VehicleBaseNavAt=");
 	constexpr float StartDelaySeconds = 4.f;
+	// Real seconds: let the camera settle on the HQ truck's preview, then shoot and let the shot write.
+	constexpr float PreviewMarkerShotDelaySeconds = 3.f;
+	// -VehicleBaseNavPreviewShotOnly: stop after the preview marker screenshot.
+	const TCHAR* const PreviewShotOnlySwitch = TEXT("VehicleBaseNavPreviewShotOnly");
+	// After the shot the preview turns by this much, so the rendered check also covers a rotated pose.
+	// The shot follows the shader and texture flush by this much, the turn the shot, the checks the turn.
+	constexpr float PreviewShotAfterFlushSeconds = 1.f;
+	constexpr float PreviewMarkerRotateAfterShotSeconds = 1.f;
+	constexpr float PreviewMarkerCheckAfterShotSeconds = 2.f;
+	constexpr float PreviewShotStreamingSeconds = 5.f;
+	constexpr float RotatedPreviewYawOffset = 90.f;
+	constexpr float MaxRenderedMarkerOffset = 5.f;
+	constexpr float MaxRenderedMarkerYawError = 1.f;
+	// Marker roots float this high above the ground under them (FNomadicPreviewBuildingMarkers' height).
+	constexpr float RenderedMarkerHeightAboveGround = 45.f;
+	constexpr float MaxRenderedMarkerHeightError = 10.f;
+	constexpr float RenderedMarkerGroundTraceHalfHeight = 2000.f;
 	// Real seconds.
 	constexpr float TruckSpawnTimeoutSeconds = 40.f;
 	constexpr float DeployTimeoutSeconds = 60.f;
@@ -117,6 +140,8 @@ namespace VehicleBaseNavTestPrivate
 	const FVector2D BunkerOffset(-BuildingSpacing * 0.5f, BuildingSpacing * 0.5f);
 	// South-east of the HQ, clear of the Flak 88 pit; its bucket elevator bay faces the open ground.
 	const FVector2D MetalDepotOffset(BuildingSpacing, -BuildingSpacing * 0.7f);
+	// The preview marker shot: open ground south-west of the HQ, opposite the Flak 88 pit.
+	const FVector2D PreviewShotOffsetFromHq(-BuildingSpacing * 0.5f, -BuildingSpacing * 0.5f);
 
 	// Fleet routes cross the whole base; every route carries two vehicles side by side.
 	constexpr float RouteHalfLengthX = 8500.f;
@@ -221,6 +246,17 @@ namespace VehicleBaseNavTestPrivate
 	// Leaving the bay the hull still overlaps the crane building; the oracle skips it this close to the dock.
 	constexpr float BayLeaveExcuseDistance = 700.f;
 
+	// Placement preview markers: the exit arrow is drawn from the spawn socket of the building mesh asset; after the
+	// deploy the live socket must be this close (2D, cm) and the arrow must point towards the rally point.
+	constexpr float MaxPreviewSpawnOffset = 50.f;
+	constexpr float MinPreviewExitDirectionDot = 0.98f;
+	// Spawn and rally point closer than this give no direction to compare.
+	constexpr float MinPreviewExitCompareLength = 100.f;
+	// A docked hull may reach this far past the purple area (the area is sized for a medium harvester).
+	constexpr float MaxDockedHullOverhang = 75.f;
+	// Overhang reported when no preview area holds the point at all.
+	constexpr float OutsideEveryAreaOverhang = 100000.f;
+
 	// Real seconds; the pack-up runs at the setup time dilation.
 	constexpr float HqPackUpTimeoutSeconds = 60.f;
 	// A probe this close to a building still standing may be blocked by that building: skipped.
@@ -301,6 +337,9 @@ void UVehicleBaseNavTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EVehicleBaseNavTestStage::WaitingForTrucks:
 		TickWaitingForTrucks();
+		return;
+	case EVehicleBaseNavTestStage::PreviewMarkerShot:
+		TickPreviewMarkerShot();
 		return;
 	case EVehicleBaseNavTestStage::WaitingForDeploy:
 		TickWaitingForDeploy();
@@ -506,6 +545,7 @@ void UVehicleBaseNavTestSubsystem::RequestNomadicSpawn(const uint8 NomadicSubtyp
 	const int32 SpawnIndex = M_Nomadics.Num();
 	M_Nomadics.Add(nullptr);
 	M_NomadicLabels.Add(Label);
+	M_PreviewMarkers.AddDefaulted();
 	TWeakObjectPtr<UVehicleBaseNavTestSubsystem> WeakThis(this);
 	const bool bRequested = Spawner->AsyncSpawnOptionAtLocation(
 		FTrainingOption(EAllUnitType::UNType_Nomadic, NomadicSubtype),
@@ -533,6 +573,7 @@ void UVehicleBaseNavTestSubsystem::SpawnNomadicFromClass(const TCHAR* ClassPath,
 	Check(IsValid(Nomadic), TEXT("truck_spawned_from_class"), Label);
 	M_Nomadics.Add(Nomadic);
 	M_NomadicLabels.Add(Label);
+	M_PreviewMarkers.AddDefaulted();
 }
 
 void UVehicleBaseNavTestSubsystem::TickWaitingForTrucks()
@@ -563,6 +604,86 @@ void UVehicleBaseNavTestSubsystem::TickWaitingForTrucks()
 			M_Factory = M_Nomadics[NomadicIndex];
 		}
 	}
+	EnterStage(EVehicleBaseNavTestStage::PreviewMarkerShot);
+}
+
+void UVehicleBaseNavTestSubsystem::TickPreviewMarkerShot()
+{
+	using namespace VehicleBaseNavTestPrivate;
+	ACPPController* Controller = GetPlayerController();
+	ANomadicVehicle* Hq = M_Hq.Get();
+	ACPPConstructionPreview* Preview = IsValid(Controller) ? Controller->CPPConstructionPreviewRef : nullptr;
+	if (not IsValid(Hq) || not IsValid(Preview))
+	{
+		Check(false, TEXT("preview_marker_shot_setup"), TEXT("hq or construction preview missing"));
+		UGameplayStatics::SetGlobalTimeDilation(this, SetupTimeDilation);
+		EnterStage(EVehicleBaseNavTestStage::WaitingForDeploy);
+		return;
+	}
+	// Open ground beside the HQ truck, clear of every truck and BXP spot: a truck under the preview fails its slope
+	// traces, which would leave the shot showing a rejected placement.
+	const FVector PreviewSpot = Hq->GetActorLocation() + FVector(PreviewShotOffsetFromHq, 0.f);
+	if (not bM_StageActionDone)
+	{
+		bM_StageActionDone = true;
+		FNomadicPreviewAttachments::AddBuildingMarkers(*Hq, M_PreviewShotAttachments);
+		Preview->StartNomadicPreview(Hq->GetPreviewMesh(), {}, false, M_PreviewShotAttachments);
+		Preview->MapTest_SetPreviewYaw(Hq->GetActorRotation().Yaw);
+		Controller->FocusCameraOnLocation(PreviewSpot);
+		// The fog post process blacks out ground the trucks have not revealed yet.
+		SetFogDarkeningEnabled(false);
+	}
+	// Headless there is no cursor: the preview's own tick places it, its markers and its panel on the truck's spot.
+	Preview->MapTest_SetFixedCursorLocation(PreviewSpot);
+	const float Elapsed = GetStageElapsed();
+	if (M_PreviewShotPreparedAt < 0.f && Elapsed > PreviewMarkerShotDelaySeconds)
+	{
+		// A frame drawn while a material compiles or a texture streams in shows grey ground and default materials.
+		if (GShaderCompilingManager != nullptr)
+		{
+			GShaderCompilingManager->FinishAllCompilation();
+		}
+		IStreamingManager::Get().StreamAllResources(PreviewShotStreamingSeconds);
+		M_PreviewShotPreparedAt = Elapsed;
+		// The truck may still have been settling when the stage began: frame its current spot for the shot.
+		Controller->FocusCameraOnLocation(PreviewSpot);
+		UE_LOG(LogRTSVehicleBaseNav, Display, TEXT("RTS_VEHICLE_BASE_NAV preview_marker_shot_framing hq=%s preview=%s"),
+		       *PreviewSpot.ToString(), *Preview->GetActorLocation().ToString());
+	}
+	const bool bIsShotDue = M_PreviewShotPreparedAt >= 0.f
+		&& Elapsed > M_PreviewShotPreparedAt + PreviewShotAfterFlushSeconds;
+	if (not bM_PreviewMarkerShotRequested && bIsShotDue)
+	{
+		bM_PreviewMarkerShotRequested = true;
+		const FString ShotPath = FPaths::ProjectSavedDir() / TEXT("VehicleBaseNavTest/preview_markers_hq.png");
+		FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+		UE_LOG(LogRTSVehicleBaseNav, Display, TEXT("RTS_VEHICLE_BASE_NAV preview_marker_shot %s"), *ShotPath);
+	}
+	const float RotatedYaw = Hq->GetActorRotation().Yaw + RotatedPreviewYawOffset;
+	const float ShotAt = M_PreviewShotPreparedAt + PreviewShotAfterFlushSeconds;
+	if (bM_PreviewMarkerShotRequested && not bM_PreviewMarkersRotated
+		&& Elapsed > ShotAt + PreviewMarkerRotateAfterShotSeconds)
+	{
+		bM_PreviewMarkersRotated = true;
+		Preview->MapTest_SetPreviewYaw(RotatedYaw);
+	}
+	if (not bM_PreviewMarkersRotated || Elapsed < ShotAt + PreviewMarkerCheckAfterShotSeconds)
+	{
+		return;
+	}
+	CheckRenderedPreviewMarkers(*Preview, RotatedYaw);
+	// The markers have no collision: on open ground the preview must stay placeable while they show.
+	Check(Preview->MapTest_GetIsValidBuildingLocation(), TEXT("preview_placeable_with_markers_shown"),
+	      FString::Printf(TEXT("spot=%s"), *PreviewSpot.ToString()));
+	Preview->MapTest_SetFixedCursorLocation(TOptional<FVector>());
+	Preview->StopBuildingPreview(false);
+	SetFogDarkeningEnabled(true);
+	if (FParse::Param(FCommandLine::Get(), PreviewShotOnlySwitch))
+	{
+		// Visual check of the markers only: skip the base, fleet and harvest suites.
+		Finish();
+		return;
+	}
 	UGameplayStatics::SetGlobalTimeDilation(this, SetupTimeDilation);
 	EnterStage(EVehicleBaseNavTestStage::WaitingForDeploy);
 }
@@ -572,6 +693,10 @@ void UVehicleBaseNavTestSubsystem::TickWaitingForDeploy()
 	using namespace VehicleBaseNavTestPrivate;
 	int32 DeployedCount = 0;
 	int32 ToDeployCount = 0;
+	for (int32 NomadicIndex = 0; NomadicIndex < M_Nomadics.Num(); ++NomadicIndex)
+	{
+		CapturePreviewMarkers(NomadicIndex);
+	}
 	for (const TWeakObjectPtr<ANomadicVehicle>& WeakNomadic : M_Nomadics)
 	{
 		ANomadicVehicle* Nomadic = WeakNomadic.Get();
@@ -814,6 +939,7 @@ void UVehicleBaseNavTestSubsystem::RunStaticChecks()
 	CheckTrainingExits();
 	CheckDropOffs();
 	CheckUnloadBays();
+	CheckPreviewMarkers();
 	CheckEveryExpansionClassFootprint();
 }
 
@@ -1986,6 +2112,7 @@ void UVehicleBaseNavTestSubsystem::SampleHarvester(FVehicleBaseNavTestHarvester&
 		{
 			TestHarvester.LastDockLocation = Tank->GetActorLocation();
 			TestHarvester.CraneBuildings.Add(GetDropOffBuildingLabel(Harvester->MapTest_GetTargetDropOff()));
+			CheckDockedHullInPreviewDropOffArea(TestHarvester);
 		}
 		if (LastStatus == EHarvesterAIAction::CraneUnloading)
 		{
@@ -2280,6 +2407,288 @@ void UVehicleBaseNavTestSubsystem::GivePlayerResources() const
 ACPPController* UVehicleBaseNavTestSubsystem::GetPlayerController() const
 {
 	return FRTS_Statics::GetRTSController(GetWorld());
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Placement preview markers
+// ---------------------------------------------------------------------------------------------------------------
+
+void UVehicleBaseNavTestSubsystem::CapturePreviewMarkers(const int32 NomadicIndex)
+{
+	if (not M_Nomadics.IsValidIndex(NomadicIndex) || not M_PreviewMarkers.IsValidIndex(NomadicIndex))
+	{
+		return;
+	}
+	const ANomadicVehicle* Nomadic = M_Nomadics[NomadicIndex].Get();
+	FVehicleBaseNavTestPreviewMarkers& Captured = M_PreviewMarkers[NomadicIndex];
+	if (Captured.bCaptured || not IsValid(Nomadic) || Nomadic->GetNomadicStatus() != ENomadStatus::Truck)
+	{
+		return;
+	}
+	Captured.bCaptured = true;
+	// TryDeployNomadic places the building on the truck's own spot and yaw, as the preview would.
+	Captured.PreviewPose = FTransform(FRotator(0.f, Nomadic->GetActorRotation().Yaw, 0.f), Nomadic->GetActorLocation());
+	FNomadicPreviewAttachments::AddBuildingMarkers(*Nomadic, Captured.Markers);
+	const FNomadicPreviewTrainingExit& Exit = Captured.Markers.TrainingExit;
+	UE_LOG(LogRTSVehicleBaseNav, Display,
+	       TEXT("RTS_VEHICLE_BASE_NAV preview_markers %s drop_off_areas=%d exit=%d spawn=%s tail=%s dir=%s"),
+	       *M_NomadicLabels[NomadicIndex], Captured.Markers.DropOffAreas.Num(), Exit.bIsSet ? 1 : 0,
+	       *Exit.SpawnPoint.ToString(), *Exit.ArrowTail.ToString(), *Exit.Direction.ToString());
+	for (const FNomadicPreviewDropOffArea& Area : Captured.Markers.DropOffAreas)
+	{
+		UE_LOG(LogRTSVehicleBaseNav, Display, TEXT("RTS_VEHICLE_BASE_NAV preview_drop_off_area %s center=%s yaw=%.0f size=%s"),
+		       *M_NomadicLabels[NomadicIndex], *Area.Center.ToString(), Area.Yaw, *Area.Size.ToString());
+	}
+}
+
+void UVehicleBaseNavTestSubsystem::CheckPreviewMarkers()
+{
+	for (int32 NomadicIndex = 0; NomadicIndex < M_Nomadics.Num(); ++NomadicIndex)
+	{
+		const ANomadicVehicle* Nomadic = M_Nomadics[NomadicIndex].Get();
+		if (not IsValid(Nomadic) || Nomadic->GetNomadicStatus() != ENomadStatus::Building)
+		{
+			continue;
+		}
+		Check(M_PreviewMarkers.IsValidIndex(NomadicIndex) && M_PreviewMarkers[NomadicIndex].bCaptured,
+		      TEXT("preview_markers_captured_as_truck"), M_NomadicLabels[NomadicIndex]);
+		CheckPreviewTrainingExit(NomadicIndex);
+		CheckPreviewDropOffAreas(NomadicIndex);
+	}
+}
+
+void UVehicleBaseNavTestSubsystem::CheckPreviewTrainingExit(const int32 NomadicIndex)
+{
+	using namespace VehicleBaseNavTestPrivate;
+	ANomadicVehicle* Nomadic = M_Nomadics[NomadicIndex].Get();
+	const UTrainerComponent* Trainer = Nomadic->GetTrainerComponent();
+	if (not IsValid(Trainer) || not M_PreviewMarkers.IsValidIndex(NomadicIndex))
+	{
+		return;
+	}
+	const FString& Label = M_NomadicLabels[NomadicIndex];
+	const FVehicleBaseNavTestPreviewMarkers& Captured = M_PreviewMarkers[NomadicIndex];
+	const FTrainerSettings Settings = Trainer->GetTrainerSettings();
+	const UMeshComponent* TrainingMesh = Settings.TrainingMesh;
+	const bool bHasLiveSpawn = IsValid(TrainingMesh) && TrainingMesh->DoesSocketExist(Settings.SpawnSocketName);
+	Check(Captured.Markers.TrainingExit.bIsSet, TEXT("preview_exit_arrow_found"),
+	      FString::Printf(TEXT("%s spawn_socket=%s training_mesh=%s"), *Label, *Settings.SpawnSocketName.ToString(),
+	                      IsValid(TrainingMesh) ? *TrainingMesh->GetName() : TEXT("none")));
+	if (not Captured.Markers.TrainingExit.bIsSet || not bHasLiveSpawn)
+	{
+		return;
+	}
+	const FNomadicPreviewTrainingExit& Exit = Captured.Markers.TrainingExit;
+	const FVector LiveSpawn = TrainingMesh->GetSocketLocation(Settings.SpawnSocketName);
+	const FVector PreviewSpawn = Captured.PreviewPose.TransformPosition(FVector(Exit.SpawnPoint, 0.f));
+	const float SpawnOffset = FVector::Dist2D(LiveSpawn, PreviewSpawn);
+	Check(SpawnOffset <= MaxPreviewSpawnOffset, TEXT("preview_exit_arrow_at_live_spawn_socket"),
+	      FString::Printf(TEXT("%s offset=%.0f training_mesh=%s"), *Label, SpawnOffset, *TrainingMesh->GetName()));
+	if (not TrainingMesh->DoesSocketExist(Settings.DefaultWayPointSocketName))
+	{
+		return;
+	}
+	const FVector2D LiveToWayPoint(TrainingMesh->GetSocketLocation(Settings.DefaultWayPointSocketName) - LiveSpawn);
+	if (LiveToWayPoint.Size() < MinPreviewExitCompareLength)
+	{
+		return;
+	}
+	const FVector2D PreviewDirection(Captured.PreviewPose.TransformVectorNoScale(FVector(Exit.Direction, 0.f)));
+	const float DirectionDot = FVector2D::DotProduct(PreviewDirection.GetSafeNormal(), LiveToWayPoint.GetSafeNormal());
+	Check(DirectionDot >= MinPreviewExitDirectionDot, TEXT("preview_exit_arrow_points_to_rally_point"),
+	      FString::Printf(TEXT("%s dot=%.3f"), *Label, DirectionDot));
+}
+
+void UVehicleBaseNavTestSubsystem::CheckPreviewDropOffAreas(const int32 NomadicIndex)
+{
+	using namespace VehicleBaseNavTestPrivate;
+	const ANomadicVehicle* Nomadic = M_Nomadics[NomadicIndex].Get();
+	const UResourceDropOff* DropOff = Nomadic->GetResourceDropOff();
+	if (not IsValid(DropOff) || not M_PreviewMarkers.IsValidIndex(NomadicIndex))
+	{
+		return;
+	}
+	const FString& Label = M_NomadicLabels[NomadicIndex];
+	const TArray<FNomadicPreviewDropOffArea>& Areas = M_PreviewMarkers[NomadicIndex].Markers.DropOffAreas;
+	Check(Areas.Num() > 0, TEXT("preview_drop_off_area_found"),
+	      FString::Printf(TEXT("%s socket=%s station=%d"), *Label, *DropOff->GetDropOffSocketName().ToString(),
+	                      Nomadic->GetUnloadStationClass() ? 1 : 0));
+	const AResourceUnloadStation* Station = DropOff->GetUnloadStation();
+	if (not IsValid(Station))
+	{
+		const float Overhang = GetOverhangPastPreviewDropOffArea(
+			NomadicIndex, {DropOff->GetDropOffLocationNotThreadSafe()});
+		Check(Overhang <= 0.f, TEXT("preview_drop_off_area_on_live_drop_off_point"),
+		      FString::Printf(TEXT("%s overhang=%.0f"), *Label, Overhang));
+		return;
+	}
+	const TArray<FUnloadBaySettings>& Bays = Station->GetBaySettings();
+	Check(Areas.Num() == Bays.Num(), TEXT("preview_drop_off_area_per_unload_bay"),
+	      FString::Printf(TEXT("%s areas=%d bays=%d"), *Label, Areas.Num(), Bays.Num()));
+	const FTransform StationTransform(Station->GetActorRotation(), Station->GetActorLocation());
+	for (int32 BayIndex = 0; BayIndex < Bays.Num(); ++BayIndex)
+	{
+		const FVector PickWorld = StationTransform.TransformPosition(Bays[BayIndex].PickPoint);
+		const float Overhang = GetOverhangPastPreviewDropOffArea(NomadicIndex, {PickWorld});
+		Check(Overhang <= 0.f, TEXT("preview_drop_off_area_on_live_unload_bay"),
+		      FString::Printf(TEXT("%s bay=%d overhang=%.0f"), *Label, BayIndex, Overhang));
+	}
+}
+
+void UVehicleBaseNavTestSubsystem::CheckDockedHullInPreviewDropOffArea(const FVehicleBaseNavTestHarvester& TestHarvester)
+{
+	using namespace VehicleBaseNavTestPrivate;
+	const ATankMaster* Tank = TestHarvester.Drive.Vehicle.Get();
+	const UHarvester* Harvester = TestHarvester.Harvester.Get();
+	if (not IsValid(Tank) || not IsValid(Harvester) || not IsValid(Tank->GetTankMesh()))
+	{
+		return;
+	}
+	const int32 NomadicIndex = GetNomadicIndexOfDropOff(Harvester->MapTest_GetTargetDropOff());
+	if (NomadicIndex == INDEX_NONE)
+	{
+		return;
+	}
+	const USkeletalMeshComponent* Hull = Tank->GetTankMesh();
+	const FBox LocalHull = Hull->CalcLocalBounds().GetBox();
+	const FTransform& HullTransform = Hull->GetComponentTransform();
+	// The hull's centre first: it picks the area; then the four footprint corners.
+	TArray<FVector> HullPoints = {Tank->GetActorLocation()};
+	for (const double CornerX : {LocalHull.Min.X, LocalHull.Max.X})
+	{
+		for (const double CornerY : {LocalHull.Min.Y, LocalHull.Max.Y})
+		{
+			HullPoints.Add(HullTransform.TransformPosition(FVector(CornerX, CornerY, 0.f)));
+		}
+	}
+	const float Overhang = GetOverhangPastPreviewDropOffArea(NomadicIndex, HullPoints);
+	Check(Overhang <= MaxDockedHullOverhang, TEXT("docked_hull_inside_preview_drop_off_area"),
+	      FString::Printf(TEXT("%s at=%s overhang=%.0f hull=%s"), *TestHarvester.Drive.Label,
+	                      *M_NomadicLabels[NomadicIndex], Overhang, *LocalHull.GetSize().ToCompactString()));
+}
+
+float UVehicleBaseNavTestSubsystem::GetOverhangPastPreviewDropOffArea(const int32 NomadicIndex,
+                                                                    const TArray<FVector>& Points) const
+{
+	using namespace VehicleBaseNavTestPrivate;
+	if (not M_PreviewMarkers.IsValidIndex(NomadicIndex) || Points.IsEmpty())
+	{
+		return OutsideEveryAreaOverhang;
+	}
+	const FVehicleBaseNavTestPreviewMarkers& Captured = M_PreviewMarkers[NomadicIndex];
+	for (const FNomadicPreviewDropOffArea& Area : Captured.Markers.DropOffAreas)
+	{
+		const FTransform AreaTransform = FTransform(FRotator(0.f, Area.Yaw, 0.f), FVector(Area.Center, 0.f))
+			* Captured.PreviewPose;
+		const FVector2D Half = Area.Size * 0.5f;
+		const FVector FirstLocal = AreaTransform.InverseTransformPosition(Points[0]);
+		if (FMath::Abs(FirstLocal.X) > Half.X || FMath::Abs(FirstLocal.Y) > Half.Y)
+		{
+			continue;
+		}
+		float WorstOverhang = -TNumericLimits<float>::Max();
+		for (const FVector& Point : Points)
+		{
+			const FVector Local = AreaTransform.InverseTransformPosition(Point);
+			WorstOverhang = FMath::Max(WorstOverhang, FMath::Max(FMath::Abs(Local.X) - Half.X,
+			                                                     FMath::Abs(Local.Y) - Half.Y));
+		}
+		return WorstOverhang;
+	}
+	return OutsideEveryAreaOverhang;
+}
+
+void UVehicleBaseNavTestSubsystem::CheckRenderedPreviewMarkers(const ACPPConstructionPreview& Preview,
+                                                               const float PreviewYaw)
+{
+	TArray<const USceneComponent*> AreaRoots;
+	const USceneComponent* ExitArrowRoot = nullptr;
+	Preview.MapTest_GetNomadicBuildingMarkers().GetShownMarkerRoots(AreaRoots, ExitArrowRoot);
+	const TArray<FNomadicPreviewDropOffArea>& Areas = M_PreviewShotAttachments.DropOffAreas;
+	Check(AreaRoots.Num() == Areas.Num(), TEXT("preview_rendered_drop_off_area_count"),
+	      FString::Printf(TEXT("shown=%d markers=%d"), AreaRoots.Num(), Areas.Num()));
+	// The deploy puts the truck root on the preview actor's location, turned to the preview yaw.
+	const FTransform PreviewPose(FRotator(0.f, PreviewYaw, 0.f), Preview.GetActorLocation());
+	for (int32 AreaIndex = 0; AreaIndex < AreaRoots.Num() && AreaIndex < Areas.Num(); ++AreaIndex)
+	{
+		CheckRenderedPreviewMarkerRoot(AreaRoots[AreaIndex], PreviewPose, Areas[AreaIndex].Center,
+		                               Areas[AreaIndex].Yaw, FString::Printf(TEXT("drop_off_area=%d"), AreaIndex));
+	}
+	const FNomadicPreviewTrainingExit& Exit = M_PreviewShotAttachments.TrainingExit;
+	Check((ExitArrowRoot != nullptr) == Exit.bIsSet, TEXT("preview_rendered_exit_arrow_shown"),
+	      FString::Printf(TEXT("shown=%d marker=%d"), ExitArrowRoot != nullptr, Exit.bIsSet));
+	if (ExitArrowRoot == nullptr || not Exit.bIsSet)
+	{
+		return;
+	}
+	CheckRenderedPreviewMarkerRoot(ExitArrowRoot, PreviewPose, Exit.ArrowTail,
+	                               FVector(Exit.Direction, 0.f).Rotation().Yaw, TEXT("exit_arrow"));
+}
+
+void UVehicleBaseNavTestSubsystem::CheckRenderedPreviewMarkerRoot(const USceneComponent* Root,
+                                                                  const FTransform& PreviewPose,
+                                                                  const FVector2D& ExpectedLocation,
+                                                                  const float ExpectedYaw, const FString& Name)
+{
+	using namespace VehicleBaseNavTestPrivate;
+	if (not IsValid(Root))
+	{
+		Check(false, TEXT("preview_rendered_marker_at_pose"), Name + TEXT(" root missing"));
+		return;
+	}
+	const FVector Expected = PreviewPose.TransformPositionNoScale(FVector(ExpectedLocation, 0.f));
+	const FVector Actual = Root->GetComponentLocation();
+	const float Offset = FVector2D::Distance(FVector2D(Expected), FVector2D(Actual));
+	const float YawError = FMath::Abs(FRotator::NormalizeAxis(
+		Root->GetComponentRotation().Yaw - (PreviewPose.Rotator().Yaw + ExpectedYaw)));
+	Check(Offset <= MaxRenderedMarkerOffset && YawError <= MaxRenderedMarkerYawError,
+	      TEXT("preview_rendered_marker_at_pose"),
+	      FString::Printf(TEXT("%s preview_yaw=%.0f offset=%.1f yaw_error=%.1f at=%s"), *Name,
+	                      PreviewPose.Rotator().Yaw, Offset, YawError, *Actual.ToString()));
+	FHitResult GroundHit;
+	const FVector TraceStart(Actual.X, Actual.Y, Actual.Z + RenderedMarkerGroundTraceHalfHeight);
+	const FVector TraceEnd(Actual.X, Actual.Y, Actual.Z - RenderedMarkerGroundTraceHalfHeight);
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(VehicleBaseNavMarkerGround), false);
+	QueryParams.AddIgnoredActor(Root->GetOwner());
+	if (not GetWorld()->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, COLLISION_TRACE_LANDSCAPE,
+	                                             QueryParams))
+	{
+		Check(false, TEXT("preview_rendered_marker_on_ground"), Name + TEXT(" no ground under marker"));
+		return;
+	}
+	const float HeightAboveGround = Actual.Z - GroundHit.ImpactPoint.Z;
+	Check(FMath::Abs(HeightAboveGround - RenderedMarkerHeightAboveGround) <= MaxRenderedMarkerHeightError,
+	      TEXT("preview_rendered_marker_on_ground"),
+	      FString::Printf(TEXT("%s height_above_ground=%.1f"), *Name, HeightAboveGround));
+}
+
+void UVehicleBaseNavTestSubsystem::SetFogDarkeningEnabled(const bool bEnabled) const
+{
+	for (TActorIterator<AFowManager> It(GetWorld()); It; ++It)
+	{
+		TArray<UPostProcessComponent*> PostProcesses;
+		It->GetComponents<UPostProcessComponent>(PostProcesses);
+		for (UPostProcessComponent* PostProcess : PostProcesses)
+		{
+			if (IsValid(PostProcess))
+			{
+				PostProcess->bEnabled = bEnabled;
+			}
+		}
+	}
+}
+
+int32 UVehicleBaseNavTestSubsystem::GetNomadicIndexOfDropOff(const UResourceDropOff* DropOff) const
+{
+	for (int32 NomadicIndex = 0; NomadicIndex < M_Nomadics.Num(); ++NomadicIndex)
+	{
+		const ANomadicVehicle* Nomadic = M_Nomadics[NomadicIndex].Get();
+		if (IsValid(Nomadic) && IsValid(DropOff) && Nomadic->GetResourceDropOff() == DropOff)
+		{
+			return NomadicIndex;
+		}
+	}
+	return INDEX_NONE;
 }
 
 void UVehicleBaseNavTestSubsystem::Check(const bool bCondition, const FString& Description, const FString& Details)
