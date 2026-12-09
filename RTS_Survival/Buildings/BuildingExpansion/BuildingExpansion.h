@@ -19,6 +19,8 @@
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "BxpVatLoop/BxpVatLoopMeshes.h"
+#include "BxpPaidConstruction/BxpPaidConstruction.h"
+#include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 
 #include "BuildingExpansion.generated.h"
 
@@ -43,6 +45,7 @@ struct FSwapToDestroyedMesh;
 class UGeometryCollection;
 class UBxpCraneRigComponent;
 class UBxpAnimatedCraneComponent;
+class UPlayerResourceManager;
 enum class EBuildingExpansionStatus : uint8;
 enum class EBuildingExpansionType : uint8;
 class RTS_SURVIVAL_API IBuildingExpansionOwner;
@@ -139,6 +142,36 @@ public:
 		const FVector& Location,
 		const FRotator& Rotation,
 		const FName& AttachedToSocketName);
+
+	/**
+	 * @brief A new expansion the player placed: built like StartExpansionConstructionAtLocation, but it pays its cost
+	 * per construction second instead of at placement, the way a field defense queue item does. It stalls (and shows
+	 * the "Not Enough" text) while the player is short, and the expansions of one owner build one at a time in the
+	 * order they were placed.
+	 * @param Location The location to start the construction.
+	 * @param Rotation The rotation of the building expansion.
+	 * @param AttachedToSocketName The socket this bxp is attached to; only for socket construction.
+	 * @param ResourceManager The paying player's resources.
+	 */
+	void StartPaidExpansionConstructionAtLocation(
+		const FVector& Location,
+		const FRotator& Rotation,
+		const FName& AttachedToSocketName,
+		UPlayerResourceManager* ResourceManager);
+
+	/** @return Whether this expansion pays while it is built and is not finished yet. */
+	bool GetIsUnfinishedPaidConstruction() const;
+
+	/** @return What this unfinished expansion has paid so far; a cancelled construction refunds this. */
+	const TMap<ERTSResourceType, int32>& GetPaidConstructionCost() const { return M_PaidConstruction.GetPaidCost(); }
+
+	/** @return Whether this expansion pays while it is built and was placed before the given queue order. */
+	bool GetIsPaidConstructionAhead(const int64 QueueOrder) const;
+
+#if RTS_WITH_MAP_TESTS
+	/** @return Map tests: how much of a paid construction is paid for, 0..1; -1 when it does not pay while built. */
+	float MapTest_GetPaidConstructionFraction() const;
+#endif
 
 	/**
 	 * @brief Field defenses: builds this expansion at a spot the player planned from a trainer's queue. Unlike a
@@ -696,6 +729,38 @@ private:
 	// (a Requisition Office discount may have ended since).
 	UPROPERTY()
 	TMap<ERTSResourceType, int32> M_PaidFieldDefenseCost;
+
+	// ---------------- Paid construction (new expansions pay per construction second) ----------------
+	UPROPERTY()
+	FBxpPaidConstruction M_PaidConstruction;
+
+	// Pays the next construction second, once per second.
+	FTimerHandle M_PaidConstructionTimerHandle;
+
+	// The red "Not Enough <Resource>!" text over this expansion while the payments stall.
+	FInsufficientResourceText M_PaidConstructionShortfallText;
+
+	// Pays the next second when it is this expansion's turn; stalls and shows the shortfall text when short.
+	void PaidConstruction_Tick();
+
+	// @return Whether no earlier placed expansion of the same owner still has payments to make.
+	bool PaidConstruction_GetIsTurn() const;
+
+	// Moves the progress bar and the construction animation (materials or VAT deploy) to the paid progress.
+	void PaidConstruction_SyncProgress(const bool bIsPaused);
+
+	// The last second is paid: material constructions finish now, a VAT deploy finishes when it reaches the end.
+	void PaidConstruction_OnFullyPaid();
+
+	/**
+	 * @brief A pack-up that ends before the construction was paid off does not leave a packed expansion (it would
+	 * unpack for free): the payments are refunded and the slot is freed.
+	 * @return True when this expansion was such a construction and is now destroyed.
+	 */
+	bool PaidConstruction_TryRefundOnPackUpFinished();
+
+	// The placement common to every new or unpacked construction: status, transform, construction mesh, nav.
+	void PlaceForConstruction(const FVector& Location, const FRotator& Rotation, const FName& AttachedToSocketName);
 
 	/**
 	 * @brief Puts the cached original materials back on the first slots, the field defense version of the

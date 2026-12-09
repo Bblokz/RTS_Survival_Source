@@ -258,8 +258,19 @@ void UBreakthroughBunkersTestSubsystem::CheckBarriersTab()
 	{
 		return;
 	}
-	Check(Barriers->Options.Contains(MakeOption(EBuildingExpansionType::BTX_GerRailPakBunker)),
-	      TEXT("rail_pak_bunker_in_barriers_tab"));
+	// The doctrine's bunkers have a tab of their own since the trench positions took the free Barriers slots.
+	const FTrainingSubSectionState* BunkersTab = Trainer->GetTrainingSubSections().FindByPredicate(
+		[](const FTrainingSubSectionState& SubSection)
+		{
+			return SubSection.DisplayName.ToString() == TEXT("Bunkers");
+		});
+	Check(BunkersTab != nullptr, TEXT("hq_has_bunkers_tab"));
+	if (BunkersTab == nullptr)
+	{
+		return;
+	}
+	Check(BunkersTab->Options.Contains(MakeOption(EBuildingExpansionType::BTX_GerRailPakBunker)),
+	      TEXT("rail_pak_bunker_in_bunkers_tab"));
 	const ACPPController* Controller = GetPlayerController();
 	const UMainGameUI* MainGameUI = IsValid(Controller) ? Controller->GetMainMenuUI() : nullptr;
 	const UTrainingMenuManager* MenuManager = IsValid(MainGameUI) ? MainGameUI->GetTrainingMenuManager() : nullptr;
@@ -268,7 +279,7 @@ void UBreakthroughBunkersTestSubsystem::CheckBarriersTab()
 	for (const EBuildingExpansionType Bunker : Bunkers)
 	{
 		const FString Name = Global_GetBxpTypeEnumAsString(Bunker);
-		Check(Barriers->Options.Contains(MakeOption(Bunker)), Name + TEXT("_in_barriers_tab"));
+		Check(BunkersTab->Options.Contains(MakeOption(Bunker)), Name + TEXT("_in_bunkers_tab"));
 		const URTSRequirement* Requirement = IsValid(MenuManager)
 			                                     ? MenuManager->GetTrainingOptionState(MakeOption(Bunker)).RTSRequirement
 			                                     : nullptr;

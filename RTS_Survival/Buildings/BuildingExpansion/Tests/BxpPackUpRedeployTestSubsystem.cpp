@@ -43,7 +43,8 @@ namespace BxpPackUpRedeployTestPrivate
 	constexpr float TruckSpawnTimeoutSeconds = 30.f;
 	constexpr float DeployTimeoutSeconds = 60.f;
 	constexpr float BxpLoadTimeoutSeconds = 30.f;
-	constexpr float BxpBuildTimeoutSeconds = 60.f;
+	// New expansions of one owner build one at a time (paid construction), so the slots take turns.
+	constexpr float BxpBuildTimeoutSeconds = 180.f;
 	constexpr float PackUpTimeoutSeconds = 60.f;
 	constexpr float ReplacedBxpTimeoutSeconds = 30.f;
 	constexpr float LocationTolerance = 5.f;

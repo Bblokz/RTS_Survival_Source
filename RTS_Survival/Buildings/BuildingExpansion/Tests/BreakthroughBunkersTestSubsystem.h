@@ -27,9 +27,9 @@ enum class EBreakthroughBunkersTestStage : uint8
 
 /**
  * @brief -BreakthroughBunkersValidate: the Breakthrough doctrine's concrete bunkers through the HQ's field defense flow.
- * The player is set to the Breakthrough doctrine, a German HQ is spawned and deployed; its Barriers tab must show the
- * rail Pak bunker and the Flak 88, Flakvierling and Pz 38(t) bunkers within the nine visible slots, each bunker must
- * need the Communication Center. Each bunker is then planned on free ground near the HQ as the placement click does,
+ * The player is set to the Breakthrough doctrine, a German HQ is spawned and deployed; its Bunkers tab (the trench
+ * positions took the free Barriers slots) must show the rail Pak bunker and the Flak 88, Flakvierling and Pz 38(t)
+ * bunkers, no tab may hold more than the nine visible slots, and each bunker must need the Communication Center. Each bunker is then planned on free ground near the HQ as the placement click does,
  * built by the queue, and checked: its type from the Blueprint, the price taken, procedural holes and its turret.
  * Optional -BtBunkersAnchorX= / -BtBunkersAnchorY=. Log lines RTS_BTBUNKERS_TEST; not in shipping builds.
  */

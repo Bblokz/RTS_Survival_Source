@@ -35,6 +35,9 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationData.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
+#include "RTS_Survival/Player/PlayerError/PlayerError.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpOwnerComp/BuildingExpansionOwnerComp.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
@@ -129,17 +132,11 @@ void ABuildingExpansion::OnBuildingExpansionCreatedByOwner(const TScriptInterfac
 }
 
 
-void ABuildingExpansion::StartExpansionConstructionAtLocation(
+void ABuildingExpansion::PlaceForConstruction(
 	const FVector& Location,
 	const FRotator& Rotation,
 	const FName& AttachedToSocketName)
 {
-	if (not GetIsValidBuildingMeshComponent())
-	{
-		return;
-	}
-
-
 	if (M_StatusBuildingExpansion == EBuildingExpansionStatus::BXS_LookingForPlacement)
 	{
 		OnNewConstructionLocationPropagateStatus(EBuildingExpansionStatus::BXS_BeingBuild, Rotation,
@@ -160,6 +157,18 @@ void ABuildingExpansion::StartExpansionConstructionAtLocation(
 	// Set the construction mesh on the building expansion.
 	BuildingMeshComponent->SetStaticMesh(M_ConstructionMesh);
 	FBuildingExpansionNavFootprint::EnableOnPlacement(*this);
+}
+
+void ABuildingExpansion::StartExpansionConstructionAtLocation(
+	const FVector& Location,
+	const FRotator& Rotation,
+	const FName& AttachedToSocketName)
+{
+	if (not GetIsValidBuildingMeshComponent())
+	{
+		return;
+	}
+	PlaceForConstruction(Location, Rotation, AttachedToSocketName);
 
 	if (GetUsesDeployAnimation())
 	{
@@ -172,6 +181,189 @@ void ABuildingExpansion::StartExpansionConstructionAtLocation(
 	// Starts the progress bar and timer to reapply the original materials.
 	StartConstructionAnimation(M_BuildingTime);
 	BP_OnStartBxpConstruction();
+}
+
+void ABuildingExpansion::StartPaidExpansionConstructionAtLocation(
+	const FVector& Location,
+	const FRotator& Rotation,
+	const FName& AttachedToSocketName,
+	UPlayerResourceManager* ResourceManager)
+{
+	if (not GetIsValidBuildingMeshComponent())
+	{
+		return;
+	}
+	if (M_StatusBuildingExpansion != EBuildingExpansionStatus::BXS_LookingForPlacement || not IsValid(ResourceManager))
+	{
+		// Unpacking (already paid) or no one to pay: the regular timed construction.
+		StartExpansionConstructionAtLocation(Location, Rotation, AttachedToSocketName);
+		return;
+	}
+	const FBxpData BxpData = URTSBlueprintFunctionLibrary::BP_GetPlayerBxpData(M_BuildingExpansionType, this);
+	M_PaidConstruction.Start(BxpData.Cost.ResourceCosts, M_BuildingTime, ResourceManager);
+	PlaceForConstruction(Location, Rotation, AttachedToSocketName);
+
+	if (GetUsesDeployAnimation())
+	{
+		// Plays toward built but holds at the paid progress (0 until the first second is paid).
+		constexpr float NewConstructionProgress = 0.f;
+		StartDeployAnimationConstruction(NewConstructionProgress);
+	}
+	else
+	{
+		// The payments drive the progress: the materials are cached here and revealed by each paid second.
+		CacheOriginalMaterials();
+		M_MaterialIndex = 0;
+		ApplyConstructionMaterial();
+		CreateSmokeSystems(M_AmountSmokes);
+		PaidConstruction_SyncProgress(true);
+	}
+	BP_OnStartBxpConstruction();
+
+	UWorld* World = GetWorld();
+	if (not EnsureWorldIsValid(World, "ABuildingExpansion::StartPaidExpansionConstructionAtLocation"))
+	{
+		return;
+	}
+	constexpr float PaymentInterval = 1.f;
+	constexpr bool bLoop = true;
+	World->GetTimerManager().SetTimer(M_PaidConstructionTimerHandle, this, &ABuildingExpansion::PaidConstruction_Tick,
+	                                  PaymentInterval, bLoop);
+}
+
+bool ABuildingExpansion::GetIsUnfinishedPaidConstruction() const
+{
+	// Finishing the construction forgets the payments.
+	return M_PaidConstruction.GetIsStarted();
+}
+
+bool ABuildingExpansion::GetIsPaidConstructionAhead(const int64 QueueOrder) const
+{
+	return M_PaidConstruction.GetIsActive() && M_PaidConstruction.GetQueueOrder() < QueueOrder;
+}
+
+#if RTS_WITH_MAP_TESTS
+float ABuildingExpansion::MapTest_GetPaidConstructionFraction() const
+{
+	return M_PaidConstruction.GetIsStarted() ? M_PaidConstruction.GetPaidFraction() : -1.f;
+}
+#endif
+
+void ABuildingExpansion::PaidConstruction_Tick()
+{
+	if (not M_PaidConstruction.GetIsActive())
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(M_PaidConstructionTimerHandle);
+		}
+		return;
+	}
+	if (M_StatusBuildingExpansion != EBuildingExpansionStatus::BXS_BeingBuild)
+	{
+		// Packing up: no payments until a cancelled pack-up resumes the construction.
+		return;
+	}
+	if (not PaidConstruction_GetIsTurn())
+	{
+		// An expansion of the same owner that was placed earlier builds first.
+		PaidConstruction_SyncProgress(true);
+		return;
+	}
+	EPlayerError Shortfall = EPlayerError::Error_None;
+	if (not M_PaidConstruction.TryPayNextTick(Shortfall))
+	{
+		PaidConstruction_SyncProgress(true);
+		const UPlayerResourceManager* ResourceManager = M_PaidConstruction.GetResourceManager();
+		if (IsValid(ResourceManager))
+		{
+			const int32 MissingAmount = FInsufficientResourceText::GetMissingAmountToFinish(
+				*ResourceManager, Shortfall, M_PaidConstruction.GetRemainingCost());
+			M_PaidConstructionShortfallText.TryShow(this, Shortfall, GetActorLocation(), MissingAmount);
+		}
+		return;
+	}
+	PaidConstruction_SyncProgress(false);
+	if (not M_PaidConstruction.GetIsActive())
+	{
+		PaidConstruction_OnFullyPaid();
+	}
+}
+
+bool ABuildingExpansion::PaidConstruction_GetIsTurn() const
+{
+	if (not M_Owner.GetObject() || not IsValid(M_Owner.GetObject()))
+	{
+		return true;
+	}
+	const int64 MyQueueOrder = M_PaidConstruction.GetQueueOrder();
+	for (const FBuildingExpansionItem& EachItem : M_Owner->GetBuildingExpansions())
+	{
+		const ABuildingExpansion* Other = EachItem.Expansion;
+		if (Other == this || not IsValid(Other))
+		{
+			continue;
+		}
+		if (Other->GetBuildingExpansionStatus() == EBuildingExpansionStatus::BXS_BeingBuild
+			&& Other->GetIsPaidConstructionAhead(MyQueueOrder))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void ABuildingExpansion::PaidConstruction_SyncProgress(const bool bIsPaused)
+{
+	const float PaidFraction = M_PaidConstruction.GetPaidFraction();
+	if (GetIsValidProgressBarWidget() && M_BuildingTime > 0.f)
+	{
+		// While running, the bar moves on toward the next paid second like a field defense's bar does.
+		M_ProgressBarWidget->SyncProgressBar(M_BuildingTime, PaidFraction * M_BuildingTime, bIsPaused);
+	}
+	if (GetUsesDeployAnimation())
+	{
+		M_DeployAnimationComponent->SetProgressCap(PaidFraction);
+		return;
+	}
+	RevealCachedMaterialsUpTo(FMath::FloorToInt32(PaidFraction * M_CachedOriginalMaterials.Num()));
+}
+
+void ABuildingExpansion::PaidConstruction_OnFullyPaid()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_PaidConstructionTimerHandle);
+	}
+	if (GetUsesDeployAnimation())
+	{
+		// The deploy plays its last paid part and calls OnDeployAnimationConstructionFinished.
+		return;
+	}
+	RevealCachedMaterialsUpTo(M_CachedOriginalMaterials.Num());
+	ResetCachedMaterials();
+	OnFinishedExpansionConstruction();
+}
+
+bool ABuildingExpansion::PaidConstruction_TryRefundOnPackUpFinished()
+{
+	if (not M_PaidConstruction.GetIsStarted())
+	{
+		// Built (the payments are forgotten then) or never paid while built.
+		return false;
+	}
+	if (UPlayerResourceManager* ResourceManager = M_PaidConstruction.GetResourceManager())
+	{
+		(void)ResourceManager->RefundCosts(M_PaidConstruction.GetPaidCost());
+	}
+	M_PaidConstruction.Reset();
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_PaidConstructionTimerHandle);
+	}
+	// Not packed: EndPlay frees the owner's slot instead of keeping a packed expansion of this type.
+	Destroy();
+	return true;
 }
 
 void ABuildingExpansion::StartFieldDefenseConstruction(const FVector& Location, const FRotator& Rotation)
@@ -331,7 +523,21 @@ void ABuildingExpansion::CancelPackUpBuildingExpansion()
 	SpawnBuildingAttachments();
 	SetMeshToBuildingMesh();
 	World->GetTimerManager().ClearTimer(MaterialReapplyTimerHandle);
-	if (M_TimeElapsedWhenConstructionCancelled != 0.f)
+	if (M_PaidConstruction.GetIsStarted())
+	{
+		// Packed while it was paying for its construction: show the paid progress again; the payments resume.
+		SetStatusAndPropagateToOwner(EBuildingExpansionStatus::BXS_BeingBuild);
+		ApplyConstructionMaterial();
+		M_MaterialIndex = 0;
+		PaidConstruction_SyncProgress(true);
+		if (not M_PaidConstruction.GetIsActive())
+		{
+			PaidConstruction_OnFullyPaid();
+		}
+		OnBxpCancelPackingUp.Broadcast();
+		BP_OnCancelledPackUpBxp();
+	}
+	else if (M_TimeElapsedWhenConstructionCancelled != 0.f)
 	{
 		// This bxp was packed while being built, restart the construction.
 		SetStatusAndPropagateToOwner(EBuildingExpansionStatus::BXS_BeingBuild);
@@ -361,6 +567,10 @@ void ABuildingExpansion::CancelPackUpBuildingExpansion()
 
 void ABuildingExpansion::FinishPackUpExpansion()
 {
+	if (PaidConstruction_TryRefundOnPackUpFinished())
+	{
+		return;
+	}
 	RemoveExtraResourceStorage();
 	RemoveFieldDefenseDiscount();
 	RemoveGlobalAbilityCooldownBonus();
@@ -570,6 +780,7 @@ void ABuildingExpansion::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_PackUpAttachmentRemovalTimerHandle);
+		World->GetTimerManager().ClearTimer(M_PaidConstructionTimerHandle);
 	}
 	Super::EndPlay(EndPlayReason);
 	if (EndPlayReason == EEndPlayReason::Destroyed)
@@ -1220,6 +1431,12 @@ void ABuildingExpansion::CheckForUpgrades()
 
 void ABuildingExpansion::OnFinishedExpansionConstruction()
 {
+	// Paid off: a later pack-up keeps it as a packed expansion like any other built one.
+	M_PaidConstruction.Reset();
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_PaidConstructionTimerHandle);
+	}
 	if (not GetIsValidProgressBarWidget())
 	{
 		return;
@@ -2320,6 +2537,11 @@ void ABuildingExpansion::StartDeployAnimationConstruction(const float StartProgr
 		StartProgress, bTowardBuilt, M_BuildingTime,
 		FOnNomadicDeployAnimationFinished::CreateUObject(this,
 		                                                 &ABuildingExpansion::OnDeployAnimationConstructionFinished));
+	if (M_PaidConstruction.GetIsStarted())
+	{
+		// Holds at what is paid for; each paid second raises the cap.
+		PaidConstruction_SyncProgress(M_PaidConstruction.GetIsActive());
+	}
 }
 
 void ABuildingExpansion::StartDeployAnimationPackUp(const float TotalTime)

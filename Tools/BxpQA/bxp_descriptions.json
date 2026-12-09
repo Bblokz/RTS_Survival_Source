@@ -44,8 +44,8 @@
   "BTX_RefKaskade": {
     "name": "Kaskade Distillation",
     "tooltip": "Radixite storage",
-    "description": "Three distillation columns and a bank of glass receivers. Adds <Text_Accent>+750 radixite storage</> to this refinery.",
-    "facts": "ExtraResourceStorage Radixite = RefKaskadeExtraRadixiteStorage = RefineryRadixiteStorage/2 = 750 (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:210-215, Source/RTS_Survival/DeveloperSettings.h:83-85). Cost 300 R / 200 M, no energy.",
+    "description": "Three distillation columns and a bank of glass receivers. Adds <Text_Accent>+1000 radixite storage</> to this refinery.",
+    "facts": "ExtraResourceStorage Radixite = RefKaskadeExtraRadixiteStorage = 1000 (Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:210-215, Source/RTS_Survival/DeveloperSettings.h:83-85). Cost 300 R / 200 M, no energy.",
     "offered_by": "Strike Division only: Refinery (Economic) Source/RTS_Survival/Game/GameState/CPPGameState.cpp:1047-1050"
   },
   "BTX_RefFlakStand": {

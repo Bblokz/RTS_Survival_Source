@@ -110,14 +110,15 @@ TArray<FBxpPackUpTakeoverStep> UW_BxpPackUpTakeover::MakeSteps() const
 	// disabled (UMainGameUI::OnTruckConverted). On deploy, OnConvertToBuilding_PlacePackedBxps re-places Socket and
 	// AtBuildingOrigin expansions at once (BatchAsyncLoadAttachedPackedBxps); they rebuild over M_BuildingTime.
 	// Free ones stay BXS_PackedUp until the slot is clicked (RebuildPackedExpansion -> preview); a packed placement is
-	// never paid for (PlaceBxpIfAsyncLoaded) and a cancel keeps it packed.
+	// never paid for (PlaceBxpIfAsyncLoaded) and a cancel keeps it packed. A new expansion pays per construction second
+	// (FBxpPaidConstruction); one packed before it was paid off is refunded and its slot freed instead of packed.
 	TArray<FBxpPackUpTakeoverStep> Steps;
 	FBxpPackUpTakeoverStep& PackStep = Steps.AddDefaulted_GetRef();
 	PackStep.Label = NSLOCTEXT("BxpPackUpTakeover", "PackLabel", "PACK UP");
 	PackStep.Title = NSLOCTEXT("BxpPackUpTakeover", "PackTitle", "Expansions pack up too");
 	PackStep.Body = NSLOCTEXT("BxpPackUpTakeover", "PackBody",
-	                          "Every expansion folds away with the building, also one still being built. Its slot in "
-	                          "the bottom panel keeps it, marked as packed.");
+	                          "Every built expansion folds away with the building. Its slot in the bottom panel keeps "
+	                          "it, marked as packed. One still being built is cancelled and refunds what it paid.");
 
 	FBxpPackUpTakeoverStep& RoadStep = Steps.AddDefaulted_GetRef();
 	RoadStep.Label = NSLOCTEXT("BxpPackUpTakeover", "RoadLabel", "ON THE ROAD");
