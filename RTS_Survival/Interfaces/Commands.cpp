@@ -2450,6 +2450,11 @@ ECommandQueueError ICommands::HarvestResource(
 	}
 	if (bSetUnitToIdle)
 	{
+		// Before the reset ends the queue wait: an order for another resource then dumps the cargo on board.
+		if (UHarvester* Harvester = GetIsHarvester())
+		{
+			Harvester->OnHarvestOrderInterruptsCommand();
+		}
 		SetUnitToIdleForNewOrder();
 	}
 	ECommandQueueError Error = UnitCommandData->AddAbilityToTCommands(EAbilityID::IdHarvestResource,
@@ -2473,6 +2478,12 @@ ECommandQueueError ICommands::ReturnCargo(const bool bSetUnitToIdle)
 	}
 	if (bSetUnitToIdle)
 	{
+		// Already queued for a bay with that cargo: keep the place in the queue (it says it is waiting) instead of
+		// starting over at the back.
+		if (UHarvester* Harvester = GetIsHarvester(); Harvester && Harvester->TryAbsorbReturnCargoOrderWhileQueued())
+		{
+			return ECommandQueueError::NoError;
+		}
 		SetUnitToIdleForNewOrder();
 	}
 	ECommandQueueError Error = UnitCommandData->AddAbilityToTCommands(EAbilityID::IdReturnCargo,

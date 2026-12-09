@@ -38,13 +38,18 @@ enum class EUnloadEndReason : uint8;
  * Applied in code on top of the Blueprint values (SetupHarvester cargo, tech capacity upgrades, the resource's
  * AmountPerHarvest), so every harvester gets it without data edits.
  * A harvester can opt its base cargo out with SetupHarvester's bUseExactCargoCapacity (Pz I).
+ * 2026-12-09: cargo space doubled for every harvester (owner's eco change). The unload time does not change: each
+ * station splits the cargo into a fixed number of chunks (TripsPerUnload / BarsPerUnload), so chunks get bigger.
  */
 namespace HarvesterYield
 {
-	// Cargo capacity multiplier on SetupHarvester's MaxCargoPerResource and on capacity upgrades.
-	constexpr int32 CargoCapacityMultiplier = 3;
-	// Multiplier on the resource's AmountPerHarvest for every harvest operation (saw cut).
-	constexpr int32 HarvestYieldMultiplier = 3;
+	// Cargo capacity multiplier on SetupHarvester's MaxCargoPerResource and on capacity upgrades (x3, doubled 2026-12-09).
+	constexpr int32 CargoCapacityMultiplier = 6;
+	// Base cargo multiplier for harvesters that pass bUseExactCargoCapacity (Pz I): the 2026-12-09 doubling only.
+	constexpr int32 ExactCargoCapacityMultiplier = 2;
+	// Multiplier on the resource's AmountPerHarvest for every harvest operation (saw cut) (x3, doubled 2026-12-09 with
+	// the cargo so a full load still takes the same number of cuts).
+	constexpr int32 HarvestYieldMultiplier = 6;
 }
 
 /**
@@ -62,6 +67,15 @@ struct FHarvesterCargoPackSettings
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = "0.05"))
 	float PackScale = 0.5f;
+};
+
+/** A harvest order that arrived while the harvester stood in a bay queue (OnHarvestOrderInterruptsCommand). */
+struct FHarvesterQueueDumpOrder
+{
+	// The station whose queue it left; the reset clears the queue state before the order runs.
+	TWeakObjectPtr<AResourceUnloadStation> Station;
+	// Only the command started in this frame may use it: an order that was refused or held leaves nothing behind.
+	uint64 Frame = MAX_uint64;
 };
 
 /**
@@ -210,6 +224,24 @@ public:
 	 * docking fails), that command ends instead of going on harvesting, so the order runs.
 	 */
 	void HoldNewOrderUntilUnloaded();
+
+	/**
+	 * @brief A Return Cargo order that would interrupt the running command. A harvester already queued for a bay is
+	 * returning its cargo: it keeps its place in the queue and shows "Waiting for Drop-Off" instead. Any other
+	 * harvester runs the order; if it was the player's, a "Waiting for Drop-Off: Storage Full" reply skips the spam guard.
+	 * @return True when the order was absorbed this way and must not reset the harvester.
+	 */
+	bool TryAbsorbReturnCargoOrderWhileQueued();
+
+	/**
+	 * @brief A harvest order is about to interrupt the running command. Notes whether the harvester waits in a bay
+	 * queue now: if the order is for another resource type, the cargo on board is dumped there and the harvester goes
+	 * straight to the new resource (ExecuteHarvestResourceCommand) instead of queueing again.
+	 */
+	void OnHarvestOrderInterruptsCommand();
+
+	/** @return True while the harvester stands in an unload station's queue for a free bay (not while driving in). */
+	bool GetIsWaitingInUnloadQueue() const;
 	bool MapTest_GetIsHoldingOrder() const { return bM_EndCommandAfterUnload; }
 	/** @return Whether the unload progress bar shows now; OutFill is its fill (0..1). */
 	bool MapTest_GetUnloadProgress(float& OutFill) const;
@@ -227,6 +259,11 @@ public:
 	int32 MapTest_GetInstantDropOffCount() const { return M_InstantDropOffCount; }
 	/** @return The waiting slot while queued for a bay; INDEX_NONE otherwise (also while still driving in). */
 	int32 MapTest_GetUnloadQueueSlot() const { return M_UnloadQueue.Slot; }
+	/** @return Where a pack dumped from Station's queue would go now (GetCargoPackLocation). */
+	FVector MapTest_GetQueueDumpPackLocation(const AResourceUnloadStation& Station) const
+	{
+		return GetCargoPackLocation(&Station);
+	}
 	UResourceDropOff* MapTest_GetTargetDropOff() const { return M_TargetDropOff.Get(); }
 	/** @return The last pack this harvester left with dumped cargo (TryDumpCargoForPendingResourceSwitch), or null. */
 	ACPPResourceMaster* MapTest_GetLastCargoPack() const { return M_LastCargoPack.Get(); }
@@ -268,8 +305,8 @@ protected:
 	 * @param OwnerMeshComponent The mesh component of the owner of this component.
 	 * @param HarvesterRadius The radius from the harvester location to the end of the tools; Used to determine the right
 	 * harvesting position.
-	 * @param bUseExactCargoCapacity True to use MaxCargoPerResource as it is, without
-	 * HarvesterYield::CargoCapacityMultiplier. Capacity upgrades are still multiplied.
+	 * @param bUseExactCargoCapacity True to use MaxCargoPerResource times HarvesterYield::ExactCargoCapacityMultiplier
+	 * instead of HarvesterYield::CargoCapacityMultiplier. Capacity upgrades are still multiplied.
 	 */
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void SetupHarvester(
@@ -417,7 +454,7 @@ private:
 	 * left on the ground as a harvestable pack so the harvester starts on the new order at once.
 	 * @return Whether the cargo was dumped and the harvester moved on to the pending resource.
 	 */
-	bool TryDumpCargoForPendingResourceSwitch();
+	bool TryDumpCargoForPendingResourceSwitch(const AResourceUnloadStation* QueueStation = nullptr);
 
 	/**
 	 * @brief Spawns the pack for the dumped cargo beside the harvester.
@@ -425,13 +462,24 @@ private:
 	 * @param Amount Exactly what the pack holds.
 	 * @return The pack, or null when the type has no pack class or the spawn failed.
 	 */
-	ACPPResourceMaster* SpawnCargoPack(const ERTSResourceType ResourceType, const int32 Amount);
+	ACPPResourceMaster* SpawnCargoPack(const ERTSResourceType ResourceType, const int32 Amount,
+	                                   const AResourceUnloadStation* QueueStation);
 
 	/** @brief Editor builds: finishes compiling the pack's meshes so the rescale cannot finish them mid nav update. */
 	static void FinishPackMeshCompilation(const AActor& Pack);
 
-	/** @return A free spot on the ground beside the harvester, away from the drop-off it last went to. */
-	FVector GetCargoPackLocation() const;
+	/**
+	 * @return A free spot on the ground beside the harvester: away from the drop-off it last went to, or, dumped from
+	 * QueueStation's queue, across that station's waiting line and clear of its waiting slots and bay approaches.
+	 */
+	FVector GetCargoPackLocation(const AResourceUnloadStation* QueueStation) const;
+
+	/**
+	 * @brief Pack directions for a dump from Station's queue (across its waiting line, the side away from the station
+	 * first) and the spots the pack must keep clear of (waiting slots, bay approaches).
+	 */
+	void GetQueueDumpPackCandidates(const AResourceUnloadStation& Station, const FVector& HarvesterLocation,
+	                                TArray<FVector>& OutDirections, TArray<FVector>& OutKeepClear) const;
 
 	void ShowCargoDumpedText(const FVector& PackLocation, const ERTSResourceType ResourceType, const int32 Amount) const;
 
@@ -550,7 +598,13 @@ private:
 	/** @return the percentage of space */
 	int32 GetPercentageCapacityFilled(ERTSResourceType ResourceType) const;
 	
-	bool CheckHasOtherCargo(TWeakObjectPtr<UResourceComponent> NewTargetResource);
+	/**
+	 * @brief Cargo of another type than the new resource goes to a drop-off first, or is dumped beside the harvester
+	 * when DumpAtQueueOf is set (the order came while it waited in that station's bay queue).
+	 * @return True when the harvester now deals with that cargo (drop-off trip, or dumped and on to the resource).
+	 */
+	bool CheckHasOtherCargo(TWeakObjectPtr<UResourceComponent> NewTargetResource,
+	                        const AResourceUnloadStation* DumpAtQueueOf);
 
 	// This is set after we obtained the target location for harvesting; we keep track of this to
 	// deregister this point from the resource once this harvester is done harvesting and another harvester can take that
@@ -673,6 +727,27 @@ private:
 	bool ConsumeTeleportAllowanceOrBlacklist(const EHarvesterAIAction ActionGroup);
 
 	void OnNoDropOffsFound_DisplayMessage();
+
+	/**
+	 * @brief Green "Waiting for Drop-Off" over the harvester (human player only): it has a drop-off for its cargo and
+	 * waits for a free bay there, or for room in a full storage (bStorageFull).
+	 * @param bForce Skip the spam guard: the player just ordered Return Cargo and must see why nothing changes.
+	 */
+	void ShowWaitingForDropOffText(bool bStorageFull, bool bForce);
+
+	/** @return True when an active drop-off of this harvester's player takes the cargo type but has no room left. */
+	bool GetHasFullDropOffForCargo(ERTSResourceType ResourceType) const;
+
+	float M_LastWaitingForDropOffMessageTime = -1000.f;
+
+	// Set by OnHarvestOrderInterruptsCommand while the harvester waits in a bay queue; the next harvest command uses it.
+	FHarvesterQueueDumpOrder M_QueueDumpOrder;
+
+	// The last Return Cargo order came from the player (not the harvester's own idle check): its storage-full reply
+	// skips the spam guard. Consumed by the drop-off search it started.
+	bool bM_PlayerOrderedReturnCargo = false;
+	// True while the harvester orders Return Cargo itself (idle check, autonomous loop).
+	bool bM_IssuingOwnReturnCargo = false;
 
 	// keeps track of when the last message was so we do not spam.
 	float M_LastNoDropOffMessageTime = 0.f;

@@ -522,7 +522,11 @@ void UResourceDropOff::DeRegisterFromGameResourceManager()
 			{
 				if (UGameResourceManager* GameResourceManager = CPPGameState->GetGameResourceManager())
 				{
-					GameResourceManager->RegisterResourceDropOff(this, false, GetOwningPlayer());
+					// During BeginDestroy the owner is gone: that is the normal end of a destroyed drop-off, not an
+					// error, and the manager finds the entry by the drop-off itself.
+					constexpr int8 NoOwningPlayer = 0;
+					GameResourceManager->RegisterResourceDropOff(
+						this, false, IsValid(GetOwner()) ? GetOwningPlayer() : NoOwningPlayer);
 				}
 				else
 				{

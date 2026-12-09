@@ -75,6 +75,10 @@ struct FUnloadTestHarvester
 	float WaitEndedPhaseSeconds = 0.f;
 	// The HQ's third harvester is ordered home only once both bays are taken.
 	bool bReturnOrdered = false;
+	// Return Cargo was ordered again once it stood in the queue (CheckReturnCargoKeepsQueuePlace).
+	bool bQueueReorderChecked = false;
+	// The queue dump spot was measured at the waiting slot (CheckQueueDumpPackSpot).
+	bool bQueueDumpSpotChecked = false;
 };
 
 /**
@@ -173,6 +177,10 @@ private:
 	void TickOrderQueuedHarvester(const AResourceUnloadStation& Station);
 	/** @brief The harvester that waited kept its cargo, waited at the waiting spot clear of the docked ones, docked. */
 	void CheckQueuedHarvesterResults(const AResourceUnloadStation& Station, int32 ExpectedWaiters);
+	/** @brief A second Return Cargo order to a queued harvester: it must keep its waiting slot, not requeue. */
+	void CheckReturnCargoKeepsQueuePlace(FUnloadTestHarvester& TestHarvester, const AResourceUnloadStation& Station);
+	/** @brief Where cargo dumped from the queue would go, measured while the harvester stands at its waiting slot. */
+	void CheckQueueDumpPackSpot(const FUnloadTestHarvester& TestHarvester, const AResourceUnloadStation& Station);
 
 	// Refinery / metal depot run: one bay, both harvesters carry the station's resource, the bay-less one waits at the
 	// overflow point and docks after the first.

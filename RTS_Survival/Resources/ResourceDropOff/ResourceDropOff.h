@@ -117,6 +117,9 @@ public:
 	/** @return The drop off location. NOT THREAD SAFE! */
 	FVector GetDropOffLocationNotThreadSafe() const;
 
+	/** @return The socket on the owner's building mesh that harvesters unload at (without an unload crane). */
+	FName GetDropOffSocketName() const { return M_DropOffSocketName; }
+
 	/**
 	 * @brief Provides a navmesh location outside the building when its normal drop-off point cannot be reached.
 	 * @param HarvesterLocation The location used to choose the building side facing the requesting harvester.

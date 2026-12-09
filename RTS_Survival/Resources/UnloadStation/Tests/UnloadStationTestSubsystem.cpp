@@ -496,6 +496,21 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 		TestHarvester.bSawWaitingForBay = true;
 		TestHarvester.WaitLocation = TestHarvester.Actor->GetActorLocation();
 		TestHarvester.bCargoKeptWhileWaiting &= GetCargo(TestHarvester) == TestHarvester.StartCargo;
+		if (not TestHarvester.bQueueReorderChecked)
+		{
+			TestHarvester.bQueueReorderChecked = true;
+			CheckReturnCargoKeepsQueuePlace(TestHarvester, Station);
+		}
+		// The dump spot matters where the harvester stands while it waits: at its slot (slot 0 is the single-bay
+		// stations' drop-off point itself).
+		constexpr float AtSlotCm = 500.f;
+		const FVector SlotLocation = Station.GetWaitingLocation(Harvester->MapTest_GetUnloadQueueSlot());
+		if (not TestHarvester.bQueueDumpSpotChecked
+			&& FVector::Dist2D(TestHarvester.Actor->GetActorLocation(), SlotLocation) <= AtSlotCm)
+		{
+			TestHarvester.bQueueDumpSpotChecked = true;
+			CheckQueueDumpPackSpot(TestHarvester, Station);
+		}
 	}
 	if (Status == EHarvesterAIAction::CraneUnloading && not TestHarvester.bWasDocked)
 	{
@@ -1237,6 +1252,7 @@ void UUnloadStationTestSubsystem::CheckQueuedHarvesterResults(const AResourceUnl
 		}
 		++Waiters;
 		Check(TestHarvester.bCargoKeptWhileWaiting, TEXT("cargo_kept_while_waiting"), Name);
+		Check(TestHarvester.bQueueDumpSpotChecked, TEXT("queue_dump_spot_measured_at_slot"), Name);
 		Check(TestHarvester.bWasDocked, TEXT("waiting_harvester_docked_later"), Name);
 		const float SpotError = FVector::Dist2D(TestHarvester.WaitLocation, WaitSpot);
 		Check(SpotError <= MaxWaitSpotErrorCm, TEXT("waited_at_waiting_spot"),
@@ -1261,6 +1277,73 @@ void UUnloadStationTestSubsystem::CheckQueuedHarvesterResults(const AResourceUnl
 	      FString::Printf(TEXT("waiters=%d expected=%d"), Waiters, ExpectedWaiters));
 	Check(Station.GetWaitingHarvesterCount() == 0, TEXT("wait_queue_empty"),
 	      FString::Printf(TEXT("waiting=%d"), Station.GetWaitingHarvesterCount()));
+}
+
+void UUnloadStationTestSubsystem::CheckReturnCargoKeepsQueuePlace(FUnloadTestHarvester& TestHarvester,
+                                                                  const AResourceUnloadStation& Station)
+{
+	const UHarvester* Harvester = TestHarvester.Harvester.Get();
+	ICommands* Commands = Cast<ICommands>(TestHarvester.Actor.Get());
+	if (not IsValid(Harvester) || Commands == nullptr)
+	{
+		Check(false, TEXT("queued_harvester_ready_for_reorder"));
+		return;
+	}
+	const int32 SlotBefore = Harvester->MapTest_GetUnloadQueueSlot();
+	const int32 WaitersBefore = Station.GetWaitingHarvesterCount();
+	// The player clicks Return Cargo on a harvester that already waits for a bay.
+	const ECommandQueueError Error = Commands->ReturnCargo(true);
+	const bool bStillQueued = Harvester->MapTest_GetHarvestStatus() == EHarvesterAIAction::WaitForUnloadBay
+		&& Harvester->GetIsQueuedAtUnloadStation(Station);
+	const int32 SlotAfter = Harvester->MapTest_GetUnloadQueueSlot();
+	const int32 WaitersAfter = Station.GetWaitingHarvesterCount();
+	UE_LOG(LogRTSUnloadStationTest, Display,
+	       TEXT("RTS_UNLOAD_TEST return cargo while queued harvester=%s slot=%d->%d waiters=%d->%d queued=%d t=%.1f"),
+	       *GetNameSafe(TestHarvester.Actor.Get()), SlotBefore, SlotAfter, WaitersBefore, WaitersAfter,
+	       bStillQueued ? 1 : 0, GetPhaseSeconds());
+	Check(Error == ECommandQueueError::NoError && bStillQueued && SlotAfter == SlotBefore
+	      && WaitersAfter == WaitersBefore, TEXT("return_cargo_while_queued_keeps_place"),
+	      FString::Printf(TEXT("error=%d slot=%d->%d waiters=%d->%d queued=%d"), static_cast<int32>(Error), SlotBefore,
+	                      SlotAfter, WaitersBefore, WaitersAfter, bStillQueued ? 1 : 0));
+}
+
+void UUnloadStationTestSubsystem::CheckQueueDumpPackSpot(const FUnloadTestHarvester& TestHarvester,
+                                                         const AResourceUnloadStation& Station)
+{
+	const UHarvester* Harvester = TestHarvester.Harvester.Get();
+	if (not IsValid(Harvester))
+	{
+		Check(false, TEXT("queued_harvester_ready_for_dump_spot"));
+		return;
+	}
+	// Where cargo dumped from this queue (harvest order for another resource) would go: beside the harvester, clear
+	// of every waiting slot and bay approach. Measured, not dumped, so the harvester still docks for the other checks.
+	constexpr float MinPackClearanceCm = 600.f;
+	constexpr float MaxPackFromHarvesterCm = 1300.f;
+	const FVector PackSpot = Harvester->MapTest_GetQueueDumpPackLocation(Station);
+	float SlotClearance = TNumericLimits<float>::Max();
+	for (int32 Slot = 0; Slot < 4; ++Slot)
+	{
+		SlotClearance = FMath::Min(SlotClearance, FVector::Dist2D(PackSpot, Station.GetWaitingLocation(Slot)));
+	}
+	float ApproachClearance = TNumericLimits<float>::Max();
+	for (int32 BayIndex = 0; BayIndex < Station.GetBayCount(); ++BayIndex)
+	{
+		ApproachClearance = FMath::Min(ApproachClearance,
+		                               FVector::Dist2D(PackSpot, Station.GetApproachLocation(BayIndex, *Harvester)));
+	}
+	const float FromHarvester = TestHarvester.Actor.IsValid()
+		                            ? FVector::Dist2D(PackSpot, TestHarvester.Actor->GetActorLocation())
+		                            : -1.f;
+	const float FromStation = FVector::Dist2D(PackSpot, Station.GetActorLocation());
+	const FString PackDetails = FString::Printf(
+		TEXT("pack=(%.0f,%.0f) slot_clear_cm=%.0f approach_clear_cm=%.0f from_harvester_cm=%.0f from_station_cm=%.0f"),
+		PackSpot.X, PackSpot.Y, SlotClearance, ApproachClearance, FromHarvester, FromStation);
+	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST queue dump spot %s"), *PackDetails);
+	Check(SlotClearance >= MinPackClearanceCm && ApproachClearance >= MinPackClearanceCm,
+	      TEXT("queue_dump_pack_clear_of_slots_and_approaches"), PackDetails);
+	Check(FromHarvester >= 0.f && FromHarvester <= MaxPackFromHarvesterCm, TEXT("queue_dump_pack_beside_harvester"),
+	      PackDetails);
 }
 
 void UUnloadStationTestSubsystem::CheckCargoAcceptance(const AResourceUnloadStation& Station,

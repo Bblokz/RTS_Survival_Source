@@ -75,6 +75,10 @@ namespace HarvesterCargoPackPrivate
 	constexpr float DumpTextRiseDeltaZ = 75.f;
 	constexpr float DumpTextVisibleSeconds = 2.f;
 	constexpr float DumpTextFadeOutSeconds = 1.f;
+	// A pack dumped from a bay queue stays this far from the waiting slots and the bays' approach points.
+	constexpr float QueuePackClearanceCm = 600.f;
+	// Waiting slots kept clear (slot 0 and the ones behind it).
+	constexpr int32 QueuePackKeepClearSlots = 4;
 }
 
 // Sets default values for this component's properties
@@ -294,7 +298,8 @@ int32 UHarvester::GetPercentageCapacityFilled(const ERTSResourceType ResourceTyp
 	return int32();
 }
 
-bool UHarvester::CheckHasOtherCargo(TWeakObjectPtr<UResourceComponent> NewTargetResource)
+bool UHarvester::CheckHasOtherCargo(TWeakObjectPtr<UResourceComponent> NewTargetResource,
+                                    const AResourceUnloadStation* DumpAtQueueOf)
 {
 	if (not NewTargetResource.IsValid())
 	{
@@ -307,6 +312,11 @@ bool UHarvester::CheckHasOtherCargo(TWeakObjectPtr<UResourceComponent> NewTarget
 			TargetResource = NewTargetResource;
 			M_TargetResourceType = EachResoruce.Value.ResourceType;
 			M_TargetResourceTypeAfterDropOff = NewTargetResource->GetResourceType();
+			// Ordered away from a bay queue: the player wants the new resource now, not another wait for a bay.
+			if (DumpAtQueueOf != nullptr && TryDumpCargoForPendingResourceSwitch(DumpAtQueueOf))
+			{
+				return true;
+			}
 			HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
 			return true;
 		}
@@ -438,6 +448,7 @@ void UHarvester::CheckHarvesterIdle()
 	const ERTSResourceType MostFullType = GetResourceTypeOfMostFullCargo();
 	if (MostFullType != ERTSResourceType::Resource_None)
 	{
+		TGuardValue<bool> OwnOrder(bM_IssuingOwnReturnCargo, true);
 		M_CommandOwner->ReturnCargo(true);
 		return;
 	}
@@ -497,9 +508,14 @@ void UHarvester::AsyncOnReceiveResourceForIdle(TArray<TWeakObjectPtr<UResourceCo
 
 void UHarvester::ExecuteHarvestResourceCommand(UResourceComponent* NewTargetResource)
 {
+	// Only the order that OnHarvestOrderInterruptsCommand saw arrive at the queue, this frame, may dump the cargo.
+	const AResourceUnloadStation* DumpAtQueueOf = M_QueueDumpOrder.Frame == GFrameCounter
+		                                              ? M_QueueDumpOrder.Station.Get()
+		                                              : nullptr;
+	M_QueueDumpOrder = FHarvesterQueueDumpOrder();
 	ResetHarvesterLocation();
 	ResetHarvesterTargets();
-	if (CheckHasOtherCargo(NewTargetResource))
+	if (CheckHasOtherCargo(NewTargetResource, DumpAtQueueOf))
 	{
 		return;
 	}
@@ -701,7 +717,9 @@ void UHarvester::SetupHarvester(
 	const float AcceptanceRadiusResource,
 	UMeshComponent* OwnerMeshComponent, const float HarvesterRadius, const bool bUseExactCargoCapacity)
 {
-	const int32 BaseCargoMultiplier = bUseExactCargoCapacity ? 1 : HarvesterYield::CargoCapacityMultiplier;
+	const int32 BaseCargoMultiplier = bUseExactCargoCapacity
+		                                    ? HarvesterYield::ExactCargoCapacityMultiplier
+		                                    : HarvesterYield::CargoCapacityMultiplier;
 	M_AllowedResources = NewAllowedResources;
 	for (ERTSResourceType ResourceType : M_AllowedResources)
 	{
@@ -1201,6 +1219,8 @@ void UHarvester::AsyncOnReceivedDropOffs(const TArray<TWeakObjectPtr<UResourceDr
 	{
 		return;
 	}
+	const bool bPlayerOrdered = bM_PlayerOrderedReturnCargo;
+	bM_PlayerOrderedReturnCargo = false;
 	for (auto EachDropOff : DropOffs)
 	{
 		// A crane drop-off without a bin for this cargo (metal at the refinery) refuses it: find one that takes it.
@@ -1230,7 +1250,16 @@ void UHarvester::AsyncOnReceivedDropOffs(const TArray<TWeakObjectPtr<UResourceDr
 		return;
 	}
 
-	OnNoDropOffsFound_DisplayMessage();
+	if (GetHasFullDropOffForCargo(M_TargetResourceType))
+	{
+		// A drop-off takes this cargo but its storage is full: the harvester keeps the cargo and tries again when
+		// idle, so it is waiting, not stuck.
+		ShowWaitingForDropOffText(true, bPlayerOrdered);
+	}
+	else
+	{
+		OnNoDropOffsFound_DisplayMessage();
+	}
 	HarvestDebug("No valid drop-off available; terminate harvest command", FColor::Red);
 	HarvestAIExecuteAction(EHarvesterAIAction::FinishHarvestCommand);
 }
@@ -1523,7 +1552,7 @@ void UHarvester::HarvestAIAction_DropOffResources()
 	}
 }
 
-bool UHarvester::TryDumpCargoForPendingResourceSwitch()
+bool UHarvester::TryDumpCargoForPendingResourceSwitch(const AResourceUnloadStation* QueueStation)
 {
 	if (M_TargetResourceTypeAfterDropOff == ERTSResourceType::Resource_None
 		|| M_TargetResourceTypeAfterDropOff == M_TargetResourceType
@@ -1542,7 +1571,7 @@ bool UHarvester::TryDumpCargoForPendingResourceSwitch()
 	// nothing is lost; any harvester can mine the pack later. Without a pack the cargo is discarded as before.
 	const int32 DumpedAmount = CargoSlot->CurrentAmount;
 	const ERTSResourceType DumpedType = M_TargetResourceType;
-	const ACPPResourceMaster* Pack = SpawnCargoPack(DumpedType, DumpedAmount);
+	const ACPPResourceMaster* Pack = SpawnCargoPack(DumpedType, DumpedAmount, QueueStation);
 	if (IsValid(Pack))
 	{
 		ShowCargoDumpedText(Pack->GetActorLocation(), DumpedType, DumpedAmount);
@@ -1560,7 +1589,8 @@ bool UHarvester::TryDumpCargoForPendingResourceSwitch()
 	return true;
 }
 
-ACPPResourceMaster* UHarvester::SpawnCargoPack(const ERTSResourceType ResourceType, const int32 Amount)
+ACPPResourceMaster* UHarvester::SpawnCargoPack(const ERTSResourceType ResourceType, const int32 Amount,
+                                               const AResourceUnloadStation* QueueStation)
 {
 	const FHarvesterCargoPackSettings* PackSettings = CargoPackSettings.Find(ResourceType);
 	UClass* PackClass = PackSettings ? PackSettings->PackClass.LoadSynchronous() : nullptr;
@@ -1571,7 +1601,7 @@ ACPPResourceMaster* UHarvester::SpawnCargoPack(const ERTSResourceType ResourceTy
 			"\n Resource type: " + Global_GetResourceTypeAsString(ResourceType) + "\n Harvester: " + GetName());
 		return nullptr;
 	}
-	const FTransform PackTransform(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), GetCargoPackLocation());
+	const FTransform PackTransform(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), GetCargoPackLocation(QueueStation));
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ACPPResourceMaster* Pack = World->SpawnActor<ACPPResourceMaster>(PackClass, PackTransform, SpawnParameters);
@@ -1610,7 +1640,42 @@ void UHarvester::FinishPackMeshCompilation(const AActor& Pack)
 #endif
 }
 
-FVector UHarvester::GetCargoPackLocation() const
+void UHarvester::GetQueueDumpPackCandidates(const AResourceUnloadStation& Station, const FVector& HarvesterLocation,
+                                            TArray<FVector>& OutDirections, TArray<FVector>& OutKeepClear) const
+{
+	using namespace HarvesterCargoPackPrivate;
+	const FVector StationLocation = Station.GetActorLocation();
+	// The waiting line runs from the station through slot 0 and on; the harvester's own drop-off point can be slot 0
+	// itself (single-bay overflow point), so it cannot give the direction.
+	FVector Along = (Station.GetWaitingLocation(0) - StationLocation).GetSafeNormal2D();
+	if (Along.IsNearlyZero())
+	{
+		Along = (HarvesterLocation - StationLocation).GetSafeNormal2D();
+	}
+	const FVector Across(-Along.Y, Along.X, 0.f);
+	// Straight across first, then across and back from the station; each pair starts with the side farther from it.
+	OutDirections.Reset();
+	const auto AddPair = [&](const FVector& A, const FVector& B)
+	{
+		const float DistanceA = FVector::Dist2D(HarvesterLocation + A * PackDistanceFromHarvester, StationLocation);
+		const float DistanceB = FVector::Dist2D(HarvesterLocation + B * PackDistanceFromHarvester, StationLocation);
+		OutDirections.Add(DistanceA >= DistanceB ? A : B);
+		OutDirections.Add(DistanceA >= DistanceB ? B : A);
+	};
+	AddPair(Across, -Across);
+	AddPair((Across + Along).GetSafeNormal2D(), (Along - Across).GetSafeNormal2D());
+	OutKeepClear.Reset();
+	for (int32 Slot = 0; Slot < QueuePackKeepClearSlots; ++Slot)
+	{
+		OutKeepClear.Add(Station.GetWaitingLocation(Slot));
+	}
+	for (int32 BayIndex = 0; BayIndex < Station.GetBayCount(); ++BayIndex)
+	{
+		OutKeepClear.Add(Station.GetApproachLocation(BayIndex, *this));
+	}
+}
+
+FVector UHarvester::GetCargoPackLocation(const AResourceUnloadStation* QueueStation) const
 {
 	using namespace HarvesterCargoPackPrivate;
 	const AActor* Owner = GetOwner();
@@ -1622,7 +1687,13 @@ FVector UHarvester::GetCargoPackLocation() const
 	const FVector Forward = Owner->GetActorForwardVector().GetSafeNormal2D();
 	const FVector Right = Owner->GetActorRightVector().GetSafeNormal2D();
 	TArray<FVector> Candidates = {Right, -Right, Forward, -Forward};
-	if (not M_LastDropOffLocation.IsNearlyZero())
+	// Spots the pack must stay clear of: a queue's waiting slots and its bays' approaches.
+	TArray<FVector> KeepClear;
+	if (IsValid(QueueStation))
+	{
+		GetQueueDumpPackCandidates(*QueueStation, HarvesterLocation, Candidates, KeepClear);
+	}
+	else if (not M_LastDropOffLocation.IsNearlyZero())
 	{
 		// Away from the drop-off first, so the pack does not end up in an unload bay or on the approach.
 		const FVector AwayFromDropOff = (HarvesterLocation - M_LastDropOffLocation).GetSafeNormal2D();
@@ -1631,17 +1702,36 @@ FVector UHarvester::GetCargoPackLocation() const
 			return (A | AwayFromDropOff) > (B | AwayFromDropOff);
 		});
 	}
+	const auto GetIsClear = [&KeepClear](const FVector& Spot)
+	{
+		return not KeepClear.ContainsByPredicate([&Spot](const FVector& Keep)
+		{
+			return FVector::Dist2D(Spot, Keep) < QueuePackClearanceCm;
+		});
+	};
 	const UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 	FVector PackLocation = HarvesterLocation + Candidates[0] * PackDistanceFromHarvester;
+	bool bFoundOnNavMesh = false;
 	for (const FVector& Direction : Candidates)
 	{
 		FNavLocation Projected;
 		const FVector Candidate = HarvesterLocation + Direction * PackDistanceFromHarvester;
-		if (NavigationSystem && NavigationSystem->ProjectPointToNavigation(Candidate, Projected,
-		                                                                   PackNavProjectionExtent))
+		if (not NavigationSystem || not NavigationSystem->ProjectPointToNavigation(Candidate, Projected,
+		                                                                           PackNavProjectionExtent))
+		{
+			continue;
+		}
+		if (GetIsClear(Projected.Location))
 		{
 			PackLocation = Projected.Location;
+			bFoundOnNavMesh = true;
 			break;
+		}
+		// Blocking a slot or approach beats no spot at all; keep the first one in case nothing is clear.
+		if (not bFoundOnNavMesh)
+		{
+			PackLocation = Projected.Location;
+			bFoundOnNavMesh = true;
 		}
 	}
 	// Seat the pack on the ground under the navmesh point (the navmesh floats a little above it).
@@ -1991,6 +2081,59 @@ void UHarvester::OnNoDropOffsFound_DisplayMessage()
 	}
 }
 
+void UHarvester::ShowWaitingForDropOffText(const bool bStorageFull, const bool bForce)
+{
+	// Feedback for the human about his own harvesters.
+	if (not GetWorld() || not GetIsOwnedByHumanPlayer() || not M_AnimatedTextWidgetPoolManager.IsValid())
+	{
+		return;
+	}
+	const float TimeNow = GetWorld()->GetTimeSeconds();
+	if (not bForce && TimeNow - M_LastWaitingForDropOffMessageTime
+		<= DeveloperSettings::GamePlay::Navigation::MinTimeBetweenDropOffNotificationHarvester)
+	{
+		return;
+	}
+	M_LastWaitingForDropOffMessageTime = TimeNow;
+	FRTSVerticalAnimTextSettings Settings;
+	Settings.DeltaZ = 75;
+	Settings.VisibleDuration = 1.5f;
+	Settings.FadeOutDuration = 1.0f;
+	const FString Message = bStorageFull ? TEXT("Waiting for Drop-Off: Storage Full") : TEXT("Waiting for Drop-Off");
+	const FString Text = FRTSRichTextConverter::MakeRTSRich(Message, ERTSRichText::Text_GBeh);
+	M_AnimatedTextWidgetPoolManager->ShowAnimatedText(
+		Text,
+		GetHarvesterLocation(),
+		false,
+		400,
+		ETextJustify::Type::Center,
+		Settings);
+}
+
+bool UHarvester::GetHasFullDropOffForCargo(const ERTSResourceType ResourceType) const
+{
+	if (ResourceType == ERTSResourceType::Resource_None || not IsValid(M_GameResourceManager))
+	{
+		return false;
+	}
+	for (const TWeakObjectPtr<UResourceDropOff>& EachDropOff :
+	     M_GameResourceManager->GetCopyOfResourceDropOffsOfPlayer(GetOwningPlayer()))
+	{
+		// Only drop-offs that store this cargo at all (refinery metal storage is 0: that is a refusal, not full).
+		const UResourceDropOff* DropOff = EachDropOff.Get();
+		if (not IsValid(DropOff) || not DropOff->GetIsDropOffActive() || not DropOff->GetAcceptsHarvesterCargo(ResourceType))
+		{
+			continue;
+		}
+		const FHarvesterCargoSlot* Storage = DropOff->GetHarvesterCargoCapacity().Find(ResourceType);
+		if (Storage != nullptr && Storage->MaxCapacity > 0 && DropOff->GetDropOffCapacity(ResourceType) <= 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 uint8 UHarvester::GetOwningPlayer() const
 {
 	const AActor* Owner = GetOwner();
@@ -2071,6 +2214,7 @@ void UHarvester::TickAutonomousHarvest()
 	{
 		// Deliver what is on board first (also cargo of another type); the next idle tick looks for a field again.
 		bM_AutonomousStartPending = false;
+		TGuardValue<bool> OwnOrder(bM_IssuingOwnReturnCargo, true);
 		M_CommandOwner->ReturnCargo(true);
 		return;
 	}
@@ -2343,6 +2487,35 @@ void UHarvester::HoldNewOrderUntilUnloaded()
 	HarvestDebug("Order held until the unload is done.", FColor::Yellow);
 }
 
+bool UHarvester::GetIsWaitingInUnloadQueue() const
+{
+	return M_HarvestStatus == EHarvesterAIAction::WaitForUnloadBay && M_UnloadQueue.Slot != INDEX_NONE
+		&& M_UnloadQueue.Station.IsValid();
+}
+
+bool UHarvester::TryAbsorbReturnCargoOrderWhileQueued()
+{
+	if (not GetIsWaitingInUnloadQueue())
+	{
+		bM_PlayerOrderedReturnCargo = not bM_IssuingOwnReturnCargo;
+		return false;
+	}
+	// Resetting would leave the queue and join it again at the back; the harvester already does what was ordered.
+	HarvestDebug("Return cargo ordered while queued for a bay: keep the place.", FColor::Green);
+	ShowWaitingForDropOffText(false, true);
+	return true;
+}
+
+void UHarvester::OnHarvestOrderInterruptsCommand()
+{
+	M_QueueDumpOrder = FHarvesterQueueDumpOrder();
+	if (GetIsWaitingInUnloadQueue())
+	{
+		M_QueueDumpOrder.Station = M_UnloadQueue.Station;
+		M_QueueDumpOrder.Frame = GFrameCounter;
+	}
+}
+
 void UHarvester::EndCommandForHeldOrder()
 {
 	bM_EndCommandAfterUnload = false;
@@ -2455,6 +2628,7 @@ void UHarvester::JoinUnloadQueue(AResourceUnloadStation& Station)
 	HarvestDebug("All unload bays taken; wait in slot " + FString::FromInt(M_UnloadQueue.Slot), FColor::Yellow);
 	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s waits for an unload bay slot=%d"), *GetNameSafe(GetOwner()),
 	       M_UnloadQueue.Slot);
+	ShowWaitingForDropOffText(false, false);
 	MoveToUnloadWaitingSlot();
 }
 

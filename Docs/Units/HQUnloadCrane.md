@@ -71,6 +71,19 @@ Design history: concept sheets and rough models in `_AssetSource/HQUnloadCrane/`
   (`EndCommandForHeldOrder`), and the queue moves on to the order that waited. Shift-queued orders keep their old
   meaning (after the harvest command). System resets (`SetUnitToIdle`: towing, stuns, loading) still interrupt at once.
   Harvesters waiting for a bay are never locked: orders interrupt them and they leave the queue.
+- **Queue feedback and orders while queued (2026-12-09, owner's request).** Joining the queue shows a green "Waiting
+  for Drop-Off" pop-up (`Text_GBeh`, human player only, same spam guard as the red text). Two orders do not reset a
+  queued harvester (`GetIsWaitingInUnloadQueue`: status `WaitForUnloadBay` with a slot, not while still driving in):
+  - Return Cargo (not shift-queued): `ICommands::ReturnCargo` asks `TryAbsorbReturnCargoOrderWhileQueued`. The harvester
+    keeps its queue place and running command and shows the green pop-up at once (no spam guard).
+  - Harvest a resource of another type: `ICommands::HarvestResource` calls `OnHarvestOrderInterruptsCommand` before the
+    reset. `ExecuteHarvestResourceCommand` then dumps the cargo on board as a pack (`TryDumpCargoForPendingResourceSwitch`,
+    station captured when the order arrived) and drives to the new resource. The pack goes 9 m across the station's
+    waiting line (station → slot 0; not the drop-off point, which is slot 0 at single-bay stations), the side away
+    from the station first, at least 6 m from waiting slots 0-3 and every bay approach. Only the command started in
+    the same frame as the order may dump (`FHarvesterQueueDumpOrder`), so a refused or held order leaves nothing stale.
+  When storage is full at every drop-off that takes the cargo, the search failure shows green "Waiting for Drop-Off:
+  Storage Full" instead of the red "No Drop-Offs Available!" (red stays for no drop-off that takes the cargo at all).
 - **Progress bar.** From docking until the unload ends, the harvester fills the `ActionProgressBar` in its health bar
   (`UW_HealthBar`, optional widget, collapsed by default; the harvesters use `W_BpHealthBar_Harvester`). The fill is the
   larger of the cargo already credited and the time since docking against `GetExpectedUnloadSeconds` (the station's last
@@ -92,6 +105,10 @@ cargo capacity x3 (Blueprint `SetupHarvester` values and tech capacity upgrades)
 each carrying a third of the larger cargo. See `Docs/Balance` before touching harvest numbers again.
 Exception since 2026-11-29: the Pz I harvester passes `bUseExactCargoCapacity` to `SetupHarvester`, so its base cargo is
 exactly the Blueprint value (200 radixite, 100 metal). Its tech capacity upgrade and its cuts are still x3.
+2026-12-09 (owner's eco change): cargo space and cuts doubled for every harvester, so a full load takes the same number
+of cuts. Cargo and `AmountPerHarvest` are now x6 (Pz I base cargo x2:
+400 radixite, 200 metal; its upgrade x6). The unload time stays the same, because every station splits the cargo into
+`TripsPerUnload` chunks (metal depot: `BarsPerUnload` bars), so each chunk carries twice as much.
 
 ## Headless test
 
