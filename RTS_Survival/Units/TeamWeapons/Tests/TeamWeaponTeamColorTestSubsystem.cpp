@@ -1,0 +1,325 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "TeamWeaponTeamColorTestSubsystem.h"
+
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
+#include "Components/MeshComponent.h"
+#include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
+#include "RTS_Survival/Interfaces/RTSInterface/RTSUnit.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogRTSTeamWeaponTeamColor, Log, All);
+
+namespace TeamWeaponTeamColorTestPrivate
+{
+	const TCHAR* const TestSwitch = TEXT("TeamWeaponTeamColorTest");
+	const TCHAR* const LocationSwitch = TEXT("TWTCAt=");
+	const FName DifficultyButtonName(TEXT("M_NormalDifficultyButton"));
+	const TCHAR* const TeamWeaponFolder = TEXT("/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/");
+	// The Pak 40 has the grey glaze, the Flak 88 the Brummbar camo swap: one gun per shader path.
+	const TCHAR* const SquadBlueprints[] = {
+		TEXT("Pak40_75MM/Ger_SquadTW_Pak40_75MM"),
+		TEXT("Flak88Wheels/Ger_SquadTW_Flak88"),
+	};
+	// The faction menu's Red swatch.
+	const FLinearColor TestTeamColor(0.80f, 0.02f, 0.02f, 1.f);
+	constexpr uint8 PlayerIndex = 1;
+	constexpr uint8 OtherPlayerIndex = 2;
+	constexpr double HudBuildSeconds = 5.0;
+	constexpr double MaxStartRealSeconds = 90.0;
+	constexpr float MaxSpawnGameSeconds = 60.f;
+	constexpr float SubjectSpacing = 1500.f;
+	constexpr float ColorTolerance = 0.001f;
+	constexpr int32 ColorFloatCount = 4;
+
+	FString GetBlueprintName(const FString& ClassPath)
+	{
+		FString Name;
+		ClassPath.Split(TEXT("/"), nullptr, &Name, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+		return Name;
+	}
+}
+
+bool UTeamWeaponTeamColorTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+	const UWorld* OuterWorld = Cast<UWorld>(Outer);
+	if (not IsValid(OuterWorld) || not OuterWorld->IsGameWorld())
+	{
+		return false;
+	}
+	return FParse::Param(FCommandLine::Get(), TeamWeaponTeamColorTestPrivate::TestSwitch);
+}
+
+void UTeamWeaponTeamColorTestSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	bM_IsActive = true;
+	M_StartRealSeconds = FPlatformTime::Seconds();
+	M_TeamColor = TeamWeaponTeamColorTestPrivate::TestTeamColor;
+	// Set straight on the game instance, as the faction menu does after a swatch click; no profile is saved.
+	URTSGameInstance* GameInstance = Cast<URTSGameInstance>(InWorld.GetGameInstance());
+	if (IsValid(GameInstance))
+	{
+		GameInstance->SetPlayerTeamColor(M_TeamColor);
+	}
+	UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC started game_instance=%s"),
+	       IsValid(GameInstance) ? TEXT("set") : TEXT("missing"));
+}
+
+TStatId UTeamWeaponTeamColorTestSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UTeamWeaponTeamColorTestSubsystem, STATGROUP_Tickables);
+}
+
+void UTeamWeaponTeamColorTestSubsystem::Tick(float DeltaTime)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	if (not bM_IsActive || bM_IsFinished || not IsValid(GetWorld()))
+	{
+		return;
+	}
+	const double RealSeconds = FPlatformTime::Seconds() - M_StartRealSeconds;
+	if (not bM_HasStartedGame)
+	{
+		if (RealSeconds > MaxStartRealSeconds)
+		{
+			Check(false, TEXT("run"), TEXT("game_started"), TEXT(""));
+			Finish(TEXT("no_start"));
+			return;
+		}
+		FVector Centre;
+		if (RealSeconds < HudBuildSeconds || not TryStartGame() || not TryGetTestCentre(Centre))
+		{
+			return;
+		}
+		bM_HasStartedGame = true;
+		SpawnSubjects(Centre);
+		return;
+	}
+	KeepGameRunning();
+	bool bAllDone = true;
+	for (FTWTeamColorTestSubject& Subject : M_Subjects)
+	{
+		TickSubject(Subject);
+		bAllDone &= Subject.Step == ETWTeamColorTestStep::Done;
+	}
+	if (bAllDone)
+	{
+		Finish(TEXT("all_subjects_done"));
+	}
+}
+
+bool UTeamWeaponTeamColorTestSubsystem::TryStartGame()
+{
+	M_PlayerController = Cast<ACPPController>(GetWorld()->GetFirstPlayerController());
+	if (not M_PlayerController.IsValid())
+	{
+		return false;
+	}
+	UPlayerStartGameControl* StartGameControl = M_PlayerController->FindComponentByClass<UPlayerStartGameControl>();
+	if (IsValid(StartGameControl) && StartGameControl->GetIsWaitingForPlayerToStart())
+	{
+		StartGameControl->PlayerStartedGame();
+	}
+	KeepGameRunning();
+	return true;
+}
+
+void UTeamWeaponTeamColorTestSubsystem::KeepGameRunning() const
+{
+	TArray<UUserWidget*> Pickers;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(GetWorld(), Pickers, UW_GameDifficultyPicker::StaticClass(), false);
+	for (UUserWidget* const Picker : Pickers)
+	{
+		if (not IsValid(Picker) || not IsValid(Picker->WidgetTree) || not Picker->IsInViewport())
+		{
+			continue;
+		}
+		UButton* const NormalButton = Cast<UButton>(
+			Picker->WidgetTree->FindWidget(TeamWeaponTeamColorTestPrivate::DifficultyButtonName));
+		if (IsValid(NormalButton))
+		{
+			NormalButton->OnClicked.Broadcast();
+		}
+	}
+	ACPPController* PlayerController = M_PlayerController.Get();
+	if (IsValid(PlayerController) && PlayerController->GetIsGameOnPause())
+	{
+		PlayerController->PauseGame(ERTSPauseGameOptions::ForceUnpause);
+	}
+}
+
+bool UTeamWeaponTeamColorTestSubsystem::TryGetTestCentre(FVector& OutCentre) const
+{
+	FString LocationText;
+	if (not FParse::Value(FCommandLine::Get(), TeamWeaponTeamColorTestPrivate::LocationSwitch, LocationText, false))
+	{
+		return false;
+	}
+	FString XText;
+	FString YText;
+	LocationText.Split(TEXT(","), &XText, &YText);
+	OutCentre = FVector(FCString::Atof(*XText), FCString::Atof(*YText), 0.f);
+	constexpr float TraceHalfHeight = 50000.f;
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, OutCentre + FVector(0, 0, TraceHalfHeight),
+	                                         OutCentre - FVector(0, 0, TraceHalfHeight), ECC_Visibility))
+	{
+		OutCentre.Z = Hit.ImpactPoint.Z;
+	}
+	return true;
+}
+
+void UTeamWeaponTeamColorTestSubsystem::SpawnSubjects(const FVector& Centre)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	int32 SlotIndex = 0;
+	for (const TCHAR* const BlueprintPath : SquadBlueprints)
+	{
+		FTWTeamColorTestSubject Subject;
+		Subject.ClassPath = FString(TeamWeaponFolder) + BlueprintPath;
+		Subject.Name = GetBlueprintName(Subject.ClassPath);
+		Subject.SpawnLocation = Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f);
+		++SlotIndex;
+		if (not SpawnSubject(Subject))
+		{
+			Check(false, Subject.Name, TEXT("spawned"), Subject.ClassPath);
+			Subject.Step = ETWTeamColorTestStep::Done;
+		}
+		M_Subjects.Add(Subject);
+	}
+	M_SpawnGameSeconds = GetGameSeconds();
+}
+
+bool UTeamWeaponTeamColorTestSubsystem::SpawnSubject(FTWTeamColorTestSubject& Subject) const
+{
+	const FString GeneratedClassPath = Subject.ClassPath + TEXT(".") +
+		TeamWeaponTeamColorTestPrivate::GetBlueprintName(Subject.ClassPath) + TEXT("_C");
+	UClass* SquadClass = LoadClass<ATeamWeaponController>(nullptr, *GeneratedClassPath);
+	if (not IsValid(SquadClass))
+	{
+		return false;
+	}
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	ATeamWeaponController* Controller = GetWorld()->SpawnActor<ATeamWeaponController>(
+		SquadClass, Subject.SpawnLocation, FRotator::ZeroRotator, SpawnParameters);
+	if (not IsValid(Controller))
+	{
+		return false;
+	}
+	// Same as the async spawner does for trained units.
+	if (IRTSUnit* RTSUnit = Cast<IRTSUnit>(Controller))
+	{
+		RTSUnit->OnRTSUnitSpawned(true);
+		RTSUnit->OnRTSUnitSpawned(false, 1.f, Subject.SpawnLocation);
+	}
+	Subject.Controller = Controller;
+	UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC spawned subject=%s"), *Subject.Name);
+	return true;
+}
+
+void UTeamWeaponTeamColorTestSubsystem::TickSubject(FTWTeamColorTestSubject& Subject)
+{
+	if (Subject.Step == ETWTeamColorTestStep::Done)
+	{
+		return;
+	}
+	ATeamWeaponController* Controller = Subject.Controller.Get();
+	ATeamWeapon* Weapon = IsValid(Controller) ? Controller->GetControlledTeamWeaponNoReport() : nullptr;
+	if (not IsValid(Weapon))
+	{
+		if (GetGameSeconds() - M_SpawnGameSeconds > TeamWeaponTeamColorTestPrivate::MaxSpawnGameSeconds)
+		{
+			Check(false, Subject.Name, TEXT("weapon_spawned"), TEXT(""));
+			Subject.Step = ETWTeamColorTestStep::Done;
+		}
+		return;
+	}
+	CheckTeamColorFollowsOwner(Subject, *Weapon);
+	Subject.Step = ETWTeamColorTestStep::Done;
+}
+
+void UTeamWeaponTeamColorTestSubsystem::CheckTeamColorFollowsOwner(const FTWTeamColorTestSubject& Subject,
+                                                                   ATeamWeapon& Weapon)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	const URTSComponent* RTSComponent = Weapon.FindComponentByClass<URTSComponent>();
+	const int32 Owner = IsValid(RTSComponent) ? RTSComponent->GetOwningPlayer() : -1;
+	int32 MeshCount = 0;
+	int32 Colored = CountMeshesWithColor(Weapon, M_TeamColor, MeshCount);
+	Check(Owner == PlayerIndex && MeshCount > 0 && Colored == MeshCount, Subject.Name, TEXT("player_gun_has_color"),
+	      FString::Printf(TEXT("owner=%d meshes=%d colored=%d"), Owner, MeshCount, Colored));
+
+	(void)Weapon.SetOwningPlayerRuntime(OtherPlayerIndex);
+	Colored = CountMeshesWithColor(Weapon, FLinearColor::Transparent, MeshCount);
+	Check(Colored == MeshCount, Subject.Name, TEXT("other_player_gun_cleared"),
+	      FString::Printf(TEXT("meshes=%d cleared=%d"), MeshCount, Colored));
+
+	(void)Weapon.SetOwningPlayerRuntime(PlayerIndex);
+	Colored = CountMeshesWithColor(Weapon, M_TeamColor, MeshCount);
+	Check(Colored == MeshCount, Subject.Name, TEXT("recaptured_gun_has_color"),
+	      FString::Printf(TEXT("meshes=%d colored=%d"), MeshCount, Colored));
+}
+
+int32 UTeamWeaponTeamColorTestSubsystem::CountMeshesWithColor(const ATeamWeapon& Weapon, const FLinearColor& Expected,
+                                                              int32& OutMeshCount) const
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	TInlineComponentArray<UMeshComponent*> Meshes(&Weapon);
+	OutMeshCount = Meshes.Num();
+	const float ExpectedValues[ColorFloatCount] = {Expected.R, Expected.G, Expected.B, Expected.A};
+	int32 MatchCount = 0;
+	for (const UMeshComponent* Mesh : Meshes)
+	{
+		const TArray<float>& Data = Mesh->GetCustomPrimitiveData().Data;
+		bool bMatches = true;
+		for (int32 Offset = 0; Offset < ColorFloatCount; ++Offset)
+		{
+			const int32 DataIndex = FRTS_TeamColor::TeamColorPrimitiveDataIndex + Offset;
+			// Never written reads as 0, which is what a cleared colour must look like.
+			const float Value = Data.IsValidIndex(DataIndex) ? Data[DataIndex] : 0.f;
+			bMatches &= FMath::IsNearlyEqual(Value, ExpectedValues[Offset], ColorTolerance);
+		}
+		MatchCount += bMatches ? 1 : 0;
+	}
+	return MatchCount;
+}
+
+void UTeamWeaponTeamColorTestSubsystem::Check(const bool bCondition, const FString& Subject, const TCHAR* Description,
+                                              const FString& Details)
+{
+	(bCondition ? M_PassedCheckCount : M_FailedCheckCount)++;
+	UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC check=%s subject=%s %s %s (t=%.1f)"),
+	       bCondition ? TEXT("PASS") : TEXT("FAIL"), *Subject, Description, *Details, GetGameSeconds());
+}
+
+void UTeamWeaponTeamColorTestSubsystem::Finish(const TCHAR* Reason)
+{
+	if (bM_IsFinished)
+	{
+		return;
+	}
+	bM_IsFinished = true;
+	UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC RESULT %s passed=%d failed=%d reason=%s"),
+	       M_FailedCheckCount == 0 ? TEXT("PASS") : TEXT("FAIL"), M_PassedCheckCount, M_FailedCheckCount, Reason);
+	FPlatformMisc::RequestExit(false, TEXT("TeamWeaponTeamColorTest"));
+}
+
+float UTeamWeaponTeamColorTestSubsystem::GetGameSeconds() const
+{
+	return IsValid(GetWorld()) ? GetWorld()->GetTimeSeconds() : 0.f;
+}

@@ -36,8 +36,55 @@ skipped. `FRTS_TeamColor` does not even write the primitive data while the colou
 3. In a mission every `ATankMaster` owned by player 1 writes the colour to custom primitive data 4-7 of all its
    primitives and of its child actors (turrets) in `BeginPlay`, right after the faction flag (index 0) is set.
 
-Same reach as the faction flags: nomadic trucks and harvesters are tank masters, so they are covered; aircraft, team
-weapons, buildings, wrecks and parts attached after `BeginPlay` are not.
+Same reach as the faction flags: nomadic trucks and harvesters are tank masters, so they are covered; aircraft,
+buildings, wrecks and parts attached after `BeginPlay` are not. Team weapons are covered since 2026-12-09 (next section).
+
+### Team weapons (2026-12-09)
+
+`ATeamWeapon` writes the colour in `BeginPlay` (`FRTS_TeamColor::ApplyPlayerTeamColorToActor`) and again in
+`SetOwningPlayerRuntime` (`RefreshPlayerTeamColorOnActor`: the colour when player 1 owns the gun, alpha 0 otherwise),
+so a gun picked up by another crew drops the previous owner's colour. The faction menu repaint
+(`ApplyPlayerTeamColorToWorldVehicles`) also walks team weapons.
+
+The German guns are one-tone Panzergrau (Pak 38, Pak 40, leFH 18, Flak 38) or winter grey (sFH 18) with no camo band,
+and CamoSwap keys bands by chroma, so it leaves grey paint alone. They get `MF_TeamColor_GreyGlaze` (same folder)
+instead: the same gamma-space overlay with lift as CamoSwap, masked by brightness rather than chroma
+(`TC_GlazeDarkMin/Max` 0.04 / 0.12 keep cavities, rubber and soot; `TC_GlazeBrightMin/Max` 0.82 / 0.95 keep polished
+wear), lift `TC_GlazeLift` 0.25, at `TC_Strength` 0.25 per material. Same default guarantee: alpha 0 returns the texture
+bit for bit. Tuned in captures (`Saved/TeamColorTest/sheet_tw_after1..3.png`): 0.4 with lift 0.45 turned the guns into
+red/blue toys and drowned the Mörser camo; 0.2 / 0.25 kept grey steel but blue on the dark Pak 40 was faint; 0.25 reads
+in red, blue and yellow and the gun still looks like painted steel. Default (no colour) before/after: Pak 40 at the
+lighting noise floor, sFH 18 identical by eye (only the ground's cloud shadow moved). The light-grey Pak 38 and leFH 18
+take the overlay's bright half and turned salmon-pink in red at 0.25, so they sit at 0.18 (`LIGHT_GREY_STRENGTH`).
+Side effects checked in red: the SdKfz 7 Flak 36 gun is dark and barely shifts; on the SdKfz 251 mortar carrier the hull's
+CamoSwap dominates. Overview: `Saved/TeamColorTest/team_weapons_final_sheet.png`.
+
+Delivery test: `Tools/TeamColor/run_team_weapon_team_color_test.sh` (`-TeamWeaponTeamColorTest -TWTCAt=X,Y`,
+`UTeamWeaponTeamColorTestSubsystem`) spawns the Pak 40 and Flak 88 squads for the player with Red set on the game
+instance and checks primitive data 4-7 on every gun mesh: coloured for player 1, cleared after
+`SetOwningPlayerRuntime(2)`, coloured again after handing it back. 6/6 PASS on 2026-12-09 (RTS_ToCopySmall).
+
+Edits made headless while the open editor has the asset loaded fail to save (file held); run
+`rollout_team_weapon_team_color.py` in that editor through the bridge instead (`exec(open(...).read())`).
+
+| Gun | Paint material | Team colour |
+|---|---|---|
+| Pak 38 (and the base `BP_TeamWeapon`) | `M_Pak38` | GreyGlaze spliced before Base Color |
+| Pak 40 | `M_Pak40` | GreyGlaze |
+| leFH 18 (`BP_TW_Lefh`) | `M_LeFH_18_Base` | GreyGlaze (also shows on the Panther II leFH turret gun) |
+| 21 cm Mörser | `M_Morser` | GreyGlaze over its camo |
+| sFH 18 / leFH 18 (`BP_TW_Sfh18`, `BP_TW_Lefh18`) | `MI_SFH18_Gun`, `MI_SFH18_Trail` | reparented to `MM_RTS_Env_TeamColor` |
+| Flak 37 | `MI_Flak38` (gun) + Brummbar hull (shield) | `MM_RTS_Env_TeamColor` + CamoSwap |
+| Flak 88 | `MI_Brumbar_Hull_DesertAPO` | CamoSwap (already there; only the colour was missing) |
+| 8 cm mortar | `MI_gerMortar` + Brummbar hull | `MM_RTS_Env_TeamColor` + CamoSwap |
+
+`MM_RTS_Env_TeamColor` (`/Game/RTS_Survival/Materials/MasterMaterials/`) is a copy of `MM_RTS_Env` with GreyGlaze before
+Base Color: the shared environment master stays untouched, and only the four gun instances above use the copy. Edits
+to `MM_RTS_Env` do not reach the copy. `MI_Flak38` and `MI_gerMortar` are also on the SdKfz 7 Flak turret and the
+SdKfz 251 mortar, which now take the glaze too. Wheels keep their own materials and stay untinted.
+Splice: `Tools/TeamColor/rollout_team_weapon_team_color.py` (headless; inventory and texture export:
+`inventory_team_weapon_materials.py`, `inspect_team_weapon_targets.py`). Captures: `team_weapon_team_colors.txt`
+through `run_team_color_capture.sh`.
 
 ### Which band is repainted
 

@@ -10,6 +10,7 @@
 #include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
 #include "RTS_Survival/Collapse/FRTS_Collapse/FRTS_Collapse.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -125,6 +126,8 @@ void ATeamWeapon::BeginPlay()
 	BeginPlay_ApplyTeamWeaponConfig(M_TeamWeaponConfig);
 	BeginPlay_ForceStartPackedState();
 	BeginPlay_StartAbandonedNextTick();
+	// Guns spawned for the player's squad show the team colour; SetOwningPlayerRuntime refreshes it on a new crew.
+	FRTS_TeamColor::ApplyPlayerTeamColorToActor(this);
 }
 
 void ATeamWeapon::BeginPlay_StartAbandonedNextTick()
@@ -314,6 +317,8 @@ bool ATeamWeapon::SetOwningPlayerRuntime(const uint8 NewOwningPlayer)
 
 	M_RTSComponent->SetOwningPlayerRuntime(NewOwningPlayer);
 	BeginPlay_InitTeamWeaponCollision();
+	// A gun taken over by another crew wears the new owner's colour (or none) instead of the previous one's.
+	FRTS_TeamColor::RefreshPlayerTeamColorOnActor(this);
 	return true;
 }
 

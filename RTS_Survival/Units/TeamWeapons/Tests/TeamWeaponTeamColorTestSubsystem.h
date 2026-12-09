@@ -1,0 +1,84 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+
+#include "TeamWeaponTeamColorTestSubsystem.generated.h"
+
+class ACPPController;
+class ATeamWeapon;
+class ATeamWeaponController;
+
+enum class ETWTeamColorTestStep : uint8
+{
+	WaitingForWeapon,
+	Done
+};
+
+/** One German team weapon squad the test spawns for the player and follows. */
+struct FTWTeamColorTestSubject
+{
+	FString Name;
+	FString ClassPath;
+	FVector SpawnLocation = FVector::ZeroVector;
+	TWeakObjectPtr<ATeamWeaponController> Controller;
+	ETWTeamColorTestStep Step = ETWTeamColorTestStep::WaitingForWeapon;
+};
+
+/**
+ * @brief Headless check that team weapons carry the player's team colour (-TeamWeaponTeamColorTest -TWTCAt=X,Y):
+ * spawns German team weapon squads for the player with a colour picked, reads custom primitive data 4-7 on the gun,
+ * gives the gun to another player (colour must clear) and back (colour must return), logs RTS_TWTC lines and exits.
+ * Run with Tools/TeamColor/run_team_weapon_team_color_test.sh. See Docs/Rendering/TeamColorShaders.md.
+ */
+UCLASS()
+class RTS_SURVIVAL_API UTeamWeaponTeamColorTestSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+	virtual bool IsTickableWhenPaused() const override { return true; }
+	virtual bool IsTickableInEditor() const override { return false; }
+
+private:
+	bool TryStartGame();
+	void KeepGameRunning() const;
+	bool TryGetTestCentre(FVector& OutCentre) const;
+	void SpawnSubjects(const FVector& Centre);
+	bool SpawnSubject(FTWTeamColorTestSubject& Subject) const;
+	void TickSubject(FTWTeamColorTestSubject& Subject);
+
+	/**
+	 * @brief The owner switch is what a captured or re-crewed gun goes through; checks the colour follows it.
+	 * @param Subject The squad whose gun is checked.
+	 * @param Weapon Its gun, already spawned and crewed.
+	 */
+	void CheckTeamColorFollowsOwner(const FTWTeamColorTestSubject& Subject, ATeamWeapon& Weapon);
+
+	/** @return How many of the gun's mesh components hold the expected colour in primitive data 4-7. */
+	int32 CountMeshesWithColor(const ATeamWeapon& Weapon, const FLinearColor& Expected, int32& OutMeshCount) const;
+
+	void Check(bool bCondition, const FString& Subject, const TCHAR* Description, const FString& Details);
+	void Finish(const TCHAR* Reason);
+	float GetGameSeconds() const;
+
+	TArray<FTWTeamColorTestSubject> M_Subjects;
+
+	UPROPERTY()
+	TWeakObjectPtr<ACPPController> M_PlayerController;
+
+	FLinearColor M_TeamColor = FLinearColor::Transparent;
+	double M_StartRealSeconds = 0.0;
+	float M_SpawnGameSeconds = 0.f;
+	int32 M_PassedCheckCount = 0;
+	int32 M_FailedCheckCount = 0;
+	bool bM_IsActive = false;
+	bool bM_HasStartedGame = false;
+	bool bM_IsFinished = false;
+};

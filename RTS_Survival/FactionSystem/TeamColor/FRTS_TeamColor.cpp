@@ -7,6 +7,7 @@
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
 namespace TeamColorConstants
@@ -30,6 +31,16 @@ void FRTS_TeamColor::ApplyPlayerTeamColorToActor(AActor* Actor)
 	SetTeamColorOnActorAndChildren(Actor, TeamColor);
 }
 
+void FRTS_TeamColor::RefreshPlayerTeamColorOnActor(AActor* Actor)
+{
+	if (not IsValid(Actor))
+	{
+		return;
+	}
+	const FLinearColor TeamColor = GetIsOwnedByPlayer(Actor) ? GetPlayerTeamColor(Actor) : FLinearColor::Transparent;
+	SetTeamColorOnActorAndChildren(Actor, TeamColor);
+}
+
 void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldContextObject)
 {
 	UWorld* const World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
@@ -44,6 +55,14 @@ void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldCon
 		if (IsValid(Tank) && GetIsOwnedByPlayer(Tank))
 		{
 			SetTeamColorOnActorAndChildren(Tank, TeamColor);
+		}
+	}
+	for (TActorIterator<ATeamWeapon> TeamWeaponIterator(World); TeamWeaponIterator; ++TeamWeaponIterator)
+	{
+		ATeamWeapon* const TeamWeapon = *TeamWeaponIterator;
+		if (IsValid(TeamWeapon) && GetIsOwnedByPlayer(TeamWeapon))
+		{
+			SetTeamColorOnActorAndChildren(TeamWeapon, TeamColor);
 		}
 	}
 }
