@@ -51,6 +51,11 @@ struct FTeamWeaponCrewMontageEntry
 		meta = (EditCondition = "bReactToWeaponFire"))
 	TObjectPtr<UAnimMontage> IdleLoopMontage = nullptr;
 
+	// Left operator's waiting pose when two crew members carry different props.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew",
+		meta = (EditCondition = "bReactToWeaponFire"))
+	TObjectPtr<UAnimMontage> LeftSideIdleLoopMontage = nullptr;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew",
 		meta = (EditCondition = "bReactToWeaponFire", ClampMin = "0.01"))
 	float IdleLoopPlayRate = 1.0f;

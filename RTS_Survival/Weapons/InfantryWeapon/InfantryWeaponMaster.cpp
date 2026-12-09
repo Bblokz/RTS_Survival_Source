@@ -1396,6 +1396,13 @@ bool AInfantryWeaponMaster::GetIsTargetWithinAngleLimitsAndSetAO(const bool bInv
 	{
 		return false;
 	}
+	// The crew of an emplacement is turned round its post by the emplacement's gun; his own hidden weapon would turn
+	// him to whatever it picked instead, away from the gun he is working.
+	if (M_OwningSquadUnit->GetIsOperatingEmplacement())
+	{
+		M_SquadUnitAnimInstance->StopAiming();
+		return false;
+	}
 
 	const FRotator OwnerRotation = M_OwningSquadUnit->GetActorRotation();
 	const FVector OwnerForwardVector = OwnerRotation.Vector();

@@ -140,7 +140,7 @@ public:
 	 * @param Role Crew role name (Loader, Gunner, Spotter, ...).
 	 * @return True with the world location of the first living operator of that role.
 	 */
-	bool TryGetOperatorLocation(const FString& SubjectName, const FString& Role, FVector& OutLocation) const;
+	const ASquadUnit* FindOperatorHandCenter(const FString& SubjectName, const FString& Role, FVector& OutLocation) const;
 
 private:
 	FString M_OutputDirectory;

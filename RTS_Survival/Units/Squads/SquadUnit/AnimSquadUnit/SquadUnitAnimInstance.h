@@ -1214,7 +1214,7 @@ private:
 	/** Plays the loop montage and binds the loop-ended delegate so the code can re-play it on its natural end. */
 	void PlayTeamWeaponCrewLoopMontage(UAnimMontage* LoopMontage, const float PlayRate);
 	void OnTeamWeaponCrewLoopMontageEnded(UAnimMontage* Montage, bool bInterrupted);
-	void OnTeamWeaponCrewReactMontageEnded(UAnimMontage* Montage, bool bInterrupted);
+	void OnTeamWeaponCrewReactBlendingOut(UAnimMontage* Montage, bool bInterrupted);
 	void OnTeamWeaponCrewTransitionMontageEnded(UAnimMontage* Montage, bool bInterrupted);
 	void OnDeathMontageEnded(UAnimMontage* Montage, bool bInterrupted);
 
@@ -1234,7 +1234,7 @@ private:
 
 	// Dedicated delegates; M_MontageEndedDelegate is rebound by StartMontage and must not be shared.
 	FOnMontageEnded M_TeamWeaponCrewLoopMontageEndedDelegate;
-	FOnMontageEnded M_TeamWeaponCrewReactMontageEndedDelegate;
+	FOnMontageBlendingOutStarted M_TeamWeaponCrewReactBlendingOutDelegate;
 	FOnMontageEnded M_TeamWeaponCrewTransitionMontageEndedDelegate;
 	FOnMontageEnded M_DeathMontageEndedDelegate;
 

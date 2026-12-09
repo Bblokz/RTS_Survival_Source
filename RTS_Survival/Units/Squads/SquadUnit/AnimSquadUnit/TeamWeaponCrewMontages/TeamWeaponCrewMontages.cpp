@@ -11,6 +11,10 @@ FTeamWeaponCrewMontageEntry FTeamWeaponCrewMontageEntry::GetEntryForSide(const b
 	{
 		SideEntry.Montage = LeftSideMontage;
 	}
+	if (not bIsOnWeaponRightSide && LeftSideIdleLoopMontage != nullptr)
+	{
+		SideEntry.IdleLoopMontage = LeftSideIdleLoopMontage;
+	}
 	return SideEntry;
 }
 

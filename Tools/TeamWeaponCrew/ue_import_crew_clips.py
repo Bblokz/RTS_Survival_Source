@@ -76,28 +76,32 @@ def set_prop_notifies(sequence, clip_info, prop_meshes):
     for window in windows:
         setup = prop_meshes.get(window['bone'])
         if setup is None:
-            log('NO MESH for bone %s of %s' % (window['bone'], sequence.get_name()))
-            continue
-        start = max(0.0, float(window.get('show_from_s', 0.0)))
-        end = min(length, float(window.get('show_to_s', length)))
-        if end - start < 0.02:
-            continue
-        notify = LIB.add_animation_notify_state_event(sequence, NOTIFY_TRACK, start, end - start,
-                                                      unreal.AnimNotifyState_TeamWeaponCrewProp)
-        scale = setup.get('scale', [1.0, 1.0, 1.0])
-        transform = unreal.Transform(location=unreal.Vector(*setup.get('offset', [0.0, 0.0, 0.0])),
-                                     rotation=unreal.Rotator(roll=setup.get('roll', 0.0),
-                                                             pitch=setup.get('pitch', 0.0),
-                                                             yaw=setup.get('yaw', 0.0)),
-                                     scale=unreal.Vector(*scale))
-        notify.set_editor_property('prop_mesh', unreal.load_asset(setup['mesh']))
-        notify.set_editor_property('attach_bone', window['bone'])
-        notify.set_editor_property('relative_transform', transform)
-        added += 1
+            raise RuntimeError('Missing mesh mapping for %s on %s' % (window['bone'], sequence.get_name()))
+        mesh = unreal.load_asset(setup['mesh'])
+        if mesh is None:
+            raise RuntimeError('Missing prop mesh: ' + setup['mesh'])
+        intervals = window.get('windows_s') or [(window.get('show_from_s', 0.0), window.get('show_to_s', length))]
+        for begin, finish in intervals:
+            start = max(0.0, float(begin))
+            end = min(length, float(finish))
+            if end - start < 0.02:
+                continue
+            notify = LIB.add_animation_notify_state_event(sequence, NOTIFY_TRACK, start, end - start,
+                                                          unreal.AnimNotifyState_TeamWeaponCrewProp)
+            scale = setup.get('scale', [1.0, 1.0, 1.0])
+            transform = unreal.Transform(location=unreal.Vector(*setup.get('offset', [0.0, 0.0, 0.0])),
+                                         rotation=unreal.Rotator(roll=setup.get('roll', 0.0),
+                                                                 pitch=setup.get('pitch', 0.0),
+                                                                 yaw=setup.get('yaw', 0.0)),
+                                         scale=unreal.Vector(*scale))
+            notify.set_editor_property('prop_mesh', mesh)
+            notify.set_editor_property('attach_bone', window['bone'])
+            notify.set_editor_property('relative_transform', transform)
+            added += 1
     return added
 
 
-def ensure_montage(sequence, folder, montage_name):
+def ensure_montage(sequence, folder, montage_name, clip_kind):
     path = folder + '/' + montage_name
     if not EAL.does_asset_exist(path):
         factory = unreal.AnimMontageFactory()
@@ -108,6 +112,11 @@ def ensure_montage(sequence, folder, montage_name):
     # Crew clips only show through the FullBody slot; a new montage is made on DefaultSlot.
     reply = unreal.UECPScriptBridge.dispatch('animation', 'set_montage_slot_name',
                                              json.dumps({'montage_path': path, 'new_slot_name': SLOT}))
+    if not json.loads(reply).get('ok'):
+        raise RuntimeError('FullBody slot assignment failed: ' + str(reply))
+    if clip_kind == 'reload':
+        # Keep the last pickup frame before the return to idle begins.
+        montage.set_editor_property('blend_out_trigger_time', 0.0)
     for blend_name in ('blend_in', 'blend_out'):
         blend = montage.get_editor_property(blend_name)
         blend.set_editor_property('blend_time', BLEND_SECONDS)
@@ -129,7 +138,7 @@ def main():
         sequence = import_sequence(fbx, folder, name)
         notifies = set_prop_notifies(sequence, clip_info, clip.get('props', {}))
         montage_name = clip.get('montage', 'Montage_' + name[3:] if name.startswith('AN_') else 'Montage_' + name)
-        montage, slot_reply = ensure_montage(sequence, folder, montage_name)
+        montage, slot_reply = ensure_montage(sequence, folder, montage_name, clip_info.get('kind'))
         saved = EAL.save_loaded_asset(sequence, False) and EAL.save_loaded_asset(montage, False)
         entry = {'clip': name, 'sequence': folder + '/' + name, 'montage': folder + '/' + montage_name,
                  'length_s': sequence.get_play_length(), 'montage_length_s': montage.get_play_length(),
@@ -140,6 +149,8 @@ def main():
     out_name = 'import_' + os.path.splitext(os.path.basename(manifest_path))[0] + '.json'
     with open(unreal.Paths.project_saved_dir() + 'TWCrewAnims/' + out_name, 'w') as handle:
         json.dump(report, handle, indent=1)
+    if failed := [entry['clip'] for entry in report if not entry['saved']]:
+        raise RuntimeError('Failed to save clips: ' + ', '.join(failed))
     log('DONE %d clips' % len(report))
 
 

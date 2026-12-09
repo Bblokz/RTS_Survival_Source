@@ -35,7 +35,8 @@ namespace TeamWeaponCrewAnimAuditPrivate
 		TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"),
 		TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
 		TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"),
-		TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r")
+		TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"),
+		TEXT("middle_01_l"), TEXT("middle_01_r")
 	};
 	const FName BodyBonesForClipping[] = {
 		TEXT("pelvis"), TEXT("spine_03"), TEXT("head"), TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"),
@@ -268,7 +269,7 @@ float FTeamWeaponCrewAnimAudit::GetReloadStartSeconds(const FString& SubjectName
 	return -1.f;
 }
 
-bool FTeamWeaponCrewAnimAudit::TryGetOperatorLocation(const FString& SubjectName, const FString& Role,
+const ASquadUnit* FTeamWeaponCrewAnimAudit::FindOperatorHandCenter(const FString& SubjectName, const FString& Role,
                                                       FVector& OutLocation) const
 {
 	for (const FTWCrewAnimSubjectTrack& Subject : M_Subjects)
@@ -282,12 +283,17 @@ bool FTeamWeaponCrewAnimAudit::TryGetOperatorLocation(const FString& SubjectName
 			const ASquadUnit* Operator = Track.Operator.Get();
 			if (Track.Role == Role && IsValid(Operator))
 			{
-				OutLocation = Operator->GetActorLocation();
-				return true;
+				const USkeletalMeshComponent* Mesh = Operator->GetMesh();
+				if (not IsValid(Mesh) || not Mesh->DoesSocketExist(TEXT("hand_l")) || not Mesh->DoesSocketExist(TEXT("hand_r")))
+				{
+					return nullptr;
+				}
+				OutLocation = (Mesh->GetSocketLocation(TEXT("hand_l")) + Mesh->GetSocketLocation(TEXT("hand_r"))) * 0.5f;
+				return Operator;
 			}
 		}
 	}
-	return false;
+	return nullptr;
 }
 
 bool FTeamWeaponCrewAnimAudit::GetIsReloading(const FString& SubjectName) const
@@ -332,11 +338,16 @@ void FTeamWeaponCrewAnimAudit::TickSubject(FTWCrewAnimSubjectTrack& Subject, con
 		LogSubjectSetup(Subject, *Weapon);
 	}
 	TickReload(Subject, *Weapon, GameSeconds);
-	if (Subject.bWasReloading && not Subject.bDumpedSources && not M_SourceDirectory.IsEmpty())
+	TickGunMontage(Subject, *Weapon, GameSeconds);
+	// The fire montage can still be retracting the barrel when the reload starts.
+	// Wait for its blend-out before exporting the mesh used for crew animation.
+	constexpr float SourcePoseSettleSeconds = 0.25f;
+	if (Subject.bWasReloading && !Subject.bDumpedSources && !M_SourceDirectory.IsEmpty()
+		&& !Subject.GunMontage.IsValid()
+		&& GameSeconds - FMath::Max(Subject.ReloadStartSeconds, Subject.GunMontageStartSeconds) >= SourcePoseSettleSeconds)
 	{
 		DumpSources(Subject, *Controller, *Weapon);
 	}
-	TickGunMontage(Subject, *Weapon, GameSeconds);
 	bool bAnyCrewMontage = false;
 	for (FTWCrewAnimOperatorTrack& Track : Subject.Operators)
 	{
@@ -542,8 +553,10 @@ void FTeamWeaponCrewAnimAudit::LogOperatorAnimState(const FTWCrewAnimSubjectTrac
 	}
 	const USkeletalMeshComponent* Mesh = Track.Operator->GetMesh();
 	UE_LOG(LogRTSTeamWeaponCrewAnimAudit, Display,
-	       TEXT("RTS_TWQC crew_animstate subject=%s op=%s t=%.2f instances={%s} lod=%d uro=%d tick_opt=%d %s"),
+	       TEXT("RTS_TWQC crew_animstate subject=%s op=%s t=%.2f instances={%s} actor_hidden=%d mesh=%s mesh_visible=%d mesh_hidden=%d lod=%d uro=%d tick_opt=%d %s"),
 	       *Subject.Name, *Track.Label, GameSeconds, *Instances,
+	       Track.Operator->IsHidden(), *GetNameSafe(IsValid(Mesh) ? Mesh->GetSkeletalMeshAsset() : nullptr),
+	       IsValid(Mesh) && Mesh->IsVisible(), IsValid(Mesh) && Mesh->bHiddenInGame,
 	       IsValid(Mesh) ? Mesh->GetPredictedLODLevel() : -1,
 	       IsValid(Mesh) ? (Mesh->bEnableUpdateRateOptimizations ? 1 : 0) : -1,
 	       IsValid(Mesh) ? static_cast<int32>(Mesh->VisibilityBasedAnimTickOption) : -1,
@@ -716,15 +729,18 @@ void FTeamWeaponCrewAnimAudit::SamplePose(FTWCrewAnimSubjectTrack& Subject, FTWC
 	}
 	const FString* Kind = Subject.MontageKinds.Find(Segment.MontageName);
 	const FVector ActorLocal = WeaponTransform.InverseTransformPosition(ActorLocation);
-	// The carried prop (shell, bomb, binoculars): its middle and nose direction against the gun.
-	FString CsvProp = TEXT(",,,,,,,");
+	// Preserve the mesh pivot and X axis, then record its bounds center and Z axis for offset or rotated art.
+	FString CsvProp = TEXT(",,,,,,,,,,,,,");
 	TInlineComponentArray<UTeamWeaponCrewPropComponent*> Props(Operator);
 	if (Props.Num() > 0 && IsValid(Props[0]))
 	{
 		const FVector PropLocal = WeaponTransform.InverseTransformPosition(Props[0]->GetComponentLocation());
 		const FVector PropNose = WeaponTransform.InverseTransformVectorNoScale(Props[0]->GetForwardVector());
-		CsvProp = FString::Printf(TEXT(",%s,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f"), *GetNameSafe(Props[0]->GetStaticMesh()),
-		                          PropLocal.X, PropLocal.Y, PropLocal.Z, PropNose.X, PropNose.Y, PropNose.Z);
+		const FVector Center = WeaponTransform.InverseTransformPosition(Props[0]->Bounds.Origin);
+		const FVector Up = WeaponTransform.InverseTransformVectorNoScale(Props[0]->GetUpVector());
+		CsvProp = FString::Printf(TEXT(",%s,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f"), *GetNameSafe(Props[0]->GetStaticMesh()),
+		                          PropLocal.X, PropLocal.Y, PropLocal.Z, PropNose.X, PropNose.Y, PropNose.Z,
+		                          Center.X, Center.Y, Center.Z, Up.X, Up.Y, Up.Z);
 	}
 	M_PendingCrewCsvLines.Add(FString::Printf(TEXT("%.3f,%s,%s,%s,%s,%s,%s,%.3f,%.3f,%.3f,%s,%.1f,%.1f,%.1f,%.1f%s%s"),
 	                                          GameSeconds, *Subject.Name, *Track.Label, *Track.Role,
@@ -825,6 +841,10 @@ void FTeamWeaponCrewAnimAudit::LogSubjectSetup(FTWCrewAnimSubjectTrack& Subject,
 		if (IsValid(Entry->IdleLoopMontage))
 		{
 			Subject.MontageKinds.Add(Entry->IdleLoopMontage->GetName(), TEXT("IdleLoop_") + RoleName);
+		}
+		if (IsValid(Entry->LeftSideIdleLoopMontage))
+		{
+			Subject.MontageKinds.Add(Entry->LeftSideIdleLoopMontage->GetName(), TEXT("IdleLoop_") + RoleName + TEXT("_L"));
 		}
 		const float ReactRate = Entry->bReactToWeaponFire
 			                        ? GetStretchedRate(Entry->Montage, ReloadSeconds, Entry->PlayRate)
@@ -1058,7 +1078,7 @@ void FTeamWeaponCrewAnimAudit::FlushCsv(const bool bForce)
 		{
 			Header += FString::Printf(TEXT(",%s_x,%s_y,%s_z"), *Bone.ToString(), *Bone.ToString(), *Bone.ToString());
 		}
-		Header += TEXT(",prop,prop_x,prop_y,prop_z,prop_nose_x,prop_nose_y,prop_nose_z");
+		Header += TEXT(",prop,prop_x,prop_y,prop_z,prop_nose_x,prop_nose_y,prop_nose_z,prop_center_x,prop_center_y,prop_center_z,prop_up_x,prop_up_y,prop_up_z");
 		M_PendingCrewCsvLines.Insert(Header, 0);
 	}
 	if (M_PendingCrewCsvLines.Num() > 0)

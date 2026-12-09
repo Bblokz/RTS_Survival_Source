@@ -41,6 +41,8 @@ def entry_text(item):
     parts.append('bReactToWeaponFire=' + ('True' if item.get('react', False) else 'False'))
     if item.get('idle'):
         parts.append('IdleLoopMontage=' + montage_ref(item['idle']))
+    if item.get('left_idle'):
+        parts.append('LeftSideIdleLoopMontage=' + montage_ref(item['left_idle']))
     return '(' + ','.join(parts) + ')'
 
 
@@ -97,6 +99,8 @@ def main():
     with open(unreal.Paths.project_saved_dir() + 'TWCrewAnims/' + out_name, 'w') as handle:
         json.dump({'saved': saved, 'commander_unchanged': commander_same, 'before': before, 'after': after},
                   handle, indent=1)
+    if not saved:
+        raise RuntimeError('Crew montage assignment was not saved: ' + out_name)
     log('DONE overrides=%d saved=%s' % (len(plan['overrides']), saved))
 
 

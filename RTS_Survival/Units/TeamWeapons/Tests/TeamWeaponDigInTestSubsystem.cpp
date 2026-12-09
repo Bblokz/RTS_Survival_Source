@@ -924,9 +924,9 @@ void UTeamWeaponDigInTestSubsystem::CheckNavigation(const FTWDigInTestSubject& S
 	UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 	const UStaticMesh* WallMesh = Wall.GetWallMeshComponent()->GetStaticMesh();
 	const UStaticMeshSocket* FrontWallBox = WallMesh->FindSocket(TEXT("NavBox_0"));
-	FVector Outside;
-	FVector Inside;
-	FVector Entrance;
+	FVector Outside = FVector::ZeroVector;
+	FVector Inside = FVector::ZeroVector;
+	FVector Entrance = FVector::ZeroVector;
 	const bool bHasSockets = IsValid(FrontWallBox) && Wall.TryGetBuiltSocketLocation(TEXT("ProbeWall"), Outside) &&
 		Wall.TryGetBuiltSocketLocation(TEXT("Inside"), Inside) &&
 		Wall.TryGetBuiltSocketLocation(TEXT("Entrance"), Entrance);

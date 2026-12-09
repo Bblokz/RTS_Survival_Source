@@ -205,11 +205,7 @@ struct FTWQualityPictureRequest
 	TWeakObjectPtr<AActor> Focus;
 	FString Label;
 	int32 FramesAimed = 0;
-	// Close-ups place the camera themselves; other pictures use the fixed offset behind the focus.
-	bool bHasCameraPose = false;
-	FVector CameraLocation = FVector::ZeroVector;
-	FVector LookAtLocation = FVector::ZeroVector;
-	float FieldOfView = 0.f;
+
 };
 
 /**

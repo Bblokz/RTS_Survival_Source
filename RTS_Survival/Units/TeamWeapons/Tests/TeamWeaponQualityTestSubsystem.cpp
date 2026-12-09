@@ -204,7 +204,7 @@ namespace TeamWeaponQualityPrivate
 		// What the player sees: high behind the gun.
 		{TEXT("rts"), TEXT(""), FVector(-620.f, 380.f, 760.f), FVector(-120.f, 0.f, 80.f), 30.f, 0.f},
 		// Over the loader's outer shoulder onto the breech.
-		{TEXT("breech"), TEXT("Loader"), FVector(-250.f, 210.f, 120.f), FVector(20.f, 0.f, 20.f), 42.f, 0.5f},
+		{TEXT("breech"), TEXT("Loader"), FVector(-70.f, 265.f, 115.f), FVector::ZeroVector, 40.f, 0.f},
 		// From the front quarter: faces, binoculars, the gunner at the sight.
 		{TEXT("front"), TEXT(""), FVector(520.f, -430.f, 250.f), FVector(-140.f, 0.f, 100.f), 38.f, 0.f},
 	};
@@ -1016,6 +1016,11 @@ void UTeamWeaponQualityTestSubsystem::KeepUnitsUnthrottled(AActor* Unit) const
 	if (not IsValid(Unit))
 	{
 		return;
+	}
+	if (bM_TakeCrewCloseUps && Unit->IsHidden() && Unit->IsA<ASquadUnit>())
+	{
+		// Crew captures bypass map visibility so both factions appear in the pose review.
+		Unit->SetActorHiddenInGame(false);
 	}
 	// Unseen units otherwise tick their movement and poses coarsely, which reads as crew lagging behind the gun.
 	TInlineComponentArray<URTSOptimizer*> Optimizers(Unit);
@@ -2202,7 +2207,7 @@ bool UTeamWeaponQualityTestSubsystem::CreateCaptureRig()
 	CaptureComponent->TextureTarget = M_RenderTarget;
 	CaptureComponent->CaptureSource = SCS_FinalColorLDR;
 	CaptureComponent->FOVAngle = PictureFieldOfView;
-	CaptureComponent->bCaptureEveryFrame = true;
+	CaptureComponent->bCaptureEveryFrame = false;
 	CaptureComponent->bCaptureOnMovement = false;
 	CaptureComponent->bAlwaysPersistRenderingState = true;
 	// The fog of war is a post-process material; the pictures show the units, not what the player may see.
@@ -2257,30 +2262,54 @@ void UTeamWeaponQualityTestSubsystem::TickCrewCloseUps(FTWQualitySquadSubject& S
 	const FTransform GunFrame(FRotator(0.f, Weapon.GetActorRotation().Yaw, 0.f), Weapon.GetActorLocation());
 	FVector FocusLocal = FVector::ZeroVector;
 	FVector FocusWorld;
-	if (Camera.FocusRole[0] != 0 && M_CrewAnimAudit.TryGetOperatorLocation(Subject.Name, Camera.FocusRole, FocusWorld))
+	const ASquadUnit* FocusOperator = nullptr;
+	if (Camera.FocusRole[0] != 0)
 	{
-		FocusLocal = GunFrame.InverseTransformPosition(FocusWorld);
-		FocusLocal.Z = 0.f;
+		FocusOperator = M_CrewAnimAudit.FindOperatorHandCenter(Subject.Name, Camera.FocusRole, FocusWorld);
+		FocusLocal = IsValid(FocusOperator)
+			? GunFrame.InverseTransformPosition(FocusWorld) : FVector(0.f, 0.f, 100.f);
 	}
 	const float Side = FocusLocal.Y < 0.f ? -1.f : 1.f;
 	FVector LookAtLocal = FocusLocal + Camera.LookAtOffset;
 	LookAtLocal.Y = FMath::Lerp(LookAtLocal.Y, 0.f, Camera.TowardsGunAxis);
-	if (Camera.FocusRole[0] != 0)
-	{
-		// The focus is a soldier: aim at chest height.
-		LookAtLocal.Z += 100.f;
-	}
 	const FVector CameraLocal = FocusLocal + FVector(Camera.CameraOffset.X, Camera.CameraOffset.Y * Side,
 	                                                 Camera.CameraOffset.Z);
-	FTWQualityPictureRequest Request;
-	Request.Focus = &Weapon;
-	Request.Label = FString::Printf(TEXT("%s_reload%d_%s_%02d"), *Subject.Name, Reload, Camera.Name,
-	                                FMath::RoundToInt(Fraction * 100.f));
-	Request.bHasCameraPose = true;
-	Request.CameraLocation = GunFrame.TransformPosition(CameraLocal);
-	Request.LookAtLocation = GunFrame.TransformPosition(LookAtLocal);
-	Request.FieldOfView = Camera.FieldOfView;
-	M_Pictures.Add(Request);
+	ASceneCapture2D* Capture = M_Capture.Get();
+	if (not IsValid(Capture) || not IsValid(M_RenderTarget))
+	{
+		return;
+	}
+	const FVector Location = GunFrame.TransformPosition(CameraLocal);
+	const FVector LookAt = GunFrame.TransformPosition(LookAtLocal);
+	Capture->SetActorLocationAndRotation(Location, (LookAt - Location).Rotation());
+	USceneCaptureComponent2D* Component = Capture->GetCaptureComponent2D();
+	Component->FOVAngle = Camera.FieldOfView;
+	Component->bCameraCutThisFrame = true;
+	const int32 PreviousHiddenCount = Component->HiddenActors.Num();
+	if (IsValid(FocusOperator) && Subject.Controller.IsValid())
+	{
+		// Isolate the loader in the hand detail. The other cameras show the whole crew.
+		for (ASquadUnit* Unit : Subject.Controller->GetSquadUnitsChecked())
+		{
+			if (IsValid(Unit) && Unit != FocusOperator)
+			{
+				Component->HiddenActors.Add(Unit);
+				TArray<AActor*> Equipment;
+				Unit->GetAttachedActors(Equipment, true, true);
+				for (AActor* Attachment : Equipment)
+				{
+					Component->HiddenActors.Add(Attachment);
+				}
+			}
+		}
+	}
+	// Export this pose before another squad or a later montage frame moves the shared camera.
+	Component->CaptureScene();
+	Component->HiddenActors.SetNum(PreviousHiddenCount);
+	const FString Label = FString::Printf(TEXT("%s_reload%d_%s_%02d"), *Subject.Name, Reload, Camera.Name,
+	                                      FMath::RoundToInt(Fraction * 100.f));
+	UKismetRenderingLibrary::ExportRenderTarget(GetWorld(), M_RenderTarget, M_OutputDirectory, Label + TEXT(".png"));
+	UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC picture %s"), *Label);
 }
 
 void UTeamWeaponQualityTestSubsystem::TickPictures()
@@ -2299,24 +2328,14 @@ void UTeamWeaponQualityTestSubsystem::TickPictures()
 	}
 	FVector LookAt = Focus->GetActorLocation() + PictureLookAtOffset;
 	FVector CameraLocation = LookAt + FRotator(0.f, Focus->GetActorRotation().Yaw, 0.f).RotateVector(PictureCameraOffset);
-	if (M_Pictures[0].bHasCameraPose)
+	float GroundBelowCameraZ = 0.f;
+	if (TryGetGroundZ(CameraLocation, GroundBelowCameraZ))
 	{
-		LookAt = M_Pictures[0].LookAtLocation;
-		CameraLocation = M_Pictures[0].CameraLocation;
+		CameraLocation.Z = FMath::Max(CameraLocation.Z, GroundBelowCameraZ + PictureCameraClearanceCm);
 	}
-	else
-	{
-		// On a slope the fixed offset can end inside the hill; keep the camera above the ground it stands over.
-		float GroundBelowCameraZ = 0.f;
-		if (TryGetGroundZ(CameraLocation, GroundBelowCameraZ))
-		{
-			CameraLocation.Z = FMath::Max(CameraLocation.Z, GroundBelowCameraZ + PictureCameraClearanceCm);
-		}
-	}
-	Capture->GetCaptureComponent2D()->FOVAngle = M_Pictures[0].bHasCameraPose
-		                                             ? M_Pictures[0].FieldOfView
-		                                             : PictureFieldOfView;
+	Capture->GetCaptureComponent2D()->FOVAngle = PictureFieldOfView;
 	Capture->SetActorLocationAndRotation(CameraLocation, (LookAt - CameraLocation).Rotation());
+	Capture->GetCaptureComponent2D()->CaptureScene();
 	if (++M_Pictures[0].FramesAimed < PictureAimFrames)
 	{
 		return;

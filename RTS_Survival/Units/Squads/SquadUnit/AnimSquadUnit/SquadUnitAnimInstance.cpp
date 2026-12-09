@@ -2666,18 +2666,19 @@ void USquadUnitAnimInstance::StartTeamWeaponCrewAnimation(const ECrewPositionTyp
 			(ResolvedEntry->bReactToWeaponFire ? FString("true") : FString("false")));
 	}
 
-	if (not ResolvedEntry->bReactToWeaponFire)
+	const FTeamWeaponCrewMontageEntry& ActiveEntry = M_TeamWeaponCrewAnimRuntime.M_ActiveEntry;
+	if (not ActiveEntry.bReactToWeaponFire)
 	{
-		if (ResolvedEntry->GetHasMontage())
+		if (ActiveEntry.GetHasMontage())
 		{
-			PlayTeamWeaponCrewLoopMontage(ResolvedEntry->Montage, ResolvedEntry->PlayRate);
+			PlayTeamWeaponCrewLoopMontage(ActiveEntry.Montage, ActiveEntry.PlayRate);
 		}
 		return;
 	}
 
-	if (ResolvedEntry->GetHasIdleLoopMontage())
+	if (ActiveEntry.GetHasIdleLoopMontage())
 	{
-		PlayTeamWeaponCrewLoopMontage(ResolvedEntry->IdleLoopMontage, ResolvedEntry->IdleLoopPlayRate);
+		PlayTeamWeaponCrewLoopMontage(ActiveEntry.IdleLoopMontage, ActiveEntry.IdleLoopPlayRate);
 	}
 }
 
@@ -2724,10 +2725,10 @@ void USquadUnitAnimInstance::OnTeamWeaponReloadStarted(const float ReloadTime)
 	M_TeamWeaponCrewAnimRuntime.bM_IsLoopPlaying = false;
 	Montage_Play(ActiveEntry.Montage, ReactPlayRate);
 
-	M_TeamWeaponCrewReactMontageEndedDelegate.Unbind();
-	M_TeamWeaponCrewReactMontageEndedDelegate.BindUObject(
-		this, &USquadUnitAnimInstance::OnTeamWeaponCrewReactMontageEnded);
-	Montage_SetEndDelegate(M_TeamWeaponCrewReactMontageEndedDelegate, ActiveEntry.Montage);
+	M_TeamWeaponCrewReactBlendingOutDelegate.Unbind();
+	M_TeamWeaponCrewReactBlendingOutDelegate.BindUObject(
+		this, &USquadUnitAnimInstance::OnTeamWeaponCrewReactBlendingOut);
+	Montage_SetBlendingOutDelegate(M_TeamWeaponCrewReactBlendingOutDelegate, ActiveEntry.Montage);
 }
 
 void USquadUnitAnimInstance::PlayTeamWeaponCrewLoopMontage(UAnimMontage* LoopMontage, const float PlayRate)
@@ -2789,19 +2790,20 @@ void USquadUnitAnimInstance::OnTeamWeaponCrewLoopMontageEnded(UAnimMontage* Mont
 	PlayTeamWeaponCrewLoopMontage(M_TeamWeaponCrewAnimRuntime.M_ActiveLoopMontage, LoopPlayRate);
 }
 
-void USquadUnitAnimInstance::OnTeamWeaponCrewReactMontageEnded(UAnimMontage* Montage, bool bInterrupted)
+void USquadUnitAnimInstance::OnTeamWeaponCrewReactBlendingOut(UAnimMontage* Montage, bool bInterrupted)
 {
-	if (not M_TeamWeaponCrewAnimRuntime.bM_IsActive)
+	if (not M_TeamWeaponCrewAnimRuntime.bM_IsActive || M_TeamWeaponCrewAnimRuntime.M_ActiveEntry.Montage != Montage)
 	{
+		return;
+	}
+	if (bInterrupted)
+	{
+		// A repeated reload can already have a new instance of the same montage.
+		M_TeamWeaponCrewAnimRuntime.bM_IsReactPlaying = Montage_IsActive(Montage);
 		return;
 	}
 	M_TeamWeaponCrewAnimRuntime.bM_IsReactPlaying = false;
-	if (bInterrupted)
-	{
-		// Either a newer reaction started (it manages its own end) or an external montage took the slot.
-		return;
-	}
-
+	// Crossfade to the waiting pose while the reload still contributes to the FullBody slot.
 	const FTeamWeaponCrewMontageEntry& ActiveEntry = M_TeamWeaponCrewAnimRuntime.M_ActiveEntry;
 	if (not ActiveEntry.GetHasIdleLoopMontage())
 	{
@@ -2891,7 +2893,7 @@ void USquadUnitAnimInstance::OnTeamWeaponCrewTransitionMontageEnded(UAnimMontage
 void USquadUnitAnimInstance::ClearTeamWeaponCrewAnimationRuntime(const bool bStopPlayingMontages)
 {
 	M_TeamWeaponCrewLoopMontageEndedDelegate.Unbind();
-	M_TeamWeaponCrewReactMontageEndedDelegate.Unbind();
+	M_TeamWeaponCrewReactBlendingOutDelegate.Unbind();
 	M_TeamWeaponCrewTransitionMontageEndedDelegate.Unbind();
 
 	if (bStopPlayingMontages)
