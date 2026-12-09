@@ -13,6 +13,9 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
+#include "EngineUtils.h"
+#include "LandscapeProxy.h"
 #include "TimerManager.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -21,6 +24,31 @@
 
 namespace
 {
+	/**
+	 * @brief Whether a scout destination, and the ground a squad spreads over around it, lies on the landscape.
+	 * Navmesh can hang over the map border: scouts sent to such a point walked off the map and were lost.
+	 * @param World The world to trace in.
+	 * @param Location The navmesh point a scout would be sent to.
+	 * @return False when the point or one of the points around it has no landscape under it.
+	 */
+	bool GetIsScoutPointOnLandscape(const UWorld& World, const FVector& Location)
+	{
+		constexpr float SquadSpreadCm = 600.f;
+		const FVector2D Offsets[] = {
+			FVector2D::ZeroVector, FVector2D(SquadSpreadCm, 0.f), FVector2D(-SquadSpreadCm, 0.f),
+			FVector2D(0.f, SquadSpreadCm), FVector2D(0.f, -SquadSpreadCm)
+		};
+		for (const FVector2D& Offset : Offsets)
+		{
+			FVector Surface;
+			if (not FRTSUnitGroundRecovery::TryFindLandscapeSurface(World, Location + FVector(Offset, 0.f), Surface))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	const ANavigationData* GetGroundNavigation(UWorld* World, AActor& Unit)
 	{
 		ASquadController* const Squad = Cast<ASquadController>(&Unit);
@@ -359,7 +387,7 @@ bool USkirmishScoutingComponent::TryIssueScoutMove(AActor& Scout)
 	UWorld* const World = GetWorld();
 	const ANavigationData* const NavData = GetGroundNavigation(World, Scout);
 	ICommands* const Commands = Cast<ICommands>(&Scout);
-	if (not IsValid(NavData) || not Commands || not Commands->GetIsUnitIdle())
+	if (not IsValid(World) || not IsValid(NavData) || not Commands || not Commands->GetIsUnitIdle())
 	{
 		return false;
 	}
@@ -367,13 +395,16 @@ bool USkirmishScoutingComponent::TryIssueScoutMove(AActor& Scout)
 	constexpr int32 SampleCount = 12;
 	constexpr double MinimumDistance = 2500.0;
 	const FVector Origin = Scout.GetActorLocation();
+	// A map without a landscape has only its navmesh to go by.
+	const bool bHasLandscape = static_cast<bool>(TActorIterator<ALandscapeProxy>(World));
 	FNavLocation Destination;
 	double BestScore = FMath::Square(MinimumDistance);
 	bool bFoundDestination = false;
 	for (int32 Sample = 0; Sample < SampleCount; ++Sample)
 	{
 		FNavLocation Candidate;
-		if (not NavData->GetRandomReachablePointInRadius(Origin, ScoutRadius, Candidate))
+		if (not NavData->GetRandomReachablePointInRadius(Origin, ScoutRadius, Candidate)
+			|| (bHasLandscape && not GetIsScoutPointOnLandscape(*World, Candidate.Location)))
 		{
 			continue;
 		}

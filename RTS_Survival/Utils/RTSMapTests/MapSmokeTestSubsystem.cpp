@@ -8,6 +8,12 @@
 #if RTS_WITH_MAP_TESTS
 #include "EngineUtils.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SplineMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "UObject/UObjectIterator.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "GameFramework/Pawn.h"
@@ -17,6 +23,7 @@
 #include "Misc/Parse.h"
 #include "Misc/ScopeLock.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/EnergyComponent/EnergyComp.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Game/RTSGameInstance/DeveloperSettings/RTSGameInstancePIEDeveloperSettings.h"
@@ -26,6 +33,7 @@
 #include "RTS_Survival/Missions/MissionDebrief/W_MissionEnd.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/FactionPlayerController.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -44,11 +52,19 @@ namespace MapSmokeTestPrivate
 	const TCHAR* const SurvivalMenuFlowSwitch = TEXT("RTSSurvivalMenuFlow");
 	const FName SurvivalButtonName(TEXT("ButtonSurvival"));
 	constexpr float SurvivalFactionStepSeconds = 4.f;
+	// The three choices take three steps; this many steps without leaving the faction selection is a broken route.
+	constexpr int32 SurvivalFactionStepsBeforeFail = 20;
 	// The main menu widget class and its Load Campaign button, as the start game map shows them.
 	const TCHAR* const StartGameWidgetClassName = TEXT("StartGameUI_C");
 	// The main menu map; its controller derives from the RTS controller, so the map name tells the menu apart.
 	const TCHAR* const MainMenuMapName = TEXT("StartGame");
-	const FName LoadCampaignButtonName(TEXT("LoadCampaignMap"));
+	// The buttons that lead from the main menu towards a mission, in the order the route prefers them: the campaign
+	// map first, else the menu's direct mission buttons.
+	const FName MenuRouteButtonNames[] = {
+		FName(TEXT("LoadCampaignMap")), FName(TEXT("ButtonLoadMission1")), FName(TEXT("LoadBerlin"))
+	};
+	// The menu must have been left this many real seconds after it began; else the route counts as broken.
+	constexpr float MenuRouteTimeoutSeconds = 90.f;
 	// The campaign map generates its world first; a mission is launched after this and retried until it travels.
 	constexpr float CampaignSettleSeconds = 20.f;
 	constexpr float MissionLaunchRetrySeconds = 5.f;
@@ -67,6 +83,16 @@ namespace MapSmokeTestPrivate
 	// The difficulty picker's Normal button, as the UI snapshot tool presses it.
 	const FName NormalDifficultyButtonName(TEXT("M_NormalDifficultyButton"));
 	const TCHAR* const EnsureMarker = TEXT("Ensure condition failed");
+	// Lines of the ground recovery (FRTSUnitGroundRecovery callers): a unit that went below the KillZ, and its end.
+	const TCHAR* const FellOutOfWorldMarker = TEXT("RTS_FELL_OUT_OF_WORLD");
+	const TCHAR* const FellRescuedMarker = TEXT("put back on the ground");
+	const TCHAR* const FellLostVehicleMarker = TEXT("it is destroyed");
+	const TCHAR* const FellLostSoldierMarker = TEXT("it dies");
+	// A simple collision reaching this much further than the mesh itself, and further than the mesh is large,
+	// is a broken hull (wrong import scale, a stray vertex): bodies that start inside it are thrown out of the map.
+	constexpr float CollisionOutlierMinExcessCm = 300.f;
+	constexpr float CollisionOutlierExcessFactor = 1.f;
+	// The navmesh check stops after this many polygons per navmesh and prints this many of the places it found.
 	const FName StackDumpCategory(TEXT("LogOutputDevice"));
 	const TCHAR* const VictorySwitch = TEXT("RTSMapSmokeTestVictory");
 	const TCHAR* const PIESettingsSwitch = TEXT("RTSMapSmokeTestPIESettings");
@@ -143,6 +169,7 @@ public:
 			Verbosity & ELogVerbosity::VerbosityMask);
 		const bool bIsEnsure = Message != nullptr
 			&& FCString::Strstr(Message, MapSmokeTestPrivate::EnsureMarker) != nullptr;
+		CountFall(Message);
 		if (BaseVerbosity > ELogVerbosity::Error && not bIsEnsure)
 		{
 			return;
@@ -176,7 +203,30 @@ public:
 		OutPerCategory = M_ErrorsPerCategory;
 	}
 
+	void GetFallCounts(int32& OutRescued, int32& OutLost)
+	{
+		FScopeLock Lock(&M_CountLock);
+		OutRescued = M_FellRescuedCount;
+		OutLost = M_FellLostCount;
+	}
+
 private:
+	void CountFall(const TCHAR* Message)
+	{
+		if (Message == nullptr || FCString::Strstr(Message, MapSmokeTestPrivate::FellOutOfWorldMarker) == nullptr)
+		{
+			return;
+		}
+		const bool bRescued = FCString::Strstr(Message, MapSmokeTestPrivate::FellRescuedMarker) != nullptr;
+		const bool bLost = FCString::Strstr(Message, MapSmokeTestPrivate::FellLostVehicleMarker) != nullptr
+			|| FCString::Strstr(Message, MapSmokeTestPrivate::FellLostSoldierMarker) != nullptr;
+		FScopeLock Lock(&M_CountLock);
+		M_FellRescuedCount += bRescued ? 1 : 0;
+		M_FellLostCount += bLost ? 1 : 0;
+	}
+
+	int32 M_FellRescuedCount = 0;
+	int32 M_FellLostCount = 0;
 	FCriticalSection M_CountLock;
 	int32 M_ErrorCount = 0;
 	int32 M_EnsureCount = 0;
@@ -269,6 +319,10 @@ void UMapSmokeTestSubsystem::Tick(const float DeltaTime)
 		bM_HasStartedGame = TryStartGame();
 		M_GameSecondsAtStart = World->GetTimeSeconds();
 		M_RealSecondsAtStart = World->GetRealTimeSeconds();
+		if (bM_HasStartedGame)
+		{
+			LogCollisionOutliers();
+		}
 		return;
 	}
 	if (M_VictoryStep != static_cast<uint8>(EMapSmokeVictoryStep::None))
@@ -339,11 +393,23 @@ bool UMapSmokeTestSubsystem::TickMenuFlow()
 		LaunchFirstCampaignMission();
 		return true;
 	}
+	// A mission button leads through the faction selection: choose as the survival route does, until it travels on.
+	if (AFactionPlayerController* FactionController = Cast<AFactionPlayerController>(World->GetFirstPlayerController()))
+	{
+		TickSurvivalFactionFlow(FactionController);
+		return true;
+	}
 	if (World->GetMapName() != MapSmokeTestPrivate::MainMenuMapName)
 	{
 		return false;
 	}
 	PressLoadCampaignButton();
+	if (World->GetRealTimeSeconds() > MapSmokeTestPrivate::MenuRouteTimeoutSeconds)
+	{
+		LogResult(TEXT("menu_flow"), false, bM_HasPressedLoadCampaign
+			          ? TEXT("the menu button was pressed but the game stayed on the main menu")
+			          : TEXT("the main menu has none of the buttons that lead to a mission"));
+	}
 	return true;
 }
 
@@ -420,6 +486,11 @@ void UMapSmokeTestSubsystem::TickSurvivalFactionFlow(AFactionPlayerController* F
 	default:
 		break;
 	}
+	if (M_SurvivalFactionStep > MapSmokeTestPrivate::SurvivalFactionStepsBeforeFail)
+	{
+		LogResult(TEXT("faction_selection"), false, TEXT("the faction selection never launched a map"));
+		return;
+	}
 	++M_SurvivalFactionStep;
 }
 
@@ -438,17 +509,30 @@ void UMapSmokeTestSubsystem::PressLoadCampaignButton()
 		{
 			continue;
 		}
-		UButton* const LoadCampaignButton = Cast<UButton>(
-			Widget->WidgetTree->FindWidget(MapSmokeTestPrivate::LoadCampaignButtonName));
-		if (not IsValid(LoadCampaignButton))
+		UButton* const RouteButton = FindMenuRouteButton(*Widget);
+		if (not IsValid(RouteButton))
 		{
 			continue;
 		}
 		bM_HasPressedLoadCampaign = true;
-		UE_LOG(LogRTSMapSmokeTest, Display, TEXT("RTS_MAP_SMOKE_TEST menu_load_campaign_pressed"));
-		LoadCampaignButton->OnClicked.Broadcast();
+		UE_LOG(LogRTSMapSmokeTest, Display, TEXT("RTS_MAP_SMOKE_TEST menu_load_campaign_pressed button=%s"),
+		       *RouteButton->GetName());
+		RouteButton->OnClicked.Broadcast();
 		return;
 	}
+}
+
+UButton* UMapSmokeTestSubsystem::FindMenuRouteButton(const UUserWidget& MenuWidget) const
+{
+	for (const FName& ButtonName : MapSmokeTestPrivate::MenuRouteButtonNames)
+	{
+		UButton* const Button = Cast<UButton>(MenuWidget.WidgetTree->FindWidget(ButtonName));
+		if (IsValid(Button))
+		{
+			return Button;
+		}
+	}
+	return nullptr;
 }
 
 void UMapSmokeTestSubsystem::LaunchFirstCampaignMission()
@@ -756,12 +840,95 @@ void UMapSmokeTestSubsystem::Finish()
 		       *CategoryCount.Key.ToString(), CategoryCount.Value);
 	}
 	const int32 CounterMismatches = CountUnitSubtypeCounterMismatches();
-	const bool bPassed = Ensures == 0 && Fatals == 0 && CounterMismatches == 0;
+	// Again at the end: buildings and wrecks that appeared during the run are checked too.
+	LogCollisionOutliers();
+	int32 FellRescued = 0;
+	int32 FellLost = 0;
+	if (M_LogCounter.IsValid())
+	{
+		M_LogCounter->GetFallCounts(FellRescued, FellLost);
+	}
+	// A unit that dies because it left the world is never part of a mission: the map or the recovery is broken.
+	const int32 EnergyGridDrift = GetHumanEnergyGridDrift();
+	const bool bPassed = Ensures == 0 && Fatals == 0 && CounterMismatches == 0 && FellLost == 0
+		&& M_CollisionOutlierCount == 0 && EnergyGridDrift == 0;
 	UE_LOG(LogRTSMapSmokeTest, Display,
-	       TEXT("RTS_MAP_SMOKE_TEST RESULT %s map=%s errors=%d ensures=%d fatals=%d counter_mismatches=%d"),
+	       TEXT("RTS_MAP_SMOKE_TEST RESULT %s map=%s errors=%d ensures=%d fatals=%d counter_mismatches=%d "
+		       "fell_rescued=%d fell_lost=%d collision_outliers=%d energy_grid_drift=%d"),
 	       bPassed ? TEXT("PASS") : TEXT("FAIL"), *GetWorld()->GetMapName(), Errors, Ensures, Fatals,
-	       CounterMismatches);
+	       CounterMismatches, FellRescued, FellLost, M_CollisionOutlierCount, EnergyGridDrift);
 	FPlatformMisc::RequestExit(false, TEXT("RTSMapSmokeTest"));
+}
+
+void UMapSmokeTestSubsystem::LogCollisionOutliers()
+{
+	using namespace MapSmokeTestPrivate;
+	for (TObjectIterator<UStaticMeshComponent> ComponentIterator; ComponentIterator; ++ComponentIterator)
+	{
+		const UStaticMeshComponent* Component = *ComponentIterator;
+		// Instances and spline segments do not sit at their component's transform.
+		if (not IsValid(Component) || Component->GetWorld() != GetWorld() || not Component->IsRegistered()
+			|| Component->IsA<UInstancedStaticMeshComponent>() || Component->IsA<USplineMeshComponent>()
+			|| not CollisionEnabledHasPhysics(Component->GetCollisionEnabled()))
+		{
+			continue;
+		}
+		const UStaticMesh* Mesh = Component->GetStaticMesh();
+		const UBodySetup* BodySetup = IsValid(Mesh) ? Mesh->GetBodySetup() : nullptr;
+		if (not IsValid(BodySetup) || M_CollisionOutlierMeshes.Contains(Mesh->GetFName()))
+		{
+			continue;
+		}
+		const FBox CollisionBox = BodySetup->AggGeom.CalcAABB(Component->GetComponentTransform());
+		if (not CollisionBox.IsValid)
+		{
+			continue;
+		}
+		const FVector MeshExtent = Component->Bounds.BoxExtent;
+		const float Excess = static_cast<float>((CollisionBox.GetExtent() - MeshExtent).GetMax());
+		if (Excess < FMath::Max(CollisionOutlierMinExcessCm,
+		                        static_cast<float>(MeshExtent.GetMax()) * CollisionOutlierExcessFactor))
+		{
+			continue;
+		}
+		M_CollisionOutlierMeshes.Add(Mesh->GetFName());
+		++M_CollisionOutlierCount;
+		UE_LOG(LogRTSMapSmokeTest, Warning,
+		       TEXT("RTS_MAP_SMOKE_TEST collision_outlier mesh=%s actor=%s at=%s collision_extent=%s mesh_extent=%s"),
+		       *Mesh->GetPathName(), *GetNameSafe(Component->GetOwner()),
+		       *Component->GetComponentLocation().ToCompactString(), *CollisionBox.GetExtent().ToCompactString(),
+		       *MeshExtent.ToCompactString());
+	}
+}
+
+int32 UMapSmokeTestSubsystem::GetHumanEnergyGridDrift() const
+{
+	const UPlayerResourceManager* Resources = FRTS_Statics::GetPlayerResourceManager(this);
+	if (not IsValid(Resources))
+	{
+		return 0;
+	}
+	int32 RegisteredEnergy = 0;
+	int32 DeadEntries = 0;
+	for (const UEnergyComp* EnergyComponent : Resources->GetEnergyComponents())
+	{
+		if (not IsValid(EnergyComponent))
+		{
+			++DeadEntries;
+			continue;
+		}
+		RegisteredEnergy += EnergyComponent->GetEnergySupplied();
+	}
+	const int32 Supply = Resources->GetPlayerEnergySupply();
+	const int32 Demand = Resources->GetPlayerEnergyDemand();
+	const int32 Drift = FMath::Abs(Supply - Demand - RegisteredEnergy) + DeadEntries;
+	if (Drift != 0)
+	{
+		UE_LOG(LogRTSMapSmokeTest, Warning,
+		       TEXT("RTS_MAP_SMOKE_TEST energy_grid supply=%d demand=%d registered_sum=%d registered=%d dead_entries=%d"),
+		       Supply, Demand, RegisteredEnergy, Resources->GetEnergyComponents().Num(), DeadEntries);
+	}
+	return Drift;
 }
 
 int32 UMapSmokeTestSubsystem::CountUnitSubtypeCounterMismatches() const
@@ -859,6 +1026,11 @@ void UMapSmokeTestSubsystem::PressLoadCampaignButton()
 {
 }
 
+UButton* UMapSmokeTestSubsystem::FindMenuRouteButton(const UUserWidget& MenuWidget) const
+{
+	return nullptr;
+}
+
 bool UMapSmokeTestSubsystem::TickSurvivalMenuFlow()
 {
 	return false;
@@ -917,6 +1089,15 @@ void UMapSmokeTestSubsystem::LogResult(const FString& Scenario, const bool bPass
 
 void UMapSmokeTestSubsystem::Finish()
 {
+}
+
+void UMapSmokeTestSubsystem::LogCollisionOutliers()
+{
+}
+
+int32 UMapSmokeTestSubsystem::GetHumanEnergyGridDrift() const
+{
+	return 0;
 }
 
 int32 UMapSmokeTestSubsystem::CountUnitSubtypeCounterMismatches() const

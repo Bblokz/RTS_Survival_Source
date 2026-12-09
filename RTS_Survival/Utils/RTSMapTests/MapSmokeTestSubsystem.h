@@ -7,6 +7,8 @@
 #include "MapSmokeTestSubsystem.generated.h"
 
 class ACPPController;
+class UButton;
+class UUserWidget;
 enum class EMapSmokeVictoryStep : uint8;
 class FMapSmokeTestLogCounter;
 
@@ -15,7 +17,8 @@ class FMapSmokeTestLogCounter;
  * the player's "Press to start" does (choosing Normal on a difficulty picker), lets it run for
  * -RTSMapSmokeTestSeconds=N game seconds (default 180), logs the error and ensure counts per log category and quits.
  * With -RTSMenuFlowTest it first follows the player's route from the main menu map: the Load Campaign button, then
- * the first mission on the campaign map, and smoke-tests that mission.
+ * the first mission on the campaign map, and smoke-tests that mission. A menu without that button gets its first
+ * mission button pressed instead; a menu that is not left within 90 s fails the run.
  * With -RTSMapSmokeTestVictory the mission run ends in a victory whose Continue button must bring the game back to
  * the campaign map.
  * With -RTSMapSmokeTestPIESettings the game instance gets the PIE startup settings (faction, commander, difficulty,
@@ -64,6 +67,8 @@ private:
 	// Menu flow: returns true while this world is the main menu or the campaign map, which the flow drives itself.
 	bool TickMenuFlow();
 	void PressLoadCampaignButton();
+	/** @return The first button of the main menu widget that leads towards a mission; null when it has none. */
+	UButton* FindMenuRouteButton(const UUserWidget& MenuWidget) const;
 	bool TickSurvivalMenuFlow();
 	void PressSurvivalButton();
 	void TickSurvivalFactionFlow(class AFactionPlayerController* FactionController);
@@ -80,6 +85,14 @@ private:
 	bool TickStuckPause(const float RealSecondsRun);
 	void LogHeartbeat(const float SecondsRun, const float RealSecondsRun);
 	void Finish();
+	/**
+	 * @brief Logs every static mesh in the world whose simple collision reaches far beyond the mesh itself, once per
+	 * mesh. Such a hull holds every vehicle that starts inside it, and physics throws them out through the terrain.
+	 */
+	void LogCollisionOutliers();
+	int32 M_CollisionOutlierCount = 0;
+	// Names of the meshes already reported, so a mesh placed a hundred times is one line.
+	TSet<FName> M_CollisionOutlierMeshes;
 	// Victory round trip: triggers the mission victory, presses Continue and waits for the travel.
 	void TickVictoryRoundTrip(const float WorldSeconds);
 	// On the campaign map after a victory: reports the round trip once the campaign settled.
@@ -88,5 +101,8 @@ private:
 	// Living tanks, nomadic vehicles, aircraft and building expansions the game unit manager does not report under
 	// their own subtype; missions and global abilities read those counters.
 	int32 CountUnitSubtypeCounterMismatches() const;
+	// How far the human's power grid is from the energy of the components registered on it, plus its dead entries:
+	// a destroyed building that stays on the grid keeps supplying or drawing power for the rest of the match.
+	int32 GetHumanEnergyGridDrift() const;
 	ACPPController* GetController() const;
 };

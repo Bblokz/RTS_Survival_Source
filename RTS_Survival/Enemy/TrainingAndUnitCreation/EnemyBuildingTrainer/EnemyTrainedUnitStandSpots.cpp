@@ -6,6 +6,7 @@
 #include "NavigationSystem.h"
 #include "GameFramework/Pawn.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogEnemyTrainedUnitStandSpot, Log, All);
 
@@ -107,6 +108,26 @@ namespace EnemyTrainedUnitStandSpotsPrivate
 		return true;
 	}
 
+	/**
+	 * @brief Navmesh can hang over the map border with nothing under it: a unit sent to wait there walks off the map.
+	 * @return True when the spot and the unit's footprint around it lie inside the landscape border.
+	 */
+	bool GetIsFootprintInsideMap(const UWorld& World, const FVector& Spot, const float UnitRadius)
+	{
+		if (not FRTSUnitGroundRecovery::GetIsInsideLandscapeBorder(World, Spot))
+		{
+			return false;
+		}
+		for (const FVector2D& Direction : {FVector2D(1.f, 0.f), FVector2D(-1.f, 0.f), FVector2D(0.f, 1.f), FVector2D(0.f, -1.f)})
+		{
+			if (not FRTSUnitGroundRecovery::GetIsInsideLandscapeBorder(World, Spot + FVector(Direction * UnitRadius, 0.f)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	void BuildCandidates(const FEnemyStandSpotQuery& Query, TArray<FCandidate>& OutCandidates)
 	{
 		const float FirstRing = Query.UnitRadius + FirstRingExtraCm;
@@ -183,7 +204,8 @@ bool EnemyTrainedUnitStandSpots::FindStandSpot(UWorld* World, const FEnemyStandS
 		}
 		FVector Spot;
 		if (not TryProjectSpot(*NavData, Candidate.Location, Spot)
-			|| not GetIsFootprintOnNavMesh(*NavData, Spot, Query.UnitRadius))
+			|| not GetIsFootprintOnNavMesh(*NavData, Spot, Query.UnitRadius)
+			|| not GetIsFootprintInsideMap(*World, Spot, Query.UnitRadius))
 		{
 			continue;
 		}

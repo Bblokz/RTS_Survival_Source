@@ -270,6 +270,9 @@ What was not fine (the first three fixed the same day, see below):
      building's sides, up to 50 m and 120 degrees off the exit axis.
    - **What a spot must pass:**
      - its whole footprint on the unit's own navmesh (tanks use their agent's);
+     - its whole footprint inside the landscape border (`FRTSUnitGroundRecovery::GetIsInsideLandscapeBorder`). On
+       RTS_ToCopySmall the navmesh runs about 4.5 m past the east border; 63 Strike Division soldiers were sent to
+       spots there in one skirmish and fell out of the world;
      - a straight navmesh line from the exit, when any spot has one;
      - outside every trainer's exit lane: 18 m long, 3 m half-width for infantry and 5 m for vehicles;
      - clear of the side's soldiers and tanks, and of the spots other units were sent to, by both radii + 1 m.
