@@ -14,6 +14,7 @@ from scipy.ndimage import gaussian_filter
 
 import dfs_r6_common as C
 import dfs_r6_zones as Z
+import dfs_r10_ground as G10
 
 RNG = np.random.default_rng(6061)
 
@@ -103,6 +104,10 @@ def build():
         dd = np.hypot((C.GX - d[0]) / d[2], (C.GY - d[1]) / d[3])
         dz_hills = np.maximum(dz_hills, d[4] * np.clip(1 - dd, 0, 1) ** 2 * (3 - 2 * np.clip(1 - dd, 0, 1)))
     z = z + dz_hills * free
+    # ---------------------------------------------------------------- round 10: open-ground relief (swells, ridges,
+    # pans, knolls, washes); before the plateau and pads, so those still flatten on top
+    g10 = G10.Ground(keep)
+    z = z + g10.heights(z)
 
     # ---------------------------------------------------------------- city plateau: a gentle plane
     c = Z.CITY
@@ -148,6 +153,8 @@ def build():
     hillmask = C.smoothstep(150.0, 500.0, dz_hills * free)
     n1 = smooth_noise(4.0, 11)
     n2 = smooth_noise(7.0, 12)
+    # round 10: open-ground patches first, so the feature paint below keeps priority
+    g10.paint(paint, z)
     # hills: rock on steep faces, sandy stone crest and gravel aprons
     paint("ScorchSandyStone", hillmask * C.smoothstep(0.2, 1.2, n2) * 0.8)
     paint("DesertGravel", C.smoothstep(40.0, 150.0, dz_hills * free) * (1 - hillmask) * C.smoothstep(-0.3, 0.8, n1) * 0.7)
@@ -185,6 +192,7 @@ def build():
     info["changed_vertices"] = int(changed.sum())
     info["max_slope_hills_deg"] = float(slope[hillmask > 0.5].max()) if (hillmask > 0.5).any() else 0.0
     info["slope_over_40_in_hills"] = int(((slope > 40) & (hillmask > 0.3)).sum())
+    info.update(g10.report(z0, z, W))
     json.dump(info, open(C.R6 + "terrain_info.json", "w"), indent=1)
     print(json.dumps(info, indent=1)[:1500])
     return z

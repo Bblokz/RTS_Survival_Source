@@ -41,6 +41,7 @@ H = C.load_height(C.TERRAIN + "DF_height.raw")
 GY_, GX_ = np.gradient(H, C.Q)       # d/dy (rows), d/dx (cols)
 KEEP, HARD = C.keepout_distance()
 ACT, DEC = [], []
+FDEC = []          # footprint decals (pass 8): oriented, stretched, sorted; see foot_decals()
 SOLID = []          # (x, y, r, label) of every piece something else must not overlap
 COUNT = {}
 
@@ -208,6 +209,7 @@ def city():
                                      "MI_Decal_Scorched_Dirt_Debris_02", "MI_Decal_Scorched_Dirt_Debris_03")),
               x, y, R.uniform(500, 1100), "city_scorch")
     city_feet_and_lots()
+    city_footprint_decals()
 
 
 AVENUE_EDGE = (-1350.0, 150.0)
@@ -357,6 +359,7 @@ def skirt(rect, group, margin=180.0):
             scale=(round(sx, 3), round(sy, 3), round(CR.uniform(0.85, 1.0), 3)), collision=False, solid=False, r=50)
     e["material"] = FOOT_MAT
     e["cpd"] = list(CR.choice(FOOT_CPD))
+    e["no_decals"] = True
     return e
 
 
@@ -525,6 +528,243 @@ def city_feet_and_lots():
         else:
             stats["none"].append(e["label"])
     print("city feet + lots", stats)
+
+
+# ---------------------------------------------------------------------------- footprint decals (pass 8)
+# M_RTS_FootprintDecal atlases (Source/Tools/FieldMaps/footdecals/foot_atlas.py): every ruin stands on a plot slab with
+# a kerb lip, soot along its wall bases and grit at its corners; the fenced lots get kerb outlines and paved yards;
+# gutted shells stand on a floor-plan trace (footings under the walls, so missing bays still read); a few empty plots
+# show the trace of a building that is gone; broken burnt slabs in yards.
+FD = "/Game/RTS_Survival/Materials/Decals/Footprint/MI_RTS_FootprintDecal_"
+FDM = {"slab": FD + "A0_FoundationSlab", "kerb": FD + "A1_KerbStrip", "corner": FD + "A2_KerbCorner",
+       "yard": FD + "A3_PavedYard", "soot": FD + "B0_WallBaseSoot", "trace": FD + "B1_FloorPlanTrace",
+       "broken": FD + "B2_BrokenBurntSlab", "apron": FD + "B3_GritApron"}
+FDSORT = {"yard": 1, "slab": 2, "trace": 2, "kerb": 3, "corner": 4, "broken": 5, "soot": 6, "apron": 7}
+FDR = random.Random(8081)       # own stream: the rest of the map is not reshuffled
+SIDES = {"s": (0.0, -1.0), "n": (0.0, 1.0), "w": (-1.0, 0.0), "e": (1.0, 0.0)}
+
+
+def fdecal(key, cu, cv, right_deg, su, sv, mirror=None, g=None, a=1.0):
+    """one footprint decal in the city frame: image right along city angle right_deg (image down = right + 90),
+    su x sv cm (along image right x along image down)."""
+    if mirror is None:
+        mirror = key in ("slab", "yard", "trace", "broken", "kerb", "soot") and FDR.random() < 0.5
+    x, y = Z.city_to_world(cu, cv)
+    FDEC.append({"key": key, "mat": FDM[key], "x": round(x, 1), "y": round(y, 1), "yaw": round(city_yaw(right_deg) % 360, 2),
+                 "su": round(su), "sv": round(sv), "sort": FDSORT[key], "mirror": bool(mirror),
+                 "g": round(FDR.uniform(0.45, 1.0) if g is None else g, 2), "a": round(a, 2)})
+
+
+def _right_of(d):
+    """image right for image down = d (down = right rotated +90)."""
+    return (d[1], -d[0])
+
+
+def _ang(d):
+    return math.degrees(math.atan2(d[1], d[0]))
+
+
+def _fd_rect(key, rect, inset, max_aspect=1.5, rot=None):
+    """a cell whose content spans [inset, 1 - inset] stretched over a city rect, at a random quarter turn."""
+    u0, u1, v0, v1 = rect
+    W, H = (u1 - u0) / (1 - 2 * inset), (v1 - v0) / (1 - 2 * inset)
+    k = FDR.randrange(4) if rot is None else rot
+    su, sv = (W, H) if k % 2 == 0 else (H, W)
+    if max(su, sv) / min(su, sv) > max_aspect:
+        if su < sv:
+            su = sv / max_aspect
+        else:
+            sv = su / max_aspect
+    fdecal(key, (u0 + u1) / 2.0, (v0 + v1) / 2.0, 90.0 * k, su, sv)
+
+
+def _side_line(rect, side):
+    u0, u1, v0, v1 = rect
+    return {"s": ((u0, v0), (u1, v0)), "n": ((u0, v1), (u1, v1)), "w": ((u0, v0), (u0, v1)),
+            "e": ((u1, v0), (u1, v1))}[side]
+
+
+def _strip(key, rect, side, nominal, line_v, piece_max, skip=None, lo=0.75, hi=1.3):
+    """strip cells laid end to end along one side of a city rect, image top towards the inside. line_v = where the
+    strip's line (kerb lip / wall line) lies in the cell, from the top."""
+    d = SIDES[side]
+    (pu, pv), (qu, qv) = _side_line(rect, side)
+    L = math.hypot(qu - pu, qv - pv)
+    if L < 200.0:
+        return 0
+    n = max(1, int(math.ceil(L / piece_max)))
+    seg = L / n
+    tu, tv = (qu - pu) / L, (qv - pv) / L
+    right = _right_of(d)
+    n_ok = 0
+    for k in range(n):
+        t = seg * (k + 0.5)
+        su = seg + 60.0
+        sv = min(max(su, nominal * lo), nominal * hi)
+        off = (0.5 - line_v) * sv
+        cu, cv = pu + tu * t + d[0] * off, pv + tv * t + d[1] * off
+        if skip and skip(pu + tu * t, pv + tv * t):
+            continue
+        fdecal(key, cu, cv, _ang(right), su, sv)
+        n_ok += 1
+    return n_ok
+
+
+def _corner(key, cu, cv, d1, d2, size, at):
+    """a corner cell: its top-left corner region faces the inside; d1, d2 = the two outward directions. at = where
+    the corner point lies in the cell from the top-left (fraction)."""
+    # image right and down both point outward: right = one of d1/d2, down = right + 90
+    for right, down in ((d1, d2), (d2, d1)):
+        if abs(_right_of(down)[0] - right[0]) < 1e-6 and abs(_right_of(down)[1] - right[1]) < 1e-6:
+            off = (0.5 - at) * size
+            fdecal(key, cu + (right[0] + down[0]) * off, cv + (right[1] + down[1]) * off, _ang(right), size, size,
+                   mirror=False)
+            return True
+    return False
+
+
+def _clamp_out_of_streets(rect):
+    """moves each side of a lot inward until its line is out of the streets (the kerb runs at the street edge)."""
+    u0, u1, v0, v1 = rect
+    for _ in range(40):
+        moved = False
+        if in_street((u0 + u1) / 2.0, v0) and v1 - v0 > 600.0:
+            v0 += 50.0; moved = True
+        if in_street((u0 + u1) / 2.0, v1) and v1 - v0 > 600.0:
+            v1 -= 50.0; moved = True
+        if in_street(u0, (v0 + v1) / 2.0) and u1 - u0 > 600.0:
+            u0 += 50.0; moved = True
+        if in_street(u1, (v0 + v1) / 2.0) and u1 - u0 > 600.0:
+            u1 -= 50.0; moved = True
+        if not moved:
+            break
+    return (u0, u1, v0, v1)
+
+
+def city_footprint_decals():
+    """pass 8 (owner, 2026-12-09): decals that establish the ruins' footprints (see the FD comment above)."""
+    blds = [e for e in ACT if e["kind"] == "city" and e["label"].split("_")[1] in ("City", "CityInfill")
+            and _city_key(e) in CITY_FOOT]
+    brects = [_city_rect(e, CITY_FOOT[_city_key(e)]) for e in blds]
+    tl = [e for e in ACT if e["label"].startswith("R6_Tanklager_") and _city_key(e) in TANKLAGER_FOOT]
+    trects = [_city_rect(e, TANKLAGER_FOOT[_city_key(e)]) for e in tl]
+    srects = [(u - hu, u + hu, v - hv, v + hv) for u, v, hu, hv in SHELLS]
+    allr = brects + trects + srects
+    st = {k: 0 for k in FDM}
+
+    def bump(k, n=1):
+        st[k] += n
+
+    M = 330.0       # slab margin past the walls (skirt margin 180 + the lip outside the rubble)
+    for r in brects + trects:
+        sr = (r[0] - M, r[1] + M, r[2] - M, r[3] + M)
+        _fd_rect("slab", sr, 0.075)
+        bump("slab")
+        # soot along two or three wall bases
+        sides = list(SIDES)
+        FDR.shuffle(sides)
+        # the soot starts at the skirt edge (the skirt takes no decals and covers the first 1.8 m)
+        so = 150.0
+        for side in sides[:FDR.choice((2, 3, 3))]:
+            bump("soot", _strip("soot", (r[0] - so, r[1] + so, r[2] - so, r[3] + so), side, 1000.0, 0.30, 1150.0))
+        # grit aprons at two slab corners, spreading outward
+        cs = [("s", "w"), ("s", "e"), ("n", "w"), ("n", "e")]
+        FDR.shuffle(cs)
+        for a, b in cs[:2]:
+            cu = sr[0] if "w" in (a, b) else sr[1]
+            cv = sr[2] if "s" in (a, b) else sr[3]
+            size = FDR.uniform(600.0, 900.0)
+            if not in_street(cu, cv, 0.0):
+                bump("apron", _corner("apron", cu, cv, SIDES[a], SIDES[b], size, 0.12))
+    for r in srects:
+        # the footings run under the shell walls: missing bays still show the line
+        g = 25.0
+        _fd_rect("trace", (r[0] - g, r[1] + g, r[2] - g, r[3] + g), 0.11, max_aspect=2.2)
+        bump("trace")
+        sides = list(SIDES)
+        FDR.shuffle(sides)
+        for side in sides[:2]:
+            bump("soot", _strip("soot", (r[0] - 110.0, r[1] + 110.0, r[2] - 110.0, r[3] + 110.0), side, 900.0, 0.30,
+                                1050.0))
+    # lots: kerb outline at the street edge, corners, a paved yard
+    for lot in LOTS:
+        lr = _clamp_out_of_streets(lot)
+
+        def skip(u, v):
+            return in_street(u, v, 0.0) or _rects_hit(u, v, allr, 150.0)
+        for side in SIDES:
+            bump("kerb", _strip("kerb", lr, side, 1200.0, 0.44, 1100.0, skip=skip))
+        for a, b in (("s", "w"), ("s", "e"), ("n", "w"), ("n", "e")):
+            cu = lr[0] if "w" in (a, b) else lr[1]
+            cv = lr[2] if "s" in (a, b) else lr[3]
+            if not in_street(cu, cv, 0.0):
+                bump("corner", _corner("corner", cu, cv, SIDES[a], SIDES[b], 800.0, 0.44))
+        # yard: the biggest band of the lot that is not under a slab
+        inner = [r for r in allr if lr[0] < (r[0] + r[1]) / 2 < lr[1] and lr[2] < (r[2] + r[3]) / 2 < lr[3]]
+        if inner:
+            b0 = (min(r[0] for r in inner) - M, max(r[1] for r in inner) + M,
+                  min(r[2] for r in inner) - M, max(r[3] for r in inner) + M)
+            bands = [(lr[0], b0[0], lr[2], lr[3]), (b0[1], lr[1], lr[2], lr[3]),
+                     (lr[0], lr[1], lr[2], b0[2]), (lr[0], lr[1], b0[3], lr[3])]
+            bands = [b for b in bands if b[1] - b[0] > 350.0 and b[3] - b[2] > 350.0]
+            if bands:
+                b = max(bands, key=lambda b: (b[1] - b[0]) * (b[3] - b[2]))
+                W, H = b[1] - b[0], b[3] - b[2]
+                n = max(1, int(math.ceil(max(W, H) / min(W, H) / 1.4)))
+                for k in range(n):
+                    if W >= H:
+                        pr = (b[0] + W * k / n, b[0] + W * (k + 1) / n, b[2], b[3])
+                    else:
+                        pr = (b[0], b[1], b[2] + H * k / n, b[2] + H * (k + 1) / n)
+                    _fd_rect("yard", pr, 0.06)
+                    bump("yard")
+                if FDR.random() < 0.6:
+                    cu, cv = FDR.uniform(b[0], b[1]), FDR.uniform(b[2], b[3])
+                    fdecal("broken", cu, cv, FDR.choice((0, 90, 180, 270)) + FDR.uniform(-8, 8),
+                           *([FDR.uniform(550.0, 800.0)] * 2))
+                    bump("broken")
+    # empty plots: traces of buildings that are gone, broken burnt slabs
+    cands = [(u, v) for u in range(-8600, 8601, 300) for v in range(-4400, 4401, 300)]
+    FDR.shuffle(cands)
+    taken = []
+    for key, want in (("trace", 7), ("broken", 9)):
+        got = 0
+        for u, v in cands:
+            if got >= want:
+                break
+            if key == "trace":
+                hu, hv = FDR.uniform(330.0, 560.0), FDR.uniform(300.0, 480.0)
+            else:
+                hu = hv = 380.0
+            pts = [(u + hu * fu, v + hv * fv) for fu in (-1, 0, 1) for fv in (-1, 0, 1)]
+            if any(in_street(pu, pv, 60.0) or _rects_hit(pu, pv, allr + LOTS + taken, 120.0) for pu, pv in pts):
+                continue
+            x, y = Z.city_to_world(u, v)
+            rad = max(hu, hv)
+            if not free_spot(x, y, rad * 0.6) or keep(x, y) < rad or slope_deg(x, y) > 8.0:
+                continue
+            if any(math.hypot(x - cx, y - cy) < cr + rad * 0.5 for cx, cy, cr, _d, _rim in _CRATERS):
+                continue
+            if key == "trace":
+                _fd_rect("trace", (u - hu, u + hu, v - hv, v + hv), 0.10, max_aspect=1.6)
+                # rubble lumps of the vanished walls: two small concrete heaps on the footing line
+                for _ in range(FDR.randint(1, 2)):
+                    side = FDR.choice(list(SIDES))
+                    (pu, pv), (qu, qv) = _side_line((u - hu, u + hu, v - hv, v + hv), side)
+                    f = FDR.uniform(0.2, 0.8)
+                    hx, hy = Z.city_to_world(pu + (qu - pu) * f, pv + (qv - pv) * f)
+                    add("city", "mesh", SC + FDR.choice(("SM_Scorch_concrete_piece1", "SM_Scorch_concrete_piece2",
+                                                         "SM_Scorch_broken_concrete2")),
+                        "CityTrace", "Lump", hx, hy, yaw=FDR.uniform(0, 360), sink=8.0, seat="vertex", r=90,
+                        solid=False, collision=False)
+                taken.append((u - hu - 200, u + hu + 200, v - hv - 200, v + hv + 200))
+            else:
+                s_ = FDR.uniform(600.0, 900.0)
+                fdecal("broken", u, v, FDR.choice((0, 90, 180, 270)) + FDR.uniform(-10, 10), s_, s_)
+                taken.append((u - s_ / 2, u + s_ / 2, v - s_ / 2, v + s_ / 2))
+            st[key] += 1
+            got += 1
+    print("footprint decals", len(FDEC), st)
 
 
 # ================================================================================================ villages
@@ -1285,7 +1525,7 @@ def main():
     # site clearing for the editor: old actors under these discs / the city rect are removed
     clear = [{"x": e["x"], "y": e["y"], "r": e["r"] + 300.0} for e in ACT if e["kind"] in ("house", "city", "poi")
              and e["r"] >= 300]
-    out = {"round": Z.ROUND, "actors": ACT, "decals": DEC, "zones": zones, "clear": clear,
+    out = {"round": Z.ROUND, "actors": ACT, "decals": DEC, "foot_decals": FDEC, "zones": zones, "clear": clear,
            "city_rect": {k: Z.CITY[k] for k in ("x", "y", "hx", "hy", "yaw")}, "groves": centres}
     json.dump(out, open(C.R6 + "DFS_r6.json", "w"), indent=0)
     report()

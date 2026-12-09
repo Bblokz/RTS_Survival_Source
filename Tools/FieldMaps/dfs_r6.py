@@ -272,6 +272,9 @@ def place_entry(e, ground):
     if e.get("hide_decals"):
         for dc in a.get_components_by_class(unreal.DecalComponent):
             dc.set_visibility(False)
+    if e.get("no_decals"):
+        for c in a.get_components_by_class(unreal.PrimitiveComponent):
+            c.set_editor_property("receives_decals", False)
     a.set_actor_label(PFX + e["label"][3:])
     a.set_folder_path(FOLDER + e["folder"])
     note = ""
@@ -408,6 +411,96 @@ def decals(data):
     log("decals placed %d, missing %s" % (n, sorted(missing)))
 
 
+def foot_decals(data):
+    """pass 8 footprint decals (dfs_r6_dress.city_footprint_decals): rotation (roll 0, pitch -90, yaw) puts the image
+    right edge along bearing yaw and image down along yaw + 90, so DecalSize = (depth half, sv / 2, su / 2). The box
+    is centred on the terrain under it and only as deep as its relief + 80 cm, so it stays off wreck tops and
+    rubble heaps; DecalColor = (1, g, mirror ? 0 : 1, a) as M_RTS_FootprintDecal reads it."""
+    ground = Raster()
+    mats, missing, n = {}, set(), 0
+    for k, e in enumerate(data.get("foot_decals", [])):
+        p = e["mat"]
+        if p not in mats:
+            mats[p] = unreal.load_asset(p)
+        if mats[p] is None:
+            missing.add(p)
+            continue
+        a_ = math.radians(e["yaw"])
+        ru, rv = math.cos(a_), math.sin(a_)
+        du, dv = -rv, ru
+        zs = [ground.z(e["x"] + ru * e["su"] * fu + du * e["sv"] * fv, e["y"] + rv * e["su"] * fu + dv * e["sv"] * fv)
+              for fu in (-0.5, 0.0, 0.5) for fv in (-0.5, 0.0, 0.5)]
+        zc = (max(zs) + min(zs)) / 2.0
+        depth = (max(zs) - min(zs)) / 2.0 + 80.0
+        a = spawn(unreal.DecalActor, unreal.Vector(e["x"], e["y"], zc), unreal.Rotator(0.0, -90.0, e["yaw"]))
+        comp = a.decal
+        comp.set_decal_material(mats[p])
+        comp.set_editor_property("decal_size", unreal.Vector(depth, e["sv"] / 2.0, e["su"] / 2.0))
+        comp.set_editor_property("sort_order", e["sort"])
+        comp.set_editor_property("decal_color", unreal.LinearColor(1.0, e["g"], 0.0 if e["mirror"] else 1.0, e["a"]))
+        comp.set_fade_screen_size(0.002)
+        a.set_actor_label("%sFootDecal_%s_%03d" % (PFX, e["key"], k))
+        a.set_folder_path(FOLDER + "R6/FootDecals/" + e["key"])
+        n += 1
+    log("foot decals placed %d, missing %s" % (n, sorted(missing)))
+
+
+def reseat_rock_ism(old_path):
+    """round 10: the base rock ISMs (DFS_RockISM*, skipped by reseat()) move by the height delta under each instance
+    between old_path and the current raster (only instances whose ground changed by more than 1 cm)."""
+    old, new = Raster(old_path), Raster()
+    moved = 0
+    for a in all_actors():
+        if not a.get_actor_label().startswith("DFS_RockISM"):
+            continue
+        for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
+            n = c.get_instance_count()
+            for i in range(n):
+                t = _itf(c, i)
+                d = new.z(t.translation.x, t.translation.y) - old.z(t.translation.x, t.translation.y)
+                if abs(d) > 1.0:
+                    t.translation = unreal.Vector(t.translation.x, t.translation.y, t.translation.z + d)
+                    c.update_instance_transform(i, t, True, i == n - 1, True)
+                    moved += 1
+    log("rock ISM reseat: %d instances" % moved)
+
+
+def ground_decals():
+    """round 10 open-ground decals (dfs_r10_ground.decals -> r10/ground_decals.json): washes, banks, stone scatter,
+    dirt, old craters, old tracks. Same orientation and depth rule as foot_decals (box = relief under it + 80 cm,
+    so it stays off actors next to it); length su along yaw, width sv."""
+    path = SAVED + "r10/ground_decals.json"
+    if not os.path.exists(path):
+        return
+    ground = Raster()
+    mats, missing, n = {}, set(), 0
+    for k, e in enumerate(json.load(open(path))["decals"]):
+        p = e["mat"]
+        if p not in mats:
+            mats[p] = unreal.load_asset(p)
+        if mats[p] is None:
+            missing.add(p)
+            continue
+        su, sv = e["size"], e["w"]
+        a_ = math.radians(e["yaw"])
+        ru, rv = math.cos(a_), math.sin(a_)
+        du, dv = -rv, ru
+        zs = [ground.z(e["x"] + ru * su * fu + du * sv * fv, e["y"] + rv * su * fu + dv * sv * fv)
+              for fu in (-0.5, 0.0, 0.5) for fv in (-0.5, 0.0, 0.5)]
+        zc = (max(zs) + min(zs)) / 2.0
+        depth = (max(zs) - min(zs)) / 2.0 + 80.0
+        a = spawn(unreal.DecalActor, unreal.Vector(e["x"], e["y"], zc), unreal.Rotator(0.0, -90.0, e["yaw"]))
+        comp = a.decal
+        comp.set_decal_material(mats[p])
+        comp.set_editor_property("decal_size", unreal.Vector(depth, sv / 2.0, su / 2.0))
+        comp.set_editor_property("sort_order", -2)
+        comp.set_fade_screen_size(0.003)
+        a.set_actor_label("%sGDecal_%s_%03d" % (PFX, e["kind"], k))
+        a.set_folder_path(FOLDER + "R6/GroundDecals/" + e["kind"])
+        n += 1
+    log("ground decals placed %d, missing %s" % (n, sorted(missing)))
+
+
 def apply(tag):
     del REPORT[:]
     data = json.load(open(R6 + "DFS_r6.json"))
@@ -417,6 +510,8 @@ def apply(tag):
     reseat()
     place(data)
     decals(data)
+    foot_decals(data)
+    ground_decals()
     return "\n".join(REPORT)
 
 

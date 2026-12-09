@@ -90,7 +90,11 @@ def views():
                 ("g_funkstation", p("Funkstation"), 0.0, 5000.0, 70.0, 90.0)]
     import dfs_r6_zones as Z
     out += [("g_city_end_s", Z.city_to_world(-8900.0, Z.AVENUE_V), 0.0, 4500.0, 60.0, 70.0),
-            ("g_city_end_n", Z.city_to_world(9000.0, Z.AVENUE_V), 180.0, 4500.0, 60.0, 70.0)]
+            ("g_city_end_n", Z.city_to_world(9000.0, Z.AVENUE_V), 180.0, 4500.0, 60.0, 70.0),
+            # pass 8 footprint decals: RTS-camera views of single ruins and their plots
+            ("c_city_a", Z.city_to_world(-2700.0, -2950.0), Z.CITY["yaw"] + 90.0, 6500.0, 58.0, 45.0),
+            ("c_city_b", Z.city_to_world(6200.0, 1100.0), Z.CITY["yaw"] + 200.0, 6500.0, 58.0, 45.0),
+            ("c_city_c", Z.city_to_world(-7100.0, 3900.0), Z.CITY["yaw"] + 320.0, 6500.0, 58.0, 45.0)]
     if "Tankstelle" in z:
         out += [("o_tankstelle", p("Tankstelle"), 120.0, 5000.0, 38.0, 50.0)]
     if data.get("groves"):
@@ -110,6 +114,12 @@ def shots(tag, only=None, top=True):
     if top and (only is None or "top" in only):
         paths.append(capture_hdr(out_dir, "top", (0.0, 0.0, 40000.0), unreal.Rotator(0.0, -90.0, 0.0), (2048, 2048),
                                  ortho_width=70000.0))
+    if only and "top_city" in only:
+        import dfs_r6_zones as Z
+        cx, cy = Z.city_to_world(-700.0, 0.0)
+        # image right = city +u, image up = city -v
+        paths.append(capture_hdr(out_dir, "top_city", (cx, cy, 30000.0), unreal.Rotator(0.0, -90.0, Z.CITY["yaw"] - 90.0),
+                                 (2048, 1152), ortho_width=21500.0))
     for name, t, yaw, dist, pitch, fov in views():
         if only and name not in only:
             continue
