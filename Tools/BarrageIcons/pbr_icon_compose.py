@@ -18,7 +18,9 @@ Config keys (all optional):
   bloom         bool     glow on hot saturated pixels (plumes, crosshair). Default true
   texture / cancel_texture  output texture names. Default T_AimAbility_<Name> / T_Cancel_AimAbility_<Name>;
                 cancel_texture null = no cancel version
-  hex           "red" (aim abilities, default) or "blue" (unit commands)
+  hex           "red" (aim abilities, default), "blue" (unit commands) or "green" (economy / engineer actions)
+  hex_h         half height of the hex in 180-px units. Default 71.5 (all red/blue PBR icons so far); the old
+                T_AB_* / T_AimAbility_* textures measure 79 (rim line at y 11..13), use 79 to line up with them
 """
 import json, math, os, sys
 import numpy as np
@@ -31,13 +33,16 @@ DEFAULTS = {"box": [0.8, 0.82], "shift": [0.07, -0.06], "escape_x_min": 0.4, "bl
 
 
 # ---------------------------------------------------------------- hex
-def hex_dist(size):
+HEX_H = 71.5
+
+
+def hex_dist(size, H=None):
     """Signed inward distance (in 180-px units) to the edge of the pointy-left/right action hex."""
     s = size / 180.0
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     x = np.abs((xx + 0.5) / s - 90.0)
     y = np.abs((yy + 0.5) / s - 90.0)
-    W, H = 90.0, 71.5
+    W, H = 90.0, (HEX_H if H is None else H)
     return np.minimum(H - y, (H * W - (H * x + (W / 2) * y)) / math.sqrt(H * H + W * W / 4))
 
 
@@ -60,13 +65,17 @@ HEX_THEMES = {
                 edge=(253, 169, 171), core=(255, 200, 200)),
     "blue": dict(glow=(0, 132, 255), fill_rim=(3, 65, 124), fill_mid=(4, 40, 77), line=(2, 93, 179),
                  edge=(169, 216, 253), core=(205, 232, 255)),
+    # measured on T_AB_Harvest / T_AB_DigIn / T_AB_HarvestMetal (same rim layout as red/blue); core = edge lifted
+    # ~40 % toward white like the red/blue cores
+    "green": dict(glow=(0, 255, 97), fill_rim=(3, 124, 50), fill_mid=(4, 77, 32), line=(2, 179, 70),
+                  edge=(169, 253, 200), core=(205, 255, 222)),
 }
 HEX = HEX_THEMES["red"]
 
 
-def make_hex(size, rim_only=False, theme=None):
+def make_hex(size, rim_only=False, theme=None, hex_h=None):
     th = HEX_THEMES[theme] if theme else HEX
-    d = hex_dist(size)
+    d = hex_dist(size, hex_h)
     rgba = np.zeros((size, size, 4), np.float32)
     if not rim_only:
         _over(rgba, th["glow"], np.clip(1 + d / 17.0, 0, 1) ** 2 * 0.2 * (d < 0.5))
@@ -105,14 +114,15 @@ def compose(render_png, cfg, size=WORK):
     global HEX
     cfg = {**DEFAULTS, **cfg}
     HEX = HEX_THEMES[cfg.get("hex", "red")]
-    hexim, d = make_hex(size)
+    hh = float(cfg.get("hex_h", HEX_H))
+    hexim, d = make_hex(size, hex_h=hh)
     src = Image.open(render_png).convert("RGBA")
     if cfg["bloom"]:
         src = bloom(src)
     x0, y0, x1, y1 = body_bbox(src)
     bw, bh = x1 - x0, y1 - y0
     bx, by = cfg["box"]
-    sc = min(bx * size / bw, by * size * 143 / 180 / bh)
+    sc = min(bx * size / bw, by * size * (2 * hh) / 180 / bh)
     big = src.resize((round(src.width * sc), round(src.height * sc)), Image.LANCZOS)
     cx, cy = (x0 + x1) / 2 * sc, (y0 + y1) / 2 * sc
     ox = round(size / 2 - cx + cfg["shift"][0] * size)
@@ -128,7 +138,7 @@ def compose(render_png, cfg, size=WORK):
     out = hexim.copy()
     out.alpha_composite(Image.fromarray(la.astype(np.uint8), "RGBA"))
     # inner red line over the content edge (not over escaping metal) so the picture reads as set into the plate
-    rim, _ = make_hex(size, rim_only=True)
+    rim, _ = make_hex(size, rim_only=True, hex_h=hh)
     r = np.asarray(rim).astype(np.float32)
     r[..., 3] *= band(d, 5.5, 9.0, 1.0) * (1 - escape)
     out.alpha_composite(Image.fromarray(r.astype(np.uint8), "RGBA"))
