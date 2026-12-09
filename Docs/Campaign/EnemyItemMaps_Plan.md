@@ -310,6 +310,40 @@ Owner picks: convoys drive a placed `AEnemyConvoyRoute` (B), and **any escape = 
 - **Still open for this map:** slot content per item type, the profiles asset (decision tree: the enemy controller
   reports "No stochastic decision tree"), cliff kit / mineral flora / buried armour dressing, an in-game look pass.
 
+### Trench line and detail pass (2026-12-07, uncommitted)
+
+Owner request: a Soviet-defended trench line below the hill base and a more detailed landscape, in five rounds with
+adversarial critics. Round log, critiques, shots and the findings not acted on (with reasons):
+`Saved/EnemyItemMaps/WismutPlateau/polish/ROUNDS.md`.
+
+**In the map (labels `WP_D_*`, folder `WismutPlateau/Detail`):**
+- Two fire trenches (`BP_SovFieldTrenchSpline`) at the foot of the south face, each anchored at both ends to a gun pit:
+  Gate (53K pit at ramp A, yaw -110, to a DShK pit aimed at the ramp B throat) and Incline (DShK pit west of ramp B to a
+  53K pit by the woods track). A 120 mm mortar pit and a DShK pit stand on the plateau (10200, 8200) and (8600, 19800).
+- Garrison: `AEnemyStrongpoint` `WismutTrenchLine`, 5 posts (Mosin, Okhotnik, Mosin/Dyakonov on the Gate trench; Mosin,
+  Okhotnik on the Incline trench), take nearby cover. All posts spawn on every difficulty (the difficulty enum is not
+  reachable from editor Python).
+- Two double-row wire belts 24 m and 33 m in front of each trench with lanes, cut where a shell hole crosses them.
+  Nothing stands between the trenches and the cliff (owner).
+- Knocked-out German tanks (`BP_Env_DestroyedPzII/PzIII/Pz38T`, environment wrecks, not scavenge objects) in the
+  shelled ground in front of the outer belt.
+- Terrain detail (`wismut_terrain_gen.py build_detail`): swells, jagged faces with talus, lip berm, 16 spoil tips,
+  shell craters in barrages, road ditches along the built road, track ruts, rills, pit floor levels and sump, with
+  matching paint. Nothing that stands on the ground moved (0 cm in the keep zones); all generator reach checks pass.
+- Cliff kit on the plateau faces and pit walls (`wismut_cliffs.py`), map-local rock material
+  `Maps/Campaign/EnemyMapObjects/EnemyItem_WismutPlateau/MI_WismutCliff`; ground stones and tufts (instanced, no
+  collision), rock and bush clusters, sandbag nests at the ramp heads, three store yards, prop groups at the start.
+
+**Rebuild:** `python wismut_terrain_gen.py`, `python wismut_cliffs.py`, then in the editor `wismut_polish.begin()`,
+`rebuild(dress=False)` and each name in `DRESS_STEPS` (stones and clusters in their own call: UECP stops a script after
+40 asset loads unless `uecp.allow_bulk_loads()` is called). Every dressing step clears its own actors first.
+
+**Checked:** editor nav paths from the player start to the base, each ramp top and foot, every resource and the front
+of each pit; headless `-game -nullrhi` probe (`Saved/EnemyItemMaps/WismutPlateau/gamecheck/run_line_probe.sh`): trench
+pieces survive the save, 5 squads spawn, all 30 Soviet infantry stand within 4 m of a trench piece.
+**Not checked:** a real-RHI game run (landscape material limit, look in game), weapon arcs and the mortar's ranges in
+play, how the AI and harvesters behave around the wire.
+
 ## 5g. First field map: Field_OreViadukt (2026-11-25)
 
 Supply-convoy field map in the Ore Mountains; the owner picked concept **B "Viadukt"** from three
@@ -386,6 +420,66 @@ Supply-convoy field map in the Ore Mountains; the owner picked concept **B "Viad
 - **Open after polish:** straight gorge and the NE wall still reads as one row; stone scatter is even (no slab
   clusters); the heap is a dome; the depot's Soviet fuel tanks read purple and the drums blue; two logs stand on end
   (BP_Cover_Log on slopes); the player-start and strength-slot quads in the editor shots are editor-only (hidden in game).
+
+- **Round 4 (2026-12-08, owner: "more sculpting; probable expansion areas with radixite craters and the oxide and yellow
+  oxide layers with their metal; a few more small paths that lead to POIs; it is still too empty"):** data
+  `Source/Tools/FieldMaps/ovk_r4_data.py`, sculpt + paint `ovk_r4_terrain.py` (hooked into `ovk_terrain_gen.py`, flag
+  `R4`), editor step `ovk_r4.py` (labels `OVK_R4_`, folder `OreViadukt/R4/`), launcher `ovk_editor.sh` (own GPU editor,
+  command folder `Saved/FieldMaps/cmd`). Pre-round terrain + actor dump + umap backup in `Saved/FieldMaps/OreViadukt/r4/`
+  (`terrain_pre_r4/`, `dump_pre.json`, `backup/`); removed dressing in `r4/removed.json` (47 actors, 65 stones/tufts).
+  - **Sites** (from a free-space scan of the layout and the real actors): **A Rotkessel** (-5500, -14800), contested basin
+    on the SW plain: 52 m floor 1.5 m under the plain, a ring ridge +3.8 m with three gaps (to the main road, the
+    trestle track and Erzrolle; HeavyTank drives each one straight, 36 m test path, no detour) and two steep rock ribs (NE, W; not walkable). **B Haldenterrasse** (20950, 16850), the
+    player's natural 100 m N of the start: terrace +4.5 m with ramps N and S, a knob +7.5 m ESE with the
+    `BP_OreLookoutTower` (yaw 0; a capturable lookout: fog reveal + convoy warning, no mission setup needed). **C Ostmulde** (-4350, 25150): bowl -2.5 m under a rounded ridge (+5..8 m) on its E side,
+    `BP_OreHeapStation` (capturable forward drop-off) on a level pad at the ridge foot. **D Steinbruch** (-13750, -27050), the enemy's natural 120 m N of the director:
+    bench under an arc of quarry face (4.8 m, steep) with the hill behind, `BP_OreBaseA_NissenShed` on a level pad. **E Erzrolle**
+    (4950, -16550): spoil knoll +3.5 m with `BP_OreHeapStation_Erzrolle` and a little ore. Rockworks on ridges, knob,
+    hill, quarry top and knoll; crushable rocks along the rib feet and the quarry face.
+  - **Resources** (stock Blueprints): a `Resource_Radixite_Crater0` in a dug 1.7 m bowl at A-D (its `MainMesh` rim is
+    hidden but keeps its query collision: it rendered as a beige donut over the bowl) with Crystal/Crystal_Large/LargePoint round it; red ore
+    (Glaskopf, Blutbarren, the _Small/_Smaller Glaskopf) on IronOxide, yellow ore (Katzengold, Gelbguss and their small
+    versions) on Ochre, an ochre wash over each floor, rust streaks on the steep parts. Amounts (Crater0 is fixed at 1,600;
+    the others re-roll on every load), one typical roll read from the reloaded map: Radixite / metal A 4,580 / 6,775,
+    B 2,250 / 4,195, C 4,775 / 3,845, D 2,300 / 3,560, E 0 / 1,645; map total about 13,000-14,000 Radixite and
+    20,000 metal added.
+  - **Paths** (generator bed + ruts, spline `BP_GroundPathSpline_TwoTrack`; the Footpath tile read as a flat pale strip):
+    main road -> A, trestle track -> A, A -> E, trestle track -> E, main road -> B, start -> B, B -> lookout, NE track -> C
+    (enters from the W, no hairpin),
+    trestle track -> D, main road -> buried Luchs, main road -> buried StuG, main road -> Wespe.
+  - **Guards:** no round-4 height change within 14 m of the main road or 7 m of the round-3 tracks/ramps (0 cm on every
+    route point); gorge walls, deck pads, ford and deep-river checks unchanged (`terrain/check.txt`, r4 lines added).
+  - **Checked (own editor):** convoy drive path 1269 m with 17 deck points, branch 218 m, route problems none, the round-3
+    nav table unchanged; `ovk_r4.nav_sites()`: every new ore/crater reachable by Character, MediumTank and HeavyTank
+    from the HQ or the director (cross-map queries partial as before: Recast node budget). Saved 42.5 -> 45.0 MB, reload
+    kept 104 `OVK_R4_` actors and the hidden crater rims. Re-seat matches instances by position (dump indices shift
+    after the site clearing); QA: all 6 actors and 95 instances on changed ground within 5 cm of their new height.
+    Shots `polish/r4/` (`sheet_r4_sites.png`), close looks `polish/r4e/` (`r4c_*`), `polish/before_after_r4_top.png`.
+    One capture taken right after a save showed square stair steps on the landscape; traced heights matched the
+    raster, and a re-shoot and the reloaded map were smooth: re-shoot before suspecting the terrain.
+  - **Reload check (fresh editor, no apply):** 104 `OVK_R4_` actors, Crater0 rims hidden with query collision, lookout
+    yaw 0; after RebuildNavigation, Character and MediumTank reach the lookout knob, the shed, and the drop-off points of
+    the C and E heap stations (from the HQ or the director).
+  - **Not run:** a play test (owner tests); harvesters on the new fields in game.
+- **Round 4b (2026-12-09, owner: "make sure the paths connect" at the E chute and the viaduct NE end; "a few more small
+  groups of crushable red and yellow trees with the oxide below them"):**
+  - **Joins** (`ovk_r4.fix_joins()`, part of `apply()`): `OVK_Road_Main_E` turned ~93 deg within 25 m of the deck end, so
+    its 16 m tiles pinched into a square patch and the branch track only touched the outer gravel edge. It now leaves
+    the deck along its axis and bends on a wide Bezier inside the flat road bed (re-sampled at 12 m like the rest);
+    `OVK_Road_branch_track` starts on that centreline. Both E paths meet 10 m in front of `BP_OreHeapStation_Erzrolle`
+    and the A path runs on to 2.5 m short of its drop-off point; new spur `C_station` across the bowl floor to the C heap
+    station's drop-off; the D track turns at its 25 m point to the Nissen shed (its old end sat 3 m from a crystal);
+    `B_hq` stops 6 m short of the south-ramp crystal.
+  - **Trees** (`R.TREE_GROUPS`, `ovk_r4.place_trees()`): 8 groups (4 red, 4 yellow) of 4 trees on open ground from a
+    free-space scan; red = RustSpruce 8 m, Survivor 9 m, RustLog 7 m (+ RedBroadleaf 15 m / RustSpruce 16 m), yellow =
+    OchreLarch 7 m, OchreBirch 8 m, OchreSnag 5 m (+ OchreLarch 15 m); 15-16 m trees (heavy-tank crush only) in half the
+    groups. Each group stands on a 13.5 m IronOxide or Ochre patch with a thin rim of the other colour.
+  - **Checks (-nullrhi editor):** convoy drive path 1269 m / 17 deck points, route problems none; every new deposit and
+    every POI (lookout knob, shed, C and E drop-offs) reachable from the HQ or the director; seating QA clean; saved
+    45.2 MB with 137 `OVK_R4_` actors. Live spline geometry over the painted layers:
+    `Saved/FieldMaps/OreViadukt/polish/r4g/joins.png`. In-engine shots not taken (GPU memory held by other editors).
+  - **Tooling:** `ovk_editor.sh` defaults to `-nullrhi` (`gpu` argument for captures); `ovk_r4.safe_spawns()` routes
+    spawns through `MissionMapTestLibrary.map_test_spawn_actor` (EditorActorSubsystem spawns crash -nullrhi editors).
 
 ## 5h. Second field map: Field_BerlinKanal (2026-11-25)
 
@@ -603,6 +697,172 @@ before). Map saved from the throwaway editor. Final shots `r5/shots/f7` (56 view
 **Left open:** the tower's string courses
 read pale/cyan, its merlons are regular, and the pier tops are flat. The sandbag post is still orange. The SideS3
 trench ends stop at the barricade heaps. The QuayN track texture's verge tufts repeat per spline segment.
+
+### Round 6+ (2026-12-08/09): grounded ruins, row houses with walled gardens, a hill, POIs (uncommitted)
+
+Owner goal: (1) many ruins float (screenshot), (2) place the ruins like lived-in row houses with walled back gardens,
+(3) one more area with height, (4) swap small ruin areas for POIs such as a radio tower; 8 rounds. All work was done in a
+throwaway `-nullrhi` editor (`bku_editor_nullrhi.sh` + `bku_cmd.py`), and checked by CPU Blender renders
+(`bku_r6_render.py`, scenes from `bku_r6.export_scene`) because there was no VRAM for UE captures. Scripts:
+`Source/Tools/FieldMaps/bku_r6*.py`; data and renders: `Saved/FieldMaps/BerlinKanal/r6/`.
+
+- **R1, floating ruins** (`bku_r6_gen.py`): the kit's footprint skirts rise 30-40 cm at their edge, so ruins read as
+  sitting on trays. The landscape now grows into them. Inside a skirt's coverage the ground comes up to 10 cm under the
+  skirt top. From the edge, and from every ruin rim that hangs over bare ground, a 1:2 rubble slope runs down. Roads,
+  lanes, rails, the canal and the dams are never raised. The terrain is always rebuilt from the pre-round-6 baseline
+  (`r6/pre_r6_*.raw`), so the step is idempotent. Ruins and skirts are *anchored* (labels BKU_Ruin_, BKU_Foot_,
+  BKU_R6_Row, BKU_R6_Foot) and keep their z. Every other actor is reseated by the terrain delta (`bku_r6.apply_terrain`).
+- **R2-3, row houses** (`bku_r6_rows.py` -> `bku_r6.apply_rows`; preview `bku_r6_rowsplan.py`): each block is now a
+  terrace. Houses stand on the street line with party walls, and back gardens are walled with BP_BerlinGarden_*
+  (dividers on the party lines, a street wall with a gate every 4-5 plots, breaches). Deep blocks get two terraces back
+  to back with a spine wall. The result: 26 double and 19 single blocks, 360 ruins, 768 wall pieces, 104 garden props
+  (dead trees with CharOnly nav blockers, heaps). Walls are pitched along the slope (max 12 degrees) and seated so their
+  base is inside the 28 cm skirt (`wall_float_qa`).
+- **R4, hill** (`bku_r6_features.py`, `bku_r6_dress.py`): a rubble hill SE of the depot, up to 8.1 m, three blobs, with
+  a median slope of 18 degrees (max 34). It touches no protected cell. The crest carries a sandbag post facing the
+  road, plus LongArc sandbags, heaps, masonry blocks, dead trees and a T-34 wreck.
+- **R5, POIs:** the Funkstelle (blk_38, beside the ambush radio post) is the Leitturm relay bunker on a pad, with a
+  generator, drums, a guyed lattice mast (SteelTower_007, debris lying north) and a phone-pole line to the Funkbude.
+  The Hochbunker (blk_1) is the Zoo radio bunker with heaps, a fallen chimney and sandbags.
+- **R6, POIs:** the Tanklager (blk_16) is a fenced fuel yard with two pairs of upright oil tanks (OilTank2 x1.3;
+  the PostApo silo read as an open hopper), a barrel rack, a small tank and a container. Its concrete fence has a gate to the street and two panels shot out. The Werkhof (blk_56) has a 17 m
+  chimney stump, a water tower, a hall shell with a machine, rubble and a gated fence. `bku_r6_poi.py <tag>` writes
+  `poi_<tag>.json`; `apply_pois(tag, "remove")` clears the block. `bku_r6_gen.py all --features r10` builds the pads
+  from every poi file (`same_as` shares a pad's z). Then `apply_terrain`, `apply_pois(tag, "place")` and
+  `place_poi_decals(tag)` (tracks from the gates, fuel/soot stains, cracks, scrap; the house-rubble decals inside the
+  fuel yard are removed).
+- **R7, seating and nav:** `seat_props()` vertex-seats every heap, sandbag, masonry block, wreck and debris bed on the
+  map. It fits a least-squares ground plane under the mesh's bottom vertices, tilts the prop to it and sinks it. Props
+  that stand on a mesh (church collars, battery sandbags) are left alone. Never re-seat the church tower-shaft fills or
+  the bridge/lock heaps, which stand on meshes. Dead trees only sink (90th percentile). Two on 33-35 degree slopes are
+  tilted 12 degrees. `garden_access()` checks every walled garden: all 104 reach the road on the Character navmesh.
+- **R8, floating (second pass):** the first R8 sweep still flagged 42 actors, so the float test and the terrain were
+  redone.
+  - Metric: `under_float` / `_cell_gaps` measures the true underside. That is the lowest vertex per 25 cm ground
+    cell, counted only where that vertex is within 40 cm of the mesh's own bottom, so overhang undersides (wall caps,
+    breach notches, drum hoops) do not count. Ruins are also checked offline against the landscape OR their skirt
+    surface (`bku_r6_support.py <scene>`), because skirts have no collision and an engine trace cannot see them.
+  - Fixes:
+    - The terrain export now covers the whole landscape. The old crop of +-400 m left the border skirts without
+      mounds (83 skirts hung up to 1.9 m).
+    - A slope-limit pass round every skirt fills the 1-cell pits between overlapping or ring-shaped skirts.
+    - `rim_tips` lifts the landscape vertices under ruin-apron tips that reach past their skirt (63 B5_CornerL
+      corners, one 25 cm cell 30-45 cm up).
+    - A debris bed and its skirt were moved 1.5 m off a road edge. One backdrop debris bed over the border road was
+      removed.
+    - The broken _B garden walls were turned 180 degrees where that puts their fallen chunk on the uphill side.
+    - Dead trees: BP_Scorch_Dest_DeadTree / DeadWillow re-roll mesh yaw and scale (0.8-1.2) in their construction
+      script (unseeded), so `seat_trees_worst()` grounds each tree for its worst variant.
+  - Result, from a fresh load (twice, so the trees re-rolled):
+    - 420 ruins: worst base gap 13.5 cm, none over 15 cm (offline support check: worst 10.5 cm).
+    - 814 skirts: worst edge 18 cm, at single corner vertices.
+    - 1133 props, walls and trees: none with base cells over 25 cm. The worst are garden walls at 24.6 cm, inside
+      their 28 cm skirt.
+  - Backdrop ruins are now in the rim-tip lift too. Backdrop courtyard E2 #0 (with its skirt) moved 6.4 m north,
+    off the border road. Per instance, all 567 backdrop ruin instances have no base cells over 25 cm.
+    (`base_float`/`under_float` on a whole HISM actor applies only the component transform, so the 4.2 m
+    "Backdrop_E1_CornerTower" reading was an artifact.)
+  - `base_float`/`under_float` now place instanced meshes per instance (`_comp_tfs`). The 16 garden walls and piers
+    that the band metric still flagged were sunk 1-16 cm. Two border backdrop skirts (StubHeap_0 #44 with StubRing_A
+    #6, and the courtyard) moved a further 1.5 m off the border road.
+  - Final gate (fresh load, 2026-12-09):
+    - original band metric: 0 of 1584 flagged;
+    - 440 ruins incl. backdrop: worst 13.5 cm;
+    - 1173 props, walls and skirts: no base cell over 25 cm (worst 24.7);
+    - tree worst-variant sink needed: 0;
+    - routes pass; all gardens open.
+  - director -> exit is PARTIAL at the project's DefaultMaxSearchNodes = 2048 (DefaultEngine.ini). The same full
+    `bku_nav_check.run()` in an editor launched with
+    `-ini:Engine:[/Script/NavigationSystem.RecastNavMesh]:DefaultMaxSearchNodes=16384` gives complete paths for all
+    four agents (824-832 m). So it is the A* node budget, not the map. Owner picked 4096 (DefaultEngine.ini, 2026-12-09):
+    the three tank agents then complete (824-832 m); Character is still PARTIAL (754 m). 6144 and 8192 complete all four.
+    Owner then chose to keep 4096 and path in steps instead: `FRTSNavigationHelpers::ContinueSearchLimitedPath`
+    continues a path the node budget cut short with further searches from its end (max 6, each must gain 1 m), in
+    `AAISquadUnit` / `AVehicleAIController` (tanks via Super) `FindPathForMoveRequest` and the squad group path
+    (`ASquadController::GeneratePaths_ExeQuery`); a path observer redoes it after navmesh re-plans. Checked on the map
+    with `URTSStagedPathTestLibrary::DescribeStagedPath`: Character director -> exit 754 m partial -> 825 m complete,
+    2 searches, no jump between stages. `bku_nav_check.run()` now reports staged paths: all routes complete at 4096.
+    `bku_editor_nullrhi.sh` passes `$BKU_EXTRA_ARGS` for such runs.
+  - Final renders: `r6/cpu_fin_{o,r,h}.png`, `cpu_poi6c_a.png`, `cpu_cl_a.png`, `cpu_cl2_{c,d}.png`.
+
+**Checks (fresh load):** drive paths main 911 m / branch 272 m, route problems none. Every `bku_nav_check` target is
+reached; director -> exit is PARTIAL as before. All four agents reach the Funkstelle, the Hochbunker, inside the
+Tanklager, the Werkhof's south yard, the hill crest and its west shoulder. The hill summit blob is infantry-only (tanks
+PARTIAL or no navmesh there). The Werkhof's north half is the hall shell and a heap, nav-blocked like every ruin.
+
+**Trap:** `bku_r6.save()` used `save_packages(only_dirty=True)`. Transform-only Python edits (seating) did not always
+dirty the level, so they were silently not saved. It now forces the save. Verify a save by reloading the map.
+
+**Trap:** never judge floating by vertices within a band of the mesh bottom: thin parts' top faces read as
+floating. Never seat a randomising blueprint (dead trees) against its current variant.
+
+**Trap:** do not test reachability with long HQ -> target `find_path` queries. Past about 400 m, Recast runs out of
+search nodes and returns PARTIAL even when the target is open. A first pass removed 25 garden walls because of this,
+and they were restored by reloading the map. Test with short paths to the nearest road point instead
+(`garden_access`).
+
+**Left open (owner):** play test of the garden walls (they block light vehicles by design, so infantry gets cover lanes),
+decal orientation (tracks) and the gate leaves (3.4 m in a ~9.5 m fence slot) are unchecked in-engine because
+there are no lit shots yet (CPU renders only).
+
+### Round 7 (2026-12-09): spacious row houses, garden archways, burning ruins, footprint decals (uncommitted)
+
+Owner, two screenshots: make the ruins more spacious so infantry can move inside, add archways into the gardens, make
+the gardens bigger (both areas), add more fires with the Berlin fire sound, and add ruin footprint decals.
+
+- **Generator** `bku_r7_rows.py pre_r7 r7b --seed 7 --blocks_from r3` (offline, writes `r6/rows_r7b.json`; r7a was the first pass). Changes
+  from round 6:
+  - each block has its own RNG;
+  - a 4-6 m alley between neighbouring houses;
+  - B plots are 15 m deep, and two thirds of them have an open floor (skirt plus a small heap instead of the
+    nav-blocking B8 debris bed);
+  - E5/E7/E4 shells are scaled up to 1.15 in plan, and E5 is weighted up over E7/B7;
+  - half the B5_CornerL corners become gutted E5 shells (`CORNER_SHELL_P`). B5 is a solid rubble mass with one
+    63 m2 nav box, and r7a (corners unchanged) left house interiors no roomier than r3;
+  - mostly one terrace per block, so the gardens run from the house backs to the far street;
+  - a divider on every other party line only.
+
+  Plan check: `bku_r6_rowsplan.py`, where arches show as blue bars.
+- **Archway** `SM/BP_BerlinRuin_G1_GardenArch` (RuinKit; Blender `BerlinRuinKit/Model/GardenArch/gen_garden_arch.py`,
+  builder entry `G1_GardenArch` in `ruin_blueprints_build.py`):
+  - 4 m wide with a 2.4 m passage: infantry only (all 68 pass on the Character navmesh, 0 on LightTank);
+  - only the two piers carry nav boxes;
+  - its death sinks it 90 % (stubs 42 cm).
+
+  There are 68 archways, on alley mouths (60 %) and garden-street gates (about 50 %). They are seated level (no pitch;
+  base at most 20 cm over the lowest ground). Two with more than 55 cm of rubble in the passage were taken out
+  (open gaps). That edit and the r7a east-edge arch swap are not in the rows JSON, so a re-apply brings them back.
+- **Decals** `bku_r7.place_decals`:
+  - 323 footprint decals (map-local `Field_BerlinKanal/Footprint/MI_BKU_Foot_*`: slab under solid houses,
+    floor-plan trace under open shells, wall-base soot, grit apron);
+  - 586 rubble decals (MI_BerlinRubbleDecal);
+  - the old rubble decals inside the rebuilt blocks were removed, and the skirts take no decals.
+- **Fires** `bku_r7.place_fires`: 18 NS_BerlinAtmo_Fire_Ruin with a flicker light. 13 of them have an S_BerlinSpot_BusFire
+  loop (Att_BerlinSpot, silent at 70 m).
+- **Terrain:** `bku_r6_gen.py` rebuilds from the pre-round-6 baseline, and the 10:45 map's hill/feature state could not
+  be reproduced (a full regen lowered the hill by up to 4.7 m). So `bku_r7_terrain.py` blends:
+  - the saved map's landscape (exported with `RTSShortsLandscapeLibrary.ExportLandscapeRegion` into `r7/old_*.raw`)
+    everywhere;
+  - the regenerated mounds and paint only inside the rebuilt blocks, plus 4 m, eased over 8 m;
+  - `r6/applied_height.raw` set to the old raster before `apply_terrain`.
+
+  Map-wide against `dump_pre_r7`: 0 protected pieces moved (TowerShaft, bridge, lock, wedge, quay, weir, church);
+  the 240 other moved actors moved exactly by the ground change. 14 furniture props on new slopes beside the blocks
+  were sunk (`fix_under`).
+- **Checked (throwaway editor, after a reload of the saved map):**
+  - House interiors (`interior_access`, Character navmesh): mean walkable 0.144 -> 0.298; houses with at least 25 %
+    walkable 84 -> 124, with at least 50 % 31 -> 43. Free floor inside houses (geometric) 6150 -> 8010 m2.
+  - Character navmesh covers 73 % of the rebuilt block area (geometric ruin-box estimate 58 % r3 -> 66 % r7b).
+  - 68/68 archways pass in a short path; 0 gardens sealed.
+  - `bku_nav_check` reaches every target for all agents.
+  - 0 garden walls over the skirt; 0 row ruins with floating base cells.
+
+  The 58 remaining B5 corners stay solid by design. E5 shells and open B plots are about 50 % walkable inside.
+- **Shots:** CPU clay renders only (`r7/cmp2_a.png`, `r7/cmp2_b.png`: r3 left, r7b right); the shared GPU was at 9.8/12 GB.
+
+**Left open (owner):**
+- in-engine look of the footprint decal tone, the fires and the archways;
+- blk_35 and blk_40 have only a street wall (too shallow for a terrace).
 
 ## 5i. Third field map: Field_DesertFelsentor (2026-11-26)
 
@@ -836,6 +1096,12 @@ Five passes were run: the build, then four improvement passes. Each pass was:
     has industrial wire.
   - Street fronts stay open.
   - Generator: `city_feet_and_lots()` in `dfs_r6_dress.py`. See `critique_r7.md`.
+- **Footprint decals (pass 8, owner request):**
+  - Two new 1024 atlases with 4 decals each (`M_RTS_FootprintDecal`, see `Docs/Environment/FootprintDecals.md`).
+  - Every ruin stands on a plot slab with a kerb lip, with soot along its wall bases and grit at its corners.
+  - The fenced lots get kerb outlines with corners and paved yards. Gutted shells and 3 empty plots show floor-plan
+    traces.
+  - 430 decals. The rubble skirts take no decals. Generator: `city_footprint_decals()`.
 - **Gameplay is untouched.** Every addition keeps out of:
   - the road ±24 m;
   - the tracks;

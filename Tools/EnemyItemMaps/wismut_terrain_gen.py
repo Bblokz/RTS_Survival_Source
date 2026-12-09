@@ -20,6 +20,9 @@ sys.path.insert(0, os.path.join(ROOT, "MapDesigner"))
 from mapdesigner.grid import Raster, Terrain  # noqa: E402
 from mapdesigner.spec import Spec, dist_to_polyline  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wismut_plan as plan  # noqa: E402
+
 SPEC_FILE = os.path.join(ROOT, "MapDesigner", "EnemyItemMaps", "item_ore_01.layout.json")
 OUT = os.path.join(ROOT, "Saved", "EnemyItemMaps", "WismutPlateau", "terrain")
 MAP_PATH = "/Game/RTS_Survival/Maps/Campaign/EnemyMapObjects/EnemyItem_WismutPlateau"
@@ -47,6 +50,19 @@ MARGIN_RISE = 1400.0                    # the camera margin rolls up into hills 
 RELIEF_CM = 55.0
 GULLY_DEPTH = 130.0
 BOG_DEPTH = 90.0
+
+# detail pass (2026-12-07): relief the RTS camera can read, without moving anything that stands on the ground
+MESO_RELIEF_CM = 38.0                   # 20-30 m swells on open ground
+TALUS_HEIGHT_CM = 120.0                 # scree skirt at the foot of the plateau faces
+TALUS_REACH_M = 11.0
+FACE_JAG_M = 0.9                        # the faces' outline wanders by this much
+RIM_BERM_CM = 75.0                      # spoil pushed to the plateau edge
+MOUND_COUNT = 16                        # small spoil tips (Kleinhalden) on open ground
+ROAD_DITCH_CM = 42.0
+TRACK_RUT_CM = 22.0
+RILL_DEPTH_CM = 75.0
+PIT_FLOOR_RELIEF_CM = 24.0
+PIT_SUMP = (-3300.0, 800.0, 1500.0, 85.0)   # x, y, radius, depth: the pit's low corner, wet in the paint
 
 
 # ---- helpers (same as Source/Tools/OreMountainsMap/ore_terrain_gen.py) ---------------------------------------------
@@ -179,6 +195,17 @@ class Gen:
 
         # roads and tracks (flattening + paint)
         self.road_dist = self.dist_line(self.path("haul_road").pts)
+        # the road actor (wismut_map_build.step_roads) runs down and up the ramps' centre lines and through
+        # (7000, 600), not along the drawing's straight legs: detail, paint and clearances follow the built road
+        def line_of(fid):
+            f = self.feature(fid)
+            c = getattr(f, "centreline", None)
+            return [list(q) for q in (c if c is not None else f.points)]
+        hp = [list(q) for q in self.path("haul_road").pts]
+        built = (hp[:2] + line_of("haul_sw") + line_of("haul_ne")[::-1] + [[7000.0, 600.0]] +
+                 line_of("ramp_gate")[::-1] + [[13000.0, 8000.0]])
+        self.built_road = built
+        self.base_road_dist = self.road_dist
         track = np.full(SHAPE, 1e9)
         for pid in ("east_track", "woods_track", "north_track"):
             track = np.minimum(track, self.dist_line(self.path(pid).pts))
@@ -186,6 +213,7 @@ class Gen:
 
         # 1. ground: the drawing's field (heaps + ramps), plus low relief on open ground
         flat_zone = soft(self.region("start_shelf") | plateau | pit | ramps | (self.road_dist < 700.0), 4)
+        self.road_dist = self.dist_line(np.asarray(built, float))
         relief = fbm(11, 90) * RELIEF_CM + fbm(23, 30) * 18.0
         Z = self.E + relief * (1.0 - np.clip(flat_zone, 0.0, 1.0))
         # gullies and bogs cut in
@@ -230,6 +258,198 @@ class Gen:
         self.Z = Zp
         self.slope = slope_deg(self.Z)
 
+
+    # ---- detail pass --------------------------------------------------------------------------------------------
+    def dist_points(self, pts):
+        d = np.full(SHAPE, 1e9)
+        for p in pts:
+            d = np.minimum(d, np.hypot(self.X - p[0], self.Y - p[1]))
+        return d
+
+    def trench_lines(self):
+        """Rough polylines of the planned trenches (pit centre -> waypoints -> pit centre) for the keep-flat band."""
+        pits = {p[0]: (p[2], p[3]) for p in plan.PITS}
+        lines = []
+        for _, start, mid, end in plan.TRENCHES:
+            lines.append([pits[start]] + list(mid) + [pits[end]])
+        for _, start, mid, end in plan.SAPS:
+            lines.append([pits[start]] + list(mid) + [end])
+        return lines
+
+    def build_detail(self):
+        """Second pass over the heights: meso relief, talus, jagged faces, spoil tips, craters, ditches, rills.
+        `keep` is 1 where nothing may move (resources, buildings, slots, the trench line, ramps, the road bed)."""
+        Z0 = self.Z
+        resources = [p for f in self.spec.features if f.kind == "resource" for p in f.points]
+        radix = self.feature("radix").points[0]
+        resources += [(radix[0] + dx, radix[1] + dy) for dx, dy in ((700, 500), (-500, 650), (300, -700))]
+        d_res = self.dist_points(resources)
+        d_fixed = np.full(SHAPE, 1e9)
+        for x, y, r in plan.KEEP_FLAT:
+            d_fixed = np.minimum(d_fixed, np.hypot(self.X - x, self.Y - y) - r)
+        d_pits = self.dist_points([(p[2], p[3]) for p in plan.PITS])
+        d_trench = np.full(SHAPE, 1e9)
+        for line in self.trench_lines():
+            d_trench = np.minimum(d_trench, self.dist_line(line))
+        self.d_trench, self.d_pits = d_trench, d_pits
+        d_ramp = ndimage.distance_transform_edt(~self.ramps) * QUAD_CM
+        d_plateau_in = dist_inside(self.plateau)
+        d_plateau_out = dist_outside(self.plateau)
+        d_pit_in = dist_inside(self.pit)
+        d_pit_out = dist_outside(self.pit)
+        shelf = self.region("start_shelf")
+        keep = np.zeros(SHAPE)
+        for d, r in ((d_res, plan.RESOURCE_KEEP_FLAT_CM), (d_fixed, 0.0), (d_pits, plan.PIT_KEEP_FLAT_CM),
+                     (d_trench, plan.TRENCH_KEEP_FLAT_CM), (d_ramp, 500.0), (self.road_dist, 520.0)):
+            keep = np.maximum(keep, 1.0 - smoothstep(r, r + 500.0, d))
+        free = 1.0 - keep
+        open_ground = free * (1.0 - soft(self.plateau | self.pit | shelf | self.crest, 3)) * self.inside
+        Z = Z0.copy()
+
+        # 1. swells and small ripples on open ground
+        Z += (fbm(101, 24) * MESO_RELIEF_CM + fbm(102, 9, 2) * 11.0) * open_ground
+
+        # 2. the faces' outline wanders (only the band between lip and foot, never a ramp)
+        jag = noise(111, 7) * FACE_JAG_M + noise(112, 3) * 0.35
+        band = (d_plateau_out > 0.0) & (d_plateau_out < PLATEAU_FACE_RUN + 2.0) & (d_ramp > 400.0)
+        face = PLATEAU_Z * (1.0 - smoothstep(0.0, PLATEAU_FACE_RUN, np.maximum(d_plateau_out + jag, 0.05)))
+        Z = np.where(band, np.maximum(face, np.minimum(Z, 60.0)), Z)
+
+        # 3. talus skirt under the faces, thicker in the re-entrants (noise), cut by rills
+        skirt = 1.0 - smoothstep(PLATEAU_FACE_RUN - 1.0, TALUS_REACH_M, d_plateau_out)
+        skirt *= (d_plateau_out > PLATEAU_FACE_RUN - 1.5) * (0.45 + 0.55 * (0.5 + 0.5 * noise(121, 14)))
+        fan_rills = 1.0 - 0.45 * crisp(noise(122, 4), 0.35, 0.12)
+        talus = TALUS_HEIGHT_CM * skirt * fan_rills * free * (d_ramp > 700.0)
+        Z += talus
+        self.talus = talus / TALUS_HEIGHT_CM
+
+        # 4. a low berm of pushed spoil along the plateau lip, open at the ramps and under what stands there
+        lip_things = [(8500, 7500), (21300, 4300), (20700, 19900), (8600, 20300), (21500, 5600), (11300, 20300),
+                      (7700, 16700), (19700, 20700), (9200, 17600)]
+        d_lip = self.dist_points(lip_things)
+        berm = np.exp(-((d_plateau_in - 2.6) / 1.1) ** 2) * (0.6 + 0.4 * noise(131, 10))
+        berm *= self.plateau * smoothstep(900.0, 1500.0, d_lip) * smoothstep(900.0, 1500.0, d_ramp)
+        Z += RIM_BERM_CM * berm
+        self.berm = berm
+        # the top is levelled spoil, not a table: a few cm of wash, kept off the edge band and the lip things
+        Z += fbm(141, 30) * 7.0 * self.plateau * smoothstep(5.0, 12.0, d_plateau_in) * smoothstep(900.0, 1500.0, d_lip)
+
+        # 5. small spoil tips on open ground
+        rng = np.random.default_rng(1947)
+        busy = np.minimum.reduce([d_res - 1500.0, d_fixed - 800.0, d_pits - 2200.0, d_trench - 1800.0,
+                                  self.road_dist - 1800.0, self.track_dist - 1300.0, d_ramp - 1600.0,
+                                  d_plateau_out * 100.0 - 2400.0, d_pit_out * 100.0 - 1500.0])
+        hq = self.feature("hq").points[0]
+        busy = np.minimum(busy, np.hypot(self.X - hq[0], self.Y - hq[1]) - 7200.0)
+        ok = (busy > 0.0) & self.inside & ~self.crest & ~self.region("heap_w", "heap_n", "bog_n", "bog_s")
+        ok &= (np.abs(self.X) < self.spec.xmax - 1500.0) & (np.abs(self.Y) < self.spec.ymax - 1500.0)
+        mounds = np.zeros(SHAPE)
+        placed = []
+        rows, cols = np.nonzero(ok)
+        tries = 0
+        while len(placed) < MOUND_COUNT and tries < 4000 and len(rows):
+            tries += 1
+            k = int(rng.integers(len(rows)))
+            x, y = self.X[rows[k], cols[k]], self.Y[rows[k], cols[k]]
+            r = float(rng.uniform(900.0, 1700.0))
+            if busy[rows[k], cols[k]] < r or any(math.hypot(x - a, y - b) < r + c + 600.0 for a, b, c, _ in placed):
+                continue
+            h = float(rng.uniform(170.0, 300.0)) * r / 1700.0 + 70.0
+            placed.append((x, y, r, h))
+            ang = np.arctan2(self.Y - y, self.X - x)
+            lobed = r * (1.0 + 0.22 * np.cos(2.0 * ang + rng.uniform(0, 6.3)) + 0.12 * np.cos(3.0 * ang + rng.uniform(0, 6.3)))
+            t = np.clip(np.hypot(self.X - x, self.Y - y) / lobed, 0.0, 1.0)
+            mounds = np.maximum(mounds, h * (1.0 - smoothstep(0.3, 1.0, t)))   # flat top, steeper flank
+        Z += mounds * free
+        self.mounds = mounds
+        self.mound_list = placed
+
+        # 6. shell craters in the line's field of fire
+        crng = np.random.default_rng(plan.CRATER_SEED)
+        crater_busy = np.minimum.reduce([d_res - 900.0, d_fixed - 300.0, d_pits - 1400.0,
+                                         d_trench - plan.CRATER_TRENCH_CLEAR_CM,
+                                         self.road_dist - 900.0, self.track_dist - 500.0, d_ramp - 800.0,
+                                         d_plateau_out * 100.0 - 1300.0, d_pit_out * 100.0 - 700.0])
+        craters = np.zeros(SHAPE)
+        crater_list = []
+        for cx, cy, spread, count in plan.CRATER_ZONES:
+            # a barrage, not a pattern: 2-3 salvo centres per zone, most shells small, a few heavy ones (critique r1 #5)
+            salvos = [(cx + spread * 0.55 * math.cos(a), cy + spread * 0.55 * math.sin(a))
+                      for a in crng.uniform(0, 6.283, size=int(crng.integers(2, 4)))]
+            done, guard = 0, 0
+            while done < count * 2 and guard < 900:
+                guard += 1
+                sx, sy = salvos[int(crng.integers(len(salvos)))]
+                x, y = sx + float(crng.normal(0.0, spread * 0.28)), sy + float(crng.normal(0.0, spread * 0.28))
+                size = crng.uniform(0, 1)
+                r = float(crng.uniform(200.0, 270.0) if size < 0.5 else (crng.uniform(300.0, 410.0) if size < 0.86
+                                                                           else crng.uniform(480.0, 640.0)))
+                if not (self.spec.xmin + 600.0 < x < self.spec.xmax - 600.0 and
+                        self.spec.ymin + 600.0 < y < self.spec.ymax - 600.0):
+                    continue
+                row, col = self.raster.to_rc([x, y])
+                if crater_busy[row, col] < r or self.pit[row, col] or self.plateau[row, col]:
+                    continue
+                # shells land on top of each other: rims may cut, centres may not
+                if any(math.hypot(x - a2, y - b2) < 0.75 * (r + c2) for a2, b2, c2, _ in crater_list):
+                    continue
+                depth = r * float(crng.uniform(0.2, 0.27))
+                crater_list.append((x, y, r, depth))
+                ang = np.arctan2(self.Y - y, self.X - x)
+                rr = r * (1.0 + 0.1 * np.cos(3.0 * ang + crng.uniform(0, 6.3)) + 0.07 * np.cos(5.0 * ang + crng.uniform(0, 6.3)))
+                t = np.hypot(self.X - x, self.Y - y) / rr
+                bowl = -depth * (1.0 - smoothstep(0.0, 0.95, t)) + depth * 0.42 * np.exp(-((t - 1.1) / 0.2) ** 2)
+                craters = np.where(t < 1.8, np.where(bowl < 0.0, np.minimum(craters, bowl), np.maximum(craters, bowl)), craters)
+                done += 1
+        Z += craters * free
+        self.craters = craters
+        self.crater_list = crater_list
+
+        # 7. road ditches and shoulders, sunken wheel lanes on the tracks
+        off_ramp = smoothstep(600.0, 1400.0, d_ramp) * (~self.pit) * (~self.plateau)
+        ditch = np.exp(-((self.road_dist - 800.0) / 170.0) ** 2) * (0.6 + 0.4 * crisp(noise(151, 12), -0.2, 0.3))
+        ends = self.dist_points([self.built_road[0], self.built_road[-1]])
+        ditch = ditch * smoothstep(1100.0, 1900.0, ends)        # no ditch ring round the road's ends (r2/r3 halo)
+        Z -= ROAD_DITCH_CM * ditch * off_ramp * (1.0 - smoothstep(0.0, 400.0, plan.TRENCH_KEEP_FLAT_CM + 400.0 - d_trench))
+        self.ditch = ditch * off_ramp
+        rut = (1.0 - smoothstep(120.0, 300.0, self.track_dist)) * smoothstep(400.0, 900.0, d_ramp) * open_ground
+        Z -= TRACK_RUT_CM * rut
+        self.rut = rut
+
+        # 8. rills feeding the gullies and running off the heaps
+        rill_field = np.abs(noise(161, 16) + 0.5 * noise(162, 7))
+        rill = (1.0 - smoothstep(0.0, 0.11, rill_field))
+        near_gully = np.zeros(SHAPE)
+        for rid in ("gully_s", "gully_n"):
+            reg = self.spec.by_id[rid]
+            d = self.dist_line(reg.geom.line_pts if hasattr(reg.geom, "line_pts") else reg.raw["line"])
+            near_gully = np.maximum(near_gully, 1.0 - smoothstep(500.0, 3200.0, d))
+        heaps = soft(self.region("heap_w", "heap_n"), 3)
+        rills = rill * np.maximum(near_gully * open_ground, heaps * free * 0.8)
+        Z -= RILL_DEPTH_CM * rills
+        self.rills = rills
+        Z += fbm(171, 10, 2) * 26.0 * heaps * free          # the tips are dumped in loads, not smooth cones
+
+        # 9. pit floor: working levels, a wet sump in the low corner
+        floor = self.pit & (d_pit_in > PIT_WALL_RUN + 3.0)
+        floor_w = soft(floor, 2) * free
+        steps = np.round(fbm(181, 45) * 2.2) / 2.2            # two or three broad working levels
+        Z += (steps * PIT_FLOOR_RELIEF_CM * 0.6 + fbm(182, 11, 2) * PIT_FLOOR_RELIEF_CM * 0.5) * floor_w
+        sx, sy, sr, sd = PIT_SUMP
+        sump = (1.0 - smoothstep(0.25, 1.0, np.hypot(self.X - sx, self.Y - sy) / sr)) * floor_w
+        Z -= sd * sump
+        self.sump = sump
+
+        # nothing protected moved; steepness limits: detail may never turn walkable ground into a wall
+        hard = smoothstep(0.9, 1.0, keep)
+        Z = Z0 * hard + Z * (1.0 - hard)
+        moved = np.abs(Z - Z0)
+        print("detail: max move in keep zones %.1f cm, mean move %.1f cm, %d spoil tips, %d craters" % (
+            float((moved * (keep > 0.999)).max()), float(moved[self.inside].mean()), len(placed), len(crater_list)))
+        self.keep = keep
+        self.Z = Z
+        self.slope = slope_deg(self.Z)
+
     # ---- paint --------------------------------------------------------------------------------------------------
     def build_layers(self):
         W = {name: np.zeros(SHAPE) for name in LAYERS}
@@ -249,7 +469,12 @@ class Gen:
         W["Asphalt"] += 0.8 * (1.0 - smoothstep(1200.0, 2200.0, sd)) * plat
         # pit: ochre floor, sparse iron-oxide streaks, scree benches on the walls
         pit = soft(self.pit, 2)
-        W["Ochre"] += 1.6 * pit
+        # r2 #13: a pure ochre floor read as a wheat field; it is blasted rock with ochre fines in the hollows
+        W["Ochre"] += 0.8 * pit
+        W["SlateScree"] += 3.2 * pit * (0.5 + 0.5 * crisp(n3, 0.0, 0.3))
+        W["MountainTop"] += 1.6 * pit * crisp(n1, 0.1, 0.3)
+        W["SlateScree"] += 2.0 * soft(self.pit & (dist_inside(self.pit) < PIT_WALL_RUN + 1.0), 1)
+        W["RockDesert"] += 0.9 * soft(self.pit & (dist_inside(self.pit) < PIT_WALL_RUN + 1.0), 1)
         W["IronOxide"] += 0.9 * pit * crisp(n3 + 0.4 * n2, 0.62, 0.05)
         W["SlateScree"] += 0.8 * soft(self.pit & (dist_inside(self.pit) < PIT_WALL_RUN + 2.0), 2)
         # spoil heaps: slate scree
@@ -280,8 +505,64 @@ class Gen:
         W["MountainTop"] += 0.5 * soft(self.region("start_shelf"), 4)
         # crest + cliff faces
         crest = soft(self.crest, 3)
-        W["RockDesert"] += 2.5 * rock + 1.2 * crest * (1.0 - rock)
+        W["RockDesert"] += 1.3 * rock + 1.2 * crest * (1.0 - rock)
+        # r3 #3: a bare face painted pure rock read as a soot stripe with stretched grass; it is scree on rock
+        W["SlateScree"] += 2.4 * rock * (0.55 + 0.45 * crisp(n3, 0.0, 0.3))
+        W["MountainTop"] += 0.5 * rock * crisp(n2, 0.3, 0.2)
         W["MountainTop"] += 0.6 * crest * crisp(n1, 0.0, 0.3)
+        # ---- detail pass paint: the relief shows in the layers too ----
+        if hasattr(self, "talus"):
+            lap = ndimage.gaussian_filter(self.Z, 2.0) - ndimage.gaussian_filter(self.Z, 7.0)   # + = convex
+            convex = smoothstep(3.0, 12.0, lap)
+            concave = smoothstep(3.0, 12.0, -lap)
+            natural = (1.0 - plat) * (1.0 - pit)
+            W["MountainTop"] += 0.55 * convex * natural                 # wind-dried crowns
+            W["DarkEarth"] += 0.65 * concave * natural                  # damp hollows
+            mid = smoothstep(10.0, 20.0, self.slope) * (1.0 - smoothstep(26.0, 36.0, self.slope))
+            W["SlateScree"] += 0.9 * mid                                # loose stone on every bank
+            W["SlateScree"] += 1.7 * self.talus * (0.7 + 0.3 * n3)
+            W["RockDesert"] += 0.5 * self.talus * crisp(n3, 0.3, 0.2)
+            W["DarkEarth"] += 0.5 * smoothstep(0.05, 0.4, self.talus) * crisp(n2, 0.45, 0.1)   # seep lines
+            W["SlateScree"] += 2.2 * self.berm
+            W["Ochre"] += 0.35 * self.berm * crisp(n3, 0.2, 0.2)
+            tips = smoothstep(15.0, 90.0, self.mounds)
+            W["SlateScree"] += 2.6 * tips * (0.6 + 0.4 * n2)
+            W["RockDesert"] += 0.9 * tips * crisp(n3, 0.2, 0.15)
+            W["Ochre"] += 0.7 * tips * crisp(n3, 0.1, 0.25)
+            W["IronOxide"] += 0.35 * tips * crisp(n3 - 0.5 * n2, 0.6, 0.06)
+            bowl = smoothstep(4.0, 30.0, -self.craters)
+            lip = smoothstep(2.0, 10.0, self.craters)
+            W["Ochre"] += 1.5 * bowl                                    # raw subsoil, not tar (r3 #1)
+            W["DarkEarth"] += 0.7 * smoothstep(18.0, 60.0, -self.craters)   # burnt, damp bowl
+            W["SlateScree"] += 1.6 * lip                                # thrown-out stone on the lip, no orange halo
+            W["MountainTop"] += 0.7 * lip * crisp(n3, 0.0, 0.3)
+            W["DarkEarth"] += 0.9 * self.ditch
+            W["GraySand"] += 0.45 * (1.0 - smoothstep(650.0, 1300.0, self.road_dist)) * crisp(n2, 0.2, 0.2) * natural
+            W["DarkEarth"] += 1.4 * self.rut
+            W["SlateScree"] += 2.4 * crisp(self.rills, 0.45, 0.2)       # gravel bed, hard edged
+            W["DarkEarth"] += 0.9 * crisp(self.rills, 0.15, 0.1) * (1.0 - crisp(self.rills, 0.45, 0.2))
+            W["DarkEarth"] += 2.4 * self.sump
+            W["IronOxide"] += 1.1 * smoothstep(0.05, 0.5, self.sump) * (1.0 - smoothstep(0.6, 1.0, self.sump))
+            # the line: trodden dark earth along the trenches and round the pits, thrown-up subsoil in front
+            trod = 1.0 - smoothstep(250.0, 700.0, self.d_trench)
+            W["DarkEarth"] += 1.3 * trod * (0.6 + 0.4 * n3)
+            spoil = np.exp(-((self.d_trench - 520.0) / 190.0) ** 2)     # the dug-out subsoil lies on both sides
+            W["Ochre"] += 1.5 * spoil * (0.55 + 0.45 * crisp(n3, 0.0, 0.3))
+            W["SlateScree"] += 0.8 * spoil * crisp(n2, 0.2, 0.15)
+            for belt in plan.WIRE_BELTS_CM:                             # trodden strip under each wire belt
+                band = np.exp(-((self.d_trench - belt) / 230.0) ** 2) * natural * (self.talus < 0.02)
+                W["DarkEarth"] += 2.2 * band * (0.6 + 0.4 * n3)
+            yard = 1.0 - smoothstep(500.0, 1000.0, self.d_pits)
+            W["DarkEarth"] += 1.0 * yard
+            W["Ochre"] += 0.7 * yard * crisp(n3, 0.0, 0.3)
+            # plateau top: wheel-packed lanes between the slots, oil-dark aprons, scree drifting in from the lip
+            lanes = crisp(noise(74, 35), 0.25, 0.1) * plat
+            W["Asphalt"] += 0.35 * lanes
+            W["DarkEarth"] += 0.3 * plat * crisp(n3 + 0.6 * n2, 0.75, 0.05)
+            W["Ochre"] += 0.25 * plat * crisp(n1, 0.5, 0.2)
+            # macro tint on the open ground so no 60 m square is one colour
+            W["Ochre"] += 0.11 * crisp(noise(75, 110), 0.3, 0.3) * natural
+            W["GraySand"] += 0.1 * crisp(noise(76, 45), 0.5, 0.15) * natural
         # normalise to 255
         total = sum(W.values()) + 1e-9
         out = {}
@@ -378,6 +659,9 @@ class Gen:
         }
         with open(os.path.join(OUT, "WP_layout.json"), "w") as handle:
             json.dump(layout, handle, indent=1)
+        with open(os.path.join(OUT, "WP_detail.json"), "w") as handle:
+            json.dump({"craters": [[float(v) for v in c] for c in getattr(self, "crater_list", [])],
+                       "tips": [[float(v) for v in c] for c in getattr(self, "mound_list", [])]}, handle)
         self.preview()
         for name in LAYERS:
             print("layer %-12s mean %.3f (inside)" % (name, self.W[name][self.inside].mean() / 255.0))
@@ -413,6 +697,7 @@ class Gen:
 def main():
     gen = Gen()
     gen.build_heights()
+    gen.build_detail()
     gen.build_layers()
     gen.check()
     gen.write()
