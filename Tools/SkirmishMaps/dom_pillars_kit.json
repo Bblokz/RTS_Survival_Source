@@ -1,0 +1,101 @@
+{
+ "meshes": {
+  "SM_Dom_Column_A": {
+   "tris": 6176,
+   "hulls": 14,
+   "slots": 2,
+   "bounds_m_unreal": [
+    [
+     -2.784,
+     -2.411,
+     0.0
+    ],
+    [
+     2.264,
+     2.627,
+     20.0
+    ]
+   ],
+   "footprint_radius_cm": 227.3
+  },
+  "SM_Dom_Column_B": {
+   "tris": 4740,
+   "hulls": 9,
+   "slots": 2,
+   "bounds_m_unreal": [
+    [
+     -2.401,
+     -2.1,
+     0.0
+    ],
+    [
+     2.1,
+     2.1,
+     16.461
+    ]
+   ],
+   "footprint_radius_cm": 227.3
+  },
+  "SM_Dom_Column_C": {
+   "tris": 2412,
+   "hulls": 3,
+   "slots": 2,
+   "bounds_m_unreal": [
+    [
+     -2.1,
+     -2.1,
+     0.0
+    ],
+    [
+     2.538,
+     2.609,
+     9.085
+    ]
+   ],
+   "footprint_radius_cm": 276.4
+  },
+  "SM_Dom_ColumnDrum_A": {
+   "tris": 676,
+   "hulls": 1,
+   "slots": 2,
+   "bounds_m_unreal": [
+    [
+     -1.381,
+     -2.213,
+     0.0
+    ],
+    [
+     1.411,
+     2.08,
+     3.209
+    ]
+   ],
+   "footprint_radius_cm": 235.7
+  },
+  "SM_Dom_ColumnDrum_B": {
+   "tris": 584,
+   "hulls": 1,
+   "slots": 2,
+   "bounds_m_unreal": [
+    [
+     -1.116,
+     -2.086,
+     0.0
+    ],
+    [
+     0.976,
+     2.264,
+     3.205
+    ]
+   ],
+   "footprint_radius_cm": 235.6
+  }
+ },
+ "section_cm": {
+  "shaft_radius": 160.0,
+  "core_radius": 134.0,
+  "rubble_core_radius": 95.0,
+  "plinth_across": 420.0,
+  "plinth_height": 120.0
+ }
+}
