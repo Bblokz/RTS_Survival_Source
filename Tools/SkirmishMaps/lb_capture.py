@@ -27,6 +27,12 @@ VIEWS = {                                             # rev2 (round 1 rebuild) p
     "rts_kran_s": (-31600, -19000, 1000, 0, -55, 7500, 55, (1600, 900)),
     "rts_base_pipe_s": (-27500, -9300, 300, 0, -58, 6000, 55, (1600, 900)),
     "rts_tanklager_s": (-29500, 15000, 300, 0, -55, 8000, 55, (1600, 900)),
+    # owner 2026-12-07: the Ostwerk compounds and the Tanklager depot, both halves
+    "rts_ostwerk_a_s": (-21250, 16800, 300, 0, -55, 7500, 55, (1600, 900)),     # Destillation
+    "rts_ostwerk_wide_s": (-18500, 17400, 300, 20, -50, 12000, 55, (1600, 900)),   # both compounds + spurs
+    "rts_ostwerk_b_n": (15750, 17800, 300, 180, -55, 7500, 55, (1600, 900)),     # north Pumpstation (mirror check)
+    "rts_tanklager_c_s": (-30350, 13550, 300, 0, -55, 6500, 55, (1600, 900)),   # depot
+    "rts_tanklager_c_n": (30350, 13550, 300, 180, -55, 6500, 55, (1600, 900)),  # north depot
     "rts_rich_s": (-21000, 7500, 300, 0, -58, 6500, 55, (1600, 900)),
     "rts_feeder_mid_s": (-11000, 7500, 300, 0, -58, 7000, 55, (1600, 900)),
     "rts_hufeisen": (0, -10500, 300, 0, -55, 9500, 55, (1600, 900)),

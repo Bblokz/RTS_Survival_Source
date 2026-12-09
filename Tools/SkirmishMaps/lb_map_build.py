@@ -546,7 +546,7 @@ def path_actor(label, bp, points, width, material=None):
 
 
 ROAD_SPLINES = False
-SPLINE_TRACKS = ("road_westwerk_", "road_westgap_")
+SPLINE_TRACKS = ("road_westwerk_", "road_westgap_", "road_ostwerk_", "road_pumpstation_", "road_tanklager_", "road_tlgate_")
 
 
 def step_roads():

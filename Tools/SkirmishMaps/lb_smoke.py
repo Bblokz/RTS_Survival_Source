@@ -31,7 +31,7 @@ ROUTES = {                                            # rev2 (round 1 rebuild) p
     "east_rim_leak": (-8000, 23300, -30000, 21500),   # Pumpwerk edge strip -> Tanklager past the main line's east end
     "west_rim_leak": (-15000, -23300, -21000, -23300),# r3: now uses the Westwerk gap (1.5 m off its line)
     "westwerk_cross": (-24000, -19600, -12000, -19600),
-    "ostwerk_cross": (-22500, 18300, -12000, 18300),     # r4: start moved off a claw scree rock
+    "ostwerk_cross": (-23500, 18300, -12000, 18300),     # r4: start moved off a claw scree rock; owner pass: off the Destillation compound
     "base_to_bunker": (-29000, -500, -21000, -20000),    # r7: the 37 mm bunker inside its owner's wall
     "base_to_n_flank": (-29000, -500, 18000, 12500),     # raid leg 1: south base -> north flank passage
     "gap_to_rich_n": (18000, 12500, 22000, 7800),     # north flank passage -> north rich field
@@ -47,7 +47,17 @@ ROUTES = {                                            # rev2 (round 1 rebuild) p
     # each straight line runs through a plant piece, so a blocking piece forces a detour (path well over the straight)
     "ww_through_boiler": (-14500, -18450, -14500, -16700),
     "ww_through_process": (-16000, -17400, -16000, -15200),
+    # owner (2026-12-07): the same proof for the Ostwerk compounds and the Tanklager depot
+    "ow_through_unit": (-22250, 17000, -20250, 17000),
+    "ow_through_pumphouse": (-16450, 19300, -14450, 19300),
+    "tl_through_tanks": (-29900, 12150, -29900, 14950),
+    # and one route per new compound from its track through its gate into the yard: every kind must find it (gated
+    # tanks prove the 13 m gates are tank-wide without breaching the fence)
+    "gate_ow_a": (-20700, 12450, -20700, 15200),
+    "gate_ow_b": (-16000, 12750, -16000, 16000),
+    "gate_tl_c": (-32600, 14000, -31000, 13000),
 }
+PLANT_ROUTES = ("ww_", "ow_", "tl_")
 
 
 ASBUILT = "D:/UE5Projects/RTS_Survival/Saved/SkirmishMaps/Leitungsbruch/asbuilt.json"
@@ -127,14 +137,14 @@ def run(tag):
             # from ~630 m); a same-half route must always be found
             ends = all_routes().get(name)
             crosses = ends is not None and ends[0] * ends[2] < 0
-            if name.startswith("ww_") and kind == "vehicle_gated":
+            if name.startswith(PLANT_ROUTES) and kind == "vehicle_gated":
                 pass     # the plant-block routes end beside the wire fence, whose breachable area the gated filter drops
             elif float(p.get("straight", 0)) > (50000.0 if crosses else 1e9):
                 warnings.append("%s not found (%.0f m: node cap)" % (k, float(p.get("straight", 0)) / 100.0))
             else:
                 issues.append("%s not found" % k)
-        elif name.startswith("ww_") and float(p.get("len", 0)) < 1.2 * float(p.get("straight", 1)):
-            issues.append("%s runs through the Westwerk plant (%.0f of %.0f cm)" % (k, float(p.get("len", 0)), float(p.get("straight", 0))))
+        elif name.startswith(PLANT_ROUTES) and float(p.get("len", 0)) < 1.2 * float(p.get("straight", 1)):
+            issues.append("%s runs through a compound's plant (%.0f of %.0f cm)" % (k, float(p.get("len", 0)), float(p.get("straight", 0))))
         elif kind in ("infantry", "vehicle_gated"):     # r9 (tech): gated tanks prove every gate is wide enough
             hits = spline_crossings(p["pts"], pipes)
             p["spline_crossings"] = len(hits)
