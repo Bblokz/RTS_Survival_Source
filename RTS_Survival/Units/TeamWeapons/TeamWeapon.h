@@ -311,6 +311,12 @@ public:
 	void GetCrewPositions(TArray<UCrewPosition*>& OutCrewPositions) const;
 	void PlayPackingMontage(const bool bWaitForMontage) const;
 	void PlayDeployingMontage(const bool bWaitForMontage) const;
+	/**
+	 * @brief Folds the gun's deploy leg components (guns whose mesh has no leg bones) in step with the pack/deploy montage.
+	 * @param bDeployed True to spread them, false to fold them in.
+	 * @param bAnimate False snaps them, like a montage applied without waiting.
+	 */
+	void FoldDeployLegs(const bool bDeployed, const bool bAnimate) const;
 	void NotifyMoverMovementState(const bool bIsMoving, const FVector& WorldVelocity);
 	virtual bool GetUsesWheelMovementMontage() const;
 	void SetWeaponsEnabledForTeamWeaponState(const bool bEnableWeapons);

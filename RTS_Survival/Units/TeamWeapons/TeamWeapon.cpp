@@ -2,6 +2,8 @@
 
 #include "TeamWeapon.h"
 
+#include "DeployLegs/TeamWeaponDeployLegComponent.h"
+
 #include "TeamWeaponAnimationInstance.h"
 #include "TeamWeaponController.h"
 #include "TeamWeaponMover.h"
@@ -445,6 +447,7 @@ void ATeamWeapon::GetCrewPositions(TArray<UCrewPosition*>& OutCrewPositions) con
 
 void ATeamWeapon::PlayPackingMontage(const bool bWaitForMontage) const
 {
+	FoldDeployLegs(false, bWaitForMontage);
 	if (not GetIsValidAnimInstance())
 	{
 		return;
@@ -455,12 +458,23 @@ void ATeamWeapon::PlayPackingMontage(const bool bWaitForMontage) const
 
 void ATeamWeapon::PlayDeployingMontage(const bool bWaitForMontage) const
 {
+	FoldDeployLegs(true, bWaitForMontage);
 	if (not GetIsValidAnimInstance())
 	{
 		return;
 	}
 
 	M_AnimInstance->PlayLegsWheelsSlotMontage(ETeamWeaponMontage::DeployMontage, bWaitForMontage);
+}
+
+void ATeamWeapon::FoldDeployLegs(const bool bDeployed, const bool bAnimate) const
+{
+	TInlineComponentArray<UTeamWeaponDeployLegComponent*> DeployLegs(this);
+	const float FoldSeconds = bAnimate ? GetDeploymentTime() : 0.f;
+	for (UTeamWeaponDeployLegComponent* DeployLeg : DeployLegs)
+	{
+		DeployLeg->FoldTo(bDeployed, FoldSeconds);
+	}
 }
 
 void ATeamWeapon::NotifyMoverMovementState(const bool bIsMoving, const FVector& WorldVelocity)

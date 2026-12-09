@@ -175,6 +175,10 @@ carry it instead of pushing it: lift eased in `TickCarryLift` and added in `Conf
 through `StartMarchAnimation(Montage, NaturalSpeed)`. Any state but `Moving` sets the gun down; abandon/tow drop it
 at once. First user: the Soviet Bofors, see `Source/Docs/Units/RusBofors.md`.
 
+Guns without leg bones show packed/deployed with `UTeamWeaponDeployLegComponent` (`DeployLegs/`): static mesh legs
+that `PlayDeployingMontage` / `PlayPackingMontage` fold between their packed and deployed relative rotations
+(`ATeamWeapon::FoldDeployLegs`, snapped when the montage does not wait). Visual only, no collision.
+
 ## Crewless guns placed on a map (2026-11-26)
 
 - `ATeamWeapon::bStartAbandoned` + `StartAbandonedCrewClass` (EditInstanceOnly): a gun placed in a level without its

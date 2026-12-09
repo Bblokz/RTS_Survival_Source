@@ -9,6 +9,8 @@ Steps by name as script args (default: all, in order):
   wreck     SM_Bofors_Wreck (static copy of the gun mesh, Geometry Script) and DestroyedTW_Bofors
   gun       Rus_TW_Bofors: copy of the Flak 37 team weapon (pushed, 360 traverse) with the Bofors mesh, weapon
             Bofors_40MM_TW, carry settings, crew posts and the Flak 37 dig-in pit
+  legs      SM_TW_Bofors_DeployLeg (Geometry Script) and four UTeamWeaponDeployLegComponent on Rus_TW_Bofors: spread
+            in an X when deployed, swung in fore and aft when packed, folded over the deploy/pack time
   squad     Rus_TWSquad_Bofors: copy of the 53-K squad (Soviet crew) with five riflemen
   spawner   RTS_BP_RTSAsyncSpawner SetupRusSquads row Squad_Rus_Bofors -> Rus_TWSquad_Bofors
 Existing copies are reused (a windowless editor dies on the delete-loaded-Blueprint dialog); every step sets its
@@ -17,6 +19,7 @@ values again. Blueprints are saved only when their compile reports no errors. Lo
 import json
 import sys
 import traceback
+import math
 import unreal
 
 ROOT = '/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM'
@@ -50,6 +53,16 @@ LIFT_HEIGHT = 35.0
 LIFT_SPEED = 60.0
 DEPLOY_TIME = 2.5
 SQUAD_SIZE = 5
+# Folding outrigger legs (UTeamWeaponDeployLegComponent). The gun stands on a round base ring (radius 49, 0..10 cm);
+# the turning platform above it (from 10 cm up) reaches about 120 cm out, so the legs are low beams (top at 8 cm)
+# hinged on the ring. Deployed they spread in an X with their foot pads and jacks beyond the platform; packed they
+# swing in to lie fore and aft under the gun. The X avoids the loader (-120, 95) and spotter (-125, -110).
+LEG_MESH = ROOT + '/SM_TW_Bofors_DeployLeg'
+LEG_HINGE_RADIUS = 46.0
+LEG_LENGTH = 125.0
+# name: (hinge angle and deployed yaw, packed yaw)
+LEGS = {'DeployLeg_FL': (-60.0, 0.0), 'DeployLeg_FR': (60.0, 0.0),
+        'DeployLeg_RL': (-120.0, 180.0), 'DeployLeg_RR': (120.0, 180.0)}
 
 EAL = unreal.EditorAssetLibrary
 AT = unreal.AssetToolsHelpers.get_asset_tools()
@@ -340,11 +353,125 @@ def register_spawner():
         'rus squads', len(cdo.get_editor_property('SetupRusSquads')))
 
 
+# ------------------------------------------------------------------------------------------------ legs
+def base_ring_uv_centre():
+    """UV centre of the gun's base ring triangles (z < 10): the legs take their paint from that patch."""
+    sk = unreal.load_asset(BOF + '/Meshes/SK_Bofors_WeaponSystem')
+    mesh = unreal.DynamicMesh()
+    mesh, _ = unreal.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(
+        sk, mesh, unreal.GeometryScriptCopyMeshFromAssetOptions(), unreal.GeometryScriptMeshReadLOD())
+    queries = unreal.GeometryScript_MeshQueries
+    count = queries.get_num_triangle_i_ds(mesh)
+    us, vs = [], []
+    for tri in range(count):
+        pos = queries.get_triangle_positions(mesh, tri)
+        corners = [p for p in pos if isinstance(p, unreal.Vector)]
+        if len(corners) != 3 or max(c.z for c in corners) > 10.0:
+            continue
+        uv = queries.get_triangle_u_vs(mesh, 0, tri)
+        for c in [u for u in uv if isinstance(u, unreal.Vector2D)]:
+            us.append(c.x)
+            vs.append(c.y)
+    if not us:
+        log('legs: no base ring uvs, keeping primitive uvs')
+        return None
+    us.sort()
+    vs.sort()
+    centre = unreal.Vector2D(us[len(us) // 2], vs[len(vs) // 2])
+    log('legs: base ring uv median', centre, 'from', len(us), 'corners')
+    return centre
+
+
+def build_leg_mesh():
+    prim = unreal.GeometryScript_Primitives
+    options = unreal.GeometryScriptPrimitiveOptions()
+    base = unreal.GeometryScriptPrimitiveOriginMode.BASE
+    mesh = unreal.DynamicMesh()
+    def at(x, y, z):
+        return unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0), unreal.Vector(1, 1, 1))
+    # hinge knuckle on the ring, the beam, the foot pad and its jack post with a crank bar
+    prim.append_cylinder(mesh, options, at(0, 0, 0), 6.0, 10.0, 12, 0, True, base)
+    prim.append_box(mesh, options, at(LEG_LENGTH / 2.0 + 2.0, 0, 1.0), LEG_LENGTH - 4.0, 9.0, 7.0, 0, 0, 0, base)
+    prim.append_cylinder(mesh, options, at(LEG_LENGTH - 5.0, 0, 0), 13.0, 4.0, 16, 0, True, base)
+    prim.append_cylinder(mesh, options, at(LEG_LENGTH - 5.0, 0, 4.0), 3.5, 24.0, 10, 0, True, base)
+    prim.append_box(mesh, options, at(LEG_LENGTH - 5.0, 0, 26.0), 3.0, 16.0, 3.0, 0, 0, 0, base)
+    centre = base_ring_uv_centre()
+    if centre is not None:
+        uvs = unreal.GeometryScript_UVs
+        selection = unreal.GeometryScriptMeshSelection()
+        uvs.scale_mesh_u_vs(mesh, 0, unreal.Vector2D(0.004, 0.004), unreal.Vector2D(0.0, 0.0), selection)
+        uvs.translate_mesh_u_vs(mesh, 0, centre, selection)
+    if EAL.does_asset_exist(LEG_MESH):
+        # Rewritten in place: deleting a mesh the gun Blueprint uses would open a dialog.
+        static_mesh = unreal.load_asset(LEG_MESH)
+        outcome = unreal.GeometryScript_AssetUtils.copy_mesh_to_static_mesh(
+            mesh, static_mesh, unreal.GeometryScriptCopyMeshToAssetOptions(), unreal.GeometryScriptMeshWriteLOD())
+        log('legs: mesh rewritten', outcome, 'saved', EAL.save_asset(LEG_MESH, False))
+        return static_mesh
+    create = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
+    result = unreal.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(mesh, LEG_MESH, create)
+    parts = result if isinstance(result, tuple) else (result,)
+    static_mesh = next((part for part in parts if isinstance(part, unreal.StaticMesh)), None)
+    if static_mesh is None:
+        log('legs: mesh NOT created', parts)
+        return None
+    material = unreal.load_asset(BOF + '/Materials/M_Bofors')
+    static_mesh.set_material(0, material)
+    log('legs: mesh saved', EAL.save_asset(LEG_MESH, False))
+    return static_mesh
+
+
+def build_legs():
+    leg_mesh = build_leg_mesh()
+    if leg_mesh is None:
+        return False
+    bp = unreal.load_asset(GUN)
+    sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    handles = sds.k2_gather_subobject_data_for_blueprint(bp)
+    root_handle, existing = None, {}
+    for handle in handles:
+        data = sds.k2_find_subobject_data_from_handle(handle)
+        obj = unreal.SubobjectDataBlueprintFunctionLibrary.get_object_for_blueprint(data, bp)
+        if obj is None:
+            continue
+        name = obj.get_name().replace('_GEN_VARIABLE', '')
+        if name == 'WeaponMesh':
+            root_handle = handle
+        if name in LEGS:
+            existing[name] = obj
+    if root_handle is None:
+        log('legs: WeaponMesh handle not found')
+        return False
+    for name, (hinge_angle, packed_yaw) in LEGS.items():
+        leg = existing.get(name)
+        if leg is None:
+            params = unreal.AddNewSubobjectParams(parent_handle=root_handle,
+                                                  new_class=unreal.TeamWeaponDeployLegComponent,
+                                                  blueprint_context=bp)
+            added = sds.add_new_subobject(params)
+            handle = added[0] if isinstance(added, tuple) else added
+            sds.rename_subobject(handle, unreal.Text(name))
+            data = sds.k2_find_subobject_data_from_handle(handle)
+            leg = unreal.SubobjectDataBlueprintFunctionLibrary.get_object_for_blueprint(data, bp)
+            log('legs: added', name, leg.get_name() if leg else None)
+        angle = math.radians(hinge_angle)
+        leg.set_editor_property('static_mesh', leg_mesh)
+        leg.set_editor_property('relative_location', unreal.Vector(LEG_HINGE_RADIUS * math.cos(angle),
+                                                                   LEG_HINGE_RADIUS * math.sin(angle), 0.0))
+        leg.set_editor_property('relative_rotation', unreal.Rotator(0.0, 0.0, packed_yaw))
+        leg.set_editor_property('packed_relative_rotation', unreal.Rotator(0.0, 0.0, packed_yaw))
+        leg.set_editor_property('deployed_relative_rotation', unreal.Rotator(0.0, 0.0, hinge_angle))
+        leg.set_editor_property('fold_time_fraction', 0.8)
+        log('legs:', name, 'hinge', hinge_angle, 'packed yaw', packed_yaw,
+            'rot check', leg.get_editor_property('deployed_relative_rotation'))
+    return compile_and_save(GUN)
+
+
 # Steps: BOFORS_STEPS=wreck,gun (environment) or script arguments; default all.
 import os
 steps = ([a for a in os.environ.get('BOFORS_STEPS', '').split(',') if a] or
          [a for a in sys.argv[1:] if not a.startswith('-')] or
-         ['montages', 'animbp', 'wreck', 'gun', 'squad', 'spawner'])
+         ['montages', 'animbp', 'wreck', 'gun', 'legs', 'squad', 'spawner'])
 try:
     natural = 120.0
     has_wreck = EAL.does_asset_exist(WRECK)
@@ -358,6 +485,8 @@ try:
         has_wreck = build_wreck()
     if 'gun' in steps:
         build_gun(natural, has_wreck)
+    if 'legs' in steps:
+        build_legs()
     if 'squad' in steps:
         build_squad()
     if 'spawner' in steps:
