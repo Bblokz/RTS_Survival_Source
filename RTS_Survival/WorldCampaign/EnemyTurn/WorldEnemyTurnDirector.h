@@ -22,6 +22,7 @@ struct FWorldEnemyTurnPlace;
 struct FWorldEnemyTurnState;
 struct FWorldEnemyTurnPlace;
 struct FWorldEnemyTargetContext;
+struct FWorldMissionDivisionOutcome;
 
 /**
  * @brief A building of the player the enemy can besiege.
@@ -136,6 +137,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "World Campaign|Enemy Turn")
 	bool RemoveEnemyPieceDefeatedByPlayer(const FGuid& DivisionKey);
 
+	/**
+	 * @brief Applies how the enemy divisions that entered the operation's mission map from nearby fared, won or lost
+	 * (FWorldMissionResult::EnteringDivisionOutcomes, see Docs/Missions/DivisionEntry.md): destroyed ones leave the
+	 * world map like a defeated piece, surviving ones lose the exact units they lost there.
+	 * @param Outcomes What the mission's division entry director reported.
+	 * @return How many divisions were removed.
+	 */
+	int32 ApplyEnteringDivisionOutcomes(const TArray<FWorldMissionDivisionOutcome>& Outcomes);
+
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Enemy Turn")
 	bool GetIsEnemyTurnInProgress() const { return bM_IsEnemyTurnInProgress; }
 
@@ -237,6 +247,9 @@ private:
 
 	/** @return true when every sibling reference is cached, initializing from the owner when needed. */
 	bool EnsureInitialized();
+
+	// Called after EnsureInitialized; returns the roster entries removed from a surviving division.
+	int32 ApplySurvivingDivisionLosses(const FWorldMissionDivisionOutcome& Outcome) const;
 
 	FWorldEnemyTurnState* GetMutableEnemyTurnState() const;
 	int32 GetCampaignSeed() const;

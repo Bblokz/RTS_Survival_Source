@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldCampaign/WorldDivisions/WorldDivisionTankFormation.h"
+#include "RTS_Survival/WorldCampaign/WorldDivisions/WorldDivisionMissionLosses.h"
 
 AWorldTankDivision::AWorldTankDivision()
 {
@@ -45,6 +46,26 @@ void AWorldTankDivision::ApplyWorldDivisionDamage(const int32 DamageEntryCount)
 		M_TankFormation->HandleRosterShrunk(M_TankSubtypes.Num());
 	}
 	BroadcastDivisionStrengthChanged();
+}
+
+int32 AWorldTankDivision::ApplyMissionLosses(const TArray<ETankSubtype>& LostVehicles,
+                                             const TArray<ESquadSubtype>& LostSquads)
+{
+	const int32 RemovedTankCount = WorldDivisionMissionLosses::RemoveLostEntries(M_TankSubtypes, LostVehicles);
+	if (RemovedTankCount <= 0)
+	{
+		return 0;
+	}
+
+	RefreshStrengthFromTankCount();
+	// Rebuilt, not shrunk: the losses can sit anywhere in the roster, and the formation must show the tanks left.
+	if (GetIsValidTankFormation())
+	{
+		M_TankFormation->RebuildFromRoster(M_TankSubtypes);
+	}
+	// Last: the manager may remove this division while it handles the strength change.
+	BroadcastDivisionStrengthChanged();
+	return RemovedTankCount;
 }
 
 void AWorldTankDivision::SetTankSubtypes(const TArray<ETankSubtype>& TankSubtypes)

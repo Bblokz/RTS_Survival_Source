@@ -12,6 +12,7 @@
 struct FRTSMinimapCustomIconDrawData;
 class AFowManager;
 class URTSCombatPingSettings;
+enum class ERTSArrivalPingKind : uint8;
 struct FRTSMapObjectFilterLook;
 class UButton;
 class UPanelWidget;
@@ -688,8 +689,10 @@ private:
 	 * @param AllottedGeometry This widget's paint geometry.
 	 * @param OutDrawElements Paint output.
 	 * @param LayerId Lowest layer; the circle uses this layer and the two above it.
+	 * @param Kind Reinforcements or enemy division: picks label and colour.
 	 */
 	void DrawReinforcementsPing(const FVector2D& CenterInWidget,
+	                            const ERTSArrivalPingKind Kind,
 	                            const float AgeSeconds,
 	                            const float DurationSeconds,
 	                            const URTSCombatPingSettings& Settings,

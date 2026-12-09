@@ -128,6 +128,16 @@ public:
 	AWorldDivisionBase* FindDivisionByKey(const FGuid& DivisionKey) const;
 
 	/**
+	 * @brief The enemy divisions that enter a mission fought at Location, by the strength report's rule: enemy owned,
+	 * strength above 0 and Location inside their influence area. Supply convoys are left out (they only fortify).
+	 * @param Location World map location of the operation.
+	 * @param ExcludedDivisionKey The attacked division of a division operation; it is already on the map.
+	 * @return The divisions, closest first.
+	 */
+	TArray<AWorldDivisionBase*> GetEnemyDivisionsEnteringOperationAt(const FVector& Location,
+	                                                                 const FGuid& ExcludedDivisionKey) const;
+
+	/**
 	 * @brief Takes a division or convoy off the map for good, e.g. after the player won the operation against it.
 	 * @param DivisionKey Key of the piece.
 	 * @return false when no piece has this key.

@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnDirector.h"
 
+#include "RTS_Survival/Game/RTSGameInstance/WorldMissionContext/WorldMissionEnteringDivision.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldCampaign/CampaignGeneration/GeneratorWorldCampaign/GeneratorWorldCampaign.h"
 #include "RTS_Survival/WorldCampaign/CampaignProgress/WorldCampaignProgressManager.h"
@@ -148,6 +149,57 @@ bool UWorldEnemyTurnDirector::RemoveEnemyPieceDefeatedByPlayer(const FGuid& Divi
 
 	EnemyTurnState->RecentlyStruckLocations.Add(DefeatedPiece->GetActorLocation());
 	return M_DivisionManager->RemoveDivisionByKey(DivisionKey);
+}
+
+int32 UWorldEnemyTurnDirector::ApplyEnteringDivisionOutcomes(const TArray<FWorldMissionDivisionOutcome>& Outcomes)
+{
+	if (Outcomes.IsEmpty() || not EnsureInitialized())
+	{
+		return 0;
+	}
+
+	int32 RemovedCount = 0;
+	int32 LostEntryCount = 0;
+	for (const FWorldMissionDivisionOutcome& Outcome : Outcomes)
+	{
+		// Test divisions have no key; a division that died since keeps its key but finds no piece.
+		if (not Outcome.DivisionKey.IsValid())
+		{
+			continue;
+		}
+
+		if (Outcome.Fate == EWorldMissionDivisionFate::Destroyed)
+		{
+			RemovedCount += RemoveEnemyPieceDefeatedByPlayer(Outcome.DivisionKey) ? 1 : 0;
+			continue;
+		}
+
+		LostEntryCount += ApplySurvivingDivisionLosses(Outcome);
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("RTS_DIVISION_ENTRY world map applied outcomes=%d removed=%d lost_entries=%d"),
+	       Outcomes.Num(), RemovedCount, LostEntryCount);
+	return RemovedCount;
+}
+
+int32 UWorldEnemyTurnDirector::ApplySurvivingDivisionLosses(const FWorldMissionDivisionOutcome& Outcome) const
+{
+	if (Outcome.Fate != EWorldMissionDivisionFate::Survived || Outcome.GetLostUnitCount() <= 0)
+	{
+		return 0;
+	}
+
+	const UWorldDivisionManager* DivisionManager = M_DivisionManager.Get();
+	AWorldDivisionBase* Division = IsValid(DivisionManager)
+		                               ? DivisionManager->FindDivisionByKey(Outcome.DivisionKey)
+		                               : nullptr;
+	if (not IsValid(Division))
+	{
+		return 0;
+	}
+
+	// The division may leave the map inside this call when its roster runs out; nothing of it is used after.
+	return Division->ApplyMissionLosses(Outcome.LostVehicles, Outcome.LostSquads);
 }
 
 FWorldEnemyTurnSummary UWorldEnemyTurnDirector::GetLastEnemyTurnSummary() const

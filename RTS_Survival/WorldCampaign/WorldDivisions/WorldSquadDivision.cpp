@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/WorldCampaign/WorldDivisions/WorldSquadDivision.h"
+#include "RTS_Survival/WorldCampaign/WorldDivisions/WorldDivisionMissionLosses.h"
 
 void AWorldSquadDivision::PostInitializeComponents()
 {
@@ -21,6 +22,21 @@ void AWorldSquadDivision::ApplyWorldDivisionDamage(const int32 DamageEntryCount)
 	M_SquadSubtypes.RemoveAt(M_SquadSubtypes.Num() - RemovedSquadCount, RemovedSquadCount);
 	RefreshStrengthFromSquadCount();
 	BroadcastDivisionStrengthChanged();
+}
+
+int32 AWorldSquadDivision::ApplyMissionLosses(const TArray<ETankSubtype>& LostVehicles,
+                                              const TArray<ESquadSubtype>& LostSquads)
+{
+	const int32 RemovedSquadCount = WorldDivisionMissionLosses::RemoveLostEntries(M_SquadSubtypes, LostSquads);
+	if (RemovedSquadCount <= 0)
+	{
+		return 0;
+	}
+
+	RefreshStrengthFromSquadCount();
+	// Last: the manager may remove this division while it handles the strength change.
+	BroadcastDivisionStrengthChanged();
+	return RemovedSquadCount;
 }
 
 void AWorldSquadDivision::SetSquadSubtypes(const TArray<ESquadSubtype>& SquadSubtypes)

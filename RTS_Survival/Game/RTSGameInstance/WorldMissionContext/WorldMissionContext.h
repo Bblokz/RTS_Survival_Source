@@ -7,6 +7,7 @@
 #include "RTS_Survival/WorldCampaign/CampaignGeneration/Enums/Enum_MapMission.h"
 #include "RTS_Survival/WorldCampaign/StrengthTypes/WorldStrengthContribution.h"
 #include "RTS_Survival/Game/RTSGameInstance/WorldMissionContext/WorldMissionEnemyArmy.h"
+#include "RTS_Survival/Game/RTSGameInstance/WorldMissionContext/WorldMissionEnteringDivision.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilityType/EGlobalAbilityTier.h"
 #include "RTS_Survival/TechTree/Technologies/Technologies.h"
 #include "RTS_Survival/WorldCampaign/PlayerProfile/PlayerCardData/PlayerCardData.h"
@@ -59,6 +60,11 @@ struct RTS_SURVIVAL_API FWorldMissionContext
 	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
 	FWorldMissionEnemyArmy EnemyArmy;
 
+	// Enemy world divisions whose influence area covers this operation, closest first (the attacked division itself is
+	// not in it). The mission's division entry director brings them in one by one at the map's entry points.
+	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
+	TArray<FWorldMissionEnteringDivision> EnteringDivisions;
+
 	// Highest global ability tier the campaign rank allows; the mission's own cap can only lower it further.
 	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
 	EGlobalAbilityTier CampaignGlobalAbilityTierCap = EGlobalAbilityTier::TierIV;
@@ -78,6 +84,15 @@ struct RTS_SURVIVAL_API FWorldMissionContext
 	/** Freeze strikes the Soviets may fire in this mission; 0 when the mission is not fought on frozen ground. */
 	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
 	int32 FreezeStrikeCount = 0;
+
+	/**
+	 * Slot of the attacked Cold Mortar relay, or INDEX_NONE. Set: the mission is fought on a field map, EnemyArmy is
+	 * the relay's garrison, the mortar itself is the one victory target and it fires freeze strikes until destroyed.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Context")
+	int32 SourceRelaySlot = INDEX_NONE;
+
+	bool GetIsRelayOperation() const { return SourceRelaySlot != INDEX_NONE; }
 
 	/**
 	 * @brief Sums the signed contribution ledger so the total cannot become stale.
@@ -123,6 +138,15 @@ struct RTS_SURVIVAL_API FWorldMissionResult
 
 	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Result")
 	FGuid SourceDivisionKey;
+
+	/** INDEX_NONE unless the operation attacked a Cold Mortar relay. */
+	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Result")
+	int32 SourceRelaySlot = INDEX_NONE;
+
+	// One per division of FWorldMissionContext::EnteringDivisions that the mission scheduled; filled by the mission's
+	// division entry director through URTSGameInstance::OnWorldMissionResultReporting. Destroyed ones leave the world map.
+	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Result")
+	TArray<FWorldMissionDivisionOutcome> EnteringDivisionOutcomes;
 
 	bool GetHasResult() const { return Outcome != EWorldMissionOutcome::None; }
 };

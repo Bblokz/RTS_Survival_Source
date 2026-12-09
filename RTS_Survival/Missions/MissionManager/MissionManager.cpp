@@ -19,6 +19,7 @@
 #include "RTS_Survival/Missions/MissionClasses/DontLoseCommanderMission/DontLoseCommanderMission.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 #include "RTS_Survival/Missions/MissionManager/MissionTriggerVolumesManager/MissionTriggerVolumesManager.h"
+#include "RTS_Survival/Missions/DivisionEntry/MissionDivisionEntryDirector.h"
 #include "RTS_Survival/Missions/TriggerAreas/TriggerArea.h"
 #include "RTS_Survival/Missions/MissionTrigger/MissionTrigger.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_Mission.h"
@@ -237,6 +238,7 @@ AMissionManager::AMissionManager()
 	PrimaryActorTick.bCanEverTick = true;
 	M_MissionTriggerVolumesManager = CreateDefaultSubobject<UMissionTriggerVolumesManager>(
 		TEXT("MissionTriggerVolumesManager"));
+	M_DivisionEntryDirector = CreateDefaultSubobject<UMissionDivisionEntryDirector>(TEXT("DivisionEntryDirector"));
 	M_MissionEndWidgetClass = UW_MissionEnd::StaticClass();
 	M_DebriefStageClass = AMissionDebriefStage::StaticClass();
 }
@@ -1203,6 +1205,39 @@ void AMissionManager::BeginPlay()
 	BeginPlay_InitPlayerSquadSafetyNet();
 	BeginPlay_InitAmbience();
 	BeginPlay_InitDynamicMusic();
+	BeginPlay_InitDivisionEntries();
+}
+
+void AMissionManager::BeginPlay_InitDivisionEntries()
+{
+	if (not GetIsValidDivisionEntryDirector())
+	{
+		return;
+	}
+
+	M_DivisionEntryDirector->InitDivisionEntries(DivisionEntrySettings);
+}
+
+void AMissionManager::StartDivisionEntryClock()
+{
+	if (not GetIsValidDivisionEntryDirector())
+	{
+		return;
+	}
+
+	M_DivisionEntryDirector->StartDivisionClock();
+}
+
+bool AMissionManager::GetIsValidDivisionEntryDirector() const
+{
+	if (IsValid(M_DivisionEntryDirector))
+	{
+		return true;
+	}
+
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_DivisionEntryDirector",
+	                                                      "GetIsValidDivisionEntryDirector", this);
+	return false;
 }
 
 void AMissionManager::BeginPlay_InitDynamicMusic() const

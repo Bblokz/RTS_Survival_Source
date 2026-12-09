@@ -61,6 +61,7 @@
 #include "RTS_Survival/GameUI/MiniMap/FullMapView/W_FullMapView.h"
 #include "RTS_Survival/GameUI/GlassButtons/W_GlassIconButton.h"
 #include "RTS_Survival/Player/SellMode/SellModeComponent.h"
+#include "RTS_Survival/GameUI/DivisionEntryTimer/W_DivisionEntryTimerPanel.h"
 
 
 void UMainGameUI::OpenTechTree()
@@ -1858,6 +1859,7 @@ void UMainGameUI::InitMainGameUI(
 	InitMainGameUI_InitWorldHoverBlockingPanels(ActionUIContainerWidgets, NewTrainingUIBorder, NewBottomCenterUI,
 	                                            NewPlayerResourceWidgets, NewPlayerEnergyBar, NewPlayerEnergyBarInfo);
 	InitMainGameUI_InitSellButton();
+	InitMainGameUI_InitDivisionEntryTimerPanel();
 	PropagateControlGroupsToPlayer(NewControlGroups);
 	// Start async loading archive.
 	LoadArchiveMenu();
@@ -1968,6 +1970,21 @@ void UMainGameUI::OnSellModeChanged(const bool bIsSellModeActive)
 	{
 		M_SellButton->SetLatched(bIsSellModeActive);
 	}
+}
+
+void UMainGameUI::InitMainGameUI_InitDivisionEntryTimerPanel()
+{
+	if (not IsValid(MainUICanvas) || not IsValid(WidgetTree) || IsValid(M_DivisionEntryTimerPanel))
+	{
+		return;
+	}
+	// The minimap plate; designer only, like the names in MainGameUIWorldHover::BlockingPanelNames.
+	const FName MiniMapPlateName(TEXT("HudTopPanel"));
+	M_DivisionEntryTimerPanel = WidgetTree->ConstructWidget<UW_DivisionEntryTimerPanel>(
+		UW_DivisionEntryTimerPanel::StaticClass(), TEXT("M_DivisionEntryTimerPanel"));
+	MainUICanvas->AddChildToCanvas(M_DivisionEntryTimerPanel);
+	M_DivisionEntryTimerPanel->PlaceBesideMiniMapPanel(WidgetTree->FindWidget(MiniMapPlateName), M_MiniMap);
+	AddWorldHoverBlockingPanel(M_DivisionEntryTimerPanel);
 }
 
 namespace MainGameUIWorldHover

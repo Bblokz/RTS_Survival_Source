@@ -206,6 +206,9 @@ bool URTSGameInstance::ReportWorldMissionResult(const EWorldMissionOutcome Outco
 	M_WorldMissionResult.Outcome = Outcome;
 	M_WorldMissionResult.SourceAnchorKey = M_WorldMissionContext.SourceAnchorKey;
 	M_WorldMissionResult.SourceDivisionKey = M_WorldMissionContext.SourceDivisionKey;
+	M_WorldMissionResult.SourceRelaySlot = M_WorldMissionContext.SourceRelaySlot;
+	M_WorldMissionResult.EnteringDivisionOutcomes.Reset();
+	OnWorldMissionResultReporting.Broadcast(M_WorldMissionResult);
 	return true;
 }
 

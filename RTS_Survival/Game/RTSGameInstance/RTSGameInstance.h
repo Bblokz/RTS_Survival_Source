@@ -16,6 +16,9 @@ class URTSMusicManager;
 class USoundClass;
 class USoundMix;
 
+// The running campaign operation is reporting its result; mission systems add their part (see ReportWorldMissionResult).
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnWorldMissionResultReporting, FWorldMissionResult& /*Result*/);
+
 /**
  * @brief Game instance that wires startup systems and exposes global managers to Blueprint.
  *
@@ -99,6 +102,13 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "World Campaign|Mission Result")
 	bool ReportWorldMissionResult(EWorldMissionOutcome Outcome);
+
+	/**
+	 * Fires inside ReportWorldMissionResult, after the outcome and keys are set, so a mission system can write its part
+	 * of the result while the mission world still exists (the division entry director writes
+	 * FWorldMissionResult::EnteringDivisionOutcomes). Bind weakly; the mission world ends with the level.
+	 */
+	FOnWorldMissionResultReporting OnWorldMissionResultReporting;
 
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Mission Result")
 	FWorldMissionResult GetWorldMissionResult() const { return M_WorldMissionResult; }

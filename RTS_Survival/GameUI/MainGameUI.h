@@ -38,6 +38,7 @@ class UW_FullMapView;
 class UW_ControlGroups;
 class UW_BxpDescription;
 class UTechTree;
+class UW_DivisionEntryTimerPanel;
 class UW_SelectedUnitInfo;
 class UW_ItemActionUI;
 class UW_AmmoPicker;
@@ -703,4 +704,10 @@ private:
 	float PlaceSellButtonOnCanvas() const;
 	void OnSellButtonClicked();
 	void OnSellModeChanged(const bool bIsSellModeActive);
+
+	// Countdown to the next enemy world division, attached to the minimap plate's left side; runs itself.
+	UPROPERTY()
+	TObjectPtr<UW_DivisionEntryTimerPanel> M_DivisionEntryTimerPanel;
+
+	void InitMainGameUI_InitDivisionEntryTimerPanel();
 };

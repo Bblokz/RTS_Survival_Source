@@ -362,6 +362,34 @@ TArray<FWorldStrengthContribution> UWorldDivisionManager::BuildOperationStrength
 	return StrengthContributions;
 }
 
+TArray<AWorldDivisionBase*> UWorldDivisionManager::GetEnemyDivisionsEnteringOperationAt(
+	const FVector& Location, const FGuid& ExcludedDivisionKey) const
+{
+	TArray<AWorldDivisionBase*> EnteringDivisions;
+	for (const TObjectPtr<AWorldDivisionBase>& WorldDivision : M_WorldDivisions)
+	{
+		if (not IsValid(WorldDivision)
+			|| WorldDivision->GetOwningPlayer() != EnemyOwner
+			|| WorldDivision->GetCurrentStrengthPercentage() == 0
+			|| WorldDivision->GetIsSupplyConvoy()
+			|| (ExcludedDivisionKey.IsValid() && WorldDivision->GetDivisionKey() == ExcludedDivisionKey)
+			|| not GetIsWithinXYRadius(WorldDivision->GetActorLocation(), Location,
+			                           WorldDivision->GetInfluenceAreaRadius()))
+		{
+			continue;
+		}
+
+		EnteringDivisions.Add(WorldDivision.Get());
+	}
+
+	EnteringDivisions.Sort([Location](const AWorldDivisionBase& A, const AWorldDivisionBase& B)
+	{
+		return FVector::DistSquared2D(A.GetActorLocation(), Location) < FVector::DistSquared2D(B.GetActorLocation(),
+			Location);
+	});
+	return EnteringDivisions;
+}
+
 void UWorldDivisionManager::RefreshDivisionInfluence(const ERTSGameDifficulty GameDifficulty)
 {
 	if (not GetIsValidWorldGenerator())

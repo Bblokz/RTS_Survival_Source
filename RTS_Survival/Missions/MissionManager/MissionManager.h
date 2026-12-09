@@ -27,10 +27,12 @@
 #include "RTS_Survival/Missions/Defeat/RTSDefeatType.h"
 #include "RTS_Survival/Missions/PlayerAirDrop/PlayerSquadSafetyNetSubsystem.h"
 #include "RTS_Survival/Missions/MissionClasses/DontLoseCommanderMission/RemoveDontLoseCommanderPost.h"
+#include "RTS_Survival/Missions/DivisionEntry/MissionDivisionEntryTypes.h"
 #include "MissionManager.generated.h"
 
 
 class UGlobalAbility;
+class UMissionDivisionEntryDirector;
 class UW_Mission;
 class UW_MissionTimer;
 struct FMissionWidgetState;
@@ -67,9 +69,21 @@ struct FMissionStartingResources
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Starting Resources", meta=(ClampMin="0"))
 	int32 M_VehicleParts = 0;
 
+	// Tops the player HQ up to its full storage once it is found, and again when the profile load completes (after
+	// a mission bonus such as ACPPController::MissionOnHqSpawned raised that storage).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Starting Resources")
+	bool bM_FillHQStorage = false;
+
 	bool GetHasAnyStartingResources() const
 	{
 		return M_Radixite > 0 || M_Metal > 0 || M_VehicleParts > 0;
+	}
+
+	// A mission that sets its starting resources skips the profile's resource cards: the editor profile and a
+	// packaged build's profile hold different cards, and the mission must start the same in both.
+	bool GetOverridesProfileResourceCards() const
+	{
+		return GetHasAnyStartingResources() || bM_FillHQStorage;
 	}
 };
 
@@ -461,7 +475,15 @@ public:
 		return PlayerGlobalAbilitySettings;
 	}
 	EGlobalAbilityTier GetMaxPlayerGlobalAbilityTier() const { return PlayerGlobalAbilitySettings.MaxAllowedTier; }
-	
+
+	// Brings the enemy world divisions of this mission in at the map's AMissionDivisionEntryPoint actors.
+	UMissionDivisionEntryDirector* GetDivisionEntryDirector() const { return M_DivisionEntryDirector; }
+
+	// Starts the countdown to the first entering division; only needed when DivisionEntrySettings.ClockStart is
+	// From Blueprint (for example on an alarm). A second call does nothing.
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Division Entry")
+	void StartDivisionEntryClock();
+
 
 protected:
 	// Called when the game starts or when spawned
@@ -508,6 +530,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Enemy")
 	EEnemyDirector M_EnemyDirector = EEnemyDirector::DirectorOfShield;
+
+	// Enemy world divisions near this operation on the world map enter the mission at the placed Mission Division
+	// Entry Point actors: when the first comes and the gap between them. Which divisions come is the world map's call.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Division Entry")
+	FMissionDivisionEntrySettings DivisionEntrySettings;
 
 	// Never-explored ground shows as a dim, desaturated, cold-tinted image instead of pure black, so the player can
 	// read the terrain on large maps. Explored ground keeps its own brighter, full-colour look.
@@ -609,6 +636,12 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UMissionTriggerVolumesManager> M_MissionTriggerVolumesManager;
+
+	UPROPERTY()
+	TObjectPtr<UMissionDivisionEntryDirector> M_DivisionEntryDirector;
+
+	void BeginPlay_InitDivisionEntries();
+	bool GetIsValidDivisionEntryDirector() const;
 
 	void BeginPlay_InitPlayerController();
 	void BeginPlay_CheckForDifficultyOverrideWithWidget() const;

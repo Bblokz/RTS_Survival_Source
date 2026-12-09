@@ -24,6 +24,10 @@ public:
 	 */
 	virtual void ApplyWorldDivisionDamage(int32 DamageEntryCount) override;
 
+	// Removes the lost squads by subtype; lost vehicles do not belong to a squad roster.
+	virtual int32 ApplyMissionLosses(const TArray<ETankSubtype>& LostVehicles,
+	                                 const TArray<ESquadSubtype>& LostSquads) override;
+
 	/**
 	 * @brief Replaces squad composition and treats the new count as this division's full roster.
 	 * @param SquadSubtypes Squad subtype entries where duplicates represent multiple squads.

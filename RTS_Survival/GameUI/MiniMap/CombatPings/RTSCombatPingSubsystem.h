@@ -22,8 +22,18 @@ namespace RTSReinforcementsPingConstants
 	constexpr float DefaultDurationSeconds = 5.f;
 }
 
+/** What an arrival circle announces; decides its label and colour. */
+enum class ERTSArrivalPingKind : uint8
+{
+	// Player reinforcements arrive.
+	Reinforcements,
+	// An enemy world division enters the mission map (UMissionDivisionEntryDirector).
+	EnemyDivision
+};
+
 struct FRTSReinforcementsPing
 {
+	ERTSArrivalPingKind M_Kind = ERTSArrivalPingKind::Reinforcements;
 	FVector M_WorldLocation = FVector::ZeroVector;
 	double M_SpawnRealTimeSeconds = 0.0;
 	float M_DurationSeconds = 0.f;
@@ -64,6 +74,9 @@ public:
 	 */
 	void AddReinforcementsPing(const FVector& WorldLocation, const float DurationSeconds);
 
+	/** Shows an "Enemy Division" circle where an enemy world division enters the map, for the settings' duration. */
+	void AddEnemyDivisionPing(const FVector& WorldLocation);
+
 	// May hold expired pings until the next add; check the age against the duration before drawing.
 	const TArray<FRTSReinforcementsPing>& GetReinforcementsPings() const { return M_ReinforcementsPings; }
 
@@ -86,6 +99,8 @@ private:
 	void RemoveStaleUnitHitRecords(const double NowSeconds, const URTSCombatPingSettings& Settings);
 
 	void RemoveExpiredPings(const double NowSeconds, const URTSCombatPingSettings& Settings);
+
+	void AddArrivalPing(const ERTSArrivalPingKind Kind, const FVector& WorldLocation, const float DurationSeconds);
 
 	bool GetIsAreaSuppressed(const FVector& WorldLocation, const double NowSeconds,
 	                         const URTSCombatPingSettings& Settings) const;

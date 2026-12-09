@@ -72,6 +72,18 @@ void URTSCombatPingSubsystem::AddPreviewPing(const FVector& WorldLocation, const
 
 void URTSCombatPingSubsystem::AddReinforcementsPing(const FVector& WorldLocation, const float DurationSeconds)
 {
+	AddArrivalPing(ERTSArrivalPingKind::Reinforcements, WorldLocation, DurationSeconds);
+}
+
+void URTSCombatPingSubsystem::AddEnemyDivisionPing(const FVector& WorldLocation)
+{
+	AddArrivalPing(ERTSArrivalPingKind::EnemyDivision, WorldLocation,
+	               GetDefault<URTSCombatPingSettings>()->EnemyDivisionPingDurationSeconds);
+}
+
+void URTSCombatPingSubsystem::AddArrivalPing(const ERTSArrivalPingKind Kind, const FVector& WorldLocation,
+                                             const float DurationSeconds)
+{
 	if (DurationSeconds <= 0.f)
 	{
 		return;
@@ -82,6 +94,7 @@ void URTSCombatPingSubsystem::AddReinforcementsPing(const FVector& WorldLocation
 		return NowSeconds - Ping.M_SpawnRealTimeSeconds > Ping.M_DurationSeconds;
 	});
 	FRTSReinforcementsPing& NewPing = M_ReinforcementsPings.AddDefaulted_GetRef();
+	NewPing.M_Kind = Kind;
 	NewPing.M_WorldLocation = WorldLocation;
 	NewPing.M_SpawnRealTimeSeconds = NowSeconds;
 	NewPing.M_DurationSeconds = DurationSeconds;

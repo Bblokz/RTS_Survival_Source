@@ -6,6 +6,7 @@
 #include "RTS_Survival/WorldCampaign/WorldCampaignMapScale.h"
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Subsystems/RadiusSubsystem/ERTSRadiusType.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/WorldCampaign/SaveAndState/SaveData/FWorldCampaignState.h"
 #include "RTS_Survival/WorldCampaign/StrengthTypes/WorldStrengthContribution.h"
 #include "RTS_Survival/WorldCampaign/StrengthTypes/WorldStrengthTypes.h"
@@ -98,6 +99,15 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category="World Campaign|World Divisions")
 	virtual void ApplyWorldDivisionDamage(int32 DamageEntryCount);
+
+	/**
+	 * @brief Takes the exact units this division lost while it fought on a mission map off its roster (the division
+	 * entered the operation from nearby and survived). Derived divisions remove the matching subtype entries.
+	 * @param LostVehicles One entry per vehicle lost.
+	 * @param LostSquads One entry per squad lost.
+	 * @return Roster entries removed; 0 for divisions without a matching roster (convoys).
+	 */
+	virtual int32 ApplyMissionLosses(const TArray<ETankSubtype>& LostVehicles, const TArray<ESquadSubtype>& LostSquads);
 
 	/** @brief Sets runtime owner used by movement turns and influence team rules. */
 	void SetOwningPlayer(int32 OwningPlayer);

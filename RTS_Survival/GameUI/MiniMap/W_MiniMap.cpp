@@ -1463,7 +1463,8 @@ int32 UW_MiniMap::DrawReinforcementsPings(const FGeometry& AllottedGeometry,
 			continue;
 		}
 		const FVector2D CenterAbsolute = MiniMapGeometry.LocalToAbsolute(PingUV * MiniMapSize);
-		DrawReinforcementsPing(AllottedGeometry.AbsoluteToLocal(CenterAbsolute), AgeSeconds, Ping.M_DurationSeconds,
+		DrawReinforcementsPing(AllottedGeometry.AbsoluteToLocal(CenterAbsolute), Ping.M_Kind, AgeSeconds,
+		                       Ping.M_DurationSeconds,
 		                       *Settings, AllottedGeometry, OutDrawElements, LayerId + 1);
 	}
 	// Fill, rings and label each take a layer.
@@ -1472,6 +1473,7 @@ int32 UW_MiniMap::DrawReinforcementsPings(const FGeometry& AllottedGeometry,
 }
 
 void UW_MiniMap::DrawReinforcementsPing(const FVector2D& CenterInWidget,
+                                        const ERTSArrivalPingKind Kind,
                                         const float AgeSeconds,
                                         const float DurationSeconds,
                                         const URTSCombatPingSettings& Settings,
@@ -1489,7 +1491,10 @@ void UW_MiniMap::DrawReinforcementsPing(const FVector2D& CenterInWidget,
 		return;
 	}
 
-	static const FText ReinforcementsLabel = NSLOCTEXT("MiniMap", "ReinforcementsPingLabel", "Reinforcements");
+	static const FText ReinforcementsText = NSLOCTEXT("MiniMap", "ReinforcementsPingLabel", "Reinforcements");
+	static const FText EnemyDivisionText = NSLOCTEXT("MiniMap", "EnemyDivisionPingLabel", "Enemy Division");
+	const bool bIsEnemyDivision = Kind == ERTSArrivalPingKind::EnemyDivision;
+	const FText& ReinforcementsLabel = bIsEnemyDivision ? EnemyDivisionText : ReinforcementsText;
 	const int32 TextSize = bM_IsTacticalMapView
 		                       ? Settings.ReinforcementsTacticalMapTextSize
 		                       : Settings.ReinforcementsMiniMapTextSize;
@@ -1501,7 +1506,7 @@ void UW_MiniMap::DrawReinforcementsPing(const FVector2D& CenterInWidget,
 		                        : Settings.ReinforcementsMiniMapRadius;
 	const float Radius = FMath::Max(MinRadius, LabelSize.X * 0.5f + LabelSize.Y * TextPaddingShare);
 
-	const FLinearColor& Color = Settings.ReinforcementsColor;
+	const FLinearColor& Color = bIsEnemyDivision ? Settings.EnemyDivisionColor : Settings.ReinforcementsColor;
 	DrawMiniMapDisc(CenterInWidget, Radius * 2.f, Color.CopyWithNewOpacity(Color.A * FillOpacity * Envelope),
 	                AllottedGeometry, OutDrawElements, LayerId);
 

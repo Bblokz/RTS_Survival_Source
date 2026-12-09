@@ -664,7 +664,7 @@ bool UMiniMapControlsTestSubsystem::RightClickTankTarget(const UW_MiniMap& MiniM
 		DialRadius = static_cast<float>(FVector2D(DialGeometry.GetAbsoluteSize()).GetMax()) * 0.5f;
 	}
 	FString RejectedTargets;
-	FVector Target;
+	FVector Target = FVector::ZeroVector;
 	FVector2D TargetUV, TargetScreen;
 	bool bHasTarget = false;
 	for (const FVector& CandidateOffset : CandidateOffsets)

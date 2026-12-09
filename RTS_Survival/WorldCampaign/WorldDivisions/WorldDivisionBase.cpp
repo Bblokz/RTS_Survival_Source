@@ -2586,6 +2586,12 @@ void AWorldDivisionBase::ApplyWorldDivisionDamage(const int32 DamageEntryCount)
 		TEXT("ApplyWorldDivisionDamage called on AWorldDivisionBase. Derived divisions should remove subtype entries."));
 }
 
+int32 AWorldDivisionBase::ApplyMissionLosses(const TArray<ETankSubtype>& LostVehicles,
+                                             const TArray<ESquadSubtype>& LostSquads)
+{
+	return 0;
+}
+
 void AWorldDivisionBase::SetOwningPlayer(const int32 OwningPlayer)
 {
 	M_OwningPlayer = OwningPlayer;

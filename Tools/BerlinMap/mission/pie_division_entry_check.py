@@ -1,0 +1,109 @@
+"""PIE smoke test (2026-12-08) of the division entry system on Ger_Berlin. NEVER saves: the short delays are set on
+the editor world's mission manager in memory only, and the throwaway editor quits without saving.
+
+    run_berlin_py.ps1 -Script <this file> -Tag DIVCHECK   (headless throwaway editor on Ger_Berlin)
+
+Logs DIVCHECK lines: per 10 s the enemy units within 40 m / 120 m of each entry point and whether the division timer
+panel is visible; C++ logs RTS_DIVISION_ENTRY scheduled / clock started / entering / arrived.
+"""
+import math
+
+import unreal
+
+FIRST_DELAY = 15.0
+GAP = 20.0
+RUN_SECONDS_AFTER_START = 150.0
+
+
+class DivisionEntryCheck:
+    def __init__(self):
+        self.phase = 'setup'
+        self.t = 0.0
+        self.mark = 0.0
+        self.next_sample = 0.0
+        self.handle = None
+        self.entries = {}
+
+    def log(self, message):
+        unreal.log_warning('DIVCHECK %.1f %s' % (self.t, message))
+
+    def game_world(self):
+        return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+
+    def finish(self):
+        self.phase = 'done'
+        unreal.unregister_slate_post_tick_callback(self.handle)
+        try:
+            unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()
+        except Exception:  # noqa: BLE001
+            pass
+        self.log('DONE')
+        unreal.SystemLibrary.quit_editor()
+
+    def setup(self):
+        world = unreal.EditorLevelLibrary.get_editor_world()
+        for entry in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.MissionDivisionEntryPoint):
+            self.entries[entry.get_actor_label()] = entry.get_actor_location()
+        for manager in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.MissionManager):
+            settings = manager.get_editor_property('division_entry_settings')
+            settings.set_editor_property('first_division_delay_seconds', FIRST_DELAY)
+            settings.set_editor_property('seconds_between_divisions', GAP)
+            manager.set_editor_property('division_entry_settings', settings)
+        self.log('entries %s; delays set to %.0f/%.0f (unsaved)' % (list(self.entries), FIRST_DELAY, GAP))
+
+    def census(self):
+        world = self.game_world()
+        counts = {label: [0, 0] for label in self.entries}
+        for cls in (unreal.TankMaster, unreal.SquadController):
+            for unit in unreal.GameplayStatics.get_all_actors_of_class(world, cls):
+                comps = [c for c in unit.get_components_by_class(unreal.ActorComponent)
+                         if c.get_class().get_name() == 'RTSComponent']
+                if not comps or comps[0].get_owning_player() == 1:
+                    continue
+                loc = unit.get_actor_location()
+                for label, entry in self.entries.items():
+                    d = math.hypot(loc.x - entry.x, loc.y - entry.y) / 100.0
+                    if d < 40.0:
+                        counts[label][0] += 1
+                    if d < 120.0:
+                        counts[label][1] += 1
+        panel = 'none'
+        for widget in unreal.ObjectIterator(unreal.UserWidget):
+            if widget.get_class().get_name() == 'W_DivisionEntryTimerPanel' and widget.get_world() == world:
+                panel = 'visible' if widget.is_visible() else 'hidden'
+        time_s = unreal.GameplayStatics.get_time_seconds(world)
+        return 'world_t=%.0f near(<40m,<120m)=%s panel=%s' % (time_s, counts, panel)
+
+    def tick(self, delta):
+        if self.phase == 'done':
+            return
+        self.t += delta
+        try:
+            if self.phase == 'setup':
+                if self.t > 5.0:
+                    self.setup()
+                    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()
+                    self.phase, self.mark = 'wait_pie', self.t
+            elif self.phase == 'wait_pie':
+                world = self.game_world()
+                if world is not None and self.t - self.mark > 15.0:
+                    unreal.GameplayStatics.get_player_controller(world, 0).call_method('ClickedStartGameButton')
+                    self.log('pressed start')
+                    self.phase, self.mark, self.next_sample = 'run', self.t, self.t
+            elif self.phase == 'run':
+                if self.t >= self.next_sample:
+                    self.next_sample = self.t + 10.0
+                    self.log(self.census())
+                if self.t - self.mark > RUN_SECONDS_AFTER_START:
+                    self.log('end ' + self.census())
+                    self.finish()
+            elif self.t > 600.0:
+                self.log('TIMEOUT in phase ' + self.phase)
+                self.finish()
+        except Exception as error:  # noqa: BLE001
+            self.log('ERROR %s: %r' % (self.phase, error))
+            self.finish()
+
+
+_division_check = DivisionEntryCheck()
+_division_check.handle = unreal.register_slate_post_tick_callback(_division_check.tick)

@@ -107,4 +107,12 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Reinforcements", meta = (ClampMin = "0.5", ClampMax = "8.0"))
 	float ReinforcementsRingThickness = 2.f;
+
+	/** Same circle with "Enemy Division" written in it, where an enemy world division enters the mission map. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy Division")
+	FLinearColor EnemyDivisionColor = FLinearColor(1.f, 0.45f, 0.06f, 1.f);
+
+	/** Real seconds the enemy division circle stays on the map; longer than reinforcements, it is a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy Division", meta = (ClampMin = "1.0", ClampMax = "60.0", Units = "s"))
+	float EnemyDivisionPingDurationSeconds = 10.f;
 };
