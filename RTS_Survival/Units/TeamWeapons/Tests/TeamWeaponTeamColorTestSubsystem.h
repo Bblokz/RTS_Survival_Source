@@ -8,6 +8,7 @@
 #include "TeamWeaponTeamColorTestSubsystem.generated.h"
 
 class ACPPController;
+class ACPPTurretsMaster;
 class ATeamWeapon;
 class ATeamWeaponController;
 
@@ -27,10 +28,20 @@ struct FTWTeamColorTestSubject
 	ETWTeamColorTestStep Step = ETWTeamColorTestStep::WaitingForWeapon;
 };
 
+/** A building expansion with a gun (the Pak 38 emplacement) the test spawns for one player; its turret is checked. */
+struct FTWTeamColorBxpTestSubject
+{
+	FString Name;
+	uint8 OwningPlayer = 0;
+	TWeakObjectPtr<AActor> Expansion;
+	ETWTeamColorTestStep Step = ETWTeamColorTestStep::WaitingForWeapon;
+};
+
 /**
  * @brief Headless check that team weapons carry the player's team colour (-TeamWeaponTeamColorTest -TWTCAt=X,Y):
  * spawns German team weapon squads for the player with a colour picked, reads custom primitive data 4-7 on the gun,
- * gives the gun to another player (colour must clear) and back (colour must return), logs RTS_TWTC lines and exits.
+ * gives the gun to another player (colour must clear) and back (colour must return). Also spawns the Pak 38 building
+ * expansion for the player and for an AI player and checks its turret the same way. Logs RTS_TWTC lines and exits.
  * Run with Tools/TeamColor/run_team_weapon_team_color_test.sh. See Docs/Rendering/TeamColorShaders.md.
  */
 UCLASS()
@@ -53,6 +64,20 @@ private:
 	void SpawnSubjects(const FVector& Centre);
 	bool SpawnSubject(FTWTeamColorTestSubject& Subject) const;
 	void TickSubject(FTWTeamColorTestSubject& Subject);
+	void SpawnBxpSubjects(const FVector& Centre);
+	void TickBxpSubject(FTWTeamColorBxpTestSubject& Subject);
+
+	/**
+	 * @brief A gun on a building expansion has no unit to colour it; checks its turret follows the expansion's owner.
+	 * @param Subject The expansion, spawned for its player.
+	 * @param Turrets Its turrets, weapons set up.
+	 */
+	void CheckBxpTeamColorFollowsOwner(const FTWTeamColorBxpTestSubject& Subject,
+	                                   const TArray<ACPPTurretsMaster*>& Turrets);
+
+	/** @return How many mesh components of the turrets hold the expected colour; OutMeshCount gets all of them. */
+	int32 CountTurretMeshesWithColor(const TArray<ACPPTurretsMaster*>& Turrets, const FLinearColor& Expected,
+	                                 int32& OutMeshCount) const;
 
 	/**
 	 * @brief The owner switch is what a captured or re-crewed gun goes through; checks the colour follows it.
@@ -62,13 +87,14 @@ private:
 	void CheckTeamColorFollowsOwner(const FTWTeamColorTestSubject& Subject, ATeamWeapon& Weapon);
 
 	/** @return How many of the gun's mesh components hold the expected colour in primitive data 4-7. */
-	int32 CountMeshesWithColor(const ATeamWeapon& Weapon, const FLinearColor& Expected, int32& OutMeshCount) const;
+	int32 CountMeshesWithColor(const AActor& Weapon, const FLinearColor& Expected, int32& OutMeshCount) const;
 
 	void Check(bool bCondition, const FString& Subject, const TCHAR* Description, const FString& Details);
 	void Finish(const TCHAR* Reason);
 	float GetGameSeconds() const;
 
 	TArray<FTWTeamColorTestSubject> M_Subjects;
+	TArray<FTWTeamColorBxpTestSubject> M_BxpSubjects;
 
 	UPROPERTY()
 	TWeakObjectPtr<ACPPController> M_PlayerController;

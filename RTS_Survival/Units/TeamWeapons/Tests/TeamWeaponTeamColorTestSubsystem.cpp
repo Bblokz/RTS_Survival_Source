@@ -20,6 +20,8 @@
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSTeamWeaponTeamColor, Log, All);
 
@@ -34,6 +36,12 @@ namespace TeamWeaponTeamColorTestPrivate
 		TEXT("Pak40_75MM/Ger_SquadTW_Pak40_75MM"),
 		TEXT("Flak88Wheels/Ger_SquadTW_Flak88"),
 	};
+	// The Pak 38 emplacement: its gun uses M_Pak38 (grey glaze) and is a turret child actor of the expansion.
+	const TCHAR* const BxpPak38Class =
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Childs/Pak38/RTS_BP_BXP_Pak38.RTS_BP_BXP_Pak38_C");
+	// Game seconds the expansion gets before its turret is checked: its weapons resolve their player in BeginPlay.
+	constexpr float BxpSettleGameSeconds = 3.f;
+	constexpr float BxpRowOffset = 3000.f;
 	// The faction menu's Red swatch.
 	const FLinearColor TestTeamColor(0.80f, 0.02f, 0.02f, 1.f);
 	constexpr uint8 PlayerIndex = 1;
@@ -115,6 +123,11 @@ void UTeamWeaponTeamColorTestSubsystem::Tick(float DeltaTime)
 	{
 		TickSubject(Subject);
 		bAllDone &= Subject.Step == ETWTeamColorTestStep::Done;
+	}
+	for (FTWTeamColorBxpTestSubject& BxpSubject : M_BxpSubjects)
+	{
+		TickBxpSubject(BxpSubject);
+		bAllDone &= BxpSubject.Step == ETWTeamColorTestStep::Done;
 	}
 	if (bAllDone)
 	{
@@ -201,7 +214,123 @@ void UTeamWeaponTeamColorTestSubsystem::SpawnSubjects(const FVector& Centre)
 		}
 		M_Subjects.Add(Subject);
 	}
+	SpawnBxpSubjects(Centre + FVector(BxpRowOffset, 0.f, 0.f));
 	M_SpawnGameSeconds = GetGameSeconds();
+}
+
+void UTeamWeaponTeamColorTestSubsystem::SpawnBxpSubjects(const FVector& Centre)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	UClass* const BxpClass = LoadClass<AActor>(nullptr, BxpPak38Class);
+	const uint8 Owners[] = {PlayerIndex, OtherPlayerIndex};
+	int32 SlotIndex = 0;
+	for (const uint8 Owner : Owners)
+	{
+		FTWTeamColorBxpTestSubject Subject;
+		Subject.OwningPlayer = Owner;
+		Subject.Name = FString::Printf(TEXT("BXP_Pak38_player%d"), Owner);
+		const FTransform SpawnTransform(Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f));
+		++SlotIndex;
+		// Owner set before BeginPlay (also on the Blueprint-added RTS component), as for an AI player's expansion.
+		AActor* const Expansion = IsValid(BxpClass)
+			                          ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+				                          *GetWorld(), BxpClass, SpawnTransform, Owner,
+				                          ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
+			                          : nullptr;
+		if (not IsValid(Expansion))
+		{
+			Check(false, Subject.Name, TEXT("spawned"), BxpPak38Class);
+			Subject.Step = ETWTeamColorTestStep::Done;
+			M_BxpSubjects.Add(Subject);
+			continue;
+		}
+		Subject.Expansion = Expansion;
+		UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC spawned subject=%s"), *Subject.Name);
+		M_BxpSubjects.Add(Subject);
+	}
+}
+
+void UTeamWeaponTeamColorTestSubsystem::TickBxpSubject(FTWTeamColorBxpTestSubject& Subject)
+{
+	if (Subject.Step == ETWTeamColorTestStep::Done
+		|| GetGameSeconds() - M_SpawnGameSeconds < TeamWeaponTeamColorTestPrivate::BxpSettleGameSeconds)
+	{
+		return;
+	}
+	Subject.Step = ETWTeamColorTestStep::Done;
+	const AActor* const Expansion = Subject.Expansion.Get();
+	if (not IsValid(Expansion))
+	{
+		Check(false, Subject.Name, TEXT("expansion_alive"), TEXT(""));
+		return;
+	}
+	TArray<AActor*> ChildActors;
+	Expansion->GetAllChildActors(ChildActors, true);
+	TArray<ACPPTurretsMaster*> Turrets;
+	for (AActor* const ChildActor : ChildActors)
+	{
+		if (ACPPTurretsMaster* const Turret = Cast<ACPPTurretsMaster>(ChildActor))
+		{
+			Turrets.Add(Turret);
+		}
+	}
+	CheckBxpTeamColorFollowsOwner(Subject, Turrets);
+}
+
+void UTeamWeaponTeamColorTestSubsystem::CheckBxpTeamColorFollowsOwner(const FTWTeamColorBxpTestSubject& Subject,
+                                                                      const TArray<ACPPTurretsMaster*>& Turrets)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	int32 MeshCount = 0;
+	const bool bIsPlayerExpansion = Subject.OwningPlayer == PlayerIndex;
+	const FLinearColor ExpectedAtSpawn = bIsPlayerExpansion ? M_TeamColor : FLinearColor::Transparent;
+	int32 Matching = CountTurretMeshesWithColor(Turrets, ExpectedAtSpawn, MeshCount);
+	FString TurretOwners;
+	for (ACPPTurretsMaster* const Turret : Turrets)
+	{
+		TurretOwners += FString::Printf(TEXT("%d "), IsValid(Turret) ? Turret->GetOwningPlayer() : -1);
+	}
+	Check(MeshCount > 0 && Matching == MeshCount, Subject.Name,
+	      bIsPlayerExpansion ? TEXT("player_gun_has_color") : TEXT("ai_gun_has_no_color"),
+	      FString::Printf(TEXT("turrets=%d meshes=%d matching=%d turret_owners=%s"), Turrets.Num(), MeshCount,
+	                      Matching, *TurretOwners));
+	if (not bIsPlayerExpansion)
+	{
+		return;
+	}
+	URTSComponent* const RTSComponent = Subject.Expansion->FindComponentByClass<URTSComponent>();
+	if (not IsValid(RTSComponent))
+	{
+		Check(false, Subject.Name, TEXT("has_rts_component"), TEXT(""));
+		return;
+	}
+	RTSComponent->SetOwningPlayerRuntime(OtherPlayerIndex);
+	Matching = CountTurretMeshesWithColor(Turrets, FLinearColor::Transparent, MeshCount);
+	Check(Matching == MeshCount, Subject.Name, TEXT("other_player_gun_cleared"),
+	      FString::Printf(TEXT("meshes=%d cleared=%d"), MeshCount, Matching));
+	RTSComponent->SetOwningPlayerRuntime(PlayerIndex);
+	Matching = CountTurretMeshesWithColor(Turrets, M_TeamColor, MeshCount);
+	Check(Matching == MeshCount, Subject.Name, TEXT("recaptured_gun_has_color"),
+	      FString::Printf(TEXT("meshes=%d colored=%d"), MeshCount, Matching));
+}
+
+int32 UTeamWeaponTeamColorTestSubsystem::CountTurretMeshesWithColor(const TArray<ACPPTurretsMaster*>& Turrets,
+                                                                    const FLinearColor& Expected,
+                                                                    int32& OutMeshCount) const
+{
+	OutMeshCount = 0;
+	int32 MatchCount = 0;
+	for (const ACPPTurretsMaster* const Turret : Turrets)
+	{
+		if (not IsValid(Turret))
+		{
+			continue;
+		}
+		int32 TurretMeshCount = 0;
+		MatchCount += CountMeshesWithColor(*Turret, Expected, TurretMeshCount);
+		OutMeshCount += TurretMeshCount;
+	}
+	return MatchCount;
 }
 
 bool UTeamWeaponTeamColorTestSubsystem::SpawnSubject(FTWTeamColorTestSubject& Subject) const
@@ -275,7 +404,7 @@ void UTeamWeaponTeamColorTestSubsystem::CheckTeamColorFollowsOwner(const FTWTeam
 	      FString::Printf(TEXT("meshes=%d colored=%d"), MeshCount, Colored));
 }
 
-int32 UTeamWeaponTeamColorTestSubsystem::CountMeshesWithColor(const ATeamWeapon& Weapon, const FLinearColor& Expected,
+int32 UTeamWeaponTeamColorTestSubsystem::CountMeshesWithColor(const AActor& Weapon, const FLinearColor& Expected,
                                                               int32& OutMeshCount) const
 {
 	using namespace TeamWeaponTeamColorTestPrivate;

@@ -9,7 +9,8 @@ class AActor;
 /**
  * @brief Gives the player's vehicles and team weapons their team colour: writes it to custom primitive data 4-7 of every
  * primitive of the unit and its child actors (turrets), where the German materials (MF_TeamColor_CamoSwap,
- * MF_TeamColor_GreyGlaze) show it. Called from ATankMaster::BeginPlay and ATeamWeapon (BeginPlay, owner changes).
+ * MF_TeamColor_GreyGlaze) show it. Called from ATankMaster::BeginPlay, ATeamWeapon (BeginPlay, owner changes) and
+ * ACPPTurretsMaster::SetOwningPlayer (guns on building expansions, which no unit colours).
  * Alpha 0, the default, keeps every camo exactly as authored. See Docs/Rendering/TeamColorShaders.md.
  */
 class RTS_SURVIVAL_API FRTS_TeamColor
@@ -26,7 +27,16 @@ public:
 	static void RefreshPlayerTeamColorOnActor(AActor* Actor);
 
 	/**
-	 * @brief Writes the current team colour to every player vehicle in the world, also when it went back to the default,
+	 * @brief For actors without an RTS component of their own (turrets fight for the player of what they are mounted
+	 * on): writes the colour when that player is the human player and clears it otherwise.
+	 * @param Actor The turret whose player was just resolved or changed.
+	 * @param OwningPlayer The player the actor fights for.
+	 */
+	static void RefreshTeamColorForOwningPlayer(AActor* Actor, const int32 OwningPlayer);
+
+	/**
+	 * @brief Writes the current team colour to every player vehicle, team weapon and turret in the world, also when it
+	 * went back to the default,
 	 * so a colour picked in the faction menu shows on the hangar preview at once.
 	 * @param WorldContextObject Any object in the world to update.
 	 */

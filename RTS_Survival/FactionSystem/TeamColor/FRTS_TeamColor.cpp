@@ -8,6 +8,7 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
 namespace TeamColorConstants
@@ -41,6 +42,17 @@ void FRTS_TeamColor::RefreshPlayerTeamColorOnActor(AActor* Actor)
 	SetTeamColorOnActorAndChildren(Actor, TeamColor);
 }
 
+void FRTS_TeamColor::RefreshTeamColorForOwningPlayer(AActor* Actor, const int32 OwningPlayer)
+{
+	if (not IsValid(Actor))
+	{
+		return;
+	}
+	const bool bIsPlayerOwned = OwningPlayer == TeamColorConstants::PlayerIndex;
+	const FLinearColor TeamColor = bIsPlayerOwned ? GetPlayerTeamColor(Actor) : FLinearColor::Transparent;
+	SetTeamColorOnActorAndChildren(Actor, TeamColor);
+}
+
 void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldContextObject)
 {
 	UWorld* const World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
@@ -63,6 +75,15 @@ void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldCon
 		if (IsValid(TeamWeapon) && GetIsOwnedByPlayer(TeamWeapon))
 		{
 			SetTeamColorOnActorAndChildren(TeamWeapon, TeamColor);
+		}
+	}
+	// Guns on building expansions, which no unit reaches; vehicle turrets get the same colour a second time.
+	for (TActorIterator<ACPPTurretsMaster> TurretIterator(World); TurretIterator; ++TurretIterator)
+	{
+		ACPPTurretsMaster* const Turret = *TurretIterator;
+		if (IsValid(Turret) && Turret->GetOwningPlayer() == TeamColorConstants::PlayerIndex)
+		{
+			SetTeamColorOnActorAndChildren(Turret, TeamColor);
 		}
 	}
 }

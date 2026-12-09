@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 
 #include "CPPTurretsMaster.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 
 
@@ -254,6 +255,9 @@ void ACPPTurretsMaster::SetOwningPlayer(const int32 NewOwningPlayer)
 	// the player of the unit it is mounted on.
 	M_OwningPlayer = FRTSWeaponHelpers::ResolveWeaponOwningPlayer(NewOwningPlayer, this);
 	TargetingData.InitTargetStruct(M_OwningPlayer);
+	// Guns on the player's building expansions show the team colour like the player's vehicles; a gun handed to another
+	// player loses it again.
+	FRTS_TeamColor::RefreshTeamColorForOwningPlayer(this, M_OwningPlayer);
 }
 
 void ACPPTurretsMaster::InitiateAutoEngageTimers()

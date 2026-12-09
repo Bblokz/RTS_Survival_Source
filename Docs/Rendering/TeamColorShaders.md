@@ -46,6 +46,13 @@ buildings, wrecks and parts attached after `BeginPlay` are not. Team weapons are
 so a gun picked up by another crew drops the previous owner's colour. The faction menu repaint
 (`ApplyPlayerTeamColorToWorldVehicles`) also walks team weapons.
 
+Guns on building expansions (the Pak 38 emplacement, 2026-12-09 QA "the 50 mm Pak should have team colour too") have no
+unit that colours them. `ACPPTurretsMaster::SetOwningPlayer` calls `FRTS_TeamColor::RefreshTeamColorForOwningPlayer`
+with the player the turret resolved: colour for player 1, alpha 0 otherwise. Every place the turret's player is set or
+changes passes there (weapon setup, `InitTurretOwner`, the owner's `OnOwningPlayerChanged`), so a captured expansion's
+gun follows its owner. Vehicle turrets get the same colour a second time from their tank, which is harmless; any player
+turret whose material has no team colour node is unaffected. The faction menu repaint walks player turrets too.
+
 The German guns are one-tone Panzergrau (Pak 38, Pak 40, leFH 18, Flak 38) or winter grey (sFH 18) with no camo band,
 and CamoSwap keys bands by chroma, so it leaves grey paint alone. They get `MF_TeamColor_GreyGlaze` (same folder)
 instead: the same gamma-space overlay with lift as CamoSwap, masked by brightness rather than chroma
@@ -63,6 +70,9 @@ Delivery test: `Tools/TeamColor/run_team_weapon_team_color_test.sh` (`-TeamWeapo
 `UTeamWeaponTeamColorTestSubsystem`) spawns the Pak 40 and Flak 88 squads for the player with Red set on the game
 instance and checks primitive data 4-7 on every gun mesh: coloured for player 1, cleared after
 `SetOwningPlayerRuntime(2)`, coloured again after handing it back. 6/6 PASS on 2026-12-09 (RTS_ToCopySmall).
+It also spawns the Pak 38 building expansion (`RTS_BP_BXP_Pak38`) through `FRTSUnitOwnerSpawning::SpawnUnitForPlayer`
+for player 1 and player 2 and checks the turret meshes the same way (player 2: no colour). An expansion's RTS component
+is Blueprint-added, so setting its owner on a plain deferred spawn does nothing; use the helper. 10/10 PASS on 2026-12-09.
 
 Edits made headless while the open editor has the asset loaded fail to save (file held); run
 `rollout_team_weapon_team_color.py` in that editor through the bridge instead (`exec(open(...).read())`).
