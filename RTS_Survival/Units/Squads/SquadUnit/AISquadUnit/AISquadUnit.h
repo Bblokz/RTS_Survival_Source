@@ -18,6 +18,10 @@ public:
 
 
 	virtual void SetDefaultQueryFilter(const TSubclassOf<UNavigationQueryFilter> NewDefaultFilter) override;
+
+	/** Long moves the A* node budget cuts short are searched on in stages, see FRTSNavigationHelpers. */
+	virtual void FindPathForMoveRequest(const FAIMoveRequest& MoveRequest, FPathFindingQuery& Query,
+	                                    FNavPathSharedPtr& OutPath) const override;
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;

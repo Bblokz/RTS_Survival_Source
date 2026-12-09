@@ -3,6 +3,7 @@
 
 #include "AISquadUnit.h"
 
+#include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Navigation/RTSNavAgentRegistery/RTSNavAgentRegistery.h"
@@ -15,6 +16,17 @@ AAISquadUnit::AAISquadUnit()
 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
+}
+
+void AAISquadUnit::FindPathForMoveRequest(const FAIMoveRequest& MoveRequest, FPathFindingQuery& Query,
+                                          FNavPathSharedPtr& OutPath) const
+{
+	Super::FindPathForMoveRequest(MoveRequest, Query, OutPath);
+	UNavigationSystemV1* const NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (NavigationSystem != nullptr)
+	{
+		FRTSNavigationHelpers::ContinueSearchLimitedPathAndReplans(*NavigationSystem, Query, OutPath);
+	}
 }
 
 void AAISquadUnit::SetDefaultQueryFilter(const TSubclassOf<UNavigationQueryFilter> NewDefaultFilter)

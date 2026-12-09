@@ -194,6 +194,8 @@ bool AAITankMaster::TryRepathActiveMovementRequest(const FVector& GoalLocation, 
 	{
 		return false;
 	}
+	// The current path was continued past the search budget (FindPathForMoveRequest); compare like with like.
+	FRTSNavigationHelpers::ContinueSearchLimitedPath(*NavigationSystem, PathFindingQuery, *NewPathResult.Path);
 	constexpr float EndPointTolerance = 100.0f;
 	const float NewEndDistance = FVector::Dist2D(NewPathResult.Path->GetEndLocation(), GoalLocation);
 	const float CurrentEndDistance = FVector::Dist2D(CurrentPath->GetEndLocation(), GoalLocation);

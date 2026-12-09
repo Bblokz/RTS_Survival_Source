@@ -33,4 +33,7 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Custom Path Control")
 	FVector OnNewPathSegment(int PathPointIndex, FVector StartSegmentLocation, FVector TargetSegmentLocation, const UClass* AreaClass, bool bIsOnNavLink);
 
+	/** Long moves the A* node budget cuts short are searched on in stages, see FRTSNavigationHelpers. */
+	virtual void FindPathForMoveRequest(const FAIMoveRequest& MoveRequest, FPathFindingQuery& Query, FNavPathSharedPtr& OutPath) const override;
+
 };
