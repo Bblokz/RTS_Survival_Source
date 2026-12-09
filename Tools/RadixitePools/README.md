@@ -17,9 +17,16 @@ Owner pick 2026-12-09 from `Docs/Concepts/RadixiteCraterPools/v01`: options 3 Si
    - Disk copy of RTS_ToCopySmall. Never duplicate a loaded map in the editor: loading the copy crashes because Niagara
      keeps the old world alive.
    - Open the editor on the test map with `-ExecCmds="py rp_server.py"`.
-   - `rp_place.py` places the three pools and Resource_Radixite_Crystal_NoDecal fields, then saves.
+   - `rp_place.py` places the three pools, then saves. It places no crystal actors: each pool spawns its own.
    - `rp_shots.py` takes PIE pictures with fog of war off, into `Saved/RadixitePools/shots/<round>`.
    - `rp_decal_flip_test.py` proves the decal UV orientation (FlipU 0, FlipV 0 is correct).
+
+## Colour (2026-12-09)
+
+The owner asked for toxic green (Tiberium-like) instead of lava orange. The colours are in `rp_build.py`:
+`MOLTEN_COLOURS` and `GROUND_COLOURS` (also written into every pool's material instances), the particle colours
+`SPARK`, `EMBER`, `HEAT`, `FUME` and `VAPOUR`, and the glow light colour in `build_bp`. To rebuild only the look
+(no imports), run `rp_build.py look`.
 
 ## Mask channels (T_RadixitePool_<Name>_Mask, clamp, 48 m square centred on the actor)
 
@@ -42,3 +49,24 @@ Owner pick 2026-12-09 from `Docs/Concepts/RadixiteCraterPools/v01`: options 3 Si
 - **M_RadixitePool_Decal**: the same shader as a deferred decal, so it matches the mesh.
 - WPO is wired through `NomadicDeployEditorLibrary.connect_world_position_offset`, because Python's MaterialProperty
   has no WPO.
+
+## Harvestable crystals and regrowth (2026-12-09)
+
+Every pool Blueprint carries a `URadixitePoolCrystalsComponent` (`Source/RTS_Survival/Resources/RadixitePool`):
+
+- At BeginPlay it spawns a `Resource_Radixite_Crystal_NoDecal` on each spot in `M_CrystalSlots`, set on the surface
+  below the spot (crater rim or landscape). The spots are the kit's rim crystals (`deco`, 2.5 m apart, moved out to at most 3.5 m from where a medium tank can stand) followed by the
+  field (`field`, 4 m apart), written by `crystal_slots()` in `rp_build.py`. Crystals spawn at actor scale 1, so each
+  holds what a normal placed crystal holds.
+- The rim crystals have editor-only preview meshes (`CrystalPreview_*`) so the pool reads right in the level editor;
+  in game the crystal Blueprint rolls its own mesh, tilt and size.
+- When a crystal is emptied or destroyed, a new one grows back on its spot. The **Regrowth** settings on the component
+  can be changed per placed pool: delay (120 s), grow time (4 s), start size, amount share (1), regrowths per spot
+  (0 = forever), and the radius in which a unit holds regrowth back (3 m, retried every 5 s).
+- Rebuild only the Blueprints with
+  `UE_CMD_EXE=<engine>/Engine/Binaries/Win64/UnrealEditor-Win64-DebugGame-Cmd.exe sh run_headless.sh "<abs>/rp_build.py bp"`
+  (or the Development exe once that build has the component).
+- Map test: `Source/RTS_Survival/Resources/RadixitePool/Tests/run_radixite_pool_test.ps1` (-RadixitePoolValidate)
+  spawns the three pools, checks every crystal is registered and has a harvest spot within 9 m that a harvester can
+  path to from outside the pool, has real harvesters cut five crystals per pool, and checks regrowth, the unit block
+  and a re-harvest of a regrown crystal.

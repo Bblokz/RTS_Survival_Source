@@ -255,6 +255,7 @@ public:
 		return Slot ? Slot->CurrentAmount : 0;
 	}
 	EHarvesterAIAction MapTest_GetHarvestStatus() const { return M_HarvestStatus; }
+	float MapTest_GetHarvesterRadius() const { return M_HarvesterRadius; }
 	/** @return How often this harvester unloaded the instant way (drop-offs without a crane for the cargo). */
 	int32 MapTest_GetInstantDropOffCount() const { return M_InstantDropOffCount; }
 	/** @return The waiting slot while queued for a bay; INDEX_NONE otherwise (also while still driving in). */

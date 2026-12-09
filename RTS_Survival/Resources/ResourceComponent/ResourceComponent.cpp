@@ -8,6 +8,8 @@
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "NavigationSystem.h"
+#include "NavigationData.h"
+#include "GameFramework/Pawn.h"
 #include "Sockets.h"
 #include "Components/MeshComponent.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -184,9 +186,12 @@ bool UResourceComponent::GetHarvestLocationClosestTo(const FVector& HarvesterLoc
 		return FVector::DistSquared(A.Location, HarvesterLocation) <
 			FVector::DistSquared(B.Location, HarvesterLocation);
 	});
+	// Project onto the requesting harvester's own navmesh (a tank agent): the default (infantry) navmesh has nooks
+	// between nav blockers, such as a radixite pool's crater, that no tank can reach.
+	const ANavigationData* HarvesterNavData = GetHarvesterNavData(RequestingHarvester);
 	for (auto EachPosition : PositionsFree)
 	{
-		if (GetHarvesterPositionProjected(EachPosition))
+		if (GetHarvesterPositionProjected(EachPosition, HarvesterNavData))
 		{
 			OutHarvestLocation = EachPosition;
 			return true;
@@ -196,8 +201,19 @@ bool UResourceComponent::GetHarvestLocationClosestTo(const FVector& HarvesterLoc
 }
 
 
+const ANavigationData* UResourceComponent::GetHarvesterNavData(const UHarvester* RequestingHarvester) const
+{
+	const APawn* HarvesterPawn = IsValid(RequestingHarvester) ? Cast<APawn>(RequestingHarvester->GetOwner()) : nullptr;
+	if (not IsValid(M_NavigationSystem) || not IsValid(HarvesterPawn))
+	{
+		return nullptr;
+	}
+	return M_NavigationSystem->GetNavDataForProps(HarvesterPawn->GetNavAgentPropertiesRef(),
+	                                              HarvesterPawn->GetNavAgentLocation());
+}
+
 bool UResourceComponent::GetHarvesterPositionProjected(
-	FHarvestLocation& OutHarvesterPosition) const
+	FHarvestLocation& OutHarvesterPosition, const ANavigationData* HarvesterNavData) const
 {
 	using DeveloperSettings::GamePlay::Navigation::HarvesterPositionProjectedExtent;
 	if (not IsValid(M_NavigationSystem))
@@ -209,7 +225,7 @@ bool UResourceComponent::GetHarvesterPositionProjected(
 	                               HarvesterPositionProjectedExtent);
 	const FVector OriginalHarvestLocation = OutHarvesterPosition.Location;
 	const bool ProjectionSuccesfull = M_NavigationSystem->ProjectPointToNavigation(
-		OriginalHarvestLocation, ProjectedLocation, Extent);
+		OriginalHarvestLocation, ProjectedLocation, Extent, HarvesterNavData);
 	if (ProjectionSuccesfull)
 	{
 		OutHarvesterPosition.Location = ProjectedLocation.Location;

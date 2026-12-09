@@ -11,6 +11,7 @@
 
 class UHarvester;
 class UNavigationSystemV1;
+class ANavigationData;
 enum class ERTSResourceType : uint8;
 
 /**
@@ -190,7 +191,10 @@ private:
 	 * @return The array of sockets sorted by distance to the harvester position.
 	 */
 	bool GetHarvesterPositionProjected(
-		FHarvestLocation& OutHarvesterPosition) const;
+		FHarvestLocation& OutHarvesterPosition, const ANavigationData* HarvesterNavData = nullptr) const;
+
+	/** @return The navmesh of the harvester's nav agent; null (default navmesh) without a harvester pawn. */
+	const ANavigationData* GetHarvesterNavData(const UHarvester* RequestingHarvester) const;
 
 
 	void DebugPercentage(const int32 PercentageLeft);

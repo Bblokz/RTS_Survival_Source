@@ -1,8 +1,8 @@
 """Test map for the radixite pools (sent to the throwaway editor through rp_cmd.py; saves only the test map).
 
 Copies RTS_ToCopySmall to /Game/RTS_Survival/Maps/TestRadixitePools/RTS_RadixitePools_Test (first run), loads it,
-places the three BP_RadixitePool_* in a row near the map centre and a field of harvestable
-Resource_Radixite_Crystal_NoDecal around each (kit.json "field" positions thinned to 4 m), waits for the navmesh,
+places the three BP_RadixitePool_* in a row near the map centre (each pool spawns and regrows its own harvestable
+crystals in game through URadixitePoolCrystalsComponent, so no crystal actors are placed), waits for the navmesh,
 saves. Labels RPOOL_*; a rerun deletes its own labels first.
 """
 import json
@@ -63,20 +63,8 @@ for i, (k, name) in enumerate(POOLS):
     pool = EAS.spawn_actor_from_class(bp_cls, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0))
     pool.set_actor_label("RPOOL_" + name)
     pool.set_folder_path("RadixitePools")
-    kit = json.load(open(KIT + k + "/kit.json"))
-    kept = []
-    for f in kit["field"]:
-        fx, fy = f["loc"][0], f["loc"][1]
-        if any(math.hypot(fx - a, fy - b) < 400.0 for a, b in kept):
-            continue
-        kept.append((fx, fy))
-        gz = ground_z(world, x + fx, y + fy)
-        c = EAS.spawn_actor_from_class(crystal_cls, unreal.Vector(x + fx, y + fy, gz - 10.0),
-                                       unreal.Rotator(roll=0, pitch=0, yaw=rng.uniform(0, 360)))
-        c.set_actor_label("RPOOL_%s_Crystal_%02d" % (name, len(kept)))
-        c.set_folder_path("RadixitePools")
-    placed.append((name, x, y, z, len(kept)))
-    print("placed", name, "at", round(x), round(y), round(z), "field crystals", len(kept))
+    placed.append((name, x, y, z))
+    print("placed", name, "at", round(x), round(y), round(z))
 
 S = {"t": time.time()}
 

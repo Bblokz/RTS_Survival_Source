@@ -13,8 +13,12 @@ Builds under /Game/RTS_Survival/Blueprints/Environment/RadixitePools:
                M_RadixitePool_Decal (the same, projected on the landscape around the piece), sprite materials
     FX/        NS_RadixitePool_Boil / _Seep / _Pool (stateless Niagara, built by RTS.ImpactVfx.BuildFromRecipe)
     Meshes/    SM_RadixitePool_<Name>, SM_RadixitePool_<Name>_Liquid
-    BP_RadixitePool_<Name>: crater mesh, liquid, glaze decal, decorative crystals, Niagara, glow lights, nav blocks
-Purely decorative: no resource component; harvestable crystals are placed around a pool as normal resource actors.
+    BP_RadixitePool_<Name>: crater mesh, liquid, glaze decal, Niagara, glow lights, nav blocks and a
+               URadixitePoolCrystalsComponent that spawns harvestable Resource_Radixite_Crystal_NoDecal crystals on
+               every rim spot (kit "deco") and field spot (kit "field", thinned) at BeginPlay and regrows them.
+               The rim spots also get editor-only preview meshes so the pool reads right in the level editor.
+Mode "bp" rebuilds only the Blueprints from the existing meshes and material instances.
+Mode "look" rebuilds materials, instances, Niagara and Blueprints from the imported textures and meshes (no imports).
 """
 import json
 import os
@@ -29,6 +33,15 @@ MAT = HOME + "/Materials"
 MESH = HOME + "/Meshes"
 FX = HOME + "/FX"
 CRYSTALS = "/Game/RTS_Survival/Blueprints/Resources/Crystals/"
+CRYSTAL_BP = "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal"
+# Field spots closer than this to a kept spot are dropped (rp_place used 4 m); rim spots count as kept.
+FIELD_SPACING_CM = 400.0
+# Rim spots closer than this to a kept rim spot are dropped: each crystal needs room for its harvest ring.
+RIM_SPACING_CM = 250.0
+# A rim spot farther than this from where a medium tank's hull centre can stand (outside the nav blocks grown by
+# TANK_NAV_RADIUS_CM) is moved outward to this distance: deeper crystals were cut from over 9 m away (2026-12-09 test).
+TANK_NAV_RADIUS_CM = 160.0
+MAX_RIM_DEPTH_CM = 350.0
 RECIPE_FILE = "D:/UE5Projects/RTS_Survival/Saved/RadixitePools/rp_recipe.json"
 EFFECT_TYPE = "/Game/RTS_Survival/Blueprints/Environment/Berlin/Atmosphere/NET_BerlinAtmosphere"
 FOUNTAIN = "/Niagara/DefaultAssets/Templates/Systems/FountainLightweight"
@@ -296,9 +309,9 @@ def build_molten(tex):
     g.param("FlowSpeed", "scalar", 0.12, "Flow")
     g.param("CrustAmount", "scalar", 0.35, "Molten")
     g.param("ShoreCrust", "scalar", 1.2, "Molten")
-    g.param("MeltCol", "vector", (0.42, 0.045, 0.004, 1.0), "Colour")
-    g.param("HotCol", "vector", (1.0, 0.5, 0.1, 1.0), "Colour")
-    g.param("CrustCol", "vector", (0.03, 0.032, 0.028, 1.0), "Colour")
+    g.param("MeltCol", "vector", (0.02, 0.30, 0.035, 1.0), "Colour")
+    g.param("HotCol", "vector", (0.42, 1.0, 0.16, 1.0), "Colour")
+    g.param("CrustCol", "vector", (0.022, 0.03, 0.024, 1.0), "Colour")
     g.param("Glow", "scalar", 1.8, "Colour")
     g.param("MeltAlbedo", "scalar", 0.15, "Colour")
     g.param("BubbleCell", "scalar", 1.1, "Boil")
@@ -353,7 +366,7 @@ def build_ground(tex, decal):
     g.param("DetailM", "scalar", 3.0, "Detail")
     g.param("RockCol", "vector", (0.06, 0.055, 0.048, 1.0), "Colour")
     g.param("GlazeCol", "vector", (0.022, 0.036, 0.03, 1.0), "Colour")
-    g.param("VeinCol", "vector", (1.0, 0.35, 0.05, 1.0), "Colour")
+    g.param("VeinCol", "vector", (0.28, 1.0, 0.12, 1.0), "Colour")
     g.param("VeinGlow", "scalar", 0.9, "Colour")
     names = list(g.inputs)
     props = {"BaseColor": MP.MP_BASE_COLOR, "Emissive": MP.MP_EMISSIVE_COLOR, "Roughness": MP.MP_ROUGHNESS,
@@ -399,6 +412,11 @@ MOLTEN_MI = {
               BubbleH=8.0, SwellH=2.0, Glow=0.75),
 }
 FLOW_DIR = {"3": (1.0, 0.4, 0, 0), "4": (1.0, -0.1, 0, 0), "5": (1.0, 0.15, 0, 0)}
+# Toxic green (owner 2026-12-09, was lava orange). Written into every instance too, so a pool turns green even when
+# the parent material cannot be saved (held by an open editor) and so each pool can be tinted on its own.
+MOLTEN_COLOURS = {"MeltCol": (0.02, 0.30, 0.035, 1.0), "HotCol": (0.42, 1.0, 0.16, 1.0),
+                  "CrustCol": (0.022, 0.03, 0.024, 1.0)}
+GROUND_COLOURS = {"VeinCol": (0.28, 1.0, 0.12, 1.0)}
 
 
 def build_materials(tex):
@@ -408,10 +426,10 @@ def build_materials(tex):
     out_ = {}
     for k, name in POOLS.items():
         out_[k] = {
-            "liquid": instance(molten, "MI_RadixiteMolten_" + name, MOLTEN_MI[k], {"FlowDir": FLOW_DIR[k]},
+            "liquid": instance(molten, "MI_RadixiteMolten_" + name, MOLTEN_MI[k], dict(MOLTEN_COLOURS, FlowDir=FLOW_DIR[k]),
                                {"Mask": tex[k]}),
-            "ground": instance(ground, "MI_RadixitePool_Ground_" + name, None, None, {"Mask": tex[k]}),
-            "decal": instance(decal, "MI_RadixitePool_Decal_" + name, None, None, {"Mask": tex[k]}),
+            "ground": instance(ground, "MI_RadixitePool_Ground_" + name, None, GROUND_COLOURS, {"Mask": tex[k]}),
+            "decal": instance(decal, "MI_RadixitePool_Decal_" + name, None, GROUND_COLOURS, {"Mask": tex[k]}),
         }
     log("instances done")
     return out_
@@ -582,12 +600,13 @@ def layer(name, material, spawn, lifetime, size, col, velocity, box, centre, alp
     }
 
 
-# Colours: HDR orange for anything glowing (additive), a warm smoky dark grey for fumes (translucent).
-SPARK = (7.0, 2.6, 0.45, 1.0)
-EMBER = (3.2, 0.95, 0.16, 1.0)
-HEAT = (0.55, 0.17, 0.03, 1.0)
-FUME = (0.24, 0.19, 0.13, 1.0)
-VAPOUR = (0.62, 0.26, 0.07, 1.0)
+# Colours (owner 2026-12-09: toxic green, not lava orange): HDR green for anything glowing (additive), a murky
+# green-grey for fumes (translucent).
+SPARK = (2.4, 7.0, 0.9, 1.0)
+EMBER = (1.1, 3.4, 0.45, 1.0)
+HEAT = (0.12, 0.5, 0.06, 1.0)
+FUME = (0.13, 0.2, 0.12, 1.0)
+VAPOUR = (0.3, 0.62, 0.18, 1.0)
 
 
 def pool_layers(scale, boil, spatter_times, loop, glow_size, fume_rate, ember_rate, box_xy, bounds_xy, top):
@@ -606,12 +625,12 @@ def pool_layers(scale, boil, spatter_times, loop, glow_size, fume_rate, ember_ra
               size=(8.0, 15.0), col=EMBER, velocity=v3range((-25, -25, 45), (25, 25, 120)), box=(bx, by, 6),
               centre=(0, 0, 15), alpha=[(0, 0), (0.1, 1), (0.6, 0.7), (1, 0)], size_curve=[(0, 1), (1, 0.4)],
               bounds=bnd, acceleration=((-20, -20, -10), (35, 20, 10)), rotation_rate=(-40, 40)),
-        # heat shimmer: a slow soft orange glow hanging over the liquid (gives the pool a halo at game distance)
+        # heat shimmer: a slow soft green glow hanging over the liquid (gives the pool a halo at game distance)
         layer("Heat", FX + "/M_RadixitePool_Glow", spawn_rate(2.2), lifetime=(1.2, 2.0),
               size=(glow_size * 0.8, glow_size * 1.1), col=HEAT, velocity=v3range((0, 0, 5), (0, 0, 25)),
               box=(bx * 0.5, by * 0.5, 10), centre=(0, 0, 40), alpha=[(0, 0), (0.4, 0.45), (1, 0)],
               size_curve=[(0, 0.8), (1, 1.15)], bounds=bnd),
-        # fumes: dark warm smoke curling up and leaning off downwind
+        # fumes: dark murky green smoke curling up and leaning off downwind
         layer("Fume", FX + "/M_RadixitePool_Fume", spawn_rate(fume_rate), lifetime=(6.0, 9.0),
               size=(180 * scale, 320 * scale), col=FUME, velocity=v3range((10, -15, 70), (45, 15, 140)),
               box=(bx * 0.7, by * 0.7, 20), centre=(0, 0, 60), alpha=[(0, 0), (0.15, 0.6), (0.7, 0.35), (1, 0)],
@@ -752,11 +771,16 @@ def build_bp(k, mats, body, liquid):
         factory = unreal.BlueprintFactory()
         factory.set_editor_property("parent_class", unreal.Actor)
         bp = TOOLS.create_asset(name, HOME, unreal.Blueprint, factory)
-    named = _named(bp)
-    old = [h for n, (h, d) in named.items() if not n.startswith("__") and n != "DefaultSceneRoot"
-           and not SDL.is_root_component(d)]
-    if old:
+    # Scene components are rebuilt. The crystals component (not a scene component) is kept and refilled: deleting a
+    # non-scene SCS node trips an engine ensure and can leave the rest of the delete undone.
+    for _ in range(6):
+        named = _named(bp)
+        old = [h for n, (h, d) in named.items() if not n.startswith("__") and n != "DefaultSceneRoot"
+               and not SDL.is_root_component(d) and isinstance(SDL.get_object(d), unreal.SceneComponent)]
+        if not old:
+            break
         SDS.delete_subobjects(named["__actor__"][0], old, bp)
+    assert not old, "old components left on " + name
     root = _named(bp)["__root__"][0]
     ch = unreal.CollisionChannel
     ResT = unreal.CollisionResponseType
@@ -789,8 +813,10 @@ def build_bp(k, mats, body, liquid):
     decal.set_editor_property("relative_rotation", unreal.Rotator(roll=0, pitch=-90, yaw=0))
     decal.set_editor_property("sort_order", -1)
 
-    for i, d in enumerate(kt["deco"]):
-        c = _add(bp, root, unreal.StaticMeshComponent, "Crystal_%02d" % i)
+    slots = crystal_slots(kt)
+    for i, d in enumerate(x[5] for x in slots if x[4]):
+        # Editor-only preview: in game the crystals component spawns a harvestable crystal on this spot.
+        c = _add(bp, root, unreal.StaticMeshComponent, "CrystalPreview_%02d" % i)
         c.set_editor_property("static_mesh", unreal.load_asset(CRYSTALS + "SM_" + d["mesh"]))
         rot = unreal.MathLibrary.make_rot_from_xz(unreal.Vector(*d["fwd"]), unreal.Vector(*d["up"]))
         c.set_editor_property("relative_location", unreal.Vector(*d["loc"]))
@@ -800,6 +826,21 @@ def build_bp(k, mats, body, liquid):
         c.set_editor_property("receives_decals", False)
         c.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
         c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        c.set_editor_property("is_editor_only", True)
+        c.set_editor_property("hidden_in_game", True)
+
+    kept_comps = []
+    for h, d in _named(bp).values():
+        o = SDL.get_object(d)
+        if isinstance(o, unreal.RadixitePoolCrystalsComponent) and all(o != k for k in kept_comps):
+            kept_comps.append(o)
+    assert len(kept_comps) <= 1, "%d crystals components on %s: remove the extra ones by hand" % (len(kept_comps), name)
+    comp = kept_comps[0] if kept_comps else _add(bp, _named(bp)["__actor__"][0], unreal.RadixitePoolCrystalsComponent,
+                                                 "PoolCrystals")
+    comp.set_editor_property("m_crystal_class", unreal.EditorAssetLibrary.load_blueprint_class(CRYSTAL_BP))
+    comp.set_editor_property("m_crystal_slots", [
+        unreal.Transform(location=unreal.Vector(x, y, z), rotation=unreal.Rotator(roll=0, pitch=0, yaw=yaw),
+                         scale=unreal.Vector(1, 1, 1)) for x, y, z, yaw, _rim, _entry in slots])
 
     for i, e in enumerate(kt["emitters"]):
         n = _add(bp, root, unreal.NiagaraComponent, "Fx_%02d" % i)
@@ -817,7 +858,7 @@ def build_bp(k, mats, body, liquid):
         p.set_editor_property("relative_location", unreal.Vector(li["x"], li["y"], li["z"]))
         p.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
         p.set_editor_property("intensity", LIGHT_CD[k])
-        p.set_editor_property("light_color", unreal.Color(r=255, g=128, b=46, a=255))
+        p.set_editor_property("light_color", unreal.Color(r=110, g=255, b=70, a=255))
         p.set_editor_property("attenuation_radius", 1100.0 if k == "3" else 750.0)
         p.set_editor_property("source_radius", 120.0)
         p.set_editor_property("cast_shadows", False)
@@ -840,11 +881,83 @@ def build_bp(k, mats, body, liquid):
 
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     ok = save(bp)
-    log("BP %s crystals %d fx %d lights %d nav %d saved %s" % (path, len(kt["deco"]), len(kt["emitters"]),
-                                                              len(kt["lights"]), len(kt["nav_boxes"]), ok))
+    log("BP %s crystal spots %d (rim %d of %d, field %d of %d) fx %d lights %d nav %d saved %s" % (
+        path, len(slots), sum(1 for x in slots if x[4]), len(kt["deco"]), sum(1 for x in slots if not x[4]),
+        len(kt["field"]), len(kt["emitters"]), len(kt["lights"]), len(kt["nav_boxes"]), ok))
+
+
+def _in_nav_box(box, x, y, margin=0.0):
+    import math
+    a = math.radians(-box.get("yaw", 0.0))
+    dx, dy = x - box["cx"], y - box["cy"]
+    return (abs(dx * math.cos(a) - dy * math.sin(a)) <= box["hu"] + margin
+            and abs(dx * math.sin(a) + dy * math.cos(a)) <= box["hv"] + margin)
+
+
+def _nearest_exit(kt, x, y):
+    """(depth, unit direction) to the nearest point a medium tank's hull centre can reach (outside every nav box grown
+    by TANK_NAV_RADIUS_CM), sampled every 25 cm in 32 directions."""
+    import math
+    for r in range(0, 3000, 25):
+        for k in range(32):
+            a = k * math.pi / 16
+            if not any(_in_nav_box(b, x + r * math.cos(a), y + r * math.sin(a), TANK_NAV_RADIUS_CM)
+                       for b in kt["nav_boxes"]):
+                return float(r), (math.cos(a), math.sin(a))
+    return 0.0, (1.0, 0.0)
+
+
+def crystal_slots(kt):
+    """Rim spots first (the crystals seen on the pool), then the field around it:
+    (x, y, z, yaw, is_rim, deco entry with the final location for the editor preview)."""
+    import math
+    kept = []
+    for d in kt["deco"]:
+        x, y, z = d["loc"]
+        depth, (ux, uy) = _nearest_exit(kt, x, y)
+        if depth > MAX_RIM_DEPTH_CM:
+            x, y = x + ux * (depth - MAX_RIM_DEPTH_CM), y + uy * (depth - MAX_RIM_DEPTH_CM)
+        if any(math.hypot(x - a[0], y - a[1]) < RIM_SPACING_CM for a in kept):
+            continue
+        moved = dict(d, loc=[x, y, z])
+        kept.append((x, y, z, math.degrees(math.atan2(d["fwd"][1], d["fwd"][0])), True, moved))
+    for f in kt["field"]:
+        x, y, z = f["loc"]
+        if any(math.hypot(x - a[0], y - a[1]) < FIELD_SPACING_CM for a in kept):
+            continue
+        kept.append((x, y, z, math.degrees(math.atan2(f["fwd"][1], f["fwd"][0])), False, f))
+    return kept
+
+
+def run_bp_only():
+    for k, name in POOLS.items():
+        kt = kit(k)
+        mats = {"decal": unreal.load_asset(MAT + "/MI_RadixitePool_Decal_" + name)}
+        body = unreal.load_asset(MESH + "/" + kt["mesh"])
+        liquid = unreal.load_asset(MESH + "/" + kt["liquid"])
+        build_bp(k, mats, body, liquid)
+    log("DONE")
+
+
+def load_textures():
+    out_ = {"mol": unreal.load_asset(TEX + "/T_RadixiteMolten_Mask"), "moln": unreal.load_asset(TEX + "/T_RadixiteMolten_N")}
+    for k, name in POOLS.items():
+        out_[k] = unreal.load_asset(TEX + "/T_RadixitePool_%s_Mask" % name)
+    assert all(out_.values()), "missing pool textures: run a full build first"
+    return out_
 
 
 def run(parts):
+    if "bp" in parts:
+        run_bp_only()
+        return
+    if "look" in parts:
+        # colours only: materials, instances, sprite materials, Niagara and the Blueprints (glow lights), no imports
+        build_materials(load_textures())
+        build_sprite_materials()
+        build_systems()
+        run_bp_only()
+        return
     tex = import_textures()
     mats = build_materials(tex)
     if "fx" in parts:
