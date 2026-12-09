@@ -12,6 +12,8 @@ FString FInfantryVeterancyTestStats::ToString() const
 
 #if RTS_WITH_MAP_TESTS
 
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "UnrealClient.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
@@ -23,19 +25,24 @@ FString FInfantryVeterancyTestStats::ToString() const
 #include "RTS_Survival/Behaviours/Behaviour.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
+#include "RTS_Survival/Game/GameSettings/VeterancyFXSettings.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadControllerHpComp/USquadHealthComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSInfantryVeterancyTest, Log, All);
@@ -51,6 +58,16 @@ namespace InfantryVeterancyTestPrivate
 	constexpr float PromotionSettleSeconds = 4.f;
 	constexpr float CameraTraceLength = 500000.f;
 	constexpr float SquadSpacing = 900.f;
+	// The second German squad stands beside the first, so both promotion effects are in one close-up.
+	constexpr float SecondPlayerSquadOffset = 450.f;
+	// Seconds after a promotion at which its effect is pictured; it is checked at the first.
+	constexpr float PromotionEffectPictureSeconds[] = {0.35f, 1.0f, 2.0f};
+	// From then on the test camera has the view again, in time for the rank picture.
+	constexpr float GameCameraEndSeconds = 2.6f;
+	// The zoomed-in pictures are taken at this part of the camera's base spring arm length.
+	constexpr float GameCameraCloseZoomFraction = 0.35f;
+	// An effect is spawned at its squad's centre plus the experience component's offset; soldiers shuffle a little.
+	constexpr float PromotionEffectSpotTolerance = 200.f;
 	constexpr int32 MaxExperienceGrantSteps = 20000;
 	constexpr float RelativeTolerance = 0.01f;
 
@@ -87,7 +104,12 @@ void UInfantryVeterancyTestSubsystem::Tick(const float DeltaTime)
 	{
 		return;
 	}
-	if (M_TestSquads.Num() > 0 && M_TestSquads[0].Squad.IsValid())
+	HoldFireOfAllSquads();
+	if (bM_ShowsGameCamera)
+	{
+		ViewFromGameCamera(GetSquadsCentre());
+	}
+	else if (M_TestSquads.Num() > 0 && M_TestSquads[0].Squad.IsValid())
 	{
 		ViewFrom(M_TestSquads[0].Squad->GetActorLocation(), 1400.f, -35.f);
 	}
@@ -190,6 +212,9 @@ void UInfantryVeterancyTestSubsystem::TickWaitingForStart()
 	SpawnTestSquad(ESquadSubtype::Squad_Ger_JagerTruppKar98k, TEXT("ger"), TEXT("Ger_InfantryRank_"), M_Anchor);
 	SpawnTestSquad(ESquadSubtype::Squad_Rus_Mosin, TEXT("rus"), TEXT("Rus_"),
 	               M_Anchor + FVector(SquadSpacing, 0.f, 0.f));
+	// Promoted in the same tick as the first German squad: each must show its own promotion effect.
+	SpawnTestSquad(ESquadSubtype::Squad_Ger_JagerTruppKar98k, TEXT("ger2"), TEXT("Ger_InfantryRank_"),
+	               M_Anchor + FVector(0.f, SecondPlayerSquadOffset, 0.f));
 }
 
 bool UInfantryVeterancyTestSubsystem::FindAnchor(FVector& OutAnchor) const
@@ -276,6 +301,7 @@ void UInfantryVeterancyTestSubsystem::TickWaitingForSquads()
 		Check(bReadBaseStats, TestSquad.Label + TEXT("_base_stats"), TestSquad.BaseStats.ToString());
 		CheckExperienceLevels(TestSquad);
 	}
+	LogPromotionEffectSetup();
 	RequestScreenshot(TEXT("Rank_None"));
 	EnterPhase(EInfantryVeterancyTestPhase::Promoting);
 }
@@ -310,6 +336,10 @@ void UInfantryVeterancyTestSubsystem::CheckExperienceLevels(const FInfantryVeter
 void UInfantryVeterancyTestSubsystem::PromoteAllSquadsOneLevel()
 {
 	++M_PromotedLevel;
+	M_EffectPictureCount = 0;
+	// The effect is pictured as the player sees it: zoomed in, and every second level at the base zoom.
+	bM_ShowsGameCamera = true;
+	bM_IsGameCameraZoomedIn = M_PromotedLevel % 2 == 0;
 	for (const FInfantryVeterancyTestSquad& TestSquad : M_TestSquads)
 	{
 		PromoteSquadOneLevel(TestSquad);
@@ -336,10 +366,20 @@ void UInfantryVeterancyTestSubsystem::PromoteSquadOneLevel(const FInfantryVetera
 void UInfantryVeterancyTestSubsystem::TickCheckingPromotion()
 {
 	using namespace InfantryVeterancyTestPrivate;
-	if (GetNow() - M_PhaseStartSeconds < PromotionSettleSeconds)
+	const float SecondsSincePromotion = GetNow() - M_PhaseStartSeconds;
+	if (TickPromotionEffectPictures(SecondsSincePromotion))
 	{
 		return;
 	}
+	if (SecondsSincePromotion >= GameCameraEndSeconds)
+	{
+		bM_ShowsGameCamera = false;
+	}
+	if (SecondsSincePromotion < PromotionSettleSeconds)
+	{
+		return;
+	}
+	CheckPromotionEffectsReleased();
 	for (FInfantryVeterancyTestSquad& TestSquad : M_TestSquads)
 	{
 		CheckPromotedSquad(TestSquad);
@@ -353,12 +393,176 @@ void UInfantryVeterancyTestSubsystem::TickCheckingPromotion()
 	StartReinforcementCheck();
 }
 
+bool UInfantryVeterancyTestSubsystem::TickPromotionEffectPictures(const float SecondsSincePromotion)
+{
+	using namespace InfantryVeterancyTestPrivate;
+	if (M_EffectPictureCount >= UE_ARRAY_COUNT(PromotionEffectPictureSeconds))
+	{
+		return false;
+	}
+	if (SecondsSincePromotion < PromotionEffectPictureSeconds[M_EffectPictureCount])
+	{
+		return true;
+	}
+	if (M_EffectPictureCount == 0)
+	{
+		CheckPromotionEffects();
+	}
+	RequestScreenshot(FString::Printf(TEXT("PromotionEffect_Rank_%d_%s_%dms"), M_PromotedLevel + 1,
+	                                  bM_IsGameCameraZoomedIn ? TEXT("ZoomedIn") : TEXT("BaseZoom"),
+	                                  FMath::RoundToInt32(PromotionEffectPictureSeconds[M_EffectPictureCount] * 1000.f)));
+	++M_EffectPictureCount;
+	return true;
+}
+
+void UInfantryVeterancyTestSubsystem::LogPromotionEffectSetup() const
+{
+	const UVeterancyFXSettings* Settings = UVeterancyFXSettings::Get();
+	const UNiagaraSystem* System = IsValid(Settings) ? Settings->M_VeterancyNiagaraSystem.Get() : nullptr;
+	if (not IsValid(System))
+	{
+		UE_LOG(LogRTSInfantryVeterancyTest, Display, TEXT("RTS_INFVET_TEST effect system not loaded"));
+		return;
+	}
+	UE_LOG(LogRTSInfantryVeterancyTest, Display,
+	       TEXT("RTS_INFVET_TEST effect system=%s looping=%d max_pool_size=%d active_duration=%.1f player_squads=%d"),
+	       *System->GetName(), System->IsLooping() ? 1 : 0, static_cast<int32>(System->MaxPoolSize),
+	       Settings->M_VeterancyFXActiveDuration, GetPlayerSquadCount());
+}
+
+TArray<UNiagaraComponent*> UInfantryVeterancyTestSubsystem::FindEmittingPromotionEffects() const
+{
+	TArray<UNiagaraComponent*> Effects;
+	const UVeterancyFXSettings* Settings = UVeterancyFXSettings::Get();
+	const UNiagaraSystem* System = IsValid(Settings) ? Settings->M_VeterancyNiagaraSystem.Get() : nullptr;
+	if (not IsValid(System))
+	{
+		return Effects;
+	}
+	for (TObjectIterator<UNiagaraComponent> ComponentIt; ComponentIt; ++ComponentIt)
+	{
+		UNiagaraComponent* Component = *ComponentIt;
+		if (not IsValid(Component) || Component->GetWorld() != GetWorld() || Component->GetAsset() != System)
+		{
+			continue;
+		}
+		// A released effect is asked to stop and lets its last particles die; it no longer counts.
+		if (Component->IsActive() && Component->GetRequestedExecutionState() == ENiagaraExecutionState::Active)
+		{
+			Effects.Add(Component);
+		}
+	}
+	return Effects;
+}
+
+int32 UInfantryVeterancyTestSubsystem::GetPlayerSquadCount() const
+{
+	int32 PlayerSquadCount = 0;
+	for (const FInfantryVeterancyTestSquad& TestSquad : M_TestSquads)
+	{
+		const URTSComponent* RTSComponent = TestSquad.Squad.IsValid() ? TestSquad.Squad->GetRTSComponent() : nullptr;
+		PlayerSquadCount += IsValid(RTSComponent) && FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()) ? 1 : 0;
+	}
+	return PlayerSquadCount;
+}
+
+float UInfantryVeterancyTestSubsystem::GetDistanceToNearestPlayerSquadEffectSpot(const FVector& Location) const
+{
+	float NearestDistance = TNumericLimits<float>::Max();
+	for (const FInfantryVeterancyTestSquad& TestSquad : M_TestSquads)
+	{
+		const ASquadController* Squad = TestSquad.Squad.Get();
+		const URTSComponent* RTSComponent = IsValid(Squad) ? Squad->GetRTSComponent() : nullptr;
+		const URTSExperienceComp* Experience = IsValid(Squad) ? Squad->GetExperienceComponent() : nullptr;
+		if (not IsValid(RTSComponent) || not IsValid(Experience)
+			|| not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
+		{
+			continue;
+		}
+		const FVector EffectSpot = Squad->GetActorLocation() + Experience->M_VeterancyFXLocationOffset;
+		NearestDistance = FMath::Min(NearestDistance, static_cast<float>(FVector::Dist(Location, EffectSpot)));
+	}
+	return NearestDistance;
+}
+
+FVector UInfantryVeterancyTestSubsystem::GetSquadsCentre() const
+{
+	FVector Sum = FVector::ZeroVector;
+	int32 SquadCount = 0;
+	for (const FInfantryVeterancyTestSquad& TestSquad : M_TestSquads)
+	{
+		if (TestSquad.Squad.IsValid())
+		{
+			Sum += TestSquad.Squad->GetActorLocation();
+			++SquadCount;
+		}
+	}
+	return SquadCount > 0 ? Sum / static_cast<float>(SquadCount) : M_Anchor;
+}
+
+void UInfantryVeterancyTestSubsystem::CheckPromotionEffects()
+{
+	const FString Prefix = FString::Printf(TEXT("level%d_promotion_effect"), M_PromotedLevel + 1);
+	const TArray<UNiagaraComponent*> Effects = FindEmittingPromotionEffects();
+	const int32 PlayerSquadCount = GetPlayerSquadCount();
+	// Squads promoted in the same tick: with one shared component only the last promoted squad showed the effect.
+	Check(Effects.Num() == PlayerSquadCount && PlayerSquadCount > 0, Prefix + TEXT("_one_per_promoted_player_squad"),
+	      FString::Printf(TEXT("effects=%d player_squads=%d"), Effects.Num(), PlayerSquadCount));
+	for (UNiagaraComponent* Effect : Effects)
+	{
+		CheckPromotionEffectDrawn(Effect, Prefix);
+		if (M_SeenEffectComponents.Contains(Effect))
+		{
+			++M_ReusedEffectComponentCount;
+			continue;
+		}
+		M_SeenEffectComponents.Add(Effect);
+	}
+}
+
+void UInfantryVeterancyTestSubsystem::CheckPromotionEffectDrawn(const UNiagaraComponent* Effect,
+                                                                const FString& Prefix)
+{
+	using namespace InfantryVeterancyTestPrivate;
+	const AActor* EffectOwner = Effect->GetOwner();
+	const FVector Location = Effect->GetComponentLocation();
+	const float DistanceToSquad = GetDistanceToNearestPlayerSquadEffectSpot(Location);
+	const FString Details = FString::Printf(
+		TEXT("%s registered=%d should_render=%d owner=%s owner_hidden=%d at=(%.0f,%.0f,%.0f) from_squad_spot=%.0fcm bounds_radius=%.0fcm"),
+		*Effect->GetName(), Effect->IsRegistered() ? 1 : 0, Effect->ShouldRender() ? 1 : 0, *GetNameSafe(EffectOwner),
+		IsValid(EffectOwner) && EffectOwner->IsHidden() ? 1 : 0, Location.X, Location.Y, Location.Z, DistanceToSquad,
+		Effect->Bounds.SphereRadius);
+	Check(Effect->IsRegistered() && Effect->ShouldRender(), Prefix + TEXT("_drawn"), Details);
+	Check(DistanceToSquad <= PromotionEffectSpotTolerance, Prefix + TEXT("_at_its_squad"), Details);
+}
+
+void UInfantryVeterancyTestSubsystem::CheckPromotionEffectsReleased()
+{
+	const FString Prefix = FString::Printf(TEXT("level%d_promotion_effect"), M_PromotedLevel + 1);
+	const int32 StillEmittingCount = FindEmittingPromotionEffects().Num();
+	FString SeenComponents;
+	for (const TWeakObjectPtr<UNiagaraComponent>& SeenComponent : M_SeenEffectComponents)
+	{
+		const UNiagaraComponent* Component = SeenComponent.Get();
+		SeenComponents += IsValid(Component)
+			                  ? FString::Printf(TEXT(" %s:active=%d,pool_state=%d"), *Component->GetName(),
+			                                    Component->IsActive() ? 1 : 0,
+			                                    static_cast<int32>(Component->PoolingMethod))
+			                  : TEXT(" gone");
+	}
+	Check(StillEmittingCount == 0, Prefix + TEXT("_released_after_its_duration"),
+	      FString::Printf(TEXT("still_emitting=%d seen:%s"), StillEmittingCount, *SeenComponents));
+}
+
 void UInfantryVeterancyTestSubsystem::CheckPromotedSquad(FInfantryVeterancyTestSquad& TestSquad)
 {
 	const FString Prefix = FString::Printf(TEXT("%s_level%d"), *TestSquad.Label, M_PromotedLevel + 1);
-	const URTSExperienceComp* Experience = TestSquad.Squad.IsValid()
-		                                       ? TestSquad.Squad->GetExperienceComponent()
-		                                       : nullptr;
+	if (not TestSquad.Squad.IsValid())
+	{
+		Check(false, Prefix + TEXT("_squad_alive"));
+		return;
+	}
+	const URTSExperienceComp* Experience = TestSquad.Squad->GetExperienceComponent();
 	const int32 Level = IsValid(Experience) ? Experience->GetCurrentLevel() : INDEX_NONE;
 	Check(Level == M_PromotedLevel, Prefix + TEXT("_reached"), FString::Printf(TEXT("level=%d soldiers=%d"), Level,
 	      TestSquad.Squad.IsValid() ? TestSquad.Squad->GetSquadUnitsChecked().Num() : 0));
@@ -488,6 +692,10 @@ void UInfantryVeterancyTestSubsystem::TickCheckingReinforcement()
 		// Same as level 5 (M_PromotedLevel is still the last level): no bonus lost, none applied twice.
 		CheckStatsMatchLevel(TestSquad, Stats, Prefix);
 	}
+	// Ten promotions of player squads went through the pool; far fewer components than that must have served them.
+	Check(M_ReusedEffectComponentCount > 0, TEXT("promotion_effect_components_reused_from_pool"),
+	      FString::Printf(TEXT("components_seen=%d reuses=%d"), M_SeenEffectComponents.Num(),
+	                      M_ReusedEffectComponentCount));
 	RequestScreenshot(TEXT("AfterReinforce"));
 	Finish();
 }
@@ -528,6 +736,59 @@ void UInfantryVeterancyTestSubsystem::ViewFrom(const FVector& Focus, const float
 	M_Camera->SetActorLocationAndRotation(Focus - ViewRotation.Vector() * Distance, ViewRotation);
 	// The game's own camera takes the view back; it is handed to the test camera again every frame.
 	Controller->SetViewTarget(M_Camera);
+}
+
+void UInfantryVeterancyTestSubsystem::ViewFromGameCamera(const FVector& Focus)
+{
+	ACPPController* Controller = FRTS_Statics::GetRTSController(GetWorld());
+	if (not IsValid(Controller))
+	{
+		return;
+	}
+	Controller->SetViewTarget(Controller->GetPawn());
+	// The camera only moves while unlocked; it is locked again so the machine's cursor does not scroll it away.
+	Controller->SetCameraMovementDisabled(false);
+	// Focusing puts the camera back at its base zoom, so the test's zoom is set after it.
+	Controller->FocusCameraOnLocation(Focus);
+	if (const UPlayerCameraController* CameraController = Controller->GetValidPlayerCameraController())
+	{
+		FRotator ArmRotation;
+		if (M_GameCameraBaseArmLength < 0.f
+			&& CameraController->GetScriptedCameraArmState(M_GameCameraBaseArmLength, ArmRotation))
+		{
+			UE_LOG(LogRTSInfantryVeterancyTest, Display, TEXT("RTS_INFVET_TEST game camera base arm length=%.0f"),
+			       M_GameCameraBaseArmLength);
+		}
+		// The scripted-shot zoom: it also applies while the camera is locked.
+		const float ZoomFraction = bM_IsGameCameraZoomedIn
+			                           ? InfantryVeterancyTestPrivate::GameCameraCloseZoomFraction
+			                           : 1.f;
+		if (M_GameCameraBaseArmLength > 0.f)
+		{
+			CameraController->ApplyScriptedCameraArmLength(M_GameCameraBaseArmLength * ZoomFraction);
+		}
+	}
+	Controller->SetCameraMovementDisabled(true);
+}
+
+void UInfantryVeterancyTestSubsystem::HoldFireOfAllSquads() const
+{
+	for (const FInfantryVeterancyTestSquad& TestSquad : M_TestSquads)
+	{
+		ASquadController* Squad = TestSquad.Squad.Get();
+		if (not IsValid(Squad) || not Squad->GetIsSquadFullyLoadedAndInitialized())
+		{
+			continue;
+		}
+		for (const ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+		{
+			AInfantryWeaponMaster* Weapon = IsValid(Soldier) ? Soldier->GetInfantryWeapon() : nullptr;
+			if (IsValid(Weapon))
+			{
+				Weapon->DisableWeaponSearch();
+			}
+		}
+	}
 }
 
 void UInfantryVeterancyTestSubsystem::RequestScreenshot(const FString& Label)

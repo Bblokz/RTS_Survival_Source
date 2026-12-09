@@ -25,6 +25,8 @@
 #include "GameExplosionManager/ExplosionManager.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/FactionSystem/Factions/Factions.h"
 #include "RTS_Survival/Game/GameSettings/VeterancyFXSettings.h"
@@ -50,6 +52,8 @@ namespace
 	constexpr float TankTurretTurnRateMultiplier = 1.1f;
 	// Harvesters shuttle short legs between fields and drop-offs and pivot at both ends (owner QA 2026-12-04: was 40).
 	constexpr float HarvesterBaseTurnRate = 60.f;
+	// Nomadic trucks turn like harvesters (owner QA 2026-12-09: was a flat 40 deg/s without the tank multiplier).
+	constexpr float NomadicTruckBaseTurnRate = 60.f;
 }
 
 
@@ -649,7 +653,7 @@ void ACPPGameState::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(M_VeterancyFXDormantTimerHandle);
+		World->GetTimerManager().ClearTimer(M_VeterancySoundStopTimerHandle);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -4009,8 +4013,13 @@ void ACPPGameState::InitAllGameLightWeapons()
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flak38_20MM, WeaponData);
 
 	// Flakvierling 38 20mm (Sd.Kfz. 7/1): same stats as the Flak 38, own name for its own weapon icon.
+	// Its volleys are 0.5 s apart, so every volley plays its own barrel kick (and hull feedback).
 	WeaponData.WeaponName = EWeaponName::Flakvierling38_20MM;
-	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flakvierling38_20MM, WeaponData);
+	{
+		FWeaponData HalfTrackFlakvierlingData = WeaponData;
+		HalfTrackFlakvierlingData.bPlayFireAnimationPerBurstRound = true;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flakvierling38_20MM, HalfTrackFlakvierlingData);
+	}
 
 	// Emplaced Flakvierling: one multi projectile weapon on all four barrels, so a magazine round is a volley of four
 	// and the stats stay per projectile (same gun, same damage). Its turret fires random bursts of 4-6 volleys
@@ -4024,6 +4033,8 @@ void ACPPGameState::InitAllGameLightWeapons()
 		EmplacedFlakvierlingData.BaseCooldown = EmplacedFlakvierlingBurstPause;
 		// Its launch sound is a recorded quad burst with its echo, played once per burst.
 		EmplacedFlakvierlingData.bPlayLaunchSoundOncePerBurst = true;
+		// Every volley kicks the barrels (short Montage_Flak4_Volley1-4 that re-kick 0.14 s apart).
+		EmplacedFlakvierlingData.bPlayFireAnimationPerBurstRound = true;
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flakvierling38_20MM_Emplaced, EmplacedFlakvierlingData);
 	}
 
@@ -9746,7 +9757,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = HQVisionRadius;
 	NomadicData.VisionRadiusAsTruck = T2TankVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {
 		{ERTSResourceType::Resource_Radixite, HQBaseRadixiteStorage},
@@ -9785,7 +9796,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T1BuildingVisionRadius - 200;
 	NomadicData.VisionRadiusAsTruck = T1TankVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerGammaFacility, NomadicData);
@@ -9822,7 +9833,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T1BuildingVisionRadius - 200;
 	NomadicData.VisionRadiusAsTruck = T1TankVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {
 		{ERTSResourceType::Resource_Radixite, RefineryRadixiteStorage}
@@ -9858,7 +9869,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T1BuildingVisionRadius - 200;
 	NomadicData.VisionRadiusAsTruck = T1TankVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {
 		{ERTSResourceType::Resource_Metal, MetalVaultMetalStorage},
@@ -9914,7 +9925,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T1BuildingVisionRadius;
 	NomadicData.VisionRadiusAsTruck = T1TankVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerBarracks, NomadicData);
@@ -9956,7 +9967,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T1BuildingVisionRadius;
 	NomadicData.VisionRadiusAsTruck = T1TankVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerMechanizedDepot, NomadicData);
@@ -10002,7 +10013,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T1BuildingVisionRadius + 500;
 	NomadicData.VisionRadiusAsTruck = T1TankVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerLightSteelForge, NomadicData);
@@ -10049,7 +10060,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T2BuildingRadius;
 	NomadicData.VisionRadiusAsTruck = T2BuildingVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerCommunicationCenter, NomadicData);
@@ -10083,7 +10094,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T2BuildingRadius;
 	NomadicData.VisionRadiusAsTruck = T2BuildingVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerArmory, NomadicData);
@@ -10124,7 +10135,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T2BuildingRadius;
 	NomadicData.VisionRadiusAsTruck = T2BuildingVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerMedTankFactory, NomadicData);
@@ -10157,7 +10168,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = 0; // Missing before, using default
 	NomadicData.VisionRadiusAsTruck = 0; // Missing before, using default
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerTrainingCentre, NomadicData);
@@ -10202,7 +10213,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T2BuildingRadius;
 	NomadicData.VisionRadiusAsTruck = T2BuildingVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	NomadicData.RepairPowerMlt = 2.f;
@@ -10245,7 +10256,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		NomadicData.MaxHealthVehicle);
 	NomadicData.VisionRadiusAsBuilding = T2BuildingRadius;
 	NomadicData.VisionRadiusAsTruck = T2BuildingVisionRadius;
-	NomadicData.VehicleRotationSpeed = 40;
+	NomadicData.VehicleRotationSpeed = NomadicTruckBaseTurnRate * TankTurnRateMultiplier;
 	NomadicData.VehicleMaxSpeedKmh = 20;
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, NomadicData);
@@ -11198,32 +11209,24 @@ void ACPPGameState::BeginPlay_InitVeterancyFXCache()
 		return;
 	}
 
-	UNiagaraSystem* VeterancyNiagaraSystem = VeterancyFXSettings->M_VeterancyNiagaraSystem.LoadSynchronous();
-	if (not IsValid(VeterancyNiagaraSystem))
+	M_VeterancyNiagaraSystem = VeterancyFXSettings->M_VeterancyNiagaraSystem.LoadSynchronous();
+	if (not IsValid(M_VeterancyNiagaraSystem))
 	{
 		RTSFunctionLibrary::ReportError("M_VeterancyNiagaraSystem is not set in project settings.");
-		return;
 	}
 
-	USoundBase* VeterancySound = VeterancyFXSettings->M_VeterancySound.LoadSynchronous();
+	// The sound is set up also without the effect, and the effect plays also without the sound.
+	BeginPlay_InitVeterancySound(*VeterancyFXSettings);
+}
+
+void ACPPGameState::BeginPlay_InitVeterancySound(const UVeterancyFXSettings& VeterancyFXSettings)
+{
+	USoundBase* VeterancySound = VeterancyFXSettings.M_VeterancySound.LoadSynchronous();
 	if (not IsValid(VeterancySound))
 	{
 		RTSFunctionLibrary::ReportError("M_VeterancySound is not set in project settings.");
 		return;
 	}
-
-	M_VeterancyNiagaraComponent = NewObject<UNiagaraComponent>(this, TEXT("M_VeterancyNiagaraComponent"));
-	if (not GetIsValidVeterancyNiagaraComponent())
-	{
-		return;
-	}
-
-	M_VeterancyNiagaraComponent->SetAutoActivate(false);
-	M_VeterancyNiagaraComponent->SetAutoDestroy(false);
-	M_VeterancyNiagaraComponent->SetAsset(VeterancyNiagaraSystem);
-	M_VeterancyNiagaraComponent->SetAbsolute(true, true, true);
-	M_VeterancyNiagaraComponent->SetHiddenInGame(false);
-	M_VeterancyNiagaraComponent->RegisterComponentWithWorld(GetWorld());
 
 	M_VeterancyAudioComponent = NewObject<UAudioComponent>(this, TEXT("M_VeterancyAudioComponent"));
 	if (not GetIsValidVeterancyAudioComponent())
@@ -11235,13 +11238,13 @@ void ACPPGameState::BeginPlay_InitVeterancyFXCache()
 	M_VeterancyAudioComponent->SetSound(VeterancySound);
 	M_VeterancyAudioComponent->SetAbsolute(true, true, true);
 
-	USoundAttenuation* SoundAttenuation = VeterancyFXSettings->M_VeterancySoundAttenuation.LoadSynchronous();
+	USoundAttenuation* SoundAttenuation = VeterancyFXSettings.M_VeterancySoundAttenuation.LoadSynchronous();
 	if (IsValid(SoundAttenuation))
 	{
 		M_VeterancyAudioComponent->AttenuationSettings = SoundAttenuation;
 	}
 
-	USoundConcurrency* SoundConcurrency = VeterancyFXSettings->M_VeterancySoundConcurrency.LoadSynchronous();
+	USoundConcurrency* SoundConcurrency = VeterancyFXSettings.M_VeterancySoundConcurrency.LoadSynchronous();
 	if (IsValid(SoundConcurrency))
 	{
 		M_VeterancyAudioComponent->ConcurrencySet.Reset();
@@ -11249,7 +11252,7 @@ void ACPPGameState::BeginPlay_InitVeterancyFXCache()
 	}
 
 	M_VeterancyAudioComponent->RegisterComponent();
-	SetVeterancyFXDormant();
+	StopVeterancySound();
 }
 
 void ACPPGameState::PlayVeterancyFX(const FVector& VeterancyWorldLocation, const bool bIsPlayerOneOwnedUnit)
@@ -11259,60 +11262,104 @@ void ACPPGameState::PlayVeterancyFX(const FVector& VeterancyWorldLocation, const
 		return;
 	}
 
-	if (not GetIsValidVeterancyNiagaraComponent() || not GetIsValidVeterancyAudioComponent())
-	{
-		return;
-	}
-
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(M_VeterancyFXDormantTimerHandle);
-	}
-
-	SetVeterancyFXDormant();
-	HandleVeterancyFXActivation(VeterancyWorldLocation);
-}
-
-void ACPPGameState::SetVeterancyFXDormant()
-{
-	if (GetIsValidVeterancyNiagaraComponent())
-	{
-		M_VeterancyNiagaraComponent->DeactivateImmediate();
-		M_VeterancyNiagaraComponent->SetVisibility(false);
-	}
-
-	if (GetIsValidVeterancyAudioComponent())
-	{
-		M_VeterancyAudioComponent->Stop();
-		M_VeterancyAudioComponent->SetPaused(false);
-	}
-}
-
-void ACPPGameState::HandleVeterancyFXActivation(const FVector& VeterancyWorldLocation)
-{
 	const UVeterancyFXSettings* VeterancyFXSettings = UVeterancyFXSettings::Get();
 	if (not IsValid(VeterancyFXSettings))
 	{
-		RTSFunctionLibrary::ReportError(
-			"VeterancyFXSettings is invalid in ACPPGameState::HandleVeterancyFXActivation.");
+		RTSFunctionLibrary::ReportError("VeterancyFXSettings is invalid in ACPPGameState::PlayVeterancyFX.");
 		return;
 	}
 
-	M_VeterancyNiagaraComponent->SetWorldLocation(VeterancyWorldLocation);
-	M_VeterancyNiagaraComponent->SetHiddenInGame(false);
-	M_VeterancyNiagaraComponent->SetVisibility(true);
-	M_VeterancyNiagaraComponent->ReinitializeSystem();
+	const float ActiveDuration = VeterancyFXSettings->M_VeterancyFXActiveDuration;
+	PlayPooledVeterancyNiagara(VeterancyWorldLocation, ActiveDuration);
+	PlayVeterancySound(VeterancyWorldLocation, ActiveDuration);
+}
 
-	M_VeterancyNiagaraComponent->Activate(true);
-
-	M_VeterancyAudioComponent->SetWorldLocation(VeterancyWorldLocation);
-	M_VeterancyAudioComponent->Play(0.f);
-
+void ACPPGameState::PlayPooledVeterancyNiagara(const FVector& VeterancyWorldLocation, const float ActiveDuration)
+{
 	UWorld* World = GetWorld();
-	if (not IsValid(World))
+	if (not IsValid(World) || not GetIsValidVeterancyNiagaraSystem())
 	{
 		return;
 	}
+
+	// Manual release: the effect is handed back after its active duration, also when its system loops.
+	constexpr bool bAutoDestroy = false;
+	constexpr bool bAutoActivate = true;
+	UNiagaraComponent* VeterancyNiagaraComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+		World,
+		M_VeterancyNiagaraSystem,
+		VeterancyWorldLocation,
+		FRotator::ZeroRotator,
+		FVector::OneVector,
+		bAutoDestroy,
+		bAutoActivate,
+		ENCPoolMethod::ManualRelease
+	);
+	if (not IsValid(VeterancyNiagaraComponent))
+	{
+		// Nothing is made where nothing can be drawn (a dedicated server, a run without a renderer).
+		return;
+	}
+
+	M_ActiveVeterancyNiagaraComponents.Add(VeterancyNiagaraComponent);
+
+	TWeakObjectPtr<ACPPGameState> WeakThis(this);
+	TWeakObjectPtr<UNiagaraComponent> WeakVeterancyNiagaraComponent(VeterancyNiagaraComponent);
+	FTimerDelegate ReleaseDelegate;
+	ReleaseDelegate.BindLambda([WeakThis, WeakVeterancyNiagaraComponent]()
+	{
+		if (not WeakThis.IsValid())
+		{
+			return;
+		}
+
+		WeakThis->ReleaseVeterancyNiagaraComponent(WeakVeterancyNiagaraComponent.Get());
+	});
+	FTimerHandle ReleaseTimerHandle;
+	World->GetTimerManager().SetTimer(ReleaseTimerHandle, ReleaseDelegate, ActiveDuration, false);
+}
+
+void ACPPGameState::ReleaseVeterancyNiagaraComponent(UNiagaraComponent* VeterancyNiagaraComponent)
+{
+	if (not IsValid(VeterancyNiagaraComponent))
+	{
+		// Destroyed by someone else; drop what is left of it in the list.
+		M_ActiveVeterancyNiagaraComponents.RemoveAllSwap([](const TObjectPtr<UNiagaraComponent>& ActiveComponent)
+		{
+			return not IsValid(ActiveComponent);
+		});
+		return;
+	}
+
+	M_ActiveVeterancyNiagaraComponents.RemoveSingleSwap(VeterancyNiagaraComponent);
+
+	// Stops the emitters; the pool takes the component back when its last particles are gone.
+	VeterancyNiagaraComponent->ReleaseToPool();
+}
+
+void ACPPGameState::StopVeterancySound()
+{
+	if (not GetIsValidVeterancyAudioComponent())
+	{
+		return;
+	}
+
+	M_VeterancyAudioComponent->Stop();
+	M_VeterancyAudioComponent->SetPaused(false);
+}
+
+void ACPPGameState::PlayVeterancySound(const FVector& VeterancyWorldLocation, const float ActiveDuration)
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World) || not GetIsValidVeterancyAudioComponent())
+	{
+		return;
+	}
+
+	World->GetTimerManager().ClearTimer(M_VeterancySoundStopTimerHandle);
+	StopVeterancySound();
+	M_VeterancyAudioComponent->SetWorldLocation(VeterancyWorldLocation);
+	M_VeterancyAudioComponent->Play(0.f);
 
 	TWeakObjectPtr<ACPPGameState> WeakThis(this);
 	FTimerDelegate TimerDelegate;
@@ -11323,27 +11370,22 @@ void ACPPGameState::HandleVeterancyFXActivation(const FVector& VeterancyWorldLoc
 			return;
 		}
 
-		WeakThis->SetVeterancyFXDormant();
+		WeakThis->StopVeterancySound();
 	});
-	World->GetTimerManager().SetTimer(
-		M_VeterancyFXDormantTimerHandle,
-		TimerDelegate,
-		VeterancyFXSettings->M_VeterancyFXActiveDuration,
-		false
-	);
+	World->GetTimerManager().SetTimer(M_VeterancySoundStopTimerHandle, TimerDelegate, ActiveDuration, false);
 }
 
-bool ACPPGameState::GetIsValidVeterancyNiagaraComponent() const
+bool ACPPGameState::GetIsValidVeterancyNiagaraSystem() const
 {
-	if (IsValid(M_VeterancyNiagaraComponent))
+	if (IsValid(M_VeterancyNiagaraSystem))
 	{
 		return true;
 	}
 
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
 		this,
-		"M_VeterancyNiagaraComponent",
-		"GetIsValidVeterancyNiagaraComponent",
+		"M_VeterancyNiagaraSystem",
+		"GetIsValidVeterancyNiagaraSystem",
 		this
 	);
 	return false;

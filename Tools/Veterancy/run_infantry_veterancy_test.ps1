@@ -1,6 +1,7 @@
-# Runs -InfantryVeterancyValidate headless on the DebugGame build (Units/Squads/Tests/InfantryVeterancy): a German and a
-# Soviet infantry squad are promoted through all 5 levels; per level it checks the level-up behaviour, the soldier stat
-# bonuses and the health bar rank icon, then re-runs the reinforcement re-init and checks no bonus was lost.
+# Runs -InfantryVeterancyValidate headless on the DebugGame build (Units/Squads/Tests/InfantryVeterancy): two German and
+# a Soviet infantry squad are promoted through all 5 levels; per level it checks the level-up behaviour, the soldier stat
+# bonuses, the health bar rank icon and the promotion effect (one pooled Niagara component per promoted player squad,
+# pictured from the game's camera), then re-runs the reinforcement re-init and checks no bonus was lost.
 # Hold Saved/AgentLocks/debuggame_build.lockdir. Screenshots: Saved/InfantryVeterancyTest.
 param(
     [string]$Log = "$PSScriptRoot\..\..\..\Saved\Logs\InfantryVeterancyValidate.log"

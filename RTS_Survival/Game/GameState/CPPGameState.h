@@ -35,6 +35,8 @@ enum class ETankSubtype : uint8;
 class UGameUnitManager;
 class RTS_SURVIVAL_API UGameResourceManager;
 class UNiagaraComponent;
+class UNiagaraSystem;
+class UVeterancyFXSettings;
 class UResourceComponent;
 class UResourceDropOff;
 class URTSGameSettingsHandler;
@@ -226,7 +228,8 @@ public:
 	FString GetGameTimeAsString(const EGameTimeUnit GameTimeUnit) const;
 
 	/**
-	 * @brief Plays the cached veterancy FX at the provided unit location for player one only.
+	 * @brief Plays the promotion effect at the unit: a Niagara component from the engine's pool per promoted unit,
+	 * so units promoted together each show theirs, and the one cached sound. For player one only.
 	 * @param VeterancyWorldLocation The location where the effect should be played.
 	 * @param bIsPlayerOneOwnedUnit Whether the promoted unit is owned by player one.
 	 */
@@ -472,18 +475,27 @@ FBxpOptionData InitBxpOptionEntry(const EBuildingExpansionType Type,
 	void InitializeSmallArmsProjectileManager();
 	void InitializeWeaponVFXSettings();
 	void BeginPlay_InitVeterancyFXCache();
-	void SetVeterancyFXDormant();
-	void HandleVeterancyFXActivation(const FVector& VeterancyWorldLocation);
-	bool GetIsValidVeterancyNiagaraComponent() const;
+	void BeginPlay_InitVeterancySound(const UVeterancyFXSettings& VeterancyFXSettings);
+	void StopVeterancySound();
+	void PlayVeterancySound(const FVector& VeterancyWorldLocation, const float ActiveDuration);
+	void PlayPooledVeterancyNiagara(const FVector& VeterancyWorldLocation, const float ActiveDuration);
+	void ReleaseVeterancyNiagaraComponent(UNiagaraComponent* VeterancyNiagaraComponent);
+	bool GetIsValidVeterancyNiagaraSystem() const;
 	bool GetIsValidVeterancyAudioComponent() const;
 
+	// Loaded at begin play and kept, so a promotion never waits on a load.
 	UPROPERTY()
-	TObjectPtr<UNiagaraComponent> M_VeterancyNiagaraComponent;
+	TObjectPtr<UNiagaraSystem> M_VeterancyNiagaraSystem;
+
+	// The promotion effects playing now. They belong to the engine's Niagara pool and not to this actor: a game
+	// state is a hidden actor, and a component owned by a hidden actor is never drawn.
+	UPROPERTY()
+	TArray<TObjectPtr<UNiagaraComponent>> M_ActiveVeterancyNiagaraComponents;
 
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> M_VeterancyAudioComponent;
 
-	FTimerHandle M_VeterancyFXDormantTimerHandle;
+	FTimerHandle M_VeterancySoundStopTimerHandle;
 
 	 TWeakObjectPtr<UMaterialParameterCollectionInstance> M_MPC_Time_Instance;
 
