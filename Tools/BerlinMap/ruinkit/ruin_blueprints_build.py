@@ -62,7 +62,8 @@ DUST_COLOR = (0.30, 0.27, 0.23, 1.0)
 # Death class per piece id (the part of the mesh suffix before the first underscore).
 DEATH_CLASS_OF = {'E1': 'hero', 'E2': 'hero', 'E3': 'core', 'B7': 'core', 'B3': 'tall', 'B4': 'tall', 'B5': 'tall',
                   'B2': 'two_storey', 'E7': 'two_storey', 'B1': 'one_storey', 'E5': 'one_storey', 'E6': 'one_storey',
-                  'B6': 'stub', 'E4': 'stub', 'B8': 'bed'}
+                  'B6': 'stub', 'E4': 'stub', 'B8': 'bed',
+                  'G1': 'one_storey'}     # G1 garden archway (Field_BerlinKanal r7): sinks as one piece, no heap
 # Per death class:
 #   sink      share of the mesh height that goes into the ground
 #   time      seconds the sink takes
@@ -95,6 +96,8 @@ DEATH_PIECE = {
     'E6_HeapFin_A': dict(heap=False), 'E6_HeapFin_B': dict(heap=False),
     'E2_Courtyard': dict(sink=0.60), 'E3_CoreRow': dict(sink=0.60), 'B7_WallCore': dict(sink=0.55),
     'B3_Facade4St': dict(sink=0.65), 'B4_Firewall': dict(sink=0.65), 'B5_CornerL': dict(sink=0.60),
+    # the arch must not stay standing low over a passage that the navmesh then calls open: only pier stubs remain
+    'G1_GardenArch': dict(sink=0.90),
 }
 # Heap spots that differ from footprint_table.json (suffix -> {index of the "dead" entry: (x, y)}).
 #   B7 is one wall line; the table's heap at the centre lay astride the wall stump. It now lies in front of it.
@@ -153,6 +156,8 @@ PIECES = {
     'E5_Shell1St_A': ('filler', 1400, 8), 'E5_Shell1St_B': ('filler', 1400, 8),
     'E6_HeapFin_A': ('filler', 1100, 8), 'E6_HeapFin_B': ('filler', 1100, 8),
     'E7_HalfHouse_A': ('filler', 1800, 8), 'E7_HalfHouse_B': ('filler', 1800, 8),
+    # brick garden archway, 2.4 m passage (BerlinRuinKit/Model/GardenArch): a little tougher than a Med garden wall
+    'G1_GardenArch': ('slab', 1000, 8),
 }
 FALLBACK_BY_ID = {'E1': 'hero', 'E2': 'hero', 'E3': 'core', 'B7': 'core', 'B6': 'stub', 'E4': 'stub', 'B8': 'rubble'}
 FALLBACK_HEALTH = {'hero': (5500, 15), 'core': (7000, 20), 'slab': (2500, 10), 'filler': (1400, 8), 'stub': (700, 5),

@@ -47,8 +47,11 @@ CANAL_BED_Z = -420.0
 WATER_Z = -150.0
 # earth dams under the crossings: (feature id, half width cm). Decks/parapets are meshes on top.
 # freight-yard sidings (polish r2, critique_r1 #7): two tracks inside the yard pad, the parked train stands on the first
-SIDINGS = [[[33800.0, -28000.0], [30500.0, -27750.0], [26200.0, -27200.0]],
-           [[33800.0, -26700.0], [30500.0, -26450.0], [27000.0, -26000.0]]]
+# round 15 (2026-12-09, bku_rail_yard.py): both sidings now start at the yard throat's branch ends (two switches join
+# them to the main line on the town side), so siding 1 starts further west and siding 2 19 m further east. The throat
+# itself (lead + branch, its ramp off the embankment) is a mesh plus a terrain bed that bku_r6_gen.py re-applies.
+SIDINGS = [[[24684.4, -27006.6], [26200.0, -27200.0], [30500.0, -27750.0], [33800.0, -28000.0]],
+           [[28893.9, -26252.4], [30500.0, -26450.0], [33800.0, -26700.0]]]
 # polish r3 (critique_r2 #2): the tram depot is a 60 x 40 m rectangle on the side street west of the HQ build area
 DEPOT = {"centre": [-23500.0, -11500.0], "half": [3000.0, 2000.0]}
 DAMS = (("road_bridge", 1000.0), ("rail_bridge", 560.0), ("weir", 260.0))
