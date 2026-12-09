@@ -271,14 +271,20 @@ namespace SquadMovePlannerPrivate
 			const float FacingAlignment = FVector::DotProduct(
 				-CoverPoint.CoverNormal.GetSafeNormal2D(),
 				SquadFacing);
-			if (Request.bFacingChosenByPlayer && FacingAlignment < Settings.MinimumChosenFacingAlignment)
+			// An emplacement's gun turns all the way round, so its crew's spot serves every facing.
+			const bool bIsEmplacementOperatorSlot = CoverPoint.bIsEmplacementOperatorSlot;
+			if (Request.bFacingChosenByPlayer && not bIsEmplacementOperatorSlot &&
+				FacingAlignment < Settings.MinimumChosenFacingAlignment)
 			{
 				continue;
 			}
+			const float FacingPenalty = bIsEmplacementOperatorSlot
+				? -Settings.EmplacementOperatorBonus
+				: (1.0f - FacingAlignment) * 0.5f * Settings.FacingMisalignmentPenalty;
 			FCoverCandidate& Candidate = Candidates.AddDefaulted_GetRef();
 			Candidate.CoverPointIndex = CoverPointIndex;
 			Candidate.Score = FMath::Sqrt(DistanceSquared)
-				+ (1.0f - FacingAlignment) * 0.5f * Settings.FacingMisalignmentPenalty
+				+ FacingPenalty
 				- (Request.PreviousCoverPointIds.Contains(CoverPoint.PointId) ? Settings.PreviousPlanBonus : 0.0f);
 		}
 		Candidates.Sort([](const FCoverCandidate& Left, const FCoverCandidate& Right)

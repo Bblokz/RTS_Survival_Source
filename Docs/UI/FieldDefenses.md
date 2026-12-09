@@ -179,6 +179,8 @@ finished crane stays.
 
 The HQ's fourth tab, Barriers, holds procedural defenses that the player drags out. The first one is the field trench, `BTX_GerFieldTrench`. It does not go through the trainer's queue.
 
+The tab's last four options are the trench positions (MG 42, Panzerschreck, mortar, observation post), which are set onto pieces of a dug trench: see [TrenchPositions.md](TrenchPositions.md). Since they were added, the Breakthrough Doctrine's four bunkers have a tab of their own, Bunkers.
+
 - **Picking it:** `UTrainingMenuManager::OnLeftClickFieldDefenseItem` catches the trench and calls `ACPPController::StartFieldTrenchPlacement`, which turns on `EPlayerBuildingPreviewMode::FieldTrenchPreviewMode`.
 - **Always German:** the HQ's trench is the German kit, `SM_FieldTrench_*`. The runtime trench is the C++ `ARTSFieldTrench`, with no Blueprint child: `TrenchClass` is the C++ class and no Blueprint overrides it. `UFieldTrenchPlacementComponent` calls `SetKit(EFieldTrenchKit::German)` on it right after spawning it, before any piece exists, so even a Blueprint set as `TrenchClass` cannot make it Soviet. Soviet trenches are dug only by the enemy AI ([../EnemyAI/EnemyBaseTrenches.md](../EnemyAI/EnemyBaseTrenches.md)).
 - **Laying it out:** `UFieldTrenchPlacementComponent`, which lives on the controller, handles the clicks (`Player/ConstructionPreview/FieldTrenchPlacement`).

@@ -8,7 +8,9 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -32,6 +34,22 @@ namespace RTSFieldTrenchPrivate
 	// Two ports join where they lie on one spot and point away from each other; the planner puts them there exactly,
 	// a stretched closing straight to within a few millimetres.
 	constexpr float PortJoinToleranceCm = 5.0f;
+
+	// The cover sockets of the kit pieces (cargo_1, cargo_2, ...): a soldier stands on each.
+	const TCHAR* const CoverSocketNamePrefix = TEXT("cargo");
+	// Every cover socket lies this far from the trench's centreline (the kit's socket inset); a trench position's
+	// post stands on the centreline beside its socket.
+	constexpr float CoverSocketInsetCm = 49.5f;
+	// The soldier at a trench position walks around its post on a circle of the socket inset; the other sockets
+	// this close to the post stay empty so he has room (the two beside it on the far wall lie 80 cm away).
+	constexpr float ModificationClearRadiusCm = 100.0f;
+	// Two posts stand at least this far apart, so the guns of neighbouring pieces do not turn through each other.
+	constexpr float ModificationSpacingCm = 180.0f;
+
+	bool GetIsCoverSocketName(const FName SocketName)
+	{
+		return SocketName.ToString().StartsWith(CoverSocketNamePrefix, ESearchCase::IgnoreCase);
+	}
 	constexpr float PortJoinYawToleranceDegrees = 5.0f;
 
 	bool GetDoPortsJoin(const FFieldTrenchOpenPort& PortA, const FFieldTrenchOpenPort& PortB)
@@ -93,6 +111,16 @@ void ARTSFieldTrench::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearAllTimersForObject(this);
 	ReleaseStartAnchor();
+	// The trench positions are actors of their own; they go with the trench they stand in.
+	for (FFieldTrenchPieceRuntime& Piece : M_Pieces)
+	{
+		if (IsValid(Piece.Modification))
+		{
+			Piece.Modification->ReleaseOperator();
+			Piece.Modification->Destroy();
+		}
+		Piece.Modification = nullptr;
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -668,20 +696,291 @@ void ARTSFieldTrench::GetUsableCoverSockets(TArray<FRTSActorCoverSocket>& OutCov
 		{
 			continue;
 		}
-		const FVector PieceUp = Piece.GroundTransform.GetRotation().GetUpVector();
-		const FVector PieceGround = Piece.GroundTransform.GetLocation();
-		// The cover finder keeps the sockets whose names mark cover; the others are passed along unread.
-		for (const FName& SocketName : Piece.Component->GetAllSocketNames())
+		AppendCoverSocketsOfPiece(Piece, OutCoverSockets);
+	}
+}
+
+void ARTSFieldTrench::AppendCoverSocketsOfPiece(
+	const FFieldTrenchPieceRuntime& Piece,
+	TArray<FRTSActorCoverSocket>& OutCoverSockets) const
+{
+	const FVector PieceUp = Piece.GroundTransform.GetRotation().GetUpVector();
+	const FVector PieceGround = Piece.GroundTransform.GetLocation();
+	const bool bHasModification = IsValid(Piece.Modification);
+	// The cover finder keeps the sockets whose names mark cover; the others are passed along unread.
+	for (const FName& SocketName : Piece.Component->GetAllSocketNames())
+	{
+		const FTransform SocketTransform = Piece.Component->GetSocketTransform(SocketName, RTS_World);
+		const FVector SocketLocation = SocketTransform.GetLocation();
+		const bool bIsOperatorSocket = bHasModification &&
+			Piece.Modification->GetSlot().OperatorSocketName == SocketName;
+		const bool bIsKeptClear = bHasModification && not bIsOperatorSocket && FVector::Dist2D(
+			SocketLocation, Piece.Modification->GetSlot().PivotLocation) < RTSFieldTrenchPrivate::ModificationClearRadiusCm;
+		if (bIsKeptClear)
 		{
-			FRTSActorCoverSocket& CoverSocket = OutCoverSockets.AddDefaulted_GetRef();
-			CoverSocket.SocketName = SocketName;
-			CoverSocket.WorldTransform = Piece.Component->GetSocketTransform(SocketName, RTS_World);
-			// The sockets lie on the trench floor, level with its planks; the soldier walks to the ground right under
-			// his socket, which the trench leaves to the navigation mesh, and is snapped onto the socket from there.
-			const FVector SocketLocation = CoverSocket.WorldTransform.GetLocation();
-			CoverSocket.ApproachLocation = SocketLocation + PieceUp * FVector::DotProduct(PieceGround - SocketLocation, PieceUp);
+			continue;
+		}
+		FRTSActorCoverSocket& CoverSocket = OutCoverSockets.AddDefaulted_GetRef();
+		CoverSocket.SocketName = SocketName;
+		CoverSocket.WorldTransform = SocketTransform;
+		CoverSocket.bIsEmplacementOperatorSlot = bIsOperatorSocket;
+		if (bIsOperatorSocket)
+		{
+			CoverSocket.Emplacement = Piece.Modification;
+		}
+		// The sockets lie on the trench floor, level with its planks; the soldier walks to the ground right under
+		// his socket, which the trench leaves to the navigation mesh, and is snapped onto the socket from there.
+		CoverSocket.ApproachLocation = SocketLocation + PieceUp * FVector::DotProduct(PieceGround - SocketLocation, PieceUp);
+	}
+}
+
+void ARTSFieldTrench::OnSoldierCoverSocketChanged(ASquadUnit* SquadUnit, const bool bIsOnSocket)
+{
+	// A soldier who gives his socket up is noticed by the position itself, also when he dies on it.
+	if (not bIsOnSocket || not IsValid(SquadUnit))
+	{
+		return;
+	}
+	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
+	{
+		if (IsValid(Piece.Modification))
+		{
+			Piece.Modification->OnSoldierTookCoverSocket(SquadUnit);
 		}
 	}
+}
+
+ETrenchModificationRefusal ARTSFieldTrench::GetModificationRefusal(const int32 PieceIndex, const int32 Player) const
+{
+	if (not M_Pieces.IsValidIndex(PieceIndex) || not IsValid(M_Pieces[PieceIndex].Component))
+	{
+		return ETrenchModificationRefusal::NoTrenchPiece;
+	}
+	// Plans and trenches set up by script or laid along a spline have no player.
+	if (not FRTSPlayers::IsValidPlayer(M_OwningPlayer) || Player != M_OwningPlayer)
+	{
+		return ETrenchModificationRefusal::NotOwnTrench;
+	}
+	const FFieldTrenchPieceRuntime& Piece = M_Pieces[PieceIndex];
+	if (Piece.State != EFieldTrenchPieceState::Built)
+	{
+		return ETrenchModificationRefusal::PieceNotBuilt;
+	}
+	// End caps come and go as trenches are joined and sold, so nothing is set onto them.
+	if (Piece.Placement.Piece == EFieldTrenchPiece::End)
+	{
+		return ETrenchModificationRefusal::PieceTakesNoPosition;
+	}
+	if (IsValid(Piece.Modification))
+	{
+		return ETrenchModificationRefusal::PieceAlreadyHasPosition;
+	}
+	return ETrenchModificationRefusal::None;
+}
+
+ETrenchModificationRefusal ARTSFieldTrench::GetModificationRefusalAtSlot(
+	const int32 PieceIndex,
+	const int32 Player,
+	const FTrenchModificationSlot& Slot) const
+{
+	const ETrenchModificationRefusal PieceRefusal = GetModificationRefusal(PieceIndex, Player);
+	if (PieceRefusal != ETrenchModificationRefusal::None)
+	{
+		return PieceRefusal;
+	}
+	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
+	{
+		const bool bIsTooClose = IsValid(Piece.Modification) && FVector::Dist2D(
+			Piece.Modification->GetSlot().PivotLocation, Slot.PivotLocation) < RTSFieldTrenchPrivate::ModificationSpacingCm;
+		if (bIsTooClose)
+		{
+			return ETrenchModificationRefusal::TooCloseToPosition;
+		}
+	}
+	return ETrenchModificationRefusal::None;
+}
+
+float ARTSFieldTrench::FindNearestModificationSlot(
+	const FVector& Location,
+	const float MaxDistance,
+	int32& OutPieceIndex,
+	FTrenchModificationSlot& OutSlot) const
+{
+	// The gun faces the side of the trench the location lies on: the cursor picks which way it looks. Only where no
+	// spot looks that way (a piece with cover on one wall) does a spot facing the other way do.
+	constexpr bool bOnlyFacingLocation = true;
+	const float FacingDistance = FindNearestModificationSlotOnSide(
+		Location, MaxDistance, bOnlyFacingLocation, OutPieceIndex, OutSlot);
+	if (FacingDistance >= 0.0f)
+	{
+		return FacingDistance;
+	}
+	return FindNearestModificationSlotOnSide(Location, MaxDistance, not bOnlyFacingLocation, OutPieceIndex, OutSlot);
+}
+
+float ARTSFieldTrench::FindNearestModificationSlotOnSide(
+	const FVector& Location,
+	const float MaxDistance,
+	const bool bOnlyFacingLocation,
+	int32& OutPieceIndex,
+	FTrenchModificationSlot& OutSlot) const
+{
+	constexpr float NoSlotFound = -1.0f;
+	float NearestDistance = MaxDistance;
+	OutPieceIndex = INDEX_NONE;
+	for (int32 PieceIndex = 0; PieceIndex < M_Pieces.Num(); ++PieceIndex)
+	{
+		const UStaticMeshComponent* PieceComponent = M_Pieces[PieceIndex].Component.Get();
+		if (not IsValid(PieceComponent))
+		{
+			continue;
+		}
+		for (const FName& SocketName : PieceComponent->GetAllSocketNames())
+		{
+			if (not RTSFieldTrenchPrivate::GetIsCoverSocketName(SocketName))
+			{
+				continue;
+			}
+			const FTrenchModificationSlot Slot = MakeModificationSlot(*PieceComponent, SocketName);
+			// Measured to the post on the centreline, which the spots of both walls share, so only the side decides.
+			const FVector PostToLocation = (Location - Slot.PivotLocation) * FVector(1.0f, 1.0f, 0.0f);
+			const float Distance = PostToLocation.Size();
+			const bool bLooksAway = FVector::DotProduct(PostToLocation, FRotator(0.0f, Slot.FacingYaw, 0.0f).Vector()) <= 0.0f;
+			if (Distance > NearestDistance || (bOnlyFacingLocation && bLooksAway))
+			{
+				continue;
+			}
+			NearestDistance = Distance;
+			OutPieceIndex = PieceIndex;
+			OutSlot = Slot;
+		}
+	}
+	return OutPieceIndex == INDEX_NONE ? NoSlotFound : NearestDistance;
+}
+
+FName ARTSFieldTrench::FindNearestCoverSocketOfPiece(
+	const int32 PieceIndex,
+	const FVector& Location,
+	float& InOutNearestDistance) const
+{
+	FName NearestSocketName = NAME_None;
+	const UStaticMeshComponent* PieceComponent = M_Pieces.IsValidIndex(PieceIndex)
+		? M_Pieces[PieceIndex].Component.Get()
+		: nullptr;
+	if (not IsValid(PieceComponent))
+	{
+		return NearestSocketName;
+	}
+	for (const FName& SocketName : PieceComponent->GetAllSocketNames())
+	{
+		const float SocketDistance = FVector::Dist2D(PieceComponent->GetSocketLocation(SocketName), Location);
+		if (RTSFieldTrenchPrivate::GetIsCoverSocketName(SocketName) && SocketDistance <= InOutNearestDistance)
+		{
+			InOutNearestDistance = SocketDistance;
+			NearestSocketName = SocketName;
+		}
+	}
+	return NearestSocketName;
+}
+
+FTrenchModificationSlot ARTSFieldTrench::MakeModificationSlot(
+	const UStaticMeshComponent& PieceComponent,
+	const FName SocketName) const
+{
+	const FTransform SocketTransform = PieceComponent.GetSocketTransform(SocketName, RTS_World);
+	// The socket looks over its own wall, with the centreline behind it.
+	const FVector TowardWall = SocketTransform.GetRotation().GetForwardVector().GetSafeNormal2D();
+	FTrenchModificationSlot Slot;
+	Slot.OperatorSocketName = SocketName;
+	Slot.OperatorSocketLocation = SocketTransform.GetLocation();
+	Slot.PivotLocation = Slot.OperatorSocketLocation - TowardWall * RTSFieldTrenchPrivate::CoverSocketInsetCm;
+	// The gun starts looking from the soldier's socket across the post, so he stands behind it from the start.
+	Slot.FacingYaw = (-TowardWall).Rotation().Yaw;
+	return Slot;
+}
+
+ARTSTrenchModification* ARTSFieldTrench::AddModification(
+	const int32 PieceIndex,
+	const EBuildingExpansionType Type,
+	const FVector& NearLocation)
+{
+	UWorld* World = GetWorld();
+	FTrenchModificationSlot Slot;
+	if (not IsValid(World) || not TryFindFreeModificationSlot(PieceIndex, NearLocation, Slot))
+	{
+		return nullptr;
+	}
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.Owner = this;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ARTSTrenchModification* Modification = World->SpawnActor<ARTSTrenchModification>(
+		ARTSTrenchModification::StaticClass(), FTransform(Slot.PivotLocation), SpawnParameters);
+	if (not IsValid(Modification))
+	{
+		return nullptr;
+	}
+	// Before the gun is spawned: it ignores the walls of the trench it stands in from its first shot.
+	Modification->SetTrench(this);
+	constexpr bool bIsPreview = false;
+	Modification->InitTrenchModification(Type, M_OwningPlayer, Slot, bIsPreview);
+	M_Pieces[PieceIndex].Modification = Modification;
+	Modification->CrewFromOccupiedPiece();
+	// The spots around the post are no cover any more, and the socket behind it is the crew's.
+	ScheduleCoverRefresh();
+	return Modification;
+}
+
+bool ARTSFieldTrench::GetCanAddModification(const int32 PieceIndex, const FVector& NearLocation) const
+{
+	FTrenchModificationSlot Slot;
+	return TryFindFreeModificationSlot(PieceIndex, NearLocation, Slot);
+}
+
+bool ARTSFieldTrench::TryFindFreeModificationSlot(
+	const int32 PieceIndex,
+	const FVector& NearLocation,
+	FTrenchModificationSlot& OutSlot) const
+{
+	if (GetModificationRefusal(PieceIndex, M_OwningPlayer) != ETrenchModificationRefusal::None)
+	{
+		return false;
+	}
+	float NearestDistance = TNumericLimits<float>::Max();
+	const FName NearestSocketName = FindNearestCoverSocketOfPiece(PieceIndex, NearLocation, NearestDistance);
+	if (NearestSocketName.IsNone())
+	{
+		return false;
+	}
+	OutSlot = MakeModificationSlot(*M_Pieces[PieceIndex].Component, NearestSocketName);
+	return GetModificationRefusalAtSlot(PieceIndex, M_OwningPlayer, OutSlot) == ETrenchModificationRefusal::None;
+}
+
+void ARTSFieldTrench::RemoveModification(const int32 PieceIndex)
+{
+	if (not M_Pieces.IsValidIndex(PieceIndex) || not IsValid(M_Pieces[PieceIndex].Modification))
+	{
+		return;
+	}
+	M_Pieces[PieceIndex].Modification->ReleaseOperator();
+	M_Pieces[PieceIndex].Modification->Destroy();
+	M_Pieces[PieceIndex].Modification = nullptr;
+	// The spots around the post are cover again.
+	ScheduleCoverRefresh();
+}
+
+ARTSTrenchModification* ARTSFieldTrench::GetModificationOfPiece(const int32 PieceIndex) const
+{
+	return M_Pieces.IsValidIndex(PieceIndex) ? M_Pieces[PieceIndex].Modification.Get() : nullptr;
+}
+
+int32 ARTSFieldTrench::GetModificationCount() const
+{
+	int32 ModificationCount = 0;
+	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
+	{
+		ModificationCount += IsValid(Piece.Modification) ? 1 : 0;
+	}
+	return ModificationCount;
 }
 
 void ARTSFieldTrench::Tick(const float DeltaSeconds)
@@ -777,6 +1076,12 @@ void ARTSFieldTrench::RegisterPieceComponent(UStaticMeshComponent& Component)
 
 void ARTSFieldTrench::DestroyPieceComponents(const FFieldTrenchPieceRuntime& Piece) const
 {
+	// A trench position stands on its piece and goes with it; its soldier is let go first (its EndPlay).
+	if (IsValid(Piece.Modification) && Piece.Modification->GetOwner() == this)
+	{
+		Piece.Modification->ReleaseOperator();
+		Piece.Modification->Destroy();
+	}
 	// A copied or duplicated trench can come with references to the pieces of the trench it was copied from.
 	if (IsValid(Piece.RampComponent) && Piece.RampComponent->GetOwner() == this)
 	{

@@ -46,6 +46,7 @@ Every trench is planned the way the player's placement plans one (`PlanBuildable
 - **Free:** the AI has no resource pool (`FEnemyResources` only holds `WaveSupply`), so the trench gets an empty cost (`StartConstruction(Pieces, 2, {})`). `MaxTrenchesPerBase`, `MaxTrenchMetresPerBase`, `MaxTrenches` and the cooldown limit it instead.
 - Cover, the anchor claim and the cap when the pit is lost all work as for the player's trench (see "Trench anchors" in [../UI/FieldDefenses.md](../UI/FieldDefenses.md)). Trenches never affect navigation: units walk through them.
 - The player's HQ trench is unaffected and always German ([../Units/SovPitTrenchAnchors.md](../Units/SovPitTrenchAnchors.md)).
+- **Trench positions:** once a trench is fully dug, the component sets DShK positions onto it (`TrySetTrenchPosition`; settings group Trench Positions). The soldier on the spot behind the gun works it, and an unmanned gun calls a soldier of the trench over. See [../UI/TrenchPositions.md](../UI/TrenchPositions.md#ai).
 
 ## Tuning
 

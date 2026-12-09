@@ -46,6 +46,10 @@ struct FSquadMovePlannerSettings
 	// Distance credited to cover already used by the previous plan, so small mouse moves do not reshuffle soldiers.
 	float PreviousPlanBonus = 60.0f;
 
+	// Distance credited to the cover point whose soldier crews an emplacement (the spot behind a trench position's
+	// gun), so the plan mans the gun before it fills the plain cover around it.
+	float EmplacementOperatorBonus = 500.0f;
+
 	// Soldiers without cover line up this far behind the ones that found some.
 	float RegularBehindCoverDistance = 180.0f;
 };

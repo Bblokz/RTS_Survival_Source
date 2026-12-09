@@ -5,14 +5,17 @@
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverSocketSource.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 
 #include "RTSFieldTrench.generated.h"
 
+class ARTSTrenchModification;
 class UFieldTrenchAnchorComponent;
 class UPrimitiveComponent;
+struct FTrenchModificationSlot;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMeshComponent;
@@ -68,6 +71,10 @@ struct FFieldTrenchPieceRuntime
 	// trench puts down itself (sales, a lost anchor, a trench end let go) are free.
 	UPROPERTY()
 	bool bWasPaidFor = false;
+
+	// The trench position set onto this piece (an MG 42 on its post and the like); at most one, gone with the piece.
+	UPROPERTY()
+	TObjectPtr<ARTSTrenchModification> Modification;
 };
 
 /**
@@ -165,6 +172,65 @@ public:
 	/** @return Index of the piece whose mesh or vehicle ramp this is; INDEX_NONE for any other component. */
 	int32 FindPieceIndexOfComponent(const UPrimitiveComponent* Component) const;
 
+	/**
+	 * @brief Whether a trench position may be set onto a piece: only onto a built piece of the player's own runtime
+	 * trench that is no end cap and has no position yet.
+	 * @return Why not; None when it may.
+	 */
+	ETrenchModificationRefusal GetModificationRefusal(const int32 PieceIndex, const int32 Player) const;
+
+	/**
+	 * @brief GetModificationRefusal for one spot of the piece: also refuses a spot whose post would stand against
+	 * the post of a neighbouring piece's position.
+	 * @param Slot A spot of that piece, from FindNearestModificationSlot.
+	 * @return Why not; None when a position may be set there.
+	 */
+	ETrenchModificationRefusal GetModificationRefusalAtSlot(
+		const int32 PieceIndex,
+		const int32 Player,
+		const FTrenchModificationSlot& Slot) const;
+
+	/**
+	 * @brief Finds the spot of this trench nearest to a location whose gun looks toward that location's side of the
+	 * trench: the cursor on the far side turns the position round 180 degrees. Falls back to a spot looking the
+	 * other way only where none looks toward it.
+	 * @param Location Anywhere near the trench, such as the ground under the cursor.
+	 * @param MaxDistance Spots whose post stands further from the location than this (across the ground) are not found.
+	 * @param OutPieceIndex The piece the spot belongs to.
+	 * @param OutSlot Where a position at that spot stands.
+	 * @return The distance to the spot's post across the ground; negative when none is within reach.
+	 */
+	float FindNearestModificationSlot(
+		const FVector& Location,
+		const float MaxDistance,
+		int32& OutPieceIndex,
+		FTrenchModificationSlot& OutSlot) const;
+
+	/**
+	 * @brief Sets a trench position onto a piece, for the trench's player and without paying; whoever asks pays.
+	 * @param PieceIndex A piece GetModificationRefusal allows.
+	 * @param Type A trench position type, see TrenchModifications::FindDefinition.
+	 * @param NearLocation The position stands at the piece's cover socket nearest to this spot.
+	 * @return The position; null when the piece takes none.
+	 */
+	ARTSTrenchModification* AddModification(
+		const int32 PieceIndex,
+		const EBuildingExpansionType Type,
+		const FVector& NearLocation);
+
+	/**
+	 * @brief Whether AddModification would set a position onto the piece, for whoever pays before setting it.
+	 * @param NearLocation As for AddModification.
+	 */
+	bool GetCanAddModification(const int32 PieceIndex, const FVector& NearLocation) const;
+
+	/** @brief Takes the trench position off a piece; its soldier holds the cover socket on as plain cover. */
+	void RemoveModification(const int32 PieceIndex);
+
+	/** @return The trench position on a piece; null when it has none. */
+	ARTSTrenchModification* GetModificationOfPiece(const int32 PieceIndex) const;
+	int32 GetModificationCount() const;
+
 	/** @return Whether a piece is still planned or being dug. */
 	bool GetHasUnbuiltPieces() const { return FindPieceToDig() != INDEX_NONE; }
 
@@ -257,6 +323,8 @@ public:
 
 	// IRTSCoverSocketSource
 	virtual void GetUsableCoverSockets(TArray<FRTSActorCoverSocket>& OutCoverSockets) const override;
+	// A soldier placed on the socket behind a trench position becomes its crew.
+	virtual void OnSoldierCoverSocketChanged(ASquadUnit* SquadUnit, const bool bIsOnSocket) override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -350,6 +418,39 @@ private:
 	// Registers a piece or ramp component as an instance or a construction script component.
 	void RegisterPieceComponent(UStaticMeshComponent& Component);
 	void DestroyPieceComponents(const FFieldTrenchPieceRuntime& Piece) const;
+	/**
+	 * @brief Looks through one piece for a cover socket nearer to a spot than the nearest found so far.
+	 * @param InOutNearestDistance The nearest so far across the ground; lowered when this piece has a nearer socket.
+	 * @return That nearer socket; None when the piece has none.
+	 */
+	FName FindNearestCoverSocketOfPiece(
+		const int32 PieceIndex,
+		const FVector& Location,
+		float& InOutNearestDistance) const;
+	/**
+	 * @brief FindNearestModificationSlot over every cover socket of the trench.
+	 * @param bOnlyFacingLocation Skips the spots whose gun would look away from the location.
+	 */
+	float FindNearestModificationSlotOnSide(
+		const FVector& Location,
+		const float MaxDistance,
+		const bool bOnlyFacingLocation,
+		int32& OutPieceIndex,
+		FTrenchModificationSlot& OutSlot) const;
+	/** @return Where a position stands at one cover socket of a piece: on the centreline beside the socket. */
+	FTrenchModificationSlot MakeModificationSlot(const UStaticMeshComponent& PieceComponent, const FName SocketName) const;
+	/**
+	 * @brief The spot of a piece a position near a location would stand at, when the trench's own player may set one.
+	 * @return False when the piece takes no position there.
+	 */
+	bool TryFindFreeModificationSlot(
+		const int32 PieceIndex,
+		const FVector& NearLocation,
+		FTrenchModificationSlot& OutSlot) const;
+	/** @brief Adds the cover sockets of one built piece; a trench position keeps the spots around its post free. */
+	void AppendCoverSocketsOfPiece(
+		const FFieldTrenchPieceRuntime& Piece,
+		TArray<FRTSActorCoverSocket>& OutCoverSockets) const;
 	void SetPieceMesh(UStaticMeshComponent& PieceComponent, const EFieldTrenchPiece Piece) const;
 	void SetRampMesh(UStaticMeshComponent& RampComponent, const EFieldTrenchPiece Piece) const;
 	// Lays the piece onto the ground: its origin on the ground, its length and width along the slope.

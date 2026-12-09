@@ -91,6 +91,7 @@ struct FPlayerRotationArrowSettings;
 class USquadMovePreviewComponent;
 class UFieldTrenchPlacementComponent;
 class UBarbedWirePlacementComponent;
+class UTrenchModificationPlacementComponent;
 enum class EBarrierLineKind : uint8;
 enum class ERTSResourceType : uint8;
 class UHoverCommandIconComponent;
@@ -102,6 +103,7 @@ enum class ERTSVoiceLine : uint8;
 class UPlayerAudioController;
 class USoundBase;
 struct FMainMenuUICallbacks;
+struct FMissionStartingResources;
 class UW_ChoosePlayerStartLocation;
 class ALandscapedeformManager;
 class UW_HoveringActor;
@@ -291,10 +293,6 @@ struct FPlayerProfileLoadingStatus
 	// Whether to call 	M_PlayerResourceManager->InitializeResourcesSettings(RTSGameSettings) once the profile is loaded.
 	// If not, then the profile was loaded before the game settings were loaded and InitializeResourcesSettings was called immediately.
 	bool bInitializeResourcesSettingsOnLoad = false;
-	// If this is set to true, then the player card profile was loaded before the game settings were loaded.
-	// This means the player Resource Manager could not add resource bonuses provided by those cards immediately.
-	// Instead, the bonuses are now stored in the manager and await for the HQ to be spawned.
-	bool bInitializeHqResourceBonusesFromProfileCardsOnLoad = false;
 	// Mission manager configured starting resources should only be applied once after HQ spawn.
 	bool bM_HasAppliedMissionStartingResources = false;
 };
@@ -810,12 +808,27 @@ public:
 	/** @brief Ends laying out a barbed wire line; a line that was not confirmed yet is removed. */
 	void StopBarbedWirePlacement();
 
+	/**
+	 * @brief Starts setting a trench position picked in the HQ's training menu: its ghost snaps onto the pieces of
+	 * the player's trenches and a click sets it onto the piece under the cursor, paid at once.
+	 * @param Trainer The HQ the position was picked from.
+	 * @param Type A trench position type, see Global_GetIsTrenchModificationBxpType.
+	 * @param Cost What the position costs.
+	 */
+	void StartTrenchModificationPlacement(
+		UTrainerComponent* Trainer,
+		EBuildingExpansionType Type,
+		const TMap<ERTSResourceType, int32>& Cost);
+
+	/** @brief Ends setting a trench position; the ghost is removed, a position that was set is kept. */
+	void StopTrenchModificationPlacement();
+
 #if RTS_WITH_MAP_TESTS
 	/** @brief Map tests: whether the BXP of a clicked build option has loaded and waits for its placement click. */
 	bool MapTest_GetIsBxpWaitingForPlacement() const;
 
 	/**
-	 * @brief Map tests: the player's placement click for the loaded BXP; pays for it and starts its construction.
+	 * @brief Map tests: the player's placement click for the loaded BXP; starts its construction, which pays per second.
 	 * @param InClickedLocation Where the player clicks; snapped like a real click.
 	 * @return False when nothing waits for placement or the player cannot pay.
 	 */
@@ -855,6 +868,17 @@ public:
 	 * @return Whether laying out the line is over.
 	 */
 	bool MapTest_ClickBarbedWireAt(const FVector& Location);
+
+	UTrenchModificationPlacementComponent* MapTest_GetTrenchModificationPlacement() const
+	{
+		return M_TrenchModificationPlacement;
+	}
+
+	/**
+	 * @brief Map tests: a primary click while a trench position is set, as the player's click would be handled.
+	 * @return Whether setting the position is over.
+	 */
+	bool MapTest_ClickTrenchModificationAt(const FVector& Location);
 
 	/** @brief Map tests: whether the HUD is drawing a selection marquee. */
 	bool MapTest_GetIsMarqueeSelecting() const;
@@ -1668,6 +1692,9 @@ private:
 	 * @pre All references to all selected units are valid.
 	 */
 	void ActionButtonAttack(AActor* ClickedActor, FVector& ClickedLocation);
+	// Crow bodies block no cursor trace (they would catch move orders and placement too), so the attack click looks
+	// for a crow along the cursor ray itself and makes it the clicked actor. False = no crow under the cursor.
+	bool ActionButtonAttack_PickCrowUnderCursor(AActor*& OutClickedActor, FVector& OutClickedLocation) const;
 	// An armed attack button on plain ground has nothing to shoot at, so it marches there and fights on the way.
 	void CheckAttackCommandForAttackMove(ECommandType& OutCommandType) const;
 
@@ -1852,6 +1879,10 @@ private:
 	// Lays out barbed wire lines picked in the HQ's training menu while the barbed wire preview mode is active.
 	UPROPERTY()
 	TObjectPtr<UBarbedWirePlacementComponent> M_BarbedWirePlacement;
+
+	// Sets trench positions picked in the HQ's training menu while the trench position preview mode is active.
+	UPROPERTY()
+	TObjectPtr<UTrenchModificationPlacementComponent> M_TrenchModificationPlacement;
 
 	bool GetIsValidSquadMovePreview() const;
 
@@ -2356,6 +2387,9 @@ private:
 	 */
 	void OnPlayerProfileLoadComplete();
 	void TryApplyMissionStartingResourcesAfterHQFound();
+	// Mission amounts are added to the HQ as storage plus amount, like a resource card.
+	void ApplyMissionStartingResourceBonuses(const FMissionStartingResources& StartingResources) const;
+	void FillHQStorageIfMissionAsks() const;
 
 
 	FPlayerProfileLoadingStatus M_PlayerProfileLoadingStatus;

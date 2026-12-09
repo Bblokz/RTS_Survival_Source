@@ -76,13 +76,13 @@ namespace DeveloperSettings
 	{
 		namespace Resources
 		{
-			inline constexpr int32 HQBaseRadixiteStorage = 800;
-			inline constexpr int32 HQBaseMetalStorage = 350;
+			inline constexpr int32 HQBaseRadixiteStorage = 1000;
+			inline constexpr int32 HQBaseMetalStorage = 500;
 			inline constexpr int32 HQBaseVehiclePartsStorage = 250;
 
 			inline constexpr int32 RefineryRadixiteStorage = 1500;
 			// Extra radixite storage the Kaskade distillation expansion adds to its refinery while it stands.
-			inline constexpr int32 RefKaskadeExtraRadixiteStorage = RefineryRadixiteStorage / 2;
+			inline constexpr int32 RefKaskadeExtraRadixiteStorage = 1000;
 			inline constexpr int32 MetalVaultMetalStorage = 800;
 			inline constexpr int32 MetalVaultVehiclePartsStorage = 400;
 
@@ -1061,6 +1061,12 @@ namespace DeveloperSettings
 				inline constexpr int32 GerBarbedWireLine_RadixitePerPiece = 10;
 				// Per hedgehog of the HQ's hedgehog row (one every 3 m): paid when it is set.
 				inline constexpr int32 GerHedgehogLine_RadixitePerPiece = 20;
+				// Trench positions, set onto a built trench piece and paid at once. MG 42 and Panzerschreck are the
+				// owner's prices; mortar and observation post are placeholders (not balanced).
+				inline constexpr int32 GerTrenchMG42_Radixite = 100;
+				inline constexpr int32 GerTrenchPanzerschreck_Radixite = 200;
+				inline constexpr int32 GerTrenchMortar_Radixite = 150;
+				inline constexpr int32 GerTrenchObservation_Radixite = 75;
 				inline constexpr int32 Rus120MortarPit_Radixite = 480;
 				inline constexpr int32 Rus120MortarPit_Metal = 240;
 			}
@@ -1865,6 +1871,8 @@ namespace DeveloperSettings
 			inline constexpr int32 AirControlTowerShots = 6;
 			// Open steel crane on a camo concrete pedestal: as tough as the barracks.
 			inline constexpr int32 ConstructionCraneShots = 4;
+			// Steel rail carriage with a cryo tank car: as tough as the cooling towers, so it is worth a raid.
+			inline constexpr int32 ColdMortarShots = 6;
 			// Reinforced armor.
 			inline constexpr int32 AquirfierVerticalShots = 8;
 			inline constexpr int32 AquirfierShots = 10;

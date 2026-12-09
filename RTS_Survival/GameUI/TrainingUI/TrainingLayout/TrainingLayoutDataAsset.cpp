@@ -159,8 +159,10 @@ EDataValidationResult UTrainingLayoutDataAsset::IsDataValid(FDataValidationConte
 				Result = EDataValidationResult::Invalid;
 			}
 
+			// The headquarters is the one building a doctrine adds a tab of its own to (Breakthrough's Bunkers).
 			const int32* CountInOtherFaction = SubSectionCountPerBuilding.Find(BuildingPair.Key);
-			if (CountInOtherFaction && *CountInOtherFaction != SubSectionCount)
+			const bool bMayDifferPerFaction = BuildingPair.Key == ENomadicSubtype::Nomadic_GerHq;
+			if (CountInOtherFaction && *CountInOtherFaction != SubSectionCount && not bMayDifferPerFaction)
 			{
 				Context.AddError(FText::FromString(FString::Printf(
 					TEXT("%s has %d sub sections but another faction has %d for the same building."),
@@ -225,15 +227,19 @@ FTrainingLayoutBuilding UTrainingLayoutDataAsset::MakeDefaultHeadquartersLayout(
 		Slot::FieldDefense(EBuildingExpansionType::BTX_GerPanzerschreckPit),
 		Slot::FieldDefense(EBuildingExpansionType::BTX_GerFlak88Pit)
 	};
-	// A sub section shows nine slots: the shared pits fill Field Defenses, a doctrine's own works go to Barriers.
-	TArray<FTrainingLayoutSlot> Barriers = {
+	// A sub section shows nine slots: the shared pits fill Field Defenses, the works the player drags out and the
+	// positions he sets onto his trenches fill Barriers, and a doctrine's own works get a tab of their own.
+	const TArray<FTrainingLayoutSlot> Barriers = {
 		Slot::FieldDefense(EBuildingExpansionType::BTX_GerFieldTrench),
 		Slot::FieldDefense(EBuildingExpansionType::BTX_GerBarbedWireLine),
-		Slot::FieldDefense(EBuildingExpansionType::BTX_GerHedgehogLine)
+		Slot::FieldDefense(EBuildingExpansionType::BTX_GerHedgehogLine),
+		Slot::FieldDefense(EBuildingExpansionType::BTX_GerTrenchMG42),
+		Slot::FieldDefense(EBuildingExpansionType::BTX_GerTrenchPanzerschreck),
+		Slot::FieldDefense(EBuildingExpansionType::BTX_GerTrenchMortar),
+		Slot::FieldDefense(EBuildingExpansionType::BTX_GerTrenchObservation)
 	};
-	Barriers.Append(DoctrineFieldDefenses);
 
-	return MakeBuilding({
+	FTrainingLayoutBuilding Headquarters = MakeBuilding({
 		                    MakeSubSection(LOCTEXT("Economy", "Economy"), {
 			                                   Slot::Tank(ETankSubtype::Tank_PzI_Harvester),
 			                                   Slot::Squad(ESquadSubtype::Squad_Ger_Scavengers),
@@ -262,9 +268,15 @@ FTrainingLayoutBuilding UTrainingLayoutDataAsset::MakeDefaultHeadquartersLayout(
 			                                   Slot::Empty()
 		                                   }),
 		                    // Procedural defenses the player drags out, see UFieldTrenchPlacementComponent and
-		                    // UBarbedWirePlacementComponent.
+		                    // UBarbedWirePlacementComponent, and the trench positions set onto the trenches, see
+		                    // UTrenchModificationPlacementComponent.
 		                    MakeSubSection(LOCTEXT("Barriers", "Barriers"), Barriers)
 	                    }, bRequiresUnitCards);
+	if (not DoctrineFieldDefenses.IsEmpty())
+	{
+		Headquarters.SubSections.Add(MakeSubSection(LOCTEXT("Bunkers", "Bunkers"), DoctrineFieldDefenses));
+	}
+	return Headquarters;
 }
 
 FTrainingLayoutBuilding UTrainingLayoutDataAsset::MakeDefaultAirbaseLayout()

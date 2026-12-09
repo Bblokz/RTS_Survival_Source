@@ -1214,6 +1214,8 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::BuildActorSocketCoverPoint
 		SocketPoint.Location = WalkableApproachLocation;
 		SocketPoint.SnapLocation = CoverSocket.WorldTransform.GetLocation();
 		SocketPoint.bSnapSoldierToSocket = true;
+		SocketPoint.bIsEmplacementOperatorSlot = CoverSocket.bIsEmplacementOperatorSlot;
+		SocketPoint.Emplacement = CoverSocket.Emplacement;
 	}
 	if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
 	{
@@ -1543,6 +1545,8 @@ bool URTSCoverFinderWorldSubsystem::GetAreSocketPointsUnchanged(
 		const FRTSCoverPoint& PreviousPoint = (*PreviousPoints)[PointIndex];
 		const FRTSCoverPoint& SocketPoint = SocketPoints[PointIndex];
 		if (PreviousPoint.CoverType != SocketPoint.CoverType ||
+			PreviousPoint.bIsEmplacementOperatorSlot != SocketPoint.bIsEmplacementOperatorSlot ||
+			PreviousPoint.Emplacement != SocketPoint.Emplacement ||
 			not PreviousPoint.Location.Equals(SocketPoint.Location, SamePointToleranceCm))
 		{
 			return false;
@@ -2142,10 +2146,17 @@ TArray<FRTSCoverPoint> URTSCoverFinderWorldSubsystem::GatherBestTacticalCoverCan
 		}
 		return IsValid(TargetActor) && not GetIsCandidateProtectedFromTarget(CoverPoint, TargetLocation);
 	});
-	BestCandidates.Sort([&UnitLocation](const FRTSCoverPoint& Left, const FRTSCoverPoint& Right)
+	// A free spot behind an emplacement (a trench position's gun) is taken as if it lay this much nearer: of the
+	// soldiers who settle into a trench by themselves, the first one mans its gun.
+	constexpr float EmplacementOperatorHeadStartCm = 800.0f;
+	const auto GetRankingDistance = [&UnitLocation](const FRTSCoverPoint& CoverPoint)
 	{
-		return FVector::DistSquared(UnitLocation, Left.Location) <
-			FVector::DistSquared(UnitLocation, Right.Location);
+		return FVector::Dist(UnitLocation, CoverPoint.Location) -
+			(CoverPoint.bIsEmplacementOperatorSlot ? EmplacementOperatorHeadStartCm : 0.0f);
+	};
+	BestCandidates.Sort([&GetRankingDistance](const FRTSCoverPoint& Left, const FRTSCoverPoint& Right)
+	{
+		return GetRankingDistance(Left) < GetRankingDistance(Right);
 	});
 	CoverFinderWorldSubsystemPrivate::FCoverLaneTestBudget LaneTestBudget;
 	BestCandidates.RemoveAll([&LaneTestBudget](const FRTSCoverPoint& CoverPoint)

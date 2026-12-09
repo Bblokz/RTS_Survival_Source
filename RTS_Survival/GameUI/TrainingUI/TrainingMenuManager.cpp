@@ -4,6 +4,7 @@
 #include "TrainingMenuManager.h"
 
 #include "RTS_Survival/GameUI/MainGameUI.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
 #include "RTS_Survival/GameUI/BottomRightUIPanelState/BottomRightUIPanelState.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -3131,6 +3132,11 @@ void UTrainingMenuManager::InitAllGameFieldDefenseTrainingOptions()
 	AddFieldDefenseTrainingOption(EBuildingExpansionType::BTX_GerBarbedWireLine, nullptr);
 	// Nor the hedgehog row, which sets its hedgehogs itself.
 	AddFieldDefenseTrainingOption(EBuildingExpansionType::BTX_GerHedgehogLine, nullptr);
+	// Nor the trench positions: set onto a trench piece and paid at once.
+	for (const EBuildingExpansionType TrenchPosition : TrenchModifications::GetPlayerTypes())
+	{
+		AddFieldDefenseTrainingOption(TrenchPosition, nullptr);
+	}
 	// The Strike Division HQ's Economy tab: placed and built like a field defense, locked until the player has a
 	// Gamma Facility.
 	const FTrainingOption RequiredGammaFacility(
@@ -3287,6 +3293,14 @@ void UTrainingMenuManager::OnLeftClickFieldDefenseItem(const FTrainingWidgetStat
 	{
 		PlayerController->StartBarbedWirePlacement(M_PrimarySelectedTrainer, GetTrainingCosts(TrainingItem.ItemID),
 		                                           EBarrierLineKind::Hedgehogs);
+		return;
+	}
+	// A trench position is set onto a piece of trench and paid at once: no queue, no build time.
+	const EBuildingExpansionType FieldDefenseType = static_cast<EBuildingExpansionType>(TrainingItem.ItemID.SubtypeValue);
+	if (Global_GetIsTrenchModificationBxpType(FieldDefenseType))
+	{
+		PlayerController->StartTrenchModificationPlacement(
+			M_PrimarySelectedTrainer, FieldDefenseType, GetTrainingCosts(TrainingItem.ItemID));
 		return;
 	}
 	// The controller owns building placement; it checks the limit of planned field defenses and shows its error.

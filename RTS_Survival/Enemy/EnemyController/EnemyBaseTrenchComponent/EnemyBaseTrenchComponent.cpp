@@ -9,6 +9,8 @@
 #include "TimerManager.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorSubsystem.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
@@ -138,6 +140,8 @@ void UEnemyBaseTrenchComponent::ThinkStep()
 		return GetIsAnchorFailed(Anchor);
 	});
 	AddBasesForLonelyPits(FreeAnchors);
+	// Before the digging, which stops the step once the AI has all the trenches it may dig.
+	(void)TrySetTrenchPosition();
 	for (int32 BaseIndex = 0; BaseIndex < M_Bases.Num(); ++BaseIndex)
 	{
 		if (CountLiveTrenches() >= Settings.MaxTrenches)
@@ -639,6 +643,138 @@ float UEnemyBaseTrenchComponent::GetBuildRadius(const FEnemyTrenchBase& Base) co
 	return Reach + Settings.BuildRadiusMargin;
 }
 
+void UEnemyBaseTrenchComponent::SetTrenchPositionPayment(TFunction<bool(int32)> TrySpendBuildingPoints)
+{
+	M_TrySpendBuildingPoints = MoveTemp(TrySpendBuildingPoints);
+}
+
+ARTSTrenchModification* UEnemyBaseTrenchComponent::TrySetTrenchPosition()
+{
+	const UWorld* World = GetWorld();
+	if (not Settings.bSetTrenchPositions || not IsValid(World))
+	{
+		return nullptr;
+	}
+	const float Now = World->GetTimeSeconds();
+	if (Now < M_NextTrenchPositionTimeSeconds || CountTrenchPositions() >= Settings.MaxTrenchPositions)
+	{
+		return nullptr;
+	}
+	for (const TWeakObjectPtr<ARTSFieldTrench>& DugTrench : M_Trenches)
+	{
+		ARTSFieldTrench* Trench = DugTrench.Get();
+		ARTSTrenchModification* Position = IsValid(Trench) ? TrySetPositionOnTrench(*Trench) : nullptr;
+		if (IsValid(Position))
+		{
+			M_NextTrenchPositionTimeSeconds = Now + Settings.TrenchPositionCooldownSeconds;
+			UE_LOG(LogTemp, Display, TEXT("ENEMY_TRENCH_POSITION player=%d type=%s trench=%s positions=%d"),
+			       GetControlledPlayer(), *Global_GetBxpTypeEnumAsString(Position->GetModificationType()),
+			       *Trench->GetName(), CountTrenchPositions());
+			return Position;
+		}
+	}
+	return nullptr;
+}
+
+int32 UEnemyBaseTrenchComponent::CountTrenchPositions() const
+{
+	int32 PositionCount = 0;
+	for (const TWeakObjectPtr<ARTSFieldTrench>& Trench : M_Trenches)
+	{
+		PositionCount += Trench.IsValid() ? Trench->GetModificationCount() : 0;
+	}
+	return PositionCount;
+}
+
+ARTSTrenchModification* UEnemyBaseTrenchComponent::TrySetPositionOnTrench(ARTSFieldTrench& Trench)
+{
+	// Only onto a finished trench: its pieces are all there, so the position stands in the middle of the real one.
+	if (Trench.GetHasUnbuiltPieces() || Trench.GetModificationCount() >= Settings.MaxTrenchPositionsPerTrench)
+	{
+		return nullptr;
+	}
+	const int32 PieceIndex = FindPieceForTrenchPosition(Trench);
+	const FTrenchModificationDefinition* Definition = PickTrenchPositionType(Trench.GetKit());
+	if (PieceIndex == INDEX_NONE || Definition == nullptr)
+	{
+		return nullptr;
+	}
+	if (M_TrySpendBuildingPoints && not M_TrySpendBuildingPoints(Definition->AIBuildingPoints))
+	{
+		return nullptr;
+	}
+	return Trench.AddModification(
+		PieceIndex, Definition->Type, Trench.GetPieces()[PieceIndex].GroundTransform.GetLocation());
+}
+
+int32 UEnemyBaseTrenchComponent::FindPieceForTrenchPosition(const ARTSFieldTrench& Trench) const
+{
+	const TArray<FFieldTrenchPieceRuntime>& Pieces = Trench.GetPieces();
+	TArray<FVector> PositionLocations;
+	for (int32 PieceIndex = 0; PieceIndex < Pieces.Num(); ++PieceIndex)
+	{
+		if (const ARTSTrenchModification* Position = Trench.GetModificationOfPiece(PieceIndex))
+		{
+			PositionLocations.Add(Position->GetActorLocation());
+		}
+	}
+	const float MiddleIndex = (Pieces.Num() - 1) * 0.5f;
+	int32 BestPieceIndex = INDEX_NONE;
+	float BestScore = -TNumericLimits<float>::Max();
+	for (int32 PieceIndex = 0; PieceIndex < Pieces.Num(); ++PieceIndex)
+	{
+		const FVector PieceLocation = Pieces[PieceIndex].GroundTransform.GetLocation();
+		if (not Trench.GetCanAddModification(PieceIndex, PieceLocation))
+		{
+			continue;
+		}
+		float DistanceToNearestPosition = TNumericLimits<float>::Max();
+		for (const FVector& PositionLocation : PositionLocations)
+		{
+			DistanceToNearestPosition = FMath::Min(
+				DistanceToNearestPosition, FVector::Dist2D(PositionLocation, PieceLocation));
+		}
+		if (DistanceToNearestPosition < Settings.MinimumTrenchPositionSpacing)
+		{
+			continue;
+		}
+		// The first position goes to the middle of the trench; the next ones as far from the others as they can.
+		const float Score = PositionLocations.IsEmpty()
+			? -FMath::Abs(PieceIndex - MiddleIndex)
+			: DistanceToNearestPosition;
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			BestPieceIndex = PieceIndex;
+		}
+	}
+	return BestPieceIndex;
+}
+
+const FTrenchModificationDefinition* UEnemyBaseTrenchComponent::PickTrenchPositionType(const EFieldTrenchKit Kit) const
+{
+	const TArray<const FTrenchModificationDefinition*> KitDefinitions = TrenchModifications::GetAIDefinitionsOfKit(Kit);
+	int32 TotalWeight = 0;
+	for (const FTrenchModificationDefinition* Definition : KitDefinitions)
+	{
+		TotalWeight += Definition->AIWeight;
+	}
+	if (TotalWeight <= 0)
+	{
+		return nullptr;
+	}
+	int32 Pick = FMath::RandRange(1, TotalWeight);
+	for (const FTrenchModificationDefinition* Definition : KitDefinitions)
+	{
+		Pick -= Definition->AIWeight;
+		if (Pick <= 0)
+		{
+			return Definition;
+		}
+	}
+	return KitDefinitions.Last();
+}
+
 int32 UEnemyBaseTrenchComponent::CountLiveTrenches() const
 {
 	int32 LiveTrenches = 0;
@@ -669,8 +805,8 @@ ARTSFieldTrench* UEnemyBaseTrenchComponent::SpawnSovietTrench(const FVector& Loc
 	{
 		return nullptr;
 	}
-	// Before any piece exists, so every piece is made from the Soviet meshes.
-	Trench->SetKit(EFieldTrenchKit::Soviet);
+	// Before any piece exists, so every piece is made from the kit's meshes: Soviet, or German for a German AI.
+	Trench->SetKit(M_TrenchKit);
 	Trench->SetHidePlannedPieces(Settings.bHidePlannedPieces);
 	Trench->SetDigSecondsPerMetre(Settings.DigSecondsPerMetre);
 	return Trench;

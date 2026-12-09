@@ -61,6 +61,13 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AActor> M_StanceActor = nullptr;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<class UWidgetComponent>> M_OperatorIcons;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<class UImage>> M_OperatorIconImages;
+
+	void ShowOperatorIcon(const FSquadUnitPlannedPosition& Position, int32& IconCount);
+
 	// One component per ESquadPreviewStance, in enum order; an entry is null when its mesh is not set.
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> M_StanceComponents;

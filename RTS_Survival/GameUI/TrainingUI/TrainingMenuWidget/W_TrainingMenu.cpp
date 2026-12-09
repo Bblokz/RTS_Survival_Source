@@ -78,10 +78,37 @@ void UW_TrainingMenu::NativeOnInitialized()
 	CollectWidgetsInPanel(M_TrainingItemPanel, M_TrainingItems);
 	CollectWidgetsInPanel(M_SubSectionPanel, M_SubSectionTabs);
 	CollectWidgetsInPanel(M_QuickNavPanel, M_QuickNavButtons);
+	NativeOnInitialized_AddMissingSubSectionTabs();
 
 	for (const UW_TrainingSubSectionTab* Tab : M_SubSectionTabs)
 	{
 		MakeWidgetFillHorizontalBox(Tab);
+	}
+}
+
+void UW_TrainingMenu::NativeOnInitialized_AddMissingSubSectionTabs()
+{
+	if (M_SubSectionTabs.IsEmpty() || not IsValid(M_SubSectionPanel))
+	{
+		return;
+	}
+	const TSubclassOf<UW_TrainingSubSectionTab> TabClass = M_SubSectionTabs[0]->GetClass();
+	const UHorizontalBoxSlot* FirstTabSlot = Cast<UHorizontalBoxSlot>(M_SubSectionTabs[0]->Slot);
+	while (M_SubSectionTabs.Num() < TrainingLayoutConstants::MaxSubSectionsPerBuilding)
+	{
+		UW_TrainingSubSectionTab* AddedTab = CreateWidget<UW_TrainingSubSectionTab>(this, TabClass);
+		if (not IsValid(AddedTab))
+		{
+			return;
+		}
+		UHorizontalBoxSlot* AddedTabSlot = Cast<UHorizontalBoxSlot>(M_SubSectionPanel->AddChild(AddedTab));
+		if (IsValid(AddedTabSlot) && IsValid(FirstTabSlot))
+		{
+			// Spaced and aligned like the tabs the widget Blueprint laid out.
+			AddedTabSlot->SetPadding(FirstTabSlot->GetPadding());
+			AddedTabSlot->SetVerticalAlignment(FirstTabSlot->GetVerticalAlignment());
+		}
+		M_SubSectionTabs.Add(AddedTab);
 	}
 }
 

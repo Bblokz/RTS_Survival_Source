@@ -9,6 +9,7 @@
 #include "GameFramework/Pawn.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
@@ -380,6 +381,26 @@ namespace RTSSellRulesPrivate
 		return Bounds;
 	}
 
+	/** @brief The trench positions on the pieces that go are sold with them: what was paid for them counts too. */
+	void AddPaidTrenchPositions(
+		const ARTSFieldTrench& Trench,
+		const FFieldTrenchPieceSale& Sale,
+		TMap<ERTSResourceType, int32>& InOutPaid)
+	{
+		for (const int32 RemovedIndex : Sale.RemovedPieceIndices)
+		{
+			const ARTSTrenchModification* Position = Trench.GetModificationOfPiece(RemovedIndex);
+			if (not IsValid(Position))
+			{
+				continue;
+			}
+			for (const TPair<ERTSResourceType, int32>& Pair : Position->GetPaidCost())
+			{
+				InOutPaid.FindOrAdd(Pair.Key) += Pair.Value;
+			}
+		}
+	}
+
 	/**
 	 * @brief A piece of a trench the player dug: sold at once while the trench is finished. Every piece that goes and
 	 * was paid for when dug pays back the share of one piece's price; caps the trench put down itself refund nothing.
@@ -407,12 +428,20 @@ namespace RTSSellRulesPrivate
 			return Quote;
 		}
 		Quote.Refusal = ERTSSellRefusal::None;
+		if (const ARTSTrenchModification* Position = Trench.GetModificationOfPiece(Sale.SoldPieceIndex))
+		{
+			Quote.DisplayName = NSLOCTEXT("RTSSell", "TrenchModification", "Trench Position");
+			Quote.Refund = ScaleCost(Position->GetPaidCost());
+			ComputeStorageOverflow(&Trench, FSellStorageChange(), Quote);
+			return Quote;
+		}
 		Quote.TrenchPiecesRemoved = Sale.GetRemovedPieceCount();
 		TMap<ERTSResourceType, int32> PaidForRemovedPieces;
 		for (const TPair<ERTSResourceType, int32>& Pair : Trench.GetCostPerPiece())
 		{
 			PaidForRemovedPieces.Add(Pair.Key, Pair.Value * Sale.RefundedPieceCount);
 		}
+		AddPaidTrenchPositions(Trench, Sale, PaidForRemovedPieces);
 		Quote.Refund = ScaleCost(PaidForRemovedPieces);
 		ComputeStorageOverflow(&Trench, FSellStorageChange(), Quote);
 		return Quote;
@@ -591,7 +620,11 @@ bool RTSSellRules::ExecuteSale(AActor* Target, UPrimitiveComponent* HitComponent
 	// While the pieces still stand. The sinking copy of a whole structure is not played: only part of the trench goes.
 	const FBox EffectBounds = GetComponentsBounds(GetTrenchSaleComponents(*Trench, Sale));
 	UWorld* const World = Trench->GetWorld();
-	if (not Trench->SellPiece(PieceIndex))
+	if (Trench->GetModificationOfPiece(Sale.SoldPieceIndex))
+	{
+		Trench->RemoveModification(Sale.SoldPieceIndex);
+	}
+	else if (not Trench->SellPiece(PieceIndex))
 	{
 		RTSFunctionLibrary::ReportError("A sellable trench piece could not be sold; nothing was refunded."
 			"\n Trench: " + Trench->GetName() + "\n At function RTSSellRules::ExecuteSale");
@@ -616,6 +649,11 @@ void RTSSellRules::GatherComponentsSoldWithQuote(const FRTSSellQuote& Quote, TAr
 	FFieldTrenchPieceSale Sale;
 	if (Trench->PlanPieceSale(Trench->FindPieceIndexOfComponent(Quote.TargetComponent.Get()), Sale))
 	{
+		if (const ARTSTrenchModification* Position = Trench->GetModificationOfPiece(Sale.SoldPieceIndex))
+		{
+			Position->GetComponents<UPrimitiveComponent>(OutComponents, true);
+			return;
+		}
 		OutComponents.Append(RTSSellRulesPrivate::GetTrenchSaleComponents(*Trench, Sale));
 	}
 }

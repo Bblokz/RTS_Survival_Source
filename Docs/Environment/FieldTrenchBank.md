@@ -101,10 +101,10 @@ RESULT PASS, 49 checks. All of these cross on the ramp, rising 1.38–1.74 m wit
 | `-FieldDefenseValidate` | PASS |
 | Spline join check (`check_field_trench_spline_joins.py`) | PASS, 27 checks |
 | `-FieldDefenseValidateTrenchAnchor` | FAIL, 2 checks |
-| `-CoverFinderValidateRuntimeTrench` | runtime part 0 failures; scenario FAIL on 1 setup check |
+| `-CoverFinderValidateRuntimeTrench` | runtime part 0 failures; scenario FAIL on 1 check (2026-12-07: the flank step, see below) |
 
 - **Trench anchor:** the Flak 88 bunker's Doors port plans 0 pieces. It is the first plan of the run, made before any trench exists, and planning doesn't read the kit meshes. The other three bunker ports plan normally. This was not traced further.
-- **Runtime trench cover:** the failed check is "a player squad, an enemy and the move planner exist", in the hand-placed trench part.
+- **Runtime trench cover:** the failed check was "a player squad, an enemy and the move planner exist", in the hand-placed trench part. On 2026-12-07 that check passes and the scenario fails later, at "the soldier kept his trench point while flanked" (flank 75 degrees): the scenario's own attack order moves the squad, and the soldier leaves his point (`RTS_COVER_LEAVE … command=IdAttack reason=commanded movement`, from `ASquadUnit::CancelAutomaticCoverForCommandMovement`). Same result on two runs.
 
 ## Known limits
 

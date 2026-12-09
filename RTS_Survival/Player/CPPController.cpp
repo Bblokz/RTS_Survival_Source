@@ -4,6 +4,7 @@
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
+#include "RTS_Survival/Player/ConstructionPreview/TrenchModificationPlacement/TrenchModificationPlacementComponent.h"
 
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
 #include "RTS_Survival/Player/Formation/FormationMovePreview/FormationMovePreviewComponent.h"
@@ -46,6 +47,7 @@
 #include "RTS_Survival/Audio/RTSVoiceLineHelpers/RTS_VoiceLineHelpers.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
+#include "RTS_Survival/Environment/Birds/CrowRoost.h"
 #include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpConstructionRulesHelpers.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
@@ -289,6 +291,8 @@ ACPPController::ACPPController()
 	M_SquadMovePreview = CreateDefaultSubobject<USquadMovePreviewComponent>(TEXT("SquadMovePreview"));
 	M_FieldTrenchPlacement = CreateDefaultSubobject<UFieldTrenchPlacementComponent>(TEXT("FieldTrenchPlacement"));
 	M_BarbedWirePlacement = CreateDefaultSubobject<UBarbedWirePlacementComponent>(TEXT("BarbedWirePlacement"));
+	M_TrenchModificationPlacement = CreateDefaultSubobject<UTrenchModificationPlacementComponent>(
+		TEXT("TrenchModificationPlacement"));
 	M_FormationMovePreview = CreateDefaultSubobject<UFormationMovePreviewComponent>(TEXT("FormationMovePreview"));
 	M_HoverCommandIcon = CreateDefaultSubobject<UHoverCommandIconComponent>(TEXT("HoverCommandIcon"));
 	M_ActionCursorIndicator = CreateDefaultSubobject<UActionCursorIndicatorComponent>(TEXT("ActionCursorIndicator"));
@@ -1658,6 +1662,8 @@ void ACPPController::RegisterPlayerHQ(ANomadicVehicle* PlayerHQ)
 	if (GetIsValidPlayerResourceManager())
 	{
 		M_PlayerResourceManager->SetupPlayerHQDropOffReference(M_PlayerHQ);
+		// A mission-delivered HQ (glider, arrival force) gets the mission's starting resources as soon as it is ours.
+		TryApplyMissionStartingResourcesAfterHQFound();
 	}
 }
 
@@ -1833,8 +1839,10 @@ bool ACPPController::TryStepBackPlacementRotation() const
 
 bool ACPPController::GetIsLineBarrierPlacementActive() const
 {
+	// A trench position is no line, but is set the same way: by a click on a ghost that is no preview mesh.
 	return M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::FieldTrenchPreviewMode ||
-		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::BarbedWirePreviewMode;
+		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::BarbedWirePreviewMode ||
+		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::TrenchModificationPreviewMode;
 }
 
 void ACPPController::CPPMarqueeSelectionEnd()
@@ -2283,6 +2291,21 @@ bool ACPPController::MapTest_ClickFieldTrenchAt(const FVector& Location)
 bool ACPPController::MapTest_GetIsMarqueeSelecting() const
 {
 	return HUDRef != nullptr && HUDRef->GetIsSelecting();
+}
+
+bool ACPPController::MapTest_ClickTrenchModificationAt(const FVector& Location)
+{
+	if (M_IsBuildingPreviewModeActive != EPlayerBuildingPreviewMode::TrenchModificationPreviewMode)
+	{
+		return true;
+	}
+	FVector ClickedLocation = Location;
+	if (TryPlaceBuilding(ClickedLocation))
+	{
+		StopPreviewAndBuildingMode(true);
+		return true;
+	}
+	return false;
 }
 
 bool ACPPController::MapTest_ClickBarbedWireAt(const FVector& Location)
@@ -6156,6 +6179,13 @@ void ACPPController::ActionButtonAttack(AActor* ClickedActor, FVector& ClickedLo
 	// Set the correct targeted actor in the union.
 	ECommandType Command = M_CommandTypeDecoder->DecodeTargetedActor(ClickedActor, TargetUnion);
 
+	// A crow in front of an enemy never takes the click meant for that enemy.
+	const bool bClickedEnemy = Command == ECommandType::EnemyActor || Command == ECommandType::EnemyCharacter;
+	if (not bClickedEnemy && ActionButtonAttack_PickCrowUnderCursor(ClickedActor, ClickedLocation))
+	{
+		Command = M_CommandTypeDecoder->DecodeTargetedActor(ClickedActor, TargetUnion);
+	}
+
 	if (Command == ECommandType::ScavengeObject)
 	{
 		// We switch the command to an attack command as the player wants to destroy an env object.
@@ -6187,6 +6217,27 @@ void ACPPController::ActionButtonAttack(AActor* ClickedActor, FVector& ClickedLo
 	{
 		DebugActorAndCommand(ClickedActor, Command);
 	}
+}
+
+bool ACPPController::ActionButtonAttack_PickCrowUnderCursor(AActor*& OutClickedActor, FVector& OutClickedLocation) const
+{
+	FVector RayStart = FVector::ZeroVector;
+	FVector RayDirection = FVector::ZeroVector;
+	if (not DeprojectMousePositionToWorld(RayStart, RayDirection))
+	{
+		return false;
+	}
+	// Only up to what the cursor hit: a crow behind a wall or under a clicked unit is not picked.
+	const float MaxRayDistance = FVector::Dist(RayStart, OutClickedLocation);
+	ACrowHitProxy* const CrowUnderCursor = ACrowHitProxy::FindCrowOnRay(
+		GetWorld(), RayStart, RayDirection, MaxRayDistance);
+	if (not IsValid(CrowUnderCursor))
+	{
+		return false;
+	}
+	OutClickedActor = CrowUnderCursor;
+	OutClickedLocation = CrowUnderCursor->GetActorLocation();
+	return true;
 }
 
 void ACPPController::ActionButtonAttackGround(const FVector& ClickedLocation)
@@ -7290,6 +7341,12 @@ bool ACPPController::TryPlaceBuilding(FVector& ClickedLocation)
 	{
 		return not IsValid(M_BarbedWirePlacement) || M_BarbedWirePlacement->OnPrimaryClick(ClickedLocation);
 	}
+	// A trench position is set by one click onto the trench piece its ghost snapped to.
+	if (M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::TrenchModificationPreviewMode)
+	{
+		return not IsValid(M_TrenchModificationPlacement) ||
+			M_TrenchModificationPlacement->OnPrimaryClick(ClickedLocation);
+	}
 	if (CPPConstructionPreviewRef->GetIsBuildingPreviewBlocked())
 	{
 		// Need a click somewhere else, or, while aiming, a facing that fits.
@@ -7406,27 +7463,30 @@ bool ACPPController::PlaceBxpIfAsyncLoaded(FVector& InClickedLocation)
 	}
 
 	const bool bIsNotPackedExpansion = not M_AsyncBxpRequestState.GetIsPackedExpansionRequest();
-	if (bIsNotPackedExpansion)
-	{
-		if (!M_PlayerResourceManager->PayForBxp(
-			M_AsyncBxpRequestState.M_Expansion->GetBuildingExpansionType()))
-		{
-			RTSFunctionLibrary::DisplayNotification(FText::FromString("Player cannot pay for (NEW) bxp"
-				"and so will not place at PlaceBxpIfAsyncLoaded"));
-			return false;
-		}
-	}
 	// Adjust location if the bxp needs to snap to socket or origin.
 	InClickedLocation = CPPConstructionPreviewRef->GetBxpPreviewLocation(InClickedLocation);
 	const FRotator BxpRotation = CPPConstructionPreviewRef->GetPreviewRotation();
 	const FName BxpAttachToSocketName = CPPConstructionPreviewRef->GetBxpSocketName();
 
-	// This function has a special status update that does not only update the owner (and possibly ui) with the bxp status
-	// but also with the rotation it was placed with as well as the socket name.
-	M_AsyncBxpRequestState.M_Expansion->StartExpansionConstructionAtLocation(
-		InClickedLocation,
-		BxpRotation,
-		BxpAttachToSocketName);
+	// These functions have a special status update that does not only update the owner (and possibly ui) with the bxp
+	// status but also with the rotation it was placed with as well as the socket name.
+	if (bIsNotPackedExpansion)
+	{
+		// Like a field defense queue item, a new bxp pays per construction second instead of up front: the player may
+		// place it while short, and its construction stalls until the resources come in.
+		M_AsyncBxpRequestState.M_Expansion->StartPaidExpansionConstructionAtLocation(
+			InClickedLocation,
+			BxpRotation,
+			BxpAttachToSocketName,
+			M_PlayerResourceManager);
+	}
+	else
+	{
+		M_AsyncBxpRequestState.M_Expansion->StartExpansionConstructionAtLocation(
+			InClickedLocation,
+			BxpRotation,
+			BxpAttachToSocketName);
+	}
 	HandleBxpPlacementVoiceLine(M_AsyncBxpRequestState.GetOwnerIfAlive(),
 	                            M_AsyncBxpRequestState.M_Expansion->GetBuildingExpansionType());
 	// Set Bxp to null and reset the state to no async request.
@@ -7435,7 +7495,7 @@ bool ACPPController::PlaceBxpIfAsyncLoaded(FVector& InClickedLocation)
 	{
 		const FString PackedExpansionString = bIsNotPackedExpansion ? "WasNewBxp" : "WasUnpackedBxp";
 		const FString PayState = bIsNotPackedExpansion
-			                         ? "Need to pay for (NEW)"
+			                         ? "Pays per construction second (NEW)"
 			                         : "No payment resources check preformed (PACKED)";
 		RTSFunctionLibrary::DisplayNotification(FText::FromString("As bxp: " + PackedExpansionString +
 			"\n The pay state when trying to place the bpx is:" + PayState));
@@ -7659,6 +7719,9 @@ void ACPPController::StopBuildingPreviewMode()
 	case EPlayerBuildingPreviewMode::BarbedWirePreviewMode:
 		StopBarbedWirePlacement();
 		break;
+	case EPlayerBuildingPreviewMode::TrenchModificationPreviewMode:
+		StopTrenchModificationPlacement();
+		break;
 	case EPlayerBuildingPreviewMode::BuildingPreviewModeOFF:
 		break;
 	default:
@@ -7785,6 +7848,32 @@ void ACPPController::StopBarbedWirePlacement()
 	StopPreviewAndBuildingMode(false);
 }
 
+void ACPPController::StartTrenchModificationPlacement(
+	UTrainerComponent* Trainer,
+	const EBuildingExpansionType Type,
+	const TMap<ERTSResourceType, int32>& Cost)
+{
+	if (not IsValid(Trainer) || not IsValid(M_TrenchModificationPlacement))
+	{
+		return;
+	}
+	// Ends whatever placement was active, including another trench position that was not set.
+	StopBuildingPreviewMode();
+	M_IsBuildingPreviewModeActive = EPlayerBuildingPreviewMode::TrenchModificationPreviewMode;
+	// No build radii: the position goes onto a trench, which was dug where the player may build.
+	M_TrenchModificationPlacement->StartPlacement(Trainer, Type, Cost);
+	if (not M_TrenchModificationPlacement->GetIsPlacing())
+	{
+		M_IsBuildingPreviewModeActive = EPlayerBuildingPreviewMode::BuildingPreviewModeOFF;
+	}
+}
+
+void ACPPController::StopTrenchModificationPlacement()
+{
+	// The ghost is removed by StopPreviewAndBuildingMode.
+	StopPreviewAndBuildingMode(false);
+}
+
 void ACPPController::StopFieldDefensePlacementForTrainer(const UTrainerComponent* Trainer)
 {
 	if (M_IsBuildingPreviewModeActive != EPlayerBuildingPreviewMode::FieldDefensePreviewMode)
@@ -7903,7 +7992,15 @@ void ACPPController::CancelBuildingExpansionConstruction(TScriptInterface<IBuild
 {
 	if (GetIsValidPlayerResourceManager() && IsValid(BuildingExpansion) && not bDestroyPackedBxp)
 	{
-		M_PlayerResourceManager->RefundBxp(BuildingExpansion->GetBuildingExpansionType());
+		if (BuildingExpansion->GetIsUnfinishedPaidConstruction())
+		{
+			// It paid per construction second: only what it paid so far comes back.
+			(void)M_PlayerResourceManager->RefundCosts(BuildingExpansion->GetPaidConstructionCost());
+		}
+		else
+		{
+			M_PlayerResourceManager->RefundBxp(BuildingExpansion->GetBuildingExpansionType());
+		}
 	}
 
 	if (IsValid(BuildingExpansion) && BxpOwner)
@@ -8015,6 +8112,11 @@ void ACPPController::StopPreviewAndBuildingMode(const bool bIsPlacedSuccessfully
 	if (IsValid(M_BarbedWirePlacement))
 	{
 		M_BarbedWirePlacement->CancelPlacement();
+	}
+	// Likewise keeps a trench position that was just set and removes the ghost.
+	if (IsValid(M_TrenchModificationPlacement))
+	{
+		M_TrenchModificationPlacement->CancelPlacement();
 	}
 	ShowPlayerBuildRadius(false, EBuildRadiusZoneStyle::Regular);
 	if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
@@ -8273,6 +8375,7 @@ FNomadicPreviewAttachments ACPPController::GetNomadicPreviewAttachments(
 	}
 	NomadicPreviewAttachments.BuildingRadius = NomadicVehicleToExpand->GetBuildingRadius();
 	NomadicPreviewAttachments.AttachmentOffset = FVector(0, 0, 25);
+	FNomadicPreviewAttachments::AddBuildingMarkers(*NomadicVehicleToExpand, NomadicPreviewAttachments);
 	return NomadicPreviewAttachments;
 }
 
@@ -8307,7 +8410,10 @@ void ACPPController::StartNomadicBuildingPreview(
 	}
 	else
 	{
-		CPPConstructionPreviewRef->StartNomadicPreview(BuildingMesh, {}, false);
+		// No build radius to show, but still where harvesters unload and trained units leave.
+		FNomadicPreviewAttachments MarkersOnly = NomadicPreviewAttachments;
+		MarkersOnly.BuildingRadius = 0.f;
+		CPPConstructionPreviewRef->StartNomadicPreview(BuildingMesh, {}, false, MarkersOnly);
 	}
 }
 
@@ -9598,6 +9704,11 @@ void ACPPController::TryApplyMissionStartingResourcesAfterHQFound()
 	{
 		return;
 	}
+	// The HQ can be registered before its drop-off has storage slots; the next call (profile load complete) applies.
+	if (not M_PlayerResourceManager->GetIsHQDropOffReadyForResources())
+	{
+		return;
+	}
 	AMissionManager* MissionManager = FRTS_Statics::GetGameMissionManager(this);
 	if (not IsValid(MissionManager))
 	{
@@ -9606,12 +9717,20 @@ void ACPPController::TryApplyMissionStartingResourcesAfterHQFound()
 		return;
 	}
 	const FMissionStartingResources StartingResources = MissionManager->GetMissionStartingResources();
+	ApplyMissionStartingResourceBonuses(StartingResources);
+	if (StartingResources.bM_FillHQStorage)
+	{
+		M_PlayerResourceManager->FillHQDropOffToCapacity();
+	}
+	M_PlayerProfileLoadingStatus.bM_HasAppliedMissionStartingResources = true;
+}
+
+void ACPPController::ApplyMissionStartingResourceBonuses(const FMissionStartingResources& StartingResources) const
+{
 	if (not StartingResources.GetHasAnyStartingResources())
 	{
-		M_PlayerProfileLoadingStatus.bM_HasAppliedMissionStartingResources = true;
 		return;
 	}
-
 	TArray<TPair<ERTSResourceType, int32>> ResourceBonuses;
 	ResourceBonuses.Reserve(3);
 	if (StartingResources.M_Radixite > 0)
@@ -9632,7 +9751,22 @@ void ACPPController::TryApplyMissionStartingResourcesAfterHQFound()
 
 	M_PlayerResourceManager->AddCustomResourceBonuses(ResourceBonuses);
 	M_PlayerResourceManager->OnPlayerProfileLoaded_SetupHQResourceBonuses();
-	M_PlayerProfileLoadingStatus.bM_HasAppliedMissionStartingResources = true;
+}
+
+void ACPPController::FillHQStorageIfMissionAsks() const
+{
+	// Not FRTS_Statics::GetGameMissionManager: maps without a mission manager are expected here.
+	const AMissionManager* MissionManager = Cast<AMissionManager>(
+		UGameplayStatics::GetActorOfClass(this, AMissionManager::StaticClass()));
+	if (not IsValid(MissionManager) || not MissionManager->GetMissionStartingResources().bM_FillHQStorage)
+	{
+		return;
+	}
+	if (not GetIsValidPlayerResourceManager() || not M_PlayerResourceManager->GetIsHQDropOffReadyForResources())
+	{
+		return;
+	}
+	M_PlayerResourceManager->FillHQDropOffToCapacity();
 }
 
 void ACPPController::OnPlayerProfileLoadComplete()
@@ -9655,17 +9789,14 @@ void ACPPController::OnPlayerProfileLoadComplete()
 				"\n at function OnPlayerProifleLoadComplete");
 		}
 	}
-	if (M_PlayerProfileLoadingStatus.bInitializeHqResourceBonusesFromProfileCardsOnLoad)
+	// Profile resource cards and mission bonuses (MissionOnHqSpawned) waiting for the HQ; nothing when none wait.
+	if (not GetIsValidPlayerResourceManager())
 	{
-		if (not GetIsValidPlayerResourceManager())
-		{
-			RTSFunctionLibrary::ReportError(
-				"Cannot load HQ resources after loading profile as the resource manager of the player"
-				"is invalid");
-			return;
-		}
-		M_PlayerResourceManager->OnPlayerProfileLoaded_SetupHQResourceBonuses();
+		return;
 	}
+	M_PlayerResourceManager->OnPlayerProfileLoaded_SetupHQResourceBonuses();
+	// After the bonuses above, which raise the HQ storage, so the mission starts with every slot full.
+	FillHQStorageIfMissionAsks();
 }
 
 void ACPPController::InitPlayerStartLocation(const FVector& SpawnCenter, const bool bDoNotLoadPlayerProfileUnits)

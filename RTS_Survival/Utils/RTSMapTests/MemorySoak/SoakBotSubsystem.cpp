@@ -240,9 +240,11 @@ namespace SoakBotPrivate
 
 	bool GetIsSkippedBxpType(const EBuildingExpansionType Type)
 	{
-		// Trenches and wire are dragged out from the trainer menu, not built as an owner's expansion.
+		// Trenches and wire are dragged out from the trainer menu, not built as an owner's expansion; trench
+		// positions are set onto a trench piece.
 		return Type == EBuildingExpansionType::BXT_Invalid || Type == EBuildingExpansionType::BTX_GerFieldTrench
-			|| Type == EBuildingExpansionType::BTX_GerBarbedWireLine || Type == EBuildingExpansionType::BTX_GerHedgehogLine;
+			|| Type == EBuildingExpansionType::BTX_GerBarbedWireLine || Type == EBuildingExpansionType::BTX_GerHedgehogLine
+			|| Global_GetIsTrenchModificationBxpType(Type);
 	}
 
 	int32 FindFreeBxpSlot(const ANomadicVehicle& Owner)

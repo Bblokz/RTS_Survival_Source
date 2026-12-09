@@ -138,7 +138,7 @@ bool ASquadUnit::TryLieDownForSuppression()
 bool ASquadUnit::GetStaysInPlaceWhenSuppressed() const
 {
 	// A trench already is the lowest he can get, and a crew's pose belongs to its team weapon.
-	if (GetIsHoldingTrenchCover())
+	if (GetIsOperatingEmplacement() || GetIsHoldingTrenchCover())
 	{
 		return true;
 	}

@@ -59,10 +59,11 @@ private:
 
 	/**
 	 * @brief The German headquarters layout both doctrines share; a doctrine adds its own field defenses to it.
-	 * @param DoctrineFieldDefenses The doctrine's own field defense slots, shown in Barriers after the field trench.
+	 * @param DoctrineFieldDefenses The doctrine's own field defense slots, shown in a tab of their own (Bunkers)
+	 * after Barriers; without any the headquarters has no such tab.
 	 * @return The headquarters building layout.
 	 */
-	// DoctrineFieldDefenses go to the Barriers tab; DoctrineEconomySlot fills the last Economy slot (empty by default).
+	// DoctrineFieldDefenses go to the Bunkers tab; DoctrineEconomySlot fills the last Economy slot (empty by default).
 	static FTrainingLayoutBuilding MakeDefaultHeadquartersLayout(
 		const TArray<FTrainingLayoutSlot>& DoctrineFieldDefenses = TArray<FTrainingLayoutSlot>(),
 		const FTrainingLayoutSlot& DoctrineEconomySlot = FTrainingLayoutSlot());

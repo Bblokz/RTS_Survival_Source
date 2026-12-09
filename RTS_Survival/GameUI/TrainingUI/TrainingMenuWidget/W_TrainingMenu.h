@@ -77,4 +77,10 @@ private:
 	TArray<UW_TrainingQuickNavButton*> M_QuickNavButtons;
 
 	void InitTrainingMenu_SetupQuickNavButtons(UTrainingMenuManager* TrainingMenuManager);
+
+	/**
+	 * @brief Adds copies of the first tab until there is one per sub section a building may have; the widget
+	 * Blueprint lays out fewer than the layout allows. Tabs a building does not use are collapsed.
+	 */
+	void NativeOnInitialized_AddMissingSubSectionTabs();
 };

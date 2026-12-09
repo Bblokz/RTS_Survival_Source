@@ -90,6 +90,10 @@ struct FRTSCoverPoint
 	bool bSnapSoldierToSocket = false;
 	FVector SnapLocation = FVector::ZeroVector;
 
+	// The soldier holding this point crews an emplacement there (FRTSActorCoverSocket::bIsEmplacementOperatorSlot).
+	bool bIsEmplacementOperatorSlot = false;
+	TWeakObjectPtr<class ARTSTrenchModification> Emplacement;
+
 	// Where a soldier holding the point has his feet.
 	FVector GetHoldLocation() const { return bSnapSoldierToSocket ? SnapLocation : Location; }
 };

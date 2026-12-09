@@ -208,6 +208,23 @@ enum class EBuildingExpansionType : uint8
 	// it like its other base buildings; while one stands, the AI runs a second construction queue for defenses, and
 	// the crane works (UBxpAnimatedCraneComponent) while that queue builds.
 	BTX_RusConstructionCrane UMETA(DisplayName = "Rus Construction Crane"),
+	// Trench positions (ARTSTrenchModification): not expansions but fittings set onto one built piece of a runtime
+	// field trench, one per piece, from the HQ's Barriers tab; the soldier in the trench spot behind one works it.
+	// See TrenchModificationTypes.h for what each is made of.
+	// MG 42 on a post: anti-infantry.
+	BTX_GerTrenchMG42 UMETA(DisplayName = "Ger Trench MG 42"),
+	// Panzerschreck on its stand: short-range anti-tank.
+	BTX_GerTrenchPanzerschreck UMETA(DisplayName = "Ger Trench Panzerschreck"),
+	// 8 cm Granatwerfer 34 on the trench floor: indirect high explosive.
+	BTX_GerTrenchMortar UMETA(DisplayName = "Ger Trench Mortar"),
+	// Scissor scope on a post: unarmed, the soldier at it sees far.
+	BTX_GerTrenchObservation UMETA(DisplayName = "Ger Trench Observation Post"),
+	// Soviet DShK on a post; only the enemy AI sets it, into its own trenches.
+	BTX_RusTrenchDShK UMETA(DisplayName = "Rus Trench DShK"),
+	// Soviet AI Cold Mortar on a rail carriage: gun car and cryo tank car on a short length of track. The skirmish AI
+	// builds one in its base; while it stands, USkirmishColdMortarComponent fires freeze strikes from it at the
+	// enemy's structures, defenses first. Last in the list so no saved value moves.
+	BTX_RusColdMortar UMETA(DisplayName = "Rus Cold Mortar"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -254,6 +271,18 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_GerSupplyCrane");
 	case EBuildingExpansionType::BTX_RusConstructionCrane:
 		return FString("BTX_RusConstructionCrane");
+	case EBuildingExpansionType::BTX_RusColdMortar:
+		return FString("BTX_RusColdMortar");
+	case EBuildingExpansionType::BTX_GerTrenchMG42:
+		return FString("BTX_GerTrenchMG42");
+	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck:
+		return FString("BTX_GerTrenchPanzerschreck");
+	case EBuildingExpansionType::BTX_GerTrenchMortar:
+		return FString("BTX_GerTrenchMortar");
+	case EBuildingExpansionType::BTX_GerTrenchObservation:
+		return FString("BTX_GerTrenchObservation");
+	case EBuildingExpansionType::BTX_RusTrenchDShK:
+		return FString("BTX_RusTrenchDShK");
 	case EBuildingExpansionType::BTX_RusFactory:
 		return FString("BTX_RusFactory");
 	case EBuildingExpansionType::BTX_GerMarderStugFactory:
@@ -460,6 +489,12 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_GerHedgehogLine: return TEXT("Hedgehogs");
 	case EBuildingExpansionType::BTX_GerSupplyCrane: return TEXT("Supply Crane");
 	case EBuildingExpansionType::BTX_RusConstructionCrane: return TEXT("Construction Crane");
+	case EBuildingExpansionType::BTX_RusColdMortar: return TEXT("Cold Mortar");
+	case EBuildingExpansionType::BTX_GerTrenchMG42: return TEXT("Trench MG 42");
+	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck: return TEXT("Trench Panzerschreck");
+	case EBuildingExpansionType::BTX_GerTrenchMortar: return TEXT("Trench Mortar");
+	case EBuildingExpansionType::BTX_GerTrenchObservation: return TEXT("Trench Observation Post");
+	case EBuildingExpansionType::BTX_RusTrenchDShK: return TEXT("Trench DShK");
 	case EBuildingExpansionType::BTX_RusCoolingTowers: return TEXT("Cooling Towers");
 	case EBuildingExpansionType::BTX_RusFuelStorage1: return TEXT("Fuel Storage 1");
 	case EBuildingExpansionType::BTX_RusFuelStorage2: return TEXT("Fuel Storage 2");
@@ -545,6 +580,27 @@ static bool Global_GetIsFieldDefenseBxpType(const EBuildingExpansionType BxpType
 	case EBuildingExpansionType::BTX_GerFieldTrench:
 	case EBuildingExpansionType::BTX_GerBarbedWireLine:
 	case EBuildingExpansionType::BTX_GerHedgehogLine:
+	case EBuildingExpansionType::BTX_GerTrenchMG42:
+	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck:
+	case EBuildingExpansionType::BTX_GerTrenchMortar:
+	case EBuildingExpansionType::BTX_GerTrenchObservation:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// The trench positions (ARTSTrenchModification): set onto a built piece of a field trench instead of being built on
+// the ground like the other expansion types. Never queued and never spawned through the expansion spawner.
+static bool Global_GetIsTrenchModificationBxpType(const EBuildingExpansionType BxpType)
+{
+	switch (BxpType)
+	{
+	case EBuildingExpansionType::BTX_GerTrenchMG42:
+	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck:
+	case EBuildingExpansionType::BTX_GerTrenchMortar:
+	case EBuildingExpansionType::BTX_GerTrenchObservation:
+	case EBuildingExpansionType::BTX_RusTrenchDShK:
 		return true;
 	default:
 		return false;

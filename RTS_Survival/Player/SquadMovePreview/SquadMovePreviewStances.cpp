@@ -2,6 +2,14 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Components/WidgetComponent.h"
+#include "Components/Image.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Styling/CoreStyle.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderDeveloperSettings.h"
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePlanner.h"
@@ -123,6 +131,8 @@ void FSquadMovePreviewStances::Destroy()
 			StanceComponent->DestroyComponent();
 		}
 	}
+	M_OperatorIcons.Reset();
+	M_OperatorIconImages.Reset();
 	M_StanceComponents.Reset();
 	M_ShownInstanceCounts.Reset();
 	bM_IsVisible = false;
@@ -140,6 +150,7 @@ void FSquadMovePreviewStances::ShowPlan(const FSquadMovePlan& Plan)
 	{
 		return;
 	}
+	int32 IconCount = 0;
 	TArray<FTransform> TransformsPerStance[StanceCount];
 	for (const FSquadUnitPlannedPosition& Position : Plan.UnitPositions)
 	{
@@ -147,12 +158,17 @@ void FSquadMovePreviewStances::ShowPlan(const FSquadMovePlan& Plan)
 		{
 			continue;
 		}
+		ShowOperatorIcon(Position, IconCount);
 		const FRotator StanceRotation(0.0f, Position.Facing.Rotation().Yaw + M_StanceYawOffsetDegrees, 0.0f);
 		TransformsPerStance[static_cast<int32>(GetStanceForPosition(Position))].Emplace(StanceRotation, Position.Location);
 	}
 	for (int32 StanceIndex = 0; StanceIndex < StanceCount; ++StanceIndex)
 	{
 		ApplyStanceTransforms(StanceIndex, TransformsPerStance[StanceIndex]);
+	}
+	for (int32 Index = IconCount; Index < M_OperatorIcons.Num(); ++Index)
+	{
+		M_OperatorIcons[Index]->SetVisibility(false);
 	}
 	SetComponentsVisible(true);
 }
@@ -192,8 +208,55 @@ void FSquadMovePreviewStances::ApplyStanceTransforms(const int32 StanceIndex, co
 	M_ShownInstanceCounts[StanceIndex] = Transforms.Num();
 }
 
+void FSquadMovePreviewStances::ShowOperatorIcon(const FSquadUnitPlannedPosition& Position, int32& IconCount)
+{
+	const ARTSTrenchModification* Emplacement = Position.CoverPoint.Emplacement.Get();
+	if (not Position.GetIsCover() || not IsValid(Emplacement) || Emplacement->GetIsManned() ||
+		not IsValid(M_StanceActor) || not IsValid(Emplacement->GetOperatorIcon()))
+	{
+		return;
+	}
+	if (IconCount == M_OperatorIcons.Num())
+	{
+		UWidgetComponent* NewIcon = NewObject<UWidgetComponent>(M_StanceActor);
+		constexpr float IconPixels = 36.0f;
+		NewIcon->SetWidgetSpace(EWidgetSpace::Screen);
+		NewIcon->SetDrawSize(FVector2D(IconPixels, IconPixels));
+		NewIcon->SetPivot(FVector2D(0.5f, 1.0f));
+		NewIcon->SetHiddenInGame(false);
+		NewIcon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		NewIcon->SetCanEverAffectNavigation(false);
+		M_StanceActor->AddInstanceComponent(NewIcon);
+		NewIcon->RegisterComponent();
+		UImage* IconImage = NewObject<UImage>(NewIcon);
+		NewIcon->SetSlateWidget(
+			SNew(SBox).WidthOverride(IconPixels).HeightOverride(IconPixels)
+			.Visibility(EVisibility::HitTestInvisible)
+			[
+				SNew(SBorder).Padding(2.0f)
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(0.025f, 0.045f, 0.03f, 0.88f))
+				[
+					SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[IconImage->TakeWidget()]
+				]
+			]);
+		M_OperatorIconImages.Add(IconImage);
+		M_OperatorIcons.Add(NewIcon);
+	}
+	constexpr float IconHeightCm = 210.0f;
+	UWidgetComponent* Icon = M_OperatorIcons[IconCount];
+	UTexture2D* Sprite = Emplacement->GetOperatorIcon();
+	M_OperatorIconImages[IconCount++]->SetBrushFromTexture(Sprite, true);
+	Icon->SetWorldLocation(Position.CoverPoint.SnapLocation + FVector::UpVector * IconHeightCm);
+	Icon->SetVisibility(true);
+}
+
 void FSquadMovePreviewStances::Hide()
 {
+	for (UWidgetComponent* Icon : M_OperatorIcons)
+	{
+		Icon->SetVisibility(false);
+	}
 	SetComponentsVisible(false);
 }
 

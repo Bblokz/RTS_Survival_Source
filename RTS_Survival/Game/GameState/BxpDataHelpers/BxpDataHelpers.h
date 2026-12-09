@@ -183,6 +183,20 @@ namespace BxpHelpers
 				{ERTSResourceType::Resource_Radixite, GerHedgehogLine_RadixitePerPiece}
 			});
 			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerHedgehogLine, HedgehogLineData);
+			// The trench positions are not expansions either: the menu shows the price, the player pays it when
+			// the position is set onto a trench piece (UTrenchModificationPlacementComponent).
+			const TArray<TPair<EBuildingExpansionType, int32>> TrenchPositionPrices = {
+				{EBuildingExpansionType::BTX_GerTrenchMG42, GerTrenchMG42_Radixite},
+				{EBuildingExpansionType::BTX_GerTrenchPanzerschreck, GerTrenchPanzerschreck_Radixite},
+				{EBuildingExpansionType::BTX_GerTrenchMortar, GerTrenchMortar_Radixite},
+				{EBuildingExpansionType::BTX_GerTrenchObservation, GerTrenchObservation_Radixite},
+			};
+			for (const TPair<EBuildingExpansionType, int32>& TrenchPositionPrice : TrenchPositionPrices)
+			{
+				FBxpData TrenchPositionData;
+				TrenchPositionData.Cost = FUnitCost({{ERTSResourceType::Resource_Radixite, TrenchPositionPrice.Value}});
+				InPlayerDataMap.Add(TrenchPositionPrice.Key, TrenchPositionData);
+			}
 			// The supply crane yard, built from the HQ's Economy tab like a field defense. Unarmed; placeholder
 			// price, health and build time (no gameplay effect yet).
 			FBxpData SupplyCraneData;
@@ -857,6 +871,13 @@ namespace BxpHelpers
 			{
 				EBuildingExpansionType::BTX_RusConstructionCrane,
 				DeveloperSettings::GameBalance::SovietBuildingShotHealth::ConstructionCraneShots,
+				DeveloperSettings::GameBalance::TrainingTime::BxpT2BuildTime,
+				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius,
+				EResistancePresetType::BasicBuildingArmor
+			},
+			{
+				EBuildingExpansionType::BTX_RusColdMortar,
+				DeveloperSettings::GameBalance::SovietBuildingShotHealth::ColdMortarShots,
 				DeveloperSettings::GameBalance::TrainingTime::BxpT2BuildTime,
 				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius,
 				EResistancePresetType::BasicBuildingArmor

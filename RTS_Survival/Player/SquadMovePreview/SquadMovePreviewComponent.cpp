@@ -1,6 +1,7 @@
 #include "SquadMovePreviewComponent.h"
 
 #include "Engine/World.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "NavigationSystem.h"
@@ -296,10 +297,18 @@ void USquadMovePreviewComponent::GatherAvailableCoverPoints(
 		const ASquadUnit* ReservingUnit = CoverSubsystem->GetCoverReservationOwner(CoverPoint.PointId);
 		return IsValid(ReservingUnit) && not PlannedUnits.Contains(ReservingUnit);
 	});
+	const ASquadUnit* LeadSoldier = Units.IsEmpty() ? nullptr : Units[0].SquadUnit.Get();
 	// Soldiers outside the selection already use up room around thin obstacles; the planner gets what is left.
 	for (int32 CoverPointIndex = InOutRequest.CoverPoints.Num() - 1; CoverPointIndex >= 0; --CoverPointIndex)
 	{
 		FRTSCoverPoint& CoverPoint = InOutRequest.CoverPoints[CoverPointIndex];
+		const ARTSTrenchModification* Position = CoverPoint.Emplacement.Get();
+		if (IsValid(Position) && (not IsValid(LeadSoldier) || Position->GetIsManned() ||
+			Position->GetOwningPlayerOfPosition() != LeadSoldier->GetOwningPlayer()))
+		{
+			CoverPoint.Emplacement.Reset();
+			CoverPoint.bIsEmplacementOperatorSlot = false;
+		}
 		if (CoverPoint.ThinObstacleId == 0)
 		{
 			continue;

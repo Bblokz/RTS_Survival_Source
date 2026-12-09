@@ -11,6 +11,8 @@
 
 class AEnemyController;
 class ARTSFieldTrench;
+class ARTSTrenchModification;
+struct FTrenchModificationDefinition;
 struct FFieldTrenchPieceRuntime;
 
 /**
@@ -106,6 +108,26 @@ struct FEnemyBaseTrenchSettings
 	// The player does not see where the AI will dig: a piece shows once its digging starts.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Base Trenches")
 	bool bHidePlannedPieces = true;
+
+	// The AI sets trench positions onto the trenches it dug: a DShK on a post in its Soviet trenches, an MG 42 or a
+	// Panzerschreck in German ones. The soldier in the trench spot behind a position works it.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trench Positions")
+	bool bSetTrenchPositions = true;
+
+	// After the AI sets a position it waits this long before it sets the next one.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trench Positions", meta = (ClampMin = "0.0", Units = "s"))
+	float TrenchPositionCooldownSeconds = 30.0f;
+
+	// Positions on all trenches together.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trench Positions", meta = (ClampMin = "0"))
+	int32 MaxTrenchPositions = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trench Positions", meta = (ClampMin = "0"))
+	int32 MaxTrenchPositionsPerTrench = 2;
+
+	// Two positions of one trench stand at least this far apart.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trench Positions", meta = (ClampMin = "0.0", Units = "cm"))
+	float MinimumTrenchPositionSpacing = 600.0f;
 };
 
 /**
@@ -192,6 +214,26 @@ public:
 	ARTSFieldTrench* DigPlannedTrench(const FEnemyTrenchDigArea& Area, const TArray<FVector2D>& Path,
 	                                  const float MaximumLengthCm);
 
+	/** @brief The kit of the trenches dug from here on: Soviet unless the owner is a German AI. */
+	void SetTrenchKit(const EFieldTrenchKit NewKit) { M_TrenchKit = NewKit; }
+
+	/**
+	 * @brief Makes the trench positions cost building points, for an AI that pays for what it builds (skirmish).
+	 * Without it they are free and only the caps of the settings limit them.
+	 * @param TrySpendBuildingPoints Takes the points; false when the AI cannot afford them, and nothing is set.
+	 */
+	void SetTrenchPositionPayment(TFunction<bool(int32)> TrySpendBuildingPoints);
+
+	/**
+	 * @brief Sets one trench position onto a finished trench this component dug that has room for it, within the
+	 * caps and cooldown of the settings. Called by the think step; an owner that plans its own trenches while the
+	 * strategic AI may not build (the Strike Division) calls it itself.
+	 * @return The position; null when none was set.
+	 */
+	ARTSTrenchModification* TrySetTrenchPosition();
+
+	int32 CountTrenchPositions() const;
+
 	bool GetIsDigging() const { return bM_IsDigging; }
 	// Placed strongpoints draw their trench arc in the editor with the map's arc width.
 	const FEnemyBaseTrenchSettings& GetSettings() const { return Settings; }
@@ -221,6 +263,11 @@ private:
 
 	// Anchors whose trench did not fit (a wall, a slope); they are not tried again.
 	TArray<FFieldTrenchAnchorHandle> M_FailedAnchors;
+
+	// Unset: trench positions are free. See SetTrenchPositionPayment.
+	TFunction<bool(int32)> M_TrySpendBuildingPoints;
+	float M_NextTrenchPositionTimeSeconds = 0.0f;
+	EFieldTrenchKit M_TrenchKit = EFieldTrenchKit::Soviet;
 
 	void ThinkStep();
 	// Read every think step so a mission can switch building on and off at runtime.
@@ -279,5 +326,16 @@ private:
 	float GetBuildRadius(const FEnemyTrenchBase& Base) const;
 	int32 CountLiveTrenches() const;
 	bool GetIsAnchorFailed(const FFieldTrenchAnchorHandle& Anchor) const;
+	/** @return A trench of this component's kit (Soviet unless SetTrenchKit changed it), without pieces yet. */
 	ARTSFieldTrench* SpawnSovietTrench(const FVector& Location) const;
+
+	ARTSTrenchModification* TrySetPositionOnTrench(ARTSFieldTrench& Trench);
+	/**
+	 * @brief The piece of a finished trench the next position goes onto: far from the positions the trench has,
+	 * and near its middle for the first one.
+	 * @return INDEX_NONE when no piece takes one.
+	 */
+	int32 FindPieceForTrenchPosition(const ARTSFieldTrench& Trench) const;
+	/** @return One of the kit's position types, the heavier weighted ones more often; null when the kit has none. */
+	const FTrenchModificationDefinition* PickTrenchPositionType(const EFieldTrenchKit Kit) const;
 };

@@ -1,0 +1,10 @@
+# Placard plan: trench positions (Barriers tab option pictures), 2026-12-07. Engraved by
+#   python ../../TrenchModifications/trench_position_icons_finish.py
+# Same mapping as bxps.txt: left = defence (fort, Panzergrau), right = role, as the matching gun pit / observation post.
+T_Ger_Bxp_TrenchMG42=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_TrenchMG42.png|T_HQ_Icon|T_MGClass_Icon_V2
+T_Ger_Bxp_TrenchPanzerschreck=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_TrenchPanzerschreck.png|T_HQ_Icon|T_ATInfantryClass_Icon_V2
+T_Ger_Bxp_TrenchMortar=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_TrenchMortar.png|T_HQ_Icon|T_ArtilleryClass_Icon_V3
+T_Ger_Bxp_TrenchObservation=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_TrenchObservation.png|T_HQ_Icon|T_RangeProviderClass_ICon_V2
+
+# The Soviet AI position: no menu option, but a picture of the same make.
+T_Rus_Bxp_TrenchDShK=D:/UE_Assets/Icons/TrainingUI/Expansions/Rus/NoIcon/T_Rus_Bxp_TrenchDShK.png|T_HQ_Icon|T_MGClass_Icon_V2

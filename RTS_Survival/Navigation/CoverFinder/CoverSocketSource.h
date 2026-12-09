@@ -18,6 +18,10 @@ struct FRTSActorCoverSocket
 	// A spot beside the navigation mesh from which the soldier steps onto the socket and to which he returns;
 	// the socket itself may be inside the actor, where no navigation mesh exists.
 	FVector ApproachLocation = FVector::ZeroVector;
+	// The soldier on this socket crews an emplacement there, such as the MG 42 of a trench position: the player's
+	// move preview puts a soldier on it first.
+	bool bIsEmplacementOperatorSlot = false;
+	TWeakObjectPtr<class ARTSTrenchModification> Emplacement;
 };
 
 /**
