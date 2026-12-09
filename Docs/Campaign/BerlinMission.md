@@ -16,6 +16,10 @@ overrides the "High-level mission structure" and "Early patrols and runners" sec
   edge, **built on the map 2026-11-18** from the existing resource Blueprints (see BerlinMap.md). Of eight candidate
   extra Radixite locations (`Docs/Concepts/BerlinExtraRadixite/v01`) the owner picked **E1, E2, E5 and E6**, built
   2026-11-18 (BerlinMap.md).
+- **Starting resources (2026-12-09):** 600 radixite, 200 metal and 100 vehicle parts, set on the map's mission manager
+  (`M_MissionStartingResources`, added to the HQ as storage plus amount). Because the mission sets them, the profile's
+  resource cards are skipped: before this the editor started with its profile's old cards and a packaged build with
+  nothing. Set by `Source/Tools/Missions/set_mission_starting_resources.py`.
 - **End condition:** the mission is won once the player **has the data from the radio tower next to the Zoo flak tower**
   (the radio bunker at the tower's north-east foot on the built map). **(open)** whether an escape beat follows; as
   written, getting the data ends the mission.

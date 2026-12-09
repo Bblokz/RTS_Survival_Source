@@ -82,7 +82,14 @@ public:
 
 
 	void SetupPlayerHQDropOffReference(const ANomadicVehicle* PlayerHQ);
+	// Applies the HQ bonuses waiting for the HQ (profile resource cards, mission bonuses) once, then forgets them.
 	void OnPlayerProfileLoaded_SetupHQResourceBonuses();
+
+	/** @return Whether the HQ drop-off is known and already has storage slots, so HQ bonuses can be applied now. */
+	bool GetIsHQDropOffReadyForResources() const;
+
+	// Mission start (FMissionStartingResources::bM_FillHQStorage): every HQ storage slot is filled to its capacity.
+	void FillHQDropOffToCapacity();
 
 	/**
 	 * @return Whether we can pay for this training option.
@@ -268,7 +275,8 @@ private:
 	 */
 	void DetermineHowToApplyHQResourceCards(const TArray<TPair<ERTSResourceType, int32>> HqResourceBonuses);
 
-	// Filled with bonuses from Resource Cards from the player profile when the HQ is not loaded but the profile is.
+	// Filled with bonuses from Resource Cards from the player profile and mission bonuses while the HQ is not there yet;
+	// emptied once applied so a later profile-load completion cannot apply them twice.
 	TArray<TPair<ERTSResourceType, int32>> M_HqResourceBonusesAwaitingHqSpawn;
 
 	/**

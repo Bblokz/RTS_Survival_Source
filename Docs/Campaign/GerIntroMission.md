@@ -306,6 +306,12 @@ FlankingT26s, Reinforcements, Players).
 4. **HQ deployed** (`GetIsNomadicDeployedAsBuilding`), converted by the player:
    - The "Deploy HQ" marker is removed.
    - `ACPPController::MissionOnHqSpawned` adds 1000 radixite and 400 metal. Call it only once.
+   - Starting resources (2026-12-09): the map's mission manager has `M_MissionStartingResources.bM_FillHQStorage`, so
+     the HQ is filled to its full storage when it is registered (glider landing) and again after this bonus. With
+     it set, the profile's resource cards are skipped, so the editor and a packaged build start the same. Before
+     this, the bonus above was only applied when the profile had resource cards, so a packaged build started empty
+     and the resource safety net dropped crates as soon as the HQ stood. Set by
+     `Source/Tools/Missions/set_mission_starting_resources.py`.
    - The `IntroMission_HQOperational` line plays.
    - The harvester count is stored as the baseline for the next step.
 5. **Harvester trained** (count above the baseline): `BP_Hint_HarvestRadixite` on two crystals and `BP_Hint_HarvestMetal`

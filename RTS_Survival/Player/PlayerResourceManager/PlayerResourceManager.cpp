@@ -219,7 +219,43 @@ void UPlayerResourceManager::SetupPlayerHQDropOffReference(const ANomadicVehicle
 
 void UPlayerResourceManager::OnPlayerProfileLoaded_SetupHQResourceBonuses()
 {
+	if (M_HqResourceBonusesAwaitingHqSpawn.IsEmpty())
+	{
+		return;
+	}
+	if (not GetIsValidHQDropOff())
+	{
+		// Kept for the next call once the HQ is known.
+		return;
+	}
 	AddResourceCardsToHQ(M_HqResourceBonusesAwaitingHqSpawn);
+	M_HqResourceBonusesAwaitingHqSpawn.Empty();
+}
+
+bool UPlayerResourceManager::GetIsHQDropOffReadyForResources() const
+{
+	return M_HQDropOff.IsValid() && not M_HQDropOff->GetResourcesSupported().IsEmpty();
+}
+
+void UPlayerResourceManager::FillHQDropOffToCapacity()
+{
+	if (not GetIsValidHQDropOff())
+	{
+		return;
+	}
+	// A copy: AddResourcesNotHarvested changes the drop-off's own slots while this loops.
+	const TMap<ERTSResourceType, FHarvesterCargoSlot> HQSlots = M_HQDropOff->GetResourceDropOffCapacity();
+	for (const TPair<ERTSResourceType, FHarvesterCargoSlot>& EachSlot : HQSlots)
+	{
+		FRTSResourceStorage* PlayerStorage = M_PlayerResources.Find(EachSlot.Key);
+		const int32 MissingAmount = EachSlot.Value.MaxCapacity - EachSlot.Value.CurrentAmount;
+		if (not PlayerStorage || MissingAmount <= 0)
+		{
+			continue;
+		}
+		PlayerStorage->Amount += MissingAmount;
+		M_HQDropOff->AddResourcesNotHarvested(EachSlot.Key, MissingAmount);
+	}
 }
 
 bool UPlayerResourceManager::GetCanPayForTrainingOption(const FTrainingOption& TrainingOption)
@@ -539,10 +575,9 @@ void UPlayerResourceManager::DetermineHowToApplyHQResourceCards(
 			return;
 		}
 	}
-	// Save the resource bonuses to apply when the HQ is spawned.
-	M_HqResourceBonusesAwaitingHqSpawn = HqResourceBonuses;
-	// Notify the player controller than upon finishing the profile load we need to apply these bonuses.
-	M_PlayerController->M_PlayerProfileLoadingStatus.bInitializeHqResourceBonusesFromProfileCardsOnLoad = true;
+	// Save the resource bonuses to apply when the HQ is spawned (ACPPController::OnPlayerProfileLoadComplete);
+	// appended so mission bonuses already waiting are kept.
+	M_HqResourceBonusesAwaitingHqSpawn.Append(HqResourceBonuses);
 }
 
 

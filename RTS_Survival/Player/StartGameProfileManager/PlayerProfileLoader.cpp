@@ -8,7 +8,9 @@
 #include "RTS_Survival/CardSystem/PlayerProfile/SavePlayerProfile/USavePlayerProfile.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptionLibrary/TrainingOptionLibrary.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -113,6 +115,16 @@ namespace PlayerProfileLoaderCampaign
 		return MissionCards;
 	}
 
+	/** @return Whether this map's mission manager sets the starting resources, so profile resource cards are skipped. */
+	bool GetDoesMissionSetStartingResources(const UObject* WorldContextObject)
+	{
+		// Survival and skirmish maps have no mission manager: their profile cards still apply.
+		const AMissionManager* MissionManager = Cast<AMissionManager>(
+			UGameplayStatics::GetActorOfClass(WorldContextObject, AMissionManager::StaticClass()));
+		return IsValid(MissionManager)
+			&& MissionManager->GetMissionStartingResources().GetOverridesProfileResourceCards();
+	}
+
 	/** Deck technologies plus campaign technologies, each once, so no technology is applied twice. */
 	TArray<ETechnology> MergeTechnologies(const TArray<ETechnology>& CardTechnologies,
 	                                      const TArray<ETechnology>& CampaignTechnologies)
@@ -176,7 +188,17 @@ void UPlayerProfileLoader::LoadProfile(TObjectPtr<ARTSAsyncSpawner> AsyncSpawner
 	//                   ENomadicSubtype::Nomadic_GerMechanizedDepot);
 	// Still off for campaign operations too: it would replace the per-faction training grids the game state sets
 	// up, and unit-card unlocks now go through UTrainingLayoutSubsystem.
-	ApplyResourceCards(ExtractResources(MissionCards.SelectedCards));
+	// The editor and a packaged build read different profile saves, so their resource cards differ; a mission that sets
+	// its own starting resources must not depend on them.
+	if (PlayerProfileLoaderCampaign::GetDoesMissionSetStartingResources(this))
+	{
+		RTSFunctionLibrary::PrintToLog("Profile resource cards skipped: the mission manager sets the starting "
+			"resources.", false);
+	}
+	else
+	{
+		ApplyResourceCards(ExtractResources(MissionCards.SelectedCards));
+	}
 	if (MissionCards.bIsCampaignOperation)
 	{
 		ApplyTechnologies(PlayerProfileLoaderCampaign::MergeTechnologies(
