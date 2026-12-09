@@ -116,6 +116,14 @@ private:
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> M_SignatureTargets;
 
+	// Relay attack only: the mortar the player must destroy.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_ColdMortar;
+
+	bool bM_HasSpawnedColdMortar = false;
+
+	FTimerHandle M_DebugMortarKillTimerHandle;
+
 	int32 M_SpawnedSignatureTargetCount = 0;
 	int32 M_ActivatedStrengthSlotCount = 0;
 	// Set when BuildSite runs; the site only counts as built once a division army has finished spawning too.
@@ -131,6 +139,12 @@ private:
 	void BuildSite_ActivateStrengthSlots();
 	void BuildSite_ReportMissingSignatureTargets() const;
 	void BuildSite_SpawnDivisionArmy();
+	/** Relay attack: spawns the Cold Mortar behind the start, starts its battery and makes it the victory target. */
+	void BuildSite_SpawnColdMortar();
+	/** -EnemySiteKillColdMortarAfter=<seconds>: destroys the mortar after that time (test runs only). */
+	void BuildSite_ScheduleDebugMortarKill();
+	/** @return The division army settings to spawn with; a relay's garrison always holds its start. */
+	FEnemyDivisionArmySettings GetArmySettingsForSite() const;
 	bool GetShouldDriveConvoyRoute() const;
 	void BuildSite_StartConvoyBattle();
 	void OnDivisionArmySpawned(int32 SpawnedUnitCount);

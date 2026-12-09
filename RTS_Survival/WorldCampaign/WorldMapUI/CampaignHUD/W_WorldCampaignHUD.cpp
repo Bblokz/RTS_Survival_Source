@@ -6,10 +6,12 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/WorldCampaign/WorldBuildNodes/WorldBuildNode.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/BatteryFire/W_WorldBatteryFirePrompt.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/BuildSites/W_WorldBuildSitePanel.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/CampaignHUD/W_WorldCampaignBar.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/CommanderPanel/W_WorldCommanderPanel.h"
+#include "RTS_Survival/WorldCampaign/WorldMapUI/FreezeRelay/W_WorldRelayPanel.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/MapTags/W_WorldMapTags.h"
 #include "RTS_Survival/WorldCampaign/WorldPlayer/Controller/WorldPlayerController.h"
 
@@ -97,6 +99,14 @@ void UW_WorldCampaignHUD::BuildWidgetTree(AWorldPlayerController* WorldPlayerCon
 		FillCanvas(*M_RootCanvas, M_BuildSitePanel, BuildSiteZOrder);
 	}
 
+	// Same layer as the build cards: only one of the two plates is open at a time.
+	M_RelayPanel = CreateWidget<UW_WorldRelayPanel>(this, UW_WorldRelayPanel::StaticClass());
+	if (IsValid(M_RelayPanel))
+	{
+		M_RelayPanel->InitRelayPanel(WorldPlayerController, &M_Look);
+		FillCanvas(*M_RootCanvas, M_RelayPanel, BuildSiteZOrder);
+	}
+
 	M_BatteryFirePrompt = CreateWidget<UW_WorldBatteryFirePrompt>(this, UW_WorldBatteryFirePrompt::StaticClass());
 	if (IsValid(M_BatteryFirePrompt))
 	{
@@ -142,7 +152,25 @@ void UW_WorldCampaignHUD::OpenBuildSite(AWorldBuildNode* BuildNode)
 		return;
 	}
 
+	if (IsValid(M_RelayPanel))
+	{
+		M_RelayPanel->ClosePanel();
+	}
 	M_BuildSitePanel->OpenForBuildNode(BuildNode);
+}
+
+void UW_WorldCampaignHUD::OpenRelay(const int32 RelaySlot)
+{
+	if (not IsValid(M_RelayPanel))
+	{
+		return;
+	}
+
+	if (IsValid(M_BuildSitePanel) && M_BuildSitePanel->GetIsOpen())
+	{
+		M_BuildSitePanel->ClosePanel();
+	}
+	M_RelayPanel->OpenForRelay(RelaySlot);
 }
 
 void UW_WorldCampaignHUD::CloseBuildSite()
@@ -150,6 +178,11 @@ void UW_WorldCampaignHUD::CloseBuildSite()
 	if (IsValid(M_BuildSitePanel) && M_BuildSitePanel->GetIsOpen())
 	{
 		M_BuildSitePanel->ClosePanel();
+	}
+
+	if (IsValid(M_RelayPanel) && M_RelayPanel->GetIsOpen())
+	{
+		M_RelayPanel->ClosePanel();
 	}
 }
 
@@ -161,7 +194,9 @@ AWorldBuildNode* UW_WorldCampaignHUD::GetOpenBuildSite() const
 
 bool UW_WorldCampaignHUD::GetIsCursorOverBuildSitePanel() const
 {
-	return IsValid(M_BuildSitePanel) && M_BuildSitePanel->GetIsCursorOverPlate();
+	// The relay plate covers the map the same way, so it counts here too.
+	const bool bIsOverRelayPlate = IsValid(M_RelayPanel) && M_RelayPanel->GetIsCursorOverPlate();
+	return bIsOverRelayPlate || (IsValid(M_BuildSitePanel) && M_BuildSitePanel->GetIsCursorOverPlate());
 }
 
 void UW_WorldCampaignHUD::SetIsInputBlocked(const bool bIsBlocked)

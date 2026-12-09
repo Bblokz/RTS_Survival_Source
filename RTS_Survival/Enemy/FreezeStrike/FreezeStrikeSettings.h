@@ -44,9 +44,98 @@ public:
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Schedule", meta = (ClampMin = "1.0"))
 	float NoTargetRetrySeconds = 20.f;
 
+	// ---------------- Cold Mortar on the map (relay attack) ----------------
+
+	// Mission seconds before a Cold Mortar that stands on the map fires its first strike.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mortar On Map", meta = (ClampMin = "0.0"))
+	float MortarFirstStrikeDelaySeconds = 120.f;
+
+	// Mission seconds between two strikes of a Cold Mortar on the map; it fires until it is destroyed.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mortar On Map", meta = (ClampMin = "10.0"))
+	float MortarSecondsBetweenStrikes = 90.f;
+
+	// Random 0..this extra wait per strike of a Cold Mortar on the map.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mortar On Map", meta = (ClampMin = "0.0"))
+	float MortarStrikeTimeJitterSeconds = 15.f;
+
+	// Health of the Cold Mortar the player must destroy when attacking a relay.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mortar On Map", meta = (ClampMin = "1.0"))
+	float ColdMortarMaxHealth = 4000.f;
+
+	// Height in cm the relay's map piece is scaled up to in a mission.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mortar On Map", meta = (ClampMin = "100.0"))
+	float ColdMortarHeight = 900.f;
+
+	// The mortar stands this far behind the enemy start (against its facing), clear of the garrison around it.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mortar On Map", meta = (ClampMin = "0.0"))
+	float ColdMortarDistanceBehindStart = 1500.f;
+
 	// Upper limit on the strikes of one mission, whatever the world map hands over.
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Schedule", meta = (ClampMin = "0"))
 	int32 MaxStrikesPerMission = 6;
+
+	// ---------------- Cold Mortar of a skirmish base ----------------
+
+	// Seconds a Cold Mortar the skirmish AI built stands before its first strike.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0.0"))
+	float SkirmishMortarFirstStrikeDelaySeconds = 60.f;
+
+	// Seconds between two strikes of a skirmish Cold Mortar; it fires until it is destroyed.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "1.0"))
+	float SkirmishMortarSecondsBetweenStrikes = 90.f;
+
+	// Random 0..this extra wait per strike of a skirmish Cold Mortar.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0.0"))
+	float SkirmishMortarStrikeTimeJitterSeconds = 15.f;
+
+	// How much a defense (a structure with a gun, or a field defense) counts when the skirmish mortar picks a target.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0.0"))
+	float DefenseTargetWeight = 3.f;
+
+	// How much any other structure counts, deployed trucks included.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0.0"))
+	float StructureTargetWeight = 2.f;
+
+	// Share of its weight a group of structures keeps when one of the last strikes landed on it; 1 = no memory.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar",
+		meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float RecentTargetWeightFactor = 0.35f;
+
+	// How many of its last strikes a skirmish mortar remembers when it picks the next target.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0"))
+	int32 RecentTargetsRemembered = 2;
+
+	// Seconds the guns of a defense in the strike stay silent. 0 = defenses keep firing.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0.0"))
+	float DefenseFreezeSeconds = 12.f;
+
+	// Share of its full health a structure in the strike loses. 0 = structures are not damaged.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar",
+		meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float StructureDamageHealthFraction = 0.2f;
+
+	// Burst at the muzzle when a skirmish mortar fires.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar")
+	TSoftObjectPtr<UNiagaraSystem> MortarLaunchEffect;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0.01"))
+	float MortarLaunchEffectScale = 1.5f;
+
+	// Heard at the mortar when it fires.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar")
+	TSoftObjectPtr<USoundBase> MortarLaunchSound;
+
+	// Seconds the shell is seen climbing out of the barrel before it is gone above the camera.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "0.1"))
+	float MortarShellClimbSeconds = 1.8f;
+
+	// What is left where a skirmish mortar was destroyed. Empty: nothing is left.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar")
+	TSoftObjectPtr<UStaticMesh> MortarWreckMesh;
+
+	// Seconds the wreck stays; it also goes when the AI raises its next mortar on the same ground.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Skirmish Mortar", meta = (ClampMin = "1.0"))
+	float MortarWreckSeconds = 180.f;
 
 	// ---------------- Strike ----------------
 

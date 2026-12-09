@@ -47,6 +47,9 @@
 #include "RTS_Survival/WorldCampaign/WorldPlayer/Controller/WorldPlayerAudioController/WorldPlayerAudioController.h"
 #include "RTS_Survival/WorldCampaign/WorldStatics/FRTS_WorldStatics.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFowParticipant.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainRules.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainSettings.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeRelay.h"
 #include "RTS_Survival/WorldCampaign/WorldFow/WorldFowManager.h"
 #include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainManager.h"
 #include "RTS_Survival/WorldCampaign/WorldMapObjects/ConnectionSpline/WorldConnectionSplineRenderer.h"
@@ -102,6 +105,63 @@ namespace WorldPlayerOperationMapConstants
 			                             : 0;
 		return EnemyArmy;
 	}
+
+	// Enemy divisions near the operation enter the mission map one by one (UMissionDivisionEntryDirector).
+	TArray<FWorldMissionEnteringDivision> BuildEnteringDivisions(const UWorldDivisionManager& DivisionManager,
+	                                                             const FVector& OperationLocation,
+	                                                             const FGuid& ExcludedDivisionKey)
+	{
+		TArray<FWorldMissionEnteringDivision> EnteringDivisions;
+		for (const AWorldDivisionBase* WorldDivision :
+		     DivisionManager.GetEnemyDivisionsEnteringOperationAt(OperationLocation, ExcludedDivisionKey))
+		{
+			FWorldMissionEnteringDivision& EnteringDivision = EnteringDivisions.AddDefaulted_GetRef();
+			EnteringDivision.DivisionKey = WorldDivision->GetDivisionKey();
+			EnteringDivision.Army = BuildEnemyArmyForDivision(*WorldDivision);
+		}
+
+		return EnteringDivisions;
+	}
+
+#if !UE_BUILD_SHIPPING
+	/**
+	 * @brief Stands in for the mission's division entry director in a headless load-path check: every enemy division
+	 * that would enter the operation at that location is reported Destroyed, or Survived with its first vehicle and
+	 * first squad lost ("Losses").
+	 */
+	TArray<FWorldMissionDivisionOutcome> SimulateEnteringDivisionOutcomes(const UWorldDivisionManager& DivisionManager,
+	                                                                     const FVector& OperationLocation,
+	                                                                     const FGuid& ExcludedDivisionKey,
+	                                                                     const FString& SimulatedFate)
+	{
+		const bool bDestroyed = SimulatedFate.Equals(TEXT("Destroyed"), ESearchCase::IgnoreCase);
+		TArray<FWorldMissionDivisionOutcome> Outcomes;
+		for (const FWorldMissionEnteringDivision& Division :
+		     BuildEnteringDivisions(DivisionManager, OperationLocation, ExcludedDivisionKey))
+		{
+			FWorldMissionDivisionOutcome& Outcome = Outcomes.AddDefaulted_GetRef();
+			Outcome.DivisionKey = Division.DivisionKey;
+			Outcome.SpawnedUnitCount = Division.Army.GetUnitCount();
+			Outcome.Fate = bDestroyed ? EWorldMissionDivisionFate::Destroyed : EWorldMissionDivisionFate::Survived;
+			if (bDestroyed)
+			{
+				continue;
+			}
+
+			if (not Division.Army.Vehicles.IsEmpty())
+			{
+				Outcome.LostVehicles.Add(Division.Army.Vehicles[0]);
+			}
+			if (not Division.Army.Squads.IsEmpty())
+			{
+				Outcome.LostSquads.Add(Division.Army.Squads[0]);
+			}
+			Outcome.SurvivingUnitCount = Outcome.SpawnedUnitCount - Outcome.GetLostUnitCount();
+		}
+
+		return Outcomes;
+	}
+#endif
 
 	// A division has no map item type of its own; the operation map is told the enemy item it resembles most.
 	EMapEnemyItem GetEnemyItemProxyForDivision(const EWorldFieldDivisions DivisionType)
@@ -750,8 +810,32 @@ bool AWorldPlayerController::PrimaryClick_Regular()
 		BP_OnBuildNodeClicked(ClickedBuildNode);
 		return true;
 	}
+	if (ClickedActor->IsA(AWorldFreezeRelay::StaticClass()))
+	{
+		OnClicked_FreezeRelay(Cast<AWorldFreezeRelay>(ClickedActor));
+		return true;
+	}
 	CollapseMissionMapItemDesc();
 	return true;
+}
+
+void AWorldPlayerController::OnClicked_FreezeRelay(const AWorldFreezeRelay* FreezeRelay)
+{
+	CollapseMissionMapItemDesc();
+	UW_WorldCampaignHUD* const CampaignHUD = GetCampaignHUD();
+	if (not IsValid(FreezeRelay) || not IsValid(CampaignHUD))
+	{
+		return;
+	}
+
+	// The relay stands under the fog until the player has vision of it. Quiet: a map may have no fog manager.
+	const AWorldFowManager* const WorldFowManager = M_WorldFowManager.Get();
+	if (IsValid(WorldFowManager) && not WorldFowManager->GetIsWorldLocationRevealed(FreezeRelay->GetActorLocation()))
+	{
+		return;
+	}
+
+	CampaignHUD->OpenRelay(FreezeRelay->GetRelaySlot());
 }
 
 void AWorldPlayerController::OnClicked_EnemyMapObj(AWorldEnemyObject* EnemyMapObj)
@@ -1100,6 +1184,105 @@ void AWorldPlayerController::LaunchOperationAgainstDivision(AWorldDivisionBase* 
 	OpenOperationMap(EnemyMap);
 }
 
+void AWorldPlayerController::LaunchOperationAgainstRelay(const int32 RelaySlot)
+{
+	if (bM_IsWorldPlayerInputDisabled || not IsValid(M_WorldFreezeChainManager)
+		|| not GetIsValidWorldStateAndSaveManager())
+	{
+		return;
+	}
+
+	if (M_WorldFreezeChainManager->GetRelayAttackState(RelaySlot) != EWorldRelayAttackState::CanAttack)
+	{
+		RTSFunctionLibrary::ReportError(FString::Printf(
+			TEXT("Cannot launch the attack on relay slot %d: that relay cannot be attacked now."), RelaySlot));
+		return;
+	}
+
+	// The pick moves a saved cursor before BeginCampaignOperation saves; a failed launch puts it back.
+	const FWorldOperationMapCursorSnapshot CursorsBeforeLaunch =
+		M_WorldStateAndSaveManager->CaptureOperationMapCursors();
+	TSoftObjectPtr<UWorld> RelayMap;
+	// Always a handmade field map, whatever source enemy items use: only those maps have the site director that
+	// spawns the mortar.
+	if (not TryPickHandmadeOperationMap(EWorldOperationTarget::FreezeRelay,
+	                                    M_WorldFreezeChainManager->GetRelayKey(RelaySlot), RelayMap)
+		|| not PopulateWorldMissionContextForRelay(RelaySlot)
+		|| not BeginCampaignOperation(EWorldOperationTarget::FreezeRelay, FGuid(), EMapMission::None, FGuid(), false,
+		                              RelaySlot))
+	{
+		M_WorldStateAndSaveManager->RestoreOperationMapCursors(CursorsBeforeLaunch);
+		return;
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("RTS_FREEZECHAIN relay attack launched slot=%d map=%s"), RelaySlot,
+	       *RelayMap.ToSoftObjectPath().ToString());
+	OpenOperationMap(RelayMap);
+}
+
+bool AWorldPlayerController::Debug_CommitRelayOperationForCapture(const int32 RelaySlot)
+{
+#if UE_BUILD_SHIPPING
+	return false;
+#else
+	return PopulateWorldMissionContextForRelay(RelaySlot)
+		&& BeginCampaignOperation(EWorldOperationTarget::FreezeRelay, FGuid(), EMapMission::None, FGuid(), false,
+		                          RelaySlot);
+#endif
+}
+
+bool AWorldPlayerController::PopulateWorldMissionContextForRelay(const int32 RelaySlot) const
+{
+	URTSGameInstance* RTSGameInstance = Cast<URTSGameInstance>(GetGameInstance());
+	FVector RelayLocation;
+	if (not IsValid(RTSGameInstance) || not IsValid(M_WorldFreezeChainManager)
+		|| not M_WorldFreezeChainManager->TryGetRelayLocation(RelaySlot, RelayLocation))
+	{
+		return false;
+	}
+
+	const UWorldFreezeChainSettings* const ChainSettings = UWorldFreezeChainSettings::Get();
+	FWorldMissionContext WorldMissionContext;
+	// A relay has no map item type of its own; like a division it is fought as an enemy item on a field map.
+	WorldMissionContext.OperationType = EMapItemType::EnemyItem;
+	WorldMissionContext.EnemyObjectType = EMapEnemyItem::Barracks;
+	WorldMissionContext.SourceRelaySlot = RelaySlot;
+	WorldMissionContext.EnemyArmy.DivisionType = EWorldFieldDivisions::SovietInfantryDivision;
+	WorldMissionContext.EnemyArmy.Squads = ChainSettings->RelayGarrisonSquads;
+	WorldMissionContext.EnemyArmy.Vehicles = ChainSettings->RelayGarrisonVehicles;
+	WorldMissionContext.OperationSeed = WorldPlayerOperationMapConstants::BuildOperationSeed(
+		M_CampaignSettings.GenerationSeed, M_WorldFreezeChainManager->GetRelayKey(RelaySlot),
+		static_cast<uint8>(EWorldOperationTarget::FreezeRelay));
+	// Divisions standing by the relay (the Engineer guards the newest one) come in during the fight.
+	if (GetIsValidWorldDivisionManager())
+	{
+		WorldMissionContext.EnteringDivisions = WorldPlayerOperationMapConstants::BuildEnteringDivisions(
+			*M_WorldDivisionManager, RelayLocation, FGuid());
+	}
+	WorldMissionContext.bIsInitialized = true;
+	if (not WorldMissionContext.GetIsValid())
+	{
+		RTSFunctionLibrary::ReportError(TEXT("The populated relay operation context is invalid."));
+		return false;
+	}
+
+	FillCampaignFieldsOnMissionContext(WorldMissionContext);
+	RTSGameInstance->SetWorldMissionContext(WorldMissionContext);
+	return true;
+}
+
+void AWorldPlayerController::ResolveDestroyedRelay(const int32 RelaySlot)
+{
+	if (not IsValid(M_WorldFreezeChainManager))
+	{
+		return;
+	}
+
+	const bool bDidDestroy = M_WorldFreezeChainManager->DestroyRelay(RelaySlot);
+	UE_LOG(LogTemp, Display, TEXT("RTS_FREEZECHAIN relay attack won slot=%d destroyed=%d"), RelaySlot,
+	       bDidDestroy ? 1 : 0);
+}
+
 bool AWorldPlayerController::PopulateWorldMissionContextForDivision(const AWorldDivisionBase* EnemyDivision) const
 {
 	URTSGameInstance* RTSGameInstance = Cast<URTSGameInstance>(GetGameInstance());
@@ -1120,6 +1303,8 @@ bool AWorldPlayerController::PopulateWorldMissionContextForDivision(const AWorld
 		static_cast<uint8>(EnemyDivision->GetDivisionType()));
 	WorldMissionContext.StrengthContributions =
 		M_WorldDivisionManager->BuildOperationStrengthContributionsForDivision(EnemyDivision->GetDivisionKey());
+	WorldMissionContext.EnteringDivisions = WorldPlayerOperationMapConstants::BuildEnteringDivisions(
+		*M_WorldDivisionManager, EnemyDivision->GetActorLocation(), EnemyDivision->GetDivisionKey());
 	WorldMissionContext.bIsInitialized = true;
 	if (not WorldMissionContext.GetIsValid())
 	{
@@ -1321,6 +1506,11 @@ bool AWorldPlayerController::PopulateWorldMissionContextForMissionMap(
 		WorldMissionContext.SourceAnchorKey,
 		static_cast<uint8>(WorldMissionContext.MissionType));
 	WorldMissionContext.StrengthContributions = StrengthEstimationComponent->GetStrengthContributions();
+	if (GetIsValidWorldDivisionManager())
+	{
+		WorldMissionContext.EnteringDivisions = WorldPlayerOperationMapConstants::BuildEnteringDivisions(
+			*M_WorldDivisionManager, MissionMapObject->GetActorLocation(), FGuid());
+	}
 	WorldMissionContext.bIsInitialized = true;
 
 	if (not WorldMissionContext.GetIsValid())
@@ -1370,6 +1560,11 @@ bool AWorldPlayerController::PopulateWorldMissionContextForEnemyMap(
 		WorldMissionContext.SourceAnchorKey,
 		static_cast<uint8>(WorldMissionContext.EnemyObjectType));
 	WorldMissionContext.StrengthContributions = StrengthEstimationComponent->GetStrengthContributions();
+	if (GetIsValidWorldDivisionManager())
+	{
+		WorldMissionContext.EnteringDivisions = WorldPlayerOperationMapConstants::BuildEnteringDivisions(
+			*M_WorldDivisionManager, EnemyMapObject->GetActorLocation(), FGuid());
+	}
 	WorldMissionContext.bIsInitialized = true;
 
 	if (not WorldMissionContext.GetIsValid())
@@ -1492,7 +1687,9 @@ bool AWorldPlayerController::TryPickHandmadeOperationMap(const EWorldOperationTa
 		return false;
 	}
 
-	const bool bIsDivisionOperation = OperationTarget == EWorldOperationTarget::EnemyDivision;
+	// Divisions and relays are fought in the open, on the field maps; enemy items have their own maps.
+	const bool bIsDivisionOperation = OperationTarget == EWorldOperationTarget::EnemyDivision
+		|| OperationTarget == EWorldOperationTarget::FreezeRelay;
 	const TArray<TSoftObjectPtr<UWorld>>& ShuffledMaps = bIsDivisionOperation
 		                                                     ? M_ShuffledHandmadeFieldMaps
 		                                                     : M_ShuffledHandmadeEnemyItemMaps;
@@ -1662,7 +1859,7 @@ int32 AWorldPlayerController::GetFreezeStrikeCountForOperation(const FGuid& Sour
 
 bool AWorldPlayerController::BeginCampaignOperation(const EWorldOperationTarget Target, const FGuid& AnchorKey,
                                                     const EMapMission MissionType, const FGuid& DivisionKey,
-                                                    const bool bIsSupplyConvoyTarget)
+                                                    const bool bIsSupplyConvoyTarget, const int32 RelaySlot)
 {
 	URTSGameInstance* RTSGameInstance = Cast<URTSGameInstance>(GetGameInstance());
 	if (not IsValid(RTSGameInstance) || not GetIsValidWorldCampaignProgressManager()
@@ -1677,6 +1874,7 @@ bool AWorldPlayerController::BeginCampaignOperation(const EWorldOperationTarget 
 	PendingOperation.DivisionKey = DivisionKey;
 	PendingOperation.MissionType = MissionType;
 	PendingOperation.bIsSupplyConvoyTarget = bIsSupplyConvoyTarget;
+	PendingOperation.RelaySlot = RelaySlot;
 	PendingOperation.LaunchedOnTurn = M_WorldStateAndSaveManager->GetCurrentTurn();
 	M_WorldCampaignProgressManager->BeginOperation(PendingOperation);
 	if (not M_WorldStateAndSaveManager->SaveCampaignState())
@@ -2150,6 +2348,29 @@ bool AWorldPlayerController::WorldSetupComplete_ResolveReturningOperation()
 			                        : EWorldMissionOutcome::Defeat;
 		MissionResult.SourceAnchorKey = PendingOperation.AnchorKey;
 		MissionResult.SourceDivisionKey = PendingOperation.DivisionKey;
+		MissionResult.SourceRelaySlot = PendingOperation.RelaySlot;
+	}
+
+	// -RTSWorldCampaignSimulateDivisionFate=Destroyed|Losses stands in for the division entry director's outcomes.
+	FString SimulatedDivisionFate;
+	if (PendingOperation.bIsPending && MissionResult.EnteringDivisionOutcomes.IsEmpty()
+		&& FParse::Value(FCommandLine::Get(), TEXT("-RTSWorldCampaignSimulateDivisionFate="), SimulatedDivisionFate)
+		&& GetIsValidWorldDivisionManager())
+	{
+		const AWorldMapObject* SimulatedTarget = PendingOperation.AnchorKey.IsValid()
+			                                         ? FindWorldMapObjectByAnchorKey(PendingOperation.AnchorKey)
+			                                         : nullptr;
+		const AWorldDivisionBase* SimulatedDivision = M_WorldDivisionManager->FindDivisionByKey(
+			PendingOperation.DivisionKey);
+		const AActor* SimulatedLocationActor = IsValid(SimulatedTarget)
+			                                       ? static_cast<const AActor*>(SimulatedTarget)
+			                                       : static_cast<const AActor*>(SimulatedDivision);
+		if (IsValid(SimulatedLocationActor))
+		{
+			MissionResult.EnteringDivisionOutcomes = WorldPlayerOperationMapConstants::SimulateEnteringDivisionOutcomes(
+				*M_WorldDivisionManager, SimulatedLocationActor->GetActorLocation(), PendingOperation.DivisionKey,
+				SimulatedDivisionFate);
+		}
 	}
 #endif
 	if (not PendingOperation.bIsPending)
@@ -2157,7 +2378,10 @@ bool AWorldPlayerController::WorldSetupComplete_ResolveReturningOperation()
 		return false;
 	}
 
-	AWorldMapObject* TargetMapObject = FindWorldMapObjectByAnchorKey(PendingOperation.AnchorKey);
+	// Divisions and relays have no anchor; an invalid key must not find a map object by accident.
+	AWorldMapObject* TargetMapObject = PendingOperation.AnchorKey.IsValid()
+		                                   ? FindWorldMapObjectByAnchorKey(PendingOperation.AnchorKey)
+		                                   : nullptr;
 	const FPrimaryReward* RewardOnVictory = nullptr;
 	if (const AWorldMissionObject* MissionMapObject = Cast<AWorldMissionObject>(TargetMapObject))
 	{
@@ -2190,6 +2414,17 @@ bool AWorldPlayerController::WorldSetupComplete_ResolveReturningOperation()
 	if (bDefeatedEnemyDivision && GetIsValidWorldEnemyTurnDirector())
 	{
 		M_WorldEnemyTurnDirector->RemoveEnemyPieceDefeatedByPlayer(Resolution.Operation.DivisionKey);
+	}
+
+	// Divisions that came in from nearby lose what they lost on the mission map (all of it: they leave), won or lost.
+	if (GetIsValidWorldEnemyTurnDirector())
+	{
+		M_WorldEnemyTurnDirector->ApplyEnteringDivisionOutcomes(MissionResult.EnteringDivisionOutcomes);
+	}
+
+	if (Resolution.bWasVictory && Resolution.Operation.Target == EWorldOperationTarget::FreezeRelay)
+	{
+		ResolveDestroyedRelay(Resolution.Operation.RelaySlot);
 	}
 	return true;
 }

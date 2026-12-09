@@ -311,6 +311,8 @@ commander ability, enemy turn summary) still have to be designed and built.
 - `-RTSWorldCampaignForceLoad`: take the load path when a save exists.
 - `-RTSWorldCampaignTestLaunchPin=<PinId>`: commit an operation on that pinned mission without opening a level.
 - `-RTSWorldCampaignSimulateResult=Victory|Defeat`: stand in for the mission result on load.
+- `-RTSWorldCampaignSimulateDivisionFate=Destroyed|Losses`: with the switch above, stand in for the entering
+  divisions' outcomes (see `Docs/Missions/DivisionEntry.md`).
 - The log line `RTS_WORLDCAMPAIGN_SUMMARY` prints the campaign state at each of these moments.
 
 ### Not wired yet
@@ -1121,3 +1123,109 @@ yet change what the enemy does with the freeze relays (for example rebuilding a 
 - Tests: `RTS.WorldCampaign` and `RTS.Enemy.FreezeStrike`, 103 of 103.
 - Not verified: a campaign played over many turns, the siege (no player building existed in the capture), saving and
   loading with a destroyed relay, the strike inside a real campaign mission, the Development build.
+
+## Relay attack operation (built 2026-12-08)
+
+The player can attack a Cold Mortar relay of the freeze chain. Owner picks: a normal mission ("assault the battery"),
+fought on the existing field maps, the mortar fires often until it is destroyed, and any relay next to a place the
+player holds can be attacked.
+
+**World map**
+- Relays are their own actor (`AWorldFreezeRelay`, a click sphere around a mesh without collision). A click on a relay
+  that is not under fog opens the plate `UW_WorldRelayPanel` ("COLD MORTAR", its state, ATTACK when allowed).
+- **Reach rule (new: other operations are only gated by fog)**: a relay can be attacked when a place at either end of
+  its road is held. Held = reachable from the player's HQ over roads without entering a place the enemy still holds
+  (`WorldFreezeChainRules::GatherHeldAnchors`, `GetIsRelayInReach`, `GetRelayAttackState`).
+- States: not built, destroyed (shows the rebuild debt), cut off (beyond the break), out of reach, can attack.
+- `AWorldPlayerController::LaunchOperationAgainstRelay(Slot)`: field map pool, target `EWorldOperationTarget::FreezeRelay`,
+  `FWorldPendingOperation::RelaySlot`, mission context `SourceRelaySlot`. The enemy army is the relay's garrison from
+  `UWorldFreezeChainSettings` (2 Mosin, 2 Maxim, hazmat engineers, T-34/76, T-70); divisions near the relay enter
+  during the fight.
+- **Win**: `DestroyRelay(Slot)`: the chain thaws beyond it and the enemy pays the rebuild debt first. A relay win
+  raises alert but gives no rank progress (`MissionsCompleted` is not counted) and no reward. A second cut nearer the
+  engine moves the break there and resets the debt. A loss counts as a lost mission and leaves the chain as it was (read from the code, not run).
+
+**Mission**
+- `AEnemyItemSiteDirector` (`FEnemyItemSiteContext::bIsRelayOperation`): spawns `AColdMortarBattery`
+  (`Enemy/FreezeStrike/ColdMortar`) behind the enemy start, facing along it, and the garrison around the start with
+  hold orders. The mortar is the only victory target; the garrison may live.
+- `AColdMortarBattery`: C++ only, an enemy building with health and a hit box, no weapon. It uses the map piece
+  `SM_WorldRelay_ColdMortar` scaled up to `ColdMortarHeight` and stays as the wreck piece when destroyed.
+- `UFreezeStrikeSubsystem::StartColdMortarBattery`: strikes without a count until the mortar is destroyed.
+- Numbers in `UFreezeStrikeSettings` (Mortar On Map): first strike after 120 s, then every 90 s (+0..15 s), health 4000,
+  height 900 cm, 1500 cm behind the start. All first guesses.
+- No map was edited: the mortar's spot follows from the director of each field map.
+
+**Test switches (not in shipping builds)**
+- World map capture: `-WorldCampaignOpenRelay=<slot>` `-WorldCampaignHoldRelayRoad` (places between the HQ and that
+  relay count as cleared) `-WorldCampaignCommitRelay=<slot>` (commits the attack as pending and saves).
+- Mission: `-EnemySiteTestRelay` (a field map opened directly is built as a relay attack),
+  `-EnemySiteKillColdMortarAfter=<seconds>`.
+
+**Verified on 2026-12-08 (DebugGame)**
+- Tests `RTS.WorldCampaign`, `RTS.Enemy.FreezeStrike`, `RTS.EnemyItemSites`: 114 of 114.
+- World map, two runs on one save: 120 freeze points build 7 relays; attack on slot 6 committed; the next run loaded the
+  save with a simulated victory: slot 6 is a wreck, 6 working, rebuild debt paid down by the enemy turn that followed.
+- Mission, headless on `Field_OreViadukt` with fast timing: mortar spawned, 4 strikes, test kill, battery silent,
+  objective = all targets destroyed.
+- Capture `Saved/WorldMapPieces/capture_relay_plate.png`.
+- Real launch (`-WorldCampaignOpenRelay=6 -WorldCampaignHoldRelayRoad -WorldCampaignAttackRelay`): the plate's Attack
+  opened `Field_DesertFelsentor`; the site was built from the world map's mission context (`source=worldmap`,
+  1 victory target) and the mortar fired every 90 s.
+- **Found while checking**: `BP_WorldPlayerController` had no operation maps at all (source Procedural with one empty
+  entry, handmade lists empty), so no enemy item or division operation can open a level yet. Relay attacks now always
+  pick from `HandmadeFieldMaps`, and that list was filled with the three field maps
+  (`Source/Tools/WorldMapPieces/set_field_operation_maps.py`). Enemy items and divisions still need their maps set.
+- **Not verified**: the mortar in a rendered mission (its size, its spot on each of the three field maps, the health
+  bar), the player's units finding and shooting it, the click on a relay with the mouse, the Development build.
+
+**Open**: the mission's objective text still comes from the field map mission; the mortar has no firing effect of its
+own; the spot behind the start may be poor on some maps (a placed marker could override it).
+
+## Relays firing on the map (built 2026-12-08)
+
+Visual only: no rule reads it and nothing is saved.
+
+- **What it shows**: each working relay lobs a frost shell down its road, toward the next place on the way to the
+  player's HQ. The relay at the engine fires first, the others follow.
+- **When**: after every enemy turn, and every `RelayIdleVolleySeconds` (20) while the map is open.
+- **Fog**: a relay under fog does not fire, so its fire cannot give its place away.
+- **Code**: `UWorldFreezeChainManager::FireRelay(Slot, Delay, bPlaysSound)` and `FireRelayVolley()`;
+  `AWorldFreezeRelayVolley` flies the shells (its own actor, because the relay actors are replaced on every redraw).
+- **Numbers and assets**: `UWorldFreezeChainSettings`, category Fire. The values in `DefaultGame.ini` were tuned by
+  eye; the code defaults are too faint at map scale.
+- **Try it**: `-WorldCampaignUICapture -WorldCampaignFreezePoints=120 -WorldCampaignRevealRelays
+  -WorldCampaignRelayVolley` takes six timed pictures of one volley (`campaignui_volley_1..6.png`).
+- **Owner picks (2026-12-08)**: the Cold Mortar also becomes a Soviet AI base building on skirmish maps. Five design
+  sketches: `Saved/WorldMapUIDesigns/ColdMortarSkirmish` (pick open). Nothing of the skirmish building is built yet.
+- **Open**: the muzzle puff and the impact are the game's snow explosions and read sand-coloured on the map, not
+  frost white; the muzzle point is the top middle of the piece, not the barrel mouth (`RelayMuzzleOffset`); sound was
+  not heard (captures run without sound).
+
+## Cold Mortar as a Soviet skirmish building (built 2026-12-08)
+
+Owner picked sketch 3, the rail carriage. `BTX_RusColdMortar` (last in the enum), Blueprint
+`RusBuildings/ColdMortar/Rus_Bxp_ColdMortar`, made headless by `Source/Tools/ColdMortar` (model generator, FBX,
+import script, capture runner). The Blueprint is a copy of the container hut with the mesh and the type; it carries no
+firing logic.
+
+- **AI builds it**: one per base, late in every build order (after research, before the 120 mm and BS-3 pits), 40
+  building points, 30 s. First guesses, not balanced.
+- **Firing**: `USkirmishColdMortarComponent` on `ASkirmishEnemyController` finds the owner's standing mortar, waits
+  `SkirmishMortarFirstStrikeDelaySeconds` (60), then fires every `SkirmishMortarSecondsBetweenStrikes` (90, +0..15).
+  A shot is a burst and a shell climbing out of the `Muzzle` socket (`AColdMortarLaunchShell`) plus the normal freeze
+  strike on the target (warning ring, falling shell, iced ground). Destroyed: strikes stop, a wreck mesh is left until
+  the AI starts the next mortar; a rebuilt mortar waits its first-strike time again.
+- **Targets**: `FreezeStrikeRules::TryPickStructureTarget`: the group of hostile structures one strike covers best,
+  defenses (anything with a gun, field defenses) weight 3, other structures and deployed trucks weight 2; a group hit
+  by one of the last two strikes keeps 35% of its weight, so the mortar works through a base. No structure left: the
+  biggest group of units.
+- **What it does to structures** (new, only for strikes with `FFreezeStrikeOrder::bAffectsStructures`, mission strikes
+  are unchanged): guns of defenses in the ring are silent for `DefenseFreezeSeconds` (12) and every building expansion
+  in the ring loses `StructureDamageHealthFraction` (20%, owner pick) of its full health. Deployed trucks (the HQ) are aimed at but
+  not hurt. Vehicles freeze and soldiers are hurt as with every strike. All numbers in Project Settings > RTS Freeze
+  Strike > Skirmish Mortar. Owner confirmed 12 s and picked 20% on 2026-12-08; cost, build time and strike beat are still first guesses.
+- **Test**: `Source/Tools/SkirmishAI/run_skirmish_ai.ps1 -Suite ColdMortar` (builds, strikes a player pit, pit frozen
+  and hurt, silent after the mortar is destroyed). Pictures: `Source/Tools/ColdMortar/run_cold_mortar_capture.ps1`.
+- Frozen defenses have no visual of their own yet. The strike takes its firing player from the order now, so a mortar
+  of any AI player works.

@@ -156,6 +156,11 @@ struct RTS_SURVIVAL_API FEnemyItemSiteContext
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Site")
 	bool bIsDivisionOperation = false;
 
+	// A Cold Mortar relay is attacked: a field battle like a division's, but the Army is the relay's garrison, the
+	// mortar the director spawns is the one victory target, and it fires freeze strikes until it is destroyed.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Site", meta = (EditCondition = "bIsDivisionOperation"))
+	bool bIsRelayOperation = false;
+
 	// The attacked division's units; only used when bIsDivisionOperation is set.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Site", meta = (EditCondition = "bIsDivisionOperation"))
 	FWorldMissionEnemyArmy Army;

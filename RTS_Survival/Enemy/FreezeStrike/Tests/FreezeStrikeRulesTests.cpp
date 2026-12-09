@@ -243,6 +243,48 @@ bool FFreezeStrikeFreezeDurationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFreezeStrikeStructureTargetTest, "RTS.Enemy.FreezeStrike.StructureTarget",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFreezeStrikeStructureTargetTest::RunTest(const FString& Parameters)
+{
+	using namespace FreezeStrikeTestData;
+	constexpr float DefenseWeight = 3.f;
+	constexpr float BuildingWeight = 2.f;
+	const FVector DefenseLine(20000.f, 0.f, 0.f);
+	const FVector LoneBuilding(-20000.f, 0.f, 0.f);
+	FFreezeStrikeStructureTuning Tuning;
+	Tuning.StrikeRadius = StrikeRadius;
+	Tuning.RecentTargetWeightFactor = 0.25f;
+	FVector Target = FVector::ZeroVector;
+
+	TestFalse(TEXT("No structure, no target"),
+	          FreezeStrikeRules::TryPickStructureTarget({}, {}, Tuning, Target));
+
+	TArray<FFreezeStrikeTargetCandidate> Structures;
+	Structures.Add({LoneBuilding, BuildingWeight});
+	Structures.Add({DefenseLine, DefenseWeight});
+	TestTrue(TEXT("A lone structure is a target"),
+	         FreezeStrikeRules::TryPickStructureTarget(Structures, {}, Tuning, Target));
+	TestTrue(TEXT("A defense is picked before another building"), Target.Equals(DefenseLine, Tolerance));
+
+	TestTrue(TEXT("A target is found after a strike on the defense"),
+	         FreezeStrikeRules::TryPickStructureTarget(Structures, {DefenseLine}, Tuning, Target));
+	TestTrue(TEXT("The defense that was just hit gives way to the other building"),
+	         Target.Equals(LoneBuilding, Tolerance));
+
+	TestTrue(TEXT("A target is found when everything was hit"),
+	         FreezeStrikeRules::TryPickStructureTarget(Structures, {DefenseLine, LoneBuilding}, Tuning, Target));
+	TestTrue(TEXT("With everything hit the defense leads again"), Target.Equals(DefenseLine, Tolerance));
+
+	Structures.Add({DefenseLine + FVector(StrikeRadius * 0.5f, 0.f, 0.f), DefenseWeight});
+	TestTrue(TEXT("Two defenses in reach are a target"),
+	         FreezeStrikeRules::TryPickStructureTarget(Structures, {}, Tuning, Target));
+	TestTrue(TEXT("The strike is aimed between two defenses it can cover together"),
+	         Target.Equals(DefenseLine + FVector(StrikeRadius * 0.25f, 0.f, 0.f), Tolerance));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFreezeStrikeSettingsDefaultsTest, "RTS.Enemy.FreezeStrike.SettingsDefaults",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

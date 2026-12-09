@@ -39,6 +39,15 @@ namespace FreezeStrikeRulesPrivate
 		OutWeightedCentre = ClusterWeight > 0.f ? WeightedLocationSum / ClusterWeight : ClusterSeedLocation;
 		return ClusterWeight;
 	}
+
+	bool GetIsNearAnyLocation(const FVector& Location, const TArray<FVector>& OtherLocations, const float Radius)
+	{
+		const float RadiusSquared = FMath::Square(Radius);
+		return OtherLocations.ContainsByPredicate([&Location, RadiusSquared](const FVector& OtherLocation)
+		{
+			return FVector::DistSquared2D(Location, OtherLocation) <= RadiusSquared;
+		});
+	}
 }
 
 int32 FreezeStrikeRules::GetStrikesAllowed(const int32 MissionStrikeCount, const bool bIsCampaignOperation,
@@ -123,6 +132,46 @@ bool FreezeStrikeRules::TryPickTargetCluster(const TArray<FFreezeStrikeTargetCan
 		return false;
 	}
 	OutTargetLocation = BestClusterCentre;
+	return true;
+}
+
+bool FreezeStrikeRules::TryPickStructureTarget(const TArray<FFreezeStrikeTargetCandidate>& Structures,
+                                               const TArray<FVector>& RecentTargets,
+                                               const FFreezeStrikeStructureTuning& Tuning,
+                                               FVector& OutTargetLocation)
+{
+	using namespace FreezeStrikeRulesPrivate;
+	if (Tuning.StrikeRadius <= 0.f)
+	{
+		return false;
+	}
+	const float RecentWeightFactor = FMath::Clamp(Tuning.RecentTargetWeightFactor, 0.f, 1.f);
+	float BestGroupWeight = 0.f;
+	FVector BestGroupCentre = FVector::ZeroVector;
+	for (const FFreezeStrikeTargetCandidate& GroupSeed : Structures)
+	{
+		if (GroupSeed.Weight <= 0.f)
+		{
+			continue;
+		}
+		FVector GroupCentre = FVector::ZeroVector;
+		float GroupWeight = GetClusterAround(GroupSeed.Location, Structures, Tuning.StrikeRadius, GroupCentre);
+		if (GetIsNearAnyLocation(GroupCentre, RecentTargets, Tuning.StrikeRadius))
+		{
+			GroupWeight *= RecentWeightFactor;
+		}
+		if (GroupWeight <= BestGroupWeight)
+		{
+			continue;
+		}
+		BestGroupWeight = GroupWeight;
+		BestGroupCentre = GroupCentre;
+	}
+	if (BestGroupWeight <= 0.f)
+	{
+		return false;
+	}
+	OutTargetLocation = BestGroupCentre;
 	return true;
 }
 

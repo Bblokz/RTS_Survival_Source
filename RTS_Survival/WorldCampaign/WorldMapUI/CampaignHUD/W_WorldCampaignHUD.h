@@ -15,6 +15,7 @@ class UW_WorldBuildSitePanel;
 class UW_WorldCampaignBar;
 class UW_WorldCommanderPanel;
 class UW_WorldMapTags;
+class UW_WorldRelayPanel;
 
 /**
  * @brief Everything the campaign draws over the world map: the top strip, the tags and arrows on the map, the
@@ -40,7 +41,12 @@ public:
 	void SetMapWidgetsVisible(bool bVisible);
 
 	void OpenBuildSite(AWorldBuildNode* BuildNode);
+
+	/** Closes the plate that is open on the map: the build cards or the relay plate. */
 	void CloseBuildSite();
+
+	/** Opens the plate of a Cold Mortar relay; the build cards close. */
+	void OpenRelay(int32 RelaySlot);
 
 	/** @return The site whose cards are open, so its plate on the map stays lit; null while the cards are closed. */
 	AWorldBuildNode* GetOpenBuildSite() const;
@@ -58,6 +64,7 @@ public:
 	UW_WorldCommanderPanel* GetCommanderPanel() const { return M_CommanderPanel; }
 	UW_WorldBuildSitePanel* GetBuildSitePanel() const { return M_BuildSitePanel; }
 	UW_WorldMapTags* GetMapTags() const { return M_MapTags; }
+	UW_WorldRelayPanel* GetRelayPanel() const { return M_RelayPanel; }
 
 private:
 	void BuildWidgetTree(AWorldPlayerController* WorldPlayerController);
@@ -79,6 +86,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UW_WorldMapTags> M_MapTags;
+
+	UPROPERTY()
+	TObjectPtr<UW_WorldRelayPanel> M_RelayPanel;
 
 	// Shown while a battery waits for the player to click its target.
 	UPROPERTY()

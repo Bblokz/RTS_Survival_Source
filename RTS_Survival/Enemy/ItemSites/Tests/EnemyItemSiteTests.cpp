@@ -201,6 +201,18 @@ bool FEnemyItemSiteContextTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The division type is carried"), FromDivision.Army.DivisionType,
 	          EWorldFieldDivisions::SovietInfantryDivision);
 
+	TestFalse(TEXT("A division is not a relay"), FromDivision.bIsRelayOperation);
+
+	FWorldMissionContext RelayOperation = ItemOperation;
+	RelayOperation.EnemyObjectType = EMapEnemyItem::Barracks;
+	RelayOperation.SourceRelaySlot = 3;
+	RelayOperation.EnemyArmy.DivisionType = EWorldFieldDivisions::SovietInfantryDivision;
+	RelayOperation.EnemyArmy.Squads = {ESquadSubtype::Squad_Rus_Mosin};
+	const FEnemyItemSiteContext FromRelay = EnemyItemSiteRules::BuildSiteContext(RelayOperation, TestValues);
+	TestTrue(TEXT("A relay is recognised by its slot"), FromRelay.bIsRelayOperation);
+	TestTrue(TEXT("A relay is a field battle like a division"), FromRelay.bIsDivisionOperation);
+	TestEqual(TEXT("The relay's garrison is carried"), FromRelay.Army.Squads.Num(), 1);
+
 	FWorldMissionContext StoryMission;
 	StoryMission.bIsInitialized = true;
 	StoryMission.bLaunchedFromWorldMap = true;

@@ -137,7 +137,9 @@ namespace EnemyItemSiteRules
 
 		FEnemyItemSiteContext SiteContext;
 		// A division arrives as an enemy item operation with a stand-in item type; the key tells them apart.
-		SiteContext.bIsDivisionOperation = MissionContext.SourceDivisionKey.IsValid();
+		// A relay is fought the same way, in the open against its garrison; its own flag adds the mortar.
+		SiteContext.bIsRelayOperation = MissionContext.GetIsRelayOperation();
+		SiteContext.bIsDivisionOperation = MissionContext.SourceDivisionKey.IsValid() || SiteContext.bIsRelayOperation;
 		SiteContext.ItemType = SiteContext.bIsDivisionOperation
 			                       ? EMapEnemyItem::None
 			                       : MissionContext.EnemyObjectType;

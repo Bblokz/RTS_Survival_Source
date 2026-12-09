@@ -8,10 +8,13 @@
 
 class AGeneratorWorldCampaign;
 class AWorldPlayerController;
-class AStaticMeshActor;
+class AWorldFreezeRelay;
+class AWorldFreezeRelayVolley;
+enum class EWorldRelayAttackState : uint8;
 class UWorldCampaignProgressManager;
 struct FWorldEnemyTurnState;
 struct FWorldEnemyTurnSummary;
+struct FWorldFreezeChainRoad;
 
 /**
  * @brief The freeze relay chain as it stands now, derived from the map and the saved enemy state.
@@ -106,6 +109,34 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "World Campaign|Freeze Chain")
 	bool DestroyRelay(int32 RelaySlot);
 
+	/**
+	 * @brief What the player can do with a relay now: reads the chain and which places the player holds.
+	 * @param RelaySlot Slot of the relay, counted from the engine.
+	 * @return CanAttack only for a working relay whose road touches a place the player holds.
+	 */
+	EWorldRelayAttackState GetRelayAttackState(int32 RelaySlot) const;
+
+	/**
+	 * @brief Stable id of a relay slot for systems that key on a guid (the operation map pool, the mission seed).
+	 * @param RelaySlot Slot of the relay.
+	 * @return Made from the two places of the slot's road; invalid for a slot the route does not have.
+	 */
+	FGuid GetRelayKey(int32 RelaySlot) const;
+
+	/**
+	 * @brief Shows one relay lobbing a frost shell down its road, toward the player's HQ. Visual only.
+	 * @param RelaySlot Slot of the relay, counted from the engine.
+	 * @param DelaySeconds Wait before the launch.
+	 * @param bPlaysSound Whether this shell is heard.
+	 * @return false for a relay that does not work, lies under fog, or when nothing is rendered.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "World Campaign|Freeze Chain")
+	bool FireRelay(int32 RelaySlot, float DelaySeconds, bool bPlaysSound);
+
+	/** Every working relay in sight fires, the relay at the engine first. @return Shells fired. */
+	UFUNCTION(BlueprintCallable, Category = "World Campaign|Freeze Chain")
+	int32 FireRelayVolley();
+
 	/** After every change of the chain: growth, a destroyed relay, a rebuild. */
 	UPROPERTY(BlueprintAssignable, Category = "World Campaign|Freeze Chain")
 	FOnWorldFreezeChainChanged OnFreezeChainChanged;
@@ -120,6 +151,20 @@ private:
 	UFUNCTION()
 	void HandleEnemyTurnFinished(const FWorldEnemyTurnSummary& Summary);
 
+	void HandleIdleVolleyTimer();
+	void StartIdleVolleyTimer();
+
+	/**
+	 * @brief Works out where a relay's shell starts and lands.
+	 * @param RelaySlot Slot of the relay.
+	 * @param OutMuzzleLocation Top of the relay piece, moved by the muzzle offset of the settings.
+	 * @param OutImpactLocation A point on the way to the next place toward the player's HQ.
+	 * @return false for a relay that does not work or lies under fog.
+	 */
+	bool TryGetRelayShot(int32 RelaySlot, FVector& OutMuzzleLocation, FVector& OutImpactLocation) const;
+	const AWorldFreezeRelay* FindRelayActor(int32 RelaySlot) const;
+	AWorldFreezeRelayVolley* GetOrSpawnRelayVolley();
+
 	void BuildRoute();
 	void UpdateSnapshotFromState();
 	void RedrawRelays();
@@ -129,6 +174,12 @@ private:
 
 	/** @return The relay's place: beside the road, halfway between the two places of its slot. */
 	FVector GetRelayLocationForSlot(int32 RelaySlot) const;
+
+	/** @return Places with a mission or enemy item the player has not cleared: the player holds nothing behind them. */
+	TSet<FGuid> GatherEnemyHeldAnchorKeys() const;
+
+	/** @return Every road of the map as the chain rules see them. */
+	TArray<FWorldFreezeChainRoad> GatherRoads() const;
 
 	const FWorldEnemyTurnState* GetEnemyTurnState() const;
 	FWorldEnemyTurnState* GetMutableEnemyTurnState() const;
@@ -150,5 +201,11 @@ private:
 
 	// One actor per built relay slot; rebuilt on every redraw.
 	UPROPERTY()
-	TArray<TObjectPtr<AStaticMeshActor>> M_RelayMeshes;
+	TArray<TObjectPtr<AWorldFreezeRelay>> M_RelayMeshes;
+
+	// Flies the frost shells; spawned with the first shot.
+	UPROPERTY()
+	TObjectPtr<AWorldFreezeRelayVolley> M_RelayVolley;
+
+	FTimerHandle M_IdleVolleyTimerHandle;
 };

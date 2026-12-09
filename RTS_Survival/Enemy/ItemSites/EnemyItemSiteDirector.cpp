@@ -3,17 +3,24 @@
 #include "EnemyItemSiteDirector.h"
 
 #include "EngineUtils.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "EnemyConvoyBattleTracker.h"
 #include "EnemyDivisionArmySpawner.h"
 #include "EnemyItemSignatureSlot.h"
 #include "EnemyItemStrengthSlot.h"
 #include "RTS_Survival/Enemy/Convoy/ConvoyRouteActor/EnemyConvoyRoute.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Enemy/FreezeStrike/ColdMortar/ColdMortarBattery.h"
+#include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSettings.h"
+#include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementShapesComponent.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/WorldCampaign/FreezeChain/WorldFreezeChainSettings.h"
 
 namespace EnemyItemSiteDirectorConstants
 {
@@ -24,6 +31,29 @@ namespace EnemyItemSiteDirectorConstants
 	constexpr float RadiusBrightness = 0.6f;
 	// Small wait so the enemy controller has run BeginPlay before its tree and training are replaced.
 	constexpr float EnemyAIProfileDelaySeconds = 0.5f;
+	// -EnemySiteTestRelay: a map opened without the world map is built as a relay attack with the settings' garrison.
+	const TCHAR* const TestRelaySwitch = TEXT("EnemySiteTestRelay");
+	const TCHAR* const KillColdMortarAfterSwitch = TEXT("-EnemySiteKillColdMortarAfter=");
+	const TCHAR* const ColdMortarSiteName = TEXT("ColdMortarRelay");
+
+	/** Turns a test context into a relay attack when the test switch is on the command line. */
+	void ApplyTestRelaySwitch(FEnemyItemSiteContext& SiteContext)
+	{
+#if !UE_BUILD_SHIPPING
+		if (SiteContext.bFromMissionContext || not FParse::Param(FCommandLine::Get(), TestRelaySwitch))
+		{
+			return;
+		}
+
+		const UWorldFreezeChainSettings* const ChainSettings = UWorldFreezeChainSettings::Get();
+		SiteContext.bIsDivisionOperation = true;
+		SiteContext.bIsRelayOperation = true;
+		SiteContext.Army = FWorldMissionEnemyArmy();
+		SiteContext.Army.DivisionType = EWorldFieldDivisions::SovietInfantryDivision;
+		SiteContext.Army.Squads = ChainSettings->RelayGarrisonSquads;
+		SiteContext.Army.Vehicles = ChainSettings->RelayGarrisonVehicles;
+#endif
+	}
 }
 
 AEnemyItemSiteDirector::AEnemyItemSiteDirector()
@@ -79,7 +109,9 @@ void AEnemyItemSiteDirector::BuildSiteFromMissionContext()
 	const FWorldMissionContext MissionContext = IsValid(GameInstance)
 		                                            ? GameInstance->GetWorldMissionContext()
 		                                            : FWorldMissionContext();
-	BuildSite(EnemyItemSiteRules::BuildSiteContext(MissionContext, TestContext));
+	FEnemyItemSiteContext SiteContext = EnemyItemSiteRules::BuildSiteContext(MissionContext, TestContext);
+	EnemyItemSiteDirectorConstants::ApplyTestRelaySwitch(SiteContext);
+	BuildSite(SiteContext);
 }
 
 bool AEnemyItemSiteDirector::BuildSite(const FEnemyItemSiteContext& SiteContext)
@@ -95,6 +127,13 @@ bool AEnemyItemSiteDirector::BuildSite(const FEnemyItemSiteContext& SiteContext)
 	{
 		// A field map has no signature slots; strength slots still switch on (a supporting division's dug-in guns).
 		BuildSite_ActivateStrengthSlots();
+		if (M_SiteContext.bIsRelayOperation)
+		{
+			BuildSite_SpawnColdMortar();
+			BuildSite_SpawnDivisionArmy();
+			return true;
+		}
+
 		bM_IsConvoyRouteBattle = GetShouldDriveConvoyRoute();
 		if (bM_IsConvoyRouteBattle)
 		{
@@ -131,7 +170,83 @@ void AEnemyItemSiteDirector::BuildSite_SpawnDivisionArmy()
 
 	// Bound first: an empty army answers at once, inside StartSpawningArmy.
 	M_ArmySpawner->OnArmySpawned.AddUObject(this, &AEnemyItemSiteDirector::OnDivisionArmySpawned);
-	M_ArmySpawner->StartSpawningArmy(M_SiteContext.Army, ArmySettings, GetEnemyPlayer());
+	M_ArmySpawner->StartSpawningArmy(M_SiteContext.Army, GetArmySettingsForSite(), GetEnemyPlayer());
+}
+
+FEnemyDivisionArmySettings AEnemyItemSiteDirector::GetArmySettingsForSite() const
+{
+	if (not M_SiteContext.bIsRelayOperation)
+	{
+		return ArmySettings;
+	}
+
+	// The garrison guards the mortar: it never leaves under the enemy AI, whatever the map sets for divisions.
+	FEnemyDivisionArmySettings GarrisonSettings = ArmySettings;
+	GarrisonSettings.OrdersByDivision.Reset();
+	GarrisonSettings.DefaultOrders = EEnemyDivisionArmyOrders::HoldStart;
+	return GarrisonSettings;
+}
+
+void AEnemyItemSiteDirector::BuildSite_SpawnColdMortar()
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+
+	const UFreezeStrikeSettings* const StrikeSettings = GetDefault<UFreezeStrikeSettings>();
+	const FRotator Facing(0.f, GetActorRotation().Yaw, 0.f);
+	const FVector BehindStart = GetActorLocation() - Facing.Vector() * StrikeSettings->ColdMortarDistanceBehindStart;
+	const FTransform MortarTransform(Facing, EnemyPlacement::ProjectToNavigationIfPossible(World, BehindStart));
+	AActor* const ColdMortar = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+		*World, AColdMortarBattery::StaticClass(), MortarTransform, static_cast<uint8>(GetEnemyPlayer()));
+	bM_HasSpawnedColdMortar = IsValid(ColdMortar);
+	if (not bM_HasSpawnedColdMortar)
+	{
+		RTSFunctionLibrary::ReportError(FString::Printf(
+			TEXT("Enemy site %s: the Cold Mortar could not be spawned, so the relay attack cannot be won."),
+			*GetName()));
+		return;
+	}
+
+	M_ColdMortar = ColdMortar;
+	UE_LOG(LogTemp, Display, TEXT("RTS_ENEMY_ITEM_SITE cold mortar spawned at %s"),
+	       *ColdMortar->GetActorLocation().ToCompactString());
+	if (UFreezeStrikeSubsystem* const FreezeStrikeSubsystem = World->GetSubsystem<UFreezeStrikeSubsystem>())
+	{
+		FreezeStrikeSubsystem->StartColdMortarBattery(ColdMortar);
+	}
+
+	BuildSite_ScheduleDebugMortarKill();
+}
+
+void AEnemyItemSiteDirector::BuildSite_ScheduleDebugMortarKill()
+{
+#if !UE_BUILD_SHIPPING
+	float KillAfterSeconds = 0.f;
+	if (not FParse::Value(FCommandLine::Get(), EnemyItemSiteDirectorConstants::KillColdMortarAfterSwitch,
+	                      KillAfterSeconds) || KillAfterSeconds <= 0.f)
+	{
+		return;
+	}
+
+	TWeakObjectPtr<AEnemyItemSiteDirector> WeakThis(this);
+	GetWorldTimerManager().SetTimer(M_DebugMortarKillTimerHandle, FTimerDelegate::CreateLambda([WeakThis]()
+	{
+		AColdMortarBattery* const ColdMortar = WeakThis.IsValid()
+			                                       ? Cast<AColdMortarBattery>(WeakThis->M_ColdMortar.Get())
+			                                       : nullptr;
+		if (not IsValid(ColdMortar))
+		{
+			return;
+		}
+
+		ColdMortar->TakeFatalDamage();
+		UE_LOG(LogTemp, Display, TEXT("RTS_ENEMY_ITEM_SITE cold mortar killed by test switch: objective=%d"),
+		       static_cast<int32>(WeakThis->GetObjectiveState()));
+	}), KillAfterSeconds, false);
+#endif
 }
 
 bool AEnemyItemSiteDirector::GetShouldDriveConvoyRoute() const
@@ -297,6 +412,17 @@ TArray<AActor*> AEnemyItemSiteDirector::GetVictoryTargets() const
 		return GetSignatureTargets();
 	}
 
+	if (M_SiteContext.bIsRelayOperation)
+	{
+		// Only the mortar: the garrison may live, the relay falls with its gun.
+		TArray<AActor*> MortarTargets;
+		if (RTSFunctionLibrary::RTSIsValidWeak(M_ColdMortar))
+		{
+			MortarTargets.Add(M_ColdMortar.Get());
+		}
+		return MortarTargets;
+	}
+
 	if (bM_IsConvoyRouteBattle)
 	{
 		return GetIsValidConvoyBattleTracker() ? M_ConvoyBattleTracker->GetLivingTrucks() : TArray<AActor*>();
@@ -310,6 +436,11 @@ int32 AEnemyItemSiteDirector::GetSpawnedVictoryTargetCount() const
 	if (not M_SiteContext.bIsDivisionOperation)
 	{
 		return M_SpawnedSignatureTargetCount;
+	}
+
+	if (M_SiteContext.bIsRelayOperation)
+	{
+		return bM_HasSpawnedColdMortar ? 1 : 0;
 	}
 
 	if (bM_IsConvoyRouteBattle)
@@ -392,8 +523,8 @@ bool AEnemyItemSiteDirector::GetNeedsEnemyAIDecisionTree() const
 		return true;
 	}
 
-	// A convoy on a route drives and fights by its definition, not by the decision tree.
-	if (bM_IsConvoyRouteBattle)
+	// A convoy on a route drives and fights by its definition, not by the decision tree; a relay's garrison holds.
+	if (bM_IsConvoyRouteBattle || M_SiteContext.bIsRelayOperation)
 	{
 		return false;
 	}
@@ -420,6 +551,11 @@ const FEnemyItemSiteProfile* AEnemyItemSiteDirector::FindProfileForSite() const
 
 FString AEnemyItemSiteDirector::GetSiteItemName() const
 {
+	if (M_SiteContext.bIsRelayOperation)
+	{
+		return EnemyItemSiteDirectorConstants::ColdMortarSiteName;
+	}
+
 	return M_SiteContext.bIsDivisionOperation
 		       ? UEnum::GetValueAsString(M_SiteContext.Army.DivisionType)
 		       : UEnum::GetValueAsString(M_SiteContext.ItemType);

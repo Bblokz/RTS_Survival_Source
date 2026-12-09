@@ -42,6 +42,7 @@ private:
 		ApplyingStep,
 		Settling,
 		WaitingForCapture,
+		RelayVolley,
 		Done
 	};
 
@@ -63,6 +64,9 @@ private:
 	void ApplyStep_ZoomFromCommandLine(AWorldPlayerController& Controller) const;
 	// With -WorldCampaignFreezePoints=<n> (and -WorldCampaignDestroyRelay=<slot>): advances the freeze chain.
 	void ApplyStep_FreezeChainFromCommandLine(const AWorldPlayerController& Controller) const;
+
+	/** -WorldCampaignOpenRelay / -WorldCampaignHoldRelayRoad / -WorldCampaignCommitRelay: the relay plate and attack. */
+	void ApplyStep_RelayAttackFromCommandLine(const AWorldPlayerController& Controller) const;
 	void ApplyStep_OpenBuildSite(AWorldPlayerController& Controller, UW_WorldCampaignHUD& CampaignHUD);
 	void ApplyStep_BuildOnSite(UW_WorldCampaignHUD& CampaignHUD) const;
 	void ApplyStep_BuyTechNodes(UW_WorldMenu& WorldMenu) const;
@@ -76,6 +80,11 @@ private:
 	/** Writes every mission piece's name and whether the fog lets it show, to read next to the first picture. */
 	void LogMissionPieces() const;
 
+	/** -WorldCampaignRelayVolley: after the first picture the relays fire and timed pictures follow the shells. */
+	bool TryStartRelayVolley();
+	void Tick_RelayVolley();
+	void RequestPicture(const FString& PictureName) const;
+
 	void CaptureStep() const;
 	void EnterPhase(EPhase NewPhase);
 	double GetSecondsInPhase() const;
@@ -85,6 +94,7 @@ private:
 	double M_PhaseStartSeconds = 0.0;
 	int32 M_StepIndex = 0;
 	FString M_CurrentStepName;
+	int32 M_VolleyPictureIndex = 0;
 
 	UPROPERTY()
 	TWeakObjectPtr<AWorldBuildNode> M_CaptureBuildNode;

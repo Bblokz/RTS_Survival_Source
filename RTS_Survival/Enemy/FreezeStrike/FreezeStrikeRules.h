@@ -48,6 +48,14 @@ struct RTS_SURVIVAL_API FFreezeStrikeTargetTuning
 	float HqSafeRadius = 0.f;
 };
 
+/** How the Cold Mortar of a skirmish base picks between the player's structures; copied from UFreezeStrikeSettings. */
+struct RTS_SURVIVAL_API FFreezeStrikeStructureTuning
+{
+	float StrikeRadius = 0.f;
+	// Share of its weight a group of structures keeps when one of the last strikes already landed on it, 0 to 1.
+	float RecentTargetWeightFactor = 1.f;
+};
+
 /** What a unit is to the strike. */
 enum class EFreezeStrikeUnitKind : uint8
 {
@@ -111,6 +119,21 @@ namespace FreezeStrikeRules
 	 */
 	RTS_SURVIVAL_API bool TryPickTargetCluster(const TArray<FFreezeStrikeTargetCandidate>& Candidates,
 	                                           const FFreezeStrikeTargetTuning& Tuning, FVector& OutTargetLocation);
+
+	/**
+	 * @brief Picks the group of player structures one strike covers best and aims at its weighted centre. A group one
+	 * of the last strikes already landed on counts for less, so the mortar works through a base instead of hammering
+	 * one corner.
+	 * @param Structures Player structures with their weights; defenses weigh more than other buildings.
+	 * @param RecentTargets Where the last strikes of this mortar landed.
+	 * @param Tuning Strike radius and the share a recently hit group keeps.
+	 * @param OutTargetLocation Centre of the picked group.
+	 * @return false when no structure stands.
+	 */
+	RTS_SURVIVAL_API bool TryPickStructureTarget(const TArray<FFreezeStrikeTargetCandidate>& Structures,
+	                                             const TArray<FVector>& RecentTargets,
+	                                             const FFreezeStrikeStructureTuning& Tuning,
+	                                             FVector& OutTargetLocation);
 
 	/** @return Whether a unit stands in the strike area; measured on the ground, height is ignored. */
 	RTS_SURVIVAL_API bool GetIsInsideStrike(const FVector& UnitLocation, const FVector& GroundZero,

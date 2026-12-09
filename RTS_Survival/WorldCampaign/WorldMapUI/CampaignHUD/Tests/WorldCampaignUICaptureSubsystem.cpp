@@ -32,6 +32,7 @@
 #include "RTS_Survival/WorldCampaign/WorldMapUI/AsyncWorldGeneration/W_AsyncWorldGeneration.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/BuildSites/W_WorldBuildSitePanel.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/CampaignHUD/W_WorldCampaignHUD.h"
+#include "RTS_Survival/WorldCampaign/WorldMapUI/FreezeRelay/W_WorldRelayPanel.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/CommanderPanel/W_WorldCommanderPanel.h"
 #include "RTS_Survival/WorldCampaign/CampaignTech/WorldCampaignTechSettings.h"
 #include "RTS_Survival/WorldCampaign/WorldMapUI/TechWheel/W_WorldTechWheel.h"
@@ -57,6 +58,19 @@ namespace WorldCampaignUICaptureConstants
 	// Optional, with the freeze points: destroys the relay of this slot (0 = at the engine).
 	const TCHAR* const DestroyRelaySwitch = TEXT("-WorldCampaignDestroyRelay=");
 	const TCHAR* const RevealAllSwitch = TEXT("WorldCampaignRevealRelays");
+	// -WorldCampaignOpenRelay=<slot>: opens the relay plate; with -WorldCampaignHoldRelayRoad the places between the
+	// player's HQ and that relay count as cleared, so the relay is in reach.
+	const TCHAR* const OpenRelaySwitch = TEXT("-WorldCampaignOpenRelay=");
+	const TCHAR* const HoldRelayRoadSwitch = TEXT("WorldCampaignHoldRelayRoad");
+	// -WorldCampaignCommitRelay=<slot>: commits the attack on that relay as the pending operation and saves.
+	const TCHAR* const CommitRelaySwitch = TEXT("-WorldCampaignCommitRelay=");
+	// With -WorldCampaignOpenRelay: presses the plate's Attack button, which opens the mission level.
+	const TCHAR* const AttackRelaySwitch = TEXT("WorldCampaignAttackRelay");
+	// After the first picture every working relay in sight fires; six timed pictures follow, then the run ends.
+	const TCHAR* const RelayVolleySwitch = TEXT("WorldCampaignRelayVolley");
+	// Seconds after the volley starts: muzzle, flight, first impacts, last impacts.
+	const double RelayVolleyPictureSeconds[] = {0.25, 0.9, 1.6, 2.5, 3.4, 4.6};
+	constexpr double RelayVolleyQuitSeconds = 5.6;
 	const TCHAR* const OutputFolder = TEXT("WorldCampaignUICapture");
 	// The same seed the deck builder capture uses, so both look at the same campaign.
 	constexpr int32 WorldCampaignGenerationSeed = 1337;
@@ -199,11 +213,19 @@ void UWorldCampaignUICaptureSubsystem::Tick(float DeltaTime)
 		}
 		break;
 	case EPhase::WaitingForCapture:
-		if (GetSecondsInPhase() >= CaptureSeconds)
+		if (GetSecondsInPhase() < CaptureSeconds)
 		{
-			++M_StepIndex;
-			EnterPhase(EPhase::ApplyingStep);
+			break;
 		}
+		if (M_StepIndex == 0 && TryStartRelayVolley())
+		{
+			break;
+		}
+		++M_StepIndex;
+		EnterPhase(EPhase::ApplyingStep);
+		break;
+	case EPhase::RelayVolley:
+		Tick_RelayVolley();
 		break;
 	default:
 		break;
@@ -389,6 +411,7 @@ void UWorldCampaignUICaptureSubsystem::ApplyStep_FreezeChainFromCommandLine(
 		}
 		FowManager->RefreshWorldFow();
 	}
+	ApplyStep_RelayAttackFromCommandLine(Controller);
 	FVector ChainHeadLocation = FVector::ZeroVector;
 	(void)FreezeChainManager->TryGetChainHeadLocation(ChainHeadLocation);
 	UE_LOG(LogRTSWorldCampaignUICapture, Display,
@@ -396,6 +419,56 @@ void UWorldCampaignUICaptureSubsystem::ApplyStep_FreezeChainFromCommandLine(
 	       FreezePoints, EnemyTurnState.FreezeStage, Snapshot.RelaySlotCount, Snapshot.RelaysBuilt,
 	       Snapshot.WorkingRelays, Snapshot.DestroyedRelaySlot, bWasDestroyed ? TEXT("now") : TEXT("no"),
 	       ChainHeadLocation.X, ChainHeadLocation.Y);
+#endif
+}
+
+void UWorldCampaignUICaptureSubsystem::ApplyStep_RelayAttackFromCommandLine(const AWorldPlayerController& Controller) const
+{
+#if !UE_BUILD_SHIPPING
+	using namespace WorldCampaignUICaptureConstants;
+	int32 RelaySlot = INDEX_NONE;
+	UWorldCampaignProgressManager* const ProgressManager = Controller.GetWorldCampaignProgressManager();
+	const UWorldFreezeChainManager* const FreezeChainManager = Controller.GetWorldFreezeChainManager();
+	if (not IsValid(ProgressManager) || not IsValid(FreezeChainManager))
+	{
+		return;
+	}
+
+	if (FParse::Value(FCommandLine::Get(), OpenRelaySwitch, RelaySlot))
+	{
+		const FWorldFreezeChainSnapshot Snapshot = FreezeChainManager->GetFreezeChainSnapshot();
+		const bool bHoldRoad = FParse::Param(FCommandLine::Get(), HoldRelayRoadSwitch);
+		// The route runs engine first: everything after the relay's road lies toward the player's HQ.
+		for (int32 RouteIndex = RelaySlot + 1; bHoldRoad && RouteIndex < Snapshot.RouteAnchorKeys.Num(); ++RouteIndex)
+		{
+			ProgressManager->Debug_MarkAnchorClearedForCapture(Snapshot.RouteAnchorKeys[RouteIndex]);
+		}
+
+		const UWorldProfileAndUIManager* const ProfileManager = Controller.FindComponentByClass<UWorldProfileAndUIManager>();
+		const UW_WorldMenu* const WorldMenu = IsValid(ProfileManager) ? ProfileManager->GetWorldMenu() : nullptr;
+		UW_WorldCampaignHUD* const CampaignHUD = IsValid(WorldMenu) ? WorldMenu->GetCampaignHUD() : nullptr;
+		if (IsValid(CampaignHUD))
+		{
+			CampaignHUD->OpenRelay(RelaySlot);
+		}
+		if (IsValid(CampaignHUD) && IsValid(CampaignHUD->GetRelayPanel())
+			&& FParse::Param(FCommandLine::Get(), AttackRelaySwitch))
+		{
+			CampaignHUD->GetRelayPanel()->AttackForCapture();
+		}
+		UE_LOG(LogRTSWorldCampaignUICapture, Display, TEXT("UICAPTURE relay plate slot=%d attackState=%d holdRoad=%d"),
+		       RelaySlot, static_cast<int32>(FreezeChainManager->GetRelayAttackState(RelaySlot)), bHoldRoad ? 1 : 0);
+	}
+
+	int32 RelaySlotToCommit = INDEX_NONE;
+	if (FParse::Value(FCommandLine::Get(), CommitRelaySwitch, RelaySlotToCommit))
+	{
+		AWorldPlayerController* const MutableController = GetWorldController();
+		const bool bDidCommit = IsValid(MutableController)
+			&& MutableController->Debug_CommitRelayOperationForCapture(RelaySlotToCommit);
+		UE_LOG(LogRTSWorldCampaignUICapture, Display, TEXT("UICAPTURE relay attack committed slot=%d: %s"),
+		       RelaySlotToCommit, bDidCommit ? TEXT("yes") : TEXT("no"));
+	}
 #endif
 }
 
@@ -580,6 +653,54 @@ void UWorldCampaignUICaptureSubsystem::LogMissionPieces() const
 	}
 }
 
+bool UWorldCampaignUICaptureSubsystem::TryStartRelayVolley()
+{
+	const AWorldPlayerController* const Controller = GetWorldController();
+	UWorldFreezeChainManager* const FreezeChainManager = IsValid(Controller)
+		                                                     ? Controller->GetWorldFreezeChainManager()
+		                                                     : nullptr;
+	if (not IsValid(FreezeChainManager)
+		|| not FParse::Param(FCommandLine::Get(), WorldCampaignUICaptureConstants::RelayVolleySwitch))
+	{
+		return false;
+	}
+
+	const int32 ShotsFired = FreezeChainManager->FireRelayVolley();
+	UE_LOG(LogRTSWorldCampaignUICapture, Display, TEXT("UICAPTURE relay volley shots=%d"), ShotsFired);
+	M_VolleyPictureIndex = 0;
+	EnterPhase(EPhase::RelayVolley);
+	return true;
+}
+
+void UWorldCampaignUICaptureSubsystem::Tick_RelayVolley()
+{
+	using namespace WorldCampaignUICaptureConstants;
+	// Timed by the wall clock: a slow frame must not shift every later picture.
+	const double SecondsSinceVolley = GetSecondsInPhase();
+	if (M_VolleyPictureIndex < static_cast<int32>(UE_ARRAY_COUNT(RelayVolleyPictureSeconds)))
+	{
+		if (SecondsSinceVolley >= RelayVolleyPictureSeconds[M_VolleyPictureIndex])
+		{
+			++M_VolleyPictureIndex;
+			RequestPicture(FString::Printf(TEXT("volley_%d"), M_VolleyPictureIndex));
+		}
+		return;
+	}
+
+	if (SecondsSinceVolley >= RelayVolleyQuitSeconds)
+	{
+		Finish();
+	}
+}
+
+void UWorldCampaignUICaptureSubsystem::RequestPicture(const FString& PictureName) const
+{
+	const FString ScreenshotPath = FPaths::ProjectSavedDir() / WorldCampaignUICaptureConstants::OutputFolder
+		/ (TEXT("campaignui_") + PictureName + TEXT(".png"));
+	FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
+	UE_LOG(LogRTSWorldCampaignUICapture, Display, TEXT("UICAPTURE capture %s"), *ScreenshotPath);
+}
+
 void UWorldCampaignUICaptureSubsystem::CaptureStep() const
 {
 	if (M_StepIndex == 0)
@@ -587,10 +708,7 @@ void UWorldCampaignUICaptureSubsystem::CaptureStep() const
 		LogMissionPieces();
 	}
 
-	const FString ScreenshotPath = FPaths::ProjectSavedDir() / WorldCampaignUICaptureConstants::OutputFolder
-		/ (TEXT("campaignui_") + M_CurrentStepName + TEXT(".png"));
-	FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
-	UE_LOG(LogRTSWorldCampaignUICapture, Display, TEXT("UICAPTURE capture %s"), *ScreenshotPath);
+	RequestPicture(M_CurrentStepName);
 	// Where the player looks from, so a picture without the map can be told apart from a camera in the wrong place.
 	AWorldPlayerController* const PlayerController = GetWorldController();
 	if (not IsValid(PlayerController) || not IsValid(PlayerController->PlayerCameraManager))

@@ -28,6 +28,22 @@ struct RTS_SURVIVAL_API FWorldFreezeChainPayment
 };
 
 /**
+ * @brief What the player can do with the relay of one slot right now.
+ */
+enum class EWorldRelayAttackState : uint8
+{
+	// No relay stands on this slot yet.
+	NotBuilt,
+	// The relay the player destroyed; the enemy is paying to rebuild it.
+	Destroyed,
+	// Stands beyond the destroyed relay: it does nothing until the chain is whole again.
+	CutOff,
+	// Works, but neither end of its road is a place the player holds.
+	OutOfReach,
+	CanAttack
+};
+
+/**
  * @brief Pure rules of the freeze relay chain (design: WorldMapCampaignDesign.md, "Freeze relay chain").
  * The enemy builds relays along the shortest road route from the freeze engine to the player's HQ, one on every road
  * of that route, counted from the engine. The ground along the route is frozen up to the last working relay. A
@@ -86,4 +102,44 @@ namespace WorldFreezeChainRules
 	 */
 	RTS_SURVIVAL_API bool GetIsLocationFrozen(const FVector2D& Location, const TArray<FVector2D>& RouteLocations,
 	                                          int32 WorkingRelayCount, float CorridorHalfWidth);
+
+	/**
+	 * @brief The places the player holds: the HQ and every place reached from it over roads without passing a place
+	 * the enemy still holds. A relay can only be attacked from such a place.
+	 * @param Roads Every road of the map.
+	 * @param PlayerHQAnchorKey Where the player starts.
+	 * @param EnemyHeldAnchorKeys Places with a mission or enemy item the player has not cleared.
+	 * @param OutHeldAnchorKeys Receives the held places; empty without a valid HQ.
+	 */
+	RTS_SURVIVAL_API void GatherHeldAnchors(const TArray<FWorldFreezeChainRoad>& Roads, const FGuid& PlayerHQAnchorKey,
+	                                        const TSet<FGuid>& EnemyHeldAnchorKeys, TSet<FGuid>& OutHeldAnchorKeys);
+
+	/**
+	 * @brief Whether the road of a relay slot touches a place the player holds.
+	 * @param RouteAnchorKeys Places of the chain route, engine first.
+	 * @param RelaySlot Slot of the relay; its road runs between route places RelaySlot and RelaySlot + 1.
+	 * @param HeldAnchorKeys From GatherHeldAnchors.
+	 * @return false for a slot the route does not have.
+	 */
+	RTS_SURVIVAL_API bool GetIsRelayInReach(const TArray<FGuid>& RouteAnchorKeys, int32 RelaySlot,
+	                                        const TSet<FGuid>& HeldAnchorKeys);
+
+	/**
+	 * @brief Only a working relay is a target; destroying one nearer the engine than the wreck moves the break there.
+	 * @param RelaySlot Slot of the relay.
+	 * @param WorkingRelayCount From GetWorkingRelayCount.
+	 * @return true when destroying this relay changes the chain.
+	 */
+	RTS_SURVIVAL_API bool GetCanDestroyRelay(int32 RelaySlot, int32 WorkingRelayCount);
+
+	/**
+	 * @brief What the relay panel on the map shows and whether the attack button is on.
+	 * @param RelaySlot Slot of the relay.
+	 * @param RelaysBuilt Relays built so far.
+	 * @param DestroyedRelaySlot Slot of the destroyed relay, or INDEX_NONE.
+	 * @param bIsInReach From GetIsRelayInReach.
+	 * @return The state of that relay for the player.
+	 */
+	RTS_SURVIVAL_API EWorldRelayAttackState GetRelayAttackState(int32 RelaySlot, int32 RelaysBuilt,
+	                                                            int32 DestroyedRelaySlot, bool bIsInReach);
 }

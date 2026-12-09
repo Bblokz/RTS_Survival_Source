@@ -41,6 +41,7 @@ class UPlayerWorldOutliner;
 class AWorldFowManager;
 class AWorldConnectionSplineRenderer;
 class UWorldFreezeChainManager;
+class AWorldFreezeRelay;
 class UW_AsyncWorldGeneration;
 class UWorldPlayerAudioController;
 class USoundBase;
@@ -182,6 +183,22 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "World Campaign|Operations")
 	void LaunchOperationAgainstDivision(AWorldDivisionBase* EnemyDivision);
+
+	/**
+	 * @brief Attacks a Cold Mortar relay of the freeze chain as the player's operation for this turn. It is fought on
+	 * a field map against the relay's garrison; winning destroys the relay and thaws everything beyond it.
+	 * @param RelaySlot Slot of the relay on the chain route; refused unless that relay can be attacked now.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "World Campaign|Operations")
+	void LaunchOperationAgainstRelay(int32 RelaySlot);
+
+	/**
+	 * @brief Capture hook (does nothing in shipping builds): commits the attack on a relay as pending and saves,
+	 * without the reach rule and without opening the mission level.
+	 * @param RelaySlot Slot of the relay.
+	 * @return false when the operation could not be committed.
+	 */
+	bool Debug_CommitRelayOperationForCapture(int32 RelaySlot);
 
 	UFUNCTION(BlueprintPure, Category = "World Campaign|Enemy Turn")
 	UWorldEnemyTurnDirector* GetWorldEnemyTurnDirector() const { return M_WorldEnemyTurnDirector; }
@@ -364,7 +381,16 @@ private:
 	 * @return false when the campaign could not be saved; the operation must not launch then.
 	 */
 	bool BeginCampaignOperation(EWorldOperationTarget Target, const FGuid& AnchorKey, EMapMission MissionType,
-	                            const FGuid& DivisionKey = FGuid(), bool bIsSupplyConvoyTarget = false);
+	                            const FGuid& DivisionKey = FGuid(), bool bIsSupplyConvoyTarget = false,
+	                            int32 RelaySlot = INDEX_NONE);
+
+	bool PopulateWorldMissionContextForRelay(int32 RelaySlot) const;
+
+	/** A relay under fog is not a target: the click passes as a click on empty map. */
+	void OnClicked_FreezeRelay(const AWorldFreezeRelay* FreezeRelay);
+
+	/** The player won the attack on a relay: the chain breaks there. */
+	void ResolveDestroyedRelay(int32 RelaySlot);
 
 	bool PopulateWorldMissionContextForDivision(const AWorldDivisionBase* EnemyDivision) const;
 	void OnClicked_EnemyDivision(AWorldDivisionBase* EnemyDivision);

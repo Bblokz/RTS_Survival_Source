@@ -1,0 +1,126 @@
+{
+ "note": "All numbers are in Unreal mesh space after a default FBX import (Convert Scene on): centimetres, Z up, X = file X, Y = minus file Y. The FBX files themselves are Z-up (right-handed, Blender Y forward), 1 unit = 1 cm, UnitScaleFactor 1, no node transform.",
+ "meshes": {
+  "SM_RusColdMortar": {
+   "file": "SM_RusColdMortar.fbx",
+   "triangles": 9912,
+   "vertices": 5818,
+   "bounds_min_cm": [
+    -1110.0,
+    -550.0,
+    -3.0
+   ],
+   "bounds_max_cm": [
+    1110.0,
+    545.0,
+    932.8
+   ],
+   "slots": [
+    "MI_Rus_BunkerConcrete_05",
+    "MI_SovietConcrete",
+    "MI_metal",
+    "MI_WL_Relay_Steel",
+    "MI_WL_Relay_PaintRed",
+    "MI_WL_Relay_Rime",
+    "MI_WL_Relay_Bore",
+    "M_Nuclear_Tower_Soviet",
+    "MI_Rus_SandBag_01",
+    "MI_Emblem_DirectorOfShield"
+   ],
+   "unit_scale_factor": 1.0,
+   "up_axis": 2.0
+  },
+  "SM_RusColdMortar_Wreck": {
+   "file": "SM_RusColdMortar_Wreck.fbx",
+   "triangles": 7100,
+   "vertices": 4063,
+   "bounds_min_cm": [
+    -1110.0,
+    -548.0,
+    -12.5
+   ],
+   "bounds_max_cm": [
+    1110.0,
+    545.0,
+    534.6
+   ],
+   "slots": [
+    "MI_Rus_BunkerConcrete_05",
+    "MI_SovietConcrete",
+    "MI_metal",
+    "MI_WL_Relay_Steel",
+    "MI_WL_Relay_PaintRed",
+    "MI_WL_Relay_Soot",
+    "MI_WL_Relay_Bore",
+    "M_Nuclear_Tower_Soviet",
+    "MI_Rus_SandBag_01"
+   ],
+   "unit_scale_factor": 1.0,
+   "up_axis": 2.0
+  },
+  "SM_RusColdMortar_Col": {
+   "file": "SM_RusColdMortar_Col.fbx",
+   "triangles": 132,
+   "vertices": 88,
+   "bounds_min_cm": [
+    -1110.0,
+    -430.0,
+    0.0
+   ],
+   "bounds_max_cm": [
+    1110.0,
+    430.0,
+    930.7
+   ],
+   "slots": [
+    "MI_metal"
+   ],
+   "unit_scale_factor": 1.0,
+   "up_axis": 2.0
+  }
+ },
+ "muzzle_cm": [
+  657.1,
+  -47.2,
+  868.8
+ ],
+ "fire_direction": [
+  0.4696,
+  -0.0799,
+  0.8793
+ ],
+ "footprint_half_extents_cm": [
+  1110.0,
+  550.0
+ ],
+ "health_bar_height_cm": 1000,
+ "slot_paths": {
+  "MI_Rus_BunkerConcrete_05": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Materials/MI_Rus_BunkerConcrete_05",
+  "MI_SovietConcrete": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Materials/MI_SovietConcrete",
+  "MI_metal": "/Game/Bunkers/Materials/metal/MI_metal",
+  "MI_WL_Relay_Steel": "/Game/RTS_Survival/WorldCampaign/MapObjects/Enemy/FreezeRelay/MI_WL_Relay_Steel",
+  "MI_WL_Relay_PaintRed": "/Game/RTS_Survival/WorldCampaign/MapObjects/Enemy/FreezeRelay/MI_WL_Relay_PaintRed",
+  "MI_WL_Relay_Rime": "/Game/RTS_Survival/WorldCampaign/MapObjects/Enemy/FreezeRelay/MI_WL_Relay_Rime",
+  "MI_WL_Relay_Soot": "/Game/RTS_Survival/WorldCampaign/MapObjects/Enemy/FreezeRelay/MI_WL_Relay_Soot",
+  "MI_WL_Relay_Bore": "/Game/RTS_Survival/WorldCampaign/MapObjects/Enemy/FreezeRelay/MI_WL_Relay_Bore",
+  "M_Nuclear_Tower_Soviet": "/Game/RTS_Survival/Meshes/Buildings/Industrial/Textures/M_Nuclear_Tower_Soviet",
+  "MI_Rus_SandBag_01": "/Game/SandBagPack/Materials/MI_Rus_SandBag_01",
+  "MI_Emblem_DirectorOfShield": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/SovietFlags/Mat/Emblems/MI_Emblem_DirectorOfShield"
+ },
+ "uv": {
+  "box_projection_cm_per_uv": {
+   "MI_Rus_BunkerConcrete_05": 400.0,
+   "MI_SovietConcrete": 500.0,
+   "MI_metal": 300.0,
+   "MI_WL_Relay_Steel": 200.0,
+   "MI_WL_Relay_PaintRed": 200.0,
+   "MI_WL_Relay_Rime": 250.0,
+   "MI_WL_Relay_Soot": 200.0,
+   "MI_WL_Relay_Bore": 200.0
+  },
+  "M_Nuclear_Tower_Soviet": "rectangle u 0.02-0.98, v 0.02-0.60 from the top of T_Soviet_nuclear",
+  "MI_Rus_SandBag_01": "rectangle u 0.30-0.70, v 0.30-0.70 of T_SandBag_01_BaseColor, one unwrap per bag",
+  "MI_Emblem_DirectorOfShield": "rectangle u 0.14-0.86, v 0-1 of T_Propaganda_DirectorOfShield"
+ },
+ "normals": "winding agrees with the stored corner normals on every triangle of the read-back FBX; every closed part of the source geometry has positive signed volume (check_outward.py); open parts (bottomless boxes, sheets) were checked by a flat-normal render from the RTS angle: no visible back-facing clusters"
+}

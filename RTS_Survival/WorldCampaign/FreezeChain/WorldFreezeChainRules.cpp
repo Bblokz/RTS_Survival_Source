@@ -153,3 +153,77 @@ bool WorldFreezeChainRules::GetIsLocationFrozen(const FVector2D& Location, const
 	}
 	return false;
 }
+
+void WorldFreezeChainRules::GatherHeldAnchors(const TArray<FWorldFreezeChainRoad>& Roads, const FGuid& PlayerHQAnchorKey,
+                                              const TSet<FGuid>& EnemyHeldAnchorKeys, TSet<FGuid>& OutHeldAnchorKeys)
+{
+	OutHeldAnchorKeys.Reset();
+	if (not PlayerHQAnchorKey.IsValid())
+	{
+		return;
+	}
+
+	TMap<FGuid, TArray<FGuid>> NeighborsByKey;
+	for (const FWorldFreezeChainRoad& Road : Roads)
+	{
+		NeighborsByKey.FindOrAdd(Road.AnchorKeyA).Add(Road.AnchorKeyB);
+		NeighborsByKey.FindOrAdd(Road.AnchorKeyB).Add(Road.AnchorKeyA);
+	}
+
+	// Flood from the HQ; a place the enemy holds is not entered, so nothing behind it counts either.
+	TArray<FGuid> OpenKeys = {PlayerHQAnchorKey};
+	OutHeldAnchorKeys.Add(PlayerHQAnchorKey);
+	while (OpenKeys.Num() > 0)
+	{
+		const FGuid CurrentKey = OpenKeys.Pop(EAllowShrinking::No);
+		const TArray<FGuid>* const Neighbors = NeighborsByKey.Find(CurrentKey);
+		for (int32 NeighborIndex = 0; Neighbors != nullptr && NeighborIndex < Neighbors->Num(); ++NeighborIndex)
+		{
+			const FGuid& NeighborKey = (*Neighbors)[NeighborIndex];
+			if (EnemyHeldAnchorKeys.Contains(NeighborKey) || OutHeldAnchorKeys.Contains(NeighborKey))
+			{
+				continue;
+			}
+
+			OutHeldAnchorKeys.Add(NeighborKey);
+			OpenKeys.Add(NeighborKey);
+		}
+	}
+}
+
+bool WorldFreezeChainRules::GetIsRelayInReach(const TArray<FGuid>& RouteAnchorKeys, const int32 RelaySlot,
+                                              const TSet<FGuid>& HeldAnchorKeys)
+{
+	if (not RouteAnchorKeys.IsValidIndex(RelaySlot) || not RouteAnchorKeys.IsValidIndex(RelaySlot + 1))
+	{
+		return false;
+	}
+
+	return HeldAnchorKeys.Contains(RouteAnchorKeys[RelaySlot]) || HeldAnchorKeys.Contains(RouteAnchorKeys[RelaySlot + 1]);
+}
+
+bool WorldFreezeChainRules::GetCanDestroyRelay(const int32 RelaySlot, const int32 WorkingRelayCount)
+{
+	return RelaySlot >= 0 && RelaySlot < WorkingRelayCount;
+}
+
+EWorldRelayAttackState WorldFreezeChainRules::GetRelayAttackState(const int32 RelaySlot, const int32 RelaysBuilt,
+                                                                  const int32 DestroyedRelaySlot, const bool bIsInReach)
+{
+	if (RelaySlot < 0 || RelaySlot >= RelaysBuilt)
+	{
+		return EWorldRelayAttackState::NotBuilt;
+	}
+
+	if (RelaySlot == DestroyedRelaySlot)
+	{
+		return EWorldRelayAttackState::Destroyed;
+	}
+
+	if (not GetCanDestroyRelay(RelaySlot, GetWorkingRelayCount(RelaysBuilt, DestroyedRelaySlot)))
+	{
+		return EWorldRelayAttackState::CutOff;
+	}
+
+	return bIsInReach ? EWorldRelayAttackState::CanAttack : EWorldRelayAttackState::OutOfReach;
+}

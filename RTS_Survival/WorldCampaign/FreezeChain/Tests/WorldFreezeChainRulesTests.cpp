@@ -123,4 +123,51 @@ bool FWorldFreezeChainFrozenGroundTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldFreezeChainRelayAttackTest, "RTS.WorldCampaign.FreezeChain.RelayAttack",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldFreezeChainRelayAttackTest::RunTest(const FString& Parameters)
+{
+	using namespace WorldFreezeChainTestData;
+	const TArray<FWorldFreezeChainRoad> Roads = MakeRoads();
+	const TArray<FGuid> Route = {Engine, Middle, NearHQ, PlayerHQ};
+
+	// The enemy holds NearHQ: the player holds nothing but the HQ, and only the last road touches it.
+	TSet<FGuid> HeldKeys;
+	WorldFreezeChainRules::GatherHeldAnchors(Roads, PlayerHQ, {NearHQ}, HeldKeys);
+	TestEqual(TEXT("Behind an enemy place nothing is held"), HeldKeys.Num(), 1);
+	TestTrue(TEXT("The road at the HQ is in reach"), WorldFreezeChainRules::GetIsRelayInReach(Route, 2, HeldKeys));
+	TestFalse(TEXT("The road beyond the enemy place is not"), WorldFreezeChainRules::GetIsRelayInReach(Route, 0, HeldKeys));
+	TestFalse(TEXT("A slot the route lacks is never in reach"), WorldFreezeChainRules::GetIsRelayInReach(Route, 3, HeldKeys));
+
+	// NearHQ cleared, Middle still enemy: Detour is reached round the back, the engine's own road is not.
+	WorldFreezeChainRules::GatherHeldAnchors(Roads, PlayerHQ, {Middle, Engine}, HeldKeys);
+	TestTrue(TEXT("A cleared place is held"), HeldKeys.Contains(NearHQ));
+	TestTrue(TEXT("So is an empty place behind it"), HeldKeys.Contains(Detour));
+	TestTrue(TEXT("The road into the enemy place is in reach"), WorldFreezeChainRules::GetIsRelayInReach(Route, 1, HeldKeys));
+	TestFalse(TEXT("The road between two enemy places is not"), WorldFreezeChainRules::GetIsRelayInReach(Route, 0, HeldKeys));
+	WorldFreezeChainRules::GatherHeldAnchors(Roads, FGuid(), {}, HeldKeys);
+	TestEqual(TEXT("Nothing is held without an HQ"), HeldKeys.Num(), 0);
+
+	// Three relays built, none destroyed.
+	TestTrue(TEXT("A working relay in reach can be attacked"),
+	         WorldFreezeChainRules::GetRelayAttackState(1, 3, INDEX_NONE, true) == EWorldRelayAttackState::CanAttack);
+	TestTrue(TEXT("Out of reach it cannot"),
+	         WorldFreezeChainRules::GetRelayAttackState(1, 3, INDEX_NONE, false) == EWorldRelayAttackState::OutOfReach);
+	TestTrue(TEXT("A slot without a relay is not built"),
+	         WorldFreezeChainRules::GetRelayAttackState(3, 3, INDEX_NONE, true) == EWorldRelayAttackState::NotBuilt);
+
+	// Relay 1 destroyed: 0 still works, 2 is cut off.
+	TestTrue(TEXT("The wreck is no target"),
+	         WorldFreezeChainRules::GetRelayAttackState(1, 3, 1, true) == EWorldRelayAttackState::Destroyed);
+	TestTrue(TEXT("A relay beyond the wreck is cut off"),
+	         WorldFreezeChainRules::GetRelayAttackState(2, 3, 1, true) == EWorldRelayAttackState::CutOff);
+	TestTrue(TEXT("A relay before the wreck can still be attacked"),
+	         WorldFreezeChainRules::GetRelayAttackState(0, 3, 1, true) == EWorldRelayAttackState::CanAttack);
+	TestTrue(TEXT("Destroying it moves the break"), WorldFreezeChainRules::GetCanDestroyRelay(0, 1));
+	TestFalse(TEXT("The cut off relay cannot be destroyed"), WorldFreezeChainRules::GetCanDestroyRelay(2, 1));
+	TestFalse(TEXT("Nor a negative slot"), WorldFreezeChainRules::GetCanDestroyRelay(INDEX_NONE, 3));
+	return true;
+}
+
 #endif

@@ -40,7 +40,9 @@ enum class EWorldOperationTarget : uint8
 	/** An enemy map item on an anchor. */
 	EnemyItem,
 	/** A moving enemy division or convoy. */
-	EnemyDivision
+	EnemyDivision,
+	/** A Cold Mortar relay of the freeze chain; it stands on a road, not on an anchor. */
+	FreezeRelay
 };
 
 /**
@@ -107,6 +109,10 @@ struct RTS_SURVIVAL_API FWorldPendingOperation
 	/** Only for an EnemyDivision target: the piece is a supply convoy, which alarms the enemy more when lost. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
 	bool bIsSupplyConvoyTarget = false;
+
+	/** Slot of the attacked relay when Target is FreezeRelay, counted from the freeze engine. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame)
+	int32 RelaySlot = INDEX_NONE;
 };
 
 /**

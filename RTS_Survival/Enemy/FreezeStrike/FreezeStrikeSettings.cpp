@@ -32,6 +32,11 @@ namespace FreezeStrikeDefaultAssets
 		"/Game/RTS_Survival/SpecialEffects/AllExplosions/Niagara/Snow/NS_Explosion_Snow_1.NS_Explosion_Snow_1");
 	const TCHAR* const SnowExplosionSmall = TEXT(
 		"/Game/RTS_Survival/SpecialEffects/AllExplosions/Niagara/Snow/NS_Explosion_Snow_3.NS_Explosion_Snow_3");
+	const TCHAR* const HeavyGunFireSound = TEXT(
+		"/Game/RTS_Survival/Sounds/WeaponSounds/HeavyCaliber/Brummbar/S_BrummbarFire.S_BrummbarFire");
+	// Made by Source/Tools/ColdMortar/cold_mortar_build.py.
+	const TCHAR* const MortarWreck = TEXT(
+		"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/ColdMortar/Meshes/SM_RusColdMortar_Wreck.SM_RusColdMortar_Wreck");
 	const TCHAR* const SirenSound = TEXT(
 		"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Megaphone/Sound/S_SirenStart.S_SirenStart");
 }
@@ -47,6 +52,10 @@ UFreezeStrikeSettings::UFreezeStrikeSettings()
 	WarningAreaMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(FrostWarningArea));
 	WarningAreaMaterialFallback = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(V2WarningArea));
 	WarningSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SirenSound));
+
+	MortarWreckMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(MortarWreck));
+	MortarLaunchEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(SnowExplosionSmall));
+	MortarLaunchSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(HeavyGunFireSound));
 
 	ImpactEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(SnowExplosionLarge));
 	ImpactRingEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(SnowExplosionSmall));

@@ -188,7 +188,11 @@ void UWorldCampaignProgressManager::ApplyVictory(const FWorldPendingOperation& O
 {
 	const FWorldCampaignRuleNumbers& Numbers = UWorldCampaignRulesSettings::GetNumbers();
 	const ERTSPlayerRank RankBefore = GetPlayerRank();
-	M_ProgressState.MissionsCompleted++;
+	// A relay is rebuilt and can be destroyed again: it must not be a way to farm rank.
+	if (Operation.Target != EWorldOperationTarget::FreezeRelay)
+	{
+		M_ProgressState.MissionsCompleted++;
+	}
 
 	if (Operation.Target == EWorldOperationTarget::Mission && Operation.MissionType != EMapMission::None)
 	{
@@ -251,6 +255,12 @@ bool UWorldCampaignProgressManager::GetDoesResultMatchPendingOperation(const FWo
 	if (PendingOperation.Target == EWorldOperationTarget::EnemyDivision)
 	{
 		return PendingOperation.DivisionKey == MissionResult.SourceDivisionKey;
+	}
+
+	// A relay has no anchor and no division key: two invalid keys would match any stray result.
+	if (PendingOperation.Target == EWorldOperationTarget::FreezeRelay)
+	{
+		return PendingOperation.RelaySlot != INDEX_NONE && PendingOperation.RelaySlot == MissionResult.SourceRelaySlot;
 	}
 	return PendingOperation.AnchorKey == MissionResult.SourceAnchorKey;
 }
