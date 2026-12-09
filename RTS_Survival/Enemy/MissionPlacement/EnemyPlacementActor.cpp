@@ -16,6 +16,8 @@ namespace EnemyPlacementActorConstants
 	constexpr float MinReadyDelaySeconds = 0.2f;
 	constexpr float ReadyRetryIntervalSeconds = 1.f;
 	constexpr int32 MaxReadyRetries = 30;
+	// Returned by GetSecondsUntilEnemyAICheck while no check is scheduled.
+	constexpr float NotWaitingSeconds = -1.f;
 
 	constexpr float LabelWorldSize = 260.f;
 	constexpr float LabelHeight = 700.f;
@@ -190,7 +192,7 @@ float AEnemyPlacementActor::GetSecondsUntilEnemyAICheck() const
 {
 	if (not GetIsWaitingForEnemyAI())
 	{
-		return -1.f;
+		return EnemyPlacementActorConstants::NotWaitingSeconds;
 	}
 	return GetWorld()->GetTimerManager().GetTimerRemaining(M_EnemyAIReadyTimerHandle);
 }
@@ -213,10 +215,11 @@ void AEnemyPlacementActor::ScheduleEnemyAIReadyCheck(const float DelaySeconds)
 	TWeakObjectPtr<AEnemyPlacementActor> WeakThis(this);
 	World->GetTimerManager().SetTimer(M_EnemyAIReadyTimerHandle, FTimerDelegate::CreateLambda([WeakThis]()
 	{
-		if (WeakThis.IsValid())
+		if (not WeakThis.IsValid())
 		{
-			WeakThis->CheckEnemyAIReady();
+			return;
 		}
+		WeakThis->CheckEnemyAIReady();
 	}), DelaySeconds, false);
 }
 

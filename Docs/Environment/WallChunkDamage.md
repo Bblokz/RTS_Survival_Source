@@ -1161,6 +1161,86 @@ ConcreteFence`, `_Long`, `_Corner` and `_Gate`.
 - **Remnant rule:** a fence breached to 97.8 % with a few HP left stays standing as a remnant until it is killed (the
   corner lane in the tests).
 
+### Berlin garden walls (2026-12-08)
+
+The owner asked for low-to-medium cover walls round the ruins ("gardens") on SK_Spreeinsel: crushable by medium
+tanks and procedurally destructible.
+
+- **Meshes.** `D:/Blender/.../CustomMapItems/Environment/BerlinGardenWalls/Model/gen_garden_walls.py`. Eight pieces
+  follow the ruin-kit conventions:
+  - 4 m runs Low_A/B and Med_A/B;
+  - 8 m runs LowLong_A and MedLong_A;
+  - Pier_Low and Pier_Med.
+
+  All walls are 45 cm thick plastered brick with a pilaster on the +X end and UCX hulls. They are densified so the
+  vertex paint has vertices to vary on.
+- **Heights follow the cover finder.** The scan's crouch trace is at 90 cm, its standing trace at 144 cm above the
+  probe.
+  - Low walls top out at 1.20 m, and their pilasters, caps and the low pier at 1.34 m. They give crouch cover.
+  - Med walls top out at 1.88 m and their pilasters at 2.28 m. They give standing peeks at ends and gaps.
+  - The first low pilasters reached 1.61 m. Every probe near one hit it with the standing trace, so the whole low wall
+    published standing-peek points and no crouch points. Keep every part of a low piece under about 1.40 m.
+- **Blueprints.** `/Game/RTS_Survival/Blueprints/Environment/Berlin/GardenWalls/BP_BerlinGarden_*` are copies of
+  `BP_Dest_PostApo_ConcreteFence`, configured by `Source/Tools/BerlinMap/garden/garden_walls_build.py`:
+  - `AnySide=1 Crumble=1 MeshNoNav=StaticMesh`;
+  - field holes on `MI_BerlinRuin_Wall_HolesField`;
+  - ruin-kit brick debris (24 rubble pieces, max scale 1.2).
+- **Health comes from a data table, not the class default.** The PostApo construction script copied with the Blueprint
+  sets Health from `DT_RTS_DestructableEnvActorData` with a literal row (`Dest_Crate03`, 150), so every garden piece
+  first had 150.
+  - `garden_walls_health.py` gives the walls their own table `GardenWalls/DT_BerlinGardenWalls`, with rows
+    `Dest_BerlinGarden_*`: Low_A 450, Low_B 380, Med_A 650, Med_B 560, LowLong 900, MedLong 1300, Pier_Low 300,
+    Pier_Med 380.
+  - It points each Blueprint's `K2Node_GetDataTableRow_0` (UserConstructionScript) DataTable and RowName pins at that
+    table with `RTS.Blueprint.SetPinDefaults`.
+  - The shared table is untouched.
+- **Test.** `GARDEN_WALLS=1 sh run_breach_test.sh garden6` (fence_breach_test.py, Blueprints from disk, on
+  RTS_ToCopySmall) gave **ALL PASSED True**:
+  - Breaches with the health left afterwards:
+
+    | Piece | Tank | Health before → after |
+    |---|---|---|
+    | Low_A | Pz IV | 450 → 58 |
+    | Low_A | enemy-owned Pz IV | 450 → 59 |
+    | Low_B | Pz IV | 380 → 49 |
+    | Med_B | Pz IV | 560 → 61 |
+    | MedLong | Pz IV | 1300 → 680 |
+    | Med_A | Tiger | 650 → 44 |
+
+  - The Luchs goes round LowLong and Med.
+  - Shell holes appear in Low and MedLong.
+  - Killed Med, LowLong and Pier_Med crumble in place.
+  - Cover probe (`COVER_LANES`, scan points beside the intact Luchs-lane walls): LowLong gives 5 crouch points on each
+    face. Med gives 4 + 4 standing peeks on each face.
+- **Test traps fixed.**
+  - `across_paths` took its querier tanks from the old fence lanes. With no querier, the filter sees an unknown side
+    and shuts every breachable area, so medium and heavy tanks "went round" the intact walls. Queriers are now chosen
+    per mode (`QUERIERS`).
+  - A player lane 27 m from the enemy lane drew the enemy Pz IV into a gunfight.
+  - The test map has no navmesh at x 27200.
+- `NavArea=RTS_NavArea_BlockCharLight` in the build script only affects the Blueprint's own nav modifier, which the
+  breach component takes over at play (`TakeOverWallNav`).
+
+### Cathedral statues (2026-12-09)
+
+- **Blueprints.** `/Game/RTS_Survival/Blueprints/Environment/Berlin/Dom/R5/BP_DomStatue_A..F` (SK_Domruine) are copies
+  of `BP_Dest_PostApo_ConcreteFence`, configured by `Source/Tools/SkirmishMaps/dom_r5_build.py`:
+  - `AnyVehicle=1 Crumble=1 MeshNoNav=StaticMesh`, wall line across the plinth (`Path=0,-side/2;0,side/2`,
+    `Thickness=side`), stub 24 cm, 14 rubble pieces of their own debris (`SM_DomStatue_Debris_0..4`);
+  - health 360 to 480 from their own table `Dom/R5/DT_DomStatues` (rows `Dest_DomStatue_*`), pins set with
+    `RTS.Blueprint.SetPinDefaults` like the garden walls.
+- **One hole material per mesh slot.** The statue meshes have two slots (stone shell, rubble core). With
+  `Materials=<one MI>` only the shell was cut and a crumbled statue left its core standing at full height. Pass
+  `Materials=a|b`, one field material per slot.
+- **A thick, thin-waisted piece.** A hole only counts where its sphere touches the mesh: a 20 mm hit (17 cm hole) in
+  front of the figure at mid height touches air and cuts nothing, the same hit on the plinth does. Real hits lie on
+  the surface, so this only matters for test points.
+- **Test.** `DOM_STATUES=1 BREACH_SCRIPT=fence_breach_test.py sh run_breach_test.sh dom_statues4` gave
+  **ALL PASSED True**: Luchs, Pz IV, Tiger and an enemy-owned Pz IV break the statue in their way (health down to 21 to
+  32 of 360 to 480), 20 mm and 75 mm hits cut holes, killed statues crumble in place. The test editor needs a
+  renderer (`BREACH_EXTRA=-RenderOffscreen`): under `-nullrhi` the spawn-by-class calls of the test crash the editor
+  (viewport hit proxy, divide by zero).
+
 ### Adversarial reviews after completion (2026-11-16)
 
 Two read-only reviews of the finished work (code, logs, pictures). What changed:

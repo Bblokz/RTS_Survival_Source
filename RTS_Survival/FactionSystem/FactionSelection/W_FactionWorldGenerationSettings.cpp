@@ -71,7 +71,7 @@ void UW_FactionWorldGenerationSettings::NativeOnInitialized()
 	UpdateAdvancedSettingsVisibility(false);
 
 	M_SeedSpinBox->SetMinValue(FactionWorldGenerationSettingsConstants::MinSeedValue);
-	M_SeedSpinBox->SetMaxValue(FactionWorldGenerationSettingsConstants::MaxSeedValue);
+	M_SeedSpinBox->SetMaxValue(static_cast<float>(FactionWorldGenerationSettingsConstants::MaxSeedValue));
 	M_SeedSpinBox->SetValue(FactionWorldGenerationSettingsConstants::MinSeedValue);
 	M_SeedSpinBox->OnValueChanged.AddDynamic(this, &UW_FactionWorldGenerationSettings::HandleSeedSpinBoxChanged);
 

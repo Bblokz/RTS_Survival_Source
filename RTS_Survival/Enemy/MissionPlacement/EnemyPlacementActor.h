@@ -77,10 +77,19 @@ protected:
 	/** @return Seconds until the next enemy AI check (the first one is DelaySeconds away), or -1 when not waiting. */
 	float GetSecondsUntilEnemyAICheck() const;
 
+	/**
+	 * @brief Where a subclass starts acting, once WaitForEnemyAI found the enemy AI ready (or gave up on the
+	 * difficulty only).
+	 * @param EnemyController The controller of GetEnemyPlayer; can be null only when GetNeedsEnemyController is false.
+	 * @param Difficulty The mission's difficulty, or Normal when it never became known.
+	 */
 	virtual void OnEnemyAIReady(AEnemyController* EnemyController, const ERTSGameDifficulty Difficulty);
 	// Called when no enemy controller was found while GetNeedsEnemyController is true; the error is already reported.
 	virtual void OnEnemyAINeverReady();
-	virtual bool GetNeedsEnemyController() const { return true; }
+	virtual bool GetNeedsEnemyController() const
+	{
+		return true;
+	}
 
 private:
 	UPROPERTY()

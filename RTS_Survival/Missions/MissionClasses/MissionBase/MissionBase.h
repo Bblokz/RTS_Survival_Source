@@ -1636,6 +1636,10 @@ private:
 	// Set by SetObjectivePlateShown(false): the stage runs without a plate, so ending it has no widget to free.
 	bool bM_IsObjectivePlateReleased = false;
 
+	// Set once the stage asked the manager for a plate (trigger fired and load-to-start delay passed). A stage that
+	// is cleaned up before that, still waiting for its trigger, has no plate to free and must not report one missing.
+	bool bM_HasRequestedMissionWidget = false;
+
 	void ReleaseObjectivePlate();
 	void ReacquireObjectivePlate();
 

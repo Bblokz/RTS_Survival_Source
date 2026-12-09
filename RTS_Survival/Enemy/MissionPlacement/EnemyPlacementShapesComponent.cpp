@@ -7,7 +7,10 @@
 
 namespace EnemyPlacementShapesConstants
 {
+	constexpr float FullCircleDegrees = 360.f;
 	constexpr int32 CircleSegments = 48;
+	// An arc always gets a bend, even a narrow one.
+	constexpr int32 MinArcSegments = 2;
 	constexpr float MinArcSegmentDegrees = 7.5f;
 	constexpr float BoundsPadding = 1500.f;
 
@@ -25,7 +28,10 @@ static TAutoConsoleVariable<int32> CVarEnemyPlacementGizmos(
 
 namespace
 {
-	/** Draws only in views with the Editor show flag (level viewports), never in game or PIE views. */
+	/**
+	 * @brief Created by UEnemyPlacementShapesComponent for its layer; draws only in views with the Editor show flag
+	 * (level viewports), never in game or PIE views.
+	 */
 	class FEnemyPlacementSceneProxy final : public FDebugRenderSceneProxy
 	{
 	public:
@@ -84,7 +90,7 @@ namespace
 void FEnemyPlacementShapes::AddCircle(const FVector& Center, const float Radius, const FColor& Color,
                                       const float Thickness)
 {
-	AddArc(Center, Radius, FVector::ForwardVector, 360.f, Color, Thickness);
+	AddArc(Center, Radius, FVector::ForwardVector, EnemyPlacementShapesConstants::FullCircleDegrees, Color, Thickness);
 }
 
 void FEnemyPlacementShapes::AddArc(const FVector& Center, const float Radius, const FVector& CentreDirection,
@@ -95,9 +101,9 @@ void FEnemyPlacementShapes::AddArc(const FVector& Center, const float Radius, co
 	{
 		return;
 	}
-	const float ClampedArc = FMath::Min(ArcDegrees, 360.f);
-	const int32 Segments = FMath::Max(2, FMath::CeilToInt(ClampedArc / FMath::Max(360.f / CircleSegments,
-		MinArcSegmentDegrees)));
+	const float ClampedArc = FMath::Min(ArcDegrees, FullCircleDegrees);
+	const int32 Segments = FMath::Max(MinArcSegments, FMath::CeilToInt(ClampedArc / FMath::Max(
+		FullCircleDegrees / CircleSegments, MinArcSegmentDegrees)));
 	const float StartYaw = GetFlatDirection(CentreDirection).Rotation().Yaw - ClampedArc * 0.5f;
 	const float StepDegrees = ClampedArc / Segments;
 	FVector Previous = Center + FRotator(0.f, StartYaw, 0.f).Vector() * Radius;

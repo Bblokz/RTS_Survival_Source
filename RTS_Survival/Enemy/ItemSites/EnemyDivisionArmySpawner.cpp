@@ -198,6 +198,7 @@ void UEnemyDivisionArmySpawner::HandleUnitSpawned(const int32 UnitIndex, AActor*
 	if (IsValid(SpawnedUnit) && GetIsLivingArmyUnit(SpawnedUnit))
 	{
 		M_ArmyUnits.Add(SpawnedUnit);
+		M_ArmyUnitRosterIndices.Add(UnitIndex);
 	}
 	else
 	{
@@ -290,6 +291,26 @@ TArray<AActor*> UEnemyDivisionArmySpawner::GetLivingUnits() const
 	}
 
 	return LivingUnits;
+}
+
+TArray<FEnemyPlacementUnit> UEnemyDivisionArmySpawner::GetLostUnits() const
+{
+	TArray<FEnemyPlacementUnit> LostUnits;
+	for (int32 ArmyIndex = 0; ArmyIndex < M_ArmyUnits.Num(); ++ArmyIndex)
+	{
+		if (GetIsLivingArmyUnit(M_ArmyUnits[ArmyIndex].Get()) || not M_ArmyUnitRosterIndices.IsValidIndex(ArmyIndex))
+		{
+			continue;
+		}
+
+		const int32 RosterIndex = M_ArmyUnitRosterIndices[ArmyIndex];
+		if (M_SpawnState.UnitsToSpawn.IsValidIndex(RosterIndex))
+		{
+			LostUnits.Add(M_SpawnState.UnitsToSpawn[RosterIndex]);
+		}
+	}
+
+	return LostUnits;
 }
 
 bool UEnemyDivisionArmySpawner::GetIsLivingArmyUnit(AActor* Unit) const

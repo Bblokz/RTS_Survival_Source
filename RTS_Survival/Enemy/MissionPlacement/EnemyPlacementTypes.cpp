@@ -11,6 +11,9 @@ namespace EnemyPlacementConstants
 {
 	constexpr float RingSpreadSpacing = 450.f;
 	constexpr int32 RingSpreadSlotsPerRing = 8;
+	constexpr float FullCircleDegrees = 360.f;
+	// Ring % RingParityDivisor is 1 on the odd rings, the ones turned half a slot.
+	constexpr int32 RingParityDivisor = 2;
 	constexpr float NavProjectionHorizontalExtent = 400.f;
 	constexpr float NavProjectionHalfHeight = 2000.f;
 }
@@ -88,9 +91,10 @@ FVector EnemyPlacement::GetRingSpreadOffset(const int32 UseIndex)
 	}
 	const int32 Slot = UseIndex - 1;
 	const int32 Ring = 1 + Slot / RingSpreadSlotsPerRing;
-	const float SlotAngleDegrees = 360.f / RingSpreadSlotsPerRing;
+	const float SlotAngleDegrees = FullCircleDegrees / RingSpreadSlotsPerRing;
 	// Every other ring is turned half a slot so its units stand between those of the ring inside it.
-	const float AngleDegrees = (Slot % RingSpreadSlotsPerRing) * SlotAngleDegrees + (Ring % 2) * SlotAngleDegrees * 0.5f;
+	const float AngleDegrees = (Slot % RingSpreadSlotsPerRing) * SlotAngleDegrees
+		+ (Ring % RingParityDivisor) * SlotAngleDegrees * 0.5f;
 	return FRotator(0.f, AngleDegrees, 0.f).Vector() * (Ring * RingSpreadSpacing);
 }
 

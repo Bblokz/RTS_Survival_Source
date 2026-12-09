@@ -57,6 +57,66 @@ KILLS = {'postapo_long': 26000, 'corner': 28600, 'military1': 31200, 'military2'
 CRUMBLE_FENCES = ('postapo', 'postapo_long', 'corner', 'gate', 'military1', 'military2')
 SHOTS = {'industrial': -8000, 'postapo': -10600}
 MIN_ROW = 1000.0
+# 2026-12-08: GARDEN_WALLS=1 tests the Berlin garden walls (Tools/BerlinMap/garden/garden_walls_build.py, saved
+# Blueprints, so FENCE_FROM_DISK is implied): AnySide medium + heavy break them, a Luchs goes round, shells kill them
+# into a crumble. Rows 20 m (a 12 m row is rightly driven round: entering cost 300).
+if os.environ.get('GARDEN_WALLS') == '1':
+    GW = '/Game/RTS_Survival/Blueprints/Environment/Berlin/GardenWalls/BP_BerlinGarden_'
+    FROM_DISK = True
+    FENCES = {
+        'garden_low': (GW + 'Low_A', 'X', 0.0, -200.0, 200.0, 'concrete'),
+        'garden_med': (GW + 'Med_A', 'X', 0.0, -200.0, 200.0, 'concrete'),
+        'garden_low_long': (GW + 'LowLong_A', 'X', 0.0, -400.0, 400.0, 'concrete'),
+        'garden_med_long': (GW + 'MedLong_A', 'X', 0.0, -400.0, 400.0, 'concrete'),
+        'garden_med_b': (GW + 'Med_B', 'X', 0.0, -200.0, 200.0, 'concrete'),
+        'garden_low_b': (GW + 'Low_B', 'X', 0.0, -200.0, 200.0, 'concrete'),
+        'garden_pier_med': (GW + 'Pier_Med', 'X', 0.0, -36.0, 36.0, 'concrete'),
+    }
+    LANES = {
+        'garden_low_pziv': (0, 'garden_low', 'PzIV_G', 1, 'breach'),
+        'garden_med_long_pziv': (2800, 'garden_med_long', 'PzIV_G', 1, 'breach'),
+        'garden_med_tiger': (5600, 'garden_med', 'TigerH1', 1, 'breach'),
+        'garden_low_long_luchs': (8400, 'garden_low_long', 'Luchs', 1, 'blocked'),
+        'garden_med_luchs': (11200, 'garden_med', 'Luchs', 1, 'blocked'),
+        'garden_med_b_pziv': (14000, 'garden_med_b', 'PzIV_G', 1, 'breach'),
+        'garden_low_enemy_pziv': (-16000, 'garden_low', 'PzIV_G', 2, 'breach'),
+        # Far from the enemy lane at -16000 (a player tank 27 m away drew it into a gunfight; garden4) and on the
+        # test map's navmesh (none at x 27200; garden5).
+        'garden_low_b_pziv': (17200, 'garden_low_b', 'PzIV_G', 1, 'breach'),
+    }
+    KILLS = {'garden_low_long': 20400, 'garden_med': 22800, 'garden_pier_med': 25200}
+    # Cover scan on the walls no tank breaks (the Luchs lanes): Low = crouch points, Med = points on both faces.
+    COVER_LANES = {'garden_low_long_luchs': 'low', 'garden_med_luchs': 'med'}
+    CRUMBLE_FENCES = tuple(FENCES)
+    SHOTS = {'garden_med_long': -8000, 'garden_low': -10600}
+    FLANKS = {}
+    MIN_ROW = 2000.0
+# 2026-12-09: DOM_STATUES=1 tests the cathedral statues (Tools/SkirmishMaps/dom_r5_build.py, saved Blueprints):
+# AnyVehicle, so a Luchs breaks them too; shells kill them into a crumble. A statue is a 1.2 to 1.4 m block, so the
+# shell test hits its front face (y = half the plinth), not the fence line; the 20 mm hit goes into the plinth,
+# because at mid height the figure is 35 cm thin and a 17 cm hole in front of it touches only air.
+SHOT_POINTS = ((-90.0, 5.0), (70.0, 40.0))
+SHOT_Z_20 = None            # height of the 20 mm hit over the actor's origin; None = mid height
+if os.environ.get('DOM_STATUES') == '1':
+    DS = '/Game/RTS_Survival/Blueprints/Environment/Berlin/Dom/R5/BP_DomStatue_'
+    FROM_DISK = True
+    FENCES = {'statue_' + letter.lower(): (DS + letter, 'Y', 0.0, -side / 2.0, side / 2.0, 'wire')
+              for letter, side in (('A', 130.0), ('B', 130.0), ('C', 140.0), ('D', 130.0), ('E', 120.0), ('F', 120.0))}
+    LANES = {
+        'statue_a_luchs': (0, 'statue_a', 'Luchs', 1, 'breach'),
+        'statue_c_pziv': (2800, 'statue_c', 'PzIV_G', 1, 'breach'),
+        'statue_b_tiger': (5600, 'statue_b', 'TigerH1', 1, 'breach'),
+        'statue_f_luchs': (8400, 'statue_f', 'Luchs', 1, 'breach'),
+        'statue_e_pziv': (11200, 'statue_e', 'PzIV_G', 1, 'breach'),
+        'statue_d_enemy_pziv': (-16000, 'statue_d', 'PzIV_G', 2, 'breach'),
+    }
+    KILLS = {'statue_a': 20400, 'statue_c': 22800, 'statue_f': 25200}
+    CRUMBLE_FENCES = tuple(FENCES)
+    SHOTS = {'statue_b': -8000, 'statue_e': -10600}
+    SHOT_POINTS = ((-25.0, 62.0), (25.0, 70.0))
+    SHOT_Z_20 = 50.0
+    MIN_ROW = 2000.0
+COVER_LANES = globals().get('COVER_LANES', {})
 START_Y = 2400.0
 MOVE_SECONDS = 80.0
 FILTERS = {a: f'/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_{n}.RTS_NavFilter_{n}_C'
@@ -128,7 +188,13 @@ def placement(fence):
 
 
 # A corner piece alone is a 1.7 m leg: tanks rightly drive round it. Flanked by straight fences it closes the row.
-FLANKS = {'corner': 'postapo_long'}
+FLANKS = {'corner': 'postapo_long'} if 'corner' in FENCES else {}
+QUERIERS = ({'PlayerHeavy': 'garden_med_tiger', 'PlayerMedium': 'garden_low_pziv', 'PlayerLight': 'garden_med_luchs',
+             'EnemyMedium': 'garden_low_enemy_pziv'} if os.environ.get('GARDEN_WALLS') == '1' else
+            {'PlayerHeavy': 'statue_b_tiger', 'PlayerMedium': 'statue_c_pziv', 'PlayerLight': 'statue_a_luchs',
+             'EnemyMedium': 'statue_d_enemy_pziv'} if os.environ.get('DOM_STATUES') == '1' else
+            {'PlayerHeavy': 'military2_tiger', 'PlayerMedium': 'military1_pziv', 'PlayerLight': 'industrial_luchs',
+             'EnemyMedium': 'airport_enemy_pziv'})
 
 
 def row_count(fence):
@@ -280,6 +346,32 @@ def crumble_state(actor, z0):
                 collision=collision, rubble=rubble, removed=round(removed, 3), debris=debris[:3])
 
 
+def cover_probe():
+    """Cover points the automatic scan found beside the intact walls of COVER_LANES, by face (y sign) and type."""
+    out = {}
+    world_path = game_world().get_path_name()
+    finders = [f for f in unreal.ObjectIterator(unreal.RTSCoverFinderWorldSubsystem)
+               if f.get_world() is not None and f.get_world().get_path_name() == world_path]
+    if not finders:
+        return {'error': 'no cover finder in the PIE world'}
+    for key, kind in COVER_LANES.items():
+        x = LANES[key][0]
+        z = S['ground'][key]
+        faces = {'front': {}, 'back': {}}
+        for point in finders[0].find_cover_points_in_radius(unreal.Vector(x, 0, z), 900.0):
+            loc = point.location
+            if abs(loc.x - x) > 900 or abs(loc.y) > 250:
+                continue
+            face = 'front' if loc.y > 0 else 'back'
+            name = str(point.cover_type).split('.')[-1].split(':')[0]
+            faces[face][name] = faces[face].get(name, 0) + 1
+        both = all(faces[f] for f in faces)
+        crouch = all(faces[f].get('CROUCH', 0) > 0 for f in faces)
+        out[key] = dict(kind=kind, faces=faces, passed=bool(both and (crouch if kind == 'low' else True)))
+        log(f'cover {key} {json.dumps(out[key])}')
+    return out
+
+
 def kill_test():
     out = {}
     for fence, actor in S.get('kill_fences', {}).items():
@@ -338,10 +430,11 @@ def across_paths(world, key):
     x = LANES[key][0]
     z = S['ground'][key] + 20
     a, b = unreal.Vector(x, 900, z), unreal.Vector(x, -900, z)
-    queriers = {'PlayerHeavy': ('HeavyTank', S['tanks'].get('military2_tiger')),
-                'PlayerMedium': ('MediumTank', S['tanks'].get('military1_pziv')),
-                'PlayerLight': ('LightTank', S['tanks'].get('industrial_luchs')),
-                'EnemyMedium': ('MediumTank', S['tanks'].get('airport_enemy_pziv')),
+    # The querier tanks give the filter its side and class (no querier = unknown side: every breachable wall shut).
+    queriers = {'PlayerHeavy': ('HeavyTank', S['tanks'].get(QUERIERS['PlayerHeavy'])),
+                'PlayerMedium': ('MediumTank', S['tanks'].get(QUERIERS['PlayerMedium'])),
+                'PlayerLight': ('LightTank', S['tanks'].get(QUERIERS['PlayerLight'])),
+                'EnemyMedium': ('MediumTank', S['tanks'].get(QUERIERS['EnemyMedium'])),
                 'Character': ('Character', None)}
     out = {'Planner': path(world, a, b, S['nav']['LightTank'], unreal.RTSClosedBreachableWallsQueryFilter)}
     for label, (agent, unit) in queriers.items():
@@ -352,6 +445,8 @@ def across_paths(world, key):
 
 
 def aim_and_shoot(name, eye, look):
+    if os.environ.get('BREACH_NO_PICTURES') == '1':          # -nullrhi runs: nothing to capture
+        return
     capture = S['capture']
     capture.set_actor_location(eye, False, True)
     capture.set_actor_rotation(unreal.MathLibrary.find_look_at_rotation(eye, look), True)
@@ -421,8 +516,10 @@ def shot_test():
         before = actor_state(actor)
         # Wall line on world y = 0, hits at mid height. A debug hit is a splash point: the 20 mm one (17 cm hole) must
         # sit on the face (5 cm), the 75 mm one reaches 40 cm.
-        removed_20 = holes.debug_fire_test_hit(unreal.Vector(x - 90, 5, mid_z), unreal.Vector(0, -1, 0), 20)
-        removed = holes.debug_fire_test_hit(unreal.Vector(x + 70, 40, mid_z), unreal.Vector(0, -1, 0), 75)
+        (dx_20, y_20), (dx_75, y_75) = SHOT_POINTS
+        z_20 = mid_z if SHOT_Z_20 is None else loc.z + SHOT_Z_20
+        removed_20 = holes.debug_fire_test_hit(unreal.Vector(x + dx_20, y_20, z_20), unreal.Vector(0, -1, 0), 20)
+        removed = holes.debug_fire_test_hit(unreal.Vector(x + dx_75, y_75, mid_z), unreal.Vector(0, -1, 0), 75)
         unreal.GameplayStatics.apply_damage(actor, 60.0, None, None, unreal.DamageType)
         state = actor_state(actor)
         ok = bool(removed_20 > 0 and removed > 0 and state.get('holes', 0) >= 2 and state.get('alive')
@@ -562,6 +659,12 @@ def step():
                 return
             out = {key: verdict(key, world) for key in LANES}
             S['result']['lanes'] = out
+            if COVER_LANES:
+                try:
+                    S['cover'] = cover_probe()
+                except Exception as error:  # noqa: BLE001
+                    S['cover'] = {'error': {'passed': False, 'why': repr(error)[:200]}}
+                    log(f'cover probe failed {error!r}')
             shots = S['result'].get('shots', {})
             for fence, row in shots.items():
                 row['end_state'] = actor_state(S['shot_fences'].get(fence))
@@ -572,7 +675,10 @@ def step():
                 kills[fence]['crumble'] = crumble_state(S['kill_fences'][fence], S['kill_z'][fence])
                 log(f'kill verdict {fence} {json.dumps(kills[fence], default=str)}')
             kills_ok = bool(kills) and all(r['crumble']['passed'] for r in kills.values())
-            S['result']['all_passed'] = bool(lanes_ok and shots_ok and kills_ok)
+            cover = S['result']['cover'] = S.get('cover') or {}
+            cover_ok = all(r.get('passed') for r in cover.values()) if COVER_LANES else True
+            log(f'cover_ok {cover_ok}')
+            S['result']['all_passed'] = bool(lanes_ok and shots_ok and kills_ok and cover_ok)
             log(f'kills_ok {kills_ok}')
             log(f'failed lanes {[k for k, r in out.items() if not r["passed"]]}')
             log(f'lanes_ok {lanes_ok} shots_ok {shots_ok}')

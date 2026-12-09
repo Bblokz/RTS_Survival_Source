@@ -10,6 +10,7 @@
 
 class ACPPController;
 class AActor;
+class ANavigationData;
 class ANomadicVehicle;
 class ARTSBarbedWireLine;
 class UBarbedWirePlacementComponent;

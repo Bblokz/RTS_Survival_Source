@@ -109,6 +109,7 @@ void UMissionBase::ReacquireObjectivePlate()
 		return;
 	}
 	bM_IsObjectivePlateReleased = false;
+	bM_HasRequestedMissionWidget = true;
 	M_MissionWidget = Plate;
 	Plate->InitMissionWidget(MissionWidgetState, this, bIsTextOnlyMission, bStartAsCollapsedWidget);
 	M_MissionManager->OnMissionObjectivePlateReturned();

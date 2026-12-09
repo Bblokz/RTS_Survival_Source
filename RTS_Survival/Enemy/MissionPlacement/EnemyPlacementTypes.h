@@ -17,7 +17,7 @@ enum class EEnemyPlacementUnitKind : uint8
 };
 
 /**
- * One enemy unit picked on a placed actor in the level. FTrainingOption keeps its fields EditDefaultsOnly, so the
+ * @brief One enemy unit picked on a placed actor in the level. FTrainingOption keeps its fields EditDefaultsOnly, so the
  * details panel of a placed actor hides them; this picker shows a vehicle or squad dropdown instead.
  */
 USTRUCT(BlueprintType)

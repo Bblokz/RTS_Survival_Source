@@ -14,6 +14,7 @@ class AEnemyController;
 class AEnemyConvoyRoute;
 class AEnemyStrongpoint;
 class AEnemyWaveSpawner;
+class ASquadController;
 class UConvoyDefinition;
 
 /**
@@ -33,7 +34,10 @@ public:
 	virtual TStatId GetStatId() const override;
 	virtual void Tick(const float DeltaTime) override;
 	// The controller pauses mission maps at start; the test unpauses it.
-	virtual bool IsTickableWhenPaused() const override { return true; }
+	virtual bool IsTickableWhenPaused() const override
+	{
+		return true;
+	}
 
 private:
 	// Steps of the scripted run, each taken once its time since the test started has passed.
@@ -131,9 +135,21 @@ private:
 	UFUNCTION()
 	void OnFallbackConvoyStarted(AEnemyConvoyRoute* Route, AConvoy* Convoy);
 
+	bool GetIsValidEnemyController() const;
+	bool GetIsValidStrongpoint() const;
+	bool GetIsValidReinforcementSpawner() const;
+	bool GetIsValidConvoyRoute() const;
+	bool GetIsValidDeadBuildingRoute() const;
+	bool GetIsValidFallbackRoute() const;
+	bool GetIsValidConvoyDefinition() const;
+
 	double GetTestSeconds() const;
 	void StartTest();
 	void TickSteps();
+	// True once the event and wait of the current step have passed.
+	bool GetIsCurrentStepDue() const;
+	// Runs the current step and moves on to the next one.
+	void RunCurrentStep();
 	void AdvanceStep(const EStep NextStep);
 	bool GetHasFirstConvoyIcon() const;
 	bool GetHasLivingTruckOrFinishedFirstConvoy() const;
@@ -141,17 +157,32 @@ private:
 	void ConfigureStrongpoint(AEnemyStrongpoint& Strongpoint) const;
 	void SpawnReinforcementSpawner();
 	void SpawnConvoyRoutes();
+
+	/**
+	 * @brief Spawns a convoy route with the test's timing and guard tiers, not started yet, so a caller can still
+	 * change its points or bind its events first.
+	 * @param Location World location of the route actor; its route points are relative to it.
+	 * @param RouteId The designer ID, as found by AEnemyConvoyRoute::FindEnemyConvoyRoute.
+	 * @return The route, or null when it could not be spawned.
+	 */
 	AEnemyConvoyRoute* SpawnConfiguredRoute(const FVector& Location, const FName RouteId);
 	bool FindDrivableRouteStart(FVector& InOutStart) const;
 	void SpawnFallbackRoute(const FVector& DrivableStart);
 	void CheckFallbackRoute();
 	void CheckGarrison();
+
+	/**
+	 * @brief Checks that a defender stands on its post and that a tank also faces the post's yaw.
+	 * @param Defender The spawned unit; a squad counts where its soldiers stand.
+	 * @param PostIndex Index of the defender's post in the strongpoint's Posts.
+	 */
 	void CheckDefenderOnPost(const AActor* Defender, const int32 PostIndex);
 	void CheckDigIn();
 	void CheckTrenchBase();
 	void KillDefenders(const bool bOnlyDugIn);
 	void KillUnit(AActor* Unit) const;
-	bool GetIsStepDue(const double DueSeconds);
+	void KillSquadSoldiers(ASquadController& Squad) const;
+	bool GetIsStepDue(const double DueSeconds) const;
 	void CheckReleaseAndReinforcements();
 	void CheckCleared();
 	void KillFirstConvoyTruck();
@@ -163,6 +194,13 @@ private:
 	int32 GetExpectedGuardTier(const int32 ConvoyIndex) const;
 	void CheckNothingVisibleInGame(const AActor* PlacedActor, const FString& Name);
 	void Evaluate();
+
+	/**
+	 * @brief Adds one PASS or FAIL line to the results file; any FAIL makes the summary fail.
+	 * @param bCondition True when the check passed.
+	 * @param Name Short snake_case name of the check, the same on every run so results can be compared.
+	 * @param Detail Measured values, to tell why a check failed.
+	 */
 	void Check(const bool bCondition, const FString& Name, const FString& Detail);
 	bool FindNavigableCenter(FVector& OutCenter) const;
 };

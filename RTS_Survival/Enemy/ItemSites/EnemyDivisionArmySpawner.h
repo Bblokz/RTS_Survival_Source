@@ -67,6 +67,9 @@ public:
 	// Spawned units that are alive and still hostile to the human player (a captured unit is gone).
 	TArray<AActor*> GetLivingUnits() const;
 
+	/** @return The roster entry of every spawned unit that is no longer alive and hostile (killed or captured). */
+	TArray<FEnemyPlacementUnit> GetLostUnits() const;
+
 	FOnEnemyDivisionArmySpawned OnArmySpawned;
 
 protected:
@@ -77,6 +80,9 @@ private:
 
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> M_ArmyUnits;
+
+	// Parallel to M_ArmyUnits: the index in M_SpawnState.UnitsToSpawn each unit came from, so a loss names its type.
+	TArray<int32> M_ArmyUnitRosterIndices;
 
 	UPROPERTY()
 	TWeakObjectPtr<AEnemyController> M_EnemyController;

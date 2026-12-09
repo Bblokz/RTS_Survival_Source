@@ -8,7 +8,10 @@
 
 #include "EnemyPlacementShapesComponent.generated.h"
 
-/** World-space shapes of one layer of a placed enemy mission actor; rebuilt whenever the actor is moved or edited. */
+/**
+ * @brief Filled by AEnemyPlacementActor::BuildEditorShapes and handed to a UEnemyPlacementShapesComponent: world-space
+ * shapes of one layer of a placed enemy mission actor; rebuilt whenever the actor is moved or edited.
+ */
 struct RTS_SURVIVAL_API FEnemyPlacementShapes
 {
 	TArray<FDebugRenderSceneProxy::FDebugLine> Lines;
@@ -33,7 +36,14 @@ struct RTS_SURVIVAL_API FEnemyPlacementShapes
 	void AddArc(const FVector& Center, const float Radius, const FVector& CentreDirection, const float ArcDegrees,
 	            const FColor& Color, const float Thickness);
 
-	// Flat box on the ground, turned to Yaw.
+	/**
+	 * @brief Flat box on the ground, turned to Yaw.
+	 * @param Center Middle of the box.
+	 * @param HalfExtent Half size of the box along its own axes.
+	 * @param Yaw Turn of the box around the up axis, in degrees.
+	 * @param Color Box colour.
+	 * @param bSolid Filled and outlined when true; outline only when false.
+	 */
 	void AddFlatBox(const FVector& Center, const FVector& HalfExtent, const float Yaw, const FColor& Color,
 	                const bool bSolid);
 
@@ -62,7 +72,10 @@ class RTS_SURVIVAL_API UEnemyPlacementShapesComponent : public UDebugDrawCompone
 public:
 	UEnemyPlacementShapesComponent();
 
-	void SetLayer(const EEnemyPlacementShapesLayer NewLayer) { M_Layer = NewLayer; }
+	void SetLayer(const EEnemyPlacementShapesLayer NewLayer)
+	{
+		M_Layer = NewLayer;
+	}
 	void SetShapes(FEnemyPlacementShapes&& Shapes);
 
 protected:

@@ -3743,7 +3743,10 @@ bool UMissionBase::GetHasMissionWidget() const
 
 void UMissionBase::MarkWidgetAsFree() const
 {
-	if ((bHideObjectivePlate || bM_IsObjectivePlateReleased) and not GetHasMissionWidget())
+	// Untriggered stages are still in the manager's active list at end play but never asked for a plate.
+	const bool bIsMissingWidgetExpected = bHideObjectivePlate || bM_IsObjectivePlateReleased
+		|| not bM_HasRequestedMissionWidget;
+	if (bIsMissingWidgetExpected and not GetHasMissionWidget())
 	{
 		return;
 	}
@@ -3761,6 +3764,7 @@ void UMissionBase::CompleteMissionStartSetUIAndNotifyMgr()
 		M_MissionManager->OnAnyMissionStarted(this);
 		if (not bHideObjectivePlate)
 		{
+			bM_HasRequestedMissionWidget = true;
 			M_MissionWidget = M_MissionManager->OnMissionRequestSetupWidget(this);
 		}
 	}

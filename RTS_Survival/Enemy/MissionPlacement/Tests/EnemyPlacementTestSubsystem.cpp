@@ -71,6 +71,14 @@ namespace EnemyPlacementTestPrivate
 	const FVector HardPostLocation(0.f, 900.f, 0.f);
 	const FVector ThreatPoint(5000.f, 0.f, 0.f);
 	constexpr float TrenchRadius = 3000.f;
+	// The trench base must face ThreatPoint, which lies straight along +X.
+	const FVector2D ExpectedThreatDirection(1.f, 0.f);
+	constexpr float StrongpointDigInDelaySeconds = 1.f;
+	constexpr float ReleaseLossFraction = 0.5f;
+	constexpr float ReinforcementLossFraction = 0.25f;
+	// The hard post is manned only from Ironman up.
+	constexpr int32 ExpectedDefendersOnIronman = 3;
+	constexpr int32 ExpectedDefendersBelowIronman = 2;
 
 	constexpr float PostTolerance = 300.f;
 	constexpr float FacingToleranceDegrees = 25.f;
@@ -86,6 +94,9 @@ namespace EnemyPlacementTestPrivate
 	constexpr int32 TierStepPerConvoy = 1;
 	constexpr int32 TierEasy = 0;
 	constexpr int32 TierHard = 1;
+
+	// Printed in a result detail when the object to count is missing.
+	constexpr int32 MissingCountForLog = -1;
 
 	FEnemyPlacementUnit GetTankOption()
 	{
@@ -158,66 +169,79 @@ double UEnemyPlacementTestSubsystem::GetTestSeconds() const
 
 #if RTS_WITH_MAP_TESTS
 
-bool UEnemyPlacementTestSubsystem::GetIsStepDue(const double DueSeconds)
+bool UEnemyPlacementTestSubsystem::GetIsStepDue(const double DueSeconds) const
 {
 	return GetTestSeconds() >= DueSeconds;
 }
 
 void UEnemyPlacementTestSubsystem::TickSteps()
 {
+	if (not GetIsCurrentStepDue())
+	{
+		return;
+	}
+	RunCurrentStep();
+}
+
+bool UEnemyPlacementTestSubsystem::GetIsCurrentStepDue() const
+{
 	using namespace EnemyPlacementTestPrivate;
 	switch (M_Step)
 	{
 	case EStep::CheckGarrison:
-		if (M_GarrisonSpawnedSeconds >= 0.0 && GetIsStepDue(M_GarrisonSpawnedSeconds + CheckGarrisonAfterSpawnSeconds))
-		{
-			CheckGarrison();
-			AdvanceStep(EStep::KillConvoyTruck);
-		}
-		break;
+		return M_GarrisonSpawnedSeconds >= 0.0
+			&& GetIsStepDue(M_GarrisonSpawnedSeconds + CheckGarrisonAfterSpawnSeconds);
 	case EStep::KillConvoyTruck:
 		// Waits for the column to form and put its icon on the lead truck (checked in KillFirstConvoyTruck).
-		if (GetHasLivingTruckOrFinishedFirstConvoy()
-			&& (GetHasFirstConvoyIcon() || GetIsStepDue(M_LastStepSeconds + MaxWaitForConvoyIconSeconds)))
-		{
-			KillFirstConvoyTruck();
-			AdvanceStep(EStep::CheckReleaseAndReinforcements);
-		}
+		return GetHasLivingTruckOrFinishedFirstConvoy()
+			&& (GetHasFirstConvoyIcon() || GetIsStepDue(M_LastStepSeconds + MaxWaitForConvoyIconSeconds));
+	case EStep::CheckReleaseAndReinforcements:
+		return GetIsStepDue(M_LastStepSeconds + CheckReleaseAfterKillSeconds);
+	case EStep::EndFirstConvoy:
+		return GetIsStepDue(M_LastStepSeconds + EndFirstConvoyAfterReleaseSeconds);
+	case EStep::CheckCleared:
+		return GetIsStepDue(M_LastStepSeconds + CheckClearedAfterEndSeconds);
+	case EStep::EndSecondConvoy:
+		return M_SecondConvoyStartSeconds >= 0.0
+			&& GetIsStepDue(M_SecondConvoyStartSeconds + SecondConvoyLifeSeconds);
+	case EStep::CheckRoutes:
+		return GetIsStepDue(M_LastStepSeconds + CheckRoutesAfterSecondEndSeconds);
+	default:
+		return false;
+	}
+}
+
+void UEnemyPlacementTestSubsystem::RunCurrentStep()
+{
+	switch (M_Step)
+	{
+	case EStep::CheckGarrison:
+		CheckGarrison();
+		AdvanceStep(EStep::KillConvoyTruck);
+		break;
+	case EStep::KillConvoyTruck:
+		KillFirstConvoyTruck();
+		AdvanceStep(EStep::CheckReleaseAndReinforcements);
 		break;
 	case EStep::CheckReleaseAndReinforcements:
-		if (GetIsStepDue(M_LastStepSeconds + CheckReleaseAfterKillSeconds))
-		{
-			CheckReleaseAndReinforcements();
-			AdvanceStep(EStep::EndFirstConvoy);
-		}
+		CheckReleaseAndReinforcements();
+		AdvanceStep(EStep::EndFirstConvoy);
 		break;
 	case EStep::EndFirstConvoy:
-		if (GetIsStepDue(M_LastStepSeconds + EndFirstConvoyAfterReleaseSeconds))
-		{
-			EndNewestConvoy();
-			AdvanceStep(EStep::CheckCleared);
-		}
+		EndNewestConvoy();
+		AdvanceStep(EStep::CheckCleared);
 		break;
 	case EStep::CheckCleared:
-		if (GetIsStepDue(M_LastStepSeconds + CheckClearedAfterEndSeconds))
-		{
-			CheckCleared();
-			AdvanceStep(EStep::EndSecondConvoy);
-		}
+		CheckCleared();
+		AdvanceStep(EStep::EndSecondConvoy);
 		break;
 	case EStep::EndSecondConvoy:
-		if (M_SecondConvoyStartSeconds >= 0.0 && GetIsStepDue(M_SecondConvoyStartSeconds + SecondConvoyLifeSeconds))
-		{
-			EndNewestConvoy();
-			AdvanceStep(EStep::CheckRoutes);
-		}
+		EndNewestConvoy();
+		AdvanceStep(EStep::CheckRoutes);
 		break;
 	case EStep::CheckRoutes:
-		if (GetIsStepDue(M_LastStepSeconds + CheckRoutesAfterSecondEndSeconds))
-		{
-			CheckRoutes();
-			Evaluate();
-		}
+		CheckRoutes();
+		Evaluate();
 		break;
 	default:
 		break;
@@ -261,10 +285,11 @@ void UEnemyPlacementTestSubsystem::StartTest()
 	const bool bHasCenter = FindNavigableCenter(M_Center);
 	const bool bHasDifficulty = EnemyPlacement::TryGetGameDifficulty(this, M_Difficulty);
 	M_ConvoyDefinition = LoadObject<UConvoyDefinition>(nullptr, ConvoyDefinitionPath);
-	Check(IsValid(EnemyController) && bHasCenter && bHasDifficulty && IsValid(M_ConvoyDefinition), TEXT("setup"),
+	const bool bHasConvoyDefinition = GetIsValidConvoyDefinition();
+	Check(IsValid(EnemyController) && bHasCenter && bHasDifficulty && bHasConvoyDefinition, TEXT("setup"),
 	      FString::Printf(TEXT("enemy_controller=%d nav_center=%d difficulty=%d convoy_definition=%d"),
-	                      IsValid(EnemyController), bHasCenter, bHasDifficulty, IsValid(M_ConvoyDefinition)));
-	if (not IsValid(EnemyController) || not bHasCenter || not IsValid(M_ConvoyDefinition))
+	                      IsValid(EnemyController), bHasCenter, bHasDifficulty, bHasConvoyDefinition));
+	if (not IsValid(EnemyController) || not bHasCenter || not bHasConvoyDefinition)
 	{
 		Evaluate();
 		return;
@@ -336,7 +361,7 @@ void UEnemyPlacementTestSubsystem::ConfigureStrongpoint(AEnemyStrongpoint& Stron
 	Strongpoint.StrongpointId = TEXT("Test_Strongpoint");
 	Strongpoint.Timing.bSpawnOnBeginPlay = false;
 	Strongpoint.Timing.SpawnDelay = 0.f;
-	Strongpoint.Timing.DigInDelay = 1.f;
+	Strongpoint.Timing.DigInDelay = StrongpointDigInDelaySeconds;
 
 	FEnemyStrongpointPost VehiclePost;
 	VehiclePost.Post = FTransform(FRotator(0.f, VehiclePostYaw, 0.f), VehiclePostLocation);
@@ -359,10 +384,10 @@ void UEnemyPlacementTestSubsystem::ConfigureStrongpoint(AEnemyStrongpoint& Stron
 
 	Strongpoint.Posts = {VehiclePost, SquadPost, HardPost};
 	Strongpoint.Release.Release = EEnemyStrongpointRelease::OnLosses;
-	Strongpoint.Release.LossFraction = 0.5f;
+	Strongpoint.Release.LossFraction = ReleaseLossFraction;
 	Strongpoint.Release.bReleaseDugInDefenders = false;
 	Strongpoint.Reinforcements.Spawners = {M_ReinforcementSpawner};
-	Strongpoint.Reinforcements.LossFraction = 0.25f;
+	Strongpoint.Reinforcements.LossFraction = ReinforcementLossFraction;
 	Strongpoint.Trenches.bDigTrenches = true;
 	Strongpoint.Trenches.PerimeterRadius = TrenchRadius;
 	Strongpoint.Trenches.bFaceThreatPoint = true;
@@ -380,10 +405,11 @@ void UEnemyPlacementTestSubsystem::OnGarrisonSpawned(AEnemyStrongpoint* Strongpo
 void UEnemyPlacementTestSubsystem::OnGarrisonReleased(AEnemyStrongpoint* Strongpoint, const TArray<AActor*>& Units)
 {
 	M_ReleasedUnitCount += Units.Num();
-	const AEnemyController* const EnemyController = M_EnemyController.Get();
-	const UEnemyDirectControlComponent* const DirectControl = IsValid(EnemyController)
-		                                                          ? EnemyController->GetEnemyDirectControlComponent()
-		                                                          : nullptr;
+	if (not GetIsValidEnemyController())
+	{
+		return;
+	}
+	const UEnemyDirectControlComponent* const DirectControl = M_EnemyController->GetEnemyDirectControlComponent();
 	if (not IsValid(DirectControl))
 	{
 		return;
@@ -411,12 +437,14 @@ void UEnemyPlacementTestSubsystem::OnStrongpointCleared(AEnemyStrongpoint* Stron
 void UEnemyPlacementTestSubsystem::CheckGarrison()
 {
 	using namespace EnemyPlacementTestPrivate;
-	if (not IsValid(M_Strongpoint))
+	if (not GetIsValidStrongpoint())
 	{
 		Check(false, TEXT("strongpoint_alive"), TEXT("gone"));
 		return;
 	}
-	M_ExpectedDefenders = M_Difficulty == ERTSGameDifficulty::Ironman ? 3 : 2;
+	M_ExpectedDefenders = M_Difficulty == ERTSGameDifficulty::Ironman
+		                      ? ExpectedDefendersOnIronman
+		                      : ExpectedDefendersBelowIronman;
 	Check(M_GarrisonSpawnedBroadcasts == 1 && M_Strongpoint->GetDefenderCount() == M_ExpectedDefenders,
 	      TEXT("garrison_per_difficulty"),
 	      FString::Printf(TEXT("broadcasts=%d defenders=%d expected=%d"), M_GarrisonSpawnedBroadcasts,
@@ -453,15 +481,14 @@ void UEnemyPlacementTestSubsystem::CheckDefenderOnPost(const AActor* Defender, c
 	{
 		// A squad stands where its soldiers are; the controller actor itself may stay at the spawn point.
 		DefenderLocation = Squad->GetSquadLocation();
-		const AEnemyController* const EnemyController = M_EnemyController.Get();
-		const UEnemyBaseTrenchComponent* const BaseTrenches = IsValid(EnemyController)
-			                                                      ? EnemyController->GetEnemyBaseTrenchComponent()
+		const UEnemyBaseTrenchComponent* const BaseTrenches = GetIsValidEnemyController()
+			                                                      ? M_EnemyController->GetEnemyBaseTrenchComponent()
 			                                                      : nullptr;
 		Diagnostics = FString::Printf(TEXT(" controller %.0f cm away, command %s, offset from post %s, trenches %d"),
 		                              FVector::Dist2D(PostLocation, Defender->GetActorLocation()),
 		                              *UEnum::GetValueAsString(Squad->GetActiveCommandID()),
 		                              *(DefenderLocation - PostLocation).ToCompactString(),
-		                              IsValid(BaseTrenches) ? BaseTrenches->GetDugTrenches().Num() : -1);
+		                              IsValid(BaseTrenches) ? BaseTrenches->GetDugTrenches().Num() : MissingCountForLog);
 	}
 	const float Distance = FVector::Dist2D(PostLocation, DefenderLocation);
 	Check(Distance <= PostTolerance, FString::Printf(TEXT("defender_on_post_%d"), PostIndex),
@@ -496,17 +523,17 @@ void UEnemyPlacementTestSubsystem::CheckDigIn()
 void UEnemyPlacementTestSubsystem::CheckTrenchBase()
 {
 	using namespace EnemyPlacementTestPrivate;
-	const AEnemyController* const EnemyController = M_EnemyController.Get();
-	const UEnemyBaseTrenchComponent* const BaseTrenches = IsValid(EnemyController)
-		                                                      ? EnemyController->GetEnemyBaseTrenchComponent()
+	const UEnemyBaseTrenchComponent* const BaseTrenches = GetIsValidEnemyController()
+		                                                      ? M_EnemyController->GetEnemyBaseTrenchComponent()
 		                                                      : nullptr;
 	if (not IsValid(BaseTrenches))
 	{
 		Check(false, TEXT("trench_base_added_once"), TEXT("no base trench component"));
 		return;
 	}
+	constexpr float LowestPossibleDot = -1.f;
 	int32 MatchingBases = 0;
-	float BestDot = -1.f;
+	float BestDot = LowestPossibleDot;
 	for (const FEnemyTrenchBase& Base : BaseTrenches->GetBases())
 	{
 		if (not Base.bIsAddedByDesigner
@@ -516,7 +543,7 @@ void UEnemyPlacementTestSubsystem::CheckTrenchBase()
 		}
 		MatchingBases++;
 		BestDot = FMath::Max(BestDot, static_cast<float>(FVector2D::DotProduct(Base.ThreatDirection,
-		                                                                        FVector2D(1.f, 0.f))));
+		                                                                        ExpectedThreatDirection)));
 	}
 	Check(MatchingBases == 1 && BestDot >= ThreatDirectionMinDot && BaseTrenches->GetIsDigging(),
 	      TEXT("trench_base_added_once"),
@@ -530,28 +557,39 @@ void UEnemyPlacementTestSubsystem::KillUnit(AActor* Unit) const
 	{
 		return;
 	}
-	const FDamageEvent DamageEvent;
 	if (ASquadController* const Squad = Cast<ASquadController>(Unit))
 	{
-		for (ASquadUnit* const Soldier : Squad->GetSquadUnitsChecked())
-		{
-			if (IsValid(Soldier))
-			{
-				Soldier->TakeDamage(EnemyPlacementTestPrivate::KillDamage, DamageEvent, nullptr, nullptr);
-			}
-		}
+		KillSquadSoldiers(*Squad);
 		return;
 	}
+	const FDamageEvent DamageEvent;
 	Unit->TakeDamage(EnemyPlacementTestPrivate::KillDamage, DamageEvent, nullptr, nullptr);
+}
+
+void UEnemyPlacementTestSubsystem::KillSquadSoldiers(ASquadController& Squad) const
+{
+	const FDamageEvent DamageEvent;
+	// A copy: a dying soldier may leave the squad's own list.
+	const TArray<ASquadUnit*> Soldiers = Squad.GetSquadUnitsChecked();
+	for (ASquadUnit* const Soldier : Soldiers)
+	{
+		if (not IsValid(Soldier))
+		{
+			continue;
+		}
+		Soldier->TakeDamage(EnemyPlacementTestPrivate::KillDamage, DamageEvent, nullptr, nullptr);
+	}
 }
 
 void UEnemyPlacementTestSubsystem::KillDefenders(const bool bOnlyDugIn)
 {
-	if (not IsValid(M_Strongpoint))
+	if (not GetIsValidStrongpoint())
 	{
 		return;
 	}
-	for (const FEnemyStrongpointDefender& Defender : M_Strongpoint->M_Defenders)
+	// A copy, so callbacks run by a death cannot change the list under this loop.
+	const TArray<FEnemyStrongpointDefender> Defenders = M_Strongpoint->M_Defenders;
+	for (const FEnemyStrongpointDefender& Defender : Defenders)
 	{
 		if (not bOnlyDugIn || Defender.bDigsIn)
 		{
@@ -563,15 +601,16 @@ void UEnemyPlacementTestSubsystem::KillDefenders(const bool bOnlyDugIn)
 void UEnemyPlacementTestSubsystem::CheckReleaseAndReinforcements()
 {
 	CheckConvoyIconMovedOffKilledTruck();
-	if (not IsValid(M_Strongpoint))
+	if (not GetIsValidStrongpoint())
 	{
 		return;
 	}
-	Check(M_ReinforcementsBroadcasts == 1 && IsValid(M_ReinforcementSpawner)
+	const bool bHasReinforcementSpawner = GetIsValidReinforcementSpawner();
+	Check(M_ReinforcementsBroadcasts == 1 && bHasReinforcementSpawner
 	      && (M_ReinforcementSpawner->GetIsSpawnerRunning() || M_ReinforcementSpawner->GetSpawnedWaveCount() > 0),
 	      TEXT("reinforcements_called_on_losses"),
 	      FString::Printf(TEXT("broadcasts=%d spawner_running=%d"), M_ReinforcementsBroadcasts,
-	                      IsValid(M_ReinforcementSpawner) && M_ReinforcementSpawner->GetIsSpawnerRunning()));
+	                      bHasReinforcementSpawner && M_ReinforcementSpawner->GetIsSpawnerRunning()));
 	Check(M_ReleasedUnitCount == 1 && M_ReleasedUnitsRegistered == 1 && bM_ReleasedSquad,
 	      TEXT("survivors_released_to_direct_control"),
 	      FString::Printf(TEXT("released=%d registered_at_release=%d squad=%d"), M_ReleasedUnitCount,
@@ -581,7 +620,7 @@ void UEnemyPlacementTestSubsystem::CheckReleaseAndReinforcements()
 
 void UEnemyPlacementTestSubsystem::CheckCleared()
 {
-	if (not IsValid(M_Strongpoint))
+	if (not GetIsValidStrongpoint())
 	{
 		return;
 	}
@@ -603,7 +642,7 @@ void UEnemyPlacementTestSubsystem::SpawnConvoyRoutes()
 	Check(bHasDrivableRoute, TEXT("test_map_has_drivable_route"), RouteStart.ToCompactString());
 	M_ConvoyRoute = SpawnConfiguredRoute(RouteStart, TEXT("Test_Convoy"));
 	M_DeadBuildingRoute = SpawnConfiguredRoute(M_Center + DeadRouteOffset, TEXT("Test_DeadBuildingConvoy"));
-	if (not IsValid(M_ConvoyRoute) || not IsValid(M_DeadBuildingRoute))
+	if (not GetIsValidConvoyRoute() || not GetIsValidDeadBuildingRoute())
 	{
 		Check(false, TEXT("spawn_convoy_routes"), TEXT("could not spawn"));
 		return;
@@ -658,7 +697,7 @@ void UEnemyPlacementTestSubsystem::SpawnFallbackRoute(const FVector& DrivableSta
 	using namespace EnemyPlacementTestPrivate;
 	// Starts at the far end of the drivable test stretch and drives it backwards, clear of Test_Convoy's forming column.
 	M_FallbackRoute = SpawnConfiguredRoute(DrivableStart + ConvoyExitPoint, TEXT("Test_FallbackConvoy"));
-	if (not IsValid(M_FallbackRoute))
+	if (not GetIsValidFallbackRoute())
 	{
 		Check(false, TEXT("spawn_fallback_route"), TEXT("could not spawn"));
 		return;
@@ -680,10 +719,11 @@ void UEnemyPlacementTestSubsystem::OnFallbackConvoyStarted(AEnemyConvoyRoute* Ro
 	TWeakObjectPtr<AConvoy> WeakConvoy = Convoy;
 	GetWorld()->GetTimerManager().SetTimerForNextTick([WeakConvoy]()
 	{
-		if (WeakConvoy.IsValid())
+		if (not WeakConvoy.IsValid())
 		{
-			WeakConvoy->EndConvoy(true);
+			return;
 		}
+		WeakConvoy->EndConvoy(true);
 	});
 }
 
@@ -697,16 +737,19 @@ bool UEnemyPlacementTestSubsystem::FindDrivableRouteStart(FVector& InOutStart) c
 {
 	using namespace EnemyPlacementTestPrivate;
 	// The map's navmesh decides which stretches a heavy vehicle can drive end to end; try a few around the centre.
-	const FVector Candidates[] = {
-		ConvoyRouteOffset, FVector(-4000.f, 6000.f, 0.f), FVector(-4000.f, -6000.f, 0.f), FVector(-8000.f, 0.f, 0.f)
-	};
+	const FVector FarRightRouteOffset(-4000.f, 6000.f, 0.f);
+	const FVector FarLeftRouteOffset(-4000.f, -6000.f, 0.f);
+	const FVector FarBackRouteOffset(-8000.f, 0.f, 0.f);
+	// A start and an end point.
+	constexpr int32 MinRoutePoints = 2;
+	const FVector Candidates[] = {ConvoyRouteOffset, FarRightRouteOffset, FarLeftRouteOffset, FarBackRouteOffset};
 	for (const FVector& Offset : Candidates)
 	{
 		const FVector Start = M_Center + Offset;
 		bool bReachedEnd = false;
 		const FConvoyRoute Route = UConvoyRouteLibrary::BuildNavigableRoute(
 			GetWorld(), {Start, Start + ConvoyExitPoint}, RouteProbeSpacing, NAME_None, bReachedEnd);
-		if (bReachedEnd && Route.Points.Num() >= 2)
+		if (bReachedEnd && Route.Points.Num() >= MinRoutePoints)
 		{
 			InOutStart = Start;
 			return true;
@@ -728,10 +771,14 @@ int32 UEnemyPlacementTestSubsystem::GetExpectedGuardTier(const int32 ConvoyIndex
 
 void UEnemyPlacementTestSubsystem::OnConvoyStarted(AEnemyConvoyRoute* Route, AConvoy* Convoy)
 {
+	constexpr int32 SecondConvoyNumber = 2;
 	M_StartedConvoys.Add(Convoy);
 	M_StartedGuardTiers.Add(IsValid(Convoy) ? Convoy->GetStartParams().GuardTierIndex : INDEX_NONE);
-	M_StartedTruckCounts.Add(IsValid(Convoy) ? M_ConvoyDefinition->GetTruckColumn(M_StartedGuardTiers.Last()).Num() : 0);
-	if (M_StartedConvoys.Num() == 2)
+	const bool bCanCountTrucks = IsValid(Convoy) && GetIsValidConvoyDefinition();
+	M_StartedTruckCounts.Add(bCanCountTrucks
+		                         ? M_ConvoyDefinition->GetTruckColumn(M_StartedGuardTiers.Last()).Num()
+		                         : 0);
+	if (M_StartedConvoys.Num() == SecondConvoyNumber)
 	{
 		M_SecondConvoyStartSeconds = GetTestSeconds();
 	}
@@ -759,9 +806,9 @@ void UEnemyPlacementTestSubsystem::OnDeadRouteFinished(AEnemyConvoyRoute* Route)
 void UEnemyPlacementTestSubsystem::KillFirstConvoyTruck()
 {
 	const bool bHasConvoy = M_StartedConvoys.Num() == 1 && M_StartedConvoys[0].IsValid();
-	Check(bHasConvoy && IsValid(M_ConvoyRoute) && M_ConvoyRoute->bM_HasBuiltRoute, TEXT("first_convoy_started"),
-	      FString::Printf(TEXT("started=%d route_built=%d"), M_StartedConvoys.Num(),
-	                      IsValid(M_ConvoyRoute) && M_ConvoyRoute->bM_HasBuiltRoute));
+	const bool bHasBuiltRoute = GetIsValidConvoyRoute() && M_ConvoyRoute->bM_HasBuiltRoute;
+	Check(bHasConvoy && bHasBuiltRoute, TEXT("first_convoy_started"),
+	      FString::Printf(TEXT("started=%d route_built=%d"), M_StartedConvoys.Num(), bHasBuiltRoute));
 	if (not bHasConvoy)
 	{
 		return;
@@ -793,7 +840,7 @@ void UEnemyPlacementTestSubsystem::KillFirstConvoyTruck()
 void UEnemyPlacementTestSubsystem::CheckConvoyMinimapIconAndRouteHighlight(const AConvoy& Convoy)
 {
 	using namespace EnemyPlacementTestPrivate;
-	const EMinimapIconType ExpectedIcon = IsValid(M_ConvoyDefinition)
+	const EMinimapIconType ExpectedIcon = GetIsValidConvoyDefinition()
 		                                      ? M_ConvoyDefinition->MinimapIcon
 		                                      : EMinimapIconType::None;
 	const AFowManager* const FowManager = FRTS_Statics::GetFowManager(this);
@@ -816,7 +863,7 @@ void UEnemyPlacementTestSubsystem::CheckConvoyMinimapIconAndRouteHighlight(const
 	      && FMath::IsNearlyEqual(Lifetime, ExpectedRouteHighlightSeconds, RouteHighlightSecondsTolerance),
 	      TEXT("convoy_route_highlight_10s_started_on_paint"),
 	      FString::Printf(TEXT("highlights=%d lifetime=%.2f draw=%.2f hold=%.2f erase=%.2f started=%d"),
-	                      IsValid(Highlights) ? Highlights->GetHighlights().Num() : -1, Lifetime,
+	                      IsValid(Highlights) ? Highlights->GetHighlights().Num() : MissingCountForLog, Lifetime,
 	                      Highlight != nullptr ? Highlight->M_DrawSeconds : 0.f,
 	                      Highlight != nullptr ? Highlight->M_HoldSeconds : 0.f,
 	                      Highlight != nullptr ? Highlight->M_EraseSeconds : 0.f,
@@ -867,9 +914,14 @@ void UEnemyPlacementTestSubsystem::EndNewestConvoy()
 void UEnemyPlacementTestSubsystem::CheckRoutes()
 {
 	using namespace EnemyPlacementTestPrivate;
-	if (not IsValid(M_ConvoyRoute))
+	if (not GetIsValidConvoyRoute())
 	{
 		Check(false, TEXT("convoy_route_alive"), TEXT("gone"));
+		return;
+	}
+	if (not GetIsValidConvoyDefinition())
+	{
+		Check(false, TEXT("convoy_definition_alive"), TEXT("gone"));
 		return;
 	}
 	Check(M_ConvoyRoute->GetStartedConvoyCount() == ConvoyCount && M_StartedGuardTiers.Num() == ConvoyCount,
@@ -901,9 +953,10 @@ void UEnemyPlacementTestSubsystem::CheckRoutes()
 	                      M_ConvoyRoute->GetDestroyedTruckCount(), M_ConvoyRoute->GetEscapedTruckCount(),
 	                      ExpectedEscapedTrucks,
 	                      M_ConvoyOutcomes.IsEmpty() ? TEXT("?") : *ConvoyNames::GetOutcomeName(M_ConvoyOutcomes[0])));
-	Check(IsValid(M_DeadBuildingRoute) && M_DeadBuildingRoute->GetStartedConvoyCount() == 0
+	const bool bHasDeadBuildingRoute = GetIsValidDeadBuildingRoute();
+	Check(bHasDeadBuildingRoute && M_DeadBuildingRoute->GetStartedConvoyCount() == 0
 	      && M_DeadRouteFinishedBroadcasts == 1, TEXT("dead_owning_building_starts_no_convoy"),
-	      IsValid(M_DeadBuildingRoute)
+	      bHasDeadBuildingRoute
 		      ? FString::Printf(TEXT("started=%d finished=%d"), M_DeadBuildingRoute->GetStartedConvoyCount(),
 		                        M_DeadRouteFinishedBroadcasts)
 		      : TEXT("route gone"));
@@ -956,8 +1009,10 @@ bool UEnemyPlacementTestSubsystem::FindNavigableCenter(FVector& OutCenter) const
 
 #else
 
-bool UEnemyPlacementTestSubsystem::GetIsStepDue(const double) { return false; }
+bool UEnemyPlacementTestSubsystem::GetIsStepDue(const double) const { return false; }
 void UEnemyPlacementTestSubsystem::TickSteps() {}
+bool UEnemyPlacementTestSubsystem::GetIsCurrentStepDue() const { return false; }
+void UEnemyPlacementTestSubsystem::RunCurrentStep() {}
 void UEnemyPlacementTestSubsystem::AdvanceStep(const EStep) {}
 bool UEnemyPlacementTestSubsystem::GetHasLivingTruckOrFinishedFirstConvoy() const { return false; }
 bool UEnemyPlacementTestSubsystem::GetHasFirstConvoyIcon() const { return false; }
@@ -974,6 +1029,7 @@ void UEnemyPlacementTestSubsystem::CheckDefenderOnPost(const AActor*, const int3
 void UEnemyPlacementTestSubsystem::CheckDigIn() {}
 void UEnemyPlacementTestSubsystem::CheckTrenchBase() {}
 void UEnemyPlacementTestSubsystem::KillUnit(AActor*) const {}
+void UEnemyPlacementTestSubsystem::KillSquadSoldiers(ASquadController&) const {}
 void UEnemyPlacementTestSubsystem::KillDefenders(const bool) {}
 void UEnemyPlacementTestSubsystem::CheckReleaseAndReinforcements() {}
 void UEnemyPlacementTestSubsystem::CheckCleared() {}
@@ -1020,4 +1076,85 @@ void UEnemyPlacementTestSubsystem::Check(const bool bCondition, const FString& N
 	M_Lines.Add(FString::Printf(TEXT("%s %s %s"), bCondition ? TEXT("PASS") : TEXT("FAIL"), *Name, *Detail));
 	UE_LOG(LogRTSEnemyPlacementTest, Display, TEXT("RTS_PLACEMENT_TEST %s"), *M_Lines.Last());
 	M_Failed += bCondition ? 0 : 1;
+}
+
+// ------------------------------------------------------------------
+// Validators
+// ------------------------------------------------------------------
+
+bool UEnemyPlacementTestSubsystem::GetIsValidEnemyController() const
+{
+	if (M_EnemyController.IsValid())
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_EnemyController", "GetIsValidEnemyController", this);
+	return false;
+}
+
+bool UEnemyPlacementTestSubsystem::GetIsValidStrongpoint() const
+{
+	if (IsValid(M_Strongpoint))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_Strongpoint", "GetIsValidStrongpoint", this);
+	return false;
+}
+
+bool UEnemyPlacementTestSubsystem::GetIsValidReinforcementSpawner() const
+{
+	if (IsValid(M_ReinforcementSpawner))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_ReinforcementSpawner", "GetIsValidReinforcementSpawner", this);
+	return false;
+}
+
+bool UEnemyPlacementTestSubsystem::GetIsValidConvoyRoute() const
+{
+	if (IsValid(M_ConvoyRoute))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_ConvoyRoute", "GetIsValidConvoyRoute", this);
+	return false;
+}
+
+bool UEnemyPlacementTestSubsystem::GetIsValidDeadBuildingRoute() const
+{
+	if (IsValid(M_DeadBuildingRoute))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_DeadBuildingRoute", "GetIsValidDeadBuildingRoute", this);
+	return false;
+}
+
+bool UEnemyPlacementTestSubsystem::GetIsValidFallbackRoute() const
+{
+	if (IsValid(M_FallbackRoute))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_FallbackRoute", "GetIsValidFallbackRoute", this);
+	return false;
+}
+
+bool UEnemyPlacementTestSubsystem::GetIsValidConvoyDefinition() const
+{
+	if (IsValid(M_ConvoyDefinition))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_ConvoyDefinition", "GetIsValidConvoyDefinition", this);
+	return false;
 }
