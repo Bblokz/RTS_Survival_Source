@@ -8,6 +8,7 @@
 #include "NiagaraSystem.h"
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
 #include "RTS_Survival/CaptureMechanic/CaptureInterface/CaptureInterface.h"
+#include "RTS_Survival/Environment/Birds/CrowRoost.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
 #include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
@@ -570,7 +571,10 @@ bool UPlayerCommandTypeDecoder::Decode_DestructibleEnv(
 	FTargetUnion& OutTarget,
 	ECommandType& OutType) const
 {
-	if (not ClickedActor->IsA(ADestructableEnvActor::StaticClass()))
+	// A crow (the hit body of a crow roost) is attacked like a destructible: only through the attack button.
+	const bool bIsAttackableEnvActor = ClickedActor->IsA(ADestructableEnvActor::StaticClass()) ||
+		ClickedActor->IsA(ACrowHitProxy::StaticClass());
+	if (not bIsAttackableEnvActor)
 	{
 		return false;
 	}
