@@ -773,3 +773,95 @@ Still open:
 - **Buried-armour domes** keep their own ripple direction; they are part of the Blueprint.
 - **Road asphalt** is soft and warm in the captures. A PIE or `-game` capture is needed to tell whether that is
   texture streaming.
+
+### Round 6: villages, scorched city, POIs, cacti, hills (2026-12-09)
+
+The owner asked for:
+- a few ruined sand villages from the sanded German houses;
+- a scorched destroyed city in one corner;
+- more POIs, cacti and hill areas;
+- four improvement rounds.
+
+Five passes were run: the build, then four improvement passes. Each pass was:
+1. generate offline;
+2. apply in a throwaway editor;
+3. vertex float QA;
+4. nav check against a pre-round baseline;
+5. save;
+6. HDR captures;
+7. a written critique that drives the next pass.
+
+- **Files:** everything is in `Saved/FieldMaps/DesertFelsentor/r6/`.
+  - Critiques: `critique_r1..r5.md`.
+  - Shots: `shots/r1..r5/`, with contact sheets.
+  - Checks: `nav_pre.txt` and `nav_r1..r5.txt`, `qa_r*.json`, and `qa_old_r5_*.json` for old actors on changed
+    terrain.
+  - Before/after top sheet: `Field_DesertFelsentor_r6_top_before_after.png`.
+  - Backups of the map, raws and dress files from before round 6: `pre_r6/`.
+- **Tools:** in `Source/Tools/FieldMaps/`.
+  - `dfs_r6_zones.py`: every zone (hills, drifts, city frame and streets, village houses, POIs, pads, tracks,
+    craters).
+  - `dfs_r6_terrain.py`: always rebuilds from `pre_r6` (hills, drifts, city plane, pads, craters, paint).
+  - `dfs_r6_dress.py`: writes `r6/DFS_r6.json`.
+  - `dfs_r6.py` (editor side): clear, terrain reimport, height-delta reseat of old actors, place, decals, qa, nav,
+    save.
+  - `dfs_r6_shots.py`: captures. `dfs_r6_plan.py`: offline plan render.
+  - `dfs_editor_nullrhi.sh`: throwaway editor launcher, `gpu` for captures.
+- **Built:** 735 `DFS_R6_` actors and 49 decals in outliner folders `R6/*`.
+  - **Brandstadt:** the burnt city in the NW corner, with the Tanklager at its south end and barricades at both
+    avenue ends.
+  - **Four sand villages** (21 sanded houses): Duenendorf, Oasenweiler, Westweiler, Sandhof.
+  - **Five hills.** North: Ostkuppe, Schleifenhuegel, Torhuegel. South: Suedkamm, Oasenkamm. Peaks are 8.8-13.4 m and
+    no hill vertex is over 40 degrees.
+  - **Ten POIs:** Beobachtungsposten, Feldlager, Panzerfriedhof, Friedhof, Wasserturm, Wrackkolonne, Stromleitung,
+    Ziegelei, Funkstation, Tankstelle.
+  - **Cactus groves** and cacti across the open sand.
+  - The full list is in `critique_r4.md`. Pass 5 is in `critique_r5.md`.
+- **Other checks (pass 5):**
+  - Old actors on changed terrain were float-checked with `dfs_r6.qa_old()`. 10 were lowered.
+  - Against `pre_r6`, the terrain is unchanged in every hard region, and the steepest slope next to a hard-zone edge
+    rose by at most 1.7 degrees.
+  - The silo's QA flag is its own mesh frame: the ground under it varies by only 16 cm.
+- **Fenced gardens (pass 6, owner request):**
+  - Every house except the 3 Mauergarten ruins has a back garden fenced with the crushable
+    `BP_DestSpline_FarmFence`. The fence starts at the house wall and has a gate between stone piers.
+  - Fences ride over the sand skirts and pieces under deep drift are left out.
+  - Each garden holds a dead tree or saguaro, cactus bushes, and sometimes barrels or a cart.
+  - The generator is `garden()` in `dfs_r6_dress.py` and the spline placement is `place_spline()` in `dfs_r6.py`.
+    See `critique_r6.md`.
+- **City footprints and fenced lots (pass 7, owner request):**
+  - Every scorch building and shell stands on a stretched Berlin footprint skirt (`SM_BerlinFoot_*`,
+    `MI_BerlinRuin_Rubble_Foot`, sooty grey CPD tint, no collision).
+  - 18 of 20 buildings have a fenced lot: concrete panels with a gate, wire mesh, or low garden walls. The silo yard
+    has industrial wire.
+  - Street fronts stay open.
+  - Generator: `city_feet_and_lots()` in `dfs_r6_dress.py`. See `critique_r7.md`.
+- **Gameplay is untouched.** Every addition keeps out of:
+  - the road ±24 m;
+  - the tracks;
+  - 25 m around gameplay points;
+  - the ridge, canyon, Adlerhorst, start pan, checkpoint, scree, dry lake and rock regions;
+  - the outer 15 m.
+  Nav after every pass matches the baseline:
+  - the drive path is 1144 m through the canyon;
+  - all agents reach every ambush spot;
+  - the goat slot is infantry only.
+- **Traps learned:**
+  - Under `-nullrhi`, `EditorActorSubsystem.spawn_actor_from_class` crashes (viewport hit proxy). Spawn with
+    `MissionMapTestLibrary.map_test_spawn_actor`, then set the transform.
+  - Seat by the lowest vertex per 50 cm cell of the bottom band (min(45 cm, 20% height)). A footprint over all
+    vertices sinks low-poly walls by their top corners.
+  - **In a freshly started GPU editor, the first capture of a view can draw decals as black squares, even after
+    `FinishAllShaderCompilation`.** Throwaway captures in the same request do not help. Run one full shot pass as its own request
+    (`shots("_warm")`), then the real pass in a second request after the editor has ticked. This is probably also what the earlier "crack decals render as dark squares" note
+    saw.
+  - The BP_Scorch_building Blueprints spawn their wall stacks as child StaticMeshActors (up to 160 per building).
+    Skip actors that have a parent actor in any float check.
+  - `BP_Scorch_Ground*` and `BP_ScorchDesert_Ground*` render as beige domes and discs. They are not rubble
+    carpets.
+  - `BP_Desert_Dest_Cactus` meshes are about 2 m x 25 cm: a pole at game zoom unless scaled about 2.4x.
+- **Not done:**
+  - Only editor captures; no `-game` or PIE look.
+  - Only 6 of the 12 planned city shells fit.
+  - The village tyre-track decals (curved swirls) were dropped in pass 5.
+  - Commit is the owner's call.
