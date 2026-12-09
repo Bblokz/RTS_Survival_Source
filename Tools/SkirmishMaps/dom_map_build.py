@@ -1060,6 +1060,13 @@ def _card(label, folder, material, centre, rotation, sx, sy, sort):
     comp = actor.static_mesh_component
     comp.set_material(0, material)
     comp.set_mobility(unreal.ComponentMobility.STATIC)
+    # The profile, not only the flag: the plane comes with BlockAll, and a saved BlockAll profile puts the collision
+    # back on load. Until 2026-12-09 every mist sheet and shaft card was an invisible wall to soldiers and hulls.
+    comp.set_collision_profile_name("NoCollision")
+    try:
+        comp.set_editor_property("use_default_collision", False)
+    except Exception:  # noqa: BLE001
+        pass
     comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
     comp.set_editor_property("can_ever_affect_navigation", False)
     comp.set_editor_property("cast_shadow", False)
