@@ -39,6 +39,8 @@ struct FEnergyMeshMaterialCache
  * - Enabling/Disabling: Use `SetEnabled()` to enable or disable the component, which registers or deregisters it with the `UPlayerResourceManager`.
  * - Updating Energy: To change the energy amount, use `UpdateEnergySupplied()`. If the component is enabled, the `UPlayerResourceManager` will be notified of the change.
  * @note 6) Ensure that the `UPlayerResourceManager` is available in the game context, as this component depends on it for managing energy resources.
+ * @note 7) The `UPlayerResourceManager` is the human player's power grid: only components of the human's own actors
+ * are ever registered. A component of an AI player's building stays off it, and follows its owner when it changes.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class RTS_SURVIVAL_API UEnergyComp : public UActorComponent
@@ -59,6 +61,7 @@ public:
 	 * When enabled, the component registers itself with the `UPlayerResourceManager`, contributing its energy to the player's total energy supply. When disabled, it deregisters itself, removing its contribution.
 	 *
 	 * @param bEnabled A boolean flag indicating whether to enable (`true`) or disable (`false`) the component; used to manage registration with the `UPlayerResourceManager`.
+	 * @note Only a component the human player owns is registered; for an AI player's component this only stores the state.
 	 * @note If the `UPlayerResourceManager` cannot be obtained, an error is reported.
 	 * @pre The component must have a valid owner and be properly initialized.
 	 */
@@ -105,9 +108,18 @@ protected:
 	virtual void BeginPlay() override;
 
 	/**
+	 * @brief Takes the component off the human's power grid while it is still a valid object.
+	 * @note BeginDestroy is too late for that: the resource manager refuses an object that is already garbage.
+	 */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** @brief As EndPlay, for a component that is destroyed before it began play. */
+	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;
+
+	/**
 	 * @brief Called when the component is being destroyed; performs cleanup.
 	 *
-	 * If the component is enabled, it deregisters itself from the `UPlayerResourceManager` before destruction.
+	 * The component left the `UPlayerResourceManager` in EndPlay or OnComponentDestroyed already.
 	 *
 	 * @note Overrides the base class implementation.
 	 */
@@ -138,6 +150,8 @@ protected:
 
 private:
 	bool bM_IsEnabled = false;
+	// Whether the human's power grid counts this component now: only while it is enabled and the human owns it.
+	bool bM_IsOnHumanGrid = false;
 	bool bM_IsLowEnergy = false;
 	bool bM_IsShuttingDown = false;
 
@@ -171,6 +185,15 @@ private:
 	 */
 	void UpdateEnergySupplied(const int32 NewEnergySupplied);
 
+	/** @return Whether the human player owns the actor; an actor without an RTS component counts as the human's. */
+	bool GetIsOwnedByHumanPlayer() const;
+	/** @brief Puts the component on the human's grid when it is enabled and the human owns it, else takes it off. */
+	void SyncHumanGridRegistration();
+	void RemoveFromHumanGrid();
+	void OnOwnerOwningPlayerChanged(const uint8 OldOwningPlayer, const uint8 NewOwningPlayer);
+	void ReportNoPlayerResourceManager(const FString& FunctionName) const;
+
+	void BeginPlay_BindToOwnerOwningPlayerChanges();
 	void BeginPlay_CacheLowEnergySettings();
 	void BeginPlay_InitializeLowEnergyStrategy();
 	void BeginPlay_CheckInitialLowEnergyState();

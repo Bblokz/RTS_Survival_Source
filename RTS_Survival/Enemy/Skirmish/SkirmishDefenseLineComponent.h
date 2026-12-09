@@ -23,6 +23,11 @@ struct FSkirmishDefenseLine
 	TWeakObjectPtr<ABuildingExpansion> Pit;
 	bool bDigAttempted = false;
 	bool bPitJoined = false;
+	// A pit stood on the slot at some time: only then can the slot be waiting to come free again.
+	bool bHadPit = false;
+	// When the slot was first seen without a living pit and not yet free again; negative while its pit lives.
+	// Mutable: the planner's const queries note it.
+	mutable double PitSeenDeadSeconds = -1.0;
 };
 
 /** A base or expansion the AI fortifies, with its approaches and lines. */
@@ -40,6 +45,8 @@ struct FSkirmishDefenseSite
 	float DugMetres = 0.f;
 	float NextDigTime = 0.f;
 	float NextReplanTime = 0.f;
+	// A site whose threats give no approach is reported once, not on every think.
+	bool bHasReportedNoApproach = false;
 };
 
 /** A free pit slot: where a pit of the asked type stands so its trench port meets the line's start cap. */
@@ -72,6 +79,21 @@ public:
 	 * facing out of the base. Only the pose is worked out; the caller still checks the ground and clearance.
 	 */
 	void GetFreeSlotSites(EBuildingExpansionType Type, UClass* PitClass, TArray<FSkirmishDefenseSlotSite>& OutSlots) const;
+
+	/**
+	 * @brief Whether a pit of this class should wait instead of being built off the lines: a slot's pit just died and
+	 * its wreck still holds the slot. A replacement queued in that moment went elsewhere and the line stayed empty.
+	 * @param Type The pit's type.
+	 * @param PitClass The pit's class; one without a trench port never waits.
+	 * @return True for a short while after the death, until the wreck is gone and the slot is offered again.
+	 */
+	bool GetIsWaitingForDeadPitSlot(EBuildingExpansionType Type, UClass* PitClass) const;
+
+	/**
+	 * @return True for a short while after the pit on a line slot died: the next defense waits for that slot, so
+	 * that no pit built elsewhere takes the room of the replacement.
+	 */
+	bool GetIsAnySlotComingFree() const;
 
 	/** @brief The pit started on the slot; the slot is not offered again while it stands. */
 	void ClaimSlot(const FIntPoint SlotId, ABuildingExpansion& Pit);

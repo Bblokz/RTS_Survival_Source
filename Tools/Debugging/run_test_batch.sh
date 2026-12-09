@@ -55,7 +55,9 @@ RunOne()
 	Breaks=$(grep -c "RTS_DBG BREAK" "$DebugLog" 2>/dev/null)
 	Exceptions=$(grep -c "RTS_DBG EXCEPTION second_chance" "$DebugLog" 2>/dev/null)
 	Ending=$(grep -oE "RTS_DBG (exited code=-?[0-9]+|timeout after [0-9]+s|CRASH)" "$DebugLog" 2>/dev/null | tail -1)
-	Results=$(grep -aoE "RTS_[A-Z0-9_]+ RESULT [^\r]*|RTS_NOMADIC_BXP_TEST_RESULT [^\r]*|RTS_UNIT_ABILITY_STRESS_RESULT [^\r]*" "$GameLog" 2>/dev/null | cut -c1-200 | paste -sd ';' -)
+	# tr strips the carriage returns first: inside a bracket expression \r is a backslash and an r, which
+	# cut every result line at its first r.
+	Results=$(tr -d '\r' < "$GameLog" 2>/dev/null | grep -aoE "RTS_[A-Z0-9_]+ RESULT .*|RTS_NOMADIC_BXP_TEST_RESULT .*|RTS_UNIT_ABILITY_STRESS_RESULT .*|RTS_UNIT_ROSTER_RESULT .*" | cut -c1-300 | paste -sd ';' -)
 	echo "$Name | breaks=$Breaks crash=$Exceptions | $Ending | $Results" >> "$Summary"
 }
 

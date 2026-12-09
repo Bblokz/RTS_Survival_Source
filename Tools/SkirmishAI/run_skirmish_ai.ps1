@@ -2,7 +2,7 @@
 param(
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame-Cmd.exe',
 	[string]$Project = (Resolve-Path "$PSScriptRoot\..\..\..\RTS_Survival.uproject"),
-	[ValidateSet('All', 'Units', 'Duel', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench')] [string]$Suite = 'All'
+	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'ColdMortar')] [string]$Suite = 'All'
 )
 $ErrorActionPreference = 'Stop'
 $Root = Join-Path (Split-Path $Project) ('Saved\SkirmishAI\' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
@@ -35,6 +35,14 @@ if ($Suite -in @('Duel','All')) {
 	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL RESULT PASS'
 	if (-not $Result) { throw "Duel did not meet its gameplay assertions. See $Log" }
 	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL' | ForEach-Object { $_.Line }
+}
+
+# The duel again, with building points to spare for the Strike Division: it must dig its trench line and set a position.
+if ($Suite -in @('DuelStrikeTrench','All')) {
+	$Log = Invoke-SkirmishTest 'duel-strike-trench' @('-game', '-SkirmishDuel', '-SkirmishDuelStrikeTrench', '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360')
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL RESULT PASS'
+	if (-not $Result) { throw "Strike trench duel did not meet its gameplay assertions. See $Log" }
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL (strike_trench|RESULT)|SKIRMISH_STRIKE_TRENCH|ENEMY_TRENCH_POSITION' | ForEach-Object { $_.Line }
 }
 
 if ($Suite -in @('Economy','All')) {
@@ -72,4 +80,19 @@ if ($Suite -in @('Trench','All')) {
 	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_TRENCH RESULT PASS'
 	if (-not $Result) { throw "Trench scenario did not meet its gameplay assertions. See $Log" }
 	Select-String -Path $Log -Pattern 'SKIRMISH_DEFENSE_|RTS_SKIRMISH_TRENCH' | Select-Object -Last 14 | ForEach-Object { $_.Line }
+}
+
+# The Soviet AI builds its Cold Mortar; the mortar strikes a player defense, and falls silent once destroyed.
+# Not part of 'All': it needs the Cold Mortar assets (Source/Tools/ColdMortar) and shortens the strike times.
+if ($Suite -eq 'ColdMortar') {
+	$Ini = '-ini:Game:[/Script/RTS_Survival.FreezeStrikeSettings]:'
+	$Log = Invoke-SkirmishTest 'coldmortar' @('-game', '-SkirmishColdMortar', '-nullrhi',
+		"${Ini}SkirmishMortarFirstStrikeDelaySeconds=10", "${Ini}SkirmishMortarSecondsBetweenStrikes=15",
+		"${Ini}SkirmishMortarStrikeTimeJitterSeconds=0")
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_COLDMORTAR|RTS_SKIRMISH_ECONOMY cold_mortar|RTS_FREEZESTRIKE structures' | Select-Object -Last 14 | ForEach-Object { $_.Line }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_ECONOMY RESULT PASS'
+	if (-not $Result) { throw "Cold Mortar scenario did not meet its gameplay assertions. See $Log" }
+	$Frozen = Select-String -Path $Log -Pattern 'RTS_FREEZESTRIKE structures inStrike=[1-9]\d* defensesFrozen=[1-9]\d* damaged=[1-9]'
+	if (-not $Frozen) { throw "The strike did not freeze and damage the player defense. See $Log" }
+	Write-Output $Result.Line
 }

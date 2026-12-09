@@ -41,6 +41,11 @@ bool FSkirmishSovietConstructionDoctrineTest::RunTest(const FString& Parameters)
 			         {
 				         return Type == EBxp::BTX_RusConstructionCrane;
 			         }).Num() == 1);
+			TestTrue(TEXT("Every profile builds one Cold Mortar, after its research"),
+			         Order.Find(EBxp::BTX_RusColdMortar) > Research && Order.FilterByPredicate([](const EBxp Type)
+			         {
+				         return Type == EBxp::BTX_RusColdMortar;
+			         }).Num() == 1);
 			if (Focus == ESkirmishBuildFocus::HeavyTankRoller || Personality == ESkirmishPersonality::Steamroller)
 			{
 				TestTrue(TEXT("Heavy production follows research"), Order.Find(EBxp::BTX_RusAssemblyYard) > Research);

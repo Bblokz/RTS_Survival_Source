@@ -264,9 +264,18 @@ private:
 	 */
 	int32 CheckShotsAtOwnerChangeUnit(const FFourPlayerSkirmishOwnerChangeCase& Case, int32 ExpectedOwner,
 	                                  const TCHAR* StageName);
-	/** @return Whether a weapon trace of the player, with its channel and ignore mask, stops on the target. */
-	bool GetDoesShotOfPlayerHitActor(int32 Player, const AActor& Target) const;
+	/**
+	 * @param Player The player whose weapon trace channel and ignore mask the trace uses.
+	 * @param Target The unit the trace is aimed at.
+	 * @param OutStoppedOn What the trace stopped on, for the report of a wrong shot; may be null.
+	 * @return Whether the weapon trace stops on the target.
+	 */
+	bool GetDoesShotOfPlayerHitActor(int32 Player, const AActor& Target, FString* OutStoppedOn = nullptr) const;
+
+	// Ticks spent waiting for the start; the game is not started in the world's first ticks.
+	int32 M_TicksBeforeStart = 0;
 	void AppendOwnerChangeToSummary(TArray<FString>& OutLines) const;
+	void AppendLateOwnerChangeShots(TArray<FString>& OutLines) const;
 
 	// ---- Strategic AI of the player 3 and 4 controllers ----
 	/** Starts the controllers' own strategic AI thinking and listens to the results it applies. */

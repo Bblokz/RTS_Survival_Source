@@ -13,6 +13,8 @@ enum class ESkirmishPersonality : uint8;
 
 namespace SkirmishConstruction
 {
+	extern const FName ExpansionTruckTag;
+	extern const FName OutpostTag;
 	TArray<EBuildingExpansionType> MakeBuildOrder(ESkirmishBuildFocus Focus, ESkirmishPersonality Personality);
 }
 
@@ -53,6 +55,20 @@ protected:
 
 private:
 	void Think();
+	void UpdateExpansion(const ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy, float Now);
+	void DeployExpansionOutpost(const ASkirmishEnemyController& Controller, AActor& Truck, float Now);
+	void AdvanceExpansionTruck(const ASkirmishEnemyController& Controller, AActor& Truck, float Now);
+
+	struct FExpansionJourney
+	{
+		TWeakObjectPtr<AActor> Truck;
+		FTransform Site;
+		FVector Field = FVector::ZeroVector;
+		float StartedAt = 0.f;
+	};
+	FExpansionJourney M_Expansion;
+	FSkirmishConstructionSlot M_OutpostSlot;
+	float M_NextExpansionReview = 0.f;
 
 	/** @return Whether the slot's structure finished standing this think. */
 	bool UpdateConstructionSlot(FSkirmishConstructionSlot& Slot, float Now, int32 Player);

@@ -8,6 +8,7 @@
 
 class ABuildingExpansion;
 class ANomadicVehicle;
+class ARTSFieldTrench;
 class ASkirmishEnemyController;
 class UGameResourceManager;
 class UResourceComponent;
@@ -32,7 +33,18 @@ public:
 	/** @return The supply crane once it stands (built and alive), else null. */
 	ABuildingExpansion* GetStandingCrane() const;
 	int32 GetCraneDefenseCount() const { return CraneDefenseCount; }
+	/** @return The German fire trenches this side dug in front of its HQ; their positions are set by the trench component. */
+	const TArray<TWeakObjectPtr<ARTSFieldTrench>>& GetTrenchLines() const { return TrenchLines; }
 	bool GetIsCraneQueueBusy() const { return CraneDefenseSlot.Building.IsValid(); }
+	/**
+	 * @brief Where a truck was sent to unpack, for tests and logs.
+	 * @param Truck The truck.
+	 * @param OutDestination The site it was sent to.
+	 * @return False when the truck holds no deployment order.
+	 */
+	bool GetDeploymentDestination(const ANomadicVehicle* Truck, FVector& OutDestination) const;
+	/** @return The building order and the training order in flight, for logs. */
+	FString DescribeOrders() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -51,6 +63,17 @@ private:
 	void PlanCrane(const TArray<ANomadicVehicle*>& Nomads);
 	void PlanCraneDefense(const TArray<ANomadicVehicle*>& Nomads);
 	void SetCraneWorking(bool bWorking) const;
+	// A short German fire trench on the HQ's side that faces the enemy, dug by the controller's trench component
+	// (which checks ground, buildings and spacing) and paid in building points; then MG 42 and Panzerschreck
+	// positions onto the trenches that stand, one per think at most.
+	void PlanTrenches(const TArray<ANomadicVehicle*>& Nomads);
+	// The line's own gates (a military building stands, points to spare); says in the log what it waits for.
+	bool GetCanStartTrenchLine();
+	// One log line per change of reason, so a match log shows why no trench line was dug.
+	void LogTrenchLineWait(FName WaitsFor);
+	/** @return The way from the HQ to the nearest hostile base truck, else to the nearest hostile AI's start; zero while there is none. */
+	FVector2D FindThreatDirection(const FVector& From) const;
+	bool GetIsTrenchSiteKeptOut(const FVector& Point, const TArray<ANomadicVehicle*>& Nomads) const;
 
 	struct FStandaloneSlot
 	{
@@ -69,6 +92,13 @@ private:
 		int32 SampleCount, float NomadClearance, float BuildingClearance, int32 PointCost,
 		const TArray<ANomadicVehicle*>& Nomads);
 	bool GetIsNearStandalone(const FVector& Location, float Clearance) const;
+	/**
+	 * @brief Whether a building site found on the navmesh lies on the landscape itself with its whole footprint.
+	 * @param Site The navmesh point the building would be centred on.
+	 * @param Clearance The building's footprint radius.
+	 * @return False for navmesh on top of props and for sites that reach past the map border.
+	 */
+	bool GetIsSiteOnLandscape(const FVector& Site, float Clearance) const;
 	void PlanTraining(const TArray<ANomadicVehicle*>& Nomads, const UGameResourceManager* Resources);
 	bool TryFindDeploymentSite(const ANomadicVehicle& Truck, const TArray<ANomadicVehicle*>& Nomads,
 		const UGameResourceManager* Resources, FVector& OutLocation, UResourceComponent*& OutExpansionField, bool bAllowLocalSite = true) const;
@@ -106,6 +136,10 @@ private:
 	FStandaloneSlot CraneSlot;
 	FStandaloneSlot CraneDefenseSlot;
 	TArray<TWeakObjectPtr<ABuildingExpansion>> CraneDefenses;
+	TArray<TWeakObjectPtr<ARTSFieldTrench>> TrenchLines;
+	double NextTrenchAt = 0.0;
+	FName TrenchLineWaitsFor;
+	int32 TrenchSitesTried = 0;
 	int32 CraneDefenseCount = 0;
 	double DefenseStartedAt = 0.0;
 	double NextExpansionReviewAt = 0.0;

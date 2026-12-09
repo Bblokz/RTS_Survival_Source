@@ -1,4 +1,5 @@
 #include "SkirmishDefenseLineComponent.h"
+#include "SkirmishConstructionComponent.h"
 
 #include "SkirmishEnemyController.h"
 #include "SkirmishScoutingComponent.h"
@@ -18,6 +19,7 @@
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyBaseTrenchComponent/EnemyBaseTrenchComponent.h"
 #include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
+#include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Enemy/SovietRefinery/SovietRefineryComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -97,7 +99,7 @@ namespace SkirmishDefenseLinePrivate
 	{
 		return Type == EBxp::BTX_RusBarracks || Type == EBxp::BTX_RusFactory || Type == EBxp::BTX_RusAssemblyYard
 			|| Type == EBxp::BTX_RusIndustrialRefinery || Type == EBxp::BTX_RusResearchCenter
-			|| Type == EBxp::BTX_RusConstructionCrane;
+			|| Type == EBxp::BTX_RusConstructionCrane || Type == EBxp::BTX_RusColdMortar;
 	}
 
 	FVector ClosestPointOnSegmentXY(const FVector& Point, const FVector& Start, const FVector& End)
@@ -160,6 +162,33 @@ namespace SkirmishDefenseLinePrivate
 			}
 		}
 		return INDEX_NONE;
+	}
+
+	/**
+	 * @brief Whether the line's slot lost its pit a moment ago and may not take the next one yet: the wreck still
+	 * stands on it, the trench has not closed its start with a cap again, or what the pit left behind still lies
+	 * on the site.
+	 * @param Line The line; the moment its slot is first seen like this is noted on it.
+	 * @param Now The world's time in seconds.
+	 * @return False once the slot has been like this longer than a pit takes to sink away: it is not waited for.
+	 */
+	bool GetIsSlotComingFree(const FSkirmishDefenseLine& Line, const double Now)
+	{
+		constexpr double MaxSlotWaitSeconds = 30.0;
+		const ARTSFieldTrench* Trench = Line.Trench.Get();
+		const ABuildingExpansion* Pit = Line.Pit.Get();
+		const bool bHasLivingPit = IsValid(Pit) && UEnemyFallbackSubsystem::GetIsUnitActorAlive(Pit);
+		if (not Line.bHadPit || not IsValid(Trench) || bHasLivingPit || Line.Path.IsEmpty())
+		{
+			return false;
+		}
+		// The cap being back does not end the wait: the site is often not clear yet in that moment, and a pit
+		// built off the lines then took the base's last defense room, so the line stayed empty.
+		if (Line.PitSeenDeadSeconds < 0.0)
+		{
+			Line.PitSeenDeadSeconds = Now;
+		}
+		return Now - Line.PitSeenDeadSeconds <= MaxSlotWaitSeconds;
 	}
 
 	bool TryReadPortSocket(const UStaticMesh* Mesh, const FTransform& MeshToPit, FVector2D& OutLocation, float& OutYaw)
@@ -281,7 +310,7 @@ void USkirmishDefenseLineComponent::Think()
 	AddAllRoads(KeepOut);
 	for (FSkirmishDefenseSite& Site : M_Sites)
 	{
-		if (Site.bIsPlanned)
+		if (Site.bIsPlanned && (Site.bIsHome || GetIsSiteReady(Site)))
 		{
 			TryDigNextLine(Site, KeepOut, Now);
 		}
@@ -317,11 +346,11 @@ void USkirmishDefenseLineComponent::UpdateSites(const ASkirmishEnemyController& 
 		Home.Centre = Controller.GetActorLocation();
 		Home.bIsHome = true;
 	}
-	// A standing refinery far from every site is an expansion to fortify.
+	// A deployed expansion truck opens a new perimeter.
 	for (const TWeakObjectPtr<ABuildingExpansion>& Building : M_OwnBuildings)
 	{
 		if (not Building.IsValid() || not Building->GetIsStanding()
-			|| not Building->FindComponentByClass<USovietRefineryComponent>())
+			|| not Building->ActorHasTag(SkirmishConstruction::OutpostTag))
 		{
 			continue;
 		}
@@ -357,10 +386,14 @@ bool USkirmishDefenseLineComponent::GetIsSiteReady(const FSkirmishDefenseSite& S
 		bBarracks |= Type == SDL::EBxp::BTX_RusBarracks;
 		bFactory |= Type == SDL::EBxp::BTX_RusFactory;
 		bRefinery |= Type == SDL::EBxp::BTX_RusIndustrialRefinery;
+		if (not Site.bIsHome && Building->ActorHasTag(SkirmishConstruction::OutpostTag))
+		{
+			return true;
+		}
 	}
 	if (not Site.bIsHome)
 	{
-		return bRefinery;
+		return false;
 	}
 	// The core decides the base's shape; the lines go around it, not through where it still grows.
 	const bool bWaitedLongEnough = GetWorld()->GetTimeSeconds() - M_FirstThinkTime >= SDL::HomeFallbackSeconds && Standing >= 2;
@@ -450,6 +483,13 @@ void USkirmishDefenseLineComponent::PlanApproaches(FSkirmishDefenseSite& Site, c
 			continue;
 		}
 		Approaches.Add({Yaw.GetValue(), Weight, MoveTemp(Road)});
+	}
+	if (Approaches.IsEmpty() && not Site.bHasReportedNoApproach)
+	{
+		Site.bHasReportedNoApproach = true;
+		UE_LOG(LogSkirmishDefenseLines, Warning, TEXT("SKIRMISH_DEFENSE_LINE_NO_APPROACH player=%d site=%s home=%d radius=%.0f threats=%d"),
+		       Controller.GetControlledPlayer(), *Site.Centre.ToCompactString(), Site.bIsHome ? 1 : 0, Site.Radius,
+		       GetThreatPoints(Controller).Num());
 	}
 	Approaches.Sort([](const FApproach& First, const FApproach& Second) { return First.Weight > Second.Weight; });
 	// Known roads stay open, also for this plan's own lines.
@@ -554,6 +594,43 @@ TArray<FVector> USkirmishDefenseLineComponent::GetThreatPoints(const ASkirmishEn
 	return Threats;
 }
 
+namespace SkirmishDefenseLinePrivate
+{
+	/**
+	 * @brief Finds where a road from a site's centre leaves the ring its lines stand on.
+	 * @param Site The site; its centre and radius give the ring.
+	 * @param Road The road, starting at or near the centre.
+	 * @return The crossing relative to the centre; unset when the whole road stays inside the ring.
+	 */
+	TOptional<FVector2D> FindRingCrossing(const FSkirmishDefenseSite& Site, const TArray<FVector>& Road)
+	{
+		const float RadiusSquared = FMath::Square(Site.Radius);
+		for (int32 Index = 0; Index + 1 < Road.Num(); ++Index)
+		{
+			const FVector& From = Road[Index];
+			const FVector& To = Road[Index + 1];
+			if (FVector::DistSquared2D(To, Site.Centre) < RadiusSquared)
+			{
+				continue;
+			}
+			// The segment leaves the ring: find where along it (2D), from inside or from a start already outside.
+			const FVector2D Start(From - Site.Centre);
+			const FVector2D Delta(To - From);
+			const float A = Delta.SizeSquared();
+			const float B = 2.f * FVector2D::DotProduct(Start, Delta);
+			const float C = Start.SizeSquared() - RadiusSquared;
+			const float Discriminant = B * B - 4.f * A * C;
+			float T = 0.f;
+			if (A > KINDA_SMALL_NUMBER && Discriminant >= 0.f && C < 0.f)
+			{
+				T = (-B + FMath::Sqrt(Discriminant)) / (2.f * A);
+			}
+			return Start + Delta * FMath::Clamp(T, 0.f, 1.f);
+		}
+		return {};
+	}
+}
+
 TOptional<float> USkirmishDefenseLineComponent::FindApproachYaw(const FSkirmishDefenseSite& Site, const FVector& Threat,
                                                                 TArray<FVector>& OutRoad) const
 {
@@ -571,41 +648,29 @@ TOptional<float> USkirmishDefenseLineComponent::FindApproachYaw(const FSkirmishD
 			OutRoad = Path->PathPoints;
 		}
 	}
-	// Only the stretch around the ring matters for the lines; the rest of the road is far away.
-	const float RadiusSquared = FMath::Square(Site.Radius);
-	for (int32 Index = 0; Index + 1 < OutRoad.Num(); ++Index)
+	TOptional<FVector2D> Crossing = SDL::FindRingCrossing(Site, OutRoad);
+	if (not Crossing.IsSet())
 	{
-		const FVector& From = OutRoad[Index];
-		const FVector& To = OutRoad[Index + 1];
-		if (FVector::DistSquared2D(To, Site.Centre) < RadiusSquared)
-		{
-			continue;
-		}
-		// The segment leaves the ring: find where along it (2D), from inside or from a start already outside.
-		const FVector2D Start(From - Site.Centre);
-		const FVector2D Delta(To - From);
-		const float A = Delta.SizeSquared();
-		const float B = 2.f * FVector2D::DotProduct(Start, Delta);
-		const float C = Start.SizeSquared() - RadiusSquared;
-		const float Discriminant = B * B - 4.f * A * C;
-		float T = 0.f;
-		if (A > KINDA_SMALL_NUMBER && Discriminant >= 0.f && C < 0.f)
-		{
-			T = (-B + FMath::Sqrt(Discriminant)) / (2.f * A);
-		}
-		const FVector2D Crossing = Start + Delta * FMath::Clamp(T, 0.f, 1.f);
-		const float KeptRadius = Site.Radius + SDL::RoadKeptBeyondRadius;
-		OutRoad.RemoveAll([&Site, KeptRadius](const FVector& Point)
-		{
-			return FVector::DistSquared2D(Point, Site.Centre) > FMath::Square(KeptRadius);
-		});
-		if (OutRoad.Num() < 2)
-		{
-			OutRoad = {Site.Centre, Site.Centre + FVector(Crossing.GetSafeNormal() * KeptRadius, 0.f)};
-		}
-		return FMath::RadiansToDegrees(FMath::Atan2(Crossing.Y, Crossing.X));
+		// The path ended inside the ring: the centre is boxed in by the base's own buildings, or the threat cannot be
+		// reached from it. The straight line still tells which side the threat is on; without it the site got no lines.
+		OutRoad = {Site.Centre, Threat};
+		Crossing = SDL::FindRingCrossing(Site, OutRoad);
 	}
-	return {};
+	if (not Crossing.IsSet())
+	{
+		return {};
+	}
+	// Only the stretch around the ring matters for the lines; the rest of the road is far away.
+	const float KeptRadius = Site.Radius + SDL::RoadKeptBeyondRadius;
+	OutRoad.RemoveAll([&Site, KeptRadius](const FVector& Point)
+	{
+		return FVector::DistSquared2D(Point, Site.Centre) > FMath::Square(KeptRadius);
+	});
+	if (OutRoad.Num() < 2)
+	{
+		OutRoad = {Site.Centre, Site.Centre + FVector(Crossing->GetSafeNormal() * KeptRadius, 0.f)};
+	}
+	return FMath::RadiansToDegrees(FMath::Atan2(Crossing->Y, Crossing->X));
 }
 
 bool USkirmishDefenseLineComponent::TryAddLine(FSkirmishDefenseSite& Site, const float ApproachYaw, const float Side,
@@ -765,7 +830,12 @@ void USkirmishDefenseLineComponent::GetFreeSlotSites(const EBuildingExpansionTyp
 	}
 	for (int32 SiteIndex = 0; SiteIndex < M_Sites.Num(); ++SiteIndex)
 	{
-		const TArray<FSkirmishDefenseLine>& Lines = M_Sites[SiteIndex].Lines;
+		const FSkirmishDefenseSite& Site = M_Sites[SiteIndex];
+		if (not Site.bIsHome && not GetIsSiteReady(Site))
+		{
+			continue;
+		}
+		const TArray<FSkirmishDefenseLine>& Lines = Site.Lines;
 		for (int32 LineIndex = 0; LineIndex < Lines.Num(); ++LineIndex)
 		{
 			const FSkirmishDefenseLine& Line = Lines[LineIndex];
@@ -799,6 +869,41 @@ void USkirmishDefenseLineComponent::GetFreeSlotSites(const EBuildingExpansionTyp
 	}
 }
 
+bool USkirmishDefenseLineComponent::GetIsWaitingForDeadPitSlot(const EBuildingExpansionType Type, UClass* PitClass) const
+{
+	const UWorld* World = GetWorld();
+	if (not IsValid(World) || not GetTrenchPortPose(Type, PitClass).bIsValid)
+	{
+		return false;
+	}
+	return GetIsAnySlotComingFree();
+}
+
+bool USkirmishDefenseLineComponent::GetIsAnySlotComingFree() const
+{
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return false;
+	}
+	const double Now = World->GetTimeSeconds();
+	for (const FSkirmishDefenseSite& Site : M_Sites)
+	{
+		if (not Site.bIsHome && not GetIsSiteReady(Site))
+		{
+			continue;
+		}
+		for (const FSkirmishDefenseLine& Line : Site.Lines)
+		{
+			if (SDL::GetIsSlotComingFree(Line, Now))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 void USkirmishDefenseLineComponent::ClaimSlot(const FIntPoint SlotId, ABuildingExpansion& Pit)
 {
 	if (M_Sites.IsValidIndex(SlotId.X) && M_Sites[SlotId.X].Lines.IsValidIndex(SlotId.Y))
@@ -806,6 +911,8 @@ void USkirmishDefenseLineComponent::ClaimSlot(const FIntPoint SlotId, ABuildingE
 		FSkirmishDefenseLine& Line = M_Sites[SlotId.X].Lines[SlotId.Y];
 		Line.Pit = &Pit;
 		Line.bPitJoined = false;
+		Line.bHadPit = true;
+		Line.PitSeenDeadSeconds = -1.0;
 	}
 }
 

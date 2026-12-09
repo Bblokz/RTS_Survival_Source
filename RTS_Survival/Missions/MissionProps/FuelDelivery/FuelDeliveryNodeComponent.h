@@ -34,6 +34,7 @@ class RTS_SURVIVAL_API UFuelDeliveryNodeComponent : public USceneComponent
 
 public:
 	UFuelDeliveryNodeComponent();
+	void SetNodeRole(EFuelDeliveryNodeRole Role) { NodeRole = Role; }
 
 	UFUNCTION(BlueprintPure, Category="FuelDelivery")
 	EFuelDeliveryNodeRole GetNodeRole() const { return NodeRole; }

@@ -1,5 +1,6 @@
 #include "SkirmishEnemyController.h"
 
+#include "SkirmishColdMortarComponent.h"
 #include "SkirmishConstructionComponent.h"
 #include "SkirmishDefenseLineComponent.h"
 #include "SkirmishScoutingComponent.h"
@@ -24,6 +25,7 @@ ASkirmishEnemyController::ASkirmishEnemyController(const FObjectInitializer& Obj
 	CreateDefaultSubobject<USkirmishScoutingComponent>(TEXT("SkirmishScouting"));
 	CreateDefaultSubobject<UStrikeDivisionSkirmishComponent>(TEXT("StrikeDivisionSkirmish"));
 	CreateDefaultSubobject<USkirmishDefenseLineComponent>(TEXT("SkirmishDefenseLines"));
+	CreateDefaultSubobject<USkirmishColdMortarComponent>(TEXT("SkirmishColdMortar"));
 	constexpr float SkirmishTrainingPointsPerMinute = 14.f;
 	M_EnemyLevelTraining.TrainingPointsPerMinute = SkirmishTrainingPointsPerMinute;
 	M_EnemyAIMissionSettings.bAllowBuilding = true;
@@ -83,6 +85,7 @@ void ASkirmishEnemyController::BeginPlay()
 	{
 		BaseTrenches->SetAutomaticDigging(false, false);
 	}
+	BeginPlay_SetupTrenchPositions(BaseTrenches);
 	if (not GetStrategicDecisionTree())
 	{
 		// Use the same authored training pressure definitions as survival mode.
@@ -146,6 +149,32 @@ void ASkirmishEnemyController::ApplyTrainingPreference()
 	default:
 		break;
 	}
+}
+
+void ASkirmishEnemyController::BeginPlay_SetupTrenchPositions(UEnemyBaseTrenchComponent* BaseTrenches)
+{
+	if (not IsValid(BaseTrenches))
+	{
+		return;
+	}
+	if (bStrikeDivision)
+	{
+		// The German AI digs German trenches (UStrikeDivisionSkirmishComponent) and sets German positions onto them.
+		BaseTrenches->SetTrenchKit(EFieldTrenchKit::German);
+	}
+	// A skirmish AI pays for what it builds: a trench position costs building points, and leaves enough of them
+	// for the next building of the build order.
+	constexpr int32 PointsKeptForBuildOrder = 8;
+	BaseTrenches->SetTrenchPositionPayment(
+		[WeakController = TWeakObjectPtr<ASkirmishEnemyController>(this)](const int32 BuildingPoints)
+		{
+			const ASkirmishEnemyController* Controller = WeakController.Get();
+			UEnemyStrategicAIComponent* Strategy = IsValid(Controller)
+				? Controller->GetEnemyStrategicAIComponent()
+				: nullptr;
+			return IsValid(Strategy) && Strategy->GetBuildingPoints() >= BuildingPoints + PointsKeptForBuildOrder &&
+				Strategy->TrySpendBuildingPoints(BuildingPoints);
+		});
 }
 
 void ASkirmishEnemyController::ConfigureSkirmishPlayer(const int32 Player, const bool bUseStrikeDivision,

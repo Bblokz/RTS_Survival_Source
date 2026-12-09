@@ -64,6 +64,8 @@ namespace FourPlayerSkirmishPrivate
 	const FName DifficultyButtonName(TEXT("M_NormalDifficultyButton"));
 
 	constexpr double HudBuildSeconds = 5.0;
+	// Ticks the world must have run before the game is started and the units spawn.
+	constexpr int32 MinTicksBeforeStart = 30;
 	// Watchdog: a phase takes a few minutes of real time at most, even on a slow DebugGame build.
 	constexpr double MaxRunRealSeconds = 20.0 * 60.0;
 	// Default 26 m side: adjacent groups stand 18-34 m apart, inside rifle (~37 m) and cannon (~38-40 m) range.
@@ -656,7 +658,14 @@ void UFourPlayerSkirmishSubsystem::TickStartGame(const double RealSeconds)
 		Finish(false, {TEXT("unknown_phase_argument")});
 		return;
 	}
-	if (RealSeconds < FourPlayerSkirmishPrivate::HudBuildSeconds || not TryStartGame())
+	// A slow start (shader cache work) can take longer than the HUD wait before the world's first tick. Units
+	// spawned in that tick failed the owner change probe; the world must have ticked for a moment first.
+	// -FourPlayerSkirmishSpawnAtFirstTick skips both waits to reproduce that.
+	static const bool bSpawnAtFirstTick = FParse::Param(FCommandLine::Get(), TEXT("FourPlayerSkirmishSpawnAtFirstTick"));
+	++M_TicksBeforeStart;
+	const bool bIsWaitOver = RealSeconds >= FourPlayerSkirmishPrivate::HudBuildSeconds
+		&& M_TicksBeforeStart >= FourPlayerSkirmishPrivate::MinTicksBeforeStart;
+	if ((not bIsWaitOver && not bSpawnAtFirstTick) || not TryStartGame())
 	{
 		return;
 	}
@@ -2598,6 +2607,95 @@ void UFourPlayerSkirmishSubsystem::CheckOwnerChangeCase(const FFourPlayerSkirmis
 	       *Case.Label, ReportedOwner, Record.WeaponCount, WeaponMismatches, WrongBefore, WrongAfter, BodiesOnOldChannel);
 }
 
+namespace FourPlayerSkirmishPrivate
+{
+	/**
+	 * @brief The middle of the bodies of a unit that weapon traces can stop on.
+	 * The bounds of the whole actor also hold effect components: a track smoke system with large fixed bounds moves
+	 * their centre down to the ground, and a shot at that point passes under the hull between the tracks.
+	 */
+	FVector GetCentreOfWeaponBodies(const AActor& Target)
+	{
+		const ECollisionChannel AIChannel = FRTSPlayerCollision::GetWeaponTraceChannel(RTSPlayers::FirstAIPlayer);
+		const ECollisionChannel HumanChannel = FRTSPlayerCollision::GetWeaponTraceChannel(RTSPlayers::HumanPlayer);
+		FBox WeaponBodies(ForceInit);
+		TArray<UPrimitiveComponent*> Primitives;
+		Target.GetComponents<UPrimitiveComponent>(Primitives);
+		for (const UPrimitiveComponent* const Primitive : Primitives)
+		{
+			if (not IsValid(Primitive) || not Primitive->IsQueryCollisionEnabled())
+			{
+				continue;
+			}
+			const bool bStopsWeapons = Primitive->GetCollisionResponseToChannel(AIChannel) == ECR_Block
+				|| Primitive->GetCollisionResponseToChannel(HumanChannel) == ECR_Block;
+			if (bStopsWeapons)
+			{
+				WeaponBodies += Primitive->Bounds.GetBox();
+			}
+		}
+		return WeaponBodies.IsValid ? WeaponBodies.GetCenter() : Target.GetComponentsBoundingBox(true).GetCenter();
+	}
+
+	/**
+	 * @brief Says where the physics scene really has a tank that a weapon trace missed.
+	 * Lists what a trace straight down through the tank meets, what a shot without ignore mask meets at several
+	 * heights, and for each body its weapon responses, mask filter and location in the scene.
+	 */
+	void AppendShotProbes(UWorld& World, const AActor& Tank, const FVector& ArenaCentre, TArray<FString>& OutLines)
+	{
+		constexpr float ProbeAboveCm = 1000.f;
+		constexpr float ProbeBelowCm = 400.f;
+		constexpr float ShotDistanceCm = 900.f;
+		const float ShotHeightsCm[] = {-70.f, 0.f, 70.f, 140.f};
+		const FVector Centre = GetCentreOfWeaponBodies(Tank);
+		TArray<FHitResult> Hits;
+		World.LineTraceMultiByObjectType(Hits, Centre + FVector(0.f, 0.f, ProbeAboveCm),
+		                                 Centre - FVector(0.f, 0.f, ProbeBelowCm),
+		                                 FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects));
+		TArray<FString> HitTexts;
+		for (const FHitResult& Hit : Hits)
+		{
+			HitTexts.Add(FString::Printf(TEXT("%s.%s at Z %.0f"), *GetNameSafe(Hit.GetActor()),
+			                             *GetNameSafe(Hit.GetComponent()), Hit.ImpactPoint.Z));
+		}
+		OutLines.Add(FString::Printf(TEXT("    - straight down through the tank: %s"),
+		                             HitTexts.Num() > 0 ? *FString::Join(HitTexts, TEXT("; ")) : TEXT("nothing")));
+		const FVector Outward = (Centre - ArenaCentre).GetSafeNormal2D();
+		const ECollisionChannel AIChannel = FRTSPlayerCollision::GetWeaponTraceChannel(RTSPlayers::FirstAIPlayer);
+		const ECollisionChannel HumanChannel = FRTSPlayerCollision::GetWeaponTraceChannel(RTSPlayers::HumanPlayer);
+		for (const float Height : ShotHeightsCm)
+		{
+			const FVector End = Centre + FVector(0.f, 0.f, Height);
+			FHitResult Hit;
+			const bool bDidHit = World.LineTraceSingleByChannel(Hit, End + Outward * ShotDistanceCm, End, AIChannel);
+			OutLines.Add(FString::Printf(TEXT("    - level AI shot without ignore mask %.0f cm above the aim point: %s"),
+			                             Height, bDidHit
+				                                     ? *FString::Printf(TEXT("%s.%s"), *GetNameSafe(Hit.GetActor()),
+				                                                        *GetNameSafe(Hit.GetComponent()))
+				                                     : TEXT("nothing")));
+		}
+		TArray<UPrimitiveComponent*> Primitives;
+		Tank.GetComponents<UPrimitiveComponent>(Primitives);
+		for (const UPrimitiveComponent* const Primitive : Primitives)
+		{
+			const FBodyInstance* const Body = IsValid(Primitive) ? Primitive->GetBodyInstance() : nullptr;
+			if (Body == nullptr || Primitive->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+			{
+				continue;
+			}
+			OutLines.Add(FString::Printf(
+				TEXT("    - body %s: ai_response=%d human_response=%d mask_filter=%d valid=%d welded=%d body_at %s "
+					"component_at %s"),
+				*GetNameSafe(Primitive), static_cast<int32>(Primitive->GetCollisionResponseToChannel(AIChannel)),
+				static_cast<int32>(Primitive->GetCollisionResponseToChannel(HumanChannel)),
+				static_cast<int32>(Body->GetMaskFilter()), Body->IsValidBodyInstance(), Body->WeldParent != nullptr,
+				*Body->GetUnrealWorldTransform().GetLocation().ToCompactString(),
+				*Primitive->GetComponentLocation().ToCompactString()));
+		}
+	}
+}
+
 int32 UFourPlayerSkirmishSubsystem::CheckShotsAtOwnerChangeUnit(const FFourPlayerSkirmishOwnerChangeCase& Case,
                                                                 const int32 ExpectedOwner, const TCHAR* StageName)
 {
@@ -2611,23 +2709,46 @@ int32 UFourPlayerSkirmishSubsystem::CheckShotsAtOwnerChangeUnit(const FFourPlaye
 	for (int32 Shooter = RTSPlayers::HumanPlayer; Shooter <= RTSPlayers::MaxPlayers; ++Shooter)
 	{
 		const bool bShouldHit = FRTSPlayers::AreHostile(Shooter, ExpectedOwner);
-		const bool bDidHit = GetDoesShotOfPlayerHitActor(Shooter, *Tank);
-		WrongShots += bShouldHit != bDidHit ? 1 : 0;
+		FString StoppedOn;
+		const bool bDidHit = GetDoesShotOfPlayerHitActor(Shooter, *Tank, &StoppedOn);
+		const bool bIsWrong = bShouldHit != bDidHit;
+		WrongShots += bIsWrong ? 1 : 0;
 		ShotTexts.Add(FString::Printf(TEXT("P%d %s%s"), Shooter, bDidHit ? TEXT("hits") : TEXT("passes"),
-		                              bShouldHit != bDidHit ? TEXT(" **WRONG**") : TEXT("")));
+		                              bIsWrong ? *FString::Printf(TEXT(" **WRONG** (trace stopped on %s)"), *StoppedOn) : TEXT("")));
 	}
 	M_OwnerChangeLines.Add(FString::Printf(TEXT("- %s, %s (owner %d): %s"), *Case.Label, StageName, ExpectedOwner,
 	                                       *FString::Join(ShotTexts, TEXT(", "))));
+	if (WrongShots > 0)
+	{
+		// A wrong shot is explained by where the tank really is: a trace at an empty spot stops on nothing.
+		M_OwnerChangeLines.Add(FString::Printf(TEXT("  - tank at %s, aim point %s, world time %.2f s"),
+		                                       *Tank->GetActorLocation().ToCompactString(),
+		                                       *FourPlayerSkirmishPrivate::GetCentreOfWeaponBodies(*Tank).ToCompactString(),
+		                                       GetWorld()->GetTimeSeconds()));
+		TArray<UPrimitiveComponent*> Primitives;
+		Tank->GetComponents<UPrimitiveComponent>(Primitives);
+		for (const UPrimitiveComponent* const Primitive : Primitives)
+		{
+			M_OwnerChangeLines.Add(FString::Printf(
+				TEXT("    - %s (%s) registered=%d collision=%d object_channel=%d extent=%s hidden=%d simulating=%d"),
+				*GetNameSafe(Primitive), *GetNameSafe(Primitive->GetClass()), Primitive->IsRegistered(),
+				static_cast<int32>(Primitive->GetCollisionEnabled()), static_cast<int32>(Primitive->GetCollisionObjectType()),
+				*Primitive->Bounds.BoxExtent.ToCompactString(), Primitive->bHiddenInGame, Primitive->IsSimulatingPhysics()));
+		}
+		FourPlayerSkirmishPrivate::AppendShotProbes(*GetWorld(), *Tank, M_ArenaCentre, M_OwnerChangeLines);
+	}
 	return WrongShots;
 }
 
-bool UFourPlayerSkirmishSubsystem::GetDoesShotOfPlayerHitActor(const int32 Player, const AActor& Target) const
+bool UFourPlayerSkirmishSubsystem::GetDoesShotOfPlayerHitActor(const int32 Player, const AActor& Target,
+                                                             FString* OutStoppedOn) const
 {
 	using namespace FourPlayerSkirmishPrivate;
-	// Shot from 9 m outside the arena at the middle of the tank, so nothing of the fight stands in between.
+	// Shot from 9 m outside the arena at the middle of the bodies that stop weapons, so nothing of the fight stands in
+	// between and the shot can not pass under the hull.
 	constexpr float ShotDistanceCm = 900.f;
 	constexpr float ShotHeightCm = 60.f;
-	const FVector Centre = Target.GetComponentsBoundingBox(true).GetCenter();
+	const FVector Centre = GetCentreOfWeaponBodies(Target);
 	const FVector Outward = (Centre - M_ArenaCentre).GetSafeNormal2D();
 	const FVector Start = Centre + Outward * ShotDistanceCm + FVector(0.f, 0.f, ShotHeightCm);
 	FCollisionQueryParams QueryParams(FName(TEXT("FourPlayerSkirmishOwnerChangeShot")), false);
@@ -2636,7 +2757,15 @@ bool UFourPlayerSkirmishSubsystem::GetDoesShotOfPlayerHitActor(const int32 Playe
 	if (not GetWorld()->LineTraceSingleByChannel(Hit, Start, Centre, FRTSPlayerCollision::GetWeaponTraceChannel(Player),
 	                                             QueryParams))
 	{
+		if (OutStoppedOn != nullptr)
+		{
+			*OutStoppedOn = TEXT("nothing");
+		}
 		return false;
+	}
+	if (OutStoppedOn != nullptr)
+	{
+		*OutStoppedOn = FString::Printf(TEXT("%s.%s"), *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()));
 	}
 	// Turrets are attached child actors of the tank.
 	const AActor* HitActor = Hit.GetActor();
@@ -2649,6 +2778,31 @@ bool UFourPlayerSkirmishSubsystem::GetDoesShotOfPlayerHitActor(const int32 Playe
 		HitActor = HitActor->GetAttachParentActor();
 	}
 	return false;
+}
+
+void UFourPlayerSkirmishSubsystem::AppendLateOwnerChangeShots(TArray<FString>& OutLines) const
+{
+	// The same shots when the report is written: tells a tank that was missed only in its first seconds from one
+	// that stays out of reach.
+	for (const FFourPlayerSkirmishOwnerChangeCase& Case : M_OwnerChangeCases)
+	{
+		const AActor* const Tank = Case.Actor.Get();
+		if (not IsValid(Tank))
+		{
+			continue;
+		}
+		TArray<FString> ShotTexts;
+		for (int32 Shooter = RTSPlayers::HumanPlayer; Shooter <= RTSPlayers::MaxPlayers; ++Shooter)
+		{
+			const bool bShouldHit = FRTSPlayers::AreHostile(Shooter, Case.ToPlayer);
+			const bool bDidHit = GetDoesShotOfPlayerHitActor(Shooter, *Tank);
+			ShotTexts.Add(FString::Printf(TEXT("P%d %s%s"), Shooter, bDidHit ? TEXT("hits") : TEXT("passes"),
+			                              bShouldHit != bDidHit ? TEXT(" **WRONG**") : TEXT("")));
+		}
+		OutLines.Add(FString::Printf(TEXT("- %s, at the report (world time %.2f s, tank at %s): %s"), *Case.Label,
+		                             GetWorld()->GetTimeSeconds(), *Tank->GetActorLocation().ToCompactString(),
+		                             *FString::Join(ShotTexts, TEXT(", "))));
+	}
 }
 
 void UFourPlayerSkirmishSubsystem::AppendOwnerChangeToSummary(TArray<FString>& OutLines) const
@@ -2671,6 +2825,7 @@ void UFourPlayerSkirmishSubsystem::AppendOwnerChangeToSummary(TArray<FString>& O
 		(Line.StartsWith(TEXT("|")) ? TableLines : ShotLines).Add(Line);
 	}
 	OutLines.Append(ShotLines);
+	AppendLateOwnerChangeShots(OutLines);
 	OutLines.Add(TEXT("\n| Tank | Owner before | Owner after | Weapons | Bodies left on old object channel |"));
 	OutLines.Add(TEXT("|---|---|---|---|---|"));
 	OutLines.Append(TableLines);

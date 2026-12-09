@@ -55,6 +55,10 @@ class RTS_SURVIVAL_API UFuelDeliveryDepotComponent : public UActorComponent
 public:
 	UFuelDeliveryDepotComponent();
 
+	/** Configures a runtime delivery route before the component is registered. */
+	void ConfigureBuildingSupply(const TSoftClassPtr<AActor>& SupplyTruck);
+	static const FName SupplyTruckTag;
+
 	UFUNCTION(BlueprintPure, Category="FuelDelivery")
 	EFuelDeliveryState GetDeliveryState() const { return M_State; }
 
@@ -215,6 +219,8 @@ private:
 	double M_StuckWindowStartSeconds = -1.0;
 	FVector M_StuckWindowStartLocation = FVector::ZeroVector;
 	double M_LastProgressSeconds = 0.0;
+	bool bM_BuildingSupply = false;
+	void CompleteBuildingDelivery();
 	int32 M_CompletedDeliveries = 0;
 	int32 M_TotalTrainingPointsGranted = 0;
 	FDelegateHandle M_CraneEmptiedHandle;

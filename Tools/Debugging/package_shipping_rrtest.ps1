@@ -41,10 +41,17 @@ $Maps = @(
   '/Game/RTS_Survival/Maps/UnitTests/UT_EnemyAI',
   '/Game/RTS_Survival/Maps/UnitTests/UT_Stability',
   '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
-  '/Game/RTS_Survival/Maps/TestCover/TestCover'
+  '/Game/RTS_Survival/Maps/TestCover/TestCover',
+  # Skirmish map: no menu opens it yet; the skirmish AI suites and -SkirmishMapSmoke run on it in the test exe.
+  '/Game/RTS_Survival/Maps/Skirmish/SK_Leitungsbruch'
+) -join '+'
+# Test-only assets a test spawns by path (the four-player skirmish test's turret); no map or Blueprint references them.
+# BuildCookRun has no -CookDir switch of its own: the cook commandlet gets it through -AdditionalCookerOptions.
+$CookDirs = @(
+  'D:\UE5Projects\RTS_Survival\Content\RTS_Survival\Blueprints\Turrets\StandaloneTurrets\RusBallTurret'
 ) -join '+'
 $Common = @("-project=$Project", '-noP4', '-platform=Win64', '-clientconfig=Shipping', '-target=RTS_Survival',
-  '-stage', '-pak', '-archive', "-archivedirectory=$Archive", "-map=$Maps", '-unattended', '-utf8output', '-nocompileeditor')
+  '-stage', '-pak', '-archive', "-archivedirectory=$Archive", "-map=$Maps", "-AdditionalCookerOptions=-CookDir=$CookDirs", '-unattended', '-utf8output', '-nocompileeditor')
 $Args1 = @('BuildCookRun') + $Common
 if (-not $SkipBuild) { $Args1 += '-build' }
 if ($SkipCook) { $Args1 += '-skipcook' } else { $Args1 += '-cook' }

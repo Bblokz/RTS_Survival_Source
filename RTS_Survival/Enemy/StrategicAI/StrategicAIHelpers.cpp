@@ -6,6 +6,8 @@
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Missions/MissionProps/FuelDelivery/FuelDeliveryDepotComponent.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishConstructionComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 
 namespace StrategicAIHelperConstants
@@ -2302,7 +2304,8 @@ bool FStrategicAIHelpers::GetIsExcludedFromEnemyUnitPools(const AActor* UnitActo
 	{
 		return false;
 	}
-	if (IsValid(UnitActor->FindComponentByClass<UHarvester>()))
+	if (UnitActor->ActorHasTag(SkirmishConstruction::ExpansionTruckTag)
+		|| UnitActor->ActorHasTag(UFuelDeliveryDepotComponent::SupplyTruckTag) || IsValid(UnitActor->FindComponentByClass<UHarvester>()))
 	{
 		return true;
 	}

@@ -33,6 +33,7 @@ Command-line switches (the runner sets them):
 | `-FourPlayerSkirmishAt=X,Y` | `16796,-15808` (the duel bench's flat field) |
 | `-FourPlayerSkirmishSide=<cm>` | `2600` |
 | `-FourPlayerSkirmishSeconds=<game s>` | `120` |
+| `-FourPlayerSkirmishSpawnAtFirstTick` | off. Starts the game and spawns the units in the first tick of the world, without the wait below |
 
 ## Setup
 
@@ -171,6 +172,22 @@ Two tanks out of the fight change owner at the setup gate (P1 -> P3, P2 -> P1) v
 trace of every player, with its channel and ignore mask, must stop on the tank exactly when that player is hostile to
 its owner, before and after the change; the tank, its turret and weapon states must report the new owner, and no body
 may stay on the old side's object channel. FAIL reasons start with `OwnerChange_`.
+
+The trace is aimed at the middle of the bodies that stop weapon traces (the hull). It is not aimed at the middle of
+the actor's bounds: those also hold effect components. When the units are spawned in the first tick of the world,
+the track smoke system keeps its large fixed bounds, the middle of the actor's bounds is at ground level, and a shot
+at that point passes under the hull between the tracks. Until 2026-12-07 this made all four `OwnerChange_*_shots_*`
+reasons fail when the first frame of the world took more than 5 s.
+
+For a wrong shot, the summary lists the bodies of the tank, their weapon responses and mask filters, what a trace
+straight down through the tank meets, and what a level shot meets at four heights. It also repeats the shots when
+the report is written.
+
+## Start of the game
+
+The harness starts the game after 5 s of real time and at least 30 ticks. A slow first frame (for example a cold
+shader cache) can take more than 5 s, and without the tick count the game would start in the first tick. A real game
+never does that. `-FourPlayerSkirmishSpawnAtFirstTick` skips both waits to test that case.
 
 ## Controller strategic AI
 

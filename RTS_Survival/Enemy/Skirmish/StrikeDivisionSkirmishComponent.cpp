@@ -1,4 +1,5 @@
 #include "StrikeDivisionSkirmishComponent.h"
+#include "SkirmishFuelRoute.h"
 
 #include "Components/MeshComponent.h"
 #include "EngineUtils.h"
@@ -10,6 +11,9 @@
 #include "NavigationSystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpCraneRig/BxpCraneRigComponent.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Enemy/EnemyController/EnemyBaseTrenchComponent/EnemyBaseTrenchComponent.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
@@ -24,6 +28,7 @@
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackPhysicsMovementComp/TrackPhysicsMovement.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "SkirmishEnemyController.h"
 
@@ -38,6 +43,10 @@ namespace StrikeDivisionSkirmish
 	constexpr float ExistingDropOffDistance = 4600.f;
 	constexpr float ResourceSearchDistance = 24000.f;
 	constexpr int32 ResourcesPerPoint = 50;
+	// A building site's navmesh point lies this close above or below the landscape; more means it is on a prop.
+	constexpr float MaxSiteHeightAboveLandscape = 35.f;
+	// The corners checked for landscape lie at this part of the footprint radius from the site's middle.
+	constexpr float SiteCornerClearanceFraction = 0.7f;
 
 	// Standalone structures (built in place like the player's field defenses).
 	constexpr float CraneFootprintClearance = 1150.f;
@@ -45,13 +54,32 @@ namespace StrikeDivisionSkirmish
 	const TCHAR* const TwinMG42PitClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42.Ger_BXP_GerPit_TwinMG42_C");
 	const TCHAR* const Pak40PitClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Pak40.Ger_BXP_GerPit_Pak40_C");
 
+	namespace Trench
+	{
+		constexpr int32 PointCost = 3;
+		// Points a trench leaves for the next truck of the build order.
+		constexpr int32 ReservedForBuildOrder = 6;
+		constexpr int32 MaxLines = 1;
+		constexpr int32 MaxLinesTurtle = 3;
+		constexpr double RetrySeconds = 20.0;
+		constexpr float LineLength = 1500.f;
+		// Past the HQ's first truck ring (2800) and the Turtle's pits (4300), inside the second truck ring (5000).
+		constexpr float LineRadius = 4650.f;
+		constexpr float NomadClearance = 1500.f;
+		constexpr float StandaloneClearance = 400.f;
+		// Tried in this order: straight at the enemy first, then either side of it.
+		constexpr float LineYawOffsets[] = {0.f, 28.f, -28.f, 56.f, -56.f, 84.f, -84.f};
+	}
+
 	namespace Crane
 	{
 		const TCHAR* const ClassPath = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/SupplyCrane/Ger_Bxp_SupplyCrane.Ger_Bxp_SupplyCrane_C");
 		constexpr int32 PointCost = 20;
 		constexpr double BuildTime = 30.0;
-		// Between the HQ's first truck ring (2800) and its second (5000).
-		constexpr float SiteRadius = 3900.f;
+		// Between the HQ's first truck ring (2800) and its second (5000). A base that has grown around that ring
+		// leaves no room on it for a replacement crane: the next rings lie between the second truck ring and the
+		// pit ring, and past the pit ring.
+		constexpr float SiteRadii[] = {3900.f, 5900.f, 7900.f};
 		constexpr int32 SiteSamples = 16;
 		constexpr float NomadClearance = 2400.f;
 
@@ -325,6 +353,7 @@ void UStrikeDivisionSkirmishComponent::Think()
 	}
 
 	PlanDefense(Nomads);
+	PlanTrenches(Nomads);
 	PlanCrane(Nomads);
 	PlanCraneDefense(Nomads);
 	PlanBuilding(Nomads, Resources);
@@ -437,8 +466,17 @@ void UStrikeDivisionSkirmishComponent::PlanBuilding(const TArray<ANomadicVehicle
 		}
 		FVector Destination;
 		UResourceComponent* ExpansionField = nullptr;
-		if (TryFindDeploymentSite(*Nomad, Nomads, Resources, Destination, ExpansionField) &&
-			Nomad->CreateBuildingAtLocation(Destination, Nomad->GetActorRotation(), true) == ECommandQueueError::NoError)
+		if (!TryFindDeploymentSite(*Nomad, Nomads, Resources, Destination, ExpansionField))
+		{
+			UE_LOG(LogTemp, Verbose, TEXT("SKIRMISH_STRIKE_DEPLOY_NO_SITE truck=%s at=%s"),
+				*Nomad->GetName(), *Nomad->GetActorLocation().ToCompactString());
+			continue;
+		}
+		const ECommandQueueError OrderResult = Nomad->CreateBuildingAtLocation(Destination, Nomad->GetActorRotation(), true);
+		UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_DEPLOY_ORDER truck=%s at=%s site=%s retry=%d result=%d"),
+			*Nomad->GetName(), *Nomad->GetActorLocation().ToCompactString(), *Destination.ToCompactString(),
+			Deployment ? 1 : 0, static_cast<int32>(OrderResult));
+		if (OrderResult == ECommandQueueError::NoError)
 		{
 			Deployments.Add(Nomad, FDeploymentOrder{Destination, GetWorld()->GetTimeSeconds() + 90.0, ExpansionField});
 		}
@@ -634,14 +672,13 @@ bool UStrikeDivisionSkirmishComponent::TryFindDeploymentSite(const ANomadicVehic
 	const UStaticMesh* Preview = Truck.GetPreviewMesh();
 	const double Clearance = IsValid(Preview)
 		? FMath::Max(600.0, FVector2D(Preview->GetBounds().BoxExtent).Size()) : 600.0;
-	const auto TrySample = [&](const FVector& Center, const float Radius, const bool bIncludeCenter)
+	const auto TrySample = [&](const FVector& Center, const float Radius, const bool bIncludeCenter, const double PreferredYawOffset = 0.)
 	{
-
 		const int32 FirstSample = bIncludeCenter ? -1 : 0;
 		const double ApproachAngle = FMath::Atan2(Origin.Y - Center.Y, Origin.X - Center.X);
 		for (int32 Sample = FirstSample; Sample < 12; ++Sample)
 		{
-			const double Angle = ApproachAngle + Sample * (UE_TWO_PI / 12.f);
+			const double Angle = ApproachAngle + PreferredYawOffset + Sample * (UE_TWO_PI / 12.f);
 			const FVector Desired = Sample < 0 ? Center :
 				Center + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Radius;
 			FNavLocation Projected;
@@ -663,7 +700,8 @@ bool UStrikeDivisionSkirmishComponent::TryFindDeploymentSite(const ANomadicVehic
 				return FVector::DistSquared2D(Projected.Location, OtherLocation) <
 					FMath::Square(Clearance + OtherClearance + 250.0);
 			});
-			if (bNearBuilding || GetIsNearStandalone(Projected.Location, static_cast<float>(Clearance + 250.0)))
+			if (bNearBuilding || GetIsNearStandalone(Projected.Location, static_cast<float>(Clearance + 250.0))
+				|| not GetIsSiteOnLandscape(Projected.Location, static_cast<float>(Clearance)))
 			{
 				continue;
 			}
@@ -727,7 +765,45 @@ bool UStrikeDivisionSkirmishComponent::TryFindDeploymentSite(const ANomadicVehic
 	const ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
 	const FVector Center = IsValid(HQ) ? HQ->GetActorLocation() : Origin;
 	OutExpansionField = nullptr;
-	return bAllowLocalSite && (TrySample(Center, 2800.f, !IsValid(HQ)) || TrySample(Center, 5000.f, false));
+	// Group military producers across the HQ from the refinery so their exits avoid harvester traffic.
+	double YardOffset = 0.;
+	const ANomadicVehicle* Refinery = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerRefinery, true);
+	if (IsValid(HQ) && IsValid(Refinery) && IsMilitaryProducer(Subtype))
+	{
+		const FVector Yard = Center - Refinery->GetActorLocation();
+		YardOffset = FMath::Atan2(Yard.Y, Yard.X) - FMath::Atan2(Origin.Y - Center.Y, Origin.X - Center.X);
+	}
+	return bAllowLocalSite && (TrySample(Center, 2800.f, !IsValid(HQ), YardOffset)
+		|| TrySample(Center, 5000.f, false, YardOffset));
+}
+
+bool UStrikeDivisionSkirmishComponent::GetIsSiteOnLandscape(const FVector& Site, const float Clearance) const
+{
+	using namespace StrikeDivisionSkirmish;
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return false;
+	}
+	// Navmesh also lies on top of rocks, platforms and wrecks, and can hang over the map border. A truck cannot
+	// unpack up there: it drove to such a site, failed to arrive twice and cancelled, again and again.
+	FVector Surface;
+	if (not FRTSUnitGroundRecovery::TryFindLandscapeSurface(*World, Site, Surface)
+		|| FMath::Abs(Site.Z - Surface.Z) > MaxSiteHeightAboveLandscape)
+	{
+		return false;
+	}
+	// The whole building must stand on the map, not only its middle.
+	const float CornerOffset = Clearance * SiteCornerClearanceFraction;
+	for (const FVector2D& Corner : {FVector2D(1.0, 1.0), FVector2D(1.0, -1.0), FVector2D(-1.0, 1.0), FVector2D(-1.0, -1.0)})
+	{
+		const FVector CornerLocation = Site + FVector(Corner.X * CornerOffset, Corner.Y * CornerOffset, 0.0);
+		if (not FRTSUnitGroundRecovery::TryFindLandscapeSurface(*World, CornerLocation, Surface))
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 bool UStrikeDivisionSkirmishComponent::TrySpawn(const FTrainingOption& Option, ANomadicVehicle* Producer,
@@ -795,11 +871,16 @@ void UStrikeDivisionSkirmishComponent::AdvanceOrder(FProductionOrder& Order, con
 	}
 	FNavLocation Projected;
 	const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	if (IsValid(Nav) && Nav->ProjectPointToNavigation(SpawnTransform.GetLocation(), Projected,
-		FVector(750.f, 750.f, 750.f)))
+	const FVector WantedSpawnLocation = SpawnTransform.GetLocation();
+	const bool bOnNavmesh = IsValid(Nav) && Nav->ProjectPointToNavigation(WantedSpawnLocation, Projected,
+		FVector(750.f, 750.f, 750.f));
+	if (bOnNavmesh)
 	{
 		SpawnTransform.SetLocation(Projected.Location);
 	}
+	UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_SPAWN player=%d option=%s producer=%s wanted=%s on_navmesh=%d at=%s"),
+		Controller->GetControlledPlayer(), *Order.Option.GetTrainingName(), *GetNameSafe(Producer),
+		*WantedSpawnLocation.ToCompactString(), bOnNavmesh ? 1 : 0, *SpawnTransform.GetLocation().ToCompactString());
 
 	if (Order.Option.UnitType == EAllUnitType::UNType_Tank || Order.Option.UnitType == EAllUnitType::UNType_Nomadic)
 	{
@@ -869,6 +950,29 @@ void UStrikeDivisionSkirmishComponent::FinishSpawn(const int32 Request, const FT
 		}
 	}
 	Order = {};
+}
+
+bool UStrikeDivisionSkirmishComponent::GetDeploymentDestination(const ANomadicVehicle* Truck,
+	FVector& OutDestination) const
+{
+	const FDeploymentOrder* Deployment = Deployments.Find(const_cast<ANomadicVehicle*>(Truck));
+	if (Deployment == nullptr)
+	{
+		return false;
+	}
+	OutDestination = Deployment->Destination;
+	return true;
+}
+
+FString UStrikeDivisionSkirmishComponent::DescribeOrders() const
+{
+	const auto Describe = [](const FProductionOrder& Order)
+	{
+		return Order.Option.IsNone() ? FString(TEXT("none")) : FString::Printf(TEXT("%s(request=%d ready_at=%.0f producer=%s)"),
+			*Order.Option.GetTrainingName(), Order.Request, Order.ReadyAt, *GetNameSafe(Order.Producer.Get()));
+	};
+	return FString::Printf(TEXT("building=%s training=%s deployments=%d"), *Describe(BuildingOrder),
+		*Describe(TrainingOrder), Deployments.Num());
 }
 
 UEnemyStrategicAIComponent* UStrikeDivisionSkirmishComponent::GetStrategy() const
@@ -955,6 +1059,148 @@ void UStrikeDivisionSkirmishComponent::PlanDefense(const TArray<ANomadicVehicle*
 	}
 }
 
+void UStrikeDivisionSkirmishComponent::PlanTrenches(const TArray<ANomadicVehicle*>& Nomads)
+{
+	using namespace StrikeDivisionSkirmish;
+	const ASkirmishEnemyController* Controller = GetController();
+	UEnemyBaseTrenchComponent* Trenches = Controller->GetEnemyBaseTrenchComponent();
+	UEnemyStrategicAIComponent* Strategy = GetStrategy();
+	const ANomadicVehicle* HQ = FindNomad(Nomads, ENomadicSubtype::Nomadic_GerHq, true);
+	if (not IsValid(Trenches) || not IsValid(Strategy) || not IsValid(HQ))
+	{
+		return;
+	}
+	// The strategic AI of this side may not build, so the trench component's own think step sets none.
+	if (const ARTSTrenchModification* Position = Trenches->TrySetTrenchPosition())
+	{
+		UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_TRENCH_POSITION player=%d type=%s points=%d"),
+			Controller->GetControlledPlayer(), *Global_GetBxpTypeEnumAsString(Position->GetModificationType()),
+			GetBuildingPoints());
+	}
+	TrenchLines.RemoveAll([](const TWeakObjectPtr<ARTSFieldTrench>& Line) { return not Line.IsValid(); });
+	const double Now = GetWorld()->GetTimeSeconds();
+	const int32 MaxLines = Controller->GetBuildFocus() == ESkirmishBuildFocus::Turtle ? Trench::MaxLinesTurtle : Trench::MaxLines;
+	if (TrenchLines.Num() >= MaxLines || Now < NextTrenchAt || not GetCanStartTrenchLine())
+	{
+		return;
+	}
+	NextTrenchAt = Now + Trench::RetrySeconds;
+	const FVector Origin = HQ->GetActorLocation();
+	const FVector2D Threat = FindThreatDirection(Origin);
+	if (Threat.IsNearlyZero())
+	{
+		LogTrenchLineWait(TEXT("enemy_base"));
+		return;
+	}
+	// One site per try, so a site that does not fit (a cliff, a building) is passed over on the next try.
+	const float YawOffset = Trench::LineYawOffsets[TrenchSitesTried % UE_ARRAY_COUNT(Trench::LineYawOffsets)];
+	++TrenchSitesTried;
+	const FVector2D Outward = Threat.GetRotated(YawOffset);
+	const FVector2D Along(-Outward.Y, Outward.X);
+	const FVector2D Centre = FVector2D(Origin) + Outward * Trench::LineRadius;
+	FEnemyTrenchDigArea Area;
+	Area.Centre = Origin;
+	Area.BuildRadius = Trench::LineRadius + Trench::LineLength;
+	Area.bBlockedByDestructibles = true;
+	Area.IsKeptOut = [this, &Nomads](const FVector& Point) { return GetIsTrenchSiteKeptOut(Point, Nomads); };
+	ARTSFieldTrench* Line = Trenches->DigPlannedTrench(
+		Area, {Centre - Along * Trench::LineLength * 0.5f, Centre + Along * Trench::LineLength * 0.5f}, Trench::LineLength);
+	if (not IsValid(Line) || not Strategy->TrySpendBuildingPoints(Trench::PointCost))
+	{
+		LogTrenchLineWait(TEXT("free_site"));
+		return;
+	}
+	TrenchLines.Add(Line);
+	TrenchLineWaitsFor = NAME_None;
+	UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_TRENCH player=%d pieces=%d points=%d"),
+		Controller->GetControlledPlayer(), Line->GetPieces().Num(), GetBuildingPoints());
+}
+
+bool UStrikeDivisionSkirmishComponent::GetCanStartTrenchLine()
+{
+	using namespace StrikeDivisionSkirmish;
+	// Not before the first military building stands: the opening build order comes first.
+	if (DeployedMilitaryProducerCount == 0)
+	{
+		LogTrenchLineWait(TEXT("military_building"));
+		return false;
+	}
+	if (GetBuildingPoints() < Trench::PointCost + Trench::ReservedForBuildOrder)
+	{
+		LogTrenchLineWait(TEXT("building_points"));
+		return false;
+	}
+	return true;
+}
+
+void UStrikeDivisionSkirmishComponent::LogTrenchLineWait(const FName WaitsFor)
+{
+	if (TrenchLineWaitsFor == WaitsFor)
+	{
+		return;
+	}
+	TrenchLineWaitsFor = WaitsFor;
+	UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_TRENCH_WAIT player=%d waits_for=%s points=%d"),
+		GetController()->GetControlledPlayer(), *WaitsFor.ToString(), GetBuildingPoints());
+}
+
+FVector2D UStrikeDivisionSkirmishComponent::FindThreatDirection(const FVector& From) const
+{
+	const ASkirmishEnemyController* Controller = GetController();
+	const ANomadicVehicle* NearestHostile = nullptr;
+	float NearestDistanceSquared = TNumericLimits<float>::Max();
+	for (TActorIterator<ANomadicVehicle> It(GetWorld()); It; ++It)
+	{
+		const float DistanceSquared = FVector::DistSquared2D(It->GetActorLocation(), From);
+		if (DistanceSquared < NearestDistanceSquared && UEnemyFallbackSubsystem::GetIsUnitActorAlive(*It) &&
+			FRTSPlayers::IsActorHostileToPlayer(*It, Controller->GetControlledPlayer()))
+		{
+			NearestHostile = *It;
+			NearestDistanceSquared = DistanceSquared;
+		}
+	}
+	if (IsValid(NearestHostile))
+	{
+		return (FVector2D(NearestHostile->GetActorLocation()) - FVector2D(From)).GetSafeNormal();
+	}
+	// A hostile AI without base trucks (the Soviets): start positions are no secret in a skirmish.
+	FVector2D NearestStart = FVector2D::ZeroVector;
+	for (TActorIterator<ASkirmishEnemyController> Other(GetWorld()); Other; ++Other)
+	{
+		const float DistanceSquared = FVector::DistSquared2D(Other->GetActorLocation(), From);
+		if (*Other != Controller && DistanceSquared < NearestDistanceSquared &&
+			FRTSPlayers::AreHostile(Controller->GetControlledPlayer(), Other->GetControlledPlayer()))
+		{
+			NearestStart = FVector2D(Other->GetActorLocation());
+			NearestDistanceSquared = DistanceSquared;
+		}
+	}
+	return NearestStart.IsZero() ? FVector2D::ZeroVector : (NearestStart - FVector2D(From)).GetSafeNormal();
+}
+
+bool UStrikeDivisionSkirmishComponent::GetIsTrenchSiteKeptOut(const FVector& Point,
+	const TArray<ANomadicVehicle*>& Nomads) const
+{
+	using namespace StrikeDivisionSkirmish;
+	if (GetIsNearStandalone(Point, Trench::StandaloneClearance))
+	{
+		return true;
+	}
+	const auto IsNear = [&Point](const FVector& Other)
+	{
+		return FVector::DistSquared2D(Point, Other) < FMath::Square(Trench::NomadClearance);
+	};
+	// Trucks on their way keep their destination free, like the standalone structures do.
+	for (const auto& Deployment : Deployments)
+	{
+		if (IsNear(Deployment.Value.Destination))
+		{
+			return true;
+		}
+	}
+	return Nomads.ContainsByPredicate([&IsNear](const ANomadicVehicle* Nomad) { return IsNear(Nomad->GetActorLocation()); });
+}
+
 ABuildingExpansion* UStrikeDivisionSkirmishComponent::GetStandingCrane() const
 {
 	ABuildingExpansion* Standing = Crane.Get();
@@ -986,15 +1232,24 @@ void UStrikeDivisionSkirmishComponent::PlanCrane(const TArray<ANomadicVehicle*>&
 	{
 		return;
 	}
-	if (ABuildingExpansion* NewCrane = TryStartStandalone(Crane::ClassPath, HQ->GetActorLocation(), Crane::SiteRadius,
-		Crane::SiteSamples, Crane::NomadClearance, CraneFootprintClearance + PitFootprintClearance, Crane::PointCost,
-		Nomads))
+	ABuildingExpansion* NewCrane = nullptr;
+	for (const float SiteRadius : Crane::SiteRadii)
 	{
-		Crane = NewCrane;
-		CraneSlot = FStandaloneSlot{NewCrane, Now, Crane::BuildTime};
-		UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_CRANE_START player=%d at=%s"),
-			GetController()->GetControlledPlayer(), *NewCrane->GetActorLocation().ToCompactString());
+		NewCrane = TryStartStandalone(Crane::ClassPath, HQ->GetActorLocation(), SiteRadius, Crane::SiteSamples,
+			Crane::NomadClearance, CraneFootprintClearance + PitFootprintClearance, Crane::PointCost, Nomads);
+		if (NewCrane != nullptr)
+		{
+			break;
+		}
 	}
+	if (NewCrane == nullptr)
+	{
+		return;
+	}
+	Crane = NewCrane;
+	CraneSlot = FStandaloneSlot{NewCrane, Now, Crane::BuildTime};
+	UE_LOG(LogTemp, Display, TEXT("SKIRMISH_STRIKE_CRANE_START player=%d at=%s"),
+		GetController()->GetControlledPlayer(), *NewCrane->GetActorLocation().ToCompactString());
 }
 
 void UStrikeDivisionSkirmishComponent::PlanCraneDefense(const TArray<ANomadicVehicle*>& Nomads)
@@ -1057,6 +1312,11 @@ bool UStrikeDivisionSkirmishComponent::UpdateStandaloneSlot(FStandaloneSlot& Slo
 		return false;
 	}
 	Building->FinishFieldDefenseConstruction();
+	if (Building == Crane.Get())
+	{
+		const double Clearance = StrikeDivisionSkirmish::CraneFootprintClearance;
+		SkirmishFuelRoute::Establish(*Building, FVector2D(Clearance, Clearance));
+	}
 	Slot = FStandaloneSlot();
 	return true;
 }
@@ -1097,7 +1357,9 @@ ABuildingExpansion* UStrikeDivisionSkirmishComponent::TryStartStandalone(const T
 	{
 		Facing = FRotator(0.f, Index * 360.f / SampleCount, 0.f);
 		const FVector Desired = Origin + Facing.Vector() * Radius;
-		if (!Nav->ProjectPointToNavigation(Desired, Site, FVector(300.f, 300.f, 650.f)))
+		// Navmesh on a rock, a platform or past the map border is no building ground (see GetIsSiteOnLandscape).
+		if (!Nav->ProjectPointToNavigation(Desired, Site, FVector(300.f, 300.f, 650.f))
+			|| not GetIsSiteOnLandscape(Site.Location, StrikeDivisionSkirmish::PitFootprintClearance))
 		{
 			continue;
 		}

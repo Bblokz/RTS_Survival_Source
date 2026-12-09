@@ -3,6 +3,8 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "SkirmishEnemyController.generated.h"
 
+class UEnemyBaseTrenchComponent;
+
 UENUM(BlueprintType)
 enum class ESkirmishPersonality : uint8
 {
@@ -57,6 +59,8 @@ protected:
 	ESkirmishBuildFocus BuildFocus = ESkirmishBuildFocus::Normal;
 
 private:
+	/** @brief Skirmish sides pay building points for their trench positions; the German side digs German trenches. */
+	void BeginPlay_SetupTrenchPositions(UEnemyBaseTrenchComponent* BaseTrenches);
 	void ApplyTrainingPreference();
 	FTimerHandle M_TrainingPreferenceTimer;
 };

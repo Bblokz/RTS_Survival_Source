@@ -1,0 +1,13 @@
+# Skirmish AI in the Shipping map-test exe (RTS_SurvivalShippingMapTests). Run rendered (RTS_BATCH_RHI=-RenderOffscreen):
+# a cooked -NullRHI run has no fog of war (no fights) and no mesh render data (pit sockets, footprints).
+skirmish_break|3300|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SkirmishBreak -UserDir=E:/RR_test/userdir
+skirmish_duel|1500|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SkirmishDuel -UserDir=E:/RR_test/userdir
+skirmish_economy|1500|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SkirmishEconomy -UserDir=E:/RR_test/userdir
+skirmish_strike_economy|1500|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SkirmishStrikeEconomy -UserDir=E:/RR_test/userdir
+skirmish_crane|1500|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SkirmishCrane -UserDir=E:/RR_test/userdir
+skirmish_strike_crane|1500|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SkirmishStrikeCrane -UserDir=E:/RR_test/userdir
+skirmish_trench|1500|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SkirmishTrench -UserDir=E:/RR_test/userdir
+skirmish_map_smoke|1800|/Game/RTS_Survival/Maps/Skirmish/SK_Leitungsbruch -SkirmishMapSmoke -UserDir=E:/RR_test/userdir
+skirmish_map_chaos|1800|/Game/RTS_Survival/Maps/Skirmish/SK_Leitungsbruch -RTSMapSmokeTest -RTSMapSmokeTestSeconds=420 -RTSChaos -RTSChaosStartDelay=30 -UserDir=E:/RR_test/userdir
+four_player_ffa|1200|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -FourPlayerSkirmish -FourPlayerSkirmishPhase=FreeForAll -FourPlayerSkirmishDir=E:/RR_test/runs/fps_ffa -UserDir=E:/RR_test/userdir
+four_player_teams|1200|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -FourPlayerSkirmish -FourPlayerSkirmishPhase=Teams -FourPlayerSkirmishDir=E:/RR_test/runs/fps_teams -UserDir=E:/RR_test/userdir

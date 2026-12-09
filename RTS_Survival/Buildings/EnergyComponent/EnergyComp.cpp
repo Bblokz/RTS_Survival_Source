@@ -9,7 +9,9 @@
 #include "RTS_Survival/Behaviours/Derived/BehaviourWeapon/LowEnergyBehaviour.h"
 #include "RTS_Survival/Buildings/EnergyComponent/Settings/RTSEnergyGameSettings.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -26,25 +28,75 @@ UEnergyComp::UEnergyComp(const FObjectInitializer& ObjectInitializer)
 void UEnergyComp::SetEnabled(const bool bEnabled)
 {
 	bM_IsEnabled = bEnabled;
+	SyncHumanGridRegistration();
+}
 
-	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
-	if (PlayerResourceManager)
+bool UEnergyComp::GetIsOwnedByHumanPlayer() const
+{
+	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
+	return OwningPlayer == INDEX_NONE || FRTSPlayers::IsHumanPlayer(OwningPlayer);
+}
+
+void UEnergyComp::SyncHumanGridRegistration()
+{
+	// The player resource manager is the human's power grid: an AI player's building neither supplies it nor
+	// draws from it.
+	const bool bShouldBeOnHumanGrid = bM_IsEnabled && GetIsOwnedByHumanPlayer();
+	if (bShouldBeOnHumanGrid == bM_IsOnHumanGrid)
 	{
-		if (bEnabled)
-		{
-			PlayerResourceManager->RegisterEnergyComponent(this);
-			return;
-		}
-		PlayerResourceManager->DeregisterEnergyComponent(this);
 		return;
 	}
+	if (not bShouldBeOnHumanGrid)
+	{
+		RemoveFromHumanGrid();
+		return;
+	}
+	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	if (PlayerResourceManager == nullptr)
+	{
+		ReportNoPlayerResourceManager(TEXT("SyncHumanGridRegistration"));
+		return;
+	}
+	bM_IsOnHumanGrid = true;
+	PlayerResourceManager->RegisterEnergyComponent(this);
+}
+
+void UEnergyComp::RemoveFromHumanGrid()
+{
+	if (not bM_IsOnHumanGrid)
+	{
+		return;
+	}
+	bM_IsOnHumanGrid = false;
+	// No manager means the world is going down with its grid: nothing to take the component off.
+	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	if (PlayerResourceManager != nullptr)
+	{
+		PlayerResourceManager->DeregisterEnergyComponent(this);
+	}
+}
+
+void UEnergyComp::OnOwnerOwningPlayerChanged(const uint8 OldOwningPlayer, const uint8 NewOwningPlayer)
+{
+	SyncHumanGridRegistration();
+	if (GetIsOwnedByHumanPlayer() || not bM_IsLowEnergy)
+	{
+		return;
+	}
+	// Taken from the human while the human's base was short on power: the new owner has no power grid to be short on.
+	constexpr bool bSuppressDuplicateStateError = true;
+	OnBaseEnergyChange(false, bSuppressDuplicateStateError);
+}
+
+void UEnergyComp::ReportNoPlayerResourceManager(const FString& FunctionName) const
+{
 	// Buildings dropped in the pre-game hangar's ability preview have no player resources to register with.
 	if (FRTS_Statics::GetIsInPreGameHangar(this))
 	{
 		return;
 	}
 	RTSFunctionLibrary::ReportError("Failed to get PlayerResourceManager in EnergyComp.cpp"
-		"\n at function SetEnabled in EnergyComp.cpp."
+		"\n at function " + FunctionName + " in EnergyComp.cpp."
 		"\n for component: " + GetName());
 }
 
@@ -58,26 +110,33 @@ void UEnergyComp::BeginPlay()
 {
 	Super::BeginPlay();
 	BeginPlay_CacheLowEnergySettings();
+	BeginPlay_BindToOwnerOwningPlayerChanges();
 	if (bStartEnabled)
 	{
 		// Register with the player resource manager.
 		SetEnabled(true);
 	}
+	// An owner set between an early SetEnabled and BeginPlay is not broadcast: follow it here.
+	SyncHumanGridRegistration();
 	BeginPlay_InitializeLowEnergyStrategy();
 	BeginPlay_CheckInitialLowEnergyState();
+}
+
+void UEnergyComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	RemoveFromHumanGrid();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UEnergyComp::OnComponentDestroyed(const bool bDestroyingHierarchy)
+{
+	RemoveFromHumanGrid();
+	Super::OnComponentDestroyed(bDestroyingHierarchy);
 }
 
 void UEnergyComp::BeginDestroy()
 {
 	bM_IsShuttingDown = true;
-	if (bM_IsEnabled)
-	{
-		UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
-		if (PlayerResourceManager)
-		{
-			PlayerResourceManager->DeregisterEnergyComponent(this);
-		}
-	}
 	Super::BeginDestroy();
 }
 
@@ -95,24 +154,19 @@ void UEnergyComp::UpdateEnergySupplied(const int32 NewEnergySupplied)
 {
 	const int32 OldEnergy = M_Energy;
 	M_Energy = NewEnergySupplied;
-	// Only when the component is enabled, it is registered.
-	if (bM_IsEnabled)
+	// Only an enabled component of the human is registered.
+	if (not bM_IsOnHumanGrid)
 	{
-		UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
-		if (PlayerResourceManager)
-		{
-			// Provide the old energy supply too so we know what amount to subtract before we add the new amount.
-			PlayerResourceManager->UpdateEnergySupplyForUpgradedComponent(this, OldEnergy);
-			return;
-		}
-		if (FRTS_Statics::GetIsInPreGameHangar(this))
-		{
-			return;
-		}
-		RTSFunctionLibrary::ReportError("Failed to get PlayerResourceManager in EnergyComp.cpp"
-			"\n at function UpdateEnergySupplied in EnergyComp.cpp."
-			"\n for component: " + GetName());
+		return;
 	}
+	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	if (PlayerResourceManager == nullptr)
+	{
+		ReportNoPlayerResourceManager(TEXT("UpdateEnergySupplied"));
+		return;
+	}
+	// Provide the old energy supply too so we know what amount to subtract before we add the new amount.
+	PlayerResourceManager->UpdateEnergySupplyForUpgradedComponent(this, OldEnergy);
 }
 
 void UEnergyComp::OnBaseEnergyChange(const bool bIsLowPower, const bool bSuppressErrorsOnJustEnabledEnergyComp)
@@ -173,8 +227,25 @@ void UEnergyComp::BeginPlay_InitializeLowEnergyStrategy()
 	}
 }
 
+void UEnergyComp::BeginPlay_BindToOwnerOwningPlayerChanges()
+{
+	const AActor* OwnerActor = GetOwner();
+	URTSComponent* OwnerRTSComponent = IsValid(OwnerActor) ? OwnerActor->FindComponentByClass<URTSComponent>() : nullptr;
+	if (not IsValid(OwnerRTSComponent))
+	{
+		return;
+	}
+	OwnerRTSComponent->OnOwningPlayerChanged.RemoveAll(this);
+	OwnerRTSComponent->OnOwningPlayerChanged.AddUObject(this, &UEnergyComp::OnOwnerOwningPlayerChanged);
+}
+
 void UEnergyComp::BeginPlay_CheckInitialLowEnergyState()
 {
+	// The low power state is the human's: an AI player's building never starts in it.
+	if (not GetIsOwnedByHumanPlayer())
+	{
+		return;
+	}
 	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
 	if (PlayerResourceManager == nullptr)
 	{

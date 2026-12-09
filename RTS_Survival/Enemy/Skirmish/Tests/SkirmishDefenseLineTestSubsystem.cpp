@@ -25,6 +25,9 @@
 #include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 #endif
 
 bool USkirmishDefenseLineTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -76,6 +79,15 @@ namespace SkirmishDefenseLineFixture
 	const FVector HostileHQOffsets[] = {FVector(-16000, 0, 0), FVector(0, 16000, 0), FVector(-12000, 12000, 0),
 	                                   FVector(-9000, 0, 0)};
 	const FVector HostileHQNavExtent(500, 500, 1000);
+	// The hostile HQ of this run, and its health as last logged (the gone value once it is dead).
+	TWeakObjectPtr<ANomadicVehicle> HostileHQ;
+	constexpr float HostileHQGoneHealth = -1.f;
+	constexpr float HostileHQNeighbourRadius = 12000.f;
+	float LastHostileHQHealth = 0.f;
+	float HighestHostileHQHealth = 0.f;
+	bool bLoggedHostileHQNeighbours = false;
+	// Where the hostile HQ stood when it was last seen: a destroyed HQ no longer says where it was.
+	FVector LastHostileHQLocation = FVector::ZeroVector;
 
 	bool TryLocateGround(const UWorld& World, const FVector& Position, FVector& Ground)
 	{
@@ -156,10 +168,60 @@ namespace SkirmishDefenseLineFixture
 				StartAsBuilding->SetPropertyValue_InContainer(HQ, true);
 			}
 			HQ->FinishSpawning(SpawnTransform);
+			// The map's own Soviet ML-20 pits shell the HQ to death within seconds of a rendered run; the HQ only
+			// stands there to give the AI a direction to face. bIsInvulnerable is edit-only: set through reflection.
+			const FBoolProperty* Invulnerable = FindFProperty<FBoolProperty>(
+				UHealthComponent::StaticClass(), TEXT("bIsInvulnerable"));
+			if (UHealthComponent* HQHealth = HQ->GetHealthComponent(); Invulnerable != nullptr && IsValid(HQHealth))
+			{
+				Invulnerable->SetPropertyValue_InContainer(HQHealth, true);
+			}
+			HostileHQ = HQ;
+			LastHostileHQLocation = Ground;
 			UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH hostile_hq=%s"), *Ground.ToCompactString());
 			return true;
 		}
 		return false;
+	}
+
+	/** @brief Logs the hostile HQ's health whenever it changed, with the armed strangers around it: without the HQ
+	 * the AI has nothing to face, so a run that plans no line must show what happened to it. */
+	void LogHostileHQHealth(UWorld& World)
+	{
+		const ANomadicVehicle* HQ = HostileHQ.Get();
+		const UHealthComponent* Health = IsValid(HQ) ? HQ->GetHealthComponent() : nullptr;
+		const float HealthNow = IsValid(Health) && RTSFunctionLibrary::RTSIsValid(const_cast<ANomadicVehicle*>(HQ))
+			? Health->GetCurrentHealth() : HostileHQGoneHealth;
+		if (FMath::IsNearlyEqual(HealthNow, LastHostileHQHealth))
+		{
+			return;
+		}
+		LastHostileHQHealth = HealthNow;
+		if (IsValid(HQ))
+		{
+			LastHostileHQLocation = HQ->GetActorLocation();
+		}
+		const FVector HQLocation = LastHostileHQLocation;
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH hostile_hq_health=%.0f at=%s"), HealthNow,
+		       *HQLocation.ToCompactString());
+		if (bLoggedHostileHQNeighbours || HealthNow >= HighestHostileHQHealth)
+		{
+			HighestHostileHQHealth = FMath::Max(HighestHostileHQHealth, HealthNow);
+			return;
+		}
+		bLoggedHostileHQNeighbours = true;
+		for (TActorIterator<AActor> Other(&World); Other; ++Other)
+		{
+			const URTSComponent* RTSComponent = Other->FindComponentByClass<URTSComponent>();
+			if (not IsValid(RTSComponent) || RTSComponent->GetOwningPlayer() == RTSPlayers::HumanPlayer
+				|| FVector::DistSquared2D(Other->GetActorLocation(), HQLocation) > FMath::Square(HostileHQNeighbourRadius))
+			{
+				continue;
+			}
+			UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH hostile_hq_neighbour=%s player=%d distance=%.0f"),
+			       *Other->GetName(), RTSComponent->GetOwningPlayer(),
+			       FVector::Dist2D(Other->GetActorLocation(), HQLocation));
+		}
 	}
 
 	bool IsProduction(const EBuildingExpansionType Type)
@@ -289,6 +351,7 @@ void USkirmishDefenseLineTestSubsystem::Tick(float DeltaSeconds)
 	{
 		M_LastStatusTime = Now;
 	}
+	LogHostileHQHealth(*GetWorld());
 	const bool bPassed = CheckObjectives(bLog);
 	if (not M_HardFailure.IsEmpty())
 	{

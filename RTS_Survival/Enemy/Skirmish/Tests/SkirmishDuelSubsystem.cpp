@@ -18,6 +18,20 @@
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
+
+namespace SkirmishDuel
+{
+	// Enough for the opening build order and the trench line beside it.
+	constexpr int32 StrikeTrenchRunBuildingPoints = 200;
+
+	// -SkirmishDuelStrikeTrench: the duel also waits for the Strike Division's own trench line and a position on it.
+	bool IsStrikeTrenchRun()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("SkirmishDuelStrikeTrench"));
+	}
+}
 #endif
 
 bool USkirmishDuelSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -79,7 +93,8 @@ void USkirmishDuelSubsystem::Tick(float DeltaSeconds)
 		CheckSideObjectives(true);
 	}
 	const bool bExchangedFire = M_PlayerThreeDamage > 0 && M_PlayerFourDamage > 0;
-	const bool bObjectivesMet = bExchangedFire && CheckSideObjectives(false);
+	const bool bHasTrenchPosition = not SkirmishDuel::IsStrikeTrenchRun() || CountStrikeTrenchPositions(false) > 0;
+	const bool bObjectivesMet = bExchangedFire && bHasTrenchPosition && CheckSideObjectives(false);
 	if (bObjectivesMet || Now - M_StartedAt > 600)
 	{
 		Finish(bObjectivesMet);
@@ -130,6 +145,11 @@ bool USkirmishDuelSubsystem::StartDuel()
 		Controller->ConfigureSkirmishPlayer(Slot, Slot == 4, ESkirmishPersonality::Aggressive,
 			Slot == 3 ? ESkirmishBuildFocus::InfantryAndArmoredCars : ESkirmishBuildFocus::TankLover);
 		Controller->FinishSpawning(Transform);
+		UEnemyStrategicAIComponent* Economy = Controller->GetEnemyStrategicAIComponent();
+		if (Slot == 4 && SkirmishDuel::IsStrikeTrenchRun() && IsValid(Economy))
+		{
+			Economy->AddBuildingPoints(SkirmishDuel::StrikeTrenchRunBuildingPoints);
+		}
 	}
 	FDamageMapTestHooks::OnDamageApplied().AddUObject(this, &USkirmishDuelSubsystem::RecordDamage);
 	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 2.f);
@@ -201,10 +221,58 @@ bool USkirmishDuelSubsystem::CheckSideObjectives(const bool bLog) const
 	return ReadySides == 2;
 }
 
+int32 USkirmishDuelSubsystem::CountStrikeTrenchPositions(const bool bLog) const
+{
+	int32 Lines = 0;
+	int32 Positions = 0;
+	int32 MannedPositions = 0;
+	for (TActorIterator<ASkirmishEnemyController> Side(GetWorld()); Side; ++Side)
+	{
+		const auto* Strike = Side->FindComponentByClass<UStrikeDivisionSkirmishComponent>();
+		if (not Strike || not Side->GetIsStrikeDivision())
+		{
+			continue;
+		}
+		for (const TWeakObjectPtr<ARTSFieldTrench>& Line : Strike->GetTrenchLines())
+		{
+			if (not Line.IsValid())
+			{
+				continue;
+			}
+			++Lines;
+			CountPositionsOfLine(*Line, Positions, MannedPositions);
+		}
+	}
+	if (bLog)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_DUEL strike_trench lines=%d positions=%d manned=%d"),
+			Lines, Positions, MannedPositions);
+	}
+	return Positions;
+}
+
+void USkirmishDuelSubsystem::CountPositionsOfLine(const ARTSFieldTrench& Line, int32& OutPositions, int32& OutManned) const
+{
+	for (int32 PieceIndex = 0; PieceIndex < Line.GetPieces().Num(); ++PieceIndex)
+	{
+		const ARTSTrenchModification* Position = Line.GetModificationOfPiece(PieceIndex);
+		if (not IsValid(Position))
+		{
+			continue;
+		}
+		++OutPositions;
+		OutManned += Position->GetIsManned() ? 1 : 0;
+	}
+}
+
 void USkirmishDuelSubsystem::Finish(const bool bPassed)
 {
 	bM_Finished = true;
 	CheckSideObjectives(true);
+	if (SkirmishDuel::IsStrikeTrenchRun())
+	{
+		CountStrikeTrenchPositions(true);
+	}
 	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_DUEL RESULT %s P3_damage=%.1f P4_damage=%.1f"),
 		bPassed ? TEXT("PASS") : TEXT("FAIL"), M_PlayerThreeDamage, M_PlayerFourDamage);
 	FPlatformMisc::RequestExitWithStatus(false, bPassed ? 0 : 1);

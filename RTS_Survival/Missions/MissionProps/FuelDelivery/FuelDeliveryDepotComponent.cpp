@@ -3,6 +3,7 @@
 #include "FuelDeliveryDepotComponent.h"
 
 #include "Engine/World.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "TimerManager.h"
 #include "FuelDeliveryNodeComponent.h"
@@ -40,6 +41,15 @@ namespace FuelDeliveryDepotPrivate
 
 }
 
+const FName UFuelDeliveryDepotComponent::SupplyTruckTag(TEXT("SkirmishSupplyTruck"));
+
+void UFuelDeliveryDepotComponent::ConfigureBuildingSupply(const TSoftClassPtr<AActor>& SupplyTruck)
+{
+	bM_BuildingSupply = true;
+	TruckClass = SupplyTruck;
+	ApproachDistance = 0.f;
+}
+
 UFuelDeliveryDepotComponent::UFuelDeliveryDepotComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -67,7 +77,10 @@ void UFuelDeliveryDepotComponent::BeginPlay()
 	{
 		return;
 	}
-	BeginPlay_SpawnCrane();
+	if (not bM_BuildingSupply)
+	{
+		BeginPlay_SpawnCrane();
+	}
 	ScheduleNextTruck(FirstTruckDelaySeconds);
 	StartUpdates();
 }
@@ -92,7 +105,7 @@ void UFuelDeliveryDepotComponent::EndPlay(const EEndPlayReason::Type EndPlayReas
 
 bool UFuelDeliveryDepotComponent::GetIsValidNodes() const
 {
-	return M_SpawnNode.IsValid() and M_ParkNode.IsValid() and M_CraneNode.IsValid();
+	return M_SpawnNode.IsValid() and M_ParkNode.IsValid() and (bM_BuildingSupply or M_CraneNode.IsValid());
 }
 
 bool UFuelDeliveryDepotComponent::BeginPlay_FindNodes()
@@ -358,6 +371,10 @@ void UFuelDeliveryDepotComponent::OnTruckSpawnedCallback(AActor* SpawnedTruck)
 		ScheduleNextTruck(RespawnAfterDestroyedSeconds);
 		return;
 	}
+	if (bM_BuildingSupply)
+	{
+		SpawnedTruck->Tags.AddUnique(SupplyTruckTag);
+	}
 	M_Truck = SpawnedTruck;
 	M_SpawnerWaitCount = 0;
 	const FString Context = "FuelDeliveryDepot on " + GetNameSafe(GetOwner());
@@ -476,6 +493,11 @@ void UFuelDeliveryDepotComponent::OnGoalReached()
 		SetState(EFuelDeliveryState::DrivingToPark);
 		break;
 	case EFuelDeliveryState::DrivingToPark:
+		if (bM_BuildingSupply)
+		{
+			CompleteBuildingDelivery();
+			return;
+		}
 		StartUnloading();
 		break;
 	case EFuelDeliveryState::DrivingHome:
@@ -485,6 +507,32 @@ void UFuelDeliveryDepotComponent::OnGoalReached()
 	default:
 		break;
 	}
+}
+
+void UFuelDeliveryDepotComponent::CompleteBuildingDelivery()
+{
+	constexpr int32 PointsPerTruck = 4;
+	const AEnemyController* Controller = FRTS_Statics::GetEnemyControllerOfUnit(GetOwner());
+	UEnemyStrategicAIComponent* Economy = IsValid(Controller) ? Controller->GetEnemyStrategicAIComponent() : nullptr;
+	if (IsValid(Economy))
+	{
+		const int32 BalanceBefore = Economy->GetBuildingPoints();
+		Economy->AddBuildingPoints(PointsPerTruck);
+		++M_CompletedDeliveries;
+		UE_LOG(LogRTS, Log, TEXT("SKIRMISH_FUEL_ARRIVAL player=%d building=%s truck=%s balance=%d->%d deliveries=%d"),
+			FRTSPlayers::GetOwningPlayerOfActor(GetOwner()), *GetNameSafe(GetOwner()), *GetNameSafe(M_Truck.Get()),
+			BalanceBefore, Economy->GetBuildingPoints(), M_CompletedDeliveries);
+	}
+	TInlineComponentArray<UStaticMeshComponent*> Meshes(M_Truck.Get());
+	for (UStaticMeshComponent* Mesh : Meshes)
+	{
+		if (Mesh->GetName().StartsWith(TEXT("Cargo_")))
+		{
+			Mesh->SetVisibility(false, true);
+			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
+	DriveHome();
 }
 
 void UFuelDeliveryDepotComponent::IssueMoveOrder(const FVector& Goal, const FRotator& FinalRotation,
