@@ -25,6 +25,8 @@ sys.path.insert(0, os.path.join(ROOT, "MapDesigner", "ConvoyMaps", "Ore"))
 from mapdesigner.grid import Raster, Terrain  # noqa: E402
 from mapdesigner.spec import Spec, dist_to_polyline  # noqa: E402
 import gen_convoy_ore as G  # noqa: E402  (gorge axis + catmull, the spec's own generator)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ovk_r4_terrain as R4T  # noqa: E402  (round 4: expansion sites, oxide/ochre fields, POI paths)
 
 SPEC_FILE = os.path.join(ROOT, "MapDesigner", "ConvoyMaps", "Ore", "convoy_ore_B.layout.json")
 OUT = os.path.join(ROOT, "Saved", "FieldMaps", "OreViadukt", "terrain")
@@ -41,6 +43,7 @@ SHAPE = (V, V)                          # work arrays: row = north..south, col =
 LAYERS = ["Desert", "GrassCastle", "RockDesert", "GraySand", "RTSSand", "MountainTop", "Asphalt", "DarkEarth",
           "IronOxide", "Ochre", "SlateScree"]
 NAV_MAX_SLOPE_DEG = 44.0
+R4 = True                               # round 4 (2026-12-08): ovk_r4_data / ovk_r4_terrain; False = the round-3 terrain
 
 RIM, FLOOR_EDGE = 5000.0, 4100.0        # cm from the gorge axis (crossings.json)
 FLOOR_Z = -1400.0
@@ -238,6 +241,8 @@ class Gen:
         for pid in ("ne_track", "sw_track", "trestle_track", "branch_track"):
             track = np.minimum(track, self.dist_line(self.path(pid).pts))
         track = np.minimum(track, self.dist_line(np.asarray(trestle_ne_track(), float)))
+        if R4:
+            track = np.minimum(track, R4T.path_dist(self))
         self.track_dist = track
 
         # 1. upland (polish r1): rolling ground about +-2.5 m on 100-200 m plus finer swells, flat along the main road
@@ -294,6 +299,8 @@ class Gen:
 
         # 3. ford ramps follow the drawing (their own linear grade, 0 -> -14 m)
         Zg = Zg * (1.0 - ramp_keep) + self.E * ramp_keep
+        if R4:
+            Zg = R4T.sculpt(self, Zg)
 
         # 4. camera margin: hills past the play edge, but the gorge and the two road ends run on out
         dx = np.maximum(np.abs(self.X) - self.spec.xmax, 0.0)
@@ -500,6 +507,10 @@ class Gen:
         ochre = np.maximum(ochre, 0.85 * crisp(halo + 0.3 * grit, 0.4, 0.1))
         ochre = ochre * (1.0 - 0.9 * crisp(slate, 0.4, 0.2)) * (1.0 - bedding)
 
+        if R4:
+            work_l = {"pale": pale, "rock": rock, "earth": earth, "slate": slate, "ochre": ochre, "iron": iron}
+            R4T.paint(self, work_l, broken, n_fine, n_micro, n_piece, grit, wander, streak_noise, crisp, soft)
+            pale, rock, earth, slate, ochre, iron = (work_l[k] for k in ("pale", "rock", "earth", "slate", "ochre", "iron"))
         asphalt = np.maximum(paving, soot)
         w = {"Desert": np.ones(SHAPE)}
         for name, layer in (("MountainTop", pale), ("GraySand", dust), ("RTSSand", dark), ("GrassCastle", scrub),
@@ -572,6 +583,17 @@ class Gen:
         river_deep = (self.d_axis < RIVER_HALF) & (np.abs((self.X - self.ford_c[0]) * self.ford_dir[0] +
                                                          (self.Y - self.ford_c[1]) * self.ford_dir[1]) > FORD_HALF_ALONG + 300)
         lines.append("deep river cells reachable from hq: %d (must be 0)" % int((full & river_deep).sum()))
+        if R4:
+            import ovk_r4_data as R4D
+            for kind, site, p, _ in R4D.resource_points():
+                lines.append("r4 reach from hq %-4s %-20s %s z %.0f" % (site, kind, bool(full[self.raster.to_rc(p)]), self.at(p)))
+            for s_id in R4D.SITES:
+                c = R4D.SITES[s_id]["c"]
+                m = (np.hypot(self.X - c[0], self.Y - c[1]) < 2000.0)
+                lines.append("r4 site %s %-15s floor slope p50 %.1f p95 %.1f, reach %s" % (
+                    s_id, R4D.SITES[s_id]["name"], np.percentile(self.slope[m], 50), np.percentile(self.slope[m], 95),
+                    bool(full[self.raster.to_rc(c)])))
+            lines.append("r4 info %s" % {k: {kk: round(vv) for kk, vv in v.items()} for k, v in self.r4_info.items()})
         lines.append("walkable share of play area: %.1f %%" % (100.0 * (full & self.inside).sum() / self.inside.sum()))
         self.reach_full = full
         text = "\n".join(lines)

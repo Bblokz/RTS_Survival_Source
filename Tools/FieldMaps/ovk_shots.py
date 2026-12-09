@@ -36,8 +36,27 @@ OBLIQUE = [
     ("obl_depot", "depot_yard", -20.0, 6500.0, 35.0),
 ]
 
+# round 4 (2026-12-08): the expansion sites (ovk_r4_data.SITES), an RTS view and an oblique each
+R4_VIEWS = [("r4_%s%s" % (sid, sfx), "site_" + sid, -20.0, dist, pitch)
+            for sid, d in (("A", 1.0), ("B", 1.0), ("C", 1.0), ("D", 1.0), ("E", 0.75))
+            for sfx, dist, pitch in (("", 9000.0 * d, 55.0), ("_obl", 7500.0 * d, 32.0))]
+
+# close looks at the round-4 POIs and the footpath ends (target given as a world xy)
+R4_CLOSE = [("r4c_%s" % n, xy, -20.0, 3600.0, 40.0) for n, xy in (
+    ("B_lookout", ("polar", "B", 112.0, 3800.0)), ("C_heap", ("polar", "C", 92.0, 3050.0)),
+    ("D_shed", ("polar", "D", 5.0, 2350.0)), ("E_chute", ("polar", "E", 180.0, 700.0)),
+    ("Luchs", (20000.0, 28500.0)), ("StuG", (14900.0, 4000.0)), ("Wespe", (22500.0, -6600.0)))]
+
 
 def _target(ob, key):
+    if isinstance(key, tuple):
+        if key[0] == "polar":
+            import ovk_r4_data as R
+            return R.polar(*key[1:])
+        return key
+    if key.startswith("site_"):
+        import ovk_r4_data as R
+        return R.SITES[key[5:]]["c"]
     if key == "viaduct_centre":
         c = ob.CROSSINGS["viaduct"]["centre_cm"]
         return c[0], c[1]
@@ -77,7 +96,7 @@ def _capture_hdr(ob, out_dir, name, eye, rot, size, ortho_width=None, fov=50.0):
     return out_dir + name + ".exr"
 
 
-def shots(tag, oblique=True):
+def shots(tag, oblique=True, r4=False, only_r4=False):
     import unreal
     import ovk_map_build as ob
     out_dir = POLISH + tag + "/"
@@ -85,7 +104,8 @@ def shots(tag, oblique=True):
     unreal.SystemLibrary.execute_console_command(ob.W.world(), "r.Streaming.FullyLoadUsedTextures")
     paths = [_capture_hdr(ob, out_dir, "top", (0.0, 0.0, 40000.0), unreal.Rotator(0.0, -90.0, 0.0), (2048, 2048),
                           ortho_width=66000.0)]
-    for name, key, yaw, dist, pitch in VIEWS + (OBLIQUE if oblique else []):
+    views = [] if only_r4 else VIEWS + (OBLIQUE if oblique else [])
+    for name, key, yaw, dist, pitch in views + (R4_VIEWS + R4_CLOSE if r4 or only_r4 else []):
         tx, ty = _target(ob, key)
         tz = ob.ground_or_deck(tx, ty)
         ex = tx - math.cos(math.radians(yaw)) * math.cos(math.radians(pitch)) * dist
@@ -102,7 +122,7 @@ def tonemap_tag(tag):
     import dfs_tonemap
     from PIL import Image, ImageDraw
     d = POLISH + tag + "/"
-    names = ["top"] + [v[0] for v in VIEWS] + [v[0] for v in OBLIQUE]
+    names = ["top"] + [v[0] for v in VIEWS] + [v[0] for v in OBLIQUE] + [v[0] for v in R4_VIEWS] + [v[0] for v in R4_CLOSE]
     pngs = []
     for n in names:
         if os.path.exists(d + n + ".exr"):
@@ -130,6 +150,16 @@ def tonemap_tag(tag):
             sheet2.paste(im, (x, y))
             dr2.text((x + 6, y + 6), n, fill=(255, 220, 120))
         sheet2.save(d + "sheet_%s_oblique.png" % tag)
+    r4_tiles = [(n, im) for n, im in tiles if n.startswith("r4_")]
+    if r4_tiles:
+        sheet3 = Image.new("RGB", (W_ * 4, H_ * 3 + 40), (20, 18, 16))
+        dr3 = ImageDraw.Draw(sheet3)
+        dr3.text((10, 10), "Field_OreViadukt round 4 sites %s" % tag, fill=(240, 230, 210))
+        for i, (n, im) in enumerate(r4_tiles[:12]):
+            x, y = (i % 4) * W_, 40 + (i // 4) * H_
+            sheet3.paste(im, (x, y))
+            dr3.text((x + 6, y + 6), n, fill=(255, 220, 120))
+        sheet3.save(d + "sheet_%s_sites.png" % tag)
     return pngs
 
 
