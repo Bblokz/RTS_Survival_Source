@@ -121,6 +121,23 @@ struct FSquadUnitCoverRuntimeState
 };
 
 /**
+ * @brief The emplacement a soldier crews from the cover socket behind it (ASquadUnit::SetOperatedEmplacement).
+ */
+struct FSquadUnitEmplacementOperation
+{
+	TWeakObjectPtr<AActor> Emplacement;
+	// The emplacement's gun has a target, so the soldier stands up to it.
+	bool bWantsOperatorStanding = false;
+	// The emplacement keeps its soldier at its gun: every pose he takes on his socket happens at this place
+	// instead of on the cover point, so the cover logic does not pull him back from the gun.
+	bool bHasOperatorPlace = false;
+	FVector OperatorFeetLocation = FVector::ZeroVector;
+	// His squad's attack ground order lay beyond the emplacement's gun: he let it go to fight with his own weapon and
+	// is not taken back while that order lasts. Outlives SetOperatedEmplacement(nullptr) on purpose.
+	bool bIsRefusedForAttackGroundOrder = false;
+};
+
+/**
  * @brief Notices a soldier that keeps circling its player-planned destination instead of arriving.
  * Planned destinations sit much closer together than the squad's default spread, and a running unit that is
  * nudged off line next to its goal cannot turn tightly enough to reach it.
@@ -347,6 +364,47 @@ public:
 	bool GetIsUnitInCombat( )const;
 
 	const FSquadUnitCoverRuntimeState& GetCoverRuntimeState() const { return M_CoverRuntimeState; }
+
+	/**
+	 * @brief Makes this soldier the crew of an emplacement he holds a cover socket at, such as a trench position:
+	 * his own weapon stays down and out of sight, and he stands up or ducks as the emplacement asks instead of
+	 * judging the cover against his own target. Null lets him go back to using the point as plain cover.
+	 */
+	void SetOperatedEmplacement(AActor* Emplacement);
+	AActor* GetOperatedEmplacement() const { return M_EmplacementOperation.Emplacement.Get(); }
+	bool GetIsOperatingEmplacement() const { return M_EmplacementOperation.Emplacement.IsValid(); }
+
+	/** @return Whether he let an emplacement go for his squad's attack ground order and may not crew one while it lasts. */
+	bool GetIsEmplacementRefusedForOrder() const;
+
+	/**
+	 * @brief Lets an emplacement he starts to crew take over his squad's attack ground order.
+	 * @param OutGroundLocation The ordered ground.
+	 * @return False when he has no attack ground order, also while he walks closer for one.
+	 */
+	bool GetActiveAttackGroundLocation(FVector& OutGroundLocation) const;
+
+	/**
+	 * @brief Sends the soldier from where he stands or holds cover to one cover point, such as the spot behind an
+	 * unmanned trench position of his side.
+	 * @param PointId A published cover point, see URTSCoverFinderWorldSubsystem.
+	 * @return False when the point is taken or gone, or he may not take cover by himself right now.
+	 */
+	bool TryMoveToCoverPoint(const int64 PointId);
+
+	/** @brief The emplacement has something to shoot at: its soldier stands up to the gun; without, he ducks. */
+	void SetEmplacementWantsOperatorStanding(const bool bWantsOperatorStanding);
+
+	/** @return Whether the soldier is placed on the cover socket at this spot (not walking to it or leaving it). */
+	bool GetIsHoldingCoverSocketAt(const FVector& SocketLocation) const;
+
+	/**
+	 * @brief Puts the crew of an emplacement at its gun and keeps him there, standing or ducked, until the
+	 * emplacement lets him go; the cover logic then places him there instead of on his cover point.
+	 * @param FeetLocation Where his feet go.
+	 * @param Yaw Where he looks.
+	 */
+	void SetEmplacementOperatorPlace(const FVector& FeetLocation, const float Yaw);
 
 	/**
 	 * @brief Lets a squad that closes range for an attack order leave behind the units that do not need to move.
@@ -608,7 +666,37 @@ public:
 	void SetNoDeathVoiceLineOnDeath();
 
 	UScavengerComponent* GetScavengerComponent() const { return M_ScavengerComponent; }
-	
+
+	/**
+	 * @brief Multiplies the walk speed and acceleration for an effect that takes itself out again later, such as a
+	 * retreat or sprint behaviour; the inverse factors take it out. Effects that overlap each undo only their own
+	 * part, in any order.
+	 * @param WalkSpeedScale Factor on the max walk speed, above zero.
+	 * @param AccelerationScale Factor on the max acceleration, above zero.
+	 */
+	void ScaleMovementSpeed(float WalkSpeedScale, float AccelerationScale);
+
+	/**
+	 * @brief Sets the walk speed and acceleration the soldier has without any effect on him. The effects that are
+	 * active (retreat, sprint, march, stress) stay applied on top.
+	 * @param BaseMaxWalkSpeed Walk speed without effects, in cm/s.
+	 * @param BaseMaxAcceleration Acceleration without effects.
+	 */
+	void SetBaseMovementSpeed(float BaseMaxWalkSpeed, float BaseMaxAcceleration);
+
+	/** @brief Lasting change of the walk speed without effects, such as a veterancy bonus. */
+	void ScaleBaseWalkSpeed(float WalkSpeedScale);
+
+	/**
+	 * @brief Holds the walk speed at a fixed value, for a crew that pushes its gun. Effects and base speed changes
+	 * that come or go in the meantime leave the fixed speed alone; ClearWalkSpeedOverride puts back the speed
+	 * that the base speed and the then active effects give.
+	 * @param FixedMaxWalkSpeed Walk speed to hold, in cm/s, above zero.
+	 */
+	void SetWalkSpeedOverride(float FixedMaxWalkSpeed);
+
+	/** @brief Ends SetWalkSpeedOverride; does nothing when no fixed walk speed is held. */
+	void ClearWalkSpeedOverride();
 
 protected:
 	virtual void BeginPlay() override;
@@ -865,6 +953,16 @@ private:
 
 	// Preserves whether range-closing movement belongs to Attack or AttackGround.
 	EAbilityID M_CombatAbilityBeforeRangeClosing = EAbilityID::IdNoAbility;
+	// The ground of the last attack ground order; handed to his weapon or to the emplacement he crews.
+	FVector M_AttackGroundLocation = FVector::ZeroVector;
+	/**
+	 * @brief The crew of a trench position fires an attack ground order with its gun when that reaches; otherwise he
+	 * lets the gun go, so his own weapon takes the order and the squad walks him closer only if it must.
+	 * @return True when the emplacement's gun took the order.
+	 */
+	bool TryGiveAttackGroundToEmplacement(const FVector& TargetLocation);
+	/** @return The trench position he crews; null when he crews none. */
+	class ARTSTrenchModification* GetOperatedTrenchPosition() const;
 	FAIRequestID M_RangeClosingRequestID = FAIRequestID::InvalidRequest;
 	FAIRequestID M_CoverMoveRequestID = FAIRequestID::InvalidRequest;
 	// The move out of a vehicle's path; it belongs to no command, so its completion reports to nobody.
@@ -896,6 +994,9 @@ private:
 
 	UPROPERTY()
 	FSquadUnitCoverMoveGuard M_CoverMoveGuard;
+
+	// The emplacement this soldier crews from his cover socket and what it asks of him; set by the emplacement.
+	FSquadUnitEmplacementOperation M_EmplacementOperation;
 
 	UPROPERTY()
 	FSquadUnitCoverApproachMoveState M_CoverApproachMove;
@@ -1044,6 +1145,27 @@ private:
 
 	void ApplyMarchSpeed();
 	void RemoveMarchSpeed();
+
+	// Product of the factors that effects put on the speed with ScaleMovementSpeed and did not take out yet (the
+	// march and the stress included); a new base speed keeps them.
+	float M_ActiveWalkSpeedScale = 1.0f;
+	float M_ActiveAccelerationScale = 1.0f;
+
+	// Set while SetWalkSpeedOverride holds the walk speed at a fixed value.
+	bool bM_HasWalkSpeedOverride = false;
+	// The walk speed without effects, kept up to date while the fixed walk speed hides it.
+	float M_BaseWalkSpeedUnderOverride = 0.0f;
+
+	// Multiplies the speed and what the march and the stress remember of it, so they still recognise their own.
+	void MultiplyMovementSpeed(float WalkSpeedFactor, float AccelerationFactor);
+	/**
+	 * @brief Takes the factor of the march or the stress out again; the speed itself only changes while it is
+	 * still the one that effect left behind.
+	 * @param AppliedFactor The factor the effect put on the walk speed and the acceleration.
+	 * @param TrackedMaxWalkSpeed The walk speed the effect left behind.
+	 * @param TrackedMaxAcceleration The acceleration the effect left behind.
+	 */
+	void RemoveTrackedSpeedFactor(float AppliedFactor, float TrackedMaxWalkSpeed, float TrackedMaxAcceleration);
 
 	/** The target actor for the unit to engage. */
 	UPROPERTY()
@@ -1283,6 +1405,9 @@ private:
 	void UpdateEnteringCover();
 	void UpdateProtectedCover(URTSCoverFinderWorldSubsystem& CoverSubsystem);
 	void UpdateExposedCover(URTSCoverFinderWorldSubsystem& CoverSubsystem);
+	// The cover updates of a soldier who crews an emplacement: its gun decides when he stands, not his own target.
+	void UpdateProtectedCoverAtEmplacement();
+	void UpdateExposedCoverAtEmplacement();
 
 	/**
 	 * @brief Moves a unit in cover to a clearly better point once the enemy is no longer behind its cover.

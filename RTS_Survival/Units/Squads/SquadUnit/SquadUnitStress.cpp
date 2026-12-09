@@ -22,11 +22,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSSquadUnitStress, Log, All);
 
-namespace SquadUnitStressStatics
-{
-	constexpr float SpeedComparisonTolerance = 0.5f;
-}
-
 float ASquadUnit::TakeDamage(
 	const float DamageAmount,
 	FDamageEvent const& DamageEvent,
@@ -391,32 +386,19 @@ void ASquadUnit::ApplyStressSpeed()
 	M_Stress.AppliedSpeedMultiplier = FMath::Max(
 		MinimumSpeedMultiplier,
 		CoverSettings->M_InfantryStressSpeedMultiplier);
-	UnitMovement->MaxWalkSpeed *= M_Stress.AppliedSpeedMultiplier;
-	UnitMovement->MaxAcceleration *= M_Stress.AppliedSpeedMultiplier;
+	ScaleMovementSpeed(M_Stress.AppliedSpeedMultiplier, M_Stress.AppliedSpeedMultiplier);
 	M_Stress.StressedMaxWalkSpeed = UnitMovement->MaxWalkSpeed;
 	M_Stress.StressedMaxAcceleration = UnitMovement->MaxAcceleration;
 }
 
 void ASquadUnit::RemoveStressSpeed()
 {
-	using SquadUnitStressStatics::SpeedComparisonTolerance;
-	UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	const UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
 	const float AppliedSpeedMultiplier = M_Stress.AppliedSpeedMultiplier;
 	M_Stress.AppliedSpeedMultiplier = 1.0f;
 	if (not IsValid(UnitMovement) || AppliedSpeedMultiplier == 1.0f)
 	{
 		return;
 	}
-	// Something else set his speed in the meantime; that value already left the stress out.
-	if (FMath::IsNearlyEqual(UnitMovement->MaxWalkSpeed, M_Stress.StressedMaxWalkSpeed, SpeedComparisonTolerance))
-	{
-		UnitMovement->MaxWalkSpeed /= AppliedSpeedMultiplier;
-	}
-	if (FMath::IsNearlyEqual(
-		UnitMovement->MaxAcceleration,
-		M_Stress.StressedMaxAcceleration,
-		SpeedComparisonTolerance))
-	{
-		UnitMovement->MaxAcceleration /= AppliedSpeedMultiplier;
-	}
+	RemoveTrackedSpeedFactor(AppliedSpeedMultiplier, M_Stress.StressedMaxWalkSpeed, M_Stress.StressedMaxAcceleration);
 }

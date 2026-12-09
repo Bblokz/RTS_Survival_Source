@@ -3,6 +3,7 @@
 
 #include "SquadUnit.h"
 #include "RTS_Survival/Utils/Rendering/RTSRenderPerf.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 
 #include <RTS_Survival/FOWSystem/FowComponent/FowType.h>
 
@@ -474,6 +475,14 @@ bool ASquadUnit::GetMayKeepAutomaticCover() const
 	{
 		return true;
 	}
+	// Ground is only fired at in the open, except by the crew of a trench gun that took the order: he fires it from
+	// the gun and stays at it.
+	const ARTSTrenchModification* TrenchPosition = GetOperatedTrenchPosition();
+	if (M_ActiveCommand == EAbilityID::IdAttackGround && IsValid(TrenchPosition) &&
+		TrenchPosition->GetHasAttackGroundOrder())
+	{
+		return true;
+	}
 	if (M_ActiveCommand != EAbilityID::IdIdle)
 	{
 		return false;
@@ -494,7 +503,7 @@ bool ASquadUnit::GetMayKeepAutomaticCover() const
 
 bool ASquadUnit::GetMayRelocateFromCoverForStress() const
 {
-	return true;
+	return not GetIsOperatingEmplacement();
 }
 
 bool ASquadUnit::GetIsSquadOnHoldPosition() const
@@ -560,6 +569,13 @@ bool ASquadUnit::GetMayKeepFiringWhileSquadClosesRange() const
 {
 	const bool bIsAttackingActor = M_ActiveCommand == EAbilityID::IdAttack && IsValid(M_TargetActor);
 	const bool bIsAttackingGround = M_ActiveCommand == EAbilityID::IdAttackGround;
+	// The crew of a trench gun that took the ground order fires it from the gun; a squadmate who has to walk closer
+	// does not take him along.
+	const ARTSTrenchModification* TrenchPosition = GetOperatedTrenchPosition();
+	if (bIsAttackingGround && IsValid(TrenchPosition) && TrenchPosition->GetHasAttackGroundOrder())
+	{
+		return true;
+	}
 	if (not (bIsAttackingActor || bIsAttackingGround) || not GetIsValidWeapon())
 	{
 		return false;
@@ -1908,6 +1924,11 @@ bool ASquadUnit::TryGetSettledCoverCapsuleError(float& OutErrorCentimeters) cons
 	{
 		return false;
 	}
+	if (M_EmplacementOperation.bHasOperatorPlace)
+	{
+		// At his emplacement's gun, which is where he belongs.
+		return true;
+	}
 	const FVector ExpectedLocation = bIsExposed
 		? GetCoverExposedLocation()
 		: M_CoverRuntimeState.AssignedCoverPoint.GetHoldLocation();
@@ -1999,9 +2020,13 @@ void ASquadUnit::PlaceCapsuleAtCoverLocation(const FVector& TargetLocation)
 	const UCapsuleComponent* UnitCapsule = GetCapsuleComponent();
 	if (M_CoverMoveGuard.bIsSnappedToCoverSocket && IsValid(UnitCapsule))
 	{
+		// An emplacement keeps its soldier at its gun, whichever pose the cover logic puts him in.
+		const FVector FeetLocation = M_EmplacementOperation.bHasOperatorPlace
+			? M_EmplacementOperation.OperatorFeetLocation
+			: TargetLocation;
 		// Movement is off, so the capsule stays exactly here, whatever floor lies above or below.
 		SetActorLocation(
-			TargetLocation + FVector::UpVector * UnitCapsule->GetScaledCapsuleHalfHeight(),
+			FeetLocation + FVector::UpVector * UnitCapsule->GetScaledCapsuleHalfHeight(),
 			false,
 			nullptr,
 			ETeleportType::TeleportPhysics);
@@ -2098,8 +2123,134 @@ bool ASquadUnit::GetIsCoverUsableAgainstTarget(
 	return false;
 }
 
+void ASquadUnit::SetOperatedEmplacement(AActor* Emplacement)
+{
+	AActor* PreviousEmplacement = M_EmplacementOperation.Emplacement.Get();
+	if (PreviousEmplacement == Emplacement)
+	{
+		return;
+	}
+	M_EmplacementOperation.Emplacement = Emplacement;
+	M_EmplacementOperation.bWantsOperatorStanding = false;
+	M_EmplacementOperation.bHasOperatorPlace = false;
+	// Silent: a soldier whose weapon is gone crews the emplacement all the same.
+	if (not IsValid(M_InfantryWeapon))
+	{
+		return;
+	}
+	// The emplacement is a fire restriction of its own, so the cover updates cannot release the rifle by accident.
+	if (IsValid(PreviousEmplacement))
+	{
+		M_InfantryWeapon->SetCoverFireBlocked(PreviousEmplacement, false);
+	}
+	if (IsValid(Emplacement))
+	{
+		M_InfantryWeapon->SetCoverFireBlocked(Emplacement, true);
+	}
+	// His hands are on the emplacement's gun.
+	M_InfantryWeapon->SetActorHiddenInGame(IsValid(Emplacement));
+	// Off the gun while his squad still attacks ground: his own weapon takes the order the gun had.
+	FVector OrderedGround = FVector::ZeroVector;
+	if (not IsValid(Emplacement) && GetActiveAttackGroundLocation(OrderedGround))
+	{
+		M_InfantryWeapon->SetEngageGroundLocation(OrderedGround);
+	}
+}
+
+bool ASquadUnit::TryMoveToCoverPoint(const int64 PointId)
+{
+	UWorld* World = GetWorld();
+	URTSCoverFinderWorldSubsystem* CoverSubsystem = IsValid(World)
+		? World->GetSubsystem<URTSCoverFinderWorldSubsystem>()
+		: nullptr;
+	if (not IsValid(CoverSubsystem) || not IsUnitAlive() || GetIsSuppressed() ||
+		not GetIsSquadEligibleForAutomaticCover())
+	{
+		return false;
+	}
+	FRTSCoverPoint CoverPoint;
+	if (not CoverSubsystem->TryReserveCoverPointById(*this, PointId, CoverPoint))
+	{
+		return false;
+	}
+	// Taking the new point gives up the one he holds and puts him back beside its socket.
+	if (not SetCoverAssignment(CoverPoint, ESquadUnitCoverUseReason::AfterMoveCommand))
+	{
+		CoverSubsystem->ReleaseCoverReservation(*this, CoverPoint.PointId);
+		return false;
+	}
+	if (not StartCoverMovement())
+	{
+		ClearCoverStateInternal(false);
+		return false;
+	}
+	return true;
+}
+
+void ASquadUnit::SetEmplacementWantsOperatorStanding(const bool bWantsOperatorStanding)
+{
+	M_EmplacementOperation.bWantsOperatorStanding = bWantsOperatorStanding;
+	if (not bWantsOperatorStanding && M_CoverRuntimeState.State == ESquadUnitCoverState::Exposed)
+	{
+		ReturnToProtectedCover(TEXT("emplacement operator ducked"));
+	}
+}
+
+bool ASquadUnit::GetIsHoldingCoverSocketAt(const FVector& SocketLocation) const
+{
+	constexpr float SameSocketToleranceCm = 2.0f;
+	// The engine's alive check is not const.
+	return M_CoverMoveGuard.bIsSnappedToCoverSocket && const_cast<ASquadUnit*>(this)->IsUnitAlive() &&
+		M_CoverRuntimeState.AssignedCoverPoint.SnapLocation.Equals(SocketLocation, SameSocketToleranceCm);
+}
+
+void ASquadUnit::SetEmplacementOperatorPlace(const FVector& FeetLocation, const float Yaw)
+{
+	const UCapsuleComponent* UnitCapsule = GetCapsuleComponent();
+	if (not GetIsOperatingEmplacement() || not M_CoverMoveGuard.bIsSnappedToCoverSocket || not IsValid(UnitCapsule))
+	{
+		return;
+	}
+	M_EmplacementOperation.bHasOperatorPlace = true;
+	M_EmplacementOperation.OperatorFeetLocation = FeetLocation;
+	SetActorLocationAndRotation(
+		FeetLocation + FVector::UpVector * UnitCapsule->GetScaledCapsuleHalfHeight(),
+		FRotator(0.0f, Yaw, 0.0f),
+		false,
+		nullptr,
+		ETeleportType::TeleportPhysics);
+}
+
+void ASquadUnit::UpdateProtectedCoverAtEmplacement()
+{
+	M_CoverValidatedTarget.Reset();
+	SetCoverWeaponFireBlocked(true);
+	if (not M_EmplacementOperation.bWantsOperatorStanding)
+	{
+		return;
+	}
+	// The gun already has its target: no pause between two step-outs holds its crew down.
+	M_CoverMoveGuard.EarliestExposeWorldSeconds = 0.0f;
+	ExposeFromStandingCover();
+}
+
+void ASquadUnit::UpdateExposedCoverAtEmplacement()
+{
+	SetCoverWeaponFireBlocked(true);
+	if (M_EmplacementOperation.bWantsOperatorStanding)
+	{
+		return;
+	}
+	ReturnToProtectedCover(TEXT("emplacement has nothing to shoot at"));
+}
+
 void ASquadUnit::UpdateProtectedCover(URTSCoverFinderWorldSubsystem& CoverSubsystem)
 {
+	if (GetIsOperatingEmplacement())
+	{
+		UpdateProtectedCoverAtEmplacement();
+		return;
+	}
 	FVector TargetLocation = FVector::ZeroVector;
 	bool bTargetIsAttackOrder = false;
 	AActor* TargetActor = GetCoverJudgementTarget(TargetLocation, bTargetIsAttackOrder);
@@ -2220,6 +2371,11 @@ void ASquadUnit::UpdateExposedCover(URTSCoverFinderWorldSubsystem& CoverSubsyste
 		AnimBp_SquadUnit->GetCoverAnimAction() != ESquadCoverAnimAction::Exposed)
 	{
 		SetCoverWeaponFireBlocked(true);
+		return;
+	}
+	if (GetIsOperatingEmplacement())
+	{
+		UpdateExposedCoverAtEmplacement();
 		return;
 	}
 
@@ -3411,14 +3567,63 @@ void ASquadUnit::ExecuteAttackGroundCommand(const FVector& TargetLocation)
 	M_ActiveCommand = EAbilityID::IdAttackGround;
 	M_CombatAbilityBeforeRangeClosing = EAbilityID::IdAttackGround;
 	M_RangeClosingRequestID = FAIRequestID::InvalidRequest;
+	M_AttackGroundLocation = TargetLocation;
+	M_EmplacementOperation.bIsRefusedForAttackGroundOrder = false;
+	if (TryGiveAttackGroundToEmplacement(TargetLocation))
+	{
+		// His hands stay on the gun: his own weapon gets no order, so it cannot walk him away from the gun either.
+		return;
+	}
 	if (GetIsValidWeapon())
 	{
 		M_InfantryWeapon->SetEngageGroundLocation(TargetLocation);
 	}
 }
 
+bool ASquadUnit::TryGiveAttackGroundToEmplacement(const FVector& TargetLocation)
+{
+	ARTSTrenchModification* TrenchPosition = GetOperatedTrenchPosition();
+	if (not IsValid(TrenchPosition))
+	{
+		return false;
+	}
+	if (TrenchPosition->TryTakeAttackGroundOrder(TargetLocation))
+	{
+		return true;
+	}
+	// Beyond the gun: he fights the order with his own weapon, from the socket if that reaches.
+	M_EmplacementOperation.bIsRefusedForAttackGroundOrder = true;
+	TrenchPosition->ReleaseOperator();
+	return false;
+}
+
+ARTSTrenchModification* ASquadUnit::GetOperatedTrenchPosition() const
+{
+	return Cast<ARTSTrenchModification>(M_EmplacementOperation.Emplacement.Get());
+}
+
+bool ASquadUnit::GetIsEmplacementRefusedForOrder() const
+{
+	FVector OrderedGround;
+	return M_EmplacementOperation.bIsRefusedForAttackGroundOrder && GetActiveAttackGroundLocation(OrderedGround);
+}
+
+bool ASquadUnit::GetActiveAttackGroundLocation(FVector& OutGroundLocation) const
+{
+	const bool bIsAttackingGround = M_ActiveCommand == EAbilityID::IdAttackGround ||
+		(M_ActiveCommand == EAbilityID::IdNoAbility_MoveCloserToTarget &&
+		 M_CombatAbilityBeforeRangeClosing == EAbilityID::IdAttackGround);
+	OutGroundLocation = M_AttackGroundLocation;
+	return bIsAttackingGround;
+}
+
 void ASquadUnit::TerminateAttackGroundCommand()
 {
+	M_EmplacementOperation.bIsRefusedForAttackGroundOrder = false;
+	if (ARTSTrenchModification* TrenchPosition = GetOperatedTrenchPosition())
+	{
+		TrenchPosition->ClearAttackGroundOrder();
+	}
 	if (M_ActiveCommand == EAbilityID::IdNoAbility_MoveCloserToTarget)
 	{
 		// Unit was moving closer to target.
@@ -3520,31 +3725,140 @@ void ASquadUnit::ApplyMarchSpeed()
 			M_AppliedMarchSpeedMultiplier = UnityMultiplierNudge;
 		}
 	}
-	UnitMovement->MaxWalkSpeed *= M_AppliedMarchSpeedMultiplier;
-	UnitMovement->MaxAcceleration *= M_AppliedMarchSpeedMultiplier;
+	ScaleMovementSpeed(M_AppliedMarchSpeedMultiplier, M_AppliedMarchSpeedMultiplier);
 	M_MarchedMaxWalkSpeed = UnitMovement->MaxWalkSpeed;
 	M_MarchedMaxAcceleration = UnitMovement->MaxAcceleration;
 }
 
 void ASquadUnit::RemoveMarchSpeed()
 {
-	constexpr float SpeedComparisonTolerance = 0.5f;
-	UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	const UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
 	const float AppliedSpeedMultiplier = M_AppliedMarchSpeedMultiplier;
 	M_AppliedMarchSpeedMultiplier = 1.0f;
 	if (not IsValid(UnitMovement) || AppliedSpeedMultiplier == 1.0f)
 	{
 		return;
 	}
-	// Something else set his speed in the meantime; that value already left the march out.
-	if (FMath::IsNearlyEqual(UnitMovement->MaxWalkSpeed, M_MarchedMaxWalkSpeed, SpeedComparisonTolerance))
+	RemoveTrackedSpeedFactor(AppliedSpeedMultiplier, M_MarchedMaxWalkSpeed, M_MarchedMaxAcceleration);
+}
+
+void ASquadUnit::ScaleMovementSpeed(const float WalkSpeedScale, const float AccelerationScale)
+{
+	if (WalkSpeedScale <= 0.0f || AccelerationScale <= 0.0f)
 	{
-		UnitMovement->MaxWalkSpeed /= AppliedSpeedMultiplier;
+		RTSFunctionLibrary::ReportError(
+			"A movement speed factor must be above zero, it is taken out again by dividing: " + GetName());
+		return;
 	}
-	if (FMath::IsNearlyEqual(UnitMovement->MaxAcceleration, M_MarchedMaxAcceleration, SpeedComparisonTolerance))
+	M_ActiveWalkSpeedScale *= WalkSpeedScale;
+	M_ActiveAccelerationScale *= AccelerationScale;
+	MultiplyMovementSpeed(WalkSpeedScale, AccelerationScale);
+}
+
+void ASquadUnit::SetBaseMovementSpeed(const float BaseMaxWalkSpeed, const float BaseMaxAcceleration)
+{
+	UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	if (not IsValid(UnitMovement))
 	{
-		UnitMovement->MaxAcceleration /= AppliedSpeedMultiplier;
+		return;
 	}
+	const float NewMaxWalkSpeed = BaseMaxWalkSpeed * M_ActiveWalkSpeedScale;
+	const float NewMaxAcceleration = BaseMaxAcceleration * M_ActiveAccelerationScale;
+	const bool bHadWalkSpeed = UnitMovement->MaxWalkSpeed > KINDA_SMALL_NUMBER;
+	const bool bHadAcceleration = UnitMovement->MaxAcceleration > KINDA_SMALL_NUMBER;
+	MultiplyMovementSpeed(bHadWalkSpeed ? NewMaxWalkSpeed / UnitMovement->MaxWalkSpeed : 1.0f,
+	                      bHadAcceleration ? NewMaxAcceleration / UnitMovement->MaxAcceleration : 1.0f);
+	UnitMovement->MaxAcceleration = NewMaxAcceleration;
+	if (bM_HasWalkSpeedOverride)
+	{
+		// The fixed walk speed stays; the new base takes effect when it is cleared.
+		M_BaseWalkSpeedUnderOverride = BaseMaxWalkSpeed;
+		return;
+	}
+	UnitMovement->MaxWalkSpeed = NewMaxWalkSpeed;
+}
+
+void ASquadUnit::ScaleBaseWalkSpeed(const float WalkSpeedScale)
+{
+	constexpr float UnchangedAcceleration = 1.0f;
+	M_BaseWalkSpeedUnderOverride *= WalkSpeedScale;
+	MultiplyMovementSpeed(WalkSpeedScale, UnchangedAcceleration);
+}
+
+void ASquadUnit::SetWalkSpeedOverride(const float FixedMaxWalkSpeed)
+{
+	UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	if (not IsValid(UnitMovement) || FixedMaxWalkSpeed <= 0.0f)
+	{
+		return;
+	}
+	if (not bM_HasWalkSpeedOverride)
+	{
+		// The active effects are divided out: one that ends while the speed is fixed must not come back after it.
+		M_BaseWalkSpeedUnderOverride = UnitMovement->MaxWalkSpeed / FMath::Max(M_ActiveWalkSpeedScale, KINDA_SMALL_NUMBER);
+		bM_HasWalkSpeedOverride = true;
+	}
+	UnitMovement->MaxWalkSpeed = FixedMaxWalkSpeed;
+}
+
+void ASquadUnit::ClearWalkSpeedOverride()
+{
+	if (not bM_HasWalkSpeedOverride)
+	{
+		return;
+	}
+	bM_HasWalkSpeedOverride = false;
+	UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	if (not IsValid(UnitMovement))
+	{
+		return;
+	}
+	const float RestoredMaxWalkSpeed = M_BaseWalkSpeedUnderOverride * M_ActiveWalkSpeedScale;
+	UnitMovement->MaxWalkSpeed = RestoredMaxWalkSpeed;
+	// The march and the stress recognise the speed as theirs again when they end.
+	M_MarchedMaxWalkSpeed = RestoredMaxWalkSpeed;
+	M_Stress.StressedMaxWalkSpeed = RestoredMaxWalkSpeed;
+}
+
+void ASquadUnit::MultiplyMovementSpeed(const float WalkSpeedFactor, const float AccelerationFactor)
+{
+	UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	if (not IsValid(UnitMovement))
+	{
+		return;
+	}
+	if (not bM_HasWalkSpeedOverride)
+	{
+		UnitMovement->MaxWalkSpeed *= WalkSpeedFactor;
+	}
+	UnitMovement->MaxAcceleration *= AccelerationFactor;
+	// The march and the stress take their factor out only while the speed is still the one they left behind.
+	M_MarchedMaxWalkSpeed *= WalkSpeedFactor;
+	M_MarchedMaxAcceleration *= AccelerationFactor;
+	M_Stress.StressedMaxWalkSpeed *= WalkSpeedFactor;
+	M_Stress.StressedMaxAcceleration *= AccelerationFactor;
+}
+
+void ASquadUnit::RemoveTrackedSpeedFactor(const float AppliedFactor, const float TrackedMaxWalkSpeed,
+                                          const float TrackedMaxAcceleration)
+{
+	constexpr float SpeedComparisonTolerance = 0.5f;
+	const UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	if (not IsValid(UnitMovement) || AppliedFactor <= 0.0f)
+	{
+		return;
+	}
+	const float InverseFactor = 1.0f / AppliedFactor;
+	M_ActiveWalkSpeedScale *= InverseFactor;
+	M_ActiveAccelerationScale *= InverseFactor;
+	// Something else set his speed to a fixed value in the meantime; that value already left this effect out.
+	const bool bIsWalkSpeedUntouched = FMath::IsNearlyEqual(UnitMovement->MaxWalkSpeed, TrackedMaxWalkSpeed,
+	                                                        SpeedComparisonTolerance);
+	const bool bIsAccelerationUntouched = FMath::IsNearlyEqual(UnitMovement->MaxAcceleration, TrackedMaxAcceleration,
+	                                                           SpeedComparisonTolerance);
+	constexpr float Unchanged = 1.0f;
+	MultiplyMovementSpeed(bIsWalkSpeedUntouched ? InverseFactor : Unchanged,
+	                      bIsAccelerationUntouched ? InverseFactor : Unchanged);
 }
 
 void ASquadUnit::SetMarchSpeedOverride(const float MarchWalkSpeedCms)
@@ -5165,6 +5479,7 @@ void ASquadUnit::FellOutOfWorld(const UDamageType& DamageType)
 		Super::FellOutOfWorld(DamageType);
 		return;
 	}
+	const FVector FallLocation = GetActorLocation();
 	if (M_FellOutOfWorldRecoveries < SquadUnitGroundRecovery::MaxFellOutOfWorldRecoveries
 		&& FRTSUnitGroundRecovery::TryPlaceBackOnGround(*this, GetGroundRecoveryOriginHeight(*this)))
 	{
@@ -5173,6 +5488,14 @@ void ASquadUnit::FellOutOfWorld(const UDamageType& DamageType)
 		{
 			CharacterMovementComponent->StopMovementImmediately();
 			CharacterMovementComponent->SetMovementMode(MOVE_Walking);
+		}
+		// It walked over the map border: the path it was on leads there again, so that path ends here.
+		const UWorld* World = GetWorld();
+		const bool bFellOverBorder = IsValid(World)
+			&& not FRTSUnitGroundRecovery::GetIsInsideLandscapeBorder(*World, FallLocation);
+		if (bFellOverBorder && GetIsValidAISquadUnit())
+		{
+			M_AISquadUnit->StopMovement();
 		}
 		UE_LOG(LogTemp, Warning, TEXT("RTS_FELL_OUT_OF_WORLD %s put back on the ground at %s (recovery %d)"),
 		       *GetName(), *GetActorLocation().ToCompactString(), M_FellOutOfWorldRecoveries);

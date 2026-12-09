@@ -10,6 +10,8 @@
 namespace BehaviourSquadMovementConstants
 {
         constexpr int32 DefaultMovementStackCount = 10;
+        // A multiplier is taken out again by dividing, so it can not be zero.
+        constexpr float MinimumMovementMultiplier = 0.01f;
 }
 
 UBehaviourSquadMovement::UBehaviourSquadMovement()
@@ -30,7 +32,6 @@ void UBehaviourSquadMovement::OnRemoved(AActor* BehaviourOwner)
 {
         RemoveBehaviourFromSquadUnits();
         ClearTrackedUnits();
-        bM_HasAppliedMovementAtLeastOnce = false;
         bM_IsBehaviourActive = false;
         // Make sure to call the bp event.
         Super::OnRemoved(BehaviourOwner);
@@ -40,14 +41,9 @@ void UBehaviourSquadMovement::OnStack(UBehaviour* StackedBehaviour)
 {
         static_cast<void>(StackedBehaviour);
 
+        // The stacked instance puts its own multipliers on the squad when it is added; this one only takes in the
+        // soldiers that joined since. Applying here as well made every stack count three times.
         SetupInitializationForOwner();
-
-        if (not bM_HasAppliedMovementAtLeastOnce)
-        {
-                return;
-        }
-
-        ApplyBehaviourToSquad();
 }
 
 void UBehaviourSquadMovement::SetupInitializationForOwner()
@@ -108,7 +104,6 @@ void UBehaviourSquadMovement::HandleSquadDataLoaded()
         }
 
         ApplyBehaviourToSquad();
-        bM_HasAppliedMovementAtLeastOnce = true;
 }
 
 void UBehaviourSquadMovement::ApplyBehaviourToSquad()
@@ -139,10 +134,14 @@ void UBehaviourSquadMovement::ApplyBehaviourToSquadUnit(ASquadUnit* SquadUnit)
         }
 
         const TWeakObjectPtr<ASquadUnit> SquadUnitPtr = SquadUnit;
-        FBehaviourSquadMovementSettingsCache& MovementCache =
-                M_MovementCachePerSquadUnit.FindOrAdd(SquadUnitPtr, FBehaviourSquadMovementSettingsCache());
+        // One instance changes a soldier once; a second pass would multiply his speed again.
+        if (M_MovementCachePerSquadUnit.Contains(SquadUnitPtr))
+        {
+                return;
+        }
 
-        ApplyMovementToMovementComponent(CharacterMovementComponent, MovementCache);
+        FBehaviourSquadMovementSettingsCache& MovementCache = M_MovementCachePerSquadUnit.Add(SquadUnitPtr);
+        ApplyMovementToSquadUnit(*SquadUnit, *CharacterMovementComponent, MovementCache);
         M_AffectedSquadUnits.AddUnique(SquadUnitPtr);
 }
 
@@ -184,49 +183,39 @@ void UBehaviourSquadMovement::CacheOriginalSettings(UCharacterMovementComponent*
 
 namespace BehaviourSquadMovementHelpers
 {
-        FBehaviourSquadMovementMultipliers CombineMultipliers(const FBehaviourSquadMovementMultipliers& Current,
-                const FBehaviourSquadMovementMultipliers& Additional)
+        float GetDivisibleMultiplier(const float Multiplier)
+        {
+                return FMath::Max(Multiplier, BehaviourSquadMovementConstants::MinimumMovementMultiplier);
+        }
+
+        FBehaviourSquadMovementMultipliers GetDivisibleMultipliers(const FBehaviourSquadMovementMultipliers& Configured)
         {
                 FBehaviourSquadMovementMultipliers Result;
-                Result.MaxWalkSpeedMultiplier = Current.MaxWalkSpeedMultiplier * Additional.MaxWalkSpeedMultiplier;
-                Result.MaxAccelerationMultiplier =
-                        Current.MaxAccelerationMultiplier * Additional.MaxAccelerationMultiplier;
+                Result.MaxWalkSpeedMultiplier = GetDivisibleMultiplier(Configured.MaxWalkSpeedMultiplier);
+                Result.MaxAccelerationMultiplier = GetDivisibleMultiplier(Configured.MaxAccelerationMultiplier);
                 Result.BrakingDecelerationWalkingMultiplier =
-                        Current.BrakingDecelerationWalkingMultiplier * Additional.BrakingDecelerationWalkingMultiplier;
-                Result.GroundFrictionMultiplier = Current.GroundFrictionMultiplier * Additional.GroundFrictionMultiplier;
-                Result.BrakingFrictionFactorMultiplier =
-                        Current.BrakingFrictionFactorMultiplier * Additional.BrakingFrictionFactorMultiplier;
-                Result.RotationRateYawMultiplier = Current.RotationRateYawMultiplier * Additional.RotationRateYawMultiplier;
+                        GetDivisibleMultiplier(Configured.BrakingDecelerationWalkingMultiplier);
+                Result.GroundFrictionMultiplier = GetDivisibleMultiplier(Configured.GroundFrictionMultiplier);
+                Result.BrakingFrictionFactorMultiplier = GetDivisibleMultiplier(Configured.BrakingFrictionFactorMultiplier);
+                Result.RotationRateYawMultiplier = GetDivisibleMultiplier(Configured.RotationRateYawMultiplier);
                 return Result;
         }
 }
 
-void UBehaviourSquadMovement::ApplyMovementToMovementComponent(UCharacterMovementComponent* MovementComponent,
-        FBehaviourSquadMovementSettingsCache& Cache) const
+void UBehaviourSquadMovement::ApplyMovementToSquadUnit(ASquadUnit& SquadUnit,
+        UCharacterMovementComponent& MovementComponent, FBehaviourSquadMovementSettingsCache& Cache) const
 {
-        if (MovementComponent == nullptr)
-        {
-                return;
-        }
+        CacheOriginalSettings(&MovementComponent, Cache);
 
-        CacheOriginalSettings(MovementComponent, Cache);
+        Cache.CurrentAppliedMultiplier = BehaviourSquadMovementHelpers::GetDivisibleMultipliers(BehaviourMovementMultipliers);
+        const FBehaviourSquadMovementMultipliers& Applied = Cache.CurrentAppliedMultiplier;
 
-        Cache.CurrentAppliedMultiplier =
-                BehaviourSquadMovementHelpers::CombineMultipliers(Cache.CurrentAppliedMultiplier,
-                        BehaviourMovementMultipliers);
-
-        MovementComponent->MaxWalkSpeed = Cache.BaseMaxWalkSpeed * Cache.CurrentAppliedMultiplier.MaxWalkSpeedMultiplier;
-        MovementComponent->MaxAcceleration =
-                Cache.BaseMaxAcceleration * Cache.CurrentAppliedMultiplier.MaxAccelerationMultiplier;
-        MovementComponent->BrakingDecelerationWalking = Cache.BaseBrakingDecelerationWalking *
-                Cache.CurrentAppliedMultiplier.BrakingDecelerationWalkingMultiplier;
-        MovementComponent->GroundFriction = Cache.BaseGroundFriction *
-                Cache.CurrentAppliedMultiplier.GroundFrictionMultiplier;
-        MovementComponent->BrakingFrictionFactor = Cache.BaseBrakingFrictionFactor *
-                Cache.CurrentAppliedMultiplier.BrakingFrictionFactorMultiplier;
-
-        const float NewYawRotationRate = Cache.BaseRotationRate.Yaw * Cache.CurrentAppliedMultiplier.RotationRateYawMultiplier;
-        MovementComponent->RotationRate.Yaw = NewYawRotationRate;
+        // Walk speed and acceleration go through the soldier: his march and stress change them too.
+        SquadUnit.ScaleMovementSpeed(Applied.MaxWalkSpeedMultiplier, Applied.MaxAccelerationMultiplier);
+        MovementComponent.BrakingDecelerationWalking *= Applied.BrakingDecelerationWalkingMultiplier;
+        MovementComponent.GroundFriction *= Applied.GroundFrictionMultiplier;
+        MovementComponent.BrakingFrictionFactor *= Applied.BrakingFrictionFactorMultiplier;
+        MovementComponent.RotationRate.Yaw *= Applied.RotationRateYawMultiplier;
 }
 
 void UBehaviourSquadMovement::RestoreMovementForUnit(ASquadUnit* SquadUnit)
@@ -251,12 +240,15 @@ void UBehaviourSquadMovement::RestoreMovementForUnit(ASquadUnit* SquadUnit)
 
         if (MovementCache->bHasCachedValues)
         {
-                CharacterMovementComponent->MaxWalkSpeed = MovementCache->BaseMaxWalkSpeed;
-                CharacterMovementComponent->MaxAcceleration = MovementCache->BaseMaxAcceleration;
-                CharacterMovementComponent->BrakingDecelerationWalking = MovementCache->BaseBrakingDecelerationWalking;
-                CharacterMovementComponent->GroundFriction = MovementCache->BaseGroundFriction;
-                CharacterMovementComponent->BrakingFrictionFactor = MovementCache->BaseBrakingFrictionFactor;
-                CharacterMovementComponent->RotationRate = MovementCache->BaseRotationRate;
+                // Divided out and not set back to the cached values: the speed at the start may have held a stress
+                // or march bonus that ended since, and setting it back made that bonus permanent.
+                const FBehaviourSquadMovementMultipliers& Applied = MovementCache->CurrentAppliedMultiplier;
+                SquadUnit->ScaleMovementSpeed(1.0f / Applied.MaxWalkSpeedMultiplier,
+                                              1.0f / Applied.MaxAccelerationMultiplier);
+                CharacterMovementComponent->BrakingDecelerationWalking /= Applied.BrakingDecelerationWalkingMultiplier;
+                CharacterMovementComponent->GroundFriction /= Applied.GroundFrictionMultiplier;
+                CharacterMovementComponent->BrakingFrictionFactor /= Applied.BrakingFrictionFactorMultiplier;
+                CharacterMovementComponent->RotationRate.Yaw /= Applied.RotationRateYawMultiplier;
         }
 
         M_MovementCachePerSquadUnit.Remove(SquadUnitPtr);

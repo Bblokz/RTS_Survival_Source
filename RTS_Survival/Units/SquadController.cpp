@@ -582,12 +582,8 @@ void ASquadController::ApplyExperienceWalkSpeedMultiplierToSoldiers(const float 
 	M_ExperienceWalkSpeedMultiplier *= WalkSpeedMultiplier;
 	for (ASquadUnit* EachSquadUnit : GetSquadUnitsChecked())
 	{
-		UCharacterMovementComponent* MovementComponent = EachSquadUnit->GetCharacterMovement();
-		if (not IsValid(MovementComponent))
-		{
-			continue;
-		}
-		MovementComponent->MaxWalkSpeed *= WalkSpeedMultiplier;
+		// Through the soldier, so a march or stress that is on him right now still finds its own speed to undo.
+		EachSquadUnit->ScaleBaseWalkSpeed(WalkSpeedMultiplier);
 	}
 }
 
@@ -2042,6 +2038,8 @@ ESquadPathFindingError ASquadController::GeneratePaths_ExeQuery(UNavigationSyste
 	{
 		return Error;
 	}
+	// Each soldier gets a copy of this path, so it is completed here, before the copies are made.
+	FRTSNavigationHelpers::ContinueSearchLimitedPath(*NavSystem, PFQuery, *PathResult.Path);
 	PathResult.Path->EnableRecalculationOnInvalidation(true);
 	OutNavPath = PathResult.Path;
 	return ESquadPathFindingError::NoError;
@@ -4412,11 +4410,8 @@ void ASquadController::InitSquadData_SetValues(const float MaxWalkSpeed, const f
 	const float ExperienceAdjustedWalkSpeed = MaxWalkSpeed * M_ExperienceWalkSpeedMultiplier;
 	for (const auto EachSqUnit : M_TSquadUnits)
 	{
-		if (IsValid(EachSqUnit->GetCharacterMovement()))
-		{
-			EachSqUnit->GetCharacterMovement()->MaxWalkSpeed = ExperienceAdjustedWalkSpeed;
-			EachSqUnit->GetCharacterMovement()->MaxAcceleration = MaxAcceleration;
-		}
+		// Keeps a retreat, sprint, march or stress that is on the soldier right now.
+		EachSqUnit->SetBaseMovementSpeed(ExperienceAdjustedWalkSpeed, MaxAcceleration);
 		if (IsValid(EachSqUnit->HealthComponent))
 		{
 			EachSqUnit->HealthComponent->InitHealthAndResistance(ResistanceData, TechAdjustedMaxHealth);

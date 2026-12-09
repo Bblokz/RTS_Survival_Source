@@ -1620,14 +1620,16 @@ void ATeamWeaponController::ApplyPushedMoveSpeedOverrideToSquad()
 			continue;
 		}
 
-		UCharacterMovementComponent* CharacterMovement = SquadUnit->GetCharacterMovement();
+		const UCharacterMovementComponent* CharacterMovement = SquadUnit->GetCharacterMovement();
 		if (not IsValid(CharacterMovement))
 		{
 			continue;
 		}
 
+		// The soldier restores his own speed afterwards: stress or a promotion during the push would make a
+		// speed that was stored here wrong.
 		M_PushedMoveOriginalUnitSpeeds.Add(SquadUnit, CharacterMovement->MaxWalkSpeed);
-		CharacterMovement->MaxWalkSpeed = PushedMoveSpeed;
+		SquadUnit->SetWalkSpeedOverride(PushedMoveSpeed);
 	}
 }
 
@@ -1641,13 +1643,7 @@ void ATeamWeaponController::RestorePushedMoveSpeedOverride()
 			continue;
 		}
 
-		UCharacterMovementComponent* CharacterMovement = SquadUnit->GetCharacterMovement();
-		if (not IsValid(CharacterMovement))
-		{
-			continue;
-		}
-
-		CharacterMovement->MaxWalkSpeed = OriginalSpeedPair.Value;
+		SquadUnit->ClearWalkSpeedOverride();
 	}
 
 	M_PushedMoveOriginalUnitSpeeds.Empty();

@@ -59,6 +59,8 @@ struct FBehaviourSquadMovementSettingsCache
         UPROPERTY()
         FRotator BaseRotationRate = FRotator::ZeroRotator;
 
+        // What this behaviour put on the soldier; taken out again by dividing, so other effects that came or went
+        // in the meantime keep their part.
         UPROPERTY()
         FBehaviourSquadMovementMultipliers CurrentAppliedMultiplier;
 
@@ -97,12 +99,13 @@ private:
         void CacheOriginalSettings(UCharacterMovementComponent* MovementComponent,
                                    FBehaviourSquadMovementSettingsCache& Cache) const;
         /**
-         * @brief Apply configured multipliers to a movement component using cached values.
+         * @brief Puts the configured multipliers on one soldier, once, and remembers them for the removal.
+         * @param SquadUnit Soldier that owns the movement component; walk speed and acceleration go through him.
          * @param MovementComponent Character movement component receiving the changes.
-         * @param Cache Previously cached defaults and accumulated multipliers for this unit.
+         * @param Cache Remembers what was applied to this soldier.
          */
-        void ApplyMovementToMovementComponent(UCharacterMovementComponent* MovementComponent,
-                                              FBehaviourSquadMovementSettingsCache& Cache) const;
+        void ApplyMovementToSquadUnit(ASquadUnit& SquadUnit, UCharacterMovementComponent& MovementComponent,
+                                      FBehaviourSquadMovementSettingsCache& Cache) const;
         void RestoreMovementForUnit(ASquadUnit* SquadUnit);
         void ClearTrackedUnits();
         bool TryGetSquadUnits(TArray<ASquadUnit*>& OutSquadUnits);
@@ -125,6 +128,5 @@ private:
         TMap<TWeakObjectPtr<ASquadUnit>, FBehaviourSquadMovementSettingsCache> M_MovementCachePerSquadUnit;
 
         bool bM_HasRegisteredSquadLoadedCallback = false;
-        bool bM_HasAppliedMovementAtLeastOnce = false;
         bool bM_IsBehaviourActive = false;
 };

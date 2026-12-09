@@ -7,11 +7,16 @@
 namespace SquadRetreatBehaviourConstants
 {
 	constexpr float RetreatMovementMultiplier = 1.5f;
+	constexpr int32 MaxRetreatStackCount = 1;
 }
 
 USquadRetreatBehaviour::USquadRetreatBehaviour()
 {
 	BehaviourLifeTime = EBehaviourLifeTime::Permanent;
+	// One retreat, one speed bonus: a retreat order that runs again must not add a second one, the retreat's end
+	// takes out only one.
+	BehaviourStackRule = EBehaviourStackRule::Exclusive;
+	M_MaxStackCount = SquadRetreatBehaviourConstants::MaxRetreatStackCount;
 	BehaviourMovementMultipliers.MaxWalkSpeedMultiplier = SquadRetreatBehaviourConstants::RetreatMovementMultiplier;
 	BehaviourMovementMultipliers.MaxAccelerationMultiplier = SquadRetreatBehaviourConstants::RetreatMovementMultiplier;
 	BehaviourIcon = EBehaviourIcon::FallbackToHQ;

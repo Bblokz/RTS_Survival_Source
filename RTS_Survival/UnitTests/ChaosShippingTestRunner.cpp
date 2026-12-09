@@ -28,6 +28,11 @@
 #if RTS_WITH_SHIPPING_MAP_TESTS
 
 #include "EngineUtils.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "LandscapeProxy.h"
 #include "Engine/World.h"
 #include "GameFramework/DamageType.h"
 #include "HAL/PlatformMisc.h"
@@ -56,6 +61,8 @@
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Behaviours/Derived/BehaviourSquadRetreat/SquadRetreatBehaviour.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -93,6 +100,18 @@ namespace RTS::UnitTests::Chaos
 	constexpr float OffMapOffsetCm = 1000000.f;
 	constexpr float BelowGroundOffsetCm = 100000.f;
 	constexpr float FellOutOfWorldZ = -200000.f;
+	// A soldier this far past the landscape border, or this high above the landscape's top, was thrown off the map.
+	constexpr float SoldierOutsideMapMarginCm = 10000.f;
+	constexpr float SoldierAboveMapMarginCm = 30000.f;
+	// A shown soldier that moves faster than this between two frames was teleported or thrown; logged for diagnosis.
+	constexpr float SoldierJumpSpeedCmPerSecond = 6000.f;
+	constexpr float SoldierJumpMinDistanceCm = 600.f;
+	constexpr int32 MaxLoggedSoldierJumps = 40;
+	// No soldier walks this fast, also not with retreat, sprint, stress and veterancy on him at once.
+	constexpr float RunawayWalkSpeedCmPerSecond = 4000.f;
+	// Stands in for a stress or march that starts before a retreat and ends during it.
+	constexpr float OverlappingSpeedEffectFactor = 1.5f;
+	constexpr float SpeedEffectTolerance = 0.01f;
 	constexpr float TrenchStepCm = 120.f;
 	constexpr float TrenchCircleRadiusCm = 700.f;
 	constexpr float TrenchStartFromHQCm = 2500.f;
@@ -280,6 +299,12 @@ private:
 	// --- Checks ---
 	void Check(bool bPassed, const FString& Name, const FString& Details = FString());
 	void SampleUnitInvariants();
+	void SampleSoldierMotion(float DeltaTime);
+	void CountRunawayWalkSpeed(const ASquadUnit& Soldier);
+	void CheckSpeedEffectsUndoCleanly();
+	ASquadController* FindSquadForSpeedEffectCheck() const;
+	FBox GetMapBoundsForSoldiers();
+	FString DescribeSoldierMotion(const ASquadUnit& Soldier) const;
 	void CheckStaleUnitManagerEntries(const FString& When);
 	void CheckOrphanedBxps(const FString& When);
 	void CheckNoTrenchPreviewLeft(const FString& When);
@@ -313,6 +338,14 @@ private:
 	int32 M_ChecksFailed = 0;
 	int32 M_NaNUnits = 0;
 	int32 M_FellUnits = 0;
+	// Living soldiers found far outside the map: thrown or teleported there, they never fall under the world.
+	int32 M_FlungSoldiers = 0;
+	int32 M_LoggedSoldierJumps = 0;
+	// Soldiers whose walk speed ran away: speed effects that stacked or were never taken out again.
+	int32 M_RunawaySpeedSoldiers = 0;
+	bool bM_HasCheckedSpeedEffects = false;
+	TMap<TWeakObjectPtr<const ASquadUnit>, FVector> M_LastSoldierLocations;
+	FBox M_MapBoundsForSoldiers = FBox(ForceInit);
 	int32 M_ErrorsAtStart = 0;
 	TArray<FString> M_FailedCheckNames;
 	// Phases that found nothing to test on this map; listed in the result so a PASS cannot hide them.
@@ -500,6 +533,7 @@ void FRTSChaosShippingTestRunner::Tick(const float DeltaTime)
 		return;
 	}
 	TickPendingKills();
+	SampleSoldierMotion(DeltaTime);
 	if (GetSeconds() >= M_NextInvariantSampleSeconds)
 	{
 		M_NextInvariantSampleSeconds = GetSeconds() + InvariantSampleSeconds;
@@ -592,9 +626,10 @@ void FRTSChaosShippingTestRunner::Finish()
 	const int32 ErrorsDuringChaos = M_LogCounter->GetTotal() - M_ErrorsAtStart;
 	const bool bPassed = M_ChecksFailed == 0;
 	UE_LOG(LogRTSChaos, Display,
-	       TEXT("RTS_CHAOS RESULT %s checks_passed=%d checks_failed=%d dispatches=%d dispatch_errors=%d kills=%d nan_units=%d fell_units=%d errors=%d failed=[%s] skipped=[%s]"),
+	       TEXT("RTS_CHAOS RESULT %s checks_passed=%d checks_failed=%d dispatches=%d dispatch_errors=%d kills=%d nan_units=%d fell_units=%d flung_soldiers=%d runaway_speed_soldiers=%d errors=%d failed=[%s] skipped=[%s]"),
 	       bPassed ? TEXT("PASS") : TEXT("FAIL"), M_ChecksPassed, M_ChecksFailed, M_Dispatches, M_DispatchErrors,
-	       M_Kills, M_NaNUnits, M_FellUnits, ErrorsDuringChaos, *FString::Join(M_FailedCheckNames, TEXT(",")),
+	       M_Kills, M_NaNUnits, M_FellUnits, M_FlungSoldiers, M_RunawaySpeedSoldiers, ErrorsDuringChaos,
+	       *FString::Join(M_FailedCheckNames, TEXT(",")),
 	       *FString::Join(M_SkippedPhases, TEXT(",")));
 	if (bM_ExitOnComplete && not bM_SmokeTestOwnsExit)
 	{
@@ -1854,6 +1889,219 @@ void FRTSChaosShippingTestRunner::SampleUnitInvariants()
 	}
 }
 
+FBox FRTSChaosShippingTestRunner::GetMapBoundsForSoldiers()
+{
+	if (M_MapBoundsForSoldiers.IsValid || not M_World.IsValid())
+	{
+		return M_MapBoundsForSoldiers;
+	}
+	for (TActorIterator<ALandscapeProxy> Landscape(M_World.Get()); Landscape; ++Landscape)
+	{
+		M_MapBoundsForSoldiers += Landscape->GetComponentsBoundingBox(true);
+	}
+	if (M_MapBoundsForSoldiers.IsValid)
+	{
+		M_MapBoundsForSoldiers.Min -= FVector(SoldierOutsideMapMarginCm, SoldierOutsideMapMarginCm, -FellOutOfWorldZ);
+		M_MapBoundsForSoldiers.Max += FVector(SoldierOutsideMapMarginCm, SoldierOutsideMapMarginCm, SoldierAboveMapMarginCm);
+	}
+	return M_MapBoundsForSoldiers;
+}
+
+FString FRTSChaosShippingTestRunner::DescribeSoldierMotion(const ASquadUnit& Soldier) const
+{
+	const UCharacterMovementComponent* Movement = Soldier.GetCharacterMovement();
+	const USkeletalMeshComponent* Mesh = Soldier.GetMesh();
+	const UAnimInstance* AnimInstance = IsValid(Mesh) ? Mesh->GetAnimInstance() : nullptr;
+	const UPrimitiveComponent* Base = Soldier.GetMovementBase();
+	const USceneComponent* Root = Soldier.GetRootComponent();
+	const USceneComponent* AttachParent = IsValid(Root) ? Root->GetAttachParent() : nullptr;
+	return FString::Printf(
+		TEXT("mode=%d velocity=%s base=%s.%s attached_to=%s.%s hidden=%d collision=%d command=%d root_motion=%d montage=%s tick_interval=%.2f"),
+		IsValid(Movement) ? static_cast<int32>(Movement->MovementMode) : -1,
+		IsValid(Movement) ? *Movement->Velocity.ToCompactString() : TEXT("-"),
+		IsValid(Base) ? *GetNameSafe(Base->GetOwner()) : TEXT("none"), *GetNameSafe(Base),
+		IsValid(AttachParent) ? *GetNameSafe(AttachParent->GetOwner()) : TEXT("none"), *GetNameSafe(AttachParent),
+		Soldier.IsHidden() ? 1 : 0, Soldier.GetActorEnableCollision() ? 1 : 0,
+		static_cast<int32>(Soldier.GetActiveCommand()), Soldier.IsPlayingRootMotion() ? 1 : 0,
+		IsValid(AnimInstance) ? *GetNameSafe(AnimInstance->GetCurrentActiveMontage()) : TEXT("-"),
+		IsValid(Movement) ? Movement->PrimaryComponentTick.TickInterval : -1.f);
+}
+
+void FRTSChaosShippingTestRunner::SampleSoldierMotion(const float DeltaTime)
+{
+	const FBox MapBounds = GetMapBoundsForSoldiers();
+	TMap<TWeakObjectPtr<const ASquadUnit>, FVector> Locations;
+	for (TActorIterator<ASquadUnit> Soldier(M_World.Get()); Soldier; ++Soldier)
+	{
+		if (not GetIsAlive(*Soldier))
+		{
+			continue;
+		}
+		const FVector Location = Soldier->GetActorLocation();
+		Locations.Add(*Soldier, Location);
+		CountRunawayWalkSpeed(**Soldier);
+		const FVector* Previous = M_LastSoldierLocations.Find(*Soldier);
+		const float Moved = Previous ? static_cast<float>(FVector::Dist(*Previous, Location)) : 0.f;
+		const bool bJumped = not Soldier->IsHidden() && Moved > SoldierJumpMinDistanceCm
+			&& Moved > SoldierJumpSpeedCmPerSecond * FMath::Max(DeltaTime, KINDA_SMALL_NUMBER);
+		if (bJumped && M_LoggedSoldierJumps < MaxLoggedSoldierJumps)
+		{
+			++M_LoggedSoldierJumps;
+			UE_LOG(LogRTSChaos, Warning, TEXT("RTS_CHAOS soldier_jump unit=%s from=%s to=%s dt=%.3f phase=%d %s"),
+			       *Soldier->GetName(), *Previous->ToCompactString(), *Location.ToCompactString(), DeltaTime,
+			       static_cast<int32>(M_Phase), *DescribeSoldierMotion(**Soldier));
+		}
+		const bool bOutsideMap = MapBounds.IsValid && not Location.ContainsNaN() && not MapBounds.IsInsideOrOn(Location);
+		if (not bOutsideMap || M_PositionOffenders.Contains(Soldier->GetName()))
+		{
+			continue;
+		}
+		M_PositionOffenders.Add(Soldier->GetName());
+		++M_FlungSoldiers;
+		UE_LOG(LogRTSChaos, Warning, TEXT("RTS_CHAOS flung_soldier unit=%s location=%s phase=%d %s"), *Soldier->GetName(),
+		       *Location.ToCompactString(), static_cast<int32>(M_Phase), *DescribeSoldierMotion(**Soldier));
+	}
+	M_LastSoldierLocations = MoveTemp(Locations);
+}
+
+void FRTSChaosShippingTestRunner::CountRunawayWalkSpeed(const ASquadUnit& Soldier)
+{
+	const UCharacterMovementComponent* Movement = Soldier.GetCharacterMovement();
+	if (not IsValid(Movement) || Movement->MaxWalkSpeed < RunawayWalkSpeedCmPerSecond)
+	{
+		return;
+	}
+	const FString OffenderKey = Soldier.GetName() + TEXT("_walk_speed");
+	if (M_PositionOffenders.Contains(OffenderKey))
+	{
+		return;
+	}
+	M_PositionOffenders.Add(OffenderKey);
+	++M_RunawaySpeedSoldiers;
+	UE_LOG(LogRTSChaos, Warning,
+	       TEXT("RTS_CHAOS runaway_walk_speed unit=%s max_walk_speed=%.0f max_acceleration=%.0f phase=%d %s"),
+	       *Soldier.GetName(), Movement->MaxWalkSpeed, Movement->MaxAcceleration, static_cast<int32>(M_Phase),
+	       *DescribeSoldierMotion(Soldier));
+}
+
+ASquadController* FRTSChaosShippingTestRunner::FindSquadForSpeedEffectCheck() const
+{
+	for (AActor* Unit : GatherUnits(PlayerIndex, false))
+	{
+		ASquadController* Squad = Cast<ASquadController>(Unit);
+		if (not IsValid(Squad) || not Squad->GetIsSquadFullyLoaded())
+		{
+			continue;
+		}
+		const UBehaviourComp* Behaviours = Squad->GetBehaviourComponentOfSquad();
+		// A squad that is retreating right now would lose its own retreat behaviour to this check.
+		const bool bIsRetreating = not IsValid(Behaviours)
+			|| Behaviours->GetBehavioursByClass(USquadRetreatBehaviour::StaticClass()).Num() > 0;
+		if (not bIsRetreating && Squad->GetSquadUnitsChecked().Num() > 0)
+		{
+			return Squad;
+		}
+	}
+	return nullptr;
+}
+
+/**
+ * @brief A fixed walk speed, as a crew has while it pushes its gun, with one effect that ends and one that
+ * starts while the speed is fixed.
+ * @param Soldiers The soldiers to try it on; they end with the speed they started with.
+ * @param SpeedsBefore Their walk speeds before the check, in the same order.
+ * @return Largest relative walk speed error: against the fixed speed while it is held, and afterwards against
+ * the speed that the effects still active give.
+ */
+float MeasureWalkSpeedOverrideError(const TArray<ASquadUnit*>& Soldiers, const TArray<float>& SpeedsBefore)
+{
+	constexpr float FixedWalkSpeed = 90.f;
+	const float Effect = OverlappingSpeedEffectFactor;
+	float LargestError = 0.f;
+	const auto AddError = [&LargestError](const ASquadUnit& Soldier, const float Expected)
+	{
+		const float Now = Soldier.GetCharacterMovement()->MaxWalkSpeed;
+		LargestError = FMath::Max(LargestError, FMath::Abs(Now - Expected) / FMath::Max(Expected, KINDA_SMALL_NUMBER));
+	};
+	for (int32 Index = 0; Index < Soldiers.Num(); ++Index)
+	{
+		ASquadUnit& Soldier = *Soldiers[Index];
+		Soldier.ScaleMovementSpeed(Effect, Effect);
+		Soldier.SetWalkSpeedOverride(FixedWalkSpeed);
+		Soldier.ScaleMovementSpeed(1.f / Effect, 1.f / Effect);
+		AddError(Soldier, FixedWalkSpeed);
+		Soldier.ScaleMovementSpeed(Effect, Effect);
+		AddError(Soldier, FixedWalkSpeed);
+		Soldier.ClearWalkSpeedOverride();
+		AddError(Soldier, SpeedsBefore[Index] * Effect);
+		Soldier.ScaleMovementSpeed(1.f / Effect, 1.f / Effect);
+		AddError(Soldier, SpeedsBefore[Index]);
+	}
+	return LargestError;
+}
+
+/**
+ * A retreat ordered twice and ended twice, and a retreat that outlives a stress or march that started before it:
+ * afterwards every soldier must walk exactly as fast as before. Both left soldiers faster for good.
+ */
+void FRTSChaosShippingTestRunner::CheckSpeedEffectsUndoCleanly()
+{
+	ASquadController* Squad = bM_HasCheckedSpeedEffects ? nullptr : FindSquadForSpeedEffectCheck();
+	if (not IsValid(Squad))
+	{
+		return;
+	}
+	bM_HasCheckedSpeedEffects = true;
+	UBehaviourComp* Behaviours = Squad->GetBehaviourComponentOfSquad();
+	const TArray<ASquadUnit*> Soldiers = Squad->GetSquadUnitsChecked();
+	const TSubclassOf<UBehaviour> Retreat = USquadRetreatBehaviour::StaticClass();
+	// Largest relative difference between the walk speed now and the given speeds times the expected factor.
+	const auto GetLargestSpeedError = [&Soldiers](const TArray<float>& Speeds, const float ExpectedFactor)
+	{
+		float LargestError = 0.f;
+		for (int32 Index = 0; Index < Soldiers.Num(); ++Index)
+		{
+			const float Expected = FMath::Max(Speeds[Index] * ExpectedFactor, KINDA_SMALL_NUMBER);
+			const float Now = Soldiers[Index]->GetCharacterMovement()->MaxWalkSpeed;
+			LargestError = FMath::Max(LargestError, FMath::Abs(Now - Expected) / Expected);
+		}
+		return LargestError;
+	};
+	TArray<float> SpeedsBefore;
+	for (const ASquadUnit* Soldier : Soldiers)
+	{
+		SpeedsBefore.Add(Soldier->GetCharacterMovement()->MaxWalkSpeed);
+	}
+	Behaviours->AddBehaviour(Retreat);
+	const float RetreatFactor = SpeedsBefore[0] > KINDA_SMALL_NUMBER
+		                            ? Soldiers[0]->GetCharacterMovement()->MaxWalkSpeed / SpeedsBefore[0]
+		                            : 1.f;
+	Behaviours->AddBehaviour(Retreat);
+	const float ErrorWhileOrderedTwice = GetLargestSpeedError(SpeedsBefore, RetreatFactor);
+	Behaviours->RemoveBehaviour(Retreat);
+	Behaviours->RemoveBehaviour(Retreat);
+	const float ErrorAfterOrderedTwice = GetLargestSpeedError(SpeedsBefore, 1.f);
+	for (ASquadUnit* Soldier : Soldiers)
+	{
+		Soldier->ScaleMovementSpeed(OverlappingSpeedEffectFactor, OverlappingSpeedEffectFactor);
+	}
+	Behaviours->AddBehaviour(Retreat);
+	for (ASquadUnit* Soldier : Soldiers)
+	{
+		Soldier->ScaleMovementSpeed(1.f / OverlappingSpeedEffectFactor, 1.f / OverlappingSpeedEffectFactor);
+	}
+	Behaviours->RemoveBehaviour(Retreat);
+	const float ErrorAfterOverlap = GetLargestSpeedError(SpeedsBefore, 1.f);
+	const float ErrorWithFixedSpeed = MeasureWalkSpeedOverrideError(Soldiers, SpeedsBefore);
+	const bool bUndoneCleanly = ErrorWhileOrderedTwice < SpeedEffectTolerance
+		&& ErrorAfterOrderedTwice < SpeedEffectTolerance && ErrorAfterOverlap < SpeedEffectTolerance
+		&& ErrorWithFixedSpeed < SpeedEffectTolerance;
+	Check(bUndoneCleanly, TEXT("squad_speed_effects_undo_cleanly"),
+	      FString::Printf(TEXT("squad=%s soldiers=%d retreat_factor=%.2f error_while_twice=%.3f error_after_twice=%.3f error_after_overlap=%.3f error_with_fixed_speed=%.3f"),
+	                      *Squad->GetName(), Soldiers.Num(), RetreatFactor, ErrorWhileOrderedTwice,
+	                      ErrorAfterOrderedTwice, ErrorAfterOverlap, ErrorWithFixedSpeed));
+}
+
 void FRTSChaosShippingTestRunner::CheckStaleUnitManagerEntries(const FString& When)
 {
 	const UGameUnitManager* Manager = GetGameUnitManager();
@@ -1959,8 +2207,11 @@ void FRTSChaosShippingTestRunner::RunPhaseEndChecks(const FString& When)
 {
 	CheckStaleUnitManagerEntries(When);
 	CheckResourcesNotNegative(When);
-	Check(M_NaNUnits == 0 && M_FellUnits == 0, TEXT("units_have_sane_positions_") + When,
-	      FString::Printf(TEXT("nan=%d fell=%d"), M_NaNUnits, M_FellUnits));
+	Check(M_NaNUnits == 0 && M_FellUnits == 0 && M_FlungSoldiers == 0, TEXT("units_have_sane_positions_") + When,
+	      FString::Printf(TEXT("nan=%d fell=%d flung_soldiers=%d"), M_NaNUnits, M_FellUnits, M_FlungSoldiers));
+	Check(M_RunawaySpeedSoldiers == 0, TEXT("soldiers_have_sane_walk_speed_") + When,
+	      FString::Printf(TEXT("runaway_speed_soldiers=%d"), M_RunawaySpeedSoldiers));
+	CheckSpeedEffectsUndoCleanly();
 	UE_LOG(LogRTSChaos, Display, TEXT("RTS_CHAOS after_%s dispatches=%d kills=%d errors=%d"), *When, M_Dispatches,
 	       M_Kills, M_LogCounter->GetTotal() - M_ErrorsAtStart);
 }
