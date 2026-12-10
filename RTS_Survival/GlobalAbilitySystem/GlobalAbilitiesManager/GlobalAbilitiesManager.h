@@ -51,7 +51,15 @@ struct FGlobalAbilityCooldownSource
 };
 
 class UW_GA_Description;
+class UGlobalAbility;
 enum class ERTSResourceType : uint8;
+
+/**
+ * A player executed an ability by clicking its target: a point (LineStart == LineEnd) or a strip. Broadcast after the
+ * ability was paid for, before it executes; mission-scripted and enemy executions never broadcast.
+ */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnPlayerGlobalAbilityAimed, UGlobalAbility* /*Ability*/,
+                                       const FVector& /*LineStart*/, const FVector& /*LineEnd*/);
 class UW_GA_Item;
 class UGameUnitManager;
 struct FTrainingOption;
@@ -140,6 +148,10 @@ public:
 	void OnHoveredAbilityButton(UGlobalAbility* HoveredAbility, const bool bIsHover);
 	void OnClickedAbilityButton(UGlobalAbility* ClickedAbility);
 	void OnAbilityFinishedExecuting(UGlobalAbility* Ability);
+
+	// Missions listen to where the player aims (Berlin: a recon flight or air strike over the Reichstag raises the
+	// alarm). Only player clicks broadcast.
+	FOnPlayerGlobalAbilityAimed OnPlayerAbilityAimed;
 	bool TryPayForAbility(UGlobalAbility* Ability) const;
 	bool GetHasActiveAbility() const;
 	FVector GetAircraftBombingSpawnLocation(const UObject* Requester, const FVector& TargetLocation) const;

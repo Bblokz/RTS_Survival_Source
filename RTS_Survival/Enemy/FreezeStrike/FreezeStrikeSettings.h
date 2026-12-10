@@ -224,7 +224,7 @@ public:
 		meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float WarningInnerMarkerFraction = 0.25f;
 
-	// Played for everyone (2D) when the warning ring appears.
+	// Played for everyone (2D) when the warning ring appears. Empty by default: the siren was too much.
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Warning")
 	TSoftObjectPtr<USoundBase> WarningSound;
 

@@ -146,6 +146,8 @@ private:
 	// Checks and pays for a clicked execution; false cancels the activation.
 	bool TryStartClickedExecution();
 	void FinishClickedExecution();
+	// Player clicks only: tells the manager's listeners where this ability was aimed.
+	void BroadcastPlayerAbilityAimed(const FVector& LineStart, const FVector& LineEnd);
 
 	UPROPERTY(Transient)
 	EGlobalAbilityState M_AbilityState = EGlobalAbilityState::NotActivated;

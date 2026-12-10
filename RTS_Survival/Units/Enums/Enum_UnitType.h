@@ -226,6 +226,9 @@ enum class ETankSubtype : uint8
 	Tank_GAZMM_72K UMETA(DisplayName = "Rus GAZ-MM 72-K"),
 	// Unarmed, uncontrollable Opel Blitz that carries supplies from a captured supply point to the HQ.
 	Tank_OpelSupplyTruck UMETA(DisplayName = "Ger Opel Supply Truck"),
+	// T-50 (1941): a small, fast light tank built like a scaled-down T-34, with sloped 37mm plates, a torsion-bar
+	// suspension and the same 20-K 45mm gun as the T-70; tougher and faster than the BT-7, lighter than the T-34.
+	Tank_T50 UMETA(DisplayName = "Rus Light T-50"),
 };
 
 
@@ -365,6 +368,7 @@ static bool Global_GetIsLightTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_T70F:
 	case ETankSubtype::Tank_SU_76:
 	case ETankSubtype::Tank_MS1:
+	case ETankSubtype::Tank_T50:
 		return true;
 	default:
 		return false;
@@ -461,6 +465,7 @@ static bool Global_GetIsSovietTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_ISU_130:
 	case ETankSubtype::Tank_BM13:
 	case ETankSubtype::Tank_MS1:
+	case ETankSubtype::Tank_T50:
 	case ETankSubtype::Tank_KV3:
 	case ETankSubtype::Tank_BTR152A:
 	case ETankSubtype::Tank_GAZMM_72K:

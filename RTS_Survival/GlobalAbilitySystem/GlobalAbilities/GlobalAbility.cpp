@@ -55,6 +55,7 @@ void UGlobalAbility::OnClickedAbilityLocation(const FVector& TargetLocation)
 	{
 		return;
 	}
+	BroadcastPlayerAbilityAimed(TargetLocation, TargetLocation);
 	ExecuteAbilityAtLocation(TargetLocation);
 	FinishClickedExecution();
 }
@@ -65,6 +66,7 @@ void UGlobalAbility::OnClickedAbilityLine(const FVector& LineStart, const FVecto
 	{
 		return;
 	}
+	BroadcastPlayerAbilityAimed(LineStart, LineEnd);
 	ExecuteAbilityAlongLine(LineStart, LineEnd);
 	FinishClickedExecution();
 }
@@ -87,6 +89,15 @@ bool UGlobalAbility::TryStartClickedExecution()
 	}
 	ResetAbilityEndedBroadcast();
 	return true;
+}
+
+void UGlobalAbility::BroadcastPlayerAbilityAimed(const FVector& LineStart, const FVector& LineEnd)
+{
+	if (not IsOwnedByPlayer() || not M_GlobalAbilitiesManager.IsValid())
+	{
+		return;
+	}
+	M_GlobalAbilitiesManager->OnPlayerAbilityAimed.Broadcast(this, LineStart, LineEnd);
 }
 
 void UGlobalAbility::FinishClickedExecution()

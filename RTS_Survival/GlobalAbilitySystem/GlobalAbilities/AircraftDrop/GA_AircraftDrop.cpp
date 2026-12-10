@@ -263,7 +263,8 @@ void UGA_AircraftDrop::SpawnTankDropAircraft(
 	};
 
 	const bool bIsSpawnQueued = TankWithOffset.TankClassOverride.IsNull()
-		                            ? AsyncSpawner->AsyncSpawnOptionAtLocation(
+		                            ? AsyncSpawner->AsyncSpawnOptionForPlayer(
+			                            GetOwningPlayer(),
 			                            TankTrainingOption,
 			                            TankSpawnLocation,
 			                            const_cast<UGA_AircraftDrop*>(this),

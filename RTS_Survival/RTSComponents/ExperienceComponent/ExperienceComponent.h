@@ -27,6 +27,13 @@ public:
 
 	void ReceiveExperience(const float Amount);
 
+	/**
+	 * @brief Raises the unit to at least this veterancy level at once, e.g. a skirmish AI's starting rank on high
+	 * difficulty. Does nothing when the unit is already there or the level does not exist.
+	 * @param LevelIndex Index into the experience levels (0 = first promotion).
+	 */
+	void GrantLevelsUpTo(const int32 LevelIndex);
+
 	inline float GetExperienceWorth() const { return M_ExperienceWorth; };
 
 	// -1 until the first promotion; index into the experience levels (and into LevelUpBehaviourPerLevel).

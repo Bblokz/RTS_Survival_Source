@@ -382,7 +382,9 @@ void UGA_Paratroopers::SpawnSquadForRun(const int32 RunId, const ESquadSubtype S
 		M_ParatroopersSettings.SquadSubtypes.Num());
 	++Run->PendingSquadSpawns;
 	TWeakObjectPtr<UGA_Paratroopers> WeakThis(this);
-	const bool bRequested = AsyncSpawner->AsyncSpawnOptionAtLocation(
+	// The ability's player picks the director squad class (the human has none and gets the spawner's class).
+	const bool bRequested = AsyncSpawner->AsyncSpawnOptionForPlayer(
+		GetOwningPlayer(),
 		FTrainingOption(EAllUnitType::UNType_Squad, static_cast<uint8>(SquadSubtype)),
 		SpawnLocation,
 		this,

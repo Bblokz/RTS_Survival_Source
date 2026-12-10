@@ -38,6 +38,14 @@ namespace GrenadeComponentConstants
 	constexpr float TargetVehicleSearchRadius = 300.f;
 	// A target vehicle that drove further than this many throw ranges from the thrower is no longer followed.
 	constexpr float MaxTrackedVehicleRangeMultiplier = 2.f;
+	// Fire grenades (molotovs) hit soldiers this much harder, on the impact and on every burn tick. Vehicles and
+	// buildings keep the authored values.
+	constexpr float FireGrenadeInfantryDamageMlt = 3.f;
+
+	float GetInfantryDamageMlt(const ERTSDamageType DamageType)
+	{
+		return DamageType == ERTSDamageType::Fire ? FireGrenadeInfantryDamageMlt : 1.f;
+	}
 
 	/**
 	 * @brief Closest hull of an armored vehicle the thrower fights around a location.
@@ -534,7 +542,8 @@ void AGrenadeActor::Explode()
 			ActorsToIgnore,
 			EVehicleModuleSplashPolicy::DamageExternalModules,
 			static_cast<EWeaponShellType>(0),
-			FalloffDistance);
+			FalloffDistance,
+			GrenadeComponentConstants::GetInfantryDamageMlt(DamageParams.DamageType));
 	}
 
 	StartBurnArea(DamageParams, ExplosionLocation, M_ThrowOwningPlayer, ImpactEffect);
@@ -607,7 +616,8 @@ void AGrenadeActor::OnBurnTick()
 		ActorsToIgnore,
 		EVehicleModuleSplashPolicy::Ignore,
 		static_cast<EWeaponShellType>(0),
-		EAoeFalloffDistance::ClosestCollision);
+		EAoeFalloffDistance::ClosestCollision,
+		GrenadeComponentConstants::GetInfantryDamageMlt(M_BurnState.DamageType));
 
 	--M_BurnState.TicksRemaining;
 	if (M_BurnState.TicksRemaining <= 0)

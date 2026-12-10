@@ -37,8 +37,6 @@ namespace FreezeStrikeDefaultAssets
 	// Made by Source/Tools/ColdMortar/cold_mortar_build.py.
 	const TCHAR* const MortarWreck = TEXT(
 		"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/ColdMortar/Meshes/SM_RusColdMortar_Wreck.SM_RusColdMortar_Wreck");
-	const TCHAR* const SirenSound = TEXT(
-		"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Megaphone/Sound/S_SirenStart.S_SirenStart");
 }
 
 UFreezeStrikeSettings::UFreezeStrikeSettings()
@@ -51,7 +49,6 @@ UFreezeStrikeSettings::UFreezeStrikeSettings()
 
 	WarningAreaMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(FrostWarningArea));
 	WarningAreaMaterialFallback = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(V2WarningArea));
-	WarningSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SirenSound));
 
 	MortarWreckMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(MortarWreck));
 	MortarLaunchEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(SnowExplosionSmall));

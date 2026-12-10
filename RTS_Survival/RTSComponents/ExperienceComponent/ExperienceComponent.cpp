@@ -47,6 +47,22 @@ void URTSExperienceComp::ReceiveExperience(const float Amount)
 }
 
 
+void URTSExperienceComp::GrantLevelsUpTo(const int32 LevelIndex)
+{
+	if (not M_UnitExperience.Levels.IsValidIndex(LevelIndex) || M_UnitExperience.M_CurrentLevel >= LevelIndex)
+	{
+		return;
+	}
+	const int32 ExperienceNeeded = static_cast<int32>(M_UnitExperience.Levels[LevelIndex].CumulativeExperienceNeeded);
+	M_UnitExperience.M_CumulativeExperience = FMath::Max(M_UnitExperience.M_CumulativeExperience, ExperienceNeeded);
+	while (M_UnitExperience.M_CurrentLevel < LevelIndex)
+	{
+		M_UnitExperience.M_CurrentLevel++;
+		OnLevelUpOwner();
+	}
+	UpdateExperienceUI();
+}
+
 void URTSExperienceComp::InitExperienceComponent(const TScriptInterface<IExperienceInterface>& Owner,
                                                  const FTrainingOption& UnitTypeAndSubtype,
                                                  const int8 OwningPlayer)

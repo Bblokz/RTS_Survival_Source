@@ -19,7 +19,10 @@ A grenade actor whose fire is still burning is not reused from the pool (`AGrena
   same way: add a Grenade component and copy these settings.
 - Card text and icons: `Buttons_DataTableb`, key 6 in the `CustomTypeMapping` of `IdThrowGrenade` and
   `IdCancelThrowGrenade` (`T_AB_Molotov`, `T_AB_CancelMolotov`).
-- Fire on infantry first fills their fire threshold (10 % of max HP, recovers 5/s). The 30 impact fills it, so the
+- Fire grenades deal 3x damage to soldiers (`FireGrenadeInfantryDamageMlt` in `GrenadeComponent.cpp`), on the impact
+  and on every burn tick; vehicles and buildings take the authored values. Against infantry that is 90 impact and
+  60 per burn tick at the centre.
+- Fire on infantry first fills their fire threshold (10 % of max HP, recovers 5/s). The impact fills it, so the
   burn ticks deal real damage.
 
 ## Assets

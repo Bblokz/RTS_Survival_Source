@@ -182,6 +182,8 @@ namespace VehicleModuleMountLayoutsPrivate
 		case ETankSubtype::Tank_SU_152:
 		case ETankSubtype::Tank_BT7:
 		case ETankSubtype::Tank_BT7_4:
+		// T-50: rear engine and gearbox, fuel tanks along the sides like the BT-7.
+		case ETankSubtype::Tank_T50:
 			OutLayout = KvChassis;
 			return true;
 		case ETankSubtype::Tank_IS_1:

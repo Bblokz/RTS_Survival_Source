@@ -1255,6 +1255,11 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T70()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T70));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T50()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T50));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_SU_76()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_76));

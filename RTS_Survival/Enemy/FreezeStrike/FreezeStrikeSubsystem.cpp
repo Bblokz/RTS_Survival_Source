@@ -814,7 +814,7 @@ void UFreezeStrikeSubsystem::PlayWarningVoiceLine() const
 	const UFreezeStrikeSettings* Settings = GetDefault<UFreezeStrikeSettings>();
 	if (Settings->WarningVoiceLines.IsEmpty())
 	{
-		// No lines recorded yet: the ring and the siren are the warning.
+		// No lines recorded yet: the ring is the warning.
 		return;
 	}
 	const int32 LineIndex = FMath::RandRange(0, Settings->WarningVoiceLines.Num() - 1);
