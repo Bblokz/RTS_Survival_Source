@@ -96,7 +96,7 @@ void UW_SelectedUnitDescription::SetupTacticalIconRow(UHorizontalBox* Row, UImag
 	}
 	if (IsValid(Text))
 	{
-		Text->SetText(FText::FromString(GetTacticalIconRichDescription(IconInfo->Description)));
+		Text->SetText(FText::FromString(IconInfo->GetRichDescription()));
 	}
 }
 
@@ -116,18 +116,6 @@ void UW_SelectedUnitDescription::SetArmorTypeVisible(const bool bVisible) const
 	{
 		TargetTypeIcon->SetVisibility(ESlateVisibility::Collapsed);
 	}
-}
-
-FString UW_SelectedUnitDescription::GetTacticalIconRichDescription(const FText& Description) const
-{
-	const FString Line = Description.ToString();
-	FString Highlighted;
-	FString Rest;
-	if (not Line.Split(TEXT(":"), &Highlighted, &Rest))
-	{
-		return RTSRichtText(Line, ERTSRichText::Text_Armor);
-	}
-	return RTSRichtText(Highlighted, ERTSRichText::Text_Armor) + TEXT(":") + Rest;
 }
 
 void UW_SelectedUnitDescription::NativeOnInitialized()

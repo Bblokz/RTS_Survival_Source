@@ -414,6 +414,12 @@ private:
 	/** @brief Delegate handler: show/hide rally point when the owning unit enters/leaves PrimarySameType. */
 	void OnSelectedAsSameTypePrimary(bool bIsInPrimarySameType);
 
+	/** @return Whether the rally point may show: in the primary-same-type bucket and able to train (no truck-mode nomad). */
+	bool GetShouldShowRallyPoint() const;
+
+	/** @brief Hide or show the rally point after selection or training-enabled changes; no-op without the actor. */
+	void RefreshRallyPointVisibility() const;
+
 	/** @brief Validity helpers with error reporting. */
 	bool GetIsValidRallyPointActor() const;
 	bool GetIsValidSelectionComponent() const;

@@ -293,6 +293,8 @@ void UUnitVariantSelectionCaptureSubsystem::SelectEachUnitOrFinish()
 		return;
 	}
 	M_Menu->HandleUnitEntryClicked(M_EachUnitIndex);
+	// First picture of the unit: Base hovered, so the detail panel shows the Base picture's tactical icons.
+	M_Menu->HandleVariantCardHovered(EUnitVariant::Base, true);
 	bM_EachUnitScrolledToEnd = false;
 	EnterPhase(EUnitVariantSelectionCapturePhase::SettlingOnEachUnit);
 }

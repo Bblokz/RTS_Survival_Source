@@ -19,6 +19,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
+#include "RTS_Survival/GameUI/TacticalIcons/TacticalIconCatalog.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "Slate/SlateBrushAsset.h"
 #include "UnitVariantProbes.h"
@@ -44,6 +45,10 @@ namespace UnitVariantDetailPanelLayout
 	constexpr float RowSpacing = 12.f;
 	const FVector2D AbilityIconSize(64.f, 64.f);
 	const FVector2D WeaponIconSize(56.f, 56.f);
+	// Small like the in-game description's badges, so the sections below stay in view.
+	constexpr float TacticalBadgeSize = 40.f;
+	const FMargin TacticalTextPadding(12.f, 0.f, 0.f, 0.f);
+	constexpr float TacticalRowSpacing = 6.f;
 	const FMargin IconWellPadding(4.f);
 	const FMargin RowTextPadding(14.f, 0.f, 0.f, 0.f);
 	const FMargin TitlePadding(0.f, 0.f, 0.f, 4.f);
@@ -124,12 +129,14 @@ UWidget* UW_UnitVariantDetailPanel::BuildGlassSection()
 }
 
 void UW_UnitVariantDetailPanel::SetupPanel(const FUnitVariantSelectionStyle& Style, UDataTable* RichTextStyle,
-                                           const UDataTable* WeaponCardTable)
+                                           const UDataTable* WeaponCardTable,
+                                           const UTacticalIconCatalog* TacticalIconCatalog)
 {
 	using namespace UnitVariantDetailPanelLayout;
 	M_Style = Style;
 	M_RichTextStyle = RichTextStyle;
 	M_WeaponCardTable = WeaponCardTable;
+	M_TacticalIconCatalog = TacticalIconCatalog;
 	M_DamageStatIcon = Style.DamageStatIcon.LoadSynchronous();
 	M_PenetrationStatIcon = Style.PenetrationStatIcon.LoadSynchronous();
 	M_ReloadStatIcon = Style.ReloadStatIcon.LoadSynchronous();
@@ -158,6 +165,7 @@ void UW_UnitVariantDetailPanel::ShowVariant(const FUnitVariantDetailContent& Con
 	}
 	M_VariantNameText->SetText(Content.VariantName.ToUpper());
 	M_SectionColumn->ClearChildren();
+	AddTacticalIconSection(Content);
 	AddAbilitySection(Content);
 	AddWeaponSection(Content);
 	AddAddOnArmorSection(Content);
@@ -168,6 +176,48 @@ void UW_UnitVariantDetailPanel::ShowVariant(const FUnitVariantDetailContent& Con
 void UW_UnitVariantDetailPanel::HidePanel()
 {
 	SetVisibility(ESlateVisibility::Hidden);
+}
+
+void UW_UnitVariantDetailPanel::AddTacticalIconSection(const FUnitVariantDetailContent& Content)
+{
+	using namespace UnitVariantDetailPanelLayout;
+	if (not IsValid(M_TacticalIconCatalog))
+	{
+		return;
+	}
+	TArray<const FTacticalIconInfo*> Icons;
+	M_TacticalIconCatalog->GetIconsForPortrait(Content.PortraitResource, Icons);
+	if (Icons.IsEmpty())
+	{
+		return;
+	}
+	AddSectionLabel(NSLOCTEXT("UnitVariantSelection", "TacticalIconsLabel", "TACTICAL ICONS"));
+	for (const FTacticalIconInfo* const IconInfo : Icons)
+	{
+		UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		USizeBox* const BadgeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		BadgeBox->SetWidthOverride(TacticalBadgeSize);
+		BadgeBox->SetHeightOverride(TacticalBadgeSize);
+		UImage* const Badge = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+		Badge->SetBrushFromTexture(IconInfo->BadgeTexture);
+		BadgeBox->SetContent(Badge);
+		Row->AddChildToHorizontalBox(BadgeBox)->SetVerticalAlignment(VAlign_Center);
+
+		URichTextBlock* const DescriptionText = WidgetTree->ConstructWidget<URichTextBlock>(
+			URichTextBlock::StaticClass());
+		DescriptionText->SetTextStyleSet(M_RichTextStyle);
+		DescriptionText->SetAutoWrapText(true);
+		DescriptionText->SetText(FText::FromString(IconInfo->GetRichDescription()));
+		UHorizontalBoxSlot* const TextSlot = Row->AddChildToHorizontalBox(DescriptionText);
+		TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TextSlot->SetVerticalAlignment(VAlign_Center);
+		TextSlot->SetPadding(TacticalTextPadding);
+
+		// Two short lines belong together; they keep a tighter gap than the ability and weapon rows.
+		M_SectionColumn->AddChildToVerticalBox(Row)->SetPadding(
+			FMargin(0.f, bM_NextRowFollowsLabel ? 0.f : TacticalRowSpacing, 0.f, 0.f));
+		bM_NextRowFollowsLabel = false;
+	}
 }
 
 void UW_UnitVariantDetailPanel::AddAbilitySection(const FUnitVariantDetailContent& Content)

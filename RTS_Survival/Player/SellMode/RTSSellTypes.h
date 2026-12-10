@@ -19,7 +19,7 @@ enum class ERTSSellTargetKind : uint8
 	FieldDefense,
 	// A non-HQ base building (expanded nomadic vehicle), sold with its expansions after a confirm.
 	NomadicBuilding,
-	// An expansion attached to a non-HQ base building, sold after a confirm.
+	// An expansion attached to a base building (the HQ included), sold after a confirm; frees its slot.
 	BuildingExpansion,
 	// One piece of a field trench the player dug: sold at once; the trench closes itself around the gap.
 	FieldTrenchPiece
@@ -33,7 +33,6 @@ enum class ERTSSellRefusal : uint8
 	// Not a player structure at all: the sell mode shows no outline and no refusal for it.
 	NotSellable,
 	Headquarters,
-	HeadquartersExpansion,
 	UnderConstruction,
 	// Packing up into a truck, unpacking, or still a truck.
 	Converting,

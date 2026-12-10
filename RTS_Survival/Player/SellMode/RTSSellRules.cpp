@@ -240,11 +240,7 @@ namespace RTSSellRulesPrivate
 			Quote.Refusal = ERTSSellRefusal::NotSellable;
 			return Quote;
 		}
-		if (GetIsHeadquarters(*OwnerBuilding))
-		{
-			Quote.Refusal = ERTSSellRefusal::HeadquartersExpansion;
-			return Quote;
-		}
+		// HQ expansions sell like any other: the player frees a socket to put a different expansion in it.
 		if (OwnerBuilding->GetNomadicStatus() != ENomadStatus::Building || OwnerBuilding->GetIsBeingSold())
 		{
 			Quote.Refusal = ERTSSellRefusal::Converting;
@@ -710,8 +706,6 @@ FText RTSSellRules::GetRefusalText(const ERTSSellRefusal Refusal)
 	{
 	case ERTSSellRefusal::Headquarters:
 		return NSLOCTEXT("RTSSell", "RefuseHQ", "The HQ holds your base: pack it up to move it instead.");
-	case ERTSSellRefusal::HeadquartersExpansion:
-		return NSLOCTEXT("RTSSell", "RefuseHQExpansion", "HQ expansions stay with the HQ.");
 	case ERTSSellRefusal::UnderConstruction:
 		return NSLOCTEXT("RTSSell", "RefuseConstruction", "Still under construction.");
 	case ERTSSellRefusal::Converting:

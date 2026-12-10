@@ -4,6 +4,19 @@
 
 #include "Engine/Texture2D.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
+
+FString FTacticalIconInfo::GetRichDescription() const
+{
+	const FString Line = Description.ToString();
+	FString Highlighted;
+	FString Rest;
+	if (not Line.Split(TEXT(":"), &Highlighted, &Rest))
+	{
+		return FRTSRichTextConverter::MakeRTSRich(Line, ERTSRichText::Text_Armor);
+	}
+	return FRTSRichTextConverter::MakeRTSRich(Highlighted, ERTSRichText::Text_Armor) + TEXT(":") + Rest;
+}
 
 void UTacticalIconCatalog::GetIconsForPortrait(const UObject* PortraitResource,
                                                TArray<const FTacticalIconInfo*>& OutIcons) const

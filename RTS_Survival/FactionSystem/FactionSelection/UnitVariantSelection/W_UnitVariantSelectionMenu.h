@@ -23,6 +23,7 @@ class UImage;
 class UOverlay;
 class URichTextBlock;
 class UScrollBox;
+class UTacticalIconCatalog;
 class UVerticalBox;
 class UWidget;
 class UTextBlock;
@@ -185,6 +186,10 @@ private:
 	// M_Style.WeaponCardTable, loaded once; it holds the weapon icon brushes the detail panel shows.
 	UPROPERTY()
 	TObjectPtr<const UDataTable> M_WeaponCardTable;
+
+	// M_Style.TacticalIconCatalog, loaded once; the detail panel explains the icons on the variant pictures with it.
+	UPROPERTY()
+	TObjectPtr<const UTacticalIconCatalog> M_TacticalIconCatalog;
 
 	// Keeps the selected unit's variant classes loaded while their ability components are read; replaced per unit.
 	TSharedPtr<FStreamableHandle> M_AbilityClassLoadHandle;

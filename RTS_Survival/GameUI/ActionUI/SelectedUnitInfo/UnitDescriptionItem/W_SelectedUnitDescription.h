@@ -145,7 +145,6 @@ private:
 	void SetupTacticalIconRow(UHorizontalBox* Row, UImage* Image, URichTextBlock* Text,
 	                          const FTacticalIconInfo* IconInfo) const;
 	void SetArmorTypeVisible(const bool bVisible) const;
-	FString GetTacticalIconRichDescription(const FText& Description) const;
 
 	// The portrait the tactical icons were last set up for; null when never set up.
 	TWeakObjectPtr<const UObject> M_TacticalIconsPortrait;

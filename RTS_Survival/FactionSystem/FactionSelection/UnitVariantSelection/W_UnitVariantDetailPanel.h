@@ -13,6 +13,7 @@ class UBackgroundBlur;
 class UBorder;
 class UDataTable;
 class UImage;
+class UTacticalIconCatalog;
 class UTexture2D;
 class UTextBlock;
 class UVerticalBox;
@@ -36,6 +37,8 @@ enum class EUnitVariantChange : uint8
 struct FUnitVariantDetailContent
 {
 	FText VariantName;
+	// The resource of the variant card's picture; the tactical icons engraved on it get explained. Null shows none.
+	const UObject* PortraitResource = nullptr;
 	const TArray<FUnitVariantAbilityCard>* AbilityCards = nullptr;
 	// Null when Base itself is shown, which tags nothing.
 	const TArray<FUnitVariantAbilityCard>* BaseAbilityCards = nullptr;
@@ -61,9 +64,10 @@ public:
 	 * @param Style Brushes, fonts and colours shared by the whole screen.
 	 * @param RichTextStyle DT_RichText, for the <Style> tags of the action bar's ability descriptions.
 	 * @param WeaponCardTable WeaponUI_Data, the weapon bar's icon per weapon.
+	 * @param TacticalIconCatalog DA_TacticalIconCatalog, the meaning of the tactical icons on the variant pictures.
 	 */
 	void SetupPanel(const FUnitVariantSelectionStyle& Style, UDataTable* RichTextStyle,
-	                const UDataTable* WeaponCardTable);
+	                const UDataTable* WeaponCardTable, const UTacticalIconCatalog* TacticalIconCatalog);
 
 	void ShowVariant(const FUnitVariantDetailContent& Content);
 	void HidePanel();
@@ -101,6 +105,9 @@ private:
 	TObjectPtr<const UDataTable> M_WeaponCardTable;
 
 	UPROPERTY()
+	TObjectPtr<const UTacticalIconCatalog> M_TacticalIconCatalog;
+
+	UPROPERTY()
 	FUnitVariantSelectionStyle M_Style;
 
 	// The pictograms in front of the weapon stat bars, loaded from M_Style.
@@ -123,6 +130,8 @@ private:
 	UWidget* BuildGlassSection();
 	void AddSectionLabel(const FText& Label);
 	void AddMutedLine(const FText& Text);
+	// Only when the variant's picture carries tactical icons: each badge with the same line the in-game description shows.
+	void AddTacticalIconSection(const FUnitVariantDetailContent& Content);
 	void AddAbilitySection(const FUnitVariantDetailContent& Content);
 	void AddWeaponSection(const FUnitVariantDetailContent& Content);
 	void AddComparisonSection(const FUnitVariantDetailContent& Content);

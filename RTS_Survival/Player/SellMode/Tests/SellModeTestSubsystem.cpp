@@ -954,7 +954,7 @@ void USellModeTestSubsystem::OnBxpPlacementFailed(const FString& Description)
 		Finish();
 		return;
 	}
-	// The HQ's expansion only serves the HeadquartersExpansion check; the rest of the test goes on without it.
+	// The HQ's expansion only serves the HQ expansion quote check; the rest of the test goes on without it.
 	Building.bHasOption = false;
 	StartPlacingNextBxp(M_PlacingBuildingIndex + 1);
 }
@@ -1161,9 +1161,11 @@ void USellModeTestSubsystem::CheckHeadquartersQuotes()
 	}
 	Check(RTSSellRules::ResolveSellTarget(HqExpansion) == HqExpansion, TEXT("hq_expansion_resolves_to_itself"));
 	const FRTSSellQuote ExpansionQuote = RTSSellRules::MakeQuote(HqExpansion);
+	// The HQ itself is refused, its expansions are not: selling one frees its socket for another expansion.
+	const bool bExpansionBuilt = HqExpansion->GetStatus() == EBuildingExpansionStatus::BXS_Built;
 	Check(ExpansionQuote.Kind == ERTSSellTargetKind::BuildingExpansion
-	      && ExpansionQuote.Refusal == ERTSSellRefusal::HeadquartersExpansion && not ExpansionQuote.GetIsSellable(),
-	      TEXT("hq_expansion_quote_refused_as_headquarters_expansion"), QuoteText(ExpansionQuote));
+	      && ExpansionQuote.GetIsSellable() == bExpansionBuilt && ExpansionQuote.GetNeedsConfirm(),
+	      TEXT("hq_expansion_quote_sellable_when_built"), QuoteText(ExpansionQuote));
 }
 
 void USellModeTestSubsystem::CheckUnitsAreNoTargets()

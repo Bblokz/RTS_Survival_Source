@@ -61,6 +61,18 @@ protected:
 	void UpdateCostDisplayForTrainingOption(const FTrainingOption& TrainingOption) const;
 
 	/**
+	 * @brief Fills the RichDropOff text block (under the title) for buildings that take harvester cargo and collapses
+	 * it for every other option. Found by name, so widgets without the block skip the line.
+	 */
+	void UpdateDropOffLineForTrainingOption(const FTrainingOption& TrainingOption) const;
+
+	/**
+	 * @return The rich text naming the building's drop-off bays and the resources they take, e.g.
+	 * "1x Drop-off (Radixite)" in the radixite colour; empty when the option is not a drop-off building.
+	 */
+	static FText GetDropOffLineText(const FTrainingOption& TrainingOption);
+
+	/**
 	 * @brief Updates the description to match the state. Also updates the cost.
 	 * @param TrainingWidgetState Defines the UI state of the training option.
 	 * @post The CostWidget is updated to match the cost of the training option.

@@ -12,6 +12,7 @@
 #include "UnitVariantSelectionStyle.generated.h"
 
 class UDataTable;
+class UTacticalIconCatalog;
 class UTexture2D;
 
 /**
@@ -116,6 +117,12 @@ struct FUnitVariantSelectionStyle
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapons")
 	TSoftObjectPtr<UTexture2D> ReloadStatIcon = TSoftObjectPtr<UTexture2D>(FSoftObjectPath(
 		TEXT("/Game/RTS_Survival/Textures/GameUI/VariantSelection/T_VariantStat_Reload.T_VariantStat_Reload")));
+
+	// DA_TacticalIconCatalog: the placard icons engraved on each portrait and what they mean, the same catalog the
+	// in-game unit description uses; the detail panel explains the icons on the hovered variant's picture with it.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tactical Icons")
+	TSoftObjectPtr<UTacticalIconCatalog> TacticalIconCatalog = TSoftObjectPtr<UTacticalIconCatalog>(FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/Textures/GameUI/UnitIcons/Tactical/Placard/DA_TacticalIconCatalog.DA_TacticalIconCatalog")));
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buttons")
 	FButtonStyle ConfirmButton;

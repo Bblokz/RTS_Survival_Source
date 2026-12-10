@@ -21,6 +21,9 @@ struct FTacticalIconInfo
 	// Text before a ':' is highlighted; a line without ':' is highlighted as a whole.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TacticalIcon")
 	FText Description;
+
+	/** @return Description with its highlighted part in DT_RichText's Text_Armor style. */
+	FString GetRichDescription() const;
 };
 
 /** The icons engraved on one portrait texture; NAME_None for an empty corner. */

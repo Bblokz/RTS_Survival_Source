@@ -94,6 +94,9 @@ buildings without a placard plan) still show the armor type.
   `TacticalIconRow1/2`, `TacticalIconImage1/2` (44 px SizeBox), `TacticalIconText1/2` (`DT_RichText`, wrap 220).
   The catalog is the `TacticalIconCatalog` default on the WBP (hard reference, so badges are cooked).
 
+The unit variant selection screen uses the same catalog: its hover detail panel explains the icons on the hovered
+card's picture (see `Docs/Units/UnitVariants.md` section 14).
+
 After changing a plan or a text: run `tactical_icon_catalog.py`, then `fill_tactical_icon_catalog.py` in the editor.
 
 ### Nomadic vehicles (2026-11-27)

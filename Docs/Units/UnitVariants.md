@@ -82,6 +82,8 @@ Read this path end to end before implementing; the variant path is a copy of it.
 | `ACPPController::ApplyEnemyDirectorUnitOverrides` asks the mission manager for the `EEnemyDirector` and calls `ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides(Director)`. | `CPPController.cpp` ~2172 |
 | The spawner reads `UEnemyDirectorUnitOverrideSettings` (a `UDeveloperSettings` with a `TSoftObjectPtr` to the asset) → `UEnemyDirectorUnitOverridesDataAsset::FindOverrides(Director)` → `FEnemyDirectorUnitOverrides` (four typed arrays) → `ApplyTrainingOptionOverride(FTrainingOption, TSoftClassPtr<AActor>)`, which **replaces only an existing key** and returns silently when the key is absent. Guarded by `bM_HasAppliedEnemyDirectorUnitOverrides`. | `Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner_EnemyDirectorOverrides.cpp`, `Enemy/EnemyDirector/EnemyDirectorUnitOverrideSettings.h`, `EnemyDirectorUnitOverridesDataAsset.h/.cpp` |
 
+Skirmish AIs take another path to the same rows. `UEnemyDirectorPlayersSubsystem` keeps one director per AI player, and `ARTSAsyncSpawner::AsyncSpawnOptionForPlayer` / `GetTrainingOptionClassForPlayer` resolve the class at request time without touching `M_TrainingOptionMap`. Both paths flatten the rows with `FEnemyDirectorUnitOverrides::CollectUnitClasses` and read the asset through `UEnemyDirectorUnitOverrideSettings::FindDirectorUnitOverrides`. See `Docs/EnemyAI/SkirmishAI.md`, section "Enemy director".
+
 Three things the director path does **not** do, which variants need: it never overrides `BuildingExpansionMap`
 or `BxpPreviewMeshMap`; it never remembers the class a key had before the override, so nothing can be
 restored; and a missing base key is silently fine (the director asset is sparse by design). Section 3.4 adds
@@ -939,6 +941,11 @@ own section for unlocked units.
 - **Texts:** unit names come from the `DT_TrainingOptions` Title (markup stripped), card names and descriptions from
   the variant definition's `DisplayName` / `Description`, card pictures from its `Icon`, else its training image
   brush override, else the unit's table brush.
+- **Tactical icons (2026-12-10):** the hover detail panel (`UW_UnitVariantDetailPanel`) opens with a TACTICAL ICONS
+  section when the hovered card's picture carries placard icons: each badge with the same line the in-game unit
+  description shows. The lookup is `DA_TacticalIconCatalog` (style `TacticalIconCatalog`) by the card picture's
+  resource, so it always explains exactly the icons on that card; pictures without placards (the `T_Variant_*`
+  crops) show no section. Shared text: `FTacticalIconInfo::GetRichDescription`.
 - **Check:** `-UnitVariantSelectionCapture` on `RTS_FactionSelection` (`-game -RenderOffscreen -windowed -ResX=1920
   -ResY=1080`) launches Breakthrough (or `-UnitVariantSelectionFaction=<value>`), checks the hangar spawns the base
   and then the Variant A class and writes `Saved/UnitVariantSelection/*.png`. It never confirms, so it does not write

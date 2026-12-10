@@ -1923,6 +1923,8 @@ void UTrainerComponent::SetTrainingEnabled(const bool bIsAbleToTrain)
 	{
 		SpawnRallyPointActorIfNeeded(M_RallyPointActorClass);
 	}
+	// Nomadic vehicles disable training when packing up into truck mode: the rally point must not show then.
+	RefreshRallyPointVisibility();
 }
 
 void UTrainerComponent::BeginPlay()
@@ -1979,17 +1981,37 @@ void UTrainerComponent::SpawnRallyPointActorIfNeeded(TSubclassOf<ARTSRallyPointA
 		RTSFunctionLibrary::ReportError("Failed to spawn RallyPointActor in TrainerComponent.");
 		return;
 	}
-	bool bIsPrimarySelectedType = false;
-	if (M_OwnerSelectionComponent.IsValid())
-	{
-		bIsPrimarySelectedType = M_OwnerSelectionComponent->GetIsInPrimarySameType();
-	}
-
-	Spawned->SetActorHiddenInGame(not bIsPrimarySelectedType);
 	Spawned->SetActorEnableCollision(false);
 
 	M_RallyPointActor = Spawned;
-	UpdateRallyLine();
+	RefreshRallyPointVisibility();
+}
+
+bool UTrainerComponent::GetShouldShowRallyPoint() const
+{
+	// Nomadic vehicles in truck mode cannot train, so their rally point stays hidden even when selected.
+	if (not M_TrainingEnabled.bIsAbleToTrain || not M_OwnerSelectionComponent.IsValid())
+	{
+		return false;
+	}
+	return M_OwnerSelectionComponent->GetIsInPrimarySameType();
+}
+
+void UTrainerComponent::RefreshRallyPointVisibility() const
+{
+	// fail silently as the rally point actor may not be spawned (nomad in truck mode)
+	if (not M_RallyPointActor.IsValid())
+	{
+		return;
+	}
+	const bool bShowRallyPoint = GetShouldShowRallyPoint();
+	// Show rally point only while this trainer's unit is in the primary-same-type bucket and able to train.
+	M_RallyPointActor.Get()->SetActorHiddenInGame(not bShowRallyPoint);
+	if (bShowRallyPoint)
+	{
+		// The trainer may have moved (nomadic buildings) since the line was last drawn.
+		UpdateRallyLine();
+	}
 }
 
 
@@ -2024,13 +2046,8 @@ void UTrainerComponent::OnSelectedAsSameTypePrimary(const bool bIsInPrimarySameT
 	}
 	// A target used up while the trainer was not selected must not show its icon again.
 	M_RallyPointActor.Get()->RefreshRallyTarget();
-	// Show rally point only while this trainer's unit is in the primary-same-type bucket.
-	M_RallyPointActor.Get()->SetActorHiddenInGame(not bIsInPrimarySameType);
-	if (bIsInPrimarySameType)
-	{
-		// The trainer may have moved (nomadic buildings) since the line was last drawn.
-		UpdateRallyLine();
-	}
+	// The selection component already holds bIsInPrimarySameType; visibility also depends on being able to train.
+	RefreshRallyPointVisibility();
 }
 
 

@@ -24,6 +24,7 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/Texture2D.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/FactionPlayerController.h"
+#include "RTS_Survival/GameUI/TacticalIcons/TacticalIconCatalog.h"
 #include "RTS_Survival/Units/Variants/UnitVariantDataAsset.h"
 #include "RTS_Survival/Units/Variants/UnitVariantPresentationLibrary.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -679,7 +680,14 @@ void UW_UnitVariantSelectionMenu::LoadAbilityTables()
 	M_AbilityCardTable = M_Style.AbilityCardTable.LoadSynchronous();
 	M_AbilityRichTextStyle = M_Style.AbilityRichTextStyle.LoadSynchronous();
 	M_WeaponCardTable = M_Style.WeaponCardTable.LoadSynchronous();
+	M_TacticalIconCatalog = M_Style.TacticalIconCatalog.LoadSynchronous();
 	(void)GetIsValidAbilityCardTable();
+	if (not IsValid(M_TacticalIconCatalog))
+	{
+		RTSFunctionLibrary::ReportError("The unit variant screen has no TacticalIconCatalog in M_Style; the detail "
+			"panel cannot explain the tactical icons on the variant pictures.\nAt function: "
+			"UW_UnitVariantSelectionMenu::LoadAbilityTables");
+	}
 	if (not IsValid(M_AbilityRichTextStyle))
 	{
 		RTSFunctionLibrary::ReportError("The unit variant screen has no AbilityRichTextStyle in M_Style; ability "
@@ -687,7 +695,7 @@ void UW_UnitVariantSelectionMenu::LoadAbilityTables()
 	}
 	if (GetIsValidDetailPanel())
 	{
-		M_DetailPanel->SetupPanel(M_Style, M_AbilityRichTextStyle, M_WeaponCardTable);
+		M_DetailPanel->SetupPanel(M_Style, M_AbilityRichTextStyle, M_WeaponCardTable, M_TacticalIconCatalog);
 	}
 }
 
@@ -859,6 +867,8 @@ void UW_UnitVariantSelectionMenu::RefreshAbilityPanel()
 	const FTrainingOption& Unit = M_Units[M_SelectedUnitIndex];
 	FUnitVariantDetailContent Content;
 	Content.VariantName = GetVariantName(Unit, ShownVariant);
+	// The picture on the hovered card: its engraved tactical icons are the ones the panel explains.
+	Content.PortraitResource = MakeVariantIconBrush(Unit, ShownVariant).GetResourceObject();
 	Content.AbilityCards = &AbilityCards->Cards;
 	Content.Probe = FindVariantProbe(Unit, ShownVariant);
 	// Base is the reference the variants are compared with; showing Base itself tags nothing.

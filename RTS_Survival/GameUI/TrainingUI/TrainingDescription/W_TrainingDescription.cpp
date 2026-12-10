@@ -1,8 +1,11 @@
 ﻿#include "W_TrainingDescription.h"
 
+#include "Components/RichTextBlock.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/GameUI/CostWidget/W_CostDisplay.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
+#include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 
 
 void UW_TrainingDescription::SetTrainingDescriptionVisibility(const bool bVisible, const FTrainingWidgetState& TrainingWidgetState)
@@ -84,6 +87,46 @@ void UW_TrainingDescription::OnUpdateForWidgetState(const FTrainingWidgetState& 
 {
 	OnShowTrainingDescription(TrainingWidgetState);
 	UpdateCostDisplayForTrainingOption(TrainingWidgetState.ItemID);
+	UpdateDropOffLineForTrainingOption(TrainingWidgetState.ItemID);
+}
+
+void UW_TrainingDescription::UpdateDropOffLineForTrainingOption(const FTrainingOption& TrainingOption) const
+{
+	URichTextBlock* RichDropOff = Cast<URichTextBlock>(GetWidgetFromName(TEXT("RichDropOff")));
+	if (not IsValid(RichDropOff))
+	{
+		return;
+	}
+	const FText DropOffText = GetDropOffLineText(TrainingOption);
+	if (DropOffText.IsEmpty())
+	{
+		RichDropOff->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+	RichDropOff->SetText(DropOffText);
+	RichDropOff->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+FText UW_TrainingDescription::GetDropOffLineText(const FTrainingOption& TrainingOption)
+{
+	if (TrainingOption.UnitType != EAllUnitType::UNType_Nomadic)
+	{
+		return FText::GetEmpty();
+	}
+	// Bay counts and bins mirror the unload stations on the trucks (BP_HQUnloadStation two bays, refinery knuckle
+	// crane and metal depot elevator one bay each); the refinery refuses metal and the depot refuses radixite.
+	switch (static_cast<ENomadicSubtype>(TrainingOption.SubtypeValue))
+	{
+	case ENomadicSubtype::Nomadic_GerHq:
+		// Takes both resources: no resource colour.
+		return FText::FromString("2x Drop-offs (Radixite, Metal)");
+	case ENomadicSubtype::Nomadic_GerRefinery:
+		return FRTSRichTextConverter::MakeRTSRichText("1x Drop-off (Radixite)", ERTSRichText::Text_Radixite);
+	case ENomadicSubtype::Nomadic_GerMetalVault:
+		return FRTSRichTextConverter::MakeRTSRichText("1x Drop-off (Metal)", ERTSRichText::Text_Metal);
+	default:
+		return FText::GetEmpty();
+	}
 }
 
 bool UW_TrainingDescription::GetIsValidPlayerResourceManager() const
