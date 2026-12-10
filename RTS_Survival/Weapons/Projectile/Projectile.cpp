@@ -31,6 +31,7 @@
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
+#include "RTS_Survival/Weapons/Projectile/HEShellKnockdown/HEShellKnockdown.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
@@ -353,10 +354,12 @@ void AProjectile::SetupProjectileForNewLaunch(
 	{
 		M_Range = Range * DeveloperSettings::GameBalance::Weapons::Projectiles::DefaultProjectileRangeMlt;
 	}
-	// Shells fired at an aircraft must reach the anti-air engage range.
+	// Shells fired at an aircraft must reach the anti-air engage range and fly faster to hit it.
+	float LaunchSpeed = ProjectileSpeed;
 	if (IsValid(NewProjectileOwner))
 	{
 		M_Range *= NewProjectileOwner->GetFlightRangeMltForCurrentTarget();
+		LaunchSpeed *= NewProjectileOwner->GetProjectileSpeedMltForCurrentTarget();
 	}
 	M_FullDamage = Damage;
 	M_ArmorPen = ArmorPen;
@@ -394,7 +397,7 @@ void AProjectile::SetupProjectileForNewLaunch(
 	M_WeaponCalibre = WeaponCalibre;
 	M_ProjectileTraceRadius = 0.0f;
 
-	OnRestartProjectile(LaunchLocation, LaunchRotation, ProjectileSpeed);
+	OnRestartProjectile(LaunchLocation, LaunchRotation, LaunchSpeed);
 	SetupNiagaraWithPrjVfxSettings(ProjectileVfxSettings);
 	// Reset the amount of bounced allowed.
 	M_MaxBounces = DeveloperSettings::GameBalance::Weapons::Projectiles::MaxBouncesPerProjectile;
@@ -405,7 +408,7 @@ void AProjectile::SetupProjectileForNewLaunch(
 	M_ProjectileSpawn = GetActorLocation();
 	SetupTraceChannel(OwningPlayer);
 
-	StartFlightTimers(M_Range / ProjectileSpeed);
+	StartFlightTimers(M_Range / LaunchSpeed);
 }
 
 
@@ -2628,6 +2631,8 @@ void AProjectile::SpawnExplosionHandleAOE(const FVector& Location, const FRotato
 		return;
 	}
 	HandleAoe(Location, HitActor);
+	// HE of 75 mm and up throws the soldiers around the impact flat; the splash above still does the damage.
+	FHEShellKnockdown::KnockDown(GetWorld(), Location, M_ShellType, M_WeaponCalibre, M_OwningPlayer);
 
 	// Normal pooled path:
 	if (M_ProjectileOwner)

@@ -838,7 +838,7 @@ protected:
 	virtual void ExecuteScavengeObject(AActor* TargetObject) override;
 	virtual void TerminateScavengeObject() override;
 
-	virtual void ExecuteReturnCargoCommand() override final;
+	virtual void ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor) override final;
 	virtual void TerminateReturnCargoCommand() override final;
 	virtual void ExecuteExitCargoCommand() override final;
 
@@ -1078,6 +1078,9 @@ private:
 	 * (FWreckWheelToss), then copies of M_WreckSpawnedHook and M_AddedWreckSpawnedHooks.
 	 */
 	TFunction<void(AActor*)> MakeWreckSpawnedCallback(TFunction<void(AActor*)> Inner) const;
+
+	/** @brief Damages and knocks over the infantry around the hull (FVehicleDeathBlast); before the Blueprint event. */
+	void OnUnitDies_DeathBlast(ERTSDeathType DeathType);
 
 	/** @brief Throws crew ragdolls out of the top of the vehicle; runs before the Blueprint can destroy it. */
 	void OnUnitDies_ThrowCrewBodies(ERTSDeathType DeathType) const;

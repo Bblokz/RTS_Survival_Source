@@ -1,0 +1,45 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UWorld;
+enum class EWeaponShellType : uint8;
+
+DECLARE_LOG_CATEGORY_EXTERN(LogRTSHEShellKnockdown, Log, All);
+
+/** What one HE impact knocked over; tests read it. */
+struct RTS_SURVIVAL_API FHEShellKnockdownResult
+{
+	float RadiusCm = 0.f;
+	int32 SoldiersReached = 0;
+	int32 SoldiersKnockedDown = 0;
+};
+
+/**
+ * @brief A high explosive shell of 75 mm or more knocks over the soldiers around its impact (UBehSquadKnockedDown),
+ * in a radius that grows with the calibre (UHEShellKnockdownSettings). It deals no damage: the shell's own splash
+ * does. Called by AProjectile next to its splash. See Docs/Units/Vehicles/VehicleDeathBlast.md.
+ */
+struct RTS_SURVIVAL_API FHEShellKnockdown
+{
+	/**
+	 * @param ShellType Only Shell_HE knocks soldiers over.
+	 * @param CalibreMm The shell's calibre in mm.
+	 * @return Knockdown radius in cm; 0 when this shell knocks nobody over.
+	 */
+	static float GetRadius(EWeaponShellType ShellType, int32 CalibreMm);
+
+	/**
+	 * @brief Knocks over the soldiers around a shell's impact.
+	 * @param World The world the shell exploded in.
+	 * @param Impact Where the shell exploded.
+	 * @param ShellType The shell's type; only HE knocks over.
+	 * @param CalibreMm The shell's calibre in mm.
+	 * @param OwningPlayer The shooter; only soldiers hostile to him are knocked over (unless the settings say all).
+	 * @return What the impact did.
+	 */
+	static FHEShellKnockdownResult KnockDown(UWorld* World, const FVector& Impact, EWeaponShellType ShellType,
+	                                         int32 CalibreMm, int32 OwningPlayer);
+};

@@ -655,6 +655,8 @@ public:
 	void EndSuppression(UObject* Source, bool bStandUpInPlace);
 
 	bool GetIsSuppressed() const;
+	// @return True when suppression leaves his pose alone: in a trench, at an emplacement or crewing a team weapon.
+	bool GetStaysInPlaceWhenSuppressed() const;
 	const FSquadUnitRagdoll& GetRagdollSettings() const { return M_RagdollSettings; }
 	void OnProjectileHit(const bool bBounced);
 
@@ -1048,7 +1050,6 @@ private:
 
 	// @return True once he lies in the prone pose, or when he stays in his trench or at his team weapon instead.
 	bool TryLieDownForSuppression();
-	bool GetStaysInPlaceWhenSuppressed() const;
 	void StandUpFromSuppression(bool bStandUpInPlace);
 
 	/** The squad controller managing this unit. */

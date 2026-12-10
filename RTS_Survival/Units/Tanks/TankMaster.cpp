@@ -58,6 +58,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeSettings.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
+#include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 
 namespace TankMasterGroundRecovery
@@ -662,6 +663,7 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	{
 		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
 	}
+	OnUnitDies_DeathBlast(DeathType);
 	OnUnitDies_ThrowCrewBodies(DeathType);
 	OnUnitDies_BuildCrewEscapeRequest(DeathType);
 	OnUnitDies.Broadcast();
@@ -1141,11 +1143,11 @@ void ATankMaster::TerminateScavengeObject()
 	}
 }
 
-void ATankMaster::ExecuteReturnCargoCommand()
+void ATankMaster::ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor)
 {
 	if (IsValid(M_HarvesterComponent))
 	{
-		M_HarvesterComponent->ExecuteReturnCargoCommand();
+		M_HarvesterComponent->ExecuteReturnCargoCommand(PlayerChosenDropOffActor);
 	}
 	else
 	{
@@ -1765,6 +1767,19 @@ bool ATankMaster::OnUnitDies_GetIsSeen() const
 		return true;
 	}
 	return not IsHidden() && GetIsValidOptimizationComponent() && M_OptimizationComponent->GetIsInFOV();
+}
+
+void ATankMaster::OnUnitDies_DeathBlast(const ERTSDeathType DeathType)
+{
+	// Scavenged wrecks are taken apart, not blown up; a nomadic vehicle deployed as a building dies as one.
+	if (DeathType == ERTSDeathType::Scavenging || not GetCanThrowCrewOnDeath())
+	{
+		return;
+	}
+	// Gameplay, so also when nobody sees it; only the knocked-down soldiers' clips depend on being on screen.
+	const bool bExplosiveDeath = bM_DiedWhileAmmoCookingOff ||
+		(bM_DiedWhileEngineBurning && M_EngineFireDeathSettings.bExplodeFuelOnEngineFireDeath);
+	FVehicleDeathBlast::Explode(*this, bExplosiveDeath);
 }
 
 void ATankMaster::OnUnitDies_ThrowCrewBodies(const ERTSDeathType DeathType) const

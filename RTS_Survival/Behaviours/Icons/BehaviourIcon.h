@@ -108,5 +108,10 @@ enum class EBehaviourIcon : uint8
 	// Ammo resupply (BP_Beh_Weapon_AmmoResupply): the same PBR art as the rising world icon, T_Beh_BeingResupplied.
 	AmmoResupply,
 	// Campaign tech Harvester Scavenging (TEBP_Ger_HarvesterScavenging).
-	TechHarvesterScavenging
+	TechHarvesterScavenging,
+	// Vehicle module states added after the first module batch (T_Damaged/DestroyedTransmission_NoAIGen etc.).
+	DamagedTransmission,
+	DestroyedTransmission,
+	DamagedFuelTank,
+	DestroyedFuelTank
 };
