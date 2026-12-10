@@ -385,5 +385,9 @@ def start_pairs(tag, pairs):
 def destroy_units():
     for un in S.get("units", []):
         for a in [un["actor"]] + list(un.get("soldiers", [])):
-            if a is not None and u.SystemLibrary.is_valid(a):
-                a.destroy_actor()
+            # A unit that died or was cleaned up leaves a stale wrapper that IsValid itself cannot take.
+            try:
+                if a is not None and u.SystemLibrary.is_valid(a):
+                    a.destroy_actor()
+            except (TypeError, RuntimeError):
+                pass
