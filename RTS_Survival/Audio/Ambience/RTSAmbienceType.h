@@ -22,4 +22,5 @@ enum class ERTSAmbienceType : uint8
 	Winter,
 	Wetland,
 	Industrial,
+	Horror,
 };

@@ -192,9 +192,9 @@ void UWallTankBreachComponent::OnWallCollisionSetUp(UPrimitiveComponent* const W
 	// Only the human player's tanks breach: AI-side units never raise overlap events on the wall (their response is
 	// left as the wall had it, unless that was an overlap).
 	WallMesh->SetCollisionResponseToChannel(COLLISION_OBJ_PLAYER, ECR_Overlap);
-	if (Settings.bAnyVehicleBreaks || Settings.bAnySideBreaks)
+	if (Settings.bAnyVehicleBreaks || Settings.bAnySideBreaks || Settings.bAnySideHeavyBreaks)
 	{
-		// Fences: the AI's vehicles break them too.
+		// Fences and debris blocks: the AI's vehicles break them too.
 		WallMesh->SetCollisionResponseToChannel(COLLISION_OBJ_ENEMY, ECR_Overlap);
 	}
 	else if (WallMesh->GetCollisionResponseToChannel(COLLISION_OBJ_ENEMY) == ECR_Overlap)
@@ -284,6 +284,11 @@ bool UWallTankBreachComponent::GetIsBreachingTank(const AActor* const Actor) con
 	{
 		// Concrete fences: medium and heavy vehicles of any side, whoever owns the fence.
 		return AgentType == ERTSNavAgents::MediumTank || AgentType == ERTSNavAgents::HeavyTank;
+	}
+	if (Settings.bAnySideHeavyBreaks)
+	{
+		// Very large debris blocks: heavy vehicles of any side, whoever owns the block.
+		return AgentType == ERTSNavAgents::HeavyTank;
 	}
 	const bool bIsAllowedClass = AgentType == ERTSNavAgents::HeavyTank
 		|| (AgentType == ERTSNavAgents::MediumTank && not Settings.bHeavyTanksOnly);
@@ -1729,6 +1734,10 @@ TSubclassOf<UNavArea> UWallTankBreachComponent::GetWallNavArea()
 	if (Settings.bAnySideBreaks)
 	{
 		return UNavArea_BreachableAnySideMediumHeavy::StaticClass();
+	}
+	if (Settings.bAnySideHeavyBreaks)
+	{
+		return UNavArea_BreachableAnySideHeavy::StaticClass();
 	}
 	if (Settings.bHeavyTanksOnly)
 	{

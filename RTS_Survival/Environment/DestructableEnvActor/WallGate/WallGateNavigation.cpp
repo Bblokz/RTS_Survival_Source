@@ -93,6 +93,14 @@ UNavArea_BreachableAnySideMediumHeavy::UNavArea_BreachableAnySideMediumHeavy(
 	FixedAreaEnteringCost = WallGateNavigationConstants::BreachableWallEnteringCost;
 }
 
+UNavArea_BreachableAnySideHeavy::UNavArea_BreachableAnySideHeavy(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	DrawColor = WallGateNavigationConstants::BreachableWallColour;
+	DefaultCost = WallGateNavigationConstants::BreachableWallUnfilteredCost;
+	FixedAreaEnteringCost = WallGateNavigationConstants::BreachableWallEnteringCost;
+}
+
 UNavArea_WallGatePlayerSide::UNavArea_WallGatePlayerSide(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
@@ -220,6 +228,17 @@ void URTSWallGateNavQueryFilter::ExcludeBreachableWalls(const ANavigationData& N
 	{
 		ExcludeArea(NavData, UNavArea_BreachableAnySideMediumHeavy::StaticClass(), Filter);
 	}
+	// Very large debris blocks: heavy vehicles of every side drive through; everyone else goes round.
+	if (bHasKnownSide && GetIsQuerierHeavyTank(Querier))
+	{
+		OpenBreachableArea(NavData, UNavArea_BreachableAnySideHeavy::StaticClass(), Filter,
+		                   WallGateNavigationConstants::BreachableWallTankCost,
+		                   WallGateNavigationConstants::BreachableWallEnteringCost);
+	}
+	else
+	{
+		ExcludeArea(NavData, UNavArea_BreachableAnySideHeavy::StaticClass(), Filter);
+	}
 }
 
 void URTSWallGateNavQueryFilter::OpenBreachableArea(const ANavigationData& NavData, const UClass* AreaClass,
@@ -300,7 +319,8 @@ void URTSClosedBreachableWallsQueryFilter::InitializeFilter(const ANavigationDat
 	Super::InitializeFilter(NavData, Querier, Filter);
 	for (const UClass* const AreaClass : {UNavArea_BreachableWallEnemyOwned::StaticClass(),
 	                                      UNavArea_BreachableWallPlayerOwned::StaticClass(),
-	                                      UNavArea_BreachableWallHeavyOnly::StaticClass()})
+	                                      UNavArea_BreachableWallHeavyOnly::StaticClass(),
+	                                      UNavArea_BreachableAnySideHeavy::StaticClass()})
 	{
 		const int32 AreaId = NavData.GetAreaID(AreaClass);
 		if (AreaId >= 0 && AreaId <= MAX_uint8)

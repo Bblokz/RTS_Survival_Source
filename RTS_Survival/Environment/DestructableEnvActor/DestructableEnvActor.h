@@ -92,6 +92,10 @@ public:
 	void ApplyCrushBreachDamage(float DamageAmount);
 
 protected:
+	// Optional persistent rubble at the original transform when a destructive sink finishes.
+	UPROPERTY(EditDefaultsOnly, Category = "CrushDestruction")
+	TSubclassOf<AActor> VerticalCollapseRemnantClass;
+
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

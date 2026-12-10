@@ -356,7 +356,7 @@ the archive text also says that a destroyed expansion is gone.
   "Cancel unpacking expansion". The option panel's columns are titled Tech, Economic and Defense.
 - **Example choice:** the illustration uses the German HQ with the radar (`BTX_GerHQRadar`, Socket) and a 37 mm Flak
   (`BTX_37mmFlak`, Free). The refinery is not used: for every faction but Breakthrough,
-  `AddStrikeDivisionBxpOptions` removes the refinery's 37 mm Flak, so it has no free expansion (Converter = Socket,
+  `AddGerBuildingBxpOptions` removes the refinery's 37 mm Flak, so it has no free expansion (Converter = Socket,
   Kaskade and Flak Stand = AtBuildingOrigin).
 
 **The illustration:** `GameUI/InfoTakeover/BxpPackUp/WBP_BxpPack_Loop`, animation `PackLoop`, 12 s, with a caption line

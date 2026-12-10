@@ -9,7 +9,7 @@ The loop (PackLoop, 12 s), all from the real game (checked 2026-11-12):
 - The German HQ with two expansions: the radar (BTX_GerHQRadar, a Socket expansion, slot picture T_GER_BXP_HQRadar
   from DT_Items) on the building, and a 37 mm Flak (BTX_37mmFlak, a Free expansion, slot picture
   T_BXP_37mmFlak_Render) beside it. The HQ is used, not the refinery: the Strike Division refinery has no free
-  expansion (AddStrikeDivisionBxpOptions removes its 37 mm Flak).
+  expansion (AddGerBuildingBxpOptions removes its 37 mm Flak).
 - 1.15 s: the cursor clicks the pack-up button (DT_TruckButtons Nomadic_GerHQ: T_Ger_HQTruck, "Convert back into HQ
   Truck"). Both slots show W_BuildingItem's BXS_BeingPackedUp picture (T_IsPackingBXP); the radar and the flak fold
   into the building, which turns into the truck. Then both slots show BXS_PackedUp (T_PlacePackedUpBuilding,

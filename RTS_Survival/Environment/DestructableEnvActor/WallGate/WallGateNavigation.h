@@ -152,6 +152,20 @@ public:
 };
 
 /**
+ * @brief A breachable obstacle without sides that only heavy vehicles break (very large debris blocks): heavy vehicles
+ * of every player plan through it; medium and light vehicles and infantry go round. An obstacle's cost for unfiltered
+ * queries and closed for planners, as a wall is.
+ */
+UCLASS(Config=Engine)
+class RTS_SURVIVAL_API UNavArea_BreachableAnySideHeavy : public UNavArea
+{
+	GENERATED_BODY()
+
+public:
+	UNavArea_BreachableAnySideHeavy(const FObjectInitializer& ObjectInitializer);
+};
+
+/**
  * @brief Parent of the RTS_NavFilter_* Blueprints so each unit plans only through closed wall gates of its own player
  * and its allies; built per querier (AI controller -> pawn -> URTSComponent owning player), the doorway areas of every
  * other player are excluded. Relations are read when the filter is built (each new path request); a path planned

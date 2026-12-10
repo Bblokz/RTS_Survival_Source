@@ -43,6 +43,12 @@ struct FWallTankBreachSettings
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
 	bool bAnySideBreaks = false;
 
+	// Heavy vehicles of every player break this obstacle, whoever owns it (very large debris blocks); medium and light
+	// vehicles and infantry go round. Nav uses UNavArea_BreachableAnySideHeavy. bAnyVehicleBreaks and bAnySideBreaks win
+	// when set too.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
+	bool bAnySideHeavyBreaks = false;
+
 	// A wall without an owner (no RTS component, the Berlin ruins) counts as not the human player's: his tanks break it.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
 	bool bBreachUnownedWall = false;

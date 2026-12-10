@@ -262,6 +262,7 @@ namespace WallTankBreachAuthoring
 		}
 		Settings.bAnyVehicleBreaks = GetArg(Line, TEXT("AnyVehicle")) == TEXT("1");
 		Settings.bAnySideBreaks = GetArg(Line, TEXT("AnySide")) == TEXT("1");
+		Settings.bAnySideHeavyBreaks = GetArg(Line, TEXT("AnySideHeavy")) == TEXT("1");
 		Settings.bCrumbleInPlaceOnDeath = GetArg(Line, TEXT("Crumble")) == TEXT("1");
 		if (GetArg(Line, TEXT("NoDecal")) == TEXT("1"))
 		{
@@ -447,7 +448,7 @@ namespace WallTankBreachAuthoring
 		TEXT("Field holes + tank breaches on a wall BP. Args: Blueprint= Materials=a|b [Path=x,y;x,y] [Thickness=] "
 			"[NavArea=] [NavBlocker=] [Dust=] [Sound=] [Attenuation=] [Concurrency=] [HeavyOnly=1] [Unowned=1] "
 			"[KillOnFall=1] [NavHalfDepth=] [SideMargin=] [VSlope=] [MeshNoNav=<mesh component name>] [AnyVehicle=1] [AnySide=1] "
-			"[AddHoles=<mesh component> Debris=a|b OwnDeath=1] [SetDebris=a|b] [Crumble=1] "
+			"[AnySideHeavy=1] [AddHoles=<mesh component> Debris=a|b OwnDeath=1] [SetDebris=a|b] [Crumble=1] "
 			"[NoDecal=1] [LightShare=] [MediumShare=] [HeavyShare=] [StubHeight=] [EdgeBand=] [DustScale=] "
 			"[HealthScale=] [TopDelay=] [TopDuration=] [RubblePieces=] [RubbleMaxScale=]"),
 		FConsoleCommandWithArgsDelegate::CreateStatic(&ConfigureRusWall));

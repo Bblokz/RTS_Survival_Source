@@ -12,6 +12,9 @@ class ACrowRoost;
 class UInstancedStaticMeshComponent;
 class UNiagaraSystem;
 class USceneComponent;
+class USoundAttenuation;
+class USoundBase;
+class USoundConcurrency;
 class USphereComponent;
 class UStaticMesh;
 
@@ -137,6 +140,47 @@ struct FCrowRoostVisuals
 	// Each crow is scaled by 1 +- this on top of the scales above.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Visuals", meta=(ClampMin="0", ClampMax="0.5"))
 	float ScaleVariation = 0.08f;
+};
+
+/**
+ * Caws played when the crows of a roost are made to take off or one of them is hit.
+ * Limited twice so a battle through many roosts does not turn into a wall of crows: a cooldown per roost and a
+ * minimum gap between any two crow sounds in the whole world.
+ */
+USTRUCT(BlueprintType)
+struct FCrowRoostSounds
+{
+	GENERATED_BODY()
+
+	// One is picked at random each time, never the same one twice in a row in a world; empty = the roost is silent.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds")
+	TArray<TObjectPtr<USoundBase>> ScatterSounds;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds")
+	TObjectPtr<USoundAttenuation> Attenuation;
+
+	// Optional extra cap on how many crow sounds may play at once.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds")
+	TObjectPtr<USoundConcurrency> Concurrency;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds", meta=(ClampMin="0"))
+	float Volume = 1.f;
+
+	// Pitch picked per play between these two.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds", meta=(ClampMin="0.2", ClampMax="3"))
+	float PitchMin = 0.92f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds", meta=(ClampMin="0.2", ClampMax="3"))
+	float PitchMax = 1.08f;
+
+	// After a caw this roost stays silent this long, whatever scares or hits its crows.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds", meta=(ClampMin="0"))
+	float RoostCooldownSeconds = 20.f;
+
+	// No crow sound of any roost starts within this many seconds of the last one in the same world.
+	// Caws out of hearing range are skipped and take neither cooldown, so far-off fights do not mute the near roosts.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sounds", meta=(ClampMin="0"))
+	float WorldMinGapSeconds = 8.f;
 };
 
 enum class ECrowRoostCrowState : uint8
@@ -303,6 +347,14 @@ public:
 	/** @return True while the crow is in the air and moving (fleeing, circling or returning). */
 	bool GetIsCrowFlying(int32 CrowIndex) const;
 
+	const FCrowRoostSounds& GetSounds() const { return Sounds; }
+
+	/** @return How many scatter sounds this roost has played since BeginPlay; tests use it. */
+	int32 GetScatterSoundPlayCount() const { return M_ScatterSoundPlayCount; }
+
+	/** @return Seconds since any roost in the world played a scatter sound; a large number when none has. */
+	static float GetSecondsSinceWorldScatterSound(const UWorld* World);
+
 	/**
 	 * @brief Called by the crow's hit body: kills the crow and scares the rest of the roost.
 	 * @param CrowIndex Crow whose body was hit.
@@ -370,6 +422,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Crows")
 	FCrowRoostVisuals Visuals;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Crows")
+	FCrowRoostSounds Sounds;
+
 private:
 	/** Recreates the crow states and all instances; used in the editor (preview) and on BeginPlay. */
 	void BuildRoost();
@@ -391,6 +446,16 @@ private:
 	bool TryFindUnitInTriggerRadius(FVector& OutUnitLocation) const;
 
 	void RequestReturn();
+
+	/**
+	 * @brief Plays one of the scatter sounds at the location, unless this roost or any roost in the world cawed too
+	 * recently.
+	 * @param WorldLocation Where the sound plays.
+	 */
+	void TryPlayScatterSound(const FVector& WorldLocation);
+
+	/** @return Whether a listener is inside the attenuation range; true without attenuation or audio device. */
+	bool GetIsScatterSoundAudible(const FVector& WorldLocation) const;
 
 	/** Picks where and how fast the crow flees; the caller decides whether it first has to take off. */
 	void PlanFlight(FCrowRoostCrow& Crow, const FVector& ThreatLocation) const;
@@ -452,4 +517,9 @@ private:
 
 	// Set once the roost has been calm long enough; circling crows then head back one by one.
 	bool bM_ReturnRequested = false;
+
+	// Game time this roost last played a scatter sound; below zero = never.
+	float M_LastSoundSeconds = -1.f;
+
+	int32 M_ScatterSoundPlayCount = 0;
 };

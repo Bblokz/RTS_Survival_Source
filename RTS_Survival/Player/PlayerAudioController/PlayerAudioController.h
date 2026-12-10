@@ -222,6 +222,9 @@ public:
 		const bool bQueueIfNotPlayed = true,
 		const bool InterruptRegularVoiceLines = false);
 
+	/** @return Whether the announcer data has lines for this type, so a caller can skip one that was never set up. */
+	bool GetHasAnnouncerVoiceLine(EAnnouncerVoiceLineType Type) const { return M_AnnouncerVoiceLineData.VoiceLines.Contains(Type); }
+
 	/**
 	 * @brief Play a custom announcer voice line. Will interrupt any non-custom announcer voice line currently playing.
 	 * @param CustomVoiceLineSound The custom voice line to play.

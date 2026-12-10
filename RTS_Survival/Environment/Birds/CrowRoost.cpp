@@ -11,6 +11,11 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "AudioDevice.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundConcurrency.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "TimerManager.h"
@@ -441,6 +446,108 @@ bool ACrowRoost::GetIsCrowFlying(const int32 CrowIndex) const
 	return M_Crows.IsValidIndex(CrowIndex) && GetIsCrowInFlight(M_Crows[CrowIndex]);
 }
 
+namespace CrowRoostSound
+{
+	/** Last crow sound of any roost, per world (PIE runs several worlds in one process). */
+	struct FWorldCrowSound
+	{
+		TWeakObjectPtr<const UWorld> World;
+		float LastSoundSeconds = 0.f;
+		int32 LastSoundIndex = INDEX_NONE;
+	};
+
+	TArray<FWorldCrowSound> WorldCrowSounds;
+
+	FWorldCrowSound& GetWorldCrowSound(const UWorld* World)
+	{
+		WorldCrowSounds.RemoveAllSwap([](const FWorldCrowSound& Entry) { return not Entry.World.IsValid(); });
+		for (FWorldCrowSound& Entry : WorldCrowSounds)
+		{
+			if (Entry.World.Get() == World)
+			{
+				return Entry;
+			}
+		}
+		FWorldCrowSound& NewEntry = WorldCrowSounds.AddDefaulted_GetRef();
+		NewEntry.World = World;
+		NewEntry.LastSoundSeconds = -TNumericLimits<float>::Max();
+		return NewEntry;
+	}
+}
+
+// ---------------------------------------------------- Sound ----------------------------------------------------
+
+void ACrowRoost::TryPlayScatterSound(const FVector& WorldLocation)
+{
+	const UWorld* World = GetWorld();
+	if (not IsValid(World) || Sounds.ScatterSounds.IsEmpty())
+	{
+		return;
+	}
+	const float Now = World->GetTimeSeconds();
+	if (M_LastSoundSeconds >= 0.f && Now - M_LastSoundSeconds < Sounds.RoostCooldownSeconds)
+	{
+		return;
+	}
+	CrowRoostSound::FWorldCrowSound& WorldSound = CrowRoostSound::GetWorldCrowSound(World);
+	if (Now - WorldSound.LastSoundSeconds < Sounds.WorldMinGapSeconds || not GetIsScatterSoundAudible(WorldLocation))
+	{
+		return;
+	}
+	TArray<int32, TInlineAllocator<4>> Candidates;
+	for (int32 SoundIndex = 0; SoundIndex < Sounds.ScatterSounds.Num(); ++SoundIndex)
+	{
+		if (IsValid(Sounds.ScatterSounds[SoundIndex]) && SoundIndex != WorldSound.LastSoundIndex)
+		{
+			Candidates.Add(SoundIndex);
+		}
+	}
+	// Only the last played one is valid: repeating it beats silence.
+	if (Candidates.IsEmpty() && Sounds.ScatterSounds.IsValidIndex(WorldSound.LastSoundIndex) &&
+		IsValid(Sounds.ScatterSounds[WorldSound.LastSoundIndex]))
+	{
+		Candidates.Add(WorldSound.LastSoundIndex);
+	}
+	if (Candidates.IsEmpty())
+	{
+		return;
+	}
+	const int32 SoundIndex = Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+	const float Pitch = FMath::FRandRange(Sounds.PitchMin, FMath::Max(Sounds.PitchMin, Sounds.PitchMax));
+	UGameplayStatics::PlaySoundAtLocation(this, Sounds.ScatterSounds[SoundIndex], WorldLocation,
+	                                      FRotator::ZeroRotator, Sounds.Volume, Pitch, 0.f,
+	                                      Sounds.Attenuation, Sounds.Concurrency);
+	M_LastSoundSeconds = Now;
+	++M_ScatterSoundPlayCount;
+	WorldSound.LastSoundSeconds = Now;
+	WorldSound.LastSoundIndex = SoundIndex;
+}
+
+float ACrowRoost::GetSecondsSinceWorldScatterSound(const UWorld* World)
+{
+	if (not IsValid(World))
+	{
+		return TNumericLimits<float>::Max();
+	}
+	const float LastSoundSeconds = CrowRoostSound::GetWorldCrowSound(World).LastSoundSeconds;
+	return LastSoundSeconds <= -TNumericLimits<float>::Max()
+		       ? TNumericLimits<float>::Max()
+		       : World->GetTimeSeconds() - LastSoundSeconds;
+}
+
+bool ACrowRoost::GetIsScatterSoundAudible(const FVector& WorldLocation) const
+{
+	const UWorld* World = GetWorld();
+	FAudioDevice* AudioDevice = IsValid(World) ? World->GetAudioDeviceRaw() : nullptr;
+	// No attenuation = a 2D sound heard everywhere; no audio device (-nosound) = count it as played.
+	if (not IsValid(Sounds.Attenuation) || AudioDevice == nullptr)
+	{
+		return true;
+	}
+	// Measured from the listener's attenuation point, which the ground ear overrides.
+	return AudioDevice->LocationIsAudible(WorldLocation, Sounds.Attenuation->Attenuation.GetMaxDimension());
+}
+
 // ---------------------------------------------------- Trigger ----------------------------------------------------
 
 void ACrowRoost::PollForUnits()
@@ -511,6 +618,7 @@ void ACrowRoost::ScatterFrom(const FVector& ThreatLocation)
 	M_LastThreatSeconds = World ? World->GetTimeSeconds() : 0.f;
 	bM_ReturnRequested = false;
 	bool bAnyCrowStarted = false;
+	bool bAnyCrowTurned = false;
 	for (FCrowRoostCrow& Crow : M_Crows)
 	{
 		if (Crow.State == ECrowRoostCrowState::Perched)
@@ -526,11 +634,17 @@ void ACrowRoost::ScatterFrom(const FVector& ThreatLocation)
 			PlanFlight(Crow, ThreatLocation);
 			Crow.State = ECrowRoostCrowState::Fleeing;
 			Crow.StateSecondsLeft = GetFleeSeconds(Crow);
+			bAnyCrowTurned = true;
 		}
 	}
 	if (bAnyCrowStarted)
 	{
 		SetActorTickEnabled(true);
+	}
+	// The poll calls this every interval while a unit stays near: only crows that are newly scared caw.
+	if (bAnyCrowStarted || bAnyCrowTurned)
+	{
+		TryPlayScatterSound(GetActorLocation());
 	}
 }
 
@@ -609,12 +723,15 @@ void ACrowRoost::OnCrowBodyDamaged(const int32 CrowIndex, const FDamageEvent& Da
 		return;
 	}
 	// The others burst away from where their neighbour died, or from the explosion that killed it.
-	FVector ThreatLocation = FVector::ZeroVector;
-	GetLivingCrowBodyLocation(CrowIndex, ThreatLocation);
+	FVector BodyLocation = GetActorLocation();
+	GetLivingCrowBodyLocation(CrowIndex, BodyLocation);
+	FVector ThreatLocation = BodyLocation;
 	if (DamageEvent.IsOfType(FRTSBlastDamageEvent::ClassID))
 	{
 		ThreatLocation = static_cast<const FRTSBlastDamageEvent&>(DamageEvent).Epicenter;
 	}
+	// Caws where the crow was hit, even when it was the last one; the scatter below then finds the cooldown taken.
+	TryPlayScatterSound(BodyLocation);
 	KillCrow(CrowIndex);
 	ScatterFrom(ThreatLocation);
 }

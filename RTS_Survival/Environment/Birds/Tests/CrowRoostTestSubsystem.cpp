@@ -14,6 +14,8 @@
 #include "GameFramework/DamageType.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Environment/Birds/CrowRoost.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -90,7 +92,7 @@ void UCrowRoostTestSubsystem::Tick(const float DeltaTime)
 		}
 		return;
 	case ECrowRoostTestStep::WaitPerched:
-		if (GetGameSeconds() - M_StepStartSeconds >= SettleSeconds)
+		if (GetGameSeconds() - M_StepStartSeconds >= SettleSeconds && GetIsWorldSoundGapClear())
 		{
 			PlaceUnitNextToRoost();
 		}
@@ -173,6 +175,7 @@ void UCrowRoostTestSubsystem::FindOrSpawnRoost()
 		       *RoostIt->GetName(), *RoostIt->GetActorLocation().ToCompactString(), RoostIt->GetLivingCrowCount(),
 		       RoostIt->GetPerchedCrowCount());
 	}
+	bM_RoostFromMap = M_Roost.IsValid();
 	if (not M_Roost.IsValid())
 	{
 		M_Roost = GetWorld()->SpawnActor<ACrowRoost>(ACrowRoost::StaticClass(), FTransform(WantedLocation));
@@ -203,6 +206,17 @@ void UCrowRoostTestSubsystem::PlaceUnitNextToRoost()
 	const int32 Perched = Roost->GetPerchedCrowCount();
 	Check(Living > 0 && Perched == Living, TEXT("all_crows_perched_before_units_come"),
 	      FString::Printf(TEXT("living=%d perched=%d"), Living, Perched));
+	if (bM_RoostFromMap)
+	{
+		int32 ValidSounds = 0;
+		for (const TObjectPtr<USoundBase>& Sound : Roost->GetSounds().ScatterSounds)
+		{
+			ValidSounds += IsValid(Sound) ? 1 : 0;
+		}
+		Check(ValidSounds > 0 && Roost->GetSounds().Attenuation != nullptr, TEXT("roost_has_scatter_sounds"),
+		      FString::Printf(TEXT("sounds=%d attenuation=%s"), ValidSounds,
+		                      *GetNameSafe(Roost->GetSounds().Attenuation)));
+	}
 
 	// A sitting crow marks the height of the ground (or prop) at the roost.
 	FVector CrowLocation = Roost->GetActorLocation();
@@ -242,6 +256,7 @@ void UCrowRoostTestSubsystem::TickWaitScatter()
 			Check(true, TEXT("crows_scattered_from_unit"),
 			      FString::Printf(TEXT("after_s=%.2f airborne=%d perched=%d"), GetGameSeconds() - M_StepStartSeconds,
 			                      Roost->GetAirborneCrowCount(), Roost->GetPerchedCrowCount()));
+			CheckScatterSounds();
 			ShootFlyingCrow(CrowIndex);
 			return;
 		}
@@ -251,6 +266,49 @@ void UCrowRoostTestSubsystem::TickWaitScatter()
 		Check(false, TEXT("crows_scattered_from_unit"), TEXT("timeout"));
 		Finish(TEXT("no_scatter"));
 	}
+}
+
+void UCrowRoostTestSubsystem::CheckScatterSounds()
+{
+	ACrowRoost* const Roost = M_Roost.Get();
+	if (not IsValid(Roost) || not bM_RoostFromMap)
+	{
+		return;
+	}
+	const int32 PlayCount = Roost->GetScatterSoundPlayCount();
+	Check(PlayCount == 1, TEXT("one_caw_on_scatter"), FString::Printf(TEXT("plays=%d"), PlayCount));
+	if (PlayCount > 0)
+	{
+		M_FirstSoundSeconds = GetGameSeconds();
+	}
+	// Any other roost of the map: scared inside the world gap it must stay silent.
+	ACrowRoost* OtherRoost = nullptr;
+	for (TActorIterator<ACrowRoost> RoostIt(GetWorld()); RoostIt; ++RoostIt)
+	{
+		if (*RoostIt != Roost && RoostIt->GetPerchedCrowCount() > 0)
+		{
+			OtherRoost = *RoostIt;
+			break;
+		}
+	}
+	if (not IsValid(OtherRoost))
+	{
+		UE_LOG(LogRTSCrowRoostTest, Display, TEXT("RTS_CROW_ROOST INFO no second roost with sitting crows"));
+		return;
+	}
+	const int32 OtherPlaysBefore = OtherRoost->GetScatterSoundPlayCount();
+	OtherRoost->ScatterFrom(OtherRoost->GetActorLocation() + FVector(300.f, 0.f, 0.f));
+	Check(OtherRoost->GetScatterSoundPlayCount() == OtherPlaysBefore, TEXT("second_roost_silent_inside_world_gap"),
+	      FString::Printf(TEXT("roost=%s plays_before=%d plays_after=%d gap_s=%.1f"), *OtherRoost->GetName(),
+	                      OtherPlaysBefore, OtherRoost->GetScatterSoundPlayCount(),
+	                      OtherRoost->GetSounds().WorldMinGapSeconds));
+}
+
+bool UCrowRoostTestSubsystem::GetIsWorldSoundGapClear() const
+{
+	const ACrowRoost* const Roost = M_Roost.Get();
+	return not IsValid(Roost) ||
+		ACrowRoost::GetSecondsSinceWorldScatterSound(GetWorld()) > Roost->GetSounds().WorldMinGapSeconds;
 }
 
 void UCrowRoostTestSubsystem::ShootFlyingCrow(const int32 CrowIndex)
@@ -300,9 +358,18 @@ void UCrowRoostTestSubsystem::ShootFlyingCrow(const int32 CrowIndex)
 	}
 
 	const int32 LivingBefore = Roost->GetLivingCrowCount();
+	const int32 PlaysBeforeHit = Roost->GetScatterSoundPlayCount();
 	const FPointDamageEvent DamageEvent(ShotDamage, ShotHit, FVector::DownVector, UDamageType::StaticClass());
 	const float ReportedDamage = HitProxy->TakeDamage(ShotDamage, DamageEvent, nullptr, nullptr);
 	const int32 LivingAfter = Roost->GetLivingCrowCount();
+	if (bM_RoostFromMap)
+	{
+		// The poll also scattered the roost again every interval while the vehicle stood there.
+		Check(Roost->GetScatterSoundPlayCount() == PlaysBeforeHit && PlaysBeforeHit == 1,
+		      TEXT("no_caw_while_unit_stays_or_hit_inside_cooldown"),
+		      FString::Printf(TEXT("plays_before_hit=%d plays_after_hit=%d"), PlaysBeforeHit,
+		                      Roost->GetScatterSoundPlayCount()));
+	}
 	Check(LivingAfter == LivingBefore - 1, TEXT("hit_crow_died"),
 	      FString::Printf(TEXT("living_before=%d living_after=%d"), LivingBefore, LivingAfter));
 	Check(not Roost->GetLivingCrowBodyLocation(CrowIndex, BodyLocation), TEXT("the_hit_crow_is_the_dead_one"),
@@ -346,6 +413,15 @@ void UCrowRoostTestSubsystem::TickWatchRealFire()
 			M_RealFireOrders += OrderUnitOntoAnyLivingCrow() ? 1 : 0;
 		}
 		return;
+	}
+	if (bM_RoostFromMap && M_FirstSoundSeconds >= 0.f)
+	{
+		// Kills during the watch may caw again, but only once per cooldown.
+		const float Cooldown = FMath::Max(Roost->GetSounds().RoostCooldownSeconds, KINDA_SMALL_NUMBER);
+		const int32 MaxPlays = 1 + FMath::FloorToInt((Now - M_FirstSoundSeconds) / Cooldown);
+		Check(Roost->GetScatterSoundPlayCount() <= MaxPlays, TEXT("caws_limited_by_roost_cooldown"),
+		      FString::Printf(TEXT("plays=%d max=%d seconds=%.1f"), Roost->GetScatterSoundPlayCount(), MaxPlays,
+		                      Now - M_FirstSoundSeconds));
 	}
 	// A measurement, not a verdict: how hard the crows are to hit is a design value.
 	UE_LOG(LogRTSCrowRoostTest, Display,

@@ -25,7 +25,9 @@ enum class ECrowRoostTestStep : uint8
  * next to it and checks that the crows scatter, that a flying crow can be clicked and takes an attack order from the
  * vehicle, then hits that crow through the human weapon trace channel and checks that exactly that crow dies. Last it
  * orders the vehicle onto another crow and measures for half a minute how many crows its real fire kills (logged, not
- * judged: crows are meant to be hard to hit). Logs RTS_CROW_ROOST lines and quits with RTS_CROW_ROOST RESULT PASS|FAIL.
+ * judged: crows are meant to be hard to hit). Scatter sound checks on the way: one caw when the crows take off, none
+ * while the unit stays, none for a hit inside the roost cooldown, none from a second roost inside the world gap, and
+ * no more caws during the real-fire watch than the cooldown allows. Logs RTS_CROW_ROOST lines and quits with RTS_CROW_ROOST RESULT PASS|FAIL.
  * Map tests only: compiles to nothing without RTS_WITH_MAP_TESTS.
  */
 UCLASS()
@@ -54,6 +56,10 @@ private:
 	// When the vehicle was last (re)ordered onto a crow during the real-fire watch.
 	float M_LastRealFireOrderSeconds = 0.f;
 	int32 M_RealFireOrders = 0;
+	// Whether the tested roost came from the map (a spawned plain roost has no sounds).
+	bool bM_RoostFromMap = false;
+	// Game time of the roost's first scatter sound; below zero = none yet.
+	float M_FirstSoundSeconds = -1.f;
 	int32 M_Passed = 0;
 	int32 M_Failed = 0;
 
@@ -62,6 +68,10 @@ private:
 	void FindOrSpawnRoost();
 	void PlaceUnitNextToRoost();
 	void TickWaitScatter();
+	/** Scatter sound checks right after the crows took off: one caw, and a second roost stays silent. */
+	void CheckScatterSounds();
+	/** @return Whether the world gap since the last crow sound of any roost has passed, so the roost may caw. */
+	bool GetIsWorldSoundGapClear() const;
 	void ShootFlyingCrow(int32 CrowIndex);
 	void StartRealFireWatch();
 	void TickWatchRealFire();

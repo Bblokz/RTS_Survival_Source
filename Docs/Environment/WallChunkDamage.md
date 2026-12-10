@@ -1241,6 +1241,43 @@ tanks and procedurally destructible.
   renderer (`BREACH_EXTRA=-RenderOffscreen`): under `-nullrhi` the spawn-by-class calls of the test crash the editor
   (viewport hit proxy, divide by zero).
 
+### Cathedral cover pieces and the heavy-only mode (2026-12-09)
+
+- **New mode** `FWallTankBreachSettings::bAnySideHeavyBreaks` (command flag `AnySideHeavy=1`): heavy vehicles of every
+  player break the piece, whoever owns it; medium and light vehicles and infantry go round. Nav area
+  `UNavArea_BreachableAnySideHeavy` (`WallGateNavigation.h`): the vehicle filter opens it for a heavy tank of a known
+  side and excludes it for everyone else, and it is in the closed list of `URTSClosedBreachableWallsQueryFilter`, so
+  planners treat it as a wall. `bAnyVehicleBreaks` and `bAnySideBreaks` win when set too. `HeavyOnly=1 Unowned=1`
+  (human player's heavies only) is a different rule and stays as it was.
+- **Blueprints.** `/Game/RTS_Survival/Blueprints/Environment/Berlin/Dom/R6` (SK_Domruine), copies of
+  `BP_Dest_PostApo_ConcreteFence`, configured by `Source/Tools/SkirmishMaps/dom_r6_build.py` from
+  `dom_r6_kit.json` (wall line `path_cm` and `thickness_cm` per mesh, written by the Blender script `gen_dom_r6.py`):
+  - 16 x `BP_DomCover_*` (wall stubs, a window wall, tracery, corners, an arch springer, column drums, blocks, a
+    pinnacle, a rubble bank; 1.2 to 2.8 m high): `AnySide=1 Crumble=1 MeshNoNav=StaticMesh`, baked nav area
+    `RTS_NavArea_BlockCharLight`, stub 20 cm, 20 rubble pieces, health 480 to 820;
+  - 4 x `BP_DomBlock_*` (gable, tower corner, fallen pier, vault; 2.6 to 3.6 m high, 6.2 to 7.4 m long):
+    `AnySideHeavy=1 HeavyOnly=1 Unowned=1 Crumble=1`, baked nav area `RTS_NavArea_BlockCharLightMedium`, stub 32 cm,
+    30 rubble pieces, health 3,200 to 3,800. `HeavyOnly` and `Unowned` are only there for an editor built before the
+    new flag: such a build then lets the human player's heavy tanks through instead of medium ones.
+  - One hole material per mesh slot (`MI_BerlinRuin_Wall_HolesField`), debris = the ruin kit's brick pieces plus three
+    statue stone pieces, health from their own table `Dom/R6/DT_DomCover` (rows `Dest_DomCover_*`, `Dest_DomBlock_*`).
+  - L-shaped pieces (`Corner_A`, `Corner_B`, `Block_Tower_A`) have a wall line of two legs; the breach boxes follow
+    both.
+- **Test.** `fence_breach_test.py` has two more modes, `DOM_COVER=M` and `DOM_COVER=H`
+  (`DOM_COVER=M BREACH_SCRIPT=fence_breach_test.py BREACH_EXTRA=-RenderOffscreen sh run_breach_test.sh <run>`), both
+  **ALL PASSED True** (runs `dom_cover_m1`, `dom_cover_h1`, saved Blueprints, DebugGame editor):
+  - M: a Pz IV breaks a stub, drums, blocks and a bank, a Tiger a window wall, an enemy-owned Pz IV a pinnacle (health
+    down to 44 to 78, 88 to 94 % of the face gone, Pz IV slowed to about 145 cm/s); a Luchs goes round a stub and a
+    tracery wall; paths before the breach: heavy, medium and enemy medium through, light and infantry round, after it
+    all through; cover points on both faces (crouch at the low stub, crouch and standing at the tracery wall); 20 mm
+    and 75 mm hits cut holes; seven more models killed by damage crumble to the stub and lose their collision.
+  - H (fence kind `heavy`): a Tiger of player 1 breaks a gable and a vault, a Tiger of player 2 a fallen pier (health
+    3,200 to 3,600 down to 463 to 1,142); a Pz IV of either side and a Luchs go round; paths before the breach: both
+    heavy queriers through, medium, light, infantry and the planner filter round; standing cover on both faces of the
+    fallen pier; gable and tower corner crumble when killed.
+- **Not covered by the test:** the L-shaped pieces were only killed, not driven through (the test lane takes a
+  straight wall line).
+
 ### Adversarial reviews after completion (2026-11-16)
 
 Two read-only reviews of the finished work (code, logs, pictures). What changed:

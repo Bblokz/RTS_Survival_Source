@@ -512,17 +512,34 @@ void ADestructableEnvActor::VerticalDestruction(const FRTSVerticalCollapseSettin
 {
 	OnDestructibleCollapse.Broadcast();
 	TWeakObjectPtr<ADestructableEnvActor> WeakThis(this);
-	auto OnFinished = [WeakThis]()
+	const FTransform OriginalTransform = GetActorTransform();
+	FRTSVerticalCollapseSettings Settings = CollapseSettings;
+	const bool bLeaveRemnant = Settings.bDestroyPostVerticalCollapse && VerticalCollapseRemnantClass != nullptr;
+	if (bLeaveRemnant)
+	{
+		// The collapse helper only calls completion when it leaves destruction to the caller.
+		Settings.bDestroyPostVerticalCollapse = false;
+	}
+	auto OnFinished = [WeakThis, OriginalTransform, bLeaveRemnant]()
 	{
 		if (not WeakThis.IsValid())
 		{
+			return;
+		}
+		if (bLeaveRemnant)
+		{
+			FActorSpawnParameters SpawnParameters;
+			SpawnParameters.OverrideLevel = WeakThis->GetLevel();
+			SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			WeakThis->GetWorld()->SpawnActor<AActor>(WeakThis->VerticalCollapseRemnantClass, OriginalTransform, SpawnParameters);
+			WeakThis->Destroy();
 			return;
 		}
 		WeakThis->OnVerticalDestructionComplete();
 	};
 	FRTS_VerticalCollapse::StartVerticalCollapse(
 		this,
-		CollapseSettings,
+		Settings,
 		CollapseFX,
 		OnFinished);
 }
