@@ -8,6 +8,7 @@
 #include "RTS_Survival/Music/RTSMusicManager/RTSMusicManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "Misc/PackageName.h"
+#include "RTS_Survival/Skirmish/SkirmishLauncher.h"
 #include "RTS_Survival/WorldCampaign/DeveloperSettings/WorldCampaignMapContentSettings.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -333,6 +334,7 @@ void URTSGameInstance::EnsureSoundMixHasAudioClasses(
 void URTSGameInstance::BeginLoadingScreen(const FString& MapName)
 {
 	DropCampaignOperationWhenLeavingItsLevel(MapName);
+	DropSkirmishMatchWhenLeavingItsLevel(MapName);
 }
 
 void URTSGameInstance::DropCampaignOperationWhenLeavingItsLevel(const FString& MapName)
@@ -355,6 +357,30 @@ void URTSGameInstance::DropCampaignOperationWhenLeavingItsLevel(const FString& M
 
 	M_WorldMissionResult = FWorldMissionResult();
 	ResetWorldMissionContext();
+}
+
+void URTSGameInstance::SetSkirmishMatchSetup(const FSkirmishMatchSetup& Setup)
+{
+	M_SkirmishMatchSetup = Setup;
+	bM_IsSkirmishMatchActive = not Setup.MapPackageName.IsEmpty();
+}
+
+void URTSGameInstance::DropSkirmishMatchWhenLeavingItsLevel(const FString& MapName)
+{
+	if (not bM_IsSkirmishMatchActive)
+	{
+		return;
+	}
+	const FString LoadingLevelShortName = FPackageName::GetShortName(UWorld::RemovePIEPrefix(MapName));
+	const bool bIsSkirmishLevel = LoadingLevelShortName.Equals(
+		FPackageName::GetShortName(M_SkirmishMatchSetup.MapPackageName), ESearchCase::IgnoreCase);
+	const bool bIsFactionSelection = LoadingLevelShortName.Equals(
+		USkirmishLauncher::GetFactionSelectionMapShortName(), ESearchCase::IgnoreCase);
+	if (bIsSkirmishLevel || bIsFactionSelection)
+	{
+		return;
+	}
+	bM_IsSkirmishMatchActive = false;
 }
 
 void URTSGameInstance::SetWorldMissionOperationLevel(const TSoftObjectPtr<UWorld>& OperationLevel)

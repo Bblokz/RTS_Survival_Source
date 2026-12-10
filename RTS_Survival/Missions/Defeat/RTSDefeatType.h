@@ -9,5 +9,7 @@ enum class ERTSDefeatType : uint8
 	Uninitialized,
 	LostHQ,
 	LostCommandVehicle,
-	LostMainObjective
+	LostMainObjective,
+	// Skirmish: the player owns no production any more (USkirmishOutcomeSubsystem).
+	SkirmishEliminated
 };

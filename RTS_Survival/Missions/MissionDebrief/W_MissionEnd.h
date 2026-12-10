@@ -128,6 +128,8 @@ private:
 	TSoftObjectPtr<UWorld> M_MenuLevel;
 
 	EMissionDebriefOutcome M_Outcome = EMissionDebriefOutcome::Victory;
+	// A skirmish match ends with RESTART (same setup) and MAIN MENU whatever the outcome; QUIT and CONTINUE do not apply.
+	bool bM_IsSkirmish = false;
 	bool bM_AreButtonsRevealed = false;
 	float M_RevealSeconds = 0.f;
 	float M_FadeSeconds = 0.f;

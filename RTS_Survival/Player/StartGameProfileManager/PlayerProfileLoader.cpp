@@ -4,6 +4,8 @@
 #include "PlayerProfileLoader.h"
 
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/FactionSystem/Factions/Factions.h"
+#include "RTS_Survival/Skirmish/SkirmishMatchSubsystem.h"
 #include "RTS_Survival/CardSystem/PlayerProfile/PlayerProfileLoader/FRTS_Profile.h"
 #include "RTS_Survival/CardSystem/PlayerProfile/SavePlayerProfile/USavePlayerProfile.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
@@ -148,6 +150,61 @@ namespace PlayerProfileLoaderCampaign
 	}
 }
 
+namespace PlayerProfileLoaderSkirmish
+{
+	/** @return True on a skirmish map launched from the lobby (a map opened directly in PIE has no setup). */
+	bool GetIsLobbySkirmishMatch(const UObject* WorldContextObject)
+	{
+		const UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
+		const USkirmishMatchSubsystem* Match = World ? World->GetSubsystem<USkirmishMatchSubsystem>() : nullptr;
+		return IsValid(Match) && Match->GetIsSkirmishMatchRunning();
+	}
+
+	/**
+	 * @brief The fixed skirmish start next to the HQ truck: the faction's command tank, one scavenger squad and one
+	 * harvester. Replaces the deck's starting-unit cards so every skirmish starts even.
+	 * @param WorldContextObject Any object of the match world.
+	 * @param AsyncSpawner Options without a spawner class are left out: a unit that never spawns would keep the
+	 * profile load from completing.
+	 */
+	TArray<FTrainingOption> GetSkirmishStartingUnits(const UObject* WorldContextObject,
+	                                                 const ARTSAsyncSpawner& AsyncSpawner)
+	{
+		// Test launches skip faction selection; without a chosen faction the doctrine's Pz IV commander is used.
+		const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);
+		const bool bIsStrikeDivision = IsValid(GameInstance) && GameInstance->GetHasPlayerFaction()
+			&& GameInstance->GetPlayerFaction() == ERTSFaction::GerStrikeDivision;
+		const ETankSubtype CommandTank = bIsStrikeDivision
+			                                 ? ETankSubtype::Tank_PzIII_J_Commander
+			                                 : ETankSubtype::Tank_PzIV_F1_Commander;
+		const TArray<FTrainingOption> Wanted = {
+			FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(CommandTank)),
+			FTrainingOption(EAllUnitType::UNType_Squad, static_cast<uint8>(ESquadSubtype::Squad_Ger_Scavengers)),
+			// The harvester the HQ trains.
+			FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzI_Harvester))
+		};
+		TArray<FTrainingOption> Units;
+		for (const FTrainingOption& Option : Wanted)
+		{
+			if (AsyncSpawner.GetHasClassForTrainingOption(Option))
+			{
+				Units.Add(Option);
+				continue;
+			}
+			RTSFunctionLibrary::ReportError("Skirmish start: no spawner class for " + Option.GetTrainingName() +
+				"; the player starts without it.");
+		}
+		FString Names;
+		for (const FTrainingOption& Option : Units)
+		{
+			Names += Option.GetTrainingName() + TEXT(" ");
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_START player=1 faction=%s units=HQ %s"),
+		       bIsStrikeDivision ? TEXT("StrikeDivision") : TEXT("Other"), *Names);
+		return Units;
+	}
+}
+
 // Sets default values for this component's properties
 UPlayerProfileLoader::UPlayerProfileLoader()
 {
@@ -213,6 +270,13 @@ void UPlayerProfileLoader::LoadProfile(TObjectPtr<ARTSAsyncSpawner> AsyncSpawner
 	ApplyUnitVariantSelections(MissionCards.UnitVariantSelections, PlayerController, AsyncSpawner);
 	if(bDoNotLoadPlayerUnits)
 	{
+		return;
+	}
+	// A lobby skirmish starts everyone with the same units; the deck's starting-unit cards do not apply there.
+	if (PlayerProfileLoaderSkirmish::GetIsLobbySkirmishMatch(this))
+	{
+		LoadInUnits(AsyncSpawner, PlayerProfileLoaderSkirmish::GetSkirmishStartingUnits(this, *AsyncSpawner),
+		            SpawnCenter);
 		return;
 	}
 	// The campaign deck holds no starting-unit cards; LoadInUnits still spawns the HQ and completes the load.

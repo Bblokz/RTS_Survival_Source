@@ -239,7 +239,15 @@ void UW_MissionEnd::SetupEndScreen(const EMissionDebriefOutcome Outcome, const F
 		// In the campaign, giving a lost mission up returns to the world map and hands the enemy a turn.
 		M_SecondaryLabel->SetText(NSLOCTEXT("MissionEnd", "Withdraw", "WITHDRAW"));
 	}
-	const bool bShowSecondary = not bVictory || bShowBackToMenu;
+	bM_IsSkirmish = IsValid(CampaignGameInstance) && CampaignGameInstance->GetHasActiveSkirmishMatch();
+	if (bM_IsSkirmish)
+	{
+		M_KickerText->SetText(bVictory ? NSLOCTEXT("MissionEnd", "SkirmishVictory", "VICTORY")
+			                      : NSLOCTEXT("MissionEnd", "SkirmishDefeat", "DEFEAT"));
+		M_PrimaryLabel->SetText(NSLOCTEXT("MissionEnd", "Restart", "RESTART"));
+		M_SecondaryLabel->SetText(NSLOCTEXT("MissionEnd", "MainMenu", "MAIN MENU"));
+	}
+	const bool bShowSecondary = bM_IsSkirmish || not bVictory || bShowBackToMenu;
 	M_SecondaryButton->SetVisibility(bShowSecondary ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 }
 
@@ -292,7 +300,7 @@ void UW_MissionEnd::ApplyRevealProgress(const float Progress) const
 
 void UW_MissionEnd::HandlePrimaryClicked()
 {
-	if (M_Outcome == EMissionDebriefOutcome::Victory)
+	if (M_Outcome == EMissionDebriefOutcome::Victory && not bM_IsSkirmish)
 	{
 		OpenLevel(M_ContinueLevel, TEXT("continue after victory"));
 		return;
@@ -303,7 +311,7 @@ void UW_MissionEnd::HandlePrimaryClicked()
 
 void UW_MissionEnd::HandleSecondaryClicked()
 {
-	if (M_Outcome == EMissionDebriefOutcome::Victory)
+	if (M_Outcome == EMissionDebriefOutcome::Victory || bM_IsSkirmish)
 	{
 		OpenLevel(M_MenuLevel, TEXT("return to the main menu"));
 		return;

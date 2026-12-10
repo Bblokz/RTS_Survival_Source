@@ -413,6 +413,9 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Victory")
 	void TriggerVictory(bool bShowBackToMenu);
 
+	/** @brief TriggerVictory with the reason the end screen shows ("All objectives secured" there). */
+	void TriggerVictoryWithReason(bool bShowBackToMenu, const FText& ReasonText);
+
 	// The end screen once the mission ended (tests and tools); null before.
 	UW_MissionEnd* GetMissionEndWidget() const { return M_MissionEndWidget; }
 	// Map tests walk a mission chain from the missions that are active.

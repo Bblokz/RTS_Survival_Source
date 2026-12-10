@@ -7,6 +7,7 @@
 #include "WorldMissionContext/WorldMissionContext.h"
 #include "RTS_Survival/Audio/Settings/RTSAudioType.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
+#include "RTS_Survival/Skirmish/SkirmishSetupTypes.h"
 #include "RTSGameInstance.generated.h"
 
 
@@ -137,6 +138,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Pre-Game Setup")
 	bool GetAllowUnitVariantSelection() const { return bM_AllowUnitVariantSelection; }
 
+	/**
+	 * @brief Stores the skirmish lobby's setup and marks it active: the skirmish map applies it when it loads.
+	 * It stays active through faction selection and same-map restarts, and is dropped when any other level loads.
+	 */
+	void SetSkirmishMatchSetup(const FSkirmishMatchSetup& Setup);
+
+	/** @return The last lobby setup (also after the match ended: the lobby opens with it again). */
+	const FSkirmishMatchSetup& GetSkirmishMatchSetup() const { return M_SkirmishMatchSetup; }
+
+	/** @return True while a launched skirmish setup waits for (or runs on) its map. */
+	bool GetHasActiveSkirmishMatch() const { return bM_IsSkirmishMatchActive; }
+
+	/** @brief Keeps the setup as lobby defaults but stops applying it. */
+	void DeactivateSkirmishMatch() { bM_IsSkirmishMatchActive = false; }
+
 protected:
     // Called on init when the music manager is setup and needs to be initialized.
     UFUNCTION(BlueprintImplementableEvent, Category="Music")
@@ -172,6 +188,9 @@ private:
 	 * @param MapName Level about to load, as PreLoadMap reports it.
 	 */
 	void DropCampaignOperationWhenLeavingItsLevel(const FString& MapName);
+
+	/** @brief A launched skirmish stays active only for its own level and the faction selection on the way there. */
+	void DropSkirmishMatchWhenLeavingItsLevel(const FString& MapName);
     void EndLoadingScreen(UWorld* LoadedWorld);
 
     void StopLoadingScreen();
@@ -203,5 +222,10 @@ private:
 	FRTSPreGameLaunchRequest M_PreGameLaunchRequest;
 
 	bool bM_AllowUnitVariantSelection = false;
+
+	UPROPERTY()
+	FSkirmishMatchSetup M_SkirmishMatchSetup;
+
+	bool bM_IsSkirmishMatchActive = false;
 
 };

@@ -2935,6 +2935,11 @@ void AMissionManager::TriggerDefeat(const ERTSDefeatType DefeatType)
 
 void AMissionManager::TriggerVictory(const bool bShowBackToMenu)
 {
+	TriggerVictoryWithReason(bShowBackToMenu, NSLOCTEXT("MissionEnd", "VictoryReason", "All objectives secured"));
+}
+
+void AMissionManager::TriggerVictoryWithReason(const bool bShowBackToMenu, const FText& ReasonText)
+{
 	if (not EnsureValidPlayerController())
 	{
 		return;
@@ -2957,8 +2962,7 @@ void AMissionManager::TriggerVictory(const bool bShowBackToMenu)
 	{
 		(void)GetIsValidMenuLevelToLoadOnVictory();
 	}
-	ShowMissionEnd(EMissionDebriefOutcome::Victory,
-	               NSLOCTEXT("MissionEnd", "VictoryReason", "All objectives secured"), bShowBackToMenu);
+	ShowMissionEnd(EMissionDebriefOutcome::Victory, ReasonText, bShowBackToMenu);
 }
 
 void AMissionManager::ShowMissionEnd(const EMissionDebriefOutcome Outcome, const FText& ReasonText,
@@ -3058,6 +3062,8 @@ FText AMissionManager::GetDefeatReasonText(const ERTSDefeatType DefeatType)
 		return NSLOCTEXT("MissionEnd", "LostCommandVehicle", "Command vehicle lost");
 	case ERTSDefeatType::LostMainObjective:
 		return NSLOCTEXT("MissionEnd", "LostMainObjective", "Main objective failed");
+	case ERTSDefeatType::SkirmishEliminated:
+		return NSLOCTEXT("MissionEnd", "SkirmishEliminated", "All production lost");
 	default:
 		return NSLOCTEXT("MissionEnd", "Defeated", "The mission was lost");
 	}
