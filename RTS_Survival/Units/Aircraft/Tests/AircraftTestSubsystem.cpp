@@ -252,7 +252,8 @@ bool UAircraftTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftBaseTakeOffValidate"))
 		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftTerrainFollowValidate"))
 		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftFlightValidate"))
-		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftDropValidate"));
+		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftDropValidate"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftVtolEnginesValidate"));
 }
 
 TStatId UAircraftTestSubsystem::GetStatId() const
@@ -298,6 +299,9 @@ void UAircraftTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EAircraftTestPhase::AircraftDropRunning:
 		TickAircraftDrop();
+		return;
+	case EAircraftTestPhase::AircraftVtolEnginesRunning:
+		TickAircraftVtolEngines();
 		return;
 	case EAircraftTestPhase::Inactive:
 	case EAircraftTestPhase::Finished:
@@ -408,6 +412,11 @@ void UAircraftTestSubsystem::TickWaitingForStart()
 	if (FParse::Param(FCommandLine::Get(), TEXT("AircraftDropValidate")))
 	{
 		StartAircraftDrop();
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("AircraftVtolEnginesValidate")))
+	{
+		StartAircraftVtolEngines();
 		return;
 	}
 	StartAircraftDeath();

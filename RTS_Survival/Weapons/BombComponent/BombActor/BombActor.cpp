@@ -224,6 +224,41 @@ FVector ABombActor::ComputeNudgedVelocityXY(const FVector& BaseVel, const FVecto
 FVector ABombActor::ComputeNudgedVelocityXYToLocation(const FVector& BaseVel, const FVector& StartLoc,
                                                       const FVector& TargetLoc) const
 {
+	// Each bomb aims at its own random point around the target so a salvo disperses instead of stacking.
+	const FVector ScatteredTargetLoc = ApplyBombScatter(TargetLoc, BaseVel);
+	return ComputeVelocityTowardAimPoint(BaseVel, StartLoc, ScatteredTargetLoc);
+}
+
+FVector ABombActor::ApplyBombScatter(const FVector& TargetLoc, const FVector& BaseVel) const
+{
+	// Scatter radius at 100 accuracy, plus this much per accuracy point below 100 (bombs sit at 70-90).
+	constexpr float BombScatterBaseRadiusUU = 400.f;
+	constexpr float BombScatterRadiusPerMissingAccuracyUU = 30.f;
+	// Bombs spread further along the flight path than across it.
+	constexpr float BombScatterAlongTrackMlt = 1.3f;
+
+	const float MissingAccuracy = FMath::Clamp(100.f - M_WeaponData.Accuracy, 0.f, 100.f);
+	const float CrossTrackRadius = BombScatterBaseRadiusUU + MissingAccuracy * BombScatterRadiusPerMissingAccuracyUU;
+	const float AlongTrackRadius = CrossTrackRadius * BombScatterAlongTrackMlt;
+
+	FVector AlongTrack = BaseVel.GetSafeNormal2D();
+	if (AlongTrack.IsNearlyZero())
+	{
+		AlongTrack = FVector::ForwardVector;
+	}
+	const FVector CrossTrack(-AlongTrack.Y, AlongTrack.X, 0.f);
+
+	// Uniform point in the ellipse.
+	const float Angle = FMath::FRandRange(0.f, 2.f * PI);
+	const float RadiusFraction = FMath::Sqrt(FMath::FRand());
+	const FVector Offset = AlongTrack * (FMath::Cos(Angle) * RadiusFraction * AlongTrackRadius)
+		+ CrossTrack * (FMath::Sin(Angle) * RadiusFraction * CrossTrackRadius);
+	return TargetLoc + Offset;
+}
+
+FVector ABombActor::ComputeVelocityTowardAimPoint(const FVector& BaseVel, const FVector& StartLoc,
+                                                  const FVector& TargetLoc) const
+{
 	const float PlanarDist  = FVector::Dist2D(StartLoc, TargetLoc);
 	if (PlanarDist < 1.f)
 	{
@@ -375,6 +410,13 @@ void ABombActor::OnHitActor(
 }
 
 
+namespace
+{
+	// Aircraft bombs blast soldiers in the open: splash on squad units is multiplied by this on top of the bomb's
+	// shrapnel damage. Vehicles and buildings keep the plain splash.
+	constexpr float BombAoeInfantryDamageMlt = 2.5f;
+}
+
 void ABombActor::HandleAoe(const FVector& HitLocation, AActor* PrimaryHitActor)
 {
 	if (M_WeaponData.ShrapnelRange <= 0.0f)
@@ -406,7 +448,11 @@ void ABombActor::HandleAoe(const FVector& HitLocation, AActor* PrimaryHitActor)
 		M_WeaponData.DamageType,
 		FAoeInstigator::HostilesOf(M_OwningPlayer),
 		EShieldDamageSource::AreaOfEffect,
-		ActorsToIgnore);
+		ActorsToIgnore,
+		EVehicleModuleSplashPolicy::Ignore,
+		static_cast<EWeaponShellType>(0),
+		EAoeFalloffDistance::ActorOrigin,
+		BombAoeInfantryDamageMlt);
 }
 
 void ABombActor::SpawnExplosion(const FVector& Location, const ERTSSurfaceType HitSurface) const

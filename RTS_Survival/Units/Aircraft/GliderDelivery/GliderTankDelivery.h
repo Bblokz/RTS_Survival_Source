@@ -123,12 +123,12 @@ struct FGliderDeliveryTuning
 	UPROPERTY(EditDefaultsOnly, meta=(ClampMin="0"))
 	float TankExitDistance = 2600.f;
 
-	// The empty glider stays on the field this long before it sinks away.
+	// The empty glider stays on the field this long before it sinks away; kept short so it does not block the view.
 	UPROPERTY(EditDefaultsOnly, meta=(ClampMin="0"))
-	float LingerSeconds = 45.f;
+	float LingerSeconds = 11.25f;
 
 	UPROPERTY(EditDefaultsOnly, meta=(ClampMin="0.1"))
-	float SinkSeconds = 8.f;
+	float SinkSeconds = 2.f;
 
 	UPROPERTY(EditDefaultsOnly, meta=(ClampMin="0"))
 	float SinkDepth = 900.f;

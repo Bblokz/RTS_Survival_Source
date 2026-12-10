@@ -96,6 +96,16 @@ aircraft target:
 
 Not covered: `AStandaloneTurret`, hull weapons and infantry weapons still aim at the aircraft itself.
 
+### Anti-air shell speed (2026-12-10)
+
+Shells a ground weapon fires at an aircraft fly 1.5x faster
+(`DeveloperSettings::GameBalance::Weapons::Projectiles::AntiAirProjectileSpeedMlt`), so flak reaches a moving
+aircraft sooner and misses less. `UWeaponState::GetProjectileSpeedMltForCurrentTarget` (same target check as the flight
+range multiplier; aircraft-mounted weapons excluded) scales the launch speed and flight time in
+`AProjectile::SetupProjectileForNewLaunch`, and `ACPPTurretsMaster::GetAircraftLeadShot` leads with the faster speed.
+The weapon data is untouched: the same guns firing at ground targets keep their speed. Trace (hit-scan) weapons are
+unaffected.
+
 Measured 2026-12-02 (`-AntiAirValidate -AntiAirLeadCompare=20`, UT_Nomadics, Bf 110 circling 25-70 m from the
 guns, all ten units, 2 x 20 s per setting): lead off 77 shots for 149 damage (1.9 per shot), lead on 85 shots for
 3933 damage (46 per shot), 24 times as much. Without lead almost every shot missed the circling aircraft. The

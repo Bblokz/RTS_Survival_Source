@@ -360,6 +360,11 @@ struct FAircraftMovementData
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Idle")
 	bool bM_StartedAsLanded = true;
 
+	// Height of the aircraft origin above the ground when it lands for a drop: how far its wheels or belly hang below
+	// the origin (the Pe-8's wheels are 91 cm down). 0 lands the origin on the ground. A slung tank lifts it further.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Drop", meta = (ClampMin = "0.0", UIMin = "0.0", Units = "cm"))
+	float DropLandingHeight = 0.f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Idle")
 	EAircraftAirborneBehavior AirborneBehavior = EAircraftAirborneBehavior::InCircles;
 

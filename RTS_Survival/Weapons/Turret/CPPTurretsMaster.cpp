@@ -1927,7 +1927,11 @@ FAircraftLeadShot ACPPTurretsMaster::GetAircraftLeadShot() const
 	const float AccuracyAlpha = FMath::Clamp(
 		static_cast<float>(LeadWeapon->GetRawWeaponData().Accuracy) / PerfectAccuracy, 0.f, 1.f);
 	LeadShot.LeadFraction = FMath::Lerp(MinLeadFraction, MaxLeadFraction, AccuracyAlpha);
-	LeadShot.ProjectileSpeed = bM_IsAircraftLeadWeaponHitScan ? 0.f : LeadWeapon->GetShellAdjustedProjectileSpeed();
+	// Lead is only aimed at aircraft, whose shells fly at the anti-air speed (AProjectile::SetupProjectileForNewLaunch).
+	LeadShot.ProjectileSpeed = bM_IsAircraftLeadWeaponHitScan
+		                           ? 0.f
+		                           : LeadWeapon->GetShellAdjustedProjectileSpeed()
+		                           * DeveloperSettings::GameBalance::Weapons::Projectiles::AntiAirProjectileSpeedMlt;
 	return LeadShot;
 }
 

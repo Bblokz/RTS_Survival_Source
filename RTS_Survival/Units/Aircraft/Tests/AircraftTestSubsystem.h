@@ -13,6 +13,7 @@ class ANomadicVehicle;
 class ASquadController;
 class ASquadUnit;
 class UGlobalAbility;
+enum class EAircraftLandingState : uint8;
 
 UENUM()
 enum class EAircraftTestPhase : uint8
@@ -39,6 +40,9 @@ enum class EAircraftTestPhase : uint8
 	// -AircraftFlightValidate: an airborne aircraft flies sharp turns, an attack, idles and re-acquires a target; its
 	// speed, sideslip, turn smoothness and dive height are measured.
 	AircraftFlightRunning,
+	// -AircraftVtolEnginesValidate: each drop plane flies in, lands, waits and flies off; its radixite VTOL engines must
+	// lie flat in cruise, turn down when landed (clear of the ground) and lie flat again after take-off.
+	AircraftVtolEnginesRunning,
 	Finished
 };
 
@@ -134,6 +138,32 @@ enum class EAircraftVtoTestStep : uint8
 	TakingOff,
 	Firing,
 	Done
+};
+
+/** One drop plane of -AircraftVtolEnginesValidate and what was seen of its engines. */
+USTRUCT()
+struct FAircraftVtolEnginesUnderTest
+{
+	GENERATED_BODY()
+
+	FString Label;
+	FString ClassPath;
+
+	UPROPERTY()
+	TWeakObjectPtr<AAircraftMaster> Aircraft;
+
+	float StartSeconds = 0.f;
+	// When the plane first stood on the ground, and when it was airborne again after; -1 until then.
+	float LandedSeconds = -1.f;
+	float AirborneAgainSeconds = -1.f;
+	float MaxPitch = -1000.f;
+	float MinPitchAfterTakeOff = 1000.f;
+	float LastPitchAfterTakeOff = 1000.f;
+	bool bParked = false;
+	bool bCapturedRetreat = false;
+	bool bSampledCruise = false;
+	bool bSampledLanded = false;
+	bool bCapturedLanding = false;
 };
 
 /** The aircraft of -AircraftVtoValidate and what was seen of its take-off. */
@@ -432,6 +462,11 @@ private:
 	UPROPERTY()
 	FAircraftVtoUnderTest M_VtoAircraft;
 
+	UPROPERTY()
+	TArray<FAircraftVtolEnginesUnderTest> M_VtolPlanes;
+	// The plane of M_VtolPlanes in flight; they fly one after the other over the anchor.
+	int32 M_VtolPlaneIndex = -1;
+
 	// -AircraftStrafeValidate: magazine of every strafing aircraft when first seen; a drop is a shot.
 	TMap<TWeakObjectPtr<AAircraftMaster>, int32> M_StrafeAircraftFirstMagazines;
 	int32 M_StrafeMostAircraftSeen = 0;
@@ -658,6 +693,17 @@ private:
 	void RecordStrafeTargetSoldiers();
 	// Total health the strafe targets lost (destroyed ones count their whole start health).
 	float GetStrafeTargetDamage(int32& OutDestroyed) const;
+
+	// ---------------- Drop plane VTOL engines (AircraftVtolEnginesTest.cpp) ----------------
+	void StartAircraftVtolEngines();
+	void StartNextVtolPlane();
+	void TickAircraftVtolEngines();
+	void TickVtolCruiseSample(FAircraftVtolEnginesUnderTest& Entry, float Waited);
+	void TickVtolLandedSample(FAircraftVtolEnginesUnderTest& Entry, EAircraftLandingState State);
+	void FinishVtolPlane(FAircraftVtolEnginesUnderTest& Entry);
+	void TickVtolParked(FAircraftVtolEnginesUnderTest& Entry, float Waited);
+	void CheckVtolEnginesClearance(const FAircraftVtolEnginesUnderTest& Entry);
+	void CaptureVtolMoment(const FAircraftVtolEnginesUnderTest& Entry, const FString& Moment);
 
 	// ---------------- Vehicle drop global abilities (AircraftDropTest.cpp) ----------------
 	void StartAircraftDrop();

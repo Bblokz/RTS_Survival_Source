@@ -1468,6 +1468,9 @@ namespace DeveloperSettings
 				inline constexpr float DefaultProjectileRangeMlt = 1.67f;
 				// Range bonus applied to projectiles from trace weapons to fly beyond the aim radius of the weapon
 				inline constexpr float DefaultTraceRangeMlt = 1.67f;
+				// Ground weapons shooting at an aircraft launch their shells this much faster so they can hit it.
+				// Only the shot at the aircraft is faster; the weapon data (and ground fire) keeps its own speed.
+				inline constexpr float AntiAirProjectileSpeedMlt = 1.5f;
 				// Armor pen of projectile gets divided by this after a bounce.
 				inline constexpr float AmorPenBounceDivider = 3.f;
 				inline constexpr int MaxBouncesPerProjectile = 3;
@@ -1873,6 +1876,8 @@ namespace DeveloperSettings
 			inline constexpr int32 ConstructionCraneShots = 4;
 			// Steel rail carriage with a cryo tank car: as tough as the cooling towers, so it is worth a raid.
 			inline constexpr int32 ColdMortarShots = 6;
+			// Air control tower plus its landing pad: a little tougher than the tower alone, it brings reinforcements.
+			inline constexpr int32 AirDropFieldShots = 8;
 			// Reinforced armor.
 			inline constexpr int32 AquirfierVerticalShots = 8;
 			inline constexpr int32 AquirfierShots = 10;

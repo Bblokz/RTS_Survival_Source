@@ -3558,8 +3558,10 @@ void AAircraftMaster::AircraftDrop_OnMoveCompleted()
 	const float TankLandingOffset = M_AircraftDropRequest.PayloadType == EAircraftDropPayloadType::Tank
 		                                ? FMath::Abs(M_AircraftDropRequest.TankAttachZOffset)
 		                                : 0.0f;
+	// Stand on the wheels, or higher still when a tank hangs under the belly.
+	const float LandingHeight = FMath::Max(TankLandingOffset, M_AircraftMovementSettings.DropLandingHeight);
 	M_AircraftLandedData.LandedPosition = M_AircraftDropRequest.ExecuteLocation +
-		FVector(0.0f, 0.0f, TankLandingOffset);
+		FVector(0.0f, 0.0f, LandingHeight);
 	M_AircraftLandedData.LandedRotation = GetActorRotation();
 	M_AircraftLandedData.LandedRotation.Roll = 0.0f;
 	StartVerticalLanding();
@@ -3739,7 +3741,9 @@ void AAircraftMaster::AircraftDrop_SpawnSquad(const ESquadSubtype SquadSubtype, 
 	const bool bHandPayloadToEnemyAI = M_AircraftDropRequest.bHandPayloadToEnemyAI;
 	const TWeakObjectPtr<AAircraftMaster> WeakAircraft(const_cast<AAircraftMaster*>(this));
 	const FVector SpawnLocation = bWalkOutOfCargoDoor ? AircraftDrop_GetProjectedCargoDoorLocation() : OutsideLocation;
-	AsyncSpawner->AsyncSpawnOptionAtLocation(
+	// The drop's player picks the director squad class (the human has none and gets the spawner's class).
+	AsyncSpawner->AsyncSpawnOptionForPlayer(
+		M_AircraftDropRequest.OwningPlayer,
 		SquadTrainingOption,
 		SpawnLocation,
 		CallbackOwner,

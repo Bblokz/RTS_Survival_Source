@@ -8,6 +8,7 @@
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Units/Aircraft/VtolEngines/AircraftVtolEnginesComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -301,7 +302,9 @@ FString UAircraftDeathComponent::GetCrashCollectionPath() const
 	Owner->GetComponents<UStaticMeshComponent>(StaticMeshComponents);
 	for (const UStaticMeshComponent* StaticMeshComponent : StaticMeshComponents)
 	{
-		if (IsValid(StaticMeshComponent) && StaticMeshComponent->IsVisible() && IsValid(StaticMeshComponent->GetStaticMesh()))
+		// The turning VTOL engines are an add-on of drop planes: the crash collection is named after the airframe.
+		if (IsValid(StaticMeshComponent) && StaticMeshComponent->IsVisible() && IsValid(StaticMeshComponent->GetStaticMesh())
+			&& not StaticMeshComponent->ComponentHasTag(UAircraftVtolEnginesComponent::EnginesComponentTag))
 		{
 			StaticMeshNames.Add(StaticMeshComponent->GetStaticMesh()->GetName());
 		}

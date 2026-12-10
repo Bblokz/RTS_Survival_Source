@@ -1129,6 +1129,22 @@ float UWeaponState::GetFlightRangeMltForCurrentTarget() const
 	return FWeaponRangeData::GetRangeMltForTarget(FWeaponRangeData::GetIsAntiAirRangeTarget(TargetActor));
 }
 
+float UWeaponState::GetProjectileSpeedMltForCurrentTarget() const
+{
+	// Aircraft-mounted weapons are not anti-air; only ground weapons shooting at an aircraft get faster shells.
+	if (bIsAircraftWeapon || not WeaponOwner)
+	{
+		return 1.0f;
+	}
+
+	const AActor* TargetActor = WeaponOwner->GetTargetActor(WeaponIndex);
+	if (not FWeaponRangeData::GetIsAntiAirRangeTarget(TargetActor))
+	{
+		return 1.0f;
+	}
+	return DeveloperSettings::GameBalance::Weapons::Projectiles::AntiAirProjectileSpeedMlt;
+}
+
 AActor* UWeaponState::GetCurrentTargetActor() const
 {
 	return WeaponOwner ? WeaponOwner->GetTargetActor(WeaponIndex) : nullptr;

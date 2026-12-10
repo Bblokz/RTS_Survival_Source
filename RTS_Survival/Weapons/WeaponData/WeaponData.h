@@ -712,6 +712,12 @@ public:
 	 */
 	float GetFlightRangeMltForCurrentTarget() const;
 
+	/**
+	 * @brief Shells fired at an aircraft fly faster so anti-air can hit it; ground fire keeps the weapon's speed.
+	 * @return The anti-air projectile speed multiplier when the owner's target is an aircraft, 1 otherwise.
+	 */
+	float GetProjectileSpeedMltForCurrentTarget() const;
+
 	/** @return The actor this weapon is shooting at right now; null for ground fire or without a target. */
 	AActor* GetCurrentTargetActor() const;
 

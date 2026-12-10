@@ -52,6 +52,10 @@ private:
 	                                TWeakObjectPtr<AActor> TargetActor) const;
 	FVector ComputeNudgedVelocityXYToLocation(const FVector& BaseVel, const FVector& StartLoc,
 	                                           const FVector& TargetLocation) const;
+	// Random per-bomb aim offset in XY (ellipse, longer along the flight path); wider for low accuracy.
+	FVector ApplyBombScatter(const FVector& TargetLoc, const FVector& BaseVel) const;
+	FVector ComputeVelocityTowardAimPoint(const FVector& BaseVel, const FVector& StartLoc,
+	                                      const FVector& TargetLoc) const;
 
 	// Distance/accuracy → blend factor [0..1]
 	float ComputeNudgeAlpha(float PlanarDist) const;

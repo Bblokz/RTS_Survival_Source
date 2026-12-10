@@ -10,6 +10,7 @@
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "AircraftOwnerComp.generated.h"
 
+class UMaterialInstance;
 class UMeshComponent;
 class USkeletalMeshComponent;
 class AAircraftMaster;
