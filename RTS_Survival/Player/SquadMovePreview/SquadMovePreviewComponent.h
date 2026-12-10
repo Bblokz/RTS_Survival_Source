@@ -27,6 +27,9 @@ struct FSquadMovePreviewInput
 	bool bCursorOnMoveGround = false;
 	FVector CursorLocation = FVector::ZeroVector;
 
+	// False when the cursor ray hit nothing, so CursorLocation says nothing about how far the arrow is pulled.
+	bool bCursorHit = false;
+
 	// Set while the player drags the rotation arrow: the squads then stay where the drag began and turn with it.
 	bool bFacingChosenByPlayer = false;
 	FVector ChosenAnchorLocation = FVector::ZeroVector;
@@ -46,9 +49,21 @@ struct FSquadMovePreviewRefreshState
 	FVector Anchor = FVector::ZeroVector;
 	FVector Facing = FVector::ForwardVector;
 	double PlannedAtWorldSeconds = 0.0;
+	float TrenchSpreadDragLength = 0.0f;
 	uint32 SelectionHash = 0;
 	bool bFacingChosenByPlayer = false;
 	bool bHasPlan = false;
+};
+
+/**
+ * The rotation arrow drag the preview last saw. The move order is given after the arrow is released, so it reads
+ * the pull length from here to spread the soldiers along a trench exactly as the preview did.
+ */
+struct FSquadMovePreviewDragSpread
+{
+	FVector Anchor = FVector::ZeroVector;
+	// Zero while no arrow is dragged.
+	float DragLength = 0.0f;
 };
 
 /**
@@ -102,6 +117,8 @@ public:
 	 * @param Facing Wanted facing; ignored unless chosen by the player, then derived from the walking direction.
 	 * @param OutUnits The soldiers that were planned for, parallel to OutPlan.UnitPositions.
 	 * @param OutPlan Resulting positions.
+	 * @param TrenchSpreadDragLength Length of the dragged rotation arrow; above zero it spreads the soldiers along
+	 * a trench at the anchor.
 	 * @return False when the squads cannot be planned (not all plain infantry squads, or no soldiers).
 	 */
 	bool BuildPlanForSquads(
@@ -110,7 +127,8 @@ public:
 		bool bFacingChosenByPlayer,
 		const FVector& Facing,
 		TArray<FSquadMovePreviewUnit>& OutUnits,
-		FSquadMovePlan& OutPlan);
+		FSquadMovePlan& OutPlan,
+		float TrenchSpreadDragLength = 0.0f);
 
 	/** The shape picked in the formation picker; squads-only moves place their squads in the same shape. */
 	void SetFormationShape(EFormation FormationShape);
@@ -134,6 +152,7 @@ private:
 	FSquadMovePlan M_CurrentPlan;
 	TArray<FSquadMovePreviewUnit> M_CurrentPlanUnits;
 	FSquadMovePreviewRefreshState M_RefreshState;
+	FSquadMovePreviewDragSpread M_DragSpread;
 	FSquadMovePlannerSettings M_PlannerSettings;
 	EFormation M_FormationShape = EFormation::RectangleFormation;
 
@@ -156,6 +175,10 @@ private:
 		uint32 SelectionHash,
 		double WorldSeconds) const;
 	void HidePreview();
+	void UpdateDragSpread(const FSquadMovePreviewInput& Input);
+
+	// The pull length of the arrow drag that belongs to an order at MoveLocation; zero when none does.
+	float GetTrenchSpreadDragLengthForOrder(bool bFacingChosenByPlayer, const FVector& MoveLocation) const;
 
 	/**
 	 * @brief Copies the soldiers of the squads into planner units.

@@ -495,4 +495,312 @@ bool FSquadMovePlannerFormationShapeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+namespace SquadMovePlannerTrenchSpreadTestsPrivate
+{
+	using namespace SquadMovePlannerTestsPrivate;
+
+	// Firing steps 100 cm apart along +Y; the near wall at X 0 looks +X, the far wall at X -100 looks -X.
+	constexpr float StepSpacing = 100.0f;
+	constexpr int32 FarWallIdOffset = 100000;
+
+	void AddStraightTrench(FSquadMovePlanRequest& Request, const float FirstY, const float LastY)
+	{
+		int64 PointId = 1;
+		for (float StepY = FirstY; StepY <= LastY + 1.0f; StepY += StepSpacing)
+		{
+			Request.CoverPoints.Add(MakeCover(
+				PointId, FVector(0.0f, StepY, 0.0f), FVector::ForwardVector, ERTSCoverType::TrenchStandUp));
+			Request.CoverPoints.Add(MakeCover(
+				PointId + FarWallIdOffset, FVector(-100.0f, StepY, 0.0f), -FVector::ForwardVector,
+				ERTSCoverType::TrenchStandUp));
+			++PointId;
+		}
+	}
+
+	struct FPlannedSpan
+	{
+		float MinY = TNumericLimits<float>::Max();
+		float MaxY = -TNumericLimits<float>::Max();
+		int32 FarWallCount = 0;
+		int32 CoverCount = 0;
+	};
+
+	FPlannedSpan MeasureSpan(const FSquadMovePlan& Plan)
+	{
+		FPlannedSpan Span;
+		for (const FSquadUnitPlannedPosition& Position : Plan.UnitPositions)
+		{
+			if (not Position.GetIsCover())
+			{
+				continue;
+			}
+			++Span.CoverCount;
+			Span.FarWallCount += Position.CoverPoint.PointId >= FarWallIdOffset ? 1 : 0;
+			Span.MinY = FMath::Min(Span.MinY, static_cast<float>(Position.Location.Y));
+			Span.MaxY = FMath::Max(Span.MaxY, static_cast<float>(Position.Location.Y));
+		}
+		return Span;
+	}
+
+	FSquadMovePlanRequest MakeTrenchRequest(const FVector& Anchor, const FVector& Facing, const float DragLength)
+	{
+		FSquadMovePlanRequest Request = MakeRequest(Anchor);
+		Request.Facing = Facing;
+		Request.bFacingChosenByPlayer = true;
+		Request.TrenchSpreadDragLength = DragLength;
+		return Request;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSquadMovePlannerTrenchSpreadWidthTest,
+	"RTS.SquadMovePlanner.TrenchSpreadGrowsWithTheDrag",
+	SquadMovePlannerTestsPrivate::TestFlags)
+
+bool FSquadMovePlannerTrenchSpreadWidthTest::RunTest(const FString& Parameters)
+{
+	using namespace SquadMovePlannerTrenchSpreadTestsPrivate;
+	const FSquadMovePlannerSettings Settings;
+	const auto PlanWithDrag = [](const float DragLength)
+	{
+		FSquadMovePlanRequest Request = MakeTrenchRequest(FVector(20.0f, 0.0f, 0.0f), FVector::ForwardVector, DragLength);
+		AddStraightTrench(Request, -3000.0f, 3000.0f);
+		AddSquad(Request, 4, FVector(-1000.0f, -300.0f, 0.0f));
+		AddSquad(Request, 4, FVector(-1000.0f, 300.0f, 0.0f));
+		FSquadMovePlan Plan;
+		FSquadMovePlanner::BuildPlan(Request, Plan);
+		return Plan;
+	};
+
+	const FSquadMovePlan ShortPlan = PlanWithDrag(100.0f);
+	const FPlannedSpan ShortSpan = MeasureSpan(ShortPlan);
+	TestTrue(TEXT("A drag from a trench spreads along it"), ShortPlan.bIsTrenchSpread);
+	TestEqual(TEXT("Short drag: every soldier gets a firing step"), ShortSpan.CoverCount, 8);
+	TestEqual(TEXT("Short drag: all on the wall that faces the arrow"), ShortSpan.FarWallCount, 0);
+	TestTrue(TEXT("Short drag: soldiers stand on neighbouring steps"),
+		ShortSpan.MaxY - ShortSpan.MinY <= 7.0f * StepSpacing + 1.0f);
+	TestTrue(TEXT("Short drag: the soldiers stand around the anchor"),
+		ShortSpan.MinY <= 0.0f && ShortSpan.MaxY >= 0.0f);
+
+	constexpr float LongDrag = 2000.0f;
+	const FSquadMovePlan LongPlan = PlanWithDrag(LongDrag);
+	const FPlannedSpan LongSpan = MeasureSpan(LongPlan);
+	const float ExpectedWidth = LongDrag * Settings.DragLengthToTrenchSpreadWidth;
+	TestEqual(TEXT("Long drag: every soldier gets a firing step"), LongSpan.CoverCount, 8);
+	TestEqual(TEXT("Long drag: all on the wall that faces the arrow"), LongSpan.FarWallCount, 0);
+	TestTrue(FString::Printf(TEXT("Long drag: the soldiers cover twice the arrow's length (%.0f)"),
+		LongSpan.MaxY - LongSpan.MinY), FMath::Abs(LongSpan.MaxY - LongSpan.MinY - ExpectedWidth) <= StepSpacing);
+	TestTrue(TEXT("Long drag: the spread is centred on the anchor"),
+		FMath::Abs(LongSpan.MaxY + LongSpan.MinY) <= 2.0f * StepSpacing);
+	TestTrue(TEXT("Long drag: the soldiers are spread evenly"),
+		SmallestSpacing(LongPlan) >= ExpectedWidth / 7.0f - StepSpacing);
+
+	const FSquadMovePlan NoDragPlan = PlanWithDrag(0.0f);
+	TestFalse(TEXT("Without a drag the formation shape is used"), NoDragPlan.bIsTrenchSpread);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSquadMovePlannerTrenchSpreadWallTest,
+	"RTS.SquadMovePlanner.TrenchSpreadPicksAWallAndNeedsATrench",
+	SquadMovePlannerTestsPrivate::TestFlags)
+
+bool FSquadMovePlannerTrenchSpreadWallTest::RunTest(const FString& Parameters)
+{
+	using namespace SquadMovePlannerTrenchSpreadTestsPrivate;
+	// Dragged the other way the far wall protects; dragged along the trench the nearer wall is used.
+	const struct
+	{
+		FVector Anchor;
+		FVector Facing;
+		bool bExpectFarWall;
+		const TCHAR* Label;
+	} Cases[] = {
+		{FVector(-80.0f, 0.0f, 0.0f), -FVector::ForwardVector, true, TEXT("arrow toward the far wall's side")},
+		{FVector(10.0f, 0.0f, 0.0f), FVector::RightVector, false, TEXT("arrow along the trench, near wall closer")},
+		{FVector(-95.0f, 0.0f, 0.0f), FVector::RightVector, true, TEXT("arrow along the trench, far wall closer")},
+	};
+	for (const auto& Case : Cases)
+	{
+		FSquadMovePlanRequest Request = MakeTrenchRequest(Case.Anchor, Case.Facing, 1500.0f);
+		AddStraightTrench(Request, -3000.0f, 3000.0f);
+		AddSquad(Request, 6, FVector(-1000.0f, 0.0f, 0.0f));
+		FSquadMovePlan Plan;
+		FSquadMovePlanner::BuildPlan(Request, Plan);
+		const FPlannedSpan Span = MeasureSpan(Plan);
+		TestEqual(FString::Printf(TEXT("%s: every soldier on a step"), Case.Label), Span.CoverCount, 6);
+		TestEqual(FString::Printf(TEXT("%s: one wall only"), Case.Label),
+			Span.FarWallCount, Case.bExpectFarWall ? 6 : 0);
+		TestTrue(FString::Printf(TEXT("%s: spread along the trench"), Case.Label),
+			Span.MaxY - Span.MinY > 2000.0f);
+	}
+
+	FSquadMovePlanRequest AwayRequest = MakeTrenchRequest(FVector(2000.0f, 0.0f, 0.0f), FVector::ForwardVector, 1500.0f);
+	AddStraightTrench(AwayRequest, -3000.0f, 3000.0f);
+	AddSquad(AwayRequest, 4, FVector(-1000.0f, 0.0f, 0.0f));
+	FSquadMovePlan AwayPlan;
+	FSquadMovePlanner::BuildPlan(AwayRequest, AwayPlan);
+	TestFalse(TEXT("A drag that starts away from any trench keeps the formation shape"), AwayPlan.bIsTrenchSpread);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSquadMovePlannerTrenchSpreadBendTest,
+	"RTS.SquadMovePlanner.TrenchSpreadFollowsABend",
+	SquadMovePlannerTestsPrivate::TestFlags)
+
+bool FSquadMovePlannerTrenchSpreadBendTest::RunTest(const FString& Parameters)
+{
+	using namespace SquadMovePlannerTrenchSpreadTestsPrivate;
+	// The trench runs north along X 0 with its wall looking east, then bends east with its wall looking south.
+	FSquadMovePlanRequest Request = MakeTrenchRequest(FVector(0.0f, -1000.0f, 0.0f), FVector::ForwardVector, 2500.0f);
+	int64 PointId = 1;
+	for (float StepY = -2000.0f; StepY <= -99.0f; StepY += StepSpacing)
+	{
+		Request.CoverPoints.Add(MakeCover(
+			PointId++, FVector(0.0f, StepY, 0.0f), FVector::ForwardVector, ERTSCoverType::TrenchStandUp));
+	}
+	Request.CoverPoints.Add(MakeCover(
+		PointId++, FVector::ZeroVector, FVector(1.0f, -1.0f, 0.0f).GetSafeNormal(), ERTSCoverType::TrenchStandUp));
+	for (float StepX = 100.0f; StepX <= 2001.0f; StepX += StepSpacing)
+	{
+		Request.CoverPoints.Add(MakeCover(
+			PointId++, FVector(StepX, 0.0f, 0.0f), -FVector::RightVector, ERTSCoverType::TrenchStandUp));
+	}
+	AddSquad(Request, 12, FVector(-1000.0f, -1000.0f, 0.0f));
+	FSquadMovePlan Plan;
+	FSquadMovePlanner::BuildPlan(Request, Plan);
+	int32 CoverCount = 0;
+	int32 PastTheBend = 0;
+	for (const FSquadUnitPlannedPosition& Position : Plan.UnitPositions)
+	{
+		CoverCount += Position.GetIsCover() ? 1 : 0;
+		PastTheBend += Position.GetIsCover() && Position.Location.X >= 100.0f ? 1 : 0;
+	}
+	TestTrue(TEXT("The drag spreads along the trench"), Plan.bIsTrenchSpread);
+	TestEqual(TEXT("Every soldier gets a firing step"), CoverCount, 12);
+	TestTrue(FString::Printf(TEXT("Soldiers follow the trench round the bend (%d)"), PastTheBend), PastTheBend >= 3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSquadMovePlannerTrenchSpreadSquadsTest,
+	"RTS.SquadMovePlanner.TrenchSpreadKeepsSquadsTogether",
+	SquadMovePlannerTestsPrivate::TestFlags)
+
+bool FSquadMovePlannerTrenchSpreadSquadsTest::RunTest(const FString& Parameters)
+{
+	using namespace SquadMovePlannerTrenchSpreadTestsPrivate;
+	FSquadMovePlanRequest Request = MakeTrenchRequest(FVector::ZeroVector, FVector::ForwardVector, 2000.0f);
+	AddStraightTrench(Request, -3000.0f, 3000.0f);
+	// Squad 0 stands south (-Y) of squad 1; units 0-3 are squad 0, units 4-7 squad 1.
+	AddSquad(Request, 4, FVector(-1000.0f, -1500.0f, 0.0f));
+	AddSquad(Request, 4, FVector(-1000.0f, 1500.0f, 0.0f));
+	FSquadMovePlan Plan;
+	FSquadMovePlanner::BuildPlan(Request, Plan);
+	float NorthernmostOfFirstSquad = -TNumericLimits<float>::Max();
+	float SouthernmostOfSecondSquad = TNumericLimits<float>::Max();
+	for (int32 UnitIndex = 0; UnitIndex < Plan.UnitPositions.Num(); ++UnitIndex)
+	{
+		const float StepY = Plan.UnitPositions[UnitIndex].Location.Y;
+		if (Request.Units[UnitIndex].SquadIndex == 0)
+		{
+			NorthernmostOfFirstSquad = FMath::Max(NorthernmostOfFirstSquad, StepY);
+		}
+		else
+		{
+			SouthernmostOfSecondSquad = FMath::Min(SouthernmostOfSecondSquad, StepY);
+		}
+	}
+	TestTrue(TEXT("Each squad holds its own stretch, on its own side"),
+		NorthernmostOfFirstSquad < SouthernmostOfSecondSquad);
+	TestTrue(TEXT("Each squad's anchor lies on its stretch"),
+		Plan.SquadAnchors[0].Y < 0.0f && Plan.SquadAnchors[1].Y > 0.0f);
+
+	// A trench of five steps holds five soldiers; the other three line up behind it.
+	FSquadMovePlanRequest ShortTrenchRequest = MakeTrenchRequest(FVector::ZeroVector, FVector::ForwardVector, 2000.0f);
+	AddStraightTrench(ShortTrenchRequest, -200.0f, 200.0f);
+	AddSquad(ShortTrenchRequest, 4, FVector(-1000.0f, -300.0f, 0.0f));
+	AddSquad(ShortTrenchRequest, 4, FVector(-1000.0f, 300.0f, 0.0f));
+	FSquadMovePlan ShortTrenchPlan;
+	FSquadMovePlanner::BuildPlan(ShortTrenchRequest, ShortTrenchPlan);
+	const FPlannedSpan ShortSpan = MeasureSpan(ShortTrenchPlan);
+	TestEqual(TEXT("Every step of a short trench is used"), ShortSpan.CoverCount, 5);
+	TestEqual(TEXT("Only the wall that faces the arrow"), ShortSpan.FarWallCount, 0);
+	bool bLeftoversBehind = true;
+	for (const FSquadUnitPlannedPosition& Position : ShortTrenchPlan.UnitPositions)
+	{
+		bLeftoversBehind &= Position.GetIsCover() || Position.Location.X < -100.0f;
+	}
+	TestTrue(TEXT("Soldiers without a step stand behind the trench"), bLeftoversBehind);
+	TestTrue(TEXT("Nobody stands on top of anybody"),
+		SmallestSpacing(ShortTrenchPlan) >= FSquadMovePlannerSettings().MinimumSlotSpacing - 1.0f);
+
+	// Six squads, a trench of five steps: whole squads fill it first, the others stand in formation behind it.
+	FSquadMovePlanRequest CrowdedRequest = MakeTrenchRequest(FVector::ZeroVector, FVector::ForwardVector, 2000.0f);
+	AddStraightTrench(CrowdedRequest, -200.0f, 200.0f);
+	for (int32 SquadNumber = 0; SquadNumber < 6; ++SquadNumber)
+	{
+		AddSquad(CrowdedRequest, 4, FVector(-1500.0f, -1500.0f + 600.0f * SquadNumber, 0.0f));
+	}
+	FSquadMovePlan CrowdedPlan;
+	FSquadMovePlanner::BuildPlan(CrowdedRequest, CrowdedPlan);
+	const FPlannedSpan CrowdedSpan = MeasureSpan(CrowdedPlan);
+	TestEqual(TEXT("Crowded: every step of the trench is used"), CrowdedSpan.CoverCount, 5);
+	bool bCrowdBehind = true;
+	for (const FSquadUnitPlannedPosition& Position : CrowdedPlan.UnitPositions)
+	{
+		bCrowdBehind &= Position.GetIsCover() || Position.Location.X < -100.0f;
+	}
+	TestTrue(TEXT("Crowded: soldiers without a step stand behind the trench"), bCrowdBehind);
+	TestTrue(FString::Printf(TEXT("Crowded: squads behind do not pile up (%.0f)"), SmallestSpacing(CrowdedPlan)),
+		SmallestSpacing(CrowdedPlan) >= FSquadMovePlannerSettings().MinimumSlotSpacing - 1.0f);
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSquadMovePlannerTrenchSpreadTakenStepsTest,
+	"RTS.SquadMovePlanner.TrenchSpreadWalksPastTakenSteps",
+	SquadMovePlannerTestsPrivate::TestFlags)
+
+bool FSquadMovePlannerTrenchSpreadTakenStepsTest::RunTest(const FString& Parameters)
+{
+	using namespace SquadMovePlannerTrenchSpreadTestsPrivate;
+	FSquadMovePlanRequest Request = MakeTrenchRequest(FVector(20.0f, 0.0f, 0.0f), FVector::ForwardVector, 2000.0f);
+	AddStraightTrench(Request, -3000.0f, 3000.0f);
+	// Soldiers of another squad hold five neighbouring steps of the near wall north of the anchor, and the step
+	// right at the anchor: the spread must reach past them and never pick one.
+	TSet<int64> TakenIds;
+	for (int32 CoverPointIndex = Request.CoverPoints.Num() - 1; CoverPointIndex >= 0; --CoverPointIndex)
+	{
+		const FRTSCoverPoint& CoverPoint = Request.CoverPoints[CoverPointIndex];
+		const bool bIsNearWall = CoverPoint.PointId < FarWallIdOffset;
+		const bool bIsTaken = (CoverPoint.Location.Y >= 300.0f && CoverPoint.Location.Y <= 700.0f) ||
+			FMath::IsNearlyZero(CoverPoint.Location.Y);
+		if (bIsNearWall && bIsTaken)
+		{
+			TakenIds.Add(CoverPoint.PointId);
+			Request.TakenTrenchSteps.Add(CoverPoint);
+			Request.CoverPoints.RemoveAt(CoverPointIndex);
+		}
+	}
+	TestTrue(TEXT("A taken step at the anchor still marks it as a trench"), FSquadMovePlanner::GetIsAnchorAtTrench(Request));
+	AddSquad(Request, 8, FVector(-1000.0f, 0.0f, 0.0f));
+	FSquadMovePlan Plan;
+	FSquadMovePlanner::BuildPlan(Request, Plan);
+	const FPlannedSpan Span = MeasureSpan(Plan);
+	TestTrue(TEXT("The drag spreads along the trench"), Plan.bIsTrenchSpread);
+	TestEqual(TEXT("Every soldier gets a free step"), Span.CoverCount, 8);
+	TestEqual(TEXT("All on the near wall"), Span.FarWallCount, 0);
+	TestTrue(FString::Printf(TEXT("The spread reaches past the taken steps (%.0f)"), Span.MaxY), Span.MaxY >= 1800.0f);
+	bool bUsesTakenStep = false;
+	for (const FSquadUnitPlannedPosition& Position : Plan.UnitPositions)
+	{
+		bUsesTakenStep |= Position.GetIsCover() && TakenIds.Contains(Position.CoverPoint.PointId);
+	}
+	TestFalse(TEXT("No soldier is put on a step somebody else holds"), bUsesTakenStep);
+	return true;
+}
+
 #endif

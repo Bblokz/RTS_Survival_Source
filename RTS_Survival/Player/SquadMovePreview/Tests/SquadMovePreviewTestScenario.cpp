@@ -312,6 +312,11 @@ void FSquadMovePreviewTestScenario::RunPlanChecksAndIssueMove(
 	UWorld& World,
 	const URTSCoverFinderWorldSubsystem& CoverSubsystem)
 {
+	if (FParse::Param(FCommandLine::Get(), TEXT("SquadMovePreviewTrenchSpread")))
+	{
+		RunTrenchSpreadChecksAndIssueMove(PreviewComponent, World, CoverSubsystem);
+		return;
+	}
 	const TArray<ASquadController*> PlayerSquads = SquadMovePreviewTestPrivate::GatherPlayerSquads(World);
 	Check(not PlayerSquads.IsEmpty(), TEXT("player squads found"), FString::FromInt(PlayerSquads.Num()));
 	Check(
@@ -725,6 +730,217 @@ void FSquadMovePreviewTestScenario::IssuePlannedMove(
 		SquadMovePreviewTestPrivate::CountPositionsOfType(ExpectedPlan, ESquadPlannedPositionType::CrouchCover),
 		SquadMovePreviewTestPrivate::CountPositionsOfType(ExpectedPlan, ESquadPlannedPositionType::ProneCover),
 		SquadMovePreviewTestPrivate::CountPositionsOfType(ExpectedPlan, ESquadPlannedPositionType::RegularStanding));
+	EnterPhase(ESquadMovePreviewTestPhase::WaitingForPlannedMove);
+}
+
+namespace SquadMovePreviewTrenchSpreadTestPrivate
+{
+	constexpr float TrenchSearchRadius = 20000.0f;
+	constexpr float StepSpacingSampleRadius = 3000.0f;
+	constexpr float LongDragLength = 1500.0f;
+	constexpr float ShortDragLength = 100.0f;
+
+	/** Sandbag rings and bunkers publish trench steps too; the test wants a dug field trench. */
+	bool GetIsFieldTrenchStep(const URTSCoverFinderWorldSubsystem& CoverSubsystem, const FRTSCoverPoint& CoverPoint)
+	{
+		const AActor* Provider = CoverSubsystem.ResolveBlockingProvider(CoverPoint);
+		return CoverPoint.CoverType == ERTSCoverType::TrenchStandUp && IsValid(Provider) &&
+			Provider->GetClass()->GetName().Contains(TEXT("FieldTrench"));
+	}
+
+	bool FindTrenchStepNearest(
+		const URTSCoverFinderWorldSubsystem& CoverSubsystem,
+		const FVector& Location,
+		FRTSCoverPoint& OutStep)
+	{
+		float BestDistanceSquared = TNumericLimits<float>::Max();
+		for (const FRTSCoverPoint& CoverPoint : CoverSubsystem.FindCoverPointsInRadius(Location, TrenchSearchRadius))
+		{
+			const float DistanceSquared = FVector::DistSquared2D(CoverPoint.Location, Location);
+			if (DistanceSquared < BestDistanceSquared && GetIsFieldTrenchStep(CoverSubsystem, CoverPoint))
+			{
+				BestDistanceSquared = DistanceSquared;
+				OutStep = CoverPoint;
+			}
+		}
+		return BestDistanceSquared < TNumericLimits<float>::Max();
+	}
+
+	/** Distance between the two cover positions of the plan that lie furthest apart. */
+	float GetCoverSpan(const FSquadMovePlan& Plan, int32& OutCoverCount)
+	{
+		float Span = 0.0f;
+		OutCoverCount = 0;
+		for (int32 First = 0; First < Plan.UnitPositions.Num(); ++First)
+		{
+			if (not Plan.UnitPositions[First].GetIsCover())
+			{
+				continue;
+			}
+			++OutCoverCount;
+			for (int32 Second = First + 1; Second < Plan.UnitPositions.Num(); ++Second)
+			{
+				Span = Plan.UnitPositions[Second].GetIsCover()
+					? FMath::Max(Span, static_cast<float>(FVector::Dist2D(
+						Plan.UnitPositions[First].Location, Plan.UnitPositions[Second].Location)))
+					: Span;
+			}
+		}
+		return Span;
+	}
+
+	TSet<int64> GetCoverPointIds(const FSquadMovePlan& Plan)
+	{
+		TSet<int64> PointIds;
+		for (const FSquadUnitPlannedPosition& Position : Plan.UnitPositions)
+		{
+			if (Position.GetIsCover())
+			{
+				PointIds.Add(Position.CoverPoint.PointId);
+			}
+		}
+		return PointIds;
+	}
+}
+
+void FSquadMovePreviewTestScenario::LogTrenchStepSpacing(
+	const URTSCoverFinderWorldSubsystem& CoverSubsystem,
+	const FRTSCoverPoint& StartStep)
+{
+	using namespace SquadMovePreviewTrenchSpreadTestPrivate;
+	// For every step of the start step's wall facing, the nearest step of the same facing: the real link lengths.
+	TArray<FRTSCoverPoint> WallSteps;
+	for (const FRTSCoverPoint& CoverPoint : CoverSubsystem.FindCoverPointsInRadius(StartStep.Location, StepSpacingSampleRadius))
+	{
+		if (CoverPoint.CoverType == ERTSCoverType::TrenchStandUp)
+		{
+			WallSteps.Add(CoverPoint);
+		}
+	}
+	TArray<float> NearestSameFacing;
+	for (const FRTSCoverPoint& Step : WallSteps)
+	{
+		float Nearest = TNumericLimits<float>::Max();
+		for (const FRTSCoverPoint& Other : WallSteps)
+		{
+			const bool bSameFacing = Other.PointId != Step.PointId && FVector::DotProduct(
+				Other.CoverNormal.GetSafeNormal2D(), Step.CoverNormal.GetSafeNormal2D()) >= 0.5f;
+			Nearest = bSameFacing ? FMath::Min(Nearest, static_cast<float>(FVector::Dist2D(Other.Location, Step.Location))) : Nearest;
+		}
+		if (Nearest < TNumericLimits<float>::Max())
+		{
+			NearestSameFacing.Add(Nearest);
+		}
+	}
+	NearestSameFacing.Sort();
+	const AActor* TrenchActor = CoverSubsystem.ResolveBlockingProvider(StartStep);
+	UE_LOG(
+		LogRTSSquadPreviewTest,
+		Display,
+		TEXT("RTS_SQUAD_PREVIEW_TEST trench_steps=%d within_cm=%.0f provider=%s same_facing_neighbour_cm min=%.0f median=%.0f max=%.0f"),
+		WallSteps.Num(),
+		StepSpacingSampleRadius,
+		IsValid(TrenchActor) ? *TrenchActor->GetClass()->GetName() : TEXT("none"),
+		NearestSameFacing.IsEmpty() ? 0.0f : NearestSameFacing[0],
+		NearestSameFacing.IsEmpty() ? 0.0f : NearestSameFacing[NearestSameFacing.Num() / 2],
+		NearestSameFacing.IsEmpty() ? 0.0f : NearestSameFacing.Last());
+}
+
+void FSquadMovePreviewTestScenario::ExpectPlannedPositions(
+	const TArray<FSquadMovePreviewUnit>& Units,
+	const FSquadMovePlan& Plan,
+	const bool bOnlyCover)
+{
+	for (int32 UnitIndex = 0; UnitIndex < Units.Num(); ++UnitIndex)
+	{
+		if (bOnlyCover && not Plan.UnitPositions[UnitIndex].GetIsCover())
+		{
+			continue;
+		}
+		FSquadMovePreviewTestExpectation& Expectation = M_Expectations.AddDefaulted_GetRef();
+		Expectation.SquadUnit = Units[UnitIndex].SquadUnit;
+		Expectation.Position = Plan.UnitPositions[UnitIndex];
+	}
+}
+
+void FSquadMovePreviewTestScenario::RunTrenchSpreadChecksAndIssueMove(
+	USquadMovePreviewComponent& PreviewComponent,
+	UWorld& World,
+	const URTSCoverFinderWorldSubsystem& CoverSubsystem)
+{
+	using namespace SquadMovePreviewTrenchSpreadTestPrivate;
+	// Team weapon crews and squads inside cargo are never part of a squads-only move; the player selects the rest.
+	TArray<ASquadController*> PlayerSquads = SquadMovePreviewTestPrivate::GatherPlayerSquads(World);
+	PlayerSquads.RemoveAll([](ASquadController* SquadController)
+	{
+		return not USquadMovePreviewComponent::GetCanPlanForSquads({SquadController});
+	});
+	FRTSCoverPoint StartStep;
+	const bool bHasSquads = not PlayerSquads.IsEmpty();
+	const bool bFoundTrench = bHasSquads &&
+		FindTrenchStepNearest(CoverSubsystem, PlayerSquads[0]->GetActorLocation(), StartStep);
+	Check(bHasSquads, TEXT("player squads found and plannable"), FString::FromInt(PlayerSquads.Num()));
+	Check(bFoundTrench, TEXT("map has a field trench step"));
+	if (not bFoundTrench)
+	{
+		FinishPlannedMoveCheck(World);
+		return;
+	}
+	LogTrenchStepSpacing(CoverSubsystem, StartStep);
+	const FVector Facing = -StartStep.CoverNormal.GetSafeNormal2D();
+
+	// The player controller's input while the arrow is dragged from the step toward the wall's side.
+	FSquadMovePreviewInput Input;
+	Input.SelectedSquads = &PlayerSquads;
+	Input.bSquadsOnlyMoveContext = true;
+	Input.bCursorOnMoveGround = true;
+	Input.bCursorHit = true;
+	Input.CursorLocation = StartStep.Location + Facing * LongDragLength;
+	Input.bFacingChosenByPlayer = true;
+	Input.ChosenAnchorLocation = StartStep.Location;
+	Input.ChosenRotation = Facing.Rotation();
+	PreviewComponent.ApplyPreviewInput(Input);
+	const FSquadMovePlan PreviewPlan = PreviewComponent.GetCurrentPlan();
+	int32 LongCoverCount = 0;
+	const float LongSpan = GetCoverSpan(PreviewPlan, LongCoverCount);
+
+	const FString SpanDetails = FString::Printf(
+		TEXT("soldiers=%d long_drag_cm=%.0f span_cm=%.0f cover=%d"),
+		PreviewPlan.UnitPositions.Num(), LongDragLength, LongSpan, LongCoverCount);
+	Check(PreviewPlan.bIsTrenchSpread, TEXT("the arrow dragged from a trench spreads along it"), SpanDetails);
+	Check(LongCoverCount > 0, TEXT("the spread puts soldiers on trench steps"), SpanDetails);
+
+	// The whole selection may fill the trench at any drag length; one squad shows the width following the drag.
+	const TArray<ASquadController*> OneSquad = {PlayerSquads[0]};
+	TArray<FSquadMovePreviewUnit> WidthUnits;
+	FSquadMovePlan ShortPlan;
+	PreviewComponent.BuildPlanForSquads(OneSquad, StartStep.Location, true, Facing, WidthUnits, ShortPlan, ShortDragLength);
+	FSquadMovePlan WidePlan;
+	PreviewComponent.BuildPlanForSquads(OneSquad, StartStep.Location, true, Facing, WidthUnits, WidePlan, LongDragLength);
+	int32 ShortCoverCount = 0;
+	int32 WideCoverCount = 0;
+	const float ShortSpan = GetCoverSpan(ShortPlan, ShortCoverCount);
+	const float WideSpan = GetCoverSpan(WidePlan, WideCoverCount);
+	Check(WideSpan > ShortSpan, TEXT("a longer drag spreads one squad wider"), FString::Printf(
+		TEXT("soldiers=%d short_span_cm=%.0f short_cover=%d long_span_cm=%.0f long_cover=%d"),
+		WidthUnits.Num(), ShortSpan, ShortCoverCount, WideSpan, WideCoverCount));
+
+	// The order is given after the release, like SecondaryClick: same location, the arrow's facing.
+	TArray<FSquadMovePreviewUnit> OrderUnits;
+	FSquadMovePlan OrderPlan;
+	PreviewComponent.BuildPlanForSquads(PlayerSquads, StartStep.Location, true, Facing, OrderUnits, OrderPlan, LongDragLength);
+	Check(GetCoverPointIds(OrderPlan).Difference(GetCoverPointIds(PreviewPlan)).IsEmpty() &&
+		GetCoverPointIds(PreviewPlan).Difference(GetCoverPointIds(OrderPlan)).IsEmpty(),
+		TEXT("the order uses the steps the preview showed"));
+	uint32 IssuedCommandCount = 0;
+	const bool bIssued = PreviewComponent.TryIssuePlannedMove(
+		PlayerSquads, StartStep.Location, true, Facing.Rotation(), false, IssuedCommandCount);
+	Check(bIssued && IssuedCommandCount == static_cast<uint32>(PlayerSquads.Num()), TEXT("trench spread order accepted"),
+		FString::Printf(TEXT("issued=%u squads=%d"), IssuedCommandCount, PlayerSquads.Num()));
+	// On this map enemies fire on the squads, so soldiers left in the open take automatic cover; only the trench
+	// steps are expected to hold.
+	ExpectPlannedPositions(OrderUnits, OrderPlan, true);
+	UE_LOG(LogRTSSquadPreviewTest, Display, TEXT("RTS_SQUAD_PREVIEW_TEST trench spread issued %s"), *SpanDetails);
 	EnterPhase(ESquadMovePreviewTestPhase::WaitingForPlannedMove);
 }
 

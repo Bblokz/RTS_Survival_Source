@@ -10,6 +10,7 @@ class USquadMovePreviewComponent;
 class UWorld;
 struct FRTSCoverPoint;
 struct FSquadMovePlan;
+struct FSquadMovePreviewUnit;
 
 enum class ESquadMovePreviewTestPhase : uint8
 {
@@ -30,6 +31,8 @@ struct FSquadMovePreviewTestExpectation
  * @brief Map test for the squads-only move preview, started with -SquadMovePreviewValidate on the cover test map.
  * It plans for cursor positions on crouch cover, on standing cover and on open ground, checks the plans, then
  * issues one planned move and verifies every soldier ends up on the position it was shown.
+ * With -SquadMovePreviewTrenchSpread it instead drags the rotation arrow from the trench step nearest the player
+ * squads (on TestCover/TestFieldTrench), checks the soldiers spread along that trench, and issues that order.
  * Results are logged as RTS_SQUAD_PREVIEW_TEST lines ending in RESULT PASS or RESULT FAIL.
  */
 struct FSquadMovePreviewTestScenario
@@ -61,6 +64,21 @@ private:
 		UWorld& World,
 		const URTSCoverFinderWorldSubsystem& CoverSubsystem);
 	void FinishPlannedMoveCheck(UWorld& World);
+
+	/**
+	 * @brief Drags the arrow from a real trench step the way the player controller feeds the preview, checks the
+	 * spread against a short drag, then issues the order and expects every soldier on the step he was shown.
+	 * @param PreviewComponent Component under test.
+	 * @param World World of the map test.
+	 * @param CoverSubsystem Published cover of the map.
+	 */
+	void RunTrenchSpreadChecksAndIssueMove(
+		USquadMovePreviewComponent& PreviewComponent,
+		UWorld& World,
+		const URTSCoverFinderWorldSubsystem& CoverSubsystem);
+	void LogTrenchStepSpacing(const URTSCoverFinderWorldSubsystem& CoverSubsystem, const FRTSCoverPoint& StartStep);
+	// Adds one expectation per planned soldier; with bOnlyCover only the soldiers planned into cover.
+	void ExpectPlannedPositions(const TArray<FSquadMovePreviewUnit>& Units, const FSquadMovePlan& Plan, bool bOnlyCover);
 
 	/** Records and logs one named check; a failed check fails the whole scenario. */
 	void Check(bool bPassed, const TCHAR* CheckName, const FString& Details = FString());

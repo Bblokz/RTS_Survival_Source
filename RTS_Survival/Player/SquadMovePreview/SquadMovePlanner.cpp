@@ -469,6 +469,589 @@ namespace SquadMovePlannerPrivate
 		AddRegularPositions(Request, RegularOrigin, RegularForward, RegularCount, InOutContext, SquadPositions);
 		AssignPositionsToSquadUnits(Request, InOutContext, SquadUnitIndices, SquadPositions, InOutPlan);
 	}
+
+	/** One firing step on the trench wall the spread runs along. */
+	struct FTrenchChainPoint
+	{
+		// Points into the request's CoverPoints or TakenTrenchSteps, which outlive the plan being built.
+		const FRTSCoverPoint* Step = nullptr;
+		bool bIsTaken = false;
+		// Distance along the wall from the step nearest the anchor; negative on one side of it, positive on the other.
+		float DistanceAlongTrench = 0.0f;
+	};
+
+	/** The steps of one trench wall in order along it, and the direction the wall runs at the step nearest the anchor. */
+	struct FTrenchChain
+	{
+		TArray<FTrenchChainPoint> Points;
+		FVector StartTangent = FVector::RightVector;
+	};
+
+	/** Every trench step near the anchor, the free ones first; taken ones only connect the wall. */
+	struct FTrenchSteps
+	{
+		TArray<const FRTSCoverPoint*> Steps;
+		TArray<bool> IsTaken;
+	};
+
+	bool GetIsTrenchStep(const FRTSCoverPoint& CoverPoint)
+	{
+		return CoverPoint.CoverType == ERTSCoverType::TrenchStandUp;
+	}
+
+	FTrenchSteps GatherTrenchSteps(const FSquadMovePlanRequest& Request)
+	{
+		FTrenchSteps TrenchSteps;
+		for (const FRTSCoverPoint& CoverPoint : Request.CoverPoints)
+		{
+			if (GetIsTrenchStep(CoverPoint))
+			{
+				TrenchSteps.Steps.Add(&CoverPoint);
+				TrenchSteps.IsTaken.Add(false);
+			}
+		}
+		for (const FRTSCoverPoint& TakenStep : Request.TakenTrenchSteps)
+		{
+			TrenchSteps.Steps.Add(&TakenStep);
+			TrenchSteps.IsTaken.Add(true);
+		}
+		return TrenchSteps;
+	}
+
+	/** Whether the cursor stands at a trench: the step nearest it, preferring the wall that protects against Facing. */
+	int32 FindTrenchSpreadStart(
+		const FSquadMovePlanRequest& Request,
+		const FTrenchSteps& TrenchSteps,
+		const FVector& Facing)
+	{
+		const FSquadMovePlannerSettings& Settings = Request.Settings;
+		constexpr float HalfPenaltyPerMisalignment = 0.5f;
+		int32 BestStep = INDEX_NONE;
+		float BestScore = TNumericLimits<float>::Max();
+		for (int32 StepIndex = 0; StepIndex < TrenchSteps.Steps.Num(); ++StepIndex)
+		{
+			const FRTSCoverPoint& Step = *TrenchSteps.Steps[StepIndex];
+			const float DistanceToAnchor = FVector::Dist2D(Step.Location, Request.Anchor);
+			if (DistanceToAnchor > Settings.TrenchSpreadStartRadius)
+			{
+				continue;
+			}
+			const float FacingAlignment = FVector::DotProduct(-Step.CoverNormal.GetSafeNormal2D(), Facing);
+			const float Score = DistanceToAnchor +
+				(1.0f - FacingAlignment) * HalfPenaltyPerMisalignment * Settings.TrenchWallFacingPenalty;
+			if (Score < BestScore)
+			{
+				BestScore = Score;
+				BestStep = StepIndex;
+			}
+		}
+		return BestStep;
+	}
+
+	bool GetAreTrenchStepsLinked(
+		const FSquadMovePlannerSettings& Settings,
+		const FRTSCoverPoint& FirstStep,
+		const FRTSCoverPoint& SecondStep)
+	{
+		return FVector::DistSquared2D(FirstStep.Location, SecondStep.Location) <=
+			FMath::Square(Settings.TrenchChainLinkDistance) &&
+			FVector::DotProduct(FirstStep.CoverNormal.GetSafeNormal2D(), SecondStep.CoverNormal.GetSafeNormal2D()) >=
+			Settings.TrenchChainNormalSimilarity;
+	}
+
+	/** Bookkeeping of the shortest-path walk along one trench wall. */
+	struct FTrenchWalk
+	{
+		TArray<float> PathDistances;
+		// +1 or -1: the side of the start step a step lies on, inherited from the first step taken away from it.
+		TArray<float> Sides;
+		TArray<bool> IsSettled;
+		int32 StartStep = INDEX_NONE;
+	};
+
+	/** The open step closest along the wall to the steps settled so far; INDEX_NONE once none can be reached. */
+	int32 TakeClosestOpenStep(FTrenchWalk& InOutWalk)
+	{
+		int32 ClosestStep = INDEX_NONE;
+		for (int32 StepIndex = 0; StepIndex < InOutWalk.PathDistances.Num(); ++StepIndex)
+		{
+			const bool bIsReachedAndOpen = not InOutWalk.IsSettled[StepIndex] &&
+				InOutWalk.PathDistances[StepIndex] < TNumericLimits<float>::Max();
+			if (bIsReachedAndOpen && (ClosestStep == INDEX_NONE ||
+				InOutWalk.PathDistances[StepIndex] < InOutWalk.PathDistances[ClosestStep]))
+			{
+				ClosestStep = StepIndex;
+			}
+		}
+		if (ClosestStep != INDEX_NONE)
+		{
+			InOutWalk.IsSettled[ClosestStep] = true;
+		}
+		return ClosestStep;
+	}
+
+	float GetSideOfStart(const FRTSCoverPoint& StartStep, const FRTSCoverPoint& Step, const FVector& StartTangent)
+	{
+		return FVector::DotProduct(Step.Location - StartStep.Location, StartTangent) < 0.0f ? -1.0f : 1.0f;
+	}
+
+	/** Shortens the path to every open neighbour of Current that can be reached more cheaply through it. */
+	void RelaxTrenchNeighbours(
+		const FSquadMovePlannerSettings& Settings,
+		const FTrenchSteps& TrenchSteps,
+		const FVector& StartTangent,
+		const int32 Current,
+		FTrenchWalk& InOutWalk)
+	{
+		const FRTSCoverPoint& CurrentStep = *TrenchSteps.Steps[Current];
+		const FRTSCoverPoint& StartStep = *TrenchSteps.Steps[InOutWalk.StartStep];
+		for (int32 Neighbour = 0; Neighbour < TrenchSteps.Steps.Num(); ++Neighbour)
+		{
+			const FRTSCoverPoint& NeighbourStep = *TrenchSteps.Steps[Neighbour];
+			if (InOutWalk.IsSettled[Neighbour] || not GetAreTrenchStepsLinked(Settings, CurrentStep, NeighbourStep))
+			{
+				continue;
+			}
+			const float NeighbourDistance = InOutWalk.PathDistances[Current] +
+				FVector::Dist2D(CurrentStep.Location, NeighbourStep.Location);
+			if (NeighbourDistance >= InOutWalk.PathDistances[Neighbour])
+			{
+				continue;
+			}
+			InOutWalk.PathDistances[Neighbour] = NeighbourDistance;
+			InOutWalk.Sides[Neighbour] = Current == InOutWalk.StartStep
+				? GetSideOfStart(StartStep, NeighbourStep, StartTangent)
+				: InOutWalk.Sides[Current];
+		}
+	}
+
+	/**
+	 * Walks the wall from the start step to every step reachable through neighbours (shortest path, so bends count
+	 * their real length), through taken steps as well, and orders the steps along the wall.
+	 */
+	FTrenchChain BuildTrenchChain(
+		const FSquadMovePlannerSettings& Settings,
+		const FTrenchSteps& TrenchSteps,
+		const int32 StartStep)
+	{
+		FTrenchChain Chain;
+		Chain.StartTangent = FVector::CrossProduct(
+			FVector::UpVector,
+			TrenchSteps.Steps[StartStep]->CoverNormal.GetSafeNormal2D());
+		const int32 StepCount = TrenchSteps.Steps.Num();
+		FTrenchWalk Walk;
+		Walk.PathDistances.Init(TNumericLimits<float>::Max(), StepCount);
+		Walk.Sides.Init(1.0f, StepCount);
+		Walk.IsSettled.Init(false, StepCount);
+		Walk.StartStep = StartStep;
+		Walk.PathDistances[StartStep] = 0.0f;
+		for (int32 Current = TakeClosestOpenStep(Walk); Current != INDEX_NONE; Current = TakeClosestOpenStep(Walk))
+		{
+			FTrenchChainPoint& ChainPoint = Chain.Points.AddDefaulted_GetRef();
+			ChainPoint.Step = TrenchSteps.Steps[Current];
+			ChainPoint.bIsTaken = TrenchSteps.IsTaken[Current];
+			ChainPoint.DistanceAlongTrench = Walk.PathDistances[Current] * Walk.Sides[Current];
+			RelaxTrenchNeighbours(Settings, TrenchSteps, Chain.StartTangent, Current, Walk);
+		}
+		Chain.Points.Sort([](const FTrenchChainPoint& Left, const FTrenchChainPoint& Right)
+		{
+			return Left.DistanceAlongTrench < Right.DistanceAlongTrench;
+		});
+		return Chain;
+	}
+
+	/** Keeps the free steps, dropping any too close to the previous kept one so no two soldiers overlap. */
+	void KeepFreeSpacedTrenchSteps(const FSquadMovePlannerSettings& Settings, FTrenchChain& InOutChain)
+	{
+		TArray<FTrenchChainPoint> SpacedPoints;
+		SpacedPoints.Reserve(InOutChain.Points.Num());
+		const float MinimumSpacingSquared = FMath::Square(Settings.MinimumSlotSpacing);
+		for (const FTrenchChainPoint& ChainPoint : InOutChain.Points)
+		{
+			const bool bTooClose = not SpacedPoints.IsEmpty() && FVector::DistSquared2D(
+				SpacedPoints.Last().Step->Location, ChainPoint.Step->Location) < MinimumSpacingSquared;
+			if (not ChainPoint.bIsTaken && not bTooClose)
+			{
+				SpacedPoints.Add(ChainPoint);
+			}
+		}
+		InOutChain.Points = MoveTemp(SpacedPoints);
+	}
+
+	/** Count chain indices between First and Last whose distances along the trench are as even as the steps allow. */
+	TArray<int32> PickEvenlySpacedSteps(
+		const TArray<FTrenchChainPoint>& ChainPoints,
+		const int32 FirstIndex,
+		const int32 LastIndex,
+		const int32 Count)
+	{
+		TArray<int32> PickedIndices;
+		PickedIndices.Reserve(Count);
+		const float StartDistance = ChainPoints[FirstIndex].DistanceAlongTrench;
+		const float EndDistance = ChainPoints[LastIndex].DistanceAlongTrench;
+		constexpr float LoneSoldierAlpha = 0.5f;
+		int32 EarliestAllowed = FirstIndex;
+		for (int32 PickIndex = 0; PickIndex < Count; ++PickIndex)
+		{
+			const float Alpha = Count > 1
+				? static_cast<float>(PickIndex) / static_cast<float>(Count - 1)
+				: LoneSoldierAlpha;
+			const float TargetDistance = FMath::Lerp(StartDistance, EndDistance, Alpha);
+			// Leaves enough steps after this pick for the soldiers still to come.
+			const int32 LatestAllowed = LastIndex - (Count - 1 - PickIndex);
+			int32 BestIndex = EarliestAllowed;
+			for (int32 ChainIndex = EarliestAllowed + 1; ChainIndex <= LatestAllowed; ++ChainIndex)
+			{
+				if (FMath::Abs(ChainPoints[ChainIndex].DistanceAlongTrench - TargetDistance) >=
+					FMath::Abs(ChainPoints[BestIndex].DistanceAlongTrench - TargetDistance))
+				{
+					break;
+				}
+				BestIndex = ChainIndex;
+			}
+			PickedIndices.Add(BestIndex);
+			EarliestAllowed = BestIndex + 1;
+		}
+		return PickedIndices;
+	}
+
+	/** Count neighbouring steps around the one nearest the anchor, for a stretch too short to hold everybody. */
+	TArray<int32> PickPackedSteps(const TArray<FTrenchChainPoint>& ChainPoints, const int32 Count)
+	{
+		int32 NearestToAnchor = 0;
+		for (int32 ChainIndex = 1; ChainIndex < ChainPoints.Num(); ++ChainIndex)
+		{
+			if (FMath::Abs(ChainPoints[ChainIndex].DistanceAlongTrench) <
+				FMath::Abs(ChainPoints[NearestToAnchor].DistanceAlongTrench))
+			{
+				NearestToAnchor = ChainIndex;
+			}
+		}
+		const int32 PackedFirst = FMath::Clamp(NearestToAnchor - (Count - 1) / 2, 0, ChainPoints.Num() - Count);
+		TArray<int32> PickedIndices;
+		for (int32 ChainIndex = PackedFirst; ChainIndex < PackedFirst + Count; ++ChainIndex)
+		{
+			PickedIndices.Add(ChainIndex);
+		}
+		return PickedIndices;
+	}
+
+	/**
+	 * The stretch of wall the soldiers spread over: SpreadWidth long and centred on the anchor, slid along when the
+	 * trench ends on one side. When it holds fewer steps than soldiers they stand on neighbouring steps instead.
+	 */
+	TArray<int32> SelectSpreadSteps(const TArray<FTrenchChainPoint>& ChainPoints, const int32 Count, const float SpreadWidth)
+	{
+		const int32 StepCount = ChainPoints.Num();
+		if (StepCount <= Count)
+		{
+			return PickPackedSteps(ChainPoints, StepCount);
+		}
+		const float ChainStart = ChainPoints[0].DistanceAlongTrench;
+		const float ChainEnd = ChainPoints.Last().DistanceAlongTrench;
+		const float WindowWidth = FMath::Min(SpreadWidth, ChainEnd - ChainStart);
+		const float WindowStart = FMath::Clamp(-WindowWidth * 0.5f, ChainStart, ChainEnd - WindowWidth);
+		const float WindowEnd = WindowStart + WindowWidth;
+		int32 FirstIndex = 0;
+		while (FirstIndex < StepCount - 1 && ChainPoints[FirstIndex].DistanceAlongTrench < WindowStart)
+		{
+			++FirstIndex;
+		}
+		int32 LastIndex = StepCount - 1;
+		while (LastIndex > FirstIndex && ChainPoints[LastIndex].DistanceAlongTrench > WindowEnd)
+		{
+			--LastIndex;
+		}
+		if (LastIndex - FirstIndex + 1 >= Count)
+		{
+			return PickEvenlySpacedSteps(ChainPoints, FirstIndex, LastIndex, Count);
+		}
+		return PickPackedSteps(ChainPoints, Count);
+	}
+
+	bool GetIsOperatorStep(const TArray<FTrenchChainPoint>& ChainPoints, const int32 ChainIndex)
+	{
+		return ChainPoints[ChainIndex].Step->bIsEmplacementOperatorSlot;
+	}
+
+	/** The selected step nearest along the chain to ChainIndex that is not itself a gun's crew step. */
+	int32 FindReplaceableSelectedSlot(
+		const TArray<FTrenchChainPoint>& ChainPoints,
+		const TArray<int32>& SelectedIndices,
+		const int32 ChainIndex)
+	{
+		int32 ReplacedSlot = INDEX_NONE;
+		for (int32 SelectedSlot = 0; SelectedSlot < SelectedIndices.Num(); ++SelectedSlot)
+		{
+			const int32 Candidate = SelectedIndices[SelectedSlot];
+			const bool bIsCloser = ReplacedSlot == INDEX_NONE ||
+				FMath::Abs(Candidate - ChainIndex) < FMath::Abs(SelectedIndices[ReplacedSlot] - ChainIndex);
+			if (not GetIsOperatorStep(ChainPoints, Candidate) && bIsCloser)
+			{
+				ReplacedSlot = SelectedSlot;
+			}
+		}
+		return ReplacedSlot;
+	}
+
+	/** A free gun on the chosen stretch is manned first: its crew step replaces the picked step nearest to it. */
+	void PreferEmplacementOperatorSteps(const TArray<FTrenchChainPoint>& ChainPoints, TArray<int32>& InOutSelectedIndices)
+	{
+		if (InOutSelectedIndices.IsEmpty())
+		{
+			return;
+		}
+		const int32 SpanFirst = InOutSelectedIndices[0];
+		const int32 SpanLast = InOutSelectedIndices.Last();
+		for (int32 ChainIndex = SpanFirst; ChainIndex <= SpanLast; ++ChainIndex)
+		{
+			if (not GetIsOperatorStep(ChainPoints, ChainIndex) || InOutSelectedIndices.Contains(ChainIndex))
+			{
+				continue;
+			}
+			const int32 ReplacedSlot = FindReplaceableSelectedSlot(ChainPoints, InOutSelectedIndices, ChainIndex);
+			if (ReplacedSlot != INDEX_NONE)
+			{
+				InOutSelectedIndices[ReplacedSlot] = ChainIndex;
+			}
+		}
+		InOutSelectedIndices.Sort();
+	}
+
+	FSquadUnitPlannedPosition MakeTrenchStepPosition(const FRTSCoverPoint& CoverPoint)
+	{
+		FSquadUnitPlannedPosition Position;
+		Position.Location = CoverPoint.Location;
+		Position.Facing = -CoverPoint.CoverNormal.GetSafeNormal2D();
+		Position.Type = GetPlannedTypeForCover(CoverPoint.CoverType);
+		Position.CoverPoint = CoverPoint;
+		return Position;
+	}
+
+	/** Squads in the order they stand along the trench, so each walks to the stretch in front of it. */
+	TArray<int32> GetSquadsInTrenchOrder(const FSquadMovePlanRequest& Request, const FVector& TrenchDirection)
+	{
+		TArray<int32> SquadOrder;
+		TArray<float> SquadPositionsAlongTrench;
+		for (int32 SquadIndex = 0; SquadIndex < Request.SquadCount; ++SquadIndex)
+		{
+			SquadOrder.Add(SquadIndex);
+			SquadPositionsAlongTrench.Add(FVector::DotProduct(GetSquadCentre(Request, SquadIndex), TrenchDirection));
+		}
+		SquadOrder.Sort([&SquadPositionsAlongTrench](const int32 FirstSquad, const int32 SecondSquad)
+		{
+			return SquadPositionsAlongTrench[FirstSquad] < SquadPositionsAlongTrench[SecondSquad];
+		});
+		return SquadOrder;
+	}
+
+	/**
+	 * Gives one squad its steps on the trench and lines up the soldiers left over behind them, then records the
+	 * squad's anchor and facing from where its soldiers stand.
+	 */
+	void PlaceSquadOnTrenchSteps(
+		const FSquadMovePlanRequest& Request,
+		const TArray<int32>& SquadUnitIndices,
+		TArray<FSquadUnitPlannedPosition>&& SquadPositions,
+		const int32 SquadIndex,
+		FPlanContext& InOutContext,
+		FSquadMovePlan& InOutPlan)
+	{
+		const int32 RegularCount = FMath::Max(0, SquadUnitIndices.Num() - SquadPositions.Num());
+		if (RegularCount > 0)
+		{
+			FVector RegularOrigin = FVector::ZeroVector;
+			FVector RegularForward = FVector::ForwardVector;
+			GetRegularFormationFrame(
+				Request,
+				Request.Anchor,
+				InOutContext.Facing,
+				RegularCount,
+				SquadPositions,
+				RegularOrigin,
+				RegularForward);
+			AddRegularPositions(Request, RegularOrigin, RegularForward, RegularCount, InOutContext, SquadPositions);
+		}
+		FVector LocationSum = FVector::ZeroVector;
+		FVector FacingSum = FVector::ZeroVector;
+		for (const FSquadUnitPlannedPosition& Position : SquadPositions)
+		{
+			LocationSum += Position.Location;
+			FacingSum += Position.Facing;
+		}
+		if (not SquadPositions.IsEmpty())
+		{
+			InOutPlan.SquadAnchors[SquadIndex] = LocationSum / static_cast<float>(SquadPositions.Num());
+		}
+		const FVector SquadFacing = FacingSum.GetSafeNormal2D();
+		InOutPlan.SquadFacings[SquadIndex] = SquadFacing.IsNearlyZero() ? InOutContext.Facing : SquadFacing;
+		AssignPositionsToSquadUnits(Request, InOutContext, SquadUnitIndices, SquadPositions, InOutPlan);
+	}
+
+	/** Middle of the trench steps and the way their soldiers look, averaged; OutCentre is left alone without steps. */
+	void GetStepsCentreAndFacing(
+		const TArray<FSquadUnitPlannedPosition>& StepPositions,
+		const FVector& FallbackFacing,
+		FVector& OutCentre,
+		FVector& OutFacing)
+	{
+		OutFacing = FallbackFacing;
+		if (StepPositions.IsEmpty())
+		{
+			// Every step was taken: OutCentre keeps the caller's fallback.
+			return;
+		}
+		FVector LocationSum = FVector::ZeroVector;
+		FVector FacingSum = FVector::ZeroVector;
+		for (const FSquadUnitPlannedPosition& StepPosition : StepPositions)
+		{
+			LocationSum += StepPosition.Location;
+			FacingSum += StepPosition.Facing;
+		}
+		OutCentre = LocationSum / static_cast<float>(StepPositions.Num());
+		if (not FacingSum.GetSafeNormal2D().IsNearlyZero())
+		{
+			OutFacing = FacingSum.GetSafeNormal2D();
+		}
+	}
+
+	/**
+	 * Squads the trench had no step left for stand in the picked formation shape behind it, its front row just
+	 * behind the trench, the same way the regular plan places squads around the cursor.
+	 */
+	void PlanSquadsBehindTrench(
+		const FSquadMovePlanRequest& Request,
+		const TArray<TArray<int32>>& UnitIndicesPerSquad,
+		const TArray<int32>& SquadsWithoutSteps,
+		const TArray<FSquadUnitPlannedPosition>& StepPositions,
+		FPlanContext& InOutContext,
+		FSquadMovePlan& InOutPlan)
+	{
+		if (SquadsWithoutSteps.IsEmpty())
+		{
+			return;
+		}
+		FSquadMovePlanRequest BehindRequest = Request;
+		BehindRequest.SquadCount = SquadsWithoutSteps.Num();
+		BehindRequest.Units.Reset();
+		for (int32 BehindIndex = 0; BehindIndex < SquadsWithoutSteps.Num(); ++BehindIndex)
+		{
+			for (const int32 UnitIndex : UnitIndicesPerSquad[SquadsWithoutSteps[BehindIndex]])
+			{
+				FSquadMovePlannerUnit& Unit = BehindRequest.Units.Add_GetRef(Request.Units[UnitIndex]);
+				Unit.SquadIndex = BehindIndex;
+			}
+		}
+		const TArray<FSquadSlot> Slots = BuildSquadSlots(BehindRequest);
+		float FrontRowDepth = TNumericLimits<float>::Max();
+		for (const FSquadSlot& Slot : Slots)
+		{
+			FrontRowDepth = FMath::Min(FrontRowDepth, Slot.DepthBehindAnchor);
+		}
+		FVector StepsCentre = Request.Anchor;
+		FVector Forward = InOutContext.Facing;
+		GetStepsCentreAndFacing(StepPositions, InOutContext.Facing, StepsCentre, Forward);
+		const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+		// The front row's squad centres stand half a squad block plus the usual distance behind the trench.
+		const float FrontRowDistance = Request.Settings.RegularBehindCoverDistance +
+			GetSquadSlotSpacing(BehindRequest).Y * 0.5f;
+		const FVector FormationAnchor = StepsCentre - Forward * (FrontRowDistance - FrontRowDepth);
+		for (int32 SlotIndex = 0; SlotIndex < Slots.Num(); ++SlotIndex)
+		{
+			const int32 SquadIndex = SquadsWithoutSteps[SlotIndex];
+			const FVector SquadAnchor = FormationAnchor + Right * Slots[SlotIndex].LateralOffset -
+				Forward * Slots[SlotIndex].DepthBehindAnchor;
+			const FVector SquadFacing = Forward.RotateAngleAxis(Slots[SlotIndex].YawDegrees, FVector::UpVector);
+			InOutPlan.SquadAnchors[SquadIndex] = SquadAnchor;
+			InOutPlan.SquadFacings[SquadIndex] = SquadFacing;
+			PlanSquad(Request, SquadAnchor, SquadFacing, UnitIndicesPerSquad[SquadIndex], InOutContext, InOutPlan);
+		}
+	}
+
+	/**
+	 * Fills the selected steps squad by squad in the squads' order along the trench, so each squad holds one
+	 * stretch and paths do not cross. Squads left without a step are planned behind the trench.
+	 */
+	void AssignTrenchStepsToSquads(
+		const FSquadMovePlanRequest& Request,
+		const TArray<TArray<int32>>& UnitIndicesPerSquad,
+		const TArray<FSquadUnitPlannedPosition>& StepPositions,
+		FPlanContext& InOutContext,
+		FSquadMovePlan& InOutPlan)
+	{
+		for (const FSquadUnitPlannedPosition& StepPosition : StepPositions)
+		{
+			InOutContext.UsedCoverPointIds.Add(StepPosition.CoverPoint.PointId);
+			InOutContext.OccupiedLocations.Add(StepPosition.Location);
+		}
+		TArray<int32> SquadsWithoutSteps;
+		int32 NextStep = 0;
+		for (const int32 SquadIndex : GetSquadsInTrenchOrder(Request, InOutContext.Right))
+		{
+			const TArray<int32>& SquadUnitIndices = UnitIndicesPerSquad[SquadIndex];
+			if (NextStep >= StepPositions.Num() && not SquadUnitIndices.IsEmpty())
+			{
+				SquadsWithoutSteps.Add(SquadIndex);
+				continue;
+			}
+			TArray<FSquadUnitPlannedPosition> SquadPositions;
+			for (; NextStep < StepPositions.Num() && SquadPositions.Num() < SquadUnitIndices.Num(); ++NextStep)
+			{
+				SquadPositions.Add(StepPositions[NextStep]);
+			}
+			PlaceSquadOnTrenchSteps(Request, SquadUnitIndices, MoveTemp(SquadPositions), SquadIndex, InOutContext, InOutPlan);
+		}
+		PlanSquadsBehindTrench(Request, UnitIndicesPerSquad, SquadsWithoutSteps, StepPositions, InOutContext, InOutPlan);
+	}
+
+	/**
+	 * While the arrow is dragged from a trench, spreads the selection along that trench's wall instead of placing
+	 * the formation shape: the longer the arrow, the longer the stretch of trench the soldiers cover.
+	 * @return False when no drag is active or the anchor is not at a trench; the plan is then left untouched.
+	 */
+	bool TryBuildTrenchSpreadPlan(
+		const FSquadMovePlanRequest& Request,
+		const TArray<TArray<int32>>& UnitIndicesPerSquad,
+		FPlanContext& InOutContext,
+		FSquadMovePlan& InOutPlan)
+	{
+		if (Request.TrenchSpreadDragLength <= 0.0f)
+		{
+			return false;
+		}
+		const FTrenchSteps TrenchSteps = GatherTrenchSteps(Request);
+		const int32 StartStep = FindTrenchSpreadStart(Request, TrenchSteps, InOutContext.Facing);
+		if (StartStep == INDEX_NONE)
+		{
+			return false;
+		}
+		FTrenchChain Chain = BuildTrenchChain(Request.Settings, TrenchSteps, StartStep);
+		KeepFreeSpacedTrenchSteps(Request.Settings, Chain);
+		const float SpreadWidth = Request.TrenchSpreadDragLength * Request.Settings.DragLengthToTrenchSpreadWidth;
+		TArray<int32> SelectedIndices = SelectSpreadSteps(Chain.Points, Request.Units.Num(), SpreadWidth);
+		PreferEmplacementOperatorSteps(Chain.Points, SelectedIndices);
+
+		TArray<FSquadUnitPlannedPosition> StepPositions;
+		for (const int32 ChainIndex : SelectedIndices)
+		{
+			StepPositions.Add(MakeTrenchStepPosition(*Chain.Points[ChainIndex].Step));
+		}
+		// Squads and soldiers are handed steps in the order the steps run along the trench.
+		const FVector SpreadDirection = StepPositions.Num() > 1
+			? (StepPositions.Last().Location - StepPositions[0].Location).GetSafeNormal2D()
+			: Chain.StartTangent;
+		InOutContext.Right = SpreadDirection.IsNearlyZero() ? Chain.StartTangent : SpreadDirection;
+		AssignTrenchStepsToSquads(Request, UnitIndicesPerSquad, StepPositions, InOutContext, InOutPlan);
+		InOutPlan.bIsTrenchSpread = true;
+		return true;
+	}
+}
+
+bool FSquadMovePlanner::GetIsAnchorAtTrench(const FSquadMovePlanRequest& Request)
+{
+	using namespace SquadMovePlannerPrivate;
+	const FTrenchSteps TrenchSteps = GatherTrenchSteps(Request);
+	return FindTrenchSpreadStart(Request, TrenchSteps, Request.Facing.GetSafeNormal2D()) != INDEX_NONE;
 }
 
 float FSquadMovePlanner::GetCoverQueryRadius(const FSquadMovePlanRequest& Request)
@@ -480,7 +1063,19 @@ float FSquadMovePlanner::GetCoverQueryRadius(const FSquadMovePlanRequest& Reques
 			FurthestSlotDistanceSquared,
 			FMath::Square(Slot.LateralOffset) + FMath::Square(Slot.DepthBehindAnchor));
 	}
-	return FMath::Sqrt(FurthestSlotDistanceSquared) + Request.Settings.MaximumCoverSnapRadius;
+	const float FormationRadius = FMath::Sqrt(FurthestSlotDistanceSquared) + Request.Settings.MaximumCoverSnapRadius;
+	if (Request.TrenchSpreadDragLength <= 0.0f)
+	{
+		return FormationRadius;
+	}
+	// The spread may slide its whole width to one side of the anchor where the trench ends on the other.
+	const FSquadMovePlannerSettings& Settings = Request.Settings;
+	const float SpreadReach = FMath::Max(
+		Request.TrenchSpreadDragLength * Settings.DragLengthToTrenchSpreadWidth,
+		static_cast<float>(Request.Units.Num()) * Settings.TrenchSpreadLengthPerSoldier);
+	return FMath::Max(
+		FormationRadius,
+		FMath::Min(SpreadReach + Settings.TrenchSpreadStartRadius, Settings.MaximumTrenchSpreadQueryRadius));
 }
 
 void FSquadMovePlanner::BuildPlan(const FSquadMovePlanRequest& Request, FSquadMovePlan& OutPlan)
@@ -512,6 +1107,10 @@ void FSquadMovePlanner::BuildPlan(const FSquadMovePlanRequest& Request, FSquadMo
 		{
 			UnitIndicesPerSquad[SquadIndex].Add(UnitIndex);
 		}
+	}
+	if (TryBuildTrenchSpreadPlan(Request, UnitIndicesPerSquad, Context, OutPlan))
+	{
+		return;
 	}
 
 	const TArray<FSquadSlot> Slots = BuildSquadSlots(Request);

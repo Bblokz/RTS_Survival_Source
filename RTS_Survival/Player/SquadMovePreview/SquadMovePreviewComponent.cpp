@@ -23,6 +23,9 @@ namespace SquadMovePreviewPrivate
 	constexpr double IdleReplanIntervalSeconds = 0.5;
 	// Closer than this to the squads' centre, the walking direction is too noisy to derive a facing from.
 	constexpr float MinimumDistanceForAutomaticFacing = 150.0f;
+	// The order goes to where the right click began and the preview's anchor is the arrow's foot; the drag belongs
+	// to the order when the two lie this close.
+	constexpr float DragSpreadAnchorTolerance = 300.0f;
 
 	const FVector NavigationProjectionExtent(150.0f, 150.0f, 400.0f);
 
@@ -140,9 +143,11 @@ void USquadMovePreviewComponent::ApplyPreviewInput(const FSquadMovePreviewInput&
 	if (not bPreviewEnabled || not Input.bSquadsOnlyMoveContext || not bHasMoveTarget ||
 		Input.SelectedSquads == nullptr || not IsValid(World) || not GetCanPlanForSquads(*Input.SelectedSquads))
 	{
+		M_DragSpread = FSquadMovePreviewDragSpread();
 		HidePreview();
 		return;
 	}
+	UpdateDragSpread(Input);
 
 	// While the arrow is dragged the squads stay where the drag began and only their facing follows the cursor.
 	const FVector Anchor = Input.bFacingChosenByPlayer ? Input.ChosenAnchorLocation : Input.CursorLocation;
@@ -157,8 +162,10 @@ void USquadMovePreviewComponent::ApplyPreviewInput(const FSquadMovePreviewInput&
 			Input.bFacingChosenByPlayer,
 			ChosenFacing,
 			M_CurrentPlanUnits,
-			M_CurrentPlan);
+			M_CurrentPlan,
+			M_DragSpread.DragLength);
 		M_RefreshState.Anchor = Anchor;
+		M_RefreshState.TrenchSpreadDragLength = M_DragSpread.DragLength;
 		M_RefreshState.Facing = ChosenFacing;
 		M_RefreshState.bFacingChosenByPlayer = Input.bFacingChosenByPlayer;
 		M_RefreshState.SelectionHash = SelectionHash;
@@ -196,7 +203,10 @@ bool USquadMovePreviewComponent::GetShouldReplan(
 		FMath::Square(SquadMovePreviewPrivate::ReplanAnchorDistance);
 	const bool bFacingTurned = Input.bFacingChosenByPlayer &&
 		FVector::DotProduct(Facing, M_RefreshState.Facing) < SquadMovePreviewPrivate::ReplanFacingDot;
-	return bAnchorMoved || bFacingTurned ||
+	// Pulling the arrow straight out turns nothing, but widens the spread along a trench.
+	const bool bDragLengthChanged = FMath::Abs(M_DragSpread.DragLength - M_RefreshState.TrenchSpreadDragLength) >
+		SquadMovePreviewPrivate::ReplanAnchorDistance;
+	return bAnchorMoved || bFacingTurned || bDragLengthChanged ||
 		SecondsSincePlan >= SquadMovePreviewPrivate::IdleReplanIntervalSeconds;
 }
 
@@ -206,7 +216,8 @@ bool USquadMovePreviewComponent::BuildPlanForSquads(
 	const bool bFacingChosenByPlayer,
 	const FVector& Facing,
 	TArray<FSquadMovePreviewUnit>& OutUnits,
-	FSquadMovePlan& OutPlan)
+	FSquadMovePlan& OutPlan,
+	const float TrenchSpreadDragLength)
 {
 	// Taken before the plan is overwritten, so cover that is already on screen keeps a small advantage.
 	TSet<int64> PreviousCoverPointIds;
@@ -237,6 +248,12 @@ bool USquadMovePreviewComponent::BuildPlanForSquads(
 	}
 	Request.Facing = ResolveFacing(bFacingChosenByPlayer, Facing, UnitsCentre, Anchor);
 	GatherAvailableCoverPoints(OutUnits, Request);
+	// Every arrow drag would otherwise pay for the wide query; only one that starts at a trench needs it.
+	if (TrenchSpreadDragLength > 0.0f && FSquadMovePlanner::GetIsAnchorAtTrench(Request))
+	{
+		Request.TrenchSpreadDragLength = TrenchSpreadDragLength;
+		GatherAvailableCoverPoints(OutUnits, Request);
+	}
 	FSquadMovePlanner::BuildPlan(Request, OutPlan);
 	ProjectRegularPositionsToNavigation(OutPlan);
 	return true;
@@ -292,11 +309,22 @@ void USquadMovePreviewComponent::GatherAvailableCoverPoints(
 	InOutRequest.CoverPoints = CoverSubsystem->FindCoverPointsInRadius(
 		InOutRequest.Anchor,
 		FSquadMovePlanner::GetCoverQueryRadius(InOutRequest));
-	InOutRequest.CoverPoints.RemoveAll([CoverSubsystem, &PlannedUnits](const FRTSCoverPoint& CoverPoint)
+	InOutRequest.TakenTrenchSteps.Reset();
+	for (int32 CoverPointIndex = InOutRequest.CoverPoints.Num() - 1; CoverPointIndex >= 0; --CoverPointIndex)
 	{
-		const ASquadUnit* ReservingUnit = CoverSubsystem->GetCoverReservationOwner(CoverPoint.PointId);
-		return IsValid(ReservingUnit) && not PlannedUnits.Contains(ReservingUnit);
-	});
+		const ASquadUnit* ReservingUnit =
+			CoverSubsystem->GetCoverReservationOwner(InOutRequest.CoverPoints[CoverPointIndex].PointId);
+		if (not IsValid(ReservingUnit) || PlannedUnits.Contains(ReservingUnit))
+		{
+			continue;
+		}
+		// A trench step somebody else holds still connects the trench for the spread along it.
+		if (InOutRequest.CoverPoints[CoverPointIndex].CoverType == ERTSCoverType::TrenchStandUp)
+		{
+			InOutRequest.TakenTrenchSteps.Add(InOutRequest.CoverPoints[CoverPointIndex]);
+		}
+		InOutRequest.CoverPoints.RemoveAt(CoverPointIndex);
+	}
 	const ASquadUnit* LeadSoldier = Units.IsEmpty() ? nullptr : Units[0].SquadUnit.Get();
 	// Soldiers outside the selection already use up room around thin obstacles; the planner gets what is left.
 	for (int32 CoverPointIndex = InOutRequest.CoverPoints.Num() - 1; CoverPointIndex >= 0; --CoverPointIndex)
@@ -384,6 +412,31 @@ uint32 USquadMovePreviewComponent::BuildSelectionHash(const TArray<ASquadControl
 	return SelectionHash;
 }
 
+void USquadMovePreviewComponent::UpdateDragSpread(const FSquadMovePreviewInput& Input)
+{
+	if (not Input.bFacingChosenByPlayer)
+	{
+		M_DragSpread = FSquadMovePreviewDragSpread();
+		return;
+	}
+	M_DragSpread.Anchor = Input.ChosenAnchorLocation;
+	// Without a cursor hit the arrow keeps the length it had.
+	if (Input.bCursorHit)
+	{
+		M_DragSpread.DragLength = FVector::Dist2D(Input.ChosenAnchorLocation, Input.CursorLocation);
+	}
+}
+
+float USquadMovePreviewComponent::GetTrenchSpreadDragLengthForOrder(
+	const bool bFacingChosenByPlayer,
+	const FVector& MoveLocation) const
+{
+	const bool bDragBelongsToOrder = bFacingChosenByPlayer && M_DragSpread.DragLength > 0.0f &&
+		FVector::DistSquared2D(M_DragSpread.Anchor, MoveLocation) <=
+		FMath::Square(SquadMovePreviewPrivate::DragSpreadAnchorTolerance);
+	return bDragBelongsToOrder ? M_DragSpread.DragLength : 0.0f;
+}
+
 void USquadMovePreviewComponent::HidePreview()
 {
 	M_RefreshState.bHasPlan = false;
@@ -407,16 +460,20 @@ bool USquadMovePreviewComponent::TryIssuePlannedMove(
 	{
 		return false;
 	}
-	// Planned again for the exact order location, so the order never depends on how recent the preview was.
+	// Planned again for the exact order location, so the order never depends on how recent the preview was. An
+	// arrow drag plans from the arrow's foot, as the preview did, rather than from the navmesh-projected click.
+	const float TrenchSpreadDragLength = GetTrenchSpreadDragLengthForOrder(bFacingChosenByPlayer, MoveLocation);
+	const FVector PlanAnchor = TrenchSpreadDragLength > 0.0f ? M_DragSpread.Anchor : MoveLocation;
 	TArray<FSquadMovePreviewUnit> PlannedUnits;
 	FSquadMovePlan Plan;
 	if (not BuildPlanForSquads(
 		SelectedSquads,
-		MoveLocation,
+		PlanAnchor,
 		bFacingChosenByPlayer,
 		ChosenRotation.Vector(),
 		PlannedUnits,
-		Plan))
+		Plan,
+		TrenchSpreadDragLength))
 	{
 		return false;
 	}
