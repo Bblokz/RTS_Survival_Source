@@ -116,7 +116,125 @@ if os.environ.get('DOM_STATUES') == '1':
     SHOT_POINTS = ((-25.0, 62.0), (25.0, 70.0))
     SHOT_Z_20 = 50.0
     MIN_ROW = 2000.0
+# 2026-12-09: DOM_COVER=M / H tests the cathedral cover pieces (Tools/SkirmishMaps/dom_r6_build.py, saved Blueprints).
+#   M: BP_DomCover_* (AnySide): medium and heavy break them, a Luchs goes round, cover on both faces.
+#   H: BP_DomBlock_* (AnySideHeavy, kind 'heavy'): heavy tanks of both sides break them, a Pz IV and a Luchs go round,
+#      planners treat them as closed.
+if os.environ.get('DOM_COVER') in ('M', 'H'):
+    DC = '/Game/RTS_Survival/Blueprints/Environment/Berlin/Dom/R6/BP_Dom'
+    KIT6 = json.load(open('D:/UE5Projects/RTS_Survival/Source/Tools/SkirmishMaps/dom_r6_kit.json'))['meshes']
+    FROM_DISK = True
+    FLANKS = {}
+    MIN_ROW = 2000.0
+
+    def _dom_piece(name, kind):
+        # The wall line runs along the piece's Y at x of its first point (L pieces: only their first leg; kills only).
+        spec = KIT6['SM_Dom' + name]
+        (x0, y0), (_, y1) = spec['path_cm'][0], spec['path_cm'][1]
+        return (DC + name, 'Y', float(x0), float(y0), float(y1), kind)
+
+    if os.environ.get('DOM_COVER') == 'M':
+        FENCES = {key: _dom_piece('Cover_' + name, 'concrete') for key, name in (
+            ('stub_a', 'Stub_A'), ('stub_b', 'Stub_B'), ('stub_c', 'Stub_C'), ('window_a', 'Window_A'),
+            ('tracery_a', 'Tracery_A'), ('drums_a', 'Drums_A'), ('blocks_a', 'Blocks_A'), ('bank_a', 'Bank_A'),
+            ('pinnacle_a', 'Pinnacle_A'), ('arch_a', 'Arch_A'), ('slab_a', 'Slab_A'), ('drums_b', 'Drums_B'),
+            ('corner_a', 'Corner_A'), ('corner_b', 'Corner_B'), ('blocks_b', 'Blocks_B'), ('pier_a', 'Pier_A'))}
+        LANES = {
+            'stub_a_pziv': (0, 'stub_a', 'PzIV_G', 1, 'breach'),
+            'window_a_tiger': (2800, 'window_a', 'TigerH1', 1, 'breach'),
+            'stub_c_luchs': (5600, 'stub_c', 'Luchs', 1, 'blocked'),
+            'tracery_a_luchs': (8400, 'tracery_a', 'Luchs', 1, 'blocked'),
+            'drums_a_pziv': (11200, 'drums_a', 'PzIV_G', 1, 'breach'),
+            'blocks_a_pziv': (14000, 'blocks_a', 'PzIV_G', 1, 'breach'),
+            'bank_a_pziv': (17200, 'bank_a', 'PzIV_G', 1, 'breach'),
+            'pinnacle_a_enemy_pziv': (-16000, 'pinnacle_a', 'PzIV_G', 2, 'breach'),
+        }
+        KILLS = {'arch_a': 20200, 'slab_a': 21200, 'drums_b': 22200, 'corner_a': 23200, 'corner_b': 24200,
+                 'blocks_b': 25200, 'pier_a': 19200}
+        COVER_LANES = {'stub_c_luchs': 'low', 'tracery_a_luchs': 'med'}
+        SHOTS = {'stub_b': -8000, 'window_a': -10600}
+        SHOT_POINTS = ((-90.0, 33.0), (70.0, 45.0))
+        DOM_QUERIERS = {'PlayerHeavy': 'window_a_tiger', 'PlayerMedium': 'stub_a_pziv', 'PlayerLight': 'stub_c_luchs',
+                        'EnemyMedium': 'pinnacle_a_enemy_pziv'}
+    else:
+        FENCES = {key: _dom_piece('Block_' + name, 'heavy') for key, name in (
+            ('gable', 'Gable_A'), ('pierfall', 'PierFall_A'), ('vault', 'Vault_A'), ('tower', 'Tower_A'))}
+        LANES = {
+            'gable_tiger': (0, 'gable', 'TigerH1', 1, 'breach'),
+            'gable_pziv': (4000, 'gable', 'PzIV_G', 1, 'blocked'),
+            'pierfall_luchs': (8000, 'pierfall', 'Luchs', 1, 'blocked'),
+            'vault_tiger': (12000, 'vault', 'TigerH1', 1, 'breach'),
+            'pierfall_enemy_tiger': (-16000, 'pierfall', 'TigerH1', 2, 'breach'),
+            'vault_enemy_pziv': (-20000, 'vault', 'PzIV_G', 2, 'blocked'),
+        }
+        KILLS = {'tower': 20400, 'gable': 23000}
+        COVER_LANES = {'pierfall_luchs': 'med'}
+        SHOTS = {'gable': -8000}
+        SHOT_POINTS = ((-90.0, 60.0), (70.0, 75.0))
+        DOM_QUERIERS = {'PlayerHeavy': 'gable_tiger', 'PlayerMedium': 'gable_pziv', 'PlayerLight': 'pierfall_luchs',
+                        'EnemyMedium': 'vault_enemy_pziv', 'EnemyHeavy': 'pierfall_enemy_tiger'}
+    CRUMBLE_FENCES = tuple(FENCES)
+# 2026-12-10: GH_COVER=W / G tests the SK_Greenhouse round 2 pieces (Tools/SkirmishMaps/gh_r2_build.py, saved Blueprints).
+#   W: BP_GH_Cover_* (AnySide): medium and heavy break them, a Luchs goes round, low / medium cover.
+#   G: BP_GH_RoofFall_* (AnyVehicle): fallen roof glazing, every vehicle crushes it.
+if os.environ.get('GH_COVER') in ('W', 'G'):
+    GC = '/Game/RTS_Survival/Blueprints/Environment/Greenhouse/Cover/BP_GH_'
+    KIT_GH = json.load(open('D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/Greenhouse/Model/gh_r2_kit.json'))['meshes']
+    FROM_DISK = True
+    FLANKS = {}
+    MIN_ROW = 2000.0
+
+    def _gh_piece(name, kind):
+        spec = KIT_GH['SM_GH_' + name]
+        (x0, y0), (_, y1) = spec['path_cm'][0], spec['path_cm'][1]
+        return (GC + name, 'Y', float(x0), float(y0), float(y1), kind)
+
+    if os.environ.get('GH_COVER') == 'W':
+        FENCES = {key: _gh_piece('Cover_' + name, 'concrete') for key, name in (
+            ('low_a', 'Low_A'), ('low_b', 'Low_B'), ('low_c', 'Low_C'), ('corner_a', 'Corner_A'),
+            ('bench_a', 'Bench_A'), ('bench_b', 'Bench_B'), ('med_a', 'Med_A'), ('med_b', 'Med_B'))}
+        LANES = {
+            'low_a_pziv': (0, 'low_a', 'PzIV_G', 1, 'breach'),
+            'med_a_tiger': (2800, 'med_a', 'TigerH1', 1, 'breach'),
+            'low_c_luchs': (5600, 'low_c', 'Luchs', 1, 'blocked'),
+            'med_b_luchs': (8400, 'med_b', 'Luchs', 1, 'blocked'),
+            'bench_a_pziv': (11200, 'bench_a', 'PzIV_G', 1, 'breach'),
+            'bench_b_pziv': (14000, 'bench_b', 'PzIV_G', 1, 'breach'),
+            'low_b_enemy_pziv': (-16000, 'low_b', 'PzIV_G', 2, 'breach'),
+            'bench_a_luchs': (16800, 'bench_a', 'Luchs', 1, 'blocked'),
+            'med_a_luchs': (-2800, 'med_a', 'Luchs', 1, 'blocked'),
+        }
+        KILLS = {'corner_a': 20200, 'low_b': 21400, 'med_b': 22600, 'bench_a': 23800}
+        # the cover finder traces the drawn mesh (not the hulls) at 30, 90 and 144 cm: benches and both glazed
+        # walls are in, after the first models gave a soldier nothing to hide behind (2026-12-10)
+        COVER_LANES = {'low_c_luchs': 'low', 'med_b_luchs': 'med', 'bench_a_luchs': 'low', 'med_a_luchs': 'med'}
+        ROW_SHIFT_Y = {8400: 70.0, -2800: 70.0}
+        SHOTS = {'low_a': -8000, 'med_a': -10600}
+        SHOT_POINTS = ((-90.0, 33.0), (70.0, 45.0))
+        DOM_QUERIERS = {'PlayerHeavy': 'med_a_tiger', 'PlayerMedium': 'low_a_pziv', 'PlayerLight': 'low_c_luchs',
+                        'EnemyMedium': 'low_b_enemy_pziv'}
+    else:
+        FENCES = {key: _gh_piece('RoofFall_' + name, 'wire') for key, name in (
+            ('roof_a', 'A'), ('roof_b', 'B'), ('roof_c', 'C'), ('roof_d', 'D'), ('roof_e', 'E'))}
+        LANES = {
+            'roof_a_luchs': (0, 'roof_a', 'Luchs', 1, 'breach'),
+            'roof_b_pziv': (2800, 'roof_b', 'PzIV_G', 1, 'breach'),
+            'roof_c_tiger': (5600, 'roof_c', 'TigerH1', 1, 'breach'),
+            'roof_e_luchs': (8400, 'roof_e', 'Luchs', 1, 'breach'),
+            'roof_d_enemy_pziv': (-16000, 'roof_d', 'PzIV_G', 2, 'breach'),
+        }
+        KILLS = {'roof_a': 20400, 'roof_c': 22800, 'roof_e': 25200}
+        SHOTS = {'roof_b': -8000, 'roof_d': -10600}
+        SHOT_POINTS = ((-60.0, 25.0), (60.0, 30.0))
+        SHOT_Z_20 = 25.0
+        DOM_QUERIERS = {'PlayerHeavy': 'roof_c_tiger', 'PlayerMedium': 'roof_b_pziv', 'PlayerLight': 'roof_a_luchs',
+                        'EnemyMedium': 'roof_d_enemy_pziv'}
+    CRUMBLE_FENCES = tuple(FENCES)
 COVER_LANES = globals().get('COVER_LANES', {})
+# lane x -> the row stands this far off y 0. The cover scan samples a world grid of 200 cm and probes 175 cm: a wall
+# 45 cm thick exactly on the grid line y 0 has its faces 177.5 cm from the nearest samples and is never seen
+# (2026-12-10, the greenhouse walls; their explain probes found standing cover, the scan published none).
+ROW_SHIFT_Y = globals().get('ROW_SHIFT_Y', {})
 START_Y = 2400.0
 MOVE_SECONDS = 80.0
 FILTERS = {a: f'/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_{n}.RTS_NavFilter_{n}_C'
@@ -189,7 +307,7 @@ def placement(fence):
 
 # A corner piece alone is a 1.7 m leg: tanks rightly drive round it. Flanked by straight fences it closes the row.
 FLANKS = {'corner': 'postapo_long'} if 'corner' in FENCES else {}
-QUERIERS = ({'PlayerHeavy': 'garden_med_tiger', 'PlayerMedium': 'garden_low_pziv', 'PlayerLight': 'garden_med_luchs',
+QUERIERS = globals().get('DOM_QUERIERS') or ({'PlayerHeavy': 'garden_med_tiger', 'PlayerMedium': 'garden_low_pziv', 'PlayerLight': 'garden_med_luchs',
              'EnemyMedium': 'garden_low_enemy_pziv'} if os.environ.get('GARDEN_WALLS') == '1' else
             {'PlayerHeavy': 'statue_b_tiger', 'PlayerMedium': 'statue_c_pziv', 'PlayerLight': 'statue_a_luchs',
              'EnemyMedium': 'statue_d_enemy_pziv'} if os.environ.get('DOM_STATUES') == '1' else
@@ -216,9 +334,10 @@ def row_pieces(lane_x, fence):
         count = row_count(fence)
         centres = [(fence, lane_x + (i - count // 2) * width) for i in range(count)]
     out = []
+    shift = ROW_SHIFT_Y.get(lane_x, 0.0)
     for piece, centre in centres:
         yaw, centre_dx, line_y, _ = placement(piece)
-        out.append((piece, centre - centre_dx, -line_y, yaw))
+        out.append((piece, centre - centre_dx, shift - line_y, yaw))
     return out
 
 
@@ -358,16 +477,27 @@ def cover_probe():
         x = LANES[key][0]
         z = S['ground'][key]
         faces = {'front': {}, 'back': {}}
-        for point in finders[0].find_cover_points_in_radius(unreal.Vector(x, 0, z), 900.0):
+        # a solid row of standing-height pieces has its only cover points at the two row ends (2026-12-10: five
+        # 4 m greenhouse walls end at +-1000, outside the old fixed 900)
+        rows = [a.get_actor_location().x for a in S['rows'].get(key, {}).values() if a]
+        reach = max(900.0, max((abs(v - x) for v in rows), default=0.0) + 450.0)
+        line_y = ROW_SHIFT_Y.get(x, 0.0)
+        for point in finders[0].find_cover_points_in_radius(unreal.Vector(x, line_y, z), reach + 100.0):
             loc = point.location
-            if abs(loc.x - x) > 900 or abs(loc.y) > 250:
+            if abs(loc.x - x) > reach or abs(loc.y - line_y) > 250:
                 continue
-            face = 'front' if loc.y > 0 else 'back'
+            face = 'front' if loc.y > line_y else 'back'
             name = str(point.cover_type).split('.')[-1].split(':')[0]
             faces[face][name] = faces[face].get(name, 0) + 1
         both = all(faces[f] for f in faces)
         crouch = all(faces[f].get('CROUCH', 0) > 0 for f in faces)
         out[key] = dict(kind=kind, faces=faces, passed=bool(both and (crouch if kind == 'low' else True)))
+        if not out[key]['passed']:
+            # why: the finder's own account (RTS_COVER_EXPLAIN lines in the log) at the row's middle and ends
+            for ex in sorted({x, min(rows, default=x) - 150.0, max(rows, default=x) + 150.0}):
+                for ey in (line_y - 120.0, line_y + 120.0):
+                    unreal.SystemLibrary.execute_console_command(
+                        game_world(), f'RTS.CoverFinder.ExplainAtCursor {ex:.0f} {ey:.0f} {z:.0f}')
         log(f'cover {key} {json.dumps(out[key])}')
     return out
 
@@ -436,6 +566,8 @@ def across_paths(world, key):
                 'PlayerLight': ('LightTank', S['tanks'].get(QUERIERS['PlayerLight'])),
                 'EnemyMedium': ('MediumTank', S['tanks'].get(QUERIERS['EnemyMedium'])),
                 'Character': ('Character', None)}
+    if 'EnemyHeavy' in QUERIERS:
+        queriers['EnemyHeavy'] = ('HeavyTank', S['tanks'].get(QUERIERS['EnemyHeavy']))
     out = {'Planner': path(world, a, b, S['nav']['LightTank'], unreal.RTSClosedBreachableWallsQueryFilter)}
     for label, (agent, unit) in queriers.items():
         context = unit.get_controller() if unit is not None and alive(unit) else None
@@ -546,10 +678,16 @@ def verdict(key, world):
     damaged = bool(state.get('gone') or not state.get('alive') or (state.get('health') or 0) < health0)
     if kind == 'wire':
         nav_ok = all(before[q].get('through') for q in ('PlayerHeavy', 'PlayerMedium', 'PlayerLight', 'EnemyMedium'))
+    elif kind == 'heavy':
+        # Heavy vehicles of both sides only; closed for planners, as a wall is.
+        nav_ok = bool(before['PlayerHeavy'].get('through') and before.get('EnemyHeavy', {}).get('through')
+                      and not before['PlayerMedium'].get('through') and not before['EnemyMedium'].get('through')
+                      and not before['PlayerLight'].get('through'))
     else:
         nav_ok = bool(before['PlayerHeavy'].get('through') and before['PlayerMedium'].get('through')
                       and before['EnemyMedium'].get('through') and not before['PlayerLight'].get('through'))
-    nav_ok = nav_ok and not before['Character'].get('through') and bool(before['Planner'].get('through'))
+    planner_through = bool(before['Planner'].get('through'))
+    nav_ok = nav_ok and not before['Character'].get('through') and (planner_through != (kind == 'heavy'))
     # A dead fence that keeps its own death shows the intact material again; a PostApo fence that crumbles in place
     # keeps its broken field (the stub) on purpose.
     material_ok = (state.get('alive') or state.get('gone') or fence in CRUMBLE_FENCES

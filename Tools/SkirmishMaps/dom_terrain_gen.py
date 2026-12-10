@@ -35,7 +35,7 @@ from scipy import ndimage
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 DESIGN = os.path.join(ROOT, "MapDesigner", "Skirmish", "Domruine")
 SPEC_FILE = os.path.join(DESIGN, "sk_domruine.layout.json")
-OUT = os.path.join(ROOT, "Saved", "SkirmishMaps", "Domruine", "terrain")
+OUT = os.environ.get("DOM_TERRAIN_OUT") or os.path.join(ROOT, "Saved", "SkirmishMaps", "Domruine", "terrain")   # override: compare runs
 MAP_PATH = "/Game/RTS_Survival/Maps/Skirmish/SK_Domruine"
 
 _spec = importlib.util.spec_from_file_location("gen_domruine", os.path.join(DESIGN, "gen_domruine.py"))
@@ -176,9 +176,97 @@ TILE_LANES = ("langhaus", "langhaus_e", "crater_lane")      # the nave axis: sur
 R5 = ENV + "Berlin/Dom/R5/"                                 # gen_dom_r5.py / dom_r5_build.py
 R5_KIT_FILE = os.path.join(os.path.dirname(__file__), "dom_r5_kit.json")
 APSE_C = (0.0, 21000.0)                                     # centre of the apse (gen_domruine Y_APSE)
+# the split choir tower (gen_dom_clocktower.py, owner pick C 2026-12-09): centre on the axis in the apse's east end,
+# and the rectangle (x0, x1, y0, y1) inside its walls where dress instances give way
+CLOCKTOWER_AT = (0.0, 30000.0)
+CLOCKTOWER_KEEP_OUT = (-480.0, 480.0, 29500.0, 30470.0)
+CLOCKTOWER_BP = "/Game/RTS_Survival/Blueprints/Environment/Berlin/Dom/ClockTower/BP_DOM_ClockTower"
 INF_ONLY = ("hochaltar", "altar_cap_s", "altar_cap_n", "tower_cap_s", "tower_cap_n")
 # resource fields that are not for every hull: the apse metal is for harvesters (light and medium hulls), no heavy tanks
 NODE_WANT = {"apse_metal_s": "1110", "apse_metal_n": "1110"}
+# ---- round 6 (owner 2026-12-09): "add around 16 pieces of debris and pieces of wall that can be used as cover, but that
+# are also procedurally destructible, as well as crushable by medium vehicles, where light vehicles have to drive around
+# them. Also make some very large pieces that are only crushable by heavy vehicles. ... place these artistically around
+# those rooms so that there's a bit more cover in there as well for the infantry to use."
+R6 = ENV + "Berlin/Dom/R6/"                                 # gen_dom_r6.py / dom_r6_build.py
+R6_KIT_FILE = os.path.join(os.path.dirname(__file__), "dom_r6_kit.json")
+R6_DOOR = 235.0             # a gap between two pieces of one group that men walk through (breach nav pads each end 40 cm)
+R6_JOIN = 12.0              # two pieces that read as one broken wall
+R6_CLEAR = 215.0            # a free-standing piece keeps this far from walls and props: men pass on both sides
+# Broken partition walls: pieces in one line (names, and the gaps between them). A wall starts against a wall of its room
+# and ends free, so a room keeps its width for men; its doorways are R6_DOOR wide. Tall walls only where they run
+# north - south (a tall wall that runs west - east hides the ground behind it from the camera).
+R6_WALLS = {
+    "tall_a": ("Cover_Window_A", R6_JOIN, "Cover_Pier_A", R6_DOOR, "Cover_Stub_C"),
+    "tall_b": ("Cover_Stub_A", R6_DOOR, "Cover_Tracery_A", R6_DOOR, "Cover_Corner_B"),
+    "tall_c": ("Cover_Pier_A", R6_JOIN, "Cover_Stub_B", R6_DOOR, "Cover_Window_A"),
+    "low_a": ("Cover_Stub_A", R6_DOOR, "Cover_Arch_A", R6_JOIN, "Cover_Stub_B"),
+    "low_b": ("Cover_Stub_C", R6_DOOR, "Cover_Corner_A"),
+    "low_c": ("Cover_Stub_B", R6_DOOR, "Cover_Stub_C", R6_JOIN, "Cover_Bank_A"),
+    "low_s": ("Cover_Stub_A", R6_DOOR, "Cover_Stub_B"),
+}
+# Debris groups: the first piece is the anchor; the others stand at (across, along, turn) in its frame (a piece runs
+# along its local Y). Pieces of one group either join or leave a doorway.
+R6_GROUPS = {
+    "column": (("Cover_Drums_B", 0, 0, 0), ("Cover_Drums_A", 25, 137 + 150 + 20, 7), ("Cover_Pinnacle_A", -535, 40, 68)),
+    "corner": (("Cover_Corner_B", 0, 0, 0), ("Cover_Stub_B", -85, -(100 + 125 + R6_DOOR + 15), 0), ("Cover_Drums_A", 455, -120, 28)),
+    "window": (("Cover_Window_A", 0, 0, 0), ("Cover_Blocks_A", 445, -30, 62)),
+    "tracery": (("Cover_Tracery_A", 0, 0, 0), ("Cover_Slab_A", -440, 90, 78)),
+    "bank": (("Cover_Bank_A", 0, 0, 0), ("Cover_Blocks_B", 40, 585, 22)),
+    "pier": (("Cover_Pier_A", 0, 0, 0), ("Cover_Slab_A", 450, 30, 74)),
+    "drums": (("Cover_Drums_A", 0, 0, 0), ("Cover_Pinnacle_A", 60, 585, -14)),
+    "blocks": (("Cover_Blocks_A", 0, 0, 0), ("Cover_Blocks_B", 160, 150, 40)),
+    "corner_low": (("Cover_Corner_A", 0, 0, 0), ("Cover_Blocks_A", 505, -60, 50)),
+    "stub_a": (("Cover_Stub_A", 0, 0, 0),), "stub_b": (("Cover_Stub_B", 0, 0, 0),), "stub_c": (("Cover_Stub_C", 0, 0, 0),),
+    "slab": (("Cover_Slab_A", 0, 0, 0),), "pinnacle": (("Cover_Pinnacle_A", 0, 0, 0),), "low_l": (("Cover_Corner_A", 0, 0, 0),),
+    "lowarch": (("Cover_Arch_A", 0, 0, 0),), "lowbank": (("Cover_Bank_A", 0, 0, 0),), "lowblocks": (("Cover_Blocks_A", 0, 0, 0),),
+    "lowdrums": (("Cover_Drums_A", 0, 0, 0),),
+    "gable": (("Block_Gable_A", 0, 0, 0),), "tower": (("Block_Tower_A", 0, 0, 0),), "pierfall": (("Block_PierFall_A", 0, 0, 0),),
+    "vault": (("Block_Vault_A", 0, 0, 0),),
+}
+R6_MIXED = ("column", "corner", "bank", "tracery", "drums", "window", "blocks", "pier", "corner_low")
+R6_SMALL = ("drums", "corner_low", "blocks", "pier", "stub_a", "lowarch", "slab", "lowbank", "stub_c", "pinnacle")
+R6_LOW = ("stub_c", "low_l", "lowdrums", "stub_a", "lowarch", "lowbank", "pinnacle", "slab", "stub_b", "lowblocks")
+# Rooms of the south half (metres; the north half mirrors): label, x0, x1, y0, y1, the axis the room runs along, its
+# partition walls (station along that axis, wall), debris groups wanted, their pool, vehicle ground, least distance
+# between two groups (m). On vehicle ground light vehicles go round the pieces: they stand off the roads and well
+# off the walls, and no partition walls are built there.
+R6_ROOMS = (
+    ("inner aisle, middle room", -53, -29, -38, 27, "y", ((-22, "tall_a"), (8, "low_a")), 2, R6_MIXED, False, 13),
+    ("inner aisle, west room", -53, -29, -124, -104, "y", (), 1, R6_SMALL, False, 12),
+    ("inner aisle, west end", -53, -29, -168, -154, "y", (), 1, R6_SMALL, False, 12),
+    ("nave chapel 0", -127, -89, -168, -121, "y", ((-146, "tall_b"),), 1, R6_MIXED, False, 13),
+    ("nave chapel 1", -127, -89, -119, -71, "y", ((-93, "low_b"),), 1, R6_MIXED, False, 13),
+    ("nave chapel 3", -127, -89, -28, 22, "y", ((-4, "tall_c"),), 1, R6_MIXED, False, 13),
+    ("nave chapel 4", -127, -89, 24, 77, "y", ((52, "low_a"),), 1, R6_MIXED, False, 13),
+    ("west transept, east aisle", -257, -30, -197, -173, "x",
+     ((-62, "low_a"), (-104, "low_b"), (-150, "low_c"), (-196, "low_b"), (-238, "low_a")), 4, R6_MIXED, False, 15),
+    ("west transept, side aisle", -257, -37, -275, -246, "x", ((-70, "low_s"), (-150, "low_b"), (-232, "low_s")), 3, R6_LOW, False, 18),
+    ("west gallery", -249, -99, -304, -278, "x", (), 3, R6_LOW, False, 30),
+    ("west end chapel", -299, -263, -299, -173, "y", ((-281, "tall_a"), (-242, "low_a")), 2, R6_MIXED, False, 13),
+    ("tower stump", -87, -37, -303, -265, "x", (), 3, R6_SMALL, False, 12),
+    ("east transept, west aisle", -257, -30, 83, 101, "x", ((-68, "low_s"), (-128, "low_b"), (-188, "low_s"), (-240, "low_b")), 4,
+     R6_SMALL, False, 15),
+    ("east transept, altar aisle", -257, -30, 155, 179, "x", ((-58, "low_a"), (-222, "low_c")), 4, R6_MIXED, False, 15),
+    ("east end chapel", -299, -263, 83, 177, "y", (), 4, R6_SMALL, False, 13),
+    ("choir chapel", -89, -58, 183, 207, "y", (), 2, R6_SMALL, False, 11),
+    ("raised choir", -27, -5, 153, 232, "y", (), 2, R6_LOW, False, 16),
+    ("crypt west", -49, -33, -151, -127, "y", (), 1, R6_LOW, False, 8), ("crypt east", -49, -33, 49, 71, "y", (), 1, R6_LOW, False, 8),
+    ("crypt arm", -295, -273, -223, -189, "y", (), 1, R6_LOW, False, 8),
+    ("apse", -94, -4, 210, 304, "y", (), 4, R6_SMALL, True, 22),
+    ("outer aisle", -83, -59, -167, 77, "y", (), 5, R6_MIXED, True, 26),
+    ("vessel", -27, -5, -168, 78, "y", (), 4, R6_MIXED, True, 30),
+    ("west transept road", -257, -37, -243, -200, "x", (), 3, R6_MIXED, True, 32),
+    ("east transept road", -257, -37, 104, 152, "x", (), 3, R6_MIXED, True, 32),
+    ("cloister court", -298, -132, -166, 76, "y", (), 7, R6_MIXED, True, 38),
+    ("graveyard", -298, -100, 184, 304, "x", (), 4, R6_MIXED, True, 38),
+)
+# The very large pieces: group, x, y (m), yaw. Heavy ground only, beside the roads; where they stand upright they run
+# north - south. Each takes the free spot nearest to its mark.
+R6_BLOCKS = (("pierfall", -17, -135, 0), ("gable", -110, -236, 90), ("vault", -205, -211, 80), ("vault", -200, 141, 95),
+             ("tower", -246, -104, 90), ("gable", -196, 18, 96), ("pierfall", -172, 238, 82), ("tower", -122, 216, 0))
+# No tall piece here (south half, metres): the lanes the galleries fire onto, and the galleries themselves.
+R6_NO_TALL = ((-30, -6, -106, -56), (-190, -95, 134, 182), (-255, -93, -306, -224))
 
 
 def smoothstep(a, b, x):
@@ -1427,6 +1515,221 @@ class Gen:
                                                   and inside_any(e["x"], e["y"]))]
         self.r5_counts, self.r5_skipped = counts, skipped
 
+    # ---- round 6: cover debris and wall pieces that vehicles crush ------------------------------------------------
+    def round6(self):
+        """Cover pieces (Blueprints on the fence breach system, dom_r6_build.py): BP_DomCover_* break under medium and
+        heavy vehicles, BP_DomBlock_* under heavy vehicles only; shells hole all of them. The reach raster counts every
+        piece as solid, so check() proves that no route of any class depends on breaking one. South half; the north
+        half mirrors. A Blueprint brings its own nav area, so no nav box."""
+        m = 100.0
+        kit = json.load(open(R6_KIT_FILE))["meshes"]
+        counts, skipped, rooms = {}, [], {}
+        anchors = []                                        # x, y of the groups placed (south half)
+        serial = [0]
+        jit = random.Random("round6:jitter")
+
+        def shape(name, x, y, yaw):
+            """Blocked rectangles (one per leg of the wall line) and sample points of a piece, south half."""
+            k = kit["SM_Dom" + name]
+            hw = k["thickness_cm"] / 2.0 + 20.0
+            c, s_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+
+            def w(lx, ly):
+                return (x + lx * c - ly * s_, y + lx * s_ + ly * c)
+
+            polys, pts = [], []
+            path = k["path_cm"]
+            for (ax, ay), (bx, by) in zip(path, path[1:]):
+                ln = math.hypot(bx - ax, by - ay)
+                ux, uy = (bx - ax) / ln, (by - ay) / ln
+                nx, ny = -uy * hw, ux * hw
+                a0, b0 = (ax - ux * 40.0, ay - uy * 40.0), (bx + ux * 40.0, by + uy * 40.0)
+                polys.append([w(a0[0] + nx, a0[1] + ny), w(b0[0] + nx, b0[1] + ny), w(b0[0] - nx, b0[1] - ny),
+                              w(a0[0] - nx, a0[1] - ny)])
+                n = max(1, int(ln / 55.0))
+                pts += [w(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) for i in range(n + 1)]
+            return polys, pts, hw
+
+        def rim(polys):
+            out = []
+            for poly in polys:
+                for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+                    n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 30.0))
+                    out += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n)]
+            return out
+
+        def gap(pa, pb):
+            """Least distance between two pieces (0 when they overlap)."""
+            ra, rb = rim(pa), rim(pb)
+            if any(self.in_poly(x, y, q) for x, y in ra for q in pb) or any(self.in_poly(x, y, q) for x, y in rb for q in pa):
+                return 0.0
+            return min(math.hypot(ax - bx, ay - by) for ax, ay in ra for bx, by in rb)
+
+        def fits(name, x, y, yaw, vehicle, attach=None):
+            """'' when the piece may stand here, else the reason. attach: the point where its line meets a wall."""
+            k = kit["SM_Dom" + name]
+            polys, pts, hw = shape(name, x, y, yaw)
+            heavy = k["group"] == "coverH"
+            zs = [self.z(px, py) for px, py in pts + [p for poly in polys for p in poly]]
+            if max(zs) - min(zs) > (40.0 if heavy else 24.0):
+                return "step"
+            road = (190.0 if heavy else 240.0) if vehicle else 60.0
+            clear = R6_CLEAR + ((20.0 if heavy else 120.0) if vehicle else 0.0)
+            for px, py in pts:
+                if px > -(hw + 80.0):
+                    return "axis"
+                if not self.road_clear(px, py, road + hw):
+                    return "road"
+                if any((px - cx) ** 2 + (py - cy) ** 2 < (hw + 30.0 + cr) ** 2 for cx, cy, cr in self.claims):
+                    return "claim"
+                if any((px - g[0]) ** 2 + (py - g[1]) ** 2 < (hw + 30.0 + g[2]) ** 2 for g in self.gate_pts):
+                    return "gate"
+                if not (attach and math.hypot(px - attach[0], py - attach[1]) < 330.0) and self.solid_near(px, py, hw + clear):
+                    return "wall"
+                if k["cover"] == "high" and any(x0 * m < px < x1 * m and y0 * m < py < y1 * m for x0, x1, y0, y1 in R6_NO_TALL):
+                    return "gallery"
+                for st in self.stairs:
+                    (tx, ty), (dx, dy) = st["top"], st["dir"]
+                    if tx > 0.0:
+                        continue
+                    t = max(-350.0, min(STAIR_RUN + 450.0, (px - tx) * dx + (py - ty) * dy))
+                    if math.hypot(px - tx - dx * t, py - ty - dy * t) < hw + 270.0:
+                        return "stair"
+            return ""
+
+        def emit(name, x, y, yaw, polys):
+            k = kit["SM_Dom" + name]
+            z = min(self.z(px, py) for poly in polys for px, py in poly) - 3.0
+            path = k["path_cm"]
+            for sgn in (1.0, -1.0):
+                ax, ay, ayaw = x, y, yaw
+                if sgn < 0:
+                    ax, ayaw = -x, 180.0 - yaw
+                    if len(path) > 2:
+                        # An L does not mirror by turning: turned a quarter further and shifted it fills the mirror
+                        # image of its footprint (its two legs are about as long as each other).
+                        off = path[1][0] + path[1][1]
+                        c, s_ = math.cos(math.radians(ayaw)), math.sin(math.radians(ayaw))
+                        ax, ay = ax + off * c + off * s_, ay + off * s_ - off * c
+                        ayaw += 90.0
+                self.actor("R6_%s_%03d_%s" % (name, serial[0], "s" if sgn > 0 else "n"),
+                           "Cover/DomBlocks" if k["group"] == "coverH" else "Cover/DomCover", R6 + "BP_Dom" + name, ax, ay, ayaw, z=z)
+                for poly in polys:
+                    self.masses.append([(px * sgn, py) for px, py in poly])
+                    cx, cy = centroid(poly)
+                    self.claims.append((cx * sgn, cy, max(math.hypot(px - cx, py - cy) for px, py in poly) + 60.0))
+            serial[0] += 1
+            counts[name] = counts.get(name, 0) + 2
+
+        def group(entries, x, y, yaw, vehicle, need=1, attach=None, sway=0.0):
+            """Place a group: its first piece must fit; another that does not fit, or that neither joins its mates nor
+            leaves a doorway, is left out. Returns the number of pieces placed (south half) and the reason if none."""
+            c, s_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+            done = []
+            for i, (name, lx, ly, turn) in enumerate(entries):
+                lx, turn = lx + jit.uniform(-sway, sway) * 3.0, turn + jit.uniform(-sway, sway)
+                px, py, pyaw = x + lx * c - ly * s_, y + lx * s_ + ly * c, yaw + turn
+                why = fits(name, px, py, pyaw, vehicle, attach if i == 0 else None)
+                polys = shape(name, px, py, pyaw)[0]
+                if not why and any(40.0 < gap(polys, q[4]) < R6_DOOR - 85.0 for q in done):
+                    why = "mate"
+                if why:
+                    if i == 0:
+                        return 0, why
+                    continue
+                done.append((name, px, py, pyaw, polys))
+            if len(done) < need:
+                return 0, "alone"
+            for name, px, py, pyaw, polys in done:
+                emit(name, px, py, pyaw, polys)
+            anchors.append((x, y))
+            return len(done), ""
+
+        def line(seq):
+            """Pieces in one line along the frame's Y, from 0 on: names and the gaps between them."""
+            items, pos = [], 0.0
+            for e in seq:
+                if not isinstance(e, str):
+                    pos += e
+                    continue
+                path = kit["SM_Dom" + e]["path_cm"]
+                lo, hi = path[0][1], path[1][1]
+                items.append((e, -path[0][0], pos - lo, 0.0))           # its first leg lies on the line
+                pos += hi - lo
+            return items
+
+        def to_wall(x, y, dx, dy, reach=4000.0):
+            for k in range(0, int(reach), 10):
+                if self.solid_near(x + dx * k, y + dy * k, 0.0):
+                    return x + dx * k, y + dy * k
+            return None
+
+        def partition(rect, axis, station, key, flip):
+            """A broken partition wall across a room: it starts in the wall on one side and ends free."""
+            x0, x1, y0, y1 = [v * m for v in rect]
+            why = "no wall"
+            for shift in (0.0, 150.0, -150.0, 300.0, -300.0, 450.0, -450.0, 600.0, -600.0):
+                for side in ((1.0, -1.0) if flip else (-1.0, 1.0)):
+                    if axis == "y":                         # the room runs west - east: the wall runs north - south
+                        px, py, d = (x0 + x1) / 2.0, station * m + shift, (side, 0.0)
+                    else:
+                        px, py, d = station * m + shift, (y0 + y1) / 2.0, (0.0, side)
+                    hit = to_wall(px, py, -d[0], -d[1])
+                    if hit is None or math.hypot(hit[0] - px, hit[1] - py) > max(x1 - x0, y1 - y0):
+                        continue
+                    yaw = math.degrees(math.atan2(-d[0], d[1]))         # the frame's Y points along d
+                    n, why = group(line(R6_WALLS[key]), hit[0] - d[0] * 8.0, hit[1] - d[1] * 8.0, yaw, False, need=2, attach=hit,
+                                   sway=3.0)
+                    if n:
+                        return n, ""
+            return 0, why
+
+        # ---- the very large pieces first: they need the most room; each takes the free spot nearest its mark ----------
+        for key, bx, by, byaw in R6_BLOCKS:
+            spots = sorted(((i * 200.0, j * 200.0) for i in range(-20, 21) for j in range(-20, 21)), key=lambda p: math.hypot(*p))
+            why = ""
+            for ox, oy in spots:
+                n, why = group(R6_GROUPS[key], bx * m + ox, by * m + oy, byaw, True)
+                if n:
+                    break
+            else:
+                skipped.append("%s %d,%d: %s" % (key, bx, by, why))
+        # ---- the rooms: partition walls, then debris between them ---------------------------------------------------------
+        order = 0
+        for label, x0, x1, y0, y1, axis, walls, want, pool, vehicle, apart in R6_ROOMS:
+            rng = random.Random("round6:" + label)
+            got, pieces, reasons = 0, 0, {}
+            for i, (station, key) in enumerate(walls):
+                n, why = partition((x0, x1, y0, y1), axis, station, key, i % 2 == 1)
+                pieces += n
+                if not n:
+                    skipped.append("%s: wall at %d (%s)" % (label, station, why))
+            n_walls = sum(1 for _ in walls)
+            cand = [(x0 * m + 200.0 + 300.0 * i + rng.uniform(-110, 110), y0 * m + 200.0 + 300.0 * j + rng.uniform(-110, 110))
+                    for i in range(int(((x1 - x0) * m - 400.0) // 300.0) + 1) for j in range(int(((y1 - y0) * m - 400.0) // 300.0) + 1)]
+            rng.shuffle(cand)
+            for x, y in cand:
+                if got >= want:
+                    break
+                if any(math.hypot(x - ax, y - ay) < apart * m for ax, ay in anchors):
+                    continue
+                key = pool[(order + got) % len(pool)]
+                tall = kit["SM_Dom" + R6_GROUPS[key][0][0]]["cover"] == "high"
+                # tall pieces run north - south (they hide least from the camera); low ones lie any way, mostly with the walls
+                yaws = [rng.choice((90.0, 270.0)) + rng.uniform(-12, 12)] if tall else \
+                    [rng.choice((0.0, 90.0, 180.0, 270.0)) + rng.uniform(-14, 14), rng.uniform(0, 360)]
+                for yaw in yaws:
+                    n, why = group(R6_GROUPS[key], x, y, yaw, vehicle, need=min(2, len(R6_GROUPS[key])), sway=2.0)
+                    if n:
+                        got, pieces = got + 1, pieces + n
+                        break
+                    reasons[why] = reasons.get(why, 0) + 1
+            order += got
+            rooms[label] = (n_walls, got, pieces)
+            if got < want:
+                skipped.append("%s: %d of %d groups (%s)" % (label, got, want, ", ".join("%s %d" % kv for kv in sorted(reasons.items()))))
+        self.r6_counts, self.r6_rooms, self.r6_skipped = counts, rooms, skipped
+
     def build_masses(self):
         for r in self.spec["regions"]:
             if r["kind"] != "rock":
@@ -1974,7 +2277,24 @@ class Gen:
         self.crater_decals()
         self.ritual()
         self.round5()
+        self.round6()
+        self.clocktower()
         self.backdrop()
+
+    def clocktower(self):
+        """The split choir tower (BP_DOM_ClockTower, Source/Docs/Environment/BellTower.md) in the east end of the apse,
+        on the map axis. The two axial ring-wall modules, the axial buttress and the litter inside its walls give way;
+        the next wall modules end inside its masonry. Floor slabs and the border bank stay. The tower's own null boxes
+        shape the navmesh (symmetric north / south)."""
+        x0, x1, y0, y1 = CLOCKTOWER_KEEP_OUT
+        keep = ("FloorSlab", "Dom_Bank_")
+        before = len(self.inst)
+        self.inst = [e for e in self.inst if not (x0 <= e["x"] <= x1 and y0 <= e["y"] <= y1)
+                     or any(k in e["mesh"] for k in keep)]
+        cx, cy = CLOCKTOWER_AT
+        ground = min(self.z(cx + dx, cy + dy) for dx in (-450.0, 0.0, 450.0) for dy in (-450.0, 0.0, 450.0))
+        self.actor("ClockTower", "Church/ClockTower", CLOCKTOWER_BP, cx, cy, 0.0, z=ground - 10.0)
+        self.clocktower_removed = before - len(self.inst)
 
     # ---- paint --------------------------------------------------------------------------------------------------
     def build_layers(self):
@@ -2180,6 +2500,11 @@ class Gen:
             len(self.windows), self.lit_windows, len(self.columns), self.roof_count, len(self.terraces), len(self.stairs)))
         print("round 5: " + ", ".join("%s %d" % kv for kv in self.r5_counts.items()))
         print("round 5 found no place for: " + "; ".join(self.r5_skipped))
+        print("round 6: %d cover pieces, %d very large pieces" % (
+            sum(v for k, v in self.r6_counts.items() if k.startswith("Cover_")), sum(v for k, v in self.r6_counts.items() if k.startswith("Block_"))))
+        print("  per model: " + ", ".join("%s %d" % kv for kv in sorted(self.r6_counts.items())))
+        print("  per room (partition walls, debris groups, pieces; south half): " + ", ".join("%s %d/%d/%d" % ((k,) + v) for k, v in self.r6_rooms.items()))
+        print("round 6 found no place for: " + "; ".join(self.r6_skipped))
         print("piers %d, heaps %d, trees %d, graves %d, slabs %d, wrecks %d" % (
             self.pier_count, self.heap_count, self.tree_count, self.grave_count, self.slab_count, self.wreck_count))
         for name in LAYERS:

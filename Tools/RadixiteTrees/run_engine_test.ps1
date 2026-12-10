@@ -1,0 +1,31 @@
+# Runs rt_engine_test.py in ONE throwaway DebugGame editor on Maps/UnitTests/RTS_ToCopySmall (never saved, never the
+# shared editor), behind the Radixite trees lock. Refuses to start below MinFreeMiB of free video memory (waits up to
+# WaitMin minutes for it). Kills only its own editor on timeout.
+param([string]$Name = 'run1', [int]$Limit = 900, [int]$MinFreeMiB = 4000, [int]$WaitMin = 30)
+$lock = 'D:\UE5Projects\RTS_Survival\Saved\RadixiteTrees\ue.lock'
+$root = 'D:\UE5Projects\RTS_Survival\Saved\RadixiteTrees\test'
+New-Item -ItemType Directory -Force $root | Out-Null
+$log = "$root\$Name.log"
+$deadline = (Get-Date).AddMinutes($WaitMin)
+while ($true) {
+    $free = [int]((nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits) | Select-Object -First 1)
+    if ($free -ge $MinFreeMiB) {
+        try { New-Item -ItemType Directory $lock -ErrorAction Stop | Out-Null; break } catch { }
+    }
+    if ((Get-Date) -gt $deadline) { "GAVE UP: free video memory $free MiB (need $MinFreeMiB) or lock held after $WaitMin min"; exit 4 }
+    Start-Sleep -Seconds 30
+}
+Set-Content -Path "$lock\owner.txt" -Value "radixite trees: editor test $Name $(Get-Date -Format s)"
+"lock taken, free video memory $free MiB"
+try {
+    $env:RT_RUN = $Name
+    $exe = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame.exe'
+    $argList = '"D:\UE5Projects\RTS_Survival\RTS_Survival.uproject" "-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:EditorStartupMap=/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall" -ExecCmds="py D:/UE5Projects/RTS_Survival/Source/Tools/RadixiteTrees/rt_engine_test.py" -ResX=1280 -ResY=720 -WINDOWED -unattended -nosplash -NoSound -DisablePlugins=Fab,BpGeneratorUltimate -NoLiveCoding -abslog="' + $log + '"'
+    $p = Start-Process $exe -ArgumentList $argList -PassThru
+    if (-not $p.WaitForExit($Limit * 1000)) { 'timeout, killing own editor'; Stop-Process -Id $p.Id -Force }
+    "exit code $($p.ExitCode)"
+}
+finally {
+    Remove-Item -Recurse -Force $lock
+}
+Select-String -Path $log -Pattern 'RT_TEST|Script Stack|Fatal|Ran out of|OutOfMemory' | Select-Object -Last 120 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(700, $_.Line.Length)) }

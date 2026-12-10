@@ -128,3 +128,34 @@ def run(verbose=False):
     for line in bad:
         print("  " + line)
     return bad
+
+
+def cover_check():
+    """Round 6: the baked navmeshes at every cover piece (BP_DomCover_*, BP_DomBlock_*). On the middle of its wall
+    line a piece must carry no navmesh a man or a light vehicle may use; a very large piece none for a medium vehicle
+    either. Where the bigger hulls have navmesh at all there, it must be open to them (they break the piece)."""
+    world = D.W.world()
+    N = navs()
+    FC = {ag: u.EditorAssetLibrary.load_blueprint_class(F + fl) for ag, fl in AGENTS}
+    ns = u.NavigationSystemV1.get_navigation_system(world)
+    kit = json.load(open("D:/UE5Projects/RTS_Survival/Source/Tools/SkirmishMaps/dom_r6_kit.json"))["meshes"]
+    bad, open_to, count = [], {ag: 0 for ag, _ in AGENTS}, {"coverM": 0, "coverH": 0}
+    for actor in D.W.all_actors():
+        label = actor.get_actor_label()
+        if not label.startswith(D.PREFIX + "Dress_R6_"):
+            continue
+        spec = kit["SM_Dom" + label[len(D.PREFIX + "Dress_R6_"):-6]]
+        (x0, y0), (x1, y1) = spec["path_cm"][0], spec["path_cm"][1]
+        p = actor.get_actor_transform().transform_location(u.Vector((x0 + x1) / 2.0, (y0 + y1) / 2.0, 0.0))
+        count[spec["group"]] += 1
+        closed = ("Character", "LightTank") + (("MediumTank",) if spec["group"] == "coverH" else ())
+        for ag, _ in AGENTS:
+            hit = ns.project_point_to_navigation(world, u.Vector(p.x, p.y, p.z + 60.0), N[ag], FC[ag], u.Vector(15.0, 15.0, 400.0))
+            on = hit is not None and math.hypot(hit.x - p.x, hit.y - p.y) < 20.0
+            open_to[ag] += 1 if on else 0
+            if on and ag in closed:
+                bad.append("%s: open to %s at (%d, %d)" % (label, ag, p.x, p.y))
+    print("COVER NAV: %s pieces; navmesh open on the wall line: %s; faults %d" % (count, open_to, len(bad)))
+    for line in bad[:20]:
+        print("  " + line)
+    return bad

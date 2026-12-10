@@ -817,6 +817,29 @@ def step_actors():
     log("actors: removed %d, placed %d, missing %s" % (removed, placed, sorted(missing)))
 
 
+def step_actors_r6_only(keep_out=()):
+    """Adds only the round 6 cover pieces and blocks (dress labels R6_*) and touches no other actor: for a map that was
+    edited by hand since the last full step_actors. keep_out: rectangles (x0, x1, y0, y1) in cm where no piece is placed."""
+    W.require_map()
+    entries = [e for e in dress()["actors"] if e["label"].startswith("R6_")]
+    removed = W.clear_prefix(PREFIX + "Dress_R6_")
+    missing, placed, skipped = set(), 0, []
+    for e in entries:
+        if any(x0 <= e["x"] <= x1 and y0 <= e["y"] <= y1 for x0, x1, y0, y1 in keep_out):
+            skipped.append(e["label"])
+            continue
+        bp = e["bp"]
+        if not unreal.EditorAssetLibrary.does_asset_exist(bp):
+            missing.add(bp)
+            continue
+        actor = spawn_asset(bp, unreal.Vector(e["x"], e["y"], e["z"]), unreal.Rotator(0.0, 0.0, e["yaw"]))
+        actor.set_actor_label(PREFIX + "Dress_" + e["label"])
+        actor.set_folder_path(FOLDER + e["folder"])
+        placed += 1
+    log("round 6 actors only: removed %d, placed %d, kept out %d %s, missing %s"
+        % (removed, placed, len(skipped), skipped, sorted(missing)))
+
+
 def step_meshes():
     W.require_map()
     removed = W.clear_prefix(PREFIX + "Mesh_")

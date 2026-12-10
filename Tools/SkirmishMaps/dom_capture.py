@@ -57,6 +57,29 @@ S.GAME_VIEWS = {
     "r5_chapel_fog_s": (-10800, -4500, 0), "r5_graveyard_s": (-21500, 26200, 0),
 }
 R5_VIEWS = tuple(k for k in list(S.VIEWS) + list(S.GAME_VIEWS) if k.startswith("r5_"))
+# round 6: cover pieces and very large blocks (only these: shots_hrs(tag, only=R6_VIEWS))
+S.VIEWS.update({
+    "r6_close_inner_aisle": (-4600, -1200, 100, 20, -32, 3600, 55, (1600, 900)),
+    "r6_close_transept_aisle": (-16200, -18000, 100, 20, -32, 3600, 55, (1600, 900)),
+    "r6_close_altar_aisle": (-6000, 17000, 100, 20, -32, 3400, 55, (1600, 900)),
+    "r6_close_vessel_block": (-1700, -13300, 150, 25, -28, 3200, 55, (1600, 900)),
+    "r6_close_court_tower": (-24400, -11800, 150, 25, -28, 3800, 55, (1600, 900)),
+    "r6_close_gable": (-8800, -24800, 150, 60, -26, 3400, 55, (1600, 900)),
+    "r6_close_end_tiers": (-27800, 13000, 300, 200, -35, 4200, 55, (1600, 900)),
+    # north home court with the hand-placed radixite pool (the tower block was left out there)
+    "r6_close_north_pool": (25300, -11900, 100, 200, -38, 6500, 55, (1600, 900)),
+    "r6_close_north_tower": (12200, 21200, 150, 205, -28, 3800, 55, (1600, 900)),
+    "r6_close_vault": (-21700, -20700, 150, 25, -28, 3600, 55, (1600, 900)),
+})
+R6_MERGED = ("r6_close_north_pool", "r6_close_north_tower", "r6_close_vault", "r6_close_inner_aisle",
+             "r6_close_vessel_block", "r6_close_gable")
+S.GAME_VIEWS.update({
+    "r6_inner_aisle_s": (-4500, -1000, 0), "r6_transept_aisle_s": (-15500, -18300, 0), "r6_court_s": (-22000, -9000, 0),
+    "r6_vessel_s": (-1500, -13300, 0), "r6_altar_aisle_s": (-6000, 16800, 0), "r6_chapel_s": (-10800, 5000, 0),
+    "r6_w_road_s": (-9500, -23500, 0), "r6_graveyard_s": (-15000, 22500, 0), "r6_inner_aisle_n": (4500, -1000, 180),
+})
+S.FAR_VIEWS = tuple(S.VIEWS)
+R6_VIEWS = tuple(k for k in list(S.VIEWS) + list(S.GAME_VIEWS) if k.startswith("r6_"))
 
 
 def _ground(x, y):

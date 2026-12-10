@@ -1,0 +1,451 @@
+{
+ "units": "cm, Unreal frame (X north, Y east, Z up); pivots as in the docstring",
+ "meshes": {
+  "SM_DOM_ClockTower_Shell": {
+   "min_cm": [
+    -500.0,
+    -620.0,
+    -60.0
+   ],
+   "max_cm": [
+    532.5,
+    620.0,
+    3381.7
+   ],
+   "slots": [
+    "M_BerlinRuin_Wall"
+   ],
+   "tris": 460,
+   "hulls": 18,
+   "group": "tower",
+   "pivot_note": "tower origin"
+  },
+  "SM_DOM_ClockTower_Interior": {
+   "min_cm": [
+    -926.3,
+    -1230.0,
+    -32.8
+   ],
+   "max_cm": [
+    360.5,
+    1230.0,
+    3202.5
+   ],
+   "slots": [
+    "CharWood",
+    "Iron",
+    "Rust",
+    "Stone",
+    "Dial",
+    "M_BerlinRuin_Wall",
+    "M_BerlinRuin_Rubble",
+    "Bronze",
+    "Wax",
+    "Flame"
+   ],
+   "tris": 4930,
+   "hulls": 0,
+   "group": "tower",
+   "lights_cm": [
+    [
+     -60,
+     0,
+     1880
+    ],
+    [
+     -140,
+     0,
+     2560
+    ]
+   ]
+  },
+  "SM_DOM_ClockTower_Dial": {
+   "min_cm": [
+    -225.0,
+    -10.0,
+    -225.0
+   ],
+   "max_cm": [
+    225.0,
+    25.0,
+    225.0
+   ],
+   "slots": [
+    "Stone",
+    "Dial",
+    "Iron"
+   ],
+   "tris": 640,
+   "hulls": 1,
+   "group": "clock",
+   "place": [
+    [
+     150.0,
+     500.0,
+     2100.0,
+     0
+    ],
+    [
+     150.0,
+     -500.0,
+     2100.0,
+     180
+    ]
+   ]
+  },
+  "SM_DOM_ClockTower_Hand_Hour": {
+   "min_cm": [
+    -20.8,
+    -6.0,
+    -25.0
+   ],
+   "max_cm": [
+    20.8,
+    6.0,
+    115.0
+   ],
+   "slots": [
+    "Iron"
+   ],
+   "tris": 56,
+   "hulls": 0,
+   "group": "clock",
+   "face_offset_cm": 24.0
+  },
+  "SM_DOM_ClockTower_Hand_Minute": {
+   "min_cm": [
+    -14.4,
+    -6.0,
+    -30.0
+   ],
+   "max_cm": [
+    14.4,
+    6.0,
+    165.0
+   ],
+   "slots": [
+    "Iron"
+   ],
+   "tris": 56,
+   "hulls": 0,
+   "group": "clock",
+   "face_offset_cm": 24.0
+  },
+  "SM_DOM_ClockTower_Bell_L": {
+   "min_cm": [
+    -175.0,
+    -147.7,
+    -204.3
+   ],
+   "max_cm": [
+    175.0,
+    144.4,
+    151.6
+   ],
+   "slots": [
+    "Bronze",
+    "Iron",
+    "CharWood"
+   ],
+   "tris": 588,
+   "hulls": 0,
+   "group": "bell",
+   "swing_axis": "local X",
+   "radius_cm": 105.0
+  },
+  "SM_DOM_ClockTower_Bell_M": {
+   "min_cm": [
+    -142.0,
+    -103.1,
+    -151.1
+   ],
+   "max_cm": [
+    142.0,
+    101.8,
+    107.1
+   ],
+   "slots": [
+    "Bronze",
+    "Iron",
+    "CharWood"
+   ],
+   "tris": 588,
+   "hulls": 0,
+   "group": "bell",
+   "swing_axis": "local X",
+   "radius_cm": 72.0
+  },
+  "SM_DOM_ClockTower_Drop_CornerNW": {
+   "min_cm": [
+    242.5,
+    -494.3,
+    3194.3
+   ],
+   "max_cm": [
+    487.7,
+    -268.8,
+    3540.0
+   ],
+   "slots": [
+    "M_BerlinRuin_Wall"
+   ],
+   "tris": 120,
+   "hulls": 1,
+   "group": "drop",
+   "stage": 1
+  },
+  "SM_DOM_ClockTower_Drop_Cross": {
+   "min_cm": [
+    409.6,
+    -94.9,
+    3601.8
+   ],
+   "max_cm": [
+    430.4,
+    14.2,
+    3859.1
+   ],
+   "slots": [
+    "Iron"
+   ],
+   "tris": 44,
+   "hulls": 1,
+   "group": "drop",
+   "stage": 1
+  },
+  "SM_DOM_ClockTower_Drop_CornerNE": {
+   "min_cm": [
+    233.6,
+    273.5,
+    3202.5
+   ],
+   "max_cm": [
+    495.2,
+    501.7,
+    3500.0
+   ],
+   "slots": [
+    "M_BerlinRuin_Wall"
+   ],
+   "tris": 120,
+   "hulls": 1,
+   "group": "drop",
+   "stage": 2
+  },
+  "SM_DOM_ClockTower_Drop_Spire": {
+   "min_cm": [
+    262.9,
+    -157.1,
+    3304.4
+   ],
+   "max_cm": [
+    577.1,
+    157.1,
+    3604.4
+   ],
+   "slots": [
+    "M_BerlinRuin_Wall"
+   ],
+   "tris": 104,
+   "hulls": 1,
+   "group": "drop",
+   "stage": 2
+  },
+  "SM_DOM_ClockTower_Drop_BlockW": {
+   "min_cm": [
+    -13.0,
+    -493.2,
+    3201.5
+   ],
+   "max_cm": [
+    211.8,
+    -375.4,
+    3461.5
+   ],
+   "slots": [
+    "M_BerlinRuin_Wall"
+   ],
+   "tris": 60,
+   "hulls": 1,
+   "group": "drop",
+   "stage": 3
+  }
+ },
+ "components": {
+  "Shell": [
+   "SM_DOM_ClockTower_Shell",
+   [
+    0,
+    0,
+    0
+   ],
+   0
+  ],
+  "Interior": [
+   "SM_DOM_ClockTower_Interior",
+   [
+    0,
+    0,
+    0
+   ],
+   0
+  ],
+  "BellL": [
+   "SM_DOM_ClockTower_Bell_L",
+   [
+    160.0,
+    0.0,
+    3100.0
+   ],
+   0
+  ],
+  "BellM": [
+   "SM_DOM_ClockTower_Bell_M",
+   [
+    -160.0,
+    0.0,
+    3060.0
+   ],
+   0
+  ],
+  "DialE": [
+   "SM_DOM_ClockTower_Dial",
+   [
+    150.0,
+    500.0,
+    2100.0
+   ],
+   0
+  ],
+  "DialW": [
+   "SM_DOM_ClockTower_Dial",
+   [
+    150.0,
+    -500.0,
+    2100.0
+   ],
+   180
+  ],
+  "HourE": [
+   "SM_DOM_ClockTower_Hand_Hour",
+   [
+    0,
+    24,
+    0
+   ],
+   0,
+   "DialE",
+   -128
+  ],
+  "MinuteE": [
+   "SM_DOM_ClockTower_Hand_Minute",
+   [
+    0,
+    29,
+    0
+   ],
+   0,
+   "DialE",
+   -264
+  ],
+  "HourW": [
+   "SM_DOM_ClockTower_Hand_Hour",
+   [
+    0,
+    24,
+    0
+   ],
+   0,
+   "DialW",
+   -128
+  ],
+  "MinuteW": [
+   "SM_DOM_ClockTower_Hand_Minute",
+   [
+    0,
+    29,
+    0
+   ],
+   0,
+   "DialW",
+   -264
+  ],
+  "DropCornerNW": [
+   "SM_DOM_ClockTower_Drop_CornerNW",
+   [
+    0,
+    0,
+    0
+   ],
+   0
+  ],
+  "DropCross": [
+   "SM_DOM_ClockTower_Drop_Cross",
+   [
+    0,
+    0,
+    0
+   ],
+   0
+  ],
+  "DropCornerNE": [
+   "SM_DOM_ClockTower_Drop_CornerNE",
+   [
+    0,
+    0,
+    0
+   ],
+   0
+  ],
+  "DropSpire": [
+   "SM_DOM_ClockTower_Drop_Spire",
+   [
+    0,
+    0,
+    0
+   ],
+   0
+  ],
+  "DropBlockW": [
+   "SM_DOM_ClockTower_Drop_BlockW",
+   [
+    0,
+    0,
+    0
+   ],
+   0
+  ]
+ },
+ "bells": {
+  "BellL": {
+   "R": 1.05,
+   "axle": [
+    1.6,
+    0.0,
+    31.0
+   ],
+   "amp": 70.0
+  },
+  "BellM": {
+   "R": 0.72,
+   "axle": [
+    -1.6,
+    0.0,
+    30.6
+   ],
+   "amp": 75.0
+  }
+ },
+ "footprint_cm": {
+  "tower_half": 500.0,
+  "buttress_y": 620.0,
+  "shore_feet_y": [
+   -1150,
+   1150
+  ],
+  "shore_pad_half": [
+   110,
+   80
+  ]
+ }
+}

@@ -36,6 +36,11 @@ ROUTES = {
     "terrace_backstreet": (-29000, 5900, -15500, 5900),     # r7: along bs_q1 past the fenced gardens
     "depot_ladder": (-6000, -23400, -20000, -26900),        # r7: from the S-Bahn crossing down the depot sidings
     "flank_road": (-17500, -16500, -3000, -23300),          # r7: along the flank road beside the rail to the bridge
+    "ramp_rail_n": (4100, 29000, 925, 28000),               # r8: canal-road ramps beside the rail crossing (top centre)
+    "ramp_rail_s": (-7900, 29000, -5350, 28000),
+    "ramp_fork_n": (3013, 17031, 1200, 16462),              # r8: small ramps at the fork
+    "ramp_fork_s_long": (-5544, 16059, -3736, 15672),
+    "ramp_fork_s_small": (-6130, 13512, -4245, 13011),
 }
 
 
