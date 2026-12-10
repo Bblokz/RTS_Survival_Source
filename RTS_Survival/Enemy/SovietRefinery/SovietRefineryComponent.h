@@ -20,6 +20,13 @@ class USceneComponent;
 class UW_HealthBar;
 class UHealthComponent;
 
+namespace SovietRefinery
+{
+	// On a harvester the AI starts a match with: the first refinery of its owner to start adopts it wherever it
+	// stands, not only within AdoptHarvesterRadius.
+	RTS_SURVIVAL_API extern const FName StartingHarvesterTag;
+}
+
 /** Harvester training progress shown in the refinery's health bar (UW_HealthBar::ActionProgressBar). */
 struct FSovietRefineryTrainingBarState
 {

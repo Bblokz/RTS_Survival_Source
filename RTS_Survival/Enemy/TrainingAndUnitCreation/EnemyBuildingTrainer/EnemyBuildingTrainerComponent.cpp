@@ -230,8 +230,9 @@ void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 	TWeakObjectPtr<UObject> CallbackOwner = WeakStrategicAI.IsValid()
 		                                        ? TWeakObjectPtr<UObject>(WeakStrategicAI.Get())
 		                                        : TWeakObjectPtr<UObject>(this);
-	const bool bRequestStarted = AsyncSpawner->AsyncSpawnOptionAtLocation(
-		Option, SpawnLocation, CallbackOwner, JobID,
+	// Spawned as this building's player's director unit (Forge classes for a Director of Forge skirmish AI).
+	const bool bRequestStarted = AsyncSpawner->AsyncSpawnOptionForPlayer(
+		FRTSPlayers::GetOwningPlayerOfActor(GetOwner()), Option, SpawnLocation, CallbackOwner, JobID,
 		[WeakThis, WeakStrategicAI, JobID, SpawnLocation](const FTrainingOption& SpawnedOption, AActor* SpawnedActor,
 		                                                   const int32 /*ID*/)
 		{

@@ -38,6 +38,10 @@ private:
 	bool CheckStrikeCraneObjectives(const ASkirmishEnemyController& Controller, bool bLog) const;
 	// Sampled while checking: the rig is seen out of its idle pose at least once.
 	mutable bool bM_SawStrikeCraneWork = false;
+	// Each standing Soviet building class is checked once: it must show the mesh authored on its Blueprint.
+	void RecordBuiltMesh(const ABuildingExpansion& Building) const;
+	mutable TSet<FName> M_BuiltMeshCheckedClasses;
+	mutable bool bM_SawWrongBuiltMesh = false;
 	// -SkirmishColdMortar: the AI builds its Cold Mortar, the mortar strikes a player defense set down for it, the
 	// defense is hurt, and after the mortar is destroyed no further strike is fired.
 	bool CheckColdMortarObjectives(const ASkirmishEnemyController& Controller, bool bLog) const;

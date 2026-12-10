@@ -34,7 +34,8 @@ bool USkirmishDefenseLineTestSubsystem::ShouldCreateSubsystem(UObject* Outer) co
 {
 #if RTS_WITH_MAP_TESTS
 	const UWorld* World = Cast<UWorld>(Outer);
-	return World && World->IsGameWorld() && FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrench"));
+	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrench"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrenchCrane")));
 #else
 	return false;
 #endif
@@ -67,8 +68,20 @@ namespace SkirmishDefenseLineFixture
 		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal.Resource_Radixite_Crystal_NoDecal_C"),
 		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Metal/Resource_Metal_Barrels.Resource_Metal_Barrels_C")
 	};
-	// The lines' own caps: home 100 m; a line never runs longer than its spur and section.
+	// The lines' own caps: home 100 m, 180 m once a crane stood; a line never runs longer than its spur and section.
 	constexpr float MaximumHomeMetres = 100.f;
+	constexpr float MaximumCraneHomeMetres = 180.f;
+
+	/** -SkirmishTrenchCrane: the crane's outer lines and bunkers are objectives too. */
+	bool IsCraneMode()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrenchCrane"));
+	}
+
+	bool IsBunker(const EBuildingExpansionType Type)
+	{
+		return Type == EBuildingExpansionType::BTX_RusBunkerMG || Type == EBuildingExpansionType::BTX_RusDomeBunker;
+	}
 	constexpr float MinimumLineMetres = 9.f;
 	// No trench piece comes this close to a production building's mesh box.
 	constexpr float BuildingClearance = 300.f;
@@ -395,7 +408,10 @@ bool USkirmishDefenseLineTestSubsystem::StartScenario()
 	{
 		return false;
 	}
-	Controller->ConfigureSkirmishPlayer(SovietPlayer, false, ESkirmishPersonality::Balanced, ESkirmishBuildFocus::Normal);
+	// Defensive builds its crane right after the refinery: the crane mode then has time for outer lines and bunkers.
+	Controller->ConfigureSkirmishPlayer(SovietPlayer, false,
+	                                    IsCraneMode() ? ESkirmishPersonality::Defensive : ESkirmishPersonality::Balanced,
+	                                    ESkirmishBuildFocus::Normal);
 	Controller->FinishSpawning(Transform);
 	M_Controller = Controller;
 	UEnemyStrategicAIComponent* Economy = Controller->GetEnemyStrategicAIComponent();
@@ -421,7 +437,9 @@ bool USkirmishDefenseLineTestSubsystem::CheckObjectives(const bool bLog)
 	}
 	UWorld& World = *GetWorld();
 	const FSkirmishDefenseSite& Home = Lines->GetSites()[0];
+	bM_SawCrane |= Lines->GetHasStandingCrane();
 	int32 DugLines = 0;
+	int32 CraneLinesDug = 0;
 	int32 SlotPits = 0;
 	int32 JoinedPits = 0;
 	float LongestLineMetres = 0.f;
@@ -433,6 +451,7 @@ bool USkirmishDefenseLineTestSubsystem::CheckObjectives(const bool bLog)
 			continue;
 		}
 		++DugLines;
+		CraneLinesDug += Line.bCraneLine ? 1 : 0;
 		float Length = 0.f;
 		for (const FFieldTrenchPieceRuntime& Piece : Trench->GetPieces())
 		{
@@ -451,19 +470,32 @@ bool USkirmishDefenseLineTestSubsystem::CheckObjectives(const bool bLog)
 			JoinedPits += Pit->GetIsStanding() && IsPitJoinedToTrench(*Pit, *Trench) ? 1 : 0;
 		}
 	}
-	if (Home.DugMetres > MaximumHomeMetres || DugLines > Home.Lines.Num())
+	const float MetresCap = bM_SawCrane ? MaximumCraneHomeMetres : MaximumHomeMetres;
+	if (Home.DugMetres > MetresCap || DugLines > Home.Lines.Num())
 	{
-		M_HardFailure = FString::Printf(TEXT("trench_cap_exceeded metres=%.1f lines=%d"), Home.DugMetres, DugLines);
+		M_HardFailure = FString::Printf(TEXT("trench_cap_exceeded metres=%.1f cap=%.0f lines=%d"), Home.DugMetres, MetresCap,
+		                                DugLines);
+	}
+	int32 Bunkers = 0;
+	for (TActorIterator<ABuildingExpansion> Building(&World); Building; ++Building)
+	{
+		if (FRTSPlayers::GetOwningPlayerOfActor(*Building) == SovietPlayer && Building->GetIsStanding()
+			&& IsBunker(Building->GetBuildingExpansionType()))
+		{
+			++Bunkers;
+		}
 	}
 	const bool bCanLeave = DugLines > 0 && CanLeaveBase(World, Home);
 	if (bLog)
 	{
 		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_TRENCH planned=%d approaches=%d radius=%.0f dug_lines=%d longest_m=%.1f "
-		       "total_m=%.1f slot_pits=%d joined_pits=%d can_leave=%d"),
+		       "total_m=%.1f slot_pits=%d joined_pits=%d can_leave=%d crane=%d crane_lines=%d/%d bunkers=%d"),
 		       Home.bIsPlanned ? 1 : 0, Home.ApproachYaws.Num(), Home.Radius, DugLines, LongestLineMetres, Home.DugMetres,
-		       SlotPits, JoinedPits, bCanLeave ? 1 : 0);
+		       SlotPits, JoinedPits, bCanLeave ? 1 : 0, bM_SawCrane ? 1 : 0, CraneLinesDug,
+		       Home.Lines.FilterByPredicate([](const FSkirmishDefenseLine& Line) { return Line.bCraneLine; }).Num(), Bunkers);
 	}
-	return DugLines > 0 && LongestLineMetres >= MinimumLineMetres && JoinedPits > 0 && bCanLeave;
+	const bool bLinesDone = DugLines > 0 && LongestLineMetres >= MinimumLineMetres && JoinedPits > 0 && bCanLeave;
+	return bLinesDone && (not IsCraneMode() || (CraneLinesDug > 0 && Bunkers > 0));
 }
 
 void USkirmishDefenseLineTestSubsystem::Finish(const bool bPassed, const FString& Reason)

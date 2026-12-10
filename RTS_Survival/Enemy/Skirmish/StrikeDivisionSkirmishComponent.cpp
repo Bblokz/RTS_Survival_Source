@@ -101,9 +101,18 @@ namespace StrikeDivisionSkirmish
 		};
 	}
 
-	int32 GetPointsFromStock(const int32 Stock, const int32 CurrentPoints)
+	// Building points per minute that come in by themselves.
+	constexpr float PassiveBuildingPointsPerMinute = 12.f;
+
+	/** @return The resources one point costs with the AI's harvest bonus; never below one. */
+	int32 GetResourcesPerPoint(const float HarvestIncomeMultiplier)
 	{
-		return FMath::Max(0, FMath::Min(Stock / ResourcesPerPoint, PointLimit - CurrentPoints));
+		return FMath::Max(1, FMath::RoundToInt(ResourcesPerPoint / FMath::Max(HarvestIncomeMultiplier, KINDA_SMALL_NUMBER)));
+	}
+
+	int32 GetPointsFromStock(const int32 Stock, const int32 CurrentPoints, const int32 StockPerPoint = ResourcesPerPoint)
+	{
+		return FMath::Max(0, FMath::Min(Stock / FMath::Max(1, StockPerPoint), PointLimit - CurrentPoints));
 	}
 
 	template <typename SubtypeType>
@@ -283,7 +292,9 @@ void UStrikeDivisionSkirmishComponent::Think()
 	const float Now = GetWorld()->GetTimeSeconds();
 	const float Elapsed = FMath::Max(0.f, Now - LastThinkTime);
 	LastThinkTime = Now;
-	BuildingPointRemainder += Elapsed * (12.f / 60.f);
+	constexpr float SecondsPerMinute = 60.f;
+	BuildingPointRemainder += Elapsed * PassiveBuildingPointsPerMinute * GetStrategy()->GetPassiveIncomeMultiplier()
+		/ SecondsPerMinute;
 	const int32 EarnedPoints = FMath::FloorToInt(BuildingPointRemainder);
 	AddPoints(FMath::Min(EarnedPoints, PointLimit - GetBuildingPoints()), true);
 	BuildingPointRemainder -= EarnedPoints;
@@ -365,6 +376,8 @@ void UStrikeDivisionSkirmishComponent::Think()
 void UStrikeDivisionSkirmishComponent::CollectStock(const UGameResourceManager& Resources)
 {
 	using namespace StrikeDivisionSkirmish;
+	const UEnemyStrategicAIComponent* Strategy = GetStrategy();
+	const int32 StockPerPoint = GetResourcesPerPoint(IsValid(Strategy) ? Strategy->GetHarvestIncomeMultiplier() : 1.f);
 	for (const TWeakObjectPtr<UResourceDropOff>& WeakDropOff :
 		Resources.GetCopyOfResourceDropOffsOfPlayer(GetController()->GetControlledPlayer()))
 	{
@@ -381,10 +394,10 @@ void UStrikeDivisionSkirmishComponent::CollectStock(const UGameResourceManager& 
 			}
 			const bool bBuilding = Type == ERTSResourceType::Resource_Metal;
 			const int32 CurrentPoints = bBuilding ? GetBuildingPoints() : GetTrainingPoints();
-			const int32 Points = GetPointsFromStock(DropOff->GetDropOffAmountStored(Type), CurrentPoints);
+			const int32 Points = GetPointsFromStock(DropOff->GetDropOffAmountStored(Type), CurrentPoints, StockPerPoint);
 			if (Points > 0)
 			{
-				DropOff->RemoveResources(Type, Points * ResourcesPerPoint);
+				DropOff->RemoveResources(Type, Points * StockPerPoint);
 				AddPoints(Points, bBuilding);
 				int32& EarnedPoints = bBuilding ? BuildingPointsFromStock : TrainingPointsFromStock;
 				EarnedPoints += Points;
@@ -1439,6 +1452,10 @@ bool FStrikeDivisionSkirmishStockTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Whole points convert"), GetPointsFromStock(2 * ResourcesPerPoint + 1, 0), 2);
 	TestEqual(TEXT("Conversion cannot overflow the point pool"), GetPointsFromStock(2 * ResourcesPerPoint, PointLimit - 1), 1);
 	TestEqual(TEXT("A full pool leaves the deposit in storage"), GetPointsFromStock(ResourcesPerPoint, PointLimit), 0);
+	// Difficulty bonus: a point costs fewer resources.
+	TestEqual(TEXT("No bonus keeps the normal price"), GetResourcesPerPoint(1.f), ResourcesPerPoint);
+	TestEqual(TEXT("Ironman harvest bonus lowers the price"), GetResourcesPerPoint(1.75f), 29);
+	TestEqual(TEXT("The bonus price converts more points"), GetPointsFromStock(100, 0, GetResourcesPerPoint(2.f)), 4);
 	return true;
 }
 

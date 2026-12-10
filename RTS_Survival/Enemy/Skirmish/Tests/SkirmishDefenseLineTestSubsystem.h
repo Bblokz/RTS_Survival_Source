@@ -9,6 +9,8 @@ class ASkirmishEnemyController;
 /**
  * @brief -SkirmishTrench on RTS_ToCopySmall: a Soviet skirmish AI facing a hostile human digs defense lines across
  * its approach, keeps them off its buildings, and builds at least one pit on a line, joined to the trench dug first.
+ * With -SkirmishTrenchCrane the AI plays Defensive (crane right after its refinery) and must also dig an outer line
+ * planned for its standing construction crane and have the crane queue finish a bunker.
  */
 UCLASS()
 class USkirmishDefenseLineTestSubsystem : public UTickableWorldSubsystem
@@ -37,5 +39,7 @@ private:
 	bool bM_Finished = false;
 	// A hard limit broke (too much trench, a trench in a building); the scenario fails on the next tick.
 	FString M_HardFailure;
+	// A crane stood at some point: the trench cap is the crane's from then on, also after the crane is gone.
+	bool bM_SawCrane = false;
 #endif
 };

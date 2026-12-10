@@ -1370,6 +1370,7 @@ void ABuildingExpansion::InitBuildingExpansion(
 		// The Blueprint's mesh is the whole crane (the construction mesh); built, its moving parts are the crane's own.
 		M_BuildingMesh = CraneBuiltMesh;
 	}
+	OnInit_CacheAuthoredBuildingMaterials();
 	if (IsValid(NewProgressBar))
 	{
 		M_ProgressBarWidget = NewProgressBar;
@@ -2157,6 +2158,26 @@ void ABuildingExpansion::SetMeshToBuildingMesh()
 			// Apply each material of the building mesh to the corresponding material slot
 			BuildingMeshComponent->SetMaterial(i, BuildingMaterial);
 		}
+	}
+	for (int32 Slot = 0; Slot < M_AuthoredBuildingMaterials.Num() && Slot < NumMaterials; ++Slot)
+	{
+		if (UMaterialInterface* AuthoredMaterial = M_AuthoredBuildingMaterials[Slot])
+		{
+			BuildingMeshComponent->SetMaterial(Slot, AuthoredMaterial);
+		}
+	}
+}
+
+void ABuildingExpansion::OnInit_CacheAuthoredBuildingMaterials()
+{
+	M_AuthoredBuildingMaterials.Reset();
+	if (not GetIsValidBuildingMeshComponent() || BuildingMeshComponent->GetStaticMesh() != M_BuildingMesh)
+	{
+		return;
+	}
+	for (int32 Slot = 0; Slot < BuildingMeshComponent->GetNumMaterials(); ++Slot)
+	{
+		M_AuthoredBuildingMaterials.Add(BuildingMeshComponent->GetMaterial(Slot));
 	}
 }
 

@@ -682,29 +682,36 @@ bool ARTSAsyncSpawner::AsyncSpawnOptionAtLocation(const FTrainingOption Training
                                                   const FRotator& OptionalRotation,
                                                   const int32 OwningPlayerOverride)
 {
-	// Validate the TrainingOption
+	if (not GetIsSpawnableTrainingOption(TrainingOption, TEXT("AsyncSpawnOptionAtLocation")))
+	{
+		return false;
+	}
+
+	return AsyncSpawnClassAtLocation(M_TrainingOptionMap[TrainingOption], TrainingOption, Location, CallbackOwner,
+	                                 SpawnID, OnSpawnedCallback, OptionalRotation, OwningPlayerOverride);
+}
+
+bool ARTSAsyncSpawner::GetIsSpawnableTrainingOption(const FTrainingOption& TrainingOption,
+                                                    const TCHAR* FunctionName) const
+{
 	if (TrainingOption.IsNone())
 	{
 		RTSFunctionLibrary::ReportError(
 			"Attempted to spawn Train_None type!\n"
-			"At function AsyncSpawnOptionAtLocation in ARTSAsyncSpawner.cpp\n"
+			"At function " + FString(FunctionName) + " in ARTSAsyncSpawner.cpp\n"
 			"The function will return without spawning the option.");
 		return false;
 	}
 
-	// Check if TrainingOption exists in TrainingOptionMap
 	if (not M_TrainingOptionMap.Contains(TrainingOption))
 	{
 		RTSFunctionLibrary::ReportError(
 			"Training option type not found in the map!\n"
-			"At function AsyncSpawnOptionAtLocation in ARTSAsyncSpawner.cpp\n"
+			"At function " + FString(FunctionName) + " in ARTSAsyncSpawner.cpp\n"
 			"Training option name: " + TrainingOption.GetTrainingName());
 		return false;
 	}
-
-
-	return AsyncSpawnClassAtLocation(M_TrainingOptionMap[TrainingOption], TrainingOption, Location, CallbackOwner,
-	                                 SpawnID, OnSpawnedCallback, OptionalRotation, OwningPlayerOverride);
+	return true;
 }
 
 bool ARTSAsyncSpawner::AsyncSpawnClassAtLocation(const TSoftClassPtr<AActor>& AssetClass,

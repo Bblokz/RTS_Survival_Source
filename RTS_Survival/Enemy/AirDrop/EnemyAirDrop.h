@@ -234,6 +234,12 @@ public:
 	void InitRuntimeAirDrop(const FName InAirDropId, const FEnemyAirDropUnits& InUnits,
 	                        const FEnemyAirDropDeliverySettings& InDelivery, const float FirstDropDelay);
 
+	/**
+	 * @brief A runtime air drop whose spawner may be gone by the time its aircraft are (a destroyed air drop field)
+	 * removes itself once OnAirDropFinished has been broadcast.
+	 */
+	void SetDestroyWhenFinished(const bool bDestroy) { bM_DestroyWhenFinished = bDestroy; }
+
 	/** @brief No new drop starts; flying aircraft still deliver and the air drop finishes once they are gone. */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Air Drop")
 	void StopAirDrop();
@@ -349,6 +355,8 @@ private:
 	bool bM_HasLaunchedLastDrop = false;
 	// True while a drop's abilities execute: one that ends at once must not finish the half-started drop.
 	bool bM_IsLaunching = false;
+	// SetDestroyWhenFinished.
+	bool bM_DestroyWhenFinished = false;
 
 	// ----- Linked actor -----
 	bool GetIsLinkedActorAlive() const;

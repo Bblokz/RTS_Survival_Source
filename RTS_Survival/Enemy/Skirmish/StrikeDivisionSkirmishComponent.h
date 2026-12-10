@@ -21,6 +21,9 @@ class RTS_SURVIVAL_API UStrikeDivisionSkirmishComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	// The building points the Strike Division has at its first think.
+	static constexpr int32 StartingBuildingPoints = 16;
+
 	int32 GetProducedUnitCount() const { return ProducedUnitCount; }
 	int32 GetMilitaryProducerCount() const { return DeployedMilitaryProducerCount; }
 	int32 GetDeployedBuildingCount() const { return DeployedBuildingCount; }
@@ -147,7 +150,7 @@ private:
 	FProductionOrder TrainingOrder;
 	void AdvanceOrder(FProductionOrder& Order, bool bBuilding);
 
-	float BuildingPointRemainder = 16.f;
+	float BuildingPointRemainder = StartingBuildingPoints;
 	float LastThinkTime = 0.f;
 	int32 NextRequest = 0;
 	int32 ProducedUnitCount = 0;

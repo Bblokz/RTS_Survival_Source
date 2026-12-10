@@ -1140,6 +1140,11 @@ void UEnemyDirectControlComponent::HandleAsyncRetreatGroupResult(const FResultAl
 
 void UEnemyDirectControlComponent::OnRetreatGroupFound(FDamagedTanksRetreatGroup& RetreatGroup)
 {
+	// The async query picks damaged tanks by type; units with their own job (harvester escorts) stay at it.
+	RetreatGroup.DamagedTanks.RemoveAll([](const TWeakObjectPtr<AActor>& DamagedTank)
+	{
+		return FStrategicAIHelpers::GetIsExcludedFromEnemyUnitPools(DamagedTank.Get());
+	});
 	if (RetreatGroup.DamagedTanks.IsEmpty())
 	{
 		return;

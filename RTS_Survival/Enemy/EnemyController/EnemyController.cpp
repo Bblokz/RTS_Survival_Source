@@ -563,7 +563,8 @@ void AEnemyController::CreateFieldConstructionOrderFromWaveElements(
 			PinnedSpawnContext->NotifySpawnComplete();
 		};
 
-		if (not AsyncSpawner->AsyncSpawnOptionAtLocation(
+		if (not AsyncSpawner->AsyncSpawnOptionForPlayer(
+			ControlledPlayer,
 			SpawnRequest.TrainingOption,
 			SpawnRequest.SpawnLocation,
 			WeakEnemyController,

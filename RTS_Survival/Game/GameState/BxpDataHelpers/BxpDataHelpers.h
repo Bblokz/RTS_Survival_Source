@@ -881,6 +881,14 @@ namespace BxpHelpers
 				DeveloperSettings::GameBalance::TrainingTime::BxpT2BuildTime,
 				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius,
 				EResistancePresetType::BasicBuildingArmor
+			},
+			{
+				EBuildingExpansionType::BTX_RusAirDropField,
+				DeveloperSettings::GameBalance::SovietBuildingShotHealth::AirDropFieldShots,
+				DeveloperSettings::GameBalance::TrainingTime::BxpT2BuildTime,
+				DeveloperSettings::GameBalance::VisionRadii::BxpVision::T2BxpVisionRadius
+				* AirControlTowerVisionRadiusMultiplier,
+				EResistancePresetType::BasicBuildingArmor
 			}
 		};
 

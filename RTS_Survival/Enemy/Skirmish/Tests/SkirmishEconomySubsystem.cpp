@@ -231,6 +231,32 @@ namespace SkirmishEconomyFixture
 		}
 		return false;
 	}
+
+	struct FBuiltMeshCheck
+	{
+		bool bMeshMatches = true;
+		bool bMaterialsMatch = true;
+	};
+
+	// A constructed building swaps to the mesh its Blueprint passes to BP_InitBuildingExp; it must be the mesh authored
+	// on its own mesh component (a copied placeholder made refineries and research centres finish as MG bunkers).
+	FBuiltMeshCheck CheckBuiltMeshMatchesBlueprint(const ABuildingExpansion& Building)
+	{
+		FBuiltMeshCheck Check;
+		const ABuildingExpansion* Defaults = Building.GetClass()->GetDefaultObject<ABuildingExpansion>();
+		const UStaticMeshComponent* Shown = Building.GetBuildingMeshComponent();
+		const UStaticMeshComponent* Authored = IsValid(Defaults) ? Defaults->GetBuildingMeshComponent() : nullptr;
+		if (not IsValid(Shown) || not IsValid(Authored))
+		{
+			return Check;
+		}
+		Check.bMeshMatches = Shown->GetStaticMesh() == Authored->GetStaticMesh();
+		for (int32 Slot = 0; Check.bMeshMatches && Slot < Authored->GetNumMaterials(); ++Slot)
+		{
+			Check.bMaterialsMatch &= Shown->GetMaterial(Slot) == Authored->GetMaterial(Slot);
+		}
+		return Check;
+	}
 }
 #endif
 
@@ -292,7 +318,12 @@ void USkirmishEconomySubsystem::Tick(float DeltaSeconds)
 	{
 		ObserveExpansionTruck();
 	}
-	if (CheckObjectives(bLog))
+	const bool bObjectivesMet = CheckObjectives(bLog);
+	if (bM_SawWrongBuiltMesh)
+	{
+		Finish(false, TEXT("built_mesh_differs_from_blueprint"));
+	}
+	else if (bObjectivesMet)
 	{
 		const TCHAR* const EconomyReason = IsCraneScenario() ? TEXT("crane_defense_queue") : TEXT("expansion_with_natural_income");
 		Finish(true, IsColdMortarScenario() ? TEXT("cold_mortar_strikes_structures") : EconomyReason);
@@ -481,6 +512,7 @@ bool USkirmishEconomySubsystem::CheckObjectives(const bool bLog) const
 		if (Building->GetIsStanding() && Building->IsUnitAlive() && FRTSPlayers::GetOwningPlayerOfActor(*Building) == Controller->GetControlledPlayer())
 		{
 			const auto Type = Building->GetBuildingExpansionType();
+			RecordBuiltMesh(**Building);
 			if (Building->ActorHasTag(SkirmishConstruction::OutpostTag))
 			{
 				Outposts.Add(Building->GetActorLocation());
@@ -510,9 +542,36 @@ bool USkirmishEconomySubsystem::CheckObjectives(const bool bLog) const
 		return Observations.ExpansionRefineries.ContainsByPredicate([&](const FVector& Site) { return FVector::Dist2D(Outpost, Site) < RefineryRadius; })
 			&& Pits.ContainsByPredicate([&](const FVector& Site) { return FVector::Dist2D(Outpost, Site) < DefenseRadius; });
 	});
-	return bM_SawReplacementDrive && bFortifiedExpansion && IsValid(Construction) && IsValid(Economy) && Construction->GetConstructedBuildingCount() >= Observations.Structures
+	const bool bAllConstructed = IsValid(Construction) && Construction->GetConstructedBuildingCount() >= Observations.Structures;
+	if (bLog)
+	{
+		// Which objective holds the run up when it times out.
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ECONOMY objectives replacement_drive=%d fortified_expansion=%d "
+		       "outposts=%d pits=%d all_constructed=%d structures=%d distinct_refineries=%d"),
+		       bM_SawReplacementDrive, bFortifiedExpansion, Outposts.Num(), Pits.Num(), bAllConstructed,
+		       Observations.Structures, HasDistinctRefineries(Observations));
+	}
+	return bM_SawReplacementDrive && bFortifiedExpansion && bAllConstructed && IsValid(Economy)
 		&& HasDistinctRefineries(Observations) && Observations.FuelDeliveries > 0 && Observations.Harvesters > 0
 		&& (Observations.HarvestTrainingPoints > 0 || Observations.HarvestBuildingPoints > 0);
+}
+
+void USkirmishEconomySubsystem::RecordBuiltMesh(const ABuildingExpansion& Building) const
+{
+	using namespace SkirmishEconomyFixture;
+	// The crane stands on its pedestal-only mesh once built; that is its own swap, not a Blueprint pin.
+	if (Building.GetBuildingExpansionType() == EBuildingExpansionType::BTX_RusConstructionCrane
+		|| M_BuiltMeshCheckedClasses.Contains(Building.GetClass()->GetFName()))
+	{
+		return;
+	}
+	M_BuiltMeshCheckedClasses.Add(Building.GetClass()->GetFName());
+	const FBuiltMeshCheck Check = CheckBuiltMeshMatchesBlueprint(Building);
+	const UStaticMeshComponent* Shown = Building.GetBuildingMeshComponent();
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ECONOMY built_mesh class=%s mesh=%s mesh_ok=%d materials_ok=%d"),
+	       *Building.GetClass()->GetName(), IsValid(Shown) ? *GetNameSafe(Shown->GetStaticMesh()) : TEXT("None"),
+	       Check.bMeshMatches, Check.bMaterialsMatch);
+	bM_SawWrongBuiltMesh |= not Check.bMeshMatches;
 }
 
 bool USkirmishEconomySubsystem::CheckCraneObjectives(const ASkirmishEnemyController& Controller, const bool bLog) const
@@ -538,6 +597,10 @@ bool USkirmishEconomySubsystem::CheckCraneObjectives(const ASkirmishEnemyControl
 			continue;
 		}
 		const EBuildingExpansionType Type = Building->GetBuildingExpansionType();
+		if (Building->GetIsStanding())
+		{
+			RecordBuiltMesh(**Building);
+		}
 		if (Type == EBuildingExpansionType::BTX_RusDShKPit || Type == EBuildingExpansionType::BTX_Rus53KPit
 			|| Type == EBuildingExpansionType::BTX_Rus120MortarPit || Type == EBuildingExpansionType::BTX_RusBS3Pit)
 		{

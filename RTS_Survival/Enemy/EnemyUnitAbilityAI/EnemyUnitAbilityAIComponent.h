@@ -165,6 +165,8 @@ private:
 	void BeginPlay_StartEvaluationTimer();
 	void EvaluationTick();
 	bool TryGetMissionDifficulty(ERTSGameDifficulty& OutDifficulty);
+	/** @return False until a difficulty was picked; used on maps without a mission manager (skirmish). */
+	bool TryGetGameInstanceDifficulty(ERTSGameDifficulty& OutDifficulty) const;
 	static bool GetIsDifficultyAllowed(const UEnemyUnitAbilityAISettings& Settings, const bool bIsSquad,
 	                                   const ERTSGameDifficulty Difficulty);
 	void PrepareTick(const float NowSeconds);

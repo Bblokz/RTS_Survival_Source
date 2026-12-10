@@ -87,6 +87,8 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_T70:
 	case ETankSubtype::Tank_T70F:
 	case ETankSubtype::Tank_SU_76:
+	// Better armoured and faster than the T-70 with the same 45mm gun.
+	case ETankSubtype::Tank_T50:
 	// Thin armoured car, but the twin KPV shreds infantry and aircraft.
 	case ETankSubtype::Tank_BTR152A:
 		return 12;

@@ -386,6 +386,24 @@ void UStrategicAISubAction::AddBaseTrainingPressureContribution(
 	OutPressureContributions.Add(PressureContribution);
 }
 
+void UStrategicAISubAction::ConfigureTrainingPressure(const float Score, const EAITrainingFocus FocusPressure,
+                                                      const EAITrainingFocusSpecialty SpecialtyPressure,
+                                                      const float BaseTrainingPressureAmount)
+{
+	M_Score = FMath::Max(0.f, Score);
+	M_FocusPressure = FocusPressure;
+	M_SpecialtyPressure = SpecialtyPressure;
+	M_BaseTrainingPressureAmount = FMath::Max(0.f, BaseTrainingPressureAmount);
+	bM_ContributesTrainingPressure = true;
+}
+
+void UStrategicAISubAction::OverrideMinMaxUnitsNeeded(const int32 MinUnits, const int32 MaxUnits)
+{
+	bOverwriteMissionSettingsMinMaxUnitsNeeded = true;
+	MinUnitsNeededOverwrite = FMath::Max(0, MinUnits);
+	MaxUnitsNeededOverwrite = FMath::Max(MinUnitsNeededOverwrite, MaxUnits);
+}
+
 float UStrategicAISubAction::GetTrainingPressureAmount(const float GameTimeSeconds) const
 {
 	const float TimeSinceLastExecution = FMath::Max(0.f, GameTimeSeconds - M_TimeStampLastExecution);

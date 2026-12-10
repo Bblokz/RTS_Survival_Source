@@ -41,12 +41,13 @@ namespace
 		Node->RegisterComponent();
 	}
 
-	bool TrySide(ABuildingExpansion& Building, const FVector& Side, const double Edge, UClass& BarrelClass)
+	bool TrySide(ABuildingExpansion& Building, const FVector& FootprintCentre, const FVector& Side, const double Edge,
+	             UClass& BarrelClass)
 	{
 		UWorld& World = *Building.GetWorld();
 		const FVector Tangent = FVector::CrossProduct(FVector::UpVector, Side);
 		const FRotator Heading = Tangent.Rotation();
-		const FVector Stack = Building.GetActorLocation() + Side * (Edge + BarrelSetback);
+		const FVector Stack = FootprintCentre + Side * (Edge + BarrelSetback);
 		FVector BarrelGround, ParkGround;
 		if (not ClearGround(World, Stack, Heading, BarrelFootprint, BarrelGround)
 			|| not ClearGround(World, Stack + Side * TruckSetback, Heading, TruckFootprint, ParkGround))
@@ -94,7 +95,8 @@ namespace
 	}
 }
 
-void SkirmishFuelRoute::Establish(ABuildingExpansion& Building, const FVector2D& BuildingHalfExtent)
+void SkirmishFuelRoute::Establish(ABuildingExpansion& Building, const FVector2D& BuildingHalfExtent,
+                                  const FVector2D& FootprintOffset)
 {
 	if (not Building.IsUnitAlive() || Building.FindComponentByClass<UFuelDeliveryDepotComponent>())
 	{
@@ -105,19 +107,33 @@ void SkirmishFuelRoute::Establish(ABuildingExpansion& Building, const FVector2D&
 	{
 		return;
 	}
-	// Prefer the side walls and leave the +Y production exit free.
 	const FVector Forward = Building.GetActorForwardVector();
 	const FVector Right = Building.GetActorRightVector();
-	if (TrySide(Building, Forward, BuildingHalfExtent.X, *BarrelClass)
-		|| TrySide(Building, -Forward, BuildingHalfExtent.X, *BarrelClass)
-		|| TrySide(Building, -Right, BuildingHalfExtent.Y, *BarrelClass))
+	const FVector Centre = Building.GetActorTransform().TransformPosition(FVector(FootprintOffset, 0.));
+	// The barrels and the truck bay stay off the side units leave by: the trainer's exit (the factory's +X), or
+	// the +Y dock of a building that trains nothing.
+	const TOptional<SkirmishSiteChecks::FTrainingExitPose> Exit = SkirmishSiteChecks::FindBuiltTrainingExit(Building);
+	const FVector ExitSide = Exit.IsSet() ? Exit->Transform.GetRotation().GetForwardVector().GetSafeNormal2D() : Right;
+	const struct
 	{
-		return;
+		FVector Side;
+		double Edge;
+	} Sides[] = {{-Right, BuildingHalfExtent.Y}, {-Forward, BuildingHalfExtent.X}, {Forward, BuildingHalfExtent.X},
+	             {Right, BuildingHalfExtent.Y}};
+	constexpr double ExitSideCosine = 0.7;
+	for (const auto& Side : Sides)
+	{
+		if (FVector::DotProduct(Side.Side, ExitSide) < ExitSideCosine
+			&& TrySide(Building, Centre, Side.Side, Side.Edge, *BarrelClass))
+		{
+			return;
+		}
 	}
 	constexpr float RetrySeconds = 25.f;
 	FTimerHandle Retry;
-	Building.GetWorldTimerManager().SetTimer(Retry, FTimerDelegate::CreateWeakLambda(&Building, [&Building, BuildingHalfExtent]()
+	Building.GetWorldTimerManager().SetTimer(Retry, FTimerDelegate::CreateWeakLambda(&Building,
+		[&Building, BuildingHalfExtent, FootprintOffset]()
 	{
-		Establish(Building, BuildingHalfExtent);
+		Establish(Building, BuildingHalfExtent, FootprintOffset);
 	}), RetrySeconds, false);
 }

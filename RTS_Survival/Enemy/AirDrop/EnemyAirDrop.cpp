@@ -526,6 +526,11 @@ void AEnemyAirDrop::TryFinishAirDrop()
 	}
 	bM_IsRunning = false;
 	OnAirDropFinished.Broadcast(this);
+	if (bM_DestroyWhenFinished)
+	{
+		// Next frame: the finish event may still be running through listeners that hold this air drop.
+		SetLifeSpan(0.1f);
+	}
 }
 
 // ------------------------------------------------------------------

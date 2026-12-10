@@ -42,6 +42,11 @@ public:
 		return M_Score;
 	}
 
+	EAITrainingFocus GetFocusPressure() const
+	{
+		return M_FocusPressure;
+	}
+
 	const TArray<TObjectPtr<UStrategicAIActionRequirement>>& GetRequirements() const
 	{
 		return M_Requirements;
@@ -73,6 +78,20 @@ public:
 	virtual FIdleUnitSelectionPolicy BuildIdleUnitSelectionPolicy(const FStrategicAIBlackboard& Blackboard) const;
 
 	FString GetNameFromActionEnum() const;
+
+	/**
+	 * @brief For trees built in code (the skirmish personality trees): the score and the training pressure this
+	 * sub-action adds, as a designer sets them on an authored tree.
+	 * @param Score Weight of the sub-action; also scales its training pressure.
+	 * @param FocusPressure Unit family the sub-action asks for when no missing-unit requirement says more.
+	 * @param SpecialtyPressure Role the sub-action asks for.
+	 * @param BaseTrainingPressureAmount Multiplies the pressure.
+	 */
+	void ConfigureTrainingPressure(float Score, EAITrainingFocus FocusPressure, EAITrainingFocusSpecialty SpecialtyPressure,
+	                               float BaseTrainingPressureAmount = 1.f);
+
+	/** @brief For trees built in code: overrides the mission's min/max unit count for this sub-action. */
+	void OverrideMinMaxUnitsNeeded(int32 MinUnits, int32 MaxUnits);
 
 protected:
 	void AddNativeVisibleRequirement(UStrategicAIActionRequirement* Requirement);

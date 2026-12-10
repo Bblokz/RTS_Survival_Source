@@ -61,6 +61,13 @@ struct FStrategicAIAction
 
 	FString GetDebugString() const;
 
+	/** @brief For trees built in code (the skirmish personality trees): the action and its score. */
+	void Configure(const EStrategicAITopLevelAction Action, const float Score)
+	{
+		M_Action = Action;
+		M_Score = FMath::Max(0.f, Score);
+	}
+
 private:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(AllowPrivateAccess=true))
 	EStrategicAITopLevelAction M_Action = EStrategicAITopLevelAction::Attack;
@@ -121,6 +128,17 @@ public:
 	const TArray<FStrategicAIAction>& GetActionDefinitions() const
 	{
 		return M_ActionDefinitions;
+	}
+
+	/**
+	 * @brief For trees built in code (SkirmishDecisionTree): appends a top-level action to fill with sub-actions.
+	 * @return The new action; valid until the next action is added.
+	 */
+	FStrategicAIAction& AddActionDefinition(const EStrategicAITopLevelAction Action, const float Score)
+	{
+		FStrategicAIAction& NewAction = M_ActionDefinitions.AddDefaulted_GetRef();
+		NewAction.Configure(Action, Score);
+		return NewAction;
 	}
 
 	void InitStochasticDecisionTree(

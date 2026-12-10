@@ -1160,6 +1160,13 @@ void UEnemyStrategicAIComponent::AddBuildingPoints(const int32 BuildingPoints)
 	M_BuildingPoints += BuildingPoints;
 }
 
+void UEnemyStrategicAIComponent::SetIncomeMultipliers(const float HarvestMultiplier, const float PassiveMultiplier)
+{
+	constexpr float MinIncomeMultiplier = 0.1f;
+	M_HarvestIncomeMultiplier = FMath::Max(MinIncomeMultiplier, HarvestMultiplier);
+	M_PassiveIncomeMultiplier = FMath::Max(MinIncomeMultiplier, PassiveMultiplier);
+}
+
 bool UEnemyStrategicAIComponent::TrySpendBuildingPoints(const int32 Cost)
 {
 	if (Cost <= 0 || Cost > M_BuildingPoints)
@@ -1492,7 +1499,10 @@ void UEnemyStrategicAIComponent::TrainingSpawnBatchTimerTick(const int32 BatchID
 	// Trained units belong to the player of the owning controller.
 	const AEnemyController* EnemyController = Cast<AEnemyController>(GetOwner());
 	const int32 OwningPlayerOverride = IsValid(EnemyController) ? EnemyController->GetSpawnOwnerOverride() : INDEX_NONE;
-	const bool bRequestStarted = RTSAsyncSpawner->AsyncSpawnOptionAtLocation(
+	// The controller's player also picks the director classes (Forge for a Director of Forge skirmish AI).
+	const int32 DirectorPlayer = IsValid(EnemyController) ? EnemyController->GetControlledPlayer() : INDEX_NONE;
+	const bool bRequestStarted = RTSAsyncSpawner->AsyncSpawnOptionForPlayer(
+		DirectorPlayer,
 		TrainingOption,
 		TrainingLocation,
 		this,
@@ -1946,7 +1956,8 @@ void UEnemyStrategicAIComponent::AccumulateTrainingPointIncomeForElapsedSeconds(
 	constexpr float SecondsPerMinute = 60.f;
 	const float SafeElapsedSeconds = FMath::Max(0.f, ElapsedSeconds);
 	const float EarnedTrainingPoints = M_TrainingState.TrainingPointIncomeRemainder
-		+ M_TrainingState.EnemyLevelTraining.TrainingPointsPerMinute * SafeElapsedSeconds / SecondsPerMinute;
+		+ M_TrainingState.EnemyLevelTraining.TrainingPointsPerMinute * M_PassiveIncomeMultiplier * SafeElapsedSeconds
+		/ SecondsPerMinute;
 	const int32 WholeTrainingPoints = FMath::FloorToInt(EarnedTrainingPoints);
 
 	M_TrainingState.TrainingPoints += WholeTrainingPoints;

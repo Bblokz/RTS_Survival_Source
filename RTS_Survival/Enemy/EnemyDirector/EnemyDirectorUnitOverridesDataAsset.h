@@ -9,12 +9,20 @@
 #include "EnemyDirectorUnitOverridesDataAsset.generated.h"
 
 enum class EEnemyDirector : uint8;
+struct FTrainingOption;
 
 /** Sparse class replacements configured for one enemy director. */
 USTRUCT(BlueprintType)
 struct FEnemyDirectorUnitOverrides
 {
 	GENERATED_BODY()
+
+	/**
+	 * @brief Flattens the four typed lists into spawner keys, so the mission swap and the per-player skirmish lookup
+	 * read the same rows. Rows without a subtype or class are reported and skipped.
+	 * @param OutUnitClasses Receives one entry per valid row; a later row for the same key wins.
+	 */
+	void CollectUnitClasses(TMap<FTrainingOption, TSoftClassPtr<AActor>>& OutUnitClasses) const;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unit Overrides|Tank")
 	TArray<FTankTrainingOptionSetup> M_TankOverrides;

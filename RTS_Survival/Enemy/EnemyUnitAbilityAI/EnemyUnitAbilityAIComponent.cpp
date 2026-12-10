@@ -16,6 +16,7 @@
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ApplyBehaviourAbilityComponent/BehaviourAbilityTypes/BehaviourAbilityTypes.h"
@@ -147,14 +148,14 @@ bool UEnemyUnitAbilityAIComponent::TryGetMissionDifficulty(ERTSGameDifficulty& O
 		if (not bIsRosterRefreshDue)
 		{
 			// Searching the level is costly; a map without a mission manager is retried at the roster cadence.
-			return false;
+			return TryGetGameInstanceDifficulty(OutDifficulty);
 		}
 		M_MissionManager = Cast<AMissionManager>(UGameplayStatics::GetActorOfClass(this, AMissionManager::StaticClass()));
 		if (not M_MissionManager.IsValid())
 		{
 			M_NextRosterRefreshSeconds = World->GetTimeSeconds() + GetDefault<UEnemyUnitAbilityAISettings>()->
 				RosterRefreshInterval;
-			return false;
+			return TryGetGameInstanceDifficulty(OutDifficulty);
 		}
 	}
 	if (not M_MissionManager->GetIsGameDifficultyInitialized())
@@ -162,6 +163,18 @@ bool UEnemyUnitAbilityAIComponent::TryGetMissionDifficulty(ERTSGameDifficulty& O
 		return false;
 	}
 	OutDifficulty = M_MissionManager->GetCurrentGameDifficulty().DifficultyLevel;
+	return true;
+}
+
+bool UEnemyUnitAbilityAIComponent::TryGetGameInstanceDifficulty(ERTSGameDifficulty& OutDifficulty) const
+{
+	// Skirmish maps have no mission manager: the difficulty picked before the match lives on the game instance.
+	const URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(this);
+	if (not IsValid(GameInstance) || not GameInstance->GetSelectedGameDifficulty().bIsInitialized)
+	{
+		return false;
+	}
+	OutDifficulty = GameInstance->GetSelectedGameDifficulty().DifficultyLevel;
 	return true;
 }
 

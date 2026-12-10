@@ -44,10 +44,17 @@ class RTS_SURVIVAL_API USkirmishConstructionComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	int32 GetStartingBuildingPoints() const { return M_StartingBuildingPoints; }
 	int32 GetConstructedBuildingCount() const { return M_ConstructedBuildingCount; }
 	// Defenses finished by the crane's queue.
 	int32 GetCraneDefenseCount() const { return M_CraneDefenseCount; }
+	// Anti-air positions started because of perceived air attacks (USkirmishPerceptionComponent), in either queue.
+	int32 GetAntiAirPositionsStarted() const { return M_Reactions.AntiAirPositionsStarted; }
 	bool GetIsCraneQueueBusy() const { return M_CraneSlot.GetIsBusy(); }
+	/** Where structures of this AI stood only briefly before they were lost: the planner keeps clear of them a while. */
+	TArray<FVector> GetLostStructureSpots() const;
+	/** Hostile structures that stood close to a structure this AI lost away from home: its attackers, now known. */
+	TArray<FVector> GetRevealedThreats() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -70,6 +77,33 @@ private:
 	FSkirmishConstructionSlot M_OutpostSlot;
 	float M_NextExpansionReview = 0.f;
 
+	/** A finished structure watched until it is lost: early losses mark their spot, any loss reveals its attackers. */
+	struct FWatchedStructure
+	{
+		TWeakObjectPtr<ABuildingExpansion> Building;
+		FVector Location = FVector::ZeroVector;
+		float FinishedAt = 0.f;
+		// Nearer home than any outpost when it stood: part of the home base, rebuilt where it stood when lost.
+		bool bAtHome = true;
+	};
+	/** Where a structure was lost soon after it stood, kept clear until ClearUntil (game seconds). */
+	struct FLostStructureSpot
+	{
+		FVector Location = FVector::ZeroVector;
+		float ClearUntil = 0.f;
+	};
+	TArray<FWatchedStructure> M_WatchedStructures;
+	TArray<FLostStructureSpot> M_LostStructureSpots;
+	// Same shape: a revealed attacker's location and until when the planner keeps its distance.
+	TArray<FLostStructureSpot> M_RevealedThreats;
+	/**
+	 * @brief Notes structures lost within a short time of standing. Something the AI has not scouted (a placed enemy pit
+	 * beside an outpost) kills them there; without this the planner rebuilt the same slot every half minute.
+	 */
+	void UpdateLostStructures(float Now);
+	/** @return Whether home is nearer the building than any of the player's standing outposts. */
+	bool IsNearestAnchorHome(const ABuildingExpansion& Building, int32 Player) const;
+
 	/** @return Whether the slot's structure finished standing this think. */
 	bool UpdateConstructionSlot(FSkirmishConstructionSlot& Slot, float Now, int32 Player);
 
@@ -85,6 +119,36 @@ private:
 	void SetCraneWorking(const bool bWorking);
 
 	EBuildingExpansionType ChooseNextBuilding(const ASkirmishEnemyController& Controller) const;
+
+	/** What the planner builds because of what the AI perceived (USkirmishPerceptionComponent), next to its build order. */
+	struct FPerceptionReactions
+	{
+		// The queue's last start was a reaction: its usual choice gets the next turn.
+		bool bBaseQueueTookLastTurn = false;
+		bool bCraneQueueTookLastTurn = false;
+		int32 AntiAirPositionsStarted = 0;
+		// Counted beside the survey by building type, so a wrongly typed Blueprint cannot be built without end.
+		TArray<TWeakObjectPtr<ABuildingExpansion>> AntiAirPositions;
+	};
+	FPerceptionReactions M_Reactions;
+
+	/**
+	 * @return The building the perception component asks for now (an anti-air position while the AI has fewer than
+	 * the air attacks call for); invalid when nothing is perceived, before the barracks, or after a failed placement.
+	 */
+	EBuildingExpansionType ChooseReactionBuilding(const ASkirmishEnemyController& Controller, float Now) const;
+	/** @param SurveyedPositions Anti-air positions the world survey counted by type. */
+	int32 GetAntiAirPositionCount(int32 SurveyedPositions) const;
+	void OnReactionBuildingStarted(const ASkirmishEnemyController& Controller, const FSkirmishConstructionSlot& Slot,
+	                               const TCHAR* Queue);
+	/**
+	 * @brief Lets the crane queue raise a reaction building when the base queue has not started it.
+	 * @param ReservedPoints What the base queue saves for; the crane only spends above it.
+	 * @param Crane The standing crane that animates while the building rises.
+	 * @return Whether the crane queue started one.
+	 */
+	bool TryStartCraneReaction(const ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy, float Now,
+	                           int32 ReservedPoints, ABuildingExpansion* Crane);
 	bool TryStartBuilding(const ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy,
 	                      EBuildingExpansionType Type, float Now, FSkirmishConstructionSlot& Slot);
 	/** @param OutDefenseLineSlot Set when the site is a defense line slot (USkirmishDefenseLineComponent). */

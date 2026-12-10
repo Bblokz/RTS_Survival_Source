@@ -2,16 +2,31 @@
 param(
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame-Cmd.exe',
 	[string]$Project = (Resolve-Path "$PSScriptRoot\..\..\..\RTS_Survival.uproject"),
-	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'ColdMortar')] [string]$Suite = 'All'
+	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'ColdMortar', 'AirDropField', 'HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Perception')] [string]$Suite = 'All',
+	# React: the skirmish map (short name) the lobby-path match is played on.
+	[string]$ReactMap = 'SK_Domruine',
+	# BaseLayout: the profile of the RTS_ToCopySmall fixture AI, or the map to lay out with its placed controllers.
+	[string]$LayoutProfile = 'Balanced',
+	[string]$LayoutMap = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
+	# BaseLayout: report the issues but exit 0 (baseline runs).
+	[switch]$LayoutMeasure,
+	# BaseLayout: add a hostile rival skirmish AI (fixture) or put the placed AIs on separate teams.
+	[switch]$LayoutRival,
+	# BaseLayout: run the planner without its attack-route planning (A/B baseline).
+	[switch]$LayoutRoutesOff,
+	# BaseLayout: open a visible game window instead of a headless run, keep it open after the measurement, and return
+	# at once. -LayoutSpeed sets the game speed (1 = real time; the measured run uses 4).
+	[switch]$LayoutWatch,
+	[float]$LayoutSpeed = 4
 )
 $ErrorActionPreference = 'Stop'
 $Root = Join-Path (Split-Path $Project) ('Saved\SkirmishAI\' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 New-Item -ItemType Directory -Force $Root | Out-Null
 Write-Output "Results directory $Root"
 
-function Invoke-SkirmishTest($Name, $LaunchArgs) {
+function Invoke-SkirmishTest($Name, $LaunchArgs, $Map = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall') {
 	$Log = Join-Path $Root "$Name.log"
-	$Arguments = @("`"$Project`"", '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall', '-unattended',
+	$Arguments = @("`"$Project`"", $Map, '-unattended',
 		'-nosound', '-nop4', '-DisablePlugins=Fab,BpGeneratorUltimate', "`"-abslog=$Log`"") + $LaunchArgs
 	$Process = Start-Process $Editor -ArgumentList $Arguments -PassThru -WindowStyle Hidden
 	if (-not $Process.WaitForExit(900000)) {
@@ -43,6 +58,14 @@ if ($Suite -in @('DuelStrikeTrench','All')) {
 	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL RESULT PASS'
 	if (-not $Result) { throw "Strike trench duel did not meet its gameplay assertions. See $Log" }
 	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL (strike_trench|RESULT)|SKIRMISH_STRIKE_TRENCH|ENEMY_TRENCH_POSITION' | ForEach-Object { $_.Line }
+}
+
+# The duel with the Soviet side under the Director of Forge: it must spawn Forge classes and never their base classes.
+if ($Suite -in @('DuelForge','All')) {
+	$Log = Invoke-SkirmishTest 'duel-forge' @('-game', '-SkirmishDuel', '-SkirmishDuelForge', '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360')
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL RESULT PASS'
+	if (-not $Result) { throw "Forge duel did not meet its gameplay assertions. See $Log" }
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_DUEL (forge|RESULT)|RTS_ENEMY_DIRECTOR' | ForEach-Object { $_.Line }
 }
 
 if ($Suite -in @('Economy','All')) {
@@ -82,6 +105,15 @@ if ($Suite -in @('Trench','All')) {
 	Select-String -Path $Log -Pattern 'SKIRMISH_DEFENSE_|RTS_SKIRMISH_TRENCH' | Select-Object -Last 14 | ForEach-Object { $_.Line }
 }
 
+# A Defensive Soviet AI with its construction crane: the crane's outer trench lines get dug and its queue builds a bunker.
+if ($Suite -in @('TrenchCrane','All')) {
+	$Log = Invoke-SkirmishTest 'trenchcrane' @('-game', '-SkirmishTrenchCrane', '-nullrhi')
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_TRENCH RESULT PASS'
+	if (-not $Result) { throw "Trench crane scenario did not meet its gameplay assertions. See $Log" }
+	Select-String -Path $Log -Pattern 'SKIRMISH_DEFENSE_LINE_CRANE|SKIRMISH_CRANE_QUEUE_START|RTS_SKIRMISH_TRENCH' |
+		Select-Object -Last 14 | ForEach-Object { $_.Line }
+}
+
 # The Soviet AI builds its Cold Mortar; the mortar strikes a player defense, and falls silent once destroyed.
 # Not part of 'All': it needs the Cold Mortar assets (Source/Tools/ColdMortar) and shortens the strike times.
 if ($Suite -eq 'ColdMortar') {
@@ -95,4 +127,94 @@ if ($Suite -eq 'ColdMortar') {
 	$Frozen = Select-String -Path $Log -Pattern 'RTS_FREEZESTRIKE structures inStrike=[1-9]\d* defensesFrozen=[1-9]\d* damaged=[1-9]'
 	if (-not $Frozen) { throw "The strike did not freeze and damage the player defense. See $Log" }
 	Write-Output $Result.Line
+}
+
+# The Soviet AI builds its air drop field; the field gets paratroopers and a vehicle on chains, one aircraft each,
+# landed units leave the pad, and no drop starts once the field is destroyed (the test shortens the interval).
+# Not part of 'All': it needs the field's assets (Source/Tools/AirDropField).
+if ($Suite -eq 'AirDropField') {
+	$Log = Invoke-SkirmishTest 'airdropfield' @('-game', '-SkirmishAirDropField', '-nullrhi')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_AIRDROPFIELD|RTS_AIRDROPFIELD' | Select-Object -Last 24 | ForEach-Object { $_.Line }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_AIRDROPFIELD RESULT PASS'
+	if (-not $Result) { throw "Air drop field scenario did not meet its gameplay assertions. See $Log" }
+	Write-Output $Result.Line
+}
+
+# A Soviet AI harvester gets one escort dropped beside it from the difficulty's list; the escort follows it, is replaced
+# after it is killed, and joins the army once the harvester is killed. Needs DA_SkirmishHarvesterEscorts
+# (Source/Tools/SkirmishAI/HarvesterEscort).
+if ($Suite -in @('HarvesterEscort','All')) {
+	$Log = Invoke-SkirmishTest 'harvesterescort' @('-game', '-SkirmishHarvesterEscort', '-nullrhi')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_HARVESTER_ESCORT|SKIRMISH_HARVESTER_ESCORT' | Select-Object -Last 30 | ForEach-Object { $_.Line }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_HARVESTER_ESCORT RESULT PASS'
+	if (-not $Result) { throw "Harvester escort scenario did not meet its gameplay assertions. See $Log" }
+	Write-Output $Result.Line
+}
+
+# Skirmish win/loss: a human HQ and two AIs judged by USkirmishOutcomeSubsystem. Outcome: the Soviet AI loses its
+# production (knockout, controller removed, leftovers self-destruct, nothing rebuilt), then the Strike Division does
+# (exactly one victory). OutcomeDefeat: the Soviet AI is the human's ally and the human HQ dies (one defeat).
+if ($Suite -in @('Outcome','All')) {
+	$Log = Invoke-SkirmishTest 'outcome' @('-game', '-SkirmishOutcome', '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_OUTCOME' | ForEach-Object { $_.Line }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_OUTCOME_TEST RESULT PASS')) { throw "Outcome scenario failed. See $Log" }
+}
+if ($Suite -in @('OutcomeDefeat','All')) {
+	$Log = Invoke-SkirmishTest 'outcome-defeat' @('-game', '-SkirmishOutcome', '-SkirmishOutcomeDefeat', '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_OUTCOME' | ForEach-Object { $_.Line }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_OUTCOME_TEST RESULT PASS')) { throw "Outcome defeat scenario failed. See $Log" }
+}
+
+# The AI builds its whole base with points to spare; the layout is measured against the world (overlaps, exit lanes and
+# paths out, harvest lanes, approach roads, defense facing, build order) and written to Saved/SkirmishAI/BaseLayout as
+# JSON, which plot_base_layout.py draws. -LayoutMap picks another map: its placed skirmish controllers are laid out.
+if ($Suite -eq 'BaseLayout') {
+	$LayoutArgs = @('-game', '-SkirmishBaseLayout', '-nullrhi', "-SkirmishBaseLayoutProfile=$LayoutProfile",
+		"-SkirmishBaseLayoutOut=$Root", '"-LogCmds=LogSkirmishConstruction Log"')
+	if ($LayoutMeasure) { $LayoutArgs += '-SkirmishBaseLayoutMeasure' }
+	if ($LayoutRival) { $LayoutArgs += '-SkirmishBaseLayoutRival' }
+	if ($LayoutRoutesOff) { $LayoutArgs += '-SkirmishRoutePlanningOff' }
+	$LayoutArgs += "-SkirmishBaseLayoutSpeed=$LayoutSpeed"
+	$LayoutName = 'baselayout-' + (Split-Path $LayoutMap -Leaf) + '-' + $LayoutProfile + $(if ($LayoutRival) { '-rival' } else { '' }) + $(if ($LayoutRoutesOff) { '-routesoff' } else { '' })
+	if ($LayoutWatch) {
+		# The windowed (non -Cmd) editor runs the game with rendering and sound; nothing waits for it to quit.
+		$WatchEditor = $Editor -replace '-Cmd\.exe$', '.exe'
+		$WatchArgs = @("`"$Project`"", $LayoutMap, '-nop4', '-DisablePlugins=Fab,BpGeneratorUltimate', '-windowed', '-ResX=1600', '-ResY=900',
+			"`"-abslog=$(Join-Path $Root "$LayoutName-watch.log")`"", '-SkirmishBaseLayoutWatch') + ($LayoutArgs | Where-Object { $_ -ne '-nullrhi' })
+		Start-Process $WatchEditor -ArgumentList $WatchArgs | Out-Null
+		Write-Output "Watch window started at speed $LayoutSpeed. It measures once the base settles and keeps running; results in $Root"
+		return
+	}
+	$Log = Invoke-SkirmishTest $LayoutName $LayoutArgs $LayoutMap
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_LAYOUT (P\d|json|RESULT)|SKIRMISH_CONSTRUCTION_PLACEMENT_FAILED' | ForEach-Object { $_.Line }
+	Get-ChildItem $Root -Filter '*.json' | ForEach-Object { python "$PSScriptRoot\BaseLayout\plot_base_layout.py" $_.FullName }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_LAYOUT RESULT PASS'
+	if (-not $Result -and -not $LayoutMeasure) { throw "Base layout has issues. See $Log" }
+}
+
+# A Soviet AI hostile to the human builds its base (no anti-air while nothing attacks it); air strike abilities aimed
+# at the base then raise its anti-air need, an anti-air position is queued and stands, and after the strikes stop the
+# need decays and a destroyed position is not rebuilt (USkirmishPerceptionComponent).
+if ($Suite -in @('Perception','All')) {
+	$Log = Invoke-SkirmishTest 'perception' @('-game', '-SkirmishPerception', '-nullrhi')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_PERCEPTION_TEST|RTS_SKIRMISH_PERCEPTION player=\d+ (need|reaction|training)' | Select-Object -Last 40 | ForEach-Object { $_.Line }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_PERCEPTION_TEST RESULT PASS'
+	if (-not $Result) { throw "Perception scenario did not meet its gameplay assertions. See $Log" }
+	Write-Output $Result.Line
+}
+
+# A lobby-path match on a real skirmish map: the AI controller is its player's registered controller, trained units reach
+# its pool and it keeps attacking, units near its base defend it against tanks dropped beside it, and a free unit takes
+# a supply point. Not part of 'All': it plays the map for several minutes with rendering.
+if ($Suite -eq 'React') {
+	$ReactPattern = 'RTS_SKIRMISH_REACT_TEST|RTS_SKIRMISH_BASE_DEFENSE|RTS_SKIRMISH_SUPPLY|RTS_SKIRMISH_ATTACK|Two enemy controllers'
+	$Log = Join-Path $Root "react-$ReactMap.log"
+	# The test exits non-zero on a failed check: its lines are printed either way.
+	try {
+		Invoke-SkirmishTest "react-$ReactMap" @('-game', '-SkirmishReact', "-SkirmishReactMap=$ReactMap", '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') "/Game/RTS_Survival/Maps/Skirmish/$ReactMap" | Out-Null
+	} catch {
+		Write-Output "$_"
+	}
+	if (Test-Path $Log) { Select-String -Path $Log -Pattern $ReactPattern | Select-Object -Last 70 | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]LogTemp: Display: ', '' } }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_REACT_TEST RESULT PASS')) { throw "React scenario failed. See $Log" }
 }

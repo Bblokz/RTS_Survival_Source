@@ -518,6 +518,11 @@ private:
 	UPROPERTY()
 	UStaticMesh* M_BuildingMesh;
 
+	// The materials authored on the mesh component when the building mesh is the component's own mesh; finishing
+	// construction puts them back so a constructed building looks like a level-placed one (empty: mesh defaults).
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInterface>> M_AuthoredBuildingMaterials;
+
 	// The progress bar widget used to show the building progress.
 	UPROPERTY()
 	TWeakObjectPtr<UTimeProgressBarWidget> M_ProgressBarWidget;
@@ -807,6 +812,7 @@ private:
 	void OnHullWeaponKilledActor(UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor);
 
 	void OnInitBuildingExpansion_SetupCollision(const bool bLetBuildingComponentAffectNavmesh) const;
+	void OnInit_CacheAuthoredBuildingMaterials();
 	void PostInit_SetupAbilities();
 	EBuildingExpansionResourceConversionState GetSavedResourceConversionState() const;
 	void SetSavedResourceConversionState(EBuildingExpansionResourceConversionState ResourceConversionState) const;

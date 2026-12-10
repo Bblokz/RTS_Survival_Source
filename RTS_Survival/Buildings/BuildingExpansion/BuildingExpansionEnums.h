@@ -225,6 +225,11 @@ enum class EBuildingExpansionType : uint8
 	// builds one in its base; while it stands, USkirmishColdMortarComponent fires freeze strikes from it at the
 	// enemy's structures, defenses first. Last in the list so no saved value moves.
 	BTX_RusColdMortar UMETA(DisplayName = "Rus Cold Mortar"),
+	// Soviet AI air drop field: the air control tower with a 21 m landing pad beside it (Rus_Bxp_AirDropField).
+	// The skirmish AI builds one in its base; while it stands, UAirDropFieldComponent brings a single transport every
+	// so often that drops paratroopers or lowers one vehicle on chains onto the pad (DA_SkirmishAirDropField).
+	// Last in the list so no saved value moves.
+	BTX_RusAirDropField UMETA(DisplayName = "Rus Air Drop Field"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -273,6 +278,8 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_RusConstructionCrane");
 	case EBuildingExpansionType::BTX_RusColdMortar:
 		return FString("BTX_RusColdMortar");
+	case EBuildingExpansionType::BTX_RusAirDropField:
+		return FString("BTX_RusAirDropField");
 	case EBuildingExpansionType::BTX_GerTrenchMG42:
 		return FString("BTX_GerTrenchMG42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck:
@@ -490,6 +497,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_GerSupplyCrane: return TEXT("Supply Crane");
 	case EBuildingExpansionType::BTX_RusConstructionCrane: return TEXT("Construction Crane");
 	case EBuildingExpansionType::BTX_RusColdMortar: return TEXT("Cold Mortar");
+	case EBuildingExpansionType::BTX_RusAirDropField: return TEXT("Air Drop Field");
 	case EBuildingExpansionType::BTX_GerTrenchMG42: return TEXT("Trench MG 42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck: return TEXT("Trench Panzerschreck");
 	case EBuildingExpansionType::BTX_GerTrenchMortar: return TEXT("Trench Mortar");

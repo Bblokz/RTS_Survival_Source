@@ -235,6 +235,14 @@ public:
 	bool TrySpendBuildingPoints(int32 Cost);
 	int32 GetBuildingPoints() const { return M_BuildingPoints; }
 	/**
+	 * @brief Difficulty bonus of a skirmish AI (USkirmishDifficultyBonusComponent); 1 everywhere else.
+	 * @param HarvestMultiplier Scales the points harvested resources convert into.
+	 * @param PassiveMultiplier Scales the points that come in by themselves over time.
+	 */
+	void SetIncomeMultipliers(const float HarvestMultiplier, const float PassiveMultiplier);
+	float GetHarvestIncomeMultiplier() const { return M_HarvestIncomeMultiplier; }
+	float GetPassiveIncomeMultiplier() const { return M_PassiveIncomeMultiplier; }
+	/**
 	 * @brief A building trainer of this AI's player finished a unit: it joins the fog hidden until seen, joins this
 	 * controller's direct-control pool (blackboard idle) and moves to a base defense position, like every trained
 	 * unit; without a defense position it moves to a stand spot near the exit that blocks no unit of this side.
@@ -366,6 +374,10 @@ private:
 
 	// See AddBuildingPoints: filled by supply deliveries, not spent yet.
 	int32 M_BuildingPoints = 0;
+	// Set by a skirmish AI's difficulty bonus; read by the refineries, the per-minute income and the skirmish
+	// construction components.
+	float M_HarvestIncomeMultiplier = 1.f;
+	float M_PassiveIncomeMultiplier = 1.f;
 	// Keeps an unaffordable picked batch active until enough training points have accumulated.
 	FEnemyStrategicAITrainingReservation M_TrainingReservation;
 	// Each paid batch owns its own timer so overlapping training batches do not interrupt each other.

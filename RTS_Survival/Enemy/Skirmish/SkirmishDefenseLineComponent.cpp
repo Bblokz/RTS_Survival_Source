@@ -1,9 +1,12 @@
 #include "SkirmishDefenseLineComponent.h"
+
+#include "AirDropField/AirDropFieldComponent.h"
 #include "SkirmishConstructionComponent.h"
 
 #include "SkirmishEnemyController.h"
 #include "SkirmishScoutingComponent.h"
 #include "SkirmishSiteChecks.h"
+#include "Algo/Reverse.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
@@ -56,9 +59,21 @@ namespace SkirmishDefenseLinePrivate
 	// How far past the ring an approach road is kept open; beyond it no line reaches.
 	constexpr float RoadKeptBeyondRadius = 3000.f;
 	constexpr float ReplanSeconds = 45.f;
+	// Attack routes from the hostile starts are traced at the first think and refreshed this often (buildings change
+	// the navmesh). A route from a start weighs this many times a scouted structure's straight-line threat: a start is
+	// where attacks are launched from; a seen pit is not.
+	constexpr float RouteRefreshSeconds = 60.f;
+	constexpr float StartRouteWeightScale = 4.f;
 
 	// A line: its slot this far to the side of the road, a spur this long straight in, then the fire trench.
 	const float SlotLateralOffsets[] = {1300.f, 1800.f, 2400.f};
+	// A standing crane adds an outer line on each side, its slot past where the first line's section ends
+	// (2400 + 1800 at most), so the two lines run on along the ring with a short gap between them.
+	const float CraneSlotLateralOffsets[] = {4300.f, 4900.f, 5500.f};
+	constexpr int32 CraneExtraApproaches = 1;
+	constexpr float CraneMetresScale = 1.8f;
+	// Two lines whose paths come this close would dig into each other.
+	constexpr float LinePathClearance = 600.f;
 	constexpr float SpurLength = 450.f;
 	constexpr float SpurPointSpacing = 75.f;
 	constexpr float SectionLength = 1800.f;
@@ -279,12 +294,25 @@ void USkirmishDefenseLineComponent::EndPlay(const EEndPlayReason::Type EndPlayRe
 void USkirmishDefenseLineComponent::Think()
 {
 	const ASkirmishEnemyController* Controller = Cast<ASkirmishEnemyController>(GetOwner());
-	if (not IsValid(Controller) || not GetCanPlan(*Controller))
+	if (not IsValid(Controller) || Controller->GetIsStrikeDivision() || not IsValid(GetWorld()))
 	{
 		return;
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
 	UpdateSites(*Controller);
+	// Routes are known from the start, before any line is planned: the base planner places its first buildings by them.
+	for (FSkirmishDefenseSite& Site : M_Sites)
+	{
+		if (Now >= Site.NextRouteTime)
+		{
+			UpdateRoutes(Site, *Controller);
+			Site.NextRouteTime = Now + SDL::RouteRefreshSeconds;
+		}
+	}
+	if (not GetCanPlan(*Controller))
+	{
+		return;
+	}
 	FKeepOut KeepOut = MakeKeepOut();
 	const auto AddAllRoads = [this](FKeepOut& Into)
 	{
@@ -297,11 +325,13 @@ void USkirmishDefenseLineComponent::Think()
 	AddAllRoads(KeepOut);
 	for (FSkirmishDefenseSite& Site : M_Sites)
 	{
-		const int32 MaxApproaches = Site.bIsHome ? SDL::HomeMaxApproaches : SDL::ExpansionMaxApproaches;
 		const bool bWantsPlan = not Site.bIsPlanned
-			|| (Site.ApproachYaws.Num() < MaxApproaches && Now >= Site.NextReplanTime);
+			|| (Site.ApproachYaws.Num() < GetMaxApproaches(Site) && Now >= Site.NextReplanTime);
 		if (bWantsPlan && GetIsSiteReady(Site))
 		{
+			// Traced again now: buildings started since the last trace block the road, and a road through one is no road.
+			UpdateRoutes(Site, *Controller);
+			Site.NextRouteTime = Now + SDL::RouteRefreshSeconds;
 			PlanApproaches(Site, *Controller, KeepOut);
 			Site.NextReplanTime = Now + SDL::ReplanSeconds;
 		}
@@ -310,10 +340,47 @@ void USkirmishDefenseLineComponent::Think()
 	AddAllRoads(KeepOut);
 	for (FSkirmishDefenseSite& Site : M_Sites)
 	{
-		if (Site.bIsPlanned && (Site.bIsHome || GetIsSiteReady(Site)))
+		if (not Site.bIsPlanned || (not Site.bIsHome && not GetIsSiteReady(Site)))
 		{
-			TryDigNextLine(Site, KeepOut, Now);
+			continue;
 		}
+		if (bM_HasStandingCrane)
+		{
+			ExtendLinesForCrane(Site, KeepOut);
+		}
+		TryDigNextLine(Site, KeepOut, Now);
+	}
+}
+
+int32 USkirmishDefenseLineComponent::GetMaxApproaches(const FSkirmishDefenseSite& Site) const
+{
+	const int32 Base = Site.bIsHome ? SDL::HomeMaxApproaches : SDL::ExpansionMaxApproaches;
+	return Base + (bM_HasStandingCrane ? SDL::CraneExtraApproaches : 0);
+}
+
+float USkirmishDefenseLineComponent::GetMaxMetres(const FSkirmishDefenseSite& Site) const
+{
+	const float Base = Site.bIsHome ? SDL::HomeMaxMetres : SDL::ExpansionMaxMetres;
+	return bM_HasStandingCrane ? Base * SDL::CraneMetresScale : Base;
+}
+
+void USkirmishDefenseLineComponent::ExtendLinesForCrane(FSkirmishDefenseSite& Site, const FKeepOut& KeepOut)
+{
+	for (; Site.CraneExtendedApproaches < Site.ApproachYaws.Num(); ++Site.CraneExtendedApproaches)
+	{
+		const float ApproachYaw = Site.ApproachYaws[Site.CraneExtendedApproaches];
+		const int32 LinesBefore = Site.Lines.Num();
+		for (const float Side : {1.f, -1.f})
+		{
+			(void)TryAddLine(Site, ApproachYaw, Side, KeepOut, SDL::CraneSlotLateralOffsets);
+		}
+		for (int32 Index = LinesBefore; Index < Site.Lines.Num(); ++Index)
+		{
+			Site.Lines[Index].bCraneLine = true;
+		}
+		// An approach whose outer lines found no room is not retried: the ring there is taken or blocked.
+		UE_LOG(LogSkirmishDefenseLines, Log, TEXT("SKIRMISH_DEFENSE_LINE_CRANE_EXTENDED site=%s home=%d approach_yaw=%.1f lines=%d"),
+		       *Site.Centre.ToCompactString(), Site.bIsHome ? 1 : 0, ApproachYaw, Site.Lines.Num() - LinesBefore);
 	}
 }
 
@@ -339,6 +406,17 @@ void USkirmishDefenseLineComponent::UpdateSites(const ASkirmishEnemyController& 
 		{
 			M_OwnBuildings.Add(*Building);
 		}
+	}
+	const bool bHadStandingCrane = bM_HasStandingCrane;
+	bM_HasStandingCrane = M_OwnBuildings.ContainsByPredicate([](const TWeakObjectPtr<ABuildingExpansion>& Building)
+	{
+		return Building.IsValid() && Building->GetIsStanding()
+			&& Building->GetBuildingExpansionType() == SDL::EBxp::BTX_RusConstructionCrane;
+	});
+	if (bHadStandingCrane != bM_HasStandingCrane)
+	{
+		UE_LOG(LogSkirmishDefenseLines, Log, TEXT("SKIRMISH_DEFENSE_LINE_CRANE player=%d standing=%d"), Player,
+		       bM_HasStandingCrane ? 1 : 0);
 	}
 	if (M_Sites.IsEmpty())
 	{
@@ -423,10 +501,50 @@ USkirmishDefenseLineComponent::FKeepOut USkirmishDefenseLineComponent::MakeKeepO
 		Footprint.LocalBox = FBox2D(FVector2D(MeshBox.Min * Scale), FVector2D(MeshBox.Max * Scale));
 		const bool bProduction = SDL::IsProductionType(Building->GetBuildingExpansionType());
 		Footprint.Clearance = bProduction ? SDL::ProductionClearance : SDL::OtherClearance;
-		Footprint.ApronLength = bProduction ? SDL::ProductionApron : 0.f;
+		const TOptional<SkirmishSiteChecks::FTrainingExitPose> Exit = SkirmishSiteChecks::FindBuiltTrainingExit(*Building);
+		// A training building's units leave by its exit (the factory's +X): that lane is kept clear instead of +Y.
+		Footprint.ApronLength = bProduction && not Exit.IsSet() ? SDL::ProductionApron : 0.f;
+		const FRotator BuildingRotation = Building->GetActorRotation();
+		if (Exit.IsSet())
+		{
+			const SkirmishSiteChecks::FExitLane Lane = SkirmishSiteChecks::MakeExitLane(Exit->Transform, Exit->bVehicle);
+			FBuildingFootprint& LaneFootprint = KeepOut.Buildings.AddDefaulted_GetRef();
+			LaneFootprint.Transform = Lane.ToTransform(Building->GetActorLocation().Z);
+			// Back to the door: the lane starts a little in front of the exit.
+			constexpr double LaneBackToExit = 100.;
+			LaneFootprint.LocalBox = FBox2D(FVector2D(-Lane.HalfLength - LaneBackToExit, -Lane.HalfWidth),
+			                                FVector2D(Lane.HalfLength, Lane.HalfWidth));
+			LaneFootprint.Clearance = SDL::OtherClearance;
+		}
+		// Solid parts beside a base building's main mesh (the refinery's crane platform and annex) block trenches too.
+		TInlineComponentArray<UStaticMeshComponent*> Parts(Building.Get());
+		for (const UStaticMeshComponent* Part : Parts)
+		{
+			if (not bProduction || Part == Mesh || not IsValid(Part->GetStaticMesh())
+				|| Part->GetCollisionEnabled() != ECollisionEnabled::QueryAndPhysics)
+			{
+				continue;
+			}
+			const FBox PartBox = Part->GetStaticMesh()->GetBoundingBox();
+			const FVector PartScale = Part->GetComponentScale();
+			FBuildingFootprint& PartFootprint = KeepOut.Buildings.AddDefaulted_GetRef();
+			PartFootprint.Transform = FTransform(BuildingRotation, Part->GetComponentLocation());
+			PartFootprint.LocalBox = FBox2D(FVector2D(PartBox.Min * PartScale), FVector2D(PartBox.Max * PartScale));
+			PartFootprint.Clearance = SDL::OtherClearance;
+		}
 		if (Building->FindComponentByClass<USovietRefineryComponent>())
 		{
 			Refineries.Add(Building->GetActorLocation());
+		}
+		// An air drop field's landing pad lies beside its tower, outside the tower mesh: keep the lines off it too.
+		if (const UAirDropFieldComponent* AirDropField = Building->FindComponentByClass<UAirDropFieldComponent>())
+		{
+			const float PadHalf = AirDropField->GetPadHalfExtent();
+			FBuildingFootprint& Pad = KeepOut.Buildings.AddDefaulted_GetRef();
+			Pad.Transform = FTransform(Building->GetActorRotation(), AirDropField->GetLandingPoint());
+			Pad.LocalBox = FBox2D(FVector2D(-PadHalf, -PadHalf), FVector2D(PadHalf, PadHalf));
+			Pad.Clearance = SDL::OtherClearance;
+			Pad.ApronLength = 0.f;
 		}
 	}
 	for (TActorIterator<ACPPResourceMaster> Field(GetWorld()); Field; ++Field)
@@ -463,8 +581,42 @@ void USkirmishDefenseLineComponent::PlanApproaches(FSkirmishDefenseSite& Site, c
 		TArray<FVector> Road;
 	};
 	TArray<FApproach> Approaches;
+	const auto AddApproach = [&Approaches](const float Yaw, const float Weight, TArray<FVector>&& Road)
+	{
+		FApproach* Same = Approaches.FindByPredicate([Yaw](const FApproach& Approach)
+		{
+			return FMath::Abs(FRotator::NormalizeAxis(Approach.Yaw - Yaw)) < SDL::ApproachMergeDegrees;
+		});
+		if (Same)
+		{
+			Same->Weight += Weight;
+			return;
+		}
+		Approaches.Add({Yaw, Weight, MoveTemp(Road)});
+	};
+	// The hostile starts' own routes first: where their attacks really come in.
+	const bool bUseRoutes = SkirmishSiteChecks::GetIsRoutePlanningEnabled();
+	for (const FSkirmishThreatRoute& Route : bUseRoutes ? Site.Routes : TArray<FSkirmishThreatRoute>())
+	{
+		TArray<FVector> Road(Route.Points);
+		Algo::Reverse(Road);
+		const TOptional<float> Yaw = GetApproachYawOfRoad(Site, Road);
+		if (Yaw.IsSet())
+		{
+			AddApproach(Yaw.GetValue(), Route.Weight * SDL::StartRouteWeightScale, MoveTemp(Road));
+		}
+	}
 	for (const FVector& Threat : GetThreatPoints(Controller))
 	{
+		// A start with a traced route is already counted; its straight line would only duplicate it.
+		const bool bRouted = bUseRoutes && Site.Routes.ContainsByPredicate([&Threat](const FSkirmishThreatRoute& Route)
+		{
+			return FVector::DistSquared2D(Route.Origin, Threat) < FMath::Square(SDL::ThreatMergeDistance);
+		});
+		if (bRouted)
+		{
+			continue;
+		}
 		TArray<FVector> Road;
 		const TOptional<float> Yaw = FindApproachYaw(Site, Threat, Road);
 		if (not Yaw.IsSet())
@@ -473,16 +625,7 @@ void USkirmishDefenseLineComponent::PlanApproaches(FSkirmishDefenseSite& Site, c
 		}
 		// Nearer enemies are the likelier attackers.
 		const float Weight = 1.f / FMath::Max(SDL::MinimumThreatWeightDistance, static_cast<float>(FVector::Dist2D(Threat, Site.Centre)));
-		FApproach* Same = Approaches.FindByPredicate([&Yaw](const FApproach& Approach)
-		{
-			return FMath::Abs(FRotator::NormalizeAxis(Approach.Yaw - Yaw.GetValue())) < SDL::ApproachMergeDegrees;
-		});
-		if (Same)
-		{
-			Same->Weight += Weight;
-			continue;
-		}
-		Approaches.Add({Yaw.GetValue(), Weight, MoveTemp(Road)});
+		AddApproach(Yaw.GetValue(), Weight, MoveTemp(Road));
 	}
 	if (Approaches.IsEmpty() && not Site.bHasReportedNoApproach)
 	{
@@ -498,7 +641,7 @@ void USkirmishDefenseLineComponent::PlanApproaches(FSkirmishDefenseSite& Site, c
 	{
 		PlanKeepOut.Roads.Add(Approach.Road);
 	}
-	const int32 MaxApproaches = Site.bIsHome ? SDL::HomeMaxApproaches : SDL::ExpansionMaxApproaches;
+	const int32 MaxApproaches = GetMaxApproaches(Site);
 	for (FApproach& Approach : Approaches)
 	{
 		if (Site.ApproachYaws.Num() >= MaxApproaches)
@@ -516,7 +659,7 @@ void USkirmishDefenseLineComponent::PlanApproaches(FSkirmishDefenseSite& Site, c
 		const int32 LinesBefore = Site.Lines.Num();
 		for (const float Side : {1.f, -1.f})
 		{
-			(void)TryAddLine(Site, Approach.Yaw, Side, PlanKeepOut);
+			(void)TryAddLine(Site, Approach.Yaw, Side, PlanKeepOut, SDL::SlotLateralOffsets);
 		}
 		// An approach that got no line (a cliff, the map edge, buildings) is still remembered, so it is not retried
 		// every replan; its road stays open.
@@ -648,36 +791,43 @@ TOptional<float> USkirmishDefenseLineComponent::FindApproachYaw(const FSkirmishD
 			OutRoad = Path->PathPoints;
 		}
 	}
-	TOptional<FVector2D> Crossing = SDL::FindRingCrossing(Site, OutRoad);
-	if (not Crossing.IsSet())
+	TOptional<float> Yaw = GetApproachYawOfRoad(Site, OutRoad);
+	if (not Yaw.IsSet())
 	{
 		// The path ended inside the ring: the centre is boxed in by the base's own buildings, or the threat cannot be
 		// reached from it. The straight line still tells which side the threat is on; without it the site got no lines.
 		OutRoad = {Site.Centre, Threat};
-		Crossing = SDL::FindRingCrossing(Site, OutRoad);
+		Yaw = GetApproachYawOfRoad(Site, OutRoad);
 	}
+	return Yaw;
+}
+
+TOptional<float> USkirmishDefenseLineComponent::GetApproachYawOfRoad(const FSkirmishDefenseSite& Site,
+                                                                     TArray<FVector>& InOutRoad) const
+{
+	const TOptional<FVector2D> Crossing = SDL::FindRingCrossing(Site, InOutRoad);
 	if (not Crossing.IsSet())
 	{
 		return {};
 	}
 	// Only the stretch around the ring matters for the lines; the rest of the road is far away.
 	const float KeptRadius = Site.Radius + SDL::RoadKeptBeyondRadius;
-	OutRoad.RemoveAll([&Site, KeptRadius](const FVector& Point)
+	InOutRoad.RemoveAll([&Site, KeptRadius](const FVector& Point)
 	{
 		return FVector::DistSquared2D(Point, Site.Centre) > FMath::Square(KeptRadius);
 	});
-	if (OutRoad.Num() < 2)
+	if (InOutRoad.Num() < 2)
 	{
-		OutRoad = {Site.Centre, Site.Centre + FVector(Crossing->GetSafeNormal() * KeptRadius, 0.f)};
+		InOutRoad = {Site.Centre, Site.Centre + FVector(Crossing->GetSafeNormal() * KeptRadius, 0.f)};
 	}
 	return FMath::RadiansToDegrees(FMath::Atan2(Crossing->Y, Crossing->X));
 }
 
 bool USkirmishDefenseLineComponent::TryAddLine(FSkirmishDefenseSite& Site, const float ApproachYaw, const float Side,
-                                               const FKeepOut& KeepOut) const
+                                               const FKeepOut& KeepOut, const TConstArrayView<float> SlotLateralOffsets) const
 {
 	const FVector2D Centre(Site.Centre);
-	for (const float Lateral : SDL::SlotLateralOffsets)
+	for (const float Lateral : SlotLateralOffsets)
 	{
 		const float SlotYaw = ApproachYaw + Side * FMath::RadiansToDegrees(Lateral / Site.Radius);
 		const FVector2D Outward = SDL::YawVector(SlotYaw);
@@ -701,10 +851,38 @@ bool USkirmishDefenseLineComponent::TryAddLine(FSkirmishDefenseSite& Site, const
 			const float ArcYaw = SlotYaw + Side * FMath::RadiansToDegrees(Along / Site.Radius);
 			Line.Path.Add(Centre + SDL::YawVector(ArcYaw) * Site.Radius);
 		}
+		// Lines of neighbouring approaches (and a crane's outer lines) run along the same ring.
+		if (not GetIsPathClearOfLines(Line.Path))
+		{
+			continue;
+		}
 		Site.Lines.Add(MoveTemp(Line));
 		return true;
 	}
 	return false;
+}
+
+bool USkirmishDefenseLineComponent::GetIsPathClearOfLines(const TArray<FVector2D>& Path) const
+{
+	const float ClearanceSquared = FMath::Square(SDL::LinePathClearance);
+	for (const FSkirmishDefenseSite& Other : M_Sites)
+	{
+		for (const FSkirmishDefenseLine& Line : Other.Lines)
+		{
+			for (const FVector2D& Point : Path)
+			{
+				for (int32 Index = 0; Index + 1 < Line.Path.Num(); ++Index)
+				{
+					const FVector2D Closest = FMath::ClosestPointOnSegment2D(Point, Line.Path[Index], Line.Path[Index + 1]);
+					if (FVector2D::DistSquared(Closest, Point) < ClearanceSquared)
+					{
+						return false;
+					}
+				}
+			}
+		}
+	}
+	return true;
 }
 
 bool USkirmishDefenseLineComponent::GetIsPitZoneUsable(const FSkirmishDefenseSite& Site, const FVector2D& PitCentre,
@@ -745,7 +923,7 @@ bool USkirmishDefenseLineComponent::GetIsPitZoneUsable(const FSkirmishDefenseSit
 
 void USkirmishDefenseLineComponent::TryDigNextLine(FSkirmishDefenseSite& Site, const FKeepOut& KeepOut, const float Now)
 {
-	const float MaxMetres = Site.bIsHome ? SDL::HomeMaxMetres : SDL::ExpansionMaxMetres;
+	const float MaxMetres = GetMaxMetres(Site);
 	if (Now < Site.NextDigTime || Site.DugMetres >= MaxMetres)
 	{
 		return;
@@ -994,6 +1172,168 @@ bool USkirmishDefenseLineComponent::GetIsSiteReserved(const FTransform& Site, co
 			if (bSlotOpen && not Line.Pit.IsValid() && IsInFootprint(Line.PlannedPitCentre, SDL::ReservedPitZone))
 			{
 				return true;
+			}
+		}
+	}
+	return false;
+}
+
+TArray<FVector> USkirmishDefenseLineComponent::GetAttackOrigins(const ASkirmishEnemyController& Controller) const
+{
+	const int32 Player = Controller.GetControlledPlayer();
+	TArray<FVector> Origins;
+	for (TActorIterator<ASkirmishEnemyController> Other(GetWorld()); Other; ++Other)
+	{
+		if (*Other != &Controller && FRTSPlayers::AreHostile(Player, Other->GetControlledPlayer()))
+		{
+			Origins.Add(Other->GetActorLocation());
+		}
+	}
+	FVector HumanHQ;
+	if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(this, HumanHQ))
+	{
+		Origins.Add(HumanHQ);
+	}
+	return Origins;
+}
+
+void USkirmishDefenseLineComponent::UpdateRoutes(FSkirmishDefenseSite& Site, const ASkirmishEnemyController& Controller)
+{
+	UWorld& World = *GetWorld();
+	const ANavigationData* NavData = SkirmishSiteChecks::FindAttackNavData(World);
+	TArray<FSkirmishThreatRoute> Routes;
+	for (const FVector& Origin : GetAttackOrigins(Controller))
+	{
+		FSkirmishThreatRoute Route;
+		Route.Origin = Origin;
+		bool bPartial = true;
+		Route.Points = SkirmishSiteChecks::FindStagedPath(World, NavData, Origin, Site.Centre, bPartial);
+		// Without any route the straight line still tells the side; a base keeps tanks out of its core, so a route
+		// usually stops at its edge and the attack carries on to the centre.
+		if (Route.Points.Num() < 2)
+		{
+			Route.Points = {Origin};
+		}
+		if (FVector::DistSquared2D(Route.Points.Last(), Site.Centre) > 1.)
+		{
+			Route.Points.Add(Site.Centre);
+		}
+		double Length = 0.;
+		for (int32 Index = 1; Index < Route.Points.Num(); ++Index)
+		{
+			Length += FVector::Dist2D(Route.Points[Index - 1], Route.Points[Index]);
+		}
+		Route.Weight = 1.f / FMath::Max(SDL::MinimumThreatWeightDistance, static_cast<float>(Length));
+		const bool bWasKnown = Site.Routes.ContainsByPredicate([&Origin](const FSkirmishThreatRoute& Known)
+		{
+			return FVector::DistSquared2D(Known.Origin, Origin) < 1.;
+		});
+		if (not bWasKnown)
+		{
+			UE_LOG(LogSkirmishDefenseLines, Log, TEXT("SKIRMISH_THREAT_ROUTE player=%d site=%s home=%d origin=%s length_m=%.0f partial=%d points=%d"),
+			       Controller.GetControlledPlayer(), *Site.Centre.ToCompactString(), Site.bIsHome ? 1 : 0,
+			       *Origin.ToCompactString(), Length / 100., bPartial ? 1 : 0, Route.Points.Num());
+		}
+		Routes.Add(MoveTemp(Route));
+	}
+	Routes.Sort([](const FSkirmishThreatRoute& First, const FSkirmishThreatRoute& Second) { return First.Weight > Second.Weight; });
+	Site.Routes = MoveTemp(Routes);
+}
+
+TArray<FSkirmishRouteEntry> USkirmishDefenseLineComponent::GetRouteEntries(const FVector& Anchor, const float Radius) const
+{
+	TArray<FSkirmishRouteEntry> Entries;
+	const FSkirmishDefenseSite* Nearest = nullptr;
+	double NearestDistance = FMath::Square(SDL::ExpansionSeparation);
+	for (const FSkirmishDefenseSite& Site : M_Sites)
+	{
+		const double Distance = FVector::DistSquared2D(Site.Centre, Anchor);
+		if (not Site.Routes.IsEmpty() && Distance < NearestDistance)
+		{
+			Nearest = &Site;
+			NearestDistance = Distance;
+		}
+	}
+	if (Nearest == nullptr)
+	{
+		return Entries;
+	}
+	const double RadiusSquared = FMath::Square(Radius);
+	for (const FSkirmishThreatRoute& Route : Nearest->Routes)
+	{
+		// Walking in from the origin, the first point inside the ring. A long straight segment can pass through the
+		// ring with both ends outside it: the crossing is solved on the segment, not looked for at its points.
+		for (int32 Index = 1; Index < Route.Points.Num(); ++Index)
+		{
+			const FVector2D From(Route.Points[Index - 1] - Anchor);
+			const FVector2D Delta = FVector2D(Route.Points[Index] - Anchor) - From;
+			const double A = Delta.SizeSquared();
+			const double B = 2. * FVector2D::DotProduct(From, Delta);
+			const double C = From.SizeSquared() - RadiusSquared;
+			if (C <= 0.)
+			{
+				Entries.Add({Route.Points[Index - 1], Route.Weight, Route.Points});
+				break;
+			}
+			const double Discriminant = B * B - 4. * A * C;
+			if (A < KINDA_SMALL_NUMBER || Discriminant < 0.)
+			{
+				continue;
+			}
+			const double T = (-B - FMath::Sqrt(Discriminant)) / (2. * A);
+			if (T < 0. || T > 1.)
+			{
+				continue;
+			}
+			const FVector Entry = FMath::Lerp(Route.Points[Index - 1], Route.Points[Index], T);
+			Entries.Add({Entry, Route.Weight, Route.Points});
+			break;
+		}
+	}
+	return Entries;
+}
+
+TArray<FVector> USkirmishDefenseLineComponent::GetApproachTargets(const FVector& Anchor) const
+{
+	TArray<FVector> Targets;
+	const FSkirmishDefenseSite* Nearest = nullptr;
+	double NearestDistance = FMath::Square(SDL::ExpansionSeparation);
+	for (const FSkirmishDefenseSite& Site : M_Sites)
+	{
+		const double Distance = FVector::DistSquared2D(Site.Centre, Anchor);
+		if (Site.bIsPlanned && Distance < NearestDistance)
+		{
+			Nearest = &Site;
+			NearestDistance = Distance;
+		}
+	}
+	if (Nearest == nullptr)
+	{
+		return Targets;
+	}
+	for (const float Yaw : Nearest->ApproachYaws)
+	{
+		Targets.Add(Nearest->Centre + FVector(SDL::YawVector(Yaw) * (Nearest->Radius + SDL::RoadKeptBeyondRadius), 0.f));
+	}
+	return Targets;
+}
+
+bool USkirmishDefenseLineComponent::GetIsOnApproachRoad(const FTransform& Site, const FVector2D& HalfExtent) const
+{
+	for (const FSkirmishDefenseSite& DefenseSite : M_Sites)
+	{
+		for (const TArray<FVector>& Road : DefenseSite.ApproachPaths)
+		{
+			for (const float X : {-1.f, 0.f, 1.f})
+			{
+				for (const float Y : {-1.f, 0.f, 1.f})
+				{
+					const FVector Corner = Site.TransformPosition(FVector(X * HalfExtent.X, Y * HalfExtent.Y, 0.f));
+					if (SDL::DistanceToPolyline2D(Corner, Road) < SDL::RoadClearance)
+					{
+						return true;
+					}
+				}
 			}
 		}
 	}

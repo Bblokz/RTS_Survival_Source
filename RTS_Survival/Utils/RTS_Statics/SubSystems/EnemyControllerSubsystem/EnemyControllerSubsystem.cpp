@@ -92,6 +92,21 @@ void UEnemyControllerSubsystem::SetEnemyController(AEnemyController* NewEnemyCon
     M_EnemyControllersByPlayer[ControlledPlayer] = NewEnemyController;
 }
 
+void UEnemyControllerSubsystem::ClearEnemyController(const AEnemyController* EnemyController)
+{
+    if (EnemyController == nullptr)
+    {
+        return;
+    }
+    for (TWeakObjectPtr<AEnemyController>& PlayerSlot : M_EnemyControllersByPlayer)
+    {
+        if (PlayerSlot.Get() == EnemyController)
+        {
+            PlayerSlot.Reset();
+        }
+    }
+}
+
 void UEnemyControllerSubsystem::EnsurePlayerSlots()
 {
     if (M_EnemyControllersByPlayer.Num() < RTSPlayers::PlayerArraySize)

@@ -850,15 +850,17 @@ void ACPPGameState::SetupNomadicTrainingOptionsForFaction()
 	{
 	case ERTSFaction::GerBreakthroughDoctrine:
 		SetupBreakThroughTrainingOptions();
-		return;
+		break;
 	case ERTSFaction::GerStrikeDivision:
 	case ERTSFaction::GerItalianFaction:
 		SetupStrikeDivisionTrainingOptions();
-		return;
+		break;
 	default:
 		SetupStrikeDivisionTrainingOptions();
-		return;
+		break;
 	}
+	// Every German faction deploys the same nomadic building blueprints, so all of them get the same expansions.
+	AddGerBuildingBxpOptions();
 }
 
 void ACPPGameState::SetupBreakThroughTrainingOptions()
@@ -1012,11 +1014,9 @@ void ACPPGameState::SetupStrikeDivisionTrainingOptions()
 		FTrainingOption(),
 		FTrainingOption()
 	};
-
-	AddStrikeDivisionBxpOptions();
 }
 
-void ACPPGameState::AddStrikeDivisionBxpOptions()
+void ACPPGameState::AddGerBuildingBxpOptions()
 {
 	auto AddOptions = [this](const ENomadicSubtype Subtype, const TArray<FBxpOptionData>& StrikeDivisionOptions)
 	{
@@ -1024,8 +1024,8 @@ void ACPPGameState::AddStrikeDivisionBxpOptions()
 		if (not NomadicData)
 		{
 			RTSFunctionLibrary::ReportError(FString::Printf(
-				TEXT("No player nomadic data for %s; cannot add its Strike Division options."
-					"\n At function ACPPGameState::AddStrikeDivisionBxpOptions"), *UEnum::GetValueAsString(Subtype)));
+				TEXT("No player nomadic data for %s; cannot add its building mesh expansion options."
+					"\n At function ACPPGameState::AddGerBuildingBxpOptions"), *UEnum::GetValueAsString(Subtype)));
 			return;
 		}
 		for (const FBxpOptionData& Option : StrikeDivisionOptions)
@@ -1041,7 +1041,7 @@ void ACPPGameState::AddStrikeDivisionBxpOptions()
 			}
 		}
 	};
-	// The flak stand replaces the plain 37mm Flak on this faction's refinery.
+	// The flak stand replaces the plain 37mm Flak on the refinery.
 	if (FNomadicData* RefineryData = M_TPlayerNomadicDataHashMap.Find(ENomadicSubtype::Nomadic_GerRefinery))
 	{
 		RefineryData->BuildingExpansionOptions.RemoveAll([](const FBxpOptionData& Existing)
@@ -1050,7 +1050,8 @@ void ACPPGameState::AddStrikeDivisionBxpOptions()
 		});
 	}
 	// The Kaskade, the flak stand, the Schreck frame, the smelter, the radio van, the Wurfrahmen shop, the sniper loft and
-	// the Schuerzen rack are drawn on the Strike Division's building meshes, so only this faction's buildings offer them.
+	// the Schuerzen rack are drawn on the German nomadic building meshes, which every German faction (Strike Division,
+	// Breakthrough, Italian) deploys, so all of them offer these.
 	AddOptions(ENomadicSubtype::Nomadic_GerRefinery, InitBxpOptions({
 		           AsEconomic(EBuildingExpansionType::BTX_RefKaskade),
 		           AsDefense(EBuildingExpansionType::BTX_RefFlakStand)
@@ -1954,7 +1955,9 @@ void ACPPGameState::InitAllGameBombWeapons()
 		return std::max(70, 90 - penalty);
 	};
 	
-	const float BombAOEDmgMlt = 2.5f;
+	// Bomb splash is scaled up from the per-bomb base values: 3.5x damage over a 1.35x wider radius.
+	const float BombAOEDmgMlt = 3.5f;
+	const float BombAOERangeMlt = 1.35f;
 
 	// ======================================================
 	// Bomb weapon data declarations
@@ -1976,7 +1979,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.BaseCooldown = 1;
 	WeaponData.CooldownFlux = CooldownFluxPercentage;
 	WeaponData.Accuracy = GetAccuracy(250);
-	WeaponData.ShrapnelRange = 500;
+	WeaponData.ShrapnelRange = 500 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 110 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(250);
 	WeaponData.ShrapnelPen = 60;
@@ -1991,7 +1994,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(500);
 	WeaponData.Accuracy = GetAccuracy(500);
-	WeaponData.ShrapnelRange = 800;
+	WeaponData.ShrapnelRange = 800 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 200 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(500);
 	WeaponData.ShrapnelPen = 70;
@@ -2005,7 +2008,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(400);
 	WeaponData.Accuracy = GetAccuracy(400);
-	WeaponData.ShrapnelRange = 600;
+	WeaponData.ShrapnelRange = 600 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 180 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(400);
 	WeaponData.ShrapnelPen = 70;
@@ -2019,7 +2022,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(1000);
 	WeaponData.Accuracy = GetAccuracy(1000);
-	WeaponData.ShrapnelRange = 1500;
+	WeaponData.ShrapnelRange = 1500 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 400 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(1000);
 	WeaponData.ShrapnelPen = 70;
@@ -2033,7 +2036,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(700);
 	WeaponData.Accuracy = GetAccuracy(700);
-	WeaponData.ShrapnelRange = 1100;
+	WeaponData.ShrapnelRange = 1100 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 250 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(700);
 	WeaponData.ShrapnelPen = 70;
@@ -2047,7 +2050,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(800);
 	WeaponData.Accuracy = GetAccuracy(800);
-	WeaponData.ShrapnelRange = 1000;
+	WeaponData.ShrapnelRange = 1000 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 300 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(800);
 	WeaponData.ShrapnelPen = 70;
@@ -2061,7 +2064,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(1500);
 	WeaponData.Accuracy = GetAccuracy(1500);
-	WeaponData.ShrapnelRange = 1800;
+	WeaponData.ShrapnelRange = 1800 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 600 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(1500);
 	WeaponData.ShrapnelPen = 95;
@@ -2075,7 +2078,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(2000);
 	WeaponData.Accuracy = GetAccuracy(2000);
-	WeaponData.ShrapnelRange = 1800;
+	WeaponData.ShrapnelRange = 1800 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 1000 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(2000);
 	WeaponData.ShrapnelPen = GetShrapnelPen(2000);
@@ -2089,7 +2092,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(3000);
 	WeaponData.Accuracy = GetAccuracy(3000);
-	WeaponData.ShrapnelRange =2500; 
+	WeaponData.ShrapnelRange = 2500 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 1000 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(3000);
 	WeaponData.ShrapnelPen = GetShrapnelPen(3000);
@@ -2103,7 +2106,7 @@ void ACPPGameState::InitAllGameBombWeapons()
 	WeaponData.ArmorPenMaxRange = WeaponData.ArmorPen;
 	WeaponData.ReloadSpeed = GetReloadSpeed(5000);
 	WeaponData.Accuracy = GetAccuracy(5000);
-	WeaponData.ShrapnelRange = 3000;
+	WeaponData.ShrapnelRange = 3000 * BombAOERangeMlt;
 	WeaponData.ShrapnelDamage = 1500 * BombAOEDmgMlt;
 	WeaponData.ShrapnelParticles = GetShrapnelParticles(5000);
 	WeaponData.ShrapnelPen = GetShrapnelPen(5000);
@@ -6938,6 +6941,31 @@ void ACPPGameState::InitAllGameLightTankData()
 		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_T70F, TankData);
 	}
 
+	// T-50: a scaled-down T-34 with sloped 37mm plates; one light tank shot tougher than the T-70, as fast as the BT-7
+	// and with the T-70's 20-K 45mm gun. Placeholder balance derived from the T-70; the owner has not tuned it.
+	{
+		const float T50ExpWorthMlt = 1.4f;
+		const int32 T50RadixiteCostOffset = 25;
+		const int32 T50VehiclePartsCostOffset = 50;
+
+		TankData.MaxHealth = LightTankHealthBase + 2 * OneLightTankShotHp;
+		TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetILightArmorResistances(TankData.MaxHealth);
+		TankData.VehicleRotationSpeed = 50 * TankTurnRateMultiplier;
+		TankData.TurretRotationSpeed = 16 * TankTurretTurnRateMultiplier;
+		TankData.VehicleMaxSpeedKmh = 50;
+		TankData.VehicleReverseSpeedKmh = 22;
+		TankData.VisionRadius = T1TankVisionRadius;
+		TankData.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, Pz38t_Radixite + T50RadixiteCostOffset},
+			{ERTSResourceType::Resource_VehicleParts, PzIIF_VehicleParts + T50VehiclePartsCostOffset}
+		});
+		TankData.Abilities = BasicTankAbilities;
+		TankData.ExperienceLevels = GetLightTankExpLevels();
+		TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseLightTankExp * T50ExpWorthMlt, 5);
+		TankData.ExperienceMultiplier = 1.0f;
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_T50, TankData);
+	}
+
 	// SU-76 (light TD)
 	{
 		const float Su76HealthMlt = 1.2f;
@@ -9815,8 +9843,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		AsEconomic(EBuildingExpansionType::BTX_RefConverter)
 	});
 
-	// Flak and Converter; the Strike Division swaps the Flak for its flak stand and adds the Kaskade distillation
-	// (see AddStrikeDivisionBxpOptions).
+	// Flak and Converter; AddGerBuildingBxpOptions swaps the Flak for the flak stand and adds the Kaskade distillation.
 	NomadicData.MaxAmountBuildingExpansions = 3;
 	NomadicData.ExperienceLevels = GetNomadicTruckExpLevels();
 	NomadicData.ExperienceMultiplier = 1.0;
@@ -9891,7 +9918,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		AsTech(EBuildingExpansionType::BTX_GerBarrackFuelCell),
 		AsTech(EBuildingExpansionType::BTX_GerBarracksRadixReactor)
 	});
-	// Flak, fuel cell, reactor and (Strike Division only, see AddStrikeDivisionBxpOptions) the sniper loft.
+	// Flak, fuel cell, reactor and (added in AddGerBuildingBxpOptions) the sniper loft.
 	NomadicData.MaxAmountBuildingExpansions = 3;
 	NomadicData.ExperienceLevels = GetNomadicTruckExpLevels();
 	NomadicData.ExperienceMultiplier = 1.0;
@@ -9942,7 +9969,7 @@ void ACPPGameState::InitAllGameNomadicData()
 	NomadicData.BuildingExpansionOptions = InitBxpOptions({
 		AsDefense(EBuildingExpansionType::BTX_37mmFlak),
 	});
-	// Flak and (Strike Division only, see AddStrikeDivisionBxpOptions) the radio van and the Wurfrahmen shop.
+	// Flak and (added in AddGerBuildingBxpOptions) the radio van and the Wurfrahmen shop.
 	NomadicData.MaxAmountBuildingExpansions = 3;
 	NomadicData.ExperienceLevels = GetNomadicTruckExpLevels();
 	NomadicData.ExperienceMultiplier = 1.0;
@@ -9987,7 +10014,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		AsEconomic(EBuildingExpansionType::BTX_GerLFactoryFuelStorage),
 	});
 
-	// Flak, reactor, fuel storage and (Strike Division only, see AddStrikeDivisionBxpOptions) the Schreck frame.
+	// Flak, reactor, fuel storage and (added in AddGerBuildingBxpOptions) the Schreck frame.
 	NomadicData.MaxAmountBuildingExpansions = 3;
 	NomadicData.ExperienceLevels = GetNomadicTruckExpLevels();
 	NomadicData.ExperienceMultiplier = 1.0;
@@ -10113,7 +10140,7 @@ void ACPPGameState::InitAllGameNomadicData()
 		AsTech(EBuildingExpansionType::BTX_GerMarderStugFactory),
 	});
 
-	// 3: the Strike Division adds the Schuerzen rack to the Flak and the Marder/StuG factory.
+	// 3: AddGerBuildingBxpOptions adds the Schuerzen rack to the Flak and the Marder/StuG factory.
 	NomadicData.MaxAmountBuildingExpansions = 3;
 	NomadicData.ExperienceLevels = GetNomadicTruckExpLevels();
 	NomadicData.ExperienceMultiplier = 1.0;

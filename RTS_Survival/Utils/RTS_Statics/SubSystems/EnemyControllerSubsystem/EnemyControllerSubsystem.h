@@ -45,6 +45,12 @@ public:
      */
     void SetEnemyController(AEnemyController* NewEnemyController);
 
+    /**
+     * @brief Frees the player slot this controller holds, so its replacement can register while it still exists.
+     * A skirmish match needs it: its placed controllers are only the spawn template of the ones that play.
+     */
+    void ClearEnemyController(const AEnemyController* EnemyController);
+
 private:
     // Indexed by player number; a slot is empty until the controller of that player registers. The controllers
     // belong to the level, so a destroyed or unloaded one simply reads as empty again.

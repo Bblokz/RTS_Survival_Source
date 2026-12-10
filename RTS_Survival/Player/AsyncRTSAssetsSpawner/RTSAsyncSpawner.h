@@ -113,6 +113,40 @@ public:
 		& OptionalRotation,
 		const int32 OwningPlayerOverride = INDEX_NONE);
 
+	/**
+	 * @brief AsyncSpawnOptionAtLocation for a unit an AI player makes: the class comes from that player's enemy
+	 * director (UEnemyDirectorPlayersSubsystem) when it replaces the option, else from the spawner map, so two AIs
+	 * with different directors can share this spawner.
+	 * @param Player The player the unit is made for; picks the director. A player without one gets the map class.
+	 * @param TrainingOption The training option to spawn.
+	 * @param Location The location where the unit should be spawned.
+	 * @param CallbackOwner The callback is skipped when this object is gone.
+	 * @param SpawnID Handed back to the callback.
+	 * @param OnSpawnedCallback Called with the spawned actor, or nullptr when spawning failed.
+	 * @param OptionalRotation The spawn rotation.
+	 * @param OwningPlayerOverride Owner set before BeginPlay, exactly as for AsyncSpawnOptionAtLocation; kept apart
+	 * from Player because callers differ on who keeps the Blueprint's owner.
+	 * @return Whether the request could be made successfully.
+	 */
+	bool AsyncSpawnOptionForPlayer(
+		const int32 Player,
+		const FTrainingOption TrainingOption,
+		const FVector& Location,
+		TWeakObjectPtr<UObject> CallbackOwner,
+		const int32 SpawnID,
+		TFunction<void(const FTrainingOption&, AActor* SpawnedActor, const int32 ID)> OnSpawnedCallback,
+		const FRotator& OptionalRotation,
+		const int32 OwningPlayerOverride = INDEX_NONE);
+
+	/**
+	 * @brief The class AsyncSpawnOptionForPlayer spawns, for callers that spawn by exact class.
+	 * @param TrainingOption The unit type, keyed as the spawner keys it (harvesters as tanks).
+	 * @param Player The player the unit is made for.
+	 * @return The player's director class, else the mapped class; null when the spawner has no mapping.
+	 */
+	TSoftClassPtr<AActor> GetTrainingOptionClassForPlayer(const FTrainingOption& TrainingOption,
+	                                                      const int32 Player) const;
+
 	// Whether AsyncSpawnOptionAtLocation can spawn this option; lets a caller fail before it spawned anything else.
 	bool GetHasClassForTrainingOption(const FTrainingOption& TrainingOption) const
 	{
@@ -324,10 +358,14 @@ private:
 		const TSoftClassPtr<AActor>& UnitClass);
 
 	void ApplyEnemyDirectorUnitOverrides(const FEnemyDirectorUnitOverrides& UnitOverrides);
-	void ApplyTankUnitOverrides(const TArray<FTankTrainingOptionSetup>& UnitOverrides);
-	void ApplySquadUnitOverrides(const TArray<FSquadTrainingOptionSetup>& UnitOverrides);
-	void ApplyNomadicUnitOverrides(const TArray<FNomadicTrainingOptionSetup>& UnitOverrides);
-	void ApplyAircraftUnitOverrides(const TArray<FAircraftTrainingOptionSetup>& UnitOverrides);
+
+	/**
+	 * @brief Shared request checks of the option spawn entries; reports why an option cannot spawn.
+	 * @param TrainingOption The option a caller asked for.
+	 * @param FunctionName The entry point named in the report.
+	 * @return False for a None option or one the spawner map does not hold.
+	 */
+	bool GetIsSpawnableTrainingOption(const FTrainingOption& TrainingOption, const TCHAR* FunctionName) const;
 
 	/**
 	 * @brief Preserves the base spawner configuration by replacing only a mapping that already exists.

@@ -20,6 +20,12 @@
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
+#include "RTS_Survival/Enemy/EnemyDirector/EnemyDirector.h"
+#include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverrideSettings.h"
+#include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverridesDataAsset.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
 namespace SkirmishDuel
 {
@@ -31,6 +37,15 @@ namespace SkirmishDuel
 	{
 		return FParse::Param(FCommandLine::Get(), TEXT("SkirmishDuelStrikeTrench"));
 	}
+
+	// -SkirmishDuelForge: the Soviet side (player 3) plays the Director of Forge.
+	bool IsForgeRun()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("SkirmishDuelForge"));
+	}
+
+	constexpr int32 SovietPlayer = 3;
+	constexpr double ForgeUnitScanIntervalSeconds = 5.0;
 }
 #endif
 
@@ -92,9 +107,16 @@ void USkirmishDuelSubsystem::Tick(float DeltaSeconds)
 		M_LastStatusAt = Now;
 		CheckSideObjectives(true);
 	}
+	if (SkirmishDuel::IsForgeRun() && Now - M_LastForgeScanAt >= SkirmishDuel::ForgeUnitScanIntervalSeconds)
+	{
+		M_LastForgeScanAt = Now;
+		RecordForgeSideUnits();
+	}
 	const bool bExchangedFire = M_PlayerThreeDamage > 0 && M_PlayerFourDamage > 0;
 	const bool bHasTrenchPosition = not SkirmishDuel::IsStrikeTrenchRun() || CountStrikeTrenchPositions(false) > 0;
-	const bool bObjectivesMet = bExchangedFire && bHasTrenchPosition && CheckSideObjectives(false);
+	const bool bForgeUnitsMet = not SkirmishDuel::IsForgeRun() ||
+		(M_SeenForgeUnits.Num() > 0 && M_SeenReplacedBaseUnits.Num() == 0);
+	const bool bObjectivesMet = bExchangedFire && bHasTrenchPosition && bForgeUnitsMet && CheckSideObjectives(false);
 	if (bObjectivesMet || Now - M_StartedAt > 600)
 	{
 		Finish(bObjectivesMet);
@@ -142,8 +164,14 @@ bool USkirmishDuelSubsystem::StartDuel()
 		{
 			return false;
 		}
+		// The Forge run puts the Soviet side on tanks too: the T-34 family has Forge overrides.
+		const bool bForgeSovietSide = Slot == SkirmishDuel::SovietPlayer && SkirmishDuel::IsForgeRun();
+		const ESkirmishBuildFocus SovietFocus = bForgeSovietSide
+			                                        ? ESkirmishBuildFocus::TankLover
+			                                        : ESkirmishBuildFocus::InfantryAndArmoredCars;
 		Controller->ConfigureSkirmishPlayer(Slot, Slot == 4, ESkirmishPersonality::Aggressive,
-			Slot == 3 ? ESkirmishBuildFocus::InfantryAndArmoredCars : ESkirmishBuildFocus::TankLover);
+			Slot == SkirmishDuel::SovietPlayer ? SovietFocus : ESkirmishBuildFocus::TankLover,
+			bForgeSovietSide ? EEnemyDirector::DirectorOfForge : EEnemyDirector::DirectorOfShield);
 		Controller->FinishSpawning(Transform);
 		UEnemyStrategicAIComponent* Economy = Controller->GetEnemyStrategicAIComponent();
 		if (Slot == 4 && SkirmishDuel::IsStrikeTrenchRun() && IsValid(Economy))
@@ -153,7 +181,56 @@ bool USkirmishDuelSubsystem::StartDuel()
 	}
 	FDamageMapTestHooks::OnDamageApplied().AddUObject(this, &USkirmishDuelSubsystem::RecordDamage);
 	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 2.f);
-	return true;
+	return not SkirmishDuel::IsForgeRun() || CollectForgeClassPaths();
+}
+
+bool USkirmishDuelSubsystem::CollectForgeClassPaths()
+{
+	const FEnemyDirectorUnitOverrides* const ForgeOverrides =
+		UEnemyDirectorUnitOverrideSettings::FindDirectorUnitOverrides(EEnemyDirector::DirectorOfForge);
+	const ARTSAsyncSpawner* const Spawner = FRTS_Statics::GetAsyncSpawner(GetWorld());
+	if (ForgeOverrides == nullptr || not IsValid(Spawner))
+	{
+		UE_LOG(LogTemp, Error, TEXT("RTS_SKIRMISH_DUEL forge: no Forge overrides asset or no async spawner."));
+		return false;
+	}
+	TMap<FTrainingOption, TSoftClassPtr<AActor>> ForgeClasses;
+	ForgeOverrides->CollectUnitClasses(ForgeClasses);
+	for (const TPair<FTrainingOption, TSoftClassPtr<AActor>>& ForgeClass : ForgeClasses)
+	{
+		const TSoftClassPtr<AActor> BaseClass = Spawner->GetTrainingOptionClass(ForgeClass.Key);
+		if (BaseClass.IsNull() || BaseClass == ForgeClass.Value)
+		{
+			continue;
+		}
+		M_ForgeClassPaths.Add(ForgeClass.Value.ToString());
+		M_ReplacedBaseClassPaths.Add(BaseClass.ToString());
+	}
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_DUEL forge: %d unit types have a Forge class"), M_ForgeClassPaths.Num());
+	return M_ForgeClassPaths.Num() > 0;
+}
+
+void USkirmishDuelSubsystem::RecordForgeSideUnits()
+{
+	for (TActorIterator<AActor> Actor(GetWorld()); Actor; ++Actor)
+	{
+		if (FRTSPlayers::GetOwningPlayerOfActor(*Actor) != SkirmishDuel::SovietPlayer)
+		{
+			continue;
+		}
+		const FString ClassPath = Actor->GetClass()->GetPathName();
+		if (M_ForgeClassPaths.Contains(ClassPath) && not M_SeenForgeUnits.Contains(Actor->GetName()))
+		{
+			M_SeenForgeUnits.Add(Actor->GetName());
+			UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_DUEL forge unit %s"), *ClassPath);
+		}
+		if (M_ReplacedBaseClassPaths.Contains(ClassPath) && not M_SeenReplacedBaseUnits.Contains(Actor->GetName()))
+		{
+			M_SeenReplacedBaseUnits.Add(Actor->GetName());
+			UE_LOG(LogTemp, Warning, TEXT("RTS_SKIRMISH_DUEL forge: base class %s spawned for the Forge side"),
+			       *ClassPath);
+		}
+	}
 }
 
 void USkirmishDuelSubsystem::RecordDamage(const FMapTestDamageReport& Damage)
@@ -272,6 +349,12 @@ void USkirmishDuelSubsystem::Finish(const bool bPassed)
 	if (SkirmishDuel::IsStrikeTrenchRun())
 	{
 		CountStrikeTrenchPositions(true);
+	}
+	if (SkirmishDuel::IsForgeRun())
+	{
+		RecordForgeSideUnits();
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_DUEL forge forge_units=%d replaced_base_units=%d"),
+		       M_SeenForgeUnits.Num(), M_SeenReplacedBaseUnits.Num());
 	}
 	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_DUEL RESULT %s P3_damage=%.1f P4_damage=%.1f"),
 		bPassed ? TEXT("PASS") : TEXT("FAIL"), M_PlayerThreeDamage, M_PlayerFourDamage);

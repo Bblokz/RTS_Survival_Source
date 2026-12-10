@@ -3,6 +3,7 @@
 #include "RTSAsyncSpawner.h"
 
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirector.h"
+#include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorPlayersSubsystem.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverrideSettings.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverridesDataAsset.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -15,37 +16,10 @@ void ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides(const EEnemyDirector Enem
 	}
 	bM_HasAppliedEnemyDirectorUnitOverrides = true;
 
-	if (EnemyDirector == EEnemyDirector::DirectorOfShield)
-	{
-		return;
-	}
-
-	const UEnemyDirectorUnitOverrideSettings* const OverrideSettings =
-		GetDefault<UEnemyDirectorUnitOverrideSettings>();
-	if (not IsValid(OverrideSettings))
-	{
-		RTSFunctionLibrary::ReportError(
-			"Could not get the enemy director unit override developer settings."
-			"\n See ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides");
-		return;
-	}
-
-	const UEnemyDirectorUnitOverridesDataAsset* const OverrideDataAsset =
-		OverrideSettings->GetUnitOverridesDataAsset();
-	if (not IsValid(OverrideDataAsset))
-	{
-		RTSFunctionLibrary::ReportError(
-			"No valid enemy director unit overrides Data Asset is configured in Project Settings."
-			"\n See ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides");
-		return;
-	}
-
-	const FEnemyDirectorUnitOverrides* const UnitOverrides = OverrideDataAsset->FindOverrides(EnemyDirector);
+	const FEnemyDirectorUnitOverrides* const UnitOverrides =
+		UEnemyDirectorUnitOverrideSettings::FindDirectorUnitOverrides(EnemyDirector);
 	if (UnitOverrides == nullptr)
 	{
-		RTSFunctionLibrary::ReportError(
-			"No unit overrides are available for enemy director: " + UEnum::GetValueAsString(EnemyDirector) +
-			"\n See ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides");
 		return;
 	}
 
@@ -54,53 +28,11 @@ void ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides(const EEnemyDirector Enem
 
 void ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides(const FEnemyDirectorUnitOverrides& UnitOverrides)
 {
-	ApplyTankUnitOverrides(UnitOverrides.M_TankOverrides);
-	ApplySquadUnitOverrides(UnitOverrides.M_SquadOverrides);
-	ApplyNomadicUnitOverrides(UnitOverrides.M_NomadicOverrides);
-	ApplyAircraftUnitOverrides(UnitOverrides.M_AircraftOverrides);
-}
-
-void ARTSAsyncSpawner::ApplyTankUnitOverrides(const TArray<FTankTrainingOptionSetup>& UnitOverrides)
-{
-	for (const FTankTrainingOptionSetup& UnitOverride : UnitOverrides)
+	TMap<FTrainingOption, TSoftClassPtr<AActor>> UnitClasses;
+	UnitOverrides.CollectUnitClasses(UnitClasses);
+	for (const TPair<FTrainingOption, TSoftClassPtr<AActor>>& UnitClass : UnitClasses)
 	{
-		const FTrainingOption TrainingOption(
-			EAllUnitType::UNType_Tank,
-			static_cast<uint8>(UnitOverride.TankSubtype));
-		ApplyTrainingOptionOverride(TrainingOption, UnitOverride.UnitClass);
-	}
-}
-
-void ARTSAsyncSpawner::ApplySquadUnitOverrides(const TArray<FSquadTrainingOptionSetup>& UnitOverrides)
-{
-	for (const FSquadTrainingOptionSetup& UnitOverride : UnitOverrides)
-	{
-		const FTrainingOption TrainingOption(
-			EAllUnitType::UNType_Squad,
-			static_cast<uint8>(UnitOverride.SquadSubtype));
-		ApplyTrainingOptionOverride(TrainingOption, UnitOverride.UnitClass);
-	}
-}
-
-void ARTSAsyncSpawner::ApplyNomadicUnitOverrides(const TArray<FNomadicTrainingOptionSetup>& UnitOverrides)
-{
-	for (const FNomadicTrainingOptionSetup& UnitOverride : UnitOverrides)
-	{
-		const FTrainingOption TrainingOption(
-			EAllUnitType::UNType_Nomadic,
-			static_cast<uint8>(UnitOverride.NomadicSubtype));
-		ApplyTrainingOptionOverride(TrainingOption, UnitOverride.UnitClass);
-	}
-}
-
-void ARTSAsyncSpawner::ApplyAircraftUnitOverrides(const TArray<FAircraftTrainingOptionSetup>& UnitOverrides)
-{
-	for (const FAircraftTrainingOptionSetup& UnitOverride : UnitOverrides)
-	{
-		const FTrainingOption TrainingOption(
-			EAllUnitType::UNType_Aircraft,
-			static_cast<uint8>(UnitOverride.AircraftSubtype));
-		ApplyTrainingOptionOverride(TrainingOption, UnitOverride.UnitClass);
+		ApplyTrainingOptionOverride(UnitClass.Key, UnitClass.Value);
 	}
 }
 
@@ -108,22 +40,6 @@ void ARTSAsyncSpawner::ApplyTrainingOptionOverride(
 	const FTrainingOption& TrainingOption,
 	const TSoftClassPtr<AActor>& UnitClass)
 {
-	if (TrainingOption.IsNone())
-	{
-		RTSFunctionLibrary::ReportError(
-			"Enemy director unit overrides contain a None training option."
-			"\n See ARTSAsyncSpawner::ApplyTrainingOptionOverride");
-		return;
-	}
-
-	if (UnitClass.IsNull())
-	{
-		RTSFunctionLibrary::ReportError(
-			"Enemy director unit override has no class for option: " + TrainingOption.GetTrainingName() +
-			"\n See ARTSAsyncSpawner::ApplyTrainingOptionOverride");
-		return;
-	}
-
 	TSoftClassPtr<AActor>* const ExistingUnitClass = M_TrainingOptionMap.Find(TrainingOption);
 	if (ExistingUnitClass == nullptr)
 	{
@@ -132,4 +48,49 @@ void ARTSAsyncSpawner::ApplyTrainingOptionOverride(
 
 	*ExistingUnitClass = UnitClass;
 	M_DirectorOverriddenOptions.Add(TrainingOption);
+}
+
+TSoftClassPtr<AActor> ARTSAsyncSpawner::GetTrainingOptionClassForPlayer(
+	const FTrainingOption& TrainingOption,
+	const int32 Player) const
+{
+	const TSoftClassPtr<AActor>* const MappedClass = M_TrainingOptionMap.Find(TrainingOption);
+	if (MappedClass == nullptr)
+	{
+		return TSoftClassPtr<AActor>();
+	}
+
+	const UWorld* const World = GetWorld();
+	const UEnemyDirectorPlayersSubsystem* const DirectorPlayers = IsValid(World)
+		                                                              ? World->GetSubsystem<
+			                                                              UEnemyDirectorPlayersSubsystem>()
+		                                                              : nullptr;
+	if (not IsValid(DirectorPlayers))
+	{
+		return *MappedClass;
+	}
+
+	// Like the mission swap, a director only replaces a unit the spawner already knows.
+	const TSoftClassPtr<AActor> DirectorClass = DirectorPlayers->FindPlayerDirectorUnitClass(Player, TrainingOption);
+	return DirectorClass.IsNull() ? *MappedClass : DirectorClass;
+}
+
+bool ARTSAsyncSpawner::AsyncSpawnOptionForPlayer(
+	const int32 Player,
+	const FTrainingOption TrainingOption,
+	const FVector& Location,
+	TWeakObjectPtr<UObject> CallbackOwner,
+	const int32 SpawnID,
+	TFunction<void(const FTrainingOption&, AActor* SpawnedActor, const int32 ID)> OnSpawnedCallback,
+	const FRotator& OptionalRotation,
+	const int32 OwningPlayerOverride)
+{
+	if (not GetIsSpawnableTrainingOption(TrainingOption, TEXT("AsyncSpawnOptionForPlayer")))
+	{
+		return false;
+	}
+
+	return AsyncSpawnClassAtLocation(GetTrainingOptionClassForPlayer(TrainingOption, Player), TrainingOption, Location,
+	                                 CallbackOwner, SpawnID, OnSpawnedCallback, OptionalRotation,
+	                                 OwningPlayerOverride);
 }

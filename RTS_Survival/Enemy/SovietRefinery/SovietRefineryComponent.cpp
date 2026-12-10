@@ -25,6 +25,8 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogSovietRefinery, Log, All);
 
+const FName SovietRefinery::StartingHarvesterTag = TEXT("SovRefStartingHarvester");
+
 namespace SovietRefineryPrivate
 {
 	const FName ExitTag = TEXT("SovRefHarvesterExit");
@@ -341,14 +343,16 @@ void USovietRefineryComponent::ConvertStock()
 	{
 		M_DropOff->RemoveResources(ERTSResourceType::Resource_Metal, Metal);
 	}
-	M_TrainingPointRemainder += Radixite * TrainingPointsPerRadixite;
-	M_BuildingPointRemainder += Metal * BuildingPointsPerMetal;
+	UEnemyStrategicAIComponent* StrategicAI = GetStrategicAI();
+	// A skirmish AI's difficulty bonus; 1 for mission AIs.
+	const float HarvestIncomeMultiplier = IsValid(StrategicAI) ? StrategicAI->GetHarvestIncomeMultiplier() : 1.f;
+	M_TrainingPointRemainder += Radixite * TrainingPointsPerRadixite * HarvestIncomeMultiplier;
+	M_BuildingPointRemainder += Metal * BuildingPointsPerMetal * HarvestIncomeMultiplier;
 	const int32 TrainingPoints = FMath::FloorToInt(M_TrainingPointRemainder);
 	const int32 BuildingPoints = FMath::FloorToInt(M_BuildingPointRemainder);
 	M_TrainingPointRemainder -= TrainingPoints;
 	M_BuildingPointRemainder -= BuildingPoints;
 
-	UEnemyStrategicAIComponent* StrategicAI = GetStrategicAI();
 	if (IsValid(StrategicAI))
 	{
 		if (TrainingPoints > 0)
@@ -449,7 +453,8 @@ void USovietRefineryComponent::AdoptNearbyHarvesters()
 		AActor* Candidate = *It;
 		if (not IsValid(Candidate) || Candidate->ActorHasTag(SovietRefineryPrivate::AdoptedTag)
 			|| FRTSPlayers::GetOwningPlayerOfActor(Candidate) != OwningPlayer
-			|| FVector::Dist2D(Candidate->GetActorLocation(), Origin) > AdoptHarvesterRadius
+			|| (FVector::Dist2D(Candidate->GetActorLocation(), Origin) > AdoptHarvesterRadius
+				&& not Candidate->ActorHasTag(SovietRefinery::StartingHarvesterTag))
 			|| not IsValid(Candidate->FindComponentByClass<UHarvester>()))
 		{
 			continue;
@@ -505,8 +510,9 @@ void USovietRefineryComponent::OnHarvesterTrained()
 	// Always the refinery's own player: the Breaker Blueprint's default owner is not guaranteed to be the AI's
 	// (GetOwnerOverrideForAIPlayer leaves the first AI player to the Blueprint default).
 	const int32 OwnerOverride = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
-	const bool bStarted = AsyncSpawner->AsyncSpawnOptionAtLocation(
-		Option, SpawnLocation, TWeakObjectPtr<UObject>(this), ++M_SpawnRequestID,
+	// The same player picks the director's harvester class (a Forge harvester when the director has one).
+	const bool bStarted = AsyncSpawner->AsyncSpawnOptionForPlayer(
+		OwnerOverride, Option, SpawnLocation, TWeakObjectPtr<UObject>(this), ++M_SpawnRequestID,
 		[WeakThis](const FTrainingOption& /*SpawnedOption*/, AActor* SpawnedActor, const int32 /*ID*/)
 		{
 			if (WeakThis.IsValid())

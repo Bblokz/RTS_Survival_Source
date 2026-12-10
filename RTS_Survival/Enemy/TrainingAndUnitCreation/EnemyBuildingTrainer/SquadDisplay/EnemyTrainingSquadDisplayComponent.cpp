@@ -18,6 +18,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Slate/SlateBrushAsset.h"
 #include "RTS_Survival/Enemy/TrainingAndUnitCreation/EnemyBuildingTrainer/EnemyBuildingTrainerComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Units/Squads/SquadControllerHpComp/SquadWeaponIcons/SquadWeaponIconSettings/SquadWeaponIconSettings.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -257,8 +258,10 @@ void UEnemyTrainingSquadDisplayComponent::RequestShow(const FTrainingOption& Opt
 		return;
 	}
 	const ARTSAsyncSpawner* const AsyncSpawner = FRTS_Statics::GetAsyncSpawner(this);
+	// The class the trainer will spawn for this building's player (a Forge squad shows Forge soldiers).
 	const TSoftClassPtr<AActor> ControllerClass = IsValid(AsyncSpawner)
-		                                              ? AsyncSpawner->GetTrainingOptionClass(Option)
+		                                              ? AsyncSpawner->GetTrainingOptionClassForPlayer(
+			                                              Option, FRTSPlayers::GetOwningPlayerOfActor(GetOwner()))
 		                                              : TSoftClassPtr<AActor>();
 	const FSoftObjectPath ControllerPath = ControllerClass.ToSoftObjectPath();
 	if (ControllerPath.IsNull())
