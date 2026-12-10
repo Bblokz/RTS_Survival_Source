@@ -84,6 +84,26 @@ Design history: concept sheets and rough models in `_AssetSource/HQUnloadCrane/`
     the same frame as the order may dump (`FHarvesterQueueDumpOrder`), so a refused or held order leaves nothing stale.
   When storage is full at every drop-off that takes the cargo, the search failure shows green "Waiting for Drop-Off:
   Storage Full" instead of the red "No Drop-Offs Available!" (red stays for no drop-off that takes the cargo at all).
+- **Spreading over free bays (2026-12-09, owner's request: harvesters jammed at one station while another had free
+  bays).** Harvesters compare drop-offs by when they could start unloading, not by distance alone:
+  `UHarvester::GetEstimatedSecondsUntilUnloadAt` = the larger of the drive time (straight line x 1.3 at the track path
+  follower's desired speed, 400 cm/s fallback) and `AResourceUnloadStation::GetEstimatedBayWaitSeconds`. That wait
+  works out when each bay frees up (docked: cargo left x unload time; still on the way: 12 s docking + the unload). Then
+  every harvester ahead of the asker takes the first free bay in turn. Ahead means waiters before it in the queue, or,
+  for a harvester not yet queued, all waiters plus harvesters driving in that are closer (`RegisterInboundHarvester`,
+  purged by `GetIsDrivingInToUnloadStation`). This happens at four points:
+  - The drop-off search (`AsyncOnReceivedDropOffs`) picks the quickest of the closest 8.
+  - Arriving to find every bay taken (`TryStartUnloadStationRoute`, or the poll for a harvester that drove in) looks
+    once before queueing.
+  - A queued harvester looks every 2 s (`TryDivertWhileWaitingForBay`).
+  - A Return Cargo order on a queued harvester looks at once, with a 3 s margin instead of 10 s. Only when nothing is
+    quicker does it keep its place, as before.
+
+  `TryDivertToQuickerDropOff` only leaves for another crane drop-off of the player within 150 m, at most 2 times per
+  trip (reset when the cargo is gone or the command ends). A player-picked drop-off is never left. The FIFO order
+  in `TryReserveBay`, the claim radius and the unload times are unchanged. Tuning constants: `HarvesterUnloadPrivate`
+  (Harvester.cpp) and `BayDockingSeconds` (ResourceUnloadStation.cpp). The log shows `RTS_HARVESTER ... leaves ...
+  for a free bay at ...`.
 - **Progress bar.** From docking until the unload ends, the harvester fills the `ActionProgressBar` in its health bar
   (`UW_HealthBar`, optional widget, collapsed by default; the harvesters use `W_BpHealthBar_Harvester`). The fill is the
   larger of the cargo already credited and the time since docking against `GetExpectedUnloadSeconds` (the station's last
@@ -109,6 +129,12 @@ exactly the Blueprint value (200 radixite, 100 metal). Its tech capacity upgrade
 of cuts. Cargo and `AmountPerHarvest` are now x6 (Pz I base cargo x2:
 400 radixite, 200 metal; its upgrade x6). The unload time stays the same, because every station splits the cargo into
 `TripsPerUnload` chunks (metal depot: `BarsPerUnload` bars), so each chunk carries twice as much.
+Unload time follows the cargo fill (owner asked 2026-12-09): a harvester docking 50 % full unloads in 50 % of a full
+unload's time. It makes the same trips, and its bay's rig runs at `1 / fill` (`FUnloadBayState::RigTimeScale`, set in
+`OnHarvesterDocked`, on top of the Fast Unload multiplier; trolleys, their falling loads, and the one-bay rigs: bucket
+elevator, Soviet crane). The fill is floored at `MinUnloadTimeFraction` (0.1, so at most 10x speed). The progress bar
+expects `GetExpectedUnloadSeconds() x GetUnloadTimeFraction()`. Unloads of any fill that make the full trip count update
+the measured full-unload time, read on the bay's own rig clock (full-cargo seconds).
 
 ## Headless test
 

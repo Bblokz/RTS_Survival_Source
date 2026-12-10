@@ -129,9 +129,14 @@ struct FUnloadBayState
 	ERTSResourceType Resource = ERTSResourceType::Resource_None;
 	bool bIsDocked = false;
 	int32 ChunkAmount = 0;
-	// Station clock (AResourceUnloadStation::M_StationClockSeconds) at docking; measures the unload for
-	// GetExpectedUnloadSeconds in normal-speed seconds.
-	double DockedStationSeconds = 0.0;
+	// How fast this bay's rig runs on top of the station speed: 1 / the docked harvester's cargo fill (see
+	// AResourceUnloadStation::GetUnloadTimeFraction), so a half-full harvester unloads in half the time. 1 when idle.
+	float RigTimeScale = 1.f;
+	// The bay rig's own clock since docking (station-scaled seconds x RigTimeScale): how long a full unload takes,
+	// whatever the fill was. Measures GetExpectedUnloadSeconds in normal-speed, full-cargo seconds.
+	double DockedRigSeconds = 0.0;
+	// Whether this unload may update the measurement: it makes the full TripsPerUnload trips.
+	bool bIsMeasuredUnload = false;
 	// Rail distance of the bay's grab stop, and per resource the trolley offset (cm from the bay) of its bin stop.
 	float BayRailDistance = 0.f;
 	TMap<ERTSResourceType, float> BinOffsets;
@@ -146,6 +151,8 @@ struct FUnloadFallingItem
 	TWeakObjectPtr<USceneComponent> HomeParent;
 	float VelocityZ = 0.f;
 	float StopZ = 0.f;
+	// The dropping bay's RigTimeScale at release, so the item lands before its trolley grabs the next load.
+	float TimeScale = 1.f;
 };
 
 /** Runtime state and parts of one trolley; one trolley per bay. */

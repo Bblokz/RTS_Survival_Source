@@ -6,6 +6,7 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "AIController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -169,6 +170,18 @@ void UUnloadStationTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EUnloadStationTestPhase::BothBaysUnloading:
 		TickBothBaysUnloading();
+		return;
+	case EUnloadStationTestPhase::DivertToFreeBay:
+		if (const AResourceUnloadStation* Station = M_Station.Get())
+		{
+			TickDivertToFreeBay(*Station);
+		}
+		return;
+	case EUnloadStationTestPhase::RedockFromBay:
+		if (const AResourceUnloadStation* Station = M_Station.Get())
+		{
+			TickRedockFromBay(*Station);
+		}
 		return;
 	case EUnloadStationTestPhase::PackUpMidUnload:
 		TickPackUpMidUnload();
@@ -426,6 +439,7 @@ void UUnloadStationTestSubsystem::TickWaitingForHarvesters()
 		M_SingleBayCargoEach = FMath::Min(FullCargo, Room / 2);
 		Check(M_SingleBayCargoEach >= 60, TEXT("store_has_room"),
 		      FString::Printf(TEXT("room=%d each=%d"), Room, M_SingleBayCargoEach));
+		BlockRerouteHQForTrackedCargo();
 		OrderReturnCargo(M_Harvesters[0], M_TrackedResource, M_SingleBayCargoEach);
 		OrderReturnCargo(M_Harvesters[1], M_TrackedResource, M_SingleBayCargoEach);
 		if (M_RefusedHarvester.Harvester.IsValid())
@@ -534,10 +548,12 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 			TestHarvester.DockedLocation = TestHarvester.Actor->GetActorLocation();
 			TestHarvester.DockedPhaseSeconds = GetPhaseSeconds();
 			TestHarvester.DockedWorldSeconds = GetWorld()->GetTimeSeconds();
+			TestHarvester.DockTimeFraction = Station.GetUnloadTimeFraction(*Harvester);
 			UE_LOG(LogRTSUnloadStationTest, Display,
-			       TEXT("RTS_UNLOAD_TEST docked harvester=%s bay=%d dock_error_cm=%.0f yaw_error=%.1f t=%.1f"),
+			       TEXT("RTS_UNLOAD_TEST docked harvester=%s bay=%d dock_error_cm=%.0f yaw_error=%.1f t=%.1f "
+				       "time_fraction=%.3f"),
 			       *TestHarvester.Actor->GetName(), BayIndex, TestHarvester.DockErrorCm,
-			       TestHarvester.DockYawErrorDeg, GetPhaseSeconds());
+			       TestHarvester.DockYawErrorDeg, GetPhaseSeconds(), TestHarvester.DockTimeFraction);
 		}
 		if (M_Phase == EUnloadStationTestPhase::BothBaysUnloading)
 		{
@@ -726,12 +742,27 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 	CheckUnloadProgressResults();
 	CheckRigGeometryResults();
 	CaptureViews(TEXT("after_unload"));
+	StartDivertTrip();
+}
 
-	// Second trip of one harvester, for the pack-up case. The other one goes, so its deliveries cannot count.
-	M_PackUpHarvesterIndex = 0;
+void UUnloadStationTestSubsystem::StartSingleBayPackUpTrip()
+{
+	// Second trip of one harvester, for the pack-up case. The other one goes, so its deliveries cannot count, and so
+	// does the second HQ: the pack-up trip must find no other drop-off. The harvester that unloaded at the second HQ on
+	// the divert trip goes: the other one still stands in the tested station's bay (going, it frees the bay).
+	using namespace UnloadStationTestPrivate;
+	M_PackUpHarvesterIndex = M_DivertDockedAtStation.IsValidIndex(0) && M_DivertDockedAtStation[0] ? 1 : 0;
 	if (AActor* Other = M_Harvesters[1 - M_PackUpHarvesterIndex].Actor.Get())
 	{
 		Other->Destroy();
+	}
+	if (ANomadicVehicle* RerouteHQ = M_RerouteHQ.Get())
+	{
+		if (UResourceDropOff* RerouteDropOff = RerouteHQ->GetResourceDropOff())
+		{
+			RerouteDropOff->SetIsDropOffActive(false);
+		}
+		RerouteHQ->Destroy();
 	}
 	EmptyStores();
 	M_PackUpStoredBefore = GetStored(M_TrackedResource);
@@ -1024,7 +1055,7 @@ void UUnloadStationTestSubsystem::CheckUnloadTimeResults()
 	// After the unload: the kit's effect class loads asynchronously, so it may land after the station spawned.
 	CheckFastUnloadKitApplied();
 	const AResourceUnloadStation* Station = M_Station.Get();
-	const float ExpectedSeconds = IsValid(Station) ? Station->GetExpectedUnloadSeconds() : 0.f;
+	const float FullUnloadSeconds = IsValid(Station) ? Station->GetExpectedUnloadSeconds() : 0.f;
 	for (const FUnloadTestHarvester& TestHarvester : M_Harvesters)
 	{
 		if (not TestHarvester.bWasDocked || TestHarvester.FinishedWorldSeconds < 0.f)
@@ -1033,16 +1064,24 @@ void UUnloadStationTestSubsystem::CheckUnloadTimeResults()
 		}
 		const FString Name = TestHarvester.Actor.IsValid() ? TestHarvester.Actor->GetName() : TEXT("none");
 		const float UnloadSeconds = TestHarvester.FinishedWorldSeconds - TestHarvester.DockedWorldSeconds;
+		// A part-full harvester unloads in its fill's share of a full unload (the rig runs faster).
+		const float TimeFraction = FMath::Max(TestHarvester.DockTimeFraction, KINDA_SMALL_NUMBER);
+		const float ExpectedSeconds = FullUnloadSeconds * TimeFraction;
 		UE_LOG(LogRTSUnloadStationTest, Display,
-		       TEXT("RTS_UNLOAD_TEST unload_seconds harvester=%s seconds=%.1f expected=%.1f kit=%d"), *Name,
-		       UnloadSeconds, ExpectedSeconds, bM_UseFastUnloadKit ? 1 : 0);
+		       TEXT("RTS_UNLOAD_TEST unload_seconds harvester=%s seconds=%.1f expected=%.1f full=%.1f "
+			       "time_fraction=%.3f kit=%d"), *Name, UnloadSeconds, ExpectedSeconds, FullUnloadSeconds,
+		       TimeFraction, bM_UseFastUnloadKit ? 1 : 0);
 		Check(FMath::Abs(UnloadSeconds - ExpectedSeconds) <= MaxExpectedUnloadError * UnloadSeconds,
 		      TEXT("unload_estimate_matches"),
-		      FString::Printf(TEXT("%s seconds=%.1f expected=%.1f"), *Name, UnloadSeconds, ExpectedSeconds));
+		      FString::Printf(TEXT("%s seconds=%.1f expected=%.1f fraction=%.3f"), *Name, UnloadSeconds,
+		                      ExpectedSeconds, TimeFraction));
 		if (bM_UseFastUnloadKit)
 		{
-			Check(UnloadSeconds <= MaxKitUnloadShareOfNormal * NormalUnloadSeconds, TEXT("fast_unload_kit_faster"),
-			      FString::Printf(TEXT("%s seconds=%.1f"), *Name, UnloadSeconds));
+			// Compared at full cargo: the fill speed-up alone must not pass this check.
+			const float FullCargoSeconds = UnloadSeconds / TimeFraction;
+			Check(FullCargoSeconds <= MaxKitUnloadShareOfNormal * NormalUnloadSeconds, TEXT("fast_unload_kit_faster"),
+			      FString::Printf(TEXT("%s seconds=%.1f full_cargo_seconds=%.1f"), *Name, UnloadSeconds,
+			                      FullCargoSeconds));
 		}
 	}
 }
@@ -1410,19 +1449,189 @@ void UUnloadStationTestSubsystem::CheckRefusedHarvesterResults()
 	      TEXT("refused_cargo_credited_at_other_hq"),
 	      FString::Printf(TEXT("%s cargo_left=%d gain=%d expected=%d"), *Resource, GetCargo(M_RefusedHarvester), Gain,
 	                      M_RefusedHarvester.StartCargo));
-	// Neither stays for the pack-up trip, which must find no other drop-off.
+	// It does not stay for the next trips; the second HQ stays for the divert trip (StartSingleBayPackUpTrip removes it).
 	if (AActor* RefusedActor = M_RefusedHarvester.Actor.Get())
 	{
 		RefusedActor->Destroy();
 	}
-	if (ANomadicVehicle* RerouteHQ = M_RerouteHQ.Get())
+}
+
+UResourceDropOff* UUnloadStationTestSubsystem::GetRerouteDropOff() const
+{
+	return M_RerouteHQ.IsValid() ? M_RerouteHQ->GetResourceDropOff() : nullptr;
+}
+
+void UUnloadStationTestSubsystem::BlockRerouteHQForTrackedCargo()
+{
+	UResourceDropOff* RerouteDropOff = GetRerouteDropOff();
+	if (not IsValid(RerouteDropOff))
 	{
-		if (UResourceDropOff* RerouteDropOff = RerouteHQ->GetResourceDropOff())
-		{
-			RerouteDropOff->SetIsDropOffActive(false);
-		}
-		RerouteHQ->Destroy();
+		return;
 	}
+	M_RerouteTrackedFill = RerouteDropOff->GetDropOffCapacity(M_TrackedResource);
+	if (M_RerouteTrackedFill > 0)
+	{
+		RerouteDropOff->AddResourcesNotHarvested(M_TrackedResource, M_RerouteTrackedFill);
+	}
+	Check(RerouteDropOff->GetDropOffCapacity(M_TrackedResource) == 0, TEXT("reroute_hq_blocked_for_queue_checks"),
+	      FString::Printf(TEXT("fill=%d room_left=%d"), M_RerouteTrackedFill,
+	                      RerouteDropOff->GetDropOffCapacity(M_TrackedResource)));
+}
+
+void UUnloadStationTestSubsystem::StartDivertTrip()
+{
+	UResourceDropOff* RerouteDropOff = GetRerouteDropOff();
+	const UResourceDropOff* StationDropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
+	if (not IsValid(RerouteDropOff) || not IsValid(StationDropOff) || not M_RerouteStation.IsValid())
+	{
+		Check(false, TEXT("divert_trip_has_both_drop_offs"));
+		StartSingleBayPackUpTrip();
+		return;
+	}
+	// Room again at the second HQ: its free bay now competes with the tested station's queue.
+	if (M_RerouteTrackedFill > 0)
+	{
+		RerouteDropOff->RemoveResources(M_TrackedResource, M_RerouteTrackedFill);
+		M_RerouteTrackedFill = 0;
+	}
+	EmptyStores();
+	M_DivertCargoEach = FMath::Min3(M_SingleBayCargoEach, StationDropOff->GetDropOffCapacity(M_TrackedResource),
+	                                RerouteDropOff->GetDropOffCapacity(M_TrackedResource));
+	M_DivertStationStoredBefore = GetStored(M_TrackedResource);
+	M_DivertRerouteStoredBefore = RerouteDropOff->GetDropOffAmountStored(M_TrackedResource);
+	M_DivertDockedAtStation.Init(false, M_Harvesters.Num());
+	M_DivertDockedAtReroute.Init(false, M_Harvesters.Num());
+	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST divert trip: both harvesters home, cargo each=%d"),
+	       M_DivertCargoEach);
+	OrderReturnCargo(M_Harvesters[0], M_TrackedResource, M_DivertCargoEach);
+	OrderReturnCargo(M_Harvesters[1], M_TrackedResource, M_DivertCargoEach);
+	EnterPhase(EUnloadStationTestPhase::DivertToFreeBay);
+}
+
+void UUnloadStationTestSubsystem::TickDivertToFreeBay(const AResourceUnloadStation& Station)
+{
+	using namespace UnloadStationTestPrivate;
+	const AResourceUnloadStation* RerouteStation = M_RerouteStation.Get();
+	bool bAllUnloaded = true;
+	for (int32 Index = 0; Index < M_Harvesters.Num() && Index < M_DivertDockedAtStation.Num(); ++Index)
+	{
+		const UHarvester* Harvester = M_Harvesters[Index].Harvester.Get();
+		bAllUnloaded &= GetCargo(M_Harvesters[Index]) == 0;
+		M_DivertDockedAtStation[Index] = M_DivertDockedAtStation[Index]
+			|| (Station.GetIsBayDocked(0) && Station.GetBayHarvester(0) == Harvester);
+		for (int32 BayIndex = 0; IsValid(RerouteStation) && BayIndex < RerouteStation->GetBayCount(); ++BayIndex)
+		{
+			M_DivertDockedAtReroute[Index] = M_DivertDockedAtReroute[Index]
+				|| (RerouteStation->GetIsBayDocked(BayIndex) && RerouteStation->GetBayHarvester(BayIndex) == Harvester);
+		}
+	}
+	if (not bAllUnloaded && GetPhaseSeconds() < UnloadTimeoutSeconds)
+	{
+		return;
+	}
+	CheckDivertResults(Station);
+	StartRedockTrip();
+}
+
+void UUnloadStationTestSubsystem::StartRedockTrip()
+{
+	// The harvester that unloaded at the tested station; it already pulls out for its field.
+	M_RedockHarvesterIndex = M_DivertDockedAtStation.IndexOfByKey(true);
+	if (not M_Harvesters.IsValidIndex(M_RedockHarvesterIndex))
+	{
+		Check(false, TEXT("redock_harvester_in_bay"));
+		StartSingleBayPackUpTrip();
+		return;
+	}
+	EmptyStores();
+	const UResourceDropOff* StationDropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
+	const int32 Cargo = IsValid(StationDropOff)
+		                    ? FMath::Min(M_DivertCargoEach, StationDropOff->GetDropOffCapacity(M_TrackedResource))
+		                    : M_DivertCargoEach;
+	bM_RedockDocked = false;
+	M_RedockLastStatus = MAX_uint8;
+	M_RedockLastLogSeconds = -1.f;
+	const AActor* Actor = M_Harvesters[M_RedockHarvesterIndex].Actor.Get();
+	const FVector At = IsValid(Actor) ? Actor->GetActorLocation() : FVector::ZeroVector;
+	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST redock: %s sent home again right after unloading at=(%.0f,%.0f)"),
+	       *GetNameSafe(Actor), At.X, At.Y);
+	OrderReturnCargo(M_Harvesters[M_RedockHarvesterIndex], M_TrackedResource, Cargo);
+	EnterPhase(EUnloadStationTestPhase::RedockFromBay);
+}
+
+void UUnloadStationTestSubsystem::TickRedockFromBay(const AResourceUnloadStation& Station)
+{
+	// Pulling out, lining up and reversing in again takes about 10 s; the unload after it about as long as the cargo.
+	constexpr float RedockTimeoutSeconds = 90.f;
+	const UHarvester* Harvester = M_Harvesters[M_RedockHarvesterIndex].Harvester.Get();
+	if (not IsValid(Harvester))
+	{
+		Check(false, TEXT("redock_harvester_alive"));
+		StartSingleBayPackUpTrip();
+		return;
+	}
+	LogRedockProgress(*Harvester);
+	bM_RedockDocked |= Station.GetIsBayDocked(0) && Station.GetBayHarvester(0) == Harvester;
+	const bool bUnloaded = GetCargo(M_Harvesters[M_RedockHarvesterIndex]) == 0;
+	if (not (bM_RedockDocked && bUnloaded) && GetPhaseSeconds() < RedockTimeoutSeconds)
+	{
+		return;
+	}
+	Check(bM_RedockDocked && bUnloaded, TEXT("redock_from_bay_after_unload"),
+	      FString::Printf(TEXT("docked=%d cargo_left=%d status=%s t=%.1f"), bM_RedockDocked ? 1 : 0,
+	                      GetCargo(M_Harvesters[M_RedockHarvesterIndex]),
+	                      *GetStringHarvesterAIStatus(Harvester->MapTest_GetHarvestStatus()), GetPhaseSeconds()));
+	StartSingleBayPackUpTrip();
+}
+
+void UUnloadStationTestSubsystem::LogRedockProgress(const UHarvester& Harvester)
+{
+	constexpr float LogEverySeconds = 3.f;
+	const AActor* Actor = Harvester.GetOwner();
+	const uint8 Status = static_cast<uint8>(Harvester.MapTest_GetHarvestStatus());
+	const bool bStatusChanged = Status != M_RedockLastStatus;
+	if (not IsValid(Actor) || (not bStatusChanged && GetPhaseSeconds() - M_RedockLastLogSeconds < LogEverySeconds))
+	{
+		return;
+	}
+	M_RedockLastStatus = Status;
+	M_RedockLastLogSeconds = GetPhaseSeconds();
+	const APawn* Pawn = Cast<APawn>(Actor);
+	const AAIController* Controller = IsValid(Pawn) ? Cast<AAIController>(Pawn->GetController()) : nullptr;
+	const int32 MoveStatus = IsValid(Controller) ? static_cast<int32>(Controller->GetMoveStatus()) : -1;
+	const FVector At = Actor->GetActorLocation();
+	UE_LOG(LogRTSUnloadStationTest, Display,
+	       TEXT("RTS_UNLOAD_TEST redock status=%s at=(%.0f,%.0f) yaw=%.0f speed=%.0f move_status=%d t=%.1f"),
+	       *GetStringHarvesterAIStatus(Harvester.MapTest_GetHarvestStatus()), At.X, At.Y, Actor->GetActorRotation().Yaw,
+	       Actor->GetVelocity().Size(), MoveStatus, GetPhaseSeconds());
+}
+
+void UUnloadStationTestSubsystem::CheckDivertResults(const AResourceUnloadStation& Station)
+{
+	int32 AtStation = 0;
+	int32 AtReroute = 0;
+	int32 InstantDropOffs = 0;
+	for (int32 Index = 0; Index < M_DivertDockedAtStation.Num(); ++Index)
+	{
+		AtStation += M_DivertDockedAtStation[Index] ? 1 : 0;
+		AtReroute += M_DivertDockedAtReroute[Index] ? 1 : 0;
+		const UHarvester* Harvester = M_Harvesters[Index].Harvester.Get();
+		InstantDropOffs += IsValid(Harvester) ? Harvester->MapTest_GetInstantDropOffCount() : 0;
+	}
+	const FString Docks = FString::Printf(TEXT("at_station=%d at_second_hq=%d t=%.1f"), AtStation, AtReroute,
+	                                      GetPhaseSeconds());
+	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST divert result %s"), *Docks);
+	Check(AtStation == 1 && AtReroute == 1, TEXT("divert_one_harvester_took_the_free_bay_elsewhere"), Docks);
+	Check(InstantDropOffs == 0, TEXT("divert_no_instant_drop_off"), FString::FromInt(InstantDropOffs));
+	Check(Station.GetWaitingHarvesterCount() == 0, TEXT("divert_wait_queue_empty"));
+	const int32 StationGain = GetStored(M_TrackedResource) - M_DivertStationStoredBefore;
+	const UResourceDropOff* RerouteDropOff = GetRerouteDropOff();
+	const int32 RerouteGain = IsValid(RerouteDropOff)
+		                          ? RerouteDropOff->GetDropOffAmountStored(M_TrackedResource) - M_DivertRerouteStoredBefore
+		                          : -1;
+	Check(StationGain == M_DivertCargoEach && RerouteGain == M_DivertCargoEach, TEXT("divert_cargo_credited_at_both"),
+	      FString::Printf(TEXT("station_gain=%d second_hq_gain=%d expected_each=%d"), StationGain, RerouteGain,
+	                      M_DivertCargoEach));
 }
 
 #else

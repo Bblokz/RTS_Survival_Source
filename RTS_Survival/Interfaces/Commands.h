@@ -929,6 +929,14 @@ public:
 	virtual ECommandQueueError ReturnCargo(
 		const bool bSetUnitToIdle);
 
+	/**
+	 * @brief Return Cargo to the building the player clicked: the harvester unloads there and waits for its bays,
+	 * however long, instead of picking the closest drop-off.
+	 * @param DropOffActor The clicked building (or its unload station); null behaves as ReturnCargo.
+	 * @param bSetUnitToIdle Whether the order replaces the running command (no shift).
+	 */
+	ECommandQueueError ReturnCargoToDropOff(AActor* DropOffActor, const bool bSetUnitToIdle);
+
 
 	/**
 	 * @brief Orders the unit to pick up the item at the given location of provided item, adds the command to the command queue.
@@ -1312,7 +1320,8 @@ protected:
 
 	virtual void TerminateHarvestResourceCommand();
 
-	virtual void ExecuteReturnCargoCommand();
+	/** @param PlayerChosenDropOffActor The building of ReturnCargoToDropOff; null for the closest drop-off. */
+	virtual void ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor);
 	virtual void TerminateReturnCargoCommand();
 
 	virtual void ExecutePickupItemCommand(AItemsMaster* TargetItem);

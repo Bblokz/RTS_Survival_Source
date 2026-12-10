@@ -5,6 +5,7 @@
 class AActor;
 class UPlayerCommandTypeDecoder;
 enum class ERTSVerticalAnimatedIcon : uint8;
+enum class ECommandType : uint8;
 
 /**
  * @brief Mirrors the secondary-click dispatch of ACPPController for the primary selected unit only, so the cursor
@@ -23,4 +24,10 @@ namespace FHoverCommandPrediction
 		const UPlayerCommandTypeDecoder& CommandTypeDecoder,
 		AActor* HoveredActor,
 		AActor* PrimarySelectedUnit);
+
+	/**
+	 * @return Whether a click of this decoded type on a drop-off building sends selected harvesters with cargo there
+	 * (the click and the cursor preview share this, together with UHarvester::GetCargoTypeDeliverableTo).
+	 */
+	bool GetIsReturnCargoCommandType(ECommandType CommandType);
 }

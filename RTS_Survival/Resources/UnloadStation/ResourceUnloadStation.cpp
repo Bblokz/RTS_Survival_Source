@@ -153,6 +153,11 @@ void AResourceUnloadStation::BuildRailSpline()
 	RailSpline->UpdateSpline();
 }
 
+UResourceDropOff* AResourceUnloadStation::GetDropOff() const
+{
+	return M_DropOff.Get();
+}
+
 void AResourceUnloadStation::InitUnloadStation(UResourceDropOff* DropOff, UStaticMeshComponent* BuildingMesh)
 {
 	M_DropOff = DropOff;
@@ -500,6 +505,104 @@ FVector AResourceUnloadStation::GetWaitingLocation(const int32 Slot) const
 	return Location;
 }
 
+namespace UnloadStationWaitEstimatePrivate
+{
+	// From claiming a bay to docking in it: the drive to the approach, the reverse and the guided slide (~10 s measured).
+	constexpr float BayDockingSeconds = 12.f;
+}
+
+void AResourceUnloadStation::RegisterInboundHarvester(UHarvester& Harvester)
+{
+	M_InboundHarvesters.RemoveAll([this](const TWeakObjectPtr<UHarvester>& Inbound)
+	{
+		return not Inbound.IsValid() || not Inbound->GetIsDrivingInToUnloadStation(*this);
+	});
+	M_InboundHarvesters.AddUnique(&Harvester);
+}
+
+float AResourceUnloadStation::GetEstimatedBayWaitSeconds(const UHarvester& Harvester) const
+{
+	using namespace UnloadStationWaitEstimatePrivate;
+	if (not bM_IsStationReady)
+	{
+		// Popping in after the deploy, or set up without bays (the drop-off's old way, no wait).
+		return M_DropOff.IsValid() ? 0.f : GetExpectedUnloadSeconds();
+	}
+	if (M_Bays.Num() == 0 || M_Bays.ContainsByPredicate([&Harvester](const FUnloadBayState& Bay)
+	{
+		return Bay.Harvester.Get() == &Harvester;
+	}))
+	{
+		return 0.f;
+	}
+	TArray<float> SecondsUntilFree = GetSecondsUntilBaysFree();
+	const float SecondsPerHarvester = GetExpectedUnloadSeconds() + BayDockingSeconds;
+	const int32 HarvestersAhead = GetHarvestersAheadOf(Harvester);
+	for (int32 Ahead = 0; Ahead < HarvestersAhead; ++Ahead)
+	{
+		int32 FirstFreeBay = 0;
+		for (int32 BayIndex = 1; BayIndex < SecondsUntilFree.Num(); ++BayIndex)
+		{
+			FirstFreeBay = SecondsUntilFree[BayIndex] < SecondsUntilFree[FirstFreeBay] ? BayIndex : FirstFreeBay;
+		}
+		SecondsUntilFree[FirstFreeBay] += SecondsPerHarvester;
+	}
+	return FMath::Min(SecondsUntilFree);
+}
+
+TArray<float> AResourceUnloadStation::GetSecondsUntilBaysFree() const
+{
+	using namespace UnloadStationWaitEstimatePrivate;
+	const float UnloadSeconds = GetExpectedUnloadSeconds();
+	TArray<float> SecondsUntilFree;
+	SecondsUntilFree.Reserve(M_Bays.Num());
+	for (const FUnloadBayState& Bay : M_Bays)
+	{
+		const UHarvester* BayHarvester = Bay.Harvester.Get();
+		if (not IsValid(BayHarvester))
+		{
+			SecondsUntilFree.Add(0.f);
+			continue;
+		}
+		// Docked: the cargo left on board says how much of the unload remains. Still on the way: docking and all of it.
+		SecondsUntilFree.Add(Bay.bIsDocked
+			                     ? UnloadSeconds * BayHarvester->GetCraneCargoFillFraction()
+			                     : BayDockingSeconds + UnloadSeconds);
+	}
+	return SecondsUntilFree;
+}
+
+int32 AResourceUnloadStation::GetHarvestersAheadOf(const UHarvester& Harvester) const
+{
+	int32 WaitersAhead = 0;
+	for (const FUnloadStationWaiter& Waiter : M_WaitingHarvesters)
+	{
+		const UHarvester* Waiting = Waiter.Harvester.Get();
+		if (Waiting == &Harvester)
+		{
+			// Queued: free bays go to those who queued earlier, in order (TryReserveBay).
+			return WaitersAhead;
+		}
+		WaitersAhead += IsValid(Waiting) && Waiting->GetIsQueuedAtUnloadStation(*this) ? 1 : 0;
+	}
+	const FVector StationLocation = GetActorLocation();
+	const float AskerDistance = IsValid(Harvester.GetOwner())
+		                            ? FVector::Dist2D(Harvester.GetOwner()->GetActorLocation(), StationLocation)
+		                            : 0.f;
+	int32 InboundAhead = 0;
+	for (const TWeakObjectPtr<UHarvester>& Inbound : M_InboundHarvesters)
+	{
+		const UHarvester* Driving = Inbound.Get();
+		if (not IsValid(Driving) || Driving == &Harvester || not Driving->GetIsDrivingInToUnloadStation(*this)
+			|| not IsValid(Driving->GetOwner()))
+		{
+			continue;
+		}
+		InboundAhead += FVector::Dist2D(Driving->GetOwner()->GetActorLocation(), StationLocation) < AskerDistance ? 1 : 0;
+	}
+	return WaitersAhead + InboundAhead;
+}
+
 int32 AResourceUnloadStation::GetWaitingHarvesterCount() const
 {
 	int32 Count = 0;
@@ -592,9 +695,16 @@ void AResourceUnloadStation::OnHarvesterDocked(const int32 BayIndex, UHarvester&
 	Bay.DropOff = &DropOff;
 	Bay.Resource = Resource;
 	Bay.ChunkAmount = FMath::DivideAndRoundUp(CargoAmount, FMath::Max(1, TripsPerUnload));
-	Bay.DockedStationSeconds = M_StationClockSeconds;
-	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD docked bay=%d resource=%s cargo=%d chunk=%d"), BayIndex,
-	       *Global_GetResourceTypeAsString(Resource), CargoAmount, Bay.ChunkAmount);
+	// A half-full harvester unloads in half the time: the same trips, the rig running twice as fast.
+	const float TimeFraction = GetUnloadTimeFraction(Harvester);
+	Bay.RigTimeScale = 1.f / TimeFraction;
+	Bay.DockedRigSeconds = 0.0;
+	// The bay's rig clock runs at RigTimeScale, so any fill measures a full unload's time. Only tiny cargos, which take
+	// fewer trips (chunks round up), would measure short.
+	const int32 Trips = FMath::DivideAndRoundUp(CargoAmount, FMath::Max(1, Bay.ChunkAmount));
+	Bay.bIsMeasuredUnload = Trips == FMath::Max(1, TripsPerUnload);
+	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD docked bay=%d resource=%s cargo=%d chunk=%d time_fraction=%.3f"),
+	       BayIndex, *Global_GetResourceTypeAsString(Resource), CargoAmount, Bay.ChunkAmount, TimeFraction);
 }
 
 void AResourceUnloadStation::EndBayUnload(const int32 BayIndex, const EUnloadEndReason Reason)
@@ -605,15 +715,18 @@ void AResourceUnloadStation::EndBayUnload(const int32 BayIndex, const EUnloadEnd
 	}
 	FUnloadBayState& Bay = M_Bays[BayIndex];
 	UHarvester* Harvester = Bay.Harvester.Get();
-	if (Reason == EUnloadEndReason::CargoEmpty && Bay.bIsDocked)
+	if (Reason == EUnloadEndReason::CargoEmpty && Bay.bIsDocked && Bay.bIsMeasuredUnload)
 	{
-		M_MeasuredUnloadSeconds = static_cast<float>(M_StationClockSeconds - Bay.DockedStationSeconds);
+		M_MeasuredUnloadSeconds = static_cast<float>(Bay.DockedRigSeconds);
 	}
 	// Clear first: the harvester's reaction may release the bay or reserve it again.
 	Bay.Harvester.Reset();
 	Bay.DropOff.Reset();
 	Bay.bIsDocked = false;
 	Bay.ChunkAmount = 0;
+	// The rig parks at normal speed.
+	Bay.RigTimeScale = 1.f;
+	Bay.bIsMeasuredUnload = false;
 	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD ended bay=%d reason=%d"), BayIndex, static_cast<int32>(Reason));
 	if (IsValid(Harvester))
 	{
@@ -635,6 +748,19 @@ float AResourceUnloadStation::GetUnloadSpeedMultiplier() const
 		return 1.f;
 	}
 	return M_DropOff->GetUnloadSpeedMultiplier();
+}
+
+float AResourceUnloadStation::GetUnloadTimeFraction(const UHarvester& Harvester) const
+{
+	// Matches the UPROPERTY's ClampMin: the rig never runs more than 20x its normal speed.
+	constexpr float LowestUnloadTimeFraction = 0.05f;
+	const float MinFraction = FMath::Clamp(MinUnloadTimeFraction, LowestUnloadTimeFraction, 1.f);
+	return FMath::Clamp(Harvester.GetCraneCargoFillFraction(), MinFraction, 1.f);
+}
+
+float AResourceUnloadStation::GetBayRigTimeScale(const int32 BayIndex) const
+{
+	return M_Bays.IsValidIndex(BayIndex) ? M_Bays[BayIndex].RigTimeScale : 1.f;
 }
 
 bool AResourceUnloadStation::GetIsValidBay(const int32 BayIndex) const
@@ -758,15 +884,24 @@ void AResourceUnloadStation::Tick(const float DeltaSeconds)
 		return;
 	}
 	// Every rig motion (trolleys, cranes, belt, falling loads) runs on this one scaled time, so the Fast Unload field
-	// kit speeds the whole unload up evenly and each load is still credited when it lands.
+	// kit speeds the whole unload up evenly and each load is still credited when it lands. On top of that each bay's
+	// rig runs at its RigTimeScale (1 / the docked harvester's cargo fill): a half-full harvester unloads in half the time.
 	const float StationDeltaSeconds = DeltaSeconds * GetUnloadSpeedMultiplier();
 	M_StationClockSeconds += StationDeltaSeconds;
+	for (FUnloadBayState& Bay : M_Bays)
+	{
+		if (Bay.bIsDocked)
+		{
+			Bay.DockedRigSeconds += StationDeltaSeconds * Bay.RigTimeScale;
+		}
+	}
 	for (FUnloadTrolley& Trolley : M_Trolleys)
 	{
-		TickTrolley(Trolley, StationDeltaSeconds);
+		TickTrolley(Trolley, StationDeltaSeconds * GetBayRigTimeScale(Trolley.BayIndex));
 		UpdateTrolleyVisuals(Trolley);
 	}
-	TickUnloadStation(StationDeltaSeconds);
+	// Stations without trolleys have one bay (bucket elevator, Soviet crane): their rig runs at its scale.
+	TickUnloadStation(StationDeltaSeconds * (GetUsesTrolleys() ? 1.f : GetBayRigTimeScale(0)));
 	TickFallingItems(StationDeltaSeconds);
 }
 
@@ -1038,6 +1173,7 @@ void AResourceUnloadStation::DropLoadItems(FUnloadTrolley& Trolley)
 		Falling.Component = Item;
 		Falling.HomeParent = Trolley.Head;
 		Falling.StopZ = StopZ;
+		Falling.TimeScale = GetBayRigTimeScale(Trolley.BayIndex);
 		M_FallingItems.Add(Falling);
 	}
 }
@@ -1054,9 +1190,11 @@ void AResourceUnloadStation::TickFallingItems(const float DeltaSeconds)
 			M_FallingItems.RemoveAtSwap(Index);
 			continue;
 		}
-		Falling.VelocityZ -= Gravity * DeltaSeconds;
+		// Falls on its bay's rig time, so it lands before the trolley (sped up for a part-full harvester) grabs again.
+		const float ItemDeltaSeconds = DeltaSeconds * Falling.TimeScale;
+		Falling.VelocityZ -= Gravity * ItemDeltaSeconds;
 		FVector Location = Item->GetComponentLocation();
-		Location.Z += Falling.VelocityZ * DeltaSeconds;
+		Location.Z += Falling.VelocityZ * ItemDeltaSeconds;
 		if (Location.Z > Falling.StopZ)
 		{
 			Item->SetWorldLocation(Location);

@@ -88,9 +88,13 @@
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Resources/Harvester/HarvesterScavenge/HarvesterScavengeComponent.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
+#include "RTS_Survival/Player/HoverCommandIcon/HoverCommandPrediction.h"
 #include "RTS_Survival/RTSComponents/RadiusComp/RadiusComp.h"
 #include "RTS_Survival/RTSComponents/RepairComponent/RepairHelpers/RepairHelpers.h"
 #include "RTS_Survival/StartLocation/PlayerStartLocationMngr/PlayerStartLocationManager.h"
+#include "RTS_Survival/Skirmish/SkirmishMatchSubsystem.h"
 #include "RTS_Survival/SteamCapture/RTSSteamCaptureSubsystem.h"
 #include "RTS_Survival/TrailerCapture/TrailerComponent.h"
 #include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSCameraShakeSubsystem.h"
@@ -1358,6 +1362,7 @@ void ACPPController::Tick_UpdateSquadMovePreview(const FHitResult& CursorHit, co
 	PreviewInput.bCursorOnMoveGround = PreviewInput.bSquadsOnlyMoveContext && bCursorHit &&
 		GetWouldSecondaryClickMove(CursorHit.GetActor());
 	PreviewInput.CursorLocation = CursorHit.Location;
+	PreviewInput.bCursorHit = bCursorHit;
 	PreviewInput.bFacingChosenByPlayer = PlayerRotationArrow.GetIsPlayerChoosingFacing();
 	PreviewInput.ChosenAnchorLocation = PlayerRotationArrow.GetArrowGroundLocation();
 	PreviewInput.ChosenRotation = PlayerRotationArrow.GetArrowRotation();
@@ -2581,8 +2586,12 @@ void ACPPController::InitPlayerController(
 {
 	M_MainGameUI = NewMainGameUI;
 	OnMainMenuCallbacks.OnMainMenuUIReady.Broadcast();
+	// A skirmish lobby setup picks the human's start position; the Blueprint passes the map's player start.
+	FVector EffectiveSpawnCenter = SpawnCenter;
+	EMiniMapStartDirection EffectiveStartDirection = StartDirection;
+	USkirmishMatchSubsystem::TryGetHumanStart(this, EffectiveSpawnCenter, EffectiveStartDirection);
 	// Needs the fow manager which is set in beginplay before the blueprint beginplay calls this init function.
-	InitMiniMapWithFowDataOnMainMenu(StartDirection);
+	InitMiniMapWithFowDataOnMainMenu(EffectiveStartDirection);
 	M_TechnologyEffectsMap = Technologies;
 	if (GetIsValidPlayerTechManager())
 	{
@@ -2592,7 +2601,7 @@ void ACPPController::InitPlayerController(
 	{
 		M_RTSAsyncSpawner = NewRTSAsyncSpawner;
 		ApplyEnemyDirectorUnitOverrides();
-		InitPlayerStartLocation(SpawnCenter, bDoNotLoadPlayerProfileUnits);
+		InitPlayerStartLocation(EffectiveSpawnCenter, bDoNotLoadPlayerProfileUnits);
 	}
 	else
 	{
@@ -4909,8 +4918,8 @@ void ACPPController::ExecuteCommandsForEachUnitSelected(
 		return;
 	}
 	EAbilityID AbilityActivated;
-	const uint32 CommandsExe = IssueCommandToSelectedUnits(CommandType, AbilityActivated, TargetUnion, ClickedLocation,
-	                                                       ClickedActor);
+	const uint32 CommandsExe = IssueCommandWithDropOffReturns(CommandType, AbilityActivated, TargetUnion,
+	                                                          ClickedLocation, ClickedActor);
 	const bool bResetAllPlacementEffects = !bIsHoldingShift;
 	constexpr bool bForcePlayVoiceLine = false;
 	CreateVfxAndVoiceLineForIssuedCommand(
@@ -4919,6 +4928,72 @@ void ACPPController::ExecuteCommandsForEachUnitSelected(
 	{
 		DebugActorAndCommand(ClickedActor, CommandType);
 	}
+}
+
+uint32 ACPPController::IssueCommandWithDropOffReturns(ECommandType& OutCommand, EAbilityID& OutAbilityActivated,
+                                                      const FTargetUnion& Target, FVector& ClickedLocation,
+                                                      AActor* ClickedActor)
+{
+	TArray<ASelectablePawnMaster*> ReturningHarvesters;
+	const uint32 ReturnOrders = TryIssueOrderReturnCargoToDropOff(OutCommand, ClickedActor, ReturningHarvesters);
+	if (ReturnOrders == 0)
+	{
+		return IssueCommandToSelectedUnits(OutCommand, OutAbilityActivated, Target, ClickedLocation, ClickedActor);
+	}
+	// The rest of the selection gets the click's normal command (repair, move, ...), without the harvesters: their
+	// fallback moves would replace the drop-off order.
+	const TArray<ASelectablePawnMaster*> FullPawnSelection = TSelectedPawnMasters;
+	TSelectedPawnMasters.RemoveAll([&ReturningHarvesters](const ASelectablePawnMaster* EachPawn)
+	{
+		return ReturningHarvesters.Contains(EachPawn);
+	});
+	const bool bHasOtherUnits = not TSelectedPawnMasters.IsEmpty() || not TSelectedSquadControllers.IsEmpty()
+		|| not TSelectedActorsMasters.IsEmpty();
+	if (bHasOtherUnits)
+	{
+		ECommandType OtherCommand = OutCommand;
+		EAbilityID OtherAbility = EAbilityID::IdNoAbility;
+		FVector OtherLocation = ClickedLocation;
+		IssueCommandToSelectedUnits(OtherCommand, OtherAbility, Target, OtherLocation, ClickedActor);
+	}
+	TSelectedPawnMasters.Reset();
+	for (ASelectablePawnMaster* EachPawn : FullPawnSelection)
+	{
+		if (RTSFunctionLibrary::RTSIsValid(EachPawn))
+		{
+			TSelectedPawnMasters.Add(EachPawn);
+		}
+	}
+	OutAbilityActivated = EAbilityID::IdReturnCargo;
+	return ReturnOrders;
+}
+
+uint32 ACPPController::TryIssueOrderReturnCargoToDropOff(const ECommandType CommandType, AActor* ClickedActor,
+                                                         TArray<ASelectablePawnMaster*>& OutOrderedHarvesters)
+{
+	if (not FHoverCommandPrediction::GetIsReturnCargoCommandType(CommandType))
+	{
+		return 0;
+	}
+	const UResourceDropOff* DropOff = UHarvester::GetDropOffOfActor(ClickedActor);
+	if (DropOff == nullptr)
+	{
+		return 0;
+	}
+	EnsureSelectionsAreRTSValid();
+	uint32 CommandsExe = 0;
+	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
+	{
+		const UHarvester* Harvester = IsValid(EachPawn) ? EachPawn->GetIsHarvester() : nullptr;
+		if (Harvester == nullptr || Harvester->GetCargoTypeDeliverableTo(*DropOff) == ERTSResourceType::Resource_None)
+		{
+			continue;
+		}
+		// Even an error (no harvest ability) keeps the harvester out of the fallback: it was meant to unload here.
+		OutOrderedHarvesters.Add(EachPawn);
+		CommandsExe += EachPawn->ReturnCargoToDropOff(ClickedActor, not bIsHoldingShift) == ECommandQueueError::NoError;
+	}
+	return CommandsExe;
 }
 
 void ACPPController::CheckChangeCommandToMoveRallyPoint(ECommandType& OutCommand,

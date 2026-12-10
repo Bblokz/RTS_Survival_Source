@@ -429,9 +429,11 @@ void UResourceDropOff::InitResourceDropOff(
 			}
 		}
 	}
-	// After initialization
-	RegisterWithGameResourceManager();
-	BindToOwnerOwningPlayerChanges();
+	if (UsesEconomyStorage())
+    {
+        RegisterWithGameResourceManager();
+        BindToOwnerOwningPlayerChanges();
+    }
 }
 
 void UResourceDropOff::MapTest_InitResourceDropOff(
@@ -514,6 +516,10 @@ void UResourceDropOff::DeregisterForOwnerSale()
 
 void UResourceDropOff::DeRegisterFromGameResourceManager()
 {
+    if (not UsesEconomyStorage())
+    {
+        return;
+    }
 	if (UWorld* World = GetWorld())
 	{
 		if (AGameStateBase* GameStateBase = World->GetGameState())

@@ -36,6 +36,9 @@ public:
 	/** @brief Links the station to the drop-off whose bins it fills and whose sockets give the bin locations. */
 	void InitUnloadStation(UResourceDropOff* DropOff, UStaticMeshComponent* BuildingMesh);
 
+	/** @return The drop-off whose bins this station fills (null before InitUnloadStation). */
+	UResourceDropOff* GetDropOff() const;
+
 	/**
 	 * @brief Claims a free bay for a harvester. Harvesters waiting in the queue get free bays first, in the order they
 	 * queued, so one that just arrived cannot take the bay from one that has been waiting.
@@ -72,6 +75,23 @@ public:
 
 	/** @return Harvesters waiting for a bay right now (test hook and debugging). */
 	int32 GetWaitingHarvesterCount() const;
+
+	/**
+	 * @brief A harvester heads for this station from beyond the claim radius. Until it queues or turns away it counts
+	 * against the free bays in GetEstimatedBayWaitSeconds, so other harvesters do not all pick the same free bay.
+	 */
+	void RegisterInboundHarvester(UHarvester& Harvester);
+
+	/**
+	 * @brief Lets harvesters choose between drop-offs, and leave a jammed queue for a free bay elsewhere.
+	 * Each bay frees up after its unload (or after docking and the unload, if its harvester is still on the way), then
+	 * every harvester ahead of the asker takes the first free bay in turn.
+	 * @param Harvester The asker. A queued one counts only the waiters ahead of it. Any other counts every waiter, plus the
+	 * harvesters driving in that are closer to the station than it is.
+	 * @return Seconds until a bay is free for the asker: 0 when one is free now or it already holds one, or when the
+	 * station has no bays (the drop-off takes cargo the old way).
+	 */
+	float GetEstimatedBayWaitSeconds(const UHarvester& Harvester) const;
 
 	/** @brief Frees the bay if this harvester holds it; any unload in progress stops without crediting more. */
 	void ReleaseBay(int32 BayIndex, const UHarvester* Harvester);
@@ -140,6 +160,14 @@ public:
 	/** @return How fast the rig runs: the drop-off's unload speed multiplier (1 without the Fast Unload field kit). */
 	float GetUnloadSpeedMultiplier() const;
 
+	/**
+	 * @brief The share of a full unload's time this harvester's unload takes: its cargo fill, so 50 % full takes 50 % of
+	 * the time (the rig animates 2x as fast). Floored at MinUnloadTimeFraction.
+	 * @param Harvester The harvester about to unload; reads its current cargo of the resource it unloads.
+	 * @return In [MinUnloadTimeFraction, 1].
+	 */
+	float GetUnloadTimeFraction(const UHarvester& Harvester) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -187,6 +215,11 @@ protected:
 	// is measured (HQ, refinery and depot all measured 37-39 s on 2026-11-24).
 	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Timing", meta=(ClampMin="1"))
 	float ExpectedUnloadSeconds = 37.f;
+
+	// Fuller harvesters unload longer: the rig runs at 1 / cargo fill. Fills below this still take this share of a
+	// full unload, which caps the rig at 1 / MinUnloadTimeFraction times its normal speed.
+	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Timing", meta=(ClampMin="0.05", ClampMax="1"))
+	float MinUnloadTimeFraction = 0.1f;
 
 	// Within this distance of a stop the trolley slows down (ease in/out).
 	UPROPERTY(EditDefaultsOnly, Category="Unload Station|Timing", meta=(ClampMin="1"))
@@ -325,8 +358,18 @@ private:
 	// purged before every use, so a harvester that leaves without saying so never blocks the queue.
 	TArray<FUnloadStationWaiter> M_WaitingHarvesters;
 
+	// Harvesters driving in from beyond the claim radius (RegisterInboundHarvester). Only for wait estimates: they get
+	// no priority. An entry counts only while its harvester still reports GetIsDrivingInToUnloadStation.
+	TArray<TWeakObjectPtr<UHarvester>> M_InboundHarvesters;
+
 	void PurgeWaitQueue();
 	int32 GetFreeBayCount() const;
+
+	/** @return Harvesters that get a bay before the asker (see GetEstimatedBayWaitSeconds). */
+	int32 GetHarvestersAheadOf(const UHarvester& Harvester) const;
+
+	/** @return Seconds until each bay is free (0 for a free bay), from its harvester's docking and cargo left. */
+	TArray<float> GetSecondsUntilBaysFree() const;
 
 	TWeakObjectPtr<UResourceDropOff> M_DropOff;
 	TWeakObjectPtr<UStaticMeshComponent> M_BuildingMesh;
@@ -335,9 +378,13 @@ private:
 	// Duration of the last unload that emptied a harvester, in normal-speed seconds; 0 until one did.
 	float M_MeasuredUnloadSeconds = 0.f;
 
-	// Sum of the scaled tick times: the rig's own clock, which runs faster with the Fast Unload field kit. Unloads are
-	// measured on it so the measurement stays in normal-speed seconds whatever the multiplier was.
+	// Sum of the scaled tick times: the rig's own clock, which runs faster with the Fast Unload field kit. Each bay's
+	// unload is measured on its own rig clock (FUnloadBayState::DockedRigSeconds) so the measurement stays in
+	// normal-speed, full-cargo seconds whatever the multiplier and the cargo fill were.
 	double M_StationClockSeconds = 0.0;
+
+	/** @return The bay's RigTimeScale (1 for an invalid bay). */
+	float GetBayRigTimeScale(int32 BayIndex) const;
 
 	void BuildRailSpline();
 	void BuildDefaults();

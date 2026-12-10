@@ -24,6 +24,12 @@ enum class EUnloadStationTestPhase : uint8
 	WaitingForHarvesters,
 	// Two harvesters (radixite, metal) unload at the same time, one per bay.
 	BothBaysUnloading,
+	// Single-bay runs: both harvesters come home at once; the one that finds the bay taken goes to the second HQ's free
+	// bay instead of queueing.
+	DivertToFreeBay,
+	// Single-bay runs: the harvester that just unloaded at the station, already pulling out for its field, is sent home
+	// again at once: it must dock again, not let the field move's callback take it back to the field.
+	RedockFromBay,
 	// A third trip; the HQ packs up while a load hangs in the air: nothing may be lost or doubled.
 	PackUpMidUnload,
 	WaitingForPackUpResult
@@ -45,6 +51,8 @@ struct FUnloadTestHarvester
 	float DockedPhaseSeconds = -1.f;
 	// World seconds when it docked and when its cargo was gone: the unload time, across test phases.
 	float DockedWorldSeconds = -1.f;
+	// The station's GetUnloadTimeFraction at docking (its cargo fill): the share of a full unload's time it takes.
+	float DockTimeFraction = 1.f;
 	float FinishedWorldSeconds = -1.f;
 	// Where it stood when its cargo was gone (the overflow point for a harvester that found no free bay).
 	FVector FinishedLocation = FVector::ZeroVector;
@@ -93,7 +101,9 @@ struct FUnloadTestHarvester
  * harvesters, one docks and is unloaded by the knuckle boom, the other waits at the overflow point (clear of the
  * docked one) and docks after it. No harvester may ever unload the instant way. A third harvester carries the cargo the
  * station has no bin for (metal; radixite on the depot): the drop-off refuses it, so it skips the near station and
- * unloads at a second HQ further away.
+ * unloads at a second HQ further away. Until then that HQ's store of the tested cargo is full, so the waiting harvester
+ * queues at the tested station. Then both harvesters come home together with room at the second HQ: the one that
+ * finds the bay taken must unload at the second HQ's free bay instead of queueing (UHarvester::TryDivertToQuickerDropOff).
  * -UnloadStationFastUnloadKit researches the Fast Unload field kit before the truck spawns and checks every docked
  * unload ran at the kit's speed and the progress bar's estimate followed.
  * Logs RTS_UNLOAD_TEST; not in shipping.
@@ -214,6 +224,38 @@ private:
 	// What the second HQ held of the refused resource when the refused harvester was ordered home.
 	int32 M_RerouteStoredBefore = 0;
 	int32 GetRerouteStored() const;
+	UResourceDropOff* GetRerouteDropOff() const;
+	/**
+	 * @brief Fills the second HQ's store of the tracked cargo for the queue checks: a full drop-off is no free bay, so
+	 * the harvester that waits for the tested station's bay stays queued there instead of driving to the second HQ.
+	 */
+	void BlockRerouteHQForTrackedCargo();
+	// How much BlockRerouteHQForTrackedCargo put in; taken out again for the divert trip.
+	int32 M_RerouteTrackedFill = 0;
+
+	// Divert trip (single-bay runs): both harvesters are sent home together. Exactly one must unload at the tested
+	// station and the other at the second HQ's free bay, and neither may wait in the tested station's queue for long.
+	void StartDivertTrip();
+	void TickDivertToFreeBay(const AResourceUnloadStation& Station);
+	void CheckDivertResults(const AResourceUnloadStation& Station);
+	/** @brief Second trip of one harvester, for the pack-up case; the other one and the second HQ go. */
+	void StartSingleBayPackUpTrip();
+	int32 M_DivertCargoEach = 0;
+	int32 M_DivertStationStoredBefore = 0;
+	int32 M_DivertRerouteStoredBefore = 0;
+	// Per harvester (index into M_Harvesters): docked at the tested station / at the second HQ during the divert trip.
+	TArray<bool> M_DivertDockedAtStation;
+	TArray<bool> M_DivertDockedAtReroute;
+
+	// Re-dock from the bay (single-bay runs), after the divert trip.
+	void StartRedockTrip();
+	void TickRedockFromBay(const AResourceUnloadStation& Station);
+	/** @brief Logs the re-docking harvester's status changes, and every few seconds where it is and how it moves. */
+	void LogRedockProgress(const UHarvester& Harvester);
+	int32 M_RedockHarvesterIndex = INDEX_NONE;
+	bool bM_RedockDocked = false;
+	uint8 M_RedockLastStatus = MAX_uint8;
+	float M_RedockLastLogSeconds = -1.f;
 	/** @brief The HQ accepts radixite and metal; a single-bay station only its own resource and refuses the other. */
 	void CheckCargoAcceptance(const AResourceUnloadStation& Station, const UResourceDropOff& DropOff);
 	void TickRefusedHarvester(const AResourceUnloadStation& Station);

@@ -220,6 +220,14 @@ bool UHarvester::GetIsTargetResourceHarvestable() const
 	return TargetResource.IsValid() && TargetResource->StillContainsResources();
 }
 
+bool UHarvester::GetIsUsableDropOffForCargo(const UResourceDropOff& DropOff) const
+{
+	// A crane drop-off without a bin for this cargo (metal at the refinery) refuses it: find one that takes it.
+	return DropOff.GetIsDropOffActive() && DropOff.GetAcceptsHarvesterCargo(M_TargetResourceType)
+		&& DropOff.GetDropOffCapacity(M_TargetResourceType) > 0
+		&& not M_DropOffBlacklist.Contains(TWeakObjectPtr<UResourceDropOff>(const_cast<UResourceDropOff*>(&DropOff)));
+}
+
 bool UHarvester::GetHasTargetDropOffCapacity() const
 {
 	return M_TargetDropOff.IsValid() && M_TargetDropOff->GetIsDropOffActive()
@@ -281,10 +289,23 @@ bool UHarvester::AddHarvestedResourcesToCargo(const int32 Amount, const ERTSReso
 	return true;
 }
 
+namespace
+{
+    // Dedicated mission intakes retain a harvester's assignment until the player orders another destination.
+    void ClearSingleLoadDestination(TWeakObjectPtr<UResourceDropOff>& Destination)
+    {
+        if (not Destination.IsValid() || not Destination->GetIsDropOffActive() || not Destination->KeepsOrderedDeliveryDestination())
+        {
+            Destination.Reset();
+        }
+    }
+}
+
 void UHarvester::ResetHarvesterTargets()
 {
 	M_TargetResourceType = ERTSResourceType::Resource_None;
 	M_TargetDropOff = nullptr;
+	ClearSingleLoadDestination(M_PlayerChosenDropOff);
 	TargetResource = nullptr;
 	M_TargetResourceTypeAfterDropOff = ERTSResourceType::Resource_None;
 }
@@ -534,8 +555,24 @@ void UHarvester::ExecuteHarvestResourceCommand(UResourceComponent* NewTargetReso
 		FColor::Red);
 }
 
-void UHarvester::ExecuteReturnCargoCommand()
+void UHarvester::ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor)
 {
+	StopRunningHarvestLogicForReturnCargo();
+	M_PlayerChosenDropOff.Reset();
+	if (UResourceDropOff* ChosenDropOff = GetDropOffOfActor(PlayerChosenDropOffActor))
+	{
+		const ERTSResourceType ChosenType = GetCargoTypeDeliverableTo(*ChosenDropOff);
+		if (ChosenType != ERTSResourceType::Resource_None)
+		{
+			HarvestDebug("Player chose drop-off " + GetNameSafe(PlayerChosenDropOffActor), FColor::Green);
+			M_PlayerChosenDropOff = ChosenDropOff;
+			M_TargetResourceType = ChosenType;
+			HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
+			return;
+		}
+		// Taken since the click (storage filled, packed up): the closest drop-off that takes the cargo, as before.
+		HarvestDebug("Chosen drop-off no longer takes the cargo; use the closest one.", FColor::Orange);
+	}
 	const ERTSResourceType MostFullType = GetResourceTypeOfMostFullCargo();
 	if (MostFullType == ERTSResourceType::Resource_None)
 	{
@@ -544,6 +581,84 @@ void UHarvester::ExecuteReturnCargoCommand()
 	}
 	M_TargetResourceType = MostFullType;
 	HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
+}
+
+void UHarvester::StopRunningHarvestLogicForReturnCargo()
+{
+	// Mid-unload the order is held until the crane is done (HoldNewOrderUntilUnloaded); never free the bay here.
+	if (M_HarvestStatus == EHarvesterAIAction::NoHarvestingAction || GetIsLockedForUnload())
+	{
+		return;
+	}
+	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s return cargo stops %s"), *GetNameSafe(GetOwner()),
+	       *GetStringHarvesterAIStatus(M_HarvestStatus));
+	TerminateHarvestCommand();
+}
+
+UResourceDropOff* UHarvester::GetDropOffOfActor(const AActor* Actor)
+{
+	if (not IsValid(Actor))
+	{
+		return nullptr;
+	}
+	if (UResourceDropOff* OwnDropOff = Actor->FindComponentByClass<UResourceDropOff>())
+	{
+		return OwnDropOff;
+	}
+	// The crane, trolleys and bins are the station's own actor, not the building's.
+	if (const AResourceUnloadStation* Station = Cast<AResourceUnloadStation>(Actor))
+	{
+		return Station->GetDropOff();
+	}
+	return nullptr;
+}
+
+ERTSResourceType UHarvester::GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff) const
+{
+	if (not DropOff.GetIsDropOffActive() || DropOff.GetOwningPlayer() != static_cast<int8>(GetOwningPlayer()))
+	{
+		return ERTSResourceType::Resource_None;
+	}
+	int32 FullestAmount = 0;
+	ERTSResourceType FullestType = ERTSResourceType::Resource_None;
+	for (const auto& CargoSlot : M_CargoSpace)
+	{
+		const ERTSResourceType Type = CargoSlot.Value.ResourceType;
+		if (CargoSlot.Value.CurrentAmount <= FullestAmount || not DropOff.GetAcceptsHarvesterCargo(Type)
+			|| DropOff.GetDropOffCapacity(Type) <= 0)
+		{
+			continue;
+		}
+		FullestAmount = CargoSlot.Value.CurrentAmount;
+		FullestType = Type;
+	}
+	return FullestType;
+}
+
+bool UHarvester::TryUsePlayerChosenDropOff()
+{
+	UResourceDropOff* ChosenDropOff = M_PlayerChosenDropOff.Get();
+	if (ChosenDropOff == nullptr)
+	{
+		return false;
+	}
+	// A blacklisted choice had its bays unreachable three times in a row: give up on it rather than loop.
+	const bool bIsUsable = ChosenDropOff->GetIsDropOffActive()
+		&& ChosenDropOff->GetOwningPlayer() == static_cast<int8>(GetOwningPlayer())
+		&& ChosenDropOff->GetAcceptsHarvesterCargo(M_TargetResourceType)
+		&& ChosenDropOff->GetDropOffCapacity(M_TargetResourceType) > 0
+		&& not M_DropOffBlacklist.Contains(M_PlayerChosenDropOff);
+	if (not bIsUsable)
+	{
+		HarvestDebug("Player-chosen drop-off is gone, full, refuses the cargo or unreachable; use the closest one.",
+		             FColor::Orange);
+		M_PlayerChosenDropOff.Reset();
+		return false;
+	}
+	bM_PlayerOrderedReturnCargo = false;
+	M_TargetDropOff = ChosenDropOff;
+	HarvestAIExecuteAction(EHarvesterAIAction::MoveToDropOff);
+	return true;
 }
 
 void UHarvester::FinishHarvestCommand()
@@ -640,7 +755,9 @@ void UHarvester::TerminateHarvestCommand()
 	ReleaseUnloadBay();
 	LeaveUnloadQueue();
 	M_UnloadQueue.RouteFailures = 0;
+	M_UnloadQueue.Diverts = 0;
 	bM_EndCommandAfterUnload = false;
+	ClearSingleLoadDestination(M_PlayerChosenDropOff);
 	HarvestDebug("Harvester terminated logic: " + GetStringHarvesterAIStatus(M_HarvestStatus), FColor::Red);
 	ResetHarvesterLocation();
 	M_HarvestStatus = EHarvesterAIAction::NoHarvestingAction;
@@ -1181,6 +1298,10 @@ void UHarvester::HarvestAIAction_AsyncGetDropOff()
 	// A new search: the queue spot and the failed docking tries belonged to the previous target.
 	LeaveUnloadQueue();
 	M_UnloadQueue.RouteFailures = 0;
+	if (TryUsePlayerChosenDropOff())
+	{
+		return;
+	}
 	if (not IsValid(M_GameResourceManager))
 	{
 		HarvestDebug(
@@ -1221,20 +1342,27 @@ void UHarvester::AsyncOnReceivedDropOffs(const TArray<TWeakObjectPtr<UResourceDr
 	}
 	const bool bPlayerOrdered = bM_PlayerOrderedReturnCargo;
 	bM_PlayerOrderedReturnCargo = false;
-	for (auto EachDropOff : DropOffs)
+	// Not simply the nearest: a station whose bays are all taken (and harvesters queued) loses to one a bit further
+	// away with a free bay.
+	UResourceDropOff* QuickestDropOff = nullptr;
+	float QuickestSeconds = TNumericLimits<float>::Max();
+	for (const TWeakObjectPtr<UResourceDropOff>& EachDropOff : DropOffs)
 	{
-		// A crane drop-off without a bin for this cargo (metal at the refinery) refuses it: find one that takes it.
-		if (not EachDropOff.IsValid() || not EachDropOff->GetIsDropOffActive()
-			|| not EachDropOff->GetAcceptsHarvesterCargo(M_TargetResourceType)
-			|| EachDropOff->GetDropOffCapacity(M_TargetResourceType) <= 0)
+		UResourceDropOff* DropOff = EachDropOff.Get();
+		if (not IsValid(DropOff) || not GetIsUsableDropOffForCargo(*DropOff))
 		{
 			continue;
 		}
-		if (M_DropOffBlacklist.Contains(EachDropOff))
+		const float Seconds = GetEstimatedSecondsUntilUnloadAt(*DropOff);
+		if (Seconds < QuickestSeconds)
 		{
-			continue;
+			QuickestSeconds = Seconds;
+			QuickestDropOff = DropOff;
 		}
-		M_TargetDropOff = EachDropOff;
+	}
+	if (IsValid(QuickestDropOff))
+	{
+		M_TargetDropOff = QuickestDropOff;
 		HarvestAIExecuteAction(EHarvesterAIAction::MoveToDropOff);
 		return;
 	}
@@ -1789,6 +1917,9 @@ bool UHarvester::GetIsValidOwnerHarvesterInterface() const
 void UHarvester::OnDroppedOffAllTargetResources()
 {
 	M_UnloadQueue.RouteFailures = 0;
+	M_UnloadQueue.Diverts = 0;
+	// Economy deliveries return to closest-drop-off selection after this load.
+	ClearSingleLoadDestination(M_PlayerChosenDropOff);
 	OnCargoEmptyRemoveReturnCargoAbility();
 	if (M_TargetResourceTypeAfterDropOff != ERTSResourceType::Resource_None)
 	{
@@ -2342,6 +2473,21 @@ namespace HarvesterUnloadPrivate
 	// one claimed from a distant field would hold an empty bay for its whole drive. Covers the farthest first waiting
 	// slot (the Soviet crane's overflow point, ~30 m out).
 	constexpr float UnloadClaimRadius = 5000.f;
+	// Choosing between drop-offs: paths are longer than the straight line, and harvesters below top speed in turns.
+	constexpr float DrivePathLengthFactor = 1.3f;
+	// Used when the harvester has no track path follower to ask for its speed (cm/s).
+	constexpr float FallbackDriveSpeed = 400.f;
+	constexpr float MinUsableDriveSpeed = 50.f;
+	// Leaving a queue for a free bay elsewhere must win at least this much time: an AI decision, or a player's Return
+	// Cargo click (they asked for the quicker drop-off, so a smaller margin).
+	constexpr float DivertMarginSeconds = 10.f;
+	constexpr float PlayerDivertMarginSeconds = 3.f;
+	// No crossing the map for a free bay (cm, straight line to the other drop-off).
+	constexpr float MaxDivertDistanceCm = 15000.f;
+	// Per trip: a newcomer can still take the free bay first, and the harvester must not bounce back and forth.
+	constexpr int32 MaxDivertsPerTrip = 2;
+	// How often a queued harvester looks for a quicker free bay elsewhere.
+	constexpr float DivertCheckSeconds = 2.f;
 }
 
 FVector UHarvester::GetUnloadApproachOnNavMesh(const FVector& Approach) const
@@ -2416,6 +2562,16 @@ int32 UHarvester::GetCraneCargoAmount() const
 	return Slot ? Slot->CurrentAmount : 0;
 }
 
+float UHarvester::GetCraneCargoFillFraction() const
+{
+	const FHarvesterCargoSlot* Slot = M_CargoSpace.Find(M_TargetResourceType);
+	if (Slot == nullptr || Slot->MaxCapacity <= 0)
+	{
+		return 0.f;
+	}
+	return FMath::Clamp(static_cast<float>(Slot->CurrentAmount) / Slot->MaxCapacity, 0.f, 1.f);
+}
+
 int32 UHarvester::Crane_DeliverChunk(const int32 ChunkAmount, const FVector& TextLocation, bool& bOutStorageFull)
 {
 	bOutStorageFull = false;
@@ -2477,6 +2633,11 @@ bool UHarvester::GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Statio
 	return M_HarvestStatus == EHarvesterAIAction::WaitForUnloadBay && M_UnloadQueue.Station.Get() == &Station;
 }
 
+bool UHarvester::GetIsDrivingInToUnloadStation(const AResourceUnloadStation& Station) const
+{
+	return GetIsQueuedAtUnloadStation(Station) && M_UnloadQueue.Slot == INDEX_NONE;
+}
+
 void UHarvester::HoldNewOrderUntilUnloaded()
 {
 	if (not GetIsLockedForUnload())
@@ -2493,12 +2654,32 @@ bool UHarvester::GetIsWaitingInUnloadQueue() const
 		&& M_UnloadQueue.Station.IsValid();
 }
 
-bool UHarvester::TryAbsorbReturnCargoOrderWhileQueued()
+bool UHarvester::TryAbsorbReturnCargoOrderWhileQueued(const AActor* PlayerChosenDropOffActor)
 {
 	if (not GetIsWaitingInUnloadQueue())
 	{
 		bM_PlayerOrderedReturnCargo = not bM_IssuingOwnReturnCargo;
 		return false;
+	}
+	if (PlayerChosenDropOffActor != nullptr)
+	{
+		const UResourceDropOff* ChosenDropOff = GetDropOffOfActor(PlayerChosenDropOffActor);
+		if (ChosenDropOff != M_TargetDropOff.Get())
+		{
+			// The player picked another building: leave this queue and go there.
+			bM_PlayerOrderedReturnCargo = true;
+			return false;
+		}
+		// Already waiting at the chosen building: keep the place, and never divert from the player's pick.
+		M_PlayerChosenDropOff = M_TargetDropOff;
+		HarvestDebug("Return cargo to the drop-off it already queues at: keep the place.", FColor::Green);
+		ShowWaitingForDropOffText(false, true);
+		return true;
+	}
+	// The order asks for the cargo to go home now: a free bay elsewhere that is quicker than this queue wins.
+	if (TryDivertToQuickerDropOff(not bM_IssuingOwnReturnCargo))
+	{
+		return true;
 	}
 	// Resetting would leave the queue and join it again at the back; the harvester already does what was ordered.
 	HarvestDebug("Return cargo ordered while queued for a bay: keep the place.", FColor::Green);
@@ -2588,6 +2769,10 @@ bool UHarvester::TryStartUnloadStationRoute()
 		HarvestAIExecuteAction(EHarvesterAIAction::MoveToUnloadBayApproach);
 		return true;
 	case EUnloadBayReservation::AllBaysTaken:
+		if (TryDivertToQuickerDropOff(false))
+		{
+			return true;
+		}
 		HarvestAIExecuteAction(EHarvesterAIAction::WaitForUnloadBay);
 		return true;
 	case EUnloadBayReservation::Unavailable:
@@ -2614,8 +2799,10 @@ void UHarvester::HarvestAIAction_WaitForUnloadBay()
 	}
 	else
 	{
-		// Far out: drive in first; the poll asks for a bay (or a queue place) once the harvester is near.
+		// Far out: drive in first; the poll asks for a bay (or a queue place) once the harvester is near. Until then
+		// it counts in the station's wait estimates, so others do not all head for the same free bay.
 		HarvestDebug("Drive to the unload station before claiming a bay.", FColor::Yellow);
+		Station->RegisterInboundHarvester(*this);
 		MoveToUnloadWaitingSlot();
 	}
 	World->GetTimerManager().SetTimer(M_UnloadQueue.PollTimer, this, &UHarvester::PollUnloadBayWhileWaiting,
@@ -2688,6 +2875,10 @@ void UHarvester::PollUnloadBayWhileWaiting()
 	const EUnloadBayReservation Reservation = Station->TryReserveBay(*this, BayIndex);
 	if (Reservation == EUnloadBayReservation::AllBaysTaken)
 	{
+		if (TryDivertWhileWaitingForBay(bIsInQueue))
+		{
+			return;
+		}
 		if (not bIsInQueue)
 		{
 			JoinUnloadQueue(*Station);
@@ -2726,6 +2917,126 @@ void UHarvester::LeaveUnloadQueue()
 	M_UnloadQueue.Slot = INDEX_NONE;
 }
 
+float UHarvester::GetEstimatedDriveSpeed() const
+{
+	using namespace HarvesterUnloadPrivate;
+	const UTrackPathFollowingComponent* TrackFollower = IsValid(M_AIController)
+		                                                    ? Cast<UTrackPathFollowingComponent>(
+			                                                    M_AIController->GetPathFollowingComponent())
+		                                                    : nullptr;
+	if (not IsValid(TrackFollower) || TrackFollower->BP_GetDesiredSpeed() < MinUsableDriveSpeed)
+	{
+		return FallbackDriveSpeed;
+	}
+	return TrackFollower->BP_GetDesiredSpeed();
+}
+
+float UHarvester::GetEstimatedSecondsUntilUnloadAt(const UResourceDropOff& DropOff) const
+{
+	using namespace HarvesterUnloadPrivate;
+	const float DriveDistance = FVector::Dist2D(GetHarvesterLocation(), DropOff.GetDropOffLocationNotThreadSafe())
+		* DrivePathLengthFactor;
+	const float DriveSeconds = DriveDistance / GetEstimatedDriveSpeed();
+	const AResourceUnloadStation* Station = DropOff.GetUnloadStation();
+	if (not IsValid(Station) || not Station->GetUnloadsResourceByCrane(M_TargetResourceType))
+	{
+		return DriveSeconds;
+	}
+	// The bay wait runs while the harvester drives, so only the longer of the two counts.
+	return FMath::Max(DriveSeconds, Station->GetEstimatedBayWaitSeconds(*this));
+}
+
+UResourceDropOff* UHarvester::FindQuickerCraneDropOff(const float MaxSeconds) const
+{
+	using namespace HarvesterUnloadPrivate;
+	if (not IsValid(M_GameResourceManager))
+	{
+		return nullptr;
+	}
+	UResourceDropOff* QuickestDropOff = nullptr;
+	float QuickestSeconds = MaxSeconds;
+	const FVector HarvesterLocation = GetHarvesterLocation();
+	for (const TWeakObjectPtr<UResourceDropOff>& EachDropOff :
+	     M_GameResourceManager->GetCopyOfResourceDropOffsOfPlayer(GetOwningPlayer()))
+	{
+		UResourceDropOff* DropOff = EachDropOff.Get();
+		// Crane drop-offs only: leaving a queue must not turn into an instant drop-off somewhere.
+		const AResourceUnloadStation* Station = IsValid(DropOff) ? DropOff->GetUnloadStation() : nullptr;
+		if (DropOff == M_TargetDropOff.Get() || not IsValid(Station)
+			|| not Station->GetUnloadsResourceByCrane(M_TargetResourceType) || not GetIsUsableDropOffForCargo(*DropOff)
+			|| FVector::Dist2D(HarvesterLocation, DropOff->GetDropOffLocationNotThreadSafe()) > MaxDivertDistanceCm)
+		{
+			continue;
+		}
+		const float Seconds = GetEstimatedSecondsUntilUnloadAt(*DropOff);
+		if (Seconds < QuickestSeconds)
+		{
+			QuickestSeconds = Seconds;
+			QuickestDropOff = DropOff;
+		}
+	}
+	return QuickestDropOff;
+}
+
+bool UHarvester::TryDivertToQuickerDropOff(const bool bPlayerOrdered)
+{
+	using namespace HarvesterUnloadPrivate;
+	const UResourceDropOff* CurrentDropOff = M_TargetDropOff.Get();
+	// The player clicked this building: wait for its bays however long (ExecuteReturnCargoCommand).
+	if (M_PlayerChosenDropOff.IsValid())
+	{
+		return false;
+	}
+	if (M_UnloadQueue.Diverts >= MaxDivertsPerTrip || not IsValid(CurrentDropOff)
+		|| not IsValid(GetTargetDropOffCraneStation()))
+	{
+		return false;
+	}
+	const float CurrentSeconds = GetEstimatedSecondsUntilUnloadAt(*CurrentDropOff);
+	const float MarginSeconds = bPlayerOrdered ? PlayerDivertMarginSeconds : DivertMarginSeconds;
+	if (CurrentSeconds <= MarginSeconds)
+	{
+		return false;
+	}
+	UResourceDropOff* QuickerDropOff = FindQuickerCraneDropOff(CurrentSeconds - MarginSeconds);
+	if (not IsValid(QuickerDropOff))
+	{
+		return false;
+	}
+	UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s leaves %s (wait ~%.0f s) for a free bay at %s (~%.0f s)%s"),
+	       *GetNameSafe(GetOwner()), *GetNameSafe(CurrentDropOff->GetOwner()), CurrentSeconds,
+	       *GetNameSafe(QuickerDropOff->GetOwner()), GetEstimatedSecondsUntilUnloadAt(*QuickerDropOff),
+	       bPlayerOrdered ? TEXT(" (player order)") : TEXT(""));
+	HarvestDebug("All bays taken here; a free bay elsewhere is quicker.", FColor::Green);
+	++M_UnloadQueue.Diverts;
+	M_UnloadQueue.RouteFailures = 0;
+	LeaveUnloadQueue();
+	if (GetIsValidAIController())
+	{
+		M_AIController->StopMovement();
+	}
+	M_TargetDropOff = QuickerDropOff;
+	HarvestAIExecuteAction(EHarvesterAIAction::MoveToDropOff);
+	return true;
+}
+
+bool UHarvester::TryDivertWhileWaitingForBay(const bool bIsInQueue)
+{
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return false;
+	}
+	const double Now = World->GetTimeSeconds();
+	// Just arrived (about to queue): look now. Queued: every DivertCheckSeconds, as bays elsewhere free up.
+	if (bIsInQueue && Now < M_UnloadQueue.NextDivertCheckSeconds)
+	{
+		return false;
+	}
+	M_UnloadQueue.NextDivertCheckSeconds = Now + HarvesterUnloadPrivate::DivertCheckSeconds;
+	return TryDivertToQuickerDropOff(false);
+}
+
 void UHarvester::OnUnloadRouteFailed(const FString& Reason)
 {
 	AbandonUnloadStation();
@@ -2761,6 +3072,9 @@ void UHarvester::HarvestAIAction_MoveToUnloadBayApproach()
 		Approach, ApproachAcceptanceRadius);
 	if (MoveResult == EPathFollowingRequestResult::RequestSuccessful)
 	{
+		UE_LOG(LogRTSHarvester, Log, TEXT("RTS_HARVESTER %s heads for unload bay %d approach=%s from=%s"),
+		       *GetNameSafe(GetOwner()), M_UnloadBayIndex, *Approach.ToCompactString(),
+		       *GetHarvesterLocation().ToCompactString());
 		if (UPathFollowingComponent* PathFollowingComponent = M_AIController->GetPathFollowingComponent())
 		{
 			PathFollowingComponent->OnRequestFinished.AddUObject(this, &UHarvester::OnMoveToUnloadBayApproachFinished);
@@ -3071,7 +3385,11 @@ void UHarvester::StartUnloadProgressBar()
 	M_UnloadProgress.bIsActive = true;
 	M_UnloadProgress.InitialCargo = GetCraneCargoAmount();
 	M_UnloadProgress.StartSeconds = World->GetTimeSeconds();
-	M_UnloadProgress.ExpectedSeconds = M_UnloadStation.IsValid() ? M_UnloadStation->GetExpectedUnloadSeconds() : 0.f;
+	// A part-full harvester unloads in its share of the time (the station runs its rig faster).
+	M_UnloadProgress.ExpectedSeconds = M_UnloadStation.IsValid()
+		                                   ? M_UnloadStation->GetExpectedUnloadSeconds()
+		                                   * M_UnloadStation->GetUnloadTimeFraction(*this)
+		                                   : 0.f;
 	M_UnloadProgress.Fill = 0.f;
 
 	// The player sees how long the unload takes without selecting the harvester; the bar's own settings return after.

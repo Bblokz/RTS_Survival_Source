@@ -24,7 +24,9 @@ enum class ERTSVerticalAnimatedIcon : uint8
 	Command_Capture,
 	Command_ManTeamWeapon,
 	// Harvesting a metal resource; Command_HarvestResource is the radixite (and any other resource) harvest.
-	Command_HarvestMetal
+	Command_HarvestMetal,
+	// A harvester with cargo over a drop-off building that takes it: unload there (UHarvester::GetCargoTypeDeliverableTo).
+	Command_ReturnCargo
 };
 
 /** @brief Callers can override an icon's default lifetime without changing its shared artwork. */

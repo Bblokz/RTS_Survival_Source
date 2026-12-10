@@ -1,4 +1,4 @@
-﻿// Copyright (C) Bas Blokzijl - All rights reserved.
+// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #pragma once
 
@@ -38,6 +38,7 @@ public:
 	 * @param Amount The amount to maximally drop off.
 	 * @return The amount left in the harvester after dropping off as much as possible.
 	 */
+	UFUNCTION(BlueprintCallable, Category = "Resources")
 	int32 DropOffResources(ERTSResourceType ResourceType, int32 Amount);
 
 	/**
@@ -115,7 +116,7 @@ public:
 	void RemoveResources(ERTSResourceType ResourceType, int32 Amount);
 
 	/** @return The drop off location. NOT THREAD SAFE! */
-	FVector GetDropOffLocationNotThreadSafe() const;
+	virtual FVector GetDropOffLocationNotThreadSafe() const;
 
 	/** @return The socket on the owner's building mesh that harvesters unload at (without an unload crane). */
 	FName GetDropOffSocketName() const { return M_DropOffSocketName; }
@@ -147,6 +148,7 @@ public:
 	 * @note does NOT check if the capacity is full or not. 
 	 */
 	TArray<ERTSResourceType> GetResourcesSupported() const;
+	bool KeepsOrderedDeliveryDestination() const { return not UsesEconomyStorage(); }
 	inline bool GetIsDropOffActive() const { return bIsDropOffActive; }
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
@@ -171,6 +173,8 @@ public:
 		FName DropOffSocketName);
 
 protected:
+    // Command-only delivery sites remain outside the economy's automatic search and storage totals.
+    virtual bool UsesEconomyStorage() const { return true; }
 	virtual void BeginPlay() override;
 
 	virtual void BeginDestroy() override;
@@ -226,7 +230,7 @@ private:
 	void CreateTextOfDropOffAt(const ERTSResourceType ResourceType, const int32 Amount, const FVector& Location) const;
 
 	/** @return The amount left after adding to the capacity and the player's totals; updates the stored visuals. */
-	int32 AddDroppedOffResources(ERTSResourceType ResourceType, int32 Amount);
+	virtual int32 AddDroppedOffResources(ERTSResourceType ResourceType, int32 Amount);
 
 	UPROPERTY()
 	TWeakObjectPtr<AResourceUnloadStation> M_UnloadStation;

@@ -8,6 +8,7 @@
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/CommandTypeDecoder/PlayerCommandTypeDecoder.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
 #include "RTS_Survival/Resources/Harvester/HarvesterScavenge/HarvesterScavengeComponent.h"
 #include "RTS_Survival/RTSComponents/RepairComponent/RepairHelpers/RepairHelpers.h"
 #include "RTS_Survival/RTSComponents/TowMechanic/TowedActor/TowedActor.h"
@@ -159,10 +160,24 @@ namespace
 		return IconIfAllowed(bCanTow, ERTSVerticalAnimatedIcon::Command_TowActor);
 	}
 
+	// Mirrors ACPPController::TryIssueOrderReturnCargoToDropOff: a harvester with cargo the building takes unloads there.
+	bool GetWouldReturnCargoTo(AActor* TargetActor, ICommands& PrimaryCommands)
+	{
+		const UHarvester* Harvester = PrimaryCommands.GetIsHarvester();
+		const UResourceDropOff* DropOff = UHarvester::GetDropOffOfActor(TargetActor);
+		return Harvester != nullptr && DropOff != nullptr
+			&& Harvester->GetCargoTypeDeliverableTo(*DropOff) != ERTSResourceType::Resource_None;
+	}
+
 	ERTSVerticalAnimatedIcon PredictForCommandType(const ECommandType CommandType, AActor* TargetActor,
 	                                               AActor* PrimaryUnit, ICommands& PrimaryCommands)
 	{
 		ASquadController* PrimarySquad = Cast<ASquadController>(PrimaryUnit);
+		if (FHoverCommandPrediction::GetIsReturnCargoCommandType(CommandType)
+			&& GetWouldReturnCargoTo(TargetActor, PrimaryCommands))
+		{
+			return ERTSVerticalAnimatedIcon::Command_ReturnCargo;
+		}
 		switch (CommandType)
 		{
 		case ECommandType::Attack:
@@ -196,6 +211,15 @@ namespace
 			return ERTSVerticalAnimatedIcon::None;
 		}
 	}
+}
+
+bool FHoverCommandPrediction::GetIsReturnCargoCommandType(const ECommandType CommandType)
+{
+	// Own buildings decode as these (a drop-off with an air pad as AlliedAirBase); the unload station's crane is not an
+	// RTS actor and decodes as Movement. The caller still checks the target is a drop-off.
+	return CommandType == ECommandType::AlliedActor || CommandType == ECommandType::AlliedBuilding
+		|| CommandType == ECommandType::AlliedAirBase || CommandType == ECommandType::EnterCargo
+		|| CommandType == ECommandType::Movement;
 }
 
 ERTSVerticalAnimatedIcon FHoverCommandPrediction::PredictCommandIcon(

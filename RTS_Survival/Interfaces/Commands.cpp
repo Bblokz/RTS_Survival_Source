@@ -1008,7 +1008,7 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 		break;
 	case EAbilityID::IdReturnCargo:
 		{
-			M_Owner->ExecuteReturnCargoCommand();
+			M_Owner->ExecuteReturnCargoCommand(Cmd.TargetActor.Get());
 		}
 		break;
 	case EAbilityID::IdPickupItem:
@@ -2465,6 +2465,11 @@ ECommandQueueError ICommands::HarvestResource(
 
 ECommandQueueError ICommands::ReturnCargo(const bool bSetUnitToIdle)
 {
+	return ReturnCargoToDropOff(nullptr, bSetUnitToIdle);
+}
+
+ECommandQueueError ICommands::ReturnCargoToDropOff(AActor* DropOffActor, const bool bSetUnitToIdle)
+{
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 
 	if (not IsValid(UnitCommandData))
@@ -2478,16 +2483,18 @@ ECommandQueueError ICommands::ReturnCargo(const bool bSetUnitToIdle)
 	}
 	if (bSetUnitToIdle)
 	{
-		// Already queued for a bay with that cargo: keep the place in the queue (it says it is waiting) instead of
-		// starting over at the back.
-		if (UHarvester* Harvester = GetIsHarvester(); Harvester && Harvester->TryAbsorbReturnCargoOrderWhileQueued())
+		// Already queued for a bay with that cargo: go to a quicker free bay elsewhere if there is one, else keep the
+		// place in the queue (it says it is waiting) instead of starting over at the back.
+		if (UHarvester* Harvester = GetIsHarvester();
+			Harvester && Harvester->TryAbsorbReturnCargoOrderWhileQueued(DropOffActor))
 		{
 			return ECommandQueueError::NoError;
 		}
 		SetUnitToIdleForNewOrder();
 	}
+	// The clicked building rides along as the target, so a shift-queued order still goes to that building.
 	ECommandQueueError Error = UnitCommandData->AddAbilityToTCommands(EAbilityID::IdReturnCargo,
-	                                                                  FVector::ZeroVector, nullptr,
+	                                                                  FVector::ZeroVector, DropOffActor,
 	                                                                  FRotator::ZeroRotator);
 	return Error;
 }
@@ -3228,7 +3235,7 @@ void ICommands::ExecuteHarvestResourceCommand(ACPPResourceMaster* TargetResource
 {
 }
 
-void ICommands::ExecuteReturnCargoCommand()
+void ICommands::ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor)
 {
 }
 

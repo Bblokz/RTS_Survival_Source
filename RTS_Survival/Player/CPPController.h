@@ -1563,6 +1563,21 @@ private:
 	 * @param ClickedLocation Backup move to location if allied actor is not valid.
 	 * @note Does not change the ECommandType as we clicked a unit and do not want a placement effect.
 	 */
+	/**
+	 * @brief The secondary click's command, except that selected harvesters with cargo the clicked drop-off building
+	 * takes unload there (and wait for its bays) while the rest of the selection gets the normal command.
+	 */
+	uint32 IssueCommandWithDropOffReturns(ECommandType& OutCommand, EAbilityID& OutAbilityActivated,
+	                                      const FTargetUnion& Target, FVector& ClickedLocation, AActor* ClickedActor);
+
+	/**
+	 * @brief Orders each selected harvester that has cargo the clicked drop-off takes to unload at that building.
+	 * @param OutOrderedHarvesters The harvesters meant for the drop-off (kept out of the normal command).
+	 * @return How many orders were queued.
+	 */
+	uint32 TryIssueOrderReturnCargoToDropOff(ECommandType CommandType, AActor* ClickedActor,
+	                                         TArray<ASelectablePawnMaster*>& OutOrderedHarvesters);
+
 	uint32 IssueOrderRepairAlly(AActor* AlliedActor, EAbilityID& OutIssuedAbility,
 	                            FVector& ClickedLocation);
 

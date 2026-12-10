@@ -91,6 +91,10 @@ struct FHarvesterUnloadQueueState
 	// Docking attempts at the target drop-off that failed this trip (no path to the bay, slide too far). After
 	// MaxUnloadRouteFailures the drop-off is blacklisted for a while and another one is searched.
 	int32 RouteFailures = 0;
+	// Times this trip the harvester left a busy station for a quicker free bay elsewhere (capped: no ping-pong).
+	int32 Diverts = 0;
+	// World time of the next look for a quicker free bay while queued (the poll runs more often than that).
+	double NextDivertCheckSeconds = 0.0;
 };
 
 /** Unload progress shown in the owner's health bar (UW_HealthBar::ActionProgressBar) while a crane unloads it. */
@@ -156,7 +160,21 @@ public:
 	inline TObjectPtr<UGameResourceManager> GetGameResourceManager() const { return M_GameResourceManager; }
 
 	void ExecuteHarvestResourceCommand(UResourceComponent* NewTargetResource);
-	void ExecuteReturnCargoCommand();
+	/**
+	 * @brief Brings the cargo to a drop-off.
+	 * @param PlayerChosenDropOffActor The building the player clicked: the harvester unloads there and waits in its bay
+	 * queue however long, as long as it takes the cargo and has storage for it. Null: the closest drop-off.
+	 */
+	void ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor = nullptr);
+
+	/** @return The drop-off of this actor: a building's own component, or the drop-off an unload station fills. */
+	static UResourceDropOff* GetDropOffOfActor(const AActor* Actor);
+
+	/**
+	 * @return The cargo this harvester would unload at DropOff when ordered there: the fullest type on board that the
+	 * drop-off (active, same owner) takes and has storage for. Resource_None when it would take nothing.
+	 */
+	ERTSResourceType GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff) const;
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void OnHarvestAnimationFinished();
@@ -195,6 +213,9 @@ public:
 	/** @return How much of the resource being unloaded is still on board. */
 	int32 GetCraneCargoAmount() const;
 
+	/** @return The resource being unloaded on board as a share of its cargo capacity, in [0, 1] (0 without capacity). */
+	float GetCraneCargoFillFraction() const;
+
 	/**
 	 * @brief An unload-station crane dropped one load of this harvester's cargo into a bin: credit it now.
 	 * @param ChunkAmount The load's amount (capped at what is on board).
@@ -220,6 +241,12 @@ public:
 	bool GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Station) const;
 
 	/**
+	 * @return True while the harvester drives to this station for a bay and has not queued yet. The station counts it
+	 * in its wait estimates (RegisterInboundHarvester) only while this holds.
+	 */
+	bool GetIsDrivingInToUnloadStation(const AResourceUnloadStation& Station) const;
+
+	/**
 	 * @brief An order now waits behind the running harvest or return-cargo command: once the unload is over (or
 	 * docking fails), that command ends instead of going on harvesting, so the order runs.
 	 */
@@ -227,11 +254,13 @@ public:
 
 	/**
 	 * @brief A Return Cargo order that would interrupt the running command. A harvester already queued for a bay is
-	 * returning its cargo: it keeps its place in the queue and shows "Waiting for Drop-Off" instead. Any other
-	 * harvester runs the order; if it was the player's, a "Waiting for Drop-Off: Storage Full" reply skips the spam guard.
+	 * returning its cargo: it first looks for a free bay at another drop-off that is quicker than waiting (and drives
+	 * there); otherwise it keeps its place in the queue and shows "Waiting for Drop-Off". Any other harvester runs the
+	 * order; if it was the player's, a "Waiting for Drop-Off: Storage Full" reply skips the spam guard.
+	 * @param PlayerChosenDropOffActor The building the order names, if any: queued at another drop-off, the order runs.
 	 * @return True when the order was absorbed this way and must not reset the harvester.
 	 */
-	bool TryAbsorbReturnCargoOrderWhileQueued();
+	bool TryAbsorbReturnCargoOrderWhileQueued(const AActor* PlayerChosenDropOffActor = nullptr);
 
 	/**
 	 * @brief A harvest order is about to interrupt the running command. Notes whether the harvester waits in a bay
@@ -570,6 +599,20 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<UResourceDropOff> M_TargetDropOff;
 
+	// The drop-off the player clicked for this trip: every drop-off search returns it while it is usable
+	// (TryUsePlayerChosenDropOff), so the harvester waits for its bays instead of going to a closer one.
+	UPROPERTY()
+	TWeakObjectPtr<UResourceDropOff> M_PlayerChosenDropOff;
+
+	/** @return True when the player-chosen drop-off can take the cargo and the harvester now heads there. */
+	bool TryUsePlayerChosenDropOff();
+
+	/**
+	 * @brief Return cargo replacing a running harvest step (driving to a field): that move's finish callback stays bound
+	 * otherwise, and when the drop-off move aborts it, it sends the harvester back to the field.
+	 */
+	void StopRunningHarvestLogicForReturnCargo();
+
 	FVector M_CurrentDropOffMoveGoal;
 	EDropOffMoveDestination M_DropOffMoveDestination;
 
@@ -823,6 +866,27 @@ private:
 	bool GetIsNearUnloadStation(const AResourceUnloadStation& Station) const;
 	void MoveToUnloadWaitingSlot();
 	void PollUnloadBayWhileWaiting();
+
+	/** @return Whether the drop-off takes this cargo now: active, has a bin and room for it, not blacklisted. */
+	bool GetIsUsableDropOffForCargo(const UResourceDropOff& DropOff) const;
+	/**
+	 * @brief Compares drop-offs by when the cargo could start unloading, so harvesters spread over the free bays.
+	 * @return Estimated drive time to the drop-off plus the station's bay wait (none for drop-offs without a crane).
+	 */
+	float GetEstimatedSecondsUntilUnloadAt(const UResourceDropOff& DropOff) const;
+	/** @return The harvester's top speed (cm/s) from its path follower; a typical harvester speed when it has none. */
+	float GetEstimatedDriveSpeed() const;
+	/**
+	 * @brief All bays of the target station are taken: leaves for another crane drop-off of this player when that one
+	 * is reached sooner than a bay frees up here, by at least a margin, within MaxDivertDistanceCm, a few times per trip.
+	 * @param bPlayerOrdered The player clicked Return Cargo: a smaller margin, as they ask for the quicker drop-off.
+	 * @return True when the harvester left the queue and now heads for the other drop-off.
+	 */
+	bool TryDivertToQuickerDropOff(bool bPlayerOrdered);
+	/** @return The crane drop-off reached and unloaded within MaxSeconds (the quickest), or null. */
+	UResourceDropOff* FindQuickerCraneDropOff(float MaxSeconds) const;
+	/** @brief Throttled TryDivertToQuickerDropOff for queued harvesters; a harvester that just arrived checks at once. */
+	bool TryDivertWhileWaitingForBay(bool bIsInQueue);
 	/** @brief Leaves the station's queue and stops asking for a bay (the harvester's own state; no movement change). */
 	void LeaveUnloadQueue();
 	/**
