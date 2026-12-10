@@ -7,6 +7,14 @@
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Enemy/AirPatrol/EnemyAirPatrolBase.h"
 #include "RTS_Survival/Enemy/AirSortie/EnemyRunwaySortieBase.h"
+#include "RTS_Survival/Enemy/BattalionMuster/EnemyBattalionMuster.h"
+#include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftBombing/GA_AircraftBombing.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftStrafing/GA_AircraftStrafing.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FireStrikes/GA_IncendiaryAirStrike.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GA_ReconFlight.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
 #include "RTS_Survival/Enemy/EnemyWaves/WaveSpawner/EnemyWaveSpawner.h"
 #include "RTS_Survival/Missions/Berlin/Reichstag/BerlinReichstagTrainingSubsystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -25,6 +33,18 @@ namespace BerlinStayUndetectedConstants
 	// The Blueprint graph's alarm function: guard flag, stop the fallback watch, OnMissionFailed.
 	const FName RaiseAlarmFunctionName(TEXT("RaiseAlarm"));
 	constexpr float StuckRunnerCheckIntervalSeconds = 1.f;
+	// The player's ability manager is set up during the first frames; retry binding until it exists.
+	constexpr float AimListenRetrySeconds = 2.f;
+	// Strips are sampled this far apart for the aircraft alarm area.
+	constexpr float StripSampleSpacing = 1000.f;
+}
+
+UMission_BerlinStayUndetected::UMission_BerlinStayUndetected()
+{
+	AirAlarmAbilityClasses = {
+		UGA_ReconFlight::StaticClass(), UGA_AircraftStrafing::StaticClass(), UGA_AircraftBombing::StaticClass(),
+		UGA_IncendiaryAirStrike::StaticClass()
+	};
 }
 
 void UMission_BerlinStayUndetected::RefreshPatrolObjectiveText()
@@ -117,14 +137,14 @@ void UMission_BerlinStayUndetected::RecordAlarmCandidate(const AActor* Overlappi
 
 void UMission_BerlinStayUndetected::OnMissionFailed()
 {
-	StopStuckRunnerWatch();
+	StopNativeWatches();
 	RespondToAlarm();
 	Super::OnMissionFailed();
 }
 
 void UMission_BerlinStayUndetected::OnCleanUpMission()
 {
-	StopStuckRunnerWatch();
+	StopNativeWatches();
 	Super::OnCleanUpMission();
 }
 
@@ -132,6 +152,18 @@ void UMission_BerlinStayUndetected::OnMissionStartedNative()
 {
 	Super::OnMissionStartedNative();
 	StartStuckRunnerWatch();
+	SchedulePatrolBaseCheck();
+	StartListeningToPlayerAbilities();
+}
+
+void UMission_BerlinStayUndetected::StopNativeWatches()
+{
+	StopStuckRunnerWatch();
+	StopListeningToPlayerAbilities();
+	if (UWorld* const World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_PatrolBaseCheckTimerHandle);
+	}
 }
 
 void UMission_BerlinStayUndetected::StartStuckRunnerWatch()
@@ -188,11 +220,20 @@ void UMission_BerlinStayUndetected::CheckStuckRunners()
 void UMission_BerlinStayUndetected::RaiseAlarmForStuckRunner(const AActor* Runner, const double FleeingSeconds)
 {
 	StopStuckRunnerWatch();
-	// Same cause as a runner at the forecourt: the patrols go for the player units it ran from.
-	M_AlarmCause = EBerlinAlarmCause::RunnerArrived;
-	M_AlarmLocation = GetClosestPlayerUnitLocation(Runner->GetActorLocation());
 	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM stuck runner %s still alive %.0f s after it fled, at %s: alarm"),
 	       *Runner->GetName(), FleeingSeconds, *Runner->GetActorLocation().ToCompactString());
+	// Same cause as a runner at the forecourt: the patrols go for the player units it ran from.
+	RaiseAlarmNatively(EBerlinAlarmCause::RunnerArrived, GetClosestPlayerUnitLocation(Runner->GetActorLocation()));
+}
+
+void UMission_BerlinStayUndetected::RaiseAlarmNatively(const EBerlinAlarmCause Cause, const FVector& AlarmLocation)
+{
+	if (bM_HasRespondedToAlarm || GetIsMissionComplete())
+	{
+		return;
+	}
+	M_AlarmCause = Cause;
+	M_AlarmLocation = AlarmLocation;
 	UFunction* const RaiseAlarm = FindFunction(BerlinStayUndetectedConstants::RaiseAlarmFunctionName);
 	if (RaiseAlarm != nullptr && RaiseAlarm->NumParms == 0)
 	{
@@ -230,6 +271,11 @@ void UMission_BerlinStayUndetected::RespondToAlarm()
 	{
 		const int32 AirstripsStarted = AEnemyRunwaySortieBase::StartAllRunwaySorties(this);
 		UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM runway sorties started on %d airstrip(s)"), AirstripsStarted);
+	}
+	if (bStartBattalionMustersOnAlarm)
+	{
+		const int32 MustersStarted = AEnemyBattalionMuster::StartAllBattalionMusters(this);
+		UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM battalion musters started: %d"), MustersStarted);
 	}
 	if (bPatrolsStayOnAttack)
 	{
@@ -333,6 +379,8 @@ USoundBase* UMission_BerlinStayUndetected::GetLineForCause(const EBerlinAlarmCau
 		return AlarmLines.RunnerArrivedLine;
 	case EBerlinAlarmCause::RelayBunker:
 		return AlarmLines.RelayBunkerLine;
+	case EBerlinAlarmCause::AircraftSighted:
+		return IsValid(AlarmLines.AircraftSightedLine) ? AlarmLines.AircraftSightedLine.Get() : AlarmLines.SpottedLine.Get();
 	default:
 		return nullptr;
 	}
@@ -370,4 +418,196 @@ FVector UMission_BerlinStayUndetected::GetClosestPlayerUnitLocation(const FVecto
 		}
 	}
 	return ClosestLocation;
+}
+
+// ------------------------------------------------------------------
+// Patrols check the player base (owner 2026-12-09)
+// ------------------------------------------------------------------
+
+void UMission_BerlinStayUndetected::SchedulePatrolBaseCheck()
+{
+	UWorld* const World = GetWorld();
+	if (not bPatrolsCheckPlayerBase || not IsValid(World))
+	{
+		return;
+	}
+	const float Delay = FMath::Max(1.f, PatrolBaseCheckAtPlaySeconds - static_cast<float>(World->GetTimeSeconds()));
+	World->GetTimerManager().SetTimer(M_PatrolBaseCheckTimerHandle, this,
+	                                  &UMission_BerlinStayUndetected::OnPatrolBaseCheckTimer, Delay, false);
+	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM patrol base check in %.0f s (at %.0f s of play)"), Delay,
+	       PatrolBaseCheckAtPlaySeconds);
+}
+
+void UMission_BerlinStayUndetected::OnPatrolBaseCheckTimer()
+{
+	SendPatrolsToCheckPlayerBase();
+}
+
+int32 UMission_BerlinStayUndetected::SendPatrolsToCheckPlayerBase()
+{
+	if (bM_HasRespondedToAlarm || GetIsMissionComplete())
+	{
+		return 0;
+	}
+	FVector HQLocation;
+	if (not FEnemyAttackRoute::FindPlayerHQLocation(this, HQLocation))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BERLIN_ALARM patrol base check: the player has no HQ; no patrol sent."));
+		return 0;
+	}
+	struct FPatrolCandidate
+	{
+		AEnemyWaveSpawner* Spawner = nullptr;
+		float DistanceToHQ = 0.f;
+	};
+	TArray<FPatrolCandidate> Candidates;
+	for (const FName& SpawnerId : PatrolSpawnerIds)
+	{
+		AEnemyWaveSpawner* const Spawner = AEnemyWaveSpawner::FindEnemyWaveSpawner(this, SpawnerId);
+		if (not IsValid(Spawner) || Spawner->GetArePatrolsSentToAttack())
+		{
+			continue;
+		}
+		const TArray<AActor*> Units = Spawner->GetUnitsAvailableForRelease();
+		if (Units.IsEmpty())
+		{
+			continue;
+		}
+		FVector Centroid = FVector::ZeroVector;
+		for (const AActor* const Unit : Units)
+		{
+			Centroid += Unit->GetActorLocation();
+		}
+		Centroid /= Units.Num();
+		Candidates.Add({Spawner, static_cast<float>(FVector::Dist2D(Centroid, HQLocation))});
+	}
+	Candidates.Sort([](const FPatrolCandidate& A, const FPatrolCandidate& B)
+	{
+		return A.DistanceToHQ < B.DistanceToHQ;
+	});
+	int32 PatrolsSent = 0;
+	for (const FPatrolCandidate& Candidate : Candidates)
+	{
+		if (PatrolsSent >= MaxPatrolsSentToBase)
+		{
+			break;
+		}
+		const int32 UnitsSent = Candidate.Spawner->SendPatrolsToAttack(HQLocation);
+		if (UnitsSent <= 0)
+		{
+			continue;
+		}
+		++PatrolsSent;
+		UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM patrol base check: %s sends %d unit(s) at the HQ (%.0f m away)"),
+		       *Candidate.Spawner->GetSpawnerId().ToString(), UnitsSent, Candidate.DistanceToHQ / 100.f);
+	}
+	if (PatrolsSent == 0)
+	{
+		UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM patrol base check: no living patrol left; nothing sent."));
+	}
+	return PatrolsSent;
+}
+
+// ------------------------------------------------------------------
+// Aircraft over the Shield base (owner 2026-12-09)
+// ------------------------------------------------------------------
+
+void UMission_BerlinStayUndetected::StartListeningToPlayerAbilities()
+{
+	UWorld* const World = GetWorld();
+	if (not bAircraftOverShieldBaseRaisesAlarm || not IsValid(World) || bM_HasRespondedToAlarm)
+	{
+		return;
+	}
+	const ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
+	UGlobalAbilitiesManager* const Manager = IsValid(PlayerController)
+		                                         ? PlayerController->GetGlobalAbilitiesManager()
+		                                         : nullptr;
+	if (not IsValid(Manager))
+	{
+		// Not set up yet: try again shortly.
+		World->GetTimerManager().SetTimer(M_AimListenRetryTimerHandle, this,
+		                                  &UMission_BerlinStayUndetected::StartListeningToPlayerAbilities,
+		                                  BerlinStayUndetectedConstants::AimListenRetrySeconds, false);
+		return;
+	}
+	StopListeningToPlayerAbilities();
+	M_AimListenManager = Manager;
+	M_AimListenHandle = Manager->OnPlayerAbilityAimed.AddUObject(
+		this, &UMission_BerlinStayUndetected::HandlePlayerAbilityAimed);
+}
+
+void UMission_BerlinStayUndetected::StopListeningToPlayerAbilities()
+{
+	if (UWorld* const World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_AimListenRetryTimerHandle);
+	}
+	if (UGlobalAbilitiesManager* const Manager = M_AimListenManager.Get())
+	{
+		Manager->OnPlayerAbilityAimed.Remove(M_AimListenHandle);
+	}
+	M_AimListenManager.Reset();
+	M_AimListenHandle.Reset();
+}
+
+void UMission_BerlinStayUndetected::HandlePlayerAbilityAimed(UGlobalAbility* Ability, const FVector& LineStart,
+                                                            const FVector& LineEnd)
+{
+	if (bM_HasRespondedToAlarm || GetIsMissionComplete() || not GetIsAirAlarmAbility(Ability))
+	{
+		return;
+	}
+	FVector AreaPoint;
+	if (not GetStripTouchesAircraftAlarmArea(LineStart, LineEnd, AreaPoint))
+	{
+		return;
+	}
+	UE_LOG(LogTemp, Display, TEXT("BERLIN_ALARM %s aimed at %s (strip %s - %s): alarm"), *Ability->GetName(),
+	       *AreaPoint.ToCompactString(), *LineStart.ToCompactString(), *LineEnd.ToCompactString());
+	StopListeningToPlayerAbilities();
+	RaiseAlarmNatively(EBerlinAlarmCause::AircraftSighted, AreaPoint);
+}
+
+bool UMission_BerlinStayUndetected::GetIsAirAlarmAbility(const UGlobalAbility* Ability) const
+{
+	if (not IsValid(Ability))
+	{
+		return false;
+	}
+	for (const TSubclassOf<UGlobalAbility>& AbilityClass : AirAlarmAbilityClasses)
+	{
+		if (AbilityClass != nullptr && Ability->IsA(AbilityClass))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UMission_BerlinStayUndetected::GetIsInAircraftAlarmArea(const FVector& Location) const
+{
+	if (Location.Y <= AirAlarmNorthOfY)
+	{
+		return true;
+	}
+	return FVector2D::DistSquared(FVector2D(Location.X, Location.Y), AirAlarmCraterCentre) <=
+		FMath::Square(AirAlarmCraterRadius);
+}
+
+bool UMission_BerlinStayUndetected::GetStripTouchesAircraftAlarmArea(const FVector& LineStart, const FVector& LineEnd,
+                                                                    FVector& OutPoint) const
+{
+	const float Length = FVector::Dist2D(LineStart, LineEnd);
+	const int32 Samples = FMath::Max(1, FMath::CeilToInt(Length / BerlinStayUndetectedConstants::StripSampleSpacing));
+	for (int32 Index = 0; Index <= Samples; ++Index)
+	{
+		const FVector Point = FMath::Lerp(LineStart, LineEnd, static_cast<float>(Index) / Samples);
+		if (GetIsInAircraftAlarmArea(Point))
+		{
+			OutPoint = Point;
+			return true;
+		}
+	}
+	return false;
 }

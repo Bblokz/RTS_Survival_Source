@@ -9,6 +9,8 @@
 #include "Mission_BerlinStayUndetected.generated.h"
 
 class USoundBase;
+class UGlobalAbility;
+class UGlobalAbilitiesManager;
 
 /** What raised the Berlin alarm; picks the Soviet radio line and where the patrols go. */
 UENUM(BlueprintType)
@@ -20,7 +22,9 @@ enum class EBerlinAlarmCause : uint8
 	// A fleeing guard reached the Reichstag forecourt.
 	RunnerArrived,
 	// Player infantry entered the relay bunker at the Zoo tower.
-	RelayBunker
+	RelayBunker,
+	// A player recon flight or air strike was aimed at the crater or further towards the Reichstag (2026-12-09).
+	AircraftSighted
 };
 
 /** Soviet rifleman radio (Russian, English subtitles) that plays once when the alarm goes off, one line per cause. */
@@ -43,6 +47,10 @@ struct FBerlinAlarmLines
 	// Berlin_Alarm_RelayBunker.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm Lines")
 	TObjectPtr<USoundBase> RelayBunkerLine = nullptr;
+
+	// German aircraft over the Shield base; empty uses SpottedLine.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm Lines")
+	TObjectPtr<USoundBase> AircraftSightedLine = nullptr;
 };
 
 /**
@@ -58,6 +66,8 @@ class RTS_SURVIVAL_API UMission_BerlinStayUndetected : public UMissionBase
 	GENERATED_BODY()
 
 public:
+	UMission_BerlinStayUndetected();
+
 	virtual void OnMissionFailed() override;
 	virtual void OnCleanUpMission() override;
 
@@ -79,6 +89,23 @@ public:
 	/** @return Living units of the placed patrol spawners in PatrolSpawnerIds; -1 before any of them spawned a wave. */
 	UFUNCTION(BlueprintPure, Category = "Alarm|Patrols")
 	int32 GetLivingPatrolUnitCount() const;
+
+	/**
+	 * @brief Owner 2026-12-09: no alarm yet after PatrolBaseCheckAtPlaySeconds of play: up to MaxPatrolsSentToBase
+	 * placed patrols (those closest to the HQ with living, not fleeing units) leave their loops and attack-move to the
+	 * player HQ. Their infantry still runs to the Reichstag once their vehicles are lost, so the fight can raise the
+	 * alarm. Runs by itself from the stage start (bPatrolsCheckPlayerBase); callable from the graph as well.
+	 * @return Patrols sent; 0 after the alarm or with no living patrol.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Alarm|Patrols")
+	int32 SendPatrolsToCheckPlayerBase();
+
+	/**
+	 * @return True when a target point lies in the aircraft alarm area: within AirAlarmCraterRadius of the crater
+	 * centre, or at/north of AirAlarmNorthOfY (towards the Reichstag).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Alarm|Aircraft")
+	bool GetIsInAircraftAlarmArea(const FVector& Location) const;
 
 protected:
 	// Plate title of the merged objective.
@@ -178,6 +205,50 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
 	int32 AlarmFirstZoneTriggerId = 100;
 
+	// On (owner 2026-12-09): see SendPatrolsToCheckPlayerBase.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols")
+	bool bPatrolsCheckPlayerBase = true;
+
+	// Seconds of play (world time, so a stage that starts late still checks at the same moment) before the check.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols",
+		meta = (ClampMin = "1.0", Units = "s", EditCondition = "bPatrolsCheckPlayerBase"))
+	float PatrolBaseCheckAtPlaySeconds = 480.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Patrols",
+		meta = (ClampMin = "1", EditCondition = "bPatrolsCheckPlayerBase"))
+	int32 MaxPatrolsSentToBase = 2;
+
+	// On (owner 2026-12-09): a player recon flight or air strike (AirAlarmAbilityClasses) aimed into the aircraft
+	// alarm area raises the alarm at once. Strips (recon) count when any part of the strip is in the area. Only the
+	// aimed target counts, not the aircraft's way in or out: a strike on the patrols or the supply point does not.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Aircraft")
+	bool bAircraftOverShieldBaseRaisesAlarm = true;
+
+	// Abilities (and their children) that count: recon flights and air strikes.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Aircraft",
+		meta = (EditCondition = "bAircraftOverShieldBaseRaisesAlarm"))
+	TArray<TSubclassOf<UGlobalAbility>> AirAlarmAbilityClasses;
+
+	// The Forge station crater (Glasherz centre).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Aircraft",
+		meta = (EditCondition = "bAircraftOverShieldBaseRaisesAlarm"))
+	FVector2D AirAlarmCraterCentre = FVector2D(-2167.f, -3000.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Aircraft",
+		meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bAircraftOverShieldBaseRaisesAlarm"))
+	float AirAlarmCraterRadius = 9000.f;
+
+	// "Higher up the map": every target with a world Y at or below this (the Reichstag lies at Y -16000, the player
+	// start at Y +45000) counts. Default: the crater centre's Y.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm|Aircraft",
+		meta = (EditCondition = "bAircraftOverShieldBaseRaisesAlarm"))
+	float AirAlarmNorthOfY = -3000.f;
+
+	// On (owner 2026-12-09): the alarm starts every placed AEnemyBattalionMuster (the heavy tank battalion that
+	// gathers by the boulevard airstrip from the harbour, DA_Berlin_HeavyTankBattalion).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Alarm")
+	bool bStartBattalionMustersOnAlarm = true;
+
 private:
 	// The last trigger that can raise the alarm; the forecourt raises it only after a grace wait, so a later zone
 	// entry in that window wins (rare; the line then names the zone).
@@ -192,8 +263,27 @@ private:
 	void StartStuckRunnerWatch();
 	void StopStuckRunnerWatch();
 	void CheckStuckRunners();
-	/** Raises the alarm through the Blueprint's RaiseAlarm (its guard flag), or fails the stage when that is missing. */
 	void RaiseAlarmForStuckRunner(const AActor* Runner, const double FleeingSeconds);
+	/** Raises the alarm through the Blueprint's RaiseAlarm (its guard flag), or fails the stage when that is missing. */
+	void RaiseAlarmNatively(const EBerlinAlarmCause Cause, const FVector& AlarmLocation);
+
+	// ----- Patrols check the player base -----
+	FTimerHandle M_PatrolBaseCheckTimerHandle;
+	void SchedulePatrolBaseCheck();
+	void OnPatrolBaseCheckTimer();
+
+	// ----- Aircraft alarm -----
+	TWeakObjectPtr<UGlobalAbilitiesManager> M_AimListenManager = nullptr;
+	FDelegateHandle M_AimListenHandle;
+	FTimerHandle M_AimListenRetryTimerHandle;
+	void StartListeningToPlayerAbilities();
+	void StopListeningToPlayerAbilities();
+	void HandlePlayerAbilityAimed(UGlobalAbility* Ability, const FVector& LineStart, const FVector& LineEnd);
+	bool GetIsAirAlarmAbility(const UGlobalAbility* Ability) const;
+	/** @return True when any point of the strip (a point when both ends are equal) is in the area; sets the point. */
+	bool GetStripTouchesAircraftAlarmArea(const FVector& LineStart, const FVector& LineEnd, FVector& OutPoint) const;
+
+	void StopNativeWatches();
 
 	void RecordAlarmCandidate(const AActor* OverlappingActor, const int32 TriggerID);
 	USoundBase* GetLineForCause(const EBerlinAlarmCause Cause) const;

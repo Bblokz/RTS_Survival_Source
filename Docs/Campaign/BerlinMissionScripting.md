@@ -1466,3 +1466,88 @@ gate, so the old one most likely went unnoticed).
   portrait.
 - Tests: `RTS.Enemy.RunwaySortie.TakeOffCinematic` (Berlin framing flown through a simulated take-off at 25 and
   40 m/s) and `RTS.Missions.SovietCounterattack.LastWaveTank`.
+
+## 21. Patrols check the base, aircraft alarm, heavy tank battalion (2026-12-09)
+
+Owner request (2026-12-09), three additions to the alarm. Nothing here was play-tested; the owner tests.
+
+### 21.1 Patrols check the player base (`Mission_Berlin_StayUndetected`)
+
+- After `PatrolBaseCheckAtPlaySeconds` (480 s = 8 min of play, world time, so it does not depend on when the stage
+  started) with no alarm yet, up to `MaxPatrolsSentToBase` (2) placed patrols leave their loops and attack-move to the
+  player HQ (`SendPatrolsToCheckPlayerBase`, BlueprintCallable, `bPatrolsCheckPlayerBase` on).
+- Candidates: the spawners in `PatrolSpawnerIds` that still have living, not fleeing units and were not already sent
+  (`AEnemyWaveSpawner::GetUnitsAvailableForRelease` / `GetArePatrolsSentToAttack`); the ones closest to the HQ go
+  first. One living patrol: one is sent; none: nothing happens.
+- How it can still raise the alarm: their infantry runs to the Reichstag forecourt once its vehicles are lost (the
+  patrols' `bInfantryFleesWhenVehiclesLost` and the squad loss watch both work whatever the order), and a runner that
+  is stuck for 150 s raises it too (17.1).
+- Log: `BERLIN_ALARM patrol base check: <SpawnerId> sends <n> unit(s) at the HQ (<m> m away)`.
+- The air-landed patrols and the Reichstag route patrols are not used for this check.
+
+### 21.2 Recon flights and air strikes over the Shield base
+
+- A player recon flight or air strike aimed into the aircraft alarm area raises the alarm at once (cause
+  `AircraftSighted`, `bAircraftOverShieldBaseRaisesAlarm` on). Only before the alarm.
+- Which abilities: `AirAlarmAbilityClasses` (default `UGA_ReconFlight`, `UGA_AircraftStrafing`,
+  `UGA_AircraftBombing`, `UGA_IncendiaryAirStrike`, and their subclasses). Drops, barrages and the like do not count.
+- Only the **aimed target** counts: the clicked point, or for a strip (recon) any point along the strip, sampled every
+  10 m. The aircraft's way in from the map edge and out again does not count, so a strike on the patrols, the supply
+  point or anything else south of the crater never raises it.
+- The area (all editable on the stage): within `AirAlarmCraterRadius` (90 m) of `AirAlarmCraterCentre` (the Forge
+  crater, (-2167, -3000)), or anything with world Y at or below `AirAlarmNorthOfY` (-3000, the crater's centre line;
+  the Reichstag is at Y -16000, the player start at Y +45000, the supply point at Y +39300, the patrols at
+  Y +28000..+36000). `GetIsInAircraftAlarmArea(Location)` is BlueprintPure for checks.
+- Hook (generic): `UGlobalAbilitiesManager::OnPlayerAbilityAimed` (ability, line start, line end), broadcast from
+  `UGlobalAbility::OnClickedAbilityLocation` / `OnClickedAbilityLine` after the ability is paid for. Only player
+  clicks broadcast: mission-scripted, enemy and composite-child executions never do.
+- Raised like a stuck runner: the graph's `RaiseAlarm` (guard flag), else natively. The Soviet radio line for the
+  cause is `AlarmLines.AircraftSightedLine`, empty = `SpottedLine`.
+- Log: `BERLIN_ALARM <ability> aimed at <point> (strip <a> - <b>): alarm`.
+
+### 21.3 Heavy tank battalion after the alarm (`AEnemyBattalionMuster`, `DA_Berlin_HeavyTankBattalion`)
+
+- New generic placed actor `AEnemyBattalionMuster` (`Enemy/BattalionMuster/`, red in the editor) and its data asset
+  `UEnemyBattalionMusterData`. Started at the alarm by `UMission_BerlinStayUndetected::RespondToAlarm`
+  (`bStartBattalionMustersOnAlarm`, `AEnemyBattalionMuster::StartAllBattalionMusters`), like the Sturmovik sorties.
+  Never before the alarm.
+- How it runs:
+  - `FirstUnitDelaySeconds` (20 s) after the alarm, then every `SecondsPerAddedUnit`, one tank of the difficulty's
+    list (random pick) spawns at the actor's `SpawnPoints` (the harbour quay) and drives along the
+    `ApproachWaypoints` (legs split for the navmesh search limit) to its slot in a formation round `MusterPoint`
+    (`Formation`: 4 per row, 13 m apart, facing `FacingYaw`), by the boulevard airstrip on the side away from the
+    Reichstag.
+  - Living tanks count toward `MaxUnits`: a tank killed on the way or at the muster is replaced first.
+  - When `MaxUnits` living tanks are gathered and all stand in their slots (within 9 m), or
+    `MaxWaitForArrivalsSeconds` (120 s) after the battalion was full, the battalion attack-moves to the player HQ
+    (`AEnemyController::SendUnitsToAttackLocation`: `AttackLeadInPoints` first, then legs to the HQ;
+    `MaxStragglerWaitSeconds` 45 s). Late tanks keep their slot and join the next battalion.
+  - The next battalion starts to gather at once; this repeats until the Reichstag factory
+    (`MusterOnlyWhileAlive` = `RT_Base_Rus_Building_Factory_1`, the same building that ends the Reichstag waves and
+    completes "Raid the Reichstag") is destroyed. Then no new tank comes; tanks already at the muster stay there
+    (they fight what comes near), battalions already sent keep attacking.
+- Minimap: each launched battalion gets one upright marker that follows its living tanks, only from the moment it
+  leaves the muster. Badge `EMinimapIconType::HeavyTankBattalion` (a KV-1 side view in a red command-card hexagon,
+  `T_MinimapIcon_HeavyTankBattalion`, 32 px row in `DA_MinimapIcon`, made by `Source/Tools/HeavyBattalionMiniMap/`).
+  No heading chevron (`Minimap.HeadingIcon = None`): the hexagon would cover it.
+- Owner's lists (C++ defaults of `UEnemyBattalionMusterData`, so the asset starts with them):
+
+  | Difficulty | One tank every | Tank types | Battalion size |
+  |---|---|---|---|
+  | New To RTS | 110 s | KV-1 (L-11), T-28 | 6 |
+  | Normal | 90 s | KV-1 (L-11), T-28, KV-2 | 8 |
+  | Hard | 70 s | KV-1 (L-11), IS-1, KV-2 | 10 |
+  | Brutal / Ironman | 60 s | KV-1 (L-11), IS-1, KV-2, KV-3 | 13 |
+
+  "KV L11" = `Tank_KV_1` (as in the Reichstag waves), T-28 = `Tank_T28`, IS-1 = `Tank_IS_1`, KV-3 = `Tank_KV3`.
+- Map: `RT_HeavyTankBattalion` (folder `Mission/ReichstagBase`), placed by
+  `Source/Tools/BerlinMap/mission/place_heavy_tank_battalion.py` (one-shot -nullrhi editor; `BATTALION_DRY_RUN=1`
+  only probes the muster slots and the heavy tank routes; backs the map up in `Saved/BerlinBattalion/backup`).
+  Drag the spawn point, approach waypoints, muster point and lead-in points freely.
+  Placed 2026-12-09: spawn on the harbour B quay (9300, -44000); muster centre (-11349, -18888), 91 m to the -X
+  (south) side of the strip axis X -2200, level with the Reichstag; 4 x 4 grid, 13 m apart, facing +Y; every slot
+  below X -4600 (paved strip to -4400). Slot 4 (-9399, -18238) stands on a tree (`BER_Tree_*`); the 9 m arrival
+  radius should cover it (untested). Lead-in:
+  strip east end (-2200, -10700), Gate (0, -5600). Heavy tank navmesh full paths on every leg (spawn → muster
+  342 m, muster → Gate 179 m, Gate → HQ 564 m).
+- Log: `BATTALION_MUSTER <id>: added <tank> (slot n), x/y gathering` and `... battalion n attacks the HQ ...`.
