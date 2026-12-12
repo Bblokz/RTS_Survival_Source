@@ -23,4 +23,6 @@ enum class ERTSAmbienceType : uint8
 	Wetland,
 	Industrial,
 	Horror,
+	// Glasshouse interiors (SK_Greenhouse): insects, a bird in the dome, far steam.
+	Greenhouse,
 };

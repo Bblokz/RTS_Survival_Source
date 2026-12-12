@@ -3,12 +3,15 @@
 Headless (full editor, quits when done):
   UnrealEditor.exe RTS_Survival.uproject -ExecutePythonScript="D:/UE5Projects/RTS_Survival/Source/Tools/Ambience/set_map_ambience.py"
       -unattended -nullrhi -nosplash -NoSound -DisablePlugins=Fab,BpGeneratorUltimate
-Edit MAP and AMBIENCE below. The editor DLL must know the ERTSAmbienceType value.
+Edit MAP and AMBIENCE below, or set env RTS_AMB_MAP / RTS_AMB_TYPE. The editor DLL must know the ERTSAmbienceType
+value (SK_Greenhouse = GREENHOUSE needs the 2026-12-12 build).
 """
+import os
+
 import unreal
 
-MAP = "/Game/RTS_Survival/Maps/Skirmish/SK_Domruine"
-AMBIENCE = "HORROR"
+MAP = os.environ.get("RTS_AMB_MAP", "/Game/RTS_Survival/Maps/Skirmish/SK_Domruine")
+AMBIENCE = os.environ.get("RTS_AMB_TYPE", "HORROR")
 
 
 def log(message):

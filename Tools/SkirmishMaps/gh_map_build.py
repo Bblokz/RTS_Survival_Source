@@ -343,36 +343,38 @@ def step_lighting():
             report.append(name + " removed")
         elif name == "DirectionalLight":
             comp = actor.light_component
-            comp.set_intensity(4.4)
-            comp.set_light_color(unreal.LinearColor(1.0, 0.972, 0.90, 1.0))
+            comp.set_intensity(4.2)
+            comp.set_light_color(unreal.LinearColor(1.0, 0.68, 0.55, 1.0))
             comp.set_editor_property("atmosphere_sun_light", True)
             comp.set_editor_property("cast_shadows", True)
             comp.set_editor_property("use_temperature", True)
-            comp.set_editor_property("temperature", 6100.0)
+            comp.set_editor_property("temperature", 4300.0)
             mat = unreal.load_asset(LF)
             if mat is not None:
                 comp.set_light_function_material(mat)
                 comp.set_light_function_fade_distance(150000.0)
                 comp.set_editor_property("disabled_brightness", 1.0)
-            actor.set_actor_rotation(unreal.Rotator(0.0, -52.0, 40.0), False)
+            actor.set_actor_rotation(unreal.Rotator(0.0, -28.0, 40.0), False)
             report.append("sun")
         elif name == "SkyLight":
             comp = actor.light_component
             comp.set_editor_property("cubemap", unreal.load_asset("/Engine/MapTemplates/Sky/DaylightAmbientCubemap"))
-            comp.set_intensity(1.2)
-            comp.set_light_color(unreal.LinearColor(0.90, 0.96, 0.93, 1.0))
+            comp.set_intensity(1.1)
+            comp.set_light_color(unreal.LinearColor(0.84, 0.76, 0.92, 1.0))
             comp.recapture_sky()
             report.append("sky")
         elif name == "PostProcessVolume":
             s = actor.settings
             vals = {"auto_exposure_min_brightness": 0.75, "auto_exposure_max_brightness": 1.0,
                     "auto_exposure_speed_up": 3.0, "vignette_intensity": 0.42, "bloom_intensity": 0.9,
-                    "ambient_occlusion_intensity": 0.5, "white_temp": 6700.0, "auto_exposure_bias": -0.05}
+                    "ambient_occlusion_intensity": 0.55, "white_temp": 6100.0, "auto_exposure_bias": 0.0}
             for k, v in vals.items():
                 s.set_editor_property("override_" + k, True)
                 s.set_editor_property(k, v)
             s.set_editor_property("override_color_saturation", True)
-            s.set_editor_property("color_saturation", unreal.Vector4(0.95, 0.97, 0.95, 1.0))
+            s.set_editor_property("color_saturation", unreal.Vector4(1.05, 0.98, 0.98, 1.0))
+            s.set_editor_property("override_color_gain", True)
+            s.set_editor_property("color_gain", unreal.Vector4(1.04, 0.97, 0.98, 1.0))
             actor.set_editor_property("settings", s)
             actor.set_editor_property("unbound", True)
             report.append("post")
