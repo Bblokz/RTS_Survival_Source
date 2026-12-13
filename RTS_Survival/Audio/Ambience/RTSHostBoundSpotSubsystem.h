@@ -30,7 +30,8 @@ struct FRTSHostBoundSpot
  * Link them with actor tags on the map:
  * - the host gets  "SpotHost_<Key>",
  * - every actor of the spot gets "SpotOf_<Key>".
- * The host dies when it is an ADestructableEnvActor that dies (health, crush, scavenged), or when it is destroyed.
+ * The host dies when it is an ADestructableEnvActor that dies (health, crush, scavenged), when a health owner with a
+ * native death event (buildings, units) fires it, or when it is destroyed.
  * The spot then fades its audio out, deactivates its effects (live particles finish) and is destroyed a few seconds
  * later. Tags, not actor labels: labels do not exist in a packaged game. Game worlds only; bound at world begin play.
  */
@@ -53,6 +54,7 @@ public:
 private:
 	void BindSpotsInWorld(UWorld& InWorld);
 	void BindHostDeath(int32 SpotIndex);
+	void BindHostDeath_UnitDies(AActor* Host, int32 SpotIndex);
 
 	UFUNCTION()
 	void OnHostDestroyed(AActor* DestroyedActor);

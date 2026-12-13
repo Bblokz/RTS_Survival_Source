@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
+#include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace RTSHostBoundSpot
@@ -120,6 +121,8 @@ void URTSHostBoundSpotSubsystem::BindHostDeath(const int32 SpotIndex)
 	}
 	Host->OnDestroyed.AddUniqueDynamic(this, &URTSHostBoundSpotSubsystem::OnHostDestroyed);
 
+	BindHostDeath_UnitDies(Host, SpotIndex);
+
 	ADestructableEnvActor* DestructibleHost = Cast<ADestructableEnvActor>(Host);
 	if (not IsValid(DestructibleHost))
 	{
@@ -127,6 +130,27 @@ void URTSHostBoundSpotSubsystem::BindHostDeath(const int32 SpotIndex)
 	}
 	// Weak: the lambda is skipped once this subsystem is gone.
 	DestructibleHost->OnDestructableEnvActorDied.AddWeakLambda(this, [this, SpotIndex]()
+	{
+		EndSpot(SpotIndex);
+	});
+}
+
+void URTSHostBoundSpotSubsystem::BindHostDeath_UnitDies(AActor* Host, const int32 SpotIndex)
+{
+	// Buildings and units die through the shared health-owner event; a building expansion's ruin can stay in the
+	// world after it, so its OnDestroyed may never come.
+	IHealthBarOwner* const HealthOwner = Cast<IHealthBarOwner>(Host);
+	if (HealthOwner == nullptr)
+	{
+		return;
+	}
+	FOnUnitDies* const OnUnitDies = HealthOwner->GetOnUnitDiesDelegate();
+	if (OnUnitDies == nullptr)
+	{
+		return;
+	}
+	// Weak: the lambda is skipped once this subsystem is gone.
+	OnUnitDies->AddWeakLambda(this, [this, SpotIndex]()
 	{
 		EndSpot(SpotIndex);
 	});

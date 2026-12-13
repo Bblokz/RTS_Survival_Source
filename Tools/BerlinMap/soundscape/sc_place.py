@@ -1,5 +1,5 @@
 """Places the Ger_Berlin soundscape spots (run in the throwaway editor's loop with Ger_Berlin open:
-python sc_cmd.py sc_place.py). Re-runnable: removes every SND_ actor first. Does NOT save; sc_save.py does.
+python sc_cmd.py sc_place.py). Re-runnable: removes its own ten SND_ spots first (not round 2's). Does NOT save; sc_save.py does.
 Call place(dry=True) through `-c` to print the plan only.
 
 Per spot: SND_<Name> (AmbientSound, S_BerlinSpot_<Name>, auto-activates; attenuation and the Ambience class come from
@@ -119,10 +119,16 @@ def plan(labels):
     return spots
 
 
+# Round 1 spot names: clear() removes only these (round 2, sc2_place.py, and other SND_ actors stay).
+ROUND1 = ("PowerArc", "BusFire", "RubbleTrickle", "GirderGroan", "HarbourLap", "BellSway", "RadioStatic", "CrystalHum",
+          "Crows", "FuselageRattle")
+
+
 def clear():
     removed = 0
+    mine = set(PREFIX + n for n in ROUND1) | set(PREFIX + n + "_FX" for n in ROUND1)
     for actor in EAS.get_all_level_actors():
-        if actor.get_actor_label().startswith(PREFIX):
+        if actor.get_actor_label() in mine:
             EAS.destroy_actor(actor)
             removed += 1
     return removed

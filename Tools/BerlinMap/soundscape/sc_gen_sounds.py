@@ -60,6 +60,26 @@ CONCEPTS = {
     "WreckFire": (
         "a burnt-out bus wreck still burning, crackling fire, upholstery and wood popping, small metal pings as it heats, "
         "low roar of flames, " + DRY, 18.0, -25.0),
+    # Round 2 (owner picks 2026-12-12).
+    "SwitchTower": (
+        "an abandoned railway signal box in a bombed rail yard, a small electric signal bell ringing a short pattern "
+        "now and then, a taut signal wire twanging and creaking in the wind, steel rails ticking as they cool, long "
+        "quiet gaps, " + DRY, 26.0, -26.0),
+    "RadixTreeWhisper": (
+        "a strange poisonous tree with glassy crystal leaves rustling and hissing softly in the wind, faint tinkling "
+        "glass chimes, small ember crackles and pops from smouldering bark, eerie and quiet, " + DRY, 22.0, -28.0),
+    "GateWind": (
+        "wind howling low through the tall stone columns of a ruined monumental city gate, hollow moaning gusts "
+        "rising and falling, loose damaged sheet metal of a broken statue clanking and creaking now and then, "
+        + DRY, 26.0, -26.0),
+    "TowerChatter": (
+        "muffled military radio chatter in Russian heard through a concrete wall, two radio operators talking briefly "
+        "over crackling static, a teletype machine rattling in bursts, radio squelch beeps, indistinct, "
+        "no music, ambient field recording, seamless loop", 24.0, -27.0),
+    "GardenYard": (
+        "a quiet abandoned back garden in a ruined city, a hand water pump slowly dripping into a metal bucket, an old "
+        "rusty swing creaking gently in the breeze, laundry flapping softly on a line, distant light wind, "
+        + DRY, 24.0, -28.0),
 }
 
 

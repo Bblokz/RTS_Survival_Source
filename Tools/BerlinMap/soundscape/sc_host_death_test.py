@@ -49,7 +49,8 @@ def tick():
             return False
         unreal.GameplayStatics.set_game_paused(world(), False)
         spots = spot_sounds()
-        S["linked"] = linked_labels(spots)
+        # Only the spots of the three hosts killed here (round 2 spots are linked to other hosts: sc2_test.py).
+        S["linked"] = {l: h for l, h in linked_labels(spots).items() if h in HOSTS}
         say("spot actors %d, linked %s" % (len(spots), S["linked"]))
         for label, actor in sorted(spots.items()):
             if isinstance(actor, unreal.AmbientSound) and not actor.audio_component.is_playing():

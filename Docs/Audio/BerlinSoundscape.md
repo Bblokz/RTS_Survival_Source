@@ -92,3 +92,49 @@ pointing at the same asset.
   tower face, and motes round the crystal all read from the game camera. The dark ball in the arc pictures is the camera
   pawn, not the effect. All pictures were taken in the fog-darkened state. The rubble dust colour (0.08 to 0.10) was then matched to the atmosphere's ruin smoke (0.10) and has not been looked at in a lit state.
 - The sounds have not been listened to in game.
+
+## Round 2 picks (owner, 2026-12-12)
+
+Ten object-sound ideas were offered for hosts that had no sound yet. Picked to build:
+1. Rail yard switch tower: signal bell now and then, signal wire twang, cooling rails ticking; ends with the tower.
+2. Radixite trees whisper: glassy leaf hiss + ember crackle on the 13 RADTREE_ trees, going silent while units are near
+   (URTSAmbientUnitDuckComponent from SK_Greenhouse).
+4. Brandenburg Gate wind: low howl through the broken colonnade, quadriga sheet metal clanking; ends with the Gate.
+7. Air control tower chatter: muffled Russian radio chatter + teletype inside the Soviet tower (ACT_); ends with it.
+10. Garden yards life: hand pump drip, swing creak, laundry flapping in the 8 gardens; quiet, very local.
+Not picked: tram depot wires, cemetery gate, airstrip windsock, abandoned Flak 88 phone, Forge station machinery.
+
+### Round 2 built (2026-12-12)
+
+All five picks are on Ger_Berlin. The map was saved 15:44 with 24 new actors. A reload census against the backup
+`Saved/BerlinSoundscape/backup/Ger_Berlin_pre_round2_1212.umap` shows only these additions: 3 AmbientSound, 13 BP_BerlinSnd_RadTree, 8 BP_BerlinSnd_Garden.
+
+| Actor | What | Host (ends with it) |
+|---|---|---|
+| `SND_SwitchTower` | AmbientSound in the cabin (take SwitchTower_t2) | `RY_Target_SwitchTower` |
+| `SND_GateWind` | AmbientSound between the columns, Att_BerlinSpot_Large (GateWind_t2) | `POI_BrandenburgGateRuin` |
+| `SND_TowerChatter` | AmbientSound in the lower floors (TowerChatter_t2) | `ACT_Rus_Building_AirControlTower` |
+| `SND_RadTree_00..12` | BP_BerlinSnd_RadTree, volume 0.7, on 13 RADTREE_ trees (RadixiteTreeWhisper_t1) | its tree |
+| `SND_Garden_G00..G07` | BP_BerlinSnd_Garden, volume 0.9, in the middle of each yard (GardenYard_t1) | none (walls are only cover) |
+
+The map has 13 RADTREE_ trees (the earlier count of 14 was wrong). Each tree gets one spot actor.
+
+- Both Blueprint types are in `/Game/RTS_Survival/Blueprints/Environment/Berlin/Soundscape/`. Each Blueprint does two things:
+  - It starts its loop at a random point.
+  - It has a `SoundVolume` that you can edit per instance.
+- The tree Blueprint carries `URTSAmbientUnitDuckComponent`. The whisper sinks to 20 % while a tank or squad is within 9 m of the tree.
+- Tools:
+  - `sc2_build_assets.py`: headless, `-DisablePlugins=Fab` only, because the UECP bridge needs BpGeneratorUltimate.
+  - `sc2_place.py`: removes only its own actors before it places them again.
+  - `sc2_test.py`: PIE test.
+  - `sc_place.py`'s `clear()` now removes only the round 1 spots.
+- Test: `sc2_test.py` PASS (2026-12-12, Development).
+  - All 24 spots play.
+  - The tree next to a T-26 ducks and a far tree does not.
+  - The switch tower, the Gate, the air control tower and a tree were killed. Their spots stopped within 4 s and were gone 11 s later. The other spots kept playing.
+  - `sc_host_death_test.py` (round 1) also passes again. It now checks only its own three hosts.
+- Two C++ fixes came out of the test:
+  - `URTSHostBoundSpotSubsystem` now also ends a spot on a host's `IHealthBarOwner` death event (`FOnUnitDies`). A dead building expansion can leave its ruin in the world, so `OnDestroyed` may never come. Before this fix the tower chatter kept playing.
+  - `URTSAmbientUnitDuckComponent` leaves alone a sound that is fading out for good. Before this fix a duck could cancel the host-death fade.
+- Built: Development only. DebugGame still needs a build.
+- The sounds have not been listened to in game.
