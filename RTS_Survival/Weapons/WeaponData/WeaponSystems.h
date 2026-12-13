@@ -395,7 +395,18 @@ enum class
 	VYa_23MM_Il2 UMETA(DisplayName = "VYa-23 23MM (Il-2)"),
 	// Roof Grenade Launcher field kit (Puma, Sd.Kfz. 234/3): a gunner's rifle grenade launcher lobbing small
 	// incendiary grenades at infantry within 10 m; a scaled-down clone of the 234/3 flame charge with burning ground.
-	RoofGrenadeLauncher_30MM_Incendiary UMETA(DisplayName = "Roof Grenade Launcher 30MM (incendiary)")
+	RoofGrenadeLauncher_30MM_Incendiary UMETA(DisplayName = "Roof Grenade Launcher 30MM (incendiary)"),
+	// Soviet airstrike aircraft (2026-12-12), appended so serialized weapon names keep their values.
+	// Yak-3 "Yastreb": the ShVAK 20mm firing through the propeller hub, fired as a strafe cannon.
+	ShVAK_20MM_Yak3 UMETA(DisplayName = "ShVAK 20MM (Yak-3)"),
+	// Yak-3 "Yastreb": one of its two cowling UBS 12.7mm machine guns (both share this entry).
+	UBS_12_7MM_Yak3 UMETA(DisplayName = "UBS 12.7MM (Yak-3)"),
+	// MiG-21 "Molniya": the twin-barrel GSh-23 23mm cannon (one entry per barrel socket), fired as a strafe cannon.
+	GSh_23MM_MiG21 UMETA(DisplayName = "GSh-23 23MM (MiG-21)"),
+	// Su-2 "Ivanov": one of its four wing ShKAS 7.62mm machine guns (all four share this entry); a very fast-firing MG.
+	ShKAS_7_62MM_Su2 UMETA(DisplayName = "ShKAS 7.62MM (Su-2)"),
+	// Su-2 "Ivanov" attack variant: one of its two underwing NS-37 37mm anti-tank cannon pods (both share this entry).
+	NS37_37MM_Su2 UMETA(DisplayName = "NS-37 37MM (Su-2)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -404,6 +415,11 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	{
 	case EWeaponName::TripleCrown_Radixite_300MM: return "Triple Crown Ice Cannon";
 	case EWeaponName::VYa_23MM_Il2: return "VYa-23";
+	case EWeaponName::ShVAK_20MM_Yak3: return "ShVAK";
+	case EWeaponName::UBS_12_7MM_Yak3: return "UBS";
+	case EWeaponName::GSh_23MM_MiG21: return "GSh-23";
+	case EWeaponName::ShKAS_7_62MM_Su2: return "ShKAS";
+	case EWeaponName::NS37_37MM_Su2: return "NS-37";
 	case EWeaponName::RoofGrenadeLauncher_30MM_Incendiary: return "Roof Grenade Launcher";
 	case EWeaponName::T26_Mg: return "7.62 DT";
 	case EWeaponName::MP46: return "MP46";

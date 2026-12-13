@@ -3626,6 +3626,147 @@ void ACPPGameState::InitAllGameLightWeapons()
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::VYa_23MM_Il2, Vya23WeaponData);
 	}
 
+	// ---- Soviet airstrike aircraft (2026-12-12): Yak-3 "Yastreb", MiG-21 "Molniya", Su-2 "Ivanov". ----
+	// Aircraft never reload in the air: each magazine is the sortie's ammunition.
+	const float AircraftGunRange = DeveloperSettings::GameBalance::Ranges::AircraftSmallArmsRange;
+	const float AircraftMgDamageMlt = DeveloperSettings::GameBalance::Weapons::DamageBonusSmallArmsMlt;
+	const auto SetShrapnelFromCalibre = [&](FWeaponData& Data)
+	{
+		Data.ShrapnelRange = Data.WeaponCalibre * ShrapnelRangePerMM;
+		Data.ShrapnelDamage = Data.TNTExplosiveGrams * ShrapnelDamagePerTNTGram;
+		Data.ShrapnelParticles = Data.WeaponCalibre * ShrapnelAmountPerMM;
+		Data.ShrapnelPen = Data.WeaponCalibre * ShrapnelPenPerMM;
+	};
+
+	// ShVAK 20mm through the Yak-3's propeller hub, fired as a strafe cannon: a light HE-fragmentation cannon that
+	// shreds infantry, trucks and aircraft but only scratches medium armour.
+	{
+		FWeaponData ShVakData = WeaponData;
+		ShVakData.WeaponName = EWeaponName::ShVAK_20MM_Yak3;
+		ShVakData.DamageType = ERTSDamageType::Kinetic;
+		ShVakData.ShellType = EWeaponShellType::Shell_AP;
+		ShVakData.ShellTypes = {EWeaponShellType::Shell_AP};
+		ShVakData.WeaponCalibre = 20;
+		ShVakData.TNTExplosiveGrams = 6;
+		ShVakData.BaseDamage = DamagePerMM * ShVakData.WeaponCalibre
+			+ ShVakData.TNTExplosiveGrams * DamagePerTNTEquivalentGrams;
+		ShVakData.DamageFlux = DamageFluxPercentage;
+		ShVakData.Range = AircraftGunRange;
+		ShVakData.ArmorPen = 40;
+		ShVakData.ArmorPenMaxRange = 28;
+		ShVakData.MagCapacity = 120;
+		ShVakData.ReloadSpeed = 6;
+		ShVakData.BaseCooldown = 0.3f;
+		ShVakData.CooldownFlux = CooldownFluxPercentage;
+		ShVakData.Accuracy = 60;
+		SetShrapnelFromCalibre(ShVakData);
+		ShVakData.ProjectileMovementSpeed = BaseProjectileSpeed;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::ShVAK_20MM_Yak3, ShVakData);
+	}
+
+	// UBS 12.7mm, the Yak-3's two cowling machine guns: heavy MG rounds with enough pen for light vehicles.
+	{
+		FWeaponData UbsData = WeaponData;
+		UbsData.WeaponName = EWeaponName::UBS_12_7MM_Yak3;
+		UbsData.DamageType = ERTSDamageType::Kinetic;
+		UbsData.ShellType = EWeaponShellType::Shell_AP;
+		UbsData.ShellTypes = {EWeaponShellType::Shell_AP};
+		UbsData.WeaponCalibre = 12.7f;
+		UbsData.TNTExplosiveGrams = 0;
+		UbsData.BaseDamage = AircraftMgDamageMlt * DamagePerMM * UbsData.WeaponCalibre;
+		UbsData.DamageFlux = DamageFluxPercentage;
+		UbsData.Range = AircraftGunRange;
+		UbsData.ArmorPen = 22;
+		UbsData.ArmorPenMaxRange = 14;
+		UbsData.MagCapacity = 300;
+		UbsData.ReloadSpeed = 6;
+		UbsData.BaseCooldown = 0.3f;
+		UbsData.CooldownFlux = CooldownFluxPercentage;
+		UbsData.Accuracy = 60;
+		SetShrapnelFromCalibre(UbsData);
+		UbsData.ShrapnelDamage = 0;
+		UbsData.ProjectileMovementSpeed = BaseProjectileSpeed;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::UBS_12_7MM_Yak3, UbsData);
+	}
+
+	// GSh-23 23mm, the MiG-21's twin-barrel gun pod (one entry per barrel), fired as a strafe cannon: the fastest
+	// aircraft cannon in the game with jet-era AP-I rounds; above the Yak's ShVAK, below the Il-2's anti-tank VYa.
+	{
+		FWeaponData Gsh23Data = WeaponData;
+		Gsh23Data.WeaponName = EWeaponName::GSh_23MM_MiG21;
+		Gsh23Data.DamageType = ERTSDamageType::Kinetic;
+		Gsh23Data.ShellType = EWeaponShellType::Shell_AP;
+		Gsh23Data.ShellTypes = {EWeaponShellType::Shell_AP};
+		Gsh23Data.WeaponCalibre = 23;
+		Gsh23Data.TNTExplosiveGrams = 12;
+		Gsh23Data.BaseDamage = DamagePerMM * Gsh23Data.WeaponCalibre
+			+ Gsh23Data.TNTExplosiveGrams * DamagePerTNTEquivalentGrams;
+		Gsh23Data.DamageFlux = DamageFluxPercentage;
+		Gsh23Data.Range = AircraftGunRange;
+		Gsh23Data.ArmorPen = 70;
+		Gsh23Data.ArmorPenMaxRange = 55;
+		Gsh23Data.MagCapacity = 100;
+		Gsh23Data.ReloadSpeed = 6;
+		Gsh23Data.BaseCooldown = 0.2f;
+		Gsh23Data.CooldownFlux = CooldownFluxPercentage;
+		Gsh23Data.Accuracy = 60;
+		SetShrapnelFromCalibre(Gsh23Data);
+		Gsh23Data.ProjectileMovementSpeed = BaseProjectileSpeed * 1.2f;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::GSh_23MM_MiG21, Gsh23Data);
+	}
+
+	// ShKAS 7.62mm, the Su-2's four wing machine guns: the fastest-firing MG of the war, made for infantry.
+	{
+		FWeaponData ShkasData = WeaponData;
+		ShkasData.WeaponName = EWeaponName::ShKAS_7_62MM_Su2;
+		ShkasData.DamageType = ERTSDamageType::Kinetic;
+		ShkasData.ShellType = EWeaponShellType::Shell_AP;
+		ShkasData.ShellTypes = {EWeaponShellType::Shell_AP};
+		ShkasData.WeaponCalibre = 7.62f;
+		ShkasData.TNTExplosiveGrams = 0;
+		ShkasData.BaseDamage = AircraftMgDamageMlt * DamagePerMM * ShkasData.WeaponCalibre;
+		ShkasData.DamageFlux = DamageFluxPercentage;
+		ShkasData.Range = AircraftGunRange;
+		ShkasData.ArmorPen = 11;
+		ShkasData.ArmorPenMaxRange = 7;
+		ShkasData.MagCapacity = 650;
+		ShkasData.ReloadSpeed = 6;
+		ShkasData.BaseCooldown = 0.25f;
+		ShkasData.CooldownFlux = CooldownFluxPercentage;
+		ShkasData.Accuracy = 55;
+		SetShrapnelFromCalibre(ShkasData);
+		ShkasData.ShrapnelDamage = 0;
+		ShkasData.ProjectileMovementSpeed = BaseProjectileSpeed;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::ShKAS_7_62MM_Su2, ShkasData);
+	}
+
+	// NS-37 37mm, the Su-2 attack variant's two underwing pods (fired by UAircraftCannonPodsComponent as projectile
+	// cannons, APCR by default): slow aimed rounds that go through medium tank side and top armour.
+	{
+		FWeaponData Ns37Data = WeaponData;
+		Ns37Data.WeaponName = EWeaponName::NS37_37MM_Su2;
+		Ns37Data.DamageType = ERTSDamageType::Kinetic;
+		Ns37Data.ShellType = EWeaponShellType::Shell_APCR;
+		Ns37Data.ShellTypes = {EWeaponShellType::Shell_APCR, EWeaponShellType::Shell_AP, EWeaponShellType::Shell_HE};
+		Ns37Data.WeaponCalibre = 37;
+		Ns37Data.TNTExplosiveGrams = 20;
+		Ns37Data.BaseDamage = DamagePerMM * Ns37Data.WeaponCalibre
+			+ Ns37Data.TNTExplosiveGrams * DamagePerTNTEquivalentGrams;
+		Ns37Data.DamageFlux = DamageFluxPercentage;
+		Ns37Data.Range = AircraftGunRange;
+		// Raw AP pen; APCR adds its 1.5x at launch (about 90/72 mm fired).
+		Ns37Data.ArmorPen = 60;
+		Ns37Data.ArmorPenMaxRange = 48;
+		Ns37Data.MagCapacity = 24;
+		Ns37Data.ReloadSpeed = 6;
+		Ns37Data.BaseCooldown = 0.3f;
+		Ns37Data.CooldownFlux = CooldownFluxPercentage;
+		Ns37Data.Accuracy = 80;
+		SetShrapnelFromCalibre(Ns37Data);
+		Ns37Data.ProjectileMovementSpeed = BaseProjectileSpeed * 0.9f;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::NS37_37MM_Su2, Ns37Data);
+	}
+
 
 	// Ba 12 23mm
 	WeaponData.WeaponName = EWeaponName::Ba12_23MM;
@@ -8475,7 +8616,14 @@ void ACPPGameState::InitAllGameAircraftData()
 		Sturmovic_Radixite,
 		Sturmovic_VehicleParts,
 		FighterAttackAircraftHealth);
+	// Yak-3 "Yastreb" light fighter (Rus_Yak3_Aircraft).
 	AddAircraftData(EAircraftSubtype::Aircraft_Yak, Yak_Radixite, Yak_VehicleParts, FighterHealth);
+	// Soviet airstrike aircraft, 2026-12-12: MiG-21 "Molniya" interceptor, Su-2 "Ivanov" light bomber and its
+	// cannon-pod attack variant (Blueprints under Blueprints/Aircraft/RusAircraft/Molniya and /Ivanov).
+	AddAircraftData(EAircraftSubtype::Aircraft_MiG21, MiG21_Radixite, MiG21_VehicleParts, FighterAttackAircraftHealth);
+	AddAircraftData(EAircraftSubtype::Aircraft_Su2, Su2_Radixite, Su2_VehicleParts, AttackAircraftHealth);
+	AddAircraftData(EAircraftSubtype::Aircraft_Su2Attack, Su2Attack_Radixite, Su2Attack_VehicleParts,
+	                AttackAircraftHealth);
 
 	// Ensure the enemy has the same aircraft data.
 	M_TEnemyAircraftDataHashMap = M_TPlayerAircraftDataHashMap;

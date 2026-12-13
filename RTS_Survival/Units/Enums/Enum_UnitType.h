@@ -626,6 +626,13 @@ enum class EAircraftSubtype : uint8
 	Aircraft_Horten229 UMETA(DisplayName = "Aircraft Horten 229"),
 	Aircraft_Sturmovic UMETA(DisplayName = "Aircraft Sturmovic"),
 	Aircraft_Yak UMETA(DisplayName = "Aircraft Yak"),
+	// Soviet airstrike aircraft (owner picks 2026-12-12; Aircraft_Yak above is the Yak-3 "Yastreb" fighter).
+	// MiG-21 "Molniya": delta interceptor, twin-barrel GSh-23 cannon + two heavy rockets.
+	Aircraft_MiG21 UMETA(DisplayName = "Aircraft MiG-21"),
+	// Su-2 "Ivanov": light bomber, four wing ShKAS machine guns + four bombs.
+	Aircraft_Su2 UMETA(DisplayName = "Aircraft Su-2"),
+	// Su-2 "Ivanov" attack variant: two underwing NS-37 anti-tank cannon pods instead of the bombs.
+	Aircraft_Su2Attack UMETA(DisplayName = "Aircraft Su-2 Attack"),
 };
 
 

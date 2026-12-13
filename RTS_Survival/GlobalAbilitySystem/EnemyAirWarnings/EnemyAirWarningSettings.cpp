@@ -8,7 +8,9 @@ UEnemyAirWarningSettings::UEnemyAirWarningSettings()
 	// The Soviet air abilities the enemy AI fires (UEnemyStrategicAIComponent buckets); config can add more.
 	ScoutAircraftLines.Abilities = {EGlobalAbility::GA_SovietReconFlight};
 	AttackAircraftLines.Abilities = {
-		EGlobalAbility::GA_2xPE2Strafing, EGlobalAbility::GA_4xPE2Strafing, EGlobalAbility::GA_2xIl2Strafing
+		EGlobalAbility::GA_2xPE2Strafing, EGlobalAbility::GA_4xPE2Strafing, EGlobalAbility::GA_2xIl2Strafing,
+		EGlobalAbility::GA_2xYak3Strafing, EGlobalAbility::GA_2xMiG21RocketStrike, EGlobalAbility::GA_2xSu2Bombing,
+		EGlobalAbility::GA_2xSu2TankBusters
 	};
 	ParatrooperPlaneLines.Abilities = {EGlobalAbility::GA_SovietParatroopers};
 	BomberLines.Abilities = {

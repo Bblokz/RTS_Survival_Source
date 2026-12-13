@@ -663,6 +663,12 @@ namespace DeveloperSettings
 				inline constexpr int32 Sturmovic_VehicleParts = 275;
 				inline constexpr int32 Yak_Radixite = 600;
 				inline constexpr int32 Yak_VehicleParts = 225;
+				inline constexpr int32 MiG21_Radixite = 850;
+				inline constexpr int32 MiG21_VehicleParts = 325;
+				inline constexpr int32 Su2_Radixite = 750;
+				inline constexpr int32 Su2_VehicleParts = 300;
+				inline constexpr int32 Su2Attack_Radixite = 800;
+				inline constexpr int32 Su2Attack_VehicleParts = 300;
 			}
 
 			// ----------------------------------

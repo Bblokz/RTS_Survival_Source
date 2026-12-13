@@ -896,9 +896,13 @@ void UAircraftTestSubsystem::FinishAircraftStrafeQA()
 		// Legacy guns are the "before" of the comparison: measured, not judged.
 		return;
 	}
-	const bool bIsStrafeCannonUnderTest = GetStrafeAircraftClassMarker().Contains(TEXT("Horten229"));
-	// The Il-2 carries a VYa-23 strafe cannon next to its MGs: its rounds splash, its MGs' rounds may hit near misses.
-	const bool bIsMixedGunsUnderTest = GetStrafeAircraftClassMarker().Contains(TEXT("Sturmovic"));
+	// Cannon-only: the Horten's MK 108 and the MiG-21's GSh-23.
+	const bool bIsStrafeCannonUnderTest = GetStrafeAircraftClassMarker().Contains(TEXT("Horten229"))
+		|| GetStrafeAircraftClassMarker().Contains(TEXT("MiG21"));
+	// The Il-2 (VYa-23) and the Yak-3 (ShVAK hub cannon) carry a strafe cannon next to their MGs: its rounds splash,
+	// the MGs' rounds may hit near misses.
+	const bool bIsMixedGunsUnderTest = GetStrafeAircraftClassMarker().Contains(TEXT("Sturmovic"))
+		|| GetStrafeAircraftClassMarker().Contains(TEXT("Yak3"));
 	Check(FAircraftStrafeShotRecorder::GetShotCount()
 	      >= (bIsStrafeCannonUnderTest ? MinMeasuredStrafeCannonShots : MinMeasuredShots), TEXT("strafe_gun_enough_rounds"),
 	      FString::Printf(TEXT("shots=%d"), FAircraftStrafeShotRecorder::GetShotCount()));
@@ -974,9 +978,13 @@ void UAircraftTestSubsystem::CheckStrafeGunAudio()
 	       Audio.UnitHitClusters);
 	Check(Audio.PlayersCreated >= ExpectedAircraftCount, TEXT("strafe_audio_player_per_gun"),
 	      FString::Printf(TEXT("players=%d"), Audio.PlayersCreated));
-	// One fire loop per burst, not per volley; every burst but the ones still firing at the end got its tail.
-	Check(Audio.FireLoopStarts > 0 && Audio.FireLoopStarts * 2 <= Audio.Volleys, TEXT("strafe_audio_fire_loop_per_burst"),
-	      FString::Printf(TEXT("fire_loop_starts=%d volleys=%d"), Audio.FireLoopStarts, Audio.Volleys));
+	// One fire loop per burst, not per volley; every burst but the ones still firing at the end got its tail. A gun
+	// on a volley one-shot set (the 23 mm cannons, e.g. the MiG-21's GSh-23 alone) plays one-shots and no loop.
+	const bool bLoopsPerBurst = Audio.FireLoopStarts > 0 && Audio.FireLoopStarts * 2 <= Audio.Volleys;
+	const bool bVolleyOneShotsOnly = Audio.FireLoopStarts == 0 && Audio.VolleyOneShots > 0;
+	Check(bLoopsPerBurst || bVolleyOneShotsOnly, TEXT("strafe_audio_fire_loop_per_burst"),
+	      FString::Printf(TEXT("fire_loop_starts=%d volleys=%d volley_one_shots=%d"), Audio.FireLoopStarts,
+	                      Audio.Volleys, Audio.VolleyOneShots));
 	Check(Audio.FireTails >= Audio.FireLoopStarts - Audio.PlayersCreated, TEXT("strafe_audio_bursts_end_with_tail"),
 	      FString::Printf(TEXT("fire_tails=%d fire_loop_starts=%d"), Audio.FireTails, Audio.FireLoopStarts));
 	// The recorder also counts rounds that end in the air (no impact, no sound): allow for those few.
@@ -1051,13 +1059,16 @@ void UAircraftTestSubsystem::CheckGunAudioOfEveryAircraft()
 				const EAircraftGunAudioKind WantedKind = Data != nullptr
 					                                         ? Data->GetStrafeGunKind(bIsStrafeCannon, Calibre)
 					                                         : EAircraftGunAudioKind::MachineGun;
-				const bool bIsHeavy = WantedKind != EAircraftGunAudioKind::MachineGun;
+				const bool bIsHeavy = WantedKind != EAircraftGunAudioKind::MachineGun
+					&& WantedKind != EAircraftGunAudioKind::HeavyMachineGun;
 				const bool bIsWired = GunAudio != nullptr && GunAudio->GetKind() == WantedKind;
 				StrafeGunsWithAudio += bIsWired ? 1 : 0;
 				const TCHAR* const SetText = WantedKind == EAircraftGunAudioKind::HeavyCannon
 					                             ? TEXT("30 mm set")
 					                             : WantedKind == EAircraftGunAudioKind::StrafeCannon
 					                             ? TEXT("23 mm volley set")
+					                             : WantedKind == EAircraftGunAudioKind::HeavyMachineGun
+					                             ? TEXT("12.7 mm heavy MG set")
 					                             : (GunAudio != nullptr && GunAudio->GetUsesManyGunLoops()
 						                                ? TEXT("MG set, 4-gun loops")
 						                                : TEXT("MG set, 2-gun loops"));

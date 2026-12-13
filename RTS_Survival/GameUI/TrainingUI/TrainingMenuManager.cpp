@@ -2317,7 +2317,10 @@ void UTrainingMenuManager::InitAllGameAircraftTrainingOptions()
 		EAircraftSubtype::Aircraft_PE2,
 		EAircraftSubtype::Aircraft_Horten229,
 		EAircraftSubtype::Aircraft_Sturmovic,
-		EAircraftSubtype::Aircraft_Yak
+		EAircraftSubtype::Aircraft_Yak,
+		EAircraftSubtype::Aircraft_MiG21,
+		EAircraftSubtype::Aircraft_Su2,
+		EAircraftSubtype::Aircraft_Su2Attack
 	};
 
 	for (const EAircraftSubtype AircraftSubtype : AircraftSubtypes)

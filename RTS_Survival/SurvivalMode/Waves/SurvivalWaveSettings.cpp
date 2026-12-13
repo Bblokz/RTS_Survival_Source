@@ -402,6 +402,8 @@ void USurvivalWaveSettings::InitDefaultWaveKinds()
 	AirRaid.BudgetMultiplier = 0.6f;
 	AirRaid.GlobalAbilities = {
 		EGlobalAbility::GA_2xPE2Strafing, EGlobalAbility::GA_4xPE2Strafing, EGlobalAbility::GA_2xIl2Strafing,
+		EGlobalAbility::GA_2xYak3Strafing, EGlobalAbility::GA_2xMiG21RocketStrike, EGlobalAbility::GA_2xSu2Bombing,
+		EGlobalAbility::GA_2xSu2TankBusters,
 		EGlobalAbility::GA_HeavyCarpet_PE8_500Gr, EGlobalAbility::GA_HeavyCarpet_PE8_1000Gr
 	};
 	AirRaid.GlobalAbilityCasts = 1;

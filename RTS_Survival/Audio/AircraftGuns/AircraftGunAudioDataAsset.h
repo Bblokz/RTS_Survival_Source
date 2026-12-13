@@ -23,7 +23,9 @@ enum class EAircraftGunAudioKind : uint8
 	// 30 mm strafe cannons (strafe guns from HeavyCannonFromCalibreMm up: the MK 108 of the Ho 229).
 	HeavyCannon,
 	// Strafe cannons below HeavyCannonFromCalibreMm (the Il-2's 23 mm VYa-23): a volley one-shot per volley.
-	StrafeCannon
+	StrafeCannon,
+	// Heavy strafe MGs from HeavyMachineGunFromCalibreMm (the Yak-3's 12.7 mm UBS, 2026-12-13).
+	HeavyMachineGun
 };
 
 /**
@@ -160,6 +162,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Sets")
 	FAircraftGunSoundSet StrafeCannon;
 
+	/** Strafe MGs from HeavyMachineGunFromCalibreMm (the Yak-3's 12.7 mm UBS); without a fire loop they use
+	 * MachineGun. */
+	UPROPERTY(EditAnywhere, Category = "Sets")
+	FAircraftGunSoundSet HeavyMachineGun;
+
+	/** Strafe MGs (not cannons) with this calibre (mm) or more use the HeavyMachineGun set. */
+	UPROPERTY(EditAnywhere, Category = "Sets")
+	float HeavyMachineGunFromCalibreMm = 11.f;
+
 	/** Strafe guns with this calibre (mm) or more use the HeavyCannon set. */
 	UPROPERTY(EditAnywhere, Category = "Sets")
 	float HeavyCannonFromCalibreMm = 28.f;
@@ -191,6 +202,8 @@ public:
 			return HeavyCannon;
 		case EAircraftGunAudioKind::StrafeCannon:
 			return StrafeCannon;
+		case EAircraftGunAudioKind::HeavyMachineGun:
+			return HeavyMachineGun;
 		default:
 			return MachineGun;
 		}
@@ -203,7 +216,7 @@ public:
 	 * Il-2's 23 mm does not borrow the Ho 229's 30 mm loop.
 	 * @param bIsStrafeCannon UWeaponStateAircraftStrafeGun::GetIsStrafeCannon for the weapon.
 	 * @param CalibreMm The weapon's calibre.
-	 * @return MachineGun, StrafeCannon or HeavyCannon.
+	 * @return MachineGun, HeavyMachineGun, StrafeCannon or HeavyCannon.
 	 */
 	EAircraftGunAudioKind GetStrafeGunKind(const bool bIsStrafeCannon, const float CalibreMm) const
 	{
@@ -213,7 +226,9 @@ public:
 		}
 		if (not bIsStrafeCannon)
 		{
-			return EAircraftGunAudioKind::MachineGun;
+			return CalibreMm >= HeavyMachineGunFromCalibreMm && HeavyMachineGun.HasFireLoop()
+				       ? EAircraftGunAudioKind::HeavyMachineGun
+				       : EAircraftGunAudioKind::MachineGun;
 		}
 		return StrafeCannon.HasFireSound() ? EAircraftGunAudioKind::StrafeCannon : EAircraftGunAudioKind::HeavyCannon;
 	}

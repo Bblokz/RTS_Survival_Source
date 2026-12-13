@@ -67,18 +67,66 @@ namespace Ju87GTestPrivate
 	constexpr float ProjectileSearchRadiusCm = 900.f;
 	constexpr int32 ExpectedAircraft = 2;
 	constexpr int32 ExpectedPods = 2;
-	constexpr float ExpectedPodLateralCm = 245.f;
 	constexpr float PodLateralToleranceCm = 40.f;
-	constexpr float MinMuzzleFromPodCm = 200.f;
-	constexpr float MaxMuzzleFromPodCm = 350.f;
 	constexpr float ScaleTolerance = 0.02f;
 	constexpr float MinCooldownSeconds = 180.f;
 	constexpr float MaxCooldownSeconds = 240.f;
-	const TCHAR* const Ju87GMarker = TEXT("Ju87G");
-	const TCHAR* const ExpectedCannonWeapon = TEXT("Flak36_37MM");
-	const TCHAR* const Ju87GClassPath = TEXT(
-		"/Game/RTS_Survival/Blueprints/Aircraft/GerAircraft/JU_87VTO/Ju87G/Ger_Aircraft_StukaJu87G_Airborne."
-		"Ger_Aircraft_StukaJu87G_Airborne_C");
+	/**
+	 * The pod aircraft under test. Default: the player's Ju 87 G (GA_GerJu87GTankBusters, Flak 36 pods with a 120 mm
+	 * APCR override). -TankBusterVariant=Su2: the enemy's Su-2 tank busters (GA_2xSu2TankBusters, NS-37 pods with the
+	 * same 120 mm override; an enemy ability, so it costs nothing and has no tier band).
+	 */
+	struct FTankBusterVariant
+	{
+		const TCHAR* Label;
+		const TCHAR* ClassPath;
+		const TCHAR* ClassMarker;
+		const TCHAR* CannonWeapon;
+		EWeaponName SharedCannonWeapon;
+		EGlobalAbility Ability;
+		bool bPlayerAbility;
+		float ExpectedPodLateralCm;
+		float MinMuzzleFromPodCm;
+		float MaxMuzzleFromPodCm;
+		float MinFiredArmorPenMm;
+		float SharedRawArmorPenMm;
+		float SharedRawArmorPenMaxRangeMm;
+		// The 120 mm pod override must hurt the KV-1E.
+		bool bExpectHeavyDamaged;
+	};
+
+	const FTankBusterVariant Ju87GVariant{
+		TEXT("Ju87G"),
+		TEXT("/Game/RTS_Survival/Blueprints/Aircraft/GerAircraft/JU_87VTO/Ju87G/Ger_Aircraft_StukaJu87G_Airborne."
+			"Ger_Aircraft_StukaJu87G_Airborne_C"),
+		TEXT("Ju87G"), TEXT("Flak36_37MM"), EWeaponName::Flak36_37MM, EGlobalAbility::GA_GerJu87GTankBusters, true,
+		245.f, 200.f, 350.f,
+		// User decision 2026-11-05: the fired APCR goes through 120 mm over the whole range (KV-class heavies).
+		120.f,
+		// The shared Flak 36 weapon data must keep its own raw penetration: the override lives in the pod component.
+		45.f, 31.f, true
+	};
+
+	const FTankBusterVariant Su2Variant{
+		TEXT("Su2"),
+		TEXT("/Game/RTS_Survival/Blueprints/Aircraft/RusAircraft/Ivanov/Rus_Su2_Aircraft_Attack."
+			"Rus_Su2_Aircraft_Attack_C"),
+		TEXT("Su2_Aircraft_Attack"), TEXT("NS37_37MM_Su2"), EWeaponName::NS37_37MM_Su2,
+		EGlobalAbility::GA_2xSu2TankBusters, false,
+		// Pods 1.75 m out under the wings; the muzzle brake sits 1.7 m ahead of the pylon.
+		175.f, 120.f, 250.f,
+		// Owner decision 2026-12-13: the same 120 mm pod override as the Ju 87 G. The shared NS-37 data keeps its raw
+		// 60/48 mm.
+		120.f, 60.f, 48.f, true
+	};
+
+	const FTankBusterVariant& GetVariant()
+	{
+		FString Name;
+		const bool bSu2 = FParse::Value(FCommandLine::Get(), TEXT("TankBusterVariant="), Name)
+			&& Name.Equals(TEXT("Su2"), ESearchCase::IgnoreCase);
+		return bSu2 ? Su2Variant : Ju87GVariant;
+	}
 	const TCHAR* const T34ClassPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476.Rus_Vehicle_T3476_C");
 	const TCHAR* const KV1ClassPath = TEXT(
@@ -98,11 +146,7 @@ namespace Ju87GTestPrivate
 		{T34ClassPath, TEXT("T34_A"), FVector2D(900.f, 500.f)},
 	};
 	// The fired APCR must go through this much armour over the whole cannon range (user decision 2026-11-05).
-	constexpr float MinFiredArmorPenMm = 120.f;
 	constexpr float PenToleranceMm = 0.5f;
-	// The shared Flak 36 weapon data must keep its own raw penetration: the override lives in the pod component.
-	constexpr float Flak36RawArmorPenMm = 45.f;
-	constexpr float Flak36RawArmorPenMaxRangeMm = 31.f;
 
 	float GetHealth(const AActor* Actor)
 	{
@@ -272,8 +316,10 @@ void UJu87GTankBusterTestSubsystem::StartCloseUp()
 	using namespace Ju87GTestPrivate;
 	M_Phase = EJu87GTestPhase::CloseUp;
 	M_PhaseStartSeconds = GetNow();
-	UClass* AircraftClass = LoadClass<AAircraftMaster>(nullptr, Ju87GClassPath);
-	Check(IsValid(AircraftClass), TEXT("ju87g_class_loads"), Ju87GClassPath);
+	const FTankBusterVariant& Variant = GetVariant();
+	UE_LOG(LogRTSJu87GTest, Display, TEXT("RTS_JU87G_TEST VARIANT %s"), Variant.Label);
+	UClass* AircraftClass = LoadClass<AAircraftMaster>(nullptr, Variant.ClassPath);
+	Check(IsValid(AircraftClass), TEXT("ju87g_class_loads"), Variant.ClassPath);
 	if (not IsValid(AircraftClass))
 	{
 		StartStrike();
@@ -334,6 +380,7 @@ void UJu87GTankBusterTestSubsystem::TickCloseUp()
 void UJu87GTankBusterTestSubsystem::CheckCloseUpAircraft(AAircraftMaster& Aircraft)
 {
 	using namespace Ju87GTestPrivate;
+	const FTankBusterVariant& Variant = GetVariant();
 	const UAircraftCannonPodsComponent* PodsComponent = Aircraft.FindComponentByClass<UAircraftCannonPodsComponent>();
 	Check(IsValid(PodsComponent), TEXT("has_cannon_pods_component"), Aircraft.GetClass()->GetName());
 	const USkeletalMeshComponent* AircraftMesh = Aircraft.FindComponentByClass<USkeletalMeshComponent>();
@@ -357,7 +404,7 @@ void UJu87GTankBusterTestSubsystem::CheckCloseUpAircraft(AAircraftMaster& Aircra
 		const FVector Local = AircraftTransform.InverseTransformPosition(Pod->GetComponentLocation());
 		const FVector Scale = Pod->GetComponentScale();
 		Check(Pod->IsVisible() && Pod->GetAttachParent() == AircraftMesh
-		      && FMath::Abs(FMath::Abs(Local.Y) - ExpectedPodLateralCm) <= PodLateralToleranceCm
+		      && FMath::Abs(FMath::Abs(Local.Y) - Variant.ExpectedPodLateralCm) <= PodLateralToleranceCm
 		      && Scale.Equals(FVector::OneVector, ScaleTolerance),
 		      FString::Printf(TEXT("pod_%d_under_wing"), PodIndex),
 		      FString::Printf(TEXT("mesh=%s socket=%s local=%s scale=%s visible=%d"),
@@ -372,8 +419,8 @@ void UJu87GTankBusterTestSubsystem::CheckCloseUpAircraft(AAircraftMaster& Aircra
 		const FVector Muzzle = AircraftMesh->GetSocketLocation(MuzzleSocket);
 		const FVector MuzzleLocal = AircraftTransform.InverseTransformPosition(Muzzle);
 		const float MuzzleFromPod = FVector::Dist(Muzzle, Pod->GetComponentLocation());
-		Check(AircraftMesh->DoesSocketExist(MuzzleSocket) && MuzzleFromPod >= MinMuzzleFromPodCm
-		      && MuzzleFromPod <= MaxMuzzleFromPodCm && MuzzleLocal.X > Local.X,
+		Check(AircraftMesh->DoesSocketExist(MuzzleSocket) && MuzzleFromPod >= Variant.MinMuzzleFromPodCm
+		      && MuzzleFromPod <= Variant.MaxMuzzleFromPodCm && MuzzleLocal.X > Local.X,
 		      FString::Printf(TEXT("pod_%d_muzzle_at_barrel_tip"), PodIndex),
 		      FString::Printf(TEXT("socket=%s local=%s from_pod=%.0f"), *MuzzleSocket.ToString(),
 		                      *MuzzleLocal.ToCompactString(), MuzzleFromPod));
@@ -390,15 +437,14 @@ void UJu87GTankBusterTestSubsystem::CheckCloseUpAircraft(AAircraftMaster& Aircra
 	{
 		const FWeaponData& Raw = Cannon->GetRawWeaponData();
 		const FString WeaponName = UEnum::GetValueAsString(Raw.WeaponName);
-		Check(WeaponName.Contains(ExpectedCannonWeapon) && Raw.ShellType == EWeaponShellType::Shell_APCR
+		Check(WeaponName.Contains(Variant.CannonWeapon) && Raw.ShellType == EWeaponShellType::Shell_APCR
 		      && Raw.Range >= DeveloperSettings::GameBalance::Ranges::AircraftSmallArmsRange - 1.f,
 		      TEXT("cannon_is_37mm_apcr"), DescribeShotData(*Cannon) + TEXT(" socket=") +
 		      Cannon->GetWeaponSocket().ToString());
-		// User decision 2026-11-05: the fired APCR goes through 120 mm over the whole range (KV-class heavies).
 		const FWeaponData Fired = Cannon->GetWeaponDataAdjustedForShellType();
-		Check(Fired.ArmorPen >= MinFiredArmorPenMm - PenToleranceMm
-		      && Fired.ArmorPenMaxRange >= MinFiredArmorPenMm - PenToleranceMm,
-		      TEXT("cannon_apcr_pen_120mm"), FString::Printf(TEXT("pen=%.1f pen_max_range=%.1f"), Fired.ArmorPen,
+		Check(Fired.ArmorPen >= Variant.MinFiredArmorPenMm - PenToleranceMm
+		      && Fired.ArmorPenMaxRange >= Variant.MinFiredArmorPenMm - PenToleranceMm,
+		      FString::Printf(TEXT("cannon_apcr_pen_%.0fmm"), Variant.MinFiredArmorPenMm), FString::Printf(TEXT("pen=%.1f pen_max_range=%.1f"), Fired.ArmorPen,
 		                                                     Fired.ArmorPenMaxRange));
 	}
 	CheckSharedFlak36DataUnchanged();
@@ -414,17 +460,18 @@ void UJu87GTankBusterTestSubsystem::CheckCloseUpAircraft(AAircraftMaster& Aircra
 void UJu87GTankBusterTestSubsystem::CheckSharedFlak36DataUnchanged()
 {
 	using namespace Ju87GTestPrivate;
+	const FTankBusterVariant& Variant = GetVariant();
 	ACPPGameState* GameState = FRTS_Statics::GetGameState(this);
 	const FWeaponData* Flak36Data = IsValid(GameState)
-		                                ? GameState->GetWeaponDataOfPlayer(TestPlayer, EWeaponName::Flak36_37MM)
+		                                ? GameState->GetWeaponDataOfPlayer(TestPlayer, Variant.SharedCannonWeapon)
 		                                : nullptr;
 	if (Flak36Data == nullptr)
 	{
-		Check(false, TEXT("shared_flak36_data_unchanged"), TEXT("no Flak36_37MM weapon data"));
+		Check(false, TEXT("shared_flak36_data_unchanged"), FString(TEXT("no weapon data for ")) + Variant.CannonWeapon);
 		return;
 	}
-	Check(FMath::IsNearlyEqual(Flak36Data->ArmorPen, Flak36RawArmorPenMm)
-	      && FMath::IsNearlyEqual(Flak36Data->ArmorPenMaxRange, Flak36RawArmorPenMaxRangeMm),
+	Check(FMath::IsNearlyEqual(Flak36Data->ArmorPen, Variant.SharedRawArmorPenMm)
+	      && FMath::IsNearlyEqual(Flak36Data->ArmorPenMaxRange, Variant.SharedRawArmorPenMaxRangeMm),
 	      TEXT("shared_flak36_data_unchanged"), FString::Printf(TEXT("raw pen=%.1f pen_max_range=%.1f"),
 		                                                        Flak36Data->ArmorPen, Flak36Data->ArmorPenMaxRange));
 }
@@ -473,7 +520,8 @@ void UJu87GTankBusterTestSubsystem::StartStrike()
 		return;
 	}
 	// A map started directly has no commander, so the ability is built from its template as the manager does.
-	M_Ability = AbilitySet->GetGLobalAbilityForTypeAsCopyFromTemplate(EGlobalAbility::GA_GerJu87GTankBusters);
+	const FTankBusterVariant& Variant = GetVariant();
+	M_Ability = AbilitySet->GetGLobalAbilityForTypeAsCopyFromTemplate(Variant.Ability);
 	Check(IsValid(Cast<UGA_AircraftStrafing>(M_Ability)), TEXT("template_is_aircraft_strafing"),
 	      IsValid(M_Ability) ? M_Ability->GetClass()->GetName() : TEXT("none"));
 	if (not IsValid(M_Ability))
@@ -489,11 +537,20 @@ void UJu87GTankBusterTestSubsystem::StartStrike()
 		bRadixiteOnly &= Cost.Key == ERTSResourceType::Resource_Radixite && Cost.Value > 0;
 		CostText += FString::Printf(TEXT("%s=%d "), *UEnum::GetValueAsString(Cost.Key), Cost.Value);
 	}
-	Check(M_Ability->GetAbilityTier() == EGlobalAbilityTier::TierIII, TEXT("tier_iii"),
-	      UEnum::GetValueAsString(M_Ability->GetAbilityTier()));
-	Check(bRadixiteOnly, TEXT("radixite_only_cost"), CostText);
-	Check(Costs.CoolDownTime >= MinCooldownSeconds && Costs.CoolDownTime <= MaxCooldownSeconds,
-	      TEXT("tier_iii_cooldown"), FString::Printf(TEXT("cooldown=%d"), Costs.CoolDownTime));
+	if (Variant.bPlayerAbility)
+	{
+		Check(M_Ability->GetAbilityTier() == EGlobalAbilityTier::TierIII, TEXT("tier_iii"),
+		      UEnum::GetValueAsString(M_Ability->GetAbilityTier()));
+		Check(bRadixiteOnly, TEXT("radixite_only_cost"), CostText);
+		Check(Costs.CoolDownTime >= MinCooldownSeconds && Costs.CoolDownTime <= MaxCooldownSeconds,
+		      TEXT("tier_iii_cooldown"), FString::Printf(TEXT("cooldown=%d"), Costs.CoolDownTime));
+	}
+	else
+	{
+		// Enemy abilities cost nothing (as the Il-2 and Pe-8 strikes); only the cooldown limits them.
+		Check(Costs.Costs.ResourceCosts.IsEmpty() && Costs.CoolDownTime > 0, TEXT("enemy_ability_free_with_cooldown"),
+		      FString::Printf(TEXT("costs=%s cooldown=%d"), *CostText, Costs.CoolDownTime));
+	}
 
 	M_Ability->InitGlobalAbility(TestPlayer, Manager, Controller);
 	if (not EnsureCanAfford(*M_Ability))
@@ -942,7 +999,7 @@ void UJu87GTankBusterTestSubsystem::FinishStrike()
 	int32 AliveAircraft = 0;
 	for (const FStrikeAircraftTrack& Track : M_StrikeAircraft)
 	{
-		Ju87GCount += Track.ClassName.Contains(Ju87GMarker) ? 1 : 0;
+		Ju87GCount += Track.ClassName.Contains(GetVariant().ClassMarker) ? 1 : 0;
 		AircraftWithApcr += Track.ApcrShots > 0 ? 1 : 0;
 		TotalCannonShots += Track.CannonShots;
 		TotalApcrShots += Track.ApcrShots;
@@ -981,8 +1038,11 @@ void UJu87GTankBusterTestSubsystem::FinishStrike()
 	// With the stock 67.5 mm APCR the KV-1E bounced every shell; the 120 mm pod override must hurt it.
 	UE_LOG(LogRTSJu87GTest, Display, TEXT("RTS_JU87G_TEST KV1_RESULT shells_at_kv1=%d damaged=%d"),
 	       M_ShellsNearTarget.FindRef(TEXT("KV1")), bHeavyDamaged);
-	Check(bHeavyDamaged, TEXT("kv1_damaged"), FString::Printf(TEXT("shells_at_kv1=%d"),
-		      M_ShellsNearTarget.FindRef(TEXT("KV1"))));
+	if (GetVariant().bExpectHeavyDamaged)
+	{
+		Check(bHeavyDamaged, TEXT("kv1_damaged"), FString::Printf(TEXT("shells_at_kv1=%d"),
+			      M_ShellsNearTarget.FindRef(TEXT("KV1"))));
+	}
 	Check(Kills > 0, TEXT("tank_killed"), FString::Printf(TEXT("kills=%d of %d"), Kills, M_Targets.Num()));
 	Check(M_AbilityEndedCount == 1, TEXT("ability_ended_once"), FString::Printf(TEXT("ended=%d at=%.1fs"),
 		      M_AbilityEndedCount, M_AbilityEndedSeconds));

@@ -108,7 +108,8 @@ public:
 	// Aircraft cannons set up as projectile weapons in their Blueprint that UAircraftWeapon fires as strafe guns.
 	static bool GetIsStrafeCannon(const EWeaponName WeaponName)
 	{
-		return WeaponName == EWeaponName::MK108_30MM_Horten || WeaponName == EWeaponName::VYa_23MM_Il2;
+		return WeaponName == EWeaponName::MK108_30MM_Horten || WeaponName == EWeaponName::VYa_23MM_Il2
+			|| WeaponName == EWeaponName::ShVAK_20MM_Yak3 || WeaponName == EWeaponName::GSh_23MM_MiG21;
 	}
 	// Tracer visual of the strafe cannons (a Blueprint projectile system does not apply to pooled tracers).
 	static constexpr int32 StrafeCannonTracerType = 1;

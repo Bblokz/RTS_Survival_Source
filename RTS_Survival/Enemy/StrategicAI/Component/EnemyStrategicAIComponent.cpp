@@ -2705,6 +2705,10 @@ bool UEnemyStrategicAIComponent::IsEnemyLightMediumAirStrikeAbility(const EGloba
 	return AbilityType == EGlobalAbility::GA_2xPE2Strafing
 		|| AbilityType == EGlobalAbility::GA_4xPE2Strafing
 		|| AbilityType == EGlobalAbility::GA_2xIl2Strafing
+		|| AbilityType == EGlobalAbility::GA_2xYak3Strafing
+		|| AbilityType == EGlobalAbility::GA_2xMiG21RocketStrike
+		|| AbilityType == EGlobalAbility::GA_2xSu2Bombing
+		|| AbilityType == EGlobalAbility::GA_2xSu2TankBusters
 		|| AbilityType == EGlobalAbility::GA_SovietReconFlight;
 }
 

@@ -111,4 +111,11 @@ enum class EGlobalAbility : uint8
 	GA_GerFelsKriegerDrop,
 	// Enemy: two Il-2 Sturmoviks strafe with their wing MGs (2026-11-24); a light/medium air strike like the Pe-2 strafes.
 	GA_2xIl2Strafing,
+	// Enemy: Soviet airstrike aircraft (owner picks 2026-12-12). Yak-3 fighters strafe with cannon + MGs; MiG-21s
+	// strafe with the GSh-23 and fire their two heavy rockets at the pull-out; Su-2s strafe with four ShKAS and drop
+	// their four 250 kg bombs at the pull-out; Su-2 tank busters fire NS-37 APCR pods and hunt tanks (no bombs).
+	GA_2xYak3Strafing,
+	GA_2xMiG21RocketStrike,
+	GA_2xSu2Bombing,
+	GA_2xSu2TankBusters,
 };
