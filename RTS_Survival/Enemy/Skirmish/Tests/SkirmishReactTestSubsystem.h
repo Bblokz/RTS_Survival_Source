@@ -14,6 +14,8 @@ class ASkirmishEnemyController;
  * sending waves and one of its units reaches the human start (the human HQ is made invulnerable and told to deploy);
  * a human tank dropped beside its base raises an alert and gets defenders sent at it, and the alert ends once it is
  * gone; the AI raises its flag on a supply point (one is spawned when the map has none).
+ * With -SkirmishReactSplit (run with -SkirmishForceSplitAttacks) the human also gets a deployed outpost away from the
+ * HQ, and the AI must send one split attack whose groups gather and then go at two different structures.
  */
 UCLASS()
 class USkirmishReactTestSubsystem : public UTickableWorldSubsystem
@@ -33,6 +35,8 @@ private:
 	void PrepareSupplyPoints(const FVector& AIStart);
 	void ProtectAndDeployHumanHq();
 	void UpdateHumanStartReached();
+	void SpawnHumanOutpost();
+	bool GetIsOutpostKnown(const ASkirmishEnemyController& Controller) const;
 	void CheckReact(double Now);
 	void UpdateIntruders();
 	void SpawnIntruders();
@@ -51,10 +55,14 @@ private:
 	FVector M_HumanStart = FVector::ZeroVector;
 	FVector M_AIStart = FVector::ZeroVector;
 	TArray<TWeakObjectPtr<AActor>> M_Intruders;
+	TWeakObjectPtr<AActor> M_HumanOutpost;
 	int32 M_SupplyPointCount = 0;
 	int32 M_LargestPool = 0;
 	int32 M_AlertsBeforeIntruders = 0;
 	bool bM_MatchChecksStarted = false;
+	bool bM_HumanHqProtected = false;
+	bool bM_SplitMode = false;
+	bool bM_OutpostSpawnTried = false;
 	bool bM_HumanStartReached = false;
 	bool bM_IntrudersSpawned = false;
 	bool bM_IntrudersRemoved = false;

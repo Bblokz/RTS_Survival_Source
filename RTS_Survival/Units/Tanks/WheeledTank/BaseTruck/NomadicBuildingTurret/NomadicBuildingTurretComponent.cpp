@@ -123,7 +123,26 @@ void UNomadicBuildingTurretComponent::ActivateTurret()
 	SetTurretPresent(true);
 	// Registered only while expanded, so truck-mode attack and stop commands never reach it.
 	M_NomadOwner->SetBuildingTurretRegistered(Turret, true);
+	ApplyRangeMultiplierOnce(*Turret);
 	Turret->SetAutoEngageTargets(false);
+}
+
+void UNomadicBuildingTurretComponent::ApplyRangeMultiplierOnce(ACPPTurretsMaster& Turret)
+{
+	if (bM_HasAppliedRangeMultiplier || FMath::IsNearlyEqual(M_RangeMultiplier, 1.f))
+	{
+		return;
+	}
+	const TArray<UWeaponState*> Weapons = Turret.GetWeapons();
+	if (Weapons.IsEmpty())
+	{
+		return;
+	}
+	bM_HasAppliedRangeMultiplier = true;
+	for (const UWeaponState* Weapon : Weapons)
+	{
+		Turret.UpgradeWeaponRange(Weapon, M_RangeMultiplier);
+	}
 }
 
 void UNomadicBuildingTurretComponent::DeactivateTurret()

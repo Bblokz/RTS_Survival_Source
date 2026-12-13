@@ -35,6 +35,13 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Nomadic Building Turret")
 	FName M_ChildActorComponentName = TEXT("FrontMG42");
 
+	// Multiplies the range of every weapon on this turret once, the first time the building expands (the Soviet
+	// skirmish HQ's roof Bofors uses 3). Only this turret changes: the weapon's shared data stays as it is.
+	UPROPERTY(EditAnywhere, Category = "Nomadic Building Turret", meta = (ClampMin = "1.0"))
+	float M_RangeMultiplier = 1.f;
+
+	bool bM_HasAppliedRangeMultiplier = false;
+
 	UPROPERTY()
 	TWeakObjectPtr<ANomadicVehicle> M_NomadOwner;
 
@@ -54,6 +61,8 @@ private:
 	void HandlePackUpCancelled();
 
 	void ActivateTurret();
+	/** Applies M_RangeMultiplier to the turret's weapons the first time it is called with weapons present. */
+	void ApplyRangeMultiplierOnce(ACPPTurretsMaster& Turret);
 	void DeactivateTurret();
 	void SetTurretPresent(const bool bPresent) const;
 };

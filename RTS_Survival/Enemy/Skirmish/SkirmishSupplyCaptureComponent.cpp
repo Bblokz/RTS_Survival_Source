@@ -133,10 +133,10 @@ void USkirmishSupplyCaptureComponent::UpdateCapture()
 			M_Assignments.RemoveAtSwap(AssignmentIndex);
 		}
 	}
-	// No unit leaves for a flag while the base is being attacked: base defence needs whoever is home.
+	// No unit leaves for a flag while the base defence holds units home.
 	const USkirmishBaseDefenseComponent* const BaseDefense = Controller->FindComponentByClass<USkirmishBaseDefenseComponent>();
-	const bool bIsBaseUnderAttack = IsValid(BaseDefense) && BaseDefense->GetIsBaseUnderAttack();
-	if (bIsBaseUnderAttack || M_Assignments.Num() >= SkirmishSupplyCaptureConstants::MaxConcurrentCaptures)
+	const bool bIsHeldHome = IsValid(BaseDefense) && BaseDefense->GetIsHoldingUnitsHome();
+	if (bIsHeldHome || M_Assignments.Num() >= SkirmishSupplyCaptureConstants::MaxConcurrentCaptures)
 	{
 		return;
 	}

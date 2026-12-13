@@ -335,6 +335,10 @@ FSkirmishAttackStyle SkirmishDecisionTree::ClampAttackStyle(const ESkirmishPerso
 	Clamped.MaxUnitsPerAttack = FMath::Clamp(Style.MaxUnitsPerAttack, Range.MaxUnitsLow, Range.MaxUnitsHigh);
 	Clamped.MaxUnitsPerAttack = FMath::Max(Clamped.MinUnitsPerAttack, Clamped.MaxUnitsPerAttack);
 	Clamped.CooldownSeconds = FMath::Clamp(Style.CooldownSeconds, Range.CooldownLow, Range.CooldownHigh);
+	// The split rule has no range per personality: an option may turn splitting up, down or off.
+	Clamped.bOverrideSplitAttacks = Style.bOverrideSplitAttacks;
+	Clamped.MaxAttackProngs = Style.MaxAttackProngs;
+	Clamped.SplitAttackChance = Style.SplitAttackChance;
 	return Clamped;
 }
 

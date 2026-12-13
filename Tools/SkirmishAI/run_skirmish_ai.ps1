@@ -2,7 +2,18 @@
 param(
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame-Cmd.exe',
 	[string]$Project = (Resolve-Path "$PSScriptRoot\..\..\..\RTS_Survival.uproject"),
-	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'ColdMortar', 'AirDropField', 'HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Perception')] [string]$Suite = 'All',
+	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'ColdMortar', 'AirDropField', 'HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Split', 'Hunt', 'Perception', 'Showcase')] [string]$Suite = 'All',
+	# Showcase: the skirmish map (short name) whose AI base is pictured, the game speed and the checkpoints (game seconds).
+	[string]$ShowcaseMap = 'SK_Domruine',
+	[float]$ShowcaseSpeed = 5,
+	[string]$ShowcaseTimes = '180,360,600,900,1200',
+	[string]$ShowcasePersonality = 'Balanced',
+	# Showcase: also picture the AI's wall ring and write it to the checkpoint JSON; WallPush moves one side out once
+	# (<game seconds>:<front|left|back|right>:<straights>) to show the sell-and-rebuild.
+	[switch]$ShowcaseWalls,
+	[string]$ShowcaseWallPush = '',
+	# Showcase: buildings closer than this (cm) share a ring; lower it to make the AI wall groups as annexes.
+	[string]$ShowcaseWallGroupGap = '',
 	# React: the skirmish map (short name) the lobby-path match is played on.
 	[string]$ReactMap = 'SK_Domruine',
 	# BaseLayout: the profile of the RTS_ToCopySmall fixture AI, or the map to lay out with its placed controllers.
@@ -206,15 +217,53 @@ if ($Suite -in @('Perception','All')) {
 # A lobby-path match on a real skirmish map: the AI controller is its player's registered controller, trained units reach
 # its pool and it keeps attacking, units near its base defend it against tanks dropped beside it, and a free unit takes
 # a supply point. Not part of 'All': it plays the map for several minutes with rendering.
-if ($Suite -eq 'React') {
+# Split: the React match with a second human building group and every wave forced to split when it can.
+if ($Suite -in @('React','Split')) {
 	$ReactPattern = 'RTS_SKIRMISH_REACT_TEST|RTS_SKIRMISH_BASE_DEFENSE|RTS_SKIRMISH_SUPPLY|RTS_SKIRMISH_ATTACK|Two enemy controllers'
-	$Log = Join-Path $Root "react-$ReactMap.log"
+	$ReactName = if ($Suite -eq 'Split') { "split-$ReactMap" } else { "react-$ReactMap" }
+	$ReactArgs = @('-game', '-SkirmishReact', "-SkirmishReactMap=$ReactMap", '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360')
+	if ($Suite -eq 'Split') { $ReactArgs += @('-SkirmishReactSplit', '-SkirmishForceSplitAttacks') }
+	$Log = Join-Path $Root "$ReactName.log"
 	# The test exits non-zero on a failed check: its lines are printed either way.
 	try {
-		Invoke-SkirmishTest "react-$ReactMap" @('-game', '-SkirmishReact', "-SkirmishReactMap=$ReactMap", '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') "/Game/RTS_Survival/Maps/Skirmish/$ReactMap" | Out-Null
+		Invoke-SkirmishTest $ReactName $ReactArgs "/Game/RTS_Survival/Maps/Skirmish/$ReactMap" | Out-Null
 	} catch {
 		Write-Output "$_"
 	}
 	if (Test-Path $Log) { Select-String -Path $Log -Pattern $ReactPattern | Select-Object -Last 70 | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]LogTemp: Display: ', '' } }
 	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_REACT_TEST RESULT PASS')) { throw "React scenario failed. See $Log" }
+}
+
+# The older lobby-path check on the same map: the AI's units leave its base and go looking for the human start.
+if ($Suite -eq 'Hunt') {
+	$Log = Join-Path $Root "hunt-$ReactMap.log"
+	try {
+		Invoke-SkirmishTest "hunt-$ReactMap" @('-game', '-SkirmishHunt', "-SkirmishHuntMap=$ReactMap", '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') "/Game/RTS_Survival/Maps/Skirmish/$ReactMap" | Out-Null
+	} catch {
+		Write-Output "$_"
+	}
+	if (Test-Path $Log) { Select-String -Path $Log -Pattern 'RTS_SKIRMISH_HUNT_TEST|Two enemy controllers' | Select-Object -Last 30 | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]LogTemp: Display: ', '' } }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_HUNT_TEST RESULT PASS')) { throw "Hunt scenario failed. See $Log" }
+}
+
+# Showcase: pictures of the AI base as it grows on a real map (top-down, four sides, front; map overview at the end).
+# A map with a lobby definition is played through the lobby setup, one without runs with its placed AI controllers.
+if ($Suite -eq 'Showcase') {
+	$ShowcaseOut = Join-Path $Root "showcase-$ShowcaseMap"
+	$Log = Join-Path $Root "showcase-$ShowcaseMap.log"
+	try {
+		$ShowcaseArgs = @('-game', '-SkirmishBaseShowcase', "-SkirmishShowcaseMap=$ShowcaseMap",
+			"-SkirmishShowcaseSpeed=$ShowcaseSpeed", "-SkirmishShowcaseTimes=$ShowcaseTimes",
+			"-SkirmishShowcasePersonality=$ShowcasePersonality", "`"-SkirmishShowcaseOut=$ShowcaseOut`"",
+			'-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900')
+		if ($ShowcaseWalls) { $ShowcaseArgs += '-SkirmishShowcaseWalls' }
+		if ($ShowcaseWallPush) { $ShowcaseArgs += "-SkirmishShowcaseWallPush=$ShowcaseWallPush" }
+		if ($ShowcaseWallGroupGap) { $ShowcaseArgs += "-SkirmishWallGroupGap=$ShowcaseWallGroupGap" }
+		Invoke-SkirmishTest "showcase-$ShowcaseMap" $ShowcaseArgs "/Game/RTS_Survival/Maps/Skirmish/$ShowcaseMap" | Out-Null
+	} catch {
+		Write-Output "$_"
+	}
+	if (Test-Path $Log) { Select-String -Path $Log -Pattern 'RTS_SKIRMISH_SHOWCASE' | Where-Object { $_.Line -notmatch ' picture ' } | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]LogTemp: Display: ', '' } }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_SHOWCASE RESULT PASS')) { throw "Showcase failed. See $Log" }
+	Write-Output "Pictures in $ShowcaseOut"
 }

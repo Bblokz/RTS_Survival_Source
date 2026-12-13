@@ -12,6 +12,10 @@
 #include "HarvesterEscort/SkirmishHarvesterEscortComponent.h"
 #include "Difficulty/SkirmishDifficultyBonusComponent.h"
 #include "Perception/SkirmishPerceptionComponent.h"
+#include "Walls/SkirmishWallComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
 #include "RTS_Survival/Enemy/EnemyController/EnemyBaseTrenchComponent/EnemyBaseTrenchComponent.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorPlayersSubsystem.h"
@@ -46,6 +50,7 @@ ASkirmishEnemyController::ASkirmishEnemyController(const FObjectInitializer& Obj
 	CreateDefaultSubobject<USkirmishSupplyCaptureComponent>(TEXT("SkirmishSupplyCapture"));
 	CreateDefaultSubobject<UStrikeDivisionSkirmishComponent>(TEXT("StrikeDivisionSkirmish"));
 	CreateDefaultSubobject<USkirmishDefenseLineComponent>(TEXT("SkirmishDefenseLines"));
+	CreateDefaultSubobject<USkirmishWallComponent>(TEXT("SkirmishWalls"));
 	CreateDefaultSubobject<USkirmishColdMortarComponent>(TEXT("SkirmishColdMortar"));
 	// Soviet side only: every harvester gets a dropped escort vehicle (DA_SkirmishHarvesterEscorts).
 	CreateDefaultSubobject<USkirmishHarvesterEscortComponent>(TEXT("SkirmishHarvesterEscort"));
@@ -402,6 +407,17 @@ namespace SkirmishStartingForce
 	constexpr double DistanceFromAnchor = 4000.0;
 	// Gap between neighbours on the line.
 	constexpr double Spacing = 750.0;
+	// The Soviet HQ truck the AI starts with: a Light Forge (light vehicles factory) in Soviet dress, Nomadic_RusHq.
+	const TCHAR* const HeadquartersClassPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/RusHQ/Rus_HQ_Truck.Rus_HQ_Truck_C");
+	// How far behind its building spot the HQ truck starts.
+	constexpr double HeadquartersDriveIn = 1200.0;
+	// Spawn height above the ground so the wheels settle instead of starting buried.
+	constexpr double TruckSpawnLift = 100.0;
+	// How far above and below the anchor the HQ's ground is searched.
+	constexpr double GroundTraceHalfHeight = 5000.0;
+	// The base grid's turn step.
+	constexpr float GridStepDegrees = 90.f;
 	const FVector NavProjectExtent(600.0, 600.0, 2000.0);
 
 	/** The unit and its soldiers join the fog now, hidden until the human player can see them. */
@@ -465,6 +481,9 @@ void ASkirmishEnemyController::SpawnStartingForce(const ERTSGameDifficulty Diffi
 	}
 #endif
 	bM_HasSpawnedStartingForce = true;
+	FRotator HQFacing = FRotator::ZeroRotator;
+	GetStartingForceLocations(0, HQFacing);
+	SpawnHeadquarters(HQFacing);
 	ARTSAsyncSpawner* const AsyncSpawner = FRTS_Statics::GetAsyncSpawner(this);
 	if (not IsValid(AsyncSpawner))
 	{
@@ -552,6 +571,48 @@ TArray<FVector> ASkirmishEnemyController::GetStartingForceLocations(const int32 
 			              : Desired);
 	}
 	return Locations;
+}
+
+void ASkirmishEnemyController::SpawnHeadquarters(const FRotator& Facing)
+{
+	using namespace SkirmishStartingForce;
+	UClass* const HQClass = LoadClass<ANomadicVehicle>(nullptr, HeadquartersClassPath);
+	if (not IsValid(HQClass))
+	{
+		RTSFunctionLibrary::ReportError("Skirmish AI " + GetName() + ": no Soviet HQ class at " + FString(HeadquartersClassPath));
+		return;
+	}
+	const FVector Anchor = GetActorLocation();
+	FVector Ground = Anchor;
+	FHitResult Hit;
+	const FCollisionObjectQueryParams GroundQuery(ECC_WorldStatic);
+	if (GetWorld()->LineTraceSingleByObjectType(Hit, Anchor + FVector(0.0, 0.0, GroundTraceHalfHeight),
+	                                            Anchor - FVector(0.0, 0.0, GroundTraceHalfHeight), GroundQuery))
+	{
+		Ground = Hit.ImpactPoint;
+	}
+	// Square to the base grid (world axes) like the AI's other core buildings and the wall rings.
+	const float Yaw = FMath::RoundToFloat(Facing.Yaw / GridStepDegrees) * GridStepDegrees;
+	const FRotator BuildRotation(0.f, Yaw, 0.f);
+	// The truck sets out a little behind its spot and drives onto it, as a player's HQ would.
+	const FVector TruckStart = Ground - BuildRotation.Vector() * HeadquartersDriveIn + FVector(0.0, 0.0, TruckSpawnLift);
+	ANomadicVehicle* const HQ = Cast<ANomadicVehicle>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*GetWorld(), HQClass,
+		FTransform(BuildRotation, TruckStart), static_cast<uint8>(GetControlledPlayer()),
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn));
+	if (not IsValid(HQ))
+	{
+		RTSFunctionLibrary::ReportError("Skirmish AI " + GetName() + " could not spawn its HQ truck.");
+		return;
+	}
+	// The Light Forge parent's graph names it a German light factory; the AI's truck is the Soviet HQ (crew, sell
+	// and HQ checks go by this subtype). Set after spawning, as the graph sets it in BeginPlay.
+	if (URTSComponent* const RTSComponent = HQ->FindComponentByClass<URTSComponent>())
+	{
+		RTSComponent->SetUnitSubtype(ENomadicSubtype::Nomadic_RusHq);
+	}
+	const ECommandQueueError Error = HQ->CreateBuildingAtLocation(Ground, BuildRotation, true);
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_START hq player=%d actor=%s at=(%.0f,%.0f,%.0f) yaw=%.0f order=%d"),
+	       GetControlledPlayer(), *HQ->GetName(), Ground.X, Ground.Y, Ground.Z, Yaw, static_cast<int32>(Error));
 }
 
 void ASkirmishEnemyController::OnStartingUnitSpawned(const FTrainingOption& Option, AActor* SpawnedActor)

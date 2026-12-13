@@ -127,6 +127,13 @@ private:
 	bool GetIsValidDifficultyBonusComponent() const;
 
 	bool bM_HasSpawnedStartingForce = false;
+	/**
+	 * @brief Spawns the Soviet HQ truck (Rus_HQ_Truck: the Light Forge in Soviet dress, Nomadic_RusHq) just behind the
+	 * base anchor and orders it to deploy on the anchor, square to the base grid and facing the enemy starts as near
+	 * as the grid allows. USkirmishWallComponent rings the deployed HQ with the keep.
+	 * @param Facing The direction to the enemy starts.
+	 */
+	void SpawnHeadquarters(const FRotator& Facing);
 	/** @return Where each unit of the starting force stands: a line across the direction to the enemy starts. */
 	TArray<FVector> GetStartingForceLocations(int32 NumUnits, FRotator& OutFacing) const;
 	void OnStartingUnitSpawned(const FTrainingOption& Option, AActor* SpawnedActor);

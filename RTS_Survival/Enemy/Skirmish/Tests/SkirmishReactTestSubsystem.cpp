@@ -18,6 +18,7 @@
 #include "RTS_Survival/Enemy/Skirmish/SkirmishScoutingComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishSupplyCaptureComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishUnitOrders.h"
+#include "RTS_Survival/Enemy/Skirmish/Tests/SkirmishLobbyTestLaunch.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -39,6 +40,9 @@ namespace SkirmishReactTest
 	const TCHAR* const DefaultMap = TEXT("SK_Domruine");
 	const TCHAR* const IntruderClassPath =
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_G.Ger_Vehicle_PanzerIV_G_C");
+	// The human's second building group in split mode: a deployed armoury truck.
+	const TCHAR* const OutpostClassPath =
+		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/BreakthroughArmory/BF_Armory_Truck.BF_Armory_Truck_C");
 	const TCHAR* const SupplyPointClassPath =
 		TEXT("/Game/RTS_Survival/Blueprints/Environment/SupplyPoint/BP_SupplyPoint_TowerCrane.BP_SupplyPoint_TowerCrane_C");
 	constexpr float TimeDilation = 3.f;
@@ -66,6 +70,14 @@ namespace SkirmishReactTest
 	constexpr int32 RequiredWaves = 4;
 	// An AI unit this close to the human start has found it.
 	constexpr double ReachedHumanStart = 6000.0;
+	// Split mode: the outpost stands this far from the human start, well past the distance at which two structures
+	// count as one part of a base (SkirmishAttackPlan::MinTargetSeparation).
+	constexpr double OutpostDistance = 6000.0;
+	constexpr double OutpostMinDistance = 4500.0;
+	// A known structure this close to the outpost is the outpost.
+	constexpr double OutpostKnownRadius = 1500.0;
+	// Split mode: the groups of one split attack must go at this many different structures.
+	constexpr int32 RequiredSplitTargets = 2;
 
 	FString GetMapShortName()
 	{
@@ -141,33 +153,17 @@ void USkirmishReactTestSubsystem::LaunchLobbySetup()
 	using namespace SkirmishReactTest;
 	bM_Finished = true;
 	const FString MapShortName = GetMapShortName();
-	const TArray<USkirmishMapDefinition*> Maps = USkirmishLauncher::GetSkirmishMaps();
-	USkirmishMapDefinition* const* Found = Maps.FindByPredicate(
-		[&MapShortName](const USkirmishMapDefinition* Definition)
-		{
-			return FPackageName::GetShortName(Definition->Map.ToSoftObjectPath().GetLongPackageName())
-				.Equals(MapShortName, ESearchCase::IgnoreCase);
-		});
-	URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(this);
-	if (not Found || not IsValid(GameInstance))
+	const USkirmishMapDefinition* const Definition = SkirmishLobbyTestLaunch::FindMapDefinition(MapShortName);
+	FString MapPackageName;
+	if (not IsValid(Definition)
+		|| not SkirmishLobbyTestLaunch::TryStoreLobbySetup(*this, *Definition, ESkirmishPersonality::Aggressive, MapPackageName))
 	{
 		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_REACT_TEST RESULT FAIL reason=no map definition for %s"), *MapShortName);
 		FPlatformMisc::RequestExitWithStatus(false, 1);
 		return;
 	}
-	FSkirmishMatchSetup Setup = (*Found)->MakeDefaultSetup();
-	for (FSkirmishSlotSetup& Slot : Setup.Slots)
-	{
-		if (Slot.Occupant == ESkirmishSlotOccupant::AI)
-		{
-			Slot.AIFaction = ESkirmishAIFaction::Soviet;
-			Slot.Personality = ESkirmishPersonality::Aggressive;
-			Slot.BuildFocus = ESkirmishBuildFocus::Normal;
-		}
-	}
-	GameInstance->SetSkirmishMatchSetup(Setup);
-	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_REACT_TEST launching %s through the lobby setup"), *Setup.MapPackageName);
-	UGameplayStatics::OpenLevel(this, FName(*Setup.MapPackageName));
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_REACT_TEST launching %s through the lobby setup"), *MapPackageName);
+	UGameplayStatics::OpenLevel(this, FName(*MapPackageName));
 }
 
 void USkirmishReactTestSubsystem::StartMatchChecks()
@@ -199,18 +195,85 @@ void USkirmishReactTestSubsystem::StartMatchChecks()
 		return;
 	}
 	PrepareSupplyPoints(M_AIStart);
-	ProtectAndDeployHumanHq();
+	bM_SplitMode = FParse::Param(FCommandLine::Get(), TEXT("SkirmishReactSplit"));
+}
+
+void USkirmishReactTestSubsystem::SpawnHumanOutpost()
+{
+	using namespace SkirmishReactTest;
+	if (not bM_SplitMode || bM_OutpostSpawnTried)
+	{
+		return;
+	}
+	bM_OutpostSpawnTried = true;
+	UClass* const OutpostClass = LoadClass<ANomadicVehicle>(nullptr, OutpostClassPath);
+	const FVector TowardAI = (M_AIStart - M_HumanStart).GetSafeNormal2D();
+	const FVector Sideways = FVector::CrossProduct(TowardAI, FVector::UpVector);
+	// Beside the HQ as seen from the AI, so the two groups have different sides to come from; else behind it.
+	const FVector Directions[] = {Sideways, -Sideways, -TowardAI};
+	const auto StartDeployed = [](AActor& Spawned)
+	{
+		const FBoolProperty* const StartAsBuilding = FindFProperty<FBoolProperty>(
+			ANomadicVehicle::StaticClass(), TEXT("bStartAsConvertedToBuilding"));
+		if (StartAsBuilding)
+		{
+			StartAsBuilding->SetPropertyValue_InContainer(&Spawned, true);
+		}
+	};
+	for (const FVector& Direction : Directions)
+	{
+		FVector Ground = FVector::ZeroVector;
+		if (not IsValid(OutpostClass) || not TryProjectTestSpot(*GetWorld(), M_HumanStart + Direction * OutpostDistance, Ground)
+			|| FVector::Dist2D(Ground, M_HumanStart) < OutpostMinDistance)
+		{
+			continue;
+		}
+		AActor* const Outpost = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*GetWorld(), OutpostClass, FTransform(TowardAI.Rotation(), Ground), static_cast<uint8>(HumanPlayer),
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn, StartDeployed);
+		ANomadicVehicle* const OutpostTruck = Cast<ANomadicVehicle>(Outpost);
+		const FBoolProperty* const Invulnerable = FindFProperty<FBoolProperty>(UHealthComponent::StaticClass(), TEXT("bIsInvulnerable"));
+		if (UHealthComponent* const Health = OutpostTruck ? OutpostTruck->GetHealthComponent() : nullptr;
+			Invulnerable && IsValid(Health))
+		{
+			Invulnerable->SetPropertyValue_InContainer(Health, true);
+		}
+		M_HumanOutpost = Outpost;
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_REACT_TEST human outpost %s at=(%.0f,%.0f) from_hq=%.0f"),
+		       *GetNameSafe(Outpost), Ground.X, Ground.Y, FVector::Dist2D(Ground, M_HumanStart));
+		return;
+	}
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_REACT_TEST human outpost not spawned: no ground beside the human start"));
+}
+
+bool USkirmishReactTestSubsystem::GetIsOutpostKnown(const ASkirmishEnemyController& Controller) const
+{
+	const AActor* const Outpost = M_HumanOutpost.Get();
+	const USkirmishScoutingComponent* const Scouting = Controller.FindComponentByClass<USkirmishScoutingComponent>();
+	if (not IsValid(Outpost) || not IsValid(Scouting))
+	{
+		return false;
+	}
+	for (const FVector& Known : Scouting->GetKnownHostileStructureLocations())
+	{
+		if (FVector::Dist2D(Known, Outpost->GetActorLocation()) <= SkirmishReactTest::OutpostKnownRadius)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void USkirmishReactTestSubsystem::ProtectAndDeployHumanHq()
 {
 	// Nobody plays the human: without this the AI's first patrols kill the HQ truck and the match ends in minutes.
+	// The HQ can spawn a moment after the match checks start, so this is tried every tick until it is there.
 	ANomadicVehicle* const HumanHq = FRTS_Statics::GetPlayerHq(this);
-	if (not IsValid(HumanHq))
+	if (bM_HumanHqProtected || not IsValid(HumanHq))
 	{
-		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_REACT_TEST no human HQ to protect"));
 		return;
 	}
+	bM_HumanHqProtected = true;
 	const FBoolProperty* const Invulnerable = FindFProperty<FBoolProperty>(UHealthComponent::StaticClass(), TEXT("bIsInvulnerable"));
 	if (UHealthComponent* const Health = HumanHq->GetHealthComponent(); Invulnerable && IsValid(Health))
 	{
@@ -269,6 +332,8 @@ void USkirmishReactTestSubsystem::CheckReact(const double Now)
 		Finish(false, TEXT("the AI controller is gone"));
 		return;
 	}
+	ProtectAndDeployHumanHq();
+	SpawnHumanOutpost();
 	UpdateWatchedValues();
 	UpdateIntruders();
 	UpdateHumanStartReached();
@@ -450,6 +515,12 @@ FString USkirmishReactTestSubsystem::DescribeMissing() const
 	{
 		Missing += TEXT(" no_supply_point_captured");
 	}
+	if (bM_SplitMode && Scouting->GetLargestSplitAssaultTargetCount() < RequiredSplitTargets)
+	{
+		Missing += FString::Printf(TEXT(" split_assault_targets=%d/%d(split_attacks=%d,outpost_known=%d)"),
+		                           Scouting->GetLargestSplitAssaultTargetCount(), RequiredSplitTargets,
+		                           Scouting->GetSplitAttackCount(), GetIsOutpostKnown(*Controller) ? 1 : 0);
+	}
 	return Missing;
 }
 
@@ -477,14 +548,17 @@ void USkirmishReactTestSubsystem::LogStatus() const
 		return;
 	}
 	UE_LOG(LogTemp, Display,
-	       TEXT("RTS_SKIRMISH_REACT_TEST status t=%.0fs game=%.0fs pool=%d free=%d largest_pool=%d reached_human=%d scouts=%d patrols=%d attack_orders=%d massed=%d known=%d alerts=%d defend_orders=%d under_attack=%d supply_points=%d capture_orders=%d captured=%d"),
+	       TEXT("RTS_SKIRMISH_REACT_TEST status t=%.0fs game=%.0fs pool=%d free=%d largest_pool=%d reached_human=%d scouts=%d patrols=%d attack_orders=%d massed=%d known=%d alerts=%d defend_orders=%d under_attack=%d supply_points=%d capture_orders=%d captured=%d split_attacks=%d split_assaults=%d split_targets=%d staging=%d outpost_known=%d"),
 	       FPlatformTime::Seconds() - M_MatchStartedAt, GetWorld()->GetTimeSeconds(),
 	       DirectControl->GetRegisteredDirectControlUnits().Num(),
 	       SkirmishUnitOrders::GetFreePoolUnits(*DirectControl, SkirmishReactTest::AIPlayer).Num(), M_LargestPool,
 	       bM_HumanStartReached ? 1 : 0, Scouting->GetScoutMoveCount(), Scouting->GetSearchPatrolCount(), Scouting->GetAttackOrderCount(),
 	       Scouting->GetMassedAttackCount(), Scouting->GetObservedHostileBaseCount(), BaseDefense->GetAlertCount(),
 	       BaseDefense->GetDefenseOrderCount(), BaseDefense->GetIsBaseUnderAttack() ? 1 : 0, M_SupplyPointCount,
-	       SupplyCapture->GetCaptureOrderCount(), SupplyCapture->GetPointsCapturedCount());
+	       SupplyCapture->GetCaptureOrderCount(), SupplyCapture->GetPointsCapturedCount(),
+	       Scouting->GetSplitAttackCount(), Scouting->GetSplitAssaultCount(),
+	       Scouting->GetLargestSplitAssaultTargetCount(), Scouting->GetIsStagingSplitAttack() ? 1 : 0,
+	       GetIsOutpostKnown(*Controller) ? 1 : 0);
 }
 
 void USkirmishReactTestSubsystem::Finish(const bool bPassed, const FString& Reason)

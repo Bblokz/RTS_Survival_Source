@@ -35,6 +35,21 @@ struct FSkirmishAttackStyle
 	// Ranges: Balanced 25-40, Aggressive 10-25, Defensive 45-80, Steamroller 35-60.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attacks", meta = (ClampMin = "0.0"))
 	float CooldownSeconds = 30.f;
+
+	// Off: the personality's own rule for splitting an attack over several parts of the enemy base
+	// (SkirmishAttackPlan::GetPersonalitySplitRule). On: the two values below.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Split attacks")
+	bool bOverrideSplitAttacks = false;
+
+	// Most groups one attack is split into; 1 = never split. Every group needs at least two units.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Split attacks",
+		meta = (EditCondition = "bOverrideSplitAttacks", ClampMin = "1", ClampMax = "3"))
+	int32 MaxAttackProngs = 2;
+
+	// Chance per attack to go as a split attack; the groups gather round the base and go in together.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Split attacks",
+		meta = (EditCondition = "bOverrideSplitAttacks", ClampMin = "0.0", ClampMax = "1.0"))
+	float SplitAttackChance = 0.5f;
 };
 
 /**

@@ -2,6 +2,7 @@
 
 #include "Components/ActorComponent.h"
 #include "Templates/Function.h"
+#include "SkirmishAttackPlan.h"
 #include "SkirmishScoutingComponent.generated.h"
 
 class ASkirmishEnemyController;
@@ -31,10 +32,39 @@ struct FSkirmishAttackMassing
 	bool bReleasing = false;
 };
 
+/** One group of a split attack while it gathers outside the enemy base. */
+struct FSkirmishStagedProng
+{
+	TArray<TWeakObjectPtr<AActor>> Units;
+	TWeakObjectPtr<AActor> Target;
+	FVector TargetLocation = FVector::ZeroVector;
+	FVector StagingLocation = FVector::ZeroVector;
+};
+
+/**
+ * A split attack between its staging order and the moment its groups go in. Its units are out of the side's pool
+ * and carry no return order until they launch: every way out of a prong hands the unit back to the pool.
+ */
+struct FSkirmishStagedAttack
+{
+	TArray<FSkirmishStagedProng> Prongs;
+	double StartedAt = 0.0;
+	bool bActive = false;
+};
+
+/** What became of a wave that was offered to the split attack rule. */
+enum class ESkirmishSplitSend : uint8
+{
+	NotSplit,
+	Held,
+	Sent
+};
+
 /**
  * @brief Gives a skirmish side its own exploration orders and memory of hostile structures seen by its units.
  * Attacks go at the nearest known hostile structure. In a lobby match a side that knows none sends search patrols
- * (attack-moving groups at its attack tempo) and its scout to the enemy start positions first, then explores.
+ * (attack-moving groups at its attack tempo) and its scout to the enemy start positions first, then explores; and a
+ * wave may go as a split attack: groups that gather on different sides of the enemy base and go in together.
  */
 UCLASS()
 class RTS_SURVIVAL_API USkirmishScoutingComponent : public UActorComponent
@@ -47,6 +77,12 @@ public:
 	int32 GetAttackOrderCount() const { return M_AttackOrderCount; }
 	int32 GetSearchPatrolCount() const { return M_SearchPatrolCount; }
 	int32 GetMassedAttackCount() const { return M_MassedAttackCount; }
+	// Split attacks sent to gather, and those whose groups then went in.
+	int32 GetSplitAttackCount() const { return M_SplitAttackCount; }
+	int32 GetSplitAssaultCount() const { return M_SplitAssaultCount; }
+	// The most different structures the groups of one split attack were sent at.
+	int32 GetLargestSplitAssaultTargetCount() const { return M_LargestSplitAssaultTargetCount; }
+	bool GetIsStagingSplitAttack() const { return M_StagedAttack.bActive; }
 	bool HasOrderedAttackAgainstPlayer(int32 Player) const;
 	TArray<FVector> GetKnownHostileStructureLocations() const;
 
@@ -70,6 +106,86 @@ private:
 	};
 
 	void UpdateScouting();
+
+	/**
+	 * @brief One attack opportunity: wave saving, then a split attack, a normal attack or a search patrol.
+	 * @param Controller The attacking side.
+	 * @param NearestTarget The known hostile structure nearest to the side's base, or null.
+	 * @param Observation What the side knows of that structure, or null.
+	 */
+	void TrySendWave(const ASkirmishEnemyController& Controller, AActor* NearestTarget,
+		const FKnownStructure* Observation);
+
+	/**
+	 * @brief Offers a wave to the split rule: it may go as a split attack, wait for more units, or be left to go as
+	 * a normal attack.
+	 * @param Controller The attacking side.
+	 * @param NearestTarget The structure a normal attack would go at; its owner's base is the one that gets split.
+	 * @param Timing The wave's group size and cooldown (grown for a saved wave).
+	 * @param UnmassedMinimum The personality's own smallest group, before wave saving grew it.
+	 * @return Sent when the groups are on their way to gather, Held when the wave waits, else NotSplit.
+	 */
+	ESkirmishSplitSend TrySendSplitAttack(const ASkirmishEnemyController& Controller, const AActor& NearestTarget,
+		const FSkirmishAttackTiming& Timing, int32 UnmassedMinimum);
+
+	/**
+	 * @brief Takes the units of a split attack from the pool and sends each group to its gathering point.
+	 * @param Controller The attacking side.
+	 * @param Structures The target player's known structures.
+	 * @param Locations Their last seen locations, same order.
+	 * @param TargetIndices The structures that get a group, main target first.
+	 * @param Timing The wave's group size and cooldown.
+	 * @param UnitsPerProng Units every group needs at least.
+	 * @return False when nothing was sent; every unit taken is then back in the pool.
+	 */
+	bool DispatchSplitAttack(const ASkirmishEnemyController& Controller, const TArray<AActor*>& Structures,
+		const TArray<FVector>& Locations, const TArray<int32>& TargetIndices, const FSkirmishAttackTiming& Timing,
+		int32 UnitsPerProng);
+
+	/**
+	 * @brief Divides a group over the picked structures and finds every group's gathering point.
+	 * @param Controller The attacking side.
+	 * @param Group Units taken from the pool.
+	 * @param Structures The target player's known structures.
+	 * @param Locations Their last seen locations, same order.
+	 * @param TargetIndices The structures that get a group, main target first.
+	 * @param OutAttack Receives the prongs.
+	 * @return False when a group has no gathering point its units can reach.
+	 */
+	bool TryPlanProngs(const ASkirmishEnemyController& Controller, const TArray<AActor*>& Group,
+		const TArray<AActor*>& Structures, const TArray<FVector>& Locations, const TArray<int32>& TargetIndices,
+		FSkirmishStagedAttack& OutAttack) const;
+
+	/** @return Units on their way to gather; a unit that refused is back in the pool and out of its prong. */
+	int32 OrderProngsToStage(FSkirmishStagedAttack& InOutAttack, UEnemyDirectControlComponent& DirectControl,
+		FString& OutRefusals) const;
+
+	/** @brief Advances the gathering split attack: drops lost units and launches when StepStaging says so. */
+	void UpdateStagedAttack(const ASkirmishEnemyController& Controller);
+
+	/** @brief Drops dead units and those another system took (base defence) or handed back to the pool. */
+	void PruneStagedUnits(const ASkirmishEnemyController& Controller, const UEnemyDirectControlComponent& DirectControl);
+
+	/** @return True when every unit of the group arrived or stopped; sets the flag when one of them is fighting. */
+	bool GetIsStagedProngReady(const FSkirmishStagedProng& Prong, bool& bInOutAnyInContact) const;
+
+	/** @brief Sends every gathered group at its structure and hands its units back to the pool behind that order. */
+	void LaunchStagedAttack(const ASkirmishEnemyController& Controller, const TCHAR* Reason);
+
+	/**
+	 * @brief Sends one group in. A group whose structure is gone goes at the nearest one still known; without any
+	 * its units return to the pool.
+	 * @param Prong The group; its Target is updated to the structure it was sent at (null when none).
+	 * @param DirectControl The side's pool.
+	 * @param OutRefusals Gets " unit:reason" appended per unit that did not take the order.
+	 * @return How many units took the attack order.
+	 */
+	int32 LaunchProng(FSkirmishStagedProng& Prong, UEnemyDirectControlComponent& DirectControl, FString& OutRefusals);
+
+	/** @return The side's split rule (personality, picked option, difficulty); logs it when it changes. */
+	FSkirmishAttackSplitRule GetSplitRule(const ASkirmishEnemyController& Controller);
+
+	void GetKnownStructuresOfPlayer(int32 Player, TArray<AActor*>& OutStructures, TArray<FVector>& OutLocations) const;
 	void ObserveStructures(const UGameUnitManager& UnitManager, int32 Player);
 	uint8 GetKnownHostilePlayersMask() const;
 	void DispatchScout(const ASkirmishEnemyController& Controller);
@@ -158,6 +274,10 @@ private:
 	TArray<FVector> M_RecentScoutDestinations;
 	TArray<FSearchSpot> M_SearchSpots;
 	FSkirmishAttackMassing M_Massing;
+	FSkirmishSplitHold M_SplitHold;
+	FSkirmishStagedAttack M_StagedAttack;
+	// MaxProngs 0 = no rule logged yet (a real rule has at least 1).
+	FSkirmishAttackSplitRule M_LoggedSplitRule{0, 0.f};
 	double M_NextAttackTime = 0.0;
 	double M_NextWaitLogTime = 0.0;
 	int32 M_ScoutMoveCount = 0;
@@ -166,9 +286,14 @@ private:
 	// Waves (attacks and search patrols) that went out; wave saving never starts before the first one.
 	int32 M_WavesSent = 0;
 	int32 M_MassedAttackCount = 0;
+	int32 M_SplitAttackCount = 0;
+	int32 M_SplitAssaultCount = 0;
+	int32 M_LargestSplitAssaultTargetCount = 0;
 	uint8 M_AttackTargetPlayers = 0;
 	// Search patrols and wave saving run only in a lobby match (USkirmishMatchSubsystem); tests on placed
 	// controllers keep their old behaviour.
 	bool bM_SearchSpotsInitialised = false;
 	bool bM_IsLobbyMatch = false;
+	// Map tests only (-SkirmishForceSplitAttacks): every wave that can be split is, whatever the side's own rule.
+	bool bM_ForceSplitAttacks = false;
 };

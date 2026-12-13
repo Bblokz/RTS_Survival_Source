@@ -10,6 +10,8 @@
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -27,6 +29,11 @@ namespace SkirmishBaseDefenseConstants
 	constexpr double DefenderRadius = 9000.0;
 	// The alert lasts this long after the last hostile unit left or died, so no wave leaves between two sightings.
 	constexpr double AlertHoldSeconds = 8.0;
+	// The defence commands the units near the base for this long, then lets them go for ReleaseSeconds, and so on
+	// while the alert lasts. Without the release a side whose base is next to its opponent's, or one harassed from
+	// range, would never send a wave again.
+	constexpr double HoldUnitsHomeSeconds = 90.0;
+	constexpr double ReleaseSeconds = 60.0;
 	constexpr double ThreatProjectionExtent = 1500.0;
 }
 
@@ -42,11 +49,40 @@ namespace
 		return NearestSquared;
 	}
 
+	/** @return False for a vehicle that cannot hurt the base: a truck, a harvester, anything without an attack order. */
+	bool GetIsArmedVehicle(ATankMaster& Vehicle)
+	{
+		if (Vehicle.IsA<ANomadicVehicle>() || IsValid(Vehicle.FindComponentByClass<UHarvester>()))
+		{
+			return false;
+		}
+		ICommands* const Commands = Cast<ICommands>(&Vehicle);
+		return Commands && Commands->HasAbility(EAbilityID::IdAttack);
+	}
+
+	/** @return True for a squad with a soldier on a trench gun or another emplacement: it already defends from there. */
+	bool GetIsOperatingEmplacement(AActor& Unit)
+	{
+		ASquadController* const Squad = Cast<ASquadController>(&Unit);
+		if (not Squad)
+		{
+			return false;
+		}
+		return Squad->GetSquadUnitsChecked().ContainsByPredicate([](const ASquadUnit* Soldier)
+		{
+			return IsValid(Soldier) && Soldier->GetIsOperatingEmplacement();
+		});
+	}
+
 	/** Counts a hostile unit that stands inside the threat radius and keeps the one closest to a building. */
 	void AddHostileNearBase(AActor* Hostile, const TArray<FVector>& BaseAnchors, double& InOutNearestSquared,
 		FSkirmishBaseThreat& InOutThreat)
 	{
 		if (not RTSFunctionLibrary::RTSIsValid(Hostile))
+		{
+			return;
+		}
+		if (ATankMaster* const Vehicle = Cast<ATankMaster>(Hostile); Vehicle && not GetIsArmedVehicle(*Vehicle))
 		{
 			return;
 		}
@@ -109,7 +145,11 @@ void USkirmishBaseDefenseComponent::UpdateDefense()
 		return;
 	}
 	StartOrKeepAlert(Player, Threat);
-	OrderDefenders(*UnitManager, *Controller, BaseAnchors, Threat);
+	// In the release part of a long siege the units are left to the waves, which attack-move and so still fight.
+	if (GetIsHoldingUnitsHome())
+	{
+		OrderDefenders(*UnitManager, *Controller, BaseAnchors, Threat);
+	}
 }
 
 TArray<FVector> USkirmishBaseDefenseComponent::GetBaseAnchors(const UGameUnitManager& UnitManager,
@@ -159,6 +199,18 @@ bool USkirmishBaseDefenseComponent::TryFindThreat(const UGameUnitManager& UnitMa
 	return OutThreat.HostileCount > 0;
 }
 
+bool USkirmishBaseDefenseComponent::GetIsHoldingUnitsHome() const
+{
+	const UWorld* const World = GetWorld();
+	if (not bM_IsBaseUnderAttack || not World)
+	{
+		return false;
+	}
+	using namespace SkirmishBaseDefenseConstants;
+	const double SecondsIntoCycle = FMath::Fmod(World->GetTimeSeconds() - M_AlertStartedAt, HoldUnitsHomeSeconds + ReleaseSeconds);
+	return SecondsIntoCycle < HoldUnitsHomeSeconds;
+}
+
 void USkirmishBaseDefenseComponent::StartOrKeepAlert(const int32 Player, const FSkirmishBaseThreat& Threat)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -188,6 +240,13 @@ void USkirmishBaseDefenseComponent::EndAlertWhenQuiet(const int32 Player)
 	}
 	bM_IsBaseUnderAttack = false;
 	M_Defenders.Reset();
+	for (auto It = M_DefendOrderTimes.CreateIterator(); It; ++It)
+	{
+		if (not It.Key().IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
 	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_BASE_DEFENSE player=%d clear after=%.0fs orders=%d"), Player,
 	       Now - M_AlertStartedAt, M_OrdersThisAlert);
 }
@@ -232,7 +291,7 @@ bool USkirmishBaseDefenseComponent::GetShouldOrderDefender(AActor& Unit, const T
 	{
 		return false;
 	}
-	if (M_Defenders.Contains(&Unit) && not Commands->GetIsUnitIdle())
+	if ((M_Defenders.Contains(&Unit) && not Commands->GetIsUnitIdle()) || GetIsOperatingEmplacement(Unit))
 	{
 		return false;
 	}
@@ -260,5 +319,12 @@ bool USkirmishBaseDefenseComponent::TryOrderDefender(AActor& Unit, UEnemyDirectC
 	DirectControl.DeregisterDirectControlUnit(&Unit);
 	SkirmishUnitOrders::ReturnToPoolWhenDone(Unit);
 	M_Defenders.Add(&Unit);
+	M_DefendOrderTimes.Add(&Unit, GetWorld()->GetTimeSeconds());
 	return true;
+}
+
+bool USkirmishBaseDefenseComponent::GetWasOrderedToDefendSince(const AActor* Unit, const double WorldTime) const
+{
+	const double* const OrderTime = M_DefendOrderTimes.Find(Unit);
+	return OrderTime && *OrderTime >= WorldTime;
 }

@@ -6,6 +6,7 @@
 #include "Algo/RandomShuffle.h"
 #include "NavigationData.h"
 #include "NavigationSystem.h"
+#include "SkirmishSiteChecks.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyDirectControlComponent/EnemyDirectControlComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/StrategicAIHelpers.h"
 #include "RTS_Survival/Enemy/TrainingAndUnitCreation/EnemyBuildingTrainer/EnemyTrainedUnitStandSpots.h"
@@ -20,6 +21,9 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
+#include "EngineUtils.h"
+#include "LandscapeProxy.h"
 
 namespace
 {
@@ -40,6 +44,52 @@ namespace
 			}
 		}
 		return nullptr;
+	}
+
+	/** @return False when the point, or the ground a group spreads over around it, lies off the map's landscape. */
+	bool GetIsGatherGroundOnLandscape(UWorld& World, const FVector& Location)
+	{
+		// A map without a landscape has only its navmesh to go by.
+		if (not static_cast<bool>(TActorIterator<ALandscapeProxy>(&World)))
+		{
+			return true;
+		}
+		constexpr double GroupSpreadCm = 600.0;
+		const FVector Offsets[] = {
+			FVector::ZeroVector, FVector(GroupSpreadCm, 0.0, 0.0), FVector(-GroupSpreadCm, 0.0, 0.0),
+			FVector(0.0, GroupSpreadCm, 0.0), FVector(0.0, -GroupSpreadCm, 0.0)
+		};
+		for (const FVector& Offset : Offsets)
+		{
+			FVector Surface;
+			if (not FRTSUnitGroundRecovery::TryFindLandscapeSurface(World, Location + Offset, Surface))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** @return True when a full path (not a partial one) joins the two navmesh points. */
+	bool GetHasFullPathForGathering(UWorld& World, AActor& Unit, const FVector& From, const FVector& To)
+	{
+		UNavigationSystemV1* const Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+		if (not IsValid(Navigation))
+		{
+			return false;
+		}
+		const ANavigationData* const UnitNavData = GetNavigationOfUnit(&World, Unit);
+		const ANavigationData* const NavData = IsValid(UnitNavData)
+			                                       ? UnitNavData
+			                                       : Navigation->GetDefaultNavDataInstance(FNavigationSystem::DontCreate);
+		if (not IsValid(NavData))
+		{
+			return false;
+		}
+		// Staged: one search is cut short by its node budget on a long way, and that is no dead end.
+		bool bIsPartial = true;
+		const TArray<FVector> PathPoints = SkirmishSiteChecks::FindStagedPath(World, NavData, From, To, bIsPartial);
+		return PathPoints.Num() > 1 && not bIsPartial;
 	}
 
 	bool GetIsHazmatEngineers(const AActor& Unit)
@@ -142,6 +192,45 @@ ESkirmishOrderResult SkirmishUnitOrders::IssueAttackMove(AActor& Unit, const FVe
 	return Commands->AttackMoveToLocation(Destination, bSetUnitToIdle, Facing) == ECommandQueueError::NoError
 		       ? ESkirmishOrderResult::Issued
 		       : ESkirmishOrderResult::CommandRefused;
+}
+
+ESkirmishOrderResult SkirmishUnitOrders::IssueAttackOnTarget(AActor& Unit, AActor* VisibleTarget,
+	const FVector& LastSeenLocation, const double ProjectionExtent)
+{
+	ICommands* const Commands = Cast<ICommands>(&Unit);
+	if (not Commands)
+	{
+		return ESkirmishOrderResult::NoCommandInterface;
+	}
+	if (not Commands->HasAbility(EAbilityID::IdAttack))
+	{
+		return ESkirmishOrderResult::CannotAttack;
+	}
+	constexpr bool bSetUnitToIdle = true;
+	if (IsValid(VisibleTarget) && Commands->AttackActor(VisibleTarget, bSetUnitToIdle) == ECommandQueueError::NoError)
+	{
+		return ESkirmishOrderResult::Issued;
+	}
+	return IssueAttackMove(Unit, LastSeenLocation, ProjectionExtent);
+}
+
+bool SkirmishUnitOrders::TryFindGatherPoint(AActor& Unit, const FVector& WantedLocation, const double Extent,
+	const FVector& ConnectedTo, FVector& OutLocation)
+{
+	UWorld* const World = Unit.GetWorld();
+	FVector GatherPoint = FVector::ZeroVector;
+	FVector ConnectedPoint = FVector::ZeroVector;
+	if (not IsValid(World) || not TryProjectForUnit(Unit, WantedLocation, Extent, GatherPoint)
+		|| not TryProjectForUnit(Unit, ConnectedTo, Extent, ConnectedPoint))
+	{
+		return false;
+	}
+	if (not GetIsGatherGroundOnLandscape(*World, GatherPoint) || not GetHasFullPathForGathering(*World, Unit, GatherPoint, ConnectedPoint))
+	{
+		return false;
+	}
+	OutLocation = GatherPoint;
+	return true;
 }
 
 void SkirmishUnitOrders::ReturnToPoolWhenDone(AActor& Unit)

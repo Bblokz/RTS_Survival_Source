@@ -51,6 +51,19 @@ public:
 	// Anti-air positions started because of perceived air attacks (USkirmishPerceptionComponent), in either queue.
 	int32 GetAntiAirPositionsStarted() const { return M_Reactions.AntiAirPositionsStarted; }
 	bool GetIsCraneQueueBusy() const { return M_CraneSlot.GetIsBusy(); }
+	/** Building points the base queue saved for its next structure at the last think; the wall ring spends above it. */
+	int32 GetReservedBuildingPoints() const { return M_ReservedBuildingPoints; }
+
+	/**
+	 * @brief The planner's footprint of a building type, so the wall ring can enclose what the planner built.
+	 * @param Type The building type.
+	 * @param OutHalfExtent Half size of the footprint box.
+	 * @param OutOffset Local XY of the box centre.
+	 * @param bOutFacesThreat True for pits, bunkers and gun positions.
+	 * @return False for a type the planner never builds.
+	 */
+	static bool GetRecipeFootprint(EBuildingExpansionType Type, FVector2D& OutHalfExtent, FVector2D& OutOffset,
+	                               bool& bOutFacesThreat);
 	/** Where structures of this AI stood only briefly before they were lost: the planner keeps clear of them a while. */
 	TArray<FVector> GetLostStructureSpots() const;
 	/** Hostile structures that stood close to a structure this AI lost away from home: its attackers, now known. */
@@ -172,5 +185,6 @@ private:
 	float M_PassivePointRemainder = 0.f;
 	int32 M_ConstructedBuildingCount = 0;
 	int32 M_CraneDefenseCount = 0;
+	int32 M_ReservedBuildingPoints = 0;
 	TMap<EBuildingExpansionType, float> M_NextPlacementAttempt;
 };

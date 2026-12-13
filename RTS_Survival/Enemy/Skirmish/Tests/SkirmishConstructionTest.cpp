@@ -26,8 +26,8 @@ bool FSkirmishSovietConstructionDoctrineTest::RunTest(const FString& Parameters)
 		for (const ESkirmishPersonality Personality : Personalities)
 		{
 			const TArray<EBxp> Order = SkirmishConstruction::MakeBuildOrder(Focus, Personality);
-			TestTrue(TEXT("Every profile opens with infantry production"),
-			         not Order.IsEmpty() && Order[0] == EBxp::BTX_RusBarracks);
+			TestTrue(TEXT("Every profile opens with a pair of barracks"),
+			         Order.IsValidIndex(1) && Order[0] == EBxp::BTX_RusBarracks && Order[1] == EBxp::BTX_RusBarracks);
 			const int32 Factory = Order.Find(EBxp::BTX_RusFactory);
 			const int32 Research = Order.Find(EBxp::BTX_RusResearchCenter);
 			TestTrue(TEXT("Vehicle production precedes research"), Factory != INDEX_NONE && Research > Factory);
@@ -57,8 +57,8 @@ bool FSkirmishSovietConstructionDoctrineTest::RunTest(const FString& Parameters)
 			}
 			if (Focus == ESkirmishBuildFocus::Turtle || Personality == ESkirmishPersonality::Defensive)
 			{
-				TestTrue(TEXT("Defensive profiles open with a real DShK pit"),
-				         Order.IsValidIndex(1) && Order[1] == EBxp::BTX_RusDShKPit);
+				TestTrue(TEXT("Defensive profiles follow the barracks pair with a real DShK pit"),
+				         Order.IsValidIndex(2) && Order[2] == EBxp::BTX_RusDShKPit);
 			}
 		}
 	}

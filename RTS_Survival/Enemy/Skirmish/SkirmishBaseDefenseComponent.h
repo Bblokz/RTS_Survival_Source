@@ -20,7 +20,7 @@ struct FSkirmishBaseThreat
  * @brief Lives on ASkirmishEnemyController and makes the side defend its base: while hostile ground units stand near
  * one of its buildings, every combat unit of the side near the base attack-moves at them, whatever it was doing.
  * Defenders rejoin the side's pool by themselves when their order ends; USkirmishScoutingComponent sends no waves or
- * scouts while GetIsBaseUnderAttack is true.
+ * scouts while GetIsHoldingUnitsHome is true.
  */
 UCLASS()
 class RTS_SURVIVAL_API USkirmishBaseDefenseComponent : public UActorComponent
@@ -29,6 +29,20 @@ class RTS_SURVIVAL_API USkirmishBaseDefenseComponent : public UActorComponent
 
 public:
 	bool GetIsBaseUnderAttack() const { return bM_IsBaseUnderAttack; }
+
+	/**
+	 * @brief Whether waves, scouts and supply capturers must stay home for the defence.
+	 * @return True during an alert, except in the release periods of a siege that outlasts the hold; false without one.
+	 */
+	bool GetIsHoldingUnitsHome() const;
+
+	/**
+	 * @brief Lets another order system see that the defence took over a unit it was using.
+	 * @param Unit The unit to ask about.
+	 * @param WorldTime World time the caller gave the unit its own order.
+	 * @return True when this component gave the unit a defend order at or after that time.
+	 */
+	bool GetWasOrderedToDefendSince(const AActor* Unit, double WorldTime) const;
 	// Times the base went on alert, and defend orders given in total.
 	int32 GetAlertCount() const { return M_AlertCount; }
 	int32 GetDefenseOrderCount() const { return M_DefenseOrderCount; }
@@ -75,6 +89,8 @@ private:
 	FTimerHandle M_UpdateTimer;
 	// Units ordered during the running alert; one that still carries out its order is not ordered again.
 	TSet<TWeakObjectPtr<AActor>> M_Defenders;
+	// World time of each unit's latest defend order. Kept past the alert; dead units are dropped when an alert ends.
+	TMap<TWeakObjectPtr<const AActor>, double> M_DefendOrderTimes;
 	double M_AlertStartedAt = 0.0;
 	double M_LastThreatSeenAt = 0.0;
 	int32 M_AlertCount = 0;

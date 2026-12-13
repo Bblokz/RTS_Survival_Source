@@ -24,6 +24,7 @@
 #include "RTS_Survival/Enemy/Skirmish/SkirmishDefenseLineComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishSiteChecks.h"
+#include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent.h"
 #include "RTS_Survival/Enemy/SovietRefinery/SovietRefineryComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Enemy/TrainingAndUnitCreation/EnemyBuildingTrainer/EnemyBuildingTrainerComponent.h"
@@ -227,6 +228,27 @@ namespace SkirmishBaseLayout
 	}
 
 	/** The structure's footprint: the boxes of its visible, colliding static meshes and of its plateau and props. */
+	/**
+	 * @return The half extents, along Facing's forward and right, of a mesh box seen from above. All three of the box's
+	 * axes are projected, so a mesh tipped up (a banner, a flag pitched 90 degrees) still gets the ground it covers;
+	 * the forward axis alone would project to nothing and the box would become an endless strip.
+	 */
+	FVector2D GetGroundHalfExtent(const FTransform& Frame, const FVector& LocalExtent, const FRotator& Facing)
+	{
+		const FVector Scale = Frame.GetScale3D().GetAbs();
+		const FQuat Rotation = Frame.GetRotation();
+		const FVector Forward = Facing.RotateVector(FVector::ForwardVector);
+		const FVector Right = Facing.RotateVector(FVector::RightVector);
+		FVector2D Half = FVector2D::ZeroVector;
+		for (const FVector& Axis : {Rotation.GetAxisX() * LocalExtent.X * Scale.X, Rotation.GetAxisY() * LocalExtent.Y * Scale.Y,
+		                            Rotation.GetAxisZ() * LocalExtent.Z * Scale.Z})
+		{
+			Half.X += FMath::Abs(FVector::DotProduct(Axis, Forward));
+			Half.Y += FMath::Abs(FVector::DotProduct(Axis, Right));
+		}
+		return Half;
+	}
+
 	TArray<FLayoutBox> CollectFootprint(const AActor& Actor)
 	{
 		TArray<FLayoutBox> Boxes;
@@ -242,14 +264,14 @@ namespace SkirmishBaseLayout
 				continue;
 			}
 			const FBox Local = Mesh->GetStaticMesh()->GetBoundingBox();
-			const FVector Scale = Mesh->GetComponentScale().GetAbs();
-			const FVector2D Half(Local.GetExtent().X * Scale.X, Local.GetExtent().Y * Scale.Y);
+			const FTransform& Frame = Mesh->GetComponentTransform();
+			const FRotator Facing(0., Frame.Rotator().Yaw, 0.);
+			const FVector2D Half = GetGroundHalfExtent(Frame, Local.GetExtent(), Facing);
 			if (Half.X < MinFootprintHalfExtent && Half.Y < MinFootprintHalfExtent)
 			{
 				continue;
 			}
-			const FTransform& Frame = Mesh->GetComponentTransform();
-			FLayoutBox& Box = Boxes.Add_GetRef(MakeBox(Frame.TransformPosition(Local.GetCenter()), Frame.Rotator(), Half));
+			FLayoutBox& Box = Boxes.Add_GetRef(MakeBox(Frame.TransformPosition(Local.GetCenter()), Facing, Half));
 			Box.Part = FString::Printf(TEXT("%s:%s:%s"), *Mesh->GetName(),
 			                           *UEnum::GetValueAsString(Mesh->GetCollisionObjectType()).Replace(TEXT("ECollisionChannel::"), TEXT("")),
 			                           Mesh->GetCollisionEnabled() == ECollisionEnabled::QueryOnly ? TEXT("query") : TEXT("solid"));
@@ -290,6 +312,10 @@ namespace SkirmishBaseLayout
 		float Yaw = 0.f;
 		bool bDefense = false;
 		bool bStanding = false;
+		// A piece of the AI's wall ring: the ring has its own checks (check_wall_ring.py); here it only must not block
+		// buildings, trenches or harvest lanes. Gates let the lanes through.
+		bool bWall = false;
+		bool bGate = false;
 		// An unload station belongs to its refinery: their boxes may touch.
 		int32 PartOf = INDEX_NONE;
 		TArray<FLayoutBox> Boxes;
@@ -499,6 +525,8 @@ namespace SkirmishBaseLayout
 			Structure.Yaw = It->GetActorRotation().Yaw;
 			Structure.bDefense = IsDefense(It->GetBuildingExpansionType());
 			Structure.bStanding = It->GetIsStanding();
+			Structure.bWall = It->ActorHasTag(SkirmishWalls::WallPieceTag);
+			Structure.bGate = Structure.bWall && Structure.Name.Contains(TEXT("Gate"));
 			Structure.Boxes = CollectFootprint(**It);
 			const int32 Index = Layout.Structures.Add(Structure);
 			if (const USovietRefineryComponent* Refinery = It->FindComponentByClass<USovietRefineryComponent>())
@@ -765,7 +793,8 @@ namespace SkirmishBaseLayout
 			{
 				const FStructure& A = Layout.Structures[First];
 				const FStructure& B = Layout.Structures[Second];
-				if (A.PartOf == Second || B.PartOf == First)
+				// Neighbouring wall pieces overlap at their joints by design.
+				if (A.PartOf == Second || B.PartOf == First || (A.bWall && B.bWall))
 				{
 					continue;
 				}
@@ -794,7 +823,8 @@ namespace SkirmishBaseLayout
 				});
 				if (bInside)
 				{
-					Layout.Issues.Add(FString::Printf(TEXT("trench_in_structure building=%s"), *Structure.Name));
+					Layout.Issues.Add(FString::Printf(TEXT("trench_in_structure building=%s at=%s"), *Structure.Name,
+					                                  *Structure.Location.ToCompactString()));
 					break;
 				}
 			}
@@ -828,7 +858,7 @@ namespace SkirmishBaseLayout
 				for (int32 Other = 0; Other < Layout.Structures.Num(); ++Other)
 				{
 					const FStructure& Blocker = Layout.Structures[Other];
-					if (Other == Index || Other == Station.PartOf || Blocker.PartOf == Station.PartOf)
+					if (Other == Index || Other == Station.PartOf || Blocker.PartOf == Station.PartOf || Blocker.bGate)
 					{
 						continue;
 					}
@@ -838,8 +868,9 @@ namespace SkirmishBaseLayout
 					});
 					if (bHit)
 					{
-						Layout.Issues.Add(FString::Printf(TEXT("harvest_lane_blocked field=%s by=%s"),
-						                                  *Field.ToCompactString(), *Blocker.Name));
+						Layout.Issues.Add(FString::Printf(TEXT("harvest_lane_blocked field=%s station=%s by=%s at=%s"),
+						                                  *Field.ToCompactString(), *Station.Location.ToCompactString(),
+						                                  *Blocker.Name, *Blocker.Location.ToCompactString()));
 					}
 				}
 			}
@@ -919,7 +950,8 @@ namespace SkirmishBaseLayout
 			// and refinery), as navigation paths around those buildings: they run close past them by design.
 			static const TSet<FString> RoadPlannedAround = {TEXT("UnloadStation"), TEXT("BTX_RusBarracks"),
 				TEXT("BTX_RusFactory"), TEXT("BTX_RusIndustrialRefinery"), TEXT("BTX_RusLongCamoBunker")};
-			if (RoadPlannedAround.Contains(Structure.Name))
+			// The wall ring crosses the approach roads by design; its gates are put where the lanes are clear.
+			if (RoadPlannedAround.Contains(Structure.Name) || Structure.bWall)
 			{
 				continue;
 			}
@@ -1131,7 +1163,8 @@ namespace SkirmishBaseLayout
 				double CoreAlong = Samples.IsEmpty() ? 0. : Samples.Last().Value;
 				for (const FStructure& Structure : Layout.Structures)
 				{
-					if (Structure.PartOf != INDEX_NONE || Structure.Boxes.IsEmpty())
+					// An attack meets the wall ring first by design; the routes judge the buildings behind it.
+					if (Structure.PartOf != INDEX_NONE || Structure.Boxes.IsEmpty() || Structure.bWall)
 					{
 						continue;
 					}
@@ -1878,7 +1911,12 @@ void USkirmishBaseLayoutTestSubsystem::RecordCompletions(const float Now)
 				continue;
 			}
 			M_FirstSeenStanding.Add(*It, Now);
-			M_Standing.Add(*It, {GetStructureName(**It), It->GetActorLocation()});
+			// The wall component sells and rebuilds its pieces as the ring grows (SKIRMISH_WALL_SELL): a wall piece gone
+			// is no loss.
+			if (not It->ActorHasTag(SkirmishWalls::WallPieceTag))
+			{
+				M_Standing.Add(*It, {GetStructureName(**It), It->GetActorLocation()});
+			}
 			M_LastNewStructureTime = Now;
 			const FString Entry = FString::Printf(TEXT("P%d t=%.0f %s at=%s dist=%.0f yaw=%.0f"), Layout.Player,
 			                                      Now - M_StartWorldTime, *GetStructureName(**It),

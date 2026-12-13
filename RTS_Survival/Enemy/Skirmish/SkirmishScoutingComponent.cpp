@@ -15,11 +15,15 @@
 #include "RTS_Survival/Skirmish/SkirmishMatchSubsystem.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 #include "EngineUtils.h"
 #include "LandscapeProxy.h"
+#include "Misc/CommandLine.h"
 #include "TimerManager.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -275,11 +279,97 @@ namespace
 		return SkirmishUnitOrders::GetFreePoolUnits(DirectControl, Player).Num();
 	}
 
-	// While the base is under attack its free units belong to the defence, not to a wave or a scout run.
-	bool GetIsBaseUnderAttack(const ASkirmishEnemyController& Controller)
+	// While the base defence holds units home its free units belong to it, not to a wave or a scout run.
+	/** Where one group of a split attack wants to gather, and the structure it must be able to reach from there. */
+	struct FStagingSearch
+	{
+		FVector BaseCentre;
+		double BaseRadius;
+		FVector AttackerBase;
+		double BearingOffsetDegrees;
+		FVector TargetLocation;
+	};
+
+	/**
+	 * @brief Finds a gathering point the group can reach: on its flank at full stand-off first, then nearer to the
+	 * base, then less far round it, and last straight in front of the base on the attacker's own side.
+	 * @param Unit A unit of the group; its navmesh is searched.
+	 * @param Search The wanted flank and the group's structure.
+	 * @param OutLocation Receives the gathering point.
+	 * @return False when none of the tries lies on reachable ground.
+	 */
+	bool TryFindStagingLocation(AActor& Unit, const FStagingSearch& Search, FVector& OutLocation)
+	{
+		constexpr double NearStandOffScale = 0.5;
+		constexpr double NarrowFlankScale = 0.5;
+		const double Offset = Search.BearingOffsetDegrees;
+		const double FullStandOff = SkirmishAttackPlan::StagingStandOff;
+		const TPair<double, double> Tries[] = {
+			{Offset, FullStandOff}, {Offset, FullStandOff * NearStandOffScale},
+			{Offset * NarrowFlankScale, FullStandOff}, {0.0, FullStandOff}
+		};
+		for (const TPair<double, double>& Try : Tries)
+		{
+			const FVector Wanted = SkirmishAttackPlan::GetStagingLocation(Search.BaseCentre, Search.BaseRadius,
+			                                                              Search.AttackerBase, Try.Key, Try.Value);
+			if (SkirmishUnitOrders::TryFindGatherPoint(Unit, Wanted, SkirmishScoutingConstants::SpotProjectionExtent,
+			                                           Search.TargetLocation, OutLocation))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @brief Sends one unit of a split attack to its group's gathering point. No return order is queued behind the
+	 * move: a unit back in the pool at its gathering point would be taken by the next wave, scout or capture before
+	 * its group goes in.
+	 * @param Unit A unit taken from the pool.
+	 * @param StagingLocation The group's gathering point.
+	 * @param DirectControl The side's pool; a unit that refuses goes straight back into it.
+	 * @param OutRefusals Gets " unit:reason" appended when the unit did not take the order.
+	 * @return True when the unit is on its way.
+	 */
+	bool TryOrderUnitToStagingPoint(AActor& Unit, const FVector& StagingLocation,
+		UEnemyDirectControlComponent& DirectControl, FString& OutRefusals)
+	{
+		const ESkirmishOrderResult Result = SkirmishUnitOrders::IssueAttackMove(
+			Unit, StagingLocation, SkirmishScoutingConstants::SpotProjectionExtent);
+		if (Result == ESkirmishOrderResult::Issued)
+		{
+			return true;
+		}
+		DirectControl.RegisterDirectControlUnit(&Unit);
+		OutRefusals += FString::Printf(TEXT(" %s:%s"), *Unit.GetName(), SkirmishUnitOrders::ToString(Result));
+		return false;
+	}
+
+	/** Hands every unit of a group that will not attack back to the pool and empties the group. */
+	void ReleaseStagedUnits(FSkirmishStagedProng& Prong, UEnemyDirectControlComponent& DirectControl)
+	{
+		for (const TWeakObjectPtr<AActor>& WeakUnit : Prong.Units)
+		{
+			if (AActor* const Unit = WeakUnit.Get(); IsValid(Unit))
+			{
+				DirectControl.RegisterDirectControlUnit(Unit);
+			}
+		}
+		Prong.Units.Reset();
+	}
+
+	/** @return True when the unit fired or was hit a moment ago: its group no longer gathers unseen. */
+	bool GetIsStagedUnitInContact(const AActor& Unit)
+	{
+		constexpr float ContactSeconds = 8.f;
+		const URTSComponent* const RTSComponent = Unit.FindComponentByClass<URTSComponent>();
+		return IsValid(RTSComponent) && RTSComponent->GetSecondsSinceLastCombatEvent() < ContactSeconds;
+	}
+
+	bool GetIsBaseDefenseHoldingUnits(const ASkirmishEnemyController& Controller)
 	{
 		const USkirmishBaseDefenseComponent* const BaseDefense = Controller.FindComponentByClass<USkirmishBaseDefenseComponent>();
-		return IsValid(BaseDefense) && BaseDefense->GetIsBaseUnderAttack();
+		return IsValid(BaseDefense) && BaseDefense->GetIsHoldingUnitsHome();
 	}
 }
 
@@ -295,6 +385,9 @@ void USkirmishScoutingComponent::BeginPlay()
 	constexpr float FirstUpdateDelaySeconds = 10.f;
 	World->GetTimerManager().SetTimer(M_UpdateTimer, this, &USkirmishScoutingComponent::UpdateScouting,
 		UpdateIntervalSeconds, true, FirstUpdateDelaySeconds);
+#if RTS_WITH_MAP_TESTS
+	bM_ForceSplitAttacks = FParse::Param(FCommandLine::Get(), TEXT("SkirmishForceSplitAttacks"));
+#endif
 }
 
 void USkirmishScoutingComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -349,7 +442,9 @@ void USkirmishScoutingComponent::UpdateScouting()
 		InitSearchSpots(*Controller);
 	}
 	ObserveStructures(*UnitManager, Controller->GetControlledPlayer());
-	if (GetIsBaseUnderAttack(*Controller))
+	// Before the base defence hold: groups gathering at the enemy base are far from home and must still go in.
+	UpdateStagedAttack(*Controller);
+	if (GetIsBaseDefenseHoldingUnits(*Controller))
 	{
 		return;
 	}
@@ -360,29 +455,406 @@ void USkirmishScoutingComponent::UpdateScouting()
 	}
 	AActor* BestTarget = nullptr;
 	const FKnownStructure* const BestObservation = FindNearestKnownStructure(Controller->GetActorLocation(), BestTarget);
-	const bool bHasTarget = BestObservation && IsValid(BestTarget);
+	TrySendWave(*Controller, BestTarget, BestObservation);
+}
+
+void USkirmishScoutingComponent::TrySendWave(const ASkirmishEnemyController& Controller, AActor* NearestTarget,
+	const FKnownStructure* Observation)
+{
+	const bool bHasTarget = Observation && IsValid(NearestTarget);
 	if (not bHasTarget && not bM_IsLobbyMatch)
 	{
 		return;
 	}
-	FAttackTiming Timing = GetAttackTiming(*Controller);
+	if (not bHasTarget)
+	{
+		// A split that waited for units has lost its base: the next known base gets a fresh roll.
+		M_SplitHold = FSkirmishSplitHold();
+	}
+	FAttackTiming Timing = GetAttackTiming(Controller);
+	const int32 UnmassedMinimum = Timing.Minimum;
 	// Wave saving is rolled per wave that could go: a side still short of units just waits for them.
 	if (not M_Massing.bActive
-		&& not GetHasAttackGroupReady(*Controller, Timing.Minimum, bHasTarget ? TEXT("structure") : TEXT("search")))
+		&& not GetHasAttackGroupReady(Controller, Timing.Minimum, bHasTarget ? TEXT("structure") : TEXT("search")))
 	{
 		return;
 	}
-	if (bM_IsLobbyMatch && not TryApplyWaveSaving(*Controller, Timing))
+	// A wave already waiting for the units of a split attack is not held a second time by wave saving.
+	if (bM_IsLobbyMatch && not M_SplitHold.bActive && not TryApplyWaveSaving(Controller, Timing))
 	{
 		return;
 	}
-	const bool bSent = bHasTarget
-		                   ? DispatchAttack(*Controller, *BestTarget, *BestObservation, Timing)
-		                   : DispatchSearchPatrol(*Controller, Timing);
-	if (bSent)
+	if (not bHasTarget)
 	{
-		OnWaveSent(*Controller, Timing);
+		if (DispatchSearchPatrol(Controller, Timing))
+		{
+			OnWaveSent(Controller, Timing);
+		}
+		return;
 	}
+	const ESkirmishSplitSend SplitSend = TrySendSplitAttack(Controller, *NearestTarget, Timing, UnmassedMinimum);
+	if (SplitSend == ESkirmishSplitSend::Held)
+	{
+		return;
+	}
+	if (SplitSend == ESkirmishSplitSend::Sent || DispatchAttack(Controller, *NearestTarget, *Observation, Timing))
+	{
+		OnWaveSent(Controller, Timing);
+	}
+}
+
+FSkirmishAttackSplitRule USkirmishScoutingComponent::GetSplitRule(const ASkirmishEnemyController& Controller)
+{
+	const USkirmishDifficultyBonusComponent* const Difficulty =
+		Controller.FindComponentByClass<USkirmishDifficultyBonusComponent>();
+	// Until the match difficulty is known the side attacks in one group: New To RTS must never see a split.
+	if (not bM_IsLobbyMatch || not IsValid(Difficulty) || (not Difficulty->GetIsBonusApplied() && not bM_ForceSplitAttacks))
+	{
+		return FSkirmishAttackSplitRule();
+	}
+	const FSkirmishAttackSplitRule Rule = bM_ForceSplitAttacks
+		                                      ? FSkirmishAttackSplitRule{SkirmishAttackPlan::MaxProngsAllowed, 1.f}
+		                                      : SkirmishAttackPlan::ResolveSplitRule(
+			                                      Controller.GetPersonality(),
+			                                      Controller.GetBuildFocus() == ESkirmishBuildFocus::Turtle,
+			                                      Controller.GetAttackStyleOverride(), Difficulty->GetAppliedDifficulty());
+	const bool bIsSameAsLogged = Rule.MaxProngs == M_LoggedSplitRule.MaxProngs
+		&& FMath::IsNearlyEqual(Rule.SplitChance, M_LoggedSplitRule.SplitChance);
+	if (not bIsSameAsLogged)
+	{
+		M_LoggedSplitRule = Rule;
+		UE_LOG(LogTemp, Display,
+		       TEXT("RTS_SKIRMISH_ATTACK player=%d split_rule max_prongs=%d chance=%.2f difficulty=%d turtle=%d forced=%d"),
+		       Controller.GetControlledPlayer(), Rule.MaxProngs, Rule.SplitChance,
+		       static_cast<int32>(Difficulty->GetAppliedDifficulty()),
+		       Controller.GetBuildFocus() == ESkirmishBuildFocus::Turtle ? 1 : 0, bM_ForceSplitAttacks ? 1 : 0);
+	}
+	return Rule;
+}
+
+void USkirmishScoutingComponent::GetKnownStructuresOfPlayer(const int32 Player, TArray<AActor*>& OutStructures,
+	TArray<FVector>& OutLocations) const
+{
+	OutStructures.Reset();
+	OutLocations.Reset();
+	for (const auto& Entry : M_KnownStructures)
+	{
+		AActor* const Structure = Entry.Key.Get();
+		if (IsValid(Structure) && FRTSPlayers::GetOwningPlayerOfActor(Structure) == Player)
+		{
+			OutStructures.Add(Structure);
+			OutLocations.Add(Entry.Value.LastSeenLocation);
+		}
+	}
+}
+
+ESkirmishSplitSend USkirmishScoutingComponent::TrySendSplitAttack(const ASkirmishEnemyController& Controller,
+	const AActor& NearestTarget, const FSkirmishAttackTiming& Timing, const int32 UnmassedMinimum)
+{
+	const FSkirmishAttackSplitRule Rule = GetSplitRule(Controller);
+	const UEnemyDirectControlComponent* const DirectControl = Controller.GetEnemyDirectControlComponent();
+	// One split attack at a time: while its groups gather, the side's waves go out as normal attacks.
+	if (Rule.MaxProngs < 2 || M_StagedAttack.bActive || not IsValid(DirectControl))
+	{
+		M_SplitHold = FSkirmishSplitHold();
+		return ESkirmishSplitSend::NotSplit;
+	}
+	TArray<AActor*> Structures;
+	TArray<FVector> Locations;
+	GetKnownStructuresOfPlayer(FRTSPlayers::GetOwningPlayerOfActor(&NearestTarget), Structures, Locations);
+	TArray<int32> TargetIndices = SkirmishAttackPlan::ChooseProngTargets(Locations, Controller.GetActorLocation(),
+	                                                                     Rule.MaxProngs);
+	FSkirmishSplitWave Wave;
+	Wave.TargetCount = TargetIndices.Num();
+	Wave.FreeUnits = CountFreeUnits(*DirectControl, Controller.GetControlledPlayer());
+	Wave.MaximumGroup = Timing.Maximum;
+	Wave.UnitsPerProng = SkirmishAttackPlan::GetUnitsPerProng(UnmassedMinimum);
+	Wave.bIsMassedWave = M_Massing.bActive;
+	Wave.Cooldown = Timing.Cooldown;
+	const bool bWasHolding = M_SplitHold.bActive;
+	const FSkirmishSplitDecision Decision = SkirmishAttackPlan::StepSplit(M_SplitHold, Rule, Wave, FMath::FRand(),
+	                                                                      GetWorld()->GetTimeSeconds());
+	if (Decision.Step == ESkirmishSplitStep::SendSplit)
+	{
+		TargetIndices.SetNum(Decision.Prongs);
+		return DispatchSplitAttack(Controller, Structures, Locations, TargetIndices, Timing, Wave.UnitsPerProng)
+			       ? ESkirmishSplitSend::Sent
+			       : ESkirmishSplitSend::NotSplit;
+	}
+	const bool bIsHolding = Decision.Step == ESkirmishSplitStep::Hold;
+	if (bIsHolding != bWasHolding)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ATTACK player=%d kind=split %s targets=%d free=%d need=%d"),
+		       Controller.GetControlledPlayer(), bIsHolding ? TEXT("hold") : TEXT("hold_given_up"), Wave.TargetCount,
+		       Wave.FreeUnits, 2 * Wave.UnitsPerProng);
+	}
+	return bIsHolding ? ESkirmishSplitSend::Held : ESkirmishSplitSend::NotSplit;
+}
+
+bool USkirmishScoutingComponent::DispatchSplitAttack(const ASkirmishEnemyController& Controller,
+	const TArray<AActor*>& Structures, const TArray<FVector>& Locations, const TArray<int32>& TargetIndices,
+	const FSkirmishAttackTiming& Timing, const int32 UnitsPerProng)
+{
+	UEnemyDirectControlComponent* const DirectControl = Controller.GetEnemyDirectControlComponent();
+	if (not IsValid(DirectControl))
+	{
+		return false;
+	}
+	const int32 Player = Controller.GetControlledPlayer();
+	const int32 UnitsNeeded = TargetIndices.Num() * UnitsPerProng;
+	TArray<AActor*> Group;
+	// A saved wave keeps its saved size: splitting never makes a wave smaller than it would have been.
+	SkirmishUnitOrders::TryTakeGroupFromPool(*DirectControl, Player, FMath::Max(UnitsNeeded, Timing.Minimum),
+	                                         Timing.Maximum, Group);
+	FSkirmishStagedAttack Attack;
+	FString Refusals;
+	const bool bPlanned = Group.Num() >= UnitsNeeded
+		&& TryPlanProngs(Controller, Group, Structures, Locations, TargetIndices, Attack);
+	const int32 UnitsStaging = bPlanned ? OrderProngsToStage(Attack, *DirectControl, Refusals) : 0;
+	if (Attack.Prongs.Num() < 2)
+	{
+		// No split after all: every unit goes back, also those already walking, and the wave goes as a normal attack.
+		for (AActor* Unit : Group)
+		{
+			DirectControl->RegisterDirectControlUnit(Unit);
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ATTACK player=%d kind=split failed picked=%d need=%d planned=%d refused=%s"),
+		       Player, Group.Num(), UnitsNeeded, bPlanned ? 1 : 0, *Refusals);
+		return false;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	FString StagingText;
+	for (const FSkirmishStagedProng& Prong : Attack.Prongs)
+	{
+		StagingText += FString::Printf(TEXT(" %s:%d@(%.0f,%.0f)"), *GetNameSafe(Prong.Target.Get()), Prong.Units.Num(),
+		                               Prong.StagingLocation.X, Prong.StagingLocation.Y);
+	}
+	M_StagedAttack = MoveTemp(Attack);
+	M_StagedAttack.bActive = true;
+	M_StagedAttack.StartedAt = Now;
+	++M_SplitAttackCount;
+	M_NextAttackTime = Now + Timing.Cooldown;
+	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ATTACK player=%d kind=split prongs=%d units=%d next_in=%.0fs staging=%s refused=%s"),
+	       Player, M_StagedAttack.Prongs.Num(), UnitsStaging, Timing.Cooldown, *StagingText, *Refusals);
+	return true;
+}
+
+bool USkirmishScoutingComponent::TryPlanProngs(const ASkirmishEnemyController& Controller, const TArray<AActor*>& Group,
+	const TArray<AActor*>& Structures, const TArray<FVector>& Locations, const TArray<int32>& TargetIndices,
+	FSkirmishStagedAttack& OutAttack) const
+{
+	TArray<FVector> TargetLocations;
+	for (const int32 TargetIndex : TargetIndices)
+	{
+		TargetLocations.Add(Locations[TargetIndex]);
+	}
+	double BaseRadius = 0.0;
+	const FVector BaseCentre = SkirmishAttackPlan::GetBaseCentre(Locations, BaseRadius);
+	const FVector AttackerBase = Controller.GetActorLocation();
+	const TArray<double> BearingOffsets = SkirmishAttackPlan::GetStagingBearingOffsets(TargetLocations, BaseCentre,
+	                                                                                   AttackerBase);
+	const TArray<int32> GroupSizes = SkirmishAttackPlan::SplitGroupSizes(Group.Num(), TargetIndices.Num());
+	int32 NextUnit = 0;
+	for (int32 ProngIndex = 0; ProngIndex < TargetIndices.Num(); ++ProngIndex)
+	{
+		FSkirmishStagedProng Prong;
+		Prong.Target = Structures[TargetIndices[ProngIndex]];
+		Prong.TargetLocation = TargetLocations[ProngIndex];
+		for (int32 UnitIndex = 0; UnitIndex < GroupSizes[ProngIndex]; ++UnitIndex)
+		{
+			Prong.Units.Add(Group[NextUnit++]);
+		}
+		const FStagingSearch Search{BaseCentre, BaseRadius, AttackerBase, BearingOffsets[ProngIndex], Prong.TargetLocation};
+		if (not TryFindStagingLocation(*Group[NextUnit - 1], Search, Prong.StagingLocation))
+		{
+			return false;
+		}
+		OutAttack.Prongs.Add(MoveTemp(Prong));
+	}
+	return true;
+}
+
+int32 USkirmishScoutingComponent::OrderProngsToStage(FSkirmishStagedAttack& InOutAttack,
+	UEnemyDirectControlComponent& DirectControl, FString& OutRefusals) const
+{
+	int32 UnitsStaging = 0;
+	for (FSkirmishStagedProng& Prong : InOutAttack.Prongs)
+	{
+		// Copy before issuing commands because a command can invoke game callbacks.
+		const FVector StagingLocation = Prong.StagingLocation;
+		const TArray<TWeakObjectPtr<AActor>> Units = Prong.Units;
+		Prong.Units.Reset();
+		for (const TWeakObjectPtr<AActor>& WeakUnit : Units)
+		{
+			AActor* const Unit = WeakUnit.Get();
+			if (IsValid(Unit) && TryOrderUnitToStagingPoint(*Unit, StagingLocation, DirectControl, OutRefusals))
+			{
+				Prong.Units.Add(Unit);
+			}
+		}
+		// Refusals can leave a group too small to be an attack: its units go back and the group is dropped.
+		if (Prong.Units.Num() < SkirmishAttackPlan::MinUnitsPerProng)
+		{
+			ReleaseStagedUnits(Prong, DirectControl);
+		}
+		UnitsStaging += Prong.Units.Num();
+	}
+	InOutAttack.Prongs.RemoveAll([](const FSkirmishStagedProng& Prong) { return Prong.Units.IsEmpty(); });
+	return UnitsStaging;
+}
+
+void USkirmishScoutingComponent::UpdateStagedAttack(const ASkirmishEnemyController& Controller)
+{
+	UEnemyDirectControlComponent* const DirectControl = Controller.GetEnemyDirectControlComponent();
+	if (not M_StagedAttack.bActive || not IsValid(DirectControl))
+	{
+		return;
+	}
+	PruneStagedUnits(Controller, *DirectControl);
+	if (M_StagedAttack.Prongs.IsEmpty())
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_ATTACK player=%d kind=split_assault cancelled reason=no_units_left"),
+		       Controller.GetControlledPlayer());
+		M_StagedAttack = FSkirmishStagedAttack();
+		return;
+	}
+	TArray<bool> ProngsStaged;
+	bool bAnyInContact = false;
+	for (const FSkirmishStagedProng& Prong : M_StagedAttack.Prongs)
+	{
+		ProngsStaged.Add(GetIsStagedProngReady(Prong, bAnyInContact));
+	}
+	const ESkirmishStagingStep Step = SkirmishAttackPlan::StepStaging(
+		ProngsStaged, bAnyInContact, GetWorld()->GetTimeSeconds() - M_StagedAttack.StartedAt);
+	if (Step != ESkirmishStagingStep::Wait)
+	{
+		LaunchStagedAttack(Controller, SkirmishAttackPlan::ToString(Step));
+	}
+}
+
+void USkirmishScoutingComponent::PruneStagedUnits(const ASkirmishEnemyController& Controller,
+	const UEnemyDirectControlComponent& DirectControl)
+{
+	const USkirmishBaseDefenseComponent* const Defense = Controller.FindComponentByClass<USkirmishBaseDefenseComponent>();
+	const TArray<AActor*> PoolUnits = DirectControl.GetRegisteredDirectControlUnits();
+	const TArray<TWeakObjectPtr<AActor>> RetreatingUnits = DirectControl.GetRetreatGroupUnitsToExclude();
+	// These units already have another owner that returns them to the pool (the defence queues the return behind its
+	// own order): they only leave the prong.
+	const auto IsLostToProng = [&](const TWeakObjectPtr<AActor>& WeakUnit)
+	{
+		AActor* const Unit = WeakUnit.Get();
+		if (not RTSFunctionLibrary::RTSIsValid(Unit) || PoolUnits.Contains(Unit) || RetreatingUnits.Contains(WeakUnit))
+		{
+			return true;
+		}
+		return IsValid(Defense) && Defense->GetWasOrderedToDefendSince(Unit, M_StagedAttack.StartedAt);
+	};
+	for (FSkirmishStagedProng& Prong : M_StagedAttack.Prongs)
+	{
+		Prong.Units.RemoveAll(IsLostToProng);
+	}
+	M_StagedAttack.Prongs.RemoveAll([](const FSkirmishStagedProng& Prong) { return Prong.Units.IsEmpty(); });
+}
+
+bool USkirmishScoutingComponent::GetIsStagedProngReady(const FSkirmishStagedProng& Prong, bool& bInOutAnyInContact) const
+{
+	const double ArrivedRadiusSquared = FMath::Square(SkirmishAttackPlan::StagingArrivedRadius);
+	int32 UnitsAlive = 0;
+	int32 UnitsArrivedOrStopped = 0;
+	for (const TWeakObjectPtr<AActor>& WeakUnit : Prong.Units)
+	{
+		AActor* const Unit = WeakUnit.Get();
+		ICommands* const Commands = Cast<ICommands>(Unit);
+		if (not IsValid(Unit) || not Commands)
+		{
+			continue;
+		}
+		++UnitsAlive;
+		bInOutAnyInContact |= GetIsStagedUnitInContact(*Unit);
+		const FVector UnitLocation = SkirmishUnitOrders::GetUnitLocation(*Unit);
+		const bool bArrived = FVector::DistSquared2D(UnitLocation, Prong.StagingLocation) <= ArrivedRadiusSquared;
+		UnitsArrivedOrStopped += (bArrived || Commands->GetIsUnitIdle()) ? 1 : 0;
+	}
+	return SkirmishAttackPlan::GetIsProngStaged(UnitsAlive, UnitsArrivedOrStopped);
+}
+
+void USkirmishScoutingComponent::LaunchStagedAttack(const ASkirmishEnemyController& Controller, const TCHAR* Reason)
+{
+	UEnemyDirectControlComponent* const DirectControl = Controller.GetEnemyDirectControlComponent();
+	if (not IsValid(DirectControl))
+	{
+		return;
+	}
+	// Taken out of the member first: an order can invoke game callbacks, and the attack is over either way.
+	FSkirmishStagedAttack Attack = MoveTemp(M_StagedAttack);
+	M_StagedAttack = FSkirmishStagedAttack();
+	const double SecondsStaged = GetWorld()->GetTimeSeconds() - Attack.StartedAt;
+	TSet<const AActor*> TargetsAttacked;
+	FString TargetText;
+	FString Refusals;
+	int32 OrdersIssued = 0;
+	for (FSkirmishStagedProng& Prong : Attack.Prongs)
+	{
+		const int32 ProngOrders = LaunchProng(Prong, *DirectControl, Refusals);
+		const AActor* const Target = Prong.Target.Get();
+		if (ProngOrders == 0 || not IsValid(Target))
+		{
+			continue;
+		}
+		OrdersIssued += ProngOrders;
+		TargetsAttacked.Add(Target);
+		M_AttackTargetPlayers |= FRTSPlayers::GetPlayerBit(FRTSPlayers::GetOwningPlayerOfActor(Target));
+		TargetText += FString::Printf(TEXT(" %s:%d"), *Target->GetName(), ProngOrders);
+	}
+	M_AttackOrderCount += OrdersIssued;
+	M_SplitAssaultCount += OrdersIssued > 0 ? 1 : 0;
+	M_LargestSplitAssaultTargetCount = FMath::Max(M_LargestSplitAssaultTargetCount, TargetsAttacked.Num());
+	UE_LOG(LogTemp, Display,
+	       TEXT("RTS_SKIRMISH_ATTACK player=%d kind=split_assault reason=%s prongs=%d targets=%d units=%d staged_for=%.0fs at=%s refused=%s"),
+	       Controller.GetControlledPlayer(), Reason, Attack.Prongs.Num(), TargetsAttacked.Num(), OrdersIssued,
+	       SecondsStaged, *TargetText, *Refusals);
+}
+
+int32 USkirmishScoutingComponent::LaunchProng(FSkirmishStagedProng& Prong, UEnemyDirectControlComponent& DirectControl,
+	FString& OutRefusals)
+{
+	// A group whose structure fell while it gathered goes at the nearest one still known.
+	AActor* Target = Prong.Target.Get();
+	const FKnownStructure* Observation = IsValid(Target) ? M_KnownStructures.Find(Prong.Target) : nullptr;
+	if (not Observation)
+	{
+		Observation = FindNearestKnownStructure(Prong.StagingLocation, Target);
+	}
+	Prong.Target = Observation ? Target : nullptr;
+	// Copy the snapshot before issuing commands because a command can invoke game callbacks.
+	const bool bHasTarget = Observation != nullptr;
+	const FVector TargetLocation = bHasTarget ? Observation->LastSeenLocation : FVector::ZeroVector;
+	const TWeakObjectPtr<AActor> VisibleTarget = bHasTarget && Observation->bCurrentlyVisible ? Target : nullptr;
+	const TArray<TWeakObjectPtr<AActor>> Units = Prong.Units;
+	int32 OrdersIssued = 0;
+	for (const TWeakObjectPtr<AActor>& WeakUnit : Units)
+	{
+		AActor* const Unit = WeakUnit.Get();
+		if (not IsValid(Unit))
+		{
+			continue;
+		}
+		const ESkirmishOrderResult Result = bHasTarget
+			                                    ? SkirmishUnitOrders::IssueAttackOnTarget(
+				                                    *Unit, VisibleTarget.Get(), TargetLocation,
+				                                    SkirmishScoutingConstants::StructureProjectionExtent)
+			                                    : ESkirmishOrderResult::CommandRefused;
+		const bool bOrderIssued = Result == ESkirmishOrderResult::Issued;
+		// The one way out of a prong: back to the pool, behind the attack order when it has one.
+		ReturnUnitToBlackboard(*Unit, DirectControl, bOrderIssued);
+		OrdersIssued += bOrderIssued ? 1 : 0;
+		if (not bOrderIssued)
+		{
+			OutRefusals += FString::Printf(TEXT(" %s:%s"), *Unit->GetName(),
+			                               bHasTarget ? SkirmishUnitOrders::ToString(Result) : TEXT("no_target"));
+		}
+	}
+	return OrdersIssued;
 }
 
 const USkirmishScoutingComponent::FKnownStructure* USkirmishScoutingComponent::FindNearestKnownStructure(
@@ -853,12 +1325,7 @@ ESkirmishOrderResult USkirmishScoutingComponent::TryIssueAttackOrder(AActor& Uni
 	{
 		return ESkirmishOrderResult::CannotAttack;
 	}
-	constexpr bool bSetUnitToIdle = true;
-	if (IsValid(VisibleTarget) && Commands->AttackActor(VisibleTarget, bSetUnitToIdle) == ECommandQueueError::NoError)
-	{
-		return ESkirmishOrderResult::Issued;
-	}
-	return SkirmishUnitOrders::IssueAttackMove(Unit, LastSeenLocation, ProjectionExtent);
+	return SkirmishUnitOrders::IssueAttackOnTarget(Unit, VisibleTarget, LastSeenLocation, ProjectionExtent);
 }
 
 

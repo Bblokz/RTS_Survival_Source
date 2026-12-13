@@ -6,6 +6,7 @@
 #include "SkirmishSiteChecks.h"
 #include "SkirmishFuelRoute.h"
 #include "Perception/SkirmishPerceptionComponent.h"
+#include "Walls/SkirmishWallComponent.h"
 #include "RTS_Survival/Missions/MissionProps/FuelDelivery/FuelDeliveryNodeComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -50,7 +51,6 @@ namespace
 	constexpr float ThinkInterval = 2.f;
 	constexpr float FirstThinkDelay = 3.f;
 	constexpr float HomeSearchRadius = 9000.f;
-	constexpr float ExpansionSearchRadius = 5200.f;
 	constexpr float MinExpansionDistance = 8500.f;
 	constexpr float YieldDistanceScale = 32000.f;
 	constexpr float ResourceServiceRadius = 6500.f;
@@ -62,6 +62,15 @@ namespace
 	constexpr float DefenseCoverage = 6900.f;
 	constexpr float PlacementRetrySeconds = 20.f;
 	constexpr double OutpostBuildRadius = 6000.;
+	// A refinery for a field near home may stand this far past MinExpansionDistance: on SK_Domruine the pool lies 68 to
+	// 100 m from the start, and every site on its open side was a few metres too far out.
+	constexpr float HomeRefineryReachMargin = 2500.f;
+	// Crystals of one deposit closer than this share one search anchor: 115 single crystals each searched the same
+	// crowded ground and none the open ground further out.
+	constexpr double RefineryAnchorMergeRadius = 2500.;
+	// A refinery searches out to the harvest reach of its field, on twice the usual ring density.
+	constexpr float RefinerySearchRadius = 6500.f;
+	constexpr int32 RefinerySitesPerRing = 24;
 	constexpr float ExpansionReviewInterval = 15.f;
 	constexpr float TruckArrivalDistance = 550.f;
 	const TCHAR* const ExpansionTruckClass = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZilRadio/Rus_ArmoredCar_ZilRadio.Rus_ArmoredCar_ZilRadio_C");
@@ -89,6 +98,10 @@ namespace
 	// A route guard faces this far up the road from the point of the road nearest to it: where the attack comes from.
 	constexpr float RouteAimAhead = 3000.f;
 	constexpr float DefaultYaw = 0.f;
+	// The second barracks stands beside the first, turned the same way: its centre this far along the first one's
+	// local Y. Footprints (1060 wide) must keep the 100 cm own-building margin; the concrete plateaus (1009 wide) then
+	// leave a strip of about 2 m between them.
+	constexpr double TwinBarracksSpacing = 1200.;
 	// A structure lost this soon after it stood marks its spot; the planner builds nothing within the clearance of it
 	// for the hold time. Pits beside a placed enemy Flak stood up to 113 s, a refinery 140 s.
 	constexpr float EarlyLossSeconds = 180.f;
@@ -234,14 +247,22 @@ namespace
 		// Hostile structures revealed by a structure lost beside them; also counted as hostile structures.
 		TArray<FVector> RevealedThreats;
 		TMap<EBxp, int32> BuildingCounts;
+		// This player's barracks, standing or being built: the second goes beside one of them. Read within one planner
+		// turn only.
+		TArray<const ABuildingExpansion*> Barracks;
+		// Set while the first barracks is placed: a site counts only with room for its twin beside it.
+		bool bNeedsTwinRoom = false;
 		// A finished construction crane of this player (one under construction opens no queue).
 		ABuildingExpansion* StandingCrane = nullptr;
+		// The wall ring around the base: nothing is built on its line.
+		const USkirmishWallComponent* Walls = nullptr;
 	};
 
 	FConstructionSurvey SurveyWorld(UWorld& World, const ASkirmishEnemyController& Controller)
 	{
 		FConstructionSurvey Survey;
 		Survey.Home = Controller.GetActorLocation();
+		Survey.Walls = Controller.FindComponentByClass<USkirmishWallComponent>();
 		const int32 Player = Controller.GetControlledPlayer();
 		if (const USkirmishScoutingComponent* Scouting = Controller.FindComponentByClass<USkirmishScoutingComponent>())
 		{
@@ -281,6 +302,10 @@ namespace
 			}
 			const EBxp Type = Building->GetBuildingExpansionType();
 			++Survey.BuildingCounts.FindOrAdd(Type);
+			if (Type == EBxp::BTX_RusBarracks)
+			{
+				Survey.Barracks.Add(*Building);
+			}
 			if (Building->ActorHasTag(SkirmishConstruction::OutpostTag) && Building->GetIsStanding())
 			{
 				Survey.Outposts.Add(Building->GetActorLocation());
@@ -451,6 +476,20 @@ namespace
 		constexpr double BalancedSupplyBonus = 2.0;
 		const double HomeDistancePenalty = 1.0 + FVector::Dist2D(Anchor, Home) / YieldDistanceScale;
 		return (Radixite + Metal + BalancedSupplyBonus * FMath::Min(Radixite, Metal)) / HomeDistancePenalty;
+	}
+
+	/** @return The best-ranked crystal of each deposit: one search anchor per cluster, in rank order. */
+	TArray<FVector> MergeRefineryAnchors(const TArray<FVector>& RankedFields)
+	{
+		TArray<FVector> Anchors;
+		for (const FVector& Field : RankedFields)
+		{
+			if (not HasPointWithin(Anchors, Field, RefineryAnchorMergeRadius))
+			{
+				Anchors.Add(Field);
+			}
+		}
+		return Anchors;
 	}
 
 	TArray<FVector> RankRefineryFields(const FConstructionSurvey& Survey, const FVector& Home)
@@ -853,18 +892,228 @@ namespace
 		return HasNavigableApron(World, FTransform::Identity, Near);
 	}
 
+	// Why sites were turned down while one refinery search ran: logged when it finds none. Game thread only.
+	struct FSkirmishRefinerySiteRejections
+	{
+		TMap<FString, int32> Counts;
+		// Where each rejected site stood: printed once per match so a picture of the base can show them.
+		FString Sites;
+		bool bRecording = false;
+		bool bSitesPrinted = false;
+
+		void Add(const TCHAR* Reason, const FVector& Where)
+		{
+			if (not bRecording)
+			{
+				return;
+			}
+			++Counts.FindOrAdd(Reason);
+			if (not bSitesPrinted)
+			{
+				Sites += FString::Printf(TEXT("%.0f,%.0f,%s;"), Where.X, Where.Y, Reason);
+			}
+		}
+
+		FString ToString() const
+		{
+			FString Text;
+			for (const TPair<FString, int32>& Count : Counts)
+			{
+				Text += FString::Printf(TEXT("%s=%d "), *Count.Key, Count.Value);
+			}
+			return Text.IsEmpty() ? TEXT("none") : Text;
+		}
+	};
+
+	FSkirmishRefinerySiteRejections GSkirmishRefinerySiteRejections;
+
+	void LogRefineryNoSite(const ASkirmishEnemyController& Controller, const FConstructionSurvey& Survey,
+		const TArray<FVector>& Anchors)
+	{
+		FString AnchorText;
+		for (const FVector& Anchor : Anchors)
+		{
+			AnchorText += FString::Printf(TEXT("(%.0f,%.0f d=%.0fm) "), Anchor.X, Anchor.Y,
+			                              FVector::Dist2D(Anchor, Survey.Home) / 100.);
+		}
+		UE_LOG(LogSkirmishConstruction, Log,
+		       TEXT("SKIRMISH_REFINERY_NO_SITE player=%d fields=%d anchors=%d outposts=%d refineries=%d anchor_list=%s rejections=%s"),
+		       Controller.GetControlledPlayer(), Survey.HarvestFields.Num(), Anchors.Num(), Survey.Outposts.Num(),
+		       Survey.Refineries.Num(), *AnchorText, *GSkirmishRefinerySiteRejections.ToString());
+		if (not GSkirmishRefinerySiteRejections.bSitesPrinted)
+		{
+			GSkirmishRefinerySiteRejections.bSitesPrinted = true;
+			FString Footprints;
+			for (const SkirmishSiteChecks::FExitLane& Own : Survey.OwnFootprints)
+			{
+				Footprints += FString::Printf(TEXT("%.0f,%.0f,%.0f,%.0f,%.0f;"), Own.Centre.X, Own.Centre.Y,
+				                              FMath::RadiansToDegrees(FMath::Atan2(Own.Forward.Y, Own.Forward.X)), Own.HalfLength, Own.HalfWidth);
+			}
+			FString Fields;
+			for (const FHarvestField& Field : Survey.HarvestFields)
+			{
+				Fields += FString::Printf(TEXT("%.0f,%.0f;"), Field.Location.X, Field.Location.Y);
+			}
+			UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_REFINERY_SITES home=%.0f,%.0f sites=%s"), Survey.Home.X,
+			       Survey.Home.Y, *GSkirmishRefinerySiteRejections.Sites);
+			UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_REFINERY_FOOTPRINTS own=%s fields=%s"), *Footprints, *Fields);
+		}
+	}
+
+	const TCHAR* GetEarlySiteRejection(UWorld& World, const FConstructionSurvey& Survey, const FRecipe& Recipe,
+		const FVector& XY, FHitResult& OutGround)
+	{
+		if (HasPointWithin(Survey.HostileStructures, XY, MinimumEnemySeparation))
+		{
+			return TEXT("hostile_structure");
+		}
+		if (HasPointWithin(Survey.LostStructureSpots, XY, LostSpotClearance))
+		{
+			return TEXT("lost_spot");
+		}
+		if (HasPointWithin(Survey.RevealedThreats, XY, RevealedThreatClearance))
+		{
+			return TEXT("revealed_threat");
+		}
+		if (HasPointWithin(Survey.HostileStarts, XY, HostileStartSeparation))
+		{
+			return TEXT("hostile_start");
+		}
+		if (Recipe.bFacesThreat && HasPointWithin(Survey.Defenses, XY, DefenseSpacing))
+		{
+			return TEXT("defense_spacing");
+		}
+		return TraceGround(World, XY, OutGround) ? nullptr : TEXT("no_ground");
+	}
+
+	/**
+	 * The checks of one site at one facing. Ground is the trace at the footprint centre; returns the actor's transform
+	 * (its offset footprint centred on the ground point), or nothing when the site is rejected.
+	 */
+	TOptional<FTransform> TryPlacementYaw(UWorld& World, const FConstructionSurvey& Survey, const FRecipe& Recipe,
+		const FHitResult& Ground, const float Yaw, const TOptional<SkirmishSiteChecks::FTrainingExitPose>& ExitPose,
+		const USkirmishDefenseLineComponent* DefenseLines, const AActor* Partner = nullptr)
+	{
+		const FVector Offset(Recipe.FootprintOffset, 0.);
+		// Site is the footprint centre; the actor goes where its offset footprint lands on it.
+		const FTransform Site(FRotator(0.f, Yaw, 0.f), Ground.Location);
+		FTransform ActorSite = Site;
+		ActorSite.SetLocation(Site.TransformPosition(-Offset));
+		// A bunker or building set down an approach would stand on the road the base's own units drive out on. Pits
+		// flank the roads on purpose (their lines leave the road open). A building planned before the roads (the
+		// core the roads are routed around) is never tested; one planned later (the crane on SK_Leitungsbruch) is.
+		const bool bPit = Recipe.bFacesThreat && not IsBunker(Recipe.Type);
+		const bool bOnApproachRoad = not bPit && IsValid(DefenseLines)
+			&& DefenseLines->GetIsOnApproachRoad(Site, Recipe.HalfExtent);
+		constexpr double OwnFootprintMargin = 100.;
+		const bool bOnOwnBuilding = Survey.OwnFootprints.ContainsByPredicate([&](const SkirmishSiteChecks::FExitLane& Own)
+		{
+			return SkirmishSiteChecks::DoesFootprintCoverLane(Site, Recipe.HalfExtent, Own, OwnFootprintMargin);
+		});
+		// Harvesters drive straight from refinery to deposit: nothing is built across those lanes, and a new
+		// refinery needs its own lanes clear of what already stands.
+		constexpr double HarvestLaneMargin = 250.;
+		const SkirmishSiteChecks::FExitLane SiteBox = MakeFootprintBox(Site, Recipe.HalfExtent);
+		bool bBlocksHarvest = Survey.HarvestLanes.ContainsByPredicate([&](const TPair<FVector2D, FVector2D>& Lane)
+		{
+			return DoesSegmentCrossBox(Lane.Key, Lane.Value, SiteBox, HarvestLaneMargin);
+		});
+		if (not bBlocksHarvest && Recipe.Type == EBxp::BTX_RusIndustrialRefinery)
+		{
+			const FVector2D Dock(ActorSite.GetLocation());
+			for (const FHarvestField& Field : Survey.HarvestFields)
+			{
+				if (FVector2D::DistSquared(Dock, FVector2D(Field.Location)) < FMath::Square(ResourceServiceRadius)
+					&& Survey.OwnFootprints.ContainsByPredicate([&](const SkirmishSiteChecks::FExitLane& Own)
+					{
+						return DoesSegmentCrossBox(Dock, FVector2D(Field.Location), Own, HarvestLaneMargin);
+					}))
+				{
+					bBlocksHarvest = true;
+					break;
+				}
+			}
+		}
+		// A building on the wall ring's line would be walled in or block a piece; one just outside it moves the
+		// side out when the ring next grows.
+		constexpr double WallLineMargin = 400.;
+		const bool bOnWallLine = IsValid(Survey.Walls) && Survey.Walls->GetIsNearWallLine(Site, Recipe.HalfExtent, WallLineMargin);
+		// The defense lines' trenches, planned lines and pit slots are kept free for them.
+		const TCHAR* const Rejection = bOnOwnBuilding ? TEXT("own_building")
+			: bOnWallLine ? TEXT("wall_line")
+			: bBlocksHarvest ? TEXT("harvest_lane")
+			: BlocksExits(Survey, Site, Recipe.HalfExtent) ? TEXT("blocks_exit")
+			: bOnApproachRoad ? TEXT("approach_road")
+			: CoversHarvestField(Survey, Site, Recipe.HalfExtent) ? TEXT("covers_field")
+			: IsValid(DefenseLines) && DefenseLines->GetIsSiteReserved(Site, Recipe.HalfExtent) ? TEXT("line_reserved")
+			: not SkirmishSiteChecks::IsSiteClear(World, Site, Recipe.HalfExtent, {Ground.GetActor(), Partner}) ? TEXT("not_clear")
+			: not CanSeatBuilding(World, Site, Recipe.HalfExtent) ? TEXT("cannot_seat")
+			: nullptr;
+		if (Rejection != nullptr)
+		{
+			GSkirmishRefinerySiteRejections.Add(Rejection, Site.GetLocation());
+			return {};
+		}
+		if (ExitPose.IsSet())
+		{
+			const SkirmishSiteChecks::FExitLane Lane = SkirmishSiteChecks::MakeExitLane(
+				ExitPose->Transform * ActorSite, ExitPose->bVehicle);
+			if (not IsOwnExitLaneOpen(World, Survey, Lane, Ground, DefenseLines))
+			{
+				GSkirmishRefinerySiteRejections.Add(TEXT("exit_lane"), Site.GetLocation());
+				return {};
+			}
+			return ActorSite;
+		}
+		constexpr double ApronDepth = 400.;
+		if (not HasNavigableApron(World, Site, FVector(0., Recipe.HalfExtent.Y + ApronDepth, 0.)))
+		{
+			GSkirmishRefinerySiteRejections.Add(TEXT("no_apron"), Site.GetLocation());
+			return {};
+		}
+		return ActorSite;
+	}
+
+	/**
+	 * A site for a barracks right beside an existing one (First, its actor transform), turned the same way with the
+	 * plateaus side by side: the two read as one planned row. Either side of First; nothing when both are taken.
+	 * Partner is First's actor once it stands (null while the first is still being placed): the clearance probe, which
+	 * keeps 2.6 m round every site, ignores it; the footprint check keeps the pair its 1 m apart.
+	 */
+	TOptional<FTransform> FindTwinBarracksSite(UWorld& World, const FConstructionSurvey& Survey, const FRecipe& Recipe,
+		const FTransform& First, const AActor* Partner, const USkirmishDefenseLineComponent* DefenseLines)
+	{
+		const TOptional<SkirmishSiteChecks::FTrainingExitPose> ExitPose = GetRecipeExitPose(Recipe);
+		const FVector Side = First.GetRotation().GetRightVector();
+		const float Yaw = First.Rotator().Yaw;
+		for (const double Direction : {1.0, -1.0})
+		{
+			const FTransform TwinActor(First.GetRotation(), First.GetLocation() + Side * (Direction * TwinBarracksSpacing));
+			const FVector FootprintCentre = TwinActor.TransformPosition(FVector(Recipe.FootprintOffset, 0.));
+			FHitResult Ground;
+			if (const TCHAR* const EarlyRejection = GetEarlySiteRejection(World, Survey, Recipe, FootprintCentre, Ground))
+			{
+				GSkirmishRefinerySiteRejections.Add(EarlyRejection, FootprintCentre);
+				continue;
+			}
+			const TOptional<FTransform> Site = TryPlacementYaw(World, Survey, Recipe, Ground, Yaw, ExitPose, DefenseLines,
+			                                                   Partner);
+			if (Site.IsSet())
+			{
+				return Site;
+			}
+		}
+		return {};
+	}
+
 	TOptional<FTransform> TryPlacementSite(UWorld& World, const FConstructionSurvey& Survey,
 		const FRecipe& Recipe, const FVector& XY, const TOptional<FVector>& Target,
 		const USkirmishDefenseLineComponent* DefenseLines)
 	{
 		FHitResult Ground;
-		if (HasPointWithin(Survey.HostileStructures, XY, MinimumEnemySeparation)
-			|| HasPointWithin(Survey.LostStructureSpots, XY, LostSpotClearance)
-			|| HasPointWithin(Survey.RevealedThreats, XY, RevealedThreatClearance)
-			|| HasPointWithin(Survey.HostileStarts, XY, HostileStartSeparation)
-			|| (Recipe.bFacesThreat && HasPointWithin(Survey.Defenses, XY, DefenseSpacing))
-			|| not TraceGround(World, XY, Ground))
+		if (const TCHAR* const EarlyRejection = GetEarlySiteRejection(World, Survey, Recipe, XY, Ground))
 		{
+			GSkirmishRefinerySiteRejections.Add(EarlyRejection, XY);
 			return {};
 		}
 		const TOptional<SkirmishSiteChecks::FTrainingExitPose> ExitPose = GetRecipeExitPose(Recipe);
@@ -888,75 +1137,15 @@ namespace
 		{
 			Yaws = {FacingYaw(XY, Target, Recipe.bFacesThreat)};
 		}
-		const FVector Offset(Recipe.FootprintOffset, 0.);
 		for (const float Yaw : Yaws)
 		{
-			// Site is the footprint centre; the actor goes where its offset footprint lands on it.
-			const FTransform Site(FRotator(0.f, Yaw, 0.f), Ground.Location);
-			FTransform ActorSite = Site;
-			ActorSite.SetLocation(Site.TransformPosition(-Offset));
-			// A bunker or building set down an approach would stand on the road the base's own units drive out on. Pits
-			// flank the roads on purpose (their lines leave the road open). A building planned before the roads (the
-			// core the roads are routed around) is never tested; one planned later (the crane on SK_Leitungsbruch) is.
-			const bool bPit = Recipe.bFacesThreat && not IsBunker(Recipe.Type);
-			const bool bOnApproachRoad = not bPit && IsValid(DefenseLines)
-				&& DefenseLines->GetIsOnApproachRoad(Site, Recipe.HalfExtent);
-			constexpr double OwnFootprintMargin = 100.;
-			const bool bOnOwnBuilding = Survey.OwnFootprints.ContainsByPredicate([&](const SkirmishSiteChecks::FExitLane& Own)
+			const TOptional<FTransform> ActorSite = TryPlacementYaw(World, Survey, Recipe, Ground, Yaw, ExitPose, DefenseLines);
+			// The first barracks takes a site only with room for its twin beside it (see FindPlacement).
+			if (ActorSite.IsSet() && (not Survey.bNeedsTwinRoom
+				|| FindTwinBarracksSite(World, Survey, Recipe, ActorSite.GetValue(), nullptr, DefenseLines).IsSet()))
 			{
-				return SkirmishSiteChecks::DoesFootprintCoverLane(Site, Recipe.HalfExtent, Own, OwnFootprintMargin);
-			});
-			// Harvesters drive straight from refinery to deposit: nothing is built across those lanes, and a new
-			// refinery needs its own lanes clear of what already stands.
-			constexpr double HarvestLaneMargin = 250.;
-			const SkirmishSiteChecks::FExitLane SiteBox = MakeFootprintBox(Site, Recipe.HalfExtent);
-			bool bBlocksHarvest = Survey.HarvestLanes.ContainsByPredicate([&](const TPair<FVector2D, FVector2D>& Lane)
-			{
-				return DoesSegmentCrossBox(Lane.Key, Lane.Value, SiteBox, HarvestLaneMargin);
-			});
-			if (not bBlocksHarvest && Recipe.Type == EBxp::BTX_RusIndustrialRefinery)
-			{
-				const FVector2D Dock(ActorSite.GetLocation());
-				for (const FHarvestField& Field : Survey.HarvestFields)
-				{
-					if (FVector2D::DistSquared(Dock, FVector2D(Field.Location)) < FMath::Square(ResourceServiceRadius)
-						&& Survey.OwnFootprints.ContainsByPredicate([&](const SkirmishSiteChecks::FExitLane& Own)
-						{
-							return DoesSegmentCrossBox(Dock, FVector2D(Field.Location), Own, HarvestLaneMargin);
-						}))
-					{
-						bBlocksHarvest = true;
-						break;
-					}
-				}
+				return ActorSite;
 			}
-			// The defense lines' trenches, planned lines and pit slots are kept free for them.
-			if (bOnOwnBuilding || bBlocksHarvest || BlocksExits(Survey, Site, Recipe.HalfExtent) || bOnApproachRoad
-				|| CoversHarvestField(Survey, Site, Recipe.HalfExtent)
-				|| (IsValid(DefenseLines) && DefenseLines->GetIsSiteReserved(Site, Recipe.HalfExtent))
-				|| not SkirmishSiteChecks::IsSiteClear(World, Site, Recipe.HalfExtent, {Ground.GetActor()})
-				|| not CanSeatBuilding(World, Site, Recipe.HalfExtent))
-			{
-				continue;
-			}
-			if (ExitPose.IsSet())
-			{
-				const SkirmishSiteChecks::FExitLane Lane = SkirmishSiteChecks::MakeExitLane(
-					ExitPose->Transform * ActorSite, ExitPose->bVehicle);
-				if (not IsOwnExitLaneOpen(World, Survey, Lane, Ground, DefenseLines))
-				{
-					continue;
-				}
-			}
-			else
-			{
-				constexpr double ApronDepth = 400.;
-				if (not HasNavigableApron(World, Site, FVector(0., Recipe.HalfExtent.Y + ApronDepth, 0.)))
-				{
-					continue;
-				}
-			}
-			return ActorSite;
 		}
 		return {};
 	}
@@ -983,7 +1172,7 @@ namespace
 	{
 		if (FVector::Dist2D(Field, Survey.Home) < MinExpansionDistance)
 		{
-			return FVector::Dist2D(Position, Survey.Home) < MinExpansionDistance;
+			return FVector::Dist2D(Position, Survey.Home) < MinExpansionDistance + HomeRefineryReachMargin;
 		}
 		return Survey.Outposts.ContainsByPredicate([&](const FVector& Outpost)
 		{
@@ -1005,11 +1194,12 @@ namespace
 		};
 		const bool bDefense = Recipe.bFacesThreat;
 		const float StartRadius = bDefense ? 3300.f : 1800.f;
-		const float MaxRadius = bDefense ? DefenseCoverage
-			: (Recipe.Type == EBxp::BTX_RusIndustrialRefinery ? ExpansionSearchRadius : HomeSearchRadius);
+		const bool bRefinery = Recipe.Type == EBxp::BTX_RusIndustrialRefinery;
+		const float MaxRadius = bDefense ? DefenseCoverage : (bRefinery ? RefinerySearchRadius : HomeSearchRadius);
 		constexpr float RadiusStep = 1150.f;
-		constexpr int32 SitesPerRing = 12;
-		constexpr float SiteAngle = 360.f / SitesPerRing;
+		constexpr int32 DefaultSitesPerRing = 12;
+		const int32 SitesPerRing = bRefinery ? RefinerySitesPerRing : DefaultSitesPerRing;
+		const float SiteAngle = 360.f / SitesPerRing;
 		const bool bAimed = bDefense && Target.IsSet();
 		// Production shares a yard away from the resource traffic. Everything else of the core (research, air field,
 		// crane, depots) starts on the side away from the attack routes, so an attack meets the defenses and the
@@ -1100,6 +1290,7 @@ namespace
 					if ((Recipe.Type == EBxp::BTX_RusIndustrialRefinery && not CanBuildRefineryAt(Survey, Anchor, XY))
 						|| (bDefense && IsNearerOtherAnchor(XY)))
 					{
+						GSkirmishRefinerySiteRejections.Add(TEXT("outside_refinery_reach"), XY);
 						continue;
 					}
 					TOptional<FVector> FacingTarget = bDefense && (not Target.IsSet() || not bInFront)
@@ -1135,6 +1326,44 @@ namespace
 			SetSource(TEXT("ring_far"));
 		}
 		return RefineryFallbackSite;
+	}
+
+	/**
+	 * Barracks come in pairs, side by side and turned the same way. The second goes beside the first; the first takes
+	 * a site with room for its twin. Nothing when no such site is found: the caller then searches as for any building.
+	 */
+	TOptional<FTransform> FindPairedBarracksSite(UWorld& World, const FConstructionSurvey& Survey, const FRecipe& Recipe,
+		const USkirmishDefenseLineComponent* DefenseLines, const TCHAR*& OutSource, FString& OutTwinRejections)
+	{
+		// Why each twin site was turned down, for the log: the refinery's rejection recorder, borrowed.
+		GSkirmishRefinerySiteRejections.Counts.Reset();
+		GSkirmishRefinerySiteRejections.bRecording = true;
+		TOptional<FTransform> Twin;
+		for (const ABuildingExpansion* Standing : Survey.Barracks)
+		{
+			Twin = FindTwinBarracksSite(World, Survey, Recipe, Standing->GetActorTransform(), Standing, DefenseLines);
+			if (Twin.IsSet())
+			{
+				break;
+			}
+		}
+		GSkirmishRefinerySiteRejections.bRecording = false;
+		OutTwinRejections = GSkirmishRefinerySiteRejections.ToString();
+		GSkirmishRefinerySiteRejections.Counts.Reset();
+		GSkirmishRefinerySiteRejections.Sites.Reset();
+		if (Twin.IsSet())
+		{
+			OutSource = TEXT("twin");
+			return Twin;
+		}
+		if (not Survey.Barracks.IsEmpty())
+		{
+			return {};
+		}
+		FConstructionSurvey PairSurvey = Survey;
+		PairSurvey.bNeedsTwinRoom = true;
+		return SearchAroundAnchor(World, PairSurvey, Recipe, Survey.Home, TOptional<FVector>(Survey.Home), DefenseLines,
+		                          nullptr, &OutSource);
 	}
 
 	TOptional<FTransform> FindTruckDeparture(UWorld& World, const FVector& Home, const FVector& Field)
@@ -1383,7 +1612,8 @@ TArray<EBuildingExpansionType> SkirmishConstruction::MakeBuildOrder(
 {
 	const bool bDefendsEarly = Focus == ESkirmishBuildFocus::Turtle || Personality == ESkirmishPersonality::Defensive;
 	const bool bHeavy = Focus == ESkirmishBuildFocus::HeavyTankRoller || Personality == ESkirmishPersonality::Steamroller;
-	TArray<EBxp> Order = {EBxp::BTX_RusBarracks};
+	// Two barracks, one beside the other on their plateaus (FindPairedBarracksSite): the base opens with a tidy row.
+	TArray<EBxp> Order = {EBxp::BTX_RusBarracks, EBxp::BTX_RusBarracks};
 	if (bDefendsEarly)
 	{
 		Order.Add(EBxp::BTX_RusDShKPit);
@@ -1495,10 +1725,25 @@ void USkirmishConstructionComponent::Think()
 		}
 	}
 	const int32 ReservedPoints = M_BaseSlot.GetIsBusy() ? 0 : TryStartNextBuilding(*Controller, *Economy, Now);
+	M_ReservedBuildingPoints = ReservedPoints;
 	if (not M_CraneSlot.GetIsBusy())
 	{
 		TryStartCraneDefense(*Controller, *Economy, Now, ReservedPoints);
 	}
+}
+
+bool USkirmishConstructionComponent::GetRecipeFootprint(const EBuildingExpansionType Type, FVector2D& OutHalfExtent,
+                                                        FVector2D& OutOffset, bool& bOutFacesThreat)
+{
+	const FRecipe* Recipe = Type == OutpostRecipe.Type ? &OutpostRecipe : FindRecipe(Type);
+	if (Recipe == nullptr)
+	{
+		return false;
+	}
+	OutHalfExtent = Recipe->HalfExtent;
+	OutOffset = Recipe->FootprintOffset;
+	bOutFacesThreat = Recipe->bFacesThreat;
+	return true;
 }
 
 TArray<FVector> USkirmishConstructionComponent::GetLostStructureSpots() const
@@ -1984,8 +2229,11 @@ EBuildingExpansionType USkirmishConstructionComponent::ChooseNextBuilding(const 
 		return EBxp::BTX_RusIndustrialRefinery;
 	}
 	const TArray<EBxp> Order = SkirmishConstruction::MakeBuildOrder(Controller.GetBuildFocus(), Controller.GetPersonality());
+	// A type the order names twice (the barracks) is wanted twice: counted up as the order is read.
+	TMap<EBxp, int32> WantedCounts;
 	for (const EBxp Type : Order)
 	{
+		const int32 Wanted = ++WantedCounts.FindOrAdd(Type);
 		if (M_NextPlacementAttempt.FindRef(Type) > Now)
 		{
 			continue;
@@ -1998,7 +2246,7 @@ EBuildingExpansionType USkirmishConstructionComponent::ChooseNextBuilding(const 
 			}
 			continue;
 		}
-		if (Survey.BuildingCounts.FindRef(Type) == 0)
+		if (Survey.BuildingCounts.FindRef(Type) < Wanted)
 		{
 			return Type;
 		}
@@ -2156,6 +2404,19 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 			return {};
 		}
 	}
+	if (Type == EBxp::BTX_RusBarracks)
+	{
+		const TCHAR* Source = TEXT("none");
+		FString TwinRejections;
+		const TOptional<FTransform> Paired = FindPairedBarracksSite(World, Survey, *Recipe, DefenseLines, Source, TwinRejections);
+		UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_BARRACKS_PAIR player=%d standing=%d source=%s site=%s twin_rejections=%s"),
+		       Controller.GetControlledPlayer(), Survey.Barracks.Num(), Paired.IsSet() ? Source : TEXT("unpaired"),
+		       Paired.IsSet() ? *Paired->GetLocation().ToCompactString() : TEXT("-"), *TwinRejections);
+		if (Paired.IsSet())
+		{
+			return Paired;
+		}
+	}
 	TArray<FVector> Anchors = bDefense ? GetDefenseAnchors(Survey, Home) : TArray<FVector>{Home};
 	if (bDefense)
 	{
@@ -2166,8 +2427,15 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 	}
 	if (bRefinery)
 	{
-		Anchors = RankRefineryFields(Survey, Home);
+		Anchors = MergeRefineryAnchors(RankRefineryFields(Survey, Home));
+		GSkirmishRefinerySiteRejections.Counts.Reset();
+		GSkirmishRefinerySiteRejections.Sites.Reset();
+		GSkirmishRefinerySiteRejections.bRecording = true;
 	}
+	ON_SCOPE_EXIT
+	{
+		GSkirmishRefinerySiteRejections.bRecording = false;
+	};
 	for (const FVector& Anchor : Anchors)
 	{
 		if (bDefense && GetPerimeterDefenseCount(Survey, Anchor, Anchors) >= GetMaxDefensesPerSite(Survey))
@@ -2177,6 +2445,7 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 		if (bRefinery && FVector::Dist2D(Anchor, Home) >= MinExpansionDistance
 			&& not HasPointWithin(Survey.Outposts, Anchor, OutpostBuildRadius))
 		{
+			GSkirmishRefinerySiteRejections.Add(TEXT("field_without_outpost"), Anchor);
 			continue;
 		}
 		// A defense faces the attack route least guarded so far; scouted structures only while no route is known.
@@ -2207,6 +2476,10 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 			}
 			return Site;
 		}
+	}
+	if (bRefinery)
+	{
+		LogRefineryNoSite(Controller, Survey, Anchors);
 	}
 	return {};
 }

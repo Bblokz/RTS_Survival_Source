@@ -54,6 +54,32 @@ namespace SkirmishUnitOrders
 	 */
 	RTS_SURVIVAL_API ESkirmishOrderResult IssueAttackMove(AActor& Unit, const FVector& Location, double ProjectionExtent);
 
+	/**
+	 * @brief Sends a unit the caller already holds at a structure: at the actor while it is in sight, else on an
+	 * attack-move to where it was last seen. Unlike a wave order it also replaces a running order.
+	 * @param Unit The unit to order.
+	 * @param VisibleTarget The structure when the side sees it now, else null.
+	 * @param LastSeenLocation Where the structure lies.
+	 * @param ProjectionExtent Half size of the navmesh search box around that location.
+	 * @return Issued, or the reason the order did not go out.
+	 */
+	RTS_SURVIVAL_API ESkirmishOrderResult IssueAttackOnTarget(AActor& Unit, AActor* VisibleTarget,
+		const FVector& LastSeenLocation, double ProjectionExtent);
+
+	/**
+	 * @brief Finds a point near the wanted one where a group can gather before it attacks: on the unit's navmesh, on
+	 * the map's landscape (navmesh can hang over the map border) and joined by a full path to a place the side's
+	 * units are known to reach.
+	 * @param Unit The unit whose navmesh is used.
+	 * @param WantedLocation Where the group should gather.
+	 * @param Extent Half size of the navmesh search box around it.
+	 * @param ConnectedTo A location units of the side attack-move to anyway (the target structure).
+	 * @param OutLocation Receives the navmesh point.
+	 * @return False when no such point lies inside the box.
+	 */
+	RTS_SURVIVAL_API bool TryFindGatherPoint(AActor& Unit, const FVector& WantedLocation, double Extent,
+		const FVector& ConnectedTo, FVector& OutLocation);
+
 	/** @brief Queues the unit's return to its side's pool behind the orders it already has. */
 	RTS_SURVIVAL_API void ReturnToPoolWhenDone(AActor& Unit);
 

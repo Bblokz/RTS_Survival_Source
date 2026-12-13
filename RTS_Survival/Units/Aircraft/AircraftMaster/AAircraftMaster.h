@@ -59,7 +59,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnAircraftDropLanded, AAircraftMaster* /*Ai
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnAircraftRunwayTakeOffCompleted, AAircraftMaster* /*Aircraft*/);
 
 UCLASS()
-class AAircraftMaster : public ASelectablePawnMaster, public IExperienceInterface, public IRTSUnit
+class RTS_SURVIVAL_API AAircraftMaster : public ASelectablePawnMaster, public IExperienceInterface, public IRTSUnit
 {
 	GENERATED_BODY()
 
