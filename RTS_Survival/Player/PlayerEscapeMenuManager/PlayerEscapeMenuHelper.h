@@ -30,11 +30,21 @@ public:
 	void OpenEscapeMenuKeyBindings(const FPlayerEscapeMenuSettings& EscapeMenuSettings);
 	void CloseEscapeMenuKeyBindings(const FPlayerEscapeMenuSettings& EscapeMenuSettings);
 
+	/** @return True while the escape menu, its settings page or its key bindings page is on screen. */
+	bool GetIsEscapeMenuFlowOpen() const;
+
+	/**
+	 * @brief The escape hotkey's "back" step: a sub page goes back to the escape menu, the escape menu resumes the game.
+	 * @return True when an open escape menu page handled the key.
+	 */
+	bool TryHandleEscapeHotkeyBack(const FPlayerEscapeMenuSettings& EscapeMenuSettings);
+
 private:
 	bool GetIsValidPlayerController() const;
 	bool GetIsValidEscapeMenuWidget() const;
 	bool GetIsValidEscapeMenuSettingsWidget() const;
 	bool GetIsValidEscapeMenuKeyBindingsWidget() const;
+	static bool GetIsWidgetOnScreen(const UUserWidget* Widget);
 
 	bool EnsureEscapeMenuWidgetCreated(const FPlayerEscapeMenuSettings& EscapeMenuSettings);
 	bool EnsureEscapeMenuSettingsWidgetCreated(const FPlayerEscapeMenuSettings& EscapeMenuSettings);
@@ -53,8 +63,8 @@ private:
 	void AddWidgetToViewport(UUserWidget* WidgetToAdd, const int32 ZOrder) const;
 	void ApplyInputModeForWidget(UUserWidget* WidgetToFocus) const;
 
-	void PauseGameForEscapeMenu() const;
-	void UnpauseGameForEscapeMenu() const;
+	void PauseGameForEscapeMenu();
+	void UnpauseGameForEscapeMenu();
 
 	void PlaySoundIfSet(USoundBase* SoundToPlay) const;
 
@@ -69,4 +79,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UW_EscapeMenuKeyBindings> M_EscapeMenuKeyBindingsWidget = nullptr;
+
+	// True when opening the escape menu paused and locked the game. Another screen takeover (mission end, difficulty
+	// picker, info takeover) may already hold the lock; closing the menu then must leave that lock alone.
+	bool bM_EscapeMenuLockedGame = false;
 };

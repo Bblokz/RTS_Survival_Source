@@ -1439,6 +1439,46 @@ void ACPPController::SetupInputComponent()
 	Super::SetupInputComponent();
 	SetupInput_BindChordedSlotHotkeys();
 	SetupInput_BindTacticalMapHotkey();
+	SetupInput_AddEscapeKeyMapping();
+}
+
+void ACPPController::SetupInput_AddEscapeKeyMapping()
+{
+	// Same silent gate as the other hotkeys: the main menu controller has no default mapping context.
+	if (bM_IsMainMenuController || not IsValid(M_DefaultInputMappingContext))
+	{
+		return;
+	}
+
+	const UInputAction* EscapeMenuAction = FindInputActionByName(
+		M_DefaultInputMappingContext, RTSHotkeyTypes::EscapeMenuActionName);
+	if (not IsValid(EscapeMenuAction))
+	{
+		RTSFunctionLibrary::ReportError(
+			TEXT("Default mapping context has no escape menu action: ")
+			+ RTSHotkeyTypes::EscapeMenuActionName.ToString());
+		return;
+	}
+
+	const ULocalPlayer* const LocalPlayer = GetLocalPlayer();
+	UEnhancedInputLocalPlayerSubsystem* const EnhancedInputSubsystem = IsValid(LocalPlayer)
+		? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()
+		: nullptr;
+	if (not IsValid(EnhancedInputSubsystem))
+	{
+		return;
+	}
+
+	if (not IsValid(M_EscapeKeyMappingContext))
+	{
+		M_EscapeKeyMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_EscapeMenuEscapeKey"), RF_Transient);
+		M_EscapeKeyMappingContext->MapKey(EscapeMenuAction, EKeys::Escape);
+	}
+
+	if (not EnhancedInputSubsystem->HasMappingContext(M_EscapeKeyMappingContext))
+	{
+		EnhancedInputSubsystem->AddMappingContext(M_EscapeKeyMappingContext, 0);
+	}
 }
 
 void ACPPController::SetupInput_BindTacticalMapHotkey()
@@ -9056,8 +9096,27 @@ bool ACPPController::TryHandleEscapeMenuRotationArrowActive()
 	return true;
 }
 
+bool ACPPController::GetIsEscapeHotkeyHeldRepeat()
+{
+	const uint64 CurrentFrame = GFrameCounter;
+	const bool bIsHeldRepeat = M_LastEscapeHotkeyFrame != 0 && CurrentFrame <= M_LastEscapeHotkeyFrame + 1;
+	M_LastEscapeHotkeyFrame = CurrentFrame;
+	return bIsHeldRepeat;
+}
+
 void ACPPController::OnHitEscape()
 {
+	if (GetIsEscapeHotkeyHeldRepeat())
+	{
+		return;
+	}
+
+	EnsureEscapeMenuHelperInitialized();
+	if (M_PlayerEscapeMenuHelper.TryHandleEscapeHotkeyBack(PlayerEscapeMenuSettings))
+	{
+		return;
+	}
+
 	if (M_ActiveMissionCinematicTakeOverSession.Get() != nullptr)
 	{
 		M_ActiveMissionCinematicTakeOverSession->HandleControllerEscapePressed();

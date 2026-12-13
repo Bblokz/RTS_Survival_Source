@@ -30,6 +30,12 @@ void FPlayerEscapeMenuHelper::InitEscapeMenuHelper(ACPPController* PlayerControl
 
 void FPlayerEscapeMenuHelper::OpenEscapeMenu(const FPlayerEscapeMenuSettings& EscapeMenuSettings)
 {
+	// The escape hotkey fires every frame it is held: an open menu flow stays as it is.
+	if (GetIsEscapeMenuFlowOpen())
+	{
+		return;
+	}
+
 	if (not EnsureEscapeMenuWidgetCreated(EscapeMenuSettings))
 	{
 		return;
@@ -47,18 +53,30 @@ void FPlayerEscapeMenuHelper::OpenEscapeMenu(const FPlayerEscapeMenuSettings& Es
 	}
 
 	ShowEscapeMenu();
+	if (not GetIsWidgetOnScreen(M_EscapeMenuWidget))
+	{
+		// Never pause and lock behind a menu the player cannot see: that leaves no way back into the game.
+		RTSFunctionLibrary::ReportError(TEXT("Escape menu widget did not reach the viewport; the game stays unpaused."));
+		RTSInputModeDefaults::ApplyRegularGameInputMode(M_PlayerController.Get());
+		return;
+	}
+
 	PlaySoundIfSet(EscapeMenuSettings.OpenMenuSound);
 	PauseGameForEscapeMenu();
 }
 
 void FPlayerEscapeMenuHelper::CloseEscapeMenu(const FPlayerEscapeMenuSettings& EscapeMenuSettings)
 {
-	if (M_EscapeMenuWidget == nullptr)
+	if (not GetIsEscapeMenuFlowOpen())
 	{
 		return;
 	}
 
-	MakeWidgetDormant(M_EscapeMenuWidget);
+	if (M_EscapeMenuWidget != nullptr)
+	{
+		MakeWidgetDormant(M_EscapeMenuWidget);
+	}
+
 	if (M_EscapeMenuSettingsWidget != nullptr)
 	{
 		MakeWidgetDormant(M_EscapeMenuSettingsWidget);
@@ -132,7 +150,6 @@ void FPlayerEscapeMenuHelper::OpenEscapeMenuKeyBindings(const FPlayerEscapeMenuS
 
 	ShowEscapeMenuKeyBindings();
 	PlaySoundIfSet(EscapeMenuSettings.OpenSettingsMenuSound);
-	PauseGameForEscapeMenu();
 }
 
 void FPlayerEscapeMenuHelper::CloseEscapeMenuKeyBindings(const FPlayerEscapeMenuSettings& EscapeMenuSettings)
@@ -150,6 +167,41 @@ void FPlayerEscapeMenuHelper::CloseEscapeMenuKeyBindings(const FPlayerEscapeMenu
 	{
 		ShowEscapeMenu();
 	}
+}
+
+bool FPlayerEscapeMenuHelper::GetIsEscapeMenuFlowOpen() const
+{
+	return GetIsWidgetOnScreen(M_EscapeMenuWidget)
+		|| GetIsWidgetOnScreen(M_EscapeMenuSettingsWidget)
+		|| GetIsWidgetOnScreen(M_EscapeMenuKeyBindingsWidget);
+}
+
+bool FPlayerEscapeMenuHelper::TryHandleEscapeHotkeyBack(const FPlayerEscapeMenuSettings& EscapeMenuSettings)
+{
+	if (GetIsWidgetOnScreen(M_EscapeMenuKeyBindingsWidget))
+	{
+		CloseEscapeMenuKeyBindings(EscapeMenuSettings);
+		return true;
+	}
+
+	if (GetIsWidgetOnScreen(M_EscapeMenuSettingsWidget))
+	{
+		CloseEscapeMenuSettings(EscapeMenuSettings);
+		return true;
+	}
+
+	if (GetIsWidgetOnScreen(M_EscapeMenuWidget))
+	{
+		CloseEscapeMenu(EscapeMenuSettings);
+		return true;
+	}
+
+	return false;
+}
+
+bool FPlayerEscapeMenuHelper::GetIsWidgetOnScreen(const UUserWidget* Widget)
+{
+	return IsValid(Widget) && Widget->IsInViewport() && Widget->GetVisibility() != ESlateVisibility::Collapsed;
 }
 
 bool FPlayerEscapeMenuHelper::GetIsValidPlayerController() const
@@ -437,24 +489,36 @@ void FPlayerEscapeMenuHelper::ApplyInputModeForWidget(UUserWidget* WidgetToFocus
 	M_PlayerController->bEnableMouseOverEvents = true;
 }
 
-void FPlayerEscapeMenuHelper::PauseGameForEscapeMenu() const
+void FPlayerEscapeMenuHelper::PauseGameForEscapeMenu()
 {
 	if (not GetIsValidPlayerController())
 	{
+		return;
+	}
+
+	bM_EscapeMenuLockedGame = false;
+	if (M_PlayerController->GetIsGameLocked())
+	{
+		// Another screen takeover already paused and locked the game; it unlocks it when it closes.
 		return;
 	}
 
 	M_PlayerController->PauseAndLockGame(true);
+	bM_EscapeMenuLockedGame = true;
 }
 
-void FPlayerEscapeMenuHelper::UnpauseGameForEscapeMenu() const
+void FPlayerEscapeMenuHelper::UnpauseGameForEscapeMenu()
 {
 	if (not GetIsValidPlayerController())
 	{
 		return;
 	}
 
-	M_PlayerController->PauseAndLockGame(false);
+	if (bM_EscapeMenuLockedGame)
+	{
+		bM_EscapeMenuLockedGame = false;
+		M_PlayerController->PauseAndLockGame(false);
+	}
 	RTSInputModeDefaults::ApplyRegularGameInputMode(M_PlayerController.Get());
 }
 

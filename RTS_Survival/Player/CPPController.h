@@ -420,6 +420,9 @@ public:
 	 */
 	bool GetCanStartScreenTakeover() const;
 
+	/** @return True while some screen takeover (escape menu, mission end, difficulty picker...) holds the pause lock. */
+	bool GetIsGameLocked() const { return M_PauseGameState.bM_IsGameLocked; }
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "EscapeMenu")
 	void OpenEscapeMenu();
 
@@ -1174,6 +1177,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> M_DefaultInputMappingContext = nullptr;
+
+	// Runtime-only context holding Escape -> IA_Escape; see SetupInput_AddEscapeKeyMapping.
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> M_EscapeKeyMappingContext = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> M_ChordedActionInputMappingContext = nullptr;
@@ -2289,6 +2296,11 @@ private:
 	void SetActiveMissionCinematicTakeOverSession(UMissionCinematicTakeOverSession* CinematicSession);
 	void ClearActiveMissionCinematicTakeOverSession(const UMissionCinematicTakeOverSession* CinematicSession);
 	void SetCameraShakeDisabledForCinematicTakeOver(const bool bCinematicTakeOverActive) const;
+	/**
+	 * @brief IA_Escape fires Triggered on every frame the key is held; only the first frame of a press may act.
+	 * @return True when this call continues a press that already acted.
+	 */
+	bool GetIsEscapeHotkeyHeldRepeat();
 	bool TryHandleEscapeMenuBuildingModeActive();
 	bool TryHandleEscapeMenuActionButtonActive();
 	bool TryHandleEscapeMenuRotationArrowActive();
@@ -2325,6 +2337,11 @@ private:
 	void OnBuildingExpansionHotkeyStarted(const FInputActionInstance& ActionInstance);
 	// Binds IA_TacticalMap from the default mapping context in C++ so its key stays rebindable in the key bindings menu.
 	void SetupInput_BindTacticalMapHotkey();
+	/**
+	 * @brief Maps Escape to IA_Escape in a transient mapping context, next to the F10 key of the default context.
+	 * The asset is left alone; in PIE the editor's own Escape (stop play) still wins.
+	 */
+	void SetupInput_AddEscapeKeyMapping();
 	void OnTacticalMapHotkeyStarted(const FInputActionInstance& ActionInstance);
 	// The tactical map only opens over the regular HUD: not from the main menu, tech tree, archive, a cinematic or
 	// while the escape menu / an info takeover holds the locked pause.
@@ -2465,6 +2482,9 @@ private:
 
 	// Blocks pause input while cinematic takeover is active.
 	bool bM_IsCinematicTakeOverActive = false;
+
+	// Engine frame of the last OnHitEscape call; a call on the very next frame is the same key still held down.
+	uint64 M_LastEscapeHotkeyFrame = 0;
 
 	bool bM_IsInFullMapView = false;
 	
