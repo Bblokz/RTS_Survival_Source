@@ -270,6 +270,9 @@ public:
 
 	void SetAbilities(const TArray<FUnitAbilityEntry>& Abilities);
 
+	/** Grow the existing command card without rebuilding its grants or discarding suppressed entries. */
+	bool EnsureAbilitySlot(int32 SlotIndex);
+
 	void SetPlayerResourceManger(UPlayerResourceManager* PlayerResourceManager);
 
 	bool SwapAbility(const EAbilityID OldAbility, const EAbilityID NewAbility);

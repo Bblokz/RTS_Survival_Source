@@ -224,31 +224,8 @@ bool USquadReinforcementComponent::EnsureAbilityArraySized()
 		return false;
 	}
 
-	TArray<EAbilityID> Abilities = M_SquadController->GetUnitAbilities();
-	const int32 DesiredNum = ReinforcementAbilityIndex + 1;
-	if (Abilities.Num() >= DesiredNum)
-	{
-		return true;
-	}
-
-	const int32 MaxAbilities = DeveloperSettings::GamePlay::ActionUI::MaxAbilitiesForActionUI;
-	if (DesiredNum > MaxAbilities)
-	{
-		RTSFunctionLibrary::ReportError("Reinforcement ability index exceeds max abilities."
-			"\nUSquadReinforcementComponent::EnsureAbilityArraySized");
-		return false;
-	}
-
-	const int32 OriginalNum = Abilities.Num();
-	const int32 NewSize = FMath::Min(FMath::Max(DesiredNum, OriginalNum), MaxAbilities);
-	Abilities.SetNum(NewSize);
-	for (int32 Index = OriginalNum; Index < Abilities.Num(); Index++)
-	{
-		Abilities[Index] = EAbilityID::IdNoAbility;
-	}
-
-	M_SquadController->SetUnitAbilitiesRunTime(Abilities);
-	return true;
+	UCommandData* Commands = M_SquadController->GetIsValidCommandData();
+	return IsValid(Commands) && Commands->EnsureAbilitySlot(ReinforcementAbilityIndex);
 }
 
 void USquadReinforcementComponent::AddReinforcementAbility()
@@ -290,7 +267,7 @@ void USquadReinforcementComponent::RemoveReinforcementAbility()
 		return;
 	}
 	const TArray<EAbilityID> CurrentAbilities = M_SquadController->GetUnitAbilities();
-	if (CurrentAbilities.IsValidIndex(ReinforcementAbilityIndex) &&
+	if (not CurrentAbilities.IsValidIndex(ReinforcementAbilityIndex) ||
 		CurrentAbilities[ReinforcementAbilityIndex] != EAbilityID::IdReinforceSquad)
 	{
 		bM_ReinforcementAbilityAdded = false;

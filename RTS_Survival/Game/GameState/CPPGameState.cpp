@@ -2944,6 +2944,10 @@ void ACPPGameState::InitAllGameSmallArmsWeapons()
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::MP40, WeaponData);
 
+	// Older loadouts still reference this ID. Keep its upgrades independent of the current entry.
+	WeaponData.WeaponName = EWeaponName::MP40_9MM;
+	M_TPlayerWeaponDataHashMap.Add(WeaponData.WeaponName, WeaponData);
+
 	// MP46
 	WeaponData = {};
 	WeaponData.WeaponName = EWeaponName::MP46;
@@ -3253,6 +3257,10 @@ void ACPPGameState::InitAllGameSmallArmsWeapons()
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::DS39_7_62MM, WeaponData);
+
+	// Use the adjacent Soviet squad MG preset for this legacy card instead of the generic fallback.
+	WeaponData.WeaponName = EWeaponName::DP_28_7_62MM;
+	M_TPlayerWeaponDataHashMap.Add(WeaponData.WeaponName, WeaponData);
 }
 
 void ACPPGameState::InitAllGameRailGunData()
@@ -4734,6 +4742,7 @@ void ACPPGameState::InitAllGameMediumWeapons()
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK44_L_36_5_75MM, WeaponData);
 	// E100 has same secondary.
+	WeaponData.WeaponName = EWeaponName::KwK44_L_36_5_75MM_E100;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK44_L_36_5_75MM_E100, WeaponData);
 
 	// https://wiki.warthunder.com/Panther_G
@@ -4766,6 +4775,7 @@ void ACPPGameState::InitAllGameMediumWeapons()
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = HighVelocityProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK42_75MM, WeaponData);
+	WeaponData.WeaponName = EWeaponName::KWK42_75MM_PantherD;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KWK42_75MM_PantherD, WeaponData);
 
 	// Pak42 L/70 (Jagdpanzer IV/70): the Panther's gun, less accurate in the cramped medium casemate.
@@ -4966,7 +4976,9 @@ void ACPPGameState::InitAllGameMediumWeapons()
 
 	// Longer reload for cramped turrets
 	WeaponData.ReloadSpeed = 6.0f;
+	WeaponData.WeaponName = EWeaponName::KT_28_76MM_T24;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KT_28_76MM_T24, WeaponData);
+	WeaponData.WeaponName = EWeaponName::KT_28_76MM_BT;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KT_28_76MM_BT, WeaponData);
 }
 
@@ -5240,6 +5252,7 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = HighVelocityProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK36_88MM, WeaponData);
+	WeaponData.WeaponName = EWeaponName::Kwk36_88MM_TigerH1;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Kwk36_88MM_TigerH1, WeaponData);
 
 	WeaponData.WeaponName = EWeaponName::Flak37_88MM;
@@ -5316,6 +5329,7 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = HighVelocityProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK43_88MM, WeaponData);
+	WeaponData.WeaponName = EWeaponName::KwK43_88MM_PantherII;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK43_88MM_PantherII, WeaponData);
 
 	// E-50 Ausf. F: the long 8.8 cm KwK 44 L/100 (King Tiger shell, longer barrel).
@@ -5576,6 +5590,7 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.ProjectileMovementSpeed = HighVelocityProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK44_128MM, WeaponData);
 	// E100 Uses the same gun
+	WeaponData.WeaponName = EWeaponName::KwK44_128MM_E100;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::KwK44_128MM_E100, WeaponData);
 
 	// https://wiki.warthunder.com/T-34-100

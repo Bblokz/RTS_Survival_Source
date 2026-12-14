@@ -58,6 +58,19 @@ void UCommandData::BeginDestroy()
 }
 
 
+bool UCommandData::EnsureAbilitySlot(const int32 SlotIndex)
+{
+	if (SlotIndex < 0 || SlotIndex >= DeveloperSettings::GamePlay::ActionUI::MaxAbilitiesForActionUI)
+	{
+		return false;
+	}
+	if (not M_Abilities.IsValidIndex(SlotIndex))
+	{
+		M_Abilities.SetNum(SlotIndex + 1);
+	}
+	return true;
+}
+
 void UCommandData::SetAbilities(const TArray<FUnitAbilityEntry>& Abilities)
 {
 	TArray<FUnitAbilityEntry> ValidAbilities = Abilities;

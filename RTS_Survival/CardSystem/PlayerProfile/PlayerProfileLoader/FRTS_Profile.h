@@ -93,6 +93,9 @@ public:
 	static bool LoadSavedPlayerTeamColor(FLinearColor& OutTeamColor);
 
 private:
+	/** Reads real saves only. Callers changing a single setting must never overwrite unreadable saves with defaults. */
+	static USavePlayerProfile* LoadStoredProfile();
+
 	/**
  * @brief Attempts to load the player profile from the specified save slot.
  * @param SlotName The name of the save slot.

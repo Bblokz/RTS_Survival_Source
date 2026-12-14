@@ -80,35 +80,34 @@ FRTS_Profile::~FRTS_Profile()
 	M_TestPlayerProfile.Reset();
 }
 
+USavePlayerProfile* FRTS_Profile::LoadStoredProfile()
+{
+	if (UGameplayStatics::DoesSaveGameExist(M_SaveSlotName, M_UserIndex))
+	{
+		USavePlayerProfile* Profile = LoadProfileFromSlot(M_SaveSlotName, M_UserIndex);
+		if (IsValid(Profile))
+		{
+			return Profile;
+		}
+	}
+	// Attempt to load from backup slot
+	if (not UGameplayStatics::DoesSaveGameExist(M_BackupSaveSlotName, M_UserIndex))
+	{
+		return nullptr;
+	}
+	return LoadProfileFromSlot(M_BackupSaveSlotName, M_UserIndex);
+}
+
 USavePlayerProfile* FRTS_Profile::LoadPlayerProfile()
 {
-    USavePlayerProfile* LoadedProfile = LoadProfileFromSlot(M_SaveSlotName, M_UserIndex);
-
-    if (not LoadedProfile)
-    {
-        RTSFunctionLibrary::ReportError(TEXT("No saved profile found in LoadPlayerProfile."));
-
-        // Attempt to load from backup slot
-        LoadedProfile = LoadProfileFromSlot(M_BackupSaveSlotName, M_UserIndex);
-
-        if (LoadedProfile)
-        {
-            RTSFunctionLibrary::PrintString(TEXT("Loaded profile from backup save."));
-            ProfileValidator(LoadedProfile);
-            return LoadedProfile;
-        }
-        else
-        {
-            RTSFunctionLibrary::ReportError(TEXT("No backup save found or failed to load from backup."));
-        }
-
-        // If all else fails, fall back to test profile
-        RTSFunctionLibrary::PrintString(TEXT("Falling back to test profile."));
-        return GetTestProfile();
-    }
-
-    ProfileValidator(LoadedProfile);
-    return LoadedProfile;
+	USavePlayerProfile* LoadedProfile = LoadStoredProfile();
+	if (not IsValid(LoadedProfile))
+	{
+		// If all else fails, fall back to test profile
+		return GetTestProfile();
+	}
+	ProfileValidator(LoadedProfile);
+	return LoadedProfile;
 }
 
 FPlayerCardSaveData FRTS_Profile::BuildPlayerCardSaveData(
@@ -207,13 +206,21 @@ void FRTS_Profile::ProfileValidator(USavePlayerProfile* Profile)
 
 bool FRTS_Profile::SaveUnitVariantSelections(const TArray<FUnitVariantSelection>& UnitVariantSelections)
 {
-	USavePlayerProfile* Profile = LoadPlayerProfile();
+	USavePlayerProfile* Profile = LoadStoredProfile();
+	if (not IsValid(Profile) && not UGameplayStatics::DoesSaveGameExist(M_SaveSlotName, M_UserIndex)
+		&& not UGameplayStatics::DoesSaveGameExist(M_BackupSaveSlotName, M_UserIndex))
+	{
+		// Preserve the starting deck on first confirmation without changing the shared fallback.
+		USavePlayerProfile* Defaults = GetTestProfile();
+		Profile = IsValid(Defaults) ? DuplicateObject<USavePlayerProfile>(Defaults, GetTransientPackage()) : nullptr;
+	}
 	if (not IsValid(Profile))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("No player profile to save the unit variant selections into."
 			"\nAt function: FRTS_Profile::SaveUnitVariantSelections"));
 		return false;
 	}
+	ProfileValidator(Profile);
 	Profile->M_UnitVariantSelections = UnitVariantSelections;
 	ValidateUnitVariantSelections(Profile->M_UnitVariantSelections);
 	return SavePlayerProfile(Profile);
@@ -221,17 +228,10 @@ bool FRTS_Profile::SaveUnitVariantSelections(const TArray<FUnitVariantSelection>
 
 bool FRTS_Profile::SavePlayerTeamColor(const FLinearColor& TeamColor)
 {
-	if (not UGameplayStatics::DoesSaveGameExist(M_SaveSlotName, M_UserIndex))
-	{
-		RTSFunctionLibrary::PrintToLog(TEXT("No saved player profile yet: the team colour is kept for this session only."),
-		                               false);
-		return false;
-	}
-	USavePlayerProfile* Profile = LoadProfileFromSlot(M_SaveSlotName, M_UserIndex);
+	USavePlayerProfile* Profile = LoadStoredProfile();
 	if (not IsValid(Profile))
 	{
-		RTSFunctionLibrary::ReportError(TEXT("The saved player profile could not be loaded to store the team colour."
-			"\nAt function: FRTS_Profile::SavePlayerTeamColor"));
+		RTSFunctionLibrary::PrintToLog(TEXT("No readable player profile. The team colour is session only."), false);
 		return false;
 	}
 	Profile->M_PlayerTeamColor = TeamColor;
@@ -240,11 +240,7 @@ bool FRTS_Profile::SavePlayerTeamColor(const FLinearColor& TeamColor)
 
 bool FRTS_Profile::LoadSavedPlayerTeamColor(FLinearColor& OutTeamColor)
 {
-	if (not UGameplayStatics::DoesSaveGameExist(M_SaveSlotName, M_UserIndex))
-	{
-		return false;
-	}
-	const USavePlayerProfile* Profile = LoadProfileFromSlot(M_SaveSlotName, M_UserIndex);
+	const USavePlayerProfile* Profile = LoadStoredProfile();
 	if (not IsValid(Profile))
 	{
 		return false;

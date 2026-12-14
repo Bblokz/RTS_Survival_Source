@@ -772,8 +772,15 @@ bool UMapSmokeTestSubsystem::TickReturnedFromVictory()
 	{
 		return false;
 	}
-	// Continue left the mission: the round trip passes once the next map (the campaign, or the main menu when a
-	// mission names no next map) has run for a moment.
+	// Shader compilation can exceed the settle delay. Only the destination counts as a return.
+	if (World->GetMapName() == TEXT("RTS_ShaderCompilation"))
+	{
+		if (World->GetRealTimeSeconds() >= VictoryTravelTimeoutSeconds)
+		{
+			LogResult(TEXT("victory_round_trip"), false, TEXT("Still on the shader compilation map"));
+		}
+		return true;
+	}
 	if (World->GetRealTimeSeconds() >= VictoryArrivalSettleSeconds)
 	{
 		LogResult(TEXT("victory_round_trip"), true, FString::Printf(TEXT("continued to %s"), *World->GetMapName()));
