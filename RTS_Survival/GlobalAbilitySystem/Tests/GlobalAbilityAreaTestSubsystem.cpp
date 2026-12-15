@@ -669,7 +669,7 @@ void UGlobalAbilityAreaTestSubsystem::TickEnemyRecon()
 	if (IsValid(Aircraft))
 	{
 		const FString ClassName = Aircraft->GetClass()->GetName();
-		bM_SawSovietRecon |= ClassName.Contains(TEXT("PE2"));
+		bM_SawSovietRecon |= ClassName.Contains(TEXT("PO2"));
 		CaptureEvery(1.f, Aircraft->GetActorLocation(), TEXT("SovietRecon"));
 	}
 	const bool bFlightGone = GetStepSeconds() > 2.f && not IsValid(Aircraft);
@@ -678,7 +678,7 @@ void UGlobalAbilityAreaTestSubsystem::TickEnemyRecon()
 		return;
 	}
 	Check(bFlightGone, TEXT("soviet_recon_flight_finished"));
-	Check(bM_SawSovietRecon, TEXT("soviet_recon_is_the_pe2"));
+	Check(bM_SawSovietRecon, TEXT("soviet_recon_is_the_po2"));
 	CheckSovietNukeTemplate();
 	StartSpiesInfiltration();
 }

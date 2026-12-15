@@ -1050,6 +1050,8 @@ namespace AircraftDeathTestPrivate
 			// Twin-boom recon aircraft with two engines: burns at a wing engine.
 			{TEXT("Fw189"), TEXT("GerAircraft/FW_Recon/Ger_Aircraft_FW189_Recon.Ger_Aircraft_FW189_Recon_C"), true, false},
 			{TEXT("Sturmovik"), TEXT("RusAircraft/Sturmovic/Rus_Aircraft_Sturmovic.Rus_Aircraft_Sturmovic_C"), false, false},
+			// Po-2 recon biplane: one nose engine on the Il-2 rotor rig.
+			{TEXT("Po2"), TEXT("RusAircraft/PO2/Rus_PO2_Aircraft_Recon.Rus_PO2_Aircraft_Recon_C"), false, false},
 			{TEXT("Me410"), TEXT("GerAircraft/ME410/Ger_Aircraft_ME5_Airbrone.Ger_Aircraft_ME5_Airbrone_C"), true, false},
 			{TEXT("Pe2"), TEXT("RusAircraft/PE2/Rus_PE2_Aircraft_3x250.Rus_PE2_Aircraft_3x250_C"), true, false},
 			{TEXT("Pe8"), TEXT("RusAircraft/PE8Bomber/Rus_PE8_Aircraft_8x500.Rus_PE8_Aircraft_8x500_C"), true, false},

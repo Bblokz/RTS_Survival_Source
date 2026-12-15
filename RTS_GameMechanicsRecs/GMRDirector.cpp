@@ -3,6 +3,12 @@
 #include "GMRDirector.h"
 
 #include "ActiveSound.h"
+#include "Components/CapsuleComponent.h"
+#include "RTS_Survival/Audio/AircraftGuns/AircraftGunAudioPlayer.h"
+#include "RTS_Survival/RTSComponents/SelectionComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "AudioDevice.h"
 #include "AudioMixerDevice.h"
 #include "AudioMixerSubmix.h"
@@ -573,6 +579,119 @@ void AGMRDirector::TickWaitingForTimeline()
 	TickRunning();
 }
 
+namespace GMRContact
+{
+	constexpr double ProbeAbove = 90.0;
+	constexpr double ProbeBelow = 8000.0;
+
+	// Sample the floor locally so the trace starts below bridge decks and cathedral roofs.
+	void Sample(AActor* Unit, const FString& Tag, const int32 Frame, const float FootOffset)
+	{
+		if (not IsValid(Unit) || Unit->IsHidden())
+		{
+			return;
+		}
+		const FVector Origin = Unit->GetActorLocation();
+		FVector Foot = Origin - FVector::UpVector * FootOffset;
+		double Gap = ProbeBelow;
+		FHitResult Hit;
+		bool bHit = false;
+		const ACharacter* const Soldier = Cast<ACharacter>(Unit);
+		if (IsValid(Soldier) && IsValid(Soldier->GetCharacterMovement())
+			&& Soldier->GetCharacterMovement()->CurrentFloor.IsWalkableFloor())
+		{
+			// Use the capsule's own walkable floor instead of tracing into waist-high cover.
+			const FFindFloorResult& Floor = Soldier->GetCharacterMovement()->CurrentFloor;
+			Hit = Floor.HitResult;
+			Gap = Floor.GetDistanceToFloor();
+			bHit = true;
+		}
+		else
+		{
+			const FCollisionQueryParams Query(SCENE_QUERY_STAT(GMRContact), false, Unit);
+			bHit = Unit->GetWorld()->LineTraceSingleByObjectType(Hit,
+				Foot + FVector::UpVector * ProbeAbove, Foot - FVector::UpVector * ProbeBelow,
+				FCollisionObjectQueryParams(ECC_WorldStatic), Query);
+			Gap = Foot.Z - Hit.ImpactPoint.Z;
+		}
+		// A vehicle can settle below the crown of a slope. Correct only small landscape penetrations,
+		// never raise a unit onto a wall or tree. Probe again after moving the actor.
+		static const bool bAlign = FParse::Param(FCommandLine::Get(), TEXT("GMRAlignLandscape"));
+		constexpr double MaxCorrection = 48.0;
+		constexpr double Clearance = 1.0;
+		if (bAlign && bHit && Gap < 0.0 && Gap >= -MaxCorrection && not Hit.bStartPenetrating
+			&& GetNameSafe(Hit.GetActor()).StartsWith(TEXT("Landscape")))
+		{
+			FHitResult Surface;
+			const FCollisionQueryParams Query(SCENE_QUERY_STAT(GMRAlignment), false, Unit);
+			const auto FindSurface = [&](FHitResult& OutHit)
+			{
+				return Unit->GetWorld()->LineTraceSingleByObjectType(OutHit,
+					Foot + FVector::UpVector * ProbeAbove, Foot - FVector::UpVector * ProbeBelow,
+					FCollisionObjectQueryParams(ECC_WorldStatic), Query);
+			};
+			if (FindSurface(Surface) && Surface.GetActor() == Hit.GetActor() && not Surface.bStartPenetrating)
+			{
+				Gap = Foot.Z - Surface.ImpactPoint.Z;
+				if (Gap < 0.0 && Gap >= -MaxCorrection)
+				{
+					Unit->AddActorWorldOffset(FVector::UpVector * (Clearance - Gap), false, nullptr, ETeleportType::TeleportPhysics);
+					Foot = Unit->GetActorLocation() - FVector::UpVector * FootOffset;
+					bHit = FindSurface(Hit);
+					Gap = Foot.Z - Hit.ImpactPoint.Z;
+				}
+			}
+		}
+		UE_LOG(LogGMR, Display, TEXT("GMR_CONTACT %d %s %u %.0f %.0f %.1f %d %.1f"),
+			Frame, *Tag, Unit->GetUniqueID(), Foot.X, Foot.Y, Foot.Z, bHit, Gap);
+		constexpr double ContactTolerance = 4.0;
+		if (not bHit || Gap < -ContactTolerance)
+		{
+			UE_LOG(LogGMR, Display, TEXT("GMR_SURFACE %d %s %u %s %.1f %d"), Frame, *Tag, Unit->GetUniqueID(),
+				*GetNameSafe(Hit.GetActor()), Gap, static_cast<int32>(Hit.bStartPenetrating));
+		}
+
+	}
+
+	void Record(const TMap<FString, FGMRTaggedUnits>& Groups, const int32 Frame)
+	{
+#if RTS_WITH_MAP_TESTS
+		const auto& Audio = UAircraftGunAudioPlayer::GetTestCounters();
+		UE_LOG(LogGMR, Display, TEXT("GMR_AIR_AUDIO %d %d %d %d"), Frame, Audio.Volleys, Audio.RoundsArrived, Audio.FireLoopStarts);
+#endif
+		for (const auto& Pair : Groups)
+		{
+			for (const TWeakObjectPtr<AActor>& WeakUnit : Pair.Value.Units)
+			{
+				AActor* const Unit = WeakUnit.Get();
+				if (not IsValid(Unit))
+				{
+					continue;
+				}
+				ASquadController* const Squad = Cast<ASquadController>(Unit);
+				if (not IsValid(Squad))
+				{
+					Sample(Unit, Pair.Key, Frame, 0.f);
+					continue;
+				}
+				for (ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+				{
+					if (not IsValid(Soldier) || not IsValid(Soldier->GetCapsuleComponent()))
+					{
+						continue;
+					}
+					if (USelectionComponent* const Selection = Soldier->FindComponentByClass<USelectionComponent>())
+					{
+						Selection->SetShowHostileMarker(false);
+						Selection->HideDecals();
+					}
+					Sample(Soldier, Pair.Key, Frame, Soldier->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+				}
+			}
+		}
+	}
+}
+
 void AGMRDirector::TickRunning()
 {
 	const int32 Frame = GetTimelineFrame();
@@ -587,6 +706,11 @@ void AGMRDirector::TickRunning()
 	RunDueEvents(TimelineSeconds, Frame);
 	UpdateCamera(TimelineSeconds, DeltaSeconds, Frame);
 	SampleVoiceLines(Frame);
+	static const bool bMeasureContact = FParse::Param(FCommandLine::Get(), TEXT("GMRMeasureContact"));
+	if (bMeasureContact && Frame >= M_TimelineStartFrame && Frame < M_TimelineEndFrame)
+	{
+		GMRContact::Record(M_TaggedUnits, Frame - M_TimelineStartFrame);
+	}
 	if (Frame >= M_TimelineEndFrame)
 	{
 		M_Manifest.bComplete = true;

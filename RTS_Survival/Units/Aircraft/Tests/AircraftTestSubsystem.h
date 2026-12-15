@@ -161,6 +161,8 @@ struct FAircraftVtolEnginesUnderTest
 	float LastPitchAfterTakeOff = 1000.f;
 	bool bParked = false;
 	bool bCapturedRetreat = false;
+	float CruiseRotorPhase = -1.f;
+	bool bCheckedRotor = false;
 	bool bSampledCruise = false;
 	bool bSampledLanded = false;
 	bool bCapturedLanding = false;
