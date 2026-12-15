@@ -74,6 +74,8 @@ namespace UnitPortraitConstants
 	const TCHAR* const DebugViewportShotSwitch = TEXT("UnitPortraitDebugViewportShot");
 	// Adds a steep camera like the in-game RTS view, which mostly sees the deck and turret roof.
 	const TCHAR* const RtsViewSwitch = TEXT("UnitPortraitRtsView");
+	// Replaces the views with low hero views from around the vehicle, looking up at it (lower hull sides visible).
+	const TCHAR* const HeroViewSwitch = TEXT("UnitPortraitHeroView");
 	// Manual exposure (the exposure bias still applies) so every picture of a comparison is lit the same.
 	const TCHAR* const FixedExposureSwitch = TEXT("UnitPortraitFixedExposure");
 	// Optional list entry fields after the class path, separated by '|'.
@@ -135,6 +137,22 @@ namespace UnitPortraitConstants
 		{TEXT("Front"), 20.f, -45.f}
 	};
 	const FUnitPortraitView RtsView = {TEXT("RtsCamera"), 70.f, -62.f};
+
+	// Low views all around the vehicle: eye 45 cm above its tracks, like a soldier crouched next to it.
+	constexpr float HeroEyeHeight = 45.f;
+	const FUnitPortraitView HeroViews[] = {
+		{TEXT("HeroFrontRight"), 30.f, 0.f, HeroEyeHeight},
+		{TEXT("HeroRight"), 80.f, 0.f, HeroEyeHeight},
+		{TEXT("HeroRearRight"), 135.f, 0.f, HeroEyeHeight},
+		{TEXT("HeroRearLeft"), -150.f, 0.f, HeroEyeHeight},
+		{TEXT("HeroLeft"), -95.f, 0.f, HeroEyeHeight},
+		{TEXT("HeroFrontLeft"), -35.f, 0.f, HeroEyeHeight}
+	};
+	constexpr float HeroFieldOfView = 58.f;
+	// Horizontal camera distance from the vehicle's centre, in bounding radii.
+	constexpr float HeroDistanceInRadii = 1.15f;
+	// The camera aims at this fraction of the vehicle's height above its lowest point.
+	constexpr float HeroAimHeightFraction = 0.6f;
 
 	/**
 	 * Scene captures turn Lumen off (SceneCaptureRendering.cpp); in this project Lumen also carries the sky light, so
@@ -566,6 +584,10 @@ bool UUnitPortraitCaptureSubsystem::CreateCameras()
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	TArray<FUnitPortraitView> ViewsToCreate(Views, UE_ARRAY_COUNT(Views));
+	if (FParse::Param(FCommandLine::Get(), HeroViewSwitch))
+	{
+		ViewsToCreate = TArray<FUnitPortraitView>(HeroViews, UE_ARRAY_COUNT(HeroViews));
+	}
 	if (FParse::Param(FCommandLine::Get(), DebugPostProcessSwitch))
 	{
 		FUnitPortraitView& DebugView = ViewsToCreate.Add_GetRef(Views[0]);
@@ -603,7 +625,7 @@ void UUnitPortraitCaptureSubsystem::ConfigureCaptureComponent(USceneCaptureCompo
 	using namespace UnitPortraitConstants;
 	CaptureComponent.TextureTarget = &RenderTarget;
 	CaptureComponent.CaptureSource = SCS_FinalColorLDR;
-	CaptureComponent.FOVAngle = FieldOfView;
+	CaptureComponent.FOVAngle = View.HeroEyeHeight >= 0.f ? HeroFieldOfView : FieldOfView;
 	// Rendering every frame with kept state lets auto exposure, Lumen and temporal AA settle like the game view.
 	CaptureComponent.bCaptureEveryFrame = true;
 	CaptureComponent.bCaptureOnMovement = false;
@@ -960,6 +982,16 @@ void UUnitPortraitCaptureSubsystem::AimCamerasAtUnit() const
 		{
 			continue;
 		}
+		if (Camera.View.HeroEyeHeight >= 0.f)
+		{
+			const FVector ToCamera = FRotator(0.f, UnitYaw + Camera.View.YawFromUnitForward, 0.f).Vector();
+			const FVector Aim(Bounds.GetCenter().X, Bounds.GetCenter().Y,
+			                  Bounds.Min.Z + HeroAimHeightFraction * (Bounds.Max.Z - Bounds.Min.Z));
+			FVector Eye = Aim + ToCamera * HeroDistanceInRadii * Radius;
+			Eye.Z = Bounds.Min.Z + Camera.View.HeroEyeHeight;
+			Camera.Capture->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
+			continue;
+		}
 		// The camera looks down at the unit from the view's side; Pitch is negative (looking down).
 		const FRotator LookRotation(Camera.View.Pitch, UnitYaw + Camera.View.YawFromUnitForward + 180.f, 0.f);
 		const FVector CameraLocation = Bounds.GetCenter() - LookRotation.Vector() * Distance;
@@ -1139,7 +1171,8 @@ bool UUnitPortraitCaptureSubsystem::GetUnitCropBox(const FUnitPortraitCamera& Ca
 		return false;
 	}
 	const FTransform CameraTransform = Camera.Capture->GetActorTransform();
-	const float TanHalfFieldOfView = FMath::Tan(FMath::DegreesToRadians(FieldOfView * 0.5f));
+	const float ViewFieldOfView = Camera.View.HeroEyeHeight >= 0.f ? HeroFieldOfView : FieldOfView;
+	const float TanHalfFieldOfView = FMath::Tan(FMath::DegreesToRadians(ViewFieldOfView * 0.5f));
 	const float HalfPicture = PictureSize * 0.5f;
 	FVector Corners[8];
 	Bounds.GetVertices(Corners);

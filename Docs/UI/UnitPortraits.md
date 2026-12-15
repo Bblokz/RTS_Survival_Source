@@ -65,6 +65,7 @@ has a hand-made portrait, for comparing looks after changes.
 | `-UnitPortraitDebugViewportShot` | off | tries `HighResShot` of the game view (writes nothing offscreen) |
 | `-UnitPortraitShots=0` | - | only the idle picture; also spawns no AI controller, so the unit does not engage the map's enemies |
 | `-UnitPortraitRtsView` | off | adds a steep `RtsCamera` view like the in-game camera |
+| `-UnitPortraitHeroView` | off | replaces the views with six low `Hero*` views (eye 45 cm above the tracks, 58° lens) looking up at the vehicle, to judge lower hull paint; the T-34 AA's bounds put its cameras under the ground |
 | `-UnitPortraitFixedExposure` | off | manual exposure (the exposure bias still applies), so pictures of a comparison are exposed alike |
 
 A list entry can also change the unit's look, for comparing test materials without editing its Blueprint:

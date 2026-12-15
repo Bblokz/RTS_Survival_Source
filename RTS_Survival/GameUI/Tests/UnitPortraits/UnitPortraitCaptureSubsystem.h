@@ -36,6 +36,9 @@ struct FUnitPortraitView
 	// Degrees from the unit's nose; negative puts the camera on the unit's left.
 	float YawFromUnitForward = 0.f;
 	float Pitch = 0.f;
+	// Hero view (-UnitPortraitHeroView) when >= 0: the camera stands this many cm above the vehicle's lowest point,
+	// close by, and looks up at it with a wider lens, so the vehicle towers over the viewer. Pitch is then ignored.
+	float HeroEyeHeight = -1.f;
 	// Only for comparing looks: the fog of war is a post-process material, so portraits leave them out.
 	bool bKeepPostProcessMaterials = false;
 };
