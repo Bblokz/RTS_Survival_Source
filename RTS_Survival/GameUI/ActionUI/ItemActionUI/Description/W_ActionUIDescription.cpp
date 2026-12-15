@@ -130,9 +130,16 @@ FText UW_ActionUIDescription::ConvertEscapedNewLinesForDescription(const FText& 
 }
 
 FText UW_ActionUIDescription::CreateMissingTechRequirementsDescription(
-	const TArray<ETechnology>& MissingRequiredTechnologies) const
+	const TArray<ETechnology>& MissingRequiredTechnologies, const ENomadicSubtype MissingRequiredBuilding) const
 {
 	FString OverrideDescription = TEXT("<Text_sBad>Missing tech requirements:</>");
+	if (MissingRequiredBuilding != ENomadicSubtype::Nomadic_None)
+	{
+		OverrideDescription += TEXT("\n");
+		OverrideDescription += FRTSRichTextConverter::MakeRTSRich(
+			TEXT("Build a ") + Global_GetNomadicDisplayName(MissingRequiredBuilding),
+			ERTSRichText::Text_Armor);
+	}
 	for (const ETechnology MissingRequiredTechnology : MissingRequiredTechnologies)
 	{
 		OverrideDescription += TEXT("\n");
@@ -190,7 +197,10 @@ void UW_ActionUIDescription::OnOverrideDescriptionForTechnology(const EAbilityID
 		PlayerTechManager->GetMissingRequiredTechnologies(
 			ResearchTechnologyComp->GetRequiredTechnologiesForCurrentTechnology());
 
-	if (MissingRequiredTechnologies.IsEmpty())
+	const ENomadicSubtype MissingRequiredBuilding = ResearchTechnologyComp->GetIsRequiredBuildingPresent()
+		                                                ? ENomadicSubtype::Nomadic_None
+		                                                : ResearchTechnologyComp->GetRequiredBuildingForCurrentTechnology();
+	if (MissingRequiredTechnologies.IsEmpty() && MissingRequiredBuilding == ENomadicSubtype::Nomadic_None)
 	{
 		SetDataToTextAndImage(DataTableText_Title, DataTableText_Description, DataTable_Icon);
 		return;
@@ -198,6 +208,6 @@ void UW_ActionUIDescription::OnOverrideDescriptionForTechnology(const EAbilityID
 
 	SetDataToTextAndImage(
 		DataTableText_Title,
-		CreateMissingTechRequirementsDescription(MissingRequiredTechnologies),
+		CreateMissingTechRequirementsDescription(MissingRequiredTechnologies, MissingRequiredBuilding),
 		DataTable_Icon);
 }

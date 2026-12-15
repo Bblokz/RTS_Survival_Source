@@ -60,6 +60,7 @@ class RTS_SURVIVAL_API UW_UnitVariantDetailPanel : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	static constexpr float PanelWidth = 396.f;
 	/**
 	 * @param Style Brushes, fonts and colours shared by the whole screen.
 	 * @param RichTextStyle DT_RichText, for the <Style> tags of the action bar's ability descriptions.

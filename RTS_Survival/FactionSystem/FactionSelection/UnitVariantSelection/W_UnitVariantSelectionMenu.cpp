@@ -3,6 +3,9 @@
 #include "W_UnitVariantSelectionMenu.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/ScaleBox.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
@@ -73,8 +76,52 @@ namespace UnitVariantSelectionLayout
 	const FVector2D CardIconSize(128.f, 128.f);
 	// Detail panel: left of the variant panel, top aligned with it.
 	constexpr float DetailPanelGap = 16.f;
+	constexpr float PreviewGutter = 24.f;
+	constexpr float PreviewWidth = 760.f;
+	constexpr float FootnoteGap = 12.f;
 	// Reset button bottom centre between Back and Confirm.
 	const FVector2D ResetButtonSize(280.f, 48.f);
+}
+
+bool UUnitVariantPreviewFraming::ModifyCamera(float DeltaTime, FMinimalViewInfo& InOutPOV)
+{
+	using namespace UnitVariantSelectionLayout;
+	const float Scale = UWidgetLayoutLibrary::GetViewportScale(this);
+	if (Scale <= 0.f)
+	{
+		return false;
+	}
+	const double Width = UWidgetLayoutLibrary::GetViewportSize(this).X / Scale;
+	const double Left = ScreenMargin + UnitPanelSize.X + PreviewGutter;
+	const double Right = Width - ScreenMargin - VariantPanelSize.X - DetailPanelGap
+		- UW_UnitVariantDetailPanel::PanelWidth - PreviewGutter;
+	if (Right <= Left)
+	{
+		return false;
+	}
+
+	// Reserve the detail column even between hovers so the preview stays still as the cursor moves.
+	// Keep the original camera on wide screens once the centred preview fits.
+	const double HalfPreview = FMath::Min<double>(PreviewWidth, Right - Left) * 0.5;
+	const double Shift = FMath::Max(0.0, Width * 0.5 + HalfPreview - Right);
+	InOutPOV.OffCenterProjectionOffset.X += 2.0 * Shift / Width;
+	if (Right - Left < PreviewWidth)
+	{
+		const double HalfAngle = FMath::DegreesToRadians(InOutPOV.FOV * 0.5);
+		InOutPOV.FOV = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(HalfAngle) * PreviewWidth / (Right - Left)));
+	}
+	return false;
+}
+
+void UW_UnitVariantSelectionMenu::NativeConstruct()
+{
+	Super::NativeConstruct();
+	const APlayerController* const Player = GetOwningPlayer();
+	if (not IsValid(Player) || not IsValid(Player->PlayerCameraManager) || M_PreviewFraming.IsValid())
+	{
+		return;
+	}
+	M_PreviewFraming = Player->PlayerCameraManager->AddNewCameraModifier(UUnitVariantPreviewFraming::StaticClass());
 }
 
 void UW_UnitVariantSelectionMenu::NativeOnInitialized()
@@ -173,7 +220,16 @@ UOverlay* UW_UnitVariantSelectionMenu::BuildSidePanel(UCanvasPanel* RootCanvas, 
 	HeaderStrip->SetContent(HeaderRow);
 
 	OutTitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	UHorizontalBoxSlot* const TitleSlot = HeaderRow->AddChildToHorizontalBox(OutTitleText);
+	UWidget* TitleContent = OutTitleText;
+	if (&OutTitleText == &M_SelectedUnitText)
+	{
+		UScaleBox* const TitleFit = WidgetTree->ConstructWidget<UScaleBox>();
+		TitleFit->SetStretch(EStretch::ScaleToFit);
+		TitleFit->SetStretchDirection(EStretchDirection::DownOnly);
+		TitleFit->SetContent(OutTitleText);
+		TitleContent = TitleFit;
+	}
+	UHorizontalBoxSlot* const TitleSlot = HeaderRow->AddChildToHorizontalBox(TitleContent);
 	TitleSlot->SetVerticalAlignment(VAlign_Center);
 	TitleSlot->SetPadding(PanelTitlePadding);
 	TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -237,7 +293,9 @@ void UW_UnitVariantSelectionMenu::BuildCardPanel(UCanvasPanel* RootCanvas)
 	                                  "The equipped variant is trained from every barracks and factory of this faction."));
 	M_FootnoteText->SetAutoWrapText(true);
 	M_FootnoteText->SetJustification(ETextJustify::Center);
-	Body->AddChildToVerticalBox(M_FootnoteText)->SetHorizontalAlignment(HAlign_Fill);
+	UVerticalBoxSlot* const FootnoteSlot = Body->AddChildToVerticalBox(M_FootnoteText);
+	FootnoteSlot->SetHorizontalAlignment(HAlign_Fill);
+	FootnoteSlot->SetPadding(FMargin(0.f, FootnoteGap, 0.f, 0.f));
 }
 
 void UW_UnitVariantSelectionMenu::BuildButtons(UCanvasPanel* RootCanvas)
@@ -771,6 +829,12 @@ void UW_UnitVariantSelectionMenu::NativeDestruct()
 	if (IsValid(M_Probes))
 	{
 		M_Probes->CancelProbes();
+	}
+	const APlayerController* const Player = GetOwningPlayer();
+	if (M_PreviewFraming.IsValid() && IsValid(Player) && IsValid(Player->PlayerCameraManager))
+	{
+		Player->PlayerCameraManager->RemoveCameraModifier(M_PreviewFraming.Get());
+		M_PreviewFraming.Reset();
 	}
 	Super::NativeDestruct();
 }

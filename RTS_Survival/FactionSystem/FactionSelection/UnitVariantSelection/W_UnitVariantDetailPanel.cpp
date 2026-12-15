@@ -29,7 +29,6 @@
 
 namespace UnitVariantDetailPanelLayout
 {
-	constexpr float PanelWidth = 396.f;
 	// The variant panel's height; a longer list scrolls inside the plate.
 	constexpr float PanelMaxHeight = 848.f;
 	const FMargin PanelPadding(24.f, 20.f, 24.f, 24.f);

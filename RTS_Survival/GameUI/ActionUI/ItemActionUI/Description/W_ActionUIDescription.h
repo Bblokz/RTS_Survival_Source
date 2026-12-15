@@ -8,6 +8,8 @@
 
 #include "W_ActionUIDescription.generated.h"
 
+enum class ENomadicSubtype : uint8;
+
 class UActionUIManager;
 enum class EAbilityID : uint8;
 class UImage;
@@ -66,7 +68,7 @@ private:
 	void SetImageFromDataTableIcon(UTexture* DataTable_Icon) const;
 	FText ConvertEscapedNewLinesForDescription(const FText& DataTableText_Description) const;
 	FText CreateMissingTechRequirementsDescription(
-		const TArray<ETechnology>& MissingRequiredTechnologies) const;
+		const TArray<ETechnology>& MissingRequiredTechnologies, ENomadicSubtype MissingRequiredBuilding) const;
 	/**
 	 * @brief Keeps technology hover text useful by replacing the description only while requirements are unmet.
 	 * @param Ability Ability id from the hovered action button.

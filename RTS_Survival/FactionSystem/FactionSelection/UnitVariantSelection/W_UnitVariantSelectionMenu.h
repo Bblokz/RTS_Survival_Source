@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Camera/CameraModifier.h"
 #include "RTS_Survival/FactionSystem/Factions/Factions.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Units/Variants/UnitVariantTypes.h"
@@ -12,6 +13,16 @@
 
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "W_UnitVariantSelectionMenu.generated.h"
+
+/** Reserves room for the hover panel while the hangar is showing unit variants. */
+UCLASS()
+class UUnitVariantPreviewFraming : public UCameraModifier
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ModifyCamera(float DeltaTime, FMinimalViewInfo& InOutPOV) override;
+};
 
 class AFactionPlayerController;
 class UBorder;
@@ -83,6 +94,7 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 	// Up/Down pick the unit, Left/Right move over the cards, Enter equips, Space confirms, Escape goes back; the
 	// gamepad d-pad, A, Start and B do the same.
@@ -92,6 +104,8 @@ protected:
 	FUnitVariantSelectionStyle M_Style;
 
 private:
+	TWeakObjectPtr<UCameraModifier> M_PreviewFraming;
+
 	UPROPERTY()
 	TWeakObjectPtr<AFactionPlayerController> M_FactionPlayerController;
 
