@@ -28,8 +28,16 @@ FHEShellKnockdownResult FHEShellKnockdown::KnockDown(UWorld* World, const FVecto
                                                      const EWeaponShellType ShellType, const int32 CalibreMm,
                                                      const int32 OwningPlayer)
 {
+	return KnockDownInRadius(World, Impact, GetRadius(ShellType, CalibreMm), OwningPlayer,
+	                         UHEShellKnockdownSettings::Get()->bHitsFriendlyInfantry);
+}
+
+FHEShellKnockdownResult FHEShellKnockdown::KnockDownInRadius(UWorld* World, const FVector& Impact,
+                                                              const float RadiusCm, const int32 OwningPlayer,
+                                                              const bool bIncludeFriendlies)
+{
 	FHEShellKnockdownResult Result;
-	Result.RadiusCm = GetRadius(ShellType, CalibreMm);
+	Result.RadiusCm = RadiusCm;
 	if (Result.RadiusCm <= 0.f || not IsValid(World))
 	{
 		return Result;
@@ -59,7 +67,7 @@ FHEShellKnockdownResult FHEShellKnockdown::KnockDown(UWorld* World, const FVecto
 		{
 			continue;
 		}
-		if (not Settings->bHitsFriendlyInfantry && not FRTSPlayers::AreHostile(OwningPlayer, Soldier->GetOwningPlayer()))
+		if (not bIncludeFriendlies && not FRTSPlayers::AreHostile(OwningPlayer, Soldier->GetOwningPlayer()))
 		{
 			continue;
 		}
@@ -77,8 +85,8 @@ FHEShellKnockdownResult FHEShellKnockdown::KnockDown(UWorld* World, const FVecto
 		return Result;
 	}
 	Result.SoldiersKnockedDown = FInfantryKnockdown::KnockDownSquads(SoldiersBySquad, Impact);
-	UE_LOG(LogRTSHEShellKnockdown, Verbose, TEXT("RTS_HE_KNOCKDOWN calibre=%d owner=%d radius_cm=%.0f reached=%d "
-		       "knocked=%d"), CalibreMm, OwningPlayer, Result.RadiusCm, Result.SoldiersReached,
+	UE_LOG(LogRTSHEShellKnockdown, Verbose, TEXT("RTS_HE_KNOCKDOWN owner=%d radius_cm=%.0f reached=%d "
+		       "knocked=%d"), OwningPlayer, Result.RadiusCm, Result.SoldiersReached,
 	       Result.SoldiersKnockedDown);
 	return Result;
 }

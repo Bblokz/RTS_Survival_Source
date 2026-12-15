@@ -64,6 +64,13 @@ void UBehSquadKnockedDown::OnAdded(AActor* BehaviourOwner)
 	Super::OnAdded(BehaviourOwner);
 }
 
+void UBehSquadKnockedDown::OnRefreshed(UBehaviour* RefreshingBehaviour)
+{
+	Super::OnRefreshed(RefreshingBehaviour);
+	ReleaseKnockedSoldiers();
+	M_AddedWorldSeconds = GetNowSeconds();
+}
+
 void UBehSquadKnockedDown::OnRemoved(AActor* BehaviourOwner)
 {
 	// First: the suppression's end would otherwise stand the thrown soldiers up a second time from the prone pose.
@@ -144,7 +151,7 @@ float UBehSquadKnockedDown::GetNowSeconds() const
 
 float UBehSquadKnockedDown::GetStandUpAtSeconds() const
 {
-	return M_AddedWorldSeconds + BehSquadKnockedDownConstants::KnockedDownSeconds -
+	return M_AddedWorldSeconds + M_LifeTimeDuration -
 		BehSquadKnockedDownConstants::GetUpSeconds;
 }
 
@@ -199,7 +206,7 @@ void UBehSquadKnockedDown::BeginStandUp(FKnockedSoldier& Knocked, const float No
 		return;
 	}
 	// Fitted to the time left, so he is up as the behaviour ends.
-	const float SecondsLeft = M_AddedWorldSeconds + KnockedDownSeconds - NowSeconds;
+	const float SecondsLeft = M_AddedWorldSeconds + M_LifeTimeDuration - NowSeconds;
 	const float PlayRate = StandUpClip->GetPlayLength() / FMath::Max(SecondsLeft, MinPhaseSeconds);
 	Knocked.Montage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
 		StandUpClip, KnockSlotName, StandUpBlendInSeconds, StandUpBlendOutSeconds, PlayRate);

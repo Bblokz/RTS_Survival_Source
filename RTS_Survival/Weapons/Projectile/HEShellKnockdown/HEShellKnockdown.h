@@ -32,6 +32,18 @@ struct RTS_SURVIVAL_API FHEShellKnockdown
 	static float GetRadius(EWeaponShellType ShellType, int32 CalibreMm);
 
 	/**
+	 * @brief Shares the blast fall and suppression behaviour with explicitly sized ground charges.
+	 * @param World The impact world.
+	 * @param Impact Blast centre.
+	 * @param RadiusCm Horizontal reach in centimetres.
+	 * @param OwningPlayer Used to resolve hostility at detonation.
+	 * @param bIncludeFriendlies Only shells can opt into friendly knockdown.
+	 * @return Counts reached and thrown flat.
+	 */
+	static FHEShellKnockdownResult KnockDownInRadius(UWorld* World, const FVector& Impact, float RadiusCm,
+	                                                 int32 OwningPlayer, bool bIncludeFriendlies);
+
+	/**
 	 * @brief Knocks over the soldiers around a shell's impact.
 	 * @param World The world the shell exploded in.
 	 * @param Impact Where the shell exploded.

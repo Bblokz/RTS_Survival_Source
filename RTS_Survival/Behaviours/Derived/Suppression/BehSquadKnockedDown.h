@@ -47,6 +47,7 @@ public:
 
 protected:
 	virtual void OnAdded(AActor* BehaviourOwner) override;
+	virtual void OnRefreshed(UBehaviour* RefreshingBehaviour) override;
 	virtual void OnRemoved(AActor* BehaviourOwner) override;
 	virtual void OnTick(const float DeltaTime) override;
 
