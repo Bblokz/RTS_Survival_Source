@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "TimerManager.h"
 
@@ -142,6 +143,8 @@ void UStealthTechComponent::RestoreOriginalMaterialsAndClearCache()
 		RestoreOriginalMaterialsForMesh(MeshMaterials);
 	}
 	M_MeshMaterials.Empty();
+	// The cached materials are the camo from before stealth; a promotion while stealthed found no camo to swap.
+	FRTS_VeterancyCamo::ReapplyForCurrentLevel(GetOwner());
 }
 
 void UStealthTechComponent::RestoreOriginalMaterialsForMesh(

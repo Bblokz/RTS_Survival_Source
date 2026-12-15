@@ -57,6 +57,8 @@ struct FUnitPortraitLookOverride
 	FString BackdropMeshPath;
 	// Extra yaw (degrees) for every camera of this entry: pictures an add-on from the side its building leaves open.
 	float ViewYawOffset = 0.f;
+	// Veterancy level index whose veterancy camo the unit wears (FRTS_VeterancyCamo); below zero keeps its camo.
+	int32 VeterancyLevelIndex = INDEX_NONE;
 };
 
 /** One vehicle of the capture list: the file name stem and the Blueprint class to spawn. */

@@ -11,6 +11,7 @@ class UNiagaraSystem;
 class USoundAttenuation;
 class USoundBase;
 class USoundConcurrency;
+class UVeterancyCamoData;
 
 /**
  * @brief Defines the shared veterancy FX assets used by the game state cache.
@@ -45,6 +46,10 @@ public:
 	// LevelUpBehaviourPerLevel of its own; a squad Blueprint that fills its own list keeps that list.
 	UPROPERTY(EditAnywhere, Config, Category="Veterancy Level-Up")
 	TArray<TSoftClassPtr<UBehaviour>> M_DefaultSquadLevelUpBehaviours;
+
+	// Veterancy camos tracked vehicles switch to at a veterancy level (see UVeterancyCamoData).
+	UPROPERTY(EditAnywhere, Config, Category="Veterancy Camo")
+	TSoftObjectPtr<UVeterancyCamoData> M_VeterancyCamoData;
 
 	static const UVeterancyFXSettings* Get();
 };

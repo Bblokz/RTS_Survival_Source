@@ -4,6 +4,7 @@
 #include "TrackedTankMaster.h"
 
 #include "TrackedAnimationInstance.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -474,6 +475,7 @@ void ATrackedTankMaster::OnUnitLevelUp(const int32 Level, const EVeterancyIconSe
 {
 	OnLevelUp_UpdateHealthbarRankIcon(Level, IconSetUsed);
 	HandleVoiceLineOnLevelUp();
+	FRTS_VeterancyCamo::ApplyForLevel(this, Level);
 	BP_OnUnitLevelUp();
 }
 

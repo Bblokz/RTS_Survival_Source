@@ -41,6 +41,7 @@
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
@@ -82,6 +83,7 @@ namespace UnitPortraitConstants
 	const TCHAR* const TeamColorOption = TEXT("TeamColor=");
 	const TCHAR* const BackdropOption = TEXT("Backdrop=");
 	const TCHAR* const ViewYawOption = TEXT("ViewYaw=");
+	const TCHAR* const VeterancyOption = TEXT("Veterancy=");
 	// Custom primitive data 0 holds the faction flag atlas index (FRTS_FactionFlags); team colour uses 4-7 (RGBA).
 	constexpr int32 TeamColorPrimitiveDataIndex = 4;
 	constexpr int32 MinTeamColorComponents = 3;
@@ -287,6 +289,13 @@ void UUnitPortraitCaptureSubsystem::TickSpawningUnit()
 	M_UnitSpawnLocation = M_Unit->GetActorLocation();
 	SpawnBackdrop(Entry);
 	const int32 SwappedSlots = ApplyLookOverride();
+	if (Entry.LookOverride.VeterancyLevelIndex >= 0)
+	{
+		// Loads the veterancy materials asynchronously; settling waits for loading before the shots.
+		FRTS_VeterancyCamo::ApplyForLevel(M_Unit.Get(), Entry.LookOverride.VeterancyLevelIndex);
+		UE_LOG(LogRTSUnitPortrait, Display, TEXT("RTS_PORTRAIT %s veterancy camo for level %d"), *Entry.Name,
+		       Entry.LookOverride.VeterancyLevelIndex);
+	}
 	if (Entry.LookOverride.bHasTeamColor || not Entry.LookOverride.SwapToMaterialPath.IsEmpty())
 	{
 		UE_LOG(LogRTSUnitPortrait, Display, TEXT("RTS_PORTRAIT %s look: %d slots swapped to %s, team colour %s"),
@@ -813,6 +822,11 @@ void UUnitPortraitCaptureSubsystem::ParseLookOverride(const FString& OptionsText
 		if (Option.StartsWith(ViewYawOption))
 		{
 			OutLookOverride.ViewYawOffset = FCString::Atof(*Option.RightChop(FCString::Strlen(ViewYawOption)));
+			continue;
+		}
+		if (Option.StartsWith(VeterancyOption))
+		{
+			OutLookOverride.VeterancyLevelIndex = FCString::Atoi(*Option.RightChop(FCString::Strlen(VeterancyOption)));
 			continue;
 		}
 		if (Option.StartsWith(BackdropOption))
