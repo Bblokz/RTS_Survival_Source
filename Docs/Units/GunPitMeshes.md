@@ -39,7 +39,7 @@ It also turns Nanite off through `StaticMeshEditorSubsystem.set_nanite_settings(
 | Mesh | Source triangles | LOD0 now |
 |---|---|---|
 | `SM_GerPit_Howitzer` | 85,238 | 36,004 |
-| `SM_GerPit_Flak` | 60,476 | 25,559 |
+| `SM_GerPit_Flak` | 60,476 | 25,559 (raised plinth since 2026-12-15: 26,141 faces, 25,939 verts LOD0) |
 | `SM_GerPit_Pak` | 42,522 | 17,970 (raised drum since 2026-12-15: 11,444 verts LOD0) |
 | `SM_B4Pit_Sandbags` | 74,826 | 26,188 |
 | `SM_BS3Pit` | 109,618 | 38,366 |

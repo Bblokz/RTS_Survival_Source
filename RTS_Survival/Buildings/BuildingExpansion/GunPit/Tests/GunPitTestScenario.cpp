@@ -82,6 +82,7 @@ namespace GunPitTestPrivate
 	const FVector FlakLoaderSpot(-97.92f, 85.05f, 0.f);
 	constexpr float PakViewScale = 0.8f;
 	constexpr float RaisedPakGunHeight = 284.f;
+	constexpr float RaisedFlakGunHeight = 104.f;
 
 	const TCHAR* const DShKPitClassPath =
 		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusDShKPit/Rus_BXP_DShKPit.Rus_BXP_DShKPit_C");
@@ -133,11 +134,16 @@ namespace GunPitTestPrivate
 		                                     PakViewScale);
 		RaisedPak.bChecksGunHeight = true;
 		RaisedPak.ExpectedGunHeight = RaisedPakGunHeight;
+		// The Flak 37 pit stands on a 1 m concrete plinth since 2026-12-15.
+		FGunPitUnderTest RaisedFlak = MakePit(TEXT("flak37"), TEXT("Flak37"), TEXT("SM_GerPit_Flak"), FlakLoaderSpot,
+		                                      PakViewScale);
+		RaisedFlak.bChecksGunHeight = true;
+		RaisedFlak.ExpectedGunHeight = RaisedFlakGunHeight;
 		return {
 			RaisedPak,
 			MakePit(TEXT("lefh18"), TEXT("LeFH18"), TEXT("SM_GerPit_Howitzer"), HowitzerLoaderSpot, 1.f),
 			MakePit(TEXT("sfh18"), TEXT("SFH18"), TEXT("SM_GerPit_Howitzer"), HowitzerLoaderSpot, 1.f),
-			MakePit(TEXT("flak37"), TEXT("Flak37"), TEXT("SM_GerPit_Flak"), FlakLoaderSpot, PakViewScale),
+			RaisedFlak,
 		};
 	}
 

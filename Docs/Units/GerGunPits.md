@@ -9,7 +9,7 @@ They are built from the Field Defenses tab of the German HQ's training menu: the
 | Pak 40 Pit | `BTX_GerPak40Pit` | `Pak40_3_L46_75MM_TW`, direct fire | the low ring (3 courses, inner radius 400) on a raised concrete drum, deck 2.8 m up; fires over trenches and foxholes | 380 / 200 | 1800 |
 | leFH 18 Pit | `BTX_GerLeFH18Pit` | `LeFH_18_105MM_TW`, artillery | high ring (5 courses), inner radius 520, posts and camo canvas | 620 / 320 | 1400 |
 | sFH 18 Pit | `BTX_GerSFH18Pit` | `sFH18_150MM_TW`, artillery | as the leFH pit | 950 / 520 | 1400 |
-| Flak 37 Pit | `BTX_GerFlak37Pit` | `Flak36_37MM_Pit`: anti-aircraft and ground, 6-round clips, 4.5 s clip change | ring like the Pak's (4 courses), inner radius 430, camo drapes | 420 / 220 | 1100 |
+| Flak 37 Pit | `BTX_GerFlak37Pit` | `Flak36_37MM_Pit`: anti-aircraft and ground, 6-round clips, 4.5 s clip change | ring like the Pak's (4 courses), inner radius 430, camo drapes | 420 / 220 | 1400 (on a 1 m concrete plinth since 2026-12-15, see "Raised Flak 37 pit") |
 
 Game data (build time, vision, health ×0.9 / 1.1 / 1.25 / 0.9 of the heavy bunker, resistances, abilities) lives in `BxpHelpers::GerBxpData::InitGerGunPitBxpData` ([BxpDataHelpers.h](../../RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h)). Costs are in `DeveloperSettings::GameBalance::UnitCosts::Bxps`.
 
@@ -160,10 +160,24 @@ The gun shoots over friendly trenches and Panzerschreck foxholes. It uses only e
 - Mesh: `Source/Tools/GerPakRaised/pr_production.py` (Blender; reads `GerDefenses/Exports/SM_GerPit_Pak_Opt.fbx`), then `pr_import.py` (headless, legacy FBX importer for the 26 UCX hulls; it deletes the mesh and imports a fresh one at the same path).
 - Expansion: `pr_bxp.py`. `Howitzer` at z 284, the selection box on the drum, the progress bar at z 630, and no `TrenchAnchors` component (the mesh has no trench port).
 - Capture object: `pr_capture.py` (`PR_CAPTURE_APPLY=1`) lifts the gun, the props and the aim points by 280 and widens the border ring.
-- `pr_capture2.py` scales the hidden `CapturePoints` component ×10, so the capture spots stand 10 m out on the ground instead of inside the drum. It also puts the two dirt decals back on the ground behind the drum, at 9.6 m.
+- `pr_capture2.py` meant to scale the hidden `CapturePoints` component ×10 and the expansion's selection box, decal, progress bar and nav modifier, but they are inherited components: those edits went to the parent Blueprint's template and were lost. `Source/Tools/GerFlakRaised/fr_inherited_fix.py` sets them on the child's override (`SubobjectDataBlueprintFunctionLibrary.get_object_for_blueprint`) since 2026-12-15. The dirt decals (class defaults) did move to the ground behind the drum, at 9.6 m.
 - `pr_lods.py` pins the LOD screen sizes to `SM_GerPit_Flak`'s (the automatic values changed between imports).
 - Survival POI and start-content radius 900 for `BP_CaptureGerPit_Pak40`; the Strike Division skirmish AI's `PitFootprintClearance` is 900.
 - Live fire (`-GerPitValidate`, 2026-12-15): the shell leaves at z 398 (the deck is at 284) at 137 m/s, is already 11.5 m out at the first sample, and passes 9 cm from the ground target 36 m away. The close-range dead zone is not measured.
+
+## Raised Flak 37 pit
+
+Since 2026-12-15 the Flak 37 pit stands with its sandbags on 1 m of German concrete (concept FL_D "Kasemattensockel_Einschnitt" of
+`Saved/GerFlakRaised/Concepts/v01`): a 12.9 m square plinth with chamfered corners, steel ammunition hatches in both flanks, and a
+concrete-lined cut in its rear face. The field trench runs into the cut; a short stair at its inner end climbs to the deck.
+The trench port stays functional: `TrenchPort_Rear` moved from (-558, 0, 0) to the plinth face (-645, 0, 0), still at ground level and the same
+rotation, so the trench kit and `SM_GerPit_Flak_TrenchNeck_Rear` join as before. Slots `GerPit_Atlas`, `GerPit_Ammo`, `GerPit_Sandbag` and `GerPit_Steel`.
+
+- Mesh: `Source/Tools/GerFlakRaised/fr_export_pit.py` exports the old asset's LOD0 (the source FBX is under `GerDefenses/Exports/TrenchAnchors/Flak`), `fr_production.py` (Blender) lifts it 1 m and builds the plinth and 21 UCX hulls, `fr_import.py` imports a fresh asset, adds the socket and pins the old LOD screen sizes.
+- Expansion: `Howitzer` at z 104 (`fr_bxp_fix.py`); selection box, decal, progress bar (z 410) and nav modifier by `fr_inherited_fix.py`. `TrenchAnchors` stays.
+- Capture object: gun, props and aim points +100 (`fr_bxp_capture.py`), capture spots 8.2 m out, border ring 8 m, dirt on the ground beside the trench.
+- Construction footprint 1400 × 1400; survival POI and start-content radius 820 for `BP_CaptureGerPit_Flak37`.
+- `-GerPitValidate` checks `flak37_gun_at_pit_height` (104); the trench anchor and trench mouse tests expect the port at -645.
 - `GunPitProjectileFlightWatch`: the launch search reach now grows with the shell's speed times the time since the counted shot. The Pak shell was never tracked before, with the old pit too.
 - A lit render of the built pit with a trench and a Panzerschreck foxhole: `Saved/GerPakRaised/scenes/BUILT.json` through `pr_render.py` (`PR_ONLY=BUILT`).
 - Footprint rule 1800 × 1800.

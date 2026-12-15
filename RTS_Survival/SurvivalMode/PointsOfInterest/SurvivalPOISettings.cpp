@@ -233,7 +233,8 @@ void USurvivalPointsOfInterestSettings::FillDefaults_BattlefieldPools()
 	Pools.Add(MakePool(SurvivalPOIPools::GunPit, {
 		// The Pak 40 pit stands on a concrete drum since 2026-12-15; its slab feet reach about 8.8 m out.
 		MakeClass(GerPits, TEXT("BP_CaptureGerPit_Pak40"), 900.f, Pivot, 1.f, 12.f),
-		MakeClass(GerPits, TEXT("BP_CaptureGerPit_Flak37"), 620.f, Pivot, 0.8f, 12.f),
+		// The Flak 37 pit stands on a 13 m square concrete plinth since 2026-12-15.
+		MakeClass(GerPits, TEXT("BP_CaptureGerPit_Flak37"), 820.f, Pivot, 0.8f, 12.f),
 		MakeClass(GerPits, TEXT("BP_CaptureGerPit_TwinMG42"), 560.f, Pivot, 1.f, 12.f),
 		MakeClass(GerPits, TEXT("BP_CaptureGerPit_Mortar"), 560.f, Pivot, 0.8f, 12.f),
 		MakeClass(GerPits, TEXT("BP_CaptureGerPit_Puppchen"), 560.f, Pivot, 0.6f, 12.f),

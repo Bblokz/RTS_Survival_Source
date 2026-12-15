@@ -144,8 +144,9 @@ namespace FieldDefenseTestPrivate
 	// Building the pit and digging two trenches.
 	constexpr float AnchorTrenchTimeoutSeconds = 400.f;
 	// TrenchPort_Rear of SM_GerPit_Flak, in the pit's space. The anchor tests use the Flak 37 pit since the Pak 40
-	// pit was raised onto a concrete drum (2026-12-15) and lost its trench port.
-	const FVector AnchorPitRearSocket(-558.f, 0.f, 0.f);
+	// pit was raised onto a concrete drum (2026-12-15) and lost its trench port. The Flak pit stands on a 1 m concrete
+	// plinth since the same day; its port is at ground level on the plinth's rear face, where the trench enters a cut.
+	const FVector AnchorPitRearSocket(-645.f, 0.f, 0.f);
 	// How far a click lands from the anchor; inside the snap radius.
 	constexpr float AnchorClickOffset = 200.f;
 	// The end-snapped drag runs across in front of the pit and stops beside its anchor, as a player hunting for

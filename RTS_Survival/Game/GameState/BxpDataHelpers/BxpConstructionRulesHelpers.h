@@ -134,8 +134,8 @@ namespace BxpConstructionRules
 		{EBuildingExpansionType::BTX_RusML20Pit, WithFootprint(FreeConstructionRules, 2000.f, 2000.f)},
 		// The BS-3 turns a full circle with its wide trails inside a square bag wall.
 		{EBuildingExpansionType::BTX_RusBS3Pit, WithFootprint(FreeConstructionRules, 1300.f, 1300.f)},
-		// The Flak 37 and its crew turn inside a ring like the Pak pit's, a little wider.
-		{EBuildingExpansionType::BTX_GerFlak37Pit, WithFootprint(FreeConstructionRules, 1100.f, 1100.f)},
+		// The Flak 37 pit stands on a 12.9 m square concrete plinth (2026-12-15); the trench enters a cut at its rear.
+		{EBuildingExpansionType::BTX_GerFlak37Pit, WithFootprint(FreeConstructionRules, 1400.f, 1400.f)},
 		// Small field defenses: the Puppchen's 4 m bag ring with its ammo boxes, the Panzerschreck's 3.3 m foxhole.
 		{EBuildingExpansionType::BTX_GerPuppchenPit, WithFootprint(FreeConstructionRules, 500.f, 500.f)},
 		{EBuildingExpansionType::BTX_GerPanzerschreckPit, WithFootprint(FreeConstructionRules, 400.f, 400.f)},
