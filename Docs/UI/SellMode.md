@@ -188,7 +188,7 @@ trench, and that every cap is a free trench end. After steps 1 and 2 every publi
 on a socket of a piece that is still there, and every straight left must still publish points. A trench still being dug
 and a trench without an owner must be refused.
 
-`-FieldDefenseValidateTrenchAnchor` sells the piece of its first trench that sits on the Pak 40 pit's anchor: the anchor
+`-FieldDefenseValidateTrenchAnchor` sells the piece of its first trench that sits on the Flak 37 pit's anchor: the anchor
 goes free, the neck hides and the rest of the trench is capped (`anchored_trench_piece_sold`,
 `sold_anchored_piece_frees_the_anchor_and_hides_the_neck`, `sold_anchored_piece_caps_the_rest`). Later it sells the pit
 itself with `RTSSellRules::ExecuteSale` (`anchor_pit_sold`, `sold_pit_caps_the_joined_end`).

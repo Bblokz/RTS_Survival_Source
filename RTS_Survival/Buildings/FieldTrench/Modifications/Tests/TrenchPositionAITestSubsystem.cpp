@@ -17,6 +17,7 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSTrenchPositionAITest, Log, All);
 

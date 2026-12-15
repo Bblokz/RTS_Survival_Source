@@ -81,6 +81,7 @@ namespace GunPitTestPrivate
 	// The Flak 37 team weapon's loader spot; his animation stands him on the gun's platform beside the feed.
 	const FVector FlakLoaderSpot(-97.92f, 85.05f, 0.f);
 	constexpr float PakViewScale = 0.8f;
+	constexpr float RaisedPakGunHeight = 284.f;
 
 	const TCHAR* const DShKPitClassPath =
 		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusDShKPit/Rus_BXP_DShKPit.Rus_BXP_DShKPit_C");
@@ -127,8 +128,13 @@ namespace GunPitTestPrivate
 			Pit.ViewScale = ViewScale;
 			return Pit;
 		};
+		// The Pak 40 pit stands on a concrete drum since 2026-12-15: the gun is on the deck, 2.84 m up.
+		FGunPitUnderTest RaisedPak = MakePit(TEXT("pak40"), TEXT("Pak40"), TEXT("SM_GerPit_Pak"), PakLoaderSpot,
+		                                     PakViewScale);
+		RaisedPak.bChecksGunHeight = true;
+		RaisedPak.ExpectedGunHeight = RaisedPakGunHeight;
 		return {
-			MakePit(TEXT("pak40"), TEXT("Pak40"), TEXT("SM_GerPit_Pak"), PakLoaderSpot, PakViewScale),
+			RaisedPak,
 			MakePit(TEXT("lefh18"), TEXT("LeFH18"), TEXT("SM_GerPit_Howitzer"), HowitzerLoaderSpot, 1.f),
 			MakePit(TEXT("sfh18"), TEXT("SFH18"), TEXT("SM_GerPit_Howitzer"), HowitzerLoaderSpot, 1.f),
 			MakePit(TEXT("flak37"), TEXT("Flak37"), TEXT("SM_GerPit_Flak"), FlakLoaderSpot, PakViewScale),

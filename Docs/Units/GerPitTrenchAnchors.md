@@ -10,7 +10,7 @@ Where a field trench ([../UI/FieldDefenses.md](../UI/FieldDefenses.md), Barriers
 | Pit | Footprint | Anchors | Where |
 |---|---|---|---|
 | Panzerschreck foxhole, Püppchen pit, Comm MG42 nests | 400 to 500 | 0 | |
-| Pak 40 pit | 1000 | 1 | rear (crew entrance) |
+| Pak 40 pit | 1800 | 0 | none since 2026-12-15: the pit stands on a raised concrete drum (see [GerGunPits.md](GerGunPits.md#raised-pak-40-pit)) |
 | Flak 37 pit | 1100 | 1 | rear (crew entrance) |
 | Mortar pit | 1000 | 1 | right end of the rear dogleg corridor (behind the blast wall) |
 | Twin MG42 pit | 900 (12 m wide) | 2 | outer flank of each nest |
@@ -29,7 +29,7 @@ The mortar pit's rear entrance opens into a corridor behind a blast wall, open a
 
 | Pit | Socket | Location (cm) | Yaw | In Unreal |
 |---|---|---|---|---|
-| `SM_GerPit_Pak` | `TrenchPort_Rear` | (−528, 0, 0) | 180 | yes |
+| `SM_GerPit_Pak` | none (raised pit since 2026-12-15; `SM_GerPit_Pak_TrenchNeck_Rear` stays for the mouse test) | | | |
 | `SM_GerPit_Flak` | `TrenchPort_Rear` | (−558, 0, 0) | 180 | yes |
 | `SM_GerPit_Howitzer` (leFH and sFH) | `TrenchPort_Rear` | (−648, 0, 0) | 180 | yes |
 | | `TrenchPort_RearLeft` | (−458.2, −458.2, 0) | −135 | yes |

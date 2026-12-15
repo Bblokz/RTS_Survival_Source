@@ -48,12 +48,17 @@ void FGunPitProjectileFlightWatch::Sample(const UWorld& World)
 void FGunPitProjectileFlightWatch::FindLaunchedProjectile(const UWorld& World, const float WorldSeconds)
 {
 	AProjectile* Nearest = nullptr;
-	float NearestDistance = MaximumLaunchDistance;
+	float NearestDistance = TNumericLimits<float>::Max();
+	// The shot is counted when the magazine drops, which can be a few frames after the launch: a fast shell is then
+	// already past MaximumLaunchDistance, so the reach grows with the time since the shot.
+	const float SecondsSinceShot = FMath::Max(0.f, WorldSeconds - StartSeconds) + LaunchSearchSlackSeconds;
 	for (TActorIterator<AProjectile> It(&World); It; ++It)
 	{
 		AProjectile* Candidate = *It;
 		const float Distance = FVector::Dist(Candidate->GetActorLocation(), Muzzle);
-		if (Candidate->GetVelocity().Size() < MinimumFlightSpeed || Distance >= NearestDistance)
+		const float Speed = Candidate->GetVelocity().Size();
+		const float Reach = MaximumLaunchDistance + Speed * SecondsSinceShot;
+		if (Speed < MinimumFlightSpeed || Distance >= Reach || Distance >= NearestDistance)
 		{
 			continue;
 		}
@@ -63,6 +68,26 @@ void FGunPitProjectileFlightWatch::FindLaunchedProjectile(const UWorld& World, c
 	if (not Nearest)
 	{
 		bFlightOver = WorldSeconds - StartSeconds > LaunchSearchSeconds;
+		if (bFlightOver)
+		{
+			// Why no shell was taken: the closest projectile of any speed when the search gave up.
+			const AProjectile* Closest = nullptr;
+			int32 Count = 0;
+			for (TActorIterator<AProjectile> It(&World); It; ++It)
+			{
+				++Count;
+				if (not Closest || FVector::Dist((*It)->GetActorLocation(), Muzzle)
+					< FVector::Dist(Closest->GetActorLocation(), Muzzle))
+				{
+					Closest = *It;
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("RTS_GERPIT_TEST launch_search_gave_up muzzle=%s projectiles=%d closest=%s "
+				"at=%s distance=%.0f speed=%.0f"), *Muzzle.ToCompactString(), Count, *GetNameSafe(Closest),
+			       Closest ? *Closest->GetActorLocation().ToCompactString() : TEXT("none"),
+			       Closest ? FVector::Dist(Closest->GetActorLocation(), Muzzle) : -1.f,
+			       Closest ? Closest->GetVelocity().Size() : -1.f);
+		}
 		return;
 	}
 	Projectile = Nearest;

@@ -68,6 +68,8 @@ namespace SurvivalStartContentDefaults
 	constexpr float HeavyTankWreckFootprint = 650.f;
 	constexpr float VehiclePartsFootprint = 350.f;
 	constexpr float PitFootprint = 600.f;
+	// The raised Pak 40 pit (2026-12-15): a concrete drum whose slab feet reach about 8.8 m out.
+	constexpr float RaisedPakPitFootprint = 900.f;
 	constexpr float CaptureBunkerFootprint = 750.f;
 	constexpr float CraterFootprint = 350.f;
 	constexpr float SmallCraterFootprint = 180.f;
@@ -262,7 +264,7 @@ void USurvivalStartContentSettings::InitDefaultPits()
 	constexpr bool bRandomYaw = false;
 	Pits.Pits = {
 		MakeEntry(GerPitFolder + TEXT("BP_CaptureGerPit_Flak37"), LightPitWeight, PitFootprint, bAlignToGround, bRandomYaw),
-		MakeEntry(GerPitFolder + TEXT("BP_CaptureGerPit_Pak40"), LightPitWeight, PitFootprint, bAlignToGround, bRandomYaw),
+		MakeEntry(GerPitFolder + TEXT("BP_CaptureGerPit_Pak40"), LightPitWeight, RaisedPakPitFootprint, bAlignToGround, bRandomYaw),
 		MakeEntry(GerPitFolder + TEXT("BP_CaptureGerPit_TwinMG42"), LightPitWeight, PitFootprint, bAlignToGround, bRandomYaw),
 		MakeEntry(GerPitFolder + TEXT("BP_CaptureGerPit_Mortar"), LightPitWeight, PitFootprint, bAlignToGround, bRandomYaw),
 		MakeEntry(GerPitFolder + TEXT("BP_CaptureGerPit_Puppchen"), LightPitWeight, PitFootprint, bAlignToGround, bRandomYaw),

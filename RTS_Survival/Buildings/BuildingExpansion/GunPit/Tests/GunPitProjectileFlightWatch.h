@@ -17,6 +17,8 @@ struct FGunPitProjectileFlightWatch
 	// The pit's own projectile is the moving one nearest the muzzle just after the shot.
 	static constexpr float MaximumLaunchDistance = 1000.f;
 	static constexpr float LaunchSearchSeconds = 0.5f;
+	// Added to the time since the counted shot when the search reach grows with a shell's speed.
+	static constexpr float LaunchSearchSlackSeconds = 0.1f;
 	// Pooled projectiles stop when they hit; anything slower is dormant.
 	static constexpr float MinimumFlightSpeed = 300.f;
 	static constexpr float MaximumFlightSeconds = 10.f;
