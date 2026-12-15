@@ -144,6 +144,78 @@ bool FCoverFinderThinObstacleTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCoverFinderChangedAreaMergeTest,
+	"RTS.CoverFinder.Worker.MergesChangedAreas",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCoverFinderChangedAreaMergeTest::RunTest(const FString& Parameters)
+{
+	const float CellSize = RTSCoverFinderConstants::ChangedAreaCellSize;
+	const FIntPoint ChangedCell(2, 3);
+	const FIntPoint QuietCell(-4, 1);
+	TestTrue(TEXT("A location lands in the cell it lies in"),
+		FCoverFinderAlgorithms::GetChangedAreaCell(FVector(2.5f * CellSize, 3.1f * CellSize, 500.0f)) == ChangedCell);
+	TestTrue(TEXT("Negative coordinates round down, not toward zero"),
+		FCoverFinderAlgorithms::GetChangedAreaCell(FVector(-3.5f * CellSize, 1.5f * CellSize, 0.0f)) == QuietCell);
+
+	FCoverChangedAreaScan PartialScan;
+	PartialScan.bIsPartial = true;
+	FCoverFinderAlgorithms::AppendChangedAreaCells(
+		FBox(FVector(2.2f * CellSize, 3.2f * CellSize, 0.0f), FVector(2.8f * CellSize, 3.9f * CellSize, 10.0f)),
+		PartialScan.ChangedCells);
+	TestEqual(TEXT("A box inside one cell changes that cell only"), PartialScan.ChangedCells.Num(), 1);
+	TestTrue(TEXT("A changed cell is sampled again"),
+		FCoverFinderAlgorithms::GetIsRescannedCell(ChangedCell, PartialScan));
+	TestFalse(TEXT("A quiet cell is not, while refreshing is off"),
+		FCoverFinderAlgorithms::GetIsRescannedCell(QuietCell, PartialScan));
+	const FCoverChangedAreaScan FullScan;
+	TestTrue(TEXT("A full scan samples every cell"), FCoverFinderAlgorithms::GetIsRescannedCell(QuietCell, FullScan));
+
+	FCoverChangedAreaScan RefreshingScan = PartialScan;
+	RefreshingScan.RefreshScanCount = 4;
+	int32 RefreshCount = 0;
+	for (int32 RefreshSlot = 0; RefreshSlot < RefreshingScan.RefreshScanCount; ++RefreshSlot)
+	{
+		RefreshingScan.RefreshSlot = RefreshSlot;
+		RefreshCount += FCoverFinderAlgorithms::GetIsRescannedCell(QuietCell, RefreshingScan) ? 1 : 0;
+	}
+	TestEqual(TEXT("A quiet cell is refreshed in exactly one slot of each round"), RefreshCount, 1);
+
+	FRTSCoverPoint QuietPoint;
+	QuietPoint.Location = FVector(-3.5f * CellSize, 1.5f * CellSize, 0.0f);
+	FRTSCoverPoint OldChangedPoint;
+	OldChangedPoint.Location = FVector(2.5f * CellSize, 3.5f * CellSize, 0.0f);
+	TMap<FIntPoint, TArray<FRTSCoverPoint>> KeptCandidatesByCell;
+	KeptCandidatesByCell.Add(QuietCell, {QuietPoint});
+	KeptCandidatesByCell.Add(ChangedCell, {OldChangedPoint});
+
+	TArray<FRTSCoverPoint> MergedCandidates;
+	const int32 KeptCount = FCoverFinderAlgorithms::AppendKeptCellCandidates(
+		KeptCandidatesByCell, PartialScan, MergedCandidates);
+	TestEqual(TEXT("Only the quiet cell's cover is kept"), KeptCount, 1);
+	TestTrue(TEXT("The kept cover is the quiet cell's"),
+		MergedCandidates.Num() == 1 && MergedCandidates[0].Location.Equals(QuietPoint.Location));
+
+	// The changed cell was sampled again and found nothing there any more.
+	FCoverFinderAlgorithms::ReplaceRescannedCellCandidates(
+		KeptCandidatesByCell, PartialScan, TMap<FIntPoint, TArray<FRTSCoverPoint>>());
+	TestFalse(TEXT("Cover of a changed cell that found nothing is dropped"), KeptCandidatesByCell.Contains(ChangedCell));
+	TestTrue(TEXT("Cover of a quiet cell stays kept"), KeptCandidatesByCell.Contains(QuietCell));
+
+	TMap<FIntPoint, TArray<FRTSCoverPoint>> FullScanCandidates;
+	FullScanCandidates.Add(ChangedCell, {OldChangedPoint});
+	FCoverFinderAlgorithms::ReplaceRescannedCellCandidates(KeptCandidatesByCell, FullScan, MoveTemp(FullScanCandidates));
+	TestTrue(TEXT("A full scan replaces all kept cover"),
+		KeptCandidatesByCell.Num() == 1 && KeptCandidatesByCell.Contains(ChangedCell));
+
+	TArray<FVector> SampleLocations = {QuietPoint.Location, OldChangedPoint.Location};
+	FCoverFinderAlgorithms::KeepRescannedSampleLocations(SampleLocations, PartialScan);
+	TestTrue(TEXT("A partial plan keeps only the samples of changed cells"),
+		SampleLocations.Num() == 1 && SampleLocations[0].Equals(OldChangedPoint.Location));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FCoverFinderReaimTest,
 	"RTS.CoverFinder.Worker.ReaimsSlantedHits",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -180,6 +252,21 @@ bool FCoverFinderReaimTest::RunTest(const FString& Parameters)
 	FCoverTraceObservation MissedTrace;
 	TestFalse(TEXT("A miss needs no second look"), FCoverFinderAlgorithms::TryBuildReaimedSample(
 		SampleLocation, ProbeDirection, MissedTrace, Settings, ReaimedSample));
+
+	// A wall on a grid line is hit squarely, but from beyond the search distance: it still gets its own probe.
+	FCoverTraceObservation FarSquareTrace = SquareTrace;
+	FarSquareTrace.Distance = Settings.MaximumCoverSearchDistance + 2.5f;
+	FCoverFocusedSample FacingSample;
+	TestTrue(TEXT("A square hit seen from afar gets a probe in front of it"), FCoverFinderAlgorithms::TryBuildFacingSample(
+		SampleLocation, ProbeDirection, FarSquareTrace, Settings, FacingSample));
+	const FVector FarHitLocation = SampleLocation + ProbeDirection * FarSquareTrace.Distance;
+	TestTrue(TEXT("That probe looks at the spot that was hit"), FacingSample.AimLocation.Equals(FarHitLocation, 0.1f));
+	TestTrue(TEXT("That probe stands a capsule clear of the surface, on the side it was seen from"),
+		FacingSample.Location.Equals(
+			FarHitLocation - ProbeDirection * FCoverFinderAlgorithms::GetProbeStandOffDistance(Settings),
+			0.1f));
+	TestFalse(TEXT("A miss gets no probe in front of it"), FCoverFinderAlgorithms::TryBuildFacingSample(
+		SampleLocation, ProbeDirection, MissedTrace, Settings, FacingSample));
 	return true;
 }
 

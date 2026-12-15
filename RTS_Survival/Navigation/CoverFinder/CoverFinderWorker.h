@@ -12,6 +12,12 @@ struct FCoverSamplePlanResult
 	TArray<FVector> SampleLocations;
 	float WorkerMilliseconds = 0.0f;
 	bool bWasTruncated = false;
+
+	// Samples a full scan of the same areas would have; more than SampleLocations when only changed areas are sampled.
+	int32 FullScanSampleCount = 0;
+
+	// False when a partial scan was asked for but sampled everything, because too much had changed.
+	bool bIsPartial = false;
 };
 
 struct FCoverGenerationResult
@@ -20,6 +26,24 @@ struct FCoverGenerationResult
 	TArray<FRTSCoverPoint> CoverPoints;
 	int32 RawCandidateCount = 0;
 	float WorkerMilliseconds = 0.0f;
+
+	// Candidates of the cells a partial scan did not sample, kept from earlier scans.
+	int32 KeptCandidateCount = 0;
+
+	// Verification only: points the full scan published that the partial merge would not have, and the reverse.
+	// INDEX_NONE when the scan was not verified.
+	int32 VerifyOnlyInFullCount = INDEX_NONE;
+	int32 VerifyOnlyInPartialCount = INDEX_NONE;
+	// Of the points above, those with no point of the same cover type within the point spacing on the other side:
+	// cover a partial scan would really have lost or invented, not a neighbouring duplicate kept instead.
+	int32 VerifyUnmatchedFullCount = INDEX_NONE;
+	int32 VerifyUnmatchedPartialCount = INDEX_NONE;
+	// Unmatched full-scan points that lie in cells the partial scan would have kept: changes the tracking missed.
+	int32 VerifyUnmatchedFullInKeptCellsCount = INDEX_NONE;
+	// Of those, the ones in a cell beside a changed cell: a sign the changed area was not widened far enough.
+	int32 VerifyUnmatchedFullNearChangedCount = INDEX_NONE;
+	// A few unmatched full-scan points, for the log.
+	TArray<FRTSCoverPoint> VerifyUnmatchedFullSamples;
 };
 
 /** Pure-data cover algorithms shared by the worker and automation tests. */
@@ -125,6 +149,23 @@ public:
 		FCoverFocusedSample& OutSample);
 
 	/**
+	 * @brief Builds a probe that stands a soldier's stand-off in front of the spot another probe hit, facing it.
+	 * Used for a surface that was seen from too far away to be judged from where it was seen.
+	 * @param SampleLocation Navigable position the first probe was fired from.
+	 * @param SearchDirection Direction of the first probe.
+	 * @param SurfaceTrace What that probe hit.
+	 * @param Settings Immutable settings for this generation.
+	 * @param OutSample Probe that faces the hit surface squarely.
+	 * @return False when the first probe hit nothing.
+	 */
+	static bool TryBuildFacingSample(
+		const FVector& SampleLocation,
+		const FVector& SearchDirection,
+		const FCoverTraceObservation& SurfaceTrace,
+		const FCoverFinderSettingsSnapshot& Settings,
+		FCoverFocusedSample& OutSample);
+
+	/**
 	 * @brief Decides from the probes of one direction whether a soldier can lie behind what the lower probe hit.
 	 * Regular cover always wins: this only passes where the hit is no crouch cover.
 	 * @param DirectionObservation Lower, crouch and fire-over probes of one direction.
@@ -175,6 +216,48 @@ public:
 		const FCoverSocketNameParts& NameParts,
 		ERTSCoverType& OutCoverType);
 
+	/** @return The changed-area cell a location lies in. */
+	static FIntPoint GetChangedAreaCell(const FVector& Location);
+
+	/** @brief Adds every changed-area cell the box overlaps horizontally. */
+	static void AppendChangedAreaCells(const FBox& Area, TSet<FIntPoint>& InOutCells);
+
+	/** @return True when a scan samples this cell again: always for a full scan, else when changed or due a refresh. */
+	static bool GetIsRescannedCell(const FIntPoint& Cell, const FCoverChangedAreaScan& ChangedArea);
+
+	/**
+	 * @brief Adds the candidates kept from earlier scans for every cell the scan does not sample again.
+	 * @param KeptCandidatesByCell Candidates of earlier scans, by the cell of the grid position that found them.
+	 * @param ChangedArea What the scan samples again.
+	 * @param InOutCandidates The scan's own candidates; receives the kept ones.
+	 * @return How many kept candidates were added.
+	 */
+	static int32 AppendKeptCellCandidates(
+		const TMap<FIntPoint, TArray<FRTSCoverPoint>>& KeptCandidatesByCell,
+		const FCoverChangedAreaScan& ChangedArea,
+		TArray<FRTSCoverPoint>& InOutCandidates);
+
+	/**
+	 * @brief Replaces the kept candidates of every cell the scan sampled again by what it found there. A full
+	 * scan replaces them all, so cells where nothing is found any more lose their old cover.
+	 * @param InOutKeptCandidatesByCell Kept candidates by cell.
+	 * @param ChangedArea What the scan sampled again.
+	 * @param RescannedCandidatesByCell The scan's candidates by cell.
+	 */
+	static void ReplaceRescannedCellCandidates(
+		TMap<FIntPoint, TArray<FRTSCoverPoint>>& InOutKeptCandidatesByCell,
+		const FCoverChangedAreaScan& ChangedArea,
+		TMap<FIntPoint, TArray<FRTSCoverPoint>>&& RescannedCandidatesByCell);
+
+	/**
+	 * @brief Keeps only the sample locations in cells the scan samples again.
+	 * @param InOutSampleLocations Full scan plan; reduced to the partial plan.
+	 * @param ChangedArea What the scan samples again.
+	 */
+	static void KeepRescannedSampleLocations(
+		TArray<FVector>& InOutSampleLocations,
+		const FCoverChangedAreaScan& ChangedArea);
+
 	static bool GetIsSameSurface(
 		const FCoverTraceObservation& FirstTrace,
 		const FCoverTraceObservation& SecondTrace,
@@ -202,10 +285,20 @@ public:
 	virtual uint32 Run() override;
 	virtual void Stop() override;
 
+	/**
+	 * @brief Starts a generation. Environment generations keep their candidates by cell for the next partial scan.
+	 * @param Generation Generation the following requests belong to.
+	 * @param TileBounds Areas to sample; always those of a full scan, a partial scan filters the plan.
+	 * @param Settings Immutable settings for this generation.
+	 * @param bIsEnvironmentScan False for the landscape scan, whose cover is never kept by cell.
+	 * @param ChangedArea Which cells an environment scan samples again.
+	 */
 	void EnqueuePlanRequest(
 		uint64 Generation,
 		TArray<FBox>&& TileBounds,
-		const FCoverFinderSettingsSnapshot& Settings);
+		const FCoverFinderSettingsSnapshot& Settings,
+		bool bIsEnvironmentScan = false,
+		const FCoverChangedAreaScan& ChangedArea = FCoverChangedAreaScan());
 	void EnqueueObservationChunk(uint64 Generation, TArray<FCoverProbeObservation>&& Observations);
 
 	// Adds candidates that were classified in an earlier generation and are known to be unchanged.
@@ -232,6 +325,8 @@ private:
 		TArray<FBox> TileBounds;
 		TArray<FCoverProbeObservation> Observations;
 		TArray<FRTSCoverPoint> Candidates;
+		FCoverChangedAreaScan ChangedArea;
+		bool bIsEnvironmentScan = false;
 	};
 
 	TQueue<FWorkerRequest, EQueueMode::Spsc> M_RequestQueue;
@@ -243,7 +338,18 @@ private:
 
 	uint64 M_ActiveGeneration = 0;
 	FCoverFinderSettingsSnapshot M_ActiveSettings;
-	TArray<FRTSCoverPoint> M_ActiveRawCandidates;
+	FCoverChangedAreaScan M_ActiveChangedArea;
+	bool bM_ActiveIsEnvironmentScan = false;
+
+	// Candidates of this generation that are not kept by cell: the landscape scan's, and those of thin obstacle
+	// rings, which the game thread keeps per obstacle and sends again on every scan.
+	TArray<FRTSCoverPoint> M_ActiveUnkeptCandidates;
+
+	// Candidates of this environment generation by the cell of the grid position that found them.
+	TMap<FIntPoint, TArray<FRTSCoverPoint>> M_ActiveCandidatesByCell;
+
+	// Worker thread only: environment candidates of earlier scans by cell, merged into partial scans.
+	TMap<FIntPoint, TArray<FRTSCoverPoint>> M_KeptCandidatesByCell;
 	double M_ActiveWorkerSeconds = 0.0;
 
 	void TriggerWorker();
@@ -252,4 +358,21 @@ private:
 	void ProcessObservations(FWorkerRequest&& Request);
 	void ProcessAppendCandidates(FWorkerRequest&& Request);
 	void ProcessFinalize(const FWorkerRequest& Request);
+
+	/**
+	 * @brief Verification only: what the partial merge would publish for this full scan, measured against it.
+	 * @param FullScanPoints What the full scan publishes.
+	 * @param UnkeptCandidates This scan's candidates that are not kept by cell; the same for both merges.
+	 * @param InOutResult Receives the two difference counts.
+	 */
+	/** Counts a full-scan point the partial merge lacks, by where it lies relative to the changed cells. */
+	static void CountUnmatchedFullPoint(
+		const FRTSCoverPoint& UnmatchedPoint,
+		const FCoverChangedAreaScan& PartialArea,
+		FCoverGenerationResult& InOutResult);
+
+	void VerifyPartialMerge(
+		const TArray<FRTSCoverPoint>& FullScanPoints,
+		const TArray<FRTSCoverPoint>& UnkeptCandidates,
+		FCoverGenerationResult& InOutResult) const;
 };

@@ -54,6 +54,20 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="Cover Search", meta=(ClampMin="0.05", UIMin="0.35", UIMax="10.0", Units="ms"))
 	float M_FirstScanGameThreadBudgetMilliseconds = 4.0f;
 
+	// A rescan samples only the areas around bodies that appeared, moved or disappeared since the scan before (a
+	// broken wall, a new wreck, a driving tank) and keeps the cover found elsewhere. A full rescan of a large map
+	// takes over a minute at the budget above, so without this cover lags the battle by that much. The first scan,
+	// a changed setting and RTS.CoverFinder.Rescan still sample everything; so does a rescan where over half changed.
+	UPROPERTY(Config, EditAnywhere, Category="Cover Search")
+	bool bM_RescanOnlyChangedAreas = true;
+
+	// Each rescan of only the changed areas also samples one in this many parts of the map again, so cover kept
+	// from earlier scans is renewed every this many rescans even where no body changed (a navmesh change, for
+	// instance). Zero never renews it.
+	UPROPERTY(Config, EditAnywhere, Category="Cover Search", meta=(ClampMin="0", UIMin="0", UIMax="120",
+		EditCondition="bM_RescanOnlyChangedAreas"))
+	int32 M_ChangedAreaRefreshScans = 30;
+
 	UPROPERTY(Config, EditAnywhere, Category="Automatic Cover")
 	bool bM_EnableAutomaticCoverUse = true;
 
@@ -274,6 +288,15 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category="Cover Classification", meta=(ClampMin="60.0", UIMin="60.0", UIMax="300.0", Units="cm"))
 	float M_MaximumCoverSearchDistance = 175.0f;
+
+	// A wall that runs along a line of the search grid, on it or just beside it, is further than the search
+	// distance from the grid positions on either side, while the positions on the line itself are inside it: it
+	// got no cover at all. With this on, a grid position also looks one grid step plus a soldier's radius far
+	// along the grid axes, and what it only sees out there is probed once more from right in front of it.
+	// The probes that found cover without this are unchanged; where such an extra probe finds the same spot as
+	// one of them, one of the two points is kept, so a point may sit a few tens of centimetres from where it was.
+	UPROPERTY(Config, EditAnywhere, Category="Cover Classification")
+	bool bM_LookFurtherAlongGridAxes = true;
 
 	// Minimum edge-to-edge opening that must fit the full standing capsule before a side peek is published.
 	UPROPERTY(Config, EditAnywhere, Category="Cover Classification", meta=(ClampMin="80.0", UIMin="80.0", UIMax="250.0", Units="cm"))

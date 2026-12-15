@@ -403,6 +403,95 @@ TArray<FVector> FCoverFinderAlgorithms::BuildSamplePlan(
 	return SampleLocations;
 }
 
+FIntPoint FCoverFinderAlgorithms::GetChangedAreaCell(const FVector& Location)
+{
+	return FIntPoint(
+		FMath::FloorToInt32(Location.X / RTSCoverFinderConstants::ChangedAreaCellSize),
+		FMath::FloorToInt32(Location.Y / RTSCoverFinderConstants::ChangedAreaCellSize));
+}
+
+void FCoverFinderAlgorithms::AppendChangedAreaCells(const FBox& Area, TSet<FIntPoint>& InOutCells)
+{
+	if (Area.IsValid == 0)
+	{
+		return;
+	}
+	const FIntPoint MinimumCell = GetChangedAreaCell(Area.Min);
+	const FIntPoint MaximumCell = GetChangedAreaCell(Area.Max);
+	for (int32 CellX = MinimumCell.X; CellX <= MaximumCell.X; ++CellX)
+	{
+		for (int32 CellY = MinimumCell.Y; CellY <= MaximumCell.Y; ++CellY)
+		{
+			InOutCells.Add(FIntPoint(CellX, CellY));
+		}
+	}
+}
+
+bool FCoverFinderAlgorithms::GetIsRescannedCell(const FIntPoint& Cell, const FCoverChangedAreaScan& ChangedArea)
+{
+	if (not ChangedArea.bIsPartial || ChangedArea.ChangedCells.Contains(Cell))
+	{
+		return true;
+	}
+	if (ChangedArea.RefreshScanCount <= 0)
+	{
+		return false;
+	}
+	const uint32 RefreshScanCount = static_cast<uint32>(ChangedArea.RefreshScanCount);
+	return GetTypeHash(Cell) % RefreshScanCount == static_cast<uint32>(ChangedArea.RefreshSlot) % RefreshScanCount;
+}
+
+int32 FCoverFinderAlgorithms::AppendKeptCellCandidates(
+	const TMap<FIntPoint, TArray<FRTSCoverPoint>>& KeptCandidatesByCell,
+	const FCoverChangedAreaScan& ChangedArea,
+	TArray<FRTSCoverPoint>& InOutCandidates)
+{
+	int32 AppendedCount = 0;
+	for (const TPair<FIntPoint, TArray<FRTSCoverPoint>>& KeptCell : KeptCandidatesByCell)
+	{
+		if (GetIsRescannedCell(KeptCell.Key, ChangedArea))
+		{
+			continue;
+		}
+		InOutCandidates.Append(KeptCell.Value);
+		AppendedCount += KeptCell.Value.Num();
+	}
+	return AppendedCount;
+}
+
+void FCoverFinderAlgorithms::ReplaceRescannedCellCandidates(
+	TMap<FIntPoint, TArray<FRTSCoverPoint>>& InOutKeptCandidatesByCell,
+	const FCoverChangedAreaScan& ChangedArea,
+	TMap<FIntPoint, TArray<FRTSCoverPoint>>&& RescannedCandidatesByCell)
+{
+	if (not ChangedArea.bIsPartial)
+	{
+		InOutKeptCandidatesByCell = MoveTemp(RescannedCandidatesByCell);
+		return;
+	}
+	for (auto KeptIterator = InOutKeptCandidatesByCell.CreateIterator(); KeptIterator; ++KeptIterator)
+	{
+		if (GetIsRescannedCell(KeptIterator.Key(), ChangedArea))
+		{
+			KeptIterator.RemoveCurrent();
+		}
+	}
+	for (TPair<FIntPoint, TArray<FRTSCoverPoint>>& RescannedCell : RescannedCandidatesByCell)
+	{
+		InOutKeptCandidatesByCell.Add(RescannedCell.Key, MoveTemp(RescannedCell.Value));
+	}
+}
+
+void FCoverFinderAlgorithms::KeepRescannedSampleLocations(
+	TArray<FVector>& InOutSampleLocations,
+	const FCoverChangedAreaScan& ChangedArea)
+{
+	InOutSampleLocations.RemoveAll([&ChangedArea](const FVector& SampleLocation)
+	{
+		return not GetIsRescannedCell(GetChangedAreaCell(SampleLocation), ChangedArea);
+	});
+}
+
 void FCoverFinderAlgorithms::AppendClassifiedCandidates(
 	const TArray<FCoverProbeObservation>& Observations,
 	const FCoverFinderSettingsSnapshot& Settings,
@@ -665,6 +754,22 @@ bool FCoverFinderAlgorithms::TryBuildReaimedSample(
 	{
 		return false;
 	}
+	return TryBuildFacingSample(SampleLocation, SearchDirection, SurfaceTrace, Settings, OutSample);
+}
+
+bool FCoverFinderAlgorithms::TryBuildFacingSample(
+	const FVector& SampleLocation,
+	const FVector& SearchDirection,
+	const FCoverTraceObservation& SurfaceTrace,
+	const FCoverFinderSettingsSnapshot& Settings,
+	FCoverFocusedSample& OutSample)
+{
+	const FVector ProbeDirection = SearchDirection.GetSafeNormal2D();
+	if (not SurfaceTrace.bBlockingHit || ProbeDirection.IsNearlyZero())
+	{
+		return false;
+	}
+	const FVector SurfaceNormal = BuildCoverNormal(SurfaceTrace, ProbeDirection);
 	const FVector HitLocation = SampleLocation + ProbeDirection * SurfaceTrace.Distance;
 	OutSample.Location = HitLocation + SurfaceNormal * GetProbeStandOffDistance(Settings);
 	OutSample.AimLocation = HitLocation;
@@ -824,13 +929,17 @@ void FCoverFinderWorker::Stop()
 void FCoverFinderWorker::EnqueuePlanRequest(
 	const uint64 Generation,
 	TArray<FBox>&& TileBounds,
-	const FCoverFinderSettingsSnapshot& Settings)
+	const FCoverFinderSettingsSnapshot& Settings,
+	const bool bIsEnvironmentScan,
+	const FCoverChangedAreaScan& ChangedArea)
 {
 	FWorkerRequest Request;
 	Request.Type = EWorkerRequestType::BuildPlan;
 	Request.Generation = Generation;
 	Request.Settings = Settings;
 	Request.TileBounds = MoveTemp(TileBounds);
+	Request.bIsEnvironmentScan = bIsEnvironmentScan;
+	Request.ChangedArea = ChangedArea;
 	M_RequestQueue.Enqueue(MoveTemp(Request));
 	TriggerWorker();
 }
@@ -909,7 +1018,10 @@ void FCoverFinderWorker::ProcessBuildPlan(FWorkerRequest&& Request)
 {
 	M_ActiveGeneration = Request.Generation;
 	M_ActiveSettings = Request.Settings;
-	M_ActiveRawCandidates.Reset();
+	M_ActiveChangedArea = MoveTemp(Request.ChangedArea);
+	bM_ActiveIsEnvironmentScan = Request.bIsEnvironmentScan;
+	M_ActiveUnkeptCandidates.Reset();
+	M_ActiveCandidatesByCell.Reset();
 	M_ActiveWorkerSeconds = 0.0;
 
 	const double StartSeconds = FPlatformTime::Seconds();
@@ -919,6 +1031,24 @@ void FCoverFinderWorker::ProcessBuildPlan(FWorkerRequest&& Request)
 		Request.TileBounds,
 		Request.Settings,
 		Result.bWasTruncated);
+	Result.FullScanSampleCount = Result.SampleLocations.Num();
+	if (bM_ActiveIsEnvironmentScan && M_ActiveChangedArea.bIsPartial)
+	{
+		TArray<FVector> PartialSampleLocations = Result.SampleLocations;
+		FCoverFinderAlgorithms::KeepRescannedSampleLocations(PartialSampleLocations, M_ActiveChangedArea);
+		// When this much changed, merging costs more than it saves and a full scan clears any doubt.
+		const bool bTooMuchChanged = PartialSampleLocations.Num() >
+			Result.FullScanSampleCount * RTSCoverFinderConstants::ChangedAreaFullScanShare;
+		if (bTooMuchChanged)
+		{
+			M_ActiveChangedArea.bIsPartial = false;
+		}
+		else
+		{
+			Result.SampleLocations = MoveTemp(PartialSampleLocations);
+		}
+	}
+	Result.bIsPartial = bM_ActiveIsEnvironmentScan && M_ActiveChangedArea.bIsPartial;
 	const double WorkerSeconds = FPlatformTime::Seconds() - StartSeconds;
 	M_ActiveWorkerSeconds += WorkerSeconds;
 	Result.WorkerMilliseconds = static_cast<float>(WorkerSeconds * 1000.0);
@@ -933,10 +1063,14 @@ void FCoverFinderWorker::ProcessObservations(FWorkerRequest&& Request)
 	}
 
 	const double StartSeconds = FPlatformTime::Seconds();
-	FCoverFinderAlgorithms::AppendClassifiedCandidates(
-		Request.Observations,
-		M_ActiveSettings,
-		M_ActiveRawCandidates);
+	for (const FCoverProbeObservation& Observation : Request.Observations)
+	{
+		const bool bKeptByCell = bM_ActiveIsEnvironmentScan && not Observation.bFromThinObstacleRing;
+		TArray<FRTSCoverPoint>& Destination = bKeptByCell
+			? M_ActiveCandidatesByCell.FindOrAdd(FCoverFinderAlgorithms::GetChangedAreaCell(Observation.OriginLocation))
+			: M_ActiveUnkeptCandidates;
+		CoverFinderWorkerPrivate::AppendCandidatesForObservation(Observation, M_ActiveSettings, Destination);
+	}
 	M_ActiveWorkerSeconds += FPlatformTime::Seconds() - StartSeconds;
 }
 
@@ -946,7 +1080,7 @@ void FCoverFinderWorker::ProcessAppendCandidates(FWorkerRequest&& Request)
 	{
 		return;
 	}
-	M_ActiveRawCandidates.Append(MoveTemp(Request.Candidates));
+	M_ActiveUnkeptCandidates.Append(MoveTemp(Request.Candidates));
 }
 
 void FCoverFinderWorker::ProcessFinalize(const FWorkerRequest& Request)
@@ -956,14 +1090,45 @@ void FCoverFinderWorker::ProcessFinalize(const FWorkerRequest& Request)
 		return;
 	}
 
-	const int32 RawCandidateCount = M_ActiveRawCandidates.Num();
 	const double StartSeconds = FPlatformTime::Seconds();
+	FCoverGenerationResult Result;
+	TArray<FRTSCoverPoint> RawCandidates = MoveTemp(M_ActiveUnkeptCandidates);
+	M_ActiveUnkeptCandidates.Reset();
+	const bool bVerify = bM_ActiveIsEnvironmentScan && M_ActiveChangedArea.bVerifyPartialMerge;
+	const TArray<FRTSCoverPoint> UnkeptCandidatesForVerification = bVerify ? RawCandidates : TArray<FRTSCoverPoint>();
+	if (bM_ActiveIsEnvironmentScan)
+	{
+		// Kept candidates are read before this scan's replace them.
+		if (M_ActiveChangedArea.bIsPartial)
+		{
+			Result.KeptCandidateCount = FCoverFinderAlgorithms::AppendKeptCellCandidates(
+				M_KeptCandidatesByCell,
+				M_ActiveChangedArea,
+				RawCandidates);
+		}
+		for (const TPair<FIntPoint, TArray<FRTSCoverPoint>>& CellCandidates : M_ActiveCandidatesByCell)
+		{
+			RawCandidates.Append(CellCandidates.Value);
+		}
+	}
+	const int32 RawCandidateCount = RawCandidates.Num();
 	TArray<FRTSCoverPoint> CoverPoints = FCoverFinderAlgorithms::FinalizeCandidates(
-		MoveTemp(M_ActiveRawCandidates),
+		MoveTemp(RawCandidates),
 		M_ActiveSettings);
+	if (bM_ActiveIsEnvironmentScan)
+	{
+		if (bVerify)
+		{
+			VerifyPartialMerge(CoverPoints, UnkeptCandidatesForVerification, Result);
+		}
+		FCoverFinderAlgorithms::ReplaceRescannedCellCandidates(
+			M_KeptCandidatesByCell,
+			M_ActiveChangedArea,
+			MoveTemp(M_ActiveCandidatesByCell));
+		M_ActiveCandidatesByCell.Reset();
+	}
 	M_ActiveWorkerSeconds += FPlatformTime::Seconds() - StartSeconds;
 
-	FCoverGenerationResult Result;
 	Result.Generation = Request.Generation;
 	Result.CoverPoints = MoveTemp(CoverPoints);
 	Result.RawCandidateCount = RawCandidateCount;
@@ -971,4 +1136,102 @@ void FCoverFinderWorker::ProcessFinalize(const FWorkerRequest& Request)
 	M_GenerationResultQueue.Enqueue(MoveTemp(Result));
 	M_ActiveGeneration = 0;
 	M_ActiveWorkerSeconds = 0.0;
+}
+
+void FCoverFinderWorker::CountUnmatchedFullPoint(
+	const FRTSCoverPoint& UnmatchedPoint,
+	const FCoverChangedAreaScan& PartialArea,
+	FCoverGenerationResult& InOutResult)
+{
+	constexpr int32 MaxLoggedUnmatchedPoints = 16;
+	++InOutResult.VerifyUnmatchedFullCount;
+	if (InOutResult.VerifyUnmatchedFullSamples.Num() < MaxLoggedUnmatchedPoints)
+	{
+		InOutResult.VerifyUnmatchedFullSamples.Add(UnmatchedPoint);
+	}
+	const FIntPoint PointCell = FCoverFinderAlgorithms::GetChangedAreaCell(UnmatchedPoint.Location);
+	if (FCoverFinderAlgorithms::GetIsRescannedCell(PointCell, PartialArea))
+	{
+		return;
+	}
+	++InOutResult.VerifyUnmatchedFullInKeptCellsCount;
+	constexpr int32 NeighbourhoodWidth = 3;
+	for (int32 NeighbourIndex = 0; NeighbourIndex < NeighbourhoodWidth * NeighbourhoodWidth; ++NeighbourIndex)
+	{
+		const FIntPoint NeighbourOffset(NeighbourIndex % NeighbourhoodWidth - 1, NeighbourIndex / NeighbourhoodWidth - 1);
+		if (PartialArea.ChangedCells.Contains(PointCell + NeighbourOffset))
+		{
+			++InOutResult.VerifyUnmatchedFullNearChangedCount;
+			return;
+		}
+	}
+}
+
+void FCoverFinderWorker::VerifyPartialMerge(
+	const TArray<FRTSCoverPoint>& FullScanPoints,
+	const TArray<FRTSCoverPoint>& UnkeptCandidates,
+	FCoverGenerationResult& InOutResult) const
+{
+	// What a partial scan would have merged: this scan's candidates in the cells it would have sampled, and the
+	// candidates kept from the scan before everywhere else. The thin obstacle rings are the same either way.
+	FCoverChangedAreaScan PartialArea = M_ActiveChangedArea;
+	PartialArea.bIsPartial = true;
+	TArray<FRTSCoverPoint> PartialCandidates = UnkeptCandidates;
+	for (const TPair<FIntPoint, TArray<FRTSCoverPoint>>& CellCandidates : M_ActiveCandidatesByCell)
+	{
+		if (FCoverFinderAlgorithms::GetIsRescannedCell(CellCandidates.Key, PartialArea))
+		{
+			PartialCandidates.Append(CellCandidates.Value);
+		}
+	}
+	FCoverFinderAlgorithms::AppendKeptCellCandidates(M_KeptCandidatesByCell, PartialArea, PartialCandidates);
+	const TArray<FRTSCoverPoint> PartialPoints = FCoverFinderAlgorithms::FinalizeCandidates(
+		MoveTemp(PartialCandidates),
+		M_ActiveSettings);
+	TSet<int64> FullPointIds;
+	for (const FRTSCoverPoint& FullScanPoint : FullScanPoints)
+	{
+		FullPointIds.Add(FullScanPoint.PointId);
+	}
+	TSet<int64> PartialPointIds;
+	for (const FRTSCoverPoint& PartialPoint : PartialPoints)
+	{
+		PartialPointIds.Add(PartialPoint.PointId);
+	}
+	InOutResult.VerifyOnlyInFullCount = FullPointIds.Difference(PartialPointIds).Num();
+	InOutResult.VerifyOnlyInPartialCount = PartialPointIds.Difference(FullPointIds).Num();
+
+	// Verification only, so a plain search is fine: a few hundred differing points against ten thousand.
+	const float MatchDistanceSquared = FMath::Square(M_ActiveSettings.CoverPointSpacing);
+	const auto GetHasMatch = [MatchDistanceSquared](const FRTSCoverPoint& Point, const TArray<FRTSCoverPoint>& Others)
+	{
+		for (const FRTSCoverPoint& Other : Others)
+		{
+			if (Other.CoverType == Point.CoverType &&
+				FVector::DistSquared(Other.Location, Point.Location) <= MatchDistanceSquared)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	InOutResult.VerifyUnmatchedFullCount = 0;
+	InOutResult.VerifyUnmatchedFullInKeptCellsCount = 0;
+	InOutResult.VerifyUnmatchedFullNearChangedCount = 0;
+	for (const FRTSCoverPoint& FullScanPoint : FullScanPoints)
+	{
+		if (PartialPointIds.Contains(FullScanPoint.PointId) || GetHasMatch(FullScanPoint, PartialPoints))
+		{
+			continue;
+		}
+		CountUnmatchedFullPoint(FullScanPoint, PartialArea, InOutResult);
+	}
+	InOutResult.VerifyUnmatchedPartialCount = 0;
+	for (const FRTSCoverPoint& PartialPoint : PartialPoints)
+	{
+		if (not FullPointIds.Contains(PartialPoint.PointId) && not GetHasMatch(PartialPoint, FullScanPoints))
+		{
+			++InOutResult.VerifyUnmatchedPartialCount;
+		}
+	}
 }

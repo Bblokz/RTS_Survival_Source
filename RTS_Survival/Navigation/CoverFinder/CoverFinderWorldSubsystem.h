@@ -79,6 +79,50 @@ struct FCoverObstacleKey
 	}
 };
 
+/** One scanned body as the last environment scan saw it. */
+struct FCoverTrackedBody
+{
+	FBox CollisionBounds = FBox(ForceInit);
+	int32 LastSeenScanIndex = INDEX_NONE;
+};
+
+/**
+ * @brief Lets an environment scan sample only the areas around bodies that appeared, moved or disappeared since
+ * the scan before; the worker keeps the cover found elsewhere. See FCoverChangedAreaScan.
+ */
+struct FCoverChangedAreaState
+{
+	TMap<FCoverObstacleKey, FCoverTrackedBody> TrackedBodies;
+
+	// What the environment scan being run samples again.
+	FCoverChangedAreaScan ActiveScan;
+
+	// Changed cells of a scan that ran while the navigation mesh was being rebuilt, sampled once more by the
+	// next scan: a broken wall's area may have been sampled before its navmesh caught up. Only a scan's own
+	// changes are carried, once, so a navmesh that keeps rebuilding does not pile them up.
+	TSet<FIntPoint> CarriedOverCells;
+	TSet<FIntPoint> ActiveScanOwnChangedCells;
+	bool bNavigationBuildAtScanStart = false;
+	bool bLastScanRepublished = false;
+	// Counts rescans that could have been partial, so -CoverChangedAreaVerify=N verifies every Nth of them.
+	int32 MergeableScanCount = 0;
+
+	// Settings the kept cover was found with; other settings need a full scan.
+	FCoverFinderSettingsSnapshot KeptCellsSettings;
+
+	int32 NextRefreshSlot = 0;
+
+	// Fixed game-thread cost of the last environment scan, whatever share it sampled: gathering the bodies of the
+	// whole map, and publishing the merged cover.
+	double LastGatherMilliseconds = 0.0;
+	double LastPublishMilliseconds = 0.0;
+
+	// True once the worker holds the cover of a finished environment scan. Cleared while a scan runs, so a scan
+	// that never finished makes the next one full.
+	bool bWorkerKeepsCells = false;
+	bool bFullRescanRequested = false;
+};
+
 /**
  * @brief What the scanner remembers about one thin obstacle between scans, so a forest is not probed from
  * scratch every few seconds: how wide its trunk is, and the cover its ring of probes found last time.
@@ -136,12 +180,18 @@ struct FCoverFinderSamplingState
 	TArray<FCoverFocusedSample> FocusedSamples;
 	TArray<FCoverPendingTrunkMeasurement> PendingTrunkMeasurements;
 	int32 ReaimedSampleCount = 0;
+	// The part of ReaimedSampleCount that was queued for a surface a grid position saw beyond its own reach.
+	int32 FarSurfaceSampleCount = 0;
 	int32 MeasuredTrunkCount = 0;
 	int32 ReusedRingObstacleCount = 0;
 
 	// Ring the aimed probe being sampled belongs to; zero for grid samples and re-aimed probes.
 	uint32 CurrentObstacleCacheId = 0;
 	bool bCurrentSampleMayFindOpenFrameCover = false;
+
+	// Grid position the sample being sampled belongs to, handed on to the aimed probes it asks for.
+	FVector CurrentOriginLocation = FVector::ZeroVector;
+	bool bCurrentFromThinObstacleRing = false;
 
 	// Coarse position and direction of every re-aimed probe already queued, so one tree trunk grazed from
 	// several grid positions is not probed again for each of them.
@@ -256,8 +306,15 @@ public:
 	UFUNCTION(BlueprintPure, Category="Cover Finder")
 	FRTSTacticalCoverPerformance GetTacticalPerformanceSnapshot() const { return M_TacticalPerformanceSnapshot; }
 
+	/** @brief Starts a full scan as soon as the one running is done; everything is sampled again. */
 	UFUNCTION(BlueprintCallable, Category="Cover Finder")
 	void ForceRescan();
+
+	/**
+	 * @brief Starts the next scan as soon as the one running is done. Unlike ForceRescan it may sample only the
+	 * areas that changed, which is enough when the change was an actor that came or went.
+	 */
+	void RequestRescanSoon();
 
 	/**
 	 * @brief Adds a static actor's authored points to the same spacing-controlled publication used by scanned cover.
@@ -631,6 +688,7 @@ private:
 	TMap<uint32, FCoverObstacleKey> M_ObstacleKeysByCacheId;
 	uint32 M_NextObstacleCacheId = 1;
 	int32 M_EnvironmentScanIndex = 0;
+	FCoverChangedAreaState M_ChangedArea;
 
 	// Gathered with the bounds of the next environment scan and handed over when that scan begins.
 	TArray<FRTSCoverPoint> M_PendingReusedRingCandidates;
@@ -681,6 +739,47 @@ private:
 	 * @param OutEnvironmentBounds Receives one box per overlapped navigation tile.
 	 */
 	void AppendLargeObjectScanBounds(const FBox& ExpandedObjectBounds, TArray<FBox>& OutEnvironmentBounds) const;
+
+	/**
+	 * @brief Compares one scanned body with the last environment scan and records the area its change affects.
+	 * @param BodyKey Component and instance of the body.
+	 * @param CollisionBounds Its collision bounds now.
+	 * @param InOutChangedAreas Receives the old and new area of a body that appeared or moved.
+	 */
+	void TrackBodyChange(const FCoverObstacleKey& BodyKey, const FBox& CollisionBounds, TArray<FBox>& InOutChangedAreas);
+
+	/** @brief Forgets bodies this scan did not see and records the areas they left. */
+	void RemoveVanishedBodies(TArray<FBox>& InOutChangedAreas);
+
+	/**
+	 * @brief Decides whether this environment scan samples only the changed areas and which cells those are.
+	 * @param ChangedAreas Areas around bodies that appeared, moved or disappeared since the scan before.
+	 */
+	void PrepareChangedAreaScan(const TArray<FBox>& ChangedAreas);
+
+	/**
+	 * @return How far from a body a grid position can be whose cover depends on it: the grid position slides
+	 * onto the navmesh, looks along the grid axes, and the aimed probe it asks for tests a standing gap beside it.
+	 */
+	float GetChangedAreaInfluenceDistance() const;
+
+	/** @return True when the kept cover may be merged: there is some, and it was found with today's settings. */
+	bool GetMayRescanOnlyChangedAreas() const;
+
+	/** @return True when this scan probes the ring of a thin obstacle again instead of reusing its cover. */
+	bool GetIsRingProbeDue(const FCoverThinObstacleCache& ObstacleCache, const FBox& RingBounds) const;
+
+	/** @brief Logs what share of a full scan this scan samples, and what the fixed per-scan steps cost. */
+	void LogChangedAreaPlan(const FCoverSamplePlanResult& PlanResult) const;
+
+	/** In verify mode, logs where a partial merge differed and which cells changed, to find why offline. */
+	void LogChangedAreaVerifyDetails(const FCoverGenerationResult& GenerationResult) const;
+
+	/** @brief After an environment scan: the worker now keeps its cover; carries changes over a navmesh rebuild. */
+	void AcceptChangedAreaScan(const FCoverGenerationResult& GenerationResult);
+
+	/** @return True when the environment points of a scan are exactly those published already. */
+	bool GetAreEnvironmentPointsUnchanged(const TArray<FRTSCoverPoint>& NewEnvironmentPoints) const;
 
 	/**
 	 * @brief Registers the cover of every actor of the configured socket cover classes from the sockets of its
@@ -882,6 +981,10 @@ private:
 	int32 GetCurrentSampleDirectionCount() const;
 	FVector GetCurrentSampleDirection() const;
 
+	// How far the knee probe of the current direction looks: further than the search distance for a grid
+	// position looking along a grid axis at objects, where the next row of positions is a whole grid step away.
+	float GetCurrentKneeProbeReach() const;
+
 	/**
 	 * @brief Looks for crouch cover behind an open frame of beams, which the regular height probes cannot see.
 	 * @param NavigationSystem Current world navigation system.
@@ -954,6 +1057,18 @@ private:
 	 * @param DirectionObservation The grazing probe's direction and what it hit.
 	 */
 	void QueueReaimedSample(const FVector& SampleLocation, const FCoverDirectionalObservation& DirectionObservation);
+
+	/**
+	 * @brief Queues one probe right in front of a surface that a grid position saw beyond its search distance.
+	 * A wall along a grid line is out of reach of the rows beside it; this probe is what finds its cover.
+	 * @param SampleLocation Navigable position the far-looking knee probe was fired from.
+	 * @param DirectionObservation That probe's direction and, in LowerTrace, what it hit.
+	 */
+	void QueueFarSurfaceSample(const FVector& SampleLocation, const FCoverDirectionalObservation& DirectionObservation);
+
+	// Adds an aimed probe unless one from about the same place in the same direction is already queued.
+	// Returns true when it was added.
+	bool QueueAimedSampleOnce(const FCoverFocusedSample& ReaimedSample);
 
 	/**
 	 * @brief Evaluates endpoint clearance only after all three height probes identify a continuous high surface.
@@ -1114,6 +1229,24 @@ private:
 		float Height,
 		int32& InOutFrameWorldQueries,
 		ECoverFinderTraceDomain TraceDomain = ECoverFinderTraceDomain::ActiveScan);
+
+	/**
+	 * @brief TraceCoverHeight with its own reach, for the one probe that may look past the search distance.
+	 * @param GroundLocation Navigable floor position to probe from.
+	 * @param SearchDirection Horizontal direction toward potential cover.
+	 * @param Height Probe height above the floor in centimeters.
+	 * @param ReachDistance Length of the probe in centimeters.
+	 * @param InOutFrameWorldQueries Running query count used to enforce the hard frame cap.
+	 * @param TraceDomain Chooses current scan geometry or every physical cover provider.
+	 * @return Plain trace evidence safe to copy to the worker thread.
+	 */
+	FCoverTraceObservation TraceCoverReach(
+		const FVector& GroundLocation,
+		const FVector& SearchDirection,
+		float Height,
+		float ReachDistance,
+		int32& InOutFrameWorldQueries,
+		ECoverFinderTraceDomain TraceDomain);
 	uint64 FindOrAddBlockingProviderHandle(AActor* ProviderActor);
 	void RebuildCoverSpatialGrid();
 	void TickTacticalCoverUnits();

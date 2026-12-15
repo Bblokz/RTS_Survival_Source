@@ -57,6 +57,59 @@ namespace CoverFinderWorldSubsystemPrivate
 	constexpr float MaxPostponedScanRetrySeconds = 8.0f;
 	// Above this footprint an object's scan area is cut down to the navigation tiles it overlaps.
 	constexpr float LargeObjectFootprintSquareCentimeters = 2500.0f * 10000.0f;
+	// A body whose collision bounds shifted less than this between two scans has not moved: physics settling of a
+	// parked vehicle stays below it.
+	constexpr float ChangedBodyBoundsTolerance = 10.0f;
+
+	bool GetHaveBodyBoundsChanged(const FBox& PreviousBounds, const FBox& CurrentBounds)
+	{
+		return not PreviousBounds.Min.Equals(CurrentBounds.Min, ChangedBodyBoundsTolerance) ||
+			not PreviousBounds.Max.Equals(CurrentBounds.Max, ChangedBodyBoundsTolerance);
+	}
+
+	/**
+	 * -CoverChangedAreaVerify: every rescan is full and also logs how a partial merge would have differed.
+	 * -CoverChangedAreaVerify=N: rescans stay partial and every Nth is full, so the logged difference includes what
+	 * the kept cover drifted over the partial rescans in between.
+	 * @return The verification period in rescans; zero when not verifying.
+	 */
+	int32 GetChangedAreaVerificationPeriod()
+	{
+		static const int32 VerificationPeriod = []()
+		{
+			int32 RequestedPeriod = 0;
+			if (FParse::Value(FCommandLine::Get(), TEXT("CoverChangedAreaVerify="), RequestedPeriod))
+			{
+				return FMath::Max(1, RequestedPeriod);
+			}
+			return FParse::Param(FCommandLine::Get(), TEXT("CoverChangedAreaVerify")) ? 1 : 0;
+		}();
+		return VerificationPeriod;
+	}
+
+	/** @return True when kept cover found with the first settings may be merged with a scan using the second. */
+	bool GetAreChangedAreaSettingsEqual(
+		const FCoverFinderSettingsSnapshot& KeptSettings,
+		const FCoverFinderSettingsSnapshot& ScanSettings)
+	{
+		return KeptSettings.SearchGridSpacing == ScanSettings.SearchGridSpacing &&
+			KeptSettings.MinimumCrouchCoverHeight == ScanSettings.MinimumCrouchCoverHeight &&
+			KeptSettings.MaximumCoverSearchDistance == ScanSettings.MaximumCoverSearchDistance &&
+			KeptSettings.GridAxisLookDistance == ScanSettings.GridAxisLookDistance &&
+			KeptSettings.StandingPeekGapWidth == ScanSettings.StandingPeekGapWidth &&
+			KeptSettings.StandingPeekEdgeInset == ScanSettings.StandingPeekEdgeInset &&
+			KeptSettings.CoverPointSpacing == ScanSettings.CoverPointSpacing &&
+			KeptSettings.StandingSpaceRadius == ScanSettings.StandingSpaceRadius &&
+			KeptSettings.StandingSpaceHeight == ScanSettings.StandingSpaceHeight &&
+			KeptSettings.StandingSpaceFloorClearance == ScanSettings.StandingSpaceFloorClearance &&
+			KeptSettings.bFindProneCover == ScanSettings.bFindProneCover &&
+			KeptSettings.ProneCoverMaximumHeight == ScanSettings.ProneCoverMaximumHeight &&
+			KeptSettings.ProneCoverStandOff == ScanSettings.ProneCoverStandOff &&
+			KeptSettings.bReaimSlantedHits == ScanSettings.bReaimSlantedHits &&
+			KeptSettings.bFindOpenFrameCover == ScanSettings.bFindOpenFrameCover &&
+			KeptSettings.AgentRadius == ScanSettings.AgentRadius &&
+			KeptSettings.AgentHeight == ScanSettings.AgentHeight;
+	}
 	// Objects wider than this are walls and wrecks, not trees whose trunk is worth looking for.
 	constexpr float MaximumObjectWidthForTrunkMeasurement = 2000.0f;
 	constexpr int32 TrunkMeasurementRayCount = 8;
@@ -515,9 +568,12 @@ void FCoverFinderSamplingState::Reset()
 	FocusedSamples.Reset();
 	PendingTrunkMeasurements.Reset();
 	ReaimedSampleCount = 0;
+	FarSurfaceSampleCount = 0;
 	MeasuredTrunkCount = 0;
 	ReusedRingObstacleCount = 0;
 	CurrentObstacleCacheId = 0;
+	CurrentOriginLocation = FVector::ZeroVector;
+	bCurrentFromThinObstacleRing = false;
 	QueuedReaimKeys.Reset();
 	ObservationChunk.Reset();
 	CurrentObservation = FCoverProbeObservation();
@@ -590,6 +646,7 @@ void URTSCoverFinderWorldSubsystem::Deinitialize()
 	M_ProneCompanionCache.Reset();
 	M_ThinObstacleCaches.Reset();
 	M_ObstacleKeysByCacheId.Reset();
+	M_ChangedArea = FCoverChangedAreaState();
 	M_CoverPoints.Reset();
 	M_LandscapeCoverPoints.Reset();
 	M_EnvironmentCoverPoints.Reset();
@@ -846,6 +903,12 @@ void URTSCoverFinderWorldSubsystem::ForEachCoverPointInRadius(
 }
 
 void URTSCoverFinderWorldSubsystem::ForceRescan()
+{
+	M_ChangedArea.bFullRescanRequested = true;
+	RequestRescanSoon();
+}
+
+void URTSCoverFinderWorldSubsystem::RequestRescanSoon()
 {
 	if (M_ScanState == ECoverFinderScanState::Idle)
 	{
@@ -1666,7 +1729,8 @@ void URTSCoverFinderWorldSubsystem::UnregisterAuthoredCoverProvider(const uint64
 	RemoveGeneratedDuplicates(RemovedProviderPoints);
 	RebuildPublishedCoverPoints();
 	DrawPublishedCover();
-	ForceRescan();
+	// The actor that held the provider left or changed, which the next scan finds by itself.
+	RequestRescanSoon();
 }
 
 void URTSCoverFinderWorldSubsystem::RegisterSquadUnit(ASquadUnit* SquadUnit)
@@ -2782,15 +2846,38 @@ bool URTSCoverFinderWorldSubsystem::GatherEnvironmentScanBounds(
 		CoverFinderWorldSubsystemPrivate::BuildCoverOverlapQueryParams());
 
 	++M_EnvironmentScanIndex;
-	const float HorizontalExpansion = M_ActiveSettings.MaximumCoverSearchDistance
-		+ M_ActiveSettings.AgentRadius;
-	for (const FOverlapResult& EnvironmentOverlap : EnvironmentOverlaps)
+	// Wide enough to hold the row of grid positions that looks at the object from GridAxisLookDistance away.
+	const float HorizontalExpansion = FMath::Max(
+		M_ActiveSettings.MaximumCoverSearchDistance + M_ActiveSettings.AgentRadius,
+		M_ActiveSettings.GridAxisLookDistance);
+	// First every body is compared with the last scan: which rings are probed again depends on what changed.
+	TArray<FBox> ChangedAreas;
+	TArray<int32> ScannableOverlapIndices;
+	TArray<FBox> ScannableCollisionBounds;
+	ScannableOverlapIndices.Reserve(EnvironmentOverlaps.Num());
+	ScannableCollisionBounds.Reserve(EnvironmentOverlaps.Num());
+	for (int32 OverlapIndex = 0; OverlapIndex < EnvironmentOverlaps.Num(); ++OverlapIndex)
 	{
+		const FOverlapResult& EnvironmentOverlap = EnvironmentOverlaps[OverlapIndex];
 		if (not GetIsScannableEnvironmentComponent(EnvironmentOverlap.GetComponent()))
 		{
 			continue;
 		}
 		const FBox CollisionBounds = GetOverlapCollisionBounds(EnvironmentOverlap);
+		TrackBodyChange(
+			FCoverObstacleKey{EnvironmentOverlap.GetComponent(), EnvironmentOverlap.ItemIndex},
+			CollisionBounds,
+			ChangedAreas);
+		ScannableOverlapIndices.Add(OverlapIndex);
+		ScannableCollisionBounds.Add(CollisionBounds);
+	}
+	RemoveVanishedBodies(ChangedAreas);
+	PrepareChangedAreaScan(ChangedAreas);
+
+	for (int32 ScannableIndex = 0; ScannableIndex < ScannableOverlapIndices.Num(); ++ScannableIndex)
+	{
+		const FOverlapResult& EnvironmentOverlap = EnvironmentOverlaps[ScannableOverlapIndices[ScannableIndex]];
+		const FBox& CollisionBounds = ScannableCollisionBounds[ScannableIndex];
 		const FVector FootprintSize = CollisionBounds.GetSize();
 		const bool bIsLargeObject = FootprintSize.X * FootprintSize.Y >
 			CoverFinderWorldSubsystemPrivate::LargeObjectFootprintSquareCentimeters;
@@ -2823,6 +2910,222 @@ bool URTSCoverFinderWorldSubsystem::GatherEnvironmentScanBounds(
 	}
 	RemoveUnseenThinObstacleCaches();
 	return not OutEnvironmentBounds.IsEmpty();
+}
+
+void URTSCoverFinderWorldSubsystem::TrackBodyChange(
+	const FCoverObstacleKey& BodyKey,
+	const FBox& CollisionBounds,
+	TArray<FBox>& InOutChangedAreas)
+{
+	const float InfluenceDistance = GetChangedAreaInfluenceDistance();
+	const FVector Influence(InfluenceDistance, InfluenceDistance, 0.0f);
+	FCoverTrackedBody* TrackedBody = M_ChangedArea.TrackedBodies.Find(BodyKey);
+	if (TrackedBody == nullptr)
+	{
+		M_ChangedArea.TrackedBodies.Add(BodyKey, FCoverTrackedBody{CollisionBounds, M_EnvironmentScanIndex});
+		InOutChangedAreas.Add(CollisionBounds.ExpandBy(Influence));
+		return;
+	}
+	TrackedBody->LastSeenScanIndex = M_EnvironmentScanIndex;
+	if (not CoverFinderWorldSubsystemPrivate::GetHaveBodyBoundsChanged(TrackedBody->CollisionBounds, CollisionBounds))
+	{
+		return;
+	}
+	InOutChangedAreas.Add(TrackedBody->CollisionBounds.ExpandBy(Influence));
+	InOutChangedAreas.Add(CollisionBounds.ExpandBy(Influence));
+	TrackedBody->CollisionBounds = CollisionBounds;
+}
+
+void URTSCoverFinderWorldSubsystem::RemoveVanishedBodies(TArray<FBox>& InOutChangedAreas)
+{
+	const float InfluenceDistance = GetChangedAreaInfluenceDistance();
+	const FVector Influence(InfluenceDistance, InfluenceDistance, 0.0f);
+	for (auto BodyIterator = M_ChangedArea.TrackedBodies.CreateIterator(); BodyIterator; ++BodyIterator)
+	{
+		if (BodyIterator.Value().LastSeenScanIndex == M_EnvironmentScanIndex)
+		{
+			continue;
+		}
+		InOutChangedAreas.Add(BodyIterator.Value().CollisionBounds.ExpandBy(Influence));
+		BodyIterator.RemoveCurrent();
+	}
+}
+
+float URTSCoverFinderWorldSubsystem::GetChangedAreaInfluenceDistance() const
+{
+	// Mirrors StartNextObservation: a grid position may slide this far onto the navmesh.
+	constexpr float GridProjectionSlideRatio = 0.45f;
+	// A grid position's far look or re-aim places a second probe just off the surface it hit; that probe looks
+	// back at the same surface only, so it reaches the stand-off past the first probe and no further.
+	const float ProbeReach = FMath::Max(M_ActiveSettings.MaximumCoverSearchDistance, M_ActiveSettings.GridAxisLookDistance) +
+		FCoverFinderAlgorithms::GetProbeStandOffDistance(M_ActiveSettings);
+	// Prone probes look past the face they hit; standing probes test a gap beside the soldier.
+	const float BeyondReach = RTSCoverFinderConstants::ProneCoverClearDepth +
+		M_ActiveSettings.StandingPeekGapWidth + 2.0f * M_ActiveSettings.StandingSpaceRadius;
+	return M_ActiveSettings.SearchGridSpacing * GridProjectionSlideRatio + ProbeReach + BeyondReach;
+}
+
+bool URTSCoverFinderWorldSubsystem::GetMayRescanOnlyChangedAreas() const
+{
+	const URTSCoverFinderDeveloperSettings* CoverSettings = GetCoverFinderSettings();
+	return IsValid(CoverSettings) && CoverSettings->bM_RescanOnlyChangedAreas &&
+		M_ChangedArea.bWorkerKeepsCells &&
+		CoverFinderWorldSubsystemPrivate::GetAreChangedAreaSettingsEqual(M_ChangedArea.KeptCellsSettings, M_ActiveSettings);
+}
+
+void URTSCoverFinderWorldSubsystem::PrepareChangedAreaScan(const TArray<FBox>& ChangedAreas)
+{
+	const URTSCoverFinderDeveloperSettings* CoverSettings = GetCoverFinderSettings();
+	const bool bMayMerge = GetMayRescanOnlyChangedAreas() && not M_ChangedArea.bFullRescanRequested;
+	const int32 VerificationPeriod = CoverFinderWorldSubsystemPrivate::GetChangedAreaVerificationPeriod();
+	const bool bVerify = bMayMerge && VerificationPeriod > 0 &&
+		++M_ChangedArea.MergeableScanCount % VerificationPeriod == 0;
+	FCoverChangedAreaScan& Scan = M_ChangedArea.ActiveScan;
+	Scan = FCoverChangedAreaScan();
+	Scan.bIsPartial = bMayMerge && not bVerify;
+	Scan.bVerifyPartialMerge = bVerify;
+	Scan.RefreshScanCount = IsValid(CoverSettings) ? FMath::Max(0, CoverSettings->M_ChangedAreaRefreshScans) : 0;
+	Scan.RefreshSlot = Scan.RefreshScanCount > 0 ? M_ChangedArea.NextRefreshSlot % Scan.RefreshScanCount : 0;
+	M_ChangedArea.NextRefreshSlot = Scan.RefreshSlot + 1;
+	for (const FBox& ChangedArea : ChangedAreas)
+	{
+		FCoverFinderAlgorithms::AppendChangedAreaCells(ChangedArea, Scan.ChangedCells);
+	}
+	M_ChangedArea.ActiveScanOwnChangedCells = Scan.ChangedCells;
+	Scan.ChangedCells.Append(M_ChangedArea.CarriedOverCells);
+	M_ChangedArea.CarriedOverCells.Reset();
+
+	UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	M_ChangedArea.bNavigationBuildAtScanStart = IsValid(NavigationSystem) &&
+		NavigationSystem->IsNavigationBuildInProgress();
+	M_ChangedArea.bFullRescanRequested = false;
+	// Until this scan's result is accepted the worker's kept cover may be half replaced.
+	M_ChangedArea.bWorkerKeepsCells = false;
+}
+
+bool URTSCoverFinderWorldSubsystem::GetIsRingProbeDue(
+	const FCoverThinObstacleCache& ObstacleCache,
+	const FBox& RingBounds) const
+{
+	if (ObstacleCache.LastRingProbeScanIndex == INDEX_NONE)
+	{
+		return true;
+	}
+	if (M_ChangedArea.ActiveScan.bIsPartial)
+	{
+		// The partial scan keeps the grid's cover only where nothing changed; the same goes for rings.
+		return FCoverFinderAlgorithms::GetIsRescannedCell(
+			FCoverFinderAlgorithms::GetChangedAreaCell(RingBounds.GetCenter()),
+			M_ChangedArea.ActiveScan);
+	}
+	// The cache id staggers the refreshes, so the obstacles of a map take turns instead of all coming due at once.
+	const int32 RefreshScanCount = FMath::Max(1, M_ActiveSettings.ThinObstacleRefreshScanCount);
+	return (M_EnvironmentScanIndex + static_cast<int32>(ObstacleCache.CacheId)) % RefreshScanCount == 0;
+}
+
+void URTSCoverFinderWorldSubsystem::AcceptChangedAreaScan(const FCoverGenerationResult& GenerationResult)
+{
+	M_ChangedArea.bWorkerKeepsCells = true;
+	M_ChangedArea.KeptCellsSettings = M_ActiveSettings;
+	UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	const bool bNavigationBuildNow = IsValid(NavigationSystem) && NavigationSystem->IsNavigationBuildInProgress();
+	if (M_ChangedArea.ActiveScan.bIsPartial && (M_ChangedArea.bNavigationBuildAtScanStart || bNavigationBuildNow))
+	{
+		M_ChangedArea.CarriedOverCells = MoveTemp(M_ChangedArea.ActiveScanOwnChangedCells);
+	}
+	M_ChangedArea.ActiveScanOwnChangedCells.Reset();
+	if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
+	{
+		UE_LOG(LogRTSCoverFinder, Display,
+			TEXT("RTS_COVER_CHANGED_AREA_RESULT generation=%llu partial=%d kept_candidates=%d points=%d republished=%d publish_ms=%.3f gather_ms=%.3f carried_cells=%d verify_only_full=%d verify_only_partial=%d verify_unmatched_full=%d verify_unmatched_partial=%d verify_unmatched_full_kept=%d verify_unmatched_full_near_changed=%d"),
+			GenerationResult.Generation,
+			M_ChangedArea.ActiveScan.bIsPartial ? 1 : 0,
+			GenerationResult.KeptCandidateCount,
+			M_EnvironmentCoverPoints.Num(),
+			M_ChangedArea.bLastScanRepublished ? 1 : 0,
+			M_ChangedArea.LastPublishMilliseconds,
+			M_ChangedArea.LastGatherMilliseconds,
+			M_ChangedArea.CarriedOverCells.Num(),
+			GenerationResult.VerifyOnlyInFullCount,
+			GenerationResult.VerifyOnlyInPartialCount,
+			GenerationResult.VerifyUnmatchedFullCount,
+			GenerationResult.VerifyUnmatchedPartialCount,
+			GenerationResult.VerifyUnmatchedFullInKeptCellsCount,
+			GenerationResult.VerifyUnmatchedFullNearChangedCount);
+		LogChangedAreaVerifyDetails(GenerationResult);
+	}
+}
+
+void URTSCoverFinderWorldSubsystem::LogChangedAreaVerifyDetails(const FCoverGenerationResult& GenerationResult) const
+{
+	if (CoverFinderWorldSubsystemPrivate::GetChangedAreaVerificationPeriod() == 0)
+	{
+		return;
+	}
+	// Every scan's changed cells, so an unmatched point can be checked offline against the scans after it.
+	constexpr int32 CellsPerLogLine = 200;
+	TArray<FIntPoint> ChangedCells = M_ChangedArea.ActiveScan.ChangedCells.Array();
+	for (int32 FirstCellIndex = 0; FirstCellIndex < ChangedCells.Num(); FirstCellIndex += CellsPerLogLine)
+	{
+		FString CellList;
+		const int32 EndCellIndex = FMath::Min(ChangedCells.Num(), FirstCellIndex + CellsPerLogLine);
+		for (int32 CellIndex = FirstCellIndex; CellIndex < EndCellIndex; ++CellIndex)
+		{
+			CellList += FString::Printf(TEXT("%d,%d;"), ChangedCells[CellIndex].X, ChangedCells[CellIndex].Y);
+		}
+		UE_LOG(LogRTSCoverFinder, Display, TEXT("RTS_COVER_CHANGED_AREA_CELLS generation=%llu cells=%s"),
+			GenerationResult.Generation, *CellList);
+	}
+	for (const FRTSCoverPoint& UnmatchedPoint : GenerationResult.VerifyUnmatchedFullSamples)
+	{
+		const FIntPoint PointCell = FCoverFinderAlgorithms::GetChangedAreaCell(UnmatchedPoint.Location);
+		UE_LOG(LogRTSCoverFinder, Display,
+			TEXT("RTS_COVER_CHANGED_AREA_UNMATCHED generation=%llu x=%.0f y=%.0f z=%.0f cell=%d,%d type=%d"),
+			GenerationResult.Generation,
+			UnmatchedPoint.Location.X,
+			UnmatchedPoint.Location.Y,
+			UnmatchedPoint.Location.Z,
+			PointCell.X,
+			PointCell.Y,
+			static_cast<int32>(UnmatchedPoint.CoverType));
+	}
+}
+
+void URTSCoverFinderWorldSubsystem::LogChangedAreaPlan(const FCoverSamplePlanResult& PlanResult) const
+{
+	if (M_ActiveScanDomain != ECoverFinderScanDomain::Environment)
+	{
+		return;
+	}
+	UE_LOG(LogRTSCoverFinder, Display,
+		TEXT("RTS_COVER_CHANGED_AREA_PLAN generation=%llu partial=%d verify=%d samples=%d full_scan_samples=%d sampled_pct=%.1f changed_cells=%d refresh_slot=%d/%d"),
+		PlanResult.Generation,
+		PlanResult.bIsPartial ? 1 : 0,
+		M_ChangedArea.ActiveScan.bVerifyPartialMerge ? 1 : 0,
+		M_SamplingState.SampleLocations.Num(),
+		PlanResult.FullScanSampleCount,
+		PlanResult.FullScanSampleCount > 0 ? 100.0 * M_SamplingState.SampleLocations.Num() / PlanResult.FullScanSampleCount : 0.0,
+		M_ChangedArea.ActiveScan.ChangedCells.Num(),
+		M_ChangedArea.ActiveScan.RefreshSlot,
+		M_ChangedArea.ActiveScan.RefreshScanCount);
+}
+
+bool URTSCoverFinderWorldSubsystem::GetAreEnvironmentPointsUnchanged(
+	const TArray<FRTSCoverPoint>& NewEnvironmentPoints) const
+{
+	if (NewEnvironmentPoints.Num() != M_EnvironmentCoverPoints.Num())
+	{
+		return false;
+	}
+	// Finalized points come in a fixed order with IDs made from their values, so equal lists match one by one.
+	for (int32 PointIndex = 0; PointIndex < NewEnvironmentPoints.Num(); ++PointIndex)
+	{
+		if (NewEnvironmentPoints[PointIndex].PointId != M_EnvironmentCoverPoints[PointIndex].PointId)
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 void URTSCoverFinderWorldSubsystem::AppendLargeObjectScanBounds(
@@ -2878,11 +3181,8 @@ void URTSCoverFinderWorldSubsystem::PlanThinObstacleProbing(
 		ObstacleCache.CoverRadius = 0.0f;
 		return;
 	}
-	// The cache id staggers the refreshes, so the obstacles of a map take turns instead of all coming due at once.
-	const int32 RefreshScanCount = FMath::Max(1, M_ActiveSettings.ThinObstacleRefreshScanCount);
-	const bool bRingIsDue = ObstacleCache.LastRingProbeScanIndex == INDEX_NONE ||
-		(M_EnvironmentScanIndex + static_cast<int32>(ObstacleCache.CacheId)) % RefreshScanCount == 0;
-	if (bRingIsDue && M_PendingThinObstacleSamples.Num() < RTSCoverFinderConstants::MaxFocusedSamples)
+	if (GetIsRingProbeDue(ObstacleCache, RingBounds) &&
+		M_PendingThinObstacleSamples.Num() < RTSCoverFinderConstants::MaxFocusedSamples)
 	{
 		ScheduleRingProbe(ObstacleCache, RingBounds, M_PendingThinObstacleSamples);
 		return;
@@ -3258,6 +3558,11 @@ FCoverFinderSettingsSnapshot URTSCoverFinderWorldSubsystem::BuildSettingsSnapsho
 	Snapshot.ProneCompanionOffset = FMath::Clamp(CoverSettings->M_ProneCompanionOffset, 80.0f, 400.0f);
 	Snapshot.AgentRadius = FMath::Max(1.0f, AgentRadius);
 	Snapshot.AgentHeight = FMath::Max(RTSCoverFinderConstants::InfantryHeight, AgentHeight);
+	// A grid position closer to a surface than a soldier's radius cannot be stood on, so the nearest row that
+	// can see that surface may be a whole grid step further away.
+	Snapshot.GridAxisLookDistance = CoverSettings->bM_LookFurtherAlongGridAxes
+		? FMath::Max(Snapshot.MaximumCoverSearchDistance, Snapshot.SearchGridSpacing + Snapshot.AgentRadius)
+		: Snapshot.MaximumCoverSearchDistance;
 	Snapshot.SurfaceDistanceTolerance = FMath::Max(
 		CoverFinderWorldSubsystemPrivate::MinimumSurfaceDistanceTolerance,
 		Snapshot.MaximumCoverSearchDistance * CoverFinderWorldSubsystemPrivate::SurfaceDistanceToleranceRatio);
@@ -3336,7 +3641,13 @@ void URTSCoverFinderWorldSubsystem::BeginScan()
 			M_ActiveSettings.SearchGridSpacing,
 			M_ActiveSettings.GameThreadBudgetMilliseconds);
 	}
-	M_Worker->EnqueuePlanRequest(M_ActiveGeneration, MoveTemp(ScanBounds), M_ActiveSettings);
+	const bool bIsEnvironmentScan = M_ActiveScanDomain == ECoverFinderScanDomain::Environment;
+	M_Worker->EnqueuePlanRequest(
+		M_ActiveGeneration,
+		MoveTemp(ScanBounds),
+		M_ActiveSettings,
+		bIsEnvironmentScan,
+		bIsEnvironmentScan ? M_ChangedArea.ActiveScan : FCoverChangedAreaScan());
 	// After the plan request, which starts the worker's generation: cover of rings that are not probed this scan.
 	if (not M_PendingReusedRingCandidates.IsEmpty())
 	{
@@ -3371,7 +3682,9 @@ bool URTSCoverFinderWorldSubsystem::PrepareScanInputs(TArray<FBox>& OutScanBound
 	}
 
 	M_ActiveScanDomain = ECoverFinderScanDomain::Environment;
+	const double GatherStartSeconds = FPlatformTime::Seconds();
 	GatherEnvironmentScanBounds(OutScanBounds);
+	M_ChangedArea.LastGatherMilliseconds = (FPlatformTime::Seconds() - GatherStartSeconds) * 1000.0;
 	return true;
 }
 
@@ -3409,6 +3722,7 @@ void URTSCoverFinderWorldSubsystem::AcceptSamplePlan(FCoverSamplePlanResult&& Pl
 			PlanResult.Generation,
 			M_SamplingState.SampleLocations.Num(),
 			PlanResult.WorkerMilliseconds);
+		LogChangedAreaPlan(PlanResult);
 	}
 	if (PlanResult.bWasTruncated)
 	{
@@ -3442,9 +3756,21 @@ void URTSCoverFinderWorldSubsystem::AcceptGenerationResult(FCoverGenerationResul
 		return;
 	}
 
-	M_EnvironmentCoverPoints = MoveTemp(GenerationResult.CoverPoints);
+	// A quiet partial scan finds what is published already; publishing it again would cost the merge for nothing.
+	const double PublishStartSeconds = FPlatformTime::Seconds();
+	if (not bM_EnvironmentScanComplete || not GetAreEnvironmentPointsUnchanged(GenerationResult.CoverPoints))
+	{
+		M_EnvironmentCoverPoints = MoveTemp(GenerationResult.CoverPoints);
+		RebuildPublishedCoverPoints();
+		M_ChangedArea.bLastScanRepublished = true;
+	}
+	else
+	{
+		M_ChangedArea.bLastScanRepublished = false;
+	}
+	M_ChangedArea.LastPublishMilliseconds = (FPlatformTime::Seconds() - PublishStartSeconds) * 1000.0;
 	bM_EnvironmentScanComplete = true;
-	RebuildPublishedCoverPoints();
+	AcceptChangedAreaScan(GenerationResult);
 	M_LastPerformanceSnapshot.CoverPointCount = M_CoverPoints.Num();
 	const URTSCoverFinderDeveloperSettings* CoverSettings = GetCoverFinderSettings();
 	M_TimeUntilNextScan = bM_ForceRescanAfterCurrent || not IsValid(CoverSettings)
@@ -3552,6 +3878,20 @@ FVector URTSCoverFinderWorldSubsystem::GetCurrentSampleDirection() const
 		: CoverFinderWorldSubsystemPrivate::GetSearchDirection(M_SamplingState.CurrentDirectionIndex);
 }
 
+float URTSCoverFinderWorldSubsystem::GetCurrentKneeProbeReach() const
+{
+	// Rows of grid positions lie a full grid step apart only along the two grid axes; seen along a diagonal
+	// they lie closer together than the search distance reaches.
+	constexpr int32 GridAxisDirectionCount = 4;
+	constexpr int32 GridAxisDirectionStep = RTSCoverFinderConstants::SearchDirectionCount / GridAxisDirectionCount;
+	const bool bLooksAlongGridAxis = M_ActiveScanDomain == ECoverFinderScanDomain::Environment &&
+		not M_SamplingState.GetIsSamplingFocusedSample() &&
+		M_SamplingState.CurrentDirectionIndex % GridAxisDirectionStep == 0;
+	return bLooksAlongGridAxis
+		? M_ActiveSettings.GridAxisLookDistance
+		: M_ActiveSettings.MaximumCoverSearchDistance;
+}
+
 bool URTSCoverFinderWorldSubsystem::StartNextObservation(
 	const UNavigationSystemV1& NavigationSystem,
 	const ANavigationData& NavigationData,
@@ -3594,6 +3934,12 @@ bool URTSCoverFinderWorldSubsystem::StartNextObservation(
 
 	M_SamplingState.CurrentObservation = FCoverProbeObservation();
 	M_SamplingState.CurrentObservation.ProjectedLocation = ProjectedLocation.Location;
+	// A grid position is its own origin; an aimed probe belongs to the grid position or ring that asked for it.
+	M_SamplingState.CurrentOriginLocation = bIsFocusedSample ? PlannedSample.OriginLocation : PlannedSample.Location;
+	M_SamplingState.bCurrentFromThinObstacleRing = bIsFocusedSample &&
+		(PlannedSample.ObstacleCacheId != 0 || PlannedSample.bFromThinObstacleRing);
+	M_SamplingState.CurrentObservation.OriginLocation = M_SamplingState.CurrentOriginLocation;
+	M_SamplingState.CurrentObservation.bFromThinObstacleRing = M_SamplingState.bCurrentFromThinObstacleRing;
 	M_SamplingState.CurrentObservation.DirectionalObservations.Reserve(
 		bIsFocusedSample ? 1 : RTSCoverFinderConstants::SearchDirectionCount);
 	M_SamplingState.CurrentFocusDirection = FocusDirection;
@@ -3613,15 +3959,40 @@ void URTSCoverFinderWorldSubsystem::QueueReaimedSample(
 	const FCoverDirectionalObservation& DirectionObservation)
 {
 	FCoverFocusedSample ReaimedSample;
-	if (M_SamplingState.FocusedSamples.Num() >= RTSCoverFinderConstants::MaxFocusedSamples ||
-		not FCoverFinderAlgorithms::TryBuildReaimedSample(
-			SampleLocation,
-			DirectionObservation.SearchDirection,
-			DirectionObservation.CrouchTrace,
-			M_ActiveSettings,
-			ReaimedSample))
+	if (not FCoverFinderAlgorithms::TryBuildReaimedSample(
+		SampleLocation,
+		DirectionObservation.SearchDirection,
+		DirectionObservation.CrouchTrace,
+		M_ActiveSettings,
+		ReaimedSample))
 	{
 		return;
+	}
+	QueueAimedSampleOnce(ReaimedSample);
+}
+
+void URTSCoverFinderWorldSubsystem::QueueFarSurfaceSample(
+	const FVector& SampleLocation,
+	const FCoverDirectionalObservation& DirectionObservation)
+{
+	FCoverFocusedSample FacingSample;
+	if (not FCoverFinderAlgorithms::TryBuildFacingSample(
+		SampleLocation,
+		DirectionObservation.SearchDirection,
+		DirectionObservation.LowerTrace,
+		M_ActiveSettings,
+		FacingSample))
+	{
+		return;
+	}
+	M_SamplingState.FarSurfaceSampleCount += QueueAimedSampleOnce(FacingSample) ? 1 : 0;
+}
+
+bool URTSCoverFinderWorldSubsystem::QueueAimedSampleOnce(const FCoverFocusedSample& ReaimedSample)
+{
+	if (M_SamplingState.FocusedSamples.Num() >= RTSCoverFinderConstants::MaxFocusedSamples)
+	{
+		return false;
 	}
 	const FVector ReaimDirection = (ReaimedSample.AimLocation - ReaimedSample.Location).GetSafeNormal2D();
 	const FIntVector ReaimKey(
@@ -3631,11 +4002,15 @@ void URTSCoverFinderWorldSubsystem::QueueReaimedSample(
 			CoverFinderWorldSubsystemPrivate::ReaimDeduplicationYawStepDegrees));
 	bool bAlreadyQueued = false;
 	M_SamplingState.QueuedReaimKeys.Add(ReaimKey, &bAlreadyQueued);
-	if (not bAlreadyQueued)
+	if (bAlreadyQueued)
 	{
-		M_SamplingState.FocusedSamples.Add(ReaimedSample);
-		++M_SamplingState.ReaimedSampleCount;
+		return false;
 	}
+	const int32 QueuedIndex = M_SamplingState.FocusedSamples.Add(ReaimedSample);
+	M_SamplingState.FocusedSamples[QueuedIndex].OriginLocation = M_SamplingState.CurrentOriginLocation;
+	M_SamplingState.FocusedSamples[QueuedIndex].bFromThinObstacleRing = M_SamplingState.bCurrentFromThinObstacleRing;
+	++M_SamplingState.ReaimedSampleCount;
+	return true;
 }
 
 void URTSCoverFinderWorldSubsystem::SampleCurrentDirection(
@@ -3647,11 +4022,21 @@ void URTSCoverFinderWorldSubsystem::SampleCurrentDirection(
 	DirectionObservation.SearchDirection = GetCurrentSampleDirection();
 	const FVector& ProtectedLocation = M_SamplingState.CurrentObservation.ProjectedLocation;
 	// Knee height first: every kind of cover needs something there, so open ground costs this one probe.
-	DirectionObservation.LowerTrace = TraceCoverHeight(
+	DirectionObservation.LowerTrace = TraceCoverReach(
 		ProtectedLocation,
 		DirectionObservation.SearchDirection,
 		RTSCoverFinderConstants::LowerSupportProbeHeight,
-		InOutFrameWorldQueries);
+		GetCurrentKneeProbeReach(),
+		InOutFrameWorldQueries,
+		ECoverFinderTraceDomain::ActiveScan);
+	const bool bOnlySeenFromAfar = DirectionObservation.LowerTrace.bBlockingHit &&
+		DirectionObservation.LowerTrace.Distance > M_ActiveSettings.MaximumCoverSearchDistance;
+	if (bOnlySeenFromAfar)
+	{
+		// Out of reach for this position, as it always was; a probe right in front of the surface judges it.
+		QueueFarSurfaceSample(ProtectedLocation, DirectionObservation);
+		DirectionObservation.LowerTrace = FCoverTraceObservation();
+	}
 	const bool bCrouchSurface = DirectionObservation.LowerTrace.bBlockingHit && SampleRegularCoverHeights(
 		NavigationSystem,
 		NavigationData,
@@ -3955,11 +4340,12 @@ void URTSCoverFinderWorldSubsystem::FinishWorldSampling()
 		UE_LOG(
 			LogRTSCoverFinder,
 			Display,
-			TEXT("RTS_COVER_AIMED_PROBES generation=%llu grid_samples=%d thin_obstacle_probes=%d reaimed_probes=%d thin_obstacles_reused=%d trunks_measured=%d thin_obstacles_known=%d"),
+			TEXT("RTS_COVER_AIMED_PROBES generation=%llu grid_samples=%d thin_obstacle_probes=%d reaimed_probes=%d far_look_probes=%d thin_obstacles_reused=%d trunks_measured=%d thin_obstacles_known=%d"),
 			M_ActiveGeneration,
 			M_SamplingState.SampleLocations.Num(),
 			M_SamplingState.FocusedSamples.Num() - M_SamplingState.ReaimedSampleCount,
-			M_SamplingState.ReaimedSampleCount,
+			M_SamplingState.ReaimedSampleCount - M_SamplingState.FarSurfaceSampleCount,
+			M_SamplingState.FarSurfaceSampleCount,
 			M_SamplingState.ReusedRingObstacleCount,
 			M_SamplingState.MeasuredTrunkCount,
 			M_ThinObstacleCaches.Num());
@@ -4288,6 +4674,23 @@ FCoverTraceObservation URTSCoverFinderWorldSubsystem::TraceCoverHeight(
 	int32& InOutFrameWorldQueries,
 	const ECoverFinderTraceDomain TraceDomain)
 {
+	return TraceCoverReach(
+		GroundLocation,
+		SearchDirection,
+		Height,
+		M_ActiveSettings.MaximumCoverSearchDistance,
+		InOutFrameWorldQueries,
+		TraceDomain);
+}
+
+FCoverTraceObservation URTSCoverFinderWorldSubsystem::TraceCoverReach(
+	const FVector& GroundLocation,
+	const FVector& SearchDirection,
+	const float Height,
+	const float ReachDistance,
+	int32& InOutFrameWorldQueries,
+	const ECoverFinderTraceDomain TraceDomain)
+{
 	FCoverTraceObservation Observation;
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
@@ -4296,7 +4699,7 @@ FCoverTraceObservation URTSCoverFinderWorldSubsystem::TraceCoverHeight(
 	}
 
 	const FVector TraceStart = GroundLocation + FVector::UpVector * Height;
-	const FVector TraceEnd = TraceStart + SearchDirection * M_ActiveSettings.MaximumCoverSearchDistance;
+	const FVector TraceEnd = TraceStart + SearchDirection * ReachDistance;
 	FHitResult HitResult;
 	++InOutFrameWorldQueries;
 	++M_PerformanceAccumulator.WorldQueryCount;

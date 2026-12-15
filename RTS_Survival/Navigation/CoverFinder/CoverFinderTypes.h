@@ -29,7 +29,33 @@ namespace RTSCoverFinderConstants
 	// A prone companion point lies this much further from the cover than the point it was placed beside.
 	inline constexpr float ProneCompanionBackOffset = 30.0f;
 	inline constexpr int32 ProneCompanionMaximumYawJitterDegrees = 15;
+	// Cells in which a rescan of only the changed areas keeps or replaces cover. Coarse on purpose: a cell is
+	// cheap to compare, and what changes in a match is a vehicle or a building, metres wide.
+	inline constexpr float ChangedAreaCellSize = 800.0f;
+	// A partial scan that would sample more than this share of the full scan samples everything instead.
+	inline constexpr float ChangedAreaFullScanShare = 0.5f;
 }
+
+/**
+ * @brief Which part of the map an environment scan samples again. Cover found before in the cells it does not
+ * sample is kept, so a scan after a wall breaks costs the area around the wall instead of the whole map.
+ */
+struct FCoverChangedAreaScan
+{
+	// False for a full scan: it samples everything and replaces all cover kept from earlier scans.
+	bool bIsPartial = false;
+
+	// A full scan that also works out what the partial merge would have published, and logs the difference.
+	bool bVerifyPartialMerge = false;
+
+	// Cells around bodies that appeared, moved or disappeared since the scan before.
+	TSet<FIntPoint> ChangedCells;
+
+	// Each partial scan also samples the cells of one refresh slot again, so kept cover never goes stale for
+	// good (a navmesh change no body caused, for instance). Zero switches that off.
+	int32 RefreshScanCount = 0;
+	int32 RefreshSlot = 0;
+};
 
 /** Cover postures/actions produced by the geometry search. */
 UENUM(BlueprintType)
@@ -207,6 +233,9 @@ struct FCoverFinderSettingsSnapshot
 	float SearchGridSpacing = 200.0f;
 	float MinimumCrouchCoverHeight = 90.0f;
 	float MaximumCoverSearchDistance = 175.0f;
+	// How far the knee probe of a grid position looks along the grid axes. Longer than the search distance when
+	// a wall on a grid line would otherwise be out of reach of the rows beside it; equal to it switches that off.
+	float GridAxisLookDistance = 175.0f;
 	float StandingPeekGapWidth = 110.0f;
 	float StandingPeekEdgeInset = 25.0f;
 	float CoverPointSpacing = 90.0f;
@@ -258,6 +287,13 @@ struct FCoverFocusedSample
 
 	// Only some probes of a ring may publish open-frame cover, so a hedgehog does not get a point on every side.
 	bool bMayFindOpenFrameCover = false;
+
+	// The grid position whose probe asked for this one. A rescan of only changed areas keeps or replaces the
+	// cover of a grid position together with that of the aimed probes it asked for.
+	FVector OriginLocation = FVector::ZeroVector;
+
+	// Set for the probes of a ring and for those a ring probe asked for: their cover is kept per obstacle.
+	bool bFromThinObstacleRing = false;
 };
 
 /** One horizontal trace result copied without any UObject or physics-scene ownership. */
@@ -300,4 +336,8 @@ struct FCoverProbeObservation
 {
 	FVector ProjectedLocation = FVector::ZeroVector;
 	TArray<FCoverDirectionalObservation> DirectionalObservations;
+
+	// Planned grid position this observation belongs to; see FCoverFocusedSample::OriginLocation.
+	FVector OriginLocation = FVector::ZeroVector;
+	bool bFromThinObstacleRing = false;
 };
