@@ -8,6 +8,8 @@
 #if RTS_WITH_MAP_TESTS
 
 #include "Components/StaticMeshComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
@@ -37,6 +39,8 @@ namespace AircraftVtolEnginesTestPrivate
 	constexpr float StayLandedSeconds = 7.f;
 	constexpr float FlightTimeoutSeconds = 150.f;
 
+	constexpr float RotorSampleDelay = 0.4f;
+	constexpr int32 NozzleCount = 2;
 	constexpr float CruiseSampleSeconds = 2.5f;
 	constexpr float LandedSampleSeconds = 3.f;
 	constexpr float RetreatSampleSeconds = 10.f;
@@ -62,6 +66,37 @@ namespace AircraftVtolEnginesTestPrivate
 	UAircraftVtolEnginesComponent* GetEngines(const AAircraftMaster& Aircraft)
 	{
 		return Aircraft.FindComponentByClass<UAircraftVtolEnginesComponent>();
+	}
+
+	float ReadRotorPhase(const AAircraftMaster& Aircraft)
+	{
+		const UAircraftVtolEnginesComponent* Engines = GetEngines(Aircraft);
+		const UStaticMeshComponent* Mesh = IsValid(Engines) ? Engines->GetEnginesComponent() : nullptr;
+		if (not IsValid(Mesh) || Mesh->GetCustomPrimitiveData().Data.IsEmpty())
+		{
+			return -1.f;
+		}
+		return Mesh->GetCustomPrimitiveData().Data[0];
+	}
+
+	bool HasExhaustState(const AAircraftMaster& Aircraft, const bool bPowered)
+	{
+		const UAircraftVtolEnginesComponent* Engines = GetEngines(Aircraft);
+		const UStaticMeshComponent* Mesh = IsValid(Engines) ? Engines->GetEnginesComponent() : nullptr;
+		if (not IsValid(Mesh))
+		{
+			return false;
+		}
+		int32 Matching = 0;
+		for (const USceneComponent* Child : Mesh->GetAttachChildren())
+		{
+			const UNiagaraComponent* Jet = Cast<UNiagaraComponent>(Child);
+			if (IsValid(Jet) && IsValid(Jet->GetAsset()) && Jet->IsActive() == bPowered)
+			{
+				++Matching;
+			}
+		}
+		return Matching == NozzleCount;
 	}
 
 	float GetPitch(const AAircraftMaster& Aircraft)
@@ -198,6 +233,14 @@ void UAircraftTestSubsystem::TickAircraftVtolEngines()
 		}
 	}
 	TickVtolCruiseSample(Entry, Waited);
+	if (not Entry.bCheckedRotor && Waited >= CruiseSampleSeconds + RotorSampleDelay)
+	{
+		Entry.bCheckedRotor = true;
+		const float Phase = ReadRotorPhase(Aircraft);
+		Check(Entry.CruiseRotorPhase >= 0.f && Phase >= 0.f && not FMath::IsNearlyEqual(Phase, Entry.CruiseRotorPhase),
+		      Entry.Label + TEXT("_rotor_vat_advances"), FString::Printf(TEXT("%.4f -> %.4f"), Entry.CruiseRotorPhase, Phase));
+		CaptureVtolMoment(Entry, TEXT("1b_rotation"));
+	}
 	TickVtolLandedSample(Entry, State);
 	if (State == EAircraftLandingState::VerticalLanding && not Entry.bCapturedLanding)
 	{
@@ -238,6 +281,8 @@ void UAircraftTestSubsystem::TickVtolCruiseSample(FAircraftVtolEnginesUnderTest&
 	      FString::Printf(TEXT("pitch=%.1f state=%d"), Pitch, static_cast<int32>(Aircraft.GetLandedState())));
 	UE_LOG(LogRTSAircraftVtolEnginesTest, Display, TEXT("RTS_AIRCRAFT_TEST VTOL_POSE %s cruise %s"), *Entry.Label,
 	       *DescribeEnginesPose(Aircraft));
+	Entry.CruiseRotorPhase = ReadRotorPhase(Aircraft);
+	Check(HasExhaustState(Aircraft, true), Entry.Label + TEXT("_both_jets_active"));
 	CaptureVtolMoment(Entry, TEXT("1_cruise"));
 }
 
@@ -260,6 +305,7 @@ void UAircraftTestSubsystem::TickVtolLandedSample(FAircraftVtolEnginesUnderTest&
 	const float Pitch = GetPitch(Aircraft);
 	Check(FMath::Abs(Pitch - LandedPitch) <= LandedPitchTolerance, Entry.Label + TEXT("_engines_down_when_landed"),
 	      FString::Printf(TEXT("pitch=%.1f landed_pitch=%.1f state=%d"), Pitch, LandedPitch, static_cast<int32>(State)));
+	Check(HasExhaustState(Aircraft, false), Entry.Label + TEXT("_jets_off_on_ground"));
 	CheckVtolEnginesClearance(Entry);
 	UE_LOG(LogRTSAircraftVtolEnginesTest, Display, TEXT("RTS_AIRCRAFT_TEST VTOL_POSE %s landed %s"), *Entry.Label,
 	       *DescribeEnginesPose(Aircraft));
@@ -298,6 +344,7 @@ void UAircraftTestSubsystem::TickVtolParked(FAircraftVtolEnginesUnderTest& Entry
 	Entry.bSampledLanded = true;
 	Check(FMath::Abs(Pitch - LandedPitch) <= LandedPitchTolerance, Entry.Label + TEXT("_engines_down_when_parked"),
 	      FString::Printf(TEXT("pitch=%.1f state=%d"), Pitch, static_cast<int32>(Aircraft.GetLandedState())));
+	Check(HasExhaustState(Aircraft, false), Entry.Label + TEXT("_jets_off_on_ground"));
 	CheckVtolEnginesClearance(Entry);
 	CaptureVtolMoment(Entry, TEXT("3_parked"));
 	FinishVtolPlane(Entry);
@@ -343,7 +390,11 @@ void UAircraftTestSubsystem::CaptureVtolMoment(const FAircraftVtolEnginesUnderTe
 		return;
 	}
 	// The player's view (high, looking down), a low side view and a close look at the left engine.
+	const bool bPe8 = Entry.Label.StartsWith(TEXT("Pe8"));
+	const FVector Intake = bPe8 ? FVector(-45.f, -124.f, 17.f) : FVector(-186.f, -120.f, 66.f);
+	const FVector IntakeView = Intake + FVector(255.f, -48.f, 65.f);
 	const TArray<FB4HowitzerCameraView> Views = {
+		{TEXT("Intake"), IntakeView, Intake, 42.f},
 		{TEXT("Game"), FVector(-2600.f, -2600.f, 2600.f), FVector(-100.f, 0.f, 0.f), 50.f},
 		{TEXT("Side"), FVector(-300.f, -3400.f, 250.f), FVector(-100.f, 0.f, 50.f), 45.f},
 		{TEXT("Engine"), FVector(200.f, -900.f, 300.f), FVector(-160.f, -120.f, 30.f), 50.f},

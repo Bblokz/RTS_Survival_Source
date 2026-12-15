@@ -5,6 +5,8 @@ plane holding both engines, origin on the tilt axis. Creates the glow / amber ma
 assets (no collision, no Nanite), checks the bounds against build_report.json (catches unit or axis flips), then adds
 a UAircraftVtolEnginesComponent with the mesh and pivot to each Blueprint and compiles + saves them.
 
+First run bake_rotors.py in Blender, exhaust_recipe.py with Python, vtol_materials.py in Unreal,
+then RTS.ImpactVfx.BuildFromRecipe <project>/Saved/RadixiteVTOL/jets.json in the Development editor.
 Run headless with the built editor: run_vtol_py.sh vtol_build.py   (needs the RTS_Survival module with the component)
 """
 import json
@@ -28,11 +30,11 @@ SLIB = unreal.SubobjectDataBlueprintFunctionLibrary
 PLANES = {
     'SM_PE8_VtolEngines': dict(
         skin=M_PE8, third='Crystal',
-        attach_component='Frame', attach_bone='None',
+        plane='PE8', nozzle=(-92.04, 124, 0), attach_component='Frame', attach_bone='None',
         blueprints=['RusAircraft/PE8Bomber/Rus_PE8_Aircraft_Transport', 'DropShips/BP_DropShip_Rus_PE8']),
     'SM_JU390_VtolEngines': dict(
         skin=M_JU390, third='Amber',
-        attach_component='None', attach_bone='B_Frame',
+        plane='JU390', nozzle=(-20, 120, 0), attach_component='None', attach_bone='B_Frame',
         blueprints=['GerAircraft/JU390B/Ger_Aircraft_JU390B_AirborneUnarmed',
                     'GerAircraft/JU390B/Ger_Aircraft_JU390B_Airbrone']),
 }
@@ -55,7 +57,26 @@ def make_instance(name, vectors, scalars):
     for key, value in scalars.items():
         mel.set_material_instance_scalar_parameter_value(mi, key, value)
     mel.update_material_instance(mi)
-    EAL.save_asset(path, only_if_is_dirty=False)
+    assert EAL.save_asset(path, only_if_is_dirty=False)
+    return mi
+
+
+def engine_skin(spec):
+    parent = unreal.load_asset(spec['skin'])
+    if spec['plane'] != 'PE8':
+        return parent
+    # The original intake bowl faces into the pod. Show its inner wall behind the moving blades.
+    name = 'MI_VTOL_PE8_Duct'
+    path = FOLDER + '/' + name
+    mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else TOOLS.create_asset(
+        name, FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mi.set_editor_property('parent', parent)
+    overrides = mi.get_editor_property('base_property_overrides')
+    overrides.set_editor_property('override_two_sided', True)
+    overrides.set_editor_property('two_sided', True)
+    mi.set_editor_property('base_property_overrides', overrides)
+    unreal.MaterialEditingLibrary.update_material_instance(mi)
+    assert EAL.save_loaded_asset(mi, False)
     return mi
 
 
@@ -82,7 +103,7 @@ def import_mesh(name, uniform_scale):
         # Fresh asset every time: repeated reimports over an existing mesh have saved broken builds here before.
         EAL.delete_asset(path)
     task = unreal.AssetImportTask()
-    task.filename = '%s/%s.fbx' % (MODEL, name)
+    task.filename = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()) + 'RadixiteVTOL/' + name + '.fbx'
     task.destination_path = FOLDER
     task.destination_name = name
     task.automated = True
@@ -136,7 +157,7 @@ def finish_mesh(mesh, slot_materials):
     body = mesh.get_editor_property('body_setup')
     if body is not None:
         body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
-    EAL.save_asset(mesh.get_path_name().split('.')[0], only_if_is_dirty=False)
+    assert EAL.save_asset(mesh.get_path_name().split('.')[0], only_if_is_dirty=False)
 
 
 def bp_component_of_class(bp, cls):
@@ -166,9 +187,12 @@ def add_engines_component(bp_path, mesh, report, spec):
     mount.import_text('(EnginesMesh="%s",PivotLocation=(X=%f,Y=%f,Z=%f),AttachComponentName="%s",AttachBoneName="%s")'
                       % (mesh.get_path_name(), pivot[0], pivot[1], pivot[2], spec['attach_component'],
                          spec['attach_bone']))
+    mount.set_editor_property('ExhaustSystem', spec['exhaust'])
+    mount.set_editor_property('Nozzle', unreal.Vector(*spec['nozzle']))
     component.set_editor_property('Mount', mount)
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     saved = EAL.save_asset(AIRCRAFT + bp_path, only_if_is_dirty=False)
+    assert saved
     readback = component.get_editor_property('Mount')
     log(bp_path, 'component', component.get_name(), 'mesh', readback.get_editor_property('EnginesMesh').get_name(),
         'pivot', readback.get_editor_property('PivotLocation'), 'saved', saved)
@@ -184,9 +208,16 @@ def main():
     crystal = unreal.load_asset(CRYSTAL)
     for name, spec in PLANES.items():
         report = reports[name]
-        mesh = import_checked(name, report)
+        spec['exhaust'] = unreal.load_asset(FOLDER + '/NS_VTOL_' + spec['plane'])
+        rotor = unreal.load_asset(FOLDER + '/M_VTOL_Rotor_' + spec['plane'])
+        assert rotor and spec['exhaust']
+        vat_name = name + '_VAT'
+        path = FOLDER + '/' + vat_name
+        mesh = unreal.load_asset(path) if EAL.does_asset_exist(path) else import_checked(vat_name, report)
+        assert unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).get_num_uv_channels(mesh, 0) >= 2
+        assert 'Rotor' in [str(m.material_slot_name) for m in mesh.static_materials]
         third = crystal if spec['third'] == 'Crystal' else amber
-        finish_mesh(mesh, {'Skin': unreal.load_asset(spec['skin']), 'Glow': glow, spec['third']: third})
+        finish_mesh(mesh, {'Skin': engine_skin(spec), 'Glow': glow, spec['third']: third, 'Rotor': rotor})
         for bp_path in spec['blueprints']:
             add_engines_component(bp_path, mesh, report, spec)
     log('DONE')

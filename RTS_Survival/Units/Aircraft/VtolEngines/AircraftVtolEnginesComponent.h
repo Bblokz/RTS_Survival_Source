@@ -7,6 +7,7 @@
 #include "AircraftVtolEnginesComponent.generated.h"
 
 class AAircraftMaster;
+class UNiagaraSystem;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -19,6 +20,13 @@ struct FAircraftVtolEnginesMount
 	// One static mesh holding every engine of the aircraft, its origin on the tilt axis (a line along the mesh's Y).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TObjectPtr<UStaticMesh> EnginesMesh = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<UNiagaraSystem> ExhaustSystem = nullptr;
+
+	// Right nozzle centre in engine-local centimetres. The left outlet mirrors Y.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FVector Nozzle = FVector::ZeroVector;
 
 	// The tilt axis (cm) in the space of the attach component: where the mesh origin goes when the aircraft is in its
 	// reference pose. The engines take the scale of what they hang on, like the airframe does.
@@ -115,6 +123,13 @@ private:
 	// Applies the tilt the aircraft's state asks for at once, the first frame its ground speed is known.
 	bool bM_HasSnappedToTarget = false;
 
+	// Continuous VAT phase in turns, preserved while the fans coast to rest.
+	float M_RotorPhase = 0.f;
+	float M_RotorSpeed = 0.f;
+	bool bM_ExhaustActive = false;
+
+	void UpdateBoosters(float DeltaTime);
+	void CreateExhaust(UStaticMeshComponent& Engines, FVector Nozzle) const;
 	void BeginPlay_CreateEnginesComponent();
 	USceneComponent* FindAttachParent(USceneComponent& AircraftMesh) const;
 

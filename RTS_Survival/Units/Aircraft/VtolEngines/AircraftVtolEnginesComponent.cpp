@@ -3,6 +3,8 @@
 #include "AircraftVtolEnginesComponent.h"
 
 #include "AnimationRuntime.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -18,6 +20,11 @@ namespace AircraftVtolEnginesPrivate
 {
 	// Changes smaller than this are not written to the component, so a parked aircraft costs no transform updates.
 	constexpr float PitchWriteTolerance = 0.01f;
+	constexpr int32 RotorPhaseIndex = 0;
+	constexpr float CruiseTurnsPerSecond = 0.82f;
+	constexpr float LiftTurnsPerSecond = 1.18f;
+	constexpr float SpoolAcceleration = 1.6f;
+	const FName ExhaustTag(TEXT("VtolExhaust"));
 	constexpr float MinDeltaTime = 1.e-4f;
 }
 
@@ -76,6 +83,55 @@ void UAircraftVtolEnginesComponent::BeginPlay_CreateEnginesComponent()
 	GetOwner()->AddInstanceComponent(Engines);
 	M_EnginesComponent = Engines;
 	M_BaseRelativeRotation = RelativeTransform.GetRotation();
+	if (IsValid(Mount.ExhaustSystem) && GetNetMode() != NM_DedicatedServer)
+	{
+		CreateExhaust(*Engines, Mount.Nozzle);
+		CreateExhaust(*Engines, FVector(Mount.Nozzle.X, -Mount.Nozzle.Y, Mount.Nozzle.Z));
+	}
+}
+
+void UAircraftVtolEnginesComponent::CreateExhaust(UStaticMeshComponent& Engines, FVector Nozzle) const
+{
+	UNiagaraComponent* Jet = NewObject<UNiagaraComponent>(GetOwner());
+	Jet->SetAutoActivate(false);
+	Jet->SetAsset(Mount.ExhaustSystem);
+	Jet->ComponentTags.Add(AircraftVtolEnginesPrivate::ExhaustTag);
+	Jet->SetupAttachment(&Engines);
+	// The emitter cone points along local Z. Exhaust leaves the nacelle along -X.
+	Jet->SetRelativeLocationAndRotation(Nozzle, FRotationMatrix::MakeFromZ(-FVector::ForwardVector).Rotator());
+	Jet->RegisterComponent();
+	GetOwner()->AddInstanceComponent(Jet);
+}
+
+void UAircraftVtolEnginesComponent::UpdateBoosters(const float DeltaTime)
+{
+	using namespace AircraftVtolEnginesPrivate;
+	if (not GetIsValidAircraft() || not GetIsValidEnginesComponent() || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const EAircraftLandingState State = M_Aircraft->GetLandedState();
+	const bool bPowered = State != EAircraftLandingState::Landed && State != EAircraftLandingState::None;
+	if (bPowered != bM_ExhaustActive)
+	{
+		bM_ExhaustActive = bPowered;
+		for (USceneComponent* Child : M_EnginesComponent->GetAttachChildren())
+		{
+			if (IsValid(Child) && Child->ComponentHasTag(ExhaustTag))
+			{
+				Child->SetActive(bPowered, bPowered);
+			}
+		}
+	}
+	if (not bPowered && M_RotorSpeed == 0.f)
+	{
+		return;
+	}
+	const float Lift = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(M_CurrentPitch)));
+	const float Speed = bPowered ? FMath::Lerp(CruiseTurnsPerSecond, LiftTurnsPerSecond, Lift) : 0.f;
+	M_RotorSpeed = FMath::FInterpConstantTo(M_RotorSpeed, Speed, DeltaTime, SpoolAcceleration);
+	M_RotorPhase = FMath::Frac(M_RotorPhase + M_RotorSpeed * DeltaTime);
+	M_EnginesComponent->SetCustomPrimitiveDataFloat(RotorPhaseIndex, M_RotorPhase);
 }
 
 FTransform UAircraftVtolEnginesComponent::GetPivotRelativeTransform(const USceneComponent& AttachParent,
@@ -135,6 +191,7 @@ void UAircraftVtolEnginesComponent::TickComponent(const float DeltaTime, const E
 		SetComponentTickEnabled(false);
 		return;
 	}
+	UpdateBoosters(DeltaTime);
 	const bool bHadGroundSpeed = bM_HasLastLocation;
 	const float GroundSpeed = MeasureGroundSpeed(DeltaTime);
 	if (not bHadGroundSpeed)
