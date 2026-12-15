@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/TechTree/Technologies/Technologies.h"
 #include "RTS_Survival/Weapons/CPPWeaponsMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 #include "RTS_Survival/Weapons/WeaponRangeData/WeaponRangeData.h"
@@ -95,6 +96,18 @@ public:
 	 */
 	UStaticMesh* GetWeaponMesh() const { return IsValid(WeaponMesh) ? WeaponMesh->GetStaticMesh() : nullptr; }
 
+	/**
+	 * @brief A field kit (Zeiss night optics) gives some weapons another mesh. Called when the owner is set and when the
+	 * kit is researched, so soldiers trained or reinforced later carry it too. Safe to call more than once.
+	 */
+	void ApplyFieldKitWeaponMesh();
+
+	/** @return True once this weapon shows its field kit mesh. */
+	bool GetHasFieldKitWeaponMesh() const { return bM_HasFieldKitMesh; }
+
+	/** @brief A slung copy of a kit mesh (secondary weapon on the back) must not shine its lamp beam. */
+	static void HideFieldKitLightBeam(UStaticMeshComponent* MeshComponent);
+
 	virtual void RegisterIgnoreActor(AActor* ActorToIgnore, const bool bRegister) override;
 
 	/** Keeps cover-owned ignores independent from cargo-owned ignores for the same actor. */
@@ -117,6 +130,13 @@ public:
 protected:
 	UPROPERTY(EditDefaultsOnly, Category="Weapon")
 	float TestAngle;
+
+	// Field kit that swaps this weapon's mesh for FieldKitMesh once the player researched it; Tech_NONE for none.
+	UPROPERTY(EditDefaultsOnly, Category="Weapon|Field Kit Mesh")
+	ETechnology FieldKitMeshTechnology = ETechnology::Tech_NONE;
+
+	UPROPERTY(EditDefaultsOnly, Category="Weapon|Field Kit Mesh")
+	TSoftObjectPtr<UStaticMesh> FieldKitMesh;
 
 	// Called when the game starts
 	virtual void BeginPlay() override;
@@ -282,6 +302,13 @@ private:
 
 	bool IsSquadUnitAnimInstanceValid();
 	void CheckIfMeshIsValid();
+
+	/** @return True when this weapon has a kit mesh and its soldier's player researched that kit. */
+	bool GetShouldShowFieldKitMesh() const;
+	void SetFieldKitMeshOnWeapon(UStaticMesh* KitMesh);
+	bool bM_HasFieldKitMesh = false;
+	// An async load of the kit mesh is under way; a second apply must not start another one.
+	bool bM_IsLoadingFieldKitMesh = false;
 
 	void GetClosestTarget();
 	inline bool GetIsTargetValidVisibleAndInRange();

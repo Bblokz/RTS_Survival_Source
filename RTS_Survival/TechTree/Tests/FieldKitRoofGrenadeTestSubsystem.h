@@ -7,7 +7,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/B4HowitzerPit/Tests/B4HowitzerCaptureRig.h"
 #include "FieldKitRoofGrenadeTestSubsystem.generated.h"
 
-class AEmbeddedGrenadeLauncherTurret;
+class AEmbeddedInfantryTurret;
 class ASquadController;
 class ASquadUnit;
 class ATankMaster;
@@ -55,7 +55,7 @@ struct FFieldKitRoofGrenadeHostUnderTest
 	TWeakObjectPtr<AActor> Vehicle;
 
 	UPROPERTY()
-	TWeakObjectPtr<AEmbeddedGrenadeLauncherTurret> Gunner;
+	TWeakObjectPtr<AEmbeddedInfantryTurret> Gunner;
 
 	UPROPERTY()
 	TWeakObjectPtr<AActor> EnemyVehicle;
@@ -175,7 +175,7 @@ private:
 	void LogHostMeshes(const FFieldKitRoofGrenadeHostUnderTest& Host) const;
 	void CaptureHost(const FFieldKitRoofGrenadeHostUnderTest& Host);
 
-	TArray<AEmbeddedGrenadeLauncherTurret*> GetMountedGrenadeGunners(const AActor* Vehicle) const;
+	TArray<AEmbeddedInfantryTurret*> GetMountedRoofGunners(const AActor* Vehicle) const;
 	TArray<UEmbeddedTurretMountComponent*> GetKitMounts(const AActor* Vehicle) const;
 	bool GetGroundAt(const FVector2D& Location2D, FVector& OutGround) const;
 	FVector GetGroundNear(const FVector& Location) const;

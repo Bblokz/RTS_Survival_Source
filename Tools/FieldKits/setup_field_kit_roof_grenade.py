@@ -469,8 +469,9 @@ def main(arguments):
     log("RESULT " + ("PASS" if not FAILURES else "FAIL " + " | ".join(f[:300] for f in FAILURES)))
 
 
-try:
-    main(sys.argv[1:])
-finally:
-    if "--keep-open" not in sys.argv:
-        unreal.SystemLibrary.quit_editor()
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    finally:
+        if "--keep-open" not in sys.argv:
+            unreal.SystemLibrary.quit_editor()

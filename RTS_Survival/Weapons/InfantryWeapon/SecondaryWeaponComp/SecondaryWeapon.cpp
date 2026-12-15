@@ -40,17 +40,15 @@ void USecondaryWeapon::SetupSecondaryWeaponMesh(UStaticMesh* WeaponMesh, const E
 	{
 		M_WeaponName = WeaponName;
 		M_WeaponClass = WeaponClass;
+		if (not IsValid(M_OwnerSecondaryWeaponMesh))
+		{
+			InitialiseSecondaryWeaponMeshComponent();
+		}
 		if (IsValid(M_OwnerSecondaryWeaponMesh))
 		{
 			M_OwnerSecondaryWeaponMesh->SetStaticMesh(WeaponMesh);
-		}
-		else
-		{
-			InitialiseSecondaryWeaponMeshComponent();
-			if (IsValid(M_OwnerSecondaryWeaponMesh))
-			{
-				M_OwnerSecondaryWeaponMesh->SetStaticMesh(WeaponMesh);
-			}
+			// A slung Zeiss night optic keeps its lamp dark.
+			AInfantryWeaponMaster::HideFieldKitLightBeam(M_OwnerSecondaryWeaponMesh);
 		}
 		return;
 	}

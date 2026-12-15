@@ -7,6 +7,7 @@
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/FactionPlayerController.h"
 #include "RTS_Survival/TechTree/Technologies/Technologies.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/UnitData/UnitCost.h"
 #include "ResearchTechnologyAbilityComp.generated.h"
 
@@ -30,6 +31,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	TArray<ETechnology> RequiredTechnologies;
+
+	// A building that must stand before this can be researched, e.g. the Communication Center for tier 2 kits.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ENomadicSubtype RequiredBuilding = ENomadicSubtype::Nomadic_None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FUnitCost Costs = FUnitCost();
@@ -61,6 +66,7 @@ struct FResearchTechnologyAbilityTechnologyRuntimeData
 {
 	ETechnology Technology = ETechnology::Tech_NONE;
 	TArray<ETechnology> RequiredTechnologies;
+	ENomadicSubtype RequiredBuilding = ENomadicSubtype::Nomadic_None;
 	FUnitCost Costs = FUnitCost();
 	FVoiceLineData CompletedAnnouncerVoiceLines;
 };
@@ -85,6 +91,11 @@ public:
 	{
 		return GetRequiredTechnologies();
 	}
+
+	ENomadicSubtype GetRequiredBuildingForCurrentTechnology() const { return M_CurrentTechnologyData.RequiredBuilding; }
+
+	/** @return True when the current tech needs no building or the owner's player has that building standing. */
+	bool GetIsRequiredBuildingPresent() const;
 
 	/**
 	 * @brief Legacy entry point for completed research notifications routed through this component.

@@ -2,7 +2,10 @@
 
 #include "ResearchTechnologyAbilityComp.h"
 
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -340,9 +343,31 @@ FResearchTechnologyAbilityTechnologyRuntimeData UResearchTechnologyAbilityComp::
 	FResearchTechnologyAbilityTechnologyRuntimeData RuntimeTechnologyData;
 	RuntimeTechnologyData.Technology = TechnologyData.Technology;
 	RuntimeTechnologyData.RequiredTechnologies = TechnologyData.RequiredTechnologies;
+	RuntimeTechnologyData.RequiredBuilding = TechnologyData.RequiredBuilding;
 	RuntimeTechnologyData.Costs = TechnologyData.Costs;
 	RuntimeTechnologyData.CompletedAnnouncerVoiceLines = TechnologyData.CompletedAnnouncerVoiceLines;
 	return RuntimeTechnologyData;
+}
+
+bool UResearchTechnologyAbilityComp::GetIsRequiredBuildingPresent() const
+{
+	const ENomadicSubtype RequiredBuilding = M_CurrentTechnologyData.RequiredBuilding;
+	if (RequiredBuilding == ENomadicSubtype::Nomadic_None)
+	{
+		return true;
+	}
+	const AActor* OwnerActor = GetOwner();
+	const URTSComponent* OwnerRTSComponent = IsValid(OwnerActor)
+		                                         ? OwnerActor->FindComponentByClass<URTSComponent>()
+		                                         : nullptr;
+	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
+	if (not IsValid(OwnerRTSComponent) || not IsValid(GameUnitManager))
+	{
+		return false;
+	}
+	const FTrainingOption RequiredBuildingOption(EAllUnitType::UNType_Nomadic, static_cast<uint8>(RequiredBuilding));
+	return RTSFunctionLibrary::RTSIsValid(
+		GameUnitManager->FindUnitForPlayer(RequiredBuildingOption, OwnerRTSComponent->GetOwningPlayer()));
 }
 
 FUnitAbilityEntry UResearchTechnologyAbilityComp::CreateCurrentAbilityEntry() const

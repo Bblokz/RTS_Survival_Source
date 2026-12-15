@@ -55,7 +55,13 @@ enum class ETechnology: uint8
 	Tech_FieldKit_RecoveryCrews UMETA(DisplayName = "Recovery Crews"),
 	// Campaign tech tree (2026-12-05): harvesters strip wrecks and crates with their saw. Appended to keep the stored
 	// values; NOT a field kit, so it is saved like the techs above the kits.
-	Tech_HarvesterScavenging UMETA(DisplayName = "Harvester Scavenging")
+	Tech_HarvesterScavenging UMETA(DisplayName = "Harvester Scavenging"),
+	Tech_FieldKit_RoofShrapnel UMETA(DisplayName = "Roof Shrapnel Cannon"),
+	// FG 42 and StG 44 get the Zeiss night optic with its infrared lamp (weapon mesh swap). Appended to keep the
+	// stored values.
+	Tech_FieldKit_ZeissOptics UMETA(DisplayName = "Zeiss Night Optics"),
+	// Resistance riflemen fire Schiessbecher rifle grenades at high angle over walls. Appended to keep the stored values.
+	Tech_FieldKit_RifleGrenadeVolley UMETA(DisplayName = "Schiessbecher Rifle Grenades")
 };
 
 /** @return True for a field modification kit: mission-only, so it must never enter a campaign save or a card. */
@@ -68,7 +74,10 @@ static bool Global_GetIsFieldModificationKit(const ETechnology Tech)
 		|| Tech == ETechnology::Tech_FieldKit_RadixFuelInjection
 		|| Tech == ETechnology::Tech_FieldKit_RoofGrenadeLauncher
 		|| Tech == ETechnology::Tech_FieldKit_BurrowerStG44
-		|| Tech == ETechnology::Tech_FieldKit_RecoveryCrews;
+		|| Tech == ETechnology::Tech_FieldKit_RecoveryCrews
+		|| Tech == ETechnology::Tech_FieldKit_RoofShrapnel
+		|| Tech == ETechnology::Tech_FieldKit_ZeissOptics
+		|| Tech == ETechnology::Tech_FieldKit_RifleGrenadeVolley;
 }
 
 static FString Global_GetTechAsString(const ETechnology Tech)
@@ -139,6 +148,12 @@ static FString Global_GetTechAsString(const ETechnology Tech)
 		return "Tech_FieldKit_BurrowerStG44";
 	case ETechnology::Tech_FieldKit_RecoveryCrews:
 		return "Tech_FieldKit_RecoveryCrews";
+	case ETechnology::Tech_FieldKit_RoofShrapnel:
+		return "Tech_FieldKit_RoofShrapnel";
+	case ETechnology::Tech_FieldKit_ZeissOptics:
+		return "Tech_FieldKit_ZeissOptics";
+	case ETechnology::Tech_FieldKit_RifleGrenadeVolley:
+		return "Tech_FieldKit_RifleGrenadeVolley";
 	case ETechnology::Tech_HarvesterScavenging:
 		return "Tech_HarvesterScavenging";
 	default: break;
@@ -214,6 +229,12 @@ static FString Global_GetTechDisplayName(const ETechnology Tech)
 			return "Burrower StG 44";
 		case ETechnology::Tech_FieldKit_RecoveryCrews:
 			return "Recovery Crews";
+		case ETechnology::Tech_FieldKit_RoofShrapnel:
+			return "Roof Shrapnel Cannon";
+		case ETechnology::Tech_FieldKit_ZeissOptics:
+			return "Zeiss Night Optics";
+		case ETechnology::Tech_FieldKit_RifleGrenadeVolley:
+			return "Schiessbecher Rifle Grenades";
 		case ETechnology::Tech_HarvesterScavenging:
 			return "Harvester Scavenging";
 		default:

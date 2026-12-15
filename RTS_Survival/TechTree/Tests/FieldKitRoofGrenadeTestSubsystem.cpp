@@ -11,6 +11,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Components/DirectionalLightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -36,7 +37,21 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSRoofGrenadeTest, Log, All);
 
 namespace FieldKitRoofGrenadeTestPrivate
 {
-	constexpr ETechnology KitTechnology = ETechnology::Tech_FieldKit_RoofGrenadeLauncher;
+	bool IsShrapnelKit()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("FieldKitRoofShrapnelValidate"));
+	}
+
+	ETechnology GetKitTechnology()
+	{
+		return IsShrapnelKit() ? ETechnology::Tech_FieldKit_RoofShrapnel : ETechnology::Tech_FieldKit_RoofGrenadeLauncher;
+	}
+
+	float GetKitRange()
+	{
+		constexpr float RoofShrapnelRange = 1050.f;
+		return IsShrapnelKit() ? RoofShrapnelRange : FieldKitWeapons::RoofGrenadeLauncherRange;
+	}
 	constexpr uint8 HostPlayer = 1;
 	constexpr uint8 EnemyPlayer = 2;
 	constexpr float StartDelaySeconds = 2.f;
@@ -66,7 +81,10 @@ namespace FieldKitRoofGrenadeTestPrivate
 	constexpr float TargetRangeSlack = 60.f;
 	constexpr float NearSquadDistance = 800.f;
 	constexpr float RangeTolerance = 1.f;
-	const FName KitSocketName = TEXT("KitGrenadeLauncher");
+	FName GetKitSocketName()
+	{
+		return IsShrapnelKit() ? TEXT("KitRoofShrapnel") : TEXT("KitGrenadeLauncher");
+	}
 	const FString LauncherMeshMarker = TEXT("GrenadeRifle");
 	const FString WeaponMeshComponentName = TEXT("WeaponMesh");
 	const FVector2D DefaultAnchor = FVector2D(16796.f, -15808.f);
@@ -88,7 +106,7 @@ namespace FieldKitRoofGrenadeTestPrivate
 		return TEXT("?");
 	}
 
-	const UMeshComponent* GetGunnerMountMesh(const AEmbeddedGrenadeLauncherTurret* Gunner)
+	const UMeshComponent* GetGunnerMountMesh(const AEmbeddedInfantryTurret* Gunner)
 	{
 		const USceneComponent* MountComponent = IsValid(Gunner) ? Gunner->GetParentComponent() : nullptr;
 		return IsValid(MountComponent) ? Cast<UMeshComponent>(MountComponent->GetAttachParent()) : nullptr;
@@ -115,7 +133,7 @@ bool UFieldKitRoofGrenadeTestSubsystem::ShouldCreateSubsystem(UObject* Outer) co
 	{
 		return false;
 	}
-	return FParse::Param(FCommandLine::Get(), TEXT("FieldKitRoofGrenadeValidate"));
+	return FieldKitRoofGrenadeTestPrivate::IsShrapnelKit() || FParse::Param(FCommandLine::Get(), TEXT("FieldKitRoofGrenadeValidate"));
 }
 
 TStatId UFieldKitRoofGrenadeTestSubsystem::GetStatId() const
@@ -191,19 +209,34 @@ void UFieldKitRoofGrenadeTestSubsystem::Finish()
 
 void UFieldKitRoofGrenadeTestSubsystem::InitHostList()
 {
-	const FString Root = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/");
-	const auto Add = [this, &Root](const TCHAR* Label, const FString& RelativePackage,
+	const bool bShrapnel = FieldKitRoofGrenadeTestPrivate::IsShrapnelKit();
+	const FString Root = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/");
+	const auto Add = [this, &Root, bShrapnel](const TCHAR* Label, const FString& RelativePackage,
 	                               const EFieldKitRoofGrenadeMount ExpectedMount)
 	{
 		FFieldKitRoofGrenadeHostUnderTest Host;
 		Host.Label = Label;
 		const FString AssetName = FPaths::GetBaseFilename(RelativePackage);
-		Host.ClassPath = Root + RelativePackage + TEXT(".") + AssetName + TEXT("_C");
+		Host.ClassPath = Root + (bShrapnel ? TEXT("") : TEXT("Ger_ArmoredCar/")) + RelativePackage + TEXT(".") + AssetName + TEXT("_C");
 		Host.ExpectedMount = ExpectedMount;
 		M_Hosts.Add(Host);
 	};
 	constexpr EFieldKitRoofGrenadeMount Turret = EFieldKitRoofGrenadeMount::Turret;
 	constexpr EFieldKitRoofGrenadeMount Hull = EFieldKitRoofGrenadeMount::Hull;
+	if (bShrapnel)
+	{
+		const FString Jagd = TEXT("Ger_Medium/JagdPanzerIV70/Ger_Vehicle_JagdPanzerIV70");
+		Add(TEXT("Jagdpanzer"), Jagd, Hull);
+		Add(TEXT("Ambush"), Jagd + TEXT("_Ambush"), Hull);
+		Add(TEXT("Siege"), Jagd + TEXT("_Siege"), Hull);
+		Add(TEXT("Hetzer"), TEXT("Ger_Light/Hetzer/Ger_Vehicle_Hetzer"), Hull);
+		Add(TEXT("Flame"), TEXT("Ger_Light/Hetzer/Flame/Ger_Vehicle_Hetzer_Flame"), Hull);
+		Add(TEXT("Mortar"), TEXT("Ger_Light/Hetzer/Mortar/Ger_Vehicle_Hetzer_Mortar"), Hull);
+		Add(TEXT("Control"), TEXT("Ger_ArmoredCar/Sdkfz231/Ger_ArmoredCar_Sdkfz_231"), EFieldKitRoofGrenadeMount::None);
+		Add(TEXT("BuiltAfterResearch"), Jagd, Hull);
+		M_Hosts.Last().bSpawnedAfterResearch = true;
+		return;
+	}
 	Add(TEXT("Puma"), TEXT("Puma/Ger_ArmoredCar_Puma"), Turret);
 	Add(TEXT("Puma_DualBarrel"), TEXT("Puma/Ger_ArmoredCar_Puma_DualBarrel"), Turret);
 	Add(TEXT("Puma_OverchargedBeam"), TEXT("Puma/Ger_ArmoredCar_Puma_OverchargedBeam"), Turret);
@@ -252,6 +285,16 @@ void UFieldKitRoofGrenadeTestSubsystem::TickWaitingForStart()
 	if (FParse::Value(FCommandLine::Get(), TEXT("FKCapture="), CaptureDirectory))
 	{
 		M_CaptureRig.Init(*GetWorld(), CaptureDirectory);
+		if (FieldKitRoofGrenadeTestPrivate::IsShrapnelKit())
+		{
+			// Fill the dark side of the roof in offscreen contact sheets only.
+			auto* Fill = NewObject<UDirectionalLightComponent>(Controller);
+			Fill->SetWorldRotation(FRotator(-27., 52., 0.));
+			Fill->SetIntensity(3.2f);
+			Fill->SetLightColor(FLinearColor(.71f, .82f, 1.f));
+			Fill->SetCastShadows(false);
+			Fill->RegisterComponent();
+		}
 	}
 	InitHostList();
 	for (int32 HostIndex = 0; HostIndex < M_Hosts.Num(); ++HostIndex)
@@ -278,6 +321,11 @@ bool UFieldKitRoofGrenadeTestSubsystem::SpawnHost(FFieldKitRoofGrenadeHostUnderT
 		Ground = FVector(Spot.X, Spot.Y, M_Anchor.Z);
 	}
 	Host.Vehicle = SpawnUnitForPlayer(Host.ClassPath, FTransform(Ground + FVector(0.f, 0.f, UnitLift)), HostPlayer);
+	if (Host.Vehicle.IsValid() && M_CaptureRig.GetIsEnabled())
+	{
+		constexpr float CaptureDuration = 90.f;
+		Host.Vehicle->PrestreamTextures(CaptureDuration, true);
+	}
 	return Host.Vehicle.IsValid();
 }
 
@@ -322,7 +370,7 @@ bool UFieldKitRoofGrenadeTestSubsystem::GetIsTechMapReadyOrTimedOut()
 		M_TechMapWaitStartRealSeconds = NowRealSeconds;
 	}
 	const ACPPController* Controller = FRTS_Statics::GetRTSController(GetWorld());
-	if (IsValid(Controller) && Controller->GetTechnologyEffectsMap().Contains(KitTechnology))
+	if (IsValid(Controller) && Controller->GetTechnologyEffectsMap().Contains(GetKitTechnology()))
 	{
 		UE_LOG(LogRTSRoofGrenadeTest, Display, TEXT("RTS_ROOFGRENADE_TEST tech map ready after %.1f real s"),
 		       NowRealSeconds - M_TechMapWaitStartRealSeconds);
@@ -337,7 +385,7 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckHostBeforeResearch(const FFieldKitR
 	const int32 KitMountCount = GetKitMounts(Host.Vehicle.Get()).Num();
 	Check(bIsControl ? KitMountCount == 0 : KitMountCount == 1, TEXT("kit_mount_count"),
 	      FString::Printf(TEXT("%s kit_mounts=%d"), *Host.Label, KitMountCount));
-	Check(GetMountedGrenadeGunners(Host.Vehicle.Get()).IsEmpty(), TEXT("no_gunner_before_research"), Host.Label);
+	Check(GetMountedRoofGunners(Host.Vehicle.Get()).IsEmpty(), TEXT("no_gunner_before_research"), Host.Label);
 }
 
 void UFieldKitRoofGrenadeTestSubsystem::ResearchKit()
@@ -345,12 +393,12 @@ void UFieldKitRoofGrenadeTestSubsystem::ResearchKit()
 	using namespace FieldKitRoofGrenadeTestPrivate;
 	ACPPController* Controller = FRTS_Statics::GetRTSController(GetWorld());
 	UPlayerTechManager* TechManager = FRTS_Statics::GetPlayerTechManager(this);
-	const bool bInControllerMap = IsValid(Controller) && Controller->GetTechnologyEffectsMap().Contains(KitTechnology);
+	const bool bInControllerMap = IsValid(Controller) && Controller->GetTechnologyEffectsMap().Contains(GetKitTechnology());
 	Check(bInControllerMap, TEXT("kit_in_controller_tech_map"));
 	Check(IsValid(TechManager), TEXT("tech_manager"));
 	if (bInControllerMap && IsValid(TechManager))
 	{
-		TechManager->OnTechResearched(KitTechnology);
+		TechManager->OnTechResearched(GetKitTechnology());
 		bM_ResearchedThroughTechManager = true;
 		return;
 	}
@@ -373,7 +421,7 @@ void UFieldKitRoofGrenadeTestSubsystem::TickWaitingForMounts()
 	{
 		if (Host.ExpectedMount != EFieldKitRoofGrenadeMount::None && Host.Vehicle.IsValid())
 		{
-			bAllMounted &= not GetMountedGrenadeGunners(Host.Vehicle.Get()).IsEmpty();
+			bAllMounted &= not GetMountedRoofGunners(Host.Vehicle.Get()).IsEmpty();
 		}
 	}
 	const float Elapsed = GetNow() - M_PhaseStartSeconds;
@@ -400,7 +448,7 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckHostAfterResearch(FFieldKitRoofGren
 		Check(false, TEXT("host_alive"), Host.Label);
 		return;
 	}
-	const TArray<AEmbeddedGrenadeLauncherTurret*> Gunners = GetMountedGrenadeGunners(Host.Vehicle.Get());
+	const TArray<AEmbeddedInfantryTurret*> Gunners = GetMountedRoofGunners(Host.Vehicle.Get());
 	if (Host.ExpectedMount == EFieldKitRoofGrenadeMount::None)
 	{
 		Check(Gunners.IsEmpty(), TEXT("control_has_no_gunner"), Host.Label);
@@ -440,7 +488,7 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckGunnerMountMesh(const FFieldKitRoof
 		                                              : EFieldKitRoofGrenadeMount::Turret;
 	const FVector LocalGunner = Host.Vehicle->GetActorTransform().InverseTransformPosition(
 		Host.Gunner->GetActorLocation());
-	Check(ActualMount == Host.ExpectedMount && MountMesh->DoesSocketExist(KitSocketName), TEXT("mounted_on_expected_mesh"),
+	Check(ActualMount == Host.ExpectedMount && MountMesh->DoesSocketExist(GetKitSocketName()), TEXT("mounted_on_expected_mesh"),
 	      FString::Printf(TEXT("%s mount=%s expected=%s mesh=%s owner=%s gunner_local=%s"), *Host.Label,
 	                      GetMountName(ActualMount), GetMountName(Host.ExpectedMount), *GetMeshAssetName(MountMesh),
 	                      *GetNameSafe(MeshOwner ? MeshOwner->GetClass() : nullptr), *LocalGunner.ToCompactString()));
@@ -463,7 +511,7 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckGunnerHoldsLauncher(const FFieldKit
 			WeaponMeshName = GetNameSafe(StaticMesh->GetStaticMesh());
 		}
 	}
-	Check(WeaponMeshName.Contains(LauncherMeshMarker), TEXT("gunner_holds_launcher"),
+	Check(WeaponMeshName.Contains(IsShrapnelKit() ? FString(TEXT("RoofShrapnel")) : LauncherMeshMarker), TEXT("gunner_holds_launcher"),
 	      FString::Printf(TEXT("%s weapon_mesh=%s"), *Host.Label, *WeaponMeshName));
 }
 
@@ -473,7 +521,7 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckGunnerWeapon(const FFieldKitRoofGre
 	TArray<UWeaponState*> Weapons = Host.Gunner->GetWeapons();
 	Check(Weapons.Num() == 1, TEXT("one_weapon"), FString::Printf(TEXT("%s weapons=%d"), *Host.Label, Weapons.Num()));
 	const float Range = Host.Gunner->GetMaxWeaponRange();
-	Check(FMath::IsNearlyEqual(Range, FieldKitWeapons::RoofGrenadeLauncherRange, RangeTolerance), TEXT("range_10m"),
+	Check(FMath::IsNearlyEqual(Range, GetKitRange(), RangeTolerance), TEXT("kit_range"),
 	      FString::Printf(TEXT("%s range=%.0f"), *Host.Label, Range));
 	if (Weapons.IsEmpty() || not IsValid(Weapons[0]))
 	{
@@ -481,8 +529,9 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckGunnerWeapon(const FFieldKitRoofGre
 	}
 	const FWeaponData& Raw = Weapons[0]->GetRawWeaponData();
 	const FWeaponData Fired = Weapons[0]->GetWeaponDataAdjustedForShellType();
-	Check(Raw.WeaponName == EWeaponName::RoofGrenadeLauncher_30MM_Incendiary && Raw.GroundFire.GetIsEnabled(),
-	      TEXT("incendiary_grenade_weapon"), Host.Label);
+	Check(IsShrapnelKit() ? Raw.WeaponName == EWeaponName::RoofShrapnel && not Raw.GroundFire.GetIsEnabled()
+	                      : Raw.WeaponName == EWeaponName::RoofGrenadeLauncher_30MM_Incendiary && Raw.GroundFire.GetIsEnabled(),
+	      TEXT("correct_roof_weapon"), Host.Label);
 	UE_LOG(LogRTSRoofGrenadeTest, Display,
 	       TEXT("RTS_ROOFGRENADE_TEST WEAPON %s fired_damage=%.1f fired_tnt=%.1f shrapnel_dmg=%.1f shrapnel_range=%.0f "
 		       "shrapnel_count=%d pen=%.1f mag=%d cooldown=%.2f reload=%.2f accuracy=%d fire_radius=%.0f fire_seconds=%.1f "
@@ -522,7 +571,7 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckRepeatedMountRequestAddsNothing(
 	{
 		Mount->RequestMount();
 	}
-	const int32 GunnerCount = GetMountedGrenadeGunners(Host.Vehicle.Get()).Num();
+	const int32 GunnerCount = GetMountedRoofGunners(Host.Vehicle.Get()).Num();
 	Check(GunnerCount == 1, TEXT("repeated_request_adds_nothing"),
 	      FString::Printf(TEXT("%s count=%d"), *Host.Label, GunnerCount));
 }
@@ -644,7 +693,7 @@ void UFieldKitRoofGrenadeTestSubsystem::TickEngagingInfantry()
 
 void UFieldKitRoofGrenadeTestSubsystem::FinishEngagingInfantry()
 {
-	const float MaxAllowedTargetDistance = FieldKitWeapons::RoofGrenadeLauncherRange
+	const float MaxAllowedTargetDistance = FieldKitRoofGrenadeTestPrivate::GetKitRange()
 		+ FieldKitRoofGrenadeTestPrivate::TargetRangeSlack;
 	const int32 GroundFires = M_MaxGroundFiresWhileEngaging;
 	for (FFieldKitRoofGrenadeHostUnderTest& Host : M_Hosts)
@@ -672,7 +721,7 @@ void UFieldKitRoofGrenadeTestSubsystem::FinishEngagingInfantry()
 		                      Host.NearSquadStartHealth));
 		CaptureHost(Host);
 	}
-	Check(GroundFires > M_BaselineGroundFires, TEXT("ground_burns"),
+	Check(FieldKitRoofGrenadeTestPrivate::IsShrapnelKit() ? GroundFires == M_BaselineGroundFires : GroundFires > M_BaselineGroundFires, TEXT("expected_ground_fire"),
 	      FString::Printf(TEXT("max_fires=%d baseline=%d"), GroundFires, M_BaselineGroundFires));
 	Finish();
 }
@@ -680,7 +729,7 @@ void UFieldKitRoofGrenadeTestSubsystem::FinishEngagingInfantry()
 void UFieldKitRoofGrenadeTestSubsystem::SampleGunner(FFieldKitRoofGrenadeHostUnderTest& Host, int32& InOutShots,
                                                      const bool bOnlyShotsAtNearSquad)
 {
-	AEmbeddedGrenadeLauncherTurret* Gunner = Host.Gunner.Get();
+	AEmbeddedInfantryTurret* Gunner = Host.Gunner.Get();
 	if (not IsValid(Gunner))
 	{
 		return;
@@ -755,7 +804,7 @@ void UFieldKitRoofGrenadeTestSubsystem::SilenceTankWeapons(const ATankMaster* Ta
 	}
 	for (ACPPTurretsMaster* Turret : Tank->GetTurrets())
 	{
-		if (IsValid(Turret) && not Turret->IsA<AEmbeddedGrenadeLauncherTurret>())
+		if (IsValid(Turret) && not Turret->IsA<AEmbeddedInfantryTurret>())
 		{
 			Turret->DisableTurret();
 		}
@@ -910,7 +959,7 @@ void UFieldKitRoofGrenadeTestSubsystem::LogHostMeshes(const FFieldKitRoofGrenade
 			       *Host.Label, *Actor->GetClass()->GetName(), *Mesh->GetName(), *GetMeshAssetName(Mesh),
 			       Mesh->IsVisible() ? 1 : 0, *MeshToVehicle.GetLocation().ToCompactString(),
 			       *MeshToVehicle.Rotator().ToCompactString(), *MeshToVehicle.GetScale3D().ToCompactString(),
-			       Mesh->DoesSocketExist(KitSocketName) ? 1 : 0);
+			       Mesh->DoesSocketExist(GetKitSocketName()) ? 1 : 0);
 		}
 	}
 }
@@ -936,10 +985,10 @@ void UFieldKitRoofGrenadeTestSubsystem::CaptureHost(const FFieldKitRoofGrenadeHo
 	M_CaptureRig.CaptureViews(*GetWorld(), Host.Vehicle->GetActorTransform(), Views, Label);
 }
 
-TArray<AEmbeddedGrenadeLauncherTurret*> UFieldKitRoofGrenadeTestSubsystem::GetMountedGrenadeGunners(
+TArray<AEmbeddedInfantryTurret*> UFieldKitRoofGrenadeTestSubsystem::GetMountedRoofGunners(
 	const AActor* Vehicle) const
 {
-	TArray<AEmbeddedGrenadeLauncherTurret*> Gunners;
+	TArray<AEmbeddedInfantryTurret*> Gunners;
 	if (not IsValid(Vehicle))
 	{
 		return Gunners;
@@ -948,7 +997,11 @@ TArray<AEmbeddedGrenadeLauncherTurret*> UFieldKitRoofGrenadeTestSubsystem::GetMo
 	Vehicle->GetComponents<UEmbeddedTurretMountComponent>(Mounts);
 	for (const UEmbeddedTurretMountComponent* Mount : Mounts)
 	{
-		if (AEmbeddedGrenadeLauncherTurret* Gunner = Cast<AEmbeddedGrenadeLauncherTurret>(Mount->GetMountedTurret()))
+		if (not IsValid(Mount) || Mount->GetRequiredTechnology() != FieldKitRoofGrenadeTestPrivate::GetKitTechnology())
+		{
+			continue;
+		}
+		if (AEmbeddedInfantryTurret* Gunner = Cast<AEmbeddedInfantryTurret>(Mount->GetMountedTurret()))
 		{
 			Gunners.Add(Gunner);
 		}
@@ -967,7 +1020,7 @@ TArray<UEmbeddedTurretMountComponent*> UFieldKitRoofGrenadeTestSubsystem::GetKit
 	Vehicle->GetComponents<UEmbeddedTurretMountComponent>(Mounts);
 	for (UEmbeddedTurretMountComponent* Mount : Mounts)
 	{
-		if (Mount->GetRequiredTechnology() == FieldKitRoofGrenadeTestPrivate::KitTechnology)
+		if (Mount->GetRequiredTechnology() == FieldKitRoofGrenadeTestPrivate::GetKitTechnology())
 		{
 			KitMounts.Add(Mount);
 		}

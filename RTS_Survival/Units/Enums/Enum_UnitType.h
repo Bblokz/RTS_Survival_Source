@@ -28,6 +28,8 @@ enum class EStandaloneTurretSubtype : uint8
 	BallTurret_50mm UMETA(DisplayName = "Ball Turret 50mm"),
 	BallTurret_85mm UMETA(DisplayName = "Ball Turret 85mm"),
 	RocketTurret UMETA(DisplayName = "Rocket Turret"),
+	SovietFlame UMETA(DisplayName = "Soviet Flame Turret"),
+	SovietShrapnel UMETA(DisplayName = "Shrapnel Gun"),
 };
 
 // When adding a new subtype do not forget to update the GetNomadicSubtypeString function.

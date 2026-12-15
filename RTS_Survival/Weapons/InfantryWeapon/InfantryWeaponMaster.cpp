@@ -2,7 +2,10 @@
 
 #include "InfantryWeaponMaster.h"
 
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -25,6 +28,15 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
+#include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+
+namespace InfantryWeaponFieldKitMesh
+{
+	// Material slot of the fake lamp beam in kit meshes (Zeiss night optics) and its brightness parameter.
+	const FName LightBeamSlotName(TEXT("ZeissIRBeam"));
+	const FName LightBeamIntensityParameter(TEXT("BeamIntensity"));
+	constexpr float HiddenBeamIntensity = 0.f;
+}
 
 // Sets default values for this component's properties
 AInfantryWeaponMaster::AInfantryWeaponMaster()
@@ -49,6 +61,7 @@ void AInfantryWeaponMaster::SetOwningPlayer(const int32 PlayerIndex)
 	const AActor* WeaponHolder = IsValid(M_OwningSquadUnit) ? static_cast<const AActor*>(M_OwningSquadUnit) : this;
 	M_OwningPlayer = FRTSWeaponHelpers::ResolveWeaponOwningPlayer(PlayerIndex, WeaponHolder);
 	M_TargetingData.InitTargetStruct(M_OwningPlayer);
+	ApplyFieldKitWeaponMesh();
 	// The weapon state fires for the same player; an owner that still is no real player is not handed on.
 	const bool bHasStateOfOtherPlayer = IsValid(WeaponState) && WeaponState->GetOwningPlayer() != M_OwningPlayer;
 	if (bHasStateOfOtherPlayer && FRTSPlayers::IsValidPlayer(M_OwningPlayer))
@@ -1361,6 +1374,86 @@ void AInfantryWeaponMaster::SetupOwner(AActor* InActor)
 		return;
 	}
 	M_SquadUnitAnimInstance->SetWeaponAimOffset(M_AimOffsetType);
+	ApplyFieldKitWeaponMesh();
+}
+
+void AInfantryWeaponMaster::ApplyFieldKitWeaponMesh()
+{
+	if (bM_HasFieldKitMesh || bM_IsLoadingFieldKitMesh || not GetShouldShowFieldKitMesh())
+	{
+		return;
+	}
+	if (UStaticMesh* LoadedKitMesh = FieldKitMesh.Get())
+	{
+		SetFieldKitMeshOnWeapon(LoadedKitMesh);
+		return;
+	}
+	bM_IsLoadingFieldKitMesh = true;
+	TWeakObjectPtr<AInfantryWeaponMaster> WeakThis(this);
+	UAssetManager::GetStreamableManager().RequestAsyncLoad(
+		FieldKitMesh.ToSoftObjectPath(),
+		FStreamableDelegate::CreateLambda([WeakThis]()
+		{
+			if (not WeakThis.IsValid())
+			{
+				return;
+			}
+			WeakThis->bM_IsLoadingFieldKitMesh = false;
+			WeakThis->SetFieldKitMeshOnWeapon(WeakThis->FieldKitMesh.Get());
+		}));
+}
+
+void AInfantryWeaponMaster::HideFieldKitLightBeam(UStaticMeshComponent* MeshComponent)
+{
+	if (not IsValid(MeshComponent))
+	{
+		return;
+	}
+	const int32 BeamSlotIndex = MeshComponent->GetMaterialIndex(InfantryWeaponFieldKitMesh::LightBeamSlotName);
+	if (BeamSlotIndex == INDEX_NONE)
+	{
+		return;
+	}
+	UMaterialInstanceDynamic* BeamMaterial = MeshComponent->CreateDynamicMaterialInstance(BeamSlotIndex);
+	if (not IsValid(BeamMaterial))
+	{
+		return;
+	}
+	BeamMaterial->SetScalarParameterValue(InfantryWeaponFieldKitMesh::LightBeamIntensityParameter,
+	                                      InfantryWeaponFieldKitMesh::HiddenBeamIntensity);
+}
+
+bool AInfantryWeaponMaster::GetShouldShowFieldKitMesh() const
+{
+	if (FieldKitMeshTechnology == ETechnology::Tech_NONE || FieldKitMesh.IsNull() || not IsValid(M_OwningSquadUnit))
+	{
+		return false;
+	}
+	// Only the tech owner researches; enemy players never carry the kit.
+	if (M_OwningSquadUnit->GetOwningPlayer() != UPlayerTechManager::PlayerTechOwnerIndex)
+	{
+		return false;
+	}
+	const UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this);
+	return IsValid(PlayerTechManager) && PlayerTechManager->HasTechResearched(FieldKitMeshTechnology);
+}
+
+void AInfantryWeaponMaster::SetFieldKitMeshOnWeapon(UStaticMesh* KitMesh)
+{
+	if (not IsValid(KitMesh))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Field kit weapon mesh failed to load: ") + FieldKitMesh.ToString()
+			+ TEXT("\nAInfantryWeaponMaster::SetFieldKitMeshOnWeapon on ") + GetName());
+		return;
+	}
+	if (not IsValid(WeaponMesh))
+	{
+		RTSFunctionLibrary::ReportNullErrorComponent(this, "WeaponMesh", "SetFieldKitMeshOnWeapon");
+		return;
+	}
+	// The kit mesh is the same gun with the optic built in, so sockets, grip and materials of slot 0 stay valid.
+	WeaponMesh->SetStaticMesh(KitMesh);
+	bM_HasFieldKitMesh = true;
 }
 
 bool AInfantryWeaponMaster::GetIsSquadUnitOwnerValid()
