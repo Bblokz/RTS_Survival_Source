@@ -9,6 +9,7 @@
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Utils/CollisionSetup/TriggerOverlapLogic.h"
 #include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "GrenadeComponent.generated.h"
 
 class ASquadUnit;
@@ -75,6 +76,10 @@ struct FGrenadeComponentSettings
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grenades")
 	float ThrowRange = 400.f;
 
+	// Copied onto a planted charge so its shock can outlive the squad and its component.
+	float InfantryShockRadius = 0.f;
+	float InfantryThrowScale = 1.f;
+
 	// Radius of the grenade explosion damage.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grenades")
 	float AoeRange = 300.f;
@@ -126,6 +131,15 @@ struct FGrenadeComponentSettings
 	// 1.67 seconds is the default duration of the throw animation montage.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grenades")
 	float GrenadeThrowMontageDuration = 1.67;
+
+	// 0 keeps the hand-throw arc (2 m apex, 2 s flight). Above 0 the grenade is lobbed: it leaves at this pitch and
+	// its apex and flight time follow from the distance, so it drops steeply behind walls (rifle grenades).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grenades", meta=(ClampMin="0", ClampMax="80"))
+	float LaunchPitchDegrees = 0.f;
+
+	// Turns the grenade mesh along its flight path (finned rifle grenades fly nose first).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grenades")
+	bool bOrientAlongFlight = false;
 
 	// Mesh override used by the grenade actor when thrown.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grenades")
@@ -293,7 +307,17 @@ private:
 
 	FVector M_ExplosionEffectScale;
 	float M_ThrowDuration;
+	// Apex above the straight line from release to landing; set per throw (lobbed grenades go higher on long throws).
+	float M_ArcHeight;
 
+	#if RTS_WITH_MAP_TESTS
+	friend class UGrenadeBenchmarkSubsystem;
+	friend class UFieldKitRifleGrenadeTestSubsystem;
+	// What last made a lobbed arc climb higher; logged by the rifle grenade test.
+	mutable FString M_LastArcBlocker;
+	// Measure the hand relative to the hull at release, before the vehicle drives on during flight.
+	FVector M_VehicleLocalRelease = FVector::ZeroVector;
+#endif
 	FVector M_StartLocation;
 	FVector M_EndLocation;
 
@@ -333,6 +357,11 @@ private:
 	void HideFuseWarning();
 	void Explode();
 	void ClearThrowTimers();
+	void StartChargeCountdown();
+	void UpdateChargeCountdown();
+	void ApplyChargeShock(const FVector& Location) const;
+	FTimerHandle M_ChargeCountdownTimer;
+	void ApplyVehicleMolotovImpact(AActor* Vehicle);
 	void DestroyIfReleased();
 	// Returns the spawned impact effect so a burn area can stop it when the fire ends.
 	UNiagaraComponent* PlayExplosionFX(const FVector& ExplosionLocation) const;
@@ -349,7 +378,25 @@ private:
 	                   const int32 OwningPlayer, UNiagaraComponent* ImpactEffect);
 	void OnBurnTick();
 	void StopBurnArea();
+	// Picks the apex and flight time of this throw: the fixed hand arc, or a lob at LaunchPitchDegrees.
+	void SetupFlightArc(const FGrenadeComponentSettings& DamageParams);
 	FVector CalculateArcLocation(const float Alpha) const;
+	FVector CalculateArcDirection(const float Alpha) const;
+	// Lobbed grenades (LaunchPitchDegrees): steepen the arc until it clears walls between thrower and target.
+	void RaiseArcOverObstacles(const float Distance);
+	bool GetIsArcBlocked() const;
+	/**
+	 * @brief Traces one segment of a lobbed arc; soldiers and vehicles in the way are skipped, since only cover such
+	 * as walls should make the lob climb.
+	 * @param World World to trace in.
+	 * @param From Segment start on the arc.
+	 * @param To Segment end on the arc.
+	 * @param Params Query params; skipped units are added to its ignore list for the next segments.
+	 * @param InOutIgnoredUnits Units skipped so far on this arc; past the limit a unit counts as blocking.
+	 * @return Whether something other than a skipped unit blocks the segment.
+	 */
+	bool GetIsArcSegmentBlocked(const UWorld& World, const FVector& From, const FVector& To,
+	                            FCollisionQueryParams& Params, int32& InOutIgnoredUnits) const;
 };
 
 /**
@@ -365,6 +412,8 @@ public:
 
 	float GetGrenadeAoeRange() const;
 	float GetThrowRange() const;
+	static bool IsVehicleMolotovPosition(const FTransform& Vehicle, const FVector& Origin, float Range);
+	static FVector GetVehicleMolotovApproach(const FTransform& Vehicle, float Range);
 	int32 GetSquadUnitsThrowing() const { return M_Settings.SquadUnitsThrowing; }
 
 	/** @return True when an order at this location would be acted on now: grenades in hand and not mid-throw. */
@@ -382,7 +431,7 @@ public:
 	 * @brief Initializes the component with its owning squad controller.
 	 * @param SquadController Controller owning this component.
 	 */
-	void Init(ASquadController* SquadController);
+	virtual void Init(ASquadController* SquadController);
 
 	/**
 	 * @brief Executes the throw grenade ability at the target location.
@@ -404,6 +453,44 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	// Hooks for grenades that are fired from a weapon instead of thrown by hand (rifle grenades).
+	// Full-body animation each thrower plays when its throw starts.
+	virtual void PlayThrowAnimation(ASquadUnit& Thrower) const;
+	// Soldiers that cannot throw (e.g. no rifle to launch from) are skipped when the throwers are picked.
+	virtual bool GetCanUnitThrow(const ASquadUnit& SquadUnit) const { return true; }
+	virtual bool GetHidesWeaponWhileThrowing() const { return true; }
+	// Seconds from the start of the throw animation until the grenade leaves.
+	virtual float GetReleaseDelaySeconds() const { return M_Settings.GrenadeThrowMontageDuration; }
+	// Seconds the thrower keeps its weapon down after the release, so a firing pose is not cut by the next shot.
+	virtual float GetPostReleaseHoldSeconds() const { return 0.f; }
+
+	/**
+	 * @brief Where the grenade sits until it leaves: the right hand by default, a weapon muzzle for rifle grenades.
+	 * @param Thrower Soldier that throws or fires the grenade.
+	 * @param OutSocketName Socket on the returned component; None for its origin.
+	 * @return Component to attach the grenade to; null when the thrower has none.
+	 */
+	virtual USceneComponent* GetGrenadeAttachParent(const ASquadUnit& Thrower, FName& OutSocketName) const;
+
+	// True: the grenade leaves from where it is attached (a muzzle) instead of the hand socket.
+	virtual bool GetLaunchesFromAttachedPoint() const { return false; }
+
+	// Settings for the grenade about to leave; a subclass can switch ammunition per target.
+	virtual FGrenadeComponentSettings GetLaunchSettings() const { return M_Settings; }
+
+	/**
+	 * @brief Called the moment a grenade leaves, for launch effects (muzzle flash, report).
+	 * @param Thrower Soldier that launched it.
+	 * @param LaunchLocation World location the grenade left from.
+	 */
+	virtual void OnGrenadeLaunched(ASquadUnit& Thrower, const FVector& LaunchLocation) const
+	{
+	}
+
+	// The enemy vehicle under the ordered target point, when the settings track vehicles; null otherwise.
+	AActor* GetOrderedTargetVehicle() const { return M_ThrowSequenceState.TargetVehicle.Get(); }
+	int32 GetOwningPlayerOfGrenades() const { return M_OwningPlayer; }
+
 private:
 	struct FGrenadeThrowerState
 	{
@@ -421,6 +508,8 @@ private:
 		// Sticky grenades only: the enemy vehicle under the target point and the aimed point on it.
 		TWeakObjectPtr<AActor> TargetVehicle = nullptr;
 		FVector TargetVehicleLocalOffset = FVector::ZeroVector;
+		uint64 VehicleOrderSerial = 0;
+		bool bM_HasRepositioned = false;
 		bool bM_IsWaitingForArrival = false;
 		bool bM_HasStarted = false;
 		// Once a grenade has left a hand, cancelling the throw keeps the cooldown so cancelling cannot dodge it.
@@ -452,6 +541,20 @@ private:
 	TArray<FGrenadeThrowerState> M_ThrowerStates;
 
 	void Init_SetAbilityWhenSquadDataLoaded();
+	friend class UBreachChargeComponent;
+	friend class UFlashbangComponent;
+	friend class URifleGrenadeComponent;
+	friend class UFieldKitRifleGrenadeTestSubsystem;
+	bool HasPlanterAt(const FVector& Target) const;
+	void PlaceBreachCharge();
+	friend class FVehicleMolotovAITest;
+	friend class UGrenadeBenchmarkSubsystem;
+	void ConfigureVehicleMolotov();
+	void AddVehicleMolotovIfEligible();
+	bool CanReleaseAtVehicle(const FVector& Origin) const;
+	void AbortUnreleasedThrow();
+	void RepositionForVehicleMolotov();
+	void MoveToUpdatedRear(uint64 OrderSerial);
 	void BeginPlay_CacheOwningPlayer();
 	void BeginPlay_CreateGrenadePool();
 	void ExecuteThrowGrenade_MoveOrThrow(const FVector& TargetLocation);
@@ -464,6 +567,9 @@ private:
 	void StartThrowForThrower(FGrenadeThrowerState& ThrowerState);
 	void DisableThrowerWeapon(const FGrenadeThrowerState& ThrowerState) const;
 	void EnableThrowerWeapon(const FGrenadeThrowerState& ThrowerState) const;
+	// Re-arms the weapon now, or after GetPostReleaseHoldSeconds so the firing pose plays out.
+	void EnableThrowerWeaponAfterRelease(const FGrenadeThrowerState& ThrowerState);
+	static void EnableWeaponOfUnit(ASquadUnit* SquadUnit);
 	void CancelThrowSequence();
 	void CancelThrowerState(FGrenadeThrowerState& ThrowerState);
 	void StartThrowTimer(FGrenadeThrowerState& ThrowerState);

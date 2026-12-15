@@ -864,6 +864,9 @@ protected:
 
 	// Every soldier takes nearby cover; once they are all in, or could find none, the squad goes on hold position.
 	virtual void ExecuteEnterCoverAndHoldCommand() override;
+	virtual void ExecuteGrappleCommand(const FVector& Location) override;
+	virtual void TerminateGrappleCommand() override;
+	virtual bool CanExecuteWhilePerched(EAbilityID Ability) const override;
 	virtual void TerminateEnterCoverAndHoldCommand() override;
 
 	// Takes the squad's medics off whatever they were healing by themselves before any command starts.

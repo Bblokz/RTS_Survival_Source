@@ -840,6 +840,28 @@ void USquadUnitAnimInstance::PlayGrenadeThrowMontage(const float MontageTime)
 	StartMontage(SelectedMontage, false, MontageTime);
 }
 
+UAnimMontage* USquadUnitAnimInstance::PlayFullBodyAbilityAnimation(UAnimSequenceBase* Animation,
+                                                                   const float BlendSeconds)
+{
+	if (not IsValid(Animation))
+	{
+		RTSFunctionLibrary::ReportError(
+			"No ability animation given to USquadUnitAnimInstance::PlayFullBodyAbilityAnimation on " + GetName());
+		return nullptr;
+	}
+	CancelCoverAnimation();
+	UAnimMontage* AbilityMontage = PlaySlotAnimationAsDynamicMontage(
+		Animation, CoverAnimations.ApproachMoveSlotName, BlendSeconds, BlendSeconds);
+	if (not IsValid(AbilityMontage))
+	{
+		return nullptr;
+	}
+	M_MontageEndedDelegate.Unbind();
+	M_MontageEndedDelegate.BindUObject(this, &USquadUnitAnimInstance::OnAimPositionMontageFinished);
+	Montage_SetEndDelegate(M_MontageEndedDelegate, AbilityMontage);
+	return AbilityMontage;
+}
+
 void USquadUnitAnimInstance::PlayWeldingMontage()
 {
 	CancelCoverAnimation();

@@ -139,6 +139,19 @@ private:
 	TArray<FGrenadeBenchGrenade> M_ScenarioGrenades;
 	TArray<FGrenadeBenchVictim> M_Victims;
 	float M_UnitsReadyGameSeconds = -1.f;
+	TMap<TWeakObjectPtr<AActor>, float> M_NearbyFriendlies;
+	TSet<int32> M_SeenChargeSeconds;
+	FVector M_ChargeOrderLocation = FVector::ZeroVector;
+	void SetupBreachCharge();
+	void CheckChargePlacement(const AGrenadeActor& Charge);
+	void CheckFlashbang(bool bExpectShock);
+	void CheckChargeDetonation();
+	void CheckChargeAftermath();
+	int32 M_TurnTestStage = 0;
+	uint64 M_VehicleOrderSerial = 0;
+	float M_ImpactHealth = 0.f;
+	float M_CooldownStartedAt = 0.f;
+	bool bM_SavedFlameEnd = false;
 	int32 M_ExpectedGrenades = 0;
 	bool bM_HasSavedExplosionPicture = false;
 	bool bM_HasSavedFusePicture = false;
@@ -158,6 +171,7 @@ private:
 	void TickWaitingForUnits();
 	void TickWaitingForTankApproach();
 	void TickWaitingForExplosions();
+	void TurnTankDuringThrow();
 	void TickWaitingForDamage();
 
 	void StartNextScenario();

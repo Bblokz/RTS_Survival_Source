@@ -5950,6 +5950,10 @@ void ACPPController::ActivateActionButton(const int32 ActionButtonAbilityIndex)
 		this->DirectActionButtonAttackGround();
 		DetermineShowAimAbilityAtCursorProjection(M_ActiveAbility, ActiveAbilityEntry.CustomType);
 		break;
+	case EAbilityID::IdGrapple:
+		bM_IsActionButtonActive = true;
+		DetermineShowAimAbilityAtCursorProjection(M_ActiveAbility, ActiveAbilityEntry.CustomType);
+		break;
 	case EAbilityID::IdThrowGrenade:
 		this->DirectActionButtonThrowGrenade(static_cast<EGrenadeAbilityType>(ActiveAbilityEntry.CustomType));
 		DetermineShowAimAbilityAtCursorProjection(M_ActiveAbility, ActiveAbilityEntry.CustomType);
@@ -6097,6 +6101,13 @@ bool ACPPController::ExecuteActionButtonSecondClick(
 	case EAbilityID::IdPatrol:
 	case EAbilityID::IdMarch:
 		this->ActionButtonPatrol(ClickedLocation, M_ActiveAbility);
+		break;
+	case EAbilityID::IdGrapple:
+		EnsureSelectionsAreRTSValid();
+		for (ASquadController* Squad : TSelectedSquadControllers)
+		{
+			Squad->GrappleToLocation(ClickedLocation, not bIsHoldingShift);
+		}
 		break;
 	case EAbilityID::IdThrowGrenade:
 		this->ActionButtonThrowGrenade(ClickedLocation, M_ActiveGrenadeAbilityType);
@@ -6786,7 +6797,9 @@ void ACPPController::DirectActionButtonResearchTechnology(const ETechnology Tech
 			false);
 		return;
 	}
-	if (CommandQueueError == ECommandQueueError::MissingTechRequirement && GetIsValidPlayerAudioController())
+	const bool bIsMissingRequirement = CommandQueueError == ECommandQueueError::MissingTechRequirement
+		|| CommandQueueError == ECommandQueueError::MissingBuildingRequirement;
+	if (bIsMissingRequirement && GetIsValidPlayerAudioController())
 	{
 		M_PlayerAudioController->PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::TechnologyRequired);
 	}

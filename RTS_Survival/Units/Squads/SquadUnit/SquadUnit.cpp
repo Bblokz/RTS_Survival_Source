@@ -4408,6 +4408,7 @@ void ASquadUnit::OnMoveCompleted(FAIRequestID RequestID, EPathFollowingResult::T
 			M_SquadController->OnSquadUnitArrivedAtThrowGrenadeLocation(this);
 		}
 		break;
+	case EAbilityID::IdGrapple:
 	case EAbilityID::IdAimAbility:
 		break;
 	case EAbilityID::IdNoAbility_MoveCloserToTarget:

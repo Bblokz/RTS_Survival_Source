@@ -79,6 +79,7 @@ enum class EAbilityID : uint8
 	// Squads: patrol between the start position and a point while marching with the weapon over the shoulder.
 	// Any combat drops the whole squad out of the march to idle so it fights.
 	IdMarch,
+	IdGrapple,
 };
 
 inline static FString Global_GetAbilityIDAsString(const EAbilityID Ability)
@@ -141,6 +142,7 @@ inline static FString Global_GetAbilityIDAsString(const EAbilityID Ability)
 	case EAbilityID::IdHeal: return TEXT("Heal");
 	case EAbilityID::IdEnterCoverAndHold: return TEXT("Enter Cover And Hold");
 	case EAbilityID::IdMarch: return TEXT("March");
+	case EAbilityID::IdGrapple: return TEXT("Grapple & Rappel");
 	case EAbilityID::IdRegisterUnitAsBlackboardIdle: return TEXT("Register Unit As Blackboard Idle");
 	case EAbilityID::IdResearchTechnology: return TEXT("Research Technology");
 	default: return TEXT("Unknown Ability");

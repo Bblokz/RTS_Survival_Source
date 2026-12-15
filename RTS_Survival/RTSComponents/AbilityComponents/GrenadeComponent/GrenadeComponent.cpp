@@ -4,6 +4,12 @@
 
 #include "Engine/OverlapResult.h"
 #include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleBalance.h"
+#include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
+#include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "NiagaraFunctionLibrary.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
@@ -23,12 +29,26 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/FlashbangComponent.h"
 
 namespace GrenadeComponentConstants
 {
 	constexpr float ThrowTime = 2.f;
 	constexpr float ThrowInterpInterval = 0.02f;
 	constexpr float ArcHeight = 200.f;
+	// Lobbed grenades (LaunchPitchDegrees > 0) fly a true ballistic arc under this gravity.
+	constexpr float LobGravityCmPerSecondSquared = 980.f;
+	constexpr float MinLobFlightSeconds = 0.6f;
+	// A lobbed arc blocked by a wall is raised in steps up to the height of an 80 degree launch.
+	constexpr float MaxLobPitchDegrees = 80.f;
+	constexpr float LobRaiseFactor = 1.2f;
+	constexpr int32 MaxLobRaiseSteps = 10;
+	constexpr int32 LobArcCheckSegments = 16;
+	// The ends of the arc are left out of the check: the thrower's own cover and the ground at the target.
+	constexpr float LobArcCheckStartAlpha = 0.04f;
+	constexpr float LobArcCheckEndAlpha = 0.94f;
+	// Soldiers and vehicles on the path are not cover the arc must clear: they are skipped, up to this many.
+	constexpr int32 MaxLobArcIgnoredUnits = 8;
 	const FName GrenadeSocketName = TEXT("grenade");
 	// Socket on the grenade static mesh that carries the attached effect (molotov rag flame).
 	const FName GrenadeEffectSocketName = TEXT("GrenadeEffect");
@@ -36,7 +56,7 @@ namespace GrenadeComponentConstants
 	constexpr float StickToVehicleSearchRadius = 150.f;
 	// A sticky grenade ordered at a point this close to an enemy vehicle hull is thrown at that vehicle.
 	constexpr float TargetVehicleSearchRadius = 300.f;
-	// A target vehicle that drove further than this many throw ranges from the thrower is no longer followed.
+	// Ordinary sticky grenades stop tracking distant vehicles. The vehicle Molotov commits at cast time.
 	constexpr float MaxTrackedVehicleRangeMultiplier = 2.f;
 	// Fire grenades (molotovs) hit soldiers this much harder, on the impact and on every burn tick. Vehicles and
 	// buildings keep the authored values.
@@ -172,6 +192,7 @@ AGrenadeActor::AGrenadeActor()
 	M_AttachedEffectComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	M_ExplosionEffectScale = FVector::OneVector;
 	M_ThrowDuration = GrenadeComponentConstants::ThrowTime;
+	M_ArcHeight = GrenadeComponentConstants::ArcHeight;
 }
 
 void AGrenadeActor::BeginPlay()
@@ -198,11 +219,21 @@ void AGrenadeActor::ThrowAndExplode(const FGrenadeComponentSettings& DamageParam
 	M_EndLocation = EndLocation;
 	M_TrackedVehicle = nullptr;
 	M_State = EGrenadeActorState::Flying;
+	SetupFlightArc(DamageParams);
 
 	SetGrenadeMesh(OverrideMesh);
 
 	SetActorLocation(StartLocation);
+	if (DamageParams.bOrientAlongFlight)
+	{
+		SetActorRotation(CalculateArcDirection(0.f).Rotation());
+	}
 	SetActorHiddenInGame(false);
+	if (DamageParams.GrenadeAbility == EGrenadeAbilityType::BreachCharge)
+	{
+		OnLanded();
+		return;
+	}
 	StartThrowTimer();
 
 	if (UWorld* World = GetWorld())
@@ -220,6 +251,10 @@ void AGrenadeActor::TrackVehicle(AActor* Vehicle, const FVector& LocalTargetOffs
 {
 	M_TrackedVehicle = Vehicle;
 	M_TrackedLocalOffset = LocalTargetOffset;
+#if RTS_WITH_MAP_TESTS
+	M_VehicleLocalRelease = IsValid(Vehicle)
+		? Vehicle->GetActorTransform().InverseTransformPositionNoScale(M_StartLocation) : FVector::ZeroVector;
+#endif
 }
 
 void AGrenadeActor::SetInHand()
@@ -248,6 +283,7 @@ void AGrenadeActor::ClearThrowTimers()
 	World->GetTimerManager().ClearTimer(M_ThrowTimerHandle);
 	World->GetTimerManager().ClearTimer(M_LandingTimerHandle);
 	World->GetTimerManager().ClearTimer(M_FuseTimerHandle);
+	World->GetTimerManager().ClearTimer(M_ChargeCountdownTimer);
 }
 
 void AGrenadeActor::ActivateAttachedEffect(UNiagaraSystem* AttachedEffect, const FVector& EffectScale)
@@ -385,8 +421,91 @@ void AGrenadeActor::OnTickThrow()
 		const float Elapsed = World->GetTimerManager().GetTimerElapsed(M_LandingTimerHandle);
 		const float Alpha = FMath::Clamp(Elapsed / M_ThrowDuration, 0.f, 1.f);
 		const FVector NewLocation = CalculateArcLocation(Alpha);
+		if (M_ThrowSettings.bOrientAlongFlight)
+		{
+			SetActorLocationAndRotation(NewLocation, CalculateArcDirection(Alpha).Rotation());
+			return;
+		}
 		SetActorLocation(NewLocation);
 	}
+}
+
+void AGrenadeActor::SetupFlightArc(const FGrenadeComponentSettings& DamageParams)
+{
+	using namespace GrenadeComponentConstants;
+	M_ArcHeight = ArcHeight;
+	M_ThrowDuration = ThrowTime;
+	if (DamageParams.LaunchPitchDegrees <= 0.f)
+	{
+		return;
+	}
+	// A parabola that leaves at the launch pitch peaks at a quarter of the distance times tan(pitch) above the
+	// release-to-target line; gravity then sets how long the climb and the fall take.
+	const float Distance = FVector::Dist2D(M_StartLocation, M_EndLocation);
+	const float LaunchPitchRadians = FMath::DegreesToRadians(DamageParams.LaunchPitchDegrees);
+	M_ArcHeight = Distance * FMath::Tan(LaunchPitchRadians) * 0.25f;
+	RaiseArcOverObstacles(Distance);
+	const float SecondsToApex = FMath::Sqrt(2.f * M_ArcHeight / LobGravityCmPerSecondSquared);
+	M_ThrowDuration = FMath::Max(MinLobFlightSeconds, 2.f * SecondsToApex);
+}
+
+void AGrenadeActor::RaiseArcOverObstacles(const float Distance)
+{
+	using namespace GrenadeComponentConstants;
+	const float MaxArcHeight = Distance * FMath::Tan(FMath::DegreesToRadians(MaxLobPitchDegrees)) * 0.25f;
+#if RTS_WITH_MAP_TESTS
+	M_LastArcBlocker.Reset();
+#endif
+	for (int32 Step = 0; Step < MaxLobRaiseSteps && M_ArcHeight < MaxArcHeight && GetIsArcBlocked(); ++Step)
+	{
+		M_ArcHeight = FMath::Min(MaxArcHeight, M_ArcHeight * LobRaiseFactor);
+	}
+}
+
+bool AGrenadeActor::GetIsArcBlocked() const
+{
+	using namespace GrenadeComponentConstants;
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return false;
+	}
+	FCollisionQueryParams Params(TEXT("GrenadeLobArc"), false, this);
+	int32 IgnoredUnits = 0;
+	FVector Previous = CalculateArcLocation(LobArcCheckStartAlpha);
+	for (int32 Segment = 1; Segment <= LobArcCheckSegments; ++Segment)
+	{
+		const float Alpha = FMath::Lerp(LobArcCheckStartAlpha, LobArcCheckEndAlpha,
+		                                static_cast<float>(Segment) / LobArcCheckSegments);
+		const FVector Next = CalculateArcLocation(Alpha);
+		if (GetIsArcSegmentBlocked(*World, Previous, Next, Params, IgnoredUnits))
+		{
+			return true;
+		}
+		Previous = Next;
+	}
+	return false;
+}
+
+bool AGrenadeActor::GetIsArcSegmentBlocked(const UWorld& World, const FVector& From, const FVector& To,
+                                           FCollisionQueryParams& Params, int32& InOutIgnoredUnits) const
+{
+	using namespace GrenadeComponentConstants;
+	FHitResult Hit;
+	while (World.LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params))
+	{
+		AActor* HitActor = Hit.GetActor();
+		if (not IsValid(HitActor) || not HitActor->IsA<APawn>() || InOutIgnoredUnits >= MaxLobArcIgnoredUnits)
+		{
+#if RTS_WITH_MAP_TESTS
+			M_LastArcBlocker = IsValid(HitActor) ? HitActor->GetName() : TEXT("no actor");
+#endif
+			return true;
+		}
+		Params.AddIgnoredActor(HitActor);
+		++InOutIgnoredUnits;
+	}
+	return false;
 }
 
 void AGrenadeActor::OnLanded()
@@ -399,8 +518,16 @@ void AGrenadeActor::OnLanded()
 	{
 		M_EndLocation = M_TrackedVehicle->GetActorTransform().TransformPosition(M_TrackedLocalOffset);
 	}
+	AActor* Vehicle = M_TrackedVehicle.Get();
 	M_TrackedVehicle = nullptr;
 	SetActorLocation(M_EndLocation);
+	if (M_ThrowSettings.GrenadeAbility == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		OnGrenadeLanded.Broadcast(this, Vehicle);
+		ApplyVehicleMolotovImpact(Vehicle);
+		Explode();
+		return;
+	}
 
 	AActor* StuckToVehicle = M_ThrowSettings.bStickToVehicles ? TryStickToVehicle() : nullptr;
 	if (not IsValid(StuckToVehicle))
@@ -419,6 +546,35 @@ void AGrenadeActor::OnLanded()
 	M_State = EGrenadeActorState::Fusing;
 	ShowFuseWarning(FuseSeconds, IsValid(StuckToVehicle));
 	World->GetTimerManager().SetTimer(M_FuseTimerHandle, this, &AGrenadeActor::Explode, FuseSeconds, false);
+	if (M_ThrowSettings.GrenadeAbility == EGrenadeAbilityType::BreachCharge)
+	{
+		StartChargeCountdown();
+	}
+}
+
+void AGrenadeActor::ApplyVehicleMolotovImpact(AActor* Vehicle)
+{
+	if (not IsValid(Vehicle) || not FRTSPlayerCollision::IsHitDamageableByPlayer(Vehicle, nullptr, M_ThrowOwningPlayer))
+	{
+		return;
+	}
+	UArmorCalculation* Armor = Vehicle->FindComponentByClass<UArmorCalculation>();
+	const UHealthComponent* Health = Vehicle->FindComponentByClass<UHealthComponent>();
+	if (not IsValid(Armor) || not IsValid(Health) || Health->GetIsInvulnerable())
+	{
+		return;
+	}
+	RTS_MAPTEST_DAMAGE_ATTACKER_SCOPE(M_ThrowOwningPlayer);
+	constexpr int32 EngineId = VehicleModuleBalance::SlotOffset::Engine;
+	const FVehicleModuleSnapshot Engine = Armor->GetModuleSnapshot(EngineId);
+	constexpr float DamagedFraction = 0.5f;
+	if (Engine.Type == EVehicleModuleTypes::Engine && Engine.State == EVehicleModuleState::Healthy)
+	{
+		Armor->DamageModule(EngineId, Engine.MaxHp * DamagedFraction);
+	}
+	// The direct impact is independent of fire resistance and the engine's own fire roll.
+	Vehicle->TakeDamage(M_ThrowSettings.Damage, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic),
+	                    GetInstigatorController(), this);
 }
 
 AActor* AGrenadeActor::TryStickToVehicle()
@@ -520,7 +676,22 @@ void AGrenadeActor::Explode()
 	const FVector ExplosionLocation = GetActorLocation();
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	const FGrenadeComponentSettings& DamageParams = M_ThrowSettings;
+	if (DamageParams.GrenadeAbility == EGrenadeAbilityType::BreachCharge)
+	{
+		ApplyChargeShock(ExplosionLocation);
+	}
+	else if (DamageParams.GrenadeAbility == EGrenadeAbilityType::Flashbang)
+	{
+		UFlashbangComponent::Detonate(*GetWorld(), ExplosionLocation, DamageParams.AoeRange, M_ThrowOwningPlayer);
+	}
 	UNiagaraComponent* ImpactEffect = PlayExplosionFX(ExplosionLocation);
+	if (DamageParams.GrenadeAbility == EGrenadeAbilityType::RusVehicleMolotov && IsValid(ImpactEffect))
+	{
+		constexpr float FlameSeconds = 0.8f;
+		FTimerHandle FlameTimer;
+		ImpactEffect->GetWorld()->GetTimerManager().SetTimer(FlameTimer, ImpactEffect,
+			&UNiagaraComponent::Deactivate, FlameSeconds, false);
+	}
 	if (DamageParams.AoeRange > 0.f && DamageParams.Damage > 0.f)
 	{
 		const TArray<TWeakObjectPtr<AActor>> ActorsToIgnore;
@@ -677,11 +848,18 @@ UNiagaraComponent* AGrenadeActor::PlayExplosionFX(const FVector& ExplosionLocati
 FVector AGrenadeActor::CalculateArcLocation(const float Alpha) const
 {
 	const FVector FlatLerp = FMath::Lerp(M_StartLocation, M_EndLocation, Alpha);
-	const float Parabola = -4 * GrenadeComponentConstants::ArcHeight * FMath::Square(Alpha - 0.5f)
-		+ GrenadeComponentConstants::ArcHeight;
+	const float Parabola = -4 * M_ArcHeight * FMath::Square(Alpha - 0.5f) + M_ArcHeight;
 	FVector Offset = FlatLerp;
 	Offset.Z += Parabola;
 	return Offset;
+}
+
+FVector AGrenadeActor::CalculateArcDirection(const float Alpha) const
+{
+	// Derivative of CalculateArcLocation over Alpha: the straight line plus the parabola's slope.
+	FVector Direction = M_EndLocation - M_StartLocation;
+	Direction.Z += -8.f * M_ArcHeight * (Alpha - 0.5f);
+	return Direction.GetSafeNormal();
 }
 
 UGrenadeComponent::UGrenadeComponent()
@@ -890,9 +1068,60 @@ void UGrenadeComponent::Init_SetAbilityWhenSquadDataLoaded()
 		}
 
 		WeakThis->SetAbilityToThrowGrenade();
+		if (WeakThis->GetGrenadeAbilityType() != EGrenadeAbilityType::BreachCharge)
+		{
+			WeakThis->AddVehicleMolotovIfEligible();
+		}
 	};
 
 	M_SquadController->SquadDataCallbacks.CallbackOnSquadDataLoaded(ApplyLambda, WeakThis);
+}
+
+void UGrenadeComponent::AddVehicleMolotovIfEligible()
+{
+	if (GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov || not GetIsValidSquadController())
+	{
+		return;
+	}
+	// The Mosin PTRS shares its gameplay subtype with other squads. Match the authored classes and their children.
+	static const TSet<FName> EligibleClasses = {
+		TEXT("Rus_Squad_Mosin_C"), TEXT("Rus_Squad_MosinPTRS_C"), TEXT("Rus_Squad_LargeMixBasic_C")
+	};
+	const UClass* SquadClass = M_SquadController->GetClass();
+	while (SquadClass && not EligibleClasses.Contains(SquadClass->GetFName()))
+	{
+		SquadClass = SquadClass->GetSuperClass();
+	}
+	if (not SquadClass || FAbilityHelpers::GetGrenadeAbilityCompOfType(
+		EGrenadeAbilityType::RusVehicleMolotov, M_SquadController.Get()))
+	{
+		return;
+	}
+
+	UGrenadeComponent* Extra = NewObject<UGrenadeComponent>(M_SquadController.Get());
+	Extra->ConfigureVehicleMolotov();
+	Extra->M_SquadController = M_SquadController;
+	Extra->RegisterComponent();
+	Extra->SetAbilityToThrowGrenade();
+}
+
+void UGrenadeComponent::ConfigureVehicleMolotov()
+{
+	FGrenadeComponentSettings& Settings = M_Settings;
+	Settings.GrenadeAbility = EGrenadeAbilityType::RusVehicleMolotov;
+	Settings.Cooldown = 60.f;
+	Settings.ThrowRange = 900.f;
+	Settings.Damage = 100.f;
+	Settings.AoeRange = 0.f;
+	Settings.bStickToVehicles = true;
+	Settings.GrenadeMesh = LoadObject<UStaticMesh>(nullptr,
+		TEXT("/Game/RTS_Survival/Meshes/Weapons/Grenades/Molotov/SM_Molotov.SM_Molotov"));
+	Settings.AttachedGrenadeEffect = LoadObject<UNiagaraSystem>(nullptr,
+		TEXT("/Game/RTS_Survival/SpecialEffects/Molotov/NS_Molotov_RagFlame.NS_Molotov_RagFlame"));
+	Settings.AttachedGrenadeEffectScale = FVector(2.5);
+	Settings.ExplosionEffect = LoadObject<UNiagaraSystem>(nullptr,
+		TEXT("/Game/RTS_Survival/SpecialEffects/Fire/N_RTS_FIre01_DitherAA.N_RTS_FIre01_DitherAA"));
+	Settings.ExplosionEffectScale = FVector::OneVector;
 }
 
 void UGrenadeComponent::BeginPlay_CreateGrenadePool()
@@ -919,6 +1148,104 @@ void UGrenadeComponent::BeginPlay_CreateGrenadePool()
 	}
 }
 
+namespace GrenadeComponentConstants
+{
+	bool IsInVehicleRearCone(const FTransform& Vehicle, const FVector& Origin)
+	{
+		const FVector Offset = Origin - Vehicle.GetLocation();
+		const FVector Rear = -Vehicle.GetRotation().GetForwardVector().GetSafeNormal2D();
+		constexpr double HalfAngleDegrees = 30.0;
+		const double MinimumDot = FMath::Cos(FMath::DegreesToRadians(HalfAngleDegrees));
+		return FVector::DotProduct(Offset.GetSafeNormal2D(), Rear) >= MinimumDot - UE_DOUBLE_SMALL_NUMBER;
+	}
+}
+
+bool UGrenadeComponent::IsVehicleMolotovPosition(const FTransform& Vehicle, const FVector& Origin, const float Range)
+{
+	return FVector::DistSquared2D(Origin, Vehicle.GetLocation()) <= FMath::Square(Range)
+		&& GrenadeComponentConstants::IsInVehicleRearCone(Vehicle, Origin);
+}
+
+FVector UGrenadeComponent::GetVehicleMolotovApproach(const FTransform& Vehicle, const float Range)
+{
+	// Leave room for the formation and the throwing hand inside the range limit.
+	constexpr float ApproachFraction = 0.75f;
+	return Vehicle.GetLocation() - Vehicle.GetRotation().GetForwardVector().GetSafeNormal2D() * Range * ApproachFraction;
+}
+
+bool UGrenadeComponent::CanReleaseAtVehicle(const FVector& Origin) const
+{
+	const AActor* Vehicle = M_ThrowSequenceState.TargetVehicle.Get();
+	return IsValid(Vehicle) && FRTSPlayerCollision::IsHitDamageableByPlayer(Vehicle, nullptr, M_OwningPlayer)
+		// Once ordered, driving away during the flank or montage must not invalidate the cast.
+		&& GrenadeComponentConstants::IsInVehicleRearCone(Vehicle->GetActorTransform(), Origin);
+}
+
+// Keep the original vehicle and local impact point. Only unwind the interrupted windup.
+void UGrenadeComponent::RepositionForVehicleMolotov()
+{
+	const uint64 OrderSerial = M_ThrowSequenceState.VehicleOrderSerial;
+	if (not GetIsValidSquadController() ||
+		not M_SquadController->GetDoesCurrentCommandExecutionMatch(EAbilityID::IdThrowGrenade, OrderSerial))
+	{
+		CancelThrowSequence();
+		RefundCancelledThrow();
+		return;
+	}
+	if (M_ThrowSequenceState.bM_HasStarted)
+	{
+		for (FGrenadeThrowerState& Thrower : M_ThrowerStates)
+		{
+			CancelThrowerState(Thrower);
+		}
+		M_ThrowerStates.Reset();
+		RefundCancelledThrow();
+		SetAbilityToCancel();
+	}
+	M_AbilityState = EGrenadeAbilityState::MovingToThrowPosition;
+	M_ThrowSequenceState.bM_HasStarted = false;
+	M_ThrowSequenceState.bM_IsWaitingForArrival = false;
+	// Replacing paths inside an arrival callback can synchronously report the old paths as aborted.
+	GetWorld()->GetTimerManager().SetTimerForNextTick(
+		FTimerDelegate::CreateUObject(this, &UGrenadeComponent::MoveToUpdatedRear, OrderSerial));
+}
+
+void UGrenadeComponent::MoveToUpdatedRear(const uint64 OrderSerial)
+{
+	if (M_AbilityState != EGrenadeAbilityState::MovingToThrowPosition || not GetIsValidSquadController() ||
+		not M_SquadController->GetDoesCurrentCommandExecutionMatch(EAbilityID::IdThrowGrenade, OrderSerial))
+	{
+		return;
+	}
+	const AActor* Vehicle = M_ThrowSequenceState.TargetVehicle.Get();
+	if (not IsValid(Vehicle) || not FRTSPlayerCollision::IsHitDamageableByPlayer(Vehicle, nullptr, M_OwningPlayer))
+	{
+		AbortUnreleasedThrow();
+		return;
+	}
+	const FVector Destination = GetVehicleMolotovApproach(Vehicle->GetActorTransform(), M_Settings.ThrowRange);
+	// A repeated partial path to an unchanged destination must not keep the command queue stuck.
+	if (M_ThrowSequenceState.bM_HasRepositioned && Destination.Equals(M_ThrowSequenceState.ThrowLocation, 1.f))
+	{
+		AbortUnreleasedThrow();
+		return;
+	}
+	M_ThrowSequenceState.bM_HasRepositioned = true;
+	M_ThrowSequenceState.ThrowLocation = Destination;
+	M_SquadController->RequestSquadMoveForAbility(Destination, EAbilityID::IdThrowGrenade);
+	M_ThrowSequenceState.bM_IsWaitingForArrival = true;
+}
+
+void UGrenadeComponent::AbortUnreleasedThrow()
+{
+	CancelThrowSequence();
+	RefundCancelledThrow();
+	if (GetIsValidSquadController())
+	{
+		M_SquadController->DoneExecutingCommand(EAbilityID::IdThrowGrenade);
+	}
+}
+
 void UGrenadeComponent::ExecuteThrowGrenade_MoveOrThrow(const FVector& TargetLocation)
 {
 	if (not GetIsValidSquadController())
@@ -928,16 +1255,33 @@ void UGrenadeComponent::ExecuteThrowGrenade_MoveOrThrow(const FVector& TargetLoc
 
 	CacheThrowSequenceLocations(TargetLocation);
 	FVector ThrowLocation;
-	if (GetMustMoveToThrow(TargetLocation, ThrowLocation))
+	if (GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov)
 	{
-		M_AbilityState = EGrenadeAbilityState::MovingToThrowPosition;
-		M_ThrowSequenceState.bM_IsWaitingForArrival = true;
-		SetAbilityToCancel();
-		M_SquadController->RequestSquadMoveForAbility(M_ThrowSequenceState.ThrowLocation, EAbilityID::IdThrowGrenade);
+		const AActor* Vehicle = M_ThrowSequenceState.TargetVehicle.Get();
+		const UCommandData* Commands = M_SquadController->GetIsValidCommandData();
+		if (not IsValid(Vehicle) || not IsValid(Commands))
+		{
+			AbortUnreleasedThrow();
+			return;
+		}
+		M_ThrowSequenceState.VehicleOrderSerial = Commands->GetCurrentCommandExecutionSerial();
+		M_ThrowSequenceState.ThrowLocation = GetVehicleMolotovApproach(Vehicle->GetActorTransform(), M_Settings.ThrowRange);
+		if (IsVehicleMolotovPosition(Vehicle->GetActorTransform(), M_SquadController->GetActorLocation(),
+		                             M_Settings.ThrowRange))
+		{
+			StartThrowSequence();
+			return;
+		}
+	}
+	else if (not GetMustMoveToThrow(TargetLocation, ThrowLocation))
+	{
+		StartThrowSequence();
 		return;
 	}
-
-	StartThrowSequence();
+	M_AbilityState = EGrenadeAbilityState::MovingToThrowPosition;
+	M_ThrowSequenceState.bM_IsWaitingForArrival = true;
+	SetAbilityToCancel();
+	M_SquadController->RequestSquadMoveForAbility(M_ThrowSequenceState.ThrowLocation, EAbilityID::IdThrowGrenade);
 }
 
 bool UGrenadeComponent::GetMustMoveToThrow(const FVector& TargetLocation, FVector& OutThrowLocation) const
@@ -945,6 +1289,11 @@ bool UGrenadeComponent::GetMustMoveToThrow(const FVector& TargetLocation, FVecto
 	if (not GetIsValidSquadController())
 	{
 		return false;
+	}
+	if (GetGrenadeAbilityType() == EGrenadeAbilityType::BreachCharge)
+	{
+		OutThrowLocation = TargetLocation;
+		return not HasPlanterAt(TargetLocation);
 	}
 	const float DistanceToTarget = FVector::Dist(M_SquadController->GetActorLocation(), TargetLocation);
 	if (DistanceToTarget <= M_Settings.ThrowRange)
@@ -975,7 +1324,8 @@ FVector UGrenadeComponent::CalculateThrowMoveLocation(const FVector& TargetLocat
 void UGrenadeComponent::CacheThrowSequenceLocations(const FVector& TargetLocation)
 {
 	M_ThrowSequenceState.TargetLocation = TargetLocation;
-	M_ThrowSequenceState.ThrowLocation = CalculateThrowMoveLocation(TargetLocation);
+	M_ThrowSequenceState.ThrowLocation = GetGrenadeAbilityType() == EGrenadeAbilityType::BreachCharge
+		? TargetLocation : CalculateThrowMoveLocation(TargetLocation);
 	M_ThrowSequenceState.bM_IsWaitingForArrival = false;
 	M_ThrowSequenceState.bM_HasStarted = false;
 	CacheTargetVehicle(TargetLocation);
@@ -999,8 +1349,11 @@ void UGrenadeComponent::CacheTargetVehicle(const FVector& TargetLocation)
 	}
 	// A vehicle drives on during the walk, the throw animation and the flight; aim at the clicked spot on it.
 	M_ThrowSequenceState.TargetVehicle = TargetVehicle;
+	const ATankMaster* Tank = Cast<ATankMaster>(TargetVehicle);
+	const FVector ImpactPoint = GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov && IsValid(Tank)
+		                            ? Tank->GetEngineWorldLocation() : TargetLocation;
 	M_ThrowSequenceState.TargetVehicleLocalOffset =
-		TargetVehicle->GetActorTransform().InverseTransformPosition(TargetLocation);
+		TargetVehicle->GetActorTransform().InverseTransformPosition(ImpactPoint);
 }
 
 void UGrenadeComponent::TrackTargetVehicle(AGrenadeActor& Grenade, const FVector& ThrowStartLocation) const
@@ -1014,7 +1367,8 @@ void UGrenadeComponent::TrackTargetVehicle(AGrenadeActor& Grenade, const FVector
 	AActor* TargetVehicle = M_ThrowSequenceState.TargetVehicle.Get();
 	const FVector VehicleTarget = TargetVehicle->GetActorTransform().TransformPosition(
 		M_ThrowSequenceState.TargetVehicleLocalOffset);
-	if (FVector::Dist2D(ThrowStartLocation, VehicleTarget) > M_Settings.ThrowRange * MaxTrackedVehicleRangeMultiplier)
+	if (GetGrenadeAbilityType() != EGrenadeAbilityType::RusVehicleMolotov
+		&& FVector::Dist2D(ThrowStartLocation, VehicleTarget) > M_Settings.ThrowRange * MaxTrackedVehicleRangeMultiplier)
 	{
 		return;
 	}
@@ -1027,6 +1381,22 @@ void UGrenadeComponent::StartThrowSequence()
 	{
 		ReportIllegalStateTransition(TEXT("Throwing"), TEXT("Throwing"));
 		return;
+	}
+
+	if (GetGrenadeAbilityType() == EGrenadeAbilityType::BreachCharge)
+	{
+		PlaceBreachCharge();
+		return;
+	}
+	if (GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		BuildThrowerStates();
+		if (M_ThrowerStates.IsEmpty())
+		{
+			RepositionForVehicleMolotov();
+			return;
+		}
+		M_ThrowSequenceState.TargetLocation = M_ThrowSequenceState.TargetVehicle->GetActorLocation();
 	}
 
 	M_ThrowSequenceState.bM_HasStarted = true;
@@ -1042,7 +1412,10 @@ void UGrenadeComponent::StartThrowSequence()
 			TEXT("Owning player not cached before grenade throw. at function: StartThrowSequence"));
 	}
 
-	BuildThrowerStates();
+	if (GetGrenadeAbilityType() != EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		BuildThrowerStates();
+	}
 	if (M_ThrowerStates.Num() <= 0)
 	{
 		OnThrowFinished();
@@ -1079,6 +1452,15 @@ void UGrenadeComponent::BuildThrowerStates()
 			continue;
 		}
 
+		if (GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov
+			&& not CanReleaseAtVehicle(SquadUnit->GetActorLocation()))
+		{
+			continue;
+		}
+		if (not GetCanUnitThrow(*SquadUnit))
+		{
+			continue;
+		}
 		FGrenadeThrowerState ThrowerState;
 		ThrowerState.M_SquadUnit = SquadUnit;
 		ThrowerState.M_GrenadesRemaining = M_Settings.GrenadesPerSquad;
@@ -1111,17 +1493,7 @@ void UGrenadeComponent::StartThrowForThrower(FGrenadeThrowerState& ThrowerState)
 		SquadUnit->GetActorLocation(),
 		M_ThrowSequenceState.TargetLocation);
 	SquadUnit->SetActorRotation(LookAtRotation);
-	USquadUnitAnimInstance* AnimInstance = SquadUnit->GetAnimBP_SquadUnit();
-	if (IsValid(AnimInstance))
-	{
-		AnimInstance->StopAllMontages();
-		AnimInstance->PlayGrenadeThrowMontage(M_Settings.GrenadeThrowMontageDuration);
-	}
-	else
-	{
-		RTSFunctionLibrary::ReportError(
-			FString::Printf(TEXT("Invalid anim instance for grenade throw on unit %s."), *SquadUnit->GetName()));
-	}
+	PlayThrowAnimation(*SquadUnit);
 
 	AGrenadeActor* Grenade = AcquireGrenade();
 	if (not IsValid(Grenade))
@@ -1164,7 +1536,57 @@ void UGrenadeComponent::DisableThrowerWeapon(const FGrenadeThrowerState& Thrower
 	}
 
 	AInfantryWeaponMaster* InfantryWeapon = SquadUnit->GetInfantryWeapon();
-	InfantryWeapon->DisableWeaponSearch(true, true);
+	InfantryWeapon->DisableWeaponSearch(true, GetHidesWeaponWhileThrowing());
+}
+
+void UGrenadeComponent::PlayThrowAnimation(ASquadUnit& Thrower) const
+{
+	USquadUnitAnimInstance* AnimInstance = Thrower.GetAnimBP_SquadUnit();
+	if (not IsValid(AnimInstance))
+	{
+		RTSFunctionLibrary::ReportError(
+			FString::Printf(TEXT("Invalid anim instance for grenade throw on unit %s."), *Thrower.GetName()));
+		return;
+	}
+	AnimInstance->StopAllMontages();
+	AnimInstance->PlayGrenadeThrowMontage(M_Settings.GrenadeThrowMontageDuration);
+}
+
+USceneComponent* UGrenadeComponent::GetGrenadeAttachParent(const ASquadUnit& Thrower, FName& OutSocketName) const
+{
+	USkeletalMeshComponent* MeshComponent = Thrower.GetMesh();
+	if (not IsValid(MeshComponent))
+	{
+		return nullptr;
+	}
+	OutSocketName = GrenadeComponentConstants::GetGrenadeHoldPoint(*MeshComponent);
+	return MeshComponent;
+}
+
+void UGrenadeComponent::EnableThrowerWeaponAfterRelease(const FGrenadeThrowerState& ThrowerState)
+{
+	const float HoldSeconds = GetPostReleaseHoldSeconds();
+	UWorld* World = GetWorld();
+	if (HoldSeconds <= 0.f || not IsValid(World))
+	{
+		EnableThrowerWeapon(ThrowerState);
+		return;
+	}
+	const TWeakObjectPtr<ASquadUnit> WeakSquadUnit = ThrowerState.M_SquadUnit;
+	FTimerHandle HoldTimer;
+	World->GetTimerManager().SetTimer(HoldTimer, FTimerDelegate::CreateWeakLambda(this, [WeakSquadUnit]()
+	{
+		EnableWeaponOfUnit(WeakSquadUnit.Get());
+	}), HoldSeconds, false);
+}
+
+void UGrenadeComponent::EnableWeaponOfUnit(ASquadUnit* SquadUnit)
+{
+	if (not IsValid(SquadUnit) || not SquadUnit->IsUnitAlive() || not SquadUnit->GetIsValidWeapon())
+	{
+		return;
+	}
+	SquadUnit->GetInfantryWeapon()->SetAutoEngageTargets(true);
 }
 
 void UGrenadeComponent::EnableThrowerWeapon(const FGrenadeThrowerState& ThrowerState) const
@@ -1228,7 +1650,7 @@ void UGrenadeComponent::StartThrowTimer(FGrenadeThrowerState& ThrowerState)
 	World->GetTimerManager().SetTimer(
 		ThrowerState.M_ThrowTimerHandle,
 		FTimerDelegate::CreateUObject(this, &UGrenadeComponent::OnThrowMontageFinished, WeakSquadUnit),
-		M_Settings.GrenadeThrowMontageDuration,
+		GetReleaseDelaySeconds(),
 		false);
 }
 
@@ -1241,7 +1663,7 @@ void UGrenadeComponent::OnThrowMontageFinished(TWeakObjectPtr<ASquadUnit> SquadU
 	}
 
 	ClearThrowTimer(*ThrowerState);
-	EnableThrowerWeapon(*ThrowerState);
+	EnableThrowerWeaponAfterRelease(*ThrowerState);
 
 	if (not ThrowerState->M_AttachedGrenade.IsValid())
 	{
@@ -1265,11 +1687,18 @@ void UGrenadeComponent::OnThrowMontageFinished(TWeakObjectPtr<ASquadUnit> SquadU
 	}
 
 	const FVector StartLocation = GetThrowStartLocation(*ThrowerState);
+	if (GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov && not CanReleaseAtVehicle(StartLocation))
+	{
+		RepositionForVehicleMolotov();
+		return;
+	}
 	AGrenadeActor* Grenade = ThrowerState->M_AttachedGrenade.Get();
 	DetachGrenadeFromThrower(*ThrowerState);
-	Grenade->ThrowAndExplode(M_Settings, StartLocation, M_ThrowSequenceState.TargetLocation,
-	                         M_OwningPlayer, M_Settings.GrenadeMesh);
+	const FGrenadeComponentSettings LaunchSettings = GetLaunchSettings();
+	Grenade->ThrowAndExplode(LaunchSettings, StartLocation, M_ThrowSequenceState.TargetLocation,
+	                         M_OwningPlayer, LaunchSettings.GrenadeMesh);
 	TrackTargetVehicle(*Grenade, StartLocation);
+	OnGrenadeLaunched(*ThrowerState->M_SquadUnit.Get(), StartLocation);
 	M_ThrowSequenceState.bM_HasReleasedGrenade = true;
 	ThrowerState->M_AttachedGrenade = nullptr;
 	ThrowerState->M_AttachedGrenadeScale = FVector::OneVector;
@@ -1322,20 +1751,20 @@ void UGrenadeComponent::AttachGrenadeToThrower(FGrenadeThrowerState& ThrowerStat
 	}
 
 	ASquadUnit* SquadUnit = ThrowerState.M_SquadUnit.Get();
-	USkeletalMeshComponent* MeshComponent = SquadUnit->GetMesh();
-	if (not IsValid(MeshComponent))
+	FName HoldPoint = NAME_None;
+	USceneComponent* AttachParent = GetGrenadeAttachParent(*SquadUnit, HoldPoint);
+	if (not IsValid(AttachParent))
 	{
 		return;
 	}
 
-	const FName HoldPoint = GrenadeComponentConstants::GetGrenadeHoldPoint(*MeshComponent);
 	ThrowerState.M_AttachedGrenade = Grenade;
 	ThrowerState.M_AttachedGrenadeScale = Grenade->GetActorScale3D();
 	Grenade->SetGrenadeMesh(M_Settings.GrenadeMesh);
 	Grenade->SetInHand();
 	Grenade->ActivateAttachedEffect(M_Settings.AttachedGrenadeEffect, M_Settings.AttachedGrenadeEffectScale);
 	Grenade->AttachToComponent(
-		MeshComponent,
+		AttachParent,
 		FAttachmentTransformRules::SnapToTargetNotIncludingScale,
 		HoldPoint);
 	Grenade->SetActorScale3D(ThrowerState.M_AttachedGrenadeScale);
@@ -1362,6 +1791,10 @@ FVector UGrenadeComponent::GetThrowStartLocation(const FGrenadeThrowerState& Thr
 	}
 
 	const ASquadUnit* SquadUnit = ThrowerState.M_SquadUnit.Get();
+	if (GetLaunchesFromAttachedPoint() && ThrowerState.M_AttachedGrenade.IsValid())
+	{
+		return ThrowerState.M_AttachedGrenade->GetActorLocation();
+	}
 	USkeletalMeshComponent* MeshComponent = SquadUnit->GetMesh();
 	if (not IsValid(MeshComponent))
 	{
@@ -1548,7 +1981,11 @@ void UGrenadeComponent::SetAbilityToResupplying()
 	}
 
 	const FUnitAbilityEntry GrenadeAbilityEntry = CreateGrenadeAbilityEntry(EAbilityID::IdGrenadesResupplying);
-	M_SquadController->SwapAbility(EAbilityID::IdCancelThrowGrenade, GrenadeAbilityEntry);
+	if (not M_SquadController->SwapAbility(EAbilityID::IdCancelThrowGrenade, GrenadeAbilityEntry.CustomType,
+	                                      GrenadeAbilityEntry))
+	{
+		M_SquadController->SwapAbility(EAbilityID::IdThrowGrenade, GrenadeAbilityEntry.CustomType, GrenadeAbilityEntry);
+	}
 }
 
 void UGrenadeComponent::SetAbilityToThrowGrenade()
@@ -1566,9 +2003,8 @@ void UGrenadeComponent::SetAbilityToThrowGrenade()
 	};
 	for (const EAbilityID GrenadeButton : GrenadeButtons)
 	{
-		if (M_SquadController->HasAbility(GrenadeButton))
+		if (M_SquadController->SwapAbility(GrenadeButton, GrenadeAbilityEntry.CustomType, GrenadeAbilityEntry))
 		{
-			M_SquadController->SwapAbility(GrenadeButton, GrenadeAbilityEntry);
 			return;
 		}
 	}
@@ -1583,7 +2019,7 @@ void UGrenadeComponent::SetAbilityToCancel()
 	}
 
 	const FUnitAbilityEntry GrenadeAbilityEntry = CreateGrenadeAbilityEntry(EAbilityID::IdCancelThrowGrenade);
-	M_SquadController->SwapAbility(EAbilityID::IdThrowGrenade, GrenadeAbilityEntry);
+	M_SquadController->SwapAbility(EAbilityID::IdThrowGrenade, GrenadeAbilityEntry.CustomType, GrenadeAbilityEntry);
 }
 
 void UGrenadeComponent::ReportIllegalStateTransition(const FString& FromState, const FString& ToState) const

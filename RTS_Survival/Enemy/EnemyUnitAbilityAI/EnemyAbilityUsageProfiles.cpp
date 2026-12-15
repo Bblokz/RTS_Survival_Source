@@ -51,6 +51,7 @@ EEnemyGrenadeUsage FEnemyAbilityUsageProfiles::GetGrenadeUsage(const EGrenadeAbi
 	{
 	case EGrenadeAbilityType::GerAtGrenade:
 	case EGrenadeAbilityType::StickGrenadeVultures:
+	case EGrenadeAbilityType::RusVehicleMolotov:
 	case EGrenadeAbilityType::RusRPG43:
 		return EEnemyGrenadeUsage::AntiArmor;
 	case EGrenadeAbilityType::DefaultGerBundleGrenade:

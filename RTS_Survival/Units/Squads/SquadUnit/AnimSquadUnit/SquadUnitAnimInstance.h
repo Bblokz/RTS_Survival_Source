@@ -825,6 +825,15 @@ public:
 	/** @param MontageTime: The time the grenade throw montage should play for. */
 	void PlayGrenadeThrowMontage(const float MontageTime);
 
+	/**
+	 * @brief Plays an ability's own full-body clip (e.g. firing a rifle grenade at high angle) on the FullBody slot,
+	 * ending like the other aim-position montages, so abilities need no entry in FAimPositionMontages.
+	 * @param Animation Clip to play once.
+	 * @param BlendSeconds Blend in and out time.
+	 * @return The dynamic montage playing the clip; null when it could not start.
+	 */
+	UAnimMontage* PlayFullBodyAbilityAnimation(UAnimSequenceBase* Animation, const float BlendSeconds);
+
 	void PlayWeldingMontage();
 
 	/**

@@ -176,6 +176,7 @@ private:
 	struct FGrenadeThrowPreviewState
 	{
 		bool bIsGrenadeAimActive = false;
+		bool bIsGrapple = false;
 		EGrenadeAbilityType GrenadeType = static_cast<EGrenadeAbilityType>(0);
 		bool bHasPlan = false;
 		FVector PlannedCursorLocation = FVector::ZeroVector;
@@ -184,6 +185,7 @@ private:
 	};
 
 	FGrenadeThrowPreviewState M_GrenadeThrowPreviewState;
+	TArray<TWeakObjectPtr<class UGrappleComponent>> M_GrappleGear;
 
 	UPROPERTY(Transient)
 	FGrenadeThrowPreview M_GrenadeThrowPreview;

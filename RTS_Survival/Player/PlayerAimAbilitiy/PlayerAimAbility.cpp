@@ -2,6 +2,8 @@
 
 
 #include "PlayerAimAbility.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/Grapple/GrappleComponent.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -127,7 +129,14 @@ void APlayerAimAbility::DetermineShowAimRadiusForAbility(const EAbilityID MainAb
 	{
 		OnAimActivated_PlayAnnouncerVl();
 	}
-	if (MainAbility == EAbilityID::IdThrowGrenade)
+	if (MainAbility == EAbilityID::IdGrapple)
+	{
+		StopGrenadeThrowPreview();
+		M_GrenadeThrowPreviewState.bIsGrenadeAimActive = true;
+		M_GrenadeThrowPreviewState.bIsGrapple = true;
+		return;
+	}
+	if (MainAbility == EAbilityID::IdThrowGrenade && AbilitySubType != static_cast<int32>(EGrenadeAbilityType::AirburstFrag))
 	{
 		StartGrenadeThrowPreview(static_cast<EGrenadeAbilityType>(AbilitySubType));
 		return;
@@ -170,6 +179,20 @@ void APlayerAimAbility::UpdateGrenadeThrowPreview(const FVector& CursorLocation,
 			continue;
 		}
 		FGrenadeThrowPreviewSquad PlannedSquad;
+		if (M_GrenadeThrowPreviewState.bIsGrapple)
+		{
+			UGrappleComponent* Grapple = SquadController->FindComponentByClass<UGrappleComponent>();
+			if (IsValid(Grapple))
+			{
+				Grapple->ShowTargetingGear();
+				M_GrappleGear.AddUnique(Grapple);
+			}
+			if (IsValid(Grapple) && Grapple->Preview(*SquadController, CursorLocation, PlannedSquad))
+			{
+				SquadsThatWalk.Add(MoveTemp(PlannedSquad));
+			}
+			continue;
+		}
 		if (GrenadeThrowPreviewPlanning::TryPlanSquad(*SquadController, M_GrenadeThrowPreviewState.GrenadeType,
 		                                              CursorLocation, PlannedSquad))
 		{
@@ -189,6 +212,14 @@ void APlayerAimAbility::StartGrenadeThrowPreview(const EGrenadeAbilityType Grena
 
 void APlayerAimAbility::StopGrenadeThrowPreview()
 {
+	for (const TWeakObjectPtr<UGrappleComponent>& Gear : M_GrappleGear)
+	{
+		if (Gear.IsValid() && not Gear->IsComponentTickEnabled())
+		{
+			Gear->HideTargetingGear();
+		}
+	}
+	M_GrappleGear.Reset();
 	M_GrenadeThrowPreviewState = FGrenadeThrowPreviewState();
 	M_GrenadeThrowPreview.Hide();
 }
@@ -530,6 +561,9 @@ EPlayerAimAbilityTypes APlayerAimAbility::GetAimTypeForAbility(const EAbilityID 
 {
 	switch (MainAbility)
 	{
+	case EAbilityID::IdGrapple:
+		OutAbilityRadius = UGrappleComponent::MarkerRadius;
+		return EPlayerAimAbilityTypes::AntiInfantryGrenade;
 	case EAbilityID::IdThrowGrenade:
 		return GetAimTypeFromGrenadeAbility(static_cast<EGrenadeAbilityType>(AbilitySubType),
 		                                    RTSValid_PrimarySelectedActor,
@@ -573,6 +607,12 @@ EPlayerAimAbilityTypes APlayerAimAbility::GetAimTypeFromGrenadeAbility(
 	const EGrenadeAbilityType GrenadeAbilityType, const AActor* RTSValid_PrimarySelectedActor,
 	float& OutAbilityRadius) const
 {
+	if (GrenadeAbilityType == EGrenadeAbilityType::AirburstFrag && IsValid(RTSValid_PrimarySelectedActor))
+	{
+		const auto* Airburst = RTSValid_PrimarySelectedActor->FindComponentByClass<UAirburstFragComponent>();
+		OutAbilityRadius = IsValid(Airburst) ? Airburst->Settings.AoeRadius : 0.f;
+		return EPlayerAimAbilityTypes::AntiInfantryGrenade;
+	}
 	const UGrenadeComponent* GrenadeComponent = FAbilityHelpers::GetGrenadeAbilityCompOfType(
 		GrenadeAbilityType, RTSValid_PrimarySelectedActor);
 	if (IsValid(GrenadeComponent))
@@ -585,6 +625,7 @@ EPlayerAimAbilityTypes APlayerAimAbility::GetAimTypeFromGrenadeAbility(
 	case EGrenadeAbilityType::GerAtGrenade:
 	case EGrenadeAbilityType::BundleSturmKommando:
 	case EGrenadeAbilityType::StickGrenadeVultures:
+	case EGrenadeAbilityType::RusVehicleMolotov:
 	case EGrenadeAbilityType::RusRPG43:
 		return EPlayerAimAbilityTypes::AntiVehicleGrenade;
 	default:

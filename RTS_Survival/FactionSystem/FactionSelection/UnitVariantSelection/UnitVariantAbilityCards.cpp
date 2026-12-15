@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "UnitVariantAbilityCards.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/BreachCharge/BreachChargeComponent.h"
 
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/DataTable.h"
@@ -77,9 +79,17 @@ namespace UnitVariantAbilityCardsPrivate
 		{
 			OutEntry = Behaviour->MakeAbilityEntry();
 		}
+		else if (const UBreachChargeComponent* const Charge = Cast<UBreachChargeComponent>(Template))
+		{
+			OutEntry = Charge->MakeAbilityEntry();
+		}
 		else if (const UAimAbilityComponent* const Aim = Cast<UAimAbilityComponent>(Template))
 		{
 			OutEntry = Aim->MakeAbilityEntry();
+		}
+		else if (const auto* Airburst = Cast<UAirburstFragComponent>(Template))
+		{
+			OutEntry = Airburst->MakeAbilityEntry();
 		}
 		else if (const UAttachedRockets* const Rockets = Cast<UAttachedRockets>(Template))
 		{

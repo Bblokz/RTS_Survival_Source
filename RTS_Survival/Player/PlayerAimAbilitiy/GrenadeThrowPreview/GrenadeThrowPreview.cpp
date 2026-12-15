@@ -287,6 +287,11 @@ bool GrenadeThrowPreviewPlanning::TryPlanSquad(ASquadController& Squad, const EG
 	{
 		OutSquad.PathPoints = {Squad.GetActorLocation(), ThrowLocation};
 	}
+	if (GrenadeType == EGrenadeAbilityType::BreachCharge)
+	{
+		// The path ends at the reticle. A planted charge needs no throwing pose.
+		return true;
+	}
 	// The first valid soldiers throw, in the same order the grenade component picks them.
 	const FVector SquadPathEnd = OutSquad.PathPoints.Last();
 	const int32 ThrowerCount = FMath::Min(GrenadeComponent->GetSquadUnitsThrowing(), Squad.GetSquadUnitsChecked().Num());

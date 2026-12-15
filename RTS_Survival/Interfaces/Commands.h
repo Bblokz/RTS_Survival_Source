@@ -48,6 +48,8 @@ enum class ECommandQueueError : uint8
 	NotEnoughMetal,
 	NotEnoughVehicleParts,
 	MissingTechRequirement,
+	// The research waits for a building, e.g. a tier 2 field kit for the Communication Center.
+	MissingBuildingRequirement,
 };
 
 /**
@@ -875,6 +877,8 @@ public:
 		const FVector& Location,
 		const bool bSetUnitToIdle);
 
+	virtual ECommandQueueError GrappleToLocation(const FVector& Location, bool bSetUnitToIdle);
+
 
 	/**
 	 * @brief Moves the unit in reverse to the provided location, adds the move command to the command queue.
@@ -1273,6 +1277,10 @@ protected:
 	virtual void TerminatePatrolCommand();
 
 	/** @brief March-patrol between the current position and the location; finishes at once on non-squads. */
+	virtual void ExecuteGrappleCommand(const FVector& Location);
+	virtual void TerminateGrappleCommand() {}
+	virtual bool CanExecuteWhilePerched(EAbilityID Ability) const { return true; }
+
 	virtual void ExecuteMarchCommand(const FVector MarchToLocation);
 
 	virtual void TerminateMarchCommand();

@@ -2,6 +2,7 @@
 
 
 #include "Commands.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 
 #include "RTS_Survival/DeveloperSettings.h"
@@ -562,6 +563,19 @@ const FQueueCommand* UCommandData::GetCurrentQueuedCommand() const
 bool UCommandData::GetIsQueuedCommandStillAllowed(const FQueueCommand& QueuedCommand)
 {
 	const EAbilityID CommandType = QueuedCommand.CommandType;
+	if (M_Owner && not M_Owner->CanExecuteWhilePerched(CommandType))
+	{
+		return false;
+	}
+	if (CommandType == EAbilityID::IdThrowGrenade && QueuedCommand.GetGrenadeAbilitySubtype() == EGrenadeAbilityType::AirburstFrag)
+	{
+		AActor* Owner = M_Owner ? M_Owner->GetOwnerActor() : nullptr;
+		const auto* Airburst = IsValid(Owner) ? Owner->FindComponentByClass<UAirburstFragComponent>() : nullptr;
+		if (not IsValid(Airburst) || not Airburst->CanCast(QueuedCommand.TargetLocation))
+		{
+			return false;
+		}
+	}
 	if (CommandType == EAbilityID::IdActivateShield && not GetCanQueuedShieldActivationExecute())
 	{
 		return false;
@@ -975,6 +989,9 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 			M_Owner->ExecutePatrolCommand(Cmd.TargetLocation);
 		}
 		break;
+	case EAbilityID::IdGrapple:
+		M_Owner->ExecuteGrappleCommand(Cmd.TargetLocation);
+		break;
 	case EAbilityID::IdMarch:
 		{
 			M_Owner->ExecuteMarchCommand(Cmd.TargetLocation);
@@ -1076,6 +1093,16 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 		break;
 	case EAbilityID::IdThrowGrenade:
 		{
+			if (Cmd.GetGrenadeAbilitySubtype() == EGrenadeAbilityType::AirburstFrag)
+			{
+				auto* Airburst = M_Owner->GetOwnerActor()->FindComponentByClass<UAirburstFragComponent>();
+				if (IsValid(Airburst))
+				{
+					Airburst->Launch(Cmd.TargetLocation);
+				}
+				M_Owner->DoneExecutingCommand(EAbilityID::IdThrowGrenade);
+				break;
+			}
 			M_Owner->ExecuteThrowGrenadeCommand(Cmd.TargetLocation, Cmd.GetGrenadeAbilitySubtype());
 		}
 		break;
@@ -2180,6 +2207,13 @@ ECommandQueueError ICommands::ResearchTechnology(const ETechnology Technology,
 		return ECommandQueueError::MissingTechRequirement;
 	}
 
+	const UResearchTechnologyAbilityComp* ResearchTechnologyComp =
+		FAbilityHelpers::GetResearchTechnologyAbilityCompOfType(Technology, GetOwnerActor());
+	if (IsValid(ResearchTechnologyComp) && not ResearchTechnologyComp->GetIsRequiredBuildingPresent())
+	{
+		return ECommandQueueError::MissingBuildingRequirement;
+	}
+
 	UPlayerTechManager* PlayerTechManager = GetPlayerTechManagerForOwner();
 	if (not IsValid(PlayerTechManager))
 	{
@@ -2356,6 +2390,30 @@ ECommandQueueError ICommands::PatrolToLocation(const FVector& Location, const bo
 	const ECommandQueueError Error = UnitCommandData->AddAbilityToTCommands(
 		EAbilityID::IdPatrol, Location, nullptr, FRotator::ZeroRotator);
 	return Error;
+}
+
+ECommandQueueError ICommands::GrappleToLocation(const FVector& Location, const bool bSetUnitToIdle)
+{
+	UCommandData* Data = GetIsValidCommandData();
+	if (not IsValid(Data))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
+	const ECommandQueueError Check = GetIsAbilityOnCommandCardAndNotOnCooldown(EAbilityID::IdGrapple);
+	if (Check != ECommandQueueError::NoError)
+	{
+		return Check;
+	}
+	if (bSetUnitToIdle)
+	{
+		SetUnitToIdleForNewOrder();
+	}
+	return Data->AddAbilityToTCommands(EAbilityID::IdGrapple, Location, nullptr, FRotator::ZeroRotator);
+}
+
+void ICommands::ExecuteGrappleCommand(const FVector& Location)
+{
+	DoneExecutingCommand(EAbilityID::IdGrapple);
 }
 
 ECommandQueueError ICommands::MarchToLocation(const FVector& Location, const bool bSetUnitToIdle)
@@ -2652,6 +2710,15 @@ ECommandQueueError ICommands::ThrowGrenade(const FVector& Location, const bool b
 	                                              GrenadeAbilityType, GrenadeAbilityEntry))
 	{
 		return ECommandQueueError::AbilityNotAllowed;
+	}
+	if (GrenadeAbilityType == EGrenadeAbilityType::AirburstFrag && (bSetUnitToIdle || GetIsUnitIdle()))
+	{
+		AActor* Owner = GetOwnerActor();
+		const auto* Airburst = IsValid(Owner) ? Owner->FindComponentByClass<UAirburstFragComponent>() : nullptr;
+		if (not IsValid(Airburst) || not Airburst->CanCast(Location))
+		{
+			return ECommandQueueError::AbilityNotInCastRange;
+		}
 	}
 	if (GrenadeAbilityEntry.CooldownRemaining > 0)
 	{
@@ -3953,6 +4020,9 @@ void ICommands::TerminateCommand(const EAbilityID AbilityToKill)
 		break;
 	case EAbilityID::IdPatrol:
 		TerminatePatrolCommand();
+		break;
+	case EAbilityID::IdGrapple:
+		TerminateGrappleCommand();
 		break;
 	case EAbilityID::IdMarch:
 		TerminateMarchCommand();

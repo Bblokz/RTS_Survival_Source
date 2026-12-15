@@ -62,6 +62,8 @@ public:
 
 	void ExecuteBehaviourAbility() const;
 	void TerminateBehaviourAbility() const;
+	/** Cancel an already applied timed ability without changing its cooldown or permanent upgrades. */
+	void CancelTimedAbility() const;
 
 	EBehaviourAbilityType GetBehaviourAbilityType() const;
 	// The entry this component adds to the command card; the unit variant screen reads it from Blueprint templates.

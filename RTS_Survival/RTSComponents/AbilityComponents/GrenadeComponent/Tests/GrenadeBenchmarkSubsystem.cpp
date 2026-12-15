@@ -1,12 +1,20 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "GrenadeBenchmarkSubsystem.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/FlashbangComponent.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 #if RTS_WITH_MAP_TESTS
 
 #include "GrenadeTestHelpers.h"
+#include "Components/TextRenderComponent.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/BehSquadKnockedDown.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/BreachCharge/BreachChargeComponent.h"
+#include "RTS_Survival/Enemy/EnemyUnitAbilityAI/EnemyUnitAbilityAIComponent.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleBalance.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -296,6 +304,9 @@ void UGrenadeBenchmarkSubsystem::BuildScenarios()
 	};
 	constexpr float NotChecked = -1.f;
 	constexpr int32 NoSoldierCheck = -1;
+	Add(TEXT("BreachCharge_vs_Infantry"), FaustSquad, EGrenade::BreachCharge, ETarget::Infantry,
+	    EnemyInfantryTarget, NotChecked, 1, false);
+	M_Scenarios.Last().ThrowerPlayer = PlayerOwner;
 	Add(TEXT("AT_vs_T70"), FaustSquad, EGrenade::GerAtGrenade, ETarget::TankStill, LightTank, 60.f, NoSoldierCheck, true);
 	Add(TEXT("AT_vs_T34"), FaustSquad, EGrenade::GerAtGrenade, ETarget::TankStill, MediumTank, 40.f, NoSoldierCheck, true);
 	Add(TEXT("AT_vs_KV1"), FaustSquad, EGrenade::GerAtGrenade, ETarget::TankStill, HeavyTank, 20.f, NoSoldierCheck, true);
@@ -314,12 +325,49 @@ void UGrenadeBenchmarkSubsystem::BuildScenarios()
 	    NoSoldierCheck, false);
 	Add(TEXT("Small_vs_Infantry"), LightBringerSquad, EGrenade::SmallGrenade, ETarget::Infantry, InfantryTarget,
 	    NotChecked, 3, false);
+	const TCHAR* MosinPtrs = TEXT("/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_MosinPTRS.Rus_Squad_MosinPTRS_C");
+	const TCHAR* LargeMix = TEXT("/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_LargeMixBasic.Rus_Squad_LargeMixBasic_C");
+	Add(TEXT("VehicleMolotov_Mosin"), MosinSquad, EGrenade::RusVehicleMolotov, ETarget::TankStill,
+	    GermanMediumTank, NotChecked, NoSoldierCheck, true);
+	Add(TEXT("VehicleMolotov_PTRS"), MosinPtrs, EGrenade::RusVehicleMolotov, ETarget::TankStill,
+	    GermanMediumTank, NotChecked, NoSoldierCheck, true);
+	Add(TEXT("VehicleMolotov_Mix"), LargeMix, EGrenade::RusVehicleMolotov, ETarget::TankStill,
+	    GermanMediumTank, NotChecked, NoSoldierCheck, true);
+	Add(TEXT("VehicleMolotov_Driving_Mosin"), MosinSquad, EGrenade::RusVehicleMolotov, ETarget::TankMoving,
+	    GermanMediumTank, NotChecked, NoSoldierCheck, true);
+	Add(TEXT("VehicleMolotov_Driving_PTRS"), MosinPtrs, EGrenade::RusVehicleMolotov, ETarget::TankMoving,
+	    GermanMediumTank, NotChecked, NoSoldierCheck, true);
+	Add(TEXT("VehicleMolotov_Driving_Mix"), LargeMix, EGrenade::RusVehicleMolotov, ETarget::TankMoving,
+	    GermanMediumTank, NotChecked, NoSoldierCheck, true);
 	Add(TEXT("Molotov_vs_Infantry"), MosinSquad, EGrenade::RusMolotov, ETarget::Infantry, InfantryTarget, NotChecked, 2,
 	    false);
 	Add(TEXT("Molotov_vs_PzIV"), MosinSquad, EGrenade::RusMolotov, ETarget::TankStill, GermanMediumTank, NotChecked,
 	    NoSoldierCheck, false);
 	Add(TEXT("Molotov_vs_PzIV_Driving"), MosinSquad, EGrenade::RusMolotov, ETarget::TankMoving, GermanMediumTank,
 	    NotChecked, NoSoldierCheck, false);
+	Add(TEXT("Flashbang_RedHammer"), RedHammerSquad, EGrenade::Flashbang, ETarget::Infantry, InfantryTarget,
+	    NotChecked, 1, false);
+	Add(TEXT("Flashbang_PTRS"), RedHammerPTRSSquad, EGrenade::Flashbang, ETarget::Infantry, InfantryTarget,
+	    NotChecked, 1, false);
+	Add(TEXT("Flashbang_Jager"), JagerSquad, EGrenade::Flashbang, ETarget::Infantry, EnemyInfantryTarget,
+	    NotChecked, 1, false);
+	M_Scenarios.Last().ThrowerPlayer = PlayerOwner;
+	Add(TEXT("Flashbang_Mauser"),
+	    TEXT("/Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C"),
+	    EGrenade::Flashbang, ETarget::Infantry, EnemyInfantryTarget, NotChecked, 1, false);
+	M_Scenarios.Last().ThrowerPlayer = PlayerOwner;
+	Add(TEXT("Flashbang_MG34"),
+	    TEXT("/Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_MG34.Squad_Ger_MG34_C"),
+	    EGrenade::Flashbang, ETarget::Infantry, EnemyInfantryTarget, NotChecked, 1, false);
+	M_Scenarios.Last().ThrowerPlayer = PlayerOwner;
+	Add(TEXT("Flashbang_STG"),
+	    TEXT("/Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_STG.Squad_Ger_STG_C"),
+	    EGrenade::Flashbang, ETarget::Infantry, EnemyInfantryTarget, NotChecked, 1, false);
+	M_Scenarios.Last().ThrowerPlayer = PlayerOwner;
+	Add(TEXT("Flashbang_LMG"),
+	    TEXT("/Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C"),
+	    EGrenade::Flashbang, ETarget::Infantry, EnemyInfantryTarget, NotChecked, 1, false);
+	M_Scenarios.Last().ThrowerPlayer = PlayerOwner;
 	Add(TEXT("RGD33_vs_Infantry"), RedHammerSquad, EGrenade::RusRGD33, ETarget::Infantry, InfantryTarget, NotChecked, 3,
 	    false);
 	Add(TEXT("F1_vs_Infantry"), LargeMixSquad, EGrenade::RusF1, ETarget::Infantry, InfantryTarget, NotChecked, 3, false);
@@ -345,6 +393,8 @@ void UGrenadeBenchmarkSubsystem::BuildScenarios()
 	    MediumTank, 40.f, NoSoldierCheck, true);
 	Add(TEXT("AT_Vultures_vs_T34"), VulturesSquad, EGrenade::StickGrenadeVultures, ETarget::TankStill, MediumTank, 40.f,
 	    NoSoldierCheck, true);
+	Add(TEXT("VehicleMolotov_Turning"), MosinSquad, EGrenade::RusVehicleMolotov, ETarget::TankStill,
+	    GermanMediumTank, NotChecked, NoSoldierCheck, true);
 }
 
 void UGrenadeBenchmarkSubsystem::ApplyScenarioFilter()
@@ -430,6 +480,8 @@ void UGrenadeBenchmarkSubsystem::StartNextScenario()
 	M_ScenarioGrenades.Reset();
 	M_Victims.Reset();
 	M_UnitsReadyGameSeconds = -1.f;
+	bM_SavedFlameEnd = false;
+	M_CooldownStartedAt = GetGameSeconds();
 	bM_HasSavedExplosionPicture = false;
 	bM_HasSavedFusePicture = false;
 	const FGrenadeBenchScenario& Scenario = M_Scenarios[M_ScenarioIndex];
@@ -442,6 +494,11 @@ void UGrenadeBenchmarkSubsystem::StartNextScenario()
 	if (M_Capture.IsValid())
 	{
 		FGrenadeTestHelpers::AimLikeGameCamera(*M_Capture, Scenario.Spot);
+		if (Scenario.Grenade == EGrenadeAbilityType::RusVehicleMolotov)
+		{
+			const FVector ViewOffset = M_Capture->GetActorLocation() - Scenario.Spot;
+			M_Capture->SetActorLocation(Scenario.Spot + ViewOffset * 0.5f);
+		}
 	}
 	EnterPhase(EGrenadeBenchPhase::WaitingForUnits);
 }
@@ -451,7 +508,11 @@ bool UGrenadeBenchmarkSubsystem::SpawnScenarioUnits(const FGrenadeBenchScenario&
 	using namespace GrenadeBenchPrivate;
 	UWorld& World = *GetWorld();
 	const bool bIsDriving = Scenario.Target == EGrenadeBenchTarget::TankMoving;
-	const FVector TargetLocation = Scenario.Spot + (bIsDriving ? MovingTankStart : FVector::ZeroVector);
+	// Start close enough that tactical movement cannot pull the squad away before the tank reaches it.
+	const FVector MolotovDriveStart(-150.f, -1100.f, 0.f);
+	const FVector DriveStart = Scenario.Grenade == EGrenadeAbilityType::RusVehicleMolotov
+		                           ? MolotovDriveStart : MovingTankStart;
+	const FVector TargetLocation = Scenario.Spot + (bIsDriving ? DriveStart : FVector::ZeroVector);
 	// Tanks face along +Y so the throwers on -X see their side.
 	const FRotator TargetRotation(0.f, 90.f, 0.f);
 	FString InfantryTargetOverride;
@@ -507,7 +568,7 @@ bool UGrenadeBenchmarkSubsystem::GetHasGrenadeOnCard(const EGrenadeAbilityType G
 
 UGrenadeComponent* UGrenadeBenchmarkSubsystem::GetThrowerGrenadeComponent() const
 {
-	return M_ThrowerSquad.IsValid() ? M_ThrowerSquad->FindComponentByClass<UGrenadeComponent>() : nullptr;
+	return FAbilityHelpers::GetGrenadeAbilityCompOfType(M_Scenarios[M_ScenarioIndex].Grenade, M_ThrowerSquad.Get());
 }
 
 const FGrenadeComponentSettings* UGrenadeBenchmarkSubsystem::GetSettings(const UGrenadeComponent& GrenadeComponent)
@@ -564,6 +625,11 @@ void UGrenadeBenchmarkSubsystem::TickWaitingForUnits()
 {
 	using namespace GrenadeBenchPrivate;
 	const FGrenadeBenchScenario& Scenario = M_Scenarios[M_ScenarioIndex];
+	if (Scenario.Grenade == EGrenadeAbilityType::BreachCharge && M_ThrowerSquad.IsValid() &&
+		M_ThrowerSquad->GetIsSquadFullyLoadedAndInitialized() && not GetThrowerGrenadeComponent())
+	{
+		SetupBreachCharge();
+	}
 	if (not GetAreScenarioUnitsReady())
 	{
 		if (GetGameSecondsInPhase() > MaxUnitLoadSeconds)
@@ -619,7 +685,11 @@ void UGrenadeBenchmarkSubsystem::TickWaitingForTankApproach()
 	const bool bIsInThrowWindow = M_TargetActor.IsValid() && not ThrowerLocations.IsEmpty() &&
 		FVector::Dist2D(M_TargetActor->GetActorLocation(), GetMedianLocation(ThrowerLocations)) <=
 		ThrowRange * MovingTankThrowRangeFraction;
-	if (bIsInThrowWindow)
+	// The AI orders from the controller. Require both the controller and soldiers in range before the flank.
+	const bool bReadyToOrder = Scenario.Grenade != EGrenadeAbilityType::RusVehicleMolotov ||
+		(M_TargetActor.IsValid() && M_ThrowerSquad.IsValid() && M_TargetActor->GetVelocity().Size2D() > 0.f &&
+		 FVector::Dist(M_TargetActor->GetActorLocation(), M_ThrowerSquad->GetActorLocation()) <= ThrowRange);
+	if (bIsInThrowWindow && bReadyToOrder)
 	{
 		UE_LOG(LogRTSGrenadeBench, Display, TEXT("RTS_GRENADE_BENCH %s: tank speed %.0f cm/s at the order"),
 		       *Scenario.Name, M_TargetActor->GetVelocity().Size2D());
@@ -722,6 +792,122 @@ void UGrenadeBenchmarkSubsystem::SnapshotVictims()
 	}
 }
 
+void UGrenadeBenchmarkSubsystem::SetupBreachCharge()
+{
+	M_SeenChargeSeconds.Reset();
+	M_NearbyFriendlies.Reset();
+	UBreachChargeComponent* Charge = NewObject<UBreachChargeComponent>(M_ThrowerSquad.Get());
+	// Pick the last empty slot so the test exercises explicit placement even when the roster changes.
+	const TArray<FUnitAbilityEntry> ExistingCard = M_ThrowerSquad->GetUnitAbilityEntries();
+	int32 PreferredSlot = ExistingCard.Num() - 1;
+	while (PreferredSlot >= 0 && ExistingCard[PreferredSlot].AbilityId != EAbilityID::IdNoAbility)
+	{
+		--PreferredSlot;
+	}
+	Charge->ChargeSettings.PreferredAbilityIndex = PreferredSlot;
+	Charge->Init(M_ThrowerSquad.Get());
+	Charge->RegisterComponent();
+	const TArray<FUnitAbilityEntry> Card = M_ThrowerSquad->GetUnitAbilityEntries();
+	Check(Card.IsValidIndex(PreferredSlot) && Card[PreferredSlot].AbilityId == EAbilityID::IdThrowGrenade &&
+	      Card[PreferredSlot].CustomType == static_cast<int32>(EGrenadeAbilityType::BreachCharge) &&
+	      Card[PreferredSlot].CooldownDuration == 200, TEXT("Charge at preferred slot with 200s cooldown"));
+	Check(GetHasGrenadeOnCard(EGrenadeAbilityType::GerAtGrenade), TEXT("Original grenade preserved"));
+	const FGrenadeComponentSettings& Settings = Charge->M_Settings;
+	Check(Settings.FuseSecondsAfterLanding == 4.f && Settings.Damage == 350.f && Settings.AoeRange == 500.f &&
+	      Settings.InfantryShockRadius == 800.f && Settings.FullArmorPen == 30.f && Settings.MaxArmorPen == 30.f,
+	      TEXT("Charge defaults copied to gameplay settings"));
+	Check(IsValid(Settings.GrenadeMesh) && IsValid(Settings.ExplosionEffect) && IsValid(Settings.ExplosionSound),
+	      TEXT("Mesh, detonation effect and sound loaded"));
+}
+
+void UGrenadeBenchmarkSubsystem::CheckChargePlacement(const AGrenadeActor& Charge)
+{
+	const UGrenadeComponent* Component = GetThrowerGrenadeComponent();
+	if (not IsValid(Component))
+	{
+		Check(false, TEXT("Charge component available at placement"));
+		return;
+	}
+	Check(Component->HasPlanterAt(M_ChargeOrderLocation), TEXT("Living soldier at placement"));
+	Check(FVector::Dist2D(Charge.GetActorLocation(), M_ChargeOrderLocation) < 1.f,
+	      TEXT("Charge placed at selected point"));
+	Check(GetWorld()->GetTimerManager().GetTimerRate(Component->M_CooldownTimerHandle) == 200.f,
+	      TEXT("Active charge cooldown lasts 200s"));
+	Check(GetHasGrenadeOnCard(EGrenadeAbilityType::GerAtGrenade), TEXT("Other grenade still ready after planting"));
+}
+
+void UGrenadeBenchmarkSubsystem::CheckFlashbang(const bool bExpectShock)
+{
+	ASquadController* Target = Cast<ASquadController>(M_TargetActor.Get());
+	const UGrenadeComponent* Thrower = GetThrowerGrenadeComponent();
+	if (not IsValid(Target) || not IsValid(Thrower))
+	{
+		Check(false, TEXT("Flashbang target and thrower present"));
+		return;
+	}
+	const FGrenadeComponentSettings& Settings = Thrower->M_Settings;
+	Check(Settings.Damage == 50.f && Settings.AoeDamageExponentReduction == 0.f &&
+	      IsValid(Settings.ExplosionEffect) && IsValid(Settings.ExplosionSound), TEXT("Flat 50 damage and burst assets"));
+	Check(GetWorld()->GetTimerManager().GetTimerRate(Thrower->M_CooldownTimerHandle) == 120.f,
+	      TEXT("Active flashbang cooldown lasts 120s"));
+	const UBehaviourComp* Behaviours = Target->GetBehaviourComponentOfSquad();
+	const UBehSquadConcussed* Shock = IsValid(Behaviours)
+		? Cast<UBehSquadConcussed>(Behaviours->GetBehaviourByClass(UBehSquadConcussed::StaticClass())) : nullptr;
+	Check(bExpectShock ? IsValid(Shock) && Shock->GetKnockedDownCount() > 0 : not IsValid(Shock),
+	      bExpectShock ? TEXT("Soldiers knocked down") : TEXT("Soldiers recovered"));
+	if (M_Scenarios[M_ScenarioIndex].Name == TEXT("Flashbang_Jager"))
+	{
+		const UGrenadeComponent* Counter = FAbilityHelpers::GetGrenadeAbilityCompOfType(
+			EGrenadeAbilityType::RusMolotov, Target);
+		Check(Target->GetCurrentActiveCommand() != EAbilityID::IdThrowGrenade &&
+		      IsValid(Counter) && Counter->GetCanThrowGrenadeNow(), TEXT("Counter-throw cancelled before release"));
+	}
+	const TArray<UWeaponState*> Weapons = Target->GetWeaponsOfSquad();
+	Check(not Weapons.IsEmpty() && not Weapons.ContainsByPredicate([bExpectShock](const UWeaponState* Weapon)
+	{
+		return not IsValid(Weapon) || Weapon->GetIsFireRestricted() != bExpectShock;
+	}), bExpectShock ? TEXT("All weapons blocked") : TEXT("Weapons released"));
+}
+
+void UGrenadeBenchmarkSubsystem::CheckChargeDetonation()
+{
+	Check(M_SeenChargeSeconds.Contains(4) && M_SeenChargeSeconds.Contains(3) &&
+	      M_SeenChargeSeconds.Contains(2) && M_SeenChargeSeconds.Contains(1), TEXT("Countdown showed 4, 3, 2, 1"));
+	const ASquadController* Enemy = Cast<ASquadController>(M_TargetActor.Get());
+	const UBehaviourComp* Behaviours = IsValid(Enemy) ? Enemy->GetBehaviourComponentOfSquad() : nullptr;
+	const UBehSquadKnockedDown* Fall = IsValid(Behaviours)
+		? Cast<UBehSquadKnockedDown>(Behaviours->GetBehaviourByClass(UBehSquadKnockedDown::StaticClass())) : nullptr;
+	Check(IsValid(Fall) && Fall->GetKnockedDownCount() > 0, TEXT("Enemy infantry thrown flat and suppressed"));
+	if (not M_ThrowerSquad.IsValid())
+	{
+		return;
+	}
+	for (ASquadUnit* Soldier : M_ThrowerSquad->GetSquadUnitsChecked())
+	{
+		if (FGrenadeTestHelpers::GetIsLivingSoldier(Soldier) &&
+			FVector::Dist2D(Soldier->GetActorLocation(), M_ChargeOrderLocation) < 500.f)
+		{
+			M_NearbyFriendlies.Add(Soldier, GetActorHealth(Soldier));
+			Check(not Soldier->GetIsSuppressed(), TEXT("Friendly soldier in blast unaffected by shock"));
+		}
+	}
+	Check(not M_NearbyFriendlies.IsEmpty(), TEXT("Friendly infantry inside both radii"));
+}
+
+void UGrenadeBenchmarkSubsystem::CheckChargeAftermath()
+{
+	for (const auto& Pair : M_NearbyFriendlies)
+	{
+		ASquadUnit* Soldier = Cast<ASquadUnit>(Pair.Key.Get());
+		Check(IsValid(Soldier) && Pair.Value > 0.f && GetActorHealth(Soldier) == Pair.Value &&
+		      not Soldier->GetIsSuppressed(), TEXT("Friendly soldier still unharmed and mobile after splash"));
+	}
+	Check(M_ScenarioGrenades.Num() == 1 && M_ScenarioGrenades[0].Grenade.IsValid() &&
+	      M_ScenarioGrenades[0].Grenade->IsHidden() &&
+	      M_ScenarioGrenades[0].Grenade->GetFuseWarningRadiusId() == INDEX_NONE,
+	      TEXT("Charge, countdown and warning cleared"));
+}
+
 void UGrenadeBenchmarkSubsystem::OrderThrow()
 {
 	const FGrenadeBenchScenario& Scenario = M_Scenarios[M_ScenarioIndex];
@@ -732,7 +918,45 @@ void UGrenadeBenchmarkSubsystem::OrderThrow()
 		                                    FGrenadeTestHelpers::GetLivingSoldierCount(*M_ThrowerSquad))
 		                       : 0;
 	M_ExpectedGrenades = Settings != nullptr ? Throwers * Settings->GrenadesPerSquad : 0;
-	const FVector AimPoint = GetTargetAimPoint();
+	if (Scenario.Grenade == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		// Supply a combat target deterministically. Let the AI choose the grenade from the actual squad card.
+		UEnemyUnitAbilityAIComponent* AI = NewObject<UEnemyUnitAbilityAIComponent>(M_ThrowerSquad.Get());
+		FEnemyAbilityUnitContext Context;
+		Context.UnitActor = M_ThrowerSquad.Get();
+		Context.Commands = M_ThrowerSquad.Get();
+		Context.bIsSquad = true;
+		Context.bMayUseQueuedAbilities = true;
+		Context.bIsInCombat = true;
+		Context.CombatTarget = M_TargetActor.Get();
+		const FVector Start = M_ThrowerSquad->GetActorLocation();
+		const FTransform Hull = M_TargetActor->GetActorTransform();
+		Check(not UGrenadeComponent::IsVehicleMolotovPosition(Hull, Start, GrenadeComponent->GetThrowRange()),
+		      FString::Printf(TEXT("Must flank from local %s"), *Hull.InverseTransformPosition(Start).ToCompactString()));
+		if (Scenario.Target == EGrenadeBenchTarget::TankMoving)
+		{
+			const float Distance = FVector::Dist2D(Start, Hull.GetLocation());
+			Check(Distance <= GrenadeComponent->GetThrowRange() && M_TargetActor->GetVelocity().Size2D() > 0.f,
+			      FString::Printf(TEXT("Moving player tank in range at cast (%.0f cm)"), Distance));
+		}
+		const bool bOrdered = AI->TryThrowGrenade(Context, M_ThrowerSquad->GetUnitAbilityEntries(),
+			*GetDefault<UEnemyUnitAbilityAISettings>(), GetGameSeconds());
+		M_TurnTestStage = 0;
+		M_VehicleOrderSerial = GrenadeComponent->M_ThrowSequenceState.VehicleOrderSerial;
+		Check(bOrdered && M_ExpectedGrenades == 1, Scenario.Name + TEXT(" AI ordered a single throw"));
+		EnterPhase(EGrenadeBenchPhase::WaitingForExplosions);
+		return;
+	}
+	FVector AimPoint = GetTargetAimPoint();
+	if (Scenario.Grenade == EGrenadeAbilityType::BreachCharge)
+	{
+		// Plant on the near side of the enemy group, leaving the player inside the damage and shock radii.
+		constexpr float NearSideOffset = 220.f;
+		AimPoint.X -= NearSideOffset;
+		FGrenadeTestHelpers::DropToGround(*GetWorld(), AimPoint);
+		M_ChargeOrderLocation = AimPoint;
+		Check(GrenadeComponent && not GrenadeComponent->HasPlanterAt(AimPoint), TEXT("Player must walk to plant"));
+	}
 	const ECommandQueueError OrderResult = M_ThrowerSquad->ThrowGrenade(AimPoint, true, Scenario.Grenade);
 	Check(OrderResult == ECommandQueueError::NoError && M_ExpectedGrenades > 0,
 	      FString::Printf(TEXT("%s: throw order accepted (expecting %d grenades)"), *Scenario.Name, M_ExpectedGrenades));
@@ -772,6 +996,42 @@ void UGrenadeBenchmarkSubsystem::OnGrenadeLanded(AGrenadeActor* Grenade, AActor*
 	{
 		return;
 	}
+	if (M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::RusVehicleMolotov && M_TargetActor.IsValid())
+	{
+		if (M_Scenarios[M_ScenarioIndex].Name == TEXT("VehicleMolotov_Turning"))
+		{
+			Check(M_TurnTestStage == 3, TEXT("Tank turned on approach and during windup"));
+		}
+		const FVector Local = Grenade->M_VehicleLocalRelease;
+		const double Angle = FMath::RadiansToDegrees(FMath::Atan2(Local.Y, -Local.X));
+		Check(StuckToVehicle == M_TargetActor.Get() && FMath::Abs(Angle) <= 30.0,
+		      FString::Printf(TEXT("Released at %.2f degrees from rear and hit player tank"), Angle));
+		Check(not GetHasGrenadeOnCard(EGrenadeAbilityType::RusVehicleMolotov), TEXT("Vehicle throw on cooldown"));
+		M_ImpactHealth = GetActorHealth(M_TargetActor.Get());
+		const UGrenadeComponent* Thrower = GetThrowerGrenadeComponent();
+		if (M_Scenarios[M_ScenarioIndex].Target == EGrenadeBenchTarget::TankMoving)
+		{
+			Check(Local.Size2D() > Thrower->GetThrowRange(),
+			      FString::Printf(TEXT("Released beyond cast range (%.0f cm)"), Local.Size2D()));
+		}
+		const FTimerManager& Timers = GetWorld()->GetTimerManager();
+		const float Duration = Timers.GetTimerRate(Thrower->M_CooldownTimerHandle);
+		M_CooldownStartedAt = GetGameSeconds() - Timers.GetTimerElapsed(Thrower->M_CooldownTimerHandle);
+		Check(Duration == 60.f, FString::Printf(TEXT("Active cooldown timer %.2fs"), Duration));
+	}
+	if (M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::BreachCharge)
+	{
+		CheckChargePlacement(*Grenade);
+	}
+	if (M_Scenarios[M_ScenarioIndex].Name == TEXT("Flashbang_Jager"))
+	{
+		// Start a longer throw during the flashbang fuse. It must not release or resume after recovery.
+		ASquadController* Target = Cast<ASquadController>(M_TargetActor.Get());
+		Check(IsValid(Target) && M_ThrowerSquad.IsValid() &&
+		      Target->ThrowGrenade(M_ThrowerSquad->GetActorLocation(), true, EGrenadeAbilityType::RusMolotov)
+		      == ECommandQueueError::NoError && Target->GetCurrentActiveCommand() == EAbilityID::IdThrowGrenade,
+		      TEXT("Target began a counter-throw"));
+	}
 	FGrenadeBenchGrenade& Entry = M_ScenarioGrenades.AddDefaulted_GetRef();
 	Entry.Grenade = Grenade;
 	Entry.LandedGameSeconds = GetGameSeconds();
@@ -787,6 +1047,22 @@ void UGrenadeBenchmarkSubsystem::OnGrenadeExploded(AGrenadeActor* Grenade, const
 	}
 	Entry->ExplodedGameSeconds = GetGameSeconds();
 	Entry->ExplosionLocation = Location;
+	if (M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::Flashbang)
+	{
+		CheckFlashbang(true);
+	}
+	if (M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::BreachCharge)
+	{
+		CheckChargeDetonation();
+	}
+	if (M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::RusVehicleMolotov && M_TargetActor.IsValid())
+	{
+		const float Damage = M_ImpactHealth - GetActorHealth(M_TargetActor.Get());
+		Check(FMath::IsNearlyEqual(Damage, 100.f), FString::Printf(TEXT("Impact dealt %.2f HP"), Damage));
+		const UArmorCalculation* Armor = M_TargetActor->FindComponentByClass<UArmorCalculation>();
+		Check(IsValid(Armor) && Armor->GetAggregateModuleState(EVehicleModuleTypes::Engine) == EVehicleModuleState::Damaged,
+		      TEXT("Player tank engine damaged"));
+	}
 }
 
 int32 UGrenadeBenchmarkSubsystem::GetExplodedGrenadeCount() const
@@ -811,6 +1087,14 @@ void UGrenadeBenchmarkSubsystem::WatchFuseWarnings()
 		{
 			continue;
 		}
+		if (Settings && Settings->GrenadeAbility == EGrenadeAbilityType::BreachCharge)
+		{
+			const UTextRenderComponent* Label = Grenade->FindComponentByClass<UTextRenderComponent>();
+			if (IsValid(Label) && Label->IsVisible() && not Grenade->IsHidden())
+			{
+				M_SeenChargeSeconds.Add(FCString::Atoi(*Label->Text.ToString()));
+			}
+		}
 		const int32 WarningId = Grenade->GetFuseWarningRadiusId();
 		Entry.bShowedFuseWarning |= WarningId != INDEX_NONE && IsValid(RadiusPool) &&
 			RadiusPool->GetIsRTSRadiusIdActive(WarningId);
@@ -823,9 +1107,44 @@ void UGrenadeBenchmarkSubsystem::WatchFuseWarnings()
 	}
 }
 
+void UGrenadeBenchmarkSubsystem::TurnTankDuringThrow()
+{
+	const UGrenadeComponent* Thrower = GetThrowerGrenadeComponent();
+	if (not IsValid(Thrower) || not M_TargetActor.IsValid() || M_TurnTestStage >= 3)
+	{
+		return;
+	}
+	const auto& Order = Thrower->M_ThrowSequenceState;
+	if (M_TurnTestStage == 2 && Order.bM_IsWaitingForArrival)
+	{
+		Check(M_ThrowerSquad->GetDoesCurrentCommandExecutionMatch(EAbilityID::IdThrowGrenade, M_VehicleOrderSerial)
+		      && Order.TargetVehicle.Get() == M_TargetActor.Get(), TEXT("Original order and tank retained"));
+		Check(not GetWorld()->GetTimerManager().IsTimerActive(Thrower->M_CooldownTimerHandle),
+		      TEXT("Interrupted windup did not spend cooldown"));
+		++M_TurnTestStage;
+		return;
+	}
+	if (M_TurnTestStage == 0 && Order.bM_IsWaitingForArrival)
+	{
+		M_TargetActor->AddActorWorldRotation(FRotator(0.f, 90.f, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+		++M_TurnTestStage;
+		return;
+	}
+	if (M_TurnTestStage == 1 && Order.bM_HasStarted)
+	{
+		Check(Order.bM_HasRepositioned, TEXT("Squad changed approach after first turn"));
+		M_TargetActor->AddActorWorldRotation(FRotator(0.f, 180.f, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+		++M_TurnTestStage;
+	}
+}
+
 void UGrenadeBenchmarkSubsystem::TickWaitingForExplosions()
 {
 	using namespace GrenadeBenchPrivate;
+	if (M_Scenarios[M_ScenarioIndex].Name == TEXT("VehicleMolotov_Turning"))
+	{
+		TurnTankDuringThrow();
+	}
 	WatchFuseWarnings();
 	const int32 Exploded = GetExplodedGrenadeCount();
 	float FirstExplosionSeconds = -1.f;
@@ -837,14 +1156,21 @@ void UGrenadeBenchmarkSubsystem::TickWaitingForExplosions()
 			FirstExplosionSeconds = Entry.ExplodedGameSeconds;
 		}
 	}
+	const bool bFlashbang = M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::Flashbang;
+	constexpr float FlashPictureDelay = 0.07f;
+	const float BurstDelay = bFlashbang ? FlashPictureDelay : ExplosionPictureDelay;
 	// The capture renders a frame behind; a moment after the blast shows the explosion itself.
 	if (not bM_HasSavedExplosionPicture && FirstExplosionSeconds >= 0.f &&
-		GetGameSeconds() - FirstExplosionSeconds >= ExplosionPictureDelay)
+		GetGameSeconds() - FirstExplosionSeconds >=
+			(M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::RusVehicleMolotov ? 0.5f : BurstDelay))
 	{
 		bM_HasSavedExplosionPicture = true;
 		SavePicture(TEXT("explosion"));
 	}
-	if (Exploded >= M_ExpectedGrenades || GetGameSecondsInPhase() > MaxExplosionWaitSeconds)
+	const bool bWaitingForImpactPicture =
+		(bFlashbang || M_Scenarios[M_ScenarioIndex].Grenade == EGrenadeAbilityType::RusVehicleMolotov)
+		&& not bM_HasSavedExplosionPicture;
+	if ((Exploded >= M_ExpectedGrenades && not bWaitingForImpactPicture) || GetGameSecondsInPhase() > MaxExplosionWaitSeconds)
 	{
 		EnterPhase(EGrenadeBenchPhase::WaitingForDamage);
 	}
@@ -858,11 +1184,54 @@ void UGrenadeBenchmarkSubsystem::TickWaitingForDamage()
 	const float BurnSeconds = Settings != nullptr && Settings->BurnArea.GetIsBurnAreaEnabled()
 		                          ? Settings->BurnArea.BurnDuration + BurnSettleMargin
 		                          : 0.f;
+	if (Settings && Settings->GrenadeAbility == EGrenadeAbilityType::RusVehicleMolotov && GetGameSecondsInPhase() < 3.f)
+	{
+		return;
+	}
+	if (Settings && Settings->GrenadeAbility == EGrenadeAbilityType::Flashbang)
+	{
+		constexpr float BeforeRecovery = 3.85f;
+		constexpr float AfterRecovery = 4.2f;
+		const float SinceBlast = M_ScenarioGrenades.IsEmpty() ? AfterRecovery :
+			GetGameSeconds() - M_ScenarioGrenades[0].ExplodedGameSeconds;
+		if (SinceBlast >= BeforeRecovery && SinceBlast - GetWorld()->GetDeltaSeconds() < BeforeRecovery)
+		{
+			CheckFlashbang(true);
+		}
+		if (SinceBlast < AfterRecovery)
+		{
+			return;
+		}
+		CheckFlashbang(false);
+	}
 	if (GetGameSecondsInPhase() < DamageSettleSeconds + BurnSeconds)
 	{
 		return;
 	}
-	SavePicture(TEXT("end"));
+	if (Settings && Settings->GrenadeAbility == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		if (not bM_SavedFlameEnd)
+		{
+			SavePicture(TEXT("end"));
+			bM_SavedFlameEnd = true;
+		}
+		const float Elapsed = GetGameSeconds() - M_CooldownStartedAt;
+		const bool bReady = GetHasGrenadeOnCard(Settings->GrenadeAbility);
+		if (not bReady && Elapsed < 61.f)
+		{
+			return;
+		}
+		Check(bReady && FMath::IsNearlyEqual(Elapsed, 60.f, 0.15f),
+		      FString::Printf(TEXT("Vehicle grenade ready again after %.2fs"), Elapsed));
+	}
+	else
+	{
+		SavePicture(TEXT("end"));
+	}
+	if (Settings && Settings->GrenadeAbility == EGrenadeAbilityType::BreachCharge)
+	{
+		CheckChargeAftermath();
+	}
 	ReportScenario();
 	StartNextScenario();
 }
@@ -1016,8 +1385,16 @@ void UGrenadeBenchmarkSubsystem::ReportScenario()
 	UE_LOG(LogRTSGrenadeBench, Display, TEXT("RTS_GRENADE_BENCH %s grenades:%s"), *Scenario.Name, *GrenadeDetails);
 	Check(Exploded == M_ExpectedGrenades,
 	      FString::Printf(TEXT("%s: %d of %d grenades exploded"), *Scenario.Name, Exploded, M_ExpectedGrenades));
-	Check(Settings->AoeRange >= MinimumWorkingAoeRadius,
-	      FString::Printf(TEXT("%s: AOE radius %.0f is above the sweep's floor"), *Scenario.Name, Settings->AoeRange));
+	if (Scenario.Grenade == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		Check(Settings->AoeRange == 0.f && not Settings->BurnArea.GetIsBurnAreaEnabled(),
+		      Scenario.Name + TEXT(" applies no splash or ground burn"));
+	}
+	else
+	{
+		Check(Settings->AoeRange >= MinimumWorkingAoeRadius,
+		      FString::Printf(TEXT("%s: AOE radius %.0f is above the sweep's floor"), *Scenario.Name, Settings->AoeRange));
+	}
 	const bool bFuseMatches = Exploded == 0 || FMath::Abs(AverageFuse - Settings->FuseSecondsAfterLanding) <= 0.15f ||
 		Settings->FuseSecondsAfterLanding <= 0.f;
 	Check(bFuseMatches, FString::Printf(TEXT("%s: fuse %.2f s after landing (setting %.2f)"), *Scenario.Name,
@@ -1056,6 +1433,10 @@ void UGrenadeBenchmarkSubsystem::ReportInfantry(const FGrenadeBenchScenario& Sce
 		const float HealthAfter = GetVictimHealthAfter(Victim);
 		Vanished += not Victim.Actor.IsValid() && HealthAfter > 0.f ? 1 : 0;
 		const float Damage = FMath::Max(0.f, Victim.HealthBefore - HealthAfter);
+		if (Scenario.Grenade == EGrenadeAbilityType::Flashbang && Damage > 0.f)
+		{
+			Check(FMath::IsNearlyEqual(Damage, 50.f), FString::Printf(TEXT("Flashbang dealt %.1f HP"), Damage));
+		}
 		EAoeDistanceSource Source = EAoeDistanceSource::ActorOrigin;
 		const float Distance = Victim.Actor.IsValid() ? GetClosestExplosionDistance(*Victim.Actor, Source) : -1.f;
 		InRadius += Distance >= 0.f && Distance <= Settings.AoeRange ? 1 : 0;

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SquadController.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/Grapple/GrappleComponent.h"
 
 
 #include "BrainComponent.h"
@@ -53,6 +54,7 @@
 #include "Squads/SquadControllerHpComp/SquadWeaponIcons/SquadWeaponIcons.h"
 #include "Squads/SquadControllerHpComp/SquadWeaponIcons/SquadWeaponIconSettings/SquadWeaponIconSettings.h"
 #include "Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/FlashbangComponent.h"
 #include "Squads/SquadUnit/AISquadUnit/AISquadUnit.h"
 #include "Squads/SquadUnitHpComp/SquadUnitHealthComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
@@ -1828,13 +1830,22 @@ void ASquadController::PostInit_FindSpatialVoiceLinePlayer()
 
 void ASquadController::PostInitializeComponents_SetupGrenadeComponent()
 {
+	UFlashbangComponent::AddToEligibleSquad(*this);
 	M_GrenadeComponent = FindComponentByClass<UGrenadeComponent>();
 	if (not GetIsValidGrenadeComponent())
 	{
 		return;
 	}
 
-	M_GrenadeComponent->Init(this);
+	// Multiple card entries (e.g. a grenade and a breach charge) share the same command with different subtypes.
+	TInlineComponentArray<UGrenadeComponent*> Grenades(this);
+	for (UGrenadeComponent* Grenade : Grenades)
+	{
+		if (IsValid(Grenade))
+		{
+			Grenade->Init(this);
+		}
+	}
 }
 
 void ASquadController::PostInitializeComponent_SetupFieldConstructionAbilities()
@@ -2570,6 +2581,37 @@ void ASquadController::TerminatePatrolCommand()
 			SquadUnit->TerminatePatrol();
 		}
 	}
+}
+
+void ASquadController::ExecuteGrappleCommand(const FVector& Location)
+{
+	UGrappleComponent* Grapple = FindComponentByClass<UGrappleComponent>();
+	if (not IsValid(Grapple))
+	{
+		DoneExecutingCommand(EAbilityID::IdGrapple);
+		return;
+	}
+	Grapple->Start(Location);
+}
+
+void ASquadController::TerminateGrappleCommand()
+{
+	if (UGrappleComponent* Grapple = FindComponentByClass<UGrappleComponent>())
+	{
+		Grapple->Cancel();
+	}
+}
+
+bool ASquadController::CanExecuteWhilePerched(const EAbilityID Ability) const
+{
+	const UGrappleComponent* Grapple = FindComponentByClass<UGrappleComponent>();
+	if (not IsValid(Grapple) || not Grapple->IsPerched())
+	{
+		return true;
+	}
+	return Ability == EAbilityID::IdGrapple || Ability == EAbilityID::IdStop ||
+		Ability == EAbilityID::IdAttack || Ability == EAbilityID::IdAttackGround ||
+		Ability == EAbilityID::IdSwitchWeapon || Ability == EAbilityID::IdSwitchSingleBurst;
 }
 
 void ASquadController::ExecuteMarchCommand(const FVector MarchToLocation)
@@ -4382,6 +4424,13 @@ void ASquadController::InitSquadData()
 	                        SquadData.MaxAcceleration, SquadData.MaxHealth, SquadData.VisionRadius,
 	                        RTSComponent->GetSubtypeAsSquadSubtype(), SquadData.ResistancesAndDamageMlt);
 	InitSquadData_SetAbilities(SquadData.Abilities);
+	if (SquadData.Abilities.ContainsByPredicate([](const FUnitAbilityEntry& Entry)
+	{
+		return Entry.AbilityId == EAbilityID::IdGrapple;
+	}) && not FindComponentByClass<UGrappleComponent>())
+	{
+		NewObject<UGrappleComponent>(this)->RegisterComponent();
+	}
 	InitSquadData_InitExperienceComponent();
 	// After units are fully valid and any BP HP tweaks have run
 	InitSquadData_SetupSquadHealthAggregation();

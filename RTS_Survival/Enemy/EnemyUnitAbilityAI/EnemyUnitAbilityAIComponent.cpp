@@ -3,6 +3,7 @@
 #include "EnemyUnitAbilityAIComponent.h"
 
 #include "DrawDebugHelpers.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "EngineUtils.h"
 #include "EnemyAbilityUsageProfiles.h"
 #include "EnemyUnitAbilityAISettings.h"
@@ -535,6 +536,11 @@ bool UEnemyUnitAbilityAIComponent::TryThrowGrenade(const FEnemyAbilityUnitContex
 			continue;
 		}
 		const EGrenadeAbilityType GrenadeAbility = static_cast<EGrenadeAbilityType>(Entry.CustomType);
+		// Planted charges require a player-selected location, not the infantry clustering heuristic.
+		if (GrenadeAbility == EGrenadeAbilityType::BreachCharge)
+		{
+			continue;
+		}
 		const EEnemyGrenadeUsage Usage = FEnemyAbilityUsageProfiles::GetGrenadeUsage(GrenadeAbility);
 		FVector AimLocation;
 		if (not TryFindGrenadeAimLocation(Context, *GrenadeComponent, Usage, Settings, AimLocation, Rejection))
@@ -607,6 +613,12 @@ bool UEnemyUnitAbilityAIComponent::TryFindGrenadeAimLocation(const FEnemyAbility
 {
 	AActor* Target = Context.CombatTarget.Get();
 	const EEnemyAbilityTargetKind TargetKind = GetTargetKind(Target);
+	if (GrenadeComponent.GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov
+		&& not FRTSPlayers::IsActorHostileToPlayer(Target, GetControlledPlayer()))
+	{
+		OutRejection = EEnemyGrenadeRejection::WrongTargetKind;
+		return false;
+	}
 	const bool bIsHardTarget = TargetKind == EEnemyAbilityTargetKind::Armor
 		|| (TargetKind == EEnemyAbilityTargetKind::Structure && GrenadeUsage == EEnemyGrenadeUsage::AnyTarget);
 	if (GrenadeUsage != EEnemyGrenadeUsage::AntiInfantry && bIsHardTarget)
@@ -639,6 +651,11 @@ bool UEnemyUnitAbilityAIComponent::TryFindGrenadeAimLocation(const FEnemyAbility
 	}
 	// On hold position the squad may not walk; otherwise a short walk is fine but a long one lets the target leave.
 	OutRejection = EEnemyGrenadeRejection::OutOfReach;
+	if (Context.bIsOnHoldPosition && GrenadeComponent.GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		return UGrenadeComponent::IsVehicleMolotovPosition(Target->GetActorTransform(),
+			Context.UnitActor->GetActorLocation(), GrenadeComponent.GetThrowRange());
+	}
 	const float ReachMultiplier = Context.bIsOnHoldPosition ? 1.f : Settings.GrenadeWalkRangeMultiplier;
 	const float Distance = FVector::Dist(Context.UnitActor->GetActorLocation(), OutAimLocation);
 	return Distance <= GrenadeComponent.GetThrowRange() * ReachMultiplier;

@@ -25,4 +25,10 @@ enum class EGrenadeAbilityType : uint8
 	RusRG42,
 	// RPG-43 HEAT hand grenade: sticks to vehicles and hits their rear armor.
 	RusRPG43,
+	RusVehicleMolotov,
+	BreachCharge,
+	Flashbang,
+	AirburstFrag,
+	// Schiessbecher field kit: the squad fires rifle grenades from cup launchers at high angle over walls.
+	RifleGrenadeVolley,
 };

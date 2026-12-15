@@ -130,6 +130,8 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FVehicleMolotovAITest;
+	friend class UGrenadeBenchmarkSubsystem;
 	UPROPERTY()
 	TWeakObjectPtr<AEnemyController> M_EnemyController;
 	bool GetIsValidEnemyController() const;

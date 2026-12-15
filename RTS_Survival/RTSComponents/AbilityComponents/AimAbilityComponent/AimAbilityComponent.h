@@ -175,6 +175,8 @@ protected:
 	bool GetIsValidOwnerCommandsInterface() const;
 	bool GetIsValidBehaviourInstance() const;
 
+	void SwapAbilityToCancel();
+	void HandleAbilityInRange(const FVector& TargetLocation);
 	void StartBehaviourTimer(const float DurationSeconds);
 	void HandleBehaviourDurationFinished(const bool bNotifyCommand);
 	void CacheAbilityWeaponStates(const TArray<UWeaponState*>& WeaponStates);
@@ -190,7 +192,6 @@ private:
 	bool GetIsInRange(const FVector& TargetLocation, const float MaxRange) const;
 	float GetDesiredRangeWithBuffer(const float MaxRange) const;
 	FVector GetMoveToRangeLocation(const FVector& TargetLocation, const float DesiredRange) const;
-	void HandleAbilityInRange(const FVector& TargetLocation);
 	// Whether the ability can start at all: a weapon based ability needs its behaviour instance.
 	bool GetCanExecuteAbility() const;
 	void StartMoveToRange(const FVector& TargetLocation, const float MaxRange);
@@ -199,7 +200,6 @@ private:
 	void RemoveAbilitiesForAimAbility();
 	void RestoreRemovedAbilitiesForAimAbility();
 
-	void SwapAbilityToCancel();
 	void SwapAbilityToAim();
 	void NotifyDoneExecuting() const;
 	void StartCooldownOnAimAbility() const;

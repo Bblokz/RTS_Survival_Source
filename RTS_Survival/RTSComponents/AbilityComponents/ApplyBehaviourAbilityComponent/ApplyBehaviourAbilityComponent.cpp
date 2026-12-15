@@ -4,6 +4,7 @@
 #include "ApplyBehaviourAbilityComponent.h"
 
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Behaviours/Behaviour.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -39,6 +40,20 @@ void UApplyBehaviourAbilityComponent::ExecuteBehaviourAbility() const
 	}
 
 	M_OwnerBehaviourComponent->AddBehaviour(BehaviourAbilitySettings.BehaviourApplied);
+}
+
+void UApplyBehaviourAbilityComponent::CancelTimedAbility() const
+{
+	if (not GetIsValidOwnerBehaviourComponent() || not BehaviourAbilitySettings.BehaviourApplied)
+	{
+		return;
+	}
+	const UBehaviour* Active = M_OwnerBehaviourComponent->GetBehaviourByClass(BehaviourAbilitySettings.BehaviourApplied);
+	if (not IsValid(Active) || not Active->IsTimedBehaviour())
+	{
+		return;
+	}
+	M_OwnerBehaviourComponent->RemoveBehaviour(BehaviourAbilitySettings.BehaviourApplied);
 }
 
 void UApplyBehaviourAbilityComponent::TerminateBehaviourAbility() const

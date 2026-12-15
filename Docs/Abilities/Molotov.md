@@ -12,6 +12,40 @@ settings make it a molotov. Existing grenades keep their behaviour because all t
 
 A grenade actor whose fire is still burning is not reused from the pool (`AGrenadeActor::GetIsAvailableForThrow`).
 
+## Anti-vehicle variant
+
+`RusVehicleMolotov` is a second grenade component added when squad data loads for `Rus_Squad_Mosin`,
+`Rus_Squad_MosinPTRS`, `Rus_Squad_LargeMixBasic` and their children. It keeps a separate 60-second cooldown.
+The 900 cm range determines whether the squad needs to approach. When needed it walks to a point
+675 cm behind the hull at cast time. Driving beyond 900 cm during the flank or montage does not cancel
+the order, and the bottle keeps tracking beyond twice that range. The soldier and throwing hand must
+still be within 30 degrees of the current rear axis. The target must still be hostile.
+If a turn puts the squad outside the rear arc on arrival or at release, it walks to the updated rear
+position under the same order. An interrupted windup returns the bottle and clears the provisional cooldown.
+Losing the target, losing hostility or repeatedly failing to reach an unchanged point ends the attempt.
+The bottle tracks the original vehicle and deals 100 direct kinetic
+damage plus half of a healthy engine's maximum HP. The bottle aims at the engine fire socket. The fire system's
+SmallOptim effect emits for 0.8 seconds without area damage.
+
+`RTS.EnemyAI.VehicleMolotov` tests AI aim selection for a player tank, hold-position boundaries, mobile
+flanking eligibility and ownership changes. It moves the tank beyond range after commitment, reverses
+its heading and verifies that the regular Molotov rejects armor. It also checks damage, cooldown and assets.
+
+Run `Tools/GrenadeBench/run_bench.sh VehicleVerify -GrenadeBenchOnly=VehicleMolotov_Mosin,VehicleMolotov_PTRS,VehicleMolotov_Mix` for the three squad
+Blueprints against a stationary player Panzer IV. The benchmark supplies the combat target and invokes
+the enemy grenade decision with the live command card. It checks the flank, release angle, tank identity,
+impact health loss, engine state and cooldown through recovery. Compare the explosion and end captures
+in `Saved/GrenadeBench/VehicleVerify` to see the short flame.
+
+Run `Tools/GrenadeBench/run_bench.sh VehicleMoving -GrenadeBenchOnly=VehicleMolotov_Driving` to test
+all three squads against a moving Panzer IV. The benchmark checks the tank is moving and in range at
+the order and measures the rear angle and distance at release using the tank's transform at that moment.
+A throw that leaves the hand within range does not exercise this regression and fails the moving test.
+
+Run `Tools/GrenadeBench/run_bench.sh VehicleTurnCheck -GrenadeBenchOnly=VehicleMolotov_Turning` to turn
+the player tank during the approach and again during the throw animation. This checks command ownership,
+the retained target, cooldown recovery and the final rear angle.
+
 ## Where it is set up
 
 - `Rus_Squad_Mosin` has a `MolotovGrenade` component (2 throwers, 1 each, range 900, impact 30 fire in radius 200,
