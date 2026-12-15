@@ -1,6 +1,9 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 
 #include "CPPTurretsMaster.h"
+#include "Components/ChildActorComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 
@@ -844,6 +847,13 @@ void ACPPTurretsMaster::ForceSetAllWeaponsFullyReloaded()
 	}
 }
 
+void ACPPTurretsMaster::RegisterNativePassengerWeapon(UWeaponState& Weapon, const int32 Player)
+{
+	SetOwningPlayer(Player);
+	M_TWeapons.Add(&Weapon);
+	UpdateTurretRangeBasedOnWeapons();
+}
+
 void ACPPTurretsMaster::SetupDirectHitWeapon(FInitWeaponStateDirectHit DirectHitWeaponParameters)
 {
 	SetOwningPlayer(DirectHitWeaponParameters.OwningPlayer);
@@ -875,8 +885,33 @@ void ACPPTurretsMaster::SetupDirectHitWeapon(FInitWeaponStateDirectHit DirectHit
 	UpdateTurretRangeBasedOnWeapons();
 }
 
+void ACPPTurretsMaster::SetupBulletStreamWeapon(const FInitWeaponStateDirectHit& Parameters)
+{
+	SetOwningPlayer(Parameters.OwningPlayer);
+	UWorld* World = GetWorld();
+	if (not World || not IsValid(Parameters.MeshComponent))
+	{
+		RTSFunctionLibrary::ReportError("Missing world or mesh for bullet stream on " + GetName());
+		return;
+	}
+	UWeaponStateBulletStream* Stream = NewObject<UWeaponStateBulletStream>(this);
+	Stream->InitStream(Parameters, M_TWeapons.Num(), *World);
+	M_TWeapons.Add(Stream);
+	UpdateTurretRangeBasedOnWeapons();
+}
+
 void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters)
 {
+	// The HQ and the field trench share the turret graph: the truck's front child and opted-in turrets (MG tower) stream.
+	static const FName FrontMount(TEXT("FrontMG42"));
+	const UChildActorComponent* Mount = GetParentComponent();
+	const bool bIsHQFrontMount = Mount && Mount->GetFName() == FrontMount && Cast<ANomadicVehicle>(GetParentActor());
+	if ((bIsHQFrontMount || bUseBulletStreamForFieldMG42)
+		&& TraceWeaponParameters.GetWeaponNameEnum() == EWeaponName::Ger_PitMG42_7_92MM)
+	{
+		SetupBulletStreamWeapon(TraceWeaponParameters);
+		return;
+	}
 	SetOwningPlayer(TraceWeaponParameters.OwningPlayer);
 	const int32 WeaponIndex = M_TWeapons.Num();
 	UWorld* World = GetWorld();

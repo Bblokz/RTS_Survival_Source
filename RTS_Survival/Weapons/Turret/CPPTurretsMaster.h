@@ -221,6 +221,8 @@ public:
 	bool BGetIsInRangeOfTarget() const;
 
 protected:
+	void RegisterNativePassengerWeapon(UWeaponState& Weapon, int32 Player);
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PostInitializeComponents() override;
@@ -240,6 +242,11 @@ protected:
 	// Determines for which type of actor target the turret will filter first.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Target")
 	ETargetPreference TargetPreference;
+
+	// Field-mount MG 42s (Ger_PitMG42_7_92MM) set up as trace weapons fire the C&C-style bullet stream instead
+	// (the MG tower). The HQ truck's FrontMG42 mount always does; other turrets sharing the graph stay plain traces.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon")
+	bool bUseBulletStreamForFieldMG42 = false;
 
 	/**
 	 * @brief Sets the PlayerController in RTS_BP_TurretMaster, this is a separate function from SetTurretOwner
@@ -323,6 +330,10 @@ protected:
 
 	UFUNCTION(BlueprintCallable)
 	virtual void SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters) override;
+
+	// Use the common setup pins without requiring a tracer type or projectile manager.
+	UFUNCTION(BlueprintCallable, Category = "Weapons")
+	void SetupBulletStreamWeapon(const FInitWeaponStateDirectHit& Parameters);
 
 	UFUNCTION(BlueprintCallable)
 	virtual void SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTraceWeaponParameters) override;

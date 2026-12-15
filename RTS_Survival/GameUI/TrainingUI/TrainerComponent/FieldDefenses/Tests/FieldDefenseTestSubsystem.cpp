@@ -143,8 +143,9 @@ namespace FieldDefenseTestPrivate
 	constexpr float TrenchWaitForResourcesSeconds = 3.f;
 	// Building the pit and digging two trenches.
 	constexpr float AnchorTrenchTimeoutSeconds = 400.f;
-	// TrenchPort_Rear of SM_GerPit_Pak, in the pit's space.
-	const FVector PakRearSocket(-528.f, 0.f, 0.f);
+	// TrenchPort_Rear of SM_GerPit_Flak, in the pit's space. The anchor tests use the Flak 37 pit since the Pak 40
+	// pit was raised onto a concrete drum (2026-12-15) and lost its trench port.
+	const FVector AnchorPitRearSocket(-558.f, 0.f, 0.f);
 	// How far a click lands from the anchor; inside the snap radius.
 	constexpr float AnchorClickOffset = 200.f;
 	// The end-snapped drag runs across in front of the pit and stops beside its anchor, as a player hunting for
@@ -243,6 +244,9 @@ namespace FieldDefenseTestPrivate
 	const FTrainingOption HarvesterOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzI_Harvester));
 	const FTrainingOption Pak40PitOption(EAllUnitType::UNType_BuildingExpansion,
 	                                     static_cast<uint8>(EBuildingExpansionType::BTX_GerPak40Pit));
+	// The pit the trench anchor tests build: it has a TrenchPort_Rear (the raised Pak 40 pit has none).
+	const FTrainingOption AnchorPitOption(EAllUnitType::UNType_BuildingExpansion,
+	                                      static_cast<uint8>(EBuildingExpansionType::BTX_GerFlak37Pit));
 	const TArray<EBuildingExpansionType> GermanPits = {
 		EBuildingExpansionType::BTX_GerPak40Pit,
 		EBuildingExpansionType::BTX_GerFlak37Pit,
@@ -261,7 +265,8 @@ bool UFieldDefenseTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchEndJoin"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse"))
-			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateSupplyCrane")));
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateSupplyCrane"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateMGTower")));
 }
 
 TStatId UFieldDefenseTestSubsystem::GetStatId() const
@@ -363,6 +368,9 @@ void UFieldDefenseTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EFieldDefenseTestPhase::BuildingSupplyCrane:
 		TickBuildingSupplyCrane();
+		return;
+	case EFieldDefenseTestPhase::BuildingMGTower:
+		TickBuildingMGTower();
 		return;
 	}
 }
@@ -536,6 +544,13 @@ void UFieldDefenseTestSubsystem::TickExpandingHQ()
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches")))
 	{
 		EnterPhase(EFieldDefenseTestPhase::DiggingEnemyBaseTrenches, FieldDefenseTestPrivate::EnemyTrenchTimeoutSeconds);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateMGTower")))
+	{
+		// 18 s build, a pause and a cancelled second tower.
+		constexpr float MGTowerTimeoutSeconds = 150.f;
+		EnterPhase(EFieldDefenseTestPhase::BuildingMGTower, MGTowerTimeoutSeconds);
 		return;
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateSupplyCrane")))
@@ -2816,7 +2831,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 	{
 	case 0:
 		{
-			const bool bPlaced = PlacePitAtValidSpot(M_PhaseSpot, Pak40PitOption);
+			const bool bPlaced = PlacePitAtValidSpot(M_PhaseSpot, AnchorPitOption);
 			Check(bPlaced, TEXT("anchor_pit_planned"), M_PhaseSpot.ToCompactString());
 			if (not bPlaced)
 			{
@@ -2838,7 +2853,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 			M_TestAnchor = PitAnchor;
 			const bool bHasAnchor = IsValid(PitAnchor) && PitAnchor->GetAreAnchorsAvailable() &&
 				PitAnchor->GetAnchorCount() == 1;
-			Check(bHasAnchor, TEXT("built_pak_pit_offers_its_rear_anchor"),
+			Check(bHasAnchor, TEXT("built_anchor_pit_offers_its_rear_anchor"),
 			      FString::Printf(TEXT("component=%d anchors=%d"), IsValid(PitAnchor) ? 1 : 0,
 			                      IsValid(PitAnchor) ? PitAnchor->GetAnchorCount() : 0));
 			if (not bHasAnchor)
@@ -2846,7 +2861,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 				Finish();
 				return;
 			}
-			const FVector ExpectedSocket = Pit->GetActorTransform().TransformPosition(PakRearSocket);
+			const FVector ExpectedSocket = Pit->GetActorTransform().TransformPosition(AnchorPitRearSocket);
 			const float SocketError = FVector::Dist2D(PitAnchor->GetAnchorLocation(0), ExpectedSocket);
 			Check(SocketError < AnchorTolerance && PitAnchor->GetOwningPlayer() == 1 &&
 			      PitAnchor->GetAnchorSocketName(0) == FName(TEXT("TrenchPort_Rear")) && not GetIsNeckShown(),

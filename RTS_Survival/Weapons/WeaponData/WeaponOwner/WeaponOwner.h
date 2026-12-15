@@ -43,6 +43,7 @@ public:
 	// To not bloat public interface with functions that are only used by the weapon system, we put them in protected.
 	friend class RTS_SURVIVAL_API UWeaponState;
 	friend class RTS_SURVIVAL_API UWeaponStateDirectHit;
+	friend class RTS_SURVIVAL_API UWeaponStateBulletStream;
 	friend class RTS_SURVIVAL_API UWeaponStateTrace;
 	friend class RTS_SURVIVAL_API UWeaponStateMultiTrace;
 	friend class RTS_SURVIVAL_API UWeaponStateSniper;

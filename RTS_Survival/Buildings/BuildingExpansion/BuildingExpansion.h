@@ -46,6 +46,7 @@ class UGeometryCollection;
 class UBxpCraneRigComponent;
 class UBxpAnimatedCraneComponent;
 class UPlayerResourceManager;
+class UBehaviour;
 enum class EBuildingExpansionStatus : uint8;
 enum class EBuildingExpansionType : uint8;
 class RTS_SURVIVAL_API IBuildingExpansionOwner;
@@ -97,10 +98,15 @@ public:
 	/**
 	 * Opt-in baked VAT construction (built by Source/Tools/NomadicDeploy in its expansion mode): when set, construction,
 	 * unpacking and pack-up play this deploy with its smoke screen instead of the construction material animation.
-	 * Leave empty to keep the construction material animation. Field defenses always use the material animation.
+	 * Leave empty to keep the construction material animation. Field defenses play it along the construction queue.
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "DeployAnimation")
 	TObjectPtr<UNomadicDeployAnimationData> DeployAnimationData;
+
+	// Added to this expansion's behaviour component when its construction finishes (its turrets and weapons stand by
+	// then), e.g. the MG tower's range boost. Never added twice.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Behaviours")
+	TArray<TSubclassOf<UBehaviour>> BehavioursWhenBuilt;
 
 	/**
 	 * @brief Initializes the building expansion with necessary status. 
@@ -854,6 +860,27 @@ private:
 
 	// Death mid-animation: the collapse needs the real (building) mesh component visible.
 	void StopDeployAnimationForDeath();
+
+	void AddBehavioursWhenBuilt();
+
+	// Field defenses (MG tower): the deploy follows the construction queue's progress instead of a timer; they never
+	// pack up, so GetUsesDeployAnimation stays false for them.
+	bool GetFieldDefenseUsesDeployAnimation() const;
+	void StartFieldDefenseDeployAnimation();
+
+	/**
+	 * @brief Lets the field defense deploy play on to where the queue will be shortly, or holds it while paused, so it
+	 * moves smoothly between the queue's once-a-second syncs.
+	 * @param ConstructionProgress The queue's progress 0..1.
+	 * @param TotalConstructionTime Seconds the whole construction takes.
+	 * @param bIsPaused Holds the deploy at its shown progress when true.
+	 */
+	void SyncFieldDefenseDeployAnimation(const float ConstructionProgress, const float TotalConstructionTime,
+	                                     const bool bIsPaused);
+
+	// The deploy reached its end before the queue finished: the building mesh shows until the queue completes it.
+	void OnFieldDefenseDeployReachedEnd();
+	void FinishFieldDefenseDeployAnimation();
 
 	// Built expansions: delays the attachment removal and BP_OnStartPackUpBxp (which hides turrets / extra meshes)
 	// until the deploy's cover smoke at progress 1 has built up.

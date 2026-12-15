@@ -1,0 +1,22 @@
+# HQ truck bullet stream
+
+The German HQ's FrontMG42 child is active while deployed. Its existing graph passes shared MG42 balance and animation settings through SetupTraceWeapon. The turret routes only that mount on a nomadic vehicle with Ger_PitMG42_7_92MM to SetupBulletStreamWeapon before constructing any trace state. The same graph on a trench keeps its usual setup. Other turrets can call SetupBulletStreamWeapon directly with the common weapon setup pins. Use SingleBurst with positive BurstCooldown and a burst count that fits the magazine.
+
+UWeaponStateBulletStream derives directly from UWeaponState. Each scheduled round samples the current socket, checks a narrow swept volume on the player's weapon channel and uses the common ignore, shield, armor and damage rules. The sweep resolves gameplay immediately. The moving highlights and their arrival flashes are visual timing only. For ground orders the random deviation lies in the ground plane so nearby points along the stream stay together.
+
+UBulletStreamComponent owns one additive mesh section per mount. Its fixed set of vertex fans draws the muzzle flare, moving tapered cores, glow, impact and rising wisps. It only ticks while pulses remain. The launch loop uses the mount's attenuation and concurrency settings. StopFire fades it, and an inactivity timeout handles natural burst ends. The last visible pulses finish independently.
+
+## Assets
+
+The two assets live in /Game/RTS_Survival/SpecialEffects/BulletStream. To regenerate, run Source/Tools/BulletStream/synthesize.py with NumPy and SciPy, then run Source/Tools/BulletStream/author.py with UnrealEditor-Cmd, -run=pythonscript, -AllowCommandletAudio and -script=<absolute path>. The mono WAV is synthesized locally. The reference video supplies no asset data.
+
+## In-game check
+
+Use the DebugGame editor on /Game/RTS_Survival/Maps/UnitTests/UT_Nomadics with the following arguments in a separate process. The test starts the game, deploys the HQ, fires at terrain, checks that a single loop lasts the burst, verifies cooldown cleanup, disables the turret during the next burst and exits.
+
+```
+-game -unattended -RenderOffscreen -windowed -ResX=1280 -ResY=720 -UseFixedTimeStep -fps=60 -AudioMixer -sound -AllowCommandletAudio -ExecCmds="RTS.Test.HQBulletStream"
+```
+
+Look for HQ_STREAM_TEST PASS and inspect Saved/BulletStream/Shot*.png. Add -HQStreamCapture to save consecutive frames under Saved/BulletStream/Frames instead. The test requires an audio device and rendering. It does not exercise every shield and armor type.
+

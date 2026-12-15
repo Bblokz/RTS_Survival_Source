@@ -124,7 +124,7 @@ GERMAN_PITS = [cls(p) for p in [
     "Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Panzerschreck",
     "Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Puppchen",
     "Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_LeFH18",
-    "Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42",
+    "Buildings/BuildingExpansions/GerPits/MGTower/Ger_BXP_GerMGTower",
 ]]
 SOVIET_PITS = [cls(p) for p in [
     "Buildings/BuildingExpansions/Rus53KPit/Rus_BXP_53KPit",

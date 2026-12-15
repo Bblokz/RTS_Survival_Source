@@ -50,8 +50,9 @@ namespace StrikeDivisionSkirmish
 
 	// Standalone structures (built in place like the player's field defenses).
 	constexpr float CraneFootprintClearance = 1150.f;
-	constexpr float PitFootprintClearance = 500.f;
-	const TCHAR* const TwinMG42PitClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42.Ger_BXP_GerPit_TwinMG42_C");
+	// Half the widest pit it builds: the raised Pak 40 pit (2026-12-15), whose slab feet reach about 8.8 m out.
+	constexpr float PitFootprintClearance = 900.f;
+	const TCHAR* const MGTowerClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/MGTower/Ger_BXP_GerMGTower.Ger_BXP_GerMGTower_C");
 	const TCHAR* const Pak40PitClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Pak40.Ger_BXP_GerPit_Pak40_C");
 
 	namespace Trench
@@ -94,7 +95,7 @@ namespace StrikeDivisionSkirmish
 		constexpr float DefenseNomadClearance = 2100.f;
 		constexpr float DefenseSpacing = 1800.f;
 		const TCHAR* const DefenseClasses[] = {
-			TwinMG42PitClass,
+			MGTowerClass,
 			Pak40PitClass,
 			TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Mortar.Ger_BXP_GerPit_Mortar_C"),
 			TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Flak37.Ger_BXP_GerPit_Flak37_C"),
@@ -1062,7 +1063,7 @@ void UStrikeDivisionSkirmishComponent::PlanDefense(const TArray<ANomadicVehicle*
 	{
 		return;
 	}
-	const TCHAR* DefenseClass = Defenses.Num() == 0 ? TwinMG42PitClass : Pak40PitClass;
+	const TCHAR* DefenseClass = Defenses.Num() == 0 ? MGTowerClass : Pak40PitClass;
 	if (ABuildingExpansion* Defense = TryStartStandalone(DefenseClass, HQ->GetActorLocation(), 4300.f, 12, 2100.f,
 		2300.f, PointCost, Nomads))
 	{

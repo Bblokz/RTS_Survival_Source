@@ -30,8 +30,9 @@ namespace FieldDefenseTrenchMouseTestPrivate
 {
 	const FTrainingOption FieldTrenchOption(EAllUnitType::UNType_BuildingExpansion,
 	                                        static_cast<uint8>(EBuildingExpansionType::BTX_GerFieldTrench));
-	const FTrainingOption Pak40PitOption(EAllUnitType::UNType_BuildingExpansion,
-	                                     static_cast<uint8>(EBuildingExpansionType::BTX_GerPak40Pit));
+	// A pit with a TrenchPort_Rear (the raised Pak 40 pit has none since 2026-12-15).
+	const FTrainingOption AnchorPitOption(EAllUnitType::UNType_BuildingExpansion,
+	                                      static_cast<uint8>(EBuildingExpansionType::BTX_GerFlak37Pit));
 	// The HQ layout's fourth tab.
 	constexpr int32 BarriersTabIndex = 3;
 	// The first click lands this far out of the anchor; inside the snap radius.
@@ -131,7 +132,7 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_LayingOut(ACPPController& Contr
 	{
 	case PlanPit:
 		{
-			const bool bPlaced = PlacePitAtValidSpot(M_PhaseSpot, Pak40PitOption);
+			const bool bPlaced = PlacePitAtValidSpot(M_PhaseSpot, AnchorPitOption);
 			Check(bPlaced, TEXT("mouse_trench_pit_planned"), M_PhaseSpot.ToCompactString());
 			if (not bPlaced)
 			{

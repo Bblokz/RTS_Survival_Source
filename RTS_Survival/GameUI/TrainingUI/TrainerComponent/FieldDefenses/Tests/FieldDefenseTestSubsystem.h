@@ -108,7 +108,7 @@ enum class EFieldDefenseTestPhase : uint8
 	// path, dug and paid piece by piece; it waits while the player cannot pay, and a trench that was not
 	// confirmed goes when the placement is cancelled.
 	LayingTrench,
-	// -FieldDefenseValidateTrenchAnchor: a Pak 40 pit is built; a trench started near its anchor joins it and opens
+	// -FieldDefenseValidateTrenchAnchor: a Flak 37 pit is built; a trench started near its anchor joins it and opens
 	// its neck once the first piece is dug; a trench drawn towards the free anchor joins it at its end; and when
 	// the pit goes, the trench caps the end that was joined to it.
 	LayingAnchoredTrench,
@@ -119,7 +119,7 @@ enum class EFieldDefenseTestPhase : uint8
 	DiggingEnemyBaseTrenches,
 	// -FieldDefenseValidateTrenchMouse (with -RenderOffscreen): the trench is laid out the player's way, with viewport
 	// mouse events and the real cursor trace instead of the test cursor: picked in the Barriers tab, started on the
-	// Pak 40 pit's anchor, drawn and confirmed while the button is held past the marquee time (no marquee may start),
+	// Flak 37 pit's anchor, drawn and confirmed while the button is held past the marquee time (no marquee may start),
 	// dug, and its pieces must have every LOD drawable. A barbed wire hold and a control hold without any line
 	// placement (which must start the marquee) follow. Captures at the default and the farthest zoom.
 	LayingTrenchWithMouse,
@@ -133,7 +133,37 @@ enum class EFieldDefenseTestPhase : uint8
 	// on its far end and one drawn onto its start end continue it: the caps there go and neither new trench has a cap
 	// at the join. Removing a joining trench puts the cap back; removing the base trench caps the trench joined to it.
 	// See FieldDefenseTrenchEndJoinTest.cpp.
-	LayingJoinedTrenches
+	LayingJoinedTrenches,
+	// -FieldDefenseValidateMGTower: the MG tower (BTX_GerTwinMG42Pit) is planned and built from the queue. Its VAT
+	// deploy plays along the queue, holds while the queue is paused, a second tower cancelled mid-build leaves no
+	// deploy behind, and the built tower has its 3x range behaviour on three bullet-stream MG 42s. See
+	// FieldDefenseMGTowerTest.cpp.
+	BuildingMGTower
+};
+
+/** The towers of the -FieldDefenseValidateMGTower phase, see FieldDefenseMGTowerTest.cpp. */
+struct FMGTowerTestState
+{
+	FVector TowerSpot = FVector::ZeroVector;
+	FVector CancelSpot = FVector::ZeroVector;
+	TWeakObjectPtr<ABuildingExpansion> Tower;
+	float PauseStartSeconds = 0.f;
+	float ProgressAtPause = -1.f;
+	float StepStartSeconds = 0.f;
+	float LastDeployProgress = -1.f;
+	bool bSawDeployRise = false;
+	bool bCapturedMidDeploy = false;
+	// The fire-over-the-HQ step: an enemy squad stands behind the HQ, seen from a side camera.
+	TWeakObjectPtr<class ASquadController> Enemy;
+	TWeakObjectPtr<class ACameraActor> SideCamera;
+	TWeakObjectPtr<AActor> LastTarget;
+	FVector EnemySpot = FVector::ZeroVector;
+	TArray<int32> MagAtEnemySpawn;
+	int32 EnemySoldiersAtSpawn = 0;
+	float EnemyHealthAtSpawn = 0.f;
+	float FirstTargetSeconds = -1.f;
+	bool bTargetedEnemy = false;
+	bool bCapturedFiring = false;
 };
 
 /**
@@ -342,6 +372,22 @@ private:
 	void TickCheckingOwnerDeath();
 	void TickLayingTrench();
 	void TickLayingAnchoredTrench();
+	// FieldDefenseMGTowerTest.cpp
+	void TickBuildingMGTower();
+	void TickMGTower_WaitForConstruction();
+	void TickMGTower_PauseHoldsDeploy();
+	void TickMGTower_CancelSecond();
+	void TickMGTower_CheckBuilt();
+	void TickMGTower_SpawnEnemyBehindHQ();
+	void TickMGTower_WatchFiringOverHQ();
+	void EndMGTowerFiringStep();
+	// Puts the view on a camera beside the tower, looking at LookAt; restored to the pawn by RestoreMGTowerView.
+	void AimMGTowerSideCamera(const FVector& LookAt, const FVector& CameraLocation);
+	void RestoreMGTowerView() const;
+	static void GetMGTowerEnemyHealth(class ASquadController& Squad, int32& OutSoldiers, float& OutHealth);
+	// The tower's deploy (VAT) mesh component, or null while it has none.
+	static UStaticMeshComponent* FindMGTowerDeployMesh(const ABuildingExpansion& Tower);
+	static float GetMGTowerDeployProgress(const ABuildingExpansion& Tower);
 	// FieldDefenseSupplyCraneTest.cpp
 	void TickBuildingSupplyCrane();
 	/** @brief Crane phase step 0: the Economy tab slot, the Gamma Facility requirement and the spawn of one. */
@@ -374,6 +420,7 @@ private:
 	static int32 CountCapsOnAnchor(const ARTSFieldTrench& Trench, const FFieldTrenchAnchorHandle& Anchor);
 	FTrenchEndJoinTestState M_EndJoin;
 	FSupplyCraneQueueTestState M_SupplyCraneQueue;
+	FMGTowerTestState M_MGTower;
 	// FieldDefenseTrenchMouseTest.cpp
 	void TickLayingTrenchWithMouse();
 	/** @brief The real-mouse trench phase until the trench is confirmed: pit, menu click, hover, first click, drawing. */

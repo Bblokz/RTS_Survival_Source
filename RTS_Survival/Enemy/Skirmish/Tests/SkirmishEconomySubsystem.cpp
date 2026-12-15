@@ -113,7 +113,7 @@ namespace SkirmishEconomyFixture
 	constexpr float ColdMortarSilentSeconds = 22.f;
 	constexpr float ColdMortarKillDamage = 10000000.f;
 	const TCHAR* const ColdMortarTargetClass = TEXT(
-		"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42.Ger_BXP_GerPit_TwinMG42_C");
+		"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/MGTower/Ger_BXP_GerMGTower.Ger_BXP_GerMGTower_C");
 
 	const TCHAR* ResourcePaths[] =
 	{
