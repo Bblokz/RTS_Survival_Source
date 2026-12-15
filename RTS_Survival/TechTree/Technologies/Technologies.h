@@ -61,7 +61,10 @@ enum class ETechnology: uint8
 	// stored values.
 	Tech_FieldKit_ZeissOptics UMETA(DisplayName = "Zeiss Night Optics"),
 	// Resistance riflemen fire Schiessbecher rifle grenades at high angle over walls. Appended to keep the stored values.
-	Tech_FieldKit_RifleGrenadeVolley UMETA(DisplayName = "Schiessbecher Rifle Grenades")
+	Tech_FieldKit_RifleGrenadeVolley UMETA(DisplayName = "Schiessbecher Rifle Grenades"),
+	// Panthers get the Sperber infrared lamp and its fake beam on the commander's cupola. Appended to keep the stored
+	// values.
+	Tech_FieldKit_SperberNightSight UMETA(DisplayName = "Sperber Night Sight")
 };
 
 /** @return True for a field modification kit: mission-only, so it must never enter a campaign save or a card. */
@@ -77,7 +80,8 @@ static bool Global_GetIsFieldModificationKit(const ETechnology Tech)
 		|| Tech == ETechnology::Tech_FieldKit_RecoveryCrews
 		|| Tech == ETechnology::Tech_FieldKit_RoofShrapnel
 		|| Tech == ETechnology::Tech_FieldKit_ZeissOptics
-		|| Tech == ETechnology::Tech_FieldKit_RifleGrenadeVolley;
+		|| Tech == ETechnology::Tech_FieldKit_RifleGrenadeVolley
+		|| Tech == ETechnology::Tech_FieldKit_SperberNightSight;
 }
 
 static FString Global_GetTechAsString(const ETechnology Tech)
@@ -154,6 +158,8 @@ static FString Global_GetTechAsString(const ETechnology Tech)
 		return "Tech_FieldKit_ZeissOptics";
 	case ETechnology::Tech_FieldKit_RifleGrenadeVolley:
 		return "Tech_FieldKit_RifleGrenadeVolley";
+	case ETechnology::Tech_FieldKit_SperberNightSight:
+		return "Tech_FieldKit_SperberNightSight";
 	case ETechnology::Tech_HarvesterScavenging:
 		return "Tech_HarvesterScavenging";
 	default: break;
@@ -235,6 +241,8 @@ static FString Global_GetTechDisplayName(const ETechnology Tech)
 			return "Zeiss Night Optics";
 		case ETechnology::Tech_FieldKit_RifleGrenadeVolley:
 			return "Schiessbecher Rifle Grenades";
+		case ETechnology::Tech_FieldKit_SperberNightSight:
+			return "Sperber Night Sight";
 		case ETechnology::Tech_HarvesterScavenging:
 			return "Harvester Scavenging";
 		default:

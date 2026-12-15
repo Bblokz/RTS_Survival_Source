@@ -286,7 +286,8 @@ FVector FRTSWeaponHelpers::GetTraceEndWithAccuracy(
 
 FRotator FRTSWeaponHelpers::ApplyAccuracyDeviationForProjectile(const FRotator& BaseRotation, const int32 Accuracy)
 {
-	if (Accuracy == 100)
+	// Buffs (veterancy, Sperber Night Sight) can push accuracy past 100: that is perfect too, not mirrored scatter.
+	if (Accuracy >= 100)
 	{
 		// No deviation if accuracy is perfect.
 		return BaseRotation;
@@ -304,9 +305,9 @@ FRotator FRTSWeaponHelpers::ApplyAccuracyDeviationForProjectile(const FRotator& 
 
 FVector FRTSWeaponHelpers::ApplyAccuracyDeviationForArchWeapon(const FVector& TargetLocation, const int32 Accuracy)
 {
-	if (Accuracy == 100)
+	if (Accuracy >= 100)
 	{
-		// No deviation if accuracy is perfect.
+		// No deviation if accuracy is perfect (or buffed past it).
 		return TargetLocation;
 	}
 
