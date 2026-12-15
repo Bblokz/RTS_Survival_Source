@@ -5,6 +5,7 @@
 #include <RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h>
 
 #include "TeamWeapon.h"
+#include "TeamWeaponBarrage.h"
 #include "TeamWeaponMover.h"
 #include "CrewPositions/CrewPosition.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
@@ -147,6 +148,7 @@ void ATeamWeaponController::OnAllSquadUnitsLoaded()
 {
 	Super::OnAllSquadUnitsLoaded();
 	SpawnTeamWeapon();
+	SetupBarrage();
 	SnapOperatorsToCrewPositions();
 	StopOperatorWalksAfterSpawnSnap();
 }
@@ -396,6 +398,133 @@ void ATeamWeaponController::TerminateAttackGroundCommand()
 	M_TeamWeapon->SetAutoEngageTargets(false);
 }
 
+void ATeamWeaponController::SetupBarrage()
+{
+	if (not GetIsValidTeamWeaponNoReport() || FindComponentByClass<UTeamWeaponBarrage>())
+	{
+		return;
+	}
+	const TOptional<EAimAbilityType> Type = UTeamWeaponBarrage::GetBarrageType(GetTeamWeaponSquadSubtypeForCrewAnimations());
+	if (Type.IsSet())
+	{
+		NewObject<UTeamWeaponBarrage>(this)->InitBarrage(Type.GetValue());
+	}
+}
+
+void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocation, const EAimAbilityType AimAbilityType)
+{
+	UTeamWeaponBarrage* const Barrage = FindComponentByClass<UTeamWeaponBarrage>();
+	if (not IsValid(Barrage) || Barrage->GetAimAbilityType() != AimAbilityType)
+	{
+		Super::ExecuteAimAbilityCommand(TargetLocation, AimAbilityType);
+		return;
+	}
+
+	const float Range = Barrage->GetAimAbilityRange();
+	if (TargetLocation.IsNearlyZero() || Range <= 0.f || M_TeamWeaponState == ETeamWeaponState::Towed
+		|| not GetIsValidTeamWeaponNoReport())
+	{
+		DoneExecutingCommand(EAbilityID::IdAimAbility);
+		return;
+	}
+
+	M_SpecificEngageTarget.Reset();
+	Barrage->PrepareBarrage();
+	M_ActiveAttackGroundLocation = TargetLocation;
+	M_PostDeployAction.InitForCommand(EAbilityID::IdAimAbility, true, TargetLocation, false,
+		FRotator::ZeroRotator, nullptr, false);
+	if (M_TeamWeaponState == ETeamWeaponState::Moving)
+	{
+		SetTeamWeaponState(ETeamWeaponState::Ready_Packed);
+	}
+	const FVector Offset = M_TeamWeapon->GetActorLocation() - TargetLocation;
+	if (Offset.SizeSquared2D() <= FMath::Square(Range))
+	{
+		TryIssuePostDeployAction();
+		return;
+	}
+	if (GetIsTeamWeaponDigInActive() || not GetIsValidTeamWeaponMover())
+	{
+		DoneExecutingCommand(EAbilityID::IdAimAbility);
+		return;
+	}
+
+	// Reuse the team's normal pack and path logic. The queued command remains the barrage.
+	constexpr float ApproachFraction = 0.9f;
+	bM_HasInternalOutOfRangeReposition = true;
+	M_UnitsCompletedCommand = 0;
+	SetPostPackActionForMove(TargetLocation + Offset.GetSafeNormal2D() * (Range * ApproachFraction));
+	if (M_TeamWeaponState == ETeamWeaponState::Deploying)
+	{
+		StartPacking();
+		return;
+	}
+	TryIssuePostPackAction();
+}
+
+void ATeamWeaponController::FinishBarrageMove(const bool bSucceeded)
+{
+	CancelInternalOutOfRangeMove();
+	SetTeamWeaponState(ETeamWeaponState::Ready_Packed);
+	if (not bSucceeded)
+	{
+		DoneExecutingCommand(EAbilityID::IdAimAbility);
+		return;
+	}
+	StartDeploying();
+}
+
+void ATeamWeaponController::IssuePostDeployBarrage()
+{
+	const FVector Target = M_PostDeployAction.GetTargetLocation();
+	UTeamWeaponBarrage* const Barrage = FindComponentByClass<UTeamWeaponBarrage>();
+	if (GetCurrentActiveCommand() != EAbilityID::IdAimAbility)
+	{
+		M_PostDeployAction.Reset();
+		return;
+	}
+	if (not IsValid(Barrage) || not GetIsValidTeamWeaponNoReport()
+		|| FVector::DistSquared2D(M_TeamWeapon->GetActorLocation(), Target) > FMath::Square(Barrage->GetAimAbilityRange()))
+	{
+		DoneExecutingCommand(EAbilityID::IdAimAbility);
+		return;
+	}
+	M_PostDeployAction.Reset();
+	Barrage->StartDeployedBarrage(Target);
+}
+
+void ATeamWeaponController::TerminateAimAbilityCommand(const EAimAbilityType AimAbilityType)
+{
+	const bool bPreparing = M_PostDeployAction.GetAbilityId() == EAbilityID::IdAimAbility;
+	if (bPreparing && bM_HasInternalOutOfRangeReposition)
+	{
+		M_PostPackAction.Reset();
+		TerminateMoveCommand();
+		if (M_TeamWeaponState == ETeamWeaponState::Moving)
+		{
+			SetTeamWeaponState(ETeamWeaponState::Ready_Packed);
+		}
+	}
+	if (bPreparing)
+	{
+		// Cancelling during travel or deployment spends no cooldown.
+		if (const UTeamWeaponBarrage* const Barrage = FindComponentByClass<UTeamWeaponBarrage>())
+		{
+			SwapAbility(EAbilityID::IdCancelAimAbility, static_cast<int32>(AimAbilityType), Barrage->MakeAbilityEntry());
+		}
+	}
+	M_PostDeployAction.Reset();
+	Super::TerminateAimAbilityCommand(AimAbilityType);
+}
+
+void ATeamWeaponController::InterruptBarrage()
+{
+	if (GetCurrentActiveCommand() == EAbilityID::IdAimAbility && FindComponentByClass<UTeamWeaponBarrage>())
+	{
+		DoneExecutingCommand(EAbilityID::IdAimAbility);
+	}
+}
+
 void ATeamWeaponController::ExecuteDigIn()
 {
 	Super::ExecuteDigIn();
@@ -524,7 +653,7 @@ bool ATeamWeaponController::RequestInternalRotateTowards(const FRotator& Desired
 		                                     : EAbilityID::IdNoAbility;
 	const bool bHasActiveAttackCommand = ActiveCommandType == EAbilityID::IdAttack;
 
-	if (ActiveCommandType == EAbilityID::IdAttackGround)
+	if (ActiveCommandType == EAbilityID::IdAttackGround || ActiveCommandType == EAbilityID::IdAimAbility)
 	{
 		// Attack-ground has no target actor; resume on the ground location once redeployed facing it.
 		SetPostPackActionForRotate(DesiredRotation, EAbilityID::IdRotateTowards, false, true);
@@ -796,6 +925,20 @@ void ATeamWeaponController::OnSquadUnitCommandComplete(EAbilityID CompletedAbili
 	{
 		// The completing unit is not passed along; the settled check finds the operator that just arrived.
 		TryArmCrewAnimationsForSettledOperators();
+		if (bM_HasInternalOutOfRangeReposition && M_PostDeployAction.GetAbilityId() == EAbilityID::IdAimAbility)
+		{
+			if (M_TeamWeaponState == ETeamWeaponState::Moving && not GetIsPushedWeaponLeadsMovementType()
+				&& ++M_UnitsCompletedCommand >= M_TSquadUnits.Num())
+			{
+				M_UnitsCompletedCommand = 0;
+				if (GetIsValidTeamWeaponMover())
+				{
+					M_TeamWeaponMover->StopLegacyFollowCrew();
+				}
+				FinishBarrageMove(true);
+			}
+			return;
+		}
 	}
 
 	if (CompletedAbilityID == EAbilityID::IdAttack)
@@ -1323,6 +1466,12 @@ void ATeamWeaponController::StartMoveWithPushedWeapon(const FVector MoveToLocati
 	if (PathError != ESquadPathFindingError::NoError)
 	{
 		RTSFunctionLibrary::ReportError(GetSquadPathFindingErrorMsg(PathError));
+		if (M_PostDeployAction.GetAbilityId() == EAbilityID::IdAimAbility)
+		{
+			M_PostPackAction.Reset();
+			FinishBarrageMove(false);
+			return;
+		}
 		// Ending the command calls the idle handler, which only redeploys a gun with no move still pending.
 		M_PostPackAction.Reset();
 		DoneExecutingCommand(EAbilityID::IdMove);
@@ -1706,6 +1855,15 @@ void ATeamWeaponController::HandlePackingTimerFinished()
 		return;
 	}
 
+	// A cancelled approach can leave the team packing with no follow-up move.
+	const bool bIdleBarrageCrew = GetCurrentActiveCommand() == EAbilityID::IdIdle
+		&& FindComponentByClass<UTeamWeaponBarrage>() && GetShouldAutoDeployOnIdle();
+	if (not M_PostPackAction.GetHasAction()
+		&& (M_PostDeployAction.GetAbilityId() == EAbilityID::IdAimAbility || bIdleBarrageCrew))
+	{
+		StartDeploying();
+		return;
+	}
 	TryIssuePostPackAction();
 }
 
@@ -1775,8 +1933,12 @@ void ATeamWeaponController::HandleInternalOutOfRangeMoveCompleted(const bool bMo
 		return;
 	}
 
+	if (M_PostDeployAction.GetAbilityId() == EAbilityID::IdAimAbility)
+	{
+		FinishBarrageMove(bMoveSucceeded);
+		return;
+	}
 	bM_HasInternalOutOfRangeReposition = false;
-
 	AActor* TargetActor = M_SpecificEngageTarget.Get();
 	if (not bMoveSucceeded || not IsValid(TargetActor))
 	{
@@ -2021,6 +2183,10 @@ void ATeamWeaponController::IssuePostDeployAction()
 	{
 	case EAbilityID::IdAttack:
 		IssuePostDeployAction_Attack();
+		break;
+
+	case EAbilityID::IdAimAbility:
+		IssuePostDeployBarrage();
 		break;
 
 	case EAbilityID::IdAttackGround:
@@ -3513,6 +3679,11 @@ void ATeamWeaponController::AbandonTeamWeapon()
 		return;
 	}
 
+	InterruptBarrage();
+	if (FindComponentByClass<UTeamWeaponBarrage>())
+	{
+		RemoveAbility(EAbilityID::IdAimAbility);
+	}
 	RemoveControlledTeamWeaponDestroyedCallback();
 	ResetTowRelationshipOnTeamWeaponSide(true, true);
 
@@ -3700,6 +3871,7 @@ void ATeamWeaponController::TerminateDetachTowCommand()
 
 void ATeamWeaponController::OnActorBeingTowed(AActor* TowingVehicle, UVehicleTowComponent* TowComp)
 {
+	InterruptBarrage();
 	CancelPendingDeployForTow();
 	if (GetIsValidTeamWeapon())
 	{

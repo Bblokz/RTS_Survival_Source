@@ -22,6 +22,7 @@ enum class ETWDigInTestStep : uint8
 {
 	WaitingForSpawn,
 	WaitingForDeploy,
+	WaitingForBarrageEnd,
 	Settling,
 	WaitingForDigIn,
 	SettlingDugIn,
@@ -130,6 +131,8 @@ private:
 	// ---- Steps ----
 	void TickSubject(FTWDigInTestSubject& Subject);
 	void EnterStep(FTWDigInTestSubject& Subject, const ETWDigInTestStep NewStep);
+	void CheckBarragePreparation(FTWDigInTestSubject& Subject, ATeamWeaponController& Controller, ATeamWeapon& Weapon);
+	void CheckBarrage(FTWDigInTestSubject& Subject, ATeamWeaponController& Controller, ATeamWeapon& Weapon);
 	void TickSettled(FTWDigInTestSubject& Subject, ATeamWeaponController& Controller, ATeamWeapon& Weapon);
 	void TickDigInSteps(FTWDigInTestSubject& Subject, ATeamWeaponController& Controller, ATeamWeapon& Weapon,
 	                    const float StepSeconds);

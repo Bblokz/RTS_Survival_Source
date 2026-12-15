@@ -335,6 +335,8 @@ protected:
 	virtual void TerminateAttackCommand() override;
 	virtual void ExecuteAttackGroundCommand(const FVector GroundLocation) override;
 	virtual void TerminateAttackGroundCommand() override;
+	virtual void ExecuteAimAbilityCommand(FVector TargetLocation, EAimAbilityType AimAbilityType) override;
+	virtual void TerminateAimAbilityCommand(EAimAbilityType AimAbilityType) override;
 	virtual void ExecuteDigIn() override;
 	virtual void TerminateDigIn() override;
 	virtual void ExecuteBreakCover() override;
@@ -392,6 +394,10 @@ private:
 	void TryAbandonTeamWeaponForInsufficientCrew();
 	void AbandonTeamWeapon();
 	void RegisterControlledTeamWeaponDestroyedCallback();
+	void SetupBarrage();
+	void IssuePostDeployBarrage();
+	void FinishBarrageMove(bool bSucceeded);
+	void InterruptBarrage();
 	void RemoveControlledTeamWeaponDestroyedCallback();
 	UFUNCTION()
 	void HandleControlledTeamWeaponDestroyed(AActor* DestroyedActor);

@@ -7,6 +7,7 @@
 #if RTS_WITH_MAP_TESTS
 
 #include "Blueprint/UserWidget.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrage.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -58,6 +59,7 @@ namespace TeamWeaponDigInTestPrivate
 	const TCHAR* const LocationSwitch = TEXT("TWDigInAt=");
 	const TCHAR* const OnlySwitch = TEXT("TWDigInOnly=");
 	// With -TWDigInSurvey: also the faction copies (*_Soviet), to check every squad Blueprint's setup.
+	const TCHAR* const BarrageSwitch = TEXT("TWBarrageValidate");
 	const TCHAR* const AllBlueprintsSwitch = TEXT("TWDigInAllBlueprints");
 	const FName DifficultyButtonName(TEXT("M_NormalDifficultyButton"));
 	const TCHAR* const TeamWeaponFolder = TEXT("/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/");
@@ -361,7 +363,13 @@ void UTeamWeaponDigInTestSubsystem::PlanAndSpawnSubjects()
 	FParse::Value(FCommandLine::Get(), OnlySwitch, OnlyFilter);
 	int32 SlotIndex = 0;
 	TArray<const TCHAR*> BlueprintPaths(SquadBlueprints, UE_ARRAY_COUNT(SquadBlueprints));
-	if (FParse::Param(FCommandLine::Get(), AllBlueprintsSwitch))
+	if (FParse::Param(FCommandLine::Get(), BarrageSwitch))
+	{
+		BlueprintPaths.Add(TEXT("LFH18/Ger_SquadTW_Sfh18"));
+		BlueprintPaths.Add(TEXT("Soviet/Bofors40MM/Rus_TWSquad_Bofors"));
+		BlueprintPaths.Append(FactionCopyBlueprints, UE_ARRAY_COUNT(FactionCopyBlueprints));
+	}
+	else if (FParse::Param(FCommandLine::Get(), AllBlueprintsSwitch))
 	{
 		BlueprintPaths.Append(FactionCopyBlueprints, UE_ARRAY_COUNT(FactionCopyBlueprints));
 	}
@@ -543,6 +551,10 @@ void UTeamWeaponDigInTestSubsystem::TickSubject(FTWDigInTestSubject& Subject)
 	switch (Subject.Step)
 	{
 	case ETWDigInTestStep::WaitingForSpawn:
+		if (FParse::Param(FCommandLine::Get(), BarrageSwitch))
+		{
+			CheckBarragePreparation(Subject, *Controller, *Weapon);
+		}
 		EnterStep(Subject, ETWDigInTestStep::WaitingForDeploy);
 		break;
 	case ETWDigInTestStep::WaitingForDeploy:
@@ -556,6 +568,22 @@ void UTeamWeaponDigInTestSubsystem::TickSubject(FTWDigInTestSubject& Subject)
 			EnterStep(Subject, ETWDigInTestStep::Done);
 		}
 		break;
+	case ETWDigInTestStep::WaitingForBarrageEnd:
+	{
+		constexpr float BarrageTimeoutSeconds = 20.f;
+		if (StepSeconds < BarrageTimeoutSeconds)
+		{
+			break;
+		}
+		const UTeamWeaponBarrage* const Barrage = Controller->FindComponentByClass<UTeamWeaponBarrage>();
+		FUnitAbilityEntry Entry;
+		const bool bRestored = IsValid(Barrage) && FAbilityHelpers::GetHasAimAbility(
+			Controller->GetUnitAbilityEntries(), EAbilityID::IdAimAbility, Barrage->GetAimAbilityType(), Entry);
+		Check(bRestored && Entry.CooldownRemaining > 0 && Controller->GetCurrentActiveCommand() != EAbilityID::IdAimAbility,
+			Subject.Name, TEXT("barrage_expired"), TEXT(""));
+		EnterStep(Subject, ETWDigInTestStep::Done);
+		break;
+	}
 	case ETWDigInTestStep::Settling:
 		if (StepSeconds > SettleGameSeconds)
 		{
@@ -568,9 +596,81 @@ void UTeamWeaponDigInTestSubsystem::TickSubject(FTWDigInTestSubject& Subject)
 	}
 }
 
+void UTeamWeaponDigInTestSubsystem::CheckBarragePreparation(FTWDigInTestSubject& Subject,
+                                                            ATeamWeaponController& Controller, ATeamWeapon& Weapon)
+{
+	const UTeamWeaponBarrage* const Barrage = Controller.FindComponentByClass<UTeamWeaponBarrage>();
+	if (not IsValid(Barrage))
+	{
+		return;
+	}
+	const EAimAbilityType Type = Barrage->GetAimAbilityType();
+	constexpr float OutsideRange = 1.1f;
+	const FVector Target = Weapon.GetActorLocation()
+		+ Weapon.GetActorForwardVector() * (Barrage->GetAimAbilityRange() * OutsideRange);
+	const ECommandQueueError Started = Controller.AimAbility(Target, true, Type);
+	FUnitAbilityEntry Entry;
+	const bool bPreparing = FAbilityHelpers::GetHasAimAbility(Controller.GetUnitAbilityEntries(),
+		EAbilityID::IdCancelAimAbility, Type, Entry);
+	const ECommandQueueError Cancelled = Controller.CancelAimAbility(true, Type);
+	const bool bRestored = FAbilityHelpers::GetHasAimAbility(Controller.GetUnitAbilityEntries(),
+		EAbilityID::IdAimAbility, Type, Entry);
+	Check(Started == ECommandQueueError::NoError && bPreparing && Cancelled == ECommandQueueError::NoError
+		&& bRestored && Entry.CooldownRemaining == 0, Subject.Name, TEXT("barrage_cancel_before_start"),
+		UEnum::GetValueAsString(Started));
+}
+
+void UTeamWeaponDigInTestSubsystem::CheckBarrage(FTWDigInTestSubject& Subject, ATeamWeaponController& Controller,
+                                                 ATeamWeapon& Weapon)
+{
+	const bool bMortar = Subject.Name.Contains(TEXT("Mortar"));
+	const bool bExpected = bMortar || Subject.Name.Contains(TEXT("Lefh")) || Subject.Name.Contains(TEXT("Sfh18"))
+		|| Subject.Name.Contains(TEXT("Morser")) || Subject.Name.Contains(TEXT("M1938"))
+		|| Subject.Name.Contains(TEXT("ML20")) || Subject.Name.Contains(TEXT("B4"));
+	const EAimAbilityType Type = bMortar ? EAimAbilityType::MortarBarrage : EAimAbilityType::HeArtilleryBarrage;
+	UTeamWeaponBarrage* const Barrage = Controller.FindComponentByClass<UTeamWeaponBarrage>();
+	FUnitAbilityEntry Entry;
+	const auto HasCard = [&Controller, Type, &Entry](const EAbilityID Id)
+	{
+		return FAbilityHelpers::GetHasAimAbility(Controller.GetUnitAbilityEntries(), Id, Type, Entry);
+	};
+	Check(IsValid(Barrage) == bExpected && HasCard(EAbilityID::IdAimAbility) == bExpected,
+		Subject.Name, TEXT("barrage_roster"), TEXT(""));
+	if (not bExpected || not IsValid(Barrage))
+	{
+		return;
+	}
+
+	constexpr float TestRangeFraction = 0.6f;
+	const float Range = Barrage->GetAimAbilityRange();
+	Check(Range > 0.f && Barrage->GetAimAssistType() == EPlayerAimAbilityTypes::LargeCrosshair,
+		Subject.Name, TEXT("barrage_preview"), FString::SanitizeFloat(Range));
+	const FVector Target = Weapon.GetActorLocation() + Weapon.GetActorForwardVector() * (Range * TestRangeFraction);
+	const ECommandQueueError Result = Controller.AimAbility(Target, true, Type);
+	Check(Result == ECommandQueueError::NoError && HasCard(EAbilityID::IdCancelAimAbility),
+		Subject.Name, TEXT("barrage_started"), UEnum::GetValueAsString(Result));
+	if (FParse::Param(FCommandLine::Get(), TEXT("TWBarrageExpire")))
+	{
+		EnterStep(Subject, ETWDigInTestStep::WaitingForBarrageEnd);
+		return;
+	}
+	const ECommandQueueError Cancel = Controller.CancelAimAbility(true, Type);
+	Check(Cancel == ECommandQueueError::NoError && HasCard(EAbilityID::IdAimAbility) && Entry.CooldownRemaining > 0,
+		Subject.Name, TEXT("barrage_cancel_and_cooldown"), UEnum::GetValueAsString(Cancel));
+}
+
 void UTeamWeaponDigInTestSubsystem::TickSettled(FTWDigInTestSubject& Subject, ATeamWeaponController& Controller,
                                                 ATeamWeapon& Weapon)
 {
+	if (FParse::Param(FCommandLine::Get(), TeamWeaponDigInTestPrivate::BarrageSwitch))
+	{
+		CheckBarrage(Subject, Controller, Weapon);
+		if (Subject.Step != ETWDigInTestStep::WaitingForBarrageEnd)
+		{
+			EnterStep(Subject, ETWDigInTestStep::Done);
+		}
+		return;
+	}
 	if (bM_IsSurvey)
 	{
 		SurveySubject(Subject, Controller, Weapon);
