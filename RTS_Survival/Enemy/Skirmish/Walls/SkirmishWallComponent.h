@@ -95,6 +95,22 @@ struct FSkirmishWallTurretSettings
 	UPROPERTY(EditAnywhere, Category="Wall Platforms")
 	FVector PlatformMount = FVector(130., -590., 0.);
 
+	// Mid-game upgrade: once every gun slot of a ring is taken, the AI sells a wall turret on a plain straight and raises
+	// a platform there when it has the points for one plus UpgradeSparePoints. Not before UpgradeStartSeconds of game
+	// time, at most one per UpgradeIntervalSeconds, never while the base is under attack or on a side attacked within
+	// ThreatMemorySeconds, and no more than MaxUpgradedPlatforms platforms standing at once (all rings).
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	float UpgradeStartSeconds = 420.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	float UpgradeIntervalSeconds = 90.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	int32 UpgradeSparePoints = 4;
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	int32 MaxUpgradedPlatforms = 3;
+
 	UPROPERTY(EditAnywhere, Category="Wall Turrets")
 	bool bAllowFlagStraights = true;
 
@@ -319,6 +335,15 @@ private:
 	bool StartPlatform(FSkirmishWallPieceState& Piece, int32 Player, float Now);
 	/** @brief Plays the platform's construction along its build time; finishes it when the time is up. */
 	void UpdatePlatformConstruction(FSkirmishWallPieceState& Piece, float Now);
+	/** @return Whether the platform option Choice was paid for, spawned on the piece's wall and started. */
+	bool BuyPlatform(FSkirmishWallPieceState& Piece, int32 Choice, int32 Player, UEnemyStrategicAIComponent& Economy, float Now);
+	/**
+	 * @brief Mid-game upgrade once the rings have no free gun slot: sells the best-placed wall turret on a plain
+	 * straight and raises a wall gun platform in its place (FSkirmishWallTurretSettings::UpgradeStartSeconds and on).
+	 * @return Whether a turret was replaced by a platform.
+	 */
+	bool TryUpgradeToPlatform(const TArray<FSkirmishWallRingState*>& Rings, const ASkirmishEnemyController& Controller,
+	                          UEnemyStrategicAIComponent& Economy, float Now);
 	/** @brief The wall was sold (bSold) or lost: the platform on it goes with it. */
 	static void RemovePlatform(FSkirmishWallMount& Mount, bool bSold);
 	/** @return Highest priority mount on a sufficiently complete ring, or nullptr at its difficulty limit. */
@@ -647,4 +672,6 @@ private:
 	FSkirmishWallStats M_Stats;
 	FTimerHandle M_ThinkTimer;
 	float M_NextReplanTime = 0.f;
+	// Game time of the next look for a turret to upgrade to a wall gun platform (TryUpgradeToPlatform).
+	float M_NextPlatformUpgradeTime = 0.f;
 };

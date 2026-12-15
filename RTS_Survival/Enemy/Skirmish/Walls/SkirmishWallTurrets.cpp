@@ -437,26 +437,12 @@ void USkirmishWallComponent::TryBuyTurret(FSkirmishWallPieceState& Piece, const 
 	}
 	if (const FSkirmishWallPlatformOption* Platform = GetPlatformOption(Choice))
 	{
-		if (not TrySpendWallUnits(Economy, Platform->CostUnits))
+		if (BuyPlatform(Piece, Choice, Controller.GetControlledPlayer(), Economy, Now))
 		{
-			return;
+			UE_LOG(LogWallTurrets, Log, TEXT("WALL_TURRET_START wall=%s option=%d platform=%s buildings=%d units=%d free=%d ready=%.1f"),
+				*GetNameSafe(Piece.Actor.Get()), Choice, *GetNameSafe(Piece.Mount.Platform.Get()), Buildings,
+				Platform->CostUnits, FreePoints, Piece.Mount.ReadyTime);
 		}
-		Piece.Mount.Option = Choice;
-		Piece.Mount.PaidUnits = Platform->CostUnits;
-		Piece.Mount.ReadyTime = Now + Platform->BuildSeconds;
-		if (not StartPlatform(Piece, Controller.GetControlledPlayer(), Now))
-		{
-			UE_LOG(LogWallTurrets, Warning, TEXT("WALL_PLATFORM_FAILED wall=%s option=%d"), *GetNameSafe(Piece.Actor.Get()), Choice);
-			RefundWallUnits(&Economy, Platform->CostUnits);
-			Piece.Mount.Option = INDEX_NONE;
-			Piece.Mount.PaidUnits = 0;
-			Piece.Mount.RetryTime = Now + M_Turrets.RetrySeconds;
-			return;
-		}
-		++M_Stats.TurretsStarted;
-		UE_LOG(LogWallTurrets, Log, TEXT("WALL_TURRET_START wall=%s option=%d platform=%s buildings=%d units=%d free=%d ready=%.1f"),
-			*GetNameSafe(Piece.Actor.Get()), Choice, *GetNameSafe(Piece.Mount.Platform.Get()), Buildings,
-			Platform->CostUnits, FreePoints, Piece.Mount.ReadyTime);
 		return;
 	}
 	const auto& Option = M_Turrets.Options[Choice];
@@ -516,4 +502,132 @@ void USkirmishWallComponent::UpdateTurrets(const ASkirmishEnemyController& Contr
 			return;
 		}
 	}
+	TryUpgradeToPlatform(Rings, Controller, Economy, Now);
+}
+
+bool USkirmishWallComponent::BuyPlatform(FSkirmishWallPieceState& Piece, const int32 Choice, const int32 Player,
+                                         UEnemyStrategicAIComponent& Economy, const float Now)
+{
+	const FSkirmishWallPlatformOption* Platform = GetPlatformOption(Choice);
+	if (Platform == nullptr || not TrySpendWallUnits(Economy, Platform->CostUnits))
+	{
+		return false;
+	}
+	Piece.Mount.Option = Choice;
+	Piece.Mount.PaidUnits = Platform->CostUnits;
+	Piece.Mount.ReadyTime = Now + Platform->BuildSeconds;
+	if (not StartPlatform(Piece, Player, Now))
+	{
+		UE_LOG(LogWallTurrets, Warning, TEXT("WALL_PLATFORM_FAILED wall=%s option=%d"), *GetNameSafe(Piece.Actor.Get()), Choice);
+		RefundWallUnits(&Economy, Platform->CostUnits);
+		Piece.Mount.Option = INDEX_NONE;
+		Piece.Mount.PaidUnits = 0;
+		Piece.Mount.RetryTime = Now + M_Turrets.RetrySeconds;
+		return false;
+	}
+	++M_Stats.TurretsStarted;
+	return true;
+}
+
+bool USkirmishWallComponent::TryUpgradeToPlatform(const TArray<FSkirmishWallRingState*>& Rings,
+                                                  const ASkirmishEnemyController& Controller,
+                                                  UEnemyStrategicAIComponent& Economy, const float Now)
+{
+	if (M_Turrets.Platforms.IsEmpty() || Now < FMath::Max(M_Turrets.UpgradeStartSeconds, M_NextPlatformUpgradeTime))
+	{
+		return false;
+	}
+#if RTS_WITH_MAP_TESTS
+	// The turret and platform suites count their own purchases; an upgrade would sell what they measure.
+	if (FCString::Strifind(FCommandLine::Get(), TEXT("SkirmishTestWallTurrets")) != nullptr
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("SkirmishTestWallPlatforms")) != nullptr)
+	{
+		return false;
+	}
+#endif
+	// Looked at every few seconds, not every tick.
+	constexpr float CheckSeconds = 5.f;
+	M_NextPlatformUpgradeTime = Now + CheckSeconds;
+	const auto* Defense = Controller.FindComponentByClass<USkirmishBaseDefenseComponent>();
+	if (IsValid(Defense) && Defense->GetIsBaseUnderAttack())
+	{
+		return false;
+	}
+	int32 Platforms = 0;
+	for (const auto* Ring : Rings)
+	{
+		for (const auto& Piece : Ring->Pieces)
+		{
+			Platforms += GetIsPlatformOption(Piece.Mount.Option) ? 1 : 0;
+		}
+	}
+	if (Platforms >= M_Turrets.MaxUpgradedPlatforms)
+	{
+		return false;
+	}
+	const auto* Construction = Controller.FindComponentByClass<USkirmishConstructionComponent>();
+	const int32 FreePoints = Economy.GetBuildingPoints() - (IsValid(Construction) ? Construction->GetReservedBuildingPoints() : 0);
+	const int32 Buildings = GetConstructedBuildingCount(Controller);
+	float TotalWeight = 0.f;
+	int32 Choice = INDEX_NONE;
+	for (int32 Index = 0; Index < M_Turrets.Platforms.Num(); ++Index)
+	{
+		const auto& Platform = M_Turrets.Platforms[Index];
+		// The sold turret's refund is left out: the platform is bought from points already spare.
+		if (Platform.Weight <= 0.f || Platform.PlatformClass.IsNull() || Platform.CostUnits <= 0 ||
+			Buildings < Platform.MinimumBuildings ||
+			FreePoints < GetPointsNeededFor(Platform.CostUnits) + M_Turrets.UpgradeSparePoints)
+		{
+			continue;
+		}
+		TotalWeight += Platform.Weight;
+		if (Choice == INDEX_NONE || FMath::FRand() * TotalWeight < Platform.Weight)
+		{
+			Choice = M_Turrets.Options.Num() + Index;
+		}
+	}
+	if (Choice == INDEX_NONE)
+	{
+		return false;
+	}
+	FSkirmishWallPieceState* Best = nullptr;
+	int32 BestScore = MIN_int32;
+	for (auto* Ring : Rings)
+	{
+		for (auto& Piece : Ring->Pieces)
+		{
+			const auto& Mount = Piece.Mount;
+			if (Piece.Status != ESkirmishWallPieceStatus::Standing || not GetCanCarryPlatform(Piece) ||
+				not Mount.Anchor.IsValid() || not Mount.bInstalled || not Mount.Turret.IsValid() ||
+				not Mount.Turret->IsUnitAlive())
+			{
+				continue;
+			}
+			const float* Attack = Ring->LastAttack.Find(Piece.Plan.Side);
+			if (Attack && Now - *Attack < M_Turrets.ThreatMemorySeconds)
+			{
+				continue;
+			}
+			const int32 Score = ScoreMount(*Ring, Piece, M_Turrets, Now);
+			if (Best == nullptr || Score > BestScore)
+			{
+				Best = &Piece;
+				BestScore = Score;
+			}
+		}
+	}
+	if (Best == nullptr)
+	{
+		return false;
+	}
+	const FString OldTurret = GetNameSafe(Best->Mount.Turret.Get());
+	const auto Anchor = Best->Mount.Anchor;
+	RemoveMount(*Best, &Economy);
+	Best->Mount.Anchor = Anchor;
+	M_NextPlatformUpgradeTime = Now + M_Turrets.UpgradeIntervalSeconds;
+	const bool bStarted = BuyPlatform(*Best, Choice, Controller.GetControlledPlayer(), Economy, Now);
+	UE_LOG(LogWallTurrets, Log, TEXT("WALL_PLATFORM_UPGRADE wall=%s sold=%s platform=%s started=%d free=%d buildings=%d standing=%d"),
+		*GetNameSafe(Best->Actor.Get()), *OldTurret, *GetNameSafe(Best->Mount.Platform.Get()), bStarted ? 1 : 0, FreePoints,
+		Buildings, Platforms);
+	return bStarted;
 }
