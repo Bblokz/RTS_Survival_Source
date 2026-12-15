@@ -2,6 +2,7 @@
 
 #include "Algo/MinElement.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -771,6 +772,7 @@ void USkirmishWallComponent::Think()
 		ReviewBlockedRings(Now);
 	}
 	StartPlannedPieces(*Controller, *Economy, Now);
+	UpdateTurrets(*Controller, *Economy, Now);
 }
 
 void USkirmishWallComponent::ThinkBaseRing(const ASkirmishEnemyController& Controller)
@@ -1644,6 +1646,7 @@ void USkirmishWallComponent::SellPiece(FSkirmishWallPieceState& Piece, const TCH
 	const int32 Cost = Wall_GetCost(Piece.Plan.Kind).Units;
 	// Unfinished pieces give back everything, finished ones what a sale by the player would.
 	const int32 Refund = Piece.Status == ESkirmishWallPieceStatus::Standing ? FMath::FloorToInt32(Cost * WallSellRefundShare) : Cost;
+	RemoveMount(Piece, Economy);
 	RefundWallUnits(Economy, Refund);
 	UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_SELL kind=%s actor=%s at=%s reason=%s refund_units=%d"),
 	       Wall_GetKindName(Piece.Plan.Kind), *GetNameSafe(Actor), *Piece.Plan.Pivot.ToString(), Reason, Refund);
@@ -1690,6 +1693,8 @@ void USkirmishWallComponent::UpdateConstruction(FSkirmishWallRingState& State, c
 		const bool bLost = Wall_IsStarted(Piece) && not bHasNoActorYet && not Wall_IsActorAlive(Actor);
 		if (bLost)
 		{
+			RemoveMount(Piece, nullptr);
+			State.LastAttack.Add(Piece.Plan.Side, Now);
 			// Destroyed in a fight: built again once things calm down. A wrecked gate stays until then.
 			Piece.Status = ESkirmishWallPieceStatus::Planned;
 			Piece.RetryTime = Now + WallRetryDelay;

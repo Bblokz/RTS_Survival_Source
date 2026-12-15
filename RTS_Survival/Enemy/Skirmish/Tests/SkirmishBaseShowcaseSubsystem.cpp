@@ -12,6 +12,10 @@
 #include "Components/PostProcessComponent.h"
 #include "Dom/JsonObject.h"
 #include "EngineUtils.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietFlameTurret.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "HAL/FileManager.h"
 #include "HighResScreenshot.h"
 #include "Kismet/GameplayStatics.h"
@@ -272,6 +276,11 @@ void USkirmishBaseShowcaseSubsystem::Tick(float DeltaSeconds)
 	}
 	const float GameElapsed = GetWorld()->GetTimeSeconds() - M_StartGameTime;
 	UpdateWallPush(GameElapsed);
+	if (bM_TestWallTurrets)
+	{
+		ExerciseWallTurrets(GameElapsed);
+		return;
+	}
 	if (RealNow - M_LastStatusAt >= StatusInterval)
 	{
 		M_LastStatusAt = RealNow;
@@ -340,6 +349,7 @@ void USkirmishBaseShowcaseSubsystem::StartShowcase()
 	for (TActorIterator<ASkirmishEnemyController> It(World); It; ++It)
 	{
 		++ControllerCount;
+		M_Controllers.Add(*It);
 		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_SHOWCASE AI P%d personality=%s focus=%s at=%s"),
 		       It->GetControlledPlayer(), *UEnum::GetValueAsString(It->GetPersonality()),
 		       *UEnum::GetValueAsString(It->GetBuildFocus()), *It->GetActorLocation().ToCompactString());
@@ -392,9 +402,203 @@ void USkirmishBaseShowcaseSubsystem::UpdateWallPush(const float GameElapsed)
 	}
 }
 
+void USkirmishBaseShowcaseSubsystem::ExerciseWallTurrets(const float GameElapsed)
+{
+	constexpr float Deadline = 1000.f;
+	if (GameElapsed > Deadline || M_Controllers.IsEmpty() || not M_Controllers[0].IsValid())
+	{
+		Finish(false, TEXT("wall turret test timed out or lost its controller"));
+		return;
+	}
+	auto* Walls = M_Controllers[0]->FindComponentByClass<USkirmishWallComponent>();
+	if (not IsValid(Walls))
+	{
+		Finish(false, TEXT("missing wall component"));
+		return;
+	}
+	const auto& Keep = Walls->GetKeepRing();
+	if (M_TurretKilled > 0.f)
+	{
+		ProbeTurretReplacement(Keep, GameElapsed);
+		return;
+	}
+	for (const auto& Piece : Keep.Pieces)
+	{
+		auto* Turret = Piece.Mount.Turret.Get();
+		if (not IsValid(Turret) || not Turret->IsUnitAlive())
+		{
+			continue;
+		}
+		if (FRTSPlayers::GetOwningPlayerOfActor(Turret) != M_Controllers[0]->GetControlledPlayer()
+			|| not Piece.Actor.IsValid() || Turret->GetAttachParentActor() != Piece.Actor.Get()
+			|| Piece.Status != ESkirmishWallPieceStatus::Standing || Piece.Mount.LastTurretHealth <= 0.f)
+		{
+			Finish(false, TEXT("invalid mounted turret"));
+			return;
+		}
+		if (M_ProbeStarted == 0.f || Piece.Actor == M_ProbeWall)
+		{
+			Walls->HoldLayoutForTurretTest();
+			ProbeTurretCombat(Piece, GameElapsed);
+			return;
+		}
+	}
+}
+
+void USkirmishBaseShowcaseSubsystem::FrameFlameProbe(const FSkirmishWallPieceState& Piece)
+{
+	if (not M_Intruder.IsValid() || not Piece.Mount.Turret.IsValid())
+	{
+		return;
+	}
+	const auto* Health = M_Intruder->FindComponentByClass<UHealthComponent>();
+	M_IntruderHealth = IsValid(Health) ? Health->GetCurrentHealth() : 0.f;
+	const FVector Origin = Piece.Mount.Turret->GetActorLocation();
+	constexpr double ProbeHeight = 250.;
+	FHitResult Hit;
+	GetWorld()->LineTraceSingleByChannel(Hit, Origin + FVector::UpVector * ProbeHeight, Origin, ECC_Visibility);
+	if (Hit.GetActor() != Piece.Mount.Turret.Get())
+	{
+		Finish(false, TEXT("deployed flame turret is not independently targetable"));
+		return;
+	}
+	const FVector Outward(Piece.Plan.Outward, 0.);
+	const FVector Side = FVector::CrossProduct(Outward, FVector::UpVector);
+	FSkirmishShowcaseShot Shot;
+	Shot.CameraLocation = Origin + Outward * 530. + Side * 750. + FVector::UpVector * 390.;
+	Shot.CameraRotation = (Origin + Outward * 205. + FVector::UpVector * 85. - Shot.CameraLocation).Rotation();
+	AimCamera(Shot);
+	LiftFogForPictures();
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.f);
+}
+
+bool USkirmishBaseShowcaseSubsystem::HasFlameDamage(const float GameElapsed)
+{
+	if (M_FirstFlameShot == 0.f)
+	{
+		M_FirstFlameShot = GameElapsed;
+	}
+	constexpr float CaptureDelay = .65f;
+	if (GameElapsed - M_FirstFlameShot < CaptureDelay)
+	{
+		return false;
+	}
+	if (not bM_CapturedFlame)
+	{
+		FScreenshotRequest::RequestScreenshot(M_OutDirectory / TEXT("Flame.png"), false, false);
+		bM_CapturedFlame = true;
+		return false;
+	}
+	const auto* Health = M_Intruder.IsValid() ? M_Intruder->FindComponentByClass<UHealthComponent>() : nullptr;
+	if (not IsValid(Health) || Health->GetCurrentHealth() >= M_IntruderHealth)
+	{
+		return false;
+	}
+	UE_LOG(LogTemp, Display, TEXT("WALL_PROBE flame target health %.1f -> %.1f"), M_IntruderHealth, Health->GetCurrentHealth());
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), M_Speed);
+	return true;
+}
+
+void USkirmishBaseShowcaseSubsystem::ProbeTurretCombat(const FSkirmishWallPieceState& Piece, const float GameElapsed)
+{
+	auto* Turret = Piece.Mount.Turret.Get();
+	if (M_ProbeStarted == 0.f)
+	{
+		constexpr double RangeMargin = .9;
+		const double PreferredDistance = Turret->IsA<ASovietFlameTurret>() ? 1900. : 2700.;
+		const double ApproachDistance = FMath::Min(PreferredDistance, Turret->GetMaxWeaponRange() * RangeMargin);
+		constexpr double SpawnHeight = 120.;
+		const FVector Location = Turret->GetActorLocation() + FVector(Piece.Plan.Outward * ApproachDistance, 0.);
+		const FVector Ground(Location.X, Location.Y, Piece.Actor->GetActorLocation().Z + SpawnHeight);
+		UClass* Intruder = LoadClass<AActor>(nullptr,
+			TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_G.Ger_Vehicle_PanzerIV_G_C"));
+		M_Intruder = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*GetWorld(), Intruder, FTransform(Ground), RTSPlayers::HumanPlayer);
+		M_ProbeStarted = GameElapsed;
+		M_ProbeWall = Piece.Actor;
+		if (Turret->IsA<ASovietFlameTurret>())
+		{
+			FrameFlameProbe(Piece);
+		}
+		UE_LOG(LogTemp, Display, TEXT("WALL_PROBE turret=%s intruder=%s"), *Turret->GetName(), *GetNameSafe(M_Intruder.Get()));
+		return;
+	}
+	if (Turret->IsA<ASovietFlameTurret>())
+	{
+		RevealFogHiddenActors();
+	}
+	constexpr float ContactTimeout = 35.f;
+	if (GameElapsed - M_ProbeStarted > ContactTimeout)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("WALL_PROBE timeout target=%s last_fire=%s intruder=%s at=%s"),
+			*GetNameSafe(Turret->GetCurrentTargetActor()), *GetNameSafe(Turret->GetLastTestFireTarget()),
+			*GetNameSafe(M_Intruder.Get()), M_Intruder.IsValid() ? *M_Intruder->GetActorLocation().ToString() : TEXT("gone"));
+		Finish(false, TEXT("no autonomous fire against intruder"));
+		return;
+	}
+	if (not M_Intruder.IsValid() || Turret->GetLastTestFireTarget() != M_Intruder.Get()
+		|| (Turret->IsA<ASovietFlameTurret>() && not HasFlameDamage(GameElapsed)))
+	{
+		return;
+	}
+	constexpr float Lethal = 1000000.f;
+	Turret->TakeDamage(Lethal, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic), nullptr, M_Intruder.Get());
+	if ((IsValid(Turret) && Turret->IsUnitAlive()) || not Piece.Actor.IsValid() || not Piece.Actor->IsUnitAlive())
+	{
+		Finish(false, TEXT("independent destruction failed"));
+		return;
+	}
+	M_Intruder->TakeDamage(Lethal, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic), nullptr, nullptr);
+	M_TurretKilled = GameElapsed;
+	UE_LOG(LogTemp, Display, TEXT("WALL_PROBE autonomous fire and independent death at %.1f"), GameElapsed);
+}
+
+void USkirmishBaseShowcaseSubsystem::ProbeTurretReplacement(const FSkirmishWallRingState& Ring, const float GameElapsed)
+{
+	for (const auto& Piece : Ring.Pieces)
+	{
+		auto* Wall = Piece.Actor.Get();
+		if (not IsValid(Wall) || Piece.Status != ESkirmishWallPieceStatus::Standing)
+		{
+			continue;
+		}
+		if (bM_WallKilled)
+		{
+			if (Wall->GetActorLocation().Equals(M_DestroyedWallLocation, 1.) && Wall != M_ProbeWall.Get() && Wall->IsUnitAlive())
+			{
+				Finish(true, TEXT("wall turret combat, independent death, replacement, support death and wall rebuild"));
+				return;
+			}
+			continue;
+		}
+		if (Wall != M_ProbeWall.Get() || not Piece.Mount.Turret.IsValid() || not Piece.Mount.Turret->IsUnitAlive())
+		{
+			continue;
+		}
+		constexpr float MinimumDelay = 30.f;
+		if (GameElapsed - M_TurretKilled < MinimumDelay)
+		{
+			Finish(false, TEXT("turret replaced during cooldown"));
+			return;
+		}
+		M_DestroyedWallLocation = Wall->GetActorLocation();
+		const auto Replacement = Piece.Mount.Turret;
+		constexpr float Lethal = 1000000.f;
+		Wall->TakeDamage(Lethal, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic), nullptr, nullptr);
+		if ((IsValid(Wall) && Wall->IsUnitAlive()) || (Replacement.IsValid() && Replacement->IsUnitAlive()))
+		{
+			Finish(false, TEXT("support destruction failed"));
+			return;
+		}
+		bM_WallKilled = true;
+		UE_LOG(LogTemp, Display, TEXT("WALL_PROBE replacement and support death at %.1f"), GameElapsed);
+		return;
+	}
+}
+
 void USkirmishBaseShowcaseSubsystem::ReadSettings()
 {
 	ReadWallSettings();
+	bM_TestWallTurrets = FParse::Param(FCommandLine::Get(), TEXT("SkirmishTestWallTurrets"));
 	using namespace SkirmishBaseShowcase;
 	M_Speed = DefaultSpeed;
 	FParse::Value(FCommandLine::Get(), TEXT("SkirmishShowcaseSpeed="), M_Speed);
@@ -488,6 +692,14 @@ void USkirmishBaseShowcaseSubsystem::RevealFogHiddenActors() const
 			It->SetActorHiddenInGame(false);
 		}
 	}
+	// Include enemy turrets even if the fog update did not tag them during construction.
+	for (TActorIterator<AStandaloneTurret> It(GetWorld()); It; ++It)
+	{
+		if (It->IsHidden() && It->IsUnitAlive() && It->GetAttachParentActor())
+		{
+			It->SetActorHiddenInGame(false);
+		}
+	}
 	// An expansion still under construction has its collision off, so the fog hides it without the tag.
 	for (TActorIterator<ABuildingExpansion> It(GetWorld()); It; ++It)
 	{
@@ -516,6 +728,10 @@ void USkirmishBaseShowcaseSubsystem::BeginCheckpoint(const int32 CheckpointIndex
 	if (CheckpointIndex == M_CheckpointSeconds.Num() - 1)
 	{
 		QueueMapOverviewShot(M_CheckpointLabel);
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("SkirmishTurretPicturesOnly")))
+	{
+		M_PendingShots.RemoveAll([](const FSkirmishShowcaseShot& Shot) { return not Shot.View.Contains(TEXT("_turret")); });
 	}
 	if (M_PendingShots.IsEmpty())
 	{

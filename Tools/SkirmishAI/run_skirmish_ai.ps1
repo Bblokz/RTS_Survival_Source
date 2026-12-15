@@ -2,7 +2,7 @@
 param(
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame-Cmd.exe',
 	[string]$Project = (Resolve-Path "$PSScriptRoot\..\..\..\RTS_Survival.uproject"),
-	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'ColdMortar', 'AirDropField', 'HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Split', 'Hunt', 'Perception', 'Showcase')] [string]$Suite = 'All',
+	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'ColdMortar', 'AirDropField', 'HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Split', 'Hunt', 'Perception', 'Showcase', 'WallTurrets', 'FlameTurrets', 'WallPlatforms')] [string]$Suite = 'All',
 	# Showcase: the skirmish map (short name) whose AI base is pictured, the game speed and the checkpoints (game seconds).
 	[string]$ShowcaseMap = 'SK_Domruine',
 	[float]$ShowcaseSpeed = 5,
@@ -11,7 +11,11 @@ param(
 	# Showcase: also picture the AI's wall ring and write it to the checkpoint JSON; WallPush moves one side out once
 	# (<game seconds>:<front|left|back|right>:<straights>) to show the sell-and-rebuild.
 	[switch]$ShowcaseWalls,
+	[switch]$ShowcaseTurretsOnly,
+	[switch]$ShowcaseBaseRing,
 	[string]$ShowcaseWallPush = '',
+	[string]$WallPlatformDesigns = '',
+	[string]$WallPlatformDifficulty = 'Brutal',
 	# Showcase: buildings closer than this (cm) share a ring; lower it to make the AI wall groups as annexes.
 	[string]$ShowcaseWallGroupGap = '',
 	# React: the skirmish map (short name) the lobby-path match is played on.
@@ -246,6 +250,43 @@ if ($Suite -eq 'Hunt') {
 	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_HUNT_TEST RESULT PASS')) { throw "Hunt scenario failed. See $Log" }
 }
 
+# Exercise actual AI purchases and automatic engagement before damaging the mount and its support.
+if ($Suite -in @('WallTurrets', 'FlameTurrets')) {
+	$TurretArgs = @('-SkirmishTestWallTurrets')
+	if ($Suite -eq 'FlameTurrets') { $TurretArgs += '-SkirmishTestFlameTurrets' }
+	$Log = Invoke-SkirmishTest 'wall-turrets' ($TurretArgs + @('-game', '-RenderOffscreen', '-windowed', '-ResX=960', '-ResY=540',
+		'-SkirmishBaseShowcase',
+		"-SkirmishShowcaseMap=$ShowcaseMap", '-SkirmishShowcaseSpeed=16',
+		"-SkirmishShowcasePersonality=$ShowcasePersonality")) "/Game/RTS_Survival/Maps/Skirmish/$ShowcaseMap"
+	Select-String -Path $Log -Pattern 'WALL_PROBE|WALL_TURRET_|RTS_SKIRMISH_SHOWCASE RESULT' | ForEach-Object { $_.Line }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_SHOWCASE RESULT PASS reason=wall turret') -or
+		(Select-String -Path $Log -Pattern 'WALL_TURRET_FAILED|GameUnitManager not set in ActorObjectsMaster')) {
+		throw "Wall turret test failed. See $Log"
+	}
+}
+
+# Wall gun platforms (Rus_BXP_WallPlatform_A..E): the lobby AI may only buy platforms for its wall mounts
+# (-SkirmishTestWallPlatforms[=letters]); it must start and finish at least one on a standing straight. Wall pictures at
+# the checkpoints show them. -WallPlatformDesigns 'C' limits the designs; the AI plays -WallPlatformDifficulty (Brutal).
+if ($Suite -eq 'WallPlatforms') {
+	$PlatformOut = Join-Path $Root "wall-platforms-$ShowcaseMap"
+	$PlatformFlag = if ($WallPlatformDesigns) { "-SkirmishTestWallPlatforms=$WallPlatformDesigns" } else { '-SkirmishTestWallPlatforms' }
+	try {
+		Invoke-SkirmishTest "wall-platforms-$ShowcaseMap" @('-game', $PlatformFlag, "-SkirmishDifficulty=$WallPlatformDifficulty", '-SkirmishBaseShowcase', '-SkirmishShowcaseWalls',
+			"-SkirmishShowcaseMap=$ShowcaseMap", "-SkirmishShowcaseSpeed=$ShowcaseSpeed", "-SkirmishShowcaseTimes=$ShowcaseTimes",
+			"-SkirmishShowcasePersonality=$ShowcasePersonality", "`"-SkirmishShowcaseOut=$PlatformOut`"",
+			'-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900') "/Game/RTS_Survival/Maps/Skirmish/$ShowcaseMap" | Out-Null
+	} catch {
+		Write-Output "$_"
+	}
+	$Log = Join-Path $Root "wall-platforms-$ShowcaseMap.log"
+	Select-String -Path $Log -Pattern 'WALL_PLATFORM|RTS_SKIRMISH_SHOWCASE RESULT' | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]LogTemp: (Display|Warning): ', '' }
+	if (-not (Select-String -Path $Log -Pattern 'WALL_PLATFORM_DONE') -or (Select-String -Path $Log -Pattern 'WALL_PLATFORM_FAILED')) {
+		throw "Wall platform test failed. See $Log"
+	}
+	Write-Output "Pictures in $PlatformOut"
+}
+
 # Showcase: pictures of the AI base as it grows on a real map (top-down, four sides, front; map overview at the end).
 # A map with a lobby definition is played through the lobby setup, one without runs with its placed AI controllers.
 if ($Suite -eq 'Showcase') {
@@ -256,7 +297,9 @@ if ($Suite -eq 'Showcase') {
 			"-SkirmishShowcaseSpeed=$ShowcaseSpeed", "-SkirmishShowcaseTimes=$ShowcaseTimes",
 			"-SkirmishShowcasePersonality=$ShowcasePersonality", "`"-SkirmishShowcaseOut=$ShowcaseOut`"",
 			'-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900')
-		if ($ShowcaseWalls) { $ShowcaseArgs += '-SkirmishShowcaseWalls' }
+		if ($ShowcaseBaseRing) { $ShowcaseArgs += '-SkirmishWallBaseRing' }
+		if ($ShowcaseTurretsOnly) { $ShowcaseArgs += '-SkirmishTurretPicturesOnly' }
+		if ($ShowcaseWalls -or $ShowcaseTurretsOnly) { $ShowcaseArgs += '-SkirmishShowcaseWalls' }
 		if ($ShowcaseWallPush) { $ShowcaseArgs += "-SkirmishShowcaseWallPush=$ShowcaseWallPush" }
 		if ($ShowcaseWallGroupGap) { $ShowcaseArgs += "-SkirmishWallGroupGap=$ShowcaseWallGroupGap" }
 		Invoke-SkirmishTest "showcase-$ShowcaseMap" $ShowcaseArgs "/Game/RTS_Survival/Maps/Skirmish/$ShowcaseMap" | Out-Null

@@ -153,6 +153,24 @@ void ANomadicVehicle::NoQueue_ExecuteSetResourceConversionTypeEnabled(const bool
 	FResourceConversionHelper::ManuallySetConvertersOfTypeEnabled(bEnabled, ConversionType, this);
 }
 
+void ANomadicVehicle::InitializeSovietHeadquarters()
+{
+	if (not GetIsValidRTSComponent())
+	{
+		return;
+	}
+	bool bValidData = false;
+	const FNomadicData Data = FRTS_Statics::BP_GetNomadicDataOfPlayer(
+		RTSComponent->GetOwningPlayer(), ENomadicSubtype::Nomadic_RusHq, this, bValidData);
+	if (not bValidData)
+	{
+		return;
+	}
+	RTSComponent->SetUnitSubtype(ENomadicSubtype::Nomadic_RusHq);
+	M_ExpansionBuildRadius = Data.ExpansionRadius;
+	InitBuildingExpansionOptions(Data.MaxAmountBuildingExpansions, Data.BuildingExpansionOptions);
+}
+
 bool ANomadicVehicle::IsBuildingAbleToExpand() const
 {
 	if (M_NomadStatus == ENomadStatus::Building)

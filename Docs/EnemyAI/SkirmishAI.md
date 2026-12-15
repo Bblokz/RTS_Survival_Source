@@ -346,12 +346,49 @@ A blocked piece is left open and retried every 30 s. When a ring is planned or g
 | Gate | 1 1/2 | 6 s |
 | Giant gate | 4 | 12 s |
 
+**Standalone wall turrets**
+
+The Soviet wall component creates a runtime `TurretMount` on completed full straights, banner straights and outward corners. Offsets are wall-local in centimetres. The raised footing sits on the outer edge, and mounted meshes do not contribute navigation obstacles. The wall layout and player-built walls are unchanged.
+
+Edit **Skirmish / Walls / Turrets** on the controller's wall component. The defaults buy one upgrade at a time from the surplus after base reservations. Costs in the editor are quarter points. The AI waits for each ring's planned and building sections, ignoring blocked ground. It counts only standing mountable sections, with one turret per 8, 5, 3, 2 or 2 sections on New to RTS, Normal, Hard, Brutal or Ironman respectively. Set a density to zero to disable purchases for that difficulty.
+
+| Turret | Completed buildings | Points | Seconds | Relative weight |
+|---|---:|---:|---:|---:|
+| RusAuto | 2 | 2 | 10 | 4 |
+| SovietFlameTurret | 3 | 2.5 | 12 | 3 |
+| RusBall | 4 | 3 | 14 | 3 |
+| RusBall_50MM | 6 | 4 | 18 | 2 |
+
+The native `ASovietFlameTurret` uses the full-size RusFlame mesh on the raised footing. Its three-second placement and activation clip run after purchase. The turret can take damage during assembly and starts firing after activation. It shares the 50 mm turret health profile and the Soviet IS-3 flame effect, sound and damage settings. Its default target preference is infantry. The separate visual Blueprint remains a preview asset.
+
+The AI scores enemy-facing walls, corners, neighbours of gates and recently damaged sides higher, and penalises nearby turrets. Damage or a loss delays purchases on that side for 30 seconds. A destroyed turret leaves the wall standing and reserves a replacement slot. A destroyed wall takes its turret with it. Replanning preserves the mount on retained walls and refunds a cancelled order in full or a live turret at the wall sale fraction.
+
 **Check it.**
+- `run_skirmish_ai.ps1 -Suite FlameTurrets` limits the purchase pool to the native Soviet flame turret and also checks target health loss. The showcase directory contains `Flame.png`. Both turret tests hold the layout fixed once the probe starts so the wall can be rebuilt at its original location. Use the expansion showcase to test replanning.
+- `run_skirmish_ai.ps1 -Suite WallTurrets` runs the lobby AI on SK_Domruine and checks ownership, attachment, automatic fire against a human-team vehicle, independent destruction, replacement, support loss and wall rebuilding.
+- `run_skirmish_ai.ps1 -Suite Showcase -ShowcaseBaseRing -ShowcaseTurretsOnly -ShowcaseTimes '800,1100' -ShowcaseWallPush '850:front:2'` captures close-ups and JSON before and after a forced expansion. Each mounted piece records the actor, owner, attachment and transform. Counts on the base ring cover the whole controller. Verify both checkpoints with `python Tools/SkirmishAI/Walls/check_wall_turrets.py <picture folder> --density 3` for Hard or `--density 2` for Brutal. The comparison needs at least one equipped section to move and one to stay. Allow the outer ring time to buy turrets before pushing it.
 - Run `run_skirmish_ai.ps1 -Suite Showcase -ShowcaseMap SK_Domruine -ShowcaseWalls`. Use `-ShowcaseWallPush '650:back:2'` to move every wall that looks back out by 2 cells in a test.
 - It pictures every ring: `wall_overview`, `wall_top`, corners, gates, joints, walkway, and `wall_keep_*` / `wall_annexN_*`.
 - It writes every piece's plan and world transform to the checkpoint JSON (`walls`, `keep`, `annexes`).
 - `python Tools/SkirmishAI/Walls/check_wall_ring.py <run folder> --checkpoint t0900` measures every joint from the meshes.
 - `python Tools/SkirmishAI/Walls/check_wall_outline.py <run folder> --checkpoint t0900` lays every ring out again from its cells with `wall_outline_proto.py` and compares each piece, each joint and each gate's place.
+
+
+**Wall gun platforms**
+
+Five building expansions, `Rus_BXP_WallPlatform_A` to `_E` (type `BTX_RusWallPlatform`, folder `BuildingExpansions/RusWallPlatform`), stand on a plain full wall straight. Each carries a 53-K 45 mm gun, a 120 mm mortar and two or three DShKs, plus a reinforced ladder down to the ground on the inner side.
+- A Bastion, B Stupeni, C Kazemat, D Tri-Bashnya and E Mostik are the five concept designs (2026-12-15). Each is one static mesh in BXP space: the wall straight's footprint centre on the ground, +X outward. The wall itself is not in the mesh. Materials: Soviet concrete, Zone Industry atlas, Soviet steel, the shield emblem, Soviet sandbags and ammo crates (existing shaders only).
+- Each is a copy of `Rus_BXP_53KPit`. `Howitzer` holds the 53-K; every other gun is its own child actor with a `UPitAdditionalTurretComponent`, so it stays hidden while the platform is built and is set up as a turret of the expansion. There are no trench anchors.
+- **Destruction.** `WallHoleDamage` cuts shell holes in the concrete, atlas and sandbag slots, using the air control tower's hole settings and the platform's own debris (`Holes/`). On death, `PitDefense` kills the crew, blows the sandbags, leaves scorch marks and sinks the platform its full height (`delta_z` = top + 1.5 m, 5 s).
+- **Construction (VAT).** `DeployAnimationData` = `DA_BxpWallPlatform_<X>_Deploy` (NomadicDeploy, BXP mode). One shared choreography for all five: supports slide out of the wall faces and rise from the ground, deck blocks are lowered, the ladder assembles bottom to top, the upper works grow, then rails, sandbag courses, crates, and smoke over each gun as it appears. Work dirs `Saved/NomadicDeploy/BxpWallPlatform_<X>`; the choreography is `Tools/SkirmishAI/WallPlatform/wp_choreo.py`.
+- **On the wall.** `USkirmishWallComponent` treats the platforms as extra mount options (**Skirmish / Walls / Turrets / Platforms**; `PlatformMount` = (130, -590, 0) wall-local). Only a plain full straight can carry one: a banner straight's pole stands where the deck goes. The platform is spawned for the AI's player, started as a field defense (`StartFieldDefenseConstruction`), attached to the wall and driven by the mount's build timer. When the wall is sold (replanned), the platform is sold and refunded; tested 2026-12-15 (`WALL_TURRET_SOLD refund=18`). Not yet exercised in a test: a platform destroyed while it is built counts as lost and the mount retries; when the wall is lost, the platform is destroyed with it.
+- **Placeholder numbers (not balanced, owner to set):** 24 quarter points (6 points), 30 s, weight 0.5 each, at least 5 buildings; health and vision as the 53-K pit (`CPPGameState`, T2 vision).
+
+Rebuild: `wp_bxp_mesh.py` (Blender 5) → `ue_wp_import.py` → `wp_build_bps.py` (headless UECP) → NomadicDeploy Blender steps → `wp_vat_setup.py bursts` → `wp_nd_batch.py` with the UE steps. Order and commands in `Tools/SkirmishAI/WallPlatform/README.md`.
+
+**Check it.**
+- `sh Tools/SkirmishAI/WallPlatform/run_wp_game.sh` builds all five on wall straights in a throwaway editor (`RTS_ToCopySmall`). It checks that the turrets are hidden while building and shown when built, fires debug shell hits, kills the platforms and follows the sink. Pictures and `result.json` go to `Saved/SkirmishAI/WallPlatform/test/`.
+- `run_skirmish_ai.ps1 -Suite WallPlatforms [-WallPlatformDesigns C] [-WallPlatformDifficulty Brutal]` runs the lobby AI on SK_Domruine with `-SkirmishTestWallPlatforms[=letters]`: the AI may only buy platforms, and only for mounts that can carry one. It needs `WALL_PLATFORM_DONE` in the log.
 
 ## Run and interpret the tests
 

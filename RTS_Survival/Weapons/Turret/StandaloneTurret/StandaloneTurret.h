@@ -15,6 +15,7 @@
 #include "RTS_Survival/Weapons/WeaponRangeData/WeaponRangeData.h"
 #include "RTS_Survival/Weapons/WeaponTargetingData/WeaponTargetingData.h"
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "StandaloneTurret.generated.h"
 
 class ASmallArmsProjectileManager;
@@ -151,6 +152,18 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Standalone Turret|Targeting")
 	void SetAutoEngageTargets(bool bUseLastTarget);
+
+	/** Register the supporting expansion during deferred spawn, before BeginPlay binds death listeners. */
+	void SetWallSupport(ABuildingExpansion& Wall);
+
+	friend class ASovietFlameTurret;
+	friend class ASovietShrapnelTurret;
+
+	/** Remove a mounted turret when its support is sold or removed without a death event. */
+	void RemoveWallTurret();
+#if RTS_WITH_MAP_TESTS
+	AActor* GetLastTestFireTarget() const { return M_LastTestFireTarget.Get(); }
+#endif
 
 	UFUNCTION(BlueprintCallable, Category="Standalone Turret|Targeting")
 	void SetEngageSpecificTarget(AActor* TargetActor);
@@ -318,6 +331,10 @@ protected:
 		FInitWeaponStateSplitterArchProjectile SplitterArchProjectileParameters) override;
 
 private:
+	bool bM_WallMounted = false;
+#if RTS_WITH_MAP_TESTS
+	TWeakObjectPtr<AActor> M_LastTestFireTarget;
+#endif
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category="Standalone Turret|Components",
 		meta=(AllowPrivateAccess="true"))
 	TObjectPtr<USkeletalMeshComponent> M_TurretMesh;
@@ -415,7 +432,7 @@ private:
 	static constexpr double M_WeaponSearchTimeInterval = 0.3;
 	static constexpr int32 M_TargetSearchResultCount = 3;
 
-	void BeginPlay_InitAnimationInstance();
+	virtual void BeginPlay_InitAnimationInstance();
 	void BeginPlay_InitRotationAudioComponent();
 	void BeginPlay_SetupUnitData();
 	void BeginPlay_InitTargetingAndCollision();
@@ -463,7 +480,7 @@ private:
 	bool GetIsTargetBelowMinimumRange(const FVector& TargetLocation) const;
 	void StopAllWeaponsFire(bool bInvalidateTarget);
 	void DisableAllWeapons();
-	void FireAllWeapons();
+	virtual void FireAllWeapons();
 	void AddInitializedWeapon(UWeaponState* Weapon);
 	void UpdateWeaponRangeBasedOnWeapons();
 	void SetupCallbackToProjectileManager();

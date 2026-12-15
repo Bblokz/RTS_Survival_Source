@@ -606,10 +606,7 @@ void ASkirmishEnemyController::SpawnHeadquarters(const FRotator& Facing)
 	}
 	// The Light Forge parent's graph names it a German light factory; the AI's truck is the Soviet HQ (crew, sell
 	// and HQ checks go by this subtype). Set after spawning, as the graph sets it in BeginPlay.
-	if (URTSComponent* const RTSComponent = HQ->FindComponentByClass<URTSComponent>())
-	{
-		RTSComponent->SetUnitSubtype(ENomadicSubtype::Nomadic_RusHq);
-	}
+	HQ->InitializeSovietHeadquarters();
 	const ECommandQueueError Error = HQ->CreateBuildingAtLocation(Ground, BuildRotation, true);
 	UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_START hq player=%d actor=%s at=(%.0f,%.0f,%.0f) yaw=%.0f order=%d"),
 	       GetControlledPlayer(), *HQ->GetName(), Ground.X, Ground.Y, Ground.Z, Yaw, static_cast<int32>(Error));

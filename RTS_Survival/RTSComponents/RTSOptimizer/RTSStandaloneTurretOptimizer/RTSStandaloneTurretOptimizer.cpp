@@ -27,6 +27,11 @@ void URTSStandaloneTurretOptimizer::DetermineOwnerOptimization(AActor* ValidOwne
 
 void URTSStandaloneTurretOptimizer::InFOVUpdateComponents()
 {
+	// SetOptimizationEnabled(false) restores presentation even from BeginDestroy, after the actor can be gone.
+	if (HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed) || not IsValid(GetOwner()))
+	{
+		return;
+	}
 	Super::InFOVUpdateComponents();
 	ApplyTurretOptimization(M_BaseTurretTickInterval, ERTSOptimizationDistance::InFOV);
 }

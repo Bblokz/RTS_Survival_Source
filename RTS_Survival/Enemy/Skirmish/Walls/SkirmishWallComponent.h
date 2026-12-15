@@ -3,12 +3,163 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "SkirmishWallLayout.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "SkirmishWallComponent.generated.h"
 
 class ABuildingExpansion;
 class ANomadicVehicle;
 class ASkirmishEnemyController;
 class UEnemyStrategicAIComponent;
+
+class AStandaloneTurret;
+
+/** @brief A purchasable wall upgrade. Costs use the same quarter points as the supporting walls. */
+USTRUCT()
+struct FSkirmishWallTurretOption
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	TSoftClassPtr<AStandaloneTurret> TurretClass;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 CostUnits = 8;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	float BuildSeconds = 10.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	float Weight = 1.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 MinimumBuildings = 2;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	float Scale = 0.4f;
+};
+
+/**
+ * @brief A wall gun platform (building expansion) the AI can raise on a standing wall straight instead of a turret:
+ * it attaches to the wall at PlatformMount and plays its construction (a VAT build) over BuildSeconds. Costs use the
+ * same quarter points as the walls. The platform's own turrets (53-K, mortar, DShKs) engage once it is built.
+ */
+USTRUCT()
+struct FSkirmishWallPlatformOption
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	TSoftClassPtr<ABuildingExpansion> PlatformClass;
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	int32 CostUnits = 24;
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	float BuildSeconds = 30.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	float Weight = 0.5f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	int32 MinimumBuildings = 5;
+};
+
+/** @brief Wall-local mounts, strategic priorities and difficulty limits for Soviet fortifications. */
+USTRUCT()
+struct FSkirmishWallTurretSettings
+{
+	GENERATED_BODY()
+
+	FSkirmishWallTurretSettings();
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	TArray<FSkirmishWallTurretOption> Options;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	TSoftObjectPtr<UMaterialInterface> FootingMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	TSoftObjectPtr<UStaticMesh> FootingMesh;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	FVector StraightMount = FVector(182., -590., 725.);
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	FVector CornerMount = FVector(110., 590., 731.);
+
+	// Wall gun platforms; only plain straights (no flag) carry one. Their option index follows the turret options.
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	TArray<FSkirmishWallPlatformOption> Platforms;
+
+	// Wall-local origin of a platform: the straight's footprint centre on the ground (its meshes are modelled there).
+	UPROPERTY(EditAnywhere, Category="Wall Platforms")
+	FVector PlatformMount = FVector(130., -590., 0.);
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	bool bAllowFlagStraights = true;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 NewToRTSPiecesPerTurret = 8;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 NormalPiecesPerTurret = 5;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 HardPiecesPerTurret = 3;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 BrutalPiecesPerTurret = 2;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 IronmanPiecesPerTurret = 2;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	float RetrySeconds = 30.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	float ThreatMemorySeconds = 120.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	float NearbyDistance = 2100.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 GiantGateScore = 100;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 FrontScore = 75;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 CornerScore = 60;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 RecentAttackScore = 50;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 GateScore = 40;
+
+	UPROPERTY(EditAnywhere, Category="Wall Turrets")
+	int32 NearbyPenalty = 80;
+};
+
+/** @brief Upgrade state travels with a retained wall, even if its ring changes shape. */
+struct FSkirmishWallMount
+{
+	TWeakObjectPtr<USceneComponent> Anchor;
+	TWeakObjectPtr<AStandaloneTurret> Turret;
+	int32 Option = INDEX_NONE;
+	int32 PaidUnits = 0;
+	float ReadyTime = 0.f;
+	float RetryTime = 0.f;
+	float LastWallHealth = 0.f;
+	float LastTurretHealth = 0.f;
+	bool bInstalled = false;
+	bool bReplacing = false;
+	TWeakObjectPtr<UStaticMeshComponent> Footing;
+	// A wall gun platform instead of a turret (Option >= the turret option count): spawned when bought, built over
+	// its build time, then bInstalled.
+	TWeakObjectPtr<ABuildingExpansion> Platform;
+	float StartTime = 0.f;
+};
 
 namespace SkirmishWalls
 {
@@ -30,6 +181,7 @@ enum class ESkirmishWallPieceStatus : uint8
 struct FSkirmishWallPieceState
 {
 	FSkirmishWallPiecePlan Plan;
+	FSkirmishWallMount Mount;
 	// A building expansion for the walls; an AWallGate for the gates, spawned once its build time is over (a wrecked
 	// gate stays here until its replacement starts and clears it).
 	TWeakObjectPtr<AActor> Actor;
@@ -47,6 +199,12 @@ struct FSkirmishWallPieceState
 /** What the rings have done over the match; read by the tests. */
 struct FSkirmishWallStats
 {
+	int32 TurretsStarted = 0;
+	int32 TurretsInstalled = 0;
+	int32 TurretsLost = 0;
+	int32 TurretsSold = 0;
+	int32 PlatformsStarted = 0;
+	int32 PlatformsBuilt = 0;
 	int32 Plans = 0;
 	int32 PiecesStarted = 0;
 	int32 PiecesFinished = 0;
@@ -58,6 +216,8 @@ struct FSkirmishWallStats
 struct FSkirmishWallRingState
 {
 	FSkirmishWallRing Ring;
+	// Game time of the last damage on each outward side.
+	TMap<int32, float> LastAttack;
 	TArray<FSkirmishWallPieceState> Pieces;
 	// The height the whole ring stands at, so the walkway runs level from piece to piece.
 	TOptional<float> GroundZ;
@@ -131,11 +291,40 @@ public:
 	 * grown past it. */
 	void DebugPushSide(int32 Side, int32 Steps);
 
+#if RTS_WITH_MAP_TESTS
+	/** @brief Keep the tested support in the plan while the AI replaces it at the same coordinates. */
+	void HoldLayoutForTurretTest()
+	{
+		M_NextReplanTime = TNumericLimits<float>::Max();
+	}
+#endif
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UPROPERTY(EditAnywhere, Category="Skirmish|Walls")
+	FSkirmishWallTurretSettings M_Turrets;
+
+	void UpdateTurrets(const ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy, float Now);
+	void UpdateMount(FSkirmishWallRingState& Ring, FSkirmishWallPieceState& Piece, float Now);
+	void RemoveMount(FSkirmishWallPieceState& Piece, UEnemyStrategicAIComponent* RefundTo);
+	bool InstallTurret(FSkirmishWallPieceState& Piece, int32 Player);
+	// Wall gun platforms (SkirmishWallPlatforms.cpp).
+	bool GetIsPlatformOption(int32 Option) const;
+	const FSkirmishWallPlatformOption* GetPlatformOption(int32 Option) const;
+	bool GetCanCarryPlatform(const FSkirmishWallPieceState& Piece) const;
+	/** @return Whether the platform was spawned on the wall and its construction started. */
+	bool StartPlatform(FSkirmishWallPieceState& Piece, int32 Player, float Now);
+	/** @brief Plays the platform's construction along its build time; finishes it when the time is up. */
+	void UpdatePlatformConstruction(FSkirmishWallPieceState& Piece, float Now);
+	/** @brief The wall was sold (bSold) or lost: the platform on it goes with it. */
+	static void RemovePlatform(FSkirmishWallMount& Mount, bool bSold);
+	/** @return Highest priority mount on a sufficiently complete ring, or nullptr at its difficulty limit. */
+	FSkirmishWallPieceState* FindMount(FSkirmishWallRingState& Ring, int32 Density, float Now) const;
+	void TryBuyTurret(FSkirmishWallPieceState& Piece, const ASkirmishEnemyController& Controller,
+	                  UEnemyStrategicAIComponent& Economy, float Now);
 	void Think();
 	void ThinkBaseRing(const ASkirmishEnemyController& Controller);
 	void ThinkKeepRing(const ASkirmishEnemyController& Controller);

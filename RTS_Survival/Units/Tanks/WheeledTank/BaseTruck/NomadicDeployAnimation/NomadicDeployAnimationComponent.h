@@ -66,6 +66,9 @@ public:
 	// The progress last written to the deploy mesh (0 = packed, 1 = built).
 	float GetProgress() const { return M_Progress; }
 
+	// Whether a deploy or pack-up is running (also while it holds at a progress cap).
+	bool GetIsPlaying() const { return M_Direction != 0.f; }
+
 	/**
 	 * @brief Playing toward built stops at this progress until the cap is raised; it only finishes once the cap is 1.
 	 * Building expansions that pay while they build raise it with each payment. Every play start resets it to 1.

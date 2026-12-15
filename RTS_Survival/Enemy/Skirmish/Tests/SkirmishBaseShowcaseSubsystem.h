@@ -7,6 +7,8 @@
 class ACameraActor;
 class ASkirmishEnemyController;
 class FJsonValue;
+struct FSkirmishWallPieceState;
+struct FSkirmishWallRingState;
 
 /** One picture of a showcase checkpoint: where the camera stands and what it is called on disk. */
 struct FSkirmishShowcaseShot
@@ -64,6 +66,21 @@ private:
 	void ReadSettings();
 	void ReadWallSettings();
 	void UpdateWallPush(float GameElapsed);
+	void ExerciseWallTurrets(float GameElapsed);
+	void ProbeTurretCombat(const FSkirmishWallPieceState& Piece, float GameElapsed);
+	void ProbeTurretReplacement(const FSkirmishWallRingState& Ring, float GameElapsed);
+	TWeakObjectPtr<AActor> M_ProbeWall;
+	TWeakObjectPtr<AActor> M_Intruder;
+	FVector M_DestroyedWallLocation = FVector::ZeroVector;
+	float M_ProbeStarted = 0.f;
+	float M_FirstFlameShot = 0.f;
+	float M_IntruderHealth = 0.f;
+	bool bM_CapturedFlame = false;
+	void FrameFlameProbe(const FSkirmishWallPieceState& Piece);
+	bool HasFlameDamage(const float GameElapsed);
+	float M_TurretKilled = 0.f;
+	bool bM_TestWallTurrets = false;
+	bool bM_WallKilled = false;
 	void ProtectHumanHq();
 	void LiftFogForPictures() const;
 	void HideAmbientClutter() const;

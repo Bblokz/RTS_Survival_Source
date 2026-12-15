@@ -192,6 +192,9 @@ public:
 	 */
 	virtual bool IsBuildingAbleToExpand() const override final;
 
+	/** @brief Replace the inherited forge setup once the Soviet HQ Blueprint has finished spawning. */
+	void InitializeSovietHeadquarters();
+
 	/** @return the Trainer component of this nomadic vehicle.
 	 * Allowed to return null to indicate that this vehicle cannot train.
 	 */

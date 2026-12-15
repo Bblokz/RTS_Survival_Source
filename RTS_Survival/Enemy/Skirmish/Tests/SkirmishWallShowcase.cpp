@@ -2,6 +2,8 @@
 
 #if RTS_WITH_MAP_TESTS
 #include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
@@ -142,6 +144,13 @@ namespace
 		if (const AActor* Actor = Piece.Actor.Get())
 		{
 			WallShowcase_AddActorJson(*Actor, *Json);
+			if (auto* Turret = Piece.Mount.Turret.Get(); IsValid(Turret) && Turret->IsUnitAlive())
+			{
+				Json->SetStringField(TEXT("turret"), Turret->GetName());
+				Json->SetNumberField(TEXT("turret_owner"), FRTSPlayers::GetOwningPlayerOfActor(Turret));
+				Json->SetBoolField(TEXT("attached"), Turret->GetAttachParentActor() == Actor);
+				Json->SetObjectField(TEXT("turret_transform"), WallShowcase_MakeTransformJson(Turret->GetActorTransform()));
+			}
 		}
 		return MakeShared<FJsonValueObject>(Json);
 	}
@@ -349,6 +358,10 @@ TSharedPtr<FJsonObject> SkirmishWallShowcase::MakeWallJson(const FSkirmishWallRi
 
 void SkirmishWallShowcase::AddStatsJson(const FSkirmishWallStats& Stats, FJsonObject& OutJson)
 {
+	OutJson.SetNumberField(TEXT("turrets_started"), Stats.TurretsStarted);
+	OutJson.SetNumberField(TEXT("turrets_installed"), Stats.TurretsInstalled);
+	OutJson.SetNumberField(TEXT("turrets_lost"), Stats.TurretsLost);
+	OutJson.SetNumberField(TEXT("turrets_sold"), Stats.TurretsSold);
 	OutJson.SetNumberField(TEXT("plans"), Stats.Plans);
 	OutJson.SetNumberField(TEXT("started"), Stats.PiecesStarted);
 	OutJson.SetNumberField(TEXT("finished"), Stats.PiecesFinished);
@@ -381,6 +394,17 @@ void SkirmishWallShowcase::AddWallShots(const FSkirmishWallRingState& Walls, con
 	if (bDetailShots)
 	{
 		WallShowcase_AddStraightShots(Walls, GroundZ, Player, FilePrefix, ViewPrefix, OutShots);
+		TSet<ESkirmishWallPiece> Pictured;
+		for (const auto& Piece : Walls.Pieces)
+		{
+			if (not Pictured.Contains(Piece.Plan.Kind) && Piece.Mount.Turret.IsValid() && Piece.Mount.Turret->IsUnitAlive())
+			{
+				const FVector At = Piece.Mount.Turret->GetActorLocation();
+				const FVector Eye = At + FVector(Piece.Plan.Outward * 850., 420.);
+				OutShots.Add(WallShowcase_MakeLookShot(Eye, At, Player, FilePrefix, ViewPrefix + FString::Printf(TEXT("_turret_%d"), static_cast<int32>(Piece.Plan.Kind))));
+				Pictured.Add(Piece.Plan.Kind);
+			}
+		}
 	}
 }
 

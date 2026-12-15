@@ -114,6 +114,21 @@ void AStandaloneTurret::PostInitializeComponents()
 	BP_PostInit();
 }
 
+void AStandaloneTurret::SetWallSupport(ABuildingExpansion& Wall)
+{
+	check(not HasActorBegunPlay());
+	bM_WallMounted = true;
+	// The wall's deck is above ground-level units, outside the flat-ground default aim arc.
+	constexpr float WallMinimumPitch = -35.f;
+	M_RotationSettings.MinimumPitchDegrees = FMath::Min(M_RotationSettings.MinimumPitchDegrees, WallMinimumPitch);
+	M_MutualDestructionBuildingExpansions.AddUnique(&Wall);
+}
+
+void AStandaloneTurret::RemoveWallTurret()
+{
+	UnitDies(ERTSDeathType::Scavenging);
+}
+
 void AStandaloneTurret::BeginPlay()
 {
 	Super::BeginPlay();
@@ -132,7 +147,7 @@ void AStandaloneTurret::BeginPlay()
 		return;
 	}
 
-	if (bM_AutoEngageOnBeginPlay)
+	if (bM_AutoEngageOnBeginPlay && not bM_WallMounted)
 	{
 		SetAutoEngageTargets(false);
 	}
@@ -277,6 +292,10 @@ void AStandaloneTurret::UnitDies(const ERTSDeathType DeathType)
 	}
 
 	DisableTurret();
+	if (bM_WallMounted && GetIsValidOptimizationComponent())
+	{
+		M_OptimizationComponent->SetOptimizationEnabled(false);
+	}
 	SetUnitDying();
 	if (GetIsValidRTSComponent())
 	{
@@ -553,6 +572,11 @@ void AStandaloneTurret::ApplyOptimizationDistance(
 
 void AStandaloneTurret::SetAutoEngageTargets(const bool bUseLastTarget)
 {
+	// Blueprint initialization can request targeting before the base class has its game unit manager.
+	if (bM_WallMounted && not HasActorBegunPlay())
+	{
+		return;
+	}
 	M_WeaponAIState = EWeaponAIState::AutoEngage;
 	StopAllWeaponsFire(not bUseLastTarget);
 	StartEngagementTimer();
@@ -838,7 +862,7 @@ void AStandaloneTurret::EngageCurrentTarget()
 	UpdateAimSolution();
 	if (not M_AimState.bIsAlignedToTarget)
 	{
-		StopAllWeaponsFire(false);
+		StopAllWeaponsFire(bM_WallMounted && not M_AimState.bIsTargetWithinPitchLimits && M_WeaponAIState == EWeaponAIState::AutoEngage);
 		return;
 	}
 
@@ -899,6 +923,10 @@ void AStandaloneTurret::OnTargetsFound(const TArray<AActor*>& Targets)
 			continue;
 		}
 
+		if (bM_WallMounted && (Target->GetActorLocation() - GetAimOriginLocation()).Rotation().Pitch < M_RotationSettings.MinimumPitchDegrees)
+		{
+			continue;
+		}
 		SetTargetActor(Target);
 		return;
 	}
@@ -1278,7 +1306,7 @@ void AStandaloneTurret::SetupTargetableCollision() const
 	M_TurretMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 	M_TurretMesh->SetCollisionResponseToChannel(COLLISION_OBJ_BUILDING_PLACEMENT, ECR_Overlap);
 	M_TurretMesh->SetGenerateOverlapEvents(true);
-	M_TurretMesh->SetCanEverAffectNavigation(true);
+	M_TurretMesh->SetCanEverAffectNavigation(not bM_WallMounted);
 	M_TurretMesh->SetReceivesDecals(true);
 
 	// The weapons of players hostile to the owner hit the turret.
@@ -1457,6 +1485,9 @@ void AStandaloneTurret::PlayWeaponAnimation(
 	const int32 WeaponCalibre)
 {
 	(void)WeaponCalibre;
+#if RTS_WITH_MAP_TESTS
+	M_LastTestFireTarget = GetCurrentTargetActor();
+#endif
 	if (not GetShouldPlayWeaponAnimation())
 	{
 		return;
