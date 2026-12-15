@@ -6,6 +6,8 @@
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RepairHelpers/RepairHelpers.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/RepairPostComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -205,6 +207,23 @@ void URepairComponent::RemoveRepairEquipment()
 void URepairComponent::MoveToRepairableActor_SetStatus(AActor* RepairableActor)
 {
 	M_RepairState = ERepairState::MovingToRepairableActor;
+	// A deployed HQ blocks navigation to its origin. Approach the facing edge instead of crossing the hall
+	// to reach the squad's rotating offset. A worker already within welding reach can begin immediately.
+	ANomadicVehicle* Building = Cast<ANomadicVehicle>(RepairableActor);
+	const ASquadController* Squad = M_OwnerSquadUnit->GetSquadControllerChecked();
+	if (IsValid(Building) && not Building->GetIsInTruckMode() && IsValid(Squad)
+		&& Squad->ActorHasTag(URepairPostComponent::WorkerTag))
+	{
+		if (GetIsRepairTargetInRange())
+		{
+			StartRepairTarget();
+			return;
+		}
+		const FVector Approach = M_OwnerSquadUnit->GetActorLocation() - Building->GetActorLocation();
+		M_RepairOffset = Approach.GetSafeNormal2D() * (Building->GetUnitRepairRadius() + RepairAcceptanceRadius);
+		MoveToRepairLocation_SetStatus();
+		return;
+	}
 	// First move to the repairable actor; Offset is only used for individual repair locations post reach.
 	// Calls back from the unit once movement is Finished; see OnFinishedMovementForRepairAbility.
 	M_OwnerSquadUnit->MoveToActorAndBindOnCompleted(RepairableActor, RepairAcceptanceRadius, EAbilityID::IdRepair);

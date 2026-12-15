@@ -106,6 +106,8 @@ namespace BxpConstructionRules
 		// --- Free-placed defenses ---
 		// Note that the default construction grid square is 200 in size.
 		{EBuildingExpansionType::BTX_37mmFlak, WithFootprint(FreeConstructionRules, 600.f, 600.f)},
+		{EBuildingExpansionType::BTX_GerRepairPost, WithFootprint(FreeConstructionRules, 700.f, 350.f)},
+		{EBuildingExpansionType::BTX_RusRepairPost, WithFootprint(FreeConstructionRules, 700.f, 350.f)},
 		{EBuildingExpansionType::BTX_20mmFlak, WithFootprint(FreeConstructionRules, 300.f, 300.f)},
 		{EBuildingExpansionType::BXT_88mmFlak, WithFootprint(FreeConstructionRules, 600.f, 600.f)},
 		{EBuildingExpansionType::BTX_Pak38, WithFootprint(FreeConstructionRules, 500.f, 500.f)},
@@ -114,7 +116,8 @@ namespace BxpConstructionRules
 		{EBuildingExpansionType::BTX_RusB4HowitzerPit, WithFootprint(FreeConstructionRules, 2000.f, 2000.f)},
 		{EBuildingExpansionType::BTX_GerCapturedB4Pit, WithFootprint(FreeConstructionRules, 2000.f, 2000.f)},
 		{EBuildingExpansionType::BTX_RusTurretPillbox, WithFootprint(FreeConstructionRules, 900.f, 900.f)},
-		{EBuildingExpansionType::BTX_GerPak40Pit, WithFootprint(FreeConstructionRules, 1000.f, 1000.f)},
+		// Raised Pak pit (2026-12-15): a 13 m concrete drum with five slab feet reaching out to about 8.8 m.
+		{EBuildingExpansionType::BTX_GerPak40Pit, WithFootprint(FreeConstructionRules, 1800.f, 1800.f)},
 		{EBuildingExpansionType::BTX_GerLeFH18Pit, WithFootprint(FreeConstructionRules, 1400.f, 1400.f)},
 		{EBuildingExpansionType::BTX_GerSFH18Pit, WithFootprint(FreeConstructionRules, 1400.f, 1400.f)},
 		// Small round MG pit: 2.8 m inside the bags, the earth berm runs out to about 7 m across.
@@ -137,7 +140,8 @@ namespace BxpConstructionRules
 		{EBuildingExpansionType::BTX_GerPuppchenPit, WithFootprint(FreeConstructionRules, 500.f, 500.f)},
 		{EBuildingExpansionType::BTX_GerPanzerschreckPit, WithFootprint(FreeConstructionRules, 400.f, 400.f)},
 		// Two four-metre-spaced MG rings plus their shared ammunition corridor fill an approximately 8 m square.
-		{EBuildingExpansionType::BTX_GerTwinMG42Pit, WithFootprint(FreeConstructionRules, 900.f, 900.f)},
+		// MG tower: deck 3.5 m across, claw foot reaching 3 m behind it.
+		{EBuildingExpansionType::BTX_GerTwinMG42Pit, WithFootprint(FreeConstructionRules, 500.f, 400.f)},
 		// The concrete block is 10.8 m across at its foot; the props and the rear ladder stand just outside it.
 		{EBuildingExpansionType::BTX_GerRailPakBunker, WithFootprint(FreeConstructionRules, 1250.f, 1250.f)},
 		// Footprints from the bunker meshes' bounds (Flakstand 14.7 x 17.3 m, Flakvierling 9.5 x 9.2 m, 38(t) 7.0 x 7.0 m).

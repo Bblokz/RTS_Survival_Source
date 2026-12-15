@@ -1,4 +1,5 @@
 ﻿#include "StrategicAIHelpers.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/RepairPostComponent.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/AsyncUnitDetailedState/AsyncUnitDetailedState.h"
 #include "RTS_Survival/Enemy/StrategicAI/Requests/StrategicAIRequests.h"
@@ -2305,7 +2306,8 @@ bool FStrategicAIHelpers::GetIsExcludedFromEnemyUnitPools(const AActor* UnitActo
 	{
 		return false;
 	}
-	if (UnitActor->ActorHasTag(SkirmishConstruction::ExpansionTruckTag)
+	if (UnitActor->ActorHasTag(URepairPostComponent::WorkerTag)
+		|| UnitActor->ActorHasTag(SkirmishConstruction::ExpansionTruckTag)
 		|| UnitActor->ActorHasTag(UFuelDeliveryDepotComponent::SupplyTruckTag)
 		|| UnitActor->ActorHasTag(SkirmishHarvesterEscort::EscortTag) || IsValid(UnitActor->FindComponentByClass<UHarvester>()))
 	{

@@ -1,6 +1,9 @@
 #include "SkirmishConstructionComponent.h"
 
 #include "SkirmishEnemyController.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "SkirmishDefenseLineComponent.h"
 #include "SkirmishScoutingComponent.h"
 #include "SkirmishSiteChecks.h"
@@ -129,6 +132,7 @@ namespace
 
 	const FRecipe Recipes[] =
 	{
+		{EBxp::BTX_RusRepairPost, TEXT("RusBuildings/RepairPost/Rus_Bxp_RepairPost"), 10, 15.f, {700, 350}, false},
 		// The barracks on its concrete plateau (child of Rus_Building_Barracks: same exit and trainer). The plateau
 		// (no collision) runs x -759..1199, y -507..502 with the drill square in front of the door: the footprint
 		// covers all of it so no neighbour stands on the square.
@@ -1150,6 +1154,72 @@ namespace
 		return {};
 	}
 
+	constexpr int32 RepairPostSlot = 0;
+
+	ANomadicVehicle* FindRepairHeadquarters(UWorld& World, const int32 Player)
+	{
+		for (TActorIterator<ANomadicVehicle> Truck(&World); Truck; ++Truck)
+		{
+			if (not Truck->IsUnitAlive() || not Truck->IsBuildingAbleToExpand()
+				|| FRTSPlayers::GetOwningPlayerOfActor(*Truck) != Player)
+			{
+				continue;
+			}
+			const URTSComponent* Identity = Truck->FindComponentByClass<URTSComponent>();
+			if (IsValid(Identity) && Identity->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_RusHq
+				&& Truck->GetBuildingExpansionItemAtIndex(RepairPostSlot)
+				&& not Truck->GetBuildingExpansionAtIndex(RepairPostSlot)
+				&& not Truck->HasBxpItemOfType(EBxp::BTX_RusRepairPost))
+			{
+				return *Truck;
+			}
+		}
+		return nullptr;
+	}
+
+	TOptional<FTransform> FindRepairPostSite(UWorld& World, const FConstructionSurvey& Survey,
+		const FRecipe& Recipe, const ANomadicVehicle& HQ, const USkirmishDefenseLineComponent* Lines)
+	{
+		const FVector Centre = HQ.GetBxpOwnerLocation();
+		constexpr float MinDistance = 1500.f;
+		constexpr float RingStep = 300.f;
+		constexpr int32 Directions = 24;
+		constexpr float AngleStep = 360.f / Directions;
+		for (float Radius = MinDistance; Radius <= HQ.GetBxpExpansionRange(); Radius += RingStep)
+		{
+			for (int32 Index = 0; Index < Directions; ++Index)
+			{
+				const FVector Site = Centre + FRotator(0.f, HQ.GetActorRotation().Yaw + AngleStep * Index, 0.f).Vector() * Radius;
+				const auto Placement = TryPlacementSite(World, Survey, Recipe, Site, Centre, Lines);
+				if (Placement.IsSet())
+				{
+					return Placement;
+				}
+			}
+		}
+		return {};
+	}
+
+	bool AttachRepairPost(UWorld& World, const int32 Player, ABuildingExpansion& Post)
+	{
+		ANomadicVehicle* HQ = FindRepairHeadquarters(World, Player);
+		if (not IsValid(HQ) || FVector::Dist2D(HQ->GetBxpOwnerLocation(), Post.GetActorLocation()) > HQ->GetBxpExpansionRange())
+		{
+			return false;
+		}
+		const auto Options = HQ->GetUnlockedBuildingExpansionTypes();
+		const FBxpOptionData* Option = Options.FindByPredicate([](const FBxpOptionData& Entry)
+		{
+			return Entry.ExpansionType == EBxp::BTX_RusRepairPost;
+		});
+		if (not Option)
+		{
+			return false;
+		}
+		HQ->OnBuildingExpansionCreated(&Post, RepairPostSlot, *Option, false, TScriptInterface<IBuildingExpansionOwner>(HQ));
+		return HQ->GetBuildingExpansionAtIndex(RepairPostSlot) == &Post;
+	}
+
 	// Production buildings share a yard on the side away from the nearest resource traffic.
 	float GetYardDirection(const FConstructionSurvey& Survey, const FVector& Anchor, const EBxp Type)
 	{
@@ -1606,6 +1676,39 @@ namespace
 		                          nullptr, nullptr, PreferredYaw);
 	}
 }
+
+#if RTS_WITH_MAP_TESTS
+// Use the planner's site, class, owner slot and construction path on the empty unit-test map.
+ABuildingExpansion* MapTest_BuildSovietRepairPost(UWorld& World, const int32 Player)
+{
+	ANomadicVehicle* HQ = FindRepairHeadquarters(World, Player);
+	const FRecipe* Recipe = FindRecipe(EBxp::BTX_RusRepairPost);
+	if (not IsValid(HQ) || not Recipe)
+	{
+		return nullptr;
+	}
+	FConstructionSurvey Survey;
+	Survey.Home = HQ->GetBxpOwnerLocation();
+	const auto Site = FindRepairPostSite(World, Survey, *Recipe, *HQ, nullptr);
+	UClass* Type = LoadClass<ABuildingExpansion>(nullptr, *GetRecipeClassPath(*Recipe));
+	if (not Site.IsSet() || not Type)
+	{
+		return nullptr;
+	}
+	ABuildingExpansion* Post = Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+		World, Type, Site.GetValue(), Player, ESpawnActorCollisionHandlingMethod::AlwaysSpawn, [](AActor& Actor)
+		{
+			CastChecked<ABuildingExpansion>(&Actor)->PrepareForStandaloneConstruction();
+		}));
+	if (not IsValid(Post) || not AttachRepairPost(World, Player, *Post))
+	{
+		return nullptr;
+	}
+	Post->StartFieldDefenseConstruction(Site->GetLocation(), Site->Rotator());
+	Post->FinishFieldDefenseConstruction();
+	return Post;
+}
+#endif
 
 TArray<EBuildingExpansionType> SkirmishConstruction::MakeBuildOrder(
 	const ESkirmishBuildFocus Focus, const ESkirmishPersonality Personality)
@@ -2228,7 +2331,13 @@ EBuildingExpansionType USkirmishConstructionComponent::ChooseNextBuilding(const 
 	{
 		return EBxp::BTX_RusIndustrialRefinery;
 	}
-	const TArray<EBxp> Order = SkirmishConstruction::MakeBuildOrder(Controller.GetBuildFocus(), Controller.GetPersonality());
+	TArray<EBxp> Order = SkirmishConstruction::MakeBuildOrder(Controller.GetBuildFocus(), Controller.GetPersonality());
+	// Only lobby bases with a deployed HQ have this slot. A base without a truck keeps its normal build order.
+	if (Survey.BuildingCounts.FindRef(EBxp::BTX_RusRepairPost) == 0
+		&& FindRepairHeadquarters(*GetWorld(), Controller.GetControlledPlayer()))
+	{
+		Order.Insert(EBxp::BTX_RusRepairPost, Order.Find(EBxp::BTX_RusIndustrialRefinery) + 1);
+	}
 	// A type the order names twice (the barracks) is wanted twice: counted up as the order is read.
 	TMap<EBxp, int32> WantedCounts;
 	for (const EBxp Type : Order)
@@ -2306,6 +2415,12 @@ bool USkirmishConstructionComponent::TryStartBuilding(const ASkirmishEnemyContro
 		UE_LOG(LogSkirmishConstruction, Warning, TEXT("SKIRMISH_CONSTRUCTION_TYPE_MISMATCH building=%s wanted=%d reports=%d"),
 		       *GetNameSafe(Building), static_cast<int32>(Type), static_cast<int32>(Building->GetBuildingExpansionType()));
 	}
+	if (Type == EBxp::BTX_RusRepairPost && not AttachRepairPost(*GetWorld(), Controller.GetControlledPlayer(), *Building))
+	{
+		Building->Destroy();
+		Economy.AddBuildingPoints(Recipe->Cost);
+		return false;
+	}
 	Building->StartFieldDefenseConstruction(Site.GetValue().GetLocation(), Site.GetValue().Rotator());
 	if (Building->GetBuildingExpansionStatus() != EBuildingExpansionStatus::BXS_BeingBuild)
 	{
@@ -2343,6 +2458,11 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 	const bool bRefinery = Type == EBxp::BTX_RusIndustrialRefinery;
 	const bool bDefense = Recipe->bFacesThreat;
 	const USkirmishDefenseLineComponent* DefenseLines = Controller.FindComponentByClass<USkirmishDefenseLineComponent>();
+	if (Type == EBxp::BTX_RusRepairPost)
+	{
+		ANomadicVehicle* HQ = FindRepairHeadquarters(World, Controller.GetControlledPlayer());
+		return IsValid(HQ) ? FindRepairPostSite(World, Survey, *Recipe, *HQ, DefenseLines) : TOptional<FTransform>();
+	}
 	if (Type == EBxp::BTX_RusBoforsPosition)
 	{
 		const USkirmishPerceptionComponent* Perception = Controller.FindComponentByClass<USkirmishPerceptionComponent>();

@@ -7,6 +7,7 @@
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 
 #include "BuildingExpansionEnums.h"
+#include "RepairPostComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "BXPConstructionRules/BXPConstructionRules.h"
@@ -15,6 +16,7 @@
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Collapse/DestroySpawnActorsParameters.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Behaviours/Behaviour.h"
 #include "RTS_Survival/Buildings/EnergyComponent/BuildingExpansionEnergyComponent.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/PitDefense/PitDefenseComponent.h"
 #include "RTS_Survival/Collapse/CollapseBySwapParameters.h"
@@ -381,6 +383,13 @@ void ABuildingExpansion::StartFieldDefenseConstruction(const FVector& Location, 
 	SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
 
+	if (GetFieldDefenseUsesDeployAnimation())
+	{
+		FBuildingExpansionNavFootprint::EnableOnPlacement(*this);
+		StartFieldDefenseDeployAnimation();
+		BP_OnStartBxpConstruction();
+		return;
+	}
 	BuildingMeshComponent->SetStaticMesh(M_ConstructionMesh);
 	FBuildingExpansionNavFootprint::EnableOnPlacement(*this);
 	// The queue item drives the progress: the materials are cached here and revealed by each progress sync.
@@ -419,6 +428,11 @@ void ABuildingExpansion::SyncFieldDefenseConstructionProgress(
 		M_ProgressBarWidget->SyncProgressBar(TotalConstructionTime, ElapsedConstructionTime, bIsPaused);
 	}
 	const float ConstructionProgress = FMath::Clamp(ElapsedConstructionTime / TotalConstructionTime, 0.f, 1.f);
+	if (GetFieldDefenseUsesDeployAnimation())
+	{
+		SyncFieldDefenseDeployAnimation(ConstructionProgress, TotalConstructionTime, bIsPaused);
+		return;
+	}
 	RevealCachedMaterialsUpTo(FMath::FloorToInt32(ConstructionProgress * M_CachedOriginalMaterials.Num()));
 }
 
@@ -426,6 +440,12 @@ void ABuildingExpansion::FinishFieldDefenseConstruction()
 {
 	if (not bM_IsFieldDefense || M_StatusBuildingExpansion != EBuildingExpansionStatus::BXS_BeingBuild)
 	{
+		return;
+	}
+	if (GetFieldDefenseUsesDeployAnimation())
+	{
+		FinishFieldDefenseDeployAnimation();
+		OnFinishedExpansionConstruction();
 		return;
 	}
 	RevealCachedMaterialsUpTo(M_CachedOriginalMaterials.Num());
@@ -848,6 +868,10 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 	if (not IsUnitAlive())
 	{
 		return;
+	}
+	if (URepairPostComponent* Post = FindComponentByClass<URepairPostComponent>())
+	{
+		Post->DisbandCrew();
 	}
 	DisableCargoComponent();
 	if (IsValid(M_FieldDefenseTrainer))
@@ -1455,6 +1479,7 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 	ApplyGlobalAbilityCooldownBonus();
 	ApplyPanzerwerferReloadBonus();
 	ApplySchuerzenRackBonus();
+	AddBehavioursWhenBuilt();
 	M_VatLoopMeshes.ShowAndRestart(GetWorld());
 	CraneRig_ShowAtRest();
 	InitFieldDefenseTrainer();
@@ -2538,6 +2563,85 @@ bool ABuildingExpansion::GetUsesDeployAnimation() const
 {
 	return not bM_IsFieldDefense && IsValid(M_DeployAnimationComponent) &&
 		M_DeployAnimationComponent->GetHasDeployAnimation();
+}
+
+void ABuildingExpansion::AddBehavioursWhenBuilt()
+{
+	if (BehavioursWhenBuilt.IsEmpty() || not GetIsValidBehaviourComponent())
+	{
+		return;
+	}
+	for (const TSubclassOf<UBehaviour>& BehaviourClass : BehavioursWhenBuilt)
+	{
+		if (not BehaviourClass || IsValid(BehaviourComponent->GetBehaviourByClass(BehaviourClass)))
+		{
+			continue;
+		}
+		BehaviourComponent->AddBehaviour(BehaviourClass);
+	}
+}
+
+bool ABuildingExpansion::GetFieldDefenseUsesDeployAnimation() const
+{
+	return bM_IsFieldDefense && IsValid(M_DeployAnimationComponent) &&
+		M_DeployAnimationComponent->GetHasDeployAnimation();
+}
+
+void ABuildingExpansion::StartFieldDefenseDeployAnimation()
+{
+	SetMeshToBuildingMesh();
+	// The building mesh keeps its collision but is not drawn while the deploy mesh animates.
+	BuildingMeshComponent->SetVisibility(false);
+	constexpr float NewConstructionProgress = 0.f;
+	constexpr bool bTowardBuilt = true;
+	M_DeployAnimationComponent->PlayFromProgress(
+		NewConstructionProgress, bTowardBuilt, M_BuildingTime,
+		FOnNomadicDeployAnimationFinished::CreateUObject(this, &ABuildingExpansion::OnFieldDefenseDeployReachedEnd));
+	// Nothing moves until the queue reports progress.
+	M_DeployAnimationComponent->SetProgressCap(NewConstructionProgress);
+}
+
+void ABuildingExpansion::SyncFieldDefenseDeployAnimation(const float ConstructionProgress,
+                                                         const float TotalConstructionTime, const bool bIsPaused)
+{
+	// The queue syncs about once a second: the deploy may run this far ahead of the last sync.
+	constexpr float LeadSeconds = 1.25f;
+	// Further behind than this (a resumed or reloaded construction), the deploy jumps to the queue's progress.
+	constexpr float MaxLagSeconds = 2.f;
+	const float ShownProgress = M_DeployAnimationComponent->GetProgress();
+	if (not M_DeployAnimationComponent->GetIsPlaying() ||
+		(ConstructionProgress - ShownProgress) * TotalConstructionTime > MaxLagSeconds)
+	{
+		if (ShownProgress >= 1.f && not M_DeployAnimationComponent->GetIsPlaying())
+		{
+			// Reached the end already; the building mesh shows until the queue finishes.
+			return;
+		}
+		constexpr bool bTowardBuilt = true;
+		M_DeployAnimationComponent->PlayFromProgress(
+			FMath::Max(ShownProgress, ConstructionProgress), bTowardBuilt, TotalConstructionTime,
+			FOnNomadicDeployAnimationFinished::CreateUObject(this,
+			                                                 &ABuildingExpansion::OnFieldDefenseDeployReachedEnd));
+	}
+	const float LeadProgress = bIsPaused ? ShownProgress : ConstructionProgress + LeadSeconds / TotalConstructionTime;
+	M_DeployAnimationComponent->SetProgressCap(FMath::Min(LeadProgress, 1.f));
+}
+
+void ABuildingExpansion::OnFieldDefenseDeployReachedEnd()
+{
+	if (GetIsValidBuildingMeshComponent())
+	{
+		BuildingMeshComponent->SetVisibility(true);
+	}
+}
+
+void ABuildingExpansion::FinishFieldDefenseDeployAnimation()
+{
+	M_DeployAnimationComponent->StopAndHide();
+	if (GetIsValidBuildingMeshComponent())
+	{
+		BuildingMeshComponent->SetVisibility(true);
+	}
 }
 
 void ABuildingExpansion::StartDeployAnimationConstruction(const float StartProgress)
