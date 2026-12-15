@@ -37,9 +37,13 @@ W.MAP_PATH = MAP_PATH
 W.LAYOUT_FILE = SAVED + "terrain/GH_layout.json"
 W.SHOTS = SAVED + "shots/"
 W.LANDSCAPE_LABEL = PREFIX + "Landscape"
-W.LANDSCAPE_MATERIAL = LS + "MI_RTS_Landscape_Berlin"
+# landscape pass 2026-12-13: the greenhouse's own master (Docs/Landscape/ls_greenhouse_build.py), the six Berlin layers
+# plus four greenhouse ones; the shared MI_RTS_Landscape_Berlin is not used here any more
+LS_GH = "/Game/RTS_Survival/Materials/ground/Landscape/Greenhouse/"
+W.LANDSCAPE_MATERIAL = LS_GH + "MI_RTS_Landscape_Greenhouse"
 W.LAYER_INFOS = {name: LS + "DATA/%s_LayerInfo" % name for name in
                  ("BerlinRubble", "BerlinAsh", "BerlinCobble", "BerlinGlass", "BerlinScrub", "BerlinMud")}
+W.LAYER_INFOS.update({name: LS_GH + "DATA/%s_LayerInfo" % name for name in ("GHMoss", "GHLeaf", "GHGravel", "GHPeat")})
 W.PREFIX, W.FOLDER = PREFIX, FOLDER
 W.Z_LOW, W.Z_HIGH = -1500.0, 3600.0
 W.NAV_LOW, W.NAV_HIGH = -1300.0, 2400.0     # floors from -7 m (orchid court) to +9 m (nursery plateau)
@@ -332,8 +336,10 @@ def step_duplicate():
 
 
 def step_lighting():
-    """Filtered greenhouse daylight: Ger_Berlin's overcast base (dom_map_build.step_lighting), a little warmer and
-    brighter, sun from the south-west so walls throw their shadows away from the camera."""
+    """Crimson evening (owner 2026-12-12: "adjust the lighting so it looks a bit like crimson evening"; was filtered
+    daylight): a low red sun, 28 degrees up on the same bearing (lower lays the 20 m walls' shadows over whole rooms),
+    a cool violet sky fill so the shade reads as dusk, warmer white balance and a touch more saturation. The yaw is
+    unchanged, so walls still throw their shadows away from the camera."""
     W.require_map()
     report = []
     for actor in W.all_actors():
@@ -586,11 +592,40 @@ def step_cover():
     log("cover: removed %d, placed %d %s, missing %s" % (removed, placed, counts, sorted(missing) or "none"))
 
 
+def step_decals():
+    """Round 2d: broken-glass ground decals of the dress file (gh_decal_build.py makes the materials). A decal
+    projects straight down; the decal colour carries brightness (G), mirror (B) and opacity (A) for the master."""
+    W.require_map()
+    removed = W.clear_prefix(PREFIX + "Decal_")
+    mats, missing, counts = {}, set(), {}
+    for i, e in enumerate(dress().get("decals", [])):
+        if e["mat"] not in mats:
+            mats[e["mat"]] = unreal.load_asset(e["mat"]) if unreal.EditorAssetLibrary.does_asset_exist(e["mat"]) else None
+        if mats[e["mat"]] is None:
+            missing.add(e["mat"].rsplit("/", 1)[1])
+            continue
+        actor = actors_sub().spawn_actor_from_class(unreal.DecalActor, unreal.Vector(e["x"], e["y"], e["z"] + e.get("lift", 20.0)),
+                                                    unreal.Rotator(0.0, -90.0, e["yaw"]))
+        comp = actor.decal
+        comp.set_decal_material(mats[e["mat"]])
+        along, across = e.get("size_xy", (e["size"], e["size"]))        # round 3 strips: length along the yaw, width
+        comp.set_editor_property("decal_size", unreal.Vector(float(e.get("depth", 140.0)), across / 2.0, along / 2.0))
+        comp.set_editor_property("sort_order", e.get("sort", 1))
+        comp.set_fade_screen_size(0.003)
+        if "color" in e:
+            comp.set_editor_property("decal_color", unreal.LinearColor(*e["color"]))
+        actor.set_actor_label("%sDecal_%s_%04d" % (PREFIX, e["kind"], i))
+        actor.set_folder_path(FOLDER + "Decals/" + e["kind"])
+        counts[e["kind"]] = counts.get(e["kind"], 0) + 1
+    log("decals: removed %d, placed %s, missing %s" % (removed, counts, sorted(missing) or "none"))
+
+
 def step_dress():
     step_navboxes()
     step_instances()
     step_skeletal()
     step_cover()
+    step_decals()
     log("dress done")
 
 

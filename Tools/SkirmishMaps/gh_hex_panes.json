@@ -1,0 +1,256 @@
+{
+ "note": "glass cells of the honeycomb curtains, Unreal local cm (x along the 5 m module, +y = inside / lean side, z up); from r2_out FBX via gh_hex_panes_dump_blender.py",
+ "pane_width_cm": 224.0,
+ "pane_height_cm": 258.7,
+ "meshes": {
+  "SM_GH_Curtain_Hex_A": [
+   {
+    "row": 0,
+    "x_cm": 375.0,
+    "y_cm": -0.0,
+    "z_cm": 244.3,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 1,
+    "x_cm": 0.0,
+    "y_cm": -0.0,
+    "z_cm": 450.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 1,
+    "x_cm": 500.0,
+    "y_cm": -0.0,
+    "z_cm": 450.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 0.0,
+    "y_cm": -0.0,
+    "z_cm": 883.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 250.0,
+    "y_cm": -0.0,
+    "z_cm": 893.9,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 500.0,
+    "y_cm": -0.0,
+    "z_cm": 904.6,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 4,
+    "x_cm": 375.0,
+    "y_cm": -0.0,
+    "z_cm": 1072.2,
+    "intact": false,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 5,
+    "x_cm": 250.0,
+    "y_cm": -0.0,
+    "z_cm": 1269.2,
+    "intact": false,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 6,
+    "x_cm": 375.0,
+    "y_cm": -0.0,
+    "z_cm": 1543.4,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 7,
+    "x_cm": 250.0,
+    "y_cm": -0.0,
+    "z_cm": 1759.9,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 8,
+    "x_cm": 125.0,
+    "y_cm": -0.0,
+    "z_cm": 1976.4,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 9,
+    "x_cm": 250.0,
+    "y_cm": 49.5,
+    "z_cm": 2165.1,
+    "intact": true,
+    "seam": false,
+    "lean": true
+   },
+   {
+    "row": 10,
+    "x_cm": 375.0,
+    "y_cm": 177.7,
+    "z_cm": 2348.2,
+    "intact": true,
+    "seam": false,
+    "lean": true
+   }
+  ],
+  "SM_GH_Curtain_Hex_B": [
+   {
+    "row": 0,
+    "x_cm": 125.0,
+    "y_cm": -0.0,
+    "z_cm": 244.3,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 0,
+    "x_cm": 375.0,
+    "y_cm": -0.0,
+    "z_cm": 216.6,
+    "intact": false,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 1,
+    "x_cm": 0.0,
+    "y_cm": -0.0,
+    "z_cm": 450.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 1,
+    "x_cm": 250.0,
+    "y_cm": -0.0,
+    "z_cm": 435.2,
+    "intact": false,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 1,
+    "x_cm": 500.0,
+    "y_cm": -0.0,
+    "z_cm": 450.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 0.0,
+    "y_cm": -0.0,
+    "z_cm": 883.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 250.0,
+    "y_cm": -0.0,
+    "z_cm": 893.9,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 500.0,
+    "y_cm": -0.0,
+    "z_cm": 904.6,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 6,
+    "x_cm": 125.0,
+    "y_cm": -0.0,
+    "z_cm": 1543.4,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   },
+   {
+    "row": 7,
+    "x_cm": 250.0,
+    "y_cm": -0.0,
+    "z_cm": 1759.9,
+    "intact": true,
+    "seam": false,
+    "lean": false
+   }
+  ],
+  "SM_GH_Curtain_Hex_C": [
+   {
+    "row": 1,
+    "x_cm": 0.0,
+    "y_cm": -0.0,
+    "z_cm": 450.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 1,
+    "x_cm": 500.0,
+    "y_cm": -0.0,
+    "z_cm": 450.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 0.0,
+    "y_cm": -0.0,
+    "z_cm": 883.1,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   },
+   {
+    "row": 3,
+    "x_cm": 500.0,
+    "y_cm": -0.0,
+    "z_cm": 904.6,
+    "intact": true,
+    "seam": true,
+    "lean": false
+   }
+  ]
+ }
+}

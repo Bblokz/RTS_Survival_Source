@@ -177,7 +177,12 @@ if os.environ.get('DOM_COVER') in ('M', 'H'):
 # 2026-12-10: GH_COVER=W / G tests the SK_Greenhouse round 2 pieces (Tools/SkirmishMaps/gh_r2_build.py, saved Blueprints).
 #   W: BP_GH_Cover_* (AnySide): medium and heavy break them, a Luchs goes round, low / medium cover.
 #   G: BP_GH_RoofFall_* (AnyVehicle): fallen roof glazing, every vehicle crushes it.
-if os.environ.get('GH_COVER') in ('W', 'G'):
+# 2026-12-11: GH_COVER=H / T tests the round 2d pieces the same way.
+#   H: BP_GH_Cover_Hex_* (a 4 m side of the hexagon wall plan) and BP_GH_Cover_HexCorner_* (two 2 m legs at 120
+#      degrees). A corner stands with its first leg across the lane between two straight pieces; its second leg
+#      runs off at 60 degrees behind the row.
+#   T: BP_GH_RoofFall_Hex_* (whole cells of the honeycomb roof, AnyVehicle).
+if os.environ.get('GH_COVER') in ('W', 'G', 'H', 'T'):
     GC = '/Game/RTS_Survival/Blueprints/Environment/Greenhouse/Cover/BP_GH_'
     KIT_GH = json.load(open('D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/Greenhouse/Model/gh_r2_kit.json'))['meshes']
     FROM_DISK = True
@@ -189,7 +194,46 @@ if os.environ.get('GH_COVER') in ('W', 'G'):
         (x0, y0), (_, y1) = spec['path_cm'][0], spec['path_cm'][1]
         return (GC + name, 'Y', float(x0), float(y0), float(y1), kind)
 
-    if os.environ.get('GH_COVER') == 'W':
+    if os.environ.get('GH_COVER') == 'H':
+        FENCES = {key: _gh_piece('Cover_' + name, 'concrete') for key, name in (
+            ('hex_a', 'Hex_A'), ('hex_b', 'Hex_B'), ('hexcorner_a', 'HexCorner_A'), ('hexcorner_b', 'HexCorner_B'),
+            ('low_a', 'Low_A'))}
+        FLANKS = {'hexcorner_a': 'hex_b', 'hexcorner_b': 'low_a'}
+        FLANK_COUNT = 2
+        LANES = {
+            'hex_a_pziv': (0, 'hex_a', 'PzIV_G', 1, 'breach'),
+            'hex_b_tiger': (2800, 'hex_b', 'TigerH1', 1, 'breach'),
+            'hexcorner_a_pziv': (5600, 'hexcorner_a', 'PzIV_G', 1, 'breach'),
+            'hexcorner_b_tiger': (8400, 'hexcorner_b', 'TigerH1', 1, 'breach'),
+            'hex_a_luchs': (11200, 'hex_a', 'Luchs', 1, 'blocked'),
+            'hexcorner_b_luchs': (14000, 'hexcorner_b', 'Luchs', 1, 'blocked'),
+            'hexcorner_a_enemy_pziv': (-16000, 'hexcorner_a', 'PzIV_G', 2, 'breach'),
+            'hexcorner_a_luchs': (16800, 'hexcorner_a', 'Luchs', 1, 'blocked'),
+            'hex_b_luchs': (-2800, 'hex_b', 'Luchs', 1, 'blocked'),
+        }
+        KILLS = {'hexcorner_a': 20200, 'hexcorner_b': 21600, 'hex_a': 23000, 'hex_b': 24400}
+        COVER_LANES = {'hex_a_luchs': 'med', 'hex_b_luchs': 'med', 'hexcorner_a_luchs': 'med', 'hexcorner_b_luchs': 'low'}
+        SHOTS = {'hex_a': -8000, 'hexcorner_a': -10600}
+        SHOT_POINTS = ((-90.0, 33.0), (70.0, 45.0))
+        DOM_QUERIERS = {'PlayerHeavy': 'hex_b_tiger', 'PlayerMedium': 'hex_a_pziv', 'PlayerLight': 'hex_a_luchs',
+                        'EnemyMedium': 'hexcorner_a_enemy_pziv'}
+    elif os.environ.get('GH_COVER') == 'T':
+        FENCES = {key: _gh_piece('RoofFall_' + name, 'wire') for key, name in (
+            ('roofhex_a', 'Hex_A'), ('roofhex_b', 'Hex_B'), ('roofhex_c', 'Hex_C'))}
+        LANES = {
+            'roofhex_a_luchs': (0, 'roofhex_a', 'Luchs', 1, 'breach'),
+            'roofhex_b_pziv': (2800, 'roofhex_b', 'PzIV_G', 1, 'breach'),
+            'roofhex_c_tiger': (5600, 'roofhex_c', 'TigerH1', 1, 'breach'),
+            'roofhex_c_luchs': (8400, 'roofhex_c', 'Luchs', 1, 'breach'),
+            'roofhex_b_enemy_pziv': (-16000, 'roofhex_b', 'PzIV_G', 2, 'breach'),
+        }
+        KILLS = {'roofhex_a': 20400, 'roofhex_b': 22800, 'roofhex_c': 25200}
+        SHOTS = {'roofhex_b': -8000, 'roofhex_c': -10600}
+        SHOT_POINTS = ((-60.0, 25.0), (60.0, 30.0))
+        SHOT_Z_20 = 25.0
+        DOM_QUERIERS = {'PlayerHeavy': 'roofhex_c_tiger', 'PlayerMedium': 'roofhex_b_pziv', 'PlayerLight': 'roofhex_a_luchs',
+                        'EnemyMedium': 'roofhex_b_enemy_pziv'}
+    elif os.environ.get('GH_COVER') == 'W':
         FENCES = {key: _gh_piece('Cover_' + name, 'concrete') for key, name in (
             ('low_a', 'Low_A'), ('low_b', 'Low_B'), ('low_c', 'Low_C'), ('corner_a', 'Corner_A'),
             ('bench_a', 'Bench_A'), ('bench_b', 'Bench_B'), ('med_a', 'Med_A'), ('med_b', 'Med_B'))}
@@ -208,7 +252,11 @@ if os.environ.get('GH_COVER') in ('W', 'G'):
         # the cover finder traces the drawn mesh (not the hulls) at 30, 90 and 144 cm: benches and both glazed
         # walls are in, after the first models gave a soldier nothing to hide behind (2026-12-10)
         COVER_LANES = {'low_c_luchs': 'low', 'med_b_luchs': 'med', 'bench_a_luchs': 'low', 'med_a_luchs': 'med'}
-        ROW_SHIFT_Y = {8400: 70.0, -2800: 70.0}
+        # both Med rows stand on the grid line y 0 again: the cover finder's far look along the grid axes finds them
+        # there (2026-12-10). GH_ROW_SHIFT='8400:40,-2800:185' moves them to try other spots of the old blind band.
+        ROW_SHIFT_Y = {8400: 0.0, -2800: 0.0}
+        for _pair in filter(None, os.environ.get('GH_ROW_SHIFT', '').split(',')):
+            ROW_SHIFT_Y[int(_pair.split(':')[0])] = float(_pair.split(':')[1])
         SHOTS = {'low_a': -8000, 'med_a': -10600}
         SHOT_POINTS = ((-90.0, 33.0), (70.0, 45.0))
         DOM_QUERIERS = {'PlayerHeavy': 'med_a_tiger', 'PlayerMedium': 'low_a_pziv', 'PlayerLight': 'low_c_luchs',
@@ -230,10 +278,55 @@ if os.environ.get('GH_COVER') in ('W', 'G'):
         DOM_QUERIERS = {'PlayerHeavy': 'roof_c_tiger', 'PlayerMedium': 'roof_b_pziv', 'PlayerLight': 'roof_a_luchs',
                         'EnemyMedium': 'roof_d_enemy_pziv'}
     CRUMBLE_FENCES = tuple(FENCES)
+# 2026-12-11: GH_COVER=P tests the SK_Greenhouse room props (Tools/SkirmishMaps/gh_props_build.py, saved Blueprints).
+#   coverM props (BP_GHP_HeatingPipes / PalletRack / SaplingCrates / PotPallets, AnySide): medium + heavy break them,
+#   a Luchs goes round, crouch cover. glass props (BP_GHP_Trolleys / WardianCases / GardenClutter, AnyVehicle): every
+#   vehicle crushes them. Rows of chained copies along the long axis (props_ue.json path); lanes 32 m apart because
+#   a row of the 8.8 m pipes is ~25 m long. The curved peat sack wall chains end to end (both ends at x ~ -60).
+if os.environ.get('GH_COVER') == 'P':
+    GPP = '/Game/RTS_Survival/Blueprints/Environment/Greenhouse/Props/BP_GHP_'
+    KIT_P = json.load(open('D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/Greenhouse/Props/props_ue.json'))
+    FROM_DISK = True
+    FLANKS = {}
+    MIN_ROW = 2000.0
+
+    def _gh_prop(name, kind):
+        ys = [p[1] for p in KIT_P['SM_GHP_' + name]['path_cm']]
+        return (GPP + name, 'Y', float(KIT_P['SM_GHP_' + name]['path_cm'][0][0]), float(min(ys)), float(max(ys)), kind)
+
+    FENCES = {'pipes': _gh_prop('HeatingPipes', 'concrete'), 'rack': _gh_prop('PalletRack', 'concrete'),
+              'crates': _gh_prop('SaplingCrates', 'concrete'), 'pots': _gh_prop('PotPallets', 'concrete'),
+              'trolleys': _gh_prop('Trolleys', 'wire'), 'cases': _gh_prop('WardianCases', 'wire'),
+              'clutter': _gh_prop('GardenClutter', 'wire'), 'sacks': _gh_prop('PeatSacks', 'concrete')}
+    LANES = {
+        'pipes_pziv': (0, 'pipes', 'PzIV_G', 1, 'breach'),
+        'rack_tiger': (3200, 'rack', 'TigerH1', 1, 'breach'),
+        'crates_pziv': (6400, 'crates', 'PzIV_G', 1, 'breach'),
+        'pots_luchs': (9600, 'pots', 'Luchs', 1, 'blocked'),
+        'pipes_luchs': (12800, 'pipes', 'Luchs', 1, 'blocked'),
+        'trolleys_luchs': (16000, 'trolleys', 'Luchs', 1, 'breach'),
+        'cases_pziv': (19200, 'cases', 'PzIV_G', 1, 'breach'),
+        'clutter_tiger': (22400, 'clutter', 'TigerH1', 1, 'breach'),
+        'pots_enemy_pziv': (-16000, 'pots', 'PzIV_G', 2, 'breach'),
+        'sacks_pziv': (-3400, 'sacks', 'PzIV_G', 1, 'breach'),
+        'sacks_luchs': (-5900, 'sacks', 'Luchs', 1, 'blocked'),
+        'crates_luchs': (35200, 'crates', 'Luchs', 1, 'blocked'),
+    }
+    KILLS = {'pipes': 26000, 'crates': 27400, 'cases': 28800, 'sacks': 30200}
+    # crates_luchs is a drive lane only: single crates are 0.7 m, under the 90 cm crouch trace (run gh_props_p3 found
+    # no cover points beside a row of them), so the crates are not counted as cover.
+    COVER_LANES = {'pots_luchs': 'low', 'pipes_luchs': 'low', 'sacks_luchs': 'low'}
+    SHOTS = {'pipes': -8000, 'trolleys': -10600}
+    SHOT_POINTS = ((-60.0, 40.0), (60.0, 60.0))
+    SHOT_Z_20 = 60.0
+    DOM_QUERIERS = {'PlayerHeavy': 'rack_tiger', 'PlayerMedium': 'pipes_pziv', 'PlayerLight': 'pipes_luchs',
+                    'EnemyMedium': 'pots_enemy_pziv'}
+    CRUMBLE_FENCES = tuple(FENCES)
 COVER_LANES = globals().get('COVER_LANES', {})
 # lane x -> the row stands this far off y 0. The cover scan samples a world grid of 200 cm and probes 175 cm: a wall
 # 45 cm thick exactly on the grid line y 0 has its faces 177.5 cm from the nearest samples and is never seen
 # (2026-12-10, the greenhouse walls; their explain probes found standing cover, the scan published none).
+# Fixed the same day in the cover finder (bM_LookFurtherAlongGridAxes); the shift stays as a way to test other offsets.
 ROW_SHIFT_Y = globals().get('ROW_SHIFT_Y', {})
 START_Y = 2400.0
 MOVE_SECONDS = 80.0
@@ -306,7 +399,8 @@ def placement(fence):
 
 
 # A corner piece alone is a 1.7 m leg: tanks rightly drive round it. Flanked by straight fences it closes the row.
-FLANKS = {'corner': 'postapo_long'} if 'corner' in FENCES else {}
+FLANK_COUNT = globals().get('FLANK_COUNT', 1)
+FLANKS = globals().get('FLANKS') or ({'corner': 'postapo_long'} if 'corner' in FENCES else {})
 QUERIERS = globals().get('DOM_QUERIERS') or ({'PlayerHeavy': 'garden_med_tiger', 'PlayerMedium': 'garden_low_pziv', 'PlayerLight': 'garden_med_luchs',
              'EnemyMedium': 'garden_low_enemy_pziv'} if os.environ.get('GARDEN_WALLS') == '1' else
             {'PlayerHeavy': 'statue_b_tiger', 'PlayerMedium': 'statue_c_pziv', 'PlayerLight': 'statue_a_luchs',
@@ -327,8 +421,11 @@ def row_pieces(lane_x, fence):
     if flank:
         width = placement(fence)[3]
         flank_width = placement(flank)[3]
-        centres = [(flank, lane_x - (width + flank_width) / 2.0), (fence, lane_x),
-                   (flank, lane_x + (width + flank_width) / 2.0)]
+        # FLANK_COUNT flank pieces a side (2026-12-11: one 4 m flank beside a 2 m corner leg made a 10 m row, and
+        # the tanks drove round its end instead of through it)
+        offsets = [width / 2.0 + flank_width * (k + 0.5) for k in range(FLANK_COUNT)]
+        centres = ([(flank, lane_x - o) for o in reversed(offsets)] + [(fence, lane_x)]
+                   + [(flank, lane_x + o) for o in offsets])
     else:
         width = placement(fence)[3]
         count = row_count(fence)
@@ -499,6 +596,14 @@ def cover_probe():
                     unreal.SystemLibrary.execute_console_command(
                         game_world(), f'RTS.CoverFinder.ExplainAtCursor {ex:.0f} {ey:.0f} {z:.0f}')
         log(f'cover {key} {json.dumps(out[key])}')
+    if os.environ.get('GH_COVER_DUMP'):
+        # every published point, to compare two runs point by point (cover finder settings on / off)
+        points = [dict(x=round(p.location.x, 1), y=round(p.location.y, 1), z=round(p.location.z, 1),
+                       nx=round(p.cover_normal.x, 2), ny=round(p.cover_normal.y, 2),
+                       type=str(p.cover_type).split('.')[-1].split(':')[0])
+                  for p in finders[0].find_cover_points_in_radius(unreal.Vector(0.0, 0.0, 0.0), 200000.0)]
+        json.dump(points, open(ROOT + 'cover_points.json', 'w'))
+        log(f'cover dump {len(points)} points')
     return out
 
 

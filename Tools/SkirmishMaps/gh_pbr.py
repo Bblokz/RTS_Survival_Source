@@ -201,20 +201,22 @@ def steel():
 # ========================================================================================================= glass
 GLASS_MASKS = """
 // x clouding (etched, milky), y dirt: run-off streaks, heavier near the ground
-float cloud = saturate((VC.r - 0.62 + (D1.b - 0.45) * 1.1) * 2.6);
-float dirt = saturate((VC.b - 0.30 + (D2.b - 0.45) * 1.4) * 2.8);
+float cloud = saturate((VC.r - %(cloud).2f + (D1.b - 0.45) * 1.1) * 2.6);
+float dirt = saturate((VC.b - %(dirt).2f + (D2.b - 0.45) * 1.4) * 2.8);
 return float3(cloud, dirt, D1.b);
 """
 GLASS_ROUGH = "return lerp(lerp(0.12, 0.50, M.x), 0.92, M.y);"
 
 
-def _glass_graph(mat, clear, milky, translucent):
+def _glass_graph(mat, clear, milky, translucent, dirt=0.30, see=(0.30, 0.70), cloud=0.62):
+    """dirt, cloud: how much painted dirt / clouding a pane needs before the film or the milky etching shows (higher =
+    cleaner, clearer glass). see: opacity of a clear and of a clouded pane."""
     g = Graph(mat)
     d1 = g.tex(DIRT[2], g.uv(1.1))
     d2 = g.tex(DIRT[2], g.uv(2.6, 0.22))                 # stretched along V: streaks that run down the pane
     wave = g.tex(CONCRETE[1], g.uv(0.35))
     vc = g.colour()
-    m = g.code(GLASS_MASKS, [("VC", vc, ""), ("D1", d1, "RGB"), ("D2", d2, "RGB")])
+    m = g.code(GLASS_MASKS % {"dirt": dirt, "cloud": cloud}, [("VC", vc, ""), ("D1", d1, "RGB"), ("D2", d2, "RGB")])
     base = g.code("float3 c = lerp(float3%s, float3%s, M.x);\nreturn lerp(c, float3(0.07, 0.058, 0.04) * (0.5 + 1.2 * M.z), M.y * 0.85);"
                   % (clear, milky), [("M", m, "")], 3, -300)
     rough = g.code(GLASS_ROUGH, [("M", m, "")], 1, -300)
@@ -223,7 +225,8 @@ def _glass_graph(mat, clear, milky, translucent):
         fres = g.node(unreal.MaterialExpressionFresnel, -700)
         fres.set_editor_property("exponent", 3.0)
         fres.set_editor_property("base_reflect_fraction", 0.04)
-        opacity = g.code("return saturate(lerp(lerp(0.30, 0.70, M.x), 0.95, M.y) + F * 0.25);", [("M", m, ""), ("F", fres, "")], 1, -300)
+        opacity = g.code("return saturate(lerp(lerp(%.2f, %.2f, M.x), 0.95, M.y) + F * 0.25);" % see,
+                         [("M", m, ""), ("F", fres, "")], 1, -300)
     spec = g.node(unreal.MaterialExpressionConstant, -300)
     spec.set_editor_property("r", 0.5)
     g.done(base, rough, g.normal(wave, 0.35), specular=spec, opacity=opacity)
@@ -241,6 +244,19 @@ def glass():
         mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
         mat.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF)
         _glass_graph(mat, "(0.30, 0.42, 0.36)", "(0.55, 0.66, 0.60)", True)
+    return build
+
+
+def glass_pane():
+    """Translucent glass for the pieces that break: fallen roof glass, the panes of the cover walls, loose and thrown
+    shards (2026-12-10; they drew the opaque glass_solid before and read as dark boards). Same surface as glass(),
+    one-sided (their panes are modelled with two faces), cleaner than the wall glass because these panes lie at ground
+    level where the painted dirt is strongest, and a little denser so a sheet on the ground still shows."""
+    def build(mat):
+        mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+        mat.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF)
+        mat.set_editor_property("used_with_niagara_mesh_particles", True)       # thrown shards
+        _glass_graph(mat, "(0.24, 0.40, 0.33)", "(0.55, 0.66, 0.60)", True, dirt=0.52, see=(0.32, 0.68), cloud=0.80)
     return build
 
 

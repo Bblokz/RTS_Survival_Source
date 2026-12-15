@@ -21,6 +21,8 @@ ROWS = [
      + ["Cover/SM_GH_Debris_Concrete_1", "Cover/SM_GH_Debris_Glass_1", "Cover/SM_GH_Debris_Steel_0"]),
     (-3400.0, 90.0, 720.0, ["Kit/SM_GH_Curtain_A", "Kit/SM_GH_Curtain_B", "Kit/SM_GH_Post_Tall", "Kit/SM_GH_Pylon_A", "Kit/SM_GH_Pylon_B",
                             "Kit/SM_GH_DomeRib_Tall", "Kit/SM_GH_Wall_Tall_A", "Kit/SM_GH_Wall_Mid_A", "Kit/SM_GH_DomeRib_B"]),
+    # a run of honeycomb curtain modules between two of the straight curtains (behind the tall row)
+    (-8500.0, 90.0, 500.0, ["Kit/SM_GH_Curtain_" + n for n in ("A", "Hex_C", "Hex_B", "Hex_A", "Hex_A", "Hex_B", "Hex_A", "Hex_C", "B")]),
     # roots (M_GH_Root) and the quarantine shutters (hazard yellow + black paint on steel)
     (3200.0, 0.0, 1100.0, ["Kit/SM_GH_Root_Arch", "Kit/SM_GH_Root_Seg_A", "Kit/SM_GH_Root_Tip", "Kit/SM_GH_Shutter_A", "Kit/SM_GH_Shutter_B"]),
 ]
@@ -40,6 +42,10 @@ VIEWS = {
     "tall_all": ((1900, 2880, 1500), (-3400, 2880, 800), 42),
     "tall_base": ((-2300, 500, 520), (-3400, 420, 260), 42),
     "tall_game": ((-600, 2200, 3800), (-3400, 2200, 300), 30),
+    "hex_all": ((-3900, 2250, 1300), (-8500, 2250, 1250), 56),
+    "hex_close": ((-7500, 1900, 420), (-8500, 1650, 520), 50),
+    "hex_game": ((-5600, 2250, 5200), (-8500, 2250, 500), 32),
+    "hex_back": ((-12600, 2250, 900), (-8500, 2250, 1200), 56),
     "root_close": ((4700, 500, 520), (3200, 600, 220), 50),
     "root_seg": ((4300, 1500, 420), (3200, 1650, 150), 50),
     "shutter_close": ((4800, 3500, 420), (3200, 3550, 280), 50),

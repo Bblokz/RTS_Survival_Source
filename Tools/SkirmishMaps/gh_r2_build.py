@@ -54,7 +54,7 @@ METAL_SOUND = "/Game/RTS_Survival/Sounds/DestructionAndCollapse/CollapsingMetal/
 SLOTS = {
     "M_GH_Concrete": ("M_GH_Concrete", "MI_GH_Concrete_HolesField", 0.6, (0.10, 0.095, 0.09), 0.65),
     "M_GH_Steel": ("M_GH_SteelSolid", "MI_GH_Steel_HolesField", 0.0, (0.07, 0.045, 0.03), 0.6),
-    "M_GH_Glass": ("M_GH_GlassSolid", "MI_GH_Glass_HolesField", 0.0, (0.10, 0.15, 0.13), 0.5),
+    "M_GH_Glass": ("M_GH_GlassPane", "MI_GH_Glass_HolesField", 0.0, (0.10, 0.15, 0.13), 0.0),   # translucent: glass_field()
     "M_GH_Soil": ("M_GH_Soil", "MI_GH_Soil_HolesField", 0.0, (0.08, 0.06, 0.04), 0.6),
 }
 DEBRIS = {
@@ -79,7 +79,11 @@ HEALTH = {"SM_GH_Cover_Low_A": 480.0, "SM_GH_Cover_Low_B": 420.0, "SM_GH_Cover_L
           "SM_GH_Cover_Corner_A": 520.0, "SM_GH_Cover_Bench_A": 640.0, "SM_GH_Cover_Bench_B": 460.0,
           "SM_GH_Cover_Med_A": 560.0, "SM_GH_Cover_Med_B": 500.0,
           "SM_GH_RoofFall_A": 220.0, "SM_GH_RoofFall_B": 300.0, "SM_GH_RoofFall_C": 200.0, "SM_GH_RoofFall_D": 240.0,
-          "SM_GH_RoofFall_E": 140.0}
+          "SM_GH_RoofFall_E": 140.0,
+          # round 2d: hexagon cover walls (a 4 m side, a 2 + 2 m corner) and whole roof cells
+          "SM_GH_Cover_Hex_A": 600.0, "SM_GH_Cover_Hex_B": 540.0, "SM_GH_Cover_HexCorner_A": 620.0,
+          "SM_GH_Cover_HexCorner_B": 500.0, "SM_GH_RoofFall_Hex_A": 180.0, "SM_GH_RoofFall_Hex_B": 280.0,
+          "SM_GH_RoofFall_Hex_C": 200.0}
 GROUP_HEALTH = {"coverM": 480.0, "glass": 200.0}
 
 
@@ -104,15 +108,56 @@ def home_of(spec):
 
 
 # ================================================================================================== materials
+def glass_field(master_path, rebuild=False):
+    """`<master>_WallHolesField` for the translucent pane glass. The shared field_master_for makes a masked copy, which
+    would turn the panes opaque again; this copy stays translucent and the hole mask goes into its opacity instead.
+    The breach code only sets the field parameters on the material, it does not ask for a blend mode."""
+    PROP = unreal.MaterialProperty
+    target = master_path + F.SUFFIX
+    if EAL.does_asset_exist(target) and not rebuild:
+        return unreal.load_asset(target)
+    if EAL.does_asset_exist(target):
+        EAL.delete_asset(target)
+    material = EAL.duplicate_asset(master_path, target)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)      # while the mask is wired
+    failed = F._inject(material, keep_source_opacity=False)
+    visible = MEL.get_material_property_input_node(material, PROP.MP_OPACITY_MASK)
+    visible_out = MEL.get_material_property_input_node_output_name(material, PROP.MP_OPACITY_MASK)
+    opacity = MEL.get_material_property_input_node(material, PROP.MP_OPACITY)
+    opacity_out = MEL.get_material_property_input_node_output_name(material, PROP.MP_OPACITY)
+    if visible is None or opacity is None:
+        raise RuntimeError("%s: no hole mask (%s) or no opacity (%s)" % (target, visible, opacity))
+    cut = MEL.create_material_expression(material, unreal.MaterialExpressionMultiply, 900, 1100)
+    links = [MEL.connect_material_expressions(opacity, opacity_out, cut, "A"),
+             MEL.connect_material_expressions(visible, visible_out, cut, "B"),
+             MEL.connect_material_property(cut, "", PROP.MP_OPACITY)]
+    failed += links.count(False)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    material.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    material.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF)
+    material.set_editor_property("two_sided", False)
+    material.set_editor_property("used_with_instanced_static_meshes", True)
+    material.set_editor_property("used_with_niagara_mesh_particles", True)
+    MEL.recompile_material(material)
+    EAL.save_loaded_asset(material, False)
+    unreal.log("WALL_FIELD master %s failed_links=%d ps=%d (translucent)"
+               % (target, failed, MEL.get_statistics(material).num_pixel_shader_instructions))
+    if failed:
+        raise RuntimeError("%s: %d links failed" % (target, failed))
+    return material
+
+
 def step_materials(rebuild=False):
     """Opaque masters for steel and glass, the masked field copy of each slot master and one two-sided field instance
     per slot. Returns slot -> (intact material path, field instance path)."""
     import gh_pbr                                # the surfaces themselves: gh_pbr.py (2026-12-10)
     GM.kit_materials(rebuild)                    # M_GH_Concrete, M_GH_SteelSolid, M_GH_Soil (and the static kit's)
-    GM._master("M_GH_GlassSolid", gh_pbr.glass_solid(), rebuild=rebuild)
+    GM._master("M_GH_GlassSolid", gh_pbr.glass_solid(), rebuild=rebuild)      # kept: the opaque look, no piece uses it now
+    GM._master("M_GH_GlassPane", gh_pbr.glass_pane(), unreal.BlendMode.BLEND_TRANSLUCENT, False, rebuild=rebuild)
     out = {}
     for slot, (master, instance, rebar, inner, darken) in SLOTS.items():
-        field = F.field_master_for(MATS + "/" + master, rebuild=rebuild)
+        glass = slot == "M_GH_Glass"
+        field = glass_field(MATS + "/" + master, rebuild) if glass else F.field_master_for(MATS + "/" + master, rebuild=rebuild)
         path = MATS + "/" + instance
         mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
             instance, MATS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
@@ -122,7 +167,7 @@ def step_materials(rebuild=False):
         MEL.set_material_instance_vector_parameter_value(mi, F.INNER_COLOR, unreal.LinearColor(inner[0], inner[1], inner[2], 1.0))
         overrides = mi.get_editor_property("base_property_overrides")
         overrides.set_editor_property("override_two_sided", True)
-        overrides.set_editor_property("two_sided", True)
+        overrides.set_editor_property("two_sided", not glass)      # panes are modelled with two faces (pane2)
         mi.set_editor_property("base_property_overrides", overrides)
         MEL.update_material_instance(mi)
         EAL.save_loaded_asset(mi, False)
@@ -186,6 +231,30 @@ def step_import(only=None, force=False):
         mesh.modify()
         log.append("%s imported, saved=%s" % (name, EAL.save_asset(mesh.get_path_name(), False)))
     return log
+
+
+def step_slot_materials():
+    """The intact material of every breakable and debris mesh, set again from SLOTS (meshes that were not imported in
+    this run keep an older one otherwise). Returns the meshes it changed."""
+    kit, changed = load_kit(), []
+    solid = {slot: unreal.load_asset(MATS + "/" + SLOTS[slot][0]) for slot in SLOTS}
+    for name, spec in kit.items():
+        if spec["group"] == "static":
+            continue
+        mesh = unreal.load_asset(home_of(spec) + "/" + name)
+        if mesh is None:
+            continue
+        dirty = False
+        for i, sm in enumerate(mesh.get_editor_property("static_materials")):
+            want = solid.get(str(sm.get_editor_property("material_slot_name")))
+            if want is not None and mesh.get_material(i) != want:
+                mesh.set_material(i, want)
+                dirty = True
+        if dirty:
+            mesh.modify()
+            EAL.save_asset(mesh.get_path_name(), False)
+            changed.append(name)
+    return changed
 
 
 def verify(lines=False):
@@ -311,6 +380,7 @@ def run(only=None, force=False, save=True):
     os.makedirs(OUT, exist_ok=True)
     report = {"materials": step_materials()}
     report["import"] = step_import(only, force)
+    report["slot_materials"] = step_slot_materials()
     report["pieces"] = step_pieces(save, only)
     report["health"] = step_health() if save else "skipped (NoSave)"
     report["verify"] = verify()
