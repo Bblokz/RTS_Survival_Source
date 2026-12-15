@@ -1,0 +1,23 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PZ1_15cm/Materials/T_Panzer150mm_DiffuseDesert",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Panzer150mm_DiffuseDesert/T_Panzer150mm_DiffuseDesert_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Panzer150mm_DiffuseDesert/T_Panzer150mm_DiffuseDesert_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PZ1_15cm/Meshes/SM_PZ1_15cm_Hull.SM_PZ1_15cm_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PZ1_15cm/Meshes/SM_PZ1_15cm_IndirectFire_Hull.SM_PZ1_15cm_IndirectFire_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PZ1_15cm/WeaponMeshes/SK_PZ1_15_Weaponcm.SK_PZ1_15_Weaponcm"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Panzer150mm_DiffuseDesert/T_Panzer150mm_DiffuseDesert_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PZ1_15cm/Meshes/SM_PzI150mmBison_DF_Hull.SM_PzI150mmBison_DF_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PZ1_15cm/WeaponMeshes/SK_PzI150mmBison_DF_Weapon.SK_PzI150mmBison_DF_Weapon"
+   ]
+  }
+ ]
+}

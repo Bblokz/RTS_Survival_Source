@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Kettenkrad/Materials/T_Kettenkrad_D_Camo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Kettenkrad_D_Camo/T_Kettenkrad_D_Camo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Kettenkrad_D_Camo/T_Kettenkrad_D_Camo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Kettenkrad/Meshes/SM_Hull_Kettenkrad.SM_Hull_Kettenkrad"
+   ]
+  }
+ ]
+}

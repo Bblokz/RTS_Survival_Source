@@ -1,0 +1,24 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer38T/Materials/Panzer_38t_DesertCamo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_38t_DesertCamo/Panzer_38t_DesertCamo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_38t_DesertCamo/Panzer_38t_DesertCamo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/Panzer38T/Meshes/SK_Turret_PZ38T.SK_Turret_PZ38T",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/Panzer38T/Meshes/SK_Turret_Pz38t_Rocketeer.SK_Turret_Pz38t_Rocketeer",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZ38T_Rail/Mesh/SK_TurretPZ38_Railgun.SK_TurretPZ38_Railgun",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZ38T_Rail/Mesh/SK_TurretPZ38_Railgun_Overcharge.SK_TurretPZ38_Railgun_Overcharge",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZ38T_Rail/Mesh/SK_TurretPZ38_Railgun_Sniper.SK_TurretPZ38_Railgun_Sniper"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_38t_DesertCamo/Panzer_38t_DesertCamo_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/Panzer38T/Meshes/SK_Turret_Pz38t_ATAmmoStock.SK_Turret_Pz38t_ATAmmoStock"
+   ]
+  }
+ ]
+}

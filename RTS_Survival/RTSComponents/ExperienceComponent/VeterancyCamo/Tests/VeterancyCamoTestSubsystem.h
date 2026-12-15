@@ -38,7 +38,7 @@ struct FVeterancyCamoTestSubject
  * Logs RTS_VCT lines and exits. Run with Tools/VeterancyCamo/run_veterancy_camo_test.sh.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVeterancyCamoTestSubsystem : public UTickableWorldSubsystem
+class UVeterancyCamoTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -1,0 +1,20 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdTiger/Material/Jagdtiger_Base_Color",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Jagdtiger_Base_Color/Jagdtiger_Base_Color_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Jagdtiger_Base_Color/Jagdtiger_Base_Color_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdTiger/Meshes/SM_Jagdtiger_Hull.SM_Jagdtiger_Hull"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Jagdtiger_Base_Color/Jagdtiger_Base_Color_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdTiger/Meshes/SK_JagdTiger_WeaponSystem.SK_JagdTiger_WeaponSystem"
+   ]
+  }
+ ]
+}

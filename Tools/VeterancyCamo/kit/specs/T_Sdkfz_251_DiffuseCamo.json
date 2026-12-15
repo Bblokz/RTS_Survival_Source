@@ -1,0 +1,25 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/Meshes/Materials/T_Sdkfz_251_DiffuseCamo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz_251_DiffuseCamo/T_Sdkfz_251_DiffuseCamo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz_251_DiffuseCamo/T_Sdkfz_251_DiffuseCamo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Variants/GuidedMissile/Meshes/SM_Sdkfz251Mortar_GuidedMissile_Hull.SM_Sdkfz251Mortar_GuidedMissile_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Variants/Incendiary/Meshes/SM_Sdkfz251Mortar_Incendiary_Hull.SM_Sdkfz251Mortar_Incendiary_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/Meshes/SM_Sdkfz-251_Hull.SM_Sdkfz-251_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_MortarTW/Meshes/Sdkfz_251_MortarTW.Sdkfz_251_MortarTW",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/HeavyAA/SM_Sdkfz251_HeavyAA_Hull.SM_Sdkfz251_HeavyAA_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/RadixiteCharged/SM_Sdkfz251_RadixiteCharged_Hull.SM_Sdkfz251_RadixiteCharged_Hull"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz_251_DiffuseCamo/T_Sdkfz_251_DiffuseCamo_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Meshes/Sdkfz_251_mortar.Sdkfz_251_mortar"
+   ]
+  }
+ ]
+}

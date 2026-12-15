@@ -1,0 +1,14 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Stug/Materials/Textures/WIP_Stug_III_G_Early_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/WIP_Stug_III_G_Early_D/WIP_Stug_III_G_Early_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/WIP_Stug_III_G_Early_D/WIP_Stug_III_G_Early_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Stug/Meshes/SM_StugIII_BaseMesh.SM_StugIII_BaseMesh",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Stug/Meshes/SK_StugIII_Turret.SK_StugIII_Turret"
+   ]
+  }
+ ]
+}

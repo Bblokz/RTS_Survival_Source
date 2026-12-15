@@ -1,0 +1,14 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E100/Meshes/Atlas/T_E100Atlas_CamoDiffuse",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_E100Atlas_CamoDiffuse/T_E100Atlas_CamoDiffuse_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_E100Atlas_CamoDiffuse/T_E100Atlas_CamoDiffuse_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/E100/Meshes/SM_E100_Turret.SM_E100_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/E100/Meshes/SK_E100_2GunWeaponSystem.SK_E100_2GunWeaponSystem"
+   ]
+  }
+ ]
+}

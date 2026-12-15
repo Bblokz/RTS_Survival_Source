@@ -1,0 +1,19 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/TigerII/Materials/Hull/Hull_low_BaseColor",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/TigerII_Hull_low_BaseColor/TigerII_Hull_low_BaseColor_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/TigerII_Hull_low_BaseColor/TigerII_Hull_low_BaseColor_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/KingTiger/Meshes/_KingTiger_MainTurretMesh._KingTiger_MainTurretMesh",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/KingTiger/Meshes/SK_KT_WeaponSystem.SK_KT_WeaponSystem",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/KingTiger/105MM/Meshes/KT_105MM_WeaponSystem.KT_105MM_WeaponSystem",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/KingTiger/Rocketeer/Meshes/SM_TigerII_Rocketeer_MainTurretMesh.SM_TigerII_Rocketeer_MainTurretMesh",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/KingTiger/Rocketeer/Meshes/SK_TigerII_Rocketeer_WeaponSystem.SK_TigerII_Rocketeer_WeaponSystem",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/KingTiger/Rocketeer/Meshes/SM_TigerII_Rocketeer_Rocket.SM_TigerII_Rocketeer_Rocket",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/KingTiger/Rocketeer/Meshes/SM_TigerII_Rocketeer_RocketFrame.SM_TigerII_Rocketeer_RocketFrame"
+   ]
+  }
+ ]
+}

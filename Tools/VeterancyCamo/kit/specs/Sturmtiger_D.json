@@ -1,0 +1,21 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/SturmTiger/Material/Sturmtiger_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Sturmtiger_D/Sturmtiger_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Sturmtiger_D/Sturmtiger_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/SturmTiger/Mesh/SM_SturmTiger_Main.SM_SturmTiger_Main",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/SturmTiger/Mesh/SK_Mortar_SturmTiger.SK_Mortar_SturmTiger"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Sturmtiger_D/Sturmtiger_D_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/SturmTiger/Scatterer/Meshes/SM_SturmTiger_Scatterer_Hull.SM_SturmTiger_Scatterer_Hull"
+   ]
+  }
+ ]
+}

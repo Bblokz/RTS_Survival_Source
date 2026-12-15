@@ -1,0 +1,35 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Materials/Panzer_III_DessertCamo_3",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_III_DessertCamo_3/Panzer_III_DessertCamo_3_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_III_DessertCamo_3/Panzer_III_DessertCamo_3_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/FlammMeshes/SM_PZIII_Flam_Hull.SM_PZIII_Flam_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Meshes/SM_PanzerIII_M_Hull.SM_PanzerIII_M_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Overcharged/SM_PanzerIIIM_Overcharged_Hull.SM_PanzerIIIM_Overcharged_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/RadixiteCannon/SM_PanzerIIIJ_Radixite_Hull.SM_PanzerIIIJ_Radixite_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/SpacedArmor/SM_PanzerIIIM_SpacedArmor_Hull.SM_PanzerIIIM_SpacedArmor_Hull",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/PanzerV_III/Meshes/SK_PanzerV_III_LaserTurret.SK_PanzerV_III_LaserTurret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/Meshes/PZIII_AA/PZIII_AA.PZIII_AA",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/Meshes/PZIII_Flamm/SK_PZIII_Flam_Turret.SK_PZIII_Flam_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/Meshes/PZIII_M/SK_PanzerIII_M_Turret.SK_PanzerIII_M_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/Meshes/SK_PanzerIII_Turret.SK_PanzerIII_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/Overcharged/SK_PanzerIIIM_Overcharged_Turret.SK_PanzerIIIM_Overcharged_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/RadixiteCannon/SK_PanzerIIIJ_Radixite_Turret.SK_PanzerIIIJ_Radixite_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/RocketLauncher/SK_PanzerIIIJ_Rocket_Turret.SK_PanzerIIIJ_Rocket_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIVTurret/PzIVG_DoubleTurret/Meshes/SK_PzIVG_DT_RearTurret.SK_PzIVG_DT_RearTurret"
+   ]
+  },
+  {
+   "name": "VetMarked140",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_III_DessertCamo_3/sdkfz140/Panzer_III_DessertCamo_3_VetMarked140.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/SDKFZ-140/Meshes/SM_Skdfz140.SM_Skdfz140",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/SDKFZ-140/AA/SM_Sdkfz140_AA_Hull.SM_Sdkfz140_AA_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/SDKFZ-140/Bunker/SM_Sdkfz140_Bunker_Hull.SM_Sdkfz140_Bunker_Hull"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII_Luchs/Materials/T_Luchs_D_Camo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Luchs_D_Camo/T_Luchs_D_Camo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Luchs_D_Camo/T_Luchs_D_Camo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Luchs_Turret/Meshes/SM_Luchs_TurretCasing.SM_Luchs_TurretCasing"
+   ]
+  }
+ ]
+}

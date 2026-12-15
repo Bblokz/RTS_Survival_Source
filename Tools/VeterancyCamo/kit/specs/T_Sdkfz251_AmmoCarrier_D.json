@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Variants/AmmoCarrier/Textures/T_Sdkfz251_AmmoCarrier_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz251_AmmoCarrier_D/T_Sdkfz251_AmmoCarrier_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz251_AmmoCarrier_D/T_Sdkfz251_AmmoCarrier_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Variants/AmmoCarrier/Meshes/SM_Sdkfz251_AmmoCarrier_Hull.SM_Sdkfz251_AmmoCarrier_Hull"
+   ]
+  }
+ ]
+}

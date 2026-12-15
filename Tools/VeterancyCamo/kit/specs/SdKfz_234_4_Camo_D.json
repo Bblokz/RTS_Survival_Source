@@ -1,0 +1,14 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/Meshes/Turret/SdKfz_234_4_Camo_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_4_Camo_D/SdKfz_234_4_Camo_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_4_Camo_D/SdKfz_234_4_Camo_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/Meshes/Turret/SK_Sdkfz-251_75mmTurret.SK_Sdkfz-251_75mmTurret",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/RadixiteCharged/SK_Sdkfz251_RadixiteCharged_75mmTurret.SK_Sdkfz251_RadixiteCharged_75mmTurret"
+   ]
+  }
+ ]
+}

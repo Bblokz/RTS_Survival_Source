@@ -1,0 +1,14 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Mortar/Textures/T_HetzerMortar_Camo_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_HetzerMortar_Camo_D/T_HetzerMortar_Camo_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_HetzerMortar_Camo_D/T_HetzerMortar_Camo_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Mortar/Meshes/SM_HetzerMortar_Camo_Hull.SM_HetzerMortar_Camo_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Mortar/Meshes/SK_HetzerMortar_Camo_Weapon.SK_HetzerMortar_Camo_Weapon"
+   ]
+  }
+ ]
+}

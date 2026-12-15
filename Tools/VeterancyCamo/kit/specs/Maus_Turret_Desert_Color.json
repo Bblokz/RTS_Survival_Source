@@ -1,0 +1,21 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/Maus/Meshes/Materials/Maus_Turret_Desert_Color",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Maus_Turret_Desert_Color/Maus_Turret_Desert_Color_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Maus_Turret_Desert_Color/Maus_Turret_Desert_Color_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/Maus/Meshes/SM_Maus_TurretBase.SM_Maus_TurretBase",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/Maus/MausAA/Meshes/SM_Maus_AA_TurretBase.SM_Maus_AA_TurretBase"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Maus_Turret_Desert_Color/Maus_Turret_Desert_Color_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/Maus/Meshes/SK_Maus_WeaponSystem.SK_Maus_WeaponSystem"
+   ]
+  }
+ ]
+}

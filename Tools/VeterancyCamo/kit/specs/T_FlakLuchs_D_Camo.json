@@ -1,0 +1,14 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Luchs_Turret/FlakLuchs/Materials/T_FlakLuchs_D_Camo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_FlakLuchs_D_Camo/T_FlakLuchs_D_Camo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_FlakLuchs_D_Camo/T_FlakLuchs_D_Camo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Luchs_Turret/FlakLuchs/Meshes/SM_FlakLuchs_TurretCasing.SM_FlakLuchs_TurretCasing",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Luchs_Turret/FlakLuchs/Meshes/SK_FlakLuchs_TwinWeaponSystem.SK_FlakLuchs_TwinWeaponSystem"
+   ]
+  }
+ ]
+}

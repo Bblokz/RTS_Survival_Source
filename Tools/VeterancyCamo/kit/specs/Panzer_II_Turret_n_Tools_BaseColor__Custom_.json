@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII/Meshes/Materials/Turret/Panzer_II_Turret_n_Tools_BaseColor__Custom_",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_II_Turret_n_Tools_BaseColor__Custom_/Panzer_II_Turret_n_Tools_BaseColor__Custom__VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_II_Turret_n_Tools_BaseColor__Custom_/Panzer_II_Turret_n_Tools_BaseColor__Custom__VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Turret/Meshes/SK_PZII_2cm_WeaponSystem.SK_PZII_2cm_WeaponSystem"
+   ]
+  }
+ ]
+}

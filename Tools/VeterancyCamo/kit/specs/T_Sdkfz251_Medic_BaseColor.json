@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Variants/Medic/Textures/T_Sdkfz251_Medic_BaseColor",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz251_Medic_BaseColor/T_Sdkfz251_Medic_BaseColor_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz251_Medic_BaseColor/T_Sdkfz251_Medic_BaseColor_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Variants/Medic/Meshes/SM_Sdkfz251_Medic_Hull.SM_Sdkfz251_Medic_Hull"
+   ]
+  }
+ ]
+}

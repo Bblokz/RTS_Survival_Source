@@ -1,0 +1,37 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/PantherD/Materials/T_Panzer_V_Panther_DesertCamo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Panzer_V_Panther_DesertCamo/T_Panzer_V_Panther_DesertCamo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Panzer_V_Panther_DesertCamo/T_Panzer_V_Panther_DesertCamo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/PantherTurrets/PantherD/Meshes/SK_PantherD_Turret.SK_PantherD_Turret"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Panzer_V_Panther_DesertCamo/T_Panzer_V_Panther_DesertCamo_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E25/HullAndTurret/SM_E25_Hull_Skirts_AddOnPanels.SM_E25_Hull_Skirts_AddOnPanels",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E25/Assault/SM_Hull_E25_Assault_AddOnPanels.SM_Hull_E25_Assault_AddOnPanels",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E25/Hunter/SM_E25_Hunter_Hull_Skirts_AddOnPanels.SM_E25_Hunter_Hull_Skirts_AddOnPanels",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E25/HullAndTurret/SK_E25_WeaponSystem.SK_E25_WeaponSystem",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E25/Assault/SK_E25_Assault_WeaponSystem.SK_E25_Assault_WeaponSystem",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E25/Hunter/SK_E25_Hunter_WeaponSystem.SK_E25_Hunter_WeaponSystem"
+   ]
+  },
+  {
+   "name": "VetMarked3",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Panzer_V_Panther_DesertCamo/T_Panzer_V_Panther_DesertCamo_VetMarked3.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Jaguar/Meshes/SM_Ger_Jaguar_Hull_AddOnPanels.SM_Ger_Jaguar_Hull_AddOnPanels",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Jaguar/Flanker/SM_Jaguar_Flanker_Hull_AddOnPanels.SM_Jaguar_Flanker_Hull_AddOnPanels",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/Jaguar/Meshes/SM_Ger_JaguarTurretBase.SM_Ger_JaguarTurretBase",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/Jaguar/Flanker/SM_Jaguar_Flanker_TurretBase.SM_Jaguar_Flanker_TurretBase",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/Jaguar/Meshes/SK_Jaguar_35MMWeaponSystem.SK_Jaguar_35MMWeaponSystem",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/Jaguar/Flanker/SK_Jaguar_Flanker_Turret.SK_Jaguar_Flanker_Turret"
+   ]
+  }
+ ]
+}

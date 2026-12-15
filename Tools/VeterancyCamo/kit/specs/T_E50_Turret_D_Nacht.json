@@ -1,0 +1,20 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E50/Materials/T_E50_Turret_D_Nacht",
+ "team_key": true,
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_E50_Turret_D_Nacht/T_E50_Turret_D_Nacht_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_E50_Turret_D_Nacht/T_E50_Turret_D_Nacht_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/E50/Meshes/SM_E50_MainTurretMesh.SM_E50_MainTurretMesh",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/E50/Meshes/SK_E50_WeaponSystem.SK_E50_WeaponSystem"
+   ]
+  }
+ ],
+ "team_key2": [
+  0.0742,
+  0.0075,
+  0.006
+ ]
+}

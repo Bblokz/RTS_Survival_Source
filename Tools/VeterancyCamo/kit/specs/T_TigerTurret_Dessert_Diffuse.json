@@ -1,0 +1,14 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/TigerI/Materials/T_TigerTurret_Dessert_Diffuse",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_TigerTurret_Dessert_Diffuse/T_TigerTurret_Dessert_Diffuse_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_TigerTurret_Dessert_Diffuse/T_TigerTurret_Dessert_Diffuse_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/TigerI/Meshes/SM_Tiger1_BaseTurret.SM_Tiger1_BaseTurret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/TigerI/Meshes/SK_DessertTigerTurret.SK_DessertTigerTurret"
+   ]
+  }
+ ]
+}

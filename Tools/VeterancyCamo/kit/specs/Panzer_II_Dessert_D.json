@@ -1,0 +1,16 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII/Meshes/Materials/Panzer_II_Dessert_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_II_Dessert_D/Panzer_II_Dessert_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_II_Dessert_D/Panzer_II_Dessert_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Turret/Meshes/SM_PZII_MainTurretMesh.SM_PZII_MainTurretMesh",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Turret/SpacedArmor/SM_PZIIF_SpacedArmor_TurretCasing.SM_PZIIF_SpacedArmor_TurretCasing",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Turret/Radixite/SM_PZIIF_Radixite_TurretCasing.SM_PZIIF_Radixite_TurretCasing",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Turret/PZIIHMeshes/SM_PzIIH_Fire_Turret.SM_PzIIH_Fire_Turret"
+   ]
+  }
+ ]
+}

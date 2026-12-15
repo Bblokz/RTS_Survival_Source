@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Flame/Textures/T_HetzerFlame_Camo_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_HetzerFlame_Camo_D/T_HetzerFlame_Camo_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_HetzerFlame_Camo_D/T_HetzerFlame_Camo_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Flame/Meshes/SM_HetzerFlame_Camo_Hull.SM_HetzerFlame_Camo_Hull"
+   ]
+  }
+ ]
+}

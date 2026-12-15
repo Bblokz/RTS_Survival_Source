@@ -1,0 +1,21 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-250/Meshes/Materials/HullTextures/T_Sdkfz_250_GreyYellow_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz_250_GreyYellow_D/T_Sdkfz_250_GreyYellow_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz_250_GreyYellow_D/T_Sdkfz_250_GreyYellow_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-250/Meshes/SM_Sdkfz-250_Hull.SM_Sdkfz-250_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/sdkfz-250_37mm/Meshes/SM_Sdkfz250_37_Hull.SM_Sdkfz250_37_Hull"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz_250_GreyYellow_D/T_Sdkfz_250_GreyYellow_D_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-250/Meshes/SM_Sdkfz250_AmmoCarrier_Hull.SM_Sdkfz250_AmmoCarrier_Hull"
+   ]
+  }
+ ]
+}

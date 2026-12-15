@@ -1,0 +1,23 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Materials/Panzer_IV_G_DesertCamo_1",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_IV_G_DesertCamo_1/Panzer_IV_G_DesertCamo_1_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_IV_G_DesertCamo_1/Panzer_IV_G_DesertCamo_1_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIVTurret/Meshes/SK_PanzerIV_Turret.SK_PanzerIV_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIVTurret/F1_Meshes/SK_PanzerIV_F_Turret.SK_PanzerIV_F_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIVTurret/F1_Meshes/SK_PzIVF1_Spotter_Turret.SK_PzIVF1_Spotter_Turret"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Panzer_IV_G_DesertCamo_1/Panzer_IV_G_DesertCamo_1_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIVTurret/Commander_Meshes/SK_PzIV_Commander_Turret.SK_PzIV_Commander_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIVTurret/Commander_Meshes/SK_PzIVH_StandardPlus_Turret.SK_PzIVH_StandardPlus_Turret"
+   ]
+  }
+ ]
+}

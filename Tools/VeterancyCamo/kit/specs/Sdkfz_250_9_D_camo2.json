@@ -1,0 +1,14 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/Turrets/German/Light/Sdkfz250/MeshTurret/Materials/Sdkfz_250_9_D_camo2",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Sdkfz_250_9_D_camo2/Sdkfz_250_9_D_camo2_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Sdkfz_250_9_D_camo2/Sdkfz_250_9_D_camo2_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/Sdkfz250/MeshTurret/SK_SKDFZ_250_3CM.SK_SKDFZ_250_3CM",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/Sdkfz250/MeshTurret/SK_Sdkfz140Rockets.SK_Sdkfz140Rockets"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz_234_3/Materials/SdKfz234-3_GreyYellow_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz234-3_GreyYellow_D/SdKfz234-3_GreyYellow_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz234-3_GreyYellow_D/SdKfz234-3_GreyYellow_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz_234_3/Meshes/SK_Sdkfz_234_3_Turret.SK_Sdkfz_234_3_Turret",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz_234_3/IncendiarySupport/SK_Sdkfz234_3_IncendiarySupport_Turret.SK_Sdkfz234_3_IncendiarySupport_Turret"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz234-3_GreyYellow_D/SdKfz234-3_GreyYellow_D_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz_234_3/Meshes/SM_Hull_Sdkfz_234_3.SM_Hull_Sdkfz_234_3",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz_234_3/IncendiarySupport/SM_Sdkfz234_3_IncendiarySupport_Hull.SM_Sdkfz234_3_IncendiarySupport_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz_234_3/StummelAssault/SM_Sdkfz234_3_StummelAssault_Hull.SM_Sdkfz234_3_StummelAssault_Hull"
+   ]
+  }
+ ]
+}

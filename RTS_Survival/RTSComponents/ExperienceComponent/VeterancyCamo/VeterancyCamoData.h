@@ -38,7 +38,7 @@ struct FVeterancyCamoSwap
  * Source/Tools/VeterancyCamo scripts from the camo inventory, not by hand.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UVeterancyCamoData : public UPrimaryDataAsset
+class UVeterancyCamoData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

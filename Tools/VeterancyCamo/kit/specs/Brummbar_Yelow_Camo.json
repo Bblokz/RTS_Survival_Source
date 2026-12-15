@@ -1,0 +1,22 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Brumbar/Materials/Brummbar_Yelow_Camo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Brummbar_Yelow_Camo/Brummbar_Yelow_Camo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Brummbar_Yelow_Camo/Brummbar_Yelow_Camo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Brumbar/Meshes/SM_Brummbar_Hull.SM_Brummbar_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Brumbar/Meshes/SM_Hull_Brummbar_LateWar.SM_Hull_Brummbar_LateWar",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Brumbar/Meshes/SK_Brumbar_Weapon.SK_Brumbar_Weapon"
+   ]
+  }
+ ],
+ "extra_marked": {
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/Brumbar/Materials/MI_Brumbar_Hull_DesertAPO": {
+   "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Flak88Wheels/Mesh/SK_FlakwithWheels.SK_FlakwithWheels": "/Game/RTS_Survival/_Prototypes/Flak88VetCamo/MI_Flak88_VetCamo_EisernesKreuz.MI_Flak88_VetCamo_EisernesKreuz",
+   "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Flak37mm/Mesh/SK_TW_Flak37MM.SK_TW_Flak37MM": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/VeterancyCamo/Flak37_Carriage/MI_TWVet_Flak37_Carriage_EisernesKreuz.MI_TWVet_Flak37_Carriage_EisernesKreuz",
+   "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/WheeledMortar/Mesh/SK_Ger_WheeledMortar.SK_Ger_WheeledMortar": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/VeterancyCamo/Mortar80_Carriage/MI_TWVet_Mortar80_Carriage_EisernesKreuz.MI_TWVet_Mortar80_Carriage_EisernesKreuz"
+  }
+ }
+}

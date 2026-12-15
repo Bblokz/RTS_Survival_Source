@@ -18,7 +18,7 @@ class UMeshComponent;
  * Tools/VeterancyCamo/run_veterancy_camo_inventory.sh.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVeterancyCamoInventorySubsystem : public UTickableWorldSubsystem
+class UVeterancyCamoInventorySubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

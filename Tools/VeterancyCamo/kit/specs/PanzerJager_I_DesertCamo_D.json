@@ -1,0 +1,18 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Materials/Textures/PanzerJager_I_DesertCamo_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/PanzerJager_I_DesertCamo_D/PanzerJager_I_DesertCamo_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/PanzerJager_I_DesertCamo_D/PanzerJager_I_DesertCamo_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Meshes/SM_PanzerJager_Hull.SM_PanzerJager_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Meshes/SM_PanzerJager_AmbushShield_Hull.SM_PanzerJager_AmbushShield_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Meshes/SM_PanzerJager_MobileBattery_Hull.SM_PanzerJager_MobileBattery_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Meshes/SM_PanzerJager_LaserAmmo_SDFence_Hull_AddOnPanels.SM_PanzerJager_LaserAmmo_SDFence_Hull_AddOnPanels",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Meshes/SK_Panzerz1J_WeaponSystem.SK_Panzerz1J_WeaponSystem",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerJager1/Meshes/SK_Panzerjager_Laser.SK_Panzerjager_Laser"
+   ]
+  }
+ ]
+}

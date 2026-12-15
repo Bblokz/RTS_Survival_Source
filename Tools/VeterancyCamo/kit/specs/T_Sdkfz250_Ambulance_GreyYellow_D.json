@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-250/Meshes/Materials/HullTextures/T_Sdkfz250_Ambulance_GreyYellow_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz250_Ambulance_GreyYellow_D/T_Sdkfz250_Ambulance_GreyYellow_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Sdkfz250_Ambulance_GreyYellow_D/T_Sdkfz250_Ambulance_GreyYellow_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-250/Meshes/SM_Sdkfz250_Ambulance_Hull.SM_Sdkfz250_Ambulance_Hull"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/PantherTurrets/PantherG/Materials/GreenCamo/T_PantherG_Turret_Green",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_PantherG_Turret_Green/T_PantherG_Turret_Green_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_PantherG_Turret_Green/T_PantherG_Turret_Green_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/PantherTurrets/PantherG/Meshes/SM_PantherG_Turret.SM_PantherG_Turret"
+   ]
+  }
+ ]
+}

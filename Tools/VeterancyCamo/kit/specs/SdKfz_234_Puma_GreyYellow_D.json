@@ -1,0 +1,43 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/Materials/SdKfz_234_Puma_GreyYellow_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_Puma_GreyYellow_D/SdKfz_234_Puma_GreyYellow_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_Puma_GreyYellow_D/SdKfz_234_Puma_GreyYellow_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PumaTurrets/NewPuma/Meshes/SK_Puma_Turret.SK_Puma_Turret"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_Puma_GreyYellow_D/SdKfz_234_Puma_GreyYellow_D_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/Meshes/SM_PumaHull.SM_PumaHull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/FlamePuma/Sm_ArmoredPuma_Hull.Sm_ArmoredPuma_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/OverchargedBeam/SM_Puma_OverchargedBeam_Hull.SM_Puma_OverchargedBeam_Hull"
+   ]
+  },
+  {
+   "name": "VetMarked3",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_Puma_GreyYellow_D/SdKfz_234_Puma_GreyYellow_D_VetMarked3.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PumaTurrets/DualBarrel/SK_Puma_DualBarrel_Turret.SK_Puma_DualBarrel_Turret"
+   ]
+  },
+  {
+   "name": "VetMarked4",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_Puma_GreyYellow_D/SdKfz_234_Puma_GreyYellow_D_VetMarked4.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PumaTurrets/OverchargedBeam/SK_Puma_OverchargedBeam_Turret.SK_Puma_OverchargedBeam_Turret"
+   ]
+  },
+  {
+   "name": "VetMarked5",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/SdKfz_234_Puma_GreyYellow_D/SdKfz_234_Puma_GreyYellow_D_VetMarked5.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PumaTurrets/RadixiteSniper/SK_Puma_RadixiteSniper_Turret.SK_Puma_RadixiteSniper_Turret"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/JagdPanzerIV70/Materials/Textures/T_JagdPanzerIV70_Camo_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_JagdPanzerIV70_Camo_D/T_JagdPanzerIV70_Camo_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_JagdPanzerIV70_Camo_D/T_JagdPanzerIV70_Camo_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/JagdPanzerIV70/Meshes/SM_JagdPanzerIV70_Hull.SM_JagdPanzerIV70_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/JagdPanzerIV70/Meshes/SM_JagdPanzerIV70_Ambush_Hull.SM_JagdPanzerIV70_Ambush_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/JagdPanzerIV70/Meshes/SK_JagdPanzerIV70_WeaponSystem.SK_JagdPanzerIV70_WeaponSystem",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/JagdPanzerIV70/Meshes/SK_JagdPanzerIV70_Ambush_WeaponSystem.SK_JagdPanzerIV70_Ambush_WeaponSystem"
+   ]
+  }
+ ]
+}

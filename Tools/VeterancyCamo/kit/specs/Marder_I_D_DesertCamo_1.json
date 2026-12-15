@@ -1,0 +1,21 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Marder1/Materials/Marder_I_D_DesertCamo_1",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Marder_I_D_DesertCamo_1/Marder_I_D_DesertCamo_1_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Marder_I_D_DesertCamo_1/Marder_I_D_DesertCamo_1_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Marder1/Meshes/SM_Marder_Hull.SM_Marder_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Marder1/Meshes/SK_Marder_Gun.SK_Marder_Gun"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Marder_I_D_DesertCamo_1/Marder_I_D_DesertCamo_1_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Marder1/Meshes/SK_Marder_DualBarrel_Gun.SK_Marder_DualBarrel_Gun"
+   ]
+  }
+ ]
+}

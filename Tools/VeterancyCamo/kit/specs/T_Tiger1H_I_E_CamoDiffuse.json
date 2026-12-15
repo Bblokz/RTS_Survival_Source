@@ -1,0 +1,21 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/Tiger/Meshes/H1/Textures/T_Tiger1H_I_E_CamoDiffuse",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Tiger1H_I_E_CamoDiffuse/T_Tiger1H_I_E_CamoDiffuse_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Tiger1H_I_E_CamoDiffuse/T_Tiger1H_I_E_CamoDiffuse_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/TigerH1/Meshes/SK_Tiger1H_Turret.SK_Tiger1H_Turret",
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/TigerH1/TwinGun/Meshes/SK_TigerH1_TwinGun_Turret.SK_TigerH1_TwinGun_Turret"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Tiger1H_I_E_CamoDiffuse/T_Tiger1H_I_E_CamoDiffuse_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Heavy/TigerH1/RailMeshes/SK_Tigerh1_RailTurret.SK_Tigerh1_RailTurret"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII/Meshes/Materials/T_PZII_StrikeCamo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_PZII_StrikeCamo/T_PZII_StrikeCamo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_PZII_StrikeCamo/T_PZII_StrikeCamo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/Turrets/German/Light/PZII_Turret/Meshes/SM_PZII_MainTurretMesh.SM_PZII_MainTurretMesh"
+   ]
+  }
+ ]
+}

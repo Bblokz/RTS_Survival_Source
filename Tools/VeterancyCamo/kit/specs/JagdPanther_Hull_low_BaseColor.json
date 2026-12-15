@@ -1,0 +1,25 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Meshes/Materials/Hull_low_BaseColor",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/JagdPanther_Hull_low_BaseColor/JagdPanther_Hull_low_BaseColor_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/JagdPanther_Hull_low_BaseColor/JagdPanther_Hull_low_BaseColor_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Meshes/SM_JagdPanther_Hull.SM_JagdPanther_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Bollwerk/Meshes/SM_JagdPanther_Bollwerk_Hull.SM_JagdPanther_Bollwerk_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Meshes/SK_JagdPanther_Weapon.SK_JagdPanther_Weapon",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Bollwerk/Meshes/SK_JagdPanther_Bollwerk_Weapon.SK_JagdPanther_Bollwerk_Weapon",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Bollwerk/SmallTurret/SK_JagdPanther_Bollwerk_SmallTurret.SK_JagdPanther_Bollwerk_SmallTurret"
+   ]
+  },
+  {
+   "name": "VetMarked2",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/JagdPanther_Hull_low_BaseColor/JagdPanther_Hull_low_BaseColor_VetMarked2.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Pfeil/Meshes/SM_JagdPanther_Pfeil_Hull.SM_JagdPanther_Pfeil_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdPanther/Pfeil/Meshes/SK_JagdPanther_Pfeil_Weapon.SK_JagdPanther_Pfeil_Weapon"
+   ]
+  }
+ ]
+}

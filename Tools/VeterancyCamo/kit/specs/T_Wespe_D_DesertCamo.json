@@ -1,0 +1,18 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Materials/T_Wespe_D_DesertCamo",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Wespe_D_DesertCamo/T_Wespe_D_DesertCamo_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_Wespe_D_DesertCamo/T_Wespe_D_DesertCamo_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Meshes/SM_Wespe_Hull.SM_Wespe_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Meshes/SM_Wespe_CamouflagedNest_Hull.SM_Wespe_CamouflagedNest_Hull",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Meshes/SK_Wespe_Gun.SK_Wespe_Gun",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Meshes/SK_Wespe_CamouflagedNest_Gun.SK_Wespe_CamouflagedNest_Gun",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Meshes/SK_Wespe_RadixiteHowitzer_Gun.SK_Wespe_RadixiteHowitzer_Gun",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Meshes/SM_Wespe_RadixiteRound_200.SM_Wespe_RadixiteRound_200"
+   ]
+  }
+ ]
+}

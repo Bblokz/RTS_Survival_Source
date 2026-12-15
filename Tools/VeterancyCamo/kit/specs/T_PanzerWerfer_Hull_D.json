@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Panzerwerfer/Materials/Textures/T_PanzerWerfer_Hull_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_PanzerWerfer_Hull_D/T_PanzerWerfer_Hull_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_PanzerWerfer_Hull_D/T_PanzerWerfer_Hull_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Panzerwerfer/Meshes/SM_PanzerWerfer_Hull.SM_PanzerWerfer_Hull"
+   ]
+  }
+ ]
+}

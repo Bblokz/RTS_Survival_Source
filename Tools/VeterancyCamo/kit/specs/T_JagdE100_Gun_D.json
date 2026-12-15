@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdE100/Materials/T_JagdE100_Gun_D",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_JagdE100_Gun_D/T_JagdE100_Gun_D_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/T_JagdE100_Gun_D/T_JagdE100_Gun_D_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/JagdE100/Meshes/SK_JagdE100_WeaponSystem.SK_JagdE100_WeaponSystem"
+   ]
+  }
+ ]
+}

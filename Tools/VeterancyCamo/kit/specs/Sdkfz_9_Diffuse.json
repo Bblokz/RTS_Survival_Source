@@ -1,0 +1,13 @@
+{
+ "texture": "/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerT2/CommunicationsCenter/Skeleton/Materials/Sdkfz_9_Diffuse",
+ "plain": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Sdkfz_9_Diffuse/Sdkfz_9_Diffuse_VetPlain.png",
+ "marked": [
+  {
+   "name": "VetMarked",
+   "png": "C:/Users/basbl/AppData/Local/Temp/claude/s/477664656651/scratchpad/vetcamo/out/Sdkfz_9_Diffuse/Sdkfz_9_Diffuse_VetMarked.png",
+   "meshes": [
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz_9_37/Mesh/SM_Sdkfz-9_37.SM_Sdkfz-9_37"
+   ]
+  }
+ ]
+}
