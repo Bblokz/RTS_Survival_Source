@@ -16,6 +16,8 @@ param(
 	[string]$ShowcaseWallPush = '',
 	[string]$WallPlatformDesigns = '',
 	[string]$WallPlatformDifficulty = 'Brutal',
+	# WallPlatforms: also kill a platform mid-build and a wall under a built platform (-SkirmishTestWallPlatformDeaths).
+	[switch]$WallPlatformDeaths,
 	# Showcase: buildings closer than this (cm) share a ring; lower it to make the AI wall groups as annexes.
 	[string]$ShowcaseWallGroupGap = '',
 	# React: the skirmish map (short name) the lobby-path match is played on.
@@ -272,14 +274,17 @@ if ($Suite -eq 'WallPlatforms') {
 	$PlatformOut = Join-Path $Root "wall-platforms-$ShowcaseMap"
 	$PlatformFlag = if ($WallPlatformDesigns) { "-SkirmishTestWallPlatforms=$WallPlatformDesigns" } else { '-SkirmishTestWallPlatforms' }
 	try {
-		Invoke-SkirmishTest "wall-platforms-$ShowcaseMap" @('-game', $PlatformFlag, "-SkirmishDifficulty=$WallPlatformDifficulty", '-SkirmishBaseShowcase', '-SkirmishShowcaseWalls',
+		Invoke-SkirmishTest "wall-platforms-$ShowcaseMap" (@('-game', $PlatformFlag, "-SkirmishDifficulty=$WallPlatformDifficulty", '-SkirmishBaseShowcase', '-SkirmishShowcaseWalls',
 			"-SkirmishShowcaseMap=$ShowcaseMap", "-SkirmishShowcaseSpeed=$ShowcaseSpeed", "-SkirmishShowcaseTimes=$ShowcaseTimes",
 			"-SkirmishShowcasePersonality=$ShowcasePersonality", "`"-SkirmishShowcaseOut=$PlatformOut`"",
-			'-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900') "/Game/RTS_Survival/Maps/Skirmish/$ShowcaseMap" | Out-Null
+			'-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900') + $(if ($WallPlatformDeaths) { @('-SkirmishTestWallPlatformDeaths') } else { @() })) "/Game/RTS_Survival/Maps/Skirmish/$ShowcaseMap" | Out-Null
 	} catch {
 		Write-Output "$_"
 	}
 	$Log = Join-Path $Root "wall-platforms-$ShowcaseMap.log"
+	if ($WallPlatformDeaths -and -not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_SHOWCASE RESULT PASS')) {
+		throw "Wall platform death test failed. See $Log"
+	}
 	Select-String -Path $Log -Pattern 'WALL_PLATFORM|RTS_SKIRMISH_SHOWCASE RESULT' | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]LogTemp: (Display|Warning): ', '' }
 	if (-not (Select-String -Path $Log -Pattern 'WALL_PLATFORM_DONE') -or (Select-String -Path $Log -Pattern 'WALL_PLATFORM_FAILED')) {
 		throw "Wall platform test failed. See $Log"

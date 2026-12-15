@@ -17,7 +17,8 @@ Run the steps from this folder. Blender 5 is `D:/Blender/BlenderSoftware/5/Blend
 | VAT bursts | `python wp_vat_setup.py bursts` | `config.json` `extra_bursts` |
 | VAT Unreal | `sh run_wp.sh wp_nd_batch.py WP_DISABLE=Fab WP_ND_JOBS=<jobs.json>` (import, textures, masters once, mis, data) | `BxpDeploy/BxpWallPlatform_X`, `DeployAnimationData` on the BP |
 | Test | `sh run_wp_game.sh` | `Saved/SkirmishAI/WallPlatform/test/` |
-| AI test | `run_skirmish_ai.ps1 -Suite WallPlatforms` | `WALL_PLATFORM_DONE` |
+| AI test | `run_skirmish_ai.ps1 -Suite WallPlatforms [-WallPlatformDeaths]` | `WALL_PLATFORM_DONE`; with deaths, `RESULT PASS` |
+| DShK gun material (once) | `sh run_wp.sh wp_fix_dshk.py` | `RusDShKPit/Meshes/M_DShKPit_Gun` on `SK_DShKPit_Gun` |
 
 `wp_nd_batch.py` runs NomadicDeploy's `ue_*.py` steps in one commandlet. The job lists used on 2026-12-15 are `Saved/SkirmishAI/WallPlatform/jobs_export.json` and `jobs_vat.json`.
 

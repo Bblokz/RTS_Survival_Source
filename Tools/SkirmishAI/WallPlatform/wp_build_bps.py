@@ -25,6 +25,10 @@ DESIGNS = [d for d in 'ABCDE' if not ONLY or d in ONLY]
 HOLES = ROOT + '/Holes/'
 DAMAGED = [HOLES + 'MI_RusWallPlatform_SovietConcrete_WallHoles', HOLES + 'MI_RusWallPlatform_ZoneIndustryAtlas2_WallHoles',
            None, None, HOLES + 'MI_RusWallPlatform_RusSandBag01_WallHoles', None]
+# Wall straight length: a platform longer than this along the wall (B: 1259 cm) is squashed along the wall to fit,
+# or it overlaps the platform on the next straight. A few cm over (D: sandbags) is left alone.
+SLOT_LENGTH = 1181.0
+SQUASH_TOLERANCE = 20.0
 GUN_NAMES = {'dshk': 'DShK', 'mortar': 'Mortar120', '53k': 'Gun53K'}
 eal = unreal.EditorAssetLibrary
 sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
@@ -101,8 +105,14 @@ def build(design):
         removed = sds.delete_subobject(root, handles(bp)['TrenchAnchors'][0], bp)
         if removed < 1 or 'TrenchAnchors' in handles(bp):
             raise RuntimeError('TrenchAnchors not removed')
-    component(bp, 'BuildingMeshComponent').set_editor_property('static_mesh', mesh)
-    guns = info['guns']
+    lo, hi = info['bounds_lo'], info['bounds_hi']
+    span = hi[1] - lo[1]
+    squash = SLOT_LENGTH / span if span > SLOT_LENGTH + SQUASH_TOLERANCE else 1.0
+    lo, hi = [lo[0], lo[1] * squash, lo[2]], [hi[0], hi[1] * squash, hi[2]]
+    building = component(bp, 'BuildingMeshComponent')
+    building.set_editor_property('static_mesh', mesh)
+    building.set_editor_property('relative_scale3d', unreal.Vector(1.0, squash, 1.0))
+    guns = [dict(g, loc=[g['loc'][0], g['loc'][1] * squash, g['loc'][2]]) for g in info['guns']]
     main = [g for g in guns if g['kind'] == '53k'][0]
     place(component(bp, 'Howitzer'), main['loc'], main['yaw'])
     extra = []
@@ -118,7 +128,6 @@ def build(design):
         setup = add_component(bp, unreal.PitAdditionalTurretComponent, name + '_Setup')
         setup.set_editor_property('M_ChildActorComponentName', name)
         extra.append(name)
-    lo, hi = info['bounds_lo'], info['bounds_hi']
     deck = 785.0
     place(component(bp, 'ProgressBarWidget'), [0.0, -100.0, hi[2] + 150.0])
     sel = component(bp, 'bpSelectionArea')
@@ -156,7 +165,7 @@ def build(design):
     bp = unreal.load_asset(bp_path)
     cdo = unreal.get_default_object(bp.generated_class())
     REPORT[design] = {
-        'bp': bp_path, 'extra_turrets': extra, 'compile': str(compiled)[:400], 'saved': saved,
+        'bp': bp_path, 'squash': round(squash, 4), 'extra_turrets': extra, 'compile': str(compiled)[:400], 'saved': saved,
         'pit_type': str(cdo.get_editor_property('PitExpansionType')),
         'mesh': str(component(bp, 'BuildingMeshComponent').get_editor_property('static_mesh').get_name()),
         'collapse': str(component(bp, 'PitDefense').get_editor_property('M_DestructionSettings')

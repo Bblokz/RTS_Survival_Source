@@ -276,6 +276,11 @@ void USkirmishBaseShowcaseSubsystem::Tick(float DeltaSeconds)
 	}
 	const float GameElapsed = GetWorld()->GetTimeSeconds() - M_StartGameTime;
 	UpdateWallPush(GameElapsed);
+	if (bM_TestPlatformDeaths)
+	{
+		ExerciseWallPlatformDeaths(GameElapsed);
+		return;
+	}
 	if (bM_TestWallTurrets)
 	{
 		ExerciseWallTurrets(GameElapsed);
@@ -595,10 +600,121 @@ void USkirmishBaseShowcaseSubsystem::ProbeTurretReplacement(const FSkirmishWallR
 	}
 }
 
+void USkirmishBaseShowcaseSubsystem::ExerciseWallPlatformDeaths(const float GameElapsed)
+{
+	constexpr float Deadline = 1200.f;
+	constexpr float StepTimeout = 10.f;
+	constexpr float MinimumBuildSeconds = 3.f;
+	constexpr float Lethal = 1000000.f;
+	if (GameElapsed > Deadline || M_Controllers.IsEmpty() || not M_Controllers[0].IsValid())
+	{
+		Finish(false, TEXT("wall platform death test timed out or lost its controller"));
+		return;
+	}
+	auto* Walls = M_Controllers[0]->FindComponentByClass<USkirmishWallComponent>();
+	if (not IsValid(Walls))
+	{
+		Finish(false, TEXT("missing wall component"));
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	const auto& Keep = Walls->GetKeepRing();
+	if (M_PlatformDeathStep == 0)
+	{
+		// A platform part-way up: shoot it down.
+		for (const auto& Piece : Keep.Pieces)
+		{
+			ABuildingExpansion* Platform = Piece.Mount.Platform.Get();
+			if (not IsValid(Platform) || not Platform->IsUnitAlive() || Piece.Mount.bInstalled
+				|| Platform->GetBuildingExpansionStatus() != EBuildingExpansionStatus::BXS_BeingBuild
+				|| Now - Piece.Mount.StartTime < MinimumBuildSeconds)
+			{
+				continue;
+			}
+			Walls->HoldLayoutForTurretTest();
+			M_PlatformProbeWall = Piece.Actor;
+			Platform->TakeDamage(Lethal, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic), nullptr, nullptr);
+			if (IsValid(Platform) && Platform->IsUnitAlive())
+			{
+				Finish(false, TEXT("platform survived lethal damage while it was built"));
+				return;
+			}
+			M_PlatformDeathStep = 1;
+			M_PlatformDeathStepTime = GameElapsed;
+			UE_LOG(LogTemp, Display, TEXT("WALL_PLATFORM_PROBE killed %s in build on %s at %.1f"), *Platform->GetName(),
+				*GetNameSafe(Piece.Actor.Get()), GameElapsed);
+			return;
+		}
+		return;
+	}
+	if (M_PlatformDeathStep == 1)
+	{
+		// The mount counts it lost and waits before it tries again.
+		for (const auto& Piece : Keep.Pieces)
+		{
+			if (Piece.Actor != M_PlatformProbeWall)
+			{
+				continue;
+			}
+			if (not Piece.Mount.Platform.IsValid() && Piece.Mount.bReplacing && Piece.Mount.RetryTime > Now)
+			{
+				M_PlatformDeathStep = 2;
+				M_PlatformDeathStepTime = GameElapsed;
+				UE_LOG(LogTemp, Display, TEXT("WALL_PLATFORM_PROBE lost in build, retry in %.1f s"), Piece.Mount.RetryTime - Now);
+				return;
+			}
+			break;
+		}
+		if (GameElapsed - M_PlatformDeathStepTime > StepTimeout)
+		{
+			Finish(false, TEXT("platform lost in build was not released for a retry"));
+		}
+		return;
+	}
+	if (M_PlatformDeathStep == 2)
+	{
+		// A built platform: shoot the wall from under it.
+		for (const auto& Piece : Keep.Pieces)
+		{
+			ABuildingExpansion* Platform = Piece.Mount.Platform.Get();
+			auto* Wall = Piece.Actor.Get();
+			if (not Piece.Mount.bInstalled || not IsValid(Platform) || not Platform->IsUnitAlive() || not IsValid(Wall)
+				|| not Wall->IsUnitAlive())
+			{
+				continue;
+			}
+			M_DoomedPlatform = Platform;
+			Wall->TakeDamage(Lethal, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic), nullptr, nullptr);
+			if (IsValid(Wall) && Wall->IsUnitAlive())
+			{
+				Finish(false, TEXT("platform wall survived lethal damage"));
+				return;
+			}
+			M_PlatformDeathStep = 3;
+			M_PlatformDeathStepTime = GameElapsed;
+			UE_LOG(LogTemp, Display, TEXT("WALL_PLATFORM_PROBE killed wall under %s at %.1f"), *Platform->GetName(), GameElapsed);
+			return;
+		}
+		return;
+	}
+	if (not M_DoomedPlatform.IsValid() || not M_DoomedPlatform->IsUnitAlive())
+	{
+		UE_LOG(LogTemp, Display, TEXT("WALL_PLATFORM_PROBE platform died with its wall after %.1f s"),
+			GameElapsed - M_PlatformDeathStepTime);
+		Finish(true, TEXT("platform lost in build retried; wall death took its platform down"));
+		return;
+	}
+	if (GameElapsed - M_PlatformDeathStepTime > StepTimeout)
+	{
+		Finish(false, TEXT("platform outlived its wall"));
+	}
+}
+
 void USkirmishBaseShowcaseSubsystem::ReadSettings()
 {
 	ReadWallSettings();
 	bM_TestWallTurrets = FParse::Param(FCommandLine::Get(), TEXT("SkirmishTestWallTurrets"));
+	bM_TestPlatformDeaths = FParse::Param(FCommandLine::Get(), TEXT("SkirmishTestWallPlatformDeaths"));
 	using namespace SkirmishBaseShowcase;
 	M_Speed = DefaultSpeed;
 	FParse::Value(FCommandLine::Get(), TEXT("SkirmishShowcaseSpeed="), M_Speed);

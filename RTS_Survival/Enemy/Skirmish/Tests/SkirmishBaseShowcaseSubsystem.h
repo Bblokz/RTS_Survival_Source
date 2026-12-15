@@ -4,6 +4,7 @@
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "SkirmishBaseShowcaseSubsystem.generated.h"
 
+class ABuildingExpansion;
 class ACameraActor;
 class ASkirmishEnemyController;
 class FJsonValue;
@@ -81,6 +82,14 @@ private:
 	float M_TurretKilled = 0.f;
 	bool bM_TestWallTurrets = false;
 	bool bM_WallKilled = false;
+	// -SkirmishTestWallPlatformDeaths: a platform killed while it is built is lost and its mount retries; a wall killed
+	// under a built platform takes the platform down with it.
+	void ExerciseWallPlatformDeaths(float GameElapsed);
+	bool bM_TestPlatformDeaths = false;
+	int32 M_PlatformDeathStep = 0;
+	float M_PlatformDeathStepTime = 0.f;
+	TWeakObjectPtr<AActor> M_PlatformProbeWall;
+	TWeakObjectPtr<ABuildingExpansion> M_DoomedPlatform;
 	void ProtectHumanHq();
 	void LiftFogForPictures() const;
 	void HideAmbientClutter() const;
