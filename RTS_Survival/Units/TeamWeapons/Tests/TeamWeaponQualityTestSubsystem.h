@@ -129,6 +129,11 @@ struct FTWQualitySquadSubject
 	// Crew close-ups: the reload they were last taken in and how many of its moments are done.
 	int32 CloseUpReload = 0;
 	int32 CloseUpsTakenInReload = 0;
+	// -TWQualityFireClip: shots captured, frames written, fire montage state last tick, capture tail end.
+	int32 FireClipShots = 0;
+	int32 FireClipFrames = 0;
+	bool bFireClipMontageWasActive = false;
+	float FireClipTailUntilSeconds = -1.f;
 };
 
 enum class ETWQualityTowStep : uint8
@@ -252,6 +257,8 @@ private:
 	bool bM_TakeCrewCloseUps = false;
 	// -TWQualityCrewFireOnly: the subject is done after firing; no push legs.
 	bool bM_CrewFireOnly = false;
+	// -TWQualityFireClip: a picture every tick while the gun's fire montage plays (first shots), for a video.
+	bool bM_FireClip = false;
 	FTeamWeaponCrewAnimAudit M_CrewAnimAudit;
 
 	TArray<FTWQualitySquadSubject> M_Squads;
@@ -389,4 +396,5 @@ private:
 	 * @param Reload Number of the reload, which picks the camera.
 	 */
 	void TickCrewCloseUps(FTWQualitySquadSubject& Subject, ATeamWeapon& Weapon, const int32 Reload);
+	void TickFireClip(FTWQualitySquadSubject& Subject, ATeamWeapon& Weapon);
 };

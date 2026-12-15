@@ -6,6 +6,8 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "RTS_Survival/RTSComponents/VehicleFireFeedbackComponent/AnimMeshFeedbackComponent.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
@@ -53,6 +55,12 @@ namespace TeamWeaponRecoilProbePrivate
 		return Horizontal.IsNearlyZero() ? FVector::ForwardVector : Horizontal;
 	}
 
+	// Bones that fold between packed and deployed (or roll on the move); a fire montage must leave them alone.
+	const FName WatchedDeployBones[] = {
+		TEXT("B_RightLeg"), TEXT("B_LeftLeg"), TEXT("B_Legs"), TEXT("Trail_L"), TEXT("Trail_R"), TEXT("B_TrailL"),
+		TEXT("B_TrailR"), TEXT("B_LeftWheel"), TEXT("B_RightWheel"), TEXT("Wheel_L"), TEXT("Wheel_R")
+	};
+
 	void KeepPeak(float& InOutPeak, const float Value)
 	{
 		if (FMath::Abs(Value) > FMath::Abs(InOutPeak))
@@ -65,6 +73,10 @@ namespace TeamWeaponRecoilProbePrivate
 void FTeamWeaponRecoilProbe::Tick(const FString& SubjectName, ATeamWeapon& Weapon, const float GameSeconds)
 {
 	using namespace TeamWeaponRecoilProbePrivate;
+	if (const USkeletalMeshComponent* WeaponMesh = Weapon.FindComponentByClass<USkeletalMeshComponent>())
+	{
+		TickFireMontageLegs(SubjectName, Weapon, *WeaponMesh, GameSeconds);
+	}
 	const UAnimMeshFeedbackComponent* Feedback = Weapon.FindComponentByClass<UAnimMeshFeedbackComponent>();
 	if (not IsValid(Feedback))
 	{
@@ -197,6 +209,118 @@ void FTeamWeaponRecoilProbe::LogKick(const FString& SubjectName, const ATeamWeap
 	       *SubjectName, M_KickCount, M_Kick.StartSeconds, GameSeconds - M_Kick.StartSeconds, BarrelWorldYaw,
 	       M_Kick.PeakBackCm, M_Kick.PeakLateralCm, M_Kick.PeakUpCm, M_Kick.PeakPitchDeg, M_Kick.PeakYawDeg,
 	       M_Kick.PeakRollDeg, M_Kick.PeakMuzzleBackCm, M_Kick.PeakMuzzleLateralCm, M_Kick.PeakMuzzleUpCm);
+}
+
+void FTeamWeaponRecoilProbe::TickFireMontageLegs(const FString& SubjectName, const ATeamWeapon& Weapon,
+                                                 const USkeletalMeshComponent& WeaponMesh, const float GameSeconds)
+{
+	using namespace TeamWeaponRecoilProbePrivate;
+	const UAnimInstance* AnimInstance = WeaponMesh.GetAnimInstance();
+	if (not IsValid(AnimInstance))
+	{
+		return;
+	}
+	const UAnimMontage* ActiveMontage = AnimInstance->GetCurrentActiveMontage();
+	const bool bIsFireMontage = IsValid(ActiveMontage) && ActiveMontage->GetName().Contains(TEXT("Fire"));
+	const bool bNewFireMontage = bIsFireMontage && bM_WasFireMontagePlaying &&
+		AnimInstance->Montage_GetPosition(ActiveMontage) + KINDA_SMALL_NUMBER <
+		GameSeconds - M_FireMontageStartSeconds - 0.25f;
+	if (bM_WasFireMontagePlaying && (not bIsFireMontage || bNewFireMontage))
+	{
+		LogFireMontage(SubjectName);
+		bM_WasFireMontagePlaying = false;
+	}
+	if (not bIsFireMontage)
+	{
+		// Only a settled gun is a valid rest pose: a pack or deploy montage moves the legs on purpose.
+		if (IsValid(ActiveMontage))
+		{
+			return;
+		}
+		M_RestDeployBones.Reset();
+		for (const FName& Bone : WatchedDeployBones)
+		{
+			if (WeaponMesh.GetBoneIndex(Bone) != INDEX_NONE)
+			{
+				M_RestDeployBones.Add(Bone, WeaponMesh.GetBoneTransform(WeaponMesh.GetBoneIndex(Bone),
+				                                                       FTransform::Identity));
+			}
+		}
+		GetSocketInMesh(Weapon, WeaponMesh, M_RestSocketInMesh, M_RestSocketForwardInMesh);
+		return;
+	}
+	if (not bM_WasFireMontagePlaying)
+	{
+		bM_WasFireMontagePlaying = true;
+		M_FireMontageCount++;
+		M_PeakDeployBoneCm = 0.f;
+		M_PeakDeployBoneDeg = 0.f;
+		M_PeakDeployBone = NAME_None;
+		M_FireMontageName = ActiveMontage->GetName();
+		M_FireMontageStartSeconds = GameSeconds - AnimInstance->Montage_GetPosition(ActiveMontage);
+		M_BarrelBackCurve.Reset();
+	}
+	for (const TPair<FName, FTransform>& Rest : M_RestDeployBones)
+	{
+		const int32 BoneIndex = WeaponMesh.GetBoneIndex(Rest.Key);
+		if (BoneIndex == INDEX_NONE)
+		{
+			continue;
+		}
+		const FTransform Now = WeaponMesh.GetBoneTransform(BoneIndex, FTransform::Identity);
+		const float MovedCm = FVector::Dist(Now.GetLocation(), Rest.Value.GetLocation());
+		const float TurnedDeg = FMath::RadiansToDegrees(Now.GetRotation().AngularDistance(Rest.Value.GetRotation()));
+		if (MovedCm + 2.f * TurnedDeg > M_PeakDeployBoneCm + 2.f * M_PeakDeployBoneDeg)
+		{
+			M_PeakDeployBoneCm = MovedCm;
+			M_PeakDeployBoneDeg = TurnedDeg;
+			M_PeakDeployBone = Rest.Key;
+		}
+	}
+	FVector SocketInMesh;
+	FVector UnusedForward;
+	if (GetSocketInMesh(Weapon, WeaponMesh, SocketInMesh, UnusedForward))
+	{
+		const float BackCm = -FVector::DotProduct(SocketInMesh - M_RestSocketInMesh, M_RestSocketForwardInMesh);
+		M_BarrelBackCurve.Add(FVector2f(AnimInstance->Montage_GetPosition(ActiveMontage), BackCm));
+	}
+}
+
+bool FTeamWeaponRecoilProbe::GetSocketInMesh(const ATeamWeapon& Weapon, const USkeletalMeshComponent& WeaponMesh,
+                                             FVector& OutLocation, FVector& OutForward)
+{
+	const FName FireSocket = GetFireSocket(Weapon);
+	if (not WeaponMesh.DoesSocketExist(FireSocket))
+	{
+		return false;
+	}
+	const FTransform MeshWorld = WeaponMesh.GetComponentTransform();
+	const FTransform SocketWorld = WeaponMesh.GetSocketTransform(FireSocket);
+	OutLocation = MeshWorld.InverseTransformPositionNoScale(SocketWorld.GetLocation());
+	OutForward = MeshWorld.InverseTransformVectorNoScale(SocketWorld.GetUnitAxis(EAxis::X)).GetSafeNormal();
+	return true;
+}
+
+void FTeamWeaponRecoilProbe::LogFireMontage(const FString& SubjectName) const
+{
+	FVector2f Peak(0.f, 0.f);
+	for (const FVector2f& Sample : M_BarrelBackCurve)
+	{
+		if (FMath::Abs(Sample.Y) > FMath::Abs(Peak.Y))
+		{
+			Peak = Sample;
+		}
+	}
+	FString Curve;
+	for (const FVector2f& Sample : M_BarrelBackCurve)
+	{
+		Curve += FString::Printf(TEXT("%.3f:%.1f;"), Sample.X, Sample.Y);
+	}
+	UE_LOG(LogRTSTeamWeaponRecoilProbe, Display,
+	       TEXT("RTS_TWQC fire_legs subject=%s shot=%d montage=%s bone=%s peak_cm=%.2f peak_deg=%.2f "
+		       "barrel_back_cm=%.1f barrel_peak_t=%.3f curve=%s"),
+	       *SubjectName, M_FireMontageCount, *M_FireMontageName, *M_PeakDeployBone.ToString(), M_PeakDeployBoneCm,
+	       M_PeakDeployBoneDeg, Peak.Y, Peak.X, *Curve);
 }
 
 FName FTeamWeaponRecoilProbe::GetFireSocket(const ATeamWeapon& Weapon)

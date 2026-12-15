@@ -61,4 +61,26 @@ private:
 	void SampleKick(const FTransform& MeshWorld, const FVector& MuzzleWorld);
 	void LogKick(const FString& SubjectName, const ATeamWeapon& Weapon, const float GameSeconds) const;
 	static FName GetFireSocket(const ATeamWeapon& Weapon);
+
+	// Fire montage leg check: the legs, trails and wheels must hold their deployed pose while the gun fires.
+	bool bM_WasFireMontagePlaying = false;
+	int32 M_FireMontageCount = 0;
+	// Component-space pose of every watched bone on the last frame without a fire montage.
+	TMap<FName, FTransform> M_RestDeployBones;
+	float M_PeakDeployBoneCm = 0.f;
+	float M_PeakDeployBoneDeg = 0.f;
+	FName M_PeakDeployBone = NAME_None;
+	FString M_FireMontageName;
+	// Barrel recoil of the fire montage: fire socket in the mesh's frame (scaled to world cm), back along the barrel.
+	FVector M_RestSocketInMesh = FVector::ZeroVector;
+	FVector M_RestSocketForwardInMesh = FVector::ForwardVector;
+	float M_FireMontageStartSeconds = 0.f;
+	TArray<FVector2f> M_BarrelBackCurve;
+
+	void TickFireMontageLegs(const FString& SubjectName, const ATeamWeapon& Weapon,
+	                         const USkeletalMeshComponent& WeaponMesh, const float GameSeconds);
+	// Fire socket position and forward axis in the mesh's frame, world scale.
+	static bool GetSocketInMesh(const ATeamWeapon& Weapon, const USkeletalMeshComponent& WeaponMesh,
+	                            FVector& OutLocation, FVector& OutForward);
+	void LogFireMontage(const FString& SubjectName) const;
 };

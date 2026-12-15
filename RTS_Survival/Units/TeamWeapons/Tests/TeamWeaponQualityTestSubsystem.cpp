@@ -12,6 +12,8 @@
 #include "Components/Button.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -67,6 +69,15 @@ namespace TeamWeaponQualityPrivate
 	const TCHAR* const CrewSourceDirectorySwitch = TEXT("TWQualityCrewSourceDir=");
 	const TCHAR* const CrewCloseUpsSwitch = TEXT("TWQualityCrewCloseUps");
 	const TCHAR* const CrewFireOnlySwitch = TEXT("TWQualityCrewFireOnly");
+	const TCHAR* const FireClipSwitch = TEXT("TWQualityFireClip");
+	// Fire clip: shots per gun, frames kept after the montage ends, frame cap per gun, camera in mesh-radius units
+	// (gun yaw frame: +X along the barrel).
+	constexpr int32 FireClipShotsWanted = 2;
+	constexpr float FireClipTailSeconds = 0.35f;
+	constexpr int32 FireClipMaxFrames = 100;
+	const FVector FireClipCameraInRadii(-0.35f, 1.75f, 0.65f);
+	const FVector FireClipLookAtInRadii(0.15f, 0.f, 0.2f);
+	constexpr float FireClipFieldOfView = 45.f;
 	// Degrees the attack ground target is turned away from the gun's spawn facing (fire feedback checks).
 	const TCHAR* const FireYawSwitch = TEXT("TWQualityFireYaw=");
 	const TCHAR* const AnchorClassPrefix = TEXT("BP_UnitImage_LandscapeAnchor");
@@ -342,6 +353,7 @@ void UTeamWeaponQualityTestSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		M_CrewAnimAudit.SetSourceDirectory(CrewSourceDirectory);
 		bM_TakeCrewCloseUps = FParse::Param(FCommandLine::Get(), CrewCloseUpsSwitch);
 		bM_CrewFireOnly = FParse::Param(FCommandLine::Get(), CrewFireOnlySwitch);
+		bM_FireClip = FParse::Param(FCommandLine::Get(), FireClipSwitch);
 	}
 	// Error dialogs stall unattended runs; they still reach the log.
 	RTSFunctionLibrary::PushModalDialogSuppression();
@@ -1411,6 +1423,10 @@ void UTeamWeaponQualityTestSubsystem::TickSquadFiring(FTWQualitySquadSubject& Su
 		OrderNextLeg(Subject);
 		return;
 	}
+	if (bM_FireClip)
+	{
+		TickFireClip(Subject, Weapon);
+	}
 	if (bIsReloading && bM_TakeCrewCloseUps)
 	{
 		TickCrewCloseUps(Subject, Weapon, Reloads);
@@ -2310,6 +2326,50 @@ void UTeamWeaponQualityTestSubsystem::TickCrewCloseUps(FTWQualitySquadSubject& S
 	                                      FMath::RoundToInt(Fraction * 100.f));
 	UKismetRenderingLibrary::ExportRenderTarget(GetWorld(), M_RenderTarget, M_OutputDirectory, Label + TEXT(".png"));
 	UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC picture %s"), *Label);
+}
+
+void UTeamWeaponQualityTestSubsystem::TickFireClip(FTWQualitySquadSubject& Subject, ATeamWeapon& Weapon)
+{
+	using namespace TeamWeaponQualityPrivate;
+	ASceneCapture2D* Capture = M_Capture.Get();
+	if (not bM_TakePictures || not IsValid(Capture) || not IsValid(M_RenderTarget))
+	{
+		return;
+	}
+	const USkeletalMeshComponent* Mesh = Weapon.FindComponentByClass<USkeletalMeshComponent>();
+	const UAnimInstance* AnimInstance = IsValid(Mesh) ? Mesh->GetAnimInstance() : nullptr;
+	if (not IsValid(AnimInstance))
+	{
+		return;
+	}
+	const UAnimMontage* Montage = AnimInstance->GetCurrentActiveMontage();
+	const bool bIsFiring = IsValid(Montage) && Montage->GetName().Contains(TEXT("Fire"));
+	const float Now = GetGameSeconds();
+	if (bIsFiring && not Subject.bFireClipMontageWasActive)
+	{
+		Subject.FireClipShots++;
+	}
+	if (not bIsFiring && Subject.bFireClipMontageWasActive)
+	{
+		Subject.FireClipTailUntilSeconds = Now + FireClipTailSeconds;
+	}
+	Subject.bFireClipMontageWasActive = bIsFiring;
+	const bool bInShot = bIsFiring || Now < Subject.FireClipTailUntilSeconds;
+	if (Subject.FireClipShots == 0 || Subject.FireClipShots > FireClipShotsWanted || not bInShot
+		|| Subject.FireClipFrames >= FireClipMaxFrames)
+	{
+		return;
+	}
+	const float Radius = FMath::Max(Mesh->Bounds.SphereRadius, 100.f);
+	const FTransform GunFrame(FRotator(0.f, Weapon.GetActorRotation().Yaw, 0.f), Weapon.GetActorLocation());
+	const FVector Location = GunFrame.TransformPosition(FireClipCameraInRadii * Radius);
+	const FVector LookAt = GunFrame.TransformPosition(FireClipLookAtInRadii * Radius);
+	Capture->SetActorLocationAndRotation(Location, (LookAt - Location).Rotation());
+	USceneCaptureComponent2D* Component = Capture->GetCaptureComponent2D();
+	Component->FOVAngle = FireClipFieldOfView;
+	Component->CaptureScene();
+	const FString Label = FString::Printf(TEXT("clip_%s_%03d"), *Subject.Name, Subject.FireClipFrames++);
+	UKismetRenderingLibrary::ExportRenderTarget(GetWorld(), M_RenderTarget, M_OutputDirectory, Label + TEXT(".png"));
 }
 
 void UTeamWeaponQualityTestSubsystem::TickPictures()
