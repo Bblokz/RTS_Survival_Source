@@ -130,8 +130,10 @@ enum class EBuildingExpansionType : uint8
 	BTX_GerMortarPit UMETA(DisplayName = "Ger Mortar Pit"),
 	// Soviet 120mm mortar and its two-man crew in a square pit built from Soviet sandbags.
 	BTX_Rus120MortarPit UMETA(DisplayName = "Rus 120mm Mortar Pit"),
-	// Twin German MG 42 positions joined by an ammunition corridor and worked by two scavenger crews.
-	BTX_GerTwinMG42Pit UMETA(DisplayName = "Ger Twin MG42 Pit"),
+	// MG tower (since 2026-12-15; was the twin MG 42 pit, whose assets remain for the capturable pit): a leaning pylon
+	// with an 8 m deck where one scavenger fires a triple MG 42 over buildings. Kept as this type so saves, tech and
+	// the build menu need no changes.
+	BTX_GerTwinMG42Pit UMETA(DisplayName = "Ger MG Tower"),
 	// Soviet vehicle assembly yard: a large platform where four cranes relay parts onto the vehicle being trained,
 	// with a 53-K in a concrete-roofed casemate on its front corner.
 	BTX_RusAssemblyYard UMETA(DisplayName = "Rus Assembly Yard"),
@@ -230,6 +232,12 @@ enum class EBuildingExpansionType : uint8
 	// so often that drops paratroopers or lowers one vehicle on chains onto the pad (DA_SkirmishAirDropField).
 	// Last in the list so no saved value moves.
 	BTX_RusAirDropField UMETA(DisplayName = "Rus Air Drop Field"),
+	BTX_GerRepairPost UMETA(DisplayName = "Scavenger Repair Post"),
+	BTX_RusRepairPost UMETA(DisplayName = "Soviet Repair Post"),
+	// Soviet AI wall gun platform: a concrete deck on one wall straight with a 53-K, a 120 mm mortar and DShKs, and a
+	// reinforced ladder down (Rus_BXP_WallPlatform_A..E, five designs). USkirmishWallComponent raises one on a
+	// standing straight and attaches it there. Last in the list so no saved value moves.
+	BTX_RusWallPlatform UMETA(DisplayName = "Rus Wall Gun Platform"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -280,6 +288,8 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_RusColdMortar");
 	case EBuildingExpansionType::BTX_RusAirDropField:
 		return FString("BTX_RusAirDropField");
+	case EBuildingExpansionType::BTX_RusWallPlatform:
+		return FString("BTX_RusWallPlatform");
 	case EBuildingExpansionType::BTX_GerTrenchMG42:
 		return FString("BTX_GerTrenchMG42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck:
@@ -428,6 +438,8 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_GerHQPlatform: return TEXT("HQ Platform");
 	case EBuildingExpansionType::BTX_GerHQHarvester: return TEXT("HQ Harvester Hub");
 	case EBuildingExpansionType::BTX_GerHQRepairBay: return TEXT("HQ Repair Bay");
+	case EBuildingExpansionType::BTX_GerRepairPost: return TEXT("Scavenger Repair Post");
+	case EBuildingExpansionType::BTX_RusRepairPost: return TEXT("Soviet Repair Post");
 	case EBuildingExpansionType::BTX_GerHQTower: return TEXT("HQ GuardTower");
 	case EBuildingExpansionType::BTX_GerHQLaser: return TEXT("HQ Laser Platform");
 
@@ -477,7 +489,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_GerFlak88Pit: return TEXT("Flak 88 Emplacement");
 	case EBuildingExpansionType::BTX_GerMortarPit: return TEXT("Mortar Pit");
 	case EBuildingExpansionType::BTX_Rus120MortarPit: return TEXT("120mm Mortar Pit");
-	case EBuildingExpansionType::BTX_GerTwinMG42Pit: return TEXT("Twin MG42 Pit");
+	case EBuildingExpansionType::BTX_GerTwinMG42Pit: return TEXT("MG Tower");
 	case EBuildingExpansionType::BTX_GerCommObservationPost: return TEXT("Observation Post");
 	case EBuildingExpansionType::BTX_GerCommMG42Nests: return TEXT("MG42 Nests");
 	case EBuildingExpansionType::BTX_GerCommRequisitionOffice: return TEXT("Requisition Office");
@@ -498,6 +510,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_RusConstructionCrane: return TEXT("Construction Crane");
 	case EBuildingExpansionType::BTX_RusColdMortar: return TEXT("Cold Mortar");
 	case EBuildingExpansionType::BTX_RusAirDropField: return TEXT("Air Drop Field");
+	case EBuildingExpansionType::BTX_RusWallPlatform: return TEXT("Wall Gun Platform");
 	case EBuildingExpansionType::BTX_GerTrenchMG42: return TEXT("Trench MG 42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck: return TEXT("Trench Panzerschreck");
 	case EBuildingExpansionType::BTX_GerTrenchMortar: return TEXT("Trench Mortar");

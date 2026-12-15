@@ -2507,7 +2507,7 @@ bool UWeaponStateTrace::ContinueTracePastShield(
 	return true;
 }
 
-EShieldDamageResult UWeaponStateTrace::HandleTraceShieldHit(
+EShieldDamageResult UWeaponState::HandleTraceShieldHit(
 	const FHitResult& TraceHit,
 	const FVector& LaunchLocation) const
 {
@@ -2535,7 +2535,7 @@ EShieldDamageResult UWeaponStateTrace::HandleTraceShieldHit(
 	return ShieldComponent->ApplyShieldDamage(DamageRequest);
 }
 
-float UWeaponStateTrace::CalculateTraceArmorPenAtImpact(
+float UWeaponState::CalculateTraceArmorPenAtImpact(
 	const FVector& LaunchLocation,
 	const FVector& ImpactLocation) const
 {
@@ -2549,7 +2549,7 @@ float UWeaponStateTrace::CalculateTraceArmorPenAtImpact(
 	return FMath::Lerp(WeaponData.ArmorPen, WeaponData.ArmorPenMaxRange, InterpolationFactor);
 }
 
-bool UWeaponStateTrace::DidTracePen(const FHitResult& TraceHit, AActor*& OutHitActor) const
+bool UWeaponState::DidTracePen(const FHitResult& TraceHit, AActor*& OutHitActor) const
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(TRACEWEAPON::SearchArmorCalc);
 	UArmorCalculation* ArmorCalculationComp = FRTSWeaponHelpers::GetArmorAndActorOrParentFromHit(
@@ -2561,7 +2561,7 @@ bool UWeaponStateTrace::DidTracePen(const FHitResult& TraceHit, AActor*& OutHitA
 	return true;
 }
 
-bool UWeaponStateTrace::DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalculation,
+bool UWeaponState::DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalculation,
                                                       const FHitResult& HitResult) const
 {
 	float RawArmorValue = 0.0f;

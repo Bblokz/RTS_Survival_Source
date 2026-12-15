@@ -160,9 +160,9 @@ void AInstancedDestrucablesEnvActor::OnInstanceDestroyed(const int32 InstanceInd
 		RTSFunctionLibrary::ReportError(TEXT("Failed to get instance transform for destroyed instance."));
 		return;
 	}
-	FTransform NewInstanceTransform = InstanceTransform + FTransform(
-		FRotator::ZeroRotator, FVector(0, 0, -500), FVector::OneVector);
-	NewInstanceTransform.Rotator().Normalize();
+	constexpr double HiddenInstanceDepth = 500.0;
+	FTransform NewInstanceTransform = InstanceTransform;
+	NewInstanceTransform.AddToTranslation(FVector::DownVector * HiddenInstanceDepth);
 	// Remove the intact instance.
 	if (not InstancedMeshComponent->UpdateInstanceTransform(InstanceIndex, NewInstanceTransform, true, true, true))
 	{

@@ -809,7 +809,7 @@ protected:
 	// Identifies the weapon on the owner
 	int32 WeaponIndex;
 
-	// Whether the weapon is direct, trace or projectile based.
+	// How this weapon resolves its attack.
 	UPROPERTY()
 	EWeaponSystemType WeaponHitType;
 
@@ -861,6 +861,20 @@ protected:
 	void FireRandomBurst();
 
 	virtual void FireWeaponSystem();
+
+	// True when the weapon or an actor it is attached to is hidden, e.g. an enemy squad in the fog of war.
+	bool GetIsWeaponHiddenInGame() const;
+
+	EShieldDamageResult HandleTraceShieldHit(const FHitResult& TraceHit, const FVector& LaunchLocation) const;
+	float CalculateTraceArmorPenAtImpact(const FVector& LaunchLocation, const FVector& ImpactLocation) const;
+	/**
+	 * @brief Resolves armor penetration of a trace hit.
+	 * @param TraceHit The trace impact.
+	 * @param OutHitActor [out] Actor (or parent) that owns the hit component.
+	 * @return Whether the trace penetrated; actors without armor calculation are always penetrated.
+	 */
+	bool DidTracePen(const FHitResult& TraceHit, AActor*& OutHitActor) const;
+	bool DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalculation, const FHitResult& HitResult) const;
 
 	// The class that encapsulates this weapon state.
 	UPROPERTY()
@@ -1045,8 +1059,6 @@ private:
 	// A SingleBurst round after the first: batched small arms flash on every round, other weapons keep one effect per burst.
 	void DrawBatchedSmallArmsMuzzleForBurstRound();
 
-	// True when the weapon or an actor it is attached to is hidden, e.g. an enemy squad in the fog of war.
-	bool GetIsWeaponHiddenInGame() const;
 
 	// Name of the weapon to access data in the player controller.
 	UPROPERTY()
@@ -1336,16 +1348,7 @@ private:
 		const FVector& LaunchLocation,
 		const FVector& TraceEnd,
 		TArray<TWeakObjectPtr<UPrimitiveComponent>> IgnoredShieldComponents);
-	EShieldDamageResult HandleTraceShieldHit(const FHitResult& TraceHit, const FVector& LaunchLocation) const;
-	float CalculateTraceArmorPenAtImpact(const FVector& LaunchLocation, const FVector& ImpactLocation) const;
-	/**
-	 * @brief Resolves armor penetration of a trace hit.
-	 * @param TraceHit The trace impact.
-	 * @param OutHitActor [out] Actor (or parent) that owns the hit component.
-	 * @return Whether the trace penetrated; actors without armor calculation are always penetrated.
-	 */
-	bool DidTracePen(const FHitResult& TraceHit, AActor*& OutHitActor) const;
-	bool DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalculation, const FHitResult& HitResult) const;
+
 
 	TWeakObjectPtr<ASmallArmsProjectileManager> M_ProjectileManager;
 

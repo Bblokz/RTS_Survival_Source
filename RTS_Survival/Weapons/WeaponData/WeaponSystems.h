@@ -5,13 +5,14 @@
 #include "WeaponSystems.generated.h"
 
 /** @brief system used on weapon, can be a direct hit (no collision checks), a trace (instant hit with collision)
-* or projectile based (collision checks, no instant hit) */
+* projectile based (collision checks, no instant hit) or a continuous bullet stream */
 UENUM(BlueprintType)
 enum class EWeaponSystemType : uint8
 {
 	DirectHit UMETA(DisplayName = "Direct Hit"),
 	Trace UMETA(DisplayName = "Trace"),
-	Projectile UMETA(DisplayName = "Projectile")
+	Projectile UMETA(DisplayName = "Projectile"),
+	BulletStream UMETA(DisplayName = "Bullet Stream")
 };
 
 
@@ -406,7 +407,9 @@ enum class
 	// Su-2 "Ivanov": one of its four wing ShKAS 7.62mm machine guns (all four share this entry); a very fast-firing MG.
 	ShKAS_7_62MM_Su2 UMETA(DisplayName = "ShKAS 7.62MM (Su-2)"),
 	// Su-2 "Ivanov" attack variant: one of its two underwing NS-37 37mm anti-tank cannon pods (both share this entry).
-	NS37_37MM_Su2 UMETA(DisplayName = "NS-37 37MM (Su-2)")
+	NS37_37MM_Su2 UMETA(DisplayName = "NS-37 37MM (Su-2)"),
+	WallShrapnel UMETA(DisplayName = "Shrapnel Gun"),
+	RoofShrapnel UMETA(DisplayName = "Roof Shrapnel Cannon")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -420,6 +423,8 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::GSh_23MM_MiG21: return "GSh-23";
 	case EWeaponName::ShKAS_7_62MM_Su2: return "ShKAS";
 	case EWeaponName::NS37_37MM_Su2: return "NS-37";
+	case EWeaponName::RoofShrapnel: return "Roof Shrapnel Cannon";
+	case EWeaponName::WallShrapnel: return "Shrapnel Gun";
 	case EWeaponName::RoofGrenadeLauncher_30MM_Incendiary: return "Roof Grenade Launcher";
 	case EWeaponName::T26_Mg: return "7.62 DT";
 	case EWeaponName::MP46: return "MP46";
@@ -756,6 +761,10 @@ static int32 Global_GetWeaponValue(const EWeaponName WeaponType)
 		return 800;
 	case EWeaponName::FlammIS3: // IS-3 heavy flamethrower
 		return 802;
+	case EWeaponName::WallShrapnel:
+		return 803;
+	case EWeaponName::RoofShrapnel:
+		return 804;
 	case EWeaponName::Ashmaker11: // Light-medium flamethrower
 		return 798;
 	case EWeaponName::ROKS3_Flamethrower: // Medium flamethrower

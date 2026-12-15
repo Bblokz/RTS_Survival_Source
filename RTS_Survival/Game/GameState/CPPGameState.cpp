@@ -1041,6 +1041,19 @@ void ACPPGameState::AddGerBuildingBxpOptions()
 			}
 		}
 	};
+	// Offer the crew as an alternative in the same expansion slots, including the T2 buildings.
+	for (auto& Building : M_TPlayerNomadicDataHashMap)
+	{
+		auto& Options = Building.Value.BuildingExpansionOptions;
+		const bool bOffersFlak = Options.ContainsByPredicate([](const FBxpOptionData& Option)
+		{
+			return Option.ExpansionType == EBuildingExpansionType::BTX_37mmFlak;
+		});
+		if (bOffersFlak)
+		{
+			AddOptions(Building.Key, InitBxpOptions({AsEconomic(EBuildingExpansionType::BTX_GerRepairPost)}));
+		}
+	}
 	// The flak stand replaces the plain 37mm Flak on the refinery.
 	if (FNomadicData* RefineryData = M_TPlayerNomadicDataHashMap.Find(ENomadicSubtype::Nomadic_GerRefinery))
 	{
@@ -1839,6 +1852,26 @@ void ACPPGameState::InitAllGameFlameWeapons()
 	WeaponData.ShrapnelPen = 0;
 	WeaponData.ProjectileMovementSpeed = 0;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::FlammIS3, WeaponData);
+
+	FWeaponData Shrapnel;
+	Shrapnel.WeaponName = EWeaponName::WallShrapnel;
+	Shrapnel.DamageType = ERTSDamageType::Kinetic;
+	Shrapnel.ShellType = EWeaponShellType::Shell_AP;
+	Shrapnel.ShellTypes.AddUnique(Shrapnel.ShellType);
+	Shrapnel.BaseDamage = 105.f;
+	Shrapnel.Range = 2100.f;
+	Shrapnel.Accuracy = 100;
+	Shrapnel.MagCapacity = 1;
+	Shrapnel.ReloadSpeed = 4.f;
+	Shrapnel.BaseCooldown = .1f;
+	M_TPlayerWeaponDataHashMap.Add(Shrapnel.WeaponName, Shrapnel);
+	// The smaller passenger station has its own balance entry and never sets the host's range.
+	FWeaponData RoofShrapnel = Shrapnel;
+	RoofShrapnel.WeaponName = EWeaponName::RoofShrapnel;
+	RoofShrapnel.Range = 1050.f;
+	RoofShrapnel.BaseDamage = 38.f;
+	RoofShrapnel.ReloadSpeed = 5.f;
+	M_TPlayerWeaponDataHashMap.Add(RoofShrapnel.WeaponName, RoofShrapnel);
 
 	// ROKS-3: Soviet backpack flamethrower; reaches a little further than the Flamm 15, slightly less damage.
 	WeaponData = {};
@@ -6077,6 +6110,8 @@ void ACPPGameState::InitAllGameStandaloneTurretData()
 	BallTurretData.ResistancesAndDamageMlt =
 		FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(BallTurretData.MaxHealth);
 	M_TPlayerStandaloneTurretDataHashMap.Add(EStandaloneTurretSubtype::BallTurret_50mm, BallTurretData);
+	M_TPlayerStandaloneTurretDataHashMap.Add(EStandaloneTurretSubtype::SovietFlame, BallTurretData);
+	M_TPlayerStandaloneTurretDataHashMap.Add(EStandaloneTurretSubtype::SovietShrapnel, BallTurretData);
 
 	BallTurretData.MaxHealth = BallTurret85mmMaxHealth;
 	BallTurretData.ResistancesAndDamageMlt =
@@ -9201,6 +9236,10 @@ void ACPPGameState::InitAllGameBxpData()
 	});
 	BxpData.Abilities = ArmedBxpAbilities;
 	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_37mmFlak, BxpData);
+	FBxpData RepairPost = BxpData;
+	RepairPost.Abilities = NotArmedBxpAbilities;
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_GerRepairPost, RepairPost);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRepairPost, RepairPost);
 
 	BxpData.ConstructionTime = T1BxpBuildTime * 2;
 	BxpData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(T1BxpHealth * 1.5, 10);
@@ -9709,6 +9748,15 @@ void ACPPGameState::InitAllGameBxpData()
 	Pit53KData.Health = T3BxpBunkerHealth;
 	Pit53KData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(Pit53KData.Health);
 	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_Rus53KPit, Pit53KData);
+
+	// -----------------------------------------------------------------------
+	// ---------------------- RUS WALL GUN PLATFORM --------------------------
+	// -----------------------------------------------------------------------
+	// Skirmish AI only: a concrete deck on a wall straight with a 53-K, a 120 mm mortar and DShKs (five designs, one
+	// type). Placeholder values, the 53-K pit's: the AI pays for it in wall points (USkirmishWallComponent).
+	FBxpData WallPlatformData = Pit53KData;
+	WallPlatformData.VisionRadius = T2BxpVisionRadius;
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusWallPlatform, WallPlatformData);
 
 	// -----------------------------------------------------------------------
 	// ---------------------- RUS 53-K SECTOR PIT ----------------------------
@@ -10451,6 +10499,14 @@ void ACPPGameState::InitAllGameNomadicData()
 	NomadicData.ResourceDropOffCapacity = {};
 	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, NomadicData);
 
+	// The Soviet HQ truck inherits the Light Forge chassis but has its own expansion list.
+	FNomadicData SovietHQ = M_TPlayerNomadicDataHashMap.FindChecked(ENomadicSubtype::Nomadic_GerLightSteelForge);
+	SovietHQ.BuildingExpansionOptions = InitBxpOptions({AsEconomic(EBuildingExpansionType::BTX_RusRepairPost)});
+	SovietHQ.ExpansionRadius = HQExpansionRadius;
+	SovietHQ.MaxAmountBuildingExpansions = 1;
+	SovietHQ.TrainingOptions.Reset();
+	M_TPlayerNomadicDataHashMap.Add(ENomadicSubtype::Nomadic_RusHq, SovietHQ);
+
 	M_TEnemyNomadicDataHashMap = M_TPlayerNomadicDataHashMap;
 }
 
@@ -10652,7 +10708,14 @@ void ACPPGameState::InitAllGameSquadData()
 	SquadData.ExperienceMultiplier = 1.0;
 	SquadData.ExperienceWorth = T2InfantryExp;
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Veteran;
-	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Ger_SturmPionieren, SquadData);
+	constexpr int32 GrappleSlot = 8;
+	auto AddGrappleSquad = [this, &SquadData](const ESquadSubtype Type)
+	{
+		FSquadData WithGrapple = SquadData;
+		WithGrapple.Abilities[GrappleSlot].AbilityId = EAbilityID::IdGrapple;
+		M_TPlayerSquadDataHashMap.Add(Type, MoveTemp(WithGrapple));
+	};
+	AddGrappleSquad(ESquadSubtype::Squad_Ger_SturmPionieren);
 
 
 	// --------------------------------------------
@@ -10790,7 +10853,7 @@ void ACPPGameState::InitAllGameSquadData()
 	SquadData.ExperienceLevels = GetTier1InfantryExpLevels();
 	SquadData.ExperienceMultiplier = 1.0;
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Untrained;
-	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Ger_Burrowers, SquadData);
+	AddGrappleSquad(ESquadSubtype::Squad_Ger_Burrowers);
 
 	// Red Spine: three light mech walkers on the infantry skeleton, heavy infantry armour, MP46s, normal pace.
 	SquadData.MaxHealth = RedSpineWalkerHealth;
@@ -10851,7 +10914,7 @@ void ACPPGameState::InitAllGameSquadData()
 	SquadData.ExperienceMultiplier = 1.0;
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Regular;
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_HazmatEngineers, SquadData);
-	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_HazmatBazooka, SquadData);
+	AddGrappleSquad(ESquadSubtype::Squad_Rus_HazmatBazooka);
 
 	SquadData.MaxHealth = BasicInfantryHealth;
 	SquadData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIBasicInfantryResistances(SquadData.MaxHealth);

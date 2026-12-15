@@ -502,6 +502,9 @@ public:
 	UFUNCTION(BlueprintCallable)
 	virtual USkeletalMeshComponent* GetTankMesh() const;
 
+	/** @return Where the engine fire burns (or would burn) on this tank; the rear top of the hull as a fallback. */
+	FVector GetEngineWorldLocation() const;
+
 	float GetTurnRate() const { return TurnRate; }
 
 
@@ -1046,8 +1049,6 @@ private:
 	void DestroyAndSpawnActorsWithDeathEffects(const FDestroySpawnActorsParameters& SpawnParams,
 	                                          const FCollapseFX& CollapseFX, bool bTossTurret, bool bExplodeFuel);
 
-	/** @return Where the engine fire burns (or would burn) on this tank; the rear top of the hull as a fallback. */
-	FVector GetEngineWorldLocation() const;
 
 	// ---- Regular death ----
 	// Travel direction of the projectile whose damage is being applied right now; zero outside TakeDamage.
