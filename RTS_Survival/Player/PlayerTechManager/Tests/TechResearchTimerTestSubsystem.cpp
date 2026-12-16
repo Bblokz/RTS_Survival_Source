@@ -20,6 +20,8 @@ namespace TechResearchTimerTestPrivate
 {
 	const TCHAR* const ValidateSwitch = TEXT("TechResearchTimerValidate");
 	constexpr float StartDelaySeconds = 5.f;
+	// Game seconds to wait for the player's storage (the HQ) before testing without it.
+	constexpr float StorageWaitGameSeconds = 60.f;
 	constexpr double StartTimeoutRealSeconds = 240.0;
 	constexpr double StageTimeoutRealSeconds = 60.0;
 	constexpr int32 ExitFrames = 30;
@@ -177,6 +179,16 @@ void UTechResearchTimerTestSubsystem::TickWaitingForStart()
 		M_StageStartRealSeconds = FPlatformTime::Seconds();
 	}
 	if (not StartGameAndGetIsReady() || World->GetTimeSeconds() < StartDelaySeconds)
+	{
+		return;
+	}
+	// Storage comes with the HQ, which a mission may deploy some seconds into the game; wait for it (bounded by the
+	// start timeout above) so the payment checks have something to pay with.
+	const UPlayerResourceManager* ResourceManagerToWaitFor = FRTS_Statics::GetPlayerResourceManager(this);
+	const bool bCanHoldResources = IsValid(ResourceManagerToWaitFor)
+		&& (ResourceManagerToWaitFor->GetResourceStorage(ERTSResourceType::Resource_Radixite) > 0
+			|| ResourceManagerToWaitFor->GetResourceStorage(ERTSResourceType::Resource_Metal) > 0);
+	if (IsValid(ResourceManagerToWaitFor) && not bCanHoldResources && World->GetTimeSeconds() < StorageWaitGameSeconds)
 	{
 		return;
 	}

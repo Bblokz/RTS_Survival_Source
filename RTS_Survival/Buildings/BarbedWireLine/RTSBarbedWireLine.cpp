@@ -23,6 +23,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 
 // A piece's mesh footprint on the ground plan: a box turned with the piece.
@@ -807,7 +808,8 @@ void ARTSBarbedWireLine::ShowInsufficientResourcesText(const FBarbedWirePieceRun
 	{
 		return;
 	}
-	const UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	const UPlayerResourceManager* ResourceManager =
+		FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_OwningPlayer);
 	if (not IsValid(ResourceManager))
 	{
 		return;

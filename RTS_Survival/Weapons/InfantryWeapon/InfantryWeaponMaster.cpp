@@ -10,6 +10,7 @@
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -1430,11 +1431,12 @@ bool AInfantryWeaponMaster::GetShouldShowFieldKitMesh() const
 		return false;
 	}
 	// Only the tech owner researches; enemy players never carry the kit.
-	if (M_OwningSquadUnit->GetOwningPlayer() != UPlayerTechManager::PlayerTechOwnerIndex)
+	const int32 SquadUnitOwner = M_OwningSquadUnit->GetOwningPlayer();
+	if (SquadUnitOwner != UPlayerTechManager::PlayerTechOwnerIndex)
 	{
 		return false;
 	}
-	const UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this);
+	const UPlayerTechManager* PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, SquadUnitOwner);
 	return IsValid(PlayerTechManager) && PlayerTechManager->HasTechResearched(FieldKitMeshTechnology);
 }
 

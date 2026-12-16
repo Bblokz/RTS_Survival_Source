@@ -10,6 +10,7 @@
 #include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include  "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -398,7 +399,13 @@ void UHarvester::SetupPlayerResourceManagerReference(const UWorld* World)
 		                                                  "SetupPlayerResourceManagerReference");
 		return;
 	}
-	M_PlayerResourceManager = CPPController->GetPlayerResourceManager();
+	// As in GetIsOwnedByHumanPlayer: without an RTS component the harvester counts as the human's.
+	const AActor* Owner = GetOwner();
+	const URTSComponent* OwnerRTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
+	const int32 ResourcePlayer = IsValid(OwnerRTSComponent)
+		                             ? OwnerRTSComponent->GetOwningPlayer()
+		                             : HarvesterAutonomousPrivate::HumanPlayer;
+	M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, ResourcePlayer);
 	if (!IsValid(M_PlayerResourceManager))
 	{
 		RTSFunctionLibrary::ReportNullErrorInitialisation(this,

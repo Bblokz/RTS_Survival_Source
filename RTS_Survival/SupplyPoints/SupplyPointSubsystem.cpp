@@ -8,6 +8,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
@@ -363,7 +364,7 @@ void USupplyPointSubsystem::DeliverCargo(const uint8 OwningPlayer, const FSupply
 		// AI supply runs: credit the enemy economy here.
 		return;
 	}
-	UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	UPlayerResourceManager* ResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, OwningPlayer);
 	if (not IsValid(ResourceManager))
 	{
 		RTSFunctionLibrary::ReportError("Supply truck cargo lost: no player resource manager.");

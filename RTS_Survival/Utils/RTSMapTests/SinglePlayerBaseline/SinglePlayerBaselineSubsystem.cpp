@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
@@ -21,6 +22,7 @@
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "UObject/UObjectIterator.h"
@@ -77,6 +79,37 @@ namespace SinglePlayerBaselinePrivate
 		return Count;
 	}
 #endif
+}
+
+/**
+ * @brief How many units the optimizer treats as on screen, and where the local camera is: two runs that differ in
+ * frame time with the same numbers here differ because of the machine, not because of what the game simulates.
+ */
+static FString DescribeOptimizersAndCamera(const UWorld& World)
+{
+	int32 Optimizers = 0;
+	int32 OptimizersInFov = 0;
+	for (TObjectIterator<URTSOptimizer> It; It; ++It)
+	{
+		if (It->GetWorld() != &World)
+		{
+			continue;
+		}
+		++Optimizers;
+		OptimizersInFov += It->GetIsInFOV() ? 1 : 0;
+	}
+	FVector CameraLocation = FVector::ZeroVector;
+	FRotator CameraRotation = FRotator::ZeroRotator;
+	float CameraFov = 0.f;
+	const APlayerController* const FirstController = World.GetFirstPlayerController();
+	if (IsValid(FirstController) && IsValid(FirstController->PlayerCameraManager))
+	{
+		FirstController->GetPlayerViewPoint(CameraLocation, CameraRotation);
+		CameraFov = FirstController->PlayerCameraManager->GetFOVAngle();
+	}
+	return FString::Printf(TEXT(",%d,%d,%.0f,%.0f,%.0f,%.1f,%.1f,%.1f"), Optimizers, OptimizersInFov,
+	                       CameraLocation.X, CameraLocation.Y, CameraLocation.Z, CameraRotation.Pitch,
+	                       CameraRotation.Yaw, CameraFov);
 }
 
 bool USinglePlayerBaselineSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -186,7 +219,8 @@ void USinglePlayerBaselineSubsystem::StartRecording(UWorld& World)
 		TEXT("pawns_p1,pawns_p2,pawns_other,soldiers_p1,soldiers_p2,soldiers_other,")
 		TEXT("structures_p1,structures_p2,structures_other,")
 		TEXT("spawned_p1,spawned_p2,spawned_other,destroyed_p1,destroyed_p2,destroyed_other,")
-		TEXT("shots,weapons,actors,active_missions,net_mode,player_controllers\n");
+		TEXT("shots,weapons,actors,active_missions,net_mode,player_controllers,")
+		TEXT("optimizers,optimizers_in_fov,cam_x,cam_y,cam_z,cam_pitch,cam_yaw,cam_fov\n");
 	FFileHelper::SaveStringToFile(Header, *(M_OutputDirectory / WindowsFileName),
 	                              FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 #if CSV_PROFILER
@@ -308,11 +342,12 @@ void USinglePlayerBaselineSubsystem::WriteWindowRow(UWorld& World)
 	                              FPlatformTime::Seconds() - M_RealSecondsAtStart, Frames, M_PausedFrames);
 	Row += DescribeSeries(M_FrameMs) + TEXT(",") + DescribeSeries(M_GameThreadMs) + TEXT(",")
 		+ DescribeSeries(M_RenderThreadMs) + TEXT(",") + DescribeSeries(M_GpuMs);
-	Row += FString::Printf(TEXT(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n"),
+	Row += FString::Printf(TEXT(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d"),
 	                       Hitches, BigHitches, Pawns[0], Pawns[1], Pawns[2], Soldiers[0], Soldiers[1], Soldiers[2],
 	                       Structures[0], Structures[1], Structures[2], M_Spawned[0], M_Spawned[1], M_Spawned[2],
 	                       M_Destroyed[0], M_Destroyed[1], M_Destroyed[2], M_Shots, M_Weapons.Num(), Actors,
 	                       ActiveMissions, static_cast<int32>(NetMode), PlayerControllers);
+	Row += DescribeOptimizersAndCamera(World) + TEXT("\n");
 	FFileHelper::SaveStringToFile(Row, *(M_OutputDirectory / WindowsFileName),
 	                              FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(),
 	                              FILEWRITE_Append);

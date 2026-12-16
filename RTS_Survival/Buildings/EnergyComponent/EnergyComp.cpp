@@ -9,6 +9,7 @@
 #include "RTS_Survival/Behaviours/Derived/BehaviourWeapon/LowEnergyBehaviour.h"
 #include "RTS_Survival/Buildings/EnergyComponent/Settings/RTSEnergyGameSettings.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -31,6 +32,16 @@ void UEnergyComp::SetEnabled(const bool bEnabled)
 	SyncHumanGridRegistration();
 }
 
+namespace EnergyCompPrivate
+{
+	/** @return The player whose power grid this owner uses: an actor without an owning player counts as the human's. */
+	int32 GetGridPlayerOfActor(const AActor* Actor)
+	{
+		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(Actor);
+		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+	}
+}
+
 bool UEnergyComp::GetIsOwnedByHumanPlayer() const
 {
 	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
@@ -51,7 +62,8 @@ void UEnergyComp::SyncHumanGridRegistration()
 		RemoveFromHumanGrid();
 		return;
 	}
-	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	UPlayerResourceManager* PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(
+		this, EnergyCompPrivate::GetGridPlayerOfActor(GetOwner()));
 	if (PlayerResourceManager == nullptr)
 	{
 		ReportNoPlayerResourceManager(TEXT("SyncHumanGridRegistration"));
@@ -246,7 +258,8 @@ void UEnergyComp::BeginPlay_CheckInitialLowEnergyState()
 	{
 		return;
 	}
-	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	UPlayerResourceManager* PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(
+		this, EnergyCompPrivate::GetGridPlayerOfActor(GetOwner()));
 	if (PlayerResourceManager == nullptr)
 	{
 		return;

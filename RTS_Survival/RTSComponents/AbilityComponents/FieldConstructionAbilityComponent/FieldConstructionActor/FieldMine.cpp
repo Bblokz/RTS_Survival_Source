@@ -17,6 +17,7 @@
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleDamageEvent.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
@@ -57,7 +58,7 @@ void AFieldMine::BeginPlay()
 	const int32 OwningPlayer = M_RTSComponent->GetOwningPlayer();
 	if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
 	{
-		M_DamageCauserController = FRTS_Statics::GetRTSController(this);
+		M_DamageCauserController = FRTSPlayerStates::GetControllerOfPlayer(this, OwningPlayer);
 		return;
 	}
 	// The controller of the AI player that laid the mine; an unset owner keeps using the first AI player's.

@@ -7,6 +7,8 @@
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "Components/MeshComponent.h"
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -651,7 +653,11 @@ UPlayerResourceManager* UResourceDropOff::GetHumanPlayerResourceManager()
 	}
 	if (not IsValid(M_PlayerResourceManager))
 	{
-		M_PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+		// As in GetIsOwnedByHumanPlayer: without an RTS component the drop-off counts as the human's.
+		const AActor* Owner = GetOwner();
+		const URTSComponent* OwnerRTSComp = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
+		const int32 ResourcePlayer = IsValid(OwnerRTSComp) ? OwnerRTSComp->GetOwningPlayer() : RTSPlayers::HumanPlayer;
+		M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, ResourcePlayer);
 	}
 	return GetIsValidPlayerResourceManager() ? M_PlayerResourceManager.Get() : nullptr;
 }

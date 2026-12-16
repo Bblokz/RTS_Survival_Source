@@ -7,6 +7,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
@@ -891,7 +892,8 @@ void UResourceConverterComponent::ClampMapForDisplay(TMap<ERTSResourceType, int3
 
 bool UResourceConverterComponent::Init_SetupResourceAndPoolManagers()
 {
-	M_PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	// Only reached with a valid RTS component (see InitResourceConverter).
+	M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_RTSComponent->GetOwningPlayer());
 	const bool bSuccess = GetIsValidPlayerResourceManager();
 	// Optional manager for visuals only; conversion should still run without it.
 	(void)GetAnimTextMgrFromWorld();

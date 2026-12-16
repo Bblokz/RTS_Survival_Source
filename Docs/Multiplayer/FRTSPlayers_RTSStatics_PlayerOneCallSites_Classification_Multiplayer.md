@@ -164,8 +164,8 @@ The site means "the X of this unit's owner" and gets the first controller's X (o
 | `Buildings/BuildingExpansion/BuildingExpansion.cpp:1809` | `GetPlayerGlobalAbilitiesManager` | `const ACPPController* RTSController = FRTS_Statics::GetRTSContr…` | cooldown bonus goes to first controller abilities | no |
 | `Buildings/BuildingExpansion/BuildingExpansion.cpp:1810` | `GetPlayerGlobalAbilitiesManager` | `return IsValid(RTSController) ? RTSController->GetGlobalAbiliti…` | cooldown bonus goes to first controller abilities | no |
 | `Buildings/EnergyComponent/EnergyComp.cpp:54` | `SyncHumanGridRegistration` | `UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::G…` | energy supply registers with first controller resources | yes: `GetIsOwnedByHumanPlayer` |
-| `Buildings/EnergyComponent/EnergyComp.cpp:72` | `RemoveFromHumanGrid` | `UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::G…` | energy supply registers with first controller resources | yes: `GetIsOwnedByHumanPlayer` |
-| `Buildings/EnergyComponent/EnergyComp.cpp:162` | `UpdateEnergySupplied` | `UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::G…` | energy supply registers with first controller resources | yes: `GetIsOwnedByHumanPlayer` |
+| `Buildings/EnergyComponent/EnergyComp.cpp:72` | `RemoveFromHumanGrid` | `UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::G…` | energy supply registers with first controller resources | **no owner gate**: `bM_IsOnHumanGrid`; runs after the owner already changed to AI, and from EndPlay (corrected in step 2) |
+| `Buildings/EnergyComponent/EnergyComp.cpp:162` | `UpdateEnergySupplied` | `UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::G…` | energy supply registers with first controller resources | **no owner gate**: `bM_IsOnHumanGrid`, which can be stale against the owner (corrected in step 2) |
 | `Buildings/EnergyComponent/EnergyComp.cpp:249` | `BeginPlay_CheckInitialLowEnergyState` | `UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::G…` | energy supply registers with first controller resources | yes: `GetIsOwnedByHumanPlayer` |
 | `Buildings/FieldTrench/RTSFieldTrench.cpp:1391` | `TryPayForPiece` | `UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlay…` | piece is paid / refunded / checked on first controller resources | no; AI passes an empty cost |
 | `Buildings/FieldTrench/RTSFieldTrench.cpp:1411` | `ShowInsufficientResourcesText` | `const UPlayerResourceManager* ResourceManager = FRTS_Statics::G…` | piece is paid / refunded / checked on first controller resources | yes: `IsHumanPlayer` |
@@ -175,7 +175,7 @@ The site means "the X of this unit's owner" and gets the first controller's X (o
 
 | file:line | function | expression | used for | gate today |
 | --- | --- | --- | --- | --- |
-| `Enemy/FreezeStrike/FreezeStrikeSubsystem.cpp:809` | `GetDamageCauser` | `return FRTS_Statics::GetRTSController(this);` | damage causer fallback = first controller | yes: `IsHumanPlayer(FiringPlayer)` |
+| `Enemy/FreezeStrike/FreezeStrikeSubsystem.cpp:809` | `GetDamageCauser` | `return FRTS_Statics::GetRTSController(this);` | damage causer fallback = first controller | **no**: fallback when the enemy controller of `FiringPlayer` (2) is invalid (corrected in step 2) |
 
 **Environment/**
 
@@ -1433,6 +1433,17 @@ can change owner later (`URTSComponent::OnOwningPlayerChanged` exists; captured 
 
 Target calls: `FRTSPlayerStates::GetResourceManagerOfPlayer`, `GetTechManagerOfPlayer`, `GetControllerOfPlayer`
 (they exist, uncommitted). "Missing getter" means `FRTSPlayerStates` has nothing for it yet.
+
+> **Correction from step 2 (lookups rewired per owner).** Three "gate today" entries in 3.1 were wrong and are
+> marked there: `UEnergyComp::RemoveFromHumanGrid` and `UpdateEnergySupplied` are gated by `bM_IsOnHumanGrid`, not by
+> the owner, so the energy component needs a stored "grid player" before those two can be looked up per owner (a
+> lookup with the current owner would never deregister a building that just changed hands);
+> `UFreezeStrikeSubsystem::GetDamageCauser` uses the first controller as a fallback for an AI strike. Rewired in
+> step 2: `InfantryWeaponMaster` field kit mesh, `EnergyComp` register path and initial low-energy check,
+> `RTSBarbedWireLine::ShowInsufficientResourcesText`, `Harvester::SetupPlayerResourceManagerReference`,
+> `ResourceDropOff::GetHumanPlayerResourceManager`, `ResourceConverterComponent`, `SupplyPointSubsystem::DeliverCargo`,
+> `FieldMine::BeginPlay`. Left: `ResourceDropOff::BeginPlay` cache (caches for every owner), the supply point faction
+> and HQ lookups (need a per-player faction and HQ getter), `RTSBarbedWireLine::TryPayForPiece` (no gate).
 
 ### 4.1 Owner at hand, looked up per call (easiest)
 
