@@ -99,7 +99,8 @@ private:
 	bool GetIsValidOwnerSquadUnit() const;
 	bool GetIsValidRepairTarget() const;
 
-	void OnRepairUnitNotValidForRepairs() const;
+	// Ends the repair through the squad controller; ends it on this component alone when there is no owner or squad.
+	void OnRepairUnitNotValidForRepairs();
 	FString CheckRepairOffsetValidText() const;
 	float EnsureValidAcceptanceRadius();
 	FVector GetRepairLocation(bool& OutValidPosition)const;

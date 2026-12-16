@@ -284,16 +284,27 @@ bool URepairComponent::GetIsValidRepairTarget() const
 	return false;
 }
 
-void URepairComponent::OnRepairUnitNotValidForRepairs() const
+void URepairComponent::OnRepairUnitNotValidForRepairs()
 {
 	FRTSRepairHelpers::Debug_Repair("Repair component found that unit target for repair is no longer valid"
 		"and calls for termination on the squad controller");
-	ASquadController* SquadController = M_OwnerSquadUnit->GetSquadControllerChecked();
-	if (SquadController)
+	if (not GetIsValidOwnerSquadUnit())
 	{
-		// Calls done with repair id command which in turn triggers the terminate on all squad units.
-		SquadController->OnRepairUnitNotValidForRepairs();
+		// No unit left to report through; stop the tick so it does not come back here every interval.
+		StopRepairTimer();
+		M_RepairTarget = nullptr;
+		M_RepairState = ERepairState::None;
+		return;
 	}
+	ASquadController* SquadController = M_OwnerSquadUnit->GetSquadControllerChecked();
+	if (not SquadController)
+	{
+		// Nobody can finish the command for this unit, so it ends its own repair.
+		TerminateRepair();
+		return;
+	}
+	// Calls done with repair id command which in turn triggers the terminate on all squad units.
+	SquadController->OnRepairUnitNotValidForRepairs();
 }
 
 FString URepairComponent::CheckRepairOffsetValidText() const
@@ -410,14 +421,22 @@ bool URepairComponent::GetIsRepairTargetInRange() const
 
 void URepairComponent::OnRepairTargetOutOfRange()
 {
+	if (not GetIsValidRepairTarget())
+	{
+		OnRepairUnitNotValidForRepairs();
+		return;
+	}
 	StopRepairTimer();
 	StopRepairAnimation();
 	RemoveRepairEquipment();
-	// calls back on this component once mvt is complete.
-	MoveToRepairableActor_SetStatus(M_RepairTarget);
 	FRTSRepairHelpers::Debug_Repair("Repair target is out of range for repairs!"
 		"\n Repair target: " + M_RepairTarget->GetName() +
 		"\n Repair Acceptance Radius: " + FString::SanitizeFloat(RepairAcceptanceRadius));
+	// calls back on this component once mvt is complete.
+	// Must stay the last statement: the move request can report back before it returns (an aborted earlier
+	// move, already at goal) and end the whole repair command, which clears M_RepairTarget and may already
+	// have started the next command.
+	MoveToRepairableActor_SetStatus(M_RepairTarget);
 }
 
 void URepairComponent::OnRepairTargetFullyRepaired()
