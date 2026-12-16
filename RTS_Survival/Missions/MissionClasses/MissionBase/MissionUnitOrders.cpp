@@ -6,6 +6,7 @@
 #include "MissionBase.h"
 
 #include "RTS_Survival/Missions/ArrivalForce/MissionArrivalForceSubsystem.h"
+#include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Interfaces/Commands.h"

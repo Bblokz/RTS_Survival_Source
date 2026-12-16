@@ -86,6 +86,7 @@ namespace SinglePlayerBaselinePrivate
 #endif
 }
 
+#if RTS_WITH_MAP_TESTS
 /**
  * @brief How many units the optimizer treats as on screen, and where the local camera is: two runs that differ in
  * frame time with the same numbers here differ because of the machine, not because of what the game simulates.
@@ -116,6 +117,7 @@ static FString DescribeOptimizersAndCamera(const UWorld& World)
 	                       CameraLocation.X, CameraLocation.Y, CameraLocation.Z, CameraRotation.Pitch,
 	                       CameraRotation.Yaw, CameraFov);
 }
+#endif
 
 bool USinglePlayerBaselineSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
