@@ -9,6 +9,8 @@
 #include "RTSOptimizer.generated.h"
 
 class ACPPController;
+class URTSPlayerViewsSubsystem;
+struct FRTSPlayerView;
 class UVehicleFireFeedbackComponent;
 
 USTRUCT()
@@ -150,12 +152,27 @@ private:
 	// Far-out-of-view skeleton settings; respects bM_KeepMontagesTicking.
 	void UpdateSkeletonsForOutFovFar();
 
+	// In view if any player's view sees the owner; out of view the nearest view decides between close and far.
 	ERTSOptimizationDistance GetOptimizationDistanceToCamera() const;
+
+	/**
+	 * @brief The view cone and distance test of the owner against the camera of one player.
+	 * @param PlayerView The view to test against.
+	 * @param OwnerLocation World location of the owning actor.
+	 * @return In view, or out of view close to or far from that camera.
+	 */
+	ERTSOptimizationDistance GetOptimizationDistanceToView(const FRTSPlayerView& PlayerView,
+	                                                       const FVector& OwnerLocation) const;
 
 	UPROPERTY()
 	TObjectPtr<ACPPController> M_PlayerController = nullptr;
 
+	// Holds the views of all players; cached so the periodic view test needs no subsystem lookup.
+	UPROPERTY()
+	TObjectPtr<URTSPlayerViewsSubsystem> M_PlayerViewsSubsystem = nullptr;
+
 	void BeginPlay_SetPlayerController();
+	void BeginPlay_SetPlayerViewsSubsystem();
 	void BeginPlay_SetupComponentReferences();
 
 

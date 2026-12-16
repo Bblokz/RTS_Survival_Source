@@ -13,6 +13,8 @@ namespace RTSPlayers
 	inline constexpr int32 NeutralOwner = 0;
 	// The one human player; every other player is AI.
 	inline constexpr int32 HumanPlayer = 1;
+	// The one player on side A of the two-sided collision setup (see FRTSPlayers::IsCollisionSideA).
+	inline constexpr int32 CollisionSideAPlayer = HumanPlayer;
 	// First AI player. An unset owner (222) keeps behaving as this player, as it always did.
 	inline constexpr int32 FirstAIPlayer = 2;
 	inline constexpr int32 MaxPlayers = 4;
@@ -30,8 +32,8 @@ namespace RTSPlayers
  * @brief Answers who a player is and who it fights, for up to RTSPlayers::MaxPlayers players (1 human, the rest AI).
  * Relations come from teams: players on one team are allied, everyone else is hostile. The default is free for all.
  * Everything that reads teams or relations is game thread only; give other threads a copy of the masks they need
- * (see FGetAsyncTarget). IsValidPlayer, IsValidAIPlayer, IsNeutralOwner, IsHumanPlayer, IsAIPlayer, NormalizePlayer,
- * GetPlayerBit and IsPlayerInMask read no state and are safe on any thread.
+ * (see FGetAsyncTarget). IsValidPlayer, IsValidAIPlayer, IsNeutralOwner, IsHumanPlayer, IsAIPlayer, IsCollisionSideA,
+ * IsCollisionSideB, NormalizePlayer, GetPlayerBit and IsPlayerInMask read no state and are safe on any thread.
  */
 class RTS_SURVIVAL_API FRTSPlayers
 {
@@ -61,11 +63,32 @@ public:
 
 	/**
 	 * Everything that is not the human, neutral and unset owners included: the side that used to be "the enemy".
-	 * Use it for "which side of the collision channels / which stat table"; use AreHostile for "do they fight".
+	 * Use it for "which stat table"; use IsCollisionSideB for "which side of the collision channels" and AreHostile
+	 * for "do they fight".
 	 */
 	static FORCEINLINE bool IsAIPlayer(const int32 Player)
 	{
 		return Player != RTSPlayers::HumanPlayer;
+	}
+
+	/**
+	 * Collision, hull physics and the two-sided nav areas know two sides. Side A is RTSPlayers::CollisionSideAPlayer:
+	 * its bodies sit on COLLISION_OBJ_PLAYER (hull boxes on ECC_Vehicle) and its weapons trace on
+	 * COLLISION_TRACE_HUMAN_WEAPONS. Says nothing about who controls the player or who fights whom.
+	 */
+	static FORCEINLINE bool IsCollisionSideA(const int32 Player)
+	{
+		return Player == RTSPlayers::CollisionSideAPlayer;
+	}
+
+	/**
+	 * Every owner that is not on side A, neutral and unset owners included: bodies on COLLISION_OBJ_ENEMY (hull boxes
+	 * on COLLISION_OBJ_ENEMY_HULL), weapons on COLLISION_TRACE_AI_WEAPONS. Players sharing this side are told apart
+	 * by their owner bit (GetPlayerBit).
+	 */
+	static FORCEINLINE bool IsCollisionSideB(const int32 Player)
+	{
+		return not IsCollisionSideA(Player);
 	}
 
 	/**

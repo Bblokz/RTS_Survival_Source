@@ -3,9 +3,12 @@
 #include "PlayerTechManager.h"
 
 #include "Engine/AssetManager.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ResearchTechnologyAbilityComponent/ResearchTechnologyAbilityComp.h"
 #include "RTS_Survival/TechTree/Technologies/TechnologyEffect/TechnologyEffect.h"
@@ -100,6 +103,122 @@ void UPlayerTechManager::OnTechResearched(ETechnology Tech)
 	Streamable.RequestAsyncLoad(
 		EffectClassPtr->ToSoftObjectPath(),
 		FStreamableDelegate::CreateUObject(this, &UPlayerTechManager::OnTechnologyEffectLoaded, Tech));
+}
+
+bool UPlayerTechManager::TryPayAndStartResearch(const ETechnology Tech,
+                                                const TMap<ERTSResourceType, int32>& ResourceCosts,
+                                                const float ResearchTime)
+{
+	if (HasTechResearched(Tech) || GetIsResearchInProgress(Tech))
+	{
+		return false;
+	}
+
+	UPlayerResourceManager* ResourceManager = GetOwnerResourceManager();
+	if (not IsValid(ResourceManager))
+	{
+		RTSFunctionLibrary::ReportError("Failed to get PlayerResourceManager in UPlayerTechManager to research " +
+			UEnum::GetValueAsString(Tech));
+		return false;
+	}
+
+	if (not ResourceManager->PayForCosts(ResourceCosts))
+	{
+		return false;
+	}
+
+	StartResearchTimer(Tech, ResearchTime);
+	return true;
+}
+
+bool UPlayerTechManager::GetIsResearchInProgress(const ETechnology Tech) const
+{
+	return M_ResearchesInProgress.Contains(Tech);
+}
+
+float UPlayerTechManager::GetResearchProgress(const ETechnology Tech) const
+{
+	const FTechResearchInProgress* Research = M_ResearchesInProgress.Find(Tech);
+	if (Research == nullptr || Research->M_ResearchTime <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	return Research->M_ElapsedResearchTime / Research->M_ResearchTime;
+}
+
+float UPlayerTechManager::GetRemainingResearchTime(const ETechnology Tech) const
+{
+	const FTechResearchInProgress* Research = M_ResearchesInProgress.Find(Tech);
+	if (Research == nullptr)
+	{
+		return 0.0f;
+	}
+
+	return FMath::Max(0.0f, Research->M_ResearchTime - Research->M_ElapsedResearchTime);
+}
+
+UPlayerResourceManager* UPlayerTechManager::GetOwnerResourceManager() const
+{
+	const ACPPController* OwnerController = Cast<ACPPController>(GetOwner());
+	if (not IsValid(OwnerController))
+	{
+		return nullptr;
+	}
+
+	return OwnerController->GetPlayerResourceManager();
+}
+
+void UPlayerTechManager::StartResearchTimer(const ETechnology Tech, const float ResearchTime)
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		RTSFunctionLibrary::ReportError("No valid world in UPlayerTechManager to start the research timer of " +
+			UEnum::GetValueAsString(Tech));
+		return;
+	}
+
+	FTechResearchInProgress& Research = M_ResearchesInProgress.Add(Tech);
+	Research.M_ResearchTime = ResearchTime;
+	Research.M_ElapsedResearchTime = 0.0f;
+
+	World->GetTimerManager().SetTimer(
+		Research.M_ResearchTimerHandle,
+		FTimerDelegate::CreateUObject(this, &UPlayerTechManager::OnResearchTimerStep, Tech),
+		ResearchTimerInterval,
+		true);
+}
+
+void UPlayerTechManager::OnResearchTimerStep(const ETechnology Tech)
+{
+	FTechResearchInProgress* Research = M_ResearchesInProgress.Find(Tech);
+	if (Research == nullptr)
+	{
+		return;
+	}
+
+	Research->M_ElapsedResearchTime += ResearchTimerInterval;
+	const float ElapsedResearchTime = Research->M_ElapsedResearchTime;
+	const float ResearchTime = Research->M_ResearchTime;
+	FTimerHandle ResearchTimerHandle = Research->M_ResearchTimerHandle;
+
+	// Listeners may start another research, which can move the map entries; only the copies above are used below.
+	M_OnResearchProgress.Broadcast(Tech, ElapsedResearchTime, ResearchTime);
+
+	if (ElapsedResearchTime < ResearchTime)
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ResearchTimerHandle);
+	}
+	M_ResearchesInProgress.Remove(Tech);
+
+	OnTechResearched(Tech);
+	M_OnResearchCompleted.Broadcast(Tech);
 }
 
 void UPlayerTechManager::NotifyResearchTechnologyAbilityComps(const ETechnology Tech)

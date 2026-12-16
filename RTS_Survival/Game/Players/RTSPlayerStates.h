@@ -1,0 +1,40 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+class ACPPController;
+class UPlayerResourceManager;
+class UPlayerTechManager;
+
+/**
+ * @brief Finds the state that belongs to one player: its controller, resources and technologies.
+ * Gameplay code that acts for the owner of a unit (a trainer paying, a harvester delivering, a technology check)
+ * asks here with the owning player, instead of taking whatever the first player controller holds.
+ * Only players driven by a person have this state; AI players and the neutral owner get null.
+ * The local viewer (the player this machine shows the HUD, fog and camera for) is a separate question: UI,
+ * camera and take-over code keep using FRTS_Statics::GetRTSController.
+ * Game thread only.
+ */
+class FRTSPlayerStates
+{
+public:
+	/** @return The player this machine shows: the one whose HUD, fog picture, selection and voice lines are local. */
+	static int32 GetLocalPlayer(const UObject* WorldContextObject);
+
+	/** @return Whether this owner is the player this machine shows. */
+	static bool IsLocalPlayer(const UObject* WorldContextObject, int32 Player);
+
+	/** @return Whether this player has resources and technologies of its own. False for AI and neutral owners. */
+	static bool HasPlayerState(const UObject* WorldContextObject, int32 Player);
+
+	/** @return The valid controller of this player, or null when the player has none in this world. */
+	static ACPPController* GetControllerOfPlayer(const UObject* WorldContextObject, int32 Player);
+
+	/** @return The valid resource manager of this player, or null when the player has no resources of its own. */
+	static UPlayerResourceManager* GetResourceManagerOfPlayer(const UObject* WorldContextObject, int32 Player);
+
+	/** @return The valid technology manager of this player, or null when the player has no technologies of its own. */
+	static UPlayerTechManager* GetTechManagerOfPlayer(const UObject* WorldContextObject, int32 Player);
+};

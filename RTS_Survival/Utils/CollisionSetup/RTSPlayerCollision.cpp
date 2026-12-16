@@ -27,7 +27,7 @@ namespace RTSPlayerCollisionPrivate
 
 ECollisionChannel FRTSPlayerCollision::GetWeaponTraceChannel(const int32 OwningPlayer)
 {
-	return FRTSPlayers::IsHumanPlayer(OwningPlayer) ? COLLISION_TRACE_HUMAN_WEAPONS : COLLISION_TRACE_AI_WEAPONS;
+	return FRTSPlayers::IsCollisionSideA(OwningPlayer) ? COLLISION_TRACE_HUMAN_WEAPONS : COLLISION_TRACE_AI_WEAPONS;
 }
 
 uint8 FRTSPlayerCollision::GetWeaponIgnoreMask(const int32 OwningPlayer)
@@ -48,7 +48,7 @@ void FRTSPlayerCollision::ApplyWeaponIgnoreMask(FCollisionObjectQueryParams& Obj
 
 ECollisionChannel FRTSPlayerCollision::GetOwnerObjectChannel(const int32 OwningPlayer)
 {
-	return FRTSPlayers::IsHumanPlayer(OwningPlayer) ? COLLISION_OBJ_PLAYER : COLLISION_OBJ_ENEMY;
+	return FRTSPlayers::IsCollisionSideA(OwningPlayer) ? COLLISION_OBJ_PLAYER : COLLISION_OBJ_ENEMY;
 }
 
 void FRTSPlayerCollision::SetWeaponHitResponses(UPrimitiveComponent* Component, const int32 OwningPlayer,
@@ -58,7 +58,7 @@ void FRTSPlayerCollision::SetWeaponHitResponses(UPrimitiveComponent* Component, 
 	{
 		return;
 	}
-	if (FRTSPlayers::IsAIPlayer(OwningPlayer))
+	if (FRTSPlayers::IsCollisionSideB(OwningPlayer))
 	{
 		Component->SetCollisionResponseToChannel(COLLISION_TRACE_HUMAN_WEAPONS, Response);
 	}
@@ -137,8 +137,8 @@ void FRTSPlayerCollision::ApplyOwnerMaskToActor(AActor* Actor, const int32 Ownin
 void FRTSPlayerCollision::ApplySideChangeToActor(AActor* Actor, const int32 OldOwningPlayer,
                                                  const int32 NewOwningPlayer)
 {
-	const bool bIsNewOwnerHuman = FRTSPlayers::IsHumanPlayer(NewOwningPlayer);
-	if (not IsValid(Actor) || FRTSPlayers::IsHumanPlayer(OldOwningPlayer) == bIsNewOwnerHuman)
+	const bool bIsNewOwnerHuman = FRTSPlayers::IsCollisionSideA(NewOwningPlayer);
+	if (not IsValid(Actor) || FRTSPlayers::IsCollisionSideA(OldOwningPlayer) == bIsNewOwnerHuman)
 	{
 		return;
 	}

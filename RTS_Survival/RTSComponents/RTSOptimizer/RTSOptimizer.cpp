@@ -6,6 +6,7 @@
 #include "RTSOptimizationDistance.h"
 #include "RTS_Survival/RTSComponents/VehicleFireFeedbackComponent/VehicleFireFeedbackComponent.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Game/Players/RTSPlayerViewsSubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -82,6 +83,7 @@ void URTSOptimizer::BeginPlay()
 		return;
 	}
 	BeginPlay_SetPlayerController();
+	BeginPlay_SetPlayerViewsSubsystem();
 	BeginPlay_SetupComponentReferences();
 	SetOptimizationEnabled(true);
 }
@@ -351,26 +353,44 @@ void URTSOptimizer::AddPrimitiveComponentToOptimize(UPrimitiveComponent* Primiti
 
 ERTSOptimizationDistance URTSOptimizer::GetOptimizationDistanceToCamera() const
 {
-	if (!M_PlayerController || !(M_PlayerController->PlayerCameraManager))
+	if (not M_PlayerViewsSubsystem)
 	{
 		return ERTSOptimizationDistance::InFOV;
 	}
-	
-	FVector CamLoc;
-	FRotator CamRotation;
-	M_PlayerController->GetPlayerViewPoint(CamLoc, CamRotation);
+	const FRTSPlayerViewList& PlayerViews = M_PlayerViewsSubsystem->RefreshLocalViewAndGetViews(M_PlayerController);
+	if (PlayerViews.NumViews <= 0)
+	{
+		// Without a known view nothing may be throttled.
+		return ERTSOptimizationDistance::InFOV;
+	}
+
 	const FVector OwnerLocation = GetOwner()->GetActorLocation();
-	const FVector ToActor = (OwnerLocation - CamLoc).GetSafeNormal();
-	const FVector Forward = CamRotation.Vector();
-	
-	// half-angle in radians
-	const float HalfFovRad = FMath::DegreesToRadians(M_PlayerController->PlayerCameraManager->GetFOVAngle() * 0.5f);
-	const float CosHalfFov = FMath::Cos(HalfFovRad);
-	
+	ERTSOptimizationDistance NearestOutOfFOVDistance = ERTSOptimizationDistance::OutFOVFar;
+	for (int32 ViewIndex = 0; ViewIndex < PlayerViews.NumViews; ++ViewIndex)
+	{
+		const ERTSOptimizationDistance DistanceToView = GetOptimizationDistanceToView(
+			PlayerViews.Views[ViewIndex], OwnerLocation);
+		if (DistanceToView == ERTSOptimizationDistance::InFOV)
+		{
+			return ERTSOptimizationDistance::InFOV;
+		}
+		if (DistanceToView == ERTSOptimizationDistance::OutFOVClose)
+		{
+			NearestOutOfFOVDistance = ERTSOptimizationDistance::OutFOVClose;
+		}
+	}
+	return NearestOutOfFOVDistance;
+}
+
+ERTSOptimizationDistance URTSOptimizer::GetOptimizationDistanceToView(const FRTSPlayerView& PlayerView,
+                                                                      const FVector& OwnerLocation) const
+{
+	const FVector ToActor = (OwnerLocation - PlayerView.Location).GetSafeNormal();
+
 	// if the dot-product is above cos(halfFov), actor is inside the view cone
-	const bool InFOV = FVector::DotProduct(Forward, ToActor) >= CosHalfFov;
-	
-	const float SquaredDistanceToCamera = FVector::DistSquared(OwnerLocation, CamLoc);
+	const bool InFOV = FVector::DotProduct(PlayerView.Forward, ToActor) >= PlayerView.CosHalfFov;
+
+	const float SquaredDistanceToCamera = FVector::DistSquared(OwnerLocation, PlayerView.Location);
 	if (not InFOV)
 	{
 		if (ShouldAlwaysConsiderOwnerInFOVAtCloseRange() &&
@@ -393,6 +413,20 @@ void URTSOptimizer::BeginPlay_SetPlayerController()
 	if (not M_PlayerController && not FRTS_Statics::GetIsInPreGameHangar(this))
 	{
 		RTSFunctionLibrary::ReportError("Failed to set player controller for URTSOptimizer!");
+	}
+}
+
+void URTSOptimizer::BeginPlay_SetPlayerViewsSubsystem()
+{
+	const UWorld* World = GetWorld();
+	if (not World)
+	{
+		return;
+	}
+	M_PlayerViewsSubsystem = World->GetSubsystem<URTSPlayerViewsSubsystem>();
+	if (not M_PlayerViewsSubsystem)
+	{
+		RTSFunctionLibrary::ReportError("Failed to set player views subsystem for URTSOptimizer!");
 	}
 }
 

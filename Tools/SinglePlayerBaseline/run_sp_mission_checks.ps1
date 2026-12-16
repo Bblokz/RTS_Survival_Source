@@ -1,0 +1,66 @@
+# Single-player mission checks: runs the existing headless validators that cover the mission take-over code, the
+# mission end screen, the camera and reinforcements owned by player 1, one after another, in the Development editor's
+# game mode. Each check gets its own log; the result lines and the ReportError texts of each are collected into
+# Saved/SinglePlayerBaseline/<Label>/checks/<check>/results.txt and errors.txt, so two labels can be compared with
+# compare_sp_mission_checks.py.
+# Usage: powershell -File run_sp_mission_checks.ps1 -Label before_phase1_checks [-Only takeover,trains_air]
+param(
+	[Parameter(Mandatory = $true)][string]$Label,
+	[string[]]$Only = @(),
+	[int]$TimeoutMinutes = 15,
+	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+)
+
+$Project = 'D:\UE5Projects\RTS_Survival\RTS_Survival.uproject'
+$OutRoot = "D:\UE5Projects\RTS_Survival\Saved\SinglePlayerBaseline\$Label\checks"
+$SmallMap = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall'
+
+# Name, map, switches, pattern of the lines that carry the verdict.
+$Checks = @(
+	@{ Name = 'takeover'; Map = $SmallMap; Flags = @('-InfoTakeoverValidate'); Pattern = 'TAKEOVER done|TAKEOVER.*FAIL|failures' },
+	@{ Name = 'camera_takeover'; Map = $SmallMap; Flags = @('-CameraControlsTakeoverValidate'); Pattern = 'TAKEOVER done|TAKEOVER.*FAIL|failures' },
+	@{ Name = 'debrief_victory'; Map = $SmallMap; Flags = @('-MissionDebriefValidate'); Pattern = 'MISSION_DEBRIEF (stage|buttons|FAIL|done|PASS)' },
+	@{ Name = 'debrief_defeat'; Map = $SmallMap; Flags = @('-MissionDebriefValidate', '-MissionDebriefDefeat'); Pattern = 'MISSION_DEBRIEF (stage|buttons|FAIL|done|PASS)' },
+	@{ Name = 'camera_follow'; Map = $SmallMap; Flags = @('-CameraTerrainFollowValidate'); Pattern = 'RTS_CAMERA_FOLLOW_TEST (PASS|FAIL|SUMMARY)' },
+	@{ Name = 'tech_research'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_MarderStugMission'; Flags = @('-TechResearchTimerValidate'); Pattern = 'RTS_TECH_RESEARCH_TEST (CHECK|RESULT)' },
+	@{ Name = 'trains_air'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_Trains'; Flags = @('-NomadicAirDeliveryTrainsMission'); Pattern = 'RTS_NOMADIC_AIR_TEST (CHECK|RESULT)' },
+	@{ Name = 'forge'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin'; Flags = @('-ForgeStationValidate'); Pattern = 'RTS_FORGE_TEST (PASS|FAIL|SUMMARY)' }
+)
+
+foreach ($Check in $Checks)
+{
+	if ($Only.Count -gt 0 -and $Only -notcontains $Check.Name) { continue }
+	$Dir = Join-Path $OutRoot $Check.Name
+	New-Item -ItemType Directory -Force $Dir | Out-Null
+	$Log = Join-Path $Dir 'game.log'
+	Remove-Item $Log -ErrorAction SilentlyContinue
+	$Arguments = @($Project, $Check.Map, '-game', '-unattended', '-nosound', '-RenderOffscreen', '-windowed',
+		'-ResX=1280', '-ResY=720', '-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding') + $Check.Flags +
+		@("-abslog=$Log")
+	$Started = Get-Date
+	$Process = Start-Process -FilePath $Editor -ArgumentList $Arguments -PassThru -WindowStyle Hidden
+	$Ended = 'exit'
+	if (-not $Process.WaitForExit($TimeoutMinutes * 60000))
+	{
+		# Only the process this script started is stopped.
+		Stop-Process -Id $Process.Id -Force
+		$Ended = 'TIMEOUT'
+	}
+	$Seconds = [int]((Get-Date) - $Started).TotalSeconds
+	$Results = @()
+	$Errors = @()
+	if (Test-Path $Log)
+	{
+		# Timestamps and frame numbers are cut so two runs can be compared line by line.
+		$Results = Select-String -Path $Log -Pattern $Check.Pattern |
+			ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[^\]]*\]', '' }
+		$Errors = Select-String -Path $Log -Pattern 'Message dialog closed.*text: (.*)$', '\]Log\w+: Error: (.*)$' |
+			ForEach-Object { $_.Matches[0].Groups[1].Value } | Group-Object | Sort-Object Name |
+			ForEach-Object { '{0,6} {1}' -f $_.Count, $_.Name }
+	}
+	$Results | Set-Content -Encoding utf8 (Join-Path $Dir 'results.txt')
+	$Errors | Set-Content -Encoding utf8 (Join-Path $Dir 'errors.txt')
+	"=== $($Check.Name) $Ended exit=$($Process.ExitCode) seconds=$Seconds result_lines=$($Results.Count) error_kinds=$($Errors.Count)"
+	$Results | Select-Object -Last 4 | ForEach-Object { "    $_" }
+}
+'ALL DONE'

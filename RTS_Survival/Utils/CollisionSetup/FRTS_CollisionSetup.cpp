@@ -80,7 +80,7 @@ void FRTS_CollisionSetup::ForceBuildingPlacementResponseOnActor(
 
 void FRTS_CollisionSetup::SetupVehicleMovementMeshCollision(UMeshComponent* MovementMesh, const int32 OwningPlayer)
 {
-	if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
+	if (FRTSPlayers::IsCollisionSideA(OwningPlayer))
 	{
 		SetupPlayerVehicleMovementMeshCollision(MovementMesh);
 	}
@@ -94,7 +94,7 @@ void FRTS_CollisionSetup::SetupVehicleMovementMeshCollision(UMeshComponent* Move
 
 void FRTS_CollisionSetup::SetupNomadicMovementMeshCollision(UMeshComponent* MovementMesh, const int32 OwningPlayer)
 {
-	if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
+	if (FRTSPlayers::IsCollisionSideA(OwningPlayer))
 	{
 		SetupNomadicMvtPlayer(MovementMesh);
 	}
@@ -152,7 +152,7 @@ void FRTS_CollisionSetup::SetupVehicleHullBlockerCollision(UBoxComponent* HullBl
 		return;
 	}
 
-	const bool bIsPlayerVehicle = FRTSPlayers::IsHumanPlayer(OwningPlayer);
+	const bool bIsPlayerVehicle = FRTSPlayers::IsCollisionSideA(OwningPlayer);
 	const ECollisionChannel OwnSideHullChannel = bIsPlayerVehicle ? ECC_Vehicle : COLLISION_OBJ_ENEMY_HULL;
 	const ECollisionChannel OtherSideHullChannel = bIsPlayerVehicle ? COLLISION_OBJ_ENEMY_HULL : ECC_Vehicle;
 	HullBlocker->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -378,7 +378,7 @@ void FRTS_CollisionSetup::SetupArmorCalculationMeshCollision(UMeshComponent* Arm
 
 	// Overlap with building previews.
 	const ECollisionResponse ResponseToBuildingPlacement =
-		FRTSPlayers::IsHumanPlayer(OwningPlayer) ? ECR_Ignore : ECR_Overlap;
+		FRTSPlayers::IsCollisionSideA(OwningPlayer) ? ECR_Ignore : ECR_Overlap;
 	ArmorMesh->SetCollisionResponseToChannel(COLLISION_OBJ_BUILDING_PLACEMENT, ResponseToBuildingPlacement);
 	// Overlap with triggers.
 	ArmorMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
@@ -449,7 +449,7 @@ void FRTS_CollisionSetup::SetupNomadicMountCollision(UMeshComponent* MeshCompone
 	MeshComponent->SetGenerateOverlapEvents(true);
 	MeshComponent->SetCanEverAffectNavigation(false);
 
-	const bool bOwnedByHuman = FRTSPlayers::IsHumanPlayer(OwningPlayer);
+	const bool bOwnedByHuman = FRTSPlayers::IsCollisionSideA(OwningPlayer);
 	const ECollisionChannel OwnSideObjectChannel = FRTSPlayerCollision::GetOwnerObjectChannel(OwningPlayer);
 	MeshComponent->SetCollisionObjectType(OwnSideObjectChannel);
 
@@ -1003,6 +1003,6 @@ void FRTS_CollisionSetup::SetupCollisionWithBuildingPreview_ForOwningPlayer(UPri
 		return;
 	}
 	const ECollisionResponse ResponseToBuildingPlacement =
-		FRTSPlayers::IsHumanPlayer(OwningPlayer) ? ECR_Ignore : ECR_Overlap;
+		FRTSPlayers::IsCollisionSideA(OwningPlayer) ? ECR_Ignore : ECR_Overlap;
 	Component->SetCollisionResponseToChannel(COLLISION_OBJ_BUILDING_PLACEMENT, ResponseToBuildingPlacement);
 }

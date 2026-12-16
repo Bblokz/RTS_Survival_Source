@@ -8,6 +8,7 @@
 
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
@@ -552,7 +553,7 @@ void URTSComponent::OnTankInitializedLookingForUpgrades(ATankMaster* Tank)
 		return;
 	}
 
-	if (UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this))
+	if (UPlayerTechManager* PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, OwningPlayer))
 	{
 		PlayerTechManager->CheckTechsToApplyToTank(Tank);
 	}
@@ -565,7 +566,7 @@ void URTSComponent::OnNomadicInitializedLookingForUpgrades(ANomadicVehicle* Noma
 		return;
 	}
 
-	if (UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this))
+	if (UPlayerTechManager* PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, OwningPlayer))
 	{
 		PlayerTechManager->CheckTechsToApplyToNomadic(Nomadic);
 	}
@@ -578,7 +579,7 @@ void URTSComponent::OnSquadInitializedLookingForUpgrades(ASquadController* Squad
 		return;
 	}
 
-	if (UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this))
+	if (UPlayerTechManager* PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, OwningPlayer))
 	{
 		PlayerTechManager->CheckTechsToApplyToSquad(Squad);
 	}
@@ -591,7 +592,7 @@ void URTSComponent::OnBuildingExpansionInitializedLookingForUpgrades(ABuildingEx
 		return;
 	}
 
-	if (UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this))
+	if (UPlayerTechManager* PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, OwningPlayer))
 	{
 		PlayerTechManager->CheckTechsToApplyToBuildingExpansion(BuildingExpansion);
 	}
@@ -604,7 +605,7 @@ void URTSComponent::OnAircraftInitializedLookingForUpgrades(AAircraftMaster* Air
 		return;
 	}
 
-	if (UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this))
+	if (UPlayerTechManager* PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, OwningPlayer))
 	{
 		PlayerTechManager->CheckTechsToApplyToAircraft(Aircraft);
 	}

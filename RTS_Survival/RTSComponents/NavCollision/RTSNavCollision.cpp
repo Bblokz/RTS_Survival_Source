@@ -5,6 +5,7 @@
 #include "NavAreas/NavArea_Obstacle.h"
 #include "NavigationSystem.h"
 #include "GameFramework/Actor.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -100,7 +101,7 @@ void URTSNavCollision::BeginPlay_SetupNavigationFilters()
 	{
 		return;
 	}
-	if (RTSComp->GetOwningPlayer() == 1)
+	if (FRTSPlayers::IsCollisionSideA(RTSComp->GetOwningPlayer()))
 	{
 		SetAreaClass(NavCollisionSettings.PlayerNavigationFilter);
 	}

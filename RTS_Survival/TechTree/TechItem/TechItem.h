@@ -104,21 +104,18 @@ private:
 	bool GetIsValidPlayerResourceManager();
 	
 
-	/** Starts the research process */
-	void StartResearch(const float TechResearchTime);
+	/** Shows the research that the player tech manager started for this item */
+	void StartResearch();
 
-	/** Updates the research progress */
-	void UpdateResearchProgress();
+	/** Updates the research progress; bound to the player tech manager's research progress event */
+	void UpdateResearchProgress(ETechnology ResearchedTechnology, float ElapsedResearchTime, float ResearchTime);
 
-	/** Called when research is completed */
-	void OnResearchCompleted();
+	/** Called when research is completed; bound to the player tech manager's research completed event */
+	void OnResearchCompleted(ETechnology ResearchedTechnology);
 
-	/** Total time required for research */
-	float M_ResearchTime;
+	/** Whether the player tech manager runs a research that this item started */
+	bool bM_IsResearchInProgress;
 
-	/** Time elapsed since research started */
-	float M_ElapsedResearchTime;
-
-	/** Timer handle for updating research progress */
-	FTimerHandle M_ResearchTimerHandle;
+	/** The technology this item asked the player tech manager to research */
+	ETechnology M_TechnologyInResearch;
 };

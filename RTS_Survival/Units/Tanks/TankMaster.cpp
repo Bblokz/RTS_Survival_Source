@@ -2306,7 +2306,8 @@ void ATankMaster::BeginPlay_SetupCollisionVsBuildings()
 {
 	if (GetIsValidRTSComponent())
 	{
-		const ECollisionResponse Response = RTSComponent->GetOwningPlayer() == 1 ? ECR_Ignore : ECR_Overlap;
+		const ECollisionResponse Response =
+			FRTSPlayers::IsCollisionSideA(RTSComponent->GetOwningPlayer()) ? ECR_Ignore : ECR_Overlap;
 		FRTS_CollisionSetup::ForceBuildingPlacementResponseOnActor(this, Response, /*bRecurseAttachedActors=*/true);
 	}
 }

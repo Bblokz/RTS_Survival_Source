@@ -72,6 +72,19 @@ static float GetGroundRecoveryOriginHeight(const ASquadUnit& SquadUnit)
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSSquadUnitCover, Log, All);
 
+/**
+ * @brief Whether any player saw this soldier's mesh within the given time.
+ * Answers for the local screen only: the renderer knows no other screen. A host must also ask the views of the
+ * other players it serves before it treats a soldier as unseen.
+ * @param ValidUnitMesh The soldier's mesh; the caller checks that it is valid.
+ * @param ToleranceSeconds How long ago the mesh may last have been rendered.
+ */
+static bool GetWasSquadUnitMeshRecentlySeenByAnyPlayer(const USkeletalMeshComponent* ValidUnitMesh,
+                                                       const float ToleranceSeconds)
+{
+	return ValidUnitMesh->WasRecentlyRendered(ToleranceSeconds);
+}
+
 namespace SquadUnitCoverMoveStatics
 {
 	// Beyond this the unit did not really reach its slot and would stand in a neighbour's place or in the open.
@@ -1045,7 +1058,8 @@ bool ASquadUnit::GetCanApproachCoverInStraightLine(const FVector& ApproachDirect
 		-CoverPoint.CoverNormal.GetSafeNormal2D()) >= ApproachMinimumCoverFacingAlignment;
 	const bool bIsLevelEnough = FMath::Abs(CoverPoint.Location.Z - UnitFeetLocation.Z) <= ApproachMaximumHeightDifference;
 	const USkeletalMeshComponent* UnitMesh = GetMesh();
-	const bool bIsSeen = IsValid(UnitMesh) && UnitMesh->WasRecentlyRendered(ApproachRecentlyRenderedSeconds);
+	const bool bIsSeen = IsValid(UnitMesh) &&
+		GetWasSquadUnitMeshRecentlySeenByAnyPlayer(UnitMesh, ApproachRecentlyRenderedSeconds);
 	// Silent: a unit without a controller is not walking to cover in the first place.
 	if (not IsValid(World) || not bRunsAtThePoint || not bComesFromBehindTheCover || not bIsLevelEnough ||
 		not bIsSeen || not IsValid(M_AISquadUnit))
@@ -1556,7 +1570,7 @@ void ASquadUnit::UpdatePlannedMoveArrival()
 	}
 	M_PlannedMoveWatch.NearGoalSinceWorldSeconds = -1.0f;
 	const USkeletalMeshComponent* UnitMesh = GetMesh();
-	if (IsValid(UnitMesh) && not UnitMesh->WasRecentlyRendered(UnseenToleranceSeconds))
+	if (IsValid(UnitMesh) && not GetWasSquadUnitMeshRecentlySeenByAnyPlayer(UnitMesh, UnseenToleranceSeconds))
 	{
 		PlaceUnseenUnitOnPlannedPosition(ArrivalLocation);
 		CompletePlannedMoveInPlace();

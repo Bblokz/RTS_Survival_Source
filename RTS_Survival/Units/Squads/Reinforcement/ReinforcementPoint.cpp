@@ -177,7 +177,7 @@ void UReinforcementPoint::RequestSquadOverlapCheck()
 	const FCollisionShape SphereShape = FCollisionShape::MakeSphere(M_ReinforcementActivationRadius);
 	// Reinforcements are per player: only the object channel of the owner's own side is searched, and the result
 	// handler drops the squads of other players on that channel (allied AI players included).
-	const ETriggerOverlapLogic OverlapLogic = FRTSPlayers::IsHumanPlayer(M_OwningPlayer)
+	const ETriggerOverlapLogic OverlapLogic = FRTSPlayers::IsCollisionSideA(M_OwningPlayer)
 		                                          ? ETriggerOverlapLogic::OverlapPlayer
 		                                          : ETriggerOverlapLogic::OverlapEnemy;
 	const FCollisionObjectQueryParams ObjectQueryParams = BuildObjectQueryParams(OverlapLogic);

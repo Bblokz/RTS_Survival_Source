@@ -15,8 +15,8 @@
 UTechItem::UTechItem(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 	  , Technology(ETechnology::Tech_NONE)
-	  , TechProgressBar(nullptr), TechItemDescription(nullptr), bM_HasBeenResearched(false), M_ResearchTime(0),
-	  M_ElapsedResearchTime(0)
+	  , TechProgressBar(nullptr), TechItemDescription(nullptr), bM_HasBeenResearched(false),
+	  bM_IsResearchInProgress(false), M_TechnologyInResearch(ETechnology::Tech_NONE)
 {
 }
 
@@ -94,6 +94,9 @@ bool UTechItem::GetIsValidPlayerTechManager()
 	if (UPlayerTechManager* NewTechManager = FRTS_Statics::GetPlayerTechManager(this))
 	{
 		M_PlayerTechManager = NewTechManager;
+		// The tech manager owns the research timer; this item only shows its progress and its result.
+		NewTechManager->OnResearchProgress().AddUObject(this, &UTechItem::UpdateResearchProgress);
+		NewTechManager->OnResearchCompleted().AddUObject(this, &UTechItem::OnResearchCompleted);
 		return true;
 	}
 	RTSFunctionLibrary::ReportError("Failed to get PlayerTechManager in UTechItem");
@@ -102,7 +105,7 @@ bool UTechItem::GetIsValidPlayerTechManager()
 
 void UTechItem::OnClickedTech()
 {
-	if (!GetIsValidPlayerTechManager() || bM_HasBeenResearched || M_ResearchTimerHandle.IsValid())
+	if (!GetIsValidPlayerTechManager() || bM_HasBeenResearched || bM_IsResearchInProgress)
 	{
 		if constexpr (DeveloperSettings::Debugging::GTechTree_Compile_DebugSymbols)
 		{
@@ -144,9 +147,9 @@ void UTechItem::OnClickedTech()
 
 	if (GetIsValidPlayerResourceManager())
 	{
-		if (M_PlayerResourceManager->PayForCosts(TechCost.M_ResourceCostsMap))
+		if (M_PlayerTechManager->TryPayAndStartResearch(Technology, TechCost.M_ResourceCostsMap, TechCost.M_TechTime))
 		{
-			StartResearch(TechCost.M_TechTime);
+			StartResearch();
 		}
 		else if constexpr (DeveloperSettings::Debugging::GTechTree_Compile_DebugSymbols)
 		{
@@ -156,11 +159,10 @@ void UTechItem::OnClickedTech()
 	}
 }
 
-void UTechItem::StartResearch(const float TechResearchTime)
+void UTechItem::StartResearch()
 {
-	M_ResearchTime = TechResearchTime;
-	// Set research time from the tech cost
-	M_ElapsedResearchTime = 0.0f;
+	bM_IsResearchInProgress = true;
+	M_TechnologyInResearch = Technology;
 
 	// Make the progress bar visible
 	if (IsValid(TechProgressBar))
@@ -168,45 +170,34 @@ void UTechItem::StartResearch(const float TechResearchTime)
 		TechProgressBar->SetVisibility(ESlateVisibility::Visible);
 		TechProgressBar->SetPercent(0.0f);
 	}
-
-	// Start a timer to update research progress every tick (e.g., every 0.1 seconds)
-	const float UpdateInterval = 0.1f;
-	GetWorld()->GetTimerManager().SetTimer(M_ResearchTimerHandle, this, &UTechItem::UpdateResearchProgress,
-	                                       UpdateInterval, true);
 }
 
 
-void UTechItem::UpdateResearchProgress()
+void UTechItem::UpdateResearchProgress(const ETechnology ResearchedTechnology, const float ElapsedResearchTime,
+                                       const float ResearchTime)
 {
-	// Increment elapsed time
-	const float UpdateInterval = 0.1f; // Same as the timer interval
-	M_ElapsedResearchTime += UpdateInterval;
+	if (not bM_IsResearchInProgress || ResearchedTechnology != M_TechnologyInResearch)
+	{
+		return;
+	}
 
 	// Update progress bar
 	if (IsValid(TechProgressBar))
 	{
-		float ProgressPercent = M_ElapsedResearchTime / M_ResearchTime;
+		float ProgressPercent = ElapsedResearchTime / ResearchTime;
 		TechProgressBar->SetPercent(ProgressPercent);
-	}
-
-	// Check if research is complete
-	if (M_ElapsedResearchTime >= M_ResearchTime)
-	{
-		// Stop the timer
-		GetWorld()->GetTimerManager().ClearTimer(M_ResearchTimerHandle);
-
-		// Handle research completion
-		OnResearchCompleted();
 	}
 }
 
-void UTechItem::OnResearchCompleted()
+void UTechItem::OnResearchCompleted(const ETechnology ResearchedTechnology)
 {
-	// Mark the technology as researched
-	if (IsValid(M_PlayerTechManager))
+	if (not bM_IsResearchInProgress || ResearchedTechnology != M_TechnologyInResearch)
 	{
-		M_PlayerTechManager->OnTechResearched(Technology);
+		return;
 	}
+
+	// The tech manager has marked the technology as researched before this event.
+	bM_IsResearchInProgress = false;
 
 	// Update the researched state
 	bM_HasBeenResearched = true;
