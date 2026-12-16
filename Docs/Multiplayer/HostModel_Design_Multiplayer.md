@@ -230,6 +230,16 @@ Why this order:
 Goal: single-player missions and single-player skirmish are affected as little as possible, in performance and in
 behaviour. Single-player is "a host with no client"; the rules below keep that host path equal to today's game.
 
+Detailed protection notes for the mission camera and take-over code (2026-12-16), with rules and regression
+checklists for phase 1:
+- `InfoTakeover_CameraTour_CinematicOverlay_SinglePlayerProtection_Multiplayer.md` (widgets)
+- `MissionBase_CameraViewBlockers_MovePlayerCamera_SinglePlayerProtection_Multiplayer.md` (mission helpers)
+
+Both agree on the first rule: `FRTS_Statics::GetRTSController` (first player controller) must keep meaning "the
+local viewer". Phase 1 adds per-owner lookups beside it and never changes what it returns. Pause, the take-over
+flags on `ACPPController` and the cinematic "optimisation off for all units" override stay direct, same-frame and
+local; none of them goes through the command router.
+
 ### Rules
 1. **Standalone rule.** Every piece of multiplayer code does nothing when no client is connected. Without a
    network connection Unreal runs no replication at all, so replicated properties and actors cost nothing.
