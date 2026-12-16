@@ -131,6 +131,8 @@ protected:
 
 private:
 	friend class FVehicleMolotovAITest;
+	friend class FRifleGrenadeVolleyAITest;
+	friend class UFieldKitRoofGrenadeTestSubsystem;
 	friend class UGrenadeBenchmarkSubsystem;
 	UPROPERTY()
 	TWeakObjectPtr<AEnemyController> M_EnemyController;
@@ -230,6 +232,32 @@ private:
 	                               FVector& OutAimLocation, EEnemyGrenadeRejection& OutRejection);
 	bool TryFindInfantryAimLocation(const FVector& TargetLocation, const float AoeRadius,
 	                                const UEnemyUnitAbilityAISettings& Settings, FVector& OutAimLocation);
+
+	/**
+	 * @brief Fires a vehicle's Rifle-grenade volley card (Rifle-Grenade Gunner kit) at the vehicle it fights, or at a
+	 * group of soldiers; the running command resumes afterwards.
+	 * @param Context The evaluated vehicle.
+	 * @param Card The vehicle's command card.
+	 * @param Settings Tuning values.
+	 * @param NowSeconds World time, used for target claims.
+	 * @return True when the volley was ordered.
+	 */
+	bool TryUseRifleGrenadeVolley(const FEnemyAbilityUnitContext& Context, const TArray<FUnitAbilityEntry>& Card,
+	                              const UEnemyUnitAbilityAISettings& Settings, const float NowSeconds);
+
+	/**
+	 * @brief Picks where the vehicle's volley lands: on an enemy vehicle worth it (shaped charges), or on the best
+	 * spot among soldiers around the infantry target (anti-personnel); never on a spot another grenade has claimed.
+	 * @param Context The evaluated vehicle.
+	 * @param Range The card's range; the vehicle may drive a little closer unless it holds position.
+	 * @param AoeRadius Burst radius, for counting soldiers.
+	 * @param Settings Tuning values.
+	 * @param OutAimLocation The aimed spot.
+	 * @return True when the target is worth the volley and in reach.
+	 */
+	bool TryFindRifleGrenadeVolleyAim(const FEnemyAbilityUnitContext& Context, const float Range,
+	                                  const float AoeRadius, const UEnemyUnitAbilityAISettings& Settings,
+	                                  FVector& OutAimLocation);
 	int32 CountPlayerSoldiersNear(const FVector& Location, const float Radius);
 	void GatherPlayerSoldierLocations();
 	bool GetIsGrenadeTargetClaimed(const FVector& AimLocation) const;

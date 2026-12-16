@@ -587,6 +587,14 @@ FRotator ACPPTurretsMaster::GetTargetRotation(const FVector& TargetLocation, con
 	                                       UKismetMathLibrary::FindLookAtRotation(TurretLocation, TargetLocation).Yaw);
 }
 
+void ACPPTurretsMaster::SteerTowardLocationWithoutTarget(const FVector& WorldLocation)
+{
+	IdleAnimationState.bM_UseLocalYawTarget = false;
+	IdleAnimationState.bM_IsRecentringToFront = false;
+	SteeringState.M_TargetRotator = GetTargetRotation(WorldLocation, GetTurretTransform().GetLocation());
+	bM_IsFullyRotatedToTarget = false;
+}
+
 FTransform ACPPTurretsMaster::GetTurretTransform() const
 {
 	return SceneSkeletalMesh->GetComponentTransform();

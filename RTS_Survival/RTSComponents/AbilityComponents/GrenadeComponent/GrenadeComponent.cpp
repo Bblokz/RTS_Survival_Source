@@ -1077,6 +1077,15 @@ void UGrenadeComponent::Init_SetAbilityWhenSquadDataLoaded()
 	M_SquadController->SquadDataCallbacks.CallbackOnSquadDataLoaded(ApplyLambda, WeakThis);
 }
 
+AActor* UGrenadeComponent::FindOrderedTargetVehicle(UWorld& World, const FVector& Location, const int32 OwningPlayer,
+                                                   const AActor* IgnoredActor)
+{
+	using namespace GrenadeComponentConstants;
+	const UPrimitiveComponent* TargetHull = FindClosestVehicleHull(
+		World, Location, TargetVehicleSearchRadius, OwningPlayer, IgnoredActor);
+	return IsValid(TargetHull) ? TargetHull->GetOwner() : nullptr;
+}
+
 void UGrenadeComponent::AddVehicleMolotovIfEligible()
 {
 	if (GetGrenadeAbilityType() == EGrenadeAbilityType::RusVehicleMolotov || not GetIsValidSquadController())
@@ -1340,9 +1349,7 @@ void UGrenadeComponent::CacheTargetVehicle(const FVector& TargetLocation)
 	{
 		return;
 	}
-	const UPrimitiveComponent* TargetHull = FindClosestVehicleHull(
-		*World, TargetLocation, TargetVehicleSearchRadius, M_OwningPlayer, GetOwner());
-	AActor* TargetVehicle = IsValid(TargetHull) ? TargetHull->GetOwner() : nullptr;
+	AActor* TargetVehicle = FindOrderedTargetVehicle(*World, TargetLocation, M_OwningPlayer, GetOwner());
 	if (not IsValid(TargetVehicle))
 	{
 		return;

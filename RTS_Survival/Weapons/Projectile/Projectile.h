@@ -527,6 +527,21 @@ private:
 	                                 const FArchProjectileSettings& ArchSettings) const;
 
 	/**
+	 * @brief Lifts the apex of an arc that would fly into a wall or building until it clears, for weapons that opt in
+	 * with bRaiseArcOverObstacles; capped at an 80 degree lob, after which it fires anyway.
+	 * @param LaunchLocation Start of the trajectory.
+	 * @param TargetLocation Accuracy-deviated impact location.
+	 * @param ArchSettings The weapon's arch settings.
+	 * @return The settings with ApexHeightOffset raised as far as needed (unchanged when the path is clear).
+	 */
+	FArchProjectileSettings RaiseArcOverObstacles(const FVector& LaunchLocation,
+	                                              const FVector& TargetLocation,
+	                                              const FArchProjectileSettings& ArchSettings);
+
+	// Counts the clearance outcome for the field kit tests (map test builds only).
+	static void RecordArcClearance(bool bBlockedAtDefaultApex, bool bStillBlocked, const FString& Blocker);
+
+	/**
 	 * @brief Applies curvature multiplier while clamping to safe values.
 	 * @param BaseVerticalVelocity Velocity derived from apex height.
 	 * @param CurvatureVerticalVelocityMultiplier Designer curvature control.

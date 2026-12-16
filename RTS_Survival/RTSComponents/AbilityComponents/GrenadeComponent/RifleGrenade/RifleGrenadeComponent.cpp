@@ -2,6 +2,8 @@
 
 #include "RifleGrenadeComponent.h"
 
+#include "RifleGrenadeBalance.h"
+
 #include "Animation/AnimSequenceBase.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -22,34 +24,16 @@ namespace RifleGrenadeSettings
 	constexpr float FireSecondsIntoClip = 1.f;
 	constexpr float ClipSeconds = 2.3f;
 	constexpr float ClipBlendSeconds = 0.2f;
-	// The rifle points this high in the firing pose; the grenade leaves along it.
-	constexpr float LaunchPitchDegrees = 55.f;
 	const FName MuzzleSocketName = TEXT("BulletLaunch0");
 
-	// Owner's balance pass pending: proposals, see Docs/Units/FieldKit_RifleGrenadeVolley.md.
-	constexpr float FireRange = 3200.f;
-	constexpr float Cooldown = 35.f;
+	// Owner's balance pass pending: proposals, see Docs/Units/FieldKit_RifleGrenadeVolley.md. The grenade's own
+	// numbers (damage, radius, pen, launch pitch, range, cooldown) are in RifleGrenadeBalance.h, shared with the kit
+	// gunner and the vehicle volley card.
 	constexpr int32 AllSoldiersFire = 10;
-	constexpr float AntiPersonnelDamage = 60.f;
-	constexpr float AntiPersonnelRadius = 320.f;
-	// Like the airburst frag: enough to get through infantry armour, nothing against vehicles.
-	constexpr float AntiPersonnelArmorPen = 15.f;
-	constexpr float ShapedChargeDamage = 150.f;
-	constexpr float ShapedChargeRadius = 120.f;
-	constexpr float ShapedChargeFullArmorPen = 40.f;
-	constexpr float ShapedChargeArmorPenFallOff = 5.f;
-	constexpr float ShapedChargeMaxArmorPen = 70.f;
 
 	const TCHAR* const FireAnimationPath =
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/RifleGrenade/AN_RifleGrenade_HighAngleFire"
 			".AN_RifleGrenade_HighAngleFire");
-	const TCHAR* const AntiPersonnelMeshPath =
-		TEXT("/Game/RTS_Survival/Meshes/Weapons/Grenades/RifleGrenade/SM_Ger_GewehrSprengGranate"
-			".SM_Ger_GewehrSprengGranate");
-	const TCHAR* const ShapedChargeMeshPath =
-		TEXT("/Game/RTS_Survival/Meshes/Weapons/Grenades/RifleGrenade/SM_Ger_GewehrPanzerGranate"
-			".SM_Ger_GewehrPanzerGranate");
-
 	const TSet<FName>& GetEligibleSquadClasses()
 	{
 		// The squads whose riflemen carry the Kar98k: the Resistance Jager-Trupp and the Scavengers.
@@ -78,18 +62,12 @@ URifleGrenadeComponent::URifleGrenadeComponent()
 {
 	using namespace RifleGrenadeSettings;
 	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> FireAnimation(FireAnimationPath);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> AntiPersonnelMesh(AntiPersonnelMeshPath);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> ShapedChargeMesh(ShapedChargeMeshPath);
-	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Explosion(
-		TEXT("/Game/RTS_Survival/SpecialEffects/AllExplosions/Niagara/Medium/NS_Explosion_Medium_1"
-			".NS_Explosion_Medium_1"));
-	static ConstructorHelpers::FObjectFinder<USoundBase> ExplosionSound(
-		TEXT("/Game/RTS_Survival/Sounds/Explosions/Grenades/SmallGrenade/Cue_Grenade_small.Cue_Grenade_small"));
-	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> MuzzleFlash(
-		TEXT("/Game/RTS_Survival/Blueprints/Squads/InfantryWeapons/VFX/NS_Single_MuzzleFlash.NS_Single_MuzzleFlash"));
-	static ConstructorHelpers::FObjectFinder<USoundBase> LaunchSound(
-		TEXT("/Game/RTS_Survival/Sounds/WeaponSounds/Artillery/Mortars/MortarGrenadeWp/"
-			"Cue_MortarGrenadeWeapon_Launch.Cue_MortarGrenadeWeapon_Launch"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> AntiPersonnelMesh(RifleGrenadeAssets::AntiPersonnelMeshPath);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ShapedChargeMesh(RifleGrenadeAssets::ShapedChargeMeshPath);
+	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Explosion(RifleGrenadeAssets::ExplosionPath);
+	static ConstructorHelpers::FObjectFinder<USoundBase> ExplosionSound(RifleGrenadeAssets::ExplosionSoundPath);
+	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> MuzzleFlash(RifleGrenadeAssets::MuzzleFlashPath);
+	static ConstructorHelpers::FObjectFinder<USoundBase> LaunchSound(RifleGrenadeAssets::LaunchSoundPath);
 	M_FireAnimation = FireAnimation.Object;
 	M_ShapedChargeMesh = ShapedChargeMesh.Object;
 	M_ShapedChargeEffect = Explosion.Object;
@@ -104,10 +82,10 @@ URifleGrenadeComponent::URifleGrenadeComponent()
 void URifleGrenadeComponent::SetupAntiPersonnelSettings()
 {
 	using namespace RifleGrenadeSettings;
-	constexpr float AntiPersonnelEffectScale = 0.7f;
+	using namespace RifleGrenadeBalance;
 	M_Settings.GrenadeAbility = EGrenadeAbilityType::RifleGrenadeVolley;
-	M_Settings.ThrowRange = FireRange;
-	M_Settings.Cooldown = Cooldown;
+	M_Settings.ThrowRange = VolleyFireRange;
+	M_Settings.Cooldown = VolleyCooldownSeconds;
 	M_Settings.SquadUnitsThrowing = AllSoldiersFire;
 	M_Settings.GrenadesPerSquad = 1;
 	M_Settings.GrenadeThrowMontageDuration = ClipSeconds;
@@ -122,7 +100,7 @@ void URifleGrenadeComponent::SetupAntiPersonnelSettings()
 	M_Settings.FuseSecondsAfterLanding = 0.f;
 	// Only to find a vehicle under the order: those get shaped charges (GetLaunchSettings).
 	M_Settings.bStickToVehicles = true;
-	M_Settings.ExplosionEffectScale = FVector(AntiPersonnelEffectScale);
+	M_Settings.ExplosionEffectScale = FVector(RifleGrenadeAssets::AntiPersonnelEffectScale);
 }
 
 URifleGrenadeComponent* URifleGrenadeComponent::AddToEligibleSquad(ASquadController& Squad)
@@ -221,7 +199,7 @@ USceneComponent* URifleGrenadeComponent::GetGrenadeAttachParent(const ASquadUnit
 
 FGrenadeComponentSettings URifleGrenadeComponent::GetLaunchSettings() const
 {
-	using namespace RifleGrenadeSettings;
+	using namespace RifleGrenadeBalance;
 	FGrenadeComponentSettings LaunchSettings = M_Settings;
 	if (not IsValid(GetOrderedTargetVehicle()))
 	{

@@ -12,6 +12,7 @@ class ASquadController;
 class ASquadUnit;
 class ATankMaster;
 class UEmbeddedTurretMountComponent;
+class UEnemyUnitAbilityAIComponent;
 
 UENUM()
 enum class EFieldKitRoofGrenadeTestPhase : uint8
@@ -25,6 +26,8 @@ enum class EFieldKitRoofGrenadeTestPhase : uint8
 	NotEngagingOthers,
 	// Enemy infantry 8 m from each gunner: he must fire at it and the ground must burn.
 	EngagingInfantry,
+	// Rifle-grenade kit: each host's volley card is ordered at the enemy vehicle or the far squad.
+	VolleyCard,
 	Finished
 };
 
@@ -66,7 +69,20 @@ struct FFieldKitRoofGrenadeHostUnderTest
 	UPROPERTY()
 	TWeakObjectPtr<ASquadController> NearSquad;
 
+	// Rifle-grenade kit: a tall wall between the gunner and his near squad, which his lob must clear.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> CoverWall;
+
+	// Volley card phase: ordered at the enemy vehicle (true) or at the far squad (false), and the target's health then.
+	bool bVolleyAtVehicle = false;
+	float VolleyTargetStartHealth = -1.f;
+	bool bVolleyOrdered = false;
+
 	int32 LastMagazineCount = INDEX_NONE;
+	// The gunner aimed at the near squad at the previous sample: a shot seen now was at him even if he has since died.
+	bool bLastSampleTargetedNearSquad = false;
+	// Highest aim pitch the gunner held while sampled (the rifle-grenade gunner raises his rifle to lob).
+	float MaxAimPitch = -90.f;
 	int32 ShotsBeforeInfantry = 0;
 	int32 ShotsAtInfantry = 0;
 	bool bTargetedVehicle = false;
@@ -123,6 +139,17 @@ private:
 	UPROPERTY()
 	TArray<FFieldKitRoofGrenadeHostUnderTest> M_Hosts;
 
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_EnemyKitVehicle;
+
+	UPROPERTY()
+	TObjectPtr<UEnemyUnitAbilityAIComponent> M_EnemyAbilityAI;
+
+	bool bM_EnemyAIVolleyOrdered = false;
+	// -FKCapture: each volley host is pictured once while his grenades fly.
+	bool bM_VolleyCaptured = false;
+	void CaptureVolley(const FFieldKitRoofGrenadeHostUnderTest& Host);
+
 	FB4HowitzerCaptureRig M_CaptureRig;
 
 	void Check(const bool bCondition, const FString& Description, const FString& Details = FString());
@@ -144,6 +171,7 @@ private:
 	void CheckHostBeforeResearch(const FFieldKitRoofGrenadeHostUnderTest& Host);
 	void CheckHostAfterResearch(FFieldKitRoofGrenadeHostUnderTest& Host);
 	void CheckGunnerMountMesh(const FFieldKitRoofGrenadeHostUnderTest& Host);
+	void CheckGunnerSandbags(const FFieldKitRoofGrenadeHostUnderTest& Host, const UMeshComponent* MountMesh);
 	void CheckGunnerHoldsLauncher(const FFieldKitRoofGrenadeHostUnderTest& Host);
 	void CheckGunnerWeapon(const FFieldKitRoofGrenadeHostUnderTest& Host);
 	void CheckGunnerIsClean(const FFieldKitRoofGrenadeHostUnderTest& Host);
@@ -152,7 +180,19 @@ private:
 	void StartNotEngagingOthers();
 	void PlaceOthersAroundGunner(FFieldKitRoofGrenadeHostUnderTest& Host);
 	void StartEngagingInfantry();
+	void SpawnCoverWall(FFieldKitRoofGrenadeHostUnderTest& Host);
 	void FinishEngagingInfantry();
+	void CheckLobsClearedWalls();
+
+	void StartVolleyCard();
+	// An enemy-owned copy of the first host gets the kit; the enemy ability AI must fire its card at that host.
+	void SpawnEnemyKitVehicle();
+	void TryEnemyAIVolley();
+	void OrderVolley(FFieldKitRoofGrenadeHostUnderTest& Host, const int32 HostIndex);
+	void TickVolleyCard();
+	void FinishVolleyCard();
+	static bool GetHasVolleyCard(AActor* Vehicle, int32& OutCooldownRemaining);
+	float GetVehicleHealth(const AActor* Vehicle) const;
 	/**
 	 * @brief Counts grenades fired (magazine drops) and records what the gunner targets.
 	 * @param Host The host whose gunner is sampled.
@@ -170,6 +210,9 @@ private:
 	void HoldSoldierAwayFrom(ASquadUnit* Soldier, const FVector& GunnerLocation) const;
 	void PinNearSquads();
 	void PinSoldier(ASquadUnit* Soldier);
+	// Rifle-grenade kit: stands the near squad in a line across the gunner's path, beyond the cover wall.
+	void LineUpSoldierBehindWall(const FFieldKitRoofGrenadeHostUnderTest& Host, ASquadUnit* Soldier,
+	                             int32 SoldierIndex, int32 SoldierCount);
 	void KeepHostsAlive() const;
 	void MatchEnemySoldiersToSquadOwner() const;
 	void LogHostMeshes(const FFieldKitRoofGrenadeHostUnderTest& Host) const;

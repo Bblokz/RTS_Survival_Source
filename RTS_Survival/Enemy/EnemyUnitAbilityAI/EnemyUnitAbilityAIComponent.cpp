@@ -22,6 +22,7 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ApplyBehaviourAbilityComponent/BehaviourAbilityTypes/BehaviourAbilityTypes.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/GrenadeComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/RifleGrenadeVolley/RifleGrenadeVolleyAimAbilityComponent.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -302,6 +303,12 @@ void UEnemyUnitAbilityAIComponent::EvaluateUnit(FEnemyAbilityAIUnit& Unit,
 		return;
 	}
 	if (Context.bIsSquad && TryThrowGrenade(Context, Card, Settings, NowSeconds))
+	{
+		Unit.M_LastAbilityUseSeconds = NowSeconds;
+		Unit.bM_HasUsedAbility = true;
+		return;
+	}
+	if (not Context.bIsSquad && TryUseRifleGrenadeVolley(Context, Card, Settings, NowSeconds))
 	{
 		Unit.M_LastAbilityUseSeconds = NowSeconds;
 		Unit.bM_HasUsedAbility = true;
@@ -659,6 +666,84 @@ bool UEnemyUnitAbilityAIComponent::TryFindGrenadeAimLocation(const FEnemyAbility
 	const float ReachMultiplier = Context.bIsOnHoldPosition ? 1.f : Settings.GrenadeWalkRangeMultiplier;
 	const float Distance = FVector::Dist(Context.UnitActor->GetActorLocation(), OutAimLocation);
 	return Distance <= GrenadeComponent.GetThrowRange() * ReachMultiplier;
+}
+
+bool UEnemyUnitAbilityAIComponent::TryUseRifleGrenadeVolley(const FEnemyAbilityUnitContext& Context,
+                                                            const TArray<FUnitAbilityEntry>& Card,
+                                                            const UEnemyUnitAbilityAISettings& Settings,
+                                                            const float NowSeconds)
+{
+	const bool bHasReadyVolley = Card.ContainsByPredicate([](const FUnitAbilityEntry& Entry)
+	{
+		return Entry.AbilityId == EAbilityID::IdAimAbility
+			&& Entry.CustomType == static_cast<int32>(EAimAbilityType::RifleGrenadeVolley)
+			&& Entry.CooldownRemaining <= 0;
+	});
+	if (not bHasReadyVolley || not Context.bMayUseQueuedAbilities)
+	{
+		return false;
+	}
+	const URifleGrenadeVolleyAimAbilityComponent* Volley =
+		Context.UnitActor->FindComponentByClass<URifleGrenadeVolleyAimAbilityComponent>();
+	if (not IsValid(Volley))
+	{
+		return false;
+	}
+	const float AoeRadius = Volley->GetAimAbilityRadius();
+	FVector AimLocation;
+	if (not TryFindRifleGrenadeVolleyAim(Context, Volley->GetAimAbilityRange(), AoeRadius, Settings, AimLocation))
+	{
+		return false;
+	}
+	if (Context.Commands->AimAbilityBeforeActiveCommand(AimLocation, EAimAbilityType::RifleGrenadeVolley)
+		!= ECommandQueueError::NoError)
+	{
+		return false;
+	}
+	FEnemyGrenadeTargetClaim Claim;
+	Claim.Location = AimLocation;
+	Claim.Radius = AoeRadius;
+	Claim.ExpireSeconds = NowSeconds + Settings.TargetClaimSeconds;
+	M_GrenadeClaims.Add(Claim);
+	++M_Stats.GrenadesThrown;
+#if !UE_BUILD_SHIPPING || RTS_WITH_MAP_TESTS
+	OnEnemyUnitAbilityUsedForTest.Broadcast(Context.UnitActor, EAbilityID::IdAimAbility, AimLocation);
+#endif
+	DebugAbilityUse(Context, EAbilityID::IdAimAbility, TEXT("RifleGrenadeVolley"));
+	return true;
+}
+
+bool UEnemyUnitAbilityAIComponent::TryFindRifleGrenadeVolleyAim(const FEnemyAbilityUnitContext& Context,
+                                                                const float Range, const float AoeRadius,
+                                                                const UEnemyUnitAbilityAISettings& Settings,
+                                                                FVector& OutAimLocation)
+{
+	AActor* Target = Context.CombatTarget.Get();
+	if (not IsValid(Target) || not FRTSPlayers::IsActorHostileToPlayer(Target, GetControlledPlayer()))
+	{
+		return false;
+	}
+	const EEnemyAbilityTargetKind TargetKind = GetTargetKind(Target);
+	if (TargetKind == EEnemyAbilityTargetKind::Armor)
+	{
+		// Shaped charges: only on a vehicle with enough health left to be worth the cooldown.
+		OutAimLocation = Target->GetActorLocation();
+		if (not GetIsTargetHealthWorthAbility(Target, Settings))
+		{
+			return false;
+		}
+	}
+	else if (TargetKind != EEnemyAbilityTargetKind::Infantry
+		|| not TryFindInfantryAimLocation(Target->GetActorLocation(), AoeRadius, Settings, OutAimLocation))
+	{
+		return false;
+	}
+	if (GetIsGrenadeTargetClaimed(OutAimLocation))
+	{
+		return false;
+	}
+	const float ReachMultiplier = Context.bIsOnHoldPosition ? 1.f : Settings.GrenadeWalkRangeMultiplier;
+	return FVector::Dist(Context.UnitActor->GetActorLocation(), OutAimLocation) <= Range * ReachMultiplier;
 }
 
 bool UEnemyUnitAbilityAIComponent::TryFindInfantryAimLocation(const FVector& TargetLocation, const float AoeRadius,

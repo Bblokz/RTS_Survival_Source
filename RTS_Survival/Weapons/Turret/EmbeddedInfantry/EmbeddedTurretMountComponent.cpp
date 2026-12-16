@@ -2,6 +2,8 @@
 
 #include "EmbeddedTurretMountComponent.h"
 
+#include "EmbeddedGrenadeLauncherTurret.h"
+
 #include "Components/ChildActorComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -149,6 +151,11 @@ void UEmbeddedTurretMountComponent::MountTurret()
 		return;
 	}
 	RegisterTurretWithOwner(Turret);
+	if (AEmbeddedGrenadeLauncherTurret* GrenadeGunner = Cast<AEmbeddedGrenadeLauncherTurret>(Turret))
+	{
+		// The rifle-grenade gunner gives his host its volley card.
+		GrenadeGunner->OnMountedOnHost(*GetOwner());
+	}
 }
 
 TSubclassOf<ACPPTurretsMaster> UEmbeddedTurretMountComponent::GetRandomEmbeddedTurretClass() const

@@ -1466,6 +1466,11 @@ struct FArchProjectileSettings
 
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	USoundBase* DescentSound = nullptr;
+
+	// Raise the arc over walls and buildings on its path, as squad grenades do (the Rifle-Grenade Gunner kit).
+	// Off for mortars and the roof launchers: those lob at their own apex and land on the wall in between.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere)
+	bool bRaiseArcOverObstacles = false;
 };
 
 USTRUCT(BlueprintType)

@@ -36,7 +36,7 @@ class UShrapnelWeaponState : public UWeaponState
 	GENERATED_BODY()
 public:
 	void Initialize(ASovietShrapnelTurret& Turret, int32 Player);
-	void InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStaticMeshComponent& Mesh, int32 Player);
+	void InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStaticMeshComponent& Mesh, int32 Player, EWeaponName Weapon);
 	template<typename TurretType>
 	void ResolveFan(TurretType& Turret, const FShrapnelVolley& Volley);
 private:

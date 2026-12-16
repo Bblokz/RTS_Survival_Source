@@ -409,7 +409,12 @@ enum class
 	// Su-2 "Ivanov" attack variant: one of its two underwing NS-37 37mm anti-tank cannon pods (both share this entry).
 	NS37_37MM_Su2 UMETA(DisplayName = "NS-37 37MM (Su-2)"),
 	WallShrapnel UMETA(DisplayName = "Shrapnel Gun"),
-	RoofShrapnel UMETA(DisplayName = "Roof Shrapnel Cannon")
+	RoofShrapnel UMETA(DisplayName = "Roof Shrapnel Cannon"),
+	// Twin roof shrapnel cannon on King Tigers and Jagdpanthers (field kit); the barrels fire in turn.
+	HeavyRoofShrapnel UMETA(DisplayName = "Twin Roof Shrapnel Cannon"),
+	// Rifle-Grenade Gunner field kit (StuG III, Marder, Panzerjager I, Wespe): a rifleman's Schiessbecher cup lobs
+	// high-angle 30 mm rifle grenades at infantry; the roof grenade launcher's blast without the burning ground.
+	RifleGrenadeGunner_30MM UMETA(DisplayName = "Rifle-Grenade Gunner 30MM")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -424,6 +429,8 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::ShKAS_7_62MM_Su2: return "ShKAS";
 	case EWeaponName::NS37_37MM_Su2: return "NS-37";
 	case EWeaponName::RoofShrapnel: return "Roof Shrapnel Cannon";
+	case EWeaponName::HeavyRoofShrapnel: return "Twin Roof Shrapnel Cannon";
+	case EWeaponName::RifleGrenadeGunner_30MM: return "Schiessbecher";
 	case EWeaponName::WallShrapnel: return "Shrapnel Gun";
 	case EWeaponName::RoofGrenadeLauncher_30MM_Incendiary: return "Roof Grenade Launcher";
 	case EWeaponName::T26_Mg: return "7.62 DT";
@@ -765,6 +772,8 @@ static int32 Global_GetWeaponValue(const EWeaponName WeaponType)
 		return 803;
 	case EWeaponName::RoofShrapnel:
 		return 804;
+	case EWeaponName::HeavyRoofShrapnel:
+		return 805;
 	case EWeaponName::Ashmaker11: // Light-medium flamethrower
 		return 798;
 	case EWeaponName::ROKS3_Flamethrower: // Medium flamethrower

@@ -15,4 +15,7 @@ enum class EAimAbilityType : uint8
 	FlareLaunch,
 	// Unit variant batch 4: JagdPanther Bollwerk's sFH 18 HE barrage; its own card row and icon.
 	JagdPantherBollwerkBarrage,
+	// Rifle-Grenade Gunner kit: the rifleman on the deck lobs Schiessbecher grenades at the aimed spot, shaped charges
+	// when an enemy vehicle is there (URifleGrenadeVolleyAimAbilityComponent).
+	RifleGrenadeVolley,
 };

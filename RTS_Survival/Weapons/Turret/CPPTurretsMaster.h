@@ -385,6 +385,13 @@ protected:
 
 	virtual FRotator GetTargetRotation(const FVector& TargetLocation, const FVector& TurretLocation) const;
 
+	/**
+	 * @brief Turns the turret toward a world location without a target or an order (no fire): it stops idling and
+	 * steers there. Call each tick for as long as it should hold that facing; targeting may take over afterwards.
+	 * @param WorldLocation Spot to face.
+	 */
+	void SteerTowardLocationWithoutTarget(const FVector& WorldLocation);
+
 	virtual FTransform GetTurretTransform() const;
 
 	// Reference to the SkeletalMesh of the turret.

@@ -140,12 +140,13 @@ void UShrapnelWeaponState::Initialize(ASovietShrapnelTurret& Turret, const int32
 					FWeaponVFX(), FWeaponShellCase(), 0.f, 0, 0, false, true);
 }
 
-void UShrapnelWeaponState::InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStaticMeshComponent& Mesh, const int32 Player)
+void UShrapnelWeaponState::InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStaticMeshComponent& Mesh, const int32 Player,
+                                          const EWeaponName Weapon)
 {
 	TScriptInterface<IWeaponOwner> Owner;
 	Owner.SetObject(&Turret);
 	Owner.SetInterface(&Turret);
-	InitWeaponState(Player, 0, EWeaponName::RoofShrapnel, EWeaponFireMode::Single, Owner,
+	InitWeaponState(Player, 0, Weapon, EWeaponFireMode::Single, Owner,
 					&Mesh, TEXT("RoofOutlet"), Turret.GetWorld(), FWeaponVFX(), FWeaponShellCase(), 0.f, 0, 0, false, true);
 }
 

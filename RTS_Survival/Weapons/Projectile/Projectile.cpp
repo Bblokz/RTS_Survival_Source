@@ -32,6 +32,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Weapons/Projectile/HEShellKnockdown/HEShellKnockdown.h"
+#include "RTS_Survival/Weapons/Projectile/ArcObstacleClearance/ArcObstacleClearance.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
@@ -660,6 +661,10 @@ void AProjectile::SetupArcedLaunch(
 
 	StopDescentSound();
 
+	const FArchProjectileSettings UsedArchSettings = ArchSettings.bRaiseArcOverObstacles
+		                                                 ? RaiseArcOverObstacles(LaunchLocation, TargetLocation,
+		                                                                         ArchSettings)
+		                                                 : ArchSettings;
 	const float SafeProjectileSpeed = FMath::Max(ProjectileSpeed, KINDA_SMALL_NUMBER);
 	FVector LaunchVelocity = FVector::ZeroVector;
 	FVector ApexLocation = FVector::ZeroVector;
@@ -669,14 +674,14 @@ void AProjectile::SetupArcedLaunch(
 	if (not CalculateArcedLaunchParameters(
 		LaunchLocation,
 		TargetLocation,
-		ArchSettings,
+		UsedArchSettings,
 		LaunchVelocity,
 		ApexLocation,
 		TimeToTarget,
 		HorizontalDirection,
 		Gravity))
 	{
-		LaunchStraightFallback(LaunchLocation, TargetLocation, SafeProjectileSpeed, Range, ArchSettings);
+		LaunchStraightFallback(LaunchLocation, TargetLocation, SafeProjectileSpeed, Range, UsedArchSettings);
 		return;
 	}
 
@@ -1712,6 +1717,67 @@ float AProjectile::CalculateDesiredApexHeight(const FVector& LaunchLocation,
 		ArchSettings.ApexHeightOffset;
 	const float MinimumHeight = HighestPoint + ArchSettings.MinApexOffset;
 	return FMath::Max(BaseApexHeight, MinimumHeight);
+}
+
+FArchProjectileSettings AProjectile::RaiseArcOverObstacles(const FVector& LaunchLocation,
+                                                           const FVector& TargetLocation,
+                                                           const FArchProjectileSettings& ArchSettings)
+{
+	using namespace ArcObstacleClearance;
+	FArchProjectileSettings RaisedSettings = ArchSettings;
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return RaisedSettings;
+	}
+	const FCollisionQueryParams TraceParams = BuildProjectileTraceParams();
+	const float HighestEnd = FMath::Max(LaunchLocation.Z, TargetLocation.Z);
+	const float MaxApexAboveHighestEnd = GetMaxApexAboveHighestEnd(FVector::Dist2D(LaunchLocation, TargetLocation));
+	FString Blocker;
+	bool bBlocked = false;
+	bool bBlockedAtDefaultApex = false;
+	for (int32 Step = 0; Step <= MaxRaiseSteps; ++Step)
+	{
+		FArcObstacleBallisticArc Arc;
+		FVector ApexLocation;
+		FVector HorizontalDirection;
+		Arc.LaunchLocation = LaunchLocation;
+		if (not CalculateArcedLaunchParameters(LaunchLocation, TargetLocation, RaisedSettings, Arc.LaunchVelocity,
+		                                       ApexLocation, Arc.TimeToTarget, HorizontalDirection, Arc.Gravity))
+		{
+			break;
+		}
+		bBlocked = GetIsArcBlocked(*World, Arc, M_TraceChannel, TraceParams, Blocker);
+		bBlockedAtDefaultApex = Step == 0 ? bBlocked : bBlockedAtDefaultApex;
+		const float ApexAboveHighestEnd = ApexLocation.Z - HighestEnd;
+		if (not bBlocked || ApexAboveHighestEnd >= MaxApexAboveHighestEnd || Step == MaxRaiseSteps)
+		{
+			break;
+		}
+		const float RaisedApex = FMath::Min(MaxApexAboveHighestEnd,
+		                                    FMath::Max(ApexAboveHighestEnd * RaiseFactor,
+		                                               ApexAboveHighestEnd + MinRaiseStepCm));
+		RaisedSettings.ApexHeightOffset += RaisedApex - ApexAboveHighestEnd;
+		RaisedSettings.MinApexOffset = FMath::Max(RaisedSettings.MinApexOffset, RaisedApex);
+	}
+	RecordArcClearance(bBlockedAtDefaultApex, bBlocked, Blocker);
+	return RaisedSettings;
+}
+
+void AProjectile::RecordArcClearance(const bool bBlockedAtDefaultApex, const bool bStillBlocked,
+                                     const FString& Blocker)
+{
+#if RTS_WITH_MAP_TESTS
+	FArcObstacleClearanceStats& Stats = ArcObstacleClearance::GetMutableStats();
+	++Stats.ArcsChecked;
+	Stats.ArcsBlockedAtDefaultApex += bBlockedAtDefaultApex ? 1 : 0;
+	Stats.ArcsRaisedClear += bBlockedAtDefaultApex && not bStillBlocked ? 1 : 0;
+	Stats.ArcsStillBlocked += bStillBlocked ? 1 : 0;
+	if (bBlockedAtDefaultApex)
+	{
+		Stats.LastBlocker = Blocker;
+	}
+#endif
 }
 
 float AProjectile::ApplyCurvatureToVerticalVelocity(const float BaseVerticalVelocity,

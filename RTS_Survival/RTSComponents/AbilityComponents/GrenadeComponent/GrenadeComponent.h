@@ -413,6 +413,18 @@ public:
 	float GetGrenadeAoeRange() const;
 	float GetThrowRange() const;
 	static bool IsVehicleMolotovPosition(const FTransform& Vehicle, const FVector& Origin, float Range);
+
+	/**
+	 * @brief The enemy armoured vehicle an order at this spot means: the closest hull within the radius a sticky
+	 * grenade order uses. Shared with the vehicle rifle-grenade volley card.
+	 * @param World World to search.
+	 * @param Location The ordered spot.
+	 * @param OwningPlayer Player giving the order; only vehicles it can damage count.
+	 * @param IgnoredActor The unit giving the order.
+	 * @return The vehicle, or null when none is there.
+	 */
+	static AActor* FindOrderedTargetVehicle(UWorld& World, const FVector& Location, int32 OwningPlayer,
+	                                        const AActor* IgnoredActor);
 	static FVector GetVehicleMolotovApproach(const FTransform& Vehicle, float Range);
 	int32 GetSquadUnitsThrowing() const { return M_Settings.SquadUnitsThrowing; }
 

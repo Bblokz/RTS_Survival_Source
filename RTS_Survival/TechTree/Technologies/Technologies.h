@@ -64,7 +64,12 @@ enum class ETechnology: uint8
 	Tech_FieldKit_RifleGrenadeVolley UMETA(DisplayName = "Schiessbecher Rifle Grenades"),
 	// Panthers get the Sperber infrared lamp and its fake beam on the commander's cupola. Appended to keep the stored
 	// values.
-	Tech_FieldKit_SperberNightSight UMETA(DisplayName = "Sperber Night Sight")
+	Tech_FieldKit_SperberNightSight UMETA(DisplayName = "Sperber Night Sight"),
+	// King Tigers and Jagdpanthers get the twin roof shrapnel cannon (concept RH_B). Appended to keep the stored values.
+	Tech_FieldKit_HeavyRoofShrapnel UMETA(DisplayName = "Twin Roof Shrapnel Cannon"),
+	// StuG III, Marder, Panzerjager I and Wespe carry a resistance rifleman who lobs rifle grenades at infantry.
+	// Appended to keep the stored values.
+	Tech_FieldKit_RifleGrenadeGunner UMETA(DisplayName = "Rifle-Grenade Gunner")
 };
 
 /** @return True for a field modification kit: mission-only, so it must never enter a campaign save or a card. */
@@ -81,7 +86,9 @@ static bool Global_GetIsFieldModificationKit(const ETechnology Tech)
 		|| Tech == ETechnology::Tech_FieldKit_RoofShrapnel
 		|| Tech == ETechnology::Tech_FieldKit_ZeissOptics
 		|| Tech == ETechnology::Tech_FieldKit_RifleGrenadeVolley
-		|| Tech == ETechnology::Tech_FieldKit_SperberNightSight;
+		|| Tech == ETechnology::Tech_FieldKit_SperberNightSight
+		|| Tech == ETechnology::Tech_FieldKit_HeavyRoofShrapnel
+		|| Tech == ETechnology::Tech_FieldKit_RifleGrenadeGunner;
 }
 
 static FString Global_GetTechAsString(const ETechnology Tech)
@@ -160,6 +167,10 @@ static FString Global_GetTechAsString(const ETechnology Tech)
 		return "Tech_FieldKit_RifleGrenadeVolley";
 	case ETechnology::Tech_FieldKit_SperberNightSight:
 		return "Tech_FieldKit_SperberNightSight";
+	case ETechnology::Tech_FieldKit_HeavyRoofShrapnel:
+		return "Tech_FieldKit_HeavyRoofShrapnel";
+	case ETechnology::Tech_FieldKit_RifleGrenadeGunner:
+		return "Tech_FieldKit_RifleGrenadeGunner";
 	case ETechnology::Tech_HarvesterScavenging:
 		return "Tech_HarvesterScavenging";
 	default: break;
@@ -243,6 +254,10 @@ static FString Global_GetTechDisplayName(const ETechnology Tech)
 			return "Schiessbecher Rifle Grenades";
 		case ETechnology::Tech_FieldKit_SperberNightSight:
 			return "Sperber Night Sight";
+		case ETechnology::Tech_FieldKit_HeavyRoofShrapnel:
+			return "Twin Roof Shrapnel Cannon";
+		case ETechnology::Tech_FieldKit_RifleGrenadeGunner:
+			return "Rifle-Grenade Gunner";
 		case ETechnology::Tech_HarvesterScavenging:
 			return "Harvester Scavenging";
 		default:
