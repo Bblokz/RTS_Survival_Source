@@ -24,6 +24,10 @@ $Berlin = '/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin'
 $Marder = '/Game/RTS_Survival/Maps/GerMissions/Ger_MarderStugMission'
 $Seconds = $Minutes * 60
 # Map, driver switches, and the log line that says the driver is done.
+# Every run holds the camera on one spot per map: units in view cost about 15% frame time, and without this the
+# camera starts on a different spot from run to run.
+$BerlinCamera = @('-RTSSpBaselineCameraX=50000', '-RTSSpBaselineCameraY=6600')
+$MarderCamera = @('-RTSSpBaselineCameraX=12026', '-RTSSpBaselineCameraY=-24500')
 $Catalogue = @{
 	# The soak bot plays the human side: harvesters, buildings, expansions, training, attack waves.
 	berlin_soak  = @{ Map = $Berlin; Done = 'RTS_SOAK RESULT'
@@ -74,7 +78,7 @@ function Invoke-Scenario([string]$Name, [int]$Run) {
 		'-unattended', '-nosound', '-nosplash', '-NoVSync', "-UserDir=$UserDir", "-abslog=$Log",
 		'-RTSSpBaseline', "-RTSSpBaselineDir=$Dir", '-RTSSpBaselineCsvProfile', "-RTSMissionChainAuditDir=$Dir",
 		'-DPCVars=t.MaxFPS=0,r.VSync=0',
-		"-ini:Engine:${Engine}:bUseFixedFrameRate=False,${Engine}:bSmoothFrameRate=False") + $Scenario.Args
+		"-ini:Engine:${Engine}:bUseFixedFrameRate=False,${Engine}:bSmoothFrameRate=False") + $Scenario.Args + $(if ($Scenario.Map -eq $Berlin) { $BerlinCamera } else { $MarderCamera })
 	$Meta = @{
 		label = $Label; scenario = $Name; run = $Run; started = (Get-Date).ToString('s'); minutes = $Minutes
 		main_repo = Get-GitState 'D:\UE5Projects\RTS_Survival'

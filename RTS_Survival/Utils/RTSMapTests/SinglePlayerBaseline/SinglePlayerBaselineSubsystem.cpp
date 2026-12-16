@@ -21,6 +21,7 @@
 #include "RHI.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
+#include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -36,6 +37,10 @@ namespace SinglePlayerBaselinePrivate
 #if RTS_WITH_MAP_TESTS
 	const TCHAR* const DirectorySwitch = TEXT("RTSSpBaselineDir=");
 	const TCHAR* const WindowSwitch = TEXT("RTSSpBaselineWindow=");
+	// World X and Y the camera looks at for the whole run, e.g. -RTSSpBaselineCameraX=50000 -RTSSpBaselineCameraY=6600.
+	const TCHAR* const CameraXSwitch = TEXT("RTSSpBaselineCameraX=");
+	const TCHAR* const CameraYSwitch = TEXT("RTSSpBaselineCameraY=");
+	constexpr float CameraGroundTraceHalfHeight = 200000.f;
 	const TCHAR* const CsvProfileSwitch = TEXT("RTSSpBaselineCsvProfile");
 	const TCHAR* const WindowsFileName = TEXT("sp_baseline_windows.csv");
 	const TCHAR* const MissionsFileName = TEXT("sp_baseline_missions.txt");
@@ -157,6 +162,11 @@ void USinglePlayerBaselineSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	}
 	FParse::Value(FCommandLine::Get(), WindowSwitch, M_WindowGameSeconds);
 	M_WindowGameSeconds = FMath::Max(1.f, M_WindowGameSeconds);
+	float PinnedCameraX = 0.f;
+	float PinnedCameraY = 0.f;
+	bM_HasPinnedCameraFocus = FParse::Value(FCommandLine::Get(), CameraXSwitch, PinnedCameraX)
+		&& FParse::Value(FCommandLine::Get(), CameraYSwitch, PinnedCameraY);
+	M_PinnedCameraFocus = FVector2D(PinnedCameraX, PinnedCameraY);
 	IFileManager::Get().MakeDirectory(*M_OutputDirectory, true);
 	UE_LOG(LogRTSSpBaseline, Display, TEXT("RTS_SPB world_begin map=%s dir=%s window_s=%.0f"), *InWorld.GetMapName(),
 	       *M_OutputDirectory, M_WindowGameSeconds);
@@ -171,6 +181,33 @@ void USinglePlayerBaselineSubsystem::Deinitialize()
 		World->RemoveOnActorDestroyedHandler(M_DestroyedHandle);
 	}
 	Super::Deinitialize();
+}
+
+void USinglePlayerBaselineSubsystem::PinCamera(UWorld& World)
+{
+	if (not bM_HasPinnedCameraFocus)
+	{
+		return;
+	}
+	const ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
+	if (not IsValid(Controller))
+	{
+		return;
+	}
+	// The camera pivot sits on the ground; without ground under the spot it stays at height zero.
+	FVector Focus(M_PinnedCameraFocus.X, M_PinnedCameraFocus.Y, M_PinnedCameraGroundZ);
+	if (not bM_HasPinnedCameraGroundZ)
+	{
+		FHitResult GroundHit;
+		const FVector TraceOffset(0.0, 0.0, SinglePlayerBaselinePrivate::CameraGroundTraceHalfHeight);
+		if (World.LineTraceSingleByChannel(GroundHit, Focus + TraceOffset, Focus - TraceOffset, ECC_WorldStatic))
+		{
+			M_PinnedCameraGroundZ = GroundHit.ImpactPoint.Z;
+			Focus.Z = M_PinnedCameraGroundZ;
+		}
+		bM_HasPinnedCameraGroundZ = true;
+	}
+	Controller->FocusCameraOnLocation(Focus);
 }
 
 void USinglePlayerBaselineSubsystem::Tick(const float DeltaTime)
@@ -189,6 +226,8 @@ void USinglePlayerBaselineSubsystem::Tick(const float DeltaTime)
 		}
 		StartRecording(*World);
 	}
+	// Every frame: missions move the camera (start location, camera tours) and would change what is in view.
+	PinCamera(*World);
 	RecordFrame(*World, DeltaTime);
 	CountShots(*World, FPlatformTime::Seconds());
 	if (World->GetTimeSeconds() - M_GameSecondsAtWindowStart >= M_WindowGameSeconds)

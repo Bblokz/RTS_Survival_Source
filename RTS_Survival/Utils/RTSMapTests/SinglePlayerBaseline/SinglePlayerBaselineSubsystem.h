@@ -44,6 +44,12 @@ private:
 
 	FString M_OutputDirectory;
 	float M_WindowGameSeconds = 10.f;
+	// Where the local camera is held for the whole run, so every run shows the same part of the map.
+	FVector2D M_PinnedCameraFocus = FVector2D::ZeroVector;
+	bool bM_HasPinnedCameraFocus = false;
+	// Ground height under the pinned spot, traced once.
+	float M_PinnedCameraGroundZ = 0.f;
+	bool bM_HasPinnedCameraGroundZ = false;
 	bool bM_HasStarted = false;
 	bool bM_HasWrittenResult = false;
 	double M_RealSecondsAtStart = 0.0;
@@ -83,6 +89,7 @@ private:
 	void CountShots(const UWorld& World, double NowRealSeconds);
 	void NoteMissions(const UWorld& World);
 	void WriteWindowRow(UWorld& World);
+	void PinCamera(UWorld& World);
 	void WriteResult();
 	void OnActorSpawned(AActor* Actor);
 	void OnActorDestroyed(AActor* Actor);
