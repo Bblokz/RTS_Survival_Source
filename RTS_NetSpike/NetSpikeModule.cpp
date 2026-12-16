@@ -5,6 +5,7 @@
 #include "Modules/ModuleManager.h"
 #include "UObject/Package.h"
 
+#include "NetSpikeBattleRunner.h"
 #include "NetSpikeRunner.h"
 #include "NetSpikeShared.h"
 
@@ -22,6 +23,15 @@ public:
 		if (not FParse::Value(FCommandLine::Get(), TEXT("NetSpikeRole="), RoleText))
 		{
 			UE_LOG(LogRTSNetSpike, Display, TEXT("RTS_NETSPIKE module loaded without -NetSpikeRole, idle"));
+			return;
+		}
+		// Phase 0 battle spike: -NetSpikeRole=BattleHost / BattleClient.
+		const bool bIsBattleHost = RoleText.Equals(TEXT("BattleHost"), ESearchCase::IgnoreCase);
+		if (bIsBattleHost || RoleText.Equals(TEXT("BattleClient"), ESearchCase::IgnoreCase))
+		{
+			M_BattleRunner = NewObject<UNetSpikeBattleRunner>(GetTransientPackage(), TEXT("NetSpikeBattleRunner"));
+			M_BattleRunner->AddToRoot();
+			M_BattleRunner->Start(bIsBattleHost);
 			return;
 		}
 		const bool bIsHost = RoleText.Equals(TEXT("Host"), ESearchCase::IgnoreCase);
@@ -42,11 +52,17 @@ public:
 			M_Runner->RemoveFromRoot();
 		}
 		M_Runner = nullptr;
+		if (M_BattleRunner != nullptr && M_BattleRunner->IsValidLowLevelFast())
+		{
+			M_BattleRunner->RemoveFromRoot();
+		}
+		M_BattleRunner = nullptr;
 	}
 
 private:
 	// Rooted for the life of the process; the module owns no other state.
 	UNetSpikeRunner* M_Runner = nullptr;
+	UNetSpikeBattleRunner* M_BattleRunner = nullptr;
 };
 
 IMPLEMENT_MODULE(FNetSpikeModule, RTS_NetSpike)
