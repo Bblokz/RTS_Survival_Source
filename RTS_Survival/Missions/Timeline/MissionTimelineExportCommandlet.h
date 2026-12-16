@@ -17,7 +17,7 @@
  * It interprets nothing; the meaning of nodes lives in the simulator.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionTimelineExportCommandlet : public UCommandlet
+class UMissionTimelineExportCommandlet : public UCommandlet
 {
 	GENERATED_BODY()
 

@@ -21,7 +21,7 @@ class UW_Portrait;
  * and drives it every frame, so the captions stay in step with the camera.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_MissionCameraTour : public UUserWidget
+class UW_MissionCameraTour : public UUserWidget
 {
 	GENERATED_BODY()
 

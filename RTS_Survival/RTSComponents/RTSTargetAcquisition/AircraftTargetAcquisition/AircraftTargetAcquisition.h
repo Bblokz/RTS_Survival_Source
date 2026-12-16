@@ -12,7 +12,7 @@ class AAircraftMaster;
  * @brief Used by aircraft so aggressive stance only searches while the aircraft can actually engage from the air.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAircraftTargetAcquisition : public URTSTargetAcquisition
+class UAircraftTargetAcquisition : public URTSTargetAcquisition
 {
 	GENERATED_BODY()
 

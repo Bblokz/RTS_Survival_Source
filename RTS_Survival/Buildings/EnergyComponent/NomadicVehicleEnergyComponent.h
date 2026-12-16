@@ -11,7 +11,7 @@
  * @brief Energy component for nomadic vehicles that only applies low energy behaviours.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UNomadicVehicleEnergyComponent : public UEnergyComp
+class UNomadicVehicleEnergyComponent : public UEnergyComp
 {
 	GENERATED_BODY()
 

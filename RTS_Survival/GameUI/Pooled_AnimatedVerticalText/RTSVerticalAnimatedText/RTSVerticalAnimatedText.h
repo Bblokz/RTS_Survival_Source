@@ -12,7 +12,7 @@ enum class ERTSResourceType : uint8;
  * Visible time + fade time together define the total duration across which the vertical delta is applied.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRTSVerticalAnimTextSettings
+struct FRTSVerticalAnimTextSettings
 {
 	GENERATED_BODY()
 
@@ -30,7 +30,7 @@ struct RTS_SURVIVAL_API FRTSVerticalAnimTextSettings
 };
 
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRTSVerticalSingleResourceTextSettings
+struct FRTSVerticalSingleResourceTextSettings
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animated Text")
@@ -65,7 +65,7 @@ struct FRTSVerticalDoubleResourceTextSettings
  * @note SetDormant: called when the animation completes to return this widget to the pool.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_RTSVerticalAnimatedText : public UUserWidget
+class UW_RTSVerticalAnimatedText : public UUserWidget
 {
 	GENERATED_BODY()
 

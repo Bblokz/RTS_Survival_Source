@@ -38,7 +38,7 @@ enum class ENomadicConversionTakeoverValidatePhase : uint8
  * NOMADIC_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UNomadicConversionTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UNomadicConversionTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

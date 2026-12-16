@@ -29,7 +29,7 @@ struct FSellTooltipKeyHint
  * Builds its own tree from the HUD's plates (SellModeUIStyle); never takes a click.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SellCursorTooltip : public UUserWidget
+class UW_SellCursorTooltip : public UUserWidget
 {
 	GENERATED_BODY()
 

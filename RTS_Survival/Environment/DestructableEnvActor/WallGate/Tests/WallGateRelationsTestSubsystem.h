@@ -75,7 +75,7 @@ enum class EWallGatePathOutcome : uint8
  * Map tests only: the body compiles to nothing without RTS_WITH_MAP_TESTS (every shipping build).
  */
 UCLASS()
-class RTS_SURVIVAL_API UWallGateRelationsTestSubsystem : public UTickableWorldSubsystem
+class UWallGateRelationsTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

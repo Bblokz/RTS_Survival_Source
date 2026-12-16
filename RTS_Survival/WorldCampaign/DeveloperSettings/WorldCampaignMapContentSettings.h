@@ -25,7 +25,7 @@ enum class EWorldPinnedPlaceRole : uint8
  * to an anchor before any seeded placement runs, so the story spine is the same in every campaign.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignPinnedPlace
+struct FWorldCampaignPinnedPlace
 {
 	GENERATED_BODY()
 
@@ -53,7 +53,7 @@ struct RTS_SURVIVAL_API FWorldCampaignPinnedPlace
  * or that should read differently from its place; a pinned mission is otherwise named after its place.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldMissionNameDefinition
+struct FWorldMissionNameDefinition
 {
 	GENERATED_BODY()
 
@@ -68,7 +68,7 @@ struct RTS_SURVIVAL_API FWorldMissionNameDefinition
  * @brief Gives a country mesh on the campaign map a stable id and a readable name.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCountryDefinition
+struct FWorldCountryDefinition
 {
 	GENERATED_BODY()
 
@@ -88,7 +88,7 @@ struct RTS_SURVIVAL_API FWorldCountryDefinition
  * @brief A place inside a country where the player may put up one building once the country is free enough.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldBuildNodeDefinition
+struct FWorldBuildNodeDefinition
 {
 	GENERATED_BODY()
 
@@ -112,7 +112,7 @@ struct RTS_SURVIVAL_API FWorldBuildNodeDefinition
  * level, so it can be authored and reviewed as text: pinned story places, countries and build nodes.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign Map Content"))
-class RTS_SURVIVAL_API UWorldCampaignMapContentSettings : public UDeveloperSettings
+class UWorldCampaignMapContentSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

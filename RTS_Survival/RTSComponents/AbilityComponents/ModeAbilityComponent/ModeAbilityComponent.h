@@ -42,7 +42,7 @@ struct FModeAbilitySettings
  * @brief Component that registers a toggleable mode ability and manages its behaviours.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UModeAbilityComponent : public UActorComponent
+class UModeAbilityComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

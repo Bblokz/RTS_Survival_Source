@@ -49,7 +49,7 @@ struct FDecoyTruckVehicles
  * Placed by ow_map_build.step_decoy_truck().
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ADecoyRadioTruck : public AEnemyPlacementActor
+class ADecoyRadioTruck : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

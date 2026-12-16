@@ -13,7 +13,7 @@
  * compiles it into an enum-indexed cache, so tanks never load assets or search maps on impact.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleModuleSubsystem : public UGameInstanceSubsystem
+class UVehicleModuleSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 

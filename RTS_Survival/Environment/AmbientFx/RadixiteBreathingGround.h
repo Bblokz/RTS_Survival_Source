@@ -22,7 +22,7 @@ enum class ERadixiteBreathStyle : uint8
 
 /** @brief Place the Dust Sigh or Pressure Tiles Blueprint at ground height and rotate it to suit the room. */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ARadixiteBreathingGround : public AActor
+class ARadixiteBreathingGround : public AActor
 {
 	GENERATED_BODY()
 

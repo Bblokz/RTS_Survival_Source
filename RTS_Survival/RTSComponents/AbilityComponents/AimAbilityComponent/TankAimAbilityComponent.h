@@ -13,7 +13,7 @@ class ACPPTurretsMaster;
  * @brief Aim ability component used by tank masters to apply effects to a cached turret.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTankAimAbilityComponent : public UAimAbilityComponent
+class UTankAimAbilityComponent : public UAimAbilityComponent
 {
 	GENERATED_BODY()
 

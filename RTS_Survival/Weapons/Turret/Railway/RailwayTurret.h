@@ -11,7 +11,7 @@
  * Targets that cross inside the minimum range are discarded so the turret can automatically acquire another target.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ARailwayTurret : public AEmbeddedTurretsMaster
+class ARailwayTurret : public AEmbeddedTurretsMaster
 {
 	GENERATED_BODY()
 

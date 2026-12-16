@@ -15,7 +15,7 @@ class UBehaviour;
  * @note GroundRoleModeBehaviour: set in the TEBP to the weapon behaviour the mode applies.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_Flak88GroundRole : public UTechnologyEffect
+class UTE_Flak88GroundRole : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

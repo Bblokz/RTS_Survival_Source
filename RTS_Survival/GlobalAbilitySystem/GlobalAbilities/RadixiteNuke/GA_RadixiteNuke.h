@@ -15,7 +15,7 @@ struct FStreamableHandle;
  * The V2 rocket (GA_GerV2Rocket) is a template of this class: it flies in on a low arc and leaves no radiation.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_RadixiteNuke : public UGlobalAbility
+class UGA_RadixiteNuke : public UGlobalAbility
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@ class UResourceDropOff;
  *  - Periodically runs tests (adding/removing resources, destroying an actor, etc.)
  */
 UCLASS()
-class RTS_SURVIVAL_API AUT_ResourceSystem_Manager : public AActor
+class AUT_ResourceSystem_Manager : public AActor
 {
 	GENERATED_BODY()
 

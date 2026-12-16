@@ -25,7 +25,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnWorldCampaignBarNavigate, EWorldUIFocusSt
  * Builds its own widget tree; created and placed by UW_WorldCampaignHUD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldCampaignBar : public UUserWidget
+class UW_WorldCampaignBar : public UUserWidget
 {
 	GENERATED_BODY()
 

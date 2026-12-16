@@ -35,7 +35,7 @@ struct FStreamableHandle;
  * still uses the fonts and the icon well.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CommanderSelectionMenu : public UUserWidget
+class UW_CommanderSelectionMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

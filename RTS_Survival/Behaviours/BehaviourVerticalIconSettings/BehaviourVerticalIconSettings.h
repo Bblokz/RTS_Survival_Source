@@ -13,7 +13,7 @@ enum class EBehaviourRepeatedVerticalIconStrategy : uint8
 
 /** @brief Selects the pooled artwork and actor-relative presentation for behaviour feedback. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FBehaviourIconSettings
+struct FBehaviourIconSettings
 {
 	GENERATED_BODY()
 
@@ -38,7 +38,7 @@ struct RTS_SURVIVAL_API FBehaviourIconSettings
 
 /** @brief Configures optional repeated icons without requiring the behaviour's gameplay OnTick callback. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRepeatedBehaviourIconSettings
+struct FRepeatedBehaviourIconSettings
 {
 	GENERATED_BODY()
 

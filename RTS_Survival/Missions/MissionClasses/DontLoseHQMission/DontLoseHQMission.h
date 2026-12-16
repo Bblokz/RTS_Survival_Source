@@ -11,7 +11,7 @@ class ANomadicVehicle;
  * It retries HQ lookup during startup because profile-driven spawning may finish after mission loading.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UDontLoseHQMission : public UMissionBase
+class UDontLoseHQMission : public UMissionBase
 {
 	GENERATED_BODY()
 

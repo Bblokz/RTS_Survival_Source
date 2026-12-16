@@ -21,7 +21,7 @@ enum class ETechnology : uint8;
  * @brief Used by action-button hover UI to display metadata shared by every action description blueprint.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ActionUIDescription : public UUserWidget
+class UW_ActionUIDescription : public UUserWidget
 {
 	GENERATED_BODY()
 

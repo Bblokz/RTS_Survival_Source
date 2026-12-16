@@ -43,7 +43,7 @@ struct FRTSCardData
  * @brief Used by card holders and the scroll box to display one draggable card slot.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_RTSCard : public UUserWidget
+class UW_RTSCard : public UUserWidget
 {
 	GENERATED_BODY()
 

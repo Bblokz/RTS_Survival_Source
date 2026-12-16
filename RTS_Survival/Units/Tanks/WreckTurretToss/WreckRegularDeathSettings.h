@@ -26,7 +26,7 @@ enum class ERegularDeathVariant : uint8
 
 /** Pose and char variation every regular-death wreck gets, so two wrecks of one tank never sit identically. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckRegularDeathPoseSettings
+struct FWreckRegularDeathPoseSettings
 {
 	GENERATED_BODY()
 
@@ -71,7 +71,7 @@ struct RTS_SURVIVAL_API FWreckRegularDeathPoseSettings
 
 /** Extra small explosions for the ChainReaction variant; they use the explosion pools, so their sounds stay the same. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckChainReactionSettings
+struct FWreckChainReactionSettings
 {
 	GENERATED_BODY()
 
@@ -111,7 +111,7 @@ struct RTS_SURVIVAL_API FWreckChainReactionSettings
 
 /** The Debris variant's Niagara burst; no physics bodies, the pieces bounce, lie a while and sink away. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckNiagaraDebrisSettings
+struct FWreckNiagaraDebrisSettings
 {
 	GENERATED_BODY()
 
@@ -165,7 +165,7 @@ struct RTS_SURVIVAL_API FWreckNiagaraDebrisSettings
 
 /** Road wheels the WheelThrow variant throws off one side of the hull; they bounce, lie a while and sink away. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckWheelThrowSettings
+struct FWreckWheelThrowSettings
 {
 	GENERATED_BODY()
 
@@ -213,7 +213,7 @@ struct RTS_SURVIVAL_API FWreckWheelThrowSettings
  * Blueprint's own explosion sequence plays underneath in all of them.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckRegularDeathSettings
+struct FWreckRegularDeathSettings
 {
 	GENERATED_BODY()
 

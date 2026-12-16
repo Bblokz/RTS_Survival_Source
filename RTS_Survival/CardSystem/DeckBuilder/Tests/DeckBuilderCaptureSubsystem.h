@@ -19,7 +19,7 @@ class UW_WorldMenu;
  * Not created in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDeckBuilderCaptureSubsystem : public UTickableWorldSubsystem
+class UDeckBuilderCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

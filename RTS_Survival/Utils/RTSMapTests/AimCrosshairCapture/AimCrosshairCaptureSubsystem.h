@@ -61,7 +61,7 @@ struct FAimCrosshairCaptureCamera
  * Started with -AimCrosshairCapture; Tools/AimCrosshairs has the runner and contact sheets. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAimCrosshairCaptureSubsystem : public UTickableWorldSubsystem
+class UAimCrosshairCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

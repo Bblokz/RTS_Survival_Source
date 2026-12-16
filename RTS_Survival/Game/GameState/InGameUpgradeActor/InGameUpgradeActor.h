@@ -7,7 +7,7 @@
 #include "InGameUpgradeActor.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API AInGameUpgradeActor : public AActor
+class AInGameUpgradeActor : public AActor
 {
 	GENERATED_BODY()
 

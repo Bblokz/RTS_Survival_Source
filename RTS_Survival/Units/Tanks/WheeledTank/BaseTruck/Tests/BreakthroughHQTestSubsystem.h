@@ -44,7 +44,7 @@ struct FBreakthroughHQCraneRest
  * -BreakthroughHQCapture=<folder> saves pictures. Logs RTS_BF_HQ_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBreakthroughHQTestSubsystem : public UTickableWorldSubsystem
+class UBreakthroughHQTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

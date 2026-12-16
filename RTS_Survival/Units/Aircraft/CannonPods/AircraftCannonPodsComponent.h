@@ -40,7 +40,7 @@ struct FAircraftCannonPod
  * preference. Add it to a child Blueprint of the base aircraft and fill Pods and CannonWeapon; nothing else is needed.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAircraftCannonPodsComponent : public UActorComponent
+class UAircraftCannonPodsComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

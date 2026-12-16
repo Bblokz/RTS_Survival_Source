@@ -24,7 +24,7 @@ enum class EWheelAnimation : uint8
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UWheeledAnimationInstance : public UChassisAnimInstance
+class UWheeledAnimationInstance : public UChassisAnimInstance
 {
 	GENERATED_BODY()
 

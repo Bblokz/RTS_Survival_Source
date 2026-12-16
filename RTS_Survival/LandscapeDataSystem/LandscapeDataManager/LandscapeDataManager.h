@@ -39,7 +39,7 @@ struct FRTSLandscapeDataManagerContribution
  * @note The Landscape material must expose the texture and mapping parameters configured on this actor.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API ALandscapeDataManager : public AActor
+class ALandscapeDataManager : public AActor
 {
 	GENERATED_BODY()
 

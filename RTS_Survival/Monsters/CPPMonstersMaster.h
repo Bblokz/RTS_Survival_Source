@@ -11,7 +11,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API ACPPMonstersMaster : public ACharacterObjectsMaster
+class ACPPMonstersMaster : public ACharacterObjectsMaster
 {
 	GENERATED_BODY()
 

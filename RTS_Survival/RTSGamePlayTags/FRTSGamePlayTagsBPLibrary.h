@@ -13,7 +13,7 @@ class UActorComponent;
  * Provides easy access to gameplay tags in Blueprint graphs.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFRTSGamePlayTagsBPLibrary : public UBlueprintFunctionLibrary
+class UFRTSGamePlayTagsBPLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

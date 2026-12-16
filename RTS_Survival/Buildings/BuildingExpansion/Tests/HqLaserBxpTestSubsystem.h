@@ -31,7 +31,7 @@ enum class EHqLaserBxpTestStage : uint8
  * Optional -HqLaserAnchorX= / -HqLaserAnchorY=. Log lines RTS_HQLASER_TEST; not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UHqLaserBxpTestSubsystem : public UTickableWorldSubsystem
+class UHqLaserBxpTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

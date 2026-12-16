@@ -20,7 +20,7 @@ class UBehaviour;
  * @brief Data asset used by the player tech manager to apply researched upgrades to eligible live units.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTechnologyEffect : public UPrimaryDataAsset
+class UTechnologyEffect : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@
  * @brief Spawned marker for enemy items placed on anchors.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldEnemyObject : public AWorldMapObject
+class AWorldEnemyObject : public AWorldMapObject
 {
 	GENERATED_BODY()
 

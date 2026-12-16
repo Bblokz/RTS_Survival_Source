@@ -10,7 +10,7 @@
 class ATrackedTankMaster;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTankTargetAcquisition : public URTSTargetAcquisition
+class UTankTargetAcquisition : public URTSTargetAcquisition
 {
 	GENERATED_BODY()
 

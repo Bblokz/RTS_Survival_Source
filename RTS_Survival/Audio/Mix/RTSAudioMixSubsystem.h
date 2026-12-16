@@ -20,7 +20,7 @@ class USoundSubmix;
  * Settings: Project Settings > Game > RTS Audio Settings > Ground Ear / Mix Bus.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSAudioMixSubsystem : public UTickableWorldSubsystem
+class URTSAudioMixSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

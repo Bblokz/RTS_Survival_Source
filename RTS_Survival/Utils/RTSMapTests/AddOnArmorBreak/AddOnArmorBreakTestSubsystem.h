@@ -84,7 +84,7 @@ struct FAddOnArmorPerfPhaseStats
  * per-frame costs to Saved/AddOnArmorBreak. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAddOnArmorBreakTestSubsystem : public UTickableWorldSubsystem
+class UAddOnArmorBreakTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

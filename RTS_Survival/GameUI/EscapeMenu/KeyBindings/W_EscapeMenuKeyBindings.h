@@ -48,7 +48,7 @@ struct FEscapeMenuChordedKeyBindingEntryData
  * Designers provide the list container and entry widget in Blueprint while C++ drives the data population.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_EscapeMenuKeyBindings : public UUserWidget
+class UW_EscapeMenuKeyBindings : public UUserWidget
 {
 	GENERATED_BODY()
 

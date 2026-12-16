@@ -31,7 +31,7 @@ struct FKnuckleCraneArm
  * mirror _AssetSource/RefineryUnloadCrane/build_knuckle_crane.py; see Docs/Units/RefineryUnloadCrane.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API AKnuckleCraneUnloadStation : public AResourceUnloadStation
+class AKnuckleCraneUnloadStation : public AResourceUnloadStation
 {
 	GENERATED_BODY()
 

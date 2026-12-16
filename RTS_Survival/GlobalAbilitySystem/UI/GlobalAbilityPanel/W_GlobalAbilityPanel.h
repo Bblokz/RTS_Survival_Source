@@ -16,7 +16,7 @@ class UW_GA_Item;
  * by other HUD elements which screen space it covers while open.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_GlobalAbilityPanel : public UUserWidget
+class UW_GlobalAbilityPanel : public UUserWidget
 {
 	GENERATED_BODY()
 	

@@ -15,7 +15,7 @@
  * @note OnGunFired: call from the turret blueprint's PlaySingleFireAnimation.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UB4HowitzerPitCrewComponent : public UGunPitCrewComponent
+class UB4HowitzerPitCrewComponent : public UGunPitCrewComponent
 {
 	GENERATED_BODY()
 

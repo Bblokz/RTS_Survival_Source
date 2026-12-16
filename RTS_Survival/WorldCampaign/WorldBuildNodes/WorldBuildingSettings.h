@@ -12,7 +12,7 @@
  * value, a price in the campaign rules and one entry here; no new code unless it needs a new kind of effect.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldBuildingEffectDefinition
+struct FWorldBuildingEffectDefinition
 {
 	GENERATED_BODY()
 
@@ -54,7 +54,7 @@ struct RTS_SURVIVAL_API FWorldBuildingEffectDefinition
  * income stay in UWorldCampaignRulesSettings; this page holds the effects only.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign Buildings"))
-class RTS_SURVIVAL_API UWorldBuildingSettings : public UDeveloperSettings
+class UWorldBuildingSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

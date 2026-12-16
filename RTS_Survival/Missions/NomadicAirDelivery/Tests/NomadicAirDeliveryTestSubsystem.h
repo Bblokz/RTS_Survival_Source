@@ -51,7 +51,7 @@ struct FNomadicAirDeliveryTestCase
  * the HQ. Screenshots in Saved/NomadicAirDeliveryTest, log lines RTS_NOMADIC_AIR_TEST; not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UNomadicAirDeliveryTestSubsystem : public UTickableWorldSubsystem
+class UNomadicAirDeliveryTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

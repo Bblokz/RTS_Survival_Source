@@ -17,7 +17,7 @@ class UWorld;
  * @note Editor_ConvertSplineToPlacedActors: call in editor to bake actors into the level and delete this spline.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSActorSpline : public AActor
+class ARTSActorSpline : public AActor
 {
 	GENERATED_BODY()
 

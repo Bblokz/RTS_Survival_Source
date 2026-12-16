@@ -19,8 +19,8 @@ class UAudioComponent;
 class UBoxComponent;
 class UPhysicalMaterial;
 class USoundBase;
-class RTS_SURVIVAL_API UChassisAnimInstance;
-class RTS_SURVIVAL_API UTrackPhysicsMovement;
+class UChassisAnimInstance;
+class UTrackPhysicsMovement;
 
 /**
  * @brief Stores the latest coalesced tracked-move request so nav-settle and chain continuity use one shared state source.

@@ -35,7 +35,7 @@ struct FMissionScheduledTask
  * Mission code should schedule through AMissionManager so callback ownership and cleanup stay consistent.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UMissionScheduler : public UActorComponent
+class UMissionScheduler : public UActorComponent
 {
 	GENERATED_BODY()
 

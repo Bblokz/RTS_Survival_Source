@@ -12,7 +12,7 @@ class ASquadController;
  * @brief Gives snipers and Gebirgsjager more health; Vultures are left out on purpose.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_GhillieSuits : public UTechnologyEffect
+class UTE_GhillieSuits : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

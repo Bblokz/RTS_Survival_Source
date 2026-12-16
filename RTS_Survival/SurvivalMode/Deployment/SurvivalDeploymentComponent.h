@@ -21,7 +21,7 @@ struct FSurvivalDeploymentSettings;
  * infantry jump with parachutes, team weapons and walkers walk out of a landed aircraft. The HQ goes first.
  */
 UCLASS(ClassGroup=(Survival))
-class RTS_SURVIVAL_API USurvivalDeploymentComponent : public UActorComponent
+class USurvivalDeploymentComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@ class UBillboardComponent;
  * Routes are used in turn.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABerlinReichstagPatrolRoute : public AActor
+class ABerlinReichstagPatrolRoute : public AActor
 {
 	GENERATED_BODY()
 

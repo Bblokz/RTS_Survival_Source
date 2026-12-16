@@ -155,7 +155,7 @@ struct FCrewEscapePendingWreckless
  * Design: Docs/Units/Vehicles/VehicleCrewEscape.md. Tuning: UCrewEscapeSettings.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleCrewEscapeSubsystem : public UTickableWorldSubsystem
+class UVehicleCrewEscapeSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

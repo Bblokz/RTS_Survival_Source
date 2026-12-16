@@ -16,7 +16,7 @@ class USoundBase;
  * transcript table (rows: FCinematicTranscriptRow) is loaded once and indexed by voice line asset path.
  */
 UCLASS()
-class RTS_SURVIVAL_API UCinematicTranscriptSubsystem : public UGameInstanceSubsystem
+class UCinematicTranscriptSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 

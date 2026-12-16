@@ -18,7 +18,7 @@ enum class EBehaviourRepeatedVerticalTextStrategy : uint8
  * @brief Text layout settings for the AOE behaviour component.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FBehaviourTextSettings
+struct FBehaviourTextSettings
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ struct RTS_SURVIVAL_API FBehaviourTextSettings
 };
 
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRepeatedBehaviourTextSettings
+struct FRepeatedBehaviourTextSettings
 {
 	GENERATED_BODY()
 

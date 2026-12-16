@@ -199,7 +199,7 @@ struct FGliderDeliveryRunState
  * The meshes and offsets are set in the Blueprint defaults; nothing here is selectable or blocks units.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AGliderTankDelivery : public AActor
+class AGliderTankDelivery : public AActor
 {
 	GENERATED_BODY()
 

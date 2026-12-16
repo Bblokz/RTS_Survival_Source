@@ -21,7 +21,7 @@ struct FWorldMissionContext;
  * Used by AEnemyItemSignatureSlot and UEnemyItemSlotContentSet.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FEnemyItemSlotContent
+struct FEnemyItemSlotContent
 {
 	GENERATED_BODY()
 
@@ -42,7 +42,7 @@ struct RTS_SURVIVAL_API FEnemyItemSlotContent
  * Assign it to AEnemyItemSignatureSlot::ContentSet; the slot's own entries win over it.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UEnemyItemSlotContentSet : public UPrimaryDataAsset
+class UEnemyItemSlotContentSet : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
@@ -62,7 +62,7 @@ public:
  * keeps the map's own enemy controller settings.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FEnemyItemSiteProfile
+struct FEnemyItemSiteProfile
 {
 	GENERATED_BODY()
 
@@ -83,7 +83,7 @@ struct RTS_SURVIVAL_API FEnemyItemSiteProfile
  * and one per division type for the handmade field maps.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UEnemyItemSiteProfiles : public UPrimaryDataAsset
+class UEnemyItemSiteProfiles : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
@@ -111,7 +111,7 @@ enum class EEnemyDivisionArmyOrders : uint8
  * world map (FWorldMissionEnemyArmy); this only says how they stand and what they do.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FEnemyDivisionArmySettings
+struct FEnemyDivisionArmySettings
 {
 	GENERATED_BODY()
 
@@ -145,7 +145,7 @@ struct RTS_SURVIVAL_API FEnemyDivisionArmySettings
  * values when the map was opened without the world map.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FEnemyItemSiteContext
+struct FEnemyItemSiteContext
 {
 	GENERATED_BODY()
 
@@ -183,7 +183,7 @@ struct RTS_SURVIVAL_API FEnemyItemSiteContext
  * @brief When an AEnemyItemStrengthSlot switches on. All set conditions must hold.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FEnemyItemStrengthSlotCondition
+struct FEnemyItemStrengthSlotCondition
 {
 	GENERATED_BODY()
 
@@ -216,7 +216,7 @@ enum class EEnemyItemSiteObjectiveState : uint8
 
 /** What a convoy route battle knows about its one convoy; the director fills it, the rules decide the objective. */
 USTRUCT()
-struct RTS_SURVIVAL_API FEnemyConvoyBattleState
+struct FEnemyConvoyBattleState
 {
 	GENERATED_BODY()
 

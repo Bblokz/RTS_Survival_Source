@@ -117,7 +117,7 @@ enum class EUnloadTestStation : uint8
 };
 
 UCLASS()
-class RTS_SURVIVAL_API UUnloadStationTestSubsystem : public UTickableWorldSubsystem
+class UUnloadStationTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

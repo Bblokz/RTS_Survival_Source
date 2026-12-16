@@ -20,7 +20,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnKeyBindingUpdated, UInputAction*, const 
  * Instances are created by the key bindings menu to expose runtime remapping for each action.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_EscapeMenuKeyBindingEntry : public UUserWidget
+class UW_EscapeMenuKeyBindingEntry : public UUserWidget
 {
 	GENERATED_BODY()
 

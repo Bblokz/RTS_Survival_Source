@@ -12,7 +12,7 @@ enum class ETankEngineFireAttachmentMode : uint8
 
 /** Selects a hull socket or an offset measured from the tank actor's pivot. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FTankEngineFireAttachmentRules
+struct FTankEngineFireAttachmentRules
 {
 	GENERATED_BODY()
 

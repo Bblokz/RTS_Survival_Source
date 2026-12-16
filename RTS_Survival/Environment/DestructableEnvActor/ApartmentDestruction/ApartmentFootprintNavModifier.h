@@ -12,7 +12,7 @@
  * collision; the owning apartment hands it the ring or the core of its footprint with SetFootprintBoxes.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UApartmentFootprintNavModifier : public URTSNavCollision
+class UApartmentFootprintNavModifier : public URTSNavCollision
 {
 	GENERATED_BODY()
 

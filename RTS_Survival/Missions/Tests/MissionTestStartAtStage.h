@@ -38,7 +38,7 @@ struct FMissionTestKillSpot
  * @note Put a Blueprint child in the map and fill its mission classes and vehicle lists; nothing is needed in its graph.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AMissionTestStartAtStage : public AActor
+class AMissionTestStartAtStage : public AActor
 {
 	GENERATED_BODY()
 

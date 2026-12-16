@@ -45,7 +45,7 @@ enum class EHedgehogLineTestStep : uint8
  * drives over. Logs RTS_HEDGEHOG_LINE_TEST; the last line holds RESULT PASS or FAIL. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UHedgehogLineTestSubsystem : public UTickableWorldSubsystem
+class UHedgehogLineTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

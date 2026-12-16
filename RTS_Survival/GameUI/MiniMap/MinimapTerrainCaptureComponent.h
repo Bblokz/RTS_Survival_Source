@@ -18,7 +18,7 @@ class UWorld;
  * late-compiled materials and streamed content end up in the image. This component never ticks.
  */
 UCLASS(ClassGroup = (RTS))
-class RTS_SURVIVAL_API UMinimapTerrainCaptureComponent : public UActorComponent
+class UMinimapTerrainCaptureComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

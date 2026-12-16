@@ -17,7 +17,7 @@ enum class EWorldBuildSiteRangeWord : uint8
 };
 
 /** The pointer line between the build site panel and its site: a thin bar hung from Start and turned around it. */
-struct RTS_SURVIVAL_API FWorldBuildSiteStem
+struct FWorldBuildSiteStem
 {
 	bool bIsShown = false;
 

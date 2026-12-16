@@ -38,7 +38,7 @@ enum class EMissionCameraTourEnd : uint8
  * overlay. Created and owned by UMissionBase::PlayCameraTour; RequestCancel ends it early with the same clean-up.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionCameraTourSession : public UObject, public FTickableGameObject
+class UMissionCameraTourSession : public UObject, public FTickableGameObject
 {
 	GENERATED_BODY()
 

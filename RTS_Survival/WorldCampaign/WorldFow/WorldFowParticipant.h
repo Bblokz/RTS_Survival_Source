@@ -17,7 +17,7 @@ class UWorldFowParticipant : public UInterface
 /**
  * @brief Implement on campaign actors so click and outline systems can query cached FOW behavior without knowing actor types.
  */
-class RTS_SURVIVAL_API IWorldFowParticipant
+class IWorldFowParticipant
 {
 	GENERATED_BODY()
 

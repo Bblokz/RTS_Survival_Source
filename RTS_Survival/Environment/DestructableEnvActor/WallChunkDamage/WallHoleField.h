@@ -77,7 +77,7 @@ struct FWallHoleFieldIsland
  * @brief Wall damage as a small CPU-written texture of the unrolled wall face instead of hole slots, so any number of
  * holes stay apart and the shader pays one sample. Owned by UWallHoleDamageComponent in field mode.
  */
-class RTS_SURVIVAL_API FWallHoleField
+class FWallHoleField
 {
 public:
 	/**

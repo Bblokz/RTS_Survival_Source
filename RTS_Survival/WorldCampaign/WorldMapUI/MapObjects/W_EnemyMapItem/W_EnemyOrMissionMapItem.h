@@ -21,7 +21,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FWorldMapItemLaunchRequestedNativeDelegate, 
  * @brief Used by world menu to show clicked mission or enemy map item data.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_EnemyOrMissionMapItem : public UUserWidget
+class UW_EnemyOrMissionMapItem : public UUserWidget
 {
 	GENERATED_BODY()
 	

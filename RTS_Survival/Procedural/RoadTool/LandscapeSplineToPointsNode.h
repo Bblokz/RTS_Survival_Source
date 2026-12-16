@@ -18,7 +18,7 @@
 #include "LandscapeSplineToPointsNode.generated.h"
 
 UCLASS(BlueprintType, ClassGroup = (Procedural), meta = (DisplayName = "Landscape Splines → Points"))
-class RTS_SURVIVAL_API ULandscapeSplineToPointsNode : public UPCGSettings
+class ULandscapeSplineToPointsNode : public UPCGSettings
 {
     GENERATED_BODY()
 

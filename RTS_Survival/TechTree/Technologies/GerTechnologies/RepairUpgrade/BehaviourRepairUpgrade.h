@@ -10,7 +10,7 @@
  * @brief Permanent cosmetic marker for units affected by the Repair Upgrade technology.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehaviourRepairUpgrade : public UBehaviour
+class UBehaviourRepairUpgrade : public UBehaviour
 {
 	GENERATED_BODY()
 

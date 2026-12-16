@@ -78,7 +78,7 @@ struct FFieldWorkshopSettings
  * starts working at once.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UFieldWorkshopComponent : public UActorComponent
+class UFieldWorkshopComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

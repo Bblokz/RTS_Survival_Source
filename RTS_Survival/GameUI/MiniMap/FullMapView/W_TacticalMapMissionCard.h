@@ -23,7 +23,7 @@ class UW_Mission;
  * UW_FullMapView pools these; builds its own tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TacticalMapMissionCard : public UUserWidget
+class UW_TacticalMapMissionCard : public UUserWidget
 {
 	GENERATED_BODY()
 

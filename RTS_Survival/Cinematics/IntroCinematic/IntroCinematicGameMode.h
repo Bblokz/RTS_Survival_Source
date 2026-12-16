@@ -13,7 +13,7 @@
  * Set as the map's GameMode Override and as the Movie Render Queue game mode override.
  */
 UCLASS()
-class RTS_SURVIVAL_API AIntroCinematicGameMode : public AGameModeBase
+class AIntroCinematicGameMode : public AGameModeBase
 {
 	GENERATED_BODY()
 

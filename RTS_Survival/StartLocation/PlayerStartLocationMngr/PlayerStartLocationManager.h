@@ -16,7 +16,7 @@ class APlayerStartLocation;
  * @brief Component that registers start locations and drives the selection flow for the player.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerStartLocationManager : public UActorComponent
+class UPlayerStartLocationManager : public UActorComponent
 {
 	GENERATED_BODY()
 

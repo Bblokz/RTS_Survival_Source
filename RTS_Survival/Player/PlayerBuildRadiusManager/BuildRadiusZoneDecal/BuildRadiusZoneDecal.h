@@ -39,7 +39,7 @@ namespace BuildRadiusZoneDecalConstants
  * The material (M_BuildRadiusZone) loops over the circles per pixel; see Docs/UI/BuildRadiusZone.md.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ABuildRadiusZoneDecal : public AActor
+class ABuildRadiusZoneDecal : public AActor
 {
 	GENERATED_BODY()
 

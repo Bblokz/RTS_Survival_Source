@@ -12,7 +12,7 @@
  * UGroundSurfaceSubsystem loads SurfaceMap_<MapName> from the folder in the RTS Ground Surfaces settings.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGroundSurfaceMap : public UDataAsset
+class UGroundSurfaceMap : public UDataAsset
 {
 	GENERATED_BODY()
 

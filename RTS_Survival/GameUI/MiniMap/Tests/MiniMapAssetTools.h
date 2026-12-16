@@ -14,7 +14,7 @@ class UMaterial;
  * Called from Source/Tools/RoundMiniMap/clear_minimap_opacity_constant.py in a headless editor; never at runtime.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMiniMapAssetTools : public UBlueprintFunctionLibrary
+class UMiniMapAssetTools : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

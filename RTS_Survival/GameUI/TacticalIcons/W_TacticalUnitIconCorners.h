@@ -17,7 +17,7 @@ class UW_TacticalUnitIcon;
  * Experimental and currently not placed anywhere; see Docs/UI/TacticalUnitIcons.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TacticalUnitIconCorners : public UUserWidget
+class UW_TacticalUnitIconCorners : public UUserWidget
 {
 	GENERATED_BODY()
 

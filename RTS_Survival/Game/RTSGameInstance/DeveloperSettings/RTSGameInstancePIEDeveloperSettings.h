@@ -13,7 +13,7 @@
  * @brief Provides configurable PIE-only startup values for world generation and difficulty.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS PIE Startup"))
-class RTS_SURVIVAL_API URTSGameInstancePIEDeveloperSettings : public UDeveloperSettings
+class URTSGameInstancePIEDeveloperSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

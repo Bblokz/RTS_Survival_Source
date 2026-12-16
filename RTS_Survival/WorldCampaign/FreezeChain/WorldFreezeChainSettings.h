@@ -18,7 +18,7 @@ class UStaticMesh;
  * DefaultGame.ini. Rules: WorldFreezeChainRules; design: WorldMapCampaignDesign.md, "Freeze relay chain".
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "World Campaign Freeze Chain"))
-class RTS_SURVIVAL_API UWorldFreezeChainSettings : public UDeveloperSettings
+class UWorldFreezeChainSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

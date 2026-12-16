@@ -126,7 +126,7 @@ struct FBirdFlockBird
  * Birds have no collision and cost one draw call per flock; the wing beats run on the GPU.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABirdFlock : public AActor
+class ABirdFlock : public AActor
 {
 	GENERATED_BODY()
 

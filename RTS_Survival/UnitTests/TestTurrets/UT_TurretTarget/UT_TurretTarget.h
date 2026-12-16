@@ -13,7 +13,7 @@ class AUT_TurretManager;
  * track that the turret has killed one of its associated targets.
  */
 UCLASS()
-class RTS_SURVIVAL_API AUT_TurretTarget : public AHpPawnMaster
+class AUT_TurretTarget : public AHpPawnMaster
 {
 	GENERATED_BODY()
 

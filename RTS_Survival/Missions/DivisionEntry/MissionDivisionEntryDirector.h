@@ -16,7 +16,7 @@ struct FWorldMissionResult;
  * list), the places from the AMissionDivisionEntryPoint actors in the level. UI reads the schedule (division timer).
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UMissionDivisionEntryDirector : public UActorComponent
+class UMissionDivisionEntryDirector : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -12,7 +12,7 @@ class UMaterialInterface;
 class UPhysicalMaterial;
 
 UCLASS()
-class RTS_SURVIVAL_API ARoadSplineActor : public AActor
+class ARoadSplineActor : public AActor
 {
 	GENERATED_BODY()
 

@@ -30,7 +30,7 @@ struct FVehicleModuleBallisticHit
  * AHpPawnMaster applies module damage after the health component reports the actual applied hull damage,
  * and only when the vehicle survived; plain FDamageEvent callers (e.g. ICBMs) never reach module damage.
  */
-struct RTS_SURVIVAL_API FVehicleModuleDamageEvent : public FPointDamageEvent
+struct FVehicleModuleDamageEvent : public FPointDamageEvent
 {
 	// 'VMDE'; distinct from the engine's point (1) and radial (2) damage event IDs.
 	static constexpr int32 ClassID = 0x564D4445;

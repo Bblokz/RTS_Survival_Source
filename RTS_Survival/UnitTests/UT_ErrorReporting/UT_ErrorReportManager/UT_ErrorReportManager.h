@@ -16,7 +16,7 @@ class USoundBase;
  * Creates the UW_UT_ErrorReport (non-soft class) and adds it to the viewport for user interaction.
  */
 UCLASS()
-class RTS_SURVIVAL_API AUT_ErrorReportManager : public AActor
+class AUT_ErrorReportManager : public AActor
 {
 	GENERATED_BODY()
 

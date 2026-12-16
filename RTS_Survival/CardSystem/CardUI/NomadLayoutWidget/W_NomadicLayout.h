@@ -19,7 +19,7 @@ class UW_CardMenu;
  * @brief Displays one nomadic building layout at a time while retaining data for all layouts.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_NomadicLayout : public UUserWidget
+class UW_NomadicLayout : public UUserWidget
 {
 	GENERATED_BODY()
 

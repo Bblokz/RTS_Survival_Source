@@ -13,7 +13,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnGuardMoveFinished, bool);
  * Switches to a trace-driven custom movement mode so guards can follow wall tops without navmesh support.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGuardCharacterMovementComponent : public UCharacterMovementComponent
+class UGuardCharacterMovementComponent : public UCharacterMovementComponent
 {
 	GENERATED_BODY()
 

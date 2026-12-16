@@ -136,7 +136,7 @@ struct FCargoSocketOccupancy
  * once we know what building mesh will be used.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UCargo : public UActorComponent
+class UCargo : public UActorComponent
 {
 	GENERATED_BODY()
 

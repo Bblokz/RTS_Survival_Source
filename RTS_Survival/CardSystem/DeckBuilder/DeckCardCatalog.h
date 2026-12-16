@@ -16,7 +16,7 @@ class UDataTable;
  * Blueprint card widget per card.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDeckCardCatalog : public UObject
+class UDeckCardCatalog : public UObject
 {
 	GENERATED_BODY()
 

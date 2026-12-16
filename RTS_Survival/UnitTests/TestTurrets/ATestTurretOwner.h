@@ -7,7 +7,7 @@
 #include "ATestTurretOwner.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API ATestTurretOwner : public ASelectableActorObjectsMaster, public ITurretOwner
+class ATestTurretOwner : public ASelectableActorObjectsMaster, public ITurretOwner
 {
 	GENERATED_BODY()
 public:

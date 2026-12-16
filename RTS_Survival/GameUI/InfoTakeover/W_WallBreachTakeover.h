@@ -27,7 +27,7 @@ enum class EWallBreachTakeoverPage : uint8
  * copies the spaced armour one); the run-over clip's defaults come from the constructor.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WallBreachTakeover : public UW_ClipInfoTakeover
+class UW_WallBreachTakeover : public UW_ClipInfoTakeover
 {
 	GENERATED_BODY()
 

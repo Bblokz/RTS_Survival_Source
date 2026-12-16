@@ -109,7 +109,7 @@ struct FRTSCameraTuningSettings
  * limits for trailers and cutscene capture without editing the gameplay values.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Camera"))
-class RTS_SURVIVAL_API URTSCameraDeveloperSettings : public UDeveloperSettings
+class URTSCameraDeveloperSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

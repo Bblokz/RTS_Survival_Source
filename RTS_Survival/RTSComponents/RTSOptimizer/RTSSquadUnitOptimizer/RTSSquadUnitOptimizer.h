@@ -43,7 +43,7 @@ struct FRTSOptimizeCharacterMovement
 };
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSSquadUnitOptimizer : public URTSOptimizer
+class URTSSquadUnitOptimizer : public URTSOptimizer
 {
 	GENERATED_BODY()
 

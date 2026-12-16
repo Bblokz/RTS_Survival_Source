@@ -139,7 +139,7 @@ enum class EStandaloneTurretRotationSoundState : uint8
  * @note Set M_StandaloneTurretSubtype and implement BP_PostInit to call the desired Setup...Weapon functions.
  */
 UCLASS()
-class RTS_SURVIVAL_API AStandaloneTurret : public ASelectableActorObjectsMaster,
+class AStandaloneTurret : public ASelectableActorObjectsMaster,
 	public IWeaponOwner,
 	public IAimOffsetProvider
 {

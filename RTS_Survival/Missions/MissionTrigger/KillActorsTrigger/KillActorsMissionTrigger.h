@@ -6,7 +6,7 @@
 #include "KillActorsMissionTrigger.generated.h"
 
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UKillActorsMissionTrigger : public UMissionTrigger
+class UKillActorsMissionTrigger : public UMissionTrigger
 {
     GENERATED_BODY()
 

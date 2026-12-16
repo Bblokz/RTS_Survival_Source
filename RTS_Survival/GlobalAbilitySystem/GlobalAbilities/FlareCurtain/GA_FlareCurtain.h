@@ -34,7 +34,7 @@ struct FFlareCurtainSettings
  * With one flare (GA_GerMassiveFlare, circle aim) it hangs over the middle of the strip, which is the aimed point.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_FlareCurtain : public UGA_StripFlight
+class UGA_FlareCurtain : public UGA_StripFlight
 {
 	GENERATED_BODY()
 

@@ -13,7 +13,7 @@ class ATankMaster;
  * @brief Applies faster scavenging to eligible German scavenger squads when the tech manager resolves them.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_ScavengingSpeed : public UTechnologyEffect
+class UTE_ScavengingSpeed : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

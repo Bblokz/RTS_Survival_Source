@@ -28,7 +28,7 @@ struct FStrategicAIBlackboard;
  * @note DeregisterDirectControlUnit: call in blueprint to return a unit to normal controller ownership.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyDirectControlComponent : public UActorComponent
+class UEnemyDirectControlComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

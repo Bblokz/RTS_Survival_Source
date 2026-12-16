@@ -25,7 +25,7 @@ enum class ESurvivalMapSiteCategory : uint8
  * @note Place on the ground with Category and SiteRadius set; nothing renders in game.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASurvivalMapSite : public AActor
+class ASurvivalMapSite : public AActor
 {
 	GENERATED_BODY()
 

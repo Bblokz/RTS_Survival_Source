@@ -21,7 +21,7 @@ class USkeletalMeshComponent;
  * the aircraft breaks up where it stands. Ticks only while the wreck falls.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAircraftDeathComponent : public UActorComponent
+class UAircraftDeathComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

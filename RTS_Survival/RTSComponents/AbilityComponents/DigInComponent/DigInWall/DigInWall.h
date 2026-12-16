@@ -17,7 +17,7 @@ class UDigInComponent;
 // During construction the building material is set.
 // Assumes the static mesh has only one material.
 UCLASS()
-class RTS_SURVIVAL_API ADigInWall : public AHPActorObjectsMaster
+class ADigInWall : public AHPActorObjectsMaster
 {
 	GENERATED_BODY()
 

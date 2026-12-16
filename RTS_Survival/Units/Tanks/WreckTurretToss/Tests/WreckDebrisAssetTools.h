@@ -17,7 +17,7 @@ class UStaticMesh;
  * Called from Source/Tools/RegularDeath/ue_build_wreck_debris.py in a headless editor; never at runtime.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWreckDebrisAssetTools : public UBlueprintFunctionLibrary
+class UWreckDebrisAssetTools : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

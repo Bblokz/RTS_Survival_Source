@@ -18,7 +18,7 @@ class AStaticMeshActor;
  * Sits on ASkirmishEnemyController; the strike is UFreezeStrikeSubsystem's, the numbers are UFreezeStrikeSettings'.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API USkirmishColdMortarComponent : public UActorComponent
+class USkirmishColdMortarComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

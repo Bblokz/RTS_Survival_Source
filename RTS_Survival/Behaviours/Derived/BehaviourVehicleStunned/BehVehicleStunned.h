@@ -19,7 +19,7 @@ class ACPPTurretsMaster;
  * reduce turret rotation speed, and remove movement-related command card abilities.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehVehicleStunned : public UBehaviour
+class UBehVehicleStunned : public UBehaviour
 {
 	GENERATED_BODY()
 

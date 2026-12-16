@@ -23,7 +23,7 @@ class ABuildingExpansion;
  * the enemy AI are those of the placed mission air drops. Units left standing on the pad are moved off it.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAirDropFieldComponent : public UActorComponent
+class UAirDropFieldComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

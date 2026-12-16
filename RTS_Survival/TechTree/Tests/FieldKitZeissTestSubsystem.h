@@ -51,7 +51,7 @@ struct FFieldKitZeissWeaponTally
  * Logs RTS_FIELDKIT_ZEISS; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitZeissTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitZeissTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

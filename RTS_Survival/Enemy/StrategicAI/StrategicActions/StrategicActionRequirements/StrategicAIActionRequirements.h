@@ -12,7 +12,7 @@ class AActor;
 
 // DO NOT USE IN BLUEPRINTS; use the derived requirements!
 UCLASS(Abstract, BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIActionRequirement : public UObject
+class UStrategicAIActionRequirement : public UObject
 {
 	GENERATED_BODY()
 
@@ -66,7 +66,7 @@ public:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIGameTimePassedRequirement final : public UStrategicAIActionRequirement
+class UStrategicAIGameTimePassedRequirement final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -87,7 +87,7 @@ private:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIActorIsValidRequirement final : public UStrategicAIActionRequirement
+class UStrategicAIActorIsValidRequirement final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -113,7 +113,7 @@ public:
  * @brief Used by strategic actions that need a known player HQ target before running.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasPlayerHQLocationRequirement final : public UStrategicAIActionRequirement
+class UStrategicAIHasPlayerHQLocationRequirement final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -127,7 +127,7 @@ public:
  * @brief Used by strategic actions that need at least one known player resource building target.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasPlayerResourceBuildingLocationsRequirement final : public UStrategicAIActionRequirement
+class UStrategicAIHasPlayerResourceBuildingLocationsRequirement final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -143,7 +143,7 @@ public:
  * @brief Used by strategic actions to require a minimum number of idle tanks and squads of any subtype.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasAtLeastAnyIdleUnits final : public UStrategicAIActionRequirement
+class UStrategicAIHasAtLeastAnyIdleUnits final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -171,7 +171,7 @@ public:
  * @brief Used by strategic actions that require a specific infantry squad to make the plan meaningful.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasAtLeastIdleSquads final : public UStrategicAIActionRequirement
+class UStrategicAIHasAtLeastIdleSquads final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -204,7 +204,7 @@ public:
  * @brief Used by strategic actions to require a minimum number of idle tanks of one subtype.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasAtLeastIdleTanks final : public UStrategicAIActionRequirement
+class UStrategicAIHasAtLeastIdleTanks final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -237,7 +237,7 @@ public:
  * @brief Used by strategic actions to require a minimum number of idle tanks of any subtype.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasAtLeastAnyIdleTanks final : public UStrategicAIActionRequirement
+class UStrategicAIHasAtLeastAnyIdleTanks final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -269,7 +269,7 @@ public:
  * @brief Used by strategic actions to require a minimum number of idle aircraft of one subtype.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasAtLeastIdleAircraft final : public UStrategicAIActionRequirement
+class UStrategicAIHasAtLeastIdleAircraft final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -290,7 +290,7 @@ public:
 
 // By default set to 4 light tanks needed.
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasEnoughLightTanks final : public UStrategicAIActionRequirement
+class UStrategicAIHasEnoughLightTanks final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -318,7 +318,7 @@ public:
 
 // By default set to two heavy tanks needed.
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIHasEnoughHeavyTanks final : public UStrategicAIActionRequirement
+class UStrategicAIHasEnoughHeavyTanks final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -345,7 +345,7 @@ public:
 
 // By default set to one player heavy tank needed.
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIDoesPlayerHaveHeavyTanks final : public UStrategicAIActionRequirement
+class UStrategicAIDoesPlayerHaveHeavyTanks final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 
@@ -363,7 +363,7 @@ public:
 
 // By default set to one player heavy tank needed.
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAIDoesBlackboardHaveHeavyTankFlankPositions final : public UStrategicAIActionRequirement
+class UStrategicAIDoesBlackboardHaveHeavyTankFlankPositions final : public UStrategicAIActionRequirement
 {
 	GENERATED_BODY()
 public:

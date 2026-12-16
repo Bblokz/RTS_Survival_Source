@@ -15,7 +15,7 @@ class UPawnMovementComponent;
 */
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
-class RTS_SURVIVAL_API UCrowdAgentComponent : public UActorComponent, public ICrowdAgentInterface
+class UCrowdAgentComponent : public UActorComponent, public ICrowdAgentInterface
 {
 	GENERATED_BODY()
 

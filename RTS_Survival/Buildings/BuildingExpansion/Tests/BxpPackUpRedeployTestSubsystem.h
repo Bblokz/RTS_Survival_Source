@@ -50,7 +50,7 @@ struct FBxpPackUpRedeployTestSlot
  * not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBxpPackUpRedeployTestSubsystem : public UTickableWorldSubsystem
+class UBxpPackUpRedeployTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

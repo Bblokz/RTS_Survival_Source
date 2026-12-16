@@ -11,7 +11,7 @@ class UBehaviourIconStyleDataAsset;
  * Appears under Project Settings as: UI ► Behaviour Buttons.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Behaviour Buttons"))
-class RTS_SURVIVAL_API UBehaviourButtonSettings : public UDeveloperSettings
+class UBehaviourButtonSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

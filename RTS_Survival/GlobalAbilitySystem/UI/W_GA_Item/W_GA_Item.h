@@ -17,7 +17,7 @@ class UGlobalAbility;
  * Shows the slot's chorded hotkey (Ctrl+A ... Ctrl+V by default) and is clicked by it through the panel.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_GA_Item : public UUserWidget
+class UW_GA_Item : public UUserWidget
 {
 	GENERATED_BODY()
 	

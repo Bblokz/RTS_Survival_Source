@@ -29,7 +29,7 @@ struct FChassisSmokeSurfaceState
  *
  */
 UCLASS()
-class RTS_SURVIVAL_API UChassisAnimInstance : public UAnimInstance
+class UChassisAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@ class ICommands;
  * @brief Weapon behaviour used to temporarily strip command abilities from the owning unit.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehWeaponRemoveAbilities : public UBehaviourWeapon
+class UBehWeaponRemoveAbilities : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

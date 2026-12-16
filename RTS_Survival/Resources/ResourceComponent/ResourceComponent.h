@@ -40,7 +40,7 @@ DECLARE_MULTICAST_DELEGATE(FOnResourceAmountChanged);
 // A wrapper for the amount to harvest on a resource and why type of resource it is.
 // Expects the owner of this component to implement the IResourceStorageOwner Interface.
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UResourceComponent : public UActorComponent
+class UResourceComponent : public UActorComponent
 {
 	GENERATED_BODY()
 	friend class RTS_SURVIVAL_API ACPPResourceMaster;

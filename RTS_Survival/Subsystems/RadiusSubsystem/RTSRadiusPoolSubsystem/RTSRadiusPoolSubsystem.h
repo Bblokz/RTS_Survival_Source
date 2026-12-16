@@ -29,7 +29,7 @@ struct FRTSRadiusMeshSettings
  * Loads settings on init, spawns the pool, and serves Create/Hide/Attach API for gameplay code.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSRadiusPoolSubsystem : public UWorldSubsystem
+class URTSRadiusPoolSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

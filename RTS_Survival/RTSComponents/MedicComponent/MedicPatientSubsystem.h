@@ -13,7 +13,7 @@ class ASquadUnit;
  * A medic picks a soldier nobody tends to first, so several medics spread over several patients.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMedicPatientSubsystem : public UWorldSubsystem
+class UMedicPatientSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -176,7 +176,7 @@ struct FFourPlayerSkirmishControllerProbe
  * Map tests only: the body compiles to nothing without RTS_WITH_MAP_TESTS (every shipping build).
  */
 UCLASS()
-class RTS_SURVIVAL_API UFourPlayerSkirmishSubsystem : public UTickableWorldSubsystem
+class UFourPlayerSkirmishSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

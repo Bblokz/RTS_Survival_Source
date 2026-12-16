@@ -46,7 +46,7 @@ struct FSurvivalWaveMarker
  * @note Created and fed by USurvivalWaveDirectorComponent (InitTracker, OnGroupLaunched, StopTracking).
  */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalWaveMarkerTracker : public UObject
+class USurvivalWaveMarkerTracker : public UObject
 {
 	GENERATED_BODY()
 

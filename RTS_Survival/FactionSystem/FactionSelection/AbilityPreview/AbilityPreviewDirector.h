@@ -34,7 +34,7 @@ class USceneComponent;
  * on an empty desert. Attack abilities get Soviet targets under their run (UAbilityPreviewTargetsComponent).
  */
 UCLASS()
-class RTS_SURVIVAL_API AAbilityPreviewDirector : public AActor
+class AAbilityPreviewDirector : public AActor
 {
 	GENERATED_BODY()
 

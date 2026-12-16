@@ -10,7 +10,7 @@
 // Component of landscape divider that manages the runtime seed for objects that are placed in the map and cannot
 // access the seeded RandomStream from the PCG system.
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSRuntimeSeedManager : public UActorComponent
+class URTSRuntimeSeedManager : public UActorComponent
 {
 	GENERATED_BODY()
 

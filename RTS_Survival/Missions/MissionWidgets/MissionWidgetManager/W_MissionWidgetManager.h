@@ -14,7 +14,7 @@ class UW_Mission;
  * @note InitMissionWidgetReferences: call in blueprint with the pooled mission widgets.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_MissionWidgetManager : public UUserWidget
+class UW_MissionWidgetManager : public UUserWidget
 {
 	GENERATED_BODY()
 public:

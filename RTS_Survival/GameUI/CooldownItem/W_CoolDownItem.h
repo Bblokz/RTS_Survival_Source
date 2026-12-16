@@ -17,7 +17,7 @@ class UWorld;
  * Widget button that owns an image dynamic material and tracks a cooldown clock.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CoolDownItem : public UUserWidget
+class UW_CoolDownItem : public UUserWidget
 {
 	GENERATED_BODY()
 

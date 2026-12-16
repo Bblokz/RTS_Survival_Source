@@ -8,7 +8,7 @@
 
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UExpansionRadiusComp : public URadiusComp
+class UExpansionRadiusComp : public URadiusComp
 {
 	GENERATED_BODY()
 

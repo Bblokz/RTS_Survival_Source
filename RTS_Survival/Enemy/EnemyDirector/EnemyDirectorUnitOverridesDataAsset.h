@@ -41,7 +41,7 @@ struct FEnemyDirectorUnitOverrides
  * @brief Designers use this asset to configure the sparse unit-class differences for Forge and Harvest missions.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UEnemyDirectorUnitOverridesDataAsset : public UDataAsset
+class UEnemyDirectorUnitOverridesDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

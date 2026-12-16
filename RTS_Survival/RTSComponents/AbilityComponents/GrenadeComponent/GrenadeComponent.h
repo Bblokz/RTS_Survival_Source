@@ -205,7 +205,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnGrenadeExploded, AGrenadeActor* /*Grenad
  * explodes where it lies, measuring the AOE to each victim's hull.
  */
 UCLASS()
-class RTS_SURVIVAL_API AGrenadeActor : public AActor
+class AGrenadeActor : public AActor
 {
 	GENERATED_BODY()
 
@@ -403,7 +403,7 @@ private:
  * @brief Component handling grenade throwing ability for eligible squads.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UGrenadeComponent : public UActorComponent
+class UGrenadeComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

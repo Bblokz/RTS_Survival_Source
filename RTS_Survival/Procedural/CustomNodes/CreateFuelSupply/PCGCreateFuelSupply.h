@@ -113,7 +113,7 @@ struct FFuelFenceActorEntry
  * @note Use FacilityArea as the exclusion for generators that must stay outside the complete depot.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateFuelSupplySettings : public UPCGSettings
+class UPCGCreateFuelSupplySettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

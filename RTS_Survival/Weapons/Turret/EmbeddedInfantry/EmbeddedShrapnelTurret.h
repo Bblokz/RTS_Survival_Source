@@ -12,7 +12,7 @@ class UShrapnelWeaponState;
 
 /** @brief Research-only Scavenger station. The host supplies ownership, visibility and lifetime. */
 UCLASS()
-class RTS_SURVIVAL_API AEmbeddedShrapnelTurret : public AEmbeddedInfantryTurret
+class AEmbeddedShrapnelTurret : public AEmbeddedInfantryTurret
 {
 	GENERATED_BODY()
 public:

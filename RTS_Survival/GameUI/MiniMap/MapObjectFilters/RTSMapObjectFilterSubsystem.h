@@ -41,7 +41,7 @@ struct FRTSMapObjectFilterTrack
  * second and only objects not yet discovered are checked against it.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSMapObjectFilterSubsystem : public UWorldSubsystem
+class URTSMapObjectFilterSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

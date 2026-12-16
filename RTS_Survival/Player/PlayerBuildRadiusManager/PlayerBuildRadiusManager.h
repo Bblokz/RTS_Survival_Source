@@ -35,7 +35,7 @@ class UBuildRadiusComp;
  * begindestroy respecitvely.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerBuildRadiusManager : public UActorComponent
+class UPlayerBuildRadiusManager : public UActorComponent
 {
     GENERATED_BODY()
 

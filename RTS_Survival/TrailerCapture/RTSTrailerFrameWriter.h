@@ -13,7 +13,7 @@ struct FRTSTrailerFrameWriterState
  * @brief Compresses display-encoded viewport pixels to PNG on background workers.
  * The component bounds submissions while this helper safely outlives any queued task.
  */
-class RTS_SURVIVAL_API FRTSTrailerFrameWriter
+class FRTSTrailerFrameWriter
 {
 public:
 	FRTSTrailerFrameWriter();

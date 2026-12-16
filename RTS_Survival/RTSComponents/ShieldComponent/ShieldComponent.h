@@ -34,7 +34,7 @@ struct FResolvedShieldActivationSettings
  * @note Configure ShieldSettings on the tank Blueprint component defaults.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UShieldComponent : public UActorComponent
+class UShieldComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

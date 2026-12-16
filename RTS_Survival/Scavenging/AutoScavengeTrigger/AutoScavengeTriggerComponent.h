@@ -12,7 +12,7 @@ class ASquadController;
  * The inherited Sphere Radius setting controls the activation distance in centimeters.
  */
 UCLASS(ClassGroup=(Scavenging), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAutoScavengeTriggerComponent : public USphereComponent
+class UAutoScavengeTriggerComponent : public USphereComponent
 {
 	GENERATED_BODY()
 

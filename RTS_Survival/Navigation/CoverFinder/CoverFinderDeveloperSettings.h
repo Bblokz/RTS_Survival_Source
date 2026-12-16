@@ -30,7 +30,7 @@ struct FRTSSocketCoverActorClass
 };
 
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Infantry Cover Finder"))
-class RTS_SURVIVAL_API URTSCoverFinderDeveloperSettings : public UDeveloperSettings
+class URTSCoverFinderDeveloperSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

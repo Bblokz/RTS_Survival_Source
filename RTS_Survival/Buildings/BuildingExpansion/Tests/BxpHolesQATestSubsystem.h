@@ -31,7 +31,7 @@ enum class EBxpHolesQATestStage : uint8
  * photographed from two sides after its holes are cut (Saved/BxpQA/shots). Log lines RTS_BXPQA_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBxpHolesQATestSubsystem : public UTickableWorldSubsystem
+class UBxpHolesQATestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

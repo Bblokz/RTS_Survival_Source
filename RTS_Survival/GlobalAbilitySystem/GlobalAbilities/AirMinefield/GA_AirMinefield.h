@@ -32,7 +32,7 @@ struct FAirMinefieldSettings
  * reach, are skipped. An aircraft shot down leaves the rest of its mines undropped.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_AirMinefield : public UGA_StripFlight
+class UGA_AirMinefield : public UGA_StripFlight
 {
 	GENERATED_BODY()
 

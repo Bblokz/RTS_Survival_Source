@@ -13,7 +13,7 @@ struct FSurvivalMapChoice;
  * @brief Main menu entry for survival: the map, then faction, variant and difficulty selection, then the survival map.
  */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalModeLauncher : public UBlueprintFunctionLibrary
+class USurvivalModeLauncher : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

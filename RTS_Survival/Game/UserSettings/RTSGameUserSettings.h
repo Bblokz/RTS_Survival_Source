@@ -45,7 +45,7 @@ namespace RTSGameUserSettingsRanges
  * Designers read and tweak the values through the settings UI while this class keeps them synced to GameUserSettings.ini.
  */
 UCLASS(config=GameUserSettings)
-class RTS_SURVIVAL_API URTSGameUserSettings : public UGameUserSettings
+class URTSGameUserSettings : public UGameUserSettings
 {
 	GENERATED_BODY()
 

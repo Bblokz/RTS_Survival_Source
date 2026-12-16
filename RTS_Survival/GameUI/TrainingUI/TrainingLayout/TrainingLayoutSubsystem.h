@@ -14,7 +14,7 @@ class UTrainingLayoutDataAsset;
  * navigation buttons. It applies the player's sub faction and unit cards to the training layout data asset.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrainingLayoutSubsystem : public UWorldSubsystem
+class UTrainingLayoutSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

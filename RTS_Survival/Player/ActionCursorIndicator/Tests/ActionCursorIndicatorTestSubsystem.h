@@ -17,7 +17,7 @@ enum class EAbilityID : uint8;
  * Writes Saved/ActionCursorIndicatorTest/results.txt plus a screenshot and quits. Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UActionCursorIndicatorTestSubsystem : public UTickableWorldSubsystem
+class UActionCursorIndicatorTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

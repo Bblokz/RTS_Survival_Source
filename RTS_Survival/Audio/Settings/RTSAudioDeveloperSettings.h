@@ -28,7 +28,7 @@ class USoundMix;
  * reloads them and applies overrides per ERTSAudioType using the sound mix and mapped classes.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Audio Settings"))
-class RTS_SURVIVAL_API URTSAudioDeveloperSettings : public UDeveloperSettings
+class URTSAudioDeveloperSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -67,7 +67,7 @@ struct FGunPitFireKickState
  * UGunPitCrewComponent starts the kick on every shot.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGunPitAnimInstance : public UTurretAnimInstance
+class UGunPitAnimInstance : public UTurretAnimInstance
 {
 	GENERATED_BODY()
 

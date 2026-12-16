@@ -11,7 +11,7 @@
  * @brief Designers use this asset to map minimap icon types to their texture and draw size.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UMinimapIconDataAsset : public UDataAsset
+class UMinimapIconDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

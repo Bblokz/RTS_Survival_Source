@@ -14,7 +14,7 @@ class UW_FactionSelectionMenu;
  * @brief Widget entry used in the faction selection list to represent a previewable unit.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionUnit : public UUserWidget
+class UW_FactionUnit : public UUserWidget
 {
 	GENERATED_BODY()
 

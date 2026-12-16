@@ -109,7 +109,7 @@ struct FWorldCountryOccupationActorPair
  * @note The component is found by AGeneratorWorldCampaign::PostInitializeComponents.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldCountryOccupationRegulator : public UActorComponent
+class UWorldCountryOccupationRegulator : public UActorComponent
 {
 	GENERATED_BODY()
 

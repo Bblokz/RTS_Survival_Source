@@ -8,7 +8,7 @@
 #include "TrackPhysicsMovement.generated.h"
 
 
-class RTS_SURVIVAL_API UChassisAnimInstance;
+class UChassisAnimInstance;
 struct FHitResult;
 namespace Chaos
 {
@@ -118,7 +118,7 @@ enum class ETrackPhysicsMovementState : uint8
  * Uses a bounded force and torque correction model so Chaos gravity and terrain contact stay visible.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTrackPhysicsMovement : public UAsyncTickActorComponent
+class UTrackPhysicsMovement : public UAsyncTickActorComponent
 {
 	GENERATED_BODY()
 

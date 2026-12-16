@@ -173,7 +173,7 @@ struct FEnemyTrenchBase
  * No new trench starts while the strategic AI is not allowed to build; trenches already digging finish.
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UEnemyBaseTrenchComponent : public UActorComponent
+class UEnemyBaseTrenchComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

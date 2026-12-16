@@ -20,7 +20,7 @@ class UWallHoleDamageComponent;
  * Handles visibility changes when squads enter or leave and forwards destruction effects to garrisoned squads.
  */
 UCLASS()
-class RTS_SURVIVAL_API AGarrisonableBuilding : public ADestructableEnvActor, public IHealthBarOwner,
+class AGarrisonableBuilding : public ADestructableEnvActor, public IHealthBarOwner,
 public ICargoOwner
 {
         GENERATED_BODY()

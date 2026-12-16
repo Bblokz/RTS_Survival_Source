@@ -93,7 +93,7 @@ struct FArmorPlateAuditShellCounts
  * its boxes re-registered at the size the debug draw shows (unit scale), to preview that migration. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UArmorPlateAuditSubsystem : public UTickableWorldSubsystem
+class UArmorPlateAuditSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

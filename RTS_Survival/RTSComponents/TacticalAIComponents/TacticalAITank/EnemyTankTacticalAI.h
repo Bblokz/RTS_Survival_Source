@@ -11,7 +11,7 @@ class ACPPTurretsMaster;
 class ATankMaster;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyTankTacticalAI : public UTacticalAIComp
+class UEnemyTankTacticalAI : public UTacticalAIComp
 {
 	GENERATED_BODY()
 

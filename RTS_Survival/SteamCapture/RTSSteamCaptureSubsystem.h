@@ -44,7 +44,7 @@ struct FRTSSteamCaptureAudioSessionState
  * It also optionally records the player's final master mix and locks WAV duration to the written frames.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSSteamCaptureSubsystem : public UTickableWorldSubsystem
+class URTSSteamCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

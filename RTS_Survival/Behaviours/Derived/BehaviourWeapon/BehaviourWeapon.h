@@ -80,7 +80,7 @@ struct FBehaviourWeaponMultipliers
  * @note Uses async-aware initialisation so weapons that load after BeginPlay still receive behaviour changes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBehaviourWeapon : public UVehicleModuleBehaviour
+class UBehaviourWeapon : public UVehicleModuleBehaviour
 {
         GENERATED_BODY()
 

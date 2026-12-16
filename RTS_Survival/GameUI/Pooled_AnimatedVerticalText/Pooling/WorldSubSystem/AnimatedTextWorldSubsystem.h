@@ -10,7 +10,7 @@ class UAnimatedTextWidgetPoolManager;
  * Automatically initialises on world load and shuts down on world unload.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAnimatedTextWorldSubsystem : public UTickableWorldSubsystem
+class UAnimatedTextWorldSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

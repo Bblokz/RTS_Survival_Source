@@ -10,7 +10,7 @@
  * Temporary tooling for the uint8 -> uint32 migration (Source/Refactor/MigrationGuides/EWeaponName_Uint32_Migration.md).
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponNameMigrationCommandlet : public UCommandlet
+class UWeaponNameMigrationCommandlet : public UCommandlet
 {
 	GENERATED_BODY()
 

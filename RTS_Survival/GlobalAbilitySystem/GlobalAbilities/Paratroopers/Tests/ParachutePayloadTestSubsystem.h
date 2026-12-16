@@ -39,7 +39,7 @@ enum class EParachutePayloadKind : uint8
  * -ParachutePayloadAnchorX=-11000 -ParachutePayloadAnchorY=-19000 (111/111 on 2026-11-05).
  */
 UCLASS()
-class RTS_SURVIVAL_API UParachutePayloadTestSubsystem : public UTickableWorldSubsystem
+class UParachutePayloadTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

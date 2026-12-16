@@ -175,7 +175,7 @@ struct FMGTowerTestState
  * previews and the unfinished pit but not the finished one. Logs RTS_FIELD_DEFENSE_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldDefenseTestSubsystem : public UTickableWorldSubsystem
+class UFieldDefenseTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

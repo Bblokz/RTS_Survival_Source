@@ -17,7 +17,7 @@ class UW_WorldMenu;
  * @brief Used by the world player controller to configure and drive the world menu UI.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldProfileAndUIManager : public UActorComponent
+class UWorldProfileAndUIManager : public UActorComponent
 {
 	GENERATED_BODY()
 

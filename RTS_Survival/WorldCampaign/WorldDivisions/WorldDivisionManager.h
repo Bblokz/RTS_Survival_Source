@@ -32,7 +32,7 @@ enum class EWorldDivisionUnregisterMode : uint8
  * @brief Controller-owned runtime system for spawning, moving, saving, and applying world divisions.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldDivisionManager : public UActorComponent
+class UWorldDivisionManager : public UActorComponent
 {
 	GENERATED_BODY()
 

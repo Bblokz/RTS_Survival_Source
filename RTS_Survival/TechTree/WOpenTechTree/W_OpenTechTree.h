@@ -11,7 +11,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_OpenTechTree : public UUserWidget
+class UW_OpenTechTree : public UUserWidget
 {
 	GENERATED_BODY()
 

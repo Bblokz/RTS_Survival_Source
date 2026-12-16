@@ -33,7 +33,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWorldBuildNodeBuildingPlaced, FN
  * Call InitializeBuildNodes once the generated map, the progress state and the country regulator are ready.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldBuildNodeManager : public UActorComponent
+class UWorldBuildNodeManager : public UActorComponent
 {
 	GENERATED_BODY()
 

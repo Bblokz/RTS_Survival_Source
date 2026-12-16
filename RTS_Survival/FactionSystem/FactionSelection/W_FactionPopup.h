@@ -14,7 +14,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FFactionPopupAccepted);
  * @brief Widget shown before the faction selection menu to gate player confirmation.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionPopup : public UUserWidget
+class UW_FactionPopup : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -21,7 +21,7 @@ class RTS_SURVIVAL_API ACPPController;
  * @note Init this in bp with reference casts at beginplay using InitBuildingExpansionComp
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UBuildingExpansionOwnerComp : public UActorComponent
+class UBuildingExpansionOwnerComp : public UActorComponent
 {
 	GENERATED_BODY()
 

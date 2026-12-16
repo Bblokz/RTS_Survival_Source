@@ -22,7 +22,7 @@ struct FSurvivalWaveDifficultyProfile;
  * @note Created and driven by USurvivalWaveDirectorComponent; not placed in levels.
  */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalStrategicAICoordinator : public UObject
+class USurvivalStrategicAICoordinator : public UObject
 {
 	GENERATED_BODY()
 

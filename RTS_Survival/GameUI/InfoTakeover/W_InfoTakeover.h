@@ -95,7 +95,7 @@ struct FInfoTakeoverGlassElement
  * @note Fill M_Style in the Blueprint child's class defaults (UISkins: the variant selection skin).
  */
 UCLASS(Abstract)
-class RTS_SURVIVAL_API UW_InfoTakeover : public UW_TutorialOvertake
+class UW_InfoTakeover : public UW_TutorialOvertake
 {
 	GENERATED_BODY()
 

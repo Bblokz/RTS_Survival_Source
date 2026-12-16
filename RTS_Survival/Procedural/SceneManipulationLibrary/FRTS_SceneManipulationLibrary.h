@@ -5,7 +5,7 @@
 struct FWeightedStaticMesh;
 struct FWeightedDecalMaterial;
 
-class RTS_SURVIVAL_API FRTS_SceneManipulationLibrary
+class FRTS_SceneManipulationLibrary
 {
 public:
 	/** @brief Add random degrees of rotation to the component; relatively to the current scene component rotation.

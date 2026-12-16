@@ -112,7 +112,7 @@ struct FCrewHatchKindWeights
  * Read by UVehicleCrewEscapeSubsystem; the C++ defaults are the shipped values, so no ini edit is needed.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Crew Escape"))
-class RTS_SURVIVAL_API UCrewEscapeSettings : public UDeveloperSettings
+class UCrewEscapeSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

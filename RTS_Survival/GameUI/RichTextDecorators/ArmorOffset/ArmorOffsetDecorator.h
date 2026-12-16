@@ -11,7 +11,7 @@
 // TODO THIS DOES NOT WORK; parsing problem with arguments...
  */
 UCLASS()
-class RTS_SURVIVAL_API UArmorOffsetDecorator : public URichTextBlockDecorator
+class UArmorOffsetDecorator : public URichTextBlockDecorator
 {
 	GENERATED_BODY()
 

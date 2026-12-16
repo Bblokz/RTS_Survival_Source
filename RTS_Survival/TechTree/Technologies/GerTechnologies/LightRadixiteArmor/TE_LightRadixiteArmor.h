@@ -12,7 +12,7 @@ class ATankMaster;
  * @brief Adds the correct radixite armour mesh and armour value changes to matching light tank subtypes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_LightRadixiteArmor : public UTechnologyEffect
+class UTE_LightRadixiteArmor : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

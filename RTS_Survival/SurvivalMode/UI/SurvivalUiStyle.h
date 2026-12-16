@@ -155,7 +155,7 @@ struct FSurvivalUiStyle
  * Hard references on purpose: the asset keeps every brush texture/material it names loaded while a widget shows it.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurvivalUiStyleAsset : public UDataAsset
+class USurvivalUiStyleAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

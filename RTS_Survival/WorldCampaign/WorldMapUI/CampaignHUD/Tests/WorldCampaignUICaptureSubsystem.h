@@ -22,7 +22,7 @@ class UW_WorldMenu;
  * Refuses to run without the save slot switch, so it can never write the real campaign save. Not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWorldCampaignUICaptureSubsystem : public UTickableWorldSubsystem
+class UWorldCampaignUICaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

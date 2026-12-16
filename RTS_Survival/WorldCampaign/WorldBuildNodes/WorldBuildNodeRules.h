@@ -9,7 +9,7 @@
 /**
  * @brief The unlock order key of one build node of a country.
  */
-struct RTS_SURVIVAL_API FWorldBuildNodeUnlockEntry
+struct FWorldBuildNodeUnlockEntry
 {
 	FName BuildNodeId = NAME_None;
 	int32 UnlockOrder = 0;

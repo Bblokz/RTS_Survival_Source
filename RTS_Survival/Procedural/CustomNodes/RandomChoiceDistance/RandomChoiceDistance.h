@@ -26,7 +26,7 @@ namespace PCGRandomChoiceDistanceConstants
  * Optionally, the node can output the discarded entries as well.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGRandomChoiceDistanceSettings : public UPCGSettings
+class UPCGRandomChoiceDistanceSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

@@ -220,7 +220,7 @@ struct FTWQualityPictureRequest
  * Not compiled into shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTeamWeaponQualityTestSubsystem : public UTickableWorldSubsystem
+class UTeamWeaponQualityTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

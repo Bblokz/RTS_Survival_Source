@@ -12,7 +12,7 @@ class ANomadicVehicle;
  * @brief Applies the researched barricades building-health bonus to eligible German nomadic buildings.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_Barricades : public UTechnologyEffect
+class UTE_Barricades : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

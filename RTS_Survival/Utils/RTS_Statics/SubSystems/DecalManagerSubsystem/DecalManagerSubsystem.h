@@ -11,7 +11,7 @@ class UGameDecalManager;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UDecalManagerSubsystem : public UWorldSubsystem
+class UDecalManagerSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

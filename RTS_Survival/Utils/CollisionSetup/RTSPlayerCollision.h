@@ -17,7 +17,7 @@ struct FCollisionObjectQueryParams;
  * (their collision mask filter) and the ignore mask on the weapon's query: a shot skips the shooter and its allies.
  * @note Every weapon trace and sweep must take its channel AND its ignore mask from here.
  */
-class RTS_SURVIVAL_API FRTSPlayerCollision
+class FRTSPlayerCollision
 {
 public:
 	// ----------------- Weapon queries -----------------

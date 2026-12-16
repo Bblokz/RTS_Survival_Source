@@ -24,7 +24,7 @@ struct FBehaviourAddShellTypesGrantedShellRecord
  * The shell list is additive while active and restores only behaviour-added shell types on removal.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehaviourAddShellTypes : public UBehaviourWeapon
+class UBehaviourAddShellTypes : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

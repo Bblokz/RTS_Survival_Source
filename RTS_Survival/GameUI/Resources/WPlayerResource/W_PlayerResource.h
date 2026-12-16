@@ -20,7 +20,7 @@ class UMaterialInterface;
  * The blueprint's SetupResource picks the flat icon; a glass icon from M_GlassIconMaterials replaces it when set.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_PlayerResource : public UUserWidget
+class UW_PlayerResource : public UUserWidget
 {
 	GENERATED_BODY()
 

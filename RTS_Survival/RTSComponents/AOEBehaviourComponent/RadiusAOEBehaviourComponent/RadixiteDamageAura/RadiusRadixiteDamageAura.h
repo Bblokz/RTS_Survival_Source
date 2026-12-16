@@ -13,7 +13,7 @@ struct FBehaviourUIData;
  * @brief Radius AOE component that applies Radixite damage-over-time behaviours to enemy units in range.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API URadiusRadixiteDamageAura : public URadiusAOEBehaviourComponent
+class URadiusRadixiteDamageAura : public URadiusAOEBehaviourComponent
 {
 	GENERATED_BODY()
 

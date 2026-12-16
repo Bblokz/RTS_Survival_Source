@@ -26,7 +26,7 @@ enum class EVehicleCrushTestStep : uint8
  * RTS_VEHICLE_CRUSH RESULT PASS|FAIL. Map tests only: compiles to nothing without RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleCrushTestSubsystem : public UTickableWorldSubsystem
+class UVehicleCrushTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

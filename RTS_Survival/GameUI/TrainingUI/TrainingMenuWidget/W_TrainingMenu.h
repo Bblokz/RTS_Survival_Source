@@ -26,7 +26,7 @@ struct FTrainingSubSectionTabState
  * they are picked up in the order of the widget tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TrainingMenu : public UUserWidget
+class UW_TrainingMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

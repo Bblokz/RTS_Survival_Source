@@ -153,7 +153,7 @@ struct FSurvivalWavePlan
  * OnWaveIncoming / OnTechStageReached and polls GetSecondsUntilNextWave.
  */
 UCLASS(ClassGroup=(Survival), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USurvivalWaveDirectorComponent : public UActorComponent
+class USurvivalWaveDirectorComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

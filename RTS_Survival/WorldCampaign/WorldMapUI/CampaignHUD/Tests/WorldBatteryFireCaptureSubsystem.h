@@ -19,7 +19,7 @@ class UW_WorldMenu;
  * and 0.6, 1.5, 2.5 and 4.5 seconds after. Refuses to run without the save slot switch. Not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWorldBatteryFireCaptureSubsystem : public UTickableWorldSubsystem
+class UWorldBatteryFireCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

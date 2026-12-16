@@ -11,7 +11,7 @@ class ATankMaster;
  * It retries commander lookup on mission start and handles camera focus + announcer feedback on loss.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UDontLoseCommanderMission : public UMissionBase
+class UDontLoseCommanderMission : public UMissionBase
 {
 	GENERATED_BODY()
 

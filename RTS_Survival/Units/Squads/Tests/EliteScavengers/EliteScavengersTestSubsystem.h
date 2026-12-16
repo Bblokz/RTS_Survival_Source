@@ -33,7 +33,7 @@ enum class EEliteScavengersTestPhase : uint8
  * Logs RTS_ELITESCAV_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEliteScavengersTestSubsystem : public UTickableWorldSubsystem
+class UEliteScavengersTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

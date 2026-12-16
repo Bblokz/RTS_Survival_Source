@@ -13,7 +13,7 @@ class UProgressBar;
  * @brief Base widget used by shield components to present their independent shield capacity.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ShieldBar : public UUserWidget
+class UW_ShieldBar : public UUserWidget
 {
 	GENERATED_BODY()
 

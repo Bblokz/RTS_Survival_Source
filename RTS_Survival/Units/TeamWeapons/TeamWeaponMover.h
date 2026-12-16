@@ -33,7 +33,7 @@ struct FTeamWeaponCrewMemberOffset
  * Uses controller-generated nav paths and keeps movement-state notifications consistent for animation.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTeamWeaponMover : public UPathFollowingComponent
+class UTeamWeaponMover : public UPathFollowingComponent
 {
 	GENERATED_BODY()
 

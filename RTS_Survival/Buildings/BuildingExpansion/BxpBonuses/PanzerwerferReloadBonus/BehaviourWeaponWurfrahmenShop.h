@@ -11,7 +11,7 @@
  * UPanzerwerferReloadBonusSubsystem; exclusive, so a second shop never stacks a second instance.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBehaviourWeaponWurfrahmenShop : public UBehaviourWeapon
+class UBehaviourWeaponWurfrahmenShop : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

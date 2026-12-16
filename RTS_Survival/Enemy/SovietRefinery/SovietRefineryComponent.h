@@ -78,7 +78,7 @@ struct FSovietRefineryHarvester
  * "SovRefBar_<Radixite|Metal>_<order>"; the exit is a scene component tagged "SovRefHarvesterExit".
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USovietRefineryComponent : public UActorComponent
+class USovietRefineryComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

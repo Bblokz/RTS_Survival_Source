@@ -54,7 +54,7 @@ struct FStreamableHandle;
  * choices back on Confirm. Builds its own widget tree; a Blueprint child only fills M_Style with the skin brushes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_UnitVariantSelectionMenu : public UUserWidget
+class UW_UnitVariantSelectionMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

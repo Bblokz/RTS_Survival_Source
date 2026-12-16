@@ -15,7 +15,7 @@ DECLARE_MULTICAST_DELEGATE(FMissionRewardHoverDelegate);
  * @brief Used by map item descriptions to display mission reward values.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_MissionReward : public UUserWidget
+class UW_MissionReward : public UUserWidget
 {
 	GENERATED_BODY()
 	

@@ -16,7 +16,7 @@ class URTSRadiusPoolSubsystem;
  * @brief Blueprint-friendly settings for one world-map strategic support radius.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldStrategicSupportAreaSettings
+struct FWorldStrategicSupportAreaSettings
 {
 	GENERATED_BODY()
 
@@ -35,7 +35,7 @@ struct RTS_SURVIVAL_API FWorldStrategicSupportAreaSettings
  * @brief Added to world map objects to apply enum-driven strategic support inside a radius.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWorldStrategicSupportArea : public UActorComponent
+class UWorldStrategicSupportArea : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -64,7 +64,7 @@ enum class EStopTrainingQueueTimerReason : uint8
  * expansions die with the owner, see OnOwnerDies.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UTrainerComponent : public UActorComponent
+class UTrainerComponent : public UActorComponent
 {
 	GENERATED_BODY()
 	// Hands spawned units to MakeActorReadyForSpawn as if they finished training (-RallyTargetValidate).

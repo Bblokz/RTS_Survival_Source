@@ -36,7 +36,7 @@ enum class EBxpPackUpTakeoverValidatePhase : uint8
  * BXP_PACKUP_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBxpPackUpTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UBxpPackUpTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

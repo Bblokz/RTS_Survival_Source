@@ -34,7 +34,7 @@ class USoundAttenuation;
 class USoundConcurrency;
 class AArchProjectile;
 class AShellCase;
-class RTS_SURVIVAL_API AProjectile;
+class AProjectile;
 class RTS_SURVIVAL_API ACPPController;
 class URTSHidableInstancedStaticMeshComponent;
 enum class EWeaponSystemType : uint8;
@@ -517,7 +517,7 @@ struct FSlot
  * - Attenuation/Concurrency are fixed per pool instance (per weapon) and applied to audio components.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FWeaponImpactPool
+struct FWeaponImpactPool
 {
 	GENERATED_BODY()
 
@@ -1624,7 +1624,7 @@ private:
  * @brief Fires pooled projectiles along the socket direction before redirecting them straight at an aimed point.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateRailwayCannon : public UWeaponStateProjectile
+class UWeaponStateRailwayCannon : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
 
@@ -1654,7 +1654,7 @@ private:
  * @brief Projectile-derived weapon state used for railguns with custom reload audio and speed scaling.
  */
 UCLASS()
-class RTS_SURVIVAL_API URailgunWeaponState : public UWeaponStateProjectile
+class URailgunWeaponState : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
 
@@ -1730,7 +1730,7 @@ struct FInitWeaponStateSplitterArchProjectile : public FInitWeaponStateProjectil
  * @brief Weapon state that fires arching projectiles.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateArchProjectile : public UWeaponStateProjectile
+class UWeaponStateArchProjectile : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
 
@@ -1802,7 +1802,7 @@ private:
  * @brief Weapon state that launches one arcing projectile and splits it into pooled child projectiles at apex.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateSplitterArchProjectile : public UWeaponStateProjectile
+class UWeaponStateSplitterArchProjectile : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
 
@@ -2277,7 +2277,7 @@ struct FInitWeaponStateVerticalRocketProjectile : public FInitWeaponStateProject
  * @brief Weapon state that fires a rocket with a curved opening swing before straight flight.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateRocketProjectile : public UWeaponStateProjectile
+class UWeaponStateRocketProjectile : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
 
@@ -2390,7 +2390,7 @@ private:
  * @brief Weapon state that launches rocket projectiles which retarget an actor during flight.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateHomingMissile : public UWeaponStateRocketProjectile
+class UWeaponStateHomingMissile : public UWeaponStateRocketProjectile
 {
 	GENERATED_BODY()
 
@@ -2461,7 +2461,7 @@ private:
  * @note SetupRailRocketWeapon: call on the weapon owner (turret) in blueprint with FInitWeaponStateRailRocket.
  */
 UCLASS()
-class RTS_SURVIVAL_API URailRocketWeaponState : public UWeaponStateRocketProjectile
+class URailRocketWeaponState : public UWeaponStateRocketProjectile
 {
 	GENERATED_BODY()
 
@@ -2542,7 +2542,7 @@ private:
  * @brief Weapon state that fires rockets in a staged vertical profile with optional attached-rocket instance setup.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVerticalRocketWeaponState : public UWeaponStateProjectile
+class UVerticalRocketWeaponState : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
 

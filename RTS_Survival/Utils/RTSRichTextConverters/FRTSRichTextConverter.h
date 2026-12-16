@@ -70,7 +70,7 @@ enum class ERTSRichText : uint8
 };
 
 
-class RTS_SURVIVAL_API FRTSRichTextConverter
+class FRTSRichTextConverter
 {
 public:
 	static ERTSResourceRichText ConvertResourceToRichTextType(const ERTSResourceType ResourceType);

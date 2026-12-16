@@ -167,7 +167,7 @@ struct FVehicleFireFeedbackSettings
  * @note InitializeFeedbackComponent: call in blueprint with track mesh, hull mesh and turret after components are ready.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UVehicleFireFeedbackComponent : public UActorComponent
+class UVehicleFireFeedbackComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

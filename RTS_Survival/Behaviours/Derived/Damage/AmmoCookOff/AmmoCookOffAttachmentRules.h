@@ -12,7 +12,7 @@ enum class EAmmoCookOffAttachmentMode : uint8
 
 /** Selects a socket on the first mounted turret or an offset measured from the tank actor's pivot. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FAmmoCookOffAttachmentRules
+struct FAmmoCookOffAttachmentRules
 {
 	GENERATED_BODY()
 

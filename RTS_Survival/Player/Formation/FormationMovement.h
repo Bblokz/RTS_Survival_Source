@@ -60,7 +60,7 @@ struct FSubtypeFormationData
  *        Always call InitiateMovement before UseFormationPosition.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFormationController : public UActorComponent
+class UFormationController : public UActorComponent
 {
 	GENERATED_BODY()
 

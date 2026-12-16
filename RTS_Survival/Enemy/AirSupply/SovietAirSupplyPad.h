@@ -41,7 +41,7 @@ struct FSovietAirSupplyFlightPlan
  * @note With no enemy controller for EnemyPlayer the planes still fly, but deliveries give no points (logged).
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASovietAirSupplyPad : public AActor
+class ASovietAirSupplyPad : public AActor
 {
 	GENERATED_BODY()
 

@@ -73,7 +73,7 @@ struct FMedicHealSettings
  * most, and heals it. The squad's IdHeal command points it at a squad of the player's choice instead.
  */
 UCLASS(ClassGroup = (RTS), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UMedicComponent : public UActorComponent
+class UMedicComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

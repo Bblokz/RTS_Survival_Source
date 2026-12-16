@@ -58,7 +58,7 @@ struct FVTOLDropshipDeliveryRuntimeState
  * @note InitVTOLDropshipDeliveryComponent: call in Blueprint before enabling deliveries.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UVTOLDropshipDeliveryComponent : public UActorComponent
+class UVTOLDropshipDeliveryComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

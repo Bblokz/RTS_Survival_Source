@@ -28,7 +28,7 @@ struct FRemoveRestoreCachedAbility
  * @note RestoreAllCachedAbilities: call in blueprint to restore all currently cached abilities.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URemoveRestoreAbilitiesComponent : public UActorComponent
+class URemoveRestoreAbilitiesComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

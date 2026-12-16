@@ -11,7 +11,7 @@ class USoundCue;
 
 /** Landing tuning for one thrown wreck part; filled from the death settings of the tank that died. */
 USTRUCT()
-struct RTS_SURVIVAL_API FWreckPartFlightSettings
+struct FWreckPartFlightSettings
 {
 	GENERATED_BODY()
 
@@ -34,7 +34,7 @@ struct RTS_SURVIVAL_API FWreckPartFlightSettings
 
 /** Collision and mobility of a wreck part before its flight; restored when it lands. */
 USTRUCT()
-struct RTS_SURVIVAL_API FWreckPartRestoreState
+struct FWreckPartRestoreState
 {
 	GENERATED_BODY()
 
@@ -50,7 +50,7 @@ struct RTS_SURVIVAL_API FWreckPartRestoreState
  * part, then Launch; once the part lies still it turns back into an ordinary static wreck part.
  */
 UCLASS(ClassGroup=(RTS))
-class RTS_SURVIVAL_API UWreckPartFlightComponent : public UActorComponent
+class UWreckPartFlightComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

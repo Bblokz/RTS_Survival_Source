@@ -8,7 +8,7 @@
  * @brief Invisible owner actor that contains the screen-space UWidgetComponents for pooled progress bars.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSTimedProgressBarPoolActor : public AActor
+class ARTSTimedProgressBarPoolActor : public AActor
 {
 	GENERATED_BODY()
 

@@ -18,7 +18,7 @@ class UWeaponState;
  * @brief Recolours flame weapon VFX on eligible researched units while preserving weapon behaviour.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_FlameDamage : public UTechnologyEffect
+class UTE_FlameDamage : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

@@ -24,7 +24,7 @@ enum class EBuildingExpansionType : uint8;
  * Shows the slot's chorded hotkey (Alt+Q ... Alt+G by default) in the optional M_BxpHotkey badge.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ItemBuildingExpansion : public UUserWidget
+class UW_ItemBuildingExpansion : public UUserWidget
 {
 	GENERATED_BODY()
 

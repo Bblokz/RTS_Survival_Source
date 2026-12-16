@@ -12,7 +12,7 @@ class UMinimapIconDataAsset;
  * @brief Project settings used by the minimap to resolve custom always-visible icon textures.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "RTS Minimap"))
-class RTS_SURVIVAL_API URTSMinimapDeveloperSettings : public UDeveloperSettings
+class URTSMinimapDeveloperSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -30,7 +30,7 @@ enum class EUnitVariantTestPhase : uint8
  * (-UnitVariantTank=<ETankSubtype value>, default Pz IV G). Logs RTS_UNIT_VARIANT_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UUnitVariantTestSubsystem : public UTickableWorldSubsystem
+class UUnitVariantTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -20,7 +20,7 @@ struct FWorldFreezeChainRoad;
  * @brief The freeze relay chain as it stands now, derived from the map and the saved enemy state.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldFreezeChainSnapshot
+struct FWorldFreezeChainSnapshot
 {
 	GENERATED_BODY()
 
@@ -60,7 +60,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWorldFreezeChainChanged, const FW
  * @note InitializeFreezeChain: the controller calls it once the map, the roads and the enemy state exist.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldFreezeChainManager : public UActorComponent
+class UWorldFreezeChainManager : public UActorComponent
 {
 	GENERATED_BODY()
 

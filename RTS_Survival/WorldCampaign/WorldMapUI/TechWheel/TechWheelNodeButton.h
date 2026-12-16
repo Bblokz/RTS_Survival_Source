@@ -13,7 +13,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnTechWheelNodeClicked, FName /*NodeId*/);
  * clicked, since UButton's own click carries no parameter. Never takes keyboard focus.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTechWheelNodeButton : public UUnitVariantSelectionButton
+class UTechWheelNodeButton : public UUnitVariantSelectionButton
 {
 	GENERATED_BODY()
 

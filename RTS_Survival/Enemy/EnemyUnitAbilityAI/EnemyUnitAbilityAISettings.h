@@ -12,7 +12,7 @@
  * Read by UEnemyUnitAbilityAIComponent on the enemy controller; every map uses the same values.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Enemy Unit Ability AI"))
-class RTS_SURVIVAL_API UEnemyUnitAbilityAISettings : public UDeveloperSettings
+class UEnemyUnitAbilityAISettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

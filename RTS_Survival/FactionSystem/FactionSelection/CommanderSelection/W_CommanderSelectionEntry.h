@@ -23,7 +23,7 @@ class UW_CommanderSelectionMenu;
  * builds its own widget tree and tells the menu when it is clicked.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CommanderSelectionEntry : public UUserWidget
+class UW_CommanderSelectionEntry : public UUserWidget
 {
 	GENERATED_BODY()
 

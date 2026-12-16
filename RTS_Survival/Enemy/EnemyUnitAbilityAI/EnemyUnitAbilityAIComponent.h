@@ -111,7 +111,7 @@ struct FEnemyAbilityUnitContext
  * Tuned in Project Settings > Game > RTS Enemy Unit Ability AI and gated by the mission difficulty.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UEnemyUnitAbilityAIComponent : public UActorComponent
+class UEnemyUnitAbilityAIComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

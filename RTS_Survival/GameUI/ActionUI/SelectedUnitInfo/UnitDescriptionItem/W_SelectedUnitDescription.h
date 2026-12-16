@@ -30,7 +30,7 @@ class UArmor;
  *  The hover logic of this happens in the Tick of W_SelectedUnitInfo
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SelectedUnitDescription : public UUserWidget
+class UW_SelectedUnitDescription : public UUserWidget
 {
 	GENERATED_BODY()
 

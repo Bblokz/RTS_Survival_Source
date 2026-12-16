@@ -13,7 +13,7 @@ class ANavigationData;
  * path the way unit moves do and reports it before and after the search-limited part is continued.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSStagedPathTestLibrary : public UBlueprintFunctionLibrary
+class URTSStagedPathTestLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

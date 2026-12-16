@@ -11,7 +11,7 @@
  * @note BehaviourClassToApply: set in the TEBP to the weapon behaviour with the calibre filter and multipliers.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_StereoRangefinder : public UTE_TurretWeaponUpgradeBase
+class UTE_StereoRangefinder : public UTE_TurretWeaponUpgradeBase
 {
 	GENERATED_BODY()
 

@@ -27,7 +27,7 @@ struct FEnemyAirPatrolLevel
  * asset per airfield; the placed actor holds the pads and the patrol points.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UEnemyAirPatrolData : public UPrimaryDataAsset
+class UEnemyAirPatrolData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

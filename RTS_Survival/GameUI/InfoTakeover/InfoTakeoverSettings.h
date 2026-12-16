@@ -34,7 +34,7 @@ class UW_VehicleInfoTakeover;
  * use. Defaults point at GameUI/InfoTakeover, so nothing has to be set for the shipped assets.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Info Takeovers"))
-class RTS_SURVIVAL_API UInfoTakeoverSettings : public UDeveloperSettings
+class UInfoTakeoverSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@
  * start the game with -WorldEnemyPersonality=<PersonalityId>.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "World Campaign Enemy Personalities"))
-class RTS_SURVIVAL_API UWorldEnemyPersonalitySettings : public UDeveloperSettings
+class UWorldEnemyPersonalitySettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

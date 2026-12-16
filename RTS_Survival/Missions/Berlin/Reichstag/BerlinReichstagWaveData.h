@@ -26,7 +26,7 @@ struct FBerlinReichstagWaveLevel
  * placed wave spawner SpawnerId (its points, minimap marker and owning building), this asset sets the units and pace.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UBerlinReichstagWaveData : public UPrimaryDataAsset
+class UBerlinReichstagWaveData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

@@ -295,7 +295,7 @@ struct FEscapeMenuSettingsSectionButtonPadding
  * Designers own the widget tree in Blueprint while C++ populates options, binds callbacks, and stages settings changes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_EscapeMenuSettings : public UUserWidget
+class UW_EscapeMenuSettings : public UUserWidget
 {
 	GENERATED_BODY()
 

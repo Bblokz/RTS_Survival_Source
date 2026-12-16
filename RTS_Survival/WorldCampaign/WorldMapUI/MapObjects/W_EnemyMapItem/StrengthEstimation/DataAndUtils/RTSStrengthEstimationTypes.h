@@ -9,7 +9,7 @@
  * @brief One signed percentage contribution shown in the strength estimation UI.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldStrengthReason
+struct FWorldStrengthReason
 {
 	GENERATED_BODY()
 
@@ -69,7 +69,7 @@ private:
  * @brief Category-aware strength estimation data and cached rich text for the hover details panel.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldStrengthReport
+struct FWorldStrengthReport
 {
 	GENERATED_BODY()
 

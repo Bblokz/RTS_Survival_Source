@@ -18,7 +18,7 @@ class USoundConcurrency;
 class USoundEffectSourcePresetChain;
 
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FOffMapAbilityAudioSettings
+struct FOffMapAbilityAudioSettings
 {
 	GENERATED_BODY()
 
@@ -60,7 +60,7 @@ struct RTS_SURVIVAL_API FOffMapAbilityAudioSettings
  * @brief Internal per-instance data for pooled spatial audio.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FRTSPooledSpatialAudioInstance
+struct FRTSPooledSpatialAudioInstance
 {
 	GENERATED_BODY()
 
@@ -189,7 +189,7 @@ private:
  * @brief Used by the player controller to centralize voice-line and announcer playback.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerAudioController : public UActorComponent
+class UPlayerAudioController : public UActorComponent
 {
 	GENERATED_BODY()
 

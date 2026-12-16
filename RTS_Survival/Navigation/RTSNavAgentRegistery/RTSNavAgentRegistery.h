@@ -50,7 +50,7 @@
  *  - Infer which agent a pawn's FNavAgentProperties most likely maps to
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSNavAgentRegistry : public UGameInstanceSubsystem
+class URTSNavAgentRegistry : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 

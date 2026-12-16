@@ -10,7 +10,7 @@ class URadiusComp;
 class UExpansionRadiusComp;
 
 UCLASS()
-class RTS_SURVIVAL_API AConstructionRadiusHelper : public AActor
+class AConstructionRadiusHelper : public AActor
 {
 	GENERATED_BODY()
 

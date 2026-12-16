@@ -72,7 +72,7 @@ enum class ERecoveryCrewState : uint8
  * @note The kit may be researched while the factory is still a truck; the crew then comes when it deploys.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API URecoveryCrewComponent : public UActorComponent
+class URecoveryCrewComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

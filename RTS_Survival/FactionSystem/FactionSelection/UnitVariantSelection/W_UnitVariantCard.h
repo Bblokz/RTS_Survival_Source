@@ -23,7 +23,7 @@ struct FUnitVariantAbilityCard;
  * created by UW_UnitVariantSelectionMenu, builds its own widget tree and tells the menu when it is chosen.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_UnitVariantCard : public UUserWidget
+class UW_UnitVariantCard : public UUserWidget
 {
 	GENERATED_BODY()
 

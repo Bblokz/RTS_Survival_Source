@@ -12,7 +12,7 @@ class ATankMaster;
  * @brief PzJager technology hook; designers can add subtype targets and behaviour in the data asset.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_PzJager : public UTechnologyEffect
+class UTE_PzJager : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

@@ -84,7 +84,7 @@ struct FPitDefenseDestructionSettings
  * It derives its bounds and crew from the pit's child turret, so every pit variant uses the same safe behavior.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPitDefenseComponent : public UActorComponent
+class UPitDefenseComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

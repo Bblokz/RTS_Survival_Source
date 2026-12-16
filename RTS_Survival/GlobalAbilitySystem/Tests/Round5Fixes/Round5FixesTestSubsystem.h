@@ -43,7 +43,7 @@ enum class ERound5FixesTestPhase : uint8
  * Anchor: -Round5AnchorX= -Round5AnchorY=. Logs RTS_ROUND5_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API URound5FixesTestSubsystem : public UTickableWorldSubsystem
+class URound5FixesTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

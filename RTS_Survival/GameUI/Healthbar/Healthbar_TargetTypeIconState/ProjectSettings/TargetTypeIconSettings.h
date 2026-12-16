@@ -26,7 +26,7 @@ struct FTargetTypeIconBrushes_Soft
  * Appears under Project Settings as: UI ► Health Bar Icons (configurable per project).
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Health Bar Icons"))
-class RTS_SURVIVAL_API UTargetTypeIconSettings : public UDeveloperSettings
+class UTargetTypeIconSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

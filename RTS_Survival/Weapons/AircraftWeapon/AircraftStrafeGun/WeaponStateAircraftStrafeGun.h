@@ -97,7 +97,7 @@ namespace AircraftStrafeGunSettings
  * Air-to-air fire and the -AircraftStrafeLegacyGuns switch keep the regular multi-trace behaviour.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateAircraftStrafeGun : public UWeaponStateMultiTrace
+class UWeaponStateAircraftStrafeGun : public UWeaponStateMultiTrace
 {
 	GENERATED_BODY()
 

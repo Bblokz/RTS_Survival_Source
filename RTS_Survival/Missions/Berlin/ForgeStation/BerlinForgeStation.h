@@ -248,7 +248,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnForgeStationTargetDestroyed, ABe
  * @note Set Targets[].Target to the three placed target buildings in the level.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABerlinForgeStation : public AActor
+class ABerlinForgeStation : public AActor
 {
 	GENERATED_BODY()
 

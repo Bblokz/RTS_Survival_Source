@@ -19,7 +19,7 @@ class UW_SelectionPanel;
  * @note SetupSelectedUnitWidget: called by the row to populate visuals/state.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SelectedUnit : public UUserWidget
+class UW_SelectedUnit : public UUserWidget
 {
 	GENERATED_BODY()
 

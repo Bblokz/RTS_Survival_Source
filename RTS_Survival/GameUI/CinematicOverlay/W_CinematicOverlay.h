@@ -80,7 +80,7 @@ struct FCinematicOverlayStyle
  * camera tour's StartSound gets subtitles.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CinematicOverlay : public UUserWidget
+class UW_CinematicOverlay : public UUserWidget
 {
 	GENERATED_BODY()
 

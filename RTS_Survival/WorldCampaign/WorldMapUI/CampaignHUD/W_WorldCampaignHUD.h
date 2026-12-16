@@ -23,7 +23,7 @@ class UW_WorldRelayPanel;
  * Owns the shared look that all campaign screens draw with.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldCampaignHUD : public UUserWidget
+class UW_WorldCampaignHUD : public UUserWidget
 {
 	GENERATED_BODY()
 

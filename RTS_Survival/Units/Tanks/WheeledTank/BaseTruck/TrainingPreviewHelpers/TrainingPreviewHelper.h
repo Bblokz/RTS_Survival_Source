@@ -41,7 +41,7 @@ struct FTrainingPreviewProgressState
  * training progress of the previewed unit.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FTrainingPreviewHelper
+struct FTrainingPreviewHelper
 {
 	GENERATED_BODY()
 

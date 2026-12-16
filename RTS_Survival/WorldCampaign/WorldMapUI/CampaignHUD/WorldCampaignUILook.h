@@ -50,7 +50,7 @@ namespace WorldCampaignUIColors
  * UPROPERTY there, so the loaded textures stay alive.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FWorldCampaignUILook
+struct FWorldCampaignUILook
 {
 	GENERATED_BODY()
 

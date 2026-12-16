@@ -9,7 +9,7 @@
 /**
  * @brief What the enemy buys with its reaction points in one turn.
  */
-struct RTS_SURVIVAL_API FWorldEnemyReactionPurchase
+struct FWorldEnemyReactionPurchase
 {
 	int32 DivisionCount = 0;
 	int32 ConvoyCount = 0;
@@ -22,7 +22,7 @@ struct RTS_SURVIVAL_API FWorldEnemyReactionPurchase
 /**
  * @brief A place on the map the enemy turn can choose: a target to reinforce or a source to send pieces from.
  */
-struct RTS_SURVIVAL_API FWorldEnemyTurnPlace
+struct FWorldEnemyTurnPlace
 {
 	FGuid Key;
 	FVector2D Location = FVector2D::ZeroVector;

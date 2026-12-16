@@ -17,7 +17,7 @@ class UScaleBox;
 class USlateBrushAsset;
 class UTexture2D;
 class UW_CoolDownItem;
-class RTS_SURVIVAL_API UTrainingMenuManager;
+class UTrainingMenuManager;
 
 /**
  * @brief The hold / shortage marker the training item builds over its own content at runtime, so the Blueprint
@@ -52,7 +52,7 @@ struct FTrainingItemQueueStatusWidgets
  * @brief Displays a training queue item and keeps its cooldown clock synced with queue state.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TrainingItem : public UUserWidget
+class UW_TrainingItem : public UUserWidget
 {
 	GENERATED_BODY()
 

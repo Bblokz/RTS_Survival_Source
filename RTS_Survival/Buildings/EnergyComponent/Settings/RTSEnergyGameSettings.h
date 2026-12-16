@@ -14,7 +14,7 @@ class UMaterialInterface;
  * @brief Project settings that define low energy visuals and behaviour used by energy components.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Energy Game Settings"))
-class RTS_SURVIVAL_API URTSEnergyGameSettings : public UDeveloperSettings
+class URTSEnergyGameSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

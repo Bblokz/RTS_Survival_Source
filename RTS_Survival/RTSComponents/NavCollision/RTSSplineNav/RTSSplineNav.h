@@ -11,7 +11,7 @@ class USplineComponent;
  * Add it beside a fully configured spline; runtime nav export discovers the spline automatically.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSSplineNav : public UNavModifierComponent
+class URTSSplineNav : public UNavModifierComponent
 {
 	GENERATED_BODY()
 

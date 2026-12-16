@@ -14,7 +14,7 @@ class UWorldDivisionTankFormation;
  * shows one small tank per roster entry.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AWorldTankDivision : public AWorldDivisionBase
+class AWorldTankDivision : public AWorldDivisionBase
 {
 	GENERATED_BODY()
 

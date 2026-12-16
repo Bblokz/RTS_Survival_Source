@@ -14,7 +14,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FWorldDivisionMovementFinishedDelegate, AWor
  * @brief Moves world divisions along precomputed XY path points during turn-end movement windows.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWorldDivisionMovementComponent : public UActorComponent
+class UWorldDivisionMovementComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

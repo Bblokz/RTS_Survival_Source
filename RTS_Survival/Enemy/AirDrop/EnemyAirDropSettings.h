@@ -15,7 +15,7 @@ struct FEnemyAirDropUnits;
  * are tuned in the asset, not on the actor in the level. The delay counts from StartAirDrop (usually a mission stage).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UEnemyAirDropSettings : public UPrimaryDataAsset
+class UEnemyAirDropSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

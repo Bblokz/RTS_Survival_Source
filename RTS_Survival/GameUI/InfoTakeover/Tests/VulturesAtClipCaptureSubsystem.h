@@ -32,7 +32,7 @@ enum class EVulturesAtClipPhase : uint8
  * -VulturesAtClipAt=X,Y picks the spot. Grep VULTURES_AT_CLIP. Quits when done.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVulturesAtClipCaptureSubsystem : public UTickableWorldSubsystem
+class UVulturesAtClipCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

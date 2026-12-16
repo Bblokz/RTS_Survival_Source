@@ -18,7 +18,7 @@ class UMaterialInstanceDynamic;
  * Looks come from Project Settings > RTS Weapon VFX > Sniper Aim Laser.
  */
 UCLASS(ClassGroup=(Weapons))
-class RTS_SURVIVAL_API USniperAimLaserComponent : public UActorComponent
+class USniperAimLaserComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

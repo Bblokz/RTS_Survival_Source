@@ -40,7 +40,7 @@ enum class EWorldEnemyItemMapRoute : uint8
  * it had the first time.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldOperationMapPoolState
+struct FWorldOperationMapPoolState
 {
 	GENERATED_BODY()
 

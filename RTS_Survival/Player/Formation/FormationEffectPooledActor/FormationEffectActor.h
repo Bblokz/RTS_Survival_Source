@@ -37,7 +37,7 @@ struct FFormationPositionEffect
 };
 
 UCLASS()
-class RTS_SURVIVAL_API AFormationEffectActor : public AActorObjectsMaster
+class AFormationEffectActor : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

@@ -38,7 +38,7 @@ struct FTeamWeaponDigInWallBuildState
  * block navigation, so units walk in through the rear entrance. The mesh is generated per gun (SM_TWDigIn_<Gun>).
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ATeamWeaponDigInWall : public AActor
+class ATeamWeaponDigInWall : public AActor
 {
 	GENERATED_BODY()
 

@@ -67,7 +67,7 @@ struct FMissionArrivalEntryPoint
  * Harvesters get a harvest order on the nearest Radixite once the HQ (their drop-off) stands.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UMissionArrivalForceData : public UDataAsset
+class UMissionArrivalForceData : public UDataAsset
 {
 	GENERATED_BODY()
 

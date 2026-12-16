@@ -55,7 +55,7 @@ enum class EWorldMapResourceScope : uint8
  * @brief One commander's passive. Only the filters its type reads are used.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCommanderPassiveDefinition
+struct FWorldCommanderPassiveDefinition
 {
 	GENERATED_BODY()
 
@@ -90,7 +90,7 @@ struct RTS_SURVIVAL_API FWorldCommanderPassiveDefinition
  * @brief One commander's map ability. Only the fields its type reads are used.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCommanderMapAbilityDefinition
+struct FWorldCommanderMapAbilityDefinition
 {
 	GENERATED_BODY()
 
@@ -122,7 +122,7 @@ struct RTS_SURVIVAL_API FWorldCommanderMapAbilityDefinition
  * @brief Everything one commander brings to the world map.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCommanderMapKitDefinition
+struct FWorldCommanderMapKitDefinition
 {
 	GENERATED_BODY()
 
@@ -150,7 +150,7 @@ struct RTS_SURVIVAL_API FWorldCommanderMapKitDefinition
  * without a world. The constructor holds the unreviewed proposal of the design doc (section 6).
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCommanderMapKitTable
+struct FWorldCommanderMapKitTable
 {
 	GENERATED_BODY()
 
@@ -174,7 +174,7 @@ private:
  * @brief Project settings page for the commanders' world-map kits (Config/DefaultGame.ini). Read through GetKitTable.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Commander Map Kits"))
-class RTS_SURVIVAL_API UWorldCommanderMapKitSettings : public UDeveloperSettings
+class UWorldCommanderMapKitSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

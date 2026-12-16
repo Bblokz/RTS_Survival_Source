@@ -9,7 +9,7 @@
 
 /** @brief Assign to Ammo yellow/red states to slow reloads above 19 mm or prevent new reloads. */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UVehicleModuleAmmoBehaviour : public UBehaviourWeapon
+class UVehicleModuleAmmoBehaviour : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

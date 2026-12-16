@@ -15,7 +15,7 @@ class USurvivalModeSettings;
  * @brief Builds the army roster for the selection UI and validates the player's picks.
  */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalArmyLibrary : public UBlueprintFunctionLibrary
+class USurvivalArmyLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

@@ -26,7 +26,7 @@ struct FRTSNavCollisionSettings
  * Set navrelevancy on actor componets to affect the nav modifier radius.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSNavCollision : public UNavModifierComponent
+class URTSNavCollision : public UNavModifierComponent
 {
 	GENERATED_BODY()
 

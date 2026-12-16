@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTaskReturnCargoToDropOff : public UBTTaskNode
+class UTaskReturnCargoToDropOff : public UBTTaskNode
 {
 	GENERATED_BODY()
 

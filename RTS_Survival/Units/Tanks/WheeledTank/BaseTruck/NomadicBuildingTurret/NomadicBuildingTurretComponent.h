@@ -20,7 +20,7 @@ class UChildActorComponent;
  * @note Name the child actor component with M_ChildActorComponentName; it may be parented to the building mesh.
  */
 UCLASS(ClassGroup = (RTS), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UNomadicBuildingTurretComponent : public UActorComponent
+class UNomadicBuildingTurretComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -26,7 +26,7 @@ struct FFireSettingsForType
  * Configure the Niagara system and initial pool size for each fire type.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Fire Pool"))
-class RTS_SURVIVAL_API URTSFirePoolSettings : public UDeveloperSettings
+class URTSFirePoolSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

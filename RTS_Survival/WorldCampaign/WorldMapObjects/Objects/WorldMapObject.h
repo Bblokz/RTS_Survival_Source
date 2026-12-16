@@ -14,7 +14,7 @@ class AAnchorPoint;
  * @brief Base actor spawned to represent a promoted anchor during campaign generation.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldMapObject : public AActor, public IWorldFowParticipant
+class AWorldMapObject : public AActor, public IWorldFowParticipant
 {
 	GENERATED_BODY()
 

@@ -60,7 +60,7 @@ enum class ETeamWeaponState : uint8;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTeamWeaponAnimationInstance : public UTurretAnimInstance
+class UTeamWeaponAnimationInstance : public UTurretAnimInstance
 {
 	GENERATED_BODY()
 

@@ -17,7 +17,7 @@ class ASquadUnit;
  * -FireStrikesAnchorY=. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFireEdgeTestSubsystem : public UTickableWorldSubsystem
+class UFireEdgeTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

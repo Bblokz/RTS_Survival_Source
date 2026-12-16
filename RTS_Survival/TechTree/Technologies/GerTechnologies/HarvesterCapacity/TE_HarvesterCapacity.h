@@ -13,7 +13,7 @@ class ATankMaster;
  * @brief Applies extra resource storage to Pz I harvesters after the tech manager matches tank subtypes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_HarvesterCapacity : public UTechnologyEffect
+class UTE_HarvesterCapacity : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

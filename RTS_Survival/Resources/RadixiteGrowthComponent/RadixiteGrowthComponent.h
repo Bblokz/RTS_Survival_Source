@@ -152,7 +152,7 @@ struct FRadixiteGrowthFxCacheRuntime
  * It expands decal branches first, then spawns node actors at validated branch endpoints.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URadixiteGrowthComponent : public UActorComponent
+class URadixiteGrowthComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

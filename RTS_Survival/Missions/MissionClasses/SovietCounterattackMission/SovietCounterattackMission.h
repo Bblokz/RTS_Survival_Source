@@ -185,7 +185,7 @@ struct FSovietCounterattackRemainingUnit
  * @note All values are in USovietCounterattackSettings (Settings); the Blueprint child only sets it.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API USovietCounterattackMission : public UMissionBase
+class USovietCounterattackMission : public UMissionBase
 {
 	GENERATED_BODY()
 

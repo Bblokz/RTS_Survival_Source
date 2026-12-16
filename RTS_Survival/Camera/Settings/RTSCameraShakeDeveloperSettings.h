@@ -12,7 +12,7 @@ class UCameraShakeBase;
  * without touching gameplay code.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Camera Shake"))
-class RTS_SURVIVAL_API URTSCameraShakeDeveloperSettings : public UDeveloperSettings
+class URTSCameraShakeDeveloperSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

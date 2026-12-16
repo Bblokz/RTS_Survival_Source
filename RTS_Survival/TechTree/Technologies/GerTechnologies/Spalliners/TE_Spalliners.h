@@ -12,7 +12,7 @@ class ATankMaster;
  * @brief Applies a survivability boost to researched medium German armour variants when the tech manager resolves them.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_Spalliners : public UTechnologyEffect
+class UTE_Spalliners : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

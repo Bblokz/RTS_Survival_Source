@@ -11,7 +11,7 @@
  * @brief Weapon behaviour used by designers to grant optional shell choices without forcing selection.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehaviourWeaponAddShellType : public UBehaviourAddShellTypes
+class UBehaviourWeaponAddShellType : public UBehaviourAddShellTypes
 {
 	GENERATED_BODY()
 

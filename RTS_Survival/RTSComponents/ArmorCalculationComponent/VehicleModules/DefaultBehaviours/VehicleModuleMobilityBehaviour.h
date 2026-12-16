@@ -14,7 +14,7 @@ class ATankMaster;
  * limit on the owning tank (values from VehicleModuleBalance). Assign it per state in the vehicle module asset.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UVehicleModuleMobilityBehaviour : public UVehicleModuleBehaviour
+class UVehicleModuleMobilityBehaviour : public UVehicleModuleBehaviour
 {
 	GENERATED_BODY()
 

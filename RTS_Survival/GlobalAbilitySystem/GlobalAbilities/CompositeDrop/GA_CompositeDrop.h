@@ -88,7 +88,7 @@ struct FCompositeDropRun
  * OnGlobalAbilityEnded of the parent is broadcast one frame after the last child of the last running execution ended.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_CompositeDrop : public UGlobalAbility
+class UGA_CompositeDrop : public UGlobalAbility
 {
 	GENERATED_BODY()
 

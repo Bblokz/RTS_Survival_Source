@@ -8,7 +8,7 @@
 #include "AISquadUnit.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API AAISquadUnit : public AAIController, public IRTSNavAIInterface
+class AAISquadUnit : public AAIController, public IRTSNavAIInterface
 {
 	GENERATED_BODY()
 

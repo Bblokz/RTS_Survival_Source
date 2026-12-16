@@ -9,7 +9,7 @@
 
 /** @brief Applies yellow dispersion/cycle penalties or a red firing lock to the bound gun only. */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UVehicleModuleWeaponBehaviour : public UBehaviourWeapon
+class UVehicleModuleWeaponBehaviour : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

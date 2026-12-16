@@ -14,7 +14,7 @@ class UMedicComponent;
  * IdHeal command. Adjust MedicComponent's HealSettings in the constructor of the derived Blueprint.
  */
 UCLASS()
-class RTS_SURVIVAL_API ASquadUnit_Medic : public ASquadUnit
+class ASquadUnit_Medic : public ASquadUnit
 {
 	GENERATED_BODY()
 

@@ -11,7 +11,7 @@ class UGameExplosionsManager;
  * It looks up the ACPPGameState and retrieves its UGameExplosionsManager pointer.
  */
 UCLASS()
-class RTS_SURVIVAL_API UExplosionManagerSubsystem : public UWorldSubsystem
+class UExplosionManagerSubsystem : public UWorldSubsystem
 {
     GENERATED_BODY()
 

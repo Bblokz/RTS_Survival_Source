@@ -15,7 +15,7 @@ class UDataTable;
  * when the player has everything unlocked; unit cards then decide which of those slots are filled.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UTrainingLayoutDataAsset : public UDataAsset
+class UTrainingLayoutDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

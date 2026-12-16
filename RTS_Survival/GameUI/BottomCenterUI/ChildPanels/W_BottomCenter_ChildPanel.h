@@ -11,7 +11,7 @@ class UW_BottomCenterUI;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BottomCenter_ChildPanel : public UUserWidget
+class UW_BottomCenter_ChildPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

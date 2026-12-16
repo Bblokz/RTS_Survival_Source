@@ -30,7 +30,7 @@ namespace RTSWallSides
  * There is one doorway area class per player (RTSWallGateNavAreas::GetClosedGateAreaOfPlayer).
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_WallGatePlayerSide : public UNavArea
+class UNavArea_WallGatePlayerSide : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -44,7 +44,7 @@ public:
  * navigation data and two-player games stay as they were.
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_WallGateEnemySide : public UNavArea
+class UNavArea_WallGateEnemySide : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -54,7 +54,7 @@ public:
 
 /** @brief Doorway area of a closed wall gate whose allowed player is player 3: player 3 and its allies plan through. */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_WallGatePlayer3 : public UNavArea
+class UNavArea_WallGatePlayer3 : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -64,7 +64,7 @@ public:
 
 /** @brief Doorway area of a closed wall gate whose allowed player is player 4: player 4 and its allies plan through. */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_WallGatePlayer4 : public UNavArea
+class UNavArea_WallGatePlayer4 : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -88,7 +88,7 @@ namespace RTSWallGateNavAreas
  * unit plans through it; it exists so player-owned breachable walls block like the AI's do for the AI.
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_BreachableWallPlayerOwned : public UNavArea
+class UNavArea_BreachableWallPlayerOwned : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -102,7 +102,7 @@ public:
  * without the RTS filters (convoy routes, planners) goes round; the filter lowers it for the tanks that may breach.
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_BreachableWallEnemyOwned : public UNavArea
+class UNavArea_BreachableWallEnemyOwned : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -115,7 +115,7 @@ public:
  * through it; mediums, light vehicles and infantry go round. An obstacle's cost for unfiltered queries.
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_BreachableWallHeavyOnly : public UNavArea
+class UNavArea_BreachableWallHeavyOnly : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -129,7 +129,7 @@ public:
  * URTSClosedBreachableWallsQueryFilter (a fence never closes a route for a planner).
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_BreachableAnyVehicle : public UNavArea
+class UNavArea_BreachableAnyVehicle : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -143,7 +143,7 @@ public:
  * queries and planners, as the fences' old BlockCharLight area was.
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_BreachableAnySideMediumHeavy : public UNavArea
+class UNavArea_BreachableAnySideMediumHeavy : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -157,7 +157,7 @@ public:
  * queries and closed for planners, as a wall is.
  */
 UCLASS(Config=Engine)
-class RTS_SURVIVAL_API UNavArea_BreachableAnySideHeavy : public UNavArea
+class UNavArea_BreachableAnySideHeavy : public UNavArea
 {
 	GENERATED_BODY()
 
@@ -175,7 +175,7 @@ public:
  * gates fall back to blocking everyone while closed.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API URTSWallGateNavQueryFilter : public UNavigationQueryFilter
+class URTSWallGateNavQueryFilter : public UNavigationQueryFilter
 {
 	GENERATED_BODY()
 
@@ -231,7 +231,7 @@ private:
  * sees an intact wall at an obstacle's cost and routes through an enclosed base. Pass the class as the query filter.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSClosedBreachableWallsQueryFilter : public UNavigationQueryFilter
+class URTSClosedBreachableWallsQueryFilter : public UNavigationQueryFilter
 {
 	GENERATED_BODY()
 
@@ -245,7 +245,7 @@ protected:
  * while open. AWallGate owns two: the doorway (UWallGateNavModifier) and the frame (UWallGateFrameNavModifier).
  */
 UCLASS(Abstract)
-class RTS_SURVIVAL_API UWallGateNavModifierBase : public UNavModifierComponent
+class UWallGateNavModifierBase : public UNavModifierComponent
 {
 	GENERATED_BODY()
 
@@ -270,7 +270,7 @@ protected:
  * area; AWallGate sets the area with SetAreaClass as the gate opens and closes.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UWallGateNavModifier : public UWallGateNavModifierBase
+class UWallGateNavModifier : public UWallGateNavModifierBase
 {
 	GENERATED_BODY()
 
@@ -286,7 +286,7 @@ protected:
  * mesh, padded, skipping elements above the ground such as a lintel, so the doorway stays free for GateNavModifier.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UWallGateFrameNavModifier : public UWallGateNavModifierBase
+class UWallGateFrameNavModifier : public UWallGateNavModifierBase
 {
 	GENERATED_BODY()
 

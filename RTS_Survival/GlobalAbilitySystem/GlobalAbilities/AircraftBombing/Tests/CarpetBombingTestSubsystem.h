@@ -17,7 +17,7 @@ class UGlobalAbility;
  * Writes Saved/CarpetBombingTest/results.txt and quits. Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UCarpetBombingTestSubsystem : public UTickableWorldSubsystem
+class UCarpetBombingTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

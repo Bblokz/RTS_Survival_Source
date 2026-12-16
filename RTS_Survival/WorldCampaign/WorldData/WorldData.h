@@ -16,7 +16,7 @@
  * @brief Ordered primary reward pool used for one enemy map item type.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldDataEnemyPrimaryRewardPool
+struct FWorldDataEnemyPrimaryRewardPool
 {
 	GENERATED_BODY()
 
@@ -31,7 +31,7 @@ struct RTS_SURVIVAL_API FWorldDataEnemyPrimaryRewardPool
  * @brief Bonus objective definition used to procedurally fill enemy secondary objectives.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldDataBonusObjectiveDefinition
+struct FWorldDataBonusObjectiveDefinition
 {
 	GENERATED_BODY()
 
@@ -49,7 +49,7 @@ struct RTS_SURVIVAL_API FWorldDataBonusObjectiveDefinition
  * @brief Percentage and display text for enum-driven world strength reasons.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldDataStrengthReasonDefinition
+struct FWorldDataStrengthReasonDefinition
 {
 	GENERATED_BODY()
 
@@ -64,7 +64,7 @@ struct RTS_SURVIVAL_API FWorldDataStrengthReasonDefinition
  * @brief Designer-authored enemy data loaded into generated enemy map objects after placement.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UWorldData : public UDataAsset
+class UWorldData : public UDataAsset
 {
 	GENERATED_BODY()
 

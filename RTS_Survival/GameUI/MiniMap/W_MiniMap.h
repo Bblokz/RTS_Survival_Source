@@ -200,7 +200,7 @@ struct FMiniMapRoundSettings
  * The map image turns with the camera's yaw inside the fixed frame; overlays follow the image's geometry.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_MiniMap : public UUserWidget
+class UW_MiniMap : public UUserWidget
 {
 	GENERATED_BODY()
 

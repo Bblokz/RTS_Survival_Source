@@ -11,7 +11,7 @@ enum class EWeaponShellType : uint8;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_OnHoverAmmoDescription : public UUserWidget
+class UW_OnHoverAmmoDescription : public UUserWidget
 {
 	GENERATED_BODY()
 

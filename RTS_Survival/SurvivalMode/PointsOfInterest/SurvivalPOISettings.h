@@ -56,7 +56,7 @@ namespace SurvivalPOIPools
  * follows every referenced Blueprint and mesh).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurvivalPointsOfInterestSettings : public UPrimaryDataAsset
+class USurvivalPointsOfInterestSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

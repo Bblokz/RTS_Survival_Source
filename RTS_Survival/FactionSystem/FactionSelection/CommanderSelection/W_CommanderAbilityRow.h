@@ -27,7 +27,7 @@ class UW_CommanderSelectionMenu;
  * calls SetupRow right after creating it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CommanderAbilityRow : public UUserWidget
+class UW_CommanderAbilityRow : public UUserWidget
 {
 	GENERATED_BODY()
 

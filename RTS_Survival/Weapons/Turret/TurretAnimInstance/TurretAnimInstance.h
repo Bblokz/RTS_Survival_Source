@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTurretAnimInstance : public UAnimInstance
+class UTurretAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 public:

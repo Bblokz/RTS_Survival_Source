@@ -224,7 +224,7 @@ private:
  * we use a timer to call the final part of the start function to update the UI.
  */
 UCLASS()
-class RTS_SURVIVAL_API AMissionManager : public AActor
+class AMissionManager : public AActor
 {
 	GENERATED_BODY()
 

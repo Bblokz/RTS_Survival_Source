@@ -25,7 +25,7 @@ enum class EFireVfxStudyPhase : uint8
  * Anchor: -FireStrikesAnchorX= / -FireStrikesAnchorY=. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFireVfxStudySubsystem : public UTickableWorldSubsystem
+class UFireVfxStudySubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

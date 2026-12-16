@@ -13,7 +13,7 @@ class UTrackPathFollowingComponent;
  * here; once the tiles had time to rebuild, vehicles whose remaining path crosses it plan again.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSVehicleNavFootprintSubsystem : public UWorldSubsystem
+class URTSVehicleNavFootprintSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

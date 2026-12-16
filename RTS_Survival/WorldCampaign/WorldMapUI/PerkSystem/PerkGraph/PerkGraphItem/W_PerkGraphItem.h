@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_PerkGraphItem : public UUserWidget
+class UW_PerkGraphItem : public UUserWidget
 {
 	GENERATED_BODY()
 };

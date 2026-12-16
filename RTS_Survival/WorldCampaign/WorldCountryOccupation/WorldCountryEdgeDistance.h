@@ -9,7 +9,7 @@
  * @brief How far every point of a country lies from the country's edge, as a small greyscale picture laid over the
  * country's bounds. The country fill material reads it to draw a border band of any width inside the country.
  */
-struct RTS_SURVIVAL_API FWorldCountryEdgeDistanceField
+struct FWorldCountryEdgeDistanceField
 {
 	/** Map-plane rectangle the picture covers. */
 	FBox2D Bounds = FBox2D(ForceInit);

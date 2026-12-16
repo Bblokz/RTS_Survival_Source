@@ -109,7 +109,7 @@ struct FNeutralReportStats
  * @brief Default subobject on the world campaign generator for in-world text debugging.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldCampaignDebugger : public UActorComponent
+class UWorldCampaignDebugger : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -21,7 +21,7 @@ class UStaticMesh;
  * Static Mesh Spawner with mesh selection "By Attribute".
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGScorchedCitySettings : public UPCGSettings
+class UPCGScorchedCitySettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

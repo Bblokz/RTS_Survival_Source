@@ -11,7 +11,7 @@ class URichTextBlock;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ResourceDescription : public UUserWidget
+class UW_ResourceDescription : public UUserWidget
 {
 	GENERATED_BODY()
 public:

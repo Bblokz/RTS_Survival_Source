@@ -41,7 +41,7 @@ private:
  * Without it the minimap paints its overlays on top of all its children (the old behaviour).
  */
 UCLASS()
-class RTS_SURVIVAL_API UMiniMapOverlayLayer : public UWidget
+class UMiniMapOverlayLayer : public UWidget
 {
 	GENERATED_BODY()
 

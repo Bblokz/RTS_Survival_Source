@@ -8,7 +8,7 @@
 
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API ULandscapeDeformComponent : public UActorComponent
+class ULandscapeDeformComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

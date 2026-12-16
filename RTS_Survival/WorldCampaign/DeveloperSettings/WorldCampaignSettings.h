@@ -22,7 +22,7 @@ class AWorldPlayerObject;
  * @brief Config entry used to spawn mobile divisions when a fresh world campaign is created.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldDivisionInitialSpawnData
+struct FWorldDivisionInitialSpawnData
 {
 	GENERATED_BODY()
 
@@ -46,7 +46,7 @@ struct RTS_SURVIVAL_API FWorldDivisionInitialSpawnData
  * @brief Config-driven map for campaign item types to spawned world object actors.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign"))
-class RTS_SURVIVAL_API UWorldCampaignSettings : public UDeveloperSettings
+class UWorldCampaignSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

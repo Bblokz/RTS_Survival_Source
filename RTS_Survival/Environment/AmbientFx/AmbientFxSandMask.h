@@ -12,7 +12,7 @@
  * RTS Ambient Effects settings; dust devils only form on its sand cells.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAmbientFxSandMask : public UDataAsset
+class UAmbientFxSandMask : public UDataAsset
 {
 	GENERATED_BODY()
 

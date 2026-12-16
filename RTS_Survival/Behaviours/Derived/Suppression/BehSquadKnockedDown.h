@@ -19,7 +19,7 @@ class UAnimSequence;
  * whose animation does not tick, still end up standing.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehSquadKnockedDown : public UBehSquadSuppressed
+class UBehSquadKnockedDown : public UBehSquadSuppressed
 {
 	GENERATED_BODY()
 

@@ -49,7 +49,7 @@ struct FAirburstFragSettings
 
 /** @brief Adds the location-targeted airburst command to vehicles or squads. */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAirburstFragComponent : public UActorComponent
+class UAirburstFragComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
@@ -75,7 +75,7 @@ private:
 
 /** @brief A collision-free flight followed by a single overhead burst and a short shower of ground impacts. */
 UCLASS()
-class RTS_SURVIVAL_API AAirburstFragFlight : public AActor
+class AAirburstFragFlight : public AActor
 {
 	GENERATED_BODY()
 

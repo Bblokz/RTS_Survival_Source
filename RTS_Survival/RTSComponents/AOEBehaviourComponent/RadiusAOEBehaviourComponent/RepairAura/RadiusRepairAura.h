@@ -11,7 +11,7 @@ struct FBehaviourUIData;
  * @brief Radius AOE component that filters targets to those that can be repaired.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API URadiusRepairAura : public URadiusAOEBehaviourComponent
+class URadiusRepairAura : public URadiusAOEBehaviourComponent
 {
 	GENERATED_BODY()
 public:

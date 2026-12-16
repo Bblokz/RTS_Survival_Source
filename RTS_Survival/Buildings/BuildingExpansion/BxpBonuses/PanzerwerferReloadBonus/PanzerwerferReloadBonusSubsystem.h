@@ -27,7 +27,7 @@ struct FPanzerwerferReloadBonusSource
  * UBehaviourWeaponWurfrahmenShop at once, and new ones get it from URTSComponent when they finish BeginPlay.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPanzerwerferReloadBonusSubsystem : public UWorldSubsystem
+class UPanzerwerferReloadBonusSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

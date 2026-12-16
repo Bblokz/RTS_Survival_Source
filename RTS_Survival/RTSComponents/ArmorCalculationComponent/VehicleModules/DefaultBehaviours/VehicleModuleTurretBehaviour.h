@@ -12,7 +12,7 @@ class ACPPTurretsMaster;
 
 /** @brief Assign to Turret yellow/red states to restrict only the turret bound to the module mesh. */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UVehicleModuleTurretBehaviour : public UVehicleModuleBehaviour
+class UVehicleModuleTurretBehaviour : public UVehicleModuleBehaviour
 {
 	GENERATED_BODY()
 

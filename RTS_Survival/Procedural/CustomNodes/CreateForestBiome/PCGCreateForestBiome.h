@@ -21,7 +21,7 @@
  * the tree Blueprint's measured local bounds.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateForestBiomeSettings : public UPCGSettings
+class UPCGCreateForestBiomeSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

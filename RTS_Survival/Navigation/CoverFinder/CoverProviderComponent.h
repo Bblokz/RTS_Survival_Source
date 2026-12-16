@@ -10,7 +10,7 @@
  * Registration is removed automatically when the component or owning actor ends play.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent, DisplayName="RTS Cover Provider"))
-class RTS_SURVIVAL_API URTSCoverProviderComponent : public UActorComponent
+class URTSCoverProviderComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

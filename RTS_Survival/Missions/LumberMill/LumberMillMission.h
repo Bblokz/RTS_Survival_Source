@@ -16,7 +16,7 @@ class AStaticMeshActor;
 
 /** Dedicated mill intake. Accepts a commanded delivery without crediting the player's resource storage. */
 UCLASS()
-class RTS_SURVIVAL_API UMillFuelIntake : public UResourceDropOff
+class UMillFuelIntake : public UResourceDropOff
 {
     GENERATED_BODY()
 public:
@@ -32,7 +32,7 @@ private:
 
 /** Campaign sawmill controller. The level supplies the guards, base site, waves, timber spans and far landing. */
 UCLASS()
-class RTS_SURVIVAL_API ALumberMillMission : public AActor
+class ALumberMillMission : public AActor
 {
     GENERATED_BODY()
 public:
@@ -81,7 +81,7 @@ private:
 };
 
 UCLASS()
-class RTS_SURVIVAL_API ULumberMillLevelSubsystem : public UWorldSubsystem
+class ULumberMillLevelSubsystem : public UWorldSubsystem
 {
     GENERATED_BODY()
 public:

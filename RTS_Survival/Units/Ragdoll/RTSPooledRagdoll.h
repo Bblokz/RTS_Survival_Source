@@ -18,7 +18,7 @@ class USkeletalMeshComponent;
  * about 5 times as much as waking ready ones. The mesh is fixed for life for the same reason.
  */
 UCLASS(NotBlueprintable, NotPlaceable)
-class RTS_SURVIVAL_API ARTSPooledRagdoll : public AActor
+class ARTSPooledRagdoll : public AActor
 {
 	GENERATED_BODY()
 

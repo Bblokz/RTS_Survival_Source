@@ -17,7 +17,7 @@ class UWeaponState;
  * Derive a Blueprint from this class and set it there to change the multipliers or to add effects.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UInfantryStressBehaviour : public UBehaviourWeapon
+class UInfantryStressBehaviour : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

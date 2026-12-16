@@ -56,7 +56,7 @@ struct FWorldConnectionRibbonStyle
  *       inherits the connection's fog-of-war reveal corridor (the FOW cloud overlays unrevealed ribbons).
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldConnectionRibbon : public AActor
+class AWorldConnectionRibbon : public AActor
 {
 	GENERATED_BODY()
 

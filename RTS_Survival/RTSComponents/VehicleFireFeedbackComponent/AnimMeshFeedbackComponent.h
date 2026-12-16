@@ -58,7 +58,7 @@ struct FAnimMeshRecoilAxesSettings
  * @note InitializeAnimMeshFeedbackComponent: call in blueprint with animated skeletal mesh + turret master.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAnimMeshFeedbackComponent : public UVehicleFireFeedbackComponent
+class UAnimMeshFeedbackComponent : public UVehicleFireFeedbackComponent
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@ class UTextBlock;
  * It is controlled by the pool manager (no self ticking).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_RTSTimedProgressBar : public UUserWidget
+class UW_RTSTimedProgressBar : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -47,7 +47,7 @@ class AWorldMapObject;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldMenu : public UUserWidget
+class UW_WorldMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

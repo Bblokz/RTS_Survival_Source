@@ -45,7 +45,7 @@ enum class ESonnengewehrVictimLane : uint8
  * Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API USonnengewehrTestSubsystem : public UTickableWorldSubsystem
+class USonnengewehrTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

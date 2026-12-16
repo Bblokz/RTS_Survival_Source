@@ -10,7 +10,7 @@ class UStaticMesh;
 
 /** One kind of debris piece thrown out of a hull when the ammunition detonates. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckDebrisPieceType
+struct FWreckDebrisPieceType
 {
 	GENERATED_BODY()
 
@@ -32,7 +32,7 @@ struct RTS_SURVIVAL_API FWreckDebrisPieceType
 
 /** One kind of debris burst: which pieces fly, how many, how hard and how many of them burn. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckDebrisBurstProfile
+struct FWreckDebrisBurstProfile
 {
 	GENERATED_BODY()
 
@@ -87,7 +87,7 @@ struct RTS_SURVIVAL_API FWreckDebrisBurstProfile
  * on/off live in FWreckTurretTossSettings and FWreckEngineFireDeathSettings.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Wreck Debris"))
-class RTS_SURVIVAL_API UWreckDebrisSettings : public UDeveloperSettings
+class UWreckDebrisSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

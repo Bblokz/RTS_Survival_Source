@@ -89,7 +89,7 @@ struct FGrenadeBenchVictim
  * Not in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGrenadeBenchmarkSubsystem : public UTickableWorldSubsystem
+class UGrenadeBenchmarkSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

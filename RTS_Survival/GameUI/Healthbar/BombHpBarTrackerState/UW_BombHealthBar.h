@@ -14,7 +14,7 @@ class UBombComponent;
  *        Uses the same DMI pipeline as UW_AmmoHealthBar.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BombHealthBar : public UW_AmmoHealthBar
+class UW_BombHealthBar : public UW_AmmoHealthBar
 {
 	GENERATED_BODY()
 

@@ -89,7 +89,7 @@ struct FProjectileHomingMissileRuntimeState
  * Collision of the projectile works by performing async traces
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AProjectile : public AActorObjectsMaster
+class AProjectile : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

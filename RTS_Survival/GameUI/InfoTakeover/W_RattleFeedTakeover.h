@@ -15,7 +15,7 @@
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_RattleFeedTakeover copies the spaced armour one).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_RattleFeedTakeover : public UW_ClipInfoTakeover
+class UW_RattleFeedTakeover : public UW_ClipInfoTakeover
 {
 	GENERATED_BODY()
 

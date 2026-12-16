@@ -11,7 +11,7 @@
  * @brief Added to animated doodads so their skeletal animations run only while directly in camera FOV.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAnimatedDoodadOptimizer : public URTSOptimizer
+class UAnimatedDoodadOptimizer : public URTSOptimizer
 {
 	GENERATED_BODY()
 

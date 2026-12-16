@@ -71,7 +71,7 @@ struct FSovietRefineryUnderTest
  * change. -SovietRefineryCapture=<folder> saves crane pictures. Logs RTS_SOVREF_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API USovietRefineryTestSubsystem : public UTickableWorldSubsystem
+class USovietRefineryTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

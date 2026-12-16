@@ -12,7 +12,7 @@
  * It draws no mesh of its own: the manager draws all build radii together as one merged zone decal.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UBuildRadiusComp : public URadiusComp
+class UBuildRadiusComp : public URadiusComp
 {
 	GENERATED_BODY()
 

@@ -44,7 +44,7 @@ struct FWreckMeshBurstSpawn
  * extra layer. The wreck Blueprint's own explosion sequence keeps playing underneath. Fire-and-forget: the explosion
  * manager and Niagara own everything that happens later, so the wreck gets no component.
  */
-class RTS_SURVIVAL_API FWreckRegularDeath
+class FWreckRegularDeath
 {
 public:
 	/**

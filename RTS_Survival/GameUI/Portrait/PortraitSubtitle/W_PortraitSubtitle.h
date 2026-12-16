@@ -18,7 +18,7 @@ class UTextBlock;
  * UW_Portrait creates it, places it under the portrait image and calls StartLine / StopLine; it builds its own tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_PortraitSubtitle : public UUserWidget
+class UW_PortraitSubtitle : public UUserWidget
 {
 	GENERATED_BODY()
 

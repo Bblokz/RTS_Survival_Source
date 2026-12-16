@@ -29,7 +29,7 @@ enum class EWorldBuildCardMode : uint8
  * a left click selects the card on the panel.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldBuildCard : public UUserWidget
+class UW_WorldBuildCard : public UUserWidget
 {
 	GENERATED_BODY()
 

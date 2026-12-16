@@ -15,7 +15,7 @@ class UButton;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_RTSPopup : public UUserWidget
+class UW_RTSPopup : public UUserWidget
 {
 	GENERATED_BODY()
 

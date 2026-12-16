@@ -17,7 +17,7 @@ class UUnitVariantDataAsset;
  * the async spawner spawns the variant classes and SetSelectedVariant keeps the spawner in sync.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPlayerUnitVariantManager : public UActorComponent
+class UPlayerUnitVariantManager : public UActorComponent
 {
 	GENERATED_BODY()
 

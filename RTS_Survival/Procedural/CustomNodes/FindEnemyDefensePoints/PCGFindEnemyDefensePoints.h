@@ -17,7 +17,7 @@ enum class EDefensePointStrategy : uint8
  * The formation is centered on the EnemyBase input while unused, unobstructed candidates remain available downstream.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGFindEnemyDefensePointsSettings : public UPCGSettings
+class UPCGFindEnemyDefensePointsSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

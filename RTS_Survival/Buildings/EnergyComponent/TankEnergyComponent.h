@@ -11,7 +11,7 @@
  * @brief Energy component variant for tank masters that caches tank and turret materials.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTankEnergyComponent : public UEnergyComp
+class UTankEnergyComponent : public UEnergyComp
 {
 	GENERATED_BODY()
 

@@ -55,7 +55,7 @@ struct FCameraControlsValidateRequest
  * CAMERA_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UCameraControlsTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UCameraControlsTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

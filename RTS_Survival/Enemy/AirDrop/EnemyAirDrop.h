@@ -213,7 +213,7 @@ struct FEnemyAirDropRun
  * Starts on BeginPlay, or from a mission via FindEnemyAirDrop + StartAirDrop.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyAirDrop : public AEnemyPlacementActor
+class AEnemyAirDrop : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

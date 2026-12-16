@@ -11,7 +11,7 @@
  * @brief Behaviour applied during retreat to temporarily boost squad movement speed.
  */
 UCLASS()
-class RTS_SURVIVAL_API USquadRetreatBehaviour : public UBehaviourSquadMovement
+class USquadRetreatBehaviour : public UBehaviourSquadMovement
 {
 	GENERATED_BODY()
 

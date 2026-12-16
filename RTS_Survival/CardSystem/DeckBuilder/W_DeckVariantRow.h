@@ -21,7 +21,7 @@ struct FDeckBuilderLook;
  * widget tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DeckVariantRow : public UUserWidget
+class UW_DeckVariantRow : public UUserWidget
 {
 	GENERATED_BODY()
 

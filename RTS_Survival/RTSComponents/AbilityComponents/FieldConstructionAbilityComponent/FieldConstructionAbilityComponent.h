@@ -157,7 +157,7 @@ struct FFieldConstructionActiveState
  * @brief Component that lets squads place and build field constructions including visuals and equipment handling.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UFieldConstructionAbilityComponent : public UActorComponent
+class UFieldConstructionAbilityComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

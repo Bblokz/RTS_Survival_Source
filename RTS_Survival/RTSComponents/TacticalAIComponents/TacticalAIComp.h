@@ -8,7 +8,7 @@
 
 // Component added to enemy units at beginplay.
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTacticalAIComp : public UActorComponent
+class UTacticalAIComp : public UActorComponent
 {
 	GENERATED_BODY()
 

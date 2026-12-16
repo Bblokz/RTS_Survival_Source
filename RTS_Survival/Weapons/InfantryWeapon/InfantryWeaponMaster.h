@@ -25,7 +25,7 @@ class ACPPController;
  * @note SetupOwner: call in blueprint to bind the owning squad unit & anim instance.
  */
 UCLASS()
-class RTS_SURVIVAL_API AInfantryWeaponMaster : public ACPPWeaponsMaster, public IWeaponOwner
+class AInfantryWeaponMaster : public ACPPWeaponsMaster, public IWeaponOwner
 {
 	GENERATED_BODY()
 

@@ -69,7 +69,7 @@ struct FTurretTossAuditEntry
  * -TurretTossAuditNomadic audits every ENomadicSubtype (as trucks) instead.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTurretTossDemoSubsystem : public UTickableWorldSubsystem
+class UTurretTossDemoSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

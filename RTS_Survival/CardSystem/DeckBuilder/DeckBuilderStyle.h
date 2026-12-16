@@ -20,7 +20,7 @@ class UTexture2D;
  * code because the art is drawn for them.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FDeckBuilderStyle
+struct FDeckBuilderStyle
 {
 	GENERATED_BODY()
 
@@ -132,7 +132,7 @@ struct RTS_SURVIVAL_API FDeckBuilderStyle
  * its cards, rows and rail entries. A UPROPERTY on the menu, so the loaded textures stay alive with it.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FDeckBuilderLook
+struct FDeckBuilderLook
 {
 	GENERATED_BODY()
 

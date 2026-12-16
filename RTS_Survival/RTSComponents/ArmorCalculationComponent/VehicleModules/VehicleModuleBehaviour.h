@@ -55,7 +55,7 @@ struct FVehicleModuleBehaviourContext
  * a same-class state change updates the context in place through OnModuleContextUpdated.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UVehicleModuleBehaviour : public UBehaviour
+class UVehicleModuleBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

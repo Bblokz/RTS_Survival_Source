@@ -15,7 +15,7 @@ class UICBMLauncher : public UInterface
 /**
  * @brief Implement on actors that expose an ICBM launch component to gameplay systems.
  */
-class RTS_SURVIVAL_API IICBMLauncher
+class IICBMLauncher
 {
 	GENERATED_BODY()
 

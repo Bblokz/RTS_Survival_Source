@@ -26,7 +26,7 @@ enum class EJu87GTestPhase : uint8
  * Screenshots to Saved/Ju87GTest; logs RTS_JU87G_TEST. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UJu87GTankBusterTestSubsystem : public UTickableWorldSubsystem
+class UJu87GTankBusterTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

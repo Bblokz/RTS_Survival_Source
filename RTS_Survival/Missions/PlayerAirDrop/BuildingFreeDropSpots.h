@@ -13,7 +13,7 @@ class UWorld;
  * Used by UGA_AircraftDrop (when a mission asks for it), the Soviet counterattack's reinforcements and the player
  * resource safety net.
  */
-struct RTS_SURVIVAL_API FBuildingFreeDropSpots
+struct FBuildingFreeDropSpots
 {
 	/**
 	 * @brief Overlaps the building placement channel (building and expansion meshes, placed previews) and checks the

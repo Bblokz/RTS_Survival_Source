@@ -12,7 +12,7 @@
  * @brief Applies a timed Radixite damage-over-time effect to actors hit by Radixite rounds.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API URadixiteDamageBehaviour : public UBehaviour
+class URadixiteDamageBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@ class UTechWheelEffectProbes;
  * values and pip levels before and after), then quits. Not created in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTechWheelEffectProbeDumpSubsystem : public UTickableWorldSubsystem
+class UTechWheelEffectProbeDumpSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -161,7 +161,7 @@ struct FEnemyArtilleryBatteryTargets
  * Missions find it with FindEnemyArtilleryBattery(BatteryId) and listen to OnSupplied / OnSupplyEnded / OnBatteryDestroyed.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyArtilleryBattery : public AEnemyPlacementActor
+class AEnemyArtilleryBattery : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

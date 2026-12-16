@@ -14,7 +14,7 @@ enum class EWeaponShellType : uint8;
  * @brief Weapon behaviour that forces weapons to use a designer-selected shell type while active.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehaviourWeaponSetShellType : public UBehaviourWeapon
+class UBehaviourWeaponSetShellType : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

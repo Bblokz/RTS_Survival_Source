@@ -12,7 +12,7 @@
  * Added and removed by UEnemyDirectControlComponent; it changes no stats.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleRetreatBehaviour : public UBehaviour
+class UVehicleRetreatBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

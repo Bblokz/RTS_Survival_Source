@@ -102,7 +102,7 @@ struct FFieldTrenchSplineTee
  * hand; edit the spline instead.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ARTSFieldTrenchSpline : public ARTSFieldTrench
+class ARTSFieldTrenchSpline : public ARTSFieldTrench
 {
 	GENERATED_BODY()
 

@@ -18,7 +18,7 @@
  * Mesh Spawner.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGBunkerLineSettings : public UPCGSettings
+class UPCGBunkerLineSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

@@ -19,7 +19,7 @@ namespace EnemyAttackRouteConstants
  * air-landed patrols) and finds the player HQ they go for. Each leg point is projected onto the navmesh and checked
  * for a full (non-partial) path from the previous point; a point on a nav island is nudged sideways first.
  */
-class RTS_SURVIVAL_API FEnemyAttackRoute
+class FEnemyAttackRoute
 {
 public:
 	/**

@@ -30,7 +30,7 @@ struct FSupplyAnnouncementLines
  * lines the announcer speaks. Read by USupplyPointSubsystem; edit under Project Settings > RTS Supply Points.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "RTS Supply Points"))
-class RTS_SURVIVAL_API USupplyPointDeveloperSettings : public UDeveloperSettings
+class USupplyPointDeveloperSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

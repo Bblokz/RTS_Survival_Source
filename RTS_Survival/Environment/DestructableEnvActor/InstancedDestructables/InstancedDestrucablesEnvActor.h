@@ -22,7 +22,7 @@ class USoundConcurrency;
 // Keeps track of the spawned instances at post initialize components; expects all instances to be spawned in the constructor.
 // Creates destroyed instances on the same transform as the intact instance that has no health left.
 UCLASS()
-class RTS_SURVIVAL_API AInstancedDestrucablesEnvActor : public ADestructableEnvActor
+class AInstancedDestrucablesEnvActor : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

@@ -53,7 +53,7 @@ struct FRTSCrewThrow
  * Read by URTSRagdollSubsystem; C++ defaults hold the Scavenger and Mosin crews, so no ini edit is needed.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Ragdolls"))
-class RTS_SURVIVAL_API URTSRagdollSettings : public UDeveloperSettings
+class URTSRagdollSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

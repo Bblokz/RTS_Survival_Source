@@ -19,7 +19,7 @@
  * with a "Mesh" attribute for a Static Mesh Spawner.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGFortifiedBuildingSettings : public UPCGSettings
+class UPCGFortifiedBuildingSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

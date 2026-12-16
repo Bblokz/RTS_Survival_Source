@@ -19,7 +19,7 @@ struct FChaosBreakEvent;
  * reach the centre of the nearest panel wherever a shell lands, because Chaos samples fields at piece centres.
  */
 UCLASS()
-class RTS_SURVIVAL_API UApartmentTestGeometryDamageComponent : public UGeometryDamageComponent
+class UApartmentTestGeometryDamageComponent : public UGeometryDamageComponent
 {
 	GENERATED_BODY()
 
@@ -63,7 +63,7 @@ struct FApartmentDestructionTestWindow
  * engine instead of a kinematic collection driven by the GeometryDamageComponent.
  */
 UCLASS()
-class RTS_SURVIVAL_API UApartmentDestructionTestSubsystem : public UTickableWorldSubsystem
+class UApartmentDestructionTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

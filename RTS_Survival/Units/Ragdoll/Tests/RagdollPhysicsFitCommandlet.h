@@ -14,7 +14,7 @@
  * Run with UnrealEditor-Cmd -run=RagdollPhysicsFit -Mesh=<object path> -PhysicsAsset=<object path>.
  */
 UCLASS()
-class RTS_SURVIVAL_API URagdollPhysicsFitCommandlet : public UCommandlet
+class URagdollPhysicsFitCommandlet : public UCommandlet
 {
 	GENERATED_BODY()
 

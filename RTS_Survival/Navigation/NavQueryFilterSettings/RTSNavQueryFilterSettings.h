@@ -10,7 +10,7 @@
  * Designers can assign BP-derived UNavigationQueryFilter classes here.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Navigation Filters"))
-class RTS_SURVIVAL_API URTSNavQueryFilterSettings : public UDeveloperSettings
+class URTSNavQueryFilterSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

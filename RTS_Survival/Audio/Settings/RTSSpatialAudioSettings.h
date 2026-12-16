@@ -12,7 +12,7 @@ class USoundAttenuation;
  * Configure the default attenuation and pool size for spatial voice-line audio.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Spatial Audio"))
-class RTS_SURVIVAL_API URTSSpatialAudioSettings : public UDeveloperSettings
+class URTSSpatialAudioSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

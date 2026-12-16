@@ -41,7 +41,7 @@ struct FEnemyRunwaySortieLevel
  * Berlin: DA_Berlin_SturmovikSorties (Il-2s from the Tiergarten boulevard after the Reichstag alarm).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UEnemyRunwaySortieData : public UPrimaryDataAsset
+class UEnemyRunwaySortieData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

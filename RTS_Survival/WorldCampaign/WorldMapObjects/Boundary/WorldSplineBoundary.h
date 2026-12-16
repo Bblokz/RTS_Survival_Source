@@ -12,7 +12,7 @@ class USplineComponent;
  * @brief Defines a designer-authored spline boundary used to constrain anchor generation.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldSplineBoundary : public AActor
+class AWorldSplineBoundary : public AActor
 {
 	GENERATED_BODY()
 

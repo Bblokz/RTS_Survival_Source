@@ -11,7 +11,7 @@
 class UHealthComponent;
 
 UCLASS()
-class RTS_SURVIVAL_API ADestructableActorHealth : public ADestructableEnvActor, public IHealthBarOwner
+class ADestructableActorHealth : public ADestructableEnvActor, public IHealthBarOwner
 {
 	GENERATED_BODY()
 

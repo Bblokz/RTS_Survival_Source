@@ -21,7 +21,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWorldTechWheelNodeBought, FName, 
  * researched for free at the start of every later mission.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldCampaignTechManager : public UActorComponent
+class UWorldCampaignTechManager : public UActorComponent
 {
 	GENERATED_BODY()
 

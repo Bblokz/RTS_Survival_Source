@@ -61,7 +61,7 @@ struct FSurvivalSiteActorEntry
  * attribute. Sites are vetted when the map is built, so every seed stands on good ground.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSurvivalSitePickerSettings : public UPCGSettings
+class UPCGSurvivalSitePickerSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

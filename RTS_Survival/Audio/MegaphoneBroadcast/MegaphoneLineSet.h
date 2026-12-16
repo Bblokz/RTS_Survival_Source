@@ -29,7 +29,7 @@ struct FMegaphoneLine
  * or more sets; SelectionWeight makes the lines of one set come up more often than those of the others.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UMegaphoneLineSet : public UDataAsset
+class UMegaphoneLineSet : public UDataAsset
 {
 	GENERATED_BODY()
 

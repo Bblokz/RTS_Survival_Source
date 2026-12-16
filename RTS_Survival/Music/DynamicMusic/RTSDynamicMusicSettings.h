@@ -13,7 +13,7 @@
  * runs the system when its mission manager has Use Dynamic Battle Music on.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Dynamic Battle Music"))
-class RTS_SURVIVAL_API URTSDynamicMusicSettings : public UDeveloperSettings
+class URTSDynamicMusicSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

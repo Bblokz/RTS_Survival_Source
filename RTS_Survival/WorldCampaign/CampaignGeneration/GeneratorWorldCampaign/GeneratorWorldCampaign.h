@@ -468,7 +468,7 @@ DECLARE_MULTICAST_DELEGATE(FWorldCampaignGenerationFinishedDelegate);
  * @brief Generator actor that can be placed on a campaign map to spawn and configure world connections.
  */
 UCLASS()
-class RTS_SURVIVAL_API AGeneratorWorldCampaign : public AActor
+class AGeneratorWorldCampaign : public AActor
 {
 	GENERATED_BODY()
 

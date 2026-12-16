@@ -26,7 +26,7 @@ enum class EMissionWidgetState : uint8;
  * description shows. See Source/Docs/UI/MissionObjectivePlates.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_Mission : public UUserWidget, public IRTSUIElement 
+class UW_Mission : public UUserWidget, public IRTSUIElement 
 {
 	GENERATED_BODY()
 

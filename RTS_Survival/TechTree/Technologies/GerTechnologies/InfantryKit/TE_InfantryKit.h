@@ -12,7 +12,7 @@ class ASquadController;
  * @brief Gives the line infantry squads more health; the bonus survives reinforcements and stacks with Ghillie Suits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_InfantryKit : public UTechnologyEffect
+class UTE_InfantryKit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

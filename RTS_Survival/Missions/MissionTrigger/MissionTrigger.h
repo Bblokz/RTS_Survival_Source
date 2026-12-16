@@ -24,7 +24,7 @@ enum class EMissionTriggerType : uint8
 };
 
 UCLASS(Abstract, Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UMissionTrigger : public UObject
+class UMissionTrigger : public UObject
 {
     GENERATED_BODY()
 

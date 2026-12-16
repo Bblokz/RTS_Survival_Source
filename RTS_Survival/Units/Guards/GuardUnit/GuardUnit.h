@@ -15,7 +15,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnGuardUnitMoveFinished, class AGuardUnit*
  * Retains the existing squad-unit weapon and animation setup while swapping movement during guard strafes.
  */
 UCLASS()
-class RTS_SURVIVAL_API AGuardUnit : public ASquadUnit
+class AGuardUnit : public ASquadUnit
 {
 	GENERATED_BODY()
 

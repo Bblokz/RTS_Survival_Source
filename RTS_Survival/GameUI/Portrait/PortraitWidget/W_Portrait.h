@@ -21,7 +21,7 @@ class UW_PortraitSubtitle;
  * have a row in TranscriptTable, the words revealed in step with the voice line.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_Portrait : public UUserWidget
+class UW_Portrait : public UUserWidget
 {
 	GENERATED_BODY()
 

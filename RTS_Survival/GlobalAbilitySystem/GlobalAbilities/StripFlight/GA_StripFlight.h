@@ -48,7 +48,7 @@ struct FStripFlightRun
  * on it, at the longest length the aim settings allow.
  */
 UCLASS(Abstract)
-class RTS_SURVIVAL_API UGA_StripFlight : public UGlobalAbility
+class UGA_StripFlight : public UGlobalAbility
 {
 	GENERATED_BODY()
 

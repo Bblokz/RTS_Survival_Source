@@ -15,7 +15,7 @@ class UW_ActionCursorIndicator;
  * The mouse cursor itself stays the normal arrow; this badge next to it shows which action is armed.
  */
 UCLASS(ClassGroup=(Player))
-class RTS_SURVIVAL_API UActionCursorIndicatorComponent : public UActorComponent
+class UActionCursorIndicatorComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

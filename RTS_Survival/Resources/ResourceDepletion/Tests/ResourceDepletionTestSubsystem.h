@@ -44,7 +44,7 @@ struct FResourceDepletionTestField
  * With -ResourceDepletionShots=<folder> (rendered, no -nullrhi) it also pictures showcase classes at 0/50/90%.
  */
 UCLASS()
-class RTS_SURVIVAL_API UResourceDepletionTestSubsystem : public UTickableWorldSubsystem
+class UResourceDepletionTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

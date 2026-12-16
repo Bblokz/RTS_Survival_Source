@@ -8,7 +8,7 @@ class UWidgetComponent;
 
 /** @brief Provides a stable owner for every pooled icon component, even while attached to a gameplay actor. */
 UCLASS(NotBlueprintable, Transient)
-class RTS_SURVIVAL_API AAnimatedIconPoolActor : public AActor
+class AAnimatedIconPoolActor : public AActor
 {
 	GENERATED_BODY()
 

@@ -7,7 +7,7 @@
 #include "AGrid.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API AAGrid : public AActor
+class AAGrid : public AActor
 {
 	GENERATED_BODY()
 	

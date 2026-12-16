@@ -10,7 +10,7 @@
  * Use the exact-box setup when a generated object already has authoritative bounds.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSNavCollisionEnvObstacle : public URTSNavCollision
+class URTSNavCollisionEnvObstacle : public URTSNavCollision
 {
 	GENERATED_BODY()
 

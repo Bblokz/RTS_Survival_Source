@@ -22,7 +22,7 @@ enum class ETechnology : uint8;
  *  - We cache the per-child missing kinds (no priority ordering).
  */
 UCLASS()
-class RTS_SURVIVAL_API UOrDoubleRequirement : public URTSRequirement
+class UOrDoubleRequirement : public URTSRequirement
 {
 	GENERATED_BODY()
 

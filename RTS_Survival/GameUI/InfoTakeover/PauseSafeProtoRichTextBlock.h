@@ -13,7 +13,7 @@
  * and this block plays Proto's own next-letter step on real time instead.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPauseSafeProtoRichTextBlock : public UProtoRichTextBlock
+class UPauseSafeProtoRichTextBlock : public UProtoRichTextBlock
 {
 	GENERATED_BODY()
 

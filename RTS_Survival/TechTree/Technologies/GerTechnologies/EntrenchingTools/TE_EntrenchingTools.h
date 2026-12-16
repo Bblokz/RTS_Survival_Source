@@ -13,7 +13,7 @@ class ASquadController;
  * through every field construction ability they carry.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_EntrenchingTools : public UTechnologyEffect
+class UTE_EntrenchingTools : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

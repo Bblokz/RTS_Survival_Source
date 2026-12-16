@@ -7,7 +7,7 @@
 #include "Mortar.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API AMortar : public ATeamWeapon
+class AMortar : public ATeamWeapon
 {
 	GENERATED_BODY()
 

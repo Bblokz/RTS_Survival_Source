@@ -9,7 +9,7 @@ class USphereComponent;
 class UStaticMeshComponent;
 
 /** @brief Applies the project's collision rules when units and world objects are initialized or change owners. */
-class RTS_SURVIVAL_API FRTS_CollisionSetup
+class FRTS_CollisionSetup
 {
 public:
 	FRTS_CollisionSetup();

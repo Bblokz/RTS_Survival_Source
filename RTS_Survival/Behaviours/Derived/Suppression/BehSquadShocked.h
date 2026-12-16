@@ -14,7 +14,7 @@
  * and the shock ends as they are up.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehSquadShocked : public UBehSquadSuppressed
+class UBehSquadShocked : public UBehSquadSuppressed
 {
 	GENERATED_BODY()
 

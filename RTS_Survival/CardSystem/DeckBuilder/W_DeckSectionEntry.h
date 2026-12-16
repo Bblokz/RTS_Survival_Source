@@ -20,7 +20,7 @@ struct FDeckBuilderLook;
  * Created by the deck builder menu, which it tells when it is clicked. Builds its own widget tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DeckSectionEntry : public UUserWidget
+class UW_DeckSectionEntry : public UUserWidget
 {
 	GENERATED_BODY()
 

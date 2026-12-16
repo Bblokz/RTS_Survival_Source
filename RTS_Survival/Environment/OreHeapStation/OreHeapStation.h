@@ -19,7 +19,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnOreHeapStationStateChanged, AO
 
 /** Starts neutral (owner 0, not in the unit manager); the station moves it to the capturer and back. */
 UCLASS()
-class RTS_SURVIVAL_API UOreHeapStationRTSComponent : public URTSComponent
+class UOreHeapStationRTSComponent : public URTSComponent
 {
 	GENERATED_BODY()
 
@@ -29,7 +29,7 @@ public:
 
 /** Opens the protected InitResourceDropOff to the station (Blueprint graphs can call it, C++ owners cannot). */
 UCLASS()
-class RTS_SURVIVAL_API UOreHeapStationDropOff : public UResourceDropOff
+class UOreHeapStationDropOff : public UResourceDropOff
 {
 	GENERATED_BODY()
 
@@ -84,7 +84,7 @@ struct FOreHeapStationSettings
  * Place BP_OreHeapStation; the Blueprint needs no graph. See Docs/Campaign/OreMountainsExploration.md.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AOreHeapStation : public ACaptureActor, public IResourceStorageOwner
+class AOreHeapStation : public ACaptureActor, public IResourceStorageOwner
 {
 	GENERATED_BODY()
 

@@ -41,7 +41,7 @@ struct FPCGPointManhattanOffsetToCreate
  * The node also optionally adjusts the point rotation by adding a yaw value.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreatePointsManhattan : public UPCGSettings
+class UPCGCreatePointsManhattan : public UPCGSettings
 {
 	GENERATED_BODY()
 

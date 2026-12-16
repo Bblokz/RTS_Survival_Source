@@ -63,7 +63,7 @@ struct FEnemyTrainingDisplayMemberLook
  * @note Everything is attached to the building actor, so the fog of war (actor hidden) hides it with the building.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyTrainingSquadDisplayComponent : public UActorComponent
+class UEnemyTrainingSquadDisplayComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

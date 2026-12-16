@@ -57,7 +57,7 @@ enum class EBarbedWireTestStep : uint8
  * Logs RTS_BARBED_WIRE_TEST; the last line holds RESULT PASS or FAIL. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBarbedWireLineTestSubsystem : public UTickableWorldSubsystem
+class UBarbedWireLineTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

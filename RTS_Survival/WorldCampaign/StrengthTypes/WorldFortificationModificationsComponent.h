@@ -9,7 +9,7 @@
  * @brief Runtime campaign state describing fortification modifiers on a world map object.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWorldFortificationModificationsComponent : public UActorComponent
+class UWorldFortificationModificationsComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

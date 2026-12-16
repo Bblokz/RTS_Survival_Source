@@ -9,7 +9,7 @@
 class UWpoDistanceManager;
 
 UCLASS()
-class RTS_SURVIVAL_API AWpoTree : public ADestructableEnvActor
+class AWpoTree : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

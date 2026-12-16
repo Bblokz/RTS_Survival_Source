@@ -58,7 +58,7 @@ struct FSkirmishDifficultyBonus
  * asset the code defaults of this class apply.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USkirmishDifficultyBonusSettings : public UPrimaryDataAsset
+class USkirmishDifficultyBonusSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

@@ -26,7 +26,7 @@ struct FWorldEnemyItemRoulette
  * in DefaultGame.ini.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "World Campaign Empty Countries"))
-class RTS_SURVIVAL_API UWorldEmptyCountryFillSettings : public UDeveloperSettings
+class UWorldEmptyCountryFillSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

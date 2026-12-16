@@ -84,7 +84,7 @@ struct FGameUnitsOfPlayer
  * Contains all the units for all the players in the game.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGameUnitManager : public UActorComponent
+class UGameUnitManager : public UActorComponent
 {
 	GENERATED_BODY()
 

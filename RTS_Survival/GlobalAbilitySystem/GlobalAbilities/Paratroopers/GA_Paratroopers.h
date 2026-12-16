@@ -68,7 +68,7 @@ struct FParatroopersGlobalAbilitySettings
  * A squad is blocked from commands until all its soldiers landed.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_Paratroopers : public UGlobalAbility
+class UGA_Paratroopers : public UGlobalAbility
 {
 	GENERATED_BODY()
 

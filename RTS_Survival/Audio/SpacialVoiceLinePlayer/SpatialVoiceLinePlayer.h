@@ -20,7 +20,7 @@ class ACPPController;
  * @note PlaySpatialVoiceLine: call whenever this unit should speak in world.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USpatialVoiceLinePlayer : public UActorComponent
+class USpatialVoiceLinePlayer : public UActorComponent
 {
 	GENERATED_BODY()
 

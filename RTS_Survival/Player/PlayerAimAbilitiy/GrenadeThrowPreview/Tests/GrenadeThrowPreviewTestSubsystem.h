@@ -30,7 +30,7 @@ enum class EGrenadeThrowPreviewTestPhase : uint8
  * -GrenadeThrowPreviewDir=<folder>); logs RTS_GRENADE_PREVIEW_TEST. Not in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGrenadeThrowPreviewTestSubsystem : public UTickableWorldSubsystem
+class UGrenadeThrowPreviewTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

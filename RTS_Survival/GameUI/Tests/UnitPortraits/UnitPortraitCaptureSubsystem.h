@@ -98,7 +98,7 @@ struct FUnitPortraitShotState
  * nothing shows on screen); Tools/UnitPortraits has the runner and the crop-to-256 step. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UUnitPortraitCaptureSubsystem : public UTickableWorldSubsystem
+class UUnitPortraitCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

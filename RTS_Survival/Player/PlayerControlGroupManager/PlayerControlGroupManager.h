@@ -41,7 +41,7 @@ struct FControlGroup
 };
 
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerControlGroupManager : public UActorComponent
+class UPlayerControlGroupManager : public UActorComponent
 {
 	GENERATED_BODY()
 

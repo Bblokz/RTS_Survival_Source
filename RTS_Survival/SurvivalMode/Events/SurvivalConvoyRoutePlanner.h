@@ -62,7 +62,7 @@ struct FSurvivalConvoyRoutePlan
  * @brief Picks a convoy route from one edge stretch to another that passes within reach of the player's base but
  * never through it, a Soviet base, the oasis or this round's spawn zones; checked on the real vehicle navmesh.
  */
-class RTS_SURVIVAL_API FSurvivalConvoyRoutePlanner
+class FSurvivalConvoyRoutePlanner
 {
 public:
 	/**

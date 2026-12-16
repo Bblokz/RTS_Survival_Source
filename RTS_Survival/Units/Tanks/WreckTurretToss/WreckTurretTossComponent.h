@@ -17,7 +17,7 @@ class USoundCue;
  * fire burning in the open turret ring.
  */
 UCLASS(ClassGroup=(RTS))
-class RTS_SURVIVAL_API UWreckTurretTossComponent : public UActorComponent
+class UWreckTurretTossComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

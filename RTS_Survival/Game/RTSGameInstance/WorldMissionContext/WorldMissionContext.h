@@ -17,7 +17,7 @@
  * @brief Persistent value snapshot consumed after an enemy or mission operation map transition.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldMissionContext
+struct FWorldMissionContext
 {
 	GENERATED_BODY()
 
@@ -126,7 +126,7 @@ enum class EWorldMissionOutcome : uint8
  * the world map level loads again.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldMissionResult
+struct FWorldMissionResult
 {
 	GENERATED_BODY()
 
@@ -155,7 +155,7 @@ struct RTS_SURVIVAL_API FWorldMissionResult
  * @brief Exposes calculated world mission context values to Blueprint without duplicating cached fields.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWorldMissionContextBlueprintLibrary : public UBlueprintFunctionLibrary
+class UWorldMissionContextBlueprintLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

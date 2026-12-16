@@ -89,7 +89,7 @@ struct FSkirmishAirDropDifficultySettings
  * UAirDropFieldComponent on the field's Blueprint; the skirmish AI builds the field, maps may place it too.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USkirmishAirDropFieldSettings : public UPrimaryDataAsset
+class USkirmishAirDropFieldSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

@@ -93,7 +93,7 @@ struct FSellModeTestSaleRecord
  * Log lines RTS_SELL_TEST, screenshots in Saved/SellModeTest; run with -RenderOffscreen; not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API USellModeTestSubsystem : public UTickableWorldSubsystem
+class USellModeTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

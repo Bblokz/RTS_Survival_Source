@@ -14,7 +14,7 @@ class URichTextBlock;
  * It owns the animated loading text and exposes progress updates to the generator flow.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_AsyncWorldGeneration : public UUserWidget
+class UW_AsyncWorldGeneration : public UUserWidget
 {
 	GENERATED_BODY()
 

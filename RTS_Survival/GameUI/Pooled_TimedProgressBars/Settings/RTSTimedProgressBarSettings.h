@@ -11,7 +11,7 @@ class UW_RTSTimedProgressBar;
  * Configure the widget class (Blueprint derived from UW_RTSTimedProgressBar) and pool size.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Timed Progress Bar"))
-class RTS_SURVIVAL_API URTSTimedProgressBarSettings : public UDeveloperSettings
+class URTSTimedProgressBarSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

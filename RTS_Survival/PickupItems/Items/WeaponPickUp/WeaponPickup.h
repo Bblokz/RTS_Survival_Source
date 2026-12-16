@@ -11,7 +11,7 @@ enum class EWeaponName : uint32;
 class AInfantryWeaponMaster;
 
 UCLASS()
-class RTS_SURVIVAL_API AWeaponPickup : public AItemsMaster
+class AWeaponPickup : public AItemsMaster
 {
 	GENERATED_BODY()
 

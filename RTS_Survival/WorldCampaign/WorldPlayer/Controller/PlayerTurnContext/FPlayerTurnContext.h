@@ -9,7 +9,7 @@
  * @brief Passed to Blueprint when the player starts a world campaign turn.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FPlayerTurnContext
+struct FPlayerTurnContext
 {
 	GENERATED_BODY()
 

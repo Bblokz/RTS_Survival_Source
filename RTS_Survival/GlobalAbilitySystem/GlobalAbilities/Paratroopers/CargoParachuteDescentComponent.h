@@ -69,7 +69,7 @@ DECLARE_DELEGATE_TwoParams(FOnCargoDescentFinished, AActor* /*Load*/, bool /*bLa
  * The soldier's own descent stays in UParachuteDescentComponent.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UCargoParachuteDescentComponent : public UActorComponent
+class UCargoParachuteDescentComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

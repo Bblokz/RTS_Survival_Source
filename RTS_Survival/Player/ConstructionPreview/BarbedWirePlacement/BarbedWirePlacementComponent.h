@@ -48,7 +48,7 @@ enum class EBarbedWirePlacementPhase : uint8
  * Lives on the player controller, which routes the clicks of its barbed wire preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UBarbedWirePlacementComponent : public UActorComponent
+class UBarbedWirePlacementComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

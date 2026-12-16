@@ -12,7 +12,7 @@
  * Actors derived from AReinforcementPathBackupActor are included automatically.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGGetReinforcementPathBackupActorDataSettings : public UPCGSettings
+class UPCGGetReinforcementPathBackupActorDataSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

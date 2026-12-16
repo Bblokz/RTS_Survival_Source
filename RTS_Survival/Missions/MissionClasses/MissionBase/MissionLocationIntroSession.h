@@ -48,7 +48,7 @@ enum class ELocationIntroSessionEnd : uint8
  * Created and owned by UMissionBase::ShowLocationIntro; RequestCancel ends it early with the same clean-up.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionLocationIntroSession : public UObject, public FTickableGameObject
+class UMissionLocationIntroSession : public UObject, public FTickableGameObject
 {
 	GENERATED_BODY()
 

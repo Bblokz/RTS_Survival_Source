@@ -23,7 +23,7 @@ class UTextBlock;
  * the commander screen's skin. Escape, Backspace and the gamepad B button go back; Space and gamepad Y toggle speed.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_AbilityPreviewOverlay : public UUserWidget
+class UW_AbilityPreviewOverlay : public UUserWidget
 {
 	GENERATED_BODY()
 

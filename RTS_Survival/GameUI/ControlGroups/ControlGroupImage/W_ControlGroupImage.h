@@ -98,7 +98,7 @@ struct FControlGroupGlassAnimState
  * @note OnUpdateControlGroup: implement in blueprint to show the unit's icon (only called for occupied groups).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ControlGroupImage : public UUserWidget
+class UW_ControlGroupImage : public UUserWidget
 {
 	GENERATED_BODY()
 

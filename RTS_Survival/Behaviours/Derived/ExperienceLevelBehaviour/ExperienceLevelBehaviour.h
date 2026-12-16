@@ -36,7 +36,7 @@ struct FExperienceLevelBehaviourOwnerStats
  * Caches owner component references so derived classes can safely add type-specific multiplier logic.
  */
 UCLASS()
-class RTS_SURVIVAL_API UExperienceLevelBehaviour : public UBehaviourWeapon
+class UExperienceLevelBehaviour : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

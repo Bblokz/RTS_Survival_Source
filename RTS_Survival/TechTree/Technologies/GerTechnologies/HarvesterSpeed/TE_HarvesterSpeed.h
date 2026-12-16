@@ -13,7 +13,7 @@ class ATankMaster;
  * @brief Applies faster harvesting animation playback to Pz I harvesters after subtype matching.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_HarvesterSpeed : public UTechnologyEffect
+class UTE_HarvesterSpeed : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

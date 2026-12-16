@@ -15,7 +15,7 @@ class UMaterialInstanceDynamic;
  * @note InitAmmoHealthBar: call in Blueprint to set the parameter names for the DMI.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_AmmoHealthBar : public UW_HealthBar
+class UW_AmmoHealthBar : public UW_HealthBar
 {
 	GENERATED_BODY()
 

@@ -122,7 +122,7 @@ struct FHarvesterUnloadProgressState
  * @note SetupHarvester: call in Blueprint to configure supported resources, cargo capacity, and the owner's mesh.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), Blueprintable, BlueprintType)
-class RTS_SURVIVAL_API UHarvester : public UActorComponent
+class UHarvester : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -42,7 +42,7 @@ struct FGuardUnitRuntimeState
  * Uses normal squad command logic when external orders are issued, but starts autonomous guarding as soon as squad data is ready.
  */
 UCLASS()
-class RTS_SURVIVAL_API AGuardController : public ASquadController
+class AGuardController : public ASquadController
 {
 	GENERATED_BODY()
 

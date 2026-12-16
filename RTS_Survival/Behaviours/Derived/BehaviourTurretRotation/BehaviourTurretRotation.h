@@ -15,7 +15,7 @@ class ACPPTurretsMaster;
  * @brief Behaviour that modifies turret rotation speeds on owning tanks using additive and multiplicative tuning.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTurretRotationBehaviour : public UBehaviour
+class UTurretRotationBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

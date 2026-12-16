@@ -42,7 +42,7 @@ struct FTankExperienceSpeedState
  * @brief Experience behaviour for tanks that adds turret-rotation and movement-speed multipliers.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTankExperienceBehaviour : public UExperienceLevelBehaviour
+class UTankExperienceBehaviour : public UExperienceLevelBehaviour
 {
 	GENERATED_BODY()
 

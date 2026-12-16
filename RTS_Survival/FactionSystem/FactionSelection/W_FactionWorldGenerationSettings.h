@@ -22,7 +22,7 @@ enum class ERTSGameDifficulty : uint8;
  * @brief Campaign generation settings panel used after the faction difficulty is chosen.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionWorldGenerationSettings : public UUserWidget
+class UW_FactionWorldGenerationSettings : public UUserWidget
 {
 	GENERATED_BODY()
 

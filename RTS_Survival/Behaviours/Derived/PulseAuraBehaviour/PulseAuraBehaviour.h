@@ -13,7 +13,7 @@ class URTSComponent;
 class URTSRadiusPoolSubsystem;
 
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FPulseAuraBehaviourSettings
+struct FPulseAuraBehaviourSettings
 {
 	GENERATED_BODY()
 
@@ -48,7 +48,7 @@ struct RTS_SURVIVAL_API FPulseAuraBehaviourSettings
  * The aura displays its active radius through the pooled radius subsystem while it is active.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UPulseAuraBehaviour : public UBehaviour
+class UPulseAuraBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

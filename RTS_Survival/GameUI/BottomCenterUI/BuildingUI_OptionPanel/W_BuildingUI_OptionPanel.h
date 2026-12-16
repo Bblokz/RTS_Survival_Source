@@ -17,7 +17,7 @@ class UW_OptionBuildingExpansion;
  * @note InitSectionArrays: call in blueprint to assign which option widgets live in each section.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BuildingUI_OptionPanel : public UW_BottomCenter_ChildPanel
+class UW_BuildingUI_OptionPanel : public UW_BottomCenter_ChildPanel
 {
 	GENERATED_BODY()
 

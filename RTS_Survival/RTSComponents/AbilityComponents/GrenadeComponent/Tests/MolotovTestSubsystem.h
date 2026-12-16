@@ -45,7 +45,7 @@ struct FMolotovTestCamera
  * Started with -MolotovValidate (pictures with -MolotovDir=<folder>); logs RTS_MOLOTOV_TEST. Not in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMolotovTestSubsystem : public UTickableWorldSubsystem
+class UMolotovTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

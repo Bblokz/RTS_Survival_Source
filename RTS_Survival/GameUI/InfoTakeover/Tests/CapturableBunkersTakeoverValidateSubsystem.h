@@ -34,7 +34,7 @@ enum class ECapturableBunkersTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep CAPTURABLE_BUNKERS_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UCapturableBunkersTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UCapturableBunkersTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

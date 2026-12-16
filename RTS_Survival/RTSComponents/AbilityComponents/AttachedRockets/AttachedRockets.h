@@ -25,7 +25,7 @@ struct FUnitAbilityEntry;
 
 // Find the mesh to attach to based on the socket name or use SetupMeshManually.
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAttachedRockets : public UActorComponent
+class UAttachedRockets : public UActorComponent
 {
 	GENERATED_BODY()
 

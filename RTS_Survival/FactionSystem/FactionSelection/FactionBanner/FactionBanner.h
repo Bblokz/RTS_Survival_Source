@@ -11,7 +11,7 @@
  * @brief Place this actor in the faction selection map so Blueprint banners can react to the current faction.
  */
 UCLASS()
-class RTS_SURVIVAL_API AFactionBanner : public AActor
+class AFactionBanner : public AActor
 {
 	GENERATED_BODY()
 

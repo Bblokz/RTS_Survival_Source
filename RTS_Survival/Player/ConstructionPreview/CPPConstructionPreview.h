@@ -51,7 +51,7 @@ enum class EConstructionPlacementIssue : uint8
 };
 class RTS_SURVIVAL_API ACPPController;
 // Forward declarations.
-class RTS_SURVIVAL_API AStaticPreviewMesh;
+class AStaticPreviewMesh;
 
 /**
  * @brief The second step of placing a rotatable preview: the first click fixed the spot, the mouse now aims the

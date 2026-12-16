@@ -64,7 +64,7 @@ struct FRadixitePoolTestPool
  * Logs RTS_RADIXITE_POOL_TEST ... RESULT.
  */
 UCLASS()
-class RTS_SURVIVAL_API URadixitePoolTestSubsystem : public UTickableWorldSubsystem
+class URadixitePoolTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

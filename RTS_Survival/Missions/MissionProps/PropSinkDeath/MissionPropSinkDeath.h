@@ -80,7 +80,7 @@ struct FMissionPropSinkDeathSettings
 };
 
 /** @brief Runs an FMissionPropSinkDeathSettings death on any actor. */
-class RTS_SURVIVAL_API FMissionPropSinkDeath
+class FMissionPropSinkDeath
 {
 public:
 	/**

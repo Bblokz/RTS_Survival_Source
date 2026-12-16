@@ -9,7 +9,7 @@
  * @brief The nav-agent rule that decides whether an overlapping actor may crush something.
  * Shared by the destructible spline pieces and the crushable crop fields so both crush exactly alike.
  */
-struct RTS_SURVIVAL_API FRTSCrushGate
+struct FRTSCrushGate
 {
 	/**
 	 * @param OtherActor The overlapping actor; only actors implementing IRTSNavAgentInterface can crush.

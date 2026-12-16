@@ -42,7 +42,7 @@ struct FTowedActorRemovedAbilityCache
  * @brief Stores tow attach settings and runtime towing state for towable actors.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTowedActorComponent : public UActorComponent
+class UTowedActorComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

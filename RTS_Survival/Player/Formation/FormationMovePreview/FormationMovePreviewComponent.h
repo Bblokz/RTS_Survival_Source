@@ -68,7 +68,7 @@ struct FFormationMovePreviewRefreshState
  * @note InitFormationMovePreview: call from the owning controller before the first UpdatePreview.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFormationMovePreviewComponent : public UActorComponent
+class UFormationMovePreviewComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

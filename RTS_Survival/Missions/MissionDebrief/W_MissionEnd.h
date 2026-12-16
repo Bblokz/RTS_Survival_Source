@@ -52,7 +52,7 @@ struct FMissionEndStyle
  * and Quit. Created by AMissionManager; works over the paused game without a stage too (buttons at once).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_MissionEnd : public UUserWidget
+class UW_MissionEnd : public UUserWidget
 {
 	GENERATED_BODY()
 

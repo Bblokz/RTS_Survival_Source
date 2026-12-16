@@ -16,7 +16,7 @@ class UPCGComponent;
  * @note Place one over the playable area and set the graph on its PCG component; leave the generation on demand.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASurvivalMapContentVolume : public AActor
+class ASurvivalMapContentVolume : public AActor
 {
 	GENERATED_BODY()
 

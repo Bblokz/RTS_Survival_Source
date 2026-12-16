@@ -122,7 +122,7 @@ struct FTechWheelProgressSnapshot
  * Builds its own widget tree; buying goes through UWorldCampaignTechManager::TryBuyWheelNode.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldTechWheel : public UUserWidget
+class UW_WorldTechWheel : public UUserWidget
 {
 	GENERATED_BODY()
 

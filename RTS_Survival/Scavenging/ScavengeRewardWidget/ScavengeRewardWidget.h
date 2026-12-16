@@ -12,7 +12,7 @@
  * It will fade out over a specified duration.
  */
 UCLASS()
-class RTS_SURVIVAL_API UScavengeRewardWidget : public UUserWidget
+class UScavengeRewardWidget : public UUserWidget
 {
     GENERATED_BODY()
 

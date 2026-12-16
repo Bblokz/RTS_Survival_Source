@@ -16,7 +16,7 @@ class UPopupCaller : public UInterface
 /**
  * Handles all return logic from a pop-up widget.
  */
-class RTS_SURVIVAL_API IPopupCaller
+class IPopupCaller
 {
 	GENERATED_BODY()
 

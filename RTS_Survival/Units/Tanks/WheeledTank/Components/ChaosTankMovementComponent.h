@@ -11,7 +11,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UChaosTankMovementComponent : public UChaosWheeledVehicleMovementComponent
+class UChaosTankMovementComponent : public UChaosWheeledVehicleMovementComponent
 {
 	GENERATED_BODY()
 

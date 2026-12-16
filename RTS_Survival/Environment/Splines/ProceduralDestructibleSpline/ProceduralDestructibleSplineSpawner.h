@@ -16,7 +16,7 @@ class UProceduralDestructibleSplineManager;
  * exposing curve-construction details.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FProceduralDestructibleSplineSpawnerSettings
+struct FProceduralDestructibleSplineSpawnerSettings
 {
 	GENERATED_BODY()
 
@@ -64,7 +64,7 @@ struct RTS_SURVIVAL_API FProceduralDestructibleSplineSpawnerSettings
  * @note InitProceduralDestructibleSplineSpawner: call in Blueprint to provide the socket mesh.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UProceduralDestructibleSplineSpawner : public UActorComponent
+class UProceduralDestructibleSplineSpawner : public UActorComponent
 {
 	GENERATED_BODY()
 

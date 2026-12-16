@@ -16,7 +16,7 @@ class UMaterialExpression;
  * these go through UMaterialEditingLibrary with the real property. No-ops outside the editor.
  */
 UCLASS()
-class RTS_SURVIVAL_API UNomadicDeployEditorLibrary : public UBlueprintFunctionLibrary
+class UNomadicDeployEditorLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

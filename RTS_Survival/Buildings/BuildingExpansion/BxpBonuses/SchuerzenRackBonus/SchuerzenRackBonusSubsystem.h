@@ -33,7 +33,7 @@ struct FSchuerzenRackBonusSource
  * the rest train as before (logged). Tanks already trained keep their skirts when the rack goes.
  */
 UCLASS()
-class RTS_SURVIVAL_API USchuerzenRackBonusSubsystem : public UWorldSubsystem
+class USchuerzenRackBonusSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

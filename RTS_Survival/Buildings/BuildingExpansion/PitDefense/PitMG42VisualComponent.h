@@ -15,7 +15,7 @@ class USkeletalMeshComponent;
  * The proxy stays responsible for aiming and firing; only its rendered mesh is replaced per turret instance.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPitMG42VisualComponent : public UActorComponent
+class UPitMG42VisualComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

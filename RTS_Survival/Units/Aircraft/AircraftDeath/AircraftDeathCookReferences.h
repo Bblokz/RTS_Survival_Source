@@ -11,7 +11,7 @@
  * class lives in the always-cooked CrashCollections folder (DA_AircraftDeathCookReferences) so the cook packs them.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAircraftDeathCookReferences : public UDataAsset
+class UAircraftDeathCookReferences : public UDataAsset
 {
 	GENERATED_BODY()
 

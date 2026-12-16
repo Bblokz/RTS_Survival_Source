@@ -37,7 +37,7 @@ struct FMissionTriggerAreaRegistration
  * @brief Tracks spawned mission trigger areas and routes overlap callbacks to each mission owner safely.
  */
 UCLASS(ClassGroup=(Mission), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UMissionTriggerVolumesManager : public UActorComponent
+class UMissionTriggerVolumesManager : public UActorComponent
 {
 	GENERATED_BODY()
 

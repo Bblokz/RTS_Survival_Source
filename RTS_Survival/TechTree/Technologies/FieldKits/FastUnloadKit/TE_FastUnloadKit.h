@@ -15,7 +15,7 @@ class ANomadicVehicle;
  * packed get it when they deploy and a redeploy keeps it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_FastUnloadKit : public UTechnologyEffect
+class UTE_FastUnloadKit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

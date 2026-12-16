@@ -25,7 +25,7 @@ struct FPCGPointOffsetToCreate
 };
 
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreatePointsWithOffetsSettings : public UPCGSettings
+class UPCGCreatePointsWithOffetsSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

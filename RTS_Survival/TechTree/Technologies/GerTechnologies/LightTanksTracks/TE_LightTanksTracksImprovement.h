@@ -12,7 +12,7 @@ class ATankMaster;
  * @brief Applies mobility changes directly to eligible loaded tanks after the tech manager matches subtypes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_LightTanksTracksImprovement : public UTechnologyEffect
+class UTE_LightTanksTracksImprovement : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

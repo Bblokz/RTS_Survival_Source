@@ -58,7 +58,7 @@ struct FDeckDockSubject
  * Builds its own widget tree and works without a Blueprint child; a child may override M_Style.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DeckBuilderMenu : public UUserWidget
+class UW_DeckBuilderMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

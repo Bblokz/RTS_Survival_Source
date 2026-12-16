@@ -28,7 +28,7 @@ namespace NomadicDeployPrimitiveData
  * (ABuildingExpansion::DeployAnimationData), which play their construction / pack-up with it.
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UNomadicDeployAnimationComponent : public UActorComponent
+class UNomadicDeployAnimationComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

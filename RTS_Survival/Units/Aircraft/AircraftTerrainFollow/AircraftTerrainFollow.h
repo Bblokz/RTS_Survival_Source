@@ -11,7 +11,7 @@ struct FAircraftTerrainFollowSettings;
  * frame how far its flight height moves; the clearance above the ground is captured once after each ResetClearance.
  * Pure math so it can be tested without a world.
  */
-struct RTS_SURVIVAL_API FAircraftTerrainFollow
+struct FAircraftTerrainFollow
 {
 	/** @brief The flight height was set by something else; the next ground sample captures the clearance anew. */
 	void ResetClearance();

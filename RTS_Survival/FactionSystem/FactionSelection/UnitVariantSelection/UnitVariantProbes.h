@@ -98,7 +98,7 @@ struct FUnitVariantProbeResult
  * destroying it. Results are kept per class for the rest of the screen's life. Owned by UW_UnitVariantSelectionMenu.
  */
 UCLASS()
-class RTS_SURVIVAL_API UUnitVariantProbes : public UObject
+class UUnitVariantProbes : public UObject
 {
 	GENERATED_BODY()
 

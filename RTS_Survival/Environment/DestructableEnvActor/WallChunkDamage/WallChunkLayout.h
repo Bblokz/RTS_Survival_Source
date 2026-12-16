@@ -52,7 +52,7 @@ struct FWallChunk
  * Array index = bit in the hidden-chunk mask = value in the chunk geometry's ChunkIndexUvChannel.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWallChunkLayout : public UAssetUserData
+class UWallChunkLayout : public UAssetUserData
 {
 	GENERATED_BODY()
 

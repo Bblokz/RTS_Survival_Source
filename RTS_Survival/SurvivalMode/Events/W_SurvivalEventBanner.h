@@ -17,7 +17,7 @@ struct FSurvivalUiStyle;
  * updates the countdown line; it removes itself after the event.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalEventBanner : public UUserWidget
+class UW_SurvivalEventBanner : public UUserWidget
 {
 	GENERATED_BODY()
 

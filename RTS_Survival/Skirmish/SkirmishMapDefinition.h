@@ -18,7 +18,7 @@ class UTexture2D;
  * List it in DA_SkirmishMaps to show it in the lobby.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USkirmishMapDefinition : public UDataAsset
+class USkirmishMapDefinition : public UDataAsset
 {
 	GENERATED_BODY()
 
@@ -76,7 +76,7 @@ public:
 
 /** @brief The maps the skirmish lobby lists, in order. One asset: /Game/RTS_Survival/Skirmish/DA_SkirmishMaps. */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USkirmishMapCatalog : public UDataAsset
+class USkirmishMapCatalog : public UDataAsset
 {
 	GENERATED_BODY()
 

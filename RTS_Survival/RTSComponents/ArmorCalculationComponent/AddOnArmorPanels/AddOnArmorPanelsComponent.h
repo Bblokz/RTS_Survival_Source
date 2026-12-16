@@ -62,7 +62,7 @@ struct FAddOnArmorPanelZoneState
  * Structural plate values in the Blueprint's armour setup must not include the add-on armour.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAddOnArmorPanelsComponent : public UActorComponent
+class UAddOnArmorPanelsComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

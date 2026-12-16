@@ -25,7 +25,7 @@ struct FFarLaunchSound;
  * Data: Project Settings > Game > RTS Audio Settings > Far Launch Audio Data.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFarLaunchAudioSubsystem : public UWorldSubsystem
+class UFarLaunchAudioSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

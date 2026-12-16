@@ -55,7 +55,7 @@ struct FUnitVariantDetailContent
  * tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_UnitVariantDetailPanel : public UUserWidget
+class UW_UnitVariantDetailPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

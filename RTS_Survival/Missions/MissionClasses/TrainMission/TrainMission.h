@@ -112,7 +112,7 @@ struct FTrainMissionLogicRuntimeState
  * @note SetupTrainLogic: call from BP_OnMissionStart to start the configured train sequence.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UTrainMission : public UMissionBase
+class UTrainMission : public UMissionBase
 {
 	GENERATED_BODY()
 

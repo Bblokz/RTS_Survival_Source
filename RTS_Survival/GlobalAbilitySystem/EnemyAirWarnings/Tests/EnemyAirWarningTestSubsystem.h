@@ -15,7 +15,7 @@
  * warnings cooldowns. Writes Saved/EnemyAirWarningTest/results.txt and quits. Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyAirWarningTestSubsystem : public UTickableWorldSubsystem
+class UEnemyAirWarningTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

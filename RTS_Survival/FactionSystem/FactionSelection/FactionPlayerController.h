@@ -99,7 +99,7 @@ struct FUnitPreviewActions
  *   Back returns to the difficulty picker and repeats the campaign flow.
  */
 UCLASS()
-class RTS_SURVIVAL_API AFactionPlayerController : public APlayerController
+class AFactionPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 

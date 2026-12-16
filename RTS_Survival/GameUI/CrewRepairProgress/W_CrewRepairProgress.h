@@ -13,7 +13,7 @@ class UProgressBar;
  * The tank syncs the remaining work once per repair tick; the widget fills smoothly in between.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CrewRepairProgress : public UUserWidget
+class UW_CrewRepairProgress : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -31,7 +31,7 @@ enum class EPlacementEffect : uint8
 
 
 UCLASS()
-class RTS_SURVIVAL_API UPlayerCommandTypeDecoder : public UActorComponent
+class UPlayerCommandTypeDecoder : public UActorComponent
 {
 	GENERATED_BODY()
 public:

@@ -27,7 +27,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEnemyAirPatrolLanded, AEnemyAirP
  * @note PatrolData: set the data asset (units per difficulty, pace) on the placed actor.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyAirPatrolBase : public AEnemyPlacementActor
+class AEnemyAirPatrolBase : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

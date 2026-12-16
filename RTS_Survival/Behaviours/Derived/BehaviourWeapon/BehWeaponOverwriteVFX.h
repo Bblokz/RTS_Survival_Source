@@ -154,7 +154,7 @@ struct FBehWeaponVfxOverrideRecord
  * @brief Weapon behaviour that temporarily overwrites selected VFX settings on weapon states.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehWeaponOverwriteVFX : public UBehaviourWeapon
+class UBehWeaponOverwriteVFX : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

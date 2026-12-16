@@ -65,7 +65,7 @@ DECLARE_MULTICAST_DELEGATE(FOnDynamicMusicPlayedOnce);
  */
 
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API URTSMusicManager : public UObject
+class URTSMusicManager : public UObject
 {
     GENERATED_BODY()
 

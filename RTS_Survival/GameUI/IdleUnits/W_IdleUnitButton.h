@@ -29,7 +29,7 @@ enum class EIdleUnitButtonType : uint8
  * button's top-right corner blinks while something is idle (Project Settings > Game > Indicator Lamps).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_IdleUnitButton : public UUserWidget
+class UW_IdleUnitButton : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -43,7 +43,7 @@ struct FReinforcementRequestState
  *          a timed spawn that registers units back into the squad when the timer fires.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USquadReinforcementComponent : public UActorComponent
+class USquadReinforcementComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

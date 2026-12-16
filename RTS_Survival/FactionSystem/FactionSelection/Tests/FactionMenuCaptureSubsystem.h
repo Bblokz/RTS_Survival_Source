@@ -18,7 +18,7 @@ enum class ERTSFaction : uint8;
  * colour the hangar preview vehicle received; the player's colour is restored afterwards.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFactionMenuCaptureSubsystem : public UTickableWorldSubsystem
+class UFactionMenuCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

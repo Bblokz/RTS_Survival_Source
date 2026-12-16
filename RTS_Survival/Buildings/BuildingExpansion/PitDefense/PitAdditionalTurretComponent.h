@@ -10,7 +10,7 @@ class UChildActorComponent;
  * @brief Registers an extra child-actor turret owned by a pit and keeps it synchronized with the pit lifecycle.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPitAdditionalTurretComponent : public UActorComponent
+class UPitAdditionalTurretComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

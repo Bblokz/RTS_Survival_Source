@@ -14,7 +14,7 @@
  * Its player controller is marked as the main menu controller, which skips the in-game controller's gameplay setup.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSMainMenuGameMode : public AGameModeBase
+class ARTSMainMenuGameMode : public AGameModeBase
 {
 	GENERATED_BODY()
 

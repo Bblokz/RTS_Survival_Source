@@ -58,7 +58,7 @@ struct FMissionCinematicTakeOverSessionRuntimeState
 	 * The session starts playback after takeover state and delegate bindings are fully configured.
 	 */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UMissionCinematicTakeOverSession : public UObject
+class UMissionCinematicTakeOverSession : public UObject
 {
 	GENERATED_BODY()
 

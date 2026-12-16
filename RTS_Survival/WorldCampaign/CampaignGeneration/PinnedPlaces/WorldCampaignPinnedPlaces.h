@@ -9,7 +9,7 @@
 /**
  * @brief One configured pinned place after the generator matched it to an anchor key.
  */
-struct RTS_SURVIVAL_API FWorldCampaignResolvedPin
+struct FWorldCampaignResolvedPin
 {
 	FName PinId = NAME_None;
 	EWorldPinnedPlaceRole Role = EWorldPinnedPlaceRole::None;
@@ -22,7 +22,7 @@ struct RTS_SURVIVAL_API FWorldCampaignResolvedPin
  * The generator fills it in the anchor step (or from config on restore); placement code only reads it, so it
  * is safe to copy to the worker thread. An empty set means placement behaves exactly as without pins.
  */
-struct RTS_SURVIVAL_API FWorldCampaignResolvedPins
+struct FWorldCampaignResolvedPins
 {
 	void Reset();
 

@@ -23,7 +23,7 @@ struct FEnemyPlacementShapes;
  * Nothing of it shows in game; the subclasses drive the existing enemy AI systems.
  */
 UCLASS(Abstract, HideCategories = (Rendering, Collision, Input, HLOD, Physics, LOD, Cooking, Replication))
-class RTS_SURVIVAL_API AEnemyPlacementActor : public AActor
+class AEnemyPlacementActor : public AActor
 {
 	GENERATED_BODY()
 

@@ -18,7 +18,7 @@ class ASquadUnit;
  * @note Init: call in BeginPlay of the owning squad controller to pass controller reference.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UCargoSquad : public UActorComponent
+class UCargoSquad : public UActorComponent
 {
 	GENERATED_BODY()
 

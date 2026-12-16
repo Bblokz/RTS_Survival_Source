@@ -36,7 +36,7 @@ struct FRTSCorpsePose
  * where URTSCorpseSubsystem finds it; dying soldiers and thrown crew of that mesh are left as these poses.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSCorpsePoseLibrary : public UDataAsset
+class URTSCorpsePoseLibrary : public UDataAsset
 {
 	GENERATED_BODY()
 

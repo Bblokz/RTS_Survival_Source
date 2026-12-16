@@ -19,7 +19,7 @@ class UTextBlock;
  * the current state when it creates the widget.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurrenderingTruckCountdown : public UUserWidget, public IRTSUIElement
+class UW_SurrenderingTruckCountdown : public UUserWidget, public IRTSUIElement
 {
 	GENERATED_BODY()
 

@@ -27,7 +27,7 @@ enum class EIronStormTestPhase : uint8
  * (else where the camera looks). Screenshots into Saved/IronStormTest. Logs RTS_IRONSTORM_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UIronStormTestSubsystem : public UTickableWorldSubsystem
+class UIronStormTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

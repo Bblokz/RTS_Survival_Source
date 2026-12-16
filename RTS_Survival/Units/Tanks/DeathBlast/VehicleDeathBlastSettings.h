@@ -14,7 +14,7 @@
  * reach and the damage are interpolated. Reach and damage are measured from the hull's edge, not its centre.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Vehicle Death Blast"))
-class RTS_SURVIVAL_API UVehicleDeathBlastSettings : public UDeveloperSettings
+class UVehicleDeathBlastSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

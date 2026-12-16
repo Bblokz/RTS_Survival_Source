@@ -45,7 +45,7 @@ struct FFrozenLakeIceTestTank
  * "RTS_FL_ICE_TEST ...".
  */
 UCLASS()
-class RTS_SURVIVAL_API UFrozenLakeIceTestSubsystem : public UTickableWorldSubsystem
+class UFrozenLakeIceTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

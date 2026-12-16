@@ -29,7 +29,7 @@ class UWidgetSwitcher;
  *	 helper of the main game UI with providing the building expansion items and options.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BottomCenterUI : public UUserWidget
+class UW_BottomCenterUI : public UUserWidget
 {
 	GENERATED_BODY()
 

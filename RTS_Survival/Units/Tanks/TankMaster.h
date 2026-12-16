@@ -43,7 +43,7 @@ class URTSNavCollision;
 class UBehaviour;
 class UBehaviourComp;
 // Forward Declaration; reduce compile time; guard against cyclic dependencies.
-class RTS_SURVIVAL_API AAITankMaster;
+class AAITankMaster;
 class RTS_SURVIVAL_API ACPPTurretsMaster;
 class UTurretSwapComp;
 class UVehicleFireFeedbackComponent;

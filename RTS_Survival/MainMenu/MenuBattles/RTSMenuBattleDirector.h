@@ -30,7 +30,7 @@ enum class ERTSMenuBattlePhase : uint8
  * Germans fight as player 1, Soviets as player 2; the unit pools below list the Blueprints each side draws from.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSMenuBattleDirector : public AActor
+class ARTSMenuBattleDirector : public AActor
 {
 	GENERATED_BODY()
 

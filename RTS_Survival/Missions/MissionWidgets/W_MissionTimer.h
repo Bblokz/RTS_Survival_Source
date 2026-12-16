@@ -32,7 +32,7 @@ struct FMissionTimerLifetimeSettings
  * @note InitMissionTimer: call right after adding to viewport so this widget can start its internal one-second ticker.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_MissionTimer : public UUserWidget
+class UW_MissionTimer : public UUserWidget
 {
 	GENERATED_BODY()
 

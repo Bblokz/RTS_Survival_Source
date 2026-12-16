@@ -55,7 +55,7 @@ struct FRifleGrenadeVolleyRecord
  * cameras to <dir>/frame_NNNN.png. Logs RTS_RIFLEGRENADE; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitRifleGrenadeTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitRifleGrenadeTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

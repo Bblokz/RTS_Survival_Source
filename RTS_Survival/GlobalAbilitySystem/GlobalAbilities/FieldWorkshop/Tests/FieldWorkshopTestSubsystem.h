@@ -41,7 +41,7 @@ enum class EFieldWorkshopTestStep : uint8
  * RTS_FIELD_WORKSHOP_TEST. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldWorkshopTestSubsystem : public UTickableWorldSubsystem
+class UFieldWorkshopTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -26,7 +26,7 @@ namespace GeometryDamageConstants
  * @note StopGeometryDamage: call before handing the collection to FRTS_Collapse on death.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UGeometryDamageComponent : public UActorComponent
+class UGeometryDamageComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

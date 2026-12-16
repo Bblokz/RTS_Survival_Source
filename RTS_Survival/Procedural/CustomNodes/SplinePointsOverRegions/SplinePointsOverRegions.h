@@ -16,7 +16,7 @@
  *   must lie between these values.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGGenerateSplinePointsOverRegionsSettings : public UPCGSettings
+class UPCGGenerateSplinePointsOverRegionsSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

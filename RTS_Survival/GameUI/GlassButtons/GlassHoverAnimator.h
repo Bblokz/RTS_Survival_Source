@@ -37,7 +37,7 @@ struct FGlassHoverTimings
  * the shader's Hover, HoverSweep and Pressed scalars; one light band crosses the glass per mouse enter.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FGlassHoverAnimator
+struct FGlassHoverAnimator
 {
 	GENERATED_BODY()
 

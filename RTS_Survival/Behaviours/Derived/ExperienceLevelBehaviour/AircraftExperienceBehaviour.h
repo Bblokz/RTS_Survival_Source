@@ -12,7 +12,7 @@
  * Uses weapon/health/vision multipliers from UExperienceLevelBehaviour.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAircraftExperienceBehaviour : public UExperienceLevelBehaviour
+class UAircraftExperienceBehaviour : public UExperienceLevelBehaviour
 {
 	GENERATED_BODY()
 };

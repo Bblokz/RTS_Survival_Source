@@ -15,7 +15,7 @@ class AActor;
 class AWorldPlayerController;
 
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FCameraOvertakeSettings
+struct FCameraOvertakeSettings
 {
 	GENERATED_BODY()
 
@@ -44,7 +44,7 @@ DECLARE_DELEGATE_OneParam(FWorldCameraOvertakeFinishedNativeDelegate, const FVec
  * into camera movement and zoom logic.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldCameraController : public UActorComponent
+class UWorldCameraController : public UActorComponent
 {
 	GENERATED_BODY()
 

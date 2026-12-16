@@ -63,7 +63,7 @@ struct FSurrenderingCaseTruckSettings
  * @note SetupTurret: call in the Blueprint child for each turret, as for any tracked tank master.
  */
 UCLASS()
-class RTS_SURVIVAL_API ASurrenderingCaseTruck : public ASurrenderingCargoTruck
+class ASurrenderingCaseTruck : public ASurrenderingCargoTruck
 {
 	GENERATED_BODY()
 

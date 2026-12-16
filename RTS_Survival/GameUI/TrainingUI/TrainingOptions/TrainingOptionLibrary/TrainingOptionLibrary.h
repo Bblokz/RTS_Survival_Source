@@ -14,7 +14,7 @@ struct FCardUnitTypeSelector;
 struct FTrainingOption;
 
 UCLASS()
-class RTS_SURVIVAL_API UTrainingOptionLibrary : public UBlueprintFunctionLibrary
+class UTrainingOptionLibrary : public UBlueprintFunctionLibrary
 {
     GENERATED_BODY()
 

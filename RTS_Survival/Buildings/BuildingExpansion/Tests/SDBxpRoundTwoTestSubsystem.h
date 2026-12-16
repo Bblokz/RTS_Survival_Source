@@ -54,7 +54,7 @@ struct FSDBxpRoundTwoTestBuilding
  * Optional -SDBxpAnchorX= / -SDBxpAnchorY=. Log lines RTS_SDBXP2_TEST; not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API USDBxpRoundTwoTestSubsystem : public UTickableWorldSubsystem
+class USDBxpRoundTwoTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -9,7 +9,7 @@
 struct FRTSRoadInstanceSetup;
 
 UCLASS()
-class RTS_SURVIVAL_API AObstacleEnvActor : public AEnvironmentActor
+class AObstacleEnvActor : public AEnvironmentActor
 {
 	GENERATED_BODY()
 

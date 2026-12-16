@@ -10,7 +10,7 @@
 // Pretty much the same as the repair aura, but uses healing in the description (relies on the same behaviours) and checks if the target is a squad
 // which will then heal the squad's health component which delegates the healing to its members.
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URadiusHealAura : public URadiusRepairAura
+class URadiusHealAura : public URadiusRepairAura
 {
 	GENERATED_BODY()
 

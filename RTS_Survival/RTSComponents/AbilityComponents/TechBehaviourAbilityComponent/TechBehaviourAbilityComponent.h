@@ -12,7 +12,7 @@
  * Designers configure the owning technology asset; the tech effect creates this component and supplies the settings.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTechBehaviourAbilityComponent : public UApplyBehaviourAbilityComponent
+class UTechBehaviourAbilityComponent : public UApplyBehaviourAbilityComponent
 {
 	GENERATED_BODY()
 

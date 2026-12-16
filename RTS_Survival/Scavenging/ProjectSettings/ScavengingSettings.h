@@ -10,7 +10,7 @@
  * 
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="ScavengingSettings"))
-class RTS_SURVIVAL_API UScavengingSettings : public UDeveloperSettings
+class UScavengingSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -12,7 +12,7 @@ class UW_RTSCard;
  * @brief Shows a single card preview widget when card hover actions request it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CardViewer : public UUserWidget
+class UW_CardViewer : public UUserWidget
 {
 	GENERATED_BODY()
 public:

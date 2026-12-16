@@ -112,7 +112,7 @@ struct FFlareProjectileSettings
  * @brief The path of a flare: a curve from the launch tube to the apex above the target, then a straight, steady
  * fall to the ground under the parachute. Pure math so it can be checked without a world.
  */
-struct RTS_SURVIVAL_API FFlareFlightPath
+struct FFlareFlightPath
 {
 	FVector Start = FVector::ZeroVector;
 	// Bezier control point; pulls the first part of the climb along the launch tube.
@@ -161,7 +161,7 @@ struct RTS_SURVIVAL_API FFlareFlightPath
  * is destroyed. Spawned from code only; its looks come from FFlareVisualSettings.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AFlareProjectile : public AActor
+class AFlareProjectile : public AActor
 {
 	GENERATED_BODY()
 

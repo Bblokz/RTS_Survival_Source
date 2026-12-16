@@ -270,7 +270,7 @@ struct FTeamWeaponDigInCardState
  * Ensures the weapon follows the crew spacing so the emplacement stays aligned with its operators.
  */
 UCLASS()
-class RTS_SURVIVAL_API ATeamWeaponController : public ASquadController, public ITurretOwner, public IDigInUnit
+class ATeamWeaponController : public ASquadController, public ITurretOwner, public IDigInUnit
 {
 	GENERATED_BODY()
 

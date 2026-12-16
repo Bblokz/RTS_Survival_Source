@@ -21,7 +21,7 @@ class UWidget;
  * mission nodes; its Blueprint child (WBP_VehicleInfoTakeover) holds the style for both.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_VehicleInfoTakeover : public UW_InfoTakeover
+class UW_VehicleInfoTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

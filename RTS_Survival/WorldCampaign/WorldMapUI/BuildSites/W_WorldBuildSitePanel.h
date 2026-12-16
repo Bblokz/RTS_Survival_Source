@@ -44,7 +44,7 @@ enum class EWorldBuildSitePanelContent : uint8
  * when a site is clicked; the plate follows the site on screen until SetAnchorScreenPosition takes over.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldBuildSitePanel : public UUserWidget
+class UW_WorldBuildSitePanel : public UUserWidget
 {
 	GENERATED_BODY()
 

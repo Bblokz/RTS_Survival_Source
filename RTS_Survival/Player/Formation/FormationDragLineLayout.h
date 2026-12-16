@@ -5,7 +5,7 @@
 struct FFormationDragPath;
 
 /** The rotation arrow the player holds: where it stands, where it points and how far the cursor pulled it. */
-struct RTS_SURVIVAL_API FFormationArrowDrag
+struct FFormationArrowDrag
 {
 	FVector AnchorLocation = FVector::ZeroVector;
 	FRotator Facing = FRotator::ZeroRotator;
@@ -19,7 +19,7 @@ struct RTS_SURVIVAL_API FFormationArrowDrag
  * without units. The formation controller makes the line from the rotation arrow, asks for the row sizes,
  * orders its units inside each row and then asks for the slot of every unit.
  */
-struct RTS_SURVIVAL_API FFormationDragLineLayout
+struct FFormationDragLineLayout
 {
 	/**
 	 * @brief Fills rows front to back with as many units as fit shoulder to shoulder on the line.

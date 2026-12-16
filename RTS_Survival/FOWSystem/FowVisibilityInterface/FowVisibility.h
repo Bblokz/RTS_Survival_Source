@@ -16,7 +16,7 @@ class UFowVisibility : public UInterface
 /**
  * 
  */
-class RTS_SURVIVAL_API IFowVisibility
+class IFowVisibility
 {
 	GENERATED_BODY()
 

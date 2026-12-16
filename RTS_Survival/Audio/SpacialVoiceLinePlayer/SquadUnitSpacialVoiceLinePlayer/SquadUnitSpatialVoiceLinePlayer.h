@@ -10,7 +10,7 @@
 class ASquadUnit;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USquadUnitSpatialVoiceLinePlayer : public USpatialVoiceLinePlayer
+class USquadUnitSpatialVoiceLinePlayer : public USpatialVoiceLinePlayer
 {
 	GENERATED_BODY()
 

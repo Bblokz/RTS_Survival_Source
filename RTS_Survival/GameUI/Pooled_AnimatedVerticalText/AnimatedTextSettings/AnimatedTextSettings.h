@@ -11,7 +11,7 @@ class UW_RTSVerticalAnimatedText;
  * Configure the widget class (Blueprint derived from UW_RTSVerticalAnimatedText) and pool size.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Animated Text"))
-class RTS_SURVIVAL_API UAnimatedTextSettings : public UDeveloperSettings
+class UAnimatedTextSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

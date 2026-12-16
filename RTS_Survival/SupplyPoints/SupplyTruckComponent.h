@@ -41,7 +41,7 @@ struct FSupplyTruckDriveState
  * Add the component in the truck Blueprint to react to its events; a truck without one gets it when it is sent.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API USupplyTruckComponent : public UActorComponent
+class USupplyTruckComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

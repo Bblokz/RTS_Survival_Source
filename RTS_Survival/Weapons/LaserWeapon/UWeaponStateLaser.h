@@ -10,7 +10,7 @@ class UNiagaraComponent;
  * @brief Used by weapon owners to fire a laser beam with timed trace pulses.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateLaser : public UWeaponState
+class UWeaponStateLaser : public UWeaponState
 {
 	GENERATED_BODY()
 

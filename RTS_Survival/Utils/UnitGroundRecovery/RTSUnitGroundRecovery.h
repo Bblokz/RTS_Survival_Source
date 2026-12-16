@@ -16,7 +16,7 @@
 class AActor;
 class UWorld;
 
-struct RTS_SURVIVAL_API FRTSUnitGroundRecovery
+struct FRTSUnitGroundRecovery
 {
 	/**
 	 * @brief Lifts a unit whose origin lies under the landscape surface onto it. Units above the surface (aircraft,

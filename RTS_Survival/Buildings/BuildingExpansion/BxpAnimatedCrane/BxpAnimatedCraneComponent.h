@@ -25,7 +25,7 @@ namespace BxpAnimatedCraneTags
  * fill M_WorkCycles with loops that start and end at the rest pose and set M_BuiltBuildingMesh.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UBxpAnimatedCraneComponent : public UActorComponent
+class UBxpAnimatedCraneComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

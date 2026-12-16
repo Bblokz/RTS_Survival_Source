@@ -28,7 +28,7 @@ enum class ECameraTerrainFollowTestStage : uint8
  * (viaduct, bridge) from the camera settings when the map has one, and logs RTS_CAMERA_FOLLOW_TEST PASS/FAIL lines.
  */
 UCLASS()
-class RTS_SURVIVAL_API UCameraTerrainFollowTestSubsystem : public UTickableWorldSubsystem
+class UCameraTerrainFollowTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -34,7 +34,7 @@ enum class ERedSpineTestPhase : uint8
  * Screenshots into Saved/RedSpineTest. Logs RTS_REDSPINE_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API URedSpineTestSubsystem : public UTickableWorldSubsystem
+class URedSpineTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

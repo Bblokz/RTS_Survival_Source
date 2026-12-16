@@ -227,7 +227,7 @@ struct FWallAttachmentFall
  * @note The RTS_NavFilter_* Blueprints must derive from URTSWallGateNavQueryFilter (per-side breachable wall areas).
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWallTankBreachComponent : public UActorComponent
+class UWallTankBreachComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

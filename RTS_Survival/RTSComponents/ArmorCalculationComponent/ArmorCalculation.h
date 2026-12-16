@@ -182,7 +182,7 @@ struct FModulePlateRoute
  * before the tank finalizes module HP from its MaxHealth.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UArmorCalculation : public UActorComponent
+class UArmorCalculation : public UActorComponent
 {
 	GENERATED_BODY()
 

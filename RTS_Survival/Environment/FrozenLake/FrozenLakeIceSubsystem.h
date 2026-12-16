@@ -72,7 +72,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnFrozenLakeIceVehicleStateChanged, ATankM
  * NavAreaMeta_SwitchByAgent areas (Docs/Campaign/FrozenLakeMap.md, "Ice breaking").
  */
 UCLASS()
-class RTS_SURVIVAL_API UFrozenLakeIceSubsystem : public UTickableWorldSubsystem
+class UFrozenLakeIceSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

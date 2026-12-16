@@ -88,7 +88,7 @@ struct FClipTakeoverPagePlayback
  * @note Fill M_Style and the first page's clip grid in the Blueprint child's class defaults.
  */
 UCLASS(Abstract)
-class RTS_SURVIVAL_API UW_ClipInfoTakeover : public UW_InfoTakeover
+class UW_ClipInfoTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

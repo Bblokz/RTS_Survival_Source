@@ -46,7 +46,7 @@ struct FSurvivalUiStyle;
  *             M_FeedbackText, M_HintText, M_ConfirmText, M_ClearText (TextBlock); M_ClearButton (Button)
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalArmySelection : public UUserWidget
+class UW_SurvivalArmySelection : public UUserWidget
 {
 	GENERATED_BODY()
 

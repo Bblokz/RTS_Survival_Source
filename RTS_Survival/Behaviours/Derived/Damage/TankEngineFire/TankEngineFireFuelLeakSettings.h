@@ -11,7 +11,7 @@
  * Every patch is a pooled fire with a short lifetime and each tank keeps only a few, so the cost stays bounded.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FTankEngineFireFuelLeakSettings
+struct FTankEngineFireFuelLeakSettings
 {
 	GENERATED_BODY()
 

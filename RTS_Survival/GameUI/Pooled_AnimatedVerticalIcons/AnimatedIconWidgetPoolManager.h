@@ -40,7 +40,7 @@ struct FAnimatedIconPoolInstance
 
 /** @brief Obtain this manager from the world subsystem to show icons without allocating widgets during gameplay. */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UAnimatedIconWidgetPoolManager : public UObject
+class UAnimatedIconWidgetPoolManager : public UObject
 {
 	GENERATED_BODY()
 

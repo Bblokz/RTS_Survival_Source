@@ -61,7 +61,7 @@ struct FRTSCorpseSlot
  * Soldiers and the crew pool hand it each body as it freezes.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSCorpseSubsystem : public UWorldSubsystem
+class URTSCorpseSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -35,7 +35,7 @@ enum class EDeckCardPlace : uint8
  * own widget tree; the menu's look supplies the art.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DeckCard : public UUserWidget
+class UW_DeckCard : public UUserWidget
 {
 	GENERATED_BODY()
 

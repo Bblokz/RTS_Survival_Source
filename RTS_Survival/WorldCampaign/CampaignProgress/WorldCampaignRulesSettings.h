@@ -12,7 +12,7 @@
  * Plain data so the rules in WorldCampaignRules can be tested without a world.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignRuleNumbers
+struct FWorldCampaignRuleNumbers
 {
 	GENERATED_BODY()
 
@@ -102,7 +102,7 @@ struct RTS_SURVIVAL_API FWorldCampaignRuleNumbers
  * @brief Project settings page for the campaign rule numbers (Config/DefaultGame.ini).
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign Rules"))
-class RTS_SURVIVAL_API UWorldCampaignRulesSettings : public UDeveloperSettings
+class UWorldCampaignRulesSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

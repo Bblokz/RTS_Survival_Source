@@ -25,7 +25,7 @@ struct FRTSActorTickOptimizationSettings
 	float FarOutFovInterval = 0.f;
 };
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSTankOptimizer : public URTSOptimizer
+class URTSTankOptimizer : public URTSOptimizer
 {
 	GENERATED_BODY()
 

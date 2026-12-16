@@ -13,7 +13,7 @@ class UStaticMesh;
  * Configures pool size, base mesh, default scaling rules and materials per type.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Radius Pool"))
-class RTS_SURVIVAL_API URadiusPoolSettings : public UDeveloperSettings
+class URadiusPoolSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

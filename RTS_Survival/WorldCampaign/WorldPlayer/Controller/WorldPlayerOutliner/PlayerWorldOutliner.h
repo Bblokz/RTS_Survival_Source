@@ -13,7 +13,7 @@ class AActor;
  * @brief Handles campaign-map outline updates from cursor hover hits each player tick.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerWorldOutliner : public UActorComponent
+class UPlayerWorldOutliner : public UActorComponent
 {
 	GENERATED_BODY()
 

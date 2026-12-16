@@ -13,7 +13,7 @@ class AActor;
  * ACPPTurretsMaster::SetOwningPlayer (guns on building expansions, which no unit colours).
  * Alpha 0, the default, keeps every camo exactly as authored. See Docs/Rendering/TeamColorShaders.md.
  */
-class RTS_SURVIVAL_API FRTS_TeamColor
+class FRTS_TeamColor
 {
 public:
 	/** Writes the game instance's team colour to the actor when the player owns it and picked a colour. */

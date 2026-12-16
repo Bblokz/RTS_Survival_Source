@@ -45,7 +45,7 @@ struct FActionItemCooldownFillState
  * @note UpdateItemActionUI: call to refresh the displayed ability data for this slot.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ItemActionUI : public UUserWidget
+class UW_ItemActionUI : public UUserWidget
 {
 	GENERATED_BODY()
 

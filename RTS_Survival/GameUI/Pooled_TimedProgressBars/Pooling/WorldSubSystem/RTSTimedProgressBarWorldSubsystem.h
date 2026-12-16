@@ -12,7 +12,7 @@ class USceneComponent;
  * Provides the requested public API that returns an ActivationID you can store.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSTimedProgressBarWorldSubsystem : public UTickableWorldSubsystem
+class URTSTimedProgressBarWorldSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

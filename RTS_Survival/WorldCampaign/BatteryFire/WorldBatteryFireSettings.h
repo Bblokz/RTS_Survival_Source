@@ -18,7 +18,7 @@ class UStaticMesh;
  * unset or missing: that part of the show is then skipped and logged once.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign Battery Fire"))
-class RTS_SURVIVAL_API UWorldBatteryFireSettings : public UDeveloperSettings
+class UWorldBatteryFireSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

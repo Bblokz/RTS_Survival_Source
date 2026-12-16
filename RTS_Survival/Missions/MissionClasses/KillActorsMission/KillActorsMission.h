@@ -8,7 +8,7 @@
  * A mission that completes when a list of actors have been destroyed.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UKillActorsMission : public UMissionBase
+class UKillActorsMission : public UMissionBase
 {
 	GENERATED_BODY()
 

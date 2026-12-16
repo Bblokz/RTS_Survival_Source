@@ -171,7 +171,7 @@ struct FWallHole
  * GridSettings (axis and cell size matching the material instance).
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWallHoleDamageComponent : public UActorComponent
+class UWallHoleDamageComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

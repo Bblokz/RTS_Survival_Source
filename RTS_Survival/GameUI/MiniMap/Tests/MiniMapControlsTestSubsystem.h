@@ -30,7 +30,7 @@ enum class EMiniMapControlsTestStage : uint8
  * Logs RTS_MINIMAP_TEST PASS/FAIL lines and a SUMMARY, then exits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMiniMapControlsTestSubsystem : public UTickableWorldSubsystem
+class UMiniMapControlsTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -48,7 +48,7 @@ struct FTechBatchTwoBaseline
  * Tools/TechSetup/run_tech_test.sh is the runner. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTechBatchTwoTestSubsystem : public UTickableWorldSubsystem
+class UTechBatchTwoTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

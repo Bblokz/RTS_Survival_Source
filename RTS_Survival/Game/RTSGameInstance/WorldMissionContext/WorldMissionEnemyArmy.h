@@ -12,7 +12,7 @@
  * (losses already removed). The world map fills it at launch; AEnemyItemSiteDirector spawns it on a field map.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldMissionEnemyArmy
+struct FWorldMissionEnemyArmy
 {
 	GENERATED_BODY()
 

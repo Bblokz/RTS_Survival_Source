@@ -11,7 +11,7 @@
  * @brief Exposes difficulty tuning values for UI-driven selection before missions start.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Difficulty Settings"))
-class RTS_SURVIVAL_API URTSGameDifficultySettings : public UDeveloperSettings
+class URTSGameDifficultySettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

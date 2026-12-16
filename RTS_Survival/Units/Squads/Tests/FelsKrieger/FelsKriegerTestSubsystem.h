@@ -33,7 +33,7 @@ enum class EFelsKriegerTestPhase : uint8
  * Screenshots into Saved/FelsKriegerTest. Logs RTS_FELSKRIEGER_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFelsKriegerTestSubsystem : public UTickableWorldSubsystem
+class UFelsKriegerTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

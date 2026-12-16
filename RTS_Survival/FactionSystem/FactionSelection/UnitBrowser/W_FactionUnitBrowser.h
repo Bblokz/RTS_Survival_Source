@@ -24,7 +24,7 @@ class UW_FactionUnitTile;
  * @note M_Style: fill in the class defaults of BP_W_FactionUnitBrowser (UISkins/_generator/ui_faction_unit_browser.py).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionUnitBrowser : public UUserWidget
+class UW_FactionUnitBrowser : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -440,7 +440,7 @@ struct FRadixiteNukeVisuals
  * loaded; stays behind with the scar decal and, if the visuals have one, the crater when it is done.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ARadixiteNuke : public AActor
+class ARadixiteNuke : public AActor
 {
 	GENERATED_BODY()
 

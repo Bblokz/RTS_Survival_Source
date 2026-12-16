@@ -15,7 +15,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMissionVehicleSpawnResult, ATankM
  * On Spawned fires the tick after the spawn, when orders on the tank take, like the mission command queue spawn.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncSpawnMissionVehicle : public UBlueprintAsyncActionBase
+class UAsyncSpawnMissionVehicle : public UBlueprintAsyncActionBase
 {
 	GENERATED_BODY()
 

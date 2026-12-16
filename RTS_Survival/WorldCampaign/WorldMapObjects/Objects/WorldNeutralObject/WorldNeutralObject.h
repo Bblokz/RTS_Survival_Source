@@ -11,7 +11,7 @@
  * @brief Spawned marker for neutral items placed on anchors.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldNeutralObject : public AWorldMapObject
+class AWorldNeutralObject : public AWorldMapObject
 {
 	GENERATED_BODY()
 

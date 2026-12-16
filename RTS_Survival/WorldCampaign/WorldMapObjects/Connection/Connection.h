@@ -13,7 +13,7 @@ class AAnchorPoint;
  * @brief Connection actors are spawned by the campaign generator to link anchor points on the world map.
  */
 UCLASS()
-class RTS_SURVIVAL_API AConnection : public AActor, public IWorldFowParticipant
+class AConnection : public AActor, public IWorldFowParticipant
 {
 	GENERATED_BODY()
 

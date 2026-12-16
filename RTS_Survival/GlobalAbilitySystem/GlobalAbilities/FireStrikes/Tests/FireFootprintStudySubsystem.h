@@ -15,7 +15,7 @@ class ACameraActor;
  * Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFireFootprintStudySubsystem : public UTickableWorldSubsystem
+class UFireFootprintStudySubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

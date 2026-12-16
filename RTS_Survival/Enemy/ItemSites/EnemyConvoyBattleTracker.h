@@ -20,7 +20,7 @@ DECLARE_MULTICAST_DELEGATE(FOnEnemyConvoyBattleReady);
  * GetBattleState feeds EnemyItemSiteRules::GetConvoyBattleObjectiveState (any escape loses).
  */
 UCLASS(ClassGroup = (Enemy))
-class RTS_SURVIVAL_API UEnemyConvoyBattleTracker : public UActorComponent
+class UEnemyConvoyBattleTracker : public UActorComponent
 {
 	GENERATED_BODY()
 

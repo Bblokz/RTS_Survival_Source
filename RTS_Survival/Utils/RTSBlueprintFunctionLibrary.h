@@ -106,7 +106,7 @@ struct FAPHEBCAmmoProperties
 
 /** @brief Provides shared gameplay conversions and lookups to Blueprint graphs. */
 UCLASS()
-class RTS_SURVIVAL_API URTSBlueprintFunctionLibrary : public UBlueprintFunctionLibrary
+class URTSBlueprintFunctionLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

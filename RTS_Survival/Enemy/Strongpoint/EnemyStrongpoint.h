@@ -226,7 +226,7 @@ struct FEnemyStrongpointDefender
  * the enemy AI's direct control. Spawns on BeginPlay, or from a mission via FindEnemyStrongpoint + SpawnGarrison.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyStrongpoint : public AEnemyPlacementActor
+class AEnemyStrongpoint : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

@@ -70,7 +70,7 @@ struct FSovietCargoTrainCar
  * on OnArrived the mission hides the cargo (HideCargo), spawns the real units and calls Depart.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASovietCargoTrain : public AActor
+class ASovietCargoTrain : public AActor
 {
 	GENERATED_BODY()
 

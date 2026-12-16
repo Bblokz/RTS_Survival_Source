@@ -16,7 +16,7 @@ enum class ERTSResourceType : uint8;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_GA_Description : public UUserWidget
+class UW_GA_Description : public UUserWidget
 {
 	GENERATED_BODY()
 

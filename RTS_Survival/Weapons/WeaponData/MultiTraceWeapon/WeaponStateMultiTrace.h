@@ -47,7 +47,7 @@ struct FInitWeaponStateMultiTrace : public FInitWeaponStatTrace
  * @note Plays one launch sound and spawns one shell case (at its configured socket).
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateMultiTrace : public UWeaponStateTrace
+class UWeaponStateMultiTrace : public UWeaponStateTrace
 {
 	GENERATED_BODY()
 

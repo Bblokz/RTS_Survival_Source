@@ -76,7 +76,7 @@ struct FSealedCacheRecord
  * after the truck is gone. Also keeps the once-per-world surrender line and the "hide all game UI" state.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurrenderingTruckSubsystem : public UWorldSubsystem, public IRTSUIElement
+class USurrenderingTruckSubsystem : public UWorldSubsystem, public IRTSUIElement
 {
 	GENERATED_BODY()
 

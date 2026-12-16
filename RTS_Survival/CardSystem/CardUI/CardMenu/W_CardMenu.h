@@ -67,7 +67,7 @@ struct FCardMenuSettings
  * @note This class implements the IPopupCaller interface to handle popup responses.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CardMenu : public UUserWidget, public IPopupCaller
+class UW_CardMenu : public UUserWidget, public IPopupCaller
 {
 	GENERATED_BODY()
 

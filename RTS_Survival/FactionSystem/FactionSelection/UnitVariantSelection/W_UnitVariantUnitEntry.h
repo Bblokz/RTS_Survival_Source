@@ -20,7 +20,7 @@ class UW_UnitVariantSelectionMenu;
  * builds its own widget tree and tells the menu when it is clicked.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_UnitVariantUnitEntry : public UUserWidget
+class UW_UnitVariantUnitEntry : public UUserWidget
 {
 	GENERATED_BODY()
 

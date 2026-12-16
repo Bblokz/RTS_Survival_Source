@@ -13,7 +13,7 @@ class UMaterialInterface;
  * ProgressMaterial instead, and its "BuildProgress" scalar fills the preview bottom-up as the unit trains.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FTrainingPreviewProgressMaterial
+struct FTrainingPreviewProgressMaterial
 {
 	GENERATED_BODY()
 
@@ -32,7 +32,7 @@ struct RTS_SURVIVAL_API FTrainingPreviewProgressMaterial
  * @note Keys must match UTrainingOptionLibrary::GetTrainingOptionName(UnitType, SubtypeValue).
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Training Previews"))
-class RTS_SURVIVAL_API UTrainingPreviewSettings : public UDeveloperSettings
+class UTrainingPreviewSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

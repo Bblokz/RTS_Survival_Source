@@ -59,7 +59,7 @@ namespace FDamageMapTestHooks
 	 * @brief Names the attacking player (and optionally the firing actor) for all damage applied while it is alive;
 	 * scopes nest and restore the outer one.
 	 */
-	class RTS_SURVIVAL_API FAttackerScope
+	class FAttackerScope
 	{
 	public:
 		explicit FAttackerScope(int32 AttackingPlayer, AActor* AttackingActor = nullptr);

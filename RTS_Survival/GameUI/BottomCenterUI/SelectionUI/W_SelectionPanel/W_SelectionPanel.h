@@ -20,7 +20,7 @@ class ACPPController;
  * @note InitBeforeMainGameUIInit: call in blueprint to prime child arrays/buttons before main UI init.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SelectionPanel : public UUserWidget
+class UW_SelectionPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -17,7 +17,7 @@ struct FTrainingOption;
  * returns the variant's value when its override is on and the table value otherwise, so the widgets keep one path.
  */
 UCLASS()
-class RTS_SURVIVAL_API UUnitVariantPresentationLibrary : public UBlueprintFunctionLibrary
+class UUnitVariantPresentationLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

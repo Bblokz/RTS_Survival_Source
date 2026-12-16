@@ -73,7 +73,7 @@ struct FRTSActiveCrewBody
  * ragdoll, soldiers included, against one cap. Starting a body is cheap; simulating many at once is what costs frames.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSRagdollSubsystem : public UWorldSubsystem
+class URTSRagdollSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

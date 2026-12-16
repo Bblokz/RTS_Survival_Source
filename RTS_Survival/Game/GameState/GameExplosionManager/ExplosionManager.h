@@ -14,7 +14,7 @@ class UNiagaraSystem;
  * the desired location using NiagaraFunctionLibrary::SpawnSystemAtLocation.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UGameExplosionsManager : public UActorComponent
+class UGameExplosionsManager : public UActorComponent
 {
     GENERATED_BODY()
 

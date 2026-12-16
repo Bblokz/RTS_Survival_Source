@@ -70,7 +70,7 @@ struct FResourceDropTestMeasurement
  * Screenshots to Saved/ResourceDropTest; logs RTS_RESOURCE_DROP_TEST. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UResourceDropTestSubsystem : public UTickableWorldSubsystem
+class UResourceDropTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

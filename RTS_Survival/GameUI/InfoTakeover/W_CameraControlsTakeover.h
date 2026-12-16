@@ -54,7 +54,7 @@ enum class ECameraControlsTakeoverPage : uint8
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_CameraControlsTakeover copies the vehicle takeover).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CameraControlsTakeover : public UW_InfoTakeover
+class UW_CameraControlsTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

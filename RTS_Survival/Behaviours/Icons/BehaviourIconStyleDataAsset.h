@@ -22,7 +22,7 @@ struct FBehaviourIconWidgetStyle
  * @brief Create this asset in the Content Browser so behaviour widgets share one cooked icon style source.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UBehaviourIconStyleDataAsset : public UDataAsset
+class UBehaviourIconStyleDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

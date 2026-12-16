@@ -28,7 +28,7 @@ struct FAircraftBombingSettings
  * @brief Template ability used by designers to spawn an aircraft and command a timed carpet-bombing run.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_AircraftBombing : public UGlobalAbility
+class UGA_AircraftBombing : public UGlobalAbility
 {
 	GENERATED_BODY()
 

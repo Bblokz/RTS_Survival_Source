@@ -18,7 +18,7 @@ struct FTrainingOption;
  * @note SetMainMenuReference: call in blueprint to set the owning/main UI after creation.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ArchiveNotificationHolder : public UUserWidget
+class UW_ArchiveNotificationHolder : public UUserWidget
 {
 	GENERATED_BODY()
 public:

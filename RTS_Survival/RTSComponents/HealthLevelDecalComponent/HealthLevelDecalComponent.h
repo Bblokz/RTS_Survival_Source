@@ -38,7 +38,7 @@ struct FHealthLevelDecalEntry
  * @note HandleHealthLevelChanged: connect to the owner's health-changed event after initialisation.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UHealthLevelDecalComponent : public UActorComponent
+class UHealthLevelDecalComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

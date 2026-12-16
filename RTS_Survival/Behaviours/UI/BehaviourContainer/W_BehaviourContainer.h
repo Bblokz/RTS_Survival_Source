@@ -19,7 +19,7 @@ struct FBehaviourUIData;
  * @brief Widget that groups behaviour entries and manages description visibility.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BehaviourContainer : public UUserWidget
+class UW_BehaviourContainer : public UUserWidget
 {
         GENERATED_BODY()
 

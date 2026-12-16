@@ -20,7 +20,7 @@ class UEnemyStrategicAIComponent;
  * Screenshots and results in Saved/SovietAirSupplyTest; quits when done. Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API USovietAirSupplyTestSubsystem : public UTickableWorldSubsystem
+class USovietAirSupplyTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

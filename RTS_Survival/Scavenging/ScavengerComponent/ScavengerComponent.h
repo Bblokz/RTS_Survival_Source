@@ -28,7 +28,7 @@ enum class EScavengeState : uint8
  * @note SetSquadOwner: call in blueprint to set up squad unit owner.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UScavengerComponent : public UActorComponent
+class UScavengerComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

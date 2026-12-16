@@ -16,7 +16,7 @@ class ATankMaster;
  * @note CellSettings: set the cell mesh and one placement per hull mesh on the TEBP (setup_field_kit_repair_cell.py).
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_RadixRepairCellKit : public UTechnologyEffect
+class UTE_RadixRepairCellKit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

@@ -76,7 +76,7 @@ struct FLocationIntroStyle
  * SetElapsedSeconds, so the text stays in step with the camera move.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_LocationIntro : public UUserWidget
+class UW_LocationIntro : public UUserWidget
 {
 	GENERATED_BODY()
 

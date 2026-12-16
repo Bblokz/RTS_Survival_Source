@@ -42,7 +42,7 @@ class UBehaviourComp;
  * @brief Coordinates selected-unit action widgets and hover details for the main game UI.
  */
 UCLASS()
-class RTS_SURVIVAL_API UActionUIManager : public UObject
+class UActionUIManager : public UObject
 {
 	GENERATED_BODY()
 

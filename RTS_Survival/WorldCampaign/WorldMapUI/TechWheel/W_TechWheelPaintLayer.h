@@ -70,7 +70,7 @@ struct FTechWheelPaintList
  * own NativePaint draws on top of its children. Never takes the mouse.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TechWheelPaintLayer : public UUserWidget
+class UW_TechWheelPaintLayer : public UUserWidget
 {
 	GENERATED_BODY()
 

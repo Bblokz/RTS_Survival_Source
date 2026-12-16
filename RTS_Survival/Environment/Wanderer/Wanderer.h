@@ -158,7 +158,7 @@ enum class EWandererState : uint8
  * Clip playback is pushed to the VAT material through custom primitive data (see WandererVatPrimitiveData).
  */
 UCLASS()
-class RTS_SURVIVAL_API AWanderer : public ADestructableEnvActor
+class AWanderer : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

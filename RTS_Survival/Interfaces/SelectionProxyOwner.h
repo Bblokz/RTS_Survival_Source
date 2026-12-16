@@ -17,7 +17,7 @@ class URTSSelectionProxyOwner : public UInterface
  * a neutral building that is selected through the garrison actor it spawns while the player has soldiers inside.
  * The player controller swaps a primary click on the implementer for the actor returned here.
  */
-class RTS_SURVIVAL_API IRTSSelectionProxyOwner
+class IRTSSelectionProxyOwner
 {
 	GENERATED_BODY()
 

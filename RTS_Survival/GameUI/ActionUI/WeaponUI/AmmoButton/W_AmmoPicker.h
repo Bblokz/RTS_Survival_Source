@@ -14,7 +14,7 @@ class UW_AmmoButton;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_AmmoPicker : public UUserWidget
+class UW_AmmoPicker : public UUserWidget
 {
 	GENERATED_BODY()
 

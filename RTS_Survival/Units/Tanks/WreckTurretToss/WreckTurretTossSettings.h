@@ -14,7 +14,7 @@ class USoundCue;
  * Set per tank on ATankMaster; the values are handed to the UWreckTurretTossComponent on the spawned wreck.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckTurretTossSettings
+struct FWreckTurretTossSettings
 {
 	GENERATED_BODY()
 

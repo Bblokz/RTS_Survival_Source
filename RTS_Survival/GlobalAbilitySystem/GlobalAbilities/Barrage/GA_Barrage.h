@@ -67,7 +67,7 @@ struct FBarrageSettings
  * artillery far off the map: each run comes in on one bearing and every shell plunges along a ballistic arc.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_Barrage : public UGlobalAbility
+class UGA_Barrage : public UGlobalAbility
 {
 	GENERATED_BODY()
 

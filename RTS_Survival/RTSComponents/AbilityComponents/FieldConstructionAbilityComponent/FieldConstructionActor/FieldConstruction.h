@@ -12,7 +12,7 @@
 class UCargo;
 
 UCLASS()
-class RTS_SURVIVAL_API AFieldConstruction : public ADestructableEnvActor
+class AFieldConstruction : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

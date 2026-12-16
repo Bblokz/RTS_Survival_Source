@@ -11,7 +11,7 @@
  * @brief Used by the mission map description to preview card rewards on demand.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_RewardCardsViewer : public UUserWidget
+class UW_RewardCardsViewer : public UUserWidget
 {
 	GENERATED_BODY()
 	

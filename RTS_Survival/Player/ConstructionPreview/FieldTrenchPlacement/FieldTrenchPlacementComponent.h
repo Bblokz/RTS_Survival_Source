@@ -60,7 +60,7 @@ enum class EFieldTrenchPlacementPhase : uint8
  * Lives on the player controller, which routes the clicks of its field trench preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UFieldTrenchPlacementComponent : public UActorComponent
+class UFieldTrenchPlacementComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

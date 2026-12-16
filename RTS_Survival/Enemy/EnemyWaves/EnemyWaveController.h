@@ -50,7 +50,7 @@ struct FEnemyAIShippingWaveFormationHandoff
  * @brief Coordinates the spawning and iteration of enemy attack waves for the enemy controller.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyWaveController : public UActorComponent
+class UEnemyWaveController : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -28,7 +28,7 @@ struct FSniperAimLine
  * Fires without spread along the aim laser it shows; infantry hit by the shot die, anything else takes small arms damage.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateSniper : public UWeaponStateTrace
+class UWeaponStateSniper : public UWeaponStateTrace
 {
 	GENERATED_BODY()
 

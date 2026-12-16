@@ -15,7 +15,7 @@ class UMainGameUI;
  * Designers style this widget in Blueprint while C++ keeps the callbacks wired to gameplay flow.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_EscapeMenu : public UUserWidget
+class UW_EscapeMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

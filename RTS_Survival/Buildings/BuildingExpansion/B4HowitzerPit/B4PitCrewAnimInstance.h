@@ -11,7 +11,7 @@
  * under its own name for the existing blueprint. Any infantry-skeleton pit crew can use AnimBp_B4Pit_Crew.
  */
 UCLASS()
-class RTS_SURVIVAL_API UB4PitCrewAnimInstance : public UGunPitCrewAnimInstance
+class UB4PitCrewAnimInstance : public UGunPitCrewAnimInstance
 {
 	GENERATED_BODY()
 };

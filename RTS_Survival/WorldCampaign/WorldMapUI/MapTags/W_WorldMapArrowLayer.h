@@ -8,7 +8,7 @@
 #include "W_WorldMapArrowLayer.generated.h"
 
 /** One dashed arrow from an enemy piece to where it is heading, already in the arrow layer's local space. */
-struct RTS_SURVIVAL_API FWorldMapArrowPaint
+struct FWorldMapArrowPaint
 {
 	TArray<FWorldMapDashSegment> Dashes;
 
@@ -26,7 +26,7 @@ struct RTS_SURVIVAL_API FWorldMapArrowPaint
  * paints its own lines after (on top of) its children. UW_WorldMapTags creates it and hands it new arrows every tick.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldMapArrowLayer : public UUserWidget
+class UW_WorldMapArrowLayer : public UUserWidget
 {
 	GENERATED_BODY()
 

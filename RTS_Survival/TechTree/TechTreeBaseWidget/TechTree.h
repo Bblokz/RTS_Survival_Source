@@ -8,14 +8,14 @@
 #include "TechTree.generated.h"
 
 class UW_PlayerResource;
-class RTS_SURVIVAL_API UMainGameUI;
+class UMainGameUI;
 class UButton;
 class UCanvasPanel;
 /**
  * @brief Widget that presents the tech tree and handles panning with UI setup from the main game UI.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTechTree : public UUserWidget
+class UTechTree : public UUserWidget
 {
 	GENERATED_BODY()
 public:

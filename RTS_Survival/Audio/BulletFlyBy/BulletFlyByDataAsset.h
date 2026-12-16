@@ -18,7 +18,7 @@ class USoundConcurrency;
  * point the camera looks at. Assigned in Project Settings > Game > RTS Audio Settings > Bullet Fly By Data.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UBulletFlyByDataAsset : public UDataAsset
+class UBulletFlyByDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

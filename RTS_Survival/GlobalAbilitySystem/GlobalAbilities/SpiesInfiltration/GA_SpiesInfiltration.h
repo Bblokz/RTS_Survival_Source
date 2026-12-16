@@ -30,7 +30,7 @@ struct FSpiesInfiltrationSettings
  * two uses in a row show different units when there are enough to choose from.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_SpiesInfiltration : public UGlobalAbility
+class UGA_SpiesInfiltration : public UGlobalAbility
 {
 	GENERATED_BODY()
 

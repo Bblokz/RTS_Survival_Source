@@ -14,7 +14,7 @@ struct FRTSVerticalAnimatedIconDefinition;
  * Custom Blueprint layouts must contain M_IconSizeBox and M_IconImage with matching widget types.
  */
 UCLASS(BlueprintType, Blueprintable, meta=(DisableNativeTick))
-class RTS_SURVIVAL_API UW_RTSVerticalAnimatedIcon : public UUserWidget
+class UW_RTSVerticalAnimatedIcon : public UUserWidget
 {
 	GENERATED_BODY()
 

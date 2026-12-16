@@ -39,7 +39,7 @@ struct FSkirmishConstructionSlot
  * buildings keep off the lines and their slots.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USkirmishConstructionComponent : public UActorComponent
+class USkirmishConstructionComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -41,7 +41,7 @@ enum class EFuelDepotTestStep : uint8
  * depot placed on the map). Logs RTS_FUELDEPOT lines, writes Saved/FuelDepotTest/<time>/summary.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFuelDepotTestSubsystem : public UTickableWorldSubsystem
+class UFuelDepotTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

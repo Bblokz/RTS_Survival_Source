@@ -36,7 +36,7 @@ struct FRTSHostBoundSpot
  * later. Tags, not actor labels: labels do not exist in a packaged game. Game worlds only; bound at world begin play.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSHostBoundSpotSubsystem : public UWorldSubsystem
+class URTSHostBoundSpotSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

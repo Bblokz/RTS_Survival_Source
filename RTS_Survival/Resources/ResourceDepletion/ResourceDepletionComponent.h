@@ -84,7 +84,7 @@ struct FResourceDepletionSettings
  * Blueprint event throws whatever stump is still standing (CollapseStandingChunkMeshes).
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UResourceDepletionComponent : public UActorComponent
+class UResourceDepletionComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

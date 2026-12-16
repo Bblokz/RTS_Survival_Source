@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrackNavFilter : public UNavigationQueryFilter
+class UTrackNavFilter : public UNavigationQueryFilter
 {
 	GENERATED_BODY()
 

@@ -139,7 +139,7 @@ struct FWeaponDescription
 };
 
 UCLASS()
-class RTS_SURVIVAL_API UW_WeaponDescription : public UUserWidget
+class UW_WeaponDescription : public UUserWidget
 {
 	GENERATED_BODY()
 

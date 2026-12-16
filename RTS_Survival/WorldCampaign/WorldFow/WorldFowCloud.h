@@ -12,7 +12,7 @@ class UMeshComponent;
  * @brief Place one cloud actor on the campaign map to define the FOW mask center, XY bounds, and target mesh material.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldFowCloud : public AActor
+class AWorldFowCloud : public AActor
 {
 	GENERATED_BODY()
 public:

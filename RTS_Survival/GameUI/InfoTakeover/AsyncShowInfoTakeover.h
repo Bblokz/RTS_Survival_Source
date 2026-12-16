@@ -19,7 +19,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnInfoTakeoverNodeClosed, bool, bWa
  * when it is not shown. Each node is a subclass with its own factory UFUNCTION that only says which takeover to queue.
  */
 UCLASS(Abstract)
-class RTS_SURVIVAL_API UAsyncShowInfoTakeoverBase : public UBlueprintAsyncActionBase
+class UAsyncShowInfoTakeoverBase : public UBlueprintAsyncActionBase
 {
 	GENERATED_BODY()
 
@@ -78,7 +78,7 @@ private:
  * Closed once the player pressed UNDERSTOOD on the last page, so announcer lines wait for it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowCameraControlsTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowCameraControlsTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -103,7 +103,7 @@ protected:
  * means) and continues from On Closed once the player pressed UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowCoverTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowCoverTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -128,7 +128,7 @@ protected:
  * under fire, even from shots that bounce off) and continues from On Closed once the player pressed UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowSpacedArmourTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowSpacedArmourTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -153,7 +153,7 @@ protected:
  * building, place it, pack it up again) and continues from On Closed once the player pressed UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowNomadicConversionTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowNomadicConversionTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -179,7 +179,7 @@ protected:
  * from their slot) and continues from On Closed once the player pressed UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowBxpPackUpTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowBxpPackUpTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -205,7 +205,7 @@ protected:
  * UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowVulturesAtTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowVulturesAtTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -231,7 +231,7 @@ protected:
  * UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowRattleFeedTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowRattleFeedTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -257,7 +257,7 @@ protected:
  * UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowWespeBarrageTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowWespeBarrageTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -283,7 +283,7 @@ protected:
  * pressed UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowDirectionFindingTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowDirectionFindingTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -309,7 +309,7 @@ protected:
  * UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowCapturableBunkersTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowCapturableBunkersTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -335,7 +335,7 @@ protected:
  * UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowRepairTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowRepairTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -361,7 +361,7 @@ protected:
  * UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowDigInTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowDigInTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -386,7 +386,7 @@ protected:
  * wall, and which tanks can do it) and continues from On Closed once the player pressed UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowWallBreachTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowWallBreachTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -412,7 +412,7 @@ protected:
  * UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowAdrenalineShotTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowAdrenalineShotTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -437,7 +437,7 @@ protected:
  * 20 m, the 60 % health rule, capture versus destroy) and continues from On Closed once the player pressed UNDERSTOOD.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowCapturingTrucksTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowCapturingTrucksTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -462,7 +462,7 @@ protected:
  * the Document pin), and continues from On Closed once the player pressed UNDERSTOOD. Archived under Lore.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowDocumentTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowDocumentTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 
@@ -494,7 +494,7 @@ private:
  * player pressed UNDERSTOOD. The text is fixed in C++ (MakeOreManifest) so it obeys the mission's lore rules.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncShowOreManifestTakeover : public UAsyncShowInfoTakeoverBase
+class UAsyncShowOreManifestTakeover : public UAsyncShowInfoTakeoverBase
 {
 	GENERATED_BODY()
 

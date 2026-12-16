@@ -33,7 +33,7 @@ class UW_TacticalMapMissionCard;
  * Builds its own widget tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FullMapView : public UUserWidget
+class UW_FullMapView : public UUserWidget
 {
 	GENERATED_BODY()
 

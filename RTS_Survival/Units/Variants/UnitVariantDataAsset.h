@@ -90,7 +90,7 @@ struct FUnitVariantEntry
  * selection UI and the training menu overrides. Saved and forced selections are clamped to what is listed here.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UUnitVariantDataAsset : public UDataAsset
+class UUnitVariantDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

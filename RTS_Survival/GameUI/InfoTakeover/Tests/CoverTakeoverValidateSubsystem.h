@@ -32,7 +32,7 @@ enum class ECoverTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep COVER_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UCoverTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UCoverTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

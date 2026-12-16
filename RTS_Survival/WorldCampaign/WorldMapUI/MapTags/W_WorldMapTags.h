@@ -80,7 +80,7 @@ struct FWorldMapMissionTag
  * open. Builds its own widget tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldMapTags : public UUserWidget
+class UW_WorldMapTags : public UUserWidget
 {
 	GENERATED_BODY()
 

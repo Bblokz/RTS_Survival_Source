@@ -15,7 +15,7 @@ class URadiusComp;
  *        and last-used timestamp for LRU selection by the subsystem.
  */
 UCLASS()
-class RTS_SURVIVAL_API APooledRadiusActor : public AActor
+class APooledRadiusActor : public AActor
 {
 	GENERATED_BODY()
 

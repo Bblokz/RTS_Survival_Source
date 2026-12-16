@@ -21,7 +21,7 @@ enum class ETechnology : uint8;
  * - We cache per-child unmet kind + unit/tech so the UI can render both.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDoubleRequirement : public URTSRequirement
+class UDoubleRequirement : public URTSRequirement
 {
 	GENERATED_BODY()
 

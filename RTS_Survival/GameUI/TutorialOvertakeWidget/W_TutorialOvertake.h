@@ -13,7 +13,7 @@ class UMainGameUI;
  * call OnClickedContinue to continue the game and remove this widget.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TutorialOvertake : public UUserWidget 
+class UW_TutorialOvertake : public UUserWidget 
 {
 	GENERATED_BODY()
 

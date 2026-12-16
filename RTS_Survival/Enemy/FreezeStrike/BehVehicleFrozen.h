@@ -15,7 +15,7 @@ class UCommandData;
  * instead of driving it off. Added by UFreezeStrikeSubsystem with AddBehaviourWithDuration; takes no damage.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBehVehicleFrozen : public UBehVehicleStunned
+class UBehVehicleFrozen : public UBehVehicleStunned
 {
 	GENERATED_BODY()
 

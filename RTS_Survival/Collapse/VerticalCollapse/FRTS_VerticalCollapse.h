@@ -14,7 +14,7 @@ class AActor;
  * @brief Static utility to sink an Actor vertically into the ground over time, with optional yaw and pitch/roll tilt and FX.
  * Mirrors FRTS_Collapse style: weak owner, shared USTRUCT context, static timer ticks, early-outs.
  */
-class RTS_SURVIVAL_API FRTS_VerticalCollapse
+class FRTS_VerticalCollapse
 {
 public:
 	/**

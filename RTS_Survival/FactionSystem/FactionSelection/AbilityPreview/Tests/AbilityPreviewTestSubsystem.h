@@ -21,7 +21,7 @@ class UW_CommanderSelectionMenu;
  * log lines start with RTS_ABILITY_PREVIEW_TEST.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAbilityPreviewTestSubsystem : public UTickableWorldSubsystem
+class UAbilityPreviewTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

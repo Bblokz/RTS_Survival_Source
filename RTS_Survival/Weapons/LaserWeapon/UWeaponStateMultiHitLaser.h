@@ -8,7 +8,7 @@
  * @brief Used by weapon owners to fire a laser that can damage multiple targets per pulse.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateMultiHitLaser : public UWeaponStateLaser
+class UWeaponStateMultiHitLaser : public UWeaponStateLaser
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@ class UMaterialExpressionComment;
  * (Source/Docs/Landscape/ls_*_build.py) call them as unreal.RTSMaterialGraphLibrary.<function>.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSMaterialGraphLibrary : public UBlueprintFunctionLibrary
+class URTSMaterialGraphLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

@@ -33,7 +33,7 @@ struct FRTSVehicleAvoidanceAgent
  * and no longer report overlaps. Path following registers its vehicle here and asks for its neighbours.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSVehicleAvoidanceSubsystem : public UWorldSubsystem
+class URTSVehicleAvoidanceSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

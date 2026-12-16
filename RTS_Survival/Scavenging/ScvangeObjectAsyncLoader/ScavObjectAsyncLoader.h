@@ -9,7 +9,7 @@
 class AScavengeableObject;
 
 UCLASS()
-class RTS_SURVIVAL_API AScavObjectAsyncLoader : public AActorObjectsMaster
+class AScavObjectAsyncLoader : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

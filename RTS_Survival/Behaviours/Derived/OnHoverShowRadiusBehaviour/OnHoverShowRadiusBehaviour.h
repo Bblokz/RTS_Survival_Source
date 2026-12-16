@@ -12,7 +12,7 @@ class URadiusAOEBehaviourComponent;
  * @brief Relays UI hover events to a radius AOE component on the owning actor.
  */
 UCLASS()
-class RTS_SURVIVAL_API UOnHoverShowRadiusBehaviour : public UBehaviour
+class UOnHoverShowRadiusBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

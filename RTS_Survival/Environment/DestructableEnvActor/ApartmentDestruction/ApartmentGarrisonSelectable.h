@@ -20,7 +20,7 @@ class UMaterialInterface;
  * and kept out of the unit lists of the game state so nothing targets the actor.
  */
 UCLASS()
-class RTS_SURVIVAL_API UApartmentGarrisonRTSComponent : public URTSComponent
+class UApartmentGarrisonRTSComponent : public URTSComponent
 {
 	GENERATED_BODY()
 
@@ -30,7 +30,7 @@ public:
 
 /** @brief Selection component of the apartment garrison actor, set up from C++ instead of from a Blueprint. */
 UCLASS()
-class RTS_SURVIVAL_API UApartmentGarrisonSelectionComponent : public USelectionComponent
+class UApartmentGarrisonSelectionComponent : public USelectionComponent
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ public:
  * Its command card holds Exit Cargo, which sends every soldier inside out through the door.
  */
 UCLASS()
-class RTS_SURVIVAL_API AApartmentGarrisonSelectable : public ASelectableActorObjectsMaster
+class AApartmentGarrisonSelectable : public ASelectableActorObjectsMaster
 {
 	GENERATED_BODY()
 

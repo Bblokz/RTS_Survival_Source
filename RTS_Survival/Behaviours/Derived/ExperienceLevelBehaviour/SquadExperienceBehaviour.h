@@ -17,7 +17,7 @@ class ASquadController;
  * @note Set per level on the squad's experience component (LevelUpBehaviourPerLevel).
  */
 UCLASS()
-class RTS_SURVIVAL_API USquadExperienceBehaviour : public UExperienceLevelBehaviour
+class USquadExperienceBehaviour : public UExperienceLevelBehaviour
 {
 	GENERATED_BODY()
 

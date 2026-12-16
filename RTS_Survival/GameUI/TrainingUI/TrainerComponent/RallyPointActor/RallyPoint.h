@@ -23,7 +23,7 @@ class UStaticMesh;
  * the action's command icon above the marker while the actor is shown.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSRallyPointActor : public AActor
+class ARTSRallyPointActor : public AActor
 {
 	GENERATED_BODY()
 	// Reads the action icon's visibility (-RallyTargetValidate).

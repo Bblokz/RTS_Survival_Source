@@ -16,7 +16,7 @@ class UStaticMeshComponent;
  * The mesh has no collision; a sphere takes the player's click.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AWorldFreezeRelay : public AActor
+class AWorldFreezeRelay : public AActor
 {
 	GENERATED_BODY()
 

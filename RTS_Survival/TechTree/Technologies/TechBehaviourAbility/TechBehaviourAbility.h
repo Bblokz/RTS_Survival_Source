@@ -15,7 +15,7 @@ class UTechBehaviourAbilityComponent;
  * Create Blueprint children to choose affected unit subtypes and configure the command-card behaviour ability.
  */
 UCLASS(BlueprintType, Blueprintable)
-class RTS_SURVIVAL_API UTechBehaviourAbility : public UTechnologyEffect
+class UTechBehaviourAbility : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

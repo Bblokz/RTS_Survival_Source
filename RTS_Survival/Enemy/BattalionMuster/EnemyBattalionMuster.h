@@ -63,7 +63,7 @@ struct FEnemyBattalionMusterFormation
  * @note MusterData: set the data asset (per difficulty pace, unit types and battalion size) on the placed actor.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyBattalionMuster : public AEnemyPlacementActor
+class AEnemyBattalionMuster : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

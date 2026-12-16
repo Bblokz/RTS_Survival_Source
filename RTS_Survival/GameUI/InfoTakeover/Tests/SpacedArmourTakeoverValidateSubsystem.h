@@ -33,7 +33,7 @@ enum class ESpacedArmourTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep SPACED_ARMOUR_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API USpacedArmourTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class USpacedArmourTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -11,7 +11,7 @@ class URichTextBlock;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BxpOptionHoverDescription : public UUserWidget
+class UW_BxpOptionHoverDescription : public UUserWidget
 {
 	GENERATED_BODY()
 

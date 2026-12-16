@@ -12,7 +12,7 @@ class UTrackPathFollowingComponent;
  * Same as normal MoveTo node but includes the ability to optionally tell this vehicle to reverse
  */
 UCLASS()
-class RTS_SURVIVAL_API UTask_VehicleMoveTo : public UBTTask_MoveTo
+class UTask_VehicleMoveTo : public UBTTask_MoveTo
 {
 	GENERATED_BODY()
 

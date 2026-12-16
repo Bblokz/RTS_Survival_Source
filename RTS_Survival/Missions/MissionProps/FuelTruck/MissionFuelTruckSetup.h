@@ -14,7 +14,7 @@ class UStaticMesh;
  * a hull copy with one padded collision box, so shells hit the open bed, and a sink death for the wreck, so no
  * scavengable wreck is left behind.
  */
-struct RTS_SURVIVAL_API FMissionFuelTruckSetup
+struct FMissionFuelTruckSetup
 {
 	/** @return SM_Hull_Zil_Hitbox: the ZIL hull mesh with one padded collision box. */
 	static TSoftObjectPtr<UStaticMesh> GetDefaultZilHullHitboxMesh();

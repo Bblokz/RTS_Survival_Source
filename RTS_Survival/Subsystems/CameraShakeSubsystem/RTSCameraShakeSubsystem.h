@@ -42,7 +42,7 @@ struct FRTSCameraShakeRequest
  * configured camera shake classes on the local player camera.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSCameraShakeSubsystem : public UTickableWorldSubsystem
+class URTSCameraShakeSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

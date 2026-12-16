@@ -37,7 +37,7 @@ struct FTechCost
 
 
 UCLASS()
-class RTS_SURVIVAL_API UTechItem : public UUserWidget
+class UTechItem : public UUserWidget
 {
 	GENERATED_BODY()
 

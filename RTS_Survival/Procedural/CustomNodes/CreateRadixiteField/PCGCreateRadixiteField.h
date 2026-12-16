@@ -76,7 +76,7 @@ struct FRadixiteFieldDecalEntry
  * @note Connect candidate point data to In and optional blocking spatial data to Excluded Bounds.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateRadixiteFieldSettings : public UPCGSettings
+class UPCGCreateRadixiteFieldSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

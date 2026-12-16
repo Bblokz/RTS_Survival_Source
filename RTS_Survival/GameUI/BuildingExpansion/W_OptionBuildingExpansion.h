@@ -34,7 +34,7 @@ struct FOptionHoverData
  * not built. When the hover ends we reset the bottom right to the action ui.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_OptionBuildingExpansion : public UUserWidget
+class UW_OptionBuildingExpansion : public UUserWidget
 {
 	GENERATED_BODY()
 

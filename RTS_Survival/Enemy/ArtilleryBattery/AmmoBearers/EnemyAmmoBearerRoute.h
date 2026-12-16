@@ -94,7 +94,7 @@ enum class EEnemyAmmoBearerState : uint8
  * @note Place it on the map, set RoutePoints, Battery and DeliverToPit; the Blueprint holds the meshes and Visuals.
  */
 UCLASS()
-class RTS_SURVIVAL_API AEnemyAmmoBearerRoute : public AActor
+class AEnemyAmmoBearerRoute : public AActor
 {
 	GENERATED_BODY()
 

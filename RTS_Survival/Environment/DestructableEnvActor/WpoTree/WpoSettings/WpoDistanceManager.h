@@ -23,7 +23,7 @@ struct FWpoSettings
 
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWpoDistanceManager : public UActorComponent
+class UWpoDistanceManager : public UActorComponent
 {
 	GENERATED_BODY()
 

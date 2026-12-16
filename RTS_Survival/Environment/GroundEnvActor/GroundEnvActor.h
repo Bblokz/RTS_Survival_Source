@@ -7,7 +7,7 @@
 #include "GroundEnvActor.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API AGroundEnvActor : public AEnvironmentActor
+class AGroundEnvActor : public AEnvironmentActor
 {
 	GENERATED_BODY()
 

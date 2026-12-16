@@ -8,7 +8,7 @@ class UAnimatedIconDataAsset;
 
 /** @brief Assign the icon catalog here; all individual icon and pool settings live in that asset. */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Animated Icons"))
-class RTS_SURVIVAL_API UAnimatedIconSettings : public UDeveloperSettings
+class UAnimatedIconSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

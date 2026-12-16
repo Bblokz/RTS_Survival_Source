@@ -15,7 +15,7 @@
  * For comparison, HE splash reaches 3 cm per mm of calibre (225 cm at 75 mm, 450 cm at 150 mm; artillery x1.5).
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="HE Shell Knockdown"))
-class RTS_SURVIVAL_API UHEShellKnockdownSettings : public UDeveloperSettings
+class UHEShellKnockdownSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

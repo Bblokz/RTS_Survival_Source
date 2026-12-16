@@ -15,7 +15,7 @@ enum class EWeaponFireMode : uint8;
  * @note Anim graph: base aim sequence -> Slot 'FIreSlot' -> AimOffset Player (X = Yaw, Y = Pitch) -> Output Pose.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEmbeddedInfantryTurretAnimInstance : public UTurretAnimInstance
+class UEmbeddedInfantryTurretAnimInstance : public UTurretAnimInstance
 {
 	GENERATED_BODY()
 

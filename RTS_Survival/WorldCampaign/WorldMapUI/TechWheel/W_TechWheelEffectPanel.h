@@ -27,7 +27,7 @@ enum class EUnitVariantStatTrend : uint8;
  * @note SetupPanel: call once after CreateWidget, before ShowTechnology.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TechWheelEffectPanel : public UUserWidget
+class UW_TechWheelEffectPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

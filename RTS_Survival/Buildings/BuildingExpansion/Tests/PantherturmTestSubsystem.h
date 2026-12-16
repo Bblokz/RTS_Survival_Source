@@ -37,7 +37,7 @@ enum class EPantherturmTestStage : uint8
  * shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPantherturmTestSubsystem : public UTickableWorldSubsystem
+class UPantherturmTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

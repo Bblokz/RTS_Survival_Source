@@ -10,7 +10,7 @@
  * @brief Authoritative category-aware strength report for a world map object.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWorldStrengthEstimationComponent : public UActorComponent
+class UWorldStrengthEstimationComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

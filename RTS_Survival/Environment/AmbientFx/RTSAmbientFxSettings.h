@@ -15,7 +15,7 @@ class UNiagaraSystem;
  * The player picks the level (Disabled / Low / Medium / Maximum) in the graphics settings.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Ambient Effects"))
-class RTS_SURVIVAL_API URTSAmbientFxSettings : public UDeveloperSettings
+class URTSAmbientFxSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

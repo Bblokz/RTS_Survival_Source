@@ -56,7 +56,7 @@ struct FSkirmishHarvesterEscortPair
  * The Strike Division (German) side has no escort list and gets none.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USkirmishHarvesterEscortComponent : public UActorComponent
+class USkirmishHarvesterEscortComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

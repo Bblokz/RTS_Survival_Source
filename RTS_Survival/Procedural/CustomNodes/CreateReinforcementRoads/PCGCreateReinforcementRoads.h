@@ -149,7 +149,7 @@ struct FReinforcementRoadLanternSettings
  * @note Generated roads, electric poles and lantern actors are owned by the executing PCG component.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateReinforcementRoadsSettings : public UPCGSettings
+class UPCGCreateReinforcementRoadsSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

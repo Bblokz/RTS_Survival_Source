@@ -33,7 +33,7 @@ enum class EPanzerwerferUnitTestStage : uint8
  * Optional -PzwAnchorX= / -PzwAnchorY=. Log lines RTS_PZW_UNIT_TEST; not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPanzerwerferUnitTestSubsystem : public UTickableWorldSubsystem
+class UPanzerwerferUnitTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

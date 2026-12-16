@@ -81,7 +81,7 @@ struct FAircraftRunwayTakeOffPose
  * smooth climb curve (arc-length sampled), Tick advances along them and returns the pose for the frame. No physics and
  * no flight model run while it is active; the aircraft hands over to its normal flight once the phase is Finished.
  */
-class RTS_SURVIVAL_API FAircraftRunwayTakeOff
+class FAircraftRunwayTakeOff
 {
 public:
 	/**

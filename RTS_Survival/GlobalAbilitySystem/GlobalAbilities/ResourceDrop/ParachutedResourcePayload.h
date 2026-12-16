@@ -168,7 +168,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnResourcePayloadLanded, AParachutedResour
  * Spawned from code only (UGA_ResourceDrop).
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AParachutedResourcePayload : public AActor
+class AParachutedResourcePayload : public AActor
 {
 	GENERATED_BODY()
 

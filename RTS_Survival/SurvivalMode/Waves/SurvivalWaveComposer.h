@@ -35,7 +35,7 @@ struct FSurvivalWaveCompositionRequest
  * @brief Stateless budget-to-units logic of the survival waves, kept apart from scheduling so the growth model
  * can be reasoned about (and mirrored in the docs' simulation) in isolation.
  */
-class RTS_SURVIVAL_API FSurvivalWaveComposer
+class FSurvivalWaveComposer
 {
 public:
 	/** @return Highest tech stage whose unlock minute has passed. */

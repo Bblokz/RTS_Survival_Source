@@ -30,7 +30,7 @@ enum class ERailTrooperAnimTestPhase : uint8
  * Screenshots into Saved/RailTrooperSkeletonTest. Logs RTS_RAILTROOPER_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API URailTrooperAnimTestSubsystem : public UTickableWorldSubsystem
+class URailTrooperAnimTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

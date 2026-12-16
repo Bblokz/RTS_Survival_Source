@@ -10,7 +10,7 @@ enum class EWeaponShellType : uint8;
 DECLARE_LOG_CATEGORY_EXTERN(LogRTSHEShellKnockdown, Log, All);
 
 /** What one HE impact knocked over; tests read it. */
-struct RTS_SURVIVAL_API FHEShellKnockdownResult
+struct FHEShellKnockdownResult
 {
 	float RadiusCm = 0.f;
 	int32 SoldiersReached = 0;
@@ -22,7 +22,7 @@ struct RTS_SURVIVAL_API FHEShellKnockdownResult
  * in a radius that grows with the calibre (UHEShellKnockdownSettings). It deals no damage: the shell's own splash
  * does. Called by AProjectile next to its splash. See Docs/Units/Vehicles/VehicleDeathBlast.md.
  */
-struct RTS_SURVIVAL_API FHEShellKnockdown
+struct FHEShellKnockdown
 {
 	/**
 	 * @param ShellType Only Shell_HE knocks soldiers over.

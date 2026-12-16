@@ -21,7 +21,7 @@ class UBulletFlyByDataAsset;
  * Sounds and tuning: the data asset in Project Settings > Game > RTS Audio Settings > Bullet Fly By Data.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBulletFlyByAudioSubsystem : public UTickableWorldSubsystem
+class UBulletFlyByAudioSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

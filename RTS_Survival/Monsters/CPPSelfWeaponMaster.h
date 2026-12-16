@@ -9,7 +9,7 @@
 
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
-class RTS_SURVIVAL_API UCPPSelfWeaponMaster : public UActorComponent
+class UCPPSelfWeaponMaster : public UActorComponent
 {
 	GENERATED_BODY()
 

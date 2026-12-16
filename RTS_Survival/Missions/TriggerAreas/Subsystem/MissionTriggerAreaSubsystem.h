@@ -10,7 +10,7 @@ class ATriggerArea;
  * @brief World subsystem that caches mission trigger area classes from developer settings for runtime spawning.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionTriggerAreaSubsystem : public UWorldSubsystem
+class UMissionTriggerAreaSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

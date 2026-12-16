@@ -14,7 +14,7 @@
  * Hand it with a route to AConvoy::StartConvoy; game modes pick the guard tier and a cargo multiplier.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UConvoyDefinition : public UPrimaryDataAsset
+class UConvoyDefinition : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

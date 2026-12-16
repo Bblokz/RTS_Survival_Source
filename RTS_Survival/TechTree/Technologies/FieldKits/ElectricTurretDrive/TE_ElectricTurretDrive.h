@@ -15,7 +15,7 @@ class ATankMaster;
  * turret speed) never wipe it, and turrets registered or swapped after research inherit it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_ElectricTurretDrive : public UTechnologyEffect
+class UTE_ElectricTurretDrive : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

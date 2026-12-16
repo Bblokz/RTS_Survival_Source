@@ -14,7 +14,7 @@ class UUnitVariantDataAsset;
  * the debug forced-variant list, is on that asset; add new variant properties there, not here.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Unit Variants"))
-class RTS_SURVIVAL_API UUnitVariantSettings : public UDeveloperSettings
+class UUnitVariantSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

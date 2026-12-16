@@ -10,7 +10,7 @@ class ATriggerArea;
  * @brief World subsystem that caches standalone trigger area classes for scripted trigger actors.
  */
 UCLASS()
-class RTS_SURVIVAL_API UScriptedTriggerAreaSubsystem : public UWorldSubsystem
+class UScriptedTriggerAreaSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

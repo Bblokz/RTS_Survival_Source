@@ -47,7 +47,7 @@ struct FCapturingTrucksDiagramParts
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_CapturingTrucksTakeover copies the spaced armour one).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CapturingTrucksTakeover : public UW_InfoTakeover
+class UW_CapturingTrucksTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

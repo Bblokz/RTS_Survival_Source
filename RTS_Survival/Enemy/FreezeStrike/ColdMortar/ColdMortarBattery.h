@@ -15,7 +15,7 @@ class UStaticMeshComponent;
 
 /** @brief RTS component of the Cold Mortar: a building in the unit lists, so the player's units find and attack it. */
 UCLASS()
-class RTS_SURVIVAL_API UColdMortarRTSComponent : public URTSComponent
+class UColdMortarRTSComponent : public URTSComponent
 {
 	GENERATED_BODY()
 
@@ -25,7 +25,7 @@ public:
 
 /** @brief Health component of the Cold Mortar: picks the health bar widget, which a Blueprint normally sets. */
 UCLASS()
-class RTS_SURVIVAL_API UColdMortarHealthComponent : public UHealthComponent
+class UColdMortarHealthComponent : public UHealthComponent
 {
 	GENERATED_BODY()
 
@@ -43,7 +43,7 @@ public:
  * @note Spawn with FRTSUnitOwnerSpawning::SpawnUnitForPlayer so the owner is known before BeginPlay.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AColdMortarBattery : public AHPActorObjectsMaster, public IAimOffsetProvider
+class AColdMortarBattery : public AHPActorObjectsMaster, public IAimOffsetProvider
 {
 	GENERATED_BODY()
 

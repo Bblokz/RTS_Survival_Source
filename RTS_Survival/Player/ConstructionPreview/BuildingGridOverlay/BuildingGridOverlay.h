@@ -16,7 +16,7 @@ class UMaterialInstanceDynamic;
  * @note RebuildGrid: call in blueprint after changing settings at runtime to rebuild the grid.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABuildingGridOverlay : public AActor
+class ABuildingGridOverlay : public AActor
 {
 	GENERATED_BODY()
 

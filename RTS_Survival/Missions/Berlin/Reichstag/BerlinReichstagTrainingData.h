@@ -43,7 +43,7 @@ struct FBerlinReichstagTrainingLevel
  * (BerlinMissionScripting.md section 10). Mission_Berlin_Arrival hands it to UBerlinReichstagTrainingSubsystem.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UBerlinReichstagTrainingData : public UPrimaryDataAsset
+class UBerlinReichstagTrainingData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@ class UAudioComponent;
  * Checks tanks and infantry of every player a few times a second; no collision or overlap setup is needed.
  */
 UCLASS(ClassGroup = (Audio), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSAmbientUnitDuckComponent : public UActorComponent
+class URTSAmbientUnitDuckComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

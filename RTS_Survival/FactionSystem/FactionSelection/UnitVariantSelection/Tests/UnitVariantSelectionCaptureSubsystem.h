@@ -37,7 +37,7 @@ enum class EUnitVariantSelectionCapturePhase : uint8
  * Never confirms, so the player profile is not written. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UUnitVariantSelectionCaptureSubsystem : public UTickableWorldSubsystem
+class UUnitVariantSelectionCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

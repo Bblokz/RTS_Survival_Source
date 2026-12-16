@@ -102,7 +102,7 @@ struct FFarLaunchSound
  * Far Launch Audio Data.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UFarLaunchAudioDataAsset : public UDataAsset
+class UFarLaunchAudioDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

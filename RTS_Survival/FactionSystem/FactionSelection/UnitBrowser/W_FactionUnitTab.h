@@ -17,7 +17,7 @@ class UW_FactionUnitBrowser;
  * builds its own widget tree and tells the browser when it is clicked.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionUnitTab : public UUserWidget
+class UW_FactionUnitTab : public UUserWidget
 {
 	GENERATED_BODY()
 

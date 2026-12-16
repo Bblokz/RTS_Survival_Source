@@ -132,7 +132,7 @@ struct FGunPitShellCarrySettings
  * @note OnGunFired: call from the turret blueprint's PlaySingleFireAnimation.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UGunPitCrewComponent : public UActorComponent
+class UGunPitCrewComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

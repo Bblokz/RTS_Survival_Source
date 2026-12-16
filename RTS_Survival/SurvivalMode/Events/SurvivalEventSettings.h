@@ -114,7 +114,7 @@ struct FSurvivalConvoyRouteSettings
  * Loaded by USurvivalEventSubsystem from DA_SurvivalEventSettings; the C++ defaults are the shipped values.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurvivalEventSettings : public UPrimaryDataAsset
+class USurvivalEventSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

@@ -20,7 +20,7 @@ class UWidget;
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_DocumentTakeover copies the spaced armour one).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DocumentTakeover : public UW_InfoTakeover
+class UW_DocumentTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

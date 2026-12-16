@@ -53,7 +53,7 @@ struct FResourcePickupSettings
  * @brief Place this pickup in a level and assign pickup settings in BP to grant resources to the player on overlap.
  */
 UCLASS()
-class RTS_SURVIVAL_API AResourcePickup : public AItemsMaster
+class AResourcePickup : public AItemsMaster
 {
 	GENERATED_BODY()
 

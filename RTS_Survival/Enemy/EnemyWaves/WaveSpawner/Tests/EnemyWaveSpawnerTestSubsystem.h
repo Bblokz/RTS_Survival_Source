@@ -20,7 +20,7 @@ struct FFormationData;
  * Writes Saved/EnemyWaveSpawnerTest/results.txt and quits. Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyWaveSpawnerTestSubsystem : public UTickableWorldSubsystem
+class UEnemyWaveSpawnerTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

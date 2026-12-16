@@ -12,7 +12,7 @@
  * Input volumes pass through unchanged so designers can compose marking with their existing graph flow.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGMarkVolumesInLandscapeSettings : public UPCGSettings
+class UPCGMarkVolumesInLandscapeSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

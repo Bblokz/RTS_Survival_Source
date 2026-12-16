@@ -52,7 +52,7 @@ enum class ETrenchPositionCrewTestStep : uint8
  * Logs RTS_TRENCH_POSITION_CREW_TEST; the last line holds RESULT PASS or FAIL. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrenchPositionCrewTestSubsystem : public UTickableWorldSubsystem
+class UTrenchPositionCrewTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

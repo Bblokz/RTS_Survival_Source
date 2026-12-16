@@ -45,7 +45,7 @@ struct FTWTeamColorBxpTestSubject
  * Run with Tools/TeamColor/run_team_weapon_team_color_test.sh. See Docs/Rendering/TeamColorShaders.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTeamWeaponTeamColorTestSubsystem : public UTickableWorldSubsystem
+class UTeamWeaponTeamColorTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -138,7 +138,7 @@ static float Global_GetResistanceMultiplierFromPlate(
 
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UArmor : public UBoxComponent
+class UArmor : public UBoxComponent
 {
 	GENERATED_BODY()
 

@@ -18,7 +18,7 @@ class ACharacterObjectsMaster;
  * @note SetSquadHealthComponent: called by the Squad Controller once all units are known/loaded.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API USquadUnitHealthComponent : public UHealthComponent
+class USquadUnitHealthComponent : public UHealthComponent
 {
 	GENERATED_BODY()
 

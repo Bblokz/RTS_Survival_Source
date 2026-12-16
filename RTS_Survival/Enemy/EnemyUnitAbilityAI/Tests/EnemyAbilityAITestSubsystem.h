@@ -39,7 +39,7 @@ struct FEnemyAbilityAITestFormationWatch
  * Started with -EnemyAbilityAIValidate; logs RTS_ENEMY_ABILITY_AI_TEST. Not in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyAbilityAITestSubsystem : public UTickableWorldSubsystem
+class UEnemyAbilityAITestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

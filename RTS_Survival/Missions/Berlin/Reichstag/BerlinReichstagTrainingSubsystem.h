@@ -34,7 +34,7 @@ struct FBerlinReichstagUnitGroup
  * @note StartReichstagTraining: call once at mission start (Mission_Berlin_Arrival, SetUpReichstagTraining).
  */
 UCLASS()
-class RTS_SURVIVAL_API UBerlinReichstagTrainingSubsystem : public UWorldSubsystem
+class UBerlinReichstagTrainingSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

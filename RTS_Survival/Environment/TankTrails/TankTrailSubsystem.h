@@ -41,7 +41,7 @@ struct FTankTrailStats
  * Active when the landscape material has TankTrailStrength above zero; rts.TankTrails 0 turns it off at runtime.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTankTrailSubsystem : public UTickableWorldSubsystem
+class UTankTrailSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

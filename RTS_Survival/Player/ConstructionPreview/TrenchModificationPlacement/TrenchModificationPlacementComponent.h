@@ -36,7 +36,7 @@ struct FTrenchModificationPlacementTarget
  * Lives on the player controller, which routes the clicks of its trench position preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UTrenchModificationPlacementComponent : public UActorComponent
+class UTrenchModificationPlacementComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

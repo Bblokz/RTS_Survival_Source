@@ -12,7 +12,7 @@
  * The reload montage keys the loading elevation itself and raises B4_LoadingElevation meanwhile.
  */
 UCLASS()
-class RTS_SURVIVAL_API UB4HowitzerPitAnimInstance : public UGunPitAnimInstance
+class UB4HowitzerPitAnimInstance : public UGunPitAnimInstance
 {
 	GENERATED_BODY()
 

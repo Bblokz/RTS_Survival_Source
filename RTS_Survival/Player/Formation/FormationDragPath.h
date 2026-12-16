@@ -7,7 +7,7 @@
  * The formation controller spreads the selected units along it and the move preview draws it.
  * Start it on the button press and feed it the cursor location every tick until release.
  */
-struct RTS_SURVIVAL_API FFormationDragPath
+struct FFormationDragPath
 {
 	void Start(const FVector& StartLocation);
 	void Reset();

@@ -10,7 +10,7 @@ class ATriggerArea;
  * @brief Designer-configured trigger area classes used by mission-driven volume spawning.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Mission Trigger Areas"))
-class RTS_SURVIVAL_API UMissionTriggerAreaSettings : public UDeveloperSettings
+class UMissionTriggerAreaSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

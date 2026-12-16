@@ -28,7 +28,7 @@ enum class EEnemyAirWarningResult : uint8
  * manager fires; lines and timing come from UEnemyAirWarningSettings.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyAirWarningSubsystem : public UWorldSubsystem
+class UEnemyAirWarningSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

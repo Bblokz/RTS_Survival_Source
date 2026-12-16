@@ -70,7 +70,7 @@ struct FWorldDivisionTankSlot
  * Without any loadable tank mesh it shows nothing and the Blueprint's own look stays.
  */
 UCLASS(ClassGroup=(WorldCampaign))
-class RTS_SURVIVAL_API UWorldDivisionTankFormation : public UActorComponent
+class UWorldDivisionTankFormation : public UActorComponent
 {
 	GENERATED_BODY()
 

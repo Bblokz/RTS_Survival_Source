@@ -41,7 +41,7 @@ namespace IntroCinematicHudLayout
  * countdown. UIntroCinematicSubsystem shows it with UW_CinematicOverlay::ShowForSequence.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_IntroCinematicSubtitles : public UW_CinematicOverlay
+class UW_IntroCinematicSubtitles : public UW_CinematicOverlay
 {
 	GENERATED_BODY()
 
@@ -59,7 +59,7 @@ protected:
  * UIntroCinematicSubsystem creates it and calls ShowCuesAtTime every frame.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_IntroCinematicHud : public UUserWidget
+class UW_IntroCinematicHud : public UUserWidget
 {
 	GENERATED_BODY()
 

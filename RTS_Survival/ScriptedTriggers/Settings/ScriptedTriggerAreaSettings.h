@@ -10,7 +10,7 @@ class ATriggerArea;
  * @brief Designer-configured trigger area classes used by standalone scripted trigger actors.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Scripted Trigger Areas"))
-class RTS_SURVIVAL_API UScriptedTriggerAreaSettings : public UDeveloperSettings
+class UScriptedTriggerAreaSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

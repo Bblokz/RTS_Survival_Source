@@ -17,7 +17,7 @@ class USizeBox;
  * vehicle module icons for transports (ModuleBox added at runtime when the Blueprint has none).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_GarrisonHealthBar : public UW_HealthBar
+class UW_GarrisonHealthBar : public UW_HealthBar
 {
 	GENERATED_BODY()
 

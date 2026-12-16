@@ -11,7 +11,7 @@ class UGrappleComponent;
 
 /** @brief Exercises the grapple command card, preview, traversal and wall restriction in a packaged test world. */
 UCLASS()
-class RTS_SURVIVAL_API UGrappleTestSubsystem : public UTickableWorldSubsystem
+class UGrappleTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 public:

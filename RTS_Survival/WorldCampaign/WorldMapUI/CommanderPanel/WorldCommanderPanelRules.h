@@ -41,7 +41,7 @@ enum class EWorldCommanderPickedThing : uint8
 /**
  * @brief The click the panel turns into a map ability target; only the fields that fit Thing are set.
  */
-struct RTS_SURVIVAL_API FWorldCommanderPickCandidate
+struct FWorldCommanderPickCandidate
 {
 	EWorldCommanderPickedThing Thing = EWorldCommanderPickedThing::Nothing;
 	FGuid AnchorKey;

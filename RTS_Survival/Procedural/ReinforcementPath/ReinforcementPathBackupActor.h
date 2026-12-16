@@ -14,7 +14,7 @@ class USceneComponent;
  * Derived Blueprint classes are discovered by the Get Reinforcement Path Backup Actor Data node as well.
  */
 UCLASS(BlueprintType, Blueprintable)
-class RTS_SURVIVAL_API AReinforcementPathBackupActor : public AActor
+class AReinforcementPathBackupActor : public AActor
 {
 	GENERATED_BODY()
 

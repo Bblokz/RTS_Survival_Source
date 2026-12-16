@@ -11,7 +11,7 @@
  * never takes keyboard focus, so the RTS hotkeys keep working. Built by UW_Mission in C++.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionObjectivePlateButton : public UButton
+class UMissionObjectivePlateButton : public UButton
 {
 	GENERATED_BODY()
 

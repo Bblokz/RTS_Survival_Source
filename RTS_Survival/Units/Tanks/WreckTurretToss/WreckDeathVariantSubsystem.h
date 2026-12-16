@@ -28,7 +28,7 @@ struct FWreckDebrisBurstSinkState
  * Used by ATankMaster when it spawns a regular-death wreck; nothing to set up.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWreckDeathVariantSubsystem : public UWorldSubsystem
+class UWreckDeathVariantSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

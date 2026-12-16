@@ -15,7 +15,7 @@ class ATankMaster;
  * @brief Behaviour applied during low energy that slows turret rotation while still modifying weapons.
  */
 UCLASS()
-class RTS_SURVIVAL_API ULowEnergyBehaviour : public UBehaviourWeapon
+class ULowEnergyBehaviour : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

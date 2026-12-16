@@ -17,7 +17,7 @@ class UMainGameUI;
  * @note this widget is at the same place as the TrainingDescription And ActionUI.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BxpDescription : public UUserWidget
+class UW_BxpDescription : public UUserWidget
 {
 	GENERATED_BODY()
 

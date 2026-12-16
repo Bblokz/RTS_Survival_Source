@@ -15,7 +15,7 @@ class USceneComponent;
  * Provides a lightweight API so gameplay code can request pooled fire effects.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSFireSubsystem : public UWorldSubsystem
+class URTSFireSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

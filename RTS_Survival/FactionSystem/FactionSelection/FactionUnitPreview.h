@@ -10,7 +10,7 @@
  * @brief Placement actor used in the faction selection map to mark where preview units should spawn.
  */
 UCLASS()
-class RTS_SURVIVAL_API AFactionUnitPreview : public AActor
+class AFactionUnitPreview : public AActor
 {
 	GENERATED_BODY()
 

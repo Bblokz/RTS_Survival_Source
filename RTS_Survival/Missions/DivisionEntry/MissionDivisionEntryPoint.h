@@ -42,7 +42,7 @@ struct FMissionDivisionQueuedEntry
  * Waypoints, which are local to this actor and edited with the 3D widget).
  */
 UCLASS()
-class RTS_SURVIVAL_API AMissionDivisionEntryPoint : public AEnemyPlacementActor
+class AMissionDivisionEntryPoint : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

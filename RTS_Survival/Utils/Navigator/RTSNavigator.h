@@ -8,7 +8,7 @@
 #include "RTSNavigator.generated.h"
 
 
-class RTS_SURVIVAL_API UVehiclePathFollowingComponent;
+class UVehiclePathFollowingComponent;
 
 USTRUCT()
 struct FVehicleAgent
@@ -26,9 +26,9 @@ struct FVehicleAgent
 	
 };
 
-class RTS_SURVIVAL_API UVehiclePathFollowingComponent;
+class UVehiclePathFollowingComponent;
 UCLASS()
-class RTS_SURVIVAL_API ARTSNavigator : public AActorObjectsMaster
+class ARTSNavigator : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

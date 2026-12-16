@@ -12,7 +12,7 @@ class UNiagaraSystem;
  * Notifies when the left foot touches the ground.
  */
 UCLASS()
-class RTS_SURVIVAL_API ULeftFootDownNotify : public UAnimNotify
+class ULeftFootDownNotify : public UAnimNotify
 {
     GENERATED_BODY()
 
@@ -26,7 +26,7 @@ public:
  * Notifies when the right foot touches the ground.
  */
 UCLASS()
-class RTS_SURVIVAL_API URightFootDownNotify : public UAnimNotify
+class URightFootDownNotify : public UAnimNotify
 {
     GENERATED_BODY()
 

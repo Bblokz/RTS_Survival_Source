@@ -14,7 +14,7 @@ class UWorld;
  * @brief Arc-length view of a route: the column is placed and measured by distance along it.
  * Built once per convoy from FConvoyRoute::Points; all queries are 2D (Z is taken from the points).
  */
-struct RTS_SURVIVAL_API FConvoyRoutePolyline
+struct FConvoyRoutePolyline
 {
 	void Build(const TArray<FVector>& InPoints);
 
@@ -51,7 +51,7 @@ private:
 
 /** @brief Builds convoy routes that stay drivable for heavy vehicles; usable from any game mode or Blueprint. */
 UCLASS()
-class RTS_SURVIVAL_API UConvoyRouteLibrary : public UBlueprintFunctionLibrary
+class UConvoyRouteLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

@@ -9,7 +9,7 @@ class UBulletStreamComponent;
 
 /** @brief Use for sustained bursts whose entire presentation lives on one mount. */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateBulletStream : public UWeaponState
+class UWeaponStateBulletStream : public UWeaponState
 {
 	GENERATED_BODY()
 

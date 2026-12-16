@@ -13,7 +13,7 @@
  * type in the workshop Blueprint.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldWorkshopRepairBehaviour : public UTickingHealBehaviour
+class UFieldWorkshopRepairBehaviour : public UTickingHealBehaviour
 {
 	GENERATED_BODY()
 

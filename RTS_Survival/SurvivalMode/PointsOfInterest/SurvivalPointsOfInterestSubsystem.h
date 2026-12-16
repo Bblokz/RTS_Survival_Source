@@ -88,7 +88,7 @@ enum class ESurvivalPOIGenerationState : uint8
  * subsystem for the plan and the spawning. Everything it spawns carries the actor tag SurvivalPOI.
  */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalPointsOfInterestSubsystem : public UWorldSubsystem
+class USurvivalPointsOfInterestSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

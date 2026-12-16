@@ -20,7 +20,7 @@ class UBulletFlyByAudioSubsystem;
 struct FSoA_SmallArmsProjectilesPool;
 
 UCLASS()
-class RTS_SURVIVAL_API ASmallArmsProjectileManager : public AActor
+class ASmallArmsProjectileManager : public AActor
 {
 	GENERATED_BODY()
 

@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTaskObtainResources : public UBTTaskNode
+class UTaskObtainResources : public UBTTaskNode
 {
 	GENERATED_BODY()
 

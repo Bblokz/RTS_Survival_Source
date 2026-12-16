@@ -59,7 +59,7 @@ struct FBarrageClipBattery
  * WESPE_BARRAGE_CLIP. Quits when done.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWespeBarrageClipCaptureSubsystem : public UTickableWorldSubsystem
+class UWespeBarrageClipCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

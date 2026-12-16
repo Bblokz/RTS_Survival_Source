@@ -29,7 +29,7 @@ enum class ESniperWeaponTestStep : uint8
  * Map tests only: compiles to nothing without RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API USniperWeaponTestSubsystem : public UTickableWorldSubsystem
+class USniperWeaponTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

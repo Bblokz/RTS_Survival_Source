@@ -47,7 +47,7 @@ enum class EAoeTargets : uint8
  * Hostile and allied AI players share one object channel, so such an effect checks the owner of every unit it finds.
  * The ETriggerOverlapLogic entry points stay for authored and mission callers, where "Enemy" means any AI player.
  */
-struct RTS_SURVIVAL_API FAoeInstigator
+struct FAoeInstigator
 {
 	int32 OwningPlayer = 0;
 	EAoeTargets Targets = EAoeTargets::Hostiles;
@@ -66,7 +66,7 @@ struct RTS_SURVIVAL_API FAoeInstigator
 /**
  * @brief Utility struct providing async area-of-effect helpers for damage and behaviours.
  */
-struct RTS_SURVIVAL_API FRTS_AOE
+struct FRTS_AOE
 {
 	FRTS_AOE();
 	~FRTS_AOE();

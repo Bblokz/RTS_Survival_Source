@@ -30,7 +30,7 @@ struct FInitWeaponStateMultiProjectile : public FInitWeaponStateProjectile
  * - Plays launch SFX once; spawns muzzle VFX/smoke at every socket; spawns one shell case.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateMultiProjectile : public UWeaponStateProjectile
+class UWeaponStateMultiProjectile : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
 

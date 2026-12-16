@@ -54,7 +54,7 @@ struct FDivisionTimerPanelArrivalTracking
  * and back in when no division waits any more; maps without a mission manager never show it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DivisionEntryTimerPanel : public UUserWidget
+class UW_DivisionEntryTimerPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -25,7 +25,7 @@ class UVerticalBox;
  * widget tree, so it works without a Blueprint child; the game keeps running and only the cards take the mouse.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalRewardPicker : public UUserWidget
+class UW_SurvivalRewardPicker : public UUserWidget
 {
 	GENERATED_BODY()
 

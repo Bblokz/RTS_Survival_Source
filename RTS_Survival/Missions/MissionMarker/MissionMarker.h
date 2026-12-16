@@ -12,7 +12,7 @@ class UW_MissionMarker;
  * @brief Actor marker that keeps an associated UI widget positioned on-screen for mission objectives.
  */
 UCLASS()
-class RTS_SURVIVAL_API AMissionMarker : public AActor
+class AMissionMarker : public AActor
 {
 	GENERATED_BODY()
 

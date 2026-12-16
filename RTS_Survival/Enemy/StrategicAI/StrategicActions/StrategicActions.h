@@ -24,7 +24,7 @@ enum class ESubtypeAction : uint8
  * @brief Used as instanced tree entries that score and gate strategic AI commands.
  */
 UCLASS(Abstract, BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStrategicAISubAction : public UObject
+class UStrategicAISubAction : public UObject
 {
 	GENERATED_BODY()
 
@@ -219,7 +219,7 @@ private:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_AttackMoveToPlayerUnits final : public UStrategicAISubAction
+class USubAction_AttackMoveToPlayerUnits final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -230,7 +230,7 @@ public:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_AttackMoveToPlayerHQ final : public UStrategicAISubAction
+class USubAction_AttackMoveToPlayerHQ final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -241,7 +241,7 @@ public:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_AttackMoveToPlayerResourceBuildings final : public UStrategicAISubAction
+class USubAction_AttackMoveToPlayerResourceBuildings final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -252,7 +252,7 @@ public:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_AttackSpecificPoints final : public UStrategicAISubAction
+class USubAction_AttackSpecificPoints final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -274,7 +274,7 @@ public:
  * @brief Configures base-defense execution so tanks hold points while Hazmats build nearby obstacles.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_DefendBase final : public UStrategicAISubAction
+class USubAction_DefendBase final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -294,7 +294,7 @@ private:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_DefendImportantMissionPoint final : public UStrategicAISubAction
+class USubAction_DefendImportantMissionPoint final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -305,7 +305,7 @@ public:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_LightTanksAttackPlayerUnits final : public UStrategicAISubAction
+class USubAction_LightTanksAttackPlayerUnits final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -316,7 +316,7 @@ public:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_HeavyTankPushPlayerBaseOrUnits final : public UStrategicAISubAction
+class USubAction_HeavyTankPushPlayerBaseOrUnits final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 
@@ -327,7 +327,7 @@ public:
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API USubAction_FlankPlayerHeavies final : public UStrategicAISubAction
+class USubAction_FlankPlayerHeavies final : public UStrategicAISubAction
 {
 	GENERATED_BODY()
 

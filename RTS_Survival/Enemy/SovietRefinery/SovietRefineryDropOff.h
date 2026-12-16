@@ -13,7 +13,7 @@
  * @note Only exposes the protected init so the refinery component can configure it from C++.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API USovietRefineryDropOff : public UResourceDropOff
+class USovietRefineryDropOff : public UResourceDropOff
 {
 	GENERATED_BODY()
 

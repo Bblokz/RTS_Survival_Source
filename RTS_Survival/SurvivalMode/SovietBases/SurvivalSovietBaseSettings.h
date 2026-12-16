@@ -21,7 +21,7 @@ class UPCGGraphInterface;
  * writes them into the asset, and from then on the asset alone decides.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurvivalSovietBaseSettings : public UPrimaryDataAsset
+class USurvivalSovietBaseSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

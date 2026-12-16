@@ -61,7 +61,7 @@ struct FBerlinAlarmLines
  * patrols, the air-landed patrols) to attack the player HQ for good.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UMission_BerlinStayUndetected : public UMissionBase
+class UMission_BerlinStayUndetected : public UMissionBase
 {
 	GENERATED_BODY()
 

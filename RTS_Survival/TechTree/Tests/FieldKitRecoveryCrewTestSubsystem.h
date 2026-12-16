@@ -45,7 +45,7 @@ enum class EFieldKitRecoveryCrewTestPhase : uint8
  * Logs RTS_RECOVERYCREW_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitRecoveryCrewTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitRecoveryCrewTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

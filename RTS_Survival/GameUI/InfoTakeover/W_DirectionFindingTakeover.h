@@ -15,7 +15,7 @@
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_DirectionFindingTakeover copies the Dig In one).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DirectionFindingTakeover : public UW_ClipInfoTakeover
+class UW_DirectionFindingTakeover : public UW_ClipInfoTakeover
 {
 	GENERATED_BODY()
 

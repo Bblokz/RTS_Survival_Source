@@ -9,7 +9,7 @@
 #include "W_TurnCounter.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API UW_TurnCounter : public UUserWidget
+class UW_TurnCounter : public UUserWidget
 {
 	GENERATED_BODY()
 

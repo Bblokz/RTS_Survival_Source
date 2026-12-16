@@ -18,7 +18,7 @@ struct FWreckPartFlightSettings;
  * When the ammunition cooked off as well, the turret toss owns the big explosion and this only adds the fuel fire.
  */
 UCLASS(ClassGroup=(RTS))
-class RTS_SURVIVAL_API UWreckEngineFireDeathComponent : public UActorComponent
+class UWreckEngineFireDeathComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

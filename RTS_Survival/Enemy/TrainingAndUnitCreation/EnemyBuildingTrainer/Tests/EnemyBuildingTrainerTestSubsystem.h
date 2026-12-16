@@ -114,7 +114,7 @@ struct FEnemyBuildingTrainerTestCase
  * Log lines start with RTS_EBT; the last one is RTS_EBT RESULT PASS|FAIL.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyBuildingTrainerTestSubsystem : public UTickableWorldSubsystem
+class UEnemyBuildingTrainerTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

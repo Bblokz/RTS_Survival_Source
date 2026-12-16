@@ -51,7 +51,7 @@ struct FRTSShowcaseSessionSettings
  * which quits when done. The world is frozen after a warm-up so units hold their pose between shots.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSShowcaseCaptureSubsystem : public UTickableWorldSubsystem
+class URTSShowcaseCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

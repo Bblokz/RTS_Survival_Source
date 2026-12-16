@@ -17,7 +17,7 @@ class USkeletalMeshComponent;
  * clip's root motion (the clip's root is locked in place on the mesh), so the timing holds off screen too.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ACrewEscapeProxy : public AActor
+class ACrewEscapeProxy : public AActor
 {
 	GENERATED_BODY()
 

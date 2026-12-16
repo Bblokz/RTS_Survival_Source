@@ -53,7 +53,7 @@ struct FWorldFogRoadRibbon
  * baseline is always a valid fallback and the relaxation loop is guaranteed to terminate.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldConnectionSplineRenderer : public AActor
+class AWorldConnectionSplineRenderer : public AActor
 {
 	GENERATED_BODY()
 

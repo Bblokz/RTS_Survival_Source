@@ -17,7 +17,7 @@ class UEmbeddedTurretMountComponent;
  * The constructor sets the MG 42 hatch gunner kit; a Blueprint child can set another kit technology and tank list.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_EmbeddedGunnerKit : public UTechnologyEffect
+class UTE_EmbeddedGunnerKit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

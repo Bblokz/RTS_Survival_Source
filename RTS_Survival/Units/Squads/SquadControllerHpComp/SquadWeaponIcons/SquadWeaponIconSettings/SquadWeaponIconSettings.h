@@ -38,7 +38,7 @@ struct FSquadWeaponIconSettingsData
  * 
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Squad Weapon Icons"))
-class RTS_SURVIVAL_API USquadWeaponIconSettings : public UDeveloperSettings
+class USquadWeaponIconSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@ class ASquadController;
  * weapons already in the field. Squads trained later get the card through the tech manager.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_RifleGrenadeKit : public UTechnologyEffect
+class UTE_RifleGrenadeKit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

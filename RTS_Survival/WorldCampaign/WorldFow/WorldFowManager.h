@@ -24,7 +24,7 @@ class UWorldMapFowComponent;
  * Refreshes itself when an anchor is cleared; call RefreshWorldFow after changing reveal sources (watch posts).
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldFowManager : public AActor
+class AWorldFowManager : public AActor
 {
 	GENERATED_BODY()
 

@@ -22,7 +22,7 @@ class USkirmishMapDefinition;
  * controllers play as authored.
  */
 UCLASS()
-class RTS_SURVIVAL_API USkirmishMatchSubsystem : public UWorldSubsystem
+class USkirmishMatchSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

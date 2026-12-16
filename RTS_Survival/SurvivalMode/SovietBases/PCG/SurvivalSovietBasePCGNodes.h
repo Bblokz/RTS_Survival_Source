@@ -38,7 +38,7 @@ enum class ESurvivalSovietPlanStage : uint8
  * @note Spawned at runtime only; never placed in a level.
  */
 UCLASS(NotPlaceable, Transient)
-class RTS_SURVIVAL_API ASurvivalSovietBasePCGVolume : public AActor
+class ASurvivalSovietBasePCGVolume : public AActor
 {
 	GENERATED_BODY()
 
@@ -73,7 +73,7 @@ private:
  * @note Does nothing outside a graph run by ASurvivalSovietBasePCGVolume.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSovietBaseSiteSettings : public UPCGSettings
+class UPCGSovietBaseSiteSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 
@@ -96,7 +96,7 @@ protected:
  * spawn node builds; filter or drop a Placed output in the graph and that content is not built.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSovietBaseStageSettings : public UPCGSettings
+class UPCGSovietBaseStageSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 
@@ -122,7 +122,7 @@ protected:
  * when the base stands. Roads arrive as point chains (attributes Road, RoadKind, RoadWidth).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSovietBaseSpawnSettings : public UPCGSettings
+class UPCGSovietBaseSpawnSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

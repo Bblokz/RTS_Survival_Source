@@ -14,7 +14,7 @@ class AUT_ErrorReportManager;
  * @note ReportError: call from Blueprint to post an error with message and world location.
  */
 UCLASS()
-class RTS_SURVIVAL_API AErrorReportingActor : public AActor
+class AErrorReportingActor : public AActor
 {
 	GENERATED_BODY()
 

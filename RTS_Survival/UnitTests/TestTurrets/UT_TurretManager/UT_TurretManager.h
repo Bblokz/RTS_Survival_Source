@@ -34,7 +34,7 @@ struct FSpawnedTurretInfo
  * around each turret. Tracks which are destroyed, etc.
  */
 UCLASS()
-class RTS_SURVIVAL_API AUT_TurretManager : public AActor
+class AUT_TurretManager : public AActor
 {
 	GENERATED_BODY()
 	

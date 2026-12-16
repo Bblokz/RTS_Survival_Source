@@ -16,7 +16,7 @@
  * Spawned by UBarbedWirePlacementComponent when the player picks the hedgehog line.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSHedgehogLine : public ARTSBarbedWireLine
+class ARTSHedgehogLine : public ARTSBarbedWireLine
 {
 	GENERATED_BODY()
 

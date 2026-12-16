@@ -20,15 +20,15 @@ class UPlayerResourceManager;
 class UW_TrainingDescription;
 enum class ETechnology : uint8;
 class UMainGameUI;
-class RTS_SURVIVAL_API UTrainerComponent;
-class RTS_SURVIVAL_API UW_TrainingItem;
+class UTrainerComponent;
+class UW_TrainingItem;
 struct FTrainingQueueItem;
 
 /**
  * @brief Manages the training menu and interacts with trainer components.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrainingMenuManager : public UObject
+class UTrainingMenuManager : public UObject
 {
 	GENERATED_BODY()
 

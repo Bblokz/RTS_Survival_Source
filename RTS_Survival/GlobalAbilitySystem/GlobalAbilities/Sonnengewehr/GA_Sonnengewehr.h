@@ -18,7 +18,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnSonnengewehrBeamSpawned, UGlobalAbility*
  * longest sweep. Enemy AI and missions give a point: the strip is then centred on it at the longest length.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_Sonnengewehr : public UGlobalAbility
+class UGA_Sonnengewehr : public UGlobalAbility
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@ class UStaticMesh;
  * or a blend between two clips with the same prop keeps one mesh alive instead of flickering.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTeamWeaponCrewPropComponent : public UStaticMeshComponent
+class UTeamWeaponCrewPropComponent : public UStaticMeshComponent
 {
 	GENERATED_BODY()
 
@@ -45,7 +45,7 @@ private:
  * authored with the animation and follows any play rate the reload stretch gives the montage.
  */
 UCLASS(meta = (DisplayName = "Team Weapon Crew Prop"))
-class RTS_SURVIVAL_API UAnimNotifyState_TeamWeaponCrewProp : public UAnimNotifyState
+class UAnimNotifyState_TeamWeaponCrewProp : public UAnimNotifyState
 {
 	GENERATED_BODY()
 

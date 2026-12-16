@@ -52,7 +52,7 @@ struct FEnemyHarvestTestHarvester
  * Logs RTS_ENEMY_HARVEST_TEST ... RESULT PASS|FAIL; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyHarvestTestSubsystem : public UTickableWorldSubsystem
+class UEnemyHarvestTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

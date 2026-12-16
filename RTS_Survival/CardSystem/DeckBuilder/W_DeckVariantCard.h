@@ -32,7 +32,7 @@ enum class EDeckVariantCardPlace : uint8
  * variant is clipped onto. Builds its own widget tree; the menu's look supplies the art.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_DeckVariantCard : public UUserWidget
+class UW_DeckVariantCard : public UUserWidget
 {
 	GENERATED_BODY()
 

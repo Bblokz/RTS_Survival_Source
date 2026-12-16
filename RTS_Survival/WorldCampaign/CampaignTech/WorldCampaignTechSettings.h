@@ -31,7 +31,7 @@ enum class EWorldCampaignTechBranch : uint8
  * @brief Where one technology sits in the world-map tree and what it costs there.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignTechDefinition
+struct FWorldCampaignTechDefinition
 {
 	GENERATED_BODY()
 
@@ -56,7 +56,7 @@ struct RTS_SURVIVAL_API FWorldCampaignTechDefinition
  * world. The constructor holds the starting layout of the 25 campaign technologies.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignTechTable
+struct FWorldCampaignTechTable
 {
 	GENERATED_BODY()
 
@@ -95,7 +95,7 @@ enum class EWorldTechWheelNodeKind : uint8
  * extra key from any branch. The wheel is the campaign's authority for what can be bought.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldTechWheelNode
+struct FWorldTechWheelNode
 {
 	GENERATED_BODY()
 
@@ -142,7 +142,7 @@ struct RTS_SURVIVAL_API FWorldTechWheelNode
  * @brief The whole campaign tech wheel as plain data, so WorldCampaignTechWheel's rules can be tested without a world.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldTechWheel
+struct FWorldTechWheel
 {
 	GENERATED_BODY()
 
@@ -166,7 +166,7 @@ struct RTS_SURVIVAL_API FWorldTechWheel
  * so the wheel keeps its own copy here.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldTechWheelTechPresentation
+struct FWorldTechWheelTechPresentation
 {
 	GENERATED_BODY()
 
@@ -186,7 +186,7 @@ struct RTS_SURVIVAL_API FWorldTechWheelTechPresentation
  * defaults.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldTechWheelPresentationTable
+struct FWorldTechWheelPresentationTable
 {
 	GENERATED_BODY()
 
@@ -209,7 +209,7 @@ private:
  * @brief Project settings page for the world-map tech tree (Config/DefaultGame.ini). Read through GetTechTable.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign Tech Tree"))
-class RTS_SURVIVAL_API UWorldCampaignTechSettings : public UDeveloperSettings
+class UWorldCampaignTechSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -31,7 +31,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnWorldAnchorCleared, const FGuid& /*Anchor
 /**
  * @brief What resolving the pending operation changed, so the caller can update the map and start the enemy turn.
  */
-struct RTS_SURVIVAL_API FWorldOperationResolution
+struct FWorldOperationResolution
 {
 	bool bWasResolved = false;
 	bool bWasVictory = false;
@@ -44,7 +44,7 @@ struct RTS_SURVIVAL_API FWorldOperationResolution
  * the state from here when it saves. Sibling managers that own one sub-struct edit it through GetMutableProgressState.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldCampaignProgressManager : public UActorComponent
+class UWorldCampaignProgressManager : public UActorComponent
 {
 	GENERATED_BODY()
 

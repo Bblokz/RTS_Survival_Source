@@ -47,7 +47,7 @@ struct FAircraftStrafeImpactEmitterSpawn
  * Only ticks on frames that have impacts to publish or to clear. Built by RTS.StrafeImpactVfx.BuildNiagaraSystem.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAircraftStrafeImpactBatcher : public UActorComponent
+class UAircraftStrafeImpactBatcher : public UActorComponent
 {
 	GENERATED_BODY()
 

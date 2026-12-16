@@ -31,7 +31,7 @@ enum class EWorldBatteryFireResult : uint8
 /**
  * @brief The numbers the fire mission rules need, copied from UWorldBatteryFireSettings so tests can set their own.
  */
-struct RTS_SURVIVAL_API FWorldBatteryFireNumbers
+struct FWorldBatteryFireNumbers
 {
 	float Range = 3000.f * WorldCampaignMapScale::DistanceScale;
 	int32 MissionsPerTurn = 1;
@@ -41,7 +41,7 @@ struct RTS_SURVIVAL_API FWorldBatteryFireNumbers
 /**
  * @brief What the rules need to know about the build node that wants to fire.
  */
-struct RTS_SURVIVAL_API FWorldBatteryFireBattery
+struct FWorldBatteryFireBattery
 {
 	bool bIsKnownNode = false;
 	EWorldBuildNodeState NodeState = EWorldBuildNodeState::Locked;
@@ -53,7 +53,7 @@ struct RTS_SURVIVAL_API FWorldBatteryFireBattery
 /**
  * @brief What the rules need to know about one division or convoy on the map.
  */
-struct RTS_SURVIVAL_API FWorldBatteryFireTarget
+struct FWorldBatteryFireTarget
 {
 	FGuid DivisionKey;
 	bool bExists = false;
@@ -67,7 +67,7 @@ struct RTS_SURVIVAL_API FWorldBatteryFireTarget
  * @brief Which roster entries a fire mission removes. Damage takes the last entries, so the casualties are the last
  * formation slots.
  */
-struct RTS_SURVIVAL_API FWorldBatteryFireCasualties
+struct FWorldBatteryFireCasualties
 {
 	int32 FirstDestroyedSlot = 0;
 	int32 DestroyedCount = 0;

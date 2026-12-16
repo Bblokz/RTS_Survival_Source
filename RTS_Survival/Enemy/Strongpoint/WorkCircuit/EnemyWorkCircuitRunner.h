@@ -25,7 +25,7 @@ enum class EEnemyWorkCircuitPhase : uint8
  * release and when it is cleared; the circuit also stops by itself when its squad fights or dies.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyWorkCircuitRunner : public UObject
+class UEnemyWorkCircuitRunner : public UObject
 {
 	GENERATED_BODY()
 

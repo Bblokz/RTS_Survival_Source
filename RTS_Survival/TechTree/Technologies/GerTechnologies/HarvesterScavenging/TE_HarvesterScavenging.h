@@ -14,7 +14,7 @@ class ATankMaster;
  * time applies; Scavenging Speed and Scavenging Reward also boost harvesters (the owner's pick, 2026-12-05).
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_HarvesterScavenging : public UTechnologyEffect
+class UTE_HarvesterScavenging : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

@@ -20,7 +20,7 @@ class UTrainingMenuManager;
  * of the type (its training menu opens); a right click moves the camera to the next one without selecting it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactoryQuickAccessButton : public UUserWidget
+class UW_FactoryQuickAccessButton : public UUserWidget
 {
 	GENERATED_BODY()
 

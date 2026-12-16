@@ -15,7 +15,7 @@ class AAircraftMaster;
 class ASmallArmsProjectileManager;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAircraftWeapon : public UActorComponent, public IWeaponOwner
+class UAircraftWeapon : public UActorComponent, public IWeaponOwner
 {
 	GENERATED_BODY()
 

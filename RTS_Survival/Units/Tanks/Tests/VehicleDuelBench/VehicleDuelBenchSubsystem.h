@@ -83,7 +83,7 @@ struct FVehicleDuelScenarioTotals
  * Map tests only: the body compiles to nothing without RTS_WITH_MAP_TESTS (every shipping build).
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleDuelBenchSubsystem : public UTickableWorldSubsystem
+class UVehicleDuelBenchSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

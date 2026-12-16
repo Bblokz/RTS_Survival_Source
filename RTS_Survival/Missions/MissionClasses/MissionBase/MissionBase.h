@@ -259,7 +259,7 @@ struct FMissionTeamWeaponSquadCallbackTracking
  * @note when no trigger is provided we simply immediately call the notify Mgr and UI update function.
  */
 UCLASS(Abstract, Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UMissionBase : public UObject
+class UMissionBase : public UObject
 {
 	GENERATED_BODY()
 

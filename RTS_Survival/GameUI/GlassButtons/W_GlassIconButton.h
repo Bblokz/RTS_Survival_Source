@@ -27,7 +27,7 @@ DECLARE_MULTICAST_DELEGATE(FOnGlassIconButtonClicked);
  * designer or created from C++. Set the three state textures; an action makes it work without any wiring.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_GlassIconButton : public UUserWidget
+class UW_GlassIconButton : public UUserWidget
 {
 	GENERATED_BODY()
 

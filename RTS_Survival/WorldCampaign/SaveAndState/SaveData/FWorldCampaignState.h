@@ -21,7 +21,7 @@
  * @brief Persistent anchor data used to reconstruct generated campaign map nodes.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignAnchorSaveData
+struct FWorldCampaignAnchorSaveData
 {
 	GENERATED_BODY()
 
@@ -36,7 +36,7 @@ struct RTS_SURVIVAL_API FWorldCampaignAnchorSaveData
  * @brief Persistent connection data used to restore graph topology between saved anchors.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignConnectionSaveData
+struct FWorldCampaignConnectionSaveData
 {
 	GENERATED_BODY()
 
@@ -54,7 +54,7 @@ struct RTS_SURVIVAL_API FWorldCampaignConnectionSaveData
  * @brief Persistent map item data used to restore promoted world objects on anchors.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignMapItemSaveData
+struct FWorldCampaignMapItemSaveData
 {
 	GENERATED_BODY()
 
@@ -99,7 +99,7 @@ struct RTS_SURVIVAL_API FWorldCampaignMapItemSaveData
  * @brief Persistent mobile division data restored separately from generated anchors.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldDivisionSaveData
+struct FWorldDivisionSaveData
 {
 	GENERATED_BODY()
 
@@ -141,7 +141,7 @@ struct RTS_SURVIVAL_API FWorldDivisionSaveData
  * @brief Save-only state for rebuilding the world campaign map independently from player UI/profile data.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignState
+struct FWorldCampaignState
 {
 	GENERATED_BODY()
 
@@ -194,7 +194,7 @@ struct RTS_SURVIVAL_API FWorldCampaignState
  * @brief Single save payload used so world state and player profile data are committed atomically.
  */
 UCLASS()
-class RTS_SURVIVAL_API USaveWorldCampaign : public USaveGame
+class USaveWorldCampaign : public USaveGame
 {
 	GENERATED_BODY()
 

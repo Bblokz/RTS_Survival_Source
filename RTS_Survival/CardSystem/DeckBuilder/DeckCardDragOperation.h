@@ -45,7 +45,7 @@ struct FDeckCardVariantsView
  * hands it to the deck builder menu, which decides what the drop means.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDeckCardDragOperation : public UDragDropOperation
+class UDeckCardDragOperation : public UDragDropOperation
 {
 	GENERATED_BODY()
 

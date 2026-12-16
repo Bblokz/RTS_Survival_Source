@@ -52,7 +52,7 @@ struct FOreTakeoverWatch
  * close the same way. Shots go to Saved/InfoTakeover/OreTakeovers/<height>p/. Grep ORE_TAKEOVERS. Restores and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UOreTakeoversValidateSubsystem : public UTickableWorldSubsystem
+class UOreTakeoversValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

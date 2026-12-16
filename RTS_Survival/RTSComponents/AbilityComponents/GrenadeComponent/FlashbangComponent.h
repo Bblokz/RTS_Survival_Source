@@ -10,7 +10,7 @@
 
 /** Four seconds from falling to standing, independent of shell knockdown duration. */
 UCLASS()
-class RTS_SURVIVAL_API UBehSquadConcussed : public UBehSquadKnockedDown
+class UBehSquadConcussed : public UBehSquadKnockedDown
 {
 	GENERATED_BODY()
 
@@ -27,7 +27,7 @@ private:
 
 /** One thrown flashbang with a separate command card and cooldown from the squad's other grenades. */
 UCLASS()
-class RTS_SURVIVAL_API UFlashbangComponent : public UGrenadeComponent
+class UFlashbangComponent : public UGrenadeComponent
 {
 	GENERATED_BODY()
 

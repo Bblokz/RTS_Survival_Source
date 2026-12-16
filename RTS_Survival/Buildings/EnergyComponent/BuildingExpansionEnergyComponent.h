@@ -13,7 +13,7 @@ class ABuildingExpansion;
  * @brief Energy component for building expansions that defers material caching until construction completes.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UBuildingExpansionEnergyComponent : public UEnergyComp
+class UBuildingExpansionEnergyComponent : public UEnergyComp
 {
 	GENERATED_BODY()
 

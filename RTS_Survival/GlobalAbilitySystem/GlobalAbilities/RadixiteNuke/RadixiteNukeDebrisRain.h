@@ -35,7 +35,7 @@ struct FRadixiteNukeDebrisStone
  * ARadixiteNuke at the blast with its assets loaded; one instanced mesh per stone mesh, no collision.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ARadixiteNukeDebrisRain : public AActor
+class ARadixiteNukeDebrisRain : public AActor
 {
 	GENERATED_BODY()
 

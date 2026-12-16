@@ -17,7 +17,7 @@ class UStaticMeshComponent;
  * walls onto defenders behind them; an order on an enemy vehicle fires shaped charges. Added by UTE_RifleGrenadeKit.
  */
 UCLASS()
-class RTS_SURVIVAL_API URifleGrenadeComponent : public UGrenadeComponent
+class URifleGrenadeComponent : public UGrenadeComponent
 {
 	GENERATED_BODY()
 

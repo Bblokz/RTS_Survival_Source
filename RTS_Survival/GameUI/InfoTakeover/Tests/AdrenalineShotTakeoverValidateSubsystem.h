@@ -34,7 +34,7 @@ enum class EAdrenalineShotTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep ADRENALINE_SHOT_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAdrenalineShotTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UAdrenalineShotTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

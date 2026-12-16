@@ -31,7 +31,7 @@ enum class EFieldDefenseFootprintCaseStep : uint8
  * checks that a planned defense reserves exactly those tiles. Run on a unit test map with -game.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldDefenseFootprintTestSubsystem : public UTickableWorldSubsystem
+class UFieldDefenseFootprintTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

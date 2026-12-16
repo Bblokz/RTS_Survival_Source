@@ -77,7 +77,7 @@ struct FBxpCraneRigSwing
  * the slew part at their rest pose), fill M_Stops and set M_BuiltBuildingMesh.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UBxpCraneRigComponent : public UActorComponent
+class UBxpCraneRigComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

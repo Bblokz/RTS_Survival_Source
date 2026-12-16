@@ -30,7 +30,7 @@ enum class EDugInContactWarningResult : uint8
  * played once every tank is released and the hooks cost one bool check per shot.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDugInContactWarningSubsystem : public UWorldSubsystem
+class UDugInContactWarningSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

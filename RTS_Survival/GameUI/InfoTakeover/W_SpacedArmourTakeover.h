@@ -38,7 +38,7 @@ struct FSpacedArmourTakeoverState
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_SpacedArmourTakeover copies the vehicle takeover).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SpacedArmourTakeover : public UW_InfoTakeover
+class UW_SpacedArmourTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

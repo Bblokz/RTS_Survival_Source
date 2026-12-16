@@ -18,7 +18,7 @@ enum class ETechnology : uint8;
  * @brief Factory helpers for creating requirement objects.
  * @note Requirements are created with the provided Outer. Pass GetTransientPackage() for ephemeral templates.
  */
-struct RTS_SURVIVAL_API FRTS_RequirementHelpers
+struct FRTS_RequirementHelpers
 {
 	/** @brief Create a tech requirement. */
 	static UTechRequirement* CreateTechRequirement(UObject* Outer, const ETechnology RequiredTechnology);

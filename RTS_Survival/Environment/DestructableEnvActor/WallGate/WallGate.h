@@ -60,7 +60,7 @@ enum class EWallGateNavMode : uint8
  * same defaults as on the Rus walls (owned by the enemy AI, not registered with the game state).
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UWallGateRTSComponent : public URTSComponent
+class UWallGateRTSComponent : public URTSComponent
 {
 	GENERATED_BODY()
 
@@ -98,7 +98,7 @@ struct FWallGateMotionState
  * the frame's wall collision and blocks navigation at the frame's collision boxes itself.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWallGate : public AWallActor
+class AWallGate : public AWallActor
 {
 	GENERATED_BODY()
 

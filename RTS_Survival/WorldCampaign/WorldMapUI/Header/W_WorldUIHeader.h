@@ -14,7 +14,7 @@ class UW_TurnCounter;
  * resources.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldUIHeader : public UUserWidget
+class UW_WorldUIHeader : public UUserWidget
 {
 	GENERATED_BODY()
 

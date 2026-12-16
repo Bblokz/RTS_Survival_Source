@@ -15,7 +15,7 @@ class UMaterialInterface;
  * "New Landscape" button uses, with heights and painted layer weights read from raw files.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSShortsLandscapeLibrary : public UBlueprintFunctionLibrary
+class URTSShortsLandscapeLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

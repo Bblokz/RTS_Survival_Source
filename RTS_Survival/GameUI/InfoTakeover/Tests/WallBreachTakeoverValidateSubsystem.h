@@ -34,7 +34,7 @@ enum class EWallBreachTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep WALL_BREACH_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWallBreachTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UWallBreachTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

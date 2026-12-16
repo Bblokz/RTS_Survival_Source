@@ -14,7 +14,7 @@
  * @brief Added to repair-capable squad units so repair commands can move, animate, and heal targets over time.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URepairComponent : public UActorComponent
+class URepairComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -56,7 +56,7 @@ struct FCaptureSettings
  * @brief Use to place capture points that show capture progress and respond to capture completion.
  */
 UCLASS()
-class RTS_SURVIVAL_API ACaptureActor : public ADestructableEnvActor, public ICaptureInterface, public IHealthBarOwner
+class ACaptureActor : public ADestructableEnvActor, public ICaptureInterface, public IHealthBarOwner
 {
 	GENERATED_BODY()
 

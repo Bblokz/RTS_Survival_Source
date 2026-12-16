@@ -26,7 +26,7 @@ class FMapSmokeTestLogCounter;
  * Not created in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMapSmokeTestSubsystem : public UTickableWorldSubsystem
+class UMapSmokeTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

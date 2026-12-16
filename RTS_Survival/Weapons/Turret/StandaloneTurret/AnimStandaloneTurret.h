@@ -12,7 +12,7 @@
  * The owning turret writes local yaw and pitch while the animation graph applies them to the weapon bones.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UAnimStandaloneTurret : public UTurretAnimInstance
+class UAnimStandaloneTurret : public UTurretAnimInstance
 {
 	GENERATED_BODY()
 };

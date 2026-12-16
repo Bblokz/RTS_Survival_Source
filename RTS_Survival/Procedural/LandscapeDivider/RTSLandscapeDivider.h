@@ -24,7 +24,7 @@ class ARTSBiome;
  * Each region is represented by a box component which is sized and positioned to cover the region.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSLandscapeDivider : public AActor
+class ARTSLandscapeDivider : public AActor
 {
 	GENERATED_BODY()
 

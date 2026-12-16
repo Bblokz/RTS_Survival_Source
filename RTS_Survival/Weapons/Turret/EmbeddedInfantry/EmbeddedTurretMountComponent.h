@@ -35,7 +35,7 @@ enum class EEmbeddedTurretMountMesh : uint8
  * @note Set EmbeddedTurretClasses and MountSocketName in the Blueprint component details.
  */
 UCLASS(ClassGroup = (RTS), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEmbeddedTurretMountComponent : public UActorComponent
+class UEmbeddedTurretMountComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

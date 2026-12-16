@@ -11,7 +11,7 @@ class UWallHoleDamageComponent;
 class UWallTankBreachComponent;
 
 UCLASS()
-class RTS_SURVIVAL_API AWallActor : public ADestructableEnvActor
+class AWallActor : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

@@ -35,7 +35,7 @@ struct FScriptedTriggerAreaRegistration
  * @brief Place or subclass this actor when you want self-contained trigger-driven Blueprint logic outside the mission system.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AScriptedTriggerActor : public AActor
+class AScriptedTriggerActor : public AActor
 {
 	GENERATED_BODY()
 

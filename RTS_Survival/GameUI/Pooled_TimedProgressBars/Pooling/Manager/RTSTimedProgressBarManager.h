@@ -15,7 +15,7 @@ class USceneComponent;
  * @brief Internal per-instance data tracked by the pool manager.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FRTSTimedProgressBarInstance
+struct FRTSTimedProgressBarInstance
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ struct RTS_SURVIVAL_API FRTSTimedProgressBarInstance
  * The world subsystem creates and ticks this manager; widgets never tick themselves.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSTimedProgressBarManager : public UObject
+class URTSTimedProgressBarManager : public UObject
 {
 	GENERATED_BODY()
 

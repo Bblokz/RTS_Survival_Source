@@ -14,7 +14,7 @@ class UWeaponStateFlameThrower;
  * @brief Weapon behaviour used to override flamethrower flame colors on eligible weapons.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehWeaponChangeFlameColor : public UBehaviourWeapon
+class UBehWeaponChangeFlameColor : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

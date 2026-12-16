@@ -41,7 +41,7 @@ struct FTankDigInRamTarget
  * of range with a closer one in range, then breaks cover and drives off. Logs RTS_TANKDIG lines and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTankDigInTestSubsystem : public UTickableWorldSubsystem
+class UTankDigInTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

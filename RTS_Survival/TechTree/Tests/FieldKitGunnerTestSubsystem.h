@@ -56,7 +56,7 @@ struct FFieldKitGunnerHostUnderTest
  * order. -FKCapture=<folder> saves pictures of every host. Logs RTS_FIELDKIT_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitGunnerTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitGunnerTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

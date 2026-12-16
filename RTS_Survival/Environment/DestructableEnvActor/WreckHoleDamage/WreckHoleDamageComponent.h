@@ -121,7 +121,7 @@ struct FWreckStruckSurface
  * @note Set MaterialMap (DA_WreckHoleMaterials) and DebrisMeshes once on the family's parent Blueprint.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWreckHoleDamageComponent : public UActorComponent
+class UWreckHoleDamageComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

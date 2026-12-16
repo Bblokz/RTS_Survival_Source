@@ -38,7 +38,7 @@ enum class ETrenchPositionPlacementTestStep : uint8
  * Logs RTS_TRENCH_POSITION_PLACEMENT_TEST; the last line holds RESULT PASS or FAIL. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrenchPositionPlacementTestSubsystem : public UTickableWorldSubsystem
+class UTrenchPositionPlacementTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

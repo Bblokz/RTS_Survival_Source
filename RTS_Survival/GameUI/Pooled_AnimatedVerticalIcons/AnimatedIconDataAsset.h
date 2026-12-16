@@ -10,7 +10,7 @@ class UW_RTSVerticalAnimatedIcon;
 
 /** @brief Keeps artwork and its presentation defaults together for each gameplay icon. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRTSVerticalAnimatedIconDefinition
+struct FRTSVerticalAnimatedIconDefinition
 {
 	GENERATED_BODY()
 
@@ -30,7 +30,7 @@ struct RTS_SURVIVAL_API FRTSVerticalAnimatedIconDefinition
 
 /** @brief Create one asset in the Content Browser and assign it in Project Settings > Game > Animated Icons. */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UAnimatedIconDataAsset : public UDataAsset
+class UAnimatedIconDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

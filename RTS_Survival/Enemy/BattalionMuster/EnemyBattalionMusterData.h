@@ -35,7 +35,7 @@ struct FEnemyBattalionMusterLevel
  * alarm; the C++ defaults below are the owner's 2026-12-09 lists).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UEnemyBattalionMusterData : public UPrimaryDataAsset
+class UEnemyBattalionMusterData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

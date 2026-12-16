@@ -20,7 +20,7 @@ class USquadUnitHealthComponent;
  *       - Units call OnUnitStateChanged to refresh their snapshot (with or without applying the delta again).
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API USquadHealthComponent : public UHealthComponent
+class USquadHealthComponent : public UHealthComponent
 {
 	GENERATED_BODY()
 

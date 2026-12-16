@@ -24,7 +24,7 @@ enum class EGliderDropTestPhase : uint8
  * into Saved/GliderDropTest and checks the tank drives out. Logs RTS_GLIDER_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGliderDropTestSubsystem : public UTickableWorldSubsystem
+class UGliderDropTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

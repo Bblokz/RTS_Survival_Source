@@ -13,7 +13,7 @@
  * GetSmokeLookAt for the track smoke; maps without a baked surface map answer EGroundSurfaceType::None.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGroundSurfaceSubsystem : public UWorldSubsystem
+class UGroundSurfaceSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

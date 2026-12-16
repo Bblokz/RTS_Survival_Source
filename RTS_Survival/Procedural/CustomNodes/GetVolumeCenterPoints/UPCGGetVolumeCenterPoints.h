@@ -17,7 +17,7 @@
  * - CenterBoundsMax: The maximum bounds for the computed center points.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGGetVolumeCenterPointsSettings : public UPCGSettings
+class UPCGGetVolumeCenterPointsSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

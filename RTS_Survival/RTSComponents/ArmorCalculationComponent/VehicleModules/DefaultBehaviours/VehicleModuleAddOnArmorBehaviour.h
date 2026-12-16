@@ -13,7 +13,7 @@
  * Assign it per state in the vehicle module asset; hits use pre-impact armor, later hits the new value.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UVehicleModuleAddOnArmorBehaviour : public UVehicleModuleBehaviour
+class UVehicleModuleAddOnArmorBehaviour : public UVehicleModuleBehaviour
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@ struct FEnemyDirectorUnitOverrides;
  * @brief Project settings point enemy-director spawning to its centrally configured override Data Asset.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Enemy Director Unit Overrides"))
-class RTS_SURVIVAL_API UEnemyDirectorUnitOverrideSettings : public UDeveloperSettings
+class UEnemyDirectorUnitOverrideSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

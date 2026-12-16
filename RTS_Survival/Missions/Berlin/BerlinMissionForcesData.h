@@ -50,7 +50,7 @@ struct FBerlinPatrolForces
  * patrols and the fleeing thresholds (later the Reichstag factory).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UBerlinMissionForcesData : public UPrimaryDataAsset
+class UBerlinMissionForcesData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

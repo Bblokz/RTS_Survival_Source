@@ -39,7 +39,7 @@ enum class EInfoTakeoverValidatePhase : uint8
  * screen, the archive entries and every field manual's archive picture. Grep INFO_TAKEOVER. Restores the player's setting and quits. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UInfoTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UInfoTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

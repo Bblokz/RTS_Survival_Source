@@ -15,7 +15,7 @@ class UTextureRenderTarget2D;
  * It mirrors the player camera transform into a fixed render target so output aspect never depends on the viewport.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSSteamCaptureCameraActor : public AActor
+class ARTSSteamCaptureCameraActor : public AActor
 {
 	GENERATED_BODY()
 

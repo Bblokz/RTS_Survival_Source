@@ -12,7 +12,7 @@
  * holds (a world map fortification, a total strength, item types). The rest is ADormantDefenceSlot.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyItemStrengthSlot : public ADormantDefenceSlot
+class AEnemyItemStrengthSlot : public ADormantDefenceSlot
 {
 	GENERATED_BODY()
 

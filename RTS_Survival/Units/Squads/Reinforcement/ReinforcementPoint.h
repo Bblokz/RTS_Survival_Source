@@ -18,7 +18,7 @@ enum class ETriggerOverlapLogic : uint8;
  *          enable the Reinforce ability while the squad remains in range.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UReinforcementPoint : public UActorComponent
+class UReinforcementPoint : public UActorComponent
 {
 	GENERATED_BODY()
 

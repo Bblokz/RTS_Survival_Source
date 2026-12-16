@@ -18,7 +18,7 @@ enum class ESquadSubtype : uint8;
  * needed. Only hostile owners are ever crushed: allies keep the overlap evasion they always had.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Vehicle Crush"))
-class RTS_SURVIVAL_API URTSVehicleCrushSettings : public UDeveloperSettings
+class URTSVehicleCrushSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

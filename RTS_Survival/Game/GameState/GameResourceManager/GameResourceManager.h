@@ -9,8 +9,8 @@
 class UPlayerResourceManager;
 class FGetAsyncResource;
 enum class ERTSResourceType : uint8;
-class RTS_SURVIVAL_API UResourceComponent;
-class RTS_SURVIVAL_API UResourceDropOff;
+class UResourceComponent;
+class UResourceDropOff;
 
 /** A registered drop-off and the player it was registered for; harvesters only find drop-offs of their own player. */
 USTRUCT()
@@ -30,7 +30,7 @@ struct FRegisteredResourceDropOff
  * it (on the async thread) for the closest field of a type and the closest drop-off of their own player.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGameResourceManager : public UActorComponent
+class UGameResourceManager : public UActorComponent
 {
 	GENERATED_BODY()
 	UGameResourceManager(const FObjectInitializer& ObjectInitializer);

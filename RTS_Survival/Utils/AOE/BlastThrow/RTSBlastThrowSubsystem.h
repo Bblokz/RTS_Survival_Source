@@ -34,7 +34,7 @@ struct FRTSBlastThrow
  * epicentre ask for it (ASquadUnit's death ragdoll, ATankMaster's turret toss). Entries expire on their own.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSBlastThrowSubsystem : public UWorldSubsystem
+class URTSBlastThrowSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

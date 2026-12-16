@@ -53,7 +53,7 @@ struct FAmbientFxSandGrid
  * Devils live near the camera only; the count follows the graphics setting through rts.AmbientFx (0 to 3).
  */
 UCLASS()
-class RTS_SURVIVAL_API ULandscapeAmbientFxSubsystem : public UTickableWorldSubsystem
+class ULandscapeAmbientFxSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

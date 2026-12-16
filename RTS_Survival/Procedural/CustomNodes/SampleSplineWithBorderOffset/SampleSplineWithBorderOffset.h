@@ -12,7 +12,7 @@
  * clearance from the spline boundary. Use it in place of the regular Spline Sampler's Interior mode.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSampleSplineWithBorderOffsetSettings : public UPCGSettings
+class UPCGSampleSplineWithBorderOffsetSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

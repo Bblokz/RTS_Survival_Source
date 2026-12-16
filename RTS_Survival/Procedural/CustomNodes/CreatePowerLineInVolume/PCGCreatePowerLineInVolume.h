@@ -61,7 +61,7 @@ struct FPowerLineVolumePoleEntry
  * span is wired over when short enough, otherwise the run is broken. Optional start/end anchor directions steer the route.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreatePowerLineInVolumeSettings : public UPCGSettings
+class UPCGCreatePowerLineInVolumeSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

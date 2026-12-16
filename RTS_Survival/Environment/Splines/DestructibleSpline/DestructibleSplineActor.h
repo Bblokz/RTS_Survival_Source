@@ -66,7 +66,7 @@ struct FSplineDestructibleSegment
  * @note Pieces do not affect navigation (matching the destructible env actors); add a nav modifier in BP if needed.
  */
 UCLASS()
-class RTS_SURVIVAL_API ADestructibleSplineActor : public AActor
+class ADestructibleSplineActor : public AActor
 {
 	GENERATED_BODY()
 

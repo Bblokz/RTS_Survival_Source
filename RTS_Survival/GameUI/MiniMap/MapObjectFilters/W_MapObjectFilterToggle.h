@@ -22,7 +22,7 @@ class URTSMapObjectFilterSubsystem;
  * Button faces come from map_filter_buttons.py; M_UI_GlassPane is drawn over each for the glass and scratches.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_MapObjectFilterToggle : public UUserWidget
+class UW_MapObjectFilterToggle : public UUserWidget
 {
 	GENERATED_BODY()
 

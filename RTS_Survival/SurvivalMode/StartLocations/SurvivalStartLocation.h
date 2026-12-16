@@ -27,7 +27,7 @@ struct FStreamableHandle;
  * @note Owned by the start-location design; the public signatures below are part of the contract.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASurvivalStartLocation : public AActor
+class ASurvivalStartLocation : public AActor
 {
 	GENERATED_BODY()
 

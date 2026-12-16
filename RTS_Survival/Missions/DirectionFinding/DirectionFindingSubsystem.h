@@ -13,7 +13,7 @@ class ADirectionFindingManager;
  * manager registers itself at BeginPlay.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDirectionFindingSubsystem : public UWorldSubsystem
+class UDirectionFindingSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

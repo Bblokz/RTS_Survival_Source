@@ -51,7 +51,7 @@ struct FRadixiteBlightEditorState
  * (console RTS.Radixite.RebuildGrass) bakes the landscape grass with the current blight.
  */
 UCLASS()
-class RTS_SURVIVAL_API URadixiteBlightSubsystem : public UWorldSubsystem
+class URadixiteBlightSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

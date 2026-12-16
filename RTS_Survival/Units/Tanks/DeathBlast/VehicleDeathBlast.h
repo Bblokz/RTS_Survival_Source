@@ -10,7 +10,7 @@ class ATankMaster;
 DECLARE_LOG_CATEGORY_EXTERN(LogRTSDeathBlast, Log, All);
 
 /** Reach and damage of one vehicle's death blast, worked out from its size. */
-struct RTS_SURVIVAL_API FVehicleDeathBlastParams
+struct FVehicleDeathBlastParams
 {
 	// Mean hull footprint in cm the parameters were made from.
 	float VehicleSizeCm = 0.f;
@@ -21,7 +21,7 @@ struct RTS_SURVIVAL_API FVehicleDeathBlastParams
 };
 
 /** What one death blast did; tests read it. */
-struct RTS_SURVIVAL_API FVehicleDeathBlastResult
+struct FVehicleDeathBlastResult
 {
 	FVehicleDeathBlastParams Params;
 	int32 SoldiersHit = 0;
@@ -36,7 +36,7 @@ struct RTS_SURVIVAL_API FVehicleDeathBlastResult
  * reach further and hit harder (UVehicleDeathBlastSettings). Only soldiers are touched: other vehicles, wrecks and
  * walls are left to the vehicle's own Blueprint explosion. See Docs/Units/Vehicles/VehicleDeathBlast.md.
  */
-struct RTS_SURVIVAL_API FVehicleDeathBlast
+struct FVehicleDeathBlast
 {
 	/**
 	 * @brief Works out the blast's reach and damage for a vehicle of this size.

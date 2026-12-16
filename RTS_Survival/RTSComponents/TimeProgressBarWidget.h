@@ -18,7 +18,7 @@ class UWidgetComponent;
  * by giving the elements the same name as the variables.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTimeProgressBarWidget : public UUserWidget
+class UTimeProgressBarWidget : public UUserWidget
 {
     GENERATED_BODY()
 

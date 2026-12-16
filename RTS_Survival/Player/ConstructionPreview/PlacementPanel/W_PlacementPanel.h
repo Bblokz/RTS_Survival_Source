@@ -20,7 +20,7 @@ class UVerticalBox;
  * Owners call SetContent and UpdateDocking every tick; the panel docks beside the projected bounds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_PlacementPanel : public UUserWidget
+class UW_PlacementPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

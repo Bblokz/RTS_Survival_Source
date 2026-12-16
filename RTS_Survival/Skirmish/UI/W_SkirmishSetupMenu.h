@@ -92,7 +92,7 @@ struct FSkirmishLobbyComboMaterials
 
 /** @brief A lobby button that tells the menu what it stands for (built in code, so no Blueprint bindings). */
 UCLASS()
-class RTS_SURVIVAL_API USkirmishSetupButton : public UButton
+class USkirmishSetupButton : public UButton
 {
 	GENERATED_BODY()
 
@@ -126,7 +126,7 @@ private:
  * @note InitSetupMenu: called by USkirmishLauncher::OpenSkirmishSetup right after AddToViewport.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SkirmishSetupMenu : public UUserWidget
+class UW_SkirmishSetupMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

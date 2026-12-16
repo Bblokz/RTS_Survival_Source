@@ -18,7 +18,7 @@ class UNiagaraSystem;
  * Used for air-dropped supplies (EResourceDropPayloadKind::Pickup), e.g. the player resource safety net.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ASupplyCratePickup : public AResourcePickup
+class ASupplyCratePickup : public AResourcePickup
 {
 	GENERATED_BODY()
 

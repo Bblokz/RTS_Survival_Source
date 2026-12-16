@@ -16,7 +16,7 @@ class UWorldCountryOccupationRegulator;
  * per step to Saved/WorldCountryLookCapture, then quits. Not created in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWorldCountryLookCaptureSubsystem : public UTickableWorldSubsystem
+class UWorldCountryLookCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

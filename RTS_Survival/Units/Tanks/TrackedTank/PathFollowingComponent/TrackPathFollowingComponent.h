@@ -141,7 +141,7 @@ enum class EEvasionAction
  * @brief Vehicle path following component for tracked tanks with overlap-aware evasion logic.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTrackPathFollowingComponent : public UVehiclePathFollowingComponent
+class UTrackPathFollowingComponent : public UVehiclePathFollowingComponent
 {
 	GENERATED_BODY()
 

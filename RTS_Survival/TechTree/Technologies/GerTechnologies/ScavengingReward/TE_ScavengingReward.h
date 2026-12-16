@@ -13,7 +13,7 @@ class ATankMaster;
  * @brief Applies increased scavenging payouts to eligible German scavenger squads when researched.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_ScavengingReward : public UTechnologyEffect
+class UTE_ScavengingReward : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

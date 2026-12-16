@@ -73,7 +73,7 @@ struct FFieldKitRepairCellHost
  * RTS_REPAIRCELL_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitRepairCellTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitRepairCellTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

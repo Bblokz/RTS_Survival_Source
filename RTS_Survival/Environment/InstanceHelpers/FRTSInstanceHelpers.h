@@ -52,7 +52,7 @@ struct FRTSRoadInstanceSetup
 	TArray<float> RandomPitchRotationValues = {};
 };
 
-class RTS_SURVIVAL_API FRTSInstanceHelpers
+class FRTSInstanceHelpers
 {
 public:
 	static void SetupHierarchicalInstanceBox(UInstancedStaticMeshComponent* InstStaticMesh,

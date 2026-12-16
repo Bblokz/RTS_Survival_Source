@@ -63,7 +63,7 @@ struct FHedgehogCornersEntry
  * from RandomSeed.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateHedgehogCornersSettings : public UPCGSettings
+class UPCGCreateHedgehogCornersSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

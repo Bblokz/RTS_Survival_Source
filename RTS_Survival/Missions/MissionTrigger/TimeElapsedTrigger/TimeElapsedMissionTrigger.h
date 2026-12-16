@@ -13,7 +13,7 @@
  * array.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UTimeElapsedMissionTrigger : public UMissionTrigger
+class UTimeElapsedMissionTrigger : public UMissionTrigger
 {
 	GENERATED_BODY()
 

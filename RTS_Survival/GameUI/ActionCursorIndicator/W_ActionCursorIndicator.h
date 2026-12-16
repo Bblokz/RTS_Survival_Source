@@ -18,7 +18,7 @@ class USizeBox;
  * and M_IndicatorIcon with the same widget types.
  */
 UCLASS(BlueprintType, Blueprintable, meta=(DisableNativeTick))
-class RTS_SURVIVAL_API UW_ActionCursorIndicator : public UUserWidget
+class UW_ActionCursorIndicator : public UUserWidget
 {
 	GENERATED_BODY()
 

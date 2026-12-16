@@ -36,7 +36,7 @@ struct FPortraitQueueEntry
 };
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerPortraitManager : public UActorComponent
+class UPlayerPortraitManager : public UActorComponent
 {
 	GENERATED_BODY()
 

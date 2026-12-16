@@ -96,7 +96,7 @@ struct FSkirmishDefenseSlotSite
  * new slots. Trench already dug stays when the crane goes; no more is dug past the normal cap until a crane stands.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API USkirmishDefenseLineComponent : public UActorComponent
+class USkirmishDefenseLineComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

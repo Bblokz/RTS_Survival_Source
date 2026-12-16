@@ -67,7 +67,7 @@ enum class EGlobalAbilityAreaAimTestStage : uint8
  * after the kit checks. Logs RTS_ABILITY_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGlobalAbilityAreaTestSubsystem : public UTickableWorldSubsystem
+class UGlobalAbilityAreaTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@
  * the map starts; nothing per frame.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSKillZSubsystem : public UWorldSubsystem
+class URTSKillZSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

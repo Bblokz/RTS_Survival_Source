@@ -17,7 +17,7 @@ class UPrimitiveComponent;
  * Works under RuntimeGeneration=DynamicModifiersOnly: it is a modifier, not geometry.
  */
 UCLASS(ClassGroup=(Navigation))
-class RTS_SURVIVAL_API URTSVehicleNavFootprintComponent : public UNavModifierComponent
+class URTSVehicleNavFootprintComponent : public UNavModifierComponent
 {
 	GENERATED_BODY()
 

@@ -19,7 +19,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEnemyItemSiteBuilt, AEnemyItemSit
  * ArmySettings.ConvoyRoute. It sets up the enemy AI; the mission reads GetObjectiveState and GetVictoryTargets.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyItemSiteDirector : public AEnemyPlacementActor
+class AEnemyItemSiteDirector : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

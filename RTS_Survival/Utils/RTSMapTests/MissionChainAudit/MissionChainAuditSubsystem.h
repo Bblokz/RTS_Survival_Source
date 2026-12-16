@@ -24,7 +24,7 @@ struct FMapTestDamageReport;
  * Map tests only: the body compiles to nothing without RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionChainAuditSubsystem : public UTickableWorldSubsystem
+class UMissionChainAuditSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

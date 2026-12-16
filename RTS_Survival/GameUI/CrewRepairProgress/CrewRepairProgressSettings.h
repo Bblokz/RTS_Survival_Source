@@ -13,7 +13,7 @@ class UW_CrewRepairProgress;
  * One widget class serves every tank, so no tank Blueprint needs its own setup.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Crew Repair Progress Bar"))
-class RTS_SURVIVAL_API UCrewRepairProgressSettings : public UDeveloperSettings
+class UCrewRepairProgressSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

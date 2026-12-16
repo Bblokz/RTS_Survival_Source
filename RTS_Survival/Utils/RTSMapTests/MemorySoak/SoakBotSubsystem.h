@@ -58,7 +58,7 @@ struct FSoakTruckState
  * Only created in builds with RTS_WITH_MAP_TESTS; pairs with UMemoryLogSubsystem.
  */
 UCLASS()
-class RTS_SURVIVAL_API USoakBotSubsystem : public UTickableWorldSubsystem
+class USoakBotSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

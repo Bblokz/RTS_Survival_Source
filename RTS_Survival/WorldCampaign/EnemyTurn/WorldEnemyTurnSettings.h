@@ -14,7 +14,7 @@
  * @brief Roster and fallback strength of one kind of enemy reaction piece spawned during an enemy turn.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldEnemyReactionPieceSetup
+struct FWorldEnemyReactionPieceSetup
 {
 	GENERATED_BODY()
 
@@ -36,7 +36,7 @@ struct RTS_SURVIVAL_API FWorldEnemyReactionPieceSetup
  * functions in WorldEnemyTurnPlanning can be tested without a world.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldEnemyTurnNumbers
+struct FWorldEnemyTurnNumbers
 {
 	GENERATED_BODY()
 
@@ -89,7 +89,7 @@ struct RTS_SURVIVAL_API FWorldEnemyTurnNumbers
  * by UWorldDivisionManager for the fallback strength of reaction pieces.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign Enemy Turn"))
-class RTS_SURVIVAL_API UWorldEnemyTurnSettings : public UDeveloperSettings
+class UWorldEnemyTurnSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

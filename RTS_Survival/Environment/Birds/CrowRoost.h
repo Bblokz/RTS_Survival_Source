@@ -241,7 +241,7 @@ struct FCrowRoostCrow
  * (a metre above it) that would miss a bird-sized sphere.
  */
 UCLASS(NotPlaceable, NotBlueprintable, Transient)
-class RTS_SURVIVAL_API ACrowHitProxy : public AActor, public IAimOffsetProvider
+class ACrowHitProxy : public AActor, public IAimOffsetProvider
 {
 	GENERATED_BODY()
 
@@ -308,7 +308,7 @@ private:
  * Drawn as instances (perched, flying VAT, dead); the actor only ticks while a crow is in the air or falling.
  */
 UCLASS()
-class RTS_SURVIVAL_API ACrowRoost : public AActor
+class ACrowRoost : public AActor
 {
 	GENERATED_BODY()
 

@@ -37,7 +37,7 @@ struct FSmallArmsMuzzleEmitterSpawn
  * Only ticks on frames that have shots to publish or to clear; see Docs/VFX/SmallArmsMuzzleVfx.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API USmallArmsMuzzleVfxBatcher : public UActorComponent
+class USmallArmsMuzzleVfxBatcher : public UActorComponent
 {
 	GENERATED_BODY()
 

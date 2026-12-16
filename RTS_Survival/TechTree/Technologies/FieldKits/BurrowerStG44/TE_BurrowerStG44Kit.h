@@ -15,7 +15,7 @@ class ASquadUnit;
  * him too. The squad's reinforcement roster grows with him, so a lost kit soldier is reinforced like the others.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_BurrowerStG44Kit : public UTechnologyEffect
+class UTE_BurrowerStG44Kit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

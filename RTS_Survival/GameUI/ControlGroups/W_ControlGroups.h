@@ -12,7 +12,7 @@ struct FTrainingOption;
  * @brief Maintains a collection of control group widgets and updates their displayed unit and hotkey state.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ControlGroups : public UUserWidget
+class UW_ControlGroups : public UUserWidget
 {
 	GENERATED_BODY()
 

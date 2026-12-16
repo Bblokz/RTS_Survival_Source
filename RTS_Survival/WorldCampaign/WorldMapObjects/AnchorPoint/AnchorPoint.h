@@ -20,7 +20,7 @@ class UWorldCampaignSettings;
  * @brief Anchor actors are placed on the campaign map and serve as stable nodes for generated connections.
  */
 UCLASS()
-class RTS_SURVIVAL_API AAnchorPoint : public AActor, public IWorldFowParticipant
+class AAnchorPoint : public AActor, public IWorldFowParticipant
 {
 	GENERATED_BODY()
 

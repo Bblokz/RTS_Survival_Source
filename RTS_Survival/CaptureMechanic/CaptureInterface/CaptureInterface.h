@@ -14,7 +14,7 @@ class UCaptureInterface : public UInterface
 /**
  * Interface implemented by actors that can be captured by squads.
  */
-class RTS_SURVIVAL_API ICaptureInterface
+class ICaptureInterface
 {
 	GENERATED_BODY()
 

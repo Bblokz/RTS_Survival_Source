@@ -25,7 +25,7 @@ struct FGrappleRider
 
 /** @brief Owned by eligible squads. The same range planner drives cursor prediction and queued traversal. */
 UCLASS()
-class RTS_SURVIVAL_API UGrappleComponent : public UActorComponent
+class UGrappleComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

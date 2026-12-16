@@ -12,7 +12,7 @@
  * director brings them in one by one at the map's placed entry points.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldMissionEnteringDivision
+struct FWorldMissionEnteringDivision
 {
 	GENERATED_BODY()
 
@@ -56,7 +56,7 @@ enum class EWorldMissionDivisionFate : uint8
  * scheduled division into FWorldMissionResult when the mission reports its result; the world map applies them.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldMissionDivisionOutcome
+struct FWorldMissionDivisionOutcome
 {
 	GENERATED_BODY()
 

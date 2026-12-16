@@ -20,7 +20,7 @@ class USelectionComponent;
  * @brief Settings for radius display and hover behaviour on AOE components.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRadiusAOEBehaviourSettings
+struct FRadiusAOEBehaviourSettings
 {
 	GENERATED_BODY()
 
@@ -60,7 +60,7 @@ struct RTS_SURVIVAL_API FRadiusAOEBehaviourSettings
  * @note the EAOeBehaviourShowRadiusType enum can be set to show the radius on hover, selection or both.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API URadiusAOEBehaviourComponent : public UAOEBehaviourComponent
+class URadiusAOEBehaviourComponent : public UAOEBehaviourComponent
 {
 	GENERATED_BODY()
 

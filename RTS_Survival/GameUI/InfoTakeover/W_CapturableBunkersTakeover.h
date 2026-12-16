@@ -15,7 +15,7 @@
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_CapturableBunkersTakeover copies the Dig In one).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CapturableBunkersTakeover : public UW_ClipInfoTakeover
+class UW_CapturableBunkersTakeover : public UW_ClipInfoTakeover
 {
 	GENERATED_BODY()
 

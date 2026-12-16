@@ -14,7 +14,7 @@
  * is randomly picked using the PCG context’s seed.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGAssignRandomPresetZRotationSettings : public UPCGSettings
+class UPCGAssignRandomPresetZRotationSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

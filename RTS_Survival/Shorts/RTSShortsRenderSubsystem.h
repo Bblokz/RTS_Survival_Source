@@ -19,7 +19,7 @@ class UMoviePipelinePrimaryConfig;
  * @brief In-process executor that exposes the running pipeline so the director can read the output frame.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSShortsExecutor : public UMoviePipelineInProcessExecutor
+class URTSShortsExecutor : public UMoviePipelineInProcessExecutor
 {
 	GENERATED_BODY()
 
@@ -33,7 +33,7 @@ public:
  * Exits the process when the render finishes so a launcher script can run jobs back to back.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSShortsRenderSubsystem : public UGameInstanceSubsystem
+class URTSShortsRenderSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 

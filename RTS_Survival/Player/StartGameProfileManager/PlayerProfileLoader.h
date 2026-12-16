@@ -18,7 +18,7 @@ struct FUnitVariantSelection;
 * the PlayerResourceManager that the profile is loaded.
 */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerProfileLoader : public UActorComponent
+class UPlayerProfileLoader : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -10,7 +10,7 @@
  * @brief Permanent weapon behaviour used by Auto Loader tech blueprints to improve sustained fire.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehaviourWeaponAutoLoader : public UBehaviourWeapon
+class UBehaviourWeaponAutoLoader : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

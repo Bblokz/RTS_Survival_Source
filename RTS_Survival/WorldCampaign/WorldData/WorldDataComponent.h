@@ -20,7 +20,7 @@ struct FWorldStrengthReason;
  * @brief Component placed on the world generator to load designer campaign data into generated map objects.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldDataComponent : public UActorComponent
+class UWorldDataComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

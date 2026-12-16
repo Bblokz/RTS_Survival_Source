@@ -426,7 +426,7 @@ struct FStrafeSuppressionSamples
  * Logs RTS_AIRCRAFT_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAircraftTestSubsystem : public UTickableWorldSubsystem
+class UAircraftTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

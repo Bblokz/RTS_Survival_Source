@@ -78,7 +78,7 @@ struct FMissionFuelCraneSwayState
  * @note StartUnloading: call from the mission once the truck has parked (or with null for a pick-up-point loop).
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AMissionFuelCrane : public ADestructableEnvActor
+class AMissionFuelCrane : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

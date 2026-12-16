@@ -56,7 +56,7 @@ struct FPlayerAirDropPayload
  * global drop abilities (no cost, no cooldown, not on the ability panel). Keeps the copies alive until they end.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPlayerAirDropSubsystem : public UWorldSubsystem
+class UPlayerAirDropSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

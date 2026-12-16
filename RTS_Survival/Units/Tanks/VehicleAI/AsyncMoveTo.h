@@ -17,7 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAsyncPathFindComplete, ENavigationQ
  * Finds a path for an AI agent asynchronously
  */
 UCLASS()
-class RTS_SURVIVAL_API UAsyncMoveTo : public UBlueprintAsyncActionBase
+class UAsyncMoveTo : public UBlueprintAsyncActionBase
 {
 	GENERATED_BODY()
 

@@ -17,7 +17,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnTrainReachedSplineTarget, const FVector&)
  * @note SetupTrainComposition: call in Blueprint after mesh components are created to cache cart spacing.
  */
 UCLASS()
-class RTS_SURVIVAL_API ATrainUnit : public ATankMaster
+class ATrainUnit : public ATankMaster
 {
 	GENERATED_BODY()
 

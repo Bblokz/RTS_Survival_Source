@@ -29,7 +29,7 @@ enum class EBuildRadiusZoneTestPhase : uint8
  * one radius, shows the larger barrier (trench / wire) zone, hides it, and screenshots each step to -BuildRadiusZoneCapture=<dir>. Logs RTS_BUILD_RADIUS_ZONE RESULT.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBuildRadiusZoneTestSubsystem : public UTickableWorldSubsystem
+class UBuildRadiusZoneTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

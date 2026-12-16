@@ -24,7 +24,7 @@ enum class EICBMFlightStage : uint8
  * @brief Runtime missile actor used by UICBMLaunchComponent from spawn, ready-up, and staged flight until impact.
  */
 UCLASS()
-class RTS_SURVIVAL_API AICBMActor : public AActor
+class AICBMActor : public AActor
 {
 	GENERATED_BODY()
 

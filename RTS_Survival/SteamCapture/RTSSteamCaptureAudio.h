@@ -41,7 +41,7 @@ struct FRTSSteamCaptureWaveInfo
  * @brief Converts the final player mix to a duration-locked PCM WAV and validates it from disk.
  * Audio stays at the device sample rate while its length follows the exact written-frame duration.
  */
-class RTS_SURVIVAL_API FRTSSteamCaptureAudio
+class FRTSSteamCaptureAudio
 {
 public:
 	/**

@@ -61,7 +61,7 @@ struct FScavengeAmount
  * @brief Placed in the world as a scavenging target and configured through blueprint setup.
  */
 UCLASS()
-class RTS_SURVIVAL_API AScavengeableObject : public ADestructableEnvActor
+class AScavengeableObject : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

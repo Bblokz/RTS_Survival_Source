@@ -12,7 +12,7 @@ struct FDecalTypeSystems;
 enum class ERTS_DecalType : uint8;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UGameDecalManager : public UActorComponent
+class UGameDecalManager : public UActorComponent
 {
 	GENERATED_BODY()
 

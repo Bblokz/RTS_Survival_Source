@@ -12,7 +12,7 @@
  * never leak into the next. Maps and missions set their teams from BeginPlay on with URTSPlayerRelationsLibrary.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSPlayerRelationsSubsystem : public UWorldSubsystem
+class URTSPlayerRelationsSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 
@@ -24,7 +24,7 @@ public:
  * @brief Blueprint access to FRTSPlayers: use these instead of comparing an owning player with 1 or 2.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSPlayerRelationsLibrary : public UBlueprintFunctionLibrary
+class URTSPlayerRelationsLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

@@ -61,7 +61,7 @@ struct FTankTrailBenchTank
  * Not in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTankTrailBenchmarkSubsystem : public UTickableWorldSubsystem
+class UTankTrailBenchmarkSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

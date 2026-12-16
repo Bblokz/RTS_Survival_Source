@@ -19,7 +19,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnChordedActionHotkeyUpdated, FName, const
  * @brief Provides UI hotkey display strings per local player and broadcasts updates after binding changes.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSHotkeyProviderSubsystem : public ULocalPlayerSubsystem
+class URTSHotkeyProviderSubsystem : public ULocalPlayerSubsystem
 {
 	GENERATED_BODY()
 

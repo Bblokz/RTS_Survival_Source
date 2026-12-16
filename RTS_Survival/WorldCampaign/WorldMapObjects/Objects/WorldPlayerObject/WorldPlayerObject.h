@@ -11,7 +11,7 @@
  * @brief Spawned marker for player-owned campaign items placed on anchors.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldPlayerObject : public AWorldMapObject
+class AWorldPlayerObject : public AWorldMapObject
 {
 	GENERATED_BODY()
 

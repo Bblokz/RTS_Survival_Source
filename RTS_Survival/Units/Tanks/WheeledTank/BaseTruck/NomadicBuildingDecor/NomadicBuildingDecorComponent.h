@@ -17,7 +17,7 @@ class ANomadicVehicle;
  * @note Tag each decoration component with M_DecorTag (component tags, not actor tags).
  */
 UCLASS(ClassGroup = (RTS), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UNomadicBuildingDecorComponent : public UActorComponent
+class UNomadicBuildingDecorComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

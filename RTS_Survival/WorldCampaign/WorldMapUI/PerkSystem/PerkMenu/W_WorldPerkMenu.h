@@ -13,7 +13,7 @@ class UW_WorldPerkGraph;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldPerkMenu : public UUserWidget
+class UW_WorldPerkMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

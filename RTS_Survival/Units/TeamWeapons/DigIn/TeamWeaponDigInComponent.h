@@ -67,7 +67,7 @@ struct FTeamWeaponDigInProtection
  * The pit mesh is /Game/RTS_Survival/Meshes/Props/TeamWeaponDigIn/SM_TWDigIn_<gun Blueprint> unless overridden.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTeamWeaponDigInComponent : public UActorComponent
+class UTeamWeaponDigInComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

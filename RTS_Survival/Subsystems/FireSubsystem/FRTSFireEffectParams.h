@@ -5,7 +5,7 @@
 
 /** Niagara user parameters applied whenever a pooled fire effect is activated. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRTSFireEffectParams
+struct FRTSFireEffectParams
 {
 	GENERATED_BODY()
 

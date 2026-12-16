@@ -77,7 +77,7 @@ enum class EStealthTechComponentState : uint8
  * @brief Add to an actor that should swap owner mesh materials while a stealth ability is active.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UStealthTechComponent : public UActorComponent
+class UStealthTechComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

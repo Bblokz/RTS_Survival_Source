@@ -20,7 +20,7 @@ class UWeaponState;
  * Map tests only: the body compiles to nothing without RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API USinglePlayerBaselineSubsystem : public UTickableWorldSubsystem
+class USinglePlayerBaselineSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

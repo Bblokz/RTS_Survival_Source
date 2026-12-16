@@ -24,7 +24,7 @@ struct FViewportProjections
 };
 
 UCLASS()
-class RTS_SURVIVAL_API ACameraPawn : public APawn
+class ACameraPawn : public APawn
 {
 	GENERATED_BODY()
 

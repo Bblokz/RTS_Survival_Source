@@ -39,7 +39,7 @@ enum class ERallyTargetTestPhase : uint8
  * and a plain move clear the action. Logs RTS_RALLY_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API URallyTargetTestSubsystem : public UTickableWorldSubsystem
+class URallyTargetTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -58,7 +58,7 @@ struct FMissionDebriefParticlePool
  * flames, embers and smoke. Layout and timing come from the approved mock-up (Source/Tools/MissionDebrief).
  */
 UCLASS()
-class RTS_SURVIVAL_API AMissionDebriefStage : public AActor
+class AMissionDebriefStage : public AActor
 {
 	GENERATED_BODY()
 

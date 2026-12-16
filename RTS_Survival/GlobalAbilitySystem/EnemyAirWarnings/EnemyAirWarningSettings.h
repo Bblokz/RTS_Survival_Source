@@ -45,7 +45,7 @@ struct FEnemyAirWarningLines
  * Read by UEnemyAirWarningSubsystem; edit under Project Settings > RTS Enemy Air Warnings.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "RTS Enemy Air Warnings"))
-class RTS_SURVIVAL_API UEnemyAirWarningSettings : public UDeveloperSettings
+class UEnemyAirWarningSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -13,7 +13,7 @@ struct FRTSSteamCaptureFrameWriterState
  * @brief Compresses and writes captured frame pixels away from the game thread.
  * The subsystem owns capture timing; this helper only tracks async PNG write completion.
  */
-class RTS_SURVIVAL_API FRTSSteamCaptureFrameWriter
+class FRTSSteamCaptureFrameWriter
 {
 public:
 	FRTSSteamCaptureFrameWriter();

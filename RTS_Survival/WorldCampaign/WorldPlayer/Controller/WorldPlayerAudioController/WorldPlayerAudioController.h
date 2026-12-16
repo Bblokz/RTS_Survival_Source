@@ -12,7 +12,7 @@ class USoundBase;
  * @brief Used by the world player controller to play campaign-map UI sounds.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldPlayerAudioController : public UActorComponent
+class UWorldPlayerAudioController : public UActorComponent
 {
 	GENERATED_BODY()
 

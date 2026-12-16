@@ -37,7 +37,7 @@ enum class EConvoyPressureAttackLaunch : uint8
  * defence slots, ammo seconds through OnEscapedAmmoSeconds). The mission Blueprint listens to the events.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AConvoyPressureDirector : public AEnemyPlacementActor
+class AConvoyPressureDirector : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

@@ -13,7 +13,7 @@ class ATankMaster;
  * (keeping half their health) when the half-track is destroyed instead of dying with it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_ArmoredTroopBay : public UTechnologyEffect
+class UTE_ArmoredTroopBay : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

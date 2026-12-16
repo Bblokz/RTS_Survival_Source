@@ -14,7 +14,7 @@ class UW_SelectionPanel;
  * @brief Page selector button used by the two-row selection panel.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_EnumerateUnitSelection : public UUserWidget
+class UW_EnumerateUnitSelection : public UUserWidget
 {
 	GENERATED_BODY()
 

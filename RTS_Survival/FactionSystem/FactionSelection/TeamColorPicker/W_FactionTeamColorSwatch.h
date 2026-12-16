@@ -19,7 +19,7 @@ struct FFactionTeamColorOption;
  * created by UW_FactionTeamColorPicker, builds its own widget tree and tells the picker when it is clicked.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionTeamColorSwatch : public UUserWidget
+class UW_FactionTeamColorSwatch : public UUserWidget
 {
 	GENERATED_BODY()
 

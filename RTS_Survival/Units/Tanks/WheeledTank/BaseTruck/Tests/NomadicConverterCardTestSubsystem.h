@@ -38,7 +38,7 @@ enum class ENomadicConverterCardTestStage : uint8
  * button. Optional -ConverterCardAnchorX= / -ConverterCardAnchorY=. Log lines RTS_CONVERTER_CARD_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UNomadicConverterCardTestSubsystem : public UTickableWorldSubsystem
+class UNomadicConverterCardTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

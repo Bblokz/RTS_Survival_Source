@@ -45,7 +45,7 @@ struct FTacticalPortraitIcons
  * fill_tactical_icon_catalog.py); do not edit by hand, rerun those instead.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UTacticalIconCatalog : public UDataAsset
+class UTacticalIconCatalog : public UDataAsset
 {
 	GENERATED_BODY()
 

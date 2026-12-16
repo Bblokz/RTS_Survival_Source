@@ -21,7 +21,7 @@ class UCardHolder : public UInterface
  * for tech and unit card holders; the card menu propagates their allowed card types.
  * for the nomadic layout buildings; the allowed card type is inferred from the building type.
  */
-class RTS_SURVIVAL_API ICardHolder
+class ICardHolder
 {
 	GENERATED_BODY()
 

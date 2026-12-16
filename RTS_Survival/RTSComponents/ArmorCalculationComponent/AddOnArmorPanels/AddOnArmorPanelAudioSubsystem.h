@@ -42,7 +42,7 @@ namespace AddOnArmorPanelAudio
  * The cues carry their own attenuation and sound class.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAddOnArmorPanelAudioSubsystem : public UWorldSubsystem
+class UAddOnArmorPanelAudioSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

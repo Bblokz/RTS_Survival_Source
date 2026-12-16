@@ -10,7 +10,7 @@
  * A library of procedural functions.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSProceduralLibrary : public UBlueprintFunctionLibrary
+class URTSProceduralLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@ class AMissionManager;
  * Designers assign the exact mission class to watch so mission branches can react to class-specific completion.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UMissionClassCompletedMissionTrigger : public UMissionTrigger
+class UMissionClassCompletedMissionTrigger : public UMissionTrigger
 {
 	GENERATED_BODY()
 

@@ -35,7 +35,7 @@ struct FIncendiaryAirStrikeSettings
  * shot down drops nothing more.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_IncendiaryAirStrike : public UGA_StripFlight
+class UGA_IncendiaryAirStrike : public UGA_StripFlight
 {
 	GENERATED_BODY()
 

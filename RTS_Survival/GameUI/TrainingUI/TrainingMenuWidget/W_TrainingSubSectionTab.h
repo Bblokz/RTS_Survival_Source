@@ -14,7 +14,7 @@ class UTrainingMenuManager;
  * the player clicks one to see the training items of that sub section.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TrainingSubSectionTab : public UUserWidget
+class UW_TrainingSubSectionTab : public UUserWidget
 {
 	GENERATED_BODY()
 

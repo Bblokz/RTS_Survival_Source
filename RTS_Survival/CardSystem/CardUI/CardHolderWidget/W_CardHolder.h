@@ -16,7 +16,7 @@ enum class ECardType : uint8;
  * @brief Used by the card menu to display a fixed set of selected card slots.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CardHolder : public UUserWidget, public ICardHolder
+class UW_CardHolder : public UUserWidget, public ICardHolder
 {
 	GENERATED_BODY()
 

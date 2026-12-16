@@ -17,7 +17,7 @@ class UWeaponState;
  * inside the struct for unbinding later.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FShellTypeDelegateEntry
+struct FShellTypeDelegateEntry
 {
         GENERATED_BODY()
 
@@ -34,7 +34,7 @@ struct RTS_SURVIVAL_API FShellTypeDelegateEntry
  * @note Listens for shell-type changes to apply or remove its modifiers immediately.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehaviourWeaponShellTypeConditional : public UBehaviourWeapon
+class UBehaviourWeaponShellTypeConditional : public UBehaviourWeapon
 {
         GENERATED_BODY()
 

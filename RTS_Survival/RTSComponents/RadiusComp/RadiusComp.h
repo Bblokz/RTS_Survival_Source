@@ -7,7 +7,7 @@
 #include "RadiusComp.generated.h"
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URadiusComp : public UActorComponent
+class URadiusComp : public UActorComponent
 {
 	GENERATED_BODY()
 

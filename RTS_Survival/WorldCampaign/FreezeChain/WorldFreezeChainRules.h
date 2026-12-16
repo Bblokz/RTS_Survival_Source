@@ -7,7 +7,7 @@
 /**
  * @brief One road of the campaign map as the freeze chain sees it: two places and where they are.
  */
-struct RTS_SURVIVAL_API FWorldFreezeChainRoad
+struct FWorldFreezeChainRoad
 {
 	FGuid AnchorKeyA;
 	FGuid AnchorKeyB;
@@ -18,7 +18,7 @@ struct RTS_SURVIVAL_API FWorldFreezeChainRoad
 /**
  * @brief What paying freeze points does while a relay lies destroyed: the rebuild is paid first.
  */
-struct RTS_SURVIVAL_API FWorldFreezeChainPayment
+struct FWorldFreezeChainPayment
 {
 	// Points that still advance the freeze stages.
 	int32 PointsToFreeze = 0;

@@ -26,7 +26,7 @@ enum class EDugInContactTestStep : uint8
  * RTS_DUGINCONTACT lines and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDugInContactWarningTestSubsystem : public UTickableWorldSubsystem
+class UDugInContactWarningTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -38,7 +38,7 @@ struct FWorldMissionFogHiddenComponent
  * unknown marker above the fog instead of its piece. Either way it stays unidentified: no name, no click.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldMissionObject : public AWorldMapObject
+class AWorldMissionObject : public AWorldMapObject
 {
 	GENERATED_BODY()
 

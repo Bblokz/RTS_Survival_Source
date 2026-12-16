@@ -17,7 +17,7 @@ class RTS_SURVIVAL_API ASelectablePawnMaster;
  * @brief Used by the player controller to draw marquee selection and collect selectable actors under it.
  */
 UCLASS()
-class RTS_SURVIVAL_API ACPPHUD : public AHUD
+class ACPPHUD : public AHUD
 {
 	GENERATED_BODY()
 

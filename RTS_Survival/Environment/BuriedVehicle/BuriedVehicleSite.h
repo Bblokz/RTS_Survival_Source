@@ -18,7 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBuriedVehicleRecovered, AActor*, 
  * @note ProgressBarWidget: set its widget class to a UTimeProgressBarWidget Blueprint in the parent Blueprint.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABuriedVehicleSite : public AScavengeableObject
+class ABuriedVehicleSite : public AScavengeableObject
 {
 	GENERATED_BODY()
 

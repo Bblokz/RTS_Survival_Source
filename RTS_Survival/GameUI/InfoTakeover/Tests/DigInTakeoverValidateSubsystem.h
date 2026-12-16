@@ -34,7 +34,7 @@ enum class EDigInTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep DIGIN_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDigInTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UDigInTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

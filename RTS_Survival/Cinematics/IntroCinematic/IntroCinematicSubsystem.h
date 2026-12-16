@@ -21,7 +21,7 @@ class UW_IntroCinematicHud;
  * Needs no setup: the cues come from DT_IntroCues.
  */
 UCLASS()
-class RTS_SURVIVAL_API UIntroCinematicSubsystem : public UTickableWorldSubsystem
+class UIntroCinematicSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

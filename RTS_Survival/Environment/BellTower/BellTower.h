@@ -186,7 +186,7 @@ struct FBellTowerPealState
  * @note Set Bells, ClockHands and DamageStages to the Blueprint's component names / tags.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABellTower : public ADestructableEnvActor
+class ABellTower : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

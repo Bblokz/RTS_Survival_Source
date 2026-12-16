@@ -22,7 +22,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FWorldDivisionStrengthChangedDelegate, AWorl
  * @brief Runtime world-map division actor used by turn systems to move and project field strength.
  */
 UCLASS(Abstract, Blueprintable)
-class RTS_SURVIVAL_API AWorldDivisionBase : public AActor
+class AWorldDivisionBase : public AActor
 {
 	GENERATED_BODY()
 

@@ -18,7 +18,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnResourceDropLanded, UGA_ResourceDrop* /*
  * shot down loses the rest of its load. Enemy AI and missions give a point: the strip is centred on it.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_ResourceDrop : public UGA_StripFlight
+class UGA_ResourceDrop : public UGA_StripFlight
 {
 	GENERATED_BODY()
 

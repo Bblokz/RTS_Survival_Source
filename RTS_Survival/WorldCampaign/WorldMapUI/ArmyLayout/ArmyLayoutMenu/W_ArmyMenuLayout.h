@@ -11,7 +11,7 @@ class UW_WorldMenu;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_ArmyLayoutMenu : public UUserWidget
+class UW_ArmyLayoutMenu : public UUserWidget
 {
 	GENERATED_BODY()
 public:

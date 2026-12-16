@@ -137,12 +137,12 @@ class ANomadicVehicle;
 enum class ERallyPointAction : uint8;
 // forward declaration
 class RTS_SURVIVAL_API ASquadController;
-class RTS_SURVIVAL_API ACPPHUD;
+class ACPPHUD;
 class RTS_SURVIVAL_API ACPPGameState;
-class RTS_SURVIVAL_API ACPPResourceMaster;
+class ACPPResourceMaster;
 class RTS_SURVIVAL_API ASelectablePawnMaster;
 class RTS_SURVIVAL_API ASelectableActorObjectsMaster;
-class RTS_SURVIVAL_API UPlayerProfileLoader;
+class UPlayerProfileLoader;
 class UInputAction;
 struct FEnhancedActionKeyMapping;
 class UInputMappingContext;

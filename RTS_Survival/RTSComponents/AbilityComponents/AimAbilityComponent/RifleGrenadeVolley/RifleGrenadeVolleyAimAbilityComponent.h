@@ -22,7 +22,7 @@ class UStaticMesh;
  * Added at runtime by AEmbeddedGrenadeLauncherTurret::OnMountedOnHost (AddToHost); not placed in Blueprints.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API URifleGrenadeVolleyAimAbilityComponent : public UAimAbilityComponent
+class URifleGrenadeVolleyAimAbilityComponent : public UAimAbilityComponent
 {
 	GENERATED_BODY()
 

@@ -8,7 +8,7 @@
  * @brief Invisible owner actor that contains the screen-space UWidgetComponents for pooled animated texts.
  */
 UCLASS()
-class RTS_SURVIVAL_API AAnimatedTextPoolActor : public AActor
+class AAnimatedTextPoolActor : public AActor
 {
 	GENERATED_BODY()
 

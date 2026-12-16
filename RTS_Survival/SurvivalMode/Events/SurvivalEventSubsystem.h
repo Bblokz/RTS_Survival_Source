@@ -39,7 +39,7 @@ struct FSurvivalEventRoll
  * @note StartForMatch: the director calls it once, after the start content is generated.
  */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalEventSubsystem : public UWorldSubsystem
+class USurvivalEventSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

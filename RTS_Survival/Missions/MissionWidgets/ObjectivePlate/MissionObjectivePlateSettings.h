@@ -16,7 +16,7 @@ class UTexture2D;
  * UW_Mission reads them when it builds its plate in C++; W_BP_Mission and the mission assets need no setup.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Mission Objective Plates"))
-class RTS_SURVIVAL_API UMissionObjectivePlateSettings : public UDeveloperSettings
+class UMissionObjectivePlateSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

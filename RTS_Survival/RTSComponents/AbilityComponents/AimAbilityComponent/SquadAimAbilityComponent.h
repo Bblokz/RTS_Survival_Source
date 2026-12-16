@@ -12,7 +12,7 @@ class ASquadController;
  * @brief Aim ability component used by squad controllers to apply effects to infantry weapons.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USquadAimAbilityComponent : public UAimAbilityComponent
+class USquadAimAbilityComponent : public UAimAbilityComponent
 {
 	GENERATED_BODY()
 

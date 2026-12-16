@@ -23,7 +23,7 @@ class UCurveFloat;
  * Handles the path following for a wheeled vehicle. Inherits from Crowd Following for Detour Crowd control
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehiclePathFollowingComponent : public UPathFollowingComponent
+class UVehiclePathFollowingComponent : public UPathFollowingComponent
 {
 	GENERATED_BODY()
 

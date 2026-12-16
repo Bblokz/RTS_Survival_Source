@@ -62,7 +62,7 @@ struct FRadixFuelInjectionTargets
  * Blueprint child BP_Beh_RadixFuelInjection (durations, multipliers, ExhaustLooksBySource).
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehRadixFuelInjection : public UBehaviour
+class UBehRadixFuelInjection : public UBehaviour
 {
 	GENERATED_BODY()
 

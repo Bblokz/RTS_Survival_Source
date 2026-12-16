@@ -104,7 +104,7 @@ enum class EBarrierLineClosingFit : uint8
  * Spawned and laid out by UBarbedWirePlacementComponent.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSBarbedWireLine : public AActor
+class ARTSBarbedWireLine : public AActor
 {
 	GENERATED_BODY()
 

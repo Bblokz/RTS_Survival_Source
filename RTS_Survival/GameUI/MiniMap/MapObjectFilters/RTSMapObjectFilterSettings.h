@@ -12,7 +12,7 @@
  * the tactical map toggles. URTSMapObjectFilterSubsystem reads the discovery values, UW_MiniMap the looks.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Map Object Filters"))
-class RTS_SURVIVAL_API URTSMapObjectFilterSettings : public UDeveloperSettings
+class URTSMapObjectFilterSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -23,7 +23,7 @@ enum class EDigInStatus
 class ADigInWall;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UDigInComponent : public UActorComponent
+class UDigInComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -52,7 +52,7 @@ struct FPCGSpawnLevelInstanceContext : public FPCGContext
  * of what was spawned so downstream nodes can exclude overlapping points.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSpawnLevelInstanceSettings : public UPCGSettings
+class UPCGSpawnLevelInstanceSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

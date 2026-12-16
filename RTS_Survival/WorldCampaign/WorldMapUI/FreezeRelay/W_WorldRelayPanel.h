@@ -26,7 +26,7 @@ struct FWorldFreezeChainSnapshot;
  * It keeps the relay's slot, never the actor: the chain manager respawns the relay actors on every change.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldRelayPanel : public UUserWidget
+class UW_WorldRelayPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

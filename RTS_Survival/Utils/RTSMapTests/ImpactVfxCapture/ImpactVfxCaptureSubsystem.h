@@ -57,7 +57,7 @@ struct FImpactVfxCaptureCamera
  * Tools/ImpactVfx has the runner and contact sheet step. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UImpactVfxCaptureSubsystem : public UTickableWorldSubsystem
+class UImpactVfxCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

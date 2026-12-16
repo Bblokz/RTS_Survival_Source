@@ -12,7 +12,7 @@
  * game until AEnemyItemSiteDirector fills it for the attacked item from its rows, its ContentSet, then the fillers.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyItemSignatureSlot : public AEnemyPlacementActor
+class AEnemyItemSignatureSlot : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

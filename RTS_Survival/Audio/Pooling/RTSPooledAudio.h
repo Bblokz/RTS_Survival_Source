@@ -10,7 +10,7 @@
  * Spawned and owned by the player's UPlayerAudioController and destroyed in EndPlay.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSPooledAudio : public AActor
+class ARTSPooledAudio : public AActor
 {
 	GENERATED_BODY()
 

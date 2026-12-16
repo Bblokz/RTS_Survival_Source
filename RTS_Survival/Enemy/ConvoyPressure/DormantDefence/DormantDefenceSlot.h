@@ -19,7 +19,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDormantDefenceSlotActivated, ADo
  * activates slots for escaped cargo; a mission can call Activate itself.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ADormantDefenceSlot : public AEnemyPlacementActor
+class ADormantDefenceSlot : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

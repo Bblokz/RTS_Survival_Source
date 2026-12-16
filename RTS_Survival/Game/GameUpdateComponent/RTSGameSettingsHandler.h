@@ -15,7 +15,7 @@ class USelectionComponent;
  * This class is responsible for storing and updating the game settings across units.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSGameSettingsHandler : public UActorComponent
+class URTSGameSettingsHandler : public UActorComponent
 {
 	GENERATED_BODY()
 

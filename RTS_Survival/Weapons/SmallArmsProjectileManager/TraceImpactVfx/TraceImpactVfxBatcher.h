@@ -39,7 +39,7 @@ struct FTraceImpactVfxEmitterSpawn
  * Only ticks on frames that have impacts to publish or to clear.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTraceImpactVfxBatcher : public UActorComponent
+class UTraceImpactVfxBatcher : public UActorComponent
 {
 	GENERATED_BODY()
 

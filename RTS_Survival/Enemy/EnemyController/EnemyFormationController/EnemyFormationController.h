@@ -84,7 +84,7 @@ struct FEnemyAIShippingFormationProgress
  * @brief Owns formation movement state for enemy units and advances it from movement callbacks and periodic checks.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyFormationController : public UActorComponent
+class UEnemyFormationController : public UActorComponent
 {
 	GENERATED_BODY()
 	

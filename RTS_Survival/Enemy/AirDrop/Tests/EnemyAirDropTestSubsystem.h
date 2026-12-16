@@ -22,7 +22,7 @@ class AEnemyController;
  * Writes Saved/EnemyAirDropTest/results.txt and quits. Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyAirDropTestSubsystem : public UTickableWorldSubsystem
+class UEnemyAirDropTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

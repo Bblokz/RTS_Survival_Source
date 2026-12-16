@@ -9,7 +9,7 @@
 class UProgressBar;
 
 UCLASS()
-class RTS_SURVIVAL_API UW_DigInProgress : public UUserWidget
+class UW_DigInProgress : public UUserWidget
 {
     GENERATED_BODY()
 

@@ -16,7 +16,7 @@ class UPCGSpatialData;
  * Soft release deliberately preserves the previous texture contribution while PCG regenerates its replacement.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPCGLandscapeDataManagedResource final : public UPCGManagedResource
+class UPCGLandscapeDataManagedResource final : public UPCGManagedResource
 {
 	GENERATED_BODY()
 

@@ -26,7 +26,7 @@ struct FDirectionFindingWedge
  * @brief The direction-finding rules without any world: ADirectionFindingManager feeds it captures, bursts and
  * eliminated groups, and the map test runs it for every command post and station set. Positions are world XY (cm).
  */
-class RTS_SURVIVAL_API FDirectionFindingSolver
+class FDirectionFindingSolver
 {
 public:
 	/**

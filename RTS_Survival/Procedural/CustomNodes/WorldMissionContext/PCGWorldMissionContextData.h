@@ -7,7 +7,7 @@
  * @brief Emits the loaded enemy-object enum as a PCG Attribute Set for runtime base routing.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGGetWorldMissionEnemyObjectSettings : public UPCGSettings
+class UPCGGetWorldMissionEnemyObjectSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 
@@ -42,7 +42,7 @@ protected:
  * @brief Emits the loaded operation's summed strength percentage as a PCG Attribute Set.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGGetWorldMissionStrengthSettings : public UPCGSettings
+class UPCGGetWorldMissionStrengthSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

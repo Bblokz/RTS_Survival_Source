@@ -11,7 +11,7 @@
 /**
  * @brief How one enemy turn's budget is divided.
  */
-struct RTS_SURVIVAL_API FWorldEnemyBudgetSplit
+struct FWorldEnemyBudgetSplit
 {
 	int32 ReactionPoints = 0;
 	int32 FreezePoints = 0;
@@ -20,7 +20,7 @@ struct RTS_SURVIVAL_API FWorldEnemyBudgetSplit
 /**
  * @brief Result of paying points into the freeze.
  */
-struct RTS_SURVIVAL_API FWorldFreezeAdvance
+struct FWorldFreezeAdvance
 {
 	int32 NewProgressPoints = 0;
 	int32 NewStage = 0;

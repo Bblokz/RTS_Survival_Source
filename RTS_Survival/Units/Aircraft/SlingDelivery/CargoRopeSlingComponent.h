@@ -27,7 +27,7 @@ namespace CargoRopeSling
  * destroys itself.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UCargoRopeSlingComponent : public UActorComponent
+class UCargoRopeSlingComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -28,7 +28,7 @@ enum class EHealthBarCursorPickTestPhase : uint8
  * Logs RTS_HPBARPICK_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UHealthBarCursorPickTestSubsystem : public UTickableWorldSubsystem
+class UHealthBarCursorPickTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

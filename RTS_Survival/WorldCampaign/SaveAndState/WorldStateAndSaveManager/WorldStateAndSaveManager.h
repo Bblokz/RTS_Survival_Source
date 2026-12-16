@@ -15,7 +15,7 @@ class AWorldPlayerController;
  * @brief Owned by the world player controller to keep save-ready campaign and player state in sync.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldStateAndSaveManager : public UActorComponent
+class UWorldStateAndSaveManager : public UActorComponent
 {
 	GENERATED_BODY()
 

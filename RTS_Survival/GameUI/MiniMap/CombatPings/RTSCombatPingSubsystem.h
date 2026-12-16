@@ -44,7 +44,7 @@ struct FRTSReinforcementsPing
  * the last one or beyond the visible cap are dropped. UHealthComponent reports hits; UW_MiniMap draws the pings.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSCombatPingSubsystem : public UWorldSubsystem
+class URTSCombatPingSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

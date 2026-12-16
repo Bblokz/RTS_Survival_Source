@@ -72,7 +72,7 @@ struct FBehaviourSquadMovementSettingsCache
  * @note Uses CharacterMovementComponent multipliers so designers can tune relative to existing data.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBehaviourSquadMovement : public UBehaviour
+class UBehaviourSquadMovement : public UBehaviour
 {
         GENERATED_BODY()
 

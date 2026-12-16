@@ -71,7 +71,7 @@ struct FBerlinForgeStationCrewLines
  * @note BP_OnAllStationTargetsDestroyed: implement the reward sequence and end it with OnMissionComplete.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UMission_BerlinForgeStation : public UMissionBase
+class UMission_BerlinForgeStation : public UMissionBase
 {
 	GENERATED_BODY()
 

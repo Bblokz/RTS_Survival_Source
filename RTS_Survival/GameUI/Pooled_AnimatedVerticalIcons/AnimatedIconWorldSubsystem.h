@@ -8,7 +8,7 @@ class UAnimatedIconWidgetPoolManager;
 
 /** @brief Blueprints obtain the shared icon pool here; one world tick drives all active icon animations. */
 UCLASS()
-class RTS_SURVIVAL_API UAnimatedIconWorldSubsystem : public UTickableWorldSubsystem
+class UAnimatedIconWorldSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

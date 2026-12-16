@@ -35,7 +35,7 @@ struct FHoverCommandIconPredictionCache
  * unlike the delayed hovering-actor description. Commands without artwork in the icon data asset are never shown.
  */
 UCLASS(ClassGroup=(Player))
-class RTS_SURVIVAL_API UHoverCommandIconComponent : public UActorComponent
+class UHoverCommandIconComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

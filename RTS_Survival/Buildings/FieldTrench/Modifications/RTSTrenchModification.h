@@ -72,7 +72,7 @@ struct FTrenchOperatorAnimationState
  * Also shown, as a ghost, by the placement that lets the player pick the piece (UTrenchModificationPlacementComponent).
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSTrenchModification : public AActor, public ITurretOwner
+class ARTSTrenchModification : public AActor, public ITurretOwner
 {
 	GENERATED_BODY()
 

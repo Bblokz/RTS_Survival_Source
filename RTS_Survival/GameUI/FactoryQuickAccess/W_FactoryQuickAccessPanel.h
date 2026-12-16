@@ -18,7 +18,7 @@ class UWrapBox;
  * Builds its own widget tree, so it is placed in the HUD as is; UMainGameUI says when it is wanted.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactoryQuickAccessPanel : public UUserWidget
+class UW_FactoryQuickAccessPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

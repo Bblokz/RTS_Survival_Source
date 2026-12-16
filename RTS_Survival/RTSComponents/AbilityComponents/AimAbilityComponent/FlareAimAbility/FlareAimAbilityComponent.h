@@ -54,7 +54,7 @@ struct FFlareAimAbilitySettings
  * Set the base settings' AimAbilityType to FlareLaunch.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UFlareAimAbilityComponent : public UAimAbilityComponent
+class UFlareAimAbilityComponent : public UAimAbilityComponent
 {
 	GENERATED_BODY()
 

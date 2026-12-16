@@ -23,7 +23,7 @@ struct FSkirmishBaseThreat
  * scouts while GetIsHoldingUnitsHome is true.
  */
 UCLASS()
-class RTS_SURVIVAL_API USkirmishBaseDefenseComponent : public UActorComponent
+class USkirmishBaseDefenseComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

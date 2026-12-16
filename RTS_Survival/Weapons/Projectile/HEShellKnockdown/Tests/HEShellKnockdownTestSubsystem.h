@@ -32,7 +32,7 @@ enum class EHEShellKnockdownTestStep : uint8
  * RTS_HE_KNOCKDOWN_TEST lines and quits with RTS_HE_KNOCKDOWN_TEST RESULT PASS|FAIL. Map tests only: compiles to nothing without RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UHEShellKnockdownTestSubsystem : public UTickableWorldSubsystem
+class UHEShellKnockdownTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

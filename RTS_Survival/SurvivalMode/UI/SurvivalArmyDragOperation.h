@@ -13,7 +13,7 @@
  * a slot). UW_SurvivalArmySelection decides what a drop does.
  */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalArmyDragOperation : public UDragDropOperation
+class USurvivalArmyDragOperation : public UDragDropOperation
 {
 	GENERATED_BODY()
 

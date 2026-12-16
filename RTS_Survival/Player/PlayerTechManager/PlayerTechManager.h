@@ -45,7 +45,7 @@ struct FTechResearchInProgress
  * Gameplay systems query this manager before allowing tech-gated actions or displaying tech requirements.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPlayerTechManager : public UActorComponent
+class UPlayerTechManager : public UActorComponent
 {
 	GENERATED_BODY()
 

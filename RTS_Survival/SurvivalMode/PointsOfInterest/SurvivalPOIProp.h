@@ -17,7 +17,7 @@ class UStaticMeshComponent;
  * @note Spawned at runtime only.
  */
 UCLASS(NotPlaceable)
-class RTS_SURVIVAL_API ASurvivalPOIProp : public AActor
+class ASurvivalPOIProp : public AActor
 {
 	GENERATED_BODY()
 

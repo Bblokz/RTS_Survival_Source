@@ -15,7 +15,7 @@ class ASquadController;
  * up, so later soldiers carry it too; this effect only refreshes the weapons already in the field.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_ZeissOpticsKit : public UTechnologyEffect
+class UTE_ZeissOpticsKit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

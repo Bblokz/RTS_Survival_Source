@@ -29,7 +29,7 @@ enum class ECompositeDropTestPhase : uint8
  * Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UCompositeDropTestSubsystem : public UTickableWorldSubsystem
+class UCompositeDropTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -17,7 +17,7 @@ struct FNomadicBuildingLayoutData;
  * @brief Used by the nomadic layout to show one building training-card row.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_NomadicLayoutBuilding : public UUserWidget, public ICardHolder
+class UW_NomadicLayoutBuilding : public UUserWidget, public ICardHolder
 {
 	GENERATED_BODY()
 

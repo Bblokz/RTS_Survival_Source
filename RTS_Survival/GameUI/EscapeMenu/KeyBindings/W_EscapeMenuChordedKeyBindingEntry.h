@@ -18,7 +18,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnChordedKeyBindingUpdated, UInputAction*,
  * @brief Escape menu row for actions that are activated by one modifier plus one regular key.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_EscapeMenuChordedKeyBindingEntry : public UUserWidget
+class UW_EscapeMenuChordedKeyBindingEntry : public UUserWidget
 {
 	GENERATED_BODY()
 

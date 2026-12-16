@@ -114,7 +114,7 @@ DECLARE_MULTICAST_DELEGATE(FOnWorldBatteryFireShowFinished);
  * that the build site panel starts and the controller's map clicks finish.
  */
 UCLASS(ClassGroup=(WorldCampaign))
-class RTS_SURVIVAL_API UWorldBatteryFireDirector : public UActorComponent
+class UWorldBatteryFireDirector : public UActorComponent
 {
 	GENERATED_BODY()
 

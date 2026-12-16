@@ -9,7 +9,7 @@
 #include "AssaultTank.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API AAssaultTank : public ATrackedTankMaster, public IEmbeddedTurretInterface
+class AAssaultTank : public ATrackedTankMaster, public IEmbeddedTurretInterface
 {
 	GENERATED_BODY()
 

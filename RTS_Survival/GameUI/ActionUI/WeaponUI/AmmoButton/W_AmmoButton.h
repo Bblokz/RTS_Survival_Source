@@ -12,7 +12,7 @@ enum class EWeaponShellType : uint8;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_AmmoButton : public UUserWidget
+class UW_AmmoButton : public UUserWidget
 {
 	GENERATED_BODY()
 

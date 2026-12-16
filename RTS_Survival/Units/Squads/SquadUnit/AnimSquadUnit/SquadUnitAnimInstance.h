@@ -642,7 +642,7 @@ struct FSquadUnitTeamWeaponCrewAnimRuntime
  * Animation Blueprint defaults provide the stance-specific and team-weapon-specific animation assets.
  */
 UCLASS(Blueprintable, BlueprintType)
-class RTS_SURVIVAL_API USquadUnitAnimInstance : public UAnimInstance
+class USquadUnitAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 

@@ -24,7 +24,7 @@ class UStaticMeshComponent;
  * ABucketElevatorUnloadStation (no trolleys: it drives its bay from TickUnloadStation).
  */
 UCLASS()
-class RTS_SURVIVAL_API AResourceUnloadStation : public AActor
+class AResourceUnloadStation : public AActor
 {
 	GENERATED_BODY()
 

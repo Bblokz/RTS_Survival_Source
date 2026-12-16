@@ -8,7 +8,7 @@
  * @brief Describes one typed, signed contribution to a world map object's operation strength.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldStrengthContribution
+struct FWorldStrengthContribution
 {
 	GENERATED_BODY()
 

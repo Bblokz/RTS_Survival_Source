@@ -99,7 +99,7 @@ DECLARE_MULTICAST_DELEGATE_FourParams(FOnEnemyBuildingTrainingEventNative, EEnem
  * without one, the unit leaves in front of the building's bounds.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyBuildingTrainerComponent : public UActorComponent
+class UEnemyBuildingTrainerComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

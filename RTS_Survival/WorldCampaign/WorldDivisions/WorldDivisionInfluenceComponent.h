@@ -13,7 +13,7 @@ class URTSRadiusPoolSubsystem;
  * @brief Added to world division actors to show their influence radius during hover or selection.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWorldDivisionInfluenceComponent : public UActorComponent
+class UWorldDivisionInfluenceComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

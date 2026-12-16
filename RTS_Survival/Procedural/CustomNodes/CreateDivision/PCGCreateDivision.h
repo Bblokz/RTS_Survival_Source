@@ -66,7 +66,7 @@ struct FDivisionUnitEntry
  * blocking spatial data to Excluded Bounds. Individual units nudge away from excluded pockets.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateDivisionSettings : public UPCGSettings
+class UPCGCreateDivisionSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

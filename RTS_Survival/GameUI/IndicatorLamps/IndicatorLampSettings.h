@@ -13,7 +13,7 @@ class UMaterialInterface;
  * Source/Docs/UI/AnalogGauges.md): one on each idle unit button. No HUD Blueprint needs its own setup.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Indicator Lamps"))
-class RTS_SURVIVAL_API UIndicatorLampSettings : public UDeveloperSettings
+class UIndicatorLampSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

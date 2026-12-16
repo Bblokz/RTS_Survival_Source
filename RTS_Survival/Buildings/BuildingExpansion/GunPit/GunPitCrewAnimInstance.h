@@ -28,7 +28,7 @@ struct FGunPitCrewFlinchState
  * every shot whatever they are doing (UGunPitCrewComponent starts the flinch).
  */
 UCLASS()
-class RTS_SURVIVAL_API UGunPitCrewAnimInstance : public UAnimInstance
+class UGunPitCrewAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 

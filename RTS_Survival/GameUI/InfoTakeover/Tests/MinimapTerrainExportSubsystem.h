@@ -14,7 +14,7 @@
  * illustrations show the real minimap of the map instead of drawn art. Grep MINIMAP_EXPORT. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMinimapTerrainExportSubsystem : public UTickableWorldSubsystem
+class UMinimapTerrainExportSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

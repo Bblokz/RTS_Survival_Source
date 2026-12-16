@@ -32,7 +32,7 @@ struct FHoldToSkipRuntimeState
  * another widget taking focus would otherwise silence Space).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_HoldToSkip : public UUserWidget
+class UW_HoldToSkip : public UUserWidget
 {
 	GENERATED_BODY()
 

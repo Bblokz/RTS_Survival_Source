@@ -13,7 +13,7 @@ class UStaticMeshComponent;
  * and gives it the kit's mesh with InitLantern; it has no collision and nothing to fight.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ASurvivalSovietBaseLantern : public AActor
+class ASurvivalSovietBaseLantern : public AActor
 {
 	GENERATED_BODY()
 

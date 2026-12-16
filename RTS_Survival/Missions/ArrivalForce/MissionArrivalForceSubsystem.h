@@ -17,7 +17,7 @@ struct FMissionArrivalUnit;
  * Harvesters are ordered to harvest the nearest Radixite once the HQ has finished deploying.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionArrivalForceSubsystem : public UWorldSubsystem
+class UMissionArrivalForceSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

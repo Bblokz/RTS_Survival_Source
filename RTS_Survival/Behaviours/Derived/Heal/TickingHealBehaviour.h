@@ -12,7 +12,7 @@ class UHealthComponent;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTickingHealBehaviour : public UBehaviour
+class UTickingHealBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 public:

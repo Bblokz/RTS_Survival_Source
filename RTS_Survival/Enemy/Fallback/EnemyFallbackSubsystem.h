@@ -78,7 +78,7 @@ struct FEnemyFallbackEscortedGroup
  * infantry whose vehicles died) and reads GetIsFleeing / GetFleeingCount.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyFallbackSubsystem : public UWorldSubsystem
+class UEnemyFallbackSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

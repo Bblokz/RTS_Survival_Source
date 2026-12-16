@@ -130,7 +130,7 @@ struct FResourceConverterProgressBarState
  * @note SetResourceConversionEnabled: runtime toggle to pause/resume conversion without destroying state.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UResourceConverterComponent : public UActorComponent
+class UResourceConverterComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

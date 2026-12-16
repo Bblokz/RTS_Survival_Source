@@ -17,7 +17,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogMissionTrainingRestriction, Log, All);
  * ClearPlayerTrainingRestriction; it ends with the world.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionTrainingRestrictionSubsystem : public UWorldSubsystem
+class UMissionTrainingRestrictionSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

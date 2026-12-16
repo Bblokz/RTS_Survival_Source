@@ -31,7 +31,7 @@ enum class ERTSVerticalAnimatedIcon : uint8
 
 /** @brief Callers can override an icon's default lifetime without changing its shared artwork. */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRTSVerticalAnimIconSettings
+struct FRTSVerticalAnimIconSettings
 {
 	GENERATED_BODY()
 

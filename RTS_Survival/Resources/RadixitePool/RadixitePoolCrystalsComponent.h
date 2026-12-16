@@ -91,7 +91,7 @@ struct FRadixitePoolSlotState
  * Source/Tools/RadixitePools/rp_build.py; the regrowth settings can be changed on every placed pool.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URadixitePoolCrystalsComponent : public UActorComponent
+class URadixitePoolCrystalsComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -35,7 +35,7 @@ enum class ESurvivalSlotDropPreview : uint8
  * invisible, as the drag visual.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalArmySlot : public UUserWidget
+class UW_SurvivalArmySlot : public UUserWidget
 {
 	GENERATED_BODY()
 

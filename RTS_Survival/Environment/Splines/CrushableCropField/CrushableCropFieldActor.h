@@ -123,7 +123,7 @@ struct FCrushableCropVehicle
  * @note Rebuilt on construction (editor preview) and on BeginPlay from a fixed seed, so both match.
  */
 UCLASS()
-class RTS_SURVIVAL_API ACrushableCropFieldActor : public AActor
+class ACrushableCropFieldActor : public AActor
 {
 	GENERATED_BODY()
 

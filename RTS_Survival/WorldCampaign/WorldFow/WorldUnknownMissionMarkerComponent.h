@@ -14,7 +14,7 @@ class UMaterialInstanceDynamic;
  * only answers the cursor trace while shown.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWorldUnknownMissionMarkerComponent : public UStaticMeshComponent
+class UWorldUnknownMissionMarkerComponent : public UStaticMeshComponent
 {
 	GENERATED_BODY()
 

@@ -144,7 +144,7 @@ struct FPlayerCameraTerrainFollowState
  * @brief Handles runtime camera movement requests and applies movement constraints for the local player.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPlayerCameraController : public UActorComponent
+class UPlayerCameraController : public UActorComponent
 {
 	GENERATED_BODY()
 

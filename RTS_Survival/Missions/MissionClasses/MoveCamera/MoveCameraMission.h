@@ -12,7 +12,7 @@ struct FMovePlayerCamera;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UMoveCameraMission : public UMissionBase
+class UMoveCameraMission : public UMissionBase
 {
 	GENERATED_BODY()
 

@@ -19,7 +19,7 @@ class UWeaponState;
  * SuppressSquadOf from a weapon that knows which soldiers it hit; Blueprint children can change duration and texts.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UBehSquadSuppressed : public UBehaviour
+class UBehSquadSuppressed : public UBehaviour
 {
 	GENERATED_BODY()
 

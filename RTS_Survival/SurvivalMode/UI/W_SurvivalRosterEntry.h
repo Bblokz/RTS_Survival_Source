@@ -23,7 +23,7 @@ struct FSurvivalUiStyle;
  * captures mouse-down and drag detection would never fire.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalRosterEntry : public UUserWidget
+class UW_SurvivalRosterEntry : public UUserWidget
 {
 	GENERATED_BODY()
 

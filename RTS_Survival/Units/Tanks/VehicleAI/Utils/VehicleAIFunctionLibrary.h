@@ -14,7 +14,7 @@ class AAIController;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleAIFunctionLibrary : public UBlueprintFunctionLibrary
+class UVehicleAIFunctionLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

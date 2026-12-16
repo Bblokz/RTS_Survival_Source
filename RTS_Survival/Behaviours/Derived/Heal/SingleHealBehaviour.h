@@ -10,7 +10,7 @@
  * Adds RepairAmount to the HealthComponent of the owning actor when added only.
  */
 UCLASS()
-class RTS_SURVIVAL_API USingleHealBehaviour : public UBehaviour
+class USingleHealBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

@@ -25,7 +25,7 @@ enum class EMissionDebriefValidatePhase : uint8
  * spawned and took the view, that the game stayed paused, and that the buttons rose in on time. Grep MISSION_DEBRIEF.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionDebriefValidateSubsystem : public UTickableWorldSubsystem
+class UMissionDebriefValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

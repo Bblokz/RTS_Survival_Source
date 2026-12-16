@@ -32,9 +32,9 @@ class UBoxComponent;
 class UBuildRadiusComp;
 class UPlayerBuildRadiusManager;
 class UEnergyComp;
-class RTS_SURVIVAL_API UBuildingExpansionOwnerComp;
+class UBuildingExpansionOwnerComp;
 // Forward declarations.
-class RTS_SURVIVAL_API UTimeProgressBarWidget;
+class UTimeProgressBarWidget;
 
 DECLARE_MULTICAST_DELEGATE(FOnNomadConvertToBuilding);
 DECLARE_MULTICAST_DELEGATE(FOnNomadConvertToVehicle);

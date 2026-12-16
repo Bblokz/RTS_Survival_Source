@@ -105,7 +105,7 @@ struct FBattlefieldDecalEntry
  * @note Connect candidate point data to In and optional blocking spatial data to Excluded Bounds.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateBattlefieldAreaSettings : public UPCGSettings
+class UPCGCreateBattlefieldAreaSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

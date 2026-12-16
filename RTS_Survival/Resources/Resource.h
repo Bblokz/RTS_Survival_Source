@@ -51,7 +51,7 @@ class RTS_SURVIVAL_API ACPPController;
  * @brief Used by map resource blueprints to expose harvestable resources and resource storage callbacks.
  */
 UCLASS()
-class RTS_SURVIVAL_API ACPPResourceMaster : public ADestructableEnvActor, public IResourceStorageOwner
+class ACPPResourceMaster : public ADestructableEnvActor, public IResourceStorageOwner
 {
 	GENERATED_BODY()
 

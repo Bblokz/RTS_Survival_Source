@@ -25,7 +25,7 @@ class UConvoyDefinition;
  * Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyPlacementTestSubsystem : public UTickableWorldSubsystem
+class UEnemyPlacementTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

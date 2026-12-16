@@ -14,7 +14,7 @@
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_VulturesAtTakeover copies the spaced armour one).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_VulturesAtTakeover : public UW_ClipInfoTakeover
+class UW_VulturesAtTakeover : public UW_ClipInfoTakeover
 {
 	GENERATED_BODY()
 

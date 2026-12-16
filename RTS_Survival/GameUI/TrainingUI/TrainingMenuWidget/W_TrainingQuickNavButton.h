@@ -17,7 +17,7 @@ struct FSlateBrush;
  * expanded building of its type, which loads that building into the training menu.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TrainingQuickNavButton : public UUserWidget
+class UW_TrainingQuickNavButton : public UUserWidget
 {
 	GENERATED_BODY()
 

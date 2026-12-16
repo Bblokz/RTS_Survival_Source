@@ -72,7 +72,7 @@ struct FAircraftVtolEnginesTilt
  * and flat as it gathers cruise speed. No collision, no navigation, no physics.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAircraftVtolEnginesComponent : public UActorComponent
+class UAircraftVtolEnginesComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

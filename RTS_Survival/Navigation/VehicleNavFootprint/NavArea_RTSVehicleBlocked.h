@@ -12,7 +12,7 @@
  * so infantry trained inside a building still walk out of it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UNavArea_RTSVehicleBlocked : public UNavAreaMeta
+class UNavArea_RTSVehicleBlocked : public UNavAreaMeta
 {
 	GENERATED_BODY()
 

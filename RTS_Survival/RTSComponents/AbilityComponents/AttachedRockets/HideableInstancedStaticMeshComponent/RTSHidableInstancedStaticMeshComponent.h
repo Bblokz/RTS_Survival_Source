@@ -9,7 +9,7 @@
  * by moving them down or up along the local Z-axis by 4000 units.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSHidableInstancedStaticMeshComponent : public UInstancedStaticMeshComponent
+class URTSHidableInstancedStaticMeshComponent : public UInstancedStaticMeshComponent
 {
 	GENERATED_BODY()
 

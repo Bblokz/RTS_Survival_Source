@@ -17,7 +17,7 @@ class URTSMusicManager;
  * intense combat music. Off until the map's mission manager starts it; music a mission requests always wins.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSDynamicMusicSubsystem : public UWorldSubsystem
+class URTSDynamicMusicSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

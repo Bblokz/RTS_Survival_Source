@@ -12,7 +12,7 @@ class ASquadController;
  * @brief Used by squad controllers once all squad units are loaded so aggro searches use the final squad loadout.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USquadTargetAcquisition : public URTSTargetAcquisition
+class USquadTargetAcquisition : public URTSTargetAcquisition
 {
 	GENERATED_BODY()
 

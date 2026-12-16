@@ -16,7 +16,7 @@ class UEnemyStrategicAIComponent;
 
 
 UCLASS()
-class RTS_SURVIVAL_API UStrikeDivisionSkirmishComponent : public UActorComponent
+class UStrikeDivisionSkirmishComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

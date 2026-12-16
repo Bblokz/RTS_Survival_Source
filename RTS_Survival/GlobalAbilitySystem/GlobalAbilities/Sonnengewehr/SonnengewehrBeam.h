@@ -169,7 +169,7 @@ struct FSonnengewehrVisuals
  * UGA_Sonnengewehr with its assets loaded; stays behind with the cooling scorch mark, then removes itself.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ASonnengewehrBeam : public AActor
+class ASonnengewehrBeam : public AActor
 {
 	GENERATED_BODY()
 

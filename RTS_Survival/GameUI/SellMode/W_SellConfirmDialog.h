@@ -22,7 +22,7 @@ struct FRTSSellQuote;
  * cancels) and answers Enter and Esc. The sell mode keeps it current and closes it when the target goes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SellConfirmDialog : public UUserWidget
+class UW_SellConfirmDialog : public UUserWidget
 {
 	GENERATED_BODY()
 

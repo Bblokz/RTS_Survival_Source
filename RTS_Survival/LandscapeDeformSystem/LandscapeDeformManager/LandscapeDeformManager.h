@@ -10,7 +10,7 @@ class UNiagaraComponent;
 class ULandscapeDeformComponent;
 
 UCLASS()
-class RTS_SURVIVAL_API ALandscapedeformManager : public AActor
+class ALandscapedeformManager : public AActor
 {
 	GENERATED_BODY()
 

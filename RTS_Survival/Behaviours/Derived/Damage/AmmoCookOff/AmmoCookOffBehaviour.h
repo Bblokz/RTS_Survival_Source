@@ -25,7 +25,7 @@ struct FWeaponData;
  * Configure damage, attachment, visuals, and a looping cook-off sound in a behaviour Blueprint subclass.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UAmmoCookOffBehaviour : public UBehaviour
+class UAmmoCookOffBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

@@ -159,7 +159,7 @@ struct FSupplyStockFill
  * Blueprint needs no graph logic.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API USupplyPointCraneComponent : public UActorComponent
+class USupplyPointCraneComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

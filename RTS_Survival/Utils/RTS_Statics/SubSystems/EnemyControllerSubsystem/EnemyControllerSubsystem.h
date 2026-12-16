@@ -13,7 +13,7 @@ class AEnemyController;
  * Caches the pointer when a controller initializes so other actors can retrieve it by the player it plays.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyControllerSubsystem : public UWorldSubsystem
+class UEnemyControllerSubsystem : public UWorldSubsystem
 {
     GENERATED_BODY()
 

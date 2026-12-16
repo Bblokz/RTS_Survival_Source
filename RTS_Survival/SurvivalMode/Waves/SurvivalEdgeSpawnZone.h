@@ -18,7 +18,7 @@ class UTextRenderComponent;
  * points spread along the box.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASurvivalEdgeSpawnZone : public AActor
+class ASurvivalEdgeSpawnZone : public AActor
 {
 	GENERATED_BODY()
 

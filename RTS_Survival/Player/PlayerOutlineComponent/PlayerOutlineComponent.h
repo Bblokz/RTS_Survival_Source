@@ -14,7 +14,7 @@ class UResourceComponent;
 enum class ERTSOutLineTypes : uint8;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UPlayerOutlineComponent : public UActorComponent
+class UPlayerOutlineComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

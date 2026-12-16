@@ -26,7 +26,7 @@ struct FMemoryLogGCTiming
  * Only created in builds with RTS_WITH_MAP_TESTS (development builds and the Shipping map test target).
  */
 UCLASS()
-class RTS_SURVIVAL_API UMemoryLogSubsystem : public UGameInstanceSubsystem, public FTickableGameObject
+class UMemoryLogSubsystem : public UGameInstanceSubsystem, public FTickableGameObject
 {
 	GENERATED_BODY()
 

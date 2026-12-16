@@ -13,7 +13,7 @@ class UW_EnumerateUnitSelection;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SelectedUnitsRow : public UUserWidget
+class UW_SelectedUnitsRow : public UUserWidget
 {
 	GENERATED_BODY()
 

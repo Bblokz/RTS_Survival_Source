@@ -27,7 +27,7 @@ struct FVehicleTowSettings
  * @brief Holds towing settings and runtime tow state for a towing vehicle.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UVehicleTowComponent : public UActorComponent
+class UVehicleTowComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

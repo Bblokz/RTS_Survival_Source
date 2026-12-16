@@ -14,7 +14,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnWorldMapFowStateApplied, EWorldMapFowStat
  * @brief Add this component to campaign actors in Blueprint to let the world FOW manager store and query their reveal state.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent, DisplayName="WorldMapFow"))
-class RTS_SURVIVAL_API UWorldMapFowComponent : public UActorComponent
+class UWorldMapFowComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

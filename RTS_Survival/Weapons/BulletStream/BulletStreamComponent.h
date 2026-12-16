@@ -18,7 +18,7 @@ struct FBulletStreamPulse
 
 /** @brief Attach once to a turret socket. A single additive section draws every active pulse and both flashes. */
 UCLASS()
-class RTS_SURVIVAL_API UBulletStreamComponent : public UProceduralMeshComponent
+class UBulletStreamComponent : public UProceduralMeshComponent
 {
 	GENERATED_BODY()
 

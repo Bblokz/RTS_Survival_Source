@@ -15,7 +15,7 @@ class UMeshComponent;
 /**
  * Static utility for collapsing a mesh into a GeometryCollection, playing SFX/VFX, etc.
  */
-class RTS_SURVIVAL_API FRTS_Collapse
+class FRTS_Collapse
 {
 public:
 	/**

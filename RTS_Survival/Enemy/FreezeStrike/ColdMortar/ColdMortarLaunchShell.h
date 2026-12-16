@@ -16,7 +16,7 @@ class UStaticMeshComponent;
  * Reads its mesh, trail and climb time from UFreezeStrikeSettings and removes itself when the climb is over.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AColdMortarLaunchShell : public AActor
+class AColdMortarLaunchShell : public AActor
 {
 	GENERATED_BODY()
 

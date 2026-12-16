@@ -37,7 +37,7 @@ struct FRTSMenuBattleShotState
  * dolly, behind a line, chasing a vehicle, high overview) around the fighting units' smoothed centre.
  */
 UCLASS(NotPlaceable)
-class RTS_SURVIVAL_API ARTSMenuBattleCamera : public ACameraActor
+class ARTSMenuBattleCamera : public ACameraActor
 {
 	GENERATED_BODY()
 

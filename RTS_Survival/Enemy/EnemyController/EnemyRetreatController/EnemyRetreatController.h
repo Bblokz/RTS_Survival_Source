@@ -21,7 +21,7 @@ class URTSGameInstance;
  * @brief Tracks retreating units so the enemy controller can regroup or clean them up safely.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyRetreatController : public UActorComponent
+class UEnemyRetreatController : public UActorComponent
 {
 	GENERATED_BODY()
 

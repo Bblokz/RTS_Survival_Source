@@ -42,7 +42,7 @@ enum class ESkirmishOutcome : uint8
  * USkirmishMatchSubsystem starts it for a lobby match; tests start it with StartWatching.
  */
 UCLASS()
-class RTS_SURVIVAL_API USkirmishOutcomeSubsystem : public UWorldSubsystem
+class USkirmishOutcomeSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

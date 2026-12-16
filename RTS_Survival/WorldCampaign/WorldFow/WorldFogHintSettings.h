@@ -40,7 +40,7 @@ struct FWorldMissionLandmark
  * spline renderer, the mission objects and the map tags.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="World Campaign Fog Hints"))
-class RTS_SURVIVAL_API UWorldFogHintSettings : public UDeveloperSettings
+class UWorldFogHintSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

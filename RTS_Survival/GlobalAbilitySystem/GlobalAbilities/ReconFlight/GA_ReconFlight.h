@@ -25,7 +25,7 @@ struct FReconFlightSettings
  * AreaRadius, so the target area shows what will be seen. Shooting it down ends the reveal where it fell.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_ReconFlight : public UGA_StripFlight
+class UGA_ReconFlight : public UGA_StripFlight
 {
 	GENERATED_BODY()
 

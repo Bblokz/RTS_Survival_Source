@@ -30,7 +30,7 @@ enum class EGrenadeCancelTestPhase : uint8
  * Ends with a real in-range throw. Started with -GrenadeCancelValidate; logs RTS_GRENADE_CANCEL_TEST. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UGrenadeCancelTestSubsystem : public UTickableWorldSubsystem
+class UGrenadeCancelTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

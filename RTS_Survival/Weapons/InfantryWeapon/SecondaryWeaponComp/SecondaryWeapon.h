@@ -11,7 +11,7 @@
 enum class EWeaponName : uint32;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USecondaryWeapon : public UActorComponent
+class USecondaryWeapon : public UActorComponent
 {
 	GENERATED_BODY()
 

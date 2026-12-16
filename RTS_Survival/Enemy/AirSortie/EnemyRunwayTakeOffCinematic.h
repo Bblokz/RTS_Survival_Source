@@ -86,7 +86,7 @@ struct FEnemyRunwayTakeOffCinematicSettings
  * @brief Camera maths of the take-off shot, without a world, so tests can fly a simulated take-off through it.
  * FEnemyRunwayTakeOffCinematicSettings has the meaning of every distance.
  */
-struct RTS_SURVIVAL_API FEnemyRunwayTakeOffShot
+struct FEnemyRunwayTakeOffShot
 {
 	/** @return Unit 2D direction of the roll (roll start to lift-off); forward X when the roll has no length. */
 	static FVector GetRunwayDirection(const FAircraftRunwayTakeOffRoute& Route);
@@ -143,7 +143,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnEnemyRunwayTakeOffCinematicOver, EEnemyRu
  * (hold Space to skip); when the screen is busy at the moment the shot should open, the shot is dropped, never waited for.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyRunwayTakeOffCinematic : public UObject
+class UEnemyRunwayTakeOffCinematic : public UObject
 {
 	GENERATED_BODY()
 

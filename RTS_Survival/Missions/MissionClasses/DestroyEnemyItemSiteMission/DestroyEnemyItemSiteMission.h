@@ -15,7 +15,7 @@ class AEnemyItemSiteDirector;
  * TriggerVictory; it fails with TriggerDefeat when a convoy truck escapes. See EnemyItemMaps_Plan.md (D4, 5e).
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UDestroyEnemyItemSiteMission : public UMissionBase
+class UDestroyEnemyItemSiteMission : public UMissionBase
 {
 	GENERATED_BODY()
 

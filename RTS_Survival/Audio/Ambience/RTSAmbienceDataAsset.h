@@ -48,7 +48,7 @@ struct FRTSAmbienceOneShotGroup
  * mission manager of a map picks the type. Keep the assets in /Game/RTS_Survival/Sounds/Ambience (always cooked).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API URTSAmbienceDataAsset : public UDataAsset
+class URTSAmbienceDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

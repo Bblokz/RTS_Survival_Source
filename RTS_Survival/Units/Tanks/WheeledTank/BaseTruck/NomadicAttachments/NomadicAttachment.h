@@ -44,7 +44,7 @@ struct FStaticRotationMeshSettings
 };
 
 UCLASS()
-class RTS_SURVIVAL_API ANomadicAttachment : public AActor
+class ANomadicAttachment : public AActor
 {
 	GENERATED_BODY()
 

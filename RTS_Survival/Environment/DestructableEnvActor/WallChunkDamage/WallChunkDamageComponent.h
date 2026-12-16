@@ -22,7 +22,7 @@ struct FDamageEvent;
  * @note On buildings, call ThrowDeathPieces from the death graph next to VerticalDestruction for the shot-out pieces.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UWallChunkDamageComponent : public UActorComponent
+class UWallChunkDamageComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

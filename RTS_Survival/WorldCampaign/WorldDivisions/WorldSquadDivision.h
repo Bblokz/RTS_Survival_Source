@@ -11,7 +11,7 @@
  * @brief World division whose damage removes whole squad subtype entries from its roster.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AWorldSquadDivision : public AWorldDivisionBase
+class AWorldSquadDivision : public AWorldDivisionBase
 {
 	GENERATED_BODY()
 

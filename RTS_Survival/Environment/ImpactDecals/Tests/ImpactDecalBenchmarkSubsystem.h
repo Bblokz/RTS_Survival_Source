@@ -109,7 +109,7 @@ struct FImpactDecalBenchPoint
  * Not in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UImpactDecalBenchmarkSubsystem : public UTickableWorldSubsystem
+class UImpactDecalBenchmarkSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

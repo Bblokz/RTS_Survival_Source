@@ -64,7 +64,7 @@ struct FElevatorBar
  * numbers mirror _AssetSource/MetalDepotUnload/build_bucket_elevator.py; see Docs/Units/MetalDepotElevator.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABucketElevatorUnloadStation : public AResourceUnloadStation
+class ABucketElevatorUnloadStation : public AResourceUnloadStation
 {
 	GENERATED_BODY()
 

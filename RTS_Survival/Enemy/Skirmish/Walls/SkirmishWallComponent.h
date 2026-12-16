@@ -285,7 +285,7 @@ struct FSkirmishWallSiteCache
  * the base queue's savings. The geometry is SkirmishWallLayout; Docs/EnemyAI/SkirmishAI.md describes the rules.
  */
 UCLASS(ClassGroup=(Skirmish))
-class RTS_SURVIVAL_API USkirmishWallComponent : public UActorComponent
+class USkirmishWallComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

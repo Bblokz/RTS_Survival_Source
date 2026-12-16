@@ -29,7 +29,7 @@ struct FWreckHoleMaterialPair
  * registers each pair with RegisterDamagedMaterial; a slot without an entry never gets holes.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UWreckHoleMaterialMap : public UDataAsset
+class UWreckHoleMaterialMap : public UDataAsset
 {
 	GENERATED_BODY()
 

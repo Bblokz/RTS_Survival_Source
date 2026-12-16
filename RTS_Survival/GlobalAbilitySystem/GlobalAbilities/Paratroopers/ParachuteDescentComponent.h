@@ -51,7 +51,7 @@ DECLARE_DELEGATE_TwoParams(FOnParatrooperDescentFinished, ASquadUnit* /*SquadUni
  * destroys itself. Weapon fire, selection, collision and walking are suspended while in the air.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API UParachuteDescentComponent : public UActorComponent
+class UParachuteDescentComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

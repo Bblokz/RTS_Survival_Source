@@ -38,7 +38,7 @@ enum class ESchuerzenRackTestStage : uint8
  * -SchuerzenAnchorX= / -SchuerzenAnchorY=. Log lines RTS_SCHUERZEN_TEST; not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API USchuerzenRackTestSubsystem : public UTickableWorldSubsystem
+class USchuerzenRackTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

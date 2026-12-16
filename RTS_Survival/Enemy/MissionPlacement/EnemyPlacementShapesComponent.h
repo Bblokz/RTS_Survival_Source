@@ -12,7 +12,7 @@
  * @brief Filled by AEnemyPlacementActor::BuildEditorShapes and handed to a UEnemyPlacementShapesComponent: world-space
  * shapes of one layer of a placed enemy mission actor; rebuilt whenever the actor is moved or edited.
  */
-struct RTS_SURVIVAL_API FEnemyPlacementShapes
+struct FEnemyPlacementShapes
 {
 	TArray<FDebugRenderSceneProxy::FDebugLine> Lines;
 	TArray<FDebugRenderSceneProxy::FDashedLine> DashedLines;
@@ -65,7 +65,7 @@ enum class EEnemyPlacementShapesLayer : uint8
  * for the selected actor. RTS.EnemyPlacement.Gizmos 0 hides all, 1 = default, 2 shows every detail.
  */
 UCLASS(ClassGroup = (Custom), HideCategories = (Object, LOD, Lighting, Transform, Sockets, TextureStreaming))
-class RTS_SURVIVAL_API UEnemyPlacementShapesComponent : public UDebugDrawComponent
+class UEnemyPlacementShapesComponent : public UDebugDrawComponent
 {
 	GENERATED_BODY()
 

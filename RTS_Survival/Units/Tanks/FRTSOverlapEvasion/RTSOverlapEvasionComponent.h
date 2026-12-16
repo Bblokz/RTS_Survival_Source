@@ -26,7 +26,7 @@ struct FPendingOverlapRemoval
  * @note TrackOverlapMeshOfOwner: call for every vehicle footprint mesh that should participate in evasion.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSOverlapEvasionComponent : public UActorComponent
+class URTSOverlapEvasionComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

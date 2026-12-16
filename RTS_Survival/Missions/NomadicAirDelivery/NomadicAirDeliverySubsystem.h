@@ -59,7 +59,7 @@ struct FNomadicAirDeliveryRun
  * UMissionBase::DeliverPlayerHQByMammutGlider; the -NomadicAirDeliveryValidate test drives it directly.
  */
 UCLASS()
-class RTS_SURVIVAL_API UNomadicAirDeliverySubsystem : public UWorldSubsystem
+class UNomadicAirDeliverySubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

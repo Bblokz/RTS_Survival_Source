@@ -98,7 +98,7 @@ struct FFactionMenuSetting
  * @note M_UnitBrowserClass: set to BP_W_FactionUnitBrowser in the class defaults.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionSelectionMenu : public UUserWidget
+class UW_FactionSelectionMenu : public UUserWidget
 {
 	GENERATED_BODY()
 

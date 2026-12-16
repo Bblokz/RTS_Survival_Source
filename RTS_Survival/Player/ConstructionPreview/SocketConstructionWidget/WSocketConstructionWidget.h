@@ -9,7 +9,7 @@
  * @brief Base for socket-indicator widgets. 
  */
 UCLASS(Abstract, Blueprintable)
-class RTS_SURVIVAL_API UWSocketConstructionWidget : public UUserWidget
+class UWSocketConstructionWidget : public UUserWidget
 {
     GENERATED_BODY()
 

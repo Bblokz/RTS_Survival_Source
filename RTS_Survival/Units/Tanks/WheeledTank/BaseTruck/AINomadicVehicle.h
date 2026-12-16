@@ -10,7 +10,7 @@
  * @brief Controller used by nomadic vehicles to route tank movement completion into construction flow.
  */
 UCLASS()
-class RTS_SURVIVAL_API AAINomadicVehicle : public AAITrackTank
+class AAINomadicVehicle : public AAITrackTank
 {
 	GENERATED_BODY()
 

@@ -54,7 +54,7 @@ struct FBehaviourAbilityClipScenario
  * shot). Quits when done.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBehaviourAbilityClipCaptureSubsystem : public UTickableWorldSubsystem
+class UBehaviourAbilityClipCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

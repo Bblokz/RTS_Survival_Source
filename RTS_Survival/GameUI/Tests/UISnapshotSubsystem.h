@@ -38,7 +38,7 @@ enum class EUISnapshotSelection : uint8
  * Not created in a shipping build.
  */
 UCLASS()
-class RTS_SURVIVAL_API UUISnapshotSubsystem : public UTickableWorldSubsystem
+class UUISnapshotSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

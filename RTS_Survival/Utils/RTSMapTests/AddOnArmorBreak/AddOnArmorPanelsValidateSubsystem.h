@@ -75,7 +75,7 @@ struct FAddOnArmorPanelsShot
  * Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAddOnArmorPanelsValidateSubsystem : public UTickableWorldSubsystem
+class UAddOnArmorPanelsValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

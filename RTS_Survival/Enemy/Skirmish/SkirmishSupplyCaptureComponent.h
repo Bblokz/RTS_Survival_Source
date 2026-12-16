@@ -30,7 +30,7 @@ struct FSkirmishSupplyCaptureAssignment
  * Supply points let only the human capture by default; this component turns bEnemyCanCapture on for each point it finds.
  */
 UCLASS()
-class RTS_SURVIVAL_API USkirmishSupplyCaptureComponent : public UActorComponent
+class USkirmishSupplyCaptureComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

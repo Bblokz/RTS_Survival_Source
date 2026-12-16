@@ -54,7 +54,7 @@ struct FRTSMiniMapRouteHighlight
  * convoy launch); UW_MiniMap paints them through FMiniMapRouteHighlightPainter.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSMiniMapRouteHighlightSubsystem : public UWorldSubsystem
+class URTSMiniMapRouteHighlightSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

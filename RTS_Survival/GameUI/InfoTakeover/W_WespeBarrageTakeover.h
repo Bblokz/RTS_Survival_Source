@@ -27,7 +27,7 @@ enum class EBarrageTakeoverVehicle : uint8
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_WespeBarrageTakeover copies the spaced armour one).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WespeBarrageTakeover : public UW_ClipInfoTakeover
+class UW_WespeBarrageTakeover : public UW_ClipInfoTakeover
 {
 	GENERATED_BODY()
 

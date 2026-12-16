@@ -15,7 +15,7 @@ enum class ETechnology : uint8;
  * @note Tech Requirements are created with the transient package, this means that they are not saved to disk. 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTechRequirement : public URTSRequirement
+class UTechRequirement : public URTSRequirement
 {
 	GENERATED_BODY()
 

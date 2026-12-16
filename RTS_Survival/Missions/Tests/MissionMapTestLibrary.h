@@ -21,7 +21,7 @@ enum class EBuildingExpansionType : uint8;
  * Every function does nothing and returns false in builds without map tests (Shipping).
  */
 UCLASS()
-class RTS_SURVIVAL_API UMissionMapTestLibrary : public UBlueprintFunctionLibrary
+class UMissionMapTestLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

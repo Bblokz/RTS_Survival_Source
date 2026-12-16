@@ -69,7 +69,7 @@ struct FTWDigInTestSubject
  * writes the JSON the Blender wall generator sizes the pits from; otherwise it digs every gun in and checks the pit.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTeamWeaponDigInTestSubsystem : public UTickableWorldSubsystem
+class UTeamWeaponDigInTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

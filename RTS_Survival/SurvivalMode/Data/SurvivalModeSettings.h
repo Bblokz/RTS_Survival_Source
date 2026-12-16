@@ -113,7 +113,7 @@ enum class ESurvivalDefeatRule : uint8
  * @brief Everything a survival level is configured with; one asset per map (or shared between maps).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurvivalModeSettings : public UPrimaryDataAsset
+class USurvivalModeSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

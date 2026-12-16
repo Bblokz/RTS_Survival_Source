@@ -32,7 +32,7 @@ enum class EVehicleDeathBlastTestStep : uint8
  * and quits with RTS_DEATH_BLAST_TEST RESULT PASS|FAIL. Map tests only: compiles to nothing without RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleDeathBlastTestSubsystem : public UTickableWorldSubsystem
+class UVehicleDeathBlastTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -256,7 +256,7 @@ struct FRTSSettingsSnapshot
  * The subsystem owns the pending settings state, applies it through UGameUserSettings, and keeps UI logic decoupled.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSSettingsMenuSubsystem : public UGameInstanceSubsystem
+class URTSSettingsMenuSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 

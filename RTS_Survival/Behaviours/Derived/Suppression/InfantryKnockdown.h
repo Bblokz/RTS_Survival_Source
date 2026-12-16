@@ -12,7 +12,7 @@ class ASquadUnit;
  * blast can reach, and giving their squads UBehSquadKnockedDown. A squad that just stood up again is not knocked down
  * for a short recovery window (UBehSquadKnockedDown::GetRecoveryWindowSeconds), so steady fire cannot pin it for good.
  */
-struct RTS_SURVIVAL_API FInfantryKnockdown
+struct FInfantryKnockdown
 {
 	/**
 	 * @return False for a soldier a blast cannot reach: hidden, garrisoned, riding on or inside a vehicle, or without

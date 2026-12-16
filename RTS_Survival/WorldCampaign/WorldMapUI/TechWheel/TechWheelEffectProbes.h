@@ -63,7 +63,7 @@ namespace TechWheelEffects
  * applies the technology and reads them again. Results are kept per technology. Owned by UW_WorldTechWheel.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTechWheelEffectProbes : public UObject
+class UTechWheelEffectProbes : public UObject
 {
 	GENERATED_BODY()
 

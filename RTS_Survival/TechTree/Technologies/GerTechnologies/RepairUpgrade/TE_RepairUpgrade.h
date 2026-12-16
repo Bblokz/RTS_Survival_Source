@@ -12,7 +12,7 @@ class ASquadController;
  * @brief Applies stronger field repairs to eligible German repair-capable squads after research.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_RepairUpgrade : public UTechnologyEffect
+class UTE_RepairUpgrade : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

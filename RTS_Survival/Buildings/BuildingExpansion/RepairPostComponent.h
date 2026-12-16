@@ -20,7 +20,7 @@ struct FRepairPostSlot
  * @note Set WorkerSquad to the scavenger squad. Only its first soldier spawns for each slot.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URepairPostComponent : public UActorComponent
+class URepairPostComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -12,7 +12,7 @@
  * test can compare both: angle to the nose, ground hits, distance to the aim point, and impact-vs-tracer timing.
  * Enabled by the strafe test; the weapons call it unconditionally and it ignores calls while disabled.
  */
-class RTS_SURVIVAL_API FAircraftStrafeShotRecorder
+class FAircraftStrafeShotRecorder
 {
 public:
 	static void Enable(const FString& Label);

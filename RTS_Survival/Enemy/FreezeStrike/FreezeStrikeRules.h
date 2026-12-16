@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 
 /** The numbers that space the freeze strikes of one mission; copied from UFreezeStrikeSettings. */
-struct RTS_SURVIVAL_API FFreezeStrikeScheduleTuning
+struct FFreezeStrikeScheduleTuning
 {
 	float FirstStrikeDelaySeconds = 0.f;
 	float MinSecondsBetweenStrikes = 0.f;
@@ -14,7 +14,7 @@ struct RTS_SURVIVAL_API FFreezeStrikeScheduleTuning
 };
 
 /** Where the strike schedule of the running mission stands. */
-struct RTS_SURVIVAL_API FFreezeStrikeScheduleState
+struct FFreezeStrikeScheduleState
 {
 	int32 StrikesAllowed = 0;
 	int32 StrikesFired = 0;
@@ -29,7 +29,7 @@ struct RTS_SURVIVAL_API FFreezeStrikeScheduleState
 };
 
 /** One player unit the strike could be aimed at. */
-struct RTS_SURVIVAL_API FFreezeStrikeTargetCandidate
+struct FFreezeStrikeTargetCandidate
 {
 	FVector Location = FVector::ZeroVector;
 	// How much this unit counts toward a cluster; vehicles weigh more than single soldiers.
@@ -37,7 +37,7 @@ struct RTS_SURVIVAL_API FFreezeStrikeTargetCandidate
 };
 
 /** How a target cluster is picked; copied from UFreezeStrikeSettings plus the HQ of the running mission. */
-struct RTS_SURVIVAL_API FFreezeStrikeTargetTuning
+struct FFreezeStrikeTargetTuning
 {
 	float StrikeRadius = 0.f;
 	// Summed weight a cluster needs before it is worth a strike.
@@ -49,7 +49,7 @@ struct RTS_SURVIVAL_API FFreezeStrikeTargetTuning
 };
 
 /** How the Cold Mortar of a skirmish base picks between the player's structures; copied from UFreezeStrikeSettings. */
-struct RTS_SURVIVAL_API FFreezeStrikeStructureTuning
+struct FFreezeStrikeStructureTuning
 {
 	float StrikeRadius = 0.f;
 	// Share of its weight a group of structures keeps when one of the last strikes already landed on it, 0 to 1.

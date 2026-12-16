@@ -39,7 +39,7 @@ struct FEnemyDivisionArmySpawnState
  * victory.
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UEnemyDivisionArmySpawner : public UActorComponent
+class UEnemyDivisionArmySpawner : public UActorComponent
 {
 	GENERATED_BODY()
 

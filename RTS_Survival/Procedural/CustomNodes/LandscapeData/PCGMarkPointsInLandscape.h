@@ -12,7 +12,7 @@
  * Input points pass through unchanged so designers can place this node inline before their spawners.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGMarkPointsInLandscapeSettings : public UPCGSettings
+class UPCGMarkPointsInLandscapeSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

@@ -48,7 +48,7 @@ static FString TrackAnimationToString(ETrackAnimation Animation)
  * @note all trackedtank animbp instances need to inherit from this.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrackedAnimationInstance : public UChassisAnimInstance
+class UTrackedAnimationInstance : public UChassisAnimInstance
 {
 	GENERATED_BODY()
 

@@ -48,7 +48,7 @@ struct FWorldFreezeRelayShot
  * An actor of its own because the relay actors are replaced on every redraw of the chain.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AWorldFreezeRelayVolley : public AActor
+class AWorldFreezeRelayVolley : public AActor
 {
 	GENERATED_BODY()
 

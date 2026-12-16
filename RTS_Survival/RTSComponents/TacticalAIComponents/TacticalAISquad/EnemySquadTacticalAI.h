@@ -8,7 +8,7 @@
 
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemySquadTacticalAI : public UTacticalAIComp
+class UEnemySquadTacticalAI : public UTacticalAIComp
 {
 	GENERATED_BODY()
 

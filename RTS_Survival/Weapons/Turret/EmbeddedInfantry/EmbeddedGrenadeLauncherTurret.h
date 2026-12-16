@@ -18,7 +18,7 @@ class UStaticMeshComponent;
  * defaults; owning player, weapon owner and mesh are filled in at BeginPlay.
  */
 UCLASS()
-class RTS_SURVIVAL_API AEmbeddedGrenadeLauncherTurret : public AEmbeddedInfantryTurret
+class AEmbeddedGrenadeLauncherTurret : public AEmbeddedInfantryTurret
 {
 	GENERATED_BODY()
 

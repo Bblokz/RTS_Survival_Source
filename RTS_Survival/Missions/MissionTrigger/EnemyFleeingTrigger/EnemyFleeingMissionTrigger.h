@@ -12,7 +12,7 @@
  * "Stop the runners" plate. Set it as the MissionTrigger of a mission in the manager's Missions array.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UEnemyFleeingMissionTrigger : public UMissionTrigger
+class UEnemyFleeingMissionTrigger : public UMissionTrigger
 {
 	GENERATED_BODY()
 

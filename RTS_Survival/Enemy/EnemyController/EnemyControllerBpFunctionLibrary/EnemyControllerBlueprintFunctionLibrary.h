@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyControllerBlueprintFunctionLibrary : public UBlueprintFunctionLibrary
+class UEnemyControllerBlueprintFunctionLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

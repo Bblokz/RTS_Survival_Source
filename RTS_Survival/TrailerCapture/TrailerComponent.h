@@ -62,7 +62,7 @@ struct FRTSTrailerFrameCounters
  * StartRecording and StopRecording are intended to be called from development-only UI or Blueprint tools.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTrailerComponent : public UActorComponent
+class UTrailerComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

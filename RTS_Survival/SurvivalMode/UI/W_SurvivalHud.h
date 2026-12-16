@@ -33,7 +33,7 @@ class UWidget;
  *             M_RetryText, M_MainMenuText (TextBlock)
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalHud : public UUserWidget
+class UW_SurvivalHud : public UUserWidget
 {
 	GENERATED_BODY()
 

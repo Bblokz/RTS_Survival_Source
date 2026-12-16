@@ -36,7 +36,7 @@ struct FProceduralDestructibleSplineConnection
  * sockets and owns the lifecycle of every generated destructible spline connection.
  */
 UCLASS()
-class RTS_SURVIVAL_API UProceduralDestructibleSplineManager : public UWorldSubsystem
+class UProceduralDestructibleSplineManager : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

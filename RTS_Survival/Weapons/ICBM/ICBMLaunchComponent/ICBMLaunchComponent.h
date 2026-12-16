@@ -41,7 +41,7 @@ struct FICBMPendingLaunchRequest
  * @brief Handles staged reload + launch orchestration for attached ICBM actors on socketed meshes.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UICBMLaunchComponent : public UActorComponent
+class UICBMLaunchComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

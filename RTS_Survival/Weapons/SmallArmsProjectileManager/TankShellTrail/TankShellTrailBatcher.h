@@ -51,7 +51,7 @@ struct FTankShellTrailSlot
  * Set up in Project Settings, RTS Weapon VFX; shells fall back to their own effect when it is not ready.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTankShellTrailBatcher : public UActorComponent
+class UTankShellTrailBatcher : public UActorComponent
 {
 	GENERATED_BODY()
 

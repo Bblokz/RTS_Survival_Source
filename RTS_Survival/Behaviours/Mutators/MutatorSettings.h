@@ -47,7 +47,7 @@ struct FMutatorClassSettings
  * @brief Project settings used by enemy behaviour components to pick optional mutation behaviours at spawn time.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Mutators"))
-class RTS_SURVIVAL_API UMutatorSettings : public UDeveloperSettings
+class UMutatorSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

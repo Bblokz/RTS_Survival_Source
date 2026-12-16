@@ -34,7 +34,7 @@ enum class EVulturesAtTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep VULTURES_AT_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVulturesAtTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class UVulturesAtTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -38,7 +38,7 @@ enum class ESFH18SquadTestPhase : uint8
  * On /Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall pass -SFH18AnchorX=-12145 -SFH18AnchorY=-24477.
  */
 UCLASS()
-class RTS_SURVIVAL_API USFH18SquadTestSubsystem : public UTickableWorldSubsystem
+class USFH18SquadTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -30,7 +30,7 @@ struct FDugInContactWarningLine
  * Read by UDugInContactWarningSubsystem; edit under Project Settings > RTS Dug-In Contact Warning.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "RTS Dug-In Contact Warning"))
-class RTS_SURVIVAL_API UDugInContactWarningSettings : public UDeveloperSettings
+class UDugInContactWarningSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

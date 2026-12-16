@@ -33,7 +33,7 @@ class ASmallArmsProjectileManager;
 class UAudioComponent;
 enum class ETankSubtype : uint8;
 class UGameUnitManager;
-class RTS_SURVIVAL_API UGameResourceManager;
+class UGameResourceManager;
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UVeterancyFXSettings;
@@ -44,7 +44,7 @@ class URTSGameInstance;
 enum class EWeaponName : uint32;
 enum class ERTSFaction : uint8;
 // Forward Declaration
-class RTS_SURVIVAL_API ACPPResourceMaster;
+class ACPPResourceMaster;
 class RTS_SURVIVAL_API ATankMaster;
 /**
  * @brief Contains all living actors on the map relevant for gameplay logic.

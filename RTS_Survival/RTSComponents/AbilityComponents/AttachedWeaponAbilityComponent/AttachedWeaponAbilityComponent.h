@@ -112,7 +112,7 @@ struct FAttachedWeaponAbilitySettings
  * @note InitWithSpawnedMesh: call in blueprint to spawn a mesh before setup functions.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAttachedWeaponAbilityComponent : public UActorComponent, public IWeaponOwner
+class UAttachedWeaponAbilityComponent : public UActorComponent, public IWeaponOwner
 {
 	GENERATED_BODY()
 

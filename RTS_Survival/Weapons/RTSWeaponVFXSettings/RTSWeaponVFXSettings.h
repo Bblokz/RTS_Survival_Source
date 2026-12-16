@@ -63,7 +63,7 @@ struct FSniperAimLaserSettings
  * Fill this in Project Settings → Game → RTS Weapon VFX.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Weapon VFX"))
-class RTS_SURVIVAL_API URTSWeaponVFXSettings : public UDeveloperSettings
+class URTSWeaponVFXSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

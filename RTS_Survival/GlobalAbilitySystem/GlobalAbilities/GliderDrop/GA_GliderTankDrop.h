@@ -37,7 +37,7 @@ struct FGliderTankDropSettings
  * Enemy AI and missions give a point; the run then ends on that point, coming in from the aircraft spawn side.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_GliderTankDrop : public UGlobalAbility
+class UGA_GliderTankDrop : public UGlobalAbility
 {
 	GENERATED_BODY()
 

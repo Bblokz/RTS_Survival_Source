@@ -18,7 +18,7 @@
  * category; TotalBounds outputs one enclosing box per line / building cluster.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGEnemyBaseSetupSettings : public UPCGSettings
+class UPCGEnemyBaseSetupSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

@@ -507,7 +507,7 @@ struct FSovietCounterattackLastWaveTankSettings
  * unit pool; plus the three spawns, the attack route, the timer and the objective texts.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USovietCounterattackSettings : public UDataAsset
+class USovietCounterattackSettings : public UDataAsset
 {
 	GENERATED_BODY()
 

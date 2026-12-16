@@ -42,7 +42,7 @@ struct FVehicleModuleStateAssets
  * project settings; one entry per installable module type, including separate Tracks and Wheels entries.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UVehicleModuleDataAsset : public UDataAsset
+class UVehicleModuleDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 
@@ -89,7 +89,7 @@ public:
  * Appears under Project Settings as: Game ► Vehicle Modules.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Vehicle Modules"))
-class RTS_SURVIVAL_API UVehicleModuleSettings : public UDeveloperSettings
+class UVehicleModuleSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

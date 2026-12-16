@@ -13,7 +13,7 @@ class UCargo;
  * It keeps the squad-unit animation and weapon setup, but independently holds its placed or startup cover position.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASoloInfantryUnit : public ASquadUnit
+class ASoloInfantryUnit : public ASquadUnit
 {
 	GENERATED_BODY()
 

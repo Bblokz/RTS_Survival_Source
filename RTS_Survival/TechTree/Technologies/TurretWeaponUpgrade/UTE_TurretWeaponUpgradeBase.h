@@ -8,7 +8,7 @@
  * The behaviour can inspect mounted weapons/calibres, so this tech only selects eligible units and adds behaviour.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_TurretWeaponUpgradeBase : public UTechnologyEffect
+class UTE_TurretWeaponUpgradeBase : public UTechnologyEffect
 {
 	GENERATED_BODY()
 };

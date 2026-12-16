@@ -30,7 +30,7 @@ enum class EHarvesterScavengeState : uint8
  * vehicles) need infantry and are refused.
  */
 UCLASS(ClassGroup = (Custom))
-class RTS_SURVIVAL_API UHarvesterScavengeComponent : public UActorComponent
+class UHarvesterScavengeComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

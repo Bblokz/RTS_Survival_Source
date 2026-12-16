@@ -46,7 +46,7 @@ struct FRTSSteamCaptureCameraSettings
  * Designers tune resolution, duration, frame rate, and camera offsets here while gameplay code only toggles capture.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Steam Capture"))
-class RTS_SURVIVAL_API URTSSteamCaptureSettings : public UDeveloperSettings
+class URTSSteamCaptureSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

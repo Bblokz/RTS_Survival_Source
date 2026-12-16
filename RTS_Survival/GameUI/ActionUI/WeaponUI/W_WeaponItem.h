@@ -16,7 +16,7 @@ class UW_WeaponDescription;
 struct FWeaponData;
 
 UCLASS()
-class RTS_SURVIVAL_API UW_WeaponItem : public UUserWidget
+class UW_WeaponItem : public UUserWidget
 
 {
 	GENERATED_BODY()

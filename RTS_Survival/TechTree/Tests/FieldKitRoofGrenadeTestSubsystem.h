@@ -106,7 +106,7 @@ struct FFieldKitRoofGrenadeHostUnderTest
  * -FKCapture=<folder> saves pictures of every host. Logs RTS_ROOFGRENADE_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitRoofGrenadeTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitRoofGrenadeTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

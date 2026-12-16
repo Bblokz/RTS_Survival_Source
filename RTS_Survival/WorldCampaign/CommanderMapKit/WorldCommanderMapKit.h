@@ -44,7 +44,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnWorldCommanderTimedEffectExpired, const F
  * @note TickCooldownAtStartOfPlayerTurn: the controller calls it at the start of every player turn.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldCommanderMapKit : public UActorComponent
+class UWorldCommanderMapKit : public UActorComponent
 {
 	GENERATED_BODY()
 

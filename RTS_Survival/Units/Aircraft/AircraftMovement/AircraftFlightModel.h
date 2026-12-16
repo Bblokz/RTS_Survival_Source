@@ -7,7 +7,7 @@
 struct FAircraftFlightModelSettings;
 
 /** What the aircraft wants this frame: where to aim and how fast to fly. */
-struct RTS_SURVIVAL_API FAircraftFlightInput
+struct FAircraftFlightInput
 {
 	FVector Location = FVector::ZeroVector;
 	// Flight direction and speed now; a (near) zero velocity flies off along CurrentRotation's yaw.
@@ -32,7 +32,7 @@ struct RTS_SURVIVAL_API FAircraftFlightInput
 };
 
 /** The flight after one frame. */
-struct RTS_SURVIVAL_API FAircraftFlightOutput
+struct FAircraftFlightOutput
 {
 	FVector Velocity = FVector::ZeroVector;
 	FRotator Rotation = FRotator::ZeroRotator;
@@ -44,7 +44,7 @@ struct RTS_SURVIVAL_API FAircraftFlightOutput
  * through the turn (minus a small, tunable loss) and the nose and bank always follow the flight direction.
  * Pure math so it can be tested without a world; the aircraft movement component owns one per aircraft.
  */
-struct RTS_SURVIVAL_API FAircraftFlightModel
+struct FAircraftFlightModel
 {
 	/** @brief Forget the turn and pitch rates, for instance after a vertical take-off or a straight run. */
 	void Reset();

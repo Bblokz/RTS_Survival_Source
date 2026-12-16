@@ -50,7 +50,7 @@ struct FApartmentFootprintAreas
  * @brief Derives the navigation areas of an apartment from its geometry collection, so any building shape gets an
  * outer ring and an inner core without hand-placed volumes.
  */
-struct RTS_SURVIVAL_API FApartmentFootprint
+struct FApartmentFootprint
 {
 	/**
 	 * @brief Rasterises the building's pieces to a ground outline, fills courtyards and holes, and splits it by depth.

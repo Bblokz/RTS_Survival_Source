@@ -73,7 +73,7 @@ struct FAbilityPreviewTargetHealth
  * ability executes and clears them when the preview stops. The targets are player 2 and stand still.
  */
 UCLASS(ClassGroup = (AbilityPreview), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAbilityPreviewTargetsComponent : public UActorComponent
+class UAbilityPreviewTargetsComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -45,7 +45,7 @@ struct FFieldKitBurrowerSquadUnderTest
  * is untouched, and that a killed kit soldier counts as missing. Logs RTS_FIELDKIT_BURROWER; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitBurrowerTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitBurrowerTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

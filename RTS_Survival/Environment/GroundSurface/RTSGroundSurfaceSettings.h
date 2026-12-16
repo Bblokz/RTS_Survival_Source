@@ -52,7 +52,7 @@ struct FGroundSurfaceMeshRule
  * Actors tagged GroundSurface_<Type> (for example GroundSurface_Concrete) bake as that surface without a rule.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Ground Surfaces"))
-class RTS_SURVIVAL_API URTSGroundSurfaceSettings : public UDeveloperSettings
+class URTSGroundSurfaceSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

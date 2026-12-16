@@ -19,7 +19,7 @@ class UStaticMesh;
  * Every asset reference is safe when empty: that part of the strike is then simply not shown or heard.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "RTS Freeze Strike"))
-class RTS_SURVIVAL_API UFreezeStrikeSettings : public UDeveloperSettings
+class UFreezeStrikeSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

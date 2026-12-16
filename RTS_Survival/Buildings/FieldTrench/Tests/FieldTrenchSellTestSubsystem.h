@@ -51,7 +51,7 @@ struct FFieldTrenchSellTestSoldier
  * keep their cover. Logs RTS_FIELD_TRENCH_SELL_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldTrenchSellTestSubsystem : public UTickableWorldSubsystem
+class UFieldTrenchSellTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

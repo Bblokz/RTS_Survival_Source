@@ -16,7 +16,7 @@ class UHierarchicalInstancedStaticMeshComponent;
  * Walls are chosen randomly from WallMeshes, and a roof (if enabled) is placed from RoofMeshes.
  */
 UCLASS()
-class RTS_SURVIVAL_API ADestroyedBuildingGenerator : public AEnvironmentActor
+class ADestroyedBuildingGenerator : public AEnvironmentActor
 {
 	GENERATED_BODY()
 

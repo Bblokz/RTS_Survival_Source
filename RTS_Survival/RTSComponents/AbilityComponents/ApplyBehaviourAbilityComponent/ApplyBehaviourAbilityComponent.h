@@ -52,7 +52,7 @@ struct FApplyBehaviourAbilitySettings
  * behaviour class to the owner's BehaviourComp.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UApplyBehaviourAbilityComponent : public UActorComponent
+class UApplyBehaviourAbilityComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -12,7 +12,7 @@ class UTrainingLayoutDataAsset;
  * training UI of every trainer building per player sub faction.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Training Layout"))
-class RTS_SURVIVAL_API UTrainingLayoutSettings : public UDeveloperSettings
+class UTrainingLayoutSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

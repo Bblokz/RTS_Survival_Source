@@ -37,7 +37,7 @@ struct FEnemySupplyPointHolder
  * Nothing of it shows in game. Doc: Source/Docs/EnemyAI/EnemySupplyPointResponse.md.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemySupplyPointResponse : public AEnemyPlacementActor
+class AEnemySupplyPointResponse : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

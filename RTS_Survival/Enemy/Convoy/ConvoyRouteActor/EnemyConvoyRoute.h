@@ -328,7 +328,7 @@ struct FEnemyConvoyRouteConvoyTally
  * Use "Preview Drive Path" in the details panel to see the road the trucks will take (needs built navigation).
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyConvoyRoute : public AEnemyPlacementActor
+class AEnemyConvoyRoute : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

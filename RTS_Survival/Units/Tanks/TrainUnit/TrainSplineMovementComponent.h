@@ -13,7 +13,7 @@ class ATrainUnit;
  * Use this component from a train actor and feed target distances from command execution.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTrainSplineMovementComponent : public UActorComponent
+class UTrainSplineMovementComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

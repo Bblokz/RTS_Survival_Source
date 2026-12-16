@@ -18,7 +18,7 @@ class UStaticMesh;
  * airborne soldier back to the ground. The real soldier waits hidden at his post and is shown when his proxy lands.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AParachuteJumperProxy : public AActor
+class AParachuteJumperProxy : public AActor
 {
 	GENERATED_BODY()
 

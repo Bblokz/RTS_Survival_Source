@@ -24,7 +24,7 @@ enum class EOnProjectionFailedStrategy : uint8
  * @brief Supports enemy controller navigation checks by projecting locations and sampling navigable areas.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyNavigationAIComponent : public UActorComponent
+class UEnemyNavigationAIComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -23,7 +23,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnResourceSafetyNetDropSent, const FVector&
  * crate by touching it. Ends when every purchase is owned, the starting mission ends, or StopSafetyNet is called.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPlayerResourceSafetyNetSubsystem : public UWorldSubsystem
+class UPlayerResourceSafetyNetSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

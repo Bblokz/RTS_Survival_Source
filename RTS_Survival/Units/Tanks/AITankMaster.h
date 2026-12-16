@@ -59,7 +59,7 @@ struct FQueuedTankMovementRequest
  * @brief AI controller for tank masters that centralises tank-only navigation handling and diagnostics.
  */
 UCLASS()
-class RTS_SURVIVAL_API AAITankMaster : public AVehicleAIController, public IRTSNavAIInterface
+class AAITankMaster : public AVehicleAIController, public IRTSNavAIInterface
 {
 	GENERATED_BODY()
 	

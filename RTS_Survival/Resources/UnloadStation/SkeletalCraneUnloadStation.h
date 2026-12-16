@@ -53,7 +53,7 @@ struct FSkeletalCraneFallingItem
  * Docs/EnemyAI/SovietRefinery.md section 4 for the bone contract.
  */
 UCLASS()
-class RTS_SURVIVAL_API ASkeletalCraneUnloadStation : public AResourceUnloadStation
+class ASkeletalCraneUnloadStation : public AResourceUnloadStation
 {
 	GENERATED_BODY()
 

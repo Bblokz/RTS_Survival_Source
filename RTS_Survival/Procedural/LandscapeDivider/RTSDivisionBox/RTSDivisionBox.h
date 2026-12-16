@@ -10,7 +10,7 @@
  * A separate box component class for the RTS landscape divider.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSDivisionBox : public UBoxComponent
+class URTSDivisionBox : public UBoxComponent
 {
 	GENERATED_BODY()
 };

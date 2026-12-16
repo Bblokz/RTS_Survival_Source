@@ -6,7 +6,7 @@
 
 
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FHarvesterCargoSlot
+struct FHarvesterCargoSlot
 {
 	GENERATED_BODY()
 

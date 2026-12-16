@@ -51,7 +51,7 @@ class UW_TrainingBuildingColumn;
 class UW_FactoryQuickAccessPanel;
 class UW_GlassIconButton;
 class UW_TrainingMenu;
-class RTS_SURVIVAL_API UW_TrainingItem;
+class UW_TrainingItem;
 struct RTS_SURVIVAL_API FBuildingExpansionItem;
 enum class EBuildingExpansionStatus : uint8;
 enum class EBuildingExpansionType : uint8;
@@ -59,9 +59,9 @@ enum class EShowBottomRightUIPanel : uint8;
 class RTS_SURVIVAL_API IBuildingExpansionOwner;
 class RTS_SURVIVAL_API ACPPController;
 // A widget representing an expansion of the building.
-class RTS_SURVIVAL_API UW_ItemBuildingExpansion;
+class UW_ItemBuildingExpansion;
 // A widget representing an option for a building expansion.
-class RTS_SURVIVAL_API UW_OptionBuildingExpansion;
+class UW_OptionBuildingExpansion;
 
 UENUM(BlueprintType)
 enum class EActionUINomadicButton : uint8
@@ -157,7 +157,7 @@ struct FActionUIParameters
  * @note UpdateActionUIForNewUnit: call from selection logic to refresh widgets for the current primary unit.
  */
 UCLASS()
-class RTS_SURVIVAL_API UMainGameUI : public UUserWidget, public IRTSUIElement
+class UMainGameUI : public UUserWidget, public IRTSUIElement
 {
 	GENERATED_BODY()
 

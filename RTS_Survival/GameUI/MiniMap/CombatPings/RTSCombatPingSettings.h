@@ -12,7 +12,7 @@
  * the look.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Combat Pings"))
-class RTS_SURVIVAL_API URTSCombatPingSettings : public UDeveloperSettings
+class URTSCombatPingSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

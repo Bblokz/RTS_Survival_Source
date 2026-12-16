@@ -8,7 +8,7 @@ class UCameraComponent;
 class UScavengeRewardWidget;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UScavRewardComponent : public UWidgetComponent
+class UScavRewardComponent : public UWidgetComponent
 {
 	GENERATED_BODY()
 

@@ -9,7 +9,7 @@
  * ACPPConstructionPreview uses the footprint square rule; the trench and barbed wire placement use the barrier rule.
  * See Docs/UI/BuildRadiusZone.md.
  */
-struct RTS_SURVIVAL_API FBuildRadiusPlacementRules
+struct FBuildRadiusPlacementRules
 {
 	/**
 	 * @brief A building may stick out of a radius as long as one of its grid squares is inside, so the distance

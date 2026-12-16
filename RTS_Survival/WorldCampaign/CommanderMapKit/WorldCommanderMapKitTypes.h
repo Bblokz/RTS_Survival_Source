@@ -58,7 +58,7 @@ enum class EWorldCommanderAbilityTargetKind : uint8
  * WorldCommanderMapKitRules::GetRequiredTargetKind.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCommanderMapAbilityTarget
+struct FWorldCommanderMapAbilityTarget
 {
 	GENERATED_BODY()
 
@@ -84,7 +84,7 @@ struct RTS_SURVIVAL_API FWorldCommanderMapAbilityTarget
  * the effect read the active list from UWorldCommanderMapKit::GetActiveTimedEffects.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCommanderTimedEffect
+struct FWorldCommanderTimedEffect
 {
 	GENERATED_BODY()
 

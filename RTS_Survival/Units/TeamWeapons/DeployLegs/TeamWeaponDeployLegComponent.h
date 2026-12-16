@@ -13,7 +13,7 @@
  * its pack and deploy montages play, and snaps them when those are applied instantly.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTeamWeaponDeployLegComponent : public UStaticMeshComponent
+class UTeamWeaponDeployLegComponent : public UStaticMeshComponent
 {
 	GENERATED_BODY()
 

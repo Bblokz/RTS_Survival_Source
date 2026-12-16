@@ -219,7 +219,7 @@ struct FSurvivalEdgeSlideSettings
  * @note Referenced by USurvivalModeSettings::WaveSettings and read by USurvivalWaveDirectorComponent.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurvivalWaveSettings : public UPrimaryDataAsset
+class USurvivalWaveSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

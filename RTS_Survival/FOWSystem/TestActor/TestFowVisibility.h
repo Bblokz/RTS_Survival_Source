@@ -10,7 +10,7 @@
 class UFowComp;
 
 UCLASS()
-class RTS_SURVIVAL_API ATestFowVisibility : public AActor, public IFowVisibility
+class ATestFowVisibility : public AActor, public IFowVisibility
 {
 	GENERATED_BODY()
 

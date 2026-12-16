@@ -23,7 +23,7 @@ class UMaterialInterface;
  * Owns no gameplay state; lifetime is managed by the collapse utilities (see StartVerticalCollapse/StartGeometryCollapse).
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ASplinePieceCollapseProxy : public AActor
+class ASplinePieceCollapseProxy : public AActor
 {
 	GENERATED_BODY()
 

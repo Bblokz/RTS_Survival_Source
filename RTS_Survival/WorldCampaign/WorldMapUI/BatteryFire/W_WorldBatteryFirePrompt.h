@@ -20,7 +20,7 @@ struct FWorldCampaignUILook;
  * once; from then on it follows the battery fire director's picking state by itself.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldBatteryFirePrompt : public UUserWidget
+class UW_WorldBatteryFirePrompt : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -20,7 +20,7 @@ class UW_UnitVariantSelectionMenu;
  * UW_UnitVariantSelectionMenu, which receives the answer. Covers the whole screen so nothing behind it is clickable.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_UnitVariantDiscardDialog : public UUserWidget
+class UW_UnitVariantDiscardDialog : public UUserWidget
 {
 	GENERATED_BODY()
 

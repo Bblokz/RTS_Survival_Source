@@ -18,7 +18,7 @@ class USizeBox;
  * can be placed in a designer or constructed from C++; UW_TacticalUnitIconCorners places two on a unit portrait.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TacticalUnitIcon : public UUserWidget
+class UW_TacticalUnitIcon : public UUserWidget
 {
 	GENERATED_BODY()
 

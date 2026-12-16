@@ -36,7 +36,7 @@ struct FBarState
  * the unit is overheated and takes fire damage.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_HealthBar : public UUserWidget
+class UW_HealthBar : public UUserWidget
 {
 	GENERATED_BODY()
 

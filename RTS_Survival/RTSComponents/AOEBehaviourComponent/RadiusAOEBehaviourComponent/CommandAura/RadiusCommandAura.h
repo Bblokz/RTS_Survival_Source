@@ -10,7 +10,7 @@
  * @brief Adds a permanent command aura that improves allied weapon performance in range.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API URadiusCommandAura : public URadiusAOEBehaviourComponent
+class URadiusCommandAura : public URadiusAOEBehaviourComponent
 {
 	GENERATED_BODY()
 

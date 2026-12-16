@@ -10,7 +10,7 @@
  * @brief Adds the configured Auto Loader behaviour to supported German vehicle subtypes.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_AutoLoader : public UTechnologyEffect
+class UTE_AutoLoader : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

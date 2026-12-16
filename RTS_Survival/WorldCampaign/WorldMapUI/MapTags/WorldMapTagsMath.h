@@ -5,14 +5,14 @@
 #include "CoreMinimal.h"
 
 /** One straight piece of a dashed line, in the local space of the widget that paints it. */
-struct RTS_SURVIVAL_API FWorldMapDashSegment
+struct FWorldMapDashSegment
 {
 	FVector2D Start = FVector2D::ZeroVector;
 	FVector2D End = FVector2D::ZeroVector;
 };
 
 /** One tag as a box in the overlay's local units, and whether the placement pass keeps it on screen. */
-struct RTS_SURVIVAL_API FWorldMapTagPlacement
+struct FWorldMapTagPlacement
 {
 	FVector2D Center = FVector2D::ZeroVector;
 	FVector2D Size = FVector2D::ZeroVector;

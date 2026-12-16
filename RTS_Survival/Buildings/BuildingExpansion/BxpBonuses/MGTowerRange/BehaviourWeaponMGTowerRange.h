@@ -11,7 +11,7 @@
  * blueprint's BehavioursWhenBuilt, so ABuildingExpansion adds it when the tower finishes building.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBehaviourWeaponMGTowerRange : public UBehaviourWeapon
+class UBehaviourWeaponMGTowerRange : public UBehaviourWeapon
 {
 	GENERATED_BODY()
 

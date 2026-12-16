@@ -20,7 +20,7 @@ class USurvivalPointsOfInterestSubsystem;
  * @note Spawned at runtime only; never placed in a level.
  */
 UCLASS(NotPlaceable, Transient)
-class RTS_SURVIVAL_API ASurvivalPOIPCGVolume : public AActor
+class ASurvivalPOIPCGVolume : public AActor
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ private:
  * @note Does nothing outside a graph run by ASurvivalPOIPCGVolume.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSurvivalPOISitesSettings : public UPCGSettings
+class UPCGSurvivalPOISitesSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 
@@ -74,7 +74,7 @@ protected:
  * AssetKey, Role, SiteIndex, Sink. A site filtered out before this node gets no composition.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSurvivalPOIComposeSettings : public UPCGSettings
+class UPCGSurvivalPOIComposeSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 
@@ -96,7 +96,7 @@ protected:
  * point per group: attributes Entry, Count, SiteIndex, FlightHeight, SemiX, SemiY, GroupSeed.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSurvivalWildlifeSettings : public UPCGSettings
+class UPCGSurvivalWildlifeSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 
@@ -118,7 +118,7 @@ protected:
  * when everything stands.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSurvivalPOISpawnSettings : public UPCGSettings
+class UPCGSurvivalPOISpawnSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

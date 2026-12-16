@@ -8,7 +8,7 @@
  * @brief Material parameter values of one country look, read from a material instance at runtime.
  * Plain data so the liberation blend can be tested without a material.
  */
-struct RTS_SURVIVAL_API FWorldCountryMaterialParameterSet
+struct FWorldCountryMaterialParameterSet
 {
 	TMap<FName, FLinearColor> VectorValues;
 	TMap<FName, float> ScalarValues;
@@ -19,7 +19,7 @@ struct RTS_SURVIVAL_API FWorldCountryMaterialParameterSet
 /**
  * @brief What one anchor inside a country means for the country's liberation value.
  */
-struct RTS_SURVIVAL_API FWorldCountryAnchorTargetInput
+struct FWorldCountryAnchorTargetInput
 {
 	/** A mission or an enemy item (the enemy HQ and the wall included), or any anchor the player cleared. */
 	bool bIsTarget = false;
@@ -33,7 +33,7 @@ struct RTS_SURVIVAL_API FWorldCountryAnchorTargetInput
 /**
  * @brief Target counts of one country, split the way WorldCampaignRules::GetCountryLiberation expects them.
  */
-struct RTS_SURVIVAL_API FWorldCountryTargetTally
+struct FWorldCountryTargetTally
 {
 	int32 StoryMissionsTotal = 0;
 	int32 StoryMissionsCleared = 0;
@@ -47,7 +47,7 @@ struct RTS_SURVIVAL_API FWorldCountryTargetTally
 /**
  * @brief One triangle of a country fill mesh flattened to world XY, with its XY bounds for a cheap reject.
  */
-struct RTS_SURVIVAL_API FWorldCountryTriangle2D
+struct FWorldCountryTriangle2D
 {
 	FVector2D A = FVector2D::ZeroVector;
 	FVector2D B = FVector2D::ZeroVector;

@@ -164,7 +164,7 @@ struct FApartmentGarrisonState
  * sockets the building can be selected and ordered to send them out of the door (Exit Cargo).
  */
 UCLASS()
-class RTS_SURVIVAL_API AApartmentDestructibleActor : public AActor, public IRTSCoverSocketSource,
+class AApartmentDestructibleActor : public AActor, public IRTSCoverSocketSource,
                                                      public IRTSSelectionProxyOwner
 {
 	GENERATED_BODY()

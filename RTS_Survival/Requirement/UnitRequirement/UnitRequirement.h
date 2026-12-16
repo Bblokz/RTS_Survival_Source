@@ -12,7 +12,7 @@ struct FTrainingOption;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UUnitRequirement : public URTSRequirement
+class UUnitRequirement : public URTSRequirement
 {
 	GENERATED_BODY()
 

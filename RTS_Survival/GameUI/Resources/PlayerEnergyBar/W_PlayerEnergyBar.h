@@ -48,7 +48,7 @@ struct FEnergyMeterDisplayState
 };
 
 UCLASS()
-class RTS_SURVIVAL_API UW_PlayerEnergyBar : public UUserWidget
+class UW_PlayerEnergyBar : public UUserWidget
 {
 	GENERATED_BODY()
 

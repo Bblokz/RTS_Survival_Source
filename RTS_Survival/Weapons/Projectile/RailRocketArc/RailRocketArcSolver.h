@@ -44,7 +44,7 @@ struct FRailRocketFreeFlightSolution
  * @brief Pure ballistic math for rail-launched rockets, kept free of any world so automation tests can prove the
  * arc that leaves the rail at a fixed elevation lands on its target. Used by AProjectile::SetupRailRocketLaunch.
  */
-struct RTS_SURVIVAL_API FRailRocketArcSolver
+struct FRailRocketArcSolver
 {
 	/**
 	 * @brief Solves the launch speed for a fixed elevation: v^2 = g d^2 / (2 cos^2(theta) (d tan(theta) - dz)).

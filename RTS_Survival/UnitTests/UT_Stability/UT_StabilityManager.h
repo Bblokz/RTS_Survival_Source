@@ -47,7 +47,7 @@ struct FMoveSpawnedUnitInfo
  * at MovementSpawnInterval rate.
  */
 UCLASS()
-class RTS_SURVIVAL_API AUT_StabilityManager : public AActor
+class AUT_StabilityManager : public AActor
 {
 	GENERATED_BODY()
 

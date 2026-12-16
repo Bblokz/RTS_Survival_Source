@@ -84,7 +84,7 @@ struct FRTSBombCraterBand
  * graphics settings (console variable rts.ImpactDecals).
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Impact Decals"))
-class RTS_SURVIVAL_API URTSImpactDecalSettings : public UDeveloperSettings
+class URTSImpactDecalSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

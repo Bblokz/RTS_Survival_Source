@@ -74,7 +74,7 @@ struct FMineSettings
  * @brief Mine actor derived from field construction; scans for enemy nav agents and detonates with AOE damage.
  */
 UCLASS()
-class RTS_SURVIVAL_API AFieldMine : public AFieldConstruction
+class AFieldMine : public AFieldConstruction
 {
 	GENERATED_BODY()
 

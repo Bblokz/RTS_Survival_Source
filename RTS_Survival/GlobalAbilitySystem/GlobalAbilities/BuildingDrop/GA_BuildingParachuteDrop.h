@@ -76,7 +76,7 @@ struct FBuildingParachuteDropSettings
  * FinishFieldDefenseConstruction, while it is still in the aircraft.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_BuildingParachuteDrop : public UGlobalAbility
+class UGA_BuildingParachuteDrop : public UGlobalAbility
 {
 	GENERATED_BODY()
 

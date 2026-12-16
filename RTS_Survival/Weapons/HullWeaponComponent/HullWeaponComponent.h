@@ -35,7 +35,7 @@ struct FHullWeaponSettings
 };
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UHullWeaponComponent : public UActorComponent, public IWeaponOwner
+class UHullWeaponComponent : public UActorComponent, public IWeaponOwner
 {
 	GENERATED_BODY()
 

@@ -14,7 +14,7 @@
  * The entry "Standard" leaves every choice as it was before personalities existed.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldEnemyPersonality
+struct FWorldEnemyPersonality
 {
 	GENERATED_BODY()
 
@@ -94,7 +94,7 @@ struct RTS_SURVIVAL_API FWorldEnemyPersonality
 /**
  * @brief Where things are when the enemy picks its targets; plain data so the pick can be tested.
  */
-struct RTS_SURVIVAL_API FWorldEnemyTargetContext
+struct FWorldEnemyTargetContext
 {
 	TArray<FVector2D> StruckLocations;
 

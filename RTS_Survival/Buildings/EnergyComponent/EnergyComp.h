@@ -43,7 +43,7 @@ struct FEnergyMeshMaterialCache
  * are ever registered. A component of an AI player's building stays off it, and follows its owner when it changes.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnergyComp : public UActorComponent
+class UEnergyComp : public UActorComponent
 {
 	GENERATED_BODY()
 

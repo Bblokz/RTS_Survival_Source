@@ -16,7 +16,7 @@ class URTSNavAgent : public UInterface
 /**
  * 
  */
-class RTS_SURVIVAL_API IRTSNavAgent
+class IRTSNavAgent
 {
 	GENERATED_BODY()
 

@@ -99,7 +99,7 @@ struct FEnemyFieldConstructionOrder
  * @brief Handles enemy field construction orders and assigns squads to build based on available abilities.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UEnemyFieldConstructionComponent : public UActorComponent
+class UEnemyFieldConstructionComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

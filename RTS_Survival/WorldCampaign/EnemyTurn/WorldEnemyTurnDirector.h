@@ -37,7 +37,7 @@ struct FWorldEnemySiegeTarget
  * @brief What the last enemy turn did, for a future enemy-turn UI. Built from saved state, so it survives a reload.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldEnemyTurnSummary
+struct FWorldEnemyTurnSummary
 {
 	GENERATED_BODY()
 
@@ -104,7 +104,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWorldEnemyTurnFinished, const FWo
  * All choices derive from the campaign seed and EnemyTurnsPlayed.
  */
 UCLASS(ClassGroup=(WorldCampaign), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UWorldEnemyTurnDirector : public UActorComponent
+class UWorldEnemyTurnDirector : public UActorComponent
 {
 	GENERATED_BODY()
 

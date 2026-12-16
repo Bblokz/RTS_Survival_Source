@@ -10,7 +10,7 @@ struct FWeightedStaticMesh;
 struct FWeightedDecalMaterial;
 
 UCLASS()
-class RTS_SURVIVAL_API AEnvironmentActor : public AActorObjectsMaster
+class AEnvironmentActor : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

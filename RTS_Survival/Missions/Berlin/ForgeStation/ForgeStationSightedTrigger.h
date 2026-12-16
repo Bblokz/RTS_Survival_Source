@@ -12,7 +12,7 @@
  * ForgeStation, 100 m), which also fires when any counted target already died, e.g. to artillery from outside the ring.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API UForgeStationSightedTrigger : public UPlayerUnitsNearMissionTrigger
+class UForgeStationSightedTrigger : public UPlayerUnitsNearMissionTrigger
 {
 	GENERATED_BODY()
 

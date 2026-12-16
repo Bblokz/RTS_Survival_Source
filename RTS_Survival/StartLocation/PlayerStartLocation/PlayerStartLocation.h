@@ -10,7 +10,7 @@ class UFowComp;
 class UPlayerStartLocationManager;
 
 UCLASS()
-class RTS_SURVIVAL_API APlayerStartLocation : public AActor
+class APlayerStartLocation : public AActor
 {
 	GENERATED_BODY()
 

@@ -22,7 +22,7 @@ DECLARE_MULTICAST_DELEGATE(FOnKeyBindingPopupExitRequested);
  * The key bindings menu spawns this widget to show either a binding entry or a conflict message.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_KeyBindingPopup : public UUserWidget
+class UW_KeyBindingPopup : public UUserWidget
 {
 	GENERATED_BODY()
 

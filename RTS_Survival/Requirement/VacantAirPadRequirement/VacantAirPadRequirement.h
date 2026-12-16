@@ -11,7 +11,7 @@ class UAircraftOwnerComp;
  * Checks whether the trainer has a vacant air pad to train the aircraft unit on.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVacantAirPadRequirement : public URTSRequirement
+class UVacantAirPadRequirement : public URTSRequirement
 {
 	GENERATED_BODY()
 

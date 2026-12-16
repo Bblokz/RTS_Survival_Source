@@ -95,7 +95,7 @@ struct FVTOLDropshipAircraftPayload
  * @note InitVTOLDropshipAircraft: call after spawn before starting the first delivery run.
  */
 UCLASS()
-class RTS_SURVIVAL_API AVTOLDropshipAircraft : public AAircraftMaster
+class AVTOLDropshipAircraft : public AAircraftMaster
 {
 	GENERATED_BODY()
 

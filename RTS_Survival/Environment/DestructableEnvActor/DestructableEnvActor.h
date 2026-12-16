@@ -48,7 +48,7 @@ DECLARE_MULTICAST_DELEGATE(FOnDestructableEnvActorDied);
 */
 
 UCLASS()
-class RTS_SURVIVAL_API ADestructableEnvActor : public AEnvironmentActor, public IAimOffsetProvider
+class ADestructableEnvActor : public AEnvironmentActor, public IAimOffsetProvider
 {
 	GENERATED_BODY()
 

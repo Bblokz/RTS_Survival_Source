@@ -11,7 +11,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UExpansionRequirement : public URTSRequirement
+class UExpansionRequirement : public URTSRequirement
 {
 	GENERATED_BODY()
 public:

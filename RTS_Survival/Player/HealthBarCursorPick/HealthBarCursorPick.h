@@ -15,7 +15,7 @@ struct FHitResult;
  * test grid instead, the same data Slate routes the click with: a hidden bar is never found, and a menu or HUD panel
  * drawn over a bar wins over it.
  */
-struct RTS_SURVIVAL_API FHealthBarCursorPick
+struct FHealthBarCursorPick
 {
 	/** @return The unit of the health bar under the mouse cursor, or null. */
 	static AActor* GetUnitOfHealthBarUnderCursor();

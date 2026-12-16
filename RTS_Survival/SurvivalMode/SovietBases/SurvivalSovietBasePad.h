@@ -50,7 +50,7 @@ struct FSurvivalSovietGroundDecalShape
  * follows the terrain. Nothing to fight or collide with; it stays when its building falls, like a real foundation.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ASurvivalSovietBasePad : public AActor
+class ASurvivalSovietBasePad : public AActor
 {
 	GENERATED_BODY()
 

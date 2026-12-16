@@ -12,7 +12,7 @@ class AFactionPlayerController;
  * @brief Game difficulty picker used during the faction campaign setup flow.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionDifficultyPicker : public UW_GameDifficultyPicker
+class UW_FactionDifficultyPicker : public UW_GameDifficultyPicker
 {
 	GENERATED_BODY()
 

@@ -107,7 +107,7 @@ struct FMetalFieldFenceEntry
  * @note Connect candidate point data to In and optional blocking spatial data to Excluded Bounds.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGCreateMetalFieldSettings : public UPCGSettings
+class UPCGCreateMetalFieldSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

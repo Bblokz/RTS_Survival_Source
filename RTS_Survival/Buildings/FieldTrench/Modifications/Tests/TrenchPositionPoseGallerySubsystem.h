@@ -76,7 +76,7 @@ struct FTrenchPosePicture
  * Logs RTS_TRENCH_POSE_GALLERY; the last line holds RESULT DONE. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrenchPositionPoseGallerySubsystem : public UTickableWorldSubsystem
+class UTrenchPositionPoseGallerySubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -24,7 +24,7 @@ enum class EMissionDivisionClockStart : uint8
  * on the world map (every enemy division whose influence area covers the operation); this only sets the timing.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FMissionDivisionEntrySettings
+struct FMissionDivisionEntrySettings
 {
 	GENERATED_BODY()
 
@@ -71,7 +71,7 @@ enum class EMissionDivisionArrivalStatus : uint8
  * @brief One division on the mission's arrival schedule. The director owns the schedule; UI reads it.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FMissionDivisionArrival
+struct FMissionDivisionArrival
 {
 	GENERATED_BODY()
 

@@ -28,7 +28,7 @@ enum class EVehicleModuleMountTestStep : uint8
  * quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleModuleMountTestSubsystem : public UTickableWorldSubsystem
+class UVehicleModuleMountTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

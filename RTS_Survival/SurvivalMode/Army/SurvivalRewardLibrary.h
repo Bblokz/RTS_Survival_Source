@@ -12,7 +12,7 @@ class USurvivalModeSettings;
  * @brief Rolls the reinforcement sets offered after a survived wave from the faction roster (selected variants
  * and supply costs included) plus the designer-authored sets.
  */
-struct RTS_SURVIVAL_API FSurvivalRewardLibrary
+struct FSurvivalRewardLibrary
 {
 	/**
 	 * @brief Builds Rewards.OptionsPerReward options with different themes, each filled to the round's supply

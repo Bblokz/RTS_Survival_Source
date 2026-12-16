@@ -15,7 +15,7 @@ class AAnimatedTextPoolActor;
  * @brief Internal per-instance data tracked by the pool manager.
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FAnimatedTextInstance
+struct FAnimatedTextInstance
 {
 	GENERATED_BODY()
 
@@ -53,7 +53,7 @@ struct RTS_SURVIVAL_API FAnimatedTextInstance
  * @brief Aggregates state for one widget pool (owner actor, class, instance arrays and freelists).
  */
 USTRUCT()
-struct RTS_SURVIVAL_API FAnimatedTextPool
+struct FAnimatedTextPool
 {
 	GENERATED_BODY()
 
@@ -85,7 +85,7 @@ struct RTS_SURVIVAL_API FAnimatedTextPool
  * The world subsystem creates and ticks this manager; widgets never tick themselves.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAnimatedTextWidgetPoolManager : public UObject
+class UAnimatedTextWidgetPoolManager : public UObject
 {
 	GENERATED_BODY()
 

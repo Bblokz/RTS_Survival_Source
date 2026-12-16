@@ -9,7 +9,7 @@
 
 /** @brief A destructible bridge that removes actors standing on it when it collapses. */
 UCLASS()
-class RTS_SURVIVAL_API ADestructibleBridge : public ADestructableEnvActor
+class ADestructibleBridge : public ADestructableEnvActor
 {
 	GENERATED_BODY()
 

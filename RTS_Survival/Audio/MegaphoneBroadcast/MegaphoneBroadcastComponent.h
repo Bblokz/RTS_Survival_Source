@@ -34,7 +34,7 @@ struct FMegaphoneLinePick
  * own LineSets in the Details panel to mix generic and level-specific lines; an empty LineSets stays silent.
  */
 UCLASS(ClassGroup = (Audio), meta = (BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UMegaphoneBroadcastComponent : public USceneComponent
+class UMegaphoneBroadcastComponent : public USceneComponent
 {
 	GENERATED_BODY()
 

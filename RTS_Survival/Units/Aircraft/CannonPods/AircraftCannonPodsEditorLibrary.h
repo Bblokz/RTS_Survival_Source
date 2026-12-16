@@ -13,7 +13,7 @@ class USkeletalMesh;
  * so Source/Tools/Ju87G/author_ju87g_blueprint.py adds the pod and muzzle sockets through this library.
  */
 UCLASS()
-class RTS_SURVIVAL_API UAircraftCannonPodsEditorLibrary : public UBlueprintFunctionLibrary
+class UAircraftCannonPodsEditorLibrary : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

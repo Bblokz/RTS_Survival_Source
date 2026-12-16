@@ -44,7 +44,7 @@ struct FNomadicDeployEffectBurst
  * mesh animation time. Built by the pipeline in Source/Tools/NomadicDeploy.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UNomadicDeployAnimationData : public UDataAsset
+class UNomadicDeployAnimationData : public UDataAsset
 {
 	GENERATED_BODY()
 

@@ -15,7 +15,7 @@ class URTSHotkeyProviderSubsystem;
  * it follows key binding changes and collapses while the action is unbound.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_HotKey : public UUserWidget
+class UW_HotKey : public UUserWidget
 {
 	GENERATED_BODY()
 

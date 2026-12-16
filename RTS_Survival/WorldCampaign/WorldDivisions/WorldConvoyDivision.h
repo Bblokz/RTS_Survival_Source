@@ -14,7 +14,7 @@ class USphereComponent;
  * Visibility-blocking sphere, so it can be spawned from C++ and clicked when no Blueprint class is configured.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AWorldConvoyDivision : public AWorldDivisionBase
+class AWorldConvoyDivision : public AWorldDivisionBase
 {
 	GENERATED_BODY()
 

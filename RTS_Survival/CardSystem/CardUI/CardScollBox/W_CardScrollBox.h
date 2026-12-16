@@ -20,7 +20,7 @@ class UScrollBox;
  * @brief Displays and manages the scrollable list of card widgets for selection.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CardScrollBox : public UUserWidget, public ICardHolder
+class UW_CardScrollBox : public UUserWidget, public ICardHolder
 {
 	GENERATED_BODY()
 

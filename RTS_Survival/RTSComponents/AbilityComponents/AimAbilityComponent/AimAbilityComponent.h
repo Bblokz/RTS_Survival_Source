@@ -101,7 +101,7 @@ struct FAimAbilitySettings
  * @brief Shared aim ability logic that derived components extend for squads or tanks.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAimAbilityComponent : public UActorComponent
+class UAimAbilityComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

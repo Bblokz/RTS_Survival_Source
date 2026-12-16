@@ -66,7 +66,7 @@ struct FEmbeddedInfantryTurretSettings
  * @note EventGraph BeginPlay: call the Setup...Weapon matching the infantry weapon with WeaponMesh as mesh component.
  */
 UCLASS()
-class RTS_SURVIVAL_API AEmbeddedInfantryTurret : public ACPPTurretsMaster
+class AEmbeddedInfantryTurret : public ACPPTurretsMaster
 {
 	GENERATED_BODY()
 

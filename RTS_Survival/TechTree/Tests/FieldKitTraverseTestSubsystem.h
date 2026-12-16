@@ -54,7 +54,7 @@ class ACPPController;
 
 /** Veterancy stand-in with a known turret multiplier, so the test can level a host up around the research. */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API UFieldKitTraverseTestVeterancy : public UTankExperienceBehaviour
+class UFieldKitTraverseTestVeterancy : public UTankExperienceBehaviour
 {
 	GENERATED_BODY()
 
@@ -69,7 +69,7 @@ public:
  * veterancy level-up around the research cannot wipe it. Logs RTS_FIELDKIT_TRAVERSE; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitTraverseTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitTraverseTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

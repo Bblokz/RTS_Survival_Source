@@ -14,7 +14,7 @@
  * @note Close the Blueprint in any open editor first: that editor keeps its own copy and saves over this one.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBlueprintCastRetargetCommandlet : public UCommandlet
+class UBlueprintCastRetargetCommandlet : public UCommandlet
 {
 	GENERATED_BODY()
 

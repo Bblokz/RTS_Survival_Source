@@ -17,7 +17,7 @@
  * Decorators output points-with-bounds per category; TotalBounds encloses each cluster.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSymmetricalDefensesSettings : public UPCGSettings
+class UPCGSymmetricalDefensesSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

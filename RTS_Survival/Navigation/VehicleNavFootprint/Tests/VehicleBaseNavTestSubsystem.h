@@ -134,7 +134,7 @@ struct FVehicleBaseNavTestTrainer
  * metal depot cranes twice, driving back out of the bay to harvest in between; last, the HQ packs up. Optional -VehicleBaseNavAt=X,Y. Log lines RTS_VEHICLE_BASE_NAV; exit code 1 on failure.
  */
 UCLASS()
-class RTS_SURVIVAL_API UVehicleBaseNavTestSubsystem : public UTickableWorldSubsystem
+class UVehicleBaseNavTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

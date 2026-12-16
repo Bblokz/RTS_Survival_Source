@@ -12,7 +12,7 @@ class URTSRuntimeSeedManager;
 struct FStreamableHandle;
 
 UCLASS()
-class RTS_SURVIVAL_API ARTSActorProxy : public AActor
+class ARTSActorProxy : public AActor
 {
 	GENERATED_BODY()
 

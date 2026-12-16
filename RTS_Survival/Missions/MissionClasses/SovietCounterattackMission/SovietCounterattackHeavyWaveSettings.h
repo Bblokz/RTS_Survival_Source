@@ -41,7 +41,7 @@ struct FSovietCounterattackHeavyWaveComposition
  * takeovers of both tank types and an announcer line; the priority tank is marked on the minimap until it dies.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USovietCounterattackHeavyWaveSettings : public UDataAsset
+class USovietCounterattackHeavyWaveSettings : public UDataAsset
 {
 	GENERATED_BODY()
 

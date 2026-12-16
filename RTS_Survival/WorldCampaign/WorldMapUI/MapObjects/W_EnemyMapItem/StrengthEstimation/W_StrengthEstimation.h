@@ -8,7 +8,7 @@
 class URichTextBlock;
 
 UCLASS()
-class RTS_SURVIVAL_API UW_StrengthEstimation : public UUserWidget
+class UW_StrengthEstimation : public UUserWidget
 {
 	GENERATED_BODY()
 

@@ -19,7 +19,7 @@ class ASkirmishEnemyController;
  * veterancy rank. Until then the AI plays without a bonus.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API USkirmishDifficultyBonusComponent : public UActorComponent
+class USkirmishDifficultyBonusComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

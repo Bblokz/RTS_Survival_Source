@@ -16,7 +16,7 @@ class USkirmishMapDefinition;
  * Doc: Source/Docs/MainMenu/SkirmishLobby.md.
  */
 UCLASS()
-class RTS_SURVIVAL_API USkirmishLauncher : public UBlueprintFunctionLibrary
+class USkirmishLauncher : public UBlueprintFunctionLibrary
 {
 	GENERATED_BODY()
 

@@ -59,7 +59,7 @@ struct FPerfProbeStep
  * Not in a shipping build. Runner: Source/Tools/PerfAudit/run_gpu_probe.sh.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPerfProbeSubsystem : public UTickableWorldSubsystem
+class UPerfProbeSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

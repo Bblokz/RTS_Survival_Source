@@ -44,7 +44,7 @@ struct FAirDroppedMineSettings
  * lands, so nothing can trigger in the air. Spawned from code only.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AAirDroppedMine : public AActor
+class AAirDroppedMine : public AActor
 {
 	GENERATED_BODY()
 

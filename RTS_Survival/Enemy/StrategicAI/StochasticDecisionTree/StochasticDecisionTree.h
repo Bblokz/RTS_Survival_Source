@@ -118,7 +118,7 @@ struct FStochasticPathFindingSettings
  * @brief Used by the enemy strategic AI component to pick scored sub-actions and assign idle units to the chosen order.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UStochasticDecisionTree final : public UObject
+class UStochasticDecisionTree final : public UObject
 {
 	GENERATED_BODY()
 

@@ -28,7 +28,7 @@ enum class EFuelDeliveryNodeRole : uint8
  * node, and move it; each placed depot keeps its own node positions).
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UFuelDeliveryNodeComponent : public USceneComponent
+class UFuelDeliveryNodeComponent : public USceneComponent
 {
 	GENERATED_BODY()
 

@@ -11,7 +11,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API AItemsMaster : public AActorObjectsMaster
+class AItemsMaster : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

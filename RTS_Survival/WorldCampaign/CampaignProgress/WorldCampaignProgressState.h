@@ -49,7 +49,7 @@ enum class EWorldOperationTarget : uint8
  * @brief The two currencies the player spends on the world map between operations.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldMapResources
+struct FWorldMapResources
 {
 	GENERATED_BODY()
 
@@ -82,7 +82,7 @@ struct RTS_SURVIVAL_API FWorldMapResources
  * returning mission result can be matched to the map target it belongs to.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldPendingOperation
+struct FWorldPendingOperation
 {
 	GENERATED_BODY()
 
@@ -119,7 +119,7 @@ struct RTS_SURVIVAL_API FWorldPendingOperation
  * @brief One building standing on a build node. Build nodes are hand-placed and found again by their id.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldBuildNodeSaveData
+struct FWorldBuildNodeSaveData
 {
 	GENERATED_BODY()
 
@@ -138,7 +138,7 @@ struct RTS_SURVIVAL_API FWorldBuildNodeSaveData
  * @note Owned by UWorldEnemyTurnDirector; fields may be appended there.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldEnemyTurnState
+struct FWorldEnemyTurnState
 {
 	GENERATED_BODY()
 
@@ -227,7 +227,7 @@ struct RTS_SURVIVAL_API FWorldEnemyTurnState
  * @note Owned by UWorldCommanderMapKit; fields may be appended there.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCommanderMapState
+struct FWorldCommanderMapState
 {
 	GENERATED_BODY()
 
@@ -249,7 +249,7 @@ struct RTS_SURVIVAL_API FWorldCommanderMapState
  * @brief How many fire missions one battery has fired in the current player turn.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldBatteryFireRecord
+struct FWorldBatteryFireRecord
 {
 	GENERATED_BODY()
 
@@ -266,7 +266,7 @@ struct RTS_SURVIVAL_API FWorldBatteryFireRecord
  * @note Read and written through WorldBatteryFireRules.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldBatteryFireTurnState
+struct FWorldBatteryFireTurnState
 {
 	GENERATED_BODY()
 
@@ -283,7 +283,7 @@ struct RTS_SURVIVAL_API FWorldBatteryFireTurnState
  * enemy is up to. Lives inside FWorldCampaignState so it is saved in the same write.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWorldCampaignProgressState
+struct FWorldCampaignProgressState
 {
 	GENERATED_BODY()
 

@@ -247,7 +247,7 @@ struct FSecureBaseAssaultResponse
  * area box (2D). Targets that are already dead are skipped; with none left the mission completes after the tour.
  */
 UCLASS(Blueprintable, EditInlineNew)
-class RTS_SURVIVAL_API USecureBaseMission : public UMissionBase
+class USecureBaseMission : public UMissionBase
 {
 	GENERATED_BODY()
 

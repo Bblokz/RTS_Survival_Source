@@ -38,7 +38,7 @@ struct FLandscapeImpactDecalStats
  * ring and the cap with the shell craters and only differ in material (one per set, swapped on recycle) and size.
  */
 UCLASS()
-class RTS_SURVIVAL_API ULandscapeImpactDecalSubsystem : public UWorldSubsystem
+class ULandscapeImpactDecalSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

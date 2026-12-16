@@ -9,7 +9,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSNavigationSystem : public UNavigationSystemV1
+class URTSNavigationSystem : public UNavigationSystemV1
 {
 	GENERATED_BODY()
 

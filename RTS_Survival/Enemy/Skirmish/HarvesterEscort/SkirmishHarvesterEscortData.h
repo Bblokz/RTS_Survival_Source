@@ -18,7 +18,7 @@
  * easier levels. Ironman uses the Brutal list.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USkirmishHarvesterEscortData : public UPrimaryDataAsset
+class USkirmishHarvesterEscortData : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

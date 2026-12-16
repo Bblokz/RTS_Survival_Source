@@ -92,7 +92,7 @@ struct FWorldOperationMapSettings
  * @note WorldCamera_StartCameraOvertake: call in blueprint to run a campaign camera overtake sequence.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldPlayerController : public APlayerController
+class AWorldPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 

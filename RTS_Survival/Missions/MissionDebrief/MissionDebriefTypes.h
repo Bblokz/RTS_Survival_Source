@@ -21,7 +21,7 @@ enum class EMissionDebriefOutcome : uint8
  * (defeat spares the stamped letters, victory never burns).
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UMissionDebriefBurnField : public UDataAsset
+class UMissionDebriefBurnField : public UDataAsset
 {
 	GENERATED_BODY()
 

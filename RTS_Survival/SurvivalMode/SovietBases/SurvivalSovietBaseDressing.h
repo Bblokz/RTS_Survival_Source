@@ -93,7 +93,7 @@ struct FSurvivalSovietFootprintRecord
  * slab; everything else stands on the ground. Clutter stands in one or two work corners outside every slab.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API ASurvivalSovietBaseDressing : public AActor
+class ASurvivalSovietBaseDressing : public AActor
 {
 	GENERATED_BODY()
 

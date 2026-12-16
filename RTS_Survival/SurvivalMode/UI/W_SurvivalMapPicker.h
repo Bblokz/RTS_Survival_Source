@@ -32,7 +32,7 @@ struct FSurvivalMapChoice
 
 /** @brief A card that tells the map picker which map it stands for. */
 UCLASS()
-class RTS_SURVIVAL_API USurvivalMapChoiceButton : public UButton
+class USurvivalMapChoiceButton : public UButton
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ private:
  * faction, variant and difficulty screens. Built in code, styled by DA_SurvivalUiStyle.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalMapPicker : public UUserWidget
+class UW_SurvivalMapPicker : public UUserWidget
 {
 	GENERATED_BODY()
 

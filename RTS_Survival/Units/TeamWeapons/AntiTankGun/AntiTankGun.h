@@ -7,7 +7,7 @@
 #include "AntiTankGun.generated.h"
 
 UCLASS()
-class RTS_SURVIVAL_API AAntiTankGun : public ATeamWeapon
+class AAntiTankGun : public ATeamWeapon
 {
 	GENERATED_BODY()
 

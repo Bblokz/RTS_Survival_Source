@@ -34,7 +34,7 @@ enum class ERattleFeedTakeoverValidatePhase : uint8
  * (without the never-show box) and closes as shown while unit intel is turned off. Grep RATTLE_FEED_TAKEOVER. Restores the setting and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API URattleFeedTakeoverValidateSubsystem : public UTickableWorldSubsystem
+class URattleFeedTakeoverValidateSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

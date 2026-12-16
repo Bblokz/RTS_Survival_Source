@@ -20,7 +20,7 @@ namespace RTSTrailerCaptureDefaults
  * Designers can tune output quality and safety limits without changing the capture implementation.
  */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="RTS Trailer Capture"))
-class RTS_SURVIVAL_API URTSTrailerCaptureSettings : public UDeveloperSettings
+class URTSTrailerCaptureSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
 

@@ -41,7 +41,7 @@ struct FPendingRaysState
  * - Performs timed “iterations” of damage as async multi line-traces fanning out in a cone.
  */
 UCLASS()
-class RTS_SURVIVAL_API UWeaponStateFlameThrower : public UWeaponState
+class UWeaponStateFlameThrower : public UWeaponState
 {
 	GENERATED_BODY()
 

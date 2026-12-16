@@ -68,7 +68,7 @@ struct FAircraftOwnerSettings
  * @note   (VTO or Landing) to guarantee the bay is physically clear/safe at the exact moment of transition.
  */
 UCLASS(ClassGroup=(RTS), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UAircraftOwnerComp : public UActorComponent
+class UAircraftOwnerComp : public UActorComponent
 {
 	GENERATED_BODY()
 

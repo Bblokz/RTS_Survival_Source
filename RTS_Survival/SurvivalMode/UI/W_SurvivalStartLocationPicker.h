@@ -33,7 +33,7 @@ class UWidget;
  *   of a C++ built row with the radixite/metal glass icons and counts (moved into that row when bound).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalStartLocationPicker : public UUserWidget
+class UW_SurvivalStartLocationPicker : public UUserWidget
 {
 	GENERATED_BODY()
 

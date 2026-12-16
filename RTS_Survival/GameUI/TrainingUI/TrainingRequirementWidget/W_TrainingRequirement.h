@@ -11,7 +11,7 @@ struct FTrainingWidgetState;
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TrainingRequirement : public UUserWidget
+class UW_TrainingRequirement : public UUserWidget
 {
 	GENERATED_BODY()
 

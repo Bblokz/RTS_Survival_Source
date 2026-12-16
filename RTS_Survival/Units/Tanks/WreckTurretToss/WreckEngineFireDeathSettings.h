@@ -15,7 +15,7 @@ class USoundCue;
  * component named EngineDeckComponentName (with simple collision) throw it; the others throw generic deck debris.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckEngineDeckThrowSettings
+struct FWreckEngineDeckThrowSettings
 {
 	GENERATED_BODY()
 
@@ -75,7 +75,7 @@ struct RTS_SURVIVAL_API FWreckEngineDeckThrowSettings
  * Set per tank on ATankMaster; the values are handed to the UWreckEngineFireDeathComponent on the spawned wreck.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FWreckEngineFireDeathSettings
+struct FWreckEngineFireDeathSettings
 {
 	GENERATED_BODY()
 

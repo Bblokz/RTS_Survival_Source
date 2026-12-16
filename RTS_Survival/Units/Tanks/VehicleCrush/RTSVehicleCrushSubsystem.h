@@ -43,7 +43,7 @@ struct FRTSVehicleCrushHull
  * @note Settings: URTSVehicleCrushSettings (Project Settings > Game > Vehicle Crush).
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSVehicleCrushSubsystem : public UWorldSubsystem
+class URTSVehicleCrushSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

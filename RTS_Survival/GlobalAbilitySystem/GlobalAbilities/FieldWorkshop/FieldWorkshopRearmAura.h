@@ -14,7 +14,7 @@
  * @note Disabled until UFieldWorkshopComponent enables it after the workshop landed.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UFieldWorkshopRearmAura : public URadiusAOEBehaviourComponent
+class UFieldWorkshopRearmAura : public URadiusAOEBehaviourComponent
 {
 	GENERATED_BODY()
 

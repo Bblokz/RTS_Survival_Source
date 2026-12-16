@@ -108,7 +108,7 @@ struct FRTSGroundFireRequestResult
  * Ticks every second to reclaim expired pooled fire instances and to burn the ground fire areas.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSFireManager : public AActor
+class ARTSFireManager : public AActor
 {
 	GENERATED_BODY()
 

@@ -89,7 +89,7 @@ struct FAircraftDropGlobalAbilitySettings
  * @brief Designer ability for dropping tanks and infantry squads from temporary aircraft.
  */
 UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UGA_AircraftDrop : public UGlobalAbility
+class UGA_AircraftDrop : public UGlobalAbility
 {
 	GENERATED_BODY()
 

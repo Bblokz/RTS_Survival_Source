@@ -60,7 +60,7 @@ struct FTrainsSunbreakDriftSettings
  * Editor realtime preview and gameplay share the same movement and continuous speed changes.
  */
 UCLASS()
-class RTS_SURVIVAL_API ATrainsSunbreakDrift : public AActor
+class ATrainsSunbreakDrift : public AActor
 {
 	GENERATED_BODY()
 

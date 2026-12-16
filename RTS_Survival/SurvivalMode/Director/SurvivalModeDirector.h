@@ -35,7 +35,7 @@ class UW_SurvivalStartLocationPicker;
  * the level at BeginPlay.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ASurvivalModeDirector : public AActor
+class ASurvivalModeDirector : public AActor
 {
 	GENERATED_BODY()
 

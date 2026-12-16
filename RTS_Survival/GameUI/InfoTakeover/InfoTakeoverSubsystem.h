@@ -63,7 +63,7 @@ struct FQueuedInfoTakeover
  * wait for the close (the camera controls node) gets a request id that OnTakeoverRequestFinished reports once.
  */
 UCLASS()
-class RTS_SURVIVAL_API UInfoTakeoverSubsystem : public UWorldSubsystem
+class UInfoTakeoverSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

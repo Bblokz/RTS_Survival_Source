@@ -29,7 +29,7 @@ enum class EGlobalAbilityAreaAimState : uint8
 };
 
 UCLASS()
-class RTS_SURVIVAL_API APlayerAimAbility : public AActorObjectsMaster
+class APlayerAimAbility : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

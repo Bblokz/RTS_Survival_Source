@@ -41,7 +41,7 @@ struct FCoverTakeoverCard
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_CoverTakeover copies the vehicle takeover).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_CoverTakeover : public UW_InfoTakeover
+class UW_CoverTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

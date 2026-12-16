@@ -110,7 +110,7 @@ struct FFieldKitRadixFuelRunState
  * Logs RTS_RADIXFUEL_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFieldKitRadixFuelTestSubsystem : public UTickableWorldSubsystem
+class UFieldKitRadixFuelTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -42,7 +42,7 @@ enum class EHarvesterScavengeTestUnit : uint8
  * Tools/TechSetup/HarvesterScavenging/run_harvester_scavenge_test.sh is the runner. Not created in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UHarvesterScavengeTestSubsystem : public UTickableWorldSubsystem
+class UHarvesterScavengeTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

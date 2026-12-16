@@ -58,7 +58,7 @@ struct FIncendiaryCanisterSettings
  * it falls along a forward-arcing path, bursts into flame on the ground and asks the fire subsystem to burn the area.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AIncendiaryCanister : public AActor
+class AIncendiaryCanister : public AActor
 {
 	GENERATED_BODY()
 

@@ -12,7 +12,7 @@
  * arrow keys, Enter and Space for its own navigation instead of a clicked button swallowing them.
  */
 UCLASS()
-class RTS_SURVIVAL_API UUnitVariantSelectionButton : public UButton
+class UUnitVariantSelectionButton : public UButton
 {
 	GENERATED_BODY()
 

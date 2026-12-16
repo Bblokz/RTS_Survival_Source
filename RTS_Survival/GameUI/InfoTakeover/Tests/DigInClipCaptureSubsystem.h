@@ -48,7 +48,7 @@ struct FDigInClipCamera
  * Optional -AbilityClipAt=X,Y picks the spot. Grep DIGIN_CLIP. Quits when done.
  */
 UCLASS()
-class RTS_SURVIVAL_API UDigInClipCaptureSubsystem : public UTickableWorldSubsystem
+class UDigInClipCaptureSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -29,7 +29,7 @@ enum class EFireStrikesTestPhase : uint8
  * Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFireStrikesTestSubsystem : public UTickableWorldSubsystem
+class UFireStrikesTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

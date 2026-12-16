@@ -12,7 +12,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UAircraftAnimInstance : public UAnimInstance
+class UAircraftAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 

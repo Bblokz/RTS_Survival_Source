@@ -17,7 +17,7 @@
  *   while 0 yields fully random angles. (Default is 0.5)
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UPCGSampleNeighborhoodsSettings : public UPCGSettings
+class UPCGSampleNeighborhoodsSettings : public UPCGSettings
 {
 	GENERATED_BODY()
 

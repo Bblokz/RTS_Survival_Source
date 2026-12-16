@@ -20,7 +20,7 @@ class UMission_BerlinForgeStation;
  * Only built with RTS_WITH_MAP_TESTS.
  */
 UCLASS()
-class RTS_SURVIVAL_API UForgeStationTestSubsystem : public UTickableWorldSubsystem
+class UForgeStationTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

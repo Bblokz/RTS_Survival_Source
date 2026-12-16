@@ -29,7 +29,7 @@ enum class ERTSRequirement : uint8
  * @note Requirements are created with the transient package and are not saved to disk 
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSRequirement : public UObject
+class URTSRequirement : public UObject
 {
 	GENERATED_BODY()
 

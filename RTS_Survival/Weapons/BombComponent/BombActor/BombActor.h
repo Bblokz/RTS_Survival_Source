@@ -14,7 +14,7 @@ class UBombComponent;
  * @brief Pooled bomb actor used by bomb bays to trace impacts and apply explosion damage.
  */
 UCLASS()
-class RTS_SURVIVAL_API ABombActor : public AActor
+class ABombActor : public AActor
 {
 	GENERATED_BODY()
 

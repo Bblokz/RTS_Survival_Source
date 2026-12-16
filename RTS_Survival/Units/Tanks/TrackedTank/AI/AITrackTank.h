@@ -9,7 +9,7 @@
 class RTS_SURVIVAL_API ATrackedTankMaster;
 
 UCLASS()
-class RTS_SURVIVAL_API AAITrackTank : public AAITankMaster
+class AAITrackTank : public AAITankMaster
 {
 	GENERATED_BODY()
 

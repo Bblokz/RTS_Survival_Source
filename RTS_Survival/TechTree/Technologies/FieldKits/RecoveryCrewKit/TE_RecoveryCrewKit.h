@@ -17,7 +17,7 @@ class ANomadicVehicle;
  * trucks still packed get their crew when they deploy.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTE_RecoveryCrewKit : public UTechnologyEffect
+class UTE_RecoveryCrewKit : public UTechnologyEffect
 {
 	GENERATED_BODY()
 

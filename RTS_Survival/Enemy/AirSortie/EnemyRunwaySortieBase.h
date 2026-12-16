@@ -42,7 +42,7 @@ struct FEnemyRunwaySortieTarget
  * @note SortieData: set the data asset on the placed actor.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyRunwaySortieBase : public AEnemyPlacementActor
+class AEnemyRunwaySortieBase : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

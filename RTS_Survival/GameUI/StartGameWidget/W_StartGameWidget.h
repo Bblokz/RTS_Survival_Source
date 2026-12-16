@@ -14,7 +14,7 @@ class UPlayerStartGameControl;
  * @brief Added to the viewport to gate gameplay until the player confirms the start.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_StartGameWidget : public UUserWidget
+class UW_StartGameWidget : public UUserWidget
 {
 	GENERATED_BODY()
 

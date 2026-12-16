@@ -23,7 +23,7 @@
  * Put the AO BEFORE the full-body montage slot.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UNomadicAttachmentAnimInstance : public UAnimInstance
+class UNomadicAttachmentAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 public:
@@ -135,7 +135,7 @@ enum class ENomadicSkeletalState : uint8
  * @note StopSkeletalNomadic: call in blueprint to stop and reset.
  */
 UCLASS()
-class RTS_SURVIVAL_API ANomadicAttachmentSkeletal : public ANomadicAttachment
+class ANomadicAttachmentSkeletal : public ANomadicAttachment
 {
 	GENERATED_BODY()
 

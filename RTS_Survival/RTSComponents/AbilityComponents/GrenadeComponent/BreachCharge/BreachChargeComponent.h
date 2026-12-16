@@ -59,7 +59,7 @@ struct FBreachChargeSettings
 
 /** @brief Adds the location-targeted Breach Charge to an infantry squad without replacing its grenade. */
 UCLASS(ClassGroup=(Abilities), meta=(BlueprintSpawnableComponent, DisplayName="Breach Charge"), HideCategories=(Setup))
-class RTS_SURVIVAL_API UBreachChargeComponent : public UGrenadeComponent
+class UBreachChargeComponent : public UGrenadeComponent
 {
 	GENERATED_BODY()
 

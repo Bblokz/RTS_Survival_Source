@@ -15,7 +15,7 @@ class AUT_ErrorReportManager;
  * Added to the viewport by AUT_ErrorReportManager at BeginPlay and kept interactive for mouse input.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_UT_ErrorReport : public UUserWidget
+class UW_UT_ErrorReport : public UUserWidget
 {
 	GENERATED_BODY()
 

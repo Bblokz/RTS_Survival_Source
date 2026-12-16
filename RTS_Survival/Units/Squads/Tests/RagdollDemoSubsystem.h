@@ -105,7 +105,7 @@ struct FRagdollDemoSubject
  * at each step (RTS_RGB and RTS_RGK lines).
  */
 UCLASS()
-class RTS_SURVIVAL_API URagdollDemoSubsystem : public UTickableWorldSubsystem
+class URagdollDemoSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

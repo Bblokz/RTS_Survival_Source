@@ -16,7 +16,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnTriggerAreaOverlapSignature, AAc
  * @brief Mission-trigger helper actor that forwards overlap events through one unified callback path.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ATriggerArea : public AActor
+class ATriggerArea : public AActor
 {
 	GENERATED_BODY()
 

@@ -29,7 +29,7 @@ struct FWreckDebrisFlyingPiece
  * off once it lies still, so the landed debris is only decoration around the wreck.
  */
 UCLASS(ClassGroup=(RTS))
-class RTS_SURVIVAL_API UWreckDebrisBurstComponent : public UActorComponent
+class UWreckDebrisBurstComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

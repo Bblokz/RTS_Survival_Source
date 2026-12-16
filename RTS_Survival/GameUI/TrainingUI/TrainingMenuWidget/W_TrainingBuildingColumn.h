@@ -27,7 +27,7 @@ struct FTrainingBuildingEntryState
  * of the player's buildings, with a bar that shows how far that building's current unit is.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TrainingBuildingEntry : public UUserWidget
+class UW_TrainingBuildingEntry : public UUserWidget
 {
 	GENERATED_BODY()
 
@@ -73,7 +73,7 @@ private:
  * buildings of one type the column can show.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_TrainingBuildingColumn : public UUserWidget
+class UW_TrainingBuildingColumn : public UUserWidget
 {
 	GENERATED_BODY()
 

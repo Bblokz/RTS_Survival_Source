@@ -21,7 +21,7 @@ struct FSlateBrush;
  * @brief Widget representing a single behaviour entry in the behaviour container.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_Behaviour : public UUserWidget
+class UW_Behaviour : public UUserWidget
 {
         GENERATED_BODY()
 

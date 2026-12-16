@@ -48,7 +48,7 @@ struct FTrenchPositionAITestCase
  * Logs RTS_TRENCH_POSITION_AI_TEST; the last line holds RESULT PASS or FAIL. Not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UTrenchPositionAITestSubsystem : public UTickableWorldSubsystem
+class UTrenchPositionAITestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

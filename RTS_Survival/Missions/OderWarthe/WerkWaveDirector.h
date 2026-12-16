@@ -71,7 +71,7 @@ struct FWerkWaveRecord
  * OnWaveDefeated. Placed by ow_map_build.step_waves(); rules in OderWartheMissionFlow.md sections 4.4 and 5.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AWerkWaveDirector : public AEnemyPlacementActor
+class AWerkWaveDirector : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

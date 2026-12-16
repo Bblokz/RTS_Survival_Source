@@ -42,7 +42,7 @@ struct FWorldCommanderPanelPlateState
  * start of every player turn and after a load. While it picks a target the controller routes map clicks to it.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_WorldCommanderPanel : public UUserWidget
+class UW_WorldCommanderPanel : public UUserWidget
 {
 	GENERATED_BODY()
 

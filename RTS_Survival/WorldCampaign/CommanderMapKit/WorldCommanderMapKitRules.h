@@ -21,7 +21,7 @@ enum class EWorldCommanderAbilityBlock : uint8
 /**
  * @brief Result of a radixite to blueprint conversion.
  */
-struct RTS_SURVIVAL_API FWorldCommanderConversion
+struct FWorldCommanderConversion
 {
 	int32 RadixiteSpent = 0;
 	int32 BlueprintsGained = 0;

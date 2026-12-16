@@ -31,7 +31,7 @@ enum class EHarvesterCargoDumpTestPhase : uint8
  * bonus (radixite x3, metal x2) and the missing amount in "Not Enough" messages. Logs RTS_CARGO_DUMP_TEST ... RESULT.
  */
 UCLASS()
-class RTS_SURVIVAL_API UHarvesterCargoDumpTestSubsystem : public UTickableWorldSubsystem
+class UHarvesterCargoDumpTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

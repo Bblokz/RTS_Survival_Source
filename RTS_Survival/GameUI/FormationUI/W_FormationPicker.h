@@ -18,7 +18,7 @@ class UCanvasPanelSlot;
  * Radial‐menu widget for choosing one of several formation types.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FormationPicker : public UUserWidget
+class UW_FormationPicker : public UUserWidget
 {
     GENERATED_BODY()
 

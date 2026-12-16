@@ -11,7 +11,7 @@ class UStaticMeshComponent;
  * @note Wreck Blueprint setup: give each wheel a static mesh component with simple collision, attached to the hull
  * (or any part that sags with it), and the component tag WreckWheel.
  */
-class RTS_SURVIVAL_API FWreckWheelToss
+class FWreckWheelToss
 {
 public:
 	/** Component tag of the wheel parts a wreck may throw. */

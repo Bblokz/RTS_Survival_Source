@@ -21,7 +21,7 @@ struct FStaticPreviewReservedTiles
  * This is used when the construction preview location is determined.
  */
 UCLASS()
-class RTS_SURVIVAL_API AStaticPreviewMesh : public AActorObjectsMaster
+class AStaticPreviewMesh : public AActorObjectsMaster
 {
 	GENERATED_BODY()
 

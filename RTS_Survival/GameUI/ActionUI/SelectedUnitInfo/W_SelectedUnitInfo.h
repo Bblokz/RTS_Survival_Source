@@ -65,7 +65,7 @@ struct FSelectedUnitInfoModeIcons
  * @note OnClickedTargetPreferenceButton: call from the ButtonTargetPreference OnClicked event in blueprint.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SelectedUnitInfo : public UUserWidget
+class UW_SelectedUnitInfo : public UUserWidget
 {
 	GENERATED_BODY()
 

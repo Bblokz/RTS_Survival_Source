@@ -60,7 +60,7 @@ struct FRadixRepairCellSettings
  * Hull only: vehicle modules stay with CrewRepair and repair squads.
  */
 UCLASS(ClassGroup = (RTS))
-class RTS_SURVIVAL_API URadixRepairCellComponent : public UActorComponent
+class URadixRepairCellComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

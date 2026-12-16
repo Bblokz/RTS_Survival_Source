@@ -10,7 +10,7 @@
  * @brief Designer-authored multiplier set used to scale world difficulty percentages by selected game difficulty.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FRTSPerDifficultyMlt
+struct FRTSPerDifficultyMlt
 {
 	GENERATED_BODY()
 

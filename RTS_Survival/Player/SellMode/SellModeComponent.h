@@ -39,7 +39,7 @@ struct FSellOutlinedComponent
  * it (base buildings and their expansions after a confirm). The controller forwards its clicks and Esc here first.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API USellModeComponent : public UActorComponent
+class USellModeComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

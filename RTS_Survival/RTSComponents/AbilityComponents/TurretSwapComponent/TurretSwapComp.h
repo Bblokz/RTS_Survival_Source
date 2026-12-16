@@ -89,7 +89,7 @@ struct FTurretSwapAbilitySettings
  * @note InitTurretSwapComponent: call in blueprint to bind the turret child actor component before any swap command.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UTurretSwapComp : public UActorComponent
+class UTurretSwapComp : public UActorComponent
 {
 	GENERATED_BODY()
 

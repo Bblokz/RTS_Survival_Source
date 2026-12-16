@@ -50,7 +50,7 @@ enum class ENomadicConversionTakeoverPage : uint8
  * @note Fill M_Style in the Blueprint child's class defaults (WBP_NomadicConversionTakeover copies the vehicle takeover).
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_NomadicConversionTakeover : public UW_InfoTakeover
+class UW_NomadicConversionTakeover : public UW_InfoTakeover
 {
 	GENERATED_BODY()
 

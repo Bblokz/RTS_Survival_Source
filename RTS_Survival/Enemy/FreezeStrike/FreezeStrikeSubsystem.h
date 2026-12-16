@@ -15,7 +15,7 @@ class UGameUnitManager;
 struct FRadixiteNukeVisuals;
 
 /** Who fires one strike and what it reaches. */
-struct RTS_SURVIVAL_API FFreezeStrikeOrder
+struct FFreezeStrikeOrder
 {
 	FFreezeStrikeOrder();
 
@@ -36,7 +36,7 @@ struct RTS_SURVIVAL_API FFreezeStrikeOrder
  * UFreezeStrikeSettings; this class adds the freeze and the infantry damage when the shell lands.
  */
 UCLASS()
-class RTS_SURVIVAL_API UFreezeStrikeSubsystem : public UWorldSubsystem
+class UFreezeStrikeSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

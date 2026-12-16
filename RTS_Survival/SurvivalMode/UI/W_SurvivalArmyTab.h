@@ -18,7 +18,7 @@ class UW_SurvivalArmySelection;
  * UW_SurvivalArmySelection for every category that has units; builds its own widget tree.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_SurvivalArmyTab : public UUserWidget
+class UW_SurvivalArmyTab : public UUserWidget
 {
 	GENERATED_BODY()
 

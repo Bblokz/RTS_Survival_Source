@@ -18,7 +18,7 @@ class ATeamWeapon;
  * @brief Widget that shows actor info when the player hovers over actors in the world.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_HoveringActor : public UUserWidget, public IRTSUIElement
+class UW_HoveringActor : public UUserWidget, public IRTSUIElement
 {
 	GENERATED_BODY()
 

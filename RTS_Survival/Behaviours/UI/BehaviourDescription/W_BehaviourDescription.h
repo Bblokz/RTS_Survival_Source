@@ -36,7 +36,7 @@ struct FBehaviourDescriptionStyle
  * @brief Hover description widget used by the behaviour container to show details for the active behaviour icon.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_BehaviourDescription : public UUserWidget
+class UW_BehaviourDescription : public UUserWidget
 {
 	GENERATED_BODY()
 

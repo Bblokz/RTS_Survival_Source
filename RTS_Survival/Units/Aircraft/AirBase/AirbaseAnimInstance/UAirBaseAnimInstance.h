@@ -10,7 +10,7 @@
 // Keeps no internal state of any of the aircraft sockets; only plays specific animations depending on the state provided.
 // Expects the user to set as many animations in CurrentAnimSequencesForSockets as there are supported sockets in the airbase.
 UCLASS()
-class RTS_SURVIVAL_API UAirBaseAnimInstance : public UAnimInstance
+class UAirBaseAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 

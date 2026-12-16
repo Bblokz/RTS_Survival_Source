@@ -142,7 +142,7 @@ struct FConvoyCargoCache
  * Game-mode free: it knows nothing about survival or missions.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AConvoy : public AActor
+class AConvoy : public AActor
 {
 	GENERATED_BODY()
 

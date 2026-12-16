@@ -29,7 +29,7 @@ enum class EInAOEBehaviourApplyStrategy : uint8
  * @brief Settings for the AOE behaviour component.
  */
 USTRUCT(BlueprintType)
-struct RTS_SURVIVAL_API FAOEBehaviourSettings
+struct FAOEBehaviourSettings
 {
 	GENERATED_BODY()
 
@@ -82,7 +82,7 @@ struct RTS_SURVIVAL_API FAOEBehaviourSettings
  * It tracks which units are currently affected and removes behaviours when they leave the radius.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API UAOEBehaviourComponent : public UActorComponent
+class UAOEBehaviourComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

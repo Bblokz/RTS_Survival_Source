@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API UTask_CreateBuilding : public UBTTask_MoveTo
+class UTask_CreateBuilding : public UBTTask_MoveTo
 {
 	GENERATED_BODY()
 

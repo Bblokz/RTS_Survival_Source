@@ -37,7 +37,7 @@ enum class EZilWreckTestStep : uint8
  * -ZilWreckDestroyCargoWreck). Logs RTS_ZILWRECK lines and quits.
  */
 UCLASS()
-class RTS_SURVIVAL_API UZilWreckTestSubsystem : public UTickableWorldSubsystem
+class UZilWreckTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

@@ -63,7 +63,7 @@ struct FEmbInfantryTurretUnderTest
  * tank. -EITCapture=<folder> saves scene-capture pictures. Logs RTS_EIT_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEmbInfantryTurretTestSubsystem : public UTickableWorldSubsystem
+class UEmbInfantryTurretTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

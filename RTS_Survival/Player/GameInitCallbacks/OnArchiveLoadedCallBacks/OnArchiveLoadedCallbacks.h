@@ -5,7 +5,7 @@
 #include "OnArchiveLoadedCallbacks.generated.h"
 
 DECLARE_MULTICAST_DELEGATE(FOnArchiveReady);
-class RTS_SURVIVAL_API UMainGameUI;
+class UMainGameUI;
 
 USTRUCT()
 struct FOnArchiveLoadedCallbacks

@@ -29,7 +29,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDirectionFindingFix, int32, Comma
  * Rules: Source/Docs/Campaign/OderWartheMissionFlow.md sections 4 and 10.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ADirectionFindingManager : public AEnemyPlacementActor
+class ADirectionFindingManager : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

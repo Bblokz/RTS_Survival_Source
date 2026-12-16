@@ -142,7 +142,7 @@ struct FAircraftGunSoundSet
  * range. Assigned in Project Settings > Game > RTS Audio Settings > Aircraft Gun Audio Data.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API UAircraftGunAudioDataAsset : public UDataAsset
+class UAircraftGunAudioDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

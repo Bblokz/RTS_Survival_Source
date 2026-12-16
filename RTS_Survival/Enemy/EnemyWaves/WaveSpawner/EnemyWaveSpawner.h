@@ -26,7 +26,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEnemyWaveSpawnerFinished, AEnemyW
  * (a strongpoint can start it as its reinforcements).
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API AEnemyWaveSpawner : public AEnemyPlacementActor
+class AEnemyWaveSpawner : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 

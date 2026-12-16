@@ -476,7 +476,7 @@ struct FSurvivalStartContentDifficultyScale
  * @note The constructor fills verified project Blueprints, so a freshly created asset works out of the box.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USurvivalStartContentSettings : public UPrimaryDataAsset
+class USurvivalStartContentSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

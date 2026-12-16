@@ -12,7 +12,7 @@ class URTSGameInstance;
  * the URTSMusicManager owned by your RTSGameInstance.
  */
 UCLASS()
-class RTS_SURVIVAL_API URTSMusicSubsystem : public UGameInstanceSubsystem
+class URTSMusicSubsystem : public UGameInstanceSubsystem
 {
     GENERATED_BODY()
 

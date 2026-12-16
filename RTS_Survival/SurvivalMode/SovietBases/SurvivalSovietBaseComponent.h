@@ -128,7 +128,7 @@ struct FSurvivalSovietBaseState
  * part of the contract.
  */
 UCLASS(ClassGroup=(Survival), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API USurvivalSovietBaseComponent : public UActorComponent
+class USurvivalSovietBaseComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

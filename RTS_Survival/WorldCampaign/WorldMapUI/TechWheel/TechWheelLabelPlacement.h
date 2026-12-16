@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 
 /** An axis-aligned rectangle in the tech wheel's canvas units. */
-struct RTS_SURVIVAL_API FTechWheelLabelRect
+struct FTechWheelLabelRect
 {
 	FVector2D Min = FVector2D::ZeroVector;
 	FVector2D Max = FVector2D::ZeroVector;
@@ -23,7 +23,7 @@ struct RTS_SURVIVAL_API FTechWheelLabelRect
 };
 
 /** Something a label should not cover: a node's outline, a key badge, a pip. */
-struct RTS_SURVIVAL_API FTechWheelLabelObstacle
+struct FTechWheelLabelObstacle
 {
 	FTechWheelLabelRect Rect;
 	// Cost per covered square unit; 1 for things a label must not hide.
@@ -33,7 +33,7 @@ struct RTS_SURVIVAL_API FTechWheelLabelObstacle
 };
 
 /** One label to place: the node it names and the size of the label including its backing. */
-struct RTS_SURVIVAL_API FTechWheelLabelRequest
+struct FTechWheelLabelRequest
 {
 	FVector2D NodeCentre = FVector2D::ZeroVector;
 	// Corner radius of the node's widest hexagon outline (a corner points right, the flat edges are top and bottom).
@@ -42,7 +42,7 @@ struct RTS_SURVIVAL_API FTechWheelLabelRequest
 };
 
 /** The disc the labels have to stay on. */
-struct RTS_SURVIVAL_API FTechWheelLabelRing
+struct FTechWheelLabelRing
 {
 	FVector2D Centre = FVector2D::ZeroVector;
 	float Radius = 0.f;
@@ -69,7 +69,7 @@ enum class ETechWheelLabelSide : uint8
 	Count
 };
 
-struct RTS_SURVIVAL_API FTechWheelLabelPlacementResult
+struct FTechWheelLabelPlacementResult
 {
 	ETechWheelLabelSide Side = ETechWheelLabelSide::Below;
 	FTechWheelLabelRect Rect;

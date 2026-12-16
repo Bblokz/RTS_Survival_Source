@@ -13,7 +13,7 @@ class AStandaloneTurret;
  * @brief Added to standalone turrets so their combat simulation remains active while presentation work scales down.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API URTSStandaloneTurretOptimizer : public URTSOptimizer
+class URTSStandaloneTurretOptimizer : public URTSOptimizer
 {
 	GENERATED_BODY()
 

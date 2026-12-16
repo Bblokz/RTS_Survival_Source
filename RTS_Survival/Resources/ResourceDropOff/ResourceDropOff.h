@@ -24,7 +24,7 @@ class AResourceUnloadStation;
  * @note InitResourceDropOff: call in Blueprint to configure the supported resources, building mesh, and drop-off socket.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UResourceDropOff : public UActorComponent
+class UResourceDropOff : public UActorComponent
 {
 	GENERATED_BODY()
 

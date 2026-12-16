@@ -36,7 +36,7 @@ struct FSelectionData
  * @brief Spawned by the player controller to keep gameplay selection state synchronized with the main HUD.
  */
 UCLASS()
-class RTS_SURVIVAL_API AGameUIController : public AActor
+class AGameUIController : public AActor
 {
 	GENERATED_BODY()
 

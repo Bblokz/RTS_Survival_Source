@@ -10,7 +10,7 @@
  * 
  */
 UCLASS()
-class RTS_SURVIVAL_API AVehicleAIController : public AAIController
+class AVehicleAIController : public AAIController
 {
 	GENERATED_BODY()
 

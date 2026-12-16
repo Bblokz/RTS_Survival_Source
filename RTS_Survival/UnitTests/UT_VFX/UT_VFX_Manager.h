@@ -18,7 +18,7 @@
  * - After each wave spawns, we call the blueprint event OnWaveSpawned with wave info.
  */
 UCLASS()
-class RTS_SURVIVAL_API AUT_VFX_Manager : public AActor
+class AUT_VFX_Manager : public AActor
 {
 	GENERATED_BODY()
 

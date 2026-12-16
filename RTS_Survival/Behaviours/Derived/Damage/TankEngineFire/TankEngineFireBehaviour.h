@@ -33,7 +33,7 @@ struct FTankEngineFireFuelLeakState
  * Configure damage, attachment, visuals, and a looping fire sound in a behaviour Blueprint subclass.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API UTankEngineFireBehaviour : public UBehaviour
+class UTankEngineFireBehaviour : public UBehaviour
 {
 	GENERATED_BODY()
 

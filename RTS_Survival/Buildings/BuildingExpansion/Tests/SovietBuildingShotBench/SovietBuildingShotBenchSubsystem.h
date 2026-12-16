@@ -36,7 +36,7 @@ struct FSovietBuildingShotTarget
  * Pz IV KwK 40 APHE shell damage until it dies, logging "RTS_SBSB" shots-to-kill lines for the health balance.
  */
 UCLASS()
-class RTS_SURVIVAL_API USovietBuildingShotBenchSubsystem : public UTickableWorldSubsystem
+class USovietBuildingShotBenchSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

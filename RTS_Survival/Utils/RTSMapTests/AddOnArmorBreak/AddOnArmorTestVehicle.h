@@ -59,7 +59,7 @@ struct FAddOnArmorTestVehicleStats
  * by UAddOnArmorBreakTestSubsystem; never used in the game. Its members are empty in builds without map tests.
  */
 UCLASS(NotBlueprintable, NotPlaceable)
-class RTS_SURVIVAL_API AAddOnArmorTestVehicle : public AActor
+class AAddOnArmorTestVehicle : public AActor
 {
 	GENERATED_BODY()
 

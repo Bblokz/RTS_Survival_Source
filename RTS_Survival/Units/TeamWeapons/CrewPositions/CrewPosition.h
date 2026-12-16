@@ -10,7 +10,7 @@
  * Lets designers author stable per-weapon operating spots without hardcoded offset logic.
  */
 UCLASS(ClassGroup=(TeamWeapon), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UCrewPosition : public USceneComponent
+class UCrewPosition : public USceneComponent
 {
 	GENERATED_BODY()
 

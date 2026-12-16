@@ -21,7 +21,7 @@ class UW_FactionTeamColorSwatch;
  * menu, which stores the colour and repaints the hangar preview.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_FactionTeamColorPicker : public UUserWidget
+class UW_FactionTeamColorPicker : public UUserWidget
 {
 	GENERATED_BODY()
 

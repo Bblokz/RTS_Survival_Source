@@ -60,7 +60,7 @@ struct FAddOnArmorPanel
  * is shot off: one shared left-side panel, and optionally a panel's own mesh (see FAddOnArmorPanel::OwnDebrisMesh).
  */
 UCLASS()
-class RTS_SURVIVAL_API UAddOnArmorPanelLayout : public UAssetUserData
+class UAddOnArmorPanelLayout : public UAssetUserData
 {
 	GENERATED_BODY()
 

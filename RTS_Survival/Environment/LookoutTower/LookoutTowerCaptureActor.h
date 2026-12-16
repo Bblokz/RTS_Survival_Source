@@ -67,7 +67,7 @@ struct FLookoutTowerSettings
  * Missions find the towers with GetAllLookoutTowers and bind OnConvoyWarning / OnLookoutTowerCaptured.
  */
 UCLASS(Blueprintable)
-class RTS_SURVIVAL_API ALookoutTowerCaptureActor : public ACaptureActor
+class ALookoutTowerCaptureActor : public ACaptureActor
 {
 	GENERATED_BODY()
 

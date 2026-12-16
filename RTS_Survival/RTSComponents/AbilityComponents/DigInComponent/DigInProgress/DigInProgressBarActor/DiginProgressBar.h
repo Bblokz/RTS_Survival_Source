@@ -15,7 +15,7 @@ class UW_DigInProgress;
  *  so that it always faces the player camera.
  */
 UCLASS()
-class RTS_SURVIVAL_API ADiginProgressBar : public AActor
+class ADiginProgressBar : public AActor
 {
     GENERATED_BODY()
 

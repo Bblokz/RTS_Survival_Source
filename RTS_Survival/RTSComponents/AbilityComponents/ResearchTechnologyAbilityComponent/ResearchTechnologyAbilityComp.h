@@ -21,7 +21,7 @@ struct FUnitAbilityEntry;
  * @brief Edited inline on a research component to define one step in a nested research chain.
  */
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
-class RTS_SURVIVAL_API UResearchTechnologyAbilityTechnologyData : public UObject
+class UResearchTechnologyAbilityTechnologyData : public UObject
 {
 	GENERATED_BODY()
 
@@ -78,7 +78,7 @@ struct FResearchTechnologyAbilityTechnologyRuntimeData
  * when research completes.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UResearchTechnologyAbilityComp : public UActorComponent
+class UResearchTechnologyAbilityComp : public UActorComponent
 {
 	GENERATED_BODY()
 

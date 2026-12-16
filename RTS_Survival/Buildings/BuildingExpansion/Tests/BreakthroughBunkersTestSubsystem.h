@@ -34,7 +34,7 @@ enum class EBreakthroughBunkersTestStage : uint8
  * Optional -BtBunkersAnchorX= / -BtBunkersAnchorY=. Log lines RTS_BTBUNKERS_TEST; not in shipping builds.
  */
 UCLASS()
-class RTS_SURVIVAL_API UBreakthroughBunkersTestSubsystem : public UTickableWorldSubsystem
+class UBreakthroughBunkersTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

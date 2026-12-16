@@ -54,7 +54,7 @@ struct FAircraftWreckPiece
  * The pieces then rest on the ground and clear themselves away.
  */
 UCLASS(NotBlueprintable)
-class RTS_SURVIVAL_API AAircraftWreckActor : public AActor
+class AAircraftWreckActor : public AActor
 {
 	GENERATED_BODY()
 

@@ -13,7 +13,7 @@ class URichTextBlock;
  * Call InitW_PreviewStats to initialize the widget with the pre-compiled text formats.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_PreviewStats : public UUserWidget
+class UW_PreviewStats : public UUserWidget
 {
 	GENERATED_BODY()
 

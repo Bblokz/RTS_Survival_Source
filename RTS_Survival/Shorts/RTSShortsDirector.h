@@ -94,7 +94,7 @@ enum class ERTSShortsDirectorPhase : uint8
  * Timing is keyed on the rendered output frame so the manifest maps every segment to exact frames.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSShortsDirector : public AActor
+class ARTSShortsDirector : public AActor
 {
 	GENERATED_BODY()
 

@@ -23,7 +23,7 @@ struct FWorldBuildNodeDefinition;
  * A building with a model in Building Piece Meshes stands on the plate as that model, without the sign.
  */
 UCLASS()
-class RTS_SURVIVAL_API AWorldBuildNode : public AActor
+class AWorldBuildNode : public AActor
 {
 	GENERATED_BODY()
 

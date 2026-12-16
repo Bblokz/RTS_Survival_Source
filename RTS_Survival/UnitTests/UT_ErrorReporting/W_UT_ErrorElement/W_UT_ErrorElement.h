@@ -41,7 +41,7 @@ struct FUT_ErrorElementPlacementRules
  * @note OnMoveToClicked: bound to MoveToButton to request a camera move to the stored world location.
  */
 UCLASS()
-class RTS_SURVIVAL_API UW_UT_ErrorElement : public UUserWidget
+class UW_UT_ErrorElement : public UUserWidget
 {
 	GENERATED_BODY()
 

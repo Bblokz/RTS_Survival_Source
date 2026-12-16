@@ -17,7 +17,7 @@ enum class EEnemyDirector : uint8;
  * A player that never registered plays Shield: no replacements, the spawner map decides.
  */
 UCLASS()
-class RTS_SURVIVAL_API UEnemyDirectorPlayersSubsystem : public UWorldSubsystem
+class UEnemyDirectorPlayersSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

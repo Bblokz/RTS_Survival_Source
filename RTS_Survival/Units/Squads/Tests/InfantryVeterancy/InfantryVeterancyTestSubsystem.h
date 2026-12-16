@@ -68,7 +68,7 @@ struct FInfantryVeterancyTestSquad
  * Map: RTS_ToCopySmall. Screenshots into Saved/InfantryVeterancyTest. Logs RTS_INFVET_TEST; not in shipping.
  */
 UCLASS()
-class RTS_SURVIVAL_API UInfantryVeterancyTestSubsystem : public UTickableWorldSubsystem
+class UInfantryVeterancyTestSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 

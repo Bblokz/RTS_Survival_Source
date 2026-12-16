@@ -23,7 +23,7 @@ enum class ERTSShowcaseShotFormat : uint8
  * Stage lighting is switched by actor tags "ShowcaseLight_<StageName>" (see FRTSShowcaseStageLighting).
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSShowcaseCamera : public ACineCameraActor
+class ARTSShowcaseCamera : public ACineCameraActor
 {
 	GENERATED_BODY()
 
@@ -67,7 +67,7 @@ private:
  * @brief Switches the per-stage sky, sun, fog and post-process actors of the showcase map.
  * Actors tagged ShowcaseLight_<Stage> belong to that stage; all others are left alone.
  */
-struct RTS_SURVIVAL_API FRTSShowcaseStageLighting
+struct FRTSShowcaseStageLighting
 {
 	/**
 	 * @brief Enables the lighting actors of one stage and disables those of all other stages.

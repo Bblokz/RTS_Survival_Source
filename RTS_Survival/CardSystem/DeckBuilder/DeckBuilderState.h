@@ -24,7 +24,7 @@ struct FDeckSectionState
  * collection and which variant is clipped onto which unit. The menu only draws this and calls its edits; every rule
  * (what fits where, what a variant may attach to, what is written back to the campaign save) lives here.
  */
-class RTS_SURVIVAL_API FDeckBuilderState
+class FDeckBuilderState
 {
 public:
 	FDeckBuilderState();

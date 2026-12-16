@@ -10,7 +10,7 @@
  * @brief Adds a permanent weapon range buff aura with radius-based behaviour display.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
-class RTS_SURVIVAL_API URadiusImprovedRangeAura : public URadiusAOEBehaviourComponent
+class URadiusImprovedRangeAura : public URadiusAOEBehaviourComponent
 {
 	GENERATED_BODY()
 

@@ -69,7 +69,7 @@ struct FPlayerSquadSafetyNetSettings
  * (squads still spawning, start screen) never triggers a drop.
  */
 UCLASS()
-class RTS_SURVIVAL_API UPlayerSquadSafetyNetSubsystem : public UWorldSubsystem
+class UPlayerSquadSafetyNetSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 

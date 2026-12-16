@@ -16,7 +16,7 @@ class UBillboardComponent;
  * battle. The Germans line up behind the actor's origin facing along its arrow, the Soviets face them from the front.
  */
 UCLASS()
-class RTS_SURVIVAL_API ARTSMenuBattleArena : public AActor
+class ARTSMenuBattleArena : public AActor
 {
 	GENERATED_BODY()
 

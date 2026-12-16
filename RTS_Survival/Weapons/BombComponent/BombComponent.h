@@ -21,7 +21,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnMagConsumed, int32);
 struct FBombFXSettings;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
-class RTS_SURVIVAL_API UBombComponent : public UActorComponent
+class UBombComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
