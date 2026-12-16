@@ -14,6 +14,9 @@ param(
 	[int]$Minutes = 12,
 	[string]$Root = 'D:\UE5Projects\RTS_Survival\Saved\SinglePlayerBaseline',
 	[string]$Project = 'D:\UE5Projects\RTS_Survival\RTS_Survival.uproject',
+	# Wait for a PC without other Unreal processes before every run, and record a run again when one started during it.
+	[switch]$RequireQuiet,
+	[double]$MaxWaitHours = 20,
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 )
 $ErrorActionPreference = 'Stop'
@@ -45,6 +48,22 @@ function Get-GitState([string]$Directory) {
 	return @{ head = "$Head"; dirty_files = $Dirty }
 }
 
+function Get-OtherUnreal([int]$OwnId) {
+	return @(Get-Process | Where-Object { ($_.ProcessName -like 'Unreal*' -or $_.ProcessName -like 'RTS_Survival*') -and $_.Id -ne $OwnId } |
+		ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
+}
+
+$QuietDeadline = (Get-Date).AddHours($MaxWaitHours)
+function Wait-Quiet() {
+	# Three empty checks 30 seconds apart, so a gap between two runs of another session's script does not count.
+	$Checks = 0
+	while ($Checks -lt 3) {
+		if ((Get-Date) -gt $QuietDeadline) { Write-Output "GAVE_UP still busy after $MaxWaitHours hours"; exit 2 }
+		if ((Get-OtherUnreal 0).Count -eq 0) { $Checks++ } else { $Checks = 0 }
+		Start-Sleep -Seconds 30
+	}
+}
+
 function Invoke-Scenario([string]$Name, [int]$Run) {
 	$Scenario = $Catalogue[$Name]
 	$Dir = Join-Path $Root "$Label\$Name\run$Run"
@@ -69,8 +88,10 @@ function Invoke-Scenario([string]$Name, [int]$Run) {
 	$Process = Start-Process -FilePath $Editor -ArgumentList $Arguments -PassThru -WindowStyle Hidden
 	$Deadline = (Get-Date).AddSeconds($Seconds + 1500)
 	$DoneAt = $null
+	$Disturbers = @{}
 	while (-not $Process.HasExited) {
 		Start-Sleep -Seconds 10
+		foreach ($Other in (Get-OtherUnreal $Process.Id)) { $Disturbers[$Other] = $true }
 		if ($null -eq $DoneAt -and (Test-Path $Log) -and (Select-String -Path $Log -SimpleMatch $Scenario.Done -Quiet)) {
 			$DoneAt = Get-Date
 		}
@@ -82,6 +103,10 @@ function Invoke-Scenario([string]$Name, [int]$Run) {
 			break
 		}
 	}
+	$Meta.disturbed_by = @($Disturbers.Keys)
+	$Meta.ended = (Get-Date).ToString('s')
+	$Meta | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 (Join-Path $Dir 'meta.json')
+	$script:LastRunDisturbed = $Disturbers.Count -gt 0
 	$HasResult = (Test-Path $Log) -and (Select-String -Path $Log -SimpleMatch 'RTS_SPB RESULT' -Quiet)
 	return $HasResult
 }
@@ -89,10 +114,20 @@ function Invoke-Scenario([string]$Name, [int]$Run) {
 foreach ($Name in $Scenarios.Split(',')) {
 	if (-not $Catalogue.ContainsKey($Name)) { throw "Unknown scenario $Name" }
 	for ($Run = 1; $Run -le $Runs; $Run++) {
+		if ($RequireQuiet) { Wait-Quiet }
 		$Ok = Invoke-Scenario $Name $Run
+		$Redo = 0
+		while ($RequireQuiet -and $script:LastRunDisturbed -and $Redo -lt 4) {
+			$Redo++
+			Write-Output "REDO $Name run$Run (another Unreal process ran beside it), attempt $Redo"
+			Wait-Quiet
+			$Ok = Invoke-Scenario $Name $Run
+		}
+		if ($RequireQuiet -and $script:LastRunDisturbed) { Write-Output "DISTURBED $Name run$Run kept after $Redo redos" }
 		if (-not $Ok) {
 			# The command-line editor crashes at start about every second time (garbage collector start-up); once more.
 			Write-Output "RETRY $Name run$Run (no RTS_SPB RESULT line)"
+			if ($RequireQuiet) { Wait-Quiet }
 			$Ok = Invoke-Scenario $Name $Run
 		}
 		$Log = Join-Path $Root "$Label\$Name\run$Run\game.log"

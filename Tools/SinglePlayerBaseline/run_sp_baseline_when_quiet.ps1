@@ -1,5 +1,6 @@
-# Waits until no Unreal editor or game process is running on this PC, then records a baseline label.
-# Use it when another session's editor would disturb the timings.
+# Records a baseline label only while no other Unreal editor or game process runs on this PC.
+# Waits for a quiet PC before every run, and records a run again when another Unreal process started during it.
+# Do not start any Unreal process from the session that runs this (not even a short headless script).
 #
 # usage: powershell -File run_sp_baseline_when_quiet.ps1 -Label <name> [-MaxWaitHours 20] [-Runs 3] [-Minutes 12]
 param(
@@ -8,14 +9,5 @@ param(
 	[int]$Runs = 3,
 	[int]$Minutes = 12
 )
-$Deadline = (Get-Date).AddHours($MaxWaitHours)
-$QuietChecks = 0
-while ($QuietChecks -lt 3) {
-	if ((Get-Date) -gt $Deadline) { Write-Output "GAVE_UP still busy after $MaxWaitHours hours"; exit 2 }
-	$Busy = @(Get-Process | Where-Object { $_.ProcessName -like 'UnrealEditor*' -or $_.ProcessName -like 'RTS_Survival*' })
-	# Three empty checks a minute apart: a gap between two runs of another baseline does not count as quiet.
-	if ($Busy.Count -eq 0) { $QuietChecks++ } else { $QuietChecks = 0 }
-	Start-Sleep -Seconds 60
-}
-Write-Output "QUIET at $((Get-Date).ToString('s')); recording $Label"
-& (Join-Path $PSScriptRoot 'run_sp_baseline.ps1') -Label $Label -Runs $Runs -Minutes $Minutes
+& (Join-Path $PSScriptRoot 'run_sp_baseline.ps1') -Label $Label -Runs $Runs -Minutes $Minutes -RequireQuiet -MaxWaitHours $MaxWaitHours
+exit $LASTEXITCODE
