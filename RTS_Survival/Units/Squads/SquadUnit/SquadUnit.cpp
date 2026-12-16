@@ -2,6 +2,8 @@
 
 
 #include "SquadUnit.h"
+
+#include "RTS_Survival/Game/Players/RTSPlayerViewsSubsystem.h"
 #include "RTS_Survival/Utils/Rendering/RTSRenderPerf.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 
@@ -82,7 +84,15 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSSquadUnitCover, Log, All);
 static bool GetWasSquadUnitMeshRecentlySeenByAnyPlayer(const USkeletalMeshComponent* ValidUnitMesh,
                                                        const float ToleranceSeconds)
 {
-	return ValidUnitMesh->WasRecentlyRendered(ToleranceSeconds);
+	if (ValidUnitMesh->WasRecentlyRendered(ToleranceSeconds))
+	{
+		return true;
+	}
+	// Rendering only tells about this machine's screen; a player on another machine may be looking at the soldier.
+	const UWorld* World = ValidUnitMesh->GetWorld();
+	const URTSPlayerViewsSubsystem* PlayerViews = World ? World->GetSubsystem<URTSPlayerViewsSubsystem>() : nullptr;
+	return PlayerViews && PlayerViews->GetNumRemoteViews() > 0
+		&& PlayerViews->GetIsInAnyRemoteView(ValidUnitMesh->GetComponentLocation());
 }
 
 namespace SquadUnitCoverMoveStatics

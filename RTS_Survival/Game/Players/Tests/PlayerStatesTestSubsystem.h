@@ -29,6 +29,7 @@ private:
 	void CheckPlayerOneIsTheFirstController();
 	void CheckOwnersWithoutState();
 	void CheckRegisteredSlot();
+	void CheckRemoteViews();
 	void Finish();
 
 	double M_FirstTickRealSeconds = 0.0;

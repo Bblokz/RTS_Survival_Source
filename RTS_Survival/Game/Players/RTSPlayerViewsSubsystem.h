@@ -49,7 +49,31 @@ public:
 	 */
 	const FRTSPlayerViewList& RefreshLocalViewAndGetViews(const ACPPController* LocalViewer);
 
+	/**
+	 * @brief Stores where the camera of a player on another machine looks, as that machine reported it.
+	 * It replaces that player's last view and stays until it is cleared.
+	 * @param Player Owner index of that player.
+	 * @return False for an invalid player; nothing is stored then.
+	 */
+	bool SetRemotePlayerView(int32 Player, const FRTSPlayerView& View);
+
+	/** @brief Forgets the view of a player on another machine, for example when that player leaves. */
+	void ClearRemotePlayerView(int32 Player);
+
+	/** @return How many players on other machines have a stored view; zero in a single-player game. */
+	int32 GetNumRemoteViews() const { return M_NumRemoteViews; }
+
+	/** @return Whether the location lies in the view cone of a player on another machine. */
+	bool GetIsInAnyRemoteView(const FVector& Location) const;
+
 private:
 	// Index 0 is the local viewer's camera; it is the only entry while one player is served.
 	FRTSPlayerViewList M_PlayerViews;
+
+	// Index = owner index. Only the entries flagged in bM_HasRemoteView are in use.
+	FRTSPlayerView M_RemoteViews[RTSPlayers::PlayerArraySize];
+	bool bM_HasRemoteView[RTSPlayers::PlayerArraySize] = {};
+	int32 M_NumRemoteViews = 0;
+
+	void AppendRemoteViews();
 };

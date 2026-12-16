@@ -55,9 +55,13 @@ state exists as soon as the second controller does; the table is what lets gamep
 `FRTSPlayerStates` calls.
 
 ### 1.3 Views of players on other machines
-Not built yet. Planned: the views subsystem stores the camera of each player on another machine next to the local
-one, and the two soldier decisions that ask "was this mesh rendered here" also accept "is in another player's view".
-With no other player the list keeps its single entry.
+`URTSPlayerViewsSubsystem` now also stores the camera of each player on another machine
+(`SetRemotePlayerView`, `ClearRemotePlayerView`). `RefreshLocalViewAndGetViews` appends them after the local view, so
+the optimizer keeps a unit awake when any player looks at it. The two soldier decisions that ask "was this mesh
+rendered here" (cover approach clip, placing an unseen unit on its planned spot) also accept "is in another player's
+view". The vehicle crew-escape decision already reads the optimizer. Nothing stores a remote view yet; with none the
+list keeps its single entry and the soldier decisions take the old branch first.
+Test: the views part of `-PlayerStatesValidate` (57 checks in total, all pass).
 
 ## 2. Tests
 
@@ -80,13 +84,23 @@ Same as the old build.
 **Performance, Berlin chain, game thread median per run:** old build 12.12, 12.43, 12.65 ms; this build 11.95, 12.15,
 12.54 ms. Render thread and GPU equal as well. The comparison script passes (one warning: p99 +2.5%).
 
-**The slow runs of step 1 did not come back.** Three of four Berlin runs recorded during step 1 were about 15%
-slower from the first second. They were recorded while this work session ran other things (subagents reading the
-code, a debugger, file edits); the three runs above were recorded with nothing else running and match the old build
-on the same code. So the cause was most likely load from the session itself, which the recorder's "other Unreal
-process" check does not see. That is an inference from timing, not a measurement. The recorder now also writes how
-many optimizers there are, how many count as in view, and the camera pose per window, so two runs can be told apart.
-Marder was not rerun for this build.
+**Why some runs are 15% slower: the camera starts in a different place.** The run on the build with 1.3 was slow
+again (Berlin 14.4 ms, Marder 12.6 ms) with nothing else running, so load on the PC is not the cause. The new
+recorder columns show the difference:
+
+| Berlin run | Camera at start | Units the optimizer counts as in view | Game thread, first 40 s |
+| --- | --- | --- | --- |
+| step 2b run 1 | (48822, 6638) | 0 | 11.1 ms |
+| step 2b run 2 | (48780, 6680) | 0 | 11.1 ms |
+| step 2b run 3 | (48895, -28373) | 0 | 11.3 ms |
+| step 2c run 1 | (12516, 42944) | 20 to 38 | 12.4 ms |
+
+The headless run never moves the camera, and it does not start at the same spot every run. When it happens to look
+at units, those units animate and render fully, and game thread, render thread and GPU all cost about 15% more. That
+matches the slow runs of step 1 (all three threads slower from the first second, animation and character movement
+growing most). The old binaries cannot be rerun to prove they vary the same way, and what picks the start spot was
+not traced. Consequence for the comparison: two runs are comparable only when `optimizers_in_fov` is similar; the
+compare script does not check that yet.
 
 ## 4. Two existing bugs fixed on the way
 

@@ -7,6 +7,7 @@
 #include "Misc/Parse.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayerViewsSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -103,6 +104,7 @@ void UPlayerStatesTestSubsystem::RunChecks()
 	CheckPlayerOneIsTheFirstController();
 	CheckOwnersWithoutState();
 	CheckRegisteredSlot();
+	CheckRemoteViews();
 	// Registering and unregistering must leave the single-player picture as it was.
 	CheckPlayerOneIsTheFirstController();
 	CheckOwnersWithoutState();
@@ -171,6 +173,48 @@ void UPlayerStatesTestSubsystem::CheckRegisteredSlot()
 	Check(SlotTable->GetPlayerOfController(FirstController) == RTSPlayers::HumanPlayer,
 	      TEXT("registered_player_one_found_by_controller"));
 	SlotTable->UnregisterPlayer(RTSPlayers::HumanPlayer);
+}
+
+void UPlayerStatesTestSubsystem::CheckRemoteViews()
+{
+	URTSPlayerViewsSubsystem* PlayerViews = GetWorld()->GetSubsystem<URTSPlayerViewsSubsystem>();
+	Check(IsValid(PlayerViews), TEXT("views_subsystem_exists"));
+	const ACPPController* FirstController = FRTS_Statics::GetRTSController(this);
+	if (not IsValid(PlayerViews) || not IsValid(FirstController))
+	{
+		return;
+	}
+	const int32 SecondSlot = PlayerStatesTestPrivate::SecondHumanSlot;
+	const int32 LocalOnlyViews = PlayerViews->RefreshLocalViewAndGetViews(FirstController).NumViews;
+	Check(LocalOnlyViews == 1, TEXT("single_player_has_one_view"), FString::Printf(TEXT("views=%d"), LocalOnlyViews));
+	Check(PlayerViews->GetNumRemoteViews() == 0, TEXT("single_player_has_no_remote_view"));
+
+	// A camera far from the map looking along +X with a 45 degree half angle.
+	FRTSPlayerView RemoteView;
+	RemoteView.Location = FVector(1000000.0, 1000000.0, 5000.0);
+	RemoteView.Forward = FVector::ForwardVector;
+	RemoteView.CosHalfFov = FMath::Cos(FMath::DegreesToRadians(45.f));
+	const FVector InFront = RemoteView.Location + FVector(3000.0, 500.0, 0.0);
+	const FVector Behind = RemoteView.Location - FVector(3000.0, 0.0, 0.0);
+
+	Check(not PlayerViews->GetIsInAnyRemoteView(InFront), TEXT("nothing_is_in_a_remote_view_without_one"));
+	Check(not PlayerViews->SetRemotePlayerView(0, RemoteView), TEXT("neutral_owner_has_no_view"));
+	Check(PlayerViews->SetRemotePlayerView(SecondSlot, RemoteView), TEXT("remote_view_stored"));
+	Check(PlayerViews->SetRemotePlayerView(SecondSlot, RemoteView) && PlayerViews->GetNumRemoteViews() == 1,
+	      TEXT("second_report_replaces_the_first"));
+	Check(PlayerViews->GetIsInAnyRemoteView(InFront), TEXT("location_in_front_is_in_the_remote_view"));
+	Check(not PlayerViews->GetIsInAnyRemoteView(Behind), TEXT("location_behind_is_not_in_the_remote_view"));
+	const FRTSPlayerViewList& BothViews = PlayerViews->RefreshLocalViewAndGetViews(FirstController);
+	Check(BothViews.NumViews == 2, TEXT("view_list_holds_local_and_remote"),
+	      FString::Printf(TEXT("views=%d"), BothViews.NumViews));
+	Check(BothViews.NumViews == 2 && BothViews.Views[1].Location.Equals(RemoteView.Location),
+	      TEXT("remote_view_follows_the_local_one"));
+
+	PlayerViews->ClearRemotePlayerView(SecondSlot);
+	PlayerViews->ClearRemotePlayerView(SecondSlot);
+	Check(PlayerViews->GetNumRemoteViews() == 0, TEXT("cleared_remote_view_is_gone"));
+	Check(PlayerViews->RefreshLocalViewAndGetViews(FirstController).NumViews == 1,
+	      TEXT("view_list_is_back_to_the_local_view"));
 }
 
 void UPlayerStatesTestSubsystem::Finish()
