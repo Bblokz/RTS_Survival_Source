@@ -67,6 +67,23 @@ namespace CoverFinderWorldSubsystemPrivate
 			not PreviousBounds.Max.Equals(CurrentBounds.Max, ChangedBodyBoundsTolerance);
 	}
 
+	/** Names a body whose collision bounds the changed-area rescan cannot use, so its owner can be found and fixed. */
+	void LogUnusableBodyBounds(
+		const UPrimitiveComponent* Component,
+		const int32 ItemIndex,
+		const FBox& CollisionBounds,
+		const TCHAR* Reason)
+	{
+		UE_LOG(LogRTSCoverFinder, Warning,
+			TEXT("RTS_COVER_UNUSABLE_BODY_BOUNDS reason=%s actor=%s component=%s item=%d min=(%s) max=(%s)"),
+			Reason,
+			*GetNameSafe(IsValid(Component) ? Component->GetOwner() : nullptr),
+			*GetNameSafe(Component),
+			ItemIndex,
+			*CollisionBounds.Min.ToString(),
+			*CollisionBounds.Max.ToString());
+	}
+
 	/**
 	 * -CoverChangedAreaVerify: every rescan is full and also logs how a partial merge would have differed.
 	 * -CoverChangedAreaVerify=N: rescans stay partial and every Nth is full, so the logged difference includes what
@@ -2864,6 +2881,14 @@ bool URTSCoverFinderWorldSubsystem::GatherEnvironmentScanBounds(
 			continue;
 		}
 		const FBox CollisionBounds = GetOverlapCollisionBounds(EnvironmentOverlap);
+		if (CollisionBounds.Min.ContainsNaN() || CollisionBounds.Max.ContainsNaN())
+		{
+			// Bounds that are not numbers say nothing about where the body is, so nothing can be sampled around
+			// it; left untracked, the area it stood in before is sampled again as that of a body that left.
+			CoverFinderWorldSubsystemPrivate::LogUnusableBodyBounds(
+				EnvironmentOverlap.GetComponent(), EnvironmentOverlap.ItemIndex, CollisionBounds, TEXT("not_finite"));
+			continue;
+		}
 		TrackBodyChange(
 			FCoverObstacleKey{EnvironmentOverlap.GetComponent(), EnvironmentOverlap.ItemIndex},
 			CollisionBounds,
@@ -2920,6 +2945,16 @@ void URTSCoverFinderWorldSubsystem::TrackBodyChange(
 	const float InfluenceDistance = GetChangedAreaInfluenceDistance();
 	const FVector Influence(InfluenceDistance, InfluenceDistance, 0.0f);
 	FCoverTrackedBody* TrackedBody = M_ChangedArea.TrackedBodies.Find(BodyKey);
+	const bool bHasChanged = TrackedBody == nullptr ||
+		CoverFinderWorldSubsystemPrivate::GetHaveBodyBoundsChanged(TrackedBody->CollisionBounds, CollisionBounds);
+	// A body that covers more cells than the whole scan most likely reports broken bounds.
+	const FBox NoClampBounds(ForceInit);
+	if (bHasChanged && FCoverFinderAlgorithms::GetChangedAreaCellCount(CollisionBounds, NoClampBounds) >
+		FCoverFinderAlgorithms::GetChangedAreaCellCount(M_LastScanBounds, NoClampBounds))
+	{
+		CoverFinderWorldSubsystemPrivate::LogUnusableBodyBounds(
+			BodyKey.Component.Get(), BodyKey.ItemIndex, CollisionBounds, TEXT("oversized"));
+	}
 	if (TrackedBody == nullptr)
 	{
 		M_ChangedArea.TrackedBodies.Add(BodyKey, FCoverTrackedBody{CollisionBounds, M_EnvironmentScanIndex});
@@ -2927,7 +2962,7 @@ void URTSCoverFinderWorldSubsystem::TrackBodyChange(
 		return;
 	}
 	TrackedBody->LastSeenScanIndex = M_EnvironmentScanIndex;
-	if (not CoverFinderWorldSubsystemPrivate::GetHaveBodyBoundsChanged(TrackedBody->CollisionBounds, CollisionBounds))
+	if (not bHasChanged)
 	{
 		return;
 	}
@@ -2987,9 +3022,27 @@ void URTSCoverFinderWorldSubsystem::PrepareChangedAreaScan(const TArray<FBox>& C
 	Scan.RefreshScanCount = IsValid(CoverSettings) ? FMath::Max(0, CoverSettings->M_ChangedAreaRefreshScans) : 0;
 	Scan.RefreshSlot = Scan.RefreshScanCount > 0 ? M_ChangedArea.NextRefreshSlot % Scan.RefreshScanCount : 0;
 	M_ChangedArea.NextRefreshSlot = Scan.RefreshSlot + 1;
-	for (const FBox& ChangedArea : ChangedAreas)
+	// Samples and ring probes only exist where the scan looks, so cells further out are never asked for. The
+	// margin keeps every cell a body on the edge of the scan can affect.
+	const float CellBoundsMargin = GetChangedAreaInfluenceDistance() + RTSCoverFinderConstants::ChangedAreaCellSize;
+	const FBox CellBounds = M_LastScanBounds.ExpandBy(FVector(CellBoundsMargin, CellBoundsMargin, 0.0f));
+	const bool bAreCellsWithinBudget = FCoverFinderAlgorithms::TryAppendChangedAreaCells(
+		ChangedAreas,
+		CellBounds,
+		RTSCoverFinderConstants::ChangedAreaMaximumCellCount,
+		Scan.ChangedCells);
+	if (not bAreCellsWithinBudget)
 	{
-		FCoverFinderAlgorithms::AppendChangedAreaCells(ChangedArea, Scan.ChangedCells);
+		// Too much changed to list cell by cell: sample everything, which needs no cells.
+		if (Scan.bIsPartial || Scan.bVerifyPartialMerge)
+		{
+			UE_LOG(LogRTSCoverFinder, Warning,
+				TEXT("RTS_COVER_CHANGED_AREA_OVER_BUDGET changed_areas=%d cell_budget=%lld: this scan samples everything"),
+				ChangedAreas.Num(),
+				RTSCoverFinderConstants::ChangedAreaMaximumCellCount);
+		}
+		Scan.bIsPartial = false;
+		Scan.bVerifyPartialMerge = false;
 	}
 	M_ChangedArea.ActiveScanOwnChangedCells = Scan.ChangedCells;
 	Scan.ChangedCells.Append(M_ChangedArea.CarriedOverCells);

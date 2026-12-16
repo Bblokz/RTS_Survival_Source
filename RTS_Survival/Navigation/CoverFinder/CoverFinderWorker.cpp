@@ -410,21 +410,104 @@ FIntPoint FCoverFinderAlgorithms::GetChangedAreaCell(const FVector& Location)
 		FMath::FloorToInt32(Location.Y / RTSCoverFinderConstants::ChangedAreaCellSize));
 }
 
-void FCoverFinderAlgorithms::AppendChangedAreaCells(const FBox& Area, TSet<FIntPoint>& InOutCells)
+bool FCoverFinderAlgorithms::TryGetChangedAreaCellRange(
+	const FBox& Area,
+	const FBox& ClampBounds,
+	FIntPoint& OutMinimumCell,
+	FIntPoint& OutMaximumCell)
 {
 	if (Area.IsValid == 0)
 	{
-		return;
+		return false;
 	}
-	const FIntPoint MinimumCell = GetChangedAreaCell(Area.Min);
-	const FIntPoint MaximumCell = GetChangedAreaCell(Area.Max);
-	for (int32 CellX = MinimumCell.X; CellX <= MaximumCell.X; ++CellX)
+	// A body with broken physics can report bounds that are not numbers; they say nothing about where it is.
+	const bool bIsFinite = FMath::IsFinite(Area.Min.X) && FMath::IsFinite(Area.Min.Y) &&
+		FMath::IsFinite(Area.Max.X) && FMath::IsFinite(Area.Max.Y);
+	if (not bIsFinite)
 	{
-		for (int32 CellY = MinimumCell.Y; CellY <= MaximumCell.Y; ++CellY)
+		return false;
+	}
+	FVector2D Minimum(Area.Min.X, Area.Min.Y);
+	FVector2D Maximum(Area.Max.X, Area.Max.Y);
+	if (ClampBounds.IsValid != 0)
+	{
+		Minimum.X = FMath::Max(Minimum.X, ClampBounds.Min.X);
+		Minimum.Y = FMath::Max(Minimum.Y, ClampBounds.Min.Y);
+		Maximum.X = FMath::Min(Maximum.X, ClampBounds.Max.X);
+		Maximum.Y = FMath::Min(Maximum.Y, ClampBounds.Max.Y);
+	}
+	if (Minimum.X > Maximum.X || Minimum.Y > Maximum.Y)
+	{
+		return false;
+	}
+	// Converting a coordinate beyond the range of an int32 cell would give a cell that means nothing.
+	const double CoordinateLimit = static_cast<double>(RTSCoverFinderConstants::ChangedAreaMaximumCellCoordinate) *
+		RTSCoverFinderConstants::ChangedAreaCellSize;
+	Minimum.X = FMath::Clamp(Minimum.X, -CoordinateLimit, CoordinateLimit);
+	Minimum.Y = FMath::Clamp(Minimum.Y, -CoordinateLimit, CoordinateLimit);
+	Maximum.X = FMath::Clamp(Maximum.X, -CoordinateLimit, CoordinateLimit);
+	Maximum.Y = FMath::Clamp(Maximum.Y, -CoordinateLimit, CoordinateLimit);
+	OutMinimumCell = GetChangedAreaCell(FVector(Minimum.X, Minimum.Y, 0.0));
+	OutMaximumCell = GetChangedAreaCell(FVector(Maximum.X, Maximum.Y, 0.0));
+	return true;
+}
+
+int64 FCoverFinderAlgorithms::GetChangedAreaCellCount(const FBox& Area, const FBox& ClampBounds)
+{
+	FIntPoint MinimumCell;
+	FIntPoint MaximumCell;
+	if (not TryGetChangedAreaCellRange(Area, ClampBounds, MinimumCell, MaximumCell))
+	{
+		return 0;
+	}
+	// Each side is at most 2^29 + 1 cells, so the product fits.
+	const int64 CellCountX = static_cast<int64>(MaximumCell.X) - static_cast<int64>(MinimumCell.X) + 1;
+	const int64 CellCountY = static_cast<int64>(MaximumCell.Y) - static_cast<int64>(MinimumCell.Y) + 1;
+	return CellCountX * CellCountY;
+}
+
+bool FCoverFinderAlgorithms::TryAppendChangedAreaCells(
+	const TConstArrayView<FBox> Areas,
+	const FBox& ClampBounds,
+	const int64 MaximumCellCount,
+	TSet<FIntPoint>& InOutCells)
+{
+	int64 TotalCellCount = 0;
+	for (const FBox& Area : Areas)
+	{
+		// Compared per area, so the total never grows far enough to overflow.
+		TotalCellCount += GetChangedAreaCellCount(Area, ClampBounds);
+		if (TotalCellCount > MaximumCellCount)
 		{
-			InOutCells.Add(FIntPoint(CellX, CellY));
+			return false;
 		}
 	}
+	for (const FBox& Area : Areas)
+	{
+		FIntPoint MinimumCell;
+		FIntPoint MaximumCell;
+		if (not TryGetChangedAreaCellRange(Area, ClampBounds, MinimumCell, MaximumCell))
+		{
+			continue;
+		}
+		for (int32 CellX = MinimumCell.X; CellX <= MaximumCell.X; ++CellX)
+		{
+			for (int32 CellY = MinimumCell.Y; CellY <= MaximumCell.Y; ++CellY)
+			{
+				InOutCells.Add(FIntPoint(CellX, CellY));
+			}
+		}
+	}
+	return true;
+}
+
+void FCoverFinderAlgorithms::AppendChangedAreaCells(const FBox& Area, TSet<FIntPoint>& InOutCells)
+{
+	TryAppendChangedAreaCells(
+		MakeArrayView(&Area, 1),
+		FBox(ForceInit),
+		RTSCoverFinderConstants::ChangedAreaMaximumCellCount,
+		InOutCells);
 }
 
 bool FCoverFinderAlgorithms::GetIsRescannedCell(const FIntPoint& Cell, const FCoverChangedAreaScan& ChangedArea)

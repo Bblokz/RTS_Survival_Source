@@ -1,5 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include <limits>
+
 #include "Misc/AutomationTest.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorker.h"
@@ -212,6 +214,91 @@ bool FCoverFinderChangedAreaMergeTest::RunTest(const FString& Parameters)
 	FCoverFinderAlgorithms::KeepRescannedSampleLocations(SampleLocations, PartialScan);
 	TestTrue(TEXT("A partial plan keeps only the samples of changed cells"),
 		SampleLocations.Num() == 1 && SampleLocations[0].Equals(OldChangedPoint.Location));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCoverFinderChangedAreaCellBudgetTest,
+	"RTS.CoverFinder.Worker.BoundsChangedAreaCells",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCoverFinderChangedAreaCellBudgetTest::RunTest(const FString& Parameters)
+{
+	const float CellSize = RTSCoverFinderConstants::ChangedAreaCellSize;
+	const int64 CellBudget = RTSCoverFinderConstants::ChangedAreaMaximumCellCount;
+	const FBox NoClamp(ForceInit);
+	const FBox ScanBounds(FVector(-10.0f * CellSize, -10.0f * CellSize, -500.0f), FVector(10.0f * CellSize, 10.0f * CellSize, 500.0f));
+
+	// Crosses zero on both axes: cells -2..1 along X and -1..2 along Y.
+	const FBox NormalArea(FVector(-1.5f * CellSize, -0.5f * CellSize, 0.0f), FVector(1.5f * CellSize, 2.5f * CellSize, 100.0f));
+	TArray<FIntPoint> ExpectedCells;
+	for (int32 CellX = -2; CellX <= 1; ++CellX)
+	{
+		for (int32 CellY = -1; CellY <= 2; ++CellY)
+		{
+			ExpectedCells.Add(FIntPoint(CellX, CellY));
+		}
+	}
+	TSet<FIntPoint> NormalCells;
+	FCoverFinderAlgorithms::AppendChangedAreaCells(NormalArea, NormalCells);
+	TestTrue(TEXT("A normal box gives every cell it overlaps, column by column"), NormalCells.Array() == ExpectedCells);
+	TestEqual(TEXT("The count of a normal box is the number of cells it gives"),
+		FCoverFinderAlgorithms::GetChangedAreaCellCount(NormalArea, NoClamp), static_cast<int64>(ExpectedCells.Num()));
+	TSet<FIntPoint> ClampedNormalCells;
+	TestTrue(TEXT("A normal box inside the scan bounds is within budget"), FCoverFinderAlgorithms::TryAppendChangedAreaCells(
+		MakeArrayView(&NormalArea, 1), ScanBounds, CellBudget, ClampedNormalCells));
+	TestTrue(TEXT("Scan bounds around a normal box change none of its cells"), ClampedNormalCells.Array() == ExpectedCells);
+
+	const double Huge = 1.0e30;
+	const double Infinite = std::numeric_limits<double>::infinity();
+	const double NotANumber = std::numeric_limits<double>::quiet_NaN();
+	const FBox HugeArea(FVector(-Huge, -Huge, 0.0), FVector(Huge, Huge, 100.0));
+	const FBox HalfHugeArea(FVector(0.0, 0.0, 0.0), FVector(Huge, 3.0e7, 100.0));
+	// Set per member: a vector built from such values may be reset by the engine's own checks.
+	FBox InfiniteArea(FVector::ZeroVector, FVector(CellSize, CellSize, 100.0f));
+	InfiniteArea.Min.X = -Infinite;
+	InfiniteArea.Max.Y = Infinite;
+	FBox NotANumberArea(FVector::ZeroVector, FVector(CellSize, CellSize, 100.0f));
+	NotANumberArea.Min.X = NotANumber;
+	NotANumberArea.Max.Y = NotANumber;
+
+	TestTrue(TEXT("A huge box counts more cells than the budget without visiting them"),
+		FCoverFinderAlgorithms::GetChangedAreaCellCount(HugeArea, NoClamp) > CellBudget);
+	TestTrue(TEXT("A box that is huge on one side does too"),
+		FCoverFinderAlgorithms::GetChangedAreaCellCount(HalfHugeArea, NoClamp) > CellBudget);
+	TestEqual(TEXT("An infinite box overlaps no cell"),
+		FCoverFinderAlgorithms::GetChangedAreaCellCount(InfiniteArea, NoClamp), static_cast<int64>(0));
+	TestEqual(TEXT("A box that is not a number overlaps no cell"),
+		FCoverFinderAlgorithms::GetChangedAreaCellCount(NotANumberArea, ScanBounds), static_cast<int64>(0));
+
+	TSet<FIntPoint> BrokenCells;
+	FCoverFinderAlgorithms::AppendChangedAreaCells(HugeArea, BrokenCells);
+	FCoverFinderAlgorithms::AppendChangedAreaCells(HalfHugeArea, BrokenCells);
+	FCoverFinderAlgorithms::AppendChangedAreaCells(InfiniteArea, BrokenCells);
+	FCoverFinderAlgorithms::AppendChangedAreaCells(NotANumberArea, BrokenCells);
+	TestEqual(TEXT("Huge and broken boxes add no cells on their own"), BrokenCells.Num(), 0);
+
+	// The scan bounds hold cells -10..10 on both axes: the far edge lies exactly on the border of cell 10.
+	const int32 ScanCellCount = 21 * 21;
+	TSet<FIntPoint> ClampedHugeCells;
+	TestTrue(TEXT("A huge box is cut down to the scan bounds"), FCoverFinderAlgorithms::TryAppendChangedAreaCells(
+		MakeArrayView(&HugeArea, 1), ScanBounds, CellBudget, ClampedHugeCells));
+	TestEqual(TEXT("It then changes every cell of the scan bounds and no other"), ClampedHugeCells.Num(), ScanCellCount);
+
+	const TArray<FBox> MixedAreas = {NotANumberArea, NormalArea, InfiniteArea};
+	TSet<FIntPoint> MixedCells;
+	TestTrue(TEXT("Broken boxes beside a normal one stay within budget"), FCoverFinderAlgorithms::TryAppendChangedAreaCells(
+		MixedAreas, ScanBounds, CellBudget, MixedCells));
+	TestTrue(TEXT("Only the normal box's cells are added"), MixedCells.Array() == ExpectedCells);
+
+	const TArray<FBox> OverBudgetAreas = {NormalArea, HugeArea};
+	TSet<FIntPoint> OverBudgetCells;
+	TestFalse(TEXT("Areas over the budget ask for a full scan"), FCoverFinderAlgorithms::TryAppendChangedAreaCells(
+		OverBudgetAreas, ScanBounds, ExpectedCells.Num() + ScanCellCount - 1, OverBudgetCells));
+	TestEqual(TEXT("Over budget no cell is added, not even those of the areas before"), OverBudgetCells.Num(), 0);
+	TestTrue(TEXT("Areas exactly on the budget are added"), FCoverFinderAlgorithms::TryAppendChangedAreaCells(
+		OverBudgetAreas, ScanBounds, ExpectedCells.Num() + ScanCellCount, OverBudgetCells));
+	TestEqual(TEXT("Overlapping areas add each cell once"), OverBudgetCells.Num(), ScanCellCount);
 	return true;
 }
 

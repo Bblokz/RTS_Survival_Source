@@ -34,6 +34,13 @@ namespace RTSCoverFinderConstants
 	inline constexpr float ChangedAreaCellSize = 800.0f;
 	// A partial scan that would sample more than this share of the full scan samples everything instead.
 	inline constexpr float ChangedAreaFullScanShare = 0.5f;
+	// Most cells the changed areas of one scan may list, counted with overlaps; beyond it the scan samples
+	// everything instead. Far above what a match changes between two scans (hundreds of cells), and low enough
+	// that listing the cells never costs more than a short hitch, whatever bounds a body reports.
+	inline constexpr int64 ChangedAreaMaximumCellCount = 1 << 20;
+	// Cell coordinates stay within this, so cell counts fit in an int64 for any box.
+	// Kept below 2^29: the engine's fast floor doubles the value before it converts, so 2^30 already wraps.
+	inline constexpr int32 ChangedAreaMaximumCellCoordinate = 1 << 28;
 }
 
 /**

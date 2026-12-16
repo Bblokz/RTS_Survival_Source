@@ -219,7 +219,39 @@ public:
 	/** @return The changed-area cell a location lies in. */
 	static FIntPoint GetChangedAreaCell(const FVector& Location);
 
-	/** @brief Adds every changed-area cell the box overlaps horizontally. */
+	/**
+	 * @brief Works out which changed-area cells a box overlaps horizontally without visiting them.
+	 * @param Area Box around a changed body; may hold any values.
+	 * @param ClampBounds Cells are only wanted inside these bounds; an invalid box clamps nothing.
+	 * @param OutMinimumCell Lowest cell the box overlaps.
+	 * @param OutMaximumCell Highest cell the box overlaps.
+	 * @return False for a box that is invalid, not finite or outside the clamp bounds: it overlaps no cell.
+	 */
+	static bool TryGetChangedAreaCellRange(
+		const FBox& Area,
+		const FBox& ClampBounds,
+		FIntPoint& OutMinimumCell,
+		FIntPoint& OutMaximumCell);
+
+	/** @return How many changed-area cells the box overlaps inside the clamp bounds, without visiting them. */
+	static int64 GetChangedAreaCellCount(const FBox& Area, const FBox& ClampBounds);
+
+	/**
+	 * @brief Adds every changed-area cell the areas overlap horizontally, unless that is more than the budget.
+	 * The cells are counted before any is added, so a huge or broken box costs nothing.
+	 * @param Areas Boxes around changed bodies; boxes that are not finite are left out.
+	 * @param ClampBounds Cells are only wanted inside these bounds; an invalid box clamps nothing.
+	 * @param MaximumCellCount Most cells the areas may overlap together, counted with overlaps.
+	 * @param InOutCells Receives the cells; untouched when over budget.
+	 * @return False when the areas are over budget: the caller samples everything instead.
+	 */
+	static bool TryAppendChangedAreaCells(
+		TConstArrayView<FBox> Areas,
+		const FBox& ClampBounds,
+		int64 MaximumCellCount,
+		TSet<FIntPoint>& InOutCells);
+
+	/** @brief Adds every changed-area cell the box overlaps horizontally; none for a box over the cell budget. */
 	static void AppendChangedAreaCells(const FBox& Area, TSet<FIntPoint>& InOutCells);
 
 	/** @return True when a scan samples this cell again: always for a full scan, else when changed or due a refresh. */
