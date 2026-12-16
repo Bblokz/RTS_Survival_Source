@@ -4,11 +4,13 @@
 
 #include "Engine/OverlapResult.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 
 namespace
 {
@@ -23,65 +25,15 @@ void FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromConstruct
 	const AActor* PreviewActor,
 	const FRotator& FinishedMoveRotation, ANomadicVehicle* NomadicToIgnore)
 {
-	if (not IsValid(WorldContextObject) || not IsValid(PreviewActor))
-	{
-		return;
-	}
-
-	const FBox BoundsWS = GetWorldBoundsOfPreview(PreviewActor);
-	if (BoundsWS.IsValid == 0)
-	{
-		return;
-	}
-
-	TArray<AActor*> OverlappingActors;
-	GatherOverlappingMoveUnitActors(WorldContextObject, PreviewActor, BoundsWS, OverlappingActors);
-	TArray<ASquadController*> MovedSquadControllers = {};
-
-	for (AActor* EachActor : OverlappingActors)
-	{
-		if (not IsValid(EachActor))
-		{
-			continue;
-		}
-		if (not IsOwnedByPlayer1MoveUnit(EachActor) || EachActor == NomadicToIgnore)
-		{
-			continue;
-		}
-		IssueMoveOrderIfPossible(EachActor, WorldContextObject, BoundsWS, FinishedMoveRotation, MovedSquadControllers);
-	}
+	MoveOverlappingUnitsOfPlayerAwayFromConstruction(
+		WorldContextObject, PreviewActor, FinishedMoveRotation, RTSPlayers::HumanPlayer, NomadicToIgnore);
 }
 
 void FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromConstruction(const UObject* WorldContextObject,
 	const AActor* PreviewActor, const FRotator& FinishedMoveRotation)
 {
-	if (not IsValid(WorldContextObject) || not IsValid(PreviewActor))
-	{
-		return;
-	}
-
-	const FBox BoundsWS = GetWorldBoundsOfPreview(PreviewActor);
-	if (BoundsWS.IsValid == 0)
-	{
-		return;
-	}
-
-	TArray<AActor*> OverlappingActors;
-	GatherOverlappingMoveUnitActors(WorldContextObject, PreviewActor, BoundsWS, OverlappingActors);
-	TArray<ASquadController*> MovedSquadControllers = {};
-
-	for (AActor* EachActor : OverlappingActors)
-	{
-		if (not IsValid(EachActor))
-		{
-			continue;
-		}
-		if (not IsOwnedByPlayer1MoveUnit(EachActor))
-		{
-			continue;
-		}
-		IssueMoveOrderIfPossible(EachActor, WorldContextObject, BoundsWS, FinishedMoveRotation, MovedSquadControllers);
-	}
+	MoveOverlappingUnitsOfPlayerAwayFromConstruction(
+		WorldContextObject, PreviewActor, FinishedMoveRotation, RTSPlayers::HumanPlayer);
 }
 
 void FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromBounds(
@@ -89,16 +41,65 @@ void FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromBounds(
 	const FBox& BoundsWS,
 	const FRotator& FinishedMoveRotation)
 {
+	MoveOverlappingUnitsOfPlayerAwayFromBounds(
+		WorldContextObject, BoundsWS, FinishedMoveRotation, RTSPlayers::HumanPlayer);
+}
+
+void FMoveUnitsFromConstruction::MoveOverlappingUnitsOfPlayerAwayFromConstruction(
+	const UObject* WorldContextObject,
+	const AActor* PreviewActor,
+	const FRotator& FinishedMoveRotation,
+	const int32 OwningPlayer,
+	const ANomadicVehicle* NomadicToIgnore)
+{
+	if (not IsValid(WorldContextObject) || not IsValid(PreviewActor))
+	{
+		return;
+	}
+	OrderUnitsOfPlayerOutOfBounds(
+		WorldContextObject, PreviewActor, GetWorldBoundsOfPreview(PreviewActor), FinishedMoveRotation, OwningPlayer,
+		NomadicToIgnore);
+}
+
+void FMoveUnitsFromConstruction::MoveOverlappingUnitsOfPlayerAwayFromBounds(
+	const UObject* WorldContextObject,
+	const FBox& BoundsWS,
+	const FRotator& FinishedMoveRotation,
+	const int32 OwningPlayer)
+{
+	OrderUnitsOfPlayerOutOfBounds(WorldContextObject, nullptr, BoundsWS, FinishedMoveRotation, OwningPlayer, nullptr);
+}
+
+void FMoveUnitsFromConstruction::OrderUnitsOfPlayerOutOfBounds(
+	const UObject* WorldContextObject,
+	const AActor* PreviewActor,
+	const FBox& BoundsWS,
+	const FRotator& FinishedMoveRotation,
+	const int32 OwningPlayer,
+	const AActor* ActorToIgnore)
+{
 	if (not IsValid(WorldContextObject) || BoundsWS.IsValid == 0)
 	{
 		return;
 	}
+	// A construction nobody owns has no units of its own to order away.
+	if (OwningPlayer == INDEX_NONE || FRTSPlayers::IsNeutralOwner(OwningPlayer))
+	{
+		return;
+	}
+
 	TArray<AActor*> OverlappingActors;
-	GatherOverlappingMoveUnitActors(WorldContextObject, nullptr, BoundsWS, OverlappingActors);
+	GatherOverlappingMoveUnitActors(WorldContextObject, PreviewActor, BoundsWS, OwningPlayer, OverlappingActors);
 	TArray<ASquadController*> MovedSquadControllers = {};
+
 	for (AActor* EachActor : OverlappingActors)
 	{
-		if (not IsValid(EachActor) || not IsOwnedByPlayer1MoveUnit(EachActor))
+		if (not IsValid(EachActor) || EachActor == ActorToIgnore)
+		{
+			continue;
+		}
+		// Units of other players never take orders from this construction.
+		if (not IsMoveUnitOwnedByPlayer(EachActor, OwningPlayer))
 		{
 			continue;
 		}
@@ -122,6 +123,7 @@ void FMoveUnitsFromConstruction::GatherOverlappingMoveUnitActors(
 	const UObject* WorldContextObject,
 	const AActor* PreviewActor,
 	const FBox& BoundsWS,
+	const int32 OwningPlayer,
 	TArray<AActor*>& OutActors)
 {
 	UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
@@ -135,13 +137,14 @@ void FMoveUnitsFromConstruction::GatherOverlappingMoveUnitActors(
 
 	FCollisionShape BoxShape = FCollisionShape::MakeBox(Extent);
 
-	// We want to query objects that represent **movable units** on the player side.
+	// We want to query objects that represent **movable units** of the owning player.
 	// Based on your collision setup:
-	// - Vehicle/nomadic movement meshes and infantry capsules use COLLISION_OBJ_PLAYER for player units
+	// - Vehicle/nomadic movement meshes and infantry capsules use the owner's object channel: COLLISION_OBJ_PLAYER
+	//   for player 1, COLLISION_OBJ_ENEMY for the AI players
 	//   (see SetupPlayerVehicleMovementMeshCollision / SetupNomadicMvtPlayer / SetupInfantryCapsuleCollision).
 	// - Some auxiliary unit sub-meshes can be ECC_Pawn (tracks/mounts), so include it for robustness.
 	FCollisionObjectQueryParams ObjQuery;
-	ObjQuery.AddObjectTypesToQuery(COLLISION_OBJ_PLAYER);
+	ObjQuery.AddObjectTypesToQuery(FRTSPlayerCollision::GetOwnerObjectChannel(OwningPlayer));
 	ObjQuery.AddObjectTypesToQuery(ECC_Pawn);
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MoveUnitsFromConstruction), /*bTraceComplex=*/false);
@@ -178,7 +181,7 @@ void FMoveUnitsFromConstruction::GatherOverlappingMoveUnitActors(
 	OutActors = Unique.Array();
 }
 
-bool FMoveUnitsFromConstruction::IsOwnedByPlayer1MoveUnit(const AActor* Actor)
+bool FMoveUnitsFromConstruction::IsMoveUnitOwnedByPlayer(const AActor* Actor, const int32 OwningPlayer)
 {
 	if (not IsValid(Actor))
 	{
@@ -191,8 +194,8 @@ bool FMoveUnitsFromConstruction::IsOwnedByPlayer1MoveUnit(const AActor* Actor)
 		return false;
 	}
 
-	// Filter to player 1 only (per requirement).
-	return RTS->GetOwningPlayer() == 1;
+	// An unset owner counts as the first AI player on both sides of the comparison.
+	return FRTSPlayers::NormalizePlayer(RTS->GetOwningPlayer()) == FRTSPlayers::NormalizePlayer(OwningPlayer);
 }
 
 void FMoveUnitsFromConstruction::IssueMoveOrderIfPossible(

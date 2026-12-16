@@ -3,6 +3,8 @@
 
 #include "TechRequirement.h"
 
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Requirement/UnitRequirement/UnitRequirement.h"
@@ -34,7 +36,16 @@ bool UTechRequirement::CheckIsRequirementMet(UTrainerComponent* Trainer, const b
 {
 	if (IsValid(Trainer))
 	{
-		if (const UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(Trainer);
+		// The technologies of the trainer's own player count. A trainer without an RTS component: player 1.
+		const int32 TrainerOwner = FRTSPlayers::GetOwningPlayerOfActor(Trainer->GetOwner());
+		const int32 TrainerPlayer = TrainerOwner == INDEX_NONE ? RTSPlayers::HumanPlayer : TrainerOwner;
+		if (not FRTSPlayerStates::HasPlayerState(Trainer, TrainerPlayer))
+		{
+			// An AI or neutral owner has no technologies of its own and is not held back by another player's.
+			return true;
+		}
+		if (const UPlayerTechManager* PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(
+				Trainer, TrainerPlayer);
 			IsValid(PlayerTechManager))
 		{
 			return PlayerTechManager->HasTechResearched(M_RequiredTechnology);

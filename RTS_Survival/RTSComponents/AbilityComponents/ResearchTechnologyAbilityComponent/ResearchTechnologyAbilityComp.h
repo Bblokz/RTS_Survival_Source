@@ -132,6 +132,11 @@ private:
 	void BeginPlay_InitValidateSettings() const;
 	// Register after faction/runtime setup, so manager replay can immediately prune researched techs.
 	void BeginPlay_RegisterAtPlayerTechManager();
+	void BeginPlay_BindOwnerChange();
+	/** Follows the unit to its new player: that player's technologies decide what the card offers from now on. */
+	void OnOwnerOwningPlayerChanged(const uint8 OldOwningPlayer, const uint8 NewOwningPlayer);
+	/** @return The player whose technologies this unit researches. A unit without an RTS component: player 1. */
+	int32 GetTechPlayerOfOwner() const;
 	void BeginPlay_InitAddAbility();
 	void BeginPlay_InitAddAbilityToCommandsNextTick();
 	void AddAbilityToSquad(ASquadController* Squad);

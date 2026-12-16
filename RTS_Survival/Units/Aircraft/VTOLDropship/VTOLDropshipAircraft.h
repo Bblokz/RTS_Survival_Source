@@ -180,6 +180,10 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<UVTOLDropshipDeliveryComponent> M_OwningDeliveryComponent;
 
+	// Owner of the building that called this run in, read when the run is set up: the player the cargo is for.
+	// INDEX_NONE for a caller without an RTS component, which counts as player 1.
+	int32 M_ReceivingPlayer = INDEX_NONE;
+
 	UPROPERTY()
 	FTimerHandle M_LandedTimerHandle;
 

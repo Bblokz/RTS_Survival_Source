@@ -48,19 +48,63 @@ public:
 		const FBox& BoundsWS,
 		const FRotator& FinishedMoveRotation);
 
+	/**
+	 * @brief Orders the units of the construction's owner that overlap the preview actor's bounds to move away.
+	 * A construction only gives orders to units of its own owner; units of other players are left alone.
+	 * @param WorldContextObject Any UObject with a world (for projection).
+	 * @param PreviewActor The preview actor that contains the visual mesh.
+	 * @param FinishedMoveRotation Units will adopt this final rotation upon arriving.
+	 * @param OwningPlayer The owner of the construction; the neutral owner and INDEX_NONE order nobody.
+	 * @param NomadicToIgnore The truck that builds here, if any; it is never ordered away.
+	 */
+	static void MoveOverlappingUnitsOfPlayerAwayFromConstruction(
+		const UObject* WorldContextObject,
+		const AActor* PreviewActor,
+		const FRotator& FinishedMoveRotation,
+		const int32 OwningPlayer,
+		const ANomadicVehicle* NomadicToIgnore = nullptr);
+
+	/**
+	 * @brief Orders the units of the construction's owner within a world box away from it; for constructions
+	 * without a preview actor, such as a barbed wire piece about to be strung.
+	 * @param WorldContextObject Any UObject with a world (for projection).
+	 * @param BoundsWS The box in world space.
+	 * @param FinishedMoveRotation Units will adopt this final rotation upon arriving.
+	 * @param OwningPlayer The owner of the construction; the neutral owner and INDEX_NONE order nobody.
+	 */
+	static void MoveOverlappingUnitsOfPlayerAwayFromBounds(
+		const UObject* WorldContextObject,
+		const FBox& BoundsWS,
+		const FRotator& FinishedMoveRotation,
+		const int32 OwningPlayer);
+
 private:
+	/**
+	 * @brief Orders every unit of OwningPlayer inside the box away from it.
+	 * @param PreviewActor Left out of the overlap query; may be null.
+	 * @param ActorToIgnore Never ordered away; may be null.
+	 */
+	static void OrderUnitsOfPlayerOutOfBounds(
+		const UObject* WorldContextObject,
+		const AActor* PreviewActor,
+		const FBox& BoundsWS,
+		const FRotator& FinishedMoveRotation,
+		const int32 OwningPlayer,
+		const AActor* ActorToIgnore);
+
 	/** @return World-space AABB of the preview. */
 	static FBox GetWorldBoundsOfPreview(const AActor* PreviewActor);
 
-	/** Gathers overlapping candidate actors using object channels that represent movable player units. */
+	/** Gathers overlapping candidate actors using the object channels that hold the movable units of OwningPlayer. */
 	static void GatherOverlappingMoveUnitActors(
 		const UObject* WorldContextObject,
 		const AActor* PreviewActor,
 		const FBox& BoundsWS,
+		const int32 OwningPlayer,
 		TArray<AActor*>& OutActors);
 
-	/** @return true if actor has an RTSComponent with OwningPlayer == 1. */
-	static bool IsOwnedByPlayer1MoveUnit(const AActor* Actor);
+	/** @return true if actor has an RTSComponent owned by OwningPlayer. */
+	static bool IsMoveUnitOwnedByPlayer(const AActor* Actor, const int32 OwningPlayer);
 
 	/** Tries a few random targets and issues a move command (queue reset). */
 	static void IssueMoveOrderIfPossible(

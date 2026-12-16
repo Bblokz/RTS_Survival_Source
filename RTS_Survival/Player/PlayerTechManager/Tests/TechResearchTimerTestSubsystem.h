@@ -12,7 +12,7 @@ class ACPPController;
 class UPlayerResourceManager;
 class UPlayerTechManager;
 
-UENUM()
+
 enum class ETechResearchTimerTestStage : uint8
 {
 	WaitingForStart,

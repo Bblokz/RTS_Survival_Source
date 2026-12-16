@@ -1,0 +1,131 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+
+#if RTS_WITH_MAP_TESTS
+
+#include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
+
+class AActor;
+struct FQueueCommand;
+
+DECLARE_LOG_CATEGORY_EXTERN(LogRTSPlayerInputTest, Log, All);
+
+/** @brief Settings and state readers shared by the source files of the -PlayerInputValidate test. */
+namespace PlayerInputTestPrivate
+{
+	const TCHAR* const ValidateSwitch = TEXT("PlayerInputValidate");
+	// FParse::Value stops at commas, so the anchor comes as two values.
+	const TCHAR* const AnchorXSwitch = TEXT("PlayerInputAnchorX=");
+	const TCHAR* const AnchorYSwitch = TEXT("PlayerInputAnchorY=");
+	// Slate moves the viewport cursor back to the machine's cursor after input unless this is off.
+	const TCHAR* const SyntheticCursorMovesCVar = TEXT("Slate.EnableSyntheticCursorMoves");
+
+	// ---- The functions and flags the player controller Blueprint binds to mouse and keyboard input ----
+	const TCHAR* const PrimaryClickFunction = TEXT("PrimaryClick");
+	const TCHAR* const SecondaryClickStartFunction = TEXT("SecondaryClickStart");
+	const TCHAR* const SecondaryClickFunction = TEXT("SecondaryClick");
+	const TCHAR* const UseControlGroupFunction = TEXT("UseControlGroup");
+	const TCHAR* const ActionButtonShortCutFunction = TEXT("OnActionButtonShortCut");
+	const TCHAR* const EscapeFunction = TEXT("OnHitEscape");
+	const TCHAR* const ClickFunctionMissingReason = TEXT(
+		"the controller lacks a click function (PrimaryClick, SecondaryClickStart or SecondaryClick)");
+	const TCHAR* const ShiftHeldProperty = TEXT("bIsHoldingShift");
+	const TCHAR* const ControlHeldProperty = TEXT("bIsHoldingControl");
+	// What the UI widgets call on a click.
+	const TCHAR* const TrainingItemClickFunction = TEXT("OnClickedTrainingItem");
+	const TCHAR* const SellConfirmFunction = TEXT("OnSellClicked");
+	const TCHAR* const TechTreeBackFunction = TEXT("GoBackToMainGameUI");
+
+	const TCHAR* const PlayerTankPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H."
+		"Ger_Vehicle_PanzerIV_H_C");
+	const TCHAR* const EnemyTankPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476."
+		"Rus_Vehicle_T3476_C");
+
+	constexpr uint8 HumanPlayer = 1;
+	constexpr uint8 EnemyPlayer = 2;
+	constexpr int32 HeadquartersSpawnId = 0;
+	constexpr int32 FactorySpawnId = 1;
+	constexpr float HeadquartersDeployYaw = 90.f;
+	constexpr float FactoryDeployYaw = 0.f;
+	constexpr int32 ControlGroupIndex = 1;
+
+	constexpr float StartDelayGameSeconds = 5.f;
+	constexpr double StartTimeoutRealSeconds = 240.0;
+	constexpr double BaseTimeoutRealSeconds = 90.0;
+	// The unpack is fast-forwarded this long after the trucks were told to unpack.
+	constexpr double DeployFastForwardRealSeconds = 1.5;
+	// Command cards are filled a frame after BeginPlay; a tank also has to settle on the ground.
+	constexpr double UnitSettleRealSeconds = 3.0;
+	constexpr double CaseTimeoutRealSeconds = 60.0;
+	// The camera glides to a new spot before the cursor can be projected through it.
+	constexpr double CameraSettleRealSeconds = 2.5;
+	constexpr double PrepareRealSeconds = 0.5;
+	// Longer than the double-click selection window (0.3 s), so two clicks never read as a double click.
+	constexpr double StepSettleRealSeconds = 0.6;
+	constexpr int32 ExitFrames = 30;
+	constexpr float CameraTraceLength = 500000.f;
+	constexpr float TankSpawnLiftCm = 100.f;
+
+	// The factory and the unit field beside the HQ; both are free ground on RTS_ToCopySmall.
+	inline const FVector FactoryOffset(4500.f, 0.f, 0.f);
+	inline const FVector UnitFieldOffset(0.f, 4500.f, 0.f);
+	inline const FVector FirstTankOffset(-450.f, -400.f, 0.f);
+	inline const FVector SecondTankOffset(-450.f, 400.f, 0.f);
+	inline const FVector EnemyOffset(1000.f, -900.f, 0.f);
+	// Ground spots on the unit field that orders are clicked on; all within the camera's view of the field.
+	inline const FVector OrderSpotOffsets[] = {
+		FVector(900.f, 0.f, 0.f), FVector(0.f, -1000.f, 0.f), FVector(0.f, 1000.f, 0.f), FVector(-1100.f, 0.f, 0.f),
+		FVector(700.f, -700.f, 0.f), FVector(700.f, 700.f, 0.f)
+	};
+	// Rally point clicks around the HQ, tried in this order until one lands on open ground.
+	inline const FVector RallySpotOffsets[] = {
+		FVector(0.f, 1600.f, 0.f), FVector(1600.f, 0.f, 0.f), FVector(-1600.f, 0.f, 0.f), FVector(0.f, -1600.f, 0.f),
+		FVector(1300.f, 1300.f, 0.f)
+	};
+	constexpr float MinOrderSpotDistanceCm = 500.f;
+
+	// A click's ground hit may differ this much from the projected spot (slopes move the hit along the view ray).
+	constexpr float GroundHitToleranceCm = 250.f;
+	// One unit moves to the clicked spot itself, after projection onto the navmesh.
+	constexpr float MoveDestinationToleranceCm = 300.f;
+	// Two units get formation slots around the clicked spot.
+	constexpr float FormationDestinationToleranceCm = 1500.f;
+	constexpr float RallyPointToleranceCm = 200.f;
+	constexpr float MoveProgressCm = 150.f;
+	constexpr float MoveProgressTimeoutGameSeconds = 20.f;
+	constexpr int32 MaxActorChainDepth = 6;
+
+	// Stock per resource; storage is twice that so refunds always fit.
+	constexpr int32 TestResourceAmount = 1000000;
+	constexpr int32 StorageHeadroomAmount = 2 * TestResourceAmount;
+	// The training queue pays per second of training.
+	constexpr float TrainingPaySeconds = 3.5f;
+	constexpr double TechTreeLoadTimeoutRealSeconds = 30.0;
+	// Past the sell confirm dialog's input grace (0.35 s real time).
+	constexpr double SellDialogGraceRealSeconds = 0.8;
+	constexpr double SellTeardownRealSeconds = 2.5;
+
+	const TArray<ERTSResourceType>& GetTestResourceTypes();
+	FString ResourceMapText(const TMap<ERTSResourceType, int32>& Resources);
+	bool GetHasPositiveAmount(const TMap<ERTSResourceType, int32>& Resources);
+
+	/** @return Whether Candidate is Root or hangs under it (turret, child actor, owned part). */
+	bool GetIsActorPartOf(const AActor* Candidate, const AActor* Root);
+
+	/**
+	 * @brief Reads a unit's command queue, oldest first; commands that finished stay listed until the queue empties.
+	 * @return False when the unit has no readable command queue.
+	 */
+	bool ReadQueuedCommands(const AActor* Unit, TArray<FQueueCommand>& OutCommands);
+
+	// The test map runs enemies; the test's own units must outlive every case.
+	void MakeInvulnerable(const AActor* Actor);
+}
+
+#endif

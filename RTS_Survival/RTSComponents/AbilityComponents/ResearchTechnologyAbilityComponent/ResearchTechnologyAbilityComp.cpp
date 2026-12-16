@@ -3,6 +3,8 @@
 #include "ResearchTechnologyAbilityComp.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -27,6 +29,7 @@ void UResearchTechnologyAbilityComp::BeginPlay()
 	BeginPlay_InitRuntimeSettings();
 	BeginPlay_InitValidateSettings();
 	BeginPlay_RegisterAtPlayerTechManager();
+	BeginPlay_BindOwnerChange();
 	BeginPlay_InitAddAbility();
 }
 
@@ -72,7 +75,14 @@ void UResearchTechnologyAbilityComp::RefreshOwnerReferences()
 	M_OwnerCommandsInterface.SetInterface(CommandsInterface);
 	M_OwnerCommandsInterface.SetObject(CommandsInterface != nullptr ? Owner : nullptr);
 
-	M_PlayerTechManager = FRTS_Statics::GetPlayerTechManager(this);
+	// Null for an AI or neutral owner: it has no technologies and does not follow another player's research.
+	M_PlayerTechManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, GetTechPlayerOfOwner());
+}
+
+int32 UResearchTechnologyAbilityComp::GetTechPlayerOfOwner() const
+{
+	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
+	return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
 }
 
 void UResearchTechnologyAbilityComp::BeginPlay_SetActiveTechAbilityForFaction()
@@ -129,12 +139,39 @@ void UResearchTechnologyAbilityComp::BeginPlay_RegisterAtPlayerTechManager()
 		return;
 	}
 
+	if (not FRTSPlayerStates::HasPlayerState(this, GetTechPlayerOfOwner()))
+	{
+		// An AI or neutral owner has no technology manager to register at: expected, not an error.
+		return;
+	}
+
 	if (not GetIsValidPlayerTechManager())
 	{
 		return;
 	}
 
 	M_PlayerTechManager->RegisterResearchTechnologyAbilityComp(this);
+}
+
+void UResearchTechnologyAbilityComp::BeginPlay_BindOwnerChange()
+{
+	const AActor* Owner = GetOwner();
+	URTSComponent* OwnerRTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
+	if (not IsValid(OwnerRTSComponent))
+	{
+		return;
+	}
+	OwnerRTSComponent->OnOwningPlayerChanged.RemoveAll(this);
+	OwnerRTSComponent->OnOwningPlayerChanged.AddUObject(
+		this, &UResearchTechnologyAbilityComp::OnOwnerOwningPlayerChanged);
+}
+
+void UResearchTechnologyAbilityComp::OnOwnerOwningPlayerChanged(const uint8 /*OldOwningPlayer*/,
+                                                               const uint8 /*NewOwningPlayer*/)
+{
+	// A unit that got its player after BeginPlay (dropped, captured) registers with that player's manager here.
+	RefreshOwnerReferences();
+	BeginPlay_RegisterAtPlayerTechManager();
 }
 
 void UResearchTechnologyAbilityComp::BeginPlay_InitAddAbility()

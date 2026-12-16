@@ -30,6 +30,7 @@ class UResourceDropOff;
 class AResourceUnloadStation;
 class UBoxComponent;
 class UBuildRadiusComp;
+class UPlayerBuildRadiusManager;
 class UEnergyComp;
 class RTS_SURVIVAL_API UBuildingExpansionOwnerComp;
 // Forward declarations.
@@ -785,6 +786,10 @@ private:
 	// May not be set if the vehicle does not provide a build radius.
 	UPROPERTY()
 	TObjectPtr<UBuildRadiusComp> M_RadiusComp;
+
+	// The build radius manager of the owner's controller that holds M_RadiusComp; not set for an owner without
+	// player state (AI, neutral), whose radius is nobody's build zone.
+	TWeakObjectPtr<UPlayerBuildRadiusManager> M_BuildRadiusManagerRegisteredWith;
 
 	// May not be set if the vehicle does not consume nor provide energy in building mode. 
 	UPROPERTY()

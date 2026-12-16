@@ -417,6 +417,9 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<UPlayerResourceManager> M_PlayerResourceManager;
+	// The player that pays for this unit's orders, as last read from the living unit. Kept because refunds also run
+	// while the unit is being destroyed, when its owner can no longer be asked. INDEX_NONE: never read.
+	int32 M_PayingPlayer = INDEX_NONE;
 	[[nodiscard]] bool EnsureIsValidPlayerResourceManager() const;
 
 	

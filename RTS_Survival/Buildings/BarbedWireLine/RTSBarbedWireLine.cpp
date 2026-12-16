@@ -767,8 +767,8 @@ bool ARTSBarbedWireLine::GetIsSpotTakenAndClearOwnUnits(const FBarbedWirePieceRu
 	});
 	if (bIsTaken)
 	{
-		FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromBounds(
-			this, GetPieceWorldBounds(Piece), FRotator::ZeroRotator);
+		FMoveUnitsFromConstruction::MoveOverlappingUnitsOfPlayerAwayFromBounds(
+			this, GetPieceWorldBounds(Piece), FRotator::ZeroRotator, M_OwningPlayer);
 	}
 	return bIsTaken;
 }
@@ -788,7 +788,12 @@ bool ARTSBarbedWireLine::TryPayForPiece() const
 	{
 		return true;
 	}
-	UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	if (not FRTSPlayerStates::HasPlayerState(this, M_OwningPlayer))
+	{
+		// An AI line has no resources to pay from: it builds for free and nobody else pays for it.
+		return true;
+	}
+	UPlayerResourceManager* ResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_OwningPlayer);
 	if (not IsValid(ResourceManager))
 	{
 		return false;
@@ -862,9 +867,10 @@ void ARTSBarbedWireLine::FinishPiece(const int32 PieceIndex)
 	{
 		RegisterPieceCover(*WireActor);
 	}
-	// Soldiers that walked onto the spot while it was strung now stand in wire; they step out of it.
-	FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromBounds(
-		this, GetPieceWorldBounds(Piece), FRotator::ZeroRotator);
+	// Soldiers of the line's owner that walked onto the spot while it was strung now stand in wire; they step out
+	// of it.
+	FMoveUnitsFromConstruction::MoveOverlappingUnitsOfPlayerAwayFromBounds(
+		this, GetPieceWorldBounds(Piece), FRotator::ZeroRotator, M_OwningPlayer);
 }
 
 void ARTSBarbedWireLine::RegisterPieceCover(AFieldConstruction& WireActor)

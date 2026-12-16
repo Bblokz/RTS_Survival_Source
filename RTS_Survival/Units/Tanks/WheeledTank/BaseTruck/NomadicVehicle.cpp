@@ -36,8 +36,55 @@
 #include "RTS_Survival/Units/Aircraft/AirBase/AircraftOwnerComp/AircraftOwnerComp.h"
 #include "RTS_Survival/Units/Squads/Reinforcement/ReinforcementPoint.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+
+namespace NomadicBuildRadiusPrivate
+{
+	/** @return The build radius manager on the controller of this player; null for a player without player state. */
+	UPlayerBuildRadiusManager* GetBuildRadiusManagerOfPlayer(const UObject* WorldContextObject, const int32 Player)
+	{
+		const ACPPController* Controller = FRTSPlayerStates::GetControllerOfPlayer(WorldContextObject, Player);
+		if (not IsValid(Controller))
+		{
+			return nullptr;
+		}
+		UPlayerBuildRadiusManager* Manager = Controller->GetPlayerBuildRadiusManager();
+		return IsValid(Manager) ? Manager : nullptr;
+	}
+
+	/**
+	 * @brief Puts the build radius in the manager of its owner and takes it out of the manager that held it, so a
+	 * radius only ever counts as build zone for the player that owns the truck.
+	 * @param RadiusComp The build radius of the truck.
+	 * @param OwningPlayer The owner of the truck.
+	 * @param InOutRegisteredWith The manager that holds the radius now; updated to the owner's manager, or reset
+	 * when the owner has none.
+	 */
+	void RegisterBuildRadiusWithOwner(
+		const UObject* WorldContextObject,
+		UBuildRadiusComp* RadiusComp,
+		const int32 OwningPlayer,
+		TWeakObjectPtr<UPlayerBuildRadiusManager>& InOutRegisteredWith)
+	{
+		UPlayerBuildRadiusManager* OwnerManager = GetBuildRadiusManagerOfPlayer(WorldContextObject, OwningPlayer);
+		UPlayerBuildRadiusManager* RegisteredWith = InOutRegisteredWith.Get();
+		if (RegisteredWith == OwnerManager)
+		{
+			return;
+		}
+		if (RegisteredWith)
+		{
+			RegisteredWith->UnregisterBuildRadiusComponent(RadiusComp);
+		}
+		if (OwnerManager)
+		{
+			OwnerManager->RegisterBuildRadiusComponent(RadiusComp);
+		}
+		InOutRegisteredWith = OwnerManager;
+	}
+}
 
 ANomadicVehicle::ANomadicVehicle(const FObjectInitializer& ObjectInitializer)
 	: ATrackedTankMaster(ObjectInitializer),
@@ -489,14 +536,29 @@ void ANomadicVehicle::BeginPlay()
 	Super::BeginPlay();
 	if (IsValid(M_RadiusComp))
 	{
-		if (UPlayerBuildRadiusManager* PlayerBuildRadiusManager = FRTS_Statics::GetPlayerBuildRadiusManager(this))
-		{
-			PlayerBuildRadiusManager->RegisterBuildRadiusComponent(M_RadiusComp);
-		}
-		else
+		// The radius is build zone for the owner of this truck only; an owner without player state (AI, neutral)
+		// has no build radius manager and registers nowhere.
+		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(this);
+		NomadicBuildRadiusPrivate::RegisterBuildRadiusWithOwner(
+			this, M_RadiusComp, OwningPlayer, M_BuildRadiusManagerRegisteredWith);
+		if (not M_BuildRadiusManagerRegisteredWith.IsValid() and FRTSPlayerStates::HasPlayerState(this, OwningPlayer))
 		{
 			RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "PlayerBuildRadiusManager",
 			                                                      "ANomadicVehicle::BeginPlay", this);
+		}
+		if (IsValid(RTSComponent))
+		{
+			// A truck that changes hands leaves the build zone of its old owner and joins that of its new one.
+			RTSComponent->OnOwningPlayerChanged.AddWeakLambda(
+				this, [this](const uint8 /*OldOwningPlayer*/, const uint8 NewOwningPlayer)
+				{
+					if (not IsValid(M_RadiusComp))
+					{
+						return;
+					}
+					NomadicBuildRadiusPrivate::RegisterBuildRadiusWithOwner(
+						this, M_RadiusComp, NewOwningPlayer, M_BuildRadiusManagerRegisteredWith);
+				});
 		}
 	}
 	if (bStartAsConvertedToBuilding)
@@ -525,11 +587,13 @@ void ANomadicVehicle::BeginDestroy()
 {
 	if (IsValid(M_RadiusComp))
 	{
-		if (UPlayerBuildRadiusManager* PlayerBuildRadiusManager = FRTS_Statics::GetPlayerBuildRadiusManager(this))
+		// Only the manager that holds the radius is asked to drop it.
+		if (UPlayerBuildRadiusManager* PlayerBuildRadiusManager = M_BuildRadiusManagerRegisteredWith.Get())
 		{
 			PlayerBuildRadiusManager->UnregisterBuildRadiusComponent(M_RadiusComp);
 		}
 	}
+	M_BuildRadiusManagerRegisteredWith.Reset();
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ConvertToVehicleTimerHandle);
@@ -741,11 +805,13 @@ void ANomadicVehicle::StartBuildingConstruction()
 	// Destroy after start mesh animation as we need the preview mesh to block other buildings.
 	if (IsValid(M_StaticPreviewMesh))
 	{
-		// Units cleared when the building was placed may have driven back onto it since.
-		FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromConstruction(
+		// Units cleared when the building was placed may have driven back onto it since. Only units of this
+		// truck's owner are ordered away.
+		FMoveUnitsFromConstruction::MoveOverlappingUnitsOfPlayerAwayFromConstruction(
 			this,
 			M_StaticPreviewMesh,
 			M_BuildingTransform.Rotator(),
+			FRTSPlayers::GetOwningPlayerOfActor(this),
 			this);
 		M_StaticPreviewMesh->SetActorHiddenInGame(true);
 	}

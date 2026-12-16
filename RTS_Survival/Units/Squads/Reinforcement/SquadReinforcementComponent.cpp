@@ -6,6 +6,8 @@
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -23,6 +25,13 @@ namespace
 	constexpr float ReinforcementProgressOffsetZ = 500.0f;
 	constexpr float ReinforcementProgressScale = 1.0f;
 	constexpr int32 ReinforcementCostRoundingIncrement = 5;
+
+	/** @return The player that pays for and hears about this squad's reinforcement. Unknown owner: player 1. */
+	int32 GetReinforcingPlayer(const ASquadController* SquadController)
+	{
+		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(SquadController);
+		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+	}
 }
 
 USquadReinforcementComponent::USquadReinforcementComponent(): bM_IsActivated(false), M_MaxSquadUnits(0),
@@ -114,6 +123,11 @@ bool USquadReinforcementComponent::Reinforce(UReinforcementPoint* ReinforcementP
 		DrawReinforcementDebugSphere(ReinforcementLocation, 85.0f, FColor::Cyan);
 	}
 
+	// The announcer speaks to the player this machine shows about that player's own squads only.
+	if (not FRTSPlayerStates::IsLocalPlayer(this, GetReinforcingPlayer(M_SquadController.Get())))
+	{
+		return true;
+	}
 	if (ACPPController* PlayerController = FRTS_Statics::GetRTSController(this))
 	{
 		PlayerController->PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::ReinforcementsHaveArrived, true, false);
@@ -425,6 +439,12 @@ bool USquadReinforcementComponent::TryResolveCurrentReinforcementCost(TMap<ERTSR
 
 bool USquadReinforcementComponent::TryPayReinforcementCost(const TMap<ERTSResourceType, int32>& ReinforcementCost) const
 {
+	const int32 PayingPlayer = GetReinforcingPlayer(M_SquadController.Get());
+	if (not FRTSPlayerStates::HasPlayerState(this, PayingPlayer))
+	{
+		// An AI squad has no resources: it reinforces for free and nobody else pays for it.
+		return true;
+	}
 	UPlayerResourceManager* ResourceManager = nullptr;
 	if (not TryGetResourceManager(ResourceManager))
 	{
@@ -434,7 +454,7 @@ bool USquadReinforcementComponent::TryPayReinforcementCost(const TMap<ERTSResour
 	const EPlayerError PaymentError = ResourceManager->GetCanPayForCost(ReinforcementCost);
 	if (PaymentError != EPlayerError::Error_None)
 	{
-		if (ACPPController* PlayerController = FRTS_Statics::GetRTSController(this))
+		if (ACPPController* PlayerController = FRTSPlayerStates::GetControllerOfPlayer(this, PayingPlayer))
 		{
 			PlayerController->DisplayErrorMessage(PaymentError);
 		}
@@ -453,7 +473,7 @@ bool USquadReinforcementComponent::TryPayReinforcementCost(const TMap<ERTSResour
 
 bool USquadReinforcementComponent::TryGetResourceManager(UPlayerResourceManager*& OutManager) const
 {
-	OutManager = FRTS_Statics::GetPlayerResourceManager(this);
+	OutManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, GetReinforcingPlayer(M_SquadController.Get()));
 	if (IsValid(OutManager))
 	{
 		return true;

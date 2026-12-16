@@ -4,6 +4,8 @@
 
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
@@ -41,6 +43,7 @@ void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> 
 
 	// Save the scavenging squad
 	M_ScavengingSquad = ScavengingSquadController;
+	M_ScavengingPlayer = FRTSPlayers::GetOwningPlayerOfActor(ScavengingSquadController.Get());
 	M_ActiveScavengeRewardMultiplier = IsValid(ScavengingSquadController)
 		                                    ? ScavengingSquadController->GetScavengeRewardMultiplier()
 		                                    : 1.f;
@@ -63,6 +66,7 @@ bool AScavengeableObject::StartHarvesterScavengeTimer(UHarvesterScavengeComponen
 	SetIsScavengeEnabled(false);
 	M_ScavengingSquad = nullptr;
 	M_ScavengingHarvester = ScavengingHarvester;
+	M_ScavengingPlayer = FRTSPlayers::GetOwningPlayerOfActor(ScavengingHarvester->GetOwner());
 	bM_IsHarvesterScavenging = true;
 	M_ActiveScavengeRewardMultiplier = ScavengingHarvester->GetScavengeRewardMultiplier();
 	StartScavengeTimerAndProgressBar(ScavengeDuration);
@@ -252,7 +256,12 @@ void AScavengeableObject::OnScavengingComplete()
 		RandomRewardPlayer();
 	}
 
-	AsyncLoadAndCreateRewardWidget();
+	// The widget lists what a player received; an AI or neutral scavenger received nothing.
+	const int32 RewardPlayer = M_ScavengingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ScavengingPlayer;
+	if (FRTSPlayerStates::HasPlayerState(this, RewardPlayer))
+	{
+		AsyncLoadAndCreateRewardWidget();
+	}
 
 	BroadcastScavengedOrDestroyedOnce();
 	OnScavenged.Broadcast();
@@ -469,6 +478,13 @@ FString AScavengeableObject::GetRewardText()
 
 void AScavengeableObject::RandomRewardPlayer()
 {
+	// The reward belongs to the player whose unit scavenged.
+	const int32 RewardPlayer = M_ScavengingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ScavengingPlayer;
+	if (not FRTSPlayerStates::HasPlayerState(this, RewardPlayer))
+	{
+		// An AI or neutral scavenger has no resources to add to, and its find is nobody else's gain.
+		return;
+	}
 	if (not GetIsValidPlayerController())
 	{
 		RTSFunctionLibrary::ReportError("Scavengable Object is not able to provide player with reward as either"
@@ -477,7 +493,7 @@ void AScavengeableObject::RandomRewardPlayer()
 		return;
 	}
 	TArray<FString> RewardTexts;
-	ACPPController* PlayerController = M_PlayerController.Get();
+	ACPPController* PlayerController = FRTSPlayerStates::GetControllerOfPlayer(this, RewardPlayer);
 	if (not IsValid(PlayerController))
 	{
 		RTSFunctionLibrary::ReportError("Scavengable Object player controller is invalid after validation."

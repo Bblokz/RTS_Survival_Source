@@ -22,6 +22,7 @@ $Checks = @(
 	@{ Name = 'debrief_victory'; Map = $SmallMap; Flags = @('-MissionDebriefValidate'); Pattern = 'MISSION_DEBRIEF (stage|buttons|FAIL|done|PASS)' },
 	@{ Name = 'debrief_defeat'; Map = $SmallMap; Flags = @('-MissionDebriefValidate', '-MissionDebriefDefeat'); Pattern = 'MISSION_DEBRIEF (stage|buttons|FAIL|done|PASS)' },
 	@{ Name = 'camera_follow'; Map = $SmallMap; Flags = @('-CameraTerrainFollowValidate'); Pattern = 'RTS_CAMERA_FOLLOW_TEST (PASS|FAIL|SUMMARY)' },
+	@{ Name = 'player_input'; Map = $SmallMap; Flags = @('-PlayerInputValidate'); Pattern = 'RTS_PLAYER_INPUT_TEST (CHECK|RESULT|NOTE)' },
 	@{ Name = 'player_states'; Map = $SmallMap; Flags = @('-PlayerStatesValidate'); Pattern = 'RTS_PLAYER_STATES_TEST (CHECK|RESULT)' },
 	@{ Name = 'tech_research'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_MarderStugMission'; Flags = @('-TechResearchTimerValidate'); Pattern = 'RTS_TECH_RESEARCH_TEST (CHECK|RESULT)' },
 	@{ Name = 'trains_air'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_Trains'; Flags = @('-NomadicAirDeliveryTrainsMission'); Pattern = 'RTS_NOMADIC_AIR_TEST (CHECK|RESULT)' },

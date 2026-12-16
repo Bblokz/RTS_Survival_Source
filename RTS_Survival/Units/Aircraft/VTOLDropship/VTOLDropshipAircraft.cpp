@@ -2,6 +2,8 @@
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Units/Aircraft/AircraftAnimInstance/AircraftAnimInstance.h"
@@ -78,6 +80,8 @@ void AVTOLDropshipAircraft::ConfigureDeliveryPayload(
 	M_Payload.M_ActorSpawnSpacing = FMath::Max(0.f, ActorSpawnOffsetRadius);
 	CachePayloadActorClasses();
 	M_OwningDeliveryComponent = OwningDeliveryComponent;
+	M_ReceivingPlayer = FRTSPlayers::GetOwningPlayerOfActor(
+		IsValid(OwningDeliveryComponent) ? OwningDeliveryComponent->GetOwner() : nullptr);
 }
 
 void AVTOLDropshipAircraft::AbortDeliveryAndDestroyAfterAscent()
@@ -359,7 +363,15 @@ void AVTOLDropshipAircraft::DeliverResources()
 		return;
 	}
 
-	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	// The cargo is for the player whose building called the dropship in.
+	const int32 ReceivingPlayer = M_ReceivingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ReceivingPlayer;
+	if (not FRTSPlayerStates::HasPlayerState(this, ReceivingPlayer))
+	{
+		// An AI or neutral building has no resources to add to, and its delivery is nobody else's gain.
+		return;
+	}
+
+	UPlayerResourceManager* PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, ReceivingPlayer);
 	if (not IsValid(PlayerResourceManager))
 	{
 		RTSFunctionLibrary::ReportError("PlayerResourceManager not valid for VTOL dropship delivery on " + GetName());

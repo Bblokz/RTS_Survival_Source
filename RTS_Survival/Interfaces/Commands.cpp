@@ -10,6 +10,8 @@
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
 #include "RTS_Survival/Enemy/EnemyAISettings/EnemyAISettings.h"
 #include "RTS_Survival/Enemy/StrategicAI/StrategicAIHelpers.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/ActionUI/ActionUIManager/ActionUIManager.h"
 #include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -32,6 +34,16 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleBalance.h"
 
+
+namespace CommandDataPrivate
+{
+	/** @return The player whose resources and technologies this unit uses. Without an RTS component: player 1. */
+	int32 GetPayingPlayerOfUnit(const AActor* OwnerActor)
+	{
+		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(OwnerActor);
+		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+	}
+}
 
 UCommandData::UCommandData(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -524,15 +536,30 @@ bool UCommandData::StartCooldownOnAbility(const EAbilityID AbilityID, const int3
 
 bool UCommandData::EnsureIsValidPlayerResourceManager() const
 {
-	if (M_PlayerResourceManager.IsValid())
-	{
-		return true;
-	}
-
 	const AActor* OwnerActor = M_Owner ? M_Owner->GetOwnerActor() : nullptr;
-	if (UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(OwnerActor))
+	// Asked per payment, not cached for good: a unit can change owner (a captured gun or truck) and its orders are
+	// paid by the owner it has when they are given.
+	if (IsValid(OwnerActor))
+	{
+		const_cast<UCommandData*>(this)->M_PayingPlayer = CommandDataPrivate::GetPayingPlayerOfUnit(OwnerActor);
+	}
+	// A unit that was never alive to ask counts as player 1's.
+	const int32 PayingPlayer = M_PayingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_PayingPlayer;
+	if (not FRTSPlayerStates::HasPlayerState(OwnerActor, PayingPlayer))
+	{
+		// An AI or neutral owner has no resources: its orders cost nothing and nobody else pays for them.
+		const_cast<UCommandData*>(this)->M_PlayerResourceManager = nullptr;
+		return false;
+	}
+	if (UPlayerResourceManager* PlayerResourceManager =
+		FRTSPlayerStates::GetResourceManagerOfPlayer(OwnerActor, PayingPlayer))
 	{
 		const_cast<UCommandData*>(this)->M_PlayerResourceManager = PlayerResourceManager;
+		return true;
+	}
+	if (M_PlayerResourceManager.IsValid())
+	{
+		// The owner's controller is on its way out but the manager found for it earlier still stands.
 		return true;
 	}
 
@@ -1809,7 +1836,9 @@ void ICommands::InitAbilityArray(const TArray<FUnitAbilityEntry>& Abilities)
 		return;
 	}
 
-	UnitCommandData->SetPlayerResourceManger(FRTS_Statics::GetPlayerResourceManager(GetOwnerActor()));
+	// Null for an AI or neutral owner: its orders are free (see UCommandData::EnsureIsValidPlayerResourceManager).
+	UnitCommandData->SetPlayerResourceManger(FRTSPlayerStates::GetResourceManagerOfPlayer(
+		GetOwnerActor(), CommandDataPrivate::GetPayingPlayerOfUnit(GetOwnerActor())));
 }
 
 void ICommands::InitAbilityArray(const TArray<EAbilityID>& Abilities)
@@ -4268,6 +4297,13 @@ void ICommands::TerminateCommand(const EAbilityID AbilityToKill)
 
 bool ICommands::GetAreTechnologyRequirementsMet(const TArray<ETechnology>& RequiredTechnologies) const
 {
+	AActor* OwnerActor = const_cast<ICommands*>(this)->GetOwnerActor();
+	if (IsValid(OwnerActor) && not FRTSPlayerStates::HasPlayerState(
+		OwnerActor, CommandDataPrivate::GetPayingPlayerOfUnit(OwnerActor)))
+	{
+		// An AI or neutral owner has no technologies of its own and is not held back by another player's.
+		return true;
+	}
 	UPlayerTechManager* PlayerTechManager = GetPlayerTechManagerForOwner();
 	if (not IsValid(PlayerTechManager))
 	{
@@ -4285,7 +4321,8 @@ UPlayerTechManager* ICommands::GetPlayerTechManagerForOwner() const
 		return nullptr;
 	}
 
-	return FRTS_Statics::GetPlayerTechManager(OwnerActor);
+	// Null for an AI or neutral owner: it has no technologies and does not read another player's.
+	return FRTSPlayerStates::GetTechManagerOfPlayer(OwnerActor, CommandDataPrivate::GetPayingPlayerOfUnit(OwnerActor));
 }
 
 ECommandQueueError ICommands::GetIsAbilityOnCommandCardAndNotOnCooldown(const EAbilityID AbilityToCheck)

@@ -9,6 +9,8 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutSubsystem.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/Interface/Trainer.h"
@@ -34,6 +36,16 @@ namespace TrainerQueueTiming
 {
 	// The queue pays for and counts down its active item once per this many seconds.
 	constexpr float QueueTickSeconds = 1.f;
+}
+
+namespace TrainerComponentPrivate
+{
+	/** @return The player whose resources this trainer's queue is paid from. Without an RTS component: player 1. */
+	int32 GetResourcePlayerOfTrainer(const AActor* TrainerOwner)
+	{
+		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(TrainerOwner);
+		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+	}
 }
 
 UTrainerComponent::UTrainerComponent()
@@ -744,8 +756,10 @@ void UTrainerComponent::StartFieldDefenseConstruction(
 	if (IsValid(StaticPreview))
 	{
 		ReservedTiles = StaticPreview->GetReservedTiles();
-		// Units that walked onto the spot while it waited for its turn make room for the construction.
-		FMoveUnitsFromConstruction::MoveOverlappingUnitsForPlayer1AwayFromConstruction(this, StaticPreview, Rotation);
+		// Units of this trainer's owner that walked onto the spot while it waited for its turn make room for the
+		// construction.
+		FMoveUnitsFromConstruction::MoveOverlappingUnitsOfPlayerAwayFromConstruction(
+			this, StaticPreview, Rotation, TrainerComponentPrivate::GetResourcePlayerOfTrainer(GetOwner()));
 		StaticPreview->Destroy();
 	}
 	Expansion->StartFieldDefenseConstruction(Location, Rotation);
@@ -1098,6 +1112,13 @@ bool UTrainerComponent::GetIsValidPlayerResourceManager() const
 	{
 		return true;
 	}
+	// A trainer that got its player after BeginPlay (a dropped or captured building) finds that player's manager here.
+	const int32 TrainerPlayer = TrainerComponentPrivate::GetResourcePlayerOfTrainer(GetOwner());
+	if (UPlayerResourceManager* ResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, TrainerPlayer))
+	{
+		const_cast<UTrainerComponent*>(this)->M_PlayerResourceManager = ResourceManager;
+		return true;
+	}
 	const FString Owner = GetOwnerNameForError();
 	RTSFunctionLibrary::ReportError("PlayerResourceManager is not valid when attempting to access it."
 		"\n in function UTrainerComponent::GetIsValidPlayerResourceManager"
@@ -1177,7 +1198,13 @@ void UTrainerComponent::InitTrainerComp_StartRequirementCheckTimer()
 
 void UTrainerComponent::BeginPlay_InitPlayerResourceManager()
 {
-	M_PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	const int32 TrainerPlayer = TrainerComponentPrivate::GetResourcePlayerOfTrainer(GetOwner());
+	if (not FRTSPlayerStates::HasPlayerState(this, TrainerPlayer))
+	{
+		// The trainer of an AI or neutral building: no resources to pay from, and it never touches another player's.
+		return;
+	}
+	M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, TrainerPlayer);
 	// Validity check.
 	(void)GetIsValidPlayerResourceManager();
 }

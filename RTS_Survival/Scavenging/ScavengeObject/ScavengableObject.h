@@ -259,6 +259,10 @@ private:
 	// The harvester scavenging this object (Harvester Scavenging technology); a squad and a harvester never share it.
 	TWeakObjectPtr<UHarvesterScavengeComponent> M_ScavengingHarvester;
 
+	// Owner of the squad or harvester that last started scavenging: the player the reward goes to.
+	// INDEX_NONE for a scavenger without an RTS component, which counts as player 1.
+	int32 M_ScavengingPlayer = INDEX_NONE;
+
 	// True from StartHarvesterScavengeTimer until the harvester pauses, finishes or loses the object; tells the
 	// completion apart from a squad's even when the harvester component is already gone.
 	bool bM_IsHarvesterScavenging = false;

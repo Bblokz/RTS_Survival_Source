@@ -16,6 +16,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 
@@ -1388,7 +1389,12 @@ bool ARTSFieldTrench::TryPayForPiece() const
 	{
 		return true;
 	}
-	UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	if (not FRTSPlayerStates::HasPlayerState(this, M_OwningPlayer))
+	{
+		// An AI trench has no resources to pay from: it digs for free and nobody else pays for it.
+		return true;
+	}
+	UPlayerResourceManager* ResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_OwningPlayer);
 	if (not IsValid(ResourceManager))
 	{
 		return false;
@@ -1408,7 +1414,8 @@ void ARTSFieldTrench::ShowInsufficientResourcesText(const FFieldTrenchPieceRunti
 	{
 		return;
 	}
-	const UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	const UPlayerResourceManager* ResourceManager =
+		FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_OwningPlayer);
 	if (not IsValid(ResourceManager))
 	{
 		return;
@@ -1435,7 +1442,8 @@ void ARTSFieldTrench::ShowInsufficientResourcesText(const FFieldTrenchPieceRunti
 
 void ARTSFieldTrench::RefundPiece() const
 {
-	UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	// The owner that paid gets the piece back; an AI trench paid nothing and has no manager.
+	UPlayerResourceManager* ResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_OwningPlayer);
 	if (M_CostPerPiece.IsEmpty() || not IsValid(ResourceManager))
 	{
 		return;
