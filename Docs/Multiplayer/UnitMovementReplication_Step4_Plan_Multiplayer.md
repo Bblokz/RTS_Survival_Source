@@ -345,3 +345,10 @@ Also needs the taller wire box (second grid, 8 cm step) in every option but (c).
 - The brief's "defaults 10 to 15 KB/s": the default is 100 KB/s (F8), scaled by host fps / 120 (F9).
 - Spike note section 6 "owner is not replicated" still holds: runtime-spawned units show the wrong owner and team
   colour on the client in this step.
+
+## Owner decisions after this plan (2026-12-17): they override the text above where it differs
+
+- **O1 → D18: squad-only, puppets.** Soldiers and crews are NOT engine-replicated. Slice 3 changes: the host switches replication OFF for soldiers in a networked match; the client spawns soldiers from the squad's roster (soldier type per slot) with the existing local spawn code behind a host-driven entry; keyframe entries for soldiers are addressed by squad id + slot number; slot numbers never change (no compaction on the wire); deaths and reinforcements arrive as messages by squad and slot.
+- **O2 → D19: replicated squad actor.** The host marks squad controllers and team weapon guns replicated in a networked match; the roster travels as replicated data of the squad actor (reliable, late-join safe).
+- **O3 → D20: aircraft pitch and roll are sent** in a small extra stream; not derived.
+- **O4 → D21: runtime cap, one budget of 90 KB/s, movement at most 60.**
