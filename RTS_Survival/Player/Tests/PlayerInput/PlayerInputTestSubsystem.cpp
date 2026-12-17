@@ -30,6 +30,7 @@
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -787,7 +788,28 @@ bool UPlayerInputTestSubsystem::PointCursorAt(const FVector& WorldLocation, cons
 	}
 	const ACPPController* Controller = GetController();
 	FHitResult Hit;
-	const bool bHit = IsValid(Controller) && Controller->GetHitResultUnderCursor(ECC_Visibility, false, Hit);
+	bool bHit = IsValid(Controller) && Controller->GetHitResultUnderCursor(ECC_Visibility, false, Hit);
+	// The map's own aircraft fly between the camera and the ground now and then. No case clicks an aircraft, so
+	// one that passes under the cursor is taken out of the cursor trace instead of failing the case by chance.
+	constexpr int32 MaxAircraftPassedOver = 4;
+	for (int32 Passed = 0; bHit && Passed < MaxAircraftPassedOver; ++Passed)
+	{
+		AAircraftMaster* PassingAircraft = Cast<AAircraftMaster>(Hit.GetActor());
+		if (PassingAircraft == nullptr || GetIsActorPartOf(PassingAircraft, ExpectedActor))
+		{
+			break;
+		}
+		TInlineComponentArray<UPrimitiveComponent*> AircraftPrimitives(PassingAircraft);
+		for (UPrimitiveComponent* EachPrimitive : AircraftPrimitives)
+		{
+			EachPrimitive->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+		}
+		UE_LOG(LogRTSPlayerInputTest, Display,
+		       TEXT("RTS_PLAYER_INPUT_TEST NOTE aircraft %s passed under the cursor and was taken out of the cursor trace"),
+		       *PassingAircraft->GetName());
+		Hit = FHitResult();
+		bHit = Controller->GetHitResultUnderCursor(ECC_Visibility, false, Hit);
+	}
 	const AActor* HitActor = Hit.GetActor();
 	OutHitLocation = Hit.Location;
 	const FString HitText = FString::Printf(TEXT("cursor hit=%s at %s, aimed at %s"), *GetNameSafe(HitActor),

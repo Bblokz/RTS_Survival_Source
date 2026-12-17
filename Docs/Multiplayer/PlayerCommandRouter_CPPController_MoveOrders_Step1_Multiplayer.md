@@ -466,6 +466,33 @@ nothing, `bActionResult` only says that the object was found.
   UI is not shown again, `M_NomadicVehicleSelectedForBuilding` stays set) and `StopFieldConstructionPlacement`
   (the cached candidate is not reset). Not changed in this step.
 
+#### Escape leak: fixed on 2026-12-17
+
+By owner decision the leak above is fixed in single player too, so Escape and a right click cancel a placement
+identically. `TryHandleEscapeMenuBuildingModeActive` now calls `StopBuildingPreviewMode()`, the function the right
+click calls, instead of `StopPreviewAndBuildingMode(false)`:
+
+- building expansion: `StopBxpPreviewPlacementResetAsyncRequest` runs, so a running load is cancelled, a spawned
+  expansion is destroyed through its owner (still routed as `CancelBxpPlacement`, no second route) and
+  `M_AsyncBxpRequestState` is reset;
+- truck building: `StopNomadicPreviewPlacement` runs, so the construct button is shown again and
+  `M_NomadicVehicleSelectedForBuilding` is cleared;
+- field construction: `StopFieldConstructionPlacement` runs, so the cached candidate is reset;
+- field defense, trench, barrier line and trench position: unchanged, both paths already ended in
+  `StopPreviewAndBuildingMode(false)`.
+
+Left different on purpose: Escape ends the placement at once, also while the mouse aims the front of a building
+whose spot is locked; a right click there first takes back the locked spot (`TryStepBackPlacementRotation`) and
+cancels on the next click. Escape still consumes the key (no escape menu) and still ends one mode per press.
+
+Aimed global ability, same day and also by owner decision: `OnHitEscape` calls `TryCancelActiveGlobalAbility()`
+after the sell mode check and before the placement check, so Escape cancels an aimed global ability
+(`M_ActiveGlobalAbility`) like a right click does and no longer opens the escape menu over it; the test cases
+`ability_aim_right_click` and `ability_aim_escape` cover it.
+
+Test: `-PlacementEscapeValidate` (`Player/Tests/PlacementEscape/PlacementEscapeTestSubsystem.*`, lines
+`RTS_PLACEMENT_ESCAPE_TEST`), run on `RTS_ToCopySmall`.
+
 ### Logging
 
 The new types append their values like step 5:

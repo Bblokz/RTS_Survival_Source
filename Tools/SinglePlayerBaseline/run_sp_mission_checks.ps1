@@ -3,11 +3,14 @@
 # game mode. Each check gets its own log; the result lines and the ReportError texts of each are collected into
 # Saved/SinglePlayerBaseline/<Label>/checks/<check>/results.txt and errors.txt, so two labels can be compared with
 # compare_sp_mission_checks.py.
-# Usage: powershell -File run_sp_mission_checks.ps1 -Label before_phase1_checks [-Only takeover,trains_air]
+# Usage: powershell -File run_sp_mission_checks.ps1 -Label before_phase1_checks [-Only takeover] [-Parallel 3]
+# -Parallel N runs up to N checks at the same time (default 1). A check on a mission map counts as two, so two
+# large maps never load together. A check that fails only in a parallel run is rerun alone before it is believed.
 param(
 	[Parameter(Mandatory = $true)][string]$Label,
 	[string[]]$Only = @(),
 	[int]$TimeoutMinutes = 15,
+	[int]$Parallel = 1,
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 )
 
@@ -33,15 +36,16 @@ $Checks = @(
 	@{ Name = 'bxp_redeploy'; Map = $SmallMap; Flags = @('-BxpPackUpRedeployValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_BXP_REDEPLOY_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'ability_area'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-GlobalAbilityAreaValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_ABILITY_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'sell_mode'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-SellModeValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_SELL_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
+	@{ Name = 'host_visibility_reads'; Map = $SmallMap; Flags = @('-HostVisibilityReadsValidate'); Pattern = 'RTS_HOST_VIS_READS_TEST (CHECK|RESULT|SETUP)' },
+	@{ Name = 'placement_escape'; Map = $SmallMap; Flags = @('-PlacementEscapeValidate'); Pattern = 'RTS_PLACEMENT_ESCAPE_TEST (CHECK|RESULT|NOTE)' },
 	@{ Name = 'player_states'; Map = $SmallMap; Flags = @('-PlayerStatesValidate'); Pattern = 'RTS_PLAYER_STATES_TEST (CHECK|RESULT)' },
 	@{ Name = 'tech_research'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_MarderStugMission'; Flags = @('-TechResearchTimerValidate'); Pattern = 'RTS_TECH_RESEARCH_TEST (CHECK|RESULT)' },
 	@{ Name = 'trains_air'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_Trains'; Flags = @('-NomadicAirDeliveryTrainsMission'); Pattern = 'RTS_NOMADIC_AIR_TEST (CHECK|RESULT)' },
 	@{ Name = 'forge'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin'; Flags = @('-ForgeStationValidate'); Pattern = 'RTS_FORGE_TEST (PASS|FAIL|SUMMARY)' }
 )
 
-foreach ($Check in $Checks)
+function Start-Check($Check)
 {
-	if ($Only.Count -gt 0 -and $Only -notcontains $Check.Name) { continue }
 	$Dir = Join-Path $OutRoot $Check.Name
 	New-Item -ItemType Directory -Force $Dir | Out-Null
 	$Log = Join-Path $Dir 'game.log'
@@ -49,30 +53,69 @@ foreach ($Check in $Checks)
 	$Arguments = @($Project, $Check.Map, '-game', '-unattended', '-nosound', '-RenderOffscreen', '-windowed',
 		'-ResX=1280', '-ResY=720', '-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding') + $Check.Flags +
 		@("-abslog=$Log")
-	$Started = Get-Date
 	$Process = Start-Process -FilePath $Editor -ArgumentList $Arguments -PassThru -WindowStyle Hidden
-	$Ended = 'exit'
-	if (-not $Process.WaitForExit($TimeoutMinutes * 60000))
-	{
-		# Only the process this script started is stopped.
-		Stop-Process -Id $Process.Id -Force
-		$Ended = 'TIMEOUT'
-	}
-	$Seconds = [int]((Get-Date) - $Started).TotalSeconds
+	# Reading the handle now keeps the exit code readable after the process has ended.
+	$null = $Process.Handle
+	return @{ Check = $Check; Dir = $Dir; Log = $Log; Process = $Process; Started = Get-Date; Ended = 'exit';
+		Weight = $(if ($Check.Map -match 'GerMissions') { 2 } else { 1 }) }
+}
+
+function Complete-Check($Run)
+{
+	$Check = $Run.Check
+	$Seconds = [int]((Get-Date) - $Run.Started).TotalSeconds
 	$Results = @()
 	$Errors = @()
-	if (Test-Path $Log)
+	if (Test-Path $Run.Log)
 	{
 		# Timestamps and frame numbers are cut so two runs can be compared line by line.
-		$Results = Select-String -Path $Log -Pattern $Check.Pattern |
+		$Results = Select-String -Path $Run.Log -Pattern $Check.Pattern |
 			ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[^\]]*\]', '' }
-		$Errors = Select-String -Path $Log -Pattern 'Message dialog closed.*text: (.*)$', '\]Log\w+: Error: (.*)$' |
+		$Errors = Select-String -Path $Run.Log -Pattern 'Message dialog closed.*text: (.*)$', '\]Log\w+: Error: (.*)$' |
 			ForEach-Object { $_.Matches[0].Groups[1].Value } | Group-Object | Sort-Object Name |
 			ForEach-Object { '{0,6} {1}' -f $_.Count, $_.Name }
 	}
-	$Results | Set-Content -Encoding utf8 (Join-Path $Dir 'results.txt')
-	$Errors | Set-Content -Encoding utf8 (Join-Path $Dir 'errors.txt')
-	"=== $($Check.Name) $Ended exit=$($Process.ExitCode) seconds=$Seconds result_lines=$($Results.Count) error_kinds=$($Errors.Count)"
+	$Results | Set-Content -Encoding utf8 (Join-Path $Run.Dir 'results.txt')
+	$Errors | Set-Content -Encoding utf8 (Join-Path $Run.Dir 'errors.txt')
+	"=== $($Check.Name) $($Run.Ended) exit=$($Run.Process.ExitCode) seconds=$Seconds result_lines=$($Results.Count) error_kinds=$($Errors.Count)"
 	$Results | Select-Object -Last 4 | ForEach-Object { "    $_" }
+}
+
+$Capacity = [Math]::Max(1, $Parallel)
+$Waiting = New-Object System.Collections.ArrayList
+foreach ($Check in $Checks)
+{
+	if ($Only.Count -gt 0 -and $Only -notcontains $Check.Name) { continue }
+	$null = $Waiting.Add($Check)
+}
+$Running = New-Object System.Collections.ArrayList
+while ($Waiting.Count -gt 0 -or $Running.Count -gt 0)
+{
+	$Used = 0
+	foreach ($Run in $Running) { $Used += $Run.Weight }
+	# In list order: the next check waits until it fits, so the order of the starts stays the same.
+	while ($Waiting.Count -gt 0)
+	{
+		$NextWeight = $(if ($Waiting[0].Map -match 'GerMissions') { 2 } else { 1 })
+		if ($Running.Count -gt 0 -and $Used + $NextWeight -gt $Capacity) { break }
+		$Run = Start-Check $Waiting[0]
+		$Waiting.RemoveAt(0)
+		$null = $Running.Add($Run)
+		$Used += $Run.Weight
+	}
+	Start-Sleep -Seconds 2
+	foreach ($Run in @($Running))
+	{
+		if (-not $Run.Process.HasExited)
+		{
+			if (((Get-Date) - $Run.Started).TotalMinutes -lt $TimeoutMinutes) { continue }
+			# Only the process this script started is stopped.
+			Stop-Process -Id $Run.Process.Id -Force
+			$Run.Process.WaitForExit(10000) | Out-Null
+			$Run.Ended = 'TIMEOUT'
+		}
+		Complete-Check $Run
+		$Running.Remove($Run)
+	}
 }
 'ALL DONE'

@@ -9324,7 +9324,9 @@ bool ACPPController::TryHandleEscapeMenuBuildingModeActive()
 		return false;
 	}
 
-	StopPreviewAndBuildingMode(false);
+	// The cancel a right click gives: each placement mode also resets what it started (the spawned or loading
+	// building expansion, the truck picked for building, the field construction candidate).
+	StopBuildingPreviewMode();
 	return true;
 }
 
@@ -9388,6 +9390,11 @@ void ACPPController::OnHitEscape()
 	}
 
 	if (GetIsValidSellModeComponent() && M_SellModeComponent->TryHandleEscape())
+	{
+		return;
+	}
+	// An aimed global ability is cancelled like a right click cancels it, instead of opening the menu over it.
+	if (TryCancelActiveGlobalAbility())
 	{
 		return;
 	}
