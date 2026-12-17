@@ -11,6 +11,7 @@
 #include "RTS_Survival/GameUI/SellMode/W_SellConfirmDialog.h"
 #include "RTS_Survival/GameUI/SellMode/W_SellCursorTooltip.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/Player/PlayerOutlineComponent/RTSOutlineHelpers/FRTSOutlineHelpers.h"
 #include "RTS_Survival/Player/PlayerOutlineComponent/RTSOutlineTypes/RTSOutlineTypes.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -262,8 +263,20 @@ void USellModeComponent::SellNow(AActor* Target, UPrimitiveComponent* TargetComp
 	// The target goes in the sale; take the outline off its components first. The mode stays on for the next
 	// structure: only a right click, Esc or the sell button ends it.
 	ClearOutline();
-	FRTSSellQuote PaidQuote;
-	RTSSellRules::ExecuteSale(Target, TargetComponent, PaidQuote);
+	// The sale is made in the name of the controller this component belongs to.
+	ACPPController* const IssuingController = GetPlayerController();
+	if (not IsValid(IssuingController))
+	{
+		RTSFunctionLibrary::ReportError("USellModeComponent::SellNow - the owner is not an ACPPController.");
+		return;
+	}
+	FRTSPlayerCommand SellCommand;
+	SellCommand.Type = ERTSPlayerCommandType::SellActor;
+	SellCommand.Target.Actor = Target;
+	SellCommand.SubObject.Owner.Actor = Target;
+	SellCommand.SubObject.LocalObjectPointer = TargetComponent;
+	FRTSPlayerCommandResult SellResult;
+	FRTSPlayerCommandRouter::Submit(*IssuingController, SellCommand, SellResult);
 }
 
 void USellModeComponent::OpenConfirm(AActor* Target, const FRTSSellQuote& Quote)

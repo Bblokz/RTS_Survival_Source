@@ -265,6 +265,37 @@ namespace PlayerUnitOrderHelpers
 		FRTSPlayerCommand Command;
 		FRTSPlayerCommandResult Result;
 	};
+
+	/**
+	 * @brief One setting of the player that is applied per unit without being an ICommands order (set to idle, aggro
+	 * stance, target preference, resource conversion) and reaches the units through the player command router.
+	 * Set the setting's values on Command once, then call SubmitTo for each unit at the place where that unit gets
+	 * the setting; every unit is submitted on its own, so the issuer keeps the order of all calls.
+	 */
+	struct FPlayerUnitSetting
+	{
+		FPlayerUnitSetting(ACPPController& InIssuer, const ERTSPlayerCommandType SettingType)
+			: Issuer(InIssuer)
+		{
+			Command.Type = SettingType;
+		}
+
+		/**
+		 * @brief Applies the setting to one unit, at once.
+		 * @param Unit The unit that gets the setting.
+		 */
+		void SubmitTo(AActor* Unit)
+		{
+			Command.Units.Reset();
+			FRTSPlayerCommandUnit& CommandUnit = Command.Units.AddDefaulted_GetRef();
+			CommandUnit.Unit.Actor = Unit;
+			FRTSPlayerCommandRouter::Submit(Issuer, Command, Result);
+		}
+
+		ACPPController& Issuer;
+		FRTSPlayerCommand Command;
+		FRTSPlayerCommandResult Result;
+	};
 }
 
 class RTS_SURVIVAL_API AStaticPreviewMesh;
@@ -401,34 +432,39 @@ AActor* ACPPController::GetPrimarySelectedUnit() const
 void ACPPController::PropagateAggroToAllUnits(const ERTSAggroBehaviour NewStance)
 {
 	EnsureSelectionsAreRTSValid();
+	PlayerUnitOrderHelpers::FPlayerUnitSetting AggroStanceSetting(*this, ERTSPlayerCommandType::SetAggroStance);
+	AggroStanceSetting.Command.CustomType = static_cast<int32>(NewStance);
 	for (auto EachSquad : TSelectedSquadControllers)
 	{
-		EachSquad->SetAggroStance(NewStance);
+		AggroStanceSetting.SubmitTo(EachSquad);
 	}
 	for (auto EachSelectedPawn : TSelectedPawnMasters)
 	{
-		EachSelectedPawn->PropagateNewAggroStance(NewStance);
+		AggroStanceSetting.SubmitTo(EachSelectedPawn);
 	}
 	for (auto EachSelectedActors : TSelectedActorsMasters)
 	{
-		EachSelectedActors->PropagateNewAggroStance(NewStance);
+		AggroStanceSetting.SubmitTo(EachSelectedActors);
 	}
 }
 
 void ACPPController::PropagateTargetPreferenceToAllUnits(const ETargetPreference TargetPreference)
 {
 	EnsureSelectionsAreRTSValid();
+	PlayerUnitOrderHelpers::FPlayerUnitSetting TargetPreferenceSetting(
+		*this, ERTSPlayerCommandType::SetTargetPreference);
+	TargetPreferenceSetting.Command.CustomType = static_cast<int32>(TargetPreference);
 	for (auto EachSquad : TSelectedSquadControllers)
 	{
-		EachSquad->SetTargetPreference(TargetPreference);
+		TargetPreferenceSetting.SubmitTo(EachSquad);
 	}
 	for (auto EachSelectedPawn : TSelectedPawnMasters)
 	{
-		EachSelectedPawn->PropagateNewTargetPreference(TargetPreference);
+		TargetPreferenceSetting.SubmitTo(EachSelectedPawn);
 	}
 	for (auto EachSelectedActors : TSelectedActorsMasters)
 	{
-		EachSelectedActors->PropagateNewTargetPreference(TargetPreference);
+		TargetPreferenceSetting.SubmitTo(EachSelectedActors);
 	}
 }
 
@@ -643,6 +679,14 @@ void ACPPController::ApplyShellTypeChangeToMatchingWeapons(
 	const EWeaponName WeaponName,
 	const EWeaponShellType NewShellType) const
 {
+	// The router takes the issuing controller as non-const; submitting changes nothing on this controller.
+	ACPPController& Issuer = const_cast<ACPPController&>(*this);
+	// One command is reused for every matching weapon: each weapon is submitted on its own, in the given order.
+	FRTSPlayerCommand ShellTypeCommand;
+	ShellTypeCommand.Type = ERTSPlayerCommandType::SetWeaponShellType;
+	ShellTypeCommand.CustomType = static_cast<int32>(NewShellType);
+	ShellTypeCommand.WeaponName = static_cast<uint32>(WeaponName);
+	FRTSPlayerCommandResult ShellTypeResult;
 	for (UWeaponState* WeaponState : Weapons)
 	{
 		if (not IsValid(WeaponState))
@@ -661,7 +705,9 @@ void ACPPController::ApplyShellTypeChangeToMatchingWeapons(
 			continue;
 		}
 
-		WeaponState->ChangeWeaponShellType(NewShellType);
+		ShellTypeCommand.SubObject.Owner.Actor = WeaponState->GetTypedOuter<AActor>();
+		ShellTypeCommand.SubObject.LocalObjectPointer = WeaponState;
+		FRTSPlayerCommandRouter::Submit(Issuer, ShellTypeCommand, ShellTypeResult);
 	}
 }
 
@@ -2106,7 +2152,8 @@ void ACPPController::CancelBuilding(AActor* RequestingActor)
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 		{
-			NomadicVehicle->SetUnitToIdle();
+			PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
+				NomadicVehicle);
 			if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
 			{
 				RTSFunctionLibrary::PrintString("CancelBuilding: " + NomadicVehicle->GetName());
@@ -2136,7 +2183,8 @@ void ACPPController::ConstructBuilding(AActor* RequestingActor)
 	}
 	if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 	{
-		NomadicVehicle->SetUnitToIdle();
+		PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
+			NomadicVehicle);
 		if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
 		{
 			RTSFunctionLibrary::PrintString("ConstructBuilding: " + NomadicVehicle->GetName());
@@ -2178,7 +2226,10 @@ void ACPPController::ConvertBackToVehicle(AActor* RequestingActor)
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 		{
-			NomadicVehicle->ConvertToVehicle(true);
+			constexpr bool bSetUnitToIdle = true;
+			PlayerUnitOrderHelpers::FPlayerUnitOrder ConvertToVehicleOrder(
+				*this, ERTSUnitOrderKind::ConvertToVehicle, bSetUnitToIdle);
+			ConvertToVehicleOrder.SubmitTo(NomadicVehicle);
 		}
 	}
 }
@@ -2189,7 +2240,8 @@ void ACPPController::CancelVehicleConversion(AActor* RequestingActor)
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 		{
-			NomadicVehicle->SetUnitToIdle();
+			PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
+				NomadicVehicle);
 		}
 	}
 }
@@ -5787,6 +5839,13 @@ uint32 ACPPController::OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocat
 		return 0;
 	}
 	uint32 AmountCommandsExe = 0;
+	// One command is reused for every trainer: each trainer is submitted on its own, in the given order.
+	FRTSPlayerCommand RallyPointCommand;
+	RallyPointCommand.Type = ERTSPlayerCommandType::SetRallyPoint;
+	RallyPointCommand.Location = RallyPointLocation;
+	RallyPointCommand.Target.Actor = RallyTarget;
+	RallyPointCommand.CustomType = static_cast<int32>(RallyAction);
+	FRTSPlayerCommandResult RallyPointResult;
 	TArray<AActor*> PrimarySameTypeUnits;
 	M_GameUIController->GetPrimarySameTypeActors(PrimarySameTypeUnits);
 	for (auto EachPrimary : PrimarySameTypeUnits)
@@ -5800,7 +5859,9 @@ uint32 ACPPController::OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocat
 		{
 			continue;
 		}
-		TrainerComp->MoveRallyPointToTarget(RallyPointLocation, RallyTarget, RallyAction);
+		RallyPointCommand.SubObject.Owner.Actor = EachPrimary;
+		RallyPointCommand.SubObject.LocalObjectPointer = TrainerComp;
+		FRTSPlayerCommandRouter::Submit(*this, RallyPointCommand, RallyPointResult);
 		AmountCommandsExe++;
 	}
 	return AmountCommandsExe;
@@ -5848,13 +5909,17 @@ void ACPPController::DirectActionButtonConversion(const EAbilityID ConversionAbi
 	EnsureSelectionsAreRTSValid();
 	uint32 CommandsExecuted = 0;
 	const bool bEnable = ConversionAbility == EAbilityID::IdEnableResourceConversion;
+	PlayerUnitOrderHelpers::FPlayerUnitSetting ConversionSetting(
+		*this, ERTSPlayerCommandType::SetResourceConversionEnabled);
+	ConversionSetting.Command.CustomType = ConversionType;
+	ConversionSetting.Command.SetFlag(RTSPlayerCommandFlags::Enable, bEnable);
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
 		if (not ConversionButtonHelpers::GetHasConversionEntry(*EachPawn, ConversionAbility, ConversionType))
 		{
 			continue;
 		}
-		EachPawn->NoQueue_SetResourceConversionTypeEnabled(bEnable, ConversionType);
+		ConversionSetting.SubmitTo(EachPawn);
 		++CommandsExecuted;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
@@ -5863,7 +5928,7 @@ void ACPPController::DirectActionButtonConversion(const EAbilityID ConversionAbi
 		{
 			continue;
 		}
-		EachActor->NoQueue_SetResourceConversionTypeEnabled(bEnable, ConversionType);
+		ConversionSetting.SubmitTo(EachActor);
 		++CommandsExecuted;
 	}
 	if (CommandsExecuted > 0)

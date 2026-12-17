@@ -2,15 +2,28 @@
 
 #include "RTSPlayerCommandRouter.h"
 
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
+#include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "RTS_Survival/Player/SellMode/RTSSellRules.h"
+#include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
+#include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
+#include "RTS_Survival/TechTree/Technologies/Technologies.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponShellType/WeaponShellType.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSPlayerCommands, Log, All);
 
@@ -47,6 +60,28 @@ namespace RTSPlayerCommandRouterPrivate
 			return TEXT("MoveSquadsPlanned");
 		case ERTSPlayerCommandType::UnitOrder:
 			return TEXT("UnitOrder");
+		case ERTSPlayerCommandType::SetUnitToIdle:
+			return TEXT("SetUnitToIdle");
+		case ERTSPlayerCommandType::SetAggroStance:
+			return TEXT("SetAggroStance");
+		case ERTSPlayerCommandType::SetTargetPreference:
+			return TEXT("SetTargetPreference");
+		case ERTSPlayerCommandType::SetResourceConversionEnabled:
+			return TEXT("SetResourceConversionEnabled");
+		case ERTSPlayerCommandType::TrainerQueueAdd:
+			return TEXT("TrainerQueueAdd");
+		case ERTSPlayerCommandType::TrainerQueueRemoveLast:
+			return TEXT("TrainerQueueRemoveLast");
+		case ERTSPlayerCommandType::TrainerSetOptionOnHold:
+			return TEXT("TrainerSetOptionOnHold");
+		case ERTSPlayerCommandType::SetRallyPoint:
+			return TEXT("SetRallyPoint");
+		case ERTSPlayerCommandType::StartResearch:
+			return TEXT("StartResearch");
+		case ERTSPlayerCommandType::SellActor:
+			return TEXT("SellActor");
+		case ERTSPlayerCommandType::SetWeaponShellType:
+			return TEXT("SetWeaponShellType");
 		}
 		return TEXT("Unknown");
 	}
@@ -79,6 +114,7 @@ namespace RTSPlayerCommandRouterPrivate
 		RTS_UNIT_ORDER_KIND_NAME(CrewRepair);
 		RTS_UNIT_ORDER_KIND_NAME(CancelHeal);
 		RTS_UNIT_ORDER_KIND_NAME(ResearchTechnology);
+		RTS_UNIT_ORDER_KIND_NAME(ConvertToVehicle);
 		RTS_UNIT_ORDER_KIND_NAME(RetreatToLocation);
 		RTS_UNIT_ORDER_KIND_NAME(AttackGround);
 		RTS_UNIT_ORDER_KIND_NAME(ReverseUnitToLocation);
@@ -250,6 +286,9 @@ namespace RTSPlayerCommandRouterPrivate
 			return true;
 		case ERTSUnitOrderKind::CancelHeal:
 			OutUnitResult = Unit.CancelHeal();
+			return true;
+		case ERTSUnitOrderKind::ConvertToVehicle:
+			OutUnitResult = Unit.ConvertToVehicle(bSetUnitToIdle);
 			return true;
 		default:
 			return false;
@@ -442,6 +481,240 @@ namespace RTSPlayerCommandRouterPrivate
 		}
 	}
 
+	void ExecuteSetUnitToIdle(const FRTSPlayerCommand& Command, FRTSPlayerCommandResult& OutResult)
+	{
+		for (const FRTSPlayerCommandUnit& CommandUnit : Command.Units)
+		{
+			ICommands* Unit = Cast<ICommands>(CommandUnit.Unit.ResolveEvenIfDestroyed());
+			if (not Unit)
+			{
+				AddUnitResult(ECommandQueueError::CommandDataInvalid, OutResult);
+				continue;
+			}
+			Unit->SetUnitToIdle();
+			AddUnitResult(ECommandQueueError::NoError, OutResult);
+		}
+	}
+
+	/**
+	 * @brief Gives every unit the aggro stance through the function of its own class.
+	 * Squads, pawn units and actor units share no base class for stances, so the unit's class picks the function.
+	 */
+	void ExecuteSetAggroStance(const FRTSPlayerCommand& Command, FRTSPlayerCommandResult& OutResult)
+	{
+		const ERTSAggroBehaviour NewStance = static_cast<ERTSAggroBehaviour>(Command.CustomType);
+		for (const FRTSPlayerCommandUnit& CommandUnit : Command.Units)
+		{
+			AActor* UnitActor = CommandUnit.Unit.ResolveEvenIfDestroyed();
+			if (const ASquadController* Squad = Cast<ASquadController>(UnitActor))
+			{
+				Squad->SetAggroStance(NewStance);
+			}
+			else if (ASelectablePawnMaster* Pawn = Cast<ASelectablePawnMaster>(UnitActor))
+			{
+				Pawn->PropagateNewAggroStance(NewStance);
+			}
+			else if (ASelectableActorObjectsMaster* Actor = Cast<ASelectableActorObjectsMaster>(UnitActor))
+			{
+				Actor->PropagateNewAggroStance(NewStance);
+			}
+			else
+			{
+				AddUnitResult(ECommandQueueError::CommandDataInvalid, OutResult);
+				continue;
+			}
+			AddUnitResult(ECommandQueueError::NoError, OutResult);
+		}
+	}
+
+	/** @brief Gives every unit the target preference through the function of its own class, like the stance. */
+	void ExecuteSetTargetPreference(const FRTSPlayerCommand& Command, FRTSPlayerCommandResult& OutResult)
+	{
+		const ETargetPreference TargetPreference = static_cast<ETargetPreference>(Command.CustomType);
+		for (const FRTSPlayerCommandUnit& CommandUnit : Command.Units)
+		{
+			AActor* UnitActor = CommandUnit.Unit.ResolveEvenIfDestroyed();
+			if (ASquadController* Squad = Cast<ASquadController>(UnitActor))
+			{
+				Squad->SetTargetPreference(TargetPreference);
+			}
+			else if (ASelectablePawnMaster* Pawn = Cast<ASelectablePawnMaster>(UnitActor))
+			{
+				Pawn->PropagateNewTargetPreference(TargetPreference);
+			}
+			else if (ASelectableActorObjectsMaster* Actor = Cast<ASelectableActorObjectsMaster>(UnitActor))
+			{
+				Actor->PropagateNewTargetPreference(TargetPreference);
+			}
+			else
+			{
+				AddUnitResult(ECommandQueueError::CommandDataInvalid, OutResult);
+				continue;
+			}
+			AddUnitResult(ECommandQueueError::NoError, OutResult);
+		}
+	}
+
+	void ExecuteSetResourceConversionEnabled(const FRTSPlayerCommand& Command, FRTSPlayerCommandResult& OutResult)
+	{
+		const bool bEnabled = Command.HasFlag(RTSPlayerCommandFlags::Enable);
+		for (const FRTSPlayerCommandUnit& CommandUnit : Command.Units)
+		{
+			ICommands* Unit = Cast<ICommands>(CommandUnit.Unit.ResolveEvenIfDestroyed());
+			if (not Unit)
+			{
+				AddUnitResult(ECommandQueueError::CommandDataInvalid, OutResult);
+				continue;
+			}
+			Unit->NoQueue_SetResourceConversionTypeEnabled(bEnabled, Command.CustomType);
+			AddUnitResult(ECommandQueueError::NoError, OutResult);
+		}
+	}
+
+	/**
+	 * @brief Carries out an action on a trainer component.
+	 * @return What the trainer's function returned; false when the command names no trainer component.
+	 */
+	bool ExecuteTrainerAction(const FRTSPlayerCommand& Command)
+	{
+		UTrainerComponent* Trainer = Command.SubObject.ResolveEvenIfDestroyed<UTrainerComponent>();
+		if (not Trainer)
+		{
+			return false;
+		}
+		switch (Command.Type)
+		{
+		case ERTSPlayerCommandType::TrainerQueueAdd:
+			return Trainer->AddToQueue(Command.TrainingItem);
+		case ERTSPlayerCommandType::TrainerQueueRemoveLast:
+			return Trainer->RemoveLastInstanceOfTypeFromQueue(Command.TrainingOption);
+		case ERTSPlayerCommandType::TrainerSetOptionOnHold:
+			return Trainer->SetOptionOnHold(Command.TrainingOption, Command.HasFlag(RTSPlayerCommandFlags::Enable));
+		case ERTSPlayerCommandType::SetRallyPoint:
+			// The rally target is handed over as the issuer held it; the trainer checks it.
+			Trainer->MoveRallyPointToTarget(
+				Command.Location,
+				Command.Target.ResolveEvenIfDestroyed(),
+				static_cast<ERallyPointAction>(Command.CustomType));
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	bool ExecuteStartResearch(const FRTSPlayerCommand& Command)
+	{
+		UPlayerTechManager* TechManager = Command.SubObject.ResolveEvenIfDestroyed<UPlayerTechManager>();
+		if (not TechManager)
+		{
+			return false;
+		}
+		return TechManager->TryPayAndStartResearch(
+			static_cast<ETechnology>(Command.CustomType), Command.ResourceCosts, Command.Duration);
+	}
+
+	bool ExecuteSellActor(const FRTSPlayerCommand& Command)
+	{
+		// The sale prices the target again and refuses what is no longer sellable, a missing target included.
+		FRTSSellQuote PaidQuote;
+		return RTSSellRules::ExecuteSale(
+			Command.Target.ResolveEvenIfDestroyed(),
+			Command.SubObject.ResolveEvenIfDestroyed<UPrimitiveComponent>(),
+			PaidQuote);
+	}
+
+	bool ExecuteSetWeaponShellType(const FRTSPlayerCommand& Command)
+	{
+		UWeaponState* WeaponState = Command.SubObject.ResolveEvenIfDestroyed<UWeaponState>();
+		if (not WeaponState)
+		{
+			return false;
+		}
+		return WeaponState->ChangeWeaponShellType(static_cast<EWeaponShellType>(Command.CustomType));
+	}
+
+	/**
+	 * @return The values of an action or setting command for the log line, each with a leading space; empty for
+	 * moves and unit orders, whose line is complete without them.
+	 */
+	FString GetActionLogText(const FRTSPlayerCommand& Command, const FRTSPlayerCommandResult& Result)
+	{
+		constexpr bool bEvenIfPendingKill = true;
+		const UObject* SubObject = Command.SubObject.LocalObjectPointer.Get(bEvenIfPendingKill);
+		const AActor* SubObjectOwner = Command.SubObject.Owner.ResolveEvenIfDestroyed();
+		const FString ObjectText = FString::Printf(
+			TEXT(" object=%s owner=%s"),
+			SubObject ? *SubObject->GetName() : TEXT("None"),
+			SubObjectOwner ? *SubObjectOwner->GetName() : TEXT("None"));
+		const int32 ActionResult = Result.bActionResult ? 1 : 0;
+		const int32 Enable = Command.HasFlag(RTSPlayerCommandFlags::Enable) ? 1 : 0;
+
+		switch (Command.Type)
+		{
+		case ERTSPlayerCommandType::SetAggroStance:
+			return FString::Printf(TEXT(" stance=%d"), Command.CustomType);
+		case ERTSPlayerCommandType::SetTargetPreference:
+			return FString::Printf(TEXT(" preference=%d"), Command.CustomType);
+		case ERTSPlayerCommandType::SetResourceConversionEnabled:
+			return FString::Printf(TEXT(" conversion=%d enable=%d"), Command.CustomType, Enable);
+		case ERTSPlayerCommandType::TrainerQueueAdd:
+			return ObjectText + FString::Printf(
+				TEXT(" option=%d:%d time=%d optionindex=%d requirement=%d fielddefense=%d actionresult=%d"),
+				static_cast<int32>(Command.TrainingItem.ItemID.UnitType),
+				static_cast<int32>(Command.TrainingItem.ItemID.SubtypeValue),
+				Command.TrainingItem.TotalTrainingTime,
+				Command.TrainingItem.WidgetIndex,
+				Command.TrainingItem.RequirementKey,
+				Command.TrainingItem.FieldDefenseId,
+				ActionResult);
+		case ERTSPlayerCommandType::TrainerQueueRemoveLast:
+			return ObjectText + FString::Printf(
+				TEXT(" option=%d:%d actionresult=%d"),
+				static_cast<int32>(Command.TrainingOption.UnitType),
+				static_cast<int32>(Command.TrainingOption.SubtypeValue),
+				ActionResult);
+		case ERTSPlayerCommandType::TrainerSetOptionOnHold:
+			return ObjectText + FString::Printf(
+				TEXT(" option=%d:%d hold=%d actionresult=%d"),
+				static_cast<int32>(Command.TrainingOption.UnitType),
+				static_cast<int32>(Command.TrainingOption.SubtypeValue),
+				Enable,
+				ActionResult);
+		case ERTSPlayerCommandType::SetRallyPoint:
+			return ObjectText + FString::Printf(
+				TEXT(" loc=(%.0f,%.0f,%.0f) action=%d"),
+				Command.Location.X,
+				Command.Location.Y,
+				Command.Location.Z,
+				Command.CustomType);
+		case ERTSPlayerCommandType::StartResearch:
+			{
+				FString CostsText;
+				for (const TPair<ERTSResourceType, int32>& Cost : Command.ResourceCosts)
+				{
+					CostsText += FString::Printf(
+						TEXT("%s%d:%d"),
+						CostsText.IsEmpty() ? TEXT("") : TEXT(","),
+						static_cast<int32>(Cost.Key),
+						Cost.Value);
+				}
+				return ObjectText + FString::Printf(
+					TEXT(" technology=%d time=%.1f costs=%s actionresult=%d"),
+					Command.CustomType,
+					Command.Duration,
+					CostsText.IsEmpty() ? TEXT("None") : *CostsText,
+					ActionResult);
+			}
+		case ERTSPlayerCommandType::SellActor:
+			return ObjectText + FString::Printf(TEXT(" actionresult=%d"), ActionResult);
+		case ERTSPlayerCommandType::SetWeaponShellType:
+			return ObjectText + FString::Printf(
+				TEXT(" weapon=%u shell=%d actionresult=%d"), Command.WeaponName, Command.CustomType, ActionResult);
+		default:
+			return FString();
+		}
+	}
+
 	void LogCommand(
 		const ACPPController& Issuer,
 		const FRTSPlayerCommand& Command,
@@ -449,9 +722,10 @@ namespace RTSPlayerCommandRouterPrivate
 	{
 		const UWorld* World = Issuer.GetWorld();
 		const AActor* TargetActor = Command.Target.ResolveEvenIfDestroyed();
+		const FString ActionText = GetActionLogText(Command, Result);
 		UE_LOG(LogRTSPlayerCommands, Log,
 		       TEXT("RTS_PLAYER_COMMAND frame=%llu time=%.3f player=%d type=%s flags=0x%02X units=%d accepted=%u")
-		       TEXT(" order=%s target=%s"),
+		       TEXT(" order=%s target=%s%s"),
 		       static_cast<uint64>(GFrameCounter),
 		       World ? World->GetTimeSeconds() : 0.0,
 		       static_cast<int32>(Command.IssuingPlayer),
@@ -460,7 +734,8 @@ namespace RTSPlayerCommandRouterPrivate
 		       Command.Units.Num(),
 		       Result.NumAccepted,
 		       GetUnitOrderKindName(Command.UnitOrderKind),
-		       TargetActor ? *TargetActor->GetName() : TEXT("None"));
+		       TargetActor ? *TargetActor->GetName() : TEXT("None"),
+		       *ActionText);
 
 		for (int32 UnitIndex = 0; UnitIndex < Command.Units.Num(); ++UnitIndex)
 		{
@@ -490,6 +765,7 @@ void FRTSPlayerCommandRouter::Submit(
 {
 	OutResult.NumAccepted = 0;
 	OutResult.PerUnit.Reset();
+	OutResult.bActionResult = false;
 
 	if (Command.IssuingPlayer == 0)
 	{
@@ -506,6 +782,33 @@ void FRTSPlayerCommandRouter::Submit(
 		break;
 	case ERTSPlayerCommandType::UnitOrder:
 		RTSPlayerCommandRouterPrivate::ExecuteUnitOrders(Command, OutResult);
+		break;
+	case ERTSPlayerCommandType::SetUnitToIdle:
+		RTSPlayerCommandRouterPrivate::ExecuteSetUnitToIdle(Command, OutResult);
+		break;
+	case ERTSPlayerCommandType::SetAggroStance:
+		RTSPlayerCommandRouterPrivate::ExecuteSetAggroStance(Command, OutResult);
+		break;
+	case ERTSPlayerCommandType::SetTargetPreference:
+		RTSPlayerCommandRouterPrivate::ExecuteSetTargetPreference(Command, OutResult);
+		break;
+	case ERTSPlayerCommandType::SetResourceConversionEnabled:
+		RTSPlayerCommandRouterPrivate::ExecuteSetResourceConversionEnabled(Command, OutResult);
+		break;
+	case ERTSPlayerCommandType::TrainerQueueAdd:
+	case ERTSPlayerCommandType::TrainerQueueRemoveLast:
+	case ERTSPlayerCommandType::TrainerSetOptionOnHold:
+	case ERTSPlayerCommandType::SetRallyPoint:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteTrainerAction(Command);
+		break;
+	case ERTSPlayerCommandType::StartResearch:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteStartResearch(Command);
+		break;
+	case ERTSPlayerCommandType::SellActor:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteSellActor(Command);
+		break;
+	case ERTSPlayerCommandType::SetWeaponShellType:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteSetWeaponShellType(Command);
 		break;
 	}
 

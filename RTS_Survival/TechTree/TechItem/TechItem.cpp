@@ -5,12 +5,51 @@
 #include "Components/ProgressBar.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/GameUI/CostWidget/W_CostDisplay.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "WTechItemDescription/W_TechItemDescription.h"
+
+namespace TechItemPlayerCommands
+{
+	/**
+	 * @brief Pays for and starts a research of the player through the player command router.
+	 * @param TechManager The tech manager that researches; the player controller that owns it issues the command.
+	 * @param Technology The technology to research.
+	 * @param ResourceCosts What the research costs.
+	 * @param ResearchTime How long the research takes, in seconds.
+	 * @return Whether the costs were paid and the research started; false when the tech manager does not belong to
+	 * a player controller.
+	 */
+	bool SubmitStartResearch(
+		UPlayerTechManager& TechManager,
+		const ETechnology Technology,
+		const TMap<ERTSResourceType, int32>& ResourceCosts,
+		const float ResearchTime)
+	{
+		ACPPController* IssuingController = Cast<ACPPController>(TechManager.GetOwner());
+		if (not IsValid(IssuingController))
+		{
+			RTSFunctionLibrary::ReportError(
+				"The tech manager has no player controller to issue a research command with."
+				"\n See TechItemPlayerCommands::SubmitStartResearch.");
+			return false;
+		}
+		FRTSPlayerCommand ResearchCommand;
+		ResearchCommand.Type = ERTSPlayerCommandType::StartResearch;
+		ResearchCommand.CustomType = static_cast<int32>(Technology);
+		ResearchCommand.ResourceCosts = ResourceCosts;
+		ResearchCommand.Duration = ResearchTime;
+		ResearchCommand.SubObject.Owner.Actor = IssuingController;
+		ResearchCommand.SubObject.LocalObjectPointer = &TechManager;
+		FRTSPlayerCommandResult ResearchResult;
+		FRTSPlayerCommandRouter::Submit(*IssuingController, ResearchCommand, ResearchResult);
+		return ResearchResult.bActionResult;
+	}
+}
 
 UTechItem::UTechItem(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -147,7 +186,8 @@ void UTechItem::OnClickedTech()
 
 	if (GetIsValidPlayerResourceManager())
 	{
-		if (M_PlayerTechManager->TryPayAndStartResearch(Technology, TechCost.M_ResourceCostsMap, TechCost.M_TechTime))
+		if (TechItemPlayerCommands::SubmitStartResearch(
+			*M_PlayerTechManager, Technology, TechCost.M_ResourceCostsMap, TechCost.M_TechTime))
 		{
 			StartResearch();
 		}

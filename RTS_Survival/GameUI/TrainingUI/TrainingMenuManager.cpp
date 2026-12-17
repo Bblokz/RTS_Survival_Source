@@ -6,6 +6,8 @@
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/GameUI/BottomRightUIPanelState/BottomRightUIPanelState.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
@@ -59,6 +61,33 @@ namespace TrainingMenuQueueStatus
 }
 
 class UTrainerComponent;
+
+namespace TrainingMenuPlayerCommands
+{
+	/**
+	 * @brief Carries out a training queue action of the player on a trainer through the player command router.
+	 * @param MainGameUI The main game UI of the training menu; its player controller issues the command.
+	 * @param Trainer The trainer component the action is carried out on.
+	 * @param Command The action; the trainer is filled in here.
+	 * @return What the trainer's function returned; false when there is no player controller to issue the command.
+	 */
+	bool SubmitToTrainer(const UMainGameUI* MainGameUI, UTrainerComponent* Trainer, FRTSPlayerCommand& Command)
+	{
+		ACPPController* IssuingController = IsValid(MainGameUI) ? MainGameUI->GetPlayerController() : nullptr;
+		if (not IsValid(IssuingController))
+		{
+			RTSFunctionLibrary::ReportError(
+				"The training menu has no player controller to issue a training command with."
+				"\n See TrainingMenuPlayerCommands::SubmitToTrainer.");
+			return false;
+		}
+		Command.SubObject.Owner.Actor = Trainer ? Trainer->GetOwner() : nullptr;
+		Command.SubObject.LocalObjectPointer = Trainer;
+		FRTSPlayerCommandResult Result;
+		FRTSPlayerCommandRouter::Submit(*IssuingController, Command, Result);
+		return Result.bActionResult;
+	}
+}
 
 FTrainingWidgetState UTrainingMenuManager::M_EmptyTrainingOptionState = FTrainingWidgetState();
 
@@ -214,7 +243,11 @@ void UTrainingMenuManager::HoldOrCancelOption(const FTrainingWidgetState& Traini
 		return;
 	}
 	constexpr bool bHold = true;
-	if (M_PrimarySelectedTrainer->SetOptionOnHold(TrainingItem.ItemID, bHold))
+	FRTSPlayerCommand HoldCommand;
+	HoldCommand.Type = ERTSPlayerCommandType::TrainerSetOptionOnHold;
+	HoldCommand.TrainingOption = TrainingItem.ItemID;
+	HoldCommand.SetFlag(RTSPlayerCommandFlags::Enable, bHold);
+	if (TrainingMenuPlayerCommands::SubmitToTrainer(M_MainGameUI, M_PrimarySelectedTrainer, HoldCommand))
 	{
 		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::OnHold);
 	}
@@ -3222,7 +3255,11 @@ void UTrainingMenuManager::OnLeftClickTrainingItem(const FTrainingWidgetState& T
 	{
 		// A left click on a held option releases it; the next click queues more.
 		constexpr bool bHold = false;
-		(void)M_PrimarySelectedTrainer->SetOptionOnHold(TrainingItem.ItemID, bHold);
+		FRTSPlayerCommand ReleaseCommand;
+		ReleaseCommand.Type = ERTSPlayerCommandType::TrainerSetOptionOnHold;
+		ReleaseCommand.TrainingOption = TrainingItem.ItemID;
+		ReleaseCommand.SetFlag(RTSPlayerCommandFlags::Enable, bHold);
+		(void)TrainingMenuPlayerCommands::SubmitToTrainer(M_MainGameUI, M_PrimarySelectedTrainer, ReleaseCommand);
 		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::Training);
 		return;
 	}
@@ -3348,7 +3385,11 @@ FTrainingQueueItem UTrainingMenuManager::CreateQueueItemForOption(const FTrainin
 
 void UTrainingMenuManager::AddTrainingItemToQueue(const FTrainingQueueItem& TrainingItem)
 {
-	const bool bIsFirstItem = M_PrimarySelectedTrainer->AddToQueue(TrainingItem);
+	FRTSPlayerCommand AddCommand;
+	AddCommand.Type = ERTSPlayerCommandType::TrainerQueueAdd;
+	AddCommand.TrainingItem = TrainingItem;
+	const bool bIsFirstItem = TrainingMenuPlayerCommands::SubmitToTrainer(
+		M_MainGameUI, M_PrimarySelectedTrainer, AddCommand);
 }
 
 void UTrainingMenuManager::RemoveLastOptionFromQueue(const FTrainingOption& TrainingOption) const
@@ -3357,7 +3398,10 @@ void UTrainingMenuManager::RemoveLastOptionFromQueue(const FTrainingOption& Trai
 	{
 		return;
 	}
-	M_PrimarySelectedTrainer->RemoveLastInstanceOfTypeFromQueue(TrainingOption);
+	FRTSPlayerCommand RemoveCommand;
+	RemoveCommand.Type = ERTSPlayerCommandType::TrainerQueueRemoveLast;
+	RemoveCommand.TrainingOption = TrainingOption;
+	TrainingMenuPlayerCommands::SubmitToTrainer(M_MainGameUI, M_PrimarySelectedTrainer, RemoveCommand);
 }
 
 void UTrainingMenuManager::UpdateWidgetsWithPrimaryQueue()
