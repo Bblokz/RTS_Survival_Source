@@ -7,6 +7,7 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 
 class AActor;
@@ -46,6 +47,20 @@ namespace PlayerInputTestPrivate
 	const TCHAR* const EnemyTankPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476."
 		"Rus_Vehicle_T3476_C");
+
+	// Units of the order cases; other map tests spawn each of these Blueprints by the same path.
+	const TCHAR* const SquadPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers."
+		"Squad_Ger_Scavengers_C");
+	const TCHAR* const HarvesterPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Harvester/"
+		"Ger_Harvester_PanzerIV.Ger_Harvester_PanzerIV_C");
+	const TCHAR* const ResourcePath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal."
+		"Resource_Radixite_Crystal_NoDecal_C");
+	const TCHAR* const TransportPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/"
+		"Ger_ArmoredCar_251_Transport.Ger_ArmoredCar_251_Transport_C");
 
 	constexpr uint8 HumanPlayer = 1;
 	constexpr uint8 EnemyPlayer = 2;
@@ -111,6 +126,24 @@ namespace PlayerInputTestPrivate
 	constexpr double SellDialogGraceRealSeconds = 0.8;
 	constexpr double SellTeardownRealSeconds = 2.5;
 
+	// ---- Order cases ----
+	// A squad loads its soldiers asynchronously after it spawned.
+	constexpr double SquadLoadTimeoutRealSeconds = 30.0;
+	// Candidate spots for spawns and clicks: a grid over the part of the unit field the fixed order spots span.
+	constexpr float FieldGridHalfExtentX = 1100.f;
+	constexpr float FieldGridHalfExtentY = 1000.f;
+	constexpr int32 FieldGridCellsPerAxis = 4;
+	// A spawned unit keeps this far from every other test unit; clicks on ground use MinOrderSpotDistanceCm.
+	constexpr float SpawnClearanceCm = 600.f;
+	// Spots this close to the viewport edge are not used: a unit spawned there is partly off screen.
+	constexpr float ScreenEdgeMarginPixels = 60.f;
+	constexpr float RepairTargetHealthFraction = 0.5f;
+	constexpr float CargoBoardTimeoutGameSeconds = 30.f;
+	// Leaving a transport and breaking cover take effect at once; the checks still allow them this long.
+	constexpr float ButtonEffectTimeoutGameSeconds = 5.f;
+	// The retreat goes to navigable ground beside the HQ building, not to its centre.
+	constexpr float RetreatDestinationToleranceCm = 2500.f;
+
 	const TArray<ERTSResourceType>& GetTestResourceTypes();
 	FString ResourceMapText(const TMap<ERTSResourceType, int32>& Resources);
 	bool GetHasPositiveAmount(const TMap<ERTSResourceType, int32>& Resources);
@@ -123,6 +156,17 @@ namespace PlayerInputTestPrivate
 	 * @return False when the unit has no readable command queue.
 	 */
 	bool ReadQueuedCommands(const AActor* Unit, TArray<FQueueCommand>& OutCommands);
+
+	/**
+	 * @brief Reads the order a click or button just gave: the unit's active command and the head of its queue.
+	 * @param Unit The ordered unit.
+	 * @param ExpectedCommand The command the input should have given.
+	 * @param OutCommand The head of the queue; only set when the queue is not empty.
+	 * @param OutDetails What the unit runs and holds, for the check's log line.
+	 * @return Whether the unit runs ExpectedCommand and it is the first command of its queue.
+	 */
+	bool ReadFirstOrder(AActor* Unit, const EAbilityID ExpectedCommand, FQueueCommand& OutCommand,
+	                    FString& OutDetails);
 
 	// The test map runs enemies; the test's own units must outlive every case.
 	void MakeInvulnerable(const AActor* Actor);

@@ -580,6 +580,7 @@ void UPlayerInputTestSubsystem::TickCurrentCase()
 	case EPlayerInputTestCase::Sell: TickCase_Sell();
 		return;
 	default:
+		TickCurrentOrderCase();
 		return;
 	}
 }
@@ -620,6 +621,7 @@ void UPlayerInputTestSubsystem::ResetInputAndUnits()
 			Commands->SetUnitToIdle();
 		}
 	}
+	ResetOrderUnits();
 	// An empty marquee: the selection empties and the game UI rebuilds, unlike a bare reset of the arrays.
 	ClearSelection();
 	// With nothing selected a right click gives no order; it only ends an armed ability or the sell mode.
@@ -628,6 +630,7 @@ void UPlayerInputTestSubsystem::ResetInputAndUnits()
 
 void UPlayerInputTestSubsystem::FinishCase()
 {
+	CleanUpOrderCaseActors();
 	if (M_Enemy.IsValid())
 	{
 		ResetInputAndUnits();
@@ -662,7 +665,7 @@ FString UPlayerInputTestSubsystem::GetCaseName() const
 	case EPlayerInputTestCase::RallyPoint: return TEXT("rally_point");
 	case EPlayerInputTestCase::Research: return TEXT("research");
 	case EPlayerInputTestCase::Sell: return TEXT("sell");
-	default: return TEXT("done");
+	default: return GetOrderCaseName();
 	}
 }
 
@@ -801,7 +804,8 @@ bool UPlayerInputTestSubsystem::PointCursorAt(const FVector& WorldLocation, cons
 	// Open ground: nothing that a click would select, attack or enter.
 	const bool bHitsUnit = GetIsActorPartOf(HitActor, M_FirstTank.Get()) || GetIsActorPartOf(HitActor, M_SecondTank.Get())
 		|| GetIsActorPartOf(HitActor, M_Enemy.Get()) || GetIsActorPartOf(HitActor, M_Headquarters.Get())
-		|| GetIsActorPartOf(HitActor, M_Factory.Get()) || Cast<APawn>(HitActor) != nullptr;
+		|| GetIsActorPartOf(HitActor, M_Factory.Get()) || Cast<APawn>(HitActor) != nullptr
+		|| GetIsPartOfOrderUnit(HitActor);
 	const bool bNearAim = FVector::Dist2D(Hit.Location, WorldLocation) <= GroundHitToleranceCm;
 	const bool bOnOpenGround = bHit && not bHitsUnit && bNearAim;
 	OutReason = bOnOpenGround

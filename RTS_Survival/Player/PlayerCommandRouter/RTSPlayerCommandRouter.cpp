@@ -8,6 +8,7 @@
 #include "Misc/Parse.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Units/SquadController.h"
 
@@ -44,7 +45,63 @@ namespace RTSPlayerCommandRouterPrivate
 			return TEXT("MoveUnits");
 		case ERTSPlayerCommandType::MoveSquadsPlanned:
 			return TEXT("MoveSquadsPlanned");
+		case ERTSPlayerCommandType::UnitOrder:
+			return TEXT("UnitOrder");
 		}
+		return TEXT("Unknown");
+	}
+
+	const TCHAR* GetUnitOrderKindName(const ERTSUnitOrderKind OrderKind)
+	{
+#define RTS_UNIT_ORDER_KIND_NAME(KindName) case ERTSUnitOrderKind::KindName: return TEXT(#KindName)
+		switch (OrderKind)
+		{
+		RTS_UNIT_ORDER_KIND_NAME(None);
+		RTS_UNIT_ORDER_KIND_NAME(StopCommand);
+		RTS_UNIT_ORDER_KIND_NAME(DigIn);
+		RTS_UNIT_ORDER_KIND_NAME(Reinforce);
+		RTS_UNIT_ORDER_KIND_NAME(FireRockets);
+		RTS_UNIT_ORDER_KIND_NAME(CancelFireRockets);
+		RTS_UNIT_ORDER_KIND_NAME(ReturnToBase);
+		RTS_UNIT_ORDER_KIND_NAME(ExitCargo);
+		RTS_UNIT_ORDER_KIND_NAME(DetachTow);
+		RTS_UNIT_ORDER_KIND_NAME(ActivateShield);
+		RTS_UNIT_ORDER_KIND_NAME(BreakCover);
+		RTS_UNIT_ORDER_KIND_NAME(EnterCoverAndHold);
+		RTS_UNIT_ORDER_KIND_NAME(CancelThrowingGrenade);
+		RTS_UNIT_ORDER_KIND_NAME(CancelAimAbility);
+		RTS_UNIT_ORDER_KIND_NAME(SwapTurret);
+		RTS_UNIT_ORDER_KIND_NAME(ActivateBehaviourAbility);
+		RTS_UNIT_ORDER_KIND_NAME(ActivateModeAbility);
+		RTS_UNIT_ORDER_KIND_NAME(DisableModeAbility);
+		RTS_UNIT_ORDER_KIND_NAME(ReturnCargo);
+		RTS_UNIT_ORDER_KIND_NAME(SwitchWeapons);
+		RTS_UNIT_ORDER_KIND_NAME(CrewRepair);
+		RTS_UNIT_ORDER_KIND_NAME(CancelHeal);
+		RTS_UNIT_ORDER_KIND_NAME(ResearchTechnology);
+		RTS_UNIT_ORDER_KIND_NAME(RetreatToLocation);
+		RTS_UNIT_ORDER_KIND_NAME(AttackGround);
+		RTS_UNIT_ORDER_KIND_NAME(ReverseUnitToLocation);
+		RTS_UNIT_ORDER_KIND_NAME(PatrolToLocation);
+		RTS_UNIT_ORDER_KIND_NAME(MarchToLocation);
+		RTS_UNIT_ORDER_KIND_NAME(GrappleToLocation);
+		RTS_UNIT_ORDER_KIND_NAME(ThrowGrenade);
+		RTS_UNIT_ORDER_KIND_NAME(AimAbility);
+		RTS_UNIT_ORDER_KIND_NAME(FireAttachedWeaponAbility);
+		RTS_UNIT_ORDER_KIND_NAME(RotateTowards);
+		RTS_UNIT_ORDER_KIND_NAME(AttackActor);
+		RTS_UNIT_ORDER_KIND_NAME(RepairActor);
+		RTS_UNIT_ORDER_KIND_NAME(HealTarget);
+		RTS_UNIT_ORDER_KIND_NAME(HarvestResource);
+		RTS_UNIT_ORDER_KIND_NAME(ScavengeObject);
+		RTS_UNIT_ORDER_KIND_NAME(PickupItem);
+		RTS_UNIT_ORDER_KIND_NAME(CaptureActor);
+		RTS_UNIT_ORDER_KIND_NAME(EnterCargo);
+		RTS_UNIT_ORDER_KIND_NAME(ManAbandonedTeamWeapon);
+		RTS_UNIT_ORDER_KIND_NAME(TowActor);
+		RTS_UNIT_ORDER_KIND_NAME(ReturnCargoToDropOff);
+		}
+#undef RTS_UNIT_ORDER_KIND_NAME
 		return TEXT("Unknown");
 	}
 
@@ -93,7 +150,7 @@ namespace RTSPlayerCommandRouterPrivate
 	{
 		for (const FRTSPlayerCommandUnit& CommandUnit : Command.Units)
 		{
-			ICommands* Unit = Cast<ICommands>(CommandUnit.Unit.Resolve());
+			ICommands* Unit = Cast<ICommands>(CommandUnit.Unit.ResolveEvenIfDestroyed());
 			if (not Unit)
 			{
 				AddUnitResult(ECommandQueueError::CommandDataInvalid, OutResult);
@@ -127,7 +184,7 @@ namespace RTSPlayerCommandRouterPrivate
 	{
 		for (const FRTSPlayerCommandUnit& CommandUnit : Command.Units)
 		{
-			ASquadController* SquadController = Cast<ASquadController>(CommandUnit.Unit.Resolve());
+			ASquadController* SquadController = Cast<ASquadController>(CommandUnit.Unit.ResolveEvenIfDestroyed());
 			if (not SquadController)
 			{
 				AddUnitResult(ECommandQueueError::CommandDataInvalid, OutResult);
@@ -140,26 +197,275 @@ namespace RTSPlayerCommandRouterPrivate
 		}
 	}
 
+	/**
+	 * @brief Calls the order function of a unit order that takes no location and no target.
+	 * @param Unit The unit that gets the order.
+	 * @param Command The unit order.
+	 * @param OutUnitResult What the order function returned; only written when the order kind is handled here.
+	 * @return Whether the order kind is one of these orders.
+	 */
+	bool TryIssueDirectUnitOrder(ICommands& Unit, const FRTSPlayerCommand& Command, ECommandQueueError& OutUnitResult)
+	{
+		const bool bSetUnitToIdle = Command.HasFlag(RTSPlayerCommandFlags::ResetQueue);
+		switch (Command.UnitOrderKind)
+		{
+		case ERTSUnitOrderKind::StopCommand:
+			OutUnitResult = Unit.StopCommand();
+			return true;
+		case ERTSUnitOrderKind::DigIn:
+			OutUnitResult = Unit.DigIn(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::Reinforce:
+			OutUnitResult = Unit.Reinforce(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::FireRockets:
+			OutUnitResult = Unit.FireRockets(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::CancelFireRockets:
+			OutUnitResult = Unit.CancelFireRockets(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ReturnToBase:
+			OutUnitResult = Unit.ReturnToBase(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ExitCargo:
+			OutUnitResult = Unit.ExitCargo(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::DetachTow:
+			OutUnitResult = Unit.DetachTow(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ActivateShield:
+			OutUnitResult = Unit.ActivateShield(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::BreakCover:
+			OutUnitResult = Unit.BreakCover(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::EnterCoverAndHold:
+			OutUnitResult = Unit.EnterCoverAndHold(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ReturnCargo:
+			OutUnitResult = Unit.ReturnCargo(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::SwitchWeapons:
+			OutUnitResult = Unit.SwitchWeapons(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::CancelHeal:
+			OutUnitResult = Unit.CancelHeal();
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	/**
+	 * @brief Calls the order function of a unit order that takes no location and no target, but a subtype.
+	 * @param Unit The unit that gets the order.
+	 * @param Command The unit order; CustomType holds the subtype.
+	 * @param OutUnitResult What the order function returned; only written when the order kind is handled here.
+	 * @return Whether the order kind is one of these orders.
+	 */
+	bool TryIssueDirectSubtypeUnitOrder(
+		ICommands& Unit,
+		const FRTSPlayerCommand& Command,
+		ECommandQueueError& OutUnitResult)
+	{
+		const bool bSetUnitToIdle = Command.HasFlag(RTSPlayerCommandFlags::ResetQueue);
+		switch (Command.UnitOrderKind)
+		{
+		case ERTSUnitOrderKind::CancelThrowingGrenade:
+			OutUnitResult = Unit.CancelThrowingGrenade(
+				bSetUnitToIdle, static_cast<EGrenadeAbilityType>(Command.CustomType));
+			return true;
+		case ERTSUnitOrderKind::CancelAimAbility:
+			OutUnitResult = Unit.CancelAimAbility(bSetUnitToIdle, static_cast<EAimAbilityType>(Command.CustomType));
+			return true;
+		case ERTSUnitOrderKind::SwapTurret:
+			OutUnitResult = Unit.SwapTurret(bSetUnitToIdle, static_cast<ETurretSwapAbility>(Command.CustomType));
+			return true;
+		case ERTSUnitOrderKind::ActivateBehaviourAbility:
+			OutUnitResult = Unit.ActivateBehaviourAbility(
+				static_cast<EBehaviourAbilityType>(Command.CustomType), bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ActivateModeAbility:
+			OutUnitResult = Unit.ActivateModeAbility(static_cast<EModeAbilityType>(Command.CustomType), bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::DisableModeAbility:
+			OutUnitResult = Unit.DisableModeAbility(static_cast<EModeAbilityType>(Command.CustomType), bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::CrewRepair:
+			OutUnitResult = Unit.CrewRepair(static_cast<ECrewRepairAbilityType>(Command.CustomType), bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ResearchTechnology:
+			OutUnitResult = Unit.ResearchTechnology(
+				static_cast<ETechnology>(Command.CustomType), Command.RequiredTechnologies, bSetUnitToIdle);
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	/**
+	 * @brief Calls the order function of a unit order that takes the unit entry's location or rotation.
+	 * @param Unit The unit that gets the order.
+	 * @param Command The unit order.
+	 * @param CommandUnit The unit's entry with its location and rotation.
+	 * @param OutUnitResult What the order function returned; only written when the order kind is handled here.
+	 * @return Whether the order kind is one of these orders.
+	 */
+	bool TryIssueLocationUnitOrder(
+		ICommands& Unit,
+		const FRTSPlayerCommand& Command,
+		const FRTSPlayerCommandUnit& CommandUnit,
+		ECommandQueueError& OutUnitResult)
+	{
+		const bool bSetUnitToIdle = Command.HasFlag(RTSPlayerCommandFlags::ResetQueue);
+		switch (Command.UnitOrderKind)
+		{
+		case ERTSUnitOrderKind::RetreatToLocation:
+			OutUnitResult = Unit.RetreatToLocation(CommandUnit.Location, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::AttackGround:
+			OutUnitResult = Unit.AttackGround(CommandUnit.Location, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ReverseUnitToLocation:
+			OutUnitResult = Unit.ReverseUnitToLocation(CommandUnit.Location, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::PatrolToLocation:
+			OutUnitResult = Unit.PatrolToLocation(CommandUnit.Location, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::MarchToLocation:
+			OutUnitResult = Unit.MarchToLocation(CommandUnit.Location, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::GrappleToLocation:
+			OutUnitResult = Unit.GrappleToLocation(CommandUnit.Location, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ThrowGrenade:
+			OutUnitResult = Unit.ThrowGrenade(
+				CommandUnit.Location, bSetUnitToIdle, static_cast<EGrenadeAbilityType>(Command.CustomType));
+			return true;
+		case ERTSUnitOrderKind::AimAbility:
+			OutUnitResult = Unit.AimAbility(
+				CommandUnit.Location, bSetUnitToIdle, static_cast<EAimAbilityType>(Command.CustomType));
+			return true;
+		case ERTSUnitOrderKind::FireAttachedWeaponAbility:
+			OutUnitResult = Unit.FireAttachedWeaponAbility(
+				CommandUnit.Location, bSetUnitToIdle, static_cast<EAttachWeaponAbilitySubType>(Command.CustomType));
+			return true;
+		case ERTSUnitOrderKind::RotateTowards:
+			OutUnitResult = Unit.RotateTowards(CommandUnit.Rotation, bSetUnitToIdle);
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	/**
+	 * @brief Calls the order function of a unit order that takes the command's target actor.
+	 * @param Unit The unit that gets the order.
+	 * @param Command The unit order.
+	 * @param OutUnitResult What the order function returned; only written when the order kind is handled here.
+	 * @return Whether the order kind is one of these orders.
+	 */
+	bool TryIssueTargetUnitOrder(ICommands& Unit, const FRTSPlayerCommand& Command, ECommandQueueError& OutUnitResult)
+	{
+		const bool bSetUnitToIdle = Command.HasFlag(RTSPlayerCommandFlags::ResetQueue);
+		// The order functions do their own validity checks on the target, so they get the pointer the issuer held.
+		AActor* Target = Command.Target.ResolveEvenIfDestroyed();
+		switch (Command.UnitOrderKind)
+		{
+		case ERTSUnitOrderKind::AttackActor:
+			OutUnitResult = Unit.AttackActor(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::RepairActor:
+			OutUnitResult = Unit.RepairActor(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::HealTarget:
+			OutUnitResult = Unit.HealTarget(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::HarvestResource:
+			OutUnitResult = Unit.HarvestResource(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ScavengeObject:
+			OutUnitResult = Unit.ScavengeObject(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::PickupItem:
+			OutUnitResult = Unit.PickupItem(Cast<AItemsMaster>(Target), bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::CaptureActor:
+			OutUnitResult = Unit.CaptureActor(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::EnterCargo:
+			OutUnitResult = Unit.EnterCargo(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ManAbandonedTeamWeapon:
+			OutUnitResult = Unit.ManAbandonedTeamWeapon(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::TowActor:
+			OutUnitResult = Unit.TowActor(Target, static_cast<ETowedActorTarget>(Command.CustomType), bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ReturnCargoToDropOff:
+			OutUnitResult = Unit.ReturnCargoToDropOff(Target, bSetUnitToIdle);
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	ECommandQueueError IssueUnitOrder(
+		ICommands& Unit,
+		const FRTSPlayerCommand& Command,
+		const FRTSPlayerCommandUnit& CommandUnit)
+	{
+		ECommandQueueError UnitResult = ECommandQueueError::CommandDataInvalid;
+		if (TryIssueDirectUnitOrder(Unit, Command, UnitResult)
+			|| TryIssueDirectSubtypeUnitOrder(Unit, Command, UnitResult)
+			|| TryIssueLocationUnitOrder(Unit, Command, CommandUnit, UnitResult)
+			|| TryIssueTargetUnitOrder(Unit, Command, UnitResult))
+		{
+			return UnitResult;
+		}
+		// Not an order kind: nothing was called.
+		return ECommandQueueError::CommandDataInvalid;
+	}
+
+	void ExecuteUnitOrders(const FRTSPlayerCommand& Command, FRTSPlayerCommandResult& OutResult)
+	{
+		for (const FRTSPlayerCommandUnit& CommandUnit : Command.Units)
+		{
+			// The issuer calls the order on the unit it holds, so the unit is not dropped for being marked destroyed.
+			ICommands* Unit = Cast<ICommands>(CommandUnit.Unit.ResolveEvenIfDestroyed());
+			if (not Unit)
+			{
+				AddUnitResult(ECommandQueueError::CommandDataInvalid, OutResult);
+				continue;
+			}
+			AddUnitResult(IssueUnitOrder(*Unit, Command, CommandUnit), OutResult);
+		}
+	}
+
 	void LogCommand(
 		const ACPPController& Issuer,
 		const FRTSPlayerCommand& Command,
 		const FRTSPlayerCommandResult& Result)
 	{
 		const UWorld* World = Issuer.GetWorld();
+		const AActor* TargetActor = Command.Target.ResolveEvenIfDestroyed();
 		UE_LOG(LogRTSPlayerCommands, Log,
-		       TEXT("RTS_PLAYER_COMMAND frame=%llu time=%.3f player=%d type=%s flags=0x%02X units=%d accepted=%u"),
+		       TEXT("RTS_PLAYER_COMMAND frame=%llu time=%.3f player=%d type=%s flags=0x%02X units=%d accepted=%u")
+		       TEXT(" order=%s target=%s"),
 		       static_cast<uint64>(GFrameCounter),
 		       World ? World->GetTimeSeconds() : 0.0,
 		       static_cast<int32>(Command.IssuingPlayer),
 		       GetCommandTypeName(Command.Type),
 		       static_cast<uint32>(Command.Flags),
 		       Command.Units.Num(),
-		       Result.NumAccepted);
+		       Result.NumAccepted,
+		       GetUnitOrderKindName(Command.UnitOrderKind),
+		       TargetActor ? *TargetActor->GetName() : TEXT("None"));
 
 		for (int32 UnitIndex = 0; UnitIndex < Command.Units.Num(); ++UnitIndex)
 		{
 			const FRTSPlayerCommandUnit& CommandUnit = Command.Units[UnitIndex];
-			const AActor* UnitActor = CommandUnit.Unit.Resolve();
+			const AActor* UnitActor = CommandUnit.Unit.ResolveEvenIfDestroyed();
 			const int32 UnitResult = Result.PerUnit.IsValidIndex(UnitIndex)
 				                         ? static_cast<int32>(Result.PerUnit[UnitIndex])
 				                         : INDEX_NONE;
@@ -197,6 +503,9 @@ void FRTSPlayerCommandRouter::Submit(
 		break;
 	case ERTSPlayerCommandType::MoveSquadsPlanned:
 		RTSPlayerCommandRouterPrivate::ExecuteMoveSquadsPlanned(Command, OutResult);
+		break;
+	case ERTSPlayerCommandType::UnitOrder:
+		RTSPlayerCommandRouterPrivate::ExecuteUnitOrders(Command, OutResult);
 		break;
 	}
 

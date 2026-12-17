@@ -8,6 +8,7 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitPlannedPosition.h"
 
 enum class ECommandQueueError : uint8;
+enum class ETechnology : uint8;
 
 /** The kinds of player orders that travel through FRTSPlayerCommandRouter. */
 enum class ERTSPlayerCommandType : uint8
@@ -15,7 +16,80 @@ enum class ERTSPlayerCommandType : uint8
 	// Every unit moves (or attack-moves) to its own location and takes its own rotation there.
 	MoveUnits,
 	// Like MoveUnits for squads, with a destination per soldier from the squads-only move preview.
-	MoveSquadsPlanned
+	MoveSquadsPlanned,
+	// Every unit gets the ICommands order named by FRTSPlayerCommand::UnitOrderKind.
+	UnitOrder
+};
+
+/**
+ * The ICommands order function a UnitOrder command calls on each of its units.
+ * Every value carries the name of the function it calls.
+ */
+enum class ERTSUnitOrderKind : uint8
+{
+	None,
+
+	// Orders without a location or target.
+	StopCommand,
+	DigIn,
+	Reinforce,
+	FireRockets,
+	CancelFireRockets,
+	ReturnToBase,
+	ExitCargo,
+	DetachTow,
+	ActivateShield,
+	BreakCover,
+	EnterCoverAndHold,
+	// CustomType: EGrenadeAbilityType.
+	CancelThrowingGrenade,
+	// CustomType: EAimAbilityType.
+	CancelAimAbility,
+	// CustomType: ETurretSwapAbility.
+	SwapTurret,
+	// CustomType: EBehaviourAbilityType.
+	ActivateBehaviourAbility,
+	// CustomType: EModeAbilityType.
+	ActivateModeAbility,
+	// CustomType: EModeAbilityType.
+	DisableModeAbility,
+	ReturnCargo,
+	SwitchWeapons,
+	// CustomType: ECrewRepairAbilityType.
+	CrewRepair,
+	CancelHeal,
+	// CustomType: ETechnology; uses RequiredTechnologies.
+	ResearchTechnology,
+
+	// Orders with a location: the unit entry's Location (RotateTowards: its Rotation).
+	RetreatToLocation,
+	AttackGround,
+	ReverseUnitToLocation,
+	PatrolToLocation,
+	MarchToLocation,
+	GrappleToLocation,
+	// CustomType: EGrenadeAbilityType.
+	ThrowGrenade,
+	// CustomType: EAimAbilityType.
+	AimAbility,
+	// CustomType: EAttachWeaponAbilitySubType.
+	FireAttachedWeaponAbility,
+	RotateTowards,
+
+	// Orders with a target actor: FRTSPlayerCommand::Target.
+	AttackActor,
+	RepairActor,
+	HealTarget,
+	HarvestResource,
+	ScavengeObject,
+	// The target is an AItemsMaster.
+	PickupItem,
+	CaptureActor,
+	EnterCargo,
+	ManAbandonedTeamWeapon,
+	// CustomType: ETowedActorTarget.
+	TowActor,
+	ReturnCargoToDropOff
 };
 
 namespace RTSPlayerCommandFlags
@@ -41,6 +115,16 @@ struct FRTSCommandActorRef
 	AActor* Resolve() const
 	{
 		return Actor.Get();
+	}
+
+	/**
+	 * @return The actor even when it is already marked as destroyed; null only once it is gone from memory.
+	 * Unit orders use this so the order function gets the same pointer the issuer held.
+	 */
+	AActor* ResolveEvenIfDestroyed() const
+	{
+		constexpr bool bEvenIfPendingKill = true;
+		return Actor.Get(bEvenIfPendingKill);
 	}
 };
 
@@ -70,6 +154,9 @@ struct FRTSPlayerCommand
 
 	ERTSPlayerCommandType Type = ERTSPlayerCommandType::MoveUnits;
 
+	// The order function of a UnitOrder command; None for every other type.
+	ERTSUnitOrderKind UnitOrderKind = ERTSUnitOrderKind::None;
+
 	// Ordered and filtered by the issuer: the order is carried out for these units in this order.
 	TArray<FRTSPlayerCommandUnit, TInlineAllocator<16>> Units;
 
@@ -81,7 +168,12 @@ struct FRTSPlayerCommand
 
 	EAbilityID AbilityId = EAbilityID::IdNoAbility;
 
+	// The subtype parameter of a unit order, stored as its integer value; ERTSUnitOrderKind names the enum per order.
 	int32 CustomType = 0;
+
+	// ResearchTechnology only: the technologies that must already be researched, copied from the unit's research
+	// component. A host has to look these up itself (from Technology and the unit) instead of trusting the issuer.
+	TArray<ETechnology> RequiredTechnologies;
 
 	// Combination of RTSPlayerCommandFlags.
 	uint8 Flags = 0;

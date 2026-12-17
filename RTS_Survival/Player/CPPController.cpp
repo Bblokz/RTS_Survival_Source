@@ -80,6 +80,7 @@
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Interfaces/SelectionProxyOwner.h"
+#include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
 #include "RTS_Survival/Procedural/LandscapeDivider/RTSLandscapeDivider.h"
 #include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -222,6 +223,49 @@ namespace
 	}
 }
 
+namespace PlayerUnitOrderHelpers
+{
+	/**
+	 * @brief One ICommands order of the player that reaches the units through the player command router.
+	 * Set the order-wide values on Command once, then call SubmitTo for each unit at the place where that unit
+	 * gets the order; every unit is submitted on its own, so the issuer keeps the order of all calls.
+	 */
+	struct FPlayerUnitOrder
+	{
+		FPlayerUnitOrder(ACPPController& InIssuer, const ERTSUnitOrderKind OrderKind, const bool bResetQueue)
+			: Issuer(InIssuer)
+		{
+			Command.Type = ERTSPlayerCommandType::UnitOrder;
+			Command.UnitOrderKind = OrderKind;
+			Command.SetFlag(RTSPlayerCommandFlags::ResetQueue, bResetQueue);
+		}
+
+		/**
+		 * @brief Gives the order to one unit, at once.
+		 * @param Unit The unit that gets the order.
+		 * @param Location The unit's own location parameter, for orders that take a location.
+		 * @param Rotation The unit's own rotation parameter, for orders that take a rotation.
+		 * @return What the unit's order function returned.
+		 */
+		ECommandQueueError SubmitTo(
+			AActor* Unit,
+			const FVector& Location = FVector::ZeroVector,
+			const FRotator& Rotation = FRotator::ZeroRotator)
+		{
+			Command.Units.Reset();
+			FRTSPlayerCommandUnit& CommandUnit = Command.Units.AddDefaulted_GetRef();
+			CommandUnit.Unit.Actor = Unit;
+			CommandUnit.Location = Location;
+			CommandUnit.Rotation = Rotation;
+			FRTSPlayerCommandRouter::Submit(Issuer, Command, Result);
+			return Result.PerUnit.IsValidIndex(0) ? Result.PerUnit[0] : ECommandQueueError::CommandDataInvalid;
+		}
+
+		ACPPController& Issuer;
+		FRTSPlayerCommand Command;
+		FRTSPlayerCommandResult Result;
+	};
+}
 
 class RTS_SURVIVAL_API AStaticPreviewMesh;
 /**
@@ -5023,6 +5067,9 @@ uint32 ACPPController::TryIssueOrderReturnCargoToDropOff(const ECommandType Comm
 	}
 	EnsureSelectionsAreRTSValid();
 	uint32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ReturnCargoOrder(
+		*this, ERTSUnitOrderKind::ReturnCargoToDropOff, not bIsHoldingShift);
+	ReturnCargoOrder.Command.Target.Actor = ClickedActor;
 	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
 	{
 		const UHarvester* Harvester = IsValid(EachPawn) ? EachPawn->GetIsHarvester() : nullptr;
@@ -5032,7 +5079,7 @@ uint32 ACPPController::TryIssueOrderReturnCargoToDropOff(const ECommandType Comm
 		}
 		// Even an error (no harvest ability) keeps the harvester out of the fallback: it was meant to unload here.
 		OutOrderedHarvesters.Add(EachPawn);
-		CommandsExe += EachPawn->ReturnCargoToDropOff(ClickedActor, not bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += ReturnCargoOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	return CommandsExe;
 }
@@ -5199,11 +5246,14 @@ uint32 ACPPController::IssueOrderEnterCargo(AActor* CargoActor, EAbilityID& OutA
 	OutAbilityActivated = EAbilityID::IdEnterCargo;
 	uint32 Issued = 0;
 
+	PlayerUnitOrderHelpers::FPlayerUnitOrder EnterCargoOrder(*this, ERTSUnitOrderKind::EnterCargo, !bIsHoldingShift);
+	EnterCargoOrder.Command.Target.Actor = CargoActor;
 	// Iterate selected squads; call their controller ExecuteEnterCargoCommand.
 	for (ASquadController* Squad : TSelectedSquadControllers)
 	{
 		const bool bResetCommandQueueFirst = !bIsHoldingShift;
-		Issued += Squad->EnterCargo(CargoActor, bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		EnterCargoOrder.Command.SetFlag(RTSPlayerCommandFlags::ResetQueue, bResetCommandQueueFirst);
+		Issued += EnterCargoOrder.SubmitTo(Squad) == ECommandQueueError::NoError;
 	}
 	// If no squads make use of the clicked cargo actor then move there instead.
 	if (Issued == 0)
@@ -5235,6 +5285,9 @@ uint32 ACPPController::IssueOrderManTeamWeapon(
 		return MoveUnitsToLocation(ClickedLocation);
 	}
 
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ManTeamWeaponOrder(
+		*this, ERTSUnitOrderKind::ManAbandonedTeamWeapon, not bIsHoldingShift);
+	ManTeamWeaponOrder.Command.Target.Actor = TeamWeapon;
 	for (ASquadController* EachSquad : TSelectedSquadControllers)
 	{
 		if (not IsValid(EachSquad))
@@ -5247,7 +5300,7 @@ uint32 ACPPController::IssueOrderManTeamWeapon(
 			continue;
 		}
 
-		const ECommandQueueError QueueError = EachSquad->ManAbandonedTeamWeapon(TeamWeapon, not bIsHoldingShift);
+		const ECommandQueueError QueueError = ManTeamWeaponOrder.SubmitTo(EachSquad);
 		if (QueueError == ECommandQueueError::NoError)
 		{
 			return 1;
@@ -5316,12 +5369,13 @@ uint32 ACPPController::IssueOrderAlliedAirfield(AActor* AlliedActor, EAbilityID&
 		return AmountCommandsExe;
 	}
 	OutIssuedAbility = EAbilityID::IdReturnToBase;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ReturnToBaseOrder(*this, ERTSUnitOrderKind::ReturnToBase, !bIsHoldingShift);
 	for (auto EachAircraft : SelectedAircraft)
 	{
 		if (EachAircraft->GetOwnerAircraft() == AircraftOwnerComp)
 		{
 			// This aircraft is already assigned at this base and will return there.
-			AmountCommandsExe += EachAircraft->ReturnToBase(!bIsHoldingShift) == ECommandQueueError::NoError;
+			AmountCommandsExe += ReturnToBaseOrder.SubmitTo(EachAircraft) == ECommandQueueError::NoError;
 		}
 		else
 		{
@@ -5369,6 +5423,8 @@ uint32 ACPPController::IssueOrderHarvestResource(ACPPResourceMaster* Resource,
 	}
 
 	uint32 AmountCommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder HarvestOrder(*this, ERTSUnitOrderKind::HarvestResource, not bIsHoldingShift);
+	HarvestOrder.Command.Target.Actor = Resource;
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
 		if (not EachPawn->GetIsHarvester())
@@ -5376,7 +5432,7 @@ uint32 ACPPController::IssueOrderHarvestResource(ACPPResourceMaster* Resource,
 			continue;
 		}
 
-		AmountCommandsExe += EachPawn->HarvestResource(Resource, not bIsHoldingShift) == ECommandQueueError::NoError;
+		AmountCommandsExe += HarvestOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 
 	if (AmountCommandsExe > 0)
@@ -5394,12 +5450,14 @@ uint32 ACPPController::IssueOrderPickUpItem(AItemsMaster* PickupItem, EAbilityID
                                             ECommandType& OutCommand, const FVector& ClickedLocation)
 {
 	int32 AmountCommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder PickupOrder(*this, ERTSUnitOrderKind::PickupItem, !bIsHoldingShift);
+	PickupOrder.Command.Target.Actor = PickupItem;
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
 		if (EachSquad->CanSquadPickupWeapon())
 		{
 			// only one squad will get the item.
-			AmountCommandsExe += EachSquad->PickupItem(PickupItem, !bIsHoldingShift) ==
+			AmountCommandsExe += PickupOrder.SubmitTo(EachSquad) ==
 				ECommandQueueError::NoError;
 			break;
 		}
@@ -5420,11 +5478,13 @@ uint32 ACPPController::IssueOrderScavengeItem(AScavengeableObject* ScavObject,
 {
 	uint32 AmountCommandsExe = 0;
 	OutIssuedAbility = EAbilityID::IdScavenge;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ScavengeOrder(*this, ERTSUnitOrderKind::ScavengeObject, !bIsHoldingShift);
+	ScavengeOrder.Command.Target.Actor = ScavObject;
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
 		if (EachSquad->GetIsScavenger())
 		{
-			AmountCommandsExe += EachSquad->ScavengeObject(ScavObject, !bIsHoldingShift) ==
+			AmountCommandsExe += ScavengeOrder.SubmitTo(EachSquad) ==
 				ECommandQueueError::NoError;
 			break;
 		}
@@ -5445,6 +5505,8 @@ uint32 ACPPController::IssueOrderScavengeItem(AScavengeableObject* ScavObject,
 
 uint32 ACPPController::IssueOrderScavengeItem_Harvester(AScavengeableObject* ScavObject)
 {
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ScavengeOrder(*this, ERTSUnitOrderKind::ScavengeObject, not bIsHoldingShift);
+	ScavengeOrder.Command.Target.Actor = ScavObject;
 	// Technology Harvester Scavenging: like squads, one selected harvester takes the object.
 	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
 	{
@@ -5459,7 +5521,7 @@ uint32 ACPPController::IssueOrderScavengeItem_Harvester(AScavengeableObject* Sca
 		{
 			continue;
 		}
-		if (Tank->ScavengeObject(ScavObject, not bIsHoldingShift) == ECommandQueueError::NoError)
+		if (ScavengeOrder.SubmitTo(Tank) == ECommandQueueError::NoError)
 		{
 			return 1;
 		}
@@ -5635,22 +5697,24 @@ uint32 ACPPController::OrderUnitsToAttackActor(AActor* TargetActor)
 {
 	uint32 AmountCommandsExe = 0;
 	const bool bResetCommandQueueFirst = !bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder AttackOrder(*this, ERTSUnitOrderKind::AttackActor, bResetCommandQueueFirst);
+	AttackOrder.Command.Target.Actor = TargetActor;
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		AmountCommandsExe += EachSquad->AttackActor(TargetActor, bResetCommandQueueFirst) ==
+		AmountCommandsExe += AttackOrder.SubmitTo(EachSquad) ==
 			ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
 		if (EachPawn->GetVehicleType() == OrderTypeVehicle::OTV_Armed)
 		{
-			AmountCommandsExe += EachPawn->AttackActor(TargetActor, bResetCommandQueueFirst) ==
+			AmountCommandsExe += AttackOrder.SubmitTo(EachPawn) ==
 				ECommandQueueError::NoError;
 		}
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		AmountCommandsExe += EachActor->AttackActor(TargetActor, bResetCommandQueueFirst) ==
+		AmountCommandsExe += AttackOrder.SubmitTo(EachActor) ==
 			ECommandQueueError::NoError;
 	}
 	return AmountCommandsExe;
@@ -5686,6 +5750,8 @@ uint32 ACPPController::OrderUnitsCaptureActor(AActor* CaptureTargetActor)
 	}
 	bool bHasSquadWithNotEnoughMembers = false;
 	int32 MembersNeeded = CaptureInterface->GetCaptureUnitAmountNeeded();
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CaptureOrder(*this, ERTSUnitOrderKind::CaptureActor, !bIsHoldingShift);
+	CaptureOrder.Command.Target.Actor = CaptureTargetActor;
 
 	for (ASquadController* EachSquad : TSelectedSquadControllers)
 	{
@@ -5701,7 +5767,7 @@ uint32 ACPPController::OrderUnitsCaptureActor(AActor* CaptureTargetActor)
 
 		// Capture command does not need to exist in any ability array; we explicitly
 		// target squads here and let the squad controller handle the capture logic.
-		AmountCommandsExe += EachSquad->CaptureActor(CaptureTargetActor, !bIsHoldingShift) ==
+		AmountCommandsExe += CaptureOrder.SubmitTo(EachSquad) ==
 			ECommandQueueError::NoError;
 	}
 	if (AmountCommandsExe == 0 && bHasSquadWithNotEnoughMembers)
@@ -5744,19 +5810,21 @@ uint32 ACPPController::OrderUnitsAttackGround(const FVector& GroundLocation)
 {
 	uint32 AmountCommandsExe = 0;
 	const bool bResetCommandQueueFirst = !bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder AttackGroundOrder(
+		*this, ERTSUnitOrderKind::AttackGround, bResetCommandQueueFirst);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		AmountCommandsExe += EachSquad->AttackGround(GroundLocation, bResetCommandQueueFirst) ==
+		AmountCommandsExe += AttackGroundOrder.SubmitTo(EachSquad, GroundLocation) ==
 			ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		AmountCommandsExe += EachPawn->AttackGround(GroundLocation, bResetCommandQueueFirst) ==
+		AmountCommandsExe += AttackGroundOrder.SubmitTo(EachPawn, GroundLocation) ==
 			ECommandQueueError::NoError;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		AmountCommandsExe += EachActor->AttackGround(GroundLocation, bResetCommandQueueFirst) ==
+		AmountCommandsExe += AttackGroundOrder.SubmitTo(EachActor, GroundLocation) ==
 			ECommandQueueError::NoError;
 	}
 	return AmountCommandsExe;
@@ -5811,13 +5879,16 @@ uint32 ACPPController::RotateUnitsToDirection(
 {
 	EnsureSelectionsAreRTSValid();
 	uint32 commandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder RotateOrder(*this, ERTSUnitOrderKind::RotateTowards, !bIsHoldingShift);
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		commandsExe += EachPawn->RotateTowards(RotateToDirection, !bIsHoldingShift) == ECommandQueueError::NoError;
+		commandsExe += RotateOrder.SubmitTo(EachPawn, FVector::ZeroVector, RotateToDirection)
+			== ECommandQueueError::NoError;
 	}
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		commandsExe += EachSquad->RotateTowards(RotateToDirection, !bIsHoldingShift) == ECommandQueueError::NoError;
+		commandsExe += RotateOrder.SubmitTo(EachSquad, FVector::ZeroVector, RotateToDirection)
+			== ECommandQueueError::NoError;
 	}
 	return commandsExe;
 }
@@ -5826,18 +5897,19 @@ uint32 ACPPController::RotateUnitsToLocation(const FVector& RotateLocation)
 {
 	EnsureSelectionsAreRTSValid();
 	uint32 commandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder RotateOrder(*this, ERTSUnitOrderKind::RotateTowards, !bIsHoldingShift);
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
 		const FRotator LookAtRotation = UKismetMathLibrary::FindLookAtRotation(
 			EachPawn->GetActorLocation(), RotateLocation);
-		commandsExe += EachPawn->RotateTowards(LookAtRotation, !bIsHoldingShift) ==
+		commandsExe += RotateOrder.SubmitTo(EachPawn, FVector::ZeroVector, LookAtRotation) ==
 			ECommandQueueError::NoError;
 	}
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
 		const FRotator LookAtRotation = UKismetMathLibrary::FindLookAtRotation(
 			EachSquad->GetActorLocation(), RotateLocation);
-		commandsExe += EachSquad->RotateTowards(LookAtRotation, !bIsHoldingShift) ==
+		commandsExe += RotateOrder.SubmitTo(EachSquad, FVector::ZeroVector, LookAtRotation) ==
 			ECommandQueueError::NoError;
 	}
 	return commandsExe;
@@ -6107,12 +6179,16 @@ bool ACPPController::ExecuteActionButtonSecondClick(
 		this->ActionButtonPatrol(ClickedLocation, M_ActiveAbility);
 		break;
 	case EAbilityID::IdGrapple:
-		EnsureSelectionsAreRTSValid();
-		for (ASquadController* Squad : TSelectedSquadControllers)
 		{
-			Squad->GrappleToLocation(ClickedLocation, not bIsHoldingShift);
+			EnsureSelectionsAreRTSValid();
+			PlayerUnitOrderHelpers::FPlayerUnitOrder GrappleOrder(
+				*this, ERTSUnitOrderKind::GrappleToLocation, not bIsHoldingShift);
+			for (ASquadController* Squad : TSelectedSquadControllers)
+			{
+				GrappleOrder.SubmitTo(Squad, ClickedLocation);
+			}
+			break;
 		}
-		break;
 	case EAbilityID::IdThrowGrenade:
 		this->ActionButtonThrowGrenade(ClickedLocation, M_ActiveGrenadeAbilityType);
 		break;
@@ -6232,7 +6308,11 @@ void ACPPController::ActionButtonTowActorSecondClick_DefaultTeamWeapon(AActor* P
 		return;
 	}
 
-	if (ClickedTowVehicle->TowActor(TowTargetActor, TowSubtype, not bIsHoldingShift) == ECommandQueueError::NoError)
+	// The clicked vehicle gets the order; the selected unit is its target.
+	PlayerUnitOrderHelpers::FPlayerUnitOrder TowOrder(*this, ERTSUnitOrderKind::TowActor, not bIsHoldingShift);
+	TowOrder.Command.Target.Actor = TowTargetActor;
+	TowOrder.Command.CustomType = static_cast<int32>(TowSubtype);
+	if (TowOrder.SubmitTo(ClickedTowVehicle) == ECommandQueueError::NoError)
 	{
 		const bool bResetAllPlacementEffects = not bIsHoldingShift;
 		constexpr bool bForcePlayVoiceLine = false;
@@ -6280,7 +6360,10 @@ void ACPPController::ActionButtonTowActorSecondClick_VehicleHook(AActor* Primary
 		                                  ? ETowedActorTarget::TowTeamWeapon
 		                                  : ETowedActorTarget::TowVehicle;
 
-	if (PrimarySelectedCommandsInterface->TowActor(ClickedActor, TowTargetType, not bIsHoldingShift) !=
+	PlayerUnitOrderHelpers::FPlayerUnitOrder TowOrder(*this, ERTSUnitOrderKind::TowActor, not bIsHoldingShift);
+	TowOrder.Command.Target.Actor = ClickedActor;
+	TowOrder.Command.CustomType = static_cast<int32>(TowTargetType);
+	if (TowOrder.SubmitTo(PrimarySelectedActor) !=
 		ECommandQueueError::NoError)
 	{
 		PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::PrimaryActorCannotTow, false, true);
@@ -6477,17 +6560,19 @@ int32 ACPPController::IssueOrderRepairToAllSelectedUnits(AActor* ClickedActor)
 	EnsureSelectionsAreRTSValid();
 	uint32 CommandsExe = 0;
 	const bool bResetCommandQueueFirst = !bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder RepairOrder(*this, ERTSUnitOrderKind::RepairActor, bResetCommandQueueFirst);
+	RepairOrder.Command.Target.Actor = ClickedActor;
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->RepairActor(ClickedActor, bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExe += RepairOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->RepairActor(ClickedActor, bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExe += RepairOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->RepairActor(ClickedActor, bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExe += RepairOrder.SubmitTo(EachActor) == ECommandQueueError::NoError;
 	}
 	return CommandsExe;
 }
@@ -6504,6 +6589,9 @@ void ACPPController::ActionButtonReverse(const FVector ReverseLocation)
 	                                        &TSelectedActorsMasters);
 	if (bIsHoldingShift)
 	{
+		constexpr bool bResetQueue = false;
+		PlayerUnitOrderHelpers::FPlayerUnitOrder ReverseOrder(
+			*this, ERTSUnitOrderKind::ReverseUnitToLocation, bResetQueue);
 		for (const auto EachPawn : TSelectedPawnMasters)
 		{
 			if (not IsValid(EachPawn->GetRTSComponent()))
@@ -6512,14 +6600,18 @@ void ACPPController::ActionButtonReverse(const FVector ReverseLocation)
 				                                                      EachPawn);
 				continue;
 			}
-			CommandsExe += EachPawn->ReverseUnitToLocation(
-				M_FormationController->UseFormationPosition(EachPawn->GetRTSComponent(), AfterMovementRotation,
-				                                            EachPawn), false
+			CommandsExe += ReverseOrder.SubmitTo(
+				EachPawn,
+				M_FormationController->UseFormationPosition(
+					EachPawn->GetRTSComponent(), AfterMovementRotation, EachPawn)
 			) == ECommandQueueError::NoError;
 		}
 	}
 	else
 	{
+		constexpr bool bResetQueue = true;
+		PlayerUnitOrderHelpers::FPlayerUnitOrder ReverseOrder(
+			*this, ERTSUnitOrderKind::ReverseUnitToLocation, bResetQueue);
 		for (const auto EachPawn : TSelectedPawnMasters)
 		{
 			if (not IsValid(EachPawn->GetRTSComponent()))
@@ -6528,11 +6620,11 @@ void ACPPController::ActionButtonReverse(const FVector ReverseLocation)
 				                                                      EachPawn);
 				continue;
 			}
-			CommandsExe += EachPawn->
-				ReverseUnitToLocation(
-					M_FormationController->UseFormationPosition(EachPawn->GetRTSComponent(), AfterMovementRotation,
-					                                            EachPawn),
-					true) == ECommandQueueError::NoError;
+			CommandsExe += ReverseOrder.SubmitTo(
+				EachPawn,
+				M_FormationController->UseFormationPosition(
+					EachPawn->GetRTSComponent(), AfterMovementRotation, EachPawn)
+			) == ECommandQueueError::NoError;
 		}
 	}
 	const bool bResetAllPlacementEffects = !bIsHoldingShift;
@@ -6571,6 +6663,10 @@ void ACPPController::ActionButtonPatrol(const FVector& ClickedLocation, const EA
 	uint32 CommandsExe = 0;
 	M_FormationController->InitiateMovement(ClickedLocation, &TSelectedSquadControllers, &TSelectedPawnMasters,
 	                                        &TSelectedActorsMasters);
+	const ERTSUnitOrderKind PatrolOrderKind = PatrolAbility == EAbilityID::IdMarch
+		? ERTSUnitOrderKind::MarchToLocation
+		: ERTSUnitOrderKind::PatrolToLocation;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder PatrolOrder(*this, PatrolOrderKind, !bIsHoldingShift);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
 		if (not IsValid(EachSquad->GetRTSComponent()))
@@ -6581,9 +6677,7 @@ void ACPPController::ActionButtonPatrol(const FVector& ClickedLocation, const EA
 		}
 		const FVector FormationLocation = M_FormationController->UseFormationPosition(
 			EachSquad->GetRTSComponent(), AfterMovementRotation, EachSquad);
-		const ECommandQueueError Error = PatrolAbility == EAbilityID::IdMarch
-			                                 ? EachSquad->MarchToLocation(FormationLocation, !bIsHoldingShift)
-			                                 : EachSquad->PatrolToLocation(FormationLocation, !bIsHoldingShift);
+		const ECommandQueueError Error = PatrolOrder.SubmitTo(EachSquad, FormationLocation);
 		CommandsExe += Error == ECommandQueueError::NoError;
 	}
 	const bool bResetAllPlacementEffects = !bIsHoldingShift;
@@ -6608,20 +6702,22 @@ void ACPPController::ActionButtonThrowGrenade(const FVector& ClickedLocation,
 
 	int32 CommandsExe = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder GrenadeOrder(*this, ERTSUnitOrderKind::ThrowGrenade, bResetCommandQueueFirst);
+	GrenadeOrder.Command.CustomType = static_cast<int32>(GrenadeAbilityType);
 
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->ThrowGrenade(ClickedLocation, bResetCommandQueueFirst, GrenadeAbilityType)
+		CommandsExe += GrenadeOrder.SubmitTo(EachSquad, ClickedLocation)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->ThrowGrenade(ClickedLocation, bResetCommandQueueFirst, GrenadeAbilityType)
+		CommandsExe += GrenadeOrder.SubmitTo(EachPawn, ClickedLocation)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->ThrowGrenade(ClickedLocation, bResetCommandQueueFirst, GrenadeAbilityType)
+		CommandsExe += GrenadeOrder.SubmitTo(EachActor, ClickedLocation)
 			== ECommandQueueError::NoError;
 	}
 
@@ -6638,20 +6734,22 @@ void ACPPController::ActionButtonAimAbility(const FVector& ClickedLocation, cons
 
 	int32 CommandsExe = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder AimOrder(*this, ERTSUnitOrderKind::AimAbility, bResetCommandQueueFirst);
+	AimOrder.Command.CustomType = static_cast<int32>(AimAbilityType);
 
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->AimAbility(ClickedLocation, bResetCommandQueueFirst, AimAbilityType)
+		CommandsExe += AimOrder.SubmitTo(EachSquad, ClickedLocation)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->AimAbility(ClickedLocation, bResetCommandQueueFirst, AimAbilityType)
+		CommandsExe += AimOrder.SubmitTo(EachPawn, ClickedLocation)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->AimAbility(ClickedLocation, bResetCommandQueueFirst, AimAbilityType)
+		CommandsExe += AimOrder.SubmitTo(EachActor, ClickedLocation)
 			== ECommandQueueError::NoError;
 	}
 
@@ -6671,6 +6769,9 @@ void ACPPController::ActionButtonAttachedWeaponAbility(
 	int32 AbilityNotInRangeCount = 0;
 	int32 AttemptedCount = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder AttachedWeaponOrder(
+		*this, ERTSUnitOrderKind::FireAttachedWeaponAbility, bResetCommandQueueFirst);
+	AttachedWeaponOrder.Command.CustomType = static_cast<int32>(AttachedWeaponAbilityType);
 
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
@@ -6679,8 +6780,7 @@ void ACPPController::ActionButtonAttachedWeaponAbility(
 			continue;
 		}
 
-		const ECommandQueueError Result = EachPawn->FireAttachedWeaponAbility(
-			ClickedLocation, bResetCommandQueueFirst, AttachedWeaponAbilityType);
+		const ECommandQueueError Result = AttachedWeaponOrder.SubmitTo(EachPawn, ClickedLocation);
 		AttemptedCount++;
 		CommandsExe += Result == ECommandQueueError::NoError;
 		AbilityNotInRangeCount += Result == ECommandQueueError::AbilityNotInCastRange;
@@ -6693,8 +6793,7 @@ void ACPPController::ActionButtonAttachedWeaponAbility(
 			continue;
 		}
 
-		const ECommandQueueError Result = EachActor->FireAttachedWeaponAbility(
-			ClickedLocation, bResetCommandQueueFirst, AttachedWeaponAbilityType);
+		const ECommandQueueError Result = AttachedWeaponOrder.SubmitTo(EachActor, ClickedLocation);
 		AttemptedCount++;
 		CommandsExe += Result == ECommandQueueError::NoError;
 		AbilityNotInRangeCount += Result == ECommandQueueError::AbilityNotInCastRange;
@@ -6719,17 +6818,20 @@ void ACPPController::ActionButtonAttachedWeaponAbility(
 void ACPPController::DirectActionButtonStop()
 {
 	EnsureSelectionsAreRTSValid();
+	// StopCommand takes no queue flag.
+	constexpr bool bResetQueue = false;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder StopOrder(*this, ERTSUnitOrderKind::StopCommand, bResetQueue);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		EachSquad->StopCommand();
+		StopOrder.SubmitTo(EachSquad);
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		EachPawn->StopCommand();
+		StopOrder.SubmitTo(EachPawn);
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		EachActor->StopCommand();
+		StopOrder.SubmitTo(EachActor);
 	}
 	PlayVoiceLineForPrimarySelected(FRTS_VoiceLineHelpers::GetVoiceLineFromAbility(EAbilityID::IdStop),
 	                                false, true);
@@ -6739,13 +6841,14 @@ void ACPPController::DirectActionButtonDigIn()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder DigInOrder(*this, ERTSUnitOrderKind::DigIn, !bIsHoldingShift);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->DigIn(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += DigInOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->DigIn(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += DigInOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	if (CommandsExe > 0)
 	{
@@ -6757,9 +6860,10 @@ void ACPPController::DirectActionButtonDigIn()
 void ACPPController::DirectActionButtonReinforce()
 {
 	EnsureSelectionsAreRTSValid();
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ReinforceOrder(*this, ERTSUnitOrderKind::Reinforce, !bIsHoldingShift);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		EachSquad->Reinforce(!bIsHoldingShift);
+		ReinforceOrder.SubmitTo(EachSquad);
 	}
 	PlayVoiceLineForPrimarySelected(FRTS_VoiceLineHelpers::GetVoiceLineFromAbility(EAbilityID::IdReinforceSquad),
 	                                false);
@@ -6789,10 +6893,11 @@ void ACPPController::DirectActionButtonResearchTechnology(const ETechnology Tech
 	}
 
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
-	const ECommandQueueError CommandQueueError = PrimarySelectedCommands->ResearchTechnology(
-		Technology,
-		ResearchTechnologyComp->GetRequiredTechnologiesForCurrentTechnology(),
-		bResetCommandQueueFirst);
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ResearchOrder(
+		*this, ERTSUnitOrderKind::ResearchTechnology, bResetCommandQueueFirst);
+	ResearchOrder.Command.CustomType = static_cast<int32>(Technology);
+	ResearchOrder.Command.RequiredTechnologies = ResearchTechnologyComp->GetRequiredTechnologiesForCurrentTechnology();
+	const ECommandQueueError CommandQueueError = ResearchOrder.SubmitTo(PrimarySelectedUnit);
 
 	if (CommandQueueError == ECommandQueueError::NoError)
 	{
@@ -6833,13 +6938,14 @@ void ACPPController::DirectionActionButtonFireRockets()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder FireRocketsOrder(*this, ERTSUnitOrderKind::FireRockets, !bIsHoldingShift);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->FireRockets(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += FireRocketsOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->FireRockets(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += FireRocketsOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	if (CommandsExe > 0)
 	{
@@ -6852,13 +6958,14 @@ void ACPPController::DirectActionButtonCancelRocketFire()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CancelRocketsOrder(*this, ERTSUnitOrderKind::CancelFireRockets, !bIsHoldingShift);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->CancelFireRockets(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += CancelRocketsOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->CancelFireRockets(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += CancelRocketsOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	if (CommandsExe > 0)
 	{
@@ -6871,6 +6978,7 @@ void ACPPController::DirectActionButtonReturnToBase()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ReturnToBaseOrder(*this, ERTSUnitOrderKind::ReturnToBase, !bIsHoldingShift);
 	for (auto EachPawn : TSelectedPawnMasters)
 	{
 		AAircraftMaster* Aircraft = Cast<AAircraftMaster>(EachPawn);
@@ -6878,7 +6986,7 @@ void ACPPController::DirectActionButtonReturnToBase()
 		{
 			continue;
 		}
-		CommandsExe += Aircraft->ReturnToBase(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += ReturnToBaseOrder.SubmitTo(Aircraft) == ECommandQueueError::NoError;
 	}
 
 	if (CommandsExe > 0)
@@ -6918,13 +7026,14 @@ void ACPPController::DirectActionButtonRetreat()
 
 	int32 CommandsExe = 0;
 	const bool bResetQueue = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder RetreatOrder(*this, ERTSUnitOrderKind::RetreatToLocation, bResetQueue);
 	for (ASquadController* EachSquad : TempArray)
 	{
 		if (not RTSFunctionLibrary::RTSIsValid(EachSquad))
 		{
 			continue;
 		}
-		CommandsExe += EachSquad->RetreatToLocation(RetreatLocation, bResetQueue) ==
+		CommandsExe += RetreatOrder.SubmitTo(EachSquad, RetreatLocation) ==
 			ECommandQueueError::NoError;
 	}
 
@@ -6947,6 +7056,7 @@ void ACPPController::DirectActionButtonExitCargo()
 
 	int32 CommandsExe = 0;
 	const bool bResetQueue = !bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ExitCargoOrder(*this, ERTSUnitOrderKind::ExitCargo, bResetQueue);
 
 	// Exit cargo is a squad-driven action (infantry squads leaving a carrier),
 	// so we issue it to selected squads.
@@ -6956,7 +7066,7 @@ void ACPPController::DirectActionButtonExitCargo()
 		{
 			continue;
 		}
-		CommandsExe += (EachSquad->ExitCargo(bResetQueue) == ECommandQueueError::NoError);
+		CommandsExe += (ExitCargoOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError);
 	}
 
 	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
@@ -6966,7 +7076,7 @@ void ACPPController::DirectActionButtonExitCargo()
 			continue;
 		}
 
-		CommandsExe += EachPawn->ExitCargo(bResetQueue) == ECommandQueueError::NoError;
+		CommandsExe += ExitCargoOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 
 	// Buildings the player holds with soldiers inside empty themselves the same way.
@@ -6977,7 +7087,7 @@ void ACPPController::DirectActionButtonExitCargo()
 			continue;
 		}
 
-		CommandsExe += EachActor->ExitCargo(bResetQueue) == ECommandQueueError::NoError;
+		CommandsExe += ExitCargoOrder.SubmitTo(EachActor) == ECommandQueueError::NoError;
 	}
 
 	// Optional VO feedback if something actually executed.
@@ -6994,6 +7104,7 @@ void ACPPController::DirectActionButtonDetachTow()
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExecuted = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder DetachTowOrder(*this, ERTSUnitOrderKind::DetachTow, bResetCommandQueueFirst);
 
 	for (ASquadController* EachSquad : TSelectedSquadControllers)
 	{
@@ -7002,7 +7113,7 @@ void ACPPController::DirectActionButtonDetachTow()
 			continue;
 		}
 
-		CommandsExecuted += EachSquad->DetachTow(bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExecuted += DetachTowOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 
 	for (AActor* EachPawn : TSelectedPawnMasters)
@@ -7013,7 +7124,7 @@ void ACPPController::DirectActionButtonDetachTow()
 			continue;
 		}
 
-		CommandsExecuted += SelectedTank->DetachTow(bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExecuted += DetachTowOrder.SubmitTo(SelectedTank) == ECommandQueueError::NoError;
 	}
 
 	if (CommandsExecuted > 0)
@@ -7029,6 +7140,7 @@ void ACPPController::DirectActionButtonActivateShield()
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExecuted = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ShieldOrder(*this, ERTSUnitOrderKind::ActivateShield, bResetCommandQueueFirst);
 
 	for (ASelectablePawnMaster* SelectedPawn : TSelectedPawnMasters)
 	{
@@ -7037,7 +7149,7 @@ void ACPPController::DirectActionButtonActivateShield()
 			continue;
 		}
 
-		CommandsExecuted += SelectedPawn->ActivateShield(bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExecuted += ShieldOrder.SubmitTo(SelectedPawn) == ECommandQueueError::NoError;
 	}
 
 	if (CommandsExecuted <= 0)
@@ -7054,13 +7166,14 @@ void ACPPController::DirectActionButtonBreakCover()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder BreakCoverOrder(*this, ERTSUnitOrderKind::BreakCover, !bIsHoldingShift);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->BreakCover(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += BreakCoverOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->BreakCover(!bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += BreakCoverOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	if (CommandsExe > 0)
 	{
@@ -7073,9 +7186,10 @@ void ACPPController::DirectActionButtonEnterCoverAndHold()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExecuted = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CoverOrder(*this, ERTSUnitOrderKind::EnterCoverAndHold, not bIsHoldingShift);
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExecuted += EachSquad->EnterCoverAndHold(not bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExecuted += CoverOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	if (CommandsExecuted > 0)
 	{
@@ -7102,20 +7216,23 @@ void ACPPController::DirectActionButtonCancelThrowGrenade(const EGrenadeAbilityT
 
 	int32 CommandsExe = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CancelGrenadeOrder(
+		*this, ERTSUnitOrderKind::CancelThrowingGrenade, bResetCommandQueueFirst);
+	CancelGrenadeOrder.Command.CustomType = static_cast<int32>(GrenadeAbilityType);
 
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->CancelThrowingGrenade(bResetCommandQueueFirst, GrenadeAbilityType)
+		CommandsExe += CancelGrenadeOrder.SubmitTo(EachSquad)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->CancelThrowingGrenade(bResetCommandQueueFirst, GrenadeAbilityType)
+		CommandsExe += CancelGrenadeOrder.SubmitTo(EachPawn)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->CancelThrowingGrenade(bResetCommandQueueFirst, GrenadeAbilityType)
+		CommandsExe += CancelGrenadeOrder.SubmitTo(EachActor)
 			== ECommandQueueError::NoError;
 	}
 
@@ -7231,20 +7348,23 @@ void ACPPController::DirectActionButtonCancelAimAbility(const EAimAbilityType Ai
 
 	int32 CommandsExe = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CancelAimOrder(
+		*this, ERTSUnitOrderKind::CancelAimAbility, bResetCommandQueueFirst);
+	CancelAimOrder.Command.CustomType = static_cast<int32>(AimAbilityType);
 
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->CancelAimAbility(bResetCommandQueueFirst, AimAbilityType)
+		CommandsExe += CancelAimOrder.SubmitTo(EachSquad)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->CancelAimAbility(bResetCommandQueueFirst, AimAbilityType)
+		CommandsExe += CancelAimOrder.SubmitTo(EachPawn)
 			== ECommandQueueError::NoError;
 	}
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->CancelAimAbility(bResetCommandQueueFirst, AimAbilityType)
+		CommandsExe += CancelAimOrder.SubmitTo(EachActor)
 			== ECommandQueueError::NoError;
 	}
 
@@ -7262,16 +7382,18 @@ void ACPPController::DirectActionButtonSwapTurret(const ETurretSwapAbility Turre
 
 	int32 CommandsExecuted = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder SwapTurretOrder(*this, ERTSUnitOrderKind::SwapTurret, bResetCommandQueueFirst);
+	SwapTurretOrder.Command.CustomType = static_cast<int32>(TurretSwapAbilityType);
 
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExecuted += EachPawn->SwapTurret(bResetCommandQueueFirst, TurretSwapAbilityType)
+		CommandsExecuted += SwapTurretOrder.SubmitTo(EachPawn)
 			== ECommandQueueError::NoError;
 	}
 
 	for (const auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExecuted += EachActor->SwapTurret(bResetCommandQueueFirst, TurretSwapAbilityType)
+		CommandsExecuted += SwapTurretOrder.SubmitTo(EachActor)
 			== ECommandQueueError::NoError;
 	}
 
@@ -7286,17 +7408,19 @@ void ACPPController::DirectActionButtonBehaviourAbility(const EBehaviourAbilityT
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder BehaviourOrder(*this, ERTSUnitOrderKind::ActivateBehaviourAbility, !bIsHoldingShift);
+	BehaviourOrder.Command.CustomType = static_cast<int32>(Type);
 	for (auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->ActivateBehaviourAbility(Type, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += BehaviourOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->ActivateBehaviourAbility(Type, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += BehaviourOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	for (auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->ActivateBehaviourAbility(Type, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += BehaviourOrder.SubmitTo(EachActor) == ECommandQueueError::NoError;
 	}
 	if (CommandsExe > 0)
 	{
@@ -7309,17 +7433,19 @@ void ACPPController::DirectActionButtonActivateModeAbility(const EModeAbilityTyp
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ModeOrder(*this, ERTSUnitOrderKind::ActivateModeAbility, !bIsHoldingShift);
+	ModeOrder.Command.CustomType = static_cast<int32>(ModeType);
 	for (auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->ActivateModeAbility(ModeType, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += ModeOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->ActivateModeAbility(ModeType, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += ModeOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	for (auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->ActivateModeAbility(ModeType, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += ModeOrder.SubmitTo(EachActor) == ECommandQueueError::NoError;
 	}
 
 	if (CommandsExe > 0)
@@ -7334,17 +7460,19 @@ void ACPPController::DirectActionButtonDisableModeAbility(const EModeAbilityType
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder DisableModeOrder(*this, ERTSUnitOrderKind::DisableModeAbility, !bIsHoldingShift);
+	DisableModeOrder.Command.CustomType = static_cast<int32>(ModeType);
 	for (auto EachSquad : TSelectedSquadControllers)
 	{
-		CommandsExe += EachSquad->DisableModeAbility(ModeType, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += DisableModeOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	for (auto EachPawn : TSelectedPawnMasters)
 	{
-		CommandsExe += EachPawn->DisableModeAbility(ModeType, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += DisableModeOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 	}
 	for (auto EachActor : TSelectedActorsMasters)
 	{
-		CommandsExe += EachActor->DisableModeAbility(ModeType, !bIsHoldingShift) == ECommandQueueError::NoError;
+		CommandsExe += DisableModeOrder.SubmitTo(EachActor) == ECommandQueueError::NoError;
 	}
 
 	if (CommandsExe > 0)
@@ -7359,11 +7487,12 @@ void ACPPController::DirectActionButtonReturnCargo()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder ReturnCargoOrder(*this, ERTSUnitOrderKind::ReturnCargo, not bIsHoldingShift);
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
 		if (EachPawn->GetIsHarvester())
 		{
-			CommandsExe += EachPawn->ReturnCargo(not bIsHoldingShift) == ECommandQueueError::NoError;
+			CommandsExe += ReturnCargoOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 		}
 	}
 	if (CommandsExe > 0)
@@ -7380,11 +7509,12 @@ void ACPPController::DirectActionButtonProne()
 
 void ACPPController::DirectActionButtonSwitchWeapon()
 {
+	PlayerUnitOrderHelpers::FPlayerUnitOrder SwitchWeaponsOrder(*this, ERTSUnitOrderKind::SwitchWeapons, !bIsHoldingShift);
 	for (auto EachSquad : TSelectedSquadControllers)
 	{
 		if (EachSquad->HasSquadSecondaryWeapons())
 		{
-			EachSquad->SwitchWeapons(!bIsHoldingShift);
+			SwitchWeaponsOrder.SubmitTo(EachSquad);
 		}
 	}
 }
@@ -10028,7 +10158,11 @@ uint32 ACPPController::IssueOrderTowActor_ClickedTowVehicle(AActor* TowTargetAct
 		const ETowedActorTarget TowSubtype = SelectedActor->IsA(ATeamWeapon::StaticClass())
 			                                     ? ETowedActorTarget::TowTeamWeapon
 			                                     : ETowedActorTarget::TowVehicle;
-		if (TowVehicle->TowActor(SelectedActor, TowSubtype, not bIsHoldingShift) == ECommandQueueError::NoError)
+		// The clicked vehicle gets the order; the selected unit is its target.
+		PlayerUnitOrderHelpers::FPlayerUnitOrder TowOrder(*this, ERTSUnitOrderKind::TowActor, not bIsHoldingShift);
+		TowOrder.Command.Target.Actor = SelectedActor;
+		TowOrder.Command.CustomType = static_cast<int32>(TowSubtype);
+		if (TowOrder.SubmitTo(TowVehicle) == ECommandQueueError::NoError)
 		{
 			return 1;
 		}
@@ -10117,6 +10251,9 @@ uint32 ACPPController::IssueOrderTowActor_ClickedTowableActor(AActor* TowTargetA
 	}
 
 	OutAbilityActivated = EAbilityID::IdTowActor;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder TowOrder(*this, ERTSUnitOrderKind::TowActor, not bIsHoldingShift);
+	TowOrder.Command.Target.Actor = TowTargetActor;
+	TowOrder.Command.CustomType = static_cast<int32>(TowSubtype);
 
 	for (AActor* SelectedActor : TSelectedPawnMasters)
 	{
@@ -10132,7 +10269,7 @@ uint32 ACPPController::IssueOrderTowActor_ClickedTowableActor(AActor* TowTargetA
 			continue;
 		}
 
-		if (SelectedTank->TowActor(TowTargetActor, TowSubtype, not bIsHoldingShift) == ECommandQueueError::NoError)
+		if (TowOrder.SubmitTo(SelectedTank) == ECommandQueueError::NoError)
 		{
 			return 1;
 		}
@@ -10199,13 +10336,16 @@ void ACPPController::DirectActionButtonCancelHeal()
 {
 	EnsureSelectionsAreRTSValid();
 	int32 CommandsExecuted = 0;
+	// CancelHeal takes no queue flag.
+	constexpr bool bResetQueue = false;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CancelHealOrder(*this, ERTSUnitOrderKind::CancelHeal, bResetQueue);
 	for (ASquadController* EachSquad : TSelectedSquadControllers)
 	{
 		if (not RTSFunctionLibrary::RTSIsValid(EachSquad))
 		{
 			continue;
 		}
-		CommandsExecuted += EachSquad->CancelHeal() == ECommandQueueError::NoError;
+		CommandsExecuted += CancelHealOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 
 	if (CommandsExecuted > 0)
@@ -10225,6 +10365,8 @@ void ACPPController::ActionButtonHeal(AActor* ClickedActor)
 	EnsureSelectionsAreRTSValid();
 	uint32 CommandsExecuted = 0;
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder HealOrder(*this, ERTSUnitOrderKind::HealTarget, bResetCommandQueueFirst);
+	HealOrder.Command.Target.Actor = ClickedActor;
 	for (ASquadController* EachSquad : TSelectedSquadControllers)
 	{
 		if (not RTSFunctionLibrary::RTSIsValid(EachSquad))
@@ -10232,7 +10374,7 @@ void ACPPController::ActionButtonHeal(AActor* ClickedActor)
 			continue;
 		}
 		// Squads without the heal ability, and so without medics, refuse the order.
-		CommandsExecuted += EachSquad->HealTarget(ClickedActor, bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExecuted += HealOrder.SubmitTo(EachSquad) == ECommandQueueError::NoError;
 	}
 	const bool bResetAllPlacementEffects = not bIsHoldingShift;
 	constexpr bool bForcePlayVoiceLine = false;
@@ -10247,6 +10389,8 @@ void ACPPController::DirectActionButtonCrewRepair(const ECrewRepairAbilityType S
 	int32 CommandsExecuted = 0;
 	// EnableRepair follows normal queue semantics; DisableRepair is immediate regardless of Shift.
 	const bool bResetCommandQueueFirst = not bIsHoldingShift;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CrewRepairOrder(*this, ERTSUnitOrderKind::CrewRepair, bResetCommandQueueFirst);
+	CrewRepairOrder.Command.CustomType = static_cast<int32>(Subtype);
 
 	for (AActor* EachPawn : TSelectedPawnMasters)
 	{
@@ -10256,7 +10400,7 @@ void ACPPController::DirectActionButtonCrewRepair(const ECrewRepairAbilityType S
 			continue;
 		}
 
-		CommandsExecuted += SelectedTank->CrewRepair(Subtype, bResetCommandQueueFirst) == ECommandQueueError::NoError;
+		CommandsExecuted += CrewRepairOrder.SubmitTo(SelectedTank) == ECommandQueueError::NoError;
 	}
 
 	if (CommandsExecuted > 0)

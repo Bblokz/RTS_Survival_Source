@@ -11,6 +11,8 @@
 
 class ACPPController;
 class ANomadicVehicle;
+class ASquadController;
+class ASquadUnit;
 class UTrainerComponent;
 class UW_TrainingItem;
 
@@ -42,6 +44,19 @@ enum class EPlayerInputTestCase : uint8
 	RallyPoint,
 	Research,
 	Sell,
+	SquadMove,
+	SquadAttack,
+	AttackGround,
+	ReverseMove,
+	SquadPatrol,
+	ShiftQueueMixed,
+	SquadAndTankMove,
+	Harvest,
+	Repair,
+	Cargo,
+	SwitchWeapon,
+	DigInBreakCover,
+	Retreat,
 	Done
 };
 
@@ -186,6 +201,80 @@ private:
 	bool GetIsSellConfirmDialogOpen() const;
 	bool PressSellConfirm() const;
 
+	// ---- Order cases: flow and shared helpers ----
+	void TickCurrentOrderCase();
+	FString GetOrderCaseName() const;
+	/** @brief Idles the squad, the harvester and the transport of the order cases, as the reset does for the tanks. */
+	void ResetOrderUnits();
+	/** @brief Removes what one order case spawned for itself and heals the tank the repair case damaged. */
+	void CleanUpOrderCaseActors();
+	/** @return Whether Candidate is, or hangs under, the harvester, its resource or the transport. */
+	bool GetIsPartOfOrderUnit(const AActor* Candidate) const;
+	bool GetIsWorldLocationOnScreen(const FVector& WorldLocation) const;
+	/**
+	 * @brief Ground spots of the unit field that are on screen and clear of every test unit, the clearest first:
+	 * the order cases add units to the field, so their clicks and spawns cannot use fixed spots.
+	 * @param ClearanceCm Least distance to any test unit.
+	 * @param OutSpots The spots, sorted by their distance to the nearest unit.
+	 */
+	void CollectFreeFieldSpots(const float ClearanceCm, TArray<FVector>& OutSpots) const;
+	bool PickFreeFieldSpot(const float ClearanceCm, FVector& OutSpot) const;
+	/** @return Whether the cursor now rests on open ground of the unit field; OutHitLocation is that ground. */
+	bool PointCursorAtFreeGround(FVector& OutHitLocation, FString& OutReason);
+	/** @return False when the unit's card lacks the ability or the controller lacks the hotkey function. */
+	bool PressActionButtonOf(AActor* Unit, const EAbilityID Ability, FString& OutReason) const;
+	bool SpawnOrderCaseEnemy();
+	/**
+	 * @brief Spawns the squad when there is none and waits until its soldiers are loaded and settled.
+	 * @return True once the squad can take orders; false while waiting and after a setup failure, which has
+	 * then already moved on to the next case.
+	 */
+	bool TickSquadReady();
+	TArray<ASquadUnit*> GetSquadSoldiers() const;
+	FVector GetSquadLocation() const;
+	/** @return False after a setup failure: the squad could not be selected through one of its soldiers. */
+	bool SelectSquadOrFailSetup();
+
+	// ---- Order cases: vehicles ----
+	void TickCase_AttackGround();
+	void TickCase_ReverseMove();
+	void ArmedGroundOrder_IssueAndCheck(AActor& Unit, const EAbilityID Ability, const float ToleranceCm);
+	void TickCase_ShiftQueueMixed();
+	void ShiftQueueMixed_IssueAndCheck(AActor& Tank, AActor& Enemy);
+	void TickCase_Harvest();
+	bool Harvest_SpawnHarvesterAndResource();
+	void Harvest_IssueAndCheck(AActor& Harvester, AActor& Resource);
+	void TickCase_DigInBreakCover();
+	void DigIn_PressAndCheck(AActor& Tank);
+	void BreakCover_Press(AActor& Tank);
+	void BreakCover_Check(AActor& Tank);
+
+	// ---- Order cases: squad ----
+	void TickCase_SquadMove();
+	void SquadMove_SelectByClick();
+	void SquadMove_IssueAndCheck();
+	void TickCase_SquadAttack();
+	void SquadAttack_IssueAndCheck(AActor& Enemy);
+	void TickCase_SquadPatrol();
+	void TickCase_SquadAndTankMove();
+	void SquadAndTankMove_IssueAndCheck(AActor& Tank);
+	void TickCase_Repair();
+	void Repair_RightClickAndCheck(AActor& Tank);
+	void Repair_ButtonClickAndCheck(AActor& Tank);
+	void CheckRepairOrderOfSquad(const AActor& Tank, const FString& CheckName);
+	void TickCase_Cargo();
+	void Cargo_SpawnTransport();
+	void Cargo_EnterAndCheck(AActor& Transport);
+	void Cargo_WaitUntilBoarded(AActor& Transport);
+	void Cargo_PressExit(AActor& Transport);
+	void Cargo_CheckExit(AActor& Transport);
+	bool GetIsSquadInsideCargo() const;
+	void TickCase_SwitchWeapon();
+	void TickCase_Retreat();
+	/** @return False after a setup failure: the controller knows no HQ and the test has none to give it. */
+	bool Retreat_EnsureHeadquarters();
+	void Retreat_PressAndCheck();
+
 	UPROPERTY()
 	TWeakObjectPtr<ANomadicVehicle> M_Headquarters;
 
@@ -201,6 +290,20 @@ private:
 	// Spawned for the attack case only and removed when that case ends.
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_Enemy;
+
+	// The infantry squad of the order cases: spawned by the first case that needs it and kept until the end.
+	UPROPERTY()
+	TWeakObjectPtr<ASquadController> M_Squad;
+
+	// Each spawned by one order case and removed when that case ends.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_Harvester;
+
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_Resource;
+
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_Transport;
 
 	EPlayerInputTestStage M_Stage = EPlayerInputTestStage::WaitingForStart;
 	EPlayerInputTestCase M_Case = EPlayerInputTestCase::ClickSelect;
@@ -238,6 +341,9 @@ private:
 	EAbilityID M_ArmedAbility = EAbilityID::IdNoAbility;
 	FTrainingOption M_TrainOption;
 	TMap<ERTSResourceType, int32> M_ResourcesBefore;
+	double M_SquadSpawnRealSeconds = 0.0;
+	// The repair case lowers the second tank's health; the case's cleanup puts it back.
+	bool bM_IsRepairTargetDamaged = false;
 
 	int32 M_PassedChecks = 0;
 	int32 M_FailedChecks = 0;
