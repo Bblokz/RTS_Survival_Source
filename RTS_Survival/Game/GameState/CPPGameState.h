@@ -8,6 +8,7 @@
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 #include "RTS_Survival/Game/GameSettings/RTSGameSettings.h"
 #include "RTS_Survival/Game/GameUpdateComponent/RTSGameSettingsHandler.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/RocketAbilityTypes.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRocketsData/AttachedRocketsData.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/RTSExperienceLevels.h"
@@ -70,6 +71,44 @@ struct FFieldDefenseCostSource
 {
 	TWeakObjectPtr<const AActor> Source;
 	float CostMlt = 1.f;
+};
+
+/**
+ * @brief One set of the unit stat tables ACPPGameState keeps per kind, for a player whose stats went their own way.
+ * The game state's player and enemy maps are the first two sets; this holds the same nine maps for a further one.
+ */
+USTRUCT()
+struct FGameStateStatTableSet
+{
+	GENERATED_BODY()
+
+	// Copied from another set at runtime only; never saved, like the game state's own weapon maps.
+	UPROPERTY(SkipSerialization)
+	TMap<EWeaponName, FWeaponData> WeaponData;
+
+	UPROPERTY()
+	TMap<ETankSubtype, FTankData> TankData;
+
+	UPROPERTY()
+	TMap<EStandaloneTurretSubtype, FStandaloneTurretData> StandaloneTurretData;
+
+	UPROPERTY()
+	TMap<EAircraftSubtype, FAircraftData> AircraftData;
+
+	UPROPERTY()
+	TMap<ENomadicSubtype, FNomadicData> NomadicData;
+
+	UPROPERTY()
+	TMap<ESquadSubtype, FSquadData> SquadData;
+
+	UPROPERTY()
+	TMap<EBuildingExpansionType, FBxpData> BxpData;
+
+	UPROPERTY()
+	TMap<EDigInType, FDigInData> DigInData;
+
+	UPROPERTY()
+	TMap<ERocketAbility, FAttachedRocketsData> AttachedRocketData;
 };
 
 /** @brief Supplies shared unit and weapon balance data and coordinates match-wide gameplay managers. */
@@ -180,6 +219,16 @@ public:
 	FAttachedRocketsData GetAttachedRocketDataOfPlayer(const int32 PlayerOwningRocket,
 		const ERocketAbility RocketType) const;
 
+	/**
+	 * @brief Expansion data from the stat tables of the owning player, so every player slot can be asked the same way.
+	 * @param PlayerOwningBxp Owner of the expansion; only player 1 gets the field defense discount.
+	 * @param BxpType Expansion whose data is requested.
+	 * @param BxpRequesting Only named in the error report; may be null.
+	 * @return Configured data, or an empty struct after reporting a missing type.
+	 */
+	FBxpData GetBxpDataOfPlayer(const int32 PlayerOwningBxp, const EBuildingExpansionType BxpType,
+	                            ABuildingExpansion* BxpRequesting) const;
+
 	// Field defenses come back at the price the player pays right now (see GetPlayerFieldDefenseCostMlt).
 	FBxpData GetPlayerBxpData(const EBuildingExpansionType BxpType, ABuildingExpansion* BxpRequesting) const;
 
@@ -256,8 +305,22 @@ protected:
 
 	
 private:
+	// Picks the stat table set of a player and gives a player its own set; defined in the .cpp so it adds no
+	// exported functions to this class.
+	friend struct FCPPGameStateStatTableAccess;
+
 	// For when regular weapon data is not found.
 	FWeaponData DefaultWeapon;
+
+	// Which set of stat tables each owner reads, indexed by player number. Set 0 = the M_TPlayer... maps, set 1 = the
+	// M_TEnemy... maps, sets 2 and 3 = M_ExtraStatTableSets. Player 1 owns set 0; players 2-4 and the neutral owner
+	// start on set 1. Owners outside this array (unset 222) always read set 1.
+	uint8 M_StatTableSetOfSlot[RTSPlayers::PlayerArraySize] = {1, 0, 1, 1, 1};
+
+	// Empty until one of players 2-4 gets stats that differ from the set it shares (see M_StatTableSetOfSlot). Runtime
+	// data only: never saved.
+	UPROPERTY(SkipSerialization)
+	FGameStateStatTableSet M_ExtraStatTableSets[2];
 
 	// Contains the arrays of resource components on the map and the resource
 	// drop off components of the player.
@@ -439,7 +502,8 @@ FBxpOptionData InitBxpOptionEntry(const EBuildingExpansionType Type,
 	UPROPERTY()
 	TMap<EBuildingExpansionType, FBxpData> M_TEnemyBxpDataHashMap;
 
-	// The player's built expansions that make field defenses cheaper; GetPlayerBxpData applies the lowest multiplier.
+	// The player's built expansions that make field defenses cheaper; GetBxpDataOfPlayer applies the lowest multiplier
+	// for player 1.
 	TArray<FFieldDefenseCostSource> M_PlayerFieldDefenseCostSources;
 
 	void RemoveStaleFieldDefenseCostSources();

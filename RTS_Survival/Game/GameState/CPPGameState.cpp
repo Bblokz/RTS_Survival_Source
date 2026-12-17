@@ -148,22 +148,205 @@ void ACPPGameState::StartClock()
 	bM_IsClockRunning = true;
 }
 
+namespace StatTableSets
+{
+	// Set 0 = the M_TPlayer... maps, set 1 = the M_TEnemy... maps, from FirstExtraSet on = M_ExtraStatTableSets.
+	constexpr uint8 PlayerSet = 0;
+	constexpr uint8 SharedSet = 1;
+	constexpr uint8 FirstExtraSet = 2;
+	constexpr uint8 ExtraSetCount = 2;
+
+	static_assert(RTSPlayers::HumanPlayer == 1 && RTSPlayers::PlayerArraySize == 5,
+	              "The initial values of ACPPGameState::M_StatTableSetOfSlot are written out for players 0-4.");
+	// The last AI player still on the shared set keeps it, so one extra set fewer than AI players is enough.
+	static_assert(RTSPlayers::MaxPlayers - RTSPlayers::FirstAIPlayer == ExtraSetCount,
+	              "ACPPGameState::M_ExtraStatTableSets needs one set per AI player but one.");
+
+	/** @return The word the stat table error reports use for this owner. */
+	const TCHAR* GetOwnerLabel(const int32 Player)
+	{
+		return Player == RTSPlayers::HumanPlayer ? TEXT("player") : TEXT("enemy");
+	}
+}
+
+/**
+ * @brief Picks the stat table map a player reads, per kind of table, and gives a player its own set before a write.
+ * A friend of ACPPGameState that lives in this file only; the Get...Map functions take a const or a mutable game
+ * state and return the map with the same constness.
+ */
+struct FCPPGameStateStatTableAccess
+{
+	static_assert(sizeof(ACPPGameState::M_ExtraStatTableSets) / sizeof(FGameStateStatTableSet)
+	              == StatTableSets::ExtraSetCount, "StatTableSets::ExtraSetCount must match M_ExtraStatTableSets.");
+
+	static uint8 GetSetOfPlayer(const ACPPGameState& GameState, const int32 Player)
+	{
+		// Neutral, unset and any other owner outside 1..MaxPlayers reads the shared set, whatever the players did.
+		return FRTSPlayers::IsValidPlayer(Player) ? GameState.M_StatTableSetOfSlot[Player] : StatTableSets::SharedSet;
+	}
+
+	template <typename GameStateType>
+	static auto& GetWeaponDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerWeaponDataHashMap, GameState.M_TEnemyWeaponDataHashMap,
+		               &FGameStateStatTableSet::WeaponData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetTankDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerTankDataHashMap, GameState.M_TEnemyTankDataHashMap,
+		               &FGameStateStatTableSet::TankData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetStandaloneTurretDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerStandaloneTurretDataHashMap,
+		               GameState.M_TEnemyStandaloneTurretDataHashMap, &FGameStateStatTableSet::StandaloneTurretData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetAircraftDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerAircraftDataHashMap,
+		               GameState.M_TEnemyAircraftDataHashMap, &FGameStateStatTableSet::AircraftData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetNomadicDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerNomadicDataHashMap, GameState.M_TEnemyNomadicDataHashMap,
+		               &FGameStateStatTableSet::NomadicData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetSquadDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerSquadDataHashMap, GameState.M_TEnemySquadDataHashMap,
+		               &FGameStateStatTableSet::SquadData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetBxpDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerBxpDataHashMap, GameState.M_TEnemyBxpDataHashMap,
+		               &FGameStateStatTableSet::BxpData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetDigInDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerDigInDataHashMap, GameState.M_TEnemyDigInDataHashMap,
+		               &FGameStateStatTableSet::DigInData);
+	}
+
+	template <typename GameStateType>
+	static auto& GetAttachedRocketDataMap(GameStateType& GameState, const int32 Player)
+	{
+		return PickMap(GameState, Player, GameState.M_TPlayerAttachedRocketDataHashMap,
+		               GameState.M_EnemyAttachedRocketDataHashMap, &FGameStateStatTableSet::AttachedRocketData);
+	}
+
+	static bool GetIsExtraSetInUse(const ACPPGameState& GameState, const uint8 SetIndex)
+	{
+		for (int32 Slot = RTSPlayers::FirstAIPlayer; Slot <= RTSPlayers::MaxPlayers; ++Slot)
+		{
+			if (GameState.M_StatTableSetOfSlot[Slot] == SetIndex)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @brief Makes sure a write to the stat tables of this player changes nobody else's stats: a player that still
+	 * shares its set with another player gets a copy of all nine maps in a free extra set.
+	 * @param GameState Game state whose tables are about to be written.
+	 * @param Slot Owner about to be written. Player 1 owns its set from the start; owners outside 1..MaxPlayers
+	 * never get a set of their own and keep writing the shared set.
+	 * @return False only when no extra set is left, which the number of players rules out.
+	 */
+	static bool EnsureOwnStatTables(ACPPGameState& GameState, const int32 Slot)
+	{
+		if (not FRTSPlayers::IsValidAIPlayer(Slot) || not GetIsSetSharedWithOtherPlayer(GameState, Slot))
+		{
+			return true;
+		}
+		const uint8 FreeSet = FindFreeExtraSet(GameState);
+		if (FreeSet == StatTableSets::SharedSet)
+		{
+			RTSFunctionLibrary::ReportError(
+				"No free stat table set left to give player " + FString::FromInt(Slot) + " its own stats."
+				"\n At function FCPPGameStateStatTableAccess::EnsureOwnStatTables");
+			return false;
+		}
+		// Read through the selectors before the slot is repointed: they still give the set the player shares.
+		FGameStateStatTableSet& OwnSet = GameState.M_ExtraStatTableSets[FreeSet - StatTableSets::FirstExtraSet];
+		OwnSet.WeaponData = GetWeaponDataMap(GameState, Slot);
+		OwnSet.TankData = GetTankDataMap(GameState, Slot);
+		OwnSet.StandaloneTurretData = GetStandaloneTurretDataMap(GameState, Slot);
+		OwnSet.AircraftData = GetAircraftDataMap(GameState, Slot);
+		OwnSet.NomadicData = GetNomadicDataMap(GameState, Slot);
+		OwnSet.SquadData = GetSquadDataMap(GameState, Slot);
+		OwnSet.BxpData = GetBxpDataMap(GameState, Slot);
+		OwnSet.DigInData = GetDigInDataMap(GameState, Slot);
+		OwnSet.AttachedRocketData = GetAttachedRocketDataMap(GameState, Slot);
+		GameState.M_StatTableSetOfSlot[Slot] = FreeSet;
+		return true;
+	}
+
+private:
+	template <typename GameStateType, typename MapType, typename ExtraMapType>
+	static MapType& PickMap(GameStateType& GameState, const int32 Player, MapType& PlayerMap, MapType& SharedMap,
+	                        ExtraMapType FGameStateStatTableSet::* const ExtraMap)
+	{
+		const uint8 SetIndex = GetSetOfPlayer(GameState, Player);
+		if (SetIndex == StatTableSets::PlayerSet)
+		{
+			return PlayerMap;
+		}
+		if (SetIndex == StatTableSets::SharedSet)
+		{
+			return SharedMap;
+		}
+		return GameState.M_ExtraStatTableSets[SetIndex - StatTableSets::FirstExtraSet].*ExtraMap;
+	}
+
+	// Only the players that can get a set of their own count: the neutral owner reads the shared set for good, so
+	// the last AI player left on it writes it without a copy.
+	static bool GetIsSetSharedWithOtherPlayer(const ACPPGameState& GameState, const int32 Slot)
+	{
+		for (int32 OtherSlot = RTSPlayers::FirstAIPlayer; OtherSlot <= RTSPlayers::MaxPlayers; ++OtherSlot)
+		{
+			if (OtherSlot != Slot && GameState.M_StatTableSetOfSlot[OtherSlot] == GameState.M_StatTableSetOfSlot[Slot])
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** @return Index of an extra set no player reads, or StatTableSets::SharedSet when all are taken. */
+	static uint8 FindFreeExtraSet(const ACPPGameState& GameState)
+	{
+		for (uint8 ExtraIndex = 0; ExtraIndex < StatTableSets::ExtraSetCount; ++ExtraIndex)
+		{
+			const uint8 SetIndex = static_cast<uint8>(StatTableSets::FirstExtraSet + ExtraIndex);
+			if (not GetIsExtraSetInUse(GameState, SetIndex))
+			{
+				return SetIndex;
+			}
+		}
+		return StatTableSets::SharedSet;
+	}
+};
+
 FWeaponData* ACPPGameState::GetWeaponDataOfPlayer(const int32 PlayerOwningWeapon,
                                                   const EWeaponName WeaponName)
 {
-	if (PlayerOwningWeapon == 1)
-	{
-		if (M_TPlayerWeaponDataHashMap.Contains(WeaponName))
-		{
-			return &M_TPlayerWeaponDataHashMap[WeaponName];
-		}
-		return nullptr;
-	}
-	if (M_TEnemyWeaponDataHashMap.Contains(WeaponName))
-	{
-		return &M_TEnemyWeaponDataHashMap[WeaponName];
-	}
-	return nullptr;
+	return FCPPGameStateStatTableAccess::GetWeaponDataMap(*this, PlayerOwningWeapon).Find(WeaponName);
 }
 
 const FWeaponData* ACPPGameState::GetDefaultFallBackWeapon() const
@@ -174,42 +357,37 @@ const FWeaponData* ACPPGameState::GetDefaultFallBackWeapon() const
 bool ACPPGameState::UpgradeWeaponDataForPlayer(const int32 PlayerOwningWeapon, const EWeaponName WeaponName,
                                                const FWeaponData& NewWeaponData)
 {
-	if (PlayerOwningWeapon == 1)
+	if (not FCPPGameStateStatTableAccess::GetWeaponDataMap(*this, PlayerOwningWeapon).Contains(WeaponName))
 	{
-		if (M_TPlayerWeaponDataHashMap.Contains(WeaponName))
-		{
-			M_TPlayerWeaponDataHashMap[WeaponName] = NewWeaponData;
-			return true;
-		}
 		return false;
 	}
-	if (M_TEnemyWeaponDataHashMap.Contains(WeaponName))
+	// Players 2-4 share one set of tables until one of them is written: the write must not reach the others.
+	if (not FCPPGameStateStatTableAccess::EnsureOwnStatTables(*this, PlayerOwningWeapon))
 	{
-		M_TEnemyWeaponDataHashMap[WeaponName] = NewWeaponData;
-		return true;
+		return false;
 	}
-	return false;
+	// Assigned in place: weapons may hold a pointer to their entry (see GetWeaponDataOfPlayer).
+	FWeaponData* const StoredData =
+		FCPPGameStateStatTableAccess::GetWeaponDataMap(*this, PlayerOwningWeapon).Find(WeaponName);
+	if (StoredData == nullptr)
+	{
+		return false;
+	}
+	*StoredData = NewWeaponData;
+	return true;
 }
 
 FTankData ACPPGameState::GetTankDataOfPlayer(const int32 PlayerOwningTank,
                                              const ETankSubtype TankSubtype) const
 {
-	if (PlayerOwningTank == 1)
+	if (const FTankData* const StoredData =
+		FCPPGameStateStatTableAccess::GetTankDataMap(*this, PlayerOwningTank).Find(TankSubtype))
 	{
-		if (M_TPlayerTankDataHashMap.Contains(TankSubtype))
-		{
-			return M_TPlayerTankDataHashMap[TankSubtype];
-		}
-		FString TankName = Global_GetTankSubtypeEnumAsString(TankSubtype);
-		RTSFunctionLibrary::ReportError("Could not find tank data for player tank: " + TankName);
-		return FTankData();
-	}
-	if (M_TEnemyTankDataHashMap.Contains(TankSubtype))
-	{
-		return M_TEnemyTankDataHashMap[TankSubtype];
+		return *StoredData;
 	}
 	FString TankName = Global_GetTankSubtypeEnumAsString(TankSubtype);
-	RTSFunctionLibrary::ReportError("Could not find tank data for enemy tank: " + TankName);
+	RTSFunctionLibrary::ReportError(FString::Printf(
+		TEXT("Could not find tank data for %s tank: %s"), StatTableSets::GetOwnerLabel(PlayerOwningTank), *TankName));
 	return FTankData();
 }
 
@@ -217,11 +395,8 @@ FStandaloneTurretData ACPPGameState::GetStandaloneTurretDataOfPlayer(
 	const int32 PlayerOwningTurret,
 	const EStandaloneTurretSubtype StandaloneTurretSubtype) const
 {
-	constexpr int32 PlayerOwnerIndex = 1;
 	const TMap<EStandaloneTurretSubtype, FStandaloneTurretData>& TurretDataMap =
-		PlayerOwningTurret == PlayerOwnerIndex
-			? M_TPlayerStandaloneTurretDataHashMap
-			: M_TEnemyStandaloneTurretDataHashMap;
+		FCPPGameStateStatTableAccess::GetStandaloneTurretDataMap(*this, PlayerOwningTurret);
 	if (const FStandaloneTurretData* StandaloneTurretData = TurretDataMap.Find(StandaloneTurretSubtype))
 	{
 		return *StandaloneTurretData;
@@ -236,114 +411,87 @@ FStandaloneTurretData ACPPGameState::GetStandaloneTurretDataOfPlayer(
 bool ACPPGameState::UpgradeTankDataForPlayer(const int32 PlayerOwningTank, const ETankSubtype TankSubtype,
                                              const FTankData& NewTankData)
 {
-	if (PlayerOwningTank == 1)
+	if (not FCPPGameStateStatTableAccess::GetTankDataMap(*this, PlayerOwningTank).Contains(TankSubtype))
 	{
-		if (M_TPlayerTankDataHashMap.Contains(TankSubtype))
-		{
-			M_TPlayerTankDataHashMap[TankSubtype] = NewTankData;
-			return true;
-		}
 		return false;
 	}
-	if (M_TEnemyTankDataHashMap.Contains(TankSubtype))
+	// Players 2-4 share one set of tables until one of them is written: the write must not reach the others.
+	if (not FCPPGameStateStatTableAccess::EnsureOwnStatTables(*this, PlayerOwningTank))
 	{
-		M_TEnemyTankDataHashMap[TankSubtype] = NewTankData;
-		return true;
+		return false;
 	}
-	return false;
+	FTankData* const StoredData =
+		FCPPGameStateStatTableAccess::GetTankDataMap(*this, PlayerOwningTank).Find(TankSubtype);
+	if (StoredData == nullptr)
+	{
+		return false;
+	}
+	*StoredData = NewTankData;
+	return true;
 }
 
 FNomadicData ACPPGameState::GetNomadicDataOfPlayer(const int32 PlayerOwningNomadic,
                                                    const ENomadicSubtype NomadicSubtype) const
 {
-	if (PlayerOwningNomadic == 1)
+	if (const FNomadicData* const StoredData =
+		FCPPGameStateStatTableAccess::GetNomadicDataMap(*this, PlayerOwningNomadic).Find(NomadicSubtype))
 	{
-		if (M_TPlayerNomadicDataHashMap.Contains(NomadicSubtype))
-		{
-			return M_TPlayerNomadicDataHashMap[NomadicSubtype];
-		}
-		FString NomadicName = Global_GetNomadicSubtypeEnumAsString(NomadicSubtype);
-		RTSFunctionLibrary::ReportError("Could not find nomadic data for player nomadic: " + NomadicName);
-		return FNomadicData();
-	}
-	if (M_TEnemyNomadicDataHashMap.Contains(NomadicSubtype))
-	{
-		return M_TEnemyNomadicDataHashMap[NomadicSubtype];
+		return *StoredData;
 	}
 	FString NomadicName = Global_GetNomadicSubtypeEnumAsString(NomadicSubtype);
-	RTSFunctionLibrary::ReportError("Could not find nomadic data for enemy nomadic: " + NomadicName);
+	RTSFunctionLibrary::ReportError(FString::Printf(
+		TEXT("Could not find nomadic data for %s nomadic: %s"), StatTableSets::GetOwnerLabel(PlayerOwningNomadic), *NomadicName));
 	return FNomadicData();
 }
 
 FSquadData ACPPGameState::GetSquadDataOfPlayer(const int32 PlayerOwningSquad, const ESquadSubtype SquadSubtype) const
 {
-	if (PlayerOwningSquad == 1)
+	if (const FSquadData* const StoredData =
+		FCPPGameStateStatTableAccess::GetSquadDataMap(*this, PlayerOwningSquad).Find(SquadSubtype))
 	{
-		if (M_TPlayerSquadDataHashMap.Contains(SquadSubtype))
-		{
-			return M_TPlayerSquadDataHashMap[SquadSubtype];
-		}
-		const FString SquadName = Global_GetSquadSubtypeEnumAsString(SquadSubtype);
-		RTSFunctionLibrary::ReportError("Could not find squad data for player squad: " + SquadName);
-		return FSquadData();
-	}
-	if (M_TEnemySquadDataHashMap.Contains(SquadSubtype))
-	{
-		return M_TEnemySquadDataHashMap[SquadSubtype];
+		return *StoredData;
 	}
 	const FString SquadName = Global_GetSquadSubtypeEnumAsString(SquadSubtype);
-	RTSFunctionLibrary::ReportError("Could not find squad data for enemy squad: " + SquadName);
+	RTSFunctionLibrary::ReportError(FString::Printf(
+		TEXT("Could not find squad data for %s squad: %s"), StatTableSets::GetOwnerLabel(PlayerOwningSquad), *SquadName));
 	return FSquadData();
 }
 
 FDigInData ACPPGameState::GetDigInDataOfPlayer(const int32 PlayerOwningDigIn, const EDigInType DigInType) const
 {
-	if (PlayerOwningDigIn == 1)
+	if (const FDigInData* const StoredData =
+		FCPPGameStateStatTableAccess::GetDigInDataMap(*this, PlayerOwningDigIn).Find(DigInType))
 	{
-		if (M_TPlayerDigInDataHashMap.Contains(DigInType))
-		{
-			return M_TPlayerDigInDataHashMap[DigInType];
-		}
-		const FString DigInName = Global_GetDigInTypeEnumAsString(DigInType);
-		RTSFunctionLibrary::ReportError("Could not find dig in data for player dig in: " + DigInName);
-		return FDigInData();
-	}
-	if (M_TEnemyDigInDataHashMap.Contains(DigInType))
-	{
-		return M_TEnemyDigInDataHashMap[DigInType];
+		return *StoredData;
 	}
 	const FString DigInName = Global_GetDigInTypeEnumAsString(DigInType);
-	RTSFunctionLibrary::ReportError("Could not find dig in data for enemy dig in: " + DigInName);
+	RTSFunctionLibrary::ReportError(FString::Printf(
+		TEXT("Could not find dig in data for %s dig in: %s"), StatTableSets::GetOwnerLabel(PlayerOwningDigIn), *DigInName));
 	return FDigInData();
 }
 
 FAttachedRocketsData ACPPGameState::GetAttachedRocketDataOfPlayer(const int32 PlayerOwningRocket,
                                                                   const ERocketAbility RocketType) const
 {
-	if (PlayerOwningRocket == 1)
+	if (const FAttachedRocketsData* const StoredData =
+		FCPPGameStateStatTableAccess::GetAttachedRocketDataMap(*this, PlayerOwningRocket).Find(RocketType))
 	{
-		if (M_TPlayerAttachedRocketDataHashMap.Contains(RocketType))
-		{
-			return M_TPlayerAttachedRocketDataHashMap[RocketType];
-		}
-		const FString RocketAbilityString = Global_RocketAbilityEnumString(RocketType);
-		RTSFunctionLibrary::ReportError("Could not find AttachedRocket data for player with: " + RocketAbilityString);
-		return FAttachedRocketsData();
-	}
-	if (M_EnemyAttachedRocketDataHashMap.Contains(RocketType))
-	{
-		return M_EnemyAttachedRocketDataHashMap[RocketType];
+		return *StoredData;
 	}
 	const FString RocketAbilityString = Global_RocketAbilityEnumString(RocketType);
-	RTSFunctionLibrary::ReportError("Could not find AttachedRocket data for enemy with: " + RocketAbilityString);
+	RTSFunctionLibrary::ReportError(FString::Printf(
+		TEXT("Could not find AttachedRocket data for %s with: %s"), StatTableSets::GetOwnerLabel(PlayerOwningRocket), *RocketAbilityString));
 	return FAttachedRocketsData();
 }
 
-FBxpData ACPPGameState::GetPlayerBxpData(const EBuildingExpansionType BxpType, ABuildingExpansion* BxpRequesting) const
+FBxpData ACPPGameState::GetBxpDataOfPlayer(const int32 PlayerOwningBxp, const EBuildingExpansionType BxpType,
+                                           ABuildingExpansion* BxpRequesting) const
 {
-	if (const FBxpData* BxpData = M_TPlayerBxpDataHashMap.Find(BxpType))
+	const bool bIsHumanPlayer = PlayerOwningBxp == RTSPlayers::HumanPlayer;
+	if (const FBxpData* BxpData = FCPPGameStateStatTableAccess::GetBxpDataMap(*this, PlayerOwningBxp).Find(BxpType))
 	{
-		if (not Global_GetIsFieldDefenseBxpType(BxpType))
+		// The field defense discount comes from the human player's own expansions and is theirs alone.
+		if (not bIsHumanPlayer || not Global_GetIsFieldDefenseBxpType(BxpType))
 		{
 			return *BxpData;
 		}
@@ -354,8 +502,14 @@ FBxpData ACPPGameState::GetPlayerBxpData(const EBuildingExpansionType BxpType, A
 	}
 	const FString SafeName = IsValid(BxpRequesting) ? BxpRequesting->GetName() : "NULL";
 	RTSFunctionLibrary::ReportError(
-		"Could not find bxp data for player bxp: " + Global_GetBxpTypeEnumAsString(BxpType) + "\n" + SafeName);
+		FString("Could not find bxp data for ") + StatTableSets::GetOwnerLabel(PlayerOwningBxp) + " bxp: "
+		+ Global_GetBxpTypeEnumAsString(BxpType) + "\n" + SafeName);
 	return FBxpData();
+}
+
+FBxpData ACPPGameState::GetPlayerBxpData(const EBuildingExpansionType BxpType, ABuildingExpansion* BxpRequesting) const
+{
+	return GetBxpDataOfPlayer(RTSPlayers::HumanPlayer, BxpType, BxpRequesting);
 }
 
 void ACPPGameState::RegisterPlayerFieldDefenseCostMlt(const AActor* Source, const float CostMlt)
@@ -439,35 +593,20 @@ void ACPPGameState::ApplyFieldDefenseCostMlt(FBxpData& InOutBxpData, const float
 FAircraftData ACPPGameState::GetAircraftDataOfPlayer(const EAircraftSubtype AircraftSubtype,
                                                      const uint8 PlayerOwningAircraft) const
 {
-	if (PlayerOwningAircraft == 1)
+	if (const FAircraftData* const StoredData =
+		FCPPGameStateStatTableAccess::GetAircraftDataMap(*this, PlayerOwningAircraft).Find(AircraftSubtype))
 	{
-		if (M_TPlayerAircraftDataHashMap.Contains(AircraftSubtype))
-		{
-			return M_TPlayerAircraftDataHashMap[AircraftSubtype];
-		}
-		const FString AircraftName = Global_GetAircraftDisplayName(AircraftSubtype);
-		RTSFunctionLibrary::ReportError("Could not find aircraft data for player aircraft: " + AircraftName);
-		return FAircraftData();
-	}
-	if (M_TEnemyAircraftDataHashMap.Contains(AircraftSubtype))
-	{
-		return M_TEnemyAircraftDataHashMap[AircraftSubtype];
+		return *StoredData;
 	}
 	const FString AircraftName = Global_GetAircraftDisplayName(AircraftSubtype);
-	RTSFunctionLibrary::ReportError("Could not find aircraft data for enemy aircraft: " + AircraftName);
+	RTSFunctionLibrary::ReportError(FString::Printf(
+		TEXT("Could not find aircraft data for %s aircraft: %s"), StatTableSets::GetOwnerLabel(PlayerOwningAircraft), *AircraftName));
 	return FAircraftData();
 }
 
 FBxpData ACPPGameState::GetEnemyBxpData(const EBuildingExpansionType BxpType, ABuildingExpansion* BxpRequesting) const
 {
-	if (M_TEnemyBxpDataHashMap.Contains(BxpType))
-	{
-		return M_TEnemyBxpDataHashMap[BxpType];
-	}
-	const FString SafeName = IsValid(BxpRequesting) ? BxpRequesting->GetName() : "NULL";
-	RTSFunctionLibrary::ReportError(
-		"Could not find bxp data for enemy bxp: " + Global_GetBxpTypeEnumAsString(BxpType) + "\n" + SafeName);
-	return FBxpData();
+	return GetBxpDataOfPlayer(RTSPlayers::FirstAIPlayer, BxpType, BxpRequesting);
 }
 
 FTankData ACPPGameState::GetTankData(const ETankSubtype TankSubtype) const
@@ -482,41 +621,45 @@ FTankData ACPPGameState::GetTankData(const ETankSubtype TankSubtype) const
 bool ACPPGameState::UpgradeSquadDataForPlayer(const int32 PlayerOwningSquad, const ESquadSubtype SquadSubtype,
                                               const FSquadData& NewSquadData)
 {
-	if (PlayerOwningSquad == 1)
+	if (not FCPPGameStateStatTableAccess::GetSquadDataMap(*this, PlayerOwningSquad).Contains(SquadSubtype))
 	{
-		if (M_TPlayerSquadDataHashMap.Contains(SquadSubtype))
-		{
-			M_TPlayerSquadDataHashMap[SquadSubtype] = NewSquadData;
-			return true;
-		}
 		return false;
 	}
-	if (M_TEnemySquadDataHashMap.Contains(SquadSubtype))
+	// Players 2-4 share one set of tables until one of them is written: the write must not reach the others.
+	if (not FCPPGameStateStatTableAccess::EnsureOwnStatTables(*this, PlayerOwningSquad))
 	{
-		M_TEnemySquadDataHashMap[SquadSubtype] = NewSquadData;
-		return true;
+		return false;
 	}
-	return false;
+	FSquadData* const StoredData =
+		FCPPGameStateStatTableAccess::GetSquadDataMap(*this, PlayerOwningSquad).Find(SquadSubtype);
+	if (StoredData == nullptr)
+	{
+		return false;
+	}
+	*StoredData = NewSquadData;
+	return true;
 }
 
 bool ACPPGameState::UpgradeNomadicDataForPlayer(const int32 PlayerOwningNomadic, const ENomadicSubtype NomadicSubtype,
                                                 const FNomadicData& NewNomadicData)
 {
-	if (PlayerOwningNomadic == 1)
+	if (not FCPPGameStateStatTableAccess::GetNomadicDataMap(*this, PlayerOwningNomadic).Contains(NomadicSubtype))
 	{
-		if (M_TPlayerNomadicDataHashMap.Contains(NomadicSubtype))
-		{
-			M_TPlayerNomadicDataHashMap[NomadicSubtype] = NewNomadicData;
-			return true;
-		}
 		return false;
 	}
-	if (M_TEnemyNomadicDataHashMap.Contains(NomadicSubtype))
+	// Players 2-4 share one set of tables until one of them is written: the write must not reach the others.
+	if (not FCPPGameStateStatTableAccess::EnsureOwnStatTables(*this, PlayerOwningNomadic))
 	{
-		M_TEnemyNomadicDataHashMap[NomadicSubtype] = NewNomadicData;
-		return true;
+		return false;
 	}
-	return false;
+	FNomadicData* const StoredData =
+		FCPPGameStateStatTableAccess::GetNomadicDataMap(*this, PlayerOwningNomadic).Find(NomadicSubtype);
+	if (StoredData == nullptr)
+	{
+		return false;
+	}
+	*StoredData = NewNomadicData;
+	return true;
 }
 
 TArray<FUnitAbilityEntry> ACPPGameState::GetNomadicAbilities(const ENomadicSubtype NomadicSubtype) const
@@ -692,8 +835,18 @@ void ACPPGameState::SetVehicleBalance(const ERTSVehicleBalance NewVehicleBalance
 	{
 		return;
 	}
+	// Every set of tables exactly once, however many players read it.
 	ScaleTankDataHealthToVehicleBalance(M_TPlayerTankDataHashMap, NewVehicleBalance);
 	ScaleTankDataHealthToVehicleBalance(M_TEnemyTankDataHashMap, NewVehicleBalance);
+	for (uint8 ExtraIndex = 0; ExtraIndex < StatTableSets::ExtraSetCount; ++ExtraIndex)
+	{
+		// A set no player reads holds nothing, or tables that are copied over before their next use.
+		const uint8 SetIndex = static_cast<uint8>(StatTableSets::FirstExtraSet + ExtraIndex);
+		if (FCPPGameStateStatTableAccess::GetIsExtraSetInUse(*this, SetIndex))
+		{
+			ScaleTankDataHealthToVehicleBalance(M_ExtraStatTableSets[ExtraIndex].TankData, NewVehicleBalance);
+		}
+	}
 	M_AppliedVehicleBalance = NewVehicleBalance;
 	ApplyTankDataHealthToLiveVehicles();
 }
@@ -780,9 +933,8 @@ void ACPPGameState::ApplyTankDataHealthToLiveVehicles() const
 		{
 			continue;
 		}
-		const TMap<ETankSubtype, FTankData>& TankDataMap = RTSComponent->GetOwningPlayer() == 1
-			                                                    ? M_TPlayerTankDataHashMap
-			                                                    : M_TEnemyTankDataHashMap;
+		const TMap<ETankSubtype, FTankData>& TankDataMap =
+			FCPPGameStateStatTableAccess::GetTankDataMap(*this, RTSComponent->GetOwningPlayer());
 		const FTankData* const TankData = TankDataMap.Find(RTSComponent->GetSubtypeAsTankSubtype());
 		if (TankData == nullptr || not TankData->bScalesWithVehicleBalance)
 		{
