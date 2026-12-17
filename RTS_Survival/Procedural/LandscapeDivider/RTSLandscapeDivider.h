@@ -40,6 +40,9 @@ public:
 
 	URTSRuntimeSeedManager* GetSeedManager() const { return M_SeedManager; }
 
+	/** @return The seed of this map: map data, so the same on a host and on a joined client before play begins. */
+	int32 GetMapSeed() const { return Seed; }
+
 	/** @return The amount of regions in the preset region settings with the ERTSPresetRegion::PresetRegion_PlayerStart. */
 	int32 GetAmountOfPlayerStartRegions() const;
 

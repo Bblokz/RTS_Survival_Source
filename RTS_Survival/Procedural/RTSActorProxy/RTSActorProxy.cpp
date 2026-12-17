@@ -2,6 +2,8 @@
 
 
 #include "RTSActorProxy.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
 
 #include "RTS_Survival/Environment/InstanceHelpers/FRTSInstanceHelpers.h"
 #include "RTS_Survival/Procedural/LandscapeDivider/RTSLandscapeDivider.h"
@@ -151,8 +153,19 @@ bool ARTSActorProxy::GetRandomActorOptionSeedManager(TSoftClassPtr<AActor>& OutC
 	{
 		RTSFunctionLibrary::ReportError(
 			"Actor proxy cannot pick random actor using runtime seed manager as it is invalid: " + GetName());
-		OutClass = OptionsToSpawn[FMath::RandRange(0, OptionsToSpawn.Num() - 1)];
+		// In a networked match both sides must still agree: the place alone decides.
+		OutClass = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+			           ? GetActorOptionForNetworkedMatch(0)
+			           : OptionsToSpawn[FMath::RandRange(0, OptionsToSpawn.Num() - 1)];
 		// We do not retry as it would result in getting an invalid manager again.
+		return true;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		// The seed is read from the map and not from the stream: no waiting, so one side can never fall back
+		// to another seed than the other.
+		const ARTSLandscapeDivider* const LandscapeDivider = Cast<ARTSLandscapeDivider>(M_RuntimeSeedManager->GetOwner());
+		OutClass = GetActorOptionForNetworkedMatch(IsValid(LandscapeDivider) ? LandscapeDivider->GetMapSeed() : 0);
 		return true;
 	}
 	int32 Option;
@@ -173,8 +186,20 @@ bool ARTSActorProxy::GetRandomActorOptionAnyRandStream(TSoftClassPtr<AActor>& Ou
 		RTSFunctionLibrary::ReportError("Actor proxy has no options to spawn: " + GetName());
 		return false;
 	}
-	OutClass = OptionsToSpawn[FMath::RandRange(0, OptionsToSpawn.Num() - 1)];
+	OutClass = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		           ? GetActorOptionForNetworkedMatch(0)
+		           : OptionsToSpawn[FMath::RandRange(0, OptionsToSpawn.Num() - 1)];
 	return true;
+}
+
+TSoftClassPtr<AActor> ARTSActorProxy::GetActorOptionForNetworkedMatch(const int32 MatchSeed) const
+{
+	const int32 Option = FRTSSeededMapRoll::RollOption(MatchSeed, GetActorLocation(), OptionsToSpawn.Num());
+	if (not OptionsToSpawn.IsValidIndex(Option))
+	{
+		return nullptr;
+	}
+	return OptionsToSpawn[Option];
 }
 
 void ARTSActorProxy::OnPickActorClassAttemptsExhausted()
@@ -206,6 +231,13 @@ void ARTSActorProxy::OnAsyncLoadingComplete(const FSoftObjectPath AssetPath)
 		return;
 	}
 
+	// A class the host sends arrives from the host: a client that built it too would hold two.
+	if (FRTSNetRole::GetIsConnectedClient(*this) && LoadedClass->GetDefaultObject<AActor>()->GetIsReplicated())
+	{
+		Destroy();
+		return;
+	}
+
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	FVector SpawnLocation = GetActorLocation();
@@ -218,6 +250,11 @@ void ARTSActorProxy::OnAsyncLoadingComplete(const FSoftObjectPath AssetPath)
 		return;
 	}
 	SpawnedActor->SetActorScale3D(GetActorScale3D());
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		// Marks an actor both sides built from the map's seed (it has no owner to tell it by).
+		SpawnedActor->Tags.AddUnique(FRTSSeededMapRoll::SeededSpawnTag());
+	}
 	Destroy();
 }
 

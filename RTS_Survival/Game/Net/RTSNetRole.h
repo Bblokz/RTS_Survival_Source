@@ -37,4 +37,14 @@ struct FRTSNetRole
 	{
 		return GetIsConnectedClient(Component.GetWorld());
 	}
+
+	/**
+	 * @return True in a world that is part of a networked match, on the host and on a connected client alike: the
+	 * world has a net driver. False in a standalone game (one pointer test) and in a world that is only about to
+	 * join. For choices both sides of a match must make the same way, such as seeded picks at map start.
+	 */
+	static FORCEINLINE bool GetIsNetworkedMatch(const UWorld* World)
+	{
+		return World != nullptr && World->GetNetDriver() != nullptr;
+	}
 };

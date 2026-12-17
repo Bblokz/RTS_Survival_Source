@@ -62,6 +62,14 @@ private:
 	bool GetRandomActorOptionAnyRandStream(TSoftClassPtr<AActor>& OutClass) const;
 
 	/**
+	 * @brief In a networked match the host and the client must pick the same option without sending it, so the
+	 * pick comes from the map's seed and this proxy's place and not from a stream that depends on who asks first.
+	 * @param MatchSeed The seed both sides share.
+	 * @return The option for this proxy; null without options.
+	 */
+	TSoftClassPtr<AActor> GetActorOptionForNetworkedMatch(const int32 MatchSeed) const;
+
+	/**
 	 * @brief When we tried enough times to use the random seed system to pick a class and failed;
 	 * then use any random stream.
 	 * @post The M_RandomActorPickTimer is invalidated.
