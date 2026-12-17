@@ -21,6 +21,7 @@
 #include "Misc/Parse.h"
 #include "RTSNetSmokeGateProbes.h"
 #include "RTSNetSmokeLogCounter.h"
+#include "RTSNetSmokeStateProbes.h"
 #include "RTSNetSmokeWorldReader.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
@@ -672,6 +673,7 @@ void URTSNetSmokeSubsystem::LogDigest(const double NowSeconds)
 		       Row.bIsAlive ? 1 : 0, Row.bIsHidden ? 1 : 0, Row.bHasController ? 1 : 0, Row.bReplicates ? 1 : 0,
 		       Row.Soldiers);
 	}
+	RTSNetSmoke::LogStateLine(*World, bM_IsHost, Index, NowSeconds);
 	if (M_DigestCount != RTSNetSmokePrivate::GateActivityStartDigest)
 	{
 		return;

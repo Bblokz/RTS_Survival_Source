@@ -1,6 +1,8 @@
 # Compares what the host and the client of a net smoke run logged (run_net_smoke.ps1): which units each side has,
 # how far the client's view of a shared unit is from the host's, which actor classes differ and what the client's
 # log complained about. Reads <output directory>/results.txt, prints the report and writes it to compare.txt.
+# Also judges the three state channel checks, which need the STATE lines of both sides, and prints one
+# RTS_NET_SMOKE STATE_CHECK PASS|FAIL line for each (run_net_smoke.ps1 fails the run on a FAIL or a missing line).
 # Usage: python compare_net_smoke.py D:\UE5Projects\RTS_Survival\Saved\Multiplayer\<Label>
 import math
 import os
@@ -13,6 +15,34 @@ KINDS = ['vehicle', 'building', 'aircraft', 'soldier', 'squad', 'bxp', 'other']
 PAIR_WINDOW_SECONDS = 0.75
 HEALTH_TOLERANCE = 0.5
 LIST_LIMIT = 25
+
+# State channel checks (Docs/Multiplayer/NetStateChannel_Clock_Acks_Step4Slice1_Multiplayer.md).
+# state_pawns_arrive: looks at the client's samples of its last seconds.
+STATE_PAWN_WINDOW_SECONDS = 10.0
+# state_clock_within_ms: the client's host clock is judged from this long after its first stamp. Each line holds
+# the clock as it stood at the time of the line (est_local_t is the line's own t), not at the arrival of a batch.
+# Both processes read the same clock of one PC, so the error is exact. The estimate may lag by the travel time of
+# the fastest stamp (rest of the host's frame + the client's frame + 1 ms of stamp rounding) and may never lead.
+# Measured on loopback (runs s4_slice1, s4_slice1b): -2.2 to -1.2 ms; the limits leave room for a slow host
+# frame, not for a wrong clock. The worst-sample limit is what catches a clock that starts late and slews in:
+# such a run had -65.5 ms one second after the first stamp, which the 95% limit alone lets through.
+STATE_CLOCK_SETTLE_SECONDS = 1.0
+# The lines are a second apart, give or take a frame: the line one second after the first stamped one must not
+# drop out of the judged stretch over a few milliseconds.
+STATE_CLOCK_SETTLE_SLACK_SECONDS = 0.1
+STATE_CLOCK_BEHIND_LIMIT_MS = 20.0
+STATE_CLOCK_WORST_BEHIND_LIMIT_MS = 50.0
+STATE_CLOCK_AHEAD_LIMIT_MS = 2.0
+STATE_CLOCK_MIN_SAMPLES = 5
+STATE_MIN_STAMPS_PER_SECOND = 5.0
+# state_ack_round_trip: batches and round trips of the first seconds of the channel are left out. The host sends
+# from the moment the client logs in, about a second before the client has begun play in the host's map: those
+# first batches are all answered in one burst when it has (s4_slice1: 13 batches, 1267 ms for the first).
+STATE_ACK_SKIP_SECONDS = 3.0
+STATE_ACK_MIN_SHARE = 0.9
+STATE_ACK_MIN_BATCHES = 20
+STATE_ROUND_TRIP_LIMIT_MS = 100.0
+STATE_CHECK_NAMES = ('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip')
 
 
 def parse_fields(text):
@@ -229,6 +259,112 @@ def write_log_counts(sides, directory, out):
             out.append('   ' + line[:170])
 
 
+def state_lines(lines):
+    """The STATE lines of one side that have a state channel, in the order they were logged."""
+    return [fields for fields in map(parse_fields, lines) if fields.get('channel') == '1']
+
+
+def judge_pawns_arrive(host_lines, client_lines):
+    """The client holds an open actor channel for as many vehicle and aircraft pawns as the host replicates.
+    Soldiers are not counted: they do not reach a client as replicated actors."""
+    if not host_lines or not client_lines:
+        return False, f'no STATE lines with a channel: host {len(host_lines)}, client {len(client_lines)}'
+    last_time = number(client_lines[-1], 't')
+    pairs = []
+    for sample in client_lines:
+        time = number(sample, 't')
+        if time < last_time - STATE_PAWN_WINDOW_SECONDS:
+            continue
+        nearest = min(host_lines, key=lambda fields: abs(number(fields, 't') - time))
+        if abs(number(nearest, 't') - time) <= PAIR_WINDOW_SECONDS:
+            pairs.append((int(number(nearest, 'unit_pawns_replicating')), int(number(sample, 'unit_pawns_with_channel'))))
+    if not pairs:
+        return False, 'no client sample of the last seconds has a host sample close in time'
+    equal = sum(1 for host_count, client_count in pairs if host_count == client_count)
+    host_last, client_last = pairs[-1]
+    details = (f'host_replicating={host_last} client_with_channel={client_last} equal_samples={equal} '
+               f'of={len(pairs)} (last {STATE_PAWN_WINDOW_SECONDS:.0f} s; pass = equal in half or more, host > 0)')
+    if max(host_count for host_count, _ in pairs) <= 0:
+        return False, 'the host replicates no vehicle or aircraft pawn: nothing could arrive; ' + details
+    return 2 * equal >= len(pairs), details
+
+
+def judge_clock(host_lines, client_lines):
+    """The client's estimate of the host clock against the host clock itself."""
+    if not host_lines or not client_lines:
+        return False, f'no STATE lines with a channel: host {len(host_lines)}, client {len(client_lines)}'
+    host_start = number(host_lines[-1], 'host_start')
+    stamped = [fields for fields in client_lines if fields.get('has_clock') == '1']
+    if host_start <= 0.0 or not stamped:
+        return False, f'host_start={host_start:.3f} client_samples_with_clock={len(stamped)}'
+    first_time = number(stamped[0], 't')
+    errors = []
+    for sample in stamped:
+        local = number(sample, 'est_local_t')
+        if number(sample, 't') < first_time + STATE_CLOCK_SETTLE_SECONDS - STATE_CLOCK_SETTLE_SLACK_SECONDS:
+            continue
+        errors.append((number(sample, 'est_host_time') - (local - host_start)) * 1000.0)
+    seconds = number(client_lines[-1], 't') - number(client_lines[0], 't')
+    received = number(client_lines[-1], 'received') - number(client_lines[0], 'received')
+    rate = received / seconds if seconds > 0.0 else 0.0
+    if len(errors) < STATE_CLOCK_MIN_SAMPLES:
+        return False, (f'only {len(errors)} clock samples from {STATE_CLOCK_SETTLE_SECONDS:.0f} s after the first stamp, '
+                       f'stamps_per_s={rate:.1f}')
+    ahead = max(errors)
+    behind = percentile([-error for error in errors], 0.95)
+    details = (f'samples={len(errors)} error_ms avg={sum(errors) / len(errors):.1f} min={min(errors):.1f} '
+               f'max={ahead:.1f} behind_95%={behind:.1f} stamps_per_s={rate:.1f} (pass = never more than '
+               f'{STATE_CLOCK_AHEAD_LIMIT_MS:.0f} ms ahead, 95% within {STATE_CLOCK_BEHIND_LIMIT_MS:.0f} ms behind, '
+               f'none more than {STATE_CLOCK_WORST_BEHIND_LIMIT_MS:.0f} ms behind, '
+               f'{STATE_MIN_STAMPS_PER_SECOND:.0f} stamps/s or more, judged from {STATE_CLOCK_SETTLE_SECONDS:.0f} s '
+               f'after the first stamp; negative = behind the host)')
+    passed = (ahead <= STATE_CLOCK_AHEAD_LIMIT_MS and behind <= STATE_CLOCK_BEHIND_LIMIT_MS
+              and -min(errors) <= STATE_CLOCK_WORST_BEHIND_LIMIT_MS and rate >= STATE_MIN_STAMPS_PER_SECOND)
+    return passed, details
+
+
+def judge_ack_round_trip(host_lines):
+    """The host saw the acknowledgement of nearly every batch whose fate is known."""
+    if not host_lines:
+        return False, 'no host STATE line with a channel'
+    first_time = number(host_lines[0], 't')
+    later = [fields for fields in host_lines if number(fields, 't') >= first_time + STATE_ACK_SKIP_SECONDS]
+    if len(later) < 2:
+        return False, f'the host channel lived less than {STATE_ACK_SKIP_SECONDS:.0f} s past its first line'
+    base, last = later[0], later[-1]
+    sent = int(number(last, 'settled_sent') - number(base, 'settled_sent'))
+    acked = int(number(last, 'settled_acked') - number(base, 'settled_acked'))
+    share = acked / sent if sent > 0 else 0.0
+    # The mean of the judged stretch, from the cumulative sum and count; -1 when no round trip fell into it.
+    round_trips = number(last, 'rtt_count') - number(base, 'rtt_count')
+    round_trip = (number(last, 'rtt_sum_ms') - number(base, 'rtt_sum_ms')) / round_trips if round_trips > 0 else -1.0
+    if 'rtt_count' not in last:
+        # A run from before the sum and count were logged: only the mean since the channel's start is known.
+        round_trips, round_trip = number(last, 'acks_received'), number(last, 'rtt_avg_ms')
+    details = (f'batches={sent} acked={acked} share={100.0 * share:.1f}% rtt_avg_ms={round_trip:.1f} '
+               f'round_trips={int(round_trips)} since_channel_start:rtt_avg_ms={number(last, "rtt_avg_ms"):.1f},'
+               f'rtt_max_ms={number(last, "rtt_max_ms"):.1f} held_not_ready={last.get("held_not_ready")} '
+               f'held_over_budget={last.get("held_over_budget")} saturated_frames={last.get("saturated_frames")} '
+               f'net_speed={last.get("net_speed")} (pass = {STATE_ACK_MIN_BATCHES} batches or more, '
+               f'{100.0 * STATE_ACK_MIN_SHARE:.0f}% acked, average round trip under {STATE_ROUND_TRIP_LIMIT_MS:.0f} ms, '
+               f'all three without the first {STATE_ACK_SKIP_SECONDS:.0f} s of the channel)')
+    passed = (sent >= STATE_ACK_MIN_BATCHES and share >= STATE_ACK_MIN_SHARE
+              and 0.0 <= round_trip < STATE_ROUND_TRIP_LIMIT_MS)
+    return passed, details
+
+
+def write_state_checks(sides, out):
+    host_lines, client_lines = state_lines(sides['host']['STATE']), state_lines(sides['client']['STATE'])
+    results = (judge_pawns_arrive(host_lines, client_lines), judge_clock(host_lines, client_lines),
+               judge_ack_round_trip(host_lines))
+    out.append('')
+    out.append('== State channel checks (host batches with clock stamp and acknowledgements; vehicle and aircraft pawns arriving)')
+    out.append(f'   STATE lines with a channel: host {len(host_lines)} of {len(sides["host"]["STATE"])}, '
+               f'client {len(client_lines)} of {len(sides["client"]["STATE"])}')
+    for name, (passed, details) in zip(STATE_CHECK_NAMES, results):
+        out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {name} {details}')
+
+
 def main():
     if len(sys.argv) != 2:
         print(__doc__ or 'usage: compare_net_smoke.py <output directory>')
@@ -262,6 +398,7 @@ def main():
     compare_squad_soldiers(host_units, client_units, out)
     compare_classes(sides['host']['CLASS'], sides['client']['CLASS'], out)
     write_log_counts(sides, directory, out)
+    write_state_checks(sides, out)
 
     out.append('')
     out.append('== Where the numbers have to go')

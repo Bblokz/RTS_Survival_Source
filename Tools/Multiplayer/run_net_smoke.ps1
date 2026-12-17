@@ -10,8 +10,10 @@
 # read a dashed value as a parameter). A flag with a value is written Name=Value.
 # Only the two processes this script started, and what those started, are ever stopped.
 # PASS (exit code 0) means: both sides ran to their RESULT line with no failed check and exit code 0, the client
-# logged a digest for nearly every second and the host saw units. It does not mean the client's view is right:
-# that is what the numbers in compare.txt say.
+# logged a digest for nearly every second, the host saw units and the three state channel checks that
+# compare_net_smoke.py judges from both logs passed (state_pawns_arrive, state_clock_within_ms,
+# state_ack_round_trip; without python they are not judged and the run fails). It does not mean the client's view
+# is right: that is what the numbers in compare.txt say.
 param(
 	[Parameter(Mandatory = $true)][string]$Label,
 	[int]$Seconds = 60,
@@ -209,16 +211,21 @@ $TotalSeconds = [int]((Get-Date) - $Started).TotalSeconds
 
 Write-Output ''
 Write-Output "-- host: $($HostLines.Count) lines, exit=$HostExit"
-$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS) ' } | ForEach-Object { "    $_" }
+$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE) ' } | ForEach-Object { "    $_" }
 Write-Output "-- client: $($ClientLines.Count) lines, exit=$ClientExit"
-$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS) ' } | ForEach-Object { "    $_" }
+$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE) ' } | ForEach-Object { "    $_" }
 
 $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
+# The state channel checks need the lines of both sides: the comparison judges them, one line each.
+$StateCheckNames = @('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip')
+$StateCheckLines = @()
 $Python = Get-Command python -ErrorAction SilentlyContinue
 if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
 {
 	Write-Output ''
-	& $Python.Source $Compare $OutDir
+	$CompareOutput = @(& $Python.Source $Compare $OutDir)
+	$CompareOutput
+	$StateCheckLines = @($CompareOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
 }
 else
 {
@@ -251,6 +258,14 @@ else
 	$ClientDigests = Get-Field $ClientResult 'digests'
 	if ($ClientDigests -lt $Seconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$Seconds" }
 }
+foreach ($StateCheckName in $StateCheckNames)
+{
+	$StateCheckLine = $StateCheckLines | Where-Object { $_ -match "^RTS_NET_SMOKE STATE_CHECK \w+ $StateCheckName( |$)" } |
+		Select-Object -First 1
+	# A check that was not judged (no python, no comparison) proves nothing: that is not a pass.
+	if (-not $StateCheckLine) { $Reasons += "${StateCheckName}_not_judged" }
+	elseif ($StateCheckLine -notmatch '^RTS_NET_SMOKE STATE_CHECK PASS ') { $Reasons += "${StateCheckName}_fail" }
+}
 if ("$HostExit" -ne '0') { $Reasons += "host_exit_$HostExit" }
 if ("$ClientExit" -ne '0') { $Reasons += "client_exit_$ClientExit" }
 if ($Stopped.Count -gt 0) { $Reasons += "stopped_$($Stopped -join '_')" }
@@ -258,5 +273,5 @@ $Verdict = if ($Reasons.Count -eq 0) { 'PASS' } else { 'FAIL' }
 $ReasonText = if ($Reasons.Count -eq 0) { 'none' } else { $Reasons -join ',' }
 Write-Output ''
 Write-Output "OUTPUT $OutDir"
-Write-Output "RTS_NET_SMOKE RUNNER RESULT $Verdict reasons=$ReasonText run=$RunId port=$Port host_ready_seconds=$HostReadySecondsTaken total_seconds=$TotalSeconds host_exit=$HostExit client_exit=$ClientExit (PASS = both sides reached RESULT PASS with exit code 0, client digests >= seconds-2, host units > 0; see compare.txt for what the client gets wrong)"
+Write-Output "RTS_NET_SMOKE RUNNER RESULT $Verdict reasons=$ReasonText run=$RunId port=$Port host_ready_seconds=$HostReadySecondsTaken total_seconds=$TotalSeconds host_exit=$HostExit client_exit=$ClientExit (PASS = both sides reached RESULT PASS with exit code 0, client digests >= seconds-2, host units > 0, the three STATE_CHECK lines of the comparison pass; see compare.txt for what the client gets wrong)"
 if ($Verdict -eq 'PASS') { exit 0 } else { exit 1 }
