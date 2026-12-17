@@ -14,6 +14,7 @@ class UNiagaraComponent;
 class UMaterialParameterCollection;
 class UFowComp;
 class UMinimapIconDataAsset;
+struct FRTSVisionSource;
 
 USTRUCT()
 struct FFowManagerCustomMinimapIcon
@@ -120,6 +121,14 @@ public:
 	 * @return True when the component currently participates, as active (vision bubble) or passive participant.
 	 */
 	bool GetIsFowParticipant(UFowComp* FowComp) const;
+
+	/**
+	 * @brief Adds every participant that gives a player vision right now to the array: where it stands, how far
+	 * it sees and whose vision it is. Changes nothing in the manager.
+	 * @param OutVisionSources Array to add to; what it already holds is kept.
+	 * @note Skips participants that were destroyed since the manager last tidied its lists.
+	 */
+	void AppendVisionSources(TArray<FRTSVisionSource>& OutVisionSources) const;
 
 	/**
 	 * @brief Receives particle data from a Niagara system and processes it accordingly.

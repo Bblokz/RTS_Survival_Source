@@ -101,6 +101,24 @@ public:
      */
 	inline EFowBehaviour GetFowBehaviour() const { return M_FowBehaviour; };
 
+	/**
+	 * @brief Names the player that sees through this component, for owners without an RTS component (a flare, a
+	 * vision bubble). It then no longer follows the owning actor.
+	 * @param Player Owner index 1..MaxPlayers; any other value leaves the choice to the behaviour, see GetVisionOwner.
+	 */
+	void SetVisionOwner(const int32 Player);
+
+	/**
+	 * @return Owner index of the player that sees through this component: the player that owns the owning actor
+	 * as it was when the component joined the fog or last changed owner. When no player owns it (no RTS component,
+	 * neutral or unset owner) the behaviour decides: an active component belongs to player 1, every other one to
+	 * the first AI player.
+	 */
+	int32 GetVisionOwner() const;
+
+	/** @return Whether the component gives a player vision: it has a radius and is not only hidden and shown. */
+	bool GetIsVisionSource() const;
+
 	inline const FMinimapIconSettings& GetMiniMapIconSettings() const { return M_MinimapIconSettings; }
 	inline const FFowCompMiniMapRuntimeState& GetMiniMapRuntimeState() const { return M_MiniMapRuntimeState; }
 
@@ -176,6 +194,16 @@ private:
 
 	// StartFowNowHiddenUntilSeen came before StartFow: that start joins at once, hidden until seen.
 	bool bM_StartNowHiddenRequested = false;
+
+	// Player that owns the owning actor, read when the component joins the fog and on every owner change.
+	// INDEX_NONE while no player owns it; GetVisionOwner then goes by the behaviour.
+	int32 M_VisionOwner = INDEX_NONE;
+
+	// SetVisionOwner chose the player; the owning actor is no longer asked.
+	bool bM_HasExplicitVisionOwner = false;
+
+	// Reads the player that owns the owning actor into M_VisionOwner, unless SetVisionOwner chose one.
+	void RefreshVisionOwnerFromOwningActor();
 
 	// True while the fog hides the owner and the owner was not hidden already when the fog came; decides whether
 	// the owner carries TagUnitHiddenByFog (only while its collision is on). Passive behaviours only.

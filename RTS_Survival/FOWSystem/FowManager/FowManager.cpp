@@ -17,6 +17,7 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowType.h"
 #include "RTS_Survival/FOWSystem/FowVisibilityInterface/FowVisibility.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSVisibilityGrid.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -553,6 +554,39 @@ void AFowManager::Tick(float DeltaTime)
 bool AFowManager::GetIsFowParticipant(UFowComp* FowComp) const
 {
 	return M_ActiveFowComponents.Contains(FowComp) || M_PassiveFowComponents.Contains(FowComp);
+}
+
+namespace FowManagerVisionSources
+{
+	void AppendVisionSourcesOf(const TArray<TWeakObjectPtr<UFowComp>>& FowComponents,
+	                           TArray<FRTSVisionSource>& OutVisionSources)
+	{
+		for (const TWeakObjectPtr<UFowComp>& EachComp : FowComponents)
+		{
+			const UFowComp* const FowComponent = EachComp.Get();
+			if (not IsValid(FowComponent) || not FowComponent->GetIsVisionSource())
+			{
+				continue;
+			}
+			const AActor* const OwnerActor = FowComponent->GetOwner();
+			if (not IsValid(OwnerActor))
+			{
+				continue;
+			}
+			const FVector OwnerWorldLocation = OwnerActor->GetActorLocation();
+			FRTSVisionSource VisionSource;
+			VisionSource.Location = FVector2D(OwnerWorldLocation.X, OwnerWorldLocation.Y);
+			VisionSource.Radius = FowComponent->GetVisionRadius();
+			VisionSource.Owner = FowComponent->GetVisionOwner();
+			OutVisionSources.Add(VisionSource);
+		}
+	}
+}
+
+void AFowManager::AppendVisionSources(TArray<FRTSVisionSource>& OutVisionSources) const
+{
+	FowManagerVisionSources::AppendVisionSourcesOf(M_ActiveFowComponents, OutVisionSources);
+	FowManagerVisionSources::AppendVisionSourcesOf(M_PassiveFowComponents, OutVisionSources);
 }
 
 bool AFowManager::GetIsActiveParticipantUnique(UFowComp* FowComp) const

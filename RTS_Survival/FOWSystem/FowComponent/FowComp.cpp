@@ -189,6 +189,10 @@ void UFowComp::StopFowParticipation()
 
 void UFowComp::OnOwnerOwningPlayerChanged(const uint8 OldOwner, const uint8 NewOwner)
 {
+	if (not bM_HasExplicitVisionOwner)
+	{
+		M_VisionOwner = FRTSPlayers::IsValidPlayer(NewOwner) ? NewOwner : INDEX_NONE;
+	}
 	// The minimap colour follows the owner.
 	UpdateMiniMapIconSettingsFromOwnerRTSComponent();
 	// Not started yet: whoever starts the fog picks the behaviour from the owner the unit has by then.
@@ -381,6 +385,38 @@ void UFowComp::OnFowStartParticipation()
 			CacheMiniMapWorldLocation(OwnerActor->GetActorLocation());
 			SetShouldDrawMiniMapIcon(M_FowBehaviour == EFowBehaviour::Fow_Active && not OwnerActor->IsHidden());
 		}
+		RefreshVisionOwnerFromOwningActor();
 		M_FowManager->AddFowParticipant(this);
 	}
+}
+
+void UFowComp::SetVisionOwner(const int32 Player)
+{
+	M_VisionOwner = FRTSPlayers::IsValidPlayer(Player) ? Player : INDEX_NONE;
+	bM_HasExplicitVisionOwner = true;
+}
+
+int32 UFowComp::GetVisionOwner() const
+{
+	if (FRTSPlayers::IsValidPlayer(M_VisionOwner))
+	{
+		return M_VisionOwner;
+	}
+	// Nobody owns the owning actor: an active component lights up the fog of player 1, the others give the AI vision.
+	return M_FowBehaviour == EFowBehaviour::Fow_Active ? RTSPlayers::HumanPlayer : RTSPlayers::FirstAIPlayer;
+}
+
+bool UFowComp::GetIsVisionSource() const
+{
+	return VisionRadius > 0.f && M_FowBehaviour != EFowBehaviour::Fow_Passive;
+}
+
+void UFowComp::RefreshVisionOwnerFromOwningActor()
+{
+	if (bM_HasExplicitVisionOwner)
+	{
+		return;
+	}
+	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
+	M_VisionOwner = FRTSPlayers::IsValidPlayer(OwningPlayer) ? OwningPlayer : INDEX_NONE;
 }
