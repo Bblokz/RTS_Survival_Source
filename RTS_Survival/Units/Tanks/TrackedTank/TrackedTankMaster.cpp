@@ -332,8 +332,31 @@ bool ATrackedTankMaster::GetIsAnchoredInPlace() const
 	return IsValid(M_DigInComponent) && M_DigInComponent->GetIsDiggingInOrDugIn();
 }
 
+void ATrackedTankMaster::SetIsDrivenByHostKeyframes(const bool bIsDriven)
+{
+	bM_IsDrivenByHostKeyframes = bIsDriven;
+	if (not bIsDriven || not IsValid(ChassisMesh))
+	{
+		return;
+	}
+	if (IsValid(TrackPhysicsMovement))
+	{
+		// The physics step must not drive or brace a hull that is put in place every frame.
+		TrackPhysicsMovement->SetIsAnchored(true);
+	}
+	if (ChassisMesh->IsSimulatingPhysics())
+	{
+		ChassisMesh->SetSimulatePhysics(false);
+	}
+}
+
 void ATrackedTankMaster::SetChassisAnchored(const bool bAnchor)
 {
+	// A copy the host moves stays kinematic whatever its dig-in state says.
+	if (bM_IsDrivenByHostKeyframes && not bAnchor)
+	{
+		return;
+	}
 	if (bAnchor == bM_IsChassisAnchored || not IsValid(ChassisMesh))
 	{
 		return;
@@ -1689,6 +1712,10 @@ void ATrackedTankMaster::OnRTSUnitSpawned_SetEnabled(const float TimeNotSelectab
 	this->SetActorEnableCollision(true);
 	ChassisMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	ChassisMesh->SetSimulatePhysics(true);
+	if (bM_IsDrivenByHostKeyframes)
+	{
+		ChassisMesh->SetSimulatePhysics(false);
+	}
 	ChassisMesh->SetVisibility(true, false);
 	// Calculate world rotation to the MoveTo location.
 	FRotator FinalRotation = UKismetMathLibrary::FindLookAtRotation(GetActorLocation(), MoveTo);

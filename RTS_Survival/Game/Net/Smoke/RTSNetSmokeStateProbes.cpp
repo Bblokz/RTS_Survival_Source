@@ -110,6 +110,52 @@ namespace RTSNetSmokeStateProbesPrivate
 		       Channel.GetNumUnitPawnsSetUp(), Pawns.Total, Pawns.Replicating, Pawns.WithChannel);
 	}
 
+	/** The MOVE line of a side: what its channel counted of the movement stream. Cumulative unless said otherwise. */
+	void LogHostMoveLine(const ARTSNetStateChannel& Channel, const int32 DigestIndex, const double NowSeconds)
+	{
+		const FRTSNetStateChannelStats& Stats = Channel.GetStats();
+		const FRTSNetMoveSendStats& Sent = Channel.GetMoveSender().GetStats();
+		const FRTSNetHostUnitsStats& Units = Channel.GetHostUnits().GetStats();
+		UE_LOG(LogRTSNetSmokeState, Display,
+		       TEXT("RTS_NET_SMOKE MOVE i=%d t=%.3f side=host move_bytes=%lld move_batches=%lld move_entries=%lld "
+			       "entry_bytes=%lld resends=%lld passes_cut_short=%lld entries_not_sent=%lld decisions_refused=%lld "
+			       "outside_box=%lld entries_acked=%lld acked_gone=%lld moving_unit_s=%.3f pawns=%d with_id=%d "
+			       "engine_moved=%d moving=%d attach_switches=%lld measured_velocity=%lld teleports=%lld paused_frames=%lld "
+			       "dilated_frames=%lld"),
+		       DigestIndex, NowSeconds, Stats.MoveBytesSent, Sent.BatchesSent, Sent.EntriesSent, Sent.EntryBytesSent,
+		       Sent.Resends, Sent.PassesCutShort, Sent.EntriesNotSent, Sent.DecisionsRefused,
+		       Sent.DecisionsOutsideWireBox, Sent.EntriesAcked, Sent.EntriesAckedForGoneUnit, Units.MovingUnitSeconds,
+		       Units.NumPawns, Units.NumWithId, Units.NumEngineMoved, Units.NumMoving, Units.AttachSwitches,
+		       Units.MeasuredVelocityReads, Units.Teleports, Stats.PausedFrames, Stats.DilatedFrames);
+		// Why the entries went out: every entry sent has exactly one of the reasons.
+		UE_LOG(LogRTSNetSmokeState, Display,
+		       TEXT("RTS_NET_SMOKE MOVEWHY i=%d t=%.3f side=host move_entries=%lld keyframes=%lld sent_first=%lld "
+			       "sent_teleport=%lld sent_position=%lld sent_yaw=%lld sent_stopped=%lld sent_running_out=%lld "
+			       "sent_resend_standing=%lld sent_resend_moving=%lld not_writable=%lld"),
+		       DigestIndex, NowSeconds, Sent.EntriesSent, Sent.KeyframesSent, Sent.SentFirst, Sent.SentTeleport,
+		       Sent.SentPosition, Sent.SentYaw, Sent.SentStopped, Sent.SentRunningOut, Sent.SentResendStanding,
+		       Sent.SentResendMoving, Sent.EntriesNotWritable);
+	}
+
+	void LogClientMoveLine(const ARTSNetStateChannel& Channel, const int32 DigestIndex, const double NowSeconds)
+	{
+		const FRTSNetClientUnitsStats& Units = Channel.GetClientUnits().GetStats();
+		const FRTSNetClientUnitTableStats& Table = Channel.GetClientUnits().GetTable().GetStats();
+		UE_LOG(LogRTSNetSmokeState, Display,
+		       TEXT("RTS_NET_SMOKE MOVE i=%d t=%.3f side=client can_read=%d move_batches=%lld move_refused=%lld "
+			       "not_acked=%lld entries=%lld applied=%lld stale=%lld rejected=%lld dropped_needed=%lld units=%d drawn=%d "
+			       "not_drawn=%d no_actor=%d bound=%lld lost=%lld expired=%lld phys_off_again=%lld past_last=%lld "
+			       "never_bound=%d pushed_out=%lld no_unit=%lld detached=%lld jumps=%lld"),
+		       DigestIndex, NowSeconds, Channel.GetClientUnits().GetCanReadMovement() ? 1 : 0, Units.MoveBatchesRead,
+		       Units.MoveBatchesRefused, Channel.GetStats().MoveBatchesNotAcked, Units.EntriesRead,
+		       Table.PredictionsApplied, Table.PredictionsStale, Table.PredictionsRejected,
+		       Table.PredictionsDroppedNeeded, Channel.GetClientUnits().GetTable().Num(), Units.NumDrawn,
+		       Units.NumNotDrawn, Units.NumWithoutActor, Table.UnitsBound, Table.UnitsLost, Table.UnitsExpired,
+		       Units.PhysicsSwitchedOffAgain, Units.DrawnPastLastKeyframe,
+		       Channel.GetClientUnits().GetTable().GetNumNeverBound(), Table.UnitsPushedOut, Units.EntriesWithoutUnit,
+		       Units.Detached, Units.Jumps);
+	}
+
 	void LogClientLine(const ARTSNetStateChannel& Channel, const int32 DigestIndex, const double NowSeconds,
 	                   const FUnitPawnCounts& Pawns)
 	{
@@ -147,9 +193,11 @@ void RTSNetSmoke::LogStateLine(UWorld& World, const bool bIsHost, const int32 Di
 	if (bIsHost)
 	{
 		LogHostLine(*Channel, Connection, DigestIndex, NowSeconds, Pawns);
+		LogHostMoveLine(*Channel, DigestIndex, NowSeconds);
 		return;
 	}
 	LogClientLine(*Channel, DigestIndex, NowSeconds, Pawns);
+	LogClientMoveLine(*Channel, DigestIndex, NowSeconds);
 }
 
 #endif // RTS_WITH_MAP_TESTS

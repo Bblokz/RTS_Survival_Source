@@ -5,9 +5,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Info.h"
 #include "RTS_Survival/Game/Net/State/RTSNetAckWindow.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientUnits.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHeartbeatSchedule.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostUnits.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveBatch.h"
+#include "RTS_Survival/Game/Net/State/RTSNetMoveSender.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSHostClockEstimate.h"
 #include "RTSNetStateChannel.generated.h"
@@ -28,6 +31,11 @@ struct FRTSNetStateChannelStats
 	int64 SaturatedFrames = 0;
 	int64 AcksReceived = 0;
 	int64 AcksRefused = 0;
+	// Payload bytes of the movement batches among BytesSent.
+	int64 MoveBytesSent = 0;
+	// Frames in which the match stood still or ran at another speed than wall time.
+	int64 PausedFrames = 0;
+	int64 DilatedFrames = 0;
 
 	// ---- Client ----
 	int64 BatchesReceived = 0;
@@ -35,17 +43,22 @@ struct FRTSNetStateChannelStats
 	int64 AcksSent = 0;
 	// Acknowledgements that were due while this channel had no connection to the host yet.
 	int64 AcksNotSent = 0;
+	// Movement batches that could not be read and were therefore not acknowledged.
+	int64 MoveBatchesNotAcked = 0;
 };
 
 /**
  * @brief The host's own state stream to one client of a networked match, beside the engine's replication: the
  * host sends small unreliable batches that each carry its clock stamp, the client feeds its host clock from them
  * and answers which batches arrived. One channel per joined client, spawned on the host by URTSNetMatchBootstrap
- * and replicated to that client only. Until the client's first acknowledgement the host sends heartbeats only. The host's channel also prepares the vehicle and aircraft pawns for the stream
- * (FRTSNetHostPawnRegistry). Never exists in a standalone game.
+ * and replicated to that client only. Until the client's first acknowledgement the host sends heartbeats only.
+ * The host's channel also prepares the vehicle and aircraft pawns for the stream (FRTSNetHostPawnRegistry) and,
+ * after physics, sends where each of them is as predicted keyframes (FRTSNetHostUnits, FRTSNetMoveSender). The
+ * client's channel moves its copies of those pawns from the keyframes before anything of the frame is drawn
+ * (FRTSNetClientUnits). Never exists in a standalone game.
  */
 UCLASS(NotBlueprintable, NotPlaceable)
-class ARTSNetStateChannel : public AInfo
+class ARTSNetStateChannel : public AInfo, public IRTSNetMoveBatchSink
 {
 	GENERATED_BODY()
 
@@ -55,6 +68,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/**
 	 * @brief Host: gives the channel the time base its stamps count from; no batch is sent before this.
@@ -83,6 +97,14 @@ public:
 	 */
 	double PeekHostTime(double LocalNowSeconds) const;
 	int32 GetNumUnitPawnsSetUp() const { return M_PawnRegistry.GetNumRegistered(); }
+	const FRTSNetMoveSender& GetMoveSender() const { return M_MoveSender; }
+	const FRTSNetHostUnits& GetHostUnits() const { return M_HostUnits; }
+	const FRTSNetClientUnits& GetClientUnits() const { return M_ClientUnits; }
+	/**
+	 * @return Host: the host time of the last frame's movement pass, the time its keyframes and stamps carry;
+	 * zero before the first tick with a clock.
+	 */
+	double GetFrameHostSeconds() const { return M_FrameHostSeconds; }
 
 private:
 	/** One batch from the host: header, then entries. Unreliable: a batch that is lost is not sent again. */
@@ -97,6 +119,19 @@ private:
 
 	void BeginPlay_InitSendBudget();
 	void BeginPlay_SetUpUnitPawns();
+	/** @brief Client: builds the wire grid from the host's values and moves the tick before the frame's drawing. */
+	void BeginPlay_InitClientSide();
+	FRTSNetWireSetup GetWireSetup() const;
+	/**
+	 * @brief Host, once per frame after physics: reads every unit pawn and sends the predictions that are due.
+	 * Not before the client has answered: until then it may not be reading.
+	 */
+	void RunMovePass(UNetConnection& Connection, double NowSeconds);
+
+	// IRTSNetMoveBatchSink: the move pass sends through the channel's one send path.
+	virtual void BeginMoveBatch(uint32 HostStampMs) override;
+	virtual bool TryAppendMoveEntry(const uint8* EntryBytes, int32 NumEntryBytes) override;
+	virtual bool TrySendMoveBatch(uint16& OutBatchNumber) override;
 	/** @brief Called by the world for every actor it spawns while the host's channel lives. */
 	void OnWorldActorSpawned(AActor* SpawnedActor);
 	/**
@@ -126,6 +161,18 @@ private:
 
 	FRTSNetStateChannelStats M_Stats;
 
+	// ---- Both: the host's wire values (FRTSNetWireSetup), sent once with the actor, before any batch ----
+	UPROPERTY(Replicated)
+	FVector M_WireBoxMin = FVector::ZeroVector;
+	UPROPERTY(Replicated)
+	FVector M_WireBoxMax = FVector::ZeroVector;
+	UPROPERTY(Replicated)
+	float M_WireStepXYCm = 0.f;
+	UPROPERTY(Replicated)
+	float M_WireStepZCm = 0.f;
+	UPROPERTY(Replicated)
+	uint8 M_WireProtocolVersion = 0;
+
 	// ---- Host ----
 	FRTSNetSentBatchRing M_SentBatches;
 	FRTSNetSendBudget M_SendBudget;
@@ -133,6 +180,12 @@ private:
 	FRTSNetHostPawnRegistry M_PawnRegistry;
 	FDelegateHandle M_ActorSpawnedHandle;
 	FRTSNetHeartbeatSchedule M_HeartbeatSchedule;
+	FRTSNetMoveSender M_MoveSender;
+	FRTSNetHostUnits M_HostUnits;
+	// The connection the running move pass sends to; only set while RunMovePass runs.
+	TWeakObjectPtr<UNetConnection> M_MovePassConnection;
+	double M_MovePassNowSeconds = 0.0;
+	double M_FrameHostSeconds = 0.0;
 	double M_HostClockStartSeconds = 0.0;
 	uint8 M_ClockEpoch = 0;
 	bool bM_HasHostClock = false;
@@ -140,6 +193,8 @@ private:
 	bool bM_IsHostSide = false;
 
 	// ---- Client ----
+	FRTSNetClientUnits M_ClientUnits;
+	bool bM_IsClientSide = false;
 	FRTSHostClockEstimate M_HostClock;
 	FRTSNetAckReceiver M_AckReceiver;
 	// Kept between acknowledgements so that sending one allocates nothing.

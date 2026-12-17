@@ -1,5 +1,6 @@
 ﻿#include "RTSOverlapEvasionComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -108,6 +109,11 @@ void URTSOverlapEvasionComponent::OnChassisOverlap(UPrimitiveComponent* Overlapp
                                                    bool /*bFromSweep*/,
                                                    const FHitResult& /*SweepResult*/)
 {
+	// A client's copy of a vehicle is moved by the host: it has no orders of its own to change or to give.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not M_Owner.IsValid() || not IsValid(OtherActor) || OtherActor == M_Owner.Get() ||
 		not M_OwnerCommandsInterface.GetInterface())
 	{
@@ -244,6 +250,11 @@ void URTSOverlapEvasionComponent::OnChassisEndOverlap(UPrimitiveComponent* /*Ove
                                                       UPrimitiveComponent* /*OtherComp*/,
                                                       int32 /*OtherBodyIndex*/)
 {
+	// A client's copy of a vehicle is moved by the host: it has no orders of its own to change or to give.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	// No need to remove if we did not register at the track path following component.
 	if (not IsValid(OtherActor) || not GetIsValidOwnerTrackPathFollowingComponent())
 	{

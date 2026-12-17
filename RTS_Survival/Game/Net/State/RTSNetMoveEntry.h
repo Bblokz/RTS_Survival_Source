@@ -1,0 +1,84 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Keyframes/RTSKeyframeQuantization.h"
+#include "RTS_Survival/Game/Net/Keyframes/RTSMoveTimeline.h"
+#include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
+
+/**
+ * @brief The box and steps positions are packed in, and the version of the entry layout. The host's values
+ * travel to the client with the channel actor, before any batch; both sides build their grid from them, so the
+ * host can fit the box to a map without the client knowing how.
+ * The defaults hold any map up to 20 km across and aircraft up to 2.2 km high: 20 + 20 + 16 bits per position.
+ */
+struct FRTSNetWireSetup
+{
+	// Counted up when the layout of a batch or an entry changes; a client refuses movement of another version.
+	static constexpr uint8 CurrentProtocolVersion = 2;
+
+	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
+	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);
+	FVector BoxMax = FVector(1048574.0, 1048574.0, 229372.0);
+	float StepXYCm = 2.f;
+	// Coarser than along the ground: a unit's height is never judged to the centimetre.
+	float StepZCm = 4.f;
+	uint8 ProtocolVersion = CurrentProtocolVersion;
+
+	/** @return False when the values give no grid (see FRTSWirePositionGrid::Init); OutGrid is unset then. */
+	bool MakeGrid(FRTSWirePositionGrid& OutGrid) const
+	{
+		return OutGrid.Init(BoxMin, BoxMax, StepXYCm, StepZCm);
+	}
+};
+
+/**
+ * @brief One movement entry of a state batch: whose prediction it is, then the prediction as the keyframe core
+ * quantizes it. Layout: the unit id (FRTSNetUnitIdWire), then a run of bits, lowest bit of each byte first:
+ * sequence 16, epoch 8, teleport 1, keyframe count less one 2, then per keyframe X, Y and Z in the grid's bits
+ * and yaw 16; every keyframe but the first has, before its position, 12 bits of time: the milliseconds since
+ * the keyframe before it. The run is padded with zero bits to a whole byte.
+ *
+ * The first keyframe has no time of its own: it is the stamp of the batch the entry travels in. The host makes
+ * every prediction of a frame at that frame's stamp, so nothing is lost.
+ * Two keyframes can be at most MaxKeyframeGapMs apart. An entry is never written with another time than the
+ * prediction has (the host's record of what the client holds must stay exact): a prediction that does not start
+ * at the batch stamp, has a longer gap or goes back in time is not written at all, and the sender keeps its
+ * predictions within MaxPredictionSeconds so that this does not happen.
+ */
+struct FRTSNetMoveEntry
+{
+	// The id and a prediction of four keyframes in a grid of 31 bits per axis, with room to spare.
+	static constexpr int32 MaxEntryBytes = 96;
+	static constexpr int32 TimeDeltaBits = 12;
+	static constexpr uint32 MaxKeyframeGapMs = (1u << TimeDeltaBits) - 1;
+	// The longest prediction the sender may ask the keyframe core for: every gap then fits the 12 bits.
+	static constexpr double MaxPredictionSeconds = 4.0;
+
+	/** @return The bits of the run after the id, before the padding. */
+	static int32 GetNumBits(int32 NumKeyframes, const FRTSWirePositionGrid& Grid);
+	/** @return The bytes an entry with this id and this many keyframes takes. */
+	static int32 GetNumBytes(FRTSNetUnitId UnitId, int32 NumKeyframes, const FRTSWirePositionGrid& Grid);
+
+	/**
+	 * @brief Writes an entry. The prediction should be the one FRTSKeyframeSendRules::Commit returned: it is
+	 * already in wire form, so the receiver reads the very same values.
+	 * @param BatchStampMs The host stamp in the header of the batch the entry goes into.
+	 * @param OutBytes Room for MaxEntryBytes.
+	 * @return The bytes written; zero for an empty prediction, one with too many keyframes, one whose times
+	 * cannot be written (see the struct) or a grid that was not set up.
+	 */
+	static int32 Write(FRTSNetUnitId UnitId, const FRTSMovePrediction& Prediction, const FRTSWirePositionGrid& Grid,
+	                   uint32 BatchStampMs, uint8* OutBytes);
+
+	/**
+	 * @brief Reads the entry at the start of bytes that came off the network. Never reads past NumBytes.
+	 * @param BatchStampMs The host stamp in the header of the batch: the time of the first keyframe.
+	 * @param OutNumBytesRead Where the next entry starts.
+	 * @return False when the bytes end inside the entry or the grid was not set up: the rest of the batch cannot
+	 * be read then, because the next entry's start is not known.
+	 */
+	static bool TryRead(const uint8* Bytes, int32 NumBytes, const FRTSWirePositionGrid& Grid, uint32 BatchStampMs,
+	                    FRTSNetUnitId& OutUnitId, FRTSMovePrediction& OutPrediction, int32& OutNumBytesRead);
+};

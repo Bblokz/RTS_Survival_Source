@@ -21,7 +21,9 @@ bool FRTSNetHostPawnRegistry::TryRegister(AActor* Actor)
 	{
 		return false;
 	}
-	const bool bIsSetUp = Actor->bAlwaysRelevant && not Actor->IsReplicatingMovement();
+	// A pawn that is attached to another actor keeps its movement replication: see below.
+	const bool bIsAttached = Actor->GetAttachParentActor() != nullptr;
+	const bool bIsSetUp = Actor->bAlwaysRelevant && (bIsAttached || not Actor->IsReplicatingMovement());
 	if (bIsSetUp)
 	{
 		return false;
@@ -29,11 +31,14 @@ bool FRTSNetHostPawnRegistry::TryRegister(AActor* Actor)
 	// A pawn is otherwise only sent to a client whose viewer is near it, and never while the host's fog hides
 	// it; an RTS camera is near nothing.
 	Actor->bAlwaysRelevant = true;
-	// TODO(net slice 2): the engine only sends what an actor is attached to while the actor replicates its
-	// movement (AActor::GetReplicatedCustomConditionState, ActorReplication.cpp:565), so a vehicle that is attached to another actor
-	// on the host (carried, towed, loaded) is not attached on the client from here on. Slice 2 has to carry the
-	// attach state in its entries or leave movement replication on while a pawn is attached.
-	Actor->SetReplicatingMovement(false);
+	// The engine only sends what an actor is attached to while the actor replicates its movement
+	// (AActor::GetReplicatedCustomConditionState, ActorReplication.cpp:565). FRTSNetHostUnits therefore turns
+	// movement replication back on for as long as a pawn is attached to another actor (carried, towed, loaded),
+	// and the set-up of a later client must not switch it off under a pawn that is attached now.
+	if (not bIsAttached)
+	{
+		Actor->SetReplicatingMovement(false);
+	}
 	Actor->SetNetUpdateFrequency(UnitNetUpdateFrequency);
 	++M_NumRegistered;
 	return true;

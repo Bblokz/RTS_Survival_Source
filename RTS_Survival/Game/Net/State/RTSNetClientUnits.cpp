@@ -1,0 +1,257 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "RTSNetClientUnits.h"
+
+#include "Components/PrimitiveComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PackageMapClient.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/PawnMovementComponent.h"
+#include "RTS_Survival/Game/Net/Keyframes/RTSHostClockEstimate.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
+#include "RTS_Survival/Units/Tanks/ChassisAnimationBase/ChassisAnimInstance.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
+#include "RTS_Survival/Units/Tanks/TrainUnit/TrainSplineMovementComponent.h"
+
+namespace RTSNetClientUnitsPrivate
+{
+	// History a timeline keeps behind the drawn moment (keyframe note, client rule 4).
+	constexpr double PruneMarginSeconds = 0.25;
+}
+
+bool FRTSNetClientUnits::SetWireSetup(const FRTSNetWireSetup& Setup)
+{
+	M_Grid = FRTSWirePositionGrid();
+	if (Setup.ProtocolVersion != FRTSNetWireSetup::CurrentProtocolVersion)
+	{
+		return false;
+	}
+	return Setup.MakeGrid(M_Grid);
+}
+
+bool FRTSNetClientUnits::ReadMoveBatch(const uint8* EntryBytes, const int32 NumEntryBytes, const int32 NumEntries,
+                                       const uint32 BatchStampMs, const double NowLocalSeconds)
+{
+	if (not GetCanReadMovement() || EntryBytes == nullptr)
+	{
+		++M_Stats.MoveBatchesRefused;
+		return false;
+	}
+	int32 Offset = 0;
+	for (int32 EntryIndex = 0; EntryIndex < NumEntries; ++EntryIndex)
+	{
+		FRTSNetUnitId UnitId;
+		FRTSMovePrediction Prediction;
+		int32 NumBytesRead = 0;
+		// The reader never looks past the bytes it is given, whatever the entry claims to hold.
+		if (not FRTSNetMoveEntry::TryRead(EntryBytes + Offset, NumEntryBytes - Offset, M_Grid, BatchStampMs, UnitId,
+		                                  Prediction, NumBytesRead))
+		{
+			++M_Stats.MoveBatchesRefused;
+			return false;
+		}
+		Offset += NumBytesRead;
+		++M_Stats.EntriesRead;
+		if (not UnitId.GetIsValid())
+		{
+			// Never bound to anything; the entry's length was known, so the batch reads on.
+			++M_Stats.EntriesWithoutUnit;
+			continue;
+		}
+		// A prediction the timeline refuses (stale, out of order) is the timeline's business, not a broken batch.
+		M_Table.ApplyPrediction(UnitId, Prediction, bM_HasRenderTime, M_RenderHostSeconds, NowLocalSeconds);
+	}
+	++M_Stats.MoveBatchesRead;
+	return true;
+}
+
+AActor* FRTSNetClientUnits::FindActorOfUnit(UWorld& World, FRTSNetClientUnit& Unit) const
+{
+	if (AActor* const BoundActor = Cast<AActor>(Unit.BoundObject.Get()))
+	{
+		return BoundActor;
+	}
+	const UNetDriver* const NetDriver = World.GetNetDriver();
+	FNetGUIDCache* const GuidCache = NetDriver != nullptr ? NetDriver->GuidCache.Get() : nullptr;
+	if (GuidCache == nullptr || not Unit.UnitId.GetIsValid())
+	{
+		return nullptr;
+	}
+	FNetworkGUID NetGuid;
+	NetGuid.ObjectId = Unit.UnitId.Value;
+	// Null without a word for an id this client has not been told of yet.
+	AActor* const Actor = Cast<AActor>(GuidCache->GetObjectFromNetGUID(NetGuid, true));
+	// Only what the host can have meant: an id must never move another kind of actor.
+	return IsValid(Actor) && FRTSNetHostPawnRegistry::GetIsUnitPawn(*Actor) ? Actor : nullptr;
+}
+
+void FRTSNetClientUnits::SetUpPuppet(AActor& Actor) const
+{
+	if (ATrackedTankMaster* const TrackedTank = Cast<ATrackedTankMaster>(&Actor))
+	{
+		// Chaos would let the hull fall and roll between two keyframes.
+		TrackedTank->SetIsDrivenByHostKeyframes(true);
+		return;
+	}
+	if (AAircraftMaster* const Aircraft = Cast<AAircraftMaster>(&Actor))
+	{
+		// The actor's tick stays on: it places the selection decal on the ground and turns the propeller. It
+		// also runs the copy's own flight states (a copy without orders circles), so the movement component
+		// that would carry those out is switched off and the copy is drawn after its tick, which overwrites
+		// what the tick turned.
+		if (UPawnMovementComponent* const FlightMovement = Aircraft->GetMovementComponent())
+		{
+			FlightMovement->SetComponentTickEnabled(false);
+		}
+		if (AActor* const TickOwner = M_TickOwner.Get())
+		{
+			TickOwner->AddTickPrerequisiteActor(Aircraft);
+		}
+		return;
+	}
+	if (UTrainSplineMovementComponent* const TrainMovement = Actor.FindComponentByClass<UTrainSplineMovementComponent>())
+	{
+		TrainMovement->SetComponentTickEnabled(false);
+	}
+}
+
+void FRTSNetClientUnits::DetachWhenHostLetGo(AActor& Actor)
+{
+	if (Actor.IsReplicatingMovement() || Actor.GetAttachParentActor() == nullptr)
+	{
+		return;
+	}
+	Actor.DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	++M_Stats.Detached;
+}
+
+void FRTSNetClientUnits::KeepPuppet(AActor& Actor)
+{
+	const UPrimitiveComponent* const Root = Cast<UPrimitiveComponent>(Actor.GetRootComponent());
+	if (Root == nullptr || not Root->IsSimulatingPhysics())
+	{
+		return;
+	}
+	// Something of the copy's own start-up handed the chassis back to the simulation.
+	SetUpPuppet(Actor);
+	++M_Stats.PhysicsSwitchedOffAgain;
+}
+
+void FRTSNetClientUnits::DrawUnit(AActor& Actor, const FRTSMoveSample& Sample, const bool bJumps) const
+{
+	// Pitch and roll are not in a keyframe: the copy keeps the ones it has.
+	const FRotator OldRotation = Actor.GetActorRotation();
+	const FRotator NewRotation(OldRotation.Pitch, Sample.YawDegrees, OldRotation.Roll);
+	// Moved as a kinematic body, the chassis carries its velocity into what it touches and its attached parts
+	// follow smoothly; only a jump resets the physics state.
+	Actor.SetActorLocationAndRotation(Sample.Position, NewRotation, false, nullptr,
+	                                  bJumps ? ETeleportType::TeleportPhysics : ETeleportType::None);
+	USceneComponent* const Root = Actor.GetRootComponent();
+	if (Root == nullptr)
+	{
+		return;
+	}
+	// What GetVelocity answers for a pawn without a moving movement component.
+	Root->ComponentVelocity = Sample.Velocity;
+	if (const AAircraftMaster* const Aircraft = Cast<AAircraftMaster>(&Actor))
+	{
+		// And for an aircraft, whose propeller speed is read from it: its movement component does not tick.
+		if (UPawnMovementComponent* const FlightMovement = Aircraft->GetMovementComponent())
+		{
+			FlightMovement->Velocity = Sample.Velocity;
+		}
+		return;
+	}
+	const USkeletalMeshComponent* const ChassisMesh = Cast<USkeletalMeshComponent>(Root);
+	UChassisAnimInstance* const ChassisAnimation =
+		ChassisMesh != nullptr ? Cast<UChassisAnimInstance>(ChassisMesh->GetAnimInstance()) : nullptr;
+	if (ChassisAnimation == nullptr)
+	{
+		return;
+	}
+	const bool bIsMovingForward = FVector::DotProduct(Sample.Velocity, Actor.GetActorForwardVector()) >= 0.0;
+	ChassisAnimation->SetMovementParameters(static_cast<float>(Sample.Velocity.Size()),
+	                                        Sample.YawRateDegreesPerSecond, bIsMovingForward);
+}
+
+void FRTSNetClientUnits::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, const double NowLocalSeconds)
+{
+	using namespace RTSNetClientUnitsPrivate;
+	// The clock's first answer fixes what it slews from: it is not asked before there is something to draw.
+	if (M_Table.Num() == 0 || not HostClock.GetHasSample())
+	{
+		return;
+	}
+	M_RenderHostSeconds = HostClock.GetRenderTime(NowLocalSeconds);
+	bM_HasRenderTime = true;
+	// A jump back within one time base is the clock correcting itself: the keyframes are still right. Only a
+	// new time base (the host's clock started again) voids them.
+	HostClock.ConsumeDidReset();
+	const uint8 ClockEpoch = HostClock.GetHostTimeEpoch();
+	if (bM_HasClockEpoch && ClockEpoch != M_ClockEpoch)
+	{
+		M_Table.ResetTimelines();
+	}
+	M_ClockEpoch = ClockEpoch;
+	bM_HasClockEpoch = true;
+	M_DrawnActors.Reset();
+	M_Stats.NumDrawn = 0;
+	M_Stats.NumNotDrawn = 0;
+	M_Stats.NumWithoutActor = 0;
+	for (int32 UnitIndex = 0; UnitIndex < M_Table.Num(); ++UnitIndex)
+	{
+		FRTSNetClientUnit& Unit = M_Table.GetUnit(UnitIndex);
+		AActor* const Actor = FindActorOfUnit(World, Unit);
+		const ERTSNetClientBindChange Change = M_Table.NoteActorLookup(UnitIndex, Actor != nullptr, NowLocalSeconds);
+		Unit.Timeline.PruneOlderThan(M_RenderHostSeconds, PruneMarginSeconds);
+		if (Actor == nullptr)
+		{
+			++M_Stats.NumWithoutActor;
+			continue;
+		}
+		if (Change == ERTSNetClientBindChange::Bound)
+		{
+			Unit.BoundObject = Actor;
+			SetUpPuppet(*Actor);
+			Unit.bJumpsAtNextDraw = true;
+		}
+		const FRTSMoveSample Sample = Unit.Timeline.Evaluate(M_RenderHostSeconds);
+		// While the engine's movement replication is on, the engine moves the copy: it is attached on the
+		// host, or was until a moment ago.
+		if (not Sample.bIsValid || Actor->IsReplicatingMovement())
+		{
+			Unit.bJumpsAtNextDraw = true;
+			++M_Stats.NumNotDrawn;
+			continue;
+		}
+		DetachWhenHostLetGo(*Actor);
+		KeepPuppet(*Actor);
+		const bool bIsJumpDue = Unit.bHasJumpPending && M_RenderHostSeconds >= Unit.JumpAtHostSeconds;
+		const bool bJumps = bIsJumpDue || Unit.bJumpsAtNextDraw;
+		Unit.bHasJumpPending = Unit.bHasJumpPending && not bIsJumpDue;
+		Unit.bJumpsAtNextDraw = false;
+		M_Stats.Jumps += bJumps ? 1 : 0;
+		DrawUnit(*Actor, Sample, bJumps);
+		M_DrawnActors.Add(Actor);
+		++M_Stats.NumDrawn;
+		// A unit that stands holds one keyframe; more than one and past the last means the unit was still moving
+		// when what the host sent ran out.
+		M_Stats.DrawnPastLastKeyframe += Sample.bIsPastLast && Unit.Timeline.GetNumKeyframes() > 1 ? 1 : 0;
+	}
+	M_Table.RemoveExpired(NowLocalSeconds);
+}
+
+bool FRTSNetClientUnits::GetIsDrawn(const AActor* Actor) const
+{
+	for (const TWeakObjectPtr<const AActor>& DrawnActor : M_DrawnActors)
+	{
+		if (DrawnActor.Get() == Actor)
+		{
+			return true;
+		}
+	}
+	return false;
+}

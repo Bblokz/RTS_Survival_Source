@@ -6,6 +6,13 @@
 # differs between the two, from compare_net_smoke.py).
 # Usage: powershell -File run_net_smoke.ps1 -Label step1 [-Seconds 60] [-Map /Game/...] [-SampleDivisor 1]
 #        [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
+#        [-DriveVehicles [-DriveAircraft] [-NoAttachCase]]
+# -DriveVehicles: the host spawns vehicles during the match and drives them up and down lanes; the run then also
+# needs the vehicle checks of compare_net_smoke.py (state_runtime_vehicles_arrive, state_vehicle_position_cm,
+# state_movement_bytes, state_no_engine_movement, state_render_delay_ms, state_detach_reaches_client). Use
+# -Seconds 90 or more so the vehicles drive for a while.
+# -DriveAircraft adds one aircraft that is only spawned, not flown.
+# -NoAttachCase leaves out the vehicle that is hung on another one for 5 s, and state_detach_reaches_client.
 # Extra flags are one text: names separated by commas, no spaces, each without its leading dash (PowerShell would
 # read a dashed value as a parameter). A flag with a value is written Name=Value.
 # Only the two processes this script started, and what those started, are ever stopped.
@@ -28,6 +35,10 @@ param(
 	[switch]$ClientRendered,
 	# Joining players keep the game's own controller class on the host instead of a plain spectator controller.
 	[switch]$JoinerGameController,
+	# The host spawns and drives vehicles during the match; adds the four vehicle checks to what must pass.
+	[switch]$DriveVehicles,
+	[switch]$DriveAircraft,
+	[switch]$NoAttachCase,
 	[string]$ExtraHostFlags = '',
 	[string]$ExtraClientFlags = '',
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -133,6 +144,9 @@ $HostArguments = @("`"$Project`"", "${Map}?listen") + $SharedArguments + @("-por
 	'-windowed', '-ResX=640', '-ResY=360', '-NetSmokeHost', "-NetSmokeStartTimeout=$HostReadySeconds",
 	"-abslog=`"$HostLog`"")
 if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
+if ($DriveVehicles) { $HostArguments += '-NetSmokeDriveVehicles' }
+if ($DriveVehicles -and $DriveAircraft) { $HostArguments += '-NetSmokeDriveAircraft' }
+if ($DriveVehicles -and $NoAttachCase) { $HostArguments += '-NetSmokeNoAttachCase' }
 $HostArguments += Get-ExtraFlags $ExtraHostFlags
 
 $Started = Get-Date
@@ -211,13 +225,19 @@ $TotalSeconds = [int]((Get-Date) - $Started).TotalSeconds
 
 Write-Output ''
 Write-Output "-- host: $($HostLines.Count) lines, exit=$HostExit"
-$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE) ' } | ForEach-Object { "    $_" }
+$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY) ' } | ForEach-Object { "    $_" }
 Write-Output "-- client: $($ClientLines.Count) lines, exit=$ClientExit"
-$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE) ' } | ForEach-Object { "    $_" }
+$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY) ' } | ForEach-Object { "    $_" }
 
 $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
 # The state channel checks need the lines of both sides: the comparison judges them, one line each.
 $StateCheckNames = @('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip')
+if ($DriveVehicles)
+{
+	$StateCheckNames += @('state_runtime_vehicles_arrive', 'state_vehicle_position_cm', 'state_movement_bytes',
+		'state_no_engine_movement', 'state_render_delay_ms')
+	if (-not $NoAttachCase) { $StateCheckNames += 'state_detach_reaches_client' }
+}
 $StateCheckLines = @()
 $Python = Get-Command python -ErrorAction SilentlyContinue
 if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)

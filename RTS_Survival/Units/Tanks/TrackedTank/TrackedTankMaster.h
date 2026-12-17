@@ -91,6 +91,14 @@ public:
 	inline UTrackPhysicsMovement* GetTrackPhysicsMovement() const { return TrackPhysicsMovement; }
 
 	/**
+	 * @brief Client of a networked match only: the host moves this copy through the state channel, so its chassis
+	 * is held kinematic and nothing of this class hands it back to the physics simulation. Called by the state
+	 * channel's client side (FRTSNetClientUnits) and by nothing else; never in a standalone game.
+	 * @param bIsDriven Whether the copy is moved by the host's keyframes.
+	 */
+	void SetIsDrivenByHostKeyframes(const bool bIsDriven);
+
+	/**
 	 * @brief Tells where and how a parked tank is meant to stand, so it can be sent back there after making room.
 	 * Stopping a little short of a slot and being nudged since then must not become the new place.
 	 * @param OutLocation The spot its last move went to when it arrived there, else where it stands now.
@@ -392,6 +400,8 @@ private:
 	void SetChassisAnchored(const bool bAnchor);
 	// Whether SetChassisAnchored turned the chassis kinematic; only then may it turn the simulation back on.
 	bool bM_IsChassisAnchored = false;
+	// Whether this is a client's copy that the host moves; false for every vehicle of a standalone game.
+	bool bM_IsDrivenByHostKeyframes = false;
 
 	UPROPERTY()
 	UTankEnergyComponent* M_TankEnergyComponent = nullptr;

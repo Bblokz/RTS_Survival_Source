@@ -4,6 +4,7 @@
 # Also judges the three state channel checks, which need the STATE lines of both sides, and prints one
 # RTS_NET_SMOKE STATE_CHECK PASS|FAIL line for each (run_net_smoke.ps1 fails the run on a FAIL or a missing line).
 # Usage: python compare_net_smoke.py D:\UE5Projects\RTS_Survival\Saved\Multiplayer\<Label>
+import bisect
 import math
 import os
 import sys
@@ -43,6 +44,60 @@ STATE_ACK_MIN_SHARE = 0.9
 STATE_ACK_MIN_BATCHES = 20
 STATE_ROUND_TRIP_LIMIT_MS = 100.0
 STATE_CHECK_NAMES = ('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip')
+# The vehicle drive (-NetSmokeDriveVehicles on the host): vehicles spawned while the match runs, driven up and
+# down lanes. Both sides log TRACK lines ten times a second; the checks below are only made when the host
+# logged DRIVE lines.
+DRIVE_CHECK_NAMES = ('state_runtime_vehicles_arrive', 'state_vehicle_position_cm', 'state_movement_bytes',
+                     'state_no_engine_movement', 'state_render_delay_ms')
+# Made only when the host parked a vehicle for the attach case (not with -NetSmokeNoAttachCase).
+DETACH_CHECK_NAME = 'state_detach_reaches_client'
+# A spawned vehicle must show in the client's TRACK lines this soon after the host spawned it.
+DRIVE_ARRIVE_SECONDS = 5.0
+# The engine's default cull distance of a pawn. One vehicle at least must stand further from the joined player's
+# view: without one, relevancy by distance alone would have brought every vehicle to the client.
+DRIVE_CULL_DISTANCE_CM = 15000.0
+# Nothing is judged this long after a vehicle's spawn: its chassis settles and its first prediction arrives.
+DRIVE_SETTLE_SECONDS = 5.0
+# "Moving": the host's vehicle is faster than this at both track points around the compared moment.
+DRIVE_MOVING_SPEED = 50.0
+# Host track points further apart than this are not interpolated between (10 per second are logged).
+DRIVE_MAX_TRACK_GAP_SECONDS = 0.35
+# The send rule lets the client's drawing drift 20 cm (3 degrees) before it corrects; on top come the wire
+# grid (1 cm), the clock estimate (a few ms at 6 m/s is a few cm), the straight line between two host track
+# points and the blend into a correction. 50 cm and 5 degrees leave about as much room again as the tolerance.
+DRIVE_POSITION_P95_CM = 50.0
+DRIVE_YAW_P95_DEGREES = 5.0
+DRIVE_MIN_SAMPLES = 100
+DRIVE_MIN_SAMPLES_PER_VEHICLE = 20
+# What a moving vehicle costs is the product of three things, reported apart (move_entry_model.py):
+# - bytes per entry: 24 for the two keyframes of a drive behind a one-byte id, 25 behind a two-byte id, 14 or 15
+#   for the one keyframe of a stop. More on average means predictions of three or four keyframes went out.
+# - entries per second a vehicle moves: the replay of recorded drives gave 2.3 to 2.6; the first two-process run
+#   3.5. The MOVEWHY line says which rule sent them.
+# - entries per batch: every batch costs 9 header bytes, so few vehicles pay about 8 bytes more per entry.
+# At the replay's rate that is 75 to 84 bytes a second with these headers, at the first run's rate 114.
+DRIVE_ENTRY_BYTES_EXPECTED = 24.0
+DRIVE_ENTRY_BYTES_LIMIT = 26.0
+DRIVE_ENTRIES_PER_SECOND_EXPECTED = '2.3-2.6'
+DRIVE_ENTRIES_PER_SECOND_LIMIT = 4.5
+DRIVE_BYTES_EXPECTED = '75-84'
+DRIVE_BYTES_LIMIT = 150.0
+BATCH_HEADER_BYTES = 9
+# The client draws 100 ms behind its estimate of the host's time; the estimate may run 20 ms behind, and a TRACK
+# line is written up to a frame after the draw it reports. Outside 80 to 200 ms the delay is not the one the
+# keyframes were sent for: units would be drawn past their last keyframe, or needlessly late.
+RENDER_DELAY_MIN_MS = 80.0
+RENDER_DELAY_MAX_MS = 200.0
+RENDER_DELAY_SETTLE_SECONDS = 2.0
+# The attach case: the engine carries the vehicle while it hangs on another and for a second after; this long
+# after the host took it off, the client must draw it from keyframes again, loose, where the host has it.
+DETACH_SETTLE_SECONDS = 3.0
+DETACH_ATTACH_GRACE_SECONDS = 2.0
+DETACH_MIN_ROWS = 10
+DETACH_POSITION_LIMIT_CM = 60.0
+DRIVE_MIN_MOVING_UNIT_SECONDS = 10.0
+DRIVE_MIN_ROWS = 50
+DRIVE_MIN_DRAWN_SHARE = 0.98
 
 
 def parse_fields(text):
@@ -353,6 +408,286 @@ def judge_ack_round_trip(host_lines):
     return passed, details
 
 
+def drive_lines(lines, kind):
+    """The DRIVE lines of one kind (the first word of the line), as fields."""
+    return [parse_fields(body) for body in lines if body.split(' ', 1)[0] == kind]
+
+
+def tracks_by_key(lines, side):
+    by_key = defaultdict(list)
+    for fields in map(parse_fields, lines):
+        if fields.get('side') == side and 'key' in fields:
+            by_key[fields['key']].append(fields)
+    return by_key
+
+
+def judge_vehicles_arrive(spawned, client_tracks):
+    """Every vehicle the host spawned during the match shows on the client soon after, also one beyond the
+    cull distance."""
+    if not spawned:
+        return False, 'the host logged no spawned vehicle'
+    late, parts, far_arrived = [], [], 0
+    for vehicle in spawned:
+        key, spawn_time = vehicle.get('key', 'N:0'), number(vehicle, 'lt')
+        rows = client_tracks.get(key, [])
+        delay = number(rows[0], 'lt') - spawn_time if rows else -1.0
+        arrived = key != 'N:0' and bool(rows) and delay <= DRIVE_ARRIVE_SECONDS
+        is_far = number(vehicle, 'view_dist', -1.0) > DRIVE_CULL_DISTANCE_CM
+        far_arrived += 1 if arrived and is_far else 0
+        if not arrived:
+            late.append(key)
+        parts.append(f'{key}:{vehicle.get("class")}:p{vehicle.get("owner")}:{vehicle.get("lane")}:'
+                     f'view={number(vehicle, "view_dist", -1.0):.0f}cm:'
+                     + (f'after={delay:.1f}s' if rows else 'never'))
+    details = (f'spawned={len(spawned)} arrived={len(spawned) - len(late)} beyond_cull_distance_arrived={far_arrived} '
+               f'[{" ".join(parts)}] (pass = every vehicle the host spawned during the match is in the client\'s '
+               f'TRACK lines within {DRIVE_ARRIVE_SECONDS:.0f} s, one of them at least further than '
+               f'{DRIVE_CULL_DISTANCE_CM:.0f} cm from the joined player\'s view)')
+    return not late and far_arrived > 0, details
+
+
+def host_track_at(track, times, time):
+    """The host's vehicle at a host time, on the straight line between the two track points around it; None when
+    the track has no two points close around that time."""
+    index = bisect.bisect_right(times, time)
+    if index <= 0 or index >= len(track):
+        return None
+    before, after = track[index - 1], track[index]
+    span = times[index] - times[index - 1]
+    if span <= 0.0 or span > DRIVE_MAX_TRACK_GAP_SECONDS:
+        return None
+    share = (time - times[index - 1]) / span
+    position = [number(before, axis) + (number(after, axis) - number(before, axis)) * share for axis in 'xyz']
+    turn = (number(after, 'yaw') - number(before, 'yaw') + 180.0) % 360.0 - 180.0
+    return position, number(before, 'yaw') + turn * share, min(number(before, 'spd'), number(after, 'spd'))
+
+
+def lane_of(spawned, key):
+    return next((vehicle.get('lane') for vehicle in spawned if vehicle.get('key') == key), None)
+
+
+def judged_client_rows(spawned, client_tracks):
+    """Per spawned vehicle its client TRACK lines from the settle time on."""
+    rows_by_key = {}
+    for vehicle in spawned:
+        start = number(vehicle, 'lt') + DRIVE_SETTLE_SECONDS
+        rows_by_key[vehicle.get('key')] = [row for row in client_tracks.get(vehicle.get('key'), [])
+                                           if number(row, 'lt') >= start]
+    return rows_by_key
+
+
+def judge_vehicle_position(spawned, host_tracks, client_tracks):
+    """Where the client draws a moving vehicle against where the host had it at the host time the client drew."""
+    if not spawned:
+        return False, 'the host logged no spawned vehicle'
+    all_errors, all_yaw_errors, parts, starved = [], [], [], []
+    for key, rows in judged_client_rows(spawned, client_tracks).items():
+        if lane_of(spawned, key) == 'carried':
+            # Carried by the engine for a while and then set down: state_detach_reaches_client judges it.
+            continue
+        track = sorted(host_tracks.get(key, []), key=lambda fields: number(fields, 't'))
+        times = [number(fields, 't') for fields in track]
+        errors, yaw_errors = [], []
+        for row in rows:
+            if row.get('driven') != '1' or row.get('has_t') != '1':
+                continue
+            host = host_track_at(track, times, number(row, 't'))
+            if host is None or host[2] <= DRIVE_MOVING_SPEED:
+                continue
+            errors.append(math.dist(host[0], [number(row, axis) for axis in 'xyz']))
+            yaw_errors.append(yaw_difference(host[1], number(row, 'yaw')))
+        lane = next(vehicle.get('lane') for vehicle in spawned if vehicle.get('key') == key)
+        if lane in ('near', 'far') and len(errors) < DRIVE_MIN_SAMPLES_PER_VEHICLE:
+            starved.append(key)
+        all_errors += errors
+        all_yaw_errors += yaw_errors
+        parts.append(f'{key}:{lane}:n={len(errors)}:p95={percentile(errors, 0.95):.1f}cm:max={max(errors, default=0.0):.1f}cm:'
+                     f'yaw_p95={percentile(yaw_errors, 0.95):.1f}')
+    position_p95, yaw_p95 = percentile(all_errors, 0.95), percentile(all_yaw_errors, 0.95)
+    details = (f'samples={len(all_errors)} p50={percentile(all_errors, 0.5):.1f}cm p95={position_p95:.1f}cm '
+               f'max={max(all_errors, default=0.0):.1f}cm yaw_p95={yaw_p95:.1f}deg '
+               f'yaw_max={max(all_yaw_errors, default=0.0):.1f}deg too_few_samples={",".join(starved) or "none"} '
+               f'[{" ".join(parts)}] (the host track, straight between its 10 points a second, at the host time the '
+               f'client drew for, while the host\'s vehicle is faster than {DRIVE_MOVING_SPEED:.0f} cm/s and from '
+               f'{DRIVE_SETTLE_SECONDS:.0f} s after its spawn; pass = p95 <= {DRIVE_POSITION_P95_CM:.0f} cm and yaw p95 <= '
+               f'{DRIVE_YAW_P95_DEGREES:.0f} deg over {DRIVE_MIN_SAMPLES} samples or more, '
+               f'{DRIVE_MIN_SAMPLES_PER_VEHICLE} or more of every vehicle on a lane)')
+    passed = (len(all_errors) >= DRIVE_MIN_SAMPLES and not starved and position_p95 <= DRIVE_POSITION_P95_CM
+              and yaw_p95 <= DRIVE_YAW_P95_DEGREES)
+    return passed, details
+
+
+def judge_movement_bytes(host_move_lines):
+    """What the host's movement batches cost per second a vehicle moved, and the three things it is made of."""
+    if len(host_move_lines) < 2:
+        return False, 'fewer than two host MOVE lines'
+    base, last = host_move_lines[0], host_move_lines[-1]
+
+    def grown(name):
+        return number(last, name) - number(base, name)
+
+    sent_bytes, moving, entries, batches = grown('move_bytes'), grown('moving_unit_s'), grown('move_entries'), grown('move_batches')
+    rate = sent_bytes / moving if moving > 0.0 else -1.0
+    entry_bytes = grown('entry_bytes') / entries if entries > 0.0 else -1.0
+    entries_per_second = entries / moving if moving > 0.0 else -1.0
+    entries_per_batch = entries / batches if batches > 0.0 else -1.0
+    header_share = BATCH_HEADER_BYTES * batches / sent_bytes if sent_bytes > 0.0 else 0.0
+    details = (f'bytes_per_moving_vehicle_second={rate:.1f} expected_about={DRIVE_BYTES_EXPECTED} '
+               f'bytes_per_entry={entry_bytes:.1f} expected_about={DRIVE_ENTRY_BYTES_EXPECTED:.0f} '
+               f'entries_per_moving_vehicle_second={entries_per_second:.2f} expected_about={DRIVE_ENTRIES_PER_SECOND_EXPECTED} '
+               f'entries_per_batch={entries_per_batch:.2f} header_share={100.0 * header_share:.0f}% '
+               f'move_bytes={sent_bytes:.0f} moving_vehicle_seconds={moving:.1f} entries={entries:.0f} '
+               f'batches={batches:.0f} resends={last.get("resends")} '
+               f'passes_cut_short={last.get("passes_cut_short")} outside_box={last.get("outside_box")} '
+               f'measured_velocity={last.get("measured_velocity")} teleports={last.get("teleports")} '
+               f'(payload bytes of the movement batches with their {BATCH_HEADER_BYTES}-byte headers, standing vehicles '
+               f'included, the engine\'s own bytes around each batch not; pass = {DRIVE_MIN_MOVING_UNIT_SECONDS:.0f} '
+               f'vehicle seconds of movement or more, at {DRIVE_BYTES_LIMIT:.0f} bytes each or fewer, '
+               f'{DRIVE_ENTRY_BYTES_LIMIT:.0f} bytes or fewer per entry and {DRIVE_ENTRIES_PER_SECOND_LIMIT:.1f} entries or '
+               f'fewer per moving vehicle second; the MOVEWHY line says which rule sent the entries)')
+    passed = (moving >= DRIVE_MIN_MOVING_UNIT_SECONDS and 0.0 <= rate <= DRIVE_BYTES_LIMIT
+              and 0.0 <= entry_bytes <= DRIVE_ENTRY_BYTES_LIMIT
+              and 0.0 <= entries_per_second <= DRIVE_ENTRIES_PER_SECOND_LIMIT)
+    return passed, details
+
+
+def judge_no_engine_movement(spawned, host_tracks, client_tracks):
+    """The spawned vehicles are moved by the keyframes alone: the engine's movement replication is off on both
+    sides, no chassis simulates on the client, and the client draws them from their timelines."""
+    spawned = [vehicle for vehicle in spawned if vehicle.get('lane') != 'carried']
+    if not spawned:
+        return False, 'the host logged no spawned vehicle'
+    rows = [row for rows_of_key in judged_client_rows(spawned, client_tracks).values() for row in rows_of_key
+            if row.get('attached') != '1']
+    engine_moved = sum(1 for row in rows if row.get('repl_move') == '1')
+    simulating = sum(1 for row in rows if row.get('phys') == '1')
+    drawn = sum(1 for row in rows if row.get('driven') == '1')
+    host_rows = [row for vehicle in spawned for row in host_tracks.get(vehicle.get('key'), [])
+                 if row.get('attached') != '1']
+    host_engine_moved = sum(1 for row in host_rows if row.get('repl_move') == '1')
+    share = drawn / len(rows) if rows else 0.0
+    details = (f'client_rows={len(rows)} engine_moved={engine_moved} simulating_physics={simulating} '
+               f'drawn_from_keyframes={100.0 * share:.1f}% host_rows={len(host_rows)} '
+               f'host_engine_moved={host_engine_moved} (TRACK lines of the spawned vehicles that are not attached, '
+               f'without the vehicle of the attach case, '
+               f'the client\'s from {DRIVE_SETTLE_SECONDS:.0f} s after the spawn; pass = {DRIVE_MIN_ROWS} client lines '
+               f'or more, none with movement replication on or a simulating chassis, '
+               f'{100.0 * DRIVE_MIN_DRAWN_SHARE:.0f}% or more drawn from keyframes, no host line with movement '
+               f'replication on)')
+    passed = (len(rows) >= DRIVE_MIN_ROWS and engine_moved == 0 and simulating == 0 and host_engine_moved == 0
+              and share >= DRIVE_MIN_DRAWN_SHARE)
+    return passed, details
+
+
+def judge_render_delay(host_state_lines, client_track_lines):
+    """How far behind the host's clock the client draws: its local time, on the host's time base, less the host
+    time it drew for. Both processes run on one PC, so their local clocks are the same clock."""
+    if not host_state_lines:
+        return False, 'no host STATE line with a channel'
+    host_start = number(host_state_lines[-1], 'host_start')
+    draws = sorted({(number(row, 'lt'), number(row, 't')) for row in map(parse_fields, client_track_lines)
+                    if row.get('side') == 'client' and row.get('has_t') == '1'})
+    if not draws:
+        return False, 'no client TRACK line with a render time'
+    first = draws[0][0] + RENDER_DELAY_SETTLE_SECONDS
+    delays = [(local - host_start - host_time) * 1000.0 for local, host_time in draws if local >= first]
+    if len(delays) < DRIVE_MIN_ROWS:
+        return False, f'draws={len(delays)} (fewer than {DRIVE_MIN_ROWS} after the settle time)'
+    outside = sum(1 for delay in delays if not RENDER_DELAY_MIN_MS <= delay <= RENDER_DELAY_MAX_MS)
+    details = (f'draws={len(delays)} delay_ms min={min(delays):.1f} p50={percentile(delays, 0.5):.1f} '
+               f'p95={percentile(delays, 0.95):.1f} max={max(delays):.1f} outside={outside} '
+               f'(client local time - host clock start - host time drawn for, per client frame with TRACK lines, from '
+               f'{RENDER_DELAY_SETTLE_SECONDS:.0f} s after the first; same-PC only; pass = every one within '
+               f'{RENDER_DELAY_MIN_MS:.0f} to {RENDER_DELAY_MAX_MS:.0f} ms)')
+    return outside == 0, details
+
+
+def judge_detach(drive, host_tracks, client_tracks):
+    """The vehicle the host hung on another one and took off again: the client saw it attached, and afterwards
+    draws it from keyframes again, loose, where the host has it."""
+    attaches, detaches = drive_lines(drive, 'attach'), drive_lines(drive, 'detach')
+    if not attaches or not detaches:
+        failed = drive_lines(drive, 'attach_failed')
+        return False, (f'attach_lines={len(attaches)} detach_lines={len(detaches)} attach_failed={len(failed)} '
+                       f'(the host did not both attach and detach the parked vehicle; the run may be too short: '
+                       f'the detach comes about 20 s after the drive starts)')
+    key = attaches[0].get('key')
+    attach_time, detach_time = number(attaches[0], 'lt'), number(detaches[0], 'lt')
+    rows = client_tracks.get(key, [])
+    during = [row for row in rows if attach_time + DETACH_ATTACH_GRACE_SECONDS <= number(row, 'lt') <= detach_time]
+    seen_attached = sum(1 for row in during if row.get('attached') == '1')
+    host_during = [row for row in host_tracks.get(key, []) if attach_time < number(row, 'lt') < detach_time]
+    host_engine_moved = sum(1 for row in host_during if row.get('repl_move') == '1' and row.get('attached') == '1')
+    after = [row for row in rows if number(row, 'lt') >= detach_time + DETACH_SETTLE_SECONDS]
+    still_attached = sum(1 for row in after if row.get('attached') == '1')
+    engine_moved = sum(1 for row in after if row.get('repl_move') == '1')
+    not_drawn = sum(1 for row in after if row.get('driven') != '1')
+    loose_after = next((number(row, 'lt') - detach_time for row in rows
+                        if number(row, 'lt') >= detach_time and row.get('attached') != '1'), -1.0)
+    drawn_after = next((number(row, 'lt') - detach_time for row in rows
+                        if number(row, 'lt') >= detach_time and row.get('attached') != '1'
+                        and row.get('driven') == '1'), -1.0)
+    track = sorted(host_tracks.get(key, []), key=lambda fields: number(fields, 't'))
+    times = [number(fields, 't') for fields in track]
+    errors = []
+    for row in after:
+        host = host_track_at(track, times, number(row, 't')) if row.get('has_t') == '1' else None
+        if host is not None:
+            errors.append(math.dist(host[0], [number(row, axis) for axis in 'xyz']))
+    worst = max(errors, default=-1.0)
+    details = (f'key={key} attached_for={detach_time - attach_time:.1f}s client_rows_while_attached={len(during)} '
+               f'seen_attached={seen_attached} host_rows_attached_and_engine_moved={host_engine_moved} of={len(host_during)} '
+               f'client_loose_after={loose_after:.2f}s client_drawn_from_keyframes_after={drawn_after:.2f}s '
+               f'rows_after={len(after)} still_attached={still_attached} engine_moved={engine_moved} '
+               f'not_drawn={not_drawn} position_samples={len(errors)} position_max={worst:.1f}cm '
+               f'(pass = the client had the vehicle attached in half or more of its lines from '
+               f'{DETACH_ATTACH_GRACE_SECONDS:.0f} s after the attach, the host carried it by the engine\'s movement '
+               f'replication meanwhile, and from {DETACH_SETTLE_SECONDS:.0f} s after the detach {DETACH_MIN_ROWS} client '
+               f'lines or more, all loose, without movement replication, drawn from keyframes and within '
+               f'{DETACH_POSITION_LIMIT_CM:.0f} cm of the host\'s vehicle)')
+    passed = (bool(during) and seen_attached * 2 >= len(during) and bool(host_during)
+              and host_engine_moved == len(host_during)
+              and len(after) >= DETACH_MIN_ROWS and still_attached == 0 and engine_moved == 0 and not_drawn == 0
+              and len(errors) >= DETACH_MIN_ROWS and worst <= DETACH_POSITION_LIMIT_CM)
+    return passed, details
+
+
+def write_drive_checks(sides, out):
+    drive = sides['host']['DRIVE']
+    out.append('')
+    if not drive:
+        out.append('== Vehicle drive checks: not judged (the host ran without -NetSmokeDriveVehicles)')
+        return
+    out.append('== Vehicle drive checks (vehicles spawned during the match, moved on the client by keyframes)')
+    for body in drive:
+        if body.split(' ', 1)[0] != 'order':
+            out.append(f'   host: DRIVE {body}')
+    spawned = drive_lines(drive, 'spawned')
+    host_tracks = tracks_by_key(sides['host']['TRACK'], 'host')
+    client_tracks = tracks_by_key(sides['client']['TRACK'], 'client')
+    host_move_lines = list(map(parse_fields, sides['host']['MOVE']))
+    for body in sides['host']['MOVE'][-1:] + sides['client']['MOVE'][-1:]:
+        out.append(f'   last MOVE {body}')
+    for body in sides['host']['MOVEWHY'][-1:]:
+        out.append(f'   last MOVEWHY {body}')
+    out.append(f'   orders: {len(drive_lines(drive, "order"))}, TRACK lines: host {len(sides["host"]["TRACK"])}, '
+               f'client {len(sides["client"]["TRACK"])}')
+    results = (judge_vehicles_arrive(spawned, client_tracks),
+               judge_vehicle_position(spawned, host_tracks, client_tracks),
+               judge_movement_bytes(host_move_lines),
+               judge_no_engine_movement(spawned, host_tracks, client_tracks),
+               judge_render_delay(state_lines(sides['host']['STATE']), sides['client']['TRACK']))
+    for name, (passed, details) in zip(DRIVE_CHECK_NAMES, results):
+        out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {name} {details}')
+    has_attach_case = (any(vehicle.get('lane') == 'carried' for vehicle in spawned)
+                       or bool(drive_lines(drive, 'attach')) or bool(drive_lines(drive, 'attach_failed')))
+    if not has_attach_case:
+        out.append(f'   {DETACH_CHECK_NAME}: not judged (the host parked no vehicle for the attach case)')
+        return
+    passed, details = judge_detach(drive, host_tracks, client_tracks)
+    out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {DETACH_CHECK_NAME} {details}')
+
+
 def write_state_checks(sides, out):
     host_lines, client_lines = state_lines(sides['host']['STATE']), state_lines(sides['client']['STATE'])
     results = (judge_pawns_arrive(host_lines, client_lines), judge_clock(host_lines, client_lines),
@@ -399,6 +734,7 @@ def main():
     compare_classes(sides['host']['CLASS'], sides['client']['CLASS'], out)
     write_log_counts(sides, directory, out)
     write_state_checks(sides, out)
+    write_drive_checks(sides, out)
 
     out.append('')
     out.append('== Where the numbers have to go')
