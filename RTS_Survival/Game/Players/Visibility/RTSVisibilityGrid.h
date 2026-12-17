@@ -45,6 +45,9 @@ struct FRTSVisibilityGrid
 	/** @return Bits of the players that see the cell this location lies in; zero outside the map. */
 	uint8 GetMaskAtLocation(const FVector2D& Location) const;
 
+	/** @return Whether the location lies in a cell of the map; false before Init. Outside, the grid knows nothing. */
+	bool GetIsLocationInside(const FVector2D& Location) const;
+
 	bool GetIsInitialized() const { return M_CellsPerSide > 0; }
 	/** @return Side of one cell in cm; zero before Init. */
 	float GetCellSize() const { return static_cast<float>(M_CellSize); }

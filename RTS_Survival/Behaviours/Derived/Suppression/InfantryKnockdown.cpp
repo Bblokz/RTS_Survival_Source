@@ -6,6 +6,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 
@@ -25,7 +26,9 @@ namespace InfantryKnockdownPrivate
 bool FInfantryKnockdown::GetIsSoldierInTheOpen(const ASquadUnit& Soldier)
 {
 	// Riding on or inside a vehicle, garrisoned out of sight, or with no body to hit.
-	if (Soldier.IsHidden() || IsValid(Soldier.GetAttachParentActor()) || Soldier.GetIsSquadInsideCargo())
+	// With one human player "hidden" includes the fog of player 1, as it always did; see GetIsHiddenFromBodyContact.
+	if (FRTSHostVisibilityReads::GetIsHiddenFromBodyContact(Soldier) || IsValid(Soldier.GetAttachParentActor())
+		|| Soldier.GetIsSquadInsideCargo())
 	{
 		return false;
 	}

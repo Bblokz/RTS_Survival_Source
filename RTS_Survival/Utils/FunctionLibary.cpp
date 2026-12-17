@@ -14,6 +14,8 @@
 #include "NavMesh/RecastNavMesh.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 
 class ARecastNavMesh;
@@ -412,6 +414,138 @@ namespace RTSTargetVisibility
 		}
 		return GetIsVisibleToAIPlayers(AliveActor, FRTSPlayers::GetOwningPlayerOfActor(&AliveActor));
 	}
+
+	// ---- Only reached while FRTSHostVisibilityReads is enabled: a person drives a slot other than player 1 ----
+
+	// What the grid of the target's world says about the spot the target stands on.
+	struct FGridAnswer
+	{
+		// Bits of the players whose vision circles cover the spot.
+		uint8 GridMask = 0;
+		// Bits of the slots a person drives in the target's world.
+		uint8 HumanPlayersMask = 0;
+	};
+
+	/**
+	 * @brief Reads which players see the spot an actor stands on from the host's visibility grid.
+	 * @param OutGridAnswer Only set when true is returned.
+	 * @return False when the grid has no answer for this actor: its world does not read a grid (another world of
+	 * the process does), the map has no fog manager, the grid was not rebuilt since it was turned on, or the actor
+	 * is outside the map square (aircraft flying in, arrival columns, drop ships). The caller then answers as it
+	 * does with one human player.
+	 */
+	bool TryGetGridAnswerAtActor(const AActor& AliveActor, FGridAnswer& OutGridAnswer)
+	{
+		// The grid belongs to the game thread; worker threads get the finished masks (FAsyncTargetUnit).
+		check(IsInGameThread());
+		const URTSHostVisibilitySubsystem* Grid = URTSHostVisibilitySubsystem::GetIfReadByGameplay(&AliveActor);
+		if (Grid == nullptr || not Grid->TryGetMaskAtLocation(AliveActor.GetActorLocation(), OutGridAnswer.GridMask))
+		{
+			return false;
+		}
+		OutGridAnswer.HumanPlayersMask = Grid->GetHumanPlayersMask();
+		return true;
+	}
+
+	/**
+	 * @return The slot the rules below judge an owner by: an unset owner (222) is the first AI player, as everywhere
+	 * else (FRTSPlayers::NormalizePlayer); INDEX_NONE (no RTS component) and the neutral owner stay nobody's.
+	 */
+	int32 GetOwnerSlotInGrid(const int32 TargetOwner)
+	{
+		return TargetOwner == INDEX_NONE ? INDEX_NONE : FRTSPlayers::NormalizePlayer(TargetOwner);
+	}
+
+	/**
+	 * @brief A person sees the units of the own team anywhere, everything else where the team has vision.
+	 * @param OwnerSlot Owner of the target as GetOwnerSlotInGrid gives it.
+	 */
+	bool GetIsVisibleToHumanInGrid(const int32 OwnerSlot, const int32 ViewerPlayer, const uint8 GridMask)
+	{
+		if (FRTSPlayers::IsValidPlayer(OwnerSlot) && FRTSPlayers::AreAllied(ViewerPlayer, OwnerSlot))
+		{
+			return true;
+		}
+		return (GridMask & FRTSPlayers::GetFriendlyMask(ViewerPlayer)) != 0;
+	}
+
+	/**
+	 * @brief The AI players keep their one shared view. Only the units of a person other than player 1 are new to
+	 * it: the fog on screen never marks them as in the enemy vision, so the vision circles of the AI players that
+	 * fight the owner decide. An AI player on the owner's team gives no vision here and gets the shared answer, the
+	 * way an AI ally of player 1 is answered for the units of player 1.
+	 * @param OwnerSlot Owner of the target as GetOwnerSlotInGrid gives it.
+	 */
+	bool GetIsVisibleToAIPlayersInGrid(const AActor& AliveActor, const int32 OwnerSlot, const FGridAnswer& GridAnswer)
+	{
+		const bool bIsOwnedByOtherHuman = not FRTSPlayers::IsHumanPlayer(OwnerSlot)
+			&& FRTSPlayers::IsPlayerInMask(OwnerSlot, GridAnswer.HumanPlayersMask);
+		if (not bIsOwnedByOtherHuman)
+		{
+			return GetIsVisibleToAIPlayers(AliveActor, OwnerSlot);
+		}
+		const uint8 HostileAIPlayers = static_cast<uint8>(
+			RTSPlayers::AllPlayersMask & ~GridAnswer.HumanPlayersMask & FRTSPlayers::GetHostileMask(OwnerSlot));
+		return (GridAnswer.GridMask & HostileAIPlayers) != 0;
+	}
+
+	/**
+	 * @brief RTSIsVisibleTargetOfOwner answered from the grid.
+	 * @param bOutIsVisible Whether the viewer sees the actor; only set when true is returned.
+	 * @return False when the grid has no answer for this actor.
+	 */
+	bool TryGetIsVisibleInGrid(const AActor& AliveActor, const int32 TargetOwner, const int32 ViewerPlayer,
+	                           bool& bOutIsVisible)
+	{
+		FGridAnswer GridAnswer;
+		if (not TryGetGridAnswerAtActor(AliveActor, GridAnswer))
+		{
+			return false;
+		}
+		if (FRTSHostVisibilityReads::GetIsHiddenForNonFogReason(AliveActor))
+		{
+			bOutIsVisible = false;
+			return true;
+		}
+		const int32 OwnerSlot = GetOwnerSlotInGrid(TargetOwner);
+		bOutIsVisible = FRTSPlayers::IsPlayerInMask(ViewerPlayer, GridAnswer.HumanPlayersMask)
+			                ? GetIsVisibleToHumanInGrid(OwnerSlot, ViewerPlayer, GridAnswer.GridMask)
+			                : GetIsVisibleToAIPlayersInGrid(AliveActor, OwnerSlot, GridAnswer);
+		return true;
+	}
+
+	/**
+	 * @brief RTSGetVisibleToMask answered from the grid: one bit per person, the AI players share theirs.
+	 * @param OutVisibleToMask Bits of the players that see the actor; only set when true is returned.
+	 * @return False when the grid has no answer for this actor.
+	 */
+	bool TryGetVisibleToMaskInGrid(const AActor& AliveActor, const int32 TargetOwner, uint8& OutVisibleToMask)
+	{
+		FGridAnswer GridAnswer;
+		if (not TryGetGridAnswerAtActor(AliveActor, GridAnswer))
+		{
+			return false;
+		}
+		OutVisibleToMask = 0;
+		if (FRTSHostVisibilityReads::GetIsHiddenForNonFogReason(AliveActor))
+		{
+			return true;
+		}
+		const int32 OwnerSlot = GetOwnerSlotInGrid(TargetOwner);
+		for (int32 Viewer = RTSPlayers::HumanPlayer; Viewer <= RTSPlayers::MaxPlayers; ++Viewer)
+		{
+			if (FRTSPlayers::IsPlayerInMask(Viewer, GridAnswer.HumanPlayersMask)
+				&& GetIsVisibleToHumanInGrid(OwnerSlot, Viewer, GridAnswer.GridMask))
+			{
+				OutVisibleToMask |= FRTSPlayers::GetPlayerBit(Viewer);
+			}
+		}
+		if (GetIsVisibleToAIPlayersInGrid(AliveActor, OwnerSlot, GridAnswer))
+		{
+			OutVisibleToMask |= static_cast<uint8>(RTSPlayers::AllPlayersMask & ~GridAnswer.HumanPlayersMask);
+		}
+		return true;
+	}
 }
 
 bool RTSFunctionLibrary::RTSIsVisibleTarget(AActor* ActorToCheck, const int32 ViewerPlayer)
@@ -423,6 +557,17 @@ bool RTSFunctionLibrary::RTSIsVisibleTarget(AActor* ActorToCheck, const int32 Vi
 	if (not ActorToCheck->IsUnitAlive())
 	{
 		return false;
+	}
+	// Off in every game with one human player: one test of a flag, then the path below as it always was.
+	if (UNLIKELY(FRTSHostVisibilityReads::GetIsEnabled()))
+	{
+		bool bIsVisibleInGrid = false;
+		if (RTSTargetVisibility::TryGetIsVisibleInGrid(*ActorToCheck,
+		                                               FRTSPlayers::GetOwningPlayerOfActor(ActorToCheck),
+		                                               ViewerPlayer, bIsVisibleInGrid))
+		{
+			return bIsVisibleInGrid;
+		}
 	}
 	// If player 1 is the viewer then this actor must not be hidden in fow (visible to player 1).
 	if (FRTSPlayers::IsHumanPlayer(ViewerPlayer))
@@ -440,6 +585,15 @@ bool RTSFunctionLibrary::RTSIsVisibleTargetOfOwner(const AActor* AliveActor, con
 	{
 		return false;
 	}
+	// Off in every game with one human player: one test of a flag, then the path below as it always was.
+	if (UNLIKELY(FRTSHostVisibilityReads::GetIsEnabled()))
+	{
+		bool bIsVisibleInGrid = false;
+		if (RTSTargetVisibility::TryGetIsVisibleInGrid(*AliveActor, TargetOwner, ViewerPlayer, bIsVisibleInGrid))
+		{
+			return bIsVisibleInGrid;
+		}
+	}
 	if (FRTSPlayers::IsHumanPlayer(ViewerPlayer))
 	{
 		return not AliveActor->IsHidden();
@@ -452,6 +606,15 @@ uint8 RTSFunctionLibrary::RTSGetVisibleToMask(const AActor* AliveActor, const in
 	if (AliveActor == nullptr)
 	{
 		return 0;
+	}
+	// Off in every game with one human player: one test of a flag, then the path below as it always was.
+	if (UNLIKELY(FRTSHostVisibilityReads::GetIsEnabled()))
+	{
+		uint8 VisibleToMaskInGrid = 0;
+		if (RTSTargetVisibility::TryGetVisibleToMaskInGrid(*AliveActor, TargetOwner, VisibleToMaskInGrid))
+		{
+			return VisibleToMaskInGrid;
+		}
 	}
 	uint8 VisibleToMask = 0;
 	if (not AliveActor->IsHidden())

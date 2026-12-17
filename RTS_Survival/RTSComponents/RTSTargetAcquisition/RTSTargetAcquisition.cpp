@@ -8,6 +8,7 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -186,7 +187,12 @@ bool URTSTargetAcquisition::GetIsEngageableTarget(AActor* Target) const
 	{
 		return false;
 	}
-	if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
+	// A unit of any player a person drives only goes after what that player sees; with one human player that is
+	// player 1 and the second test is one read of a flag that is off. The flag is one for the process, so while it
+	// is on the slot is looked up in this unit's own world.
+	if (FRTSPlayers::IsHumanPlayer(OwningPlayer)
+		|| (FRTSHostVisibilityReads::GetIsEnabled()
+			&& FRTSHostVisibilityReads::GetIsHumanViewerInWorldOf(*this, OwningPlayer)))
 	{
 		return RTSFunctionLibrary::RTSIsVisibleTarget(Target, OwningPlayer);
 	}

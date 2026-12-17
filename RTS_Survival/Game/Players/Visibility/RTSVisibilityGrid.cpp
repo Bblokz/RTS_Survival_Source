@@ -101,3 +101,16 @@ uint8 FRTSVisibilityGrid::GetMaskAtLocation(const FVector2D& Location) const
 	}
 	return M_Cells[static_cast<int32>(CellY) * M_CellsPerSide + static_cast<int32>(CellX)];
 }
+
+bool FRTSVisibilityGrid::GetIsLocationInside(const FVector2D& Location) const
+{
+	if (M_CellsPerSide <= 0)
+	{
+		return false;
+	}
+	// The same test GetMaskAtLocation reads a cell by.
+	const double CellX = (Location.X - M_MinCorner.X) / M_CellSize;
+	const double CellY = (Location.Y - M_MinCorner.Y) / M_CellSize;
+	const double Side = static_cast<double>(M_CellsPerSide);
+	return CellX >= 0.0 && CellY >= 0.0 && CellX < Side && CellY < Side;
+}

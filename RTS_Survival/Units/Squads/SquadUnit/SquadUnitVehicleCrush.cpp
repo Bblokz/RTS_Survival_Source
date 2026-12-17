@@ -14,6 +14,7 @@
 #include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
 #include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -33,7 +34,9 @@ namespace SquadUnitVehicleCrushStatics
 
 bool ASquadUnit::GetCanBeRunOver() const
 {
-	if (IsHidden() || IsValid(GetAttachParentActor()) || GetIsSquadInsideCargo())
+	// With one human player "hidden" includes the fog of player 1, as it always did; see GetIsHiddenFromBodyContact.
+	if (FRTSHostVisibilityReads::GetIsHiddenFromBodyContact(*this) || IsValid(GetAttachParentActor())
+		|| GetIsSquadInsideCargo())
 	{
 		// Riding on or inside a vehicle, or garrisoned out of sight.
 		return false;

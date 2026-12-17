@@ -2,8 +2,27 @@
 
 #include "RTSPlayerStatesSubsystem.h"
 
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+
+namespace RTSPlayerStatesSubsystemPrivate
+{
+	// A person in a slot other than player 1 looks at a screen the host cannot read: the host's visibility grid
+	// then answers what that player sees. Player 1 never reaches the grid.
+	void TellVisibilityGridWhoIsHuman(const UWorld* World, const int32 Player, const bool bIsHuman)
+	{
+		if (FRTSPlayers::IsHumanPlayer(Player) || World == nullptr)
+		{
+			return;
+		}
+		if (URTSHostVisibilitySubsystem* VisibilityGrid = World->GetSubsystem<URTSHostVisibilitySubsystem>())
+		{
+			VisibilityGrid->SetIsHumanPlayer(Player, bIsHuman);
+		}
+	}
+}
 
 bool URTSPlayerStatesSubsystem::RegisterPlayerController(const int32 Player, ACPPController* Controller)
 {
@@ -12,6 +31,7 @@ bool URTSPlayerStatesSubsystem::RegisterPlayerController(const int32 Player, ACP
 		return false;
 	}
 	M_ControllerOfPlayer[Player] = Controller;
+	RTSPlayerStatesSubsystemPrivate::TellVisibilityGridWhoIsHuman(GetWorld(), Player, true);
 	return true;
 }
 
@@ -22,6 +42,7 @@ void URTSPlayerStatesSubsystem::UnregisterPlayer(const int32 Player)
 		return;
 	}
 	M_ControllerOfPlayer[Player].Reset();
+	RTSPlayerStatesSubsystemPrivate::TellVisibilityGridWhoIsHuman(GetWorld(), Player, false);
 }
 
 bool URTSPlayerStatesSubsystem::HasPlayerState(const int32 Player) const

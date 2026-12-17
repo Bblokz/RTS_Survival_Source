@@ -34,6 +34,12 @@ namespace HostVisibilityComparePrivate
 	constexpr float EdgeToleranceCm = 200.f;
 	constexpr int32 MaxGrossDetails = 20;
 	constexpr float NoSourceDistance = -1.f;
+	constexpr float RatioLogIntervalSeconds = 60.f;
+	// The histogram covers distance / radius from RatioMin up to RatioMin + BucketCount * RatioStep (1.20).
+	constexpr double RatioMin = 0.60;
+	constexpr double RatioStep = 0.02;
+	// Keeps a ratio that lies on a bucket edge up to rounding in the bucket that starts there.
+	constexpr double RatioEdgeSlack = 1.e-6;
 
 	/** One fog participant as the sample sees it. */
 	struct FParticipant
@@ -83,6 +89,118 @@ namespace HostVisibilityComparePrivate
 		}
 		return DecidingSource;
 	}
+
+	/**
+	 * @brief Finds the circle that decides whether a location is seen under one scale on every radius: the one
+	 * with the smallest distance / radius. The location is seen under scale S exactly when that ratio is <= S.
+	 * @param bHumanVisionSources True: the circles that light up the fog of player 1 (Fow_Active). False: the
+	 * circles that give the enemy vision (Fow_PassiveEnemyVision). These are the two sets the fog on screen draws.
+	 * @param OutRatio Distance / radius for that circle, unscaled radius.
+	 * @return The circle, or null when there is none of that kind.
+	 */
+	const FParticipant* FindSourceOfSmallestRatio(const TArray<FParticipant>& Participants,
+	                                              const FVector2D& Location, const bool bHumanVisionSources,
+	                                              double& OutRatio)
+	{
+		const FParticipant* BestSource = nullptr;
+		OutRatio = 0.0;
+		for (const FParticipant& EachParticipant : Participants)
+		{
+			if (EachParticipant.SourceRadius <= 0.f || EachParticipant.bGivesHumanVision != bHumanVisionSources)
+			{
+				continue;
+			}
+			const double Ratio = FVector2D::Distance(EachParticipant.Location, Location)
+				/ static_cast<double>(EachParticipant.SourceRadius);
+			if (BestSource == nullptr || Ratio < OutRatio)
+			{
+				BestSource = &EachParticipant;
+				OutRatio = Ratio;
+			}
+		}
+		return BestSource;
+	}
+
+	/**
+	 * @brief Counts one fog answer in the histogram. Left out: no circle of the other side at all, a ratio
+	 * outside the histogram, and a unit or circle that joined or moved lately (its fog answer may be an old one).
+	 */
+	void AddRatioSample(const TArray<FParticipant>& Participants, const FParticipant& Participant,
+	                    const bool bFogSaysSeen, FHostVisibilityRatioHistogram& Histogram)
+	{
+		double Ratio = 0.0;
+		// A unit the fog of player 1 hides and shows is judged by player 1's circles, a unit of player 1 by the
+		// enemy's.
+		const FParticipant* Source = FindSourceOfSmallestRatio(
+			Participants, Participant.Location, not Participant.bGivesHumanVision, Ratio);
+		if (Source == nullptr || Participant.bRecentlyChanged || Source->bRecentlyChanged)
+		{
+			return;
+		}
+		const int32 Bucket = FMath::FloorToInt32((Ratio - RatioMin) / RatioStep + RatioEdgeSlack);
+		if (Ratio < RatioMin || Bucket < 0 || Bucket >= FHostVisibilityRatioHistogram::BucketCount)
+		{
+			return;
+		}
+		if (bFogSaysSeen)
+		{
+			++Histogram.Seen[Bucket];
+			return;
+		}
+		++Histogram.Hidden[Bucket];
+	}
+
+	/**
+	 * @brief Logs the buckets of one side and the scale that fits them best: the bucket edge T for which
+	 * "seen below T, hidden from T on" disagrees with the fewest samples. Ties go to the lowest edge; the highest
+	 * edge with as few errors is logged with it.
+	 */
+	void LogRatioHistogram(const FHostVisibilityRatioHistogram& Histogram, const TCHAR* Side)
+	{
+		constexpr int32 BucketCount = FHostVisibilityRatioHistogram::BucketCount;
+		int64 SeenFromEdgeOn = 0;
+		int64 SampleCount = 0;
+		for (int32 Bucket = 0; Bucket < BucketCount; ++Bucket)
+		{
+			UE_LOG(LogRTSHostVisCompare, Display, TEXT("RTS_HOST_VIS_RATIO side=%s bucket=%.2f seen=%lld hidden=%lld"),
+			       Side, RatioMin + RatioStep * static_cast<double>(Bucket), Histogram.Seen[Bucket],
+			       Histogram.Hidden[Bucket]);
+			SeenFromEdgeOn += Histogram.Seen[Bucket];
+			SampleCount += Histogram.Seen[Bucket] + Histogram.Hidden[Bucket];
+		}
+		// Edge 0 is RatioMin: everything counts as hidden, so every seen sample is an error.
+		int64 HiddenBelowEdge = 0;
+		int64 BestErrors = SeenFromEdgeOn;
+		int32 BestEdge = 0;
+		int32 LastBestEdge = 0;
+		for (int32 Edge = 1; Edge <= BucketCount; ++Edge)
+		{
+			HiddenBelowEdge += Histogram.Hidden[Edge - 1];
+			SeenFromEdgeOn -= Histogram.Seen[Edge - 1];
+			const int64 Errors = HiddenBelowEdge + SeenFromEdgeOn;
+			if (Errors < BestErrors)
+			{
+				BestErrors = Errors;
+				BestEdge = Edge;
+				LastBestEdge = Edge;
+			}
+			else if (Errors == BestErrors)
+			{
+				LastBestEdge = Edge;
+			}
+		}
+		if (SampleCount == 0)
+		{
+			// No sample, no best edge: the lowest edge would read as a measured scale.
+			UE_LOG(LogRTSHostVisCompare, Display,
+			       TEXT("RTS_HOST_VIS_RATIO_BEST side=%s scale=none errors=0 tied_up_to=none samples=0"), Side);
+			return;
+		}
+		UE_LOG(LogRTSHostVisCompare, Display,
+		       TEXT("RTS_HOST_VIS_RATIO_BEST side=%s scale=%.2f errors=%lld tied_up_to=%.2f samples=%lld"), Side,
+		       RatioMin + RatioStep * static_cast<double>(BestEdge), BestErrors,
+		       RatioMin + RatioStep * static_cast<double>(LastBestEdge), SampleCount);
+	}
 }
 
 bool UHostVisibilityGridCompareSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -98,6 +216,7 @@ bool UHostVisibilityGridCompareSubsystem::ShouldCreateSubsystem(UObject* Outer) 
 void UHostVisibilityGridCompareSubsystem::Deinitialize()
 {
 	LogSummary();
+	LogRatioHistograms();
 	Super::Deinitialize();
 }
 
@@ -120,6 +239,11 @@ void UHostVisibilityGridCompareSubsystem::Tick(const float DeltaTime)
 	{
 		M_LastSummarySeconds = NowSeconds;
 		LogSummary();
+	}
+	if (NowSeconds - M_LastRatioLogSeconds >= RatioLogIntervalSeconds)
+	{
+		M_LastRatioLogSeconds = NowSeconds;
+		LogRatioHistograms();
 	}
 }
 
@@ -204,6 +328,8 @@ void UHostVisibilityGridCompareSubsystem::TakeSample(const float NowSeconds)
 			bFogSaysSeen = not bIsHidden;
 			ViewerBits = HumanFriendlyBits;
 		}
+		AddRatioSample(Participants, EachParticipant, bFogSaysSeen,
+		               EachParticipant.bGivesHumanVision ? M_ActiveRatios : M_PassiveRatios);
 		const uint8 Mask = Grid->GetMaskAtLocation(FVector(EachParticipant.Location.X, EachParticipant.Location.Y, 0.0));
 		const bool bGridSaysSeen = (Mask & ViewerBits) != 0;
 		++M_Samples;
@@ -283,6 +409,12 @@ void UHostVisibilityGridCompareSubsystem::LogSummary() const
 	       M_RebuildMicrosecondsAverage, M_RebuildMicrosecondsMax);
 }
 
+void UHostVisibilityGridCompareSubsystem::LogRatioHistograms() const
+{
+	HostVisibilityComparePrivate::LogRatioHistogram(M_PassiveRatios, TEXT("passive"));
+	HostVisibilityComparePrivate::LogRatioHistogram(M_ActiveRatios, TEXT("active"));
+}
+
 #else
 
 bool UHostVisibilityGridCompareSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -314,6 +446,10 @@ void UHostVisibilityGridCompareSubsystem::DropTracksOfLeftParticipants()
 }
 
 void UHostVisibilityGridCompareSubsystem::LogSummary() const
+{
+}
+
+void UHostVisibilityGridCompareSubsystem::LogRatioHistograms() const
 {
 }
 
