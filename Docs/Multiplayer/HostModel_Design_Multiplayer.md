@@ -13,6 +13,7 @@ Items marked **(assumption)** have not been checked in code or Blueprint.
 | D5 | Infantry sync | Squad sends a compact soldier array; client soldiers are local puppets |
 | D6 | Co-op economy | Fully separate: each human has own resources, harvesters, tech, cards, abilities |
 | D7 | Camera-keyed optimizer | Key on both players' views: the host throttles only what neither camera sees |
+| D8 | Movement and timer format (owner, 2026-12-17) | **Predicted keyframes** (section 5.1): the host sends timestamped keyframes with a prediction and corrects on change. No full history, no rewind. Stock Unreal replication stays for slow values |
 
 Consequences of D2: only **one client** hangs on the host's upload, which removes most of the bandwidth risk
 (naive worst case ~1 Mbit/s instead of ~3.4). Host CPU remains the thing to watch.
@@ -117,14 +118,14 @@ Vehicles on clients are kinematic: no Chaos drive, position comes from interpola
 
 | Thing | How | Content |
 | --- | --- | --- |
-| Vehicles, aircraft, team weapons | Replicated actor, custom compact movement | Position, yaw/pitch/roll, velocity, turret yaw, gun state |
-| Squads (D5) | One replicated squad object with a soldier array | Per soldier: offset from squad centre, facing, stance/move bits, alive, health |
-| Buildings, expansions | Replicated actor | State (packed / deploying / built), start time of the current step, health |
+| Vehicles, aircraft, team weapons | Replicated actor, movement as predicted keyframes (5.1) | Position, yaw/pitch/roll, velocity, turret yaw, gun state |
+| Squads (D5) | One replicated squad object with a soldier array; squad centre as predicted keyframes (5.1) | Per soldier: offset from squad centre, facing, stance/move bits, alive, health |
+| Buildings, expansions | Replicated actor | State (packed / deploying / built), start and expected end time of the current step (5.1), health |
 | Health | From the `UHealthComponent` choke point | Current health, death |
 | Per-player state | To owner and allies only | Resources, tech, queues, cooldowns |
 | Match state | To all | Teams, timers, win/lose |
 
-- Clients keep a short buffer and **interpolate** (~100 ms behind).
+- Clients keep a short buffer and **interpolate** between keyframes (~100 ms behind).
 - Idle units go dormant and cost nothing.
 - Soldier AI controllers never replicate.
 
@@ -137,6 +138,67 @@ garrisons and vehicle crews point at single soldiers. The network address of a s
 - `ASquadController` (`Units/SquadController.h:323`, an `AActor`) is the carrier. Squad code that reads soldier actors directly (health, weapons, cover) must
   work on puppets on the client.
 - Animations with a known start time (deploy, construction) play locally from "started at T".
+
+## 5.1 Predicted keyframes for movement and timers (D8, owner 2026-12-17)
+
+Taken from the Planetary Annihilation "ChronoCam" article (forrestthewoods.com, 2013), which the owner asked to
+be read. That game has the same base as this plan: the server runs the rules, clients run none, nothing is
+deterministic, and an enemy unit a player's units cannot see is not updated for that player (by **player vision**,
+not by camera view). What it adds is the format of the data.
+
+**Status: intended format, unproven.** Nothing here is built. It is proven or dropped by the phase 2 measurement
+below.
+
+### What we take
+
+1. **Movement as timestamped keyframes with a prediction.** The host does not send "the position now" many times a
+   second. It sends "at time T0 at A, at time T1 at B" for the path segment the unit is on, and a new keyframe only
+   when the host's own plan changes (new order, blocked, stopped, hit, path replanned). The client draws the unit
+   by interpolating at "host time minus the buffer".
+   - A unit that stands still costs nothing after its last keyframe.
+   - A wrong prediction costs the keyframe plus its correction. Where predictions fail too often (a unit pushed
+     around in a melee of vehicles, aircraft in a turn) plain frequent keyframes are cheaper; choose per unit kind
+     from measurement.
+   - Extra keyframes between host ticks are allowed where the eye needs them (a shell landing, a vehicle stopping).
+2. **"Predict as far as you can" for every timer.** Training, construction, research, cooldowns, capture, deploy
+   and pack: send start time and expected end time once. A change of rate (second builder, pause, hold) sends a
+   corrected end. No per-tick progress values. Section 5 already had "start time of the current step"; this adds
+   the end and the correction.
+3. **Values in steps, not interpolated**, for integers and flags (ammo, stance, order list).
+4. One-off events are the "pulses" of the article: section 6 already covers them.
+
+### What we do not take
+
+- **Full history, seek, rewind, replay from curves.** It needs every client system to be computable from a time
+  value alone, with nothing depending on the previous frame. The article calls that demanding in a custom engine,
+  with reverse particles and animation unsolved. Here the client is Unreal actors, Niagara, animation Blueprints
+  and 724 unread Blueprints that assume time runs forward. The client keeps only the short buffer it interpolates
+  in.
+- **Replacing Unreal replication as a whole.** Slow values (health, state, owner, per-player state) stay ordinary
+  replicated properties. Keyframes are built on top only for movement and timers.
+- **Filtering by camera view.** Not in the article and not wanted: own off-screen units must stay on the minimap,
+  selectable and audible, and a camera jump would pop units in. Filtering stays by team vision (section 7,
+  phase 4), decided by the host visibility grid.
+
+### Why it matters more here than there
+
+Their servers sat in data centres with about 1 Mbit per player. Our host is a home PC on a home upload line.
+The phase 0 spike measured about 90 KB/s average with stock per-actor movement replication
+(`Phase0Spike_BattleReplication_Results_Multiplayer.md`); that is the figure to beat.
+
+### What phase 2 must do with it
+
+- Write vehicle and squad movement replication as predicted keyframes from the start, not stock
+  `SetReplicateMovement` first and a rewrite later.
+- Needs a shared clock: the client's estimate of host time, and the size of the interpolation buffer.
+- Measure on the same battle as the spike: bytes per second, keyframes and corrections per unit per second, and
+  how far a client unit is from the host unit (position error). Compare with 90 KB/s.
+- Decide per unit kind (vehicle, squad, aircraft, team weapon) whether prediction pays or frequent keyframes are
+  cheaper.
+
+### Not answered by the article
+
+How commands travel from client to host, input delay, and reconnecting. Those stay phase 3 questions.
 
 ## 6. Events from host to client
 
@@ -152,7 +214,9 @@ Map props need ids that match on both PCs (map actors by name; instanced props b
 
 ## 7. Visibility
 
-- **Host:** a coarse CPU grid per **team**, stamped from that team's units a few times per second. It answers
+- **Host:** a coarse CPU grid, stamped from all units a few times per second. As built (2026-12-17,
+  `HostVisibilityGrid_FowManager_FowComp_Targeting_Multiplayer.md`) it holds one bit per **player** in each cell and
+  combines allies at lookup, which gives the per-team answer without a rebuild when teams change. It answers
   "can team T see unit X". It replaces `not IsHidden()` in `RTSIsVisibleTarget` (`Utils/FunctionLibary.cpp:417-434`)
   and decides which enemy units are sent to the client at all.
 - **Client:** today's Niagara fog picture, fed by its own and allied units. It hides and shows actors locally through
@@ -195,7 +259,7 @@ Co-op is a subset of 1v1, so one path serves both. Each phase ends in something 
 | --- | --- | --- |
 | **0. Spike: spectator on a real map** | Extend the existing `RTS_NetSpike`: a client joins a real skirmish map as a spectator with vehicles replicated the stock way. Count client errors, list Blueprints that misbehave, measure host CPU and bytes. Days, not weeks; throwaway code | Proof (or not) that "clients without rules" works here, and a list of what breaks, **before** the large phase 1 |
 | **1. Single-player groundwork** (no networking) | Per-player state object; split human / local viewer / owner; command router with local execution; research timer out of the widget; simulation independent of the local camera (optimizer, unseen-unit teleport); host visibility grid used by targeting | Single-player plays the same (the optimizer gains a list of views, with one entry). Test: a scripted "second human" in slot 2 with its own resources plays through the router in a headless run |
-| **2. Spectator** | Listen server on LAN; client loads the map without duplicates, nav or rules (the five gates); vehicles, squads, buildings, health replicate; event stream; client fog and UI in view-only mode | A second PC **watches** a host-vs-AI skirmish and it looks right. Bandwidth and host CPU measured here |
+| **2. Spectator** | Listen server on LAN; client loads the map without duplicates, nav or rules (the five gates); vehicles, squads, buildings, health replicate, movement and timers as predicted keyframes (5.1), measured against the phase 0 spike; event stream; client fog and UI in view-only mode | A second PC **watches** a host-vs-AI skirmish and it looks right. Bandwidth and host CPU measured here |
 | **3. Co-op 2 humans vs 1 AI** | Client sends commands; own per-player state and UI on the client; lobby with two human slots; ready gate; leave rules | **Co-op on LAN** |
 | **4. 1v1 humans** | Per-team grids and send-only-what-is-seen; human-vs-human collision side; win/lose; AI aimed at "all hostile humans" not "the first controller" (`EnemyAttackRoute.cpp:212`) | **1v1 on LAN** |
 | **5. Internet** | Steam lobby and relay (to be verified), connection quality UI, tuning | Play over the internet |
