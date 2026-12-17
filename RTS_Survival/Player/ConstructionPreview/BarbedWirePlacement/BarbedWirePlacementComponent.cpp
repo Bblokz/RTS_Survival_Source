@@ -11,6 +11,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.h"
 #include "RTS_Survival/Player/ConstructionPreview/PlacementPanel/W_PlacementPanel.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/RTSComponents/RadiusComp/RadiusComp.h"
 
@@ -89,7 +90,13 @@ bool UBarbedWirePlacementComponent::OnPrimaryClick(const FVector& ClickedLocatio
 		PlayerController->DisplayErrorMessage(EPlayerError::Error_CannotBuildHere);
 		return false;
 	}
-	M_PreviewLine->StartConstruction(BarbedWirePlacementPrivate::PlayerOwnedTeam, M_CostPerPiece);
+	FRTSPlayerCommand StartLineCommand;
+	StartLineCommand.Type = ERTSPlayerCommandType::StartBarrierLine;
+	StartLineCommand.Target.Actor = M_PreviewLine.Get();
+	StartLineCommand.OwningPlayer = BarbedWirePlacementPrivate::PlayerOwnedTeam;
+	StartLineCommand.ResourceCosts = M_CostPerPiece;
+	FRTSPlayerCommandResult StartLineResult;
+	FRTSPlayerCommandRouter::Submit(*PlayerController, StartLineCommand, StartLineResult);
 	M_LastConfirmedLine = M_PreviewLine;
 	// Handed over: the line strings itself from here on and must outlive the placement.
 	M_PreviewLine = nullptr;

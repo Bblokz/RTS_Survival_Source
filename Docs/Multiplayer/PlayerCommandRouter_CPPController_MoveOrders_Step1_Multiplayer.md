@@ -62,9 +62,9 @@ The count the controller returns is unchanged: one per unit whose order returned
 3. Location orders: done, see "Steps 2-4".
 4. Target orders: done, see "Steps 2-4".
 5. Rally points, training, research, selling, resource conversions, stances, shell types: done, see "Step 5".
-6. Global abilities.
-7. Placement. The hardest one: preview actors and a building expansion that is spawned before the order are
-   passed into the order today.
+6. Global abilities: done, see "Step 6".
+7. Placement: done, see "Step 7". Preview actors and a building expansion that is spawned before the order are
+   still passed into the order; see "Host phase work found in placement".
 
 ## Open decision for the networking phase
 
@@ -176,9 +176,8 @@ Step 4, target orders:
 
 ### Still direct in `CPPController.cpp`
 
-- Placement and building: `CreateBuildingAtLocation`, `FieldConstruction`, field defenses, building expansions,
-  trenches, barbed wire.
-- Global abilities.
+- (Routed in steps 6 and 7: global abilities, `CreateBuildingAtLocation`, `FieldConstruction`, field defenses,
+  building expansions, trenches, barbed wire.)
 - (Routed in step 5: `ConvertToVehicle`, the set-to-idle of cancel / construct building, selling, training queue,
   rally points, tech-tree research, aggro stance, target preference, shell types, resource conversion.)
 - `ChangeOwnerForAircraft` in `IssueOrderAlliedAirfield`: not an `ICommands` order.
@@ -280,8 +279,8 @@ controller.
 - `UTrainerComponent::CheckRequirementsAndRefreshUI` at the start of a click on a training item (it can drop and
   refund queue items whose requirement is gone; the trainer's own timer calls the same function).
 - Field defenses, trenches, barbed wire and hedgehog rows started from the training menu
-  (`OnLeftClickFieldDefenseItem`): placement.
-- The nomadic building preview of `ConstructBuilding`, and everything else of placement.
+  (`OnLeftClickFieldDefenseItem`): starting the placement is local; the confirming click is routed in step 7.
+- The nomadic building preview of `ConstructBuilding`: local; the confirming click is routed in step 7.
 - Sell mode on / off, the confirm dialog, the outline: local UI state.
 - There is no "cancel research": a started research cannot be stopped.
 
@@ -324,3 +323,166 @@ Action commands have `units=0` and `accepted=0`; read `actionresult`.
 
 Tests that drive the UI (`MapTest_ClickTrainingOption`, `USellModeComponent::TryHandlePrimaryClick`,
 `UTechItem::OnClickedTech`, `ACPPController::ConvertBackToVehicle`) now write command lines when the log is on.
+
+## Step 6: global abilities
+
+`ACPPController::TryHandleActiveGlobalAbilityPrimaryClick` fires the armed global ability through one new type:
+
+| Type | Calls | Values |
+|---|---|---|
+| `ExecuteGlobalAbility` | `UGlobalAbility::OnClickedAbilityLocation(Location)`; with flag `AbilityLine`: `UGlobalAbility::OnClickedAbilityLine(Location, SecondLocation)` | `SubObject` = the ability object (owner = the controller), `Location`, `SecondLocation`, flag `AbilityLine` |
+
+Everything before the call stays with the controller and in the same order: the playable-ground checks, the strip
+anchor click, `M_ActiveGlobalAbility.Reset()` and hiding the aim radius. Both functions return nothing;
+`bActionResult` only says that the ability object was found. Nothing in `GlobalAbilitySystem/` changed.
+
+Still direct: arming an ability from the panel (`OnClickedAbilityButton`), cancelling the armed ability, the aim
+actor. They change no game state.
+
+For the networking phase: the ability is named by a local object pointer. The host needs the ability type (or its
+slot on the player's abilities manager), has to check that this player has it, that it is off cooldown and paid
+for, and has to redo the playable-ground and strip-length checks, which today run on the issuer only.
+
+## Step 7: placement
+
+### The rule
+
+As in the earlier steps, only the statement that changes the game moved. The preview, the validity decision, the
+spawn of a static preview before the order and its destruction when the order is refused, error messages, voice
+lines and return values are where they were. Nothing inside `ACPPConstructionPreview` and no
+`FMoveUnitsFromConstruction` move is routed.
+
+### New unit order kinds (`ERTSUnitOrderKind`)
+
+| Kind | Calls | Values |
+|---|---|---|
+| `FieldConstruction` | `ICommands::FieldConstruction` | `CustomType` = `EFieldConstructionType`, flag `ResetQueue`, the unit entry's `Location` and `Rotation`, `Target` = the static preview (may be null) |
+| `CreateBuildingAtLocation` | `ANomadicVehicle::SetStaticPreviewMesh(Target)`, then `ICommands::CreateBuildingAtLocation`, and `SetStaticPreviewMesh(nullptr)` when the order is refused | flag `ResetQueue`, the unit entry's `Location` and `Rotation`, `Target` = the static preview |
+
+`CreateBuildingAtLocation` is the only unit order whose executor does more than one call: the vehicle must hold the
+static preview before the order is queued, because the order can start in the same call. A unit that is not a
+nomadic vehicle gets nothing and reports `CommandDataInvalid` (the controller only ever passes a nomadic vehicle).
+
+### New command types (`ERTSPlayerCommandType`)
+
+| Type | Calls | Values |
+|---|---|---|
+| `TrainerQueueFieldDefense` | `UTrainerComponent::AddFieldDefenseToQueue` | `SubObject` = trainer, `TrainingItem`, `CustomType` = `EBuildingExpansionType`, `Location`, `Rotation`, `Target` = static preview, `SecondSubObject` = requirement template (may be empty) |
+| `StartFieldTrench` | `ARTSFieldTrench::StartConstruction({}, OwningPlayer, ResourceCosts)` | `Target` = the preview trench, `OwningPlayer`, `ResourceCosts` = price per piece |
+| `StartBarrierLine` | `ARTSBarbedWireLine::StartConstruction(OwningPlayer, ResourceCosts)` (barbed wire and hedgehog rows) | `Target` = the preview line, `OwningPlayer`, `ResourceCosts` = price per piece |
+| `SetTrenchModification` | `ARTSFieldTrench::AddModification`, `UPlayerResourceManager::PayForCosts` (on failure `RemoveModification`), `ARTSTrenchModification::SetPaidCost` | `Target` = trench, `PieceIndex`, `CustomType` = `EBuildingExpansionType`, `Location` = operator socket location, `ResourceCosts`, `SubObject` = resource manager |
+| `StartBxpConstruction` | `ABuildingExpansion::StartExpansionConstructionAtLocation`; with flag `PaidConstruction`: `StartPaidExpansionConstructionAtLocation` | `Target` = the spawned expansion, `Location`, `Rotation`, `SocketName`, flag `PaidConstruction`, `SubObject` = resource manager (paid only) |
+| `CancelBxpPlacement` | `IBuildingExpansionOwner::DestroyBuildingExpansion` | `SubObject` = the owner, `Target` = the expansion, flag `PackedExpansion` |
+| `CancelBxpConstruction` | flag `Refund`: `RefundCosts(GetPaidConstructionCost())` for an unfinished paid construction, else `RefundBxp(type)`; flag `DestroyExpansion`: `IBuildingExpansionOwner::DestroyBuildingExpansion` | `Target` = the expansion, `SubObject` = the owner, `SecondSubObject` = resource manager, flags `Refund`, `DestroyExpansion`, `PackedExpansion` |
+
+New plain members of `FRTSPlayerCommand`: `SecondSubObject`, `SecondLocation`, `SocketName`, `PieceIndex`,
+`OwningPlayer`. `Flags` grew from 8 to 16 bits for the five new flags (`PaidConstruction`, `AbilityLine`,
+`PackedExpansion`, `Refund`, `DestroyExpansion`). `FRTSPlayerCommandResult::SpawnedActor` holds the trench position
+of `SetTrenchModification`; `bActionResult` is then "a position was set". For the types whose function returns
+nothing, `bActionResult` only says that the object was found.
+
+### Routed now
+
+| Function | Type / kind | Result use |
+|---|---|---|
+| `ACPPController::TryPlaceFieldDefense` | `TrainerQueueFieldDefense` | `bActionResult` false destroys the static preview, as before |
+| `ACPPController::TryPlaceFieldConstructionWithCachedCandidate` (field constructions and mines) | `UnitOrder` / `FieldConstruction` | error destroys the static preview; `NoError` returns true; the retry loop of the caller is unchanged |
+| `ACPPController::TryAssignNomadicBuildingCommand` | `UnitOrder` / `CreateBuildingAtLocation` | `NoError` returns true |
+| `ACPPController::PlaceBxpIfAsyncLoaded` | `StartBxpConstruction` (paid for a new expansion, unpaid for an unpacked one) | none |
+| `ACPPController::OnBxpSpawnedAsync_InstantPlacement` | `StartBxpConstruction` (unpaid) | none |
+| `ACPPController::StopBxpPreviewPlacementResetAsyncRequest` (expansion spawned, owner alive) | `CancelBxpPlacement` | none |
+| `ACPPController::CancelBuildingExpansionConstruction` | `CancelBxpConstruction` | none |
+| `UFieldTrenchPlacementComponent::OnPrimaryClick` | `StartFieldTrench` | none |
+| `UBarbedWirePlacementComponent::OnPrimaryClick` | `StartBarrierLine` | none |
+| `UTrenchModificationPlacementComponent::SetAndPayForPosition` | `SetTrenchModification` | `SpawnedActor` is returned as the position |
+
+### Who issues
+
+- The controller's own functions submit with `*this`. `TryAssignNomadicBuildingCommand`,
+  `OnBxpSpawnedAsync_InstantPlacement` and `CancelBuildingExpansionConstruction` are const members and cast the
+  const away for the call, like `ApplyShellTypeChangeToMatchingWeapons`.
+- The three placement components submit with their owner (`GetPlayerController()`, a cast of `GetOwner()`). All
+  three already returned before the routed statement when the owner is not a controller, so no guard was added.
+
+### Still direct
+
+- Starting and stopping a preview, everything in `ACPPConstructionPreview`, the grid, the build radii.
+- `CreateStaticMeshActor` / `CreateFieldDefenseStaticPreview` before an order and the `Destroy` of that preview
+  when the order is refused.
+- The unit move-away orders of `FMoveUnitsFromConstruction`.
+- The async load of a building expansion and `IBuildingExpansionOwner::OnBuildingExpansionCreated`, which
+  registers the spawned expansion on its owner before the player confirms a spot.
+- `StopBxpPreviewPlacementResetAsyncRequest`: cancelling the load request, and the plain `Destroy` of a spawned
+  expansion whose owner is gone.
+- The preview trench and preview line themselves: the components spawn them, plan pieces on them every frame and
+  destroy them on cancel.
+
+### Host phase work found in placement
+
+- **Preview actors are order targets.** `FieldConstruction`, `CreateBuildingAtLocation` and
+  `TrainerQueueFieldDefense` carry an `AStaticPreviewMesh` the issuer spawned. The unit or trainer keeps it, reads
+  its transform and destroys it later. The host has to spawn (and replicate, or leave to each client) that marker
+  itself from location, rotation and type.
+- **Validity comes from the issuer's last preview tick.** Whether the spot is allowed (overlaps, slope, build
+  radius, grid) is decided by `ACPPConstructionPreview` and the placement components on the issuer's machine; the
+  order functions do not check it again. The host must check every placement.
+- **Units are moved away before the order is accepted.** `CreateStaticMeshActor` (nomadic building) orders
+  overlapping units away through `FMoveUnitsFromConstruction`, with random spots, before the building order is
+  submitted and whether or not it is then accepted. Those moves are direct, not commands.
+- **The nomadic building stands where the static preview is, not where the order says.** The static preview is
+  spawned at the preview's raw cursor position (`CursorWorldPosition`), while the visible preview sits at the
+  grid-snapped position and the order carries the clicked location. The truck drives to the order's location and
+  builds with the static preview's transform. The host needs one position.
+- **The preview trench / wire line IS the final actor.** `StartFieldTrench` and `StartBarrierLine` name an actor
+  the issuer spawned and that already holds the whole plan (pieces, spans, claimed anchor). The command carries no
+  plan. The host needs the plan as data (the path points or pieces) and must spawn the actor itself.
+- **Trench and wire pass a constant owner.** Both components pass `PlayerOwnedTeam = 1`, also for anchor lookups
+  while drawing. The command carries that value in `OwningPlayer` unchanged; it is not the issuing player.
+- **A building expansion is spawned and registered before the confirm.** The async load spawns the expansion,
+  `OnBuildingExpansionCreated` puts it in the owner's slot (`BXS_LookingForPlacement`, hidden, no collision) and
+  only then does the player pick a spot. `StartBxpConstruction` and `CancelBxpPlacement` name that actor. For a
+  host the request "place expansion type X in slot N of owner O at location L" has to come first, and the spawn
+  second.
+- **The instant placement of a packed expansion is not input.** `OnBxpSpawnedAsync_InstantPlacement` runs from the
+  load callback after `RebuildPackedExpansion`; its location is read from the owner's socket or origin at that
+  moment. It is routed as `StartBxpConstruction`, but the host should derive it from the rebuild request.
+- **`CancelBxpConstruction` trusts the issuer's flags** for refund and destroy, and the resource manager it names.
+  The host must decide both from the expansion and its owner.
+- **`SetTrenchModification` trusts the price** (`ResourceCosts`) and the piece; the affordability check and the
+  "can be set here" check run on the issuer right before.
+- **`TrainerQueueFieldDefense` trusts the queue item** (costs, time) and a requirement template that is an object
+  of the issuer's training menu.
+- **Escape during building expansion placement skips the cancel.** `OnHitEscape` ->
+  `TryHandleEscapeMenuBuildingModeActive` calls `StopPreviewAndBuildingMode(false)` directly. A right click goes
+  through `StopBuildingPreviewMode`, which for `BxpPreviewMode` calls `StopBxpPreviewPlacementResetAsyncRequest`.
+  So after Escape `M_AsyncBxpRequestState` is not reset, a running load is not cancelled and
+  `DestroyBuildingExpansion` is not called. An expansion that was already spawned stays alive (hidden, without
+  collision) in its owner's slot with status `BXS_LookingForPlacement` (or the unpacking variant); one that was
+  still loading is spawned and registered the same way when the load finishes, with the preview off. It stays
+  until the player uses the cancel button of that slot (`OnClickedCancelBxpPlacement`), or starts another
+  expansion placement or rebuild, where the "another expansion is in progress" branch destroys it through
+  `StopBxpPreviewPlacementResetAsyncRequest` and reports an error. It is not a permanent leak, but it is a state a
+  host must not be left in. The same Escape path also skips `StopNomadicPreviewPlacement` (the construct-building
+  UI is not shown again, `M_NomadicVehicleSelectedForBuilding` stays set) and `StopFieldConstructionPlacement`
+  (the cached candidate is not reset). Not changed in this step.
+
+### Logging
+
+The new types append their values like step 5:
+
+```
+... type=ExecuteGlobalAbility ... object=<ability> owner=<controller> loc=(x,y,z) line=<0|1> end=(x,y,z) actionresult=<0|1>
+... type=UnitOrder ... order=FieldConstruction target=<static preview> construction=<n>
+... type=UnitOrder ... order=CreateBuildingAtLocation target=<static preview>
+... type=TrainerQueueFieldDefense ... target=<static preview> object=<trainer> owner=<actor> option=<unit type>:<subtype> time=<s> optionindex=<n> bxp=<n> loc=(x,y,z) rot=(p,y,r) requirement=<object> actionresult=<0|1>
+... type=StartFieldTrench ... target=<trench> owningplayer=<n> costs=<type>:<amount>,... actionresult=<0|1>
+... type=StartBarrierLine ... target=<line> owningplayer=<n> costs=<type>:<amount>,... actionresult=<0|1>
+... type=SetTrenchModification ... target=<trench> object=<resource manager> owner=<controller> piece=<n> bxp=<n> loc=(x,y,z) costs=... spawned=<position or None>
+... type=StartBxpConstruction ... target=<expansion> object=<resource manager or None> owner=<controller or None> loc=(x,y,z) rot=(p,y,r) socket=<name> paid=<0|1> actionresult=<0|1>
+... type=CancelBxpPlacement ... target=<expansion> object=<owner> owner=<owner> packed=<0|1> actionresult=<0|1>
+... type=CancelBxpConstruction ... target=<expansion> object=<owner> owner=<owner> refund=<0|1> destroy=<0|1> packed=<0|1> actionresult=<0|1>
+```
+
+The two unit orders also write their `RTS_PLAYER_COMMAND_UNIT` line with the location and rotation. The log line
+is written after the command ran, so a destroyed target (a cancelled expansion) may print its name or `None`.
+`flags=` can now show more than two hex digits.

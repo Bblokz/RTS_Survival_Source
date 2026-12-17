@@ -11,6 +11,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.h"
 #include "RTS_Survival/Player/ConstructionPreview/PlacementPanel/W_PlacementPanel.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -232,7 +233,7 @@ void UTrenchModificationPlacementComponent::ResetPlacement()
 
 ARTSTrenchModification* UTrenchModificationPlacementComponent::SetAndPayForPosition(ARTSFieldTrench& Trench)
 {
-	const ACPPController* PlayerController = GetPlayerController();
+	ACPPController* PlayerController = GetPlayerController();
 	UPlayerResourceManager* ResourceManager = IsValid(PlayerController)
 		                                          ? PlayerController->GetPlayerResourceManager()
 		                                          : nullptr;
@@ -240,21 +241,21 @@ ARTSTrenchModification* UTrenchModificationPlacementComponent::SetAndPayForPosit
 	{
 		return nullptr;
 	}
-	ARTSTrenchModification* Position = Trench.AddModification(
-		M_Target.PieceIndex, M_Type, M_Target.Slot.OperatorSocketLocation);
-	if (not IsValid(Position))
-	{
-		return nullptr;
-	}
-	if (not ResourceManager->PayForCosts(M_Cost))
-	{
-		// Checked right before; the position is not given away when the price cannot be taken after all.
-		Trench.RemoveModification(M_Target.PieceIndex);
-		return nullptr;
-	}
-	// Remembered on the position: selling its trench piece gives part of it back.
-	Position->SetPaidCost(M_Cost);
-	return Position;
+	// The command sets the position, takes the price (checked right before) and remembers it on the position; it
+	// takes the position off again when the price cannot be taken after all.
+	FRTSPlayerCommand SetPositionCommand;
+	SetPositionCommand.Type = ERTSPlayerCommandType::SetTrenchModification;
+	SetPositionCommand.Target.Actor = &Trench;
+	SetPositionCommand.PieceIndex = M_Target.PieceIndex;
+	SetPositionCommand.CustomType = static_cast<int32>(M_Type);
+	SetPositionCommand.Location = M_Target.Slot.OperatorSocketLocation;
+	SetPositionCommand.ResourceCosts = M_Cost;
+	SetPositionCommand.SubObject.Owner.Actor = PlayerController;
+	SetPositionCommand.SubObject.LocalObjectPointer = ResourceManager;
+	FRTSPlayerCommandResult SetPositionResult;
+	FRTSPlayerCommandRouter::Submit(*PlayerController, SetPositionCommand, SetPositionResult);
+	constexpr bool bEvenIfPendingKill = true;
+	return Cast<ARTSTrenchModification>(SetPositionResult.SpawnedActor.Get(bEvenIfPendingKill));
 }
 
 UW_PlacementPanel* UTrenchModificationPlacementComponent::GetPlacementPanel() const

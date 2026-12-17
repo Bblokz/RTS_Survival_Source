@@ -9,7 +9,8 @@ class ACPPController;
 
 /**
  * @brief The single door through which a player's orders reach the units, and through which the player's other
- * actions on the game (training queue, rally point, research, selling, stances, shell types) are carried out.
+ * actions on the game (training queue, rally point, research, selling, stances, shell types, placement, global
+ * abilities) are carried out.
  * The player controller (and the components and UI classes that act for it) fill an FRTSPlayerCommand and submit
  * it here; the order is carried out before Submit returns, so the caller can use the result right away.
  * Game thread only.

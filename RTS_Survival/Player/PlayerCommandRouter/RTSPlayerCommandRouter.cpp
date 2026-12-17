@@ -7,21 +7,33 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/Buildings/BarbedWireLine/RTSBarbedWireLine.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/FieldDefenses/TrainerFieldDefenses.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Player/SellMode/RTSSellRules.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionTypes/FieldConstructionTypes.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
+#include "RTS_Survival/Requirement/RTSRequirement.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/TechTree/Technologies/Technologies.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponShellType/WeaponShellType.h"
 
@@ -82,6 +94,22 @@ namespace RTSPlayerCommandRouterPrivate
 			return TEXT("SellActor");
 		case ERTSPlayerCommandType::SetWeaponShellType:
 			return TEXT("SetWeaponShellType");
+		case ERTSPlayerCommandType::TrainerQueueFieldDefense:
+			return TEXT("TrainerQueueFieldDefense");
+		case ERTSPlayerCommandType::StartFieldTrench:
+			return TEXT("StartFieldTrench");
+		case ERTSPlayerCommandType::StartBarrierLine:
+			return TEXT("StartBarrierLine");
+		case ERTSPlayerCommandType::SetTrenchModification:
+			return TEXT("SetTrenchModification");
+		case ERTSPlayerCommandType::StartBxpConstruction:
+			return TEXT("StartBxpConstruction");
+		case ERTSPlayerCommandType::CancelBxpPlacement:
+			return TEXT("CancelBxpPlacement");
+		case ERTSPlayerCommandType::CancelBxpConstruction:
+			return TEXT("CancelBxpConstruction");
+		case ERTSPlayerCommandType::ExecuteGlobalAbility:
+			return TEXT("ExecuteGlobalAbility");
 		}
 		return TEXT("Unknown");
 	}
@@ -136,6 +164,8 @@ namespace RTSPlayerCommandRouterPrivate
 		RTS_UNIT_ORDER_KIND_NAME(ManAbandonedTeamWeapon);
 		RTS_UNIT_ORDER_KIND_NAME(TowActor);
 		RTS_UNIT_ORDER_KIND_NAME(ReturnCargoToDropOff);
+		RTS_UNIT_ORDER_KIND_NAME(FieldConstruction);
+		RTS_UNIT_ORDER_KIND_NAME(CreateBuildingAtLocation);
 		}
 #undef RTS_UNIT_ORDER_KIND_NAME
 		return TEXT("Unknown");
@@ -449,6 +479,74 @@ namespace RTSPlayerCommandRouterPrivate
 		}
 	}
 
+	/**
+	 * @brief Hands the static preview to a nomadic vehicle and orders it to build there; a refused order takes the
+	 * static preview off the vehicle again.
+	 * @param Unit The unit that gets the order, as its order interface.
+	 * @param Command The unit order; Target is the static preview.
+	 * @param CommandUnit The unit's entry with the building's location and rotation.
+	 * @return What the order function returned; CommandDataInvalid, with nothing called, when the unit is not a
+	 * nomadic vehicle.
+	 */
+	ECommandQueueError IssueCreateBuildingAtLocation(
+		ICommands& Unit,
+		const FRTSPlayerCommand& Command,
+		const FRTSPlayerCommandUnit& CommandUnit)
+	{
+		ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(CommandUnit.Unit.ResolveEvenIfDestroyed());
+		if (not NomadicVehicle)
+		{
+			return ECommandQueueError::CommandDataInvalid;
+		}
+		// The order can start at once when the truck already stands at the spot, and the start of the construction
+		// reads the static preview's transform: the vehicle gets the preview before the order.
+		NomadicVehicle->SetStaticPreviewMesh(Cast<AStaticPreviewMesh>(Command.Target.ResolveEvenIfDestroyed()));
+		const ECommandQueueError Error = Unit.CreateBuildingAtLocation(
+			CommandUnit.Location,
+			CommandUnit.Rotation,
+			Command.HasFlag(RTSPlayerCommandFlags::ResetQueue));
+		if (Error == ECommandQueueError::NoError)
+		{
+			return Error;
+		}
+		NomadicVehicle->SetStaticPreviewMesh(nullptr);
+		return Error;
+	}
+
+	/**
+	 * @brief Calls the order function of a placement order: the unit entry's location and rotation plus the static
+	 * preview in the command's target.
+	 * @param Unit The unit that gets the order.
+	 * @param Command The unit order.
+	 * @param CommandUnit The unit's entry with its location and rotation.
+	 * @param OutUnitResult What the order function returned; only written when the order kind is handled here.
+	 * @return Whether the order kind is one of these orders.
+	 */
+	bool TryIssuePlacementUnitOrder(
+		ICommands& Unit,
+		const FRTSPlayerCommand& Command,
+		const FRTSPlayerCommandUnit& CommandUnit,
+		ECommandQueueError& OutUnitResult)
+	{
+		switch (Command.UnitOrderKind)
+		{
+		case ERTSUnitOrderKind::FieldConstruction:
+			// A missing static preview is handed over as null, like the issuer would.
+			OutUnitResult = Unit.FieldConstruction(
+				static_cast<EFieldConstructionType>(Command.CustomType),
+				Command.HasFlag(RTSPlayerCommandFlags::ResetQueue),
+				CommandUnit.Location,
+				CommandUnit.Rotation,
+				Command.Target.ResolveEvenIfDestroyed());
+			return true;
+		case ERTSUnitOrderKind::CreateBuildingAtLocation:
+			OutUnitResult = IssueCreateBuildingAtLocation(Unit, Command, CommandUnit);
+			return true;
+		default:
+			return false;
+		}
+	}
+
 	ECommandQueueError IssueUnitOrder(
 		ICommands& Unit,
 		const FRTSPlayerCommand& Command,
@@ -458,7 +556,8 @@ namespace RTSPlayerCommandRouterPrivate
 		if (TryIssueDirectUnitOrder(Unit, Command, UnitResult)
 			|| TryIssueDirectSubtypeUnitOrder(Unit, Command, UnitResult)
 			|| TryIssueLocationUnitOrder(Unit, Command, CommandUnit, UnitResult)
-			|| TryIssueTargetUnitOrder(Unit, Command, UnitResult))
+			|| TryIssueTargetUnitOrder(Unit, Command, UnitResult)
+			|| TryIssuePlacementUnitOrder(Unit, Command, CommandUnit, UnitResult))
 		{
 			return UnitResult;
 		}
@@ -597,6 +696,19 @@ namespace RTSPlayerCommandRouterPrivate
 				Command.Target.ResolveEvenIfDestroyed(),
 				static_cast<ERallyPointAction>(Command.CustomType));
 			return true;
+		case ERTSPlayerCommandType::TrainerQueueFieldDefense:
+			{
+				FFieldDefensePlacement Placement;
+				Placement.BxpType = static_cast<EBuildingExpansionType>(Command.CustomType);
+				Placement.Location = Command.Location;
+				Placement.Rotation = Command.Rotation;
+				Placement.StaticPreview = Cast<AStaticPreviewMesh>(Command.Target.ResolveEvenIfDestroyed());
+				// The requirement may be missing; the trainer then queues the item without one.
+				return Trainer->AddFieldDefenseToQueue(
+					Command.TrainingItem,
+					Command.SecondSubObject.ResolveEvenIfDestroyed<URTSRequirement>(),
+					Placement);
+			}
 		default:
 			return false;
 		}
@@ -631,6 +743,259 @@ namespace RTSPlayerCommandRouterPrivate
 			return false;
 		}
 		return WeaponState->ChangeWeaponShellType(static_cast<EWeaponShellType>(Command.CustomType));
+	}
+
+	/** @return False when the command names no trench; the trench's function itself returns nothing. */
+	bool ExecuteStartFieldTrench(const FRTSPlayerCommand& Command)
+	{
+		ARTSFieldTrench* Trench = Cast<ARTSFieldTrench>(Command.Target.ResolveEvenIfDestroyed());
+		if (not Trench)
+		{
+			return false;
+		}
+		// No pieces are handed over: the trench digs the plan the issuer left on it.
+		Trench->StartConstruction({}, Command.OwningPlayer, Command.ResourceCosts);
+		return true;
+	}
+
+	/** @return False when the command names no barrier line; the line's function itself returns nothing. */
+	bool ExecuteStartBarrierLine(const FRTSPlayerCommand& Command)
+	{
+		ARTSBarbedWireLine* Line = Cast<ARTSBarbedWireLine>(Command.Target.ResolveEvenIfDestroyed());
+		if (not Line)
+		{
+			return false;
+		}
+		Line->StartConstruction(Command.OwningPlayer, Command.ResourceCosts);
+		return true;
+	}
+
+	/**
+	 * @brief Sets a trench position onto the trench piece and takes its price; the position is taken off again when
+	 * the price cannot be taken.
+	 * @return The position that was set and paid for; null when none was.
+	 */
+	ARTSTrenchModification* ExecuteSetTrenchModification(const FRTSPlayerCommand& Command)
+	{
+		ARTSFieldTrench* Trench = Cast<ARTSFieldTrench>(Command.Target.ResolveEvenIfDestroyed());
+		UPlayerResourceManager* ResourceManager = Command.SubObject.ResolveEvenIfDestroyed<UPlayerResourceManager>();
+		if (not Trench || not ResourceManager)
+		{
+			return nullptr;
+		}
+		ARTSTrenchModification* Position = Trench->AddModification(
+			Command.PieceIndex, static_cast<EBuildingExpansionType>(Command.CustomType), Command.Location);
+		if (not IsValid(Position))
+		{
+			return nullptr;
+		}
+		if (not ResourceManager->PayForCosts(Command.ResourceCosts))
+		{
+			// The issuer checked the price right before; the position is not given away when it cannot be taken
+			// after all.
+			Trench->RemoveModification(Command.PieceIndex);
+			return nullptr;
+		}
+		// Remembered on the position: selling its trench piece gives part of it back.
+		Position->SetPaidCost(Command.ResourceCosts);
+		return Position;
+	}
+
+	/** @return False when the command names no building expansion; the expansion's functions return nothing. */
+	bool ExecuteStartBxpConstruction(const FRTSPlayerCommand& Command)
+	{
+		ABuildingExpansion* Expansion = Cast<ABuildingExpansion>(Command.Target.ResolveEvenIfDestroyed());
+		if (not Expansion)
+		{
+			return false;
+		}
+		if (Command.HasFlag(RTSPlayerCommandFlags::PaidConstruction))
+		{
+			Expansion->StartPaidExpansionConstructionAtLocation(
+				Command.Location,
+				Command.Rotation,
+				Command.SocketName,
+				Command.SubObject.ResolveEvenIfDestroyed<UPlayerResourceManager>());
+			return true;
+		}
+		Expansion->StartExpansionConstructionAtLocation(Command.Location, Command.Rotation, Command.SocketName);
+		return true;
+	}
+
+	/** @return False when the command names no building expansion owner; the owner's function returns nothing. */
+	bool ExecuteCancelBxpPlacement(const FRTSPlayerCommand& Command)
+	{
+		IBuildingExpansionOwner* BxpOwner = Command.SubObject.ResolveEvenIfDestroyed<IBuildingExpansionOwner>();
+		if (not BxpOwner)
+		{
+			return false;
+		}
+		// The owner checks the expansion itself, so it gets the pointer the issuer held.
+		BxpOwner->DestroyBuildingExpansion(
+			Cast<ABuildingExpansion>(Command.Target.ResolveEvenIfDestroyed()),
+			Command.HasFlag(RTSPlayerCommandFlags::PackedExpansion));
+		return true;
+	}
+
+	/**
+	 * @brief Gives back what a building expansion under construction cost and has its owner destroy it, each when
+	 * its flag asks for it.
+	 * @return False when the command names no building expansion.
+	 */
+	bool ExecuteCancelBxpConstruction(const FRTSPlayerCommand& Command)
+	{
+		ABuildingExpansion* Expansion = Cast<ABuildingExpansion>(Command.Target.ResolveEvenIfDestroyed());
+		if (not Expansion)
+		{
+			return false;
+		}
+		UPlayerResourceManager* ResourceManager =
+			Command.SecondSubObject.ResolveEvenIfDestroyed<UPlayerResourceManager>();
+		if (Command.HasFlag(RTSPlayerCommandFlags::Refund) && ResourceManager)
+		{
+			if (Expansion->GetIsUnfinishedPaidConstruction())
+			{
+				// It paid per construction second: only what it paid so far comes back.
+				(void)ResourceManager->RefundCosts(Expansion->GetPaidConstructionCost());
+			}
+			else
+			{
+				ResourceManager->RefundBxp(Expansion->GetBuildingExpansionType());
+			}
+		}
+		IBuildingExpansionOwner* BxpOwner = Command.SubObject.ResolveEvenIfDestroyed<IBuildingExpansionOwner>();
+		if (Command.HasFlag(RTSPlayerCommandFlags::DestroyExpansion) && BxpOwner)
+		{
+			BxpOwner->DestroyBuildingExpansion(Expansion, Command.HasFlag(RTSPlayerCommandFlags::PackedExpansion));
+		}
+		return true;
+	}
+
+	/** @return False when the command names no global ability; the ability's functions return nothing. */
+	bool ExecuteGlobalAbility(const FRTSPlayerCommand& Command)
+	{
+		UGlobalAbility* GlobalAbility = Command.SubObject.ResolveEvenIfDestroyed<UGlobalAbility>();
+		if (not GlobalAbility)
+		{
+			return false;
+		}
+		if (Command.HasFlag(RTSPlayerCommandFlags::AbilityLine))
+		{
+			GlobalAbility->OnClickedAbilityLine(Command.Location, Command.SecondLocation);
+			return true;
+		}
+		GlobalAbility->OnClickedAbilityLocation(Command.Location);
+		return true;
+	}
+
+	/** @return The costs as "<resource type>:<amount>,..." for the log line; "None" when there are none. */
+	FString GetCostsLogText(const TMap<ERTSResourceType, int32>& Costs)
+	{
+		FString CostsText;
+		for (const TPair<ERTSResourceType, int32>& Cost : Costs)
+		{
+			CostsText += FString::Printf(
+				TEXT("%s%d:%d"),
+				CostsText.IsEmpty() ? TEXT("") : TEXT(","),
+				static_cast<int32>(Cost.Key),
+				Cost.Value);
+		}
+		return CostsText.IsEmpty() ? FString(TEXT("None")) : CostsText;
+	}
+
+	/** @return The command's location for the log line, with a leading space. */
+	FString GetLocationLogText(const FRTSPlayerCommand& Command)
+	{
+		return FString::Printf(
+			TEXT(" loc=(%.0f,%.0f,%.0f)"), Command.Location.X, Command.Location.Y, Command.Location.Z);
+	}
+
+	/** @return The command's rotation for the log line, with a leading space. */
+	FString GetRotationLogText(const FRTSPlayerCommand& Command)
+	{
+		return FString::Printf(
+			TEXT(" rot=(%.1f,%.1f,%.1f)"), Command.Rotation.Pitch, Command.Rotation.Yaw, Command.Rotation.Roll);
+	}
+
+	/**
+	 * @return The values of a placement or global ability command for the log line, each with a leading space; empty
+	 * for every other type.
+	 */
+	FString GetPlacementLogText(
+		const FRTSPlayerCommand& Command,
+		const FRTSPlayerCommandResult& Result,
+		const FString& ObjectText)
+	{
+		constexpr bool bEvenIfPendingKill = true;
+		const int32 ActionResult = Result.bActionResult ? 1 : 0;
+
+		switch (Command.Type)
+		{
+		case ERTSPlayerCommandType::UnitOrder:
+			if (Command.UnitOrderKind == ERTSUnitOrderKind::FieldConstruction)
+			{
+				return FString::Printf(TEXT(" construction=%d"), Command.CustomType);
+			}
+			return FString();
+		case ERTSPlayerCommandType::TrainerQueueFieldDefense:
+			{
+				const UObject* Requirement = Command.SecondSubObject.LocalObjectPointer.Get(bEvenIfPendingKill);
+				return ObjectText + FString::Printf(
+					TEXT(" option=%d:%d time=%d optionindex=%d bxp=%d"),
+					static_cast<int32>(Command.TrainingItem.ItemID.UnitType),
+					static_cast<int32>(Command.TrainingItem.ItemID.SubtypeValue),
+					Command.TrainingItem.TotalTrainingTime,
+					Command.TrainingItem.WidgetIndex,
+					Command.CustomType) + GetLocationLogText(Command) + GetRotationLogText(Command) + FString::Printf(
+					TEXT(" requirement=%s actionresult=%d"),
+					Requirement ? *Requirement->GetName() : TEXT("None"),
+					ActionResult);
+			}
+		case ERTSPlayerCommandType::StartFieldTrench:
+		case ERTSPlayerCommandType::StartBarrierLine:
+			return FString::Printf(
+				TEXT(" owningplayer=%d costs=%s actionresult=%d"),
+				Command.OwningPlayer,
+				*GetCostsLogText(Command.ResourceCosts),
+				ActionResult);
+		case ERTSPlayerCommandType::SetTrenchModification:
+			{
+				const AActor* Position = Result.SpawnedActor.Get(bEvenIfPendingKill);
+				return ObjectText + FString::Printf(
+					TEXT(" piece=%d bxp=%d"), Command.PieceIndex, Command.CustomType) + GetLocationLogText(Command) + FString::Printf(
+					TEXT(" costs=%s spawned=%s"),
+					*GetCostsLogText(Command.ResourceCosts),
+					Position ? *Position->GetName() : TEXT("None"));
+			}
+		case ERTSPlayerCommandType::StartBxpConstruction:
+			return ObjectText + GetLocationLogText(Command) + GetRotationLogText(Command) + FString::Printf(
+				TEXT(" socket=%s paid=%d actionresult=%d"),
+				*Command.SocketName.ToString(),
+				Command.HasFlag(RTSPlayerCommandFlags::PaidConstruction) ? 1 : 0,
+				ActionResult);
+		case ERTSPlayerCommandType::CancelBxpPlacement:
+			return ObjectText + FString::Printf(
+				TEXT(" packed=%d actionresult=%d"),
+				Command.HasFlag(RTSPlayerCommandFlags::PackedExpansion) ? 1 : 0,
+				ActionResult);
+		case ERTSPlayerCommandType::CancelBxpConstruction:
+			return ObjectText + FString::Printf(
+				TEXT(" refund=%d destroy=%d packed=%d actionresult=%d"),
+				Command.HasFlag(RTSPlayerCommandFlags::Refund) ? 1 : 0,
+				Command.HasFlag(RTSPlayerCommandFlags::DestroyExpansion) ? 1 : 0,
+				Command.HasFlag(RTSPlayerCommandFlags::PackedExpansion) ? 1 : 0,
+				ActionResult);
+		case ERTSPlayerCommandType::ExecuteGlobalAbility:
+			return ObjectText + GetLocationLogText(Command) + FString::Printf(
+				TEXT(" line=%d end=(%.0f,%.0f,%.0f) actionresult=%d"),
+				Command.HasFlag(RTSPlayerCommandFlags::AbilityLine) ? 1 : 0,
+				Command.SecondLocation.X,
+				Command.SecondLocation.Y,
+				Command.SecondLocation.Z,
+				ActionResult);
+		default:
+			return FString();
+		}
 	}
 
 	/**
@@ -711,7 +1076,7 @@ namespace RTSPlayerCommandRouterPrivate
 			return ObjectText + FString::Printf(
 				TEXT(" weapon=%u shell=%d actionresult=%d"), Command.WeaponName, Command.CustomType, ActionResult);
 		default:
-			return FString();
+			return GetPlacementLogText(Command, Result, ObjectText);
 		}
 	}
 
@@ -766,6 +1131,7 @@ void FRTSPlayerCommandRouter::Submit(
 	OutResult.NumAccepted = 0;
 	OutResult.PerUnit.Reset();
 	OutResult.bActionResult = false;
+	OutResult.SpawnedActor.Reset();
 
 	if (Command.IssuingPlayer == 0)
 	{
@@ -799,6 +1165,7 @@ void FRTSPlayerCommandRouter::Submit(
 	case ERTSPlayerCommandType::TrainerQueueRemoveLast:
 	case ERTSPlayerCommandType::TrainerSetOptionOnHold:
 	case ERTSPlayerCommandType::SetRallyPoint:
+	case ERTSPlayerCommandType::TrainerQueueFieldDefense:
 		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteTrainerAction(Command);
 		break;
 	case ERTSPlayerCommandType::StartResearch:
@@ -809,6 +1176,28 @@ void FRTSPlayerCommandRouter::Submit(
 		break;
 	case ERTSPlayerCommandType::SetWeaponShellType:
 		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteSetWeaponShellType(Command);
+		break;
+	case ERTSPlayerCommandType::StartFieldTrench:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteStartFieldTrench(Command);
+		break;
+	case ERTSPlayerCommandType::StartBarrierLine:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteStartBarrierLine(Command);
+		break;
+	case ERTSPlayerCommandType::SetTrenchModification:
+		OutResult.SpawnedActor = RTSPlayerCommandRouterPrivate::ExecuteSetTrenchModification(Command);
+		OutResult.bActionResult = OutResult.SpawnedActor.IsValid();
+		break;
+	case ERTSPlayerCommandType::StartBxpConstruction:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteStartBxpConstruction(Command);
+		break;
+	case ERTSPlayerCommandType::CancelBxpPlacement:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteCancelBxpPlacement(Command);
+		break;
+	case ERTSPlayerCommandType::CancelBxpConstruction:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteCancelBxpConstruction(Command);
+		break;
+	case ERTSPlayerCommandType::ExecuteGlobalAbility:
+		OutResult.bActionResult = RTSPlayerCommandRouterPrivate::ExecuteGlobalAbility(Command);
 		break;
 	}
 

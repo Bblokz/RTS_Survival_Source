@@ -556,12 +556,21 @@ bool ACPPController::TryHandleActiveGlobalAbilityPrimaryClick(const FVector& Cli
 	{
 		M_PlayerAimAbility->HideRadius();
 	}
+	FRTSPlayerCommand AbilityCommand;
+	AbilityCommand.Type = ERTSPlayerCommandType::ExecuteGlobalAbility;
+	AbilityCommand.SubObject.Owner.Actor = this;
+	AbilityCommand.SubObject.LocalObjectPointer = ActiveGlobalAbility;
+	FRTSPlayerCommandResult AbilityResult;
 	if (bIsStrip)
 	{
-		ActiveGlobalAbility->OnClickedAbilityLine(StripStart, StripEnd);
+		AbilityCommand.SetFlag(RTSPlayerCommandFlags::AbilityLine, true);
+		AbilityCommand.Location = StripStart;
+		AbilityCommand.SecondLocation = StripEnd;
+		FRTSPlayerCommandRouter::Submit(*this, AbilityCommand, AbilityResult);
 		return true;
 	}
-	ActiveGlobalAbility->OnClickedAbilityLocation(ClickedLocation);
+	AbilityCommand.Location = ClickedLocation;
+	FRTSPlayerCommandRouter::Submit(*this, AbilityCommand, AbilityResult);
 	return true;
 }
 
@@ -2705,9 +2714,16 @@ bool ACPPController::OnBxpSpawnedAsync_InstantPlacement(
 	// First init the entry.
 	BxpOwner->OnBuildingExpansionCreated(SpawnedBxp, ExpansionSlotIndex, BxpConstructionRulesAndType,
 	                                     true, BxpOwner);
-	// Start the construction instantly.
-	SpawnedBxp->StartExpansionConstructionAtLocation(BxpLocation, BxpRotation,
-	                                                 SocketName);
+	// Start the construction instantly. The router does not change the controller.
+	FRTSPlayerCommand StartConstructionCommand;
+	StartConstructionCommand.Type = ERTSPlayerCommandType::StartBxpConstruction;
+	StartConstructionCommand.Target.Actor = SpawnedBxp;
+	StartConstructionCommand.Location = BxpLocation;
+	StartConstructionCommand.Rotation = BxpRotation;
+	StartConstructionCommand.SocketName = SocketName;
+	FRTSPlayerCommandResult StartConstructionResult;
+	FRTSPlayerCommandRouter::Submit(
+		const_cast<ACPPController&>(*this), StartConstructionCommand, StartConstructionResult);
 	return true;
 }
 
@@ -7761,7 +7777,19 @@ bool ACPPController::TryPlaceFieldDefense()
 	Placement.Location = CPPConstructionPreviewRef->GetFieldDefensePlacementLocation();
 	Placement.Rotation = CPPConstructionPreviewRef->GetPreviewRotation();
 	Placement.StaticPreview = StaticPreview;
-	if (not Trainer->AddFieldDefenseToQueue(M_FieldDefensePlacementRequest.TrainingItem, RequirementTemplate, Placement))
+	FRTSPlayerCommand FieldDefenseCommand;
+	FieldDefenseCommand.Type = ERTSPlayerCommandType::TrainerQueueFieldDefense;
+	FieldDefenseCommand.SubObject.Owner.Actor = Trainer->GetOwner();
+	FieldDefenseCommand.SubObject.LocalObjectPointer = Trainer;
+	FieldDefenseCommand.SecondSubObject.LocalObjectPointer = RequirementTemplate;
+	FieldDefenseCommand.TrainingItem = M_FieldDefensePlacementRequest.TrainingItem;
+	FieldDefenseCommand.CustomType = static_cast<int32>(Placement.BxpType);
+	FieldDefenseCommand.Location = Placement.Location;
+	FieldDefenseCommand.Rotation = Placement.Rotation;
+	FieldDefenseCommand.Target.Actor = StaticPreview;
+	FRTSPlayerCommandResult FieldDefenseResult;
+	FRTSPlayerCommandRouter::Submit(*this, FieldDefenseCommand, FieldDefenseResult);
+	if (not FieldDefenseResult.bActionResult)
 	{
 		StaticPreview->Destroy();
 		return true;
@@ -7797,23 +7825,22 @@ bool ACPPController::PlaceBxpIfAsyncLoaded(FVector& InClickedLocation)
 
 	// These functions have a special status update that does not only update the owner (and possibly ui) with the bxp
 	// status but also with the rotation it was placed with as well as the socket name.
+	FRTSPlayerCommand StartConstructionCommand;
+	StartConstructionCommand.Type = ERTSPlayerCommandType::StartBxpConstruction;
+	StartConstructionCommand.Target.Actor = M_AsyncBxpRequestState.M_Expansion.Get();
+	StartConstructionCommand.Location = InClickedLocation;
+	StartConstructionCommand.Rotation = BxpRotation;
+	StartConstructionCommand.SocketName = BxpAttachToSocketName;
 	if (bIsNotPackedExpansion)
 	{
 		// Like a field defense queue item, a new bxp pays per construction second instead of up front: the player may
 		// place it while short, and its construction stalls until the resources come in.
-		M_AsyncBxpRequestState.M_Expansion->StartPaidExpansionConstructionAtLocation(
-			InClickedLocation,
-			BxpRotation,
-			BxpAttachToSocketName,
-			M_PlayerResourceManager);
+		StartConstructionCommand.SetFlag(RTSPlayerCommandFlags::PaidConstruction, true);
+		StartConstructionCommand.SubObject.Owner.Actor = this;
+		StartConstructionCommand.SubObject.LocalObjectPointer = M_PlayerResourceManager;
 	}
-	else
-	{
-		M_AsyncBxpRequestState.M_Expansion->StartExpansionConstructionAtLocation(
-			InClickedLocation,
-			BxpRotation,
-			BxpAttachToSocketName);
-	}
+	FRTSPlayerCommandResult StartConstructionResult;
+	FRTSPlayerCommandRouter::Submit(*this, StartConstructionCommand, StartConstructionResult);
 	HandleBxpPlacementVoiceLine(M_AsyncBxpRequestState.GetOwnerIfAlive(),
 	                            M_AsyncBxpRequestState.M_Expansion->GetBuildingExpansionType());
 	// Set Bxp to null and reset the state to no async request.
@@ -7897,12 +7924,15 @@ bool ACPPController::TryPlaceFieldConstructionWithCachedCandidate(const FVector&
 	AStaticPreviewMesh* StaticMeshActor = CPPConstructionPreviewRef->CreateStaticMeshActor(
 		CPPConstructionPreviewRef->GetPreviewRotation());
 
-	ECommandQueueError Error = CommandsFromActor->FieldConstruction(
-		M_FieldConstructionCandidate.FieldConstructionAbilityComponent->GetConstructionType(),
-		!bIsHoldingShift,
+	PlayerUnitOrderHelpers::FPlayerUnitOrder FieldConstructionOrder(
+		*this, ERTSUnitOrderKind::FieldConstruction, !bIsHoldingShift);
+	FieldConstructionOrder.Command.CustomType = static_cast<int32>(
+		M_FieldConstructionCandidate.FieldConstructionAbilityComponent->GetConstructionType());
+	FieldConstructionOrder.Command.Target.Actor = StaticMeshActor;
+	ECommandQueueError Error = FieldConstructionOrder.SubmitTo(
+		M_FieldConstructionCandidate.FieldConstructionActor.Get(),
 		ClickedLocation,
-		CPPConstructionPreviewRef->GetPreviewRotation(), StaticMeshActor
-	);
+		CPPConstructionPreviewRef->GetPreviewRotation());
 	if (Error != ECommandQueueError::NoError && StaticMeshActor)
 	{
 		// Something went wrong; destroy the preview.
@@ -8004,18 +8034,21 @@ bool ACPPController::TryAssignNomadicBuildingCommand(
 	}
 
 	// The create-building command can execute immediately when the truck is already within MoveTo acceptance radius.
-	// Cache the static preview before queueing so StartBuildingConstruction can consume its transform synchronously.
-	NomadicVehicle->SetStaticPreviewMesh(StaticPreviewMesh);
-	const ECommandQueueError Error = NomadicVehicle->CreateBuildingAtLocation(
+	// The order caches the static preview on the truck before queueing so StartBuildingConstruction can consume its
+	// transform synchronously, and takes it off the truck again when the command is refused. The router does not
+	// change the controller.
+	PlayerUnitOrderHelpers::FPlayerUnitOrder CreateBuildingOrder(
+		const_cast<ACPPController&>(*this), ERTSUnitOrderKind::CreateBuildingAtLocation, bSetUnitToIdle);
+	CreateBuildingOrder.Command.Target.Actor = StaticPreviewMesh;
+	const ECommandQueueError Error = CreateBuildingOrder.SubmitTo(
+		NomadicVehicle,
 		BuildingLocation,
-		BuildingRotation,
-		bSetUnitToIdle);
+		BuildingRotation);
 	if (Error == ECommandQueueError::NoError)
 	{
 		return true;
 	}
 
-	NomadicVehicle->SetStaticPreviewMesh(nullptr);
 	return false;
 }
 
@@ -8247,8 +8280,14 @@ void ACPPController::StopBxpPreviewPlacementResetAsyncRequest(const TScriptInter
 			// Was this bxp packed? If so we save the type and set the status to IsPackedUp on the data component of the owner.
 			// This makes sure we can unpack it later at a different location.
 			const bool bIsPackedExpansion = M_AsyncBxpRequestState.GetIsPackedExpansionRequest();
-			BxpOwner->DestroyBuildingExpansion(M_AsyncBxpRequestState.M_Expansion,
-			                                   bIsPackedExpansion);
+			FRTSPlayerCommand CancelPlacementCommand;
+			CancelPlacementCommand.Type = ERTSPlayerCommandType::CancelBxpPlacement;
+			CancelPlacementCommand.Target.Actor = M_AsyncBxpRequestState.M_Expansion.Get();
+			CancelPlacementCommand.SubObject.Owner.Actor = Cast<AActor>(BxpOwner.GetObject());
+			CancelPlacementCommand.SubObject.LocalObjectPointer = BxpOwner.GetObject();
+			CancelPlacementCommand.SetFlag(RTSPlayerCommandFlags::PackedExpansion, bIsPackedExpansion);
+			FRTSPlayerCommandResult CancelPlacementResult;
+			FRTSPlayerCommandRouter::Submit(*this, CancelPlacementCommand, CancelPlacementResult);
 		}
 		else if (IsValid(M_AsyncBxpRequestState.M_Expansion))
 		{
@@ -8317,23 +8356,31 @@ void ACPPController::CancelBuildingExpansionConstruction(TScriptInterface<IBuild
                                                          ABuildingExpansion* BuildingExpansion,
                                                          const bool bDestroyPackedBxp) const
 {
-	if (GetIsValidPlayerResourceManager() && IsValid(BuildingExpansion) && not bDestroyPackedBxp)
+	// The refund is what the expansion paid so far when it pays per construction second, else its full price; the
+	// command works that out.
+	const bool bRefund = GetIsValidPlayerResourceManager() && IsValid(BuildingExpansion) && not bDestroyPackedBxp;
+	const bool bDestroyExpansion = IsValid(BuildingExpansion) && BxpOwner;
+	if (not bRefund && not bDestroyExpansion)
 	{
-		if (BuildingExpansion->GetIsUnfinishedPaidConstruction())
-		{
-			// It paid per construction second: only what it paid so far comes back.
-			(void)M_PlayerResourceManager->RefundCosts(BuildingExpansion->GetPaidConstructionCost());
-		}
-		else
-		{
-			M_PlayerResourceManager->RefundBxp(BuildingExpansion->GetBuildingExpansionType());
-		}
+		return;
 	}
-
-	if (IsValid(BuildingExpansion) && BxpOwner)
+	FRTSPlayerCommand CancelConstructionCommand;
+	CancelConstructionCommand.Type = ERTSPlayerCommandType::CancelBxpConstruction;
+	CancelConstructionCommand.Target.Actor = BuildingExpansion;
+	CancelConstructionCommand.SetFlag(RTSPlayerCommandFlags::Refund, bRefund);
+	CancelConstructionCommand.SetFlag(RTSPlayerCommandFlags::DestroyExpansion, bDestroyExpansion);
+	CancelConstructionCommand.SetFlag(RTSPlayerCommandFlags::PackedExpansion, bDestroyPackedBxp);
+	CancelConstructionCommand.SubObject.Owner.Actor = Cast<AActor>(BxpOwner.GetObject());
+	CancelConstructionCommand.SubObject.LocalObjectPointer = BxpOwner.GetObject();
+	if (bRefund)
 	{
-		BxpOwner->DestroyBuildingExpansion(BuildingExpansion, bDestroyPackedBxp);
+		CancelConstructionCommand.SecondSubObject.Owner.Actor = const_cast<ACPPController*>(this);
+		CancelConstructionCommand.SecondSubObject.LocalObjectPointer = M_PlayerResourceManager;
 	}
+	// The router does not change the controller.
+	FRTSPlayerCommandResult CancelConstructionResult;
+	FRTSPlayerCommandRouter::Submit(
+		const_cast<ACPPController&>(*this), CancelConstructionCommand, CancelConstructionResult);
 }
 
 void ACPPController::FocusCameraOnActor(const AActor* ActorToFocus) const

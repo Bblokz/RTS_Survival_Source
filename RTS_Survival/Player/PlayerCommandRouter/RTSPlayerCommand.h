@@ -56,7 +56,42 @@ enum class ERTSPlayerCommandType : uint8
 	SellActor,
 	// The weapon loads another shell type (UWeaponState::ChangeWeaponShellType). CustomType: EWeaponShellType;
 	// WeaponName is the weapon's name.
-	SetWeaponShellType
+	SetWeaponShellType,
+
+	// Placement. The issuer shows the preview, decides where it goes and whether that spot is allowed; the command
+	// carries the result of that and is carried out as it stands.
+
+	// The trainer component queues TrainingItem as a field defense (UTrainerComponent::AddFieldDefenseToQueue) at
+	// Location with Rotation. CustomType: EBuildingExpansionType; Target: the static preview that marks the spot;
+	// SecondSubObject: the requirement of the training option, may be empty.
+	TrainerQueueFieldDefense,
+	// Target, a trench the issuer laid out as a preview, starts digging the plan it shows
+	// (ARTSFieldTrench::StartConstruction). OwningPlayer pays ResourceCosts per piece.
+	StartFieldTrench,
+	// Target, a barbed wire or hedgehog line the issuer laid out as a preview, starts building the plan it shows
+	// (ARTSBarbedWireLine::StartConstruction). OwningPlayer pays ResourceCosts per piece.
+	StartBarrierLine,
+	// Target, a trench, gets a position on piece PieceIndex near Location (ARTSFieldTrench::AddModification) and the
+	// resource manager in SubObject pays ResourceCosts for it; the position is taken off again when the price cannot
+	// be paid. CustomType: EBuildingExpansionType. FRTSPlayerCommandResult::SpawnedActor is the position.
+	SetTrenchModification,
+	// Target, a spawned building expansion, starts its construction at Location with Rotation on socket SocketName
+	// (ABuildingExpansion::StartExpansionConstructionAtLocation). With the flag PaidConstruction it pays per
+	// construction second from the resource manager in SubObject
+	// (ABuildingExpansion::StartPaidExpansionConstructionAtLocation).
+	StartBxpConstruction,
+	// The building expansion owner in SubObject destroys Target, an expansion that was spawned for placement and not
+	// placed (IBuildingExpansionOwner::DestroyBuildingExpansion). Flag PackedExpansion: it goes back to packed.
+	CancelBxpPlacement,
+	// Target, a building expansion under construction, is cancelled. Flag Refund: the resource manager in
+	// SecondSubObject gives back what the expansion paid so far (paid per second) or its full price. Flag
+	// DestroyExpansion: the building expansion owner in SubObject destroys it
+	// (IBuildingExpansionOwner::DestroyBuildingExpansion); flag PackedExpansion is handed to that call.
+	CancelBxpConstruction,
+
+	// The global ability in SubObject is fired at Location (UGlobalAbility::OnClickedAbilityLocation), or with the
+	// flag AbilityLine along the line from Location to SecondLocation (UGlobalAbility::OnClickedAbilityLine).
+	ExecuteGlobalAbility
 };
 
 /**
@@ -128,20 +163,39 @@ enum class ERTSUnitOrderKind : uint8
 	ManAbandonedTeamWeapon,
 	// CustomType: ETowedActorTarget.
 	TowActor,
-	ReturnCargoToDropOff
+	ReturnCargoToDropOff,
+
+	// Placement orders: the unit entry's Location and Rotation plus FRTSPlayerCommand::Target, the static preview
+	// the issuer left at the spot.
+
+	// CustomType: EFieldConstructionType.
+	FieldConstruction,
+	// The unit is a nomadic vehicle: it takes the static preview (ANomadicVehicle::SetStaticPreviewMesh) and gets
+	// ICommands::CreateBuildingAtLocation; when the order is refused the static preview is taken off it again.
+	CreateBuildingAtLocation
 };
 
 namespace RTSPlayerCommandFlags
 {
 	// The order replaces the unit's command queue instead of being appended to it.
-	inline constexpr uint8 ResetQueue = 1 << 0;
+	inline constexpr uint16 ResetQueue = 1 << 0;
 	// The move stops to fight enemies on the way.
-	inline constexpr uint8 AttackMove = 1 << 1;
+	inline constexpr uint16 AttackMove = 1 << 1;
 	// The final rotation is kept even when a vehicle arrives in reverse.
-	inline constexpr uint8 ForceFinalRotation = 1 << 2;
+	inline constexpr uint16 ForceFinalRotation = 1 << 2;
 	// The setting is switched on (resource conversion) or the option is put on hold (training queue); not set
 	// means off or released.
-	inline constexpr uint8 Enable = 1 << 3;
+	inline constexpr uint16 Enable = 1 << 3;
+	// StartBxpConstruction: the expansion pays per construction second instead of being built without payment.
+	inline constexpr uint16 PaidConstruction = 1 << 4;
+	// ExecuteGlobalAbility: the ability is fired along a line instead of at one location.
+	inline constexpr uint16 AbilityLine = 1 << 5;
+	// CancelBxpPlacement and CancelBxpConstruction: the expansion is a packed one and goes back to packed.
+	inline constexpr uint16 PackedExpansion = 1 << 6;
+	// CancelBxpConstruction: the price of the expansion is given back.
+	inline constexpr uint16 Refund = 1 << 7;
+	// CancelBxpConstruction: the owner of the expansion destroys it.
+	inline constexpr uint16 DestroyExpansion = 1 << 8;
 }
 
 /**
@@ -243,7 +297,7 @@ struct FRTSPlayerCommand
 	TArray<ETechnology> RequiredTechnologies;
 
 	// Combination of RTSPlayerCommandFlags.
-	uint8 Flags = 0;
+	uint16 Flags = 0;
 
 	// Per-soldier destinations of MoveSquadsPlanned; every unit entry names its own slice.
 	TArray<FSquadUnitPlannedDestination> SoldierDestinations;
@@ -251,16 +305,34 @@ struct FRTSPlayerCommand
 	// The object an action command is carried out on; ERTSPlayerCommandType names it per type.
 	FRTSCommandSubObjectRef SubObject;
 
-	// TrainerQueueAdd only: the queue item exactly as the training menu made it. RequirementKey names a
-	// requirement snapshot the issuer registered on the trainer before the command; a host has to make that
-	// snapshot, and work out time and costs, itself.
+	// A second object of an action command, for the types that name one: the requirement of a field defense, the
+	// resource manager that refunds a cancelled building expansion.
+	FRTSCommandSubObjectRef SecondSubObject;
+
+	// ExecuteGlobalAbility with the flag AbilityLine: the end of the line that starts at Location.
+	FVector SecondLocation = FVector::ZeroVector;
+
+	// StartBxpConstruction only: the socket of the owner the expansion is attached to; None for a free placement.
+	FName SocketName = NAME_None;
+
+	// SetTrenchModification only: the trench piece that gets the position.
+	int32 PieceIndex = INDEX_NONE;
+
+	// StartFieldTrench and StartBarrierLine: the player index handed to the construction as its paying owner,
+	// exactly as the placement passes it. It is not derived from IssuingPlayer.
+	int32 OwningPlayer = 0;
+
+	// TrainerQueueAdd and TrainerQueueFieldDefense: the queue item exactly as the training menu made it. For
+	// TrainerQueueAdd, RequirementKey names a requirement snapshot the issuer registered on the trainer before the
+	// command; a host has to make that snapshot, and work out time and costs, itself.
 	FTrainingQueueItem TrainingItem;
 
 	// TrainerQueueRemoveLast and TrainerSetOptionOnHold: the training option.
 	FTrainingOption TrainingOption;
 
-	// StartResearch only: what the research costs, as the tech tree item states it. A host has to look the costs
-	// and Duration up itself from the technology instead of trusting the issuer.
+	// StartResearch: what the research costs, as the tech tree item states it. StartFieldTrench and
+	// StartBarrierLine: the price of one piece. SetTrenchModification: the price of the position. A host has to look
+	// the costs (and Duration) up itself instead of trusting the issuer.
 	TMap<ERTSResourceType, int32> ResourceCosts;
 
 	// StartResearch only: the research time in seconds.
@@ -269,12 +341,12 @@ struct FRTSPlayerCommand
 	// SetWeaponShellType only: the EWeaponName of the weapon as its integer value.
 	uint32 WeaponName = 0;
 
-	void SetFlag(const uint8 Flag, const bool bEnabled)
+	void SetFlag(const uint16 Flag, const bool bEnabled)
 	{
-		Flags = bEnabled ? static_cast<uint8>(Flags | Flag) : static_cast<uint8>(Flags & ~Flag);
+		Flags = bEnabled ? static_cast<uint16>(Flags | Flag) : static_cast<uint16>(Flags & ~Flag);
 	}
 
-	bool HasFlag(const uint8 Flag) const
+	bool HasFlag(const uint16 Flag) const
 	{
 		return (Flags & Flag) != 0;
 	}
@@ -292,4 +364,7 @@ struct FRTSPlayerCommandResult
 	// What the function of an action command (ERTSPlayerCommandType, the types without units) returned; false for
 	// every other command and when the object of the action could not be found.
 	bool bActionResult = false;
+
+	// SetTrenchModification only: the trench position that was set and paid for; empty when none was set.
+	TWeakObjectPtr<AActor> SpawnedActor;
 };

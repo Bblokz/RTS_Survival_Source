@@ -17,6 +17,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.h"
 #include "RTS_Survival/Player/ConstructionPreview/PlacementPanel/W_PlacementPanel.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/RTSComponents/RadiusComp/RadiusComp.h"
 
@@ -108,7 +109,13 @@ bool UFieldTrenchPlacementComponent::OnPrimaryClick(const FVector& ClickedLocati
 		return false;
 	}
 	// The trench claims the anchor its plan starts at.
-	M_PreviewTrench->StartConstruction({}, PlayerOwnedTeam, M_CostPerPiece);
+	FRTSPlayerCommand StartTrenchCommand;
+	StartTrenchCommand.Type = ERTSPlayerCommandType::StartFieldTrench;
+	StartTrenchCommand.Target.Actor = M_PreviewTrench.Get();
+	StartTrenchCommand.OwningPlayer = PlayerOwnedTeam;
+	StartTrenchCommand.ResourceCosts = M_CostPerPiece;
+	FRTSPlayerCommandResult StartTrenchResult;
+	FRTSPlayerCommandRouter::Submit(*PlayerController, StartTrenchCommand, StartTrenchResult);
 	M_LastConfirmedTrench = M_PreviewTrench;
 	// Handed over: the trench digs itself from here on and must outlive the placement.
 	M_PreviewTrench = nullptr;
