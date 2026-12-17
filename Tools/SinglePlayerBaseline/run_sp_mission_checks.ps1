@@ -5,7 +5,9 @@
 # compare_sp_mission_checks.py.
 # Usage: powershell -File run_sp_mission_checks.ps1 -Label before_phase1_checks [-Only takeover] [-Parallel 3]
 # -Parallel N runs up to N checks at the same time (default 1). A check on a mission map counts as two, so two
-# large maps never load together. A check that fails only in a parallel run is rerun alone before it is believed.
+# large maps never load together. Checks marked Alone = $true gave other results under load (2026-12-17: time
+# limits in barbed_wire and ability_area, a flipped bxp_redeploy result, a Niagara crash in field_defense) and
+# always run with nothing beside them. A crash in a parallel run is a finding, never something a rerun clears.
 param(
 	[Parameter(Mandatory = $true)][string]$Label,
 	[string[]]$Only = @(),
@@ -28,13 +30,13 @@ $Checks = @(
 	@{ Name = 'player_input'; Map = $SmallMap; Flags = @('-PlayerInputValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_PLAYER_INPUT_TEST (CHECK|RESULT|NOTE)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'host_visibility'; Map = $SmallMap; Flags = @('-HostVisibilityGridValidate'); Pattern = 'RTS_HOST_VIS_TEST (CHECK|RESULT|SETUP)' },
 	# Placement, expansion, ability and sell flows through the player's own input functions, with the command log on.
-	@{ Name = 'field_defense'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-FieldDefenseValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_FIELD_DEFENSE_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
+	@{ Name = 'field_defense'; Alone = $true; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-FieldDefenseValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_FIELD_DEFENSE_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'trench'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-FieldDefenseValidateTrench', '-RTSLogPlayerCommands'); Pattern = 'RTS_FIELD_DEFENSE_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
-	@{ Name = 'barbed_wire'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-BarbedWireValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_BARBED_WIRE_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
+	@{ Name = 'barbed_wire'; Alone = $true; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-BarbedWireValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_BARBED_WIRE_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'hedgehog_line'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-HedgehogLineValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_HEDGEHOG_LINE_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'trench_position'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-TrenchPositionPlacementValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_TRENCH_POSITION_PLACEMENT_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
-	@{ Name = 'bxp_redeploy'; Map = $SmallMap; Flags = @('-BxpPackUpRedeployValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_BXP_REDEPLOY_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
-	@{ Name = 'ability_area'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-GlobalAbilityAreaValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_ABILITY_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
+	@{ Name = 'bxp_redeploy'; Alone = $true; Map = $SmallMap; Flags = @('-BxpPackUpRedeployValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_BXP_REDEPLOY_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
+	@{ Name = 'ability_area'; Alone = $true; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-GlobalAbilityAreaValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_ABILITY_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'sell_mode'; Map = '/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics'; Flags = @('-SellModeValidate', '-RTSLogPlayerCommands'); Pattern = 'RTS_SELL_TEST (CHECK|RESULT|SUMMARY|FAIL)|RTS_PLAYER_COMMAND ' },
 	@{ Name = 'host_visibility_reads'; Map = $SmallMap; Flags = @('-HostVisibilityReadsValidate'); Pattern = 'RTS_HOST_VIS_READS_TEST (CHECK|RESULT|SETUP)' },
 	@{ Name = 'placement_escape'; Map = $SmallMap; Flags = @('-PlacementEscapeValidate'); Pattern = 'RTS_PLACEMENT_ESCAPE_TEST (CHECK|RESULT|NOTE)' },
@@ -43,6 +45,13 @@ $Checks = @(
 	@{ Name = 'trains_air'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_Trains'; Flags = @('-NomadicAirDeliveryTrainsMission'); Pattern = 'RTS_NOMADIC_AIR_TEST (CHECK|RESULT)' },
 	@{ Name = 'forge'; Map = '/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin'; Flags = @('-ForgeStationValidate'); Pattern = 'RTS_FORGE_TEST (PASS|FAIL|SUMMARY)' }
 )
+
+function Get-CheckWeight($Check)
+{
+	if ($Check.Alone) { return [Math]::Max(1, $Parallel) }
+	if ($Check.Map -match 'GerMissions') { return [Math]::Min(2, [Math]::Max(1, $Parallel)) }
+	return 1
+}
 
 function Start-Check($Check)
 {
@@ -57,7 +66,7 @@ function Start-Check($Check)
 	# Reading the handle now keeps the exit code readable after the process has ended.
 	$null = $Process.Handle
 	return @{ Check = $Check; Dir = $Dir; Log = $Log; Process = $Process; Started = Get-Date; Ended = 'exit';
-		Weight = $(if ($Check.Map -match 'GerMissions') { 2 } else { 1 }) }
+		Weight = (Get-CheckWeight $Check) }
 }
 
 function Complete-Check($Run)
@@ -96,7 +105,7 @@ while ($Waiting.Count -gt 0 -or $Running.Count -gt 0)
 	# In list order: the next check waits until it fits, so the order of the starts stays the same.
 	while ($Waiting.Count -gt 0)
 	{
-		$NextWeight = $(if ($Waiting[0].Map -match 'GerMissions') { 2 } else { 1 })
+		$NextWeight = Get-CheckWeight $Waiting[0]
 		if ($Running.Count -gt 0 -and $Used + $NextWeight -gt $Capacity) { break }
 		$Run = Start-Check $Waiting[0]
 		$Waiting.RemoveAt(0)
