@@ -2,6 +2,7 @@
 
 
 #include "BellTower.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -384,6 +385,11 @@ void ABellTower::ScatterNearbyCrows() const
 float ABellTower::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator,
                              AActor* DamageCauser)
 {
+	// A client deals no damage here: the host decides. Never 0: weapons treat 0 as a kill.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return DamageAmount;
+	}
 	if (DamageReduction > 0.f)
 	{
 		DamageAmount = FMath::Max(0.f, DamageAmount - DamageReduction);

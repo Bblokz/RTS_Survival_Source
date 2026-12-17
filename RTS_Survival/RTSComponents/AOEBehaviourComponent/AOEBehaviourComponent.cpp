@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/RTSComponents/AOEBehaviourComponent/AOEBehaviourComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Async/Async.h"
 #include "Engine/World.h"
@@ -159,6 +160,11 @@ void UAOEBehaviourComponent::BeginPlay_SetupAnimatedFeedbackWidgetPoolManager()
 
 void UAOEBehaviourComponent::BeginPlay_StartAoeTimer()
 {
+	// A client applies no area behaviours by itself: the host decides who is buffed.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not bM_AOEEnabled)
 	{
 		return;

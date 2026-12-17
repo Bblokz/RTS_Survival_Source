@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "WallTankBreachComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -232,6 +233,11 @@ void UWallTankBreachComponent::OnWallBeginOverlap(UPrimitiveComponent* /*Overlap
                                                   UPrimitiveComponent* /*OtherComp*/, const int32 /*OtherBodyIndex*/,
                                                   const bool /*bFromSweep*/, const FHitResult& /*SweepResult*/)
 {
+	// A client starts no breach by itself: a breach slows the tank and takes the wall's health.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	// A dead wall (a ruin remnant) is not breached again: its gaps stay as they are.
 	ADestructableEnvActor* const Wall = Cast<ADestructableEnvActor>(GetOwner());
 	if (IsValid(Wall) && not Wall->IsUnitAlive())

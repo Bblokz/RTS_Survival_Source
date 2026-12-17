@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SovietAirSupplyPad.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Animation/AnimSequenceBase.h"
 #include "Components/ArrowComponent.h"
@@ -199,6 +200,11 @@ void ASovietAirSupplyPad::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ASovietAirSupplyPad::SetDeliveriesEnabled(const bool bNewEnabled)
 {
+	// A client schedules no cargo plane: the pad stays disabled there.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_DeliveriesEnabled == bNewEnabled)
 	{
 		return;

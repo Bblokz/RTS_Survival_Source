@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SurrenderingTruckSubsystem.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "TimerManager.h"
 #include "Engine/World.h"
@@ -157,6 +158,11 @@ AScavengeableObject* USurrenderingTruckSubsystem::SpawnSealedCacheWithSettings(
 {
 	UWorld* World = GetWorld();
 	if (World == nullptr)
+	{
+		return nullptr;
+	}
+	// A client spawns no sealed cache of its own and keeps no record of one.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return nullptr;
 	}

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyItemSiteDirector.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
@@ -105,6 +106,11 @@ void AEnemyItemSiteDirector::BeginPlay()
 
 void AEnemyItemSiteDirector::BuildSiteFromMissionContext()
 {
+	// A client builds no enemy site: its buildings and defences are spawned by the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(this);
 	const FWorldMissionContext MissionContext = IsValid(GameInstance)
 		                                            ? GameInstance->GetWorldMissionContext()

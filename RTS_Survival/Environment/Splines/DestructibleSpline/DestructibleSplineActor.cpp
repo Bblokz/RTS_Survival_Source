@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "DestructibleSplineActor.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
@@ -242,6 +243,11 @@ void ADestructibleSplineActor::HandlePieceBeginOverlap(UPrimitiveComponent* Over
 	{
 		return;
 	}
+	// A client crushes no piece by itself: the host decides every break.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	const int32* SegmentIndex = M_SegmentIndexByComponent.Find(OverlappedComponent);
 	if (not SegmentIndex)
 	{
@@ -264,6 +270,11 @@ bool ADestructibleSplineActor::GetPassesCrushGate(AActor* OtherActor) const
 float ADestructibleSplineActor::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
                                            AController* EventInstigator, AActor* DamageCauser)
 {
+	// A client deals no damage to a piece: the host decides every break. Never 0: weapons treat 0 as a kill.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 1.f;
+	}
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{
 		const FPointDamageEvent* PointEvent = static_cast<const FPointDamageEvent*>(&DamageEvent);

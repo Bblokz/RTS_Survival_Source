@@ -215,6 +215,11 @@ void AOreHeapStation::KnockOutStation()
 float AOreHeapStation::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent,
                                   AController* EventInstigator, AActor* DamageCauser)
 {
+	// A client deals no damage here: the host decides. Never 0: weapons treat 0 as a kill.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return DamageAmount;
+	}
 	// Only a held station can be knocked out; it never dies, so it can be captured again.
 	if (not bM_IsHeld)
 	{

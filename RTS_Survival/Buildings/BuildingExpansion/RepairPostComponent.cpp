@@ -1,4 +1,5 @@
 #include "RepairPostComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "BuildingExpansion.h"
 #include "BuildingExpansionEnums.h"
@@ -34,6 +35,11 @@ void URepairPostComponent::BeginPlay()
 
 void URepairPostComponent::StartService()
 {
+	// A client runs no repair service: it spawns and sends no repair crew.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	constexpr float ScanInterval = 1.f;
 	GetWorld()->GetTimerManager().SetTimer(M_ServiceTimer, this, &URepairPostComponent::ServiceCrew, ScanInterval, true);
 }

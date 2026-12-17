@@ -1,4 +1,5 @@
 #include "TriggerArea.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -107,6 +108,11 @@ void ATriggerArea::OnCollisionBeginOverlap(UPrimitiveComponent* OverlappedCompon
                                            const FHitResult& SweepResult)
 {
 	if (not IsValid(OtherActor) || OtherActor == this)
+	{
+		return;
+	}
+	// A client reports no overlap to mission and scripted listeners: they run on the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

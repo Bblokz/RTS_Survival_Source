@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "InstancedDestrucablesEnvActor.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -101,6 +102,11 @@ void AInstancedDestrucablesEnvActor::SetupHierarchicalInstanceAlongRoad(const FR
 float AInstancedDestrucablesEnvActor::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
                                                  AController* EventInstigator, AActor* DamageCauser)
 {
+	// A client deals no damage here: the host decides. Never 0: weapons treat 0 as a kill.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 1.f;
+	}
 	// Access point damage data so we can get the hit location and instance index.
 	const FPointDamageEvent* const PointDamageEvent = DamageEvent.IsOfType(FPointDamageEvent::ClassID)
 		                                                  ? static_cast<const FPointDamageEvent*>(&DamageEvent)

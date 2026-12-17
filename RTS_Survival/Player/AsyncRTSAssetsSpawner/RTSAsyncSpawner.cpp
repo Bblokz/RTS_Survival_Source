@@ -1,6 +1,7 @@
 ﻿// Copyright Bas Blokzijl - All rights reserved.
 
 #include "RTSAsyncSpawner.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/AssetManager.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
@@ -421,6 +422,16 @@ void ARTSAsyncSpawner::OnAsyncBxpLoadComplete(
 		                           BxpLoadingType);
 		return;
 	}
+	// A client spawns no building expansion of its own: the request ends as one whose spawn failed.
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+		OnBuildingExpansionSpawned(nullptr,
+		                           BuildingExpansionOwner,
+		                           BuildingExpansionTypeData,
+		                           ExpansionSlotIndex,
+		                           BxpLoadingType);
+		return;
+	}
 
 	// Spawn the building expansion actor at the current location of this spawner
 	FActorSpawnParameters SpawnParams;
@@ -573,6 +584,11 @@ AActor* ARTSAsyncSpawner::SpawnOptionAtLocationForOwner(
 	const FRotator& SpawnRotation,
 	const int32 OwningPlayerOverride) const
 {
+	// A client spawns no unit of its own: the request ends as one whose spawn failed, with its callback.
+	if (FRTSNetRole::GetIsConnectedClient(&World))
+	{
+		return nullptr;
+	}
 	constexpr ESpawnActorCollisionHandlingMethod CollisionHandling =
 		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	if (FRTSPlayers::IsValidPlayer(OwningPlayerOverride))
@@ -947,6 +963,11 @@ AActor* ARTSAsyncSpawner::AttemptSpawnTrainedAsset(
 	{
 		return nullptr;
 	}
+	// A client trains no unit of its own: the trainer is told that the spawn failed.
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return nullptr;
+	}
 	// Resolve the loaded asset, attempts to find the object in memory
 	UObject* LoadedAsset = AssetPath.ResolveObject();
 	if (not LoadedAsset)
@@ -1130,6 +1151,11 @@ ABuildingExpansion* ARTSAsyncSpawner::BatchBxp_SpawnExpansionActor(UClass* Cls) 
 	{
 		RTSFunctionLibrary::ReportError(
 			TEXT("ARTSAsyncSpawner::BatchBxp_SpawnExpansionActor failed because world is invalid."));
+		return nullptr;
+	}
+	// A client spawns no building expansion of its own: the owner is told that the spawn failed.
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
 		return nullptr;
 	}
 

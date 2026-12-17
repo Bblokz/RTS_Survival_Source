@@ -4,6 +4,7 @@
 // releasing units and the end.
 
 #include "Convoy.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -327,6 +328,11 @@ void AConvoy::OnWreckWaitTimedOut(const int32 CacheId)
 
 void AConvoy::SpawnCacheFromClass(const int32 CacheId)
 {
+	// A client spawns no cargo cache of its own.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsValidDefinition() or FindCache(CacheId) == nullptr)
 	{
 		return;

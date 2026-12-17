@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 
 #include "RTSActorSpline.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/SplineComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "Engine/World.h"
@@ -175,6 +176,11 @@ void ARTSActorSpline::BuildRuntimeActors()
 		return;
 	}
 	if (not GetIsValidActorClassToPlace())
+	{
+		return;
+	}
+	// A client places no actors of a class the host sends: it would hold its own copy beside the host's.
+	if (FRTSNetRole::GetIsConnectedClient(*this) && ActorClassToPlace.GetDefaultObject()->GetIsReplicated())
 	{
 		return;
 	}

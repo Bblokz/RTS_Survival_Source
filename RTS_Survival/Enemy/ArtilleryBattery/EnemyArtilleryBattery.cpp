@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyArtilleryBattery.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
 #include "TimerManager.h"
@@ -53,6 +54,11 @@ AEnemyArtilleryBattery::AEnemyArtilleryBattery()
 
 void AEnemyArtilleryBattery::AddSuppliedSeconds(const float Seconds)
 {
+	// A client supplies no battery: it runs on the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (Seconds <= 0.f || bM_IsDestroyed)
 	{
 		return;
@@ -70,6 +76,11 @@ void AEnemyArtilleryBattery::AddSuppliedSeconds(const float Seconds)
 
 bool AEnemyArtilleryBattery::NotifyAmmoTruckArrived(AActor* Truck)
 {
+	// A client credits no ammo truck: false is the answer of a truck that brought nothing.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (bM_IsDestroyed)
 	{
 		return false;
@@ -89,6 +100,11 @@ bool AEnemyArtilleryBattery::NotifyAmmoTruckArrived(AActor* Truck)
 
 void AEnemyArtilleryBattery::AddPitActor(AActor* PitActor)
 {
+	// A client adds no pit to a battery and boosts no turret: the battery runs on the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_IsDestroyed)
 	{
 		return;
@@ -216,6 +232,11 @@ void AEnemyArtilleryBattery::StartBattery()
 {
 	UWorld* World = GetWorld();
 	if (bM_HasStarted || not IsValid(World))
+	{
+		return;
+	}
+	// A client runs no artillery battery: it fires no barrage and is not destroyed there.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

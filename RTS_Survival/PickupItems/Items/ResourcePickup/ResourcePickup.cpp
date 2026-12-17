@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
 #include "ResourcePickup.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -83,6 +84,11 @@ void AResourcePickup::OnTriggerBeginOverlap(UPrimitiveComponent* /*OverlappedCom
 	bool /*bFromSweep*/,
 	const FHitResult& /*SweepResult*/)
 {
+	// A client collects no pickup: it grants no resources and the pickup stays until the host removes it.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_HasBeenCollected)
 	{
 		return;
