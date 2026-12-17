@@ -222,7 +222,20 @@ this form:
 - **Shared with 5.1:** the host clock estimate, blending of corrections, sequence/epoch and acknowledgement.
 - **Loss:** the path is reliable; a lost progress update leaves the unit slightly early or late on a route it knows.
 
-**Status: planned, unproven.** First a host-only measurement (no networking): for each moving vehicle and squad,
+**Status: measured 2026-12-17, NOT adopted for vehicles.** Results: `PathAdherence_Measurement_Multiplayer.md` and
+`PathAdherence_KeyframeReplay_Results_Multiplayer.md`. Vehicles steer at the next path point, drive arcs and cut
+corners (acceptance radius), so on a mission tracked vehicles are a median 108 cm (p95 702 cm) from their navigation
+path and aligned with it 40% of the time. Replayed on 240 s of recorded mission motion, per moving unit-second:
+velocity-only keyframes 83.5 B/s (error <= 20 cm); keyframes with the nav path 180 B/s; with the pursuit line 150 B/s;
+path plus progress without fallback 15 B/s but 92 cm median / 678 cm p95 error; with keyframe fallback 69 B/s, 49 cm
+p95 error, 51 deg facing error, 65% of the time on the fallback. **Decision for vehicles: velocity-only keyframes
+(5.1), no path.** Levers if bytes matter: tolerance 40 cm / 6 deg gives 58 B/s; passing the physics yaw rate 75 B/s.
+**Infantry: undecided** - on clean straight runs soldiers are 2 cm (p95 78 cm) from their path and both modes are
+cheap (about 5 B/s), but 99% of mission samples were optimizer-stepped; needs a recording with un-throttled soldiers,
+and the send rule must run when a soldier's movement ticks, not every sample. All modes stay under the 90 KB/s
+budget at 325 moving units (velocity-only as recorded: 61 KB/s; tick-aligned: 19 KB/s).
+
+**Original plan (kept for the record):** planned, unproven. First a host-only measurement (no networking): for each moving vehicle and squad,
 how far it is from its own path and how far its real progress is from a constant-speed prediction, over a battle.
 Results go in `PathAdherence_Measurement_Multiplayer.md`. If vehicles leave their routes often, the fallback share
 decides whether this mode pays.
