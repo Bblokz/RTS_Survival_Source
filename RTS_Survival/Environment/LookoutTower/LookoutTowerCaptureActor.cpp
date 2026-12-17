@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Enemy/Convoy/Convoy.h"
 #include "RTS_Survival/Enemy/Convoy/ConvoyDefinition.h"
@@ -111,6 +112,11 @@ void ALookoutTowerCaptureActor::OnCaptureByPlayer(const int32 Player)
 	if (bM_IsCaptureLocked || bM_IsHeld)
 	{
 		// A second squad that slipped through must not restart the progress bar.
+		return;
+	}
+	// A client starts no capture: the capture and its result come from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
 		return;
 	}
 	bM_IsCaptureLocked = true;

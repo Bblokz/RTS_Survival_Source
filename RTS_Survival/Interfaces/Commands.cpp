@@ -10,6 +10,7 @@
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
 #include "RTS_Survival/Enemy/EnemyAISettings/EnemyAISettings.h"
 #include "RTS_Survival/Enemy/StrategicAI/StrategicAIHelpers.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/ActionUI/ActionUIManager/ActionUIManager.h"
@@ -331,6 +332,11 @@ void UCommandData::StartAbilityCooldownTimer()
 		return;
 	}
 	UpdateActionUI();
+	// A client counts no cooldown down: the remaining time comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return;
+	}
 
 	constexpr float AbilityCooldownTickRate = 1.0f;
 	FTimerDelegate TimerDelegate;

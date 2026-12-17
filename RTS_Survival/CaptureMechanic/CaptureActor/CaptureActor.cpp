@@ -6,6 +6,7 @@
 #include "Components/MeshComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/RTSProgressBarType.h"
@@ -135,6 +136,11 @@ void ACaptureActor::OnCaptureByPlayer(const int32 Player)
 {
 	UWorld* World = GetWorld();
 	if (World == nullptr)
+	{
+		return;
+	}
+	// A client starts no capture: the capture and its result come from the host.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

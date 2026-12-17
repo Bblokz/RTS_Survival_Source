@@ -6,6 +6,7 @@
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "Engine/GameInstance.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SpatialVoiceLinePlayer.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Behaviours/Derived/Damage/AmmoCookOff/AmmoCookOffBehaviour.h"
@@ -469,6 +470,11 @@ void ATankMaster::Debug_DieRegularDeath(const ERegularDeathVariant Variant, cons
 void ATankMaster::DieSunkThroughIce()
 {
 	if (not IsUnitAlive())
+	{
+		return;
+	}
+	// A client decides no death: the host's death event ends the tank.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

@@ -5,6 +5,7 @@
 
 #include "GameFramework/GameState.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Weapons/CPPWeaponsMaster.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -23,6 +24,11 @@ ACharacterObjectsMaster::ACharacterObjectsMaster(const FObjectInitializer& Objec
 
 void ACharacterObjectsMaster::TriggerDestroyActor(const ERTSDeathType DeathType)
 {
+	// A client decides no death: the host's death event ends the unit.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	UnitDies(DeathType);
 }
 

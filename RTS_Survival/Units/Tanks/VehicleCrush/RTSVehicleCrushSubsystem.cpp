@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "RTSVehicleCrushSettings.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -227,6 +228,11 @@ void URTSVehicleCrushSubsystem::ClassifySoldier(
 void URTSVehicleCrushSubsystem::CrushSoldier(ASquadUnit* const Soldier, const FRTSVehicleCrushHull& Hull,
                                              const float NowSeconds)
 {
+	// A client runs nobody over: no scream is used up and no crush is counted there.
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	const URTSVehicleCrushSettings* Settings = URTSVehicleCrushSettings::Get();
 	const bool bMayScream = IsValid(Settings) && TryConsumeScream(Hull.Vehicle, *Settings, NowSeconds);
 	const FVector DriveDirection(Hull.DriveDirection, 0.f);

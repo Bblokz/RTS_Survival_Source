@@ -5,6 +5,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RepairHelpers/RepairHelpers.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/RepairPostComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -344,6 +345,11 @@ FVector URepairComponent::GetRepairLocation(bool& OutValidPosition) const
 
 void URepairComponent::StartRepairTarget()
 {
+	// A client repairs nothing: health comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not FRTSRepairHelpers::GetIsUnitValidForRepairs(M_RepairTarget))
 	{
 		OnRepairUnitNotValidForRepairs();

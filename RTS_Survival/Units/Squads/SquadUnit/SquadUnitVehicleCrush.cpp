@@ -13,6 +13,7 @@
 #include "NiagaraFunctionLibrary.h"
 #include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
 #include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
@@ -63,6 +64,11 @@ bool ASquadUnit::GetCanBeRunOver() const
 void ASquadUnit::OnRunOverByVehicle(AActor* Vehicle, const FVector& DriveDirection, const bool bMayScream)
 {
 	if (not IsUnitAlive() || not GetIsValidHealthComponent())
+	{
+		return;
+	}
+	// A client kills no soldier under a hull it sees roll over him: the death comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

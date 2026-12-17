@@ -8,6 +8,7 @@
 #include "MedicPatientSubsystem.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconTypes.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconWidgetPoolManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -138,6 +139,11 @@ void UMedicComponent::StartUpdateTimer(const float UpdateInterval, const float F
 {
 	const UWorld* World = GetWorld();
 	if (not IsValid(World) || UpdateInterval <= 0.0f)
+	{
+		return;
+	}
+	// A client's medics search no patients and heal nobody: health comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

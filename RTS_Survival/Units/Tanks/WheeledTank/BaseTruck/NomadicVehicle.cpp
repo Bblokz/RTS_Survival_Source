@@ -720,6 +720,11 @@ void ANomadicVehicle::TerminateMoveCommand()
 
 void ANomadicVehicle::ExecuteCreateBuildingCommand(const FVector BuildingLocation, const FRotator BuildingRotation)
 {
+	// A client starts no deployment: the building state and the times of each step come from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (GetIsValidRTSNavCollision())
 	{
 		RTSNavCollision->EnableAffectNavmesh(false);
@@ -1107,6 +1112,11 @@ void ANomadicVehicle::TerminateCreateBuildingCommand()
 
 void ANomadicVehicle::ExecuteConvertToVehicleCommand()
 {
+	// A client starts no pack-up: the building state and the times of each step come from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsValid(M_ConversionProgressBar) || not IsValid(PlayerController))
 	{
 		RTSFunctionLibrary::ReportError("M_ConversionProgressBar or PlayerController is null!"

@@ -2,6 +2,7 @@
 
 #include "SquadController.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/Grapple/GrappleComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 
 #include "BrainComponent.h"
@@ -2331,6 +2332,11 @@ void ASquadController::TerminateCaptureCommand()
 
 void ASquadController::RemoveCaptureUnitsFromSquad(const int32 AmountCaptureUnits)
 {
+	// A client consumes no soldiers for a capture: the host's deaths end them.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	EnsureSquadUnitsValid();
 	if (AmountCaptureUnits <= 0 || M_TSquadUnits.Num() == 0 || AmountCaptureUnits > M_TSquadUnits.Num())
 	{
@@ -2747,6 +2753,11 @@ void ASquadController::OnScavengingComplete()
 
 void ASquadController::ConsumeSquadOnScavengingComplete()
 {
+	// A client consumes no squad for a finished scavenge: the host's deaths end its soldiers.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	EnsureSquadUnitsValid();
 	if (M_TSquadUnits.Num() <= 0)
 	{
@@ -2780,6 +2791,12 @@ void ASquadController::OnSquadUnitArrivedAtCaptureActor()
 	// Only the first arriving unit should start the capture.
 	if (M_CaptureState.bIsCaptureInProgress)
 	{
+		return;
+	}
+	// A client starts no capture and gives no soldiers for one: the order ends as for a squad that is too small.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		DoneExecutingCommand(EAbilityID::IdCapture);
 		return;
 	}
 
@@ -3762,6 +3779,13 @@ bool ASquadController::ExeScav_EnsureValidObj(const AScavengeableObject* Scaveng
 void ASquadController::StartScavengeObject(AScavengeableObject* ScavengeableObject)
 {
 	if (!IsValid(ScavengeableObject) || !ScavengeableObject->GetCanScavenge())
+	{
+		DoneExecutingCommand(EAbilityID::IdScavenge);
+		return;
+	}
+	// A client starts no scavenging and does not disable the object for others: the order ends as for an object
+	// that cannot be scavenged.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		DoneExecutingCommand(EAbilityID::IdScavenge);
 		return;

@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -110,6 +111,11 @@ bool UPlayerTechManager::TryPayAndStartResearch(const ETechnology Tech,
                                                 const float ResearchTime)
 {
 	if (HasTechResearched(Tech) || GetIsResearchInProgress(Tech))
+	{
+		return false;
+	}
+	// A client pays for and starts no research: refused before the payment, as an unaffordable research is.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return false;
 	}

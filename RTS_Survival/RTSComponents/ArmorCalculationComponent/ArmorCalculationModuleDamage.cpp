@@ -4,6 +4,7 @@
 
 #include "Components/MeshComponent.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -123,6 +124,11 @@ void UArmorCalculation::DamageModule(const int32 ModuleId, const float Damage)
 		return;
 	}
 	if (bM_IsMutatingModules || not GetIsValidModuleTank() || not M_ModuleTank->IsUnitAlive())
+	{
+		return;
+	}
+	// A client damages no vehicle modules: module state comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

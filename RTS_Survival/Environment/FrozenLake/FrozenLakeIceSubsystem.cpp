@@ -18,6 +18,7 @@
 #include "NavAreas/NavArea_Null.h"
 #include "NavAreas/NavAreaMeta_SwitchByAgent.h"
 #include "NavigationSystem.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -433,6 +434,11 @@ void UFrozenLakeIceSubsystem::UpdateVehicle(FFrozenLakeIceVehicle& Vehicle, cons
 	if (Vehicle.State == EFrozenLakeIceVehicleState::Warning &&
 		Vehicle.SecondsInState >= FrozenLakeIceConstants::WarningSeconds)
 	{
+		// A client breaks no ice and sinks no tank: its copy waits in the warning for the host.
+		if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+		{
+			return;
+		}
 		BreakIce(Vehicle, *Tank);
 	}
 }

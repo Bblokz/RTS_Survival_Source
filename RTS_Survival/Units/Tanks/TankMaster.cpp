@@ -2775,6 +2775,13 @@ void ATankMaster::FellOutOfWorld(const UDamageType& DamageType)
 		       *GetName(), *GetActorLocation().ToCompactString(), M_FellOutOfWorldRecoveries);
 		return;
 	}
+	// A client decides no death: its copy keeps falling until the host's death or position arrives. No more
+	// recoveries either: one that failed would be tried again on every frame.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_FellOutOfWorldRecoveries = TankMasterGroundRecovery::MaxFellOutOfWorldRecoveries;
+		return;
+	}
 	UE_LOG(LogTemp, Warning, TEXT("RTS_FELL_OUT_OF_WORLD %s has no ground to return to; it is destroyed"), *GetName());
 	TakeFatalDamage();
 }

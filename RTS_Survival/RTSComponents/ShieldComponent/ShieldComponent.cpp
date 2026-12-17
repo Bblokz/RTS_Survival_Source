@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/ShieldBar/W_ShieldBar.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -88,6 +89,12 @@ bool UShieldComponent::CanActivateShield() const
 EShieldDamageResult UShieldComponent::ApplyShieldDamage(const FShieldDamageRequest& DamageRequest)
 {
 	if (M_ShieldState != EShieldState::Active || DamageRequest.DamageSource == EShieldDamageSource::Mine)
+	{
+		return EShieldDamageResult::NotHandled;
+	}
+	// A client wears no shield down: answered as a shield that is not up, and the hit that goes on to the health
+	// component does nothing there either.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return EShieldDamageResult::NotHandled;
 	}

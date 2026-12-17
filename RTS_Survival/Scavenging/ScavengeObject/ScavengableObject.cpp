@@ -4,6 +4,7 @@
 
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -31,6 +32,11 @@ AScavengeableObject::AScavengeableObject(const FObjectInitializer& ObjectInitial
 void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> ScavengingSquadController,
                                              const float ScavengeDuration)
 {
+	// A client starts no scavenging: the object is claimed, emptied and rewarded by the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not StartScavTimer_EnsureAliveScavObj(ScavengingSquadController))
 	{
 		return;
@@ -53,6 +59,11 @@ void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> 
 bool AScavengeableObject::StartHarvesterScavengeTimer(UHarvesterScavengeComponent* ScavengingHarvester,
                                                       const float ScavengeDuration)
 {
+	// A client starts no scavenging and claims nothing: answered as an object that cannot be scavenged now.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (not IsValid(ScavengingHarvester) || not IsUnitAlive() || not GetCanHarvesterScavenge())
 	{
 		return false;

@@ -4,6 +4,7 @@
 #include "DestructibleBridge.h"
 
 #include "Engine/World.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
@@ -102,6 +103,11 @@ void ADestructibleBridge::HandleAsyncBridgeSweepComplete(const FTraceHandle& /*T
 void ADestructibleBridge::TriggerKillOnActor(AActor* ActorToKill) const
 {
 	if (not IsValid(ActorToKill))
+	{
+		return;
+	}
+	// A client removes nothing that stood on the bridge: the host's death events do.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

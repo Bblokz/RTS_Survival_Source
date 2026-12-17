@@ -6,6 +6,7 @@
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
@@ -93,6 +94,11 @@ FUnitCost USquadReinforcementComponent::GetCurrentReinforcementCostForDisplay() 
 
 bool USquadReinforcementComponent::Reinforce(UReinforcementPoint* ReinforcementPoint)
 {
+	// A client pays for and schedules no reinforcement: refused as a squad that cannot be reinforced.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	TArray<TSubclassOf<ASquadUnit>> MissingUnitClasses;
 	FVector ReinforcementLocation = FVector::ZeroVector;
 	if (not CanProcessReinforcement(ReinforcementPoint, MissingUnitClasses, ReinforcementLocation))

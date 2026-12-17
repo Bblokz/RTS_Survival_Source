@@ -7,6 +7,7 @@
 #include "RTS_Survival/Collapse/CollapseFXParameters.h"
 #include "RTS_Survival/Collapse/FRTS_Collapse/FRTS_Collapse.h"
 #include "Engine/DamageEvents.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -33,6 +34,11 @@ void AHpPawnMaster::TakeFatalDamage()
 
 void AHpPawnMaster::TriggerDestroyActor(const ERTSDeathType DeathType)
 {
+	// A client decides no death: the host's death event ends the unit.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	UnitDies(DeathType);
 }
 

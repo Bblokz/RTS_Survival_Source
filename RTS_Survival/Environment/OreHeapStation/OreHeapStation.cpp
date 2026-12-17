@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowType.h"
@@ -113,6 +114,11 @@ void AOreHeapStation::OnCaptureByPlayer(const int32 Player)
 	if (bM_IsHeld || bM_IsCaptureInProgress)
 	{
 		// A second squad that slipped through must not restart the progress bar.
+		return;
+	}
+	// A client starts no capture: the capture and its result come from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
 		return;
 	}
 	bM_IsCaptureInProgress = true;

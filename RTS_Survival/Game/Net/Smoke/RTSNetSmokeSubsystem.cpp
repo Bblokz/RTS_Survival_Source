@@ -19,6 +19,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/OutputDeviceRedirector.h"
 #include "Misc/Parse.h"
+#include "RTSNetSmokeGateProbes.h"
 #include "RTSNetSmokeLogCounter.h"
 #include "RTSNetSmokeWorldReader.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -63,6 +64,9 @@ namespace RTSNetSmokePrivate
 	// Search radius of the target request the client makes to see that it is answered without a search.
 	constexpr float ProbeSearchRadiusCm = 1000000.f;
 	constexpr int32 ProbeTargetCount = 8;
+	// The digest after which the host starts a training item and the client begins its damage and
+	// timer watch: units that load late (soldiers, trainers set up by Blueprint) exist by then.
+	constexpr int32 GateActivityStartDigest = 3;
 	constexpr int32 ExitCodePass = 0;
 	constexpr int32 ExitCodeFail = 1;
 
@@ -143,6 +147,12 @@ void URTSNetSmokeSubsystem::Deinitialize()
 		delete M_LogCounter;
 		M_LogCounter = nullptr;
 		RTSFunctionLibrary::PopModalDialogSuppression();
+	}
+	if (M_ClientGateWatch != nullptr)
+	{
+		RTSNetSmoke::ReleaseClientGateWatch(*M_ClientGateWatch);
+		delete M_ClientGateWatch;
+		M_ClientGateWatch = nullptr;
 	}
 	Super::Deinitialize();
 }
@@ -264,6 +274,11 @@ void URTSNetSmokeSubsystem::Finish(const FString& Reasons)
 		if (not bM_IsHost)
 		{
 			RunClientGateChecks();
+			// Not after a lost connection: the world is on its way out and the gates read as open there.
+			if (Reasons.IsEmpty())
+			{
+				RunClientDamageAndTimerChecks();
+			}
 		}
 	}
 	const int32 LogLines = FMath::Min(LogCounts.Num(), RTSNetSmokePrivate::MaxLogCategoryLines);
@@ -276,12 +291,14 @@ void URTSNetSmokeSubsystem::Finish(const FString& Reasons)
 	UE_LOG(LogRTSNetSmoke, Display,
 	       TEXT("RTS_NET_SMOKE RESULT %s run=%s side=%s reasons=%s seconds=%.0f digests=%d checks_passed=%d "
 		       "checks_failed=%d errors=%d warnings=%d ensures=%d log_categories=%d units=%d units_map=%d units_replicated=%d "
-		       "units_local=%d map_units_moved=%d max_ai_controllers=%d max_units_with_controller=%d shots=%d"),
+		       "units_local=%d map_units_moved=%d max_ai_controllers=%d max_units_with_controller=%d shots=%d "
+		       "checks_vacuous=%d vacuous=%s"),
 	       bPassed ? TEXT("PASS") : TEXT("FAIL"), *M_RunId, GetSideName(),
 	       Reasons.IsEmpty() ? TEXT("none") : *Reasons,
 	       RunSeconds, M_DigestCount, M_PassedChecks, M_FailedChecks, Errors, Warnings, Ensures, LogCounts.Num(),
 	       M_LastUnits, M_LastUnitsMap, M_LastUnitsReplicated, M_LastUnitsLocal, M_MapUnitsMoved, M_MaxAIControllers,
-	       M_MaxUnitsWithController, M_Shots);
+	       M_MaxUnitsWithController, M_Shots, M_VacuousChecks,
+	       M_VacuousCheckNames.IsEmpty() ? TEXT("none") : *M_VacuousCheckNames);
 	RTSNetSmokePrivate::RequestProcessExit(bPassed ? RTSNetSmokePrivate::ExitCodePass : RTSNetSmokePrivate::ExitCodeFail);
 }
 
@@ -465,6 +482,37 @@ void URTSNetSmokeSubsystem::RunClientGateChecks()
 	      FString::Printf(TEXT("targets_in_answer=%d (-1 = not answered inside the call)"), *AnsweredTargets));
 }
 
+void URTSNetSmokeSubsystem::RunClientDamageAndTimerChecks()
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	// A run that ended before the watch began reports all its checks as vacuous.
+	RTSNetSmoke::FClientGateWatch NeverBegunWatch;
+	RTSNetSmoke::FClientGateWatch& Watch = M_ClientGateWatch != nullptr ? *M_ClientGateWatch : NeverBegunWatch;
+	TArray<RTSNetSmoke::FGateCheckResult> Results;
+	TArray<FString> Notes;
+	RTSNetSmoke::EndClientGateWatch(*World, Watch, Results, Notes);
+	for (const FString& Note : Notes)
+	{
+		LogNote(Note);
+	}
+	for (const RTSNetSmoke::FGateCheckResult& Result : Results)
+	{
+		if (Result.Outcome != RTSNetSmoke::EGateCheckOutcome::Vacuous)
+		{
+			Check(Result.Outcome == RTSNetSmoke::EGateCheckOutcome::Passed, Result.Name, Result.Details);
+			continue;
+		}
+		// Neither passed nor failed: the client had nothing to try the gate on.
+		++M_VacuousChecks;
+		M_VacuousCheckNames += (M_VacuousCheckNames.IsEmpty() ? TEXT("") : TEXT(",")) + Result.Name;
+		UE_LOG(LogRTSNetSmoke, Warning, TEXT("RTS_NET_SMOKE CHECK VACUOUS %s %s"), *Result.Name, *Result.Details);
+	}
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Both
 // ---------------------------------------------------------------------------------------------------------------
@@ -624,6 +672,17 @@ void URTSNetSmokeSubsystem::LogDigest(const double NowSeconds)
 		       Row.bIsAlive ? 1 : 0, Row.bIsHidden ? 1 : 0, Row.bHasController ? 1 : 0, Row.bReplicates ? 1 : 0,
 		       Row.Soldiers);
 	}
+	if (M_DigestCount != RTSNetSmokePrivate::GateActivityStartDigest)
+	{
+		return;
+	}
+	if (bM_IsHost)
+	{
+		LogNote(RTSNetSmoke::StartHostTimerActivity(*World));
+		return;
+	}
+	M_ClientGateWatch = new RTSNetSmoke::FClientGateWatch();
+	RTSNetSmoke::BeginClientGateWatch(*World, *M_ClientGateWatch);
 }
 
 void URTSNetSmokeSubsystem::TickShots(const double NowSeconds)
@@ -759,6 +818,10 @@ void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 }
 
 void URTSNetSmokeSubsystem::RunClientGateChecks()
+{
+}
+
+void URTSNetSmokeSubsystem::RunClientDamageAndTimerChecks()
 {
 }
 

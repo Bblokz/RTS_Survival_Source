@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/MinimapIconTypes.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
@@ -105,6 +106,11 @@ void USupplyTruckComponent::BeginPlay_StartSupplyRunUpdates()
 {
 	UWorld* World = GetWorld();
 	if (World == nullptr)
+	{
+		return;
+	}
+	// A client drives no supply run and delivers no cargo: the host's truck does.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

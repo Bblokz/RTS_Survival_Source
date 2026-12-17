@@ -5,6 +5,7 @@
 #include "AnimStandaloneTurret.h"
 #include "NiagaraComponent.h"
 #include "Components/AudioComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -126,6 +127,11 @@ void AStandaloneTurret::SetWallSupport(ABuildingExpansion& Wall)
 
 void AStandaloneTurret::RemoveWallTurret()
 {
+	// A client decides no death: the host's death event ends the turret.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	UnitDies(ERTSDeathType::Scavenging);
 }
 

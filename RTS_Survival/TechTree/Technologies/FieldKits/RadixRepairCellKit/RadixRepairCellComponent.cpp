@@ -8,6 +8,7 @@
 #include "Engine/SkinnedAsset.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "TimerManager.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -306,6 +307,11 @@ void URadixRepairCellComponent::ReportMissingPlacementOnce()
 
 void URadixRepairCellComponent::TryRepair(const float DeltaSeconds) const
 {
+	// A client's repair cell repairs nothing: health comes from the host. Its tick still places and hides the cell.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsValidHealthComponent() || not GetIsValidRTSComponent())
 	{
 		return;

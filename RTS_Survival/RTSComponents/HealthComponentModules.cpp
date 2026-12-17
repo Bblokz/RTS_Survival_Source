@@ -7,6 +7,7 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Engine/GameInstance.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleSubsystem.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -25,6 +26,12 @@ namespace HealthComponentModuleConstants
 
 bool UHealthComponent::ApplyHealingInternal(const float HealAmount)
 {
+	// A client heals and repairs nothing: health and module state come from the host. Answered as a heal that
+	// was not accepted.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return GetIsFullyRepairedLivingOwner();
+	}
 	if (not M_TankRepairOwner.IsValid())
 	{
 		return ApplyHullOnlyHealing(HealAmount);

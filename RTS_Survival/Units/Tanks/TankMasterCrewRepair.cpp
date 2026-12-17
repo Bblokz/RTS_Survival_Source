@@ -4,6 +4,7 @@
 
 #include "AITankMaster.h"
 #include "Components/WidgetComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/CrewRepairProgress/CrewRepairProgressSettings.h"
 #include "RTS_Survival/GameUI/CrewRepairProgress/W_CrewRepairProgress.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -193,6 +194,11 @@ bool ATankMaster::StartCrewRepairTimer()
 {
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
+	{
+		return false;
+	}
+	// A client repairs no modules: answered as a failed start, which the caller rolls back.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return false;
 	}

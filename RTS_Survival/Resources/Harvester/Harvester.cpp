@@ -806,9 +806,13 @@ void UHarvester::BeginPlay()
 		SetupGameResourceManagerReference(World);
 		FTimerDelegate Delegate;
 		Delegate.BindUObject(this, &UHarvester::CheckHarvesterIdle);
-		World->GetTimerManager().SetTimer(M_CheckHarvesterIdleTimer, Delegate,
-		                                  DeveloperSettings::GamePlay::Resources::HarvesterIdleCheckInterval, true,
-		                                  0.f);
+		// A client's harvesters give themselves no orders: the idle check runs on the host only.
+		if (not FRTSNetRole::GetIsConnectedClient(World))
+		{
+			World->GetTimerManager().SetTimer(M_CheckHarvesterIdleTimer, Delegate,
+			                                  DeveloperSettings::GamePlay::Resources::HarvesterIdleCheckInterval,
+			                                  true, 0.f);
+		}
 
 		// NEW: clear blacklists every 30 seconds
 		World->GetTimerManager().SetTimer(
@@ -919,6 +923,12 @@ void UHarvester::HarvestAIExecuteAction(const EHarvesterAIAction Action)
 	{
 		// The unload is over (or docking failed): run the order that waited instead of the next harvest step.
 		EndCommandForHeldOrder();
+		return;
+	}
+	// A client's harvesters do no work: no field is harvested and no cargo dropped off there. The end of the
+	// command still runs, so the order does not stay behind as the active one.
+	if (Action != EHarvesterAIAction::FinishHarvestCommand && FRTSNetRole::GetIsConnectedClient(*this))
+	{
 		return;
 	}
 	M_HarvestStatus = Action;
@@ -2318,6 +2328,11 @@ void UHarvester::StartAutonomousHarvest(const ERTSResourceType ResourceType)
 	}
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
+	{
+		return;
+	}
+	// A client's harvesters give themselves no harvest orders: the host's harvester works by itself.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

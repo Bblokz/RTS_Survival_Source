@@ -3,6 +3,7 @@
 #include "AirfieldRepairManager.h"
 #include "TimerManager.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/Aircraft/AirBase/AircraftOwnerComp/AircraftOwnerComp.h"
@@ -86,6 +87,11 @@ void FAirfieldRepairManager::StartRepairTick()
 	if (not World)
 	{
 		RTSFunctionLibrary::ReportError(TEXT("AirfieldRepairManager: missing world on StartRepairTick"));
+		return;
+	}
+	// A client repairs no landed aircraft: health comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
 		return;
 	}
 

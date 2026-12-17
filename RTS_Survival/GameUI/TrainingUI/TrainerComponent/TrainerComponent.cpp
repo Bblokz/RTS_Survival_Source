@@ -9,6 +9,7 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutSubsystem.h"
@@ -1182,6 +1183,11 @@ void UTrainerComponent::RefundManualRemoval(const FTrainingQueueItem& RemovedIte
 
 void UTrainerComponent::InitTrainerComp_StartRequirementCheckTimer()
 {
+	// A client removes and refunds no queue items: the queue comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_RequirementCheckHandle);
@@ -1356,6 +1362,12 @@ ARTSAsyncSpawner* UTrainerComponent::GetAsyncSpawner() const
 
 void UTrainerComponent::StartQueueTimer(const bool bIsStartAfterPause)
 {
+	// A client trains nothing: no queue timer, so no payment, no progress and no spawn. The bar is not started
+	// either, it would show progress the host did not make.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_QueueHandle);

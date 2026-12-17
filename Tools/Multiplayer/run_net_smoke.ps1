@@ -241,6 +241,12 @@ if ($null -eq $ClientResult) { $Reasons += 'no_client_result_line' }
 else
 {
 	if ($ClientResult -notmatch 'RESULT PASS') { $Reasons += 'client_fail' }
+	# A vacuous check neither passed nor failed: the client had nothing to try that gate on.
+	$VacuousChecks = [regex]::Match($ClientResult, ' vacuous=(\S+)').Groups[1].Value
+	if ($VacuousChecks -ne '' -and $VacuousChecks -ne 'none')
+	{
+		Write-Output "RTS_NET_SMOKE RUNNER WARNING vacuous_checks=$VacuousChecks (these client checks prove nothing in this run)"
+	}
 	# One digest a second: fewer means the client stalled or its run was cut short.
 	$ClientDigests = Get-Field $ClientResult 'digests'
 	if ($ClientDigests -lt $Seconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$Seconds" }

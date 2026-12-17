@@ -14,6 +14,11 @@ class UNetConnection;
 class UNetDriver;
 class UWeaponState;
 
+namespace RTSNetSmoke
+{
+	struct FClientGateWatch;
+}
+
 enum class ERTSNetSmokeStage : uint8
 {
 	// Host: the map is up as a listen server and the match runs. Client: the host's map is loaded.
@@ -33,7 +38,10 @@ enum class ERTSNetSmokeStage : uint8
  * The host starts the match, logs HOST_LISTENING, waits for the client and then logs DIGEST, COUNT and UNIT lines
  * every second. The client does the same from the moment it is in the host's map, counts the errors, warnings and
  * failed ensures of its log, and checks that it holds no AI controller, has no navigation and gets no target
- * (CHECK lines). Both end with CLASS, LOG and one RESULT line and quit.
+ * (CHECK lines). A few seconds into the run the host starts a training item, and the client tries
+ * the same on its own copies; at its end the client also tries to hurt and kill its own units. None of it may
+ * have any effect on a client (CHECK lines of gates 3 and 4; VACUOUS when the client had nothing to try it on).
+ * Both end with CLASS, LOG and one RESULT line and quit.
  * Every line starts with RTS_NET_SMOKE.
  * @note The host makes joining players plain spectators (unless -NetSmokeJoinerGameController is given): a
  * second game controller on the host is not supported yet.
@@ -78,6 +86,8 @@ private:
 	// ---- Client ----
 	void TickClientWaitingForMap();
 	void RunClientGateChecks();
+	/** @brief Ends the damage and timer watch and logs its checks; a check with nothing to look at is VACUOUS. */
+	void RunClientDamageAndTimerChecks();
 
 	// ---- Both ----
 	void TickRunning();
@@ -108,6 +118,11 @@ private:
 	int32 M_DigestCount = 0;
 	int32 M_PassedChecks = 0;
 	int32 M_FailedChecks = 0;
+	// Checks that had nothing to look at in this run, with their names for the RESULT line.
+	int32 M_VacuousChecks = 0;
+	FString M_VacuousCheckNames;
+	// Client: owned; what the damage and timer checks remember between their start and the end of the run.
+	RTSNetSmoke::FClientGateWatch* M_ClientGateWatch = nullptr;
 
 	// Last digest, for the RESULT line.
 	int32 M_LastUnits = 0;

@@ -7,6 +7,7 @@
 #include "HealthInterface/HealthLevels/HealthLevels.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/ActionUI/ActionUIManager/ActionUIManager.h"
 #include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
@@ -159,6 +160,13 @@ void UHealthComponent::ChangeTargetIconType(const ETargetTypeIcon NewIconType)
 
 bool UHealthComponent::TakeDamage(float& InOutDamage, const ERTSDamageType DamageType)
 {
+	// A client deals no damage and decides no death: health and deaths come from the host. Answered as an
+	// invulnerable unit answers.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		InOutDamage = 0.f;
+		return false;
+	}
 	if (bIsInvulnerable)
 	{
 		InOutDamage = 0.f;

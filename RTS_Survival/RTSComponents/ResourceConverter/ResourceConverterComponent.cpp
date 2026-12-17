@@ -7,6 +7,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -405,6 +406,12 @@ bool UResourceConverterComponent::StartResourceTimer()
 	if (M_Settings.Tick.TickRate <= 0.f)
 	{
 		return false;
+	}
+	// A client converts no resources: no timer. Answered as started, so its copy stays switched on with the
+	// ability and look of a running converter, as on the host; only the progress reads 0.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return true;
 	}
 
 	// Clear old timer and set a new one.

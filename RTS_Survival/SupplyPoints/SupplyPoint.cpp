@@ -9,6 +9,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/FactionSystem/Factions/Factions.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/MinimapIconTypes.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/RTSProgressBarType.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
@@ -110,6 +111,11 @@ void ASupplyPoint::BeginPlay_StartCaptureSearch()
 {
 	UWorld* World = GetWorld();
 	if (World == nullptr)
+	{
+		return;
+	}
+	// A client advances no capture: progress and owner come from the host.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}
@@ -576,6 +582,11 @@ void ASupplyPoint::StartPreparingSupplies()
 {
 	UWorld* World = GetWorld();
 	if (World == nullptr)
+	{
+		return;
+	}
+	// A client runs no supply cycle: the state of the point comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

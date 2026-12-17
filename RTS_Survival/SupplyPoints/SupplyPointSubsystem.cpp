@@ -8,6 +8,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
@@ -176,6 +177,11 @@ void USupplyPointSubsystem::ScheduleTruckDispatch(ASupplyPoint* SupplyPoint, con
 	FSupplyPointRun* Run = FindRun(SupplyPoint);
 	const UWorld* World = GetWorld();
 	if (Run == nullptr or World == nullptr)
+	{
+		return;
+	}
+	// A client sends no supply trucks: the host's truck is the only one.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

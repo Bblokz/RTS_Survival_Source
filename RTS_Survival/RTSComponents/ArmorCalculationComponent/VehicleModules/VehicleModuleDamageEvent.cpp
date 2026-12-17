@@ -2,6 +2,7 @@
 
 #include "VehicleModuleDamageEvent.h"
 
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 
 FVehicleModuleDamageEvent FVehicleModuleDamageEvent::MakeBallisticEvent(
@@ -79,6 +80,11 @@ void FVehicleModuleDamageEvent::ResolveModuleDamage(const float AppliedHullDamag
 {
 	UArmorCalculation* Armor = ArmorCalculation.Get();
 	if (not IsValid(Armor))
+	{
+		return;
+	}
+	// A client damages no vehicle modules: module state comes from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*Armor))
 	{
 		return;
 	}
