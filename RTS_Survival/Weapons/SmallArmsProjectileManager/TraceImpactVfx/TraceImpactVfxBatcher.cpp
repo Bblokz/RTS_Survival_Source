@@ -262,6 +262,10 @@ void UTraceImpactVfxBatcher::BeginPlay_CreateNiagaraComponent(UNiagaraSystem* Tr
 	M_NiagaraComponent->SetAsset(TraceImpactSystem);
 	M_NiagaraComponent->RegisterComponent();
 	M_NiagaraComponent->AddTickPrerequisiteComponent(this);
+	// The simulation runs on a worker in the tick group it is in. Left in this component's own group it reads the
+	// arrays while this component resizes them (crash: array index out of bounds in the particle spawn script).
+	// In the last group it runs after every publish of the frame, and is finished before the next one.
+	M_NiagaraComponent->SetTickBehavior(ENiagaraTickBehavior::ForceTickLast);
 	for (int32 TypeIndex = 0; TypeIndex < ImpactTypeCount; ++TypeIndex)
 	{
 		M_NiagaraComponent->SetVariableInt(TraceImpactVfxNames::TypeOffset[TypeIndex], 0);
