@@ -14,6 +14,7 @@ Items marked **(assumption)** have not been checked in code or Blueprint.
 | D6 | Co-op economy | Fully separate: each human has own resources, harvesters, tech, cards, abilities |
 | D7 | Camera-keyed optimizer | Key on both players' views: the host throttles only what neither camera sees |
 | D8 | Movement and timer format (owner, 2026-12-17) | **Predicted keyframes** (section 5.1): the host sends timestamped keyframes with a prediction and corrects on change. No full history, no rewind. Stock Unreal replication stays for slow values |
+| D9 | Moving ground units (owner, 2026-12-17) | **Path plus progress** (section 5.2): the host sends a unit's whole path once, then only small progress updates; the client slides along the path and takes its facing from it. The client does NOT steer or simulate. Keyframes (5.1) stay as the fallback and for timing. Measure path adherence on the host first |
 
 Consequences of D2: only **one client** hangs on the host's upload, which removes most of the bandwidth risk
 (naive worst case ~1 Mbit/s instead of ~3.4). Host CPU remains the thing to watch.
@@ -199,6 +200,35 @@ The phase 0 spike measured about 90 KB/s average with stock per-actor movement r
 ### Not answered by the article
 
 How commands travel from client to host, input delay, and reconnecting. Those stay phase 3 questions.
+
+## 5.2 Path plus progress for moving ground units (D9, owner 2026-12-17)
+
+The owner asked whether clients could follow paths themselves so units need not keep sending positions. Taken in
+this form:
+
+- **Path message, once per order, reliable:** the whole route as points, sent when the host creates or replans the
+  unit's path. It carries a path id.
+- **Progress update, small:** path id, host time T, distance along the path at T, speed. Sent only when the unit is
+  ahead of or behind what the last update predicts by more than a tolerance (braking, blocked, pushed), and when it
+  stops.
+- **Facing is not sent** while the unit is on its path: the client looks along the route and turns at the unit's turn
+  rate. This removes the failure the keyframe reviews found on curves (the host predicting yaw through a curve).
+- **The client slides, it does not steer.** No movement component, no physics, no avoidance on the client: it places
+  the unit at the host's progress on the route. A client that really followed the path would drift from the host
+  (steering PID, stuck window, pushing, terrain) and corrections would fight its own simulation.
+- **Off the path:** when the host's unit is further from its route than a tolerance (shoved, avoidance, reversing
+  into a bay, crushed-through obstacles), that unit falls back to predicted keyframes (5.1) until it is back on a
+  route.
+- **Shared with 5.1:** the host clock estimate, blending of corrections, sequence/epoch and acknowledgement.
+- **Loss:** the path is reliable; a lost progress update leaves the unit slightly early or late on a route it knows.
+
+**Status: planned, unproven.** First a host-only measurement (no networking): for each moving vehicle and squad,
+how far it is from its own path and how far its real progress is from a constant-speed prediction, over a battle.
+Results go in `PathAdherence_Measurement_Multiplayer.md`. If vehicles leave their routes often, the fallback share
+decides whether this mode pays.
+
+**Open:** infantry (soldiers move around a squad centre, not each along a sent path), aircraft, towed and carried
+units, how path ids survive replans every few frames.
 
 ## 6. Events from host to client
 
