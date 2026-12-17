@@ -15,7 +15,9 @@ the repository.
 - **A is not cheap for a tank in a fight:** 3.2 sends and 84 bytes per moving second at 20 cm / 3 degrees, against
   120 for one keyframe every sample. The tanks of the mission turn (median 17 deg/s) and change speed all the time.
   Wider tolerances are the lever that works: 40 cm / 6 degrees gives 58 bytes/s.
-- **Infantry: not decided by this data.** 99% of the mission's soldier samples are stepped by the optimizer; fed to
+- **Infantry: see section 11** for an un-throttled recording in a fight (added later; result: A, with
+  path plus progress per squad as a possible later saving). From the first two data sets alone it is not decided.
+- **Infantry in the mission and solo data: not decided by this data.** 99% of the mission's soldier samples are stepped by the optimizer; fed to
   the rule as they are, they cost 261 bytes/s, more than a keyframe every sample. On the un-throttled stretches of
   the solo run (22.7 unit-seconds, straight lanes) A costs 5 bytes/s. The host must not run the rule on a fixed
   clock over a unit it ticks slower.
@@ -474,7 +476,7 @@ of 555. Every row is under it at 325 moving units, B only just; A with soldiers 
 | --- | --- | --- |
 | Tracked vehicle | **A: send rule, velocity only, no path** | Cheapest keyframe variant (84 bytes/s; B 180, C 150). D needs the fallback 65% of the time and buys 17% for three times the error and a wrong facing. |
 | Wheeled / truck / harvester | **A** | Same picture on the solo car (A 90, B/C 203, D with fallback 84 with 86% of the time on keyframes). Thin data: one car, plus 18 s on the mission. |
-| Infantry soldier | **A, with the rule run when the soldier's movement ticks** (or on soldiers the host ticks every frame) | Un-throttled on straight lanes A is 5 bytes/s at under 20 cm; D is no cheaper there (its figure is a floor) and less exact (26 to 45 cm at 95% against 8). The mission says nothing about soldiers. Decide after an un-throttled recording. |
+| Infantry soldier | **A, with the rule run when the soldier's movement ticks** (or on soldiers the host ticks every frame) | Un-throttled on straight lanes A is 5 bytes/s at under 20 cm; D is no cheaper there (its figure is a floor) and less exact (26 to 45 cm at 95% against 8). The mission says nothing about soldiers. The un-throttled recording is in section 11. |
 
 For all kinds: do not give the rule the navigation path as `PathPointsAhead` for vehicles; do not build D before
 an un-throttled infantry recording shows a case for it; if vehicle bytes matter, widen the tolerances (40 cm / 6
@@ -489,3 +491,182 @@ degrees: 58 bytes/s) or pass the physics turn rate (75 bytes/s) before anything 
 - Bytes for unit ids, acknowledgements and resends; behaviour under loss and jitter.
 - Wheeled vehicles in a fight; team weapons while pushed (85% of their moving time has no path).
 - Whether the tanks' constant turning on this mission is typical of other maps.
+
+## 11. Infantry, un-throttled, in a fight (pa_drive2)
+
+Added 2026-12-17, same method and scripts (`replay/d2.py`, `sq.py`, `drive2.py` in the session scratch folder).
+Offline only. Data: `Saved/Multiplayer/pa_drive2/motion.csv`, the driver scenario on the small test map, 180 s,
+32 soldiers, 305.7 moving unit-seconds (`results.txt`: 306.6). 20 of 3,101 moving soldier rows repeat the position
+of the row before, so the optimizer plays no part here.
+
+### Short answer
+
+- **D as designed is no cheaper than A** for infantry in this fight: 62 against 60 bytes per moving
+  soldier-second with both at 50 cm / 10 degrees (69 against 74 with the keyframes at 20 cm / 3 degrees).
+- **D with every saving applied is about a quarter to a third cheaper than A**: path re-sent only when its points
+  changed, one path message per squad, fallback to A. About 43 against 60 bytes/s at 50 cm / 10 degrees, about 50
+  against 74 with the keyframes at the default tolerance. The squad figure is a floor.
+- **What that buys:** 16 to 25 bytes/s per moving soldier, 1.6 to 2.5 KB/s for 100 moving soldiers, against a
+  90 KB/s budget. **What it costs:** a second movement mode on the client, 22 changes of mode per moving
+  soldier-minute, a path cache with ids, a squad offset that is not exact at corners, 45 cm error at 95% where A
+  at 20 cm has 12, and A is still needed for 30% of the moving time.
+- **Recommendation: A for infantry now.** D-per-squad is a real but small saving; build it only if infantry
+  bandwidth turns out to matter, and then only in the per-squad, changed-only form.
+- 27% of A's bytes go to moves without a path and 18% to moves under 5 m (26% of the moving time together);
+  D does nothing for the first.
+
+### The path start, fixed
+
+The first point of a path is not in the CSV. Starting the polyline at the soldier's own position (section 5) is
+wrong for soldiers: it gives lateral p95 10 cm and 0% of the time over 60 cm, where `results.txt` has 322 cm and
+17.4%. Using the position of the row before changes nothing (p95 29 cm).
+
+What works: a squad's soldiers get offset copies of the first soldier's path, so a copy starts at **the first
+soldier's start plus the soldier's offset**, not where the soldier stands. Rebuilt like this:
+- the first soldier of a squad is the soldier whose path points equal those of a `squad_centre` row (that row
+  carries the first soldier's path) in the same sample or up to two samples either side;
+- the other members are soldiers that get a new path in that same sample with the same number of points and a
+  goal within 7 m of the first soldier's goal;
+- a member's path start = the first soldier's position in that row + (member's goal - first soldier's goal).
+  All other paths start at the soldier's own position.
+
+37 groups cover 111 of the 225 path changes visible in the CSV.
+
+| | lateral p50 / p95 cm | off path 30 / 60 / 120 % of moving time | progress updates/s (tol 25 / 50 / 100) |
+| --- | --- | --- | --- |
+| `results.txt` | 4 / 322 | 24.9 / 17.4 / 11.0 | 1.66 / 1.45 / 1.36 |
+| replay, own position as start | 0 / 10 | 0.1 / 0.0 / 0.0 | - |
+| replay, squad offset start | 0 / 266 | 19.8 / 14.2 / 8.1 | 1.26 / 1.00 / 0.91 |
+
+The rebuild now explains about four fifths of the off-path time. What is left (14.2% against 17.4% over 60 cm)
+means D's fallback share and bytes below are still slightly low, by roughly 3 points of fallback time. The
+update rate is lower than measured by 0.45/s, which is the rate of path changes the CSV cannot show (next
+paragraph): the measurement counts an update at each of them.
+
+### Path changes: the driver's and the game's own
+
+`results.txt`: 1.19 path changes per moving second = 365. Of these 148 are first paths (the unit had none) and
+217 replace a path; 159 (0.52/s) are in place; 72.8% of the replacements keep the goal (158) and 60.8% of the
+points of a replacement are points of the old path's remainder. So **about 43% of all path changes are the
+game re-planning to the same goal**, and the rest (207, 0.68/s) are new goals: the driver's orders (57 orders,
+three moves each, for 10 units of which 9 are squads) and the game's own combat moves, which the file does not
+tell apart.
+
+The CSV shows 225 of the 365 (0.74/s): a path change that comes out with the same remaining points at the same
+index is invisible in it. Of the 217 replacements 94 are visible, 37 of them with the same goal; the 123 that are
+not visible must keep the goal too (37 + 123 = 160 against the measured 158). These unseen changes are the ones a
+"send only when changed" rule skips; that they change nothing the client needs is an inference from the CSV, so
+the 18.5 bytes/s below is a floor. Of the visible 225: 7 have the old remainder at another index, 68 are paths
+shorter than 5 m.
+
+A rough split of the new goals: the goals of the visible path changes fall into 32 clusters (within 3.2 m, the
+formation spread). The four largest hold 130 of the 225 (one is the driver's anchor); the driver has 8 waypoints
+and logs no per-order lines, so "about 60% driver waypoints, about 40% the game's own moves" is an estimate, not a
+count.
+
+### Results, infantry_soldier
+
+Bytes and sends per moving unit-second. Facing for D: along the segment, turned at once.
+
+| Variant | sends/s | bytes/s | position error p50 / p95 / max cm | facing error p95 / max deg | slide p95 / max cm | moving time on keyframes % | switches to keyframes / back per moving minute |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A velocity only, 20 cm / 3 deg | 3.07 | 74.4 | 1 / 12 / 40 | 0.0 / 7.6 | 11 / 40 | 100 | - |
+| A, 20 cm / 10 deg | 3.01 | 72.8 | 1 / 12 / 40 | 0.1 / 9.7 | - | 100 | - |
+| A, 40 cm / 10 deg | 2.73 | 65.2 | 1 / 26 / 40 | 0.6 / 10.0 | - | 100 | - |
+| A, 50 cm / 10 deg | 2.51 | 59.9 | 1 / 37 / 50 | 0.8 / 10.0 | - | 100 | - |
+| B nav path, yaw along path | 3.13 | 82.4 | 1 / 13 / 40 | 0.6 / 7.6 | 10 / 40 | 100 | - |
+| B2 nav path, yaw by rate | 3.05 | 78.7 | 1 / 13 / 40 | 0.0 / 7.6 | 11 / 40 | 100 | - |
+| D no fallback, tol 25 | 3.00 | 33.2 | 4 / 287 / 1774 | 41.7 / 176.6 | 28 / 879 | 0 | - |
+| D no fallback, tol 50 | 2.44 | 30.4 | 5 / 296 / 1774 | 41.7 / 176.6 | 43 / 850 | 0 | - |
+| D no fallback, tol 100 | 2.25 | 29.5 | 6 / 302 / 1774 | 42.1 / 176.6 | 53 / 850 | 0 | - |
+| D + fallback to A, tol 25 | 3.46 | 56.3 | 1 / 34 / 60 | 9.3 / 176.6 | 19 / 62 | 30.4 | 22.0 / 18.6 |
+| D + fallback to A, tol 50 | 3.20 | 55.0 | 1 / 45 / 70 | 9.4 / 176.6 | 27 / 62 | 30.4 | 22.0 / 18.6 |
+| D + fallback to A, tol 100 | 3.11 | 54.5 | 1 / 58 / 110 | 10.0 / 176.6 | 38 / 98 | 30.4 | 22.0 / 18.6 |
+
+The D rows count the 225 path messages the CSV shows (19.0 bytes/s), and their fallback keyframes run at the
+default 20 cm / 3 degrees. "D no fallback" is per second with a path and covers nothing of the 49.3 unit-seconds
+(16%) moved without one. Its max of 1,774 cm is above the measured largest lateral (1,494 cm): at least one
+squad-offset start is wrong.
+
+D with fallback at progress tolerance 50, by part and by how the path is sent. Two columns for the keyframe
+part: at the default tolerance, and at 50 cm / 10 degrees so that D and A are compared at the same tolerance.
+
+| How the path is sent | path bytes/s | progress bytes/s | keyframes at 20 cm / 3 deg | total | keyframes at 50 cm / 10 deg | total |
+| --- | --- | --- | --- | --- | --- | --- |
+| At every path change, as the design says (`results.txt`: 365 changes, 1.45 updates/s) | 30.3 | 7.2 | 31.0 | **68.5** | 24.8 | **62.3** |
+| Only when the points differ from the old path's remainder | 18.5 | 4.9 | 31.0 | **54.4** | 24.8 | **48.2** |
+| The same, once per squad + 4 bytes per further soldier (37 groups found) | 13.7 | 4.9 | 31.0 | **about 50** | 24.8 | **about 43** |
+| The same, loose grouping (same sample, same point count, goals within 7 m) | 12.6 | 4.9 | 31.0 | **about 49** | 24.8 | **about 42** |
+| A alone, for comparison | - | - | 74.4 | **74.4** | 59.9 | **59.9** |
+
+Position error of D with fallback: 1 / 45 / 70 cm (p50 / p95 / max) with the keyframes at 20 cm, 1 / 46 / 70 at
+50 cm.
+
+- The tolerance hardly matters for the bytes (56.3 / 55.0 / 54.5): progress updates are 5 of the 55. It sets the
+  error.
+- **Per squad is a floor.** The copies are not exact: in the 8 groups with more than one path point the members'
+  inner points differ from "first soldier's point + goal offset" by 78 cm (median) to 150 cm. A client that draws
+  the offset copy is off by that at corners, or the host sends those points per soldier. Not simulated.
+- A's sends: yaw 396, position 372, stopped 87, running out 46, first 37. A wider yaw tolerance alone buys 2%;
+  the yaw sends come with turns that also move the soldier off the line.
+- B is worse than A here too (82 against 74): the soldier does not start on the line of its path.
+
+### Walking on an order against combat and cover moves
+
+Split by what the soldier is doing in each row: on a path that was at least 5 m long when it was given
+("order"), on a shorter path ("short move"), or moving without a path (coasting after arrival 11%, the rest
+pushed or animation-driven moves, often with zero velocity in the CSV while the position jumps).
+
+| Part | moving time | A bytes/s at 20 cm / 3 deg | D + fallback, changed-only, per soldier | A at 50 cm / 10 deg | D + fallback at 50 cm / 10 deg | of which path |
+| --- | --- | --- | --- | --- | --- | --- |
+| Order, path 5 m or longer | 227.6 s (74%) | 54.8 | 35.2 | 43.7 | 33.1 | 17.9 |
+| Short move, path under 5 m | 28.8 s (10%) | 142.9 | 85.8 | 123.0 | 82.9 | 54.3 |
+| No path | 49.3 s (16%) | 124.9 | 124.6 | 97.6 | 97.3 | 0 |
+
+The no-path row carries more than its motion: 171 of the stop rows fall in it, so the stop sends of soldiers that
+arrived are booked there (79 of its 326 sends at the default tolerance). Its rows with zero velocity and a moving
+position are not an artefact that inflates A: with the velocity taken from the steps instead, A rises from 74 to
+83 bytes/s (206 rows changed). These moves are jerky as recorded.
+
+D helps where the soldier walks an order: 35 against 55 bytes/s, about 30 with the path per squad (33 and about
+28 against 44 at 50 cm / 10 degrees). The orders here
+are short (path length median 10 m, a quarter under 4 m; the driver gives a new 3-waypoint order every 20 to 30
+s), so both A (start, speed-up, stop) and D (a path message) pay their fixed cost every few seconds. On the long
+straight walk of the solo run A was at 5 bytes/s.
+
+### Vehicles in this file
+
+No contradiction with the mission. Tracked (101.7 moving s): A 80.9, B 122.2, C 118.4 bytes/s. Wheeled (153.6 s):
+A 68.6, B 178.9, C 169.1.
+
+### Recommendation for infantry
+
+**A now. D only as a later saving, and then per squad with changed paths only.** The numbers, per moving
+soldier-second in this fight:
+
+| | bytes/s, keyframes at 20 cm / 3 deg | bytes/s, keyframes at 50 cm / 10 deg | position error p95 / max cm |
+| --- | --- | --- | --- |
+| A | 74 | 60 | 12 / 40 and 37 / 50 |
+| D per soldier, as designed, + fallback | 69 | 62 | 45 / 70 |
+| D per soldier, changed paths only, + fallback | 54 | 48 | 45 / 70 |
+| D per squad, changed paths only, + fallback | about 50 (floor) | about 43 (floor) | 45 / 70 or more |
+
+- As designed, D is not cheaper than A.
+- With both savings D-per-squad is 28% under A at the same tolerance and 33% under A at the default one: 16 to 25
+  bytes/s per moving soldier, 1.6 to 2.5 KB/s for 100 moving soldiers of a 90 KB/s budget.
+- The true saving is smaller than that: the squad copy is not exact at corners, and the rebuild still has less
+  off-path time than the measurement (14.2% against 17.4%).
+- It costs a second movement mode on the client, 22 changes of mode per moving soldier-minute, a path cache with
+  ids, and A stays in use for 30% of the time.
+- The owner's suspicion is right in direction: path plus progress does help infantry where it does not help
+  vehicles. The size of the help is what argues for A first.
+
+### Still unknown
+
+- Long marches under fire on a real map: the driver's orders are short and frequent. Longer legs lower both A and
+  D; which falls faster was not measured (on the solo lanes A already costs 5 bytes/s).
+- How many of the new-goal path changes are the driver's and how many the game's.
+- The true off-path share: the rebuild gives 14.2% over 60 cm, the measurement 17.4%.
+- D-per-squad's real error at corners and the bytes to correct it.
+- D with a turn-rate-limited facing; loss, jitter, unit ids and acknowledgements, as before.
+- 306 moving unit-seconds of 32 soldiers on one small map is one sample.

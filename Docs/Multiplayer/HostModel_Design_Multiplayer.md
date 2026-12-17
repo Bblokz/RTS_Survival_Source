@@ -235,6 +235,15 @@ cheap (about 5 B/s), but 99% of mission samples were optimizer-stepped; needs a 
 and the send rule must run when a soldier's movement ticks, not every sample. All modes stay under the 90 KB/s
 budget at 325 moving units (velocity-only as recorded: 61 KB/s; tick-aligned: 19 KB/s).
 
+**Infantry follow-up (un-throttled soldiers in a fight, `pa_drive2`, replay note section 11):** the path idea does
+help infantry in direction. Per moving soldier-second: velocity-only keyframes 74 B/s (12 cm p95 error); path plus
+progress per soldier as designed 69 B/s; path re-sent only when its points changed 54 B/s; sent once per squad with
+per-soldier offsets about 50 B/s (a floor; corner offsets differ by a median 78 cm), all with 45 cm p95 error, 30% of
+the time on the keyframe fallback and 22 mode switches per soldier-minute. Saving about 16-25 B/s per moving soldier
+= 1.6-2.5 KB/s per 100 moving soldiers of a 90 KB/s budget. **Decision: infantry also starts on velocity-only
+keyframes; path-per-squad (changed-only) is the known optimisation if infantry bandwidth becomes a problem.** Not
+measured: long marches on a real map.
+
 **Original plan (kept for the record):** planned, unproven. First a host-only measurement (no networking): for each moving vehicle and squad,
 how far it is from its own path and how far its real progress is from a constant-speed prediction, over a battle.
 Results go in `PathAdherence_Measurement_Multiplayer.md`. If vehicles leave their routes often, the fallback share
