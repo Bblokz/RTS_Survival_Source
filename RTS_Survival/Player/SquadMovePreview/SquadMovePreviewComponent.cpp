@@ -7,6 +7,8 @@
 #include "NavigationSystem.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderDeveloperSettings.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/CargoSquad/CargoSquad.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -460,6 +462,14 @@ bool USquadMovePreviewComponent::TryIssuePlannedMove(
 	{
 		return false;
 	}
+	// Orders are given in the name of the controller this component belongs to.
+	ACPPController* IssuingController = Cast<ACPPController>(GetOwner());
+	if (not IsValid(IssuingController))
+	{
+		RTSFunctionLibrary::ReportError(
+			"USquadMovePreviewComponent::TryIssuePlannedMove - the owner is not an ACPPController.");
+		return false;
+	}
 	// Planned again for the exact order location, so the order never depends on how recent the preview was. An
 	// arrow drag plans from the arrow's foot, as the preview did, rather than from the navmesh-projected click.
 	const float TrenchSpreadDragLength = GetTrenchSpreadDragLengthForOrder(bFacingChosenByPlayer, MoveLocation);
@@ -488,24 +498,27 @@ bool USquadMovePreviewComponent::TryIssuePlannedMove(
 		Destination.Position = Plan.UnitPositions[UnitIndex];
 	}
 
+	// One command is reused for every squad: each squad is submitted on its own, in selection order.
+	FRTSPlayerCommand MoveCommand;
+	MoveCommand.Type = ERTSPlayerCommandType::MoveSquadsPlanned;
+	MoveCommand.Location = MoveLocation;
+	MoveCommand.SetFlag(RTSPlayerCommandFlags::ResetQueue, not bQueueCommand);
+	MoveCommand.SetFlag(RTSPlayerCommandFlags::AttackMove, bAttackMove);
+	MoveCommand.SetFlag(RTSPlayerCommandFlags::ForceFinalRotation, bFacingChosenByPlayer);
+	FRTSPlayerCommandResult MoveResult;
+
 	for (int32 SquadIndex = 0; SquadIndex < SelectedSquads.Num(); ++SquadIndex)
 	{
-		ASquadController* SquadController = SelectedSquads[SquadIndex];
-		const FRotator FacingRotation = Plan.SquadFacings[SquadIndex].Rotation();
-		const FVector SquadMoveLocation = ProjectToNavigation(Plan.SquadAnchors[SquadIndex]);
-		SquadController->SetPlannedMoveDestinations(SquadMoveLocation, MoveTemp(DestinationsPerSquad[SquadIndex]));
-		const ECommandQueueError MoveResult = bAttackMove
-			                                      ? SquadController->AttackMoveToLocation(
-				                                      SquadMoveLocation,
-				                                      not bQueueCommand,
-				                                      FacingRotation,
-				                                      bFacingChosenByPlayer)
-			                                      : SquadController->MoveToLocation(
-				                                      SquadMoveLocation,
-				                                      not bQueueCommand,
-				                                      FacingRotation,
-				                                      bFacingChosenByPlayer);
-		OutIssuedCommandCount += MoveResult == ECommandQueueError::NoError ? 1 : 0;
+		MoveCommand.Units.Reset();
+		FRTSPlayerCommandUnit& CommandUnit = MoveCommand.Units.AddDefaulted_GetRef();
+		CommandUnit.Unit.Actor = SelectedSquads[SquadIndex];
+		CommandUnit.Location = ProjectToNavigation(Plan.SquadAnchors[SquadIndex]);
+		CommandUnit.Rotation = Plan.SquadFacings[SquadIndex].Rotation();
+		MoveCommand.SoldierDestinations = MoveTemp(DestinationsPerSquad[SquadIndex]);
+		CommandUnit.FirstSoldierDestination = 0;
+		CommandUnit.NumSoldierDestinations = MoveCommand.SoldierDestinations.Num();
+		FRTSPlayerCommandRouter::Submit(*IssuingController, MoveCommand, MoveResult);
+		OutIssuedCommandCount += MoveResult.NumAccepted;
 	}
 	return true;
 }

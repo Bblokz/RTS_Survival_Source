@@ -7,6 +7,7 @@
 #include "RTS_Survival/Player/ConstructionPreview/TrenchModificationPlacement/TrenchModificationPlacementComponent.h"
 
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/Player/Formation/FormationMovePreview/FormationMovePreviewComponent.h"
 #include "RTS_Survival/Player/HoverCommandIcon/HoverCommandIconComponent.h"
 #include "RTS_Survival/Player/ActionCursorIndicator/ActionCursorIndicatorComponent.h"
@@ -5573,22 +5574,25 @@ uint32 ACPPController::MoveUnitsToLocation(const FVector& MoveLocation, const bo
 	// If the arrow was used then force final rotation even if the vehicle got there by reversing.
 	const bool bForceFinalRotationRegardlessOfReverse = bArrowUsed;
 
-	const auto IssueMoveToSlot = [&](ICommands& Unit, const FVector& SlotLoc)
+	// One command is reused for every unit: each unit is submitted on its own, right after it took its formation
+	// slot, so slots are handed out and orders are given in the same interleaved order.
+	FRTSPlayerCommand MoveCommand;
+	MoveCommand.Type = ERTSPlayerCommandType::MoveUnits;
+	MoveCommand.Location = MoveLocation;
+	MoveCommand.SetFlag(RTSPlayerCommandFlags::ResetQueue, not bIsHoldingShift);
+	MoveCommand.SetFlag(RTSPlayerCommandFlags::AttackMove, bAttackMove);
+	MoveCommand.SetFlag(RTSPlayerCommandFlags::ForceFinalRotation, bForceFinalRotationRegardlessOfReverse);
+	FRTSPlayerCommandResult MoveResult;
+
+	const auto IssueMoveToSlot = [&](AActor& Unit, const FVector& SlotLoc)
 	{
-		const ECommandQueueError MoveError = bAttackMove
-			                                     ? Unit.AttackMoveToLocation(
-				                                     SlotLoc,
-				                                     /*bSetUnitToIdle*/ !bIsHoldingShift,
-				                                     /*FinishedMovementRotation*/ AfterMovementRotation,
-				                                     /*bForceFinalRotationRegardlessOfReverse*/
-				                                     bForceFinalRotationRegardlessOfReverse)
-			                                     : Unit.MoveToLocation(
-				                                     SlotLoc,
-				                                     /*bSetUnitToIdle*/ !bIsHoldingShift,
-				                                     /*FinishedMovementRotation*/ AfterMovementRotation,
-				                                     /*bForceFinalRotationRegardlessOfReverse*/
-				                                     bForceFinalRotationRegardlessOfReverse);
-		return MoveError == ECommandQueueError::NoError ? 1u : 0u;
+		MoveCommand.Units.Reset();
+		FRTSPlayerCommandUnit& CommandUnit = MoveCommand.Units.AddDefaulted_GetRef();
+		CommandUnit.Unit.Actor = &Unit;
+		CommandUnit.Location = SlotLoc;
+		CommandUnit.Rotation = AfterMovementRotation;
+		FRTSPlayerCommandRouter::Submit(*this, MoveCommand, MoveResult);
+		return MoveResult.NumAccepted;
 	};
 
 	for (const auto EachSquad : TSelectedSquadControllers)
