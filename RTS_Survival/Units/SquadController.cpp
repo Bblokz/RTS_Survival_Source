@@ -29,6 +29,7 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/RTSComponents/RepairComponent/RepairComponent.h"
 #include "RTS_Survival/RTSComponents/RepairComponent/RepairHelpers/RepairHelpers.h"
 #include "RTS_Survival/RTSComponents/MedicComponent/HealAbilityTypes.h"
@@ -1713,6 +1714,13 @@ void ASquadController::OnUnitLevelUp(const int32 Level, const EVeterancyIconSet 
 {
 	// Update icon in healthbar.
 	OnLevelUp_UpdateHealthbarRankIcon(Level, IconSetUsed);
+	// Team weapons wear their veterancy camo on the gun actor; the crew's experience lives on this controller.
+	if (const ATeamWeaponController* const TeamWeaponController = Cast<ATeamWeaponController>(this))
+	{
+		FRTS_VeterancyCamo::ApplyForLevel(TeamWeaponController->GetControlledTeamWeaponNoReport(), Level);
+	}
+	// Soldiers wear their own veterancy camo (Soviet infantry: SK_RussianSoldier materials in DA_VeterancyCamo).
+	ApplyVeterancyCamoToSquadUnits(Level);
 	if (not GetIsValidSpatialVoiceLinePlayer())
 	{
 		return;
@@ -3966,7 +3974,25 @@ void ASquadController::RegisterReinforcedUnit(ASquadUnit* ReinforcedUnit)
 		return;
 	}
 	M_TSquadUnits.Add(ReinforcedUnit);
+	ApplyVeterancyCamoToSquadUnit(ReinforcedUnit);
 	UpdateReinforcementAvailability();
+}
+
+void ASquadController::ApplyVeterancyCamoToSquadUnits(const int32 Level)
+{
+	for (ASquadUnit* const SquadUnit : GetSquadUnitsChecked())
+	{
+		FRTS_VeterancyCamo::ApplyForLevel(SquadUnit, Level);
+	}
+}
+
+void ASquadController::ApplyVeterancyCamoToSquadUnit(ASquadUnit* SquadUnit) const
+{
+	if (not IsValid(ExperienceComponent))
+	{
+		return;
+	}
+	FRTS_VeterancyCamo::ApplyForLevel(SquadUnit, ExperienceComponent->GetCurrentLevel());
 }
 
 void ASquadController::MatchSoldierToSquadOwner(ASquadUnit* Soldier) const
@@ -4719,6 +4745,8 @@ void ASquadController::OnSquadUnitClassLoaded(TSoftClassPtr<ASquadUnit> LoadedCl
 				// Set the squad controller reference on the unit
 				SpawnedUnit->SetSquadController(this);
 				M_TSquadUnits.Add(SpawnedUnit);
+				// A squad that is already veteran when its soldiers load (map setup, carried over) shows its camo.
+				ApplyVeterancyCamoToSquadUnit(SpawnedUnit);
 				if (bM_IsInParachuteDrop)
 				{
 					ParachuteDrop_HideUnit(SpawnedUnit);

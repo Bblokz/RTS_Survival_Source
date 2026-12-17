@@ -1211,6 +1211,16 @@ protected:
 	void EnsureSquadUnitsValid();
 
 	/**
+	 * @brief Puts the veterancy camo on the squad's soldiers (FRTS_VeterancyCamo); a level below the camo level does
+	 * nothing, and soldiers that already wear it are skipped.
+	 * @param Level The squad's experience level index.
+	 */
+	void ApplyVeterancyCamoToSquadUnits(const int32 Level);
+
+	/** @brief Gives one soldier (reinforcement, late spawn) the camo of the squad's current level. */
+	void ApplyVeterancyCamoToSquadUnit(ASquadUnit* SquadUnit) const;
+
+	/**
 	* @brief Initializes the spawn location generator.
 	* @param GridOriginLocation The origin point around which the grid is centered.
 	*/
