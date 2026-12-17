@@ -15,6 +15,10 @@ Items marked **(assumption)** have not been checked in code or Blueprint.
 | D7 | Camera-keyed optimizer | Key on both players' views: the host throttles only what neither camera sees |
 | D8 | Movement and timer format (owner, 2026-12-17) | **Predicted keyframes** (section 5.1): the host sends timestamped keyframes with a prediction and corrects on change. No full history, no rewind. Stock Unreal replication stays for slow values |
 | D9 | Moving ground units (owner, 2026-12-17) | **Path plus progress** (section 5.2): the host sends a unit's whole path once, then only small progress updates; the client slides along the path and takes its facing from it. The client does NOT steer or simulate. Keyframes (5.1) stay as the fallback and for timing. Measure path adherence on the host first |
+| D10 | Wall gates (owner, 2026-12-17) | **Client computes locally**: a client's gate runs its own vehicle detection on the positions it is shown; not gated, no host event |
+| D11 | Crushed crops and purely visual crush props (owner, 2026-12-17) | **Client computes locally** from shown vehicle positions; no network traffic |
+| D12 | Destruction that matters to gameplay: apartments, props that block or give cover, destructible spline walls (owner, 2026-12-17) | **Host event, client plays it**: only the host decides a break; the client plays the same break; debris may differ |
+| D13 | Spline-built walls and actor rows at map start (owner, 2026-12-17) | **Local spawn on both sides with matching ids** (spline name plus index) so host events can address a piece; not replicated, not gated by gate 5 |
 
 Consequences of D2: only **one client** hangs on the host's upload, which removes most of the bandwidth risk
 (naive worst case ~1 Mbit/s instead of ~3.4). Host CPU remains the thing to watch.
