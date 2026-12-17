@@ -96,6 +96,7 @@ void UPlayerInputTestSubsystem::TickCurrentOrderCase()
 	case EPlayerInputTestCase::Retreat: TickCase_Retreat();
 		return;
 	default:
+		TickCurrentExtraCase();
 		return;
 	}
 }
@@ -117,7 +118,7 @@ FString UPlayerInputTestSubsystem::GetOrderCaseName() const
 	case EPlayerInputTestCase::SwitchWeapon: return TEXT("switch_weapon");
 	case EPlayerInputTestCase::DigInBreakCover: return TEXT("dig_in_break_cover");
 	case EPlayerInputTestCase::Retreat: return TEXT("retreat");
-	default: return TEXT("done");
+	default: return GetExtraCaseName();
 	}
 }
 
@@ -135,10 +136,12 @@ void UPlayerInputTestSubsystem::ResetOrderUnits()
 			Commands->SetUnitToIdle();
 		}
 	}
+	ResetCaseUnits();
 }
 
 void UPlayerInputTestSubsystem::CleanUpOrderCaseActors()
 {
+	CleanUpCaseActors();
 	if (bM_IsRepairTargetDamaged)
 	{
 		bM_IsRepairTargetDamaged = false;
@@ -183,7 +186,7 @@ bool UPlayerInputTestSubsystem::GetIsPartOfOrderUnit(const AActor* Candidate) co
 {
 	using namespace PlayerInputTestPrivate;
 	return GetIsActorPartOf(Candidate, M_Harvester.Get()) || GetIsActorPartOf(Candidate, M_Resource.Get())
-		|| GetIsActorPartOf(Candidate, M_Transport.Get());
+		|| GetIsActorPartOf(Candidate, M_Transport.Get()) || GetIsPartOfCaseActor(Candidate);
 }
 
 bool UPlayerInputTestSubsystem::GetIsWorldLocationOnScreen(const FVector& WorldLocation) const
@@ -223,6 +226,7 @@ void UPlayerInputTestSubsystem::CollectFreeFieldSpots(const float ClearanceCm, T
 	{
 		UnitLocations.Add(Soldier->GetActorLocation());
 	}
+	AddCaseActorLocations(UnitLocations);
 	const int32 PointsPerAxis = FieldGridCellsPerAxis + 1;
 	TArray<TPair<float, FVector>> ScoredSpots;
 	for (int32 PointIndex = 0; PointIndex < PointsPerAxis * PointsPerAxis; ++PointIndex)

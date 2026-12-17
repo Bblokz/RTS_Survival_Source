@@ -537,7 +537,7 @@ void UPlayerInputTestSubsystem::TickRunningCases()
 		Finish();
 		return;
 	}
-	if (GetRealSeconds() - M_CaseStartRealSeconds > PlayerInputTestPrivate::CaseTimeoutRealSeconds)
+	if (GetRealSeconds() - M_CaseStartRealSeconds > GetCaseTimeoutRealSeconds())
 	{
 		Check(false, GetCaseName() + TEXT("_timeout"), FString::Printf(TEXT("step=%d"), M_Step));
 		FinishCase();

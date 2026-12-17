@@ -11,6 +11,8 @@
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 
 class AActor;
+class ASquadController;
+class ASquadUnit;
 struct FQueueCommand;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogRTSPlayerInputTest, Log, All);
@@ -144,6 +146,46 @@ namespace PlayerInputTestPrivate
 	// The retreat goes to navigable ground beside the HQ building, not to its centre.
 	constexpr float RetreatDestinationToleranceCm = 2500.f;
 
+	// ---- Setting and ability cases ----
+	// What the widgets of the selected unit's panel call on a click.
+	const TCHAR* const AggroStanceClickFunction = TEXT("OnClickedAggroStanceButton");
+	const TCHAR* const TargetPreferenceClickFunction = TEXT("OnClickedTargetPreferenceButton");
+	const TCHAR* const WeaponItemClickFunction = TEXT("OnClickedWeaponItem");
+	const TCHAR* const AmmoButtonClickFunction = TEXT("OnAmmoButtonClicked");
+	const TCHAR* const CreateBuildingClickFunction = TEXT("OnClickedCreateBuildingButton");
+	const TCHAR* const CancelBuildingClickFunction = TEXT("OnClickedCancelBuildingButton");
+	const TCHAR* const ConvertToVehicleClickFunction = TEXT("OnClickedConvertToVehicleButton");
+	const TCHAR* const CancelVehicleConversionClickFunction = TEXT("OnClickedCancelVehicleConversionButton");
+	// The controller keeps its placement mode private.
+	const TCHAR* const PreviewModeProperty = TEXT("M_IsBuildingPreviewModeActive");
+
+	// World objects and the grenade squad of the ability cases; other map tests spawn each by the same path.
+	const TCHAR* const ScavengeObjectPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Environment/ScavengeObjects/Radixite/BP_ScavObj_RadixiteDump."
+		"BP_ScavObj_RadixiteDump_C");
+	const TCHAR* const WeaponPickupPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Environment/Items/WeaponPickups/GerWpPickups/Ger_WeaponPickup_STG44."
+		"Ger_WeaponPickup_STG44_C");
+	const TCHAR* const CaptureBunkerPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Environment/CaptureObjects/Bunkers/BP_CaptureBunker_37MM."
+		"BP_CaptureBunker_37MM_C");
+	const TCHAR* const GrenadeSquadPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/JagerTrupp/Squad_Ger_JagerTrupp."
+		"Squad_Ger_JagerTrupp_C");
+
+	// A held order starts when the squad's suppression ends.
+	constexpr double HeldOrderWaitRealSeconds = 15.0;
+	// The tow case drives a vehicle to a gun and hooks it up, which takes longer than the other cases.
+	constexpr double TowCaseTimeoutRealSeconds = 150.0;
+	constexpr float TowHookTimeoutGameSeconds = 60.f;
+	// A grenade squad walks into throwing range before its card offers the cancel button.
+	constexpr float CancelButtonTimeoutGameSeconds = 10.f;
+	// The capture bunker is wider than a tank.
+	constexpr float BunkerClearanceCm = 900.f;
+	constexpr float PatientHealthFraction = 0.4f;
+	// A case spawns a handful of actors at most; more means a case that never cleaned up.
+	constexpr int32 MaxCaseActorSlots = 16;
+
 	const TArray<ERTSResourceType>& GetTestResourceTypes();
 	FString ResourceMapText(const TMap<ERTSResourceType, int32>& Resources);
 	bool GetHasPositiveAmount(const TMap<ERTSResourceType, int32>& Resources);
@@ -167,6 +209,13 @@ namespace PlayerInputTestPrivate
 	 */
 	bool ReadFirstOrder(AActor* Unit, const EAbilityID ExpectedCommand, FQueueCommand& OutCommand,
 	                    FString& OutDetails);
+
+	/** @return The soldiers of a squad whose soldiers are loaded; none while it still loads. */
+	TArray<ASquadUnit*> GetLoadedSoldiers(ASquadController* Squad);
+	bool GetHasAbility(AActor* Unit, const EAbilityID Ability);
+	EAbilityID GetActiveCommand(AActor* Unit);
+	/** @return The gun a team weapon crew serves; null for any other actor and for a crew without a towable gun. */
+	AActor* GetCrewedGun(AActor* CrewActor);
 
 	// The test map runs enemies; the test's own units must outlive every case.
 	void MakeInvulnerable(const AActor* Actor);

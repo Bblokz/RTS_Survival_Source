@@ -13,8 +13,11 @@ class ACPPController;
 class ANomadicVehicle;
 class ASquadController;
 class ASquadUnit;
+class ATankMaster;
 class UTrainerComponent;
+class UUserWidget;
 class UW_TrainingItem;
+struct FQueueCommand;
 
 
 enum class EPlayerInputTestStage : uint8
@@ -57,6 +60,17 @@ enum class EPlayerInputTestCase : uint8
 	SwitchWeapon,
 	DigInBreakCover,
 	Retreat,
+	AggroStance,
+	TargetPreference,
+	ShellType,
+	Scavenge,
+	PickupItem,
+	Capture,
+	Grenade,
+	Heal,
+	Rockets,
+	Tow,
+	TruckButtons,
 	Done
 };
 
@@ -275,6 +289,124 @@ private:
 	bool Retreat_EnsureHeadquarters();
 	void Retreat_PressAndCheck();
 
+	// ---- Setting and ability cases: flow and shared helpers ----
+	void TickCurrentExtraCase();
+	FString GetExtraCaseName() const;
+	double GetCaseTimeoutRealSeconds() const;
+	/** @return Whether Candidate is, or hangs under, an actor the running case spawned (or its crewed gun). */
+	bool GetIsPartOfCaseActor(const AActor* Candidate) const;
+	/** @brief Adds where the running case's actors stand, and where its requested units will stand. */
+	void AddCaseActorLocations(TArray<FVector>& OutLocations) const;
+	void ResetCaseUnits();
+	/** @brief Removes what the running case spawned and puts back the health and settings it changed. */
+	void CleanUpCaseActors();
+	void RestoreUnitSettings();
+	/**
+	 * @brief Spawns an actor of a Blueprint class on a free spot of the unit field and keeps it for the cleanup.
+	 * @param ClassPath The Blueprint class.
+	 * @param ClearanceCm Least distance to every test unit.
+	 * @param bIsUnitOfPlayer Spawned as a unit of the human player; false for a neutral world object.
+	 * @return The actor, or null when there is no free spot or the class did not load.
+	 */
+	AActor* SpawnCaseActor(const TCHAR* ClassPath, const float ClearanceCm, const bool bIsUnitOfPlayer);
+	/**
+	 * @brief Asks the game's spawner for a unit by its training option, on a free spot of the unit field.
+	 * @param Option The unit, as the training menu names it.
+	 * @param OutSlot Index into M_CaseActors that the unit fills once it is loaded.
+	 * @param OutReason Why the request could not be made.
+	 * @return Whether the spawner took the request.
+	 */
+	bool RequestCaseUnit(const FTrainingOption& Option, int32& OutSlot, FString& OutReason);
+	AActor* GetCaseActor(const int32 Slot) const;
+	/**
+	 * @brief The wait of a step for the units its case asked the spawner for.
+	 * @param bAreUnitsReady Whether every unit is there and loaded.
+	 * @param WhatIsMissing The setup failure when the units do not arrive in time.
+	 * @return Whether the units are there and have settled; false also after the setup failure.
+	 */
+	bool TickCaseUnitsArrived(const bool bAreUnitsReady, const FString& WhatIsMissing);
+	/** @brief Sets every soldier of the squad to a fraction of his full health. */
+	void SetSquadSoldiersHealth(const float HealthFraction) const;
+	/** @return Whether the squad's soldiers are loaded; they are then made invulnerable. */
+	bool GetIsCaseSquadReady(ASquadController* Squad) const;
+	/** @return False after a setup failure: the squad could not be selected through one of its soldiers. */
+	bool SelectCaseSquadOrFailSetup(ASquadController* Squad);
+	/**
+	 * @brief Reads whether the order a click or button just gave has started; a squad under fire holds a new
+	 * order until its suppression ends, so the read is repeated for some seconds.
+	 * @param Unit The ordered unit.
+	 * @param ExpectedCommand The command the input should have given.
+	 * @param OutCommand The head of the unit's queue.
+	 * @param OutDetails What the unit runs and holds, for the check's log line.
+	 * @param bOutStarted Whether the unit runs ExpectedCommand as the first command of its queue.
+	 * @return True once the answer is final: the order started or the wait is over.
+	 */
+	bool TickOrderStarted(AActor* Unit, const EAbilityID ExpectedCommand, FQueueCommand& OutCommand,
+	                      FString& OutDetails, bool& bOutStarted) const;
+	/** @return False when no widget of that class has a parameterless UFUNCTION of that name. */
+	bool CallWidgetFunction(UClass* WidgetClass, const TCHAR* FunctionName) const;
+
+	// ---- Setting cases ----
+	void TickCase_AggroStance();
+	void AggroStance_ClickAndCheck(AActor& Tank, const bool bIsSecondClick);
+	void TickCase_TargetPreference();
+	void TargetPreference_ClickAndCheck(AActor& Tank);
+	/** @return False after a setup failure: the marquee did not select the squad and the tank. */
+	bool SelectSquadAndTankOrFailSetup(AActor* Tank);
+	void TickCase_ShellType();
+	bool ShellType_FindWeapon(const ATankMaster& Tank);
+	void ShellType_PickAndCheck(const ATankMaster& Tank, const bool bIsSecondPick);
+	void TickCase_TruckButtons();
+	void TruckButtons_ConvertToVehicle(ANomadicVehicle& Headquarters);
+	void TruckButtons_CancelVehicleConversion(ANomadicVehicle& Headquarters);
+	void TruckButtons_SelectSpawnedTruck();
+	void TruckButtons_ConstructBuilding();
+	void TruckButtons_CancelBuilding();
+	bool ReadIsNomadicPlacementActive(bool& bOutIsActive) const;
+
+	// ---- Ability cases ----
+	void TickCase_Scavenge();
+	void TickCase_PickupItem();
+	void TickCase_Capture();
+	/**
+	 * @brief The steps of the cases that right click a world object with the squad selected.
+	 * @param ClassPath The Blueprint class of the object.
+	 * @param ExpectedCommand The command the right click should give the squad.
+	 * @param ClearanceCm Least distance of the object to every test unit.
+	 */
+	void TickSquadTargetCase(const TCHAR* ClassPath, const EAbilityID ExpectedCommand, const float ClearanceCm);
+	void SquadTargetCase_SpawnAndSelect(const TCHAR* ClassPath, const EAbilityID ExpectedCommand,
+	                                    const float ClearanceCm);
+	void SquadTargetCase_Check(AActor& Target, const EAbilityID ExpectedCommand);
+	void TickCase_Grenade();
+	void Grenade_ArmAndClick(ASquadController& Squad);
+	void Grenade_CheckOrder(ASquadController& Squad);
+	void Grenade_PressCancel(ASquadController& Squad);
+	void Grenade_CheckCancel(ASquadController& Squad);
+	void TickCase_Heal();
+	void Heal_PrepareAndSelect(ASquadController& Medics);
+	void Heal_ArmAndClick(ASquadController& Medics);
+	void Heal_CheckOrder(ASquadController& Medics);
+	void Heal_PressCancel(ASquadController& Medics);
+	void Heal_CheckCancel(ASquadController& Medics);
+	/** @return Whether a soldier of the squad the medics were sent to still misses health. */
+	bool GetIsSquadSoldierHurt() const;
+	void TickCase_Rockets();
+	void Rockets_PressFire(AActor& Tank);
+	void Rockets_CheckCancel(AActor& Tank);
+
+	// ---- Tow case ----
+	void TickCase_Tow();
+	void Tow_RequestUnits();
+	void Tow_WaitForUnits();
+	void Tow_ClickVehicle(AActor& Vehicle, AActor& Gun);
+	void Tow_ClickGun(AActor& Vehicle, AActor& Gun);
+	void Tow_WaitUntilHooked(AActor& Vehicle);
+	void Tow_PressDetach(AActor& Vehicle);
+	void Tow_CheckDetach(AActor& Vehicle);
+	AActor* Tow_GetGun() const;
+	void CheckTowOrderOfVehicle(AActor& Vehicle, const AActor& Gun, const FString& CheckName);
+
 	UPROPERTY()
 	TWeakObjectPtr<ANomadicVehicle> M_Headquarters;
 
@@ -304,6 +436,15 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_Transport;
+
+	// What the running setting or ability case spawned; emptied when the case ends. A unit requested from the
+	// spawner has its slot from the request on and fills it once it is loaded.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> M_CaseActors;
+
+	// The world object the running case right clicks.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_CaseTarget;
 
 	EPlayerInputTestStage M_Stage = EPlayerInputTestStage::WaitingForStart;
 	EPlayerInputTestCase M_Case = EPlayerInputTestCase::ClickSelect;
@@ -344,6 +485,29 @@ private:
 	double M_SquadSpawnRealSeconds = 0.0;
 	// The repair case lowers the second tank's health; the case's cleanup puts it back.
 	bool bM_IsRepairTargetDamaged = false;
+
+
+	// ---- Scratch of the running setting or ability case ----
+	// Where the units requested from the spawner will stand, so two requests never share a spot.
+	TArray<FVector> M_CaseReservedSpots;
+	// Counts the cases that requested units, so a unit that arrives after its case ended is not kept.
+	int32 M_CaseSpawnSerial = 0;
+	int32 M_CaseVehicleSlot = INDEX_NONE;
+	int32 M_CaseSquadSlot = INDEX_NONE;
+	// The heal case lowers the health of the squad's soldiers; the cleanup puts it back.
+	bool bM_AreSoldiersDamaged = false;
+	// A step that presses a button and then waits for its effect presses it once.
+	bool bM_DidPressCaseButton = false;
+	float M_ButtonPressGameSeconds = 0.f;
+	// The target preference case changes the squad and the first tank; the cleanup puts their preference back.
+	bool bM_AreTargetPreferencesChanged = false;
+	uint8 M_SquadTargetPreferenceBefore = 0;
+	uint8 M_TankTargetPreferenceBefore = 0;
+	uint8 M_SettingValueBefore = 0;
+	// The weapon and the two shells of the shell type case, as the integer values of their enums.
+	uint32 M_ShellWeaponName = 0;
+	uint8 M_ShellTypeBefore = 0;
+	uint8 M_ShellTypeToPick = 0;
 
 	int32 M_PassedChecks = 0;
 	int32 M_FailedChecks = 0;

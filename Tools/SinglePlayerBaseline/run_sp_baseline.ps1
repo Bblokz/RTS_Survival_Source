@@ -17,7 +17,7 @@ param(
 	# Wait for a PC without other Unreal processes before every run, and record a run again when one started during it.
 	[switch]$RequireQuiet,
 	[double]$MaxWaitHours = 20,
-	# Extra game switches for every run, comma separated (for example -HostVisibilityGridCompare).
+	# Extra game switches for every run, comma separated, written without the leading dash (for example HostVisibilityGridCompare).
 	[string]$ExtraFlags = '',
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 )
@@ -81,7 +81,7 @@ function Invoke-Scenario([string]$Name, [int]$Run) {
 		'-RTSSpBaseline', "-RTSSpBaselineDir=$Dir", '-RTSSpBaselineCsvProfile', "-RTSMissionChainAuditDir=$Dir",
 		'-DPCVars=t.MaxFPS=0,r.VSync=0',
 		"-ini:Engine:${Engine}:bUseFixedFrameRate=False,${Engine}:bSmoothFrameRate=False") + $Scenario.Args + $(if ($Scenario.Map -eq $Berlin) { $BerlinCamera } else { $MarderCamera })
-	if ($ExtraFlags) { $Arguments += $ExtraFlags.Split(',') }
+	if ($ExtraFlags) { $Arguments += $ExtraFlags.Split(',') | ForEach-Object { '-' + $_.Trim().TrimStart('-') } }
 	$Meta = @{
 		label = $Label; scenario = $Name; run = $Run; started = (Get-Date).ToString('s'); minutes = $Minutes
 		main_repo = Get-GitState 'D:\UE5Projects\RTS_Survival'
