@@ -6,6 +6,7 @@
 
 #include "GetTargetUnitThread/GetAsyncTarget.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Enemy/StrategicAI/Requests/StrategicAIRequests.h"
 #include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
@@ -795,7 +796,11 @@ void UGameUnitManager::Initialize()
 	// Create the async target processor and start the thread
 	if (not M_AsyncTargetProcessor)
 	{
-		M_AsyncTargetProcessor = new FGetAsyncTarget();
+		// A client searches no targets: without the processor every request is answered with no target.
+		if (not FRTSNetRole::GetIsConnectedClient(*this))
+		{
+			M_AsyncTargetProcessor = new FGetAsyncTarget();
+		}
 
 		// Start the periodic actor data updates
 		if (UWorld* World = GetWorld())

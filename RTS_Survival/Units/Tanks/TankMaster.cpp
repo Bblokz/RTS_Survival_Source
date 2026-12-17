@@ -4,6 +4,7 @@
 #include "TankMaster.h"
 
 #include "AITankMaster.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -1831,6 +1832,11 @@ void ATankMaster::OnUnitDies_AnnouncerDeathVoiceLine() const
 
 bool ATankMaster::RepairAIControllerReference()
 {
+	// A client holds no AI controllers and the engine spawns none there: nothing to repair.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	AController* MyController = GetController();
 	if (IsValid(MyController))
 	{

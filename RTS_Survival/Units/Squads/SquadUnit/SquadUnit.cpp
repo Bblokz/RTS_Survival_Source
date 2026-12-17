@@ -3,6 +3,7 @@
 
 #include "SquadUnit.h"
 
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayerViewsSubsystem.h"
 #include "RTS_Survival/Utils/Rendering/RTSRenderPerf.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
@@ -2872,6 +2873,11 @@ TObjectPtr<AAISquadUnit> ASquadUnit::GetAISquadUnitChecked()
 {
 	if (!IsValid(M_AISquadUnit))
 	{
+		// A client holds no AI controllers: the host moves the soldiers.
+		if (FRTSNetRole::GetIsConnectedClient(*this))
+		{
+			return nullptr;
+		}
 		RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_AISquadUnit",
 		                                                      "ASquadUnit::GetAISquadUnitChecked");
 		// Attempt repair.
@@ -3378,6 +3384,11 @@ void ASquadUnit::PostInitializeComp_SetupAISquadUnit()
 	M_AISquadUnit = Cast<AAISquadUnit>(AIController);
 	if (!IsValid(M_AISquadUnit))
 	{
+		// A client holds no AI controllers: the host moves the soldiers.
+		if (FRTSNetRole::GetIsConnectedClient(*this))
+		{
+			return;
+		}
 		// attempt repair by creating a new AI controller
 		if (UWorld* World = GetWorld())
 		{

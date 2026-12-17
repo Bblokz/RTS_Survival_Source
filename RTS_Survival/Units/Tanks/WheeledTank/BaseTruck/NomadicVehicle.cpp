@@ -1,6 +1,7 @@
 ﻿// Copyright Bas Blokzijl - All rights reserved.
 #include "NomadicVehicle.h"
 #include "NomadicVehicleNavFootprint.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -1731,6 +1732,11 @@ bool ANomadicVehicle::GetIsValidAINomadicVehicle() const
 	if (IsValid(AINomadicVehicle))
 	{
 		return true;
+	}
+	// A client holds no AI controllers: nothing is wrong, the host drives the vehicle.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
 	}
 
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised(

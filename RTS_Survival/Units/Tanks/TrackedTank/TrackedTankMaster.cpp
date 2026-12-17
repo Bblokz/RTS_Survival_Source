@@ -4,6 +4,7 @@
 #include "TrackedTankMaster.h"
 
 #include "TrackedAnimationInstance.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "Components/AudioComponent.h"
@@ -1555,6 +1556,11 @@ bool ATrackedTankMaster::GetIsValidAITankController()
 	if (GetIsValidAIController())
 	{
 		return true;
+	}
+	// A client holds no AI controllers: nothing is wrong, the host drives the tank.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
 	}
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
 		this,

@@ -1,0 +1,256 @@
+# Two-process net smoke test (Docs/Multiplayer/NetSmokeHarness_ClientGates_Phase2Step1_Multiplayer.md): starts a
+# headless listen-server host on a map and, once the host logs that it listens, a headless client that joins it over
+# loopback. Both log RTS_NET_SMOKE lines (URTSNetSmokeSubsystem) for -Seconds seconds and quit by themselves.
+# Output in Saved/Multiplayer/<Label>/: host.log, client.log, results.txt (the RTS_NET_SMOKE lines of both, prefixed
+# host: / client:), errors_host.txt and errors_client.txt (error texts grouped and counted) and compare.txt (what
+# differs between the two, from compare_net_smoke.py).
+# Usage: powershell -File run_net_smoke.ps1 -Label step1 [-Seconds 60] [-Map /Game/...] [-SampleDivisor 1]
+#        [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
+# Extra flags are one text: names separated by commas, no spaces, each without its leading dash (PowerShell would
+# read a dashed value as a parameter). A flag with a value is written Name=Value.
+# Only the two processes this script started, and what those started, are ever stopped.
+# PASS (exit code 0) means: both sides ran to their RESULT line with no failed check and exit code 0, the client
+# logged a digest for nearly every second and the host saw units. It does not mean the client's view is right:
+# that is what the numbers in compare.txt say.
+param(
+	[Parameter(Mandatory = $true)][string]$Label,
+	[int]$Seconds = 60,
+	[string]$Map = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
+	# A unit is in the per-second sample when the checksum of its key is a multiple of this; 1 = every unit.
+	[int]$SampleDivisor = 1,
+	# Seconds the host may take to load the map and start the match.
+	[int]$HostReadySeconds = 300,
+	# Seconds the client may take to load the map and join, on top of -Seconds.
+	[int]$ClientJoinSeconds = 300,
+	# The client renders offscreen instead of running without a renderer.
+	[switch]$ClientRendered,
+	# Joining players keep the game's own controller class on the host instead of a plain spectator controller.
+	[switch]$JoinerGameController,
+	[string]$ExtraHostFlags = '',
+	[string]$ExtraClientFlags = '',
+	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+)
+
+$Project = 'D:\UE5Projects\RTS_Survival\RTS_Survival.uproject'
+$OutDir = "D:\UE5Projects\RTS_Survival\Saved\Multiplayer\$Label"
+$HostLog = Join-Path $OutDir 'host.log'
+$ClientLog = Join-Path $OutDir 'client.log'
+$ResultsFile = Join-Path $OutDir 'results.txt'
+$Marker = 'RTS_NET_SMOKE '
+# Both processes echo this in the lines the script waits for, so a line of another run is never taken for its own.
+$RunId = [guid]::NewGuid().ToString('N')
+# The engine needs this long to boot before the host's own start timeout begins to count.
+$EngineBootSeconds = 120
+
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+# A file of an earlier run with the same label must not be read as this run's. One that cannot be deleted is
+# still held by a process of that run.
+foreach ($Old in @('host.log', 'client.log', 'results.txt', 'errors_host.txt', 'errors_client.txt', 'compare.txt'))
+{
+	$OldPath = Join-Path $OutDir $Old
+	if (-not (Test-Path $OldPath)) { continue }
+	Remove-Item $OldPath -Force -ErrorAction SilentlyContinue
+	if (Test-Path $OldPath)
+	{
+		Write-Output "RTS_NET_SMOKE RUNNER RESULT FAIL reasons=old_file_in_use file=$OldPath (a process of an earlier run with this label still holds it; end it or use another -Label)"
+		exit 2
+	}
+}
+
+function Get-FreeUdpPort
+{
+	# The system hands out a port nobody holds; it is free again when the socket closes. The host is told to
+	# listen on it and logs the port it really got, which is the one the client is given.
+	$Endpoint = New-Object System.Net.IPEndPoint ([System.Net.IPAddress]::Loopback, 0)
+	$Udp = New-Object System.Net.Sockets.UdpClient $Endpoint
+	$Port = $Udp.Client.LocalEndPoint.Port
+	$Udp.Close()
+	return $Port
+}
+
+function Get-SmokeLines([string]$Log)
+{
+	if (-not (Test-Path $Log)) { return @() }
+	# Case sensitive: the log category spells it LogRTSNetSmoke. The timestamp and the category are cut.
+	return @(Select-String -Path $Log -CaseSensitive -SimpleMatch $Marker |
+		ForEach-Object { $_.Line.Substring($_.Line.IndexOf($Marker)) })
+}
+
+function Get-ResultLine([string]$Log)
+{
+	return Get-SmokeLines $Log | Where-Object { $_ -match "^RTS_NET_SMOKE RESULT \w+ run=$RunId " } |
+		Select-Object -Last 1
+}
+
+function Get-Field([string]$Line, [string]$Name)
+{
+	if ($Line -match "(?:^| )$Name=(-?\d+)") { return [int]$Matches[1] }
+	return -1
+}
+
+function Get-ErrorKinds([string]$Log)
+{
+	if (-not (Test-Path $Log)) { return @() }
+	# Numbers are replaced so that the same error of two units counts as one kind.
+	return @(Select-String -Path $Log -Pattern 'Message dialog closed.*text: (.*)$', '\]Log\w+: Error: (.*)$' |
+		ForEach-Object { $_.Matches[0].Groups[1].Value -replace '\d+', 'N' } | Group-Object |
+		Sort-Object -Property @{ Expression = 'Count'; Descending = $true }, Name |
+		ForEach-Object { '{0,6} {1}' -f $_.Count, $_.Name })
+}
+
+function Start-SmokeProcess([string[]]$Arguments)
+{
+	$Process = Start-Process -FilePath $Editor -ArgumentList $Arguments -PassThru -WindowStyle Hidden
+	# Reading the handle now keeps the exit code readable after the process has ended.
+	$null = $Process.Handle
+	return $Process
+}
+
+function Stop-SmokeProcessTree([string]$Name, $Process)
+{
+	# Only a process this script started, with whatever that process started itself.
+	if ($null -eq $Process -or $Process.HasExited) { return $false }
+	Write-Host "Stopping $Name process $($Process.Id) and its child processes"
+	& taskkill.exe /PID $Process.Id /T /F | Out-Null
+	$Process.WaitForExit(10000) | Out-Null
+	return $true
+}
+
+function Get-ExtraFlags([string]$Text)
+{
+	return @($Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { "-$_" })
+}
+
+$RequestedPort = Get-FreeUdpPort
+$SharedArguments = @('-game', '-unattended', '-nosound', '-nosplash', '-nop4', '-NoTimeouts', '-multihome=127.0.0.1',
+	'-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding', "-NetSmokeSeconds=$Seconds",
+	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId")
+
+# The host renders offscreen: the fog of war needs a renderer, or player 1's units never see a target.
+$HostArguments = @("`"$Project`"", "${Map}?listen") + $SharedArguments + @("-port=$RequestedPort", '-RenderOffscreen',
+	'-windowed', '-ResX=640', '-ResY=360', '-NetSmokeHost', "-NetSmokeStartTimeout=$HostReadySeconds",
+	"-abslog=`"$HostLog`"")
+if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
+$HostArguments += Get-ExtraFlags $ExtraHostFlags
+
+$Started = Get-Date
+$HostProcess = $null
+$ClientProcess = $null
+$Port = 0
+$HostReadySecondsTaken = 0
+$Stopped = @()
+try
+{
+	Write-Output "== host -> $HostLog (asked for port $RequestedPort, run $RunId)"
+	$HostProcess = Start-SmokeProcess $HostArguments
+
+	# The host logs HOST_LISTENING when the map is up as a listen server and the match runs. Its own start timeout
+	# ends first: this deadline only catches a host that hangs.
+	$Deadline = (Get-Date).AddSeconds($HostReadySeconds + $EngineBootSeconds)
+	while ((Get-Date) -lt $Deadline -and -not $HostProcess.HasExited -and $Port -eq 0)
+	{
+		Start-Sleep -Seconds 2
+		$Listening = Get-SmokeLines $HostLog | Where-Object { $_ -match "HOST_LISTENING run=$RunId port=(\d+)" } |
+			Select-Object -First 1
+		if (-not $Listening) { continue }
+		$LoggedPort = Get-Field $Listening 'port'
+		# The engine's own line names the port the socket was bound to; it can be a later one when the asked one
+		# was taken. The port of the host's line is what the map was opened with.
+		$EngineLine = Select-String -Path $HostLog -Pattern 'IpNetDriver listening on port (\d+)' | Select-Object -Last 1
+		$Port = if ($EngineLine) { [int]$EngineLine.Matches[0].Groups[1].Value } else { $LoggedPort }
+		if ($Port -ne $RequestedPort -or $LoggedPort -ne $RequestedPort)
+		{
+			Write-Output "   asked for port $RequestedPort, the host opened its map with $LoggedPort and listens on $Port"
+		}
+	}
+	$HostReadySecondsTaken = [int]((Get-Date) - $Started).TotalSeconds
+
+	if ($Port -gt 0)
+	{
+		$ClientRenderer = if ($ClientRendered) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
+		$ClientArguments = @("`"$Project`"", "127.0.0.1:$Port") + $SharedArguments + $ClientRenderer +
+			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
+		$ClientArguments += Get-ExtraFlags $ExtraClientFlags
+		Write-Output "== client -> $ClientLog (host port $Port, host ready after $HostReadySecondsTaken s)"
+		$ClientProcess = Start-SmokeProcess $ClientArguments
+
+		# Both end themselves after their RESULT line; the deadline only catches a process that hangs.
+		$Deadline = (Get-Date).AddSeconds($EngineBootSeconds + $ClientJoinSeconds + $Seconds + 60)
+		while ((Get-Date) -lt $Deadline -and -not ($HostProcess.HasExited -and $ClientProcess.HasExited))
+		{
+			Start-Sleep -Seconds 2
+		}
+	}
+	else
+	{
+		Write-Output "== no client started: the host did not log HOST_LISTENING in time (host exited: $($HostProcess.HasExited))"
+	}
+}
+finally
+{
+	# Also reached when the script is interrupted or fails: a process left alive would keep the editor DLL locked
+	# for the next build and hold this label's log files.
+	if (Stop-SmokeProcessTree 'host' $HostProcess) { $Stopped += 'host' }
+	if (Stop-SmokeProcessTree 'client' $ClientProcess) { $Stopped += 'client' }
+}
+
+$HostLines = @(Get-SmokeLines $HostLog)
+$ClientLines = @(Get-SmokeLines $ClientLog)
+@($HostLines | ForEach-Object { "host: $_" }) + @($ClientLines | ForEach-Object { "client: $_" }) |
+	Set-Content -Encoding utf8 $ResultsFile
+Get-ErrorKinds $HostLog | Set-Content -Encoding utf8 (Join-Path $OutDir 'errors_host.txt')
+Get-ErrorKinds $ClientLog | Set-Content -Encoding utf8 (Join-Path $OutDir 'errors_client.txt')
+
+$HostResult = Get-ResultLine $HostLog
+$ClientResult = Get-ResultLine $ClientLog
+$HostExit = if ($null -ne $HostProcess) { $HostProcess.ExitCode } else { 'not_started' }
+$ClientExit = if ($null -ne $ClientProcess) { $ClientProcess.ExitCode } else { 'not_started' }
+$TotalSeconds = [int]((Get-Date) - $Started).TotalSeconds
+
+Write-Output ''
+Write-Output "-- host: $($HostLines.Count) lines, exit=$HostExit"
+$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS) ' } | ForEach-Object { "    $_" }
+Write-Output "-- client: $($ClientLines.Count) lines, exit=$ClientExit"
+$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS) ' } | ForEach-Object { "    $_" }
+
+$Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
+$Python = Get-Command python -ErrorAction SilentlyContinue
+if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
+{
+	Write-Output ''
+	& $Python.Source $Compare $OutDir
+}
+else
+{
+	Write-Output "(no comparison: python or compare_net_smoke.py not found, or the host logged nothing)"
+}
+
+$Reasons = @()
+if ($null -eq $HostResult) { $Reasons += 'no_host_result_line' }
+else
+{
+	if ($HostResult -notmatch 'RESULT PASS') { $Reasons += 'host_fail' }
+	# A host without units has nothing the client could be compared with.
+	if ((Get-Field $HostResult 'units') -le 0) { $Reasons += 'host_saw_no_units' }
+	if ((Get-Field $HostResult 'shots') -eq 0)
+	{
+		Write-Output 'RTS_NET_SMOKE RUNNER WARNING host_fired_no_shots (the check gate2_no_weapon_fired_on_client proves nothing in this run)'
+	}
+}
+if ($null -eq $ClientResult) { $Reasons += 'no_client_result_line' }
+else
+{
+	if ($ClientResult -notmatch 'RESULT PASS') { $Reasons += 'client_fail' }
+	# One digest a second: fewer means the client stalled or its run was cut short.
+	$ClientDigests = Get-Field $ClientResult 'digests'
+	if ($ClientDigests -lt $Seconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$Seconds" }
+}
+if ("$HostExit" -ne '0') { $Reasons += "host_exit_$HostExit" }
+if ("$ClientExit" -ne '0') { $Reasons += "client_exit_$ClientExit" }
+if ($Stopped.Count -gt 0) { $Reasons += "stopped_$($Stopped -join '_')" }
+$Verdict = if ($Reasons.Count -eq 0) { 'PASS' } else { 'FAIL' }
+$ReasonText = if ($Reasons.Count -eq 0) { 'none' } else { $Reasons -join ',' }
+Write-Output ''
+Write-Output "OUTPUT $OutDir"
+Write-Output "RTS_NET_SMOKE RUNNER RESULT $Verdict reasons=$ReasonText run=$RunId port=$Port host_ready_seconds=$HostReadySecondsTaken total_seconds=$TotalSeconds host_exit=$HostExit client_exit=$ClientExit (PASS = both sides reached RESULT PASS with exit code 0, client digests >= seconds-2, host units > 0; see compare.txt for what the client gets wrong)"
+if ($Verdict -eq 'PASS') { exit 0 } else { exit 1 }

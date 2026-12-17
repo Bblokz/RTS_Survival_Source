@@ -5,6 +5,7 @@
 #include "AIController.h"
 #include "AITypes.h"
 #include "NavigationSystem.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "HarvesterInterface/HarvesterInterface.h"
 #include "HarvesterStatus/HarvesterStatus.h"
 #include "Navigation/PathFollowingComponent.h"
@@ -2106,6 +2107,11 @@ bool UHarvester::GetIsValidAIController()
 		{
 			return true;
 		}
+	}
+	// A client holds no AI controllers: nothing is wrong, the host drives the harvester.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
 	}
 	RTSFunctionLibrary::ReportError("AI controller is not valid in Harvester!"
 		"\n Harvester: " + GetName());
