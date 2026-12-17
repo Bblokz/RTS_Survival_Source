@@ -122,8 +122,9 @@ bool FRTSHostClockMonotonicTest::RunTest(const FString& Parameters)
 	using namespace RTSKeyframeTestHelpers;
 	using namespace RTSHostClockTestHarness;
 	constexpr double FastTravelSeconds = 0.05;
-	// Far above the snap threshold: the estimate is taken over at once instead of followed slowly.
-	constexpr double StalledTravelSeconds = 2.0;
+	// Above the snap threshold of 0.5 s: the estimate is taken over at once instead of followed slowly. Below
+	// the backward jump limit of 1 s: still the same time base.
+	constexpr double StalledTravelSeconds = 0.9;
 	constexpr double SettledTolerance = 0.001;
 	FClockHarness Harness;
 	Harness.Run(3.0, FastTravelSeconds, 0.0);
@@ -145,7 +146,8 @@ bool FRTSHostClockMonotonicTest::RunTest(const FString& Parameters)
 	Harness.Run(3.0, FastTravelSeconds, 0.0);
 	TestNear(*this, TEXT("After a snap forwards the estimate is on the fast travel time"), Harness.GetLag(),
 	         FastTravelSeconds, SettledTolerance);
-	TestTrue(TEXT("A snap forwards is one large step"), Harness.LargestHostStep > 1.0);
+	TestTrue(TEXT("A snap forwards is one large step"),
+	         Harness.LargestHostStep > Harness.Clock.GetSettings().SnapThresholdSeconds);
 
 	// Odd input: a local clock that steps back, samples that are not numbers, settings out of range.
 	const double HostTimeBefore = Harness.Clock.GetHostTime(Harness.LocalNow);
@@ -154,7 +156,7 @@ bool FRTSHostClockMonotonicTest::RunTest(const FString& Parameters)
 	TestNear(*this, TEXT("A local time that is not a number gets the last answer"),
 	         Harness.Clock.GetHostTime(std::numeric_limits<double>::quiet_NaN()), HostTimeBefore, Tolerance);
 	TestFalse(TEXT("A sample that is not a number is refused"),
-	          Harness.Clock.AddSample(std::numeric_limits<double>::quiet_NaN(), Harness.LocalNow));
+	          Harness.Clock.AddSample(0, std::numeric_limits<double>::quiet_NaN(), Harness.LocalNow));
 	Harness.Clock.SetInterpolationDelay(-1.0);
 	TestNear(*this, TEXT("A negative delay is taken as none"),
 	         Harness.Clock.GetSettings().InterpolationDelaySeconds, 0.0, Tolerance);

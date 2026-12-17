@@ -25,6 +25,10 @@ struct FRTSHostClockSettings
 	double CatchUpRate = 0.5;
 	// Seconds the interpolation delay in use may change per local second.
 	double DelaySlewRate = 0.1;
+	// When the estimate falls further behind the last answer than this, the host's time base is taken to be a new
+	// one: the answers go back to it at once and ConsumeDidReset reports it. No change of the line moves the
+	// estimate back this far. Zero: the answers never go back.
+	double MaxBackwardJumpSeconds = 1.0;
 };
 
 /**
@@ -33,8 +37,15 @@ struct FRTSHostClockSettings
  * evaluate timelines at. Reads no engine clock: every time is passed in.
  *
  * The stamp must be the host's WALL time since match start: real seconds that never pause, never scale with game
- * speed and never lose time in a hitch. Pause and game speed travel separately. A stamp that stops or jumps
- * makes the estimate wrong for seconds; where a jump cannot be avoided, call NotifyHostTimeDiscontinuity.
+ * speed and never lose time in a hitch. Pause and game speed travel separately. Where the host's time base does
+ * change (a new match, a jump it cannot avoid) the host counts its epoch up and stamps with the new one.
+ *
+ * The local time must be a monotonic wall clock of this PC (seconds since program start), not world time: world
+ * time pauses, scales and is clamped per frame.
+ *
+ * The estimate is the fastest packet of the last SampleWindowSeconds, so it needs enough stamps in that window to
+ * have seen a fast one: at least 5 stamped packets per second, whether or not anything else is sent. Fewer and
+ * the estimate runs late by most of the line's jitter (see the note's stamp rate table).
  */
 struct FRTSHostClockEstimate
 {
@@ -48,28 +59,40 @@ struct FRTSHostClockEstimate
 	void SetInterpolationDelay(double DelaySeconds);
 
 	/**
-	 * @brief One packet: the host wall time written into it and the local time it arrived.
-	 * @return False when a time is not finite; the sample is left out then.
+	 * @brief One packet: the epoch and host wall time written into it and the local time it arrived. The first
+	 * stamp of a newer epoch forgets the samples of the old one and is taken over at once instead of followed
+	 * slowly.
+	 * @param HostTimeEpoch Counts the host's time bases, wrapping at 256.
+	 * @return False when a time is not finite or the stamp is of an older epoch (a packet that was under way
+	 * while the time base changed); the sample is left out then.
 	 */
-	bool AddSample(double HostTimeStamp, double LocalReceiveTime);
+	bool AddSample(uint8 HostTimeEpoch, double HostTimeStamp, double LocalReceiveTime);
 
 	/**
-	 * @brief The host's time stamps made a small jump the host knows about. Forgets the samples; the next sample
-	 * is taken over at once instead of followed slowly. The answers still never go back. For a new time base
-	 * (a new match) use Reset and reset the timelines with it.
+	 * @brief The host's epoch changed and this side was told before the first stamp of the new epoch arrived.
+	 * Forgets the samples; stamps of the old epoch that are still under way are refused from here on. Does
+	 * nothing for an epoch that is not newer than the one in use.
 	 */
-	void NotifyHostTimeDiscontinuity();
+	void NotifyHostTimeDiscontinuity(uint8 NewHostTimeEpoch);
+
+	/**
+	 * @brief Whether the answers went back to a new time base since the last call (see MaxBackwardJumpSeconds).
+	 * The owner must then reset every timeline it evaluates with this clock: what they hold is on the old base.
+	 * @return True once per jump back.
+	 */
+	bool ConsumeDidReset();
 
 	/**
 	 * @brief Estimated host time at a local time: the host time of the newest data that can have arrived by then
-	 * (host clock minus the shortest travel time seen lately). Never lower than an earlier answer.
+	 * (host clock minus the shortest travel time seen lately). Never lower than an earlier answer, except after
+	 * a jump back to a new time base.
 	 * @return Zero before the first sample.
 	 */
 	double GetHostTime(double LocalNow);
 
 	/**
 	 * @brief The host time to draw at: GetHostTime minus the interpolation delay in use. Never lower than an
-	 * earlier answer.
+	 * earlier answer, except after a jump back to a new time base.
 	 * @return Zero before the first sample.
 	 */
 	double GetRenderTime(double LocalNow);
@@ -84,7 +107,13 @@ struct FRTSHostClockEstimate
 	double GetAppliedInterpolationDelay() const { return M_AppliedDelay; }
 	int32 GetNumSamples() const { return M_NumSamples; }
 
-	/** Forgets every sample and answer; the settings stay. Answers after it may be lower than before it. */
+	/** @return The epoch of the stamps in use; zero before the first. */
+	uint8 GetHostTimeEpoch() const { return M_HostTimeEpoch; }
+
+	/**
+	 * Forgets every sample, answer and the epoch; the settings stay. Answers after it may be lower than before
+	 * it. Reset the timelines evaluated with this clock, and the host's send records, together with it.
+	 */
 	void Reset();
 
 private:
@@ -93,6 +122,8 @@ private:
 	/** Drops the samples that left the window, always keeping the newest, and takes the largest that is left. */
 	void ExpireSamplesAndRetarget(double LocalNow);
 	void PushSample(double Offset, double LocalReceiveTime);
+	/** Forgets the samples and makes the next one the seed of a new epoch. */
+	void StartEpoch(uint8 HostTimeEpoch);
 
 	FRTSHostClockSettings M_Settings;
 	// Host stamp minus local receive time per packet, and when it arrived; a ring whose oldest entry is at
@@ -110,6 +141,9 @@ private:
 	double M_LastRenderTime = 0.0;
 	// How long the host time has stood still in the current stretch of being ahead of the estimate.
 	double M_HeldSeconds = 0.0;
+	uint8 M_HostTimeEpoch = 0;
+	bool bM_HasEpoch = false;
+	bool bM_DidReset = false;
 	bool bM_HasEverSampled = false;
 	// Whether M_LastLocalTime and M_LastHostTime hold an answer already.
 	bool bM_HasAdvanced = false;

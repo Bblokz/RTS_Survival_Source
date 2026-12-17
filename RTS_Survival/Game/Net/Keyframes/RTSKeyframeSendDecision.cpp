@@ -4,8 +4,6 @@
 
 namespace RTSKeyframeSendDecisionPrivate
 {
-	constexpr float HalfOf = 0.5f;
-
 	bool GetIsFiniteVector(const FVector& Vector)
 	{
 		return FMath::IsFinite(Vector.X) && FMath::IsFinite(Vector.Y) && FMath::IsFinite(Vector.Z);
@@ -24,33 +22,69 @@ namespace RTSKeyframeSendDecisionPrivate
 	}
 
 	/**
-	 * @brief The turn rate to work with: the caller's, else measured against the newest keyframe sent when that
-	 * is fresh, else the rate of the prediction the unit is evidently still following.
+	 * @brief Measures the turn rate since the last decision taken into the record. No measurement across a
+	 * teleport (the yaw jumped with the unit) or when that decision is too close or too long ago.
+	 */
+	void MeasureYawRate(const FRTSMoveSendRecord& Record, const FRTSUnitMoveState& Actual,
+	                    const FRTSKeyframeSendSettings& Settings, FRTSKeyframeSendDecision& InOutDecision)
+	{
+		if (not Record.bHasObservedYaw || Actual.bIsTeleport)
+		{
+			return;
+		}
+		const double Elapsed = Actual.TimeSeconds - Record.ObservedYawTimeSeconds;
+		if (Elapsed < Settings.MinYawRateMeasureSeconds || Elapsed > Settings.MaxYawRateMeasureSeconds)
+		{
+			return;
+		}
+		const float Turned = FRotator3f::NormalizeAxis(Actual.YawDegrees - Record.ObservedYawDegrees);
+		InOutDecision.MeasuredYawRateDegreesPerSecond = static_cast<float>(static_cast<double>(Turned) / Elapsed);
+		InOutDecision.bHasMeasuredYawRate = true;
+	}
+
+	/** @return Whether this decision's measured turn rate and the one before it are the same turn. */
+	bool GetMeasuredYawRatesAgree(const FRTSMoveSendRecord& Record, const FRTSKeyframeSendSettings& Settings,
+	                              const FRTSKeyframeSendDecision& Decision)
+	{
+		if (not Decision.bHasMeasuredYawRate || not Record.bHasMeasuredYawRate)
+		{
+			return false;
+		}
+		const float Now = Decision.MeasuredYawRateDegreesPerSecond;
+		const float Before = Record.MeasuredYawRateDegreesPerSecond;
+		const float Allowed = FMath::Max(Settings.YawRateAgreementDegreesPerSecond,
+		                                 Settings.YawRateAgreementFraction * FMath::Max(FMath::Abs(Now), FMath::Abs(Before)));
+		return FMath::Abs(Now - Before) <= Allowed;
+	}
+
+	/**
+	 * @brief The turn rate to work with: the caller's. Without one: the rate of the prediction while the unit
+	 * follows it within the yaw tolerance; off it, the measured rate once two measurements in a row agree, zero
+	 * until then. Never faster than the unit's turn rate when that is known.
 	 */
 	float GetYawRate(const FRTSMoveSendRecord& Record, const FRTSUnitMoveState& Actual,
 	                 const FRTSKeyframeSendSettings& Settings, const FRTSMoveSample& ClientSample,
-	                 const float YawErrorDegrees)
+	                 const FRTSKeyframeSendDecision& Decision)
 	{
 		if (Actual.bHasYawRate)
 		{
 			return Actual.YawRateDegreesPerSecond;
 		}
-		if (not ClientSample.bIsValid)
+		if (not ClientSample.bIsValid || Actual.bIsTeleport)
 		{
 			return 0.f;
 		}
-		const int32 ReferenceIndex = Record.LastSent.FindKeyframeAtOrBefore(Actual.TimeSeconds);
-		if (ReferenceIndex != INDEX_NONE)
+		float YawRate = 0.f;
+		if (Decision.YawErrorDegrees <= Settings.YawToleranceDegrees)
 		{
-			const FRTSMoveKeyframe& Reference = Record.LastSent.GetKeyframe(ReferenceIndex);
-			const double Age = Actual.TimeSeconds - Reference.TimeSeconds;
-			if (Age >= Settings.MinYawRateMeasureSeconds && Age <= Settings.MaxYawRateMeasureSeconds)
-			{
-				const float Turned = FRotator3f::NormalizeAxis(Actual.YawDegrees - Reference.YawDegrees);
-				return static_cast<float>(static_cast<double>(Turned) / Age);
-			}
+			YawRate = ClientSample.YawRateDegreesPerSecond;
 		}
-		return YawErrorDegrees <= Settings.YawToleranceDegrees ? ClientSample.YawRateDegreesPerSecond : 0.f;
+		else if (GetMeasuredYawRatesAgree(Record, Settings, Decision))
+		{
+			YawRate = Decision.MeasuredYawRateDegreesPerSecond;
+		}
+		const float MaxTurnRate = Actual.MaxTurnRateDegreesPerSecond;
+		return MaxTurnRate > 0.f ? FMath::Clamp(YawRate, -MaxTurnRate, MaxTurnRate) : YawRate;
 	}
 
 	/** Standing still is entered below the stopped limits and left above the moving limits. */
@@ -68,185 +102,6 @@ namespace RTSKeyframeSendDecisionPrivate
 			&& TurnSpeed <= Settings.StoppedYawRateDegreesPerSecond;
 	}
 
-	/** @return Seconds one prediction reaches ahead: the setting, shortened for a unit that turns fast. */
-	double GetPredictionSeconds(const FRTSKeyframeSendSettings& Settings, const float YawRate)
-	{
-		const double TurnSpeed = FMath::Abs(static_cast<double>(YawRate));
-		double PredictionSeconds = FMath::Max(Settings.MaxPredictionSeconds, 0.0);
-		if (TurnSpeed > static_cast<double>(Settings.StoppedYawRateDegreesPerSecond))
-		{
-			const double SecondsToMaxTurn = static_cast<double>(FRTSKeyframeSendRules::MaxPredictedTurnDegrees)
-				/ TurnSpeed;
-			PredictionSeconds = FMath::Min(PredictionSeconds, SecondsToMaxTurn);
-		}
-		return PredictionSeconds;
-	}
-
-	FRTSMoveKeyframe MakeKeyframeAhead(const FRTSUnitMoveState& Actual, const double SecondsAhead,
-	                                   const FVector& Position, const float YawDegrees)
-	{
-		FRTSMoveKeyframe Keyframe;
-		Keyframe.TimeSeconds = Actual.TimeSeconds + SecondsAhead;
-		Keyframe.Position = Position;
-		Keyframe.YawDegrees = YawDegrees;
-		return Keyframe;
-	}
-
-	/** Where the walk along the path has come to while a prediction is built. */
-	struct FPathWalk
-	{
-		FVector StretchStart = FVector::ZeroVector;
-		double SecondsAhead = 0.0;
-		float YawDegrees = 0.f;
-		// Seconds ahead at which the prediction ends.
-		double PredictionSeconds = 0.0;
-		double PathSpeed = 0.0;
-		// Yaw rate used where the yaw does not follow the path.
-		float YawRate = 0.f;
-	};
-
-	/**
-	 * @brief The furthest path point a straight line from the walk's position can go to while every point it
-	 * skips lies within MaxDeviationCm of that line. Dense paths become a few long stretches this way.
-	 * @return Index of that point; FirstIndex when the next point is a real corner.
-	 */
-	int32 FindStretchEnd(const TConstArrayView<FVector> Path, const int32 FirstIndex, const FPathWalk& Walk,
-	                     const float MaxDeviationCm)
-	{
-		const double SecondsLeft = Walk.PredictionSeconds - Walk.SecondsAhead;
-		const int32 EndOfSearch = FMath::Min(Path.Num(), FirstIndex + FRTSKeyframeSendRules::MaxPathPointsPerStretch);
-		int32 StretchEnd = FirstIndex;
-		for (int32 Candidate = FirstIndex + 1; Candidate < EndOfSearch; ++Candidate)
-		{
-			const bool bReachesPastPrediction = FVector::Dist(Walk.StretchStart, Path[StretchEnd]) / Walk.PathSpeed
-				>= SecondsLeft;
-			if (bReachesPastPrediction || not GetIsFiniteVector(Path[Candidate]))
-			{
-				break;
-			}
-			bool bSkippedPointsLieOnLine = true;
-			for (int32 Skipped = FirstIndex; Skipped < Candidate && bSkippedPointsLieOnLine; ++Skipped)
-			{
-				bSkippedPointsLieOnLine = FMath::PointDistToSegment(Path[Skipped], Walk.StretchStart, Path[Candidate])
-					<= MaxDeviationCm;
-			}
-			if (not bSkippedPointsLieOnLine)
-			{
-				break;
-			}
-			StretchEnd = Candidate;
-		}
-		return StretchEnd;
-	}
-
-	/**
-	 * @brief The yaw at the end of a stretch (or at the cut-off on it) for a unit that faces along its path. With
-	 * a known turn rate the turn into the stretch gets a keyframe of its own where the turn ends, if there is
-	 * room for it and the end of the stretch.
-	 */
-	float PlanYawAlongStretch(const FRTSUnitMoveState& Actual, const FVector& StretchEnd, const double StretchSeconds,
-	                          const double DrawnSeconds, const FPathWalk& Walk, FRTSMovePrediction& OutPrediction)
-	{
-		const FVector Along = StretchEnd - Walk.StretchStart;
-		const bool bHasHeading = Along.Size2D() >= FRTSKeyframeSendRules::MinPathSegmentCm;
-		const float Heading = bHasHeading
-			                      ? static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)))
-			                      : Walk.YawDegrees;
-		const float Turn = FRotator3f::NormalizeAxis(Heading - Walk.YawDegrees);
-		const float TurnRate = Actual.MaxTurnRateDegreesPerSecond;
-		if (not (TurnRate > 0.f))
-		{
-			// Turn rate unknown: turn evenly over the whole stretch.
-			return Walk.YawDegrees + Turn * static_cast<float>(DrawnSeconds / StretchSeconds);
-		}
-		const double TurnSeconds = static_cast<double>(FMath::Abs(Turn)) / static_cast<double>(TurnRate);
-		if (TurnSeconds >= DrawnSeconds)
-		{
-			// Still turning where the stretch, or the prediction, ends.
-			const float Turned = TurnRate * static_cast<float>(DrawnSeconds);
-			return Walk.YawDegrees + (Turn < 0.f ? -Turned : Turned);
-		}
-		const bool bTurnGetsKeyframe = FMath::Abs(Turn) > FRTSKeyframeSendRules::MinTurnForKeyframeDegrees
-			&& TurnSeconds < DrawnSeconds - FRTSKeyframeSendRules::MinSecondsBetweenTurnAndLegEnd
-			&& OutPrediction.NumKeyframes <= FRTSMovePrediction::MaxKeyframes - 2;
-		if (bTurnGetsKeyframe)
-		{
-			const FVector TurnDonePosition = Walk.StretchStart + Along * (TurnSeconds / StretchSeconds);
-			OutPrediction.AddKeyframe(MakeKeyframeAhead(Actual, Walk.SecondsAhead + TurnSeconds, TurnDonePosition,
-			                                            Walk.YawDegrees + Turn));
-		}
-		return Walk.YawDegrees + Turn;
-	}
-
-	/**
-	 * @brief Adds the keyframe at the end of one straight stretch, or at the cut-off when the stretch reaches
-	 * past the prediction length.
-	 * @return False when the prediction length was reached: the walk is over.
-	 */
-	bool AppendStretch(const FRTSUnitMoveState& Actual, const FVector& StretchEnd, FPathWalk& Walk,
-	                   FRTSMovePrediction& OutPrediction)
-	{
-		const double StretchSeconds = FVector::Dist(Walk.StretchStart, StretchEnd) / Walk.PathSpeed;
-		const double SecondsLeft = Walk.PredictionSeconds - Walk.SecondsAhead;
-		const double DrawnSeconds = FMath::Min(StretchSeconds, SecondsLeft);
-		const float EndYaw = Actual.bYawFollowsPath
-			                     ? PlanYawAlongStretch(Actual, StretchEnd, StretchSeconds, DrawnSeconds, Walk,
-			                                           OutPrediction)
-			                     : Actual.YawDegrees + Walk.YawRate * static_cast<float>(Walk.SecondsAhead + DrawnSeconds);
-		if (StretchSeconds >= SecondsLeft)
-		{
-			const FVector CutPoint = Walk.StretchStart
-				+ (StretchEnd - Walk.StretchStart) * (SecondsLeft / StretchSeconds);
-			OutPrediction.AddKeyframe(MakeKeyframeAhead(Actual, Walk.PredictionSeconds, CutPoint, EndYaw));
-			return false;
-		}
-		Walk.SecondsAhead += StretchSeconds;
-		OutPrediction.AddKeyframe(MakeKeyframeAhead(Actual, Walk.SecondsAhead, StretchEnd, EndYaw));
-		Walk.StretchStart = StretchEnd;
-		Walk.YawDegrees = EndYaw;
-		return true;
-	}
-
-	/** Adds a keyframe per corner of the path the unit reaches within the prediction length. */
-	void AppendPathKeyframes(const FRTSUnitMoveState& Actual, const FRTSKeyframeSendSettings& Settings,
-	                         const double PathSpeed, const float YawRate, FRTSMovePrediction& OutPrediction)
-	{
-		FPathWalk Walk;
-		Walk.StretchStart = Actual.Position;
-		Walk.YawDegrees = Actual.YawDegrees;
-		Walk.PathSpeed = PathSpeed;
-		Walk.YawRate = YawRate;
-		// A unit that faces along its path turns with the path, not at a rate that could overrun the arc limit.
-		Walk.PredictionSeconds = Actual.bYawFollowsPath
-			                         ? FMath::Max(Settings.MaxPredictionSeconds, 0.0)
-			                         : GetPredictionSeconds(Settings, YawRate);
-		if (Walk.PredictionSeconds <= 0.0)
-		{
-			return;
-		}
-		const TConstArrayView<FVector> Path = Actual.PathPointsAhead;
-		const float MaxDeviationCm = Settings.PositionToleranceCm * HalfOf;
-		int32 Index = 0;
-		while (Index < Path.Num() && OutPrediction.NumKeyframes < FRTSMovePrediction::MaxKeyframes)
-		{
-			if (not GetIsFiniteVector(Path[Index]))
-			{
-				return;
-			}
-			if (FVector::Dist(Walk.StretchStart, Path[Index]) < FRTSKeyframeSendRules::MinPathSegmentCm)
-			{
-				++Index;
-				continue;
-			}
-			const int32 StretchEndIndex = FindStretchEnd(Path, Index, Walk, MaxDeviationCm);
-			if (not AppendStretch(Actual, Path[StretchEndIndex], Walk, OutPrediction))
-			{
-				return;
-			}
-			Index = StretchEndIndex + 1;
-		}
-	}
-
 	/** @return Whether the client's unit would move or turn away from a unit that stands still. */
 	bool GetPredictionLeavesStoppedUnit(const FRTSMoveTimeline& LastSent, const FVector& PositionOnWire,
 	                                    const float YawDegrees, const float PositionToleranceCm,
@@ -258,40 +113,61 @@ namespace RTSKeyframeSendDecisionPrivate
 		return EndDistance > static_cast<double>(PositionToleranceCm) || EndYawError > YawToleranceDegrees;
 	}
 
+	/** The prediction for the unit as it goes out: built, then fitted to the wire box. */
+	FRTSMovePrediction BuildWirePrediction(const FRTSUnitMoveState& Actual, const FRTSKeyframeSendSettings& Settings,
+	                                       const FRTSWirePositionGrid& Grid, const bool bIsStopped,
+	                                       const float YawRate)
+	{
+		FRTSMovePrediction Prediction = FRTSKeyframeSendRules::BuildPrediction(Actual, Settings, bIsStopped, YawRate);
+		FRTSKeyframeSendRules::FitPredictionToWireBox(Prediction, Grid);
+		return Prediction;
+	}
+
 	/**
 	 * @brief A moving unit the client draws within tolerance: is its prediction about to end, and would a new one
 	 * reach further? Builds the new prediction only when the first is true.
 	 */
 	bool GetNeedsLongerPrediction(const FRTSMoveSendRecord& Record, const FRTSUnitMoveState& Actual,
-	                              const FRTSKeyframeSendSettings& Settings, const float YawRate,
-	                              FRTSMovePrediction& OutPrediction)
+	                              const FRTSKeyframeSendSettings& Settings, const FRTSWirePositionGrid& Grid,
+	                              const float YawRate, FRTSMovePrediction& OutPrediction)
 	{
 		const double SecondsLeft = Record.LastSent.GetLastTime() - Actual.TimeSeconds;
 		if (SecondsLeft >= Settings.MinPredictionLeadSeconds)
 		{
 			return false;
 		}
-		OutPrediction = FRTSKeyframeSendRules::BuildPrediction(Actual, Settings, false, YawRate);
+		OutPrediction = BuildWirePrediction(Actual, Settings, Grid, false, YawRate);
 		const double SecondsGained = OutPrediction.GetEndTime() - Record.LastSent.GetLastTime();
 		return SecondsGained >= Settings.MinPredictionExtensionSeconds;
 	}
 
-	/**
-	 * @brief The rules of Decide for a state that is usable, in their order. Fills the decision's prediction only
-	 * for a prediction that is running out, where it had to be built to decide.
-	 */
-	ERTSKeyframeSendReason ChooseReason(const FRTSMoveSendRecord& Record, const FRTSUnitMoveState& Actual,
-	                                    const FRTSKeyframeSendSettings& Settings, const FRTSMoveSample& ClientSample,
-	                                    const FVector& PositionOnWire, FRTSKeyframeSendDecision& InOutDecision)
+	/** @return The wait before a prediction counts as lost: the setting, or longer on a slow line. */
+	double GetResendWait(const FRTSMoveSendRecord& Record, const double ResendAfterSeconds)
 	{
-		if (Actual.bIsTeleport)
+		return FMath::Max(ResendAfterSeconds, Record.RoundTripSeconds * FRTSKeyframeSendRules::ResendRoundTripFactor);
+	}
+
+	/** @return Whether a prediction has gone unreported for so long that the state now should go out again. */
+	bool GetNeedsResend(const FRTSMoveSendRecord& Record, const FRTSUnitMoveState& Actual,
+	                    const FRTSKeyframeSendSettings& Settings)
+	{
+		if (not (Settings.ResendAfterSeconds > 0.0) || not Record.bHasUnackedPrediction)
 		{
-			return ERTSKeyframeSendReason::Teleport;
+			return false;
 		}
-		if (not ClientSample.bIsValid)
-		{
-			return ERTSKeyframeSendReason::NoPredictionSent;
-		}
+		const double Wait = FMath::Max(Record.ResendWaitSeconds, GetResendWait(Record, Settings.ResendAfterSeconds));
+		return Actual.TimeSeconds - Record.OldestUnackedSendTimeSeconds >= Wait;
+	}
+
+	/**
+	 * @brief The rules of Decide that compare the unit with what the client draws, in their order. Fills the
+	 * decision's prediction only for a prediction that is running out, where it had to be built to decide.
+	 */
+	ERTSKeyframeSendReason ChooseCorrectionReason(const FRTSMoveSendRecord& Record, const FRTSUnitMoveState& Actual,
+	                                              const FRTSKeyframeSendSettings& Settings,
+	                                              const FRTSWirePositionGrid& Grid, const FVector& PositionOnWire,
+	                                              FRTSKeyframeSendDecision& InOutDecision)
+	{
 		// A standing unit whose client holds a standing position gets the wider tolerance: see the setting.
 		const bool bHoldsStandingPosition = InOutDecision.bIsStopped && Record.bLastSentWasStanding;
 		const float PositionTolerance = bHoldsStandingPosition
@@ -313,18 +189,65 @@ namespace RTSKeyframeSendDecisionPrivate
 				       ? ERTSKeyframeSendReason::StoppedBeforePredictionEnd
 				       : ERTSKeyframeSendReason::Nothing;
 		}
-		const bool bNeedsLonger = GetNeedsLongerPrediction(Record, Actual, Settings,
+		const bool bNeedsLonger = GetNeedsLongerPrediction(Record, Actual, Settings, Grid,
 		                                                   InOutDecision.YawRateDegreesPerSecond,
 		                                                   InOutDecision.Prediction);
 		return bNeedsLonger ? ERTSKeyframeSendReason::PredictionRunningOut : ERTSKeyframeSendReason::Nothing;
+	}
+
+	/** The rules of Decide for a state that is usable, in their order. */
+	ERTSKeyframeSendReason ChooseReason(const FRTSMoveSendRecord& Record, const FRTSUnitMoveState& Actual,
+	                                    const FRTSKeyframeSendSettings& Settings, const FRTSWirePositionGrid& Grid,
+	                                    const bool bClientHoldsPrediction, const FVector& PositionOnWire,
+	                                    FRTSKeyframeSendDecision& InOutDecision)
+	{
+		if (Actual.bIsTeleport)
+		{
+			return ERTSKeyframeSendReason::Teleport;
+		}
+		if (not bClientHoldsPrediction)
+		{
+			return ERTSKeyframeSendReason::NoPredictionSent;
+		}
+		const ERTSKeyframeSendReason Reason = ChooseCorrectionReason(Record, Actual, Settings, Grid, PositionOnWire,
+		                                                             InOutDecision);
+		const bool bResends = Reason == ERTSKeyframeSendReason::Nothing && GetNeedsResend(Record, Actual, Settings);
+		return bResends ? ERTSKeyframeSendReason::ResendUnacked : Reason;
+	}
+
+	/** Notes in the record that a prediction went out at SendTime and waits for the receiver's report. */
+	void NoteSent(FRTSMoveSendRecord& Record, const FRTSKeyframeSendDecision& Decision, const double SendTime)
+	{
+		const double Wait = GetResendWait(Record, Decision.ResendAfterSeconds);
+		if (Decision.Reason == ERTSKeyframeSendReason::ResendUnacked)
+		{
+			// Still nothing heard: wait longer before the next one, so a dead line is not flooded.
+			Record.ResendWaitSeconds = FMath::Min(
+				FMath::Max(Record.ResendWaitSeconds, Wait) * FRTSKeyframeSendRules::ResendBackoffFactor,
+				FRTSKeyframeSendRules::MaxResendWaitSeconds);
+			Record.OldestUnackedSendTimeSeconds = SendTime;
+		}
+		else if (not Record.bHasUnackedPrediction || Decision.Reason == ERTSKeyframeSendReason::Teleport)
+		{
+			Record.OldestUnackedSendTimeSeconds = SendTime;
+			Record.ResendWaitSeconds = Wait;
+		}
+		Record.bHasUnackedPrediction = true;
+		Record.bHasSentPrediction = true;
+		Record.LastSentSequence = Record.NextSequence;
+		Record.LastSendTimeSeconds = SendTime;
 	}
 }
 
 void FRTSMoveSendRecord::Reset()
 {
-	LastSent.Reset();
-	bIsStopped = false;
-	bLastSentWasStanding = false;
+	const uint16 KeptSequence = NextSequence;
+	const uint8 NextEpoch = static_cast<uint8>(Epoch + 1);
+	const double KeptRoundTrip = RoundTripSeconds;
+	*this = FRTSMoveSendRecord();
+	NextSequence = KeptSequence;
+	Epoch = NextEpoch;
+	RoundTripSeconds = KeptRoundTrip;
 }
 
 bool FRTSKeyframeSendDecision::GetShouldSend() const
@@ -336,37 +259,6 @@ bool FRTSKeyframeSendDecision::GetWasRefused() const
 {
 	return Reason == ERTSKeyframeSendReason::RefusedStateNotFinite
 		|| Reason == ERTSKeyframeSendReason::RefusedTimeOutOfRange;
-}
-
-FRTSMovePrediction FRTSKeyframeSendRules::BuildPrediction(const FRTSUnitMoveState& Actual,
-                                                          const FRTSKeyframeSendSettings& Settings,
-                                                          const bool bIsStopped, const float YawRateDegreesPerSecond)
-{
-	using namespace RTSKeyframeSendDecisionPrivate;
-	FRTSMovePrediction Prediction;
-	Prediction.AddKeyframe(MakeKeyframeAhead(Actual, 0.0, Actual.Position, Actual.YawDegrees));
-	if (bIsStopped)
-	{
-		return Prediction;
-	}
-	const double PathSpeed = Actual.PathSpeedCmPerSecond > 0.f
-		                         ? static_cast<double>(Actual.PathSpeedCmPerSecond)
-		                         : Actual.Velocity.Size();
-	const bool bFollowsKnownPath = Actual.PathPointsAhead.Num() > 0
-		&& PathSpeed > static_cast<double>(Settings.StoppedSpeedCmPerSecond);
-	if (bFollowsKnownPath)
-	{
-		AppendPathKeyframes(Actual, Settings, PathSpeed, YawRateDegreesPerSecond, Prediction);
-	}
-	// No path, or every path point lies on top of the unit: straight on along the velocity.
-	const double PredictionSeconds = GetPredictionSeconds(Settings, YawRateDegreesPerSecond);
-	if (Prediction.NumKeyframes == 1 && PredictionSeconds > 0.0)
-	{
-		const FVector StraightAhead = Actual.Position + Actual.Velocity * PredictionSeconds;
-		const float YawAhead = Actual.YawDegrees + YawRateDegreesPerSecond * static_cast<float>(PredictionSeconds);
-		Prediction.AddKeyframe(MakeKeyframeAhead(Actual, PredictionSeconds, StraightAhead, YawAhead));
-	}
-	return Prediction;
 }
 
 FRTSKeyframeSendDecision FRTSKeyframeSendRules::Decide(const FRTSMoveSendRecord& Record,
@@ -387,8 +279,13 @@ FRTSKeyframeSendDecision FRTSKeyframeSendRules::Decide(const FRTSMoveSendRecord&
 		Decision.Reason = ERTSKeyframeSendReason::RefusedTimeOutOfRange;
 		return Decision;
 	}
+	Decision.TimeSeconds = Actual.TimeSeconds;
+	Decision.YawDegrees = Actual.YawDegrees;
+	Decision.ResendAfterSeconds = Settings.ResendAfterSeconds;
 	// The client can only hold a position inside the wire box, so that is what its position is compared with.
 	const FVector PositionOnWire = Grid.ClampToBox(Actual.Position, Decision.bIsOutsideWireBox);
+	Decision.OutsideWireBoxCm = static_cast<float>(FVector::Dist(PositionOnWire, Actual.Position));
+	MeasureYawRate(Record, Actual, Settings, Decision);
 	const FRTSMoveSample ClientSample = Record.LastSent.Evaluate(Actual.TimeSeconds);
 	if (ClientSample.bIsValid)
 	{
@@ -396,11 +293,10 @@ FRTSKeyframeSendDecision FRTSKeyframeSendRules::Decide(const FRTSMoveSendRecord&
 		Decision.YawErrorDegrees = FMath::Abs(
 			FRotator3f::NormalizeAxis(Actual.YawDegrees - ClientSample.YawDegrees));
 	}
-	const float YawRate = GetYawRate(Record, Actual, Settings, ClientSample, Decision.YawErrorDegrees);
+	const float YawRate = GetYawRate(Record, Actual, Settings, ClientSample, Decision);
 	Decision.YawRateDegreesPerSecond = YawRate;
 	Decision.bIsStopped = GetIsStandingStill(Record.bIsStopped, Actual, Settings, YawRate);
-	Decision.Reason = ChooseReason(Record, Actual, Settings, ClientSample, PositionOnWire, Decision);
-
+	Decision.Reason = ChooseReason(Record, Actual, Settings, Grid, ClientSample.bIsValid, PositionOnWire, Decision);
 	if (not Decision.GetShouldSend())
 	{
 		Decision.Prediction = FRTSMovePrediction();
@@ -408,7 +304,7 @@ FRTSKeyframeSendDecision FRTSKeyframeSendRules::Decide(const FRTSMoveSendRecord&
 	}
 	if (Decision.Reason != ERTSKeyframeSendReason::PredictionRunningOut)
 	{
-		Decision.Prediction = BuildPrediction(Actual, Settings, Decision.bIsStopped, YawRate);
+		Decision.Prediction = BuildWirePrediction(Actual, Settings, Grid, Decision.bIsStopped, YawRate);
 	}
 	Decision.Prediction.bIsTeleport = Decision.Reason == ERTSKeyframeSendReason::Teleport
 		|| Decision.Reason == ERTSKeyframeSendReason::NoPredictionSent;
@@ -424,15 +320,54 @@ FRTSMovePrediction FRTSKeyframeSendRules::Commit(FRTSMoveSendRecord& Record,
 		return FRTSMovePrediction();
 	}
 	Record.bIsStopped = Decision.bIsStopped;
+	Record.bHasObservedYaw = true;
+	Record.ObservedYawTimeSeconds = Decision.TimeSeconds;
+	Record.ObservedYawDegrees = Decision.YawDegrees;
+	Record.bHasMeasuredYawRate = Decision.bHasMeasuredYawRate;
+	Record.MeasuredYawRateDegreesPerSecond = Decision.MeasuredYawRateDegreesPerSecond;
 	if (not Decision.GetShouldSend() || Decision.Prediction.GetIsEmpty())
 	{
 		return FRTSMovePrediction();
 	}
+	if (Decision.Reason == ERTSKeyframeSendReason::Teleport)
+	{
+		// A jump starts a new stay: whatever the receiver held before it is void, also when this prediction is
+		// lost and a later one is the first to arrive.
+		Record.Epoch = static_cast<uint8>(Record.Epoch + 1);
+	}
 	FRTSMovePrediction WirePrediction = FRTSKeyframeWire::RoundTripPrediction(Decision.Prediction, Grid, OutReport);
 	WirePrediction.Sequence = Record.NextSequence;
-	// The host's copy draws nothing: its "render time" is the moment of sending, so nothing is pinned.
-	Record.LastSent.ApplyPrediction(WirePrediction, WirePrediction.Keyframes[0].TimeSeconds);
-	Record.NextSequence = static_cast<uint16>(Record.NextSequence + 1);
+	WirePrediction.Epoch = Record.Epoch;
+	Record.LastSent.ApplySentPrediction(WirePrediction);
 	Record.bLastSentWasStanding = WirePrediction.NumKeyframes == 1;
+	RTSKeyframeSendDecisionPrivate::NoteSent(Record, Decision, WirePrediction.Keyframes[0].TimeSeconds);
+	Record.NextSequence = static_cast<uint16>(Record.NextSequence + 1);
 	return WirePrediction;
+}
+
+bool FRTSKeyframeSendRules::NoteAck(FRTSMoveSendRecord& Record, const uint8 Epoch, const uint16 Sequence,
+                                    const double NowSeconds)
+{
+	const bool bIsOfThisStay = Epoch == Record.Epoch && Record.bHasSentPrediction
+		&& not FRTSMoveTimeline::GetIsSequenceNewer(Sequence, Record.LastSentSequence);
+	if (not bIsOfThisStay || not Record.bHasUnackedPrediction)
+	{
+		return false;
+	}
+	if (Sequence == Record.LastSentSequence)
+	{
+		// Everything sent has arrived. The time it took is the round trip plus the wait for the report.
+		const double Sample = FMath::Max(NowSeconds - Record.LastSendTimeSeconds, 0.0);
+		const double Smoothed = Record.RoundTripSeconds + (Sample - Record.RoundTripSeconds) * RoundTripBlend;
+		Record.RoundTripSeconds = FMath::IsFinite(Sample) ? FMath::Max(Sample, Smoothed) : Record.RoundTripSeconds;
+		Record.bHasUnackedPrediction = false;
+		return true;
+	}
+	const uint16 SequenceBeforeLast = static_cast<uint16>(Record.LastSentSequence - 1);
+	if (Sequence == SequenceBeforeLast)
+	{
+		// Only the last prediction sent can still be on its way.
+		Record.OldestUnackedSendTimeSeconds = Record.LastSendTimeSeconds;
+	}
+	return true;
 }

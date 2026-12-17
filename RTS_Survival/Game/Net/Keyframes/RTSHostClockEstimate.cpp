@@ -15,6 +15,15 @@ namespace RTSHostClockEstimatePrivate
 	{
 		return FMath::IsFinite(Value) ? GetNonNegative(Value) : 0.0;
 	}
+
+	// Half of the 8-bit epoch range: an epoch less than this far ahead counts as newer.
+	constexpr uint8 EpochHalfRange = 0x80;
+
+	bool GetIsEpochNewer(const uint8 Epoch, const uint8 Than)
+	{
+		const uint8 Ahead = static_cast<uint8>(Epoch - Than);
+		return Ahead != 0 && Ahead < EpochHalfRange;
+	}
 }
 
 void FRTSHostClockEstimate::SetSettings(const FRTSHostClockSettings& Settings)
@@ -28,6 +37,7 @@ void FRTSHostClockEstimate::SetSettings(const FRTSHostClockSettings& Settings)
 	M_Settings.CatchUpRate = FMath::Min(GetNonNegative(Settings.CatchUpRate), 1.0);
 	// Capped like the clock slew: the render time must keep running forward while the delay grows.
 	M_Settings.DelaySlewRate = FMath::Min(GetNonNegative(Settings.DelaySlewRate), MaxAllowedSlewRate);
+	M_Settings.MaxBackwardJumpSeconds = GetFiniteNonNegative(Settings.MaxBackwardJumpSeconds);
 	if (not bM_HasAdvanced)
 	{
 		M_AppliedDelay = M_Settings.InterpolationDelaySeconds;
@@ -76,12 +86,32 @@ void FRTSHostClockEstimate::ExpireSamplesAndRetarget(const double LocalNow)
 	M_TargetOffset = LargestOffset;
 }
 
-bool FRTSHostClockEstimate::AddSample(const double HostTimeStamp, const double LocalReceiveTime)
+void FRTSHostClockEstimate::StartEpoch(const uint8 HostTimeEpoch)
+{
+	M_FirstSample = 0;
+	M_NumSamples = 0;
+	M_HostTimeEpoch = HostTimeEpoch;
+	bM_HasEpoch = true;
+	bM_SeedFromNextSample = true;
+}
+
+bool FRTSHostClockEstimate::AddSample(const uint8 HostTimeEpoch, const double HostTimeStamp,
+                                      const double LocalReceiveTime)
 {
 	if (not FMath::IsFinite(HostTimeStamp) || not FMath::IsFinite(LocalReceiveTime))
 	{
 		return false;
 	}
+	if (bM_HasEpoch && HostTimeEpoch != M_HostTimeEpoch)
+	{
+		if (not RTSHostClockEstimatePrivate::GetIsEpochNewer(HostTimeEpoch, M_HostTimeEpoch))
+		{
+			return false;
+		}
+		StartEpoch(HostTimeEpoch);
+	}
+	M_HostTimeEpoch = HostTimeEpoch;
+	bM_HasEpoch = true;
 	// The stamp is as old as the packet's travel time, so a sample is the true offset minus that travel time.
 	PushSample(HostTimeStamp - LocalReceiveTime, LocalReceiveTime);
 	const double LocalNow = bM_HasAdvanced ? FMath::Max(LocalReceiveTime, M_LastLocalTime) : LocalReceiveTime;
@@ -96,11 +126,20 @@ bool FRTSHostClockEstimate::AddSample(const double HostTimeStamp, const double L
 	return true;
 }
 
-void FRTSHostClockEstimate::NotifyHostTimeDiscontinuity()
+void FRTSHostClockEstimate::NotifyHostTimeDiscontinuity(const uint8 NewHostTimeEpoch)
 {
-	M_FirstSample = 0;
-	M_NumSamples = 0;
-	bM_SeedFromNextSample = true;
+	if (bM_HasEpoch && not RTSHostClockEstimatePrivate::GetIsEpochNewer(NewHostTimeEpoch, M_HostTimeEpoch))
+	{
+		return;
+	}
+	StartEpoch(NewHostTimeEpoch);
+}
+
+bool FRTSHostClockEstimate::ConsumeDidReset()
+{
+	const bool bDidReset = bM_DidReset;
+	bM_DidReset = false;
+	return bDidReset;
 }
 
 void FRTSHostClockEstimate::AdvanceHostTime(const double LocalNow, const double DeltaSeconds)
@@ -110,6 +149,18 @@ void FRTSHostClockEstimate::AdvanceHostTime(const double LocalNow, const double 
 	{
 		M_LastHostTime = EstimatedHostTime;
 		M_HeldSeconds = 0.0;
+		return;
+	}
+	const double SecondsAhead = M_LastHostTime - EstimatedHostTime;
+	if (M_Settings.MaxBackwardJumpSeconds > 0.0 && SecondsAhead > M_Settings.MaxBackwardJumpSeconds)
+	{
+		// Further back than any change of the line can explain: the host's time base is a new one. Waiting for
+		// it would freeze the picture for twice the jump, so the answers go back and the owner is told.
+		M_LastHostTime = EstimatedHostTime;
+		M_HeldSeconds = 0.0;
+		M_AppliedDelay = M_Settings.InterpolationDelaySeconds;
+		bM_HasRenderTime = false;
+		bM_DidReset = true;
 		return;
 	}
 	// The estimate was taken over backwards and the last answer is ahead of it. Never back: stand still for a
@@ -188,6 +239,9 @@ void FRTSHostClockEstimate::Reset()
 	M_LastHostTime = 0.0;
 	M_LastRenderTime = 0.0;
 	M_HeldSeconds = 0.0;
+	M_HostTimeEpoch = 0;
+	bM_HasEpoch = false;
+	bM_DidReset = false;
 	bM_HasEverSampled = false;
 	bM_HasAdvanced = false;
 	bM_HasRenderTime = false;

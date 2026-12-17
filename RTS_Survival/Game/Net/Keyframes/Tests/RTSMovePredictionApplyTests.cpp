@@ -57,17 +57,17 @@ bool FRTSMoveTimelineKeepsDrawnPastTest::RunTest(const FString& Parameters)
 	TestNearPosition(*this, TEXT("At the correction's time the unit is on the correction"),
 	                 Timeline.Evaluate(1.15).Position, FVector(115.0, 30.0, 0.0), Tolerance);
 
-	// The client's prediction ran out: it holds the unit at X 100 and draws at 2.0 s. A prediction from 2.1 s on
+	// The client's prediction ran out: it holds the unit at X 100 and draws at 2.0 s. A prediction from 2.15 s on
 	// must not move the held unit in the frame it arrives.
 	FRTSMoveTimeline HeldTimeline;
 	HeldTimeline.AddKeyframe(MakeKeyframe(0.0, FVector::ZeroVector, 0.f));
 	HeldTimeline.AddKeyframe(MakeKeyframe(1.0, FVector(100.0, 0.0, 0.0), 0.f));
 	constexpr double HeldRenderTime = 2.0;
-	HeldTimeline.ApplyPrediction(MakePrediction(1, MakeKeyframe(2.1, FVector(210.0, 0.0, 0.0), 0.f)), HeldRenderTime);
+	HeldTimeline.ApplyPrediction(MakePrediction(1, MakeKeyframe(2.15, FVector(215.0, 0.0, 0.0), 0.f)), HeldRenderTime);
 	TestNearPosition(*this, TEXT("A held unit stays where it is held when new data for later arrives"),
 	                 HeldTimeline.Evaluate(HeldRenderTime).Position, FVector(100.0, 0.0, 0.0), Tolerance);
-	TestNearPosition(*this, TEXT("A held unit catches up to the new data"), HeldTimeline.Evaluate(2.1).Position,
-	                 FVector(210.0, 0.0, 0.0), Tolerance);
+	TestNearPosition(*this, TEXT("A held unit catches up to the new data"), HeldTimeline.Evaluate(2.15).Position,
+	                 FVector(215.0, 0.0, 0.0), Tolerance);
 
 	// The drawn segment ends before the correction: nothing needs pinning.
 	FRTSMoveTimeline EarlyTimeline;
@@ -78,10 +78,17 @@ bool FRTSMoveTimelineKeepsDrawnPastTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("A correction after the drawn segment adds no keyframe for the drawn moment"),
 	          EarlyTimeline.GetNumKeyframes(), 3);
 
-	// The host's own copy passes the time of sending: the correction counts from its own time, nothing is pinned.
+	// The host's own copy draws nothing: the correction counts from its own time, nothing is pinned or blended.
 	FRTSMoveTimeline HostCopy = MakeDrivingTimeline();
-	HostCopy.ApplyPrediction(Correction, Correction.Keyframes[0].TimeSeconds);
-	TestEqual(TEXT("With the time of sending as render time nothing is pinned"), HostCopy.GetNumKeyframes(), 3);
+	TestTrue(TEXT("The host's copy takes the correction over"),
+	         HostCopy.ApplySentPrediction(Correction) == ERTSPredictionApplyResult::Applied);
+	TestEqual(TEXT("The host's copy holds what was sent and nothing else"), HostCopy.GetNumKeyframes(), 3);
+	TestNearPosition(*this, TEXT("The host's copy jumps to the correction at its time"),
+	                 HostCopy.Evaluate(1.15).Position, FVector(115.0, 30.0, 0.0), Tolerance);
+	// No pin: the keyframe before the correction is the one at 0 s, so the copy runs straight from there to the
+	// correction. The host only reads its copy at or after the time of the last prediction sent.
+	TestNearPosition(*this, TEXT("The host's copy has no pin between its last keyframe and the correction"),
+	                 HostCopy.Evaluate(1.075).Position, FVector(107.5, 30.0 * 1.075 / 1.15, 0.0), Tolerance);
 	return true;
 }
 
@@ -93,23 +100,32 @@ bool FRTSMoveTimelineHighRateCorrectionsTest::RunTest(const FString& Parameters)
 {
 	using namespace RTSKeyframeTestHelpers;
 	using namespace RTSMovePredictionApplyTestsPrivate;
-	// A prediction every frame at 60 Hz while the client draws 0.1 s behind: the keyframes between the drawn
-	// moment and now pile up, and the one the drawn segment starts on must survive.
+	// A unit on a circle gets a prediction every frame at 60 Hz: where it is and where it would go straight on.
+	// Every one bends the path, so a keyframe pinned at the wrong place or a dropped one moves the drawn unit off
+	// the circle. The client draws 0.12 s behind: the keyframes between the drawn moment and now pile up, and the
+	// one the drawn segment starts on must survive.
 	constexpr int32 FramesPerSecond = 60;
 	constexpr int32 NumFrames = 180;
-	constexpr double RenderDelaySeconds = 0.1;
+	constexpr double RenderDelaySeconds = 0.12;
 	constexpr double PruneMarginSeconds = 0.05;
 	constexpr double PredictionSeconds = 4.0;
 	constexpr double FirstCheckedRenderTime = 0.01;
+	constexpr double RadiusCm = 500.0;
+	constexpr double CircleSpeedCmPerSecond = 437.0;
+	// Measured 0.008 cm: the drawn path is made of chords that each last one frame.
+	constexpr double MaxOffCircleCm = 0.1;
+	const double RadiansPerSecond = CircleSpeedCmPerSecond / RadiusCm;
 	FRTSMoveTimeline Timeline;
+	double WorstOffCircleCm = 0.0;
 	for (int32 Frame = 0; Frame <= NumFrames; ++Frame)
 	{
 		const double Now = static_cast<double>(Frame) / FramesPerSecond;
 		const double RenderTime = Now - RenderDelaySeconds;
-		FRTSMovePrediction Prediction = MakePrediction(
-			static_cast<uint16>(Frame), MakeKeyframe(Now, FVector(SpeedCmPerSecond * Now, 0.0, 0.0), 0.f));
-		const double End = Now + PredictionSeconds;
-		Prediction.AddKeyframe(MakeKeyframe(End, FVector(SpeedCmPerSecond * End, 0.0, 0.0), 0.f));
+		const FVector OnCircle(RadiusCm * FMath::Cos(RadiansPerSecond * Now), RadiusCm * FMath::Sin(RadiansPerSecond * Now), 0.0);
+		const FVector Velocity(-CircleSpeedCmPerSecond * FMath::Sin(RadiansPerSecond * Now),
+		                       CircleSpeedCmPerSecond * FMath::Cos(RadiansPerSecond * Now), 0.0);
+		FRTSMovePrediction Prediction = MakePrediction(static_cast<uint16>(Frame), MakeKeyframe(Now, OnCircle, 0.f));
+		Prediction.AddKeyframe(MakeKeyframe(Now + PredictionSeconds, OnCircle + Velocity * PredictionSeconds, 0.f));
 		const ERTSPredictionApplyResult Result = Timeline.ApplyPrediction(Prediction, RenderTime);
 		if (Result != ERTSPredictionApplyResult::Applied)
 		{
@@ -125,10 +141,13 @@ bool FRTSMoveTimelineHighRateCorrectionsTest::RunTest(const FString& Parameters)
 		{
 			AddError(FString::Printf(TEXT("Frame %d: the drawn moment lost its keyframes"), Frame));
 		}
-		TestNearPosition(*this, TEXT("The drawn unit is on the line"), Drawn.Position,
-		                 FVector(SpeedCmPerSecond * RenderTime, 0.0, 0.0), Tolerance);
+		const FVector TruePosition(RadiusCm * FMath::Cos(RadiansPerSecond * RenderTime),
+		                           RadiusCm * FMath::Sin(RadiansPerSecond * RenderTime), 0.0);
+		WorstOffCircleCm = FMath::Max(WorstOffCircleCm, FVector::Dist(Drawn.Position, TruePosition));
 		Timeline.PruneOlderThan(RenderTime, PruneMarginSeconds);
 	}
+	TestAtMost(*this, TEXT("With a correction per frame the drawn unit stays on the circle"), WorstOffCircleCm,
+	           MaxOffCircleCm);
 
 	// A client that stopped drawing while predictions keep coming: the timeline fills up, and from then on every
 	// prediction costs the keyframe the drawn moment needs. That is reported, not hidden.
@@ -266,7 +285,7 @@ bool FRTSMoveTimelineTeleportTest::RunTest(const FString& Parameters)
 	using namespace RTSKeyframeTestHelpers;
 	using namespace RTSMovePredictionApplyTestsPrivate;
 	constexpr double RenderTime = 1.0;
-	constexpr double TeleportTime = 1.1;
+	constexpr double TeleportTime = 1.2;
 	const FVector FarAway(5000.0, 3000.0, 0.0);
 	FRTSMoveTimeline Timeline = MakeDrivingTimeline();
 	FRTSMovePrediction Teleport = MakePrediction(1, MakeKeyframe(TeleportTime, FarAway, 90.f));
@@ -275,7 +294,7 @@ bool FRTSMoveTimelineTeleportTest::RunTest(const FString& Parameters)
 	         Timeline.ApplyPrediction(Teleport, RenderTime) == ERTSPredictionApplyResult::Applied);
 	TestEqual(TEXT("A teleport leaves only its own keyframes"), Timeline.GetNumKeyframes(), 1);
 	// Halfway between the drawn moment and the teleport the unit is not somewhere between the two places.
-	const FRTSMoveSample Between = Timeline.Evaluate(1.05);
+	const FRTSMoveSample Between = Timeline.Evaluate(1.1);
 	TestNearPosition(*this, TEXT("Nothing is interpolated across a teleport"), Between.Position, FarAway, Tolerance);
 	TestTrue(TEXT("Before the teleport's time the timeline says it has nothing older"), Between.bIsBeforeFirst);
 
@@ -285,7 +304,7 @@ bool FRTSMoveTimelineTeleportTest::RunTest(const FString& Parameters)
 	Corrected.ApplyPrediction(Teleport, RenderTime);
 	const FVector Halfway = (FVector(100.0, 0.0, 0.0) + FarAway) * 0.5;
 	TestNearPosition(*this, TEXT("Without the flag the unit is interpolated to the new place"),
-	                 Corrected.Evaluate(1.05).Position, Halfway, Tolerance);
+	                 Corrected.Evaluate(1.1).Position, Halfway, Tolerance);
 	return true;
 }
 

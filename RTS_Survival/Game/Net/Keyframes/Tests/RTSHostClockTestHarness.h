@@ -26,6 +26,7 @@ namespace RTSHostClockTestHarness
 	{
 		double HostTimeStamp = 0.0;
 		double LocalArrivalTime = 0.0;
+		uint8 HostTimeEpoch = 0;
 	};
 
 	/**
@@ -40,7 +41,11 @@ namespace RTSHostClockTestHarness
 		double PacketIntervalSeconds = DefaultPacketIntervalSeconds;
 		// Added to the host's stamps and to the true host time: a jump of the host's time base.
 		double HostTimeShiftSeconds = 0.0;
+		// The epoch the host stamps its packets with from now on.
+		uint8 HostTimeEpoch = 0;
 		int32 NumPacketsSent = 0;
+		// Packets whose stamp the clock refused.
+		int32 NumRefusedPackets = 0;
 		uint32 RandomState = JitterSeed;
 
 		double LastHostTime = 0.0;
@@ -85,6 +90,7 @@ namespace RTSHostClockTestHarness
 				const double SendLocalTime = LocalStartSeconds + NumPacketsSent * PacketIntervalSeconds;
 				FPacketInFlight Packet;
 				Packet.HostTimeStamp = SendLocalTime + TrueOffsetSeconds + HostTimeShiftSeconds;
+				Packet.HostTimeEpoch = HostTimeEpoch;
 				Packet.LocalArrivalTime = SendLocalTime + BaseTravelSeconds + JitterSeconds * GetRandomFraction();
 				InFlight.Add(Packet);
 				++NumPacketsSent;
@@ -99,7 +105,9 @@ namespace RTSHostClockTestHarness
 				{
 					continue;
 				}
-				Clock.AddSample(InFlight[Index].HostTimeStamp, InFlight[Index].LocalArrivalTime);
+				const bool bWasTaken = Clock.AddSample(InFlight[Index].HostTimeEpoch, InFlight[Index].HostTimeStamp,
+				                                       InFlight[Index].LocalArrivalTime);
+				NumRefusedPackets += bWasTaken ? 0 : 1;
 				InFlight.RemoveAtSwap(Index);
 			}
 		}

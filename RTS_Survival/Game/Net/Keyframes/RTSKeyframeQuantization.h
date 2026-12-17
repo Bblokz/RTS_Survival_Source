@@ -51,6 +51,15 @@ struct FRTSWirePositionGrid
 	 */
 	FVector ClampToBox(const FVector& Position, bool& bOutWasOutside) const;
 
+	/**
+	 * @brief The box is the same for every unit, so it must hold every unit kind that is sent through it: size
+	 * its height for aircraft, or give aircraft a grid of their own. A unit outside it is drawn on its surface.
+	 * @return Lowest corner of the box; zero for a grid that was not set up.
+	 */
+	FVector GetMinCorner() const { return FVector(M_Min[0], M_Min[1], M_Min[2]); }
+	/** @return Highest corner of the box: the last whole step on each axis; zero for a grid that was not set up. */
+	FVector GetMaxCorner() const;
+
 	bool GetIsInitialized() const { return bM_IsInitialized; }
 	int32 GetBitsX() const { return M_Bits[0]; }
 	int32 GetBitsY() const { return M_Bits[1]; }
@@ -111,8 +120,9 @@ struct FRTSKeyframeWire
 	static constexpr int32 YawBits = 16;
 	static constexpr int32 ProgressBits = 16;
 	static constexpr int32 SequenceBits = 16;
-	// Sequence number, teleport flag and the keyframe count (1 to 4).
-	static constexpr int32 PredictionHeaderBits = SequenceBits + 1 + 2;
+	static constexpr int32 EpochBits = 8;
+	// Sequence number, epoch, teleport flag and the keyframe count (1 to 4).
+	static constexpr int32 PredictionHeaderBits = SequenceBits + EpochBits + 1 + 2;
 	// Start, end, progress at start and the paused flag.
 	static constexpr int32 TimerPredictionBits = TimeBits + TimeBits + ProgressBits + 1;
 

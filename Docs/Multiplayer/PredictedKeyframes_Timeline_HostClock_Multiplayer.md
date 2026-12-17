@@ -6,10 +6,12 @@ world, replication or socket in it, so every rule is covered by automation tests
 Code: `RTS_Survival/Game/Net/Keyframes/`. Tests: `RTS_Survival/Game/Net/Keyframes/Tests/`, named
 `RTS.Net.Keyframes.*`, compiled only with `WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR` like the visibility grid tests.
 
-**Status.** The first version compiled and its 23 tests passed (simulation: 39 keyframes, 1.73 cm). After an
-adversarial review (a Python port of the logic, fuzzed) the code was reworked; section 6 lists what changed.
-**The rework has not been compiled or run** (a performance baseline was being recorded). Its test bounds come
-from a Python model of the reworked logic, so a bound may be off by a rounding difference on the first run.
+**Status.** Three rounds. The first version compiled and its 23 tests passed. After a first adversarial review
+the code was reworked (section 6): compiled first try, 44 of 44 tests passed, numbers equal to the Python model.
+A second review ported that committed code to Python and found the items of section 8. **The third round has
+not been compiled or run** (a performance baseline was being recorded). Its test bounds come from a Python
+model of the new logic, about 1.5 times what the model measures, so a bound may be off by a rounding difference
+on the first run.
 
 ## 1. What each piece is for
 
@@ -21,7 +23,8 @@ from a Python model of the reworked logic, so a bound may be off by a rounding d
 | `RTSStepTimeline.h` | `TRTSStepTimeline<Value, N>` | both | Integers and flags that change at a host time, no interpolation. |
 | `RTSHostClockEstimate.h/.cpp` | `FRTSHostClockEstimate`, `FRTSHostClockSettings` | client | Estimated host time and the render time to evaluate timelines at. |
 | `RTSKeyframeQuantization.h/.cpp` | `FRTSWirePositionGrid`, `FRTSKeyframeWire`, packed structs | both | Pack and unpack with a stated max error. |
-| `RTSKeyframeSendDecision.h/.cpp` | `FRTSKeyframeSendRules`, settings, state, decision | host | Decides when a unit gets a new prediction and what is in it. |
+| `RTSKeyframeSendDecision.h/.cpp` | `FRTSKeyframeSendRules`, settings, state, decision, record | host | Decides when a unit gets a new prediction; takes the receiver's reports. |
+| `RTSKeyframePredictionBuilder.cpp` | `FRTSKeyframeSendRules::BuildPrediction`, `FitPredictionToWireBox` | host | What is in a prediction: the path walk, the yaw along it, the wire box crossing. |
 
 Template types carry Unreal's `T` prefix (`TRTSStepTimeline`, not `FRTSStepTimeline<T>`).
 
@@ -32,20 +35,25 @@ Host, per unit and per client that may see it, each host tick:
 1. Fill `FRTSUnitMoveState`: time, position, yaw, velocity; the yaw rate if known (`bHasYawRate`); the path
    points ahead + speed + max turn rate if known; `bIsTeleport` when the unit jumped.
 2. `Decision = FRTSKeyframeSendRules::Decide(Record, State, Settings, Grid)`. Pure: changes nothing.
-3. `Wire = FRTSKeyframeSendRules::Commit(Record, Decision, Grid)`. Stores the standing state, and when the
-   decision sends: puts the prediction in wire form, numbers it, applies it to `Record.LastSent` (bit for bit
-   what the client will hold) and returns it. Not empty -> put it in the packet.
+3. `Wire = FRTSKeyframeSendRules::Commit(Record, Decision, Grid)`. Stores the standing state and the yaw
+   observation, and when the decision sends: puts the prediction in wire form, stamps it with the next sequence
+   number and the record's epoch, applies it to `Record.LastSent` (bit for bit what the client will hold),
+   notes it as unreported and returns it. Not empty -> put it in the packet.
+4. When a report of that client arrives: `FRTSKeyframeSendRules::NoteAck(Record, Epoch, Sequence, Now)`.
 
 `FRTSMoveSendRecord` is the host's memory per unit and client. `Reset()` it when the unit leaves that client's
-vision.
+vision; that starts a new epoch.
 
 Client:
 
-1. Per stamped packet: `Clock.AddSample(hostStamp, localReceiveTime)`.
-2. Per prediction: `Timeline.ApplyPrediction(Prediction, RenderTimeOfThisFrame)`.
+1. Per stamped packet: `Clock.AddSample(hostTimeEpoch, hostStamp, localReceiveTime)`.
+2. Per prediction: `Timeline.ApplyPrediction(Prediction, RenderTimeOfLastDrawnFrame)`, then report
+   `Timeline.GetLastEpoch()` and `GetLastSequence()` for that unit back to the host.
 3. Per frame: `RenderTime = Clock.GetRenderTime(localNow)`, then `Timeline.Evaluate(RenderTime)` for every unit,
    `Timer.GetProgressAt(RenderTime)` for bars, `Steps.Evaluate(RenderTime, Value)` for step values, and
-   `Timeline.PruneOlderThan(RenderTime, margin)`.
+   `Timeline.PruneOlderThan(RenderTime, margin)`. `Clock.ConsumeDidReset()` once per frame.
+
+Section 9 has the rules a caller must keep.
 
 `FTestHostSender` in `Tests/RTSKeyframeTestHelpers.h` and `FKeyframeSimulation` in
 `Tests/RTSKeyframeSimulationHarness.h` are this flow.
@@ -67,9 +75,11 @@ Position bits depend on the map box and step: `ceil(log2(extent / step + 1))` pe
 | 2 km x 2 km x 300 m | 2 cm / 4 cm | 17 + 17 + 13 = 47 | 95 bits |
 | 1 km x 1 km x 160 m | 2 cm / 2 cm | 16 + 16 + 13 = 45 | 93 bits |
 
-- A prediction is 1 to 4 keyframes (`FRTSMovePrediction::MaxKeyframes`) behind a header of 19 bits: a 16-bit
-  sequence number, the teleport flag and a 2-bit count. 115 to 403 bits on the first map
+- A prediction is 1 to 4 keyframes (`FRTSMovePrediction::MaxKeyframes`) behind a header of 27 bits: a 16-bit
+  sequence number, an 8-bit epoch, the teleport flag and a 2-bit count. 123 to 411 bits on the first map
   (`FRTSKeyframeWire::GetPredictionBits`), plus whatever names the unit.
+- A report (ack) is the unit's name plus epoch and sequence, 24 bits; a stamp is the time plus an 8-bit clock
+  epoch. Neither has a packed struct here.
 - A timer prediction is 81 bits: start, end, progress at start, paused flag.
 - The packed structs (`FRTSPackedMoveKeyframe`, `FRTSPackedTimerPrediction`) hold the integers; writing them
   with exactly the bit counts above is the serializer's job and is not here.
@@ -116,12 +126,44 @@ at 437 cm/s and up to 98 cm at 800 cm/s without the pin, under 8 cm at every spe
 What is left: the pin keeps the position continuous, not the velocity. A correction is a kink in the drawn
 path. Rounding the kink is actor code.
 
+**A late correction is blended in.** The pin only helps when the correction starts after the drawn moment. With
+R the render time, T0 the correction's first time and B = R + `MinBlendSeconds` (0.1 s): a correction with T0
+before B that would move what is drawn at max(T0, R) by more than 5 cm or 1 degree is not jumped to. The unit
+is drawn on in a straight line (yaw along the shortest arc) from what is drawn at R to where the correction is
+at B; from B on the curve is the correction's. Position and yaw are continuous at R, and at B the unit is on
+the new curve. A late prediction that agrees with what is drawn (the next stretch of a known path) is taken as
+it is: blending it would cut the corner both curves have (measured: 12.4 cm on the known route instead of
+1.7). The host's copy (`ApplySentPrediction`) neither pins nor blends: nothing is drawn from it.
+
+Old line at 700 cm/s along X, correction 60 cm away and 90 degrees turned, client 0.1 s behind; the most the
+unit moves in one 60 Hz frame beyond its own driving, and the largest yaw step:
+
+| Correction late by | Jumped to (committed before) | Blended |
+| --- | --- | --- |
+| 0 ms | 0 cm, 15 degrees | 0 cm, 15 degrees |
+| 30 ms | 0 cm, 21 degrees | 0 cm, 15 degrees |
+| 60 ms | 7.7 cm, 38 degrees | 3.0 cm, 15 degrees |
+| 80 ms | 31.6 cm, 75 degrees | 5.7 cm, 15 degrees |
+| 100 ms | 60.2 cm, 90 degrees | 8.6 cm, 15 degrees |
+| 200 ms | 159.1 cm, 90 degrees | 24.2 cm, 15 degrees |
+
+The blend does not make the unit less wrong while the correction is under way; it spreads the catching up
+over 0.1 s instead of one frame.
+
 - **Teleport** (`bIsTeleport`): the timeline is emptied first, nothing is pinned or interpolated. The send
   decision sets it for the first prediction of a unit and when the caller's state says `bIsTeleport`.
 - **Atomic**: the whole prediction is checked first (1 to 4 keyframes, all finite, in time order). A refused
   prediction changes nothing and does not use up its sequence number.
 - **Out of order**: a prediction whose sequence number is not newer than the last one applied returns
   `IgnoredStale` and changes nothing. The compare is wrap-aware over 16 bits (newer = less than 32768 ahead).
+- **Epoch**: every prediction carries the 8-bit epoch of the record that sent it. The epoch is compared before
+  the sequence number and before the teleport flag. A newer epoch (wrap-aware, less than 128 ahead) is taken
+  over whatever its sequence number and empties the timeline first; an older one is `IgnoredStale`, also with
+  the teleport flag set. The record counts its epoch up in `Reset` and on a teleport. This is what lets a
+  record that starts its numbers anew be heard by a client that still holds number 500 or 40000, and what
+  keeps a prediction from before a teleport from wiping the one after it.
+- **Render time**: stored as given, not as the highest seen. After a clock reset the render time is lower than
+  before, and the pin must use the new one.
 
 ### Same time twice is a jump, older is refused
 
@@ -131,14 +173,37 @@ path. Rounding the kink is actor code.
 - A keyframe older than the newest is refused with `RejectedOutOfOrder`. Nothing is sorted in.
 - A keyframe with a time, position or yaw that is not finite is refused with `RejectedInvalid`; a refused
   correction drops nothing.
-- Capacity is 16. The client holds the keyframes between its render time and host-now (one per correction that
-  arrived in that span) plus a prediction of up to four; at 30 corrections per second and 0.15 s behind that
-  is about ten. Eight was too few: the keyframe the drawn segment starts on was dropped.
+- Capacity is 16; see "Ring limits" below.
 - A full ring drops its oldest keyframe and says so: `AddedDroppedOldest` when that keyframe was history, or
   `AddedDroppedNeeded` (`AppliedDroppedNeeded` from `ApplyPrediction`) when the drawn moment lies in the segment
   it started. The newest data is never refused: the host's copy would then disagree with the client without the
   host knowing. A timeline that reports `DroppedNeeded` is one whose owner stopped pruning or whose capacity is
   too small for the send rate; treat it as a bug report.
+
+### Ring limits
+
+A timeline holds 16 keyframes inline. What it must hold at once:
+
+- the keyframe the drawn segment starts on, plus whatever the prune margin keeps behind it;
+- per correction that arrived and is not drawn past yet: the pin (or the two blend keyframes) and the
+  correction's first keyframe. The later keyframes of an older correction are dropped by the next one;
+- the keyframes of the newest prediction, up to four.
+
+Measured (model, a unit on a circle, each correction two keyframes, no keyframe that was drawn from lost):
+
+| Corrections per second | Client draws behind by | Prune margin | Most keyframes held |
+| --- | --- | --- | --- |
+| 60 | 0.12 s | 0.05 s | 14 |
+| 30 | 0.3 s | 0 to 0.1 s | 12 to 15 |
+| 60 | 0.3 s | any | does not fit: the drawn keyframe is dropped in 162 of 180 frames |
+| about 1 (curved route, four keyframes each) | 0.1 s | 1.0 s | 15 to 16 |
+
+In short: what counts is the number of keyframes whose time lies between "render time minus prune margin" and
+the end of the newest prediction, plus one or two per correction for the pin or blend. Many small corrections
+(first three rows) are limited by how far behind the client draws; few large predictions (last row) by the
+prune margin. Keep the margin at or below 0.25 s unless history is needed; the simulation uses 1 s and
+reaches the capacity on the curved route without losing a keyframe it draws from. Dropping history is silent
+(`AddedDroppedOldest`); dropping the drawn keyframe is reported (`AppliedDroppedNeeded`).
 
 ### Host clock: fastest packet in a window, slewed
 
@@ -168,11 +233,38 @@ a hitch of 1 s froze it for 1 s.
   estimate has caught up. The first version stood still for the whole step (about 2 s in the test).
 - **Interpolation delay changes are slewed** at `DelaySlewRate` (0.1 s per second): the render time runs 10 %
   slow or fast. Raising the delay used to freeze the render time for the whole difference.
-- `NotifyHostTimeDiscontinuity()`: for a small jump of the stamps the host knows about. Forgets the samples
-  and takes the next one over at once. A jump back of 0.3 s is right again in 0.4 s with it and in 7.8 s
-  without. It keeps the answers monotonic, so a large jump back (10 s) takes about 20 s to catch up at half
-  speed: a new time base (new match, host migration) wants `Reset()` on the clock and the timelines. The notice
-  must reach the client in order with the stamps (in the stamped stream itself); how is the serializer's step.
+- **Epoch of the time base.** `AddSample(epoch, stamp, localReceive)`: the host counts an 8-bit epoch up
+  whenever its time base changes and stamps with it. The first stamp of a newer epoch forgets the samples and
+  is taken over at once; a stamp of an older epoch (a packet that was under way) is refused. A bare "forget
+  the samples" notice was not enough: a packet of the old base that arrived after it seeded the clock wrong
+  again (7.9 s wrong after a jump back of 0.3 s; 0.47 s with the epoch). `NotifyHostTimeDiscontinuity(epoch)`
+  is for a client that learns of the new epoch before its first stamp.
+- **A jump back of more than `MaxBackwardJumpSeconds` (1 s) is a new time base.** The answers go back to it at
+  once and `ConsumeDidReset()` says so once. Holding and creeping kept the picture frozen, then slow, for
+  twice the jump (21.8 s for 10 s); now 0.13 s with a new epoch, 2.0 s without one (the old samples must leave
+  the window first). The same happens when the travel time itself rises by more than the limit: set the limit
+  above any rise the line can show, or to 0 for "never back".
+- After `ConsumeDidReset` the timelines hold times of the old base. Left alone they show each unit at its first
+  keyframe until its next prediction arrives, which replaces them (the times are lower). To repair at once,
+  reset the timelines **and** have the host `Reset()` its records for this client: a timeline reset alone
+  stays empty for every unit whose record counts as reported.
+- **The local time is a monotonic wall clock** (seconds since program start), not world time: world time
+  pauses, scales with game speed and is clamped per frame.
+- **Heartbeat: at least 5 stamps per second**, whether or not anything else is sent. The estimate is the
+  fastest packet of the last 2 s, so it needs enough packets in 2 s to have seen a fast one. Jitter 0 to 40 ms,
+  5 minutes, error of the estimated host time:
+
+  | Stamps per second | Worst lateness | Frames more than 10 ms late |
+  | --- | --- | --- |
+  | 60 | 5 ms | 0 % |
+  | 10 | 13 ms | 0 % |
+  | 5 | 20 ms | 6 % |
+  | 2 | 31 ms | 31 % |
+  | 1 | 37 ms | 55 % |
+  | 1 per 3 s | 40 ms | 70 % |
+
+  A late clock is not a wrong picture, it is a picture further behind; but lateness that comes and goes is
+  drift the viewer sees as units speeding up and slowing down by a few percent.
 - No engine clock is read; every time is a parameter.
 
 ### Timers
@@ -210,6 +302,18 @@ prediction is about to end and "would a new one reach further" must be answered)
 7. The unit stands still: send only if the prediction would carry the client's unit away from where it stands.
 8. The unit moves: send only if the prediction has less than `MinPredictionLeadSeconds` left **and** the new
    prediction ends at least `MinPredictionExtensionSeconds` later.
+9. None of these, but a prediction has gone unreported for longer than the resend wait -> send the unit's
+   state **now** as a new prediction (`ResendUnacked`).
+
+**Reports (acks).** The record knows whether its last prediction was reported, when the oldest unreported one
+went out, and the round trip measured from the reports. `NoteAck(Record, Epoch, Sequence, Now)`: a report of
+the last prediction sent ends the wait; a report of the one before it moves the wait to the last one; a report
+of another epoch, of a number not sent, or with nothing waiting returns false. The wait is `ResendAfterSeconds`
+(0.25 s) or 1.5 measured round trips, whichever is longer, and doubles with every resend in a row up to 2 s, so
+a dead line gets eight messages in ten seconds for a standing unit, not one per tick. What is resent is the
+state now, numbered as a new prediction, without the teleport flag. A teleport counts the record's epoch up
+instead of flagging every later prediction: whichever prediction of the new epoch arrives first makes the
+client start afresh. `ResendAfterSeconds` of 0 switches resends off.
 
 Details that decide how often rules 5 to 8 fire:
 
@@ -226,11 +330,14 @@ Details that decide how often rules 5 to 8 fire:
   sample, so with one tolerance T jitter above T/2 keeps sending, and each send re-centres on another noisy
   sample (143 of 201 ticks in the review's case). With 2T, jitter of any radius below T never sends. The cost:
   a standing unit may be drawn up to 40 cm off after a slow push; a push beyond that is sent.
-- **Yaw rate.** `bHasYawRate` says whether the caller knows it. If not, it is measured: the yaw now against the
-  newest keyframe sent, when that keyframe is 0.05 to 0.5 s old; otherwise the rate of the prediction the unit
-  is evidently following (yaw error within tolerance), otherwise 0. A pivot at 60 degrees/s with no rate given
-  sent every tick before (it counted as standing); now 9 sends in 20 s, 8 with the rate given. Limit: yaw noise
-  of 0.2 degrees per tick measures as 2 degrees/s, the moving limit. Callers that know the rate should give it.
+- **Yaw rate.** `bHasYawRate` says whether the caller knows it. If not: while the unit follows what was sent
+  (yaw error within tolerance) its rate is the rate of that prediction. Off it, the rate is measured between
+  two committed decisions 0.05 to 0.5 s apart, and used only when the measurement before it agrees within 25 %
+  or 2 degrees/s; until then 0. Nothing is measured across a teleport, and a measured rate is never faster than
+  `MaxTurnRateDegreesPerSecond` when that is given. Before, one measurement against the newest keyframe sent
+  was used at once: yaw noise of 0.2, 0.5 and 1.0 degrees on a standing unit cost 5, 15 and 34 sends in 20 s
+  (now 1 each), because the unit counted as turning. A real pivot at 60 degrees/s with no rate given costs one
+  more send than before (10 in 20 s; the first correction predicts no turn yet).
 - **Yaw tolerance 3 degrees** (was 5). A hull is long: at 3.5 m from the pivot (the end of a 7 m hull) 3 degrees
   are 18 cm, about the position tolerance; 5 degrees are 30 cm. The tolerance should be set per unit kind from
   its length.
@@ -246,13 +353,35 @@ Path details:
 
 - **Dense paths are simplified.** A stretch runs from the unit to the furthest path point for which every
   skipped point lies within half the position tolerance of the straight line (at most 64 points per stretch).
-  A point every 25 cm used to fill the four keyframes with the next metre, so every tick renewed: 201 sends of
-  4 keyframes in 20 s; now 6 sends of 3.
-- **Yaw follows the leg** (`bYawFollowsPath`, default on): the yaw at the end of a stretch is the direction of
-  the stretch. With `MaxTurnRateDegreesPerSecond` given, the turn into a stretch ends after `turn / rate`
-  seconds and gets a keyframe of its own there, if two slots are free; with 0 the yaw turns evenly over the
-  stretch. Before, path keyframes carried "yaw now + rate x time", i.e. the old heading, and every corner cost
-  a yaw correction. Units that reverse or strafe set `bYawFollowsPath` false and get the old behaviour.
+  The last keyframe a prediction has room for may leave the path by the whole tolerance, so a path too crooked
+  for four keyframes costs error within tolerance, not a prediction per tick.
+- **A stretch takes as long as the path it skips**, not as long as the straight line. A zigzag of 10 cm either
+  side every 20 cm is 1.41 times as long as its line; timed by the line the client's unit ran ahead and every
+  tick sent (201 sends in 20 s, now 6). A stretch that takes no time is skipped.
+- **Yaw along the path** (`bYawFollowsPath`, default on). A change of heading of up to 25 degrees between two
+  segments is a bend the unit steers through: at the point between them it faces halfway between the two
+  headings, and the yaw turns evenly over the stretch. A larger change with `MaxTurnRateDegreesPerSecond`
+  given is a corner: the unit arrives facing along the first segment, turns into the second at that rate and
+  gets a keyframe where the turn ends, if two slots are free. With a turn rate of 0 a corner is turned evenly
+  over the stretch. Before, every stretch ended facing along its own chord and, with a turn rate, got a turn
+  keyframe: on an arc that put the yaw up to half a chord's turn off and filled the four keyframes with two
+  chords, so every tick sent. Arc of radius 3 / 5 / 10 / 30 m as points every 25 cm, 20 s: 201 / 101 / 67 / 26
+  sends before, 23 / 17 / 12 / 6 now (30 / 18 / 11 / 7 with points every 100 cm). Units that reverse or strafe
+  set `bYawFollowsPath` false and get "yaw now + rate x time".
+- **The path points must be the line the pivot follows, without jitter between points.** The predicted yaw
+  faces along them; a noisy point 5 cm aside 25 cm ahead is an 11 degree bend.
+- **A path that ends where the unit is** (every point within 1 cm) predicts a hold there for one prediction
+  length, whatever the velocity still says. Before, the unit was sent straight on (17 m in 4 s at 437 cm/s)
+  and pulled back at the next tick.
+- **A segment that crosses the wire box surface gets a keyframe on the surface** (`FitPredictionToWireBox`).
+  The wire moves a position outside the box onto the box, which bends a straight segment that crosses it; the
+  keyframe makes the bent path the one that is sent. A ground unit leaving the box at an angle: 19 sends in
+  20 s before, 6 now; an aircraft diving in through the top: 16 before, 6 now. A full prediction ends on the
+  surface instead. Known cost: a unit that weaves in and out across one edge is now predicted faithfully on
+  both sides and sends more (41 against 15 in the model's case).
+- **The box must be sized per unit kind by the caller.** A unit that stays outside it is drawn on its surface;
+  `OutsideWireBoxCm` in every decision is how far that is from the truth (an aircraft 10 m above the box:
+  1000). Nothing is sent to fix it, because nothing can be.
 - Without a path the predicted yaw is the yaw now plus the yaw rate times the time ahead. A fast turn shortens
   the prediction so it never turns more than 170 degrees: the client turns along the shortest arc.
 
@@ -277,36 +406,61 @@ tick"; the delay works the other way.) With the simulation's numbers that is 0.1
 reviewer measured no held frame at a lead of 0.05 s and three at 0. The default of 0.3 s is slack for a lost
 or late packet, not a requirement of a clean line.
 
-### Numbers from the simulation (Python model of the reworked logic)
+### Numbers from the simulation (Python model of the third-round logic)
 
 Unit at 437 cm/s on a staircase route with eight corners for 50 s, then standing 10 s. After a corner the unit
-turns into the new leg at 180 degrees/s while driving it (the first version turned in zero time, which made any
-yaw measurement meaningless). Host tick 10 Hz, travel time 50 to 80 ms, client at 60 Hz with a 0.1 s delay,
-wire step 2 cm. Every client frame with a keyframe is measured, the before-first frames included.
+turns into the new leg at 180 degrees/s while driving it. Host tick 10 Hz, travel time 50 to 80 ms each way,
+client at 60 Hz with a 0.1 s delay, wire step 2 cm, reports travelling back with the same delay and jitter.
+Every client frame with a keyframe is measured, the before-first frames included.
 
-| Host knows | Keyframes | Messages | Max error | Max jump per frame | Max yaw error | Held frames | Payload |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| path + turn rate | 42 | 14 | 1.7 cm | 0.3 cm | 0.05 degrees | 0 | about 9 bytes/s |
-| velocity + yaw rate | 47 | 24 | 15 cm | 5.8 cm | 4.5 degrees | 0 | about 10 bytes/s |
+| Host knows | Keyframes | Messages | Max error | Max slide per frame | Max yaw error | Held frames |
+| --- | --- | --- | --- | --- | --- | --- |
+| path + turn rate | 42 | 14 | 1.7 cm | 0.3 cm | 0.05 degrees | 0 |
+| velocity + true yaw rate | 47 | 24 | 15 cm | 5.8 cm | 4.5 degrees | 0 |
+| velocity only (a transform; rate measured) | 69 | 35 | 15 cm | 5.8 cm | 4.5 degrees | 0 |
 
-Six frames at the start are before the first keyframe (the client draws 0.1 s behind and shows the unit at its
-first position). Velocity only over speeds 300 to 800 cm/s: error 10 to 28 cm, jump 1.4 to 4.9 cm.
+The third row is what a caller without the unit's turn rate gets: the first correction of each corner predicts
+no turn, so a corner costs one message more. Over speeds 300 to 800 cm/s (velocity only, rate measured): 59 to
+75 keyframes, error 10 to 28 cm, slide 1.4 to 4.1 cm.
 
-A line that misbehaves (velocity only, the unit turning at 360 degrees/s so a corner is several predictions):
+Curved route (straights and arcs of 10, 5, 8 and 3 m radius as a point every 25 cm, 40 s):
 
-| Case | Max error | Held frames | Wrong for |
-| --- | --- | --- | --- |
-| one prediction held up 0.4 s, sequence rule | 81 cm | 0 | the corner shows 0.4 s late |
-| the same without the sequence rule | 1497 cm | 206 | 3.4 s |
-| the same + one prediction lost | 1092 cm | 150 | 2.9 s |
+| Host knows | Keyframes | Messages | Max error | Max slide per frame | Max yaw error |
+| --- | --- | --- | --- | --- | --- |
+| path (committed before) | 235 | 62 | 10.1 cm | 0.4 cm | 4.7 degrees |
+| path | 154 | 41 | 19.7 cm | 0.5 cm | 4.7 degrees |
+| velocity only, rate measured | 93 | 47 | 20.3 cm | 3.1 cm | 5.8 degrees |
 
-The last row is the price of sending predictions unacknowledged: section 7.
+A curve is paid for in tolerance: fewer, longer chords sit closer to the 20 cm the settings allow.
 
-The tests log one line per run: `RTS_NET_KEYFRAME_SIM`, `RTS_NET_KEYFRAME_SIM_VELOCITY_ONLY`,
-`RTS_NET_KEYFRAME_SIM_SPEED_SWEEP speed_cm_per_s=N`, `RTS_NET_KEYFRAME_SIM_SPIKE`,
-`RTS_NET_KEYFRAME_SIM_SPIKE_AND_LOSS`, each followed by `keyframes= messages= max_error_cm= max_pop_cm=
-max_yaw_error_deg= held_frames= before_first_frames= measured_frames= stale= dropped_needed= recovery_s=
-avg_payload_bytes_per_s=`.
+Losses. Each message of the minute lost in turn, worst case over all of them:
+
+| Route | Reports | Max error | Max slide | Recovery | Never recovered | Messages more |
+| --- | --- | --- | --- | --- | --- | --- |
+| known | none (committed before) | 1493 cm | 249 cm | 11.45 s | 1 of 14 | 0 |
+| known | acks | 43 cm | 7.3 cm | 0.35 s | 0 | 2 |
+| velocity only | none (committed before) | 1376 cm | 222 cm | 9.45 s | 1 of 35 | 0 |
+| velocity only | acks | 101 cm | 16.7 cm | 0.35 s | 0 | 1 |
+
+- A standing unit's only keyframe lost: never drawn before; with acks one resend, drawn from about 0.4 s on.
+- The stop keyframe of a drive lost: 1101 cm past the goal for good before; 101 cm for 0.28 s with acks.
+- A report lost (each in turn): 1 or 2 messages more, the picture unchanged.
+- Round trip of 0.4 s: 15 and 36 messages (one more than without loss): the wait follows the round trip.
+
+A line that misbehaves:
+
+| Case | Before | Now |
+| --- | --- | --- |
+| one prediction held up 0.4 s (velocity only, 360 degrees/s turns) | 81 cm off, slide 11.9 cm | the same |
+| the same + one prediction lost | 1092 cm off, 2.9 s | 81 cm off, recovery within the resend wait |
+| jitter spread over 0 to 100 ms, velocity only: max slide | 34.5 cm | 7.3 cm |
+| travel time rises 50 -> 150 ms at 700 cm/s: max slide | 82.8 cm | 12.3 cm |
+
+The error in the last two rows (53 and 86 cm) is the lateness itself and is the same before and after.
+
+The tests log one line per run, tagged `RTS_NET_KEYFRAME_SIM...`, with `keyframes= messages= max_error_cm=
+max_pop_cm= max_yaw_error_deg= held_frames= before_first_frames= measured_frames= stale= dropped_needed=
+recovery_s= resends= final_error_cm= max_keyframes_held= avg_payload_bytes_per_s=`.
 
 ## 4. What is NOT here
 
@@ -329,15 +483,25 @@ avg_payload_bytes_per_s=`.
 
 - `MoveTimeline.Midpoint`, `.YawWrap`, `.HoldAndClamp`, `.Correction`, `.RingWrap`, `.Prune`, `.RefusedAdds`,
   `.CorrectionKeepsDrawnPast`, `.HighRateCorrectionsKeepHistory`, `.ApplyPredictionAtomic`,
-  `.OutOfOrderPrediction`, `.TeleportResets`
+  `.OutOfOrderPrediction`, `.TeleportResets`, `.LateCorrectionBlends`, `.RenderTimeFollowsClockReset`,
+  `.NewerEpochStartsAfresh`
 - `Timer.Progress`, `Timer.CorrectionAndPause`, `Timer.CorrectEndTimeWhilePaused`, `StepTimeline.Steps`
 - `HostClock.ConstantLatency`, `.JitteredSamples`, `.LatencyStep`, `.MonotonicRenderTime`,
-  `.HostTimeDiscontinuity`, `.SamplesBeforeFirstRead`, `.LatencyRiseDuration`, `.DelayChangeIsSlewed`
+  `.HostTimeDiscontinuity`, `.EpochOrdersStamps`, `.SamplesBeforeFirstRead`, `.LatencyRiseDuration`,
+  `.DelayChangeIsSlewed`
 - `Quantization.Position`, `.YawTimeProgress`, `.KeyframeAndTimer`, `.InfiniteStepRefused`, `.NegativeTime`
 - `SendDecision.AsPredictedSendsNothing`, `.StoppedSendsOnce`, `.DeviationSendsCorrection`, `.PredictionShape`,
   `.DensePathDoesNotSendEveryTick`, `.OutsideBoxDoesNotSendEveryTick`, `.StopThresholdHysteresis`,
-  `.NonFiniteStateIsRefused`, `.Accelerating`, `.StandingNoiseSendsNothing`, `.PivotInPlace`
-- `Simulation.KnownPath`, `.VelocityOnly`, `.VelocityOnlySpeedSweep`, `.JitterSpikeAndLoss`
+  `.NonFiniteStateIsRefused`, `.Accelerating`, `.StandingNoiseSendsNothing`, `.PivotInPlace`, `.CurvedPath`,
+  `.ZigzagPath`, `.PathEndsOrFoldsBack`, `.UnackedIsResent`, `.NoteAck`, `.RecordEpoch`, `.MeasuredYawRate`,
+  `.WireBoxCrossing`
+- `Simulation.KnownPath`, `.VelocityOnlyYawRateGiven`, `.VelocityOnlyYawRateMeasured`,
+  `.VelocityOnlySpeedSweep`, `.JitterSpikeAndLoss`, `.EachMessageLostInTurn`, `.OnlyKeyframeOrStopLost`,
+  `.AckLost`, `.JitterUniform100`, `.CurvedRoute`
+
+`Simulation.VelocityOnly` handed the unit's true turn rate to the rules; it is now two tests, named for what
+the host is given. The speed sweep runs without the turn rate and its bounds are 1.5 times the measured
+numbers per speed.
 
 ## 6. What the review changed
 
@@ -369,24 +533,11 @@ API that changed for callers: `Decide` takes a `FRTSMoveSendRecord` and the grid
 
 ## 7. Open design gaps
 
-**1. Loss: reliable or acknowledged.** The host's record assumes every prediction arrives. One lost prediction
-leaves the client on old data until the host's own rules fire again: up to one prediction length (4 s) of a
-frozen or wrong unit, 15 m off in the simulation. The sequence number is in place for either answer:
-
-- *Reliable channel for predictions.* Nothing is lost, the record is always right, no extra code here. Cost: a
-  lost packet delays every later prediction on that channel until the resend (head-of-line blocking). Unreal's
-  reliable RPCs are per actor channel, so one manager actor for all units means one unit's loss delays all
-  units; and a burst of reliable calls can overflow the reliable buffer and drop the connection. Late
-  predictions are still useful (they carry their own time), so the damage is latency in bursts, not errors.
-- *Unreliable + acknowledge.* The client reports the highest sequence it applied per unit (or per packet); the
-  host keeps "sent" apart from "acknowledged" and resends the current state of a unit whose prediction was
-  not acknowledged within about one round trip. No blocking, and what is resent is the newest state, not the
-  lost one. Cost: an ack path, a second timeline or flag per record, and the record must be able to say "the
-  client may hold either of two predictions" when deciding (compare against the acknowledged one).
-- A cheap middle: unreliable, and the stamped heartbeat carries a checksum or the last sequence per visible
-  unit, so the client asks for what it misses.
-
-To be decided with the serializer. Until then `MinPredictionLeadSeconds` of 0.3 s does not cover a loss.
+**1. Loss: decided for unreliable + acknowledged, in the logic.** The record separates "sent" from "reported"
+and resends the unit's state when a report stays away (section 3, rule 9). Open for the serializer: how the
+report travels (per unit: 24 bits plus the unit's name; or one per packet when predictions are numbered per
+packet), and how often. Until the client's reports are wired up, set `ResendAfterSeconds` to 0: with the
+default and no reports every unit is resent with the back-off for ever (a message per 2 s each).
 
 **2. Pause and game speed.** The stamp is wall time and never stops. A paused or slowed match therefore needs
 its own channel: either a step timeline of "game speed from host time T" that the client applies when it maps
@@ -403,22 +554,102 @@ who tells the client that the unit left (a keyframe stream that stops looks the 
 finer than an aircraft needs. Options: a second grid for aircraft (higher box, 8 or 16 cm step), or a height
 range per kind. The decision already reports `bIsOutsideWireBox` so such units can be found in play.
 
-**5. Heartbeat stamp.** The client's clock needs a stamp now and then even when nothing moves. `AddSample` is
-independent of predictions, so any stamped packet will do; with a 2 s window, fewer than one stamp per 2 s
-leaves the clock on a single sample. Which packet carries it, and how often, is open (the simulation stamps
-every host tick).
+**5. Heartbeat stamp.** Decided as a requirement: at least 5 stamped packets per second to every client,
+whether or not anything moves (section 3, host clock). Which packet carries the stamp is open (the simulation
+stamps every host tick).
 
-**6. Per-client copies.** A record per unit and per client is about 16 keyframes x 40 bytes plus a few flags:
-roughly 0.7 kB. 400 units x 3 clients is under 1 MB, but it is also 1200 `Decide` calls per host tick. If two
-clients were sent the same prediction they could share a record; vision differs per client, so they often will
-not. To be measured, not assumed.
+**6. Per-client copies.** A timeline is 16 keyframes x 40 bytes plus its counters: about 664 bytes. A record is
+a timeline plus the send state: about 730 bytes. 400 units x 3 clients is under 1 MB on the host, but it is
+also 1200 `Decide` calls per host tick. `Decide` is a few dozen operations when nothing is built. Building a
+prediction on a dense path walks up to 64 points per stretch and compares each candidate with every point it
+skips: up to about 2000 point-to-line distances per stretch, three stretches per prediction. That only
+happens when a prediction is sent or is about to run out, so on a curve about once per second per unit, not
+per tick. If two clients were sent the same prediction they could share a record; vision differs per client, so
+they often will not. To be measured, not assumed.
 
 Smaller notes for the integrator:
 
 - The render time passed to `ApplyPrediction` is the one of the last drawn frame. Predictions applied before
   the first frame can pass their own first keyframe's time.
 - `AppliedDroppedNeeded`, `bIsOutsideWireBox` and a refused decision are worth a log line or a counter.
-- `FRTSMoveSendRecord::Reset` keeps the sequence counter running so a late old packet stays recognisable; the
-  client's `FRTSMoveTimeline::Reset` forgets the last sequence, so the first prediction after it is accepted
-  whatever its number. A packet from before the reset that arrives after it would be accepted too; the
-  vision enter/leave design has to rule that out (an epoch per vision stay, or the reliable channel).
+- `FRTSMoveSendRecord::Reset` keeps the sequence counter running and counts the epoch up, so a packet from
+  before the reset that arrives after it is ignored by the client. A record that is **made anew** (not
+  `Reset`) starts at epoch 0 again: give it an epoch after the one the old record used, or the client ignores
+  it as stale. Where the old epoch is not known, reset the client's timeline through a reliable message.
+
+## 8. What the second review changed (third round)
+
+| Finding | Change |
+| --- | --- |
+| H1 A curved path sent four keyframes every tick | Bend-aware yaw: even turn through bends up to 25 degrees, a turn keyframe only for a real corner; the last stretch may use the whole tolerance. |
+| H2 A lost prediction was never repaired | Reports: `NoteAck`, `ResendUnacked` after the resend wait, state now as a new prediction, back-off. |
+| H3 A late correction was jumped to | Straight blend over `MinBlendSeconds` from what is drawn; host copy through `ApplySentPrediction`. |
+| M1 One yaw measurement was used as a turn rate | Two measurements that agree; none across a teleport; clamped to the max turn rate; the sent curve's rate while the unit follows it. |
+| M2/M3 Clock: an old packet after the notice; a large jump back froze the picture | Epoch in every stamp; a jump back of more than 1 s is a new time base with `ConsumeDidReset`. |
+| M4 The timeline kept the highest render time seen | Stored as given. |
+| A re-created record was ignored by a client holding a higher number; a late teleport wiped newer data | Epoch per prediction, compared before sequence and teleport flag. |
+| L1 A stretch of no length divided by zero | Stretches are timed by path length; one that takes no time is skipped. |
+| L2 A simplified stretch was timed by its straight line | Timed by the summed length of the segments it skips. |
+| L3 A unit on its goal with speed left was sent straight on | Predicted to hold. |
+| L5 The wire box bent segments that cross it; height error invisible | Keyframe on the surface; `OutsideWireBoxCm`; "size the box per unit kind" stated. |
+| L6 Ring limits undocumented | "Ring limits" in section 3. |
+| Tests handed the true yaw rate to "velocity only"; loose bounds; a straight-line high-rate test | Both variants, truthfully named; bounds 1.5 times measured; the high-rate test runs on a circle. |
+
+API that changed for callers in this round:
+
+- `FRTSMovePrediction::Epoch`; `FRTSMoveTimeline::ApplyPrediction(Prediction, RenderTime, MinBlendSeconds = 0.1)`,
+  `ApplySentPrediction`, `GetHasAppliedPrediction`, `GetLastSequence`, `GetLastEpoch`, `GetIsEpochNewer`.
+- `FRTSKeyframeSendRules::NoteAck(Record, Epoch, Sequence, Now)` (the epoch is on top of what was asked for: a
+  report of the stay before a `Reset` or teleport must not count), `FitPredictionToWireBox`; reason
+  `ResendUnacked`; settings `ResendAfterSeconds`, `YawRateAgreementFraction`,
+  `YawRateAgreementDegreesPerSecond`; decision field `OutsideWireBoxCm`; record fields for the report state and
+  `Epoch`. `MinTurnForKeyframeDegrees` is gone (`MaxSmoothBendDegrees` took its place).
+- `FRTSHostClockEstimate::AddSample(Epoch, Stamp, LocalReceive)`, `NotifyHostTimeDiscontinuity(Epoch)`,
+  `ConsumeDidReset`, `GetHostTimeEpoch`; setting `MaxBackwardJumpSeconds`.
+- `FRTSKeyframeWire::EpochBits`; the prediction header is 27 bits. `FRTSWirePositionGrid::GetMinCorner`,
+  `GetMaxCorner`.
+
+Left as it is, on purpose:
+
+- **A clock whose first packet is a slow one** is seeded on it and corrected by the next faster packet through
+  the slew (5 % per second) unless the difference is above the snap threshold. A seed window ("take the best
+  of the first N packets before answering") would delay the first picture; not done.
+- **A unit weaving across the box edge** sends more than before (41 against 15): the prediction is now right on
+  both sides of the edge. The fix is a box that holds the unit.
+- **A measured turn rate above the given max turn rate** is clamped, so a caller that gives a max turn rate
+  lower than the unit really turns gets a correction per tick while it turns (14 sends against 2 in the
+  model's pivot at 45 degrees/s with a stated 30). The max turn rate must be the truth or 0.
+- **A travel time that rises by more than 1 s at once** is taken for a new time base (`ConsumeDidReset`).
+- **Acceleration**, the weaving unit and the kink of an in-time correction: as in section 3.
+
+## 9. Rules for the caller
+
+Host:
+
+1. **Commit means sent.** Commit a decision only when its prediction really goes into a packet. What becomes of
+   the packet is `NoteAck`'s business; a packet the transport refused to take must not be committed.
+2. **Commit every decision that was not refused, also `Nothing`.** The standing state and the yaw observation
+   live in the record; skipping commits on quiet ticks breaks the measured turn rate and the hysteresis.
+3. **Never commit an older decision after a newer one**, and never the same decision twice. Decide and commit
+   in one go per unit and receiver.
+4. **One record per unit per receiver**, never shared, about 730 bytes. `Reset()` it when the unit leaves that
+   receiver's vision. A record made anew for a unit the receiver may still hold needs a later epoch.
+5. **Times are host wall-clock seconds since match start** and never run back within an epoch of the clock.
+6. **Give the turn rate and the max turn rate when the unit has them**; give path points only when they are the
+   pivot's line. Size the wire box per unit kind and watch `OutsideWireBoxCm`.
+7. **Stamp at least 5 packets per second per client** with the wall time and the clock epoch.
+8. **`ResendAfterSeconds` is 0 until the client's reports arrive**; then 0.25 s or more.
+
+Client:
+
+1. **The render time passed to `ApplyPrediction` is the one of the frame drawn last, from the same clock the
+   timeline is evaluated with.** Before the first frame, pass the prediction's own first time.
+2. **The local time given to the clock is a monotonic wall clock**, not world time.
+3. **Report after every prediction applied** (also a stale one): the unit, `GetLastEpoch()`, `GetLastSequence()`.
+   Reports may be lost or doubled.
+4. **Prune every frame** with a margin at or below 0.25 s unless history is needed ("Ring limits").
+5. **One timeline per unit**, about 664 bytes. Drop it when the unit leaves vision.
+6. **On a new clock epoch, or `ConsumeDidReset()`**: the timelines of that host, the host's records for this
+   client and the clock belong together. Reset all three (the records through a reliable request), or leave the
+   timelines and accept that every unit stands at its first keyframe until its next prediction.
+7. `AppliedDroppedNeeded`, `OutsideWireBoxCm` above zero and a refused decision are worth a counter.

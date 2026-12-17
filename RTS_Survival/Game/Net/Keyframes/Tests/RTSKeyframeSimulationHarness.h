@@ -14,7 +14,8 @@
 /**
  * Shared by the RTS.Net.Keyframes.Simulation tests: a unit drives a route on the host for a minute, the host
  * decides at 10 Hz what to send, the packets travel with jitter, a client at 60 Hz estimates the host clock and
- * draws the unit. Measures how far the drawn unit is from the real one, how it jumps and what it cost.
+ * draws the unit and reports back what it took over. Measures how far the drawn unit is from the real one, how
+ * it jumps and what it cost.
  */
 namespace RTSKeyframeSimulationHarness
 {
@@ -31,10 +32,15 @@ namespace RTSKeyframeSimulationHarness
 	// Keeps a tick that falls on a frame from slipping to the next frame through rounding.
 	constexpr double TickTimeSlack = 0.000000001;
 	constexpr uint32 JitterSeed = 13900;
+	// The reports travel on their own random numbers, so switching them on leaves the packets' jitter as it was.
+	constexpr uint32 AckJitterSeed = JitterSeed + 1;
+	constexpr double NeverSeconds = 1000000000.0;
 	constexpr int32 NumRouteLegs = 4;
 	constexpr double RouteLegAlongXCm = 3001.0;
 	constexpr double RouteLegAlongYCm = 2503.0;
 	constexpr int32 BitsPerByte = 8;
+	// The host's clock never restarts in these runs.
+	constexpr uint8 HostTimeEpoch = 0;
 	// After a lost prediction the client counts as recovered once it draws the unit this close again.
 	constexpr double RecoveredWithinCm = 20.0;
 
@@ -66,13 +72,24 @@ namespace RTSKeyframeSimulationHarness
 
 		FTestRoute()
 		{
+			TArray<FVector> Staircase;
 			// Off the 2 cm wire grid on purpose, so the wire's rounding shows in the measured error.
-			Points.Add(FVector(1013.0, 977.0, 31.0));
+			Staircase.Add(FVector(1013.0, 977.0, 31.0));
 			for (int32 Leg = 0; Leg < NumRouteLegs; ++Leg)
 			{
-				Points.Add(Points.Last() + FVector(RouteLegAlongXCm, 0.0, 0.0));
-				Points.Add(Points.Last() + FVector(0.0, RouteLegAlongYCm, 0.0));
+				Staircase.Add(Staircase.Last() + FVector(RouteLegAlongXCm, 0.0, 0.0));
+				Staircase.Add(Staircase.Last() + FVector(0.0, RouteLegAlongYCm, 0.0));
 			}
+			SetPoints(Staircase);
+		}
+
+		/** Drives these points instead; at least two. */
+		void SetPoints(const TArray<FVector>& NewPoints)
+		{
+			Points = NewPoints;
+			LegLengths.Reset();
+			LegHeadings.Reset();
+			TotalLength = 0.0;
 			for (int32 Index = 0; Index + 1 < Points.Num(); ++Index)
 			{
 				const FVector Along = Points[Index + 1] - Points[Index];
@@ -91,7 +108,7 @@ namespace RTSKeyframeSimulationHarness
 				return;
 			}
 			const float Turn = FRotator3f::NormalizeAxis(LegHeadings[Leg] - LegHeadings[Leg - 1]);
-			const double SecondsIntoLeg = DistanceIntoLeg / SpeedCmPerSecond;
+			const double SecondsIntoLeg = SpeedCmPerSecond > 0.0 ? DistanceIntoLeg / SpeedCmPerSecond : 0.0;
 			const double TurnSeconds = FMath::Abs(Turn) / TurnRateDegreesPerSecond;
 			if (SecondsIntoLeg >= TurnSeconds)
 			{
@@ -123,12 +140,53 @@ namespace RTSKeyframeSimulationHarness
 		}
 	};
 
+	/**
+	 * A curved route as a path follower hands it out, a point every StepCm: 15 m straight, a quarter circle to
+	 * the left of 10 m radius, 10 m straight, a quarter to the right of 5 m, 15 m straight, a half circle to the
+	 * left of 8 m, 10 m straight, a quarter to the right of 3 m, 20 m straight.
+	 */
+	inline TArray<FVector> MakeCurvedRoutePoints(const double StepCm)
+	{
+		constexpr int32 NumParts = 9;
+		// A radius of zero is a straight part of that length; an arc turns by its angle, left is positive.
+		constexpr double PartRadiusCm[NumParts] = {0.0, 1000.0, 0.0, 500.0, 0.0, 800.0, 0.0, 300.0, 0.0};
+		constexpr double PartLengthCm[NumParts] = {1500.0, 0.0, 1000.0, 0.0, 1500.0, 0.0, 1000.0, 0.0, 2000.0};
+		constexpr double PartTurnDegrees[NumParts] = {0.0, 90.0, 0.0, -90.0, 0.0, 180.0, 0.0, -90.0, 0.0};
+		TArray<FVector> Points;
+		Points.Add(FVector(1013.0, 977.0, 31.0));
+		double Heading = 0.0;
+		for (int32 Part = 0; Part < NumParts; ++Part)
+		{
+			const double TurnRadians = FMath::DegreesToRadians(PartTurnDegrees[Part]);
+			const bool bIsArc = PartRadiusCm[Part] > 0.0;
+			const double LengthCm = bIsArc ? FMath::Abs(TurnRadians) * PartRadiusCm[Part] : PartLengthCm[Part];
+			const int32 NumSteps = FMath::RoundToInt32(LengthCm / StepCm);
+			const double TurnPerStep = TurnRadians / NumSteps;
+			const double ChordCm = bIsArc ? 2.0 * PartRadiusCm[Part] * FMath::Sin(FMath::Abs(TurnPerStep) * 0.5) : StepCm;
+			for (int32 Step = 0; Step < NumSteps; ++Step)
+			{
+				Heading += TurnPerStep * 0.5;
+				Points.Add(Points.Last() + FVector(ChordCm * FMath::Cos(Heading), ChordCm * FMath::Sin(Heading), 0.0));
+				Heading += TurnPerStep * 0.5;
+			}
+		}
+		return Points;
+	}
+
 	/** One packet per host tick: always a time stamp, sometimes a prediction. */
 	struct FSimPacket
 	{
 		double HostArrivalTime = 0.0;
 		double HostTimeStamp = 0.0;
 		FRTSMovePrediction Prediction;
+	};
+
+	/** The client's report of the newest prediction it holds, on its way to the host. */
+	struct FSimAck
+	{
+		double HostArrivalTime = 0.0;
+		uint8 Epoch = 0;
+		uint16 Sequence = 0;
 	};
 
 	struct FSimResult
@@ -151,6 +209,12 @@ namespace RTSKeyframeSimulationHarness
 		int32 NumDroppedNeeded = 0;
 		// From the sending of a lost prediction to the last frame the drawn unit was off; zero when nothing was lost.
 		double RecoverySeconds = 0.0;
+		// Of the messages, how many were sent because a prediction stayed unreported.
+		int32 NumResends = 0;
+		// How far the drawn unit was off in the last frame.
+		double FinalErrorCm = 0.0;
+		// The most keyframes the client's timeline held after a frame.
+		int32 MaxKeyframesHeld = 0;
 	};
 
 	struct FKeyframeSimulation
@@ -160,11 +224,31 @@ namespace RTSKeyframeSimulationHarness
 		FRTSMoveTimeline ClientTimeline;
 		FRTSHostClockEstimate ClientClock;
 		TArray<FSimPacket> InFlight;
+		TArray<FSimAck> AcksInFlight;
 		FSimResult Result;
 		uint32 RandomState = JitterSeed;
+		uint32 AckRandomState = AckJitterSeed;
 		int32 NumHostTicksDone = 0;
+		int32 NumAcksMade = 0;
+		double SecondsToRun = SimulatedSeconds;
 		// Whether the host knows the route ahead or only the unit's velocity.
 		bool bHostKnowsPath = true;
+		// Whether the host is told the unit's true turn rate. False: it has to measure it, like a caller that
+		// only has the unit's transform.
+		bool bHostKnowsYawRate = true;
+		// False: the client reports nothing and the host does not resend.
+		bool bClientAcks = true;
+		// Travel time of a packet or report: the base plus up to the jitter. From LaterTravelFromTime on the base
+		// is LaterBaseTravel.
+		double BaseTravel = BaseTravelSeconds;
+		double Jitter = JitterSeconds;
+		double LaterBaseTravel = BaseTravelSeconds;
+		double LaterTravelFromTime = NeverSeconds;
+		// Frames before this host time are not measured (the lost-prediction recovery is).
+		double MeasureFromTime = 0.0;
+		// The reports with these numbers never arrive (1 is the first report made); 0 is none.
+		int32 FirstLostAckNumber = 0;
+		int32 LastLostAckNumber = 0;
 		// The message with this number (1 is the first prediction sent) arrives this much later; 0 is none.
 		int32 DelayedMessageNumber = 0;
 		double MessageDelaySeconds = 0.0;
@@ -181,17 +265,28 @@ namespace RTSKeyframeSimulationHarness
 		bool bHasLostMessage = false;
 		bool bWasOffAfterLoss = false;
 
-		double GetRandomFraction()
+		static double GetRandomFraction(uint32& InOutRandomState)
 		{
-			RandomState = RandomState * 1664525u + 1013904223u;
-			return static_cast<double>(RandomState >> 8) / 16777216.0;
+			InOutRandomState = InOutRandomState * 1664525u + 1013904223u;
+			return static_cast<double>(InOutRandomState >> 8) / 16777216.0;
+		}
+
+		double GetTravelSeconds(const double HostTime, uint32& InOutRandomState) const
+		{
+			const double Base = HostTime < LaterTravelFromTime ? BaseTravel : LaterBaseTravel;
+			return Base + Jitter * GetRandomFraction(InOutRandomState);
 		}
 
 		FRTSUnitMoveState MakeHostState(const double HostTime) const
 		{
 			const FRouteTruth Truth = Route.GetTruthAt(HostTime);
-			FRTSUnitMoveState State = RTSKeyframeTestHelpers::MakeUnitStateWithYawRate(
-				HostTime, Truth.Position, Truth.YawDegrees, Truth.Velocity, Truth.YawRateDegreesPerSecond);
+			FRTSUnitMoveState State = RTSKeyframeTestHelpers::MakeUnitState(HostTime, Truth.Position,
+			                                                                Truth.YawDegrees, Truth.Velocity);
+			if (bHostKnowsYawRate)
+			{
+				State.bHasYawRate = true;
+				State.YawRateDegreesPerSecond = Truth.YawRateDegreesPerSecond;
+			}
 			if (bHostKnowsPath && Truth.bIsMoving)
 			{
 				State.PathPointsAhead = TConstArrayView<FVector>(Route.Points).RightChop(Truth.NextPointIndex);
@@ -201,15 +296,34 @@ namespace RTSKeyframeSimulationHarness
 			return State;
 		}
 
+		/** Hands the host every report that has arrived. */
+		void ReceiveAcks(const double HostTime)
+		{
+			int32 Index = 0;
+			while (Index < AcksInFlight.Num())
+			{
+				if (AcksInFlight[Index].HostArrivalTime > HostTime)
+				{
+					++Index;
+					continue;
+				}
+				FRTSKeyframeSendRules::NoteAck(Host.Record, AcksInFlight[Index].Epoch, AcksInFlight[Index].Sequence,
+				                               HostTime);
+				AcksInFlight.RemoveAt(Index);
+			}
+		}
+
 		void HostTick(const double HostTime)
 		{
+			ReceiveAcks(HostTime);
 			FSimPacket Packet;
 			Packet.HostTimeStamp = HostTime;
-			Packet.HostArrivalTime = HostTime + BaseTravelSeconds + JitterSeconds * GetRandomFraction();
+			Packet.HostArrivalTime = HostTime + GetTravelSeconds(HostTime, RandomState);
 			if (Host.Tick(MakeHostState(HostTime)))
 			{
 				Packet.Prediction = Host.LastWirePrediction;
 				++Result.NumMessages;
+				Result.NumResends += Host.LastDecision.Reason == ERTSKeyframeSendReason::ResendUnacked ? 1 : 0;
 				Result.NumKeyframes += Packet.Prediction.NumKeyframes;
 				Result.PredictionBits += FRTSKeyframeWire::GetPredictionBits(Host.Grid, Packet.Prediction.NumKeyframes);
 				if (Result.NumMessages == DelayedMessageNumber)
@@ -220,11 +334,28 @@ namespace RTSKeyframeSimulationHarness
 				{
 					// The stamp still arrives (it rides on every packet); the prediction does not.
 					Packet.Prediction = FRTSMovePrediction();
+					LostAtTime = bHasLostMessage ? LostAtTime : HostTime;
 					bHasLostMessage = true;
-					LostAtTime = HostTime;
 				}
 			}
 			InFlight.Add(Packet);
+		}
+
+		/** The client reports the newest prediction its timeline holds, as the game's client does per packet. */
+		void SendAck(const double HostTime)
+		{
+			++NumAcksMade;
+			const double TravelSeconds = GetTravelSeconds(HostTime, AckRandomState);
+			const bool bIsLost = NumAcksMade >= FirstLostAckNumber && NumAcksMade <= LastLostAckNumber;
+			if (bIsLost || not bClientAcks || not ClientTimeline.GetHasAppliedPrediction())
+			{
+				return;
+			}
+			FSimAck Ack;
+			Ack.HostArrivalTime = HostTime + TravelSeconds;
+			Ack.Epoch = ClientTimeline.GetLastEpoch();
+			Ack.Sequence = ClientTimeline.GetLastSequence();
+			AcksInFlight.Add(Ack);
 		}
 
 		void ReceivePrediction(const FRTSMovePrediction& Prediction)
@@ -247,32 +378,37 @@ namespace RTSKeyframeSimulationHarness
 					++Index;
 					continue;
 				}
-				ClientClock.AddSample(InFlight[Index].HostTimeStamp,
+				ClientClock.AddSample(HostTimeEpoch, InFlight[Index].HostTimeStamp,
 				                      InFlight[Index].HostArrivalTime + LocalClockAheadSeconds);
 				if (not InFlight[Index].Prediction.GetIsEmpty())
 				{
 					ReceivePrediction(InFlight[Index].Prediction);
+					SendAck(HostTime);
 				}
 				InFlight.RemoveAt(Index);
 			}
 		}
 
-		void MeasureFrame(const double RenderTime, const FRTSMoveSample& Drawn)
+		void MeasureFrame(const double RenderTime, const FRTSMoveSample& Drawn, const bool bCountsInMaxima)
 		{
 			const FRouteTruth Truth = Route.GetTruthAt(RenderTime);
 			const double ErrorCm = FVector::Dist(Drawn.Position, Truth.Position);
 			const double YawError = FMath::Abs(FRotator3f::NormalizeAxis(Drawn.YawDegrees - Truth.YawDegrees));
-			Result.MaxErrorCm = FMath::Max(Result.MaxErrorCm, ErrorCm);
-			Result.MaxYawErrorDegrees = FMath::Max(Result.MaxYawErrorDegrees, YawError);
 			++Result.NumMeasuredFrames;
+			Result.FinalErrorCm = ErrorCm;
 			Result.NumBeforeFirstFrames += Drawn.bIsBeforeFirst ? 1 : 0;
-			Result.NumHeldFrames += (Drawn.bIsPastLast && Truth.bIsMoving) ? 1 : 0;
 			if (bHasLostMessage && ErrorCm > RecoveredWithinCm)
 			{
 				bWasOffAfterLoss = true;
 				LastOffRenderTime = RenderTime;
 			}
-			if (bHasPreviousFrame)
+			if (bCountsInMaxima)
+			{
+				Result.MaxErrorCm = FMath::Max(Result.MaxErrorCm, ErrorCm);
+				Result.MaxYawErrorDegrees = FMath::Max(Result.MaxYawErrorDegrees, YawError);
+				Result.NumHeldFrames += (Drawn.bIsPastLast && Truth.bIsMoving) ? 1 : 0;
+			}
+			if (bHasPreviousFrame && bCountsInMaxima)
 			{
 				const double DrawnStep = FVector::Dist(Drawn.Position, PreviousDrawnPosition);
 				const double TrueStep = FVector::Dist(Truth.Position, PreviousTruePosition);
@@ -297,13 +433,19 @@ namespace RTSKeyframeSimulationHarness
 			{
 				return;
 			}
-			MeasureFrame(LastRenderTime, Drawn);
+			MeasureFrame(LastRenderTime, Drawn, HostTime >= MeasureFromTime);
 			ClientTimeline.PruneOlderThan(LastRenderTime, ClientPruneMarginSeconds);
+			Result.MaxKeyframesHeld = FMath::Max(Result.MaxKeyframesHeld, ClientTimeline.GetNumKeyframes());
 		}
 
 		FSimResult Run()
 		{
-			const int32 NumFrames = FMath::RoundToInt32(SimulatedSeconds * ClientFramesPerSecond);
+			Host.bAutoAck = false;
+			if (not bClientAcks)
+			{
+				Host.Settings.ResendAfterSeconds = 0.0;
+			}
+			const int32 NumFrames = FMath::RoundToInt32(SecondsToRun * ClientFramesPerSecond);
 			for (int32 Frame = 0; Frame <= NumFrames; ++Frame)
 			{
 				const double HostTime = static_cast<double>(Frame) / ClientFramesPerSecond;
@@ -319,6 +461,24 @@ namespace RTSKeyframeSimulationHarness
 		}
 	};
 
+	// The client's clock needs its first packet: the first frames of a run have nothing to measure.
+	constexpr int32 MaxUnmeasuredFrames = 100;
+	// The client draws 0.1 s behind, so for the first 0.1 s it shows the unit at its first position.
+	constexpr int32 MaxBeforeFirstFrames = 8;
+
+	/** What every run must show: the client drew the unit nearly all the time and lost no keyframe it drew from. */
+	inline void TestRunWasMeasured(FAutomationTestBase& Test, const FSimResult& Result, const double SecondsRun)
+	{
+		const int32 MinMeasuredFrames = FMath::RoundToInt32(SecondsRun * ClientFramesPerSecond) - MaxUnmeasuredFrames;
+		Test.TestTrue(TEXT("The client drew the unit for nearly the whole run"),
+		              Result.NumMeasuredFrames >= MinMeasuredFrames);
+		Test.TestTrue(TEXT("Something was sent"), Result.NumKeyframes > 0);
+		RTSKeyframeTestHelpers::TestAtMost(Test, TEXT("Only the first frames are drawn before the first keyframe"),
+		                                   Result.NumBeforeFirstFrames, MaxBeforeFirstFrames);
+		Test.TestEqual(TEXT("The client never lost a keyframe it was drawing from"), Result.NumDroppedNeeded, 0);
+	}
+
+	/** For a run of the default length. */
 	inline double GetAverageBytesPerSecond(const FSimResult& Result)
 	{
 		return static_cast<double>(Result.PredictionBits) / BitsPerByte / SimulatedSeconds;
@@ -328,11 +488,11 @@ namespace RTSKeyframeSimulationHarness
 	inline void LogResult(const TCHAR* Tag, const FSimResult& Result)
 	{
 		UE_LOG(LogTemp, Display,
-		       TEXT("%s keyframes=%d messages=%d max_error_cm=%.2f max_pop_cm=%.2f max_yaw_error_deg=%.2f held_frames=%d before_first_frames=%d measured_frames=%d stale=%d dropped_needed=%d recovery_s=%.2f avg_payload_bytes_per_s=%.1f"),
+		       TEXT("%s keyframes=%d messages=%d max_error_cm=%.2f max_pop_cm=%.2f max_yaw_error_deg=%.2f held_frames=%d before_first_frames=%d measured_frames=%d stale=%d dropped_needed=%d recovery_s=%.2f resends=%d final_error_cm=%.2f max_keyframes_held=%d avg_payload_bytes_per_s=%.1f"),
 		       Tag, Result.NumKeyframes, Result.NumMessages, Result.MaxErrorCm, Result.MaxPopCm,
 		       Result.MaxYawErrorDegrees, Result.NumHeldFrames, Result.NumBeforeFirstFrames,
 		       Result.NumMeasuredFrames, Result.NumStalePredictions, Result.NumDroppedNeeded, Result.RecoverySeconds,
-		       GetAverageBytesPerSecond(Result));
+		       Result.NumResends, Result.FinalErrorCm, Result.MaxKeyframesHeld, GetAverageBytesPerSecond(Result));
 	}
 }
 

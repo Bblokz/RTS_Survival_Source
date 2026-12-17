@@ -182,12 +182,12 @@ bool FRTSMoveTimelineCorrectionTest::RunTest(const FString& Parameters)
 	Prediction.AddKeyframe(MakeKeyframe(2.0, FVector(200.0, 0.0, 0.0), 20.f));
 	Prediction.AddKeyframe(MakeKeyframe(6.0, FVector(200.0, 400.0, 0.0), 20.f));
 	TestTrue(TEXT("A prediction is taken over"),
-	         Untouched.ApplyPrediction(Prediction, 2.0) == ERTSPredictionApplyResult::Applied);
+	         Untouched.ApplySentPrediction(Prediction) == ERTSPredictionApplyResult::Applied);
 	TestEqual(TEXT("The prediction replaced the keyframes from its start"), Untouched.GetNumKeyframes(), 3);
 	TestNearPosition(*this, TEXT("The prediction is followed"), Untouched.Evaluate(4.0).Position,
 	                 FVector(200.0, 200.0, 0.0), Tolerance);
 	TestTrue(TEXT("An empty prediction is refused"),
-	         Untouched.ApplyPrediction(FRTSMovePrediction(), 2.0) == ERTSPredictionApplyResult::RejectedInvalid);
+	         Untouched.ApplySentPrediction(FRTSMovePrediction()) == ERTSPredictionApplyResult::RejectedInvalid);
 	return true;
 }
 

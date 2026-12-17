@@ -89,7 +89,8 @@ namespace RTSKeyframeTestHelpers
 
 	/**
 	 * The host's side for one unit and one client, the way the game is meant to use the pieces: decide, commit
-	 * (wire form, sequence number, "what the client holds"), count what went out.
+	 * (wire form, sequence number, "what the client holds"), count what went out. Unless told otherwise the
+	 * client reports every prediction the moment it is sent, as on a line without delay or loss.
 	 */
 	struct FTestHostSender
 	{
@@ -103,6 +104,10 @@ namespace RTSKeyframeTestHelpers
 		int32 NumSends = 0;
 		int32 NumKeyframesSent = 0;
 		int32 NumRefused = 0;
+		// Sends made because a prediction stayed unreported.
+		int32 NumResends = 0;
+		// False: the test delivers the client's reports itself with FRTSKeyframeSendRules::NoteAck, or never.
+		bool bAutoAck = true;
 
 		FTestHostSender()
 		{
@@ -124,6 +129,11 @@ namespace RTSKeyframeTestHelpers
 			LastWirePrediction = WirePrediction;
 			++NumSends;
 			NumKeyframesSent += LastWirePrediction.NumKeyframes;
+			NumResends += LastDecision.Reason == ERTSKeyframeSendReason::ResendUnacked ? 1 : 0;
+			if (bAutoAck)
+			{
+				FRTSKeyframeSendRules::NoteAck(Record, WirePrediction.Epoch, WirePrediction.Sequence, State.TimeSeconds);
+			}
 			return true;
 		}
 	};

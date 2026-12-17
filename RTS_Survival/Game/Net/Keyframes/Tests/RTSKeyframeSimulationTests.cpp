@@ -1,7 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 // QA for the keyframe pieces together, on the simulation in RTSKeyframeSimulationHarness.h: a known route, a
-// route the host only knows the velocity of, a range of speeds, and a line that delays and loses a prediction.
+// route the host only knows the velocity of (with the true turn rate, and with only a transform), a range of
+// speeds, and a line that delays and loses a prediction. Lines that lose and delay more are in
+// RTSKeyframeSimulationLossTests.cpp.
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
 #include "Misc/AutomationTest.h"
@@ -10,21 +12,30 @@
 
 namespace RTSKeyframeSimulationTestsPrivate
 {
-	// The client's clock needs its first packet: the first frames have nothing to measure.
-	constexpr int32 MinMeasuredFrames = 3500;
-	// The client draws 0.1 s behind, so for the first 0.1 s it shows the unit at its first position.
-	constexpr int32 MaxBeforeFirstFrames = 8;
-	constexpr double SquareRootOfTwo = 1.41421356;
-
-	/** What every run must show whatever the route knowledge: the client drew the unit and lost no keyframe. */
-	void TestRunWasMeasured(FAutomationTestBase& Test, const RTSKeyframeSimulationHarness::FSimResult& Result)
+	/** The numbers one run without a known route may not pass. */
+	struct FVelocityOnlyBounds
 	{
-		Test.TestTrue(TEXT("The client drew the unit for nearly the whole run"),
-		              Result.NumMeasuredFrames >= MinMeasuredFrames);
-		Test.TestTrue(TEXT("Something was sent"), Result.NumKeyframes > 0);
-		RTSKeyframeTestHelpers::TestAtMost(Test, TEXT("Only the first frames are drawn before the first keyframe"),
-		                                   Result.NumBeforeFirstFrames, MaxBeforeFirstFrames);
-		Test.TestEqual(TEXT("The client never lost a keyframe it was drawing from"), Result.NumDroppedNeeded, 0);
+		double MaxErrorCm = 0.0;
+		double MaxPopCm = 0.0;
+		double MaxYawErrorDegrees = 0.0;
+		int32 MaxKeyframes = 0;
+	};
+
+	void TestVelocityOnlyRun(FAutomationTestBase& Test, const RTSKeyframeSimulationHarness::FSimResult& Result,
+	                         const FVelocityOnlyBounds& Bounds)
+	{
+		using namespace RTSKeyframeTestHelpers;
+		RTSKeyframeSimulationHarness::TestRunWasMeasured(Test, Result, RTSKeyframeSimulationHarness::SimulatedSeconds);
+		TestAtMost(Test, TEXT("Without a known route the drawn unit stays near the real one"), Result.MaxErrorCm,
+		           Bounds.MaxErrorCm);
+		TestAtMost(Test, TEXT("Without a known route a correction does not make the drawn unit jump"), Result.MaxPopCm,
+		           Bounds.MaxPopCm);
+		TestAtMost(Test, TEXT("Without a known route the drawn unit faces nearly like the real one"),
+		           Result.MaxYawErrorDegrees, Bounds.MaxYawErrorDegrees);
+		TestAtMost(Test, TEXT("A minute without a known route still costs few keyframes"), Result.NumKeyframes,
+		           Bounds.MaxKeyframes);
+		Test.TestEqual(TEXT("The client never ran out of prediction while the unit drove"), Result.NumHeldFrames, 0);
+		Test.TestEqual(TEXT("On a line that loses nothing, nothing is sent twice"), Result.NumResends, 0);
 	}
 }
 
@@ -47,7 +58,8 @@ bool FRTSKeyframeSimulationKnownPathTest::RunTest(const FString& Parameters)
 	const FSimResult Result = Simulation.Run();
 	LogResult(TEXT("RTS_NET_KEYFRAME_SIM"), Result);
 
-	TestRunWasMeasured(*this, Result);
+	TestRunWasMeasured(*this, Result, SimulatedSeconds);
+	TestEqual(TEXT("On a line that loses nothing, nothing is sent twice"), Result.NumResends, 0);
 	TestAtMost(*this, TEXT("With a known route the drawn unit stays on the real one"), Result.MaxErrorCm,
 	           MaxAllowedErrorCm);
 	TestAtMost(*this, TEXT("With a known route the drawn unit never jumps"), Result.MaxPopCm, MaxAllowedPopCm);
@@ -60,37 +72,54 @@ bool FRTSKeyframeSimulationKnownPathTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSKeyframeSimulationVelocityOnlyTest, "RTS.Net.Keyframes.Simulation.VelocityOnly",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSKeyframeSimulationVelocityYawRateGivenTest,
+                                 "RTS.Net.Keyframes.Simulation.VelocityOnlyYawRateGiven",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-bool FRTSKeyframeSimulationVelocityOnlyTest::RunTest(const FString& Parameters)
+bool FRTSKeyframeSimulationVelocityYawRateGivenTest::RunTest(const FString& Parameters)
 {
-	using namespace RTSKeyframeTestHelpers;
 	using namespace RTSKeyframeSimulationHarness;
 	using namespace RTSKeyframeSimulationTestsPrivate;
-	// Every corner is a surprise. The host corrects on the next tick; the client bends towards the correction
-	// from what it draws, so it is off by less than the position tolerance plus a part of one tick of travel.
-	constexpr double MaxAllowedErrorCm = 30.0;
-	constexpr double MaxAllowedPopCm = 15.0;
-	// The yaw tolerance plus what the unit turns before the correction is drawn.
-	constexpr double MaxAllowedYawErrorDegrees = 10.0;
-	constexpr int32 MaxAllowedKeyframes = 60;
+	// The host knows the unit's velocity and its true turn rate, not its route. Every corner is a surprise: the
+	// host corrects on the next tick and the client bends towards the correction from what it draws.
+	// Bounds: 1.5 times the measured 14.99 cm, 5.76 cm and 4.53 degrees, and 47 keyframes plus a fifth.
+	FVelocityOnlyBounds Bounds;
+	Bounds.MaxErrorCm = 22.5;
+	Bounds.MaxPopCm = 8.7;
+	Bounds.MaxYawErrorDegrees = 6.8;
+	Bounds.MaxKeyframes = 56;
 
 	FKeyframeSimulation Simulation;
 	Simulation.bHostKnowsPath = false;
 	const FSimResult Result = Simulation.Run();
-	LogResult(TEXT("RTS_NET_KEYFRAME_SIM_VELOCITY_ONLY"), Result);
+	LogResult(TEXT("RTS_NET_KEYFRAME_SIM_VELOCITY_YAW_RATE_GIVEN"), Result);
+	TestVelocityOnlyRun(*this, Result, Bounds);
+	return true;
+}
 
-	TestRunWasMeasured(*this, Result);
-	TestAtMost(*this, TEXT("Without a known route the drawn unit stays near the real one"), Result.MaxErrorCm,
-	           MaxAllowedErrorCm);
-	TestAtMost(*this, TEXT("Without a known route a correction does not make the drawn unit jump"), Result.MaxPopCm,
-	           MaxAllowedPopCm);
-	TestAtMost(*this, TEXT("Without a known route the drawn unit faces nearly like the real one"),
-	           Result.MaxYawErrorDegrees, MaxAllowedYawErrorDegrees);
-	TestAtMost(*this, TEXT("A minute without a known route still costs few keyframes"), Result.NumKeyframes,
-	           MaxAllowedKeyframes);
-	TestEqual(TEXT("The client never ran out of prediction while the unit drove"), Result.NumHeldFrames, 0);
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSKeyframeSimulationVelocityYawRateMeasuredTest,
+                                 "RTS.Net.Keyframes.Simulation.VelocityOnlyYawRateMeasured",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSKeyframeSimulationVelocityYawRateMeasuredTest::RunTest(const FString& Parameters)
+{
+	using namespace RTSKeyframeSimulationHarness;
+	using namespace RTSKeyframeSimulationTestsPrivate;
+	// The host knows only what a transform gives: position, yaw and velocity. The turn rate is measured by the
+	// rules, which costs a correction more per corner: the first one of a turn predicts no turn yet.
+	// Bounds: 1.5 times the measured 14.99 cm, 5.76 cm and 4.53 degrees, and 69 keyframes plus a fifth.
+	FVelocityOnlyBounds Bounds;
+	Bounds.MaxErrorCm = 22.5;
+	Bounds.MaxPopCm = 8.7;
+	Bounds.MaxYawErrorDegrees = 6.8;
+	Bounds.MaxKeyframes = 83;
+
+	FKeyframeSimulation Simulation;
+	Simulation.bHostKnowsPath = false;
+	Simulation.bHostKnowsYawRate = false;
+	const FSimResult Result = Simulation.Run();
+	LogResult(TEXT("RTS_NET_KEYFRAME_SIM_VELOCITY_YAW_RATE_MEASURED"), Result);
+	TestVelocityOnlyRun(*this, Result, Bounds);
 	return true;
 }
 
@@ -100,36 +129,35 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSKeyframeSimulationSpeedSweepTest,
 
 bool FRTSKeyframeSimulationSpeedSweepTest::RunTest(const FString& Parameters)
 {
-	using namespace RTSKeyframeTestHelpers;
 	using namespace RTSKeyframeSimulationHarness;
 	using namespace RTSKeyframeSimulationTestsPrivate;
-	// How the corners fall on the host ticks changes with the speed; one lucky speed proves nothing.
+	// How the corners fall on the host ticks changes with the speed; one lucky speed proves nothing. The host
+	// knows the velocity only and measures the turn rate itself.
 	constexpr double SlowestSpeedCmPerSecond = 300.0;
 	constexpr double SpeedStepCmPerSecond = 100.0;
 	constexpr int32 NumSpeeds = 6;
-	// A correction is drawn from where the unit is drawn, so no frame moves the unit much further than it drove.
-	constexpr double MaxAllowedPopCm = 15.0;
+	// Per speed 1.5 times the measured error (9.98, 13.07, 10.32, 19.93, 28.23, 27.47 cm) and one-frame slide
+	// (1.39, 2.77, 2.72, 3.18, 4.11, 3.90 cm), and the measured keyframes (70, 75, 63, 63, 59, 59) plus a fifth.
+	constexpr double MaxAllowedErrorCm[NumSpeeds] = {15.0, 19.6, 15.5, 29.9, 42.3, 41.2};
+	constexpr double MaxAllowedPopCm[NumSpeeds] = {2.1, 4.2, 4.1, 4.8, 6.2, 5.9};
+	constexpr int32 MaxAllowedKeyframes[NumSpeeds] = {84, 90, 76, 76, 71, 71};
+	constexpr double MaxAllowedYawErrorDegrees = 7.7;
 	for (int32 SpeedIndex = 0; SpeedIndex < NumSpeeds; ++SpeedIndex)
 	{
 		const double Speed = SlowestSpeedCmPerSecond + SpeedIndex * SpeedStepCmPerSecond;
 		FKeyframeSimulation Simulation;
 		Simulation.bHostKnowsPath = false;
+		Simulation.bHostKnowsYawRate = false;
 		Simulation.Route.SpeedCmPerSecond = Speed;
 		const FSimResult Result = Simulation.Run();
 		LogResult(*FString::Printf(TEXT("RTS_NET_KEYFRAME_SIM_SPEED_SWEEP speed_cm_per_s=%d"),
 		                           FMath::RoundToInt32(Speed)), Result);
-
-		// A corner between two ticks: the unit is at most one tick of travel along each of the two legs away from
-		// where a straight line would have it, on top of the tolerance.
-		const double MaxAllowedErrorCm = Simulation.Host.Settings.PositionToleranceCm
-			+ Speed * HostTickSeconds * SquareRootOfTwo;
-		TestRunWasMeasured(*this, Result);
-		TestAtMost(*this, *FString::Printf(TEXT("At %.0f cm/s the drawn unit stays near the real one"), Speed),
-		           Result.MaxErrorCm, MaxAllowedErrorCm);
-		TestAtMost(*this, *FString::Printf(TEXT("At %.0f cm/s a correction does not make the drawn unit jump"), Speed),
-		           Result.MaxPopCm, MaxAllowedPopCm);
-		TestEqual(*FString::Printf(TEXT("At %.0f cm/s the client never ran out of prediction"), Speed),
-		          Result.NumHeldFrames, 0);
+		FVelocityOnlyBounds Bounds;
+		Bounds.MaxErrorCm = MaxAllowedErrorCm[SpeedIndex];
+		Bounds.MaxPopCm = MaxAllowedPopCm[SpeedIndex];
+		Bounds.MaxYawErrorDegrees = MaxAllowedYawErrorDegrees;
+		Bounds.MaxKeyframes = MaxAllowedKeyframes[SpeedIndex];
+		TestVelocityOnlyRun(*this, Result, Bounds);
 	}
 	return true;
 }
@@ -153,8 +181,10 @@ bool FRTSKeyframeSimulationSpikeAndLossTest::RunTest(const FString& Parameters)
 	constexpr int32 LostMessage = 9;
 
 	// Without the sequence rule the late prediction would wipe the newer ones and send the unit down the old
-	// line for seconds (about 15 m off). With it the cost is the corner seen 0.4 s late.
-	constexpr double MaxAllowedSpikeErrorCm = 150.0;
+	// line for seconds (about 15 m off). With it the cost is the corner seen 0.4 s late: measured 81.22 cm off
+	// and a slide of 11.93 cm in one frame. Bounds are 1.5 times that.
+	constexpr double MaxAllowedSpikeErrorCm = 122.0;
+	constexpr double MaxAllowedSpikePopCm = 18.0;
 	constexpr int32 MaxAllowedSpikeHeldFrames = 5;
 	FKeyframeSimulation SpikeSimulation;
 	SpikeSimulation.bHostKnowsPath = false;
@@ -163,18 +193,19 @@ bool FRTSKeyframeSimulationSpikeAndLossTest::RunTest(const FString& Parameters)
 	SpikeSimulation.MessageDelaySeconds = SpikeSeconds;
 	const FSimResult SpikeResult = SpikeSimulation.Run();
 	LogResult(TEXT("RTS_NET_KEYFRAME_SIM_SPIKE"), SpikeResult);
-	TestRunWasMeasured(*this, SpikeResult);
+	TestRunWasMeasured(*this, SpikeResult, SimulatedSeconds);
 	TestEqual(TEXT("The prediction that arrived after newer ones was ignored"), SpikeResult.NumStalePredictions, 1);
 	TestAtMost(*this, TEXT("A late prediction costs a late corner, not a unit on the old line"),
 	           SpikeResult.MaxErrorCm, MaxAllowedSpikeErrorCm);
+	TestAtMost(*this, TEXT("A late prediction does not make the drawn unit jump"), SpikeResult.MaxPopCm,
+	           MaxAllowedSpikePopCm);
 	TestAtMost(*this, TEXT("A late prediction does not leave the client without prediction"),
 	           SpikeResult.NumHeldFrames, MaxAllowedSpikeHeldFrames);
 
-	// The same spike and a prediction that never arrives. The host believes the client has it and sends nothing
-	// until its own rules trigger again, so the client is wrong until then: at most one prediction length.
-	const int32 MaxAllowedLossHeldFrames = FMath::RoundToInt32(
-		SpikeSimulation.Host.Settings.MaxPredictionSeconds * ClientFramesPerSecond);
-	const double MaxAllowedRecoverySeconds = SpikeSimulation.Host.Settings.MaxPredictionSeconds;
+	// The same spike and a prediction that never arrives. The client does not report it, so the host sends the
+	// unit's state again after the resend wait: the client is never off by more than the spike already cost.
+	// Without the reports it measures 1091 cm off, 2.88 s to recover and a slide of 180 cm.
+	constexpr double MaxAllowedRecoverySeconds = 0.5;
 	FKeyframeSimulation LossSimulation;
 	LossSimulation.bHostKnowsPath = false;
 	LossSimulation.Route.TurnRateDegreesPerSecond = FastTurnRateDegreesPerSecond;
@@ -183,13 +214,17 @@ bool FRTSKeyframeSimulationSpikeAndLossTest::RunTest(const FString& Parameters)
 	LossSimulation.LostMessageNumber = LostMessage;
 	const FSimResult LossResult = LossSimulation.Run();
 	LogResult(TEXT("RTS_NET_KEYFRAME_SIM_SPIKE_AND_LOSS"), LossResult);
-	TestRunWasMeasured(*this, LossResult);
+	TestRunWasMeasured(*this, LossResult, SimulatedSeconds);
 	TestEqual(TEXT("With a loss on top the late prediction is still ignored"), LossResult.NumStalePredictions, 1);
-	TestAtMost(*this, TEXT("After a lost prediction the client holds the unit for at most one prediction length"),
-	           LossResult.NumHeldFrames, MaxAllowedLossHeldFrames);
-	TestAtMost(*this, TEXT("After a lost prediction the client is right again within one prediction length"),
+	TestTrue(TEXT("The lost prediction was sent again"), LossResult.NumResends >= 1);
+	TestAtMost(*this, TEXT("A lost prediction costs no more error than the spike did"), LossResult.MaxErrorCm,
+	           MaxAllowedSpikeErrorCm);
+	TestAtMost(*this, TEXT("A lost prediction does not make the drawn unit jump"), LossResult.MaxPopCm,
+	           MaxAllowedSpikePopCm);
+	TestAtMost(*this, TEXT("After a lost prediction the client does not run out of prediction"),
+	           LossResult.NumHeldFrames, MaxAllowedSpikeHeldFrames);
+	TestAtMost(*this, TEXT("After a lost prediction the client is right again within the resend wait"),
 	           LossResult.RecoverySeconds, MaxAllowedRecoverySeconds);
-	TestTrue(TEXT("The lost prediction was noticed by the measurement"), LossResult.RecoverySeconds > 0.0);
 	return true;
 }
 

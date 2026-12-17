@@ -99,6 +99,13 @@ FVector FRTSWirePositionGrid::Unpack(const FRTSPackedPosition& Packed) const
 	return FVector(UnpackAxis(Packed.X, 0), UnpackAxis(Packed.Y, 1), UnpackAxis(Packed.Z, 2));
 }
 
+FVector FRTSWirePositionGrid::GetMaxCorner() const
+{
+	return FVector(M_Min[0] + static_cast<double>(M_MaxSteps[0]) * M_Step[0],
+	               M_Min[1] + static_cast<double>(M_MaxSteps[1]) * M_Step[1],
+	               M_Min[2] + static_cast<double>(M_MaxSteps[2]) * M_Step[2]);
+}
+
 FVector FRTSWirePositionGrid::ClampToBox(const FVector& Position, bool& bOutWasOutside) const
 {
 	bOutWasOutside = false;
@@ -222,6 +229,7 @@ FRTSMovePrediction FRTSKeyframeWire::RoundTripPrediction(const FRTSMovePredictio
 {
 	FRTSMovePrediction Result;
 	Result.Sequence = Prediction.Sequence;
+	Result.Epoch = Prediction.Epoch;
 	Result.bIsTeleport = Prediction.bIsTeleport;
 	const int32 NumKeyframes = FMath::Clamp(Prediction.NumKeyframes, 0, FRTSMovePrediction::MaxKeyframes);
 	for (int32 Index = 0; Index < NumKeyframes; ++Index)

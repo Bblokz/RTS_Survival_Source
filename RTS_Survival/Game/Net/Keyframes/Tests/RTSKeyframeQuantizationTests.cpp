@@ -276,15 +276,17 @@ bool FRTSKeyframeQuantizeInfiniteStepTest::RunTest(const FString& Parameters)
 	Prediction.AddKeyframe(MakeKeyframe(10.0, Inside, 0.f));
 	Prediction.AddKeyframe(MakeKeyframe(11.0, Above, 0.f));
 	Prediction.Sequence = 4711;
+	Prediction.Epoch = 201;
 	Prediction.bIsTeleport = true;
 	FRTSKeyframePackReport PredictionReport;
 	const FRTSMovePrediction OnWire = FRTSKeyframeWire::RoundTripPrediction(Prediction, Grid, &PredictionReport);
 	TestTrue(TEXT("A prediction with one keyframe outside the box reports it"), PredictionReport.bPositionOutsideBox);
 	TestEqual(TEXT("A prediction keeps its sequence number over the wire"), static_cast<int32>(OnWire.Sequence), 4711);
+	TestEqual(TEXT("A prediction keeps its epoch over the wire"), static_cast<int32>(OnWire.Epoch), 201);
 	TestTrue(TEXT("A prediction keeps its teleport flag over the wire"), OnWire.bIsTeleport);
-	// 16 bits of sequence, the teleport flag and 2 bits of count, then 96 bits per keyframe.
-	TestEqual(TEXT("A prediction of two keyframes is 211 bits on this map"),
-	          FRTSKeyframeWire::GetPredictionBits(Grid, 2), 211);
+	// 16 bits of sequence, 8 of epoch, the teleport flag and 2 bits of count, then 96 bits per keyframe.
+	TestEqual(TEXT("A prediction of two keyframes is 219 bits on this map"),
+	          FRTSKeyframeWire::GetPredictionBits(Grid, 2), 219);
 	return true;
 }
 

@@ -6,6 +6,7 @@ namespace RTSMoveTimelinePrivate
 {
 	// Half of the 16-bit sequence range: a sequence less than this far ahead counts as newer.
 	constexpr uint16 SequenceHalfRange = 0x8000;
+	constexpr uint8 EpochHalfRange = 0x80;
 
 	bool GetIsFiniteKeyframe(const FRTSMoveKeyframe& Keyframe)
 	{
@@ -66,6 +67,34 @@ namespace RTSMoveTimelinePrivate
 		Sample.bIsValid = true;
 		return Sample;
 	}
+
+	FRTSMoveKeyframe MakeKeyframeOf(const double TimeSeconds, const FRTSMoveSample& Sample)
+	{
+		FRTSMoveKeyframe Keyframe;
+		Keyframe.TimeSeconds = TimeSeconds;
+		Keyframe.Position = Sample.Position;
+		Keyframe.YawDegrees = Sample.YawDegrees;
+		return Keyframe;
+	}
+
+	/** Where a usable prediction has the unit at a moment, by the rules of FRTSMoveTimeline::Evaluate. */
+	FRTSMoveSample EvaluatePrediction(const FRTSMovePrediction& Prediction, const double TimeSeconds)
+	{
+		int32 StartIndex = INDEX_NONE;
+		for (int32 Index = Prediction.NumKeyframes - 1; Index >= 0 && StartIndex == INDEX_NONE; --Index)
+		{
+			StartIndex = Prediction.Keyframes[Index].TimeSeconds <= TimeSeconds ? Index : INDEX_NONE;
+		}
+		if (StartIndex == INDEX_NONE)
+		{
+			return MakeHeldSample(Prediction.Keyframes[0]);
+		}
+		if (StartIndex == Prediction.NumKeyframes - 1)
+		{
+			return MakeHeldSample(Prediction.Keyframes[StartIndex]);
+		}
+		return MakeSampleBetween(Prediction.Keyframes[StartIndex], Prediction.Keyframes[StartIndex + 1], TimeSeconds);
+	}
 }
 
 bool FRTSMovePrediction::AddKeyframe(const FRTSMoveKeyframe& Keyframe)
@@ -85,11 +114,18 @@ bool FRTSMoveTimeline::GetIsSequenceNewer(const uint16 Sequence, const uint16 Th
 	return Ahead != 0 && Ahead < RTSMoveTimelinePrivate::SequenceHalfRange;
 }
 
+bool FRTSMoveTimeline::GetIsEpochNewer(const uint8 Epoch, const uint8 Than)
+{
+	const uint8 Ahead = static_cast<uint8>(Epoch - Than);
+	return Ahead != 0 && Ahead < RTSMoveTimelinePrivate::EpochHalfRange;
+}
+
 void FRTSMoveTimeline::Reset()
 {
 	M_Keyframes.Reset();
 	M_RenderTime = 0.0;
 	M_LastSequence = 0;
+	M_LastEpoch = 0;
 	bM_HasRenderTime = false;
 	bM_HasSequence = false;
 }
@@ -100,7 +136,8 @@ void FRTSMoveTimeline::NoteRenderTime(const double RenderTime)
 	{
 		return;
 	}
-	M_RenderTime = bM_HasRenderTime ? FMath::Max(M_RenderTime, RenderTime) : RenderTime;
+	// As given, not the latest seen: after a reset of the clock the drawn moment lies earlier than before.
+	M_RenderTime = RenderTime;
 	bM_HasRenderTime = true;
 }
 
@@ -165,32 +202,31 @@ bool FRTSMoveTimeline::GetCorrectionRewritesDrawnSegment(const double Correction
 	return not (bHasNext && M_Keyframes[DrawnStartIndex + 1].TimeSeconds < CorrectionTime);
 }
 
-ERTSPredictionApplyResult FRTSMoveTimeline::ApplyPrediction(const FRTSMovePrediction& Prediction,
-                                                            const double RenderTime)
+ERTSPredictionApplyResult FRTSMoveTimeline::CheckPrediction(const FRTSMovePrediction& Prediction) const
 {
 	if (not RTSMoveTimelinePrivate::GetIsUsablePrediction(Prediction))
 	{
 		return ERTSPredictionApplyResult::RejectedInvalid;
 	}
-	if (bM_HasSequence && not GetIsSequenceNewer(Prediction.Sequence, M_LastSequence))
+	if (not bM_HasSequence)
 	{
-		return ERTSPredictionApplyResult::IgnoredStale;
+		return ERTSPredictionApplyResult::Applied;
 	}
-	NoteRenderTime(RenderTime);
-	if (Prediction.bIsTeleport)
-	{
-		M_Keyframes.Reset();
-	}
-	else if (GetCorrectionRewritesDrawnSegment(Prediction.Keyframes[0].TimeSeconds))
-	{
-		// Pin what is drawn right now as a keyframe, so the past of the drawn path stays where it was shown.
-		const FRTSMoveSample Drawn = Evaluate(M_RenderTime);
-		FRTSMoveKeyframe DrawnKeyframe;
-		DrawnKeyframe.TimeSeconds = M_RenderTime;
-		DrawnKeyframe.Position = Drawn.Position;
-		DrawnKeyframe.YawDegrees = Drawn.YawDegrees;
-		CorrectFrom(DrawnKeyframe);
-	}
+	// The epoch goes before the sequence number, and before the teleport flag: a late prediction of an older
+	// stay must not wipe a newer one, flagged or not.
+	const bool bIsNewer = Prediction.Epoch == M_LastEpoch
+		                      ? GetIsSequenceNewer(Prediction.Sequence, M_LastSequence)
+		                      : GetIsEpochNewer(Prediction.Epoch, M_LastEpoch);
+	return bIsNewer ? ERTSPredictionApplyResult::Applied : ERTSPredictionApplyResult::IgnoredStale;
+}
+
+bool FRTSMoveTimeline::GetStartsAfresh(const FRTSMovePrediction& Prediction) const
+{
+	return Prediction.bIsTeleport || (bM_HasSequence && Prediction.Epoch != M_LastEpoch);
+}
+
+ERTSPredictionApplyResult FRTSMoveTimeline::StorePrediction(const FRTSMovePrediction& Prediction)
+{
 	bool bDroppedNeeded = false;
 	for (int32 Index = 0; Index < Prediction.NumKeyframes; ++Index)
 	{
@@ -200,8 +236,91 @@ ERTSPredictionApplyResult FRTSMoveTimeline::ApplyPrediction(const FRTSMovePredic
 		bDroppedNeeded = bDroppedNeeded || Result == ERTSKeyframeAddResult::AddedDroppedNeeded;
 	}
 	M_LastSequence = Prediction.Sequence;
+	M_LastEpoch = Prediction.Epoch;
 	bM_HasSequence = true;
 	return bDroppedNeeded ? ERTSPredictionApplyResult::AppliedDroppedNeeded : ERTSPredictionApplyResult::Applied;
+}
+
+bool FRTSMoveTimeline::GetNeedsBlend(const FRTSMovePrediction& Prediction, const double BlendEndTime) const
+{
+	const double FirstTime = Prediction.Keyframes[0].TimeSeconds;
+	if (not (FirstTime < BlendEndTime))
+	{
+		return false;
+	}
+	// The moment the prediction takes over from what is held: where a jump would show.
+	const double JumpTime = FMath::Max(FirstTime, M_RenderTime);
+	const FRTSMoveSample Held = Evaluate(JumpTime);
+	const FRTSMoveSample Corrected = RTSMoveTimelinePrivate::EvaluatePrediction(Prediction, JumpTime);
+	const double JumpCm = FVector::Dist(Corrected.Position, Held.Position);
+	const float TurnDegrees = FMath::Abs(FRotator3f::NormalizeAxis(Corrected.YawDegrees - Held.YawDegrees));
+	return JumpCm > BlendMinJumpCm || TurnDegrees > BlendMinTurnDegrees;
+}
+
+ERTSPredictionApplyResult FRTSMoveTimeline::BlendIn(const FRTSMovePrediction& Prediction, const double BlendEndTime)
+{
+	using namespace RTSMoveTimelinePrivate;
+	const FRTSMoveKeyframe DrawnKeyframe = MakeKeyframeOf(M_RenderTime, Evaluate(M_RenderTime));
+	const FRTSMoveKeyframe BlendEndKeyframe = MakeKeyframeOf(BlendEndTime,
+	                                                         EvaluatePrediction(Prediction, BlendEndTime));
+	bool bDroppedNeeded = CorrectFrom(DrawnKeyframe) == ERTSKeyframeAddResult::AddedDroppedNeeded;
+	bDroppedNeeded = AddKeyframe(BlendEndKeyframe) == ERTSKeyframeAddResult::AddedDroppedNeeded || bDroppedNeeded;
+	for (int32 Index = 0; Index < Prediction.NumKeyframes; ++Index)
+	{
+		if (Prediction.Keyframes[Index].TimeSeconds > BlendEndTime)
+		{
+			bDroppedNeeded = AddKeyframe(Prediction.Keyframes[Index]) == ERTSKeyframeAddResult::AddedDroppedNeeded
+				|| bDroppedNeeded;
+		}
+	}
+	M_LastSequence = Prediction.Sequence;
+	M_LastEpoch = Prediction.Epoch;
+	bM_HasSequence = true;
+	return bDroppedNeeded ? ERTSPredictionApplyResult::AppliedDroppedNeeded : ERTSPredictionApplyResult::Applied;
+}
+
+ERTSPredictionApplyResult FRTSMoveTimeline::ApplyPrediction(const FRTSMovePrediction& Prediction,
+                                                            const double RenderTime, const double MinBlendSeconds)
+{
+	const ERTSPredictionApplyResult CheckResult = CheckPrediction(Prediction);
+	if (CheckResult != ERTSPredictionApplyResult::Applied)
+	{
+		return CheckResult;
+	}
+	NoteRenderTime(RenderTime);
+	if (GetStartsAfresh(Prediction))
+	{
+		M_Keyframes.Reset();
+	}
+	if (M_Keyframes.IsEmpty() || not bM_HasRenderTime)
+	{
+		return StorePrediction(Prediction);
+	}
+	const bool bCanBlend = MinBlendSeconds > 0.0 && FMath::IsFinite(MinBlendSeconds);
+	if (bCanBlend && GetNeedsBlend(Prediction, M_RenderTime + MinBlendSeconds))
+	{
+		return BlendIn(Prediction, M_RenderTime + MinBlendSeconds);
+	}
+	if (GetCorrectionRewritesDrawnSegment(Prediction.Keyframes[0].TimeSeconds))
+	{
+		// Pin what is drawn right now as a keyframe, so the past of the drawn path stays where it was shown.
+		CorrectFrom(RTSMoveTimelinePrivate::MakeKeyframeOf(M_RenderTime, Evaluate(M_RenderTime)));
+	}
+	return StorePrediction(Prediction);
+}
+
+ERTSPredictionApplyResult FRTSMoveTimeline::ApplySentPrediction(const FRTSMovePrediction& Prediction)
+{
+	const ERTSPredictionApplyResult CheckResult = CheckPrediction(Prediction);
+	if (CheckResult != ERTSPredictionApplyResult::Applied)
+	{
+		return CheckResult;
+	}
+	if (GetStartsAfresh(Prediction))
+	{
+		M_Keyframes.Reset();
+	}
+	return StorePrediction(Prediction);
 }
 
 FRTSMoveSample FRTSMoveTimeline::Evaluate(const double TimeSeconds) const
