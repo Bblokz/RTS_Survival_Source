@@ -7,10 +7,11 @@
 class AActor;
 
 /**
- * @brief Gives the player's vehicles and team weapons their team colour: writes it to custom primitive data 4-7 of every
- * primitive of the unit and its child actors (turrets), where the German materials (MF_TeamColor_CamoSwap,
- * MF_TeamColor_GreyGlaze) show it. Called from ATankMaster::BeginPlay, ATeamWeapon (BeginPlay, owner changes) and
- * ACPPTurretsMaster::SetOwningPlayer (guns on building expansions, which no unit colours).
+ * @brief Gives the player's vehicles, team weapons and aircraft their team colour: writes it to custom primitive data 4-7
+ * of every primitive of the unit and its child actors (turrets), where the German materials (MF_TeamColor_CamoSwap,
+ * MF_TeamColor_GreyGlaze) and the Soviet aircraft (MF_TeamColor_MaskGlaze) show it. Called from ATankMaster::BeginPlay,
+ * ATeamWeapon (BeginPlay, owner changes), AAircraftMaster::BeginPlay and ACPPTurretsMaster::SetOwningPlayer (guns on
+ * building expansions, which no unit colours).
  * Alpha 0, the default, keeps every camo exactly as authored. See Docs/Rendering/TeamColorShaders.md.
  */
 class FRTS_TeamColor

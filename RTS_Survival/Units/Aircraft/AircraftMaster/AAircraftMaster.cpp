@@ -19,6 +19,7 @@
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
@@ -179,6 +180,8 @@ void AAircraftMaster::BeginPlay()
 	// Make sure the aircraft weapon knows if we are airborne or landed.
 	BeginPlay_PropagateStateToWpAndAnimInst();
 	BeginPlay_SetupWeaponHitCollision();
+	// The player's aircraft show the team colour on their red paint (MF_TeamColor_MaskGlaze); others stay as authored.
+	FRTS_TeamColor::ApplyPlayerTeamColorToActor(this);
 	BeginPlay_InitTerrainFollow();
 	if (ensure(GetIsValidTargetAcquisition()))
 	{

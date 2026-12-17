@@ -41,7 +41,8 @@ struct FTWTeamColorBxpTestSubject
  * @brief Headless check that team weapons carry the player's team colour (-TeamWeaponTeamColorTest -TWTCAt=X,Y):
  * spawns German team weapon squads for the player with a colour picked, reads custom primitive data 4-7 on the gun,
  * gives the gun to another player (colour must clear) and back (colour must return). Also spawns the Pak 38 building
- * expansion for the player and for an AI player and checks its turret the same way. Logs RTS_TWTC lines and exits.
+ * expansion for the player and for an AI player and checks its turret the same way, and a Soviet aircraft (Yak-3) for
+ * both: coloured for the player, uncoloured for the AI. Logs RTS_TWTC lines and exits.
  * Run with Tools/TeamColor/run_team_weapon_team_color_test.sh. See Docs/Rendering/TeamColorShaders.md.
  */
 UCLASS()
@@ -66,6 +67,13 @@ private:
 	void TickSubject(FTWTeamColorTestSubject& Subject);
 	void SpawnBxpSubjects(const FVector& Centre);
 	void TickBxpSubject(FTWTeamColorBxpTestSubject& Subject);
+
+	/**
+	 * @brief Aircraft get their colour in AAircraftMaster::BeginPlay: spawns one for the player and one for an AI
+	 * player (owner set before BeginPlay) and checks the colour right away.
+	 * @param Centre Where the two aircraft are spawned, side by side.
+	 */
+	void CheckAircraftSubjects(const FVector& Centre);
 
 	/**
 	 * @brief A gun on a building expansion has no unit to colour it; checks its turret follows the expansion's owner.

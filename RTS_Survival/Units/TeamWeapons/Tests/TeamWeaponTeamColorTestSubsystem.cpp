@@ -42,6 +42,12 @@ namespace TeamWeaponTeamColorTestPrivate
 	// Game seconds the expansion gets before its turret is checked: its weapons resolve their player in BeginPlay.
 	constexpr float BxpSettleGameSeconds = 3.f;
 	constexpr float BxpRowOffset = 3000.f;
+	// A Soviet aircraft (Yak-3, M_RusStrike_Airframe with MF_TeamColor_MaskGlaze): AAircraftMaster writes the colour in
+	// BeginPlay, so it is checked right after the spawn, for the player and for an AI player.
+	const TCHAR* const AircraftClass =
+		TEXT("/Game/RTS_Survival/Blueprints/Aircraft/RusAircraft/Yastreb/Rus_Yak3_Aircraft.Rus_Yak3_Aircraft_C");
+	constexpr float AircraftRowOffset = 6000.f;
+	constexpr float AircraftSpawnHeight = 1500.f;
 	// The faction menu's Red swatch.
 	const FLinearColor TestTeamColor(0.80f, 0.02f, 0.02f, 1.f);
 	constexpr uint8 PlayerIndex = 1;
@@ -215,7 +221,39 @@ void UTeamWeaponTeamColorTestSubsystem::SpawnSubjects(const FVector& Centre)
 		M_Subjects.Add(Subject);
 	}
 	SpawnBxpSubjects(Centre + FVector(BxpRowOffset, 0.f, 0.f));
+	CheckAircraftSubjects(Centre + FVector(AircraftRowOffset, 0.f, AircraftSpawnHeight));
 	M_SpawnGameSeconds = GetGameSeconds();
+}
+
+void UTeamWeaponTeamColorTestSubsystem::CheckAircraftSubjects(const FVector& Centre)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	UClass* const AircraftUnitClass = LoadClass<AActor>(nullptr, AircraftClass);
+	const uint8 Owners[] = {PlayerIndex, OtherPlayerIndex};
+	int32 SlotIndex = 0;
+	for (const uint8 Owner : Owners)
+	{
+		const FString Name = FString::Printf(TEXT("Yak3_player%d"), Owner);
+		const FTransform SpawnTransform(Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f));
+		++SlotIndex;
+		AActor* const Aircraft = IsValid(AircraftUnitClass)
+			                         ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+				                         *GetWorld(), AircraftUnitClass, SpawnTransform, Owner,
+				                         ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
+			                         : nullptr;
+		if (not IsValid(Aircraft))
+		{
+			Check(false, Name, TEXT("spawned"), AircraftClass);
+			continue;
+		}
+		const bool bIsPlayerAircraft = Owner == PlayerIndex;
+		int32 MeshCount = 0;
+		const int32 Matching = CountMeshesWithColor(
+			*Aircraft, bIsPlayerAircraft ? M_TeamColor : FLinearColor::Transparent, MeshCount);
+		Check(MeshCount > 0 && Matching == MeshCount, Name,
+		      bIsPlayerAircraft ? TEXT("player_aircraft_has_color") : TEXT("ai_aircraft_has_no_color"),
+		      FString::Printf(TEXT("meshes=%d matching=%d"), MeshCount, Matching));
+	}
 }
 
 void UTeamWeaponTeamColorTestSubsystem::SpawnBxpSubjects(const FVector& Centre)

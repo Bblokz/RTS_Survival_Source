@@ -36,8 +36,9 @@ skipped. `FRTS_TeamColor` does not even write the primitive data while the colou
 3. In a mission every `ATankMaster` owned by player 1 writes the colour to custom primitive data 4-7 of all its
    primitives and of its child actors (turrets) in `BeginPlay`, right after the faction flag (index 0) is set.
 
-Same reach as the faction flags: nomadic trucks and harvesters are tank masters, so they are covered; aircraft,
-buildings, wrecks and parts attached after `BeginPlay` are not. Team weapons are covered since 2026-12-09 (next section).
+Same reach as the faction flags: nomadic trucks and harvesters are tank masters, so they are covered; buildings, wrecks
+and parts attached after `BeginPlay` are not. Team weapons are covered since 2026-12-09 and the Soviet aircraft since
+2026-12-17 (sections below).
 
 ### Team weapons (2026-12-09)
 
@@ -95,6 +96,37 @@ SdKfz 251 mortar, which now take the glaze too. Wheels keep their own materials 
 Splice: `Tools/TeamColor/rollout_team_weapon_team_color.py` (headless; inventory and texture export:
 `inventory_team_weapon_materials.py`, `inspect_team_weapon_targets.py`). Captures: `team_weapon_team_colors.txt`
 through `run_team_color_capture.sh`.
+
+### Soviet aircraft (2026-12-17)
+
+The Soviet airframes were designed with red highlights over white or light paint: cowl rings, fuselage bands, wing
+tips, tail and the Pe-2 / Pe-8 wing sweeps. The owner picked (2026-12-17, "Go with A but keep the stars red"): that red
+paint takes the player's team colour; the red stars stay red as insignia, and so does the Pe-8's red slogan.
+
+- `AAircraftMaster::BeginPlay` calls `FRTS_TeamColor::ApplyPlayerTeamColorToActor` (player 1 only; AI aircraft and
+  "Camo" stay as authored). Aircraft never change owner, so there is no refresh.
+- `MF_TeamColor_MaskGlaze` (same folder as CamoSwap): the same gamma-space overlay with lift (`TC_MaskLift` 0.25) as
+  CamoSwap / GreyGlaze, weighted by a baked mask instead of a colour key, `TC_Strength` 0.95 like a repainted camo band.
+  Alpha 0 returns the texture bit for bit.
+- Why a baked mask: a chroma key cannot tell a star from a band. The masks are baked offline by
+  `Tools/AircraftTeamColor/make_masks.py` from each diffuse: red paint (r > 1.8 g, r > 1.6 b, chroma > 0.12), with
+  panel lines and rivets inside the bands filled in; red components shaped like a star (solidity < 0.72) and small red
+  components that do not reach a UV island edge (lettering, numbers) are left out; bare metal (metallic > 0.5) too.
+  The overlay keeps the paint's brightness, so seams, chips and grime still show.
+- Assets: `T_<Aircraft>_TeamMask` next to each aircraft's textures (linear, Masks compression, power of two: 2048 for
+  Su-2 / Yak-3 / MiG-21 / Po-2, 1024 for Pe-2 / Pe-8), sampled with the diffuse's UV0 through a `TeamMask` texture
+  parameter. `M_RusStrike_Airframe` (shared by Su-2, Yak-3, MiG-21) defaults it to `T_TeamMask_None` (4x4 black, in the
+  TeamColor folder; the engine's Black is an sRGB colour texture and fails a Masks sampler, which broke the material in
+  the first try) and `MI_Su2`, `MI_Yak3`, `MI_MiG21` set their own. `M_PO2`, `M_PE2` and `M_PE8` sample their mask
+  directly. The Pe-2 and Po-2 propellers (`M_PE2`) and the Pe-8 propellers (`M_PE8`) share their frame's texture and mask.
+- Not covered: the Il-2 (`M_SturmovicAtlas`, also on the Su-2 / Yak-3 / MiG-21 propellers): its camo has no red but the
+  stars, so nothing changes. The Su-2 attack variant's NS-37 pods (`MI_Su2_NS37Pod`) keep their own texture.
+- Tools (`Tools/AircraftTeamColor`, README): `ue_air_inventory.py` (materials and PBR channels), `make_masks.py`,
+  `ue_air_team_color.py` (function, mask import, splice; headless, safe to re-run), `capture_sheet.py`.
+- Checks: in-game captures in Default / Red / Blue / Yellow (`Saved/AircraftTeamColor/analysis/ingame_RtsCamera.jpg`):
+  the red paint follows the colour, stars and the slogan stay red, Default shows the stock paint. Delivery:
+  `run_team_weapon_team_color_test.sh` now also spawns a Yak-3 for player 1 (4/4 meshes coloured) and player 2 (none),
+  12/12 PASS on 2026-12-17.
 
 ### Which band is repainted
 
