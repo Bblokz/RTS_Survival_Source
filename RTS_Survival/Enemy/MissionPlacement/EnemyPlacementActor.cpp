@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyPlacementActor.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BillboardComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -170,6 +171,11 @@ TArray<FVector> AEnemyPlacementActor::GetWorldPoints(const TArray<FVector>& Loca
 
 void AEnemyPlacementActor::WaitForEnemyAI(const float DelaySeconds)
 {
+	// A client runs no enemy placement: waves, convoys, drops and sorties are spawned by the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	M_EnemyAIReadyRetryCount = 0;
 	ScheduleEnemyAIReadyCheck(FMath::Max(DelaySeconds, EnemyPlacementActorConstants::MinReadyDelaySeconds));
 }

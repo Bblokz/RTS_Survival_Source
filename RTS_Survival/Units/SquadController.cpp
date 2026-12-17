@@ -1544,6 +1544,15 @@ void ASquadController::BeginPlay()
 		return;
 	}
 
+	// A client spawns no soldiers of its own: its squad stays in the state of a squad that is still loading
+	// until the soldiers of the host's squad arrive.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// Without soldiers there is nothing to follow or animate; a team weapon would ask for its gun every frame.
+		SetActorTickEnabled(false);
+		return;
+	}
+
 	// Start loading the squad units asynchronously
 	LoadSquadUnitsAsync();
 }
@@ -1622,6 +1631,11 @@ bool ASquadController::GetCanCaptureUnits()
 void ASquadController::SetSquadStartGameAction(AActor* TargetActor, const FVector TargetLocation,
                                                const EAbilityID StartGameAbility)
 {
+	// A client's squad never finishes loading and gives itself no order: the action would wait forever.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	M_SquadStartGameAction.InitStartGameAction(StartGameAbility, TargetActor, TargetLocation, this);
 }
 
@@ -3613,6 +3627,11 @@ void ASquadController::SetSquadUnitsCanBeSelected(const bool bCanBeSelected)
 
 void ASquadController::StartPickupWeapon(AWeaponPickup* TargetWeaponItem)
 {
+	// A client takes no weapon from the map: the pickup stays until the host removes it.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	// TargetWeaponItem == pickup item saved at this squad controller has already been checked at the item itself.
 	if (not GetIsValidRTSComponent() || not GetIsValidWeaponPickup(TargetWeaponItem))
 	{

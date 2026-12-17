@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FreezeStrikeSubsystem.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Kismet/GameplayStatics.h"
 #include "Containers/Ticker.h"
 
@@ -550,6 +551,11 @@ bool UFreezeStrikeSubsystem::TryGetDebugFallbackTarget(FVector& OutTargetLocatio
 
 bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const FFreezeStrikeOrder& Order)
 {
+	// A client fires no freeze strike: false is the answer of a strike that could not start.
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return false;
+	}
 	UE_LOG(LogTemp, Display, TEXT("RTS_FREEZESTRIKE warning at (%.0f, %.0f, %.0f)"), TargetLocation.X, TargetLocation.Y,
 	       TargetLocation.Z);
 	if (not IsValid(GetWorld()))

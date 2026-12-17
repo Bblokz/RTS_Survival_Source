@@ -37,6 +37,8 @@ namespace RTSNetSmoke
 		EGateCheckOutcome Outcome = EGateCheckOutcome::Vacuous;
 	};
 
+	struct FClientSpawnWatch;
+
 	/** What the listeners of the watch count; shared with them so a late call finds valid memory. */
 	struct FClientGateWatchCounts
 	{
@@ -83,6 +85,9 @@ namespace RTSNetSmoke
 		TArray<TPair<TWeakObjectPtr<AActor>, int32>> NomadicStatusAtBegin;
 		// Amount per resource when the watch began; empty without a resource manager on this client.
 		TArray<TPair<int32, int32>> ResourceAmountsAtBegin;
+
+		// Gates 5 and 6: see RTSNetSmokeSpawnProbes.h.
+		TSharedPtr<FClientSpawnWatch> SpawnWatch;
 	};
 
 	/**
@@ -93,7 +98,7 @@ namespace RTSNetSmoke
 
 	/**
 	 * @brief Ends the watch: tries a heal, damage, a fatal hit, a kill order and a crush on the client's own units
-	 * and reports the checks of client gates 3 and 4.
+	 * and reports the checks of client gates 3 and 4, then those of gates 5 and 6 (RTSNetSmokeSpawnProbes.h).
 	 * @param OutResults One entry per check, in a fixed order.
 	 * @param OutNotes Findings that are no check: what the test left behind and what it could not judge.
 	 */

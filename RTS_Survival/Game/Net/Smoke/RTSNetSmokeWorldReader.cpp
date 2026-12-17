@@ -30,10 +30,18 @@ namespace RTSNetSmokeWorldReaderPrivate
 
 	EActorOrigin GetOriginOfActor(const AActor& Actor)
 	{
-		// Only a client holds actors it has no authority over: the host drives those.
-		if (Actor.GetLocalRole() != ROLE_Authority)
+		// Only a client holds proxies: actors the host drives. A map actor that does not replicate has no role at
+		// all on a client (its roles are swapped at load): that is the client's own copy, not a proxy.
+		const ENetRole LocalRole = Actor.GetLocalRole();
+		if (LocalRole == ROLE_SimulatedProxy || LocalRole == ROLE_AutonomousProxy)
 		{
 			return EActorOrigin::Replicated;
+		}
+		if (Actor.GetNetMode() == NM_Client)
+		{
+			// The client's copy of a map actor has no role. An actor with authority there was spawned by the
+			// client itself, also when that happened while the map loaded and it carries the startup mark.
+			return LocalRole == ROLE_None ? EActorOrigin::MapPlaced : EActorOrigin::Local;
 		}
 		return Actor.IsNetStartupActor() ? EActorOrigin::MapPlaced : EActorOrigin::Local;
 	}
@@ -92,7 +100,8 @@ namespace RTSNetSmokeWorldReaderPrivate
 	                        TMap<FName, int32>& InOutLocalCountPerClass, bool& bOutIsSharedKey)
 	{
 		bOutIsSharedKey = true;
-		if (Actor.IsNetStartupActor())
+		// A client's own early spawn carries the startup mark too, but the host has no actor of that name.
+		if (Actor.IsNetStartupActor() && GetOriginOfActor(Actor) != EActorOrigin::Local)
 		{
 			return FString::Printf(TEXT("M:%s"), *Actor.GetName());
 		}
@@ -130,6 +139,11 @@ namespace RTSNetSmokeWorldReaderPrivate
 			OutRow.Soldiers = Squad->GetSquadUnitsCount();
 		}
 	}
+}
+
+RTSNetSmoke::EActorOrigin RTSNetSmoke::GetActorOrigin(const AActor& Actor)
+{
+	return RTSNetSmokeWorldReaderPrivate::GetOriginOfActor(Actor);
 }
 
 const TCHAR* RTSNetSmoke::GetOriginName(const EActorOrigin Origin)

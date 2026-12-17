@@ -2,6 +2,7 @@
 
 
 #include "GlobalAbilitiesManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -1327,6 +1328,11 @@ TArray<UGlobalAbility*> UGlobalAbilitiesManager::GetAvailableEnemyGlobalAbilitie
 
 bool UGlobalAbilitiesManager::TryExecuteAbilityAtLocation(UGlobalAbility* Ability, const FVector& TargetLocation)
 {
+	// A client executes no global ability: nothing is paid and no aircraft, drop or strike is spawned.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (not IsValid(Ability) || not QueryRequirementForAbility(Ability) || not QueryCooldownForAbility(Ability))
 	{
 		return false;

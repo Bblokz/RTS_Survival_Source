@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyBaseTrenchComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -42,6 +43,11 @@ void UEnemyBaseTrenchComponent::StartBaseTrenchDigging()
 {
 	UWorld* World = GetWorld();
 	if (not Settings.bEnabled || bM_IsDigging || not IsValid(World))
+	{
+		return;
+	}
+	// A client digs no trenches: the host spawns them.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

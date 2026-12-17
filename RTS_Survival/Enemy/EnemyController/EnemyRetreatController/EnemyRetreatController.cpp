@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyRetreatController.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -84,6 +85,11 @@ void UEnemyRetreatController::StartRetreat(
 	const float TimeTillCounterAttackAfterLastRetreatingUnitReached,
 	const float MaxTimeWaitTillCounterAttack)
 {
+	// A client starts no retreat: it would remove the retreating units by itself.
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not EnsureEnemyControllerIsValid())
 	{
 		return;

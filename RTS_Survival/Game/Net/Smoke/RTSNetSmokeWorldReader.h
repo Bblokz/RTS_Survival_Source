@@ -20,7 +20,8 @@ namespace RTSNetSmoke
 	/** Where this process got an actor from. */
 	enum class EActorOrigin : uint8
 	{
-		// Loaded with the map and simulated by this process itself. On a client: a second copy of the host's actor.
+		// Loaded with the map and simulated by this process itself. On a client: a second copy of the host's actor
+		// (a map actor that does not replicate).
 		MapPlaced,
 		// Driven by the host (client only): the actor arrived through replication, or is a replicated map actor.
 		Replicated,
@@ -42,6 +43,8 @@ namespace RTSNetSmoke
 	};
 
 	const TCHAR* GetOriginName(EActorOrigin Origin);
+	/** @return Where this process got the actor from. */
+	EActorOrigin GetActorOrigin(const AActor& Actor);
 	const TCHAR* GetKindName(EUnitKind Kind);
 
 	/** One unit as this process sees it. */

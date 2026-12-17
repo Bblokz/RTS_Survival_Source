@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SovietRefineryComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
 #include "NavigationSystem.h"
@@ -126,6 +127,11 @@ void USovietRefineryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void USovietRefineryComponent::TryActivate()
 {
+	// A client activates no refinery: no unload station is spawned, no stock converted, no harvester trained.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_IsActive)
 	{
 		return;

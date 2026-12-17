@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FieldMine.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -147,6 +148,11 @@ void AFieldMine::OnMineTriggerOverlap(UPrimitiveComponent* /*OverlappedComponent
                                       UPrimitiveComponent* OtherComp, int32 /*OtherBodyIndex*/, bool /*bFromSweep*/,
                                       const FHitResult& /*SweepResult*/)
 {
+	// A client sets off no mine: the mine stays armed until the host's detonation arrives.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_HasTriggered)
 	{
 		return;

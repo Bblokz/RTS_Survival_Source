@@ -434,6 +434,11 @@ USkeletalMeshComponent* ATankMaster::GetTankMesh() const
 void ATankMaster::SetTankStartGameAction(AActor* TargetActor, const FVector TargetLocation,
                                          const FRotator EndRotation, const EAbilityID StartGameAbility)
 {
+	// A client's vehicle gives itself no order at the start of the game: orders come from the host.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	M_TankStartGameAction.InitStartGameAction(StartGameAbility, TargetActor, TargetLocation, this, EndRotation);
 }
 

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/InheritableComponentHandler.h"
@@ -114,6 +115,12 @@ AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitCla
 {
 	using namespace RTSUnitOwnerSpawningPrivate;
 	if (not IsValid(UnitClass))
+	{
+		return nullptr;
+	}
+	// A client spawns no unit of its own: units come from the host. Null is the answer for a class that cannot
+	// be spawned.
+	if (FRTSNetRole::GetIsConnectedClient(&World))
 	{
 		return nullptr;
 	}

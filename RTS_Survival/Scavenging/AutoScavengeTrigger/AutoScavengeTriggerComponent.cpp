@@ -1,4 +1,5 @@
 #include "AutoScavengeTriggerComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
@@ -79,6 +80,11 @@ void UAutoScavengeTriggerComponent::OnTriggerBeginOverlap(
 	bool /*bFromSweep*/,
 	const FHitResult& /*SweepResult*/)
 {
+	// A client gives no scavenge order by itself.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsValid(OtherActor) || OtherActor == GetOwner() || not GetIsValidScavengeableOwner())
 	{
 		return;

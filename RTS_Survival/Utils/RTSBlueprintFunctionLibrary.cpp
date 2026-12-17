@@ -2,6 +2,7 @@
 
 
 #include "RTSBlueprintFunctionLibrary.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleMountLayouts.h"
 
 #include "NavigationSystem.h"
@@ -1151,6 +1152,11 @@ void URTSBlueprintFunctionLibrary::DestroyAllTankMastersInRange(
 	{
 		return;
 	}
+	// A client removes no unit by itself.
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return;
+	}
 
 	TArray<AActor*> FoundActors;
 	UGameplayStatics::GetAllActorsOfClass(World, ATankMaster::StaticClass(), FoundActors);
@@ -1183,6 +1189,11 @@ void URTSBlueprintFunctionLibrary::DestroyAllBxpsInRange(
 
 	UWorld* World = WorldContext->GetWorld();
 	if (!World)
+	{
+		return;
+	}
+	// A client removes no building expansion by itself.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

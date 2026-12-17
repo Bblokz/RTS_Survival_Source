@@ -2,6 +2,7 @@
 
 
 #include "DestructableEnvActor.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -62,6 +63,11 @@ ADestructableEnvActor::ADestructableEnvActor(const FObjectInitializer& ObjectIni
 
 void ADestructableEnvActor::TriggerDestroyActor(ERTSDeathType DeathType)
 {
+	// A client decides no death of a prop: the host's death arrives as an event.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	OnUnitDies(DeathType);
 }
 
@@ -392,6 +398,12 @@ UWallHoleDamageComponent* ADestructableEnvActor::FindWallHoleComponentForPointHi
 float ADestructableEnvActor::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
                                         AController* EventInstigator, AActor* DamageCauser)
 {
+	// A client deals no damage to a prop: its health, chunks, holes and death come from the host. Answered as
+	// a prop that took the hit and stands (0 would be read as a kill).
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return DamageAmount;
+	}
 	if (DamageReduction > 0.1)
 	{
 		// Never below zero: a hit weaker than the reduction does nothing instead of adding health.
@@ -675,6 +687,11 @@ void ADestructableEnvActor::HandleBeginOverlap_HeavyTank(UPrimitiveComponent* Ov
 	{
 		return;
 	}
+	// A client crushes no prop by itself: its death can end a turret, spawn actors or recover a vehicle.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsOverLapDestroyByHeavyTank(OtherActor))
 	{
 		return;
@@ -707,6 +724,11 @@ void ADestructableEnvActor::HandleBeginOverlap_MediumOrHeavy(UPrimitiveComponent
                                                              const FHitResult& SweepResult)
 {
 	if (not IsValid(OtherActor))
+	{
+		return;
+	}
+	// A client crushes no prop by itself: its death can end a turret, spawn actors or recover a vehicle.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -743,6 +765,11 @@ void ADestructableEnvActor::HandleBeginOverlap_AnyTank(UPrimitiveComponent* Over
                                                        const FHitResult& SweepResult)
 {
 	if (not IsValid(OtherActor))
+	{
+		return;
+	}
+	// A client crushes no prop by itself: its death can end a turret, spawn actors or recover a vehicle.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

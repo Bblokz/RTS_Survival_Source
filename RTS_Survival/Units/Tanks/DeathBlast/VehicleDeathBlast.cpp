@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "VehicleDeathBlast.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/OverlapResult.h"
@@ -79,6 +80,11 @@ FVehicleDeathBlastResult FVehicleDeathBlast::Explode(ATankMaster& Vehicle, const
 	UWorld* World = Vehicle.GetWorld();
 	const URTSComponent* VehicleRTSComponent = Vehicle.GetRTSComponent();
 	if (not Settings->bEnabled || not IsValid(World) || not IsValid(VehicleRTSComponent))
+	{
+		return Result;
+	}
+	// A client hurts and knocks down nobody by itself: the blast is the host's.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return Result;
 	}

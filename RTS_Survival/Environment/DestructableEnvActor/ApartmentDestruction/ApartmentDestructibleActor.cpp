@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "ApartmentDestructibleActor.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "ApartmentFootprintNavModifier.h"
 #include "ApartmentGarrisonSelectable.h"
@@ -622,6 +623,11 @@ void AApartmentDestructibleActor::OnCrushSensorBeginOverlap(UPrimitiveComponent*
                                                             int32 OtherBodyIndex, bool bFromSweep,
                                                             const FHitResult& SweepResult)
 {
+	// A client crushes no part of the building by itself: the host decides every break.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetPassesCrushGate(OtherActor))
 	{
 		return;
@@ -726,6 +732,11 @@ float AApartmentDestructibleActor::TakeDamage(float DamageAmount, FDamageEvent c
 {
 	// Never return 0: weapons read that as a kill, and this building has no single moment of death.
 	const float ReportedDamage = FMath::Max(DamageAmount, UE_KINDA_SMALL_NUMBER);
+	// A client deals no damage to the building: the host decides every break.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return ReportedDamage;
+	}
 	if (DamageAmount <= 0.f || not GetIsValidGeometryCollection())
 	{
 		return ReportedDamage;

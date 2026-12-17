@@ -1,4 +1,5 @@
 ﻿#include "FRTS_Collapse.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/AssetManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -409,6 +410,13 @@ void FRTS_Collapse::SpawnActorsFromContext(TSharedPtr<FOnDestroySpawnActorsConte
 	UWorld* World = Owner->GetWorld();
 	if (!World)
 	{
+		return;
+	}
+	// A client spawns no wreck or remnant of its own: only the effects of the collapse play there.
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+		SpawnCollapseVFX(Context->CollapseFX, World, Owner->GetActorLocation());
+		SpawnCollapseSFX(Context->CollapseFX, World, Owner->GetActorLocation());
 		return;
 	}
 

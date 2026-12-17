@@ -7,6 +7,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "RTSNetSmokeSpawnProbes.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActorHealth/DestructableActorHealth.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/GarrisonableBuilding/GarrisonableBuilding.h"
@@ -463,6 +464,8 @@ void RTSNetSmoke::BeginClientGateWatch(UWorld& World, FClientGateWatch& Watch)
 	Watch.World = &World;
 	Watch.Counts = MakeShared<FClientGateWatchCounts>();
 	Watch.Counts->bIsWatching = true;
+	Watch.SpawnWatch = MakeShared<FClientSpawnWatch>();
+	BeginClientSpawnWatch(World, *Watch.SpawnWatch);
 	const TSharedPtr<FClientGateWatchCounts> Counts = Watch.Counts;
 	const TWeakObjectPtr<UWorld> WeakWorld(&World);
 	Watch.DamageAppliedHandle = FDamageMapTestHooks::OnDamageApplied().AddLambda(
@@ -551,6 +554,10 @@ void RTSNetSmoke::ReleaseClientGateWatch(FClientGateWatch& Watch)
 		World->RemoveOnActorDestroyedHandler(Watch.ActorDestroyedHandle);
 	}
 	Watch.ActorDestroyedHandle.Reset();
+	if (Watch.SpawnWatch.IsValid())
+	{
+		ReleaseClientSpawnWatch(*Watch.SpawnWatch);
+	}
 }
 
 void RTSNetSmoke::EndClientGateWatch(UWorld& World, FClientGateWatch& Watch, TArray<FGateCheckResult>& OutResults,
@@ -569,12 +576,19 @@ void RTSNetSmoke::EndClientGateWatch(UWorld& World, FClientGateWatch& Watch, TAr
 		{
 			OutResults.Add(MakeResult(Name, EGateCheckOutcome::Vacuous, NotBegun));
 		}
+		for (const FString& Name : GetSpawnAndOverlapCheckNames())
+		{
+			OutResults.Add(MakeResult(*Name, EGateCheckOutcome::Vacuous, NotBegun));
+		}
 		return;
 	}
 
 	// ---- Gate 3: what happened by itself, read before the client tries anything.
 	// The listeners stop here, so what the client tries below is not counted as "by itself".
 	ReleaseClientGateWatch(Watch);
+	// Gate 5 is read here too, before the client's own tries; its results are reported after those of gate 4.
+	TArray<FGateCheckResult> SpawnResults;
+	JudgeClientSpawning(World, *Watch.SpawnWatch, SpawnResults);
 	const FClientGateWatchCounts& Counts = *Watch.Counts;
 	// Died: the death path ran (still in the world as a dead unit, or removed after its death). A unit that was
 	// removed while it still counted as alive did not die; that is spawning and despawning, reported as a note.
@@ -636,7 +650,8 @@ void RTSNetSmoke::EndClientGateWatch(UWorld& World, FClientGateWatch& Watch, TAr
 		                Counts.RemovedWhileAlive)));
 	OutNotes.Add(FString::Printf(
 		TEXT("client_units_removed_without_death=%d (taken out of the world while alive: no death was decided, "
-			"so no gate 3 failure; spawning and despawning is gate 5)"), Counts.RemovedWhileAlive));
+			"so no gate 3 failure; judged by gate5_no_gameplay_actor_removed_on_client_by_itself)"),
+		Counts.RemovedWhileAlive));
 	OutNotes.Add(FString::Printf(
 		TEXT("client_units_with_changed_max_health=%d (their health was rescaled with the maximum; not judged "
 			"by the health checks)"), MaxHealthChanged));
@@ -725,6 +740,12 @@ void RTSNetSmoke::EndClientGateWatch(UWorld& World, FClientGateWatch& Watch, TAr
 		GetOutcome(ResourcesChanged > 0, bCouldWatchResources),
 		FString::Printf(TEXT("resource_manager=%d resources_watched=%d changed=%d"), ResourceManager != nullptr ? 1 : 0,
 		                Watch.ResourceAmountsAtBegin.Num(), ResourcesChanged)));
+
+	// ---- Gates 5 and 6: the client tries a removal and overlaps, last, so nothing above sees their effects.
+	FGateCheckResult OverlapResult;
+	ProbeClientRemovalAndOverlaps(World, SpawnResults, OverlapResult);
+	OutResults.Append(SpawnResults);
+	OutResults.Add(OverlapResult);
 }
 
 FString RTSNetSmoke::StartHostTimerActivity(UWorld& World)
