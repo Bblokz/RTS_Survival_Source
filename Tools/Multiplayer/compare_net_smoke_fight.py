@@ -5,8 +5,10 @@ import statistics
 import math
 import re
 from collections import Counter, defaultdict
+from fractions import Fraction
 from pathlib import Path
 
+from fight_launch_checks import assured_launches
 from fight_pose_checks import pose_checks, quiet_window
 
 
@@ -17,7 +19,7 @@ def parse(lines):
         if 'RTS_NET_SMOKE ' not in line:
             continue
         tag, _, body = line.split('RTS_NET_SMOKE ', 1)[1].partition(' ')
-        if not (tag.startswith('FIGHT_') or tag in ('SND', 'OBJ', 'OBJ_UNRESOLVED', 'EVT_OWN_FIRE', 'STRACK',
+        if not (tag.startswith('FIGHT_') or tag in ('SND', 'STATE', 'OBJ', 'OBJ_UNRESOLVED', 'EVT_OWN_FIRE', 'STRACK',
                                                      'MAP_IDS_FAILED', 'EVENT_MODE_FAILED', 'PAWN_WAIT_TIMEOUT')):
             continue
         row = dict(re.findall(r'(\w+)=([^\s]+)', body))
@@ -43,7 +45,21 @@ def peak(rows, field):
     return max(rates)
 
 
-def compare(host, client, loss=False, soldiers=300, vehicles=60):
+def burst_minimum(host, loss, count):
+    if not loss:
+        return math.ceil(count * Fraction(97, 100)), 'clean=97%'
+    states = [r for r in host['STATE'] if r.get('side') == 'host' and r.get('channel') == '1']
+    state = states[-1] if states else {}
+    sent, acked = (int(state.get(k, -1)) for k in ('settled_sent', 'settled_acked'))
+    if sent <= 0 or not 0 <= acked <= sent:
+        raise ValueError(f'batch_loss[settled_sent={sent},settled_acked={acked}]')
+    measured = Fraction(sent - acked, sent)
+    threshold = max(Fraction(85, 100), 1 - Fraction(5, 2) * measured)
+    return math.ceil(count * threshold), (f'max(85%,1-2.5*batch_loss)={float(threshold):.3%},'
+                                          f'batch_loss={sent-acked}/{sent}={float(measured):.3%}')
+
+
+def compare(host, client, loss=False, soldiers=300, vehicles=60, rendered=False):
     from compare_net_smoke_scale import (position_errors, tracks_by_key, VEHICLE_P95_CM,
                                          SOLDIER_P95_CM, percentile)
     errors, info = [], []
@@ -145,6 +161,11 @@ def compare(host, client, loss=False, soldiers=300, vehicles=60):
     if b > a and 'poll_ms' in before and 'poll_ms' in after:
         poll_ms = (float(after['poll_ms'])*b - float(before['poll_ms'])*a)/(b-a)
         info.append(f"combat_poll_ms={poll_ms:.6f} burst_copy_bytes={end['copy_bytes']}")
+        if all({'post_move_ms', 'copy_ms', 'resends'} <= row.keys() for row in (before, after)):
+            post, copy, events = [(float(after[k])*b - float(before[k])*a)/(b-a)
+                                  for k in ('post_move_ms', 'copy_ms', 'events_ms')]
+            info.append(f"combat_stage_assured_ms={events-poll_ms-post:.6f} combat_copy_ms={copy:.6f} "
+                        f"combat_state_burst_ms={post-copy:.6f} resends={int(after['resends'])-int(before['resends'])}")
         if 'units_ms' in before and 'squads_ms' in after:
             units_ms, squads_ms = [(float(after[k])*b - float(before[k])*a)/(b-a)
                                    for k in ('units_ms', 'squads_ms')]
@@ -266,14 +287,19 @@ def compare(host, client, loss=False, soldiers=300, vehicles=60):
     require(abs(back - away - 30) < .5, 'camera_interval', f'{back-away:.3f}/30')
     bursts = [r for r in client['FIGHT_EVENT'] if r['type'] == '1']
     relevant = [r for r in host['FIGHT_EVENT'] if r['type'] == '1']
-    require(bursts and relevant and (loss or len(bursts) >= .97 * len(relevant)), 'bursts',
-            f'{len(bursts)}/{len(relevant)},need={math.ceil(.97*len(relevant))}')
+    minimum, formula = burst_minimum(host, loss, len(relevant))
+    info.append(f'burst_rule={formula},need={minimum}')
+    require(bursts and relevant and len(bursts) >= minimum, 'bursts',
+            f'{len(bursts)}/{len(relevant)},need={minimum},{formula}')
+    assured_launches(host, client, require, info, rendered)
     for label, code in [('shell_launch','2'), ('shell_impact','3')]:
         info.append(f'{label}={sum(k[0]==code for k in played)}/{types[code]}')
     rendered = client['FIGHT_BURST_PLAY']
     outside_render = sum(away <= float(r['stamp']) + float(r['late']) < back for r in rendered)
-    require(rendered and (loss or len(rendered) >= .97 * len(relevant)) and not outside_render,
-            'burst_playback', f'played={len(rendered)}/{len(relevant)},away={outside_render}')
+    surplus_plays = Counter(round(float(r['stamp']) * 1000) for r in rendered) - Counter(int(r['stamp']) for r in bursts)
+    require(rendered and len(rendered) >= minimum and not surplus_plays and not outside_render,
+            'burst_playback', f'played={len(rendered)}/{len(relevant)},need={minimum},{formula},'
+            f'away={outside_render},extra={sum(surplus_plays.values())}')
     death_keys = Counter(r['key'] for r in client['FIGHT_EVENT'] if r['type']=='4')
     require(death_keys == Counter(r['key'] for r in client['FIGHT_DEATH_BEGIN']), 'death_playback',
             f'dispatched={len(deaths)},begun={sum(begun.values())}')
@@ -371,10 +397,9 @@ def compare(host, client, loss=False, soldiers=300, vehicles=60):
         return sum(kind in r['kind'].lower() and not away <= float(r['t']) < back
                    if 't' in r else kind in r['kind'].lower() and not 60 <= r['_time'] < 90 for r in rows['SND'])
 
-    for kind in ('launch', 'impact'):
-        count, actual = sounds(host, kind), sounds(client, kind)
-        require(count and abs(actual - count) <= .05 * count, kind, f'host={count},client={actual},delta={actual-count}')
-        info.append(f'{kind}={actual}/{count}')
+    count, actual = sounds(host, 'impact'), sounds(client, 'impact')
+    require(count and abs(actual - count) <= .05 * count, 'impact', f'host={count},client={actual},delta={actual-count}')
+    info.append(f"impact={actual}/{count} informational_all_launch_calls={sounds(client,'launch')}/{sounds(host,'launch')}")
     info.append('informational=return_state,frame_percentiles,late_counts,unpaired,undrawn,'
                 'per_kind_rates,wire_breakdown,poll_breakdown,copy_bytes,burst_drops,unresolved_counts')
     summary = (f'wire={wire:.1f} move={movement:.1f} mean={mean:.1f} types={end.get("types","missing")} '
@@ -413,6 +438,8 @@ def self_test():
         'FIGHT_TOTAL t=0 stamp=0 presentation_ms=0 presentation_frames=0 wire=0 move=0 frames=0 events_ms=0 total_ms=0 batch=0 roster=0 world=0 objects=0',
         'FIGHT_EVENT type=4 key=1 seq=2 stamp=1000 late=.01 crc=1',
         'FIGHT_EVENT type=3 key=0 seq=3 shot=44 stamp=2000 late=.02 crc=2',
+        'FIGHT_EVENT type=2 key=4 seq=4 stamp=3000 late=.01 crc=4 shot=44 course=0',
+        'FIGHT_LAUNCH shot=44 sounds=1 requested=1 created=1 assets=/Game/A',
         'FIGHT_EVENT type=1 key=1 seq=0 stamp=5000 late=.01 crc=3',
         'FIGHT_UNIT sample=1 key=129 combat=00 applied=00',
         'FIGHT_UNIT sample=3 key=129 combat=00 applied=00 sample_t=105 applied_ms=89000',
@@ -436,16 +463,39 @@ def self_test():
     def read(lines):
         return parse('RTS_NET_SMOKE ' + row for row in lines)
 
-    first.extend(['FIGHT_BREAK key=7', 'FIGHT_STOP stamp=100 ordered=5', 'FIGHT_HISTORY through=120',
+    launches = ['FIGHT_EVENT type=2 shot=26 course=0', 'FIGHT_EVENT type=2 shot=28 course=0',
+                'FIGHT_LAUNCH shot=26 sounds=1 requested=1 created=1 assets=/Game/A',
+                'FIGHT_LAUNCH shot=28 sounds=1 requested=1 created=1 assets=/Game/B']
+    headless = [line.replace('created=1', 'created=0') for line in launches[2:]]
+    swapped = [headless[0][:-1] + 'B', headless[1][:-1] + 'A']
+    for client, rendered, expected in [(headless, False, []), (swapped, False, ['launch_by_shot']),
+                                        (launches[2:], True, []), (headless, True, ['launch_created'] * 2)]:
+        failures = []
+        assured_launches(read(launches), read(client),
+                         lambda ok, label, detail: None if ok else failures.append(label), [], rendered)
+        assert failures == expected, failures
+    first.extend(['FIGHT_BREAK key=7', 'FIGHT_STOP stamp=100 ordered=5', 'FIGHT_HISTORY through=129',
                   'FIGHT_SENT key=129 stamp=89000 combat=00'])
-    second[0:0] = [line.replace('FIGHT_EVENT', 'FIGHT_ADMITTED') for line in common[1:3]]
+    second[0:0] = [line.replace('FIGHT_EVENT', 'FIGHT_ADMITTED') for line in common[1:4]]
     for kind in ('s', 'v'):
         for index in range(10):
             row = f'STRACK cls={kind} key={kind}{index} w=1 spd=500 y=0 z=0 lt=1 driven=1 '
             for tick in range(12):
                 first.append(row + f't={1+tick/10:.2f} x={tick*50}')
                 second.append(row + f't={1.05+tick/10:.2f} x={tick*50+25}')
-    compare(read(first), read(second))
+    compare(read(first), read(second + ['SND kind=launch t=20']))
+    for acked, needed in [(100, 100), (95, 88), (94, 85), (80, 85)]:
+        data = read([f'STATE channel=1 side=host settled_sent=100 settled_acked={acked}'])
+        assert burst_minimum(data, True, 100)[0] == needed
+    loss_host = first + ['STATE channel=1 side=host settled_sent=100 settled_acked=95']
+    assert 'batch_loss=5/100' in compare(read(loss_host), read(second), True)
+    for source, failed in [(first, second), (loss_host, [r for r in second if 'FIGHT_BURST_PLAY' not in r])]:
+        try:
+            compare(read(source), read(failed), True)
+        except ValueError as exc:
+            assert 'batch_loss' in str(exc)
+        else:
+            raise AssertionError('missing loss or playback evidence passed')
     try:
         compare(read(first), read([s.replace('sample=2 key=129 combat=00 applied=00', 'sample=2 key=129 combat=01 applied=00')
                                    for s in second]))
@@ -483,9 +533,12 @@ def self_test():
     for label, bad_host, bad_client in [
             ('impact_playback', first, [s for s in second if not s.startswith('FIGHT_IMPACT')]),
             ('combat_presentation', first, [s.replace('presentation_frames=0','presentation_frames=8000') for s in second]),
-            ('impact_playback', first, [s.replace('shot=44','') for s in second]),
+            ('impact_playback', first, [s.replace('FIGHT_IMPACT seq=3 shot=44','FIGHT_IMPACT seq=3') for s in second]),
             ('presentation', first, [s.replace('presentation_ms=.012','presentation_ms=.051') for s in second]),
             ('presentation', first, [s.replace('presentation_frames=9000','') for s in second]),
+            ('launch_sounds', first, [s.replace('sounds=1', 'sounds=0') for s in second]),
+            ('launch_requested', first, [s.replace('requested=1 created=1 assets=/Game/A', 'requested=0 created=0 assets=-') for s in second]),
+            ('launch_by_shot', first, [s.replace('FIGHT_LAUNCH shot=44', 'FIGHT_LAUNCH shot=45') for s in second]),
             ('wire_peak', [s.replace('batch=0','') for s in first], second),
             ('m2', [s.replace('1,' * 20, '0,' * 20) for s in first], second),
             ('unplayed_holds', first, [s for s in second if not s.startswith('FIGHT_HOLD')]),
@@ -512,7 +565,7 @@ def self_test():
         raise AssertionError(fault)
     for bad in ([s for s in second if not s.startswith('FIGHT_BURST_PLAY')],
                 [s for s in second if not s.startswith('FIGHT_DEATH_BEGIN')],
-                [s.replace('x=25','x=825') for s in second], second + ['SND kind=launch t=20'],
+                [s.replace('x=25','x=825') for s in second], second + ['FIGHT_LAUNCH shot=45 sounds=1 requested=1 created=1 assets=/Game/A'],
                 second + ['FIGHT_HOLD actor=1 key=1'], second + [common[1]], [s for s in second if not s.startswith("STRACK")], [s for s in second if "name=kills" not in s], second + ['EVT_OWN_FIRE calls=1'],
                 [s.replace('stamp=5000', 'stamp=65000') for s in second],
                 [s.replace('hp=1200', 'hp=1500') for s in second],
@@ -575,6 +628,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('directory', nargs='?', type=Path)
     parser.add_argument('--pose-rates', nargs='+', type=Path)
+    parser.add_argument('--render-fight', action='store_true')
     parser.add_argument('--loss', action='store_true')
     parser.add_argument('--soldiers', type=int, default=300)
     parser.add_argument('--vehicles', type=int, default=60)
@@ -599,7 +653,7 @@ if __name__ == '__main__':
         try:
             logs = [parse((args.directory / name).read_text(encoding='utf-8-sig', errors='replace').splitlines())
                     for name in ('host.log', 'client.log')]
-            print('RTS_NET_SMOKE STATE_CHECK PASS ev_fight', compare(*logs, args.loss, args.soldiers, args.vehicles))
+            print('RTS_NET_SMOKE STATE_CHECK PASS ev_fight', compare(*logs, args.loss, args.soldiers, args.vehicles, args.render_fight))
         except (ValueError, KeyError, OSError, ArithmeticError) as error:
             print('RTS_NET_SMOKE STATE_CHECK FAIL ev_fight', error)
             raise SystemExit(1)

@@ -74,6 +74,7 @@ namespace RTSNetFightPose
 	void Decide(const ASquadUnit& Soldier, const TCHAR* Decision);
 	void Observe(const ASquadUnit& Soldier);
 	FString Describe(const ASquadUnit& Soldier);
+	uint32 LastChangeMs(uint64 SoldierKey);
 	void DumpHistory();
 }
 

@@ -198,6 +198,11 @@ public:
 	const FRTSNetClientWorld& GetClientWorld() const { return M_ClientWorld; }
 	const FRTSNetRuntimeActorFeed& GetRuntimeActorFeed() const { return M_RuntimeActorFeed; }
 
+	// Only the smoke host knows the first publication stamp when the first packet was lost.
+	UFUNCTION(Client, Reliable)
+	void ClientFightPoseCheck(uint64 SoldierKey, uint32 DueMs, uint8 SampleId);
+	void ClientFightPoseCheck_Implementation(uint64 SoldierKey, uint32 DueMs, uint8 SampleId);
+
 	FRTSNetAddress EventAddress(const AActor& Actor) const;
 	/**
 	 * @brief Capture the address before a roster change can give the slot to someone else.

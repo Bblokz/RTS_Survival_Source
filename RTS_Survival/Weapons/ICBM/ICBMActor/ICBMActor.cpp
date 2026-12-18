@@ -121,23 +121,37 @@ void AICBMActor::FireToLocation(const FVector& TargetLocation, const int32 Ownin
 	M_TargetLocation = TargetLocation;
 	M_OwningPlayer = OwningPlayer;
 	bM_IsLaunchReady = false;
+#if RTS_WITH_MAP_TESTS
+	M_NetTraceShot = M_NetShot;
+#endif
 	EnterPrepStage();
 }
 
 void AICBMActor::EnterPrepStage()
 {
+#if RTS_WITH_MAP_TESTS
+	FRTSNetLaunchTrace PrepTrace(M_NetTraceShot);
+#endif
 	M_FlightStage = EICBMFlightStage::Prep;
 	if (IsValid(M_LaunchSettings.FireStages.PrepStage.PrepFireSound))
 	{
 		M_AudioComponent->SetSound(M_LaunchSettings.FireStages.PrepStage.PrepFireSound);
 		M_AudioComponent->Play();
+#if RTS_WITH_MAP_TESTS
+		FRTSNetLaunchTrace::Sound();
+#endif
 	}
 	if (IsValid(M_LaunchSettings.FireStages.PrepStage.PrepFireVfx))
 	{
+		RTS_TRACE_REQUEST(M_LaunchSettings.FireStages.PrepStage.PrepFireVfx);
 		M_NiagaraComponent->SetAsset(M_LaunchSettings.FireStages.PrepStage.PrepFireVfx);
 		M_NiagaraComponent->Activate(true);
+		RTS_TRACE_LAUNCH_EFFECT();
 	}
 
+#if RTS_WITH_MAP_TESTS
+	PrepTrace.Prepared();
+#endif
 	float PrepDuration = M_LaunchSettings.FireStages.PrepStage.PrepFallbackTime;
 	if (IsValid(M_LaunchSettings.FireStages.PrepStage.PrepFireSound))
 	{
@@ -149,6 +163,9 @@ void AICBMActor::EnterPrepStage()
 
 void AICBMActor::EnterLaunchStage()
 {
+#if RTS_WITH_MAP_TESTS
+	FRTSNetLaunchTrace StageTrace(M_NetTraceShot);
+#endif
 	M_FlightStage = EICBMFlightStage::Launch;
 	M_LaunchStartZ = GetActorLocation().Z;
 	M_CurrentLaunchSpeed = 0.0f;
@@ -157,11 +174,16 @@ void AICBMActor::EnterLaunchStage()
 	{
 		M_AudioComponent->SetSound(M_LaunchSettings.FireStages.LaunchStage.LaunchSound);
 		M_AudioComponent->Play();
+#if RTS_WITH_MAP_TESTS
+		FRTSNetLaunchTrace::Sound();
+#endif
 	}
 	if (IsValid(M_LaunchSettings.FireStages.LaunchStage.LaunchVfx))
 	{
+		RTS_TRACE_REQUEST(M_LaunchSettings.FireStages.LaunchStage.LaunchVfx);
 		M_NiagaraComponent->SetAsset(M_LaunchSettings.FireStages.LaunchStage.LaunchVfx);
 		M_NiagaraComponent->Activate(true);
+		RTS_TRACE_LAUNCH_EFFECT();
 	}
 
 	if (GetIsValidProjectileMovementComp())
@@ -169,6 +191,9 @@ void AICBMActor::EnterLaunchStage()
 		M_ProjectileMovementComp->Activate(true);
 		M_ProjectileMovementComp->Velocity = FVector::UpVector * 10.0f;
 	}
+#if RTS_WITH_MAP_TESTS
+	StageTrace.Started();
+#endif
 }
 
 void AICBMActor::EnterArcStage()
@@ -524,6 +549,9 @@ void AICBMActor::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStatePr
 	{
 		M_ProjectileMovementComp->bSweepCollision = false;
 	}
+#if RTS_WITH_MAP_TESTS
+	M_NetTraceShot = Launch.ShotId;
+#endif
 	EnterPrepStage();
 	const float Remaining = GetWorldTimerManager().GetTimerRemaining(M_PrepStageTimer) - Late;
 	GetWorldTimerManager().ClearTimer(M_PrepStageTimer);

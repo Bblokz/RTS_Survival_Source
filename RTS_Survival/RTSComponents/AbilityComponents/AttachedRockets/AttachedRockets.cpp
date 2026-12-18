@@ -1,6 +1,7 @@
 ﻿// AttachedRockets.cpp
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRockets.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
@@ -540,7 +541,6 @@ void UAttachedRockets::CreateRocketInstances()
 	}
 }
 
-
 void UAttachedRockets::ReportError(const FString& Message) const
 {
 	const FString OwnerName = IsValid(GetOwner()) ? GetOwner()->GetName() : TEXT("Unknown Owner");
@@ -622,7 +622,6 @@ void UAttachedRockets::FireRocket() const
 	const FRotator LaunchRotation = FireRocket_GetLaunchRotation(FRotator(WorldQuat));
 
 	// DrawDebugSphere(GetWorld(), LaunchLocation, 10.0f, 12, FColor::Red, false, 5.0f);
-
 	if (not FireRocket_LaunchPoolProjectile(LaunchLocation, LaunchRotation))
 	{
 		ReportError(TEXT("Failed to launch rocket projectile!"));
@@ -632,7 +631,6 @@ void UAttachedRockets::FireRocket() const
 	CreateLaunchFX(LaunchLocation, LaunchRotation, RocketIndex);
 	M_RocketsInstances->SetInstanceHidden(RocketIndex, true);
 }
-
 
 void UAttachedRockets::CreateLaunchFX(const FVector& LaunchLocation, const FRotator& LaunchRotation,
                                       const int32 RocketInstanceIndex) const
@@ -645,13 +643,15 @@ void UAttachedRockets::CreateLaunchFX(const FVector& LaunchLocation, const FRota
 	const FName RocketSocketName = M_RocketIndexToSocketName.Contains(RocketInstanceIndex)
 		                               ? M_RocketIndexToSocketName[RocketInstanceIndex]
 		                               : NAME_None;
+	RTS_TRACE_MUZZLE(GetOwner());
 	UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, RocketLaunchSound, LaunchLocation,
 	                                                     RocketLaunchSoundAttenuation, RocketLaunchSoundConcurrency);
-
 	// Attach the burst launch effect particle system to the mesh component, preserving scale.
+	RTS_TRACE_REQUEST(RocketLaunchEffect);
 	UNiagaraComponent* SpawnedSystem = UNiagaraFunctionLibrary::SpawnSystemAttached(
 		RocketLaunchEffect, M_FrameMeshComponent, RocketSocketName, FVector(0), FRotator(LaunchRotation),
 		LaunchScale, EAttachLocation::SnapToTarget, true, ENCPoolMethod::None, true, true);
+	RTS_TRACE_CREATED(SpawnedSystem);
 }
 
 bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLocation,

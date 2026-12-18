@@ -6,12 +6,13 @@
 
 bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 {
+	FRow* Existing = nullptr;
 	// An unchanged, previously validated poll result needs no second wire decode.
 	if (Event.Size && Event.Size <= Event.Capacity &&
 		(Event.Type == ERTSNetEventType::SoldierState || Event.Type == ERTSNetEventType::MountAim ||
 		(Event.Type == ERTSNetEventType::Look && Event.SubKey() != uint8(ERTSNetLookField::Timer))))
 	{
-		const FRow* const Existing = M_Rows.Find(FRTSNetStateKey(Event));
+		Existing = M_Rows.Find(FRTSNetStateKey(Event));
 		if (Existing && Existing->Value.Size == Event.Size && Existing->Value.Generation == Event.Generation)
 		{
 			constexpr uint8 YawFlag = 128;
@@ -32,7 +33,8 @@ bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 	{
 		return false;
 	}
-	FRow& Row = M_Rows.FindOrAdd(FRTSNetStateKey(Event));
+	const FRTSNetStateKey Key(Event);
+	FRow& Row = Existing ? *Existing : M_Rows.FindOrAdd(Key);
 	const FRTSNetEvent& Previous = Row.Value;
 	// Once a change warrants a send, carry even the last few degrees into the waiting batch.
 	if ((not Row.bDirty || Row.bInRing) && Previous.Size == Event.Size && Previous.Generation == Event.Generation)
@@ -60,7 +62,7 @@ bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 	}
 	Row.Value = Event;
 	Row.Revision = ++M_NextRevision;
-	M_Dirty.Add(FRTSNetStateKey(Event));
+	M_Dirty.Add(Key);
 	Row.bDirty = true;
 	Row.bInRing = false;
 	return true;
@@ -101,6 +103,7 @@ void FRTSNetStateSender::MarkAllDirty()
 void FRTSNetStateSender::Prepare(const FRTSNetEventFrame& Frame)
 {
 	M_Stamp = Frame.StampMs;
+	FMemory::Memzero(M_Cursor);
 	for (auto& Keys : M_Due)
 	{
 		Keys.Reset();
@@ -126,12 +129,15 @@ bool FRTSNetStateSender::Stage(const ERTSNetBatchEntryKind Kind, FRTSNetMoveBatc
 {
 	M_Staged.Reset();
 	uint8 Bytes[FRTSNetEventWire::MaxEntryBytes];
-	if (int32(Kind) < FirstStateKind || int32(Kind) > LastStateKind)
+	if (not HasDue(Kind))
 	{
 		return false;
 	}
-	for (const FRTSNetStateKey& Key : M_Due[int32(Kind) - FirstStateKind])
+	M_StagedKind = int32(Kind) - FirstStateKind;
+	const auto& Keys = M_Due[M_StagedKind];
+	for (int32 Index = M_Cursor[M_StagedKind]; Index < Keys.Num(); ++Index)
 	{
+		const auto& Key = Keys[Index];
 		const auto* const Row = M_Rows.Find(Key);
 		if (not Row || not Row->bDue)
 		{
@@ -143,6 +149,7 @@ bool FRTSNetStateSender::Stage(const ERTSNetBatchEntryKind Kind, FRTSNetMoveBatc
 			break;
 		}
 		M_Staged.Add(Key);
+		M_StagedEnd = Index + 1;
 	}
 	return not M_Staged.IsEmpty();
 }
@@ -150,6 +157,11 @@ bool FRTSNetStateSender::Stage(const ERTSNetBatchEntryKind Kind, FRTSNetMoveBatc
 void FRTSNetStateSender::Commit(const uint16 Number, FRTSNetEventStats& Stats)
 {
 	FSlot& Slot = M_Ring[Number % FRTSNetSentBatchRing::Capacity];
+	if (M_Staged.IsEmpty())
+	{
+		return;
+	}
+	M_Cursor[M_StagedKind] = M_StagedEnd;
 	Slot.Keys.Reset(M_Staged.Num());
 	Slot.Number = Number;
 	for (const FRTSNetStateKey& Key : M_Staged)

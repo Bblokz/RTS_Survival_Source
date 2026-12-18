@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 #include "RTS_Survival/Game/Net/State/RTSNetAckWindow.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 struct FRTSNetEventStats
 {
@@ -12,6 +13,10 @@ struct FRTSNetEventStats
 	int64 BudgetBytes = 0;
 	int64 BurstCopyBytes = 0;
 	double PollSeconds = 0.;
+#if RTS_WITH_MAP_TESTS
+	double PostMovementSeconds = 0.;
+	double CopySeconds = 0.;
+#endif
 	double UnitSeconds = 0.;
 	double SquadSeconds = 0.;
 	int64 Expired = 0;
@@ -58,7 +63,7 @@ public:
 	void Reset(bool bKeepDeaths = false);
 	void RequestReset() { bM_Reset = not bM_DrainingDeaths; }
 	int32 Waiting() const;
-	bool HasPending() const { return not M_Pending.IsEmpty(); }
+	bool HasDue(ERTSNetPriority Priority) const { return M_Ready[uint8(Priority)].Count > 0; }
 	FRTSNetEventStats Stats;
 	TArray<FRTSNetEvent> DeliveredFacets;
 	TArray<FRTSNetEvent> ExpiredFacets;
@@ -71,6 +76,8 @@ private:
 		uint32 LastStamp = 0;
 		uint32 Serial = 0;
 		int32 Sends = 0;
+		uint32 Lifetime = 0;
+		ERTSNetPriority Priority = ERTSNetPriority::Assured;
 		bool bAcked = false;
 	};
 
@@ -87,6 +94,15 @@ private:
 		int32 Bytes = 0;
 	};
 
+	// Rebuilt alongside compaction. Only Commit advances a pass, so refusal needs no rollback.
+	struct FReady
+	{
+		int32 First = 0;
+		int32 Count = 0;
+	};
+	FReady M_Ready[uint8(ERTSNetPriority::Cosmetic) + 1];
+	void ScheduleCheck(const FPending& Pending);
+	void IncludeIfDue(const FPending& Pending, int32 Index);
 	bool Due(const FPending& Pending) const;
 	void Ack(const FBatch& Batch);
 	FRTSNetEventFrame M_Frame;
@@ -95,6 +111,9 @@ private:
 	FBatch M_Ring[FRTSNetSentBatchRing::Capacity];
 	uint32 M_NextSerial = 0;
 	uint32 M_FirstSerial = 0;
+	// Sleep only when every remaining entry is waiting for its retry or expiration.
+	uint32 M_LastCheckMs = 0;
+	uint32 M_NextCheckInMs = 0;
 	int32 M_Assured = 0;
 	bool bM_Reset = false;
 	bool bM_DrainingDeaths = false;

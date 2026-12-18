@@ -1,5 +1,6 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "LandscapeProxy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
@@ -461,6 +462,7 @@ void AProjectile::SpawnBarrageLaunchEffects(
 	const FVector& LaunchLocation,
 	const FRotator& LaunchRotation) const
 {
+	RTS_TRACE_MUZZLE(this);
 	if (IsValid(WeaponVfx.LaunchSound))
 	{
 		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(this, WeaponVfx.LaunchSound, LaunchLocation,
@@ -470,12 +472,10 @@ void AProjectile::SpawnBarrageLaunchEffects(
 	{
 		return;
 	}
-	UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-		this,
-		WeaponVfx.LaunchEffectSettings.LaunchEffect,
-		LaunchLocation,
-		LaunchRotation,
-		WeaponVfx.LaunchScale);
+	RTS_TRACE_REQUEST(WeaponVfx.LaunchEffectSettings.LaunchEffect);
+	const auto* const LaunchComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+		this, WeaponVfx.LaunchEffectSettings.LaunchEffect, LaunchLocation, LaunchRotation, WeaponVfx.LaunchScale);
+	RTS_TRACE_CREATED(LaunchComponent);
 }
 void AProjectile::StartFlightTimers(const float ExpectedFlightTime)
 {
@@ -1849,7 +1849,6 @@ void AProjectile::SetupTraceChannel(const int NewOwningPlayer)
 	M_TraceChannel = FRTSPlayerCollision::GetWeaponTraceChannel(NewOwningPlayer);
 }
 
-
 void AProjectile::HandleTimedExplosion()
 {
 	// Explode mid air.
@@ -1871,7 +1870,6 @@ void AProjectile::BeginPlay()
 {
 	Super::BeginPlay();
 }
-
 
 void AProjectile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
@@ -2079,7 +2077,6 @@ void AProjectile::PostInit_SetupWidgetPoolManager()
 {
 	M_AnimatedTextWidgetPoolManager = FRTS_Statics::GetVerticalAnimatedTextWidgetPoolManager(this);
 }
-
 
 void AProjectile::SetProjectileDormant()
 {

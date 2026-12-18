@@ -29,7 +29,7 @@ struct FRTSNetStateKey
 
 	friend uint32 GetTypeHash(const FRTSNetStateKey& Key)
 	{
-		return HashCombineFast(GetTypeHash(Key.Address), (uint32(Key.Type) << 8) | Key.Field);
+		return HashCombineFast(GetTypeHash(FRTSNetSourceKey{Key.Address}), (uint32(Key.Type) << 8) | Key.Field);
 	}
 };
 
@@ -58,6 +58,11 @@ public:
 	void Forget(FRTSNetAddress Address);
 	void MarkAllDirty();
 	void Prepare(const FRTSNetEventFrame& Frame);
+	bool HasDue(ERTSNetBatchEntryKind Kind) const
+	{
+		const int32 Index = int32(Kind) - FirstStateKind;
+		return Index >= 0 && Index <= LastStateKind - FirstStateKind && M_Cursor[Index] < M_Due[Index].Num();
+	}
 	bool Stage(ERTSNetBatchEntryKind Kind, FRTSNetMoveBatchWriter& Writer);
 	void Commit(uint16 Number, FRTSNetEventStats& Stats);
 	void ReleaseBatchSlot(uint16 Number);
@@ -115,7 +120,7 @@ private:
 	bool bM_FinalAim = false;
 	void ReadFields(const AActor& Actor, FSource& Source, bool bDiscover);
 	bool ReadSoldier(const AActor& Actor, FSource& Source);
-	TMap<uint64, FSource> M_Sources;
+	TMap<FRTSNetSourceKey, FSource> M_Sources;
 	uint32 M_Pass = 0;
 	uint32 M_LastSoldierPassMs = 0;
 	bool bM_ReadSoldiers = false;
@@ -131,6 +136,10 @@ private:
 	// Each batch only scans keys that can go on its wire.
 	static constexpr int32 FirstStateKind = int32(ERTSNetBatchEntryKind::SoldierState);
 	static constexpr int32 LastStateKind = int32(ERTSNetBatchEntryKind::Look);
+	// Only advance over accepted rows. A refused batch must stage the same keys on retry.
+	int32 M_Cursor[LastStateKind - FirstStateKind + 1] = {};
+	int32 M_StagedKind = 0;
+	int32 M_StagedEnd = 0;
 	TArray<FRTSNetStateKey> M_Due[LastStateKind - FirstStateKind + 1];
 	FSlot M_Ring[FRTSNetSentBatchRing::Capacity];
 	uint32 M_Stamp = 0;

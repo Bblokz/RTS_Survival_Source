@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
@@ -68,6 +69,19 @@ void AProjectile::NetNoteLaunch(const ERTSNetShellKind Kind, const AActor* Sourc
 		}
 	}
 	M_NetShot = FRTSNetEventNotes::NoteShellLaunched(*this, Launch);
+#if RTS_WITH_MAP_TESTS
+	const bool bAttached = Launch.Weapon == RTSWeaponReplay::AttachedFlag;
+	const UObject* CueSource = bAttached ? static_cast<const UObject*>(Source) : OptionalOwner;
+	if (Kind == ERTSNetShellKind::Barrage)
+	{
+		CueSource = this;
+	}
+	if (Kind == ERTSNetShellKind::Splitter || (Launch.Weapon & RTSWeaponReplay::ExtraSocket) == RTSWeaponReplay::ExtraSocket)
+	{
+		CueSource = nullptr;
+	}
+	FRTSNetLaunchTrace::Host(CueSource, M_NetShot, bAttached);
+#endif
 }
 
 void AProjectile::NetNoteCourse()

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/RifleGrenade/RifleGrenadeComponent.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/RifleGrenade/RifleGrenadeBalance.h"
 
@@ -242,10 +243,16 @@ void URifleGrenadeComponent::OnGrenadeLaunched(ASquadUnit& Thrower, const FVecto
 		                                : Thrower.GetActorRotation();
 	if (IsValid(M_MuzzleFlash))
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, M_MuzzleFlash, LaunchLocation, MuzzleRotation);
+		RTS_TRACE_REQUEST(M_MuzzleFlash);
+		const auto* const Flash = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+			World, M_MuzzleFlash, LaunchLocation, MuzzleRotation);
+		RTS_TRACE_CREATED(Flash);
 	}
 	if (IsValid(M_LaunchSound))
 	{
 		UGameplayStatics::PlaySoundAtLocation(World, M_LaunchSound, LaunchLocation);
+#if RTS_WITH_MAP_TESTS
+		FRTSNetLaunchTrace::Sound();
+#endif
 	}
 }

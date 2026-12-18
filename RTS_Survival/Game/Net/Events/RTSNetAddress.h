@@ -4,6 +4,21 @@
 
 #include "RTS_Survival/Game/Net/State/RTSNetSquadSlotId.h"
 
+/** @brief Spread squad and slot bits over the power-of-two buckets without changing the address on the wire. */
+struct FRTSNetSourceKey
+{
+	uint64 Value;
+	bool operator==(const FRTSNetSourceKey& Other) const { return Value == Other.Value; }
+
+	friend uint32 GetTypeHash(const FRTSNetSourceKey& Key)
+	{
+		// Slot zero repeats every 128 values. Fold the upper product into the low bucket bits.
+		constexpr uint32 GoldenRatio = 0x9e3779b9u;
+		const uint32 Product = ::GetTypeHash(Key.Value) * GoldenRatio;
+		return Product ^ (Product >> 16);
+	}
+};
+
 enum class ERTSNetAddressKind : uint8
 {
 	Pawn, Soldier, Runtime, Map

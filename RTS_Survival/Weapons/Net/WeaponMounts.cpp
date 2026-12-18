@@ -3,6 +3,7 @@
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
 #include "EngineUtils.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMountTargets.h"
 #include "RTS_Survival/Weapons/Turret/Embedded/EmbeddedTurretsMaster.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
@@ -14,6 +15,22 @@
 #include "RTS_Survival/Weapons/AircraftWeapon/AircraftWeapon.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+
+FRTSNetAddress FRTSNetMountTargets::Resolve(const AActor& Target)
+{
+	if (not M_Active)
+	{
+		return FRTSNetEventNotes::AddressOf(Target);
+	}
+	const FObjectKey Key(&Target);
+	auto& Entry = M_Active->M_Entries[GetTypeHash(Key) % Slots];
+	if (Entry.Target != Key)
+	{
+		Entry.Target = Key;
+		Entry.Address = M_Active->M_Channel.EventAddress(Target);
+	}
+	return Entry.Address;
+}
 
 // Use the existing turret friendship to avoid copying two arrays for every polled slot.
 UObject* ACPPTurretsMaster::NetMountAt(const ATankMaster& Tank, const int32 Index, bool* OutPastEnd)
@@ -145,7 +162,7 @@ namespace RTSWeaponReplay
 	             const float Yaw, const TArrayView<uint8> Out)
 	{
 		const AActor* const Target = Data.GetTargetActor();
-		const auto Address = IsValid(Target) ? FRTSNetEventNotes::AddressOf(*Target) : FRTSNetAddress();
+		const auto Address = IsValid(Target) ? FRTSNetMountTargets::Resolve(*Target) : FRTSNetAddress();
 		const bool bPoint = Data.GetMode() == ETargetMode::Ground || IsValid(Target);
 		const uint8 Goal = Address.Id ? ActorGoal : bPoint ? PointGoal : 0;
 		bool bLoop = false;

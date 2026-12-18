@@ -1657,7 +1657,7 @@ void UGrenadeComponent::OnThrowMontageFinished(TWeakObjectPtr<ASquadUnit> SquadU
 	Grenade->ThrowAndExplode(LaunchSettings, StartLocation, M_ThrowSequenceState.TargetLocation,
 	                         M_OwningPlayer, LaunchSettings.GrenadeMesh);
 	TrackTargetVehicle(*Grenade, StartLocation);
-	OnGrenadeLaunched(*ThrowerState->M_SquadUnit.Get(), StartLocation);
+	PresentGrenadeLaunch(*ThrowerState->M_SquadUnit.Get(), StartLocation, *Grenade);
 	M_ThrowSequenceState.bM_HasReleasedGrenade = true;
 	ThrowerState->M_AttachedGrenade = nullptr;
 	ThrowerState->M_AttachedGrenadeScale = FVector::OneVector;

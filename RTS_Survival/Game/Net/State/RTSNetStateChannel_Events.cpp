@@ -22,6 +22,7 @@
 #include "RTS_Survival/Game/Net/State/RTSNetHostRuntimeActors.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannelPrivate.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMountTargets.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -173,11 +174,7 @@ bool ARTSNetStateChannel::SendEventBatches(UNetConnection& Connection, const ERT
                                             const ERTSNetBatchEntryKind Kind)
 {
 	const bool bState = Priority == ERTSNetPriority::State;
-	if (not bState && not M_EventSender.HasPending())
-	{
-		return true;
-	}
-	while (true)
+	while (bState ? M_StateSender.HasDue(Kind) : M_EventSender.HasDue(Priority))
 	{
 		const uint16 Number = M_SentBatches.GetNextBatchNumber();
 		M_BatchWriter.Begin(M_ClockEpoch, M_EventFrame.StampMs, Number, Kind);
@@ -223,6 +220,7 @@ bool ARTSNetStateChannel::SendEventBatches(UNetConnection& Connection, const ERT
 		Copy.TraceBytes = int32(Stats.Bytes[Trace] - PreviousTrace);
 		Copy.StrafeBytes = int32(Stats.Bytes[Strafe] - PreviousStrafe);
 	}
+	return true;
 }
 
 void ARTSNetStateChannel::PollPresentation(UNetConnection& Connection)
@@ -231,6 +229,7 @@ void ARTSNetStateChannel::PollPresentation(UNetConnection& Connection)
 		? FRTSNetMoveWatchRule::Make(M_ClientView.Location, M_ClientView.Forward, M_ClientView.CosHalfFov,
 			DeveloperSettings::Optimization::DistanceAlwaysConsiderUnitInFOV)
 		: FRTSNetMoveWatchRule());
+	FRTSNetMountTargets MountTargets(*this);
 	M_StateSender.BeginPoll(M_EventFrame.StampMs);
 #if RTS_WITH_MAP_TESTS
 	constexpr uint32 LastAimMs = 120000;
@@ -429,7 +428,13 @@ void ARTSNetStateChannel::RunEventPasses(UNetConnection& Connection, const doubl
 	{
 		if (not M_EventSmoke.IsSyntheticDrive())
 		{
+#if RTS_WITH_MAP_TESTS
+			const double CopyStart = FPlatformTime::Seconds();
+#endif
 			SendBurstCopy(Connection, NowSeconds);
+#if RTS_WITH_MAP_TESTS
+			M_EventSender.Stats.CopySeconds += FPlatformTime::Seconds() - CopyStart;
+#endif
 		}
 		if (SendEventBatches(Connection, ERTSNetPriority::Burst, ERTSNetBatchEntryKind::Events))
 		{
@@ -440,7 +445,11 @@ void ARTSNetStateChannel::RunEventPasses(UNetConnection& Connection, const doubl
 	{
 		M_NumBurstCopies = 0;
 	}
-	M_HostCost.Events.Add(NowSeconds, BeforeMove - Start + FPlatformTime::Seconds() - AfterMove);
+	const double PostMovement = FPlatformTime::Seconds() - AfterMove;
+#if RTS_WITH_MAP_TESTS
+	M_EventSender.Stats.PostMovementSeconds += PostMovement;
+#endif
+	M_HostCost.Events.Add(NowSeconds, BeforeMove - Start + PostMovement);
 }
 
 

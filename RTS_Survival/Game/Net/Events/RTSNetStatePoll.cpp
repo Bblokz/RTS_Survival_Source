@@ -31,7 +31,7 @@ bool FRTSNetStateSender::Poll(const AActor& Actor, const FRTSNetAddress Address,
 	{
 		return false;
 	}
-	FSource& Source = M_Sources.FindOrAdd(Address.Key());
+	FSource& Source = M_Sources.FindOrAdd(FRTSNetSourceKey{Address.Key()});
 	const FObjectKey Identity(&Actor);
 	if (Source.Pass && Source.Identity != Identity)
 	{
@@ -83,7 +83,7 @@ bool FRTSNetStateSender::Poll(const AActor& Actor, const FRTSNetAddress Address,
 
 void FRTSNetStateSender::MarkChanged(const FRTSNetAddress Address, const bool bHealth)
 {
-	if (FSource* const Source = M_Sources.Find(Address.Key()))
+	if (FSource* const Source = M_Sources.Find(FRTSNetSourceKey{Address.Key()}))
 	{
 		Source->bChanged = true;
 		Source->bHealthDirty |= bHealth;
@@ -103,6 +103,13 @@ void FRTSNetStateSender::ReadFields(const AActor& Actor, FSource& Source, const 
 	}
 	Source.LastLookMs = M_Stamp;
 	const bool bHealth = bDiscover || Source.bHealthDirty;
+	// Soldier Look only carries Health and MaxHealth. The caller still samples the pose.
+	const bool bSoldier = Source.Address.Kind == ERTSNetAddressKind::Soldier;
+	if (bSoldier && not bHealth)
+	{
+		Source.bChanged = false;
+		return;
+	}
 	constexpr uint32 SlowIntervalMs = 250;
 	const bool bSlow = bHealth || Source.bChanged || M_Stamp - Source.LastSlowMs >= SlowIntervalMs;
 	if (bSlow)
@@ -111,7 +118,6 @@ void FRTSNetStateSender::ReadFields(const AActor& Actor, FSource& Source, const 
 	}
 	Source.bChanged = false;
 	Source.bHealthDirty = false;
-	const bool bSoldier = Source.Address.Kind == ERTSNetAddressKind::Soldier;
 	const auto LastField = bSoldier ? ERTSNetLookField::Shield : ERTSNetLookField::Count;
 	const uint8 First = bHealth ? 0 : uint8(ERTSNetLookField::Shield);
 	for (uint8 Field = First; Field < uint8(LastField); ++Field)

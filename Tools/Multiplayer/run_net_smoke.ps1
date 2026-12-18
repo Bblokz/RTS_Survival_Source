@@ -5,7 +5,7 @@
 # host: / client:), errors_host.txt and errors_client.txt (error texts grouped and counted) and compare.txt (what
 # differs between the two, from compare_net_smoke.py).
 # Usage: powershell -File run_net_smoke.ps1 -Label step1 [-Seconds 60] [-Map /Game/...] [-SampleDivisor 1]
-#        [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
+#        [-DriveFight [-RenderFight]] [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
 #        [-DriveVehicles [-DriveAircraft] [-NoAttachCase] [-DriveRemovals]] [-DriveSquads [-DriveTeamWeapon] [-DriveHideShow]]
 #        [-NoAsyncClassLoad] [-NoClassRecords] [-NoEngineAsyncLoad]
 # -DriveVehicles: the host spawns vehicles during the match and drives them up and down lanes; the run then also
@@ -85,7 +85,7 @@ param(
 	[int]$HostReadySeconds = 300,
 	# Seconds the client may take to load the map and join, on top of -Seconds.
 	[int]$ClientJoinSeconds = 300,
-	# The client renders offscreen instead of running without a renderer.
+	# Render the client offscreen for non-fight drives.
 	[switch]$ClientRendered,
 	# Joining players keep the game's own controller class on the host instead of a plain spectator controller.
 	[switch]$JoinerGameController,
@@ -95,6 +95,7 @@ param(
 	[switch]$DriveEvents,
 	# M2 ev_fight begin
 	[switch]$DriveFight,
+	[switch]$RenderFight,
 	# M2 ev_fight end
 	[ValidateRange(1,60)][int]$EventsPerSecond = 20,
 	[switch]$DriveAircraft,
@@ -223,13 +224,14 @@ function Get-ExtraFlags([string]$Text)
 }
 
 # M2 ev_fight begin
+if ($RenderFight -and -not $DriveFight) { throw "-RenderFight requires -DriveFight" }
 if ($DriveFight)
 {
 	if ($DriveEvents -or $DriveScale) { throw 'Run -DriveFight separately from -DriveScale and -DriveEvents' }
-	# Both peers need a full 120 s on the render clock, including the final sample.
-	if ($Seconds -lt 122) {
-		Write-Output "DriveFight extends the process window from $Seconds to 122 seconds for the 120 second drive."
-		$Seconds = 122
+	# Both peers need a full 129 s on the render clock, including the final sample.
+	if ($Seconds -lt 131) {
+		Write-Output "DriveFight extends the process window from $Seconds to 131 seconds including the three possible pose follow-ups."
+		$Seconds = 131
 	}
 	$FightFlags = 'RTSNetEventsOn,NetSmokeDriveFight,RTSNetTeamWeaponGuns'
 	$ExtraHostFlags = "$FightFlags,NetSmokeScaleSoldiers=$ScaleSoldiers,NetSmokeScaleVehicles=$ScaleVehicles,$ExtraHostFlags"
@@ -259,8 +261,9 @@ if ($NoAsyncClassLoad) { $SharedArguments += '-RTSNetNoAsyncClassLoad' }
 if ($NoClassRecords) { $SharedArguments += '-RTSNetNoClassRecords' }
 if ($NoEngineAsyncLoad) { $SharedArguments += '-RTSNetNoEngineAsyncLoad' }
 
-# The host renders offscreen: the fog of war needs a renderer, or player 1's units never see a target.
-$HostArguments = @("`"$Project`"", "${Map}?listen") + $SharedArguments + @("-port=$RequestedPort", '-RenderOffscreen',
+# In headless fights both armies use the host CPU visibility grid instead of GPU fog readback.
+$HostRenderer = if ($DriveFight -and -not $RenderFight) { @('-nullrhi', '-HostVisibilityGrid', '-HostVisibilityHumanSlot=2') } else { @('-RenderOffscreen') }
+$HostArguments = @("`"$Project`"", "${Map}?listen") + $SharedArguments + $HostRenderer + @("-port=$RequestedPort",
 	'-windowed', '-ResX=640', '-ResY=360', '-NetSmokeHost', "-NetSmokeStartTimeout=$HostReadySeconds",
 	"-abslog=`"$HostLog`"")
 if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
@@ -330,7 +333,7 @@ try
 
 	if ($Port -gt 0)
 	{
-		$ClientRenderer = if ($ClientRendered) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
+		$ClientRenderer = if ($RenderFight -or ($ClientRendered -and -not $DriveFight)) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
 		$ClientArguments = @("`"$Project`"", "127.0.0.1:$Port") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
 		$ClientArguments += $ClientPktFlags
@@ -458,6 +461,7 @@ if ($DriveFight)
 	if ($null -ne $Python)
 	{
 		$FightArgs = @($OutDir, '--soldiers', $ScaleSoldiers, '--vehicles', $ScaleVehicles)
+		if ($RenderFight) { $FightArgs += '--render-fight' }
 		if ($HostPkt -match 'Loss=[1-9]') { $FightArgs += '--loss' }
 		$FightOutput = @(& $Python.Source (Join-Path $PSScriptRoot 'compare_net_smoke_fight.py') @FightArgs)
 		$FightOutput

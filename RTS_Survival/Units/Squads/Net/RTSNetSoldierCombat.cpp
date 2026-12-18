@@ -134,12 +134,16 @@ int32 ASquadUnit::NetCopy_ReadCombatState(uint8 Out[5]) const
 		RTSNetFightPose::ReadWeapon(*this, Weapon);
 	}
 #endif
-	if (State.Activity != EActivity::CrewLoop && IsValid(Weapon) && Weapon->GetIsReloading())
+	if (not IsValid(Weapon))
+	{
+		return State.Pack(Out);
+	}
+	if (State.Activity != EActivity::CrewLoop && Weapon->GetIsReloading())
 	{
 		State.Flags |= FState::Reload;
 		State.ReloadTicks = uint8(FMath::Clamp(FMath::RoundToInt(Weapon->GetReloadSecondsLeft() * FState::ReloadUnits), 1, 255));
 	}
-	if (IsValid(Weapon) && Weapon->NetCopy_IsLoopFiring())
+	if (Weapon->NetCopy_IsLoopFiring())
 	{
 		State.Flags |= FState::Loop;
 	}

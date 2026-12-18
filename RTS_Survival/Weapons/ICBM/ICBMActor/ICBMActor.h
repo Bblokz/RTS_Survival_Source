@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "RTS_Survival/Weapons/ICBM/ICBMTypes.h"
@@ -45,6 +46,10 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_NetHitActor;
 	uint16 M_NetShot = 0;
+#if RTS_WITH_MAP_TESTS
+	// Client playback must never inherit authority to send an impact.
+	uint16 M_NetTraceShot = 0;
+#endif
 public:
 
 	AICBMActor();

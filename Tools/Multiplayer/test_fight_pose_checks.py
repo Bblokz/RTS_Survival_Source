@@ -9,7 +9,7 @@ class FightPoseChecks(unittest.TestCase):
     def setUp(self):
         self.host = defaultdict(list)
         self.client = defaultdict(list)
-        self.host['FIGHT_HISTORY'].append(dict(through='120'))
+        self.host['FIGHT_HISTORY'].append(dict(through='129'))
         self.host['FIGHT_STOP'].append(dict(stamp='100.005', ordered='2'))
         self.host['FIGHT_SENT'].append(dict(key='257', stamp='90237', combat='882D8022'))
         for sample, time in [('1', '90.4'), ('3', '105.01'), ('2', '119.01')]:
@@ -59,6 +59,48 @@ class FightPoseChecks(unittest.TestCase):
         self.host['FIGHT_UNIT'][1].update(combat='882C8022')
         self.host['FIGHT_UNIT'][2].update(combat='00')
         self.check_samples(['settled_state', 'end_state'])
+
+    def late_change(self, converged):
+        self.host['FIGHT_SENT'].extend([dict(key='257', stamp='104803', combat='00'),
+                                        dict(key='257', stamp='104905', combat='00')])
+        self.host['FIGHT_UNIT'][1].update(combat='00')
+        self.client['FIGHT_UNIT'][1].update(applied='00', applied_ms='104803')
+        follow = dict(key='257', sample='31', sample_t='107.804', combat='00')
+        self.host['FIGHT_UNIT'].append(follow)
+        self.client['FIGHT_UNIT'].append(dict(follow, applied='00', applied_ms='104803'))
+        if not converged:
+            self.client['FIGHT_UNIT'][-1].update(combat='8002')
+        self.host['FIGHT_SENT'].append(dict(key='257', stamp='110000', combat='882D8022'))
+        self.client['FIGHT_UNIT'][2].update(applied_ms='110000')
+
+    def test_late_change_converges(self):
+        self.late_change(True)
+        self.assertIn('257@107803', self.check_samples([])[1])
+        self.client['FIGHT_UNIT'].pop()
+        self.check_samples(['settled_state'])
+
+    def test_late_change_does_not_converge(self):
+        self.late_change(False)
+        self.check_samples(['settled_state'])
+
+    def test_three_followups_exhausted(self):
+        self.late_change(True)
+        for stamp, value, sample in [(106000, '01', '32'), (108000, '00', '33')]:
+            self.host['FIGHT_SENT'].append(dict(key='257', stamp=str(stamp), combat=value))
+            row = dict(key='257', sample=sample, sample_t=str(stamp/1000 + 3), combat=value)
+            self.host['FIGHT_UNIT'].append(row)
+            self.client['FIGHT_UNIT'].append(dict(row, applied=value, applied_ms=str(stamp)))
+        self.check_samples(['settled_state'])
+
+    def test_end_sample_needs_its_own_followup(self):
+        self.host['FIGHT_SENT'].append(dict(key='257', stamp='118900', combat='00'))
+        self.host['FIGHT_UNIT'][2].update(combat='00')
+        self.client['FIGHT_UNIT'][2].update(applied='00', applied_ms='118900')
+        self.check_samples(['end_state'])
+        row = dict(sample='21', key='257', sample_t='121.905', combat='00')
+        self.host['FIGHT_UNIT'].append(row)
+        self.client['FIGHT_UNIT'].append(dict(row, applied='00', applied_ms='118900'))
+        self.check_samples([])
 
     def test_quiet_window(self):
         self.host['FIGHT_EVENT'].append(dict(type='3', stamp='103266'))

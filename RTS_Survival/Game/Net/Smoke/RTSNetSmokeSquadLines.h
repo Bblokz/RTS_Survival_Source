@@ -22,7 +22,7 @@ struct FRTSPlayerView;
 namespace RTSNetSmoke
 {
 	/** @return The state channel of this side; null in a world without one. */
-	const ARTSNetStateChannel* FindSquadDriveChannel(UWorld& World, bool bIsHost);
+	ARTSNetStateChannel* FindSquadDriveChannel(UWorld& World, bool bIsHost);
 	/** @return The connection of the first joined player; null on a client and before anyone joined. */
 	UNetConnection* FindJoinedConnection(const UWorld& World);
 

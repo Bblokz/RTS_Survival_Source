@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 
 #include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
@@ -119,6 +120,7 @@ void UWeaponStateMultiProjectile::CreateLaunchVfx(
 		return;
 	}
 
+	RTS_TRACE_MUZZLE(this);
 	PlayLaunchSoundOnce();
 	SpawnMuzzleVfxForAllSockets();
 

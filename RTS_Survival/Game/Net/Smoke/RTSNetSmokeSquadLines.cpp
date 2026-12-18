@@ -204,11 +204,11 @@ void RTSNetSmoke::LogSmokeView(UWorld& World, const ARTSNetStateChannel* Channel
 	       HostView.Location.X, HostView.Location.Y, HostView.Location.Z);
 }
 
-const ARTSNetStateChannel* RTSNetSmoke::FindSquadDriveChannel(UWorld& World, const bool bIsHost)
+ARTSNetStateChannel* RTSNetSmoke::FindSquadDriveChannel(UWorld& World, const bool bIsHost)
 {
 	for (TActorIterator<ARTSNetStateChannel> Iterator(&World); Iterator; ++Iterator)
 	{
-		const ARTSNetStateChannel* const Channel = *Iterator;
+		ARTSNetStateChannel* const Channel = *Iterator;
 		if (IsValid(Channel) && Channel->GetIsHostSide() == bIsHost)
 		{
 			return Channel;

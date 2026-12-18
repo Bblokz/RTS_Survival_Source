@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/GrenadeAbilityTypes/GrenadeAbilityTypes.h"
 #include "RTS_Survival/Player/Abilities.h"
@@ -592,6 +593,17 @@ private:
 	 * @param Retries Remaining opportunities to match the throw.
 	 */
 	static void NetCopy_FindImpact(UWorld& World, uint16 Id, FVector Point, int32 Retries);
+	// Scope both rifle and hand grenade release at the actual launch, after any montage delay.
+	void PresentGrenadeLaunch(ASquadUnit& Thrower, const FVector& Location, const AGrenadeActor& Grenade) const
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetLaunchTrace ReleaseTrace(Grenade.M_NetThrowId);
+#endif
+		OnGrenadeLaunched(Thrower, Location);
+#if RTS_WITH_MAP_TESTS
+		ReleaseTrace.Started();
+#endif
+	}
 	void NetCopy_NoteThrow(ASquadUnit& Soldier, AGrenadeActor& Grenade) const;
 	void NetCopy_StartThrow(ASquadUnit& Soldier, const struct FRTSNetGrenadeCast& CastData);
 	void StartThrowForThrower(FGrenadeThrowerState& ThrowerState);

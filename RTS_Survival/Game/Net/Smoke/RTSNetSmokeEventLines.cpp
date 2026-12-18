@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "Misc/Paths.h"
 #include "UObject/Stack.h"
 #include "Engine/NetDriver.h"
@@ -239,6 +240,13 @@ void FRTSNetSmokeEventLines::Sound(const UWorld* World, const FName Name)
 {
 	if (FRTSNetRole::GetIsNetworkedMatch(World) && (RTSNetSmokeEventsPrivate::Active() || FRTSNetSmokeFight::Enabled()))
 	{
+#if RTS_WITH_MAP_TESTS
+		static const FName LaunchName(TEXT("Launch"));
+		if (Name == LaunchName)
+		{
+			FRTSNetLaunchTrace::Sound();
+		}
+#endif
 		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE SND kind=%s t=%.4f"), *Name.ToString(), FRTSNetSmokeFight::RenderStamp());
 	}
 }

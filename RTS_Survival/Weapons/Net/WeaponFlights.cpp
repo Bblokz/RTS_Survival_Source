@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
 #include "LandscapeProxy.h"
@@ -344,9 +345,18 @@ namespace RTSWeaponReplay
 			}
 			return;
 		}
+#if RTS_WITH_MAP_TESTS
+		FRTSNetLaunchTrace LaunchTrace(Data.ShotId);
+#endif
 		AActor* const Copy = Start(*Manager, Args, Data);
 		if (IsValid(Copy))
 		{
+#if RTS_WITH_MAP_TESTS
+			if (Data.Kind != ERTSNetShellKind::ICBM)
+			{
+				LaunchTrace.Started();
+			}
+#endif
 			FRTSWeaponFlights::FFlight Flight;
 			Flight.Copy = Copy;
 			Flight.LastDraw = Now;

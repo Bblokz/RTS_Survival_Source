@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 
 #include "Misc/CommandLine.h"
 
@@ -101,6 +102,12 @@ uint16 FRTSNetEventNotes::NoteShellLaunched(const AActor& Shell, const FRTSNetSh
 		return 0;
 	}
 	Host->Collect(Event);
+#if RTS_WITH_MAP_TESTS
+	if (Launch.Kind == ERTSNetShellKind::Bomb)
+	{
+		FRTSNetLaunchTrace::Host(nullptr, Data.ShotId);
+	}
+#endif
 	return Data.ShotId;
 }
 

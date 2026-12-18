@@ -123,7 +123,7 @@ void UGrenadeComponent::NetCopy_StartThrow(ASquadUnit& Soldier, const FRTSNetGre
 			if (Ability && Thrower)
 			{
 				Copy->SetActorLocation(Ability->GetThrowStartLocation(Hand));
-				Ability->OnGrenadeLaunched(*Thrower, Copy->GetActorLocation());
+				Ability->PresentGrenadeLaunch(*Thrower, Copy->GetActorLocation(), *Copy);
 			}
 			Copy->NetCopy_Release(FMath::Max(0.f, -CastData.Delay));
 		});

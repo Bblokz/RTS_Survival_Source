@@ -41,7 +41,7 @@ namespace RTSNetFightPose
 
 	static TMap<FObjectKey, FTrace> Bodies;
 	static TMap<FObjectKey, EWriter> Guns;
-	static TMap<uint64, TArray<FSample>> Orders;
+	static TMap<FRTSNetSourceKey, TArray<FSample>> Orders;
 
 	void Reset()
 	{
@@ -154,7 +154,7 @@ namespace RTSNetFightPose
 		{
 			return;
 		}
-		auto& History = Orders.FindOrAdd(Event.Address.Key());
+		auto& History = Orders.FindOrAdd(FRTSNetSourceKey{Event.Address.Key()});
 		// ACK loss can leave the client on an earlier send of this same revision.
 		if (Stamp < StartMs && not History.IsEmpty() && (History.Last().Size != Event.Size
 			|| FMemory::Memcmp(History.Last().Bytes, Event.Body, Event.Size) != 0))
@@ -167,6 +167,27 @@ namespace RTSNetFightPose
 		FMemory::Memcpy(Entry.Bytes, Event.Body, Event.Size);
 	}
 
+	uint32 LastChangeMs(const uint64 SoldierKey)
+	{
+		const auto* const History = Orders.Find(FRTSNetSourceKey{SoldierKey});
+		if (not History || History->IsEmpty())
+		{
+			return 0;
+		}
+		const auto& Latest = History->Last();
+		int32 First = History->Num() - 1;
+		while (First > 0)
+		{
+			const auto& Prior = (*History)[First - 1];
+			if (Prior.Size != Latest.Size || FMemory::Memcmp(Prior.Bytes, Latest.Bytes, Latest.Size) != 0)
+			{
+				break;
+			}
+			--First;
+		}
+		return (*History)[First].Stamp;
+	}
+
 	void DumpHistory()
 	{
 		for (const auto& Pair : Orders)
@@ -174,7 +195,7 @@ namespace RTSNetFightPose
 			for (const auto& Entry : Pair.Value)
 			{
 				UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_SENT key=%llu stamp=%u combat=%s"),
-					Pair.Key, Entry.Stamp, *BytesToHex(Entry.Bytes, Entry.Size));
+					Pair.Key.Value, Entry.Stamp, *BytesToHex(Entry.Bytes, Entry.Size));
 			}
 		}
 		Orders.Reset();

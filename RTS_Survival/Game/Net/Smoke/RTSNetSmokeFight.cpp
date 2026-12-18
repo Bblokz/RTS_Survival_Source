@@ -5,9 +5,11 @@
 #include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Crc.h"
+#include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 namespace RTSNetFightClock
@@ -84,13 +86,15 @@ void FRTSNetSmokeFight::Event(const FRTSNetEvent& Value, const float Late)
 	}
 	if (Enabled() && (Value.IsAssured() || Value.Type == ERTSNetEventType::TraceBurst))
 	{
-		const bool bShot = Value.Type == ERTSNetEventType::ShellLaunch || Value.Type == ERTSNetEventType::ShellImpact;
+		const bool bShot = Value.Type == ERTSNetEventType::ShellLaunch || Value.Type == ERTSNetEventType::ShellImpact
+			|| Value.Type == ERTSNetEventType::GrenadeThrow;
 		const uint32 Shot = bShot ? uint32(Value.Body[0]) | (uint32(Value.Body[1]) << 8) : 0;
 		UE_LOG(LogTemp, Display,
-			TEXT("RTS_NET_SMOKE FIGHT_EVENT type=%d key=%llu seq=%u stamp=%u late=%.5f crc=%u saturated=%d anchor=%d shot=%u"),
+			TEXT("RTS_NET_SMOKE FIGHT_EVENT type=%d key=%llu seq=%u stamp=%u late=%.5f crc=%u saturated=%d anchor=%d shot=%u course=%d"),
 			int32(Value.Type), Value.Address.Key(), uint32(Value.Sequence), Value.StampMs, Late,
 			FCrc::MemCrc32(Value.Body, Value.Size), int32(Value.bSaturatedAge),
-			Value.Type == ERTSNetEventType::TraceBurst && RTSNetBurst::HasOrigin(Value.Address.Kind, Value.Body[0]) ? 1 : 0, Shot);
+			Value.Type == ERTSNetEventType::TraceBurst && RTSNetBurst::HasOrigin(Value.Address.Kind, Value.Body[0]) ? 1 : 0, Shot,
+			int32(Value.Type == ERTSNetEventType::ShellLaunch && Value.Body[2] == RTSWeaponReplay::CourseFlag));
 	}
 }
 
@@ -105,7 +109,6 @@ void FRTSNetSmokeFight::Event(const FRTSNetEvent& Value, const float Late)
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
-#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -122,9 +125,20 @@ namespace RTSNetFightPrivate
 	constexpr double AttackInterval = 6;
 	constexpr double ZoomAwayCm = 60000;
 
+	constexpr uint32 SettleMs = 3000;
+	constexpr int32 MaxFollowUps = 3;
+	constexpr int32 SampleStride = 10;
+	struct FFollowUp
+	{
+		uint64 Key;
+		uint32 DueMs;
+		uint8 Sample;
+	};
+
 	struct FRun
 	{
 		TWeakObjectPtr<UWorld> World;
+		TArray<FFollowUp> FollowUps;
 		double Last = -1;
 		double PreviousFrame = 0;
 		TArray<float> FrameTimes;
@@ -239,7 +253,7 @@ namespace RTSNetFightPrivate
 		const auto* const Ledger = FRTSNetDeathLedger::Get(&World);
 		const double Frames = FMath::Max<int64>(1, Costs.Tick.GetNumTotal());
 		UE_LOG(LogTemp, Display,
-			TEXT("RTS_NET_SMOKE FIGHT_TOTAL t=%.3f stamp=%.3f wire=%lld move=%lld m2=%lld types=%s entries=%s playback=2 impact_trace=1 frames=%.0f events_ms=%.6f total_ms=%.6f waiting=%d held=%d batch=%lld roster=%lld world=%lld objects=%lld cease=%d copy_bytes=%lld poll_ms=%.6f units_ms=%.6f squads_ms=%.6f aim_closed=%d unresolved=%lld stalled_states=%lld presentation_frames=%lld presentation_ms=%.6f queues=%s"),
+			TEXT("RTS_NET_SMOKE FIGHT_TOTAL t=%.3f stamp=%.3f wire=%lld move=%lld m2=%lld types=%s entries=%s playback=2 impact_trace=1 frames=%.0f events_ms=%.6f total_ms=%.6f waiting=%d held=%d batch=%lld roster=%lld world=%lld objects=%lld cease=%d copy_bytes=%lld poll_ms=%.6f units_ms=%.6f squads_ms=%.6f aim_closed=%d unresolved=%lld stalled_states=%lld presentation_frames=%lld presentation_ms=%.6f post_move_ms=%.6f copy_ms=%.6f resends=%lld queues=%s"),
 			Time, Channel.GetFrameHostSeconds(), Connection ? int64(Connection->OutTotalBytes) : int64(-1),
 			Stats.MoveBytesSent + Stats.SoldierMoveBytesSent, Events.BudgetBytes + Channel.GetHostWorldRecords().GetStats().ObjectBytes,
 			*Bytes, *Entries, Frames, Costs.Events.GetTotalSeconds() * 1000 / Frames, Costs.Tick.GetTotalSeconds() * 1000 / Frames,
@@ -249,6 +263,7 @@ namespace RTSNetFightPrivate
 			Events.UnitSeconds * 1000 / Frames, Events.SquadSeconds * 1000 / Frames,
 			Channel.FightMountsClosed() ? 1 : 0, Channel.FightUnresolved(), Channel.FightStalledStates(),
 			Run.PresentationFrames, Run.PresentationSeconds * 1000. / FMath::Max<int64>(1, Run.PresentationFrames),
+			Events.PostMovementSeconds * 1000 / Frames, Events.CopySeconds * 1000 / Frames, Events.Resends,
 			*Channel.FightPendingDetail());
 	}
 
@@ -292,9 +307,26 @@ namespace RTSNetFightPrivate
 			Id, int32(Block.Variant), int32(Block.Seed), int32(Block.Flags), int32(Block.Yaw), Actor.IsHidden() ? 1 : 0);
 	}
 
-	void Snapshot(UWorld& World, const ARTSNetStateChannel& Channel, const int32 Sample)
+	void HostSoldier(ARTSNetStateChannel& Channel, const ASquadUnit& Soldier, const FRTSNetAddress Address,
+		const int32 Sample)
 	{
-		for (TActorIterator<APawn> Iterator(&World); Iterator; ++Iterator)
+		Unit(Soldier, Address, Sample);
+		const int32 Attempt = Sample < SampleStride ? 0 : Sample % SampleStride;
+		const uint32 DueMs = RTSNetFightPose::LastChangeMs(Address.Key()) + SettleMs;
+		if (Sample == 1 || Attempt >= MaxFollowUps || DueMs <= FRTSNetSmokeFight::RenderStamp() * 1000.)
+		{
+			return;
+		}
+		const uint8 Next = uint8(Sample < SampleStride ? Sample * SampleStride + 1 : Sample + 1);
+		Run.FollowUps.Add(FFollowUp{Address.Key(), DueMs, Next});
+		Channel.ClientFightPoseCheck(Address.Key(), DueMs, Next);
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_FOLLOW key=%llu sample=%d due_ms=%u"),
+			Address.Key(), int32(Next), DueMs);
+	}
+
+	void Snapshot(UWorld& World, ARTSNetStateChannel& Channel, const int32 Sample, const uint64 OnlyKey = 0)
+	{
+		for (TActorIterator<APawn> Iterator(&World); not OnlyKey && Iterator; ++Iterator)
 		{
 			if (Iterator->IsUnitAlive() && FRTSNetHostPawnRegistry::GetIsUnitPawn(**Iterator))
 			{
@@ -306,9 +338,10 @@ namespace RTSNetFightPrivate
 			for (TActorIterator<ASquadUnit> Iterator(&World); Iterator; ++Iterator)
 			{
 				const auto Address = Channel.EventAddress(**Iterator);
-				if (Iterator->IsUnitAlive() && Address.Kind == ERTSNetAddressKind::Soldier && Address.Id)
+				if (Iterator->IsUnitAlive() && Address.Kind == ERTSNetAddressKind::Soldier && Address.Id
+					&& (not OnlyKey || OnlyKey == Address.Key()))
 				{
-					Unit(**Iterator, Address, Sample);
+					HostSoldier(Channel, **Iterator, Address, Sample);
 				}
 			}
 			return;
@@ -317,9 +350,14 @@ namespace RTSNetFightPrivate
 		for (int32 Index = 0; Index < Table.Num(); ++Index)
 		{
 			const auto& Row = Table.GetSoldier(Index);
+			const FRTSNetAddress Address{Row.SlotId.ToUnitId().Value, ERTSNetAddressKind::Soldier};
+			if (OnlyKey && OnlyKey != Address.Key())
+			{
+				continue;
+			}
 			if (auto* const Puppet = Cast<AActor>(Row.Puppet.Get()); Puppet && Puppet->IsUnitAlive())
 			{
-				Unit(*Puppet, {Row.SlotId.ToUnitId().Value, ERTSNetAddressKind::Soldier}, Sample, true);
+				Unit(*Puppet, Address, Sample, true);
 			}
 		}
 	}
@@ -365,8 +403,18 @@ namespace RTSNetFightPrivate
 		});
 	}
 
-	void SampleFight(UWorld& World, const ARTSNetStateChannel& Channel, const double Time)
+	void SampleFight(UWorld& World, ARTSNetStateChannel& Channel, const double Time)
 	{
+		for (int32 Index = Run.FollowUps.Num() - 1; Index >= 0; --Index)
+		{
+			const FFollowUp Check = Run.FollowUps[Index];
+			if (Time * 1000. < Check.DueMs)
+			{
+				continue;
+			}
+			Run.FollowUps.RemoveAtSwap(Index);
+			Snapshot(World, Channel, Check.Sample, Check.Key);
+		}
 		if (not Run.bSampledReturn && Time >= Return)
 		{
 			Run.bSampledReturn = true;
@@ -385,7 +433,7 @@ namespace RTSNetFightPrivate
 			Wrecks(World, Channel);
 		}
 		// Include publications through the client render frame crossing the end sample.
-		if (RTSNetFightPose::bTracing && Time >= End)
+		if (RTSNetFightPose::bTracing && Time >= End + MaxFollowUps * SettleMs / 1000.)
 		{
 			if (Channel.GetIsHostSide())
 			{
@@ -535,7 +583,7 @@ void FRTSNetSmokeFight::Attack(FRTSNetSmokeScalePlan& Plan, const double Now, do
 void FRTSNetSmokeFight::Tick(UWorld& World, const bool bHost, const double Now)
 {
 	using namespace RTSNetFightPrivate;
-	const auto* const Channel = RTSNetSmoke::FindSquadDriveChannel(World, bHost);
+	auto* const Channel = RTSNetSmoke::FindSquadDriveChannel(World, bHost);
 	if (not Channel || (not bHost && not FRTSNetRole::GetIsConnectedClient(&World)))
 	{
 		return;
@@ -575,3 +623,14 @@ void FRTSNetSmokeFight::Tick(UWorld& World, const bool bHost, const double Now)
 	SampleFight(World, *Channel, Time);
 }
 #endif
+
+void ARTSNetStateChannel::ClientFightPoseCheck_Implementation(const uint64 SoldierKey, const uint32 DueMs,
+	const uint8 SampleId)
+{
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetSmokeFight::Enabled() && RTSNetFightPrivate::Run.World.Get() == GetWorld())
+	{
+		RTSNetFightPrivate::Run.FollowUps.Add(RTSNetFightPrivate::FFollowUp{SoldierKey, DueMs, SampleId});
+	}
+#endif
+}
