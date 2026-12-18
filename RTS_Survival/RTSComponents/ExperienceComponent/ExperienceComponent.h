@@ -50,6 +50,18 @@ public:
 	void InitExperienceComponent(const TScriptInterface<IExperienceInterface>& Owner,
 	                             const FTrainingOption& UnitTypeAndSubtype, const int8 OwningPlayer);
 
+	/**
+	 * @brief Weapon pits and bunkers have no unit data in the game state: their expansion passes its levels and worth
+	 * (FBxpVeterancy) and gets the project-wide default defense level-up behaviours.
+	 * @param Owner The building expansion.
+	 * @param Levels The cumulative experience levels of the expansion's veterancy class.
+	 * @param ExperienceWorth What the unit that destroys the expansion receives.
+	 * @param OwningPlayer The expansion's player.
+	 */
+	void InitBuildingExpansionExperience(const TScriptInterface<IExperienceInterface>& Owner,
+	                                     const TArray<FExperienceLevel>& Levels, const int32 ExperienceWorth,
+	                                     const int8 OwningPlayer);
+
 	// Returns a lambda callback that safely calls ReceiveExperience.
 	TFunction<void(float)> GetExperienceCallback();
 
@@ -106,6 +118,8 @@ private:
 	static bool GetIsSovietSquadSubtype(const int32 SquadSubtypeValue);
 	// Squads without their own LevelUpBehaviourPerLevel use the project-wide list in the Veterancy FX settings.
 	void SetupDefaultSquadLevelUpBehaviours();
+	// Fills LevelUpBehaviourPerLevel from a settings list unless the owner's Blueprint chose its own.
+	void SetupDefaultLevelUpBehaviours(const TArray<TSoftClassPtr<UBehaviour>>& DefaultBehaviours);
 
 	void SetupTankExp(const ACPPGameState* GameState, ETankSubtype TankSubType, const uint8 OwningPlayer);
 	void SetupSquadExp(const ACPPGameState* GameState, ESquadSubtype SquadSubType, const uint8 OwningPlayer);

@@ -47,6 +47,11 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category="Veterancy Level-Up")
 	TArray<TSoftClassPtr<UBehaviour>> M_DefaultSquadLevelUpBehaviours;
 
+	// Level-up behaviour per level index for every weapon pit and bunker (building expansion) whose experience
+	// component has no LevelUpBehaviourPerLevel of its own ("Steady crew", UDefenseExperienceBehaviour).
+	UPROPERTY(EditAnywhere, Config, Category="Veterancy Level-Up")
+	TArray<TSoftClassPtr<UBehaviour>> M_DefaultDefenseLevelUpBehaviours;
+
 	// Veterancy camos tracked vehicles switch to at a veterancy level (see UVeterancyCamoData).
 	UPROPERTY(EditAnywhere, Config, Category="Veterancy Camo")
 	TSoftObjectPtr<UVeterancyCamoData> M_VeterancyCamoData;

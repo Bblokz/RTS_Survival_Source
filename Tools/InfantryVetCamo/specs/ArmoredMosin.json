@@ -1,0 +1,91 @@
+{
+ "suit": "ArmoredMosin",
+ "note": "Armoured Mosin: body slot (M_RusSoldier_Soviet) on the Mosin UVs, armour slot its own tile texture.",
+ "parts": [
+  {
+   "part": "ArmMosinBody",
+   "mesh": "SK_Rus_ArmoredMosin",
+   "slots": [
+    0
+   ],
+   "texture_png": "T_SovietSoldier_SovietCamo.png",
+   "preview_only": true,
+   "camo_png": "D:/UE5Projects/RTS_Survival/Saved/T34RankCamo/inf/parts/RusSoldier/out/PepelZvezda.png"
+  },
+  {
+   "part": "ArmMosinArmor",
+   "mesh": "SK_Rus_ArmoredMosin",
+   "slots": [
+    1
+   ]
+  }
+ ],
+ "texture_png": "T_MosinArmor_BaseColor.png",
+ "design": {
+  "mode": "tiles",
+  "tiles": [
+   {
+    "rect": [
+     0.3333,
+     0.5,
+     0.6667,
+     1.0
+    ],
+    "colour": "ash",
+    "note": "dark green tile: chest, back and shoulder plates (the mantle)"
+   },
+   {
+    "rect": [
+     0.0,
+     0.5,
+     0.3333,
+     1.0
+    ],
+    "colour": "char",
+    "factor": 1.05,
+    "note": "green tile: secondary plates"
+   },
+   {
+    "rect": [
+     0.0,
+     0.0,
+     0.3333,
+     0.5
+    ],
+    "colour": "amber",
+    "factor": 0.85,
+    "note": "brown tile: leg guards (amber low)"
+   }
+  ]
+ },
+ "import": {
+  "template": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/M_Rus_ArmoredMosin_Armor",
+  "base_texture": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/T_MosinArmor_BaseColor",
+  "instance": false,
+  "final_folder": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/VeterancyCamo",
+  "entries": [
+   {
+    "stock": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/M_Rus_ArmoredMosin_Armor",
+    "meshes": [
+     "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/SK_Rus_ArmoredMosin"
+    ]
+   }
+  ],
+  "reuse": [
+   {
+    "stock": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/Atlas/M_RusSoldier_Soviet",
+    "meshes": [
+     "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/SK_Rus_ArmoredMosin"
+    ],
+    "camo": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/VeterancyCamo/M_SovInfVet_RusSoldier_PepelZvezda"
+   }
+  ]
+ },
+ "squads": [
+  "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_ArmoredMosin"
+ ],
+ "capture": {
+  "ArmoredMosin": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/RusBasic/Rus_Inf_ArmoredMosin"
+ },
+ "preview_together": true
+}

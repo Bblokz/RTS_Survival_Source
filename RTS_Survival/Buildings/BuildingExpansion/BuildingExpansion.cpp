@@ -52,6 +52,10 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpCraneRig/BxpCraneRigComponent.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpAnimatedCrane/BxpAnimatedCraneComponent.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpVeterancy/BxpVeterancy.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
 
 ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializer) :
 	Super(ObjectInitializer),
@@ -770,6 +774,8 @@ void ABuildingExpansion::BeginDestroy()
 void ABuildingExpansion::BeginPlay()
 {
 	Super::BeginPlay();
+	// After the Blueprint's BeginPlay: InitBuildingExpansion has set the expansion type by then.
+	BeginPlay_SetupVeterancy();
 }
 
 void ABuildingExpansion::PostInitializeComponents()
@@ -1014,6 +1020,10 @@ void ABuildingExpansion::OnMountedWeaponTargetDestroyed(ACPPTurretsMaster* Calli
                                                         UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor,
                                                         const bool bWasDestroyedByOwnWeapons)
 {
+	if (bWasDestroyedByOwnWeapons)
+	{
+		OnOwnWeaponKilledActor_GainExperience(DestroyedActor);
+	}
 	if (not GetIsValidCommandData())
 	{
 		return;
@@ -1480,6 +1490,10 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 	ApplyPanzerwerferReloadBonus();
 	ApplySchuerzenRackBonus();
 	AddBehavioursWhenBuilt();
+	// Expansions whose Blueprint sets the type after BeginPlay, and unlisted ones whose turrets stand only now.
+	TryEnsureVeterancy();
+	// A veteran expansion that packed up and deployed again: the construction put its cached materials back.
+	FRTS_VeterancyCamo::ReapplyForCurrentLevel(this);
 	M_VatLoopMeshes.ShowAndRestart(GetWorld());
 	CraneRig_ShowAtRest();
 	InitFieldDefenseTrainer();
@@ -2812,4 +2826,81 @@ bool ABuildingExpansion::CancelPendingAttachmentRemoval()
 	const bool bWasPending = TimerManager.IsTimerActive(M_PackUpAttachmentRemovalTimerHandle);
 	TimerManager.ClearTimer(M_PackUpAttachmentRemovalTimerHandle);
 	return bWasPending;
+}
+
+// ----------------------------- Veterancy (weapon pits and bunkers) --------------------------
+
+int32 ABuildingExpansion::GetExperienceWorth() const
+{
+	// Without veterancy the expansion is no fighting position and is worth nothing; the interface's own version
+	// reports an error for a missing component.
+	return IsValid(M_ExperienceComponent) ? FMath::RoundToInt(M_ExperienceComponent->GetExperienceWorth()) : 0;
+}
+
+void ABuildingExpansion::BeginPlay_SetupVeterancy()
+{
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World) || not World->IsGameWorld())
+	{
+		return;
+	}
+	// Listed defenses, and unlisted expansions whose Blueprint armed them in its BeginPlay; the others try again when
+	// their construction finishes or at their first kill.
+	TryEnsureVeterancy();
+}
+
+bool ABuildingExpansion::TryEnsureVeterancy()
+{
+	if (IsValid(M_ExperienceComponent))
+	{
+		return M_ExperienceComponent->GetLevelCount() > 0;
+	}
+	EBxpVeterancyClass VeterancyClass = FBxpVeterancy::GetVeterancyClass(M_BuildingExpansionType);
+	if (VeterancyClass == EBxpVeterancyClass::None)
+	{
+		if (not GetHasAnyWeapon())
+		{
+			return false;
+		}
+		VeterancyClass = EBxpVeterancyClass::Medium;
+	}
+	M_ExperienceComponent = NewObject<URTSExperienceComp>(this, TEXT("ExperienceComponent"));
+	if (not IsValid(M_ExperienceComponent))
+	{
+		return false;
+	}
+	AddInstanceComponent(M_ExperienceComponent);
+	M_ExperienceComponent->RegisterComponent();
+	M_ExperienceComponent->InitBuildingExpansionExperience(
+		TScriptInterface<IExperienceInterface>(this),
+		FBxpVeterancy::GetExperienceLevels(VeterancyClass),
+		FBxpVeterancy::GetExperienceWorth(VeterancyClass),
+		static_cast<int8>(GetOwningPlayer()));
+	return M_ExperienceComponent->GetLevelCount() > 0;
+}
+
+bool ABuildingExpansion::GetHasAnyWeapon() const
+{
+	return not GetTurrets().IsEmpty() || not GetAllWeapons().IsEmpty();
+}
+
+void ABuildingExpansion::OnOwnWeaponKilledActor_GainExperience(AActor* KilledActor)
+{
+	if (not TryEnsureVeterancy())
+	{
+		return;
+	}
+	// Collects the killed unit's worth and levels this expansion up when it reaches the next level.
+	IExpOnKilledActor(KilledActor);
+}
+
+void ABuildingExpansion::OnUnitLevelUp(const int32 Level, const EVeterancyIconSet IconSetUsed)
+{
+	if (IsValid(HealthComponent))
+	{
+		HealthComponent->UpdateRankIcon(Level, IconSetUsed);
+	}
+	// Guns that share a team weapon's or vehicle's material wear its veterancy camo (DA_VeterancyCamo).
+	FRTS_VeterancyCamo::ApplyForLevel(this, Level);
+	BP_OnBxpLevelUp(Level);
 }

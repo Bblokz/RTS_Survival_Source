@@ -18,6 +18,8 @@
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/VeterancyCamoData.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSVeterancyCamoTest, Log, All);
@@ -283,7 +285,13 @@ void UVeterancyCamoTestSubsystem::TickSubject(FVeterancyCamoTestSubject& Subject
 		int32 VeterancySlots = 0;
 		int32 MarkedSlots = 0;
 		CountSlots(*Vehicle, CamoSlots, VeterancySlots, MarkedSlots);
-		if (CamoSlots > 0 && StepSeconds < MaxSwapGameSeconds)
+		// A squad granted its rank at spawn has no soldiers yet: they load afterwards and must arrive in the camo.
+		if (Subject.CamoSlotCountAtSpawn == 0)
+		{
+			Subject.CamoSlotCountAtSpawn = CamoSlots + VeterancySlots;
+		}
+		const bool bNothingLoadedYet = CamoSlots + VeterancySlots == 0;
+		if ((CamoSlots > 0 || bNothingLoadedYet) && StepSeconds < MaxSwapGameSeconds)
 		{
 			return;
 		}
@@ -342,6 +350,14 @@ void UVeterancyCamoTestSubsystem::CountSlots(const AActor& Vehicle, int32& OutCa
 	OutVeterancySlots = 0;
 	OutMarkedSlots = 0;
 	TArray<const AActor*> ActorsToVisit = {&Vehicle};
+	// A squad's soldiers are actors of their own, not child actors.
+	if (const ASquadController* const Squad = Cast<ASquadController>(&Vehicle))
+	{
+		for (const ASquadUnit* const SquadUnit : const_cast<ASquadController*>(Squad)->GetSquadUnitsChecked())
+		{
+			ActorsToVisit.AddUnique(SquadUnit);
+		}
+	}
 	for (int32 VisitIndex = 0; VisitIndex < ActorsToVisit.Num(); ++VisitIndex)
 	{
 		TInlineComponentArray<UActorComponent*> Components(ActorsToVisit[VisitIndex]);

@@ -1,0 +1,17 @@
+{
+ "suit": "RusSoldier",
+ "note": "The Mosin pick, live since 2026-12-16 (M_RusSoldier + M_RusSoldier_Soviet). Regression reference.",
+ "parts": [{"part": "RusSoldier", "mesh": "SK_RussianSoldier", "slots": [0]}],
+ "texture_png": "T_RussianSoldierAtlas_Diffuse.png",
+ "design": {
+  "mode": "atlas", "seed": 1, "star_m": 0.26, "wear": 0.14, "grime": 0.3,
+  "regions": {
+   "skin": "(u < 0.5) & (v >= 0.5)",
+   "helmet": "(u >= 0.5) & (v >= 0.5) & (z > 1.6)",
+   "gear": "(u >= 0.5) & (v < 0.5)",
+   "boots": "(u < 0.5) & (v < 0.5) & (z < 0.36)",
+   "cloth": "(u < 0.5) & (v < 0.5) & (z >= 0.36)"
+  },
+  "restore_rects": [[0.0, 0.5, 0.5, 1.0]]
+ }
+}

@@ -13,7 +13,8 @@ struct FVeterancyCamoSwap;
 /**
  * @brief Puts the veterancy camo on a vehicle once it reaches the veterancy level set in UVeterancyCamoData: every
  * material slot of the vehicle and its child actors (turrets) that wears a listed camo gets the veterancy material.
- * Called from ATrackedTankMaster::OnUnitLevelUp, ASquadController::OnUnitLevelUp (team weapon actor)
+ * Called from ATrackedTankMaster::OnUnitLevelUp, ASquadController::OnUnitLevelUp (team weapon actor and each squad
+ * unit; reinforcements on joining)
  * and ATeamWeaponController::AdoptAbandonedTeamWeapon; the materials load asynchronously, so a level-up never hitches.
  * Team colour lives in custom primitive data on the components and stays as it was.
  */

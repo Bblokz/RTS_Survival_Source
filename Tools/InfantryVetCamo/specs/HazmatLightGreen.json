@@ -1,0 +1,11 @@
+{
+ "suit": "HazmatLightGreen",
+ "note": "Light-green hazmat atlas on the armored and plain meshes (ToxicGuard, RedHammer), live since 2026-12-16. Regression reference.",
+ "parts": [{"part": "HzGreenArm", "mesh": "SK_RusLightGreenHazmatArmored", "slots": [0]},
+           {"part": "HzGreen", "mesh": "SK_RusLightGreenHazmat", "slots": [0]}],
+ "texture_png": "T_LightGreenHazmat_Diffuse.png",
+ "design": {
+  "mode": "fabric", "seed": 12, "head_radius_m": 0.15, "star_m": 0.24, "crown": "head", "crown_override": "fabric_top",
+  "fabric": "(g > r * 1.1) & (g >= b * 0.95)"
+ }
+}

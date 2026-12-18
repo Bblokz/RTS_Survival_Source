@@ -1,0 +1,10 @@
+{
+ "suit": "HazmatBackroom",
+ "note": "Backroom hazmat suit (Hazmat Engineers, Hazmat Bazooka), live since 2026-12-16. Regression reference.",
+ "parts": [{"part": "HzBackroom", "mesh": "SK_SovietBackroomHazmat", "slots": [0]}],
+ "texture_png": "T_SovietHazmat_Diffuse.png",
+ "design": {
+  "mode": "fabric", "seed": 11, "edge_frac": 0.74, "head_radius_m": 0.16, "star_m": 0.24, "crown": "head",
+  "fabric": "((g > r * 1.1) & (g >= b * 0.95)) | ((r > 0.45) & (g > 0.4) & (b < 0.25)) | ((r > 0.35) & (r > g * 1.6))"
+ }
+}

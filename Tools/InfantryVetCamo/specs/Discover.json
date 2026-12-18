@@ -1,0 +1,15 @@
+{
+ "suit": "Discover",
+ "note": "Inventory only: every Blueprint using the remaining Soviet infantry suits (2026-12-17 audit).",
+ "units": {},
+ "users_of": [
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/Atlas/M_RusSoldier_AssaultGrenadier",
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/Atlas/M_RusSoldier_AssaultBelt",
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/SK_Rus_ArmoredMosin",
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/ArmoredMosin/M_Rus_ArmoredMosin_Armor",
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/DystopianGeneral/Full/SK_Rus_CortexOfficer",
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/DystopianGeneral/Full/Material/M_RusDystopianGeneral",
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Skeletons/RusCyborg/SK_RusCyborg",
+  "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Skeletons/RusCyborg/M_RusCyborg"
+ ]
+}

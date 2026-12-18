@@ -1,0 +1,59 @@
+{
+ "suit": "AssaultDrum",
+ "note": "Assault squads on the Mosin mesh and atlas layout; their red chevron/armband stay stock.",
+ "parts": [
+  {
+   "part": "AssaultDrum",
+   "mesh": "SK_RussianSoldier",
+   "slots": [
+    0
+   ],
+   "bake_from": "RusSoldier"
+  }
+ ],
+ "texture_png": "T_RussianSoldier_Assault_Drum_Diffuse.png",
+ "design": {
+  "mode": "atlas",
+  "seed": 1,
+  "star_m": 0.26,
+  "wear": 0.14,
+  "grime": 0.3,
+  "regions": {
+   "skin": "(u < 0.5) & (v >= 0.5)",
+   "helmet": "(u >= 0.5) & (v >= 0.5) & (z > 1.6)",
+   "gear": "(u >= 0.5) & (v < 0.5)",
+   "boots": "(u < 0.5) & (v < 0.5) & (z < 0.36)",
+   "cloth": "(u < 0.5) & (v < 0.5) & (z >= 0.36)"
+  },
+  "restore_rects": [
+   [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ]
+  ],
+  "keep": "(r > 0.3) & (r > g * 1.7) & (r > b * 1.7)"
+ },
+ "import": {
+  "template": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/Atlas/M_RusSoldier_AssaultGrenadier",
+  "base_param": "Diffuse",
+  "base_texture": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/Atlas/T_RussianSoldier_Assault_Drum_Diffuse",
+  "instance": true,
+  "final_folder": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/VeterancyCamo",
+  "entries": [
+   {
+    "stock": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/Atlas/M_RusSoldier_AssaultGrenadier",
+    "meshes": [
+     "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/SkeletonsRus/RusSoldier/SK_RussianSoldier"
+    ]
+   }
+  ]
+ },
+ "squads": [
+  "/Game/RTS_Survival/Blueprints/Squads/Rus/AssaultSquads/Rus_Squad_DynakonovGrenade"
+ ],
+ "capture": {
+  "Dynakonov": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/AssaultSquads/Rus_Inf_Dynakonov"
+ }
+}

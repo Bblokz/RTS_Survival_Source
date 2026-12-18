@@ -1,0 +1,42 @@
+{
+ "suit": "CortexOfficer",
+ "note": "Cortex officer (dystopian general coat).",
+ "parts": [
+  {
+   "part": "Cortex",
+   "mesh": "SK_Rus_CortexOfficer",
+   "slots": [
+    0
+   ]
+  }
+ ],
+ "texture_png": "CortexSoviet.png",
+ "design": {
+  "mode": "fabric",
+  "seed": 21,
+  "fabric": "(lum < 0.3) & (sat < 0.55) & ~((r > g * 1.8) & (r > 0.2))",
+  "crown": "head",
+  "star_m": 0.24,
+  "head_radius_m": 0.15
+ },
+ "import": {
+  "template": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/DystopianGeneral/Full/Material/M_RusDystopianGeneral",
+  "base_texture": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/DystopianGeneral/Full/Material/CortexSoviet",
+  "instance": false,
+  "final_folder": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/DystopianGeneral/VeterancyCamo",
+  "entries": [
+   {
+    "stock": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/DystopianGeneral/Full/Material/M_RusDystopianGeneral",
+    "meshes": [
+     "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/DystopianGeneral/Full/SK_Rus_CortexOfficer"
+    ]
+   }
+  ]
+ },
+ "squads": [
+  "/Game/RTS_Survival/Blueprints/Squads/Rus/Elite/Rus_Squad_Elite_CortexOfficer"
+ ],
+ "capture": {
+  "Cortex": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/CortexOfficer/Rus_Inf_Cortex_PPSH"
+ }
+}

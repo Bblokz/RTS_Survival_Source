@@ -85,21 +85,46 @@ void URTSExperienceComp::InitExperienceComponent(const TScriptInterface<IExperie
 	}
 }
 
+void URTSExperienceComp::InitBuildingExpansionExperience(const TScriptInterface<IExperienceInterface>& Owner,
+                                                         const TArray<FExperienceLevel>& Levels,
+                                                         const int32 ExperienceWorth, const int8 OwningPlayer)
+{
+	M_Owner = Owner;
+	M_OwningPlayer = OwningPlayer;
+	(void)GetIsValidOwner();
+	M_UnitExperience.Levels = Levels;
+	M_UnitExperience.M_ExperienceMultiplier = 1;
+	M_UnitExperience.M_CumulativeExperience = 0;
+	M_ExperienceWorth = ExperienceWorth;
+	// Pits and bunkers show the vehicle ranks, as every tank (also the Soviet ones) does.
+	M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
+	const UVeterancyFXSettings* VeterancySettings = UVeterancyFXSettings::Get();
+	if (IsValid(VeterancySettings))
+	{
+		SetupDefaultLevelUpBehaviours(VeterancySettings->M_DefaultDefenseLevelUpBehaviours);
+	}
+}
+
 void URTSExperienceComp::SetupDefaultSquadLevelUpBehaviours()
 {
-	if (not LevelUpBehaviourPerLevel.IsEmpty())
-	{
-		// The squad Blueprint chose its own level-up behaviours.
-		return;
-	}
 	const UVeterancyFXSettings* VeterancySettings = UVeterancyFXSettings::Get();
 	if (not IsValid(VeterancySettings))
 	{
 		return;
 	}
-	for (const TSoftClassPtr<UBehaviour>& DefaultBehaviour : VeterancySettings->M_DefaultSquadLevelUpBehaviours)
+	SetupDefaultLevelUpBehaviours(VeterancySettings->M_DefaultSquadLevelUpBehaviours);
+}
+
+void URTSExperienceComp::SetupDefaultLevelUpBehaviours(const TArray<TSoftClassPtr<UBehaviour>>& DefaultBehaviours)
+{
+	if (not LevelUpBehaviourPerLevel.IsEmpty())
 	{
-		// Small behaviour Blueprints, loaded once and kept by the class registry afterwards.
+		// The owner's Blueprint chose its own level-up behaviours.
+		return;
+	}
+	for (const TSoftClassPtr<UBehaviour>& DefaultBehaviour : DefaultBehaviours)
+	{
+		// Small behaviour classes, loaded once and kept by the class registry afterwards.
 		LevelUpBehaviourPerLevel.Add(DefaultBehaviour.LoadSynchronous());
 	}
 }

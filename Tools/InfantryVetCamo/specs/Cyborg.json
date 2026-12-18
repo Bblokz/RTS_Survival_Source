@@ -1,0 +1,46 @@
+{
+ "suit": "Cyborg",
+ "note": "Cyborg squads (Kvarc-77, Tucha-12T, Fedrov): the coat repainted, machinery stock. SM_RIFLE_RusCyborg (the laser rifle) samples the same atlas (metal texels, left stock) and is marked too; the corpse poses stay stock.",
+ "parts": [
+  {
+   "part": "Cyborg",
+   "mesh": "SK_RusCyborg",
+   "slots": [
+    0
+   ]
+  }
+ ],
+ "texture_png": "T_RusCyborgAtlas_Diffuse.png",
+ "design": {
+  "mode": "fabric",
+  "seed": 31,
+  "fabric": "(r > g * 1.25) & (r > 0.2) & (lum < 0.5)",
+  "crown": "head",
+  "star_m": 0.22,
+  "head_radius_m": 0.14
+ },
+ "import": {
+  "template": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Skeletons/RusCyborg/M_RusCyborg",
+  "base_texture": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Skeletons/RusCyborg/T_RusCyborgAtlas_Diffuse",
+  "instance": false,
+  "final_folder": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Skeletons/RusCyborg/VeterancyCamo",
+  "entries": [
+   {
+    "stock": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Skeletons/RusCyborg/M_RusCyborg",
+    "meshes": [
+     "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Skeletons/RusCyborg/SK_RusCyborg",
+     "/Game/RTS_Survival/Blueprints/Squads/InfantryWeapons/Russian/RusLaser/SM_RIFLE_RusCyborg"
+    ]
+   }
+  ]
+ },
+ "squads": [
+  "/Game/RTS_Survival/Blueprints/Squads/Rus/Elite/Rus_Squad_Elite_Kvarc77_LaserAT",
+  "/Game/RTS_Survival/Blueprints/Squads/Rus/Elite/Rus_Squad_Elite_Tucha12T_Fedrov",
+  "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Fedrov"
+ ],
+ "capture": {
+  "CyborgLaser": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/EliteCyborg/Rus_Inf_CyborgWithLaser",
+  "CyborgFedrov": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/EliteCyborg/Rus_Inf_CyborgFedrov"
+ }
+}

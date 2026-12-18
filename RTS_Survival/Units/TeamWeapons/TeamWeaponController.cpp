@@ -11,6 +11,8 @@
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "Algo/Sort.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "DigIn/TeamWeaponDigInComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -1299,6 +1301,11 @@ bool ATeamWeaponController::AdoptAbandonedTeamWeapon(ATeamWeapon* AbandonedTeamW
 
 	M_TeamWeapon->OnTeamWeaponRemanned();
 	bM_IsTeamWeaponAbandoned = false;
+	// A veteran crew paints the gun it takes over; a gun that already wears the camo keeps it.
+	if (const URTSExperienceComp* const CrewExperience = GetExperienceComponent())
+	{
+		FRTS_VeterancyCamo::ApplyForLevel(M_TeamWeapon, CrewExperience->GetCurrentLevel());
+	}
 	return true;
 }
 

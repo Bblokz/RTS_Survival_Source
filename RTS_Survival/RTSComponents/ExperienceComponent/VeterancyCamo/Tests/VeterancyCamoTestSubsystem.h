@@ -33,7 +33,8 @@ struct FVeterancyCamoTestSubject
 
 /**
  * @brief Headless check of the veterancy camo (-VeterancyCamoTest -VCTAt=X,Y [-VCTUnits=ClassPath;ClassPath]):
- * spawns German vehicles for the player, checks they keep their camo below the camo level, promotes them (live,
+ * spawns German vehicles (or any units, squads included: their soldiers are counted) for the player, checks they
+ * keep their camo below the camo level, promotes them (live,
  * and one granted the rank at spawn), then checks every camo slot of hull and turrets wears its veterancy material.
  * Logs RTS_VCT lines and exits. Run with Tools/VeterancyCamo/run_veterancy_camo_test.sh.
  */

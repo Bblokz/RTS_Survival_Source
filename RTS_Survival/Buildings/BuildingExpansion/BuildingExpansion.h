@@ -21,6 +21,7 @@
 #include "BxpVatLoop/BxpVatLoopMeshes.h"
 #include "BxpPaidConstruction/BxpPaidConstruction.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 
 #include "BuildingExpansion.generated.h"
 
@@ -47,6 +48,7 @@ class UBxpCraneRigComponent;
 class UBxpAnimatedCraneComponent;
 class UPlayerResourceManager;
 class UBehaviour;
+class URTSExperienceComp;
 enum class EBuildingExpansionStatus : uint8;
 enum class EBuildingExpansionType : uint8;
 class RTS_SURVIVAL_API IBuildingExpansionOwner;
@@ -66,10 +68,12 @@ DECLARE_MULTICAST_DELEGATE(FOnBxpCancelledPackingUp);
  * @note The previewmesh is loaded sync with game thread.
  * @note ITrainer: only a field defense builder (Global_GetIsFieldDefenseBuilderBxpType, the supply crane) gets a
  * trainer component, once it is built; every other expansion returns no trainer and shows no training menu.
+ * @note IExperienceInterface: weapon pits and bunkers (FBxpVeterancy) get an experience component at BeginPlay, gain
+ * experience from their weapons' kills and pay experience to whoever destroys them; other expansions get none.
  */
 UCLASS()
 class RTS_SURVIVAL_API ABuildingExpansion : public ASelectableActorObjectsMaster, public ITurretOwner, public IAimOffsetProvider,
-                                            public ITrainer
+                                            public ITrainer, public IExperienceInterface
 {
 	GENERATED_BODY()
 
@@ -256,6 +260,12 @@ public:
 	inline EBuildingExpansionStatus GetStatus() const { return M_StatusBuildingExpansion; }
 	TArray<UWeaponState*> GetAllWeapons() const;
 	TArray<ACPPTurretsMaster*> GetTurrets() const;
+
+	// IExperienceInterface: only fighting expansions are worth experience; null without veterancy.
+	virtual int32 GetExperienceWorth() const override;
+	virtual URTSExperienceComp* GetExperienceComponent() const override { return M_ExperienceComponent; }
+	// Test hook (-DefenseVeterancyTest): a kill by this expansion's own weapons, as its turrets report one.
+	void Test_OnOwnWeaponKilledActor(AActor* KilledActor) { OnOwnWeaponKilledActor_GainExperience(KilledActor); }
 	
 protected:
 
@@ -397,6 +407,10 @@ protected:
 	// To notify blueprint of construction state.
 	UFUNCTION(BlueprintImplementableEvent, Category = "BuildingExpansion")
 	void BP_OnFinishedExpansionConstruction();
+
+	// A weapon pit or bunker reached a veterancy level (0 = first promotion), after its rank icon and camo changed.
+	UFUNCTION(BlueprintImplementableEvent, Category = "Veterancy")
+	void BP_OnBxpLevelUp(const int32 Level);
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "BuildingExpansion")
 	void BP_OnStartPackUpBxp();
@@ -890,4 +904,25 @@ private:
 
 	// @return Whether a removal was still pending (the attachments still stand).
 	bool CancelPendingAttachmentRemoval();
+
+	// ----------------------------- Veterancy (weapon pits and bunkers) --------------------------
+	virtual void OnUnitLevelUp(const int32 Level, const EVeterancyIconSet IconSetUsed) override;
+
+	// Created at runtime and only for fighting expansions, so factories and storage show no experience bar.
+	UPROPERTY()
+	TObjectPtr<URTSExperienceComp> M_ExperienceComponent;
+
+	void BeginPlay_SetupVeterancy();
+
+	/**
+	 * @brief Gives a fighting expansion its experience component once: listed defenses at BeginPlay, an unlisted one
+	 * that has weapons at its first kill (as a medium defense).
+	 * @return Whether the expansion has an initialised experience component afterwards.
+	 */
+	bool TryEnsureVeterancy();
+
+	bool GetHasAnyWeapon() const;
+
+	// Passes a kill by this expansion's own weapons to its experience component.
+	void OnOwnWeaponKilledActor_GainExperience(AActor* KilledActor);
 };
