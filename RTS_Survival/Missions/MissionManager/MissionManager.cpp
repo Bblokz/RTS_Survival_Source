@@ -47,6 +47,7 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 void FMissionSeededSpawnBatchState::Init(UMissionBase* Mission, const int32 CallbackID)
 {
@@ -2482,6 +2483,12 @@ void AMissionManager::RemoveCompletedEnemyUnitDestroyedCallbacks()
 
 void AMissionManager::OnTrackedEnemyActorDestroyed(AActor* DestroyedActor)
 {
+	// A client of a networked match takes a copy out of its world because the host said so: what follows from
+	// a destroyed enemy is the host's to decide. Never true in a standalone game.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	for (FMissionEnemyUnitDestroyedCallbackState& CallbackState : M_EnemyUnitDestroyedCallbacks)
 	{
 		if (not CallbackState.GetIsTrackingActor(DestroyedActor))

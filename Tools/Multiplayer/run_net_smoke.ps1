@@ -6,7 +6,8 @@
 # differs between the two, from compare_net_smoke.py).
 # Usage: powershell -File run_net_smoke.ps1 -Label step1 [-Seconds 60] [-Map /Game/...] [-SampleDivisor 1]
 #        [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
-#        [-DriveVehicles [-DriveAircraft] [-NoAttachCase]] [-DriveSquads [-DriveTeamWeapon]]
+#        [-DriveVehicles [-DriveAircraft] [-NoAttachCase] [-DriveRemovals]] [-DriveSquads [-DriveTeamWeapon]]
+#        [-NoAsyncClassLoad] [-NoClassRecords] [-NoEngineAsyncLoad]
 # -DriveVehicles: the host spawns vehicles during the match and drives them up and down lanes; the run then also
 # needs the vehicle checks of compare_net_smoke.py (state_runtime_vehicles_arrive, state_vehicle_position_cm,
 # state_movement_bytes, state_no_engine_movement, state_render_delay_ms, state_detach_reaches_client). Use
@@ -22,13 +23,27 @@
 # far from the host's camera and moves it once, 22 s later, above a squad beside the host's camera. With -ExtraHostFlags RTSNetNoClientView the host does not give the client's view to its
 # optimizer: state_soldier_position_cm and state_soldiers_in_client_view_not_throttled must then fail.
 # -DriveTeamWeapon adds one team weapon squad that only stands.
+# -DriveRemovals (with -DriveVehicles): 30 s into its run the host destroys one standing vehicle it spawned during
+# the match, kills one building expansion of the map with a fatal hit and destroys one standalone turret and one
+# pickup of the map when it has them; the run then also needs state_removed_actors_gone
+# (compare_net_smoke_runtime.py). Every run needs state_client_longest_frame_ms, and a run with a drive
+# state_runtime_actors_arrive.
+# -NoAsyncClassLoad gives both processes -RTSNetNoAsyncClassLoad: the engine loads the class of an arriving actor
+# on the spot, as it did before, and the client loads no class ahead. state_client_longest_frame_ms must then fail
+# in a run with -DriveVehicles.
+# The two halves of that apart: -NoClassRecords gives both -RTSNetNoClassRecords (the client loads no class ahead;
+# the engine still loads the class of an arriving actor in the background), -NoEngineAsyncLoad gives both
+# -RTSNetNoEngineAsyncLoad (the engine loads on the spot; the client still loads the classes it is told of ahead).
+# Every run logs LogNetPackageMap at Log, so client.log names each class the engine loaded in the background; the
+# frame check counts those lines (engine_async_load_lines).
 # Extra flags are one text: names separated by commas, no spaces, each without its leading dash (PowerShell would
 # read a dashed value as a parameter). A flag with a value is written Name=Value.
 # Only the two processes this script started, and what those started, are ever stopped.
 # PASS (exit code 0) means: both sides ran to their RESULT line with no failed check and exit code 0, the client
-# logged a digest for nearly every second, the host saw units and the three state channel checks that
+# logged a digest for nearly every second, the host saw units and the state channel checks that
 # compare_net_smoke.py judges from both logs passed (state_pawns_arrive, state_clock_within_ms,
-# state_ack_round_trip; without python they are not judged and the run fails). It does not mean the client's view
+# state_ack_round_trip, state_client_longest_frame_ms, and those of the drives that were asked for; without python
+# they are not judged and the run fails). It does not mean the client's view
 # is right: that is what the numbers in compare.txt say.
 param(
 	[Parameter(Mandatory = $true)][string]$Label,
@@ -50,6 +65,10 @@ param(
 	[switch]$NoAttachCase,
 	[switch]$DriveSquads,
 	[switch]$DriveTeamWeapon,
+	[switch]$DriveRemovals,
+	[switch]$NoAsyncClassLoad,
+	[switch]$NoClassRecords,
+	[switch]$NoEngineAsyncLoad,
 	[string]$ExtraHostFlags = '',
 	[string]$ExtraClientFlags = '',
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -148,13 +167,20 @@ function Get-ExtraFlags([string]$Text)
 $RequestedPort = Get-FreeUdpPort
 $SharedArguments = @('-game', '-unattended', '-nosound', '-nosplash', '-nop4', '-NoTimeouts', '-multihome=127.0.0.1',
 	'-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding', "-NetSmokeSeconds=$Seconds",
-	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId")
+	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId", '-LogCmds="LogNetPackageMap Log"')
+
+# Both sides or neither: a host that marks the classes a bunch needs and a client that does not wait for them
+# (or the other way round) do not go together.
+if ($NoAsyncClassLoad) { $SharedArguments += '-RTSNetNoAsyncClassLoad' }
+if ($NoClassRecords) { $SharedArguments += '-RTSNetNoClassRecords' }
+if ($NoEngineAsyncLoad) { $SharedArguments += '-RTSNetNoEngineAsyncLoad' }
 
 # The host renders offscreen: the fog of war needs a renderer, or player 1's units never see a target.
 $HostArguments = @("`"$Project`"", "${Map}?listen") + $SharedArguments + @("-port=$RequestedPort", '-RenderOffscreen',
 	'-windowed', '-ResX=640', '-ResY=360', '-NetSmokeHost', "-NetSmokeStartTimeout=$HostReadySeconds",
 	"-abslog=`"$HostLog`"")
 if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
+if ($DriveVehicles -and $DriveRemovals) { $HostArguments += '-NetSmokeDriveRemovals' }
 if ($DriveVehicles) { $HostArguments += '-NetSmokeDriveVehicles' }
 if ($DriveVehicles -and $DriveAircraft) { $HostArguments += '-NetSmokeDriveAircraft' }
 if ($DriveVehicles -and $NoAttachCase) { $HostArguments += '-NetSmokeNoAttachCase' }
@@ -239,13 +265,16 @@ $TotalSeconds = [int]((Get-Date) - $Started).TotalSeconds
 
 Write-Output ''
 Write-Output "-- host: $($HostLines.Count) lines, exit=$HostExit"
-$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW) ' } | ForEach-Object { "    $_" }
+$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD) ' } | ForEach-Object { "    $_" }
 Write-Output "-- client: $($ClientLines.Count) lines, exit=$ClientExit"
-$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW) ' } | ForEach-Object { "    $_" }
+$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD) ' } | ForEach-Object { "    $_" }
 
 $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
 # The state channel checks need the lines of both sides: the comparison judges them, one line each.
-$StateCheckNames = @('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip')
+$StateCheckNames = @('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip',
+	'state_client_longest_frame_ms')
+if ($DriveVehicles -or $DriveSquads) { $StateCheckNames += 'state_runtime_actors_arrive' }
+if ($DriveVehicles -and $DriveRemovals) { $StateCheckNames += 'state_removed_actors_gone' }
 if ($DriveVehicles)
 {
 	$StateCheckNames += @('state_runtime_vehicles_arrive', 'state_vehicle_position_cm', 'state_movement_bytes',

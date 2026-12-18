@@ -2,6 +2,7 @@
 
 #include "RTSAsyncSpawner.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/AssetManager.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
@@ -769,6 +770,8 @@ bool ARTSAsyncSpawner::AsyncSpawnClassAtLocation(const TSoftClassPtr<AActor>& As
 	{
 		// Start a new async loading request
 		FSoftObjectPath AssetPath = AssetClass.ToSoftObjectPath();
+		// A client of a networked match starts loading the class now too; nothing in a standalone game.
+		FRTSNetClassUse::NoteClassAboutToBeUsed(this, AssetPath, TrainingOption.UnitType);
 
 		const TWeakObjectPtr<ARTSAsyncSpawner> WeakThis(this);
 		FStreamableDelegate Delegate = FStreamableDelegate::CreateLambda(
@@ -846,6 +849,8 @@ void ARTSAsyncSpawner::LoadNextTrainingOptionInQueue()
 		}
 		else
 		{
+			// A client of a networked match starts loading the class now too; nothing in a standalone game.
+			FRTSNetClassUse::NoteClassAboutToBeUsed(this, AssetClass.ToSoftObjectPath(), TrainingOption.UnitType);
 			// Start a new async loading request
 			M_CurrentTrainingOptionLoadingHandle = M_StreamableManager.RequestAsyncLoad(
 				AssetClass.ToSoftObjectPath(),

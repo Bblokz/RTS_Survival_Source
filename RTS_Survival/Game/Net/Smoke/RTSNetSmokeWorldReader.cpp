@@ -14,6 +14,8 @@
 #include "Misc/Crc.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
+#include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -103,7 +105,7 @@ namespace RTSNetSmokeWorldReaderPrivate
 		// A client's own early spawn carries the startup mark too, but the host has no actor of that name.
 		if (Actor.IsNetStartupActor() && GetOriginOfActor(Actor) != EActorOrigin::Local)
 		{
-			return FString::Printf(TEXT("M:%s"), *Actor.GetName());
+			return RTSNetSmoke::GetKeyOfMapActor(FRTSNetWorldRules::MakeMapActorKey(Actor));
 		}
 		if (GuidCache != nullptr)
 		{
@@ -144,6 +146,15 @@ namespace RTSNetSmokeWorldReaderPrivate
 RTSNetSmoke::EActorOrigin RTSNetSmoke::GetActorOrigin(const AActor& Actor)
 {
 	return RTSNetSmokeWorldReaderPrivate::GetOriginOfActor(Actor);
+}
+
+FString RTSNetSmoke::GetKeyOfMapActor(const FRTSNetMapActorKey& Key)
+{
+	if (Key.LevelPackage.IsEmpty())
+	{
+		return FString::Printf(TEXT("M:%s"), *Key.ActorName);
+	}
+	return FString::Printf(TEXT("M:%s|%s"), *Key.LevelPackage, *Key.ActorName);
 }
 
 const TCHAR* RTSNetSmoke::GetOriginName(const EActorOrigin Origin)

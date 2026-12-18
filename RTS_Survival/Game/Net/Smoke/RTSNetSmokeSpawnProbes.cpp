@@ -187,6 +187,19 @@ namespace RTSNetSmokeSpawnProbesPrivate
 		return nullptr;
 	}
 
+	/** @return The world message reader of this client's state channel; null in a world without one. */
+	const FRTSNetClientWorld* FindClientWorld(UWorld& World)
+	{
+		for (TActorIterator<ARTSNetStateChannel> Iterator(&World); Iterator; ++Iterator)
+		{
+			if (IsValid(*Iterator) && not Iterator->GetIsHostSide())
+			{
+				return &Iterator->GetClientWorld();
+			}
+		}
+		return nullptr;
+	}
+
 	/**
 	 * @return Whether the actor is a soldier a client built for a slot of the host's roster, or is carried by
 	 * one. For an actor that is being destroyed: its slot left the roster, so the puppet list no longer holds
@@ -489,6 +502,13 @@ void RTSNetSmoke::BeginClientSpawnWatch(UWorld& World, FClientSpawnWatch& Watch)
 			{
 				return;
 			}
+			// An actor of the map the host said is gone (FRTSNetClientWorld), and what it takes along.
+			const FRTSNetClientWorld* const ClientWorld = ActorWorld != nullptr ? FindClientWorld(*ActorWorld) : nullptr;
+			if (ClientWorld != nullptr && ClientWorld->GetIsRemovingMapActor())
+			{
+				++Counts->RemovedOnHostWorldRecord;
+				return;
+			}
 			// A unit that died first was ended by its death path: that is judged by the gate 3 checks.
 			if (not Actor->IsUnitAlive())
 			{
@@ -611,8 +631,10 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 	// Vacuous until the client tries a removal itself (ProbeClientRemovalAndOverlaps): watching alone proves little.
 	OutResults.Add(MakeResult(
 		RemovedCheckName, RemovedAlive > 0 ? EGateCheckOutcome::Failed : EGateCheckOutcome::Vacuous,
-		FString::Printf(TEXT("removed_by_itself_while_alive=%d classes=%s removed_after_death=%d"), RemovedAlive,
-		                *DescribeClassCounts(Counts.RemovedAlivePerClass), Counts.RemovedAfterDeath)));
+		FString::Printf(TEXT("removed_by_itself_while_alive=%d classes=%s removed_after_death=%d "
+			                "removed_on_host_world_record_not_counted=%d"), RemovedAlive,
+		                *DescribeClassCounts(Counts.RemovedAlivePerClass), Counts.RemovedAfterDeath,
+		                Counts.RemovedOnHostWorldRecord)));
 }
 
 void RTSNetSmoke::ProbeClientRemovalAndOverlaps(UWorld& World, TArray<FGateCheckResult>& InOutSpawnResults,

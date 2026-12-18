@@ -3,6 +3,8 @@
 # log complained about. Reads <output directory>/results.txt, prints the report and writes it to compare.txt.
 # Also judges the three state channel checks, which need the STATE lines of both sides, and prints one
 # RTS_NET_SMOKE STATE_CHECK PASS|FAIL line for each (run_net_smoke.ps1 fails the run on a FAIL or a missing line).
+# compare_net_smoke_squads.py and compare_net_smoke_runtime.py add the checks of the squad drive and of what
+# appears and disappears during the match.
 # Usage: python compare_net_smoke.py D:\UE5Projects\RTS_Survival\Saved\Multiplayer\<Label>
 import bisect
 import math
@@ -10,6 +12,7 @@ import os
 import sys
 from collections import defaultdict
 
+import compare_net_smoke_runtime
 import compare_net_smoke_squads
 
 MARKER = 'RTS_NET_SMOKE '
@@ -755,6 +758,7 @@ def main():
     write_state_checks(sides, out)
     write_drive_checks(sides, out)
     compare_net_smoke_squads.write_squad_checks(sides, out)
+    compare_net_smoke_runtime.write_runtime_checks(sides, out, directory)
 
     out.append('')
     out.append('== Where the numbers have to go')

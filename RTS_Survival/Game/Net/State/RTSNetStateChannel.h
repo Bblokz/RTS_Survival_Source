@@ -8,14 +8,17 @@
 #include "RTS_Survival/Game/Net/State/RTSNetAckWindow.h"
 #include "RTS_Survival/Game/Net/State/RTSNetClientSquads.h"
 #include "RTS_Survival/Game/Net/State/RTSNetClientUnits.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientWorld.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHeartbeatSchedule.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostSquads.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostUnits.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveBatch.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveSender.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
 #include "RTS_Survival/Game/Net/State/RTSNetViewReport.h"
+#include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSHostClockEstimate.h"
 #include "RTSNetStateChannel.generated.h"
 
@@ -53,6 +56,13 @@ struct FRTSNetStateChannelStats
 	// Requests of the client for the whole roster again: answered, and dropped for coming too soon.
 	int64 RosterRequestsAnswered = 0;
 	int64 RosterRequestsDropped = 0;
+	// World messages sent (reliable, beside the batches: classes in use, map actors that are gone) and their
+	// payload bytes; not among BytesSent. And frames in which one was owed and not sent.
+	int64 WorldMessagesSent = 0;
+	int64 WorldBytesSent = 0;
+	int64 WorldSendsHeld = 0;
+	// Frames in which movement was left unsent so that the budget grows to one world message.
+	int64 MovePassesHeldForWorld = 0;
 
 	// View reports of the client: taken, refused (a number that is none, a camera outside the world box) and
 	// dropped unread because they came too soon after the last one.
@@ -75,6 +85,7 @@ struct FRTSNetStateChannelStats
 	// does not hold yet.
 	int64 SoldierBatchesNotAcked = 0;
 	int64 RosterMessagesReceived = 0;
+	int64 WorldMessagesReceived = 0;
 };
 
 /**
@@ -90,6 +101,9 @@ struct FRTSNetStateChannelStats
  * which soldier classes stand in which slots of which squad (FRTSNetHostSquads, reliable roster messages) and
  * sends their movement in batches of their own; the client's channel builds and moves a local puppet per slot
  * (FRTSNetClientSquads).
+ * Beside that the host tells the client which actor classes the match uses, so the client loads them before an
+ * actor of them arrives, and which actors of the map are gone (FRTSNetHostWorldRecords, reliable world
+ * messages; FRTSNetClientWorld).
  */
 UCLASS(NotBlueprintable, NotPlaceable)
 class ARTSNetStateChannel : public AInfo, public IRTSNetMoveBatchSink
@@ -154,6 +168,14 @@ public:
 	 * zero before the first tick with a clock.
 	 */
 	double GetFrameHostSeconds() const { return M_FrameHostSeconds; }
+	/**
+	 * @brief Host: the client is told to load this class in the background; once per class and client.
+	 * @param ClassPath Path name of the class, as both sides can load it.
+	 */
+	void NoteClassInUse(const FString& ClassPath);
+	const FRTSNetHostWorldRecords& GetHostWorldRecords() const { return M_HostWorldRecords; }
+	const FRTSNetHostPlainActors& GetHostPlainActors() const { return M_HostPlainActors; }
+	const FRTSNetClientWorld& GetClientWorld() const { return M_ClientWorld; }
 
 private:
 	/** One batch from the host: header, then entries. Unreliable: a batch that is lost is not sent again. */
@@ -192,6 +214,14 @@ private:
 	void ServerReportView_Implementation(const FVector_NetQuantize& Location, int16 PackedYaw, int16 PackedPitch,
 	                                     uint8 FovDegrees);
 
+	/**
+	 * A world message from the host (FRTSNetWorldRecordWire): classes the match uses and actors of the map that
+	 * are gone. Reliable; no message builds on an earlier one.
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveWorld(const TArray<uint8>& Payload);
+	void ClientReceiveWorld_Implementation(const TArray<uint8>& Payload);
+
 	/** @brief Client: sends the local camera when FRTSNetViewRule says so. */
 	void SendViewIfDue(double LocalNowSeconds);
 	/**
@@ -225,6 +255,18 @@ private:
 	void RunSenderPasses(UNetConnection& Connection, double NowSeconds);
 	/** @brief Hands the roster the squads of the map that were destroyed since the last frame. */
 	void FeedRemovedMapSquads(const UWorld& World);
+	/** @brief Host: names the classes of the actors that live now and sets up the plain actors among them. */
+	void BeginPlay_SetUpWorldRecords(UWorld& World);
+	/** @brief Host: what the world records and the plain actor set-up make of an actor the world spawned. */
+	void NoteSpawnedActorForWorldRecords(AActor* SpawnedActor);
+	/** @brief Hands the world records the actors of the map that were destroyed since the last frame. */
+	void FeedRemovedMapActors(const UWorld& World);
+	/**
+	 * @brief Sends one world message when the client is owed one and the budget, the connection and the
+	 * channel's reliable bunches under way leave room. A message that is built is always sent.
+	 */
+	/** @return Whether a world message went out. */
+	bool SendWorldRecordsIfDue(UNetConnection& Connection);
 
 	// IRTSNetMoveBatchSink: the move pass sends through the channel's one send path.
 	virtual void BeginMoveBatch(uint32 HostStampMs) override;
@@ -285,6 +327,13 @@ private:
 	FRTSNetHostSquads M_HostSquads;
 	// Kept between sends so that sending a roster message allocates nothing.
 	TArray<uint8> M_RosterPayload;
+	FRTSNetHostWorldRecords M_HostWorldRecords;
+	FRTSNetHostPlainActors M_HostPlainActors;
+	TArray<uint8> M_WorldPayload;
+	// How many of the match's removed map actors the world records were handed.
+	int32 M_NumRemovedMapActorsFed = 0;
+	// The last try to send world records found no room: they go before movement in the next frame.
+	bool bM_WorldRecordsWereHeld = false;
 	// What the entries of the running sender pass are.
 	ERTSNetBatchEntryKind M_MovePassEntryKind = ERTSNetBatchEntryKind::MovePrediction;
 	// Vehicles and soldiers take turns to go first, so that neither is always the one a full budget cuts short.
@@ -324,6 +373,7 @@ private:
 	// ---- Client ----
 	FRTSNetClientUnits M_ClientUnits;
 	FRTSNetClientSquads M_ClientSquads;
+	FRTSNetClientWorld M_ClientWorld;
 	bool bM_IsClientSide = false;
 	FRTSHostClockEstimate M_HostClock;
 	FRTSNetAckReceiver M_AckReceiver;

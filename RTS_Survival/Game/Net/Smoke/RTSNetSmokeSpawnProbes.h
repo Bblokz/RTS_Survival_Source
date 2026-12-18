@@ -27,6 +27,9 @@ namespace RTSNetSmoke
 		// Gameplay actors this client removed by itself while they still counted as alive, per class.
 		TMap<FString, int32> RemovedAlivePerClass;
 		int32 RemovedAfterDeath = 0;
+		// Actors of the map this client destroyed because the host said they are gone (a world message), with
+		// what they took along: the host's removal, not counted above.
+		int32 RemovedOnHostWorldRecord = 0;
 		// Gameplay actors that were in the world when the watch began and are not driven by the host.
 		TSet<FObjectKey> WatchedGameplayActors;
 	};

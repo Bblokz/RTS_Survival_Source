@@ -1,0 +1,137 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+enum class ERTSNetWorldRecordKind : uint8
+{
+	// The host uses, or is about to use, actors of this class: the client loads it in the background and keeps
+	// it loaded, so that an actor of it arrives without the engine loading the class first.
+	ClassInUse = 1,
+	// An actor that was placed in the map no longer exists on the host, by its level and actor name: the client takes the
+	// copy it loaded with the map out of its picture. For map actors the engine does not replicate; a squad of
+	// the map goes by the roster instead (ERTSNetRosterRecordKind::MapSquadRemoved).
+	MapActorRemoved = 2
+};
+
+struct FRTSNetWorldRecord
+{
+	ERTSNetWorldRecordKind Kind = ERTSNetWorldRecordKind::ClassInUse;
+	// ClassInUse: the path name of the class, as both sides can load it. MapActorRemoved: the actor's name.
+	FString Text;
+	// MapActorRemoved: the package name of the level the actor was placed in, without the prefix of a play
+	// session in the editor. Empty for the persistent level.
+	FString LevelPackage;
+};
+
+/**
+ * Which actor of the map: two levels of one world (sublevels, level instances) may each hold an actor of the
+ * same name, so the name alone names none of them.
+ */
+struct FRTSNetMapActorKey
+{
+	// Empty for the persistent level, see FRTSNetWorldRecord::LevelPackage.
+	FString LevelPackage;
+	FString ActorName;
+
+	bool operator==(const FRTSNetMapActorKey& Other) const
+	{
+		return ActorName == Other.ActorName && LevelPackage == Other.LevelPackage;
+	}
+};
+
+/**
+ * @brief A world message on the wire: the payload of one reliable RPC of the state channel. Byte 0 is
+ * FormatVersion, then records back to back until the bytes end:
+ * - class in use: 0x01, length of the path in bytes, the path as UTF-8;
+ * - map actor removed: 0x02, length of the level's package name in bytes (zero: the persistent level), that
+ *   name as UTF-8, length of the actor name in bytes, the name as UTF-8.
+ * Format 2 added the level to a removed map actor.
+ * A length is written like a unit id (FRTSNetUnitIdWire): seven bits per byte, lowest first.
+ * A message is at most MaxMessageBytes, so the engine sends it as one bunch in one packet. No record builds on
+ * an earlier one: a message that cannot be read costs its own records only.
+ */
+struct FRTSNetWorldRecordWire
+{
+	static constexpr uint8 FormatVersion = 2;
+	static constexpr int32 MaxMessageBytes = 900;
+	static constexpr int32 MaxClassPathBytes = 400;
+	static constexpr int32 MaxActorNameBytes = 255;
+	static constexpr int32 MaxLevelNameBytes = 400;
+
+	static void Begin(TArray<uint8>& OutMessage);
+	/**
+	 * @param LevelPackage Only written for a removed map actor; empty for the persistent level.
+	 * @return False when the record does not fit MaxBytes or cannot be written; the message is as it was.
+	 */
+	static bool TryAppend(TArray<uint8>& InOutMessage, ERTSNetWorldRecordKind Kind, const FString& Text,
+	                      int32 MaxBytes = MaxMessageBytes, const FString& LevelPackage = FString());
+	/** @return The longest text a record of this kind may carry, in bytes of UTF-8; zero for an unknown kind. */
+	static int32 GetMaxTextBytes(ERTSNetWorldRecordKind Kind);
+	/** @return Whether the text can be sent in a record of this kind at all: not empty and not too long. */
+	static bool GetIsWritable(ERTSNetWorldRecordKind Kind, const FString& Text);
+	/**
+	 * @return Whether a class path off the network is one a client loads ahead: a Blueprint class of the game's
+	 * own content ("/Game/...", ending in "_C"). Anything else is not asked of the loader.
+	 */
+	static bool GetIsLoadableClassPath(const FString& ClassPath);
+
+	/**
+	 * @brief Reads a whole message that came off the network. Never reads past NumBytes.
+	 * @return False for another format version, an unknown record kind, an empty text or bytes that end inside
+	 * a record; OutRecords is empty then.
+	 */
+	static bool TryRead(const uint8* Bytes, int32 NumBytes, TArray<FRTSNetWorldRecord>& OutRecords);
+};
+
+/** Counters of the host's world records for one client. */
+struct FRTSNetHostWorldRecordStats
+{
+	int64 MessagesBuilt = 0;
+	int64 MessageBytesBuilt = 0;
+	int64 ClassRecords = 0;
+	int64 MapActorRemovedRecords = 0;
+	// Texts that can never be sent (empty, or longer than a record holds); passed over.
+	int64 RecordsRefused = 0;
+};
+
+/**
+ * @brief Host side, one per client: the classes that client is told are in use and the map actors it is told
+ * are gone, each once, in the order they were handed in. BuildMessage writes what the client was not sent yet
+ * and counts it as sent: the caller must send every message it builds, reliably.
+ * A client that joins late starts with an empty list of its own, so it is told everything that still holds.
+ * Pure.
+ */
+class FRTSNetHostWorldRecords
+{
+public:
+	/** @return Whether the class was new for this client. */
+	bool AddClassInUse(const FString& ClassPath);
+	/**
+	 * @param LevelPackage See FRTSNetWorldRecord::LevelPackage; empty for the persistent level.
+	 * @return Whether the actor was new for this client. The same name in another level is another actor.
+	 */
+	bool AddRemovedMapActor(const FString& ActorName, const FString& LevelPackage = FString());
+
+	bool GetHasUnsent() const { return M_NumSent < M_Records.Num(); }
+	/**
+	 * @brief Writes the records the client is owed, oldest first, as many as fit.
+	 * @return False when nothing was owed; OutMessage is empty then.
+	 */
+	bool BuildMessage(TArray<uint8>& OutMessage, int32 MaxBytes = FRTSNetWorldRecordWire::MaxMessageBytes);
+
+	int32 GetNumClasses() const { return M_ClassPaths.Num(); }
+	int32 GetNumRemovedMapActors() const { return M_RemovedMapActorNames.Num(); }
+	const FRTSNetHostWorldRecordStats& GetStats() const { return M_Stats; }
+
+private:
+	bool Add(ERTSNetWorldRecordKind Kind, const FString& Text, const FString& LevelPackage, TSet<FString>& InOutKnown);
+
+	TArray<FRTSNetWorldRecord> M_Records;
+	TSet<FString> M_ClassPaths;
+	// Level and name of every removed map actor handed in.
+	TSet<FString> M_RemovedMapActorNames;
+	FRTSNetHostWorldRecordStats M_Stats;
+	int32 M_NumSent = 0;
+};

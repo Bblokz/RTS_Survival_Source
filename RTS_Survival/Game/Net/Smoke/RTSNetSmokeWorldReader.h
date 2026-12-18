@@ -8,6 +8,7 @@
 #if RTS_WITH_MAP_TESTS
 
 class AActor;
+struct FRTSNetMapActorKey;
 class UWorld;
 
 /**
@@ -43,6 +44,8 @@ namespace RTSNetSmoke
 	};
 
 	const TCHAR* GetOriginName(EActorOrigin Origin);
+	/** @return The key of a map actor as every line of the test writes it; the same in both processes. */
+	FString GetKeyOfMapActor(const FRTSNetMapActorKey& Key);
 	/** @return Where this process got the actor from. */
 	EActorOrigin GetActorOrigin(const AActor& Actor);
 	const TCHAR* GetKindName(EUnitKind Kind);
@@ -50,7 +53,7 @@ namespace RTSNetSmoke
 	/** One unit as this process sees it. */
 	struct FUnitRow
 	{
-		// "M:<actor name>" for a map actor, "N:<net id>" for an actor that arrived through replication (or that the
+		// "M:<actor name>" for a map actor ("M:<level package>|<actor name>" outside the persistent level), "N:<net id>" for an actor that arrived through replication (or that the
 		// host has sent), "L:<class>#<n>" for an actor only this process knows. M and N keys are the same in both
 		// processes; L keys are not.
 		FString Key;

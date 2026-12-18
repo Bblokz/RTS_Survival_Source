@@ -7,6 +7,7 @@
 
 #if RTS_WITH_MAP_TESTS
 
+class AActor;
 class UWorld;
 
 /**
@@ -26,6 +27,12 @@ namespace RTSNetSmoke
 	 * @param NowSeconds FPlatformTime::Seconds(); the same clock in both processes of one PC.
 	 */
 	void TickVehicleDrive(UWorld* World, bool bIsHost, double NowSeconds);
+
+	/**
+	 * @return Host: the vehicle the drive spawned beside its lanes for the removal drive to destroy
+	 * (only with -NetSmokeDriveRemovals); null without one.
+	 */
+	AActor* FindSpareDriveVehicle(UWorld& World, double NowSeconds);
 }
 
 #endif // RTS_WITH_MAP_TESTS

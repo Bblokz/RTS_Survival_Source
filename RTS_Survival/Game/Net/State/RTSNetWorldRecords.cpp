@@ -1,0 +1,236 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "RTSNetWorldRecords.h"
+
+#include "Containers/StringConv.h"
+#include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
+
+namespace RTSNetWorldRecordsPrivate
+{
+	void AppendNumber(TArray<uint8>& InOutBytes, const uint64 Value)
+	{
+		uint8 NumberBytes[FRTSNetUnitIdWire::MaxBytes];
+		FRTSNetUnitId Number;
+		Number.Value = Value;
+		const int32 NumNumberBytes = FRTSNetUnitIdWire::Write(Number, NumberBytes);
+		InOutBytes.Append(NumberBytes, NumNumberBytes);
+	}
+
+	bool GetIsKnownKind(const uint8 KindByte)
+	{
+		return KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::ClassInUse)
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::MapActorRemoved);
+	}
+
+	// What a class path a client loads ahead starts and ends with.
+	const TCHAR* const GameContentRoot = TEXT("/Game/");
+	const TCHAR* const BlueprintClassSuffix = TEXT("_C");
+	// Between the level and the name in the key of a removed map actor; in neither of the two.
+	const TCHAR* const KeySeparator = TEXT(":");
+
+	void AppendText(TArray<uint8>& InOutBytes, const FTCHARToUTF8& Utf8)
+	{
+		AppendNumber(InOutBytes, static_cast<uint64>(Utf8.Length()));
+		InOutBytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+	}
+
+	/**
+	 * @brief Reads a length and that many bytes of UTF-8 at Offset. Never looks past NumBytes.
+	 * @return False for a text longer than MaxTextBytes, an empty one where none may be, or bytes that end
+	 * inside the text.
+	 */
+	bool TryReadText(const uint8* Bytes, const int32 NumBytes, int32& InOutOffset, const int32 MaxTextBytes,
+	                 const bool bMayBeEmpty, FString& OutText)
+	{
+		FRTSNetUnitId LengthNumber;
+		int32 NumLengthBytes = 0;
+		if (not FRTSNetUnitIdWire::TryRead(Bytes + InOutOffset, NumBytes - InOutOffset, LengthNumber, NumLengthBytes))
+		{
+			return false;
+		}
+		InOutOffset += NumLengthBytes;
+		const bool bIsEmptyWhereNoneMayBe = LengthNumber.Value == 0 && not bMayBeEmpty;
+		if (bIsEmptyWhereNoneMayBe || LengthNumber.Value > static_cast<uint64>(MaxTextBytes))
+		{
+			return false;
+		}
+		const int32 Length = static_cast<int32>(LengthNumber.Value);
+		if (Length > NumBytes - InOutOffset)
+		{
+			return false;
+		}
+		OutText = FString::ConstructFromPtrSize(reinterpret_cast<const UTF8CHAR*>(Bytes + InOutOffset), Length);
+		InOutOffset += Length;
+		return true;
+	}
+
+	/**
+	 * @brief Reads one record at Offset. Never looks past NumBytes.
+	 * @return False for an unknown kind, an empty or too long text, or bytes that end inside the record.
+	 */
+	bool TryReadRecord(const uint8* Bytes, const int32 NumBytes, int32& InOutOffset, FRTSNetWorldRecord& OutRecord)
+	{
+		const uint8 KindByte = Bytes[InOutOffset++];
+		if (not GetIsKnownKind(KindByte))
+		{
+			return false;
+		}
+		OutRecord.Kind = static_cast<ERTSNetWorldRecordKind>(KindByte);
+		// The level goes before the name; an empty one is the persistent level.
+		const bool bHasLevel = OutRecord.Kind == ERTSNetWorldRecordKind::MapActorRemoved;
+		if (bHasLevel && not TryReadText(Bytes, NumBytes, InOutOffset, FRTSNetWorldRecordWire::MaxLevelNameBytes, true,
+		                                 OutRecord.LevelPackage))
+		{
+			return false;
+		}
+		return TryReadText(Bytes, NumBytes, InOutOffset, FRTSNetWorldRecordWire::GetMaxTextBytes(OutRecord.Kind), false,
+		                   OutRecord.Text);
+	}
+}
+
+void FRTSNetWorldRecordWire::Begin(TArray<uint8>& OutMessage)
+{
+	OutMessage.Reset();
+	OutMessage.Add(FormatVersion);
+}
+
+int32 FRTSNetWorldRecordWire::GetMaxTextBytes(const ERTSNetWorldRecordKind Kind)
+{
+	switch (Kind)
+	{
+	case ERTSNetWorldRecordKind::ClassInUse: return MaxClassPathBytes;
+	case ERTSNetWorldRecordKind::MapActorRemoved: return MaxActorNameBytes;
+	default: return 0;
+	}
+}
+
+bool FRTSNetWorldRecordWire::GetIsWritable(const ERTSNetWorldRecordKind Kind, const FString& Text)
+{
+	if (Text.IsEmpty())
+	{
+		return false;
+	}
+	const FTCHARToUTF8 Utf8(*Text);
+	return Utf8.Length() > 0 && Utf8.Length() <= GetMaxTextBytes(Kind);
+}
+
+bool FRTSNetWorldRecordWire::GetIsLoadableClassPath(const FString& ClassPath)
+{
+	using namespace RTSNetWorldRecordsPrivate;
+	return ClassPath.StartsWith(GameContentRoot, ESearchCase::CaseSensitive)
+		&& ClassPath.EndsWith(BlueprintClassSuffix, ESearchCase::CaseSensitive);
+}
+
+bool FRTSNetWorldRecordWire::TryAppend(TArray<uint8>& InOutMessage, const ERTSNetWorldRecordKind Kind,
+                                       const FString& Text, const int32 MaxBytes, const FString& LevelPackage)
+{
+	using namespace RTSNetWorldRecordsPrivate;
+	const FTCHARToUTF8 Utf8(*Text);
+	const FTCHARToUTF8 LevelUtf8(*LevelPackage);
+	const bool bHasLevel = Kind == ERTSNetWorldRecordKind::MapActorRemoved;
+	if (Utf8.Length() <= 0 || Utf8.Length() > GetMaxTextBytes(Kind) || (bHasLevel && LevelUtf8.Length() > MaxLevelNameBytes))
+	{
+		return false;
+	}
+	const int32 NumBytesBefore = InOutMessage.Num();
+	InOutMessage.Add(static_cast<uint8>(Kind));
+	if (bHasLevel)
+	{
+		AppendText(InOutMessage, LevelUtf8);
+	}
+	AppendText(InOutMessage, Utf8);
+	if (InOutMessage.Num() > MaxBytes)
+	{
+		InOutMessage.SetNum(NumBytesBefore, EAllowShrinking::No);
+		return false;
+	}
+	return true;
+}
+
+bool FRTSNetWorldRecordWire::TryRead(const uint8* Bytes, const int32 NumBytes, TArray<FRTSNetWorldRecord>& OutRecords)
+{
+	using namespace RTSNetWorldRecordsPrivate;
+	OutRecords.Reset();
+	if (Bytes == nullptr || NumBytes < 1 || Bytes[0] != FormatVersion)
+	{
+		return false;
+	}
+	int32 Offset = 1;
+	while (Offset < NumBytes)
+	{
+		FRTSNetWorldRecord Record;
+		if (not TryReadRecord(Bytes, NumBytes, Offset, Record))
+		{
+			OutRecords.Reset();
+			return false;
+		}
+		OutRecords.Add(MoveTemp(Record));
+	}
+	return true;
+}
+
+bool FRTSNetHostWorldRecords::Add(const ERTSNetWorldRecordKind Kind, const FString& Text, const FString& LevelPackage,
+                                  TSet<FString>& InOutKnown)
+{
+	const FString Key = LevelPackage.IsEmpty() ? Text : LevelPackage + RTSNetWorldRecordsPrivate::KeySeparator + Text;
+	if (InOutKnown.Contains(Key))
+	{
+		return false;
+	}
+	// Known from here on, also when it cannot be sent: it is refused once, not with every use.
+	InOutKnown.Add(Key);
+	const bool bIsLevelWritable = FTCHARToUTF8(*LevelPackage).Length() <= FRTSNetWorldRecordWire::MaxLevelNameBytes;
+	if (not bIsLevelWritable || not FRTSNetWorldRecordWire::GetIsWritable(Kind, Text))
+	{
+		++M_Stats.RecordsRefused;
+		return false;
+	}
+	FRTSNetWorldRecord Record;
+	Record.Kind = Kind;
+	Record.Text = Text;
+	Record.LevelPackage = LevelPackage;
+	M_Records.Add(MoveTemp(Record));
+	return true;
+}
+
+bool FRTSNetHostWorldRecords::AddClassInUse(const FString& ClassPath)
+{
+	return Add(ERTSNetWorldRecordKind::ClassInUse, ClassPath, FString(), M_ClassPaths);
+}
+
+bool FRTSNetHostWorldRecords::AddRemovedMapActor(const FString& ActorName, const FString& LevelPackage)
+{
+	return Add(ERTSNetWorldRecordKind::MapActorRemoved, ActorName, LevelPackage, M_RemovedMapActorNames);
+}
+
+bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int32 MaxBytes)
+{
+	OutMessage.Reset();
+	if (not GetHasUnsent())
+	{
+		return false;
+	}
+	FRTSNetWorldRecordWire::Begin(OutMessage);
+	int32 NumRecords = 0;
+	for (; M_NumSent < M_Records.Num(); ++M_NumSent)
+	{
+		const FRTSNetWorldRecord& Record = M_Records[M_NumSent];
+		if (not FRTSNetWorldRecordWire::TryAppend(OutMessage, Record.Kind, Record.Text, MaxBytes, Record.LevelPackage))
+		{
+			break;
+		}
+		++NumRecords;
+		M_Stats.ClassRecords += Record.Kind == ERTSNetWorldRecordKind::ClassInUse ? 1 : 0;
+		M_Stats.MapActorRemovedRecords += Record.Kind == ERTSNetWorldRecordKind::MapActorRemoved ? 1 : 0;
+	}
+	if (NumRecords == 0)
+	{
+		// The first record owed does not fit a message of MaxBytes: only with a caller's small limit, as every
+		// record that was taken in fits the default one.
+		OutMessage.Reset();
+		return false;
+	}
+	++M_Stats.MessagesBuilt;
+	M_Stats.MessageBytesBuilt += OutMessage.Num();
+	return true;
+}

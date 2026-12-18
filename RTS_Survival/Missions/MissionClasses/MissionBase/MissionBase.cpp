@@ -42,6 +42,7 @@
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/GameUI/InfoTakeover/InfoTakeoverSubsystem.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 namespace
 {
@@ -2043,6 +2044,12 @@ void UMissionBase::Tracking_RegisterScavengableCallbacks(AScavengeableObject* Sc
 void UMissionBase::Tracking_OnTrackedActorDestroyed(AActor* DestroyedActor)
 {
 	if (DestroyedActor == nullptr)
+	{
+		return;
+	}
+	// A client of a networked match takes a copy out of its world because the host said so: the mission's
+	// answer to a destroyed actor is the host's to give. Never true in a standalone game.
+	if (FRTSNetRole::GetIsConnectedClient(*DestroyedActor))
 	{
 		return;
 	}

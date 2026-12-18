@@ -4,18 +4,33 @@
 
 #include "Engine/GameInstance.h"
 #include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PackageMapClient.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "RTS_Survival/Units/SquadController.h"
 
 namespace RTSNetMatchBootstrapPrivate
 {
 	// One time base per match: the clock epoch only counts up when the host has to change it mid-match.
 	constexpr uint8 MatchClockEpoch = 0;
+	// Command line of every process of a match: the engine loads the class of an arriving actor on the spot, as
+	// it does without this code, and a client loads no class ahead. For the test that proves what the
+	// background loading does.
+	const TCHAR* const NoAsyncClassLoadSwitch = TEXT("RTSNetNoAsyncClassLoad");
+	// Command line of the client: the class records of the host are not acted on; the engine's background
+	// loading stays as it is. Tells what the engine's part does alone.
+	const TCHAR* const NoClassRecordsSwitch = TEXT("RTSNetNoClassRecords");
+	// Command line of every process of a match: the engine loads the class of an arriving actor on the spot;
+	// the class records are still sent and acted on. Tells what the records do alone.
+	const TCHAR* const NoEngineAsyncLoadSwitch = TEXT("RTSNetNoEngineAsyncLoad");
 }
 
 void URTSNetMatchBootstrap::Initialize(FSubsystemCollectionBase& Collection)
@@ -23,6 +38,61 @@ void URTSNetMatchBootstrap::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	M_PostLoginHandle = FGameModeEvents::OnGameModePostLoginEvent().AddUObject(
 		this, &URTSNetMatchBootstrap::OnGameModePostLogin);
+	M_ActorsInitializedHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(
+		this, &URTSNetMatchBootstrap::OnWorldInitializedActors);
+	M_NetDriverCreatedHandle = FWorldDelegates::OnNetDriverCreated.AddUObject(
+		this, &URTSNetMatchBootstrap::OnNetDriverCreated);
+}
+
+void URTSNetMatchBootstrap::OnNetDriverCreated(UWorld* World, UNetDriver* NetDriver)
+{
+	// A standalone game makes no game net driver and never comes here with one.
+	SetLoadsNetClassesInBackgroundOn(NetDriver);
+}
+
+void URTSNetMatchBootstrap::OnWorldInitializedActors(const FActorsInitializedParams& Params)
+{
+	const UWorld* const World = Params.World;
+	// A standalone game leaves here. Host and client both pass: the net driver is the world's before its actors
+	// are initialized (UEngine::LoadMap), so this comes before the first actor is sent or received.
+	if (not FRTSNetRole::GetIsNetworkedMatch(World) || World->GetGameInstance() != GetGameInstance())
+	{
+		return;
+	}
+	SetLoadsNetClassesInBackground(World);
+}
+
+void URTSNetMatchBootstrap::SetLoadsNetClassesInBackground(const UWorld* World)
+{
+	SetLoadsNetClassesInBackgroundOn(World != nullptr ? World->GetNetDriver() : nullptr);
+}
+
+void URTSNetMatchBootstrap::SetLoadsNetClassesInBackgroundOn(UNetDriver* NetDriver)
+{
+	// Only the driver the game's actors travel on: not a replay's, not a beacon's.
+	const bool bIsGameDriver = NetDriver != nullptr && NetDriver->NetDriverName == NAME_GameNetDriver
+		&& NetDriver->GuidCache.IsValid();
+	if (not bIsGameDriver || not GetUsesEngineBackgroundLoad())
+	{
+		return;
+	}
+	NetDriver->GuidCache->SetAsyncLoadMode(FNetGUIDCache::EAsyncLoadMode::ForceEnable);
+}
+
+bool URTSNetMatchBootstrap::GetLoadsNetClassesAhead()
+{
+	using namespace RTSNetMatchBootstrapPrivate;
+	static const bool bIsSwitchedOff = FParse::Param(FCommandLine::Get(), NoAsyncClassLoadSwitch)
+		|| FParse::Param(FCommandLine::Get(), NoClassRecordsSwitch);
+	return not bIsSwitchedOff;
+}
+
+bool URTSNetMatchBootstrap::GetUsesEngineBackgroundLoad()
+{
+	using namespace RTSNetMatchBootstrapPrivate;
+	static const bool bIsSwitchedOff = FParse::Param(FCommandLine::Get(), NoAsyncClassLoadSwitch)
+		|| FParse::Param(FCommandLine::Get(), NoEngineAsyncLoadSwitch);
+	return not bIsSwitchedOff;
 }
 
 void URTSNetMatchBootstrap::Deinitialize()
@@ -32,6 +102,16 @@ void URTSNetMatchBootstrap::Deinitialize()
 		FGameModeEvents::OnGameModePostLoginEvent().Remove(M_PostLoginHandle);
 	}
 	M_PostLoginHandle.Reset();
+	if (M_ActorsInitializedHandle.IsValid())
+	{
+		FWorldDelegates::OnWorldInitializedActors.Remove(M_ActorsInitializedHandle);
+	}
+	M_ActorsInitializedHandle.Reset();
+	if (M_NetDriverCreatedHandle.IsValid())
+	{
+		FWorldDelegates::OnNetDriverCreated.Remove(M_NetDriverCreatedHandle);
+	}
+	M_NetDriverCreatedHandle.Reset();
 	UWorld* const MapSquadWorld = M_MapSquadWorld.Get();
 	if (MapSquadWorld != nullptr && M_ActorDestroyedHandle.IsValid())
 	{
@@ -61,6 +141,8 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 	// From the host's own login on, which is the first of a match: a client that joins later must be told which
 	// squads of the map are gone by then.
 	WatchMapSquadsOf(*World);
+	// Again here for a world that only started to listen after its actors were initialized.
+	SetLoadsNetClassesInBackground(World);
 	// The host's own player logs in too; only a player behind a connection gets a channel.
 	if (Cast<UNetConnection>(NewPlayer->Player) == nullptr)
 	{
@@ -90,6 +172,7 @@ void URTSNetMatchBootstrap::WatchMapSquadsOf(UWorld& World)
 	}
 	M_MapSquadWorld = &World;
 	M_RemovedMapSquadNames.Reset();
+	M_RemovedMapActorKeys.Reset();
 	M_ActorDestroyedHandle = World.AddOnActorDestroyedHandler(
 		FOnActorDestroyed::FDelegate::CreateUObject(this, &URTSNetMatchBootstrap::OnWorldActorDestroyed));
 }
@@ -102,7 +185,18 @@ void URTSNetMatchBootstrap::OnWorldActorDestroyed(AActor* DestroyedActor)
 	if (bIsSquadOfMap)
 	{
 		M_RemovedMapSquadNames.AddUnique(DestroyedActor->GetName());
+		return;
 	}
+	if (DestroyedActor != nullptr && FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(*DestroyedActor))
+	{
+		M_RemovedMapActorKeys.AddUnique(FRTSNetWorldRules::MakeMapActorKey(*DestroyedActor));
+	}
+}
+
+const TArray<FRTSNetMapActorKey>& URTSNetMatchBootstrap::GetRemovedMapActorKeys(const UWorld* World) const
+{
+	static const TArray<FRTSNetMapActorKey> NoKeys;
+	return World != nullptr && M_MapSquadWorld.Get() == World ? M_RemovedMapActorKeys : NoKeys;
 }
 
 const TArray<FString>& URTSNetMatchBootstrap::GetRemovedMapSquadNames(const UWorld* World) const

@@ -109,6 +109,22 @@ ENTER_VIEW_SECONDS = 3.0
 # the bounds of a soldier in view, whatever the course of its step.
 ENTER_MIN_SAMPLES = 15
 SOLDIER_POSITION_MAX_CM = 200.0
+# A correction that was lost on the line. The host sends the end of a course change step once, and again when no
+# answer came after max(0.25 s, 1.5 round trips) (FRTSKeyframeSendSettings::ResendAfterSeconds). Until that second
+# entry is in, the client walks on along the old course: for a soldier in no view, whose step was 0.5 s long, that
+# is the step, the wait for the resend and a frame and the line, less the render delay that hides the first 0.1 s
+# (run s4_s3_loss, 2% loss: one such row at 498 cm, the resend 0.27 s after the step's end; nothing else over
+# 60 cm). Rows of a soldier in no view that are further than SOLDIER_POSITION_MAX_CM off, and drawn within
+# SOLDIER_REPAIR_SECONDS of the end of a course change step, are one late repair per step. They are allowed only
+# as often as the host says it sent a moving soldier's entry again (sent_resend_moving of SOLDIERWHY: 0 in three
+# of the four saved runs on a clean line, 19 in the one whose client hung for 1.3 s, 10 with 2% loss), and must
+# stay within the bound of late_repair_of. A run without such a row is judged exactly as before.
+SOLDIER_RESEND_WAIT_SECONDS = 0.25
+SOLDIER_LINE_AND_FRAME_SECONDS = 0.05
+SOLDIER_RENDER_DELAY_SECONDS = 0.1
+SOLDIER_BLEND_SECONDS = 0.1
+SOLDIER_REPAIR_SECONDS = (SOLDIER_RESEND_WAIT_SECONDS + SOLDIER_LINE_AND_FRAME_SECONDS - SOLDIER_RENDER_DELAY_SECONDS
+                          + SOLDIER_BLEND_SECONDS)
 SOLDIER_MIN_SAMPLES = 200
 SOLDIER_MIN_SAMPLES_PER_SQUAD = 30
 # Engine replication: lines are judged from this long after the first one of each side.
@@ -369,7 +385,9 @@ def get_is_course_known(before, after, span):
 def host_track_at(track, times, time):
     """The host's soldier at a host time, on the straight line between the two steps around it; None when the
     soldier has no two steps close around that time. Also: the slower speed of the two steps, whether the
-    step's course was known to the host when it began, and the bound of a step whose course was not."""
+    step's course was known to the host when it began, the bound of a step whose course was not, the view class,
+    and, when the step before this one was a course change that ended at most SOLDIER_REPAIR_SECONDS ago, that
+    step's end time and the bound of a correction of it that was lost once (else None)."""
     index = bisect.bisect_right(times, time)
     if index <= 0 or index >= len(track):
         return None
@@ -382,7 +400,21 @@ def host_track_at(track, times, time):
     turn = (number(after, 'yaw') - number(before, 'yaw') + 180.0) % 360.0 - 180.0
     bound = 2.0 * max(number(before, 'spd'), number(after, 'spd')) * span + SOLDIER_COURSE_TOLERANCE_CM
     return (position, number(before, 'yaw') + turn * share, min(number(before, 'spd'), number(after, 'spd')),
-            get_is_course_known(before, after, span), bound, view_class_of(before, after))
+            get_is_course_known(before, after, span), bound, view_class_of(before, after),
+            late_repair_of(track, times, index, time))
+
+
+def late_repair_of(track, times, index, time):
+    """(end time, bound) of the course change step that ended just before the step the time lies in; else None."""
+    if index < 2 or time - times[index - 1] > SOLDIER_REPAIR_SECONDS:
+        return None
+    step_start, step_end = track[index - 2], track[index - 1]
+    span = times[index - 1] - times[index - 2]
+    if span <= 0.0 or span > SOLDIER_MAX_STEP_GAP_SECONDS or get_is_course_known(step_start, step_end, span):
+        return None
+    walked_on = span + SOLDIER_RESEND_WAIT_SECONDS + SOLDIER_LINE_AND_FRAME_SECONDS - SOLDIER_RENDER_DELAY_SECONDS
+    speed = max(number(step_start, 'spd'), number(step_end, 'spd'))
+    return times[index - 1], 2.0 * speed * walked_on + SOLDIER_COURSE_TOLERANCE_CM
 
 
 def get_is_seen(row):
@@ -430,6 +462,8 @@ class SoldierErrors:
         self.yaw_errors, self.not_drawn, self.edge, self.unknown = [], 0, 0, 0
         # Rows of soldiers that enter or leave a view: on a step whose course was known, and (error, bound) of the others.
         self.entering_known, self.entering_changed = defaultdict(list), []
+        # Per soldier and course change step: (error, bound) of the rows in no view a lost correction left far off.
+        self.unseen_late = defaultdict(list)
 
     def add_entering(self, squad_id, host, row):
         error = math.dist(host[0], [number(row, axis) for axis in 'xyz'])
@@ -440,8 +474,11 @@ class SoldierErrors:
         else:
             self.entering_changed.append((error, host[4]))
 
-    def add(self, squad_id, host, row):
+    def add(self, squad_id, host, row, key=None):
         error = math.dist(host[0], [number(row, axis) for axis in 'xyz'])
+        if host[5] == 'unseen' and host[3] and host[6] is not None and error > SOLDIER_POSITION_MAX_CM:
+            self.unseen_late[(key, host[6][0])].append((error, host[6][1]))
+            return
         if host[5] == 'edge':
             self.edge += 1
             self.add_entering(squad_id, host, row)
@@ -479,7 +516,7 @@ def read_soldier_errors(spawned, host_tracks, client_tracks, judged_from, moved=
             if get_is_settling(number(row, 'lt'), moved):
                 errors.add_entering(squad_id, host, row)
             else:
-                errors.add(squad_id, host, row)
+                errors.add(squad_id, host, row, key)
     return errors
 
 
@@ -487,7 +524,7 @@ def flat(lists_by_squad):
     return [value for values in lists_by_squad.values() for value in values]
 
 
-def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines):
+def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines, why_lines=(), state_lines=()):
     """Where the client draws a marching soldier against where the host had it at the host time the client drew."""
     if not spawned:
         return False, 'the host logged no spawned squad'
@@ -514,12 +551,23 @@ def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines):
              for squad_id in sorted(set(found.seen) | set(found.unseen_known) | set(found.unseen_changed))]
     seen_p95, seen_worst = percentile(seen, 0.95), max(seen, default=0.0)
     p95, worst = percentile(known, 0.95), max(known, default=0.0)
+    late_rows = [pair for pairs in found.unseen_late.values() for pair in pairs]
+    late_over = sum(1 for error, bound in late_rows if error > bound)
+    resends = int(number(why_lines[-1], 'sent_resend_moving')) if why_lines else 0
+    # Entries are also sent again on a clean line (a slow answer), so the resends alone would let a clean run
+    # hide such rows: a late repair needs a batch the host knows was lost as well.
+    lost = (int(number(state_lines[-1], 'settled_sent') - number(state_lines[-1], 'settled_acked'))
+            if state_lines else 0)
+    allowed_late = min(resends, max(lost, 0))
     details = (f'in_a_view: samples={len(seen)} p50={percentile(seen, 0.5):.1f}cm p95={seen_p95:.1f}cm max={seen_worst:.1f}cm '
                f'of_them_on_a_course_changed_step={found.seen_stepping} | in_no_view: samples={len(known)} '
                f'p50={percentile(known, 0.5):.1f}cm p95={p95:.1f}cm max={worst:.1f}cm '
                f'course_changed_rows={len(turns)} share={100.0 * turn_share:.1f}% (not judged, nobody sees them) '
                f'their_p50={percentile(turn_errors, 0.5):.1f}cm their_max={max(turn_errors, default=0.0):.1f}cm '
-               f'over_their_bound={over_bound} | rows_between_in_and_out_of_view={found.edge} (judged by state_soldier_enters_view_cm) '
+               f'over_their_bound={over_bound} | late_repairs={len(found.unseen_late)} their_rows={len(late_rows)} '
+               f'their_max={max((error for error, _ in late_rows), default=0.0):.1f}cm '
+               f'their_bound={max((bound for _, bound in late_rows), default=0.0):.0f}cm over_it={late_over} '
+               f'host_resends_of_moving_soldiers={resends} host_batches_lost={lost} allowed={allowed_late} | rows_between_in_and_out_of_view={found.edge} (judged by state_soldier_enters_view_cm) '
                f'rows_without_views={found.unknown} ({100.0 * unknown_share:.1f}%) '
                f'yaw_p95={percentile(found.yaw_errors, 0.95):.1f}deg yaw_max={max(found.yaw_errors, default=0.0):.1f}deg (yaw not judged) '
                f'rows_not_drawn_from_keyframes={found.not_drawn} too_few_samples={",".join(starved) or "none"} '
@@ -535,12 +583,16 @@ def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines):
                f'rows in a view, {SOLDIER_MIN_SAMPLES} or more, and the same for the other rows in no view; '
                f'{SOLDIER_MIN_SAMPLES_PER_SQUAD} rows or more of every marching squad; no row of a puppet that was not '
                f'put in place from keyframes; course change rows in no view each within twice the way of their step '
-               f'plus {SOLDIER_COURSE_TOLERANCE_CM:.0f} cm; rows without views at most '
+               f'plus {SOLDIER_COURSE_TOLERANCE_CM:.0f} cm; a late repair is the rows of a soldier in no view '
+               f'further off than {SOLDIER_POSITION_MAX_CM:.0f} cm within {SOLDIER_REPAIR_SECONDS:.2f} s of the end of '
+               f'a course change step, a correction lost on the line: no more of them than the host lost batches and sent entries of '
+               f'moving soldiers again, each row within its bound; rows without views at most '
                f'{100.0 * VIEW_MAX_UNKNOWN_SHARE:.0f}%)')
     passed = (len(seen) >= SOLDIER_MIN_SAMPLES and not starved and found.not_drawn == 0
               and seen_p95 <= SOLDIER_POSITION_P95_CM and seen_worst <= SOLDIER_POSITION_MAX_CM
               and p95 <= SOLDIER_POSITION_P95_CM and worst <= SOLDIER_POSITION_MAX_CM
-              and over_bound == 0 and unknown_share <= VIEW_MAX_UNKNOWN_SHARE)
+              and over_bound == 0 and unknown_share <= VIEW_MAX_UNKNOWN_SHARE
+              and late_over == 0 and len(found.unseen_late) <= allowed_late)
     return passed, details
 
 
@@ -871,7 +923,9 @@ def write_squad_checks(sides, out):
                f'squads in the client\'s roster: {len(client_squads)}')
     results = (judge_squads_arrive(drive_lines(drive, 'started'), spawned, client_squads),
                judge_soldiers_match_roster(spawned, kills, drive_lines(drive, 'wipe'), host_squads, client_squads, client_tracks),
-               judge_soldier_position(spawned, host_tracks, client_tracks, sides['client']['SQUADCAMERA']),
+               judge_soldier_position(spawned, host_tracks, client_tracks, sides['client']['SQUADCAMERA'],
+                                      lines_of_side(sides['host']['SOLDIERWHY'], 'host'),
+                                      [parse_fields(body) for body in sides['host']['STATE'] if 'settled_sent=' in body]),
                judge_not_engine_replicated(spawned, lines_of_side(sides['host']['SOLDIERS'], 'host'),
                                            lines_of_side(sides['client']['SOLDIERS'], 'client')),
                judge_soldier_bytes(lines_of_side(sides['host']['SQUADS'], 'host'),

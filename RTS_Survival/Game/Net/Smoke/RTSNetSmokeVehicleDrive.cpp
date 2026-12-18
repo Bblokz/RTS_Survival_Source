@@ -34,6 +34,8 @@ namespace RTSNetSmokeVehicleDrivePrivate
 {
 	const TCHAR* const DriveSwitch = TEXT("NetSmokeDriveVehicles");
 	const TCHAR* const AircraftSwitch = TEXT("NetSmokeDriveAircraft");
+	// The switch of the removal drive (RTSNetSmokeRuntimeDrive.h): one more vehicle, which that drive destroys.
+	const TCHAR* const RemovalsSwitch = TEXT("NetSmokeDriveRemovals");
 	const TCHAR* const NoAttachSwitch = TEXT("NetSmokeNoAttachCase");
 
 	// The vehicles are spawned this long after the client joined: at runtime, not with the map.
@@ -73,6 +75,8 @@ namespace RTSNetSmokeVehicleDrivePrivate
 		ParkedFar,
 		// Parked beside the first near lane: hung on that lane's vehicle for a while (RTSNetSmokeAttachCase).
 		Carried,
+		// Parked two lanes beside the first near lane, outside every lane: only there to be destroyed.
+		Spare,
 		Aircraft
 	};
 
@@ -84,6 +88,7 @@ namespace RTSNetSmokeVehicleDrivePrivate
 		case ELane::Far: return TEXT("far");
 		case ELane::ParkedFar: return TEXT("parked_far");
 		case ELane::Carried: return TEXT("carried");
+		case ELane::Spare: return TEXT("spare");
 		default: return TEXT("aircraft");
 		}
 	}
@@ -370,6 +375,15 @@ namespace RTSNetSmokeVehicleDrivePrivate
 			const FVector Ends[2] = {Parked, Parked + Along};
 			AddTank(Vehicles, Spawner, ETankSubtype::Tank_PzII_Luchs, HumanPlayer, ELane::Carried, Ends);
 		}
+		if (Near.Num > 0 && FParse::Param(FCommandLine::Get(), RemovalsSwitch))
+		{
+			// The lanes lie 0, -1, 1 and -2 spacings beside the anchor: two spacings is beside the last of them.
+			const FVector Along = (Near.Ends[0][1] - Near.Ends[0][0]).GetSafeNormal2D();
+			const FVector Parked = Near.Ends[0][0] + FVector(-Along.Y, Along.X, 0.f) * (LaneSpacingCm * 2.f)
+				+ FVector(0.f, 0.f, ParkedSpawnLiftCm);
+			const FVector Ends[2] = {Parked, Parked + Along};
+			AddTank(Vehicles, Spawner, ETankSubtype::Tank_PzII_Luchs, HumanPlayer, ELane::Spare, Ends);
+		}
 		if (Far.bHasLane)
 		{
 			AddTank(Vehicles, Spawner, ETankSubtype::Tank_T34_76, FirstAIPlayer, ELane::Far, Far.LaneEnds);
@@ -623,6 +637,24 @@ namespace RTSNetSmokeVehicleDrivePrivate
 			       *RTSNetSmoke::DescribeHostOptimizer(World, Channel, *Actor));
 		}
 	}
+}
+
+AActor* RTSNetSmoke::FindSpareDriveVehicle(UWorld& World, const double NowSeconds)
+{
+	using namespace RTSNetSmokeVehicleDrivePrivate;
+	const FDriveState& State = GetState(World, NowSeconds);
+	if (not State.Vehicles.IsValid())
+	{
+		return nullptr;
+	}
+	for (const FDrivenVehicle& Vehicle : *State.Vehicles)
+	{
+		if (Vehicle.Lane == ELane::Spare && IsValid(Vehicle.Actor.Get()))
+		{
+			return Vehicle.Actor.Get();
+		}
+	}
+	return nullptr;
 }
 
 void RTSNetSmoke::TickVehicleDrive(UWorld* World, const bool bIsHost, const double NowSeconds)

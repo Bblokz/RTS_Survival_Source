@@ -38,6 +38,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Environment/Splines/ProceduralDestructibleSpline/ProceduralDestructibleSplineSpawner.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 namespace SurvivalSovietBaseConstants
 {
@@ -1713,6 +1714,12 @@ void USurvivalSovietBaseComponent::TrackStructureForDestruction(const int32 Base
 
 void USurvivalSovietBaseComponent::OnTrackedStructureDestroyed(AActor* DestroyedActor)
 {
+	// A client of a networked match takes a copy out of its world because the host said so: a base's losses
+	// are the host's to count. Never true in a standalone game.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	OnTrackedStructureLost(TObjectKey<AActor>(DestroyedActor));
 }
 
