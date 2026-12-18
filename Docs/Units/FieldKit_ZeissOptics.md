@@ -99,3 +99,4 @@ or sight.
   - Enemy and other weapons keep their meshes.
 
   Result on 2026-12-15: **PASS 81/81**.
+See also [Soviet night optics](SovietNightOptics.md) for the green Research Center variant.
