@@ -45,6 +45,11 @@ public:
 	 * @return An empty list for another world than the one that is watched.
 	 */
 	const TArray<FRTSNetMapActorKey>& GetRemovedMapActorKeys(const UWorld* World) const;
+	/**
+	 * @return Host: destroyed map actors of a told kind that no client is told of, because their level has
+	 * another name on every machine (FRTSNetWorldRules::GetIsInLevelNamedAlikeOnBothSides).
+	 */
+	int32 GetNumRemovalsNotToldForLevel() const { return M_NumRemovalsNotToldForLevel; }
 
 	/**
 	 * @brief Makes the engine load the class of a replicated actor in the background instead of stopping the
@@ -89,6 +94,7 @@ private:
 	FDelegateHandle M_ActorDestroyedHandle;
 	TArray<FString> M_RemovedMapSquadNames;
 	TArray<FRTSNetMapActorKey> M_RemovedMapActorKeys;
+	int32 M_NumRemovalsNotToldForLevel = 0;
 	// The world whose channels stamp from M_HostClockStartSeconds: every channel of one match shares one time base.
 	TWeakObjectPtr<UWorld> M_HostClockWorld;
 	double M_HostClockStartSeconds = 0.0;

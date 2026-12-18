@@ -96,6 +96,41 @@ struct FRTSNetHostWorldRecordStats
 	int64 RecordsRefused = 0;
 };
 
+/** What a client found when it looked for the copy of a map actor the host says is gone. */
+enum class ERTSNetMapActorLookup : uint8
+{
+	// The actor's level is not in the world (yet): a streaming level may still bring it.
+	LevelNotLoaded,
+	// The level is there and holds no actor of that name: this client has no copy (any more).
+	ActorNotFound,
+	Found
+};
+
+/**
+ * @brief Client side: the removal records whose level was not loaded when they came, kept for the moment a
+ * level is added to the world. Only those: a record whose level is there and whose actor is not has nothing
+ * to wait for, and keeping it would fill the list with records that can never be carried out.
+ * At most MaxWaiting are kept; a record beyond that is counted and lost. Pure.
+ */
+class FRTSNetWaitingMapActors
+{
+public:
+	static constexpr int32 MaxWaiting = 256;
+
+	/** @return Whether the record is kept now (or was kept already). Never for a level that is loaded. */
+	bool KeepIfLevelMissing(const FRTSNetMapActorKey& Key, ERTSNetMapActorLookup Lookup);
+
+	int32 Num() const { return M_Keys.Num(); }
+	const FRTSNetMapActorKey& Get(const int32 Index) const { return M_Keys[Index]; }
+	void RemoveAt(const int32 Index) { M_Keys.RemoveAt(Index, 1, EAllowShrinking::No); }
+	/** @return Records that found the list full. */
+	int64 GetNumDropped() const { return M_NumDropped; }
+
+private:
+	TArray<FRTSNetMapActorKey> M_Keys;
+	int64 M_NumDropped = 0;
+};
+
 /**
  * @brief Host side, one per client: the classes that client is told are in use and the map actors it is told
  * are gone, each once, in the order they were handed in. BuildMessage writes what the client was not sent yet

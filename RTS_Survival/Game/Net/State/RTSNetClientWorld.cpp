@@ -163,34 +163,42 @@ int32 FRTSNetClientWorld::GetNumLoadedClasses() const
 
 void FRTSNetClientWorld::RemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key)
 {
-	if (TryRemoveMapActor(World, Key))
+	const ERTSNetMapActorLookup Lookup = TryRemoveMapActor(World, Key);
+	M_Stats.MapActorsNotFound += Lookup == ERTSNetMapActorLookup::ActorNotFound ? 1 : 0;
+	M_Stats.MapActorsLevelNotLoaded += Lookup == ERTSNetMapActorLookup::LevelNotLoaded ? 1 : 0;
+	// Only a record whose level is not there waits; one whose level holds no such actor has nothing to wait for.
+	if (M_WaitingMapActors.KeepIfLevelMissing(Key, Lookup))
 	{
-		return;
+		WatchLevelsOf(World);
 	}
-	++M_Stats.MapActorsNotFound;
-	KeepForLater(World, Key);
+	M_Stats.MapActorsWaitingDropped = M_WaitingMapActors.GetNumDropped();
 }
 
-bool FRTSNetClientWorld::TryRemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key)
+ERTSNetMapActorLookup FRTSNetClientWorld::TryRemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key)
 {
 	using namespace RTSNetClientWorldPrivate;
-	AActor* const Actor = FindActorOfLevel(FindLevelOfMap(World, Key.LevelPackage), Key.ActorName);
+	ULevel* const Level = FindLevelOfMap(World, Key.LevelPackage);
+	if (Level == nullptr)
+	{
+		return ERTSNetMapActorLookup::LevelNotLoaded;
+	}
+	AActor* const Actor = FindActorOfLevel(Level, Key.ActorName);
 	if (not IsValid(Actor))
 	{
-		return false;
+		return ERTSNetMapActorLookup::ActorNotFound;
 	}
 	// The same question the host asked of its actor: a message cannot take anything else out of the map.
 	if (not FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(*Actor))
 	{
 		++M_Stats.MapActorsRefused;
-		return true;
+		return ERTSNetMapActorLookup::Found;
 	}
 	if (bM_RetiresInsteadOfDestroys)
 	{
 		Retire(*Actor);
 		++M_Stats.MapActorsRemoved;
 		NoteRemoved(Key);
-		return true;
+		return ERTSNetMapActorLookup::Found;
 	}
 	DeregisterAsItsDeathWould(*Actor);
 	bM_IsRemovingMapActor = true;
@@ -202,7 +210,7 @@ bool FRTSNetClientWorld::TryRemoveMapActor(UWorld& World, const FRTSNetMapActorK
 	{
 		NoteRemoved(Key);
 	}
-	return true;
+	return ERTSNetMapActorLookup::Found;
 }
 
 void FRTSNetClientWorld::NoteRemoved(const FRTSNetMapActorKey& Key)
@@ -213,14 +221,8 @@ void FRTSNetClientWorld::NoteRemoved(const FRTSNetMapActorKey& Key)
 	}
 }
 
-void FRTSNetClientWorld::KeepForLater(UWorld& World, const FRTSNetMapActorKey& Key)
+void FRTSNetClientWorld::WatchLevelsOf(UWorld& World)
 {
-	if (M_WaitingMapActors.Num() >= MaxWaitingMapActors)
-	{
-		++M_Stats.MapActorsWaitingDropped;
-		return;
-	}
-	M_WaitingMapActors.AddUnique(Key);
 	M_WaitingWorld = &World;
 	if (not M_LevelAddedHandle.IsValid())
 	{
@@ -238,13 +240,15 @@ void FRTSNetClientWorld::OnLevelAddedToWorld(ULevel* Level, UWorld* World)
 	for (int32 Index = M_WaitingMapActors.Num() - 1; Index >= 0; --Index)
 	{
 		// By value: the entry leaves the list below.
-		const FRTSNetMapActorKey Key = M_WaitingMapActors[Index];
-		if (not TryRemoveMapActor(*World, Key))
+		const FRTSNetMapActorKey Key = M_WaitingMapActors.Get(Index);
+		const ERTSNetMapActorLookup Lookup = TryRemoveMapActor(*World, Key);
+		if (Lookup == ERTSNetMapActorLookup::LevelNotLoaded)
 		{
 			continue;
 		}
-		// Found, whatever became of it: removed, refused or not destroyed, each counted where it happened.
-		++M_Stats.MapActorsFoundLater;
-		M_WaitingMapActors.RemoveAt(Index, 1, EAllowShrinking::No);
+		// Its level is there now: carried out, or this client's copy is gone already. Either way it waits no more.
+		M_Stats.MapActorsFoundLater += Lookup == ERTSNetMapActorLookup::Found ? 1 : 0;
+		M_Stats.MapActorsNotFound += Lookup == ERTSNetMapActorLookup::ActorNotFound ? 1 : 0;
+		M_WaitingMapActors.RemoveAt(Index);
 	}
 }

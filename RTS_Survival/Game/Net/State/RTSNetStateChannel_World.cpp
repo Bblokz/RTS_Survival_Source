@@ -106,6 +106,11 @@ void ARTSNetStateChannel::ClientReceiveWorld_Implementation(const TArray<uint8>&
 	{
 		return;
 	}
+	if (bM_HasWireMismatch)
+	{
+		++M_Stats.ReceivedUnderWireMismatch;
+		return;
+	}
 	++M_Stats.WorldMessagesReceived;
 	// A message that cannot be read is counted by the reader; its records are lost, nothing else is.
 	M_ClientWorld.ReadMessage(*World, Payload.GetData(), Payload.Num());

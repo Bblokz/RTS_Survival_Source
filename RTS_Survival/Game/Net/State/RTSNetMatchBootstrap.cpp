@@ -173,6 +173,7 @@ void URTSNetMatchBootstrap::WatchMapSquadsOf(UWorld& World)
 	M_MapSquadWorld = &World;
 	M_RemovedMapSquadNames.Reset();
 	M_RemovedMapActorKeys.Reset();
+	M_NumRemovalsNotToldForLevel = 0;
 	M_ActorDestroyedHandle = World.AddOnActorDestroyedHandler(
 		FOnActorDestroyed::FDelegate::CreateUObject(this, &URTSNetMatchBootstrap::OnWorldActorDestroyed));
 }
@@ -187,10 +188,17 @@ void URTSNetMatchBootstrap::OnWorldActorDestroyed(AActor* DestroyedActor)
 		M_RemovedMapSquadNames.AddUnique(DestroyedActor->GetName());
 		return;
 	}
-	if (DestroyedActor != nullptr && FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(*DestroyedActor))
+	if (DestroyedActor == nullptr || not FRTSNetWorldRules::GetIsMapActorOfToldKind(*DestroyedActor))
 	{
-		M_RemovedMapActorKeys.AddUnique(FRTSNetWorldRules::MakeMapActorKey(*DestroyedActor));
+		return;
 	}
+	if (not FRTSNetWorldRules::GetIsInLevelNamedAlikeOnBothSides(*DestroyedActor))
+	{
+		// A client could not find the level by the name this side has for it.
+		++M_NumRemovalsNotToldForLevel;
+		return;
+	}
+	M_RemovedMapActorKeys.AddUnique(FRTSNetWorldRules::MakeMapActorKey(*DestroyedActor));
 }
 
 const TArray<FRTSNetMapActorKey>& URTSNetMatchBootstrap::GetRemovedMapActorKeys(const UWorld* World) const

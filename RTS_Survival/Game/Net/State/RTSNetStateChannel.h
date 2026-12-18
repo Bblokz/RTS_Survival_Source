@@ -63,6 +63,8 @@ struct FRTSNetStateChannelStats
 	int64 WorldSendsHeld = 0;
 	// Frames in which movement was left unsent so that the budget grows to one world message.
 	int64 MovePassesHeldForWorld = 0;
+	// Client: batches and messages left unread because the host's wire values are not this build's.
+	int64 ReceivedUnderWireMismatch = 0;
 
 	// View reports of the client: taken, refused (a number that is none, a camera outside the world box) and
 	// dropped unread because they came too soon after the last one.
@@ -138,6 +140,11 @@ public:
 	 */
 	bool GetHasClientAnswered() const { return bM_HasClientAnswered; }
 	/**
+	 * @return Client: this build cannot read the host's state stream. Host: the client said so. Nothing of
+	 * the state stream is sent, read or acknowledged on this channel from then on.
+	 */
+	bool GetHasWireMismatch() const { return bM_HasWireMismatch; }
+	/**
 	 * @brief Client: the host time the clock would answer at a local time, without asking the clock itself.
 	 * Asking the clock changes it: its first answer ends the stretch in which the best stamp so far is taken
 	 * over at once, so only the code that draws with the clock may ask it. For logs and tests.
@@ -204,6 +211,15 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerRequestRoster();
 	void ServerRequestRoster_Implementation();
+
+	/**
+	 * The client cannot read this host's state stream (ERTSNetWireVerdict) and reads none of it: the host stops
+	 * sending it to this client. Sent once. The engine's own version handshake normally keeps two different
+	 * builds apart before this; it is what happens when that does not.
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerReportWireMismatch(uint8 ClientProtocolVersion, uint8 Verdict);
+	void ServerReportWireMismatch_Implementation(uint8 ClientProtocolVersion, uint8 Verdict);
 
 	/**
 	 * The client's camera (FRTSNetViewReport, angles and field of view packed by FRTSNetViewRule). Unreliable:
@@ -300,6 +316,15 @@ private:
 	void SendAck();
 
 	FRTSNetStateChannelStats M_Stats;
+
+	/** @brief Client, at begin of play: judges the host's wire values and logs once when they are not usable. */
+	void BeginPlay_CheckWire();
+	/** @brief The client's frame: draws from the timelines, reports its view, asks for the roster when it must. */
+	void Tick_ClientSide();
+	// See GetHasWireMismatch.
+	bool bM_HasWireMismatch = false;
+	// Client: the host was told.
+	bool bM_HasReportedWireMismatch = false;
 
 	// ---- Both: the host's wire values (FRTSNetWireSetup), sent once with the actor, before any batch ----
 	UPROPERTY(Replicated)

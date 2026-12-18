@@ -37,6 +37,12 @@ struct FRTSNetClientSoldier
 	// The roster generation that gave the slot this soldier or showed it again: a batch built under an older
 	// one is of the slot's earlier use and not for this soldier.
 	uint32 SinceGeneration = 0;
+	// Batches in a row whose entry for this soldier was passed over although it is not hidden, and the local
+	// time the first of them arrived (FRTSNetRosterResyncRule::GetIsPassedOverTooLong).
+	int32 NumPassedOver = 0;
+	double PassedOverSinceSeconds = 0.0;
+	// An entry was taken over since the slot got this soldier or it was shown again.
+	bool bHasTakenEntry = false;
 };
 
 /** Counters of the client's soldier table since the channel started. */
@@ -57,6 +63,10 @@ struct FRTSNetClientSoldierTableStats
 	int64 BatchesAheadOfRoster = 0;
 	// Entries passed over: for a hidden soldier, or built before the slot got the soldier it holds now.
 	int64 EntriesOfEarlierRoster = 0;
+	// Of those: for a soldier that is not hidden.
+	int64 EntriesPassedOverNotHidden = 0;
+	// Entries whose unit id names no squad slot at all; the batch is not acknowledged.
+	int64 EntriesWithoutSlotId = 0;
 	// Batches whose entries were all read and that hold more bytes behind the last: not acknowledged.
 	int64 BatchesWithTrailingBytes = 0;
 };
@@ -101,6 +111,20 @@ public:
 	 * @return The squads of the last batch read that had an entry for a slot this side does not hold, each
 	 * once, at most MaxUnknownSquadsOfBatch of them. Empty when that batch had none.
 	 */
+	/** @brief The local time batches arrive at from now on; only the passed-over rule reads it. */
+	void SetLocalSeconds(const double NowLocalSeconds) { M_LocalSeconds = NowLocalSeconds; }
+	/**
+	 * @return Whether the last batch read passed over an entry of a soldier that is not hidden, and that
+	 * soldier's entries have been passed over for too long (FRTSNetRosterResyncRule::GetIsPassedOverTooLong).
+	 */
+	bool GetHadSoldierPassedOverTooLong() const { return bM_HadSoldierPassedOverTooLong; }
+	/**
+	 * @brief Once per frame: looks for shown soldiers that took no entry yet and whose first passed-over entry
+	 * is too old (FRTSNetRosterResyncRule::GetIsNeverTakenTooLong). Each is reported once per passed-over entry.
+	 * Costs nothing while no soldier has a passed-over entry.
+	 * @return Whether there was one.
+	 */
+	bool TakeHasSoldierNeverTakenTooLong(double NowLocalSeconds);
 	TConstArrayView<uint32> GetUnknownSquadIdsOfLastBatch() const
 	{
 		return MakeArrayView(M_UnknownSquadIds, M_NumUnknownSquadIds);
@@ -120,10 +144,21 @@ private:
 	void ApplyPrediction(FRTSNetClientSoldier& Soldier, const FRTSMovePrediction& Prediction, bool bHasRenderTime,
 	                     double RenderTime);
 	void NoteUnknownSquad(uint32 SquadId);
+	void NotePassedOver(FRTSNetClientSoldier& Soldier);
+	/**
+	 * @brief One entry of a batch that is in step with the roster: taken over by its soldier, or passed over.
+	 * @return False when the entry names no slot this table holds.
+	 */
+	bool TakeEntry(FRTSNetUnitId UnitId, const FRTSMovePrediction& Prediction, int64 BatchGeneration, bool bHasRenderTime,
+	               double RenderTime);
 
 	TArray<FRTSNetClientSoldier> M_Soldiers;
 	TMap<FRTSNetUnitId, int32> M_IndexOfSoldier;
 	FRTSNetClientSoldierTableStats M_Stats;
 	uint32 M_UnknownSquadIds[MaxUnknownSquadsOfBatch] = {};
 	int32 M_NumUnknownSquadIds = 0;
+	double M_LocalSeconds = 0.0;
+	bool bM_HadSoldierPassedOverTooLong = false;
+	// Some soldier that took no entry yet may have a passed-over entry: the frame's search has something to find.
+	bool bM_HasSoldierToWatch = false;
 };

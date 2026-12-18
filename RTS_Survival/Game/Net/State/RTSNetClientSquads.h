@@ -51,6 +51,10 @@ struct FRTSNetClientSquadsStats
 	int64 MoveBatchesTooShort = 0;
 	// Batches that arrived ahead of their roster message and were read once it was there.
 	int64 HeldBatchesRead = 0;
+	// Kept batches dropped because their stamp is of another time base of the host than the clock's.
+	int64 HeldBatchesOfOtherClock = 0;
+	// Times the roster was asked for because a shown soldier's entries were passed over for too long.
+	int64 RosterAskedForPassedOver = 0;
 };
 
 /**
@@ -87,12 +91,26 @@ public:
 	 * @return Whether the batch may be acknowledged, see FRTSNetClientSoldierTable::ReadMoveBatch. Never for
 	 * a batch that was kept: the host sends its soldiers again, and that answer is acknowledged.
 	 */
-	bool ReadMoveBatch(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, uint32 BatchStampMs);
+	bool ReadMoveBatch(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, uint32 BatchStampMs, uint8 ClockEpoch = 0);
 	/**
 	 * @brief The local wall clock for what is read between two frames. Tick sets it every frame; anything else
 	 * that sets it is a test without a world.
 	 */
-	void SetLocalSeconds(const double NowLocalSeconds) { M_LastTickLocalSeconds = NowLocalSeconds; }
+	/**
+	 * @brief The time base the host clock runs on now (the header of every batch names its own). A new one
+	 * voids every keyframe and every batch that was kept. Tick calls it once the clock has a sample.
+	 */
+	void NoteClockEpoch(uint8 ClockEpoch);
+	/**
+	 * @brief Asks for the roster when a shown soldier took no entry and had one passed over too long ago
+	 * (FRTSNetClientSoldierTable::TakeHasSoldierNeverTakenTooLong). Tick calls it every frame.
+	 */
+	void CheckSoldiersNeverTaken(double NowLocalSeconds);
+	void SetLocalSeconds(const double NowLocalSeconds)
+	{
+		M_LastTickLocalSeconds = NowLocalSeconds;
+		M_Table.SetLocalSeconds(NowLocalSeconds);
+	}
 
 	/**
 	 * @brief Whether the client must ask the host for the whole roster again now (FRTSNetRosterResyncRule).

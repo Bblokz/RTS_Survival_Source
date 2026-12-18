@@ -1021,8 +1021,9 @@ on the batch is right while the sides are less than 128 messages apart; a gap is
 
 Fix, two parts:
 - `FRTSNetRosterResyncRule::NoteAheadOfRoster` / `NoteInStepWithRoster`: the client asks for the roster when
-  batches ahead of the roster kept arriving (gaps of at most 1 s) for `AheadOfRosterSeconds` = 3 s with no batch
-  in step between them. One batch in step ends the stretch: a roster message that was only late (a lost packet
+  batches ahead of the roster kept arriving for `AheadOfRosterSeconds` = 3 s with no batch
+  in step between them (the first version also ended a stretch after a 1 s pause, which made the rule never
+  fire for soldiers that stand: section 21, M1). One batch in step ends the stretch: a roster message that was only late (a lost packet
   sent again) asks for nothing. 3 s as for unknown slots; shorter would turn a bad second of the line into a
   full roster resend, which rebuilds every puppet.
 - The reset record carries the roster generation of its message (`0x05`, generation as varint; the host writes
@@ -1099,3 +1100,96 @@ file was edited. All of it runs on a net channel only: single player is unchange
 
 The counters of these fixes are in the smoke lines and in the detail of `state_soldiers_match_roster`, and `-DriveHideShow` hides and shows one soldier (`state_soldier_shown_again`): see section 18 of `RuntimeSpawnsRemovals_Step4Slice4_Multiplayer.md`.
 
+## 21. Second review of F1-F4: M1, M5, L2, L6
+
+Not compiled, not run in Unreal. No wire byte changed (protocol 5, roster format 3). The parts of the same review
+that concern the world records and the channel (M2, M3, M4, L4, L8) are in section 19 of
+`RuntimeSpawnsRemovals_Step4Slice4_Multiplayer.md`.
+
+### M1. The resync rule never fired for soldiers that stand
+
+A soldier that stands is sent once and then again only while it is unacknowledged, with a wait that doubles from
+0.25 s up to `FRTSKeyframeSendRules::MaxResendWaitSeconds` = 2 s. Both stretches of the resync rule ended after a
+pause of 1 s (`AheadOfRosterGapSeconds`, `UnknownSlotGapSeconds`), so with only standing squads in view every
+batch started a new stretch and the 3 s were never reached: the client never asked.
+
+- Ahead of the roster: no gap rule any more. The client asks when at least `MinAheadOfRosterBatches` = 2 batches
+  ahead arrived, the first at least `AheadOfRosterSeconds` = 3 s ago, with no batch in step since. Only a batch
+  in step (or a reset) ends the stretch. A batch that was kept and is read when its roster message arrives also
+  counts as in step.
+- Unknown slots: `UnknownSlotGapSeconds` = `MaxResendWaitSeconds + 1.0` = 3 s, with a `static_assert` that it is
+  larger than `MaxResendWaitSeconds`, so the two cannot drift apart again.
+- Test: `RTS.Net.State.Roster.ResyncAtResendTimes` runs a real `FRTSNetMoveSender` for one standing soldier
+  nobody acknowledges at 30 passes a second for 14 s, takes the times it sent, checks that pauses longer than 1 s
+  occur and none longer than the cap, and feeds those times to both rules: each must ask between 3 s and 8 s.
+  With the rule as it was, neither asks (worked through by hand and with a few lines of python on the
+  schedule below; the fix and the test were written together and not compiled, so the test was not seen to fail). `Roster.ResyncAheadOfRoster` lost its "a pause starts a new stretch"
+  assertion and got "one batch alone never asks, the second does however long after".
+- The ahead rule now has no way to tell "two stray batches 3 s apart with nothing between" from a real
+  mismatch; that asks once for nothing. Accepted: with nothing in step in 3 s there is nothing else to go by.
+- Time to the request at the standing pace: sends at 0, 0.25, 0.75, 1.75, 3.75 s, so 3.75 s.
+
+### M5. Entries passed over for a shown soldier for too long
+
+A client that counted more roster messages than the host, or one half a turn of the generation byte (128
+messages) apart, reads every batch as "built before this slot got its soldier" and passes the entry over
+(`EntriesOfEarlierRoster`); that is silent, acknowledged, and the soldier never moves. Nothing known produces
+it; this is the guard.
+
+- `FRTSNetClientSoldier` counts the batches in a row whose entry for it was passed over while it is not hidden
+  (`NumPassedOver`, `PassedOverSinceSeconds`); an entry that is taken and a hide/show clear it, and so does a slot that is added anew.
+- `FRTSNetRosterResyncRule::GetIsPassedOverTooLong`: `MinPassedOverBatches` = 2 or more, the first
+  `PassedOverSeconds` = 3 s ago or more. Then the client asks for the roster (`NoteRefusedMessage`; the request
+  interval of 5 s still limits it); the reset answer carries the host's count and every soldier is held since it.
+- That rule alone has the flaw of M1 in a weaker form: a passed-over entry does not keep the batch from being
+  acknowledged, so the host takes it for delivered and a soldier that stands is never sent a second one. So a
+  second rule runs once per frame (`FRTSNetClientSquads::CheckSoldiersNeverTaken`, from `Tick`): a shown
+  soldier that took no entry at all since its slot got it or it was shown again (`bHasTakenEntry`) and whose
+  first passed-over entry is `PassedOverSeconds` old asks with that one entry
+  (`FRTSNetRosterResyncRule::GetIsNeverTakenTooLong`). The search over the soldiers only runs while some soldier
+  without an entry has a passed-over one (`bM_HasSoldierToWatch`); in a match without the fault it never runs.
+- Why "took no entry": a late entry of the slot's earlier use that arrives after the soldier's own (packets out
+  of order) must not ask. Known cost: a soldier that is shown again outside the client's view gets no entry of
+  its own; if one entry of its earlier use was still under way, the client asks once after 3 s, and the host
+  sends the whole roster once for nothing.
+- A hidden soldier's entries are passed over for as long as it is hidden and never ask.
+- Counters: table `EntriesPassedOverNotHidden`, client `RosterAskedForPassedOver` (not in a smoke line yet).
+- Tests `RTS.Net.State.Roster.PassedOverAsksForRoster` (batches) and `Roster.NeverTakenAsksForRoster` (one
+  entry and the frame; the out-of-order case asks for nothing).
+
+### L2. A kept batch knows its clock
+
+`FRTSNetHeldSoldierBatches::FBatch` holds the clock epoch of its batch header (`ClockEpoch`; `Hold` and
+`FRTSNetClientSquads::ReadMoveBatch` take it, the channel passes `Header.ClockEpoch`). When kept batches are read,
+one of another epoch than the client's is dropped (`HeldBatchesOfOtherClock`). And the check for a new clock
+epoch (`FRTSNetClientSquads::NoteClockEpoch`, public so that a test can call it) moved in `Tick` before the early
+return for "no soldier held": the kept batches of the old time base are dropped also while the table is empty.
+Test `RTS.Net.State.Roster.HeldBatchOfOtherClock`.
+
+### L6. An entry whose unit id is no squad slot
+
+`FRTSNetClientSoldierTable::ReadMoveBatch` noted squad 0 as unknown when `TryFromUnitId` failed (the slot id
+was left as it was built). Now such an entry is counted (`EntriesWithoutSlotId`), the batch is not acknowledged,
+and no squad is noted: there is none, and a roster resend would not repair it. Test
+`RTS.Net.State.Roster.EntryWithoutSlotId`.
+
+### More tests
+
+- `RTS.Net.State.Roster.HeldBatchesInOrder`: two batches (sequence 10 and 11) overtake their roster message; the
+  message reads both in the order they came, the soldier stands where 11 has it, and a batch with sequence 9 that
+  arrives after is stale and changes nothing.
+- The host wiring of F1 (`FRTSNetHostSquads` giving a soldier back to the sender with the carried epoch) has no
+  unit test: everything `FRTSNetHostSquads` offers takes actors, a `UWorld` or a `UNetConnection` (`AddActor`,
+  `AddAllOf`, `Update`), so it cannot be driven without a world. The smoke step `-DriveHideShow` (`state_soldier_shown_again`, `carried_epoch_adds`) covers that wiring.
+
+### Accepted, not done
+
+L1, L3, L5 and L7 of the second review are accepted as they stand and were not changed in this round.
+
+### Files
+
+`RTSNetRosterResync.h`, `RTSNetClientSoldierTable.h/.cpp`, `RTSNetHeldSoldierBatches.h/.cpp`,
+`RTSNetClientSquads.h/.cpp`, `RTSNetStateChannel.cpp` (one argument more at the call);
+`Tests/RTSNetRosterRepairTests.cpp` (helpers moved out, one assertion changed), new
+`Tests/RTSNetRosterRepairTestBench.h` and `Tests/RTSNetRosterRepairTimingTests.cpp`. All of it runs on a net
+channel only: single player is unchanged.

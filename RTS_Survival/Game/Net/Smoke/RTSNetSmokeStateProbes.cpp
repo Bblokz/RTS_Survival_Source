@@ -98,7 +98,7 @@ namespace RTSNetSmokeStateProbesPrivate
 			       "acks_received=%lld "
 			       "acks_refused=%lld held_not_ready=%lld held_over_budget=%lld saturated_frames=%lld bytes_sent=%lld "
 			       "budget=%.0f budget_movement=%.0f net_speed=%d client_answered=%d pawns_set_up=%d unit_pawns=%d unit_pawns_replicating=%d "
-			       "unit_pawns_with_channel=%d"),
+			       "unit_pawns_with_channel=%d wire_mismatch=%d"),
 		       DigestIndex, NowSeconds, Stats.HostClockStartSeconds, Sent.GetNumSent(), Sent.GetNumAcked(),
 		       SettledSent, SettledAcked, Sent.GetMeanRoundTripSeconds() * MillisecondsPerSecond,
 		       Sent.GetMaxRoundTripSeconds() * MillisecondsPerSecond,
@@ -107,7 +107,8 @@ namespace RTSNetSmokeStateProbesPrivate
 		       Stats.SendsHeldConnectionNotReady, Stats.SendsHeldOverBudget, Stats.SaturatedFrames, Stats.BytesSent,
 		       Channel.GetSendBudget().GetBytesPerSecond(), Channel.GetSendBudget().GetMovementBytesPerSecond(),
 		       Connection != nullptr ? Connection->CurrentNetSpeed : -1, Channel.GetHasClientAnswered() ? 1 : 0,
-		       Channel.GetNumUnitPawnsSetUp(), Pawns.Total, Pawns.Replicating, Pawns.WithChannel);
+		       Channel.GetNumUnitPawnsSetUp(), Pawns.Total, Pawns.Replicating, Pawns.WithChannel,
+		       Channel.GetHasWireMismatch() ? 1 : 0);
 	}
 
 	/** The MOVE line of a side: what its channel counted of the movement stream. Cumulative unless said otherwise. */
@@ -166,11 +167,13 @@ namespace RTSNetSmokeStateProbesPrivate
 		UE_LOG(LogRTSNetSmokeState, Display,
 		       TEXT("RTS_NET_SMOKE STATE i=%d t=%.3f side=client channel=1 received=%lld refused=%lld acks_sent=%lld "
 			       "acks_not_sent=%lld has_clock=%d est_host_time=%.6f est_local_t=%.6f clock_samples=%d "
-			       "clock_epoch=%d unit_pawns=%d unit_pawns_replicating=%d unit_pawns_with_channel=%d"),
+			       "clock_epoch=%d unit_pawns=%d unit_pawns_replicating=%d unit_pawns_with_channel=%d "
+			       "wire_mismatch=%d unread_for_wire=%lld"),
 		       DigestIndex, NowSeconds, Stats.BatchesReceived, Stats.BatchesRefused, Stats.AcksSent,
 		       Stats.AcksNotSent, Clock.GetHasSample() ? 1 : 0, Channel.PeekHostTime(NowSeconds),
 		       NowSeconds, Clock.GetNumSamples(), static_cast<int32>(Clock.GetHostTimeEpoch()),
-		       Pawns.Total, Pawns.Replicating, Pawns.WithChannel);
+		       Pawns.Total, Pawns.Replicating, Pawns.WithChannel, Channel.GetHasWireMismatch() ? 1 : 0,
+		       Stats.ReceivedUnderWireMismatch);
 	}
 }
 

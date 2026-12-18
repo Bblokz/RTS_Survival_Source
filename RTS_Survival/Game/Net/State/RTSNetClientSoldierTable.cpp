@@ -2,6 +2,8 @@
 
 #include "RTSNetClientSoldierTable.h"
 
+#include "RTS_Survival/Game/Net/State/RTSNetRosterResync.h"
+
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
 
 bool FRTSNetClientSoldierTable::AddSoldier(const FRTSNetSquadSlotId SlotId, const uint16 ClassIndex)
@@ -71,6 +73,7 @@ bool FRTSNetClientSoldierTable::ReadMoveBatch(const uint8* EntryBytes, const int
                                               const bool bHasRenderTime, const double RenderTime,
                                               const int64 BatchGeneration, const uint32 HeldGeneration)
 {
+	bM_HadSoldierPassedOverTooLong = false;
 	if (EntryBytes == nullptr || not Grid.GetIsInitialized())
 	{
 		++M_Stats.BatchesUnreadable;
@@ -98,22 +101,7 @@ bool FRTSNetClientSoldierTable::ReadMoveBatch(const uint8* EntryBytes, const int
 		}
 		Offset += NumBytesRead;
 		++M_Stats.EntriesRead;
-		FRTSNetSquadSlotId SlotId;
-		const int32 Index = FRTSNetSquadSlotId::TryFromUnitId(UnitId, SlotId) ? FindIndex(SlotId) : INDEX_NONE;
-		if (Index == INDEX_NONE)
-		{
-			++M_Stats.EntriesForUnknownSlot;
-			NoteUnknownSquad(SlotId.SquadId);
-			bIsEverySlotHeld = false;
-			continue;
-		}
-		FRTSNetClientSoldier& Soldier = M_Soldiers[Index];
-		if (Soldier.bIsHidden || BatchGeneration < static_cast<int64>(Soldier.SinceGeneration))
-		{
-			++M_Stats.EntriesOfEarlierRoster;
-			continue;
-		}
-		ApplyPrediction(Soldier, Prediction, bHasRenderTime, RenderTime);
+		bIsEverySlotHeld = TakeEntry(UnitId, Prediction, BatchGeneration, bHasRenderTime, RenderTime) && bIsEverySlotHeld;
 	}
 	// Bytes behind the last entry: the header counted fewer entries than were written. Whose keyframes those
 	// bytes hold is not known, so the batch stays unanswered and the host sends all its soldiers again.
@@ -123,6 +111,87 @@ bool FRTSNetClientSoldierTable::ReadMoveBatch(const uint8* EntryBytes, const int
 	const bool bMayBeAcknowledged = bIsEverySlotHeld && bEndsWithLastEntry;
 	M_Stats.BatchesRead += bMayBeAcknowledged ? 1 : 0;
 	return bMayBeAcknowledged;
+}
+
+bool FRTSNetClientSoldierTable::TakeEntry(const FRTSNetUnitId UnitId, const FRTSMovePrediction& Prediction,
+                                          const int64 BatchGeneration, const bool bHasRenderTime, const double RenderTime)
+{
+	FRTSNetSquadSlotId SlotId;
+	if (not FRTSNetSquadSlotId::TryFromUnitId(UnitId, SlotId))
+	{
+		// No squad slot at all: there is no squad to note as unknown, and nothing a roster would repair.
+		++M_Stats.EntriesWithoutSlotId;
+		return false;
+	}
+	const int32 Index = FindIndex(SlotId);
+	if (Index == INDEX_NONE)
+	{
+		++M_Stats.EntriesForUnknownSlot;
+		NoteUnknownSquad(SlotId.SquadId);
+		return false;
+	}
+	FRTSNetClientSoldier& Soldier = M_Soldiers[Index];
+	if (Soldier.bIsHidden)
+	{
+		++M_Stats.EntriesOfEarlierRoster;
+		return true;
+	}
+	if (BatchGeneration < static_cast<int64>(Soldier.SinceGeneration))
+	{
+		++M_Stats.EntriesOfEarlierRoster;
+		NotePassedOver(Soldier);
+		return true;
+	}
+	Soldier.NumPassedOver = 0;
+	Soldier.bHasTakenEntry = true;
+	ApplyPrediction(Soldier, Prediction, bHasRenderTime, RenderTime);
+	return true;
+}
+
+bool FRTSNetClientSoldierTable::TakeHasSoldierNeverTakenTooLong(const double NowLocalSeconds)
+{
+	if (not bM_HasSoldierToWatch)
+	{
+		return false;
+	}
+	bool bFoundOne = false;
+	bool bIsOneLeft = false;
+	for (FRTSNetClientSoldier& Soldier : M_Soldiers)
+	{
+		if (Soldier.NumPassedOver == 0 || Soldier.bHasTakenEntry || Soldier.bIsHidden)
+		{
+			continue;
+		}
+		if (not FRTSNetRosterResyncRule::GetIsNeverTakenTooLong(Soldier.PassedOverSinceSeconds, NowLocalSeconds))
+		{
+			bIsOneLeft = true;
+			continue;
+		}
+		// Counted anew from its next passed-over entry.
+		Soldier.NumPassedOver = 0;
+		bFoundOne = true;
+	}
+	bM_HasSoldierToWatch = bIsOneLeft;
+	return bFoundOne;
+}
+
+void FRTSNetClientSoldierTable::NotePassedOver(FRTSNetClientSoldier& Soldier)
+{
+	++M_Stats.EntriesPassedOverNotHidden;
+	bM_HasSoldierToWatch = bM_HasSoldierToWatch || not Soldier.bHasTakenEntry;
+	if (Soldier.NumPassedOver == 0)
+	{
+		Soldier.PassedOverSinceSeconds = M_LocalSeconds;
+	}
+	++Soldier.NumPassedOver;
+	if (not FRTSNetRosterResyncRule::GetIsPassedOverTooLong(Soldier.NumPassedOver, Soldier.PassedOverSinceSeconds,
+	                                                         M_LocalSeconds))
+	{
+		return;
+	}
+	bM_HadSoldierPassedOverTooLong = true;
+	// Counted anew from here: the owner asks once per stretch of that length.
+	Soldier.NumPassedOver = 0;
 }
 
 void FRTSNetClientSoldierTable::NoteUnknownSquad(const uint32 SquadId)

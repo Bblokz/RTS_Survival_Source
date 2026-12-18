@@ -135,6 +135,13 @@ void FRTSNetClientSquads::ReadHeldBatches()
 	while (Index < M_HeldBatches.Num())
 	{
 		const FRTSNetHeldSoldierBatches::FBatch& Batch = M_HeldBatches.Get(Index);
+		if (bM_HasClockEpoch && Batch.ClockEpoch != M_ClockEpoch)
+		{
+			// Its stamp is of a time base the clock does not run on: it would put keyframes at wrong times.
+			++M_Stats.HeldBatchesOfOtherClock;
+			M_HeldBatches.RemoveAt(Index);
+			continue;
+		}
 		const int64 BatchGeneration = FRTSNetRosterGeneration::FromWire(Batch.EntryBytes[0], M_RosterGeneration);
 		if (BatchGeneration > static_cast<int64>(M_RosterGeneration))
 		{
@@ -144,6 +151,8 @@ void FRTSNetClientSquads::ReadHeldBatches()
 		}
 		// Not acknowledged: the host sent or sends these soldiers again, and that batch is answered.
 		ReadBatchInStep(Batch.EntryBytes, Batch.NumEntryBytes, Batch.NumEntries, Batch.StampMs, BatchGeneration);
+		// Its message came: the batch was ahead only because the message was late.
+		FRTSNetRosterResyncRule::NoteInStepWithRoster(M_RosterResync);
 		++M_Stats.HeldBatchesRead;
 		M_HeldBatches.RemoveAt(Index);
 	}
@@ -214,6 +223,8 @@ void FRTSNetClientSquads::SetSoldierHidden(const FRTSNetSquadSlotId SlotId, cons
 	Soldier.Timeline.Reset();
 	Soldier.bHasJumpPending = false;
 	Soldier.bJumpsAtNextDraw = true;
+	Soldier.NumPassedOver = 0;
+	Soldier.bHasTakenEntry = false;
 	ASquadUnit* const Puppet = Cast<ASquadUnit>(Soldier.Puppet.Get());
 	// Shown again by the draw of its first keyframe, not here: until then nobody knows where it is.
 	if (bIsHidden && IsValid(Puppet))
@@ -241,6 +252,29 @@ void FRTSNetClientSquads::RemoveMapSquads(UWorld& World)
 	M_MapSquadsToRemove.Reset();
 }
 
+void FRTSNetClientSquads::CheckSoldiersNeverTaken(const double NowLocalSeconds)
+{
+	if (not M_Table.TakeHasSoldierNeverTakenTooLong(NowLocalSeconds))
+	{
+		return;
+	}
+	++M_Stats.RosterAskedForPassedOver;
+	FRTSNetRosterResyncRule::NoteRefusedMessage(M_RosterResync);
+}
+
+void FRTSNetClientSquads::NoteClockEpoch(const uint8 ClockEpoch)
+{
+	// Only a new time base (the host's clock started again) voids the keyframes.
+	if (bM_HasClockEpoch && ClockEpoch != M_ClockEpoch)
+	{
+		M_Table.ResetTimelines();
+		// Their stamps are of the time base that ended.
+		M_HeldBatches.Reset();
+	}
+	M_ClockEpoch = ClockEpoch;
+	bM_HasClockEpoch = true;
+}
+
 bool FRTSNetClientSquads::TryTakeRosterRequest(const double NowLocalSeconds)
 {
 	if (not FRTSNetRosterResyncRule::TryTakeRequest(M_RosterResync, NowLocalSeconds))
@@ -252,7 +286,7 @@ bool FRTSNetClientSquads::TryTakeRosterRequest(const double NowLocalSeconds)
 }
 
 bool FRTSNetClientSquads::ReadMoveBatch(const uint8* EntryBytes, const int32 NumEntryBytes, const int32 NumEntries,
-                                        const uint32 BatchStampMs)
+                                        const uint32 BatchStampMs, const uint8 ClockEpoch)
 {
 	// The byte before the first entry: the roster generation the host built the batch under.
 	if (EntryBytes == nullptr || NumEntryBytes <= RTSNetClientSquadsPrivate::NumGenerationBytes)
@@ -271,7 +305,7 @@ bool FRTSNetClientSquads::ReadMoveBatch(const uint8* EntryBytes, const int32 Num
 	M_Table.ReadMoveBatch(EntryBytes + RTSNetClientSquadsPrivate::NumGenerationBytes,
 	                      NumEntryBytes - RTSNetClientSquadsPrivate::NumGenerationBytes, NumEntries, M_Grid, BatchStampMs,
 	                      bM_HasRenderTime, M_RenderHostSeconds, BatchGeneration, M_RosterGeneration);
-	M_HeldBatches.Hold(EntryBytes, NumEntryBytes, NumEntries, BatchStampMs, M_LastTickLocalSeconds);
+	M_HeldBatches.Hold(EntryBytes, NumEntryBytes, NumEntries, BatchStampMs, M_LastTickLocalSeconds, ClockEpoch);
 	FRTSNetRosterResyncRule::NoteAheadOfRoster(M_RosterResync, M_LastTickLocalSeconds);
 	return false;
 }
@@ -284,6 +318,13 @@ bool FRTSNetClientSquads::ReadBatchInStep(const uint8* EntryBytes, const int32 N
 		EntryBytes + RTSNetClientSquadsPrivate::NumGenerationBytes,
 		NumEntryBytes - RTSNetClientSquadsPrivate::NumGenerationBytes, NumEntries, M_Grid, BatchStampMs,
 		bM_HasRenderTime, M_RenderHostSeconds, BatchGeneration, M_RosterGeneration);
+	if (M_Table.GetHadSoldierPassedOverTooLong())
+	{
+		// The generation byte says "earlier" for a soldier that is shown, batch after batch: the two sides
+		// count the roster messages differently, and only the whole roster with the host's count repairs it.
+		++M_Stats.RosterAskedForPassedOver;
+		FRTSNetRosterResyncRule::NoteRefusedMessage(M_RosterResync);
+	}
 	if (M_Table.GetStats().BatchesWithUnknownSlot == NumUnknownBefore)
 	{
 		return bMayBeAcknowledged;
@@ -499,10 +540,16 @@ void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& S
 void FRTSNetClientSquads::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, const double NowLocalSeconds)
 {
 	using namespace RTSNetClientSquadsPrivate;
-	M_LastTickLocalSeconds = NowLocalSeconds;
+	SetLocalSeconds(NowLocalSeconds);
 	if (M_MapSquadsToRemove.Num() > 0)
 	{
 		RemoveMapSquads(World);
+	}
+	CheckSoldiersNeverTaken(NowLocalSeconds);
+	// Before the early return below: what was kept is of the old time base also while no soldier is held.
+	if (HostClock.GetHasSample())
+	{
+		NoteClockEpoch(HostClock.GetHostTimeEpoch());
 	}
 	// The clock's first answer fixes what it slews from: it is not asked before there is something to draw.
 	if (M_Table.Num() == 0 || not HostClock.GetHasSample())
@@ -511,16 +558,6 @@ void FRTSNetClientSquads::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, 
 	}
 	M_RenderHostSeconds = HostClock.GetRenderTime(NowLocalSeconds);
 	bM_HasRenderTime = true;
-	// Only a new time base (the host's clock started again) voids the keyframes.
-	const uint8 ClockEpoch = HostClock.GetHostTimeEpoch();
-	if (bM_HasClockEpoch && ClockEpoch != M_ClockEpoch)
-	{
-		M_Table.ResetTimelines();
-		// Their stamps are of the time base that ended.
-		M_HeldBatches.Reset();
-	}
-	M_ClockEpoch = ClockEpoch;
-	bM_HasClockEpoch = true;
 	M_Stats.NumPuppets = 0;
 	M_Stats.NumDrawn = 0;
 	M_Stats.NumWaitingForSquad = 0;

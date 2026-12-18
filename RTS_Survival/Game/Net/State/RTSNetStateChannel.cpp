@@ -22,6 +22,15 @@
 #include "RTS_Survival/Game/Players/RTSPlayerViewsSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogRTSNetStateChannel, Log, All);
+
+// The bucket of the send budget holds at least one movement batch (SetRate below). A roster message and a world
+// message wait for that much room, and movement waits for them: neither may be larger, or the wait never ends.
+static_assert(FRTSNetRosterWire::MaxMessageBytes <= FRTSNetMoveBatch::MaxBatchBytes,
+              "a roster message must fit the smallest bucket of the send budget");
+static_assert(FRTSNetWorldRecordWire::MaxMessageBytes <= FRTSNetMoveBatch::MaxBatchBytes,
+              "a world message must fit the smallest bucket of the send budget");
+
 ARTSNetStateChannel::ARTSNetStateChannel()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -84,6 +93,36 @@ void ARTSNetStateChannel::BeginPlay()
 	BeginPlay_InitClientView();
 }
 
+void ARTSNetStateChannel::BeginPlay_CheckWire()
+{
+	const FRTSNetWireSetup Setup = GetWireSetup();
+	const ERTSNetWireVerdict Verdict = Setup.GetVerdict();
+	bM_HasWireMismatch = Verdict != ERTSNetWireVerdict::Usable;
+	if (not bM_HasWireMismatch)
+	{
+		return;
+	}
+	UE_LOG(LogRTSNetStateChannel, Error,
+	       TEXT("The host's state stream cannot be read by this build: host protocol %d, this build %d, verdict %d "
+		       "(1 = another protocol, 2 = no position grid). No unit of the host is shown; both sides need the same build."),
+	       static_cast<int32>(Setup.ProtocolVersion), static_cast<int32>(FRTSNetWireSetup::CurrentProtocolVersion),
+	       static_cast<int32>(Verdict));
+}
+
+void ARTSNetStateChannel::ServerReportWireMismatch_Implementation(const uint8 ClientProtocolVersion, const uint8 Verdict)
+{
+	if (not bM_IsHostSide || bM_HasWireMismatch)
+	{
+		return;
+	}
+	bM_HasWireMismatch = true;
+	UE_LOG(LogRTSNetStateChannel, Error,
+	       TEXT("A client cannot read this host's state stream and is sent none of it: client protocol %d, host "
+		       "protocol %d, the client's verdict %d (1 = another protocol, 2 = no position grid)."),
+	       static_cast<int32>(ClientProtocolVersion), static_cast<int32>(FRTSNetWireSetup::CurrentProtocolVersion),
+	       static_cast<int32>(Verdict));
+}
+
 void ARTSNetStateChannel::BeginPlay_InitClientSide()
 {
 	if (not FRTSNetRole::GetIsConnectedClient(*this))
@@ -96,6 +135,7 @@ void ARTSNetStateChannel::BeginPlay_InitClientSide()
 	// Set when the world's actors were initialized; again here for a world that got its net driver later.
 	URTSNetMatchBootstrap::SetLoadsNetClassesInBackground(GetWorld());
 	// The wire values came with the actor, so they are here before the first batch.
+	BeginPlay_CheckWire();
 	M_ClientUnits.SetWireSetup(GetWireSetup());
 	M_ClientUnits.SetTickOwner(this);
 	M_ClientSquads.SetWireSetup(GetWireSetup());
@@ -171,23 +211,40 @@ void ARTSNetStateChannel::RaiseEngineRateCap(UNetConnection& Connection) const
 	Connection.CurrentNetSpeed = FMath::Max(Connection.CurrentNetSpeed, EngineRateCapBytesPerSecond);
 }
 
+void ARTSNetStateChannel::Tick_ClientSide()
+{
+	if (bM_HasWireMismatch)
+	{
+		// Nothing is read, drawn, acknowledged or asked for; the host is told once and stops sending.
+		if (not bM_HasReportedWireMismatch)
+		{
+			bM_HasReportedWireMismatch = true;
+			ServerReportWireMismatch(FRTSNetWireSetup::CurrentProtocolVersion, static_cast<uint8>(GetWireSetup().GetVerdict()));
+		}
+		return;
+	}
+	UWorld* const World = GetWorld();
+	if (World == nullptr)
+	{
+		return;
+	}
+	// One local time for both: the clock's answer for it is the frame's render time.
+	const double LocalNowSeconds = FPlatformTime::Seconds();
+	M_ClientUnits.Tick(*World, M_HostClock, LocalNowSeconds);
+	M_ClientSquads.Tick(*World, M_HostClock, LocalNowSeconds);
+	SendViewIfDue(LocalNowSeconds);
+	if (M_ClientSquads.TryTakeRosterRequest(LocalNowSeconds))
+	{
+		ServerRequestRoster();
+	}
+}
+
 void ARTSNetStateChannel::Tick(const float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (bM_IsClientSide)
 	{
-		if (UWorld* const World = GetWorld())
-		{
-			// One local time for both: the clock's answer for it is the frame's render time.
-			const double LocalNowSeconds = FPlatformTime::Seconds();
-			M_ClientUnits.Tick(*World, M_HostClock, LocalNowSeconds);
-			M_ClientSquads.Tick(*World, M_HostClock, LocalNowSeconds);
-			SendViewIfDue(LocalNowSeconds);
-			if (M_ClientSquads.TryTakeRosterRequest(LocalNowSeconds))
-			{
-				ServerRequestRoster();
-			}
-		}
+		Tick_ClientSide();
 		return;
 	}
 	if (not bM_IsHostSide)
@@ -210,7 +267,8 @@ void ARTSNetStateChannel::Tick(const float DeltaSeconds)
 	{
 		DropClientView();
 	}
-	if (not bM_HasHostClock)
+	// A client that cannot read the state stream is sent none of it.
+	if (not bM_HasHostClock || bM_HasWireMismatch)
 	{
 		return;
 	}
@@ -376,6 +434,11 @@ void ARTSNetStateChannel::ClientReceiveRoster_Implementation(const TArray<uint8>
 	{
 		return;
 	}
+	if (bM_HasWireMismatch)
+	{
+		++M_Stats.ReceivedUnderWireMismatch;
+		return;
+	}
 	++M_Stats.RosterMessagesReceived;
 	// A message that cannot be read is counted by the reader; the slots it named never get a puppet.
 	M_ClientSquads.ReadRosterMessage(Payload.GetData(), Payload.Num());
@@ -470,6 +533,11 @@ void ARTSNetStateChannel::ClientReceiveState_Implementation(const TArray<uint8>&
 	{
 		return;
 	}
+	if (bM_HasWireMismatch)
+	{
+		++M_Stats.ReceivedUnderWireMismatch;
+		return;
+	}
 	FRTSNetBatchHeader Header;
 	const uint8* EntryBytes = nullptr;
 	int32 NumEntryBytes = 0;
@@ -497,7 +565,7 @@ void ARTSNetStateChannel::ClientReceiveState_Implementation(const TArray<uint8>&
 	const bool bIsSoldierBatch = Header.EntryCount > 0
 		&& Header.EntryKind == static_cast<uint8>(ERTSNetBatchEntryKind::SquadSlotPrediction);
 	if (bIsSoldierBatch && not M_ClientSquads.ReadMoveBatch(EntryBytes, NumEntryBytes, Header.EntryCount,
-	                                                        Header.HostStampMs))
+	                                                        Header.HostStampMs, Header.ClockEpoch))
 	{
 		// Unreadable, or for a slot whose roster message is still under way: unanswered, the host sends the
 		// soldiers of the batch again.

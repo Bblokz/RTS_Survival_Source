@@ -264,7 +264,7 @@ A bare actor name names nothing when two levels of a world each hold an actor of
 
 - Host: `FRTSNetWorldRules::MakeMapActorKey`; the bootstrap keeps keys (`GetRemovedMapActorKeys`), the host list's set is keyed on level and name.
 - Client: looks up the level (`FindLevelOfMap`), then the actor in that level only (`FindObjectFast` with an `FNAME_Find` name).
-- A record whose level or actor is not there is kept (at most 256, `FRTSNetClientWorld::MaxWaitingMapActors`; more are counted in `MapActorsWaitingDropped`) and tried again from `FWorldDelegates::LevelAddedToWorld` (`MapActorsFoundLater`). The handler is only registered once something waits.
+- A record whose level is not there is kept (at most 256, `FRTSNetWaitingMapActors::MaxWaiting`; more are counted in `MapActorsWaitingDropped`; a record whose level is there and whose actor is not is dropped, see section 19, M3) and tried again from `FWorldDelegates::LevelAddedToWorld` (`MapActorsFoundLater`). The handler is only registered once something waits.
 - Unit test "the same name in two levels is two actors" in `RTS.Net.State.WorldRecords.HostList` (known bytes `KnownTwoLevelsMessage`).
 
 Known limit, NOT fixed: the roster's record for a removed map squad (0x04) carries the bare actor name and `FindSquadOfMap` (RTSNetClientSquads.cpp) takes the first match over all levels. Carrying the level needs a change of that record, so a roster format change (the roster went to format 3 in the F1-F4 work, which is kept apart from this slice). A second limit of the same kind: a level instance loaded twice gives two levels of different package names only when the engine names them so; that was not tested.
@@ -335,3 +335,70 @@ Not compiled, not run in Unreal; the comparator was run on a copy of `s4_slice4`
 - What that step does not reach: in a run without loss the host's roster message goes out in the frame the host sees the hiding, so the client IS told (hidden, then shown). The F1 case proper, a soldier back before any roster message went out, needs the roster held for want of send budget or reliable room in exactly those frames; a test cannot force that without a seam in the channel. The unit test `RTS.Net.State.MoveSender.EpochCarriedOver` covers that case.
 - The step is opt-in because the hidden soldier's rows may touch the two host-view presentation checks for those 2 s; that was not tried.
 
+## 19. Second review of the fixes: M2, M3, M4, L4, L8
+
+Not compiled, not run in Unreal. No byte of a batch, a roster message or a world message changed: protocol version 5, roster format 3 and world format 2 stay, both python models still agree with their known bytes. One new RPC (`ServerReportWireMismatch`).
+
+### M2. A host of another protocol version is refused, and told so
+
+Before, `BeginPlay_InitClientSide` threw away what `SetWireSetup` returned: a client that could not read the host's batches read none, acknowledged none, and the host sent everything again for ever.
+
+- `ERTSNetWireVerdict` and `FRTSNetWireSetup::GetVerdict()` (RTSNetMoveEntry.h, pure): `Usable`, `OtherProtocol` (judged first), `NoGrid`. Unit test `RTS.Net.State.Wire.Verdict`.
+- Client (`ARTSNetStateChannel::BeginPlay_CheckWire`): on any verdict but `Usable` it sets `bM_HasWireMismatch` and logs one error with the host's version, its own and the verdict. From then on `ClientReceiveState`, `ClientReceiveRoster` and `ClientReceiveWorld` return before reading (counted in `ReceivedUnderWireMismatch`), nothing is acknowledged, the tick draws nothing, sends no view and asks for no roster; its first tick sends `ServerReportWireMismatch(own version, verdict)` once (reliable; no existing client-to-host call fits: the acknowledgement and the view report are unreliable and carry other things).
+- Host (`ServerReportWireMismatch_Implementation`): sets the same flag on that client's channel, logs one error, and its tick returns before the move pass and the heartbeat: no batch, no roster message, no world message goes to that client any more. Other clients are not touched. The connection itself stays; whether such a client should be dropped from the match is not decided here.
+- `FRTSNetWireSetup::CurrentProtocolVersion` is now, by its comment, also counted up when the layout of a roster message or a world message changes: it is the one number a client checks before it reads anything. The roster and world format bytes stay as the readers' own check.
+- Smoke: `wire_mismatch=` in the STATE lines of both sides, `unread_for_wire=` on the client's. New state check `state_wire_matches` in `compare_net_smoke.py` (fails when any line of either side says 1; passes with a remark for logs without the field), so a full run now has one check more than before.
+- The engine's own version handshake normally keeps two different builds from connecting at all; this is what happens when it does not.
+
+### M3. Only a record whose level is missing waits
+
+`FRTSNetClientWorld` kept every record that found no copy, also when the level was loaded and the actor simply not there (this client destroyed its copy itself, or never had one). Those can never be carried out; 256 of them filled the list and a later record for a streaming level that had not loaded yet was dropped.
+
+- `ERTSNetMapActorLookup` (`LevelNotLoaded`, `ActorNotFound`, `Found`) is what `TryRemoveMapActor` returns now.
+- `FRTSNetWaitingMapActors` (RTSNetWorldRecords.h, pure): `KeepIfLevelMissing(Key, Lookup)` keeps only `LevelNotLoaded`, each key once, at most `MaxWaiting` = 256.
+- `ActorNotFound` is counted in `MapActorsNotFound` and dropped; `LevelNotLoaded` is counted in the new `MapActorsLevelNotLoaded`. When a level is added, a waiting record whose level is now there leaves the list whether its actor was found (`MapActorsFoundLater`) or not (`MapActorsNotFound`).
+- Client WORLD line: `map_actors_level_not_loaded=`, `map_actors_waiting_dropped=`.
+- Unit test `RTS.Net.State.WorldRecords.WaitingMapActors`: a persistent-level record without an actor is not kept; 257 such records fill nothing; a record of a level that is not loaded is then kept, once; the 257th waiting record is dropped and counted.
+
+### M4. Levels that each machine names for itself
+
+Read, not run:
+
+- `Procedural/CustomNodes/SpawnLevelInstance/PCGSpawnLevelInstance.cpp`: `FPCGSpawnLevelInstanceElement::ExecuteInternal` is not inside `WITH_EDITOR` (only `EnsureLoadedForEditorPreview` is). It spawns `ALevelInstance` actors with `SpawnActor` (deferred, no name given), sets the world asset and finishes the spawn. So it runs in a game.
+- The survival mode generates PCG during play: `GenerationTrigger = GenerateOnDemand` in `SurvivalMode/MapContent/SurvivalMapContentVolume.cpp`, `SurvivalMode/PointsOfInterest/SurvivalPOIPCGNodes.cpp` and `SurvivalMode/SovietBases/PCG/SurvivalSovietBasePCGNodes.cpp`.
+- The project calls `ULevelStreamingDynamic::LoadLevelInstance` nowhere itself; the only user of level-instance code is the PCG node above.
+- Engine: a level instance's level is loaded under the package name `<source>_LevelInstance_<id>_<n>` (LevelInstanceLevelStreaming.cpp). The id (`FLevelInstanceID`, LevelInstanceSubsystem.cpp) is hashed from the actor's name and its world only when the actor's name is stable for networking (an actor saved in a map), and from the actor's level-instance GUID. An actor spawned during play has a name and a GUID each machine makes up (`FLevelInstanceActorGuid::AssignIfInvalid`, a new GUID), unless the level-instance actor replicates: then the client takes the host's GUID (`ALevelInstance::LevelInstanceSpawnGuid`, replicated). `ALevelInstance` does not replicate by default and the PCG node does not switch it on.
+- `ULevel::InitializeNetworkActors` marks every actor a level brings along as a net startup actor (`bNetLoadOnClient`), also in a level that was loaded during play. So actors inside such a level instance did pass the old rule and were told.
+- None of the three survival generation sites asks whether it runs on a host or a client: as the code stands, each machine would generate for itself.
+
+So: a level instance placed in a map has the same package name on host and client, and the level key of C2 works for it. A level instance spawned during play (the survival maps' generated content) has a different package name on every machine; a removal record for an actor inside it would name a level the client does not have, and wait in the list for ever.
+
+What was done (the cheap and safe half): the host does not tell such removals.
+
+- `FRTSNetWorldRules::GetIsInLevelNamedAlikeOnBothSides(Actor)`: walks from the actor's level outwards through its owning level-instance actors (`ULevelInstanceSubsystem::GetOwningLevelInstance`, at most 8 deep); true for the persistent level, for a sublevel and for a partition cell that no level instance owns; false as soon as an owning level-instance actor is neither `IsNameStableForNetworking()` (placed in a map) nor replicated (the client has the host's GUID).
+- `GetIsMapActorWhoseRemovalIsTold` = `GetIsMapActorOfToldKind` (what it was) and that. The bootstrap's destroy watcher asks the kind first, so the level walk only runs for a destroyed map actor of a told kind; it counts the refused ones (`URTSNetMatchBootstrap::GetNumRemovalsNotToldForLevel`), host WORLD line `removals_not_told_for_level=`.
+- Known limit: in a networked match on a map with level instances spawned during play, a map actor inside such a level that dies on the host stays standing on the client. Whether those actors even are the same on both machines is a question of the generation being seeded alike on both, which is outside this slice (`SeededMapRolls_ActorProxy_Multiplayer.md`); if it is, the stable key to use is the owning level-instance actor's place in the generation (source level package plus spawn index or transform), carried in the record instead of the package name. That needs the PCG node to give its actors a deterministic name, a gameplay file, and a world format change; not done.
+- Not verified: that a replicated level-instance actor really gives both sides the same package name (read from the GUID code only; nothing in the project spawns one), and what the editor does in a play session (`AssignIfInvalid` is compiled out of editor builds).
+
+### L4. The messages that the movement waits for fit the bucket
+
+`RTSNetStateChannel.cpp` has two `static_assert`s: `FRTSNetRosterWire::MaxMessageBytes` and `FRTSNetWorldRecordWire::MaxMessageBytes` are not larger than `FRTSNetMoveBatch::MaxBatchBytes`. The send budget's bucket holds at least one movement batch plus the assumed RPC overhead, and the C6 wait asks for a message's size plus that same overhead, so the wait always ends.
+
+### L8. Class paths outside /Game/
+
+The rule stays: only a class path under `/Game/` that ends in `_C` is loaded ahead; any other is counted (`ClassLoadsRefused`). Known limit: a unit class that lives in a plugin's content (mounted under another root than `/Game/`) is not loaded ahead on the client; the engine loads it when its actor arrives, with the long frame the class records exist to avoid. Whether the project has such a class was not looked up (no search over Content/).
+
+### Accepted, not done
+
+L1, L3, L5 and L7 of the second review are accepted as they stand and were not changed in this round.
+
+### Edits to existing gameplay files
+
+None. Everything is in `Game/Net/`, `Tools/Multiplayer/` and these notes. Single player: the channel actor does not exist outside a networked match, and the level walk runs only for a destroyed map actor of a told kind (the bootstrap's destroy watcher) and in the client's removal.
+
+### Compile risks
+
+- `RTSNetHostWorld.cpp` includes `LevelInstance/LevelInstanceInterface.h` and `LevelInstance/LevelInstanceSubsystem.h` and casts the `ILevelInstanceInterface*` to `AActor` with `Cast` (the engine does the same in LevelInstanceSubsystem.cpp).
+- `RTSNetRosterResync.h` now includes `Keyframes/RTSKeyframeSendDecision.h` for the `static_assert`.
+- The test helpers of `RTSNetRosterRepairTests.cpp` moved to `Tests/RTSNetRosterRepairTestBench.h` (free functions made `inline`), shared with the new `Tests/RTSNetRosterRepairTimingTests.cpp`.
+- New `UFUNCTION(Server, Reliable) ServerReportWireMismatch(uint8, uint8)` on `ARTSNetStateChannel`.

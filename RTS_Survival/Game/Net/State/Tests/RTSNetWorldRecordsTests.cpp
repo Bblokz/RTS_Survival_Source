@@ -267,4 +267,51 @@ bool FRTSNetWorldRulesClassTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetWaitingMapActorsTest, "RTS.Net.State.WorldRecords.WaitingMapActors",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetWaitingMapActorsTest::RunTest(const FString& Parameters)
+{
+	using namespace RTSNetWorldRecordsTestsPrivate;
+	FRTSNetWaitingMapActors Waiting;
+	FRTSNetMapActorKey PersistentKey;
+	PersistentKey.ActorName = PitName;
+	TestFalse(TEXT("a record of the persistent level without an actor is not kept"),
+	          Waiting.KeepIfLevelMissing(PersistentKey, ERTSNetMapActorLookup::ActorNotFound));
+	TestFalse(TEXT("nor is one that was carried out"), Waiting.KeepIfLevelMissing(PersistentKey, ERTSNetMapActorLookup::Found));
+
+	// More records than the list holds whose level is there and whose actor is not: none of them takes a place.
+	for (int32 Index = 0; Index <= FRTSNetWaitingMapActors::MaxWaiting; ++Index)
+	{
+		FRTSNetMapActorKey Key;
+		Key.LevelPackage = SubLevelA;
+		Key.ActorName = FString::Printf(TEXT("Gone_%d"), Index);
+		Waiting.KeepIfLevelMissing(Key, ERTSNetMapActorLookup::ActorNotFound);
+	}
+	TestTrue(TEXT("records that can never be carried out fill nothing"), Waiting.Num() == 0 && Waiting.GetNumDropped() == 0);
+
+	FRTSNetMapActorKey StreamingKey;
+	StreamingKey.LevelPackage = SubLevelB;
+	StreamingKey.ActorName = PitName;
+	TestTrue(TEXT("a record whose level is not loaded is kept after all of those"),
+	         Waiting.KeepIfLevelMissing(StreamingKey, ERTSNetMapActorLookup::LevelNotLoaded) && Waiting.Num() == 1
+	         && Waiting.Get(0) == StreamingKey);
+	TestTrue(TEXT("and kept once"), Waiting.KeepIfLevelMissing(StreamingKey, ERTSNetMapActorLookup::LevelNotLoaded)
+	         && Waiting.Num() == 1);
+	Waiting.RemoveAt(0);
+	TestEqual(TEXT("it leaves when its level came"), Waiting.Num(), 0);
+
+	// The list is bounded: the record beyond its size is counted and lost.
+	for (int32 Index = 0; Index <= FRTSNetWaitingMapActors::MaxWaiting; ++Index)
+	{
+		FRTSNetMapActorKey Key;
+		Key.LevelPackage = SubLevelB;
+		Key.ActorName = FString::Printf(TEXT("Later_%d"), Index);
+		Waiting.KeepIfLevelMissing(Key, ERTSNetMapActorLookup::LevelNotLoaded);
+	}
+	TestTrue(TEXT("one record more than the list holds is dropped"),
+	         Waiting.Num() == FRTSNetWaitingMapActors::MaxWaiting && Waiting.GetNumDropped() == 1);
+	return true;
+}
+
 #endif

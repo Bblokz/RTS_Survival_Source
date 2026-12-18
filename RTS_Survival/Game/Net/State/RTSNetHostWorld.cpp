@@ -7,6 +7,8 @@
 #include "Engine/ReplicatedState.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "LevelInstance/LevelInstanceInterface.h"
+#include "LevelInstance/LevelInstanceSubsystem.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UObject/SoftObjectPath.h"
@@ -24,9 +26,16 @@ namespace RTSNetHostWorldPrivate
 {
 	// Command line of the host: plain actors with health spawned during the match become replicated actors.
 	const TCHAR* const PlainActorsSwitch = TEXT("RTSNetPlainActors");
+	// Level instances nested deeper than this are not followed; no map comes near it.
+	constexpr int32 MaxLevelInstanceDepth = 8;
 }
 
 bool FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(const AActor& Actor)
+{
+	return GetIsMapActorOfToldKind(Actor) && GetIsInLevelNamedAlikeOnBothSides(Actor);
+}
+
+bool FRTSNetWorldRules::GetIsMapActorOfToldKind(const AActor& Actor)
 {
 	if (not Actor.IsNetStartupActor() || Actor.GetIsReplicated())
 	{
@@ -34,6 +43,37 @@ bool FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(const AActor& Actor)
 	}
 	const UClass* const Class = Actor.GetClass();
 	return Class != nullptr && GetIsClassWhoseMapRemovalIsTold(*Class);
+}
+
+bool FRTSNetWorldRules::GetIsInLevelNamedAlikeOnBothSides(const AActor& Actor)
+{
+	using namespace RTSNetHostWorldPrivate;
+	const UWorld* const World = Actor.GetWorld();
+	const ULevelInstanceSubsystem* const LevelInstances = World != nullptr ? World->GetSubsystem<ULevelInstanceSubsystem>() : nullptr;
+	const ULevel* Level = Actor.GetLevel();
+	// From the actor's level outwards: a level instance inside a level instance is named after both.
+	for (int32 Depth = 0; Depth < MaxLevelInstanceDepth; ++Depth)
+	{
+		if (Level == nullptr || World == nullptr || Level == World->PersistentLevel)
+		{
+			return true;
+		}
+		// A sublevel of the map and a cell of a partitioned world carry the name they were saved with; only a
+		// level instance is loaded under a made-up name. One that was placed in a map makes that name from its
+		// actor's name, which both sides share; one spawned during play makes it from an id of its own, which a
+		// client only has when the level-instance actor itself replicates (ALevelInstance::LevelInstanceSpawnGuid).
+		const AActor* const Owner = LevelInstances != nullptr ? Cast<AActor>(LevelInstances->GetOwningLevelInstance(Level)) : nullptr;
+		if (Owner == nullptr)
+		{
+			return true;
+		}
+		if (not Owner->IsNameStableForNetworking() && not Owner->GetIsReplicated())
+		{
+			return false;
+		}
+		Level = Owner->GetLevel();
+	}
+	return false;
 }
 
 bool FRTSNetWorldRules::GetIsClassWhoseMapRemovalIsTold(const UClass& Class)

@@ -3,7 +3,7 @@
 #include "RTSNetHeldSoldierBatches.h"
 
 bool FRTSNetHeldSoldierBatches::Hold(const uint8* EntryBytes, const int32 NumEntryBytes, const int32 NumEntries,
-                                     const uint32 StampMs, const double NowSeconds)
+                                     const uint32 StampMs, const double NowSeconds, const uint8 ClockEpoch)
 {
 	if (EntryBytes == nullptr || NumEntryBytes <= 0 || NumEntryBytes > FRTSNetMoveBatch::MaxBatchBytes)
 	{
@@ -26,6 +26,7 @@ bool FRTSNetHeldSoldierBatches::Hold(const uint8* EntryBytes, const int32 NumEnt
 	Batch.NumEntryBytes = NumEntryBytes;
 	Batch.NumEntries = NumEntries;
 	Batch.StampMs = StampMs;
+	Batch.ClockEpoch = ClockEpoch;
 	Batch.HeldAtSeconds = NowSeconds;
 	++M_Stats.Held;
 	return true;

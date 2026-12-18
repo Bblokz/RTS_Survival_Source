@@ -169,6 +169,25 @@ bool FRTSNetWorldRecordWire::TryRead(const uint8* Bytes, const int32 NumBytes, T
 	return true;
 }
 
+bool FRTSNetWaitingMapActors::KeepIfLevelMissing(const FRTSNetMapActorKey& Key, const ERTSNetMapActorLookup Lookup)
+{
+	if (Lookup != ERTSNetMapActorLookup::LevelNotLoaded)
+	{
+		return false;
+	}
+	if (M_Keys.Contains(Key))
+	{
+		return true;
+	}
+	if (M_Keys.Num() >= MaxWaiting)
+	{
+		++M_NumDropped;
+		return false;
+	}
+	M_Keys.Add(Key);
+	return true;
+}
+
 bool FRTSNetHostWorldRecords::Add(const ERTSNetWorldRecordKind Kind, const FString& Text, const FString& LevelPackage,
                                   TSet<FString>& InOutKnown)
 {

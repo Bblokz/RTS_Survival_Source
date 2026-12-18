@@ -7,6 +7,16 @@
 #include "RTS_Survival/Game/Net/Keyframes/RTSMoveTimeline.h"
 #include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
 
+/** Whether this build can read what a host sends with its wire values. */
+enum class ERTSNetWireVerdict : uint8
+{
+	Usable,
+	// The host's layout of batches, roster or world messages is another than this build's.
+	OtherProtocol,
+	// The box and steps give no grid: positions could not be unpacked.
+	NoGrid
+};
+
 /**
  * @brief The box and steps positions are packed in, and the version of the entry layout. The host's values
  * travel to the client with the channel actor, before any batch; both sides build their grid from them, so the
@@ -15,7 +25,8 @@
  */
 struct FRTSNetWireSetup
 {
-	// Counted up when the layout of a batch or an entry changes; a client refuses movement of another version.
+	// Counted up when the layout of a batch, an entry, a roster message or a world message changes; a client
+	// refuses the whole state stream of another version (ARTSNetStateChannel) and tells the host so.
 	// 4: a batch of soldier entries starts with the byte of its roster generation (FRTSNetRosterGeneration).
 	// 5: the reset record of the squad roster carries its roster generation (FRTSNetRosterWire, format 3).
 	static constexpr uint8 CurrentProtocolVersion = 5;
@@ -32,6 +43,17 @@ struct FRTSNetWireSetup
 	bool MakeGrid(FRTSWirePositionGrid& OutGrid) const
 	{
 		return OutGrid.Init(BoxMin, BoxMax, StepXYCm, StepZCm);
+	}
+
+	/** @return What a build of CurrentProtocolVersion makes of these values of a host. The version is judged first. */
+	ERTSNetWireVerdict GetVerdict() const
+	{
+		if (ProtocolVersion != CurrentProtocolVersion)
+		{
+			return ERTSNetWireVerdict::OtherProtocol;
+		}
+		FRTSWirePositionGrid Grid;
+		return MakeGrid(Grid) ? ERTSNetWireVerdict::Usable : ERTSNetWireVerdict::NoGrid;
 	}
 };
 

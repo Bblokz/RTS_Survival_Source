@@ -59,7 +59,7 @@ STATE_ACK_SKIP_SECONDS = 3.0
 STATE_ACK_MIN_SHARE = 0.9
 STATE_ACK_MIN_BATCHES = 20
 STATE_ROUND_TRIP_LIMIT_MS = 100.0
-STATE_CHECK_NAMES = ('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip')
+STATE_CHECK_NAMES = ('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip', 'state_wire_matches')
 # The vehicle drive (-NetSmokeDriveVehicles on the host): vehicles spawned while the match runs, driven up and
 # down lanes. Both sides log TRACK lines ten times a second; the checks below are only made when the host
 # logged DRIVE lines.
@@ -725,10 +725,23 @@ def write_drive_checks(sides, out):
     out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {DETACH_CHECK_NAME} {details}')
 
 
+def judge_wire_matches(host_lines, client_lines):
+    """Neither side says the client cannot read the host's state stream (another protocol version or no
+    position grid; wire_mismatch= in the STATE lines). Logs of a build without the field pass."""
+    host_flags = [int(number(fields, 'wire_mismatch')) for fields in host_lines if 'wire_mismatch' in fields]
+    client_flags = [int(number(fields, 'wire_mismatch')) for fields in client_lines if 'wire_mismatch' in fields]
+    if not host_flags and not client_flags:
+        return True, 'no wire_mismatch field in the STATE lines (a build before the field)'
+    unread = max((int(number(fields, 'unread_for_wire')) for fields in client_lines), default=0)
+    details = (f'host_lines_with_mismatch={sum(host_flags)} of={len(host_flags)} '
+               f'client_lines_with_mismatch={sum(client_flags)} of={len(client_flags)} client_unread_for_wire={unread}')
+    return sum(host_flags) == 0 and sum(client_flags) == 0, details
+
+
 def write_state_checks(sides, out):
     host_lines, client_lines = state_lines(sides['host']['STATE']), state_lines(sides['client']['STATE'])
     results = (judge_pawns_arrive(host_lines, client_lines), judge_clock(host_lines, client_lines, allowed_clock_skips(sides['client']['WORLD'])),
-               judge_ack_round_trip(host_lines))
+               judge_ack_round_trip(host_lines), judge_wire_matches(host_lines, client_lines))
     out.append('')
     out.append('== State channel checks (host batches with clock stamp and acknowledgements; vehicle and aircraft pawns arriving)')
     out.append(f'   STATE lines with a channel: host {len(host_lines)} of {len(sides["host"]["STATE"])}, '

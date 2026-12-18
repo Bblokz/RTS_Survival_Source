@@ -81,6 +81,14 @@ namespace RTSNetSmokeRuntimeDrivePrivate
 		return nullptr;
 	}
 
+	int32 GetNumRemovalsNotToldForLevel(const UWorld& World)
+	{
+		const UGameInstance* const GameInstance = World.GetGameInstance();
+		const URTSNetMatchBootstrap* const Bootstrap =
+			GameInstance != nullptr ? GameInstance->GetSubsystem<URTSNetMatchBootstrap>() : nullptr;
+		return Bootstrap != nullptr ? Bootstrap->GetNumRemovalsNotToldForLevel() : 0;
+	}
+
 	void LogWorldLine(UWorld& World, const bool bIsHost, const double NowSeconds)
 	{
 		const ARTSNetStateChannel* const Channel = FindChannel(World, bIsHost);
@@ -95,12 +103,14 @@ namespace RTSNetSmokeRuntimeDrivePrivate
 			UE_LOG(LogRTSNetSmokeRuntime, Display,
 			       TEXT("RTS_NET_SMOKE WORLD side=host lt=%.3f messages_sent=%lld bytes_sent=%lld sends_held=%lld "
 				       "classes=%d class_records=%lld removed_map_actors=%d removed_records=%lld refused=%lld "
-				       "unsent=%d plain_actors_enabled=%d plain_actors_set_up=%d moves_held_for_world=%lld"),
+				       "unsent=%d plain_actors_enabled=%d plain_actors_set_up=%d moves_held_for_world=%lld "
+				       "removals_not_told_for_level=%d"),
 			       NowSeconds, Stats.WorldMessagesSent, Stats.WorldBytesSent, Stats.WorldSendsHeld,
 			       Records.GetNumClasses(), Records.GetStats().ClassRecords, Records.GetNumRemovedMapActors(),
 			       Records.GetStats().MapActorRemovedRecords, Records.GetStats().RecordsRefused,
 			       Records.GetHasUnsent() ? 1 : 0, FRTSNetHostPlainActors::GetIsEnabled() ? 1 : 0,
-			       Channel->GetHostPlainActors().GetNumSetUp(), Stats.MovePassesHeldForWorld);
+			       Channel->GetHostPlainActors().GetNumSetUp(), Stats.MovePassesHeldForWorld,
+			       GetNumRemovalsNotToldForLevel(World));
 			return;
 		}
 		const FRTSNetClientWorld& ClientWorld = Channel->GetClientWorld();
@@ -111,14 +121,15 @@ namespace RTSNetSmokeRuntimeDrivePrivate
 			       "loads_switched_off=%lld "
 			       "map_actors_removed=%lld map_actors_not_found=%lld map_actors_refused=%lld "
 			       "map_actors_not_destroyed=%lld map_actors_found_later=%lld map_actors_waiting=%d "
-			       "engine_background_load=%d"),
+			       "engine_background_load=%d map_actors_level_not_loaded=%lld map_actors_waiting_dropped=%lld"),
 		       NowSeconds, Stats.WorldMessagesReceived, WorldStats.MessagesApplied, WorldStats.MessagesRefused,
 		       ClientWorld.GetNumHeldClasses(), ClientWorld.GetNumLoadedClasses(), WorldStats.ClassLoadsRequested,
 		       WorldStats.ClassLoadsRefused, WorldStats.ClassesOverLimit, WorldStats.ClassLoadsSwitchedOff,
 		       WorldStats.MapActorsRemoved,
 		       WorldStats.MapActorsNotFound, WorldStats.MapActorsRefused, WorldStats.MapActorsNotDestroyed,
 		       WorldStats.MapActorsFoundLater, ClientWorld.GetNumWaitingMapActors(),
-		       URTSNetMatchBootstrap::GetUsesEngineBackgroundLoad() ? 1 : 0);
+		       URTSNetMatchBootstrap::GetUsesEngineBackgroundLoad() ? 1 : 0, WorldStats.MapActorsLevelNotLoaded,
+		       WorldStats.MapActorsWaitingDropped);
 	}
 
 	/** @brief One REMOVAL line per map actor the list got since the last call. */

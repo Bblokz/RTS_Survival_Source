@@ -38,6 +38,8 @@ public:
 		int32 NumEntryBytes = 0;
 		int32 NumEntries = 0;
 		uint32 StampMs = 0;
+		// The host's time base the stamp is of, from the header of the batch.
+		uint8 ClockEpoch = 0;
 		double HeldAtSeconds = 0.0;
 	};
 
@@ -45,7 +47,8 @@ public:
 	 * @brief Keeps a copy of one batch. When MaxBatches are kept, the oldest leaves for it.
 	 * @return False for bytes that are no batch; nothing is kept then.
 	 */
-	bool Hold(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, uint32 StampMs, double NowSeconds);
+	bool Hold(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, uint32 StampMs, double NowSeconds,
+	          uint8 ClockEpoch = 0);
 	/** @brief Drops the batches that were kept for longer than HoldSeconds. */
 	void Expire(double NowSeconds);
 	/** @brief Drops every batch: the roster or the clock started anew. */

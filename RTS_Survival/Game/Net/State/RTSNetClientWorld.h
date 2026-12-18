@@ -28,10 +28,12 @@ struct FRTSNetClientWorldStats
 	int64 MapActorsNotDestroyed = 0;
 	// Copies that were not there when their record came and were found when their level was added.
 	int64 MapActorsFoundLater = 0;
-	// Records beyond MaxWaitingMapActors that found no copy: not kept for a later try.
+	// Records whose level was not loaded when they came: kept for the moment a level is added.
+	int64 MapActorsLevelNotLoaded = 0;
+	// Of those, the ones that found the list of kept records full (FRTSNetWaitingMapActors): lost.
 	int64 MapActorsWaitingDropped = 0;
-	// Names the host sent that this client holds no copy of (any more), and names of an actor that is not of
-	// a kind whose removal is told: nothing was done.
+	// Names the host sent that this client holds no copy of (any more) in a level that is loaded: dropped.
+	// And names of an actor that is not of a kind whose removal is told: nothing was done.
 	int64 MapActorsNotFound = 0;
 	int64 MapActorsRefused = 0;
 };
@@ -47,8 +49,6 @@ class FRTSNetClientWorld
 public:
 	// More classes than any match uses; beyond it nothing is loaded ahead.
 	static constexpr int32 MaxHeldClasses = 2048;
-	// Records without a copy that are kept for the moment their level is added.
-	static constexpr int32 MaxWaitingMapActors = 256;
 	// Keys of removed copies kept for whoever reports them (the net smoke test).
 	static constexpr int32 MaxRemovedKeysKept = 256;
 
@@ -77,17 +77,17 @@ public:
 private:
 	void LoadClassInUse(const FString& ClassPath);
 	void RemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key);
-	/** @return False only when this world holds no copy of that level and name now. */
-	bool TryRemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key);
-	/** @brief Keeps a record that found no copy for the moment a level is added to the world. */
-	void KeepForLater(UWorld& World, const FRTSNetMapActorKey& Key);
+	/** @return Found when this world holds a copy of that level and name, whatever became of it. */
+	ERTSNetMapActorLookup TryRemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key);
+	/** @brief Listens for levels that are added to the world, for the records that wait for theirs. */
+	void WatchLevelsOf(UWorld& World);
 	void OnLevelAddedToWorld(ULevel* Level, UWorld* World);
 	void NoteRemoved(const FRTSNetMapActorKey& Key);
 
 	// By class path; a handle keeps its class and what the class brings along in memory.
 	TMap<FString, TSharedPtr<FStreamableHandle>> M_ClassHandles;
 	FRTSNetClientWorldStats M_Stats;
-	TArray<FRTSNetMapActorKey> M_WaitingMapActors;
+	FRTSNetWaitingMapActors M_WaitingMapActors;
 	TArray<FRTSNetMapActorKey> M_RemovedKeys;
 	// The world the waiting records are of, and the handler that tries them again.
 	TWeakObjectPtr<UWorld> M_WaitingWorld;

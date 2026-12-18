@@ -27,6 +27,15 @@ struct FRTSNetWorldRules
 	 * Squads of the map go by the roster; props that break are the event stream's.
 	 */
 	static bool GetIsMapActorWhoseRemovalIsTold(const AActor& Actor);
+	/** @return The same without the question of the level: a map actor of a kind whose removal is told. */
+	static bool GetIsMapActorOfToldKind(const AActor& Actor);
+	/**
+	 * @return Whether host and client know the actor's level by the same package name. Not so for a level
+	 * instance whose actor was spawned during play and does not replicate (the survival maps' generated
+	 * content): the engine names its package after an id each machine makes up for itself. Removals in such a
+	 * level are not told.
+	 */
+	static bool GetIsInLevelNamedAlikeOnBothSides(const AActor& Actor);
 	/**
 	 * @return Whether the engine brings actors of that kind of unit to a client, so that naming their class
 	 * ahead helps it: vehicles, aircraft and squads. Not a building expansion or a standalone turret, which a
