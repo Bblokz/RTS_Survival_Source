@@ -3106,6 +3106,12 @@ void ASquadUnit::BeginPlay()
 	BeginPlay_BindSelectionFunctions();
 	// Disable navigation effects.
 	BeginPlay_SetupSelectionHealthCompCollision();
+	// A client's puppet stands where the host puts it: it looks for no cover and reserves none. Unregistered, the
+	// cover subsystem never updates it (UpdateAutomaticCover is only called for registered soldiers).
+	if (bM_IsHostDrivenPuppet)
+	{
+		return;
+	}
 	if (UWorld* World = GetWorld())
 	{
 		if (URTSCoverFinderWorldSubsystem* CoverSubsystem = World->GetSubsystem<URTSCoverFinderWorldSubsystem>())
@@ -3138,6 +3144,20 @@ void ASquadUnit::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (IsValid(M_AISquadUnit))
 	{
 		M_AISquadUnit->ReceiveMoveCompleted.RemoveDynamic(this, &ASquadUnit::OnMoveCompleted);
+	}
+	// A client's puppet comes and goes with the host's roster: its end is no death to report to the squad, which
+	// would destroy itself with its last soldier.
+	if (bM_IsHostDrivenPuppet)
+	{
+		// Counted for its owner when it began play, under the same two conditions; a puppet that is removed
+		// leaves the count again.
+		const bool bWasCounted = IsValid(RTSComponent) && RTSComponent->GetAddToGameState()
+			&& RTSComponent->GetOwningPlayer() != 0;
+		if (EndPlayReason == EEndPlayReason::Destroyed && bWasCounted)
+		{
+			RTSComponent->DeregisterFromGameState();
+		}
+		return;
 	}
 	// A controller that is being destroyed takes its units along (ASquadController::EndPlay_DestroyRemainingSquadUnits);
 	// reporting the death back would replay the squad-lost flow on it.

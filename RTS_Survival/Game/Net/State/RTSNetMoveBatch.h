@@ -13,7 +13,11 @@ enum class ERTSNetBatchEntryKind : uint8
 	// Unit id and predicted keyframes of a unit's movement.
 	MovePrediction = 0,
 	// Pitch and roll of aircraft.
-	AircraftAttitude = 1
+	AircraftAttitude = 1,
+	// Predicted keyframes of soldiers. Laid out like MovePrediction, but the id of an entry is a squad and a slot
+	// of its roster (FRTSNetSquadSlotId), not the id of a replicated actor. One byte comes before the first
+	// entry: the roster generation the batch was built under (FRTSNetRosterGeneration::ToWire).
+	SquadSlotPrediction = 2
 };
 
 /** The fixed start of every state batch the host sends to one client. */
@@ -76,6 +80,12 @@ struct FRTSNetMoveBatchWriter
 	 * @return False when the entry does not fit, is empty or Begin was not called; nothing is written then.
 	 */
 	bool TryAppendEntry(const uint8* EntryBytes, int32 NumEntryBytes);
+
+	/**
+	 * @brief Adds the byte a batch of soldier entries starts with; not counted as an entry.
+	 * @return False when Begin was not called or something was appended since; nothing is written then.
+	 */
+	bool TryAppendRosterGeneration(uint8 WireGeneration);
 
 	/** @return The batch as it goes into the RPC; empty before the first Begin. */
 	const TArray<uint8>& GetPayload() const { return M_Payload; }

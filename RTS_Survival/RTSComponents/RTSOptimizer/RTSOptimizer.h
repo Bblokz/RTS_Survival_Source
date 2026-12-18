@@ -29,6 +29,10 @@ struct FRTSTickingComponent
 
 	UPROPERTY()
 	float FarOutFovInterval = 0.f;
+
+	// A movement component: what it does is seen by a player on another machine too.
+	UPROPERTY()
+	bool bCarriesMovement = false;
 };
 
 USTRUCT()
@@ -94,6 +98,11 @@ public:
 	void SetOptimizationEnabled(const bool bEnable);
 	ERTSOptimizationDistance GetCurrentOptimizationDistance() const;
 	bool GetIsInFOV() const;
+	/**
+	 * @return Whether a player on another machine looked at the owner at the last optimization pass; never true
+	 * in a single-player game. For gameplay that takes a shortcut because nobody looks, next to GetIsInFOV.
+	 */
+	bool GetIsInRemoteView() const { return bM_IsInRemoteView; }
 
 	/**
 	 * @brief Far out of view the owner's skeletal meshes stop ticking, which freezes montages. Gameplay that waits for a
@@ -125,6 +134,16 @@ protected:
 
 	virtual bool ShouldAlwaysConsiderOwnerInFOVAtCloseRange() const;
 
+	/**
+	 * @brief The optimization level follows the local player's camera only: it decides what is shown and heard on
+	 * this machine. The owner's movement is the one thing a player on another machine sees of it, so while such a
+	 * player looks at the owner its movement must run as if in view, whatever the level.
+	 * Called when a remote view starts or stops holding the owner, and after every level change while one holds it.
+	 * @param bIsInRemoteView True: run the owner's movement at its in-view settings. False: at the settings of
+	 * the current level.
+	 */
+	virtual void UpdateMovementForRemoteView(const bool bIsInRemoteView);
+
 private:
 	UPROPERTY()
 	TArray<FRTSTickingComponent> M_TickingComponentsNotSkeletal = {};
@@ -142,6 +161,12 @@ private:
 
 	void OptimizeTick();
 
+	// Whether a view of another machine held the owner at the last pass; never true in a single-player game.
+	bool bM_IsInRemoteView = false;
+
+	/** @return Whether bM_IsInRemoteView changed. Without views of other machines this is one comparison. */
+	bool RefreshIsInRemoteView();
+
 	float M_OptimizeInterval = 0.f;
 
 	ERTSOptimizationDistance M_PreviousOptimizationDistance = ERTSOptimizationDistance::None;
@@ -152,7 +177,7 @@ private:
 	// Far-out-of-view skeleton settings; respects bM_KeepMontagesTicking.
 	void UpdateSkeletonsForOutFovFar();
 
-	// In view if any player's view sees the owner; out of view the nearest view decides between close and far.
+	// In view if the local player's view sees the owner; out of view its distance decides between close and far.
 	ERTSOptimizationDistance GetOptimizationDistanceToCamera() const;
 
 	/**

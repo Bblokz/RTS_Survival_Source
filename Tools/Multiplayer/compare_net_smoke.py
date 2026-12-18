@@ -10,6 +10,8 @@ import os
 import sys
 from collections import defaultdict
 
+import compare_net_smoke_squads
+
 MARKER = 'RTS_NET_SMOKE '
 KINDS = ['vehicle', 'building', 'aircraft', 'soldier', 'squad', 'bxp', 'other']
 # A client sample is compared with the host sample closest in time, when one lies within this many seconds.
@@ -35,6 +37,13 @@ STATE_CLOCK_BEHIND_LIMIT_MS = 20.0
 STATE_CLOCK_WORST_BEHIND_LIMIT_MS = 50.0
 STATE_CLOCK_AHEAD_LIMIT_MS = 2.0
 STATE_CLOCK_MIN_SAMPLES = 5
+# The client writes a STATE line every second. A line that comes later than this after its second is the first
+# line after a client frame at least that long (the engine spawning replicated actors with their classes, run
+# s4_slice3f: 1.38 s): the stamps of that frame were all read late, the clock is behind for that one line and
+# right again at the next. Such a sample is left out and counted; more of them than the limit fail the check.
+STATE_LINE_INTERVAL_SECONDS = 1.0
+STATE_CLOCK_LONG_FRAME_SECONDS = 0.25
+STATE_CLOCK_MAX_SKIPPED = 2
 STATE_MIN_STAMPS_PER_SECOND = 5.0
 # state_ack_round_trip: batches and round trips of the first seconds of the channel are left out. The host sends
 # from the moment the client logs in, about a second before the client has begun play in the host's map: those
@@ -353,12 +362,18 @@ def judge_clock(host_lines, client_lines):
     if host_start <= 0.0 or not stamped:
         return False, f'host_start={host_start:.3f} client_samples_with_clock={len(stamped)}'
     first_time = number(stamped[0], 't')
-    errors = []
+    errors, skipped = [], []
+    line_time_before = {id(line): number(before, 't') for before, line in zip(client_lines, client_lines[1:])}
     for sample in stamped:
         local = number(sample, 'est_local_t')
         if number(sample, 't') < first_time + STATE_CLOCK_SETTLE_SECONDS - STATE_CLOCK_SETTLE_SLACK_SECONDS:
             continue
-        errors.append((number(sample, 'est_host_time') - (local - host_start)) * 1000.0)
+        error = (number(sample, 'est_host_time') - (local - host_start)) * 1000.0
+        late = number(sample, 't') - line_time_before.get(id(sample), number(sample, 't')) - STATE_LINE_INTERVAL_SECONDS
+        if late > STATE_CLOCK_LONG_FRAME_SECONDS:
+            skipped.append(f'{error:.1f}ms@{number(sample, "t"):.1f}:line_late={late:.2f}s')
+            continue
+        errors.append(error)
     seconds = number(client_lines[-1], 't') - number(client_lines[0], 't')
     received = number(client_lines[-1], 'received') - number(client_lines[0], 'received')
     rate = received / seconds if seconds > 0.0 else 0.0
@@ -368,12 +383,16 @@ def judge_clock(host_lines, client_lines):
     ahead = max(errors)
     behind = percentile([-error for error in errors], 0.95)
     details = (f'samples={len(errors)} error_ms avg={sum(errors) / len(errors):.1f} min={min(errors):.1f} '
-               f'max={ahead:.1f} behind_95%={behind:.1f} stamps_per_s={rate:.1f} (pass = never more than '
+               f'max={ahead:.1f} behind_95%={behind:.1f} stamps_per_s={rate:.1f} skipped={len(skipped)} '
+               f'[{" ".join(skipped) or "none"}] (pass = never more than '
                f'{STATE_CLOCK_AHEAD_LIMIT_MS:.0f} ms ahead, 95% within {STATE_CLOCK_BEHIND_LIMIT_MS:.0f} ms behind, '
                f'none more than {STATE_CLOCK_WORST_BEHIND_LIMIT_MS:.0f} ms behind, '
                f'{STATE_MIN_STAMPS_PER_SECOND:.0f} stamps/s or more, judged from {STATE_CLOCK_SETTLE_SECONDS:.0f} s '
-               f'after the first stamp; negative = behind the host)')
-    passed = (ahead <= STATE_CLOCK_AHEAD_LIMIT_MS and behind <= STATE_CLOCK_BEHIND_LIMIT_MS
+               f'after the first stamp; negative = behind the host; skipped = samples whose STATE line came more than '
+               f'{STATE_CLOCK_LONG_FRAME_SECONDS:.2f} s late, the first line after a client frame that long: not '
+               f'judged, at most {STATE_CLOCK_MAX_SKIPPED} of them)')
+    passed = (len(skipped) <= STATE_CLOCK_MAX_SKIPPED and ahead <= STATE_CLOCK_AHEAD_LIMIT_MS
+              and behind <= STATE_CLOCK_BEHIND_LIMIT_MS
               and -min(errors) <= STATE_CLOCK_WORST_BEHIND_LIMIT_MS and rate >= STATE_MIN_STAMPS_PER_SECOND)
     return passed, details
 
@@ -735,6 +754,7 @@ def main():
     write_log_counts(sides, directory, out)
     write_state_checks(sides, out)
     write_drive_checks(sides, out)
+    compare_net_smoke_squads.write_squad_checks(sides, out)
 
     out.append('')
     out.append('== Where the numbers have to go')

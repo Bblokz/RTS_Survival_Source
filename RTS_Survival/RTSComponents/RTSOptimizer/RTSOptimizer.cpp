@@ -46,6 +46,8 @@ void URTSOptimizer::SetOptimizationEnabled(const bool bEnable)
 		InFOVUpdateComponents();
 		// reset.
 		M_PreviousOptimizationDistance = ERTSOptimizationDistance::None;
+		// Nobody refreshes it from here on. Already false in a game without views of other machines.
+		bM_IsInRemoteView = false;
 	}
 }
 
@@ -111,9 +113,14 @@ void URTSOptimizer::OptimizeTick()
 	{
 		return;
 	}
+	const bool bRemoteViewChanged = RefreshIsInRemoteView();
 	const auto NewOptimizationDistance = GetOptimizationDistanceToCamera();
 	if (NewOptimizationDistance == M_PreviousOptimizationDistance)
 	{
+		if (bRemoteViewChanged)
+		{
+			UpdateMovementForRemoteView(bM_IsInRemoteView);
+		}
 		return;
 	}
 	M_PreviousOptimizationDistance = NewOptimizationDistance;
@@ -146,6 +153,49 @@ void URTSOptimizer::OptimizeTick()
 		}
 		OutFovFarUpdateComponents();
 		break;
+	}
+	if (bM_IsInRemoteView)
+	{
+		// The level just set the movement to its own settings.
+		UpdateMovementForRemoteView(true);
+	}
+}
+
+bool URTSOptimizer::RefreshIsInRemoteView()
+{
+	const bool bWasInRemoteView = bM_IsInRemoteView;
+	// Zero stored views is every single-player game: nothing is looked up for the owner then.
+	bM_IsInRemoteView = M_PlayerViewsSubsystem && M_PlayerViewsSubsystem->GetNumRemoteViews() > 0
+		&& M_PlayerViewsSubsystem->GetIsInAnyRemoteView(GetOwner()->GetActorLocation());
+	return bM_IsInRemoteView != bWasInRemoteView;
+}
+
+void URTSOptimizer::UpdateMovementForRemoteView(const bool bIsInRemoteView)
+{
+	const ERTSOptimizationDistance Level = M_PreviousOptimizationDistance;
+	for (const FRTSTickingComponent& EachTicking : M_TickingComponentsNotSkeletal)
+	{
+		if (not EachTicking.bCarriesMovement || not EachTicking.TickingComponent)
+		{
+			continue;
+		}
+		float Interval = EachTicking.BaseTickInterval;
+		if (not bIsInRemoteView && Level == ERTSOptimizationDistance::OutFOVClose)
+		{
+			Interval = EachTicking.CloseOutFovInterval;
+		}
+		if (not bIsInRemoteView && Level == ERTSOptimizationDistance::OutFOVFar)
+		{
+			Interval = EachTicking.FarOutFovInterval;
+		}
+		if (bIsInRemoteView)
+		{
+			// With the cooldown: a unit that is looked at from now on must not first sit out its old, long wait.
+			EachTicking.TickingComponent->SetComponentTickIntervalAndCooldown(Interval);
+			continue;
+		}
+		// Without: the longer wait starts after a step of the short one.
+		EachTicking.TickingComponent->SetComponentTickInterval(Interval);
 	}
 }
 
@@ -357,7 +407,7 @@ ERTSOptimizationDistance URTSOptimizer::GetOptimizationDistanceToCamera() const
 	{
 		return ERTSOptimizationDistance::InFOV;
 	}
-	const FRTSPlayerViewList& PlayerViews = M_PlayerViewsSubsystem->RefreshLocalViewAndGetViews(M_PlayerController);
+	const FRTSPlayerViewList& PlayerViews = M_PlayerViewsSubsystem->RefreshAndGetLocalView(M_PlayerController);
 	if (PlayerViews.NumViews <= 0)
 	{
 		// Without a known view nothing may be throttled.
@@ -530,6 +580,7 @@ void URTSOptimizer::TickingComponentDetermineOptimizedTicks(UActorComponent* Tic
 	const float TickTimeBase = TickingComponent->GetComponentTickInterval();
 	Entry.TickingComponent = TickingComponent;
 	Entry.BaseTickInterval = TickTimeBase;
+	Entry.bCarriesMovement = TickingComponent->IsA<UMovementComponent>();
 	if (bIsCharacterMovement)
 	{
 		DetermineCharMovtOptimization(Cast<UCharacterMovementComponent>(TickingComponent));

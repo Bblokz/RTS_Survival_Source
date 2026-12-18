@@ -582,6 +582,13 @@ public:
 	 */
 	virtual void SetSquadController(ASquadController* SquadController);
 
+	/**
+	 * @brief Marks this soldier as a client's puppet of a soldier of the host (networked match): the state
+	 * channel moves it and removes it with the host's roster, and its end is no death of the squad.
+	 */
+	void SetIsHostDrivenPuppet(const bool bIsPuppet) { bM_IsHostDrivenPuppet = bIsPuppet; }
+	bool GetIsHostDrivenPuppet() const { return bM_IsHostDrivenPuppet; }
+
 	/** 
 	 * @return The weapon state of this unit's infantry weapon, if valid; otherwise, nullptr.
 	 */
@@ -1652,6 +1659,9 @@ private:
 
 	// Set when a vehicle ran him over: the crush blood replaces the regular ragdoll death effects.
 	bool bM_WasRunOver = false;
+
+	// Set on a client's puppet of a host soldier, see SetIsHostDrivenPuppet. Never set in a standalone game.
+	bool bM_IsHostDrivenPuppet = false;
 
 	void RunOver_PlayScream() const;
 	void RunOver_SpawnBlood(const FVector& DriveDirection) const;

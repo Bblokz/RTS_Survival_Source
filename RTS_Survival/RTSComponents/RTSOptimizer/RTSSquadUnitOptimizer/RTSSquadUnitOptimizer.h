@@ -58,6 +58,9 @@ protected:
 	virtual void OutFovFarUpdateComponents() override;
 
 virtual void DetermineCharMovtOptimization(UCharacterMovementComponent* CharacterMovementComponent) override;
+
+	/** While a player on another machine looks at the soldier its movement ticks every frame, whatever the level. */
+	virtual void UpdateMovementForRemoteView(const bool bIsInRemoteView) override;
 private:
 	
 	UPROPERTY()

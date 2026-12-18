@@ -65,6 +65,42 @@ void URTSSquadUnitOptimizer::OutFovFarUpdateComponents()
 	M_MvtOptimizationData.CharacterMovementComponent->MaxSimulationTimeStep = MaxSimulationTimeStep;
 }
 
+void URTSSquadUnitOptimizer::UpdateMovementForRemoteView(const bool bIsInRemoteView)
+{
+	Super::UpdateMovementForRemoteView(bIsInRemoteView);
+	UCharacterMovementComponent* const Movement = M_MvtOptimizationData.CharacterMovementComponent;
+	if (not Movement)
+	{
+		return;
+	}
+	const ERTSOptimizationDistance Level = GetCurrentOptimizationDistance();
+	const bool bIsFar = not bIsInRemoteView && Level == ERTSOptimizationDistance::OutFOVFar;
+	const bool bIsClose = not bIsInRemoteView && Level == ERTSOptimizationDistance::OutFOVClose;
+	float Interval = M_MvtOptimizationData.BaseTickInterval;
+	Movement->MaxSimulationIterations = M_MvtOptimizationData.BaseMaxSimulationIterations;
+	Movement->MaxSimulationTimeStep = M_MvtOptimizationData.BaseMaxSimulationTimeStep;
+	if (bIsClose)
+	{
+		Interval = M_MvtOptimizationData.CloseOutFovInterval;
+		Movement->MaxSimulationIterations = M_MvtOptimizationData.OutFOVClose_MaxSimulationIterations;
+		Movement->MaxSimulationTimeStep = M_MvtOptimizationData.OutFOVClose_MaxSimulationTimeStep;
+	}
+	if (bIsFar)
+	{
+		Interval = M_MvtOptimizationData.FarOutFovInterval;
+		Movement->MaxSimulationIterations = M_MvtOptimizationData.OutFOVFar_MaxSimulationIterations;
+		Movement->MaxSimulationTimeStep = M_MvtOptimizationData.OutFOVFar_MaxSimulationTimeStep;
+	}
+	if (bIsInRemoteView)
+	{
+		// With the cooldown: a soldier that is looked at from now on must not first sit out its old, long wait.
+		Movement->SetComponentTickIntervalAndCooldown(Interval);
+		return;
+	}
+	// Without: the long wait of a soldier nobody looks at any more starts after a step of the short one.
+	Movement->SetComponentTickInterval(Interval);
+}
+
 void URTSSquadUnitOptimizer::DetermineCharMovtOptimization(UCharacterMovementComponent* CharacterMovementComponent)
 {
 	using DeveloperSettings::Optimization::CharacterMovement::OutOfFOVClose_CharacterMovementSimulationSteps;

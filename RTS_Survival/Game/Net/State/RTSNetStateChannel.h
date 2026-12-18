@@ -3,15 +3,19 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
 #include "GameFramework/Info.h"
 #include "RTS_Survival/Game/Net/State/RTSNetAckWindow.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientSquads.h"
 #include "RTS_Survival/Game/Net/State/RTSNetClientUnits.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHeartbeatSchedule.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostSquads.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostUnits.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveBatch.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveSender.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
+#include "RTS_Survival/Game/Net/State/RTSNetViewReport.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSHostClockEstimate.h"
 #include "RTSNetStateChannel.generated.h"
 
@@ -31,13 +35,35 @@ struct FRTSNetStateChannelStats
 	int64 SaturatedFrames = 0;
 	int64 AcksReceived = 0;
 	int64 AcksRefused = 0;
-	// Payload bytes of the movement batches among BytesSent.
+	// Payload bytes of the vehicle and aircraft movement batches among BytesSent; the soldiers' are counted apart.
 	int64 MoveBytesSent = 0;
 	// Frames in which the match stood still or ran at another speed than wall time.
 	int64 PausedFrames = 0;
 	int64 DilatedFrames = 0;
+	// Payload bytes of the soldier movement batches among BytesSent.
+	int64 SoldierMoveBytesSent = 0;
+	// Roster messages sent (reliable, beside the batches) and their payload bytes; not among BytesSent.
+	int64 RosterMessagesSent = 0;
+	int64 RosterBytesSent = 0;
+	// Frames in which a roster message was owed and not sent: no room in the budget, on the connection or
+	// among the reliable bunches under way.
+	int64 RosterSendsHeld = 0;
+	// Frames whose movement waited so that the budget could fill up for a roster message.
+	int64 MovePassesHeldForRoster = 0;
+	// Requests of the client for the whole roster again: answered, and dropped for coming too soon.
+	int64 RosterRequestsAnswered = 0;
+	int64 RosterRequestsDropped = 0;
+
+	// View reports of the client: taken, refused (a number that is none, a camera outside the world box) and
+	// dropped unread because they came too soon after the last one.
+	int64 ViewReportsAccepted = 0;
+	int64 ViewReportsRefused = 0;
+	// Reports that claimed a view higher, flatter or wider than the game's camera has, and were cut to it.
+	int64 ViewReportsClamped = 0;
+	int64 ViewReportsDropped = 0;
 
 	// ---- Client ----
+	int64 ViewReportsSent = 0;
 	int64 BatchesReceived = 0;
 	int64 BatchesRefused = 0;
 	int64 AcksSent = 0;
@@ -45,6 +71,10 @@ struct FRTSNetStateChannelStats
 	int64 AcksNotSent = 0;
 	// Movement batches that could not be read and were therefore not acknowledged.
 	int64 MoveBatchesNotAcked = 0;
+	// Soldier movement batches that were not acknowledged: unreadable, or with an entry for a slot the roster
+	// does not hold yet.
+	int64 SoldierBatchesNotAcked = 0;
+	int64 RosterMessagesReceived = 0;
 };
 
 /**
@@ -56,6 +86,10 @@ struct FRTSNetStateChannelStats
  * after physics, sends where each of them is as predicted keyframes (FRTSNetHostUnits, FRTSNetMoveSender). The
  * client's channel moves its copies of those pawns from the keyframes before anything of the frame is drawn
  * (FRTSNetClientUnits). Never exists in a standalone game.
+ * Soldiers are no actors of the network: the host's channel switches their replication off, tells the client
+ * which soldier classes stand in which slots of which squad (FRTSNetHostSquads, reliable roster messages) and
+ * sends their movement in batches of their own; the client's channel builds and moves a local puppet per slot
+ * (FRTSNetClientSquads).
  */
 UCLASS(NotBlueprintable, NotPlaceable)
 class ARTSNetStateChannel : public AInfo, public IRTSNetMoveBatchSink
@@ -100,6 +134,21 @@ public:
 	const FRTSNetMoveSender& GetMoveSender() const { return M_MoveSender; }
 	const FRTSNetHostUnits& GetHostUnits() const { return M_HostUnits; }
 	const FRTSNetClientUnits& GetClientUnits() const { return M_ClientUnits; }
+	const FRTSNetMoveSender& GetSoldierSender() const { return M_SoldierSender; }
+	const FRTSNetHostSquads& GetHostSquads() const { return M_HostSquads; }
+	const FRTSNetClientSquads& GetClientSquads() const { return M_ClientSquads; }
+	/**
+	 * @return Host: whether a view of this client is held, and whether the optimizer is given it (not with
+	 * -RTSNetNoClientView). Client: whether a view was sent.
+	 */
+	bool GetHasClientView() const { return bM_HasClientView; }
+	bool GetIsClientViewApplied() const { return bM_HasClientView && bM_AppliesClientView; }
+	/** @return Host: the last report taken from the client. Client: the last one sent. */
+	const FRTSNetViewReport& GetClientViewReport() const { return M_ClientViewReport; }
+	/** @return Host: the view made of the last report taken; only of use while GetHasClientView. */
+	const FRTSPlayerView& GetClientView() const { return M_ClientView; }
+	/** @return The local time (FPlatformTime) the last report was taken (host) or sent (client). */
+	double GetClientViewSeconds() const { return M_ClientViewSeconds; }
 	/**
 	 * @return Host: the host time of the last frame's movement pass, the time its keyframes and stamps carry;
 	 * zero before the first tick with a clock.
@@ -117,6 +166,44 @@ private:
 	void ServerAckState(const TArray<uint8>& Payload);
 	void ServerAckState_Implementation(const TArray<uint8>& Payload);
 
+	/**
+	 * A roster message from the host (FRTSNetRosterWire): which soldier classes stand in which slots of which
+	 * squads. Reliable and in order: every message builds on the ones before it.
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveRoster(const TArray<uint8>& Payload);
+	void ClientReceiveRoster_Implementation(const TArray<uint8>& Payload);
+
+	/**
+	 * The client lost track of the squad roster (it could not read a message, or movement keeps arriving for
+	 * slots it does not hold) and asks for all of it again. The host answers at most once per
+	 * FRTSNetRosterResyncRule::MinAnswerIntervalSeconds, with a reset record and then the whole roster.
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestRoster();
+	void ServerRequestRoster_Implementation();
+
+	/**
+	 * The client's camera (FRTSNetViewReport, angles and field of view packed by FRTSNetViewRule). Unreliable:
+	 * the next one replaces a lost one.
+	 */
+	UFUNCTION(Server, Unreliable)
+	void ServerReportView(const FVector_NetQuantize& Location, int16 PackedYaw, int16 PackedPitch, uint8 FovDegrees);
+	void ServerReportView_Implementation(const FVector_NetQuantize& Location, int16 PackedYaw, int16 PackedPitch,
+	                                     uint8 FovDegrees);
+
+	/** @brief Client: sends the local camera when FRTSNetViewRule says so. */
+	void SendViewIfDue(double LocalNowSeconds);
+	/**
+	 * @brief Host: the height of the ground under a reported camera, by one trace; where the trace finds none
+	 * (a camera beside the map) the last height found for this client, and before any was found the bottom of
+	 * the world box.
+	 * @return Always true: a camera without ground under it is not a reason to refuse a report.
+	 */
+	bool FindGroundUnderClientView(const FRTSNetViewReport& Report, double& OutGroundZ);
+	/** @brief Host: takes the client's view from the optimizer again. */
+	void DropClientView();
+	void BeginPlay_InitClientView();
 	void BeginPlay_InitSendBudget();
 	void BeginPlay_SetUpUnitPawns();
 	/** @brief Client: builds the wire grid from the host's values and moves the tick before the frame's drawing. */
@@ -127,6 +214,17 @@ private:
 	 * Not before the client has answered: until then it may not be reading.
 	 */
 	void RunMovePass(UNetConnection& Connection, double NowSeconds);
+	/** @brief Runs the pass of one of the two move senders; its batches carry that sender's entry kind. */
+	void RunSenderPass(bool bIsSoldierPass);
+	/**
+	 * @brief Sends the roster messages the client is owed, a few per frame, when the budget, the connection
+	 * and the channel's reliable bunches under way leave room. A message that is built is always sent.
+	 */
+	/** @return How many roster messages went out, MaxMessages at most. */
+	int32 SendRosterIfDue(UNetConnection& Connection, int32 MaxMessages);
+	void RunSenderPasses(UNetConnection& Connection, double NowSeconds);
+	/** @brief Hands the roster the squads of the map that were destroyed since the last frame. */
+	void FeedRemovedMapSquads(const UWorld& World);
 
 	// IRTSNetMoveBatchSink: the move pass sends through the channel's one send path.
 	virtual void BeginMoveBatch(uint32 HostStampMs) override;
@@ -182,6 +280,15 @@ private:
 	FRTSNetHeartbeatSchedule M_HeartbeatSchedule;
 	FRTSNetMoveSender M_MoveSender;
 	FRTSNetHostUnits M_HostUnits;
+	// The soldiers have a sender of their own: their ids are squad slots, and their batches another kind.
+	FRTSNetMoveSender M_SoldierSender;
+	FRTSNetHostSquads M_HostSquads;
+	// Kept between sends so that sending a roster message allocates nothing.
+	TArray<uint8> M_RosterPayload;
+	// What the entries of the running sender pass are.
+	ERTSNetBatchEntryKind M_MovePassEntryKind = ERTSNetBatchEntryKind::MovePrediction;
+	// Vehicles and soldiers take turns to go first, so that neither is always the one a full budget cuts short.
+	bool bM_SoldiersPassFirst = false;
 	// The connection the running move pass sends to; only set while RunMovePass runs.
 	TWeakObjectPtr<UNetConnection> M_MovePassConnection;
 	double M_MovePassNowSeconds = 0.0;
@@ -192,8 +299,31 @@ private:
 	bool bM_HasClientAnswered = false;
 	bool bM_IsHostSide = false;
 
+	// ---- Both sides: the client's camera as it was last sent (client) or taken (host) ----
+	FRTSNetViewReport M_ClientViewReport;
+	FRTSPlayerView M_ClientView;
+	double M_ClientViewSeconds = 0.0;
+	// Host: when a report was last read, taken or refused; the rate rule counts from it.
+	double M_ClientViewReadSeconds = 0.0;
+	// Host: when this client's last request for the whole roster was answered (wall clock), and how many of the
+	// match's removed map squads the roster was handed.
+	double M_RosterRequestAnsweredSeconds = 0.0;
+	int32 M_NumRemovedMapSquadsFed = 0;
+	bool bM_HasAnsweredRosterRequest = false;
+	bool bM_HasReadClientView = false;
+	// Host: the ground height last found under the client's camera.
+	double M_ClientViewGroundZ = 0.0;
+	bool bM_HasClientViewGround = false;
+	// Host: the place this client's view has among the remote views of URTSPlayerViewsSubsystem; zero
+	// (RTSPlayers::NeutralOwner) while it has none.
+	int32 M_ClientViewPlayer = 0;
+	bool bM_HasClientView = false;
+	// Host: false with -RTSNetNoClientView: reports are taken and held, the optimizer is not given them.
+	bool bM_AppliesClientView = true;
+
 	// ---- Client ----
 	FRTSNetClientUnits M_ClientUnits;
+	FRTSNetClientSquads M_ClientSquads;
 	bool bM_IsClientSide = false;
 	FRTSHostClockEstimate M_HostClock;
 	FRTSNetAckReceiver M_AckReceiver;

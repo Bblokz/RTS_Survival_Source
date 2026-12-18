@@ -6,13 +6,22 @@
 # differs between the two, from compare_net_smoke.py).
 # Usage: powershell -File run_net_smoke.ps1 -Label step1 [-Seconds 60] [-Map /Game/...] [-SampleDivisor 1]
 #        [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
-#        [-DriveVehicles [-DriveAircraft] [-NoAttachCase]]
+#        [-DriveVehicles [-DriveAircraft] [-NoAttachCase]] [-DriveSquads [-DriveTeamWeapon]]
 # -DriveVehicles: the host spawns vehicles during the match and drives them up and down lanes; the run then also
 # needs the vehicle checks of compare_net_smoke.py (state_runtime_vehicles_arrive, state_vehicle_position_cm,
 # state_movement_bytes, state_no_engine_movement, state_render_delay_ms, state_detach_reaches_client). Use
 # -Seconds 90 or more so the vehicles drive for a while.
 # -DriveAircraft adds one aircraft that is only spawned, not flown.
 # -NoAttachCase leaves out the vehicle that is hung on another one for 5 s, and state_detach_reaches_client.
+# -DriveSquads: the host spawns infantry squads for player 1 and 2 during the match, marches them up and down
+# lanes and kills one soldier; the run then also needs the squad checks of compare_net_smoke_squads.py
+# (state_squads_arrive, state_soldiers_match_roster, state_soldier_position_cm,
+# state_soldiers_not_engine_replicated, state_soldier_bytes, state_client_view_reaches_host,
+# state_soldiers_in_client_view_not_throttled, state_host_presentation_follows_host_view,
+# state_soldier_enters_view_cm). Use -Seconds 90 or more. The client puts its camera above the squad
+# far from the host's camera and moves it once, 22 s later, above a squad beside the host's camera. With -ExtraHostFlags RTSNetNoClientView the host does not give the client's view to its
+# optimizer: state_soldier_position_cm and state_soldiers_in_client_view_not_throttled must then fail.
+# -DriveTeamWeapon adds one team weapon squad that only stands.
 # Extra flags are one text: names separated by commas, no spaces, each without its leading dash (PowerShell would
 # read a dashed value as a parameter). A flag with a value is written Name=Value.
 # Only the two processes this script started, and what those started, are ever stopped.
@@ -39,6 +48,8 @@ param(
 	[switch]$DriveVehicles,
 	[switch]$DriveAircraft,
 	[switch]$NoAttachCase,
+	[switch]$DriveSquads,
+	[switch]$DriveTeamWeapon,
 	[string]$ExtraHostFlags = '',
 	[string]$ExtraClientFlags = '',
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -147,6 +158,9 @@ if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
 if ($DriveVehicles) { $HostArguments += '-NetSmokeDriveVehicles' }
 if ($DriveVehicles -and $DriveAircraft) { $HostArguments += '-NetSmokeDriveAircraft' }
 if ($DriveVehicles -and $NoAttachCase) { $HostArguments += '-NetSmokeNoAttachCase' }
+# The client gets the squad switch too: it writes its squad and puppet lines only with it.
+if ($DriveSquads) { $SharedArguments += '-NetSmokeDriveSquads'; $HostArguments += '-NetSmokeDriveSquads' }
+if ($DriveSquads -and $DriveTeamWeapon) { $HostArguments += '-NetSmokeDriveTeamWeapon' }
 $HostArguments += Get-ExtraFlags $ExtraHostFlags
 
 $Started = Get-Date
@@ -225,9 +239,9 @@ $TotalSeconds = [int]((Get-Date) - $Started).TotalSeconds
 
 Write-Output ''
 Write-Output "-- host: $($HostLines.Count) lines, exit=$HostExit"
-$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY) ' } | ForEach-Object { "    $_" }
+$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW) ' } | ForEach-Object { "    $_" }
 Write-Output "-- client: $($ClientLines.Count) lines, exit=$ClientExit"
-$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY) ' } | ForEach-Object { "    $_" }
+$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW) ' } | ForEach-Object { "    $_" }
 
 $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
 # The state channel checks need the lines of both sides: the comparison judges them, one line each.
@@ -237,6 +251,13 @@ if ($DriveVehicles)
 	$StateCheckNames += @('state_runtime_vehicles_arrive', 'state_vehicle_position_cm', 'state_movement_bytes',
 		'state_no_engine_movement', 'state_render_delay_ms')
 	if (-not $NoAttachCase) { $StateCheckNames += 'state_detach_reaches_client' }
+}
+if ($DriveSquads)
+{
+	$StateCheckNames += @('state_squads_arrive', 'state_soldiers_match_roster', 'state_soldier_position_cm',
+		'state_soldiers_not_engine_replicated', 'state_soldier_bytes', 'state_client_view_reaches_host',
+		'state_soldiers_in_client_view_not_throttled', 'state_host_presentation_follows_host_view',
+		'state_soldier_enters_view_cm')
 }
 $StateCheckLines = @()
 $Python = Get-Command python -ErrorAction SilentlyContinue

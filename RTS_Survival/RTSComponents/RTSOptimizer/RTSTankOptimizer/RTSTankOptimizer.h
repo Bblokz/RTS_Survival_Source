@@ -45,6 +45,12 @@ protected:
 	virtual void OutFovCloseUpdateComponents() override;
 	virtual void OutFovFarUpdateComponents() override;
 
+	/**
+	 * The tank's own actor tick turns the hull on the spot (rotate towards), which a player on another machine
+	 * sees: it runs at its in-view rate while such a player looks at the tank. Turret actors keep the level's rate.
+	 */
+	virtual void UpdateMovementForRemoteView(const bool bIsInRemoteView) override;
+
 private:
 	TArray<FRTSActorTickOptimizationSettings> M_TickingActors;
 

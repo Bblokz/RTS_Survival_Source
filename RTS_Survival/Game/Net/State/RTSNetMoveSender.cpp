@@ -76,6 +76,7 @@ bool FRTSNetMoveSender::AddUnit(const FRTSNetUnitId UnitId, const double RoundTr
 	}
 	FUnitRow& Row = M_Rows.AddDefaulted_GetRef();
 	Row.UnitId = UnitId;
+	Row.Serial = ++M_NumRowsEverAdded;
 	Row.Record.RoundTripSeconds = FMath::IsFinite(RoundTripSeconds) ? FMath::Max(RoundTripSeconds, 0.0) : 0.0;
 	M_RowOfUnit.Add(UnitId, M_Rows.Num() - 1);
 	return true;
@@ -111,6 +112,8 @@ void FRTSNetMoveSender::ResetUnit(const FRTSNetUnitId UnitId)
 	}
 	FUnitRow& Row = M_Rows[*RowIndex];
 	Row.Record.Reset();
+	// What was sent before is of another stay: its acknowledgements are not for the new record.
+	Row.Serial = ++M_NumRowsEverAdded;
 	Row.bHasDecided = false;
 }
 
@@ -273,6 +276,7 @@ bool FRTSNetMoveSender::SendStagedBatch(const double NowSeconds, IRTSNetMoveBatc
 		NoteDecided(Row, NowSeconds);
 		FSentEntry& SentEntry = SentBatch.Entries.AddDefaulted_GetRef();
 		SentEntry.UnitId = Row.UnitId;
+		SentEntry.RowSerial = Row.Serial;
 		SentEntry.Sequence = Staged.Sequence;
 		SentEntry.Epoch = Staged.Epoch;
 		CountSent(Staged);
@@ -335,6 +339,12 @@ void FRTSNetMoveSender::NoteBatchesAcked(const FRTSNetAckedBatches& AckedBatches
 			if (RowIndex == nullptr)
 			{
 				++M_Stats.EntriesAckedForGoneUnit;
+				continue;
+			}
+			if (M_Rows[*RowIndex].Serial != SentEntry.RowSerial)
+			{
+				// The record's sequence numbers started anew: this number may name a keyframe it never sent.
+				++M_Stats.EntriesAckedForEarlierStay;
 				continue;
 			}
 			FRTSKeyframeSendRules::NoteAck(M_Rows[*RowIndex].Record, SentEntry.Epoch, SentEntry.Sequence, NowSeconds);

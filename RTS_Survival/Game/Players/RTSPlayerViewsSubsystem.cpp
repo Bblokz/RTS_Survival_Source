@@ -3,20 +3,54 @@
 #include "RTSPlayerViewsSubsystem.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Player/CPPController.h"
 
 namespace RTSPlayerViewsStatics
 {
 	constexpr int32 LocalViewIndex = 0;
 	constexpr int32 NumViewsWithOnlyLocalView = 1;
+	// Height over width of the screen a player on another machine is taken to have; a wider screen has its
+	// corners nearer to the cone's axis.
+	constexpr float AssumedRemoteScreenHeightOverWidth = 9.f / 16.f;
+	// Added to the corner angle: the reported view is a little old when it is used.
+	constexpr float RemoteCornerMarginDegrees = 2.f;
+	constexpr float LargestRemoteCornerDegrees = 89.f;
+
+	/** @return Cosine of the angle between a camera's forward and the corners of its screen, with the margin. */
+	float MakeRemoteCornerCos(const float CosHalfFov)
+	{
+		const float HalfFovRad = FMath::Acos(FMath::Clamp(CosHalfFov, 0.f, 1.f));
+		const float TanHalfWidth = FMath::Tan(FMath::Min(HalfFovRad, FMath::DegreesToRadians(LargestRemoteCornerDegrees)));
+		const float TanCorner = TanHalfWidth * FMath::Sqrt(
+			1.f + AssumedRemoteScreenHeightOverWidth * AssumedRemoteScreenHeightOverWidth);
+		const float CornerDegrees = FMath::RadiansToDegrees(FMath::Atan(TanCorner)) + RemoteCornerMarginDegrees;
+		return FMath::Cos(FMath::DegreesToRadians(FMath::Min(CornerDegrees, LargestRemoteCornerDegrees)));
+	}
 }
 
 const FRTSPlayerViewList& URTSPlayerViewsSubsystem::RefreshLocalViewAndGetViews(const ACPPController* LocalViewer)
 {
+	if (FillLocalView(LocalViewer) && M_NumRemoteViews > 0)
+	{
+		AppendRemoteViews();
+	}
+	return M_PlayerViews;
+}
+
+const FRTSPlayerViewList& URTSPlayerViewsSubsystem::RefreshAndGetLocalView(const ACPPController* LocalViewer)
+{
+	// The views of other machines are never put into the list here.
+	FillLocalView(LocalViewer);
+	return M_PlayerViews;
+}
+
+bool URTSPlayerViewsSubsystem::FillLocalView(const ACPPController* LocalViewer)
+{
 	if (not LocalViewer || not LocalViewer->PlayerCameraManager)
 	{
 		M_PlayerViews.NumViews = 0;
-		return M_PlayerViews;
+		return false;
 	}
 
 	FVector CamLoc;
@@ -31,11 +65,21 @@ const FRTSPlayerViewList& URTSPlayerViewsSubsystem::RefreshLocalViewAndGetViews(
 	LocalView.Forward = CamRotation.Vector();
 	LocalView.CosHalfFov = FMath::Cos(HalfFovRad);
 	M_PlayerViews.NumViews = RTSPlayerViewsStatics::NumViewsWithOnlyLocalView;
-	if (M_NumRemoteViews > 0)
+	return true;
+}
+
+int32 URTSPlayerViewsSubsystem::AddRemotePlayerView(const FRTSPlayerView& View)
+{
+	// The first player's place is the local viewer's own.
+	for (int32 Player = RTSPlayers::FirstAIPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
-		AppendRemoteViews();
+		if (not bM_HasRemoteView[Player])
+		{
+			SetRemotePlayerView(Player, View);
+			return Player;
+		}
 	}
-	return M_PlayerViews;
+	return RTSPlayers::NeutralOwner;
 }
 
 bool URTSPlayerViewsSubsystem::SetRemotePlayerView(const int32 Player, const FRTSPlayerView& View)
@@ -50,6 +94,7 @@ bool URTSPlayerViewsSubsystem::SetRemotePlayerView(const int32 Player, const FRT
 		++M_NumRemoteViews;
 	}
 	M_RemoteViews[Player] = View;
+	M_RemoteCornerCos[Player] = RTSPlayerViewsStatics::MakeRemoteCornerCos(View.CosHalfFov);
 	return true;
 }
 
@@ -77,7 +122,9 @@ bool URTSPlayerViewsSubsystem::GetIsInAnyRemoteView(const FVector& Location) con
 		}
 		const FRTSPlayerView& RemoteView = M_RemoteViews[Player];
 		const FVector ToLocation = (Location - RemoteView.Location).GetSafeNormal();
-		if (FVector::DotProduct(RemoteView.Forward, ToLocation) >= RemoteView.CosHalfFov)
+		const bool bIsCloseBy = FVector::DistSquared(Location, RemoteView.Location)
+			<= DeveloperSettings::Optimization::DistanceAlwaysConsiderUnitInFOVSquared;
+		if (bIsCloseBy || FVector::DotProduct(RemoteView.Forward, ToLocation) >= M_RemoteCornerCos[Player])
 		{
 			return true;
 		}

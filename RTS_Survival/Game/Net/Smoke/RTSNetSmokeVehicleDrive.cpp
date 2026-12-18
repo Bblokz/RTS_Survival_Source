@@ -15,6 +15,7 @@
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeAttachCase.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeClientTracks.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadLines.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -615,10 +616,11 @@ namespace RTSNetSmokeVehicleDrivePrivate
 			}
 			UE_LOG(LogRTSNetSmokeDrive, Display,
 			       TEXT("RTS_NET_SMOKE TRACK side=host lt=%.3f t=%.4f channel=%d key=N:%llu x=%.1f y=%.1f z=%.1f yaw=%.2f "
-				       "spd=%.1f attached=%d repl_move=%d view_dist=%.0f"),
+				       "spd=%.1f attached=%d repl_move=%d view_dist=%.0f %s"),
 			       NowSeconds, HostSeconds, Channel != nullptr ? 1 : 0, NetId, Location.X, Location.Y, Location.Z, Actor->GetActorRotation().Yaw,
 			       Actor->GetVelocity().Size(), Actor->GetAttachParentActor() != nullptr ? 1 : 0,
-			       Actor->IsReplicatingMovement() ? 1 : 0, ViewDistance);
+			       Actor->IsReplicatingMovement() ? 1 : 0, ViewDistance,
+			       *RTSNetSmoke::DescribeHostOptimizer(World, Channel, *Actor));
 		}
 	}
 }

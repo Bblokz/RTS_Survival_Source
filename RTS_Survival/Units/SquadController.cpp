@@ -4038,6 +4038,81 @@ void ASquadController::ApplyVeterancyCamoToSquadUnit(ASquadUnit* SquadUnit) cons
 	FRTS_VeterancyCamo::ApplyForLevel(SquadUnit, ExperienceComponent->GetCurrentLevel());
 }
 
+ASquadUnit* ASquadController::SpawnHostDrivenSoldierPuppet(UClass* SoldierClass, const FVector& Location,
+                                                           const uint8 OwningPlayer)
+{
+	const bool bIsSoldierClass = SoldierClass != nullptr && SoldierClass->IsChildOf(ASquadUnit::StaticClass());
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || not bIsSoldierClass)
+	{
+		return nullptr;
+	}
+	UWorld* const World = GetWorld();
+	if (World == nullptr)
+	{
+		return nullptr;
+	}
+	// Deferred: the soldier's own setup (BeginPlay) must already know that it is a puppet and whose it is.
+	const FTransform SpawnTransform(FRotator::ZeroRotator, Location);
+	ASquadUnit* const Puppet = World->SpawnActorDeferred<ASquadUnit>(
+		SoldierClass, SpawnTransform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (not IsValid(Puppet))
+	{
+		return nullptr;
+	}
+	Puppet->SetIsHostDrivenPuppet(true);
+	// The client's copy of the squad may not know its owner: the host named it. A soldier class that only gets
+	// its owner component while it finishes spawning takes the owner right after, through the same owner change
+	// a host soldier of another player's squad goes through (it moves the unit count and the collision marks).
+	const bool bHasOwner = FRTSPlayers::IsValidPlayer(OwningPlayer);
+	URTSComponent* const PuppetRTS = Puppet->FindComponentByClass<URTSComponent>();
+	if (bHasOwner && PuppetRTS != nullptr)
+	{
+		PuppetRTS->SetOwningPlayerRuntime(OwningPlayer);
+	}
+	SpawnHostDrivenSoldierPuppet_StopOverlapEvents(*Puppet);
+	Puppet->FinishSpawning(SpawnTransform);
+	if (not IsValid(Puppet))
+	{
+		return nullptr;
+	}
+	if (bHasOwner)
+	{
+		// Does nothing when the owner was set above; a soldier whose owner component only exists now gets it here.
+		FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(Puppet, OwningPlayer);
+	}
+	// Again: the soldier's setup creates and configures bodies of its own.
+	SpawnHostDrivenSoldierPuppet_StopOverlapEvents(*Puppet);
+	// In the list first: what the soldier sets up for its squad asks for its place in it.
+	M_TSquadUnits.Add(Puppet);
+	Puppet->SetSquadController(this);
+	return Puppet;
+}
+
+void ASquadController::SpawnHostDrivenSoldierPuppet_StopOverlapEvents(ASquadUnit& Puppet)
+{
+	// The host decides what a soldier walks into (trigger areas, pickups, crush and cover volumes). A puppet is
+	// placed where the host says, so its bodies must not fire overlap handlers on the client. Cursor and
+	// selection traces ask the bodies' query collision and channel responses, which stay as they are.
+	TInlineComponentArray<UPrimitiveComponent*> Bodies(&Puppet);
+	for (UPrimitiveComponent* const Body : Bodies)
+	{
+		Body->SetGenerateOverlapEvents(false);
+	}
+}
+
+void ASquadController::RemoveHostDrivenSoldierPuppet(ASquadUnit* Puppet)
+{
+	const bool bIsPuppetOfClient = IsValid(Puppet) && Puppet->GetIsHostDrivenPuppet()
+		&& FRTSNetRole::GetIsConnectedClient(*this);
+	if (not bIsPuppetOfClient)
+	{
+		return;
+	}
+	M_TSquadUnits.Remove(Puppet);
+	Puppet->Destroy();
+}
+
 void ASquadController::MatchSoldierToSquadOwner(ASquadUnit* Soldier) const
 {
 	if (not GetIsValidRTSComponent())

@@ -547,6 +547,31 @@ public:
 	void RegisterReinforcedUnit(ASquadUnit* ReinforcedUnit);
 
 	/**
+	 * @brief The soldiers of this squad as the list holds them now, for the host's roster of a networked match.
+	 * Unlike GetSquadUnitsChecked it changes nothing and reports nothing; entries may be invalid.
+	 */
+	const TArray<ASquadUnit*>& GetSquadUnitsForNetRoster() const { return M_TSquadUnits; }
+
+	/**
+	 * @brief Client of a networked match only: spawns a local soldier for one slot of the host's roster and adds
+	 * it to this squad. The soldier is a puppet the state channel moves; nothing of a squad that finished loading
+	 * runs for it, and the squad's tick stays off.
+	 * @param SoldierClass Loaded soldier class the host named.
+	 * @param Location Where the host's soldier is.
+	 * @param OwningPlayer The player the host's squad belongs to.
+	 * @return The puppet; nullptr on a host, in a standalone game and when the spawn failed.
+	 */
+	ASquadUnit* SpawnHostDrivenSoldierPuppet(UClass* SoldierClass, const FVector& Location, uint8 OwningPlayer);
+
+	/**
+	 * @brief Client of a networked match only: takes a puppet out of this squad and destroys it, without any of
+	 * what a death does. Called when the puppet's slot left the host's roster.
+	 */
+	void RemoveHostDrivenSoldierPuppet(ASquadUnit* Puppet);
+	/** Turns overlap events off on every body of a puppet; traces against it are not affected. */
+	static void SpawnHostDrivenSoldierPuppet_StopOverlapEvents(ASquadUnit& Puppet);
+
+	/**
 	 * @brief A soldier spawns with the owner of its own Blueprint; this gives it, its weapons and its capsule the
 	 * owner of this squad, so the soldiers of a squad spawned for another player fight for that player.
 	 * Does nothing when the soldier already has the squad's owner.

@@ -195,7 +195,11 @@ void UPlayerStatesTestSubsystem::CheckRemoteViews()
 	RemoteView.Forward = FVector::ForwardVector;
 	RemoteView.CosHalfFov = FMath::Cos(FMath::DegreesToRadians(45.f));
 	const FVector InFront = RemoteView.Location + FVector(3000.0, 500.0, 0.0);
-	const FVector Behind = RemoteView.Location - FVector(3000.0, 0.0, 0.0);
+	// Further behind than the distance within which a unit counts as seen in any direction.
+	const FVector Behind = RemoteView.Location - FVector(6000.0, 0.0, 0.0);
+	const FVector CloseBehind = RemoteView.Location - FVector(3000.0, 0.0, 0.0);
+	// 48 degrees off the forward: outside half the screen's width, inside its corners.
+	const FVector AtCorner = RemoteView.Location + FVector(9000.0, 10000.0, 0.0);
 
 	Check(not PlayerViews->GetIsInAnyRemoteView(InFront), TEXT("nothing_is_in_a_remote_view_without_one"));
 	Check(not PlayerViews->SetRemotePlayerView(0, RemoteView), TEXT("neutral_owner_has_no_view"));
@@ -204,6 +208,8 @@ void UPlayerStatesTestSubsystem::CheckRemoteViews()
 	      TEXT("second_report_replaces_the_first"));
 	Check(PlayerViews->GetIsInAnyRemoteView(InFront), TEXT("location_in_front_is_in_the_remote_view"));
 	Check(not PlayerViews->GetIsInAnyRemoteView(Behind), TEXT("location_behind_is_not_in_the_remote_view"));
+	Check(PlayerViews->GetIsInAnyRemoteView(CloseBehind), TEXT("location_close_behind_is_in_the_remote_view"));
+	Check(PlayerViews->GetIsInAnyRemoteView(AtCorner), TEXT("location_at_a_screen_corner_is_in_the_remote_view"));
 	const FRTSPlayerViewList& BothViews = PlayerViews->RefreshLocalViewAndGetViews(FirstController);
 	Check(BothViews.NumViews == 2, TEXT("view_list_holds_local_and_remote"),
 	      FString::Printf(TEXT("views=%d"), BothViews.NumViews));

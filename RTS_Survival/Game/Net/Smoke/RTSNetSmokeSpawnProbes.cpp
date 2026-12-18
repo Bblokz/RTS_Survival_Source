@@ -12,6 +12,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Navigation/RTSNavAgents/IRTSNavAgent/IRTSNavAgent.h"
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/ResourcePickup.h"
@@ -171,6 +172,40 @@ namespace RTSNetSmokeSpawnProbesPrivate
 			}
 			Carrier = Parent;
 		}
+	}
+
+	/** @return The puppet list of this client's state channel; null in a world without one. */
+	const FRTSNetClientSquads* FindClientSquads(UWorld& World)
+	{
+		for (TActorIterator<ARTSNetStateChannel> Iterator(&World); Iterator; ++Iterator)
+		{
+			if (IsValid(*Iterator) && not Iterator->GetIsHostSide())
+			{
+				return &Iterator->GetClientSquads();
+			}
+		}
+		return nullptr;
+	}
+
+	/**
+	 * @return Whether the actor is a soldier a client built for a slot of the host's roster, or is carried by
+	 * one. For an actor that is being destroyed: its slot left the roster, so the puppet list no longer holds
+	 * it and only the soldier's own mark is left to ask.
+	 */
+	bool GetIsOrIsCarriedByHostDrivenPuppet(const AActor& Actor)
+	{
+		const ASquadUnit* const Soldier = Cast<ASquadUnit>(&GetCarrierOfActor(Actor));
+		return Soldier != nullptr && Soldier->GetIsHostDrivenPuppet();
+	}
+
+	/**
+	 * @return Whether a puppet may carry this actor without the client having spawned anything on its own: the
+	 * soldier itself, and what its class brings along through a child actor component (its weapon, a pack).
+	 * An actor that puppet-run code spawned and attached or parented to it is not one of those.
+	 */
+	bool GetIsPuppetOrItsClassPart(const AActor& Actor, const AActor& Carrier)
+	{
+		return &Actor == &Carrier || Actor.GetParentComponent() != nullptr;
 	}
 
 	FString DescribeClassCounts(TMap<FString, int32>& InOutCountPerClass)
@@ -442,6 +477,18 @@ void RTSNetSmoke::BeginClientSpawnWatch(UWorld& World, FClientSpawnWatch& Watch)
 			{
 				return;
 			}
+			// A puppet leaves when its slot leaves the host's roster: the host removed it, not this client.
+			if (GetIsOrIsCarriedByHostDrivenPuppet(*Actor))
+			{
+				return;
+			}
+			// A squad of the map the host said is gone, and the soldiers it takes along: the host's removal too.
+			UWorld* const ActorWorld = Actor->GetWorld();
+			const FRTSNetClientSquads* const ClientSquads = ActorWorld != nullptr ? FindClientSquads(*ActorWorld) : nullptr;
+			if (ClientSquads != nullptr && ClientSquads->GetIsRemovingMapSquad())
+			{
+				return;
+			}
 			// A unit that died first was ended by its death path: that is judged by the gate 3 checks.
 			if (not Actor->IsUnitAlive())
 			{
@@ -479,6 +526,14 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 	int32 LocalSoldiers = 0;
 	int32 Squads = 0;
 	int32 SoldiersHeldBySquads = 0;
+	// Soldiers this client built for a slot of the host's roster, and what they carry. Asked of the state
+	// channel's puppet list, which only a roster message of the host fills: a soldier the client spawned any
+	// other way (its squad's own loading, a reinforcement, a field kit) is not in it and still fails below.
+	const FRTSNetClientSquads* const ClientSquads = FindClientSquads(World);
+	int32 HostDrivenPuppets = 0;
+	int32 HostDrivenPuppetParts = 0;
+	// What code running on a puppet spawned and hung on it: the client made that by itself.
+	int32 SpawnedByPuppetCode = 0;
 	for (TActorIterator<AActor> Iterator(&World); Iterator; ++Iterator)
 	{
 		const AActor* const Actor = *Iterator;
@@ -495,6 +550,19 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 		const AActor& Carrier = GetCarrierOfActor(*Actor);
 		if (GetActorOrigin(*Actor) != EActorOrigin::Local || GetActorOrigin(Carrier) != EActorOrigin::Local)
 		{
+			continue;
+		}
+		const bool bIsCarriedByPuppet = ClientSquads != nullptr && ClientSquads->GetIsPuppet(&Carrier);
+		if (bIsCarriedByPuppet && not GetIsPuppetOrItsClassPart(*Actor, Carrier))
+		{
+			++SpawnedByPuppetCode;
+			++SpawnedPerClass.FindOrAdd(Actor->GetClass()->GetName());
+			continue;
+		}
+		if (bIsCarriedByPuppet)
+		{
+			HostDrivenPuppets += Actor == &Carrier ? 1 : 0;
+			HostDrivenPuppetParts += Actor == &Carrier ? 0 : 1;
 			continue;
 		}
 		LocalSoldiers += Actor->IsA(ASquadUnit::StaticClass()) ? 1 : 0;
@@ -514,10 +582,14 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 	}
 	// Always something to judge: the client's own camera, HUD and pools are local actors too.
 	OutResults.Add(MakeResult(
-		SpawnedCheckName, SpawnedByItself > 0 ? EGateCheckOutcome::Failed : EGateCheckOutcome::Passed,
+		SpawnedCheckName,
+		SpawnedByItself + SpawnedByPuppetCode > 0 ? EGateCheckOutcome::Failed : EGateCheckOutcome::Passed,
 		FString::Printf(TEXT("spawned_by_itself=%d local_by_design=%d local_by_map_rule=%d classes=%s "
 			                "map_rule_classes=%s"), SpawnedByItself, LocalByDesign, LocalByMapRule,
 		                *DescribeClassCounts(SpawnedPerClass), *DescribeClassCounts(MapRulePerClass))));
+	OutResults.Last().Details += FString::Printf(
+		TEXT(" host_driven_puppets=%d parts_they_carry=%d spawned_by_puppet_code=%d"), HostDrivenPuppets,
+		HostDrivenPuppetParts, SpawnedByPuppetCode);
 
 	// A soldier a squad holds is judged by where it came from: the host's soldiers under a client's squad are
 	// no spawn of the client. A held soldier of the client's own is in the world and counted above.
@@ -527,6 +599,7 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 		bHasOwnSoldiers ? EGateCheckOutcome::Failed : (Squads > 0 ? EGateCheckOutcome::Passed : EGateCheckOutcome::Vacuous),
 		FString::Printf(TEXT("squads=%d soldiers_spawned_by_itself=%d soldiers_held_by_squads=%d"), Squads,
 		                LocalSoldiers, SoldiersHeldBySquads)));
+	OutResults.Last().Details += FString::Printf(TEXT(" host_driven_puppets=%d"), HostDrivenPuppets);
 
 	FClientSpawnWatchCounts EmptyCounts;
 	FClientSpawnWatchCounts& Counts = Watch.Counts.IsValid() ? *Watch.Counts : EmptyCounts;

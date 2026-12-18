@@ -1,0 +1,523 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "RTSNetClientSquads.h"
+
+#include "Engine/AssetManager.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PackageMapClient.h"
+#include "Engine/StreamableManager.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/Keyframes/RTSHostClockEstimate.h"
+#include "RTS_Survival/RTSComponents/SelectionComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+
+namespace RTSNetClientSquadsPrivate
+{
+	// A batch of soldier entries starts with the byte of its roster generation.
+	constexpr int32 NumGenerationBytes = 1;
+	// History a timeline keeps behind the drawn moment (keyframe note, client rule 4).
+	constexpr double PruneMarginSeconds = 0.25;
+	// How long the map is left alone after a search for a squad of the map found none.
+	constexpr double SquadSearchIntervalSeconds = 0.5;
+	// How long a soldier whose puppet could not be built is left alone.
+	constexpr double BuildRetrySeconds = 2.0;
+	// A puppet that stands is put in place again only when it is further than this from where it was put.
+	constexpr double StandingRedrawCm = 0.5;
+	constexpr float StandingRedrawDegrees = 0.5f;
+	// Below this speed a puppet counts as standing for the redraw rule.
+	constexpr double StandingSpeedCmPerSecond = 1.0;
+	// What building one puppet counts for at least against the frame's budget: 40 puppets a frame at most.
+	constexpr double MinCountedBuildSeconds = 0.00005;
+
+	// The share of a frame's build budget that soldiers outside this player's view may use: the rest is kept for
+	// the soldiers the player looks at, wherever they stand in the table.
+	constexpr double OutOfViewBuildBudgetShare = 0.5;
+	// Half the angle of the cone a place counts as on screen in: wider than any camera of the game shows.
+	constexpr float OnScreenHalfAngleDegrees = 60.f;
+
+	/** @return Whether the place may be on this player's screen: in front of the camera, or close to it. */
+	bool GetMayBeOnLocalScreen(const UWorld& World, const FVector& Location)
+	{
+		const APlayerController* const Controller = World.GetFirstPlayerController();
+		if (not IsValid(Controller))
+		{
+			return true;
+		}
+		FVector ViewLocation = FVector::ZeroVector;
+		FRotator ViewRotation = FRotator::ZeroRotator;
+		Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+		const FVector ToLocation = Location - ViewLocation;
+		const bool bIsCloseBy = ToLocation.SizeSquared() <= DeveloperSettings::Optimization::DistanceAlwaysConsiderUnitInFOVSquared;
+		const double CosOnScreen = FMath::Cos(FMath::DegreesToRadians(OnScreenHalfAngleDegrees));
+		return bIsCloseBy || FVector::DotProduct(ViewRotation.Vector(), ToLocation.GetSafeNormal()) >= CosOnScreen;
+	}
+
+	ASquadController* FindSquadOfMap(UWorld& World, const FString& MapName)
+	{
+		for (TActorIterator<ASquadController> Iterator(&World); Iterator; ++Iterator)
+		{
+			// Only a squad that came with the map: a spawned one never shares a name with the host on purpose.
+			if (Iterator->IsNetStartupActor() && Iterator->GetName() == MapName)
+			{
+				return *Iterator;
+			}
+		}
+		return nullptr;
+	}
+
+	ASquadController* FindSquadOfNetId(const UWorld& World, const uint64 NetId)
+	{
+		const UNetDriver* const NetDriver = World.GetNetDriver();
+		FNetGUIDCache* const GuidCache = NetDriver != nullptr ? NetDriver->GuidCache.Get() : nullptr;
+		if (GuidCache == nullptr)
+		{
+			return nullptr;
+		}
+		FNetworkGUID NetGuid;
+		NetGuid.ObjectId = NetId;
+		// Null without a word for an id this client has not been told of yet. Only a squad: an id must never
+		// hand soldiers to another kind of actor.
+		return Cast<ASquadController>(GuidCache->GetObjectFromNetGUID(NetGuid, true));
+	}
+}
+
+bool FRTSNetClientSquads::SetWireSetup(const FRTSNetWireSetup& Setup)
+{
+	M_Grid = FRTSWirePositionGrid();
+	if (Setup.ProtocolVersion != FRTSNetWireSetup::CurrentProtocolVersion)
+	{
+		return false;
+	}
+	return Setup.MakeGrid(M_Grid);
+}
+
+bool FRTSNetClientSquads::ReadRosterMessage(const uint8* Bytes, const int32 NumBytes)
+{
+	M_Changes.Reset();
+	// Counted also when the message cannot be read: the host counted it when it sent it.
+	++M_RosterGeneration;
+	const int64 NumResetsBefore = M_Roster.GetStats().Resets;
+	if (not M_Roster.ApplyMessage(Bytes, NumBytes, M_Changes))
+	{
+		++M_Stats.RosterMessagesRefused;
+		// What the message said is lost for good: only the whole roster again repairs that.
+		FRTSNetRosterResyncRule::NoteRefusedMessage(M_RosterResync);
+		return false;
+	}
+	++M_Stats.RosterMessagesRead;
+	if (M_Roster.GetStats().Resets != NumResetsBefore)
+	{
+		++M_Stats.RosterResets;
+		FRTSNetRosterResyncRule::NoteReset(M_RosterResync);
+	}
+	for (const FRTSNetRosterChange& Change : M_Changes)
+	{
+		ApplyRosterChange(Change);
+	}
+	return true;
+}
+
+void FRTSNetClientSquads::ApplyRosterChange(const FRTSNetRosterChange& Change)
+{
+	FRTSNetSquadSlotId SlotId;
+	SlotId.SquadId = Change.SquadId;
+	SlotId.Slot = Change.Slot;
+	switch (Change.Kind)
+	{
+	case FRTSNetRosterChange::EKind::SquadAdded:
+		M_SquadRows.FindOrAdd(Change.SquadId) = FSquadRow();
+		break;
+	case FRTSNetRosterChange::EKind::SlotAdded:
+		if (M_Table.AddSoldier(SlotId, Change.ClassIndex))
+		{
+			M_Table.GetSoldier(M_Table.FindIndex(SlotId)).SinceGeneration = M_RosterGeneration;
+		}
+		break;
+	case FRTSNetRosterChange::EKind::SlotRemoved:
+		RemovePuppet(SlotId);
+		M_Table.RemoveSoldier(SlotId);
+		break;
+	case FRTSNetRosterChange::EKind::SlotHidden:
+		SetSoldierHidden(SlotId, true);
+		break;
+	case FRTSNetRosterChange::EKind::SlotShown:
+		SetSoldierHidden(SlotId, false);
+		break;
+	case FRTSNetRosterChange::EKind::SquadRemoved:
+		M_SquadRows.Remove(Change.SquadId);
+		break;
+	case FRTSNetRosterChange::EKind::MapSquadRemoved:
+		// Carried out in the next frame, which has the world to search.
+		M_MapSquadsToRemove.AddUnique(Change.MapName);
+		break;
+	}
+}
+
+void FRTSNetClientSquads::SetPuppetHidden(FRTSNetClientSoldier& Soldier, ASquadUnit& Puppet, const bool bIsHidden)
+{
+	Puppet.SetActorHiddenInGame(bIsHidden);
+	// Hidden, it is in nobody's way and under no cursor.
+	Puppet.SetActorEnableCollision(not bIsHidden);
+	// And in no selection box: a soldier inside a building or a vehicle is not picked by its place on screen.
+	if (USelectionComponent* const Selection = Puppet.GetSelectionComponent())
+	{
+		Selection->SetCanBeSelected(not bIsHidden);
+	}
+	Soldier.bIsPuppetHidden = bIsHidden;
+}
+
+void FRTSNetClientSquads::SetSoldierHidden(const FRTSNetSquadSlotId SlotId, const bool bIsHidden)
+{
+	const int32 SoldierIndex = M_Table.FindIndex(SlotId);
+	if (SoldierIndex == INDEX_NONE)
+	{
+		return;
+	}
+	FRTSNetClientSoldier& Soldier = M_Table.GetSoldier(SoldierIndex);
+	Soldier.bIsHidden = bIsHidden;
+	// Keyframes from before are of another stay: the soldier comes back wherever its next keyframe says. That
+	// keyframe cannot be among the ones dropped here: it comes in a batch of this roster generation or a later
+	// one, which is not read before this message was.
+	Soldier.SinceGeneration = M_RosterGeneration;
+	Soldier.Timeline.Reset();
+	Soldier.bHasJumpPending = false;
+	Soldier.bJumpsAtNextDraw = true;
+	ASquadUnit* const Puppet = Cast<ASquadUnit>(Soldier.Puppet.Get());
+	// Shown again by the draw of its first keyframe, not here: until then nobody knows where it is.
+	if (bIsHidden && IsValid(Puppet))
+	{
+		SetPuppetHidden(Soldier, *Puppet, true);
+	}
+}
+
+void FRTSNetClientSquads::RemoveMapSquads(UWorld& World)
+{
+	for (const FString& MapName : M_MapSquadsToRemove)
+	{
+		ASquadController* const Squad = RTSNetClientSquadsPrivate::FindSquadOfMap(World, MapName);
+		if (not IsValid(Squad))
+		{
+			continue;
+		}
+		// What the engine does to the client's copy of a spawned squad when the host's ends: the squad takes the
+		// soldiers it still holds along and reports no loss.
+		M_MapSquadBeingRemoved = Squad;
+		Squad->Destroy();
+		M_MapSquadBeingRemoved.Reset();
+		++M_Stats.MapSquadsRemoved;
+	}
+	M_MapSquadsToRemove.Reset();
+}
+
+bool FRTSNetClientSquads::TryTakeRosterRequest(const double NowLocalSeconds)
+{
+	if (not FRTSNetRosterResyncRule::TryTakeRequest(M_RosterResync, NowLocalSeconds))
+	{
+		return false;
+	}
+	++M_Stats.RosterRequestsSent;
+	return true;
+}
+
+bool FRTSNetClientSquads::ReadMoveBatch(const uint8* EntryBytes, const int32 NumEntryBytes, const int32 NumEntries,
+                                        const uint32 BatchStampMs)
+{
+	// The byte before the first entry: the roster generation the host built the batch under.
+	if (EntryBytes == nullptr || NumEntryBytes <= RTSNetClientSquadsPrivate::NumGenerationBytes)
+	{
+		return false;
+	}
+	const int64 BatchGeneration = FRTSNetRosterGeneration::FromWire(EntryBytes[0], M_RosterGeneration);
+	const int64 NumUnknownBefore = M_Table.GetStats().BatchesWithUnknownSlot;
+	const bool bMayBeAcknowledged = M_Table.ReadMoveBatch(
+		EntryBytes + RTSNetClientSquadsPrivate::NumGenerationBytes,
+		NumEntryBytes - RTSNetClientSquadsPrivate::NumGenerationBytes, NumEntries, M_Grid, BatchStampMs,
+		bM_HasRenderTime, M_RenderHostSeconds, BatchGeneration, M_RosterGeneration);
+	if (M_Table.GetStats().BatchesWithUnknownSlot != NumUnknownBefore)
+	{
+		FRTSNetRosterResyncRule::NoteUnknownSlot(M_RosterResync, M_Table.GetLastUnknownSquadId(), M_LastTickLocalSeconds);
+	}
+	return bMayBeAcknowledged;
+}
+
+void FRTSNetClientSquads::RemovePuppet(const FRTSNetSquadSlotId SlotId)
+{
+	const int32 SoldierIndex = M_Table.FindIndex(SlotId);
+	if (SoldierIndex == INDEX_NONE)
+	{
+		return;
+	}
+	ASquadUnit* const Puppet = Cast<ASquadUnit>(M_Table.GetSoldier(SoldierIndex).Puppet.Get());
+	if (not IsValid(Puppet))
+	{
+		return;
+	}
+	++M_Stats.PuppetsRemoved;
+	if (ASquadController* const Squad = FindSquadActor(SlotId.SquadId))
+	{
+		Squad->RemoveHostDrivenSoldierPuppet(Puppet);
+		return;
+	}
+	// The squad's copy is gone already; a puppet reports its end to no squad.
+	Puppet->Destroy();
+}
+
+ASquadController* FRTSNetClientSquads::FindSquadActor(const uint32 SquadId) const
+{
+	const FSquadRow* const Row = M_SquadRows.Find(SquadId);
+	ASquadController* const Squad = Row != nullptr ? Row->Squad.Get() : nullptr;
+	return IsValid(Squad) ? Squad : nullptr;
+}
+
+ASquadController* FRTSNetClientSquads::FindOrResolveSquad(UWorld& World, const uint32 SquadId, const double NowLocalSeconds)
+{
+	using namespace RTSNetClientSquadsPrivate;
+	if (ASquadController* const KnownSquad = FindSquadActor(SquadId))
+	{
+		return KnownSquad;
+	}
+	FSquadRow* const Row = M_SquadRows.Find(SquadId);
+	const FRTSNetRosterSquadState* const State = M_Roster.FindSquad(SquadId);
+	if (Row == nullptr || State == nullptr)
+	{
+		return nullptr;
+	}
+	if (not State->Key.bIsMapName)
+	{
+		Row->Squad = FindSquadOfNetId(World, State->Key.NetId);
+		return FindSquadActor(SquadId);
+	}
+	if (NowLocalSeconds < Row->NextSearchLocalSeconds)
+	{
+		return nullptr;
+	}
+	Row->NextSearchLocalSeconds = NowLocalSeconds + SquadSearchIntervalSeconds;
+	Row->Squad = FindSquadOfMap(World, State->Key.MapName);
+	return FindSquadActor(SquadId);
+}
+
+void FRTSNetClientSquads::FinishClassLoad(FSoldierClass& SoldierClass, UClass* LoadedClass)
+{
+	// Only a soldier class: the path came over the network.
+	const bool bIsSoldierClass = LoadedClass != nullptr && LoadedClass->IsChildOf(ASquadUnit::StaticClass());
+	SoldierClass.Class = bIsSoldierClass ? LoadedClass : nullptr;
+	SoldierClass.bHasFailed = not bIsSoldierClass;
+	M_Stats.ClassesNotFound += bIsSoldierClass ? 0 : 1;
+}
+
+UClass* FRTSNetClientSquads::FindOrLoadClass(const uint16 ClassIndex)
+{
+	FSoldierClass& SoldierClass = M_Classes.FindOrAdd(ClassIndex);
+	if (UClass* const KnownClass = SoldierClass.Class.Get())
+	{
+		return KnownClass;
+	}
+	const FString* const ClassPath = M_Roster.FindClassPath(ClassIndex);
+	if (SoldierClass.bHasFailed || ClassPath == nullptr)
+	{
+		return nullptr;
+	}
+	if (SoldierClass.LoadHandle.IsValid())
+	{
+		if (SoldierClass.LoadHandle->HasLoadCompleted())
+		{
+			FinishClassLoad(SoldierClass, Cast<UClass>(SoldierClass.LoadHandle->GetLoadedAsset()));
+		}
+		return SoldierClass.Class.Get();
+	}
+	if (UClass* const LoadedClass = FindObject<UClass>(nullptr, **ClassPath))
+	{
+		FinishClassLoad(SoldierClass, LoadedClass);
+		return SoldierClass.Class.Get();
+	}
+	// Loaded in the background: a soldier class brings its meshes and animations along.
+	SoldierClass.LoadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(FSoftObjectPath(*ClassPath));
+	if (not SoldierClass.LoadHandle.IsValid())
+	{
+		FinishClassLoad(SoldierClass, nullptr);
+	}
+	return nullptr;
+}
+
+void FRTSNetClientSquads::SetUpPuppet(ASquadUnit& Puppet)
+{
+	// The puppet has no controller and gets no orders; its movement component would only let it fall and slide
+	// between two keyframes. The speed the animation reads is written into it with every draw.
+	if (UCharacterMovementComponent* const Movement = Puppet.GetCharacterMovement())
+	{
+		Movement->SetComponentTickEnabled(false);
+	}
+}
+
+ASquadUnit* FRTSNetClientSquads::FindOrBuildPuppet(UWorld& World, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample,
+                                                   const double NowLocalSeconds, double& InOutBuildSeconds)
+{
+	using namespace RTSNetClientSquadsPrivate;
+	if (ASquadUnit* const Puppet = Cast<ASquadUnit>(Soldier.Puppet.Get()))
+	{
+		return IsValid(Puppet) ? Puppet : nullptr;
+	}
+	ASquadController* const Squad = FindOrResolveSquad(World, Soldier.SlotId.SquadId, NowLocalSeconds);
+	const FRTSNetRosterSquadState* const SquadState = M_Roster.FindSquad(Soldier.SlotId.SquadId);
+	if (Squad == nullptr || SquadState == nullptr)
+	{
+		++M_Stats.NumWaitingForSquad;
+		return nullptr;
+	}
+	UClass* const SoldierClass = FindOrLoadClass(Soldier.ClassIndex);
+	if (SoldierClass == nullptr)
+	{
+		++M_Stats.NumWaitingForClass;
+		return nullptr;
+	}
+	// Without a keyframe there is no place to build the puppet at.
+	if (not Sample.bIsValid)
+	{
+		++M_Stats.NumWaitingForKeyframe;
+		return nullptr;
+	}
+	// A soldier this player may look at is built before the frame's whole budget is used, any other only
+	// before its share of it.
+	const double BudgetSeconds = GetMayBeOnLocalScreen(World, Sample.Position)
+		                             ? PuppetBuildBudgetSeconds
+		                             : PuppetBuildBudgetSeconds * OutOfViewBuildBudgetShare;
+	if (InOutBuildSeconds >= BudgetSeconds || NowLocalSeconds < Soldier.NextBuildTryLocalSeconds)
+	{
+		return nullptr;
+	}
+	const double BuildStartSeconds = FPlatformTime::Seconds();
+	ASquadUnit* const Puppet = Squad->SpawnHostDrivenSoldierPuppet(SoldierClass, Sample.Position, SquadState->OwningPlayer);
+	// Never zero: a clock that did not move must not let one frame build every puppet.
+	InOutBuildSeconds += FMath::Max(FPlatformTime::Seconds() - BuildStartSeconds, MinCountedBuildSeconds);
+	if (not IsValid(Puppet))
+	{
+		Soldier.NextBuildTryLocalSeconds = NowLocalSeconds + BuildRetrySeconds;
+		++M_Stats.PuppetBuildsFailed;
+		return nullptr;
+	}
+	SetUpPuppet(*Puppet);
+	Soldier.Puppet = Puppet;
+	Soldier.bJumpsAtNextDraw = true;
+	Soldier.bHasDrawn = false;
+	++M_Stats.PuppetsBuilt;
+	return Puppet;
+}
+
+void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample)
+{
+	using namespace RTSNetClientSquadsPrivate;
+	const bool bIsJumpDue = Soldier.bHasJumpPending && M_RenderHostSeconds >= Soldier.JumpAtHostSeconds;
+	const bool bJumps = bIsJumpDue || Soldier.bJumpsAtNextDraw;
+	Soldier.bHasJumpPending = Soldier.bHasJumpPending && not bIsJumpDue;
+	Soldier.bJumpsAtNextDraw = false;
+	const bool bIsMoving = Sample.Velocity.SizeSquared() > FMath::Square(StandingSpeedCmPerSecond);
+	const bool bIsWhereDrawn = Soldier.bHasDrawn && not Soldier.bWasDrawnMoving
+		&& Sample.Position.Equals(Soldier.DrawnPosition, StandingRedrawCm)
+		&& FMath::Abs(FRotator3f::NormalizeAxis(Sample.YawDegrees - Soldier.DrawnYawDegrees)) <= StandingRedrawDegrees;
+	// A soldier that stands where he was put costs nothing: most soldiers of a match stand.
+	if (bIsWhereDrawn && not bIsMoving && not bJumps)
+	{
+		return;
+	}
+	M_Stats.Jumps += bJumps ? 1 : 0;
+	if (Soldier.bIsPuppetHidden)
+	{
+		// The first keyframe after the soldier's return: here it is.
+		SetPuppetHidden(Soldier, Puppet, false);
+	}
+	// A soldier stands upright: a keyframe carries no pitch or roll.
+	const FRotator NewRotation(0.0, Sample.YawDegrees, 0.0);
+	Puppet.SetActorLocationAndRotation(Sample.Position, NewRotation, false, nullptr,
+	                                   bJumps ? ETeleportType::TeleportPhysics : ETeleportType::None);
+	// What GetVelocity answers for a character, and with it what the soldier's animation walks and runs on.
+	if (UCharacterMovementComponent* const Movement = Puppet.GetCharacterMovement())
+	{
+		Movement->Velocity = Sample.Velocity;
+	}
+	Puppet.UpdateAnimationStateFromVelocity();
+	Soldier.DrawnPosition = Sample.Position;
+	Soldier.DrawnYawDegrees = Sample.YawDegrees;
+	Soldier.bWasDrawnMoving = bIsMoving;
+	Soldier.bHasDrawn = true;
+}
+
+void FRTSNetClientSquads::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, const double NowLocalSeconds)
+{
+	using namespace RTSNetClientSquadsPrivate;
+	M_LastTickLocalSeconds = NowLocalSeconds;
+	if (M_MapSquadsToRemove.Num() > 0)
+	{
+		RemoveMapSquads(World);
+	}
+	// The clock's first answer fixes what it slews from: it is not asked before there is something to draw.
+	if (M_Table.Num() == 0 || not HostClock.GetHasSample())
+	{
+		return;
+	}
+	M_RenderHostSeconds = HostClock.GetRenderTime(NowLocalSeconds);
+	bM_HasRenderTime = true;
+	// Only a new time base (the host's clock started again) voids the keyframes.
+	const uint8 ClockEpoch = HostClock.GetHostTimeEpoch();
+	if (bM_HasClockEpoch && ClockEpoch != M_ClockEpoch)
+	{
+		M_Table.ResetTimelines();
+	}
+	M_ClockEpoch = ClockEpoch;
+	bM_HasClockEpoch = true;
+	M_Stats.NumPuppets = 0;
+	M_Stats.NumDrawn = 0;
+	M_Stats.NumWaitingForSquad = 0;
+	M_Stats.NumWaitingForClass = 0;
+	M_Stats.NumWaitingForKeyframe = 0;
+	M_Stats.NumHidden = 0;
+	double BuildSeconds = 0.0;
+	for (int32 SoldierIndex = 0; SoldierIndex < M_Table.Num(); ++SoldierIndex)
+	{
+		FRTSNetClientSoldier& Soldier = M_Table.GetSoldier(SoldierIndex);
+		if (Soldier.bIsHidden)
+		{
+			// Neither built nor drawn; keyframes that were still under way when it went are not kept.
+			++M_Stats.NumHidden;
+			continue;
+		}
+		Soldier.Timeline.PruneOlderThan(M_RenderHostSeconds, PruneMarginSeconds);
+		const FRTSMoveSample Sample = Soldier.Timeline.Evaluate(M_RenderHostSeconds);
+		ASquadUnit* const Puppet = FindOrBuildPuppet(World, Soldier, Sample, NowLocalSeconds, BuildSeconds);
+		if (Puppet == nullptr)
+		{
+			continue;
+		}
+		++M_Stats.NumPuppets;
+		if (not Sample.bIsValid)
+		{
+			// The clock went to a new time base: the puppet stays where it is until the next keyframe.
+			Soldier.bJumpsAtNextDraw = true;
+			continue;
+		}
+		DrawPuppet(*Puppet, Soldier, Sample);
+		++M_Stats.NumDrawn;
+	}
+	M_Stats.PuppetBuildSeconds += BuildSeconds;
+	M_Stats.MaxPuppetBuildSecondsInFrame = FMath::Max(M_Stats.MaxPuppetBuildSecondsInFrame, BuildSeconds);
+}
+
+bool FRTSNetClientSquads::GetIsPuppet(const AActor* Actor) const
+{
+	if (Actor == nullptr)
+	{
+		return false;
+	}
+	for (int32 SoldierIndex = 0; SoldierIndex < M_Table.Num(); ++SoldierIndex)
+	{
+		if (M_Table.GetSoldier(SoldierIndex).Puppet.Get() == Actor)
+		{
+			return true;
+		}
+	}
+	return false;
+}

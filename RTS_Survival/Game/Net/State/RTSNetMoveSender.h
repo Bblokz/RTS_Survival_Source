@@ -109,6 +109,8 @@ struct FRTSNetMoveSendStats
 	// Reports of the client that reached a unit's record, and entries of acknowledged batches whose unit was gone.
 	int64 EntriesAcked = 0;
 	int64 EntriesAckedForGoneUnit = 0;
+	// Acknowledged entries of a unit that was removed and added again since: its new record starts unacknowledged.
+	int64 EntriesAckedForEarlierStay = 0;
 	// Units the last pass did not serve: those of the batch that was refused and those it never came to.
 	int32 UnitsLeftInLastPass = 0;
 };
@@ -185,6 +187,8 @@ private:
 	struct FUnitRow
 	{
 		FRTSNetUnitId UnitId;
+		// Counts the rows ever added: tells a unit that left and came back under the same id from its earlier stay.
+		uint32 Serial = 0;
 		FRTSMoveSendRecord Record;
 		FRTSUnitMoveState State;
 		// The state the last decision was taken on.
@@ -212,6 +216,8 @@ private:
 	struct FSentEntry
 	{
 		FRTSNetUnitId UnitId;
+		// The row the entry was sent for; an acknowledgement is not for a later row of the same id.
+		uint32 RowSerial = 0;
 		uint16 Sequence = 0;
 		uint8 Epoch = 0;
 	};
@@ -244,4 +250,5 @@ private:
 	FRTSNetMoveSendStats M_Stats;
 	// Row the next pass starts with: the first unit the last pass did not serve.
 	int32 M_NextStartRow = 0;
+	uint32 M_NumRowsEverAdded = 0;
 };

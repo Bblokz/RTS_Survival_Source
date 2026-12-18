@@ -1,0 +1,175 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Keyframes/RTSKeyframeQuantization.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientSoldierTable.h"
+#include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRosterResync.h"
+#include "RTS_Survival/Game/Net/State/RTSNetSquadRoster.h"
+
+class AActor;
+class ASquadController;
+class ASquadUnit;
+class UClass;
+class UWorld;
+struct FRTSHostClockEstimate;
+struct FStreamableHandle;
+
+/** Counters of the client's side of the squad stream, for logs and the net smoke test. */
+struct FRTSNetClientSquadsStats
+{
+	int64 RosterMessagesRead = 0;
+	int64 RosterMessagesRefused = 0;
+	int64 PuppetsBuilt = 0;
+	int64 PuppetsRemoved = 0;
+	// Tries to build a puppet that gave no soldier; tried again later.
+	int64 PuppetBuildsFailed = 0;
+	// Class paths of the host that gave no soldier class on this PC.
+	int64 ClassesNotFound = 0;
+	// Draws that put a puppet in place at once (first draw, teleport, new stay) instead of moving it there.
+	int64 Jumps = 0;
+	// As of the last frame: soldiers with a puppet, puppets put in place, and soldiers without a puppet by
+	// what they wait for.
+	int32 NumPuppets = 0;
+	int32 NumDrawn = 0;
+	int32 NumWaitingForSquad = 0;
+	int32 NumWaitingForClass = 0;
+	int32 NumWaitingForKeyframe = 0;
+	// Soldiers the roster holds as not to be seen now.
+	int32 NumHidden = 0;
+	// Wall time spent building puppets, in all and in the frame that spent most.
+	double PuppetBuildSeconds = 0.0;
+	double MaxPuppetBuildSecondsInFrame = 0.0;
+	// Copies of squads of the map removed because the host said the squad no longer exists.
+	int64 MapSquadsRemoved = 0;
+	int64 RosterResets = 0;
+	int64 RosterRequestsSent = 0;
+};
+
+/**
+ * @brief Client side of the squad stream: takes the host's roster messages, keeps one timeline per soldier slot
+ * (FRTSNetClientSoldierTable), builds a local puppet soldier for every slot in the client's copy of the squad
+ * and once per frame puts every puppet where its timeline says it is, with the speed its animation reads.
+ * A puppet is built through ASquadController::SpawnHostDrivenSoldierPuppet once the client has the squad's
+ * actor, the soldier's class and a first keyframe, and removed without any death when its slot leaves the roster.
+ * Only ever used by the client's ARTSNetStateChannel.
+ */
+class FRTSNetClientSquads
+{
+public:
+	// Wall time one frame spends on building puppets before it leaves the rest for the next frame: a joining
+	// client gets every squad of the match at once. The first puppet of a frame is always built.
+	static constexpr double PuppetBuildBudgetSeconds = 0.002;
+
+	/**
+	 * @brief The host's wire values, as they arrived with the channel actor.
+	 * @return False when they give no grid or are of another protocol version: no movement is read then.
+	 */
+	bool SetWireSetup(const FRTSNetWireSetup& Setup);
+
+	/**
+	 * @brief Takes one roster message over: new squads and slots are held from now, and the puppets of slots
+	 * that left are removed at once.
+	 * @return False for a message that could not be read; nothing changed then.
+	 */
+	bool ReadRosterMessage(const uint8* Bytes, int32 NumBytes);
+
+	/**
+	 * @brief Reads the entries of one soldier movement batch into the timelines.
+	 * @return Whether the batch may be acknowledged, see FRTSNetClientSoldierTable::ReadMoveBatch.
+	 */
+	bool ReadMoveBatch(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, uint32 BatchStampMs);
+
+	/**
+	 * @brief Whether the client must ask the host for the whole roster again now (FRTSNetRosterResyncRule).
+	 * @param NowLocalSeconds The local wall clock.
+	 * @return True at most once per FRTSNetRosterResyncRule::MinRequestIntervalSeconds; the caller sends the request.
+	 */
+	bool TryTakeRosterRequest(double NowLocalSeconds);
+	/**
+	 * @return Whether this side is destroying a squad of the map right now because the host said it is gone;
+	 * what is destroyed meanwhile is that squad and the soldiers it takes along.
+	 */
+	bool GetIsRemovingMapSquad() const { return M_MapSquadBeingRemoved.IsValid(); }
+
+	/**
+	 * @brief Once per frame, before anything is drawn: builds the puppets that can be built and moves them all.
+	 * Asks the clock for the render time, which only the drawing code may do; not before a soldier is held.
+	 * @param NowLocalSeconds The local wall clock; the same value the frame's other drawing code gave the clock.
+	 */
+	void Tick(UWorld& World, FRTSHostClockEstimate& HostClock, double NowLocalSeconds);
+
+	/** @return Whether a frame was drawn yet, and the host time it was drawn at. */
+	bool GetHasRenderTime() const { return bM_HasRenderTime; }
+	double GetRenderHostSeconds() const { return M_RenderHostSeconds; }
+	/** @return Whether the actor is a puppet this side built for a slot of the host's roster. */
+	bool GetIsPuppet(const AActor* Actor) const;
+
+	const FRTSNetClientSquadsStats& GetStats() const { return M_Stats; }
+	const FRTSNetClientSoldierTable& GetTable() const { return M_Table; }
+	const FRTSNetClientRoster& GetRoster() const { return M_Roster; }
+	uint32 GetRosterGeneration() const { return M_RosterGeneration; }
+	/** @return The client's copy of the squad as far as it was found; null otherwise. */
+	ASquadController* FindSquadActor(uint32 SquadId) const;
+
+private:
+	struct FSquadRow
+	{
+		TWeakObjectPtr<ASquadController> Squad;
+		// Local wall time before which the map is not searched for the squad again.
+		double NextSearchLocalSeconds = 0.0;
+	};
+
+	struct FSoldierClass
+	{
+		TWeakObjectPtr<UClass> Class;
+		// Keeps the class loaded for as long as the roster may name it.
+		TSharedPtr<FStreamableHandle> LoadHandle;
+		bool bHasFailed = false;
+	};
+
+	ASquadController* FindOrResolveSquad(UWorld& World, uint32 SquadId, double NowLocalSeconds);
+	/** @return The soldier class of a class index once it is loaded; null while it loads or when it gave none. */
+	UClass* FindOrLoadClass(uint16 ClassIndex);
+	void FinishClassLoad(FSoldierClass& SoldierClass, UClass* LoadedClass);
+	/** @brief Removes the puppet of a soldier whose slot left the roster; no death, no report to the squad. */
+	void RemovePuppet(FRTSNetSquadSlotId SlotId);
+	/** @return The soldier's puppet, built now when it can be. */
+	ASquadUnit* FindOrBuildPuppet(UWorld& World, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample,
+	                              double NowLocalSeconds, double& InOutBuildSeconds);
+	/** @brief Carries out one change of a roster message. */
+	void ApplyRosterChange(const FRTSNetRosterChange& Change);
+	/** @brief The soldier of a slot went out of sight or came back: its puppet is hidden, its keyframes are void. */
+	void SetSoldierHidden(FRTSNetSquadSlotId SlotId, bool bIsHidden);
+	static void SetPuppetHidden(FRTSNetClientSoldier& Soldier, ASquadUnit& Puppet, bool bIsHidden);
+	/** @brief Destroys the copies of squads of the map that the host said no longer exist. */
+	void RemoveMapSquads(UWorld& World);
+	/** @brief Stops everything on the puppet that would move it by itself. */
+	static void SetUpPuppet(ASquadUnit& Puppet);
+	void DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample);
+
+	FRTSNetClientRoster M_Roster;
+	FRTSNetClientSoldierTable M_Table;
+	TMap<uint32, FSquadRow> M_SquadRows;
+	TMap<uint16, FSoldierClass> M_Classes;
+	FRTSWirePositionGrid M_Grid;
+	FRTSNetClientSquadsStats M_Stats;
+	// Kept between messages so that reading one allocates nothing once it has run a few times.
+	TArray<FRTSNetRosterChange> M_Changes;
+	// Actor names of squads of the map the host said no longer exist; removed in the next frame.
+	TArray<FString> M_MapSquadsToRemove;
+	TWeakObjectPtr<AActor> M_MapSquadBeingRemoved;
+	FRTSNetRosterResyncRule::FClientState M_RosterResync;
+	// The local wall clock of the last frame, for what is read between two frames.
+	double M_LastTickLocalSeconds = 0.0;
+	// How many roster messages arrived, read or not: the roster generation this side is at
+	// (FRTSNetRosterGeneration).
+	uint32 M_RosterGeneration = 0;
+	double M_RenderHostSeconds = 0.0;
+	// The epoch of the host's time base the timelines are on.
+	uint8 M_ClockEpoch = 0;
+	bool bM_HasClockEpoch = false;
+	bool bM_HasRenderTime = false;
+};

@@ -80,6 +80,27 @@ void URTSTankOptimizer::OutFovFarUpdateComponents()
 	}
 }
 
+void URTSTankOptimizer::UpdateMovementForRemoteView(const bool bIsInRemoteView)
+{
+	Super::UpdateMovementForRemoteView(bIsInRemoteView);
+	const bool bIsFar = not bIsInRemoteView && GetCurrentOptimizationDistance() == ERTSOptimizationDistance::OutFOVFar;
+	for (const FRTSActorTickOptimizationSettings& EachActor : M_TickingActors)
+	{
+		// Close out of view the tank ticks at its base rate; see DetermineOwnerOptimization.
+		if (not EachActor.TickingActor || EachActor.TickingActor != GetOwner())
+		{
+			continue;
+		}
+		const float Interval = bIsFar ? EachActor.FarOutFovInterval : EachActor.BaseTickInterval;
+		EachActor.TickingActor->SetActorTickInterval(Interval);
+		if (bIsInRemoteView)
+		{
+			// With the cooldown: a tank that is looked at from now on must not first sit out its old, long wait.
+			EachActor.TickingActor->PrimaryActorTick.UpdateTickIntervalAndCoolDown(Interval);
+		}
+	}
+}
+
 void URTSTankOptimizer::DetermineOwnerOptimization(AActor* ValidOwner)
 {
 	using DeveloperSettings::Optimization::Tank::OutOfFOVFar_TankTickInterval;

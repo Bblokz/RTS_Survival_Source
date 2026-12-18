@@ -87,6 +87,16 @@ bool FRTSNetMoveBatchWriter::TryAppendEntry(const uint8* EntryBytes, const int32
 	return true;
 }
 
+bool FRTSNetMoveBatchWriter::TryAppendRosterGeneration(const uint8 WireGeneration)
+{
+	if (M_Payload.Num() != FRTSNetMoveBatch::HeaderBytes || M_NumEntries != 0)
+	{
+		return false;
+	}
+	M_Payload.Add(WireGeneration);
+	return true;
+}
+
 bool FRTSNetMoveBatchReader::TryRead(const uint8* Payload, const int32 NumPayloadBytes,
                                      FRTSNetBatchHeader& OutHeader, const uint8*& OutEntryBytes,
                                      int32& OutNumEntryBytes)

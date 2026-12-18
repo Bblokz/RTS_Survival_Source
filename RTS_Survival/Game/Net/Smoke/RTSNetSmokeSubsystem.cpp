@@ -22,6 +22,7 @@
 #include "RTSNetSmokeGateProbes.h"
 #include "RTSNetSmokeLogCounter.h"
 #include "RTSNetSmokeStateProbes.h"
+#include "RTSNetSmokeSquadDrive.h"
 #include "RTSNetSmokeVehicleDrive.h"
 #include "RTSNetSmokeWorldReader.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -525,6 +526,7 @@ void URTSNetSmokeSubsystem::TickRunning()
 	const double NowSeconds = FPlatformTime::Seconds();
 	TickShots(NowSeconds);
 	RTSNetSmoke::TickVehicleDrive(GetWorld(), bM_IsHost, NowSeconds);
+	RTSNetSmoke::TickSquadDrive(GetWorld(), bM_IsHost, NowSeconds);
 	if (NowSeconds - M_LastDigestRealSeconds >= DigestIntervalSeconds)
 	{
 		M_LastDigestRealSeconds = NowSeconds;

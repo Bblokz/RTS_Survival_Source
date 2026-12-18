@@ -10,6 +10,7 @@
 #include "HAL/PlatformTime.h"
 #include "RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Units/SquadController.h"
 
 namespace RTSNetMatchBootstrapPrivate
 {
@@ -31,6 +32,12 @@ void URTSNetMatchBootstrap::Deinitialize()
 		FGameModeEvents::OnGameModePostLoginEvent().Remove(M_PostLoginHandle);
 	}
 	M_PostLoginHandle.Reset();
+	UWorld* const MapSquadWorld = M_MapSquadWorld.Get();
+	if (MapSquadWorld != nullptr && M_ActorDestroyedHandle.IsValid())
+	{
+		MapSquadWorld->RemoveOnActorDestroyedHandler(M_ActorDestroyedHandle);
+	}
+	M_ActorDestroyedHandle.Reset();
 	Super::Deinitialize();
 }
 
@@ -51,6 +58,9 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 	{
 		return;
 	}
+	// From the host's own login on, which is the first of a match: a client that joins later must be told which
+	// squads of the map are gone by then.
+	WatchMapSquadsOf(*World);
 	// The host's own player logs in too; only a player behind a connection gets a channel.
 	if (Cast<UNetConnection>(NewPlayer->Player) == nullptr)
 	{
@@ -65,6 +75,40 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 		return;
 	}
 	Channel->InitHostClock(GetOrStartHostClock(*World), RTSNetMatchBootstrapPrivate::MatchClockEpoch);
+}
+
+void URTSNetMatchBootstrap::WatchMapSquadsOf(UWorld& World)
+{
+	if (M_MapSquadWorld.Get() == &World)
+	{
+		return;
+	}
+	UWorld* const PreviousWorld = M_MapSquadWorld.Get();
+	if (PreviousWorld != nullptr && M_ActorDestroyedHandle.IsValid())
+	{
+		PreviousWorld->RemoveOnActorDestroyedHandler(M_ActorDestroyedHandle);
+	}
+	M_MapSquadWorld = &World;
+	M_RemovedMapSquadNames.Reset();
+	M_ActorDestroyedHandle = World.AddOnActorDestroyedHandler(
+		FOnActorDestroyed::FDelegate::CreateUObject(this, &URTSNetMatchBootstrap::OnWorldActorDestroyed));
+}
+
+void URTSNetMatchBootstrap::OnWorldActorDestroyed(AActor* DestroyedActor)
+{
+	// Only a squad that came with the map: a client has its own copy of exactly those.
+	const bool bIsSquadOfMap = DestroyedActor != nullptr && DestroyedActor->IsNetStartupActor()
+		&& DestroyedActor->IsA(ASquadController::StaticClass());
+	if (bIsSquadOfMap)
+	{
+		M_RemovedMapSquadNames.AddUnique(DestroyedActor->GetName());
+	}
+}
+
+const TArray<FString>& URTSNetMatchBootstrap::GetRemovedMapSquadNames(const UWorld* World) const
+{
+	static const TArray<FString> NoNames;
+	return World != nullptr && M_MapSquadWorld.Get() == World ? M_RemovedMapSquadNames : NoNames;
 }
 
 double URTSNetMatchBootstrap::GetOrStartHostClock(UWorld& World)
