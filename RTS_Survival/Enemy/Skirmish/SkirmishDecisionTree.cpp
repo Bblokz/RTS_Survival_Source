@@ -86,6 +86,14 @@ namespace
 		return Spec;
 	}
 
+	// An option that raids harvesters more (or less) often than its personality.
+	FOptionSpec WithRaids(FOptionSpec Spec, const float RaidChance)
+	{
+		Spec.AttackStyle.bOverrideRaids = true;
+		Spec.AttackStyle.RaidChance = RaidChance;
+		return Spec;
+	}
+
 	// ------------------------------------------------------------------
 	// Fixed cores and tempo ranges
 	// ------------------------------------------------------------------
@@ -178,10 +186,10 @@ namespace
 			                  {RaidResources(), 2.f, EFocus::LightTanks, ESpecialty::GeneralPurpose},
 			                  {FlankHeavies(), 1.f, EFocus::Infantry, ESpecialty::AntiTank}},
 			                 {}}, 2, 5, 15.f),
-			WithAttackStyle({TEXT("Harvester hunters"),
-			                 {{RaidResources(), 3.5f, EFocus::LightTanks, ESpecialty::GeneralPurpose},
-			                  LightRaidSpec(0.5f), {FlankHeavies(), 1.5f, EFocus::LightTanks, ESpecialty::AntiTank}},
-			                 {}}, 2, 4, 20.f),
+			WithRaids(WithAttackStyle({TEXT("Harvester hunters"),
+			                           {{RaidResources(), 3.5f, EFocus::LightTanks, ESpecialty::GeneralPurpose},
+			                            LightRaidSpec(0.5f), {FlankHeavies(), 1.5f, EFocus::LightTanks, ESpecialty::AntiTank}},
+			                           {}}, 2, 4, 20.f), 0.95f),
 		};
 	}
 
@@ -339,6 +347,9 @@ FSkirmishAttackStyle SkirmishDecisionTree::ClampAttackStyle(const ESkirmishPerso
 	Clamped.bOverrideSplitAttacks = Style.bOverrideSplitAttacks;
 	Clamped.MaxAttackProngs = Style.MaxAttackProngs;
 	Clamped.SplitAttackChance = Style.SplitAttackChance;
+	// Raids have no range per personality either; Turtle and New To RTS never raid whatever the option says.
+	Clamped.bOverrideRaids = Style.bOverrideRaids;
+	Clamped.RaidChance = Style.RaidChance;
 	return Clamped;
 }
 

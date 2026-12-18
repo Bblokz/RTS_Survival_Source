@@ -2024,6 +2024,13 @@ void ACPPGameState::InitAllGameFlameWeapons()
 	RoofShrapnel.BaseDamage = 38.f;
 	RoofShrapnel.ReloadSpeed = 5.f;
 	M_TPlayerWeaponDataHashMap.Add(RoofShrapnel.WeaponName, RoofShrapnel);
+	// Twin roof cannon (King Tiger, Jagdpanther): longer reach; the two barrels fire in turn, so a volley every 2.5 s.
+	// Placeholder balance, not yet agreed with the owner.
+	FWeaponData HeavyRoofShrapnel = RoofShrapnel;
+	HeavyRoofShrapnel.WeaponName = EWeaponName::HeavyRoofShrapnel;
+	HeavyRoofShrapnel.Range = 1250.f;
+	HeavyRoofShrapnel.ReloadSpeed = 2.5f;
+	M_TPlayerWeaponDataHashMap.Add(HeavyRoofShrapnel.WeaponName, HeavyRoofShrapnel);
 
 	// ROKS-3: Soviet backpack flamethrower; reaches a little further than the Flamm 15, slightly less damage.
 	WeaponData = {};
@@ -10022,6 +10029,8 @@ void ACPPGameState::InitAllGameBxpData()
 	BxpData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(T2BxpBunkerHealth, 10);
 	BxpData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(BxpData.Health);
 	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusLongCamoBunker, BxpData);
+	// The skirmish AI's fuel depot is the same bunker with a fuel crane beside it.
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusFuelDepot, BxpData);
 
 
 	// -----------------------------------------------------------------------

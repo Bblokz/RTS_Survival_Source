@@ -35,7 +35,8 @@ bool USkirmishDefenseLineTestSubsystem::ShouldCreateSubsystem(UObject* Outer) co
 #if RTS_WITH_MAP_TESTS
 	const UWorld* World = Cast<UWorld>(Outer);
 	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrench"))
-		|| FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrenchCrane")));
+		|| FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrenchCrane"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrenchMan")));
 #else
 	return false;
 #endif
@@ -55,6 +56,8 @@ namespace SkirmishDefenseLineFixture
 	constexpr double ReadinessDelay = 5.0;
 	constexpr double StartTimeout = 30.0;
 	constexpr double ScenarioTimeout = 600.0;
+	// -SkirmishTrenchMan runs its manning phases after the lines are dug.
+	constexpr double TrenchManScenarioTimeout = 800.0;
 	constexpr double ObjectiveCheckInterval = 1.0;
 	constexpr double StatusInterval = 20.0;
 	constexpr float TimeDilation = 4.f;
@@ -76,6 +79,12 @@ namespace SkirmishDefenseLineFixture
 	bool IsCraneMode()
 	{
 		return FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrenchCrane"));
+	}
+
+	/** -SkirmishTrenchMan: after the lines, the AI's infantry must man them against an attacker. */
+	bool IsTrenchManMode()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("SkirmishTrenchMan"));
 	}
 
 	bool IsBunker(const EBuildingExpansionType Type)
@@ -369,6 +378,19 @@ void USkirmishDefenseLineTestSubsystem::Tick(float DeltaSeconds)
 	if (not M_HardFailure.IsEmpty())
 	{
 		Finish(false, M_HardFailure);
+	}
+	else if (IsTrenchManMode())
+	{
+		FString ManningReason;
+		const int32 ManningVerdict = UpdateTrenchManning(bPassed, ManningReason);
+		if (ManningVerdict != 0)
+		{
+			Finish(ManningVerdict > 0, ManningReason);
+		}
+		else if (Now - M_ScenarioStartTime > TrenchManScenarioTimeout)
+		{
+			Finish(false, TEXT("trench_man_timeout"));
+		}
 	}
 	else if (bPassed)
 	{

@@ -8,6 +8,7 @@
 #include "TimerManager.h"
 #include "FuelDeliveryNodeComponent.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -15,6 +16,7 @@
 #include "RTS_Survival/Missions/MissionProps/FuelCrane/MissionFuelCrane.h"
 #include "RTS_Survival/Missions/MissionProps/FuelTruck/MissionFuelTruckSetup.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -38,6 +40,8 @@ namespace FuelDeliveryDepotPrivate
 	// No async spawner yet: try again this often, and report it only after this many tries.
 	constexpr float SpawnerRetrySeconds = 3.f;
 	constexpr int32 SpawnerWaitsBeforeError = 20;
+	// A building under construction is checked this often until it stands.
+	constexpr float WaitForBuildingIntervalSeconds = 1.f;
 
 }
 
@@ -48,6 +52,34 @@ void UFuelDeliveryDepotComponent::ConfigureBuildingSupply(const TSoftClassPtr<AA
 	bM_BuildingSupply = true;
 	TruckClass = SupplyTruck;
 	ApproachDistance = 0.f;
+}
+
+void UFuelDeliveryDepotComponent::ConfigureAutonomousSupply(FTruckHomeProvider TruckHomeProvider)
+{
+	bM_KeepTrucksOutOfAIPools = true;
+	M_TruckHomeProvider = MoveTemp(TruckHomeProvider);
+}
+
+FTransform UFuelDeliveryDepotComponent::GetTruckHomeTransform() const
+{
+	if (M_TruckHomeOverride.IsSet())
+	{
+		return M_TruckHomeOverride.GetValue();
+	}
+	if (not M_SpawnNode.IsValid())
+	{
+		return IsValid(GetOwner()) ? GetOwner()->GetActorTransform() : FTransform::Identity;
+	}
+	return FTransform(FRotator(0.f, M_SpawnNode->GetComponentRotation().Yaw, 0.f), M_SpawnNode->GetComponentLocation());
+}
+
+TOptional<FVector> UFuelDeliveryDepotComponent::GetTruckRouteGoal() const
+{
+	if (not M_ParkNode.IsValid())
+	{
+		return {};
+	}
+	return ApproachDistance > 0.f ? GetApproachLocation() : M_ParkNode->GetComponentLocation();
 }
 
 UFuelDeliveryDepotComponent::UFuelDeliveryDepotComponent()
@@ -73,6 +105,54 @@ void UFuelDeliveryDepotComponent::BeginPlay()
 	{
 		return;
 	}
+	if (not GetIsOwnerStanding())
+	{
+		BeginPlay_WaitUntilOwnerStands();
+		return;
+	}
+	StartDeliveries();
+}
+
+bool UFuelDeliveryDepotComponent::GetIsOwnerStanding() const
+{
+	const ABuildingExpansion* const Building = Cast<ABuildingExpansion>(GetOwner());
+	// Placed in a level or spawned finished: such buildings keep their initial (standing) status.
+	return not IsValid(Building) or Building->GetIsStanding();
+}
+
+void UFuelDeliveryDepotComponent::BeginPlay_WaitUntilOwnerStands()
+{
+	UWorld* const World = GetWorld();
+	if (World == nullptr)
+	{
+		return;
+	}
+	TWeakObjectPtr<UFuelDeliveryDepotComponent> WeakThis(this);
+	World->GetTimerManager().SetTimer(M_WaitForBuildingTimer, FTimerDelegate::CreateWeakLambda(this, [WeakThis]()
+	{
+		if (not WeakThis.IsValid())
+		{
+			return;
+		}
+		UFuelDeliveryDepotComponent* const Depot = WeakThis.Get();
+		const bool bOwnerLost = not RTSFunctionLibrary::RTSIsValid(Depot->GetOwner());
+		if (not bOwnerLost and not Depot->GetIsOwnerStanding())
+		{
+			return;
+		}
+		if (UWorld* const DepotWorld = Depot->GetWorld())
+		{
+			DepotWorld->GetTimerManager().ClearTimer(Depot->M_WaitForBuildingTimer);
+		}
+		if (not bOwnerLost)
+		{
+			Depot->StartDeliveries();
+		}
+	}), FuelDeliveryDepotPrivate::WaitForBuildingIntervalSeconds, true);
+}
+
+void UFuelDeliveryDepotComponent::StartDeliveries()
+{
 	if (not BeginPlay_FindNodes())
 	{
 		return;
@@ -85,11 +165,25 @@ void UFuelDeliveryDepotComponent::BeginPlay()
 	StartUpdates();
 }
 
+void UFuelDeliveryDepotComponent::PickTruckHome()
+{
+	if (not M_TruckHomeProvider)
+	{
+		return;
+	}
+	const TOptional<FTransform> Home = M_TruckHomeProvider(*this);
+	if (Home.IsSet())
+	{
+		M_TruckHomeOverride = Home;
+	}
+}
+
 void UFuelDeliveryDepotComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (UWorld* const World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_UpdateTimer);
+		World->GetTimerManager().ClearTimer(M_WaitForBuildingTimer);
 	}
 	if (M_Crane.IsValid())
 	{
@@ -99,6 +193,7 @@ void UFuelDeliveryDepotComponent::EndPlay(const EEndPlayReason::Type EndPlayReas
 	if (EndPlayReason == EEndPlayReason::Destroyed)
 	{
 		HandTruckHomeAfterDepotRemoved();
+		BringDownCraneWithDepot();
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -255,6 +350,7 @@ void UFuelDeliveryDepotComponent::OnDepotLost()
 	{
 		M_Crane->StopUnloading();
 	}
+	BringDownCraneWithDepot();
 	SetState(EFuelDeliveryState::Stopped);
 	if (bTruckOut)
 	{
@@ -262,6 +358,15 @@ void UFuelDeliveryDepotComponent::OnDepotLost()
 		// DriveHome sets the driving state; deliveries are over, so keep the stopped state for the way home.
 		M_State = EFuelDeliveryState::Stopped;
 	}
+}
+
+void UFuelDeliveryDepotComponent::BringDownCraneWithDepot()
+{
+	if (not bM_KeepTrucksOutOfAIPools or not RTSFunctionLibrary::RTSIsValidWeak(M_Crane))
+	{
+		return;
+	}
+	M_Crane->OnUnitDies(ERTSDeathType::Kinetic);
 }
 
 bool UFuelDeliveryDepotComponent::GetIsTruckAlive() const
@@ -320,8 +425,10 @@ void UFuelDeliveryDepotComponent::SpawnTruck()
 		return;
 	}
 	SetState(EFuelDeliveryState::SpawningTruck);
+	PickTruckHome();
+	const FTransform TruckHome = GetTruckHomeTransform();
 	// Nodes are dragged around by hand: put the truck on the ground under (or over) the spawn node.
-	FVector SpawnLocation = M_SpawnNode->GetComponentLocation();
+	FVector SpawnLocation = TruckHome.GetLocation();
 	FHitResult GroundHit;
 	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(FuelDeliverySpawnGround), false, GetOwner());
 	if (GetWorld()->LineTraceSingleByChannel(GroundHit, SpawnLocation + FVector(0.f, 0.f, SpawnGroundTraceCm),
@@ -331,7 +438,7 @@ void UFuelDeliveryDepotComponent::SpawnTruck()
 		SpawnLocation.Z = GroundHit.ImpactPoint.Z + SpawnLiftCm;
 	}
 	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
-	const FRotator SpawnRotation(0.f, M_SpawnNode->GetComponentRotation().Yaw, 0.f);
+	const FRotator SpawnRotation(0.f, TruckHome.Rotator().Yaw, 0.f);
 	TWeakObjectPtr<UFuelDeliveryDepotComponent> WeakThis(this);
 	const bool bStarted = Spawner->AsyncSpawnClassAtLocation(
 		TruckClass, FTrainingOption(), SpawnLocation, this, 0,
@@ -371,7 +478,7 @@ void UFuelDeliveryDepotComponent::OnTruckSpawnedCallback(AActor* SpawnedTruck)
 		ScheduleNextTruck(RespawnAfterDestroyedSeconds);
 		return;
 	}
-	if (bM_BuildingSupply)
+	if (bM_BuildingSupply or bM_KeepTrucksOutOfAIPools)
 	{
 		SpawnedTruck->Tags.AddUnique(SupplyTruckTag);
 	}
@@ -449,8 +556,8 @@ void UFuelDeliveryDepotComponent::IssueOrderForState()
 		IssueMoveOrder(GetParkOrderLocation(), ParkRotation, true);
 		break;
 	default:
-		IssueMoveOrder(M_SpawnNode->GetComponentLocation(),
-		               FRotator(0.f, M_SpawnNode->GetComponentRotation().Yaw + 180.f, 0.f), false);
+		IssueMoveOrder(GetTruckHomeTransform().GetLocation(),
+		               FRotator(0.f, GetTruckHomeTransform().Rotator().Yaw + 180.f, 0.f), false);
 		break;
 	}
 }
@@ -477,7 +584,7 @@ bool UFuelDeliveryDepotComponent::GetHasReachedGoal() const
 		}
 	default:
 		{
-			const float DistanceHome = FVector::Dist2D(TruckLocation, M_SpawnNode->GetComponentLocation());
+			const float DistanceHome = FVector::Dist2D(TruckLocation, GetTruckHomeTransform().GetLocation());
 			return DistanceHome <= (bIsStoppedAfterRetries
 				                        ? HomeArrivalTolerance * LooseHomeArrivalFactor
 				                        : HomeArrivalTolerance);
@@ -717,7 +824,7 @@ void UFuelDeliveryDepotComponent::HandTruckHomeAfterDepotRemoved()
 	{
 		return;
 	}
-	const FVector Home = M_SpawnNode->GetComponentLocation();
+	const FVector Home = GetTruckHomeTransform().GetLocation();
 	const float ArrivalTolerance = HomeArrivalTolerance;
 	const double GiveUpSeconds = World->GetTimeSeconds() + MaxLegSeconds;
 	const TWeakObjectPtr<AActor> WeakTruck(Truck);

@@ -387,6 +387,7 @@ void USkirmishScoutingComponent::BeginPlay()
 		UpdateIntervalSeconds, true, FirstUpdateDelaySeconds);
 #if RTS_WITH_MAP_TESTS
 	bM_ForceSplitAttacks = FParse::Param(FCommandLine::Get(), TEXT("SkirmishForceSplitAttacks"));
+	bM_ForceRaids = FParse::Param(FCommandLine::Get(), TEXT("SkirmishForceRaids"));
 #endif
 }
 
@@ -444,18 +445,23 @@ void USkirmishScoutingComponent::UpdateScouting()
 	ObserveStructures(*UnitManager, Controller->GetControlledPlayer());
 	// Before the base defence hold: groups gathering at the enemy base are far from home and must still go in.
 	UpdateStagedAttack(*Controller);
+	// Also while the base defence holds units home: a wave losing its fight far away must still be called back.
+	UpdateTrackedWaves(*Controller);
+	// Also during a defence: repaired vehicles must get back into the pool, and the reserve keeps its raiders.
+	UpdateHeldUnits(*Controller);
 	if (GetIsBaseDefenseHoldingUnits(*Controller))
 	{
 		return;
 	}
 	DispatchScout(*Controller);
-	if (GetWorld()->GetTimeSeconds() < M_NextAttackTime)
+	if (GetWorld()->GetTimeSeconds() >= M_NextAttackTime)
 	{
-		return;
+		AActor* BestTarget = nullptr;
+		const FKnownStructure* const BestObservation = FindNearestKnownStructure(Controller->GetActorLocation(), BestTarget);
+		TrySendWave(*Controller, BestTarget, BestObservation);
 	}
-	AActor* BestTarget = nullptr;
-	const FKnownStructure* const BestObservation = FindNearestKnownStructure(Controller->GetActorLocation(), BestTarget);
-	TrySendWave(*Controller, BestTarget, BestObservation);
+	// After the wave: a wave that leaves now takes its units first; its own raid roll pushes this one back.
+	TryRaidBetweenWaves(*Controller, GetAttackTiming(*Controller).Minimum);
 }
 
 void USkirmishScoutingComponent::TrySendWave(const ASkirmishEnemyController& Controller, AActor* NearestTarget,
@@ -479,11 +485,21 @@ void USkirmishScoutingComponent::TrySendWave(const ASkirmishEnemyController& Con
 	{
 		return;
 	}
+	// Before wave saving: a wave too weak for its target waits here, so saving is not rolled again every update.
+	int32 JudgedUnits = 0;
+	float RequiredValue = 0.f;
+	if (bHasTarget && not TryJudgeWave(Controller, NearestTarget, Observation, JudgedUnits, RequiredValue))
+	{
+		return;
+	}
 	// A wave already waiting for the units of a split attack is not held a second time by wave saving.
 	if (bM_IsLobbyMatch && not M_SplitHold.bActive && not TryApplyWaveSaving(Controller, Timing))
 	{
 		return;
 	}
+	// The strength check only ever grows the group: saving and the personality's own size still apply.
+	Timing.Minimum = FMath::Max(Timing.Minimum, JudgedUnits);
+	Timing.Maximum = FMath::Max(Timing.Maximum, JudgedUnits);
 	if (not bHasTarget)
 	{
 		if (DispatchSearchPatrol(Controller, Timing))
@@ -491,6 +507,12 @@ void USkirmishScoutingComponent::TrySendWave(const ASkirmishEnemyController& Con
 			OnWaveSent(Controller, Timing);
 		}
 		return;
+	}
+	// Light vehicles leave for a harvester first, but only when the main wave keeps its group and its strength. A
+	// wave already waiting for its split groups rolled its raid when it started waiting.
+	if (not M_SplitHold.bActive)
+	{
+		TrySendRaid(Controller, Timing.Minimum, RequiredValue);
 	}
 	const ESkirmishSplitSend SplitSend = TrySendSplitAttack(Controller, *NearestTarget, Timing, UnmassedMinimum);
 	if (SplitSend == ESkirmishSplitSend::Held)
@@ -605,7 +627,7 @@ bool USkirmishScoutingComponent::DispatchSplitAttack(const ASkirmishEnemyControl
 	TArray<AActor*> Group;
 	// A saved wave keeps its saved size: splitting never makes a wave smaller than it would have been.
 	SkirmishUnitOrders::TryTakeGroupFromPool(*DirectControl, Player, FMath::Max(UnitsNeeded, Timing.Minimum),
-	                                         Timing.Maximum, Group);
+	                                         Timing.Maximum, Group, GetShouldKeepRaidersBack(Controller));
 	FSkirmishStagedAttack Attack;
 	FString Refusals;
 	const bool bPlanned = Group.Num() >= UnitsNeeded
@@ -801,6 +823,17 @@ void USkirmishScoutingComponent::LaunchStagedAttack(const ASkirmishEnemyControll
 		{
 			continue;
 		}
+		TArray<AActor*> ProngUnits;
+		for (const TWeakObjectPtr<AActor>& WeakUnit : Prong.Units)
+		{
+			if (AActor* const Unit = WeakUnit.Get(); IsValid(Unit))
+			{
+				ProngUnits.Add(Unit);
+			}
+		}
+		const FKnownStructure* const Known = M_KnownStructures.Find(Prong.Target);
+		TrackWave(ProngUnits, Target->GetName(), Known ? Known->LastSeenLocation : Prong.TargetLocation,
+		          ESkirmishWaveJob::Assault);
 		OrdersIssued += ProngOrders;
 		TargetsAttacked.Add(Target);
 		M_AttackTargetPlayers |= FRTSPlayers::GetPlayerBit(FRTSPlayers::GetOwningPlayerOfActor(Target));
@@ -938,6 +971,7 @@ void USkirmishScoutingComponent::OnWaveSent(const ASkirmishEnemyController& Cont
 	const FSkirmishAttackTiming& Timing)
 {
 	++M_WavesSent;
+	OnJudgedWaveSent();
 	if (not M_Massing.bActive)
 	{
 		return;
@@ -1012,7 +1046,7 @@ bool USkirmishScoutingComponent::DispatchSearchPatrol(const ASkirmishEnemyContro
 	}
 	TArray<AActor*> Group;
 	if (not SkirmishUnitOrders::TryTakeGroupFromPool(*DirectControl, Controller.GetControlledPlayer(), Timing.Minimum,
-	                                                 Timing.Maximum, Group))
+	                                                 Timing.Maximum, Group, GetShouldKeepRaidersBack(Controller)))
 	{
 		LogAttackWait(Controller, *DirectControl, TEXT("search"), Timing.Minimum);
 		return false;
@@ -1049,6 +1083,7 @@ bool USkirmishScoutingComponent::DispatchSearchPatrol(const ASkirmishEnemyContro
 	}
 	++M_SearchPatrolCount;
 	M_NextAttackTime = GetWorld()->GetTimeSeconds() + Timing.Cooldown;
+	TrackWave(Group, FString::Printf(TEXT("search_%s"), Source), Destination, ESkirmishWaveJob::Assault);
 	UE_LOG(LogTemp, Display,
 	       TEXT("RTS_SKIRMISH_ATTACK player=%d kind=search source=%s units=%d dest=(%.0f,%.0f) next_in=%.0fs refused=%s"),
 	       Controller.GetControlledPlayer(), Source, OrdersIssued, Destination.X, Destination.Y, Timing.Cooldown, *Refusals);
@@ -1117,15 +1152,25 @@ void USkirmishScoutingComponent::ObserveStructures(const UGameUnitManager& UnitM
 			M_KnownStructures.Remove(Structure);
 			return;
 		}
-		M_KnownStructures.Add(Structure, {Structure->GetActorLocation(), true});
+		const ABuildingExpansion* const Expansion = Cast<ABuildingExpansion>(Structure);
+		const float DefenseValue = IsValid(Expansion)
+			                           ? SkirmishAttackJudgement::GetDefenseValue(Expansion->GetAllWeapons().Num())
+			                           : 0.f;
+		M_KnownStructures.Add(Structure, {Structure->GetActorLocation(), true, DefenseValue});
+	};
+	const auto IsSeen = [&Vision](const FVector& Location)
+	{
+		return IsInVision(Location, Vision);
 	};
 
+	ForgetStaleHostileUnits();
 	for (int32 Opponent = RTSPlayers::HumanPlayer; Opponent <= RTSPlayers::MaxPlayers; ++Opponent)
 	{
 		if (not FRTSPlayers::IsPlayerInMask(Opponent, HostilePlayers))
 		{
 			continue;
 		}
+		ObserveHostileUnits(UnitManager, Opponent, IsSeen);
 		for (ABuildingExpansion* Expansion : UnitManager.GetPlayerBxps(Opponent))
 		{
 			Observe(Expansion, true);
@@ -1285,7 +1330,7 @@ bool USkirmishScoutingComponent::DispatchAttack(const ASkirmishEnemyController& 
 	const FString TargetName = Target.GetName();
 	TArray<AActor*> Group;
 	if (not SkirmishUnitOrders::TryTakeGroupFromPool(*DirectControl, Controller.GetControlledPlayer(), Timing.Minimum,
-	                                                 Timing.Maximum, Group))
+	                                                 Timing.Maximum, Group, GetShouldKeepRaidersBack(Controller)))
 	{
 		LogAttackWait(Controller, *DirectControl, TEXT("structure"), Timing.Minimum);
 		return false;
@@ -1302,6 +1347,7 @@ bool USkirmishScoutingComponent::DispatchAttack(const ASkirmishEnemyController& 
 	M_AttackOrderCount += OrdersIssued;
 	M_AttackTargetPlayers |= FRTSPlayers::GetPlayerBit(TargetPlayer);
 	M_NextAttackTime = GetWorld()->GetTimeSeconds() + Timing.Cooldown;
+	TrackWave(Group, TargetName, LastSeenLocation, ESkirmishWaveJob::Assault);
 	UE_LOG(LogTemp, Display,
 	       TEXT("RTS_SKIRMISH_ATTACK player=%d kind=structure target=%s visible=%d units=%d at=(%.0f,%.0f) next_in=%.0fs refused=%s"),
 	       Controller.GetControlledPlayer(), *TargetName, VisibleTarget.IsValid() ? 1 : 0, OrdersIssued,

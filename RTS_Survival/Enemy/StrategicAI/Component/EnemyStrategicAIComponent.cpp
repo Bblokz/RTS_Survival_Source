@@ -172,6 +172,19 @@ FEnemyStrategicTrainingState& UEnemyStrategicAIComponent::GetEditableEnemyTraini
 	return M_TrainingState;
 }
 
+bool UEnemyStrategicAIComponent::GetCanTrainTankOfFocus(const EAITrainingFocus Focus) const
+{
+	TArray<ETankSubtype> AvailableTankSubtypes;
+	TArray<ESquadSubtype> AvailableSquadSubtypes;
+	Training_CollectAvailableTrainingOptions(AvailableTankSubtypes, AvailableSquadSubtypes);
+	FEnemyStrategicTrainingSelection Selection;
+	Selection.Focus = Focus;
+	return AvailableTankSubtypes.ContainsByPredicate([this, &Selection](const ETankSubtype TankSubtype)
+	{
+		return Training_GetDoesTankFitSelection(TankSubtype, Selection);
+	});
+}
+
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 void UEnemyStrategicAIComponent::ShippingTest_RunTrainingPressureThinkStep()
 {
@@ -2598,7 +2611,10 @@ void UEnemyStrategicAIComponent::EnemyGlobalAbility_ThinkStep()
 		return;
 	}
 
-	GlobalAbilitiesManager->TryExecuteAbilityAtLocation(AbilityToExecute, TargetLocation);
+	if (GlobalAbilitiesManager->TryExecuteAbilityAtLocation(AbilityToExecute, TargetLocation))
+	{
+		M_EnemyController.Get()->OnEnemyGlobalAbilityExecuted(*AbilityToExecute, TargetLocation);
+	}
 }
 
 bool UEnemyStrategicAIComponent::TryPickEnemyGlobalAbilityAndTarget(
@@ -2655,6 +2671,8 @@ bool UEnemyStrategicAIComponent::TryPickEnemyGlobalAbilityAndTarget(
 			GetHeavyCarpetBombingTargetLocations(),
 			&UEnemyStrategicAIComponent::IsEnemyHeavyCarpetBombingAbility);
 	}
+	// The kind of AI has the last word (skirmish: unlock minutes, target kinds, recon targets).
+	M_EnemyController.Get()->FilterEnemyGlobalAbilityOptions(AvailableAbilities, AbilityTargetPairs);
 
 	if (AbilityTargetPairs.IsEmpty())
 	{

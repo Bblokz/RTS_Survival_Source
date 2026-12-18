@@ -94,6 +94,26 @@ Blueprint events on the component: `OnTruckSpawned`, `OnTruckUnloaded(Truck, Tra
 `OnTruckDespawned`, `OnTruckDestroyed`. Getters: `GetDeliveryState`, `GetTruck`, `GetCrane`, `GetCompletedDeliveries`,
 `GetTotalTrainingPointsGranted`.
 
+### Under construction
+
+On a building that is still being built (`ABuildingExpansion::GetIsStanding` false), the component waits. Once the
+building stands, it raises the crane and sends the first truck `FirstTruckDelaySeconds` later. A depot placed in a
+level, or spawned finished, stands from the start. The skirmish AI builds its depot through construction, so the crane
+only appears with the finished bunker.
+
+### Autonomous supply (skirmish AI)
+
+`ConfigureAutonomousSupply(Provider)` changes two things:
+- Every truck carries `SkirmishSupplyTruck`, so the AI's unit pools never take it.
+- Before each truck, the provider picks the truck's home, where it appears and where it disappears. An unset pick keeps
+  the last home, or else the `FuelTruckSpawnNode`.
+
+The skirmish AI's `Rus_BXP_FuelDepot` (type `BTX_RusFuelDepot`) uses this. Its home is a reachable point near the map
+edge behind the AI's base (`SkirmishFuelDepot.cpp`). The Blueprint is a copy of the long camo bunker with this
+component and the same three nodes, made by `Source/Tools/FuelDelivery/build_skirmish_fuel_depot_bp.py`. It is a copy
+and not a child because the long bunker's own graph sets the expansion type. See
+[Skirmish AI](../EnemyAI/SkirmishAI.md#construction-and-economy).
+
 ## Using it on another building
 
 Add a `FuelDeliveryDepot` component and three `FuelDeliveryNode` components to any AI-owned actor Blueprint whose

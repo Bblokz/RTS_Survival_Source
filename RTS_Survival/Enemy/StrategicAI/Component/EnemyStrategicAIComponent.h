@@ -216,6 +216,8 @@ public:
 	bool GetIsAllowedBuilding() const;
 	FStrategicAIBlackboard& GetEditableStrategicAIBlackboard();
 	FEnemyStrategicTrainingState& GetEditableEnemyTrainingState();
+	/** @return Whether a vehicle of this family is unlocked and trainable now; pressure on a family with none is wasted. */
+	bool GetCanTrainTankOfFocus(EAITrainingFocus Focus) const;
 	void RegisterDroppedUnitWithBlackboardWhenReady(AActor* DroppedUnit);
 
 	/** Points of a unit a building trainer dropped before it trained go back to the AI. */

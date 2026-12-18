@@ -28,10 +28,15 @@ public:
 	 */
 	void StartVision(const float VisionRadius, const float Seconds, const uint8 OwningPlayer);
 
+	/** @return The player the bubble gives vision to (the skirmish AI's perception looks through its own). */
+	uint8 GetOwningPlayer() const { return M_OwningPlayer; }
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	UPROPERTY()
 	TObjectPtr<UFowComp> M_FowComponent;
+
+	uint8 M_OwningPlayer = 0;
 };

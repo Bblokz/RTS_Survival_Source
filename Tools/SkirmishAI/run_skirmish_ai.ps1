@@ -2,7 +2,7 @@
 param(
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame-Cmd.exe',
 	[string]$Project = (Resolve-Path "$PSScriptRoot\..\..\..\RTS_Survival.uproject"),
-	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'ColdMortar', 'AirDropField', 'HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Split', 'Hunt', 'Perception', 'Showcase', 'WallTurrets', 'FlameTurrets', 'WallPlatforms')] [string]$Suite = 'All',
+	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'TrenchMan', 'ColdMortar', 'AirDropField', 'FuelDepot','HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Split', 'Judgement', 'Hunt', 'Perception', 'Abilities', 'Showcase', 'WallTurrets', 'FlameTurrets', 'WallPlatforms')] [string]$Suite = 'All',
 	# Showcase: the skirmish map (short name) whose AI base is pictured, the game speed and the checkpoints (game seconds).
 	[string]$ShowcaseMap = 'SK_Domruine',
 	[float]$ShowcaseSpeed = 5,
@@ -131,6 +131,17 @@ if ($Suite -in @('TrenchCrane','All')) {
 		Select-Object -Last 14 | ForEach-Object { $_.Line }
 }
 
+# After the Trench objectives: an attacker no trench spot reaches gets attack-moves and no trench order; an attacker in
+# front of the dug line (of its trench gun when the AI set one) gets an AI squad into the trench, which holds there 30 s.
+# Not part of 'All': it plays on after the lines are dug.
+if ($Suite -eq 'TrenchMan') {
+	$Log = Invoke-SkirmishTest 'trenchman' @('-game', '-SkirmishTrenchMan', '-nullrhi')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_TRENCHMAN|RTS_SKIRMISH_BASE_DEFENSE|ENEMY_TRENCH_POSITION|RTS_SKIRMISH_TRENCH RESULT' |
+		Select-Object -Last 40 | ForEach-Object { $_.Line }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_TRENCH RESULT PASS'
+	if (-not $Result) { throw "Trench manning scenario did not meet its gameplay assertions. See $Log" }
+}
+
 # The Soviet AI builds its Cold Mortar; the mortar strikes a player defense, and falls silent once destroyed.
 # Not part of 'All': it needs the Cold Mortar assets (Source/Tools/ColdMortar) and shortens the strike times.
 if ($Suite -eq 'ColdMortar') {
@@ -144,6 +155,16 @@ if ($Suite -eq 'ColdMortar') {
 	$Frozen = Select-String -Path $Log -Pattern 'RTS_FREEZESTRIKE structures inStrike=[1-9]\d* defensesFrozen=[1-9]\d* damaged=[1-9]'
 	if (-not $Frozen) { throw "The strike did not freeze and damage the player defense. See $Log" }
 	Write-Output $Result.Line
+}
+
+# The Soviet AI builds its fuel depot after its refinery; no crane before it stands; a truck from the map edge behind
+# the base, kept out of the AI's pools, is unloaded for training points and goes home. Not part of 'All': it needs
+# Rus_BXP_FuelDepot (Source/Tools/FuelDelivery/build_skirmish_fuel_depot_bp.py).
+if ($Suite -eq 'FuelDepot') {
+	$Log = Invoke-SkirmishTest 'fueldepot' @('-game', '-SkirmishFuelDepot', '-nullrhi')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_FUELDEPOT|SKIRMISH_FUEL_DEPOT|FUEL_DELIVERY|SKIRMISH_CONSTRUCTION_TYPE_MISMATCH' | Select-Object -Last 24 | ForEach-Object { $_.Line }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_FUELDEPOT RESULT PASS'
+	if (-not $Result) { throw "Fuel depot scenario did not meet its gameplay assertions. See $Log" }
 }
 
 # The Soviet AI builds its air drop field; the field gets paratroopers and a vehicle on chains, one aircraft each,
@@ -220,15 +241,29 @@ if ($Suite -in @('Perception','All')) {
 	Write-Output $Result.Line
 }
 
+# A Soviet skirmish AI on Normal draws its global ability loadout (3 slots), flies its recon from minute 4 with aircraft
+# that belong to it, sends nothing before a slot unlocks, never strikes the human's base and sees the human through the
+# recon (USkirmishAbilityLoadoutComponent).
+if ($Suite -in @('Abilities','All')) {
+	$Log = Invoke-SkirmishTest 'abilities' @('-game', '-SkirmishAbilities', '-SkirmishDifficulty=Normal', '-SkirmishAbilitySeed=7', '-nullrhi')
+	Select-String -Path $Log -Pattern 'RTS_SKIRMISH_ABILITY_TEST|RTS_SKIRMISH_ABILITY(_LOADOUT)? player=|structure_seen' | Select-Object -Last 50 | ForEach-Object { $_.Line }
+	$Result = Select-String -Path $Log -Pattern 'RTS_SKIRMISH_ABILITY_TEST RESULT PASS'
+	if (-not $Result) { throw "Abilities scenario did not meet its gameplay assertions. See $Log" }
+	Write-Output $Result.Line
+}
+
 # A lobby-path match on a real skirmish map: the AI controller is its player's registered controller, trained units reach
 # its pool and it keeps attacking, units near its base defend it against tanks dropped beside it, and a free unit takes
 # a supply point. Not part of 'All': it plays the map for several minutes with rendering.
 # Split: the React match with a second human building group and every wave forced to split when it can.
-if ($Suite -in @('React','Split')) {
-	$ReactPattern = 'RTS_SKIRMISH_REACT_TEST|RTS_SKIRMISH_BASE_DEFENSE|RTS_SKIRMISH_SUPPLY|RTS_SKIRMISH_ATTACK|Two enemy controllers'
-	$ReactName = if ($Suite -eq 'Split') { "split-$ReactMap" } else { "react-$ReactMap" }
+# Judgement: the React match with a guarded human HQ and a human harvester; the AI must hold a wave for strength, call a
+# beaten wave home and raid the harvester with light vehicles (every wave rolls a raid).
+if ($Suite -in @('React','Split','Judgement')) {
+	$ReactPattern = 'RTS_SKIRMISH_REACT_TEST|RTS_SKIRMISH_BASE_DEFENSE|RTS_SKIRMISH_SUPPLY|RTS_SKIRMISH_ATTACK|RTS_SKIRMISH_JUDGEMENT|Two enemy controllers'
+	$ReactName = "$($Suite.ToLower())-$ReactMap"
 	$ReactArgs = @('-game', '-SkirmishReact', "-SkirmishReactMap=$ReactMap", '-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360')
 	if ($Suite -eq 'Split') { $ReactArgs += @('-SkirmishReactSplit', '-SkirmishForceSplitAttacks') }
+	if ($Suite -eq 'Judgement') { $ReactArgs += @('-SkirmishReactJudgement', '-SkirmishForceRaids') }
 	$Log = Join-Path $Root "$ReactName.log"
 	# The test exits non-zero on a failed check: its lines are printed either way.
 	try {

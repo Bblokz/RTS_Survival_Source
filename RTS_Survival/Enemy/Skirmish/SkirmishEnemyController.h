@@ -65,6 +65,11 @@ public:
 	 */
 	void SpawnStartingForce(ERTSGameDifficulty Difficulty);
 
+	// Global abilities go through USkirmishAbilityLoadoutComponent: unlock minutes, target kinds, recon targets.
+	virtual void FilterEnemyGlobalAbilityOptions(const TArray<UGlobalAbility*>& AvailableAbilities,
+	                                             TArray<TTuple<UGlobalAbility*, FVector>>& InOutOptions) const override;
+	virtual void OnEnemyGlobalAbilityExecuted(const UGlobalAbility& Ability, const FVector& TargetLocation) override;
+
 	/** Configures a deferred spawn before the controller registers with the world. */
 	void ConfigureSkirmishPlayer(int32 Player, bool bUseStrikeDivision, ESkirmishPersonality NewPersonality,
 		ESkirmishBuildFocus NewFocus, EEnemyDirector NewEnemyDirector = EEnemyDirector::DirectorOfShield);

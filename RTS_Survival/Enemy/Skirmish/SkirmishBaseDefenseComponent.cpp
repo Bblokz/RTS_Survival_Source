@@ -149,7 +149,15 @@ void USkirmishBaseDefenseComponent::UpdateDefense()
 	if (GetIsHoldingUnitsHome())
 	{
 		OrderDefenders(*UnitManager, *Controller, BaseAnchors, Threat);
+		return;
 	}
+	ReleaseTrenchHolders(TEXT("release_period"));
+}
+
+UEnemyDirectControlComponent* USkirmishBaseDefenseComponent::GetDirectControl() const
+{
+	const ASkirmishEnemyController* const Controller = Cast<ASkirmishEnemyController>(GetOwner());
+	return IsValid(Controller) ? Controller->GetEnemyDirectControlComponent() : nullptr;
 }
 
 TArray<FVector> USkirmishBaseDefenseComponent::GetBaseAnchors(const UGameUnitManager& UnitManager,
@@ -239,6 +247,8 @@ void USkirmishBaseDefenseComponent::EndAlertWhenQuiet(const int32 Player)
 		return;
 	}
 	bM_IsBaseUnderAttack = false;
+	ReleaseTrenchHolders(TEXT("alert_clear"));
+	M_TrenchRefusedSquads.Empty();
 	M_Defenders.Reset();
 	for (auto It = M_DefendOrderTimes.CreateIterator(); It; ++It)
 	{
@@ -262,15 +272,20 @@ void USkirmishBaseDefenseComponent::OrderDefenders(const UGameUnitManager& UnitM
 	const TArray<TWeakObjectPtr<AActor>> RetreatingUnits = DirectControl->GetRetreatGroupUnitsToExclude();
 	const TArray<AActor*> CombatUnits = SkirmishUnitOrders::GetCombatUnitsOfPlayer(UnitManager,
 	                                                                               Controller.GetControlledPlayer());
+	const int32 Player = Controller.GetControlledPlayer();
+	// Trench points handed out in this update: the soldiers only reserve them once their move starts.
+	// Spots of squads already holding count as taken for the whole alert, not only for this update.
+	TSet<int64> ClaimedTrenchPoints = GetHeldTrenchPoints();
 	int32 OrdersIssued = 0;
 	for (AActor* Unit : CombatUnits)
 	{
 		// A damaged vehicle on its way to repairs stays on it.
-		if (not IsValid(Unit) || RetreatingUnits.Contains(Unit) || not GetShouldOrderDefender(*Unit, BaseAnchors, Threat))
+		if (not IsValid(Unit) || RetreatingUnits.Contains(Unit) || GetKeepsHoldingTrench(*Unit, Threat)
+			|| not GetShouldOrderDefender(*Unit, BaseAnchors, Threat))
 		{
 			continue;
 		}
-		OrdersIssued += TryOrderDefender(*Unit, *DirectControl, Threat) ? 1 : 0;
+		OrdersIssued += TryOrderDefender(*Unit, *DirectControl, Threat, Player, ClaimedTrenchPoints) ? 1 : 0;
 	}
 	if (OrdersIssued == 0)
 	{
@@ -302,8 +317,13 @@ bool USkirmishBaseDefenseComponent::GetShouldOrderDefender(AActor& Unit, const T
 }
 
 bool USkirmishBaseDefenseComponent::TryOrderDefender(AActor& Unit, UEnemyDirectControlComponent& DirectControl,
-	const FSkirmishBaseThreat& Threat)
+	const FSkirmishBaseThreat& Threat, const int32 Player, TSet<int64>& InOutClaimedPoints)
 {
+	if (ASquadController* const Squad = Cast<ASquadController>(&Unit);
+		Squad && TryOrderSquadIntoTrench(*Squad, DirectControl, Threat, Player, InOutClaimedPoints))
+	{
+		return true;
+	}
 	const ESkirmishOrderResult Result = SkirmishUnitOrders::IssueAttackMove(
 		Unit, Threat.Location, SkirmishBaseDefenseConstants::ThreatProjectionExtent);
 	if (Result == ESkirmishOrderResult::CommandRefused)

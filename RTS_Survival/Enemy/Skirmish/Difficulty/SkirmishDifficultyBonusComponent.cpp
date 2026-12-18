@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
@@ -171,6 +172,15 @@ void USkirmishDifficultyBonusComponent::PromoteNewUnits()
 	}
 	for (TActorIterator<ATrackedTankMaster> It(GetWorld()); It; ++It)
 	{
+		PromotedCount += TryPromoteUnit(**It, Player) ? 1 : 0;
+	}
+	for (TActorIterator<ABuildingExpansion> It(GetWorld()); It; ++It)
+	{
+		// Weapon pits and bunkers, once they stand: construction would put the cached materials (no camo) back.
+		if (not It->GetIsStanding())
+		{
+			continue;
+		}
 		PromotedCount += TryPromoteUnit(**It, Player) ? 1 : 0;
 	}
 	if (PromotedCount > 0)

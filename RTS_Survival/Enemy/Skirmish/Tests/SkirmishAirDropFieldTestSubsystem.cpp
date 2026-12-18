@@ -444,6 +444,8 @@ int32 USkirmishAirDropFieldTestSubsystem::CountUnitsStuckOnPad(const double Now)
 		if (Now - FirstSeen > StuckOnPadSeconds)
 		{
 			++Stuck;
+			UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_AIRDROPFIELD stuck_on_pad %s at=%s idle_for=%.0fs"),
+			       *Unit.GetName(), *Location.ToCompactString(), Now - FirstSeen);
 		}
 	};
 	for (TActorIterator<ATankMaster> Tank(GetWorld()); Tank; ++Tank)

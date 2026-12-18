@@ -51,6 +51,11 @@ bool FSkirmishSovietConstructionDoctrineTest::RunTest(const FString& Parameters)
 			         {
 				         return Type == EBxp::BTX_RusAirDropField;
 			         }).Num() == 1);
+			TestTrue(TEXT("Every profile builds one fuel depot, right after its refinery"),
+			         Order.Find(EBxp::BTX_RusFuelDepot) == Refinery + 1 && Order.FilterByPredicate([](const EBxp Type)
+			         {
+				         return Type == EBxp::BTX_RusFuelDepot;
+			         }).Num() == 1);
 			if (Focus == ESkirmishBuildFocus::HeavyTankRoller || Personality == ESkirmishPersonality::Steamroller)
 			{
 				TestTrue(TEXT("Heavy production follows research"), Order.Find(EBxp::BTX_RusAssemblyYard) > Research);

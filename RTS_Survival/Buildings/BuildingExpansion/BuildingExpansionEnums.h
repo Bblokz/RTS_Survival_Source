@@ -238,6 +238,11 @@ enum class EBuildingExpansionType : uint8
 	// reinforced ladder down (Rus_BXP_WallPlatform_A..E, five designs). USkirmishWallComponent raises one on a
 	// standing straight and attaches it there. Last in the list so no saved value moves.
 	BTX_RusWallPlatform UMETA(DisplayName = "Rus Wall Gun Platform"),
+	// Soviet AI fuel depot: the long camo bunker with a fuel crane and its barrel stack beside it (Rus_BXP_FuelDepot).
+	// The skirmish AI builds one in its base; once it stands, UFuelDeliveryDepotComponent brings fuel trucks from the
+	// map edge behind the base and the crane's unloads give the AI training points. Last in the list so no saved value
+	// moves.
+	BTX_RusFuelDepot UMETA(DisplayName = "Rus Fuel Depot"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -290,6 +295,8 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_RusAirDropField");
 	case EBuildingExpansionType::BTX_RusWallPlatform:
 		return FString("BTX_RusWallPlatform");
+	case EBuildingExpansionType::BTX_RusFuelDepot:
+		return FString("BTX_RusFuelDepot");
 	case EBuildingExpansionType::BTX_GerTrenchMG42:
 		return FString("BTX_GerTrenchMG42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck:
@@ -511,6 +518,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_RusColdMortar: return TEXT("Cold Mortar");
 	case EBuildingExpansionType::BTX_RusAirDropField: return TEXT("Air Drop Field");
 	case EBuildingExpansionType::BTX_RusWallPlatform: return TEXT("Wall Gun Platform");
+	case EBuildingExpansionType::BTX_RusFuelDepot: return TEXT("Fuel Depot");
 	case EBuildingExpansionType::BTX_GerTrenchMG42: return TEXT("Trench MG 42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck: return TEXT("Trench Panzerschreck");
 	case EBuildingExpansionType::BTX_GerTrenchMortar: return TEXT("Trench Mortar");

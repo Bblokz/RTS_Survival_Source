@@ -8,6 +8,7 @@
 #include "SkirmishScoutingComponent.h"
 #include "SkirmishSiteChecks.h"
 #include "SkirmishFuelRoute.h"
+#include "SkirmishFuelDepot.h"
 #include "Perception/SkirmishPerceptionComponent.h"
 #include "Walls/SkirmishWallComponent.h"
 #include "RTS_Survival/Missions/MissionProps/FuelDelivery/FuelDeliveryNodeComponent.h"
@@ -178,6 +179,11 @@ namespace
 		// x -960..3150, y +-1050, plus room. UAirDropFieldComponent brings its drops once it stands.
 		{EBxp::BTX_RusAirDropField, TEXT("RusBuildings/AirDropField/Rus_Bxp_AirDropField_Concrete"), 30, 24.f,
 		 {2085, 1150}, false, {1120, 0}},
+		// Fuel depot: the long camo bunker (mesh x -417..291, y -603..748) with its fuel crane to the west (mast at
+		// -487, -98, the barrel stack beside it) and the truck bay to the east: parked at (503, 35) heading +Y after a
+		// 15 m straight run-in from y -1465. Covers x -1300..800, y -1600..800 (Rus_BXP_FuelDepot, built by
+		// Tools/FuelDelivery/build_skirmish_fuel_depot_bp.py). Its UFuelDeliveryDepotComponent starts once it stands.
+		{EBxp::BTX_RusFuelDepot, TEXT("RusBunkers/Rus_BXP_FuelDepot"), 15, 16.f, {1050, 1200}, false, {-250, -400}},
 		// Anti-air: built only when the perception component asks for it (air attacks perceived), never by the build
 		// order. The round sandbagged position is ~10 x 10 m. No defense in the planner's sense: it takes no pit slot,
 		// counts toward no defense cap and stands inside the base, not on its perimeter.
@@ -1723,6 +1729,8 @@ TArray<EBuildingExpansionType> SkirmishConstruction::MakeBuildOrder(
 	}
 	Order.Add(EBxp::BTX_RusFactory);
 	Order.Add(EBxp::BTX_RusIndustrialRefinery);
+	// Fuel trucks from the map edge behind the base: a steady trickle of training points that runs by itself.
+	Order.Add(EBxp::BTX_RusFuelDepot);
 	// The crane's own queue raises the defenses; defensive profiles want it as soon as the economy runs.
 	if (bDefendsEarly)
 	{
@@ -2120,6 +2128,10 @@ bool USkirmishConstructionComponent::UpdateConstructionSlot(FSkirmishConstructio
 		if (Type == EBxp::BTX_RusFactory || Type == EBxp::BTX_RusIndustrialRefinery)
 		{
 			SkirmishFuelRoute::Establish(*Building, FindRecipe(Type)->HalfExtent, FindRecipe(Type)->FootprintOffset);
+		}
+		if (Type == EBxp::BTX_RusFuelDepot)
+		{
+			SkirmishFuelDepot::Establish(*Building, GetOwner()->GetActorLocation());
 		}
 		if (Slot.DefenseLineSlot.X != INDEX_NONE)
 		{

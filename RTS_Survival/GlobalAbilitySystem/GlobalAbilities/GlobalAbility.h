@@ -86,11 +86,12 @@ public:
 	const FGlobalAbilitySoundSettings& GetSoundSettings() const { return M_AbilitySoundSettings; }
 	// Uses left of a mission-granted ability; INDEX_NONE = unlimited (every commander kit ability).
 	int32 GetRemainingCharges() const { return M_RemainingCharges; }
+	// The player the ability was loaded for; the aircraft it sends fly for this player (GlobalAbilityHelpers).
+	int32 GetOwningPlayer() const;
 
 	FOnGlobalAbilityEnded OnGlobalAbilityEnded;
 
 protected:
-	int32 GetOwningPlayer() const;
 	// For custom per ability logic on init.
 	virtual void OnInit(AActor* WorldContextActor);
 	[[nodiscard]] bool GetIsValidGlobalAbilityManager() const;

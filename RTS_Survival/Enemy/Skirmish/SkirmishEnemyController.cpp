@@ -4,6 +4,7 @@
 #include "SkirmishConstructionComponent.h"
 #include "SkirmishDefenseLineComponent.h"
 #include "SkirmishScoutingComponent.h"
+#include "SkirmishAttackJudgement.h"
 #include "SkirmishBaseDefenseComponent.h"
 #include "SkirmishSupplyCaptureComponent.h"
 #include "StrikeDivisionSkirmishComponent.h"
@@ -12,6 +13,7 @@
 #include "HarvesterEscort/SkirmishHarvesterEscortComponent.h"
 #include "Difficulty/SkirmishDifficultyBonusComponent.h"
 #include "Perception/SkirmishPerceptionComponent.h"
+#include "Abilities/SkirmishAbilityLoadoutComponent.h"
 #include "Walls/SkirmishWallComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -58,6 +60,8 @@ ASkirmishEnemyController::ASkirmishEnemyController(const FObjectInitializer& Obj
 	M_DifficultyBonusComponent = CreateDefaultSubobject<USkirmishDifficultyBonusComponent>(TEXT("SkirmishDifficultyBonus"));
 	// Watches what the hostile players do (air strikes, their army) and steers what is built and trained.
 	CreateDefaultSubobject<USkirmishPerceptionComponent>(TEXT("SkirmishPerception"));
+	// Soviet side only: draws the global abilities per difficulty and says when and where they may be used.
+	CreateDefaultSubobject<USkirmishAbilityLoadoutComponent>(TEXT("SkirmishAbilityLoadout"));
 	PersonalitySettings = TSoftObjectPtr<USkirmishPersonalitySettings>(FSoftObjectPath(
 		TEXT("/Game/RTS_Survival/Blueprints/Player/EnemySkirmish/DA_SkirmishAIPersonalities.DA_SkirmishAIPersonalities")));
 	constexpr float SkirmishTrainingPointsPerMinute = 14.f;
@@ -66,6 +70,27 @@ ASkirmishEnemyController::ASkirmishEnemyController(const FObjectInitializer& Obj
 	// Skirmish combat orders use contacts seen by this side. The mission tree still supplies training pressure.
 	M_EnemyAIMissionSettings.bAllowDirectControlStochasticDecisionTree = false;
 	M_EnemyAIMissionSettings.bUnitsAttackMoveBetweenWaypoints = true;
+}
+
+void ASkirmishEnemyController::FilterEnemyGlobalAbilityOptions(const TArray<UGlobalAbility*>& AvailableAbilities,
+                                                               TArray<TTuple<UGlobalAbility*, FVector>>& InOutOptions) const
+{
+	const USkirmishAbilityLoadoutComponent* const Loadout = FindComponentByClass<USkirmishAbilityLoadoutComponent>();
+	if (not IsValid(Loadout))
+	{
+		// No loadout rules: a skirmish AI sends nothing rather than every ability from the first second.
+		InOutOptions.Reset();
+		return;
+	}
+	Loadout->FilterOptions(AvailableAbilities, InOutOptions);
+}
+
+void ASkirmishEnemyController::OnEnemyGlobalAbilityExecuted(const UGlobalAbility& Ability, const FVector& TargetLocation)
+{
+	if (USkirmishAbilityLoadoutComponent* const Loadout = FindComponentByClass<USkirmishAbilityLoadoutComponent>())
+	{
+		Loadout->OnAbilityExecuted(Ability, TargetLocation);
+	}
 }
 
 void ASkirmishEnemyController::ApplySkirmishProfile(FEnemyAIMissionSettings& Settings, const FEnemyLevelTraining& Roster, const ESkirmishPersonality Personality, const ESkirmishBuildFocus BuildFocus, const bool bStrikeDivision)
@@ -189,7 +214,9 @@ void ASkirmishEnemyController::BeginPlay()
 	BeginPlay_ApplyPersonalityOption();
 	(void)GetIsValidDifficultyBonusComponent();
 	Super::BeginPlay();
-	if (bStrikeDivision || BuildFocus == ESkirmishBuildFocus::Normal || BuildFocus == ESkirmishBuildFocus::Turtle)
+	// Normal and Turtle prefer no family of their own, but a raiding side still keeps its light tanks up (the raid
+	// rule decides; Turtle never raids).
+	if (bStrikeDivision)
 	{
 		return;
 	}
@@ -315,19 +342,43 @@ void ASkirmishEnemyController::ApplyTrainingPreference()
 		return;
 	}
 	auto& Training = Strategy->GetEditableEnemyTrainingState();
-	const auto Prefer = [&Training](const EAITrainingFocus Focus)
+	// Tops the family's pressure up to the target, so repeated calls keep it there instead of piling it up.
+	const auto PreferUpTo = [&Training](const EAITrainingFocus Focus, const float TargetPressure, const TCHAR* Source)
 	{
-		constexpr float PreferredFamilyPressure = 3.f;
 		FEnemyStrategicTrainingPressureContribution Contribution;
 		Contribution.FocusPressure = Focus;
-		Contribution.SourceDebugName = TEXT("Skirmish build focus");
-		Contribution.PressureAmount = FMath::Max(0.f, PreferredFamilyPressure -
+		Contribution.SourceDebugName = Source;
+		Contribution.PressureAmount = FMath::Max(0.f, TargetPressure -
 			Training.TrainingBuckets.FocusBuckets.FindRef(Focus));
 		if (Contribution.PressureAmount > 0.f)
 		{
 			Training.AddTrainingPressureContribution(Contribution);
 		}
+		return Contribution.PressureAmount;
 	};
+	const auto Prefer = [&PreferUpTo](const EAITrainingFocus Focus)
+	{
+		constexpr float PreferredFamilyPressure = 3.f;
+		PreferUpTo(Focus, PreferredFamilyPressure, TEXT("Skirmish build focus"));
+	};
+	// A side that raids keeps a share of its training on light tanks until it owns its raid detachment.
+	USkirmishScoutingComponent* const Scouting = FindComponentByClass<USkirmishScoutingComponent>();
+	const float RaidShare = IsValid(Scouting) ? Scouting->GetRaidTrainingShare(*this) : 0.f;
+	// Before a light tank is unlocked the pressure would only spend training steps on nothing.
+	if (RaidShare > 0.f && Strategy->GetCanTrainTankOfFocus(EAITrainingFocus::LightTanks))
+	{
+		float Total = 0.f;
+		for (const TPair<EAITrainingFocus, float>& Bucket : Training.TrainingBuckets.FocusBuckets)
+		{
+			Total += Bucket.Value;
+		}
+		const float BucketBefore = Training.TrainingBuckets.FocusBuckets.FindRef(EAITrainingFocus::LightTanks);
+		const float TopUp = SkirmishAttackJudgement::GetTopUpForShare(BucketBefore, Total, RaidShare);
+		const float Added = PreferUpTo(EAITrainingFocus::LightTanks, BucketBefore + TopUp, TEXT("Skirmish raid detachment"));
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_RAID_TRAINING player=%d share=%.2f bucket_before=%.2f total=%.2f "
+			       "added=%.2f own_raid_vehicles=%d"), GetControlledPlayer(), RaidShare, BucketBefore, Total, Added,
+		       Scouting->GetLastOwnRaidVehicleCount());
+	}
 	switch (BuildFocus)
 	{
 	case ESkirmishBuildFocus::InfantryAndArmoredCars:

@@ -3,6 +3,7 @@
 #include "Components/ActorComponent.h"
 #include "Templates/Function.h"
 #include "SkirmishAttackPlan.h"
+#include "SkirmishAttackJudgement.h"
 #include "SkirmishScoutingComponent.generated.h"
 
 class ASkirmishEnemyController;
@@ -52,6 +53,65 @@ struct FSkirmishStagedAttack
 	bool bActive = false;
 };
 
+/** What a group sent out of the pool was sent to do. */
+enum class ESkirmishWaveJob : uint8
+{
+	// A wave or split group at a structure, or a search patrol.
+	Assault,
+	// Light vehicles sent at a harvester while the main wave goes.
+	Raid
+};
+
+/**
+ * A group sent out of the pool, followed until its units are back in the pool, dead or taken by another system, so it
+ * can be called home when it loses its fight.
+ */
+struct FSkirmishTrackedWave
+{
+	TArray<TWeakObjectPtr<AActor>> Units;
+	FString TargetName;
+	FVector TargetLocation = FVector::ZeroVector;
+	// Strength (SkirmishAttackJudgement values) of the units when they were sent.
+	float StartValue = 0.f;
+	double SentAt = 0.0;
+	int32 StartUnits = 0;
+	// Units that died while the wave was out; a wave that lost most of its units was beaten by its target.
+	int32 UnitsLost = 0;
+	ESkirmishWaveJob Job = ESkirmishWaveJob::Assault;
+};
+
+/** A unit this side holds out of its pool for one job: the raid reserve, or a stop at its repair post. */
+struct FSkirmishHeldUnit
+{
+	TWeakObjectPtr<AActor> Unit;
+	double HeldAt = 0.0;
+};
+
+/** A target that beat a wave: the next wave there must be stronger. */
+struct FSkirmishRepelledTarget
+{
+	FVector Location = FVector::ZeroVector;
+	float Value = 0.f;
+	double At = 0.0;
+};
+
+/** A hostile unit a unit of this side saw; it counts against waves near where it was last seen. */
+struct FSkirmishKnownHostileUnit
+{
+	FVector Location = FVector::ZeroVector;
+	float Value = 0.f;
+	double SeenAt = 0.0;
+	bool bIsHarvester = false;
+};
+
+/** A wave that is too weak for what the side knows at its target and waits, for a bounded time, for more units. */
+struct FSkirmishStrengthHold
+{
+	double HeldSince = 0.0;
+	double NextLogTime = 0.0;
+	bool bActive = false;
+};
+
 /** What became of a wave that was offered to the split attack rule. */
 enum class ESkirmishSplitSend : uint8
 {
@@ -65,9 +125,13 @@ enum class ESkirmishSplitSend : uint8
  * Attacks go at the nearest known hostile structure. In a lobby match a side that knows none sends search patrols
  * (attack-moving groups at its attack tempo) and its scout to the enemy start positions first, then explores; and a
  * wave may go as a split attack: groups that gather on different sides of the enemy base and go in together.
+ * In a lobby match it also judges its waves (SkirmishAttackJudgement): a wave goes only when it is strong enough for what
+ * the side knows at its target, comes home when it loses its fight, and light vehicles may raid a known harvester.
+ * The judgement lives in SkirmishScoutingComponent_Judgement.cpp.
  */
 UCLASS()
-class RTS_SURVIVAL_API USkirmishScoutingComponent : public UActorComponent
+// No RTS_SURVIVAL_API: only this module uses it, and the module's DLL is at its export limit (LNK1189).
+class USkirmishScoutingComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
@@ -86,6 +150,48 @@ public:
 	bool HasOrderedAttackAgainstPlayer(int32 Player) const;
 	TArray<FVector> GetKnownHostileStructureLocations() const;
 
+	// Attack judgement (lobby matches): waves called home, their units back in the pool since, waves that waited for
+	// strength, held waves that went after all (strong enough or waited too long), and harvester raids.
+	int32 GetRetreatCount() const { return M_RetreatCount; }
+	// Squads sent home with the real retreat command (the rest of a beaten wave gets a plain move).
+	int32 GetSquadRetreatOrders() const { return M_SquadRetreatOrders; }
+	int32 GetRetreatedUnitsBackInPool() const { return M_RetreatedUnitsBackInPool; }
+	int32 GetStrengthHoldCount() const { return M_StrengthHoldCount; }
+	int32 GetHeldWavesSentCount() const { return M_HeldWavesSentCount; }
+	int32 GetHoldTimeoutCount() const { return M_HoldTimeoutCount; }
+	int32 GetRaidCount() const { return M_RaidCount; }
+	// Units sent on raids that are no light vehicle; must stay 0.
+	int32 GetRaidUnitsNotLight() const { return M_RaidUnitsNotLight; }
+	// Units of the main wave left free when the last raid went (the main wave's minimum must still be there).
+	int32 GetFreeUnitsLeftByLastRaid() const { return M_FreeUnitsLeftByLastRaid; }
+	int32 GetMainMinimumAtLastRaid() const { return M_MainMinimumAtLastRaid; }
+	const TArray<TWeakObjectPtr<AActor>>& GetRaidTargets() const { return M_RaidTargets; }
+	/**
+	 * @brief Least share of all training pressure the controller keeps on light tanks, so this side has light
+	 * vehicles to raid with.
+	 * @param Controller This component's owner.
+	 * @return 0 when the side does not raid or already owns its raid detachment.
+	 */
+	float GetRaidTrainingShare(const ASkirmishEnemyController& Controller);
+	int32 GetLastOwnRaidVehicleCount() const { return M_LastOwnRaidVehicleCount; }
+	// Raid reserve: light vehicles held out of the main waves; raids that went with them.
+	int32 GetRaidReserveCount() const { return M_RaidReserve.Num(); }
+	int32 GetRaidsFromReserve() const { return M_RaidsFromReserve; }
+	// A reserve raid takes nothing from the main wave, so its free units left need no check.
+	bool GetLastRaidWasFromReserve() const { return bM_LastRaidFromReserve; }
+	// Repair stops: damaged vehicles sent to the repair post, back in the pool repaired, and given up on.
+	int32 GetUnitsSentToRepair() const { return M_UnitsSentToRepair; }
+	int32 GetUnitsRepaired() const { return M_UnitsRepaired; }
+	int32 GetRepairGiveUps() const { return M_RepairGiveUps; }
+	int32 GetWaveVehiclesSentToRepairPost() const { return M_WaveVehiclesSentToRepairPost; }
+
+	// Non-const pointer: the map is keyed on TWeakObjectPtr<AActor>.
+	bool GetIsHarvesterKnown(AActor* Harvester) const
+	{
+		const FSkirmishKnownHostileUnit* const Known = M_KnownHostileUnits.Find(Harvester);
+		return Known && Known->bIsHarvester;
+	}
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -95,6 +201,19 @@ private:
 	{
 		FVector LastSeenLocation = FVector::ZeroVector;
 		bool bCurrentlyVisible = false;
+		// Strength of its weapons (SkirmishAttackJudgement::GetDefenseValue); 0 for a structure that cannot shoot.
+		float DefenseValue = 0.f;
+	};
+
+	/** One known structure a wave could go at, with what the side knows around it. */
+	struct FJudgedCandidate
+	{
+		AActor* Target = nullptr;
+		const FKnownStructure* Observation = nullptr;
+		double DistanceSquared = 0.0;
+		float KnownEnemy = 0.f;
+		float Repelled = 0.f;
+		float RequiredValue = 0.f;
 	};
 
 	// A place an enemy base may stand (a start position); checked once a unit of this side has seen it.
@@ -268,6 +387,161 @@ private:
 	void LogAttackWait(const ASkirmishEnemyController& Controller, const UEnemyDirectControlComponent& DirectControl,
 		const TCHAR* Kind, int32 UnitsNeeded);
 
+	// ---- Attack judgement (SkirmishScoutingComponent_Judgement.cpp) ----
+
+	/** @return The side's judgement rule (personality, option, difficulty, lobby); logs it when it changes. */
+	FSkirmishJudgementRule GetJudgementRule(const ASkirmishEnemyController& Controller);
+
+	/**
+	 * @brief Remembers the hostile units of one opponent that the side's units see, and forgets those that are not
+	 * where they were last seen.
+	 * @param UnitManager The game's unit lists.
+	 * @param Opponent The hostile player.
+	 * @param IsSeen Whether a location lies inside the side's vision now.
+	 */
+	void ObserveHostileUnits(const UGameUnitManager& UnitManager, int32 Opponent,
+		TFunctionRef<bool(const FVector&)> IsSeen);
+
+	/** @brief Drops remembered units that died, changed sides or were not seen for too long. */
+	void ForgetStaleHostileUnits();
+
+	/** @return Strength of the hostile units and defences the side knows within Radius of the location. */
+	float GetKnownEnemyValueNear(const FVector& Location, double Radius) const;
+
+	/** @return Decayed strength of the waves that targets near the location beat (the strongest one). */
+	float GetRepelledValueNear(const FVector& Location) const;
+
+	/**
+	 * @brief Strength check before a wave at a structure: picks the nearest known structure the free units can beat,
+	 * holds the wave when there is none, and lets it go with every free unit after the longest hold.
+	 * @param Controller The attacking side.
+	 * @param InOutTarget The nearest known structure; may be replaced by one the wave can beat.
+	 * @param InOutObservation What the side knows of that structure; replaced along with it.
+	 * @param OutUnitsNeeded Units the wave must take (0 = the personality's own group size).
+	 * @param OutRequiredValue Strength the wave must bring (0 when nothing is known at the target).
+	 * @return False when the wave holds.
+	 */
+	bool TryJudgeWave(const ASkirmishEnemyController& Controller, AActor*& InOutTarget,
+		const FKnownStructure*& InOutObservation, int32& OutUnitsNeeded, float& OutRequiredValue);
+
+	/** @return Every known structure with the strength a wave must bring there, nearest to Home first. */
+	TArray<FJudgedCandidate> GatherJudgedCandidates(const FVector& Home, const FSkirmishJudgementRule& Rule) const;
+
+	/**
+	 * @brief Holds the wave at the nearest structure, or lets it go with every free unit once it waited too long.
+	 * @return False when the wave holds.
+	 */
+	bool TryJudgeHeldWave(const ASkirmishEnemyController& Controller, const AActor& Target,
+		const FKnownStructure& Observation, float FreeValue, int32 FreeUnits, const FSkirmishJudgementRule& Rule,
+		int32& OutUnitsNeeded);
+
+	/** @return Raid units that took the attack order; the others are back in the pool. */
+	int32 OrderRaidGroup(const TArray<AActor*>& Group, UEnemyDirectControlComponent& DirectControl,
+		TWeakObjectPtr<AActor> VisibleTarget, const FVector& TargetLocation, FString& OutRefusals);
+
+	/** @brief Logs the hold (throttled) and counts a new one. */
+	void NoteStrengthHold(const ASkirmishEnemyController& Controller, const AActor& Target, float KnownEnemy,
+		float Repelled, float RequiredValue, float FreeValue, int32 FreeUnits);
+
+	/** @brief Starts following a group that just took its orders. */
+	void TrackWave(const TArray<AActor*>& Units, const FString& TargetName, const FVector& TargetLocation,
+		ESkirmishWaveJob Job);
+
+	/** @brief Prunes every tracked wave, calls home those that lost their fight and forgets those that are over. */
+	void UpdateTrackedWaves(const ASkirmishEnemyController& Controller);
+
+	/** @brief Drops units that are dead, back in the pool, on a repair retreat or taken by the base defence. */
+	void PruneTrackedWave(const ASkirmishEnemyController& Controller, FSkirmishTrackedWave& InOutWave) const;
+
+	/** @return True when the wave was called home (it is then over). */
+	bool TryRetreatWave(const ASkirmishEnemyController& Controller, const FSkirmishTrackedWave& Wave,
+		const FSkirmishJudgementRule& Rule);
+
+	/**
+	 * @brief Sends every unit of a beaten wave home on a plain move and queues its return to the pool behind it.
+	 * @return Units that took the move (the others are back in the pool at once).
+	 */
+	int32 OrderWaveHome(const ASkirmishEnemyController& Controller, const FSkirmishTrackedWave& Wave);
+
+	/** @brief Counts called-home units that reached the pool again; forgets dead ones. */
+	void UpdateRetreatingUnits(const ASkirmishEnemyController& Controller);
+
+	/** @brief Remembers that the target near the location beat a wave of this strength. */
+	void RememberRepelled(const FVector& Location, float Value);
+
+	/**
+	 * @brief Rolls a harvester raid beside the main wave: two or three light vehicles at the known harvester they can
+	 * beat, only when the free units left still make the main wave.
+	 * @param Controller The attacking side.
+	 * @param MainMinimumUnits The main wave's smallest group.
+	 * @param MainRequiredValue Strength the main wave must bring.
+	 * @return True when a raid went.
+	 */
+	bool TrySendRaid(const ASkirmishEnemyController& Controller, int32 MainMinimumUnits, float MainRequiredValue);
+
+	/**
+	 * @brief Rolls a raid between waves, and while a wave holds for strength, so raids do not wait for a wave to leave.
+	 * No wave leaves now, so the raid only has to leave the next wave its group; the strength check holds that wave
+	 * if the raid made it too weak.
+	 * @param Controller The attacking side.
+	 * @param MainMinimumUnits The next wave's smallest group.
+	 */
+	void TryRaidBetweenWaves(const ASkirmishEnemyController& Controller, int32 MainMinimumUnits);
+
+	/** @return Whether waves should take light vehicles last: this side raids and knows a hostile harvester. */
+	bool GetShouldKeepRaidersBack(const ASkirmishEnemyController& Controller);
+
+	/** @return The known harvester nearest to the side's base whose guards the raid can beat, or null. */
+	AActor* FindRaidTarget(const FVector& From, float RaidValue, const FSkirmishJudgementRule& Rule,
+		FSkirmishKnownHostileUnit& OutKnown) const;
+
+	/** @brief Throttled log of why a rolled raid did not go. */
+	void LogRaidSkipped(const ASkirmishEnemyController& Controller, const TCHAR* Reason);
+
+	/** @brief A wave went: ends a strength hold and counts it when the wave had waited. */
+	void OnJudgedWaveSent();
+
+	// ---- Held units (SkirmishScoutingComponent_HeldUnits.cpp) ----
+
+	/** @brief Keeps the raid reserve filled and runs the repair stops; lobby matches only. */
+	void UpdateHeldUnits(const ASkirmishEnemyController& Controller);
+
+	/**
+	 * @brief Takes free light vehicles out of the pool until the reserve holds a full raid, so main waves never take
+	 * them; gives every one back when the side stops raiding.
+	 */
+	void UpdateRaidReserve(const ASkirmishEnemyController& Controller, UEnemyDirectControlComponent& DirectControl,
+		bool bSideRaids, const AActor* RepairPost);
+
+	/**
+	 * @brief Drops (and logs) held units another system took: dead, back in the pool, on a damaged-vehicle retreat or
+	 * defending the base.
+	 * @param bReleaseDamaged Also hands damaged vehicles back to the pool, so the repair stops pick them up.
+	 * @param ListName For the log.
+	 */
+	void PruneHeldUnits(const ASkirmishEnemyController& Controller, UEnemyDirectControlComponent& DirectControl,
+		TArray<FSkirmishHeldUnit>& InOutHeld, bool bReleaseDamaged, const TCHAR* ListName) const;
+
+	/** @return Why the held unit leaves its list, or null when it stays. */
+	const TCHAR* GetHeldUnitDropReason(const ASkirmishEnemyController& Controller,
+		const UEnemyDirectControlComponent& DirectControl, const FSkirmishHeldUnit& Held, bool bReleaseDamaged) const;
+
+	/** @return Living reserve vehicles, at most one raid's worth. */
+	TArray<AActor*> GetReserveRaiders() const;
+
+	/** @brief Forgets reserve vehicles that just left on a raid. */
+	void RemoveFromRaidReserve(const TArray<AActor*>& Units);
+
+	/** @brief Hands repaired vehicles back to the pool, gives up on stuck ones and sends damaged pool vehicles in. */
+	void UpdateRepairStops(const ASkirmishEnemyController& Controller, UEnemyDirectControlComponent& DirectControl,
+		const AActor* RepairPost);
+
+	void SendDamagedVehiclesToRepair(const ASkirmishEnemyController& Controller,
+		UEnemyDirectControlComponent& DirectControl, const AActor& RepairPost);
+
+	/** @return The side's standing repair post nearest its base, or null. */
+	const AActor* FindRepairPost(const ASkirmishEnemyController& Controller);
+
 	FTimerHandle M_UpdateTimer;
 	TMap<TWeakObjectPtr<AActor>, FKnownStructure> M_KnownStructures;
 	TWeakObjectPtr<AActor> M_ActiveScout;
@@ -296,4 +570,51 @@ private:
 	bool bM_IsLobbyMatch = false;
 	// Map tests only (-SkirmishForceSplitAttacks): every wave that can be split is, whatever the side's own rule.
 	bool bM_ForceSplitAttacks = false;
+
+	// ---- Attack judgement ----
+	// Hostile units seen by this side's units; strength near a target or a wave is read from here, never from the
+	// opponent's true positions.
+	TMap<TWeakObjectPtr<AActor>, FSkirmishKnownHostileUnit> M_KnownHostileUnits;
+	TArray<FSkirmishTrackedWave> M_TrackedWaves;
+	TArray<FSkirmishRepelledTarget> M_RepelledTargets;
+	// Units called home; each is counted once it is back in the pool.
+	TArray<TWeakObjectPtr<AActor>> M_RetreatingUnits;
+	TArray<TWeakObjectPtr<AActor>> M_RaidTargets;
+	FSkirmishStrengthHold M_StrengthHold;
+	// bEnabled false and RequiredStrengthRatio 0 = no rule logged yet.
+	FSkirmishJudgementRule M_LoggedJudgementRule{false, 0.f};
+	double M_NextRaidTime = 0.0;
+	// Any raid roll (a wave's or one between waves) pushes this, so a wave's failed roll is not rolled again at once.
+	double M_NextRaidRollTime = 0.0;
+	double M_NextRaidSkipLogTime = 0.0;
+	int32 M_RetreatCount = 0;
+	int32 M_SquadRetreatOrders = 0;
+	int32 M_LastOwnRaidVehicleCount = 0;
+	int32 M_RetreatedUnitsBackInPool = 0;
+	int32 M_StrengthHoldCount = 0;
+	int32 M_HeldWavesSentCount = 0;
+	int32 M_HoldTimeoutCount = 0;
+	int32 M_RaidCount = 0;
+	int32 M_RaidUnitsNotLight = 0;
+	int32 M_FreeUnitsLeftByLastRaid = 0;
+	int32 M_MainMinimumAtLastRaid = 0;
+	// Map tests only (-SkirmishForceRaids): every wave rolls a raid, whatever the side's own chance.
+	bool bM_ForceRaids = false;
+
+	// ---- Held units ----
+	// Light vehicles out of the pool, ready for the next raid; base defence and damaged-vehicle retreats can still
+	// take them (they then leave the reserve).
+	TArray<FSkirmishHeldUnit> M_RaidReserve;
+	// Damaged vehicles parked at the repair post, out of the pool until repaired.
+	TArray<FSkirmishHeldUnit> M_RepairStops;
+	// Vehicles whose repair stop gave up (HeldAt = when); skipped until RepairRetryCooldownSeconds passed.
+	TArray<FSkirmishHeldUnit> M_RepairGivenUp;
+	TWeakObjectPtr<AActor> M_RepairPost;
+	int32 M_RaidsFromReserve = 0;
+	bool bM_LastRaidFromReserve = false;
+	int32 M_UnitsSentToRepair = 0;
+	int32 M_UnitsRepaired = 0;
+	int32 M_RepairGiveUps = 0;
+	// Damaged vehicles of beaten waves sent straight to the repair post instead of the HQ.
+	int32 M_WaveVehiclesSentToRepairPost = 0;
 };

@@ -16,6 +16,7 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Barrage/GA_Barrage.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FireStrikes/GA_IncendiaryAirStrike.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GlobalAbilityVisionBubble.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -539,17 +540,128 @@ void USkirmishPerceptionComponent::ObserveArmy(const UGameUnitManager& UnitManag
 	{
 		AddVision(Building, Vision);
 	}
+	const TArray<FVisionCircle> ReconVision = AddReconVision(Player, Vision);
 	if (Vision.IsEmpty())
 	{
 		return;
 	}
-	for (int32 Opponent = RTSPlayers::HumanPlayer; Opponent <= RTSPlayers::MaxPlayers; ++Opponent)
+	for (auto It = M_KnownStructures.CreateIterator(); It; ++It)
 	{
-		if (FRTSPlayers::IsPlayerInMask(Opponent, HostileMask))
+		if (not It.Key().IsValid())
 		{
-			ObserveArmyOfPlayer(UnitManager, Opponent, Vision, Now);
+			It.RemoveCurrent();
 		}
 	}
+	for (int32 Opponent = RTSPlayers::HumanPlayer; Opponent <= RTSPlayers::MaxPlayers; ++Opponent)
+	{
+		if (not FRTSPlayers::IsPlayerInMask(Opponent, HostileMask))
+		{
+			continue;
+		}
+		ObserveArmyOfPlayer(UnitManager, Opponent, Vision, Now);
+		ObserveStructuresOfPlayer(UnitManager, Opponent, Vision, ReconVision);
+		CountSeenThroughRecon(UnitManager, Opponent, ReconVision);
+	}
+}
+
+TArray<TPair<FVector, double>> USkirmishPerceptionComponent::AddReconVision(
+	const int32 Player, TArray<TPair<FVector, double>>& InOutVision) const
+{
+	using namespace SkirmishPerceptionObservation;
+	TArray<FVisionCircle> ReconVision;
+	UWorld* const World = GetWorld();
+	if (not IsValid(World))
+	{
+		return ReconVision;
+	}
+	// A recon flight leaves vision bubbles along its strip: they see for this AI like its own units do.
+	for (TActorIterator<AGlobalAbilityVisionBubble> Bubble(World); Bubble; ++Bubble)
+	{
+		if (Bubble->GetOwningPlayer() == Player)
+		{
+			AddVision(*Bubble, ReconVision);
+		}
+	}
+	InOutVision.Append(ReconVision);
+	return ReconVision;
+}
+
+void USkirmishPerceptionComponent::ObserveStructuresOfPlayer(const UGameUnitManager& UnitManager,
+	const int32 HostilePlayer, const TArray<TPair<FVector, double>>& Vision,
+	const TArray<TPair<FVector, double>>& ReconVision)
+{
+	using namespace SkirmishPerceptionObservation;
+	const uint8 HostileIndex = static_cast<uint8>(HostilePlayer);
+	TArray<AActor*> Structures;
+	for (ABuildingExpansion* const Building : UnitManager.GetPlayerBxps(HostileIndex))
+	{
+		Structures.Add(Building);
+	}
+	for (ATankMaster* const Tank : UnitManager.GetTanksOfPlayerView(HostileIndex))
+	{
+		if (IsValid(Tank) && Tank->IsA<ANomadicVehicle>())
+		{
+			Structures.Add(Tank);
+		}
+	}
+	for (AActor* const Structure : Structures)
+	{
+		if (not IsValid(Structure) || not Structure->IsUnitAlive() || not IsInVision(Structure->GetActorLocation(), Vision))
+		{
+			continue;
+		}
+		const bool bIsNew = not M_KnownStructures.Contains(Structure);
+		M_KnownStructures.Add(Structure, Structure->GetActorLocation());
+		const bool bByRecon = IsInVision(Structure->GetActorLocation(), ReconVision);
+		M_Counters.SeenThroughRecon += bByRecon ? 1 : 0;
+		if (bIsNew)
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_PERCEPTION player=%d structure_seen=%s owner=%d known=%d recon=%d"),
+			       GetController() ? GetController()->GetControlledPlayer() : INDEX_NONE, *Structure->GetName(),
+			       HostilePlayer, M_KnownStructures.Num(), bByRecon ? 1 : 0);
+		}
+	}
+}
+
+void USkirmishPerceptionComponent::CountSeenThroughRecon(const UGameUnitManager& UnitManager, const int32 HostilePlayer,
+	const TArray<TPair<FVector, double>>& ReconVision)
+{
+	using namespace SkirmishPerceptionObservation;
+	if (ReconVision.IsEmpty())
+	{
+		return;
+	}
+	const uint8 HostileIndex = static_cast<uint8>(HostilePlayer);
+	for (ATankMaster* const Tank : UnitManager.GetTanksOfPlayerView(HostileIndex))
+	{
+		const bool bSeen = IsValid(Tank) && not Tank->IsA<ANomadicVehicle>()
+			&& IsInVision(Tank->GetActorLocation(), ReconVision);
+		M_Counters.SeenThroughRecon += bSeen ? 1 : 0;
+	}
+	for (const ASquadUnit* const Soldier : UnitManager.GetSquadUnitsOfPlayerView(HostileIndex))
+	{
+		M_Counters.SeenThroughRecon += IsValid(Soldier) && IsInVision(Soldier->GetActorLocation(), ReconVision) ? 1 : 0;
+	}
+}
+
+TArray<FVector> USkirmishPerceptionComponent::GetKnownHostileStructureLocations() const
+{
+	TArray<FVector> Locations;
+	const ASkirmishEnemyController* const Controller = GetController();
+	if (not IsValid(Controller))
+	{
+		return Locations;
+	}
+	for (const TPair<TWeakObjectPtr<AActor>, FVector>& Known : M_KnownStructures)
+	{
+		AActor* const Structure = Known.Key.Get();
+		if (IsValid(Structure) && Structure->IsUnitAlive()
+			&& FRTSPlayers::IsActorHostileToPlayer(Structure, Controller->GetControlledPlayer()))
+		{
+			Locations.Add(Known.Value);
+		}
+	}
+	return Locations;
 }
 
 void USkirmishPerceptionComponent::ObserveArmyOfPlayer(const UGameUnitManager& UnitManager, const int32 HostilePlayer,

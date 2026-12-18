@@ -24,7 +24,7 @@ class UGlobalAbility;
  * pressure. It never orders units, picks targets or changes attack timing.
  */
 UCLASS(ClassGroup=(Custom))
-class RTS_SURVIVAL_API USkirmishPerceptionComponent : public UActorComponent
+class USkirmishPerceptionComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
@@ -53,6 +53,11 @@ public:
 	int32 GetAirStrikeAbilitiesCounted() const { return M_Counters.AirStrikeAbilities; }
 	int32 GetBarrageAbilitiesCounted() const { return M_Counters.BarrageAbilities; }
 	int32 GetAircraftSightingsCounted() const { return M_Counters.AircraftSightings; }
+	// Hostile units and structures seen inside this AI's own recon vision bubbles, summed over every look.
+	int32 GetSeenThroughReconCount() const { return M_Counters.SeenThroughRecon; }
+	int32 GetKnownHostileStructureCount() const { return M_KnownStructures.Num(); }
+	/** @return Where the hostile structures this AI has seen stood when last seen (alive ones only). */
+	TArray<FVector> GetKnownHostileStructureLocations() const;
 	int32 GetTrainingTopUps(ESkirmishPerceivedNeed Need) const;
 	bool GetIsListeningToHumanAbilities() const { return M_HumanAbilityHandle.IsValid(); }
 
@@ -90,6 +95,7 @@ private:
 		int32 AirStrikeAbilities = 0;
 		int32 BarrageAbilities = 0;
 		int32 AircraftSightings = 0;
+		int32 SeenThroughRecon = 0;
 		int32 TrainingTopUps[static_cast<int32>(ESkirmishPerceivedNeed::Count)] = {};
 	};
 
@@ -123,6 +129,14 @@ private:
 	void ObserveArmy(const UGameUnitManager& UnitManager, int32 Player, uint8 HostileMask, double Now);
 	void ObserveArmyOfPlayer(const UGameUnitManager& UnitManager, int32 HostilePlayer,
 	                         const TArray<TPair<FVector, double>>& Vision, double Now);
+	/** Adds the vision of this AI's recon flights (their vision bubbles) and returns only those circles. */
+	TArray<TPair<FVector, double>> AddReconVision(int32 Player, TArray<TPair<FVector, double>>& InOutVision) const;
+	/** Remembers the hostile structures in vision; counts what recon saw. */
+	void ObserveStructuresOfPlayer(const UGameUnitManager& UnitManager, int32 HostilePlayer,
+	                               const TArray<TPair<FVector, double>>& Vision,
+	                               const TArray<TPair<FVector, double>>& ReconVision);
+	void CountSeenThroughRecon(const UGameUnitManager& UnitManager, int32 HostilePlayer,
+	                           const TArray<TPair<FVector, double>>& ReconVision);
 
 	void TopUpTrainingPressure(ESkirmishPerceivedNeed Need, int32 Level);
 	void LogNeedChanges(double Now);
@@ -137,6 +151,8 @@ private:
 	FPerceptionCounters M_Counters;
 
 	TArray<FStrikeMarker> M_StrikeMarkers;
+	// Hostile structures seen, with where they stood; recon and base targets of the ability loadout use them.
+	TMap<TWeakObjectPtr<AActor>, FVector> M_KnownStructures;
 	// When each aircraft over the AI may add evidence again.
 	TMap<TWeakObjectPtr<AAircraftMaster>, double> M_AircraftNextCountTime;
 

@@ -1110,6 +1110,12 @@ void AEnemyController::BeginPlay_InitEnemyGlobalAbilities()
 	}
 }
 
+void AEnemyController::SetEnemyGlobalAbilityLoadout(const TArray<FEnemyGlobalAbilityLoadoutEntry>& Loadout)
+{
+	M_EnemyGlobalAbilityLoadout = Loadout;
+	BeginPlay_InitEnemyGlobalAbilities();
+}
+
 void AEnemyController::PostInitializeComponents_ValidateControlledPlayer()
 {
 	if (FRTSPlayers::IsValidAIPlayer(ControlledPlayer))

@@ -2,13 +2,15 @@
 # FuelDepotTestSubsystem.cpp, only where RTS_WITH_MAP_TESTS is on). Hold Saved/AgentLocks/debuggame_build.lockdir
 # while it runs. Spawns Rus_BXP_LongCamoBunker_FuelDepot for player 2 and follows three trucks (see
 # Source/Docs/Missions/FuelDeliveryDepot.md). -Capture renders (no -nullrhi) and saves pictures of the parked truck.
-# Usage: powershell -File run_fuel_depot_test.ps1 [-At "X,Y"] [-Yaw 0] [-Class "/Game/.../BP.BP_C"] [-Capture]
+# Usage: powershell -File run_fuel_depot_test.ps1 [-At "X,Y"] [-Yaw 0] [-Class "/Game/.../BP.BP_C"] [-Capture] [-SpawnAtLoad]
 param(
     [string]$Map = "/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall",
     [string]$At = "",
     [float]$Yaw = 0,
     [string]$Class = "",
     [switch]$Capture,
+    # Spawn the depot before any actor begins play, like a depot placed on the map.
+    [switch]$SpawnAtLoad,
     [int]$TimeoutMinutes = 25,
     [string]$Log = ""
 )
@@ -23,6 +25,7 @@ if ($Capture) { $Arguments += @("-windowed", "-ResX=1280", "-ResY=720", "-FuelDe
 else { $Arguments += "-nullrhi" }
 if ($At -ne "") { $Arguments += "-FuelDepotAt=$At" }
 if ($Class -ne "") { $Arguments += "-FuelDepotClass=$Class" }
+if ($SpawnAtLoad) { $Arguments += "-FuelDepotSpawnAtLoad" }
 $Process = Start-Process -FilePath $Engine -ArgumentList $Arguments -PassThru
 if (-not $Process.WaitForExit($TimeoutMinutes * 60000))
 {

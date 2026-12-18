@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Templates/Function.h"
 
 class ANavigationData;
 class UEnemyDirectControlComponent;
@@ -93,10 +94,49 @@ namespace SkirmishUnitOrders
 	 * @param MinimumUnits Fewer free units than this takes nothing.
 	 * @param MaximumUnits The most units to take.
 	 * @param OutGroup Receives the units; each must be handed back (ReturnToPoolWhenDone or a direct register).
+	 * @param bTakeRaidVehiclesLast Light tanks and armoured cars go only when nothing else is free (just before the
+	 * engineers), so a harvester raid still finds them.
 	 * @return False when the pool has fewer free units than the minimum.
 	 */
 	RTS_SURVIVAL_API bool TryTakeGroupFromPool(UEnemyDirectControlComponent& DirectControl, int32 Player,
-		int32 MinimumUnits, int32 MaximumUnits, TArray<AActor*>& OutGroup);
+		int32 MinimumUnits, int32 MaximumUnits, TArray<AActor*>& OutGroup, bool bTakeRaidVehiclesLast = false);
+
+	/** @return Whether the unit is a light tank or armoured car: the vehicles a harvester raid takes. */
+	bool GetIsRaidVehicle(const AActor& Unit);
+
+	/**
+	 * @brief Replaces the unit's orders with a plain move (no fighting on the way): how a wave leaves a lost fight.
+	 * @param Unit The unit to order.
+	 * @param Location Where it must go; projected onto the unit's navmesh.
+	 * @param ProjectionExtent Half size of the navmesh search box around the location.
+	 * @return Issued, or the reason the order did not go out.
+	 */
+	ESkirmishOrderResult IssueMove(AActor& Unit, const FVector& Location, double ProjectionExtent);
+
+	/**
+	 * @brief Sends a unit home from a lost fight: squads use the real retreat command (the player's Retreat button:
+	 * retreat behaviour, no stopping to fight), everything else a plain move. Clears the unit's queue either way.
+	 * @param Unit The unit to send home.
+	 * @param Location Where home is; projected onto the unit's navmesh.
+	 * @param ProjectionExtent How far the projection may search.
+	 * @param bOutUsedRetreat Set when the squad retreat command was issued, not the move.
+	 * @return Issued when either order was accepted.
+	 */
+	ESkirmishOrderResult IssueRetreatHome(AActor& Unit, const FVector& Location, double ProjectionExtent,
+		bool& bOutUsedRetreat);
+
+	/**
+	 * @brief Takes a random group of free units that match the filter out of the pool.
+	 * @param DirectControl The side's pool.
+	 * @param Player The side.
+	 * @param MinimumUnits Fewer matching free units than this takes nothing.
+	 * @param MaximumUnits The most units to take.
+	 * @param Matches Which free units may join the group.
+	 * @param OutGroup Receives the units; each must be handed back (ReturnToPoolWhenDone or a direct register).
+	 * @return False when the pool has fewer matching free units than the minimum.
+	 */
+	bool TryTakeMatchingGroupFromPool(UEnemyDirectControlComponent& DirectControl, int32 Player, int32 MinimumUnits,
+		int32 MaximumUnits, TFunctionRef<bool(AActor&)> Matches, TArray<AActor*>& OutGroup);
 
 	/** @return Every combat unit (GetIsCombatUnit) of the player: squad controllers and tanks. */
 	RTS_SURVIVAL_API TArray<AActor*> GetCombatUnitsOfPlayer(const UGameUnitManager& UnitManager, int32 Player);

@@ -59,6 +59,22 @@ public:
 	void ConfigureBuildingSupply(const TSoftClassPtr<AActor>& SupplyTruck);
 	static const FName SupplyTruckTag;
 
+	/** Picks where this trip's truck appears and disappears; unset keeps the last pick (first: the TruckSpawn node). */
+	using FTruckHomeProvider = TFunction<TOptional<FTransform>(const UFuelDeliveryDepotComponent& Depot)>;
+
+	/**
+	 * @brief Lets an AI run the crane depot on its own: its trucks stay out of the AI's unit pools, and before each
+	 * truck the provider picks its home (walls and buildings change which map edge is reachable during a match).
+	 * @param TruckHomeProvider Asked before each spawn; may be empty to keep the TruckSpawn node.
+	 */
+	void ConfigureAutonomousSupply(FTruckHomeProvider TruckHomeProvider);
+
+	/** @return Where this trip's truck appears and disappears: the provider's pick, else the TruckSpawn node. */
+	FTransform GetTruckHomeTransform() const;
+
+	/** @return The first point a truck drives to (the run-in behind the park node); unset before the nodes are found. */
+	TOptional<FVector> GetTruckRouteGoal() const;
+
 	UFUNCTION(BlueprintPure, Category="FuelDelivery")
 	EFuelDeliveryState GetDeliveryState() const { return M_State; }
 
@@ -220,19 +236,33 @@ private:
 	FVector M_StuckWindowStartLocation = FVector::ZeroVector;
 	double M_LastProgressSeconds = 0.0;
 	bool bM_BuildingSupply = false;
+	// Set by ConfigureAutonomousSupply: trucks carry SupplyTruckTag so the AI's unit pools never take them.
+	bool bM_KeepTrucksOutOfAIPools = false;
+	FTruckHomeProvider M_TruckHomeProvider;
+	// The provider's last pick; unset uses the TruckSpawn node.
+	TOptional<FTransform> M_TruckHomeOverride;
+	// Polls a building still under construction; deliveries start once it stands.
+	FTimerHandle M_WaitForBuildingTimer;
 	void CompleteBuildingDelivery();
 	int32 M_CompletedDeliveries = 0;
 	int32 M_TotalTrainingPointsGranted = 0;
 	FDelegateHandle M_CraneEmptiedHandle;
 
 	bool GetIsValidNodes() const;
+	// A building raised by an AI begins play when its construction starts: no crane or trucks before it stands.
+	bool GetIsOwnerStanding() const;
+	void BeginPlay_WaitUntilOwnerStands();
+	void StartDeliveries();
 	bool BeginPlay_FindNodes();
 	void BeginPlay_SpawnCrane();
 	void StartUpdates();
+	void PickTruckHome();
 
 	void Update();
 	bool GetIsDepotLost() const;
 	void OnDepotLost();
+	// Autonomous (AI-built) depots only: the crane dies with the bunker, so a rebuilt depot leaves no spare crane.
+	void BringDownCraneWithDepot();
 	bool GetIsTruckAlive() const;
 	void OnTruckLost();
 

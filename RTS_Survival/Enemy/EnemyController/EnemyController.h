@@ -497,6 +497,29 @@ public:
 	UGlobalAbilitiesManager* GetEnemyGlobalAbilitiesManager() const;
 	const FEnemyGlobalAbilityAISettings& GetEnemyGlobalAbilityAISettings() const;
 
+	/**
+	 * @brief Replaces this AI's global abilities with the loadout and loads them now (cooldown overrides included).
+	 * The skirmish AI draws its loadout once the match difficulty is known, after BeginPlay.
+	 * @param Loadout The abilities to have from now on.
+	 */
+	void SetEnemyGlobalAbilityLoadout(const TArray<FEnemyGlobalAbilityLoadoutEntry>& Loadout);
+
+	/**
+	 * @brief Lets a kind of AI narrow, or add to, the ability and target pairs the strategic AI picks one of.
+	 * The default keeps them all (missions).
+	 * @param AvailableAbilities Loaded abilities that are off cooldown.
+	 * @param InOutOptions Ability and target pairs.
+	 */
+	virtual void FilterEnemyGlobalAbilityOptions(const TArray<UGlobalAbility*>& AvailableAbilities,
+	                                             TArray<TTuple<UGlobalAbility*, FVector>>& InOutOptions) const
+	{
+	}
+
+	/** @brief Called after the strategic AI sent a global ability. */
+	virtual void OnEnemyGlobalAbilityExecuted(const UGlobalAbility& Ability, const FVector& TargetLocation)
+	{
+	}
+
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 	UEnemyWaveController* ShippingTest_GetEnemyWaveController() const;
 	const TArray<FEnemyGlobalAbilityLoadoutEntry>& ShippingTest_GetEnemyGlobalAbilityLoadout() const

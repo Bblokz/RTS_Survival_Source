@@ -50,6 +50,16 @@ struct FSkirmishAttackStyle
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Split attacks",
 		meta = (EditCondition = "bOverrideSplitAttacks", ClampMin = "0.0", ClampMax = "1.0"))
 	float SplitAttackChance = 0.5f;
+
+	// Off: the personality's own chance to raid harvesters (SkirmishAttackJudgement::GetPersonalityRule). On: the
+	// chance below. Turtle and New To RTS never raid.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Harvester raids")
+	bool bOverrideRaids = false;
+
+	// Chance per attack that two or three light vehicles raid a known harvester while the main wave goes.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Harvester raids",
+		meta = (EditCondition = "bOverrideRaids", ClampMin = "0.0", ClampMax = "1.0"))
+	float RaidChance = 0.5f;
 };
 
 /**

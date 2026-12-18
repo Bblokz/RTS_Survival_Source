@@ -15,6 +15,7 @@ AGlobalAbilityVisionBubble::AGlobalAbilityVisionBubble()
 
 void AGlobalAbilityVisionBubble::StartVision(const float VisionRadius, const float Seconds, const uint8 OwningPlayer)
 {
+	M_OwningPlayer = OwningPlayer;
 	const EFowBehaviour FowBehaviour = OwningPlayer == 1
 		                                   ? EFowBehaviour::Fow_Active
 		                                   : EFowBehaviour::Fow_PassiveEnemyVision;

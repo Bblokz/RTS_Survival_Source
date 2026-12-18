@@ -185,8 +185,10 @@ public:
 	void ShowAbilityPanelPage(int32 PageIndex);
 	int32 GetAbilityPanelPage() const;
 	int32 GetAbilityPanelPageCount() const;
-	const TArray<TObjectPtr<UGlobalAbility>>& GetLoadedAbilities() const { return M_GlobalAbilities; }
 #endif
+
+	// The abilities this manager loaded; the skirmish AI's loadout scales their cooldowns once they are in.
+	const TArray<TObjectPtr<UGlobalAbility>>& GetLoadedAbilities() const { return M_GlobalAbilities; }
 
 private:
 	// Built expansions that make the abilities recharge faster; the lowest multiplier counts.

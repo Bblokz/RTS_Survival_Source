@@ -6,6 +6,8 @@
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/Aircraft/VTOLDropship/VTOLDropshipAircraft.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
 bool GlobalAbilityHelpers::TryFindGroundLocation(
 	const UObject* WorldContextObject,
@@ -47,13 +49,28 @@ AAircraftMaster* GlobalAbilityHelpers::SpawnAircraftAtLocation(
 		return nullptr;
 	}
 
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AAircraftMaster* SpawnedAircraft = World->SpawnActor<AAircraftMaster>(
-		AircraftClass,
-		SpawnLocation,
-		FRotator::ZeroRotator,
-		SpawnParameters);
+	// Same rule as every other AI spawn: the human and the first AI player keep the Blueprint's owner, a later AI
+	// player's aircraft fly for that player (else they count, collide and get credited as the Blueprint's player).
+	const UGlobalAbility* const Ability = Cast<UGlobalAbility>(WorldContextObject);
+	const int32 OwnerOverride = IsValid(Ability)
+		                            ? FRTSUnitOwnerSpawning::GetOwnerOverrideForAIPlayer(Ability->GetOwningPlayer())
+		                            : INDEX_NONE;
+	AAircraftMaster* SpawnedAircraft = nullptr;
+	if (OwnerOverride != INDEX_NONE)
+	{
+		SpawnedAircraft = Cast<AAircraftMaster>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*World, AircraftClass, FTransform(SpawnLocation), static_cast<uint8>(OwnerOverride)));
+	}
+	else
+	{
+		FActorSpawnParameters SpawnParameters;
+		SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		SpawnedAircraft = World->SpawnActor<AAircraftMaster>(
+			AircraftClass,
+			SpawnLocation,
+			FRotator::ZeroRotator,
+			SpawnParameters);
+	}
 	if (not IsValid(SpawnedAircraft))
 	{
 		return nullptr;

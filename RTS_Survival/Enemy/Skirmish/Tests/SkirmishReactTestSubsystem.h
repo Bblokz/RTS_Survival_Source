@@ -16,6 +16,11 @@ class ASkirmishEnemyController;
  * gone; the AI raises its flag on a supply point (one is spawned when the map has none).
  * With -SkirmishReactSplit (run with -SkirmishForceSplitAttacks) the human also gets a deployed outpost away from the
  * HQ, and the AI must send one split attack whose groups gather and then go at two different structures.
+ * With -SkirmishReactJudgement (run with -SkirmishForceRaids) only the attack judgement is checked: six invulnerable
+ * human Panzer IVs guard the human HQ, and the AI must hold a wave for strength, send a held wave later, call a beaten
+ * wave home and get those units back in its pool. A human harvester (invulnerable until raided) stands off the AI's
+ * attack lane, and once the AI knows it five AI armoured cars join its pool; the AI must raid the harvester with light
+ * vehicles only, leaving its main wave its minimum.
  */
 UCLASS()
 class USkirmishReactTestSubsystem : public UTickableWorldSubsystem
@@ -44,6 +49,16 @@ private:
 	void UpdateWatchedValues();
 	bool GetHasPassed() const;
 	FString DescribeMissing() const;
+	void UpdateJudgement();
+	void SpawnRaidSetup();
+	void SpawnRaiders();
+	void SpawnDefenders();
+	// Gives the AI a repair post if it has none yet, then damages one of its pool vehicles for a repair stop.
+	void SetUpRepairStop();
+	AActor* SpawnTestUnit(const TCHAR* ClassPath, const FVector& Wanted, const FVector& Facing, int32 Player,
+		bool bInvulnerable) const;
+	static void SetTestUnitInvulnerable(AActor* Unit, bool bInvulnerable);
+	FString DescribeJudgementMissing() const;
 	ASkirmishEnemyController* FindAIController() const;
 	void LogStatus() const;
 	void Finish(bool bPassed, const FString& Reason);
@@ -70,5 +85,16 @@ private:
 	bool bM_AlertRaisedForIntruders = false;
 	bool bM_AlertCleared = false;
 	bool bM_Finished = false;
+	// Judgement mode.
+	TArray<TWeakObjectPtr<AActor>> M_Defenders;
+	TWeakObjectPtr<AActor> M_RaidHarvester;
+	int32 M_HarvesterSpawns = 0;
+	bool bM_JudgementMode = false;
+	bool bM_RaidersSpawned = false;
+	bool bM_DefendersSpawned = false;
+	bool bM_HarvesterRaided = false;
+	bool bM_RepairPostTried = false;
+	bool bM_RepairTankSpawned = false;
+	TWeakObjectPtr<AActor> M_DamagedForRepair;
 #endif
 };

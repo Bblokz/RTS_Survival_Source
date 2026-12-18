@@ -114,7 +114,7 @@ struct FSkirmishPerceptionTuning
  * Without the asset (DA_SkirmishPerception) the code defaults of FSkirmishPerceptionTuning apply.
  */
 UCLASS(BlueprintType)
-class RTS_SURVIVAL_API USkirmishPerceptionSettings : public UPrimaryDataAsset
+class USkirmishPerceptionSettings : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 

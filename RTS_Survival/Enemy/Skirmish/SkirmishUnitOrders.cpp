@@ -6,6 +6,7 @@
 #include "Algo/RandomShuffle.h"
 #include "NavigationData.h"
 #include "NavigationSystem.h"
+#include "SkirmishAttackJudgement.h"
 #include "SkirmishSiteChecks.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyDirectControlComponent/EnemyDirectControlComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/StrategicAIHelpers.h"
@@ -267,8 +268,16 @@ TArray<AActor*> SkirmishUnitOrders::GetFreePoolUnits(const UEnemyDirectControlCo
 	return FreeUnits;
 }
 
+bool SkirmishUnitOrders::GetIsRaidVehicle(const AActor& Unit)
+{
+	const URTSComponent* const RTSComponent = Unit.FindComponentByClass<URTSComponent>();
+	return Unit.IsA<ATankMaster>() && IsValid(RTSComponent)
+		&& RTSComponent->GetUnitType() == EAllUnitType::UNType_Tank
+		&& SkirmishAttackJudgement::GetIsRaidVehicle(RTSComponent->GetSubtypeAsTankSubtype());
+}
+
 bool SkirmishUnitOrders::TryTakeGroupFromPool(UEnemyDirectControlComponent& DirectControl, const int32 Player,
-	const int32 MinimumUnits, const int32 MaximumUnits, TArray<AActor*>& OutGroup)
+	const int32 MinimumUnits, const int32 MaximumUnits, TArray<AActor*>& OutGroup, const bool bTakeRaidVehiclesLast)
 {
 	OutGroup.Reset();
 	TArray<AActor*> FreeUnits = GetFreePoolUnits(DirectControl, Player);
@@ -277,10 +286,22 @@ bool SkirmishUnitOrders::TryTakeGroupFromPool(UEnemyDirectControlComponent& Dire
 		return false;
 	}
 	Algo::RandomShuffle(FreeUnits);
-	// Engineers repair and build: a group takes them only when nothing else is free.
-	FreeUnits.StableSort([](const AActor& First, const AActor& Second)
+	// Engineers repair and build: a group takes them only when nothing else is free. Raid vehicles, when kept back,
+	// go just before them.
+	const auto GetTakeOrder = [bTakeRaidVehiclesLast](const AActor& Unit)
 	{
-		return not GetIsHazmatEngineers(First) && GetIsHazmatEngineers(Second);
+		constexpr int32 TakenFirst = 0;
+		constexpr int32 TakenBeforeEngineers = 1;
+		constexpr int32 TakenLast = 2;
+		if (GetIsHazmatEngineers(Unit))
+		{
+			return TakenLast;
+		}
+		return bTakeRaidVehiclesLast && GetIsRaidVehicle(Unit) ? TakenBeforeEngineers : TakenFirst;
+	};
+	FreeUnits.StableSort([&GetTakeOrder](const AActor& First, const AActor& Second)
+	{
+		return GetTakeOrder(First) < GetTakeOrder(Second);
 	});
 	const int32 GroupSize = FMath::Min(FreeUnits.Num(), FMath::RandRange(MinimumUnits, FMath::Max(MinimumUnits, MaximumUnits)));
 	for (int32 UnitIndex = 0; UnitIndex < GroupSize; ++UnitIndex)
@@ -292,6 +313,81 @@ bool SkirmishUnitOrders::TryTakeGroupFromPool(UEnemyDirectControlComponent& Dire
 		}
 	}
 	return OutGroup.Num() > 0;
+}
+
+ESkirmishOrderResult SkirmishUnitOrders::IssueMove(AActor& Unit, const FVector& Location, const double ProjectionExtent)
+{
+	ICommands* const Commands = Cast<ICommands>(&Unit);
+	if (not Commands)
+	{
+		return ESkirmishOrderResult::NoCommandInterface;
+	}
+	FVector Destination = FVector::ZeroVector;
+	if (not TryProjectForUnit(Unit, Location, ProjectionExtent, Destination))
+	{
+		return ESkirmishOrderResult::OffNavmesh;
+	}
+	constexpr bool bSetUnitToIdle = true;
+	const FRotator Facing = (Destination - GetUnitLocation(Unit)).Rotation();
+	return Commands->MoveToLocation(Destination, bSetUnitToIdle, Facing) == ECommandQueueError::NoError
+		       ? ESkirmishOrderResult::Issued
+		       : ESkirmishOrderResult::CommandRefused;
+}
+
+ESkirmishOrderResult SkirmishUnitOrders::IssueRetreatHome(AActor& Unit, const FVector& Location,
+	const double ProjectionExtent, bool& bOutUsedRetreat)
+{
+	bOutUsedRetreat = false;
+	// Only squads carry out IdRetreat; on a tank the base command does nothing and would never complete.
+	ASquadController* const Squad = Cast<ASquadController>(&Unit);
+	if (not IsValid(Squad) || not Squad->HasAbility(EAbilityID::IdRetreat))
+	{
+		return IssueMove(Unit, Location, ProjectionExtent);
+	}
+	FVector Destination = FVector::ZeroVector;
+	if (not TryProjectForUnit(Unit, Location, ProjectionExtent, Destination))
+	{
+		return ESkirmishOrderResult::OffNavmesh;
+	}
+	constexpr bool bSetUnitToIdle = true;
+	if (Squad->RetreatToLocation(Destination, bSetUnitToIdle) == ECommandQueueError::NoError)
+	{
+		bOutUsedRetreat = true;
+		return ESkirmishOrderResult::Issued;
+	}
+	// On cooldown or refused: a plain move still gets the squad out.
+	return IssueMove(Unit, Location, ProjectionExtent);
+}
+
+bool SkirmishUnitOrders::TryTakeMatchingGroupFromPool(UEnemyDirectControlComponent& DirectControl, const int32 Player,
+	const int32 MinimumUnits, const int32 MaximumUnits, const TFunctionRef<bool(AActor&)> Matches,
+	TArray<AActor*>& OutGroup)
+{
+	OutGroup.Reset();
+	TArray<AActor*> Candidates = GetFreePoolUnits(DirectControl, Player);
+	Candidates.RemoveAll([&Matches](AActor* Unit) { return not IsValid(Unit) || not Matches(*Unit); });
+	if (Candidates.Num() < FMath::Max(1, MinimumUnits))
+	{
+		return false;
+	}
+	Algo::RandomShuffle(Candidates);
+	const int32 GroupSize = FMath::Min(Candidates.Num(), FMath::Max(MinimumUnits, MaximumUnits));
+	for (int32 UnitIndex = 0; UnitIndex < GroupSize; ++UnitIndex)
+	{
+		AActor* const Unit = Candidates[UnitIndex];
+		if (DirectControl.DeregisterDirectControlUnit(Unit))
+		{
+			OutGroup.Add(Unit);
+		}
+	}
+	if (OutGroup.Num() >= FMath::Max(1, MinimumUnits))
+	{
+		return true;
+	}
+	// Too few left the pool after all: none of them is used, so all go straight back.
+	DirectControl.RegisterDirectControlUnits(OutGroup);
+	OutGroup.Reset();
+	return false;
 }
 
 TArray<AActor*> SkirmishUnitOrders::GetCombatUnitsOfPlayer(const UGameUnitManager& UnitManager, const int32 Player)
