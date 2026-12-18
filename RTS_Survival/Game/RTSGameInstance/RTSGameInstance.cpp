@@ -1,4 +1,5 @@
 ﻿#include "RTSGameInstance.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "DeveloperSettings/RTSGameInstancePIEDeveloperSettings.h"
 #include "Blueprint/UserWidget.h"
 #include "Kismet/GameplayStatics.h"
@@ -29,6 +30,13 @@ void URTSGameInstance::Init()
 	InitializeAudioSettings();
 
 	ApplyPIEStartupOverrides();
+#if RTS_WITH_MAP_TESTS
+	// Direct fight travel bypasses faction selection. Use the existing fallback before flags are painted.
+	if (FRTSNetSmokeFight::Enabled() && not GetHasPlayerFaction())
+	{
+		SetPlayerFaction(ERTSFaction::GerStrikeDivision);
+	}
+#endif
 }
 
 

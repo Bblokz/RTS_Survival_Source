@@ -1,8 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "SkirmishPerceptionComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
@@ -30,7 +28,6 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
-
 namespace SkirmishPerceptionObservation
 {
 	const TCHAR* const DefaultSettingsPath =
@@ -38,7 +35,6 @@ namespace SkirmishPerceptionObservation
 	constexpr float FirstThinkDelaySeconds = 4.f;
 	// Below this the air attacks are forgotten and so is where they fell.
 	constexpr float ForgottenAirAttackScore = 0.25f;
-
 	using FVisionCircle = TPair<FVector, double>;
 
 	// Same idea as the scouting component's vision: every own thing with fog-of-war vision sees a circle.
@@ -466,6 +462,10 @@ void USkirmishPerceptionComponent::ObserveAircraft(const FOwnAssets& Assets, con
 	}
 	for (TActorIterator<AAircraftMaster> Aircraft(GetWorld()); Aircraft; ++Aircraft)
 	{
+		if (FRTSNetRole::GetIsLingeringDeadPawn(*Aircraft))
+		{
+			continue;
+		}
 		int32 Owner = INDEX_NONE;
 		const float Evidence = GetAircraftSightingEvidence(**Aircraft, Assets, HostileMask, Now, Owner);
 		if (Evidence <= 0.f)

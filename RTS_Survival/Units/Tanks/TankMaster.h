@@ -331,6 +331,13 @@ class RTS_SURVIVAL_API ATankMaster : public ASelectablePawnMaster, public ITurre
 	friend class UShieldComponent;
 
 public:
+	int32 NetCopy_ReadModuleLook(TArrayView<uint8> Out) const;
+	int32 NetCopy_ReadCrewTimer(TArrayView<uint8> Out) const;
+	void NetCopy_ApplyCrewTimer(TConstArrayView<uint8> Bytes, float LateSeconds);
+	void NetCopy_ApplyModules(TConstArrayView<uint8> Bytes);
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
+	uint8 NetCopy_ReadBurning() const;
+	void NetCopy_ApplyBurning(uint8 Flags);
 	ATankMaster(const FObjectInitializer& ObjectInitializer);
 
 	virtual UShieldComponent* GetShield() const override { return M_ShieldComponent.Get(); }
@@ -361,7 +368,15 @@ public:
 	void Debug_DieDuringAmmoCookOff();
 
 	/** @brief Kept up to date by UTankEngineFireBehaviour so the death event knows whether the engine was burning. */
-	void SetIsEngineBurning(const bool bIsBurning) { bM_IsEngineBurning = bIsBurning; }
+	void SetIsEngineBurning(bool bIsBurning);
+	void SetFuelLeakVisible(const bool bVisible)
+	{
+		bM_NetFuelLeak = bVisible;
+	}
+	bool GetIsFuelLeakVisible() const
+	{
+		return bM_NetFuelLeak;
+	}
 
 	/** @brief Testing aid: sets this tank's engine on fire and kills it at once, so the fuel explosion can be watched. */
 	UFUNCTION(BlueprintCallable, Category="Death|Debug")
@@ -1032,6 +1047,16 @@ private:
 	bool bM_IsAmmoCookingOff = false;
 	// Snapshot of bM_IsAmmoCookingOff taken as UnitDies starts, before teardown can remove the cook-off behaviour.
 	bool bM_DiedWhileAmmoCookingOff = false;
+	uint16 M_WreckSeed = 0;
+	// Cache host packing between revisions. On copies this holds the initial field until module setup completes.
+	mutable TArray<uint8> M_NetModuleBytes;
+	mutable uint32 M_NetModuleRevision = 0;
+	uint8 M_PendingBurning = 0;
+	bool bM_NetFuelFire = false;
+	bool bM_NetFuelLeak = false;
+	bool bM_ReceivedBurning = false;
+	void NetCopy_FlushModuleLook();
+	void NoteTankDeath(ERTSDeathType DeathType);
 
 	// True only while UDugInContactWarningSubsystem watches this dug-in tank; keeps the fire and damage hooks to one
 	// bool check for every other tank.
@@ -1078,8 +1103,11 @@ private:
 	/**
 	 * @return Callback for FRTS_Collapse::OnDestroySpawnActors: runs Inner, throws the wreck's wheel parts
 	 * (FWreckWheelToss), then copies of M_WreckSpawnedHook and M_AddedWreckSpawnedHooks.
+	 * @param Inner Variant-specific dressing captured before the pawn disappears.
+	 * @param Variant Host choice stored with the runtime remnant.
+	 * @return Callback used when the wreck spawns, empty on a client awaiting the remnant.
 	 */
-	TFunction<void(AActor*)> MakeWreckSpawnedCallback(TFunction<void(AActor*)> Inner) const;
+	TFunction<void(AActor*)> MakeWreckSpawnedCallback(TFunction<void(AActor*, uint8, float)> Inner, uint8 Variant = 0) const;
 
 	/** @brief Damages and knocks over the infantry around the hull (FVehicleDeathBlast); before the Blueprint event. */
 	void OnUnitDies_DeathBlast(ERTSDeathType DeathType);
@@ -1265,14 +1293,10 @@ private:
 	void BeginPlay_SetupData();
 	void BeginPlay_SetupData_Resistances(const FResistanceAndDamageReductionData& ResistanceData,
 	                                     const float MaxHealth) const;
-
-
 	void BeginPlay_DetermineMainWeapon();
 	void PostInitializeComponents_SetupVehicleFireFeedbackOptimizationLink() const;
-
 	bool GetIsValidVehicleTowComponent() const;
 	bool GetIsValidTowedActorComponent() const;
-
 	void ExecuteTowActorCommand_TowVehicle(AActor* TowTargetActor, UTowedActorComponent* TowedActorComponent);
 	void ExecuteTowActorCommand_TowTeamWeapon(class ATeamWeapon* TeamWeaponActor,
 	                                          class ATeamWeaponController* TeamWeaponController,
@@ -1296,70 +1320,51 @@ private:
 	                      class ATeamWeaponController*& OutTeamWeaponController) const;
 	bool GetIsValidVehicleTowComponentNoReport() const;
 	bool GetIsValidTowedActorComponentNoReport() const;
-
 	// The actor targeted by this tank master.
 	UPROPERTY()
 	AActor* M_TargetActor;
-
 	// Couples turret range notifications to one exact auxiliary controller request and target identity.
 	FTankTurretRangePursuitState M_TurretRangePursuit;
 	uint64 M_TurretRangePursuitSerialCounter = 0;
 	FTimerHandle M_TurretRangeMovementInvariantTimerHandle;
 	double M_TurretRangeOrphanStartTimeSeconds = -1.0;
-
 	UPROPERTY()
 	USpatialVoiceLinePlayer* M_SpatialVoiceLinePlayer;
-
 	UPROPERTY()
 	TObjectPtr<URTSOptimizer> M_OptimizationComponent;
-
-
 	// Offset from corners used when path finding.
 	UPROPERTY()
 	float M_CornerOffset;
-
 	/**
 	 * Attempts to repair the AIController reference by checking for a controller, if there is non
 	 * we will spawn a new controller for this pawn.
 	 * @return Whether the AIController reference is valid. 
 	 */
 	bool RepairAIControllerReference();
-
 	// Set at post init components, can be null.
 	// Only implemented if derived blueprint has an attached harvester component.
 	UPROPERTY()
 	TObjectPtr<UHarvester> M_HarvesterComponent;
-
 	// Optional component used by specific tank blueprints for hull fire feedback.
 	UPROPERTY()
 	TWeakObjectPtr<UVehicleFireFeedbackComponent> M_VehicleFireFeedbackComponent;
-
 	UPROPERTY()
 	TWeakObjectPtr<UVehicleTowComponent> M_VehicleTowComponent;
-
 	// The tow command's target, kept for when its approach drive ends and the AI controller hands control back.
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_TowApproachTarget;
-
 	ETowedActorTarget M_TowApproachSubtype = ETowedActorTarget::None;
-
 	// Drives toward the tow target in the current tow command; reset when a tow command starts, caps the retries.
 	int32 M_TowApproachAttempts = 0;
-
 	UPROPERTY()
 	TWeakObjectPtr<UTowedActorComponent> M_TowedActorComponent;
-
 	// Optional shield is found once so weapon systems can use IShieldOwner without component searches.
 	UPROPERTY()
 	TObjectPtr<UShieldComponent> M_ShieldComponent = nullptr;
-
 	// For adjusting the rotation.
 	FTimerHandle TimerHandle_CheckIfUpsideDown;
-
-
 	UPROPERTY()
 	FTankStartGameAction M_TankStartGameAction;
-
 	/** @return Whether the current active ability of the tank allows for the turret to take control */
 	bool GetCanTurretTakeControl() const;
 	bool GetDoesWeaponOwnCurrentPursuit(const UObject* CallingWeapon) const;
@@ -1413,20 +1418,15 @@ private:
 	void EndTurretRangeMovement(
 		ETurretRangeMovementEndMode EndMode,
 		ETurretRangePursuitStatus NextStatus = ETurretRangePursuitStatus::None);
-
 	// Plays a little after beginplay to set max vehicle speed on the vehicle movement component.
 	FTimerHandle TimerHandle_SetupMaxSpeed;
-
 	void SetMaxSpeedOnVehicleMovementComponent();
-
 	void OnTurretKilledActor(ACPPTurretsMaster* CallingTurret, AActor* DestroyedActor);
 	void OnHullWeaponKilledActor(UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor);
-
 	void OnUnitDies_DisableWeapons();
 	void OnUnitDies_CheckForCargo(const ERTSDeathType DeathType) const;
 	void OnUnitDies_AnnouncerDeathVoiceLine() const;
 	virtual void OnRotateTowardsFinished();
-
 	void ApplyMovementBehaviours();
 	void RemoveMovementBehaviours();
 };

@@ -14,10 +14,10 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
 #include "RTS_Survival/UnitData/ArmorAndResistanceData.h"
-#include "SquadControllerDataCallback/SquadControllerDataCallback.h"
-#include "Squads/SquadPathFinding/SquadPathFindingError.h"
-#include "Squads/SquadUnit/SquadUnitPlannedPosition.h"
-#include "Squads/SquadWeaponSwitch/SquadWeaponSwitch.h"
+#include "RTS_Survival/Units/SquadControllerDataCallback/SquadControllerDataCallback.h"
+#include "RTS_Survival/Units/Squads/SquadPathFinding/SquadPathFindingError.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitPlannedPosition.h"
+#include "RTS_Survival/Units/Squads/SquadWeaponSwitch/SquadWeaponSwitch.h"
 #include "SquadController.generated.h"
 
 enum class ERTSAggroBehaviour :uint8;
@@ -539,19 +539,22 @@ public:
 	 * @return Projected location on the navmesh.
 	 */
 	FVector GetNextReinforcementSpawnLocation();
-
 	/**
 	 * @brief Register a newly spawned reinforcement unit with this squad.
 	 * @param ReinforcedUnit Newly spawned squad unit.
 	 */
 	void RegisterReinforcedUnit(ASquadUnit* ReinforcedUnit);
-
 	/**
 	 * @brief The soldiers of this squad as the list holds them now, for the host's roster of a networked match.
 	 * Unlike GetSquadUnitsChecked it changes nothing and reports nothing; entries may be invalid.
 	 */
 	const TArray<ASquadUnit*>& GetSquadUnitsForNetRoster() const { return M_TSquadUnits; }
-
+	uint8 NetCopy_ReadSquadMode() const;
+	void NetCopy_ApplySquadMode(uint8 Mode);
+	void NetCopy_ApplyLevel(uint8 Level);
+	void NetCopy_SetCarrier(uint64 Key);
+	AActor* NetCopy_GetCarrier() const;
+	void NetCopy_LeaveRoster(ASquadUnit* Puppet);
 	/**
 	 * @brief Client of a networked match only: spawns a local soldier for one slot of the host's roster and adds
 	 * it to this squad. The soldier is a puppet the state channel moves; nothing of a squad that finished loading
@@ -562,7 +565,6 @@ public:
 	 * @return The puppet; nullptr on a host, in a standalone game and when the spawn failed.
 	 */
 	ASquadUnit* SpawnHostDrivenSoldierPuppet(UClass* SoldierClass, const FVector& Location, uint8 OwningPlayer);
-
 	/**
 	 * @brief Client of a networked match only: takes a puppet out of this squad and destroys it, without any of
 	 * what a death does. Called when the puppet's slot left the host's roster.
@@ -978,10 +980,8 @@ protected:
 	 * @return True when loading/spawn should stop because the derived class already configured squad units.
 	 */
 	virtual bool TryLoadSquadUnitsFromMapSetup();
-
 	/** Callback for when a squad unit class is loaded */
 	virtual void OnSquadUnitClassLoaded(TSoftClassPtr<ASquadUnit> LoadedClass);
-
 	virtual void OnAllSquadUnitsLoaded();
 	virtual void CheckForUpgrades();
 	
@@ -991,20 +991,20 @@ protected:
 	 * @param NewVision The vision range to set.
 	 */
 	void SetSquadVisionRange(const float NewVision);
-
 	UPROPERTY()
 	TArray<ASquadUnit*> M_TSquadUnits;
-
+	int32 M_NetLevel = INDEX_NONE;
+	uint64 M_NetCarrierKey = 0;
+	FTimerHandle M_NetSeatRetry;
+	void NetCopy_RefreshSeats();
 	// Contains the data for the commands that this unit can execute using the ICommands interface.
 	// Needs to be accessible by derived classes to get data like current command.
 	UPROPERTY()
 	UCommandData* M_UnitCommandData;
-
 	bool GetIsValidSquadUnit(const ASquadUnit* Unit) const;
 	bool GetIsValidSquadReinforcementComponent() const;
 	void UpdateReinforcementAvailability();
 	bool GetIsValidPlayerController();
-
 	void BeginPlay_SetupPlayerController();
 	void SetShouldSkipInitialSquadUnitLoad(const bool bShouldSkipInitialLoad);
 

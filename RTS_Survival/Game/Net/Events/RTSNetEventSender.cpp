@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetEventSender.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventSender.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 
 bool FRTSNetEventSender::Add(FRTSNetEvent Event)
 {
@@ -21,10 +22,12 @@ bool FRTSNetEventSender::Add(FRTSNetEvent Event)
 	if (Event.IsAssured())
 	{
 		++M_Assured;
+		bM_DrainingDeaths = bM_DrainingDeaths && Event.Type == ERTSNetEventType::Death;
 		Pending.Serial = M_NextSerial++;
 		Event.Sequence = uint16(Pending.Serial);
 	}
 	Pending.Event = Event;
+	FRTSNetSmokeFight::Event(Event, 0);
 	return true;
 }
 
@@ -43,10 +46,12 @@ void FRTSNetEventSender::BeginFrame(const FRTSNetEventFrame& Frame)
 			return true;
 		}
 		const uint32 Lifetime = Event.LifetimeMs();
-		const bool bOldSlot = not Event.IsAssured() && Event.Address.Kind == ERTSNetAddressKind::Soldier
-			&& Event.Generation != M_Frame.Generation;
-		if (bOldSlot || (Lifetime && M_Frame.StampMs - Event.StampMs > Lifetime))
+		if (Lifetime && M_Frame.StampMs - Event.StampMs > Lifetime)
 		{
+			if (Event.Type == ERTSNetEventType::Break && not Pending.bAcked)
+			{
+				ExpiredFacets.Add(Event);
+			}
 			++Stats.Expired;
 			return true;
 		}
@@ -74,18 +79,39 @@ bool FRTSNetEventSender::Due(const FPending& Pending) const
 			|| (not Pending.bAcked && M_Frame.StampMs - Pending.LastStamp >= M_Frame.ResendMs));
 }
 
+// A death anywhere in the roster advances the generation. Send queued soldier cues under
+// their original batch generation so an unrelated casualty cannot erase a burst or retarget it.
+uint8 FRTSNetEventSender::BatchGeneration(const ERTSNetPriority Priority) const
+{
+	if (Priority == ERTSNetPriority::Burst || Priority == ERTSNetPriority::Cosmetic)
+	{
+		for (const FPending& Pending : M_Pending)
+		{
+			if (Pending.Event.Address.Kind == ERTSNetAddressKind::Soldier
+				&& Pending.Event.Priority() == Priority && Due(Pending))
+			{
+				return Pending.Event.Generation;
+			}
+		}
+	}
+	return M_Frame.Generation;
+}
+
 bool FRTSNetEventSender::Stage(const ERTSNetPriority Priority, FRTSNetMoveBatchWriter& Writer)
 {
 	M_Staged.Reset();
+	const uint8 Generation = BatchGeneration(Priority);
 	uint8 Bytes[FRTSNetEventWire::MaxEntryBytes];
 	for (int32 Index = 0; Index < M_Pending.Num(); ++Index)
 	{
 		const FPending& Pending = M_Pending[Index];
-		if (Pending.Event.Priority() != Priority || not Due(Pending))
+		if (Pending.Event.Priority() != Priority || not Due(Pending)
+			|| (not Pending.Event.IsAssured() && Pending.Event.Address.Kind == ERTSNetAddressKind::Soldier
+				&& Pending.Event.Generation != Generation))
 		{
 			continue;
 		}
-		const int32 Size = FRTSNetEventWire::Write(Pending.Event, M_Frame.StampMs, Bytes);
+		const int32 Size = FRTSNetEventWire::WriteValidated(Pending.Event, M_Frame.StampMs, Bytes);
 		if (not Writer.TryAppendEntry(Bytes, Size))
 		{
 			break;
@@ -111,6 +137,7 @@ void FRTSNetEventSender::Commit(const uint16 BatchNumber)
 		Pending.LastFrame = M_Frame.Frame;
 		Stats.Bytes[uint8(Pending.Event.Type)] += Staged.Bytes;
 		Stats.Resends += Pending.Sends >= M_Frame.Copies ? 1 : 0;
+		Stats.Entries[uint8(Pending.Event.Type)] += Pending.Sends == 0 ? 1 : 0;
 		++Pending.Sends;
 		if (Pending.Event.IsAssured())
 		{
@@ -148,7 +175,14 @@ void FRTSNetEventSender::Ack(const FBatch& Batch)
 		{
 			break;
 		}
-		Pending.bAcked |= Pending.Serial == Batch.Serials[Index];
+		if (not Pending.bAcked && Pending.Serial == Batch.Serials[Index])
+		{
+			Pending.bAcked = true;
+			if (Pending.Event.Type == ERTSNetEventType::Break || Pending.Event.Type == ERTSNetEventType::Death)
+			{
+				DeliveredFacets.Add(Pending.Event);
+			}
+		}
 	}
 }
 
@@ -176,11 +210,17 @@ int32 FRTSNetEventSender::Waiting() const
 	return M_Assured;
 }
 
-void FRTSNetEventSender::Reset()
+void FRTSNetEventSender::Reset(const bool bKeepDeaths)
 {
-	M_Pending.Reset();
+	M_Pending.RemoveAll([bKeepDeaths](const FPending& Pending)
+	{
+		return not bKeepDeaths || Pending.bAcked || Pending.Event.Type != ERTSNetEventType::Death;
+	});
+	// Retain the original serial so an ACK lost before reset cannot duplicate a played death.
 	M_Staged.Reset();
-	M_Assured = 0;
+	M_Assured = M_Pending.Num();
+	bM_DrainingDeaths = bKeepDeaths;
+	M_FirstSerial = M_Assured ? M_Pending[0].Serial : M_NextSerial;
 	bM_Reset = false;
 	++Stats.Resets;
 	for (FBatch& Batch : M_Ring)

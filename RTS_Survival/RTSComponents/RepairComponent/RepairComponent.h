@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "NiagaraSystem.h"
-#include "RepairState.h"
+#include "RTS_Survival/RTSComponents/RepairComponent/RepairState.h"
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RepairComponent.generated.h"
@@ -19,6 +19,7 @@ class URepairComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	void NetCopy_ShowRepairLook(bool bShow);
 	// Sets default values for this component's properties
 	URepairComponent();
 

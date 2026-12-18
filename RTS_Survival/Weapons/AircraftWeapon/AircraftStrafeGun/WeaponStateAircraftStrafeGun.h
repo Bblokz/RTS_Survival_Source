@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
-#include "AircraftStrafeImpactBatcher.h"
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/AircraftStrafeImpactBatcher.h"
 #include "WeaponStateAircraftStrafeGun.generated.h"
 
 class ALandscapeProxy;
@@ -102,6 +102,18 @@ class UWeaponStateAircraftStrafeGun : public UWeaponStateMultiTrace
 	GENERATED_BODY()
 
 public:
+	bool NetUsesTrace() const
+	{
+		return GetShouldUseRegularMultiTrace();
+	}
+	/**
+	 * @brief Reconstruct tracer arrivals without searching for victims.
+	 * @param Aim Host centre of the beaten zone.
+	 * @param Ground Host height or MIN_int16 on an air miss.
+	 * @param Seed Scatter stream shared with the host.
+	 * @param Late Seconds to advance the arrival queue.
+	 */
+	void NetCopy_Volley(const FVector& Aim, int16 Ground, uint16 Seed, float Late);
 	// True when the command line asks for the old aircraft MG behaviour (A/B comparisons in the strafe test).
 	static bool GetIsLegacyAircraftGunsRequested();
 
@@ -156,6 +168,7 @@ private:
 	struct FStrafeVolley
 	{
 		FStrafeGunAim Aim;
+		uint16 Seed = 0;
 		TArray<FStrafeRoundPlan> Rounds;
 		float LaunchTime = 0.f;
 	};
@@ -226,7 +239,7 @@ private:
 	 * @param MuzzleLocation The gun's muzzle.
 	 * @return Point on the aim plane the round heads for.
 	 */
-	FVector SampleBeatenZonePoint(const FStrafeGunAim& Aim, const FVector& MuzzleLocation) const;
+	FVector SampleBeatenZonePoint(const FStrafeGunAim& Aim, const FVector& MuzzleLocation, FRandomStream* Stream) const;
 
 	void PlanVolley(const FStrafeGunAim& Aim, FStrafeVolley& OutVolley);
 	void RequestGroundProbe(const FStrafeVolley& Volley);
@@ -245,7 +258,8 @@ private:
 	bool TraceRoundIntoUnit(const FStrafeRoundPlan& Round, const FVector& GroundPoint, const AActor& Unit,
 	                        FHitResult& OutHit) const;
 	FVector ProjectOntoGround(const FVector& Point, const FStrafeGroundPlane& Ground) const;
-	void AddExtraSpurts(const FStrafeVolley& Volley, const FStrafeGroundPlane& Ground, FStrafeRoundInFlight& Round) const;
+	void AddExtraSpurts(const FStrafeVolley& Volley, const FStrafeGroundPlane& Ground,
+	                    FStrafeRoundInFlight& Round, FRandomStream* Samples) const;
 
 	void QueueRoundArrival(FStrafeRoundInFlight&& Round);
 	void ApplyArrivedRounds();

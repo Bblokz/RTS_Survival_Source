@@ -1,7 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "WeaponStateAircraftStrafeGun.h"
-
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/WeaponStateAircraftStrafeGun.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "LandscapeProxy.h"
@@ -23,60 +23,32 @@
 #include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/AircraftStrafeShotRecorder.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
-
 namespace AircraftStrafeGunPrivate
 {
 	// Normal distribution sample clamped to +-MaxSigma (Box-Muller).
-	float GetClampedGaussian(const float MaxSigma)
+	float GetClampedGaussian(const float MaxSigma, FRandomStream* Stream = nullptr)
 	{
-		const float UniformA = FMath::Max(FMath::FRand(), UE_SMALL_NUMBER);
-		const float UniformB = FMath::FRand();
+		const float UniformA = FMath::Max((Stream ? Stream->FRand() : FMath::FRand()), UE_SMALL_NUMBER);
+		const float UniformB = (Stream ? Stream->FRand() : FMath::FRand());
 		const float Gaussian = FMath::Sqrt(-2.f * FMath::Loge(UniformA)) * FMath::Cos(2.f * PI * UniformB);
 		return FMath::Clamp(Gaussian, -MaxSigma, MaxSigma);
 	}
-
 	FVector GetFlatDirection(const FVector& Direction, const FVector& Fallback)
 	{
 		const FVector Flat = FVector(Direction.X, Direction.Y, 0.f).GetSafeNormal();
 		return Flat.IsNearlyZero() ? Fallback : Flat;
 	}
-
 	float GetTracerFlightSeconds(const FVector& From, const FVector& To)
 	{
 		return FVector::Dist(From, To) / static_cast<float>(DeveloperSettings::GamePlay::Projectile::SmallArmsProjectileSpeed);
 	}
 }
-
 bool UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested()
 {
 	static const bool bIsLegacyRequested = FParse::Param(FCommandLine::Get(), TEXT("AircraftStrafeLegacyGuns"));
 	return bIsLegacyRequested;
 }
-
-void UWeaponStateAircraftStrafeGun::FireWeaponSystem()
-{
-	if (GetShouldUseRegularMultiTrace())
-	{
-		Super::FireWeaponSystem();
-		return;
-	}
-	FStrafeGunAim Aim;
-	if (not ComputeStrafeGunAim(Aim) || not ValidateAndCacheSockets())
-	{
-		Super::FireWeaponSystem();
-		return;
-	}
-	FStrafeVolley Volley;
-	PlanVolley(Aim, Volley);
-	if (not Aim.bReachesGround)
-	{
-		// The gun line ends in the air: tracers only, nothing to hit or draw.
-		ResolveVolley(Volley, nullptr);
-		return;
-	}
-	RequestGroundProbe(Volley);
-}
-
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/WeaponStateAircraftStrafeGun_FireWeaponSystem.inl"
 void UWeaponStateAircraftStrafeGun::CreateLaunchVfx(
 	const FVector& LaunchLocation,
 	const FVector& ForwardVector,
@@ -95,7 +67,6 @@ void UWeaponStateAircraftStrafeGun::CreateLaunchVfx(
 	M_WeaponVfx.LaunchSound = BlueprintLaunchSound;
 	GunAudio->OnVolleyFired();
 }
-
 UAircraftGunAudioPlayer* UWeaponStateAircraftStrafeGun::GetOrCreateGunAudio()
 {
 	if (bM_HasTriedCreatingGunAudio)
@@ -119,7 +90,6 @@ UAircraftGunAudioPlayer* UWeaponStateAircraftStrafeGun::GetOrCreateGunAudio()
 	                                             GetNameSafe(MeshComponent->GetOwner()) + TEXT(".") + GetName());
 	return M_GunAudio;
 }
-
 bool UWeaponStateAircraftStrafeGun::GetShouldUseRegularMultiTrace() const
 {
 	if (GetIsLegacyAircraftGunsRequested() || not WeaponOwner.GetObject())
@@ -129,7 +99,6 @@ bool UWeaponStateAircraftStrafeGun::GetShouldUseRegularMultiTrace() const
 	// Air-to-air: the guns keep converging on the other aircraft.
 	return IsValid(Cast<AAircraftMaster>(WeaponOwner->GetTargetActor(WeaponIndex)));
 }
-
 bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) const
 {
 	using namespace AircraftStrafeGunSettings;
@@ -140,8 +109,11 @@ bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) c
 	const FRotator NoseRotation = MeshComponent->GetOwner()->GetActorRotation();
 	// Reading the fire direction advances the owner's aim point cycling over an actor target; the direction itself
 	// is replaced by the gun line below.
-	(void)WeaponOwner->GetFireDirection(WeaponIndex);
-	const FVector TargetLocation = WeaponOwner->GetTargetLocation(WeaponIndex);
+	if (not bM_NetClient)
+	{
+		(void)WeaponOwner->GetFireDirection(WeaponIndex);
+	}
+	const FVector TargetLocation = bM_NetClient ? ExplicitAimPoint : WeaponOwner->GetTargetLocation(WeaponIndex);
 	OutAim.GunsCentre = GetGunsCentre();
 	const FVector DesiredDirection = (TargetLocation - OutAim.GunsCentre).GetSafeNormal();
 	OutAim.GunLineDirection = DesiredDirection.IsNearlyZero()
@@ -150,7 +122,6 @@ bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) c
 	OutAim.FlightForward2D = AircraftStrafeGunPrivate::GetFlatDirection(
 		NoseRotation.Vector(), AircraftStrafeGunPrivate::GetFlatDirection(OutAim.GunLineDirection, FVector::ForwardVector));
 	OutAim.FlightRight2D = FVector::CrossProduct(FVector::UpVector, OutAim.FlightForward2D);
-
 	const float Reach = WeaponData.Range * DeveloperSettings::GameBalance::Ranges::TraceSimulationRangeMlt
 		* GetFlightRangeMltForCurrentTarget();
 	const float HeightAboveAimPlane = OutAim.GunsCentre.Z - TargetLocation.Z;
@@ -169,7 +140,6 @@ bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) c
 		MinCrossTrackSigmaCm, CrossTrackSigmaAtReferenceCm * Inaccuracy * OutAim.SlantDistance / ReferenceDistanceCm);
 	return true;
 }
-
 FVector UWeaponStateAircraftStrafeGun::ClampDirectionToNoseCone(
 	const FVector& DesiredDirection,
 	const FRotator& NoseRotation) const
@@ -185,7 +155,6 @@ FVector UWeaponStateAircraftStrafeGun::ClampDirectionToNoseCone(
 		0.f);
 	return NoseRotation.RotateVector(ClampedLocal.Vector());
 }
-
 FVector UWeaponStateAircraftStrafeGun::GetGunsCentre() const
 {
 	FVector Sum = FVector::ZeroVector;
@@ -201,23 +170,23 @@ FVector UWeaponStateAircraftStrafeGun::GetGunsCentre() const
 	}
 	return SocketCount > 0 ? Sum / SocketCount : MeshComponent->GetComponentLocation();
 }
-
 FVector UWeaponStateAircraftStrafeGun::SampleBeatenZonePoint(
 	const FStrafeGunAim& Aim,
-	const FVector& MuzzleLocation) const
+	const FVector& MuzzleLocation, FRandomStream* Stream) const
 {
 	using namespace AircraftStrafeGunSettings;
 	const float AlongTrackSigma = Aim.CrossTrackSigma * Aim.AlongTrackStretch;
 	const float WingGunOffset = FVector::DotProduct(MuzzleLocation - Aim.GunsCentre, Aim.FlightRight2D)
 		* WingGunSpacingKeptOnGround;
 	const float CrossTrackOffset = WingGunOffset
-		+ AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp) * Aim.CrossTrackSigma;
-	const float AlongTrackOffset = AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp) * AlongTrackSigma;
+		+ AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Stream) * Aim.CrossTrackSigma;
+	const float AlongTrackOffset = AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Stream) * AlongTrackSigma;
 	return Aim.AimCentre + Aim.FlightRight2D * CrossTrackOffset + Aim.FlightForward2D * AlongTrackOffset;
 }
-
 void UWeaponStateAircraftStrafeGun::PlanVolley(const FStrafeGunAim& Aim, FStrafeVolley& OutVolley)
 {
+	FRandomStream Stream(OutVolley.Seed);
+	FRandomStream* const Samples = FRTSNetRole::GetIsNetworkedMatch(World) ? &Stream : nullptr;
 	OutVolley.Aim = Aim;
 	OutVolley.LaunchTime = World->GetTimeSeconds();
 	OutVolley.Rounds.Reserve(M_FireSocketNames.Num());
@@ -225,11 +194,10 @@ void UWeaponStateAircraftStrafeGun::PlanVolley(const FStrafeGunAim& Aim, FStrafe
 	{
 		FStrafeRoundPlan Round;
 		Round.LaunchLocation = GetLaunchAndForwardVectorForSocket(SocketName).Key;
-		Round.AimPoint = SampleBeatenZonePoint(Aim, Round.LaunchLocation);
+		Round.AimPoint = SampleBeatenZonePoint(Aim, Round.LaunchLocation, Samples);
 		OutVolley.Rounds.Add(Round);
 	}
 }
-
 void UWeaponStateAircraftStrafeGun::RequestGroundProbe(const FStrafeVolley& Volley)
 {
 	using namespace AircraftStrafeGunSettings;
@@ -252,7 +220,6 @@ void UWeaponStateAircraftStrafeGun::RequestGroundProbe(const FStrafeVolley& Voll
 	World->AsyncLineTraceByObjectType(EAsyncTraceType::Single, ProbeStart, ProbeEnd,
 	                                  FCollisionObjectQueryParams(ECC_WorldStatic), ProbeParams, &ProbeDelegate);
 }
-
 void UWeaponStateAircraftStrafeGun::OnGroundProbeComplete(const FTraceDatum& TraceDatum, const FStrafeVolley& Volley)
 {
 	FStrafeGroundPlane Ground;
@@ -272,7 +239,6 @@ void UWeaponStateAircraftStrafeGun::OnGroundProbeComplete(const FTraceDatum& Tra
 	}
 	ResolveVolley(Volley, &Ground);
 }
-
 FVector UWeaponStateAircraftStrafeGun::ProjectOntoGround(const FVector& Point, const FStrafeGroundPlane& Ground) const
 {
 	if (ALandscapeProxy* Landscape = Ground.Landscape.Get())
@@ -288,17 +254,28 @@ FVector UWeaponStateAircraftStrafeGun::ProjectOntoGround(const FVector& Point, c
 		+ Ground.Normal.Y * (Point.Y - Ground.Point.Y)) / NormalZ;
 	return FVector(Point.X, Point.Y, HeightOnPlane);
 }
-
 void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, const FStrafeGroundPlane* Ground)
 {
 	if (not IsValid(World))
 	{
 		return;
 	}
-	const TArray<FStrafeUnitCandidate> Candidates = Ground != nullptr
+	if (FRTSNetRole::GetIsNetworkedMatch(World) && not bM_NetClient)
+	{
+		const auto Source = RTSWeaponReplay::Source(*this);
+		if (IsValid(Source.Owner))
+		{
+			const int16 Height = Ground ? int16(FMath::Clamp(FMath::RoundToInt(Ground->Point.Z), -32767, 32767)) : MIN_int16;
+			FRTSNetEventNotes::NoteStrafeVolley(*Source.Owner, Source.Weapon, Volley.Aim.AimCentre, Height, Volley.Seed);
+		}
+	}
+	constexpr int32 SpurtSeedOffset = MAX_uint16 + 1;
+	FRandomStream SpurtStream(Volley.Seed + SpurtSeedOffset);
+	FRandomStream* const Samples = FRTSNetRole::GetIsNetworkedMatch(World) ? &SpurtStream : nullptr;
+	const TArray<FStrafeUnitCandidate> Candidates = not bM_NetClient && Ground != nullptr
 		                                                ? FindUnitsUnderVolley(Volley, *Ground)
 		                                                : TArray<FStrafeUnitCandidate>();
-	const TSharedPtr<const FNearMissSoldiers> NearMissSoldiers = CollectNearMissSoldiers(Candidates);
+	const TSharedPtr<const FNearMissSoldiers> NearMissSoldiers = bM_NetClient ? TSharedPtr<const FNearMissSoldiers>() : CollectNearMissSoldiers(Candidates);
 	for (const FStrafeRoundPlan& RoundPlan : Volley.Rounds)
 	{
 		FStrafeRoundInFlight Round;
@@ -317,7 +294,7 @@ void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, c
 			Round.ImpactNormal = Ground->Normal;
 			Round.Surface = Ground->Surface;
 			Round.GroundMaterial = Ground->PhysicalMaterial;
-			const FStrafeUnitCandidate* Unit = FindUnitUnderPoint(Candidates, GroundPoint);
+			const FStrafeUnitCandidate* Unit = bM_NetClient ? nullptr : FindUnitUnderPoint(Candidates, GroundPoint);
 			FHitResult UnitHit;
 			if (Unit != nullptr && Unit->Actor.IsValid() && TraceRoundIntoUnit(RoundPlan, GroundPoint, *Unit->Actor, UnitHit))
 			{
@@ -325,7 +302,7 @@ void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, c
 				Round.ImpactLocation = UnitHit.ImpactPoint;
 				Round.ImpactNormal = UnitHit.ImpactNormal;
 			}
-			AddExtraSpurts(Volley, *Ground, Round);
+			AddExtraSpurts(Volley, *Ground, Round, Samples);
 		}
 #if RTS_WITH_MAP_TESTS
 		FAircraftStrafeShotRecorder::RecordShot(this, Round.LaunchLocation, Round.ImpactLocation - Round.LaunchLocation,
@@ -338,7 +315,6 @@ void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, c
 		QueueRoundArrival(MoveTemp(Round));
 	}
 }
-
 TArray<UWeaponStateAircraftStrafeGun::FStrafeUnitCandidate> UWeaponStateAircraftStrafeGun::FindUnitsUnderVolley(
 	const FStrafeVolley& Volley,
 	const FStrafeGroundPlane& Ground) const
@@ -383,7 +359,6 @@ TArray<UWeaponStateAircraftStrafeGun::FStrafeUnitCandidate> UWeaponStateAircraft
 	}
 	return Candidates;
 }
-
 const UWeaponStateAircraftStrafeGun::FStrafeUnitCandidate* UWeaponStateAircraftStrafeGun::FindUnitUnderPoint(
 	const TArray<FStrafeUnitCandidate>& Candidates,
 	const FVector& GroundPoint) const
@@ -406,7 +381,6 @@ const UWeaponStateAircraftStrafeGun::FStrafeUnitCandidate* UWeaponStateAircraftS
 	}
 	return nullptr;
 }
-
 bool UWeaponStateAircraftStrafeGun::TraceRoundIntoUnit(
 	const FStrafeRoundPlan& Round,
 	const FVector& GroundPoint,
@@ -435,11 +409,10 @@ bool UWeaponStateAircraftStrafeGun::TraceRoundIntoUnit(
 	}
 	return false;
 }
-
 void UWeaponStateAircraftStrafeGun::AddExtraSpurts(
 	const FStrafeVolley& Volley,
 	const FStrafeGroundPlane& Ground,
-	FStrafeRoundInFlight& Round) const
+	FStrafeRoundInFlight& Round, FRandomStream* Samples) const
 {
 	using namespace AircraftStrafeGunSettings;
 	const float CrossSigma = Volley.Aim.CrossTrackSigma * ExtraSpurtSpreadShareOfZone;
@@ -448,12 +421,11 @@ void UWeaponStateAircraftStrafeGun::AddExtraSpurts(
 	Round.ExtraSpurts.Reserve(ExtraSpurtsPerRound);
 	for (int32 SpurtIndex = 0; SpurtIndex < ExtraSpurtsPerRound; ++SpurtIndex)
 	{
-		const FVector Offset = Volley.Aim.FlightRight2D * AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp) * CrossSigma
-			+ Volley.Aim.FlightForward2D * AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp) * AlongSigma;
+		const FVector Offset = Volley.Aim.FlightRight2D * AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Samples) * CrossSigma
+			+ Volley.Aim.FlightForward2D * AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Samples) * AlongSigma;
 		Round.ExtraSpurts.Add(ProjectOntoGround(GroundImpact + Offset, Ground));
 	}
 }
-
 void UWeaponStateAircraftStrafeGun::QueueRoundArrival(FStrafeRoundInFlight&& Round)
 {
 	if (M_RoundsInFlight.Num() >= AircraftStrafeGunSettings::MaxRoundsInFlight)
@@ -464,7 +436,6 @@ void UWeaponStateAircraftStrafeGun::QueueRoundArrival(FStrafeRoundInFlight&& Rou
 	M_RoundsInFlight.Add(MoveTemp(Round));
 	StartArrivalTimerIfNeeded();
 }
-
 void UWeaponStateAircraftStrafeGun::StartArrivalTimerIfNeeded()
 {
 	if (not IsValid(World) || M_RoundsInFlight.IsEmpty())
@@ -482,7 +453,6 @@ void UWeaponStateAircraftStrafeGun::StartArrivalTimerIfNeeded()
 	                      FTimerDelegate::CreateUObject(this, &UWeaponStateAircraftStrafeGun::ApplyArrivedRounds),
 	                      AircraftStrafeGunSettings::ArrivalCheckIntervalSeconds, true);
 }
-
 void UWeaponStateAircraftStrafeGun::ApplyArrivedRounds()
 {
 	if (not IsValid(World))
@@ -510,7 +480,6 @@ void UWeaponStateAircraftStrafeGun::ApplyArrivedRounds()
 		World->GetTimerManager().ClearTimer(M_ArrivalTimerHandle);
 	}
 }
-
 void UWeaponStateAircraftStrafeGun::ApplyRoundImpact(const FStrafeRoundInFlight& Round)
 {
 #if RTS_WITH_MAP_TESTS
@@ -524,6 +493,12 @@ void UWeaponStateAircraftStrafeGun::ApplyRoundImpact(const FStrafeRoundInFlight&
 	if (not Round.bHasImpact)
 	{
 		// A round that flew past everything leaves no puff in the sky.
+		return;
+	}
+	if (bM_NetClient)
+	{
+		DrawGroundImpact(Round);
+		PlayRoundImpactSound(Round);
 		return;
 	}
 	if (Round.UnitHits.Num() > 0)
@@ -554,7 +529,6 @@ void UWeaponStateAircraftStrafeGun::ApplyRoundImpact(const FStrafeRoundInFlight&
 	}
 	PlayRoundImpactSound(Round);
 }
-
 float UWeaponStateAircraftStrafeGun::GetRadiusForWeaponCalibre(const float RadiusAtReferenceCalibreCm) const
 {
 	using namespace AircraftStrafeGunSettings;
@@ -563,7 +537,6 @@ float UWeaponStateAircraftStrafeGun::GetRadiusForWeaponCalibre(const float Radiu
 	const float CalibreRatio = FMath::Max(WeaponData.WeaponCalibre, MinCalibreMm) / ImpactReferenceCalibreMm;
 	return RadiusAtReferenceCalibreCm * FMath::Pow(CalibreRatio, ImpactCalibreScaleExponent);
 }
-
 TSharedPtr<const UWeaponStateAircraftStrafeGun::FNearMissSoldiers> UWeaponStateAircraftStrafeGun::CollectNearMissSoldiers(
 	const TArray<FStrafeUnitCandidate>& Candidates) const
 {
@@ -584,7 +557,6 @@ TSharedPtr<const UWeaponStateAircraftStrafeGun::FNearMissSoldiers> UWeaponStateA
 	}
 	return Soldiers;
 }
-
 void UWeaponStateAircraftStrafeGun::ApplyNearMissDamage(const FStrafeRoundInFlight& Round)
 {
 	// Explosive filler splashes instead (ApplyCannonSplash).
@@ -606,7 +578,6 @@ void UWeaponStateAircraftStrafeGun::ApplyNearMissDamage(const FStrafeRoundInFlig
 		ApplyNearMissAtImpact(ExtraSpurt, *Soldiers, RadiusCm);
 	}
 }
-
 void UWeaponStateAircraftStrafeGun::ApplyNearMissAtImpact(
 	const FVector& ImpactLocation,
 	const FNearMissSoldiers& Soldiers,
@@ -627,7 +598,6 @@ void UWeaponStateAircraftStrafeGun::ApplyNearMissAtImpact(
 		OnActorKilled(Soldier);
 	}
 }
-
 ASquadUnit* UWeaponStateAircraftStrafeGun::FindNearestSoldierInReach(
 	const FVector& ImpactLocation,
 	const FNearMissSoldiers& Soldiers,
@@ -652,7 +622,6 @@ ASquadUnit* UWeaponStateAircraftStrafeGun::FindNearestSoldierInReach(
 	}
 	return NearestSoldier;
 }
-
 bool UWeaponStateAircraftStrafeGun::GetCanImpactReachSoldier(ASquadUnit* Soldier, const FVector& ImpactLocation)
 {
 	// Dead, seated in cargo (a building or a vehicle takes the hits) or not deployed yet: out of the strafe's reach.
@@ -665,7 +634,6 @@ bool UWeaponStateAircraftStrafeGun::GetCanImpactReachSoldier(ASquadUnit* Soldier
 	return FMath::Abs(Soldier->GetActorLocation().Z - ImpactLocation.Z)
 		<= AircraftStrafeGunSettings::NearMissMaxHeightDifferenceCm;
 }
-
 void UWeaponStateAircraftStrafeGun::ApplySuppression(const FStrafeRoundInFlight& Round) const
 {
 	if (not Round.NearMissSoldiers.IsValid())
@@ -696,7 +664,6 @@ void UWeaponStateAircraftStrafeGun::ApplySuppression(const FStrafeRoundInFlight&
 		}
 	}
 }
-
 bool UWeaponStateAircraftStrafeGun::GetIsAnyImpactInReach(
 	const FStrafeRoundInFlight& Round,
 	const FVector& SoldierLocation,
@@ -716,7 +683,6 @@ bool UWeaponStateAircraftStrafeGun::GetIsAnyImpactInReach(
 	}
 	return false;
 }
-
 void UWeaponStateAircraftStrafeGun::ApplyCannonInfantryDamage(const FStrafeRoundInFlight& Round)
 {
 	using namespace AircraftStrafeGunSettings;
@@ -752,7 +718,6 @@ void UWeaponStateAircraftStrafeGun::ApplyCannonInfantryDamage(const FStrafeRound
 		}
 	}
 }
-
 void UWeaponStateAircraftStrafeGun::ApplyCannonSplash(const FStrafeRoundInFlight& Round) const
 {
 	using namespace AircraftStrafeGunSettings;
@@ -843,6 +808,12 @@ void UWeaponStateAircraftStrafeGun::DrawGroundImpact(const FStrafeRoundInFlight&
 	if (Batcher == nullptr)
 	{
 		// No strafe impact system: draw the round as a regular trace impact on the ground (no extra spurts).
+		if (bM_NetClient)
+		{
+			CreateTraceImpact(Round.ImpactLocation, ERTSSurfaceType::Sand, Round.ImpactNormal,
+			                  FRotationMatrix::MakeFromZ(Round.ImpactNormal).Rotator());
+			return;
+		}
 		FHitResult GroundHit;
 		GroundHit.bBlockingHit = true;
 		GroundHit.Location = Round.ImpactLocation;

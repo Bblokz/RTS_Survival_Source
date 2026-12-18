@@ -1,7 +1,8 @@
 // Copyright (c) Bas Blokzijl. All rights reserved.
-#include "WeaponStateBulletStream.h"
+#include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "BulletStreamComponent.h"
+#include "RTS_Survival/Weapons/BulletStream/BulletStreamComponent.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
@@ -59,6 +60,10 @@ void UWeaponStateBulletStream::OnStopFire()
 
 void UWeaponStateBulletStream::FireWeaponSystem()
 {
+	if (not bM_ReplayingRound && FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (not World || not MeshComponent || not IsValid(WeaponOwner.GetObject()))
 	{
 		OnStopFire();
@@ -66,6 +71,14 @@ void UWeaponStateBulletStream::FireWeaponSystem()
 	}
 
 	const FVector Start = GetLaunchAndForwardVector().Key;
+	if (bM_NetClient)
+	{
+		if (not GetIsWeaponHiddenInGame() && GetIsValidEmitter())
+		{
+			M_Emitter->Emit(Start, ExplicitAimPoint, false);
+		}
+		return;
+	}
 	const FVector Direction = WeaponOwner->GetFireDirection(WeaponIndex);
 	const float Reach = WeaponData.Range * DeveloperSettings::GameBalance::Ranges::TraceSimulationRangeMlt
 		* GetFlightRangeMltForCurrentTarget();

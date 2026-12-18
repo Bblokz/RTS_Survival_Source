@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "RTS_Survival/Game/Net/Events/RTSNetDeathLook.h"
 #include "CoreMinimal.h"
 #include "RTS_Survival/MasterObjects/ActorObjectsMaster.h"
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
@@ -21,11 +22,12 @@ class UWallChunkDamageComponent;
  * @note ON RTS COMPONENT : SetOwningPlayer, SetUnitType
  */
 UCLASS()
-class RTS_SURVIVAL_API AHPActorObjectsMaster : public AActorObjectsMaster, public IHealthBarOwner
+class RTS_SURVIVAL_API AHPActorObjectsMaster : public AActorObjectsMaster, public IHealthBarOwner, public IRTSNetDeathLook
 {
 	GENERATED_BODY()
 
 public:
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	AHPActorObjectsMaster(const FObjectInitializer& ObjectInitializer);
 
 	// Delegate called when the unit dies.
@@ -93,12 +95,7 @@ protected:
 	virtual void PostInitializeComponents() override;
 
 	/** @brief Used to call death for this unit, override in childs*/
-	virtual void UnitDies(const ERTSDeathType DeathType)
-	{
-		SetUnitDying();
-		OnUnitDies.Broadcast();
-		Destroy();
-	}
+	virtual void UnitDies(const ERTSDeathType DeathType);
 
 	/**
 	 * @brief Destroy the bxp and spawn actors around the location.

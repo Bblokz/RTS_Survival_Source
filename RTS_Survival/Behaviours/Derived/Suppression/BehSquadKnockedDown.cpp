@@ -1,8 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "BehSquadKnockedDown.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/BehSquadKnockedDown.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "InfantryKnockdown.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/InfantryKnockdown.h"
 
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
@@ -94,6 +96,10 @@ void UBehSquadKnockedDown::OnTick(const float DeltaTime)
 
 void UBehSquadKnockedDown::KnockDownSoldier(ASquadUnit* Soldier, const FVector& Epicenter)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	using namespace BehSquadKnockedDownConstants;
 	// A trench, an emplacement or a team weapon keeps its own pose. GetCanBeRunOver also leaves out machines (walkers,
 	// which have no fall to play) and soldiers snapped onto a building's cover socket.
@@ -122,6 +128,11 @@ void UBehSquadKnockedDown::KnockDownSoldier(ASquadUnit* Soldier, const FVector& 
 
 	FKnockedSoldier& Knocked = M_KnockedSoldiers.AddDefaulted_GetRef();
 	Knocked.Soldier = Soldier;
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		Soldier->NetCopy_SetKnocked(true);
+		FRTSNetEventNotes::NoteKnockdown(*Soldier, FRotator::CompressAxisToByte(Soldier->GetActorRotation().Yaw));
+	}
 	const float NowSeconds = GetNowSeconds();
 	UAnimSequence* FallClip = LoadRandomClip(GetDefault<UCrewEscapeSettings>()->Clips.LandHard);
 	if (IsValid(FallClip))
@@ -217,6 +228,10 @@ void UBehSquadKnockedDown::ReleaseKnockedSoldiers()
 	for (const FKnockedSoldier& Knocked : M_KnockedSoldiers)
 	{
 		ASquadUnit* Soldier = Knocked.Soldier.Get();
+		if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && IsValid(Soldier))
+		{
+			Soldier->NetCopy_SetKnocked(false);
+		}
 		USquadUnitAnimInstance* AnimInstance = IsValid(Soldier) ? Soldier->GetAnimBP_SquadUnit() : nullptr;
 		if (not IsValid(AnimInstance) || not Soldier->IsUnitAlive())
 		{
@@ -252,4 +267,28 @@ UAnimSequence* UBehSquadKnockedDown::LoadRandomClip(const TArray<TSoftObjectPtr<
 		}
 	}
 	return nullptr;
+}
+
+void UBehSquadKnockedDown::NetCopy_Fall(ASquadUnit& Soldier, const uint8 Yaw, const bool bApplyPose)
+{
+	using namespace BehSquadKnockedDownConstants;
+	auto* const Anim = Soldier.GetAnimBP_SquadUnit();
+	if (not FRTSNetRole::GetIsConnectedClient(Soldier) || not IsValid(Anim) || not Soldier.IsUnitAlive())
+	{
+		return;
+	}
+	if (not bApplyPose)
+	{
+		return;
+	}
+	Soldier.SetActorRotation(FRotator(0, FRotator::DecompressAxisFromByte(Yaw), 0));
+	if (Anim->GetIdleAnimationPose() != ESquadIdleAnimationPose::ProneCover)
+	{
+		Anim->EnterCover(ESquadIdleAnimationPose::ProneCover, true);
+	}
+	UAnimSequence* const Clip = LoadRandomClip(GetDefault<UCrewEscapeSettings>()->Clips.LandHard);
+	if (IsValid(Clip))
+	{
+		Anim->PlaySlotAnimationAsDynamicMontage(Clip, KnockSlotName, FallBlendInSeconds, FallBlendOutSeconds);
+	}
 }

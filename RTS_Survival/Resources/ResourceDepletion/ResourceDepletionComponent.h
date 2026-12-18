@@ -131,7 +131,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Depletion")
 	FResourceDepletionSettings Settings;
 
+public:
+	void NetCopy_Amount(uint8 Amount);
 private:
+
 	struct FChunkMeshState
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Component;

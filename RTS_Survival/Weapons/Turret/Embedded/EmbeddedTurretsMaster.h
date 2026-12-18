@@ -38,6 +38,19 @@ class RTS_SURVIVAL_API AEmbeddedTurretsMaster : public ACPPTurretsMaster
 public:
 	AEmbeddedTurretsMaster();
 
+	bool NetCopy_HasPivot() const
+	{
+		return GetIsValidEmbeddedOwner() && GetIsValidEmbeddedTurretMesh();
+	}
+	float NetCopy_Yaw() const
+	{
+		return GetEmbeddedTurretYaw();
+	}
+	void NetCopy_SetYaw(float Yaw)
+	{
+		SetEmbeddedTurretYaw(Yaw);
+	}
+
 	/**
 	 * @brief Inits the turret mesh and the height of the turret relative to the root location of the tank mesh.
 	 * @param NewEmbeddedTurretMesh Mesh of the turret.

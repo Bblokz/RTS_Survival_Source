@@ -2,6 +2,7 @@
 
 
 #include "RTSActorProxy.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
 
@@ -22,6 +23,10 @@ ARTSActorProxy::ARTSActorProxy()
 void ARTSActorProxy::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetMapIds::WatchProxy(*this);
+	}
 	if (not InitializeRuntimeSeedManager())
 	{
 		RTSFunctionLibrary::ReportError("Actor Proxy failed to initialize runtime seed manager: " + GetName());
@@ -131,6 +136,10 @@ void ARTSActorProxy::OnPickedClassToSpawn(const TSoftClassPtr<AActor> ClassToSpa
 	                                                                  FStreamableDelegate::CreateUObject(
 		                                                                  this, &ARTSActorProxy::OnAsyncLoadingComplete,
 		                                                                  ClassToSpawn.ToSoftObjectPath()));
+	if (not M_AssetLoadingStreamHandle.IsValid() && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		Destroy();
+	}
 }
 
 void ARTSActorProxy::OnFailedToPickClassToSpawn()
@@ -228,6 +237,10 @@ void ARTSActorProxy::OnAsyncLoadingComplete(const FSoftObjectPath AssetPath)
 	UClass* LoadedClass = Cast<UClass>(LoadedAsset);
 	if (not EnsureValidPostLoad(World, LoadedAsset, LoadedClass))
 	{
+		if (FRTSNetRole::GetIsNetworkedMatch(World))
+		{
+			Destroy();
+		}
 		return;
 	}
 
@@ -247,6 +260,10 @@ void ARTSActorProxy::OnAsyncLoadingComplete(const FSoftObjectPath AssetPath)
 	{
 		RTSFunctionLibrary::ReportError("Failed to spawn valid actor for asset: " + AssetPath.ToString() +
 			"\n At actor proxy: " + GetName());
+		if (FRTSNetRole::GetIsNetworkedMatch(World))
+		{
+			Destroy();
+		}
 		return;
 	}
 	SpawnedActor->SetActorScale3D(GetActorScale3D());
@@ -254,6 +271,7 @@ void ARTSActorProxy::OnAsyncLoadingComplete(const FSoftObjectPath AssetPath)
 	{
 		// Marks an actor both sides built from the map's seed (it has no owner to tell it by).
 		SpawnedActor->Tags.AddUnique(FRTSSeededMapRoll::SeededSpawnTag());
+		FRTSNetMapIds::NoteProxyChild(*this, *SpawnedActor);
 	}
 	Destroy();
 }

@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "RTSTrenchModification.h"
-
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/MeshComponent.h"
@@ -26,7 +25,6 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Weapons/Turret/Embedded/EmbeddedTurretsMaster.h"
-
 namespace RTSTrenchModificationPrivate
 {
 	const FName PlacementOkayParameter(TEXT("PlacementOkay"));
@@ -37,7 +35,6 @@ namespace RTSTrenchModificationPrivate
 	const FName PitLoaderTag(TEXT("PitLoader"));
 	const TCHAR* const CrewComponentNamePrefix = TEXT("Crew");
 	const TCHAR* const LoaderComponentNamePrefix = TEXT("Loader");
-
 	// An unmanned position looks this often for a soldier who already holds its socket.
 	constexpr float OperatorSearchSeconds = 0.5f;
 	// How fast the soldier walks around the post to stay behind the barrel.
@@ -55,7 +52,6 @@ namespace RTSTrenchModificationPrivate
 	constexpr float MinimumAnimatedReloadSeconds = 0.75f;
 	// The reload clip ends this long before the gun is loaded, so his hands are back on it for the next shot.
 	constexpr float ReloadEndMarginSeconds = 0.2f;
-
 
 	bool GetIsGunCrewComponent(const UMeshComponent& MeshComponent)
 	{
@@ -186,23 +182,7 @@ void ARTSTrenchModification::ReleaseOperator()
 	SetIsGivingVision(false);
 }
 
-bool ARTSTrenchModification::TryTakeAttackGroundOrder(const FVector& GroundLocation)
-{
-	ACPPTurretsMaster* Gun = GetGun();
-	if (bM_IsPreview || not IsValid(Gun) || not GetIsManned() || not GetCanGunReachLocation(GroundLocation))
-	{
-		return false;
-	}
-	M_OrderedGroundLocation = GroundLocation;
-	bM_HasAttackGroundOrder = true;
-	// A ducked soldier's gun is silent and refuses orders; it takes this one when he stands up to it.
-	if (bM_OperatorActive)
-	{
-		StartGunEngagement(*Gun);
-	}
-	return true;
-}
-
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification_TryTakeAttackGroundOrder.inl"
 void ARTSTrenchModification::ClearAttackGroundOrder()
 {
 	if (not bM_HasAttackGroundOrder)
@@ -226,16 +206,6 @@ bool ARTSTrenchModification::GetCanGunReachLocation(const FVector& Location) con
 	}
 	return FVector::DistSquared(Gun->GetActorLocation(), Location) <= FMath::Square(Gun->GetMaxWeaponRange()) &&
 		Gun->GetCanTraverseToLocation(Location);
-}
-
-void ARTSTrenchModification::StartGunEngagement(ACPPTurretsMaster& Gun) const
-{
-	if (bM_HasAttackGroundOrder)
-	{
-		Gun.SetEngageGroundLocation(M_OrderedGroundLocation);
-		return;
-	}
-	Gun.SetAutoEngageTargets(false);
 }
 
 ACPPTurretsMaster* ARTSTrenchModification::GetGun() const
@@ -299,6 +269,10 @@ void ARTSTrenchModification::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ARTSTrenchModification::OnTurretOutOfRange(const FVector TargetLocation, ACPPTurretsMaster* CallingTurret)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// The gun cannot follow its target: it looks for another one from where it stands. Ordered ground it cannot reach
 	// is dropped the same way; the order was only taken for ground in range.
 	if (IsValid(CallingTurret) && GetIsManned())
@@ -717,6 +691,11 @@ ASquadUnit* ARTSTrenchModification::FindSoldierOnOperatorSocket()
 
 void ARTSTrenchModification::TickMannedGun(ASquadUnit& Operator, const float DeltaSeconds)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		UpdateOperatorPose(Operator, GetCanMountedWeaponsEngage());
+		return;
+	}
 	Operator.SetEmplacementWantsOperatorStanding(not Operator.GetIsStressed() && not Operator.GetIsSuppressed());
 	const bool bActive = GetCanMountedWeaponsEngage();
 	ACPPTurretsMaster* Gun = GetGun();

@@ -2,7 +2,8 @@
 
 // UMissionBase: base-building tutorial helpers (training restriction, nomadic and building expansion queries).
 
-#include "MissionBase.h"
+#include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
@@ -125,6 +126,10 @@ TArray<ANomadicVehicle*> UMissionBase::GetPlayerNomadicsOfType(const ENomadicSub
 	}
 	for (TActorIterator<ANomadicVehicle> It(World); It; ++It)
 	{
+		if (FRTSNetRole::GetIsLingeringDeadPawn(*It))
+		{
+			continue;
+		}
 		ANomadicVehicle* Nomadic = *It;
 		if (not IsValid(Nomadic))
 		{

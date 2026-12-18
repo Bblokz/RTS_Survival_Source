@@ -1,13 +1,11 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
-
-#include "CPPTurretsMaster.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/ChildActorComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
-
-
 #include "ComponentUtils.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -34,8 +32,7 @@
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateLaser.h"
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateMultiHitLaser.h"
 #include "Trace/Trace.h"
-#include "TurretOwner/TurretOwner.h"
-
+#include "RTS_Survival/Weapons/Turret/TurretOwner/TurretOwner.h"
 ACPPTurretsMaster::ACPPTurretsMaster()
 	: SceneSkeletalMesh(nullptr)
 	  , RotationSpeed(30)
@@ -46,10 +43,8 @@ ACPPTurretsMaster::ACPPTurretsMaster()
 {
 	SetActorTickInterval(DeveloperSettings::Optimization::TurretTickInterval);
 	M_WeaponAIState = EWeaponAIState::None;
-
 	// Defaults covered by struct default members.
 }
-
 void ACPPTurretsMaster::SetTargetPreference(const ETargetPreference NewTargetPreference)
 {
 	if (TargetPreference == ETargetPreference::Aircraft)
@@ -59,9 +54,18 @@ void ACPPTurretsMaster::SetTargetPreference(const ETargetPreference NewTargetPre
 	}
 	TargetPreference = NewTargetPreference;
 }
-
 void ACPPTurretsMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		if (FRTSNetRole::BlockAutoEngage(*this))
+		{
+			return;
+		}
+#if RTS_WITH_MAP_TESTS
+		FRTSNetRole::AuditFireBody(GetWorld());
+#endif
+	}
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
 	if (IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock())
 	{
@@ -71,7 +75,6 @@ void ACPPTurretsMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 	{
 		return;
 	}
-
 	// Rebuild from the mounted weapons before target search resumes; lock-bound state changes can leave this cache stale.
 	UpdateTurretRangeBasedOnWeapons();
 	M_WeaponAIState = EWeaponAIState::AutoEngage;
@@ -79,15 +82,17 @@ void ACPPTurretsMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 	InitiateAutoEngageTimers();
 	OnTurretActive();
 }
-
 void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
 	if (IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock())
 	{
 		return;
 	}
-
 	if (not Target || GetIsEngagementBlockedByOwner())
 	{
 		return;
@@ -103,22 +108,22 @@ void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 		return;
 	}
 	M_WeaponAIState = EWeaponAIState::SpecificEngage;
-
 	StopAllWeaponsFire(true);
 	// Preserve turret state changes but store target in struct.
 	SetTarget(Target);
-
 	InitiateSpecificTargetTimers();
 }
-
 void ACPPTurretsMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
 	if (IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock())
 	{
 		return;
 	}
-
 	if (not EnsureWorldIsValid() || GetIsEngagementBlockedByOwner())
 	{
 		return;
@@ -129,31 +134,28 @@ void ACPPTurretsMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 		return;
 	}
 	M_WeaponAIState = EWeaponAIState::TargetGround;
-
 	StopAllWeaponsFire(/*InvalidateTarget*/true);
-
 	OnTurretActive();
-
 	TargetingData.SetTargetGround(GroundLocation);
-
 	// Aim at the ground right away, like SetTarget: otherwise a tick before the first SpecificEngage compares the
 	// turret against the stale idle yaw, reports it rotated to engage and the turret fires once before it turns.
 	SteeringState.M_TargetRotator = GetTargetRotation(TargetingData.GetActiveTargetLocation(),
 	                                                  GetTurretTransform().GetLocation());
 	bM_IsRotatedToEngage = false;
 	bM_IsFullyRotatedToTarget = false;
-
 	// Use the specific-engage loop so we get OnTurretOutOfRange / OnTurretInRange callbacks to the owner (tank).
 	InitiateSpecificTargetTimers();
 }
-
 FTurretIdleAnimationState::FTurretIdleAnimationState(): M_BaseLocalYaw(0), M_TargetLocalYaw(0),
                                                         M_IdleTurretRotationType(EIdleRotation::Idle_Animate)
 {
 }
-
 void ACPPTurretsMaster::Tick(float DeltaTime)
 {
+	if (bM_NetCPPTurretsMasterClient)
+	{
+		NetCopy_TrackGoal();
+	}
 	// 0.33 ms with 123 turrets.
 	// trace_cpuprofiler_event_scope(acppturretsmaster::tick);
 	if (not bM_IsFullyRotatedToTarget)
@@ -161,13 +163,11 @@ void ACPPTurretsMaster::Tick(float DeltaTime)
 		RotateTurret(DeltaTime);
 	}
 }
-
 void ACPPTurretsMaster::UpdateTargetPitchCPP(float NewPitch)
 {
 	TargetPitch = FMath::Clamp(NewPitch, M_MinTurretPitch, M_MaxTurretPitch);
 	UpdateTargetPitchForAnimation(TargetPitch);
 }
-
 void ACPPTurretsMaster::InitTurretOwner(AActor* NewTurretOwner)
 {
 	if (NewTurretOwner->Implements<UTurretOwner>())
@@ -189,7 +189,6 @@ void ACPPTurretsMaster::InitTurretOwner(AActor* NewTurretOwner)
 		ApplyOwningPlayerToWeapons(PlayerOfNewOwner);
 	}
 }
-
 void ACPPTurretsMaster::BindToOwningPlayerChangesOf(const AActor* NewTurretOwner)
 {
 	if (URTSComponent* PreviousRTSComponent = M_OwnerRTSComponentListenedTo.Get())
@@ -207,12 +206,10 @@ void ACPPTurretsMaster::BindToOwningPlayerChangesOf(const AActor* NewTurretOwner
 	OwnerRTSComponent->OnOwningPlayerChanged.AddUObject(this, &ACPPTurretsMaster::OnTurretOwnerChangedPlayer);
 	M_OwnerRTSComponentListenedTo = OwnerRTSComponent;
 }
-
 void ACPPTurretsMaster::OnTurretOwnerChangedPlayer(const uint8 /*OldOwningPlayer*/, const uint8 NewOwningPlayer)
 {
 	ApplyOwningPlayerToWeapons(NewOwningPlayer);
 }
-
 void ACPPTurretsMaster::ApplyOwningPlayerToWeapons(const int32 NewOwningPlayer)
 {
 	SetOwningPlayer(NewOwningPlayer);
@@ -224,7 +221,6 @@ void ACPPTurretsMaster::ApplyOwningPlayerToWeapons(const int32 NewOwningPlayer)
 		}
 	}
 }
-
 bool ACPPTurretsMaster::EnsureWorldIsValid()
 {
 	if (IsValid(M_WorldSpawnedIn))
@@ -234,14 +230,12 @@ bool ACPPTurretsMaster::EnsureWorldIsValid()
 	M_WorldSpawnedIn = GetWorld();
 	return IsValid(M_WorldSpawnedIn);
 }
-
 #if RTS_WITH_MAP_TESTS
 bool ACPPTurretsMaster::MapTest_GetIsWeaponSearchActive() const
 {
 	return IsValid(M_WorldSpawnedIn) && M_WorldSpawnedIn->GetTimerManager().IsTimerActive(M_WeaponSearchHandle);
 }
 #endif
-
 bool ACPPTurretsMaster::GetIsEngagementBlockedByOwner() const
 {
 	const ITurretOwner* const OwnerInterface = TurretOwner.GetInterface();
@@ -251,20 +245,22 @@ bool ACPPTurretsMaster::GetIsEngagementBlockedByOwner() const
 	}
 	return not OwnerInterface->GetCanMountedWeaponsEngage();
 }
-
 void ACPPTurretsMaster::SetOwningPlayer(const int32 NewOwningPlayer)
 {
 	// Weapon setup passes the owner of its init struct, which Blueprints may leave at 0: the turret then fights for
 	// the player of the unit it is mounted on.
 	M_OwningPlayer = FRTSWeaponHelpers::ResolveWeaponOwningPlayer(NewOwningPlayer, this);
-	TargetingData.InitTargetStruct(M_OwningPlayer);
+	TargetingData.InitTargetStruct(M_OwningPlayer, GetWorld());
 	// Guns on the player's building expansions show the team colour like the player's vehicles; a gun handed to another
 	// player loses it again.
 	FRTS_TeamColor::RefreshTeamColorForOwningPlayer(this, M_OwningPlayer);
 }
-
 void ACPPTurretsMaster::InitiateAutoEngageTimers()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not EnsureWorldIsValid())
 	{
 		return;
@@ -274,9 +270,12 @@ void ACPPTurretsMaster::InitiateAutoEngageTimers()
 	M_WorldSpawnedIn->GetTimerManager().SetTimer(M_WeaponSearchHandle,
 	                                             M_WeaponSearchDel, M_WeaponSearchTimeInterval, true);
 }
-
 void ACPPTurretsMaster::InitiateSpecificTargetTimers()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not EnsureWorldIsValid())
 	{
 		return;
@@ -286,7 +285,6 @@ void ACPPTurretsMaster::InitiateSpecificTargetTimers()
 	M_WorldSpawnedIn->GetTimerManager().SetTimer(M_WeaponSearchHandle,
 	                                             M_WeaponSearchDel, M_WeaponSearchTimeInterval, true);
 }
-
 TArray<UWeaponState*> ACPPTurretsMaster::GetWeapons()
 {
 	TArray<UWeaponState*> Weapons;
@@ -299,7 +297,6 @@ TArray<UWeaponState*> ACPPTurretsMaster::GetWeapons()
 	}
 	return Weapons;
 }
-
 int32 ACPPTurretsMaster::GetOwningPlayer()
 {
 	if (M_OwningPlayer == -1)
@@ -308,7 +305,6 @@ int32 ACPPTurretsMaster::GetOwningPlayer()
 	}
 	return M_OwningPlayer;
 }
-
 void ACPPTurretsMaster::UpgradeWeaponRange(const UWeaponState* MyWeapon, const float RangeMlt)
 {
 	if (not IsValid(MyWeapon))
@@ -324,7 +320,6 @@ void ACPPTurretsMaster::UpgradeWeaponRange(const UWeaponState* MyWeapon, const f
 		}
 	}
 }
-
 void ACPPTurretsMaster::DisableTurret()
 {
 	if (M_WeaponSearchHandle.IsValid())
@@ -335,14 +330,12 @@ void ACPPTurretsMaster::DisableTurret()
 	// reset target data.
 	TargetingData.ResetTarget();
 }
-
 void ACPPTurretsMaster::ApplyMaterialToAllMeshComponents(UMaterialInterface* MaterialOverride) const
 {
 	if (not IsValid(MaterialOverride))
 	{
 		return;
 	}
-
 	TArray<UMeshComponent*> MeshComponents;
 	GetComponents<UMeshComponent>(MeshComponents);
 	for (UMeshComponent* MeshComponent : MeshComponents)
@@ -351,7 +344,6 @@ void ACPPTurretsMaster::ApplyMaterialToAllMeshComponents(UMaterialInterface* Mat
 		{
 			continue;
 		}
-
 		const int32 MaterialCount = MeshComponent->GetNumMaterials();
 		for (int32 MaterialIndex = 0; MaterialIndex < MaterialCount; MaterialIndex++)
 		{
@@ -359,7 +351,6 @@ void ACPPTurretsMaster::ApplyMaterialToAllMeshComponents(UMaterialInterface* Mat
 		}
 	}
 }
-
 void ACPPTurretsMaster::OnSetupTurret(AActor* OwnerOfTurret)
 {
 	if (M_AmmoTrackingState.bIsUsingWeaponAmmoTracker)
@@ -367,27 +358,22 @@ void ACPPTurretsMaster::OnSetupTurret(AActor* OwnerOfTurret)
 		M_AmmoTrackingState.SetActorWithAmmoWidget(OwnerOfTurret);
 	}
 }
-
 float ACPPTurretsMaster::GetTurretYawLimit() const
 {
 	return 0.f;
 }
-
 bool ACPPTurretsMaster::GetCanTraverseToLocation(const FVector& TargetLocation) const
 {
 	return true;
 }
-
 bool ACPPTurretsMaster::GetHasFixedTraverseArc() const
 {
 	return false;
 }
-
 float ACPPTurretsMaster::GetIdleAnimationYawTarget() const
 {
 	return PickIdleYawNearFront(GetIdleFrontYaw());
 }
-
 float ACPPTurretsMaster::GetIdleFrontYaw() const
 {
 	// The root turns relative to its mount (the hull socket), so the mount's world yaw is the turret's front.
@@ -401,13 +387,11 @@ float ACPPTurretsMaster::GetIdleFrontYaw() const
 	}
 	return MountComponent->GetComponentRotation().Yaw;
 }
-
 float ACPPTurretsMaster::PickIdleYawNearFront(const float FrontYaw)
 {
 	return FRotator::NormalizeAxis(
 		FrontYaw + FMath::RandRange(-MaxIdleYawFromFrontDegrees, MaxIdleYawFromFrontDegrees));
 }
-
 float ACPPTurretsMaster::PickIdleYawNearFront(const float FrontYaw, const float MinLimitYaw, const float MaxLimitYaw)
 {
 	const float LowestIdleYaw = FMath::Max(FrontYaw - MaxIdleYawFromFrontDegrees, MinLimitYaw);
@@ -419,29 +403,24 @@ float ACPPTurretsMaster::PickIdleYawNearFront(const float FrontYaw, const float 
 	}
 	return FMath::RandRange(LowestIdleYaw, HighestIdleYaw);
 }
-
-
 void ACPPTurretsMaster::BeginPlay()
 {
+	bM_NetCPPTurretsMasterClient = FRTSNetRole::GetIsConnectedClient(*this);
 	// Calls beginplay on blueprint.
 	ACPPWeaponsMaster::BeginPlay();
-
 	SetActorTickEnabled(true);
-
 	if (AActor* ParentActor = GetParentActor(); ParentActor && ParentActor->GetClass()->ImplementsInterface(
 		UTurretOwner::StaticClass()))
 	{
 		InitTurretOwner(ParentActor);
 		InitSelectionDelegatesOfOwner(ParentActor);
 	}
-
 	M_WorldSpawnedIn = GetWorld();
-
 	if (ACPPController* NewPlayerController = Cast<ACPPController>(UGameplayStatics::GetPlayerController(this, 0)))
 	{
 		PlayerController = NewPlayerController;
 	}
-	else if (not FRTS_Statics::GetIsInPreGameHangar(this))
+	else if (not FRTSNetRole::GetIsConnectedClient(*this) && not FRTS_Statics::GetIsInPreGameHangar(this))
 	{
 		RTSFunctionLibrary::ReportNullErrorInitialisation(this, "PlayerController", "ACPPTurretsMaster::BeginPlay");
 	}
@@ -735,7 +714,6 @@ FVector& ACPPTurretsMaster::GetTargetLocation(const int32 WeaponIndex)
 	return TargetingData.GetActiveTargetLocation();
 }
 
-
 AActor* ACPPTurretsMaster::GetTargetActor(const int32 WeaponIndex) const
 {
 	(void)WeaponIndex;
@@ -749,6 +727,10 @@ bool ACPPTurretsMaster::AllowWeaponToReload(const int32 /*WeaponIndex*/) const
 
 void ACPPTurretsMaster::OnWeaponKilledActor(const int32 /*WeaponIndex*/, AActor* KilledActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not TargetingData.WasKilledActorCurrentTarget(KilledActor))
 	{
 		return;
@@ -1198,7 +1180,6 @@ void ACPPTurretsMaster::SetupRocketProjectileWeapon(FInitWeaponStateRocketProjec
 	}
 }
 
-
 void ACPPTurretsMaster::SetupHomingMissileWeapon(FInitWeaponStateHomingMissile HomingMissileParameters)
 {
 	SetOwningPlayer(HomingMissileParameters.OwningPlayer);
@@ -1391,7 +1372,6 @@ void ACPPTurretsMaster::SetupPooledArchProjectileWeapon(FInitWeaponStateArchProj
 	SetupArchProjectileWeapon(ArchProjParameters);
 }
 
-
 void ACPPTurretsMaster::SetupSplitterArchProjectileWeapon(
 	FInitWeaponStateSplitterArchProjectile SplitterArchProjParameters)
 {
@@ -1440,6 +1420,10 @@ void ACPPTurretsMaster::SetupSplitterArchProjectileWeapon(
 
 void ACPPTurretsMaster::GetClosestTarget()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	TRACE_CPUPROFILER_EVENT_SCOPE(GetClosestTarget);
 	if (bM_IsPendingTargetSearch || not GetIsValidGameUnitManger())
 	{
@@ -1475,6 +1459,10 @@ void ACPPTurretsMaster::GetClosestTarget()
 
 void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	bM_IsPendingTargetSearch = false;
 	for (AActor* Target : Targets)
 	{
@@ -1703,6 +1691,10 @@ void ACPPTurretsMaster::InitSelectionDelegatesOfOwner(AActor* OwnerOfTurret)
 
 void ACPPTurretsMaster::AutoEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// 1) Early out if no valid target.
 	if (not TargetingData.GetIsTargetValid())
 	{
@@ -1741,6 +1733,10 @@ void ACPPTurretsMaster::AutoEngage()
 
 void ACPPTurretsMaster::SpecificEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// Target invalid => switch to auto engage and notify owner if needed.
 	if (not TargetingData.GetIsTargetValid() || not TurretOwner)
 	{
@@ -1781,20 +1777,7 @@ void ACPPTurretsMaster::SpecificEngage()
 	}
 }
 
-void ACPPTurretsMaster::SpecificEngage_OnTargetInvalid()
-{
-	// Target is not alive; set to auto engage and notify owner.
-	StopTurretRotation();
-	SetAutoEngageTargets(false);
-	ResetTarget();
-	if (TurretOwner)
-	{
-		// Make sure to not trigger a voice line as we do not know who killed the target just that it is invalid.
-		const bool bDestroyedByOwnWeapons = false;
-		TurretOwner.GetInterface()->OnMountedWeaponTargetDestroyed(this, nullptr, ActorTarget, bDestroyedByOwnWeapons);
-	}
-}
-
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster_SpecificEngage_OnTargetInvalid.inl"
 float ACPPTurretsMaster::GetMinimumTargetRange() const
 {
 	return 0.0f;
@@ -1829,19 +1812,16 @@ float ACPPTurretsMaster::GetMaxWeaponRangeForCurrentTarget() const
 
 void ACPPTurretsMaster::KeepAutoEngagingInsteadOfOrder()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// Restarting an auto-engage that already runs would cut off the shot at its current target.
 	if (M_WeaponAIState == EWeaponAIState::AutoEngage)
 	{
 		return;
 	}
 	SetAutoEngageTargets(false);
-}
-
-void ACPPTurretsMaster::SearchForNewTargetBelowMinimumRange()
-{
-	SetAutoEngageTargets(false);
-	ResetTarget();
-	GetClosestTarget();
 }
 
 FRotator ACPPTurretsMaster::GetBaseRotation() const
@@ -1880,6 +1860,10 @@ void ACPPTurretsMaster::ResetTarget()
 
 void ACPPTurretsMaster::SetTarget(AActor* NewTarget)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// A pending target search may return after its operator left or ducked.
 	if (not NewTarget || GetIsEngagementBlockedByOwner())
 	{
@@ -2232,6 +2216,10 @@ void ACPPTurretsMaster::DisableAllWeapons()
 
 void ACPPTurretsMaster::FireAllWeapons()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// Both callers rotate the turret first, which stored the lead aim point of an aircraft target there.
 	const FVector AimPoint = TargetingData.GetIsAircraftTarget()
 		                         ? SteeringState.M_LastTargetPosition

@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "ESplineDestructionType.h"
+#include "RTS_Survival/Environment/Splines/DestructibleSpline/ESplineDestructionType.h"
 #include "RTS_Survival/Collapse/CollapseFXParameters.h"
 #include "RTS_Survival/Collapse/VerticalCollapse/RTSVerticalCollapseSettings.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/ECrushDestructionType.h"
@@ -251,7 +251,19 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Destruction")
 	void BP_OnSplineFullyDestroyed();
 
+public:
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_ApplyBreak(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
 private:
+	uint16 M_NetBreakVersion = 0;
+	void NetNoteSegment(int32 SegmentIndex, const AActor* Crusher);
+private:
+	void CollapseSegment(int32 SegmentIndex, const AActor* Crusher);
+
 	// ------------------------- BUILD ----------------------------------
 
 	/** Destroys all built segment components and clears the bookkeeping containers. */

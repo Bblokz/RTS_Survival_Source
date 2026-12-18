@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
@@ -65,7 +65,7 @@ ACPPController* URTSPlayerStatesSubsystem::GetControllerOfPlayer(const int32 Pla
 	return FRTS_Statics::GetRTSController(this);
 }
 
-int32 URTSPlayerStatesSubsystem::GetPlayerOfController(const ACPPController* Controller) const
+int32 URTSPlayerStatesSubsystem::GetRegisteredSlot(const ACPPController* Controller) const
 {
 	if (not IsValid(Controller))
 	{
@@ -77,6 +77,16 @@ int32 URTSPlayerStatesSubsystem::GetPlayerOfController(const ACPPController* Con
 		{
 			return Player;
 		}
+	}
+	return INDEX_NONE;
+}
+
+int32 URTSPlayerStatesSubsystem::GetPlayerOfController(const ACPPController* Controller) const
+{
+	const int32 Slot = GetRegisteredSlot(Controller);
+	if (Slot != INDEX_NONE || not IsValid(Controller))
+	{
+		return Slot;
 	}
 	const bool bIsUnregisteredPlayerOne = not IsValid(GetRegisteredController(RTSPlayers::HumanPlayer))
 		&& FRTS_Statics::GetRTSController(this) == Controller;

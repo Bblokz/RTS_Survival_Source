@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetSmokePools.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokePools.h"
 
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
@@ -37,6 +37,12 @@ namespace RTSNetSmokePoolsPrivate
 		bool bCut = false;
 		bool bDestroyed = false;
 	};
+
+	FDrive& GetPoolDrive()
+	{
+		static FDrive Drive;
+		return Drive;
+	}
 
 	FPool* SpawnPool(UWorld& World)
 	{
@@ -139,6 +145,17 @@ namespace RTSNetSmokePoolsPrivate
 	}
 }
 
+const AActor* RTSNetSmoke::GetClientDrivePool(const UWorld& World)
+{
+	const auto& Drive = RTSNetSmokePoolsPrivate::GetPoolDrive();
+	if (Drive.World.Get() != &World || not FRTSNetRole::GetIsConnectedClient(&World))
+	{
+		return nullptr;
+	}
+	const auto* const Pool = Drive.Pool.Get();
+	return IsValid(Pool) ? Pool->GetOwner() : nullptr;
+}
+
 void RTSNetSmoke::TickPools(UWorld* World, const bool bHost, const double NowSeconds)
 {
 	using namespace RTSNetSmokePoolsPrivate;
@@ -146,7 +163,7 @@ void RTSNetSmoke::TickPools(UWorld* World, const bool bHost, const double NowSec
 	{
 		return;
 	}
-	static FDrive Drive;
+	FDrive& Drive = GetPoolDrive();
 	if (Drive.World.Get() != World)
 	{
 		Drive = FDrive();

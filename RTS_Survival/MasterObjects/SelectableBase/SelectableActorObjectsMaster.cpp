@@ -2,6 +2,7 @@
 
 
 #include "SelectableActorObjectsMaster.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -60,6 +61,12 @@ void ASelectableActorObjectsMaster::SetUnitSelected(const bool bIsSelected) cons
 void ASelectableActorObjectsMaster::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// A spectator has no selection UI. Keep the controller when a playing guest has one.
+		PlayerController = Cast<ACPPController>(UGameplayStatics::GetPlayerController(this, 0));
+		return;
+	}
 	if (const UWorld* World = GetWorld())
 	{
 		APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);

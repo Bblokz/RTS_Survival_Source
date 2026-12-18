@@ -2,15 +2,19 @@
 
 #pragma once
 
-#include "RTSNetEventWire.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetObjectStates.h"
 
 class ARTSNetStateChannel;
+class UActorComponent;
 
 struct FRTSNetAudibility
 {
 	FVector Origin = FVector::ZeroVector;
 	FVector Aim = FVector::ZeroVector;
 	double RadiusCm = 30000;
+	static constexpr double ExitScale = 1.2;
 };
 
 struct FRTSNetEventFilter
@@ -25,9 +29,15 @@ class FRTSNetHostEvents
 {
 public:
 	static FRTSNetHostEvents* Find(const UWorld* World);
+	// Channel registration and teardown must still work when the guest declined events.
+	static FRTSNetHostEvents* Registry(const UWorld* World);
+	bool HasReader(const UWorld* World) const;
+	static bool Requested(const UWorld* World);
 	static bool Enabled(const UWorld* World);
 	void Attach(ARTSNetStateChannel& Channel);
 	void Detach(ARTSNetStateChannel& Channel);
+	static void HealthChanged(const UActorComponent& Health);
+	bool HoldPawn(AActor& Actor) const;
 	uint16 NextShot();
 	FRTSNetAddress AddressOf(const AActor& Actor) const;
 	/**
@@ -40,29 +50,8 @@ public:
 	void Collect(const FRTSNetEvent& Event, const AActor* Actor = nullptr,
 	             const FRTSNetAudibility& Sound = FRTSNetAudibility(), uint8 Owner = 0);
 private:
+	friend struct FRTSNetSmokeFight;
+	friend struct FRTSNetObjectStates;
 	TArray<TWeakObjectPtr<ARTSNetStateChannel>> M_Channels;
 	uint16 M_Shot = 0;
-};
-
-// Stage 2 builds the checked map table and refills object facets after overflow.
-struct FRTSNetMapIds
-{
-	static uint32 Find(const AActor&)
-	{
-		return 0;
-	}
-	static AActor* Resolve(UWorld&, uint32)
-	{
-		return nullptr;
-	}
-};
-
-struct FRTSNetObjectStates
-{
-	static void Resync(ARTSNetStateChannel&)
-	{
-	}
-	static void Note(const AActor&, uint8, TConstArrayView<uint8>)
-	{
-	}
 };

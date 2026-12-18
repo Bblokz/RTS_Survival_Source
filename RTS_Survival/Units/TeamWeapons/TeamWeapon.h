@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetDeathLook.h"
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
 #include "RTS_Survival/UnitData/ArmorAndResistanceData.h"
 #include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
@@ -274,7 +275,7 @@ struct FTeamWeaponCrewOwnerListener
  */
 UCLASS()
 class RTS_SURVIVAL_API ATeamWeapon : public AEmbeddedTurretsMaster, public IRTSNavAIInterface,
-                                     public IAimOffsetProvider, public IHealthBarOwner, public IEmbeddedTurretInterface
+                                     public IAimOffsetProvider, public IHealthBarOwner, public IEmbeddedTurretInterface, public IRTSNetDeathLook
 {
 	GENERATED_BODY()
 
@@ -441,6 +442,7 @@ protected:
 	void BP_OnUnitDies();
 
 	/** @brief Used to call death for this unit, override in childs*/
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	virtual void UnitDies(const ERTSDeathType DeathType);
 
 	

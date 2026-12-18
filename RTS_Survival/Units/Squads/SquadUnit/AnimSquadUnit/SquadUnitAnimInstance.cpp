@@ -1,39 +1,32 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-
-
-#include "SquadUnitAnimInstance.h"
-
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
-
 #include "Animation/AnimMontage.h"
+#include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-#include "AnimNotifies/TeamWeaponCrewPropNotify.h"
-#include "SquadAnimationEnums/SquadAnimationEnums.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/AnimNotifies/TeamWeaponCrewPropNotify.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadAnimationEnums/SquadAnimationEnums.h"
 #include "UObject/ConstructorHelpers.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogRTSSquadUnitCoverAnimation, Log, All);
-
 namespace SquadUnitMedicAnimStatics
 {
 	constexpr float HealBlendSeconds = 0.2f;
-
 	const TCHAR* const StandingHealAnimationPaths[] =
 	{
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/Medic/Anim_Medic_StandingHeal_1.Anim_Medic_StandingHeal_1"),
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/Medic/Anim_Medic_StandingHeal_2.Anim_Medic_StandingHeal_2"),
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/Medic/Anim_Medic_StandingHeal_3.Anim_Medic_StandingHeal_3")
 	};
-
 	const TCHAR* const CrouchHealAnimationPaths[] =
 	{
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/Medic/Anim_Medic_CrouchHeal_1.Anim_Medic_CrouchHeal_1"),
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/Medic/Anim_Medic_CrouchHeal_2.Anim_Medic_CrouchHeal_2"),
 		TEXT("/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/Medic/Anim_Medic_CrouchHeal_3.Anim_Medic_CrouchHeal_3")
 	};
-
 	// Only valid inside a constructor: fills one of the animation Blueprint's default heal animation lists.
 	void AddDefaultHealAnimations(
 		const TArrayView<const TCHAR* const> AnimationPaths,
@@ -708,6 +701,7 @@ void USquadUnitAnimInstance::PlaySingleFireAnim()
 	}
 
 	StartMontage(SelectFireMontage(true), true);
+	RTS_SOLDIER_ANIM_WRITE(FireSingle);
 }
 
 void USquadUnitAnimInstance::PlayBurstAnim()
@@ -718,6 +712,7 @@ void USquadUnitAnimInstance::PlayBurstAnim()
 	}
 
 	StartMontage(SelectFireMontage(false), true);
+	RTS_SOLDIER_ANIM_WRITE(FireBurst);
 }
 
 UAnimMontage* USquadUnitAnimInstance::SelectFireMontage(const bool bIsSingleFire)
@@ -775,6 +770,7 @@ void USquadUnitAnimInstance::PlayCoverReloadMontage(const float RemainingReloadS
 {
 	M_CoverAnimRuntime.M_PendingCoverReloadEndWorldSeconds = -1.0f;
 	StartMontage(GetCoverReloadMontage(), true, RemainingReloadSeconds);
+	RTS_SOLDIER_ANIM_WRITE(Reload);
 }
 
 void USquadUnitAnimInstance::TryPlayPendingCoverReload()
@@ -825,6 +821,7 @@ void USquadUnitAnimInstance::PlayReloadAnim(const float ReloadTime)
 	}
 	UAnimMontage* SelectedMontage = WeaponMontages.GetReloadMontage(AimOffsets.M_AimOffsetType);
 	StartMontage(SelectedMontage, true, ReloadTime);
+	RTS_SOLDIER_ANIM_WRITE(Reload);
 }
 
 void USquadUnitAnimInstance::PlaySwitchWeaponMontage(const ESquadWeaponAimOffset NewWeaponAimOffset)
@@ -838,6 +835,7 @@ void USquadUnitAnimInstance::PlayGrenadeThrowMontage(const float MontageTime)
 	CancelCoverAnimation();
 	UAnimMontage* SelectedMontage = AimPositionMontages.GetMiscFullBodyMontage(ESquadAimPositionMontage::Misc_Grenade);
 	StartMontage(SelectedMontage, false, MontageTime);
+	RTS_SOLDIER_ANIM_WRITE(Throw);
 }
 
 UAnimMontage* USquadUnitAnimInstance::PlayFullBodyAbilityAnimation(UAnimSequenceBase* Animation,
@@ -867,6 +865,7 @@ void USquadUnitAnimInstance::PlayWeldingMontage()
 	CancelCoverAnimation();
 	UAnimMontage* SelectedMontage = AimPositionMontages.GetMiscFullBodyMontage(ESquadAimPositionMontage::Misc_Welding);
 	StartMontage(SelectedMontage, false);
+	RTS_SOLDIER_ANIM_WRITE(Weld);
 }
 
 void USquadUnitAnimInstance::PlayShovellingMontage()
@@ -882,6 +881,7 @@ void USquadUnitAnimInstance::PlayShovellingMontage()
 	}
 	CancelCoverAnimation();
 	StartMontage(ShovelMontage, false);
+	RTS_SOLDIER_ANIM_WRITE(Shovel);
 	if (not Montage_IsPlaying(ShovelMontage))
 	{
 		return;
@@ -909,6 +909,7 @@ void USquadUnitAnimInstance::StartParachuteDescentAnimation(UAnimMontage* Parach
 	const FName LoopSectionName = ParachuteMontage->GetSectionName(0);
 	Montage_SetNextSection(LoopSectionName, LoopSectionName, ParachuteMontage);
 	M_ActiveParachuteMontage = ParachuteMontage;
+	RTS_SOLDIER_ANIM_WRITE(Parachute);
 }
 
 void USquadUnitAnimInstance::StopParachuteDescentAnimation()
@@ -920,6 +921,7 @@ void USquadUnitAnimInstance::StopParachuteDescentAnimation()
 	constexpr float ParachuteBlendOutSeconds = 0.25f;
 	Montage_Stop(ParachuteBlendOutSeconds, M_ActiveParachuteMontage);
 	M_ActiveParachuteMontage = nullptr;
+	RTS_SOLDIER_ANIM_WRITE(ParachuteEnd);
 }
 
 bool USquadUnitAnimInstance::StartMarchAnimation(UAnimMontage* OverrideMontage, const float OverrideNaturalSpeed)
@@ -941,6 +943,7 @@ bool USquadUnitAnimInstance::StartMarchAnimation(UAnimMontage* OverrideMontage, 
 	M_RequestedMarchMontage = WalkMontage;
 	M_RequestedMarchNaturalSpeed = IsValid(OverrideMontage) ? OverrideNaturalSpeed : MarchMontageNaturalSpeed;
 	bM_MarchAnimationRequested = true;
+	RTS_SOLDIER_ANIM_WRITE(March);
 	if (Montage_IsPlaying(WalkMontage))
 	{
 		M_ActiveMarchMontage = WalkMontage;
@@ -962,6 +965,7 @@ bool USquadUnitAnimInstance::StartMarchAnimation(UAnimMontage* OverrideMontage, 
 void USquadUnitAnimInstance::StopMarchAnimation()
 {
 	bM_MarchAnimationRequested = false;
+	RTS_SOLDIER_ANIM_WRITE(MarchEnd);
 	M_RequestedMarchMontage = nullptr;
 	if (not IsValid(M_ActiveMarchMontage))
 	{
@@ -1036,6 +1040,7 @@ void USquadUnitAnimInstance::StopAllMontages()
 	// Montage_Stop without a montage stops every montage; keep the full-body runtime owners in sync.
 	ClearTeamWeaponCrewAnimationRuntime(false);
 	ClearCoverAnimationRuntime();
+	RTS_SOLDIER_ANIM_WRITE(StopAll);
 	// Whoever stops everything does not want the spraying to start again by itself either.
 	M_WantedSprayStance = ESquadCoverSprayStance::None;
 	M_ActiveSprayMontage = nullptr;
@@ -1380,6 +1385,7 @@ void USquadUnitAnimInstance::SetMedicHeal(const ESquadMedicHealStance Stance)
 {
 	const bool bStanceChanged = Stance != M_WantedHealStance;
 	M_WantedHealStance = Stance;
+	RTS_SOLDIER_ANIM_WRITE(Heal);
 	if (Stance == ESquadMedicHealStance::None || bStanceChanged)
 	{
 		StopMedicHealMontage();
@@ -1495,6 +1501,7 @@ bool USquadUnitAnimInstance::EnterCover(const ESquadIdleAnimationPose CoverPose,
 
 	M_CoverAnimRuntime.M_IdlePose = CoverPose;
 	SetIdleAnimationPose(CoverPose);
+	RTS_SOLDIER_ANIM_WRITE(EnterCover);
 	const uint32 PoseReportBit = 1u <<
 		(SquadUnitCoverAnimLogStatics::FirstCoverPoseReportBit + static_cast<uint32>(CoverPose));
 	if (SquadUnitCoverAnimLogStatics::TryMarkMissingCoverAssetReported(*this, PoseReportBit))
@@ -1584,6 +1591,7 @@ bool USquadUnitAnimInstance::ExitCover()
 		if (not PlayExitCoverMontage())
 		{
 			ClearCoverAnimationRuntime();
+			RTS_SOLDIER_ANIM_WRITE(ExitFallback);
 		}
 		return false;
 	}
@@ -1606,6 +1614,7 @@ void USquadUnitAnimInstance::CancelCoverAnimation()
 	UAnimMontage* ActiveCoverMontage = M_CoverAnimRuntime.M_ActiveMontage;
 	M_CoverMontageEndedDelegate.Unbind();
 	ClearCoverAnimationRuntime();
+	RTS_SOLDIER_ANIM_WRITE(CancelCover);
 
 	if (IsValid(ActiveCoverMontage) && Montage_IsPlaying(ActiveCoverMontage))
 	{
@@ -1942,6 +1951,7 @@ void USquadUnitAnimInstance::StartMontage(
 void USquadUnitAnimInstance::OnWeaponMontageFinished(UAnimMontage* Montage, bool bInterrupted)
 {
 	WeaponMontages.ActiveWeaponMontage = ESquadWeaponMontage::NoActiveWeaponMontage;
+	RTS_SOLDIER_ANIM_WRITE(WeaponEnd);
 }
 
 void USquadUnitAnimInstance::OnAimPositionMontageFinished(UAnimMontage* Montage, bool bInterrupted)
@@ -1966,7 +1976,7 @@ void USquadUnitAnimInstance::SetMovementStateWithSpeed(const float& MovementSpee
 
 	// Backstop for movement that bypasses the team weapon state machine (retreat, cargo, evasion): a moving
 	// operator must never keep looping a full body crew montage. The controller re-arms once it is settled again.
-	if (GetIsTeamWeaponCrewAnimationActive() &&
+	if (not bM_NetAnimClient && GetIsTeamWeaponCrewAnimationActive() &&
 		MovementSpeed > SquadUnitTeamWeaponCrewAnimStatics::CrewAnimationMaxSpeedCmPerSec)
 	{
 		if constexpr (DeveloperSettings::Debugging::GTeamWeapon_CrewAnimations_Compile_DebugSymbols)
@@ -1977,9 +1987,9 @@ void USquadUnitAnimInstance::SetMovementStateWithSpeed(const float& MovementSpee
 		}
 		ClearTeamWeaponCrewAnimationRuntime(true);
 	}
-
 	// Aim position transitions share the FullBody slot with the crew and shovelling montages and must not interrupt them.
-	const bool bAllowAimPositionTransitions = not GetIsTeamWeaponCrewAnimationActive() &&
+	const bool bAllowAimPositionTransitions = not bM_NetAnimClient &&
+		not GetIsTeamWeaponCrewAnimationActive() &&
 		not GetIsShovellingMontagePlaying();
 	if (FMath::IsNearlyZero(MovementSpeed))
 	{
@@ -2018,6 +2028,7 @@ void USquadUnitAnimInstance::OnStartAimingWhileIdle()
 		// Play the aim position montage also saves the aim state.
 		// todo only supports crouch now.
 		UAnimMontage* SelectedMontage = AimPositionMontages.GetToCrouchAimPositionMontage(AimOffsets.M_AimOffsetType);
+		RTS_SOLDIER_ANIM_WRITE(IdleCrouch);
 		StartMontage(SelectedMontage, false);
 	}
 }
@@ -2046,6 +2057,7 @@ void USquadUnitAnimInstance::OnStartWalking()
 
 		AimOffsets.UpdateAOForNewAimPosition(ESquadAimPosition::Standing);
 		TransitionMontage = AimPositionMontages.GetToStandingAimPositionMontage(AimOffsets.M_AimOffsetType);
+		RTS_SOLDIER_ANIM_WRITE(WalkStand);
 		break;
 	}
 	if (TransitionMontage)
@@ -2096,6 +2108,7 @@ void USquadUnitAnimInstance::EnterExposedCoverPose()
 		AimPositionMontages.AimPosition = ESquadAimPosition::Standing;
 	}
 	SetIdleAnimationPose(PeekPose);
+	RTS_SOLDIER_ANIM_WRITE(Peek);
 	SetCoverAnimAction(ESquadCoverAnimAction::Exposed);
 }
 
@@ -2112,15 +2125,16 @@ void USquadUnitAnimInstance::EnterProtectedCoverPose()
 		AimPositionMontages.AimPosition = ESquadAimPosition::Crouch;
 	}
 	SetIdleAnimationPose(ProtectedPose);
+	RTS_SOLDIER_ANIM_WRITE(ReturnCover);
 	SetCoverAnimAction(ESquadCoverAnimAction::Protected);
 }
 
 void USquadUnitAnimInstance::SetIdleAnimationPose(const ESquadIdleAnimationPose NewIdlePose)
 {
+	RTS_SOLDIER_ANIM_DIRTY();
 	IdleAnimationPose = NewIdlePose;
 	RefreshCoverGraphPose();
 }
-
 void USquadUnitAnimInstance::RefreshCoverGraphPose()
 {
 	// Only ever replaced by another valid asset; see FSquadUnitCoverGraphAssets for why they are never cleared.
@@ -2257,6 +2271,7 @@ bool USquadUnitAnimInstance::PlayExitCoverMontage()
 		return true;
 	}
 	ClearCoverAnimationRuntime();
+	RTS_SOLDIER_ANIM_WRITE(ExitUnavailable);
 	return false;
 }
 
@@ -2309,6 +2324,7 @@ void USquadUnitAnimInstance::CompleteCoverTransition(
 		if (NextAction == ESquadCoverAnimAction::Exiting && not PlayExitCoverMontage())
 		{
 			ClearCoverAnimationRuntime();
+			RTS_SOLDIER_ANIM_WRITE(ReturnFallback);
 			return;
 		}
 		if (NextAction != ESquadCoverAnimAction::Exiting)
@@ -2322,6 +2338,7 @@ void USquadUnitAnimInstance::CompleteCoverTransition(
 	if (CompletedAction == ESquadCoverAnimAction::Exiting)
 	{
 		ClearCoverAnimationRuntime();
+		RTS_SOLDIER_ANIM_WRITE(ExitComplete);
 	}
 }
 
@@ -2343,101 +2360,7 @@ void USquadUnitAnimInstance::ClearCoverAnimationRuntime()
 	AimOffsets.UpdateAOForNewAimPosition(ESquadAimPosition::Standing);
 }
 
-void USquadUnitAnimInstance::LogMissingCoverAnimationAssets(
-	const ESquadIdleAnimationPose CoverPose) const
-{
-	// For prone cover without its own clips this is the crouch set the unit falls back to.
-	const FSquadUnitCrouchCoverAnimationSet* FireInPlaceSet = FindFireInPlaceCoverAnimationSet(CoverPose);
-	const bool bIsCrouchCover = FireInPlaceSet != nullptr;
-	const FSquadUnitStandingCoverAnimationSet* StandingAnimationSet = GetStandingCoverAnimationSet();
-	const UAnimSequence* ProtectedIdlePose = bIsCrouchCover
-		? FireInPlaceSet->ProtectedIdlePose
-		: StandingAnimationSet == nullptr ? nullptr : StandingAnimationSet->ProtectedIdlePose;
-	const FSquadUnitCoverAimAssets* AimAssets = bIsCrouchCover
-		? &FireInPlaceSet->AimAssets
-		: StandingAnimationSet == nullptr ? nullptr : &StandingAnimationSet->PeekAimAssets;
-
-	if (not IsValid(ProtectedIdlePose) && not IsValid(ResolveCoverIdlePose()))
-	{
-		UE_LOG(
-			LogRTSSquadUnitCoverAnimation,
-			Warning,
-			TEXT("Cover pose %s has no protected idle animation configured on %s."),
-			*UEnum::GetValueAsString(CoverPose),
-			*GetClass()->GetName());
-	}
-	// A unit behind cover loops this clip for as long as it hides.
-	constexpr float MaximumIdlePoseRootTravel = 10.0f;
-	const float IdlePoseRootTravel = IsValid(ProtectedIdlePose)
-		? SquadUnitCoverAnimLogStatics::GetLargestRootTravel(*ProtectedIdlePose)
-		: 0.0f;
-	if (IdlePoseRootTravel > MaximumIdlePoseRootTravel)
-	{
-		RTSFunctionLibrary::ReportError(
-			"Cover ProtectedIdlePose " + ProtectedIdlePose->GetName() + " for " +
-			UEnum::GetValueAsString(CoverPose) + " on " + GetClass()->GetName() + " moves its root by " +
-			FString::SanitizeFloat(FMath::RoundToFloat(IdlePoseRootTravel)) +
-			" cm. It is a transition clip, not a pose: the unit will step in and out of its cover in a loop. "
-			"Assign a clip that stays in place.");
-	}
-	// The trench set's assets are optional: it falls back to the crouch clip and the regular standing aim.
-	if (GetIsTrenchPose(CoverPose))
-	{
-		return;
-	}
-	if (AimAssets == nullptr || not IsValid(AimAssets->AimOffset))
-	{
-		UE_LOG(
-			LogRTSSquadUnitCoverAnimation,
-			Warning,
-			TEXT("Cover pose %s has no aim offset configured on %s."),
-			*UEnum::GetValueAsString(CoverPose),
-			*GetClass()->GetName());
-	}
-	if (AimAssets == nullptr || not IsValid(AimAssets->BaseSequence))
-	{
-		UE_LOG(
-			LogRTSSquadUnitCoverAnimation,
-			Warning,
-			TEXT("Cover pose %s has no aim base sequence configured on %s."),
-			*UEnum::GetValueAsString(CoverPose),
-			*GetClass()->GetName());
-	}
-}
-
-void USquadUnitAnimInstance::LogCoverAimAssetSetup() const
-{
-	using SquadUnitCoverAnimLogStatics::LogAimAssetSetup;
-	LogAimAssetSetup(
-		TEXT("cover_crouch"),
-		CoverAnimations.Crouch.AimAssets.AimOffset,
-		CoverAnimations.Crouch.AimAssets.BaseSequence);
-	LogAimAssetSetup(
-		TEXT("cover_prone"),
-		CoverAnimations.Prone.AimAssets.AimOffset,
-		CoverAnimations.Prone.AimAssets.BaseSequence);
-	LogAimAssetSetup(
-		TEXT("cover_standing_left"),
-		CoverAnimations.StandingLeft.PeekAimAssets.AimOffset,
-		CoverAnimations.StandingLeft.PeekAimAssets.BaseSequence);
-	LogAimAssetSetup(
-		TEXT("cover_standing_right"),
-		CoverAnimations.StandingRight.PeekAimAssets.AimOffset,
-		CoverAnimations.StandingRight.PeekAimAssets.BaseSequence);
-	LogAimAssetSetup(TEXT("regular_rifle"), AimOffsets.RifleAimOffset, AimOffsets.RifleAimOffsetSequence);
-	LogAimAssetSetup(
-		TEXT("regular_rifle_crouch"),
-		AimOffsets.RifleCrouchAimOffset,
-		AimOffsets.RifleCrouchAimOffsetSequence);
-	LogAimAssetSetup(TEXT("regular_hip_crouch"), AimOffsets.HipCrouchAimOffset, AimOffsets.HipCrouchAimOffsetSequence);
-	UE_LOG(
-		LogRTSSquadUnitCoverAnimation,
-		Verbose,
-		TEXT("RTS_COVER_AIM_ASSETS role=cover_idle crouch=%s standing_left=%s standing_right=%s"),
-		*SquadUnitCoverAnimLogStatics::DescribeSequenceAdditiveSetup(CoverAnimations.Crouch.ProtectedIdlePose),
-		*SquadUnitCoverAnimLogStatics::DescribeSequenceAdditiveSetup(CoverAnimations.StandingLeft.ProtectedIdlePose),
-		*SquadUnitCoverAnimLogStatics::DescribeSequenceAdditiveSetup(CoverAnimations.StandingRight.ProtectedIdlePose));
-}
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance_CoverDiagnostics.inl"
 
 void USquadUnitAnimInstance::LogCoverMontageRootMotion(const ESquadIdleAnimationPose CoverPose) const
 {
@@ -2645,6 +2568,8 @@ void FSquadUnitTeamWeaponCrewAnimRuntime::Reset()
 	M_ActiveTransitionMontage = nullptr;
 }
 
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance_CrewRuntime.inl"
+
 void USquadUnitAnimInstance::StartTeamWeaponCrewAnimation(const ECrewPositionType CrewRole,
                                                           const ESquadSubtype TeamWeaponSquadSubtype,
                                                           const bool bIsOnWeaponRightSide)
@@ -2674,9 +2599,11 @@ void USquadUnitAnimInstance::StartTeamWeaponCrewAnimation(const ECrewPositionTyp
 	M_TeamWeaponCrewAnimRuntime.M_TeamWeaponSquadSubtype = TeamWeaponSquadSubtype;
 	M_TeamWeaponCrewAnimRuntime.bM_IsOnWeaponRightSide = bIsOnWeaponRightSide;
 	M_TeamWeaponCrewAnimRuntime.bM_IsActive = true;
+	SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(GetOwningActor(), true);
 
 	// The authored full body pose replaces any crouch; reset so no stray crouch-to-stand transition plays later.
 	AimPositionMontages.AimPosition = ESquadAimPosition::Standing;
+	RTS_SOLDIER_ANIM_WRITE(CrewStart);
 	AimOffsets.UpdateAOForNewAimPosition(ESquadAimPosition::Standing);
 
 	if constexpr (DeveloperSettings::Debugging::GTeamWeapon_CrewAnimations_Compile_DebugSymbols)
@@ -2717,6 +2644,7 @@ void USquadUnitAnimInstance::StopTeamWeaponCrewAnimation()
 			"Crew anim stopped: " + UEnum::GetValueAsString(M_TeamWeaponCrewAnimRuntime.M_CrewRole));
 	}
 	ClearTeamWeaponCrewAnimationRuntime(true);
+	RTS_SOLDIER_ANIM_WRITE(CrewClear);
 }
 
 void USquadUnitAnimInstance::OnTeamWeaponReloadStarted(const float ReloadTime)
@@ -2744,6 +2672,7 @@ void USquadUnitAnimInstance::OnTeamWeaponReloadStarted(const float ReloadTime)
 
 	// Set before Montage_Play: playing a montage in the same slot ends the idle loop with bInterrupted = true.
 	M_TeamWeaponCrewAnimRuntime.bM_IsReactPlaying = true;
+	RTS_SOLDIER_ANIM_WRITE(CrewReload);
 	M_TeamWeaponCrewAnimRuntime.bM_IsLoopPlaying = false;
 	Montage_Play(ActiveEntry.Montage, ReactPlayRate);
 
@@ -2802,6 +2731,7 @@ void USquadUnitAnimInstance::OnTeamWeaponCrewLoopMontageEnded(UAnimMontage* Mont
 				"Crew loop interrupted externally; disarming.");
 		}
 		ClearTeamWeaponCrewAnimationRuntime(false);
+		RTS_SOLDIER_ANIM_WRITE(CrewLoopEnd);
 		return;
 	}
 
@@ -2822,9 +2752,11 @@ void USquadUnitAnimInstance::OnTeamWeaponCrewReactBlendingOut(UAnimMontage* Mont
 	{
 		// A repeated reload can already have a new instance of the same montage.
 		M_TeamWeaponCrewAnimRuntime.bM_IsReactPlaying = Montage_IsActive(Montage);
+		RTS_SOLDIER_ANIM_WRITE(CrewReloadEnd);
 		return;
 	}
 	M_TeamWeaponCrewAnimRuntime.bM_IsReactPlaying = false;
+	RTS_SOLDIER_ANIM_WRITE(CrewReloadEnd);
 	// Crossfade to the waiting pose while the reload still contributes to the FullBody slot.
 	const FTeamWeaponCrewMontageEntry& ActiveEntry = M_TeamWeaponCrewAnimRuntime.M_ActiveEntry;
 	if (not ActiveEntry.GetHasIdleLoopMontage())
@@ -2870,11 +2802,16 @@ bool USquadUnitAnimInstance::PlayTeamWeaponCrewTransition(
 	// The role is not set: a transition is never the assignment the controller arms afterwards.
 	M_TeamWeaponCrewAnimRuntime.M_TeamWeaponSquadSubtype = TeamWeaponSquadSubtype;
 	M_TeamWeaponCrewAnimRuntime.bM_IsActive = true;
+	SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(GetOwningActor(), true);
 	M_TeamWeaponCrewAnimRuntime.bM_IsTransitionPlaying = true;
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		M_TeamWeaponCrewAnimRuntime.bM_IsOnWeaponRightSide = bIsOnWeaponRightSide;
+	}
 	M_TeamWeaponCrewAnimRuntime.M_ActiveTransitionMontage = TransitionMontage;
-
 	// The authored full body pose replaces any crouch; reset so no stray crouch-to-stand transition plays later.
 	AimPositionMontages.AimPosition = ESquadAimPosition::Standing;
+	RTS_SOLDIER_ANIM_WRITE(CrewTransition);
 	AimOffsets.UpdateAOForNewAimPosition(ESquadAimPosition::Standing);
 
 	M_TeamWeaponCrewTransitionMontageEndedDelegate.BindUObject(
@@ -2899,6 +2836,7 @@ void USquadUnitAnimInstance::StopTeamWeaponCrewTransition()
 		return;
 	}
 	ClearTeamWeaponCrewAnimationRuntime(true);
+	RTS_SOLDIER_ANIM_WRITE(CrewClear);
 }
 
 void USquadUnitAnimInstance::OnTeamWeaponCrewTransitionMontageEnded(UAnimMontage* Montage, bool bInterrupted)
@@ -2910,37 +2848,7 @@ void USquadUnitAnimInstance::OnTeamWeaponCrewTransitionMontageEnded(UAnimMontage
 	}
 	// Natural end or something else took the FullBody slot: either way the operator is free again.
 	ClearTeamWeaponCrewAnimationRuntime(false);
-}
-
-void USquadUnitAnimInstance::ClearTeamWeaponCrewAnimationRuntime(const bool bStopPlayingMontages)
-{
-	M_TeamWeaponCrewLoopMontageEndedDelegate.Unbind();
-	M_TeamWeaponCrewReactBlendingOutDelegate.Unbind();
-	M_TeamWeaponCrewTransitionMontageEndedDelegate.Unbind();
-
-	if (bStopPlayingMontages)
-	{
-		UAnimMontage* TransitionMontage = M_TeamWeaponCrewAnimRuntime.M_ActiveTransitionMontage;
-		if (M_TeamWeaponCrewAnimRuntime.bM_IsTransitionPlaying && IsValid(TransitionMontage) &&
-			Montage_IsPlaying(TransitionMontage))
-		{
-			Montage_Stop(SquadUnitTeamWeaponCrewAnimStatics::CrewMontageBlendOutTime, TransitionMontage);
-		}
-		UAnimMontage* LoopMontage = M_TeamWeaponCrewAnimRuntime.M_ActiveLoopMontage;
-		if (IsValid(LoopMontage) && Montage_IsPlaying(LoopMontage))
-		{
-			Montage_Stop(SquadUnitTeamWeaponCrewAnimStatics::CrewMontageBlendOutTime, LoopMontage);
-		}
-		UAnimMontage* ReactMontage = M_TeamWeaponCrewAnimRuntime.M_ActiveEntry.Montage;
-		if (M_TeamWeaponCrewAnimRuntime.bM_IsReactPlaying && IsValid(ReactMontage) && Montage_IsPlaying(ReactMontage))
-		{
-			Montage_Stop(SquadUnitTeamWeaponCrewAnimStatics::CrewMontageBlendOutTime, ReactMontage);
-		}
-	}
-
-	// A stopped clip's prop windows close an update later; no shell or binoculars may outlive the crew animation.
-	UTeamWeaponCrewPropComponent::DestroyAllOnActor(GetOwningActor());
-	M_TeamWeaponCrewAnimRuntime.Reset();
+	RTS_SOLDIER_ANIM_WRITE(CrewEnd);
 }
 
 float USquadUnitAnimInstance::GetTeamWeaponCrewReactPlayRate(const UAnimMontage* ReactMontage,

@@ -1,0 +1,380 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
+#include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
+#include "EngineUtils.h"
+#include "RTS_Survival/Weapons/Turret/Embedded/EmbeddedTurretsMaster.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftWeapon.h"
+#include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+
+// Use the existing turret friendship to avoid copying two arrays for every polled slot.
+UObject* ACPPTurretsMaster::NetMountAt(const ATankMaster& Tank, const int32 Index, bool* OutPastEnd)
+{
+	if (OutPastEnd)
+	{
+		*OutPastEnd = Index >= Tank.Turrets.Num() + Tank.HullWeapons.Num();
+	}
+	if (Tank.Turrets.IsValidIndex(Index))
+	{
+		return Tank.Turrets[Index];
+	}
+	const int32 HullIndex = Index - Tank.Turrets.Num();
+	return Tank.HullWeapons.IsValidIndex(HullIndex) ? Tank.HullWeapons[HullIndex] : nullptr;
+}
+
+ACPPTurretsMaster* ABuildingExpansion::NetMountAt(int32 Index) const
+{
+	for (const auto& Entry : M_TTurrets)
+	{
+		ACPPTurretsMaster* const Turret = Entry.Get();
+		if (Turret && Index-- == 0)
+		{
+			return Turret;
+		}
+	}
+	return nullptr;
+}
+
+namespace RTSWeaponReplay
+{
+
+	UObject* Mount(const AActor& Owner, const int32 Index)
+	{
+		if (const auto* Tank = Cast<ATankMaster>(&Owner))
+		{
+			return ACPPTurretsMaster::NetMountAt(*Tank, Index);
+		}
+		if (const auto* Expansion = Cast<ABuildingExpansion>(&Owner))
+		{
+			return Expansion->NetMountAt(Index);
+		}
+		if (Owner.Implements<UWeaponOwner>())
+		{
+			return Index == 0 ? const_cast<AActor*>(&Owner) : nullptr;
+		}
+		TInlineComponentArray<UAircraftWeapon*> Guns(&Owner);
+		return Guns.IsValidIndex(Index) ? Guns[Index] : nullptr;
+	}
+
+	FRTSNetWeaponSource Source(const UWeaponState& State)
+	{
+		FRTSNetWeaponSource Result;
+		UObject* const Gun = State.GetWeaponOwnerObject();
+		if (not IsValid(Gun))
+		{
+			return Result;
+		}
+		const AActor* Owner = Cast<AActor>(Gun);
+		if (const auto* Component = Cast<UActorComponent>(Gun))
+		{
+			Owner = Component->GetOwner();
+		}
+		if (const auto* Turret = Cast<ACPPTurretsMaster>(Gun))
+		{
+			const auto* Parent = Cast<AActor>(Turret->NetCopy_GetOwner());
+			if (IsValid(Parent) && (Parent->IsA<ATankMaster>() || Parent->IsA<ABuildingExpansion>()))
+			{
+				Owner = Parent;
+			}
+		}
+		if (const auto* Infantry = Cast<AInfantryWeaponMaster>(Gun))
+		{
+			Owner = Infantry->GetParentActor();
+			if (not IsValid(Owner))
+			{
+				Owner = Infantry->GetAttachParentActor();
+			}
+		}
+		if (not IsValid(Owner))
+		{
+			return Result;
+		}
+		for (int32 Index = 0; Index <= MountMask; ++Index)
+		{
+			if (Owner->IsA<ASquadUnit>() || Mount(*Owner, Index) == Gun)
+			{
+				Result.Owner = Owner;
+				if (const auto* const Soldier = Cast<ASquadUnit>(Owner))
+				{
+					Result.Revision = Soldier->NetCopy_WeaponRevision();
+					Result.bHiddenSoldier = Soldier->IsHidden() && not Soldier->GetActorEnableCollision();
+				}
+				Result.Weapon = FRTSNetAddress::WeaponByte(Index, State.NetCopy_WeaponIndex());
+				break;
+			}
+		}
+		return Result;
+	}
+
+	UWeaponState* Weapon(AActor* Owner, const uint8 Packed)
+	{
+		if (not IsValid(Owner))
+		{
+			return nullptr;
+		}
+		if (auto* Soldier = Cast<ASquadUnit>(Owner))
+		{
+			return Soldier->GetWeaponState();
+		}
+		auto* const Gun = Cast<IWeaponOwner>(Mount(*Owner, Packed & MountMask));
+		if (not Gun)
+		{
+			return nullptr;
+		}
+		const auto Weapons = Gun->GetWeapons();
+		for (UWeaponState* State : Weapons)
+		{
+			if (IsValid(State) && State->NetCopy_WeaponIndex() == ((Packed >> 3) & MountMask))
+			{
+				return State;
+			}
+		}
+		return nullptr;
+	}
+
+	template<typename TWeapons>
+	int32 Encode(const FWeaponTargetingData& Data, const TWeapons& Weapons, const bool bAligned,
+	             const float Yaw, const TArrayView<uint8> Out)
+	{
+		const AActor* const Target = Data.GetTargetActor();
+		const auto Address = IsValid(Target) ? FRTSNetEventNotes::AddressOf(*Target) : FRTSNetAddress();
+		const bool bPoint = Data.GetMode() == ETargetMode::Ground || IsValid(Target);
+		const uint8 Goal = Address.Id ? ActorGoal : bPoint ? PointGoal : 0;
+		bool bLoop = false;
+		for (const UWeaponState* State : Weapons)
+		{
+			bLoop |= IsValid(State) && State->NetCopy_IsLoopFiring();
+		}
+		const FVector Point = Goal == PointGoal && IsValid(Target) ? Target->GetActorLocation() : Data.NetGroundPoint();
+		return PackAim(Out, Goal, Address, Point, Yaw, bLoop, bAligned);
+	}
+
+	AActor* Resolve(UWorld* World, const FRTSNetAddress Address)
+	{
+		for (TActorIterator<ARTSNetStateChannel> Channel(World); Channel; ++Channel)
+		{
+			FRTSNetEvent Event;
+			Event.Generation = uint8(Channel->GetClientSquads().GetRosterGeneration());
+			FRTSNetEventPlayArgs Args;
+			Args.World = World;
+			Args.Channel = *Channel;
+			Args.Event = &Event;
+			return Args.Resolve(Address);
+		}
+		return nullptr;
+	}
+
+	template<typename TWeapons>
+	TOptional<float> ApplyGoal(UWorld* World, const TConstArrayView<uint8> Bytes,
+	                           TWeakObjectPtr<AActor>& Actor, FWeaponTargetingData& Data, const TWeapons& Weapons)
+	{
+		FRTSNetEventBytes Reader(Bytes.GetData(), Bytes.Num());
+		const uint8 Flags = uint8(Reader.Take());
+		const uint8 Goal = Flags & (ActorGoal | PointGoal);
+		FRTSNetAddress Target;
+		AActor* const Resolved = Goal == ActorGoal && Reader.ReadAddress(Target) ? Resolve(World, Target) : nullptr;
+		const FVector Point = IsValid(Resolved) ? Resolved->GetActorLocation() :
+			Goal == PointGoal ? Reader.ReadPoint() : FVector::ZeroVector;
+		TOptional<float> Yaw;
+		if (Flags & HasYaw)
+		{
+			Yaw = FRotator::DecompressAxisFromByte(uint8(Reader.Take()));
+		}
+		if (not Reader.Good())
+		{
+			return {};
+		}
+		Actor = Resolved;
+		if (IsValid(Resolved) || Goal == PointGoal)
+		{
+			Data.SetTargetGround(Point);
+		}
+		else
+		{
+			Data.ResetTarget();
+		}
+		const auto Snapshot = Weapons;
+		for (UWeaponState* State : Snapshot)
+		{
+			if (IsValid(State))
+			{
+				State->NetCopy_TrackLoopActor(Resolved);
+				State->NetCopy_SetLoopFiring((Flags & Loop) != 0 && (IsValid(Resolved) || Goal == PointGoal), Point);
+			}
+		}
+		return Yaw;
+	}
+
+	int32 ReadMount(const AActor& Owner, const uint8 Index, const TArrayView<uint8> Out)
+	{
+		const auto* const Tank = Cast<ATankMaster>(&Owner);
+		const auto* const Expansion = Cast<ABuildingExpansion>(&Owner);
+		if (Index > MountMask || (not Tank && not Expansion &&
+			(Index != 0 || (not Owner.IsA<ACPPTurretsMaster>() && not Owner.IsA<AStandaloneTurret>()))))
+		{
+			return INDEX_NONE;
+		}
+		bool bPastEnd = false;
+		UObject* const Gun = Tank ? ACPPTurretsMaster::NetMountAt(*Tank, Index, &bPastEnd) : Mount(Owner, Index);
+		if (bPastEnd || (Expansion && not Gun))
+		{
+			return INDEX_NONE;
+		}
+		int32 Size = 0;
+		if (const auto* Turret = Cast<ACPPTurretsMaster>(Gun))
+		{
+			Size = Turret->NetCopy_ReadAim(Out);
+		}
+		else if (const auto* Hull = Cast<UHullWeaponComponent>(Gun))
+		{
+			Size = Hull->NetCopy_ReadAim(Out);
+		}
+		else if (const auto* Standalone = Cast<AStandaloneTurret>(Gun))
+		{
+			Size = Standalone->NetCopy_ReadAim(Out);
+		}
+		if (Size)
+		{
+			Out[0] |= Index;
+		}
+		return Size;
+	}
+
+	void ApplyMount(AActor& Owner, const TConstArrayView<uint8> Bytes, const float Late)
+	{
+		if (Bytes.IsEmpty() || not FRTSNetRole::GetIsConnectedClient(Owner))
+		{
+			return;
+		}
+		UObject* const Gun = Mount(Owner, Bytes[0] & MountMask);
+		if (auto* Turret = Cast<ACPPTurretsMaster>(Gun))
+		{
+			Turret->NetCopy_ApplyAim(Bytes, Late);
+		}
+		else if (auto* Hull = Cast<UHullWeaponComponent>(Gun))
+		{
+			Hull->NetCopy_ApplyAim(Bytes, Late);
+		}
+		else if (auto* Standalone = Cast<AStandaloneTurret>(Gun))
+		{
+			Standalone->NetCopy_ApplyAim(Bytes, Late);
+		}
+	}
+
+	void RegisterMounts()
+	{
+		FRTSNetMountAimFns::Set(ReadMount, ApplyMount);
+	}
+}
+
+int32 ACPPTurretsMaster::NetCopy_ReadAim(const TArrayView<uint8> Out) const
+{
+	const auto* Root = GetRootComponent();
+	const auto* Embedded = Cast<AEmbeddedTurretsMaster>(this);
+	const float Yaw = Embedded && Embedded->NetCopy_HasPivot() ? Embedded->NetCopy_Yaw() :
+		Root ? Root->GetRelativeRotation().Yaw : 0.f;
+	return RTSWeaponReplay::Encode(TargetingData, M_TWeapons, bM_IsRotatedToEngage, Yaw, Out);
+}
+
+void ACPPTurretsMaster::NetCopy_ApplyAim(const TConstArrayView<uint8> Bytes, const float Late)
+{
+	const auto Yaw = RTSWeaponReplay::ApplyGoal(GetWorld(), Bytes, M_NetAimActor, TargetingData, M_TWeapons);
+	auto* Root = GetRootComponent();
+	auto* Embedded = Cast<AEmbeddedTurretsMaster>(this);
+	if (Yaw && Embedded && Embedded->NetCopy_HasPivot())
+	{
+		const float Current = Embedded->NetCopy_Yaw();
+		if (RTSWeaponReplay::CorrectYaw(Current, *Yaw))
+		{
+			Embedded->NetCopy_SetYaw(Current + 0.5f * FMath::FindDeltaAngleDegrees(Current, *Yaw));
+		}
+	}
+	else if (Yaw && not Embedded && IsValid(Root))
+	{
+		auto Rotation = Root->GetRelativeRotation();
+		if (RTSWeaponReplay::CorrectYaw(Rotation.Yaw, *Yaw))
+		{
+			Rotation.Yaw = FMath::FixedTurn(Rotation.Yaw, double(*Yaw), 0.5 * FMath::Abs(FMath::FindDeltaAngleDegrees(Rotation.Yaw, double(*Yaw))));
+			Root->SetRelativeRotation(Rotation);
+		}
+	}
+	if (TargetingData.GetMode() == ETargetMode::None)
+	{
+		SetIdleFrontTarget();
+		return;
+	}
+	NetCopy_TrackGoal();
+}
+
+void ACPPTurretsMaster::NetCopy_TrackGoal()
+{
+	if (TargetingData.GetMode() != ETargetMode::Ground || not NetCopy_HasAimPivot())
+	{
+		return;
+	}
+	if (const auto* Actor = M_NetAimActor.Get())
+	{
+		TargetingData.SetTargetGround(Actor->GetActorLocation());
+	}
+	const FVector Point = TargetingData.NetGroundPoint();
+	SteerTowardLocationWithoutTarget(Point);
+	SteeringState.M_TargetDirection = (Point - GetTurretTransform().GetLocation()).GetSafeNormal();
+	UpdateTargetPitchCPP(FMath::Clamp(float(SteeringState.M_TargetDirection.Rotation().Pitch), M_MinTurretPitch, M_MaxTurretPitch));
+}
+
+void ACPPTurretsMaster::NetCopy_Snap(const FRotator& Direction)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || not NetCopy_HasAimPivot())
+	{
+		return;
+	}
+	const FVector Origin = GetTurretTransform().GetLocation();
+	constexpr float AimDistance = 1000.f;
+	SteerTowardLocationWithoutTarget(Origin + Direction.Vector() * AimDistance);
+	const float Speed = GetTurretRotationSpeed();
+	if (Speed > 0.f)
+	{
+		RotateTurret(360.f / Speed);
+	}
+	UpdateTargetPitchCPP(FMath::Clamp(float(Direction.Pitch), M_MinTurretPitch, M_MaxTurretPitch));
+}
+
+int32 UHullWeaponComponent::NetCopy_ReadAim(const TArrayView<uint8> Out) const
+{
+	return RTSWeaponReplay::Encode(M_TargetingData, M_TWeapons, false, 0.f, Out);
+}
+
+void UHullWeaponComponent::NetCopy_ApplyAim(const TConstArrayView<uint8> Bytes, const float Late)
+{
+	RTSWeaponReplay::ApplyGoal(GetWorld(), Bytes, M_NetAimActor, M_TargetingData, M_TWeapons);
+	OnUpdateMeshOrientation();
+}
+
+int32 AStandaloneTurret::NetCopy_ReadAim(const TArrayView<uint8> Out) const
+{
+	return RTSWeaponReplay::Encode(M_TargetingData, M_Weapons, M_AimState.bIsAlignedToTarget, M_AimState.CurrentYawDegrees, Out);
+}
+
+void AStandaloneTurret::NetCopy_ApplyAim(const TConstArrayView<uint8> Bytes, const float Late)
+{
+	const auto Yaw = RTSWeaponReplay::ApplyGoal(GetWorld(), Bytes, M_NetAimActor, M_TargetingData, M_Weapons);
+	if (Yaw && RTSWeaponReplay::CorrectYaw(M_AimState.CurrentYawDegrees, *Yaw))
+	{
+		M_AimState.CurrentYawDegrees += 0.5f * FMath::FindDeltaAngleDegrees(M_AimState.CurrentYawDegrees, *Yaw);
+	}
+	UpdateAimSolution();
+}
+
+bool ACPPTurretsMaster::NetCopy_HasAimPivot() const
+{
+	const auto* Embedded = Cast<AEmbeddedTurretsMaster>(this);
+	return Embedded ? Embedded->NetCopy_HasPivot() : GetIsValidSceneSkeletalMesh();
+}

@@ -1,8 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RifleGrenadeComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/RifleGrenade/RifleGrenadeComponent.h"
 
-#include "RifleGrenadeBalance.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/RifleGrenade/RifleGrenadeBalance.h"
 
 #include "Animation/AnimSequenceBase.h"
 #include "Components/StaticMeshComponent.h"
@@ -199,9 +199,14 @@ USceneComponent* URifleGrenadeComponent::GetGrenadeAttachParent(const ASquadUnit
 
 FGrenadeComponentSettings URifleGrenadeComponent::GetLaunchSettings() const
 {
+	return NetCopy_RifleSettings(IsValid(GetOrderedTargetVehicle()));
+}
+
+FGrenadeComponentSettings URifleGrenadeComponent::NetCopy_RifleSettings(const bool bShaped) const
+{
 	using namespace RifleGrenadeBalance;
 	FGrenadeComponentSettings LaunchSettings = M_Settings;
-	if (not IsValid(GetOrderedTargetVehicle()))
+	if (not bShaped)
 	{
 		// Anti-personnel: bursts where it lands instead of sticking to a vehicle that drives past.
 		LaunchSettings.bStickToVehicles = false;

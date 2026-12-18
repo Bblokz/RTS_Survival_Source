@@ -76,10 +76,18 @@ public:
 
 	/** @inheritdoc */
 	virtual void FireWeaponSystem() override;
+	void NetCopy_RegularTrace()
+	{
+		if (bM_NetClient)
+		{
+			DispatchTraceSockets();
+		}
+	}
 
 	inline int32 GetTraceCount() const { return M_FireSocketNames.Num(); }
 
 protected:
+	void DispatchTraceSockets();
 	/**
 	 * @brief Spawn launch SFX/VFX for *all* configured sockets.
 	 * @param LaunchLocation Ignored (multi-variant spawns per socket).

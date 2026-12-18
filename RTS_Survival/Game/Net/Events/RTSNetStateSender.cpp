@@ -1,9 +1,28 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetStateSender.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetStateSender.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 
 bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 {
+	// An unchanged, previously validated poll result needs no second wire decode.
+	if (Event.Size && Event.Size <= Event.Capacity &&
+		(Event.Type == ERTSNetEventType::SoldierState || Event.Type == ERTSNetEventType::MountAim ||
+		(Event.Type == ERTSNetEventType::Look && Event.SubKey() != uint8(ERTSNetLookField::Timer))))
+	{
+		const FRow* const Existing = M_Rows.Find(FRTSNetStateKey(Event));
+		if (Existing && Existing->Value.Size == Event.Size && Existing->Value.Generation == Event.Generation)
+		{
+			constexpr uint8 YawFlag = 128;
+			const bool bIgnoreYaw = Event.Type == ERTSNetEventType::MountAim && (Event.Body[0] & YawFlag)
+				&& (not Existing->bDirty || Existing->bInRing);
+			if (FMemory::Memcmp(Existing->Value.Body, Event.Body, Event.Size - int32(bIgnoreYaw)) == 0)
+			{
+				return true;
+			}
+		}
+	}
 	if (Event.Priority() != ERTSNetPriority::State || not FRTSNetEventWire::Valid(Event))
 	{
 		return false;
@@ -15,18 +34,33 @@ bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 	}
 	FRow& Row = M_Rows.FindOrAdd(FRTSNetStateKey(Event));
 	const FRTSNetEvent& Previous = Row.Value;
-	if (Previous.Size == Event.Size && Previous.Generation == Event.Generation)
+	// Once a change warrants a send, carry even the last few degrees into the waiting batch.
+	if ((not Row.bDirty || Row.bInRing) && Previous.Size == Event.Size && Previous.Generation == Event.Generation)
 	{
+		const bool bTimer = Event.Type == ERTSNetEventType::Look && Event.SubKey() == uint8(ERTSNetLookField::Timer);
+		constexpr uint32 CheckMs = 1000;
+		constexpr int32 ValueOffset = 4;
+		if (bTimer && Event.StampMs - Row.LastStamp < CheckMs
+			&& FMemory::Memcmp(Previous.Body, Event.Body, ValueOffset) == 0
+			&& FMemory::Memcmp(Previous.Body + ValueOffset + 1, Event.Body + ValueOffset + 1, 2) == 0
+			&& (Event.Body[5] || Event.Body[6]))
+		{
+			Row.Value = Event;
+			return true;
+		}
 		const bool bYaw = Event.Type == ERTSNetEventType::SoldierState && (Event.Body[0] & 4);
 		const int32 Turn = int8(uint8(Event.Body[1] - Previous.Body[1]));
 		const bool bSmallTurn = bYaw && FMath::Abs(Turn) * 360 < 6 * 256 && Previous.Body[0] == Event.Body[0]
 			&& FMemory::Memcmp(Previous.Body + 2, Event.Body + 2, Event.Size - 2) == 0;
-		if (bSmallTurn || FMemory::Memcmp(Previous.Body, Event.Body, Event.Size) == 0)
+		if (bSmallTurn || ((not bTimer || Event.StampMs - Row.LastStamp < CheckMs || (not Event.Body[5] && not Event.Body[6]))
+			&& FMemory::Memcmp(Previous.Body, Event.Body, Event.Size) == 0))
 		{
 			return true;
 		}
 	}
 	Row.Value = Event;
+	Row.Revision = ++M_NextRevision;
+	M_Dirty.Add(FRTSNetStateKey(Event));
 	Row.bDirty = true;
 	Row.bInRing = false;
 	return true;
@@ -34,12 +68,22 @@ bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 
 void FRTSNetStateSender::Forget(const FRTSNetAddress Address)
 {
-	for (auto Iterator = M_Rows.CreateIterator(); Iterator; ++Iterator)
+	// A volley can remove many sources in one pass. Only visit the bounded keys of this source.
+	const auto Erase = [this](const FRTSNetStateKey& StateKey)
 	{
-		if (Iterator.Key().Address == Address.Key())
-		{
-			Iterator.RemoveCurrent();
-		}
+		M_Dirty.Remove(StateKey);
+		M_Rows.Remove(StateKey);
+	};
+	const uint64 Key = Address.Key();
+	Erase(FRTSNetStateKey(Key, ERTSNetEventType::SoldierState, 0));
+	for (uint8 Field = 0; Field < uint8(ERTSNetLookField::Count); ++Field)
+	{
+		Erase(FRTSNetStateKey(Key, ERTSNetEventType::Look, Field));
+	}
+	constexpr uint8 MountCount = 8;
+	for (uint8 Mount = 0; Mount < MountCount; ++Mount)
+	{
+		Erase(FRTSNetStateKey(Key, ERTSNetEventType::MountAim, Mount));
 	}
 }
 
@@ -47,6 +91,8 @@ void FRTSNetStateSender::MarkAllDirty()
 {
 	for (auto& Pair : M_Rows)
 	{
+		Pair.Value.Revision = ++M_NextRevision;
+		M_Dirty.Add(Pair.Key);
 		Pair.Value.bDirty = true;
 		Pair.Value.bInRing = false;
 	}
@@ -55,16 +101,24 @@ void FRTSNetStateSender::MarkAllDirty()
 void FRTSNetStateSender::Prepare(const FRTSNetEventFrame& Frame)
 {
 	M_Stamp = Frame.StampMs;
-	for (auto& Pair : M_Rows)
+	for (auto& Keys : M_Due)
 	{
-		FRow& Row = Pair.Value;
-		const bool bLook = Pair.Key.Type == ERTSNetEventType::Look;
-		const bool bSlow = bLook && Pair.Key.Field == uint8(ERTSNetLookField::Shield);
-		const bool bLimited = Pair.Key.Type == ERTSNetEventType::SoldierState
-			|| (bLook && Pair.Key.Field == uint8(ERTSNetLookField::Health));
+		Keys.Reset();
+	}
+	for (const FRTSNetStateKey& Key : M_Dirty)
+	{
+		FRow& Row = M_Rows.FindChecked(Key);
+		const bool bLook = Key.Type == ERTSNetEventType::Look;
+		const bool bSlow = bLook && Key.Field == uint8(ERTSNetLookField::Shield);
+		const bool bLimited = Key.Type == ERTSNetEventType::SoldierState
+			|| (bLook && Key.Field == uint8(ERTSNetLookField::Health));
 		const uint32 MinimumMs = bSlow ? 200 : (bLimited ? 100 : 0);
 		const uint32 Interval = Row.bInRing ? FMath::Max(MinimumMs, Frame.ResendMs) : MinimumMs;
-		Row.bDue = Row.bDirty && (not Row.bSent || M_Stamp - Row.LastStamp >= Interval);
+		Row.bDue = not Row.bSent || M_Stamp - Row.LastStamp >= Interval;
+		if (Row.bDue)
+		{
+			M_Due[int32(Row.Value.BatchKind()) - FirstStateKind].Add(Key);
+		}
 	}
 }
 
@@ -72,18 +126,23 @@ bool FRTSNetStateSender::Stage(const ERTSNetBatchEntryKind Kind, FRTSNetMoveBatc
 {
 	M_Staged.Reset();
 	uint8 Bytes[FRTSNetEventWire::MaxEntryBytes];
-	for (const auto& Pair : M_Rows)
+	if (int32(Kind) < FirstStateKind || int32(Kind) > LastStateKind)
 	{
-		if (not Pair.Value.bDue || Pair.Value.Value.BatchKind() != Kind)
+		return false;
+	}
+	for (const FRTSNetStateKey& Key : M_Due[int32(Kind) - FirstStateKind])
+	{
+		const auto* const Row = M_Rows.Find(Key);
+		if (not Row || not Row->bDue)
 		{
 			continue;
 		}
-		const int32 Size = FRTSNetEventWire::Write(Pair.Value.Value, M_Stamp, Bytes);
+		const int32 Size = FRTSNetEventWire::WriteValidated(Row->Value, M_Stamp, Bytes);
 		if (not Writer.TryAppendEntry(Bytes, Size))
 		{
 			break;
 		}
-		M_Staged.Add(Pair.Key);
+		M_Staged.Add(Key);
 	}
 	return not M_Staged.IsEmpty();
 }
@@ -91,16 +150,25 @@ bool FRTSNetStateSender::Stage(const ERTSNetBatchEntryKind Kind, FRTSNetMoveBatc
 void FRTSNetStateSender::Commit(const uint16 Number, FRTSNetEventStats& Stats)
 {
 	FSlot& Slot = M_Ring[Number % FRTSNetSentBatchRing::Capacity];
-	Slot.Keys = M_Staged;
+	Slot.Keys.Reset(M_Staged.Num());
 	Slot.Number = Number;
 	for (const FRTSNetStateKey& Key : M_Staged)
 	{
 		FRow& Row = M_Rows.FindChecked(Key);
+		Slot.Keys.Add(FSent{Key, Row.Revision});
 		Row.bDue = false;
 		Row.bSent = true;
 		Row.bInRing = true;
 		Row.Batch = Number;
 		Row.LastStamp = M_Stamp;
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::ScenarioEvent(Row.Value);
+		if (RTSNetFightPose::bTracing)
+		{
+			RTSNetFightPose::Sent(Row.Value, M_Stamp);
+		}
+#endif
+		++Stats.Entries[uint8(Key.Type)];
 		Stats.Bytes[uint8(Key.Type)] += Row.Value.Size + FRTSNetUnitIdWire::GetNumBytes(FRTSNetUnitId{Key.Address});
 	}
 	M_Staged.Reset();
@@ -113,13 +181,17 @@ void FRTSNetStateSender::FinishSlot(const uint16 Number, const bool bAck)
 	{
 		return;
 	}
-	for (const FRTSNetStateKey& Key : Slot.Keys)
+	for (const FSent& Sent : Slot.Keys)
 	{
-		FRow* const Row = M_Rows.Find(Key);
-		if (Row != nullptr && Row->bInRing && Row->Batch == Slot.Number)
+		FRow* const Row = M_Rows.Find(Sent.Key);
+		if (Row && Row->bInRing && Row->Revision == Sent.Revision && (bAck || Row->Batch == Slot.Number))
 		{
 			Row->bInRing = false;
 			Row->bDirty = not bAck;
+			if (bAck)
+			{
+				M_Dirty.Remove(Sent.Key);
+			}
 		}
 	}
 	Slot.Keys.Reset();
@@ -140,10 +212,5 @@ void FRTSNetStateSender::NoteBatchesAcked(const FRTSNetAckedBatches& Acked)
 
 int32 FRTSNetStateSender::Waiting() const
 {
-	int32 Count = 0;
-	for (const auto& Pair : M_Rows)
-	{
-		Count += Pair.Value.bDirty ? 1 : 0;
-	}
-	return Count;
+	return M_Dirty.Num();
 }

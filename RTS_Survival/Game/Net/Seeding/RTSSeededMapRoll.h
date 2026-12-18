@@ -30,7 +30,9 @@ struct FRTSSeededMapRoll
 		{
 			return INDEX_NONE;
 		}
-		return static_cast<int32>(MakeSeedOfPlace(MatchSeed, Location) % static_cast<uint32>(NumOptions));
+		// Max: NumOptions is above 0 here, but MSVC cannot see that once inlined (C4724, potential mod by 0).
+		const uint32 OptionCount = FMath::Max(static_cast<uint32>(NumOptions), 1u);
+		return static_cast<int32>(MakeSeedOfPlace(MatchSeed, Location) % OptionCount);
 	}
 
 	/** @return The tag on an actor that the host and the client each built from the seed of the match. */

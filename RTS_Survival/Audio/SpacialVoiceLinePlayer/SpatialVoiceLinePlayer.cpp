@@ -1,6 +1,9 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SpatialVoiceLinePlayer.h"
+#include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SpatialVoiceLinePlayer.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -42,8 +45,8 @@ bool USpatialVoiceLinePlayer::BeginPlay_CheckEnabledForSpatialAudio()
 		return false;
 	}
 
-	// Only enable if owned by local player (player index 1).
-	bIsEnabledForSpatialAudio = (RTSComp->GetOwningPlayer() == 1);
+	// Only enable if owned by the local player.
+	bIsEnabledForSpatialAudio = FRTSPlayerStates::IsLocalPlayer(this, RTSComp->GetOwningPlayer());
 	return bIsEnabledForSpatialAudio;
 }
 
@@ -68,10 +71,10 @@ void USpatialVoiceLinePlayer::BeginPlay_SetupControllerReference()
 
 bool USpatialVoiceLinePlayer::EnsureControllerIsValid() const
 {
-	if (!M_PlayerController.IsValid())
+	if (not M_PlayerController.IsValid())
 	{
 		// The pre-game hangar's ability previews fly player 1 aircraft without an RTS controller: no voice lines there.
-		if (FRTS_Statics::GetIsInPreGameHangar(this))
+		if (FRTSNetRole::GetIsConnectedClient(*this) || FRTS_Statics::GetIsInPreGameHangar(this))
 		{
 			return false;
 		}
@@ -381,7 +384,10 @@ void USpatialVoiceLinePlayer::BeginPlay_SetupAttenuationOverride()
 	{
 		return;
 	}
-	if(RTSComp->GetOwningPlayer() > 0 )
+	const int32 OwnerIndex = RTSComp->GetOwningPlayer();
+	const int32 Viewer = FRTSPlayerStates::GetLocalPlayer(this);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		? OwnerIndex == Viewer || FRTSPlayers::AreAllied(Viewer, OwnerIndex) : OwnerIndex > 0)
 	{
 		OverrideAttenuationSettings = PlayerSoundUnitAttenuationSettings;
 	}

@@ -39,6 +39,7 @@ DECLARE_MULTICAST_DELEGATE(FOnResourceAmountChanged);
 
 // A wrapper for the amount to harvest on a resource and why type of resource it is.
 // Expects the owner of this component to implement the IResourceStorageOwner Interface.
+/** @brief Attach to a harvestable field to track the supply shared by its harvesters. */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class UResourceComponent : public UActorComponent
 {
@@ -162,6 +163,10 @@ protected:
 	EGatherType GatherType;
 
 private:
+	FTimerHandle M_NetAmountTimer;
+	double M_NetNextAmount = 0;
+	void NetNoteAmount();
+
 	// Saves this resource in UGameResourceManager.
 	void RegisterWithGameResourceManager();
 	void RegisterWithMapObjectFilters();

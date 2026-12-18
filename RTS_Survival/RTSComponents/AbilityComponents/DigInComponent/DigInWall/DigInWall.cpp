@@ -2,6 +2,7 @@
 
 
 #include "DigInWall.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
@@ -94,6 +95,16 @@ void ADigInWall::UnitDies(const ERTSDeathType DeathType)
 	if (not IsUnitAlive())
 	{
 		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	if (FRTSNetHostEvents::Enabled(GetWorld()))
+	{
+		FRTSNetDeathLook Look;
+		Look.Flags = uint8(DeathType);
+		FRTSNetEventNotes::NoteDeath(*this, Look);
 	}
 	SetUnitDying();
 	OnUnitDies.Broadcast();

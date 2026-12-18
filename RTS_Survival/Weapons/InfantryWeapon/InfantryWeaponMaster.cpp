@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
-#include "InfantryWeaponMaster.h"
+#include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -30,6 +31,7 @@
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "RTS_Survival/Weapons/InfantryWeapon/FieldKit/NightOpticsUnlockSubsystem.h"
 
 namespace InfantryWeaponFieldKitMesh
 {
@@ -61,7 +63,7 @@ void AInfantryWeaponMaster::SetOwningPlayer(const int32 PlayerIndex)
 	// the player of the soldier that carries it.
 	const AActor* WeaponHolder = IsValid(M_OwningSquadUnit) ? static_cast<const AActor*>(M_OwningSquadUnit) : this;
 	M_OwningPlayer = FRTSWeaponHelpers::ResolveWeaponOwningPlayer(PlayerIndex, WeaponHolder);
-	M_TargetingData.InitTargetStruct(M_OwningPlayer);
+	M_TargetingData.InitTargetStruct(M_OwningPlayer, GetWorld());
 	ApplyFieldKitWeaponMesh();
 	// The weapon state fires for the same player; an owner that still is no real player is not handed on.
 	const bool bHasStateOfOtherPlayer = IsValid(WeaponState) && WeaponState->GetOwningPlayer() != M_OwningPlayer;
@@ -71,59 +73,7 @@ void AInfantryWeaponMaster::SetOwningPlayer(const int32 PlayerIndex)
 	}
 }
 
-void AInfantryWeaponMaster::SetAutoEngageTargets(const bool bUseLastTarget)
-{
-	if (IsValid(WeaponMesh) && not WeaponMesh->IsVisible())
-	{
-		WeaponMesh->SetVisibility(true);
-	}
-	if (bM_IsWeaponFireLocked)
-	{
-		// Shown again (a repair hides it), but it stays quiet.
-		return;
-	}
-	if (not bUseLastTarget)
-	{
-		ResetTarget();
-	}
-	if (not GetIsValidWeaponState())
-	{
-		return;
-	}
-	WeaponState->StopFire(false, true);
-	InitiateAutoEngageTimers();
-}
-
-void AInfantryWeaponMaster::InitiateAutoEngageTimers()
-{
-	M_WeaponAIState = EWeaponAIState::AutoEngage;
-	if (M_WorldSpawnedIn)
-	{
-		M_WorldSpawnedIn->GetTimerManager().ClearTimer(M_WeaponSearchHandle);
-		M_WeaponSearchDel.BindUObject(this, &AInfantryWeaponMaster::AutoEngage);
-		M_WorldSpawnedIn->GetTimerManager().SetTimer(
-			M_WeaponSearchHandle,
-			M_WeaponSearchDel,
-			AInfantryWeaponMaster::M_WeaponSearchTimeInterval,
-			true);
-	}
-}
-
-void AInfantryWeaponMaster::InitiateSpecificEngageTimers()
-{
-	M_WeaponAIState = EWeaponAIState::SpecificEngage;
-	if (M_WorldSpawnedIn)
-	{
-		M_WorldSpawnedIn->GetTimerManager().ClearTimer(M_WeaponSearchHandle);
-		M_WeaponSearchDel.BindUObject(this, &AInfantryWeaponMaster::SpecificEngage);
-		M_WorldSpawnedIn->GetTimerManager().SetTimer(
-			M_WeaponSearchHandle,
-			M_WeaponSearchDel,
-			AInfantryWeaponMaster::M_WeaponSearchTimeInterval,
-			true);
-	}
-}
-
+#include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster_SetAutoEngageTargets.inl"
 void AInfantryWeaponMaster::BeginPlay_SetupCallbackToProjectileManager()
 {
 	ACPPGameState* GameState = FRTS_Statics::GetGameState(this);
@@ -180,6 +130,10 @@ bool AInfantryWeaponMaster::GetIsValidWeaponState() const
 
 void AInfantryWeaponMaster::AutoEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsSquadUnitOwnerValid())
 	{
 		RTSFunctionLibrary::ReportError("Owning squad unit not valid for weapon: " + GetName() +
@@ -271,6 +225,10 @@ void AInfantryWeaponMaster::SetupSplitterArchProjectileWeapon(
 
 void AInfantryWeaponMaster::SpecificEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsSquadUnitOwnerValid())
 	{
 		RTSFunctionLibrary::ReportError("Owning squad unit not valid for weapon: " + GetName() +
@@ -365,6 +323,10 @@ void AInfantryWeaponMaster::CheckIfMeshIsValid()
 
 void AInfantryWeaponMaster::GetClosestTarget()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	TRACE_CPUPROFILER_EVENT_SCOPE(GetClosestTarget);
 
 	if (not GetIsSquadUnitOwnerValid() || not GetIsValidGameUnitManager())
@@ -424,6 +386,10 @@ bool AInfantryWeaponMaster::GetIsTargetValidVisibleAndInRange()
 
 void AInfantryWeaponMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	bM_IsPendingTarget = false;
 	if (bM_IsWeaponFireLocked)
 	{
@@ -489,6 +455,10 @@ void AInfantryWeaponMaster::OnProjectileManagerLoaded(
 
 void AInfantryWeaponMaster::SetEngageSpecificTarget(AActor* Target)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (bM_IsWeaponFireLocked)
 	{
 		return;
@@ -515,6 +485,10 @@ void AInfantryWeaponMaster::SetEngageSpecificTarget(AActor* Target)
 
 void AInfantryWeaponMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (bM_IsWeaponFireLocked)
 	{
 		return;
@@ -539,6 +513,10 @@ void AInfantryWeaponMaster::SetEngageGroundLocation(const FVector& GroundLocatio
 
 void AInfantryWeaponMaster::CheckTargetKilled(AActor* KilledActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_TargetingData.WasKilledActorCurrentTarget(KilledActor))
 	{
 		return;
@@ -607,7 +585,7 @@ void AInfantryWeaponMaster::BeginPlay()
 	if (UWorld* World = GetWorld())
 	{
 		PlayerController = Cast<ACPPController>(World->GetFirstPlayerController());
-		if (not IsValid(PlayerController) && not FRTS_Statics::GetIsInPreGameHangar(this))
+		if (not IsValid(PlayerController) && not FRTSNetRole::GetIsConnectedClient(*this) && not FRTS_Statics::GetIsInPreGameHangar(this))
 		{
 			RTSFunctionLibrary::ReportNullErrorInitialisation(this, "PlayerController",
 			                                                  "AInfantryWeaponMaster::BeginPlay");
@@ -1426,7 +1404,21 @@ void AInfantryWeaponMaster::HideFieldKitLightBeam(UStaticMeshComponent* MeshComp
 
 bool AInfantryWeaponMaster::GetShouldShowFieldKitMesh() const
 {
-	if (FieldKitMeshTechnology == ETechnology::Tech_NONE || FieldKitMesh.IsNull() || not IsValid(M_OwningSquadUnit))
+	if (FieldKitMesh.IsNull() || not IsValid(M_OwningSquadUnit))
+	{
+		return false;
+	}
+	if (FieldKitMeshUnlock == EFieldKitMeshUnlock::OwnerResearchCenter)
+	{
+		return UNightOpticsUnlockSubsystem::GetIsNightOpticsUnlockedForSquad(
+			M_OwningSquadUnit->GetSquadControllerChecked());
+	}
+	return GetIsFieldKitResearchedByOwner();
+}
+
+bool AInfantryWeaponMaster::GetIsFieldKitResearchedByOwner() const
+{
+	if (FieldKitMeshTechnology == ETechnology::Tech_NONE)
 	{
 		return false;
 	}

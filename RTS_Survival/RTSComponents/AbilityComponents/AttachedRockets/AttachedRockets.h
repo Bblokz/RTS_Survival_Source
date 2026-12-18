@@ -5,9 +5,9 @@
 
 #include "CoreMinimal.h"
 #include "NiagaraSystem.h"
-#include "AttachedRocketsData/AttachedRocketsData.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRocketsData/AttachedRocketsData.h"
 #include "Components/ActorComponent.h"
-#include "HideableInstancedStaticMeshComponent/RTSHidableInstancedStaticMeshComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/HideableInstancedStaticMeshComponent/RTSHidableInstancedStaticMeshComponent.h"
 #include "RTS_Survival/Physics/RTSSurfaceSubtypes.h"
 #include "RTS_Survival/Weapons/Projectile/ProjectileVfxSettings/ProjectileVfxSettings.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
@@ -30,6 +30,7 @@ class UAttachedRockets : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	void NetCopy_Shell(class AProjectile& Shell, const struct FRTSNetShellLaunch& Launch) const;
 	UAttachedRockets();
 	void ExecuteFireAllRockets();
 	// Triggered if unit goes to other command before finishing fire.

@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "Subsystems/WorldSubsystem.h"
 
 #include "RTSPlayerStatesSubsystem.generated.h"
@@ -41,6 +41,7 @@ public:
 	ACPPController* GetControllerOfPlayer(int32 Player) const;
 
 	/** @return The slot this controller holds the state of, or INDEX_NONE. */
+	int32 GetRegisteredSlot(const ACPPController* Controller) const;
 	int32 GetPlayerOfController(const ACPPController* Controller) const;
 
 private:

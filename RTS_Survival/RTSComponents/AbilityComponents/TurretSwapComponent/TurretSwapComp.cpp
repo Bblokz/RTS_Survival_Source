@@ -1,4 +1,5 @@
-#include "TurretSwapComp.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/TurretSwapComponent/TurretSwapComp.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/ChildActorComponent.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
@@ -384,6 +385,10 @@ void UTurretSwapComp::RefreshOwnerBehaviours() const
 
 void UTurretSwapComp::SetOwnerTurretsAutoEngage() const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	AActor* OwnerActor = GetOwner();
 	if (not IsValid(OwnerActor))
 	{

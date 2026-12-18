@@ -204,6 +204,7 @@ public:
 	bool GetIsSlotSent(uint32 SquadId, uint8 Slot) const;
 	/** @return GetIsSlotSent, and the soldier is shown and the client was told so: its movement may be sent. */
 	bool GetIsSlotSentShown(uint32 SquadId, uint8 Slot) const;
+	uint32 GetSentShownMask(uint32 SquadId) const;
 	bool GetHasSquad(const uint32 SquadId) const { return M_Squads.Contains(SquadId); }
 	uint32 GetLiveMask(uint32 SquadId) const;
 	bool GetHasUnsent() const;

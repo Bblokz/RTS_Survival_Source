@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishColdMortarComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -165,6 +166,10 @@ ABuildingExpansion* USkirmishColdMortarComponent::FindMortar(const int32 Player,
 
 bool USkirmishColdMortarComponent::TryFireStrike(const ABuildingExpansion& Mortar, const int32 Player)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return false;
+	}
 	UFreezeStrikeSubsystem* const FreezeStrikes = UFreezeStrikeSubsystem::Get(this);
 	if (not IsValid(FreezeStrikes))
 	{
@@ -197,6 +202,10 @@ bool USkirmishColdMortarComponent::TryFireStrike(const ABuildingExpansion& Morta
 bool USkirmishColdMortarComponent::TryFireStrike_PickTarget(const int32 Player, FVector& OutTargetLocation,
                                                             bool& bOutIsStructure) const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return false;
+	}
 	const UFreezeStrikeSubsystem* const FreezeStrikes = UFreezeStrikeSubsystem::Get(this);
 	if (not IsValid(FreezeStrikes))
 	{

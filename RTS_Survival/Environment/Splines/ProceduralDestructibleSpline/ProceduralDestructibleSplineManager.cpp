@@ -1,9 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "ProceduralDestructibleSplineManager.h"
+#include "RTS_Survival/Environment/Splines/ProceduralDestructibleSpline/ProceduralDestructibleSplineManager.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 
 #include "Engine/World.h"
-#include "ProceduralDestructibleSplineSpawner.h"
+#include "RTS_Survival/Environment/Splines/ProceduralDestructibleSpline/ProceduralDestructibleSplineSpawner.h"
 #include "RTS_Survival/Environment/Splines/DestructibleSpline/DestructibleSplineActor.h"
 #include "TimerManager.h"
 
@@ -254,6 +255,10 @@ bool UProceduralDestructibleSplineManager::TryCreateNextConnection(
 	Connection.SourceSpawner = &SourceSpawner;
 	Connection.TargetSpawner = TargetSpawner;
 	Connection.SplineActor = SplineActor;
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		SourceSpawner.NetRegister(Candidate.SourceSocket, *SplineActor);
+	}
 	Connection.SourceSocket = Candidate.SourceSocket;
 	Connection.TargetSocket = Candidate.TargetSocket;
 	++SourceSpawner.M_NumOwnConnections;
@@ -468,6 +473,11 @@ void UProceduralDestructibleSplineManager::RemoveConnectionAt(
 	}
 	if (bCollapseConnection)
 	{
+		if (FRTSNetRole::GetIsConnectedClient(GetWorld()) && FRTSNetHostEvents::Enabled(GetWorld()))
+		{
+			// Its segment events can be behind the endpoint death on the render clock.
+			return;
+		}
 		SplineActor->DestroyAllSegments();
 	}
 	if (IsValid(SplineActor))

@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "WallHoleField.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleField.h"
 
 #include "WallTankBreachComponent.generated.h"
 
@@ -266,7 +266,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Breach")
 	FWallTankBreachSettings Settings;
 
+public:
+	/** @brief Rebuild a traversable gap without detecting a second tank collision.
+	 * @param Crossing Authoritative cut and travel direction.
+	 * @param Previous Previous collapse fraction, negative on contact.
+	 * @param bEffects Allow timed effects.
+	 */
+	void NetCopy_UpdateBreach(const FWallTankCrossing& Crossing, float Previous, bool bEffects);
+	void NetCopy_RebuildBlocks();
 private:
+
 	UFUNCTION()
 	void OnWallBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	                        int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
@@ -443,6 +452,7 @@ private:
 	// The stretch each tank's hull cut before the free ends were added (U along the path): kit boxes and death heaps
 	// are judged against these lanes, not against the whole fallen run.
 	TArray<FVector2f> M_TankLanes;
+	void NetCopy_RebuildLanes();
 
 	// Set while the crossings loop runs: an overlap raised by a step (collision response changes) only queues its tank,
 	// so M_Crossings never grows while a crossing is being updated by reference.

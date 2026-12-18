@@ -1,4 +1,6 @@
-#include "WreckWheelToss.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckWheelToss.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRolls.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -83,7 +85,10 @@ void FWreckWheelToss::StartOnWreck(AActor* Wreck, const FVector& KillShotDirecti
 		ThrownWheelsLocal.Add(HullTransform.InverseTransformPosition(Wheel->GetComponentLocation()));
 		ThrowWheel(*Wreck, *Wheel, *Hull, KillShotDirection);
 	}
-	SagHullTowardThrownWheels(*Hull, AllWheelsLocal, ThrownWheelsLocal);
+	if (not FRTSNetRole::GetIsConnectedClient(*Wreck) || Hull != Wreck->GetRootComponent())
+	{
+		SagHullTowardThrownWheels(*Hull, AllWheelsLocal, ThrownWheelsLocal);
+	}
 	UE_LOG(LogWreckWheelToss, Log, TEXT("RTS_WWT wreck=%s wheels=%d thrown=%d kill_shot=%s"), *Wreck->GetName(),
 	       Wheels.Num(), ThrownWheels.Num(), *KillShotDirection.ToCompactString());
 }
@@ -113,10 +118,10 @@ TArray<UStaticMeshComponent*> FWreckWheelToss::PickWheelsToThrow(const TArray<US
 	TArray<UStaticMeshComponent*> Shuffled = Wheels;
 	for (int32 Index = Shuffled.Num() - 1; Index > 0; --Index)
 	{
-		Shuffled.Swap(Index, FMath::RandRange(0, Index));
+		Shuffled.Swap(Index, WreckRolls::RandRange(0, Index));
 	}
 	const int32 MostThrowable = FMath::Min(MaxThrownWheels, Wheels.Num() - 1);
-	const int32 ThrowCount = FMath::RandRange(FMath::Min(MinThrownWheels, MostThrowable), MostThrowable);
+	const int32 ThrowCount = WreckRolls::RandRange(FMath::Min(MinThrownWheels, MostThrowable), MostThrowable);
 	Shuffled.SetNum(ThrowCount);
 	return Shuffled;
 }
@@ -139,14 +144,14 @@ void FWreckWheelToss::ThrowWheel(AActor& Wreck, UStaticMeshComponent& Wheel, con
 	const float SideSign = WheelLocal.Y >= 0.f ? 1.f : -1.f;
 	const FVector Outward = Hull.GetRightVector() * SideSign;
 	const FVector KillShotFlat = FVector(KillShotDirection.X, KillShotDirection.Y, 0.f).GetSafeNormal();
-	const FVector LaunchVelocity = Outward * FMath::FRandRange(MinSideSpeed, MaxSideSpeed)
-		+ FVector::UpVector * FMath::FRandRange(MinUpSpeed, MaxUpSpeed)
-		+ Hull.GetForwardVector() * FMath::FRandRange(-MaxAlongSpeed, MaxAlongSpeed)
+	const FVector LaunchVelocity = Outward * WreckRolls::FRandRange(MinSideSpeed, MaxSideSpeed)
+		+ FVector::UpVector * WreckRolls::FRandRange(MinUpSpeed, MaxUpSpeed)
+		+ Hull.GetForwardVector() * WreckRolls::FRandRange(-MaxAlongSpeed, MaxAlongSpeed)
 		+ KillShotFlat * KillShotCarrySpeed;
-	const float SpinSign = FMath::RandBool() ? 1.f : -1.f;
-	const FVector AngularVelocityDegrees = Wheel.GetRightVector() * (SpinSign * FMath::FRandRange(
+	const float SpinSign = WreckRolls::Coin() ? 1.f : -1.f;
+	const FVector AngularVelocityDegrees = Wheel.GetRightVector() * (SpinSign * WreckRolls::FRandRange(
 			MinAxleSpinDegrees, MaxAxleSpinDegrees))
-		+ FMath::VRand() * FMath::FRandRange(MinTumbleDegrees, MaxTumbleDegrees);
+		+ WreckRolls::VRand() * WreckRolls::FRandRange(MinTumbleDegrees, MaxTumbleDegrees);
 	FlightComponent->Launch(LaunchVelocity, AngularVelocityDegrees);
 }
 

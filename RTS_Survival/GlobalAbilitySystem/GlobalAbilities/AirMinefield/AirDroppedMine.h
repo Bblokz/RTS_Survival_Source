@@ -47,7 +47,14 @@ UCLASS(NotBlueprintable)
 class AAirDroppedMine : public AActor
 {
 	GENERATED_BODY()
-
+public:
+	void NetCopy_Seek(const float Late) { M_SecondsFalling = Late; }
+	void NetSetAbility(const uint8 Type)
+	{
+		M_NetAbility = Type;
+	}
+private:
+	uint8 M_NetAbility = 0;
 public:
 	AAirDroppedMine();
 

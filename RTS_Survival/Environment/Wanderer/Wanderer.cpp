@@ -1,7 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "Wanderer.h"
+#include "RTS_Survival/Environment/Wanderer/Wanderer.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
@@ -467,6 +468,10 @@ float AWanderer::GetGroundHeight(const FVector& Location) const
 float AWanderer::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator,
                             AActor* DamageCauser)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 1.f;
+	}
 	const float DamageTaken = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	if (not IsUnitAlive())
 	{
@@ -493,6 +498,13 @@ void AWanderer::OnUnitDies(const ERTSDeathType DeathType)
 	{
 		return;
 	}
+	PlayCorpsePresentation();
+	// Sets the unit dying and fires the BP event; must come after our logic (see ADestructableEnvActor).
+	Super::OnUnitDies(DeathType);
+}
+
+void AWanderer::PlayCorpsePresentation()
+{
 	M_State = EWandererState::Dead;
 	SetActorTickEnabled(false);
 	M_PathPoints.Reset();
@@ -506,8 +518,6 @@ void AWanderer::OnUnitDies(const ERTSDeathType DeathType)
 	{
 		SetLifeSpan(VatSettings.DeathClip.GetDuration(VatSettings.FramesPerSecond) + DeathSettings.CorpseLifeTime);
 	}
-	// Sets the unit dying and fires the BP event; must come after our logic (see ADestructableEnvActor).
-	Super::OnUnitDies(DeathType);
 }
 
 void AWanderer::DisableCorpseCollision() const

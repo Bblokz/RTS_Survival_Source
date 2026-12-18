@@ -1,0 +1,31 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+bool UFreezeStrikeSubsystem::TryPickTarget(const bool bIgnoreClusterLimits, const int32 FiringPlayer,
+                                           FVector& OutTargetLocation) const
+{
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return false;
+	}
+	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
+	if (not IsValid(GameUnitManager))
+	{
+		return false;
+	}
+	const UFreezeStrikeSettings* Settings = GetDefault<UFreezeStrikeSettings>();
+	TArray<FFreezeStrikeTargetCandidate> Candidates;
+	CollectTargetCandidates(*GameUnitManager, FiringPlayer, Candidates);
+
+	FFreezeStrikeTargetTuning Tuning;
+	Tuning.StrikeRadius = Settings->StrikeRadius;
+	if (bIgnoreClusterLimits)
+	{
+		return FreezeStrikeRules::TryPickTargetCluster(Candidates, Tuning, OutTargetLocation);
+	}
+	Tuning.MinClusterWeight = Settings->MinClusterWeight;
+	Tuning.HqSafeRadius = Settings->HqSafeRadius;
+	const ANomadicVehicle* PlayerHq = GameUnitManager->GetPlayerHQ();
+	Tuning.bHasHq = IsValid(PlayerHq);
+	Tuning.HqLocation = Tuning.bHasHq ? PlayerHq->GetActorLocation() : FVector::ZeroVector;
+	return FreezeStrikeRules::TryPickTargetCluster(Candidates, Tuning, OutTargetLocation);
+}

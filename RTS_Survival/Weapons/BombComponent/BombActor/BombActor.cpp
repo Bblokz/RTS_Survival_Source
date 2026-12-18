@@ -1,4 +1,7 @@
-#include "BombActor.h"
+#include "RTS_Survival/Weapons/BombComponent/BombActor/BombActor.h"
+#include "RTS_Survival/Weapons/Net/Warheads.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
@@ -84,6 +87,10 @@ void ABombActor::InitBombActor(const FWeaponData& NewWeaponData,
 
 void ABombActor::ActivateBomb(const FTransform& LaunchTransform, const TWeakObjectPtr<AActor> TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (!M_bIsDormant)
 	{
 		RTSFunctionLibrary::ReportError("ActivateBomb called but already active: " + GetName());
@@ -135,6 +142,10 @@ void ABombActor::ActivateBomb(const FTransform& LaunchTransform, const TWeakObje
 
 void ABombActor::ActivateBombAtLocation(const FTransform& LaunchTransform, const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_bIsDormant)
 	{
 		RTSFunctionLibrary::ReportError("ActivateBombAtLocation called but already active: " + GetName());
@@ -366,6 +377,11 @@ void ABombActor::OnAsyncTraceComplete(const FTraceHandle& /*Handle*/, FTraceDatu
 	}
 	const FHitResult Result = Datum.OutHits[0];
 	const ERTSSurfaceType HitSurfaceType = FRTS_PhysicsHelper::GetRTSSurfaceType(Result.PhysMaterial);
+	if (M_NetShot)
+	{
+		RTSWeaponReplay::NoteWarhead(*this, M_NetShot, Result, uint8(HitSurfaceType));
+		M_NetShot = 0;
+	}
 	// Bombs on a landscape leave a bomb crater sized by their explosive weight (their calibre is only TNT / 10, which
 	// would pick a 25 mm shell crater for a 250 kg bomb); a bomb without a charge falls back to its calibre.
 	if (M_WeaponData.TNTExplosiveGrams > 0.f)
@@ -410,7 +426,7 @@ void ABombActor::OnHitActor(
 }
 
 
-namespace
+namespace BombActorFilePrivate
 {
 	// Aircraft bombs blast soldiers in the open: splash on squad units is multiplied by this on top of the bomb's
 	// shrapnel damage. Vehicles and buildings keep the plain splash.
@@ -452,7 +468,7 @@ void ABombActor::HandleAoe(const FVector& HitLocation, AActor* PrimaryHitActor)
 		EVehicleModuleSplashPolicy::Ignore,
 		static_cast<EWeaponShellType>(0),
 		EAoeFalloffDistance::ActorOrigin,
-		BombAoeInfantryDamageMlt);
+		BombActorFilePrivate::BombAoeInfantryDamageMlt);
 }
 
 void ABombActor::SpawnExplosion(const FVector& Location, const ERTSSurfaceType HitSurface) const
@@ -576,4 +592,48 @@ FVector ABombActor::BlendVelocityByAlpha(const FVector& BaseVel, const FVector& 
 	const float   BlendedSpd = FMath::Lerp(BaseSpeed, IdealSpeed, Alpha);
 
 	return BlendedDir * BlendedSpd;
+}
+
+void ABombActor::NetNoteBomb(const AActor& Aircraft, const uint8 Rack)
+{
+	if (not M_ProjectileMovementComp)
+	{
+		return;
+	}
+	FRTSNetShellLaunch Launch;
+	Launch.Kind = ERTSNetShellKind::Bomb;
+	Launch.Owner = FRTSNetEventNotes::AddressOf(Aircraft);
+	Launch.Position = GetActorLocation();
+	Launch.Direction = M_ProjectileMovementComp->Velocity.Rotation();
+	Launch.Speed = M_ProjectileMovementComp->Velocity.Size();
+	Launch.Extra[0] = Rack;
+	M_NetShot = FRTSNetEventNotes::NoteShellLaunched(*this, Launch);
+}
+
+void ABombActor::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateProjectile*, const float Late)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || not M_ProjectileMovementComp || not M_BombMeshComp)
+	{
+		return;
+	}
+	const FVector Velocity = Launch.Direction.Vector() * Launch.Speed;
+	const double Gravity = GetWorld()->GetGravityZ() * M_GravityFallSpeedMlt;
+	SetActorLocationAndRotation(RTSWeaponReplay::Position(Launch.Position, Velocity, Gravity, Late), Launch.Direction);
+	SetActorScale3D(M_BombSettings.M_BombScale);
+	M_bIsDormant = false;
+	SetActorHiddenInGame(false);
+	M_ProjectileMovementComp->SetUpdatedComponent(M_BombMeshComp);
+	M_ProjectileMovementComp->ProjectileGravityScale = M_GravityFallSpeedMlt;
+	M_ProjectileMovementComp->MaxSpeed = 0.f;
+	M_ProjectileMovementComp->bSweepCollision = false;
+	M_ProjectileMovementComp->Activate(true);
+	M_ProjectileMovementComp->Velocity = Velocity + FVector::UpVector * Gravity * Late;
+}
+
+void ABombActor::NetCopy_Impact(const FRTSNetShellImpact& Impact, const float Late)
+{
+	SetActorLocation(Impact.Position);
+	RTSWeaponReplay::Crater(*this, M_WeaponData, Impact, M_NetHitActor.Get());
+	SpawnExplosion(Impact.Position, ERTSSurfaceType(Impact.Surface));
+	SetBombDormant();
 }

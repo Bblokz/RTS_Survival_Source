@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/ActorChannel.h"
@@ -54,6 +54,9 @@ void ARTSNetStateChannel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	// Set before the actor is first sent and never changed after: they arrive with the actor, before any batch.
+	DOREPLIFETIME(ARTSNetStateChannel, bM_HostEvents);
+	DOREPLIFETIME(ARTSNetStateChannel, M_MapCount);
+	DOREPLIFETIME(ARTSNetStateChannel, M_MapChecksum);
 	DOREPLIFETIME_CONDITION(ARTSNetStateChannel, M_WireBoxMin, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ARTSNetStateChannel, M_WireBoxMax, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ARTSNetStateChannel, M_WireStepXYCm, COND_InitialOnly);
@@ -110,19 +113,6 @@ void ARTSNetStateChannel::BeginPlay_CheckWire()
 	       static_cast<int32>(Verdict));
 }
 
-void ARTSNetStateChannel::ServerReportWireMismatch_Implementation(const uint8 ClientProtocolVersion, const uint8 Verdict)
-{
-	if (not bM_IsHostSide || bM_HasWireMismatch)
-	{
-		return;
-	}
-	bM_HasWireMismatch = true;
-	UE_LOG(LogRTSNetStateChannel, Error,
-	       TEXT("A client cannot read this host's state stream and is sent none of it: client protocol %d, host "
-		       "protocol %d, the client's verdict %d (1 = another protocol, 2 = no position grid, 3 = unknown event)."),
-	       static_cast<int32>(ClientProtocolVersion), static_cast<int32>(FRTSNetWireSetup::CurrentProtocolVersion),
-	       static_cast<int32>(Verdict));
-}
 
 void ARTSNetStateChannel::BeginPlay_InitClientSide()
 {
@@ -144,6 +134,7 @@ void ARTSNetStateChannel::BeginPlay_InitClientSide()
 	// Batches are read when the frame starts; the puppets are moved before physics, animation and the camera
 	// of the frame look at them.
 	SetTickGroup(TG_PrePhysics);
+	M_AfterAnimation = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &ARTSNetStateChannel::AfterClientAnimation);
 }
 
 void ARTSNetStateChannel::BeginPlay_InitSendBudget()
@@ -181,11 +172,16 @@ void ARTSNetStateChannel::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		World->RemoveOnActorSpawnedHandler(M_ActorSpawnedHandle);
 	}
 	M_ActorSpawnedHandle.Reset();
+	if (M_AfterAnimation.IsValid())
+	{
+		FWorldDelegates::OnWorldPostActorTick.Remove(M_AfterAnimation);
+	}
 	if (bM_IsHostSide)
 	{
+		ReleaseDyingPawns();
 		DropClientView();
 	}
-	if (auto* const Events = FRTSNetHostEvents::Find(World))
+	if (auto* const Events = FRTSNetHostEvents::Registry(World))
 	{
 		Events->Detach(*this);
 	}
@@ -247,6 +243,7 @@ void ARTSNetStateChannel::Tick_ClientSide()
 	M_ClientWorld.Tick(*World);
 	if (bM_EventsEnabled && FRTSNetRole::GetIsConnectedClient(World))
 	{
+		CheckMapIds();
 		DrawEvents(false);
 	}
 	SendViewIfDue(LocalNowSeconds);
@@ -307,6 +304,7 @@ void ARTSNetStateChannel::Tick(const float DeltaSeconds)
 	M_SendBudget.Refill(NowSeconds);
 	if (bM_HasClientAnswered)
 	{
+		CheckPawnWaits(NowSeconds);
 		RunMovePass(*Connection, NowSeconds);
 	}
 	// Every movement batch carried a stamp: a heartbeat is only owed when none went out.
@@ -341,6 +339,11 @@ void ARTSNetStateChannel::RunMovePass(UNetConnection& Connection, const double N
 	FeedRemovedMapSquads(*World);
 	FeedRemovedMapActors(*World);
 	FeedRuntimeActors(*World, NowSeconds);
+	if (bM_EventsEnabled)
+	{
+		CheckMapIds();
+		FRTSNetObjectStates::Feed(*this);
+	}
 	const double SquadsStartSeconds = FPlatformTime::Seconds();
 	M_HostSquads.Update(Connection, M_SoldierSender, M_FrameHostSeconds, WallSpeedScale,
 	                    M_SentBatches.GetMeanRoundTripSeconds());
@@ -423,6 +426,11 @@ void ARTSNetStateChannel::ServerRequestRoster_Implementation()
 int32 ARTSNetStateChannel::SendRosterIfDue(UNetConnection& Connection, const int32 MaxMessages)
 {
 	using namespace RTSNetStateChannelPrivate;
+	// Both RPCs share a reliable channel. Identify dying slots before any removal or roster reset.
+	if (M_HostWorldRecords.HasPendingSoldierDeaths())
+	{
+		return 0;
+	}
 	FRTSNetHostRoster& Roster = M_HostSquads.GetRoster();
 	const int32 LargestSendBytes = FRTSNetRosterWire::MaxMessageBytes + AssumedRpcOverheadBytes;
 	int32 NumSent = 0;
@@ -438,7 +446,11 @@ int32 ARTSNetStateChannel::SendRosterIfDue(UNetConnection& Connection, const int
 			++M_Stats.RosterSendsHeld;
 			return NumSent;
 		}
-		M_SendBudget.TryTake(ERTSNetSendClass::Events, M_RosterPayload.Num() + AssumedRpcOverheadBytes, true);
+		if (M_SendBudget.TryTake(ERTSNetSendClass::Events, M_RosterPayload.Num() + AssumedRpcOverheadBytes, true)
+			!= ERTSNetSendBudgetResult::Taken)
+		{
+			M_CopyBudget.Refused(FPlatformTime::Seconds());
+		}
 		++M_Stats.RosterMessagesSent;
 		M_Stats.RosterBytesSent += M_RosterPayload.Num();
 		ClientReceiveRoster(M_RosterPayload);
@@ -523,6 +535,7 @@ bool ARTSNetStateChannel::TrySendBatch(UNetConnection& Connection, const ERTSNet
 	const ERTSNetSendBudgetResult BudgetResult = M_SendBudget.TryTake(SendClass, NumBudgetBytes, bIsConnectionReady);
 	if (BudgetResult != ERTSNetSendBudgetResult::Taken)
 	{
+		M_CopyBudget.Refused(NowSeconds);
 		M_Stats.SendsHeldConnectionNotReady += BudgetResult == ERTSNetSendBudgetResult::ConnectionNotReady ? 1 : 0;
 		M_Stats.SendsHeldOverBudget += BudgetResult == ERTSNetSendBudgetResult::ConnectionNotReady ? 0 : 1;
 		return false;
@@ -668,6 +681,11 @@ void ARTSNetStateChannel::OnBatchesAcked(const FRTSNetAckedBatches& NewlyAcked, 
 	if (bM_EventsEnabled)
 	{
 		M_EventSender.NoteBatchesAcked(NewlyAcked);
+		for (const auto& Event : M_EventSender.DeliveredFacets)
+		{
+			M_ObjectFeed.Finish(Event, true);
+		}
+		M_EventSender.DeliveredFacets.Reset();
 		M_StateSender.NoteBatchesAcked(NewlyAcked);
 	}
 }

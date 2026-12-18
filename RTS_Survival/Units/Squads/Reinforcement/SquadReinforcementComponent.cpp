@@ -1,8 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SquadReinforcementComponent.h"
+#include "RTS_Survival/Units/Squads/Reinforcement/SquadReinforcementComponent.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
-#include "ReinforcementPoint.h"
+#include "RTS_Survival/Units/Squads/Reinforcement/ReinforcementPoint.h"
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -21,7 +22,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 
-namespace
+namespace SquadReinforcementComponentFilePrivate
 {
 	constexpr float ReinforcementProgressOffsetZ = 500.0f;
 	constexpr float ReinforcementProgressScale = 1.0f;
@@ -92,56 +93,7 @@ FUnitCost USquadReinforcementComponent::GetCurrentReinforcementCostForDisplay() 
 	return ReinforcementCost;
 }
 
-bool USquadReinforcementComponent::Reinforce(UReinforcementPoint* ReinforcementPoint)
-{
-	// A client pays for and schedules no reinforcement: refused as a squad that cannot be reinforced.
-	if (FRTSNetRole::GetIsConnectedClient(*this))
-	{
-		return false;
-	}
-	TArray<TSubclassOf<ASquadUnit>> MissingUnitClasses;
-	FVector ReinforcementLocation = FVector::ZeroVector;
-	if (not CanProcessReinforcement(ReinforcementPoint, MissingUnitClasses, ReinforcementLocation))
-	{
-		return false;
-	}
-
-	const int32 MissingUnitCount = MissingUnitClasses.Num();
-	TMap<ERTSResourceType, int32> ReinforcementCost;
-	if (not TryResolveReinforcementCost(MissingUnitCount, ReinforcementCost))
-	{
-		return false;
-	}
-
-	if (not TryPayReinforcementCost(ReinforcementCost))
-	{
-		return false;
-	}
-
-	const float ReinforcementTime = CalculateReinforcementTime(MissingUnitCount);
-	ScheduleReinforcement(ReinforcementTime, ReinforcementLocation, MissingUnitClasses, ReinforcementPoint);
-
-	if constexpr (DeveloperSettings::Debugging::GReinforcementAbility_Compile_DebugSymbols)
-	{
-		const FString DebugText = FString::Printf(TEXT("Reinforcement scheduled - Units: %d Time: %.2fs"),
-		                                          MissingUnitCount, ReinforcementTime);
-		DrawReinforcementDebugString(DebugText, ReinforcementLocation + FVector::UpVector * 120.0f);
-		DrawReinforcementDebugSphere(ReinforcementLocation, 85.0f, FColor::Cyan);
-	}
-
-	// The announcer speaks to the player this machine shows about that player's own squads only.
-	if (not FRTSPlayerStates::IsLocalPlayer(this, GetReinforcingPlayer(M_SquadController.Get())))
-	{
-		return true;
-	}
-	if (ACPPController* PlayerController = FRTS_Statics::GetRTSController(this))
-	{
-		PlayerController->PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::ReinforcementsHaveArrived, true, false);
-	}
-
-	return true;
-}
-
+#include "RTS_Survival/Units/Squads/Reinforcement/SquadReinforcementComponent_Reinforce.inl"
 void USquadReinforcementComponent::AddExpectedSquadUnitClass(const TSubclassOf<ASquadUnit> UnitClass)
 {
 	if (not UnitClass)
@@ -421,8 +373,8 @@ bool USquadReinforcementComponent::TryResolveReinforcementCost(const int32 Missi
 	for (const auto& CostPair : SquadData.Cost.ResourceCosts)
 	{
 		const float ScaledCost = static_cast<float>(CostPair.Value) * MissingRatio;
-		const int32 RoundedCost = FMath::CeilToInt(ScaledCost / ReinforcementCostRoundingIncrement)
-			* ReinforcementCostRoundingIncrement;
+		const int32 RoundedCost = FMath::CeilToInt(ScaledCost / SquadReinforcementComponentFilePrivate::ReinforcementCostRoundingIncrement)
+			* SquadReinforcementComponentFilePrivate::ReinforcementCostRoundingIncrement;
 		if (RoundedCost > 0)
 		{
 			OutCost.Add(CostPair.Key, RoundedCost);
@@ -445,7 +397,7 @@ bool USquadReinforcementComponent::TryResolveCurrentReinforcementCost(TMap<ERTSR
 
 bool USquadReinforcementComponent::TryPayReinforcementCost(const TMap<ERTSResourceType, int32>& ReinforcementCost) const
 {
-	const int32 PayingPlayer = GetReinforcingPlayer(M_SquadController.Get());
+	const int32 PayingPlayer = SquadReinforcementComponentFilePrivate::GetReinforcingPlayer(M_SquadController.Get());
 	if (not FRTSPlayerStates::HasPlayerState(this, PayingPlayer))
 	{
 		// An AI squad has no resources: it reinforces for free and nobody else pays for it.
@@ -479,7 +431,7 @@ bool USquadReinforcementComponent::TryPayReinforcementCost(const TMap<ERTSResour
 
 bool USquadReinforcementComponent::TryGetResourceManager(UPlayerResourceManager*& OutManager) const
 {
-	OutManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, GetReinforcingPlayer(M_SquadController.Get()));
+	OutManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, SquadReinforcementComponentFilePrivate::GetReinforcingPlayer(M_SquadController.Get()));
 	if (IsValid(OutManager))
 	{
 		return true;
@@ -590,14 +542,14 @@ void USquadReinforcementComponent::ScheduleReinforcement(const float Reinforceme
 		{
 			ProgressSubsystem->ActivateTimedProgressBarAnchored(
 				M_SquadController->GetRootComponent(),
-				FVector(0.0f, 0.0f, ReinforcementProgressOffsetZ),
+				FVector(0.0f, 0.0f, SquadReinforcementComponentFilePrivate::ReinforcementProgressOffsetZ),
 				0.0f,
 				ReinforcementTime,
 				true,
 				ERTSProgressBarType::Default,
 				false,
 				TEXT(""),
-				ReinforcementProgressScale);
+				SquadReinforcementComponentFilePrivate::ReinforcementProgressScale);
 		}
 		return;
 	}

@@ -17,5 +17,6 @@ class ACPPMonstersMaster : public ACharacterObjectsMaster
 
 	ACPPMonstersMaster(const FObjectInitializer& ObjectInitializer);
 
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	virtual void UnitDies(const ERTSDeathType DeathType) override;
 };

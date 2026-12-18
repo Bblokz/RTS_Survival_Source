@@ -1,4 +1,7 @@
 ﻿#include "RTS_VoiceLineHelpers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/Player/Abilities.h"
 
@@ -224,7 +227,7 @@ void FRTS_VoiceLineHelpers::PlayUnitDeathVoiceLineOnRadio(AActor* UnitThatDied, 
 		return;
 	}
 	URTSComponent* RTSComponent = UnitThatDied->FindComponentByClass<URTSComponent>();
-	if (not RTSComponent || RTSComponent->GetOwningPlayer() != 1)
+	if (not RTSComponent || not FRTSPlayerStates::IsLocalPlayer(UnitThatDied, RTSComponent->GetOwningPlayer()))
 	{
 		return;
 	}

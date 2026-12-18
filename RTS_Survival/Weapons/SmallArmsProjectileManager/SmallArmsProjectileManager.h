@@ -4,10 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "SoA_SmallArmsProjectiles/SoA_SmallArmsProjectilesPool.h"
-#include "SoA_TankProjectilesPool/SoA_TankProjectilesPool.h"
+#include "RTS_Survival/Weapons/SmallArmsProjectileManager/SoA_SmallArmsProjectiles/SoA_SmallArmsProjectilesPool.h"
+#include "RTS_Survival/Weapons/SmallArmsProjectileManager/SoA_TankProjectilesPool/SoA_TankProjectilesPool.h"
 #include "SmallArmsProjectileManager.generated.h"
 
+struct FRTSWeaponFlights;
 struct FSoA_TankProjectilesPool;
 class AProjectile;
 class UNiagaraSystem;
@@ -19,10 +20,16 @@ class UTankShellTrailBatcher;
 class UBulletFlyByAudioSubsystem;
 struct FSoA_SmallArmsProjectilesPool;
 
+/** @brief Reuses tracer and shell effects and advances remote flights on the render clock. */
 UCLASS()
 class ASmallArmsProjectileManager : public AActor
 {
 	GENERATED_BODY()
+public:
+	FRTSWeaponFlights& NetCopy_Flights();
+private:
+	TSharedPtr<FRTSWeaponFlights> M_NetFlights;
+	void NetCopy_AdvanceFlights();
 
 	friend class AProjectile;
 

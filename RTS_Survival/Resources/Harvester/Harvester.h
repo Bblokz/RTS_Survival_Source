@@ -127,6 +127,8 @@ class UHarvester : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	bool NetCopy_ReadHarvesting() const;
+	void NetCopy_ApplyHarvesting(bool bWorking);
 	// Sets default values for this component's properties
 	UHarvester();
 
@@ -858,7 +860,6 @@ private:
 	FVector GetUnloadApproachOnNavMesh(const FVector& Approach) const;
 	/** @return Location moved onto this harvester's navmesh within Extent; Location itself when none is found. */
 	FVector ProjectOntoHarvesterNavMesh(const FVector& Location, const FVector& Extent) const;
-
 	/** @brief Joins the target station's queue, drives to its waiting slot and asks for a bay until one is free. */
 	void HarvestAIAction_WaitForUnloadBay();
 	void JoinUnloadQueue(AResourceUnloadStation& Station);
@@ -866,7 +867,6 @@ private:
 	bool GetIsNearUnloadStation(const AResourceUnloadStation& Station) const;
 	void MoveToUnloadWaitingSlot();
 	void PollUnloadBayWhileWaiting();
-
 	/** @return Whether the drop-off takes this cargo now: active, has a bin and room for it, not blacklisted. */
 	bool GetIsUsableDropOffForCargo(const UResourceDropOff& DropOff) const;
 	/**

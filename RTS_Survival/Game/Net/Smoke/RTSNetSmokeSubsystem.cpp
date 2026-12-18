@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetSmokeSubsystem.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
 
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
@@ -19,16 +20,16 @@
 #include "Misc/CommandLine.h"
 #include "Misc/OutputDeviceRedirector.h"
 #include "Misc/Parse.h"
-#include "RTSNetSmokeGateProbes.h"
-#include "RTSNetSmokeLogCounter.h"
-#include "RTSNetSmokeStateProbes.h"
-#include "RTSNetSmokeRuntimeDrive.h"
-#include "RTSNetSmokeRuntimeActorsDrive.h"
-#include "RTSNetSmokeScaleDrive.h"
-#include "RTSNetSmokePools.h"
-#include "RTSNetSmokeSquadDrive.h"
-#include "RTSNetSmokeVehicleDrive.h"
-#include "RTSNetSmokeWorldReader.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeGateProbes.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeLogCounter.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeStateProbes.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeRuntimeDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeRuntimeActorsDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeScaleDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokePools.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeVehicleDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeWorldReader.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -107,7 +108,7 @@ bool URTSNetSmokeSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	{
 		return false;
 	}
-	return FParse::Param(FCommandLine::Get(), RTSNetSmokePrivate::HostSwitch)
+	return RTSNetSmoke::StandaloneFight() || FParse::Param(FCommandLine::Get(), RTSNetSmokePrivate::HostSwitch)
 		|| FParse::Param(FCommandLine::Get(), RTSNetSmokePrivate::ClientSwitch);
 }
 
@@ -171,7 +172,7 @@ TStatId URTSNetSmokeSubsystem::GetStatId() const
 
 void URTSNetSmokeSubsystem::Tick(const float DeltaTime)
 {
-	if (M_Stage == ERTSNetSmokeStage::Finished)
+	if (M_Stage == ERTSNetSmokeStage::Finished || RTSNetSmoke::TickStandaloneFight(GetWorld()))
 	{
 		return;
 	}
@@ -455,40 +456,7 @@ void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 	EnterStage(ERTSNetSmokeStage::Running);
 }
 
-void URTSNetSmokeSubsystem::RunClientGateChecks()
-{
-	using namespace RTSNetSmokePrivate;
-	Check(M_MaxAIControllers == 0, TEXT("gate1_no_ai_controllers"),
-	      FString::Printf(TEXT("max_ai_controllers=%d"), M_MaxAIControllers));
-	Check(M_MaxUnitsWithController == 0, TEXT("gate1_no_unit_has_a_controller"),
-	      FString::Printf(TEXT("max_units_with_controller=%d"), M_MaxUnitsWithController));
-	Check(not bM_HasSeenNavigationSystem, TEXT("gate1_no_navigation_system"),
-	      FString::Printf(TEXT("seen=%d"), bM_HasSeenNavigationSystem ? 1 : 0));
-	LogNote(FString::Printf(TEXT("map_units_moved=%d of=%d further_than_cm=%.0f"), M_MapUnitsMoved,
-	                        M_FirstLocationOfMapUnit.Num(), MovedDistanceCm));
-
-	// Empty when the host's weapons fired nothing either: compare with shots= of the host's RESULT line.
-	Check(M_Shots == 0, TEXT("gate2_no_weapon_fired_on_client"), FString::Printf(TEXT("shots=%d"), M_Shots));
-	UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(GameUnitManager))
-	{
-		Check(false, TEXT("gate2_target_request_answered_without_search"),
-		      TEXT("no game unit manager on the client: the request could not be made"));
-		return;
-	}
-	// A request that goes to the search thread is answered frames later; one that never starts a search is
-	// answered inside the call.
-	const TSharedRef<int32> AnsweredTargets = MakeShared<int32>(INDEX_NONE);
-	GameUnitManager->RequestClosestTargets(
-		FVector::ZeroVector, ProbeSearchRadiusCm, ProbeTargetCount, RTSPlayers::HumanPlayer, ETargetPreference::None,
-		[AnsweredTargets](const TArray<AActor*>& Targets)
-		{
-			*AnsweredTargets = Targets.Num();
-		});
-	Check(*AnsweredTargets == 0, TEXT("gate2_target_request_answered_without_search"),
-	      FString::Printf(TEXT("targets_in_answer=%d (-1 = not answered inside the call)"), *AnsweredTargets));
-}
-
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem_RunClientGateChecks.inl"
 void URTSNetSmokeSubsystem::RunClientDamageAndTimerChecks()
 {
 	UWorld* World = GetWorld();

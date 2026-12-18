@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "RadixiteNuke.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/RadixiteNuke/RadixiteNuke.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "GA_RadixiteNuke.generated.h"
 
@@ -18,8 +18,8 @@ UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
 class UGA_RadixiteNuke : public UGlobalAbility
 {
 	GENERATED_BODY()
-
 public:
+	void NetCopy_Strike(const FVector& Point, const FVector& End, uint8 Player);
 	virtual void ExecuteAbilityAtLocation(const FVector& TargetLocation) override;
 	virtual void BeginDestroy() override;
 

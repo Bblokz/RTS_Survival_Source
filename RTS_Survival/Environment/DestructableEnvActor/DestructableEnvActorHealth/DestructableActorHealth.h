@@ -10,6 +10,7 @@
 
 class UHealthComponent;
 
+/** @brief Use on map props whose health component controls lethal damage and wall hits. */
 UCLASS()
 class ADestructableActorHealth : public ADestructableEnvActor, public IHealthBarOwner
 {

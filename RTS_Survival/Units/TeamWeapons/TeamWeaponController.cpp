@@ -1,19 +1,17 @@
 // Copyright (C) 2025 Bas Blokzijl - All rights reserved.
-
-#include "TeamWeaponController.h"
-
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include <RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h>
-
-#include "TeamWeapon.h"
-#include "TeamWeaponBarrage.h"
-#include "TeamWeaponMover.h"
-#include "CrewPositions/CrewPosition.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrage.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponMover.h"
+#include "RTS_Survival/Units/TeamWeapons/CrewPositions/CrewPosition.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "Algo/Sort.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
-#include "DigIn/TeamWeaponDigInComponent.h"
+#include "RTS_Survival/Units/TeamWeapons/DigIn/TeamWeaponDigInComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -30,23 +28,19 @@
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
-
 namespace TeamWeaponControllerCrewPositionStatics
 {
 	void IssueMoveToLocationForSquadUnit(ASquadUnit* SquadUnit, const FVector& TargetLocation,
 	                                     const TSubclassOf<UNavigationQueryFilter> QueryFilter)
 	{
 		static_cast<void>(QueryFilter);
-
 		if (not IsValid(SquadUnit))
 		{
 			return;
 		}
-
 		SquadUnit->ExecuteMoveToSelfPathFinding(TargetLocation, EAbilityID::IdMove, true);
 	}
 }
-
 namespace TeamWeaponGuardStatics
 {
 	// A guard closer than this stands on the gun; one beyond GuardDistance times the factor has lost it.
@@ -67,7 +61,6 @@ namespace TeamWeaponGuardStatics
 	constexpr float StrandedGuardProjectionHeightCm = 250.f;
 	constexpr float GuardEngageFlowProjectionHeightCm = 300.f;
 }
-
 namespace TeamWeaponCrewAnimationStatics
 {
 	// Crew animations follow the first weapon only; team weapons are assumed to carry a single weapon.
@@ -131,9 +124,10 @@ ATeamWeaponController::ATeamWeaponController()
 	PrimaryActorTick.bCanEverTick = true;
 }
 
-
 void ATeamWeaponController::BeginPlay()
 {
+	// EndPlay can follow network driver shutdown. Only the authoritative crew creates a path mover.
+	bM_WasClientCrew = FRTSNetRole::GetIsConnectedClient(*this);
 	// Make sure widget pool manager ref is set prior to spawning.
 	BeginPlay_InitAnimatedTextWidgetPoolManager();
 	Super::BeginPlay();
@@ -182,7 +176,7 @@ void ATeamWeaponController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	RestorePushedMoveSpeedOverride();
 	RemoveControlledTeamWeaponDestroyedCallback();
 
-	if (GetIsValidTeamWeaponMover())
+	if (not bM_WasClientCrew && GetIsValidTeamWeaponMover())
 	{
 		M_TeamWeaponMover->AbortPushedFollowPath(TEXT("Team weapon controller ending play"));
 		M_TeamWeaponMover->StopLegacyFollowCrew();
@@ -202,6 +196,14 @@ void ATeamWeaponController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ATeamWeaponController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		TickCarryLift(DeltaSeconds);
+		TickTowedWeaponAnimation(DeltaSeconds);
+		TickCrewAnimationArming();
+		TickCrewTransitionMontages();
+		return;
+	}
 
 	UCommandData* CommandData = GetIsValidCommandData();
 	if (CommandData != nullptr && CommandData->GetCurrentlyActiveCommandType() == EAbilityID::IdAttack &&
@@ -253,21 +255,17 @@ void ATeamWeaponController::ExecuteMoveCommand(const FVector MoveToLocation)
 		Super::ExecuteMoveCommand(MoveToLocation);
 		return;
 	}
-
 	SetPostPackActionForMove(MoveToLocation);
 	M_PostDeployAction.Reset();
-
 	if (M_TeamWeaponState == ETeamWeaponState::Ready_Deployed || M_TeamWeaponState == ETeamWeaponState::Deploying)
 	{
 		StartPacking();
 		return;
 	}
-
 	if (M_TeamWeaponState == ETeamWeaponState::Packing)
 	{
 		return;
 	}
-
 	TryIssuePostPackAction();
 }
 
@@ -276,7 +274,6 @@ void ATeamWeaponController::TerminateMoveCommand()
 	Super::TerminateMoveCommand();
 	CancelInternalOutOfRangeMove();
 	RestorePushedMoveSpeedOverride();
-
 	if (GetIsValidTeamWeaponMover())
 	{
 		M_TeamWeaponMover->AbortPushedFollowPath(TEXT("Move command terminated"));
@@ -284,49 +281,13 @@ void ATeamWeaponController::TerminateMoveCommand()
 	}
 }
 
-void ATeamWeaponController::ExecuteAttackCommand(AActor* TargetActor)
-{
-	if (not IsValid(TargetActor))
-	{
-		DoneExecutingCommand(EAbilityID::IdAttack);
-		return;
-	}
-
-	if (GetShouldIgnoreAttackExecuteBecauseAttackAlreadyActive(TargetActor))
-	{
-		return;
-	}
-
-	if (bM_IsTeamWeaponAbandoned)
-	{
-		Super::ExecuteAttackCommand(TargetActor);
-		return;
-	}
-
-	M_SpecificEngageTarget = TargetActor;
-	TerminateAttackGroundForGuards();
-	SetPostDeployActionForAttack(TargetActor);
-	ApplyCrewRoleWeaponRestrictions();
-
-	// Stopping a crew-led move does not end the Moving state, and nothing deploys a gun that is still in it.
-	if (bM_IsStoppingMoveForAttackMoveEngagement && M_TeamWeaponState == ETeamWeaponState::Moving)
-	{
-		SetTeamWeaponState(ETeamWeaponState::Ready_Packed);
-	}
-
-	if (M_TeamWeaponState == ETeamWeaponState::Ready_Packed)
-	{
-		StartDeploying();
-		return;
-	}
-
-	TryIssuePostDeployAction();
-
-	M_UnitsCompletedCommand = 0;
-}
-
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponController_ExecuteAttackCommand.inl"
 ECommandQueueError ATeamWeaponController::AttackActorBeforeActiveCommand(AActor* Target)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	TGuardValue<bool> StoppingMoveGuard(bM_IsStoppingMoveForAttackMoveEngagement, true);
 	return Super::AttackActorBeforeActiveCommand(Target);
 }
@@ -341,6 +302,10 @@ bool ATeamWeaponController::GetCanStartAttackMoveEngagement() const
 
 void ATeamWeaponController::TerminateAttackCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	CancelInternalOutOfRangeMove();
 	M_PostPackAction.Reset();
 	M_SpecificEngageTarget.Reset();
@@ -349,54 +314,25 @@ void ATeamWeaponController::TerminateAttackCommand()
 	bM_HasCachedOutOfRangeMoveLocation = false;
 	TerminateSpecificEngageForGuards();
 	ApplyCrewRoleWeaponRestrictions();
-
 	if (GetIsValidTeamWeapon())
 	{
 		M_TeamWeapon->SetSpecificEngageTarget(nullptr);
 	}
 }
 
-void ATeamWeaponController::ExecuteAttackGroundCommand(const FVector GroundLocation)
-{
-	if (GroundLocation.IsNearlyZero())
-	{
-		DoneExecutingCommand(EAbilityID::IdAttackGround);
-		return;
-	}
-
-	if (bM_IsTeamWeaponAbandoned)
-	{
-		Super::ExecuteAttackGroundCommand(GroundLocation);
-		return;
-	}
-
-	M_SpecificEngageTarget.Reset();
-	TerminateSpecificEngageForGuards();
-	M_ActiveAttackGroundLocation = GroundLocation;
-	SetPostDeployActionForAttackGround(GroundLocation);
-	ApplyCrewRoleWeaponRestrictions();
-
-	if (M_TeamWeaponState == ETeamWeaponState::Ready_Packed)
-	{
-		StartDeploying();
-		return;
-	}
-
-	TryIssuePostDeployAction();
-	M_UnitsCompletedCommand = 0;
-}
-
 void ATeamWeaponController::TerminateAttackGroundCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_PostDeployAction.Reset();
 	TerminateAttackGroundForGuards();
 	ApplyCrewRoleWeaponRestrictions();
-
 	if (not GetIsValidTeamWeapon())
 	{
 		return;
 	}
-
 	M_TeamWeapon->SetAutoEngageTargets(false);
 }
 
@@ -415,13 +351,16 @@ void ATeamWeaponController::SetupBarrage()
 
 void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocation, const EAimAbilityType AimAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UTeamWeaponBarrage* const Barrage = FindComponentByClass<UTeamWeaponBarrage>();
 	if (not IsValid(Barrage) || Barrage->GetAimAbilityType() != AimAbilityType)
 	{
 		Super::ExecuteAimAbilityCommand(TargetLocation, AimAbilityType);
 		return;
 	}
-
 	const float Range = Barrage->GetAimAbilityRange();
 	if (TargetLocation.IsNearlyZero() || Range <= 0.f || M_TeamWeaponState == ETeamWeaponState::Towed
 		|| not GetIsValidTeamWeaponNoReport())
@@ -429,7 +368,6 @@ void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocatio
 		DoneExecutingCommand(EAbilityID::IdAimAbility);
 		return;
 	}
-
 	M_SpecificEngageTarget.Reset();
 	Barrage->PrepareBarrage();
 	M_ActiveAttackGroundLocation = TargetLocation;
@@ -450,7 +388,6 @@ void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocatio
 		DoneExecutingCommand(EAbilityID::IdAimAbility);
 		return;
 	}
-
 	// Reuse the team's normal pack and path logic. The queued command remains the barrage.
 	constexpr float ApproachFraction = 0.9f;
 	bM_HasInternalOutOfRangeReposition = true;
@@ -466,6 +403,10 @@ void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocatio
 
 void ATeamWeaponController::FinishBarrageMove(const bool bSucceeded)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	CancelInternalOutOfRangeMove();
 	SetTeamWeaponState(ETeamWeaponState::Ready_Packed);
 	if (not bSucceeded)
@@ -478,6 +419,10 @@ void ATeamWeaponController::FinishBarrageMove(const bool bSucceeded)
 
 void ATeamWeaponController::IssuePostDeployBarrage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const FVector Target = M_PostDeployAction.GetTargetLocation();
 	UTeamWeaponBarrage* const Barrage = FindComponentByClass<UTeamWeaponBarrage>();
 	if (GetCurrentActiveCommand() != EAbilityID::IdAimAbility)
@@ -635,7 +580,6 @@ void ATeamWeaponController::TerminateRotateTowardsCommand()
 	bM_HasCachedOutOfRangeMoveLocation = false;
 	FinishRotationRequest();
 }
-
 
 bool ATeamWeaponController::RequestInternalRotateTowards(const FRotator& DesiredRotation)
 {
@@ -1735,8 +1679,6 @@ void ATeamWeaponController::IssueGuardEngageFlowMoves() const
 	}
 }
 
-
-
 void ATeamWeaponController::ExecuteSquadMoveAlongAssignedPaths(const EAbilityID AbilityId) const
 {
 	for (ASquadUnit* SquadUnit : M_TSquadUnits)
@@ -2020,6 +1962,10 @@ bool ATeamWeaponController::GetShouldIgnoreAttackExecuteBecauseAttackAlreadyActi
 
 void ATeamWeaponController::SetPostDeployActionForAttack(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(TargetActor))
 	{
 		M_PostDeployAction.Reset();
@@ -2038,6 +1984,10 @@ void ATeamWeaponController::SetPostDeployActionForAttack(AActor* TargetActor)
 
 void ATeamWeaponController::SetPostDeployActionForAttackGround(const FVector& GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (GroundLocation.IsNearlyZero())
 	{
 		M_PostDeployAction.Reset();
@@ -2191,15 +2141,12 @@ void ATeamWeaponController::IssuePostDeployAction()
 	case EAbilityID::IdAttack:
 		IssuePostDeployAction_Attack();
 		break;
-
 	case EAbilityID::IdAimAbility:
 		IssuePostDeployBarrage();
 		break;
-
 	case EAbilityID::IdAttackGround:
 		IssuePostDeployAction_AttackGround();
 		break;
-
 	default:
 		M_PostDeployAction.Reset();
 		break;
@@ -2208,19 +2155,21 @@ void ATeamWeaponController::IssuePostDeployAction()
 
 void ATeamWeaponController::IssuePostDeployAction_Attack()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_PostDeployAction.GetHasTargetActor())
 	{
 		M_PostDeployAction.Reset();
 		return;
 	}
-
 	AActor* TargetActor = M_PostDeployAction.GetTargetActor().Get();
 	if (not IsValid(TargetActor))
 	{
 		M_PostDeployAction.Reset();
 		return;
 	}
-
 	M_SpecificEngageTarget = TargetActor;
 	M_TeamWeapon->SetSpecificEngageTarget(TargetActor);
 	IssueSpecificEngageForGuards(TargetActor);
@@ -2230,18 +2179,20 @@ void ATeamWeaponController::IssuePostDeployAction_Attack()
 
 void ATeamWeaponController::IssuePostDeployAction_AttackGround()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_PostDeployAction.GetHasLocation())
 	{
 		M_PostDeployAction.Reset();
 		return;
 	}
-
 	if (not GetIsValidTeamWeapon())
 	{
 		M_PostDeployAction.Reset();
 		return;
 	}
-
 	const FVector AttackGroundLocation = M_PostDeployAction.GetTargetLocation();
 	M_TeamWeapon->SetEngageGroundLocation(AttackGroundLocation);
 	IssueAttackGroundForGuards(AttackGroundLocation);
@@ -2251,37 +2202,40 @@ void ATeamWeaponController::IssuePostDeployAction_AttackGround()
 
 void ATeamWeaponController::ApplyCrewRoleWeaponRestrictions() const
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	for (ASquadUnit* SquadUnit : M_TSquadUnits)
 	{
 		if (not GetIsValidSquadUnit(SquadUnit))
 		{
 			continue;
 		}
-
 		if (not GetIsCrewOperator(SquadUnit))
 		{
 			continue;
 		}
-
 		SquadUnit->TerminateAttackCommand();
-
 		AInfantryWeaponMaster* InfantryWeapon = SquadUnit->GetInfantryWeapon();
 		if (not IsValid(InfantryWeapon))
 		{
 			continue;
 		}
-
 		InfantryWeapon->DisableWeaponSearch(false, true);
 	}
 }
 
 void ATeamWeaponController::IssueSpecificEngageForGuards(AActor* TargetActor) const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(TargetActor))
 	{
 		return;
 	}
-
 	for (const TWeakObjectPtr<ASquadUnit>& GuardUnit : M_CrewAssignment.M_Guards)
 	{
 		ASquadUnit* SquadUnit = GuardUnit.Get();
@@ -2289,7 +2243,6 @@ void ATeamWeaponController::IssueSpecificEngageForGuards(AActor* TargetActor) co
 		{
 			continue;
 		}
-
 		// Crews of a team weapon take no automatic cover, which is all the order's provenance decides.
 		constexpr bool bIsAutonomousOrder = false;
 		SquadUnit->ExecuteAttackCommand(TargetActor, bIsAutonomousOrder);
@@ -2298,6 +2251,10 @@ void ATeamWeaponController::IssueSpecificEngageForGuards(AActor* TargetActor) co
 
 void ATeamWeaponController::IssueAttackGroundForGuards(const FVector& GroundLocation) const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	for (const TWeakObjectPtr<ASquadUnit>& GuardUnit : M_CrewAssignment.M_Guards)
 	{
 		ASquadUnit* SquadUnit = GuardUnit.Get();
@@ -2305,7 +2262,6 @@ void ATeamWeaponController::IssueAttackGroundForGuards(const FVector& GroundLoca
 		{
 			continue;
 		}
-
 		SquadUnit->ExecuteAttackGroundCommand(GroundLocation);
 	}
 }
@@ -2319,7 +2275,6 @@ void ATeamWeaponController::TerminateSpecificEngageForGuards() const
 		{
 			continue;
 		}
-
 		SquadUnit->TerminateAttackCommand();
 	}
 }
@@ -2340,6 +2295,10 @@ void ATeamWeaponController::TerminateAttackGroundForGuards() const
 
 void ATeamWeaponController::HandleMainAttackTargetBecameInvalid(const FString& Reason)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	static_cast<void>(Reason);
 
 	if (GetIsGameShuttingDown() || bM_IsTeamWeaponAbandoned)
@@ -2783,7 +2742,7 @@ void ATeamWeaponController::SetTeamWeaponState(const ETeamWeaponState NewState)
 
 	EndCrewTransitionMontages(NewState);
 
-	if (M_TeamWeapon != nullptr)
+	if (M_TeamWeapon != nullptr && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		M_TeamWeapon->SetWeaponsEnabledForTeamWeaponState(NewState == ETeamWeaponState::Ready_Deployed);
 	}
@@ -3180,6 +3139,10 @@ void ATeamWeaponController::OnMountedWeaponTargetDestroyed(
 	AActor* DestroyedActor,
 	const bool bWasDestroyedByOwnWeapons)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	static_cast<void>(CallingTurret);
 	static_cast<void>(CallingHullWeapon);
 	static_cast<void>(bWasDestroyedByOwnWeapons);
@@ -3626,7 +3589,6 @@ FRotator ATeamWeaponController::GetOwnerRotation() const
 	return GetActorRotation();
 }
 
-
 bool ATeamWeaponController::GetShouldAutoDeployOnIdle()
 {
 	if (M_TeamWeaponState != ETeamWeaponState::Ready_Packed)
@@ -3654,7 +3616,6 @@ bool ATeamWeaponController::GetShouldAutoDeployOnIdle()
 	{
 		return false;
 	}
-
 	return true;
 }
 
@@ -3664,28 +3625,28 @@ void ATeamWeaponController::TryAbandonTeamWeaponForInsufficientCrew()
 	{
 		return;
 	}
-
 	if (bM_IsTeamWeaponAbandoned)
 	{
 		return;
 	}
-
 	if (M_CrewAssignment.GetHasEnoughOperators())
 	{
 		return;
 	}
-
 	AbandonTeamWeapon();
 	OnTeamWeaponAbandonedForInsufficientCrew.Broadcast(this);
 }
 
 void ATeamWeaponController::AbandonTeamWeapon()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (GetIsGameShuttingDown())
 	{
 		return;
 	}
-
 	InterruptBarrage();
 	if (FindComponentByClass<UTeamWeaponBarrage>())
 	{
@@ -3693,13 +3654,11 @@ void ATeamWeaponController::AbandonTeamWeapon()
 	}
 	RemoveControlledTeamWeaponDestroyedCallback();
 	ResetTowRelationshipOnTeamWeaponSide(true, true);
-
 	SetTeamWeaponState(ETeamWeaponState::Abandoned);
 	M_PostPackAction.Reset();
 	M_PostDeployAction.Reset();
 	bM_HasCachedOutOfRangeMoveLocation = false;
 	FinishRotationRequest();
-
 	if (GetIsValidTeamWeaponMover())
 	{
 		M_TeamWeaponMover->AbortPushedFollowPath(TEXT("Team weapon abandoned due to insufficient operators"));
@@ -3780,7 +3739,6 @@ void ATeamWeaponController::HandleControlledTeamWeaponDestroyed(AActor* Destroye
 	OnControlledTeamWeaponLost.Broadcast(this);
 }
 
-
 bool ATeamWeaponController::GetIsValidTowedActorComponent() const
 {
 	if (M_TowedActorComponent.IsValid())
@@ -3827,13 +3785,10 @@ void ATeamWeaponController::ExecuteDetachTowCommand()
 	TeamWeaponActor->EndTowSway();
 	PlaceDetachedWeaponOnNavigableGround(*TeamWeaponActor);
 	TeamWeaponActor->ConformToGround(0.f, true);
-
 	ReleaseCargoSquadUnitsFromTow();
-
 	AssignCrewToTeamWeapon();
 	SnapOperatorsToCrewPositions();
 	MoveGuardsToRandomGuardPositions();
-
 	ResetTowRelationshipOnTeamWeaponSide(false, false);
 	SetTeamWeaponState(ETeamWeaponState::Ready_Packed);
 	SetTeamWeaponAutoEngageEnabled(true);
@@ -3853,11 +3808,14 @@ void ATeamWeaponController::PlaceDetachedWeaponOnNavigableGround(ATeamWeapon& Te
 
 void ATeamWeaponController::SetTeamWeaponAutoEngageEnabled(const bool bEnableAutoEngage) const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidTeamWeapon())
 	{
 		return;
 	}
-
 	M_TeamWeapon->SetAutoEngageTargets(bEnableAutoEngage);
 }
 
@@ -3867,7 +3825,6 @@ void ATeamWeaponController::ExecuteDetachTowCommand_ResetTowedVisualState(ATeamW
 	{
 		return;
 	}
-
 	TeamWeaponActor->NotifyMoverMovementState(false, FVector::ZeroVector);
 
 }

@@ -1,8 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "WallTankBreachComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallTankBreachComponent.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/ShapeComponent.h"
@@ -21,8 +20,8 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "TimerManager.h"
-#include "WallDamageShared.h"
-#include "WallHoleDamageComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallDamageShared.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallGate/WallGateNavigation.h"
@@ -35,9 +34,7 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogWallTankBreach, Log, All);
-
 namespace WallTankBreachConstants
 {
 	constexpr float UpdateIntervalSeconds = 0.05f;
@@ -110,19 +107,17 @@ namespace WallTankBreachConstants
 	// Rubble falls to both sides alike when nothing pushed the wall one way.
 	constexpr float UndirectedRubbleSideShare = 0.5f;
 }
-
 UWallTankBreachComponent::UWallTankBreachComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 }
-
 void UWallTankBreachComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	M_HoleDamage = GetOwner()->FindComponentByClass<UWallHoleDamageComponent>();
 	if (ADestructableEnvActor* const Wall = Cast<ADestructableEnvActor>(GetOwner()))
 	{
-		M_WallDiedHandle = Wall->OnDestructableEnvActorDied.AddUObject(this, &UWallTankBreachComponent::OnWallDied);
+		M_WallDiedHandle = Wall->GetWallPresentationDelegate().AddUObject(this, &UWallTankBreachComponent::OnWallDied);
 	}
 	CollectKitObstacleBoxes();
 	BeginPlay_SetUpOwnBreachSoon();
@@ -138,7 +133,6 @@ void UWallTankBreachComponent::BeginPlay()
 	// The remnant shows the broken field, not the intact wall the hole component would otherwise put back on death.
 	M_HoleDamage->SetKeepDamageOnOwnerDeath(Settings.bCrumbleInPlaceOnDeath);
 }
-
 void UWallTankBreachComponent::BeginPlay_SetUpOwnBreachSoon()
 {
 	// AWallActor calls OnWallCollisionSetUp from its collision setup; every other owner gets it here.
@@ -161,7 +155,6 @@ void UWallTankBreachComponent::BeginPlay_SetUpOwnBreachSoon()
 		}
 	}));
 }
-
 void UWallTankBreachComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (const UWorld* const World = GetWorld())
@@ -175,12 +168,11 @@ void UWallTankBreachComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	if (ADestructableEnvActor* const Wall = Cast<ADestructableEnvActor>(GetOwner()))
 	{
-		Wall->OnDestructableEnvActorDied.Remove(M_WallDiedHandle);
+		Wall->GetWallPresentationDelegate().Remove(M_WallDiedHandle);
 	}
 	ReleaseAllTanks();
 	Super::EndPlay(EndPlayReason);
 }
-
 void UWallTankBreachComponent::OnWallCollisionSetUp(UPrimitiveComponent* const WallMesh)
 {
 	if (not IsValid(WallMesh))
@@ -216,9 +208,12 @@ void UWallTankBreachComponent::OnWallCollisionSetUp(UPrimitiveComponent* const W
 		BuildWallNav();
 	}
 }
-
 void UWallTankBreachComponent::Debug_StartCrossing(AActor* const Tank)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsBreachingTank(Tank))
 	{
 		UE_LOG(LogWallTankBreach, Warning,
@@ -228,7 +223,6 @@ void UWallTankBreachComponent::Debug_StartCrossing(AActor* const Tank)
 	}
 	StartCrossing(Tank);
 }
-
 void UWallTankBreachComponent::OnWallBeginOverlap(UPrimitiveComponent* /*OverlappedComponent*/, AActor* const OtherActor,
                                                   UPrimitiveComponent* /*OtherComp*/, const int32 /*OtherBodyIndex*/,
                                                   const bool /*bFromSweep*/, const FHitResult& /*SweepResult*/)
@@ -250,7 +244,6 @@ void UWallTankBreachComponent::OnWallBeginOverlap(UPrimitiveComponent* /*Overlap
 	}
 	StartCrossing(OtherActor);
 }
-
 void UWallTankBreachComponent::OnWallEndOverlap(UPrimitiveComponent* /*OverlappedComponent*/, AActor* const OtherActor,
                                                 UPrimitiveComponent* /*OtherComp*/, const int32 /*OtherBodyIndex*/)
 {
@@ -271,7 +264,6 @@ void UWallTankBreachComponent::OnWallEndOverlap(UPrimitiveComponent* /*Overlappe
 	}
 	Crossing->bIsOverlapping = false;
 }
-
 bool UWallTankBreachComponent::GetIsBreachingTank(const AActor* const Actor) const
 {
 	const IRTSNavAgentInterface* const NavAgent = Cast<IRTSNavAgentInterface>(Actor);
@@ -316,7 +308,6 @@ bool UWallTankBreachComponent::GetIsBreachingTank(const AActor* const Actor) con
 	}
 	return WallOwner != RTSWallSides::HumanPlayerIndex;
 }
-
 bool UWallTankBreachComponent::TryGetWallOwningPlayer(uint8& OutOwningPlayer) const
 {
 	const URTSComponent* const WallRTS = GetOwner()->FindComponentByClass<URTSComponent>();
@@ -327,7 +318,6 @@ bool UWallTankBreachComponent::TryGetWallOwningPlayer(uint8& OutOwningPlayer) co
 	OutOwningPlayer = WallRTS->GetOwningPlayer();
 	return true;
 }
-
 FWallTankCrossing* UWallTankBreachComponent::FindCrossing(const AActor* const Tank)
 {
 	return M_Crossings.FindByPredicate([Tank](const FWallTankCrossing& Crossing)
@@ -335,9 +325,12 @@ FWallTankCrossing* UWallTankBreachComponent::FindCrossing(const AActor* const Ta
 		return Crossing.Tank.Get() == Tank;
 	});
 }
-
 void UWallTankBreachComponent::StartCrossing(AActor* const Tank)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsValidHoleDamage() || not M_HoleDamage->GetIsFieldMode() || M_HoleDamage->GetHasCollapsed())
 	{
 		return;
@@ -379,7 +372,6 @@ void UWallTankBreachComponent::StartCrossing(AActor* const Tank)
 	// The first step runs on the timer, never inside the overlap callback that started the crossing.
 	EnsureUpdateTimer();
 }
-
 void UWallTankBreachComponent::EnsureUpdateTimer()
 {
 	UWorld* const World = GetWorld();
@@ -396,7 +388,6 @@ void UWallTankBreachComponent::EnsureUpdateTimer()
 		}
 	}), WallTankBreachConstants::UpdateIntervalSeconds, true);
 }
-
 void UWallTankBreachComponent::UpdateCrossings()
 {
 	if (not GetIsValidHoleDamage() || M_HoleDamage->GetHasCollapsed())
@@ -720,7 +711,10 @@ float UWallTankBreachComponent::ApplyBreachStep(FWallTankCrossing& Crossing, con
 	UE_LOG(LogWallTankBreach, Verbose, TEXT("RTS_WALL_BREACH step %s removed=%.2f m2 damage=%.0f share=%.2f"),
 	       *GetNameSafe(GetOwner()), Removed / SquareCentimetresPerSquareMetre, Damage,
 	       M_HoleDamage->GetRemovedFaceShare());
-	M_PendingBreachDamage += Damage;
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_PendingBreachDamage += Damage;
+	}
 	return Removed;
 }
 
@@ -1447,9 +1441,15 @@ void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing, co
 	const int32 RubbleCount = FMath::RoundToInt32(Settings.RubblePieces * RubbleScale);
 	// Most of the wall falls the way it was pushed (tank travel or shot); with neither known, to both sides alike.
 	const float TravelSideShare = Crossing.LastTravel.IsNearlyZero() ? UndirectedRubbleSideShare : RubbleTravelSideShare;
+	const bool bSeeded = FRTSNetRole::GetIsNetworkedMatch(GetWorld());
+	const FRandomStream Stream(bSeeded ? HashCombineFast(FRTSNetMapIds::Find(*GetOwner()), uint32(Crossing.BreachIndex)) : 0);
+	const auto Range = [&Stream, bSeeded](const float Lower, const float Upper)
+	{
+		return bSeeded ? Stream.FRandRange(Lower, Upper) : FMath::FRandRange(Lower, Upper);
+	};
 	for (int32 PieceIndex = 0; PieceIndex < RubbleCount; ++PieceIndex)
 	{
-		UStaticMesh* const Mesh = Meshes[FMath::RandRange(0, Meshes.Num() - 1)];
+		UStaticMesh* const Mesh = Meshes[bSeeded ? Stream.RandRange(0, Meshes.Num() - 1) : FMath::RandRange(0, Meshes.Num() - 1)];
 		if (not IsValid(Mesh))
 		{
 			continue;
@@ -1457,19 +1457,19 @@ void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing, co
 		// Outer quarter of the gap and beyond on either side: the tank's track stays clear. A crumbled wall lies along
 		// its whole run.
 		const float EdgeReach = (Breach.UMax - Breach.UMin) * RubbleGapEdgeShare;
-		const float AlongEdge = FMath::FRandRange(-Spill, EdgeReach);
+		const float AlongEdge = Range(-Spill, EdgeReach);
 		const float UOnRun = bSpreadAlongWholeBreach
-			                     ? FMath::FRandRange(0.f, Field.GetPathLength())
-			                     : (FMath::RandBool() ? Breach.UMin + AlongEdge : Breach.UMax - AlongEdge);
+			                     ? Range(0.f, Field.GetPathLength())
+			                     : ((bSeeded ? Stream.FRand() < 0.5f : FMath::RandBool()) ? Breach.UMin + AlongEdge : Breach.UMax - AlongEdge);
 		const float U = FMath::Clamp(UOnRun, 0.f, Field.GetPathLength());
 		FVector FrontNormal;
 		const FVector OnWall = MeshTransform.TransformPosition(Field.GetMeshPoint(U, Breach.GroundZ, 0.f, FrontNormal));
 		const FVector WorldNormal = MeshTransform.TransformVectorNoScale(FrontNormal).GetSafeNormal();
 		const float TravelSide = FVector::DotProduct(WorldNormal, Crossing.LastTravel) >= 0.0 ? 1.f : -1.f;
-		const float Side = FMath::FRand() < TravelSideShare ? TravelSide : -TravelSide;
-		FVector Location = OnWall + WorldNormal * Side * FMath::FRandRange(RubbleMinDistance, RubbleMaxDistance);
+		const float Side = (bSeeded ? Stream.FRand() : FMath::FRand()) < TravelSideShare ? TravelSide : -TravelSide;
+		FVector Location = OnWall + WorldNormal * Side * Range(RubbleMinDistance, RubbleMaxDistance);
 		const FVector MeshSize = Mesh->GetBoundingBox().GetSize();
-		const float SizeScale = FMath::FRandRange(RubbleMinSize, RubbleMaxSize) / FMath::Max(MeshSize.GetMax(), 1.0);
+		const float SizeScale = Range(RubbleMinSize, RubbleMaxSize) / FMath::Max(MeshSize.GetMax(), 1.0);
 		const float Scale = Settings.RubbleMaxMeshScale > 0.f ? FMath::Min(SizeScale, Settings.RubbleMaxMeshScale)
 		                                                      : SizeScale;
 		Location.Z = WallDamageShared::GetGroundHeightBelow(*GetOwner(), Location + FVector::UpVector * RubbleMaxSize)
@@ -1479,8 +1479,8 @@ void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing, co
 		{
 			continue;
 		}
-		const FRotator Rotation(FMath::FRandRange(-RubbleMaxTilt, RubbleMaxTilt), FMath::FRandRange(0.f, FullTurnDegrees),
-		                        FMath::FRandRange(-RubbleMaxTilt, RubbleMaxTilt));
+		const FRotator Rotation(Range(-RubbleMaxTilt, RubbleMaxTilt), Range(0.f, FullTurnDegrees),
+		                        Range(-RubbleMaxTilt, RubbleMaxTilt));
 		constexpr bool bIsWorldSpace = true;
 		Instances->AddInstance(FTransform(Rotation, Location, FVector(Scale)), bIsWorldSpace);
 	}

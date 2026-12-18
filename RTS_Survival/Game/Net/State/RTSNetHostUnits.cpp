@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetHostUnits.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostUnits.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetStateSender.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Engine/NetConnection.h"
@@ -164,6 +165,17 @@ FRTSUnitMoveState FRTSNetHostUnits::ReadMoveState(const AActor& Actor, const dou
 	const ATankMaster* const Tank = Cast<ATankMaster>(&Actor);
 	State.MaxTurnRateDegreesPerSecond = Tank != nullptr ? FMath::Max(Tank->GetTurnRate(), 0.f) : 0.f;
 	return State;
+}
+
+void FRTSNetHostUnits::PollPresentation(FRTSNetStateSender& Sender)
+{
+	for (const FPawnRow& Row : M_Pawns)
+	{
+		if (const AActor* const Actor = Row.Actor.Get(); Actor && Row.UnitId.GetIsValid())
+		{
+			Sender.Poll(*Actor, {Row.UnitId.Value, ERTSNetAddressKind::Pawn});
+		}
+	}
 }
 
 void FRTSNetHostUnits::ReadInto(UNetConnection& Connection, FRTSNetMoveSender& Sender, const double HostNowSeconds,

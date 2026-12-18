@@ -1,6 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-#include "PlayerAudioController.h"
-
+#include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "PCGCommon.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -21,17 +25,20 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
-
 UPlayerAudioController::UPlayerAudioController()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 }
-
 void UPlayerAudioController::BeginPlay()
 {
 	Super::BeginPlay();
-
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		FRTSNetSmokeFight::RegisterCounter(GetWorld(), TEXT("client_radio"));
+	}
+#endif
 	// Spawn an audio component on our owner
 	if (AActor* Owner = GetOwner())
 	{
@@ -47,62 +54,22 @@ void UPlayerAudioController::BeginPlay()
 	BeginPlay_InitSpatialAudioPool();
 	BeginPlay_InitOffMapAbilityAudioPool();
 }
-
 void UPlayerAudioController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	EndPlay_ShutdownOffMapAbilityAudioPool();
 	EndPlay_ShutdownSpatialAudioPool();
-
 	Super::EndPlay(EndPlayReason);
 }
-
-
 void UPlayerAudioController::TickComponent(
 	const float DeltaTime,
 	const ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-
 	Tick_UpdateSpatialAudioPool(DeltaTime);
 	Tick_UpdateOffMapAbilityAudioPool(DeltaTime);
 }
-
-
-void UPlayerAudioController::PlayVoiceLine(const AActor* PrimarySelectedUnit,
-                                           ERTSVoiceLine VoiceLineType,
-                                           bool bForcePlay,
-                                           const bool bQueueIfNotPlayed)
-{
-	if (VoiceLineType == ERTSVoiceLine::None)
-	{
-		RTSFunctionLibrary::ReportError(
-			TEXT("Attempted to play None as voice line in PlayVoiceLine"));
-		return;
-	}
-	if (bM_SuppressRegularVoiceLines)
-	{
-		return;
-	}
-
-	ERTSVoiceLineUnitType UnitType;
-	if (not GetValidVoiceLineTypeForUnit(PrimarySelectedUnit, UnitType))
-	{
-		return;
-	}
-
-	AdjustVoiceLineForCombatSituation(PrimarySelectedUnit, VoiceLineType, UnitType, bForcePlay);
-	AdjustVoiceLineForExpandedNomadic(PrimarySelectedUnit, VoiceLineType);
-
-	USoundBase* VoiceLine = GetVoiceLineFromTypes(UnitType, VoiceLineType);
-	if (not IsValid(VoiceLine))
-	{
-		return;
-	}
-
-	PlayAudio(VoiceLine, VoiceLineType, bForcePlay, bQueueIfNotPlayed);
-}
-
+#include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController_PlayVoiceLine.inl"
 void UPlayerAudioController::PlayCustomOneShot2DSound(TObjectPtr<USoundBase> Sound)
 {
 	if (not IsValid(Sound))
@@ -135,6 +102,7 @@ float UPlayerAudioController::PlayAnnouncerVoiceLine(const EAnnouncerVoiceLineTy
                                                      const bool bQueueIfNotPlayed,
                                                      const bool InterruptRegularVoiceLines)
 {
+	RTSNoticeRouting::Count(GetWorld(), TEXT("Announcer"));
 	const bool bIsCustomLine = Type == EAnnouncerVoiceLineType::Custom;
 	if (bIsCustomLine)
 	{
@@ -332,6 +300,7 @@ UAudioComponent* UPlayerAudioController::PlaySpatialVoiceLine(
 	ERTSVoiceLine VoiceLineType,
 	const FVector& Location, const bool bIgnorePlayerCooldown)
 {
+	RTSNoticeRouting::Count(GetWorld(), TEXT("Spatial"));
 	if (VoiceLineType == ERTSVoiceLine::None)
 	{
 		RTSFunctionLibrary::ReportError(

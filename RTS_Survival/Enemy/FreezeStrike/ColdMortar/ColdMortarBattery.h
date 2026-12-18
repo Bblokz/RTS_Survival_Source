@@ -55,6 +55,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	virtual void UnitDies(const ERTSDeathType DeathType) override;
 
 private:

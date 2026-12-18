@@ -3,12 +3,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "HealthComponent_FireResState.h"
+#include "RTS_Survival/RTSComponents/HealthComponent_FireResState.h"
 #include "Camera/CameraComponent.h"
 #include "Components/ActorComponent.h"
-#include "DamageReduction/DamageReduction.h"
-#include "HealthBarWidgetCallBacks/HealthBarWidgetCallbacks.h"
-#include "HealthInterface/HealthBarIcons/HealthBarIcons.h"
+#include "RTS_Survival/RTSComponents/DamageReduction/DamageReduction.h"
+#include "RTS_Survival/RTSComponents/HealthBarWidgetCallBacks/HealthBarWidgetCallbacks.h"
+#include "RTS_Survival/RTSComponents/HealthInterface/HealthBarIcons/HealthBarIcons.h"
 #include "RTS_Survival/Game/GameState/HideGameUI/RTSUIElement.h"
 #include "RTS_Survival/Game/UserSettings/GameplaySettings/HealthbarVisibilityStrategy/HealthBarVisibilityStrategy.h"
 #include "RTS_Survival/GameUI/Healthbar/HealthBarSettings/HealthBarVisibilitySettings.h"
@@ -98,6 +98,7 @@ class RTS_SURVIVAL_API UHealthComponent : public UActorComponent, public IRTSUIE
 	GENERATED_BODY()
 
 public:
+	void NetCopy_ApplyHealth(float Points, bool bMaximum);
 	// Sets default values for this component's properties
 	UHealthComponent();
 
@@ -291,6 +292,8 @@ protected:
 	
 
 private:
+	// Latest-wins fields arrive independently. Keep unclamped points across maximum changes.
+	TOptional<float> M_NetHealthPoints;
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FVehicleModuleTestAccess;
 #endif

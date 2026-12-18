@@ -245,6 +245,16 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="BellTower|Bells")
 	TArray<FBellTowerClockHand> ClockHands;
 
+public:
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_ApplyBreak(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
+private:
+	uint16 M_NetBreakVersion = 0;
+	uint32 M_NetRing = 0;
 private:
 	void BeginPlay_FindBells();
 	void BeginPlay_FindClockHands();
@@ -273,7 +283,7 @@ private:
 	void OnPealPlaybackPercent(const UAudioComponent* AudioComponent, const USoundWave* PlayingWave, float Percent);
 
 	void DropPassedDamageStages();
-	void DropStagePieces(const FBellTowerDamageStage& Stage);
+	void DropStagePieces(const FBellTowerDamageStage& Stage, bool bEffects = true);
 	void DropPiece(UPrimitiveComponent* Piece);
 	void SettlePiece(TWeakObjectPtr<UPrimitiveComponent> WeakPiece) const;
 	void PlayBreakEffects(const FVector& WorldLocation) const;

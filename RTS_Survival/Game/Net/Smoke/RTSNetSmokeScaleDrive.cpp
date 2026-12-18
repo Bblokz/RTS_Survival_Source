@@ -1,10 +1,15 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetSmokeScaleDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeScaleDrive.h"
 
 #if RTS_WITH_MAP_TESTS
 
 #include "Camera/PlayerCameraManager.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEvInfantryDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEvWeaponsDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEvDeathsStatesDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEvWorldAudioDrive.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "Engine/NetConnection.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -86,6 +91,7 @@ namespace RTSNetSmokeScaleDrivePrivate
 		int32 NumTopUpRoundsDone = 0;
 		EStage Stage = EStage::Waiting;
 		bool bHasVolleyed = false;
+		double LastAttack = 0;
 		// Client: the camera.
 		double FirstPlacesSeconds = 0.0;
 		double LastPlacesChangeSeconds = 0.0;
@@ -109,7 +115,10 @@ namespace RTSNetSmokeScaleDrivePrivate
 	void RequestSpawns(ACPPController& Controller, ARTSAsyncSpawner& Spawner, FDriveState& State)
 	{
 		const TSharedPtr<TArray<FRTSNetSmokeScaleUnit>> Units = State.Plan.Units;
-		for (int32 Request = 0; Request < SpawnRequestsPerPass && State.NumSpawnsRequested < Units->Num(); ++Request)
+		// Spread initial actor channels over the staging period. Keep the same army and fight start.
+		constexpr int32 FightRequestsPerPass = 2;
+		const int32 Requests = FRTSNetSmokeFight::Enabled() ? FightRequestsPerPass : SpawnRequestsPerPass;
+		for (int32 Request = 0; Request < Requests && State.NumSpawnsRequested < Units->Num(); ++Request)
 		{
 			const int32 Slot = State.NumSpawnsRequested++;
 			const FRTSNetSmokeScaleUnit& Unit = (*Units)[Slot];
@@ -297,6 +306,11 @@ namespace RTSNetSmokeScaleDrivePrivate
 		{
 			return;
 		}
+		if (Plan.bFight)
+		{
+			FRTSNetSmokeFight::Attack(Plan, NowSeconds, State.LastAttack);
+			return;
+		}
 		if (State.Counters.Phase == 0)
 		{
 			State.Counters.Phase = 1;
@@ -329,6 +343,10 @@ namespace RTSNetSmokeScaleDrivePrivate
 		UNavigationSystemV1* const NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
 		const ARTSAsyncSpawner* const Spawner = FRTS_Statics::GetAsyncSpawner(&World);
 		const TCHAR* FailReason = TEXT("no_controller_navigation_or_spawner");
+		if (State.Plan.bFight)
+		{
+			FRTSPlayers::SetPlayerTeam(RTSPlayers::FirstAIPlayer, FRTSPlayers::GetPlayerTeam(RTSPlayers::HumanPlayer));
+		}
 		const bool bHasPlan = IsValid(Controller) && NavigationSystem != nullptr && IsValid(Spawner)
 			&& State.Plan.Make(World, *Controller, *NavigationSystem, *Spawner, NowSeconds, FailReason);
 		if (not bHasPlan)
@@ -343,7 +361,17 @@ namespace RTSNetSmokeScaleDrivePrivate
 
 	void TickHost(UWorld& World, FDriveState& State, const double NowSeconds)
 	{
-		if (NowSeconds - State.LastPassSeconds >= PassIntervalSeconds)
+		// First host frame crossing the shared stand stamp. Do not wait for a periodic
+		// attack pass or issue more spawn, top-up or attack requests during settlement.
+		const bool bStand = State.Plan.bFight && FRTSNetSmokeFight::CeaseFire();
+		if (bStand && State.Counters.Phase != 2 && State.Plan.Units.IsValid())
+		{
+			State.Counters.Phase = 2;
+			const int32 Stopped = OrderUnits(World, State, NowSeconds, EOrderKind::Stand);
+			UE_LOG(LogRTSNetSmokeScale, Display, TEXT("RTS_NET_SMOKE FIGHT_STOP ordered=%d stamp=%.6f"),
+				Stopped, FRTSNetSmokeFight::RenderStamp());
+		}
+		if (not bStand && NowSeconds - State.LastPassSeconds >= PassIntervalSeconds)
 		{
 			State.LastPassSeconds = NowSeconds;
 			TickPass(World, State, NowSeconds);
@@ -353,7 +381,7 @@ namespace RTSNetSmokeScaleDrivePrivate
 		{
 			return;
 		}
-		if (NowSeconds - State.LastTotalsSeconds >= TotalsIntervalSeconds)
+		if (not State.Plan.bFight && NowSeconds - State.LastTotalsSeconds >= TotalsIntervalSeconds)
 		{
 			State.LastTotalsSeconds = NowSeconds;
 			RTSNetSmoke::LogScaleHostTotals(World, *Channel, RTSNetSmoke::FindJoinedConnection(World), *State.Plan.Units,
@@ -406,6 +434,10 @@ namespace RTSNetSmokeScaleDrivePrivate
 		// No unit near the median: the two medians were of units far apart. The first unit's place then.
 		const FVector Middle = NumNear > 0 ? NearBox.GetCenter() : Places[0];
 		const FVector CameraLocation(Middle.X, Middle.Y, (NumNear > 0 ? NearBox.Min.Z : Middle.Z) + CameraHeightCm);
+		if (State.Plan.bFight)
+		{
+			FRTSNetSmokeFight::Watch(CameraLocation);
+		}
 		ViewPawn->SetActorLocation(CameraLocation, false, nullptr, ETeleportType::TeleportPhysics);
 		Controller->SetControlRotation(FRotator(CameraPitchDegrees, 0.f, 0.f));
 		++State.NumCameraPlacements;
@@ -462,7 +494,7 @@ namespace RTSNetSmokeScaleDrivePrivate
 			State.LastPassSeconds = NowSeconds;
 			TickClientCamera(World, State, *Channel, NowSeconds);
 		}
-		if (NowSeconds - State.LastTotalsSeconds >= TotalsIntervalSeconds)
+		if (not State.Plan.bFight && NowSeconds - State.LastTotalsSeconds >= TotalsIntervalSeconds)
 		{
 			State.LastTotalsSeconds = NowSeconds;
 			RTSNetSmoke::LogScaleClientTotals(World, *Channel, NowSeconds);
@@ -476,16 +508,59 @@ namespace RTSNetSmokeScaleDrivePrivate
 	}
 }
 
+bool RTSNetSmoke::StandaloneFight()
+{
+	static const bool bRequested = FParse::Param(FCommandLine::Get(), TEXT("NetSmokeStandaloneFight"));
+	return bRequested;
+}
+
+bool RTSNetSmoke::TickStandaloneFight(UWorld* World)
+{
+	if (not StandaloneFight())
+	{
+		return false;
+	}
+	if (not IsValid(World) || World->GetNetDriver() || not World->HasBegunPlay())
+	{
+		return true;
+	}
+	using namespace RTSNetSmokeScaleDrivePrivate;
+	const double Now = FPlatformTime::Seconds();
+	auto& State = GetState(*World, Now);
+	State.Plan.bFight = true;
+	const double Elapsed = Now - State.FirstTickSeconds;
+	if (State.Stage == EStage::Waiting && Elapsed >= StartDelaySeconds)
+	{
+		StartDrive(*World, State, Now);
+	}
+	if (State.Stage == EStage::Driving)
+	{
+		TickDriveSiteCamera(*World, Now);
+		TickHost(*World, State, Now);
+		FRTSNetSmokeFight::StandaloneSample(*World, Elapsed);
+	}
+	return true;
+}
+
 void RTSNetSmoke::TickScaleDrive(UWorld* World, const bool bIsHost, const double NowSeconds)
 {
 	using namespace RTSNetSmokeScaleDrivePrivate;
+	TickEvInfantryDrive(World, bIsHost, NowSeconds);
+	TickEvWeaponsDrive(World, bIsHost, NowSeconds);
+	TickEvDeathsStatesDrive(World, bIsHost, NowSeconds);
+	TickEvWorldAudioDrive(World, bIsHost, NowSeconds);
 	// Asked once per process: every frame of every run without the switch costs this one test.
 	static const bool bHasSwitch = FParse::Param(FCommandLine::Get(), DriveSwitch);
-	if (not bHasSwitch || not IsValid(World))
+	if ((not bHasSwitch && not FRTSNetSmokeFight::Enabled()) || not IsValid(World))
 	{
 		return;
 	}
 	FDriveState& State = GetState(*World, NowSeconds);
+	State.Plan.bFight = FRTSNetSmokeFight::Enabled();
+	if (State.Plan.bFight)
+	{
+		FRTSNetSmokeFight::Tick(*World, bIsHost, NowSeconds);
+	}
 	if (State.Stage == EStage::Off)
 	{
 		return;

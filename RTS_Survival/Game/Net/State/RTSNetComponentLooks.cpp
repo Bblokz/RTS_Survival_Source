@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetComponentLooks.h"
+#include "RTS_Survival/Game/Net/State/RTSNetComponentLooks.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckPartFlightComponent.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckTurretTossComponent.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -90,6 +91,10 @@ namespace RTSNetComponentLooksPrivate
 	bool ReadComponent(const AActor& Actor, const UStaticMeshComponent* const Component, const bool bReadsFirstMaterial,
 	                   const FRTSNetComponentLookPaths& Paths, FRTSNetComponentLook& Look)
 	{
+		if (not IsValid(Component) || (Component->IsSimulatingPhysics() && Actor.FindComponentByClass<UWreckPartFlightComponent>()))
+		{
+			return false;
+		}
 		// What the class gives the component: its template in the class, or the bare component class for one
 		// that was made during play.
 		const UStaticMeshComponent* const Archetype = Cast<UStaticMeshComponent>(Component->GetArchetype());
@@ -196,6 +201,10 @@ namespace RTSNetComponentLooksPrivate
 		if (Look.bByIndex && not Component->IsVisible())
 		{
 			Component->SetVisibility(true);
+		}
+		if (UWreckPartFlightComponent::NetCopy_BlendSettledPart(*Component, Look))
+		{
+			return;
 		}
 		if (Look.bActorSpace && Component != Copy.GetRootComponent() && Copy.GetRootComponent() != nullptr)
 		{

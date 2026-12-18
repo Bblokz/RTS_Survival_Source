@@ -1,4 +1,5 @@
 ﻿#include "UWeaponStateLaser.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "NiagaraComponent.h"
@@ -51,6 +52,10 @@ void UWeaponStateLaser::InitLaserWeapon(
 
 void UWeaponStateLaser::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	// Note that we do not get the fire direction from the owner as the laser weapon needs to start from the actual
 	// location on the mesh-socket.
 	// We do NOT call StartBeamPulse here—the base firing flow will call CreateLaunchVfx()
@@ -70,7 +75,7 @@ void UWeaponStateLaser::CreateLaunchVfx(const FVector& LaunchLocation, const FVe
 		M_LaserWeaponSettings.LaunchAttenuation, M_LaserWeaponSettings.LaunchConcurrency);
 
 	// Show the beam immediately for the pulse. Give it an initial reasonable length.
-	StartBeamPulse(LaunchLocation + ForwardVector * 100.f);
+	StartBeamPulse(bM_NetClient ? ExplicitAimPoint : LaunchLocation + ForwardVector * 100.f);
 
 	// Hide after full beam time (visual lifetime), independent from iteration scheduling.
 	SetTimerToHideBeamPostShot();
@@ -297,6 +302,10 @@ void UWeaponStateLaser::DoBeamIteration()
 
 void UWeaponStateLaser::FireTraceIteration(const int32 PulseSerial)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (!IsValid(World) || !IsValid(MeshComponent) || !WeaponOwner.GetInterface())
 	{
 		return;

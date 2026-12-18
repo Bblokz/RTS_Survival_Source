@@ -4,8 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "WallChunkLayout.h"
-#include "WallDamageShared.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallChunkLayout.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallDamageShared.h"
 
 #include "WallChunkDamageComponent.generated.h"
 
@@ -110,6 +110,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="WallChunks")
 	FWallChunkCollapseSettings CollapseSettings;
 
+public:
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_ApplyBreak(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
+private:
+	uint16 M_NetBreakVersion = 0;
+	void NetNoteChunks(const TArray<int32>& NewlyHidden);
 private:
 	void BeginPlay_BindOwnerDeath();
 	// Owners with a health component bring chunks back on every heal, not only at the health notify levels.

@@ -1,17 +1,16 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
-
-#include "BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementTileReservation.h"
-#include "BuildingExpansionNavFootprint.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionNavFootprint.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
-
-#include "BuildingExpansionEnums.h"
-#include "RepairPostComponent.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/RepairPostComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
-#include "BXPConstructionRules/BXPConstructionRules.h"
-#include "Interface/BuildingExpansionOwner.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BXPConstructionRules/BXPConstructionRules.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Collapse/DestroySpawnActorsParameters.h"
@@ -57,7 +56,7 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
-
+#include "RTS_Survival/Weapons/InfantryWeapon/FieldKit/NightOpticsUnlockSubsystem.h"
 ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializer) :
 	Super(ObjectInitializer),
 	BuildingMeshComponent(nullptr),
@@ -84,12 +83,10 @@ ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializ
 		RootComponent = BuildingMeshComponent;
 	}
 }
-
 void ABuildingExpansion::GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const
 {
 	OutLocalOffsets = AimOffsetPoints;
 }
-
 void ABuildingExpansion::PropagateNewTargetPreference(const ETargetPreference TargetPreference)
 {
 	for (auto EachTurret : M_TTurrets)
@@ -101,14 +98,12 @@ void ABuildingExpansion::PropagateNewTargetPreference(const ETargetPreference Ta
 		EachTurret->SetTargetPreference(TargetPreference);
 	}
 }
-
 ETargetPreference ABuildingExpansion::GetTargetPreference() const
 {
 	if (M_TTurrets.IsEmpty())
 	{
 		return ETargetPreference::None;
 	}
-
 	for (auto EachTurret : M_TTurrets)
 	{
 		if (not EachTurret.IsValid())
@@ -137,7 +132,6 @@ void ABuildingExpansion::OnBuildingExpansionCreatedByOwner(const TScriptInterfac
 		ResourceConverter->OnBuildingExpansionOwnerAssigned();
 	}
 }
-
 
 void ABuildingExpansion::PlaceForConstruction(
 	const FVector& Location,
@@ -587,7 +581,10 @@ void ABuildingExpansion::CancelPackUpBuildingExpansion()
 		OnBxpCancelPackingUp.Broadcast();
 		BP_OnCancelledPackUpBxp();
 	}
-	SetTurretsToAutoEngage();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage();
+	}
 }
 
 void ABuildingExpansion::FinishPackUpExpansion()
@@ -605,7 +602,6 @@ void ABuildingExpansion::FinishPackUpExpansion()
 	BP_OnFinishedPackupBxp();
 	Destroy();
 }
-
 
 TArray<UWeaponState*> ABuildingExpansion::GetAllWeapons() const
 {
@@ -872,7 +868,7 @@ void ABuildingExpansion::OnHealthChanged(const EHealthLevel PercentageLeft, cons
 void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 {
 	// do not call super as it will instantly destroy the actor.
-	if (not IsUnitAlive())
+	if (not IsUnitAlive() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -892,30 +888,13 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 	RemovePanzerwerferReloadBonus();
 	RemoveSchuerzenRackBonus();
 
+	FRTSNetDeathLook Look;
+	Look.Flags = uint8(DeathType);
+	FRTSNetEventNotes::NoteDeath(*this, Look);
 	SetUnitDying();
 	// Like tanks and squads: a dead expansion no longer counts for its owner (abilities, missions, targets).
 	DeregisterFromGameUnitManager();
-	StopDeployAnimationForDeath();
-	// The moving pieces stop where they are and go down with the building mesh they are attached to.
-	M_VatLoopMeshes.Freeze(GetWorld());
-	CraneRig_Freeze();
-	// Before bp event as the bp event may destroy the actor immediately.
-	OnUnitDies.Broadcast();
-	UPitDefenseComponent* PitDefenseComponent = FindComponentByClass<UPitDefenseComponent>();
-	if (not IsValid(PitDefenseComponent))
-	{
-		BP_OnUnitDies();
-		return;
-	}
-	DisableAllWeapons();
-	// A pit with its own Blueprint death swaps itself for a wreck there; sinking would bury the pit the wreck replaces.
-	if (not GetHasBlueprintDeath())
-	{
-		PitDefenseComponent->HandlePitDeath();
-		return;
-	}
-	PitDefenseComponent->HandlePitDeathWithoutSink();
-	BP_OnUnitDies();
+	PlayExpansionDeath();
 }
 
 void ABuildingExpansion::DeregisterFromGameUnitManager() const
@@ -955,6 +934,16 @@ void ABuildingExpansion::DestroyAndSpawnActors(const FDestroySpawnActorsParamete
 
 void ABuildingExpansion::SetTurretsToAutoEngage()
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		if (FRTSNetRole::BlockAutoEngage(*this))
+		{
+			return;
+		}
+#if RTS_WITH_MAP_TESTS
+		FRTSNetRole::AuditFireBody(GetWorld());
+#endif
+	}
 	if (not GetCanMountedWeaponsEngage())
 	{
 		// Construction (or unpacking) finishing calls this again once the expansion stands.
@@ -975,7 +964,6 @@ void ABuildingExpansion::SetTurretsToAutoEngage()
 		}
 	}
 }
-
 
 bool ABuildingExpansion::GetIsValidHullWeapon(const UHullWeaponComponent* HullWeapon) const
 {
@@ -1010,6 +998,10 @@ void ABuildingExpansion::OnTurretInRange(ACPPTurretsMaster* CallingTurret)
 
 void ABuildingExpansion::OnTurretOutOfRange(const FVector TargetLocation, ACPPTurretsMaster* CallingTurret)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(CallingTurret))
 	{
 		return;
@@ -1076,64 +1068,32 @@ FRotator ABuildingExpansion::GetOwnerRotation() const
 	return BuildingMeshComponent->GetComponentRotation();
 }
 
-void ABuildingExpansion::ExecuteAttackCommand(AActor* TargetActor)
-{
-	if (not GetCanMountedWeaponsEngage())
-	{
-		// An unfinished expansion has nothing to attack with; do not leave the order hanging until it is built.
-		DoneExecutingCommand(EAbilityID::IdAttack);
-		return;
-	}
-	M_TargetActor = TargetActor;
-	for (const auto EachTurret : M_TTurrets)
-	{
-		if (EachTurret.IsValid())
-		{
-			EachTurret->SetEngageSpecificTarget(TargetActor);
-		}
-	}
-}
-
-void ABuildingExpansion::ExecuteAttackGroundCommand(const FVector GroundLocation)
-{
-	if (GroundLocation.IsNearlyZero() || not GetCanMountedWeaponsEngage())
-	{
-		DoneExecutingCommand(EAbilityID::IdAttackGround);
-		return;
-	}
-
-	M_TargetActor = nullptr;
-
-	for (const auto EachTurret : M_TTurrets)
-	{
-		if (EachTurret.IsValid())
-		{
-			EachTurret->SetEngageGroundLocation(GroundLocation);
-		}
-	}
-
-	for (const auto EachHullWeapon : HullWeapons)
-	{
-		if (GetIsValidHullWeapon(EachHullWeapon))
-		{
-			EachHullWeapon->SetEngageGroundLocation(GroundLocation);
-		}
-	}
-}
-
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion_ExecuteAttackCommand.inl"
 void ABuildingExpansion::TerminateAttackCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	SetTurretsToAutoEngage();
 }
 
 void ABuildingExpansion::TerminateAttackGroundCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	SetTurretsToAutoEngage();
 }
 
 void ABuildingExpansion::ExecuteAttachedWeaponAbilityCommand(
 	const FVector TargetLocation, const EAttachWeaponAbilitySubType AttachedWeaponAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UAttachedWeaponAbilityComponent* AbilityComponent = FAbilityHelpers::GetAttachedWeaponAbilityComponent(
 		AttachedWeaponAbilityType, this);
 	if (not IsValid(AbilityComponent))
@@ -1448,7 +1408,7 @@ void ABuildingExpansion::InitBuildingExpansion(
 	M_BuildingExpansionType = NewBuildingExpansionType;
 	M_BuildingAttachments = NewBuildingAttachments;
 	bM_IsStandAlone = bIsStandAlone;
-	if (bM_IsStandAlone)
+	if (bM_IsStandAlone && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		OnBxpStandAlone();
 	}
@@ -1483,7 +1443,10 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 	// No need to reconstruct when cancelling packing; this bxp is completely built.
 	M_TimeElapsedWhenConstructionCancelled = 0.f;
 	SpawnBuildingAttachments();
-	SetTurretsToAutoEngage();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage();
+	}
 	SetMeshToBuildingMesh();
 	ApplyExtraResourceStorage();
 	ApplyFieldDefenseDiscount();
@@ -1491,6 +1454,8 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 	ApplyPanzerwerferReloadBonus();
 	ApplySchuerzenRackBonus();
 	AddBehavioursWhenBuilt();
+	// A built Soviet Research Center gives its owner's soldiers the night optics.
+	UNightOpticsUnlockSubsystem::NotifyExpansionBuilt(this);
 	// Expansions whose Blueprint sets the type after BeginPlay, and unlisted ones whose turrets stand only now.
 	TryEnsureVeterancy();
 	// A veteran expansion that packed up and deployed again: the construction put its cached materials back.
@@ -1826,7 +1791,6 @@ UResourceDropOff* ABuildingExpansion::GetOwnerResourceDropOff() const
 	return OwnerActor->FindComponentByClass<UResourceDropOff>();
 }
 
-
 void ABuildingExpansion::SpawnBuildingAttachments()
 {
 	if (not GetIsValidBuildingMeshComponent())
@@ -1891,7 +1855,6 @@ void ABuildingExpansion::DestroyBuildingAttachments()
 		SpawnedActor->Destroy();
 	}
 }
-
 
 void ABuildingExpansion::PrepareForStandaloneConstruction()
 {
@@ -2106,7 +2069,6 @@ void ABuildingExpansion::CreateRandomSmokeSystemAtTransform(const FTransform Tra
 		Transform.GetScale3D(), true, true, ENCPoolMethod::AutoRelease, true);
 }
 
-
 void ABuildingExpansion::StartConstructionAnimation(
 	const float BuildingTime,
 	const bool bCacheOriginalMaterials)
@@ -2158,6 +2120,10 @@ void ABuildingExpansion::StartAnimationTimer(const float Interval, const bool bS
 
 void ABuildingExpansion::OnBxpStandAlone()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	for (const auto Turret : M_TTurrets)
 	{
 		if (Turret.IsValid())
@@ -2362,6 +2328,10 @@ void ABuildingExpansion::StartFinishMaterialsTimer(const float TotalTime)
 
 void ABuildingExpansion::OnTurretTargetDestroyed(ACPPTurretsMaster* CallingTurret, AActor* DestroyedActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(CallingTurret))
 	{
 		RTSFunctionLibrary::ReportNullErrorComponent(this,
@@ -2391,9 +2361,12 @@ void ABuildingExpansion::OnTurretTargetDestroyed(ACPPTurretsMaster* CallingTurre
 	CallingTurret->SetAutoEngageTargets(true);
 }
 
-
 void ABuildingExpansion::OnHullWeaponKilledActor(UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidHullWeapon(CallingHullWeapon))
 	{
 		return;
@@ -2754,7 +2727,10 @@ void ABuildingExpansion::CancelDeployAnimationPackUp()
 	CraneRig_ShowAtRest();
 	OnBxpCancelPackingUp.Broadcast();
 	BP_OnCancelledPackUpBxp();
-	SetTurretsToAutoEngage();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage();
+	}
 }
 
 void ABuildingExpansion::OnDeployAnimationConstructionFinished()

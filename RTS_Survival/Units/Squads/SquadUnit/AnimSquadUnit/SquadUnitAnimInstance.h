@@ -1,17 +1,14 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-
 #pragma once
-
 #include "CoreMinimal.h"
 #include "Animation/AimOffsetBlendSpace.h"
 #include "Animation/AnimInstance.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
-#include "SquadAnimationEnums/SquadAnimationEnums.h"
-#include "TeamWeaponCrewMontages/TeamWeaponCrewMontages.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadAnimationEnums/SquadAnimationEnums.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/TeamWeaponCrewMontages/TeamWeaponCrewMontages.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "SquadUnitAnimInstance.generated.h"
-
-
 class UNiagaraSystem;
 class USelectionComponent;
 class UAnimSequence;
@@ -20,9 +17,7 @@ enum class ESquadAimPosition : uint8;
 enum class ESquadAimPositionMontage : uint8;
 enum class ESquadMovementAnimState : uint8;
 enum class ESquadWeaponMontage : uint8;
-
 DECLARE_DELEGATE(FOnSquadUnitDeathMontageFinished);
-
 // Struct to hold different Aim Offset references
 USTRUCT(BlueprintType)
 struct FAimOffsetTypes
@@ -632,7 +627,6 @@ struct FSquadUnitTeamWeaponCrewAnimRuntime
 	// The loop montage that was started last; needed to stop and to re-play it on its natural end.
 	UPROPERTY()
 	TObjectPtr<UAnimMontage> M_ActiveLoopMontage = nullptr;
-
 	UPROPERTY()
 	TObjectPtr<UAnimMontage> M_ActiveTransitionMontage = nullptr;
 };
@@ -645,13 +639,24 @@ UCLASS(Blueprintable, BlueprintType)
 class USquadUnitAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
-
+	friend class ASquadUnit;
+	friend class FRTSNetSoldierPresentationTest;
+	virtual void NativeBeginPlay() override;
+	bool bM_NetAnimClient = false;
+	bool bM_NetPoseDirty = true;
+	void NetCopy_EnablePoseTracking();
+	// Dynamic montage delegates require reflected handlers. Bind only on event-driven clients.
+	UFUNCTION()
+	void NetCopy_MontageStarted(UAnimMontage* StartedClip);
+	UFUNCTION()
+	void NetCopy_MontageEnded(UAnimMontage* EndedClip, bool bInterrupted);
+	friend struct FRTSNetSoldierPresentation;
+	void NetCopy_SetPose(ESquadIdleAnimationPose Pose, bool bLate);
+	void NetCopy_SetStance(ESquadAimPosition Stance);
 	friend class RTS_SURVIVAL_API ULeftFootDownNotify;
 	friend class RTS_SURVIVAL_API URightFootDownNotify;
-
 public:
 	USquadUnitAnimInstance();
-
 	/**
 	 * @brief Called by the SquadUnit that uses this anim instance, updates every so few seconds by providing the velocity
 	 * of the actor.
@@ -660,7 +665,6 @@ public:
 	void UpdateAnimState(const FVector& VectorSpeed);
 
 	void SetSquadUnitMesh(UMeshComponent* Mesh) { MeshComponent = Mesh; }
-
 	/**
 	 * @brief Binds the selection functions for setting the alert state of the unit.
 	 * @param SelectionComponent The selection component of which the delegates will be bound.
@@ -668,7 +672,6 @@ public:
 	void BindSelectionFunctions(USelectionComponent* SelectionComponent);
 
 	inline ESquadMovementAnimState GetMovementState() const { return MovementState; }
-
 	/**
 	 * @brief Starts the full-body transition into one of the supported protected cover poses.
 	 * @param CoverPose CrouchCover, ProneCover, StandingCoverLeft, StandingCoverRight or TrenchCover.
@@ -679,7 +682,6 @@ public:
 	bool EnterCover(ESquadIdleAnimationPose CoverPose, bool bSkipEnterMontage = false);
 
 	int32 GetCoverApproachMoveCount() const { return CoverAnimations.ApproachMoves.Num(); }
-
 	/**
 	 * @brief Measures an approach move from its root motion, so the unit can start it at the right distance.
 	 * @param MoveIndex Index into CoverAnimations.ApproachMoves.
@@ -687,10 +689,8 @@ public:
 	 * @return False when the entry has no animation or its animation does not move the root forward.
 	 */
 	bool TryGetCoverApproachMoveTravel(int32 MoveIndex, FSquadUnitCoverApproachTravel& OutTravel) const;
-
 	/** @return Distance the playing approach move will still carry the unit at a travel scale of one. */
 	float GetCoverApproachMoveRemainingTravel() const;
-
 	/** @return True when the move started playing; OnCoverApproachMoveEnded fires when it is over. */
 	bool PlayCoverApproachMove(int32 MoveIndex);
 	void StopCoverApproachMove();
@@ -703,7 +703,6 @@ public:
 	// Cover test support: lets an unattended run use approach moves the Blueprint has not been given yet.
 	void Debug_SetCoverApproachMoves(const TArray<UAnimSequenceBase*>& Animations);
 #endif
-
 	/**
 	 * @brief Keeps a stressed soldier spraying: plays the stance's spray animations one after the other until
 	 * told otherwise. Call it again whenever the soldier should be spraying; another full-body montage, such
@@ -718,7 +717,6 @@ public:
 	// Test-only: gives a unit spray animations when its animation Blueprint has none assigned for the stance.
 	void Debug_SetCoverSprayAnimations(ESquadCoverSprayStance Stance, const TArray<UAnimSequenceBase*>& Animations);
 #endif
-
 	/**
 	 * @brief Keeps a medic's heal animation going: plays the stance's heal animations one after the other until
 	 * told otherwise. Call it again whenever the medic should be healing; another full-body montage ends the
@@ -729,13 +727,10 @@ public:
 	bool GetIsMedicHealPlaying() const { return M_ActiveHealMontage != nullptr; }
 	ESquadMedicHealStance GetMedicHealStance() const { return M_WantedHealStance; }
 	int32 GetMedicHealAnimationCount(ESquadMedicHealStance Stance) const;
-
 	/** @return True while the unit crouches or lies down, in cover or by its aim position; a medic kneels for it. */
 	bool GetIsCrouchedOrProne() const;
-
 	/** @return True only when a standing protected pose started its expose montage. */
 	bool StartStandingCoverPeek();
-
 	/** @return True only when an exposed standing pose started returning to protection. */
 	bool ReturnToStandingCover();
 
@@ -795,6 +790,7 @@ public:
 	{
 		AimOffsetAngle = Angle;
 		bAimToTarget = true;
+		RTS_SOLDIER_ANIM_WRITE(Aim);
 		RefreshCoverGraphPose();
 	}
 
@@ -884,6 +880,7 @@ public:
 	void StopAiming()
 	{
 		bAimToTarget = false;
+		RTS_SOLDIER_ANIM_WRITE(StopAim);
 		RefreshCoverGraphPose();
 	}
 

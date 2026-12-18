@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "RTSNetDeathLook.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetDeathLook.h"
 
 class ARTSNetStateChannel;
 
@@ -19,6 +19,7 @@ struct FRTSNetEventPlayArgs
 	const FRTSNetEvent* Event = nullptr;
 	const ARTSNetStateChannel* Channel = nullptr;
 	AActor* Resolve(FRTSNetAddress Secondary) const;
+	bool HasNewerSoldierState() const;
 };
 
 using FRTSNetEventPlayer = void (*)(const FRTSNetEventPlayArgs&);
@@ -66,6 +67,8 @@ struct FRTSNetLookFields
 
 struct FRTSNetSoldierStateFns
 {
+	// Game thread only. Scope restores the previous stamp on nested callbacks.
+	inline static const FRTSNetEvent* Applying = nullptr;
 	static void Set(FRTSNetReadState Read, FRTSNetApplyState Apply);
 	static FRTSNetStateFns Get();
 };
@@ -93,15 +96,9 @@ struct FRTSNetRemnantDressing
 	static void Apply(AActor& Copy, const FRTSNetDressingBlock& Block);
 };
 
-// Stage 2 owns the departed list and removal. A known removal must wait for its full death look.
 struct FRTSNetClientDeaths
 {
-	static void EndActor(AActor&)
-	{
-	}
-
-	static AActor* FindDeparted(UWorld&, FRTSNetAddress, int64)
-	{
-		return nullptr;
-	}
+	static void EndActor(AActor& Actor);
+	static AActor* FindDeparted(UWorld& World, FRTSNetAddress Address, int64 Generation);
+	static bool IsPlaying(const AActor& Actor);
 };

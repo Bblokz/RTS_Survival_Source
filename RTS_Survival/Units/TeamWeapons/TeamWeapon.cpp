@@ -1,14 +1,13 @@
 // Copyright (C) 2025 Bas Blokzijl - All rights reserved.
-
-#include "TeamWeapon.h"
-
-#include "DeployLegs/TeamWeaponDeployLegComponent.h"
-
-#include "TeamWeaponAnimationInstance.h"
-#include "TeamWeaponController.h"
-#include "TeamWeaponMover.h"
-#include "CrewPositions/CrewPosition.h"
-#include "DigIn/TeamWeaponDigInComponent.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Units/TeamWeapons/DeployLegs/TeamWeaponDeployLegComponent.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponAnimationInstance.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponMover.h"
+#include "RTS_Survival/Units/TeamWeapons/CrewPositions/CrewPosition.h"
+#include "RTS_Survival/Units/TeamWeapons/DigIn/TeamWeaponDigInComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
 #include "RTS_Survival/Collapse/FRTS_Collapse/FRTS_Collapse.h"
@@ -23,7 +22,6 @@
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
-
 namespace TeamWeaponGroundStatics
 {
 	// Short traces keep the weapon from snapping onto a roof or bridge above it; long enough for spawn heights.
@@ -38,13 +36,11 @@ namespace TeamWeaponGroundStatics
 	constexpr float MaxFootprintHalfLengthCm = 220.f;
 	constexpr float MinFootprintHalfWidthCm = 30.f;
 	constexpr float MaxFootprintHalfWidthCm = 130.f;
-
 	bool GetIsUnitBlockingGroundTrace(const AActor* HitActor)
 	{
 		return IsValid(HitActor) && (HitActor->IsA<APawn>() || HitActor->IsA<ATeamWeapon>());
 	}
 }
-
 void FTeamWeaponDecalManager::CreateDecal(ATeamWeapon* TeamWeapon)
 {
 	if (not IsValid(TeamWeapon))
@@ -52,33 +48,28 @@ void FTeamWeaponDecalManager::CreateDecal(ATeamWeapon* TeamWeapon)
 		RTSFunctionLibrary::ReportError("TeamWeapon not valid in FTeamWeaponDecalManager::CreateDecal");
 		return;
 	}
-
 	if (M_TeamWeaponDecalComponent.Get() != nullptr)
 	{
 		return;
 	}
-
 	UMaterialInterface* DecalMaterial = M_DecalMaterial.Get();
 	if (DecalMaterial == nullptr)
 	{
 		RTSFunctionLibrary::ReportError("M_DecalMaterial not set in FTeamWeaponDecalManager::CreateDecal");
 		return;
 	}
-
 	USceneComponent* RootComponent = TeamWeapon->GetRootComponent();
 	if (not IsValid(RootComponent))
 	{
 		RTSFunctionLibrary::ReportError("RootComponent not valid in FTeamWeaponDecalManager::CreateDecal");
 		return;
 	}
-
 	UDecalComponent* DecalComponent = NewObject<UDecalComponent>(TeamWeapon);
 	if (not IsValid(DecalComponent))
 	{
 		RTSFunctionLibrary::ReportError("Failed to create decal component in FTeamWeaponDecalManager::CreateDecal");
 		return;
 	}
-
 	DecalComponent->DecalSize = M_DecalSize;
 	DecalComponent->SetDecalMaterial(DecalMaterial);
 
@@ -490,21 +481,18 @@ void ATeamWeapon::NotifyMoverMovementState(const bool bIsMoving, const FVector& 
 		bM_IsMoverMoving = bIsMoving;
 		return;
 	}
-
 	if (not bIsMoving)
 	{
 		bM_IsMoverMoving = false;
 		M_AnimInstance->StopMoveLoop();
 		return;
 	}
-
 	if (WorldVelocity.IsNearlyZero())
 	{
 		bM_IsMoverMoving = false;
 		M_AnimInstance->StopMoveLoop();
 		return;
 	}
-
 	const FVector CurrentActorForwardVector = GetActorForwardVector();
 	const float ForwardDirectionDot = FVector::DotProduct(CurrentActorForwardVector, WorldVelocity.GetSafeNormal());
 	const bool bForwardMovement = ForwardDirectionDot >= 0.0f;
@@ -512,7 +500,6 @@ void ATeamWeapon::NotifyMoverMovementState(const bool bIsMoving, const FVector& 
 	{
 		return;
 	}
-
 	bM_IsMoverMoving = bIsMoving;
 	bM_LastForwardMovement = bForwardMovement;
 	M_AnimInstance->StartMoveLoop(bForwardMovement);
@@ -525,12 +512,15 @@ bool ATeamWeapon::GetUsesWheelMovementMontage() const
 
 void ATeamWeapon::SetWeaponsEnabledForTeamWeaponState(const bool bEnableWeapons)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not bEnableWeapons || not GetIsControllerReadyDeployed())
 	{
 		DisableTurret();
 		return;
 	}
-
 	AActor* SpecificEngageTarget = M_SpecificEngageTarget.Get();
 	if (SpecificEngageTarget == nullptr)
 	{
@@ -538,32 +528,32 @@ void ATeamWeapon::SetWeaponsEnabledForTeamWeaponState(const bool bEnableWeapons)
 		SetAutoEngageTargets(true);
 		return;
 	}
-
 	if (IsValid(SpecificEngageTarget))
 	{
 		SetEngageSpecificTarget(SpecificEngageTarget);
 		return;
 	}
-
 	M_SpecificEngageTarget.Reset();
 	SetAutoEngageTargets(true);
 }
 
 void ATeamWeapon::SetSpecificEngageTarget(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_SpecificEngageTarget = TargetActor;
 	if (not GetIsControllerReadyDeployed())
 	{
 		DisableTurret();
 		return;
 	}
-
 	if (not IsValid(TargetActor))
 	{
 		SetAutoEngageTargets(true);
 		return;
 	}
-
 	SetEngageSpecificTarget(TargetActor);
 }
 
@@ -912,6 +902,16 @@ void ATeamWeapon::OnHealthChanged(const EHealthLevel PercentageLeft, const bool 
 
 void ATeamWeapon::UnitDies(const ERTSDeathType DeathType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	if (FRTSNetHostEvents::Enabled(GetWorld()))
+	{
+		FRTSNetDeathLook Look;
+		Look.Flags = uint8(DeathType);
+		FRTSNetEventNotes::NoteDeath(*this, Look);
+	}
 	// The pit goes with the gun.
 	if (IsValid(M_DigInComponent))
 	{

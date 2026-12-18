@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
 #include "Misc/AutomationTest.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 
 namespace RTSNetEventWireTestsPrivate
@@ -33,6 +34,10 @@ namespace RTSNetEventWireTestsPrivate
 		uint8 Buffer[FRTSNetEventWire::MaxEntryBytes];
 		const int32 Written = FRTSNetEventWire::Write(Event, Header.HostStampMs, Buffer);
 		Test.TestEqual(TEXT("same entry"), BytesToHex(Buffer, Written), FString(Hex));
+		if (Event.Type == ERTSNetEventType::Look)
+		{
+			Test.TestEqual(TEXT("Look carries sending roster"), int32(Event.Generation), 9);
+		}
 		if (Event.Type == ERTSNetEventType::Death)
 		{
 			Test.TestTrue(TEXT("hook generation and stamp"), Event.Generation == 7 && Event.StampMs == 1400
@@ -49,12 +54,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetEventKnownBytesTest, "RTS.Net.Events.Kno
 bool FRTSNetEventKnownBytesTest::RunTest(const FString& Parameters)
 {
 	using namespace RTSNetEventWireTestsPrivate;
-	TestEqual(TEXT("protocol"), int32(FRTSNetWireSetup::CurrentProtocolVersion), 8);
+	TestEqual(TEXT("protocol"), int32(FRTSNetWireSetup::CurrentProtocolVersion), 12);
+	Check(*this, 3, TEXT("01FE8903890201051478563412")); // swapped
+	Check(*this, 3, TEXT("0100890307000008008000200100000000")); // hidden
 	Check(*this, 3, TEXT("01FE890309051478563412")); // burst
+	Check(*this, 3, TEXT("01FE8903490000000000")); // cancel
 	Check(*this, 3, TEXT("023412000C00A80103010000080080002000400000E8030A00F401")); // launch
 	Check(*this, 3, TEXT("033412000C0001000008008000208080C01200000000")); // impact
 	Check(*this, 3, TEXT("84341207FF58028903020A0B0C")); // death
 	Check(*this, 3, TEXT("05341200870101040000010203040506")); // break
+	Check(*this, 3, TEXT("063412000000010000080080002000000800800020")); // drop
 	Check(*this, 3, TEXT("063412FFFE0112020100000800800020")); // one
 	Check(*this, 3, TEXT("073412000701020300000800800020000008008000205A")); // cast
 	Check(*this, 3, TEXT("08341200000102")); // notice
@@ -66,6 +75,7 @@ bool FRTSNetEventKnownBytesTest::RunTest(const FString& Parameters)
 	Check(*this, 4, TEXT("89038C2D328009")); // soldier
 	Check(*this, 5, TEXT("A801891208")); // mount
 	Check(*this, 6, TEXT("A801012C01")); // look
+	Check(*this, 6, TEXT("890302A000")); // soldiermax
 	Check(*this, 6, TEXT("870180020402640800")); // timer
 	return true;
 }
@@ -108,6 +118,39 @@ bool FRTSNetEventShellsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetSoldierStampTest, "RTS.Net.Events.SoldierStamp",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetSoldierStampTest::RunTest(const FString& Parameters)
+{
+	FRTSNetClientEvents Client;
+	FRTSNetBatchHeader Header;
+	Header.EntryKind = uint8(ERTSNetBatchEntryKind::SoldierState);
+	Header.EntryCount = 1;
+	Header.HostStampMs = 1000;
+	const TArray<uint8> Bytes = {9, 0x89, 0x03, 0};
+	FRTSNetEvent Fall;
+	Fall.Type = ERTSNetEventType::Knockdown;
+	Fall.StampMs = Header.HostStampMs - 1;
+	const auto Resolve = [&Fall](const FRTSNetEvent& State)
+	{
+		Fall.Address = State.Address;
+		return FRTSNetEventTarget{};
+	};
+	const auto Play = [](const FRTSNetEvent&, AActor*, float, bool)
+	{
+	};
+	FRTSNetEventPlayout View{0.9, Resolve, Play};
+	TestTrue(TEXT("regular admitted"), Client.Receive(Header, Bytes, View, 9) == ERTSNetEventRead::Ok);
+	TestFalse(TEXT("queued state is not applied"), Client.HasNewerSoldierState(Fall));
+	View.RenderSeconds = 1.1;
+	Client.Draw(View);
+	TestTrue(TEXT("older fall cannot set prone"), Client.HasNewerSoldierState(Fall));
+	Fall.StampMs = Header.HostStampMs;
+	TestFalse(TEXT("equal stamp retains collection order"), Client.HasNewerSoldierState(Fall));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetEventMalformedTest, "RTS.Net.Events.Malformed",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -123,9 +166,19 @@ bool FRTSNetEventMalformedTest::RunTest(const FString& Parameters)
 	Bytes = {9, 132, 0, 0, 0, 0, 8, 0, 0, 0, 0};
 	TestTrue(TEXT("soldier flag with pawn"), FRTSNetEventWire::Read(Header, Bytes, Out) == ERTSNetEventRead::Malformed);
 	Header.EntryKind = 6;
-	Bytes = {8, 129, 2, 0, 0, 1, 2, 3, 4, 5};
+	// Protocol 12 prefixes the entire Look batch with the sending roster generation.
+	Bytes = {9, 8, 129, 2, 0, 0, 1, 2, 3, 4, 5};
 	TestTrue(TEXT("split fields"), FRTSNetEventWire::Read(Header, Bytes, Out) == ERTSNetEventRead::Ok
-		&& Out.Num() == 2 && Out[0].SubKey() == 0 && Out[1].SubKey() == 8);
+		&& Out.Num() == 2 && Out[0].SubKey() == 0 && Out[1].SubKey() == 8
+		&& Out[0].Generation == 9 && Out[1].Generation == 9 && Out[0].Address.Key() == 8 && Out[1].Address.Key() == 8
+		&& Out[0].Size == 3 && Out[1].Size == 7 && Out[1].Body[2] == 1 && Out[1].Body[6] == 5);
+	for (int32 Cut = 0; Cut < Bytes.Num(); ++Cut)
+	{
+		TestTrue(TEXT("truncated split Look refused"), FRTSNetEventWire::Read(Header,
+			MakeArrayView(Bytes.GetData(), Cut), Out) == ERTSNetEventRead::Malformed);
+	}
+	Bytes.RemoveAt(0);
+	TestTrue(TEXT("old split fixture refused"), FRTSNetEventWire::Read(Header, Bytes, Out) == ERTSNetEventRead::Malformed);
 	FRandomStream Random(17);
 	for (int32 Trial = 0; Trial < 10000; ++Trial)
 	{
@@ -137,6 +190,48 @@ bool FRTSNetEventMalformedTest::RunTest(const FString& Parameters)
 		}
 		const auto Result = FRTSNetEventWire::Read(Header, Bytes, Out);
 		TestTrue(TEXT("bounded"), Result != ERTSNetEventRead::Ok || (Out.Num() >= 1 && Out.Num() <= 9));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetEventBatchFaultTest, "RTS.Net.Events.BatchFaults",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetEventBatchFaultTest::RunTest(const FString&)
+{
+	FRTSNetBatchHeader Header;
+	Header.EntryKind = 3;
+	Header.EntryCount = 1;
+	Header.HostStampMs = 70000;
+	TArray<FRTSNetEvent> Out;
+	TArray<uint8> Bytes = {9, 4, 1, 0, 255, 255, 255, 8, 0, 0, 0, 0};
+	const auto Read = [&]() { return FRTSNetEventWire::Read(Header, Bytes, Out); };
+	TestTrue(TEXT("saturated age"), Read() == ERTSNetEventRead::Ok && Out.Num() == 1
+		&& Out[0].bSaturatedAge && Out[0].StampMs == 4465);
+	Header.HostStampMs = 2000;
+	TestTrue(TEXT("elapsed exceeds stamp"), Read() == ERTSNetEventRead::Malformed);
+	Bytes.SetNum(5);
+	TestTrue(TEXT("short age escape"), Read() == ERTSNetEventRead::Malformed);
+	Bytes = {9, 2, 1, 0, 0, 12, 0, 8};
+	TestTrue(TEXT("short tail after shot splice"), Read() == ERTSNetEventRead::Malformed);
+	const TArray<uint8> Valid = {4, 1, 0, 0, 8, 0, 0, 0, 0};
+	Bytes = {9};
+	for (int32 Index = 0; Index < 25; ++Index)
+	{
+		Bytes.Append(Valid);
+	}
+	Header.EntryCount = 25;
+	TestTrue(TEXT("assured limit"), Read() == ERTSNetEventRead::Malformed);
+	Bytes.SetNum(1 + 24 * Valid.Num());
+	Header.EntryCount = 24;
+	TestTrue(TEXT("valid prefix"), Read() == ERTSNetEventRead::Ok);
+	FRandomStream Random(113);
+	for (int32 Trial = 0; Trial < 256; ++Trial)
+	{
+		const int32 Offset = 1 + Random.RandRange(0, 23) * Valid.Num();
+		Bytes[Offset] = 127;
+		TestTrue(TEXT("bad kth tag rejects batch"), Read() != ERTSNetEventRead::Ok);
+		Bytes[Offset] = Valid[0];
 	}
 	return true;
 }

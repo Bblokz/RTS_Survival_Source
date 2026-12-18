@@ -31,6 +31,7 @@ UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class UScavengerComponent : public UActorComponent
 {
 	GENERATED_BODY()
+	friend class ASquadUnit;
 
 public:
 	UScavengerComponent();

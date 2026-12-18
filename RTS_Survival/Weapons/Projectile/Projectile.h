@@ -1,8 +1,7 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-
 #pragma once
-
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventTypes.h"
 #include "NiagaraSystem.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -11,7 +10,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Barrage/BarrageProjectileMover.h"
 #include "Engine/DamageEvents.h"
-#include "ProjectileVfxSettings/ProjectileVfxSettings.h"
+#include "RTS_Survival/Weapons/Projectile/ProjectileVfxSettings/ProjectileVfxSettings.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/MasterObjects/ActorObjectsMaster.h"
@@ -21,18 +20,14 @@
 #include "RTS_Survival/Weapons/Projectile/RailRocketArc/RailRocketArcSolver.h"
 #include "Sound/SoundCue.h"
 #include "Sound/SoundBase.h"
-
 #include "Projectile.generated.h"
-
 enum class EProjectileNiagaraSystem : uint8;
 struct FVehicleModuleDamageEvent;
-
 struct FProjectilePoolSettings
 {
 	TWeakObjectPtr<ASmallArmsProjectileManager> ProjectileManager = nullptr;
 	int32 ProjectileIndex = INDEX_NONE;
 };
-
 class ATankMaster;
 class UArmorCalculation;
 class UWallHoleDamageComponent;
@@ -44,47 +39,33 @@ class URTSCameraShakeSubsystem;
 struct FRocketWeaponSettings;
 struct FVerticalRocketWeaponSettings;
 struct FHomingMissileWeaponSettings;
-
-
 USTRUCT()
 struct FProjectileHomingMissileRuntimeState
 {
 	GENERATED_BODY()
-
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_Target;
-
 	UPROPERTY()
 	FHomingMissileWeaponSettings M_Settings;
-
 	UPROPERTY()
 	EHomingMissileMotionType M_MotionType = EHomingMissileMotionType::Spherical;
-
 	UPROPERTY()
 	FVector M_FallbackTargetLocation = FVector::ZeroVector;
-
 	UPROPERTY()
 	FVector M_BezierControlPoint = FVector::ZeroVector;
-
 	UPROPERTY()
 	FVector M_LaunchLocation = FVector::ZeroVector;
-
 	UPROPERTY()
 	float M_Speed = 0.0f;
-
 	UPROPERTY()
 	float M_ElapsedSeconds = 0.0f;
-
 	UPROPERTY()
 	float M_ExpectedFlightSeconds = 0.0f;
-
 	UPROPERTY()
 	float M_DirectHomingSwitchPathAlpha = 1.0f;
-
 	UPROPERTY()
 	bool bM_UseDirectHoming = false;
 };
-
 /**
  * Collision of the projectile works by performing async traces
  */
@@ -92,24 +73,72 @@ UCLASS(Blueprintable)
 class AProjectile : public AActorObjectsMaster
 {
 	GENERATED_BODY()
-
+public:
+	/**
+	 * @brief Capture the actual solution only once all host dispersion and trajectory work is complete.
+	 * @param Kind Identifies the client flight path.
+	 * @param Source Launcher when there is no weapon state.
+	 * @param Variant Barrage ability identifier.
+	 */
+	void NetNoteLaunch(ERTSNetShellKind Kind, const AActor* Source = nullptr, uint8 Variant = 0);
+	/**
+	 * @brief Restore only the visual state of a pooled shot at render time.
+	 * @param Launch Final host trajectory.
+	 * @param LocalWeapon Local gun when the shot has one.
+	 * @param Late Elapsed flight time.
+	 */
+	void NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateProjectile* LocalWeapon, float Late);
+	void NetCopy_Impact(const FRTSNetShellImpact& Impact, float Late);
+	void NetCopy_SetHitActor(AActor* Actor)
+	{
+		M_NetHitActor = Actor;
+	}
+private:
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetHitActor;
+public:
+	void NetCopy_Advance(float Seconds);
+	bool NetCopy_HasEffects() const
+	{
+		return not M_ImpactVfx.IsEmpty();
+	}
+	void NetCopy_Home(AActor* Target, uint8 Motion);
+	void NetCopy_Course(const FRTSNetShellLaunch& Launch, float Late);
+	/**
+	 * @brief Supply effects for shells that have no weapon state to play their impact.
+	 * @param Data Calibre and fire settings.
+	 * @param Vfx Surface effects and audio.
+	 * @param Settings Trail selection.
+	 */
+	void NetCopy_Barrage(const FWeaponData& Data, const FWeaponVFX& Vfx, const FProjectileVfxSettings& Settings);
+private:
+	uint16 M_NetShot = 0;
+	uint8 M_NetFlags = 0;
+	void NetNoteCourse();
+	/**
+	 * @brief End or redirect the matching client flight before the host returns it to the pool.
+	 * @param Result Resolved contact.
+	 * @param Location Contact point.
+	 * @param Rotation Outward Z axis.
+	 * @param Surface Material selected by the trace.
+	 * @param Actor Optional victim.
+	 */
+	void NetNoteHit(ERTSNetShellResult Result, const FVector& Location, const FRotator& Rotation,
+	                ERTSSurfaceType Surface, const AActor* Actor);
+	void NetNoteContact(ERTSNetShellResult Result, const FHitResult& Hit);
+	void NetCopy_Feedback(const FRTSNetShellImpact& Impact);
+	void NetCopy_GroundFire(const FRTSNetShellImpact& Impact, float Late);
 public:
 	// Sets default values for this actor's properties
 	AProjectile(const FObjectInitializer& ObjectInitializer);
-
 	void OverwriteGravityScale(const float NewGravityScale) const;
-
 	void OnCreatedInPoolSetDormant();
-
 	void InitProjectilePoolSettings(
 		TWeakObjectPtr<ASmallArmsProjectileManager> Manager,
 		const int32 Index);
-
 	void SetCameraShakeSubsystem(URTSCameraShakeSubsystem* CameraShakeSubsystem);
-
 	// Calibre of the weapon that fired this shell, in mm; wall chunk damage sizes its holes by it.
 	int32 GetWeaponCalibre() const { return M_WeaponCalibre; }
-
 	void SetupProjectileForNewLaunch(
 		UWeaponStateProjectile* NewProjectileOwner,
 		const ERTSDamageType DamageType,
@@ -136,7 +165,6 @@ public:
 		const bool bCanArmorOverPenetrate = false,
 		const float PostPenArmorPenCarryOver = 0.0f,
 		const float FloorArmorPenPercentageNeededAllowOverpen = 0.0f);
-
 	/**
 	 * @brief Launches a pooled projectile as a global barrage shell: one ballistic arc that plunges onto its aim point.
 	 * @param WeaponData Shell damage data after barrage variation has been applied.
@@ -153,7 +181,6 @@ public:
 		const FBarrageShellFlight& Flight,
 		const int32 OwningPlayer,
 		const TArray<AActor*>& ActorsToIgnore);
-
 	/**
 	 * @brief Launches the pooled projectile along an arced path using the provided arch settings.
 	 * @param LaunchLocation Start of the trajectory.
@@ -171,7 +198,6 @@ public:
 	                      const FArchProjectileSettings& ArchSettings,
 	                      USoundAttenuation* DescentAttenuation,
 	                      USoundConcurrency* DescentConcurrency);
-
 	/**
 	 * @brief Two-phase fallback: ascend to apex, then straighten toward the target.
 	 * @param LaunchLocation Starting location for the fallback shot.
@@ -185,7 +211,6 @@ public:
 	                            const float SafeProjectileSpeed,
 	                            const float Range,
 	                            const FArchProjectileSettings& ArchSettings);
-
 	/**
 	 * @brief Launches a rocket with an initial swing segment followed by straight flight.
 	 * @param LaunchLocation Start location of the rocket.
@@ -197,13 +222,11 @@ public:
 	                            const FVector& TargetLocation,
 	                            const float ProjectileSpeed,
 	                            const FRocketWeaponSettings& RocketSettings);
-
 	void SetupVerticalRocketLaunch(const FVector& LaunchLocation,
 	                               const FVector& ApexLocation,
 	                               const FVector& TargetLocation,
 	                               const float ProjectileSpeed,
 	                               const FVerticalRocketWeaponSettings& VerticalRocketSettings);
-
 	/**
 	 * @brief Starts along the fire socket direction, then redirects once the configured height is reached.
 	 * @param LaunchLocation World-space socket location.
@@ -218,7 +241,6 @@ public:
 		const FVector& TargetLocation,
 		float ProjectileSpeed,
 		const FRailwayCannonWeaponSettings& RailwayCannonSettings);
-
 	/**
 	 * @brief Runs the rocket straight along its rail without gravity, then flies a ballistic arc that leaves in the
 	 * rail's direction and lands on the target; uses SetupArcedLaunch from the rail exit when no such arc exists.
@@ -234,7 +256,6 @@ public:
 		const FVector& TargetLocation,
 		const float ProjectileSpeed,
 		const FRailRocketWeaponSettings& RailRocketSettings);
-
 	/**
 	 * @brief Starts actor-target homing after the pooled projectile was initialized with normal damage data.
 	 * @param LaunchLocation Initial missile location from the selected rocket socket.
@@ -248,35 +269,28 @@ public:
 	                              const FVector& FallbackTargetLocation,
 	                              float ProjectileSpeed,
 	                              const FHomingMissileWeaponSettings& HomingSettings);
-
 	// Called by abilities using attach rockets to change the mesh on the rocket VFX.
 	void SetupAttachedRocketMesh(UStaticMesh* RocketMesh);
-
 	/**
 	 * @brief Gives a launch without a weapon state (attached rockets) lingering ground fire on impact.
 	 * Call after SetupProjectileForNewLaunch, which resets the ground fire to the owner weapon's (off without owner).
 	 * @param GroundFireSettings Burning ground to leave; disabled settings turn it off.
 	 */
 	void SetGroundFireForLaunch(const FRTSGroundFireSettings& GroundFireSettings);
-
 	// can be called AFTER SetupProjectileForNewLaunch to accelerate the projetile.
 	void ApplyAccelerationFactor(const float Factor, const bool bUseGravityTArch, const float LowestZValue);
 	void SetupTraceChannel(int NewOwningPlayer);
-
 	// Player that fired this projectile (collision filtering, friendly fire on walls).
 	int32 GetOwningPlayer() const { return M_OwningPlayer; }
 	void HandleTimedExplosion();
-
 	// Forces the projectile back into its dormant pooled state immediately.
 	void SetProjectileDormant();
-
 	// What the tank shell trail batcher needs to draw this shell in flight.
 	bool GetIsDrawnByTankShellTrailBatcher() const { return bM_IsDrawnByTankShellTrailBatcher; }
 	const FProjectileVfxSettings& GetProjectileVfxSettings() const { return M_ProjectileVfxSettings; }
 	const FVector& GetLaunchLocation() const { return M_ProjectileSpawn; }
 	// Changes on every launch, so a reused pooled projectile is told apart from its previous flight.
 	uint32 GetLaunchSerial() const { return M_ModuleShotActivationId; }
-
 	/**
 	 * @brief Realistic vehicle balance: a big shell that crushes the armor destroys the vehicle in one hit.
 	 * @param PenAtImpact Armor pen left when the shell hits.
@@ -286,61 +300,45 @@ public:
 	 * @return Whether this hit overmatches (see OvermatchPenToEffectiveArmorRatio in DeveloperSettings.h).
 	 */
 	static bool GetIsArmorOvermatched(float PenAtImpact, float EffectiveArmor, float ShellDamage, float TargetMaxHealth);
-
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
-
-
 	// Invalidates the async timer.
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void BeginDestroy() override;
-
 	// A pooled shell that drops below the kill height goes back to the pool; the engine default would destroy it
 	// and leave its pool slot active forever.
 	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
-
 	// Obtains reference to the projectile movement component.
 	virtual void PostInitializeComponents() override;
-
 	/**
 	 * @brief Uses a lerp with factor of distance travelled / range to find the armor pen at the current distance. 
 	 * @return The armor penetration depending on the distance this projectile travelled.
 	 */
 	float GetArmorPenAtRange();
-
 	/** @param DamageMlt Multiplier for damage mainly used for when projectiles did not fully penetrate; usually set to 1.0f */
 	void OnHitActor(
 		AActor* HitActor,
 		const FVector& HitLocation, const FRotator& HitRotation, const ERTSSurfaceType HitSurface,
 		const float DamageMlt, const FVehicleModuleDamageEvent* ModuleDamageEvent = nullptr);
-
 	virtual void DamageActorWithShrapnel(AActor* HitActor);
 	void ApplyRadixiteDamageBehaviour(AActor* HitActor);
 	float GetRadixiteDamageDurationSeconds() const;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VFX")
 	TMap<EProjectileNiagaraSystem, UNiagaraSystem*> ProjectileNiagaraSystems;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VFX")
 	FString NiagaraShellColorName = TEXT("ShellColor");
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VFX")
 	FString NiagaraShellWidthName = TEXT("ShellWidth");
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VFX")
 	TMap<EWeaponShellType, FLinearColor> ShellColorMap;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VFX")
 	FLinearColor AAShellColor = FLinearColor(0.0f, 0.0f, 1.0f, 1.0f);
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VFX")
 	FString NiagaraRocketMeshName = TEXT("RocketMesh");
-
 private:
 	UPROPERTY()
 	UWeaponStateProjectile* M_ProjectileOwner;
-
 	UPROPERTY()
 	TWeakObjectPtr<UAnimatedTextWidgetPoolManager> M_AnimatedTextWidgetPoolManager;
 	bool GetIsValidWidgetPoolManager() const;
@@ -858,19 +856,21 @@ private:
 	 * @param PlateHit The plate the shell went through.
 	 * @param PenAtImpact Armor pen left when the shell hit.
 	 * @param EffectiveArmor Plate armor after the impact angle.
+	 * @param bOutAmmoDetonation Retains the result of the host roll for replay.
 	 * @param bOutArmorDestroyed Set when the hit overmatched the armor, so the caller shows the armor destroyed text.
 	 * @return The multiplier to apply to the full damage of this hit.
 	 */
 	float GetKineticPenDamageMlt(AActor* HitActor, EArmorPlate PlateHit, float PenAtImpact, float EffectiveArmor,
-	                             bool& bOutArmorDestroyed) const;
+	                             bool& bOutArmorDestroyed, bool& bOutAmmoDetonation) const;
 
 	/**
 	 * @brief Picks how an overmatched tank dies: front hits mix the regular death, an ammo detonation and a fuel
 	 * explosion so several kills in a row look different; side and rear hits play the regular death.
 	 * @param Tank The overmatched tank.
 	 * @param PlateSide Side of the tank the shell went through.
+	 * @return Whether an ammunition explosion actually started.
 	 */
-	static void StartOvermatchDeath(ATankMaster& Tank, EArmorPlateDamageType PlateSide);
+	static bool StartOvermatchDeath(ATankMaster& Tank, EArmorPlateDamageType PlateSide);
 	float GetLethalDamageMlt(const ATankMaster& Tank, float DamageMlt) const;
 
 	/**

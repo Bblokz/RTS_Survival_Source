@@ -1,7 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-
-#include "SquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayerViewsSubsystem.h"
@@ -14,8 +15,8 @@
 #include "BrainComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
-#include "AISquadUnit/AISquadUnit.h"
-#include "AnimSquadUnit/SquadUnitAnimInstance.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AISquadUnit/AISquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "Components/WidgetComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -65,13 +66,12 @@ namespace SquadUnitGroundRecovery
 	constexpr float CapsuleGroundClearanceCm = 2.0f;
 }
 
-static float GetGroundRecoveryOriginHeight(const ASquadUnit& SquadUnit)
+static float GetSoldierGroundRecoveryOriginHeight(const ASquadUnit& SquadUnit)
 {
 	const UCapsuleComponent* Capsule = SquadUnit.GetCapsuleComponent();
 	const float HalfHeight = IsValid(Capsule) ? Capsule->GetScaledCapsuleHalfHeight() : 0.0f;
 	return HalfHeight + SquadUnitGroundRecovery::CapsuleGroundClearanceCm;
 }
-
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSSquadUnitCover, Log, All);
 
@@ -161,7 +161,6 @@ namespace SquadUnitCoverMoveStatics
 	}
 }
 
-
 bool FSquadUnitCoverRuntimeState::GetHasAssignment() const
 {
 	return State != ESquadUnitCoverState::None;
@@ -178,7 +177,6 @@ void FSquadUnitCoverRuntimeState::Reset()
 	UseReason = ESquadUnitCoverUseReason::None;
 	AssignedCoverPoint = FRTSCoverPoint();
 }
-
 
 namespace SquadUnitDeathStatics
 {
@@ -230,7 +228,6 @@ bool ASquadUnit::SetCoverAssignment(
 	{
 		ClearCoverState();
 	}
-
 	M_CoverRuntimeState.AssignedCoverPoint = CoverPoint;
 	M_CoverRuntimeState.UseReason = UseReason;
 	M_CoverRuntimeState.State = ESquadUnitCoverState::Assigned;
@@ -252,14 +249,12 @@ bool ASquadUnit::SetCoverState(const ESquadUnitCoverState NewState)
 		ClearCoverState();
 		return true;
 	}
-
 	if (not M_CoverRuntimeState.GetHasAssignment())
 	{
 		RTSFunctionLibrary::ReportError(
 			"ASquadUnit::SetCoverState cannot advance an unassigned cover state for unit: " + GetName());
 		return false;
 	}
-
 	M_CoverRuntimeState.State = NewState;
 	return true;
 }
@@ -271,6 +266,10 @@ void ASquadUnit::ClearCoverState()
 
 void ASquadUnit::UpdateAutomaticCover(URTSCoverFinderWorldSubsystem& CoverSubsystem)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not IsUnitAlive())
 	{
 		ClearCoverStateInternal(false);
@@ -311,7 +310,6 @@ void ASquadUnit::UpdateAutomaticCover(URTSCoverFinderWorldSubsystem& CoverSubsys
 		LeaveCoverForReason(TEXT("unit may no longer use automatic cover"));
 		return;
 	}
-
 	SyncCoverStateWithAnimation();
 	// A stressed soldier that holds a point neither steps out nor trades it for a better one: his stress
 	// decides what he does there.
@@ -2127,7 +2125,6 @@ bool ASquadUnit::GetIsCoverUsableAgainstTarget(
 		RecordValidatedCoverTarget(&TargetActor, TargetLocation);
 		return true;
 	}
-
 	M_CoverValidatedTarget.Reset();
 	if (not bIsWaitingHidden)
 	{
@@ -2150,6 +2147,10 @@ bool ASquadUnit::GetIsCoverUsableAgainstTarget(
 
 void ASquadUnit::SetOperatedEmplacement(AActor* Emplacement)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	AActor* PreviousEmplacement = M_EmplacementOperation.Emplacement.Get();
 	if (PreviousEmplacement == Emplacement)
 	{
@@ -2858,7 +2859,6 @@ void ASquadUnit::Force_TerminateMovement()
 	TerminateMovementCommand();
 }
 
-
 TObjectPtr<ASquadController> ASquadUnit::GetSquadControllerChecked() const
 {
 	if (not GetIsValidSquadController())
@@ -2924,7 +2924,6 @@ UWeaponState* ASquadUnit::GetWeaponState() const
 	{
 		return nullptr;
 	}
-
 	TArray<UWeaponState*> Weapons = M_InfantryWeapon->GetWeapons();
 	if (Weapons.Num() == 0 || !IsValid(Weapons[0]))
 	{
@@ -2932,7 +2931,6 @@ UWeaponState* ASquadUnit::GetWeaponState() const
 	}
 	return Weapons[0];
 }
-
 
 bool ASquadUnit::GetHasSecondaryWeapon(bool& OutIsSecondaryWpCompValid)
 {
@@ -2947,50 +2945,7 @@ bool ASquadUnit::GetHasSecondaryWeapon(bool& OutIsSecondaryWpCompValid)
 	return M_SecondaryWeapon->GetHasSecondaryWeapon();
 }
 
-void ASquadUnit::OnSpecificTargetInRange()
-{
-	if (M_ActiveCommand == EAbilityID::IdNoAbility_MoveCloserToTarget)
-	{
-		// Unit was moving closer now no longer needs to be.
-		StopMovementAndClearPath();
-		RestoreCombatAbilityAfterRangeClosing();
-		Debug_Weapons("Was in range but now close enough: resume combat", FColor::Red);
-	}
-}
-
-void ASquadUnit::OnSpecificTargetOutOfRange(const FVector& TargetLocation)
-{
-	if (not GetIsValidSquadController())
-	{
-		return;
-	}
-	// Is already moving closer?
-	if (M_ActiveCommand == EAbilityID::IdNoAbility_MoveCloserToTarget)
-	{
-		Debug_Weapons("Unit is already moving closer to target, waiting...", FColor::Red);
-		return;
-	}
-	const bool bIsCombatCommand = M_ActiveCommand == EAbilityID::IdAttack ||
-		M_ActiveCommand == EAbilityID::IdAttackGround;
-	if (not bIsCombatCommand)
-	{
-		return;
-	}
-	// If one unit is out of range; notify the squad controller to move the full squad closer.
-	M_SquadController->OnSquadUnitOutOfRange(TargetLocation, M_ActiveCommand);
-}
-
-void ASquadUnit::OnSpecificTargetDestroyedOrInvisible()
-{
-	if (M_ActiveCommand == EAbilityID::IdNoAbility_MoveCloserToTarget)
-	{
-		StopMovementAndClearPath();
-		RestoreCombatAbilityAfterRangeClosing();
-	}
-	OnCommandComplete();
-}
-
-
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit_OnSpecificTargetInRange.inl"
 ERTSNavAgents ASquadUnit::GetRTSNavAgentType() const
 {
 	return NavAgentType;
@@ -3006,29 +2961,42 @@ void ASquadUnit::GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const
 
 void ASquadUnit::OnWeaponKilledTarget(AActor* KilledActor) const
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (GetIsValidSquadController())
 	{
 		M_SquadController->OnSquadUnitKilledActor(KilledActor);
 	}
-
 	if (not GetIsValidSpatialVoiceLinePlayer())
 	{
 		return;
 	}
-
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not FRTSPlayerStates::IsLocalPlayer(this, OwningPlayer))
+	{
+		FRTSNetEventNotes::NotePlayerNotice(OwningPlayer, ERTSNetNoticeKind::Spatial,
+			uint8(ERTSVoiceLine::EnemyDestroyed), this);
+		return;
+	}
 	if (GetIsSelected())
 	{
 		// If selected; Queue the voice line to play over radio.
 		SpatialVoiceLinePlayer->PlayVoiceLineOverRadio(ERTSVoiceLine::EnemyDestroyed, false, true);
 		return;
 	}
-
 	// If not selected; play the voice line spatial. Stop any other spatial audio.
 	SpatialVoiceLinePlayer->PlaySpatialVoiceLine(ERTSVoiceLine::EnemyDestroyed, GetActorLocation(), false);
 }
 
 void ASquadUnit::OnWeaponFire()
 {
+	// A replay can outlive the squad. Never feed an animation back into the patrol/attack orders.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		PlaySpatialVoiceLine(ERTSVoiceLine::Fire, true);
+		return;
+	}
 	if (GetIsValidRTSComponent())
 	{
 		RTSComponent->SetUnitInCombat(true);
@@ -3097,7 +3065,7 @@ void ASquadUnit::BeginPlay()
 	// A spawn point set under the terrain (or a squad grid point under a hill) starts the unit inside the landscape,
 	// where it falls through the world: one trace now instead of any check later.
 	// The origin is the capsule centre, so any depth under the surface already means the soldier is inside it.
-	FRTSUnitGroundRecovery::TryLiftOutOfLandscape(*this, GetGroundRecoveryOriginHeight(*this), 0.0f);
+	FRTSUnitGroundRecovery::TryLiftOutOfLandscape(*this, GetSoldierGroundRecoveryOriginHeight(*this), 0.0f);
 	BeginPlay_SetPhysicalMaterials();
 	// Find the child weapon actor component.
 	BeginPlay_SetupChildActorWeaponComp();
@@ -3120,7 +3088,6 @@ void ASquadUnit::BeginPlay()
 		}
 	}
 }
-
 
 void ASquadUnit::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
@@ -3207,7 +3174,6 @@ void ASquadUnit::OnSquadSpawned(const bool bSetDisabled, const float TimeNotSele
 
 	OnSquadUnitSpawned_SetEnabled(TimeNotSelectable, SquadUnitLocation);
 }
-
 
 void ASquadUnit::HoldHiddenForTraining()
 {
@@ -3552,7 +3518,6 @@ void ASquadUnit::MoveToAndBindOnCompleted(const FVector& MoveToLocation, const b
 	{
 		M_RangeClosingRequestID = M_AISquadUnit->GetCurrentMoveRequestID();
 	}
-
 	if (!M_AISquadUnit->ReceiveMoveCompleted.IsAlreadyBound(this, &ASquadUnit::OnMoveCompleted))
 	{
 		M_AISquadUnit->ReceiveMoveCompleted.AddDynamic(this, &ASquadUnit::OnMoveCompleted);
@@ -3572,30 +3537,24 @@ void ASquadUnit::MoveToActorAndBindOnCompleted(
 		                           EPathFollowingRequestResult::Type::Failed);
 		return;
 	}
-
 	// Clear any existing movement/delegates
 	StopMovementAndClearPath();
-
 	// Remember which ability we're performing so OnMoveCompleted can branch on it
 	M_ActiveCommand = AbilityToMoveFor;
-
 	// Build the move request toward an actor (which will auto-update if the actor moves)
 	constexpr bool bAllowPartialPath = true;
 	const FAIMoveRequest MoveRequest = CreateMoveToActorRequest(
 		TargetActor, AcceptanceRadius, bAllowPartialPath);
-
 	// Issue the request and grab the generated path (optional)
 	FNavPathSharedPtr OutPath;
 	const EPathFollowingRequestResult::Type Result =
 		M_AISquadUnit->MoveTo(MoveRequest, &OutPath);
-
 	if (Result != EPathFollowingRequestResult::RequestSuccessful)
 	{
 		OnMoveToActorRequestFailed(
 			TargetActor, AbilityToMoveFor, false, Result);
 		return;
 	}
-
 	// Bind our standard completion handler
 	if (!M_AISquadUnit->ReceiveMoveCompleted.IsAlreadyBound(this, &ASquadUnit::OnMoveCompleted))
 	{
@@ -3603,9 +3562,12 @@ void ASquadUnit::MoveToActorAndBindOnCompleted(
 	}
 }
 
-
 void ASquadUnit::ExecuteAttackCommand(AActor* TargetActor, const bool bIsAutonomousOrder)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_TargetActor = TargetActor;
 	bM_IsAttackOrderAutonomous = bIsAutonomousOrder;
 	M_ActiveCommand = EAbilityID::IdAttack;
@@ -3619,6 +3581,10 @@ void ASquadUnit::ExecuteAttackCommand(AActor* TargetActor, const bool bIsAutonom
 
 void ASquadUnit::ExecuteAttackGroundCommand(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_ActiveCommand = EAbilityID::IdAttackGround;
 	M_CombatAbilityBeforeRangeClosing = EAbilityID::IdAttackGround;
 	M_RangeClosingRequestID = FAIRequestID::InvalidRequest;
@@ -3637,6 +3603,10 @@ void ASquadUnit::ExecuteAttackGroundCommand(const FVector& TargetLocation)
 
 bool ASquadUnit::TryGiveAttackGroundToEmplacement(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return false;
+	}
 	ARTSTrenchModification* TrenchPosition = GetOperatedTrenchPosition();
 	if (not IsValid(TrenchPosition))
 	{
@@ -3674,6 +3644,10 @@ bool ASquadUnit::GetActiveAttackGroundLocation(FVector& OutGroundLocation) const
 
 void ASquadUnit::TerminateAttackGroundCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_EmplacementOperation.bIsRefusedForAttackGroundOrder = false;
 	if (ARTSTrenchModification* TrenchPosition = GetOperatedTrenchPosition())
 	{
@@ -3697,6 +3671,10 @@ void ASquadUnit::TerminateAttackGroundCommand()
 
 void ASquadUnit::TerminateAttackCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (M_ActiveCommand == EAbilityID::IdNoAbility_MoveCloserToTarget)
 	{
 		// Unit was moving closer to target.
@@ -3953,6 +3931,10 @@ bool ASquadUnit::RedirectMarch(const FVector& NewMarchToLocation)
 
 void ASquadUnit::ExecuteSwitchWeapon()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	bool bValidSecondaryWeapon = false;
 	if (!GetHasSecondaryWeapon(bValidSecondaryWeapon) || !bValidSecondaryWeapon)
 	{
@@ -3966,7 +3948,6 @@ void ASquadUnit::ExecuteSwitchWeapon()
 	{
 		return;
 	}
-
 	// Start weapon switch sequence.
 	bM_IsSwitchingWeapon = true;
 	M_ActiveCommand = EAbilityID::IdSwitchWeapon;
@@ -3987,7 +3968,6 @@ void ASquadUnit::ExecuteSwitchWeapon()
 			                                   SecondaryWeaponClass));
 	}
 }
-
 
 void ASquadUnit::TerminateSwitchWeapon()
 {
@@ -4081,7 +4061,6 @@ bool ASquadUnit::GetIsValidAISquadUnit()
 	return (GetAISquadUnitChecked() != nullptr);
 }
 
-
 bool ASquadUnit::GetIsValidSecondaryWeapon()
 {
 	// check for valid otherwise attempt to find component on squad unit.
@@ -4135,7 +4114,6 @@ void ASquadUnit::TerminatePickupWeapon()
 	// Stop any movement towards the weapon item.
 	// Also unbinds the OnMoveCompleted function.
 	StopMovementAndClearPath();
-
 	M_ActiveCommand = EAbilityID::IdIdle;
 }
 
@@ -4145,55 +4123,46 @@ bool ASquadUnit::SwapWeaponsWithUnit(ASquadUnit* OtherUnit)
 	{
 		return false;
 	}
-
 	if (not GetIsValidChildWeaponActor())
 	{
 		return false;
 	}
-
 	if (not OtherUnit->GetIsValidChildWeaponActor())
 	{
 		return false;
 	}
-
 	UChildActorComponent* OtherChildWeapon = OtherUnit->M_ChildWeaponComp;
-
 	const TSubclassOf<AActor> ThisWeaponClass = M_ChildWeaponComp->GetChildActorClass();
 	const TSubclassOf<AActor> OtherWeaponClass = OtherChildWeapon->GetChildActorClass();
-
 	M_ChildWeaponComp->DestroyChildActor();
 	OtherChildWeapon->DestroyChildActor();
-
 	M_ChildWeaponComp->SetChildActorClass(OtherWeaponClass);
 	M_ChildWeaponComp->CreateChildActor();
-
 	OtherChildWeapon->SetChildActorClass(ThisWeaponClass);
 	OtherChildWeapon->CreateChildActor();
-
 	SetupSwappedWeapon(Cast<AInfantryWeaponMaster>(M_ChildWeaponComp->GetChildActor()));
 	OtherUnit->SetupSwappedWeapon(Cast<AInfantryWeaponMaster>(OtherChildWeapon->GetChildActor()));
-
 	return GetIsValidWeapon() && OtherUnit->GetIsValidWeapon();
 }
 
 void ASquadUnit::SetupSwappedWeapon(AInfantryWeaponMaster* NewWeapon)
 {
 	SetupWeapon(NewWeapon);
-
 	if (not IsValid(NewWeapon))
 	{
 		return;
 	}
-
 	NewWeapon->SetupOwner(this);
-
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		NetCopy_CacheWeapon();
+		NetCopy_NoteWeapon();
+	}
 	if (IsValid(RTSComponent))
 	{
 		NewWeapon->SetOwningPlayer(RTSComponent->GetOwningPlayer());
 	}
-
 	NewWeapon->DisableWeaponSearch(true);
-
 	if (GetIsValidAnimBpSquadUnit())
 	{
 		AnimBp_SquadUnit->SetWeaponAimOffset(NewWeapon->GetAimOffsetType());
@@ -4203,13 +4172,22 @@ void ASquadUnit::SetupSwappedWeapon(AInfantryWeaponMaster* NewWeapon)
 
 void ASquadUnit::SetWeaponToAutoEngageTargets(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		if (FRTSNetRole::BlockAutoEngage(*this))
+		{
+			return;
+		}
+#if RTS_WITH_MAP_TESTS
+		FRTSNetRole::AuditFireBody(GetWorld());
+#endif
+	}
 	if (not GetIsValidWeapon())
 	{
 		return;
 	}
 	M_InfantryWeapon->SetAutoEngageTargets(bUseLastTarget);
 }
-
 
 void ASquadUnit::StartPickupWeapon(AWeaponPickup* TargetWeaponItem)
 {
@@ -4262,7 +4240,6 @@ bool ASquadUnit::GetHasValidRepairComp() const
 {
 	return IsValid(M_RepairComponent);
 }
-
 
 void ASquadUnit::OnSecondaryWeaponLoaded(
 	const EWeaponName NewWeaponName,
@@ -4326,7 +4303,6 @@ void ASquadUnit::OnSecondaryWeapon_SpawnAndInitializeNewWeapon(
 {
 	M_ChildWeaponComp->SetChildActorClass(NewWeaponClass.Get());
 	M_ChildWeaponComp->CreateChildActor();
-
 	if (not IsValid(M_ChildWeaponComp->GetChildActor()))
 	{
 		return;
@@ -4339,12 +4315,16 @@ void ASquadUnit::OnSecondaryWeapon_SpawnAndInitializeNewWeapon(
 		return;
 	}
 	M_InfantryWeapon->SetupOwner(this);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		NetCopy_CacheWeapon();
+		NetCopy_NoteWeapon();
+	}
 	M_InfantryWeapon->SetOwningPlayer(RTSComponent->GetOwningPlayer());
 	M_InfantryWeapon->DisableWeaponSearch(true);
 	ApplyCurrentCoverWeaponState();
 	AnimBp_SquadUnit->SetWeaponAimOffset(M_InfantryWeapon->GetAimOffsetType());
 	AnimBp_SquadUnit->PlaySwitchWeaponMontage(M_InfantryWeapon->GetAimOffsetType());
-
 	// Bind a lambda to call OnSwitchWeaponCompleted after 1 second.
 	TWeakObjectPtr<ASquadUnit> SquadUnitWeak = this;
 	FTimerDelegate TimerDelSwitchWeapon;
@@ -4362,9 +4342,12 @@ void ASquadUnit::OnSecondaryWeapon_SpawnAndInitializeNewWeapon(
 	}
 }
 
-
 void ASquadUnit::OnSwitchWeaponCompleted()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	bM_IsSwitchingWeapon = false;
 	if (not GetIsValidWeapon())
 	{
@@ -4409,7 +4392,6 @@ void ASquadUnit::AttachEffectAtEquipmentMesh(UNiagaraSystem* Effect, const FName
 		M_ScavengeEquipmentEffect = ScavengeEffect;
 	}
 }
-
 
 void ASquadUnit::OnMoveCompleted(FAIRequestID RequestID, EPathFollowingResult::Type Result)
 {
@@ -4573,6 +4555,10 @@ void ASquadUnit::OnMoveCompleted_Capture() const
 
 void ASquadUnit::OnMoveCompleted_MoveCloserToTarget()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// Moved closer to target, still attacking.
 	RestoreCombatAbilityAfterRangeClosing();
 	Debug_Weapons("Unit Finished moving closer to target", FColor::Purple);
@@ -4594,7 +4580,6 @@ void ASquadUnit::DetermineDeathVoiceLine()
 		SpatialVoiceLinePlayer->PlaySpatialVoiceLine(ERTSVoiceLine::UnitDies, GetActorLocation(), true);
 	}
 }
-
 
 void ASquadUnit::BeginPlay_SetupSelectionHealthCompCollision() const
 {
@@ -4682,12 +4667,10 @@ void ASquadUnit::BeginPlay_BindSelectionFunctions()
 			"ASquadUnit::BeginPlay_BindSelectionFunctions");
 		return;
 	}
-
 	if (not GetIsValidAnimBpSquadUnit())
 	{
 		return;
 	}
-
 	AnimBp_SquadUnit->BindSelectionFunctions(SelectionComponent);
 }
 
@@ -4703,13 +4686,11 @@ void ASquadUnit::TerminateScavenging()
 	}
 	M_ScavengeEquipmentMesh = nullptr;
 	M_ScavengeEquipmentEffect = nullptr;
-
 	// Re-enable weapon systems, after it was hidden by the scavenger equipment.
-	if (IsValid(M_InfantryWeapon))
+	if (not FRTSNetRole::GetIsConnectedClient(*this) && IsValid(M_InfantryWeapon))
 	{
 		M_InfantryWeapon->SetAutoEngageTargets(true);
 	}
-
 	// Reset animations
 	if (GetIsValidAnimBpSquadUnit())
 	{
@@ -4718,23 +4699,23 @@ void ASquadUnit::TerminateScavenging()
 			AnimBp_SquadUnit->StopAllMontages();
 		}
 	}
-
 	// Important to do this after checking whether the squad unit was patrolling.
 	if (GetHasValidScavengerComp())
 	{
 		M_ScavengerComponent->TerminateScavenging();
 	}
-
 	// Important to do this after the scavenging component has reset to stop the patrol flag.
 	// Also unbinds the OnMoveCompleted function.
 	StopMovementAndClearPath();
-
 	M_ActiveCommand = EAbilityID::IdIdle;
 }
 
-
 void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_SquadUnit_UnitDies);
 	if (not IsUnitAlive())
 	{
@@ -4754,35 +4735,31 @@ void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 		M_CoverApproachMove.bReplacedMoveCommandWalk = false;
 		ClearCoverState();
 	}
-
 	if (IsValid(M_MedicComponent))
 	{
 		// Lets go of its patient, and of its part of a heal order, while the unit still belongs to its squad.
 		M_MedicComponent->OnOwnerDied();
 	}
-
 	SetUnitDying();
 	const bool bUseCrouchedDeathMontage = DeathType != ERTSDeathType::Scavenging &&
 		UnitDies_GetShouldUseCrouchedDeathMontage();
-
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		NetCopy_NoteDeath(DeathType, bUseCrouchedDeathMontage);
+	}
 	// Check if the no vl on death flag is set, if not determine and play death voice line.
 	if (DeathType != ERTSDeathType::Scavenging && not bM_NoDeathVoiceLineOnDeath)
 	{
 		DetermineDeathVoiceLine();
 	}
-
 	bool bIsSelected = false;
 	EAbilityID UnfinishedCommand = EAbilityID::IdIdle;
-
 	// Update selection state and take the active command off the unit.
 	UnitDies_HandleSelectionAndCommand(bIsSelected, UnfinishedCommand);
-
 	// Inform the squad controller that this unit has died, then report the command it did not finish.
 	UnitDies_RemoveFromSquadController(bIsSelected, DeathType, UnfinishedCommand);
-
 	// Notify the animation instance (unbind selection delegates etc.).
 	UnitDies_NotifyAnimInstance();
-
 	if (DeathType != ERTSDeathType::Scavenging)
 	{
 		// The weapon must stop participating in combat immediately; the body montage plays before ragdoll.
@@ -4794,19 +4771,14 @@ void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 		SetActorHiddenInGame(true);
 	}
 	M_InfantryWeapon = nullptr;
-
-
 	// Remove the unit from its AI controller.
 	UnitDies_RemoveFromAIController();
-
 	// Clean up timers, health bar, collision and deregister from the game state.
 	UnitDies_CleanupComponents();
-
 	{
 		QUICK_SCOPE_CYCLE_COUNTER(STAT_SquadUnit_OnUnitDiesBroadcast);
 		OnUnitDies.Broadcast();
 	}
-
 	if (DeathType == ERTSDeathType::Scavenging)
 	{
 		UnitDies_ScheduleDestruction();
@@ -4825,7 +4797,6 @@ void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 	}
 	UnitDies_StartDeathSequence(bUseCrouchedDeathMontage);
 }
-
 
 void ASquadUnit::UnitDies_HandleSelectionAndCommand(bool& OutIsSelected, EAbilityID& OutUnfinishedCommand)
 {
@@ -4893,7 +4864,6 @@ bool ASquadUnit::UnitDies_GetShouldUseCrouchedDeathMontage() const
 				TeamWeaponSquadSubtype);
 		}
 	}
-
 	return AnimBp_SquadUnit->GetShouldUseCrouchedDeathMontage(
 		bIsTeamWeaponOperator,
 		TeamWeaponSquadSubtype);
@@ -4907,10 +4877,8 @@ void ASquadUnit::UnitDies_StartDeathSequence(const bool bUseCrouchedDeathMontage
 		UnitDies_OnDeathMontageFinished();
 		return;
 	}
-
 	FOnSquadUnitDeathMontageFinished CompletionDelegate;
 	CompletionDelegate.BindUObject(this, &ASquadUnit::UnitDies_OnDeathMontageFinished);
-
 	float ExpectedDuration = 0.0f;
 	if (not AnimBp_SquadUnit->PlayDeathMontage(
 		bUseCrouchedDeathMontage,
@@ -4920,7 +4888,6 @@ void ASquadUnit::UnitDies_StartDeathSequence(const bool bUseCrouchedDeathMontage
 		UnitDies_OnDeathMontageFinished();
 		return;
 	}
-
 	UnitDies_ScheduleDeathMontageTransition(ExpectedDuration);
 }
 
@@ -4931,20 +4898,17 @@ void ASquadUnit::UnitDies_OnDeathMontageFinished()
 		return;
 	}
 	bM_HasCompletedDeathMontage = true;
-
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_DeathTimerHandle);
 	}
-
 	if (not M_RagdollSettings.GetCanRagdoll(GetMesh()) || not UnitDies_GetFitsRagdollBudget())
 	{
 		// The montage ends lying down, so a battlefield corpse in a random pose can take the soldier's place.
 		UnitDies_TryLeaveCorpse();
-		Destroy();
+		UnitDies_EndActor();
 		return;
 	}
-
 	const FVector InheritedVelocity = GetVelocity();
 	UnitDies_ReleaseBodyForRagdoll();
 	UnitDies_SetCountsAsSimulatingRagdoll(true);
@@ -5018,7 +4982,7 @@ void ASquadUnit::UnitDies_StartCorpseSink()
 	// A battlefield corpse takes the body's place, so the soldier can go at once.
 	if (not IsValid(World) || M_RagdollSettings.CorpseSinkSeconds <= KINDA_SMALL_NUMBER || UnitDies_TryLeaveCorpse())
 	{
-		Destroy();
+		UnitDies_EndActor();
 		return;
 	}
 	M_CorpseSinkSecondsLeft = M_RagdollSettings.CorpseSinkSeconds;
@@ -5053,7 +5017,7 @@ void ASquadUnit::UnitDies_TickCorpseSink()
 	USkeletalMeshComponent* MeshComponent = GetMesh();
 	if (M_CorpseSinkSecondsLeft <= 0.f || not IsValid(MeshComponent))
 	{
-		Destroy();
+		UnitDies_EndActor();
 		return;
 	}
 	const float SinkPerTick = M_RagdollSettings.CorpseSinkDepthCm * SquadUnitDeathStatics::CorpseSinkInterval
@@ -5069,7 +5033,6 @@ void ASquadUnit::UnitDies_ScheduleDeathMontageTransition(const float MontageDura
 		UnitDies_OnDeathMontageFinished();
 		return;
 	}
-
 	constexpr float DeathMontageCompletionFraction = 0.95f;
 	const float TransitionDelay = FMath::Max(
 		MontageDuration * DeathMontageCompletionFraction,
@@ -5118,13 +5081,11 @@ void ASquadUnit::UnitDies_CleanupComponents()
 		World->GetTimerManager().ClearTimer(M_DeathTimerHandle);
 		World->GetTimerManager().ClearTimer(M_SpawnSelectionTimerHandle);
 	}
-
 	if (IsValid(HealthComponent))
 	{
 		QUICK_SCOPE_CYCLE_COUNTER(STAT_SquadUnit_UnitDies_HideHealthBar);
 		HealthComponent->MakeHealthBarInvisible();
 	}
-
 	if (USkeletalMeshComponent* MeshComponent = GetMesh())
 	{
 		if (not M_RagdollSettings.bIsRagdollActive)
@@ -5133,14 +5094,12 @@ void ASquadUnit::UnitDies_CleanupComponents()
 			MeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
 	}
-
 	if (IsValid(RTSComponent))
 	{
 		QUICK_SCOPE_CYCLE_COUNTER(STAT_SquadUnit_UnitDies_DeregisterFromGameState);
 		RTSComponent->DeregisterFromGameState();
 	}
 }
-
 
 void ASquadUnit::UnitDies_ScheduleDestruction()
 {
@@ -5149,28 +5108,23 @@ void ASquadUnit::UnitDies_ScheduleDestruction()
 	{
 		return;
 	}
-
 	const float ClampedTimeTillDeath = FMath::Max(M_RagdollSettings.TimeTillDeath, 0.0f);
 	if (ClampedTimeTillDeath <= KINDA_SMALL_NUMBER)
 	{
-		Destroy();
+		UnitDies_EndActor();
 		return;
 	}
-
 	FTimerDelegate DeathDelegate;
 	TWeakObjectPtr<ASquadUnit> SquadUnitWeak = this;
-
 	DeathDelegate.BindLambda([SquadUnitWeak]()
 	{
 		if (not SquadUnitWeak.IsValid())
 		{
 			return;
 		}
-
 		ASquadUnit* SquadUnit = SquadUnitWeak.Get();
-		SquadUnit->Destroy();
+		SquadUnit->UnitDies_EndActor();
 	});
-
 	World->GetTimerManager().SetTimer(M_DeathTimerHandle, DeathDelegate, ClampedTimeTillDeath, false);
 }
 
@@ -5195,7 +5149,6 @@ void ASquadUnit::PrepareForRangeClosingMovement(const EAbilityID MovementAbility
 	{
 		return;
 	}
-
 	EAbilityID CombatAbility = M_ActiveCommand;
 	if (GetIsValidSquadController())
 	{
@@ -5209,7 +5162,6 @@ void ASquadUnit::PrepareForRangeClosingMovement(const EAbilityID MovementAbility
 			}
 		}
 	}
-
 	if (CombatAbility == EAbilityID::IdAttack || CombatAbility == EAbilityID::IdAttackGround)
 	{
 		M_CombatAbilityBeforeRangeClosing = CombatAbility;
@@ -5342,7 +5294,6 @@ FAIMoveRequest ASquadUnit::CreateMoveToActorRequest(AActor* GoalActor, const flo
 	return MoveRequest;
 }
 
-
 void ASquadUnit::OnScavengeStart(UStaticMesh* ScavengeEquipment, const FName ScavengeSocketName,
                                  float TotalScavengeTime,
                                  const TObjectPtr<AScavengeableObject>
@@ -5403,7 +5354,6 @@ void ASquadUnit::OnScavengeStart_SetupScavengeEquipmentMesh(UStaticMesh* Scaveng
 	}
 }
 
-
 void ASquadUnit::OnCommandComplete()
 {
 	if (GetIsValidSquadController())
@@ -5457,6 +5407,10 @@ void ASquadUnit::BeginPlay_SetupChildActorWeaponComp()
 		if (ChildActorClass->IsChildOf(AInfantryWeaponMaster::StaticClass()))
 		{
 			SetupWeapon(Cast<AInfantryWeaponMaster>(ChildActorComponent->GetChildActor()));
+			if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+			{
+				NetCopy_CacheWeapon();
+			}
 			M_ChildWeaponComp = ChildActorComponent;
 			break;
 		}
@@ -5469,6 +5423,11 @@ void ASquadUnit::BeginPlay_SetupChildActorWeaponComp()
 
 void ASquadUnit::UpdateAnimationStateFromVelocity()
 {
+	if (bM_IsHostDrivenPuppet && NetCopy_IsSeated() && FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// A last in-flight keyframe must not move the attached body off the socket.
+		NetCopy_UpdateSeat();
+	}
 	// Silent: a unit whose animation instance is not set up yet has nothing to update.
 	if (not IsValid(AnimBp_SquadUnit))
 	{
@@ -5476,7 +5435,6 @@ void ASquadUnit::UpdateAnimationStateFromVelocity()
 	}
 	AnimBp_SquadUnit->UpdateAnimState(GetVelocity());
 }
-
 
 bool ASquadUnit::EnsureRepairComponentIsValid() const
 {
@@ -5537,7 +5495,7 @@ void ASquadUnit::FellOutOfWorld(const UDamageType& DamageType)
 	}
 	const FVector FallLocation = GetActorLocation();
 	if (M_FellOutOfWorldRecoveries < SquadUnitGroundRecovery::MaxFellOutOfWorldRecoveries
-		&& FRTSUnitGroundRecovery::TryPlaceBackOnGround(*this, GetGroundRecoveryOriginHeight(*this)))
+		&& FRTSUnitGroundRecovery::TryPlaceBackOnGround(*this, GetSoldierGroundRecoveryOriginHeight(*this)))
 	{
 		++M_FellOutOfWorldRecoveries;
 		if (UCharacterMovementComponent* CharacterMovementComponent = GetCharacterMovement())

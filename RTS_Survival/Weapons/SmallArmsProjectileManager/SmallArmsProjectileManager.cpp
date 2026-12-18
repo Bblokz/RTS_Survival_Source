@@ -1,7 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "SmallArmsProjectileManager.h"
+#include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraDataInterfaceArrayFunctionLibrary.h"
@@ -9,9 +9,9 @@
 #include "RTS_Survival/Audio/BulletFlyBy/BulletFlyByAudioSubsystem.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSCameraShakeSubsystem.h"
-#include "MuzzleVfx/SmallArmsMuzzleVfxBatcher.h"
-#include "TraceImpactVfx/TraceImpactVfxBatcher.h"
-#include "TankShellTrail/TankShellTrailBatcher.h"
+#include "RTS_Survival/Weapons/SmallArmsProjectileManager/MuzzleVfx/SmallArmsMuzzleVfxBatcher.h"
+#include "RTS_Survival/Weapons/SmallArmsProjectileManager/TraceImpactVfx/TraceImpactVfxBatcher.h"
+#include "RTS_Survival/Weapons/SmallArmsProjectileManager/TankShellTrail/TankShellTrailBatcher.h"
 #include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/AircraftStrafeImpactBatcher.h"
 
 namespace SmallArmsProjectileManagerPrivate
@@ -143,6 +143,10 @@ void ASmallArmsProjectileManager::InitProjectileManager(UNiagaraSystem* Projecti
 void ASmallArmsProjectileManager::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (M_NetFlights)
+	{
+		NetCopy_AdvanceFlights();
+	}
 	UpdateProjectiles();
 	Debug_AmountProjectilesActive();
 }

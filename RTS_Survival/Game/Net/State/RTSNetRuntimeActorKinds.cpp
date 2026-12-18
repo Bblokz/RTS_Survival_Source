@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetRuntimeActorKinds.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorKinds.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
 
 
@@ -84,10 +85,12 @@ namespace RTSNetRuntimeActorKindsPrivate
 		FRTSNetComponentLookWire::Write(Looks, OutState.Extra);
 	}
 
-	bool ApplyLooks(AActor& Copy, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorApplyContext& Context)
+	bool ApplyLooks(AActor& Copy, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorApplyContext& Context, const bool bDressed = false)
 	{
 		TArray<FRTSNetComponentLook> Looks;
-		if (not FRTSNetComponentLookWire::TryRead(State.Extra.GetData(), State.Extra.Num(), Looks))
+		FRTSNetDressingBlock Block;
+		const int32 Size = bDressed ? FRTSNetWreckWire::Read(State.Extra, Block) : State.Extra.Num();
+		if (Size <= 0 || not FRTSNetComponentLookWire::TryRead(State.Extra.GetData(), Size, Looks))
 		{
 			// Bytes that are no looks: nothing to wait for.
 			return true;
@@ -141,6 +144,7 @@ namespace RTSNetRuntimeActorKindsPrivate
 			FRTSNetUnitId Number;
 			Number.Value = CollectionNumber;
 			OutState.Extra.Append(NumberBytes, FRTSNetUnitIdWire::Write(Number, NumberBytes));
+			Wreck.NetAppendCrashSource(OutState.Extra);
 		}
 		// Carried by the falling aircraft until it lets its last piece go.
 		OutState.bIsMoving = Wreck.GetHasHeldPieces();
@@ -168,12 +172,18 @@ namespace RTSNetRuntimeActorKindsPrivate
 			if (State.bIsMoving)
 			{
 				Copy.StartCarried(Collection, WreckCopyLifeSeconds, 0.f);
+				Copy.NetCopy_BindCrashSource(State.Extra);
 				return true;
 			}
 			Copy.BreakUp(Collection, FVector::ZeroVector, 0.f, WreckCopyScatterSpeed, WreckCopyLifeSeconds);
 			return true;
 		}
-		if (State.bIsMoving || not Copy.GetHasHeldPieces())
+		if (State.bIsMoving)
+		{
+			Copy.NetCopy_BindCrashSource(State.Extra);
+			return true;
+		}
+		if (not Copy.GetHasHeldPieces())
 		{
 			return true;
 		}
@@ -328,6 +338,7 @@ double FRTSNetRuntimeActorKinds::ReadState(const AActor& Actor, const ERTSNetRun
 		}
 	case ERTSNetRuntimeActorKind::Remnant:
 		WriteLooks(Actor, false, Context, OutState);
+		OutState.Status = FRTSNetWreckWire::Append(Actor, OutState.Extra) ? 1 : 0;
 		OutState.bIsMoving = Context.AgeSeconds < RemnantSettleSeconds;
 		return OutState.bIsMoving ? RemnantReadSeconds : 0.0;
 	case ERTSNetRuntimeActorKind::AircraftWreck:
@@ -433,6 +444,8 @@ bool FRTSNetRuntimeActorKinds::ApplyState(AActor& Copy, const ERTSNetRuntimeActo
 		}
 	case ERTSNetRuntimeActorKind::StandaloneTurret:
 		return true;
+	case ERTSNetRuntimeActorKind::Remnant:
+		return ApplyLooks(Copy, State, Context, State.Status == 1);
 	default:
 		return ApplyLooks(Copy, State, Context);
 	}

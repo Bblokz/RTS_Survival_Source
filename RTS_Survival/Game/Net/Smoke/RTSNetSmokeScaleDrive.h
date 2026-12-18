@@ -33,6 +33,8 @@ namespace RTSNetSmoke
 	 * @brief Call every frame of the running stage, on both sides. Without the switch it costs one test.
 	 * @param NowSeconds FPlatformTime::Seconds(); the same clock in both processes of one PC.
 	 */
+	bool StandaloneFight();
+	bool TickStandaloneFight(UWorld* World);
 	void TickScaleDrive(UWorld* World, bool bIsHost, double NowSeconds);
 }
 

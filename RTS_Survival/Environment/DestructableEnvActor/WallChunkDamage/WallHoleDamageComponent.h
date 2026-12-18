@@ -4,8 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "WallDamageShared.h"
-#include "WallHoleField.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallDamageShared.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleField.h"
 
 #include "WallHoleDamageComponent.generated.h"
 
@@ -375,7 +375,65 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="WallHoles|PassThrough")
 	bool bLetShellsPassThrough = false;
 
+public:
+	/** @brief Keep damage beyond the first world record independently recoverable.
+	 * @param Bytes Page data or one changed hole.
+	 * @param bDelta True for a single change.
+	 * @param bEffects Allow flying fragments.
+	 * @param bOverflow Select the tail starting at hole 150.
+	 */
+	void NetCopy_ApplyHoles(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects, bool bOverflow);
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_ApplyBreaches(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
 private:
+	/** @brief Restore one component without overwriting an independently delivered tail.
+	 * @param Bytes Whole facet.
+	 * @param Offset Next unread byte, advanced on success.
+	 * @param bOverflow Select the second page.
+	 * @return False for incomplete data or an unavailable mesh.
+	 */
+	bool NetReadPage(TConstArrayView<uint8> Bytes, int32& Offset, bool bOverflow);
+	void NetReadCells(TConstArrayView<uint8> Bytes);
+
+	uint16 M_NetBreakVersion = 0;
+
+	uint16 M_NetOverflowVersion = 0;
+	uint16 M_NetBreachVersion = 0;
+	TArray<uint8> M_NetBreachDirections;
+	// Coalesce crossing steps without losing a parked tank's last cut.
+	TArray<int32> M_NetPendingBreaches;
+	FTimerHandle M_NetBreachTimer;
+	void NetFlushBreach();
+	void NetPublishBreach(int32 Index);
+	/** @brief Keep the slot rollover and shot direction together for the presentation.
+	 * @param ChangedIndex Host slot, or INDEX_NONE for repairs.
+	 * @param Direction World shot direction.
+	 * @param bReplaced The oldest slot was recycled.
+	 */
+	void NetNoteHoles(int32 ChangedIndex, const FVector& Direction, bool bReplaced = false);
+	void NetNoteBreach(int32 Index, const FVector& Direction);
+	void NetPackHole(TArray<uint8>& Bytes, const FWallHole& Hole) const;
+	FWallHole NetReadHole(TConstArrayView<uint8> Bytes) const;
+	void NetRefreshMask();
+	/** @brief Reuse the local debris settings while keeping the host cut.
+	 * @param Index Destination slot.
+	 * @param Hole Decoded host shape.
+	 * @param Yaw Packed shot heading.
+	 * @param bReplaced Bake the oldest slot first.
+	 * @param bEffects Allow debris.
+	 */
+	void NetPlayHole(int32 Index, const FWallHole& Hole, uint8 Yaw, bool bReplaced, bool bEffects);
+	/** @brief Detect the transition to a fallen top once across repairs and retransmission.
+	 * @param Index Host breach slot.
+	 * @param Bytes One encoded breach.
+	 * @param bEffects Allow contact and falling effects.
+	 */
+	void NetApplyBreach(int32 Index, TConstArrayView<uint8> Bytes, bool bEffects);
+
 	void BeginPlay_FindWallMesh();
 	void CacheWallShape();
 	// Building expansions swap their mesh when construction finishes; the grid and bounds follow the current mesh.

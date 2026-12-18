@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetClientSoldierTable.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientSoldierTable.h"
 
 #include "RTS_Survival/Game/Net/State/RTSNetRosterResync.h"
 
@@ -57,6 +57,16 @@ void FRTSNetClientSoldierTable::ApplyPrediction(FRTSNetClientSoldier& Soldier, c
 	const ERTSPredictionApplyResult Result = Soldier.Timeline.ApplyPrediction(Prediction, AppliedRenderTime);
 	const bool bWasTakenOver = Result == ERTSPredictionApplyResult::Applied
 		|| Result == ERTSPredictionApplyResult::AppliedDroppedNeeded;
+#if RTS_WITH_MAP_TESTS
+	if (bWasTakenOver)
+	{
+		if (bIsNewStay || Prediction.bIsTeleport)
+		{
+			Soldier.SmokeEntryTimes.Reset();
+		}
+		Soldier.SmokeEntryTimes.Add(Prediction.Keyframes[0].TimeSeconds);
+	}
+#endif
 	if (bWasTakenOver && (Prediction.bIsTeleport || bIsNewStay))
 	{
 		Soldier.bHasJumpPending = true;
@@ -210,6 +220,9 @@ void FRTSNetClientSoldierTable::ResetTimelines()
 	for (FRTSNetClientSoldier& Soldier : M_Soldiers)
 	{
 		Soldier.Timeline.Reset();
+#if RTS_WITH_MAP_TESTS
+		Soldier.SmokeEntryTimes.Reset();
+#endif
 		Soldier.bHasJumpPending = false;
 	}
 }

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "AimAbilityComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/AimAbilityComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Behaviours/Derived/BehaviourWeapon/BehWeaponOverwriteVFX.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -71,10 +72,18 @@ void UAimAbilityComponent::SetWeaponsDisabled()
 
 void UAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 }
 
 void UAimAbilityComponent::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 }
 
 void UAimAbilityComponent::RequestMoveToLocation(const FVector& MoveToLocation)
@@ -98,6 +107,10 @@ bool UAimAbilityComponent::GetAbilityMaxRange(float& OutMaxRange) const
 
 void UAimAbilityComponent::ExecuteAbilityInRange(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	TArray<UWeaponState*> WeaponStates;
 	float MaxRange = 0.0f;
 	if (not CollectWeaponStates(WeaponStates, MaxRange))
@@ -135,34 +148,7 @@ void UAimAbilityComponent::OnAbilityInRangeFinished()
 	SetWeaponsAutoEngage(false);
 }
 
-void UAimAbilityComponent::ExecuteAimAbility(const FVector& TargetLocation)
-{
-	if (not GetIsValidOwnerCommandsInterface())
-	{
-		return;
-	}
-	if (not GetCanExecuteAbility())
-	{
-		NotifyDoneExecuting();
-		return;
-	}
-
-	float MaxRange = 0.0f;
-	if (not GetAbilityMaxRange(MaxRange))
-	{
-		NotifyDoneExecuting();
-		return;
-	}
-
-	if (not GetIsInRange(TargetLocation, MaxRange))
-	{
-		StartMoveToRange(TargetLocation, MaxRange);
-		return;
-	}
-
-	HandleAbilityInRange(TargetLocation);
-}
-
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/AimAbilityComponent_ExecuteAimAbility.inl"
 void UAimAbilityComponent::TerminateAimAbility()
 {
 	ClearAbilityTimers();
@@ -469,6 +455,10 @@ bool UAimAbilityComponent::GetCanExecuteAbility() const
 
 void UAimAbilityComponent::HandleAbilityInRange(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetCanExecuteAbility())
 	{
 		NotifyDoneExecuting();

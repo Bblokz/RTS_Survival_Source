@@ -3,14 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetDeathLook.h"
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
-#include "CrushDestructionTypes/ECrushDestructionType.h"
-#include "ImpulseOnCrushed/FImpulseOnCrushed.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/ECrushDestructionType.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ImpulseOnCrushed/FImpulseOnCrushed.h"
 #include "RTS_Survival/Collapse/VerticalCollapse/RTSVerticalCollapseSettings.h"
 #include "RTS_Survival/Weapons/AimOffsetProvider/AimOffsetProvider.h"
 #include "RTS_Survival/Environment/EnvironmentActor/EnvironmentActor.h"
-#include "VerticalCollapseOnCrushed/FVerticalCollapseOnCrushed.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/VerticalCollapseOnCrushed/FVerticalCollapseOnCrushed.h"
 #include "DestructableEnvActor.generated.h"
 
 enum class ECrushDestructionType : uint8;
@@ -48,7 +49,7 @@ DECLARE_MULTICAST_DELEGATE(FOnDestructableEnvActorDied);
 */
 
 UCLASS()
-class ADestructableEnvActor : public AEnvironmentActor, public IAimOffsetProvider
+class ADestructableEnvActor : public AEnvironmentActor, public IAimOffsetProvider, public IRTSNetDeathLook
 {
 	GENERATED_BODY()
 
@@ -66,6 +67,13 @@ public:
 	// Fires once when this actor dies from health loss or a crush (OnUnitDies). Distinct from
 	// OnDestructibleCollapse, which also fires for non-lethal collapse presentations.
 	FOnDestructableEnvActorDied OnDestructableEnvActorDied;
+	FOnDestructableEnvActorDied& GetWallPresentationDelegate();
+	/** @brief Play the complete fall even when a snapshot overtook the event.
+	 * @param Look Host crush mode, heading, speed and death type.
+	 * @param LateSeconds Delivery delay, never used to skip a death.
+	 */
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
+	void NetCopy_ApplyDead(TConstArrayView<uint8> State);
 
 	float GetCurrentHealth() const { return Health; }
 
@@ -227,6 +235,8 @@ protected:
 	// Use is unit alive check; to prevent multiple death calls.
 	// Will have is unit alive set to false when called so any overwritten logic must happen before super call.
 	virtual void OnUnitDies(const ERTSDeathType DeathType);
+	// Subclasses detach visuals here without running recoveries, occupant deaths or rewards.
+	virtual void NetCopy_PrepareDeath();
 
 
 	virtual void BeginDestroy() override;
@@ -323,6 +333,16 @@ protected:
 	void BP_OnVerticalDestructionComplete();
 
 private:
+	FOnDestructableEnvActorDied M_NetWallPresentation;
+	FRTSNetDeathLook M_NetDeath;
+	void NetNoteDeath(ERTSDeathType DeathType);
+	/** @brief Preserve the fall before death callbacks can remove either participant.
+	 * @param Other Overlapping vehicle part.
+	 * @param bSweep Whether the hit carries a sweep normal.
+	 * @param Hit Overlap result.
+	 */
+	void NetPrepareCrush(UPrimitiveComponent* Other, bool bSweep, const FHitResult& Hit);
+
 	void OnUnitDies_NotifyConnectionComponents() const;
 
 	void AttemptAttachSpawnSystem(const FSwapToDestroyedMesh& CollapseParameters, UNiagaraSystem* AttachSystem);

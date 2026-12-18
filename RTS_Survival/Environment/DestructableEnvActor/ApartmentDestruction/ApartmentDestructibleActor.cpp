@@ -1,10 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "ApartmentDestructibleActor.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentDestructibleActor.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
-#include "ApartmentFootprintNavModifier.h"
-#include "ApartmentGarrisonSelectable.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentFootprintNavModifier.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentGarrisonSelectable.h"
 #include "Components/BoxComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
@@ -21,7 +20,6 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "TimerManager.h"
-
 namespace ApartmentDestructibleActor
 {
 	// The reported hit location can sit slightly inside or outside the wall, so the piece search spans both sides.
@@ -41,7 +39,6 @@ namespace ApartmentDestructibleActor
 	// Only heavy tanks pass this area.
 	const TCHAR* const DefaultInnerRingNavAreaPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/Nav/SpecificNavTypeBlockers/RTS_NavArea_BlockCharLightMedium.RTS_NavArea_BlockCharLightMedium_C");
-
 	// This actor keeps the health of every part itself. The collection only has to let go of a part when told
 	// to, so every part gets the same small strength and a broken part receives far more strain than that.
 	constexpr float CollectionBreakThreshold = 1.f;
@@ -59,7 +56,6 @@ namespace ApartmentDestructibleActor
 	constexpr float StoreyHeight = 300.f;
 	// More than the cover finder's spacing between points.
 	constexpr float ApproachStepPerFloor = 100.f;
-
 	// Where the parts a cover socket depends on are looked for, relative to the socket: the wall in front of
 	// the soldier from knee to chest, and the floor right under his feet.
 	constexpr float SupportWallNear = 10.f;
@@ -70,19 +66,16 @@ namespace ApartmentDestructibleActor
 	constexpr float SupportFloorHalfWidth = 30.f;
 	constexpr float SupportFloorDepth = 45.f;
 	constexpr float SupportFloorTop = 2.f;
-
 	bool GetIsWall(const EApartmentPartType PartType)
 	{
 		return PartType == EApartmentPartType::ExteriorWall || PartType == EApartmentPartType::InteriorWall;
 	}
-
 	bool GetIsFloor(const EApartmentPartType PartType)
 	{
 		return PartType == EApartmentPartType::Floor || PartType == EApartmentPartType::Roof
 			|| PartType == EApartmentPartType::Stairs;
 	}
 }
-
 float FApartmentPartHealth::GetHealth(const EApartmentPartType PartType) const
 {
 	switch (PartType)
@@ -102,11 +95,9 @@ float FApartmentPartHealth::GetHealth(const EApartmentPartType PartType) const
 		return Detail;
 	}
 }
-
 AApartmentDestructibleActor::AApartmentDestructibleActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
-
 	M_GeometryCollection = CreateDefaultSubobject<UGeometryCollectionComponent>(TEXT("GeometryCollection"));
 	SetRootComponent(M_GeometryCollection);
 	// Dynamic with a pinned ground storey; a kinematic collection registers breaks but its freed pieces do not fall.
@@ -126,19 +117,16 @@ AApartmentDestructibleActor::AApartmentDestructibleActor()
 	M_GeometryCollection->SetCollisionResponseToChannel(COLLISION_OBJ_PROJECTILE, ECR_Block);
 	M_GeometryCollection->SetCollisionResponseToChannel(COLLISION_TRACE_ENEMY, ECR_Block);
 	M_GeometryCollection->SetCollisionResponseToChannel(COLLISION_TRACE_PLAYER, ECR_Block);
-
 	M_OuterBandNav = CreateDefaultSubobject<UApartmentFootprintNavModifier>(TEXT("OuterBandNav"));
 	M_InnerRingNav = CreateDefaultSubobject<UApartmentFootprintNavModifier>(TEXT("InnerRingNav"));
 	M_InnerCoreNav = CreateDefaultSubobject<UApartmentFootprintNavModifier>(TEXT("InnerCoreNav"));
 	OuterBandNavArea = TSoftClassPtr<UNavArea>(FSoftObjectPath(ApartmentDestructibleActor::DefaultOuterBandNavAreaPath));
 	InnerRingNavArea = TSoftClassPtr<UNavArea>(FSoftObjectPath(ApartmentDestructibleActor::DefaultInnerRingNavAreaPath));
 	InnerCoreNavArea = UNavArea_Null::StaticClass();
-
 	M_CrushSensor = CreateDefaultSubobject<UBoxComponent>(TEXT("CrushSensor"));
 	M_CrushSensor->SetupAttachment(M_GeometryCollection);
 	SetupCrushSensorCollision();
 }
-
 void AApartmentDestructibleActor::SetupCrushSensorCollision() const
 {
 	M_CrushSensor->SetCanEverAffectNavigation(false);
@@ -150,7 +138,6 @@ void AApartmentDestructibleActor::SetupCrushSensorCollision() const
 	M_CrushSensor->SetCollisionResponseToChannel(COLLISION_OBJ_ENEMY, ECR_Overlap);
 	M_CrushSensor->SetGenerateOverlapEvents(true);
 }
-
 void AApartmentDestructibleActor::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -161,7 +148,6 @@ void AApartmentDestructibleActor::OnConstruction(const FTransform& Transform)
 	}
 	RebuildFootprint();
 }
-
 void AApartmentDestructibleActor::RebuildFootprint()
 {
 	using namespace ApartmentDestructibleActor;
@@ -190,14 +176,12 @@ void AApartmentDestructibleActor::RebuildFootprint()
 	M_OuterBandNav->SetFootprintBoxes(Areas.OuterBandBoxes, -NavAreaDepthBelowOrigin, AreaTop);
 	M_InnerRingNav->SetFootprintBoxes(Areas.InnerRingBoxes, -NavAreaDepthBelowOrigin, AreaTop);
 	M_InnerCoreNav->SetFootprintBoxes(Areas.InnerCoreBoxes, -NavAreaDepthBelowOrigin, AreaTop);
-
 	const FVector2D SensorCentre = Areas.TotalBounds.GetCenter();
 	const FVector2D SensorExtent = Areas.TotalBounds.GetExtent();
 	const float SensorHalfHeight = AreaTop * 0.5f;
 	M_CrushSensor->SetRelativeLocation(FVector(SensorCentre, SensorHalfHeight));
 	M_CrushSensor->SetBoxExtent(FVector(SensorExtent, SensorHalfHeight));
 }
-
 void AApartmentDestructibleActor::BeginPlay()
 {
 	Super::BeginPlay();
@@ -806,6 +790,10 @@ void AApartmentDestructibleActor::BreakSlot(const int32 SlotIndex, const FVector
 	using namespace ApartmentDestructibleActor;
 	FApartmentSlot& Slot = M_Slots[SlotIndex];
 	Slot.bBroken = true;
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteSlot(SlotIndex, PushVelocity);
+	}
 	bM_CoverSocketsNeedRefresh = true;
 	// A ground-storey part is pinned; broken, it has to be able to fall like any other.
 	M_GeometryCollection->SetAnchoredByIndex(Slot.ClusterTransformIndex, false);
@@ -847,6 +835,10 @@ int32 AApartmentDestructibleActor::FindBodyItemOfSlot(const FApartmentSlot& Slot
 
 void AApartmentDestructibleActor::StartStructureChecks()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	using namespace ApartmentDestructibleActor;
 	const UWorld* World = GetWorld();
 	if (not IsValid(World))
@@ -864,6 +856,10 @@ void AApartmentDestructibleActor::StartStructureChecks()
 
 void AApartmentDestructibleActor::CheckStructure()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	using namespace ApartmentDestructibleActor;
 	const UWorld* World = GetWorld();
 	if (not IsValid(World) || not GetIsValidGeometryCollection())
@@ -881,6 +877,10 @@ void AApartmentDestructibleActor::CheckStructure()
 		if (FVector::DistSquared(CurrentLocation, Slot.RestTransformLocation) > FMath::Square(FallenSlotDistance))
 		{
 			Slot.bBroken = true;
+			if (RTSWorldEvent::IsHost(GetWorld()))
+			{
+				NetNoteSlot(int32(&Slot - M_Slots.GetData()), FVector::ZeroVector);
+			}
 			bM_CoverSocketsNeedRefresh = true;
 		}
 	}

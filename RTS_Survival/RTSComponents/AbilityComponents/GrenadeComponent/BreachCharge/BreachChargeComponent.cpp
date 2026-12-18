@@ -211,3 +211,25 @@ void AGrenadeActor::ApplyChargeShock(const FVector& Location) const
 	constexpr float AsyncDamageWindow = 3.f;
 	Blasts->RegisterBlastThrow(Throw, AsyncDamageWindow);
 }
+
+void AGrenadeActor::NetCopy_Landed()
+{
+	M_State = EGrenadeActorState::Fusing;
+	const bool bStuck = M_ThrowSettings.bStickToVehicles && IsValid(TryStickToVehicle());
+	if (not bStuck)
+	{
+		SettleOnGround();
+	}
+	const float Fuse = M_ThrowSettings.FuseSecondsAfterLanding;
+	if (Fuse <= 0.f)
+	{
+		return;
+	}
+	ShowFuseWarning(Fuse, bStuck);
+	if (M_ThrowSettings.GrenadeAbility == EGrenadeAbilityType::BreachCharge)
+	{
+		// The host impact ends the copy. The unbound timer is only the label's clock.
+		GetWorldTimerManager().SetTimer(M_FuseTimerHandle, FTimerDelegate(), Fuse, false);
+		StartChargeCountdown();
+	}
+}

@@ -1,14 +1,13 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "DestructibleSplineActor.h"
+#include "RTS_Survival/Environment/Splines/DestructibleSpline/DestructibleSplineActor.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "NavAreas/NavArea.h"
 #include "PhysicsEngine/BodySetup.h"
-#include "SplinePieceCollapseProxy.h"
+#include "RTS_Survival/Environment/Splines/DestructibleSpline/SplinePieceCollapseProxy.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/FRTSCrushGate.h"
@@ -16,11 +15,9 @@
 #include "RTS_Survival/RTSComponents/NavCollision/NavCollisionEnvObstacle/RTSNavCollisionEnvObstacle.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-
 ADestructibleSplineActor::ADestructibleSplineActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
-
 	Spline = CreateDefaultSubobject<USplineComponent>(TEXT("DestructibleSpline"));
 	RootComponent = Spline;
 	if (Spline)
@@ -29,22 +26,18 @@ ADestructibleSplineActor::ADestructibleSplineActor()
 		Spline->bCastDynamicShadow = false;
 	}
 }
-
 void ADestructibleSplineActor::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	BuildSpline();
 }
-
 void ADestructibleSplineActor::RebuildSpline()
 {
 	BuildSpline();
 }
-
 void ADestructibleSplineActor::BeginPlay()
 {
 	Super::BeginPlay();
-
 	// Mirror ARoadSplineActor: remove any stale spline mesh components carried over from the
 	// editor world, then build fresh runtime pieces (this is where crush overlaps get bound).
 	TArray<USplineMeshComponent*> StaleComponents;
@@ -58,28 +51,22 @@ void ADestructibleSplineActor::BeginPlay()
 	}
 	M_Segments.Empty();
 	M_SegmentIndexByComponent.Empty();
-
 	BuildSpline();
 	AddPieceNavBlocks();
-
 	// After the pieces exist so a same-frame linked death has a spline to tear down.
 	BindMutualDestructionListeners();
 }
-
 void ADestructibleSplineActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// Drop mutual-destruction subscriptions before the bookkeeping so we never fire into a torn-down spline.
 	UnbindMutualDestructionListeners();
-
 	// Components are destroyed with the actor; just drop the bookkeeping.
 	// Running collapse proxies own their lifecycle (weak-owner utilities), no teardown needed here.
 	M_Segments.Empty();
 	M_SegmentIndexByComponent.Empty();
 	Super::EndPlay(EndPlayReason);
 }
-
 // ------------------------- BUILD ----------------------------------
-
 void ADestructibleSplineActor::ClearBuiltSegments()
 {
 	for (const FSplineDestructibleSegment& Segment : M_Segments)
@@ -97,11 +84,9 @@ void ADestructibleSplineActor::ClearBuiltSegments()
 	M_SegmentIndexByComponent.Empty();
 	M_RemainingPieces = 0;
 }
-
 void ADestructibleSplineActor::BuildSpline()
 {
 	ClearBuiltSegments();
-
 	if (not IsValid(PieceMesh) || not IsValid(Spline))
 	{
 		return;
@@ -111,7 +96,6 @@ void ADestructibleSplineActor::BuildSpline()
 	{
 		return;
 	}
-
 	ValidatePieceMeshCollision();
 
 	const int32 NumSegments = NumPoints - 1;
@@ -257,7 +241,7 @@ void ADestructibleSplineActor::HandlePieceBeginOverlap(UPrimitiveComponent* Over
 	{
 		return;
 	}
-	DestroySegment(*SegmentIndex);
+	CollapseSegment(*SegmentIndex, OtherActor);
 }
 
 bool ADestructibleSplineActor::GetPassesCrushGate(AActor* OtherActor) const
@@ -371,6 +355,10 @@ void ADestructibleSplineActor::ApplyRadialDamageToSegments(const FRadialDamageEv
 
 void ADestructibleSplineActor::ApplyDamageToSegment(const int32 SegmentIndex, const float DamageAmount)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not M_Segments.IsValidIndex(SegmentIndex))
 	{
 		RTSFunctionLibrary::ReportError(
@@ -464,6 +452,10 @@ float ADestructibleSplineActor::GetSegmentHealth(const int32 SegmentIndex) const
 
 void ADestructibleSplineActor::DestroyAllSegments()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsValidDestructionConfig())
 	{
 		return;
@@ -485,7 +477,7 @@ void ADestructibleSplineActor::DestroyAllSegments()
 	}
 }
 
-void ADestructibleSplineActor::DestroySegment(const int32 SegmentIndex)
+void ADestructibleSplineActor::CollapseSegment(const int32 SegmentIndex, const AActor* Crusher)
 {
 	if (not M_Segments.IsValidIndex(SegmentIndex))
 	{
@@ -504,6 +496,10 @@ void ADestructibleSplineActor::DestroySegment(const int32 SegmentIndex)
 		return;
 	}
 	Segment.bIsCollapsing = true;
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteSegment(SegmentIndex, Crusher);
+	}
 
 	RemovePieceComponent(Segment);
 	SpawnCollapseProxy(Segment);
@@ -518,6 +514,10 @@ void ADestructibleSplineActor::DestroySegment(const int32 SegmentIndex)
 
 void ADestructibleSplineActor::DestroySegmentByComponent(UPrimitiveComponent* PieceComponent)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsValid(PieceComponent))
 	{
 		return;
@@ -530,7 +530,7 @@ void ADestructibleSplineActor::DestroySegmentByComponent(UPrimitiveComponent* Pi
 			+ PieceComponent->GetName() + "\n actor: " + GetName());
 		return;
 	}
-	DestroySegment(*SegmentIndex);
+	CollapseSegment(*SegmentIndex, nullptr);
 }
 
 bool ADestructibleSplineActor::GetIsValidDestructionConfig() const

@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl
 
-#include "WeaponTargetingData.h"
+#include "RTS_Survival/Weapons/WeaponTargetingData/WeaponTargetingData.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
@@ -45,10 +46,13 @@ bool FWeaponTargetingData::WasKilledActorCurrentTarget(const AActor* KilledActor
 }
 
 
-void FWeaponTargetingData::InitTargetStruct(const int32 OwningPlayer)
+void FWeaponTargetingData::InitTargetStruct(const int32 OwningPlayer, const UWorld* World)
 {
 	M_OwningPlayer = OwningPlayer;
-	RerollSwitchThreshold();
+	if (not FRTSNetRole::GetIsConnectedClient(World))
+	{
+		RerollSwitchThreshold();
+	}
 	// Keep current target mode as-is; just reseed selection cadence.
 }
 

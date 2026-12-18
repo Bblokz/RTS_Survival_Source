@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetSmokeScaleLines.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 
 #if RTS_WITH_MAP_TESTS
 
@@ -212,6 +213,30 @@ void RTSNetSmoke::LogScaleHostTotals(UWorld& World, const ARTSNetStateChannel& C
 	LogCostLine(Channel, NowSeconds);
 }
 
+namespace RTSNetFightTrackSources
+{
+	// The initial plan omits map pawns and squads created later by crew escape.
+	void Collect(UWorld& World, TArray<FRTSNetSmokeScaleUnit>& Out)
+	{
+		for (TActorIterator<APawn> It(&World); It; ++It)
+		{
+			if (not FRTSNetHostPawnRegistry::GetIsUnitPawn(**It))
+			{
+				continue;
+			}
+			auto& Unit = Out.AddDefaulted_GetRef();
+			Unit.Actor = *It;
+			Unit.bIsVehicle = true;
+		}
+		for (TActorIterator<ASquadController> It(&World); It; ++It)
+		{
+			auto& Unit = Out.AddDefaulted_GetRef();
+			Unit.Actor = *It;
+			Unit.bIsVehicle = false;
+		}
+	}
+}
+
 void RTSNetSmoke::LogScaleHostTracks(UWorld& World, const ARTSNetStateChannel& Channel,
                                      const TConstArrayView<FRTSNetSmokeScaleUnit> Units, const double NowSeconds)
 {
@@ -223,7 +248,14 @@ void RTSNetSmoke::LogScaleHostTracks(UWorld& World, const ARTSNetStateChannel& C
 		return;
 	}
 	const FRTSNetMoveWatchRule WatchRule = MakeWatchRule(Channel);
-	for (const FRTSNetSmokeScaleUnit& Unit : Units)
+	TArray<FRTSNetSmokeScaleUnit> FightSources;
+	if (FRTSNetSmokeFight::Enabled())
+	{
+		RTSNetFightTrackSources::Collect(World, FightSources);
+	}
+	const TConstArrayView<FRTSNetSmokeScaleUnit> Sources = FRTSNetSmokeFight::Enabled()
+		? TConstArrayView<FRTSNetSmokeScaleUnit>(FightSources) : Units;
+	for (const FRTSNetSmokeScaleUnit& Unit : Sources)
 	{
 		const AActor* const Actor = Unit.Actor.Get();
 		if (not IsValid(Actor))

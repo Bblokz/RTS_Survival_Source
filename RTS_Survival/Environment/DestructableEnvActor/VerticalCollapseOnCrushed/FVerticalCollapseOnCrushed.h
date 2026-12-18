@@ -38,6 +38,18 @@ public:
 	void QueueCollapseRandom(UWorld* World);
 
 private:
+	/** @brief Match the host heading without needing a live overlapping vehicle.
+	 * @param World Timer and audio context.
+	 * @param Direction Ground-plane heading.
+	 * @param bSilent Set the final pose immediately.
+	 */
+	void NetFall(UWorld* World, const FVector& Direction, bool bSilent);
+
+	bool bM_NetSilentFall = false;
+	bool GetIsValidTargetPrimitive() const;
+
+	friend class ADestructableEnvActor;
+
 	// Target primitive to rotate (designer-provided).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="CrushDestruction", meta=(AllowPrivateAccess="true"))
 	UPrimitiveComponent* M_TargetPrimitive = nullptr;

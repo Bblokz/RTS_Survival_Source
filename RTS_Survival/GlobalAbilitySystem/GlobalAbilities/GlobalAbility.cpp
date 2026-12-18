@@ -1,7 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "GlobalAbility.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -73,6 +76,11 @@ void UGlobalAbility::OnClickedAbilityLine(const FVector& LineStart, const FVecto
 
 bool UGlobalAbility::TryStartClickedExecution()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		CancelAbilityActivation();
+		return false;
+	}
 	if (not EnsureIsValidGlobalAbilityManager())
 	{
 		return false;
@@ -111,6 +119,11 @@ void UGlobalAbility::FinishClickedExecution()
 
 void UGlobalAbility::ActivateAbility()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		CancelAbilityActivation();
+		return;
+	}
 	if (M_AbilityState == EGlobalAbilityState::Activated)
 	{
 		// Already Active!
@@ -129,8 +142,19 @@ void UGlobalAbility::ActivateAbility()
 
 void UGlobalAbility::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		NetNoteCast(TargetLocation);
+	}
+	PlayExecutionLook(TargetLocation);
+}
+
+void UGlobalAbility::PlayExecutionLook(const FVector& TargetLocation)
+{
 	CreateMarker(TargetLocation);
-	if (IsOwnedByPlayer() && EnsureIsValidPlayerController() && IsValid(M_AbilitySoundSettings.Sound2DOnExecute))
+	const bool bLocal = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		? FRTSPlayerStates::IsLocalPlayer(this, GetOwningPlayer()) : IsOwnedByPlayer();
+	if (bLocal && EnsureIsValidPlayerController() && IsValid(M_AbilitySoundSettings.Sound2DOnExecute))
 	{
 		UPlayerAudioController* PlayerAudioController = M_PlayerController->GetPlayerAudioController();
 		if (IsValid(PlayerAudioController))
@@ -379,4 +403,33 @@ bool UGlobalAbility::EnsureIsValidPlayerController() const
 bool UGlobalAbility::IsBlockedByCooldown()
 {
 	return M_AbilityCosts.CoolDownRemaining > 0;
+}
+
+void UGlobalAbility::NetNoteCast(const FVector& Point, const TOptional<FVector> End, const uint8 Variant,
+                                 const bool bAssured) const
+{
+	FRTSNetAbilityCast CastData;
+	CastData.World = GetWorld();
+	CastData.Point = Point;
+	CastData.Ability = uint8(GetAbilityType());
+	CastData.Player = uint8(GetOwningPlayer());
+	CastData.LineEnd = End;
+	CastData.CastId = Variant;
+	CastData.bMustArrive = bAssured;
+	FRTSNetEventNotes::NoteAbilityCast(CastData);
+}
+
+void UGlobalAbility::NetCopy_Marker(const FVector& Point, const uint8 Player)
+{
+	CreateMarker(Point);
+	if (not FRTSPlayerStates::IsLocalPlayer(this, Player) || not IsValid(M_AbilitySoundSettings.Sound2DOnExecute))
+	{
+		return;
+	}
+	auto* Controller = Cast<ACPPController>(GetWorld()->GetFirstPlayerController());
+	auto* Audio = Controller ? Controller->GetPlayerAudioController() : nullptr;
+	if (IsValid(Audio))
+	{
+		Audio->PlayCustomOneShot2DSound(M_AbilitySoundSettings.Sound2DOnExecute);
+	}
 }

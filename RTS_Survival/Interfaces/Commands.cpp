@@ -1,7 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "Commands.h"
+#include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 
@@ -1456,47 +1456,7 @@ void UCommandData::AttackMoveScanTick()
 	StopAttackMoveScan();
 }
 
-void UCommandData::RequestAttackMoveTarget()
-{
-	if (not M_Owner->GetCanStartAttackMoveEngagement())
-	{
-		return;
-	}
-	const AActor* OwnerActor = M_Owner->GetOwnerActor();
-	URTSTargetAcquisition* TargetAcquisition = IsValid(OwnerActor)
-		                                           ? OwnerActor->FindComponentByClass<URTSTargetAcquisition>()
-		                                           : nullptr;
-	if (not IsValid(TargetAcquisition))
-	{
-		return;
-	}
-	TWeakObjectPtr<UCommandData> WeakThis(this);
-	const uint64 ScanExecutionSerial = M_CurrentCommandExecutionSerial;
-	TargetAcquisition->RequestAttackMoveTarget(
-		M_Owner->GetIsUnitInCombat(),
-		[WeakThis, ScanExecutionSerial](AActor* Target)
-		{
-			if (WeakThis.IsValid())
-			{
-				WeakThis->OnAttackMoveTargetFound(ScanExecutionSerial, Target);
-			}
-		});
-}
-
-void UCommandData::OnAttackMoveTargetFound(const uint64 ScanExecutionSerial, AActor* Target)
-{
-	// The search is asynchronous: the attack move may have been replaced or restarted since it was requested.
-	const bool bIsSameExecution = GetIsActiveCommandAttackMove() && ScanExecutionSerial == M_CurrentCommandExecutionSerial;
-	if (not bIsSameExecution || M_Owner == nullptr || not IsValid(Target))
-	{
-		return;
-	}
-	if (M_Owner->AttackActorBeforeActiveCommand(Target) == ECommandQueueError::NoError)
-	{
-		M_AttackMoveEngagementSerial = M_CurrentCommandExecutionSerial;
-	}
-}
-
+#include "RTS_Survival/Interfaces/Commands_RequestAttackMoveTarget.inl"
 void UCommandData::EndAttackMoveEngagementIfTargetIsGone(const FQueueCommand& EngagementCommand)
 {
 	const AActor* OwnerActor = M_Owner->GetOwnerActor();
@@ -2052,6 +2012,10 @@ ECommandQueueError ICommands::AttackMoveToLocation(
 	const FRotator& FinishedMovementRotation,
 	const bool bForceFinalRotationRegardlessOfReverse)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 	if (not IsValid(UnitCommandData))
 	{
@@ -2127,6 +2091,10 @@ ECommandQueueError ICommands::AttackActor(
 	AActor* Target,
 	const bool bSetUnitToIdle)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 	if (not IsValid(UnitCommandData))
 	{
@@ -2383,6 +2351,10 @@ ECommandQueueError ICommands::DisableModeAbility(const EModeAbilityType ModeAbil
 
 ECommandQueueError ICommands::AttackGround(const FVector& Location, const bool bSetUnitToIdle)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 	if (not IsValid(UnitCommandData))
 	{
@@ -2735,6 +2707,10 @@ ECommandQueueError ICommands::SwitchWeapons(const bool bSetUnitToIdle)
 ECommandQueueError ICommands::ThrowGrenade(const FVector& Location, const bool bSetUnitToIdle,
                                            const EGrenadeAbilityType GrenadeAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 	if (not IsValid(UnitCommandData))
 	{
@@ -2800,6 +2776,10 @@ ECommandQueueError ICommands::CancelThrowingGrenade(const bool bSetUnitToIdle,
 ECommandQueueError ICommands::AimAbility(const FVector& Location, const bool bSetUnitToIdle,
                                          const EAimAbilityType AimAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 	if (not IsValid(UnitCommandData))
 	{
@@ -2863,6 +2843,10 @@ ECommandQueueError ICommands::CancelAimAbility(const bool bSetUnitToIdle, const 
 ECommandQueueError ICommands::FireAttachedWeaponAbility(const FVector& TargetLocation, const bool bSetUnitToIdle,
                                                         const EAttachWeaponAbilitySubType AttachedWeaponAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 	if (not IsValid(UnitCommandData))
 	{
@@ -2952,6 +2936,10 @@ ECommandQueueError ICommands::SwapTurret(const bool bSetUnitToIdle, const ETurre
 
 ECommandQueueError ICommands::FireRockets(const bool bSetUnitToIdle)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* UnitCommandData = GetIsValidCommandData();
 
 	if (not IsValid(UnitCommandData))
@@ -3192,6 +3180,10 @@ void ICommands::ClearQueuedCommandsAfterActive()
 ECommandQueueError ICommands::ThrowGrenadeBeforeActiveCommand(const FVector& Location,
                                                               const EGrenadeAbilityType GrenadeAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* CommandData = GetIsValidCommandData();
 	if (not IsValid(CommandData))
 	{
@@ -3204,6 +3196,10 @@ ECommandQueueError ICommands::ThrowGrenadeBeforeActiveCommand(const FVector& Loc
 ECommandQueueError ICommands::AimAbilityBeforeActiveCommand(const FVector& Location,
                                                             const EAimAbilityType AimAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	UCommandData* CommandData = GetIsValidCommandData();
 	if (not IsValid(CommandData))
 	{
@@ -3212,19 +3208,6 @@ ECommandQueueError ICommands::AimAbilityBeforeActiveCommand(const FVector& Locat
 	TGuardValue<bool> InsertGuard(CommandData->bM_InsertNewCommandBeforeActive, true);
 	return AimAbility(Location, false, AimAbilityType);
 }
-
-ECommandQueueError ICommands::AttackActorBeforeActiveCommand(AActor* Target)
-{
-	UCommandData* CommandData = GetIsValidCommandData();
-	if (not IsValid(CommandData))
-	{
-		return ECommandQueueError::CommandDataInvalid;
-	}
-	CommandData->DropExecutedCommandsBeforeActive();
-	TGuardValue<bool> InsertGuard(CommandData->bM_InsertNewCommandBeforeActive, true);
-	return AttackActor(Target, false);
-}
-
 
 void ICommands::ExecuteMoveCommand(const FVector MoveToLocation)
 {

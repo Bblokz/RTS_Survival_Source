@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "IncendiaryCanister.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FireStrikes/IncendiaryCanister.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/StripFlight/GA_StripFlight.h"
 #include "GA_IncendiaryAirStrike.generated.h"
 
@@ -38,8 +38,8 @@ UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
 class UGA_IncendiaryAirStrike : public UGA_StripFlight
 {
 	GENERATED_BODY()
-
 public:
+	void NetCopy_Drop(const FVector& ReleaseLocation, const FVector& GroundLocation, uint8 Player) const;
 	virtual void GetStripDropPoints(const FVector& LineStart, const FVector& LineEnd,
 	                                TArray<FVector>& OutDropPoints) const override;
 

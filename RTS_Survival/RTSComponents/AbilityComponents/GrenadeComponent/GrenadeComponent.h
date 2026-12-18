@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "GrenadeAbilityTypes/GrenadeAbilityTypes.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/GrenadeAbilityTypes/GrenadeAbilityTypes.h"
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Utils/CollisionSetup/TriggerOverlapLogic.h"
@@ -208,6 +208,11 @@ UCLASS()
 class AGrenadeActor : public AActor
 {
 	GENERATED_BODY()
+	friend class UGrenadeComponent;
+	uint16 M_NetThrowId = 0;
+	void NetCopy_Expire();
+	void NetCopy_Release(float Late);
+	void NetCopy_Impact(const FVector& Point);
 
 public:
 	AGrenadeActor();
@@ -357,6 +362,7 @@ private:
 	void HideFuseWarning();
 	void Explode();
 	void ClearThrowTimers();
+	void NetCopy_Landed();
 	void StartChargeCountdown();
 	void UpdateChargeCountdown();
 	void ApplyChargeShock(const FVector& Location) const;
@@ -455,6 +461,8 @@ public:
 	void CancelThrowGrenade();
 
 	EGrenadeAbilityType GetGrenadeAbilityType() const;
+	static void NetCopy_Throw(const struct FRTSNetEventPlayArgs& Args);
+	static void NetCopy_Explode(const struct FRTSNetEventPlayArgs& Args);
 
 	bool GetIsValidSquadController() const;
 
@@ -576,6 +584,16 @@ private:
 	void TrackTargetVehicle(AGrenadeActor& Grenade, const FVector& ThrowStartLocation) const;
 	void StartThrowSequence();
 	void BuildThrowerStates();
+	/**
+	 * @brief An explosion can reach playout while its throw is still waiting for the roster.
+	 * @param World Client world that owns the pool.
+	 * @param Id Host throw number.
+	 * @param Point Authoritative impact location.
+	 * @param Retries Remaining opportunities to match the throw.
+	 */
+	static void NetCopy_FindImpact(UWorld& World, uint16 Id, FVector Point, int32 Retries);
+	void NetCopy_NoteThrow(ASquadUnit& Soldier, AGrenadeActor& Grenade) const;
+	void NetCopy_StartThrow(ASquadUnit& Soldier, const struct FRTSNetGrenadeCast& CastData);
 	void StartThrowForThrower(FGrenadeThrowerState& ThrowerState);
 	void DisableThrowerWeapon(const FGrenadeThrowerState& ThrowerState) const;
 	void EnableThrowerWeapon(const FGrenadeThrowerState& ThrowerState) const;

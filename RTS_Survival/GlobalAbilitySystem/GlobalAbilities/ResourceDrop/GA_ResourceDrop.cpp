@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_ResourceDrop.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ResourceDrop/GA_ResourceDrop.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/SupplyCratePickup.h"
@@ -180,6 +181,10 @@ void UGA_ResourceDrop::DropPayload(const FStripFlightRun& Run, const FPendingRes
 		return;
 	}
 	FallingPayload->OnPayloadLanded.AddUObject(this, &UGA_ResourceDrop::OnPayloadLanded);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		FallingPayload->NetSetAbility(uint8(GetAbilityType()));
+	}
 	FallingPayload->StartFall(Aircraft->GetActorLocation(), Payload.GroundLocation, PayloadClass,
 	                          M_ResourceDropSettings);
 }

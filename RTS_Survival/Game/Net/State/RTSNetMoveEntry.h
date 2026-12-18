@@ -15,7 +15,7 @@ enum class ERTSNetWireVerdict : uint8
 	OtherProtocol,
 	// The box and steps give no grid: positions could not be unpacked.
 	NoGrid,
-	UnknownEvent
+	UnknownEvent, MapIds, EventMode
 };
 
 /**
@@ -33,7 +33,11 @@ struct FRTSNetWireSetup
 	// 6: the keyframes of an entry after the first are written against the one before (FRTSNetMoveEntry).
 	// 7: world messages carry runtime actor records (FRTSNetWorldRecordWire format 3, FRTSNetRuntimeActorWire).
 	// 8: event and presentation state batches.
-	static constexpr uint8 CurrentProtocolVersion = 8;
+	// 9: a host can stop the remaining rounds of a trace burst.
+	// 10: pawn presentation acknowledgements and duplicate-safe burst batches.
+	// 11: event-mode negotiation and the OneShot Drop trajectory.
+	// 12: Look batches carry the sending roster generation, like SoldierState.
+	static constexpr uint8 CurrentProtocolVersion = 12;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

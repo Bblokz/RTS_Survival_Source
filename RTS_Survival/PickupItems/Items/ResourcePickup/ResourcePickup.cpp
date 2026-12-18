@@ -1,6 +1,9 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
-#include "ResourcePickup.h"
+#include "RTS_Survival/PickupItems/Items/ResourcePickup/ResourcePickup.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraFunctionLibrary.h"
@@ -62,7 +65,9 @@ void AResourcePickup::PostInitialize_SetupTriggerCircle()
 		return;
 	}
 
-	FRTS_CollisionSetup::SetupTriggerOverlapCollision(M_TriggerCircle, ETriggerOverlapLogic::OverlapPlayer);
+	const auto Overlap = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		? ETriggerOverlapLogic::OverlapBoth : ETriggerOverlapLogic::OverlapPlayer;
+	FRTS_CollisionSetup::SetupTriggerOverlapCollision(M_TriggerCircle, Overlap);
 	M_TriggerCircle->OnComponentBeginOverlap.AddDynamic(this, &AResourcePickup::OnTriggerBeginOverlap);
 }
 
@@ -114,16 +119,23 @@ void AResourcePickup::OnTriggerBeginOverlap(UPrimitiveComponent* /*OverlappedCom
 		return;
 	}
 
-	if (RTSComponent->GetOwningPlayer() != 1)
+	const int32 PickingPlayer = RTSComponent->GetOwningPlayer();
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		? not FRTSPlayerStates::HasPlayerState(this, PickingPlayer) : PickingPlayer != RTSPlayers::HumanPlayer)
 	{
 		return;
 	}
 
-	HandlePickupByPlayerUnit(*OtherActor);
+	HandlePickupByPlayerUnit(PickingPlayer);
 }
 
-void AResourcePickup::HandlePickupByPlayerUnit(AActor& /*OverlappingActor*/)
+void AResourcePickup::HandlePickupByPlayerUnit(const int32 Player)
 {
+	const bool bNetworked = FRTSNetRole::GetIsNetworkedMatch(GetWorld());
+	if (bNetworked)
+	{
+		M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player);
+	}
 	if (not GrantResourcesToPlayer())
 	{
 		return;
@@ -132,9 +144,11 @@ void AResourcePickup::HandlePickupByPlayerUnit(AActor& /*OverlappingActor*/)
 	bM_HasBeenCollected = true;
 	SetItemDisabled();
 
-	PlayPickupSoundAtActorLocation();
-	SpawnPickupNiagaraAtActorLocation();
-	ShowVerticalResourceGainText();
+	if (bNetworked && not FRTSPlayerStates::IsLocalPlayer(this, Player))
+	{
+		RTSWorldEvent::OwnerOneShot(*this, uint8(Player), ERTSNetOneShot::PickupTaken, uint8(Player));
+	}
+	NetCopy_Pickup(uint8(Player));
 	Destroy();
 }
 
@@ -146,15 +160,6 @@ bool AResourcePickup::GrantResourcesToPlayer() const
 	}
 
 	UPlayerResourceManager* const PlayerResourceManager = M_PlayerResourceManager.Get();
-	if (not IsValid(PlayerResourceManager))
-	{
-		RTSFunctionLibrary::ReportErrorVariableNotInitialised(
-			this,
-			TEXT("M_PlayerResourceManager"),
-			TEXT("GrantResourcesToPlayer"),
-			this);
-		return false;
-	}
 
 	for (const TPair<ERTSResourceType, int32>& ResourceCostPair : PickupSettings.ResourceGain.ResourceCosts)
 	{

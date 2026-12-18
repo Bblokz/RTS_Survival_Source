@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_AircraftDrop.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftDrop/GA_AircraftDrop.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -13,7 +14,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
-namespace
+namespace GA_AircraftDropFilePrivate
 {
 	constexpr float AircraftDropSpacing = 450.0f;
 	constexpr int32 AircraftFormationWidth = 2;
@@ -26,6 +27,10 @@ namespace
 
 void UGA_AircraftDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 
 	if (not GetIsValidGlobalAbilityManager())
@@ -105,9 +110,9 @@ FVector UGA_AircraftDrop::BuildFixedApproachEdgeLocation(const FVector& ExecuteL
 	const FVector FromDirection = M_FixedApproachFromDirection.GetValue();
 	// GetStraightFlightSpawnLocation walks back against the flight direction to the map edge plus its margin.
 	FVector EdgeLocation = GetGlobalAbilityManager()->GetStraightFlightSpawnLocation(
-		ExecuteLocation, -FromDirection, MaxFixedApproachDistance);
+		ExecuteLocation, -FromDirection, GA_AircraftDropFilePrivate::MaxFixedApproachDistance);
 	const FVector Sideways(-FromDirection.Y, FromDirection.X, 0.f);
-	EdgeLocation += Sideways * AircraftDropSpacing * static_cast<float>(AircraftIndex);
+	EdgeLocation += Sideways * GA_AircraftDropFilePrivate::AircraftDropSpacing * static_cast<float>(AircraftIndex);
 	return EdgeLocation;
 }
 
@@ -358,7 +363,7 @@ FAircraftDropRequest UGA_AircraftDrop::BuildBaseDropRequest(
 	else
 	{
 		DropRequest.RetreatLocation = GetGlobalAbilityManager()->GetAircraftBombingRetreatLocation(this, TargetLocation);
-		DropRequest.RetreatLocation.Y += AircraftDropSpacing * static_cast<float>(AircraftIndex);
+		DropRequest.RetreatLocation.Y += GA_AircraftDropFilePrivate::AircraftDropSpacing * static_cast<float>(AircraftIndex);
 	}
 	DropRequest.HowLongStayLanded = PayloadType == EAircraftDropPayloadType::Tank
 		? M_AircraftDropSettings.HowLongStayLandedTankDrop
@@ -379,7 +384,7 @@ FVector UGA_AircraftDrop::BuildAircraftSpawnLocation(const FVector& TargetLocati
 		return BuildFixedApproachEdgeLocation(TargetLocation, AircraftIndex);
 	}
 	FVector SpawnLocation = GetGlobalAbilityManager()->GetAircraftBombingSpawnLocation(this, TargetLocation);
-	SpawnLocation.Y += AircraftDropSpacing * static_cast<float>(AircraftIndex);
+	SpawnLocation.Y += GA_AircraftDropFilePrivate::AircraftDropSpacing * static_cast<float>(AircraftIndex);
 	return SpawnLocation;
 }
 
@@ -399,7 +404,7 @@ FVector UGA_AircraftDrop::BuildAircraftExecuteLocation(
 	}
 
 	const int32 FirstFormationIndex = AircraftIndex - 1;
-	for (int32 AttemptIndex = 0; AttemptIndex < MaxAircraftFormationProjectionAttempts; ++AttemptIndex)
+	for (int32 AttemptIndex = 0; AttemptIndex < GA_AircraftDropFilePrivate::MaxAircraftFormationProjectionAttempts; ++AttemptIndex)
 	{
 		const FVector CandidateLocation = BuildAircraftRectangleFormationLocation(
 			TargetLocation,
@@ -410,7 +415,7 @@ FVector UGA_AircraftDrop::BuildAircraftExecuteLocation(
 			CandidateLocation,
 			true,
 			bProjectionSucceeded,
-			AircraftDropProjectionScale);
+			GA_AircraftDropFilePrivate::AircraftDropProjectionScale);
 
 		if (not bProjectionSucceeded || GetIsExecuteLocationAlreadyUsed(ProjectedLocation, UsedExecuteLocations))
 		{
@@ -463,7 +468,7 @@ FVector UGA_AircraftDrop::BuildBuildingFreeExecuteLocation(
 		return TargetLocation;
 	}
 	const int32 FirstFormationIndex = FMath::Max(0, AircraftIndex - 1);
-	for (int32 AttemptIndex = 0; AttemptIndex < MaxAircraftFormationProjectionAttempts; ++AttemptIndex)
+	for (int32 AttemptIndex = 0; AttemptIndex < GA_AircraftDropFilePrivate::MaxAircraftFormationProjectionAttempts; ++AttemptIndex)
 	{
 		bool bProjectionSucceeded = false;
 		const FVector ProjectedLocation = RTSFunctionLibrary::GetLocationProjected(
@@ -471,7 +476,7 @@ FVector UGA_AircraftDrop::BuildBuildingFreeExecuteLocation(
 			BuildAircraftRectangleFormationLocation(TargetLocation, FirstFormationIndex + AttemptIndex),
 			true,
 			bProjectionSucceeded,
-			AircraftDropProjectionScale);
+			GA_AircraftDropFilePrivate::AircraftDropProjectionScale);
 		if (bProjectionSucceeded && GetIsUsable(ProjectedLocation))
 		{
 			UsedExecuteLocations.Add(ProjectedLocation);
@@ -496,8 +501,8 @@ FVector UGA_AircraftDrop::BuildAircraftRectangleFormationLocation(
 	const int32 FormationIndex) const
 {
 	const float BetweenAircraftOffset = M_AircraftDropSettings.BetweenAircraftRectangleOffset;
-	const int32 RowIndex = FormationIndex / AircraftFormationWidth + 1;
-	const int32 ColumnIndex = FormationIndex % AircraftFormationWidth;
+	const int32 RowIndex = FormationIndex / GA_AircraftDropFilePrivate::AircraftFormationWidth + 1;
+	const int32 ColumnIndex = FormationIndex % GA_AircraftDropFilePrivate::AircraftFormationWidth;
 	const float ColumnSide = ColumnIndex == 0 ? -1.0f : 1.0f;
 
 	FVector FormationLocation = TargetLocation;
@@ -512,7 +517,7 @@ bool UGA_AircraftDrop::GetIsExecuteLocationAlreadyUsed(
 {
 	for (const FVector& UsedExecuteLocation : UsedExecuteLocations)
 	{
-		if (FVector::DistSquared2D(ExecuteLocation, UsedExecuteLocation) <= AircraftExecuteLocationDuplicateToleranceSquared)
+		if (FVector::DistSquared2D(ExecuteLocation, UsedExecuteLocation) <= GA_AircraftDropFilePrivate::AircraftExecuteLocationDuplicateToleranceSquared)
 		{
 			return true;
 		}

@@ -1,5 +1,7 @@
 ﻿#include "MissionBase.h"
-
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "Engine/Engine.h"
 #include "Engine/EngineTypes.h"
 #include "Components/ActorComponent.h"
@@ -43,8 +45,7 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/GameUI/InfoTakeover/InfoTakeoverSubsystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
-namespace
+namespace MissionBaseFilePrivate
 {
 	EAttachmentRule ToNativeAttachmentRule(const EMissionAttachmentRule Rule)
 	{
@@ -61,12 +62,10 @@ namespace
 		}
 	}
 }
-
 UMissionBase::UMissionBase()
 {
 	MissionState.bIsMissionComplete = false;
 }
-
 void UMissionBase::LoadMission(AMissionManager* MissionManager)
 {
 	M_MissionManager = MissionManager;
@@ -83,12 +82,10 @@ void UMissionBase::LoadMission(AMissionManager* MissionManager)
 		OnMissionStart();
 	}
 }
-
 bool UMissionBase::GetCanCheckTrigger() const
 {
 	return not MissionState.bIsTriggered && GetHasValidTrigger();
 }
-
 void UMissionBase::OnMissionComplete()
 {
 	if (MissionState.bIsMissionComplete)
@@ -134,7 +131,6 @@ void UMissionBase::OnMissionComplete()
 	}
 	ActivateNextMissionIfConfigured();
 }
-
 void UMissionBase::ActivateNextMissionIfConfigured()
 {
 	if (not NextMission || not GetIsValidMissionManager())
@@ -143,7 +139,6 @@ void UMissionBase::ActivateNextMissionIfConfigured()
 	}
 	M_MissionManager->ActivateNewMission(NextMission);
 }
-
 void UMissionBase::OnMissionFailed()
 {
 	MissionState.bIsMissionComplete = true;
@@ -170,7 +165,6 @@ void UMissionBase::OnMissionFailed()
 	MarkWidgetAsFree();
 	BP_OnMissionFailed();
 }
-
 void UMissionBase::OnOtherMissionEnded(const UMissionBase* EndedMission, const bool bCompleted)
 {
 	if (not IsValid(EndedMission))
@@ -186,7 +180,6 @@ void UMissionBase::OnOtherMissionEnded(const UMissionBase* EndedMission, const b
 	OnOtherMissionEndedNative(EndedMissionClass, bCompleted);
 	BP_OnOtherMissionEnded(EndedMissionClass, bCompleted);
 }
-
 bool UMissionBase::GetHasMissionClassCompleted(TSubclassOf<UMissionBase> MissionClass) const
 {
 	const AMissionManager* MissionManager = GetMissionManagerChecked();
@@ -196,7 +189,6 @@ bool UMissionBase::GetHasMissionClassCompleted(TSubclassOf<UMissionBase> Mission
 	}
 	return MissionManager->GetHasCompletedMissionClassExact(MissionClass);
 }
-
 bool UMissionBase::GetHasMissionClassFailed(TSubclassOf<UMissionBase> MissionClass) const
 {
 	const AMissionManager* MissionManager = GetMissionManagerChecked();
@@ -206,35 +198,29 @@ bool UMissionBase::GetHasMissionClassFailed(TSubclassOf<UMissionBase> MissionCla
 	}
 	return MissionManager->GetHasFailedMissionClassExact(MissionClass);
 }
-
 void UMissionBase::StartNextMissionIgnoringTrigger()
 {
 	if (not GetIsValidMissionManager())
 	{
 		return;
 	}
-
 	if (not GetHasConfiguredNextMission())
 	{
 		return;
 	}
-
 	NextMission->bM_IgnoreTriggerOnMissionStart = true;
 	GetMissionManagerChecked()->ActivateNewMission(NextMission);
 }
-
 void UMissionBase::TriggerMissionFromArray(const int32 TriggerableMissionIndex)
 {
 	if (not GetIsValidMissionManager())
 	{
 		return;
 	}
-
 	if (not GetHasValidTriggerableMissionIndex(TriggerableMissionIndex))
 	{
 		return;
 	}
-
 	UMissionBase* MissionToTrigger = TriggerableMissions[TriggerableMissionIndex];
 	MissionToTrigger->bM_IgnoreTriggerOnMissionStart = true;
 	GetMissionManagerChecked()->ActivateNewMission(MissionToTrigger);
@@ -1062,6 +1048,12 @@ void UMissionBase::PlayPlayerAnnouncerLine(const EAnnouncerVoiceLineType Announc
 	{
 		return;
 	}
+	// This API has no recipient argument. Its existing recipient is the mission's player one.
+	if (FRTSNetRole::GetIsNetworkedMatch(PlayerAudioController->GetWorld())
+		&& not FRTSPlayerStates::IsLocalPlayer(PlayerAudioController, RTSPlayers::HumanPlayer))
+	{
+		return;
+	}
 	PlayerAudioController->PlayAnnouncerVoiceLine(AnnouncerLineType, true, true);
 }
 
@@ -1484,6 +1476,10 @@ AActor* UMissionBase::FindActorInRange(
 
 void UMissionBase::RegisterCallbackOnDestructibleCollapse(ADestructableEnvActor* ActorToTrackWhenCollapse)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(ActorToTrackWhenCollapse))
 	{
 		return;
@@ -1978,6 +1974,10 @@ void UMissionBase::Tracking_ConfigureScavengableActorAtIndex(AActor* ActorToTrac
 void UMissionBase::Tracking_RegisterDestructableCallbacks(ADestructableEnvActor* DestructableActor,
                                                           const int32 TrackingIndex)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(DestructableActor))
 	{
 		return;
@@ -2461,9 +2461,9 @@ void UMissionBase::RegisterCallbackOnTankDiesAndAttach(
 	}
 
 	const FAttachmentTransformRules NativeAttachmentRules(
-		ToNativeAttachmentRule(AttachmentRules.LocationRule),
-		ToNativeAttachmentRule(AttachmentRules.RotationRule),
-		ToNativeAttachmentRule(AttachmentRules.ScaleRule),
+		MissionBaseFilePrivate::ToNativeAttachmentRule(AttachmentRules.LocationRule),
+		MissionBaseFilePrivate::ToNativeAttachmentRule(AttachmentRules.RotationRule),
+		MissionBaseFilePrivate::ToNativeAttachmentRule(AttachmentRules.ScaleRule),
 		AttachmentRules.bWeldSimulatedBodies);
 
 	AttachedActor->SetActorEnableCollision(false);

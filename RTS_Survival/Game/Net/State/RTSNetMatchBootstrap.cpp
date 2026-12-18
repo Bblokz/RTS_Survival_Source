@@ -1,6 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetMatchBootstrap.h"
+#include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Game/Players/RTSLocalViewer.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/NetConnection.h"
@@ -12,7 +16,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
-#include "RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -36,6 +40,7 @@ namespace RTSNetMatchBootstrapPrivate
 void URTSNetMatchBootstrap::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	M_LogoutHandle = FGameModeEvents::OnGameModeLogoutEvent().AddUObject(this, &URTSNetMatchBootstrap::OnGuestLogout);
 	M_PostLoginHandle = FGameModeEvents::OnGameModePostLoginEvent().AddUObject(
 		this, &URTSNetMatchBootstrap::OnGameModePostLogin);
 	M_ActorsInitializedHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(
@@ -59,7 +64,23 @@ void URTSNetMatchBootstrap::OnWorldInitializedActors(const FActorsInitializedPar
 	{
 		return;
 	}
+	if (not bM_CountedWorld)
+	{
+		bM_CountedWorld = true;
+		++FRTSPlayerStates::NetworkWorlds;
+	}
 	SetLoadsNetClassesInBackground(World);
+	if (FRTSNetHostEvents::Requested(World))
+	{
+		MapIds.Start(*Params.World);
+		Objects = FRTSNetObjectStates();
+		Deaths = FRTSNetDeathLedger();
+		if (not M_RuntimeTickHandle.IsValid())
+		{
+			M_RuntimeTickHandle = FWorldDelegates::OnWorldPostActorTick.AddUObject(
+				this, &URTSNetMatchBootstrap::OnRuntimeWorldTick);
+		}
+	}
 }
 
 void URTSNetMatchBootstrap::SetLoadsNetClassesInBackground(const UWorld* World)
@@ -97,6 +118,13 @@ bool URTSNetMatchBootstrap::GetUsesEngineBackgroundLoad()
 
 void URTSNetMatchBootstrap::Deinitialize()
 {
+	if (bM_CountedWorld)
+	{
+		--FRTSPlayerStates::NetworkWorlds;
+		bM_CountedWorld = false;
+	}
+	FGameModeEvents::OnGameModeLogoutEvent().Remove(M_LogoutHandle);
+	MapIds.StopWatching();
 	if (M_PostLoginHandle.IsValid())
 	{
 		FGameModeEvents::OnGameModePostLoginEvent().Remove(M_PostLoginHandle);
@@ -128,6 +156,19 @@ void URTSNetMatchBootstrap::Deinitialize()
 	Super::Deinitialize();
 }
 
+void URTSNetMatchBootstrap::OnGuestLogout(AGameModeBase* GameMode, AController* Exiting)
+{
+	if (not IsValid(GameMode) || GameMode->GetGameInstance() != GetGameInstance() || not Exiting)
+	{
+		return;
+	}
+	auto* const Slots = GameMode->GetWorld()->GetSubsystem<URTSPlayerStatesSubsystem>();
+	if (Slots && Slots->GetControllerOfPlayer(RTSLocalViewer::Guest) == Exiting)
+	{
+		Slots->UnregisterPlayer(RTSLocalViewer::Guest);
+	}
+}
+
 void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer)
 {
 	if (not IsValid(GameMode) || not IsValid(NewPlayer))
@@ -147,6 +188,12 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 	}
 	// From the host's own login on, which is the first of a match: a client that joins later must be told which
 	// squads of the map are gone by then.
+	if (FRTSNetHostEvents::Enabled(World) && not FRTSNetMapIds::Get(World))
+	{
+		MapIds.Start(*World);
+		Objects = FRTSNetObjectStates();
+		Deaths = FRTSNetDeathLedger();
+	}
 	WatchMapSquadsOf(*World);
 	// Again here for a world that only started to listen after its actors were initialized.
 	SetLoadsNetClassesInBackground(World);
@@ -154,6 +201,10 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 	if (Cast<UNetConnection>(NewPlayer->Player) == nullptr)
 	{
 		return;
+	}
+	if (auto* const Slots = World->GetSubsystem<URTSPlayerStatesSubsystem>())
+	{
+		Slots->RegisterPlayerController(RTSLocalViewer::Guest, Cast<ACPPController>(NewPlayer));
 	}
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.Owner = NewPlayer;
@@ -200,6 +251,10 @@ void URTSNetMatchBootstrap::WatchMapSquadsOf(UWorld& World)
 
 void URTSNetMatchBootstrap::OnRuntimeWorldTick(UWorld* World, ELevelTick, float)
 {
+	if (MapIds.Count == INDEX_NONE && FRTSNetMapIds::Get(World) == &MapIds)
+	{
+		MapIds.Finish(*World);
+	}
 	// No channel may be polling between clients. Keep the late-join snapshot current anyway.
 	if (FindRuntimeActorsOf(World) != nullptr)
 	{

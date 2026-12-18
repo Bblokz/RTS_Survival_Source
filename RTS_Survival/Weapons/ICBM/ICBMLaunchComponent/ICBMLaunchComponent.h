@@ -46,6 +46,9 @@ class UICBMLaunchComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	AICBMActor* NetCopy_Fire(const struct FRTSNetShellLaunch& Launch, float Late);
+	uint16 NetCopy_ReadSockets() const;
+	void NetCopy_ApplySockets(uint16 Mask);
 	UICBMLaunchComponent();
 
 	void InitICBMComp(UMeshComponent* MeshComponent);

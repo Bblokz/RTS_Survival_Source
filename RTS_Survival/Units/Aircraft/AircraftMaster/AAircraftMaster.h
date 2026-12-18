@@ -1,9 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AircraftCommandsData/AircraftCommandsData.h"
-#include "FStrafeAircraftSettings/FStrafeAircraftSettings.h"
-#include "AircraftDropTypes.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AircraftCommandsData/AircraftCommandsData.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/FStrafeAircraftSettings/FStrafeAircraftSettings.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AircraftDropTypes.h"
 #include "RTS_Survival/Interfaces/RTSInterface/RTSUnit.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
@@ -64,6 +64,9 @@ class AAircraftMaster : public ASelectablePawnMaster, public IExperienceInterfac
 	GENERATED_BODY()
 
 public:
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
+	int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const;
+	void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data);
 	AAircraftMaster(const FObjectInitializer& ObjectInitializer);
 	
 	virtual void PropagateNewAggroStance(const ERTSAggroBehaviour NewStance) final;
@@ -464,6 +467,9 @@ private:
 	// as airborne.
 	UPROPERTY()
 	FAircraftLandedData M_AircraftLandedData;
+	// Duration at transition start, so polling never sends a countdown.
+	float M_NetFlightSeconds = 0.f;
+	bool bM_NetPreparing = false;
 
 	/**
 	 * @brief The only way to set the cruise height from outside terrain following: the clearance above the ground is
@@ -1180,18 +1186,14 @@ private:
 
 	/** @brief Spawn helper: enable, selection, and collision toggles with initial cooldown. */
 	void OnRTSUnitSpawned_SetEnabled(const float TimeNotSelectable);
-
 	/** @brief Spawn helper: fully disable presentation & selection for staged spawns or tutorials. */
 	void OnRTSUnitSpawned_SetDisabled();
-
 	/** @brief Vertical text helpers for UX. */
 	void VerticalText_WaitForLanding() const;
 	void VerticalText_PrepTakeOff() const;
-
 	/** @brief Common spawn for vertical animated text (centralizes style). */
 	void VerticalAnimatedText(const FVector& Location, const FString& InText,
 	                          FRTSVerticalAnimTextSettings Settings) const;
-
 	/**
 	 * @brief Compute how long VTO should take given current Z, target Z, accel and caps.
 	 *
@@ -1202,10 +1204,8 @@ private:
 	 * @note WHY: Keeps the ascents time-boxed and animation-driven rather than frame-rate dependent.
 	 */
 	float ComputeTimeToAirborne(float FromZ, float ToZ) const;
-
 	/** @return Whether the prepare-VTO timer is currently active. */
 	bool IsPreparingVTO() const;
-
 	/**
 	 * @brief Cancel the prepare phase and remain landed (used by RTB or bay/owner changes).
 	 *

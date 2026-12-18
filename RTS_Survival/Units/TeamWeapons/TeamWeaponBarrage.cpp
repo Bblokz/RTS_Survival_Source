@@ -1,9 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "TeamWeaponBarrage.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrage.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "TeamWeapon.h"
-#include "TeamWeaponController.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
 #include "RTS_Survival/Behaviours/Derived/BehaviourWeapon/BehWeaponOverwriteVFX.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
@@ -53,11 +55,19 @@ void UTeamWeaponBarrage::InitBarrage(const EAimAbilityType Type)
 
 void UTeamWeaponBarrage::PrepareBarrage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	SwapAbilityToCancel();
 }
 
 void UTeamWeaponBarrage::StartDeployedBarrage(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// The controller already completed the move and deployment, so skip the generic squad move.
 	HandleAbilityInRange(TargetLocation);
 }
@@ -98,6 +108,10 @@ void UTeamWeaponBarrage::SetWeaponsDisabled()
 
 void UTeamWeaponBarrage::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (ATeamWeapon* const MountedUnit = GetMountedUnit())
 	{
 		MountedUnit->SetAutoEngageTargets(bUseLastTarget);
@@ -106,6 +120,10 @@ void UTeamWeaponBarrage::SetWeaponsAutoEngage(const bool bUseLastTarget)
 
 void UTeamWeaponBarrage::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (ATeamWeapon* const MountedUnit = GetMountedUnit())
 	{
 		MountedUnit->SetEngageGroundLocation(TargetLocation);

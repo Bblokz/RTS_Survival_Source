@@ -1,8 +1,6 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-
-
-#include "PlayerResourceManager.h"
-
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Buildings/EnergyComponent/EnergyComp.h"
 #include "RTS_Survival/Game/GameSettings/RTSGameSettings.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -18,20 +16,17 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
-
 namespace PlayerResourceEnergyConstants
 {
 	constexpr float MinEnergyStateChangeIntervalSeconds = 2.0f;
 	constexpr float EnergyStateChangeCoalesceSeconds = 5.0f;
 }
-
 // Sets default values for this component's properties
 UPlayerResourceManager::UPlayerResourceManager()
 {
 	// Set this component to be initialized when the game starts, and to be ticked every frame.  You can turn these features
 	// off to improve performance if you don't need them.
 	PrimaryComponentTick.bCanEverTick = false;
-
 	// fill resource mapping.
 	M_PlayerResources.Add(ERTSResourceType::Resource_Radixite, FRTSResourceStorage{0, 0});
 	M_PlayerResources.Add(ERTSResourceType::Resource_Metal, FRTSResourceStorage{0, 0});
@@ -158,7 +153,8 @@ void UPlayerResourceManager::ResourceFullAnnounce(const ERTSResourceType Resourc
 	case ERTSResourceType::Blueprint_Construction:
 		break;
 	}
-	if (bIsValidRequest && GetIsValidPlayerController())
+	if (bIsValidRequest && GetIsValidPlayerController()
+		&& (not FRTSNetRole::GetIsNetworkedMatch(GetWorld()) || RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType))))
 	{
 		M_PlayerController->PlayAnnouncerVoiceLine(VoiceLineType, true, false);
 	}
@@ -902,6 +898,10 @@ void UPlayerResourceManager::PlayBaseEnergyAnnouncerVoiceLine(const bool bIsLowP
 		? EAnnouncerVoiceLineType::LowBaseEnergy
 		: EAnnouncerVoiceLineType::BaseEnergyRestored;
 
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType)))
+	{
+		return;
+	}
 	M_PlayerController->PlayAnnouncerVoiceLine(VoiceLineType, true, true);
 }
 

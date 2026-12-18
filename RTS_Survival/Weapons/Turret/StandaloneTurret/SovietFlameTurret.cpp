@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-#include "SovietFlameTurret.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietFlameTurret.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Animation/AnimSequence.h"
 #include "Components/BoxComponent.h"
@@ -253,6 +254,10 @@ void ASovietFlameTurret::ResumeIdle()
 
 void ASovietFlameTurret::FireAllWeapons()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not bM_Active || not GetIsValidTurretMesh())
 	{
 		return;
@@ -277,6 +282,10 @@ void ASovietFlameTurret::PlayWeaponAnimation(const int32 WeaponIndex, const EWea
 
 void ASovietFlameTurret::UnitDies(const ERTSDeathType DeathType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not IsUnitAlive())
 	{
 		return;

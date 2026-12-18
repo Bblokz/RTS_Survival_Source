@@ -62,12 +62,19 @@ public:
 	~FRTSNetClientWorld();
 
 	/**
-	 * @brief Carries out one world message of the host.
+	 * @brief Validate the whole world message before any removal can affect a live copy.
+	 * @param World Client world.
+	 * @param Bytes Reliable message including the format byte.
+	 * @param NumBytes Size of the supplied buffer.
+	 * @param Objects Optional M2 snapshot queue.
+	 * @param Squads Roster that must see death markers before slot retirement.
 	 * @return False for a message that could not be read; nothing was done then.
 	 */
-	bool ReadMessage(UWorld& World, const uint8* Bytes, int32 NumBytes);
+	bool ReadMessage(UWorld& World, const uint8* Bytes, int32 NumBytes, struct FRTSNetClientObjectStates* Objects = nullptr,
+	                 class FRTSNetClientSquads* Squads = nullptr);
 	/** @brief Per frame: the copies of the host's runtime actors that wait for a class, glide or rise. */
 	void Tick(UWorld& World);
+	void NoteMapDeath(AActor& Actor);
 	const FRTSNetClientRuntimeActors& GetRuntimeActors() const { return M_RuntimeActors; }
 
 	int32 GetNumHeldClasses() const { return M_ClassHandles.Num(); }
@@ -84,6 +91,8 @@ public:
 	int32 GetNumWaitingMapActors() const { return M_WaitingMapActors.Num(); }
 
 private:
+	friend class FRTSNetReviewWorldTest;
+	void FlushMapRecords(UWorld& World, const struct FRTSNetMapIds* Map);
 	void QueuePoolSlot(const FRTSNetWorldRecord& Record);
 	void ApplyPoolSlots(UWorld& World);
 	TArray<FRTSNetWorldRecord> M_PendingPoolSlots;
@@ -96,7 +105,7 @@ private:
 	void WatchLevelsOf(UWorld& World);
 	void OnLevelAddedToWorld(ULevel* Level, UWorld* World);
 	void NoteRemoved(const FRTSNetMapActorKey& Key);
-	void ReadRuntimeActorRecord(UWorld& World, const TArray<uint8>& Body);
+	void ReadRuntimeActorRecord(UWorld& World, const TArray<uint8>& Body, bool bWaitForMap);
 	void SetMapActorOwner(UWorld& World, const FRTSNetMapActorKey& Key, uint8 OwningPlayer);
 
 	// By class path; a handle keeps its class and what the class brings along in memory.
@@ -104,7 +113,11 @@ private:
 	FRTSNetClientWorldStats M_Stats;
 	// The copies of what the host made during the match (expansions, mines, wrecks).
 	FRTSNetClientRuntimeActors M_RuntimeActors;
+	TArray<FRTSNetMapActorKey> M_BeforeMapIds;
+	TArray<TPair<FRTSNetMapActorKey, uint8>> M_OwnersBeforeMapIds;
 	FRTSNetWaitingMapActors M_WaitingMapActors;
+	// Collapse can finish before the reliable removal arrives. Keep the original identity until then.
+	TArray<TPair<FRTSNetMapActorKey, TWeakObjectPtr<AActor>>> M_MapDeaths;
 	TArray<FRTSNetMapActorKey> M_RemovedKeys;
 	// The world the waiting records are of, and the handler that tries them again.
 	TWeakObjectPtr<UWorld> M_WaitingWorld;

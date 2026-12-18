@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "BuildingExpansionEnums.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
 #include "Materials/MaterialInstance.h"
 #include "NiagaraSystem.h"
@@ -18,13 +18,12 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/TurretSwapComponent/TurretSwapAbilityTypes.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
-#include "BxpVatLoop/BxpVatLoopMeshes.h"
-#include "BxpPaidConstruction/BxpPaidConstruction.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpVatLoop/BxpVatLoopMeshes.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpPaidConstruction/BxpPaidConstruction.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 
 #include "BuildingExpansion.generated.h"
-
 
 class UBuildingExpansionEnergyComponent;
 class UBoxComponent;
@@ -97,6 +96,7 @@ class RTS_SURVIVAL_API ABuildingExpansion : public ASelectableActorObjectsMaster
 	friend class UResourceConverterComponent;
 
 public:
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 
 	ABuildingExpansion(FObjectInitializer const& ObjectInitializer);
 
@@ -274,6 +274,7 @@ public:
 	inline EBuildingExpansionStatus GetStatus() const { return M_StatusBuildingExpansion; }
 	TArray<UWeaponState*> GetAllWeapons() const;
 	TArray<ACPPTurretsMaster*> GetTurrets() const;
+	ACPPTurretsMaster* NetMountAt(int32 Index) const;
 
 	// IExperienceInterface: only fighting expansions are worth experience; null without veterancy.
 	virtual int32 GetExperienceWorth() const override;
@@ -523,6 +524,8 @@ private:
 	virtual void OnTrainingProgressStartedOrResumed(const FTrainingOption& StartedOption) override {}
 	virtual void OnTrainingCancelled(const FTrainingOption& CancelledOption, const bool bRemovedActiveItem) override {}
 	virtual void OnTrainingComplete(const FTrainingOption& CompletedOption, AActor* TrainedUnit) override {}
+
+	void PlayExpansionDeath();
 
 	/**
 	 * @brief Takes the expansion out of the game unit manager's lists and subtype counters (target search, global
@@ -947,12 +950,9 @@ private:
 	 * @return Whether the expansion has an initialised experience component afterwards.
 	 */
 	bool TryEnsureVeterancy();
-
 	bool GetHasAnyWeapon() const;
-
 	// Passes a kill by this expansion's own weapons to its experience component.
 	void OnOwnWeaponKilledActor_GainExperience(AActor* KilledActor);
-
 private:
 	void NetCopy_ShowUnfinished(const FBxpNetCopyLook& Look, const bool bIsPackUp);
 	void NetCopy_ShowBuilt();

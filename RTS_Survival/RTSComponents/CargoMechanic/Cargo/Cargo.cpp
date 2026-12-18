@@ -1,6 +1,6 @@
 ﻿// Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 
-#include "Cargo.h"
+#include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
@@ -419,30 +419,30 @@ bool UCargo::RequestCanEnterCargo(ASquadController* SquadController, TMap<ASquad
 		{
 			continue;
 		}
-
 		const FName SocketName = EmptySockets[SquadUnitIndex];
 		OutAssignments.Add(SquadUnit, SocketName);
 		M_SocketOccupancy.M_SocketToUnit.Add(SocketName, SquadUnit);
 	}
-
 	RegisterSquadAtVacancy(SquadController, true);
 	return true;
 }
 
 bool UCargo::TryAssignSoloUnitSeat(ASquadUnit* SoloUnit, FName& OutSocketName)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return false;
+	}
 	OutSocketName = NAME_None;
 	if (not IsValid(SoloUnit) || not bM_IsEnabled || not GetIsValidCargoMesh())
 	{
 		return false;
 	}
-
 	const TArray<FName> EmptySockets = M_SocketOccupancy.GetEmptySockets();
 	if (EmptySockets.IsEmpty())
 	{
 		return false;
 	}
-
 	OutSocketName = EmptySockets[0];
 	M_SocketOccupancy.M_SocketToUnit.Add(OutSocketName, SoloUnit);
 	M_SoloUnitsInside.Add(TWeakObjectPtr<ASquadUnit>(SoloUnit));
@@ -1418,11 +1418,9 @@ void UCargo::MoveOutGarrisonedInfantryOnDisabled()
 			CargoSquad->ExitCargoImmediate(/*bSwapAbilities=*/true);
 			continue;
 		}
-
 		// Fallback (should be rare): log and clean up our own state to avoid leaks.
 		RTSFunctionLibrary::ReportNullErrorComponent(
 			SquadController, "CargoSquad", "UCargo::MoveOutGarrisonedInfantryOnDisabled");
-
 		const TArray<ASquadUnit*> Units = SquadController->GetSquadUnitsChecked();
 		OnSquadExited(SquadController, Units);
 	}
@@ -1430,17 +1428,19 @@ void UCargo::MoveOutGarrisonedInfantryOnDisabled()
 
 void UCargo::StartSeatShuffleTimer()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (M_SeatShuffleIntervalSeconds <= 0.f)
 	{
 		return;
 	}
-
 	UWorld* World = GetWorld();
 	if (not World)
 	{
 		return;
 	}
-
 	if (World->GetTimerManager().IsTimerActive(M_SeatShuffleTimerHandle))
 	{
 		return;

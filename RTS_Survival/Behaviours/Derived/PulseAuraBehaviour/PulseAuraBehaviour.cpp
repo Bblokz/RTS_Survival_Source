@@ -2,6 +2,8 @@
 
 #include "RTS_Survival/Behaviours/Derived/PulseAuraBehaviour/PulseAuraBehaviour.h"
 
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+
 #include "Engine/World.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -87,7 +89,7 @@ void UPulseAuraBehaviour::RefreshPulseTimer(const float DeltaTime)
 
 void UPulseAuraBehaviour::ExecutePulse()
 {
-	if (not GetIsValidOwningActor())
+	if (not GetIsValidOwningActor() || FRTSNetRole::GetIsConnectedClient(*M_OwningActor))
 	{
 		return;
 	}
@@ -123,6 +125,10 @@ void UPulseAuraBehaviour::ExecutePulse()
 
 void UPulseAuraBehaviour::ApplyBehavioursToTargetActor(AActor& TargetActor) const
 {
+	if (FRTSNetRole::GetIsConnectedClient(TargetActor))
+	{
+		return;
+	}
 	UBehaviourComp* TargetBehaviourComp = TargetActor.FindComponentByClass<UBehaviourComp>();
 	if (not IsValid(TargetBehaviourComp))
 	{

@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "InstancedDestrucablesEnvActor.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/InstancedDestructables/InstancedDestrucablesEnvActor.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraFunctionLibrary.h"
@@ -111,7 +112,7 @@ float AInstancedDestrucablesEnvActor::TakeDamage(float DamageAmount, FDamageEven
 	const FPointDamageEvent* const PointDamageEvent = DamageEvent.IsOfType(FPointDamageEvent::ClassID)
 		                                                  ? static_cast<const FPointDamageEvent*>(&DamageEvent)
 		                                                  : nullptr;
-	if (!PointDamageEvent)
+	if (not PointDamageEvent)
 	{
 		// Not a point damage event; ignore damage.
 		return 1.f;
@@ -153,7 +154,7 @@ float AInstancedDestrucablesEnvActor::TakeDamage(float DamageAmount, FDamageEven
 	return DamageAmount;
 }
 
-void AInstancedDestrucablesEnvActor::OnInstanceDestroyed(const int32 InstanceIndex) const
+void AInstancedDestrucablesEnvActor::OnInstanceDestroyed(const int32 InstanceIndex, const bool bEffects) const
 {
 	if (!InstancedMeshComponent)
 	{
@@ -188,6 +189,14 @@ void AInstancedDestrucablesEnvActor::OnInstanceDestroyed(const int32 InstanceInd
 		RTSFunctionLibrary::ReportError(TEXT("Destroyed mesh instancer is not valid."));
 	}
 
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteInstance(InstanceIndex);
+	}
+	if (not bEffects)
+	{
+		return;
+	}
 	// Play collapse effects at the instance location offset by FXOffset.
 	if (CollapseFX)
 	{
@@ -256,8 +265,9 @@ void AInstancedDestrucablesEnvActor::OnFoundClosestInstance(const int32 Instance
 		if constexpr (DeveloperSettings::Debugging::GDestructableActors_Compile_DebugSymbols)
 		{
 				RTSFunctionLibrary::PrintString("Instance already destroyed: " + GetName() + " at index: " + FString::FromInt(InstanceIndex));
-			return;
 		}
+		// Owner ruling: an already destroyed instance takes no further hits (no repeated effects).
+		return;
 	}
 	M_Health[InstanceIndex] -= DamageToDeal;
 	if(M_Health[InstanceIndex] <= 0)

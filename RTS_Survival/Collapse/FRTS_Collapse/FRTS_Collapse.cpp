@@ -1,4 +1,6 @@
 ﻿#include "FRTS_Collapse.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
@@ -315,10 +317,9 @@ void FRTS_Collapse::HandleDestroyGeometry(TSharedPtr<FCollapseTaskContext> Conte
 	}
 
 	// On a client an actor that leaves on the host's word is left standing here: the word takes it away.
-	if (Context->CollapseDuration.bDestroyOwningActorAfterCollapse && IsValid(Owner)
-		&& not FRTSNetWorldRules::GetIsTakenAwayOnHostsWord(*Owner))
+	if (Context->CollapseDuration.bDestroyOwningActorAfterCollapse && IsValid(Owner))
 	{
-		Owner->Destroy();
+		HandleDestroyOwner(TWeakObjectPtr<AActor>(Owner));
 	}
 }
 
@@ -467,10 +468,16 @@ void FRTS_Collapse::HandleDestroyOwner(TWeakObjectPtr<AActor> Owner)
 {
 	AActor* Actor = Owner.Get();
 	// On a client an actor that leaves on the host's word is left standing here: the word takes it away.
-	if (Actor != nullptr && not FRTSNetWorldRules::GetIsTakenAwayOnHostsWord(*Actor))
+	if (Actor == nullptr)
 	{
-		Actor->Destroy();
+		return;
 	}
+	if (FRTSNetWorldRules::GetIsTakenAwayOnHostsWord(*Actor))
+	{
+		FRTSNetClientDeaths::EndActor(*Actor);
+		return;
+	}
+	FRTSNetEventNotes::DestroyOrLinger(*Actor);
 }
 
 void FRTS_Collapse::PlayCollapseEffects(const FCollapseFX& CollapseFX, UWorld* World, const FVector& BaseLocationFX)

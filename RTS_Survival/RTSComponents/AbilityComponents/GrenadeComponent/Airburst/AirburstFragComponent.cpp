@@ -1,4 +1,5 @@
-#include "AirburstFragComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -78,7 +79,7 @@ void UAirburstFragComponent::AddCard()
 	}
 }
 
-namespace
+namespace AirburstFragComponentFilePrivate
 {
 	bool FindRoofLaunchSocket(const AActor* Actor, const FName Socket, FVector& OutOrigin)
 	{
@@ -116,7 +117,7 @@ bool UAirburstFragComponent::ResolveOrigin(FVector& OutOrigin) const
 		Attached.Add(GetOwner());
 		for (const AActor* Actor : Attached)
 		{
-			if (FindRoofLaunchSocket(Actor, Socket, OutOrigin))
+			if (AirburstFragComponentFilePrivate::FindRoofLaunchSocket(Actor, Socket, OutOrigin))
 			{
 				return true;
 			}
@@ -189,6 +190,10 @@ TArray<FVector> UAirburstFragComponent::MakeOffsets(const FAirburstFragSettings&
 
 void UAirburstFragComponent::Launch(const FVector& Target) const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	FVector Origin;
 	UWorld* World = GetWorld();
 	if (not IsValid(World) || not ResolveOrigin(Origin))

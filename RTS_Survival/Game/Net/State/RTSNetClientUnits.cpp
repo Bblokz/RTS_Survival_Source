@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetClientUnits.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientUnits.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -202,6 +204,7 @@ void FRTSNetClientUnits::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, c
 	M_Stats.NumDrawn = 0;
 	M_Stats.NumNotDrawn = 0;
 	M_Stats.NumWithoutActor = 0;
+	auto* const Deaths = FRTSNetRole::GetIsConnectedClient(&World) ? FRTSNetDeathLedger::Get(&World) : nullptr;
 	for (int32 UnitIndex = 0; UnitIndex < M_Table.Num(); ++UnitIndex)
 	{
 		FRTSNetClientUnit& Unit = M_Table.GetUnit(UnitIndex);
@@ -213,8 +216,16 @@ void FRTSNetClientUnits::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, c
 			++M_Stats.NumWithoutActor;
 			continue;
 		}
+		if (Deaths && Deaths->Stopped.Contains(FObjectKey(Actor)))
+		{
+			continue;
+		}
 		if (Change == ERTSNetClientBindChange::Bound)
 		{
+			if (Deaths)
+			{
+				Deaths->SeenPawns.Add(Unit.UnitId.Value, Actor);
+			}
 			Unit.BoundObject = Actor;
 			SetUpPuppet(*Actor);
 			Unit.bJumpsAtNextDraw = true;

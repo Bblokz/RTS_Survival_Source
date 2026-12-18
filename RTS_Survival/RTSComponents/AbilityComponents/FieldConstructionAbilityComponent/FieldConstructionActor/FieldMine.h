@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 
-#include "FieldConstruction.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldConstruction.h"
 #include "RTS_Survival/Collapse/CollapseFXParameters.h"
 #include "RTS_Survival/Navigation/RTSNavAgents/ERTSNavAgents.h"
 #include "RTS_Survival/Utils/CollisionSetup/TriggerOverlapLogic.h"
@@ -79,6 +79,8 @@ class AFieldMine : public AFieldConstruction
 	GENERATED_BODY()
 
 public:
+	void NetCopy_Trigger() const;
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float Late) override;
 	AFieldMine(const FObjectInitializer& ObjectInitializer);
 
 	// Mines the AI drops are not seen until they go off; the trigger keeps working.

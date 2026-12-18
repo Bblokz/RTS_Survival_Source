@@ -124,6 +124,7 @@ public:
 	int32 Collect(const FRTSNetRuntimeActorLedger& Ledger, TFunctionRef<void(const TArray<uint8>& Body)> Emit,
 	              int32 MaxChanges = MAX_int32);
 	bool GetIsBehind(const FRTSNetRuntimeActorLedger& Ledger) const { return M_Queue ? not M_Queue->Pending.IsEmpty() : Ledger.GetNumEntries() > 0; }
+	bool WasTold(const uint32 Id) const { return M_ToldVersions.Contains(Id); }
 	int32 GetNumActorsTold() const { return M_ToldVersions.Num(); }
 	const FRTSNetRuntimeActorFeedStats& GetStats() const { return M_Stats; }
 

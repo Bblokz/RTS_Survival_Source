@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "SelectablePawnMaster.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -90,6 +91,12 @@ void ASelectablePawnMaster::BeginPlay()
 	Super::BeginPlay();
 	// Right after the components began play, where variant Blueprints used to destroy them in their own BeginPlay.
 	BeginPlay_DestroyRemovedInheritedComponents();
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// A spectator pawn has no RTS selection UI. A playing guest keeps its real controller.
+		PlayerController = Cast<ACPPController>(UGameplayStatics::GetPlayerController(this, 0));
+		return;
+	}
 	if (const UWorld* World = GetWorld())
 	{
 		APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);

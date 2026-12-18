@@ -1,9 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetSmokeSquadLines.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadLines.h"
 
 #if RTS_WITH_MAP_TESTS
 
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
@@ -34,6 +35,7 @@ namespace RTSNetSmokeSquadLinesPrivate
 	struct FClientSoldierCounts
 	{
 		int32 Total = 0;
+		int32 DeathBodies = 0;
 		int32 OfTheMap = 0;
 		int32 Puppets = 0;
 		int32 FromEngine = 0;
@@ -63,6 +65,7 @@ namespace RTSNetSmokeSquadLinesPrivate
 	FClientSoldierCounts CountClientSoldiers(UWorld& World, const FRTSNetClientSquads& ClientSquads)
 	{
 		FClientSoldierCounts Counts;
+		const auto* const Ledger = FRTSNetDeathLedger::Get(&World);
 		for (TActorIterator<ASquadUnit> Iterator(&World); Iterator; ++Iterator)
 		{
 			const ASquadUnit* const Soldier = *Iterator;
@@ -76,6 +79,13 @@ namespace RTSNetSmokeSquadLinesPrivate
 			const bool bIsPuppet = not bIsOfTheMap && ClientSquads.GetIsPuppet(Soldier);
 			Counts.OfTheMap += bIsOfTheMap ? 1 : 0;
 			Counts.Puppets += bIsPuppet ? 1 : 0;
+			// Slot ids can be reused. Match the exact former puppet, including the wait before playback.
+			if (not bIsOfTheMap && not bIsPuppet && Soldier->GetLocalRole() == ROLE_Authority
+				&& Soldier->GetIsHostDrivenPuppet() && Ledger && Ledger->IsSoldierDeathBody(*Soldier))
+			{
+				++Counts.DeathBodies;
+				continue;
+			}
 			const bool bIsSelectablePuppet = bIsPuppet && GetIsSelectable(*Soldier);
 			Counts.PuppetsSelectable += bIsSelectablePuppet ? 1 : 0;
 			Counts.HiddenPuppetsSelectable += bIsSelectablePuppet && Soldier->IsHidden() ? 1 : 0;
@@ -358,7 +368,7 @@ void RTSNetSmoke::LogClientSquads(UWorld& World, const ARTSNetStateChannel& Chan
 	const FRTSNetHeldSoldierBatchesStats& Held = ClientSquads.GetHeldBatches().GetStats();
 	UE_LOG(LogRTSNetSmokeSquadLines, Display,
 	       TEXT("RTS_NET_SMOKE SOLDIERS side=client lt=%.3f channel=1 total=%d of_the_map=%d puppets=%d from_engine=%d "
-		       "spawned_by_itself=%d slots=%d built=%lld removed=%lld build_failed=%lld classes_not_found=%lld "
+		       "death_bodies=%d spawned_by_itself=%d slots=%d built=%lld removed=%lld build_failed=%lld classes_not_found=%lld "
 		       "wait_squad=%d wait_class=%d wait_keyframe=%d roster_read=%lld roster_refused=%lld "
 		       "batches_unknown_slot=%lld batches_unreadable=%lld soldier_batches_not_acked=%lld squad_lines_cut=%d "
 		       "hidden=%d build_ms=%.1f build_ms_worst_frame=%.2f roster_resets=%lld roster_requests=%lld "
@@ -367,7 +377,8 @@ void RTSNetSmoke::LogClientSquads(UWorld& World, const ARTSNetStateChannel& Chan
 		       "held_total=%lld held_expired=%lld held_pushed_out=%lld held_refused=%lld batches_too_short=%lld "
 		       "batches_trailing_bytes=%lld unknown_squads_of_last_batch=%d"),
 	       NowSeconds, Counts.Total, Counts.OfTheMap, Counts.Puppets, Counts.FromEngine,
-	       Counts.Total - Counts.OfTheMap - Counts.Puppets - Counts.FromEngine, ClientSquads.GetTable().Num(),
+	       Counts.DeathBodies, Counts.Total - Counts.OfTheMap - Counts.Puppets - Counts.FromEngine - Counts.DeathBodies,
+	       ClientSquads.GetTable().Num(),
 	       Stats.PuppetsBuilt, Stats.PuppetsRemoved, Stats.PuppetBuildsFailed, Stats.ClassesNotFound,
 	       Stats.NumWaitingForSquad, Stats.NumWaitingForClass, Stats.NumWaitingForKeyframe, Stats.RosterMessagesRead,
 	       Stats.RosterMessagesRefused, Table.BatchesWithUnknownSlot, Table.BatchesUnreadable,
@@ -426,12 +437,14 @@ void RTSNetSmoke::LogClientSquadTracks(const ARTSNetStateChannel& Channel, const
 		const ASquadUnit* const PuppetSoldier = Cast<ASquadUnit>(Puppet);
 		UE_LOG(LogRTSNetSmokeSquadLines, Display,
 		       TEXT("RTS_NET_SMOKE TRACK side=client lt=%.3f t=%.4f has_t=%d key=Q:%u:%d x=%.1f y=%.1f z=%.1f yaw=%.2f "
-			       "spd=%.1f driven=%d keyframes=%d selectable=%d epoch=%d hidden=%d"),
+			       "spd=%.1f driven=%d keyframes=%d selectable=%d epoch=%d hidden=%d entry_t=%.4f"),
 		       NowSeconds, RenderHostSeconds, bHasRenderTime ? 1 : 0, Soldier.SlotId.SquadId,
 		       static_cast<int32>(Soldier.SlotId.Slot), Location.X, Location.Y, Location.Z, Puppet->GetActorRotation().Yaw,
 		       Puppet->GetVelocity().Size(), Soldier.bHasDrawn ? 1 : 0, Soldier.Timeline.GetNumKeyframes(),
 		       PuppetSoldier != nullptr && GetIsSelectable(*PuppetSoldier) ? 1 : 0,
-		       static_cast<int32>(Soldier.Timeline.GetLastEpoch()), Puppet->IsHidden() ? 1 : 0);
+		       static_cast<int32>(Soldier.Timeline.GetLastEpoch()), Puppet->IsHidden() ? 1 : 0,
+		       Soldier.SmokeEntryTimes.IsEmpty() || Soldier.SmokeEntryTimes[0] > RenderHostSeconds
+			       ? -1.0 : Soldier.SmokeEntryTimes[0]);
 	}
 }
 

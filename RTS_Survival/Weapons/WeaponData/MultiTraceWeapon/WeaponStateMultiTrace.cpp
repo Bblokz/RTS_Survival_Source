@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 
-#include "WeaponStateMultiTrace.h"
+#include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "DrawDebugHelpers.h"
@@ -37,7 +38,7 @@ void UWeaponStateMultiTrace::InitMultiTraceWeapon(
 	{
 		for (const FName& S : FireSocketNames)
 		{
-			if (!S.IsNone() && NewMeshComponent->DoesSocketExist(S))
+			if (not S.IsNone() && NewMeshComponent->DoesSocketExist(S))
 			{
 				ValidSockets.Add(S);
 			}
@@ -74,14 +75,23 @@ void UWeaponStateMultiTrace::InitMultiTraceWeapon(
 }
 void UWeaponStateMultiTrace::FireWeaponSystem()
 {
-	if (!FireWeaponSystem_CheckPreconditions())
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
+	DispatchTraceSockets();
+}
+
+void UWeaponStateMultiTrace::DispatchTraceSockets()
+{
+	if (not FireWeaponSystem_CheckPreconditions())
 	{
 		return;
 	}
 
 	const FVector SharedOwnerDir = FireWeaponSystem_GetSharedOwnerDirection();
 
-	if (!ValidateAndCacheSockets())
+	if (not ValidateAndCacheSockets())
 	{
 		FireWeaponSystem_HandleNoValidSockets(SharedOwnerDir);
 		return;
@@ -92,6 +102,10 @@ void UWeaponStateMultiTrace::FireWeaponSystem()
 
 FVector UWeaponStateMultiTrace::FireWeaponSystem_GetSharedOwnerDirection() const
 {
+	if (bM_NetClient)
+	{
+		return (ExplicitAimPoint - GetLaunchAndForwardVector().Key).GetSafeNormal();
+	}
 	return WeaponOwner.GetObject()
 		? WeaponOwner->GetFireDirection(WeaponIndex)
 		: FVector::ZeroVector;
@@ -126,7 +140,7 @@ void UWeaponStateMultiTrace::FireWeaponSystem_HandleNoValidSockets(const FVector
 		[WeakThis, ProjectileLaunchTime, LaunchLocation, TraceEnd]
 		(const FTraceHandle& TraceHandle, FTraceDatum& TraceDatum) -> void
 		{
-			if (!WeakThis.IsValid())
+			if (not WeakThis.IsValid())
 			{
 				return;
 			}
@@ -189,7 +203,7 @@ void UWeaponStateMultiTrace::FireWeaponSystem_FireTraceFromSocket(const FName& S
 		[WeakThis, ProjectileLaunchTime, LaunchLocation, TraceEnd]
 		(const FTraceHandle& TraceHandle, FTraceDatum& TraceDatum) -> void
 		{
-			if (!WeakThis.IsValid())
+			if (not WeakThis.IsValid())
 			{
 				return;
 			}
@@ -212,7 +226,7 @@ void UWeaponStateMultiTrace::CreateLaunchVfx(
 	const FVector& /*ForwardVector*/,
 	const bool bCreateShellCase)
 {
-	if (!IsValid(World) || !IsValid(MeshComponent))
+	if (not IsValid(World) || !IsValid(MeshComponent))
 	{
 		return;
 	}
@@ -236,7 +250,7 @@ void UWeaponStateMultiTrace::CreateLaunchVfx_SpawnAllSockets()
 {
 	for (const FName& SocketName : M_FireSocketNames)
 	{
-		if (!MeshComponent->DoesSocketExist(SocketName))
+		if (not MeshComponent->DoesSocketExist(SocketName))
 		{
 			continue;
 		}
@@ -267,7 +281,7 @@ TPair<FVector, FVector> UWeaponStateMultiTrace::GetLaunchAndForwardVectorForSock
 	FVector LaunchLocation = FVector::ZeroVector;
 	FVector ForwardVector = FVector::ForwardVector;
 
-	if (!IsValid(MeshComponent))
+	if (not IsValid(MeshComponent))
 	{
 		return { LaunchLocation, ForwardVector };
 	}
@@ -284,11 +298,11 @@ TPair<FVector, FVector> UWeaponStateMultiTrace::GetLaunchAndForwardVectorForSock
 
 FName UWeaponStateMultiTrace::GetLaunchAndForwardVectorForSocket_ResolveSocket(const FName& Requested) const
 {
-	if (!Requested.IsNone() && MeshComponent->DoesSocketExist(Requested))
+	if (not Requested.IsNone() && MeshComponent->DoesSocketExist(Requested))
 	{
 		return Requested;
 	}
-	if (!FireSocketName.IsNone() && MeshComponent->DoesSocketExist(FireSocketName))
+	if (not FireSocketName.IsNone() && MeshComponent->DoesSocketExist(FireSocketName))
 	{
 		return FireSocketName;
 	}
@@ -320,7 +334,7 @@ void UWeaponStateMultiTrace::GetLaunchAndForwardVectorForSocket_FetchVectors(
 
 bool UWeaponStateMultiTrace::ValidateAndCacheSockets()
 {
-	if (!IsValid(MeshComponent))
+	if (not IsValid(MeshComponent))
 	{
 		return false;
 	}
@@ -331,7 +345,7 @@ bool UWeaponStateMultiTrace::ValidateAndCacheSockets()
 	for (int32 i = 0; i < OldNum; ++i)
 	{
 		const FName& S = M_FireSocketNames[i];
-		if (!S.IsNone() && MeshComponent->DoesSocketExist(S))
+		if (not S.IsNone() && MeshComponent->DoesSocketExist(S))
 		{
 			M_FireSocketNames[Kept++] = S;
 		}
@@ -339,7 +353,7 @@ bool UWeaponStateMultiTrace::ValidateAndCacheSockets()
 	if (Kept != OldNum)
 	{
 		M_FireSocketNames.SetNum(Kept, EAllowShrinking::Yes);
-		if (!bM_LoggedSocketWarning)
+		if (not bM_LoggedSocketWarning)
 		{
 			bM_LoggedSocketWarning = true;
 			ReportErrorForWeapon(TEXT("UMultiTraceWeapon: One or more fire sockets were invalid and were removed."));

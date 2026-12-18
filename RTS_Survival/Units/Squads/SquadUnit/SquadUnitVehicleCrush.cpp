@@ -3,9 +3,9 @@
 // The run-over part of ASquadUnit: a hostile vehicle that drives over a soldier kills him with a scream and crush blood,
 // and a soldier standing in a vehicle's path may get out of the way. URTSVehicleCrushSubsystem decides who and when.
 
-#include "SquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 
-#include "AISquadUnit/AISquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AISquadUnit/AISquadUnit.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -73,6 +73,11 @@ void ASquadUnit::OnRunOverByVehicle(AActor* Vehicle, const FVector& DriveDirecti
 		return;
 	}
 	bM_WasRunOver = true;
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		bM_NetMayScream = bMayScream;
+		M_DeathHit.PushDirection = DriveDirection.GetSafeNormal2D();
+	}
 	// The scream is his death line; a selected soldier still reports the loss over the radio.
 	if (not GetIsSelected())
 	{

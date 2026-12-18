@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/RTSComponents/AOEBehaviourComponent/RadiusAOEBehaviourComponent/RadiusAOEBehaviourComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -95,6 +96,10 @@ void URadiusAOEBehaviourComponent::BeginPlay_CacheSelectionComponent()
 
 void URadiusAOEBehaviourComponent::BeginPlay_SetupHostBehaviour()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsValidBehaviourComponent())
 	{
 		return;

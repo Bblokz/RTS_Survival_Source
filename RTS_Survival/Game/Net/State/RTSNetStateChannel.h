@@ -25,6 +25,7 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
+#include "RTS_Survival/Game/Net/State/RTSNetBurstCopyBudget.h"
 #include "RTSNetStateChannel.generated.h"
 
 class UNetConnection;
@@ -69,6 +70,9 @@ struct FRTSNetStateChannelStats
 	// Frames in which movement was left unsent so that the budget grows to one world message.
 	int64 MovePassesHeldForWorld = 0;
 	// Client: batches and messages left unread because the host's wire values are not this build's.
+	int64 MapFailures = 0;
+	int64 UnknownPawnDeaths = 0;
+	int64 PawnWaitTimeouts = 0;
 	int64 ReceivedUnderWireMismatch = 0;
 
 	// View reports of the client: taken, refused (a number that is none, a camera outside the world box) and
@@ -203,12 +207,54 @@ public:
 	 * @param OwnerIndex Nonzero restricts delivery to this player.
 	 */
 	void CollectEvent(FRTSNetEvent Event, const AActor* Actor, const FRTSNetAudibility& Sound, uint8 OwnerIndex);
+	bool FightMountsClosed() const { return M_StateSender.MountSamplingClosed(); }
+	int64 FightStalledStates() const { return M_ClientEvents.StalledStates; }
+	int64 FightUnresolved() const { return M_ClientEvents.Unresolved; }
+	FString FightPendingDetail() const
+	{
+		if (bM_IsHostSide)
+		{
+			return FString::Printf(TEXT("assured=%d,collected=%d,pawn_wait=%d,state=%d"),
+				M_EventSender.Waiting(), M_Collected.Num(), M_PawnDeaths.Num(), M_StateSender.Waiting());
+		}
+		return FString::Printf(TEXT("events=%d,objects=%d,%s"),
+			M_ClientEvents.Pending(), M_ClientObjects.Waiting(), *M_ClientEvents.DescribePending());
+	}
+	int32 FightWaiting() const
+	{
+		return bM_IsHostSide ? M_EventSender.Waiting() + M_Collected.Num() + M_PawnDeaths.Num() + M_StateSender.Waiting()
+			: M_ClientEvents.Pending() + M_ClientObjects.Waiting();
+	}
 	const FRTSNetEventStats& GetEventStats() const
 	{
 		return M_EventSender.Stats;
 	}
 
 private:
+	friend class FRTSNetHostEvents;
+	friend class FRTSNetReviewWorldTest;
+	// Only the visual lifetime of already retired replicated pawns depends on client playback.
+	struct FPawnDeathWait
+	{
+		TWeakObjectPtr<const AActor> Notified;
+		double Deadline = 0.;
+		TWeakObjectPtr<AActor> Body;
+	};
+	TMap<uint64, FPawnDeathWait> M_PawnDeaths;
+	friend struct FRTSNetEventPlayout;
+	void AnswerDeath(const FRTSNetEvent& Event, bool bPlayed);
+	bool CanCollectEvents() const;
+	bool HoldDyingPawn(AActor& Actor);
+	void ReleaseDyingPawns();
+	void CheckPawnWaits(double Now);
+	UFUNCTION(Client, Reliable)
+	void ClientPawnReleased(uint64 Key);
+	void ClientPawnReleased_Implementation(uint64 Key);
+	bool HandleStreamVerdict(uint8 Verdict);
+	UFUNCTION(Server, Reliable)
+	void ServerPawnDeathPlayed(uint64 PawnId, bool bPlayed);
+	void ServerPawnDeathPlayed_Implementation(uint64 PawnId, bool bPlayed);
+
 	UFUNCTION(Client, Reliable)
 	void ClientResetEvents();
 	void ClientResetEvents_Implementation();
@@ -218,19 +264,58 @@ private:
 	void ServerEventsReset_Implementation();
 
 	friend struct FRTSNetEventPlayArgs;
+	friend struct FRTSNetObjectStates;
+	friend struct FRTSNetClientObjectStates;
+	void CheckMapIds();
+	UPROPERTY(Replicated)
+	int32 M_MapCount = INDEX_NONE;
+	UPROPERTY(Replicated)
+	uint32 M_MapChecksum = 0;
+	// UHT stores the entire owner size in uint16 for reflected bools. This channel's
+	// inline batch rings exceed that limit. Keep the 0/1 flag at a small byte offset.
+	UPROPERTY(Replicated)
+	uint8 bM_HostEvents = 0;
+	bool bM_MapMismatch = false;
+	bool bM_MapReady = false;
+	FRTSNetObjectFeed M_ObjectFeed;
+	FRTSNetClientObjectStates M_ClientObjects;
 	void BeginPlay_InitEvents();
 	void TryResetEvents(UNetConnection& Connection);
+	void StageCollected();
+	void PrepareEventReset();
 	void RunEventPasses(UNetConnection& Connection, double NowSeconds, bool bHasRoom);
 	bool SendEventBatches(UNetConnection& Connection, ERTSNetPriority Priority, ERTSNetBatchEntryKind Kind);
+	void PollPresentation(UNetConnection& Connection);
 	bool SendPresentationStates(UNetConnection& Connection);
 	bool ReadEvents(const FRTSNetBatchHeader& Header, TConstArrayView<uint8> Bytes);
 	void DrawEvents(bool bReset);
+	void AfterClientAnimation(UWorld* World, ELevelTick TickType, float DeltaSeconds);
+	FDelegateHandle M_AfterAnimation;
+	void ResolveDepartedRuntime(const FRTSNetEvent& Event, FRTSNetEventTarget& Target) const;
 	FRTSNetEventTarget ResolveEvent(const FRTSNetEvent& Event) const;
 	void PlayEvent(const FRTSNetEvent& Event, AActor* Target, float Late, bool bEndOnly);
-	AActor* ResolveSoldier(const FRTSNetEvent& Event, bool& bExpected) const;
+	AActor* ResolveSoldier(const FRTSNetEvent& Event, bool& bExpected, const struct FRTSNetDeathLedger* Ledger) const;
 	FRTSNetEventSender M_EventSender;
 	FRTSNetStateSender M_StateSender;
 	FRTSNetEventFrame M_EventFrame;
+	// On a lossy link, a P2 packet may get one budgeted copy on the next pass.
+	struct FBurstCopy
+	{
+		TArray<uint8> Payload;
+		int32 TraceBytes = 0;
+		int32 StrafeBytes = 0;
+	};
+	// Reuse the high-water number of buffers. Only the preceding pass can be copied.
+	TArray<FBurstCopy> M_BurstCopies;
+	int32 M_NumBurstCopies = 0;
+	double M_NextLossSample = 0;
+	int64 M_LastSettled = 0;
+	int64 M_LastConfirmed = 0;
+	FRTSNetBurstCopyBudget M_CopyBudget;
+	void SendBurstCopy(UNetConnection& Connection, double NowSeconds);
+	// Poll on the host clock so fast rendering does not multiply the cost of scanning every copy.
+	double M_NextPresentationPoll = 0.;
+	bool bM_PresentationDue = false;
 	FRTSNetEventFilter M_EventFilter;
 	FRTSNetClientEvents M_ClientEvents;
 	FRTSNetSmokeEventLines M_EventSmoke;

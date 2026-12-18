@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "WallHoleDamageComponent.h"
-
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
@@ -17,9 +16,7 @@
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelDebris.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogWallHoleDamage, Log, All);
-
 namespace WallHoleDamageConstants
 {
 	// A Voronoi chunk fills about this share of its bounding box; used to estimate a debris mesh's face area.
@@ -59,13 +56,11 @@ namespace WallHoleDamageConstants
 	// Breach debris candidates sit on a grid jittered by this share of the spacing.
 	constexpr float PieceJitterShare = 0.3f;
 }
-
 UWallHoleDamageComponent::UWallHoleDamageComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	M_DebrisSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(AddOnArmorPanelDebris::SystemPath));
 }
-
 void UWallHoleDamageComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -90,12 +85,11 @@ void UWallHoleDamageComponent::BeginPlay()
 	(void)GetIsValidDebrisSystem();
 	WriteMask();
 }
-
 void UWallHoleDamageComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (ADestructableEnvActor* const DestructibleOwner = Cast<ADestructableEnvActor>(GetOwner()))
 	{
-		DestructibleOwner->OnDestructableEnvActorDied.Remove(M_OwnerDiedHandle);
+		DestructibleOwner->GetWallPresentationDelegate().Remove(M_OwnerDiedHandle);
 	}
 	else if (AHPActorObjectsMaster* const BuildingOwner = Cast<AHPActorObjectsMaster>(GetOwner()))
 	{
@@ -109,7 +103,6 @@ void UWallHoleDamageComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	M_OwnerHealedHandle.Reset();
 	Super::EndPlay(EndPlayReason);
 }
-
 void UWallHoleDamageComponent::BeginPlay_BindOwnerHealing()
 {
 	UHealthComponent* const OwnerHealth = GetOwner()->FindComponentByClass<UHealthComponent>();
@@ -122,12 +115,10 @@ void UWallHoleDamageComponent::BeginPlay_BindOwnerHealing()
 	M_OwnerHealedHandle = OwnerHealth->GetOnHealthHealed().AddUObject(
 		this, &UWallHoleDamageComponent::OnOwnerHealthHealed);
 }
-
 void UWallHoleDamageComponent::OnOwnerHealthHealed(const float HealthAfter, const float MaxHealth)
 {
 	OnOwnerHealed(HealthAfter, MaxHealth);
 }
-
 void UWallHoleDamageComponent::BeginPlay_FindWallMesh()
 {
 	TInlineComponentArray<UStaticMeshComponent*> MeshComponents(GetOwner());
@@ -142,7 +133,6 @@ void UWallHoleDamageComponent::BeginPlay_FindWallMesh()
 	RTSFunctionLibrary::ReportError(TEXT("UWallHoleDamageComponent: no static mesh component named ")
 		+ WallMeshComponentName.ToString() + TEXT(" on ") + GetNameSafe(GetOwner()));
 }
-
 void UWallHoleDamageComponent::EnsureWallShapeIsCurrent()
 {
 	if (M_WallMesh->GetStaticMesh() == M_CachedShapeMesh.Get())
@@ -165,7 +155,6 @@ void UWallHoleDamageComponent::EnsureWallShapeIsCurrent()
 	}
 	WriteMask();
 }
-
 void UWallHoleDamageComponent::CacheWallShape()
 {
 	const UStaticMesh* const Mesh = M_WallMesh->GetStaticMesh();
@@ -193,7 +182,6 @@ void UWallHoleDamageComponent::CacheWallShape()
 		M_Rows = FMath::Max(1, WallHoleMask::MaxGridCells / M_Columns);
 	}
 }
-
 void UWallHoleDamageComponent::BeginPlay_CacheDebrisAreas()
 {
 	M_DebrisMeshAreas.Reset();
@@ -203,7 +191,6 @@ void UWallHoleDamageComponent::BeginPlay_CacheDebrisAreas()
 		M_DebrisMeshAreas.Add(static_cast<float>(Size.X * Size.Z) * WallHoleDamageConstants::DebrisMeshFillShare);
 	}
 }
-
 void UWallHoleDamageComponent::BeginPlay_BindOwnerDeath()
 {
 	if (not CollapseSettings.bCollapseIntoChunksOnDeath)
@@ -211,14 +198,14 @@ void UWallHoleDamageComponent::BeginPlay_BindOwnerDeath()
 		// The owner's death broadcasts before its Blueprint death runs (ADestructableEnvActor::OnUnitDies).
 		if (ADestructableEnvActor* const DestructibleOwner = Cast<ADestructableEnvActor>(GetOwner()))
 		{
-			M_OwnerDiedHandle = DestructibleOwner->OnDestructableEnvActorDied.AddUObject(
+			M_OwnerDiedHandle = DestructibleOwner->GetWallPresentationDelegate().AddUObject(
 				this, &UWallHoleDamageComponent::OnDestructibleOwnerDied_KeepOwnDeath);
 		}
 		return;
 	}
 	if (ADestructableEnvActor* const DestructibleOwner = Cast<ADestructableEnvActor>(GetOwner()))
 	{
-		M_OwnerDiedHandle = DestructibleOwner->OnDestructableEnvActorDied.AddUObject(
+		M_OwnerDiedHandle = DestructibleOwner->GetWallPresentationDelegate().AddUObject(
 			this, &UWallHoleDamageComponent::OnDestructibleOwnerDied);
 		return;
 	}
@@ -227,11 +214,14 @@ void UWallHoleDamageComponent::BeginPlay_BindOwnerDeath()
 		M_OwnerDiedHandle = BuildingOwner->OnUnitDies.AddUObject(this, &UWallHoleDamageComponent::OnBuildingOwnerDied);
 	}
 }
-
 void UWallHoleDamageComponent::OnOwnerDamaged(const float DamageAmount, const FDamageEvent& DamageEvent,
                                               const AActor* DamageCauser, const float HealthBefore,
                                               const float HealthAfter)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_HasCollapsed || DamageAmount <= 0.f || not GetIsValidWallMesh() || GetIsOwnerInTransition())
 	{
 		return;
@@ -261,9 +251,12 @@ void UWallHoleDamageComponent::OnOwnerDamaged(const float DamageAmount, const FD
 	       *GetNameSafe(GetOwner()), HoleRadius, bIsDirectHit ? 1 : 0,
 	       Removed / WallHoleDamageConstants::SquareCentimetresPerSquareMetre, M_Holes.Num(), GetHiddenCellCount());
 }
-
 void UWallHoleDamageComponent::OnOwnerHealed(const float HealthAfter, const float MaxHealth)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_HasCollapsed || not GetIsValidWallMesh())
 	{
 		return;
@@ -296,17 +289,21 @@ void UWallHoleDamageComponent::OnOwnerHealed(const float HealthAfter, const floa
 		return;
 	}
 	WriteMask();
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteHoles(INDEX_NONE, FVector::ZeroVector);
+		NetNoteBreach(INDEX_NONE, FVector::ZeroVector);
+	}
 	// Fully repaired: back to the opaque materials, so an intact wall pays nothing for the mask again.
 	if (M_Holes.IsEmpty() && M_CellOrder.IsEmpty() && M_Breaches.IsEmpty())
 	{
 		RestoreIntactMaterials();
 	}
 }
-
 float UWallHoleDamageComponent::Debug_FireTestHit(const FVector WorldLocation, const FVector ShotDirection,
                                                   const float CalibreMm)
 {
-	if (bM_HasCollapsed || not GetIsValidWallMesh())
+	if (FRTSNetRole::GetIsConnectedClient(*this) || bM_HasCollapsed || not GetIsValidWallMesh())
 	{
 		return 0.f;
 	}
@@ -319,7 +316,6 @@ float UWallHoleDamageComponent::Debug_FireTestHit(const FVector WorldLocation, c
 	       M_Holes.Num(), GetHiddenCellCount());
 	return Removed / WallHoleDamageConstants::SquareCentimetresPerSquareMetre;
 }
-
 float UWallHoleDamageComponent::ApplyHit(const FVector& WorldHit, const FVector& ShotDirection, const float HoleRadius,
                                          const float AllowedArea)
 {
@@ -380,7 +376,6 @@ float UWallHoleDamageComponent::ApplyHit(const FVector& WorldHit, const FVector&
 	                                    MeshTransform.GetRotation(), WorldHit, ShotDirection, 1.f, OutwardDirection);
 	return Removed;
 }
-
 bool UWallHoleDamageComponent::GetDoesHoleTouchWallMesh(const FVector& MeshSpaceCentre, const float Radius) const
 {
 	// Without query collision there is nothing to test against; such meshes keep every hole.
@@ -403,7 +398,6 @@ bool UWallHoleDamageComponent::GetDoesHoleTouchWallMesh(const FVector& MeshSpace
 	return BodyInstance->OverlapTest(WorldCentre, FQuat::Identity, Sphere)
 		|| BodyInstance->OverlapTest(WorldCentre, FQuat::Identity, Sphere, nullptr, bTestComplexCollision);
 }
-
 FVector UWallHoleDamageComponent::GetOutsetHoleCentre(const FVector& SurfacePoint, const FTransform& MeshTransform,
                                                      const FVector& ShotDirection, const float Radius) const
 {
@@ -414,7 +408,6 @@ FVector UWallHoleDamageComponent::GetOutsetHoleCentre(const FVector& SurfacePoin
 	const FVector MeshSpaceShotDirection = MeshTransform.InverseTransformVectorNoScale(ShotDirection).GetSafeNormal();
 	return SurfacePoint - MeshSpaceShotDirection * Radius * GridSettings.HoleCentreOutsetShare;
 }
-
 FWallHolePieceAnchor UWallHoleDamageComponent::MakePieceAnchor(const FVector& SurfacePoint,
                                                                const FTransform& MeshTransform,
                                                                const FVector& ShotDirection) const
@@ -438,7 +431,6 @@ FWallHolePieceAnchor UWallHoleDamageComponent::MakePieceAnchor(const FVector& Su
 	Anchor.Outward = Outward.IsNearlyZero() ? FVector::UpVector : Outward;
 	return Anchor;
 }
-
 float UWallHoleDamageComponent::CutHole(const FVector& MeshPoint, const float Radius, const FWallHolePieceAnchor& Anchor,
                                         TArray<FWallDebrisPiece>& OutPieces)
 {
@@ -468,10 +460,15 @@ float UWallHoleDamageComponent::CutHole(const FVector& MeshPoint, const float Ra
 		{
 			Removed += HideCell(GetCellIndexAt(Hole.Centre), OutPieces);
 		}
+		if (RTSWorldEvent::IsHost(GetWorld()))
+		{
+			NetNoteHoles(int32(&Hole - M_Holes.GetData()), M_LastShotDirection);
+		}
 		return Removed;
 	}
 	float Removed = 0.f;
-	if (M_Holes.Num() >= WallHoleMask::MaxHoles)
+	const bool bReplaced = M_Holes.Num() >= WallHoleMask::MaxHoles;
+	if (bReplaced)
 	{
 		Removed += FreeOldestSlot(OutPieces);
 	}
@@ -485,9 +482,12 @@ float UWallHoleDamageComponent::CutHole(const FVector& MeshPoint, const float Ra
 	{
 		Removed += HideCell(GetCellIndexAt(MeshPoint), OutPieces);
 	}
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteHoles(M_Holes.Num() - 1, M_LastShotDirection, bReplaced);
+	}
 	return Removed;
 }
-
 float UWallHoleDamageComponent::FreeOldestSlot(TArray<FWallDebrisPiece>& OutPieces)
 {
 	if (GetHasGrid())
@@ -497,7 +497,6 @@ float UWallHoleDamageComponent::FreeOldestSlot(TArray<FWallDebrisPiece>& OutPiec
 	MergeOldestHoleIntoNearest();
 	return 0.f;
 }
-
 float UWallHoleDamageComponent::BakeOldestHoleIntoCells(TArray<FWallDebrisPiece>& OutPieces)
 {
 	if (M_Holes.IsEmpty())
@@ -522,7 +521,6 @@ float UWallHoleDamageComponent::BakeOldestHoleIntoCells(TArray<FWallDebrisPiece>
 	M_Holes.RemoveAt(0);
 	return Removed;
 }
-
 void UWallHoleDamageComponent::MergeOldestHoleIntoNearest()
 {
 	if (M_Holes.Num() < 2)
@@ -553,7 +551,6 @@ void UWallHoleDamageComponent::MergeOldestHoleIntoNearest()
 	Nearest.Radius = FMath::Max(Nearest.Radius, NewRadius);
 	M_Holes.RemoveAt(0);
 }
-
 float UWallHoleDamageComponent::HideCell(const int32 CellIndex, TArray<FWallDebrisPiece>& OutPieces)
 {
 	if (CellIndex < 0 || CellIndex >= M_Columns * M_Rows || GetIsCellHidden(CellIndex))
@@ -581,7 +578,6 @@ float UWallHoleDamageComponent::HideCell(const int32 CellIndex, TArray<FWallDebr
 	M_CellOrder.Add(CellIndex);
 	return CellArea;
 }
-
 void UWallHoleDamageComponent::AddHolePieces(const FVector& Centre, const float InnerRadius, const float OuterRadius,
                                              const FWallHolePieceAnchor& Anchor,
                                              TArray<FWallDebrisPiece>& OutPieces) const
@@ -595,7 +591,6 @@ void UWallHoleDamageComponent::AddHolePieces(const FVector& Centre, const float 
 		AddPiece(GetHolePieceStart(Centre, InnerRadius, OuterRadius, Anchor), RingArea / PieceCount, OutPieces);
 	}
 }
-
 FVector UWallHoleDamageComponent::GetHolePieceStart(const FVector& Centre, const float InnerRadius,
                                                     const float OuterRadius, const FWallHolePieceAnchor& Anchor) const
 {
@@ -611,7 +606,6 @@ FVector UWallHoleDamageComponent::GetHolePieceStart(const FVector& Centre, const
 	const float Distance = FMath::Sqrt(FMath::FRandRange(FMath::Square(InnerRadius), FMath::Square(OuterRadius)));
 	return M_MeshBounds.GetClosestPointTo(Centre + FMath::VRand() * Distance);
 }
-
 void UWallHoleDamageComponent::AddPiece(const FVector& MeshPoint, const float PieceArea,
                                         TArray<FWallDebrisPiece>& OutPieces) const
 {
@@ -628,13 +622,11 @@ void UWallHoleDamageComponent::AddPiece(const FVector& MeshPoint, const float Pi
 	const float Scale = FMath::Sqrt(PieceArea / MeshArea) * FMath::FRandRange(MinPieceScaleJitter, MaxPieceScaleJitter);
 	Piece.Scale = FMath::Clamp(Scale, MinPieceScale, MaxPieceScale) * static_cast<float>(MeshTransform.GetMaximumAxisScale());
 }
-
 FVector2D UWallHoleDamageComponent::GetGridPoint(const FVector& MeshPoint) const
 {
 	const double Along = GridSettings.GridAxis == EWallHoleGridAxis::AlongY ? MeshPoint.Y : MeshPoint.X;
 	return FVector2D(Along, MeshPoint.Z);
 }
-
 FVector UWallHoleDamageComponent::GetMeshPointFromGrid(const FVector2D& GridPoint) const
 {
 	const FVector Centre = M_MeshBounds.GetCenter();
@@ -642,7 +634,6 @@ FVector UWallHoleDamageComponent::GetMeshPointFromGrid(const FVector2D& GridPoin
 		       ? FVector(Centre.X, GridPoint.X, GridPoint.Y)
 		       : FVector(GridPoint.X, Centre.Y, GridPoint.Y);
 }
-
 int32 UWallHoleDamageComponent::GetCellIndexAt(const FVector& MeshPoint) const
 {
 	const FVector2D GridPoint = GetGridPoint(MeshPoint);
@@ -653,7 +644,6 @@ int32 UWallHoleDamageComponent::GetCellIndexAt(const FVector& MeshPoint) const
 	                               0, M_Rows - 1);
 	return Column + Row * M_Columns;
 }
-
 void UWallHoleDamageComponent::GetCellRect(const int32 CellIndex, FVector2D& OutMin, FVector2D& OutMax) const
 {
 	const int32 Column = CellIndex % M_Columns;
@@ -664,13 +654,11 @@ void UWallHoleDamageComponent::GetCellRect(const int32 CellIndex, FVector2D& Out
 	OutMax.X = Column == M_Columns - 1 ? GridMax.X : OutMin.X + GridSettings.CellSize;
 	OutMax.Y = Row == M_Rows - 1 ? GridMax.Y : OutMin.Y + GridSettings.CellSize;
 }
-
 bool UWallHoleDamageComponent::GetIsCellHidden(const int32 CellIndex) const
 {
 	return (M_CellWords[CellIndex / WallHoleMask::CellsPerGridFloat]
 		& (1u << (CellIndex % WallHoleMask::CellsPerGridFloat))) != 0;
 }
-
 int32 UWallHoleDamageComponent::GetHiddenCellCount() const
 {
 	int32 Count = 0;
@@ -1213,6 +1201,10 @@ float UWallHoleDamageComponent::CutFieldHole(const FVector& MeshSurfacePoint, co
 		// Debris first: it only comes from wall that is still standing (a rim bite overlaps the old opening).
 		AddFieldRingPieces(U, Z, bIsFrontSide, 0.f, Radius, OutPieces);
 		M_Field.AddHole(MakeFieldHole(NewHole), bIsFrontSide);
+		if (RTSWorldEvent::IsHost(GetWorld()))
+		{
+			NetNoteHoles(M_Holes.Num() - 1, M_LastShotDirection);
+		}
 	}
 	return FMath::Max(0.f, M_Field.GetRemovedArea() - AreaBefore);
 }
@@ -1266,6 +1258,10 @@ void UWallHoleDamageComponent::GrowFieldHole(const int32 HoleIndex, const float 
 	AddFieldRingPieces(Hole.U, Hole.Z, Hole.bIsFrontSide, OldRadius, Hole.Radius, OutPieces);
 	// The field keeps the maximum per texel, so the wider hole is written over the old one.
 	M_Field.AddHole(MakeFieldHole(Hole), Hole.bIsFrontSide);
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteHoles(HoleIndex, M_LastShotDirection);
+	}
 }
 
 FWallHoleFieldHole UWallHoleDamageComponent::MakeFieldHole(const FWallHole& Hole) const
@@ -1369,6 +1365,10 @@ float UWallHoleDamageComponent::ApplyBreach(int32& InOutBreachIndex, const FWall
 	else
 	{
 		M_Breaches[InOutBreachIndex] = Breach;
+	}
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteBreach(InOutBreachIndex, WorldTravelDirection);
 	}
 	if (Removed <= 0.f)
 	{

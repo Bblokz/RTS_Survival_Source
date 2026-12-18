@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "RTS_Survival/Game/Net/Events/RTSNetDeathLook.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
@@ -22,11 +23,14 @@ class RTS_SURVIVAL_API USelectionComponent;
  * @note ON SELECTION COMPONENT : InitSelectionComponent
  */ 
 UCLASS()
-class RTS_SURVIVAL_API ACharacterObjectsMaster : public ACharacter, public IHealthBarOwner
+class RTS_SURVIVAL_API ACharacterObjectsMaster : public ACharacter, public IHealthBarOwner, public IRTSNetDeathLook
 {
 	GENERATED_BODY()
 
 public:
+	virtual void OnActorChannelOpen(FInBunch& InBunch, UNetConnection* Connection) override;
+	virtual void TornOff() override;
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	ACharacterObjectsMaster(const FObjectInitializer& ObjectInitializer);
 
 	// Delegate called when the unit dies.
@@ -96,11 +100,7 @@ protected:
 	virtual void PostInitializeComponents() override;
 
 	/** @brief Used to call death for this unit, override in childs*/
-	virtual void UnitDies(const ERTSDeathType DeathType)
-	{
-		OnUnitDies.Broadcast();
-		Destroy();
-	}
+	virtual void UnitDies(const ERTSDeathType DeathType);
 
 	/** @brief Called when the unit dies, to implement logic in BP like death animation and giving up cover positions. */
 	UFUNCTION(BlueprintImplementableEvent)

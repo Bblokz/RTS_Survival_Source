@@ -16,7 +16,9 @@ enum class ERTSNetWorldRecordKind : uint8
 	// A record about an actor the host made during the match, or about the owner of a map actor: its body is
 	// FRTSNetRuntimeActorWire's, which this layer carries and does not read.
 	RuntimeActor = 3,
-	PoolSlot = 4
+	PoolSlot = 4,
+	ObjectState = 5,
+	DeathExpected = 6
 };
 
 // A missing actor differs from an empty standing stump. Start is signed for growth before the first login.
@@ -38,6 +40,10 @@ struct FRTSNetWorldRecord
 	// session in the editor. Empty for the persistent level.
 	FString LevelPackage;
 	FRTSNetPoolSlot Slot;
+	uint64 Address = 0;
+	uint16 Version = 0;
+	uint8 Facet = 0;
+	uint8 Generation = 0;
 	// RuntimeActor: the record's body.
 	TArray<uint8> Body;
 };
@@ -66,13 +72,15 @@ struct FRTSNetMapActorKey
  *   name as UTF-8, length of the actor name in bytes, the name as UTF-8;
  * - runtime actor: 0x03, length of the body in bytes, the body (FRTSNetRuntimeActorWire).
  * - pool slot (format 5) uses the map key then index, generation, amount + 1 and zigzag host start ms.
+ * - object state (format 6) uses address, facet, version16, optional soldier generation, length and bytes.
+ * - 0x06 precedes a live removal or wreck with its expected Death address. Absent for pre-join removals.
  * Format 2 added the level to a removed map actor, format 3 runtime actors and format 4 line changes and component poses.
  * A length is written like a unit id (FRTSNetUnitIdWire): seven bits per byte, lowest first.
  * A message is at most MaxMessageBytes, so the engine sends it as one bunch in one packet. Reliable order keeps line changes behind their layouts.
  */
 struct FRTSNetWorldRecordWire
 {
-	static constexpr uint8 FormatVersion = 5;
+	static constexpr uint8 FormatVersion = 6;
 	static constexpr int32 MaxMessageBytes = 900;
 	static constexpr int32 MaxClassPathBytes = 400;
 	static constexpr int32 MaxActorNameBytes = 255;
@@ -119,6 +127,7 @@ struct FRTSNetHostWorldRecordStats
 	int64 ClassRecords = 0;
 	int64 MapActorRemovedRecords = 0;
 	int64 RuntimeActorRecords = 0;
+	int64 ObjectBytes = 0;
 	int64 RuntimeActorRecordBytes = 0;
 	// Texts that can never be sent (empty, or longer than a record holds); passed over.
 	int64 RecordsRefused = 0;
@@ -183,6 +192,12 @@ public:
 	 * @param WorldSeconds Current game time for the growth timers.
 	 */
 	void CollectPools(const class FRTSNetPoolSlots& Pools, double HostSeconds, double WorldSeconds);
+	void ExpectDeath(uint64 Address);
+	void AddObjectState(FRTSNetWorldRecord Record);
+	bool HasPendingSoldierDeaths() const
+	{
+		return M_PendingSoldierDeaths > 0;
+	}
 	/**
 	 * @brief Takes a runtime actor record in, behind everything handed in before: the order of these records
 	 * is the order the client carries them out in.
@@ -213,4 +228,5 @@ private:
 	FRTSNetHostWorldRecordStats M_Stats;
 	uint64 M_PoolRevision = 0;
 	int32 M_NumSent = 0;
+	int32 M_PendingSoldierDeaths = 0;
 };

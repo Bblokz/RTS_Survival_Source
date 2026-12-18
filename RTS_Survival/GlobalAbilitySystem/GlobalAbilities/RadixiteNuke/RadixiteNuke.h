@@ -443,7 +443,10 @@ UCLASS(NotBlueprintable)
 class ARadixiteNuke : public AActor
 {
 	GENERATED_BODY()
-
+public:
+	void NetCopy_Approach(const FVector& Ground, uint8 Direction);
+private:
+	FVector M_NetDirection = FVector::ForwardVector;
 public:
 	ARadixiteNuke();
 

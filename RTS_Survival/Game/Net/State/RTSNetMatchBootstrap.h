@@ -8,11 +8,13 @@
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostRuntimeActors.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTSNetMatchBootstrap.generated.h"
 
 class UNetDriver;
 
 class AActor;
+class AController;
 class AGameModeBase;
 class APlayerController;
 class UWorld;
@@ -32,6 +34,9 @@ class URTSNetMatchBootstrap : public UGameInstanceSubsystem
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	FRTSNetMapIds MapIds;
+	FRTSNetObjectStates Objects;
+	FRTSNetDeathLedger Deaths;
 	FRTSNetHostEvents& GetHostEvents()
 	{
 		return M_HostEvents;
@@ -90,6 +95,9 @@ public:
 	static bool GetUsesEngineBackgroundLoad();
 
 private:
+	bool bM_CountedWorld = false;
+	FDelegateHandle M_LogoutHandle;
+	void OnGuestLogout(AGameModeBase* GameMode, AController* Exiting);
 	void OnGameModePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 	/** @brief Called for every world whose actors were initialized; a world without a net driver leaves at once. */
 	void OnWorldInitializedActors(const FActorsInitializedParams& Params);

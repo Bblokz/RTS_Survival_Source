@@ -1,10 +1,8 @@
-
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "AircraftWeapon.h"
-
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftWeapon.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Kismet/KismetMathLibrary.h"
-#include "AircraftStrafeGun/WeaponStateAircraftStrafeGun.h"
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/WeaponStateAircraftStrafeGun.h"
 #include "RTS_Survival/Audio/AircraftGuns/AircraftGunAudioPlayer.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -17,7 +15,6 @@
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
-
 UAircraftWeapon::UAircraftWeapon()
 	: M_OwningPlayer(0)
 	, M_WorldSpawnedIn(nullptr)
@@ -26,7 +23,6 @@ UAircraftWeapon::UAircraftWeapon()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	M_LandedState = EAircraftLandingState::Landed;
 }
-
 void UAircraftWeapon::SetTargetPreference(const ETargetPreference NewTargetPreference)
 {
 	if (TargetPreference == ETargetPreference::Aircraft)
@@ -35,20 +31,16 @@ void UAircraftWeapon::SetTargetPreference(const ETargetPreference NewTargetPrefe
 		return;
 	}
 	TargetPreference = NewTargetPreference;
-	
 }
-
 void UAircraftWeapon::InitAircraftWeaponComponent(AAircraftMaster* AircraftOwner, UMeshComponent* AircraftWeaponMesh)
 {
 	M_AircraftOwner = AircraftOwner;
 	M_AircraftWeaponMesh = AircraftWeaponMesh;
 	(void)EnsureAircraftOwnerIsValid();
 	(void)EnsureAircraftWeaponMeshIsValid();
-
 	// Initialize the targeting struct with the aircraft owner’s player if available later via Setup* calls.
-	M_TargetingData.InitTargetStruct(M_OwningPlayer);
+	M_TargetingData.InitTargetStruct(M_OwningPlayer, GetWorld());
 }
-
 void UAircraftWeapon::SetOwningPlayer(const int32 PlayerIndex)
 {
 	// Weapon setup passes the owner of its init struct, which several aircraft Blueprints leave at 0: the weapon
@@ -65,14 +57,12 @@ void UAircraftWeapon::SetOwningPlayer(const int32 PlayerIndex)
 		}
 	}
 	M_OwningPlayer = ResolvedPlayer;
-	M_TargetingData.InitTargetStruct(M_OwningPlayer);
+	M_TargetingData.InitTargetStruct(M_OwningPlayer, GetWorld());
 }
-
 void UAircraftWeapon::OnAircraftChangedPlayer(const uint8 /*OldOwningPlayer*/, const uint8 NewOwningPlayer)
 {
 	SetOwningPlayer(NewOwningPlayer);
 }
-
 void UAircraftWeapon::BeginPlay()
 {
 	Super::BeginPlay();
@@ -86,11 +76,9 @@ void UAircraftWeapon::BeginPlay()
 		AircraftRTSComponent->OnOwningPlayerChanged.AddUObject(this, &UAircraftWeapon::OnAircraftChangedPlayer);
 	}
 }
-
 void UAircraftWeapon::OnWeaponAdded(const int32 WeaponIndex, UWeaponState* Weapon)
 {
 }
-
 void UAircraftWeapon::OnWeaponBehaviourChangesRange(const UWeaponState* ReportingWeaponState, const float NewRange)
 {
 	UpdateRangeBasedOnWeapons();
@@ -755,6 +743,10 @@ void UAircraftWeapon::AllWeaponsStopFire(const bool bStopReload, const bool bSto
 
 void UAircraftWeapon::AllWeaponsFire(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_TargetingData.SetTargetActor(TargetActor);
 
 	for (const auto EachWeapon : M_TWeapons)
@@ -769,6 +761,10 @@ void UAircraftWeapon::AllWeaponsFire(AActor* TargetActor)
 
 void UAircraftWeapon::AllWeaponsFireAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_TargetingData.SetTargetGround(TargetLocation);
 
 	for (const auto EachWeapon : M_TWeapons)
@@ -783,6 +779,10 @@ void UAircraftWeapon::AllWeaponsFireAtLocation(const FVector& TargetLocation)
 
 void UAircraftWeapon::UpdateGroundTargetLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_TargetingData.SetTargetGround(TargetLocation);
 }
 

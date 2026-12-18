@@ -1,6 +1,26 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetClientEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+
+void FRTSNetEventPlayout::UnresolvedDeath(const FRTSNetEvent& Event) const
+{
+	if (Event.Type != ERTSNetEventType::Death || not FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return;
+	}
+	if (Channel)
+	{
+		Channel->AnswerDeath(Event, false);
+	}
+	if (auto* const Ledger = FRTSNetDeathLedger::Get(World))
+	{
+		Ledger->Complete(Event.Address);
+	}
+}
 
 bool FRTSNetEventWindow::Accept(const uint16 Sequence)
 {
@@ -38,9 +58,18 @@ ERTSNetEventRead FRTSNetClientEvents::Receive(const FRTSNetBatchHeader& Header, 
 	{
 		return Result;
 	}
+	const bool bBurst = not M_Decoded.IsEmpty() && (M_Decoded[0].Type == ERTSNetEventType::TraceBurst
+		|| M_Decoded[0].Type == ERTSNetEventType::StrafeVolley);
+	const uint64 Identity = 1 + ((uint64(Header.HostStampMs) << 16) | Header.BatchNumber);
+	uint64& Seen = M_BurstBatches[Header.BatchNumber % FRTSNetSentBatchRing::Capacity];
+	if (bBurst && Seen == Identity)
+	{
+		return ERTSNetEventRead::Ok;
+	}
 	FRTSNetEventWindow Window = M_Window;
 	M_Staged.Reset();
 	int32 Held = M_Held.Num();
+	bool bFull = false;
 	int32 Repeats = 0;
 	for (FRTSNetEvent& Event : M_Decoded)
 	{
@@ -49,49 +78,117 @@ ERTSNetEventRead FRTSNetClientEvents::Receive(const FRTSNetBatchHeader& Header, 
 			++Repeats;
 			continue;
 		}
-		if (Event.Type == ERTSNetEventType::Look || Event.Type == ERTSNetEventType::MountAim)
+		// Soldier Looks can beat the reliable roster. Keep the sender's generation so
+		// the resolver waits for the correct stay instead of retiring it as gone.
+		if (Event.Type == ERTSNetEventType::MountAim)
 		{
 			Event.Generation = Generation;
 		}
 		const bool bWait = Event.Type != ERTSNetEventType::PlayerNotice && Playout.Resolve(Event).bWait;
-		Held += bWait ? 1 : 0;
-		if (Held > MaxHeld || Pending() + M_Staged.Num() >= Capacity)
+		Held += bWait && not Protected(Event) ? 1 : 0;
+		if (Held > MaxHeld || M_Heap.Num() + M_Held.Num() + M_Staged.Num() >= Capacity)
 		{
-			return ERTSNetEventRead::Full;
+			bFull = true;
 		}
 		FEntry& Entry = M_Staged.AddDefaulted_GetRef();
 		Entry.Event = Event;
 		Entry.Order = M_Order++;
 		Entry.HoldUntil = bWait ? FRTSNetMoveBatch::GetHostSeconds(Header.HostStampMs) + 1.0 : 0;
 	}
+	if (bFull)
+	{
+		AdmitProtected();
+		return ERTSNetEventRead::Full;
+	}
+	if (bBurst)
+	{
+		Seen = Identity;
+	}
 	M_Window = Window;
 	Duplicates += Repeats;
 	for (const FEntry& Entry : M_Staged)
 	{
-		Admit(Entry, Playout);
+		Admit(Entry);
 	}
 	return ERTSNetEventRead::Ok;
 }
 
-void FRTSNetClientEvents::Admit(const FEntry& Entry, const FRTSNetEventPlayout& Playout)
+void FRTSNetClientEvents::AdmitProtected()
 {
-	if (Entry.Event.Type == ERTSNetEventType::PlayerNotice)
+	// The batch remains unacked. Commit only protected sequences to the real window,
+	// so retries can still deliver every ordinary entry when capacity returns.
+	for (const FEntry& Entry : M_Staged)
 	{
-		const double Age = Playout.RenderSeconds - FRTSNetMoveBatch::GetHostSeconds(Entry.Event.StampMs);
-		if (Age * 1000 > Entry.Event.LifetimeMs())
+		if (Protected(Entry.Event) && M_Window.Accept(Entry.Event.Sequence))
 		{
-			++Expired;
-			return;
+			Admit(Entry);
 		}
-		Playout.Play(Entry.Event, Playout.Resolve(Entry.Event).Actor, 0, false);
-		return;
 	}
+}
+
+void FRTSNetClientEvents::Admit(const FEntry& Entry)
+{
+#if RTS_WITH_MAP_TESTS
+	FRTSNetSmokeFight::Admitted(Entry.Event);
+#endif
 	if (Entry.HoldUntil > 0)
 	{
-		M_Held.Add(Entry);
+		Hold(Entry);
 		return;
 	}
-	M_Heap.HeapPush(Entry);
+	Schedule(Entry);
+}
+
+bool FRTSNetClientEvents::Protected(const FRTSNetEvent& Event)
+{
+	return Event.Type == ERTSNetEventType::Death || Event.Type == ERTSNetEventType::Break;
+}
+
+void FRTSNetClientEvents::Schedule(const FEntry& Entry)
+{
+	auto& Queue = Entry.Event.Type == ERTSNetEventType::Death ? M_Deaths : M_Heap;
+	Queue.HeapPush(Entry);
+}
+
+void FRTSNetClientEvents::Hold(const FEntry& Entry)
+{
+	if (Protected(Entry.Event))
+	{
+		M_Protected.Add(Entry);
+		return;
+	}
+	// An expected puppet can load slowly. Keep one latest value per field for this roster stay.
+	if (Entry.Event.Priority() == ERTSNetPriority::State)
+	{
+		const FRTSNetStateKey Key(Entry.Event);
+		for (FEntry& Previous : M_Held)
+		{
+			if (Previous.Event.Generation != Entry.Event.Generation || not (FRTSNetStateKey(Previous.Event) == Key))
+			{
+				continue;
+			}
+			if (Previous.Event.StampMs < Entry.Event.StampMs)
+			{
+				// Repeated updates must not extend a failed load indefinitely.
+				const double Deadline = Previous.HoldUntil;
+				Previous = Entry;
+				Previous.HoldUntil = Deadline;
+			}
+			return;
+		}
+	}
+	M_Held.Add(Entry);
+}
+
+bool FRTSNetClientEvents::HasNewerSoldierState(const FRTSNetEvent& Event) const
+{
+	if (Event.Address.Kind != ERTSNetAddressKind::Soldier)
+	{
+		return false;
+	}
+	const FRTSNetStateKey Pose(Event.Address.Key(), ERTSNetEventType::SoldierState, 0);
+	const uint32* const Applied = M_Applied.Find(Pose);
+	return Applied && *Applied > Event.StampMs;
 }
 
 bool FRTSNetClientEvents::IsStale(const FRTSNetEvent& Event)
@@ -116,73 +213,136 @@ void FRTSNetClientEvents::Apply(const FEntry& Entry, const FRTSNetEventPlayout& 
 	const double Late = FMath::Max(0.0, Playout.RenderSeconds - FRTSNetMoveBatch::GetHostSeconds(Event.StampMs));
 	const uint32 Lifetime = Event.LifetimeMs();
 	const bool bExpired = Lifetime != 0 && Late * 1000 > Lifetime;
+	if (Event.Type == ERTSNetEventType::PlayerNotice)
+	{
+		if (bExpired)
+		{
+			++Expired;
+			return;
+		}
+		Playout.Play(Event, Playout.Resolve(Event).Actor, 0, Entry.bEndOnly);
+		return;
+	}
 	if (bExpired && not Event.IsAssured())
 	{
+		FRTSNetSmokeFight::BurstDrop(Event, TEXT("expired"));
 		++Expired;
 		return;
 	}
 	const FRTSNetEventTarget Target = Playout.Resolve(Event);
-	if (Target.bWait && M_Held.Num() < MaxHeld)
+	// Reset can put already accepted deaths back into the hold list together.
+	if (Target.bWait && (M_Held.Num() < MaxHeld || Protected(Event)))
 	{
 		FEntry Waiting = Entry;
 		Waiting.HoldUntil = Playout.RenderSeconds + 1.0;
-		M_Held.Add(Waiting);
+		Hold(Waiting);
 		return;
 	}
 	if (Target.bWait || Target.bGone)
 	{
 		++Unresolved;
+		if (FRTSNetSmokeFight::Enabled())
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_UNRESOLVED type=%u key=%llu gone=%d stamp=%u"),
+				uint32(Event.Type), Event.Address.Key(), int32(Target.bGone), Event.StampMs);
+		}
+		FRTSNetSmokeFight::BurstDrop(Event, TEXT("unresolved"));
+		Playout.UnresolvedDeath(Event);
 		return;
 	}
 	if (IsStale(Event))
 	{
 		return;
 	}
-	const bool bEndOnly = Event.Type != ERTSNetEventType::Death && (Entry.bEndOnly || bExpired);
+	// A deferred launch owns the assets for its later contacts. Only its actual flight
+	// lifetime can expire it. Impacts and deaths have no age cutoff.
+	const bool bShell = Event.Type == ERTSNetEventType::ShellLaunch || Event.Type == ERTSNetEventType::ShellImpact;
+	const bool bEndOnly = Event.Type != ERTSNetEventType::Death && (bExpired || (Entry.bEndOnly && not bShell));
+	if (Event.Type == ERTSNetEventType::Death && not Event.bSaturatedAge && FRTSNetSmokeFight::Enabled())
+	{
+		// The first draw to reach the stamp is on time, even between two frame boundaries.
+		const double Stamp = FRTSNetMoveBatch::GetHostSeconds(Event.StampMs);
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_DEATH_TIMING seq=%u stamp=%u previous=%.6f render=%.6f missed=%d"),
+			uint32(Event.Sequence), Event.StampMs, M_PreviousDrawSeconds, Playout.RenderSeconds,
+			M_PreviousDrawSeconds >= Stamp ? 1 : 0);
+	}
 	Playout.Play(Event, Target.Actor, float(Late), bEndOnly);
 }
 
-void FRTSNetClientEvents::Retry(const FRTSNetEventPlayout& Playout)
+void FRTSNetClientEvents::Retry(const FRTSNetEventPlayout& Playout, TArray<FEntry>& Waiting)
 {
-	for (int32 Index = M_Held.Num() - 1; Index >= 0; --Index)
+	for (int32 Index = Waiting.Num() - 1; Index >= 0; --Index)
 	{
-		const FEntry Entry = M_Held[Index];
+		const FEntry Entry = Waiting[Index];
 		const FRTSNetEventTarget Target = Playout.Resolve(Entry.Event);
-		const bool bKnownDeath = Entry.Event.Type == ERTSNetEventType::Death && Target.bExpected;
-		if (Target.bWait && (bKnownDeath || Playout.RenderSeconds <= Entry.HoldUntil))
+		// Allow a slow class/roster load. A permanently stalled builder must not occupy a slot forever.
+		constexpr double LoadGraceSeconds = 29.; // Plus the ordinary one-second address hold.
+		const bool bLoading = Target.bExpected && Entry.Event.Priority() == ERTSNetPriority::State;
+		const bool bRuntimeBreak = Entry.Event.Type == ERTSNetEventType::Break
+			&& Entry.Event.Address.Kind == ERTSNetAddressKind::Runtime;
+		const double Deadline = Entry.HoldUntil + (bLoading || bRuntimeBreak ? LoadGraceSeconds : 0.);
+		const bool bUnlimited = Protected(Entry.Event) && not bRuntimeBreak;
+		if (Target.bWait && (bUnlimited || Playout.RenderSeconds <= Deadline))
 		{
 			continue;
 		}
-		M_Held.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+		Waiting.RemoveAtSwap(Index, 1, EAllowShrinking::No);
 		if (Target.bWait || Target.bGone)
 		{
 			++Unresolved;
+			if (FRTSNetSmokeFight::Enabled())
+			{
+				UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_UNRESOLVED type=%u key=%llu gone=%d stamp=%u"),
+					uint32(Entry.Event.Type), Entry.Event.Address.Key(), int32(Target.bGone), Entry.Event.StampMs);
+			}
+			StalledStates += Target.bWait && bLoading ? 1 : 0;
+			FRTSNetSmokeFight::BurstDrop(Entry.Event, TEXT("unresolved"));
+			Playout.UnresolvedDeath(Entry.Event);
 			continue;
 		}
-		if (Entry.bEndOnly)
-		{
-			Apply(Entry, Playout);
-			continue;
-		}
-		M_Heap.HeapPush(Entry);
+		Schedule(Entry);
 	}
 }
 
 void FRTSNetClientEvents::Draw(const FRTSNetEventPlayout& Playout)
 {
-	Retry(Playout);
-	while (not M_Heap.IsEmpty()
-		&& FRTSNetMoveBatch::GetHostSeconds(M_Heap.HeapTop().Event.StampMs) <= Playout.RenderSeconds)
+	Retry(Playout, M_Protected);
+	Retry(Playout, M_Held);
+	constexpr int32 MaxPlays = 64;
+	if (not Playout.Channel || M_DrawFrame != GFrameCounter)
 	{
-		FEntry Entry;
-		M_Heap.HeapPop(Entry, EAllowShrinking::No);
-		if (M_Held.Num() >= MaxHeld && Entry.Event.IsAssured() && Playout.Resolve(Entry.Event).bWait)
+		M_DrawFrame = GFrameCounter;
+		M_Remaining = MaxPlays;
+	}
+	while (M_Remaining > 0 && (not M_Deaths.IsEmpty() || not M_Heap.IsEmpty()))
+	{
+		// Preserve the collection order of same-stamp contacts too, except when deaths
+		// alone need the remaining budget. Never jump past an earlier stamp.
+		const bool bDeath = M_Heap.IsEmpty() || (not M_Deaths.IsEmpty()
+			&& (M_Deaths.HeapTop() < M_Heap.HeapTop() || (M_Deaths.Num() >= M_Remaining
+				&& M_Deaths.HeapTop().Event.StampMs == M_Heap.HeapTop().Event.StampMs)));
+		auto& Queue = bDeath ? M_Deaths : M_Heap;
+		if (FRTSNetMoveBatch::GetHostSeconds(Queue.HeapTop().Event.StampMs) > Playout.RenderSeconds)
 		{
-			M_Heap.HeapPush(Entry);
 			break;
 		}
+		FEntry Entry;
+		Queue.HeapPop(Entry, EAllowShrinking::No);
+		--M_Remaining;
 		Apply(Entry, Playout);
 	}
+	if (M_Remaining == 0)
+	{
+		// Only ready entries actually delayed by this draw lost their presentation budget.
+		for (FEntry& Entry : M_Heap)
+		{
+			if (Entry.Event.IsAssured() && FRTSNetMoveBatch::GetHostSeconds(Entry.Event.StampMs) <= Playout.RenderSeconds)
+			{
+				Entry.bEndOnly = true;
+			}
+		}
+	}
+	M_PreviousDrawSeconds = Playout.RenderSeconds;
 }
 
 void FRTSNetClientEvents::Reset(const FRTSNetEventPlayout& Playout)
@@ -190,8 +350,9 @@ void FRTSNetClientEvents::Reset(const FRTSNetEventPlayout& Playout)
 	TArray<FEntry> Remaining = MoveTemp(M_Heap);
 	Remaining.Append(M_Held);
 	M_Held.Reset();
-	M_Window = FRTSNetEventWindow();
+	// Sender serials survive reset. Keep both duplicate windows.
 	M_Applied.Reset();
+	M_PreviousDrawSeconds = -1.;
 	Remaining.Sort();
 	for (FEntry& Entry : Remaining)
 	{
@@ -200,11 +361,32 @@ void FRTSNetClientEvents::Reset(const FRTSNetEventPlayout& Playout)
 			continue;
 		}
 		Entry.bEndOnly = true;
-		Apply(Entry, Playout);
+		Schedule(Entry);
 	}
+	Draw(Playout);
 }
 
 int32 FRTSNetClientEvents::Pending() const
 {
-	return M_Heap.Num() + M_Held.Num();
+	return M_Heap.Num() + M_Held.Num() + M_Protected.Num() + M_Deaths.Num();
+}
+
+FString FRTSNetClientEvents::DescribePending() const
+{
+	FString Result;
+	const auto Append = [&Result](const TArray<FEntry>& Entries, const TCHAR* Queue)
+	{
+		constexpr int32 MaxExamples = 4;
+		for (int32 Index = 0; Index < FMath::Min(MaxExamples, Entries.Num()); ++Index)
+		{
+			const auto& Event = Entries[Index].Event;
+			Result += FString::Printf(TEXT("%s-%d-%llu-%u,"), Queue, int32(Event.Type),
+				Event.Address.Key(), Event.StampMs);
+		}
+	};
+	Append(M_Deaths, TEXT("death"));
+	Append(M_Protected, TEXT("protected"));
+	Append(M_Heap, TEXT("scheduled"));
+	Append(M_Held, TEXT("held"));
+	return Result;
 }

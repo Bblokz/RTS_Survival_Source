@@ -1,11 +1,18 @@
 #pragma once
 
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "CoreMinimal.h"
 #include "Engine/TimerHandle.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeathSettings.h"
 
 #include "WreckDeathVariantSubsystem.generated.h"
+
+struct FEarlyTankWreck
+{
+	TWeakObjectPtr<AActor> Copy;
+	FRTSNetDressingBlock Dressing;
+};
 
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
@@ -33,6 +40,10 @@ class UWreckDeathVariantSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	// The pawn can be gone before the asynchronous remnant arrives.
+	TMap<uint64, TFunction<void(AActor*, uint8, float)>> PendingWreckLooks;
+	// Remnant state may beat the first packet announcing a death.
+	TMap<uint64, FEarlyTankWreck> EarlyWrecks;
 	/** @return The next variant of the shuffle bag. */
 	ERegularDeathVariant DrawVariant();
 

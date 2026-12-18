@@ -62,4 +62,16 @@ struct FRTSNetEventWire
 	static bool ReadImpact(const FRTSNetEvent& Event, FRTSNetShellImpact& Out);
 	static uint32 Aim(const FVector& Offset);
 	static FVector AimOffset(uint32 Packed);
+
+private:
+	friend class FRTSNetEventSender;
+	friend class FRTSNetStateSender;
+	/**
+	 * @brief A sender validates on admission. Retries only need to refresh the envelope.
+	 * @param Event Sender-owned entry with unchanged address and body.
+	 * @param StampMs Current batch stamp.
+	 * @param Out Entry scratch of MaxEntryBytes.
+	 * @return Number of bytes staged.
+	 */
+	static int32 WriteValidated(const FRTSNetEvent& Event, uint32 StampMs, uint8* Out);
 };

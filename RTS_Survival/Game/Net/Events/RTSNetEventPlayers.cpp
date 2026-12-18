@@ -1,7 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetEventPlayers.h"
-#include "RTSNetEventWire.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 namespace RTSNetEventPlayersPrivate
@@ -36,6 +37,7 @@ namespace RTSNetEventPlayersPrivate
 			const auto Callback = Event.Type == ERTSNetEventType::SoldierState ? Registry().Soldier : Registry().Mount;
 			if (Callback.Apply)
 			{
+				TGuardValue<const FRTSNetEvent*> Scope(FRTSNetSoldierStateFns::Applying, Args.Event);
 				Callback.Apply(*Args.Target, Bytes, Args.LateSeconds);
 			}
 			return;
@@ -56,6 +58,10 @@ namespace RTSNetEventPlayersPrivate
 		auto* const Player = Cast<IRTSNetDeathLook>(Args.Target);
 		if (not Player)
 		{
+			if (IsValid(Args.Target))
+			{
+				FRTSNetClientDeaths::EndActor(*Args.Target);
+			}
 			return;
 		}
 		FRTSNetDeathLook Look;
@@ -289,6 +295,10 @@ void FRTSNetRemnantDressing::Register(const FHandler OnSet, const FHandler OnApp
 
 void FRTSNetRemnantDressing::Set(AActor& Wreck, const FRTSNetDressingBlock& Block)
 {
+	if (auto* const Ledger = FRTSNetDeathLedger::Get(Wreck.GetWorld()); Ledger && not FRTSNetRole::GetIsConnectedClient(Wreck))
+	{
+		Ledger->Dressing.Add(FObjectKey(&Wreck), Block);
+	}
 	const auto Handler = RTSNetEventPlayersPrivate::Registry().Set;
 	if (Handler && FRTSNetRole::GetIsNetworkedMatch(Wreck.GetWorld()) && not FRTSNetRole::GetIsConnectedClient(Wreck))
 	{

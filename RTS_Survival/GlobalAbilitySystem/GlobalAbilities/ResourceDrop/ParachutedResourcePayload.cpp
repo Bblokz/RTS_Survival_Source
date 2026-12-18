@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "ParachutedResourcePayload.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ResourceDrop/ParachutedResourcePayload.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -57,6 +58,10 @@ AParachutedResourcePayload::AParachutedResourcePayload()
 void AParachutedResourcePayload::StartFall(const FVector& ReleaseLocation, const FVector& GroundLocation,
                                            UClass* PayloadClass, const FResourceDropSettings& Settings)
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteDrop(GetWorld(), ReleaseLocation, GroundLocation, M_NetAbility);
+	}
 	M_ReleaseLocation = ReleaseLocation;
 	M_GroundLocation = GroundLocation;
 	M_PayloadClass = PayloadClass;
@@ -108,6 +113,18 @@ void AParachutedResourcePayload::Tick(const float DeltaSeconds)
 
 void AParachutedResourcePayload::Land()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetActorTickEnabled(false);
+		M_ParachuteMesh->SetVisibility(false);
+		SetActorLocation(M_GroundLocation);
+		Destroy();
+		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteOneShot(GetWorld(), ERTSNetOneShot::Landed, nullptr, M_GroundLocation, M_NetAbility);
+	}
 	SetActorTickEnabled(false);
 	if (IsValid(M_Settings.FallSettings.LandingEffect))
 	{

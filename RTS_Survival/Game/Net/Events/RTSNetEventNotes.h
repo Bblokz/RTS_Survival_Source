@@ -2,7 +2,8 @@
 
 #pragma once
 
-#include "RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "GameFramework/Actor.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 class UWeaponState;
@@ -13,7 +14,9 @@ struct FRTSNetWeaponSource
 {
 	const AActor* Owner = nullptr;
 	uint8 Weapon = 0;
+	uint16 Revision = 0;
 	double RadiusCm = 30000;
+	bool bHiddenSoldier = false;
 };
 
 /** @brief Call before host camera or visibility gates. An unregistered weapon reader produces no traffic. */
@@ -25,7 +28,7 @@ struct FRTSNetEventNotes
 	/**
 	 * @brief Defer owner access until the gameplay type is complete at the hook site.
 	 * @param Weapon Read through package B's registered reader.
-	 * @param NumRounds Host roll for this trigger.
+	 * @param NumRounds Host roll for this trigger, or zero to cancel scheduled rounds.
 	 * @param RoundIntervalSeconds Ignored for a single round.
 	 * @param AimPoint World point before local dispersion.
 	 */
@@ -59,6 +62,7 @@ struct FRTSNetEventNotes
 	static void NoteDeath(const AActor& Dying, const FRTSNetDeathLook& Look);
 	static void NoteBreak(const AActor& MapActor, uint8 Facet, uint16 NewVersion, TConstArrayView<uint8> Delta);
 	static void NoteObjectState(const AActor& Actor, uint8 Facet, TConstArrayView<uint8> WholeState);
+	static void NoteDrop(UWorld* World, const FVector& Start, const FVector& Ground, uint8 Ability);
 	static void NoteOneShot(ERTSNetOneShot Kind, const AActor* Target, const FVector& Point, uint8 Param);
 	static void NoteOneShot(UWorld* World, ERTSNetOneShot Kind, const AActor* Target, const FVector& Point, uint8 Param);
 	static void NoteAbilityCast(const FRTSNetAbilityCast& Cast);
@@ -70,13 +74,19 @@ struct FRTSNetEventNotes
 	static void NoteKnockdown(const AActor& Soldier, uint8 Yaw);
 	static void NoteCrewEscape(const AActor& Source, const AActor& Squad, uint16 Seed, uint8 Survivors);
 
-	// Stage 2 replaces the network branch with linger. Preserve ordinary destruction in the meantime.
+	// Standalone follows the original destruction path.
 	static void DestroyOrLinger(AActor& Actor)
 	{
-		Actor.Destroy();
+		if (not FRTSNetRole::GetIsNetworkedMatch(Actor.GetWorld()))
+		{
+			Actor.Destroy();
+			return;
+		}
+		LingerInMatch(Actor);
 	}
 
 private:
+	static void LingerInMatch(AActor& Actor);
 	static void CollectTraceBurst(FRTSNetHostEvents& Host, const UWeaponState& Weapon, int32 NumRounds,
 	                              float RoundIntervalSeconds, const FVector& AimPoint);
 };

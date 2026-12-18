@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SecureBaseMission.h"
+#include "RTS_Survival/Missions/MissionClasses/SecureBaseMission/SecureBaseMission.h"
+#include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
 
 #include "EngineUtils.h"
 #include "Components/StaticMeshComponent.h"
@@ -640,34 +641,7 @@ void USecureBaseMission::ArmAssaultTrigger()
 	}), SecureBaseMissionPrivate::AssaultTriggerPollSeconds, true, 0.f);
 }
 
-void USecureBaseMission::PollAssaultTrigger()
-{
-	UWorld* const World = GetWorld();
-	if (World == nullptr || bM_HasAssaultResponseStarted)
-	{
-		return;
-	}
-	for (TActorIterator<APawn> It(World); It; ++It)
-	{
-		APawn* const Pawn = *It;
-		if (not IsValid(Pawn) || not GetIsInAssaultTrigger(Pawn->GetActorLocation()))
-		{
-			continue;
-		}
-		const URTSComponent* const RTSComponent = Pawn->FindComponentByClass<URTSComponent>();
-		if (not IsValid(RTSComponent) || RTSComponent->GetOwningPlayer() != SecureBaseMissionPrivate::PlayerIndex)
-		{
-			continue;
-		}
-		if (not Pawn->IsUnitAlive())
-		{
-			continue;
-		}
-		StartAssaultResponse();
-		return;
-	}
-}
-
+#include "RTS_Survival/Missions/MissionClasses/SecureBaseMission/SecureBaseMission_PollAssaultTrigger.inl"
 bool USecureBaseMission::GetIsInAssaultTrigger(const FVector& Location) const
 {
 	const FVector Delta = (Location - AssaultResponse.TriggerCentre).GetAbs();

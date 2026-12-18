@@ -1,8 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetWorldRecords.h"
+#include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
 
 #include <cstring>
+#include "RTS_Survival/Game/Net/Events/RTSNetEventTypes.h"
 #include "Containers/StringConv.h"
 #include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
 
@@ -21,6 +22,8 @@ namespace RTSNetWorldRecordsPrivate
 	{
 		return KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::ClassInUse)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::MapActorRemoved)
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::DeathExpected)
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::ObjectState)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::PoolSlot)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::RuntimeActor);
 	}
@@ -149,6 +152,82 @@ namespace RTSNetWorldRecordsPrivate
 		return false;
 	}
 
+	bool ValidObject(const FRTSNetWorldRecord& Record)
+	{
+		const FRTSNetAddress Address{Record.Address >> 2, ERTSNetAddressKind(Record.Address & 3)};
+		return Address.Id && Address.IsWellFormed() && Record.Facet <= uint8(ERTSNetFacet::Parachute)
+			&& Record.Body.Num() <= FRTSNetWorldRecordWire::MaxBodyBytes;
+	}
+
+	bool ReadObject(const uint8* Bytes, const int32 Size, int32& Offset, FRTSNetWorldRecord& Record)
+	{
+		FRTSNetUnitId Number;
+		int32 Width = 0;
+		if (not FRTSNetUnitIdWire::TryRead(Bytes + Offset, Size - Offset, Number, Width))
+		{
+			return false;
+		}
+		Offset += Width;
+		Record.Address = Number.Value;
+		if (Record.Kind == ERTSNetWorldRecordKind::DeathExpected)
+		{
+			return ValidObject(Record);
+		}
+		const bool bSoldier = (Record.Address & 3) == uint8(ERTSNetAddressKind::Soldier);
+		constexpr int32 FacetAndVersion = 3;
+		if (Size - Offset < FacetAndVersion + int32(bSoldier))
+		{
+			return false;
+		}
+		Record.Facet = Bytes[Offset++];
+		Record.Version = Bytes[Offset] | (uint16(Bytes[Offset + 1]) << 8);
+		Offset += sizeof(uint16);
+		Record.Generation = bSoldier ? Bytes[Offset++] : 0;
+		if (not ValidObject(Record) || not FRTSNetUnitIdWire::TryRead(Bytes + Offset, Size - Offset, Number, Width))
+		{
+			return false;
+		}
+		Offset += Width;
+		if (Number.Value > FRTSNetWorldRecordWire::MaxBodyBytes || Number.Value > uint64(Size - Offset))
+		{
+			return false;
+		}
+		Record.Body.Append(Bytes + Offset, int32(Number.Value));
+		Offset += int32(Number.Value);
+		return true;
+	}
+
+	bool AppendObject(TArray<uint8>& Bytes, const FRTSNetWorldRecord& Record, const int32 MaxBytes)
+	{
+		const int32 Start = Bytes.Num();
+		Bytes.Add(uint8(Record.Kind));
+		AppendNumber(Bytes, Record.Address);
+		if (Record.Kind == ERTSNetWorldRecordKind::DeathExpected)
+		{
+			if (Bytes.Num() <= MaxBytes)
+			{
+				return true;
+			}
+			Bytes.SetNum(Start, EAllowShrinking::No);
+			return false;
+		}
+		Bytes.Add(Record.Facet);
+		Bytes.Add(uint8(Record.Version));
+		Bytes.Add(uint8(Record.Version >> 8));
+		if ((Record.Address & 3) == uint8(ERTSNetAddressKind::Soldier))
+		{
+			Bytes.Add(Record.Generation);
+		}
+		AppendNumber(Bytes, Record.Body.Num());
+		if (Bytes.Num() + Record.Body.Num() > MaxBytes)
+		{
+			Bytes.SetNum(Start, EAllowShrinking::No);
+			return false;
+		}
+		Bytes.Append(Record.Body);
+		return true;
+	}
+
 	/**
 	 * @brief Reads one record at Offset. Never looks past NumBytes.
 	 * @return False for an unknown kind, an empty or too long text, or bytes that end inside the record.
@@ -161,6 +240,10 @@ namespace RTSNetWorldRecordsPrivate
 			return false;
 		}
 		OutRecord.Kind = static_cast<ERTSNetWorldRecordKind>(KindByte);
+		if (OutRecord.Kind == ERTSNetWorldRecordKind::ObjectState || OutRecord.Kind == ERTSNetWorldRecordKind::DeathExpected)
+		{
+			return ReadObject(Bytes, NumBytes, InOutOffset, OutRecord);
+		}
 		if (OutRecord.Kind == ERTSNetWorldRecordKind::RuntimeActor)
 		{
 			return TryReadBody(Bytes, NumBytes, InOutOffset, OutRecord.Body);
@@ -332,6 +415,23 @@ bool FRTSNetHostWorldRecords::AddRemovedMapActor(const FString& ActorName, const
 	return Add(ERTSNetWorldRecordKind::MapActorRemoved, ActorName, LevelPackage, M_RemovedMapActorNames);
 }
 
+void FRTSNetHostWorldRecords::ExpectDeath(const uint64 Address)
+{
+	auto& Record = M_Records.AddDefaulted_GetRef();
+	Record.Kind = ERTSNetWorldRecordKind::DeathExpected;
+	Record.Address = Address;
+	M_PendingSoldierDeaths += (Address & 3) == uint8(ERTSNetAddressKind::Soldier) ? 1 : 0;
+}
+
+void FRTSNetHostWorldRecords::AddObjectState(FRTSNetWorldRecord Record)
+{
+	if (RTSNetWorldRecordsPrivate::ValidObject(Record))
+	{
+		Record.Kind = ERTSNetWorldRecordKind::ObjectState;
+		M_Records.Add(MoveTemp(Record));
+	}
+}
+
 bool FRTSNetHostWorldRecords::AddRuntimeActorRecord(const TArray<uint8>& Body)
 {
 	if (Body.Num() <= 0 || Body.Num() > FRTSNetWorldRecordWire::MaxBodyBytes)
@@ -359,7 +459,11 @@ bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int3
 	{
 		const FRTSNetWorldRecord& Record = M_Records[M_NumSent];
 		const bool bIsRuntimeActor = Record.Kind == ERTSNetWorldRecordKind::RuntimeActor;
-		const bool bWasAppended = Record.Kind == ERTSNetWorldRecordKind::PoolSlot
+		const int32 Before = OutMessage.Num();
+		const bool bWasAppended = Record.Kind == ERTSNetWorldRecordKind::ObjectState
+			|| Record.Kind == ERTSNetWorldRecordKind::DeathExpected
+			? RTSNetWorldRecordsPrivate::AppendObject(OutMessage, Record, MaxBytes)
+			: Record.Kind == ERTSNetWorldRecordKind::PoolSlot
 			? RTSNetWorldRecordsPrivate::AppendPoolSlot(OutMessage, Record, MaxBytes) : bIsRuntimeActor
 			                          ? FRTSNetWorldRecordWire::TryAppendBody(OutMessage, Record.Body, MaxBytes)
 			                          : FRTSNetWorldRecordWire::TryAppend(OutMessage, Record.Kind, Record.Text, MaxBytes,
@@ -367,6 +471,12 @@ bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int3
 		if (not bWasAppended)
 		{
 			break;
+		}
+		if (Record.Kind == ERTSNetWorldRecordKind::ObjectState || Record.Kind == ERTSNetWorldRecordKind::DeathExpected)
+		{
+			M_Stats.ObjectBytes += OutMessage.Num() - Before;
+			M_PendingSoldierDeaths -= Record.Kind == ERTSNetWorldRecordKind::DeathExpected
+				&& (Record.Address & 3) == uint8(ERTSNetAddressKind::Soldier) ? 1 : 0;
 		}
 		M_Stats.RuntimeActorRecords += bIsRuntimeActor ? 1 : 0;
 		M_Stats.RuntimeActorRecordBytes += bIsRuntimeActor ? Record.Body.Num() : 0;

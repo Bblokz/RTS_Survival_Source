@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_AirMinefield.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AirMinefield/GA_AirMinefield.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
@@ -132,6 +133,10 @@ void UGA_AirMinefield::DropMine(const FStripFlightRun& Run, const FPendingMine& 
 	if (not IsValid(DroppedMine))
 	{
 		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		DroppedMine->NetSetAbility(uint8(GetAbilityType()));
 	}
 	DroppedMine->StartFall(Aircraft->GetActorLocation(), Mine.GroundLocation, MineClass,
 	                       static_cast<uint8>(GetOwningPlayer()), M_MinefieldSettings.DropSettings);

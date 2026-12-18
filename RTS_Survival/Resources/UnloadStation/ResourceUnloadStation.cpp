@@ -1,16 +1,13 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "ResourceUnloadStation.h"
-
+#include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "Components/SplineComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogRTSUnloadStation, Log, All);
-
 namespace UnloadStationPrivate
 {
 	// A rail pass counts as "over a bin" when it comes this close to the bin socket (cm, horizontal).
@@ -22,26 +19,20 @@ namespace UnloadStationPrivate
 	constexpr float ItemStopAboveBin = 45.f;
 	constexpr float MinTrolleySpeedFraction = 0.2f;
 }
-
 AResourceUnloadStation::AResourceUnloadStation()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = true;
-
 	StationRoot = CreateDefaultSubobject<USceneComponent>(TEXT("StationRoot"));
 	SetRootComponent(StationRoot);
-
 	RailSpline = CreateDefaultSubobject<USplineComponent>(TEXT("RailSpline"));
 	RailSpline->SetupAttachment(StationRoot);
-
 	RailMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RailMesh"));
 	RailMeshComponent->SetupAttachment(StationRoot);
 	RailMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	RailMeshComponent->SetCanEverAffectNavigation(false);
-
 	BuildDefaults();
 }
-
 void AResourceUnloadStation::BuildDefaults()
 {
 	// The Strike Division HQ's loop (concept B, _AssetSource/HQUnloadCrane): outer leg over the bins, round both bays,
@@ -54,7 +45,6 @@ void AResourceUnloadStation::BuildDefaults()
 		FVector(305.f, -185.f, 0.f), FVector(-43.f, -195.f, 0.f), FVector(-400.f, -195.f, 0.f),
 		FVector(-470.f, -265.f, 0.f)
 	};
-
 	FUnloadBaySettings LeftBay;
 	LeftBay.PickPoint = FVector(731.f, -205.f, 0.f);
 	LeftBay.RunDirection = EUnloadTrolleyRunDirection::AgainstRail;
@@ -62,7 +52,6 @@ void AResourceUnloadStation::BuildDefaults()
 	RightBay.PickPoint = FVector(731.f, 262.f, 0.f);
 	RightBay.RunDirection = EUnloadTrolleyRunDirection::AlongRail;
 	BaySettings = {LeftBay, RightBay};
-
 	FUnloadBinSettings Radixite;
 	Radixite.Resource = ERTSResourceType::Resource_Radixite;
 	Radixite.SocketName = TEXT("Radixite");
@@ -72,7 +61,6 @@ void AResourceUnloadStation::BuildDefaults()
 	Metal.SocketName = TEXT("Metal");
 	Metal.FallbackLocation = FVector(-43.f, -232.f, 25.f);
 	BinSettings = {Radixite, Metal};
-
 	// Pz I crystal (34 cm) and Pz I ingot (107 cm) meshes, scaled to a grab-sized load.
 	const FVector CrystalScale(0.8f);
 	const FVector IngotScale(0.5f);
@@ -86,7 +74,6 @@ void AResourceUnloadStation::BuildDefaults()
 		FTransform(FRotator(0.f, 8.f, 0.f), FVector(2.f, 1.f, -36.f), IngotScale)
 	};
 }
-
 void AResourceUnloadStation::BeginPlay()
 {
 	Super::BeginPlay();
@@ -96,7 +83,6 @@ void AResourceUnloadStation::BeginPlay()
 	}
 	BuildRailSpline();
 }
-
 void AResourceUnloadStation::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// The cargo still on docked harvesters was never credited; they take it elsewhere (not when the world closes).
@@ -109,7 +95,6 @@ void AResourceUnloadStation::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	Super::EndPlay(EndPlayReason);
 }
-
 void AResourceUnloadStation::BuildRailSpline()
 {
 	using namespace UnloadStationPrivate;
@@ -152,12 +137,10 @@ void AResourceUnloadStation::BuildRailSpline()
 	RailSpline->SetClosedLoop(bRailIsClosedLoop, false);
 	RailSpline->UpdateSpline();
 }
-
 UResourceDropOff* AResourceUnloadStation::GetDropOff() const
 {
 	return M_DropOff.Get();
 }
-
 void AResourceUnloadStation::InitUnloadStation(UResourceDropOff* DropOff, UStaticMeshComponent* BuildingMesh)
 {
 	M_DropOff = DropOff;
@@ -189,7 +172,6 @@ void AResourceUnloadStation::InitUnloadStation(UResourceDropOff* DropOff, UStati
 	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD ready station=%s bays=%d rail_cm=%.0f"), *GetName(), M_Bays.Num(),
 	       RailSpline->GetSplineLength());
 }
-
 FVector AResourceUnloadStation::GetBinWorldLocation(const FUnloadBinSettings& Bin) const
 {
 	const UStaticMeshComponent* BuildingMesh = M_BuildingMesh.Get();
@@ -199,7 +181,6 @@ FVector AResourceUnloadStation::GetBinWorldLocation(const FUnloadBinSettings& Bi
 	}
 	return GetActorTransform().TransformPositionNoScale(Bin.FallbackLocation);
 }
-
 void AResourceUnloadStation::SetupBays()
 {
 	M_Bays.Reset();
@@ -229,7 +210,6 @@ void AResourceUnloadStation::SetupBays()
 		M_Bays.Add(MoveTemp(Bay));
 	}
 }
-
 float AResourceUnloadStation::FindBinOffsetForBay(const FUnloadBayState& Bay, const FUnloadBaySettings& Settings,
                                                   const FVector& BinWorld) const
 {
@@ -621,6 +601,10 @@ void AResourceUnloadStation::ReleaseBay(const int32 BayIndex, const UHarvester* 
 		return;
 	}
 	FUnloadBayState& Bay = M_Bays[BayIndex];
+	if (RTSWorldEvent::IsHost(GetWorld()) && Bay.bIsDocked && IsValid(Bay.Harvester.Get()))
+	{
+		NetNoteDock(BayIndex, ERTSResourceType::Resource_None, *Bay.Harvester.Get(), 1.f);
+	}
 	Bay.Harvester.Reset();
 	Bay.DropOff.Reset();
 	Bay.bIsDocked = false;
@@ -679,6 +663,10 @@ FVector AResourceUnloadStation::GetApproachLocation(const int32 BayIndex, const 
 void AResourceUnloadStation::OnHarvesterDocked(const int32 BayIndex, UHarvester& Harvester, UResourceDropOff& DropOff,
                                                const ERTSResourceType Resource, const int32 CargoAmount)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not M_Bays.IsValidIndex(BayIndex) || M_Bays[BayIndex].Harvester.Get() != &Harvester)
 	{
 		Harvester.Crane_OnUnloadEnded(EUnloadEndReason::StationGone);
@@ -698,6 +686,10 @@ void AResourceUnloadStation::OnHarvesterDocked(const int32 BayIndex, UHarvester&
 	// A half-full harvester unloads in half the time: the same trips, the rig running twice as fast.
 	const float TimeFraction = GetUnloadTimeFraction(Harvester);
 	Bay.RigTimeScale = 1.f / TimeFraction;
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteDock(BayIndex, Resource, Harvester, TimeFraction);
+	}
 	Bay.DockedRigSeconds = 0.0;
 	// The bay's rig clock runs at RigTimeScale, so any fill measures a full unload's time. Only tiny cargos, which take
 	// fewer trips (chunks round up), would measure short.
@@ -720,6 +712,10 @@ void AResourceUnloadStation::EndBayUnload(const int32 BayIndex, const EUnloadEnd
 		M_MeasuredUnloadSeconds = static_cast<float>(Bay.DockedRigSeconds);
 	}
 	// Clear first: the harvester's reaction may release the bay or reserve it again.
+	if (RTSWorldEvent::IsHost(GetWorld()) && Bay.bIsDocked && IsValid(Bay.Harvester.Get()))
+	{
+		NetNoteDock(BayIndex, ERTSResourceType::Resource_None, *Bay.Harvester.Get(), 1.f);
+	}
 	Bay.Harvester.Reset();
 	Bay.DropOff.Reset();
 	Bay.bIsDocked = false;
@@ -728,7 +724,7 @@ void AResourceUnloadStation::EndBayUnload(const int32 BayIndex, const EUnloadEnd
 	Bay.RigTimeScale = 1.f;
 	Bay.bIsMeasuredUnload = false;
 	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD ended bay=%d reason=%d"), BayIndex, static_cast<int32>(Reason));
-	if (IsValid(Harvester))
+	if (not FRTSNetRole::GetIsConnectedClient(*this) && IsValid(Harvester))
 	{
 		Harvester->Crane_OnUnloadEnded(Reason);
 	}
@@ -1064,6 +1060,10 @@ EUnloadChunkResult AResourceUnloadStation::DeliverBayChunk(const int32 BayIndex,
 	if (not Bay.bIsDocked || not IsValid(Harvester))
 	{
 		return EUnloadChunkResult::Stopped;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return EUnloadChunkResult::Delivered;
 	}
 	bool bStorageFull = false;
 	const int32 ChunkAmount = bDeliverAll ? TNumericLimits<int32>::Max() : Bay.ChunkAmount;

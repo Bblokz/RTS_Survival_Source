@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "BarrageProjectileMover.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Barrage/BarrageProjectileMover.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/Weapons/Projectile/ProjectileVfxSettings/ProjectileVfxSettings.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
@@ -72,6 +72,11 @@ class UGA_Barrage : public UGlobalAbility
 	GENERATED_BODY()
 
 public:
+	void NetCopy_Shell(class AProjectile& Shell, const struct FRTSNetShellLaunch& Launch) const;
+	void NetCopy_OffMapSound() const
+	{
+		PlayOffMapLaunchSoundIfRequested();
+	}
 	virtual void ExecuteAbilityAtLocation(const FVector& TargetLocation) override;
 
 	virtual void BeginDestroy() override;

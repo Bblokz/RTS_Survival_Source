@@ -1,7 +1,8 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "DestructableActorHealth.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActorHealth/DestructableActorHealth.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -23,6 +24,10 @@ void ADestructableActorHealth::OnHealthChanged(const EHealthLevel PercentageLeft
 float ADestructableActorHealth::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	AController* EventInstigator, AActor* DamageCauser)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 1.f;
+	}
 	if (not IsUnitAlive())
 	{
 		// Do not trigger kill on a dead unit.

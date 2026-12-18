@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_SpiesInfiltration.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/SpiesInfiltration/GA_SpiesInfiltration.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -50,6 +51,10 @@ void UGA_SpiesInfiltration::ActivateAbility()
 
 void UGA_SpiesInfiltration::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	Super::ExecuteAbilityAtLocation(TargetLocation);
 	const TArray<AActor*> UnitsToReveal = PickUnitsToReveal(GetHiddenOpponentUnits());
 	M_PreviouslyRevealed.Reset();

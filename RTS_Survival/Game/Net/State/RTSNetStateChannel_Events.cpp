@@ -1,14 +1,26 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeGateProbes.h"
+#include "RTS_Survival/Game/Players/RTSLocalViewer.h"
 
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Engine/ActorChannel.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
 #include "Engine/PackageMapClient.h"
 #include "Misc/CommandLine.h"
-#include "RTSNetHostRuntimeActors.h"
-#include "RTSNetStateChannelPrivate.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostRuntimeActors.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannelPrivate.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
@@ -16,19 +28,47 @@
 
 void ARTSNetStateChannel::BeginPlay_InitEvents()
 {
-	bM_EventsEnabled = FRTSNetHostEvents::Enabled(GetWorld());
+	bM_EventsEnabled = FRTSNetHostEvents::Requested(GetWorld());
+	const uint8 LocalEventMode = static_cast<uint8>(bM_EventsEnabled);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		bM_HostEvents = LocalEventMode;
+	}
+	else if (bM_HostEvents != LocalEventMode)
+	{
+		bM_EventsEnabled = false;
+		ServerReportWireMismatch(FRTSNetWireSetup::CurrentProtocolVersion, uint8(ERTSNetWireVerdict::EventMode));
+		UE_LOG(LogTemp, Error, TEXT("RTS_NET_SMOKE EVENT_MODE_FAILED incompatible event settings"));
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		if (auto* const Table = FRTSNetMapIds::Get(GetWorld()))
+		{
+			Table->SetClientMode(bM_EventsEnabled);
+		}
+	}
 	if (not bM_EventsEnabled)
 	{
 		return;
 	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		auto* const Slots = GetWorld()->GetSubsystem<URTSPlayerStatesSubsystem>();
+		auto* const Guest = Cast<ACPPController>(GetOwner());
+		if (Slots && Guest && Slots->GetRegisteredSlot(Guest) == INDEX_NONE)
+		{
+			Slots->RegisterPlayerController(RTSLocalViewer::Guest, Guest);
+		}
+	}
 	M_EventSmoke.Init();
-	if (auto* const Host = FRTSNetHostEvents::Find(GetWorld()))
+	if (auto* const Host = FRTSNetHostEvents::Registry(GetWorld()))
 	{
 		Host->Attach(*this);
 		FParse::Value(FCommandLine::Get(), TEXT("RTSNetEventCopies="), M_EventFrame.Copies);
 		M_EventFrame.Copies = FMath::Clamp(M_EventFrame.Copies, 1, 3);
 	}
 }
+
 
 FRTSNetAddress ARTSNetStateChannel::EventAddress(const AActor& Actor) const
 {
@@ -37,10 +77,9 @@ FRTSNetAddress ARTSNetStateChannel::EventAddress(const AActor& Actor) const
 	{
 		return Address;
 	}
-	FRTSNetSquadSlotId Slot;
-	bool bSent = false;
-	if (M_HostSquads.FindSlotOfSoldier(&Actor, Slot, bSent))
+	if (const auto* const Indexed = M_HostSquads.FindEventSlot(Actor))
 	{
+		const auto Slot = *Indexed;
 		Address.Kind = ERTSNetAddressKind::Soldier;
 		Address.Id = M_HostSquads.GetRoster().GetIsSlotSent(Slot.SquadId, Slot.Slot) ? Slot.ToUnitId().Value : 0;
 		return Address;
@@ -64,7 +103,7 @@ FRTSNetAddress ARTSNetStateChannel::EventAddress(const AActor& Actor) const
 void ARTSNetStateChannel::CollectEvent(FRTSNetEvent Event, const AActor* Actor, const FRTSNetAudibility& Sound,
                                        const uint8 OwnerIndex)
 {
-	if (not bM_EventsEnabled || not bM_IsHostSide || not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (not CanCollectEvents())
 	{
 		return;
 	}
@@ -80,6 +119,14 @@ void ARTSNetStateChannel::CollectEvent(FRTSNetEvent Event, const AActor* Actor, 
 	{
 		Event.Address = EventAddress(*Actor);
 	}
+	if (bM_MapMismatch && Event.Address.Kind == ERTSNetAddressKind::Map)
+	{
+		return;
+	}
+	if (Event.Type == ERTSNetEventType::TraceBurst)
+	{
+		M_StateSender.MarkChanged(Event.Address, false);
+	}
 	FVector Ear = M_ClientView.Location;
 	Ear.Z = M_ClientViewGroundZ;
 	if (not M_EventFilter.Relevant(Event, Sound, bM_HasClientView ? &Ear : nullptr))
@@ -89,6 +136,36 @@ void ARTSNetStateChannel::CollectEvent(FRTSNetEvent Event, const AActor* Actor, 
 	Event.Generation = FRTSNetRosterGeneration::ToWire(M_HostSquads.GetRoster().GetGeneration());
 	// Hooks after this frame's channel tick already know the stamp. Earlier hooks are stamped by RunEventPasses.
 	Event.StampMs = M_LastEventFrame == GFrameCounter ? M_EventFrame.StampMs : 0;
+	if (Event.Type == ERTSNetEventType::Death && Event.Address.Id && FRTSNetEventWire::Valid(Event))
+	{
+		// A GUID can be allocated before the first actor bunch. An always-relevant, awake
+		// spawned pawn without a channel has never supplied this client a body to play.
+		if (Event.Address.Kind == ERTSNetAddressKind::Pawn && IsValid(Actor) && Actor->IsA<APawn>()
+			&& Actor->bAlwaysRelevant && not Actor->IsNetStartupActor() && Actor->NetDormancy <= DORM_Awake)
+		{
+			UNetConnection* const Connection = GetNetConnection();
+			const TWeakObjectPtr<AActor> PawnKey(const_cast<AActor*>(Actor));
+			if (Connection && not Connection->FindActorChannelRef(PawnKey))
+			{
+				return;
+			}
+		}
+		// Spawn and expectation share the reliable world FIFO. Unoffered copies never existed on this client.
+		if (Event.Address.Kind == ERTSNetAddressKind::Runtime && not M_RuntimeActorFeed.WasTold(uint32(Event.Address.Id)))
+		{
+			return;
+		}
+		M_HostWorldRecords.ExpectDeath(Event.Address.Key());
+		if (IsValid(Actor) && (Event.Address.Kind == ERTSNetAddressKind::Pawn
+			|| (Actor->IsA<APawn>() && Actor->GetIsReplicated())))
+		{
+			auto& Wait = M_PawnDeaths.FindOrAdd(Event.Address.Key());
+			Wait.Notified = Actor;
+			constexpr double PlaybackGrace = 5.;
+			Wait.Deadline = FPlatformTime::Seconds() + PlaybackGrace + 4. * FMath::Min(1., double(M_SentBatches.GetMeanRoundTripSeconds()));
+		}
+	}
+	M_ObjectFeed.Track(Event);
 	M_Collected.Add(Event);
 }
 
@@ -96,13 +173,17 @@ bool ARTSNetStateChannel::SendEventBatches(UNetConnection& Connection, const ERT
                                             const ERTSNetBatchEntryKind Kind)
 {
 	const bool bState = Priority == ERTSNetPriority::State;
+	if (not bState && not M_EventSender.HasPending())
+	{
+		return true;
+	}
 	while (true)
 	{
 		const uint16 Number = M_SentBatches.GetNextBatchNumber();
 		M_BatchWriter.Begin(M_ClockEpoch, M_EventFrame.StampMs, Number, Kind);
 		if (FRTSNetEventWire::HasGeneration(Kind))
 		{
-			M_BatchWriter.TryAppendRosterGeneration(M_EventFrame.Generation);
+			M_BatchWriter.TryAppendRosterGeneration(M_EventSender.BatchGeneration(Priority));
 		}
 		const bool bStaged = bState ? M_StateSender.Stage(Kind, M_BatchWriter) : M_EventSender.Stage(Priority, M_BatchWriter);
 		if (not bStaged)
@@ -119,13 +200,91 @@ bool ARTSNetStateChannel::SendEventBatches(UNetConnection& Connection, const ERT
 			M_StateSender.Commit(Number, M_EventSender.Stats);
 			continue;
 		}
+		if (Priority != ERTSNetPriority::Burst || not M_CopyBudget.CanCopy(M_MovePassNowSeconds, M_EventSender.Waiting()))
+		{
+			M_EventSender.Commit(Number);
+			continue;
+		}
+		// Commit already accounts for each staged entry. Read its deltas without
+		// walking the batch twice more or rebuilding the payload for the spare.
+		const auto& Stats = M_EventSender.Stats;
+		constexpr uint8 Trace = uint8(ERTSNetEventType::TraceBurst);
+		constexpr uint8 Strafe = uint8(ERTSNetEventType::StrafeVolley);
+		const int64 PreviousTrace = Stats.Bytes[Trace];
+		const int64 PreviousStrafe = Stats.Bytes[Strafe];
 		M_EventSender.Commit(Number);
+		if (M_NumBurstCopies == M_BurstCopies.Num())
+		{
+			M_BurstCopies.AddDefaulted();
+		}
+		auto& Copy = M_BurstCopies[M_NumBurstCopies++];
+		Copy.Payload.Reset();
+		Copy.Payload.Append(M_BatchWriter.GetPayload());
+		Copy.TraceBytes = int32(Stats.Bytes[Trace] - PreviousTrace);
+		Copy.StrafeBytes = int32(Stats.Bytes[Strafe] - PreviousStrafe);
 	}
+}
+
+void ARTSNetStateChannel::PollPresentation(UNetConnection& Connection)
+{
+	M_StateSender.SetView(bM_HasClientView
+		? FRTSNetMoveWatchRule::Make(M_ClientView.Location, M_ClientView.Forward, M_ClientView.CosHalfFov,
+			DeveloperSettings::Optimization::DistanceAlwaysConsiderUnitInFOV)
+		: FRTSNetMoveWatchRule());
+	M_StateSender.BeginPoll(M_EventFrame.StampMs);
+#if RTS_WITH_MAP_TESTS
+	constexpr uint32 LastAimMs = 120000;
+	const bool bFinalAim = FRTSNetSmokeFight::Enabled() && not M_StateSender.MountSamplingClosed()
+		&& M_EventFrame.StampMs >= LastAimMs;
+	if (bFinalAim)
+	{
+		M_StateSender.RequestFinalAim();
+	}
+	const double UnitStart = FPlatformTime::Seconds();
+#endif
+	M_HostUnits.PollPresentation(M_StateSender);
+#if RTS_WITH_MAP_TESTS
+	const double SquadStart = FPlatformTime::Seconds();
+	M_EventSender.Stats.UnitSeconds += SquadStart - UnitStart;
+#endif
+	M_HostSquads.PollPresentation(M_StateSender, Connection);
+#if RTS_WITH_MAP_TESTS
+	M_EventSender.Stats.SquadSeconds += FPlatformTime::Seconds() - SquadStart;
+#endif
+	if (const auto* const Runtime = FRTSNetHostRuntimeActors::Find(GetWorld()))
+	{
+		Runtime->ForEachTracked([this](const AActor& Actor, const uint32 Id, const ERTSNetRuntimeActorKind Kind)
+		{
+			if (Kind != ERTSNetRuntimeActorKind::Remnant)
+			{
+				M_StateSender.Poll(Actor, {Id, ERTSNetAddressKind::Runtime});
+			}
+		});
+	}
+	const auto* const Table = FRTSNetMapIds::Get(GetWorld());
+	if (Table && not bM_MapMismatch)
+	{
+		for (const uint32 Id : Table->PollIds)
+		{
+			if (const AActor* const Actor = Table->Actors[Id - 1].Get())
+			{
+				M_StateSender.Poll(*Actor, {Id, ERTSNetAddressKind::Map});
+			}
+		}
+	}
+	M_StateSender.EndPoll();
+#if RTS_WITH_MAP_TESTS
+	// Tracking continues after cease fire. Give the fixture a final aim sample and drain its revisions.
+	if (bFinalAim)
+	{
+		M_StateSender.FinishMountSampling();
+	}
+#endif
 }
 
 bool ARTSNetStateChannel::SendPresentationStates(UNetConnection& Connection)
 {
-	if ((M_EventFrame.Frame & 1) != 0)
+	if (not bM_PresentationDue || not M_StateSender.Waiting())
 	{
 		return true;
 	}
@@ -133,6 +292,94 @@ bool ARTSNetStateChannel::SendPresentationStates(UNetConnection& Connection)
 	return SendEventBatches(Connection, ERTSNetPriority::State, ERTSNetBatchEntryKind::SoldierState)
 		&& SendEventBatches(Connection, ERTSNetPriority::State, ERTSNetBatchEntryKind::Look)
 		&& SendEventBatches(Connection, ERTSNetPriority::State, ERTSNetBatchEntryKind::MountAim);
+}
+
+void ARTSNetStateChannel::StageCollected()
+{
+	// While the reliable reset is in flight only deaths can add to the backlog.
+	int32 Keep = 0;
+	for (FRTSNetEvent& Event : M_Collected)
+	{
+		Event.StampMs = Event.StampMs ? Event.StampMs : M_EventFrame.StampMs;
+		if (Event.IsAssured() && M_EventSender.Waiting() >= FRTSNetEventSender::MaxWaiting
+			&& not bM_WaitsForEventReset)
+		{
+			M_EventSender.RequestReset();
+		}
+		if (M_EventSender.NeedsReset() || bM_WaitsForEventReset
+			|| (Event.IsAssured() && M_EventSender.Waiting() >= FRTSNetEventSender::MaxWaiting))
+		{
+			if (Event.Type == ERTSNetEventType::Death)
+			{
+				M_Collected[Keep++] = Event;
+			}
+			else
+			{
+				M_ObjectFeed.Finish(Event, false);
+			}
+			continue;
+		}
+		if (not M_EventSender.Add(Event))
+		{
+			M_ObjectFeed.Finish(Event, false);
+		}
+	}
+	M_Collected.SetNum(Keep, EAllowShrinking::No);
+	M_EventSender.BeginFrame(M_EventFrame);
+	for (const auto& Event : M_EventSender.ExpiredFacets)
+	{
+		M_ObjectFeed.Finish(Event, false);
+	}
+	M_EventSender.ExpiredFacets.Reset();
+}
+
+void ARTSNetStateChannel::SendBurstCopy(UNetConnection& Connection, const double NowSeconds)
+{
+	if (NowSeconds >= M_NextLossSample)
+	{
+		constexpr double SampleSeconds = 1.;
+		constexpr double SettleSeconds = 0.5;
+		M_NextLossSample = NowSeconds + SampleSeconds;
+		int64 Sent = 0;
+		int64 Confirmed = 0;
+		M_SentBatches.GetSettledCounts(NowSeconds, SettleSeconds, Sent, Confirmed);
+		const int64 Interval = Sent - M_LastSettled;
+		constexpr int64 MinimumSample = 20;
+		if (Interval >= MinimumSample)
+		{
+			M_CopyBudget.Observe(Interval, Confirmed - M_LastConfirmed);
+			M_LastSettled = Sent;
+			M_LastConfirmed = Confirmed;
+		}
+	}
+	if (not M_CopyBudget.CanCopy(NowSeconds, M_EventSender.Waiting()))
+	{
+		M_NumBurstCopies = 0;
+		return;
+	}
+	for (int32 Index = 0; Index < M_NumBurstCopies; ++Index)
+	{
+		const auto& Copy = M_BurstCopies[Index];
+		const int32 Bytes = Copy.Payload.Num() + RTSNetStateChannelPrivate::AssumedRpcOverheadBytes;
+		if (not M_CopyBudget.Reserve(NowSeconds, Bytes))
+		{
+			continue;
+		}
+		if (M_SendBudget.TryTake(ERTSNetSendClass::Events, Bytes, Connection.IsNetReady(false) != 0)
+			!= ERTSNetSendBudgetResult::Taken)
+		{
+			M_CopyBudget.Refused(NowSeconds);
+			break;
+		}
+		// Identical batch number and stamp. No new ACK slot or event sequence.
+		ClientReceiveState(Copy.Payload);
+		M_Stats.BytesSent += Copy.Payload.Num();
+		M_EventSender.Stats.BudgetBytes += Bytes;
+		M_EventSender.Stats.BurstCopyBytes += Copy.Payload.Num();
+		M_EventSender.Stats.Bytes[uint8(ERTSNetEventType::TraceBurst)] += Copy.TraceBytes;
+		M_EventSender.Stats.Bytes[uint8(ERTSNetEventType::StrafeVolley)] += Copy.StrafeBytes;
+	}
+	M_NumBurstCopies = 0;
 }
 
 void ARTSNetStateChannel::RunEventPasses(UNetConnection& Connection, const double NowSeconds, const bool bHasRoom)
@@ -144,14 +391,25 @@ void ARTSNetStateChannel::RunEventPasses(UNetConnection& Connection, const doubl
 	M_EventFrame.StampMs = FRTSNetMoveBatch::MakeHostStampMs(NowSeconds - M_HostClockStartSeconds);
 	M_EventFrame.Generation = FRTSNetRosterGeneration::ToWire(M_HostSquads.GetRoster().GetGeneration());
 	M_EventFrame.ResendMs = FRTSNetEventFrame::RetryMs(M_SentBatches.GetMeanRoundTripSeconds());
-	M_EventSmoke.Drive(*this, M_EventFrame, M_EventSender, M_StateSender);
-	for (FRTSNetEvent& Event : M_Collected)
+	constexpr double PresentationInterval = 0.05;
+	bM_PresentationDue = M_EventSmoke.IsSyntheticDrive() ? (M_EventFrame.Frame & 1) == 0
+		: NowSeconds >= M_NextPresentationPoll;
+	if (bM_PresentationDue)
 	{
-		Event.StampMs = Event.StampMs ? Event.StampMs : M_EventFrame.StampMs;
-		M_EventSender.Add(Event);
+		M_NextPresentationPoll = NowSeconds + PresentationInterval;
 	}
-	M_Collected.Reset();
-	M_EventSender.BeginFrame(M_EventFrame);
+	if (not M_EventSmoke.IsSyntheticDrive() && bM_PresentationDue)
+	{
+#if RTS_WITH_MAP_TESTS
+		const double PollStart = FPlatformTime::Seconds();
+#endif
+		PollPresentation(Connection);
+#if RTS_WITH_MAP_TESTS
+		M_EventSender.Stats.PollSeconds += FPlatformTime::Seconds() - PollStart;
+#endif
+	}
+	M_EventSmoke.Drive(*this, M_EventFrame, M_EventSender, M_StateSender);
+	StageCollected();
 	if (M_EventSender.NeedsReset() && not bM_WaitsForEventReset)
 	{
 		TryResetEvents(Connection);
@@ -167,14 +425,26 @@ void ARTSNetStateChannel::RunEventPasses(UNetConnection& Connection, const doubl
 	}
 	const double AfterMove = FPlatformTime::Seconds();
 	M_MovePassNowSeconds = NowSeconds;
-	if (bMove && bActive && M_MoveSender.GetStats().UnitsLeftInLastPass == 0
-		&& M_SoldierSender.GetStats().UnitsLeftInLastPass == 0 && SendPresentationStates(Connection)
-		&& SendEventBatches(Connection, ERTSNetPriority::Burst, ERTSNetBatchEntryKind::Events))
+	if (bMove && bActive && SendPresentationStates(Connection))
 	{
-		SendEventBatches(Connection, ERTSNetPriority::Cosmetic, ERTSNetBatchEntryKind::Events);
+		if (not M_EventSmoke.IsSyntheticDrive())
+		{
+			SendBurstCopy(Connection, NowSeconds);
+		}
+		if (SendEventBatches(Connection, ERTSNetPriority::Burst, ERTSNetBatchEntryKind::Events))
+		{
+			SendEventBatches(Connection, ERTSNetPriority::Cosmetic, ERTSNetBatchEntryKind::Events);
+		}
+	}
+	else
+	{
+		M_NumBurstCopies = 0;
 	}
 	M_HostCost.Events.Add(NowSeconds, BeforeMove - Start + FPlatformTime::Seconds() - AfterMove);
 }
+
+
+
 
 void ARTSNetStateChannel::TryResetEvents(UNetConnection& Connection)
 {
@@ -184,12 +454,19 @@ void ARTSNetStateChannel::TryResetEvents(UNetConnection& Connection)
 		|| M_SendBudget.TryTake(ERTSNetSendClass::Events, AssumedRpcOverheadBytes,
 			Connection.IsNetReady(false) != 0) != ERTSNetSendBudgetResult::Taken)
 	{
+		M_CopyBudget.Refused(FPlatformTime::Seconds());
 		return;
 	}
-	bM_WaitsForEventReset = true;
-	M_EventSender.Reset();
-	M_StateSender.MarkAllDirty();
+	PrepareEventReset();
 	ClientResetEvents();
+}
+
+void ARTSNetStateChannel::PrepareEventReset()
+{
+	bM_WaitsForEventReset = true;
+	M_NumBurstCopies = 0;
+	M_EventSender.Reset(true);
+	M_StateSender.MarkAllDirty();
 	FRTSNetObjectStates::Resync(*this);
 }
 
@@ -210,56 +487,12 @@ void ARTSNetStateChannel::ServerEventsReset_Implementation()
 	}
 }
 
-AActor* ARTSNetStateChannel::ResolveSoldier(const FRTSNetEvent& Event, bool& bExpected) const
-{
-	const auto& Table = M_ClientSquads.GetTable();
-	const uint32 Current = M_ClientSquads.GetRosterGeneration();
-	const int64 Generation = FRTSNetRosterGeneration::FromWire(Event.Generation, Current);
-	FRTSNetSquadSlotId Slot;
-	bExpected = Generation > Current;
-	if (bExpected || not FRTSNetSquadSlotId::TryFromUnitId(FRTSNetUnitId{Event.Address.Id}, Slot))
-	{
-		return nullptr;
-	}
-	const int32 Index = Table.FindIndex(Slot);
-	if (Index >= 0 && Index < Table.Num() && Generation >= Table.GetSoldier(Index).SinceGeneration)
-	{
-		bExpected = true;
-		return Cast<AActor>(Table.GetSoldier(Index).Puppet.Get());
-	}
-	return FRTSNetClientDeaths::FindDeparted(*GetWorld(), Event.Address, Generation);
-}
 
-FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event) const
+
+
+bool FRTSNetEventPlayArgs::HasNewerSoldierState() const
 {
-	FRTSNetEventTarget Target;
-	UWorld* const World = GetWorld();
-	if (Event.Address.Id == 0 || not FRTSNetRole::GetIsConnectedClient(World))
-	{
-		return Target;
-	}
-	const auto* const Driver = World->GetNetDriver();
-	FNetworkGUID Guid;
-	Guid.ObjectId = Event.Address.Id;
-	switch (Event.Address.Kind)
-	{
-	case ERTSNetAddressKind::Pawn:
-		Target.Actor = Driver->GuidCache.IsValid()
-			? Cast<AActor>(Driver->GuidCache->GetObjectFromNetGUID(Guid, true)) : nullptr;
-		break;
-	case ERTSNetAddressKind::Soldier:
-		Target.Actor = ResolveSoldier(Event, Target.bExpected);
-		break;
-	case ERTSNetAddressKind::Runtime:
-		Target.Actor = M_ClientWorld.GetRuntimeActors().FindEventTarget(uint32(Event.Address.Id), Target.bGone, Target.bExpected);
-		break;
-	case ERTSNetAddressKind::Map:
-		Target.Actor = FRTSNetMapIds::Resolve(*World, uint32(Event.Address.Id));
-		Target.bGone = Target.Actor == nullptr;
-		break;
-	}
-	Target.bWait = not Target.bGone && not IsValid(Target.Actor);
-	return Target;
+	return Event && IsValid(Channel) && Channel->M_ClientEvents.HasNewerSoldierState(*Event);
 }
 
 AActor* FRTSNetEventPlayArgs::Resolve(const FRTSNetAddress Secondary) const
@@ -274,15 +507,76 @@ AActor* FRTSNetEventPlayArgs::Resolve(const FRTSNetAddress Secondary) const
 	return Channel->ResolveEvent(Query).Actor;
 }
 
+namespace RTSNetClientBurstView
+{
+	bool IsOutOfRange(const UWorld* World, const FRTSNetEvent& Event, const AActor* Source)
+	{
+		if (Event.Type != ERTSNetEventType::TraceBurst || (Event.Body[0] & RTSNetBurst::Stop) || not IsValid(Source))
+		{
+			return false;
+		}
+		const auto* const Controller = World ? World->GetFirstPlayerController() : nullptr;
+		if (not Controller || not Controller->PlayerCameraManager)
+		{
+			return false;
+		}
+		// The camera can jump after the host's relevance decision. Use both audible endpoints
+		// and the same exit margin. A burst always ends in the packed aim offset.
+		const FVector Ear = Controller->PlayerCameraManager->GetCameraLocation();
+		const FVector Origin = Source->GetActorLocation();
+		constexpr int32 OffsetBytes = sizeof(uint32);
+		if (Event.Size < OffsetBytes)
+		{
+			return false;
+		}
+		FRTSNetEventBytes Reader(Event.Body + Event.Size - OffsetBytes, OffsetBytes);
+		const FVector Aim = Origin + FRTSNetEventWire::AimOffset(uint32(Reader.Take(OffsetBytes)));
+		const double Limit = FRTSNetAudibility().RadiusCm * FRTSNetAudibility::ExitScale;
+		return FMath::Min(FVector::DistSquared2D(Ear, Origin), FVector::DistSquared2D(Ear, Aim)) > FMath::Square(Limit);
+	}
+}
+
 void ARTSNetStateChannel::PlayEvent(const FRTSNetEvent& Event, AActor* Target, const float Late, const bool bEndOnly)
 {
-	if (M_EventSmoke.Play(*this, Event, Target, Late))
+	if (RTSNetClientBurstView::IsOutOfRange(GetWorld(), Event, Target))
 	{
+		FRTSNetSmokeFight::BurstDrop(Event, TEXT("out_of_range"));
+		return;
+	}
+	if (M_ClientObjects.DeferGap(Event) || not M_ClientObjects.Accept(Event)
+		|| M_EventSmoke.Play(*this, Event, Target, Late))
+	{
+		AnswerDeath(Event, Target != nullptr);
 		return;
 	}
 	const FRTSNetEventPlayArgs Args{GetWorld(), Target, Event.Body, Event.Size,
 		FRTSNetMoveBatch::GetHostSeconds(Event.StampMs), Late, bEndOnly, &Event, this};
+	auto* const Ledger = Event.Type == ERTSNetEventType::Death ? FRTSNetDeathLedger::Get(GetWorld()) : nullptr;
+	if (Ledger && IsValid(Target))
+	{
+		if (Event.Address.Kind == ERTSNetAddressKind::Map
+			&& not FRTSNetClientDeaths::FindDeparted(*GetWorld(), Event.Address, 0))
+		{
+			M_ClientWorld.NoteMapDeath(*Target);
+		}
+		Ledger->Begin(*Target, Event.Address);
+		if (Event.Address.Kind == ERTSNetAddressKind::Soldier)
+		{
+			M_ClientSquads.NoteDeath(Event.Address, Target);
+		}
+	}
+#if RTS_WITH_MAP_TESTS
+	TGuardValue<const AActor*> ActorScope(FRTSNetSmokeEventLines::PlaybackActor, Target);
+	TGuardValue<FRTSNetAddress> AddressScope(FRTSNetSmokeEventLines::PlaybackAddress, Event.Address);
+	const bool bPoints = Event.Type == ERTSNetEventType::Look && Event.SubKey() <= uint8(ERTSNetLookField::MaxHealth);
+	RTSNetSmoke::FHostPlaybackScope Playback(Target, bPoints, Event.Type == ERTSNetEventType::Death);
+#endif
 	FRTSNetEventPlayers::Play(Args);
+	if (Ledger)
+	{
+		Ledger->Complete(Event.Address);
+	}
+	AnswerDeath(Event, Target != nullptr);
 }
 
 bool ARTSNetStateChannel::ReadEvents(const FRTSNetBatchHeader& Header, const TConstArrayView<uint8> Bytes)
@@ -311,7 +605,7 @@ bool ARTSNetStateChannel::ReadEvents(const FRTSNetBatchHeader& Header, const TCo
 	{
 		PlayEvent(Event, Target, Late, bEndOnly);
 	};
-	const FRTSNetEventPlayout Playout{M_ClientUnits.GetRenderHostSeconds(), Resolve, Play};
+	const FRTSNetEventPlayout Playout{M_ClientUnits.GetRenderHostSeconds(), Resolve, Play, GetWorld(), this};
 	const auto Result = M_ClientEvents.Receive(Header, Bytes, Playout,
 		FRTSNetRosterGeneration::ToWire(M_ClientSquads.GetRosterGeneration()));
 	constexpr int32 MismatchLimit = 3;
@@ -328,13 +622,18 @@ void ARTSNetStateChannel::DrawEvents(const bool bReset)
 {
 	const auto Resolve = [this](const FRTSNetEvent& Event)
 	{
+		if (Event.Type == ERTSNetEventType::TraceBurst && RTSNetBurst::HasOrigin(Event.Address.Kind, Event.Body[0])
+			&& FRTSNetMoveBatch::GetHostSeconds(Event.StampMs) <= M_ClientUnits.GetRenderHostSeconds())
+		{
+			M_ClientSquads.AnchorHiddenWeapon(*GetWorld(), Event);
+		}
 		return ResolveEvent(Event);
 	};
 	const auto Play = [this](const FRTSNetEvent& Event, AActor* Target, const float Late, const bool bEndOnly)
 	{
 		PlayEvent(Event, Target, Late, bEndOnly);
 	};
-	const FRTSNetEventPlayout Playout{M_ClientUnits.GetRenderHostSeconds(), Resolve, Play};
+	const FRTSNetEventPlayout Playout{M_ClientUnits.GetRenderHostSeconds(), Resolve, Play, GetWorld(), this};
 	if (bReset)
 	{
 		M_ClientEvents.Reset(Playout);
@@ -344,5 +643,29 @@ void ARTSNetStateChannel::DrawEvents(const bool bReset)
 	{
 		M_ClientEvents.Draw(Playout);
 		M_EventSmoke.ClientSummary(Playout.RenderSeconds, M_ClientEvents);
+	}
+	M_ClientObjects.Draw(*this);
+	M_ClientObjects.PlayReady(*this);
+}
+
+void ARTSNetStateChannel::AfterClientAnimation(UWorld* World, ELevelTick, float)
+{
+	if (bM_EventsEnabled && not bM_HasWireMismatch && World == GetWorld() && FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		if (RTSNetFightPose::bTracing)
+		{
+			RTSNetFightPose::RenderTime = M_ClientUnits.GetRenderHostSeconds();
+		}
+		const bool bMeasure = FRTSNetSmokeFight::Enabled();
+		const double Start = bMeasure ? FPlatformTime::Seconds() : 0.;
+#endif
+		M_ClientSquads.DrawPresentation(World->GetTimeSeconds());
+#if RTS_WITH_MAP_TESTS
+		if (bMeasure)
+		{
+			FRTSNetSmokeFight::PresentationFrame(FPlatformTime::Seconds() - Start);
+		}
+#endif
 	}
 }

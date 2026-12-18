@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GuardController.h"
+#include "RTS_Survival/Units/Guards/GuardController.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -19,12 +20,20 @@ void AGuardController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AGuardController::ExecuteAttackCommand(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StopAutoGuardingPermanently();
 	Super::ExecuteAttackCommand(TargetActor);
 }
 
 void AGuardController::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StopAutoGuardingPermanently();
 	Super::ExecuteAttackGroundCommand(GroundLocation);
 }

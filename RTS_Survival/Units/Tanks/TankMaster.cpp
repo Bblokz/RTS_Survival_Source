@@ -1,9 +1,8 @@
 // Copyright Bas Blokzijl - All rights reserved.
-
-
-#include "TankMaster.h"
-
-#include "AITankMaster.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -47,8 +46,8 @@
 #include "RTS_Survival/RTSComponents/CargoMechanic/CargoSquad/CargoSquad.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
-#include "TrackedTank/PathFollowingComponent/TrackPathFollowingComponent.h"
-#include "VehicleAI/Components/VehiclePathFollowingComponent.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/PathFollowingComponent/TrackPathFollowingComponent.h"
+#include "RTS_Survival/Units/Tanks/VehicleAI/Components/VehiclePathFollowingComponent.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -61,7 +60,6 @@
 #include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
 #include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
-
 namespace TankMasterGroundRecovery
 {
 	// A vehicle that keeps falling through the world after this many recoveries is destroyed instead.
@@ -76,8 +74,7 @@ namespace TankMasterGroundRecovery
 	// A vehicle origin at its tracks sits a little into the ground when placed normally: only deeper is a fault.
 	constexpr float MinDepthBeforeLiftCm = 50.0f;
 }
-
-static float GetGroundRecoveryOriginHeight(const ATankMaster& Tank)
+static float GetTankGroundRecoveryOriginHeight(const ATankMaster& Tank)
 {
 	// The root mesh's own bounds, not the actor's: editor sprites and child actors would pull the bottom down.
 	const UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Tank.GetRootComponent());
@@ -89,8 +86,6 @@ static float GetGroundRecoveryOriginHeight(const ATankMaster& Tank)
 	}
 	return OriginAboveBottom + TankMasterGroundRecovery::SettleDropCm;
 }
-
-
 namespace TurretRangeMovement
 {
 	constexpr float InvariantCheckIntervalSeconds = 0.25f;
@@ -425,7 +420,6 @@ ERTSAggroBehaviour ATankMaster::GetEngagementStance() const
 	return ERTSAggroBehaviour::Stance_None;
 }
 
-
 USkeletalMeshComponent* ATankMaster::GetTankMesh() const
 {
 	return nullptr;
@@ -563,25 +557,26 @@ void ATankMaster::OnRotateTowardsFinished()
 void ATankMaster::BeginPlay()
 {
 	Super::BeginPlay();
+	const bool bCopy = FRTSNetRole::GetIsConnectedClient(*this);
 	// A spawn point set under the terrain (or a squad grid point under a hill) starts the unit inside the landscape,
 	// where it falls through the world: one trace now instead of any check later.
 	// Next tick: with async physics the vehicle's physics body only takes a teleport once it exists on the physics
 	// thread; a teleport from BeginPlay is lost and the body keeps falling from inside the ground.
-	if (UWorld* World = GetWorld())
+	if (UWorld* World = GetWorld(); World && not bCopy)
 	{
 		TWeakObjectPtr<ATankMaster> WeakThis(this);
 		World->GetTimerManager().SetTimerForNextTick([WeakThis]()
 		{
 			if (WeakThis.IsValid())
 			{
-				FRTSUnitGroundRecovery::TryLiftOutOfLandscape(*WeakThis, GetGroundRecoveryOriginHeight(*WeakThis),
+				FRTSUnitGroundRecovery::TryLiftOutOfLandscape(*WeakThis, GetTankGroundRecoveryOriginHeight(*WeakThis),
 				                                              TankMasterGroundRecovery::MinDepthBeforeLiftCm);
 			}
 		});
 	}
-	const float Interval = 2.0f + FMath::RandRange(0.0f, 0.5f);
-	if (UWorld* World = GetWorld())
+	if (UWorld* World = GetWorld(); World && not bCopy)
 	{
+		const float Interval = 2.0f + FMath::RandRange(0.0f, 0.5f);
 		World->GetTimerManager().SetTimer(TimerHandle_CheckIfUpsideDown, this, &ATankMaster::CheckIfUpsideDown,
 		                                  Interval, true);
 		World->GetTimerManager().SetTimer(TimerHandle_SetupMaxSpeed, this,
@@ -595,7 +590,10 @@ void ATankMaster::BeginPlay()
 	BeginPlay_SetFactionFlagPrimitiveDataIndex();
 	BeginPlay_ApplyPlayerTeamColor();
 
-	M_TankStartGameAction.OnBeginPlay();
+	if (not bCopy)
+	{
+		M_TankStartGameAction.OnBeginPlay();
+	}
 	if (GetIsValidRTSComponent() && RTSComponent->GetUnitType() == EAllUnitType::UNType_Tank)
 	{
 		CheckForUpgrades();
@@ -640,7 +638,7 @@ void ATankMaster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 {
-	if (not IsUnitAlive())
+	if (not IsUnitAlive() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -650,6 +648,7 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	bM_DiedWhileEngineBurning = bM_IsEngineBurning;
 	M_KillShotDirection = M_IncomingProjectileDirection;
 	M_DiedBlastToss = M_IncomingBlastToss;
+	NoteTankDeath(DeathType);
 	EndTurretRangeMovement(ETurretRangeMovementEndMode::FullStop);
 	FinishCrewRepair(ECrewRepairStopReason::OwnerDestroyed);
 	CleanupTowRelationshipsOnDeath();
@@ -658,6 +657,7 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	FRTS_VoiceLineHelpers::PlayUnitDeathVoiceLineOnRadio(this);
 	OnUnitDies_AnnouncerDeathVoiceLine();
 	SetUnitDying();
+	StopNetworkPawnParticipation();
 	if (IsValid(RTSComponent))
 	{
 		RTSComponent->DeregisterFromGameState();
@@ -722,7 +722,6 @@ void ATankMaster::CheckIfUpsideDown()
 	}
 }
 
-
 void ATankMaster::PostInitializeComponents()
 {
 	// Inits hp component and RTS component.
@@ -775,7 +774,6 @@ void ATankMaster::PostInitializeComponents()
 	}
 }
 
-
 void ATankMaster::PostInitializeComponents_SetupVehicleFireFeedbackOptimizationLink() const
 {
 	if (not M_VehicleFireFeedbackComponent.IsValid())
@@ -787,32 +785,13 @@ void ATankMaster::PostInitializeComponents_SetupVehicleFireFeedbackOptimizationL
 	VehicleFireFeedbackComponent->SetOptimizationComponent(M_OptimizationComponent);
 }
 
-void ATankMaster::SetTurretsToAutoEngage(const bool bUseLastTarget)
-{
-	// Crew repair, stuns and module behaviours hold the lock; weapons restart when the last one releases it.
-	if (GetHasMountedWeaponLock())
-	{
-		return;
-	}
-	for (const auto EachTurret : Turrets)
-	{
-		if (CheckTurretIsValid(EachTurret))
-		{
-			EachTurret->SetAutoEngageTargets(bUseLastTarget);
-		}
-	}
-	for (const auto EachHullWeapon : HullWeapons)
-	{
-		if (GetIsValidHullWeapon(EachHullWeapon))
-		{
-			EachHullWeapon->SetAutoEngageTargets(bUseLastTarget);
-		}
-	}
-}
-
+#include "RTS_Survival/Units/Tanks/TankMaster_SetTurretsToAutoEngage.inl"
 void ATankMaster::EnableWeaponsAfterAircraftDrop()
 {
-	SetTurretsToAutoEngage(false);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage(false);
+	}
 }
 
 void ATankMaster::SetTurretsDisabled()
@@ -923,7 +902,6 @@ void ATankMaster::SetupCollisionForMeshAttachedToTracks(UMeshComponent* MeshToSe
 	FRTS_CollisionSetup::SetupTrackAttachedMeshCollision(MeshToSetup, OwningPlayer);
 }
 
-
 bool ATankMaster::GetIsValidBehaviourComponent() const
 {
 	if (not IsValid(BehaviourComponent))
@@ -985,7 +963,10 @@ void ATankMaster::OnUnitIdleAndNoNewCommands()
 
 void ATankMaster::ExecuteStopCommand()
 {
-	SetTurretsToAutoEngage(false);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage(false);
+	}
 }
 
 void ATankMaster::ClearShieldComponentCache(const UShieldComponent* ShieldComponent)
@@ -1013,30 +994,13 @@ void ATankMaster::OnCommandExecutionStarting(const EAbilityID AbilityStarting)
 			: ETurretRangeMovementEndMode::FullStop);
 }
 
-void ATankMaster::ExecuteAttackCommand(AActor* Target)
-{
-	M_TargetActor = Target;
-	for (const auto EachTurret : Turrets)
-	{
-		if (CheckTurretIsValid(EachTurret))
-		{
-			EachTurret->SetEngageSpecificTarget(Target);
-		}
-	}
-	for (const auto EachHullWeapon : HullWeapons)
-	{
-		if (GetIsValidHullWeapon(EachHullWeapon))
-		{
-			EachHullWeapon->SetEngageSpecificTarget(Target);
-		}
-	}
-	// Movement implemented in derived classes.
-}
-
 void ATankMaster::ExecuteMoveCommand(const FVector MoveToLocation)
 {
 	ApplyMovementBehaviours();
-	SetTurretsToAutoEngage(true);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage(true);
+	}
 	// Movement logic specific to child classes.
 }
 
@@ -1225,6 +1189,10 @@ void ATankMaster::OnResourceStorageEmpty()
 
 void ATankMaster::SetUnitToIdleSpecificLogic()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	for (const auto EachTurret : Turrets)
 	{
 		if (CheckTurretIsValid(EachTurret))
@@ -1250,6 +1218,10 @@ void ATankMaster::OnNewOrderHeldBehindActiveCommand()
 
 void ATankMaster::TerminateAttackCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	for (const auto EachTurret : Turrets)
 	{
 		if (CheckTurretIsValid(EachTurret))
@@ -1270,7 +1242,10 @@ void ATankMaster::TerminateMoveCommand()
 void ATankMaster::ExecuteReverseCommand(const FVector ReverseToLocation)
 {
 	ApplyMovementBehaviours();
-	SetTurretsToAutoEngage(true);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage(true);
+	}
 }
 
 void ATankMaster::TerminateReverseCommand()
@@ -1279,50 +1254,12 @@ void ATankMaster::TerminateReverseCommand()
 	RemoveMovementBehaviours();
 }
 
-void ATankMaster::ExecuteAttackGroundCommand(const FVector GroundLocation)
-{
-	if (GroundLocation.IsNearlyZero())
-	{
-		DoneExecutingCommand(EAbilityID::IdAttackGround);
-		return;
-	}
-
-	// Registered turrets include those mounted on another turret's mesh (cupola gunners), which are not attached
-	// to the tank directly; attached ones are kept for turrets a Blueprint never registered.
-	TArray<ACPPTurretsMaster*> GroundTurrets;
-	for (ACPPTurretsMaster* Turret : Turrets)
-	{
-		if (IsValid(Turret))
-		{
-			GroundTurrets.AddUnique(Turret);
-		}
-	}
-	TArray<AActor*> Attached;
-	GetAttachedActors(Attached);
-	for (AActor* Child : Attached)
-	{
-		if (ACPPTurretsMaster* Turret = Cast<ACPPTurretsMaster>(Child))
-		{
-			GroundTurrets.AddUnique(Turret);
-		}
-	}
-	for (ACPPTurretsMaster* Turret : GroundTurrets)
-	{
-		Turret->SetEngageGroundLocation(GroundLocation);
-	}
-
-	if (UHullWeaponComponent* Hull = FindComponentByClass<UHullWeaponComponent>())
-	{
-		Hull->SetEngageGroundLocation(GroundLocation);
-	}
-
-	bM_AttackGroundActive = true;
-	M_AttackGroundLocation = GroundLocation;
-}
-
-
 void ATankMaster::TerminateAttackGroundCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	EndTurretRangeMovement(ETurretRangeMovementEndMode::FullStop);
 	bM_AttackGroundActive = false;
 	M_AttackGroundLocation = FVector::ZeroVector;
@@ -1331,6 +1268,10 @@ void ATankMaster::TerminateAttackGroundCommand()
 
 void ATankMaster::ExecuteAimAbilityCommand(const FVector TargetLocation, const EAimAbilityType AimAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UAimAbilityComponent* AimAbilityComponent = FAbilityHelpers::GetHasAimAbilityComponent(AimAbilityType, this);
 	if (not IsValid(AimAbilityComponent))
 	{
@@ -1355,6 +1296,10 @@ void ATankMaster::TerminateAimAbilityCommand(const EAimAbilityType AimAbilityTyp
 void ATankMaster::ExecuteAttachedWeaponAbilityCommand(
 	const FVector TargetLocation, const EAttachWeaponAbilitySubType AttachedWeaponAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UAttachedWeaponAbilityComponent* AbilityComponent = FAbilityHelpers::GetAttachedWeaponAbilityComponent(
 		AttachedWeaponAbilityType, this);
 	if (not IsValid(AbilityComponent))
@@ -1491,6 +1436,10 @@ void ATankMaster::OnMountedWeaponTargetDestroyed(ACPPTurretsMaster* CallingTurre
                                                  UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor,
                                                  const bool bWasDestroyedByOwnWeapons)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UObject* const CallingWeapon = IsValid(CallingTurret)
 		                               ? static_cast<UObject*>(CallingTurret)
 		                               : static_cast<UObject*>(CallingHullWeapon);
@@ -1519,7 +1468,7 @@ void ATankMaster::OnFireWeapon(ACPPTurretsMaster* CallingTurret)
 		return;
 	}
 	RTSComponent->SetUnitInCombat(true);
-	if (bM_ReportsDugInContact)
+	if (bM_ReportsDugInContact && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
 		{
@@ -1564,9 +1513,15 @@ void ATankMaster::OnProjectileHit(const bool bBounced)
 	}
 }
 
-
 void ATankMaster::OnTankKilledAnyActor(AActor* KilledActor)
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && GetIsValidRTSComponent()
+		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
+	{
+		FRTSNetEventNotes::NotePlayerNotice(uint8(RTSComponent->GetOwningPlayer()), ERTSNetNoticeKind::Spatial,
+			uint8(ERTSVoiceLine::EnemyDestroyed), this);
+		return;
+	}
 	if (not GetIsValidSpatialVoiceLinePlayer())
 	{
 		return;
@@ -1613,7 +1568,6 @@ bool ATankMaster::GetIsValidAIController()
 	return RepairAIControllerReference();
 }
 
-
 void ATankMaster::BeginPlay_SetupData()
 {
 	UWorld* World = GetWorld();
@@ -1653,7 +1607,6 @@ void ATankMaster::BeginPlay_SetupData_Resistances(const FResistanceAndDamageRedu
 	}
 	HealthComponent->InitHealthAndResistance(ResistanceData, MaxHealth);
 }
-
 
 bool ATankMaster::GetIsValidSpatialVoiceLinePlayer() const
 {
@@ -1825,7 +1778,7 @@ void ATankMaster::OnUnitDies_AnnouncerDeathVoiceLine() const
 	{
 		return;
 	}
-	if (RTSComponent->GetOwningPlayer() != 1)
+	if (not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
 		return;
 	}
@@ -1942,6 +1895,10 @@ void ATankMaster::HandleMountedWeaponOutOfRange(
 
 void ATankMaster::HandleMountedWeaponOutOfRangeWhileAnchored(UObject* CallingWeapon)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (GetDoesWeaponOwnCurrentPursuit(CallingWeapon))
 	{
 		EndTurretRangeMovement(ETurretRangeMovementEndMode::FullStop);
@@ -2215,6 +2172,10 @@ void ATankMaster::SetMaxSpeedOnVehicleMovementComponent()
 
 void ATankMaster::OnTurretKilledActor(ACPPTurretsMaster* CallingTurret, AActor* DestroyedActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(CallingTurret))
 	{
 		RTSFunctionLibrary::ReportError("Calling turret is not valid"
@@ -2251,6 +2212,10 @@ void ATankMaster::OnTurretKilledActor(ACPPTurretsMaster* CallingTurret, AActor* 
 
 void ATankMaster::OnHullWeaponKilledActor(UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidHullWeapon(CallingHullWeapon))
 	{
 		return;
@@ -2299,7 +2264,6 @@ void ATankMaster::OnUnitDies_DisableWeapons()
 	}
 }
 
-
 bool ATankMaster::GetIsValidRTSNavCollision() const
 {
 	if (IsValid(RTSNavCollision))
@@ -2344,7 +2308,6 @@ bool ATankMaster::GetIsValidHullWeapon(const UHullWeaponComponent* HullWeapon) c
 		"\n For tank: " + GetName());
 	return false;
 }
-
 
 bool ATankMaster::GetIsValidVehicleTowComponent() const
 {
@@ -2648,7 +2611,6 @@ void ATankMaster::ExecuteDetachTowCommand_DetachTowedVehicle(AActor* TowedActor,
 	{
 		TowedActor->SetActorLocation(LandscapeSnapLocation);
 	}
-
 	TowedActorComponent->RestoreAbilitiesAfterTow();
 	if (ICommands* Commands = Cast<ICommands>(TowedActor))
 	{
@@ -2658,14 +2620,12 @@ void ATankMaster::ExecuteDetachTowCommand_DetachTowedVehicle(AActor* TowedActor,
 	M_VehicleTowComponent->ClearTowRelationship();
 	M_VehicleTowComponent->SwapAbilityToTow();
 }
-
 void ATankMaster::ExecuteDetachTowCommand_DetachTowedTeamWeapon(ATeamWeaponController* TeamWeaponController)
 {
 	TeamWeaponController->ExecuteDetachTowCommand();
 	M_VehicleTowComponent->ClearTowRelationship();
 	M_VehicleTowComponent->SwapAbilityToTow();
 }
-
 void ATankMaster::CleanupTowRelationshipsOnDeath()
 {
 	const bool bIsTowingActor = GetIsValidVehicleTowComponentNoReport() && not M_VehicleTowComponent->IsTowFree();
@@ -2674,21 +2634,17 @@ void ATankMaster::CleanupTowRelationshipsOnDeath()
 	{
 		return;
 	}
-
 	ExecuteDetachTowCommand();
 }
-
 void ATankMaster::TerminateDetachTowCommand()
 {
 }
-
 void ATankMaster::OnActorBeingTowed(AActor* TowingVehicle, UVehicleTowComponent* TowComp)
 {
 	if (not GetIsValidTowedActorComponentNoReport())
 	{
 		return;
 	}
-
 	M_TowedActorComponent->SetTowRelationship(TowingVehicle, TowComp);
 	M_TowedActorComponent->RemoveAbilitiesWhileTowed();
 	if (UCommandData* CommandData = GetIsValidCommandData())
@@ -2696,7 +2652,6 @@ void ATankMaster::OnActorBeingTowed(AActor* TowingVehicle, UVehicleTowComponent*
 		CommandData->SwapAbility(EAbilityID::IdTowActor, EAbilityID::IdDetachTow);
 	}
 }
-
 void ATankMaster::ChangeAbilityCooldown(const EAbilityID AbilityId, const float NewCooldown, const int32 Subtype)
 {
 	FUnitAbilityEntry NewAbility;
@@ -2704,10 +2659,8 @@ void ATankMaster::ChangeAbilityCooldown(const EAbilityID AbilityId, const float 
 	NewAbility.CustomType = Subtype;
 	NewAbility.CooldownDuration = NewCooldown;
 	NewAbility.CooldownRemaining = 0.f;
-
 	SwapAbility(AbilityId, NewAbility);
 }
-
 bool ATankMaster::GetTowTargetData(AActor* TowTargetActor, const ETowedActorTarget TowSubtype,
                                    UTowedActorComponent*& OutTowedActorComponent,
                                    ATeamWeapon*& OutTeamWeaponActor,
@@ -2720,7 +2673,6 @@ bool ATankMaster::GetTowTargetData(AActor* TowTargetActor, const ETowedActorTarg
 	{
 		return false;
 	}
-
 	if (TowSubtype == ETowedActorTarget::TowTeamWeapon)
 	{
 		OutTeamWeaponActor = Cast<ATeamWeapon>(TowTargetActor);
@@ -2736,21 +2688,17 @@ bool ATankMaster::GetTowTargetData(AActor* TowTargetActor, const ETowedActorTarg
 		OutTowedActorComponent = OutTeamWeaponActor->FindComponentByClass<UTowedActorComponent>();
 		return IsValid(OutTowedActorComponent);
 	}
-
 	OutTowedActorComponent = TowTargetActor->FindComponentByClass<UTowedActorComponent>();
 	return IsValid(OutTowedActorComponent);
 }
-
 bool ATankMaster::GetIsValidVehicleTowComponentNoReport() const
 {
 	return M_VehicleTowComponent.IsValid();
 }
-
 bool ATankMaster::GetIsValidTowedActorComponentNoReport() const
 {
 	return M_TowedActorComponent.IsValid();
 }
-
 void ATankMaster::FellOutOfWorld(const UDamageType& DamageType)
 {
 	if (not IsUnitAlive())
@@ -2767,7 +2715,7 @@ void ATankMaster::FellOutOfWorld(const UDamageType& DamageType)
 		return;
 	}
 	if (M_FellOutOfWorldRecoveries < TankMasterGroundRecovery::MaxFellOutOfWorldRecoveries
-		&& FRTSUnitGroundRecovery::TryPlaceBackOnGround(*this, GetGroundRecoveryOriginHeight(*this)))
+		&& FRTSUnitGroundRecovery::TryPlaceBackOnGround(*this, GetTankGroundRecoveryOriginHeight(*this)))
 	{
 		++M_FellOutOfWorldRecoveries;
 		M_LastFellOutOfWorldRecoverySeconds = Now;

@@ -1,0 +1,82 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "RTS_Survival/Units/Squads/Net/RTSNetSoldierState.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetInfantryStateTest, "RTS.Net.Infantry.State",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetInfantryStateTest::RunTest(const FString&)
+{
+	using FState = FRTSNetSoldierState;
+	const uint8 Known[] = {0x8c, 0x2d, 0x32, 0x80, 0x09};
+	FState State;
+	TestTrue(TEXT("Protocol 8 crew vector"), State.Unpack(MakeArrayView(Known)));
+	TestTrue(TEXT("Crew"), State.Activity == ERTSNetInfantryActivity::CrewLoop && State.Extra == 9);
+	TestTrue(TEXT("Aim and reload"), State.Yaw == 45 && State.ReloadTicks == 50);
+	TestEqual(TEXT("Late montage"), State.Remaining(0.25f), 4.75f);
+	TestEqual(TEXT("Finished montage"), State.Remaining(8.f), 0.f);
+	for (int32 Length = 0; Length < FState::Capacity; ++Length)
+	{
+		TestFalse(TEXT("Reject prefix"), State.Unpack(MakeArrayView(Known, Length)));
+	}
+	const uint8 ReloadingCrew[] = {0x88, 0x32, 0x80, 0x22};
+	const uint8 WaitingCrew[] = {0x80, 0x80, 0x23};
+	const uint8 DeployingCrew[] = {0x80, 0x80, 0x26};
+	TestTrue(TEXT("reload keeps crew role"), State.Unpack(MakeArrayView(ReloadingCrew))
+		&& State.HasCrewAssignment() && State.Remaining(0.f) == 5.f);
+	TestTrue(TEXT("waiting crew can rearm without replaying reload"), State.Unpack(MakeArrayView(WaitingCrew))
+		&& State.HasCrewAssignment() && State.ReloadTicks == 0);
+	TestTrue(TEXT("deployment must not repeat"), State.Unpack(MakeArrayView(DeployingCrew))
+		&& not State.HasCrewAssignment());
+	const uint8 Unknown[] = {0x80, 0xb0};
+	TestFalse(TEXT("Reject unknown activity"), State.Unpack(MakeArrayView(Unknown)));
+	const uint8 BadPose[] = {0x80, 0x09};
+	TestFalse(TEXT("Reject unknown pose"), State.Unpack(MakeArrayView(BadPose)));
+	const uint8 BadStance[] = {3};
+	TestFalse(TEXT("Reject unknown stance"), State.Unpack(MakeArrayView(BadStance)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetInfantryWireTest, "RTS.Net.Infantry.Wire",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetInfantryWireTest::RunTest(const FString&)
+{
+	using FState = FRTSNetSoldierState;
+	constexpr int32 Activities = 11;
+	constexpr int32 Poses = 9;
+	constexpr int32 Combinations = FState::Extended * Activities * Poses;
+	for (int32 Sample = 0; Sample < Combinations; ++Sample)
+	{
+		FState Original;
+		Original.Flags = uint8(Sample % FState::Extended);
+		if ((Original.Flags & FState::StanceMask) == FState::StanceMask)
+		{
+			continue;
+		}
+		Original.Activity = ERTSNetInfantryActivity((Sample / FState::Extended) % Activities);
+		Original.Pose = uint8(Sample / (FState::Extended * Activities));
+		Original.Yaw = 255;
+		Original.ReloadTicks = 47;
+		Original.Extra = 255;
+		FRTSNetEvent Event;
+		Event.Type = ERTSNetEventType::SoldierState;
+		Event.Address.Kind = ERTSNetAddressKind::Soldier;
+		Event.Address.Id = 98;
+		Event.Size = uint8(Original.Pack(Event.Body));
+		FState Read;
+		uint8 Packed[FState::Capacity];
+		if (not FRTSNetEventWire::Valid(Event) || not Read.Unpack(MakeArrayView(Event.Body, Event.Size))
+			|| Read.Pack(Packed) != Event.Size || FMemory::Memcmp(Packed, Event.Body, Event.Size) != 0)
+		{
+			AddError(FString::Printf(TEXT("Soldier body mismatch at %d"), Sample));
+			return false;
+		}
+	}
+	return true;
+}
+#endif

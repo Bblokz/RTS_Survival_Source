@@ -1,9 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "BombComponent.h"
+#include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "BombActor/BombActor.h"
+#include "RTS_Survival/Weapons/BombComponent/BombActor/BombActor.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -224,6 +226,10 @@ void UBombComponent::OnBombKilledActor(AActor* ActorKilled)
 
 void UBombComponent::StartThrowingBombs(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_TargetActor = TargetActor;
 	bM_IsTargetingGround = false;
 	StartBombs_InitTimer();
@@ -233,6 +239,10 @@ void UBombComponent::StartThrowingBombs(AActor* TargetActor)
 
 void UBombComponent::StartThrowingBombsAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_TargetActor = nullptr;
 	M_TargetLocation = TargetLocation;
 	bM_IsTargetingGround = true;
@@ -242,6 +252,10 @@ void UBombComponent::StartThrowingBombsAtLocation(const FVector& TargetLocation)
 
 void UBombComponent::UpdateGroundTargetLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_TargetLocation = TargetLocation;
 }
 
@@ -257,6 +271,10 @@ void UBombComponent::BeginPlay()
 
 void UBombComponent::StartBombs_InitTimer()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	if (not World)
 	{
@@ -290,6 +308,10 @@ void UBombComponent::KillBombTimer()
 
 void UBombComponent::BombInterval()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	int32 RemainingToThrow = FMath::RandRange(BombBayData.BombsThrownPerInterval_Min,
 	                                          BombBayData.BombsThrownPerInterval_Max);
 
@@ -314,6 +336,10 @@ void UBombComponent::BombInterval()
 
 void UBombComponent::ThrowBombFromEntry(FBombBayEntry* Entry)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (!Entry)
 	{
 		return;
@@ -353,6 +379,10 @@ void UBombComponent::ThrowBombFromEntry(FBombBayEntry* Entry)
 	else
 	{
 		Bomb->ActivateBomb(LaunchTransform, M_TargetActor);
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && IsValid(GetOwner()))
+	{
+		Bomb->NetNoteBomb(*GetOwner(), uint8(Entry->GetBombInstancerIndex()));
 	}
 	Entry->SetBombArmed(false);
 	--M_ActiveEntries;
@@ -542,4 +572,38 @@ ABombActor* UBombComponent::EnsureBombActorForEntry(FBombBayEntry& Entry)
 
 	Entry.SetBombActor(NewBomb);
 	return NewBomb;
+}
+
+ABombActor* UBombComponent::NetCopy_Release(const FRTSNetShellLaunch& Launch, const float Late)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return nullptr;
+	}
+	for (FBombBayEntry& Entry : BombBayData.TBombEntries)
+	{
+		if (Entry.GetBombInstancerIndex() != Launch.Extra[0])
+		{
+			continue;
+		}
+		ABombActor* Bomb = Entry.GetBombActor();
+		if (not IsValid(Bomb))
+		{
+			Bomb = EnsureBombActorForEntry(Entry);
+		}
+		if (auto* Instances = M_BombInstances.Get())
+		{
+			Instances->SetInstanceHidden(Launch.Extra[0], true);
+		}
+		if (M_OwnerMeshComponent.Get())
+		{
+			CreateLaunchSound();
+		}
+		if (IsValid(Bomb))
+		{
+			Bomb->NetCopy_Launch(Launch, nullptr, Late);
+		}
+		return Bomb;
+	}
+	return nullptr;
 }

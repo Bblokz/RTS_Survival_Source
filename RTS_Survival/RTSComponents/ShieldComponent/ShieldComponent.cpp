@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "ShieldComponent.h"
+#include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -65,7 +65,7 @@ void UShieldComponent::OnComponentDestroyed(const bool bDestroyingHierarchy)
 
 bool UShieldComponent::ActivateShield(const FShieldActivationOverrides& ActivationOverrides)
 {
-	if (not CanActivateShield())
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not CanActivateShield())
 	{
 		return false;
 	}
@@ -340,7 +340,10 @@ void UShieldComponent::ActivateResolvedShield()
 	ShieldMesh->SetVisibility(true, true);
 	UpdateShieldBarValues();
 	ApplyShieldBarVisibility();
-	StartTimedLifeIfNeeded();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		StartTimedLifeIfNeeded();
+	}
 	OnShieldActive();
 }
 

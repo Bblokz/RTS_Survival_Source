@@ -1,9 +1,9 @@
 ﻿// AttachedRockets.cpp
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "AttachedRockets.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRockets.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
-
 #include "NiagaraFunctionLibrary.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -24,15 +24,17 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
-
 UAttachedRockets::UAttachedRockets()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
-
 void UAttachedRockets::ExecuteFireAllRockets()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (bDisabled)
 	{
 		ExecuteFire_FinishCommandWhileDisabled();
@@ -49,7 +51,6 @@ void UAttachedRockets::ExecuteFireAllRockets()
 	if (not M_Owner->SwapAbility(EAbilityID::IdFireRockets, EAbilityID::IdCancelRocketFire))
 	{
 		ReportError("Failed to swap ability from IdFireRockets to IdCancelRocketFire" +
-
 			UEnum::GetValueAsString(EAbilityID::IdCancelRocketFire) + " in ExecuteFireAllRockets.");
 	}
 	// Fire one rocket immediately.
@@ -72,7 +73,6 @@ void UAttachedRockets::ExecuteFireAllRockets()
 			true);
 	}
 }
-
 void UAttachedRockets::TerminateFireAllRockets()
 {
 	if (bDisabled || not EnsureOwnerIsValid() || M_RocketsRemainingToFire <= 0)
@@ -91,7 +91,6 @@ void UAttachedRockets::TerminateFireAllRockets()
 			UEnum::GetValueAsString(AbilityAfterTermination));
 	}
 }
-
 void UAttachedRockets::CancelFireRockets()
 {
 	if (bDisabled)
@@ -115,12 +114,10 @@ void UAttachedRockets::CancelFireRockets()
 	// Ability swap already happened on Terminate of ExecuteFireAllRockets.
 	M_Owner->DoneExecutingCommand(EAbilityID::IdCancelRocketFire);
 }
-
 void UAttachedRockets::SetupMeshManually(UStaticMeshComponent* MeshComp)
 {
 	M_ManuallySetupMesh = MeshComp;
 }
-
 void UAttachedRockets::BeginPlay()
 {
 	Super::BeginPlay();
@@ -141,7 +138,6 @@ void UAttachedRockets::BeginPlay()
 		BeginPlay_AddAbility();
 	}
 }
-
 void UAttachedRockets::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ClearAllTimers();
@@ -158,14 +154,11 @@ void UAttachedRockets::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	Super::EndPlay(EndPlayReason);
 }
-
 void UAttachedRockets::BeginDestroy()
 {
 	Super::BeginDestroy();
-
 	ClearAllTimers();
 }
-
 void UAttachedRockets::ExecuteFire_FinishCommandWhileDisabled() const
 {
 	// Only reachable when the IdFireRockets card was left on a variant that disabled its rockets.
@@ -176,7 +169,6 @@ void UAttachedRockets::ExecuteFire_FinishCommandWhileDisabled() const
 		OwnerCommands->DoneExecutingCommand(EAbilityID::IdFireRockets);
 	}
 }
-
 void UAttachedRockets::ClearAllTimers()
 {
 	if (UWorld* World = GetWorld())
@@ -185,7 +177,6 @@ void UAttachedRockets::ClearAllTimers()
 		World->GetTimerManager().ClearTimer(M_ReloadTimerHandle);
 	}
 }
-
 bool UAttachedRockets::EnsureFrameMeshCompIsValid() const
 {
 	if (not IsValid(M_FrameMeshComponent))
@@ -195,7 +186,6 @@ bool UAttachedRockets::EnsureFrameMeshCompIsValid() const
 	}
 	return true;
 }
-
 bool UAttachedRockets::EnsureRocketInstancerIsValid() const
 {
 	if (not IsValid(M_RocketsInstances))
@@ -205,7 +195,6 @@ bool UAttachedRockets::EnsureRocketInstancerIsValid() const
 	}
 	return true;
 }
-
 bool UAttachedRockets::EnsureOwnerIsValid() const
 {
 	if (M_Owner.IsValid())
@@ -215,7 +204,6 @@ bool UAttachedRockets::EnsureOwnerIsValid() const
 	ReportError(TEXT("No valid command interface!"));
 	return false;
 }
-
 bool UAttachedRockets::EnsureRocketEnumIsValid() const
 {
 	if (RocketAbilityType != ERocketAbility::None)
@@ -225,7 +213,6 @@ bool UAttachedRockets::EnsureRocketEnumIsValid() const
 	ReportError(TEXT("RocketAbilityType is not set!"));
 	return false;
 }
-
 bool UAttachedRockets::SetupOwningPlayer()
 {
 	AActor* Owner = GetOwner();
@@ -247,7 +234,6 @@ bool UAttachedRockets::SetupOwningPlayer()
 	}
 	return true;
 }
-
 void UAttachedRockets::BeginPlay_LoadDataFromGameState(const int32 PlayerOwningRockets)
 {
 	const ACPPGameState* GameState = FRTS_Statics::GetGameState(this);
@@ -261,7 +247,6 @@ void UAttachedRockets::BeginPlay_LoadDataFromGameState(const int32 PlayerOwningR
 	// The correct rocket mesh will be set on the niagara system after spawning the rocket.
 	M_ProjectileVfxSettings.ProjectileNiagaraSystem = EProjectileNiagaraSystem::AttachedRocket;
 }
-
 bool UAttachedRockets::SetupOnOwner_InitInterface()
 {
 	AActor* OwnerActor = GetOwner();
@@ -272,7 +257,6 @@ bool UAttachedRockets::SetupOnOwner_InitInterface()
 	M_Owner = Cast<ICommands>(OwnerActor);
 	return M_Owner.IsValid();
 }
-
 void UAttachedRockets::BeginPlay_SetupSystemOnOwner()
 {
 	if (!SetupOnOwner_InitInterface())
@@ -291,7 +275,6 @@ void UAttachedRockets::BeginPlay_SetupSystemOnOwner()
 		OnFrameSetupManually();
 	}
 }
-
 void UAttachedRockets::BeginPlay_AddAbility()
 {
 	UWorld* World = GetWorld();
@@ -299,7 +282,6 @@ void UAttachedRockets::BeginPlay_AddAbility()
 	{
 		return;
 	}
-
 	FTimerDelegate NextTickDelegate;
 	TWeakObjectPtr<UAttachedRockets> WeakThis(this);
 	NextTickDelegate.BindLambda([WeakThis]()
@@ -308,13 +290,11 @@ void UAttachedRockets::BeginPlay_AddAbility()
 		{
 			return;
 		}
-
 		const UAttachedRockets* StrongThis = WeakThis.Get();
 		StrongThis->AddAbilityToCommands();
 	});
 	World->GetTimerManager().SetTimerForNextTick(NextTickDelegate);
 }
-
 FUnitAbilityEntry UAttachedRockets::MakeAbilityEntry() const
 {
 	if (RocketAbilityType == ERocketAbility::None)
@@ -323,7 +303,6 @@ FUnitAbilityEntry UAttachedRockets::MakeAbilityEntry() const
 	}
 	return FAbilityHelpers::GetRocketAbilityForRocketType(RocketAbilityType);
 }
-
 void UAttachedRockets::AddAbilityToCommands() const
 {
 	if (not EnsureOwnerIsValid())
@@ -336,7 +315,6 @@ void UAttachedRockets::AddAbilityToCommands() const
 		ReportError("Failed to add the fire rockets ability in AddAbilityToCommands.");
 	}
 }
-
 void UAttachedRockets::FindMeshComponentWithSocket()
 {
 	AActor* OwnerActor = GetOwner();
@@ -345,10 +323,8 @@ void UAttachedRockets::FindMeshComponentWithSocket()
 		ReportError(TEXT("Owner is null in FindMeshComponentWithSocket"));
 		return;
 	}
-
 	TArray<UMeshComponent*> MeshComponents;
 	OwnerActor->GetComponents<UMeshComponent>(MeshComponents);
-
 	for (UMeshComponent* MeshComp : MeshComponents)
 	{
 		if (MeshComp && MeshComp->DoesSocketExist(FrameSocketName))
@@ -375,34 +351,29 @@ void UAttachedRockets::FindMeshComponentWithSocket()
 			}
 		}
 	}
-
 	ReportError(FString::Printf(
 		TEXT("No mesh component with socket '%s' found on owner cannot attach rocket system!"),
 		*FrameSocketName.ToString()
 	));
 }
-
 void UAttachedRockets::OnFoundMeshComponentForFrame(UMeshComponent* MeshComponent)
 {
 	if (!EnsureOwnerIsValid() || MeshComponent == nullptr)
 	{
 		return;
 	}
-
 	AActor* OwnerActor = GetOwner();
 	if (!OwnerActor)
 	{
 		ReportError(TEXT("Owner is invalid in OnFoundMeshComponentForFrame"));
 		return;
 	}
-
 	M_FrameMeshComponent = NewObject<UStaticMeshComponent>(OwnerActor);
 	if (M_FrameMeshComponent == nullptr)
 	{
 		ReportError(TEXT("Failed to allocate frame mesh component."));
 		return;
 	}
-
 	M_FrameMeshComponent->AttachToComponent(
 		MeshComponent,
 		FAttachmentTransformRules::KeepRelativeTransform,
@@ -412,10 +383,8 @@ void UAttachedRockets::OnFoundMeshComponentForFrame(UMeshComponent* MeshComponen
 	// no collision and disable nav mesh affect.
 	SetFrameMeshCollision();
 	M_FrameMeshComponent->RegisterComponent();
-
 	StartAsyncLoadFrameMesh();
 }
-
 void UAttachedRockets::StartAsyncLoadFrameMesh()
 {
 	if (FrameMesh.IsNull())
@@ -423,17 +392,14 @@ void UAttachedRockets::StartAsyncLoadFrameMesh()
 		ReportError(TEXT("FrameMesh is null; cannot load frame."));
 		return;
 	}
-
 	bIsLoadingFrame = true;
 	FSoftObjectPath FrameMeshPath = FrameMesh.ToSoftObjectPath();
 	FStreamableManager& Streamable = UAssetManager::GetStreamableManager();
-
 	FrameMeshHandle = Streamable.RequestAsyncLoad(
 		FrameMeshPath,
 		FStreamableDelegate::CreateUObject(this, &UAttachedRockets::OnFrameLoadedAsync)
 	);
 }
-
 void UAttachedRockets::OnFrameLoadedAsync()
 {
 	bIsLoadingFrame = false;
@@ -442,26 +408,21 @@ void UAttachedRockets::OnFrameLoadedAsync()
 		ReportError(TEXT("Failed to load frame mesh asynchronously."));
 		return;
 	}
-
 	if (M_FrameMeshComponent == nullptr)
 	{
 		ReportError(TEXT("FrameMeshComponent is null in OnFrameLoadedAsync."));
 		return;
 	}
-
 	M_FrameMeshComponent->SetStaticMesh(FrameMesh.Get());
 	M_FrameSocketNames = M_FrameMeshComponent->GetAllSocketNames();
 	M_NumSockets = M_FrameSocketNames.Num();
-
 	if (M_NumSockets == 0)
 	{
 		ReportError(TEXT("Frame mesh has zero sockets; cannot spawn rockets."));
 		return;
 	}
-
 	StartAsyncLoadRocketMesh();
 }
-
 void UAttachedRockets::OnFrameSetupManually()
 {
 	if (!IsValid(M_ManuallySetupMesh))
@@ -469,16 +430,13 @@ void UAttachedRockets::OnFrameSetupManually()
 		ReportError(TEXT("Invalid manually setup mesh"));
 		return;
 	}
-
 	M_FrameMeshComponent = M_ManuallySetupMesh.Get();
 	M_ManuallySetupMesh = nullptr;
-
 	if (!M_FrameMeshComponent)
 	{
 		ReportError(TEXT("FrameMeshComponent is null in OnFrameSetupManually."));
 		return;
 	}
-
 	// Ensure it's registered & visible
 	if (!M_FrameMeshComponent->IsRegistered())
 	{
@@ -486,23 +444,19 @@ void UAttachedRockets::OnFrameSetupManually()
 	}
 	M_FrameMeshComponent->SetVisibility(true, true);
 	M_FrameMeshComponent->SetHiddenInGame(false, true);
-
 	// If FrameMesh asset is set, enforce it (in case user forgot in editor)
 	if (FrameMesh.IsValid())
 	{
 		M_FrameMeshComponent->SetStaticMesh(FrameMesh.Get());
 	}
-
 	M_FrameSocketNames = M_FrameMeshComponent->GetAllSocketNames();
 	M_NumSockets = M_FrameSocketNames.Num();
 	bM_WasSetupManually = true;
-
 	if (M_NumSockets == 0)
 	{
 		ReportError(TEXT("Frame mesh has zero sockets; cannot spawn rockets."));
 		return;
 	}
-
 	StartAsyncLoadRocketMesh();
 }
 
@@ -650,19 +604,13 @@ FRotator UAttachedRockets::FireRocket_GetLaunchRotation(const FRotator& SocketRo
 	return ApplyAccuracyDeviation(SocketRotationInWorld, M_RocketData.Accuracy);
 }
 
-void UAttachedRockets::OnFireRocketInSalvo()
-{
-	FireRocket();
-	M_RocketsRemainingToFire--;
-	UWorld* World = GetWorld();
-	if (M_RocketsRemainingToFire <= 0 && World)
-	{
-		OnSalvoFinished();
-	}
-}
-
+#include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRockets_OnFireRocketInSalvo.inl"
 void UAttachedRockets::FireRocket() const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	FTransform LocalInstTransform;
 	int32 RocketIndex = 0;
 	M_RocketsInstances->GetFirstNonHiddenInstance(LocalInstTransform, RocketIndex);
@@ -709,6 +657,10 @@ void UAttachedRockets::CreateLaunchFX(const FVector& LaunchLocation, const FRota
 bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLocation,
                                                        const FRotator& LaunchRotation) const
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return false;
+	}
 	AProjectile* Projectile = M_ProjectileManager->GetDormantTankProjectile();
 	if (not IsValid(Projectile))
 	{
@@ -750,6 +702,11 @@ bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLoca
 	{
 		Projectile->OverwriteGravityScale(
 			DeveloperSettings::GameBalance::Weapons::RocketProjectileGravityScale * FMath::RandRange(0.2, 1.5));
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		Projectile->NetNoteLaunch(GetIsValidHomingTargetCandidate(HomingTarget) ? ERTSNetShellKind::Homing :
+		                          ERTSNetShellKind::Arced, GetOwner());
 	}
 	// SetupProjectileForNewLaunch reset the ground fire (no weapon state owner), so set it after.
 	if (M_RocketData.GroundFire.GetIsEnabled())
@@ -803,6 +760,10 @@ bool UAttachedRockets::GetIsWithinHomingCone(const FVector& Origin, const FVecto
 
 void UAttachedRockets::ExecuteFire_PickHomingTarget()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	M_SalvoHomingTarget.Reset();
 	if (not M_RocketData.bHomingMissiles)
 	{
@@ -1040,4 +1001,37 @@ void UAttachedRockets::SetRocketInstancesCollision() const
 	M_RocketsInstances->SetGenerateOverlapEvents(false);
 	// Disable nav mesh affect.
 	M_RocketsInstances->SetCanEverAffectNavigation(false);
+}
+
+void UAttachedRockets::NetCopy_Shell(AProjectile& Shell, const FRTSNetShellLaunch& Launch) const
+{
+	if (not EnsureRocketInstancerIsValid() || not EnsureFrameMeshCompIsValid())
+	{
+		return;
+	}
+	FTransform Transform;
+	int32 Index = 0;
+	M_RocketsInstances->GetFirstNonHiddenInstance(Transform, Index);
+	CreateLaunchFX(Launch.Position, Launch.Direction, Index);
+	if (Index >= 0 && Index < M_RocketsInstances->GetInstanceCount())
+	{
+		M_RocketsInstances->SetInstanceHidden(Index, true);
+	}
+	FWeaponData Data;
+	Data.ShellType = M_RocketData.ShellType;
+	Data.GroundFire = M_RocketData.GroundFire;
+	Data.WeaponCalibre = M_RocketData.WeaponCalibre;
+	FWeaponVFX Vfx;
+	Vfx.SurfaceImpactEffects = ImpactSurfaceData;
+	Vfx.ImpactScale = ImpactScale;
+	Vfx.BounceEffect = BounceEffect;
+	Vfx.BounceSound = BounceSound;
+	Vfx.BounceScale = BounceScale;
+	Vfx.ImpactAttenuation = ImpactAttenuation;
+	Vfx.ImpactConcurrency = ImpactConcurrency;
+	Shell.NetCopy_Barrage(Data, Vfx, M_ProjectileVfxSettings);
+	if (auto* Mesh = RocketMesh.Get())
+	{
+		Shell.SetupAttachedRocketMesh(Mesh);
+	}
 }

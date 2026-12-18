@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "RTS_Survival/Game/Net/Events/RTSNetAddress.h"
+
 #include "CoreMinimal.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSKeyframeQuantization.h"
 #include "RTS_Survival/Game/Net/State/RTSNetClientSoldierTable.h"
@@ -136,12 +138,25 @@ public:
 	double GetRenderHostSeconds() const { return M_RenderHostSeconds; }
 	/** @return Whether the actor is a puppet this side built for a slot of the host's roster. */
 	bool GetIsPuppet(const AActor* Actor) const;
+	void DrawPresentation(double Now);
 	// Stage 2 delays the roster reveal until the crew climb-out completes.
-	static void HoldShowUntil(const AActor&, double)
-	{
-	}
+	static void HoldShowUntil(const AActor& Squad, double HostSeconds);
+	void ExpectDeath(uint64 UnitId);
+	bool LostExpectedBody(const uint64 Id) const { return M_AbsentDeaths.Contains(Id); }
+	void ConsumeAbsentDeath(const uint64 Id) { M_AbsentDeaths.RemoveSingleSwap(Id); }
+	void NoteDeath(FRTSNetAddress Address, const AActor* Actor);
 
 	const FRTSNetClientSquadsStats& GetStats() const { return M_Stats; }
+	/** @brief Supply a launch location for a hidden soldier who has no movement samples.
+	 * @param World Joined game world.
+	 * @param Event Validated trace trigger for this render time.
+	 */
+	void AnchorHiddenWeapon(UWorld& World, const struct FRTSNetEvent& Event);
+	bool ClassFailed(const uint16 ClassIndex) const
+	{
+		const auto* const Entry = M_Classes.Find(ClassIndex);
+		return Entry && Entry->bHasFailed;
+	}
 	const FRTSNetClientSoldierTable& GetTable() const { return M_Table; }
 	const FRTSNetClientRoster& GetRoster() const { return M_Roster; }
 	uint32 GetRosterGeneration() const { return M_RosterGeneration; }
@@ -150,6 +165,8 @@ public:
 	ASquadController* FindSquadActor(uint32 SquadId) const;
 
 private:
+	friend class FRTSNetReviewWorldTest;
+	friend class FRTSNetSoldierPresentationTest;
 	struct FSquadRow
 	{
 		TWeakObjectPtr<ASquadController> Squad;
@@ -170,11 +187,13 @@ private:
 	UClass* FindOrLoadClass(uint16 ClassIndex);
 	void FinishClassLoad(FSoldierClass& SoldierClass, UClass* LoadedClass);
 	/** @brief Removes the puppet of a soldier whose slot left the roster; no death, no report to the squad. */
-	void RemovePuppet(FRTSNetSquadSlotId SlotId);
+	void RemovePuppet(FRTSNetSquadSlotId SlotId, struct FRTSNetDeathLedger* Ledger = nullptr);
 	/** @return The soldier's puppet, built now when it can be. */
 	ASquadUnit* FindOrBuildPuppet(UWorld& World, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample,
 	                              double NowLocalSeconds, double& InOutBuildSeconds);
 	/** @brief Carries out one change of a roster message. */
+	void AddPresentationSlot(FRTSNetSquadSlotId SlotId, uint16 ClassIndex);
+	void DiscardUnusedResetPoses(const FRTSNetRosterChange& Change);
 	void ApplyRosterChange(const FRTSNetRosterChange& Change);
 	/** @brief The soldier of a slot went out of sight or came back: its puppet is hidden, its keyframes are void. */
 	void SetSoldierHidden(FRTSNetSquadSlotId SlotId, bool bIsHidden);
@@ -192,6 +211,15 @@ private:
 
 	FRTSNetClientRoster M_Roster;
 	FRTSNetClientSoldierTable M_Table;
+	// Only the slots still alive at a reliable roster reset may recover an acknowledged pose.
+	struct FResetPose
+	{
+		uint16 ClassIndex;
+		FRTSNetSoldierTarget Target;
+	};
+	TMap<uint64, FResetPose> M_ResetPoses;
+	// Reliable expectation passed a slot that never finished building before removal.
+	TArray<uint64> M_AbsentDeaths;
 	TMap<uint32, FSquadRow> M_SquadRows;
 	TMap<uint16, FSoldierClass> M_Classes;
 	FRTSWirePositionGrid M_Grid;

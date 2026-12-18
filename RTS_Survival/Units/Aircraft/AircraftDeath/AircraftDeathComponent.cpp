@@ -1,9 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "AircraftDeathComponent.h"
+#include "RTS_Survival/Units/Aircraft/AircraftDeath/AircraftDeathComponent.h"
+#include "RTS_Survival/Units/Aircraft/AircraftDeath/AircraftNet.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
-#include "AircraftDeathMath.h"
-#include "AircraftWreckActor.h"
+#include "RTS_Survival/Units/Aircraft/AircraftDeath/AircraftDeathMath.h"
+#include "RTS_Survival/Units/Aircraft/AircraftDeath/AircraftWreckActor.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -386,33 +388,39 @@ void UAircraftDeathComponent::BeginPlay_LoadCrashCollection()
 
 void UAircraftDeathComponent::StartDeath(const FVector& VelocityAtDeath)
 {
-	if (M_DeathPhase != EAircraftDeathPhase::Alive || not GetIsValidAircraft())
+	if (M_DeathPhase != EAircraftDeathPhase::Alive || not GetIsValidAircraft()
+		|| FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
 	M_DeathPhase = EAircraftDeathPhase::Crashing;
-	if (GetIsParkedOnTheGround())
+	bM_WasParked = GetIsParkedOnTheGround();
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetDeathLook Look;
+		Look.Flags = AircraftNet::Crash | (bM_WasParked ? AircraftNet::Parked : 0);
+		Look.Seed = uint16(FMath::RandRange(0, int32(MAX_uint16)));
+		for (int32 Axis = 0; Axis < UE_ARRAY_COUNT(Look.Velocity); ++Axis)
+		{
+			Look.Velocity[Axis] = int16(FMath::Clamp(FMath::RoundToInt(float(VelocityAtDeath[Axis])), int32(MIN_int16), int32(MAX_int16)));
+		}
+		FRTSNetEventNotes::NoteDeath(*M_Aircraft, Look);
+		M_Random.Initialize(Look.Seed);
+	}
+	else if (not bM_WasParked)
+	{
+		// Hashed: neighbouring ids give nearly identical first rolls.
+		M_Random.Initialize(static_cast<int32>(HashCombine(GetTypeHash(GetOwner()->GetUniqueID()),
+		                                                   GetTypeHash(GetOwner()->GetFName()))));
+	}
+	if (bM_WasParked)
 	{
 		// Parked: nothing to fall from, the aircraft blows apart where it stands.
-		bM_WasParked = true;
 		M_FlightState.Location = M_Aircraft->GetActorLocation();
 		Impact(M_Aircraft->GetActorLocation(), FVector::UpVector, false);
 		return;
 	}
-	StartEngineFire();
-	StartCrashFlight(VelocityAtDeath);
-	// Hashed: aircraft spawned one after the other have neighbouring ids, whose first random numbers barely differ.
-	M_Random.Initialize(static_cast<int32>(HashCombine(GetTypeHash(GetOwner()->GetUniqueID()),
-	                                                   GetTypeHash(GetOwner()->GetFName()))));
-	// From the hit on the wreck is drawn by its crash pieces, held together until they tear off; the engine flash
-	// covers the swap. Without a collection the aircraft falls whole and still explodes.
-	(void)EnsureCarriedWreck();
-	if (M_DeathSettings.bBreakUpInTheAir)
-	{
-		const FVector2D Delay = M_DeathSettings.AirBreakupDelaySeconds;
-		M_AirBreakupSeconds = M_Random.FRandRange(FMath::Min(Delay.X, Delay.Y), FMath::Max(Delay.X, Delay.Y));
-	}
-	SetComponentTickEnabled(true);
+	BeginFalling(VelocityAtDeath);
 }
 
 bool UAircraftDeathComponent::GetIsParkedOnTheGround() const
@@ -483,7 +491,8 @@ void UAircraftDeathComponent::ChooseFireAttachPoint(USkeletalMeshComponent& Mesh
 		GatherEngineBones(Mesh, EngineBones, EngineLocations);
 		M_FireOrigin = FAircraftDeathMath::ResolveFireOrigin(M_DeathSettings.FireOrigin, EngineBones.Num());
 		const int32 EngineIndex = M_FireOrigin == EAircraftFireOrigin::WingEngine
-			                          ? FAircraftDeathMath::PickWingEngineIndex(EngineLocations, GetOwner()->GetUniqueID())
+			                          ? FAircraftDeathMath::PickWingEngineIndex(EngineLocations, FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+							? uint32(M_Random.GetInitialSeed()) : GetOwner()->GetUniqueID())
 			                          : FAircraftDeathMath::PickNoseEngineIndex(EngineLocations);
 		if (EngineLocations.IsValidIndex(EngineIndex))
 		{
@@ -538,6 +547,11 @@ void UAircraftDeathComponent::TickComponent(const float DeltaTime, const ELevelT
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (M_DeathPhase == EAircraftDeathPhase::Crashing)
 	{
+		if (FRTSNetRole::GetIsConnectedClient(*this))
+		{
+			TickDrawnCrash(DeltaTime);
+			return;
+		}
 		TickCrashFlight(DeltaTime);
 		return;
 	}
@@ -769,6 +783,7 @@ float UAircraftDeathComponent::GetNoseReach() const
 void UAircraftDeathComponent::Impact(const FVector& ImpactLocation, const FVector& ImpactNormal,
                                      const bool bTearApartFromTheNose)
 {
+	FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::CrashImpact, GetOwner(), ImpactLocation, 0);
 	M_DeathPhase = EAircraftDeathPhase::Impacted;
 	M_ImpactLocation = ImpactLocation;
 	FVector UpwardNormal = ImpactNormal;
@@ -813,6 +828,8 @@ void UAircraftDeathComponent::Impact(const FVector& ImpactLocation, const FVecto
 	}
 	if (AActor* Owner = GetOwner())
 	{
+		// Staged blasts and the skid still run on this component until the last debris fire.
+		// Only the meshes are hidden. The detached smoke still belongs to this actor.
 		Owner->SetLifeSpan(AircraftDeathPrivate::TrailFadeSeconds);
 	}
 }
@@ -995,7 +1012,6 @@ void UAircraftDeathComponent::Impact_LetTrailsFade()
 	}
 	Impact_StopAircraftEffects();
 }
-
 void UAircraftDeathComponent::Impact_StopAircraftEffects()
 {
 	AActor* Owner = GetOwner();
@@ -1015,8 +1031,6 @@ void UAircraftDeathComponent::Impact_StopAircraftEffects()
 		}
 	}
 }
-
-
 UNiagaraComponent* UAircraftDeathComponent::SpawnDeathEffect(const FAircraftDeathEffect& Effect, const FVector& Location,
                                                              const FRotator& Rotation, const float ScaleMultiplier) const
 {
@@ -1030,7 +1044,6 @@ UNiagaraComponent* UAircraftDeathComponent::SpawnDeathEffect(const FAircraftDeat
 	AircraftDeathPrivate::ApplyEffectParameters(Spawned, Effect);
 	return Spawned;
 }
-
 void UAircraftDeathComponent::HideAircraftMeshes() const
 {
 	AActor* Owner = GetOwner();
@@ -1052,7 +1065,6 @@ void UAircraftDeathComponent::HideAircraftMeshes() const
 		MeshComponent->SetCastShadow(false);
 	}
 }
-
 bool UAircraftDeathComponent::EnsureCarriedWreck()
 {
 	if (M_Wreck.IsValid())
@@ -1083,6 +1095,10 @@ bool UAircraftDeathComponent::EnsureCarriedWreck()
 	{
 		return false;
 	}
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		Wreck->M_CrashSourceId = FRTSNetEventNotes::AddressOf(*Owner).Id;
+	}
 	// Lives through the longest fall; set again when it lands.
 	const int32 PieceCount = Wreck->StartCarried(M_CrashCollection,
 	                                             M_DeathSettings.MaxCrashSeconds + M_DeathSettings.WreckLifeSeconds,
@@ -1097,7 +1113,6 @@ bool UAircraftDeathComponent::EnsureCarriedWreck()
 	// The aircraft stays visible until the wreck is ready to take its place (TickCarriedWreck).
 	return true;
 }
-
 void UAircraftDeathComponent::TickCarriedWreck(const float DeltaTime)
 {
 	AAircraftWreckActor* Wreck = M_Wreck.Get();
@@ -1118,7 +1133,6 @@ void UAircraftDeathComponent::TickCarriedWreck(const float DeltaTime)
 	}
 	TickTornPartSmoke();
 }
-
 void UAircraftDeathComponent::UpdatePiecePhysicsVelocities(const float DeltaTime)
 {
 	const AAircraftWreckActor* Wreck = M_Wreck.Get();
@@ -1140,7 +1154,6 @@ void UAircraftDeathComponent::UpdatePiecePhysicsVelocities(const float DeltaTime
 		M_PiecePhysicsCentres[PieceIndex] = Centre;
 	}
 }
-
 void UAircraftDeathComponent::BuildAirBreakupOrder()
 {
 	using namespace AircraftDeathPrivate;
@@ -1194,7 +1207,6 @@ void UAircraftDeathComponent::BuildAirBreakupOrder()
 		M_AirBreakupOrder.Add(Entry.Value);
 	}
 }
-
 FVector UAircraftDeathComponent::GetFireLocationInActorSpace() const
 {
 	const AActor* Owner = GetOwner();
@@ -1206,7 +1218,6 @@ FVector UAircraftDeathComponent::GetFireLocationInActorSpace() const
 	return GetUnscaledAircraftTransform().InverseTransformPosition(
 		Mesh->GetComponentTransform().TransformPosition(M_FireLocalOffset));
 }
-
 FTransform UAircraftDeathComponent::GetUnscaledAircraftTransform() const
 {
 	const AActor* Owner = GetOwner();
@@ -1219,7 +1230,6 @@ FTransform UAircraftDeathComponent::GetUnscaledAircraftTransform() const
 	Transform.SetScale3D(FVector::OneVector);
 	return Transform;
 }
-
 void UAircraftDeathComponent::TickAirBreakup()
 {
 	if (M_AirBreakupSeconds < 0.f || bM_DidSecondAirBreakup || not M_Wreck.IsValid()
@@ -1254,7 +1264,6 @@ void UAircraftDeathComponent::TickAirBreakup()
 		TearOffPieces(FMath::Max(1, FirstTearCount / 2));
 	}
 }
-
 void UAircraftDeathComponent::TearOffPieces(const int32 Count)
 {
 	using namespace AircraftDeathPrivate;
@@ -1306,7 +1315,6 @@ void UAircraftDeathComponent::TearOffPieces(const int32 Count)
 	       *GetNameSafe(GetOwner()), TornCount, Wreck->GetPieceCount(), *TearCentre.ToCompactString(),
 	       M_FlightState.SecondsFalling);
 }
-
 void UAircraftDeathComponent::TickTornPartSmoke()
 {
 	using namespace AircraftDeathPrivate;
@@ -1336,7 +1344,6 @@ void UAircraftDeathComponent::TickTornPartSmoke()
 	SpawnSmokePuff(Location, M_DeathSettings.EffectScale * FMath::Sqrt(M_SizeEffectScale)
 	               * M_DeathSettings.SmokeTrail.Scale * TornPartSmokeScale);
 }
-
 void UAircraftDeathComponent::StartImpactStage(const FVector& ContactPoint, const FVector& ContactNormal)
 {
 	using namespace AircraftDeathPrivate;
@@ -1363,7 +1370,6 @@ void UAircraftDeathComponent::StartImpactStage(const FVector& ContactPoint, cons
 	ImpactStage_ReleasePieces(0.f);
 	SetComponentTickEnabled(true);
 }
-
 void UAircraftDeathComponent::StartImpactStage_SetupHullMotion(const AAircraftWreckActor& Wreck)
 {
 	const FVector& ContactPoint = M_ContactPoint;
@@ -1407,7 +1413,6 @@ void UAircraftDeathComponent::StartImpactStage_SetupHullMotion(const AAircraftWr
 	M_BellyDepth = FMath::Max(0.f, (M_PivotLocal.Z - BottomLocalZ) * static_cast<float>(M_HullScale.Z));
 	StartImpactStage_LimitHullSpeed(Wreck);
 }
-
 void UAircraftDeathComponent::StartImpactStage_LimitHullSpeed(const AAircraftWreckActor& Wreck)
 {
 	using namespace AircraftDeathPrivate;
@@ -1422,7 +1427,6 @@ void UAircraftDeathComponent::StartImpactStage_LimitHullSpeed(const AAircraftWre
 	const float SlowestStage = SmoothstepPeakSpeedFactor * FurthestFromPivot * LevelingRadians / MaxHullPieceSpeed;
 	M_ImpactStageDuration = FMath::Max(M_ImpactStageDuration, SlowestStage);
 }
-
 void UAircraftDeathComponent::StartImpactStage_ScheduleBlasts()
 {
 	using namespace AircraftDeathPrivate;
@@ -1439,14 +1443,12 @@ void UAircraftDeathComponent::StartImpactStage_ScheduleBlasts()
 	}
 	M_SecondaryBlastSeconds.Sort();
 }
-
 void UAircraftDeathComponent::TickImpactStage(const float DeltaTime)
 {
 	using namespace AircraftDeathPrivate;
 	if (not M_Wreck.IsValid())
 	{
-		bM_IsImpactStaging = false;
-		SetComponentTickEnabled(false);
+		FinishImpactStage();
 		return;
 	}
 	M_ImpactStageSeconds += DeltaTime;
@@ -1474,11 +1476,9 @@ void UAircraftDeathComponent::TickImpactStage(const float DeltaTime)
 		&& M_NextSecondaryBlast >= M_SecondaryBlastSeconds.Num();
 	if (bM_HullFinished && bBlastsDone && bM_DebrisFiresDone)
 	{
-		bM_IsImpactStaging = false;
-		SetComponentTickEnabled(false);
+		FinishImpactStage();
 	}
 }
-
 void UAircraftDeathComponent::ImpactStage_MoveHull(const float StageAlpha)
 {
 	AAircraftWreckActor* Wreck = M_Wreck.Get();
@@ -1495,7 +1495,6 @@ void UAircraftDeathComponent::ImpactStage_MoveHull(const float StageAlpha)
 	const FVector Centre = Pivot - FTransform(Rotation, FVector::ZeroVector, M_HullScale).TransformVector(M_PivotLocal);
 	Wreck->SetActorTransform(FTransform(Rotation, Centre, M_HullScale), false, nullptr, ETeleportType::None);
 }
-
 void UAircraftDeathComponent::ImpactStage_ReleasePieces(const float StageAlpha)
 {
 	AAircraftWreckActor* Wreck = M_Wreck.Get();
@@ -1512,7 +1511,6 @@ void UAircraftDeathComponent::ImpactStage_ReleasePieces(const float StageAlpha)
 		}
 	}
 }
-
 void UAircraftDeathComponent::ImpactStage_TryReleasePiece(AAircraftWreckActor& Wreck, const int32 PieceIndex,
                                                           const float StageAlpha, const float DeltaSeconds)
 {
@@ -1561,7 +1559,6 @@ void UAircraftDeathComponent::ImpactStage_TryReleasePiece(AAircraftWreckActor& W
 		+ M_SkidDirection * Scatter * M_Random.FRandRange(0.f, PieceForwardKickShare);
 	Wreck.ReleasePiece(PieceIndex, Kick, M_Random.GetUnitVector() * M_Random.FRandRange(PieceSpinRadians.X, PieceSpinRadians.Y));
 }
-
 void UAircraftDeathComponent::ImpactStage_FinishHull()
 {
 	using namespace AircraftDeathPrivate;
@@ -1593,7 +1590,6 @@ void UAircraftDeathComponent::ImpactStage_FinishHull()
 	UE_LOG(LogRTSAircraftDeath, Log, TEXT("RTS_AIRCRAFT_DEATH HULL_DONE %s skid=%.0f at=%s"),
 	       *GetNameSafe(GetOwner()), M_SkidDistance, *Wreck->GetActorLocation().ToCompactString());
 }
-
 void UAircraftDeathComponent::ImpactStage_SpawnBlasts()
 {
 	using namespace AircraftDeathPrivate;
@@ -1637,7 +1633,6 @@ void UAircraftDeathComponent::ImpactStage_SpawnBlasts()
 		}
 	}
 }
-
 void UAircraftDeathComponent::ImpactStage_SpawnBurningDebris()
 {
 	using namespace AircraftDeathPrivate;
@@ -1667,7 +1662,6 @@ void UAircraftDeathComponent::ImpactStage_SpawnBurningDebris()
 		Wreck->AddWreckFire(Fire);
 	}
 }
-
 int32 UAircraftDeathComponent::GetRandomReleasedPiece()
 {
 	const AAircraftWreckActor* Wreck = M_Wreck.Get();

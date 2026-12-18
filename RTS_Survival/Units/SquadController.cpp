@@ -1,9 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SquadController.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/Grapple/GrappleComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 
 #include "BrainComponent.h"
 #include "NavigationSystem.h"
@@ -50,15 +52,15 @@
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundConcurrency.h"
-#include "Squads/Reinforcement/ReinforcementPoint.h"
-#include "Squads/Reinforcement/SquadReinforcementComponent.h"
-#include "Squads/SquadControllerHpComp/USquadHealthComponent.h"
-#include "Squads/SquadControllerHpComp/SquadWeaponIcons/SquadWeaponIcons.h"
-#include "Squads/SquadControllerHpComp/SquadWeaponIcons/SquadWeaponIconSettings/SquadWeaponIconSettings.h"
-#include "Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Squads/Reinforcement/ReinforcementPoint.h"
+#include "RTS_Survival/Units/Squads/Reinforcement/SquadReinforcementComponent.h"
+#include "RTS_Survival/Units/Squads/SquadControllerHpComp/USquadHealthComponent.h"
+#include "RTS_Survival/Units/Squads/SquadControllerHpComp/SquadWeaponIcons/SquadWeaponIcons.h"
+#include "RTS_Survival/Units/Squads/SquadControllerHpComp/SquadWeaponIcons/SquadWeaponIconSettings/SquadWeaponIconSettings.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/FlashbangComponent.h"
-#include "Squads/SquadUnit/AISquadUnit/AISquadUnit.h"
-#include "Squads/SquadUnitHpComp/SquadUnitHealthComponent.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AISquadUnit/AISquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnitHpComp/SquadUnitHealthComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 
@@ -129,7 +131,6 @@ namespace SquadControllerRemanStatics
 FSquadStartGameAction::FSquadStartGameAction()
 {
 }
-
 
 void FSquadStartGameAction::InitStartGameAction(const EAbilityID InAbilityID, AActor* InTargetActor,
                                                 const FVector& InTargetLocation, ASquadController* InMySquad)
@@ -513,7 +514,6 @@ void ASquadController::UnstuckSquadMoveUp(const float ZOffset)
 	}
 }
 
-
 TArray<UWeaponState*> ASquadController::GetWeaponsOfSquad()
 {
 	TArray<UWeaponState*> Weapons;
@@ -641,7 +641,6 @@ int32 ASquadController::GetCurrentAliveSquadUnitCountPure() const
 	return AliveSquadUnitCount;
 }
 
-
 int32 ASquadController::GetSquadUnitAmount()
 {
 	EnsureSquadUnitsValid();
@@ -653,7 +652,6 @@ void ASquadController::SetSquadSpawnLocation(const FVector& SpawnLocation)
 	M_SquadSpawnLocation.bIsSetByTrainer = true;
 	M_SquadSpawnLocation.SpawnLocation = SpawnLocation;
 }
-
 
 void ASquadController::RequestSquadMoveForAbility(const FVector& MoveToLocation, const EAbilityID AbilityID)
 {
@@ -843,7 +841,6 @@ float ASquadController::GetScavengeRewardMultiplier() const
 			return ScavengerComponent->GetScavengeRewardMultiplier();
 		}
 	}
-
 	return 1.f;
 }
 
@@ -865,39 +862,32 @@ float ASquadController::GetUnitRepairRadius()
 	return 100.f;
 }
 
-
 void ASquadController::HandleWeaponSwitchOnUnitDeath(ASquadUnit* UnitThatDied)
 {
 	M_SquadWeaponSwitch.HandleWeaponSwitchOnUnitDeath(UnitThatDied);
 }
-
 
 void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSelected,
                                        const ERTSDeathType DeathType)
 {
 	M_TSquadUnits.Remove(UnitDied);
 	UnitInSquadDied_HandleGrenadeComp(UnitDied);
-
 	// Adjust the completed command count if necessary.
 	if (M_UnitsCompletedCommand > M_TSquadUnits.Num())
 	{
 		M_UnitsCompletedCommand = M_TSquadUnits.Num();
 	}
-
 	const bool bHadCargoSquadInside = IsValid(CargoSquad) && CargoSquad->GetIsInsideCargo();
 	if (bHadCargoSquadInside)
 	{
 		CargoSquad->OnUnitDiedWhileInside(UnitDied);
 	}
-
 	UpdateReinforcementAvailability();
-
 	// If there are still units left, no squad-wide cleanup is needed.
 	if (M_TSquadUnits.Num() > 0)
 	{
 		return;
 	}
-
 	// At this point the squad is empty; if we were inside cargo, free that state.
 	if (bHadCargoSquadInside)
 	{
@@ -911,13 +901,12 @@ void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSel
 		}
 		const bool bShouldPlayAnnouncer = DeathType != ERTSDeathType::Scavenging
 			&& GetIsValidRTSComponent()
-			&& RTSComponent->GetOwningPlayer() == 1;
+			&& FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer());
 		if (bShouldPlayAnnouncer)
 		{
 			PlayerController->PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::LostSquad, true, false);
 		}
 	}
-
 	// Re-enable the scavengeable object so other squads can scavenge it.
 	// This is not valid if the squad completely scavenged the object; expected, no error report.
 	if (IsValid(M_TargetScavengeState.M_TargetScavengeObject))
@@ -925,7 +914,6 @@ void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSel
 		M_TargetScavengeState.M_TargetScavengeObject->PauseScavenging(this);
 	}
 	SetUnitToIdle();
-
 	Destroy();
 }
 
@@ -952,12 +940,10 @@ void ASquadController::OnSquadUnitCommandComplete(const EAbilityID CompletedAbil
 		// Check if the overlap failed, if so we need to force a pickup.
 		CheckCloseEnoughToItemPickupAnyway();
 	}
-
 	if (CompletedAbilityID == EAbilityID::IdManAbandonedTeamWeapon)
 	{
 		CheckCloseEnoughToManAbandonedTeamWeaponAnyway();
 	}
-
 	// Special hand-off: when the EnterCargo move finishes for all units,
 	// we don't finish the command yet; let CargoSquad finalize (seat assignment & attach).
 	if (CompletedAbilityID == EAbilityID::IdEnterCargo && IsValid(CargoSquad))
@@ -969,7 +955,6 @@ void ASquadController::OnSquadUnitCommandComplete(const EAbilityID CompletedAbil
 		}
 		return;
 	}
-
 	if (CompletedAbilityID == EAbilityID::IdRetreat)
 	{
 		if (M_UnitsCompletedCommand >= M_TSquadUnits.Num())
@@ -1200,7 +1185,6 @@ void ASquadController::OnSquadUnitOutOfRange(
 		RTSFunctionLibrary::PrintString("SQUAD out of range; move closer", FColor::Red);
 	}
 }
-
 
 namespace SquadRangeClosingStatics
 {
@@ -1520,7 +1504,6 @@ void ASquadController::TryRemanAbandonedTeamWeapon_FinalizeSuccessfulTransfer(
 	{
 		PlayerController->ReplaceSelectedSquadControllerAndUpdateUI(this, NewTeamWeaponController);
 	}
-
 	M_TSquadUnits.Reset();
 	Destroy();
 }
@@ -1532,18 +1515,15 @@ void ASquadController::BeginPlay()
 	// UPROPERTY, so a Blueprint instance gets the archetype's value copied over it (and a placed squad the saved one).
 	M_SquadWeaponSwitch.Init(this);
 	BeginPlay_SetupPlayerController();
-
 	// Init cargo subsystem early.
 	if (IsValid(CargoSquad))
 	{
 		CargoSquad->Init(this);
 	}
-
 	if (bM_ShouldSkipInitialSquadUnitLoad)
 	{
 		return;
 	}
-
 	// A client spawns no soldiers of its own: its squad stays in the state of a squad that is still loading
 	// until the soldiers of the host's squad arrive.
 	if (FRTSNetRole::GetIsConnectedClient(*this))
@@ -1552,7 +1532,6 @@ void ASquadController::BeginPlay()
 		SetActorTickEnabled(false);
 		return;
 	}
-
 	// Start loading the squad units asynchronously
 	LoadSquadUnitsAsync();
 }
@@ -1576,7 +1555,8 @@ void ASquadController::EndPlay_DestroyRemainingSquadUnits()
 	M_TSquadUnits.Reset();
 	for (ASquadUnit* SquadUnit : SquadUnitsToDestroy)
 	{
-		if (IsValid(SquadUnit) && not SquadUnit->IsActorBeingDestroyed())
+		if (IsValid(SquadUnit) && not SquadUnit->IsActorBeingDestroyed()
+			&& not (SquadUnit->GetIsHostDrivenPuppet() && FRTSNetHostEvents::Enabled(GetWorld())))
 		{
 			SquadUnit->Destroy();
 		}
@@ -1718,7 +1698,6 @@ void ASquadController::InitSquadData_SetupSquadHealthAggregation()
 	SquadHealthComponent->InitializeFullSquadMax(SumMax);
 	SquadHealthComponent->SetCurrentHealth(SumCur);
 }
-
 
 URTSExperienceComp* ASquadController::GetExperienceComponent() const
 {
@@ -1894,7 +1873,6 @@ UFieldConstructionAbilityComponent* ASquadController::GetFieldConstructionAbilit
 	return nullptr;
 }
 
-
 void ASquadController::SetUnitToIdleSpecificLogic()
 {
 }
@@ -1909,7 +1887,6 @@ UCommandData* ASquadController::GetIsValidCommandData()
 	                                                      "ASquadController::GetIsValidCommandData", this);
 	return nullptr;
 }
-
 
 void ASquadController::OnUnitIdleAndNoNewCommands()
 {
@@ -2441,7 +2418,6 @@ FVector ASquadController::GetProjectedCaptureMoveLocation(const FVector& Desired
 			"\n Capture actor: " + CaptureActorName + "\n");
 		return ProjectedFallbackLocation;
 	}
-
 	const FString CaptureActorName = CaptureTarget ? CaptureTarget->GetName() : "nullptr";
 	RTSFunctionLibrary::ReportWarning(
 		"Failed to project location for capture command; using raw fallback location."
@@ -2457,7 +2433,6 @@ void ASquadController::ExecuteFieldConstructionCommand(const EFieldConstructionT
 	{
 		CargoSquad->CheckCargoState(EAbilityID::IdFieldConstruction);
 	}
-
 	UFieldConstructionAbilityComponent* FieldConstructionComponent = GetFieldConstructionAbility(FieldConstruction);
 	if (not IsValid(FieldConstructionComponent))
 	{
@@ -2467,13 +2442,11 @@ void ASquadController::ExecuteFieldConstructionCommand(const EFieldConstructionT
 		DoneExecutingCommand(EAbilityID::IdFieldConstruction);
 		return;
 	}
-
 	AStaticPreviewMesh* PreviewMeshActor = Cast<AStaticPreviewMesh>(StaticPreviewActor);
 	if (StaticPreviewActor && not IsValid(PreviewMeshActor))
 	{
 		RTSFunctionLibrary::ReportError("Static preview actor invalid for field construction execution.");
 	}
-
 	FieldConstructionComponent->ExecuteFieldConstruction(ConstructionLocation, ConstructionRotation, PreviewMeshActor);
 }
 
@@ -2492,7 +2465,6 @@ void ASquadController::TerminateFieldConstructionCommand(EFieldConstructionType 
 		}
 		return;
 	}
-
 	FieldConstructionComponent->TerminateFieldConstructionCommand(StaticPreviewActor);
 }
 
@@ -2501,38 +2473,13 @@ void ASquadController::StartFieldConstructionMove(const FVector& ConstructionLoc
 	GeneralMoveToForAbility(ConstructionLocation, EAbilityID::IdFieldConstruction);
 }
 
-
-void ASquadController::ExecuteAttackCommand(AActor* TargetActor)
-{
-	// Ensure cargo state is compatible; allow attacking inside,
-	// but if later we need to move closer, OnSquadUnitOutOfRange will force an exit before moving.
-	if (IsValid(CargoSquad))
-	{
-		CargoSquad->CheckCargoState(EAbilityID::IdAttack);
-	}
-
-	M_UnitsCompletedCommand = 0;
-
-	for (ASquadUnit* SquadUnit : M_TSquadUnits)
-	{
-		if (GetIsValidSquadUnit(SquadUnit))
-		{
-			SquadUnit->ExecuteAttackCommand(TargetActor, bM_IsIssuingAutonomousAttack);
-		}
-	}
-}
-
-void ASquadController::IssueAutonomousAttack(AActor* TargetActor)
-{
-	// Replacing the queue starts the attack inside AttackActor, so ExecuteAttackCommand still sees the flag. An
-	// attack that only starts later counts as a given order, which is what every attack used to be.
-	constexpr bool bReplaceQueue = true;
-	TGuardValue<bool> IssuingAutonomousAttack(bM_IsIssuingAutonomousAttack, true);
-	AttackActor(TargetActor, bReplaceQueue);
-}
-
+#include "RTS_Survival/Units/SquadController_ExecuteAttackCommand.inl"
 ECommandQueueError ASquadController::AttackActorBeforeActiveCommand(AActor* Target)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
 	// The attack starts inside this call, so ExecuteAttackCommand still sees the flag.
 	TGuardValue<bool> IssuingAutonomousAttack(bM_IsIssuingAutonomousAttack, true);
 	return ICommands::AttackActorBeforeActiveCommand(Target);
@@ -2545,6 +2492,10 @@ bool ASquadController::GetCanStartAttackMoveEngagement() const
 
 void ASquadController::TerminateAttackCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	for (ASquadUnit* SquadUnit : M_TSquadUnits)
 	{
 		if (GetIsValidSquadUnit(SquadUnit))
@@ -2556,6 +2507,10 @@ void ASquadController::TerminateAttackCommand()
 
 void ASquadController::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (GroundLocation.IsNearlyZero())
 	{
 		DoneExecutingCommand(EAbilityID::IdAttackGround);
@@ -2572,6 +2527,10 @@ void ASquadController::ExecuteAttackGroundCommand(const FVector GroundLocation)
 
 void ASquadController::TerminateAttackGroundCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	for (ASquadUnit* SquadUnit : M_TSquadUnits)
 	{
 		if (GetIsValidSquadUnit(SquadUnit))
@@ -2587,9 +2546,7 @@ void ASquadController::ExecutePatrolCommand(const FVector PatrolToLocation)
 	{
 		CargoSquad->CheckCargoState(EAbilityID::IdPatrol);
 	}
-
 	M_UnitsCompletedCommand = 0;
-
 	for (ASquadUnit* SquadUnit : M_TSquadUnits)
 	{
 		if (GetIsValidSquadUnit(SquadUnit))
@@ -2714,7 +2671,6 @@ void ASquadController::ExecutePickupItemCommand(AItemsMaster* TargetItem)
 		DoneExecutingCommand(EAbilityID::IdPickupItem);
 		return;
 	}
-
 	if (!CanSquadPickupWeapon())
 	{
 		// In this case the squad has already picked up something with an earlier command (shift-queue)
@@ -2753,6 +2709,14 @@ void ASquadController::OnScavengingComplete()
 	{
 		return;
 	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && GetIsValidRTSComponent()
+		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
+	{
+		FRTSNetEventNotes::NotePlayerNotice(RTSComponent->GetOwningPlayer(), ERTSNetNoticeKind::Spatial,
+			uint8(ERTSVoiceLine::CommandCompleted), M_TSquadUnits[0]);
+		DoneExecutingCommand(EAbilityID::IdScavenge);
+		return;
+	}
 	const bool bIsSelected = M_TSquadUnits[0]->GetIsSelected();
 	if (bIsSelected)
 	{
@@ -2777,17 +2741,14 @@ void ASquadController::ConsumeSquadOnScavengingComplete()
 	{
 		return;
 	}
-
 	M_TargetScavengeState.Reset();
 	const TArray<ASquadUnit*> CurrentSquadUnits = M_TSquadUnits;
-
 	for (ASquadUnit* SquadUnit : CurrentSquadUnits)
 	{
 		if (not GetIsValidSquadUnit(SquadUnit))
 		{
 			continue;
 		}
-
 		SquadUnit->UnitDies(ERTSDeathType::Scavenging);
 	}
 }
@@ -2801,7 +2762,6 @@ void ASquadController::OnSquadUnitArrivedAtCaptureActor()
 		DoneExecutingCommand(EAbilityID::IdCapture);
 		return;
 	}
-
 	// Only the first arriving unit should start the capture.
 	if (M_CaptureState.bIsCaptureInProgress)
 	{
@@ -2838,6 +2798,10 @@ void ASquadController::OnSquadUnitArrivedAtCaptureActor()
 
 void ASquadController::OnSquadUnitArrivedAtThrowGrenadeLocation(ASquadUnit* SquadUnit)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UGrenadeComponent* GrenadeComponent = FAbilityHelpers::GetGrenadeAbilityCompOfType(
 		M_ActiveGrenadeAbilityType, this);
 	if (not IsValid(GrenadeComponent))
@@ -3370,6 +3334,10 @@ void ASquadController::OnCommandExecutionStarting(const EAbilityID AbilityStarti
 void ASquadController::ExecuteThrowGrenadeCommand(const FVector TargetLocation,
                                                   const EGrenadeAbilityType GrenadeAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UGrenadeComponent* GrenadeComponent = FAbilityHelpers::GetGrenadeAbilityCompOfType(
 		GrenadeAbilityType, this);
 	if (not IsValid(GrenadeComponent))
@@ -3377,7 +3345,6 @@ void ASquadController::ExecuteThrowGrenadeCommand(const FVector TargetLocation,
 		DoneExecutingCommand(EAbilityID::IdThrowGrenade);
 		return;
 	}
-
 	M_ActiveGrenadeAbilityType = GrenadeAbilityType;
 	GrenadeComponent->ExecuteThrowGrenade(TargetLocation);
 }
@@ -3390,7 +3357,6 @@ void ASquadController::TerminateThrowGrenadeCommand(const EGrenadeAbilityType Gr
 	{
 		return;
 	}
-
 	GrenadeComponent->TerminateThrowGrenade();
 }
 
@@ -3403,7 +3369,6 @@ void ASquadController::ExecuteCancelThrowGrenadeCommand(const EGrenadeAbilityTyp
 		DoneExecutingCommand(EAbilityID::IdCancelThrowGrenade);
 		return;
 	}
-
 	GrenadeComponent->CancelThrowGrenade();
 	DoneExecutingCommand(EAbilityID::IdCancelThrowGrenade);
 }
@@ -3414,13 +3379,16 @@ void ASquadController::TerminateCancelThrowGrenadeCommand(const EGrenadeAbilityT
 
 void ASquadController::ExecuteAimAbilityCommand(const FVector TargetLocation, const EAimAbilityType AimAbilityType)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UAimAbilityComponent* AimAbilityComponent = FAbilityHelpers::GetHasAimAbilityComponent(AimAbilityType, this);
 	if (not IsValid(AimAbilityComponent))
 	{
 		DoneExecutingCommand(EAbilityID::IdAimAbility);
 		return;
 	}
-
 	AimAbilityComponent->ExecuteAimAbility(TargetLocation);
 }
 
@@ -3431,7 +3399,6 @@ void ASquadController::TerminateAimAbilityCommand(const EAimAbilityType AimAbili
 	{
 		return;
 	}
-
 	AimAbilityComponent->TerminateAimAbility();
 }
 
@@ -3442,7 +3409,6 @@ void ASquadController::ExecuteCancelAimAbilityCommand(const EAimAbilityType AimA
 	{
 		AimAbilityComponent->ExecuteCancelAimAbility();
 	}
-
 	StopMovement();
 	DoneExecutingCommand(EAbilityID::IdCancelAimAbility);
 }
@@ -3464,7 +3430,6 @@ void ASquadController::ExecuteEnterCargoCommand(AActor* CarrierActor)
 		DoneExecutingCommand(EAbilityID::IdEnterCargo);
 		return;
 	}
-
 	M_UnitsCompletedCommand = 0; // we count unit move completions for IdEnterCargo
 	CargoSquad->ExecuteEnterCargo(CarrierActor);
 }
@@ -3476,7 +3441,6 @@ void ASquadController::TerminateEnterCargoCommand()
 	// boarded, the command has finished and Terminate is a no-op (consistent with other abilities).
 	StopBehaviourTree();
 	StopMovement();
-
 	// Note: Do not call ExitCargoImmediate() here; termination must not undo the result.
 	// (If you need a "cancel boarding" behavior later, expose one on UCargoSquad and gate it here.)
 }
@@ -4086,6 +4050,18 @@ ASquadUnit* ASquadController::SpawnHostDrivenSoldierPuppet(UClass* SoldierClass,
 	// In the list first: what the soldier sets up for its squad asks for its place in it.
 	M_TSquadUnits.Add(Puppet);
 	Puppet->SetSquadController(this);
+	if (FRTSNetHostEvents::Enabled(World))
+	{
+		InitSquadData_SetupSquadHealthAggregation();
+		if (M_NetLevel != INDEX_NONE)
+		{
+			FRTS_VeterancyCamo::ApplyForLevel(Puppet, M_NetLevel);
+		}
+		if (auto* const Weapon = Puppet->GetInfantryWeapon(); IsValid(Weapon))
+		{
+			Weapon->SetupOwner(Puppet);
+		}
+	}
 	return Puppet;
 }
 
@@ -4109,7 +4085,7 @@ void ASquadController::RemoveHostDrivenSoldierPuppet(ASquadUnit* Puppet)
 	{
 		return;
 	}
-	M_TSquadUnits.Remove(Puppet);
+	NetCopy_LeaveRoster(Puppet);
 	Puppet->Destroy();
 }
 
@@ -4146,7 +4122,13 @@ void ASquadController::OnSquadFullyReinforced(const bool bPlayVoiceLine)
 	InitSquadData_SetupSquadHealthAggregation();
 	// Lets behaviours (veterancy weapon bonuses) reach the weapons of the new soldiers.
 	OnSquadReinforcementDataApplied.Broadcast();
-
+	if (bPlayVoiceLine && FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
+	{
+		FRTSNetEventNotes::NotePlayerNotice(RTSComponent->GetOwningPlayer(), ERTSNetNoticeKind::Voice,
+			uint8(ERTSVoiceLine::SquadFullyReinforced), this);
+		return;
+	}
 	if (bPlayVoiceLine && GetIsValidPlayerController())
 	{
 		PlayerController->PlayVoiceLine(this, ERTSVoiceLine::SquadFullyReinforced, false, true);
@@ -4769,6 +4751,11 @@ bool ASquadController::GetIsValidPlayerController()
 	{
 		return true;
 	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		PlayerController = FRTS_Statics::GetRTSController(this);
+		return IsValid(PlayerController);
+	}
 	// The pre-game hangar (unit and ability previews) has no ACPPController; callers skip their player feedback.
 	if (FRTS_Statics::GetIsInPreGameHangar(this))
 	{
@@ -4792,7 +4779,10 @@ bool ASquadController::GetIsValidPlayerController()
 void ASquadController::BeginPlay_SetupPlayerController()
 {
 	PlayerController = FRTS_Statics::GetRTSController(this);
-	(void)GetIsValidPlayerController();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		(void)GetIsValidPlayerController();
+	}
 }
 
 void ASquadController::SetShouldSkipInitialSquadUnitLoad(const bool bShouldSkipInitialLoad)
@@ -4941,7 +4931,7 @@ void ASquadController::OnAllSquadUnitsLoaded()
 	{
 		InitSquadData();
 	}
-	if (ensure(GetIsValidTargetAcquisition()))
+	if (not FRTSNetRole::GetIsConnectedClient(*this) && ensure(GetIsValidTargetAcquisition()))
 	{
 		M_TargetAcquisition->ActivateAcquisition();
 	}

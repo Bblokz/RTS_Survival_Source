@@ -29,6 +29,24 @@ class AICBMActor : public AActor
 	GENERATED_BODY()
 
 public:
+	/**
+	 * @brief Recreate the host release without arming local collision or damage.
+	 * @param Launch Initial conditions captured by the host.
+	 * @param Weapon Unused for this dedicated launcher.
+	 * @param Late Elapsed seconds at dispatch.
+	 */
+	void NetCopy_Launch(const struct FRTSNetShellLaunch& Launch, class UWeaponStateProjectile* Weapon, float Late);
+	void NetCopy_Impact(const struct FRTSNetShellImpact& Impact, float Late);
+	void NetCopy_SetHitActor(AActor* Actor)
+	{
+		M_NetHitActor = Actor;
+	}
+private:
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetHitActor;
+	uint16 M_NetShot = 0;
+public:
+
 	AICBMActor();
 
 	void InitICBMActor(UICBMLaunchComponent* OwningLaunchComponent, int32 SocketIndex, int32 OwningPlayer);

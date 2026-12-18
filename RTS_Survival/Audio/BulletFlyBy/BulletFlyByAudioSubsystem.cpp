@@ -1,8 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "BulletFlyByAudioSubsystem.h"
+#include "RTS_Survival/Audio/BulletFlyBy/BulletFlyByAudioSubsystem.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 
-#include "BulletFlyByDataAsset.h"
+#include "RTS_Survival/Audio/BulletFlyBy/BulletFlyByDataAsset.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -148,6 +149,7 @@ void UBulletFlyByAudioSubsystem::Tick(const float DeltaTime)
 void UBulletFlyByAudioSubsystem::OnTracerFired(const FVector& LaunchLocation, const FVector& EndLocation,
                                                const float LaunchTime)
 {
+	RTSNoticeRouting::Count(GetWorld(), TEXT("FlyBy"));
 	if (not IsValid(M_Data) || M_PoolComponents.IsEmpty()
 		|| BulletFlyByAudio::CVarBulletFlyByEnabled.GetValueOnGameThread() == 0)
 	{

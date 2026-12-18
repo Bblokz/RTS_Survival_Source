@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "FlareProjectile.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/FlareAimAbility/FlareProjectile.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -191,6 +193,10 @@ void AFlareProjectile::LaunchFlare(const FVector& LaunchLocation, const FVector&
                                    const FVector& GroundTarget, const FFlareProjectileSettings& Settings,
                                    const uint8 OwningPlayer)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetCanStartFlight())
 	{
 		return;
@@ -377,6 +383,10 @@ void AFlareProjectile::TickBurntOut(const float DeltaSeconds)
 
 void AFlareProjectile::StartFowVision()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidFowComponent())
 	{
 		return;

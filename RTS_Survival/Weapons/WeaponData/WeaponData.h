@@ -1,25 +1,21 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 #pragma once
-
 #include "CoreMinimal.h"
-#include "WeaponSystems.h"
-#include "WeaponNameConversion.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponNameConversion.h"
 #include "Engine/DamageEvents.h"
 #include "NiagaraSystem.h"
-#include "RTSDamageTypes/RTSDamageTypes.h"
+#include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Physics/RTSSurfaceSubtypes.h"
 #include "RTS_Survival/Subsystems/FireSubsystem/GroundFire/RTSGroundFireSettings.h"
 #include "RTS_Survival/Weapons/LaserWeapon/LaserWeaponData.h"
 #include "RTS_Survival/Weapons/Projectile/ProjectileVfxSettings/ProjectileVfxSettings.h"
 #include "Sound/SoundCue.h"
-#include "WeaponShellType/WeaponShellType.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponShellType/WeaponShellType.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/MuzzleVfx/SmallArmsMuzzleClass.h"
-
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "WeaponData.generated.h"
-
-
 class URTSCameraShakeSubsystem;
 class URTSOptimizer;
 enum class EProjectileNiagaraSystem : uint8;
@@ -41,21 +37,18 @@ enum class EWeaponSystemType : uint8;
 enum class EWeaponName : uint32;
 enum class EWeaponFireMode : uint8;
 class RTS_SURVIVAL_API IWeaponOwner;
-
 enum class EWeaponIgnoredActorReason : uint8
 {
 	External = 1 << 0,
 	Cover = 1 << 1
 };
 ENUM_CLASS_FLAGS(EWeaponIgnoredActorReason)
-
 /** One weak actor plus independent systems that currently require it to be ignored. */
 struct FWeaponIgnoredActorEntry
 {
 	TWeakObjectPtr<AActor> Actor;
 	uint8 ReasonMask = 0;
 };
-
 /**
  * @brief Behaviour-driven attribute adjustments applied to weapon data.
  */
@@ -63,80 +56,57 @@ USTRUCT(BlueprintType)
 struct FBehaviourWeaponAttributes
 {
 	GENERATED_BODY()
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float Damage = 0.0f;
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float Range = 0.0f;
-
 	// Gun diameter in mm.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	int32 WeaponCalibre = 0;
-
 	// Base cooldown time between individual shots, measured in seconds.
 	UPROPERTY(BlueprintReadOnly)
 	float BaseCooldown = 0.0f;
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float ReloadSpeed = 0.0f;
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	int32 Accuracy = 0;
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	int32 MagSize = 0;
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float ArmorPenetration = 0.0f;
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float ArmorPenetrationMaxRange = 0.0f;
-
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float TnTGrams = 0.0f;
-
 	// Range of the Area of Effect (AOE) explosion in centimeters, applicable for AOE-enabled projectiles.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float ShrapnelRange = 0.0f;
-
 	// Damage dealt by each projectile in an AOE attack, relevant for AOE-enabled projectiles.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float ShrapnelDamage = 0.0f;
-
 	// Number of shrapnel particles generated in an AOE attack, applicable for AOE-enabled projectiles.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	int32 ShrapnelParticles = 0;
-
 	// Factor used for armor penetration calculations before damage application in AOE attacks.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	float ShrapnelPen = 0.0f;
-
 	// The angle cone of the flame weapon in degrees.
 	UPROPERTY(BlueprintReadOnly)
 	float FlameAngle = 0.f;
-
 	// Used by flame and laser weapons for damage per burst (one full iteration).
 	UPROPERTY(BlueprintReadOnly)
 	int32 DamageTicks = 0;
 };
-
-
 // Used by the health component to notify when the health bar UI needs to change the shell type icon.
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnShellTypeChanged, EWeaponShellType);
 // To keep track of how many bullets are left in the mag.
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnMagConsumed, int32);
-
 /** @return read-only map of shell→color, initialized on first use. */
 RTS_SURVIVAL_API const TMap<EWeaponShellType, FLinearColor>& GLOBAL_GetShellColorMap();
-
 /** @return color for a shell, or Transparent if not configured. */
 RTS_SURVIVAL_API FLinearColor GLOBAL_GetShellColor(EWeaponShellType ShellType);
-
 /** Copy current designer settings into the global cache (e.g., call on game start or after settings tweak). */
 RTS_SURVIVAL_API void GLOBAL_RefreshShellColorsFromSettings();
-
-
 UENUM(BlueprintType, Blueprintable)
 enum class EWeaponLaunchSettingsType : uint8
 {
@@ -149,7 +119,6 @@ enum class EWeaponLaunchSettingsType : uint8
 	// Scale the lifetime and size directly based on struct settings.
 	DirectLifeTimeSizeScale
 };
-
 /**
  * @brief contains the primitve data of a weapon like range, damage and reload speed.
  */
@@ -157,44 +126,33 @@ USTRUCT(Blueprintable)
 struct FWeaponData
 {
 	GENERATED_BODY()
-
 	// Not Blueprint-visible: EWeaponName is uint32. The details panel still edits it through reflection.
 	UPROPERTY(EditDefaultsOnly)
 	EWeaponName WeaponName = EWeaponName::DEFAULT_WEAPON;
-
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	ERTSDamageType DamageType = ERTSDamageType::None;
-
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	EWeaponShellType ShellType = EWeaponShellType::Shell_AP;
-
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	TArray<EWeaponShellType> ShellTypes = {EWeaponShellType::Shell_AP};
-
 	// Gun diameter in mm.
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float WeaponCalibre = 0.f;
-
 	// Explosive payload tnt equivalent in grams.
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float TNTExplosiveGrams = 0.f;
-
 	// Base damage dealt by one bullet.
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float BaseDamage = 0.0f;
-
 	// Percentage variance used to create fluctuation in damage output.
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	int32 DamageFlux = 0;
-
 	// Effective range of the weapon in centimeters.
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float Range = 0.0f;
-
 	// Factor used for armor penetration calculations before damage application.
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float ArmorPen = 0.0f;
-
 	// The armor pen at max range of the projectile.
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float ArmorPenMaxRange = 0.0f;
@@ -426,7 +384,6 @@ struct FWeaponVFX
 	USoundConcurrency* LaunchConcurrency = nullptr;
 };
 
-
 USTRUCT(BlueprintType, Blueprintable)
 struct FWeaponShellCase
 {
@@ -491,7 +448,6 @@ private:
 	/** Clean restart for the current shot/burst. */
 	static void RestartNiagara(UNiagaraComponent* NiagaraComp);
 };
-
 
 USTRUCT()
 struct FSlot
@@ -651,13 +607,47 @@ class RTS_SURVIVAL_API UWeaponState : public UObject
 	friend RTS_SURVIVAL_API AProjectile;
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FVehicleModuleTestAccess;
+	friend class FRTSNetSoldierPresentationTest;
 #endif
-
 public:
 	UWeaponState();
+	float GetReloadSecondsLeft() const;
+	int32 NetCopy_WeaponIndex() const { return WeaponIndex; }
+	void NetCopy_WakePose();
+	bool NetCopy_IsLoopFiring() const
+	{
+		return bM_NetLoop;
+	}
+	/**
+	 * @brief Use the host cadence without starting a local magazine or cooldown.
+	 * @param NumRounds Actual rounds after magazine truncation.
+	 * @param Interval Host timer period.
+	 * @param AimPoint World-space target before dispersion.
+	 * @param Late Seconds behind the first round.
+	 * @param HostSeconds Reject a delayed stop for a previous trigger.
+	 * @param SourceActor End scheduled rounds when the firing unit dies or leaves.
+	 */
+	void NetCopy_PlayBurst(int32 NumRounds, float Interval, const FVector& AimPoint, float Late, double HostSeconds, AActor& SourceActor);
+	void NetCopy_SetLoopFiring(bool bFiring, const FVector& AimPoint);
+	void NetCopy_TrackLoopActor(AActor* Target)
+	{
+		M_NetLoopActor = Target;
+	}
+	void NetCopy_PlayLaunch(const FVector& Direction, bool bFirst = true);
+protected:
+	bool bM_NetClient = false;
+	bool bM_ReplayingRound = false;
+private:
+	void NetNoteTrigger(int32 Count, float Interval);
+	void NetCopy_PlayRound(bool bFirst);
+	bool bM_NetLoop = false;
+	FTimerHandle M_NetRounds;
+	double M_NetBurstTime = -1.;
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetLoopActor;
+public:
 	// Virtual destructor for inheritance
 	virtual ~UWeaponState() override;
-
 
 	/** Fired exactly once per shot for Single mode, and once per completed burst for burst modes.
 	 * Also fires with FULL MAG after reload*/
@@ -686,7 +676,6 @@ public:
 	 *        use IWeaponOwner::GetFireDirection(). Arching weapons need it.
 	 */
 	void Fire(const FVector& AimPointOpt);
-
 
 	/**
 	 * @brief Stops the weapon timer.
@@ -1535,12 +1524,14 @@ struct FSplitterArcWeaponSettings
 };
 
 
+/** @brief Fires pooled shells and supplies the same weapon presentation for remote launches. */
 UCLASS()
 class UWeaponStateProjectile : public UWeaponState
 {
 	GENERATED_BODY()
-
+	friend class AProjectile;
 public:
+	void PlayFireShake();
 	void InitProjectileWeapon(
 		const int32 NewOwningPlayer,
 		const int32 NewWeaponIndex,
@@ -1733,6 +1724,7 @@ UCLASS()
 class UWeaponStateArchProjectile : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
+	friend class AProjectile;
 
 public:
 	/**
@@ -1805,6 +1797,7 @@ UCLASS()
 class UWeaponStateSplitterArchProjectile : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
+	friend class AProjectile;
 
 public:
 	/**
@@ -2280,6 +2273,7 @@ UCLASS()
 class UWeaponStateRocketProjectile : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
+	friend class AProjectile;
 
 public:
 	/**
@@ -2393,6 +2387,7 @@ UCLASS()
 class UWeaponStateHomingMissile : public UWeaponStateRocketProjectile
 {
 	GENERATED_BODY()
+	friend class AProjectile;
 
 public:
 	/**
@@ -2545,6 +2540,7 @@ UCLASS()
 class UVerticalRocketWeaponState : public UWeaponStateProjectile
 {
 	GENERATED_BODY()
+	friend class AProjectile;
 
 public:
 	void InitVerticalRocketWeapon(

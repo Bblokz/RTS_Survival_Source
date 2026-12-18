@@ -1,4 +1,6 @@
-#include "WreckPartFlightComponent.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckPartFlightComponent.h"
+#include "RTS_Survival/Game/Net/State/RTSNetComponentLooks.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -260,4 +262,62 @@ bool UWreckPartFlightComponent::GetIsValidPartMesh() const
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
 		this, "M_PartMesh", "GetIsValidPartMesh", this);
 	return false;
+}
+
+bool UWreckPartFlightComponent::NetCopy_BlendSettledPart(UStaticMeshComponent& Part, const FRTSNetComponentLook& Look)
+{
+	AActor* const Wreck = Part.GetOwner();
+	if (not Look.bActorSpace || not IsValid(Wreck) || not FRTSNetRole::GetIsConnectedClient(Part))
+	{
+		return false;
+	}
+	TInlineComponentArray<UWreckPartFlightComponent*> Flights(Wreck);
+	for (UWreckPartFlightComponent* const Flight : Flights)
+	{
+		if (not IsValid(Flight) || Flight->M_PartMesh.Get() != &Part)
+		{
+			continue;
+		}
+		if (Flight->bM_IsFlying)
+		{
+			Flight->Settle();
+		}
+		const FRotator Rotation(FRotator::DecompressAxisFromShort(Look.RotationShort.X),
+			FRotator::DecompressAxisFromShort(Look.RotationShort.Y), FRotator::DecompressAxisFromShort(Look.RotationShort.Z));
+		const FVector Location(Look.RelativeLocationCm.X, Look.RelativeLocationCm.Y, Look.RelativeLocationCm.Z);
+		FTransform Target = FTransform(Rotation, Location) * Wreck->GetActorTransform();
+		Target.SetScale3D(Part.GetComponentScale());
+		Part.SetMobility(EComponentMobility::Movable);
+		Part.SetHiddenInGame(false);
+		const FTimerDelegate Blend = FTimerDelegate::CreateUObject(Flight, &UWreckPartFlightComponent::BlendLanding,
+			Part.GetComponentTransform(), Target, float(Wreck->GetWorld()->GetTimeSeconds()));
+		constexpr float BlendInterval = 1.f / 60.f;
+		Wreck->GetWorldTimerManager().SetTimer(Flight->M_LandingCheckTimerHandle, Blend, BlendInterval, true);
+		return true;
+	}
+	return false;
+}
+
+void UWreckPartFlightComponent::BlendLanding(const FTransform Start, const FTransform Target, const float StartSeconds)
+{
+	UWorld* const World = GetWorld();
+	if (not World)
+	{
+		return;
+	}
+	if (not GetIsValidPartMesh())
+	{
+		World->GetTimerManager().ClearTimer(M_LandingCheckTimerHandle);
+		return;
+	}
+	constexpr float BlendSeconds = 0.2f;
+	const float Alpha = FMath::Clamp((float(World->GetTimeSeconds()) - StartSeconds) / BlendSeconds, 0.f, 1.f);
+	FTransform Pose;
+	Pose.Blend(Start, Target, Alpha);
+	M_PartMesh->SetWorldTransform(Pose);
+	if (Alpha >= 1.f)
+	{
+		World->GetTimerManager().ClearTimer(M_LandingCheckTimerHandle);
+		M_PartMesh->SetMobility(M_RestoreState.Mobility);
+	}
 }

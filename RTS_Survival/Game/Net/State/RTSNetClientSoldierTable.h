@@ -2,7 +2,9 @@
 
 #pragma once
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "CoreMinimal.h"
+#include "RTS_Survival/Units/Squads/Net/RTSNetSoldierState.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSKeyframeQuantization.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSMoveTimeline.h"
@@ -13,7 +15,15 @@ struct FRTSNetClientSoldier
 {
 	FRTSNetSquadSlotId SlotId;
 	uint16 ClassIndex = 0;
+	uint32 JoinedGeneration = 0;
+	bool bDeathPlayed = false;
+	bool bDeathExpected = false;
 	FRTSMoveTimeline Timeline;
+	FRTSNetSoldierPresentation Presentation;
+#if RTS_WITH_MAP_TESTS
+	// A predicted course may start ahead of the frame being drawn.
+	TArray<double> SmokeEntryTimes;
+#endif
 	// The soldier's puppet once it was built; set and read by the owner of the table only.
 	TWeakObjectPtr<UObject> Puppet;
 	// Host time of a prediction that must be jumped to, not walked to: a teleport or a new stay. The jump is

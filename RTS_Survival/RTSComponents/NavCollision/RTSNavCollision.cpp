@@ -1,4 +1,5 @@
 ﻿#include "RTSNavCollision.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "AI/NavigationSystemBase.h"
 #include "NavAreas/NavArea_Default.h"
 #include "NavAreas/NavArea_Null.h"
@@ -41,6 +42,10 @@ void URTSNavCollision::EnableAffectNavmesh(bool bEnable)
 void URTSNavCollision::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	// Depending on owning player set the right navigation query filter.
 	BeginPlay_SetupNavigationFilters();
 	AActor* OwnerActor = GetOwner();

@@ -1,7 +1,9 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 
-#include "HPActorObjectsMaster.h"
+#include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 
 #include "RTS_Survival/Collapse/FRTS_Collapse/FRTS_Collapse.h"
@@ -46,7 +48,7 @@ float AHPActorObjectsMaster::TakeDamage(
 	AController* EventInstigator,
 	AActor* DamageCauser)
 {
-	if (not IsUnitAlive())
+	if (not IsUnitAlive() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		// Do not trigger kill on a dead unit.
 		return 1.f;
@@ -143,4 +145,29 @@ void AHPActorObjectsMaster::DestroyAndSpawnActors(const FDestroySpawnActorsParam
 	FRTS_Collapse::OnDestroySpawnActors(this,
 	                                    SpawnParams,
 	                                    CollapseFX);
+}
+
+void AHPActorObjectsMaster::UnitDies(const ERTSDeathType DeathType)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	FRTSNetDeathLook Look;
+	Look.Flags = uint8(DeathType);
+	FRTSNetEventNotes::NoteDeath(*this, Look);
+	SetUnitDying();
+	OnUnitDies.Broadcast();
+	Destroy();
+}
+
+void AHPActorObjectsMaster::NetCopy_PlayDeath(const FRTSNetDeathLook&, const float)
+{
+	SetUnitDying();
+	if (GetIsValidHealthComponent())
+	{
+		HealthComponent->MakeHealthBarInvisible();
+	}
+	SetActorEnableCollision(false);
+	FRTSNetClientDeaths::EndActor(*this);
 }

@@ -3,8 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "ApartmentCollectionAttributes.h"
-#include "ApartmentFootprint.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentCollectionAttributes.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentFootprint.h"
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/ECrushDestructionType.h"
 #include "RTS_Survival/Interfaces/SelectionProxyOwner.h"
@@ -242,6 +242,16 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Navigation")
 	TSubclassOf<UNavArea> InnerCoreNavArea;
 
+public:
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_ApplyBreak(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
+private:
+	uint16 M_NetBreakVersion = 0;
+	void NetNoteSlot(int32 SlotIndex, const FVector& PushVelocity);
 private:
 	/** @brief One breakable slot of the building while the game runs. */
 	struct FApartmentSlot

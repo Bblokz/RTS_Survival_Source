@@ -1,7 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "BellTower.h"
+#include "RTS_Survival/Environment/BellTower/BellTower.h"
+#include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
+#include "RTS_Survival/Procedural/LandscapeDivider/RTSLandscapeDivider.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/AudioComponent.h"
@@ -140,7 +144,21 @@ void ABellTower::ScheduleNextRing(const float DelayMin, const float DelayMax)
 	{
 		return;
 	}
-	const float Delay = FMath::Max(1.f, FMath::FRandRange(FMath::Min(DelayMin, DelayMax), FMath::Max(DelayMin, DelayMax)));
+	const float Minimum = FMath::Min(DelayMin, DelayMax);
+	const float Maximum = FMath::Max(DelayMin, DelayMax);
+	float Interval;
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		const auto* const Divider = FRTS_Statics::GetRTSLandscapeDivider(this);
+		const int32 Seed = IsValid(Divider) ? Divider->GetMapSeed() : 0;
+		const FRandomStream Stream(FRTSSeededMapRoll::MakeSeedOfPlace(Seed, GetActorLocation()) + M_NetRing++);
+		Interval = Stream.FRandRange(Minimum, Maximum);
+	}
+	else
+	{
+		Interval = FMath::FRandRange(Minimum, Maximum);
+	}
+	const float Delay = FMath::Max(1.f, Interval);
 	FTimerDelegate RingDelegate;
 	RingDelegate.BindWeakLambda(this, [this]()
 	{
@@ -421,11 +439,16 @@ void ABellTower::DropPassedDamageStages()
 	{
 		const int32 StageIndex = M_DamageStagesReached;
 		++M_DamageStagesReached;
+		if (RTSWorldEvent::IsHost(GetWorld()))
+		{
+			const uint8 State[] = {uint8(M_DamageStagesReached)};
+			RTSWorldEvent::Publish(*this, ERTSNetFacet::Stage, M_NetBreakVersion, State, State);
+		}
 		DropStagePieces(DamageStages[StageIndex]);
 	}
 }
 
-void ABellTower::DropStagePieces(const FBellTowerDamageStage& Stage)
+void ABellTower::DropStagePieces(const FBellTowerDamageStage& Stage, const bool bEffects)
 {
 	if (Stage.ComponentTag.IsNone())
 	{
@@ -449,6 +472,12 @@ void ABellTower::DropStagePieces(const FBellTowerDamageStage& Stage)
 	// Staged: dropping a piece detaches it, which would change the component list mid-iteration.
 	for (UPrimitiveComponent* const Piece : Pieces)
 	{
+		if (not bEffects)
+		{
+			Piece->SetVisibility(false, true);
+			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			continue;
+		}
 		DropPiece(Piece);
 	}
 }

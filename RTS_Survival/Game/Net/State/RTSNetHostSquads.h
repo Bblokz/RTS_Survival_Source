@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #pragma once
+#include "UObject/ObjectKey.h"
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSKeyframeSendDecision.h"
@@ -341,10 +342,15 @@ public:
 
 	FRTSNetHostRoster& GetRoster() { return M_Roster; }
 	const FRTSNetHostRoster& GetRoster() const { return M_Roster; }
+	void PollPresentation(class FRTSNetStateSender& Sender, UNetConnection& Connection);
 	const FRTSNetHostSquadsStats& GetStats() const { return M_Stats; }
 
 	/** @return The id the squad has for this client; zero while it has none. */
 	uint32 FindSquadId(const AActor* Squad) const;
+	const FRTSNetSquadSlotId* FindEventSlot(const AActor& Actor) const
+	{
+		return M_EventSlots.Find(FObjectKey(&Actor));
+	}
 	/** @return Whether the soldier has a slot for this client; OutSlotId and bOutIsSent are set then. */
 	bool FindSlotOfSoldier(const AActor* Soldier, FRTSNetSquadSlotId& OutSlotId, bool& bOutIsSent) const;
 	/**
@@ -356,8 +362,10 @@ public:
 	bool FindLastReadOfSoldier(const AActor* Soldier, double& OutLastTickHostSeconds, FVector& OutFedPosition) const;
 
 private:
+	TMap<FObjectKey, FRTSNetSquadSlotId> M_EventSlots;
 	struct FMember
 	{
+		FObjectKey Identity;
 		TWeakObjectPtr<ASquadUnit> Soldier;
 		FRTSNetSoldierFacing::FState Facing;
 		// Where the soldier was at the last read that found it somewhere else, and when that was: a soldier whose
@@ -367,6 +375,8 @@ private:
 		FVector FedPosition = FVector::ZeroVector;
 		uint8 Slot = 0;
 		bool bIsInSender = false;
+		bool bSeated = false;
+		bool bSeatAnchored = false;
 		// The epoch the soldier's next record in the sender starts with: one after its last record's. The slot
 		// keeps its timeline on the client when the soldier leaves the sender and enters it again with no roster
 		// message in between (out of sight and back within a frame or two).
@@ -380,6 +390,8 @@ private:
 		TWeakObjectPtr<ASquadController> Squad;
 		TArray<FMember> Members;
 		uint32 SquadId = 0;
+		// The reliable roster already resolved the controller GUID for this stay.
+		uint64 ControllerNetId = 0;
 		// Host time before which a soldier that got no slot is not offered to the roster again.
 		double NextAddTrySeconds = 0.0;
 		bool bHasLoggedFull = false;
@@ -401,6 +413,7 @@ private:
 	                double WallSpeedScale, double RoundTripSeconds);
 
 	TArray<FSquadRow> M_Squads;
+	TArray<TWeakObjectPtr<AActor>> M_Guns;
 	// Actors that were not initialized when they were handed in.
 	TArray<TWeakObjectPtr<AActor>> M_PendingSetUp;
 	FRTSNetHostRoster M_Roster;

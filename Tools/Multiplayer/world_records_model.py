@@ -1,4 +1,4 @@
-"""Independent model of a world message of the state channel (FRTSNetWorldRecordWire, format 5) for the known
+"""Independent model of a world message of the state channel (FRTSNetWorldRecordWire, format 6) for the known
 values of RTSNetWorldRecordsTests.cpp. Written from the format description in RTSNetWorldRecords.h, not from the
 C++ writer: a length is little-endian base-128, built here by string formatting of the binary digits instead of
 shifting.
@@ -9,7 +9,7 @@ import re
 import sys
 from pathlib import Path
 
-FORMAT_VERSION = 5
+FORMAT_VERSION = 6
 
 
 def number(value):
@@ -51,6 +51,8 @@ def known():
     # Slot 130, generation 2, amount 41, start -500 ms (zigzag).
     cases['PoolMessage'] = ([FORMAT_VERSION, 4] + text('/L') + text('P') + number(130)
                             + number(2) + number(41 + 1) + number(2 * 500 - 1))
+    cases['DeathMessage'] = [FORMAT_VERSION, 6] + number((33 << 2) | 1)
+    cases['ObjectMessage'] = [FORMAT_VERSION, 5] + number((99 << 2) | 3) + [2, 0x34, 0x12] + number(2) + [7, 8]
     return cases
 
 

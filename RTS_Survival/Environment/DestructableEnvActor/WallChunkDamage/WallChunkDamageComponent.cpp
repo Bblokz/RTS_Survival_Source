@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "WallChunkDamageComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallChunkDamageComponent.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -42,7 +43,7 @@ void UWallChunkDamageComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 {
 	if (ADestructableEnvActor* const DestructibleOwner = Cast<ADestructableEnvActor>(GetOwner()))
 	{
-		DestructibleOwner->OnDestructableEnvActorDied.Remove(M_OwnerDiedHandle);
+		DestructibleOwner->GetWallPresentationDelegate().Remove(M_OwnerDiedHandle);
 	}
 	else if (AHPActorObjectsMaster* const BuildingOwner = Cast<AHPActorObjectsMaster>(GetOwner()))
 	{
@@ -83,7 +84,7 @@ void UWallChunkDamageComponent::BeginPlay_BindOwnerDeath()
 	}
 	if (ADestructableEnvActor* const DestructibleOwner = Cast<ADestructableEnvActor>(GetOwner()))
 	{
-		M_OwnerDiedHandle = DestructibleOwner->OnDestructableEnvActorDied.AddUObject(
+		M_OwnerDiedHandle = DestructibleOwner->GetWallPresentationDelegate().AddUObject(
 			this, &UWallChunkDamageComponent::OnDestructibleOwnerDied);
 		return;
 	}
@@ -156,6 +157,10 @@ void UWallChunkDamageComponent::OnOwnerDamaged(const float DamageAmount, const F
                                                const AActor* DamageCauser, const float HealthBefore,
                                                const float HealthAfter)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_HasCollapsed || DamageAmount <= 0.f || GetIsOwnerInTransition() || not EnsureLayoutIsCurrent())
 	{
 		return;
@@ -188,6 +193,10 @@ void UWallChunkDamageComponent::OnOwnerDamaged(const float DamageAmount, const F
 	}
 	SwapToDamagedMaterials();
 	WriteHiddenChunkMask();
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteChunks(NewlyHidden);
+	}
 	ThrowChunkDebris(NewlyHidden, WorldHit, ShotDirection, 1.f);
 	UE_LOG(LogWallChunkDamage, Verbose, TEXT("RTS_WALL_CHUNKS hit %s radius=%.0f direct=%d hidden=%d/%d (+%d)"),
 	       *GetNameSafe(GetOwner()), HoleRadius, bIsDirectHit ? 1 : 0, M_HiddenChunkCount, M_Chunks.Num(),
@@ -196,6 +205,10 @@ void UWallChunkDamageComponent::OnOwnerDamaged(const float DamageAmount, const F
 
 void UWallChunkDamageComponent::OnOwnerHealed(const float HealthAfter, const float MaxHealth)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_HasCollapsed || not EnsureLayoutIsCurrent())
 	{
 		return;
@@ -215,6 +228,10 @@ void UWallChunkDamageComponent::OnOwnerHealed(const float HealthAfter, const flo
 		return;
 	}
 	WriteHiddenChunkMask();
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteChunks(TArray<int32>());
+	}
 	// Fully repaired: back to the opaque materials, so an intact building pays nothing for the mask again.
 	if (M_HiddenChunkCount == 0)
 	{
@@ -225,7 +242,7 @@ void UWallChunkDamageComponent::OnOwnerHealed(const float HealthAfter, const flo
 int32 UWallChunkDamageComponent::Debug_FireTestHit(const FVector WorldLocation, const FVector ShotDirection,
                                                    const float CalibreMm)
 {
-	if (bM_HasCollapsed || not EnsureLayoutIsCurrent())
+	if (FRTSNetRole::GetIsConnectedClient(*this) || bM_HasCollapsed || not EnsureLayoutIsCurrent())
 	{
 		return 0;
 	}
@@ -242,6 +259,10 @@ int32 UWallChunkDamageComponent::Debug_FireTestHit(const FVector WorldLocation, 
 	}
 	SwapToDamagedMaterials();
 	WriteHiddenChunkMask();
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteChunks(NewlyHidden);
+	}
 	ThrowChunkDebris(NewlyHidden, WorldLocation, M_LastShotDirection, 1.f);
 	UE_LOG(LogWallChunkDamage, Display, TEXT("RTS_WALL_CHUNKS test hit %s calibre=%.0f hidden=%d/%d (+%d)"),
 	       *GetNameSafe(GetOwner()), CalibreMm, M_HiddenChunkCount, M_Chunks.Num(), NewlyHidden.Num());

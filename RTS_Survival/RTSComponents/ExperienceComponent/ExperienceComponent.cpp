@@ -1,6 +1,7 @@
-#include "ExperienceComponent.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "ExperienceInterface/ExperienceInterface.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 #include "RTS_Survival/Behaviours/Behaviour.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Game/GameSettings/VeterancyFXSettings.h"
@@ -22,6 +23,10 @@ URTSExperienceComp::URTSExperienceComp()
 
 void URTSExperienceComp::ReceiveExperience(const float Amount)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (M_UnitExperience.Levels.IsEmpty())
 	{
 		RTSFunctionLibrary::ReportError(TEXT("ExperienceComponent: Cannot receive experience because no levels are configured."));
@@ -49,6 +54,10 @@ void URTSExperienceComp::ReceiveExperience(const float Amount)
 
 void URTSExperienceComp::GrantLevelsUpTo(const int32 LevelIndex)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not M_UnitExperience.Levels.IsValidIndex(LevelIndex) || M_UnitExperience.M_CurrentLevel >= LevelIndex)
 	{
 		return;
@@ -363,6 +372,11 @@ TSubclassOf<UBehaviour> URTSExperienceComp::GetLevelUpBehaviourClassForCurrentLe
 
 AActor* URTSExperienceComp::GetOwnerActor() const
 {
+	// Copies receive a rank without the authority-only experience initialization.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return GetOwner();
+	}
 	if (not GetIsValidOwner())
 	{
 		return nullptr;

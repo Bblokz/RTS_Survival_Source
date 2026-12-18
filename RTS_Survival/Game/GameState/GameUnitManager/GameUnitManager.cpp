@@ -1,10 +1,10 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 
-#include "GameUnitManager.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/TechTree/Technologies/TechnologyEffect/TechnologyEffect.h"
 
-#include "GetTargetUnitThread/GetAsyncTarget.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/GetTargetUnitThread/GetAsyncTarget.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Enemy/StrategicAI/Requests/StrategicAIRequests.h"
@@ -927,47 +927,7 @@ void UGameUnitManager::UpdateDetailedActorData()
 	M_AsyncTargetProcessor->ScheduleUpdateDetailedActorData(MoveTemp(DetailedUnitStates));
 }
 
-void UGameUnitManager::RequestClosestTargets(
-	const FVector& SearchLocation,
-	float SearchRadius,
-	int32 NumTargets,
-	int32 OwningPlayer,
-	ETargetPreference PrefferedTarget,
-	TFunction<void(const TArray<AActor*>&)> Callback,
-	const float MinimumSearchRadius)
-{
-	if (not M_AsyncTargetProcessor)
-	{
-		// If the async processor is not available, invoke the callback with an empty array
-		Callback(TArray<AActor*>());
-		return;
-	}
-
-	auto WeakThis = TWeakObjectPtr<UGameUnitManager>(this);
-
-	FAsyncTargetRequest Request;
-	Request.SearchLocation = SearchLocation;
-	Request.SearchRadius = SearchRadius;
-	Request.MinimumSearchRadius = MinimumSearchRadius;
-	Request.NumTargets = NumTargets;
-	Request.TargetPreference = PrefferedTarget;
-	// Who asks and who that player fights are copied in here: the thread must not read the relations, which
-	// can change while the request waits.
-	Request.RequestingPlayer = static_cast<uint8>(FRTSPlayers::NormalizePlayer(OwningPlayer));
-	Request.RequesterBit = FRTSPlayers::GetPlayerBit(OwningPlayer);
-	Request.HostileMask = FRTSPlayers::GetHostileMask(OwningPlayer);
-	Request.Callback = [WeakThis, Callback = MoveTemp(Callback), OwningPlayer](const FAsyncTargetResult& Targets)
-	{
-		if (WeakThis.IsValid())
-		{
-			GameUnitManagerAsyncTargets::DeliverTargets(Targets, Callback, OwningPlayer);
-		}
-	};
-
-	// Forward the request to the async thread
-	M_AsyncTargetProcessor->AddTargetRequest(MoveTemp(Request));
-}
-
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager_RequestClosestTargets.inl"
 void UGameUnitManager::RequestStrategicAIRequests(
 	const FStrategicAIRequestBatch& RequestBatch,
 	TFunction<void(const FStrategicAIResultBatch&)> Callback)
@@ -1895,76 +1855,7 @@ ANomadicVehicle* UGameUnitManager::GetPlayerHQ() const
 }
 
 
-AActor* UGameUnitManager::GetClosestTargetPreferSquadUnit(
-	const uint8 PlayerSearch,
-	const float SearchRadius,
-	const FVector SearchLocation) const
-{
-	using namespace GameUnitManagerClosestTarget;
-	// The targets are the units of every player the searching unit fights.
-	const uint8 HostileMask = FRTSPlayers::GetHostileMask(PlayerSearch);
-	FClosestTargetSearch Search(SearchLocation, SearchRadius);
-
-	// Prefer squads
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::SquadUnits);
-	if (Search.Target) { return Search.Target; }
-
-	// Then tanks
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::TankMasters);
-	if (Search.Target) { return Search.Target; }
-
-	// NEW: Finally BXPs (buildings)
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::Bxps);
-
-	return Search.Target;
-}
-
-AActor* UGameUnitManager::GetClosestTargetPreferTank(
-	const uint8 PlayerSearch,
-	const float SearchRadius,
-	const FVector& SearchLocation) const
-{
-	using namespace GameUnitManagerClosestTarget;
-	// The targets are the units of every player the searching unit fights.
-	const uint8 HostileMask = FRTSPlayers::GetHostileMask(PlayerSearch);
-	FClosestTargetSearch Search(SearchLocation, SearchRadius);
-
-	// Prefer tanks
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::TankMasters);
-	if (Search.Target) { return Search.Target; }
-
-	// Then squads
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::SquadUnits);
-	if (Search.Target) { return Search.Target; }
-
-	// NEW: Finally BXPs (buildings)
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::Bxps);
-
-	return Search.Target;
-}
-
-AActor* UGameUnitManager::GetClosestTarget(
-	const uint8 PlayerSearch,
-	const float SearchRadius,
-	const FVector& SearchLocation) const
-{
-	TRACE_CPUPROFILER_EVENT_SCOPE(FindTarget);
-
-	using namespace GameUnitManagerClosestTarget;
-	// The targets are the units of every player the searching unit fights.
-	const uint8 HostileMask = FRTSPlayers::GetHostileMask(PlayerSearch);
-	FClosestTargetSearch Search(SearchLocation, SearchRadius);
-
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::TankMasters);
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::SquadUnits);
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::Actors);
-	// NEW: BXPs too
-	ConsiderUnitsOfPlayers(Search, M_UnitsOfPlayer, HostileMask, &FGameUnitsOfPlayer::Bxps);
-
-	return Search.Target;
-}
-
-
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager_GetClosestTargetPreferSquadUnit.inl"
 AActor* UGameUnitManager::FindUnitForPlayer(const FTrainingOption& TrainingOption,
                                             const int32 OwningPlayer) const
 {

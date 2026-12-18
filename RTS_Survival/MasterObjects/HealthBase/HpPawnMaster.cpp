@@ -1,7 +1,16 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "HpPawnMaster.h"
+#include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
+#include "Components/AudioComponent.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
+#include "RTS_Survival/RTSComponents/SelectionComponent.h"
+#include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleDamageEvent.h"
 
 #include "RTS_Survival/Collapse/CollapseFXParameters.h"
@@ -79,7 +88,7 @@ float AHpPawnMaster::TakeDamage(
 	AController* EventInstigator,
 	AActor* DamageCauser)
 {
-	if (not IsUnitAlive())
+	if (not IsUnitAlive() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		// Do not trigger kill on a dead unit.
 		return 1.f;
@@ -161,4 +170,75 @@ bool AHpPawnMaster::GetIsValidRTSComponent() const
 	RTSFunctionLibrary::ReportError("RTSComponent not set in HpPawnMaster"
 		"\n  actor: " + GetName());
 	return false;
+}
+
+void AHpPawnMaster::UnitDies(const ERTSDeathType DeathType)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	FRTSNetDeathLook Look;
+	Look.Flags = uint8(DeathType);
+	FRTSNetEventNotes::NoteDeath(*this, Look);
+	SetUnitDying();
+	StopNetworkPawnParticipation();
+	OnUnitDies.Broadcast();
+	FRTSNetEventNotes::DestroyOrLinger(*this);
+}
+
+void AHpPawnMaster::NetCopy_PlayDeath(const FRTSNetDeathLook&, const float)
+{
+	SetUnitDying();
+	StopNetworkPawnParticipation();
+	FRTSNetClientDeaths::EndActor(*this);
+}
+
+void AHpPawnMaster::StopNetworkPawnParticipation()
+{
+	if (not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		return;
+	}
+	Tags.AddUnique(FRTSNetRole::LingeringTag());
+	if (auto* const Fog = FindComponentByClass<UFowComp>())
+	{
+		Fog->StopForRetirement();
+	}
+	TInlineComponentArray<UAudioComponent*> Sounds;
+	GetComponents(Sounds, true);
+	for (UAudioComponent* const Sound : Sounds)
+	{
+		Sound->Stop();
+	}
+	if (auto* const Selection = FindComponentByClass<USelectionComponent>())
+	{
+		Selection->SetCanBeSelected(false);
+		auto* const Selectable = Cast<ASelectablePawnMaster>(this);
+		auto* const LocalPlayerController = Cast<ACPPController>(GetWorld()->GetFirstPlayerController());
+		if (Selectable && IsValid(LocalPlayerController) && LocalPlayerController->IsLocalController() && Selection->GetIsSelected())
+		{
+			LocalPlayerController->RemovePawnFromSelectionAndUpdateUI(Selectable);
+		}
+	}
+	if (auto* const Optimizer = FindComponentByClass<URTSOptimizer>())
+	{
+		Optimizer->SetOptimizationEnabled(false);
+	}
+	if (GetIsValidHealthComponent())
+	{
+		HealthComponent->MakeHealthBarInvisible();
+	}
+}
+
+void AHpPawnMaster::OnActorChannelOpen(FInBunch& InBunch, UNetConnection* Connection)
+{
+	Super::OnActorChannelOpen(InBunch, Connection);
+	FRTSNetDeathLedger::RememberPawn(*this, Connection);
+}
+
+void AHpPawnMaster::TornOff()
+{
+	Super::TornOff();
+	FRTSNetDeathLedger::FinishTornOff(*this);
 }

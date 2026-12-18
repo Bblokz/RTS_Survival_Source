@@ -1,4 +1,5 @@
-#include "WreckDebrisBurstComponent.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckDebrisBurstComponent.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRolls.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -58,8 +59,11 @@ void UWreckDebrisBurstComponent::StartBurst(const FVector& Origin, UStaticMeshCo
 	       M_Pieces.Num(), PieceCount);
 
 	// Same as the turret: a velocity set in the frame physics was switched on is dropped.
-	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	const int32 LaunchSeed = WreckRolls::Active ? WreckRolls::Active->GetCurrentSeed() : 0;
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, LaunchSeed, bSeeded = WreckRolls::Active != nullptr]()
 	{
+		FRandomStream LaunchStream(LaunchSeed);
+		TGuardValue<FRandomStream*> Scope(WreckRolls::Active, bSeeded ? &LaunchStream : nullptr);
 		LaunchPieces();
 	}));
 	IgniteSomePieces();
@@ -92,7 +96,7 @@ const FWreckDebrisPieceType* UWreckDebrisBurstComponent::PickPieceType() const
 	{
 		TotalWeight += FMath::Max(PieceType.Weight, 0.f);
 	}
-	float Pick = FMath::FRandRange(0.f, TotalWeight);
+	float Pick = WreckRolls::FRandRange(0.f, TotalWeight);
 	for (const FWreckDebrisPieceType& PieceType : M_Profile.PieceTypes)
 	{
 		Pick -= FMath::Max(PieceType.Weight, 0.f);
@@ -120,11 +124,11 @@ UStaticMeshComponent* UWreckDebrisBurstComponent::SpawnPiece(const FWreckDebrisP
 	UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(Wreck);
 	Piece->SetMobility(EComponentMobility::Movable);
 	Piece->SetStaticMesh(Mesh);
-	const FVector Scatter = FVector(FMath::RandPointInCircle(M_Profile.SpawnScatterRadius), SpawnHeightAboveRing);
-	const FRotator RandomRotation(FMath::FRandRange(0.f, FullCircleDegrees), FMath::FRandRange(0.f, FullCircleDegrees),
-	                              FMath::FRandRange(0.f, FullCircleDegrees));
+	const FVector Scatter = FVector(WreckRolls::Disc(M_Profile.SpawnScatterRadius), SpawnHeightAboveRing);
+	const FRotator RandomRotation(WreckRolls::FRandRange(0.f, FullCircleDegrees), WreckRolls::FRandRange(0.f, FullCircleDegrees),
+	                              WreckRolls::FRandRange(0.f, FullCircleDegrees));
 	Piece->SetWorldTransform(FTransform(RandomRotation, M_Origin + Scatter,
-	                                    FVector(FMath::FRandRange(PieceType.ScaleRange.X, PieceType.ScaleRange.Y))));
+	                                    FVector(WreckRolls::FRandRange(PieceType.ScaleRange.X, PieceType.ScaleRange.Y))));
 	if (PieceType.bUseWreckHullMaterial && IsValid(HullMaterial))
 	{
 		for (int32 MaterialIndex = 0; MaterialIndex < Piece->GetNumMaterials(); ++MaterialIndex)
@@ -158,24 +162,24 @@ void UWreckDebrisBurstComponent::LaunchPieces() const
 			continue;
 		}
 		const FVector SideDirection = GetLaunchSideDirection();
-		const float SideSpeed = FMath::FRandRange(M_Profile.SideSpeedRange.X, M_Profile.SideSpeedRange.Y);
-		const float UpSpeed = FMath::FRandRange(M_Profile.UpSpeedRange.X, M_Profile.UpSpeedRange.Y);
+		const float SideSpeed = WreckRolls::FRandRange(M_Profile.SideSpeedRange.X, M_Profile.SideSpeedRange.Y);
+		const float UpSpeed = WreckRolls::FRandRange(M_Profile.UpSpeedRange.X, M_Profile.UpSpeedRange.Y);
 		const FVector LaunchVelocity = SideDirection * SideSpeed + FVector::UpVector * UpSpeed;
 		Piece->WakeRigidBody();
 		Piece->SetPhysicsLinearVelocity(LaunchVelocity);
 		Piece->SetPhysicsAngularVelocityInDegrees(
-			FMath::VRand() * FMath::FRandRange(M_Profile.SpinDegreesRange.X, M_Profile.SpinDegreesRange.Y));
+			WreckRolls::VRand() * WreckRolls::FRandRange(M_Profile.SpinDegreesRange.X, M_Profile.SpinDegreesRange.Y));
 	}
 }
 
 FVector UWreckDebrisBurstComponent::GetLaunchSideDirection() const
 {
-	const bool bIsBiased = not M_BurstDirection.IsNearlyZero() && FMath::FRand() < M_Profile.DirectionBias;
+	const bool bIsBiased = not M_BurstDirection.IsNearlyZero() && WreckRolls::FRand() < M_Profile.DirectionBias;
 	if (not bIsBiased)
 	{
-		return FRotator(0.f, FMath::FRandRange(0.f, WreckDebrisConstants::FullCircleDegrees), 0.f).Vector();
+		return FRotator(0.f, WreckRolls::FRandRange(0.f, WreckDebrisConstants::FullCircleDegrees), 0.f).Vector();
 	}
-	const float YawOffset = FMath::FRandRange(-M_Profile.DirectionSpreadDegrees, M_Profile.DirectionSpreadDegrees);
+	const float YawOffset = WreckRolls::FRandRange(-M_Profile.DirectionSpreadDegrees, M_Profile.DirectionSpreadDegrees);
 	return M_BurstDirection.RotateAngleAxis(YawOffset, FVector::UpVector);
 }
 

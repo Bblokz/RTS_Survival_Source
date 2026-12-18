@@ -1,0 +1,197 @@
+#include "RTS_Survival/Units/Tanks/Net/RTSNetUnitValues.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/RTSComponents/TimeProgressBarWidget.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
+#include "RTS_Survival/GameUI/CrewRepairProgress/W_CrewRepairProgress.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "Components/WidgetComponent.h"
+
+void ATrackedTankMaster::NetCopy_ApplyRank(const int32 Level, const EVeterancyIconSet Icons, const bool bPromoted)
+{
+	OnLevelUp_UpdateHealthbarRankIcon(Level, Icons);
+	FRTS_VeterancyCamo::ApplyForLevel(this, Level);
+	if (bPromoted)
+	{
+		HandleVoiceLineOnLevelUp();
+		BP_OnUnitLevelUp();
+	}
+}
+
+void ATrackedTankMaster::NetCopy_ApplyDigIn(const uint8 Phase)
+{
+	constexpr uint8 Complete = 2;
+	if (M_NetDigInPhase == Phase)
+	{
+		return;
+	}
+	M_NetDigInPhase = Phase;
+	if (Phase == Complete)
+	{
+		PlayDigInCompletedLine();
+	}
+}
+
+bool ANomadicVehicle::GetIsValidConversionProgressBar() const
+{
+	if (IsValid(M_ConversionProgressBar))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_ConversionProgressBar",
+		"GetIsValidConversionProgressBar", this);
+	return false;
+}
+
+int32 ANomadicVehicle::NetCopy_ReadNomadMode(const TArrayView<uint8> Out) const
+{
+	if (Out.IsEmpty())
+	{
+		return 0;
+	}
+	Out[0] = uint8(M_NomadStatus);
+	const bool bTimed = M_NomadStatus == ENomadStatus::CreatingTruck
+		|| M_NomadStatus == ENomadStatus::CreatingBuildingTruckAnim
+		|| M_NomadStatus == ENomadStatus::CreatingBuildingMeshAnim;
+	if (not bTimed || Out.Num() < 2 || not GetIsValidConversionProgressBar())
+	{
+		return 1;
+	}
+	constexpr uint8 Timed = 0x80;
+	Out[0] |= Timed;
+	Out[1] = uint8(FMath::Clamp(FMath::FloorToInt(M_ConversionProgressBar->GetTimeElapsed()), 0, int32(MAX_uint8)));
+	return 2;
+}
+
+void ANomadicVehicle::NetCopy_ShowConversion(const float Elapsed)
+{
+	const bool bPacking = M_NomadStatus == ENomadStatus::CreatingTruck;
+	const bool bDeploying = M_NomadStatus == ENomadStatus::CreatingBuildingMeshAnim;
+	const bool bBuilding = bPacking || bDeploying || M_NomadStatus == ENomadStatus::Building;
+	if (auto* const Chassis = GetTankMesh())
+	{
+		Chassis->SetVisibility(not bBuilding);
+	}
+	auto* const Building = GetBuildingMeshComponent();
+	if (not IsValid(Building))
+	{
+		return;
+	}
+	if (bBuilding)
+	{
+		Building->SetStaticMesh(M_BuildingMesh);
+	}
+	Building->SetVisibility(bBuilding);
+	if (not GetIsValidDeployAnimationComponent())
+	{
+		return;
+	}
+	if (not bPacking && not bDeploying)
+	{
+		M_DeployAnimationComponent->StopAndHide();
+		return;
+	}
+	const float Duration = bPacking ? M_ConvertToVehicleTime : M_MeshAnimationTime;
+	const float Time = bPacking ? Elapsed : Elapsed - M_ConstructionMontageTime;
+	const float Progress = FMath::Clamp(Time / FMath::Max(Duration, KINDA_SMALL_NUMBER), 0.f, 1.f);
+	Building->SetVisibility(not M_DeployAnimationComponent->GetHasDeployAnimation());
+	M_DeployAnimationComponent->PlayFromProgress(bPacking ? 1.f - Progress : Progress,
+		not bPacking, Duration, FOnNomadicDeployAnimationFinished());
+}
+
+void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, const float LateSeconds)
+{
+	if (Data.IsEmpty() || not IsUnitAlive())
+	{
+		return;
+	}
+	const auto Status = ENomadStatus(Data[0] & 0x7f);
+	const float Elapsed = Data.Num() == 2 ? Data[1] + LateSeconds : 0.f;
+	if (Data.Num() == 2 && GetIsValidConversionProgressBar())
+	{
+		const float Total = Status == ENomadStatus::CreatingTruck ? M_ConvertToVehicleTime : GetTotalConstructionTime();
+		M_ConversionProgressBar->SyncProgressBar(Total, Elapsed, false);
+	}
+	if (Status == M_NomadStatus)
+	{
+		return;
+	}
+	M_NomadStatus = Status;
+	NetCopy_ShowConversion(Elapsed);
+	if (Data.Num() == 1 && GetIsValidConversionProgressBar())
+	{
+		M_ConversionProgressBar->StopProgressBar();
+	}
+	switch (M_NomadStatus)
+	{
+	case ENomadStatus::CreatingBuildingTruckAnim:
+		BeginBuildingTruckAnimationMontage();
+		break;
+	case ENomadStatus::CreatingBuildingMeshAnim:
+		BPOnStartMeshAnimation();
+		break;
+	case ENomadStatus::Building:
+		BP_OnFinishedConvertingToBuilding();
+		AnnounceConversion();
+		break;
+	case ENomadStatus::CreatingTruck:
+		BP_OnStartedConvertingToVehicle();
+		break;
+	case ENomadStatus::Truck:
+		BP_OnFinishedConvertingToVehicle();
+		break;
+	default:
+		break;
+	}
+}
+
+int32 ATankMaster::NetCopy_ReadCrewTimer(const TArrayView<uint8> Out) const
+{
+	using namespace RTSNetUnitValues;
+	constexpr int32 Length = 5;
+	if (Out.Num() < Length)
+	{
+		return 0;
+	}
+	const bool bActive = M_CrewRepairState.Status == ECrewRepairStatus::Repairing;
+	const float Remaining = bActive ? GetRemainingCrewRepairSeconds() : 0.f;
+	const float Total = FMath::Max(M_CrewRepairState.ProgressBarTotalSeconds, Remaining);
+	const bool bRunning = bActive && Total > 0.f;
+	const int32 Rate = bRunning ? FMath::Clamp(FMath::RoundToInt(RateScale / Total), 1, int32(MAX_int16)) : 0;
+	Out[0] = CrewTimer;
+	Out[1] = bRunning && GetIsValidRTSComponent() ? uint8(RTSComponent->GetOwningPlayer()) : 0;
+	Out[2] = bRunning ? uint8(FMath::RoundToInt((1.f - FMath::Clamp(Remaining / Total, 0.f, 1.f)) * MAX_uint8)) : 0;
+	Out[3] = uint8(Rate);
+	Out[4] = uint8(Rate >> 8);
+	return Length;
+}
+
+void ATankMaster::NetCopy_ApplyCrewTimer(const TConstArrayView<uint8> Bytes, const float LateSeconds)
+{
+	using namespace RTSNetUnitValues;
+	if (Bytes.Num() != 5 || Bytes[0] != CrewTimer)
+	{
+		return;
+	}
+	const int16 Rate = int16(Bytes[3] | (Bytes[4] << 8));
+	if (Rate <= 0 || not IsUnitAlive() || not FRTSPlayerStates::IsLocalPlayer(this, Bytes[1]))
+	{
+		HideCrewRepairProgressBar();
+		return;
+	}
+	if (not CreateCrewRepairProgressComponent())
+	{
+		return;
+	}
+	if (auto* const Widget = GetCrewRepairProgressWidget())
+	{
+		M_CrewRepairProgressComponent->SetVisibility(true);
+		const float Total = RateScale / Rate;
+		Widget->SyncRepairProgress((1.f - Progress(Bytes[2], Rate, LateSeconds)) * Total, Total);
+	}
+}

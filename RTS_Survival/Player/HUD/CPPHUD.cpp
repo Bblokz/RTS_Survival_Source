@@ -1,5 +1,6 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 #include "CPPHUD.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "components/BoxComponent.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
@@ -87,7 +88,7 @@ void ACPPHUD::GetSquadUnitsInSelectionRectangle(const FVector2D& FirstPoint,
 	{
 		ASquadUnit* EachActor = *Itr;
 
-		if (not EachActor || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
+		if (not EachActor || FRTSNetRole::GetIsLingeringDeadPawn(EachActor) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
 			GetSelectionArea() ||
 			not EachActor->GetRTSComponent())
 		{
@@ -170,7 +171,7 @@ void ACPPHUD::GetSelectableActorsInRectangle(const FVector2D& FirstPoint, const 
 	{
 		ASelectableActorObjectsMaster* EachActor = *Itr;
 
-		if (not EachActor || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
+		if (not EachActor || FRTSNetRole::GetIsLingeringDeadPawn(EachActor) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
 			GetSelectionArea() ||
 			not EachActor->GetRTSComponent())
 		{
@@ -254,7 +255,7 @@ void ACPPHUD::GetSelectablePawnsInRectangle(const FVector2D& FirstPoint,
 		ASelectablePawnMaster* EachActor = *Itr;
 
 		// Get the actor's bounding box.
-		if (not EachActor || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
+		if (not EachActor || FRTSNetRole::GetIsLingeringDeadPawn(EachActor) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
 			GetSelectionArea() ||
 			not EachActor->GetRTSComponent())
 		{

@@ -87,6 +87,28 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	// Socket order survives different spawn order and removal of neighbouring splines.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<ADestructibleSplineActor>> M_NetConnections;
+	TArray<TArray<uint8>> M_NetMasks;
+	uint16 M_NetVersion = 0;
+	void NetRegister(FName Socket, ADestructibleSplineActor& Spline);
+public:
+	/** @brief Keep a generated connection addressable without a runtime actor ID.
+	 * @param Spline Source connection.
+	 * @param Mask Current broken pieces.
+	 * @param Delta Piece and heading, updated with socket index.
+	 * @return True if the source socket could represent the segment.
+	 */
+	bool NetNoteSegment(const ADestructibleSplineActor& Spline, TConstArrayView<uint8> Mask, TArray<uint8>& Delta);
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_Connections(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
+private:
+
 	friend class UProceduralDestructibleSplineManager;
 
 	UFUNCTION()

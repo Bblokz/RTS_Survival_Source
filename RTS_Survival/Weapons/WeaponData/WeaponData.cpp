@@ -1,9 +1,13 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
-#include "WeaponData.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
-
 #include "NiagaraComponent.h"
-#include "WeaponSystems.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
 #include "RTS_Survival/Environment/ImpactDecals/LandscapeImpactDecalSubsystem.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -15,7 +19,7 @@
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Components/AudioComponent.h"
-#include "FRTSWeaponHelpers/FRTSWeaponHelpers.h"
+#include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "Sound/SoundCue.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -31,7 +35,7 @@
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/TraceImpactVfx/TraceImpactVfxBatcher.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/TraceImpactVfx/TraceImpactVfxPerfCounters.h"
 #include "Trace/Trace.h"
-#include "WeaponOwner/WeaponOwner.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 #include "RTS_Survival/Weapons/WeaponRangeData/WeaponRangeData.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
@@ -41,7 +45,6 @@
 #include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSCameraShakeSubsystem.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/MuzzleVfx/SmallArmsMuzzleRoundAudit.h"
 #include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/AircraftStrafeShotRecorder.h"
-
 namespace WeaponStateOwnerResolution
 {
 	/**
@@ -58,7 +61,6 @@ namespace WeaponStateOwnerResolution
 		return FRTSPlayers::IsNeutralOwner(ResolvedOwner) ? RTSPlayers::HumanPlayer : ResolvedOwner;
 	}
 }
-
 namespace WeaponDataSmallArmsMuzzleAudit
 {
 	// Map tests: counts the rounds of batched small arms, to compare with the flashes they hand to the batcher.
@@ -75,35 +77,28 @@ namespace WeaponDataSmallArmsMuzzleAudit
 #endif
 	}
 }
-
 // === Global shell-color cache ================================================
-
 namespace BounceVfx
 {
 	// Used to scale the HE bounce VFX for larger calibres.
 	FName ScaleMltName = "Scale";
-
 	inline void ApplyScaleToHeHeatBounce(UNiagaraComponent* System, const float ScaleMlt)
 	{
 		System->SetFloatParameter(ScaleMltName, ScaleMlt);
 	}
 }
-
 namespace WeaponImpactValidation
 {
 	// Guard against poisoning Niagara transforms with values that fail UE's DoubleFloat precision checks.
 	constexpr double MaxSafeWorldCoordinateCm = 1000000000.0;
-
 	bool GetIsFiniteVector(const FVector& Vector)
 	{
 		return FMath::IsFinite(Vector.X) && FMath::IsFinite(Vector.Y) && FMath::IsFinite(Vector.Z);
 	}
-
 	bool GetIsFiniteRotator(const FRotator& Rotator)
 	{
 		return FMath::IsFinite(Rotator.Roll) && FMath::IsFinite(Rotator.Pitch) && FMath::IsFinite(Rotator.Yaw);
 	}
-
 	bool GetIsSafeWorldLocation(const FVector& Location)
 	{
 		return GetIsFiniteVector(Location) && FMath::Abs(Location.X) <= MaxSafeWorldCoordinateCm
@@ -111,7 +106,6 @@ namespace WeaponImpactValidation
 			&& FMath::Abs(Location.Z) <= MaxSafeWorldCoordinateCm;
 	}
 }
-
 namespace LaunchVfx
 {
 	// Runtime cache shared by all weapons.
@@ -119,7 +113,6 @@ namespace LaunchVfx
 	TMap<EWeaponShellType, FLinearColor> G_ShellTypeGroundSmokeColors;
 	bool bG_ShellTypeColorsInitialized = false;
 	float BaseLightIntensity = 2000;
-
 	FName LifeTimeName = "LifetimeMlt";
 	FName LightMltName = "LightMlt";
 	FName WeaponCalibreName = "NormalizedWeaponCalibre";
@@ -129,7 +122,6 @@ namespace LaunchVfx
 	FName GroundSmokeColor = "GroundSmokeColor";
 	FName GroundZOffsetName = "GroundZOffset";
 	FName DirectSizeMltName = "SizeMlt";
-
 	inline void InitShellColorsFromSettings_IfNeeded()
 	{
 		if (bG_ShellTypeColorsInitialized)
@@ -148,19 +140,16 @@ namespace LaunchVfx
 		bG_ShellTypeColorsInitialized = true;
 	}
 }
-
 const TMap<EWeaponShellType, FLinearColor>& GLOBAL_GetShellColorMap()
 {
 	LaunchVfx::InitShellColorsFromSettings_IfNeeded();
 	return LaunchVfx::G_ShellTypeColors;
 }
-
 const TMap<EWeaponShellType, FLinearColor>& GLOBAL_GetShellGroundSmokeColorMap()
 {
 	LaunchVfx::InitShellColorsFromSettings_IfNeeded();
 	return LaunchVfx::G_ShellTypeGroundSmokeColors;
 }
-
 FLinearColor GLOBAL_GetShellColor(const EWeaponShellType ShellType)
 {
 	LaunchVfx::InitShellColorsFromSettings_IfNeeded();
@@ -170,7 +159,6 @@ FLinearColor GLOBAL_GetShellColor(const EWeaponShellType ShellType)
 	}
 	return FLinearColor::Red;
 }
-
 FLinearColor GLOBAL_GetShellGroundSmokeColor(const EWeaponShellType ShellType)
 {
 	if (const FLinearColor* const Found = LaunchVfx::G_ShellTypeGroundSmokeColors.Find(ShellType))
@@ -179,20 +167,17 @@ FLinearColor GLOBAL_GetShellGroundSmokeColor(const EWeaponShellType ShellType)
 	}
 	return FLinearColor::Red;
 }
-
 void GLOBAL_RefreshShellColorsFromSettings()
 {
 	LaunchVfx::bG_ShellTypeColorsInitialized = false;
 	LaunchVfx::InitShellColorsFromSettings_IfNeeded();
 }
-
 void FWeaponData::CopyWeaponDataValues(const FWeaponData* const WeaponData)
 {
 	if (!WeaponData)
 	{
 		return;
 	}
-
 	DamageType = WeaponData->DamageType;
 	WeaponCalibre = WeaponData->WeaponCalibre;
 	ShellType = WeaponData->ShellType;
@@ -221,13 +206,10 @@ void FWeaponData::CopyWeaponDataValues(const FWeaponData* const WeaponData)
 	bPlayLaunchSoundOncePerBurst = WeaponData->bPlayLaunchSoundOncePerBurst;
 	bPlayFireAnimationPerBurstRound = WeaponData->bPlayFireAnimationPerBurstRound;
 }
-
 bool FLaunchEffectSettings::HasLaunchSettings() const
 {
 	return UseLaunchSettings != EWeaponLaunchSettingsType::None;
 }
-
-
 void FShellVfxOverwrites::HandleWeaponShellChange(const EWeaponShellType OldType, const EWeaponShellType NewType,
                                                   USoundCue*& OutBounceSound, UNiagaraSystem*& OutBounceVfx,
                                                   TMap<ERTSSurfaceType, FRTSSurfaceImpactData>& OutImpacts)
@@ -273,7 +255,6 @@ void FShellVfxOverwrites::HandleWeaponShellChange(const EWeaponShellType OldType
 		return;
 	}
 }
-
 bool FShellVfxOverwrites::UsesAPImpacts(const EWeaponShellType Type) const
 {
 	return Type == EWeaponShellType::Shell_AP
@@ -281,20 +262,15 @@ bool FShellVfxOverwrites::UsesAPImpacts(const EWeaponShellType Type) const
 		|| Type == EWeaponShellType::Shell_APHEBC
 		|| Type == EWeaponShellType::Shell_Railgun;
 }
-
 bool FShellVfxOverwrites::GetShellUsesHeImpacts(const EWeaponShellType ShellType) const
 {
 	return ShellType == EWeaponShellType::Shell_HE
 		|| ShellType == EWeaponShellType::Shell_HEAT;
 }
-
-
 bool FShellVfxOverwrites::HasAnyHeAndHeatOverwrites() const
 {
 	return !HeAndHeat_ImpactOverwriteData.IsEmpty();
 }
-
-
 void FShellVfxOverwrites::SetOutEffectsToUseHeAndHeat(
 	TMap<ERTSSurfaceType, FRTSSurfaceImpactData>& OutImpacts) const
 {
@@ -302,7 +278,6 @@ void FShellVfxOverwrites::SetOutEffectsToUseHeAndHeat(
 	{
 		return;
 	}
-
 	for (const TPair<ERTSSurfaceType, FRTSSurfaceImpactData>& Pair : HeAndHeat_ImpactOverwriteData)
 	{
 		const ERTSSurfaceType SurfaceType = Pair.Key;
@@ -310,7 +285,6 @@ void FShellVfxOverwrites::SetOutEffectsToUseHeAndHeat(
 		OutImpacts.FindOrAdd(SurfaceType) = OverwriteData;
 	}
 }
-
 void FShellVfxOverwrites::SetBounceToHeAndHeat(
 	USoundCue*& BounceSound,
 	UNiagaraSystem*& BounceSystem)
@@ -320,12 +294,10 @@ void FShellVfxOverwrites::SetBounceToHeAndHeat(
 	{
 		return;
 	}
-
 	BounceSound = HeAndHeat_BounceOverWriteData.ImpactSound;
 	BounceSystem = HeAndHeat_BounceOverWriteData.ImpactEffect;
 	bIsUsingHeBounceOverwrite = true;
 }
-
 void FShellVfxOverwrites::RestoreImpactsWithStoredAP(
 	USoundCue*& OutBounceSound,
 	UNiagaraSystem*& OutBounceVfx,
@@ -336,8 +308,6 @@ void FShellVfxOverwrites::RestoreImpactsWithStoredAP(
 	OutImpacts = M_CachedAPImpacts;
 	bIsUsingHeBounceOverwrite = false;
 }
-
-
 namespace WeaponDataShellSpeed
 {
 	// One source for the shell speed multipliers, used when firing and by anti-air lead aiming.
@@ -357,11 +327,9 @@ namespace WeaponDataShellSpeed
 		}
 	}
 }
-
 FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 {
 	FWeaponData NewWeaponData = OldWeaponData;
-
 	switch (OldWeaponData.ShellType)
 	{
 	case EWeaponShellType::Shell_AP:
@@ -370,14 +338,12 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 	case EWeaponShellType::Shell_Fire:
 		// No change needed for AP, APHE, railgun and fire shells, return the original data.
 		return NewWeaponData;
-
 	case EWeaponShellType::Shell_APHEBC:
 		// Adjust ArmorPenMaxRange to be closer to ArmorPen.
 		NewWeaponData.ArmorPenMaxRange = FMath::Lerp(NewWeaponData.ArmorPen,
 		                                             NewWeaponData.ArmorPenMaxRange,
 		                                             DeveloperSettings::GameBalance::Weapons::Projectiles::APHEBC_ArmorPenLerpFactor);
 		break;
-
 	case EWeaponShellType::Shell_HE:
 		// Adjust damage and armor penetration for HE shells.
 		NewWeaponData.ArmorPen *= DeveloperSettings::GameBalance::Weapons::Projectiles::HE_ArmorPenMlt;
@@ -392,9 +358,7 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 			DeveloperSettings::GameBalance::Weapons::Projectiles::HE_ShrapnelParticlesMlt;
 		NewWeaponData.ProjectileMovementSpeed *=
 			WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(OldWeaponData.ShellType);
-
 		break;
-
 	case EWeaponShellType::Shell_HEAT:
 		// Adjust armor penetration for HEAT shells and equalize min and max range pen.
 		NewWeaponData.ArmorPen *= DeveloperSettings::GameBalance::Weapons::Projectiles::HEAT_ArmorPenMlt;
@@ -402,7 +366,6 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 		NewWeaponData.ProjectileMovementSpeed *=
 			WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(OldWeaponData.ShellType);
 		break;
-
 	case EWeaponShellType::Shell_Radixite:
 		// Adjust damage and armor penetration at max range for Radixite shells.
 		NewWeaponData.BaseDamage *= DeveloperSettings::GameBalance::Weapons::Projectiles::Radixite_DamageMlt;
@@ -410,7 +373,6 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 			DeveloperSettings::GameBalance::Weapons::Projectiles::Radixite_ArmorPenMaxRangeMlt;
 		NewWeaponData.Accuracy += DeveloperSettings::GameBalance::Weapons::Projectiles::Radixite_AccuracyDelta;
 		break;
-
 	case EWeaponShellType::Shell_APCR:
 		// Adjust damage and armor penetration for APCR shells.
 		NewWeaponData.ArmorPen *= DeveloperSettings::GameBalance::Weapons::Projectiles::APCR_ArmorPenMlt;
@@ -420,19 +382,15 @@ FWeaponData GLOBAL_GetWeaponDataForShellType(const FWeaponData& OldWeaponData)
 		NewWeaponData.ProjectileMovementSpeed *=
 			WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(OldWeaponData.ShellType);
 		break;
-
 	default:
 		RTSFunctionLibrary::ReportError(
 			"The provided shell type has no alteration implemented for function GLOBAL_GetWeaponDataForShellType."
 			"provided shell type: " + UEnum::GetValueAsString(OldWeaponData.ShellType));
 		break;
 	}
-
 	return NewWeaponData;
 }
-
 // ===== FWeaponShellCase ======================================================
-
 void FWeaponShellCase::InitShellCase(UMeshComponent* NewAttachMeshComponent, UWorld* WorldSpawnedIn)
 {
 	// Defer actual component creation until first use; just store context.
@@ -440,13 +398,11 @@ void FWeaponShellCase::InitShellCase(UMeshComponent* NewAttachMeshComponent, UWo
 	{
 		AttachMeshComponent = NewAttachMeshComponent;
 		World = WorldSpawnedIn;
-
 		// Reset cached state in case of re-init.
 		M_CachedShellCaseNiagara.Reset();
 		bM_StaticParamsInitialized = false;
 	}
 }
-
 void FWeaponShellCase::SpawnShellCase() const
 {
 	UNiagaraComponent* NiagaraComp = GetOrCreateShellCaseComp();
@@ -454,14 +410,11 @@ void FWeaponShellCase::SpawnShellCase() const
 	{
 		return;
 	}
-
 	// Static params set exactly once for this component.
 	InitializeStaticParamsIfNeeded(NiagaraComp);
-
 	// Restart for this shot.
 	RestartNiagara(NiagaraComp);
 }
-
 void FWeaponShellCase::SpawnShellCaseStartRandomBurst(const int BurstAmount) const
 {
 	UNiagaraComponent* NiagaraComp = GetOrCreateShellCaseComp();
@@ -469,33 +422,26 @@ void FWeaponShellCase::SpawnShellCaseStartRandomBurst(const int BurstAmount) con
 	{
 		return;
 	}
-
 	// Static params set exactly once for this component.
 	InitializeStaticParamsIfNeeded(NiagaraComp);
-
 	// Per-burst value (must be updated every burst).
 	NiagaraComp->SetVariableInt(FName("Spawn Count"), BurstAmount);
-
 	// Restart for this burst.
 	RestartNiagara(NiagaraComp);
 }
-
 // --- helpers ----------------------------------------------------------------
-
 UNiagaraComponent* FWeaponShellCase::GetOrCreateShellCaseComp() const
 {
 	if (!ShellCaseVfx || !AttachMeshComponent)
 	{
 		return nullptr;
 	}
-
 	// Reuse cached if valid and still configured for this system and socket.
 	if (M_CachedShellCaseNiagara.IsValid())
 	{
 		UNiagaraComponent* const Cached = M_CachedShellCaseNiagara.Get();
 		return Cached;
 	}
-
 	// Spawn a persistent, inactive component attached at the configured socket.
 	UNiagaraComponent* NiagaraComp = UNiagaraFunctionLibrary::SpawnSystemAttached(
 		ShellCaseVfx,
@@ -509,37 +455,30 @@ UNiagaraComponent* FWeaponShellCase::GetOrCreateShellCaseComp() const
 		ENCPoolMethod::None,
 		/*bPreCullCheck*/ true,
 		/*bAutoActivate*/ false);
-
 	if (!NiagaraComp)
 	{
 		return nullptr;
 	}
-
 	M_CachedShellCaseNiagara = NiagaraComp;
 	bM_StaticParamsInitialized = false;
 	return NiagaraComp;
 }
-
 void FWeaponShellCase::InitializeStaticParamsIfNeeded(UNiagaraComponent* NiagaraComp) const
 {
 	if (!NiagaraComp || !AdjustVfxParams)
 	{
 		return;
 	}
-
 	if (bM_StaticParamsInitialized)
 	{
 		return; // already initialized for this component
 	}
-
 	NiagaraComp->SetVariableFloat(FName("MeshSizeMlt"), MeshSizeMlt);
 	NiagaraComp->SetVariableFloat(FName("LifetimeMlt"), LifetimeMlt);
 	NiagaraComp->SetVariableFloat(FName("SpriteSizeMlt"), SpriteSizeMlt);
 	NiagaraComp->SetVariableFloat(FName("Velocity Speed Mlt"), SpeedMlt);
-
 	bM_StaticParamsInitialized = true;
 }
-
 void FWeaponShellCase::RestartNiagara(UNiagaraComponent* NiagaraComp)
 {
 	if (!NiagaraComp)
@@ -549,10 +488,7 @@ void FWeaponShellCase::RestartNiagara(UNiagaraComponent* NiagaraComp)
 	NiagaraComp->ReinitializeSystem();
 	NiagaraComp->Activate(true);
 }
-
-
 // --- Initialize -------------------------------------------------------------
-
 void FWeaponImpactPool::Initialize(
 	UWorld* InWorld,
 	USoundAttenuation* InAttenuation,
@@ -563,12 +499,10 @@ void FWeaponImpactPool::Initialize(
 	Attenuation = InAttenuation;
 	Concurrency = InConcurrency;
 	M_WeaponCalibre = WeaponCalibre;
-
 	if (InCapacity < 1)
 	{
 		InCapacity = 1;
 	}
-
 	if (InCapacity != Capacity)
 	{
 		Capacity = InCapacity;
@@ -576,9 +510,7 @@ void FWeaponImpactPool::Initialize(
 		NextIndex = 0;
 	}
 }
-
 // --- Public API -------------------------------------------------------------
-
 void FWeaponImpactPool::PlayImpact(
 	const FVector& Location,
 	const FRotator& Rotation,
@@ -589,7 +521,6 @@ void FWeaponImpactPool::PlayImpact(
 	FSlot& Slot = NextSlot();
 	Activate(Slot, Location, Rotation, NiagaraSystem, NiagaraScale, Sound, false, 1.f);
 }
-
 void FWeaponImpactPool::PlayBounce(
 	const FVector& Location,
 	const FRotator& Rotation,
@@ -601,8 +532,6 @@ void FWeaponImpactPool::PlayBounce(
 	Activate(Slot, Location, Rotation, NiagaraSystem, NiagaraScale, Sound, bIsUsingHEBounceOverwrite,
 	         UFarLaunchAudioSubsystem::GetBounceVolumeMultiplier(M_WeaponCalibre));
 }
-
-
 void FWeaponImpactPool::Cleanup()
 {
 	// Explicitly destroy owned components and clear slots.
@@ -637,7 +566,6 @@ void FWeaponImpactPool::Cleanup()
 	NextIndex = 0;
 	// Keep weak World/Attenuation/Concurrency as-is; weapon likely still holds those.
 }
-
 int32 FWeaponImpactPool::RecommendCapacity(
 	const FWeaponData& Data,
 	EWeaponFireMode FireMode,
@@ -657,21 +585,16 @@ int32 FWeaponImpactPool::RecommendCapacity(
 		HowLongOneImpactLasts = 2.0f;
 	}
 	HowLongOneImpactLasts = FMath::Clamp(HowLongOneImpactLasts, 0.2f, 4.0f);
-
 	const float MinInterval = 0.05f;
-
 	if (Data.MagCapacity == 1)
 	{
 		float Interval = FMath::Max(MinInterval, Data.ReloadSpeed);
-
 		float ExpectedOverlap = HowLongOneImpactLasts / Interval;
-
 		int32 Capacity = FMath::CeilToInt(ExpectedOverlap);
 		if (Capacity < 1) { Capacity = 1; }
 		if (Capacity > 4) { Capacity = 4; }
 		return Capacity;
 	}
-
 	float Interval = 0.1f;
 	if (FireMode == EWeaponFireMode::Single)
 	{
@@ -682,92 +605,75 @@ int32 FWeaponImpactPool::RecommendCapacity(
 		float UseInterval = (BurstCooldown > 0.f) ? BurstCooldown : Data.BaseCooldown;
 		Interval = FMath::Max(MinInterval, UseInterval);
 	}
-
 	float ExpectedOverlap = HowLongOneImpactLasts / Interval;
-
 	int32 Capacity = FMath::CeilToInt(ExpectedOverlap);
 	if (Capacity < 2) { Capacity = 2; }
 	if (Capacity > 12) { Capacity = 12; }
 	return Capacity;
 }
-
 // --- Private helpers -------------------------------------------------------
-
 FSlot& FWeaponImpactPool::NextSlot()
 {
 	if (Slots.Num() < Capacity)
 	{
 		Slots.SetNum(Capacity);
 	}
-
 	int32 Index = NextIndex;
 	NextIndex = (NextIndex + 1) % Capacity;
 	return Slots[Index];
 }
-
 UNiagaraComponent* FWeaponImpactPool::GetOrCreateNiagara(FSlot& Slot)
 {
 	if (Slot.Niagara)
 	{
 		return Slot.Niagara;
 	}
-
 	UWorld* WorldPtr = World.Get();
 	if (!WorldPtr)
 	{
 		return nullptr;
 	}
-
 	AWorldSettings* WS = WorldPtr->GetWorldSettings();
 	if (!WS)
 	{
 		return nullptr;
 	}
-
 	UNiagaraComponent* NiagaraComp = NewObject<UNiagaraComponent>(WS);
 	if (!NiagaraComp)
 	{
 		return nullptr;
 	}
-
 	NiagaraComp->bAutoActivate = false;
 	NiagaraComp->SetAutoDestroy(false);
 	NiagaraComp->RegisterComponentWithWorld(WorldPtr);
-
 	Slot.Niagara = NiagaraComp;
 	Slot.LastNiagaraAsset = nullptr;
 	return NiagaraComp;
 }
-
 UAudioComponent* FWeaponImpactPool::GetOrCreateAudio(FSlot& Slot)
 {
 	if (Slot.Audio)
 	{
 		return Slot.Audio;
 	}
-
 	UWorld* WorldPtr = World.Get();
 	if (!WorldPtr)
 	{
 		return nullptr;
 	}
-
 	AWorldSettings* WS = WorldPtr->GetWorldSettings();
 	if (!WS)
 	{
 		return nullptr;
 	}
-
 	UAudioComponent* AudioComp = NewObject<UAudioComponent>(WS);
 	if (!AudioComp)
 	{
 		return nullptr;
 	}
-
 	AudioComp->bAutoActivate = false;
 	AudioComp->bAutoDestroy = false;
 	AudioComp->RegisterComponentWithWorld(WorldPtr);
-
 	if (Attenuation)
 	{
 		AudioComp->AttenuationSettings = Attenuation;
@@ -777,12 +683,10 @@ UAudioComponent* FWeaponImpactPool::GetOrCreateAudio(FSlot& Slot)
 		AudioComp->ConcurrencySet.Empty();
 		AudioComp->ConcurrencySet.Add(Concurrency);
 	}
-
 	Slot.Audio = AudioComp;
 	Slot.LastSoundAsset = nullptr;
 	return AudioComp;
 }
-
 void FWeaponImpactPool::Activate(
 	FSlot& Slot,
 	const FVector& Location,
@@ -799,7 +703,6 @@ void FWeaponImpactPool::Activate(
 			TEXT("FWeaponImpactPool::Activate skipped due to unsafe Niagara transform input."));
 		return;
 	}
-
 	// --- Niagara ---
 	if (UNiagaraComponent* NiagaraComp = GetOrCreateNiagara(Slot))
 	{
@@ -813,7 +716,6 @@ void FWeaponImpactPool::Activate(
 		{
 			BounceVfx::ApplyScaleToHeHeatBounce(NiagaraComp, FMath::Max(0.25, FMath::Pow(2, M_WeaponCalibre / 76)));
 		}
-
 		NiagaraComp->SetWorldLocationAndRotation(Location, Rotation);
 		ImpactVfxSpriteScale::ApplyImpactScale(*NiagaraComp, NiagaraScale);
 		NiagaraComp->ReinitializeSystem();
@@ -1006,9 +908,22 @@ bool UWeaponState::GetIsActorIgnored(const AActor* Actor) const
 	return false;
 }
 
-
 void UWeaponState::Fire(const FVector& AimPointOpt /*= nullptr*/)
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		if (FRTSNetRole::BlockClientFire(World))
+		{
+			return;
+		}
+#if RTS_WITH_MAP_TESTS
+		FRTSNetRole::AuditFireBody(World);
+		if (FRTSNetSmokeFight::CeaseFire())
+		{
+			return;
+		}
+#endif
+	}
 	TRACE_CPUPROFILER_EVENT_SCOPE(FireWeapon);
 	if (GetHasModuleRestriction(M_ModuleFireRestrictionSources))
 	{
@@ -1072,6 +987,17 @@ void UWeaponState::StopFire(
 	{
 		return;
 	}
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		if (not bM_NetClient && bStopCoolDown && bM_IsOnCooldown && not bM_IsReloading
+			&& M_AmountLeftInBurst > 0 && not bM_NetLoop && World->GetTimerManager().IsTimerActive(M_WeaponTimerHandle))
+		{
+			NetNoteTrigger(0, 0.f);
+		}
+		bM_NetLoop = false;
+		RTS_NET_WEAPON_WRITE(StopFire);
+		World->GetTimerManager().ClearTimer(M_NetRounds);
+	}
 	OnStopFire();
 	if (bM_IsReloading)
 	{
@@ -1080,6 +1006,7 @@ void UWeaponState::StopFire(
 			// Stop reload.
 			World->GetTimerManager().ClearTimer(M_WeaponTimerHandle);
 			bM_IsReloading = false;
+			RTS_NET_WEAPON_WRITE(ReloadStop);
 		}
 		return;
 	}
@@ -1367,6 +1294,14 @@ void UWeaponState::InitWeaponState(
 	MeshComponent = NewMeshComponent;
 	FireSocketName = NewFireSocketName;
 	World = NewWorld;
+	bM_NetClient = FRTSNetRole::GetIsConnectedClient(World);
+#if RTS_WITH_MAP_TESTS
+	if (bM_NetClient)
+	{
+		FRTSNetSmokeFight::RegisterCounter(World, TEXT("kills"));
+		FRTSNetSmokeFight::RegisterCounter(World, TEXT("gameplay_rolls"));
+	}
+#endif
 	bM_CreateShellCaseOnEachRandomBurst = bNewCreateShellCasingOnEveryRandomBurst;
 	// Init weapon data; needs world to be set!!
 	UpdateWeaponDataForOwningPlayer(NewWeaponName, OwningPlayer);
@@ -1381,7 +1316,6 @@ void UWeaponState::InitWeaponState(
 	// Setup burst related logic and binds the right fire mode to the FireModeFunc.
 	InitWeaponMode(NewWeaponFireMode, NewSingleBurstAmountMaxBurstAmount, NewMinBurstAmount,
 	               NewBurstCooldown);
-
 
 	if (not bIsLaserOrFlame)
 	{
@@ -1419,156 +1353,7 @@ void UWeaponState::RefreshDamageTypeClass()
 	DamageTypeClass = FRTSWeaponHelpers::GetDamageTypeClass(WeaponData.DamageType);
 }
 
-
-void UWeaponState::FireSingleShot()
-{
-	if (M_CurrentMagCapacity > 0)
-	{
-		if (not bM_IsOnCooldown)
-		{
-			CreateLaunchVfx(
-				GetLaunchAndForwardVector().Key,
-				GetLaunchAndForwardVector().Value);
-			if (GetShouldPlayWeaponAnimationBeforeFire() && IsValid(WeaponOwner.GetObject()))
-			{
-				WeaponOwner->PlayWeaponAnimation(WeaponIndex, M_WeaponFireMode, WeaponData.WeaponCalibre);
-			}
-			WeaponDataSmallArmsMuzzleAudit::NoteBatchedRoundFired(
-				M_SmallArmsMuzzle.MuzzleClass, M_WeaponName, M_WeaponFireMode);
-			FireWeaponSystem();
-			M_CurrentMagCapacity--;
-			OnMagConsumed.Broadcast(M_CurrentMagCapacity);
-			CoolDown();
-		}
-		else
-		{
-			// Sets the cooldown timer to exe OnCoolDownFinished in cooldown + flux seconds.
-			CoolDown();
-		}
-	}
-	else if (!bM_IsReloading)
-	{
-		// Sets the reload timer to exe OnFinishedReload in reload + flux seconds.
-		Reload();
-	}
-}
-
-void UWeaponState::FireSingleBurst()
-{
-	// If the weapon was cut shooting prematurely OnCooldown will be set to false however bullets still remain so only
-	// checking agains M_AmountLeftInBurst will deadlock the weapon.
-	if (bM_IsOnCooldown && M_AmountLeftInBurst > 0)
-	{
-		return;
-	}
-	// Check if there are enough bullets left for the burst.
-	if (M_CurrentMagCapacity >= M_MaxBurstAmount)
-	{
-		if (not bM_IsOnCooldown)
-		{
-			CreateLaunchVfx(
-				GetLaunchAndForwardVector().Key,
-				GetLaunchAndForwardVector().Value);
-			if (GetShouldPlayWeaponAnimationBeforeFire() && IsValid(WeaponOwner.GetObject()))
-			{
-				WeaponOwner->PlayWeaponAnimation(WeaponIndex, M_WeaponFireMode, WeaponData.WeaponCalibre);
-			}
-			InitSingleBurstMode();
-		}
-	}
-	else
-	{
-		// Sets the reload timer to exe OnFinishedReload in reload + flux seconds.
-		Reload();
-	}
-}
-
-void UWeaponState::InitSingleBurstMode()
-{
-	bM_IsOnCooldown = true;
-	M_AmountLeftInBurst = FMath::Min(M_CurrentMagCapacity, M_MaxBurstAmount);
-	World->GetTimerManager().ClearTimer(M_WeaponTimerHandle);
-
-	const float BurstSpeed = GetTimeWithFlux(M_BurstCooldown, WeaponData.CooldownFlux);
-
-	// FireSingleBurst drew the launch effect of the first round just before this.
-	M_SmallArmsMuzzle.bIsBurstStartRoundPending = true;
-	// Immediate call to OnSingleBurst, del bound on Init.
-	M_BurstModeDel.ExecuteIfBound();
-
-	// Loop OnSingleBurst till timer is invalidated.
-	World->GetTimerManager().SetTimer(M_WeaponTimerHandle, M_BurstModeDel, BurstSpeed, true);
-}
-
-void UWeaponState::OnSingleBurst()
-{
-	DrawBatchedSmallArmsMuzzleForBurstRound();
-	WeaponDataSmallArmsMuzzleAudit::NoteBatchedRoundFired(M_SmallArmsMuzzle.MuzzleClass, M_WeaponName, M_WeaponFireMode);
-	M_CurrentMagCapacity--;
-	M_AmountLeftInBurst--;
-	OnMagConsumed.Broadcast(M_CurrentMagCapacity);
-	FireWeaponSystem();
-	if (M_AmountLeftInBurst <= 0)
-	{
-		OnStopBurstMode();
-	}
-}
-
-
-void UWeaponState::FireRandomBurst()
-{
-	if (M_CurrentMagCapacity > 0)
-	{
-		if (!bM_IsOnCooldown)
-		{
-			InitRandomBurst();
-		}
-	}
-	else
-	{
-		// Sets the reload timer to exe OnFinishedReload in reload + flux seconds.
-		Reload();
-	}
-}
-
-void UWeaponState::InitRandomBurst()
-{
-	bM_IsOnCooldown = true;
-	bM_BurstLaunchSoundPlayed = false;
-	M_AmountLeftInBurst = FMath::RandRange(M_MinBurstAmount, M_MaxBurstAmount);
-	if (M_CurrentMagCapacity < M_AmountLeftInBurst)
-	{
-		M_AmountLeftInBurst = M_CurrentMagCapacity;
-	}
-	World->GetTimerManager().ClearTimer(M_WeaponTimerHandle);
-
-	// One time animation for the full burst (per-round weapons play theirs in OnRandomBurst).
-	if (not WeaponData.bPlayFireAnimationPerBurstRound && IsValid(WeaponOwner.GetObject()))
-	{
-		WeaponOwner->PlayWeaponAnimation(WeaponIndex, M_WeaponFireMode, WeaponData.WeaponCalibre);
-	}
-
-
-	const float BurstCooldown = GetTimeWithFlux(M_BurstCooldown, WeaponData.CooldownFlux);
-
-	if (not bM_CreateShellCaseOnEachRandomBurst)
-	{
-		// Create full shell effect for the entire burst
-		WeaponShellCase.SpawnShellCaseStartRandomBurst(M_AmountLeftInBurst);
-	}
-
-	// Immediate call to OnRandomBurst, del bound on Init.
-	M_BurstModeDel.ExecuteIfBound();
-
-	// A burst of one round has already stopped (and set its cooldown); looping it would fire a second round.
-	if (M_AmountLeftInBurst <= 0)
-	{
-		return;
-	}
-	// Loop OnSingleBurst till timer is invalidated.
-	World->GetTimerManager().SetTimer(M_WeaponTimerHandle, M_BurstModeDel, BurstCooldown, true);
-}
-
+#include "RTS_Survival/Weapons/WeaponData/WeaponData_FireSingleShot.inl"
 bool UWeaponState::ConsumeLaunchSoundForShot()
 {
 	if (not WeaponData.bPlayLaunchSoundOncePerBurst || M_WeaponFireMode != EWeaponFireMode::RandomBurst)
@@ -1583,46 +1368,6 @@ bool UWeaponState::ConsumeLaunchSoundForShot()
 	return true;
 }
 
-void UWeaponState::OnRandomBurst()
-{
-	// Create launch vfx and sfx with possible ground smokes but no shell case.
-	CreateLaunchVfx(
-		GetLaunchAndForwardVector().Key,
-		GetLaunchAndForwardVector().Value, bM_CreateShellCaseOnEachRandomBurst);
-	WeaponDataSmallArmsMuzzleAudit::NoteBatchedRoundFired(M_SmallArmsMuzzle.MuzzleClass, M_WeaponName, M_WeaponFireMode);
-	if (WeaponData.bPlayFireAnimationPerBurstRound && IsValid(WeaponOwner.GetObject()))
-	{
-		WeaponOwner->PlayWeaponAnimation(WeaponIndex, M_WeaponFireMode, WeaponData.WeaponCalibre);
-	}
-
-	M_CurrentMagCapacity--;
-	M_AmountLeftInBurst--;
-	FireWeaponSystem();
-
-	if (M_AmountLeftInBurst <= 0)
-	{
-		OnStopBurstMode();
-	}
-}
-
-
-void UWeaponState::OnStopBurstMode()
-{
-	// Clear burst timer.
-	if (World)
-	{
-		World->GetTimerManager().ClearTimer(M_WeaponTimerHandle);
-		// Notify once per completed burst (after all bullets of that burst were spent)
-		OnMagConsumed.Broadcast(M_CurrentMagCapacity);
-		if (M_CurrentMagCapacity > 0)
-		{
-			// cooldown weapon, if no bullets left the fire function will call reload.
-			const float CoolDownTime = GetTimeWithFlux(WeaponData.BaseCooldown, WeaponData.CooldownFlux);
-			World->GetTimerManager().SetTimer(M_WeaponTimerHandle, M_CoolDownDel, CoolDownTime, false);
-		}
-	}
-}
-
 void UWeaponState::FireWeaponSystem()
 {
 	// Implemented in childs.
@@ -1635,6 +1380,10 @@ bool UWeaponState::GetShouldPlayWeaponAnimationBeforeFire() const
 
 void UWeaponState::Reload()
 {
+	if (bM_NetClient)
+	{
+		return;
+	}
 	if (GetHasModuleRestriction(M_ModuleReloadRestrictionSources))
 	{
 		return;
@@ -1643,6 +1392,8 @@ void UWeaponState::Reload()
 		AllowWeaponToReload(WeaponIndex))
 	{
 		bM_IsReloading = true;
+		bM_NetLoop = false;
+		RTS_NET_WEAPON_WRITE(Reload);
 		World->GetTimerManager().ClearTimer(M_WeaponTimerHandle);
 
 		const float ReloadSpeed = GetTimeWithFlux(WeaponData.ReloadSpeed, WeaponData.CooldownFlux);
@@ -1653,28 +1404,14 @@ void UWeaponState::Reload()
 	}
 }
 
-float UWeaponState::GetReloadProgress() const
-{
-	if (not bM_IsReloading || not IsValid(World))
-	{
-		return 0.0f;
-	}
-	const FTimerManager& TimerManager = World->GetTimerManager();
-	const float Elapsed = TimerManager.GetTimerElapsed(M_WeaponTimerHandle);
-	const float Remaining = TimerManager.GetTimerRemaining(M_WeaponTimerHandle);
-	const float Total = Elapsed + Remaining;
-	if (Elapsed < 0.0f || Total <= KINDA_SMALL_NUMBER)
-	{
-		return 0.0f;
-	}
-	return FMath::Clamp(Elapsed / Total, 0.0f, 1.0f);
-}
+#include "RTS_Survival/Weapons/WeaponData/WeaponData_ReloadProgress.inl"
 
 void UWeaponState::OnReloadFinished()
 {
 	if (IsValid(World) && IsValid(WeaponOwner.GetObject()))
 	{
 		bM_IsReloading = false;
+		RTS_NET_WEAPON_WRITE(ReloadDone);
 		// Single fire weapons with mag capacity of 1 will have entered cooldown but reload on the next fire tick
 		// therefore we need to reset the cooldown.
 		bM_IsOnCooldown = false;
@@ -1707,11 +1444,17 @@ void UWeaponState::OnCoolDownFinished()
 	}
 }
 
-
 bool UWeaponState::FluxDamageHitActor_DidActorDie(
 	AActor* HitActor,
 	const float BaseDamageToFlux)
 {
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+		return false;
+	}
 	const float Dmg = FRTSWeaponHelpers::GetDamageWithFlux(BaseDamageToFlux, WeaponData.DamageFlux);
 
 	DamageEvent.DamageTypeClass = DamageTypeClass;
@@ -1721,9 +1464,15 @@ bool UWeaponState::FluxDamageHitActor_DidActorDie(
 	return Result == 0.f;
 }
 
-
 void UWeaponState::OnActorKilled(AActor* KilledActor) const
 {
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("kills"), 1);
+#endif
+		return;
+	}
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_Weapon_OnActorKilled);
 	if (IsValid(WeaponOwner.GetObject()))
 	{
@@ -1756,7 +1505,6 @@ void UWeaponState::CreateWeaponImpact(const FVector& HitLocation, const ERTSSurf
 		UEnum::GetValueAsString(M_WeaponName));
 }
 
-
 void UWeaponState::CreateWeaponNonPenVfx(const FVector& HitLocation, const FRotator& BounceNormal,
                                          const bool bHandleSound)
 {
@@ -1777,7 +1525,6 @@ void UWeaponState::CreateWeaponNonPenVfx(const FVector& HitLocation, const FRota
 		M_WeaponVfx.ShellSpecificVfxOverwrites.GetIsUsingHeBounceOverwrite());
 }
 
-
 void UWeaponState::PlayPooledImpactSound(const FVector& HitLocation, USoundBase* Sound)
 {
 	M_ImpactPool.PlaySound(HitLocation, Sound);
@@ -1793,7 +1540,6 @@ void UWeaponState::ReportErrorForWeapon(const FString& ErrorMessage) const
 	const FString MyName = UEnum::GetValueAsString(M_WeaponName);
 	RTSFunctionLibrary::ReportError(ErrorMessage + "\n Weapon Name: " + MyName);
 }
-
 
 TPair<FVector, FVector> UWeaponState::GetLaunchAndForwardVector() const
 {
@@ -1818,11 +1564,18 @@ TPair<FVector, FVector> UWeaponState::GetLaunchAndForwardVector() const
 	return TPair<FVector, FVector>(LaunchLocation, ForwardVector);
 }
 
-
 float UWeaponState::GetTimeWithFlux(
 	float BaseTime,
 	int32 FluxPercentage) const
 {
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	return FMath::RandRange(BaseTime * (1.0f - FluxPercentage / 100.0f),
 	                        BaseTime * (1.0f + FluxPercentage / 100.0f));
 }
@@ -1855,7 +1608,6 @@ void UWeaponState::UpdateWeaponDataForOwningPlayer(const EWeaponName WeaponNameO
 		}
 	}
 }
-
 
 void UWeaponState::InitWeaponMode(
 	const EWeaponFireMode FireMode,
@@ -2167,7 +1919,6 @@ UNiagaraComponent* UWeaponState::GetOrCreateLaunchNiagaraForSocket(
 	// One-time static parameters extracted to a dedicated helper.
 	InitializeLaunchNiagaraStaticParams(NiagaraComp);
 
-
 	// Cache and return.
 	M_LaunchNiagaraBySocket.Add(SocketName, NiagaraComp);
 	return NiagaraComp;
@@ -2326,7 +2077,6 @@ UWeaponStateTrace::UWeaponStateTrace()
 {
 }
 
-
 void UWeaponStateTrace::InitTraceWeapon(
 	const int32 NewOwningPlayer,
 	const int32 NewWeaponIndex,
@@ -2375,68 +2125,18 @@ void UWeaponStateTrace::SetupProjectileManager(ASmallArmsProjectileManager* Proj
 
 void UWeaponStateTrace::FireWeaponSystem()
 {
-	if (WeaponOwner.GetObject())
-	{
-		FireTrace(WeaponOwner->GetFireDirection(WeaponIndex));
-	}
-}
-
-
-void UWeaponStateTrace::FireTrace(const FVector& Direction)
-{
-	TRACE_CPUPROFILER_EVENT_SCOPE(FireTrace);
-	if (not IsValid(World))
+	if (not bM_ReplayingRound && FRTSNetRole::BlockClientFire(World))
 	{
 		return;
 	}
-
-	const TPair<FVector, FVector> LaunchAndForward = GetLaunchAndForwardVector();
-	const FVector LaunchLocation = LaunchAndForward.Key;
-
-	// Use the provided direction for the trace
-	FVector TraceEnd;
-	TraceEnd = FRTSWeaponHelpers::GetTraceEndWithAccuracy(LaunchLocation, Direction,
-	                                                      WeaponData.Range *
-	                                                      DeveloperSettings::GameBalance::Ranges::TraceSimulationRangeMlt *
-	                                                      GetFlightRangeMltForCurrentTarget(),
-	                                                      WeaponData.Accuracy, bIsAircraftWeapon);
-	if (0)
+	if (WeaponOwner.GetObject())
 	{
-		DrawDebugLine(World, LaunchLocation, TraceEnd, FColor::Green, false, 5.f, 0, 2.f);
+		FireTrace(bM_NetClient ? (ExplicitAimPoint - GetLaunchAndForwardVector().Key).GetSafeNormal()
+		                     : WeaponOwner->GetFireDirection(WeaponIndex));
 	}
-	const float ProjectileLaunchTime = IsValid(World) ? World->GetTimeSeconds() : 0.f;
-
-	FCollisionQueryParams TraceParams(FName(TEXT("FireTrace")), true, nullptr);
-	TraceParams.bTraceComplex = false;
-	TraceParams.bReturnPhysicalMaterial = true;
-	AppendIgnoredActorsToQuery(TraceParams);
-
-	// Define the delegate using a lambda
-	FTraceDelegate TraceDelegate;
-	TWeakObjectPtr<UWeaponStateTrace> WeakThis(this);
-	TraceDelegate.BindLambda(
-		[WeakThis, ProjectileLaunchTime, LaunchLocation, TraceEnd](const FTraceHandle& TraceHandle,
-		                                                           FTraceDatum& TraceDatum)-> void
-		{
-			if (not WeakThis.IsValid())
-			{
-				return;
-			}
-			WeakThis.Get()->OnAsyncTraceComplete(
-				TraceDatum, ProjectileLaunchTime, LaunchLocation, TraceEnd);
-		});
-	// Perform the async trace
-	World->AsyncLineTraceByChannel(
-		EAsyncTraceType::Single,
-		LaunchLocation,
-		TraceEnd,
-		TraceChannel,
-		TraceParams,
-		FCollisionResponseParams::DefaultResponseParam,
-		&TraceDelegate
-	);
 }
 
+#include "RTS_Survival/Weapons/WeaponData/WeaponData_FireTrace.inl"
 bool UWeaponStateTrace::ContinueTracePastShield(
 	const FHitResult& ShieldHit,
 	const float ProjectileLaunchTime,
@@ -2575,7 +2275,6 @@ bool UWeaponState::DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalcula
 	return EffectiveArmor < AdjustedArmorPen;
 }
 
-
 void UWeaponStateTrace::OnActorPenArmor(const FHitResult& HitResult, AActor* HitActor)
 {
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_TraceWeapon_DamageHitActor);
@@ -2710,7 +2409,7 @@ void UWeaponStateTrace::OnAsyncTraceComplete(
 			FRTS_PhysicsHelper::DrawTextSurfaceType(SurfaceTypeHit, TraceHit.ImpactPoint, World,
 			                                        2.f);
 		}
-		if (IsValid(TraceHit.GetActor()))
+		if (not bM_NetClient && IsValid(TraceHit.GetActor()))
 		{
 			const EShieldDamageResult ShieldDamageResult = HandleTraceShieldHit(TraceHit, LaunchLocation);
 			if (ShieldDamageResult == EShieldDamageResult::PassThrough)
@@ -2781,7 +2480,6 @@ void UWeaponStateTrace::FireTracerProjectile(
 		M_TraceProjectileType,
 		ProjectileLaunchTime);
 }
-
 
 void UWeaponStateProjectile::InitProjectileWeapon(
 	const int32 NewOwningPlayer,
@@ -2873,18 +2571,28 @@ void UWeaponStateProjectile::CopyStateFrom(const UWeaponStateProjectile* Other)
 
 void UWeaponStateProjectile::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (not WeaponOwner)
 	{
 		return;
 	}
 
+	PlayFireShake();
+	FireProjectile(WeaponOwner->GetFireDirection(WeaponIndex));
+}
+
+void UWeaponStateProjectile::PlayFireShake()
+{
 	if (IsWeaponLargeEnoughForCameraShake() && GetIsValidCameraShakeSubsystem())
 	{
 		FRTSCameraShakeRequest ShakeRequest;
 		ShakeRequest.M_EventType = ERTSCameraShakeEventType::WeaponFire;
 		ShakeRequest.M_CalibreMm = FMath::RoundToInt(WeaponData.WeaponCalibre);
 		ShakeRequest.M_WorldLocation = GetLaunchAndForwardVector().Key;
-		const bool bValidOptimizationComp = M_OwningActorOptimizationComponent.IsValid();
+		const bool bValidOptimizationComp = GetIsValidOwningActorOptimizationComponent();
 		ShakeRequest.bM_HasOptimizationDistanceHint = bValidOptimizationComp;
 		if (bValidOptimizationComp)
 		{
@@ -2894,7 +2602,6 @@ void UWeaponStateProjectile::FireWeaponSystem()
 		M_CameraShakeSubsystem->RequestWeaponFireShake(ShakeRequest);
 	}
 
-	FireProjectile(WeaponOwner->GetFireDirection(WeaponIndex));
 }
 
 bool UWeaponStateProjectile::GetIsValidProjectileManager() const
@@ -2961,6 +2668,10 @@ float UWeaponStateProjectile::GetFloorArmorPenPercentageNeededAllowOverpen() con
 
 void UWeaponStateProjectile::FireProjectile(const FVector& TargetDirection)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	TRACE_CPUPROFILER_EVENT_SCOPE(PrjWp_FireProjectile);
 	ASmallArmsProjectileManager* ProjectileManager = GetProjectileManager();
 	if (not ProjectileManager)
@@ -2998,6 +2709,10 @@ void UWeaponStateProjectile::FireProjectile(const FVector& TargetDirection)
 	{
 		FireProjectileWithShellAdjustedStats(WeaponData, SpawnedProjectile, LaunchLocation, LaunchRotation);
 	}
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		SpawnedProjectile->NetNoteLaunch(ERTSNetShellKind::Straight);
+	}
 }
 
 void UWeaponStateProjectile::FireProjectileWithShellAdjustedStats(const FWeaponData& ShellAdjustedData,
@@ -3005,8 +2720,20 @@ void UWeaponStateProjectile::FireProjectileWithShellAdjustedStats(const FWeaponD
                                                                   const FVector& LaunchLocation,
                                                                   const FRotator& LaunchRotation)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	constexpr float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	constexpr float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(ShellAdjustedData.ArmorPen * PenFluxFactorLow,
 	                                                       ShellAdjustedData.ArmorPen * PenFluxFactorHigh);
 	const float PenMaxRangeAdjustedWithGameFlux = FMath::RandRange(
@@ -3069,6 +2796,10 @@ void UWeaponStateRailwayCannon::InitRailwayCannonWeapon(
 
 void UWeaponStateRailwayCannon::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (not WeaponOwner)
 	{
 		return;
@@ -3079,6 +2810,10 @@ void UWeaponStateRailwayCannon::FireWeaponSystem()
 
 void UWeaponStateRailwayCannon::FireRailwayCannonProjectile(const FVector& RawTargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	ASmallArmsProjectileManager* ProjectileManager = GetProjectileManager();
 	if (not ProjectileManager)
 	{
@@ -3128,6 +2863,10 @@ void UWeaponStateRailwayCannon::FireRailwayCannonProjectile(const FVector& RawTa
 		TargetLocation,
 		ShellAdjustedData.ProjectileMovementSpeed,
 		M_RailwayCannonSettings);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		Projectile->NetNoteLaunch(ERTSNetShellKind::Railway);
+	}
 }
 
 void URailgunWeaponState::InitRailgunWeapon(
@@ -3179,7 +2918,7 @@ bool URailgunWeaponState::GetUsesChargeUp() const
 void URailgunWeaponState::CreateLaunchVfx(const FVector& LaunchLocation, const FVector& ForwardVector,
                                           const bool bCreateShellCase)
 {
-	if (not GetUsesChargeUp())
+	if (bM_NetClient || not GetUsesChargeUp())
 	{
 		Super::CreateLaunchVfx(LaunchLocation, ForwardVector, bCreateShellCase);
 		return;
@@ -3193,6 +2932,10 @@ void URailgunWeaponState::CreateLaunchVfx(const FVector& LaunchLocation, const F
 
 void URailgunWeaponState::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (GetUsesChargeUp())
 	{
 		// Fired by OnChargeUpComplete once the coils are charged.
@@ -3251,6 +2994,10 @@ void URailgunWeaponState::StartChargeUp()
 
 void URailgunWeaponState::OnChargeUpComplete()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	bM_IsChargingUp = false;
 	if (not World || not IsValid(MeshComponent))
 	{
@@ -3371,6 +3118,10 @@ void UWeaponStateArchProjectile::InitArchProjectileWeapon(
 
 void UWeaponStateArchProjectile::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (WeaponOwner)
 	{
 		// Fire the projectile towards the target direction
@@ -3380,6 +3131,10 @@ void UWeaponStateArchProjectile::FireWeaponSystem()
 
 void UWeaponStateArchProjectile::FireProjectile(const FVector& TargetLocationRaw)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	ASmallArmsProjectileManager* ProjectileManager = GetProjectileManager();
 	if (not ProjectileManager)
 	{
@@ -3437,8 +3192,20 @@ void UWeaponStateArchProjectile::FireProjectileWithShellAdjustedStats(const FWea
                                                                       const FRotator& LaunchRotation,
                                                                       const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	constexpr float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	constexpr float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(ShellAdjustedData.ArmorPen * PenFluxFactorLow,
 	                                                       ShellAdjustedData.ArmorPen * PenFluxFactorHigh);
 	const float PenMaxRangeAdjustedWithGameFlux = FMath::RandRange(
@@ -3470,6 +3237,10 @@ void UWeaponStateArchProjectile::FireProjectileWithShellAdjustedStats(const FWea
 	Projectile->SetupArcedLaunch(LaunchLocation, TargetLocation, ShellAdjustedData.ProjectileMovementSpeed,
 	                             ShellAdjustedData.Range, M_ArchSettings, M_WeaponVfx.LaunchAttenuation,
 	                             M_WeaponVfx.LaunchConcurrency);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		Projectile->NetNoteLaunch(ERTSNetShellKind::Arced);
+	}
 }
 
 
@@ -3528,6 +3299,10 @@ void UWeaponStateSplitterArchProjectile::InitSplitterArchProjectileWeapon(
 
 void UWeaponStateSplitterArchProjectile::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (not WeaponOwner)
 	{
 		return;
@@ -3538,6 +3313,10 @@ void UWeaponStateSplitterArchProjectile::FireWeaponSystem()
 
 void UWeaponStateSplitterArchProjectile::FireProjectile(const FVector& TargetLocationRaw)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	ASmallArmsProjectileManager* ProjectileManager = GetProjectileManager();
 	if (not ProjectileManager)
 	{
@@ -3573,6 +3352,14 @@ void UWeaponStateSplitterArchProjectile::FireProjectile(const FVector& TargetLoc
 
 	constexpr float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	constexpr float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(
 		ShellAdjustedData.ArmorPen * PenFluxFactorLow,
 		ShellAdjustedData.ArmorPen * PenFluxFactorHigh);
@@ -3619,6 +3406,10 @@ void UWeaponStateSplitterArchProjectile::FireProjectile(const FVector& TargetLoc
 		M_SplitterSettings.ArchSettings,
 		M_WeaponVfx.LaunchAttenuation,
 		M_WeaponVfx.LaunchConcurrency);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		SpawnedProjectile->NetNoteLaunch(ERTSNetShellKind::Arced);
+	}
 
 	const float TimeToApex = CalculateArcTimeToApex(LaunchLocation, TargetLocation);
 	if (TimeToApex <= KINDA_SMALL_NUMBER)
@@ -3840,6 +3631,10 @@ void UWeaponStateSplitterArchProjectile::LaunchSplitProjectile(const FWeaponData
                                                                const FVector& LaunchLocation,
                                                                const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	const FVector LaunchDirection = (TargetLocation - LaunchLocation).GetSafeNormal();
 	if (LaunchDirection.IsNearlyZero())
 	{
@@ -3854,6 +3649,14 @@ void UWeaponStateSplitterArchProjectile::LaunchSplitProjectile(const FWeaponData
 
 	constexpr float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	constexpr float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(
 		SplitProjectileData.ArmorPen * PenFluxFactorLow,
 		SplitProjectileData.ArmorPen * PenFluxFactorHigh);
@@ -3887,6 +3690,10 @@ void UWeaponStateSplitterArchProjectile::LaunchSplitProjectile(const FWeaponData
 		WeaponData.ShellType,
 		BuildValidIgnoredActorArray(),
 		SplitProjectileData.WeaponCalibre);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		SpawnedProjectile->NetNoteLaunch(ERTSNetShellKind::Splitter);
+	}
 }
 
 void UWeaponStateRocketProjectile::InitRocketProjectileWeapon(
@@ -4139,6 +3946,10 @@ void UWeaponStateRocketProjectile::OnReloadFinished_PostReload()
 
 void UWeaponStateRocketProjectile::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (WeaponOwner)
 	{
 		FireProjectile(WeaponOwner->GetTargetLocation(WeaponIndex));
@@ -4160,7 +3971,11 @@ void UWeaponStateRocketProjectile::CreateLaunchVfx(
 		return;
 	}
 
-	const FRocketLaunchSocketData LaunchData = GetRocketLaunchSocketData(false);
+	const FRocketLaunchSocketData LaunchData = GetRocketLaunchSocketData(bM_NetClient);
+	if (bM_NetClient)
+	{
+		HideAttachedRocketInstanceForSocket(LaunchData.SocketName);
+	}
 
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
@@ -4236,6 +4051,10 @@ UWeaponStateRocketProjectile::GetRocketLaunchSocketData(const bool bAdvanceSocke
 
 void UWeaponStateRocketProjectile::FireProjectile(const FVector& TargetLocationRaw)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	ASmallArmsProjectileManager* ProjectileManager = GetProjectileManager();
 	if (not ProjectileManager)
 	{
@@ -4294,8 +4113,20 @@ void UWeaponStateRocketProjectile::FireProjectileWithShellAdjustedStats(const FW
                                                                         const FRotator& LaunchRotation,
                                                                         const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	constexpr float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	constexpr float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(ShellAdjustedData.ArmorPen * PenFluxFactorLow,
 	                                                       ShellAdjustedData.ArmorPen * PenFluxFactorHigh);
 	const float PenMaxRangeAdjustedWithGameFlux = FMath::RandRange(
@@ -4326,6 +4157,10 @@ void UWeaponStateRocketProjectile::FireProjectileWithShellAdjustedStats(const FW
 
 	Projectile->SetupRocketSwingLaunch(LaunchLocation, TargetLocation, ShellAdjustedData.ProjectileMovementSpeed,
 	                                   M_RocketSettings);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		Projectile->NetNoteLaunch(ERTSNetShellKind::RocketSwing);
+	}
 
 	if (M_RocketSettings.RocketMesh)
 	{
@@ -4373,6 +4208,10 @@ void UWeaponStateHomingMissile::InitHomingMissileWeapon(
 
 void UWeaponStateHomingMissile::FireProjectile(const FVector& TargetLocationRaw)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	ASmallArmsProjectileManager* ProjectileManager = GetProjectileManager();
 	if (not ProjectileManager)
 	{
@@ -4422,8 +4261,20 @@ void UWeaponStateHomingMissile::FireProjectileWithShellAdjustedStats(const FWeap
                                                                      const FVector& TargetLocation,
                                                                      AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	constexpr float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	constexpr float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(ShellAdjustedData.ArmorPen * PenFluxFactorLow,
 	                                                       ShellAdjustedData.ArmorPen * PenFluxFactorHigh);
 	const float PenMaxRangeAdjustedWithGameFlux = FMath::RandRange(
@@ -4452,6 +4303,10 @@ void UWeaponStateHomingMissile::FireProjectileWithShellAdjustedStats(const FWeap
 		TargetLocation,
 		ShellAdjustedData.ProjectileMovementSpeed,
 		M_HomingMissileSettings);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		Projectile->NetNoteLaunch(ERTSNetShellKind::Homing);
+	}
 	if (M_HomingMissileSettings.RocketSettings.RocketMesh)
 	{
 		Projectile->SetupAttachedRocketMesh(M_HomingMissileSettings.RocketSettings.RocketMesh);
@@ -4509,6 +4364,10 @@ void URailRocketWeaponState::CreateLaunchVfx(
 
 void URailRocketWeaponState::FireProjectile(const FVector& TargetLocationRaw)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	// Consumed up front so an aborted shot never hands its launch effect to the next rocket.
 	const bool bLaunchVfxAlreadyCreated = bM_HasLaunchVfxForNextRocket;
 	bM_HasLaunchVfxForNextRocket = false;
@@ -4573,8 +4432,20 @@ void URailRocketWeaponState::FireRailRocketWithShellAdjustedStats(const FWeaponD
                                                                   const FRocketLaunchSocketData& LaunchData,
                                                                   const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	constexpr float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	constexpr float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(ShellAdjustedData.ArmorPen * PenFluxFactorLow,
 	                                                       ShellAdjustedData.ArmorPen * PenFluxFactorHigh);
 	const float PenMaxRangeAdjustedWithGameFlux = FMath::RandRange(
@@ -4607,6 +4478,10 @@ void URailRocketWeaponState::FireRailRocketWithShellAdjustedStats(const FWeaponD
 		TargetLocation,
 		ShellAdjustedData.ProjectileMovementSpeed,
 		M_RailRocketSettings);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		Projectile->NetNoteLaunch(ERTSNetShellKind::RailRocket);
+	}
 
 	if (M_RocketSettings.RocketMesh)
 	{
@@ -4666,6 +4541,10 @@ void UVerticalRocketWeaponState::InitVerticalRocketWeapon(
 
 void UVerticalRocketWeaponState::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (not WeaponOwner)
 	{
 		return;
@@ -4684,7 +4563,11 @@ void UVerticalRocketWeaponState::CreateLaunchVfx(
 		return;
 	}
 
-	const FVerticalRocketLaunchSocketData LaunchData = GetVerticalRocketLaunchSocketData(false);
+	const FVerticalRocketLaunchSocketData LaunchData = GetVerticalRocketLaunchSocketData(bM_NetClient);
+	if (bM_NetClient && LaunchData.HiddenInstanceIndex != INDEX_NONE && GetIsValidAttachedRocketInstances())
+	{
+		M_AttachedRocketInstances->SetInstanceHidden(LaunchData.HiddenInstanceIndex, true);
+	}
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
 		UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(World, M_WeaponVfx.LaunchSound, LaunchData.LaunchLocation,
@@ -4871,6 +4754,10 @@ UVerticalRocketWeaponState::GetVerticalRocketLaunchSocketData(
 
 void UVerticalRocketWeaponState::FireProjectile(const FVector& TargetLocationRaw)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	ASmallArmsProjectileManager* ProjectileManager = GetProjectileManager();
 	if (not ProjectileManager)
 	{
@@ -4952,8 +4839,20 @@ void UVerticalRocketWeaponState::FireProjectileWithShellAdjustedStats(const FWea
                                                                       const FVerticalRocketLaunchSocketData& LaunchData,
                                                                       const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	const float PenFluxFactorHigh = 1 + DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
 	const float PenFluxFactorLow = 1 - DeveloperSettings::GameBalance::Weapons::ArmorPenFluxPercentage / 100;
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+#if RTS_WITH_MAP_TESTS
+		FRTSNetSmokeFight::Counter(TEXT("gameplay_rolls"), 1);
+#endif
+	}
+#endif
 	const float PenAdjustedWithGameFlux = FMath::RandRange(ShellAdjustedData.ArmorPen * PenFluxFactorLow,
 	                                                       ShellAdjustedData.ArmorPen * PenFluxFactorHigh);
 	const float PenMaxRangeAdjustedWithGameFlux = FMath::RandRange(
@@ -5012,6 +4911,10 @@ void UVerticalRocketWeaponState::FireProjectileWithShellAdjustedStats(const FWea
 		TargetLocation,
 		ShellAdjustedData.ProjectileMovementSpeed,
 		M_VerticalRocketSettings);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		Projectile->NetNoteLaunch(ERTSNetShellKind::Vertical);
+	}
 
 	if (M_VerticalRocketSettings.RocketMesh)
 	{

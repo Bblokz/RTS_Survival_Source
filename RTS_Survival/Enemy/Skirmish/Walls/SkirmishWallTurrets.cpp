@@ -1,4 +1,5 @@
 #include "SkirmishWallComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "AI/Navigation/NavigationTypes.h"
 #include "Sound/SoundAttenuation.h"
@@ -290,7 +291,10 @@ bool USkirmishWallComponent::InstallTurret(FSkirmishWallPieceState& Piece, const
 		return false;
 	}
 	AddTurretFooting(Mount, M_Turrets);
-	Turret->SetAutoEngageTargets(false);
+	if (not FRTSNetRole::GetIsConnectedClient(*Turret))
+	{
+		Turret->SetAutoEngageTargets(false);
+	}
 	Mount.Turret = Turret;
 	Mount.bInstalled = true;
 	Mount.bReplacing = false;

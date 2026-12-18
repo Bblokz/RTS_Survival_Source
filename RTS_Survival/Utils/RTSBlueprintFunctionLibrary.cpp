@@ -1,16 +1,16 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "RTSBlueprintFunctionLibrary.h"
+#include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleMountLayouts.h"
 
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
 #include "Kismet/GameplayStatics.h"
-#include "RTS_Statics/RTS_Statics.h"
-#include "RTS_Statics/SubSystems/DecalManagerSubsystem/DecalManagerSubsystem.h"
-#include "RTS_Statics/SubSystems/ExplosionManagerSubsystem/ExplosionManagerSubsystem.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/RTS_Statics/SubSystems/DecalManagerSubsystem/DecalManagerSubsystem.h"
+#include "RTS_Survival/Utils/RTS_Statics/SubSystems/ExplosionManagerSubsystem/ExplosionManagerSubsystem.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/CardSystem/CardUI/NomadLayoutWidget/NomadicLayoutBuilding/NomadicLayoutBuildingType.h"
@@ -1137,46 +1137,7 @@ void URTSBlueprintFunctionLibrary::PickRandomActor(TArray<AActor*>& ActorArray, 
 	}
 }
 
-void URTSBlueprintFunctionLibrary::DestroyAllTankMastersInRange(
-	const FVector& Origin,
-	float Range,
-	const UObject* WorldContext)
-{
-	if (!WorldContext)
-	{
-		return;
-	}
-
-	UWorld* World = WorldContext->GetWorld();
-	if (!World)
-	{
-		return;
-	}
-	// A client removes no unit by itself.
-	if (FRTSNetRole::GetIsConnectedClient(World))
-	{
-		return;
-	}
-
-	TArray<AActor*> FoundActors;
-	UGameplayStatics::GetAllActorsOfClass(World, ATankMaster::StaticClass(), FoundActors);
-
-	const float RangeSq = FMath::Square(Range);
-
-	for (AActor* Actor : FoundActors)
-	{
-		if (ATankMaster* Tank = Cast<ATankMaster>(Actor))
-		{
-			float DistSq = FVector::DistSquared(Tank->GetActorLocation(), Origin);
-			if (DistSq <= RangeSq)
-			{
-				// This will mark the actor for destruction at the end of this frame
-				Tank->Destroy();
-			}
-		}
-	}
-}
-
+#include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary_DestroyAllTankMastersInRange.inl"
 void URTSBlueprintFunctionLibrary::DestroyAllBxpsInRange(
 	const FVector& Origin,
 	float Range,

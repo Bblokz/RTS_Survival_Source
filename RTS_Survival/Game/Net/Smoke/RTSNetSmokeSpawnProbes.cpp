@@ -1,9 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetSmokeSpawnProbes.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSpawnProbes.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokePools.h"
 #include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
 
-#include "RTSNetSmokeCopyScope.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeCopyScope.h"
 
 #if RTS_WITH_MAP_TESTS
 
@@ -11,7 +12,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
-#include "RTSNetSmokeWorldReader.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeWorldReader.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
@@ -523,6 +524,8 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 
 	TMap<FString, int32> SpawnedPerClass;
 	int32 PoolCrystals = 0;
+	const AActor* const DrivePool = GetClientDrivePool(World);
+	int32 SmokeDrivePools = 0;
 	int32 SpawnedByItself = 0;
 	TMap<FString, int32> MapRulePerClass;
 	int32 LocalByDesign = 0;
@@ -562,6 +565,11 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 		const AActor& Carrier = FRTSNetSmokeCopyScope::GetCarrierOfActor(*Actor);
 		if (GetActorOrigin(*Actor) != EActorOrigin::Local)
 		{
+			continue;
+		}
+		if (Actor == DrivePool)
+		{
+			++SmokeDrivePools;
 			continue;
 		}
 		if (Actor->ActorHasTag(FRTSNetPoolSlots::CrystalTag()))
@@ -616,6 +624,7 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 		TEXT(" host_driven_puppets=%d parts_they_carry=%d spawned_by_puppet_code=%d"), HostDrivenPuppets,
 		HostDrivenPuppetParts, SpawnedByPuppetCode);
 	OutResults.Last().Details += FString::Printf(TEXT(" pool_crystals=%d host_driven_copies_and_parts=%d spawned_by_copy_code=%d"), PoolCrystals, HostDrivenCopyActors, SpawnedByCopyCode);
+	OutResults.Last().Details += FString::Printf(TEXT(" smoke_only_NetSmokeRadixitePool=%d"), SmokeDrivePools);
 
 	// A soldier a squad holds is judged by where it came from: the host's soldiers under a client's squad are
 	// no spawn of the client. A held soldier of the client's own is in the world and counted above.

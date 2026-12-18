@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SonnengewehrBeam.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Sonnengewehr/SonnengewehrBeam.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
@@ -479,6 +481,10 @@ void ASonnengewehrBeam::UpdateScorch(const float Glow) const
 
 void ASonnengewehrBeam::TickDamage(const float DeltaSeconds, const bool bForce)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	M_SecondsSinceDamageTick += DeltaSeconds;
 	if (not bForce && M_SecondsSinceDamageTick < M_Settings.DamageIntervalSeconds)
 	{

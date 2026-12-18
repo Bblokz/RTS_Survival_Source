@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_Barrage.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Barrage/GA_Barrage.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -11,6 +13,10 @@
 
 void UGA_Barrage::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 	// A barrage that is still firing keeps firing: every execution is its own run.
 	if (HasCachedProjectileManager())
@@ -119,6 +125,10 @@ bool UGA_Barrage::GetIsValidProjectileManager() const
 
 void UGA_Barrage::StartBarrage(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (M_BarrageSettings.AmountShells <= 0)
 	{
 		BroadcastBarrageFinishedIfNeeded();
@@ -145,6 +155,10 @@ UGA_Barrage::FBarrageRun* UGA_Barrage::FindRun(const int32 RunId)
 
 void UGA_Barrage::FireNextBurst(const int32 RunId)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const FBarrageRun* Run = FindRun(RunId);
 	if (Run == nullptr)
 	{
@@ -175,10 +189,18 @@ void UGA_Barrage::FireNextBurst(const int32 RunId)
 
 void UGA_Barrage::FireSingleShell(const int32 RunId)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	FBarrageRun* Run = FindRun(RunId);
 	if (Run == nullptr)
 	{
 		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && M_BarrageSettings.bUseOffMapLaunchSound)
+	{
+		NetNoteCast(Run->TargetLocation, {}, 2);
 	}
 	PlayOffMapLaunchSoundIfRequested();
 
@@ -196,6 +218,10 @@ void UGA_Barrage::FireSingleShell(const int32 RunId)
 
 void UGA_Barrage::LaunchSingleShell(const int32 RunId)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const FBarrageRun* Run = FindRun(RunId);
 	if (Run == nullptr)
 	{
@@ -232,6 +258,10 @@ void UGA_Barrage::LaunchSingleShell(const int32 RunId)
 		Flight,
 		GetOwningPlayer(),
 		ActorsToIgnore);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		Projectile->NetNoteLaunch(ERTSNetShellKind::Barrage, nullptr, uint8(GetAbilityType()));
+	}
 	NotifyShellLaunchFinished(RunId);
 }
 
@@ -286,6 +316,10 @@ bool UGA_Barrage::GetShouldDelayShellLaunchForOffMapSound() const
 
 void UGA_Barrage::ScheduleDelayedShellLaunch(const int32 RunId)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	FBarrageRun* Run = FindRun(RunId);
 	if (not IsValid(World) || Run == nullptr)
@@ -481,4 +515,16 @@ void UGA_Barrage::ClearAllRunTimers()
 bool UGA_Barrage::HasCachedProjectileManager() const
 {
 	return M_ProjectileManager.Get() != nullptr;
+}
+
+void UGA_Barrage::NetCopy_Shell(AProjectile& Shell, const FRTSNetShellLaunch& Launch) const
+{
+	FWeaponData Data = M_WeaponData;
+	Data.WeaponCalibre = Launch.Extra[4];
+	Data.ShellType = EWeaponShellType(Launch.ShellType);
+	FProjectileVfxSettings Settings = M_BarrageSettings.ProjectileVfxSettings;
+	Settings.ShellType = Data.ShellType;
+	Settings.WeaponCaliber = Data.WeaponCalibre;
+	Settings.ProjectileNiagaraSystem = EProjectileNiagaraSystem::TankShell;
+	Shell.NetCopy_Barrage(Data, BuildWeaponVfxForShellLaunch(), Settings);
 }

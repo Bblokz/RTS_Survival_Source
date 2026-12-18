@@ -1,4 +1,5 @@
-#include "WreckTurretTossComponent.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckTurretTossComponent.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRolls.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Sound/SoundCue.h"
@@ -150,25 +151,25 @@ FVector UWreckTurretTossComponent::GetTurretRingLocation() const
 
 void UWreckTurretTossComponent::LaunchTurret(UWreckPartFlightComponent& TurretFlight) const
 {
-	const float UpSpeed = FMath::FRandRange(M_Settings.UpSpeedRange.X, M_Settings.UpSpeedRange.Y)
+	const float UpSpeed = WreckRolls::FRandRange(M_Settings.UpSpeedRange.X, M_Settings.UpSpeedRange.Y)
 		* M_Settings.LaunchSpeedScale;
-	const float SideSpeed = FMath::FRandRange(M_Settings.SideSpeedRange.X, M_Settings.SideSpeedRange.Y)
+	const float SideSpeed = WreckRolls::FRandRange(M_Settings.SideSpeedRange.X, M_Settings.SideSpeedRange.Y)
 		* M_Settings.LaunchSpeedScale;
-	const float SpinSpeed = FMath::FRandRange(M_Settings.SpinDegreesRange.X, M_Settings.SpinDegreesRange.Y);
+	const float SpinSpeed = WreckRolls::FRandRange(M_Settings.SpinDegreesRange.X, M_Settings.SpinDegreesRange.Y);
 	// A blast throws the turret away from itself, give or take a little; a cook-off throws it anywhere.
 	constexpr float ForcedDirectionJitterDegrees = 20.f;
 	const FVector SideDirection = M_Settings.ForcedSideDirection.IsNearlyZero()
-		                              ? FRotator(0.f, FMath::FRandRange(
+		                              ? FRotator(0.f, WreckRolls::FRandRange(
 			                                         0.f, WreckTurretTossConstants::FullCircleDegrees), 0.f).Vector()
 		                              : M_Settings.ForcedSideDirection.GetSafeNormal2D().RotateAngleAxis(
-			                              FMath::FRandRange(-ForcedDirectionJitterDegrees,
+			                              WreckRolls::FRandRange(-ForcedDirectionJitterDegrees,
 			                                                ForcedDirectionJitterDegrees), FVector::UpVector);
 
 	// Setting velocities directly keeps the arc the same for a light Panzer II turret and a heavy Tiger turret.
 	const FVector LaunchVelocity = SideDirection * SideSpeed + FVector::UpVector * UpSpeed;
 	// Tumble over the direction of travel, with some randomness so turrets also corkscrew.
 	const FVector TumbleAxis = (FVector::CrossProduct(FVector::UpVector, SideDirection)
-		+ FMath::VRand() * WreckTurretTossConstants::TumbleAxisRandomness).GetSafeNormal();
+		+ WreckRolls::VRand() * WreckTurretTossConstants::TumbleAxisRandomness).GetSafeNormal();
 	TurretFlight.Launch(LaunchVelocity, TumbleAxis * SpinSpeed);
 	UE_LOG(LogWreckTurretToss, Verbose, TEXT("Turret launched on %s: forced=%d direction=%s speed scale %.2f"),
 	       *GetNameSafe(GetOwner()), M_Settings.ForcedSideDirection.IsNearlyZero() ? 0 : 1,

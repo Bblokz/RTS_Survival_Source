@@ -1,27 +1,80 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeScaleDrive.h"
 #include "Engine/GameInstance.h"
+#include "Components/ActorComponent.h"
 #include "Misc/CommandLine.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 
-bool FRTSNetHostEvents::Enabled(const UWorld* World)
+bool FRTSNetHostEvents::Requested(const UWorld* World)
 {
 	if (not FRTSNetRole::GetIsNetworkedMatch(World))
 	{
 		return false;
 	}
-	static const bool bEnabled = not FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsOff"))
-		&& (FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsOn"))
-			|| FParse::Param(FCommandLine::Get(), TEXT("NetSmokeDriveEvents")));
+	static const bool bEnabled = not FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsOff"));
 	return bEnabled;
+}
+
+bool FRTSNetHostEvents::Enabled(const UWorld* World)
+{
+	if (not Requested(World))
+	{
+		return false;
+	}
+	if (not FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return Find(World) != nullptr;
+	}
+	const auto* const Table = FRTSNetMapIds::Get(World);
+	return Table && Table->bEventsActive;
 }
 
 FRTSNetHostEvents* FRTSNetHostEvents::Find(const UWorld* World)
 {
-	if (not Enabled(World) || FRTSNetRole::GetIsConnectedClient(World))
+	auto* const Host = Registry(World);
+	if (not Host)
+	{
+		return nullptr;
+	}
+	// Capture the pre-join baseline. Once a guest exists respect its mode.
+	bool bHasChannel = false;
+	for (const auto& Weak : Host->M_Channels)
+	{
+		const auto* const Channel = Weak.Get();
+		if (not Channel || Channel->GetWorld() != World)
+		{
+			continue;
+		}
+		bHasChannel = true;
+		if (Channel->bM_EventsEnabled && not Channel->bM_HasWireMismatch)
+		{
+			return Host;
+		}
+	}
+	return bHasChannel ? nullptr : Host;
+}
+
+bool FRTSNetHostEvents::HasReader(const UWorld* World) const
+{
+	for (const auto& Weak : M_Channels)
+	{
+		const auto* const Channel = Weak.Get();
+		if (Channel && Channel->GetWorld() == World && Channel->CanCollectEvents())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+FRTSNetHostEvents* FRTSNetHostEvents::Registry(const UWorld* World)
+{
+	if (not Requested(World) || FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return nullptr;
 	}
@@ -33,6 +86,40 @@ FRTSNetHostEvents* FRTSNetHostEvents::Find(const UWorld* World)
 void FRTSNetHostEvents::Attach(ARTSNetStateChannel& Channel)
 {
 	M_Channels.AddUnique(&Channel);
+}
+
+void FRTSNetHostEvents::HealthChanged(const UActorComponent& Health)
+{
+	const auto* const Host = Find(Health.GetWorld());
+	if (not Host)
+	{
+		return;
+	}
+	const AActor* const Actor = Health.GetOwner();
+	if (not IsValid(Actor))
+	{
+		return;
+	}
+	for (const auto& Weak : Host->M_Channels)
+	{
+		if (auto* const Channel = Weak.Get(); Channel && Channel->bM_EventsEnabled && not Channel->bM_HasWireMismatch)
+		{
+			Channel->M_StateSender.MarkChanged(Channel->EventAddress(*Actor), true);
+		}
+	}
+}
+
+bool FRTSNetHostEvents::HoldPawn(AActor& Actor) const
+{
+	for (const auto& Weak : M_Channels)
+	{
+		auto* const Channel = Weak.Get();
+		if (Channel && Channel->GetWorld() == Actor.GetWorld() && Channel->HoldDyingPawn(Actor))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void FRTSNetHostEvents::Detach(ARTSNetStateChannel& Channel)
@@ -57,7 +144,7 @@ FRTSNetAddress FRTSNetHostEvents::AddressOf(const AActor& Actor) const
 	for (const auto& Weak : M_Channels)
 	{
 		const auto* const Channel = Weak.Get();
-		if (Channel && Channel->GetWorld() == Actor.GetWorld())
+		if (Channel && Channel->bM_EventsEnabled && not Channel->bM_HasWireMismatch && Channel->GetWorld() == Actor.GetWorld())
 		{
 			return Channel->EventAddress(Actor);
 		}
@@ -68,6 +155,12 @@ FRTSNetAddress FRTSNetHostEvents::AddressOf(const AActor& Actor) const
 void FRTSNetHostEvents::Collect(const FRTSNetEvent& Event, const AActor* Actor, const FRTSNetAudibility& Sound,
                                 const uint8 Owner)
 {
+	#if RTS_WITH_MAP_TESTS
+	if (RTSNetSmoke::StandaloneFight())
+	{
+		UE_LOG(LogTemp, Error, TEXT("RTS_NET_SMOKE FIGHT_SP_COLLECT"));
+	}
+#endif
 	if (Actor != nullptr && not IsValid(Actor))
 	{
 		return;
@@ -89,8 +182,7 @@ bool FRTSNetEventFilter::Relevant(const FRTSNetEvent& Event, const FRTSNetAudibi
 		return true;
 	}
 	const uint64 Key = Event.Address.Key();
-	constexpr double ExitScale = 1.2;
-	const double Radius = Sound.RadiusCm * (M_Audible.Contains(Key) ? ExitScale : 1.0);
+	const double Radius = Sound.RadiusCm * (M_Audible.Contains(Key) ? FRTSNetAudibility::ExitScale : 1.0);
 	if (FMath::Min(FVector::DistSquared(*Ear, Sound.Origin), FVector::DistSquared(*Ear, Sound.Aim)) > Radius * Radius)
 	{
 		M_Audible.Remove(Key);

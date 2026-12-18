@@ -93,7 +93,7 @@ void UFowComp::OnFowVisibilityUpdated(const float Visibility)
 	using DeveloperSettings::GamePlay::FoW::VisibleEnoughToRevealEnemy;
 	using DeveloperSettings::GamePlay::FoW::VisibleEnoughToRevealPlayer;
 	AActor* FowOwner = GetOwner();
-	if (not IsValid(FowOwner))
+	if (not IsValid(FowOwner) || bM_Retired)
 	{
 		return;
 	}

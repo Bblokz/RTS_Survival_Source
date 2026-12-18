@@ -63,6 +63,7 @@ public:
 protected:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION()
 	void OnTriggerBeginOverlap(UPrimitiveComponent* OverlappedComponent,
@@ -75,7 +76,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Resource Pickup")
 	FResourcePickupSettings PickupSettings;
 
+public:
+	void NetCopy_Pickup(uint8 Player);
+	bool NetCopy_HoldPickup(uint32 Id);
 private:
+
 	UPROPERTY()
 	TObjectPtr<UPrimitiveComponent> M_TriggerCircle = nullptr;
 
@@ -88,11 +93,13 @@ private:
 	UPROPERTY()
 	bool bM_HasBeenCollected = false;
 
+	uint32 M_NetRemovedId = 0;
+
 	void PostInitialize_SetupTriggerCircle();
 	void BeginPlay_CachePlayerResourceManager();
 	void BeginPlay_CacheAnimatedTextManager();
 
-	void HandlePickupByPlayerUnit(AActor& OverlappingActor);
+	void HandlePickupByPlayerUnit(int32 Player);
 	bool GrantResourcesToPlayer() const;
 	void PlayPickupSoundAtActorLocation() const;
 	void SpawnPickupNiagaraAtActorLocation() const;

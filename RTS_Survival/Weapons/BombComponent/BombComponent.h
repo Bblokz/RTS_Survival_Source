@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "BombBayData/BombBayData.h"
+#include "RTS_Survival/Weapons/BombComponent/BombBayData/BombBayData.h"
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/GameUI/Healthbar/AmmoHealthBar/AmmoHpBarTrackerState/FAmmoHpBarTrackerState.h"
 #include "RTS_Survival/GameUI/Healthbar/BombHpBarTrackerState/BombHpBarTrackerState.h"
@@ -26,6 +26,7 @@ class UBombComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	ABombActor* NetCopy_Release(const struct FRTSNetShellLaunch& Launch, float Late);
 	// Sets default values for this component's properties
 	UBombComponent();
 

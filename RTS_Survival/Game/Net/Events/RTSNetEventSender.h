@@ -2,13 +2,18 @@
 
 #pragma once
 
-#include "RTSNetEventWire.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 #include "RTS_Survival/Game/Net/State/RTSNetAckWindow.h"
 
 struct FRTSNetEventStats
 {
 	int64 Bytes[uint8(ERTSNetEventType::Count)] = {};
+	int64 Entries[uint8(ERTSNetEventType::Count)] = {};
 	int64 BudgetBytes = 0;
+	int64 BurstCopyBytes = 0;
+	double PollSeconds = 0.;
+	double UnitSeconds = 0.;
+	double SquadSeconds = 0.;
 	int64 Expired = 0;
 	int64 Resends = 0;
 	int64 Resets = 0;
@@ -38,6 +43,7 @@ public:
 
 	bool Add(FRTSNetEvent Event);
 	void BeginFrame(const FRTSNetEventFrame& Frame);
+	uint8 BatchGeneration(ERTSNetPriority Priority) const;
 	/**
 	 * @brief Fill an already numbered batch with one priority.
 	 * @param Priority Pass relative to movement and LW.
@@ -49,9 +55,13 @@ public:
 	void ReleaseBatchSlot(uint16 Number);
 	void NoteBatchesAcked(const FRTSNetAckedBatches& Acked);
 	bool NeedsReset() const;
-	void Reset();
+	void Reset(bool bKeepDeaths = false);
+	void RequestReset() { bM_Reset = not bM_DrainingDeaths; }
 	int32 Waiting() const;
+	bool HasPending() const { return not M_Pending.IsEmpty(); }
 	FRTSNetEventStats Stats;
+	TArray<FRTSNetEvent> DeliveredFacets;
+	TArray<FRTSNetEvent> ExpiredFacets;
 
 private:
 	struct FPending
@@ -87,4 +97,5 @@ private:
 	uint32 M_FirstSerial = 0;
 	int32 M_Assured = 0;
 	bool bM_Reset = false;
+	bool bM_DrainingDeaths = false;
 };

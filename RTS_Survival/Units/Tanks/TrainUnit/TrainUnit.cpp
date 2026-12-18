@@ -1,4 +1,5 @@
-#include "TrainUnit.h"
+#include "RTS_Survival/Units/Tanks/TrainUnit/TrainUnit.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/MeshComponent.h"
 #include "Components/SplineComponent.h"
@@ -138,6 +139,10 @@ void ATrainUnit::Tick(float DeltaSeconds)
 
 void ATrainUnit::ExecuteMoveCommand(const FVector MoveToLocation)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	SetTurretsToAutoEngage(true);
 	bM_IsReversing = false;
 	bM_LastMoveCommandWasReverse = false;
@@ -164,6 +169,10 @@ void ATrainUnit::TerminateMoveCommand()
 
 void ATrainUnit::ExecuteReverseCommand(const FVector ReverseToLocation)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	SetTurretsToAutoEngage(true);
 	bM_IsReversing = true;
 	bM_LastMoveCommandWasReverse = true;
@@ -190,6 +199,10 @@ void ATrainUnit::TerminateReverseCommand()
 
 void ATrainUnit::ExecuteStopCommand()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	SetTurretsToAutoEngage(false);
 	if (not GetIsValidTrainSplineMovementComponent())
 	{
@@ -201,6 +214,10 @@ void ATrainUnit::ExecuteStopCommand()
 
 void ATrainUnit::ExecuteAttackCommand(AActor* Target)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	Super::ExecuteAttackCommand(Target);
 }
 
@@ -258,6 +275,10 @@ void ATrainUnit::OnUnitIdleAndNoNewCommands()
 
 void ATrainUnit::UnitDies(const ERTSDeathType DeathType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsUnitAlive())
 	{
 		return;

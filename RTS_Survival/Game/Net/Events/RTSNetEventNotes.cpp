@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Misc/CommandLine.h"
 
@@ -62,16 +62,27 @@ void FRTSNetEventNotes::CollectTraceBurst(FRTSNetHostEvents& Host, const UWeapon
 	const FVector Origin = Source.Owner->GetActorLocation();
 	FRTSNetEvent Event;
 	FRTSNetEventBytes Writer(Event);
-	Writer.Put(Source.Weapon);
+	const bool bAnchor = NumRounds > 0 && Source.bHiddenSoldier;
+	Writer.Put(Source.Weapon | (bAnchor ? RTSNetBurst::HiddenMount : 0)
+		| (NumRounds == 0 ? RTSNetBurst::Stop : 0) | (Source.Revision ? RTSNetBurst::HasRevision : 0));
+	if (bAnchor && not Writer.Point(Origin))
+	{
+		return;
+	}
+	if (Source.Revision)
+	{
+		Writer.Put(Source.Revision, sizeof(Source.Revision));
+	}
 	Writer.Put(NumRounds);
 	if (NumRounds > 1)
 	{
 		constexpr float StepSeconds = 0.005f;
 		Writer.Put(FMath::RoundToInt(RoundIntervalSeconds / StepSeconds));
 	}
-	if (Writer.Put(FRTSNetEventWire::Aim(AimPoint - Origin), 4))
+	const FVector Endpoint = NumRounds == 0 ? Origin : AimPoint;
+	if (Writer.Put(FRTSNetEventWire::Aim(Endpoint - Origin), 4))
 	{
-		Host.Collect(Event, Source.Owner, FRTSNetAudibility{Origin, AimPoint, Source.RadiusCm});
+		Host.Collect(Event, Source.Owner, FRTSNetAudibility{Origin, Endpoint, Source.RadiusCm});
 	}
 }
 
@@ -316,4 +327,22 @@ void FRTSNetEventNotes::NoteCrewEscape(const AActor& Source, const AActor& Squad
 	Writer.Put(Seed, 2);
 	Writer.Put(Survivors);
 	Host->Collect(Event, &Source);
+}
+
+void FRTSNetEventNotes::NoteDrop(UWorld* World, const FVector& Start, const FVector& Ground, const uint8 Ability)
+{
+	auto* const Host = FRTSNetHostEvents::Find(World);
+	if (not Host)
+	{
+		return;
+	}
+	FRTSNetEvent Event;
+	Event.Type = ERTSNetEventType::OneShot;
+	FRTSNetEventBytes Writer(Event);
+	Writer.Put(uint8(ERTSNetOneShot::Drop));
+	Writer.Put(Ability);
+	if (Writer.Point(Start) && Writer.Point(Ground))
+	{
+		Host->Collect(Event);
+	}
 }

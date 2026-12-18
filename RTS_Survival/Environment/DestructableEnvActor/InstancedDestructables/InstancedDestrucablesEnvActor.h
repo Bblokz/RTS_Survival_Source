@@ -21,6 +21,7 @@ class USoundConcurrency;
 // non destroyed instances still have collision on them. 
 // Keeps track of the spawned instances at post initialize components; expects all instances to be spawned in the constructor.
 // Creates destroyed instances on the same transform as the intact instance that has no health left.
+/** @brief Place with a fixed instance order so each break addresses the same mesh on both peers. */
 UCLASS()
 class AInstancedDestrucablesEnvActor : public ADestructableEnvActor
 {
@@ -86,6 +87,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	FVector FXOffset = FVector::ZeroVector;
 
+public:
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_ApplyBreak(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
+private:
+	mutable uint16 M_NetBreakVersion = 0;
+	mutable TArray<int32> M_NetDestroyed;
+	void NetNoteInstance(int32 Index) const;
 private:
 	// Keeps track of the health per instance.
 	TArray<float> M_Health;
@@ -97,7 +109,7 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> M_DestroyedMeshComponent;
 
 	/** @brief spawns a destroyed mesh instance on the transform of the regular instance that has no health left */
-	void OnInstanceDestroyed(int32 InstanceIndex) const;
+	void OnInstanceDestroyed(int32 InstanceIndex, bool bEffects = true) const;
 
 	// loads the destroyed mesh and sets it on the destroyed mesh component.
 	void AsyncLoadDestroyedMesh();

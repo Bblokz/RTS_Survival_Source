@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_AircraftBombing.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftBombing/GA_AircraftBombing.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "TimerManager.h"
 #include "Engine/AssetManager.h"
@@ -12,6 +13,10 @@
 
 void UGA_AircraftBombing::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 
 	if (not GetIsValidGlobalAbilityManager())

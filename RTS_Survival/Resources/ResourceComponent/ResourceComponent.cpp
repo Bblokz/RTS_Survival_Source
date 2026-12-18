@@ -1,7 +1,9 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "ResourceComponent.h"
+#include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSubsystem.h"
 
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -135,12 +137,20 @@ void UResourceComponent::ApplyFieldAmountBonus()
 
 int32 UResourceComponent::HarvestResource(const int32 MaxAmountHarvesterCapacity, const int32 YieldMultiplier)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 0;
+	}
 	if (StillContainsResources())
 	{
 		// The standard yield of one cut, capped by what the harvester can store and by what is left.
 		const int32 StandardYield = AmountPerHarvest * FMath::Max(1, YieldMultiplier);
 		const int32 AmountHarvested = FMath::Max(0, FMath::Min3(StandardYield, MaxAmountHarvesterCapacity, TotalAmount));
 		TotalAmount -= AmountHarvested;
+		if (RTSWorldEvent::IsHost(GetWorld()))
+		{
+			NetNoteAmount();
+		}
 		// Before the owner callbacks: an empty resource collapses there, and its chunks must be current first.
 		OnAmountChanged.Broadcast();
 		if (M_ResourceOwner && IsValid(M_ResourceOwner.GetObject()))
@@ -574,6 +584,11 @@ void UResourceComponent::BeginPlay()
 		RTSFunctionLibrary::ReportNullErrorInitialisation(this, "Owner",
 		                                                  "BeginPlay");
 		bIsInitialised = false;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_CachedOwnerLocation = GetOwnerLocation(FVector::ZeroVector);
+		return;
 	}
 	if (bIsInitialised)
 	{

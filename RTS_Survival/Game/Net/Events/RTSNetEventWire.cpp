@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetEventWire.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 
 namespace RTSNetEventWirePrivate
 {
@@ -245,6 +245,21 @@ namespace RTSNetEventWirePrivate
 
 	bool ShellBody(FRTSNetEventBytes& Reader, ERTSNetEventType Type);
 
+	bool ReadBurstBody(FRTSNetEventBytes& Reader, const ERTSNetAddressKind Kind)
+	{
+		const uint8 Packed = uint8(Reader.Take());
+		if (RTSNetBurst::HasOrigin(Kind, Packed))
+		{
+			Reader.Skip(RTSNetBurst::OriginBytes);
+		}
+		if (Packed & RTSNetBurst::HasRevision)
+		{
+			Reader.Skip(sizeof(uint16));
+		}
+		const uint8 Rounds = uint8(Reader.Take());
+		return ((Packed & RTSNetBurst::Stop) ? Rounds == 0 : Rounds > 0) && Reader.Skip(Rounds > 1 ? 5 : 4);
+	}
+
 	bool Body(FRTSNetEventBytes& Reader, const FRTSNetEvent& Event)
 	{
 		FRTSNetAddress Squad;
@@ -252,9 +267,7 @@ namespace RTSNetEventWirePrivate
 		switch (Event.Type)
 		{
 		case ERTSNetEventType::TraceBurst:
-			Reader.Skip(1);
-			Flags = uint8(Reader.Take());
-			return Flags > 0 && Reader.Skip(Flags > 1 ? 5 : 4);
+			return ReadBurstBody(Reader, Event.Address.Kind);
 		case ERTSNetEventType::Death:
 			return Death(Reader, Event.Address.Kind);
 		case ERTSNetEventType::Break:
@@ -266,7 +279,10 @@ namespace RTSNetEventWirePrivate
 			Flags = uint8(Reader.Take());
 			return Flags < 8 && Reader.Skip(10 + ((Flags & 1) ? PointBytes : 0) + ((Flags >> 1) & 1));
 		case ERTSNetEventType::OneShot:
-			return Reader.Take() <= uint8(ERTSNetOneShot::CrashImpact) && Reader.Skip(8);
+		{
+			const auto Kind = ERTSNetOneShot(Reader.Take());
+			return Kind <= ERTSNetOneShot::CrashImpact && Reader.Skip(Kind == ERTSNetOneShot::Drop ? 15 : 8);
+		}
 		case ERTSNetEventType::PlayerNotice:
 			return Reader.Take() <= uint8(ERTSNetNoticeKind::Reward) && Reader.Skip(1);
 		case ERTSNetEventType::CrewEscape:
@@ -359,16 +375,18 @@ bool FRTSNetEventWire::Valid(const FRTSNetEvent& Event)
 
 bool FRTSNetEventWire::HasGeneration(const ERTSNetBatchEntryKind Kind)
 {
-	return Kind == ERTSNetBatchEntryKind::Events || Kind == ERTSNetBatchEntryKind::SoldierState;
+	return Kind == ERTSNetBatchEntryKind::Events || Kind == ERTSNetBatchEntryKind::SoldierState
+		|| Kind == ERTSNetBatchEntryKind::Look;
 }
 
 int32 FRTSNetEventWire::Write(const FRTSNetEvent& Event, const uint32 StampMs, uint8* Out)
 {
+	return Out && Valid(Event) ? WriteValidated(Event, StampMs, Out) : 0;
+}
+
+int32 FRTSNetEventWire::WriteValidated(const FRTSNetEvent& Event, const uint32 StampMs, uint8* Out)
+{
 	using namespace RTSNetEventWirePrivate;
-	if (Out == nullptr || not Valid(Event))
-	{
-		return 0;
-	}
 	int32 Count = 0;
 	if (Event.BatchKind() == ERTSNetBatchEntryKind::Events)
 	{
@@ -449,6 +467,7 @@ namespace RTSNetEventWirePrivate
 		{
 			return ERTSNetEventRead::Malformed;
 		}
+		Event.bSaturatedAge = Elapsed == MAX_uint16;
 		Event.StampMs -= Elapsed;
 		if (Event.Type == ERTSNetEventType::ShellLaunch)
 		{

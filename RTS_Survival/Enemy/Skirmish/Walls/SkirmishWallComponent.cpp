@@ -1,4 +1,4 @@
-#include "SkirmishWallComponent.h"
+#include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent.h"
 
 #include "Algo/MinElement.h"
 #include "Engine/World.h"
@@ -39,7 +39,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogSkirmishWalls, Log, All);
 
 const FName SkirmishWalls::WallPieceTag(TEXT("SkirmishWallPiece"));
 
-namespace
+namespace SkirmishWallComponentFilePrivate
 {
 	constexpr float WallThinkInterval = 2.f;
 	constexpr float WallReplanInterval = 8.f;
@@ -733,8 +733,8 @@ void USkirmishWallComponent::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("SkirmishWallGroupGap="), M_GroupJoinGap);
 	// Tests: the outer ring and its annexes come back for pictures of them.
 	bM_BuildBaseRing |= FParse::Param(FCommandLine::Get(), TEXT("SkirmishWallBaseRing"));
-	GetWorld()->GetTimerManager().SetTimer(M_ThinkTimer, this, &USkirmishWallComponent::Think, WallThinkInterval, true,
-	                                       WallThinkInterval);
+	GetWorld()->GetTimerManager().SetTimer(M_ThinkTimer, this, &USkirmishWallComponent::Think, SkirmishWallComponentFilePrivate::WallThinkInterval, true,
+	                                       SkirmishWallComponentFilePrivate::WallThinkInterval);
 }
 
 void USkirmishWallComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -764,7 +764,7 @@ void USkirmishWallComponent::Think()
 	}
 	if (Now >= M_NextReplanTime)
 	{
-		M_NextReplanTime = Now + WallReplanInterval;
+		M_NextReplanTime = Now + SkirmishWallComponentFilePrivate::WallReplanInterval;
 		// The keep first: the base ring contains it. The base ring plans the annexes.
 		ThinkKeepRing(*Controller);
 		ThinkBaseRing(*Controller);
@@ -822,14 +822,14 @@ void USkirmishWallComponent::ThinkKeepRing(const ASkirmishEnemyController& Contr
 	constexpr float GridYaw = 0.f;
 	FBox2D HQBox(ForceInit);
 	const FBox Bounds = HQ->GetComponentsBoundingBox(false);
-	Wall_AddBoxCorners(FTransform::Identity, FVector2D(Bounds.GetCenter()), FVector2D(Bounds.GetExtent()), GridYaw, HQBox);
+	SkirmishWallComponentFilePrivate::Wall_AddBoxCorners(FTransform::Identity, FVector2D(Bounds.GetCenter()), FVector2D(Bounds.GetExtent()), GridYaw, HQBox);
 	FSkirmishWallContain Contain;
 	Contain.Add(HQBox);
 	if (const TOptional<SkirmishSiteChecks::FTrainingExitPose> Exit = SkirmishSiteChecks::FindBuiltTrainingExit(*HQ))
 	{
 		const SkirmishSiteChecks::FExitLane Lane = SkirmishSiteChecks::MakeExitLane(Exit->Transform, Exit->bVehicle);
 		FBox2D LaneBox(ForceInit);
-		Wall_AddBoxCorners(Lane.ToTransform(0.0), FVector2D::ZeroVector, FVector2D(Lane.HalfLength, Lane.HalfWidth), GridYaw,
+		SkirmishWallComponentFilePrivate::Wall_AddBoxCorners(Lane.ToTransform(0.0), FVector2D::ZeroVector, FVector2D(Lane.HalfLength, Lane.HalfWidth), GridYaw,
 		                   LaneBox);
 		Contain.Add(LaneBox);
 	}
@@ -854,9 +854,9 @@ void USkirmishWallComponent::AddBuildingsOnKeepLine(const ASkirmishEnemyControll
 {
 	FSkirmishWallFootprints Footprints;
 	CollectFootprints(Controller, Footprints);
-	for (int32 Pass = 0; Pass < WallKeepAbsorbPasses; ++Pass)
+	for (int32 Pass = 0; Pass < SkirmishWallComponentFilePrivate::WallKeepAbsorbPasses; ++Pass)
 	{
-		const FBox2D Reach = InOutContain.Bounds.ExpandBy(M_KeepMargin + WallKeepLineReach);
+		const FBox2D Reach = InOutContain.Bounds.ExpandBy(M_KeepMargin + SkirmishWallComponentFilePrivate::WallKeepLineReach);
 		bool bGrew = false;
 		for (const FBox2D& Box : Footprints.Buildings)
 		{
@@ -879,21 +879,7 @@ int32 USkirmishWallComponent::GetConstructedBuildingCount(const ASkirmishEnemyCo
 	return IsValid(Construction) ? Construction->GetConstructedBuildingCount() : 0;
 }
 
-const AActor* USkirmishWallComponent::FindDeployedHQ(const ASkirmishEnemyController& Controller) const
-{
-	const int32 Player = Controller.GetControlledPlayer();
-	const FVector Home = Controller.GetActorLocation();
-	for (TActorIterator<ANomadicVehicle> Nomad(GetWorld()); Nomad; ++Nomad)
-	{
-		if (Nomad->GetNomadicStatus() == ENomadStatus::Building && FRTSPlayers::GetOwningPlayerOfActor(*Nomad) == Player
-			&& FVector::Dist2D(Nomad->GetActorLocation(), Home) < WallHomeRadius)
-		{
-			return *Nomad;
-		}
-	}
-	return nullptr;
-}
-
+#include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent_FindDeployedHQ.inl"
 bool USkirmishWallComponent::CollectFootprints(const ASkirmishEnemyController& Controller,
                                                FSkirmishWallFootprints& OutFootprints) const
 {
@@ -904,15 +890,15 @@ bool USkirmishWallComponent::CollectFootprints(const ASkirmishEnemyController& C
 	OutFootprints.CoreSeed += FVector2D(Home);
 	for (TActorIterator<ABuildingExpansion> Building(GetWorld()); Building; ++Building)
 	{
-		if (Wall_IsEnclosedBuilding(**Building, Player, Home))
+		if (SkirmishWallComponentFilePrivate::Wall_IsEnclosedBuilding(**Building, Player, Home))
 		{
-			OutFootprints.Buildings.Add(Wall_GetBuildingBox(**Building, GridYaw));
+			OutFootprints.Buildings.Add(SkirmishWallComponentFilePrivate::Wall_GetBuildingBox(**Building, GridYaw));
 		}
 	}
 	if (const AActor* HQ = FindDeployedHQ(Controller))
 	{
 		const FBox Bounds = HQ->GetComponentsBoundingBox(false);
-		Wall_AddBoxCorners(FTransform::Identity, FVector2D(Bounds.GetCenter()), FVector2D(Bounds.GetExtent()), GridYaw,
+		SkirmishWallComponentFilePrivate::Wall_AddBoxCorners(FTransform::Identity, FVector2D(Bounds.GetCenter()), FVector2D(Bounds.GetExtent()), GridYaw,
 		                   OutFootprints.CoreSeed);
 	}
 	// The keep stands inside the base ring with room to walk round it.
@@ -921,7 +907,7 @@ bool USkirmishWallComponent::CollectFootprints(const ASkirmishEnemyController& C
 		for (const FSkirmishWallBox& Box : SkirmishWallLayout::GetPieceBoxes(Piece.Plan))
 		{
 			const FTransform BoxTransform(FQuat(FVector::UpVector, FMath::Atan2(Box.AxisX.Y, Box.AxisX.X)), FVector(Box.Centre, 0.0));
-			Wall_AddBoxCorners(BoxTransform, FVector2D::ZeroVector, Box.HalfExtent, GridYaw, OutFootprints.CoreSeed);
+			SkirmishWallComponentFilePrivate::Wall_AddBoxCorners(BoxTransform, FVector2D::ZeroVector, Box.HalfExtent, GridYaw, OutFootprints.CoreSeed);
 		}
 	}
 	return not OutFootprints.Buildings.IsEmpty();
@@ -931,20 +917,20 @@ void USkirmishWallComponent::SplitCoreAndAnnexes(const ASkirmishEnemyController&
                                                  const FSkirmishWallFootprints& Footprints, FSkirmishWallContain& OutCore,
                                                  TArray<FSkirmishWallContain>& OutAnnexes) const
 {
-	TArray<FWallGroup> Groups;
+	TArray<SkirmishWallComponentFilePrivate::FWallGroup> Groups;
 	for (const FBox2D& Box : Footprints.Buildings)
 	{
-		FWallGroup& Group = Groups.AddDefaulted_GetRef();
+		SkirmishWallComponentFilePrivate::FWallGroup& Group = Groups.AddDefaulted_GetRef();
 		Group.Contain.Add(Box);
 		Group.Buildings = 1;
 	}
-	FWallGroup& Seed = Groups.AddDefaulted_GetRef();
+	SkirmishWallComponentFilePrivate::FWallGroup& Seed = Groups.AddDefaulted_GetRef();
 	Seed.Contain.Add(Footprints.CoreSeed);
 	Seed.bHasCoreSeed = true;
-	for (int32 Merge = 0; Merge < WallMaxGroupMerges && Wall_MergeOneGroupPair(Groups, M_GroupJoinGap); ++Merge)
+	for (int32 Merge = 0; Merge < SkirmishWallComponentFilePrivate::WallMaxGroupMerges && SkirmishWallComponentFilePrivate::Wall_MergeOneGroupPair(Groups, M_GroupJoinGap); ++Merge)
 	{
 	}
-	const int32 CoreIndex = Wall_FindCoreGroup(Groups);
+	const int32 CoreIndex = SkirmishWallComponentFilePrivate::Wall_FindCoreGroup(Groups);
 	OutCore = Groups[CoreIndex].Contain;
 	OutAnnexes.Reset();
 	for (int32 Index = 0; Index < Groups.Num(); ++Index)
@@ -954,7 +940,7 @@ void USkirmishWallComponent::SplitCoreAndAnnexes(const ASkirmishEnemyController&
 			OutAnnexes.Add(Groups[Index].Contain);
 		}
 	}
-	for (int32 Merge = 0; Merge < WallMaxGroupMerges; ++Merge)
+	for (int32 Merge = 0; Merge < SkirmishWallComponentFilePrivate::WallMaxGroupMerges; ++Merge)
 	{
 		if (not AbsorbCrowdingAnnex(Controller, OutCore, OutAnnexes) && not MergeCrowdedAnnexPair(Controller, OutCore, OutAnnexes))
 		{
@@ -977,7 +963,7 @@ bool USkirmishWallComponent::AbsorbCrowdingAnnex(const ASkirmishEnemyController&
 	const FBox2D BaseRect = GetPlannedBaseRect(Controller, InOutCore);
 	for (int32 Index = 0; Index < InOutAnnexes.Num(); ++Index)
 	{
-		if (Wall_GetBoxGap(GetPlannedAnnexRect(InOutAnnexes[Index], BaseRect.GetCenter()), BaseRect) < M_RingSpacing)
+		if (SkirmishWallComponentFilePrivate::Wall_GetBoxGap(GetPlannedAnnexRect(InOutAnnexes[Index], BaseRect.GetCenter()), BaseRect) < M_RingSpacing)
 		{
 			InOutCore.Add(InOutAnnexes[Index]);
 			InOutAnnexes.RemoveAtSwap(Index);
@@ -1000,7 +986,7 @@ bool USkirmishWallComponent::MergeCrowdedAnnexPair(const ASkirmishEnemyControlle
 	{
 		for (int32 Near = Index + 1; Near < Rects.Num(); ++Near)
 		{
-			if (Wall_GetBoxGap(Rects[Near], Rects[Index]) < M_RingSpacing)
+			if (SkirmishWallComponentFilePrivate::Wall_GetBoxGap(Rects[Near], Rects[Index]) < M_RingSpacing)
 			{
 				InOutAnnexes[Index].Add(InOutAnnexes[Near]);
 				InOutAnnexes.RemoveAtSwap(Near);
@@ -1070,7 +1056,7 @@ void USkirmishWallComponent::ThinkAnnexRings(const TArray<FSkirmishWallContain>&
 	}
 	for (int32 Index = M_Annexes.Num() - 1; Index >= 0; --Index)
 	{
-		if (Kept[Index] && Wall_IsAnnexToGiveUp(M_Annexes[Index]))
+		if (Kept[Index] && SkirmishWallComponentFilePrivate::Wall_IsAnnexToGiveUp(M_Annexes[Index]))
 		{
 			ClearRing(M_Annexes[Index], TEXT("annex_skip_blocked"));
 			M_Annexes.RemoveAt(Index);
@@ -1095,7 +1081,7 @@ void USkirmishWallComponent::ThinkAnnexRings(const TArray<FSkirmishWallContain>&
 		// The annex's front gate looks toward its harvested field, else toward the base ring; the back gate opposite.
 		const int32 Blocked = PlanFirstRing(Annex, GetAnnexFrontDirection(Group.Bounds), Group, ESkirmishWallRingStyle::Annex,
 		                                    M_AnnexMargin);
-		if (Blocked > WallAnnexMaxBlockedShare * Annex.Pieces.Num())
+		if (Blocked > SkirmishWallComponentFilePrivate::WallAnnexMaxBlockedShare * Annex.Pieces.Num())
 		{
 			// Retried only once its buildings spread beyond this box.
 			ClearRing(Annex, TEXT("annex_skip_blocked"));
@@ -1193,15 +1179,15 @@ int32 USkirmishWallComponent::ImproveOutline(FSkirmishWallRingState& State)
 	FSkirmishWallSiteCache Cache;
 	ChooseGates(State, Cache);
 	int32 Blocked = CountBlockedPieces(State, Cache);
-	for (int32 Pass = 0; Pass < WallMaxBlockedPasses && Blocked > 0; ++Pass)
+	for (int32 Pass = 0; Pass < SkirmishWallComponentFilePrivate::WallMaxBlockedPasses && Blocked > 0; ++Pass)
 	{
 		bool bMovedThisPass = false;
 		const TArray<FSkirmishWallPiecePlan> Layout = SkirmishWallLayout::LayoutRing(State.Ring);
 		for (const FSkirmishWallPiecePlan& Plan : Layout)
 		{
-			const bool* bBuildable = Cache.Buildable.Find(Wall_GetSiteKey(Plan));
-			const bool bBlockedWall = not Wall_IsGate(Plan.Kind) && bBuildable != nullptr && not *bBuildable;
-			if (bBlockedWall && State.BlockedCellsAdded < WallMaxBlockedCells)
+			const bool* bBuildable = Cache.Buildable.Find(SkirmishWallComponentFilePrivate::Wall_GetSiteKey(Plan));
+			const bool bBlockedWall = not SkirmishWallComponentFilePrivate::Wall_IsGate(Plan.Kind) && bBuildable != nullptr && not *bBuildable;
+			if (bBlockedWall && State.BlockedCellsAdded < SkirmishWallComponentFilePrivate::WallMaxBlockedCells)
 			{
 				bMovedThisPass |= TryAddCellForBlocked(State, Plan, Cache, Blocked);
 			}
@@ -1220,7 +1206,7 @@ bool USkirmishWallComponent::GetIsSkippedAnnex(const FBox2D& Box) const
 {
 	return M_SkippedAnnexBoxes.ContainsByPredicate([&Box](const FBox2D& Skipped)
 	{
-		return Skipped.ExpandBy(WallGroupBoxTolerance).IsInside(Box);
+		return Skipped.ExpandBy(SkirmishWallComponentFilePrivate::WallGroupBoxTolerance).IsInside(Box);
 	});
 }
 
@@ -1230,7 +1216,7 @@ int32 USkirmishWallComponent::CountBlockedPieces(FSkirmishWallRingState& State, 
 	const TArray<FSkirmishWallPiecePlan> Layout = SkirmishWallLayout::LayoutRing(State.Ring);
 	for (const FSkirmishWallPiecePlan& Plan : Layout)
 	{
-		Blocked += GetIsSiteBuildable(State, Plan, Cache) ? 0 : Wall_GetBlockedWeight(Plan.Kind);
+		Blocked += GetIsSiteBuildable(State, Plan, Cache) ? 0 : SkirmishWallComponentFilePrivate::Wall_GetBlockedWeight(Plan.Kind);
 	}
 	return Blocked;
 }
@@ -1238,7 +1224,7 @@ int32 USkirmishWallComponent::CountBlockedPieces(FSkirmishWallRingState& State, 
 bool USkirmishWallComponent::GetIsSiteBuildable(FSkirmishWallRingState& State, const FSkirmishWallPiecePlan& Plan,
                                                FSkirmishWallSiteCache& Cache)
 {
-	const FIntVector Key = Wall_GetSiteKey(Plan);
+	const FIntVector Key = SkirmishWallComponentFilePrivate::Wall_GetSiteKey(Plan);
 	if (const bool* Known = Cache.Buildable.Find(Key))
 	{
 		return *Known;
@@ -1308,7 +1294,7 @@ bool USkirmishWallComponent::TryAddCellForBlocked(FSkirmishWallRingState& State,
 	const FIntPoint OutStep(FMath::RoundToInt32(Outward.X), FMath::RoundToInt32(Outward.Y));
 	TArray<FIntPoint> Cells{SkirmishWallLayout::GetOutsideCell(Edge.EdgeStart, Edge.EdgeDir)};
 	// A pool or a ruin can be wider than one cell: the wall moves out one, two or three cells, whichever frees it first.
-	for (int32 Depth = 1; Depth <= WallBlockedMoveDepth; ++Depth)
+	for (int32 Depth = 1; Depth <= SkirmishWallComponentFilePrivate::WallBlockedMoveDepth; ++Depth)
 	{
 		if (Depth > 1)
 		{
@@ -1316,19 +1302,19 @@ bool USkirmishWallComponent::TryAddCellForBlocked(FSkirmishWallRingState& State,
 		}
 		State.Ring = Before;
 		const int32 Added = SkirmishWallLayout::AddCells(State.Ring, Cells);
-		if (Added == 0 || Added > WallMaxCellsPerBlockedMove || State.BlockedCellsAdded + Added > WallMaxBlockedCells)
+		if (Added == 0 || Added > SkirmishWallComponentFilePrivate::WallMaxCellsPerBlockedMove || State.BlockedCellsAdded + Added > SkirmishWallComponentFilePrivate::WallMaxBlockedCells)
 		{
 			continue;
 		}
 		ChooseGates(State, Cache);
 		const int32 Blocked = CountBlockedPieces(State, Cache);
 		const int32 Sold = CountDroppedStartedPieces(State, SkirmishWallLayout::LayoutRing(State.Ring));
-		if (Blocked >= InOutBlocked || Sold > WallMaxSoldForBlockedMove)
+		if (Blocked >= InOutBlocked || Sold > SkirmishWallComponentFilePrivate::WallMaxSoldForBlockedMove)
 		{
 			continue;
 		}
 		UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_PUSH_BLOCKED ring=%s kind=%s cell=%d,%d depth=%d cells=%d sold=%d blocked=%d->%d"),
-		       *State.Name, Wall_GetKindName(Edge.Kind), Cells[0].X, Cells[0].Y, Depth, Added, Sold, InOutBlocked, Blocked);
+		       *State.Name, SkirmishWallComponentFilePrivate::Wall_GetKindName(Edge.Kind), Cells[0].X, Cells[0].Y, Depth, Added, Sold, InOutBlocked, Blocked);
 		InOutBlocked = Blocked;
 		State.BlockedCellsAdded += Added;
 		return true;
@@ -1350,7 +1336,7 @@ int32 USkirmishWallComponent::CountDroppedStartedPieces(const FSkirmishWallRingS
 			const bool bSameSlot = Plan.EdgeStart == Piece.Plan.EdgeStart && Plan.EdgeDir == Piece.Plan.EdgeDir;
 			return Plan.GetIsSamePlacement(Piece.Plan) || (bPart && bSameSlot);
 		});
-		Dropped += Wall_IsStarted(Piece) && not bKept ? 1 : 0;
+		Dropped += SkirmishWallComponentFilePrivate::Wall_IsStarted(Piece) && not bKept ? 1 : 0;
 	}
 	return Dropped;
 }
@@ -1367,7 +1353,7 @@ void USkirmishWallComponent::NoteGateOpenings(FSkirmishWallRingState& State)
 		}
 		Piece.bGateSeenOpen = true;
 		UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_GATE_OPENED ring=%s kind=%s actor=%s at=%s scale=%.2f"), *State.Name,
-		       Wall_GetKindName(Piece.Plan.Kind), *Gate->GetName(), *Gate->GetActorLocation().ToCompactString(),
+		       SkirmishWallComponentFilePrivate::Wall_GetKindName(Piece.Plan.Kind), *Gate->GetName(), *Gate->GetActorLocation().ToCompactString(),
 		       Gate->GetActorScale3D().X);
 	}
 }
@@ -1381,11 +1367,11 @@ void USkirmishWallComponent::ReviewBlockedRings(const float Now)
 			return Piece.Status == ESkirmishWallPieceStatus::Blocked;
 		});
 		if (not State->bHasRing || not bHasBlocked || Now < State->NextBlockedReviewTime
-			|| State->BlockedCellsAdded >= WallMaxBlockedCells)
+			|| State->BlockedCellsAdded >= SkirmishWallComponentFilePrivate::WallMaxBlockedCells)
 		{
 			continue;
 		}
-		State->NextBlockedReviewTime = Now + WallBlockedReviewInterval;
+		State->NextBlockedReviewTime = Now + SkirmishWallComponentFilePrivate::WallBlockedReviewInterval;
 		const int32 CellsBefore = State->Ring.Cells.Num();
 		ImproveOutline(*State);
 		if (State->Ring.Cells.Num() != CellsBefore)
@@ -1406,13 +1392,13 @@ void USkirmishWallComponent::ChooseGates(FSkirmishWallRingState& State, FSkirmis
 	TSet<FIntVector> StartedWallEdges;
 	for (const FSkirmishWallPieceState& Piece : State.Pieces)
 	{
-		if (not Wall_IsStarted(Piece))
+		if (not SkirmishWallComponentFilePrivate::Wall_IsStarted(Piece))
 		{
 			continue;
 		}
-		if (not Wall_IsGate(Piece.Plan.Kind))
+		if (not SkirmishWallComponentFilePrivate::Wall_IsGate(Piece.Plan.Kind))
 		{
-			Wall_AddStartedWallEdge(Piece.Plan, StartedWallEdges);
+			SkirmishWallComponentFilePrivate::Wall_AddStartedWallEdge(Piece.Plan, StartedWallEdges);
 			continue;
 		}
 		// A started gate stays while the outline still has room for it where it stands.
@@ -1420,7 +1406,7 @@ void USkirmishWallComponent::ChooseGates(FSkirmishWallRingState& State, FSkirmis
 		if (Candidates[bGiant ? 1 : 0].ContainsByPredicate([&Piece](const FSkirmishWallPiecePlan& Plan) { return Plan.GetIsSamePlacement(Piece.Plan); }))
 		{
 			Chosen.Add(Piece.Plan);
-			Wall_TakeNearestTarget(Targets, Wall_GetGateMiddle(Piece.Plan), bGiant);
+			SkirmishWallComponentFilePrivate::Wall_TakeNearestTarget(Targets, SkirmishWallComponentFilePrivate::Wall_GetGateMiddle(Piece.Plan), bGiant);
 		}
 	}
 	for (const TPair<FVector2D, bool>& Target : Targets)
@@ -1429,9 +1415,9 @@ void USkirmishWallComponent::ChooseGates(FSkirmishWallRingState& State, FSkirmis
 		double BestCost = TNumericLimits<double>::Max();
 		for (const FSkirmishWallPiecePlan& Candidate : Candidates[Target.Value ? 1 : 0])
 		{
-			const bool bFree = Wall_IsGateSlotFree(Candidate, StartedWallEdges)
-				&& not Chosen.ContainsByPredicate([&Candidate](const FSkirmishWallPiecePlan& Gate) { return not Wall_AreGatesApart(Gate, Candidate); });
-			const double Cost = bFree ? GetGateSiteCost(State, Candidate, Cache) + FVector2D::Distance(Wall_GetGateMiddle(Candidate), Target.Key) : BestCost;
+			const bool bFree = SkirmishWallComponentFilePrivate::Wall_IsGateSlotFree(Candidate, StartedWallEdges)
+				&& not Chosen.ContainsByPredicate([&Candidate](const FSkirmishWallPiecePlan& Gate) { return not SkirmishWallComponentFilePrivate::Wall_AreGatesApart(Gate, Candidate); });
+			const double Cost = bFree ? GetGateSiteCost(State, Candidate, Cache) + FVector2D::Distance(SkirmishWallComponentFilePrivate::Wall_GetGateMiddle(Candidate), Target.Key) : BestCost;
 			if (Cost < BestCost)
 			{
 				BestCost = Cost;
@@ -1454,15 +1440,15 @@ TArray<TPair<FVector2D, bool>> USkirmishWallComponent::GetGateTargets(const FSki
                                                                       const TArray<FSkirmishWallHarvestCrossing>& Crossings) const
 {
 	const FSkirmishWallRing& Ring = State.Ring;
-	const FVector2D Middle = Wall_GetRingMiddle(Ring);
+	const FVector2D Middle = SkirmishWallComponentFilePrivate::Wall_GetRingMiddle(Ring);
 	const auto Ray = [&Ring, &Middle](const FVector2D& Direction)
 	{
-		return SkirmishWallLayout::FindExitPoint(Ring, Middle, Middle + Direction * WallGateRayLength);
+		return SkirmishWallLayout::FindExitPoint(Ring, Middle, Middle + Direction * SkirmishWallComponentFilePrivate::WallGateRayLength);
 	};
 	const FVector2D Front = Ring.FrontDirection;
 	const FVector2D Left(-Front.Y, Front.X);
 	TArray<TPair<FVector2D, bool>> Targets;
-	int32 MaxExtraGates = WallBaseExtraHarvestGates;
+	int32 MaxExtraGates = SkirmishWallComponentFilePrivate::WallBaseExtraHarvestGates;
 	switch (Ring.Style)
 	{
 	case ESkirmishWallRingStyle::Keep:
@@ -1470,12 +1456,12 @@ TArray<TPair<FVector2D, bool>> USkirmishWallComponent::GetGateTargets(const FSki
 		{
 			Targets.Add({Ray(SkirmishWallLayout::GetDirection(Direction)), false});
 		}
-		MaxExtraGates = WallKeepExtraHarvestGates;
+		MaxExtraGates = SkirmishWallComponentFilePrivate::WallKeepExtraHarvestGates;
 		break;
 	case ESkirmishWallRingStyle::Annex:
 		Targets.Add({Ray(Front), false});
 		Targets.Add({Ray(-Front), false});
-		MaxExtraGates = WallAnnexExtraHarvestGates;
+		MaxExtraGates = SkirmishWallComponentFilePrivate::WallAnnexExtraHarvestGates;
 		break;
 	default:
 		Targets.Add({Ray(Front), true});
@@ -1484,7 +1470,7 @@ TArray<TPair<FVector2D, bool>> USkirmishWallComponent::GetGateTargets(const FSki
 		Targets.Add({Ray(-Left), false});
 		break;
 	}
-	Wall_AddHarvestTargets(Crossings, MaxExtraGates, Targets);
+	SkirmishWallComponentFilePrivate::Wall_AddHarvestTargets(Crossings, MaxExtraGates, Targets);
 	return Targets;
 }
 
@@ -1518,12 +1504,12 @@ TArray<FSkirmishWallHarvestCrossing> USkirmishWallComponent::FindHarvestCrossing
 	for (const FVector2D& FieldPoint : GetHarvestFieldPoints())
 	{
 		if (not SkirmishWallLayout::GetIsInside(State.Ring, FieldPoint)
-			&& Wall_GetBoxGap(Rect, FBox2D(FieldPoint, FieldPoint)) <= WallHarvestFieldReach)
+			&& SkirmishWallComponentFilePrivate::Wall_GetBoxGap(Rect, FBox2D(FieldPoint, FieldPoint)) <= SkirmishWallComponentFilePrivate::WallHarvestFieldReach)
 		{
-			Wall_AddToFieldGroup(FieldPoint, Fields, FieldCounts);
+			SkirmishWallComponentFilePrivate::Wall_AddToFieldGroup(FieldPoint, Fields, FieldCounts);
 		}
 	}
-	const FVector2D Middle = Wall_GetRingMiddle(State.Ring);
+	const FVector2D Middle = SkirmishWallComponentFilePrivate::Wall_GetRingMiddle(State.Ring);
 	for (const FVector2D& Field : Fields)
 	{
 		const FVector2D From = DropOffs.IsEmpty() ? Middle : *Algo::MinElementBy(DropOffs, [&Field](const FVector2D& DropOff)
@@ -1532,7 +1518,7 @@ TArray<FSkirmishWallHarvestCrossing> USkirmishWallComponent::FindHarvestCrossing
 		});
 		FSkirmishWallHarvestCrossing& Crossing = Crossings.AddDefaulted_GetRef();
 		Crossing.Point = SkirmishWallLayout::FindExitPoint(State.Ring, From, Field);
-		Crossing.Side = Wall_GetAxisSide(Field - From);
+		Crossing.Side = SkirmishWallComponentFilePrivate::Wall_GetAxisSide(Field - From);
 	}
 	return Crossings;
 }
@@ -1550,7 +1536,7 @@ TArray<FVector2D> USkirmishWallComponent::GetHarvestFieldPoints() const
 	{
 		const UResourceComponent* Field = Weak.Get();
 		if (IsValid(Field) && IsValid(Field->GetOwner()) && Field->StillContainsResources()
-			&& Wall_IsHarvestedResource(Field->GetResourceType()))
+			&& SkirmishWallComponentFilePrivate::Wall_IsHarvestedResource(Field->GetResourceType()))
 		{
 			Points.Add(FVector2D(Field->GetOwner()->GetActorLocation()));
 		}
@@ -1562,10 +1548,10 @@ FVector2D USkirmishWallComponent::GetAnnexFrontDirection(const FBox2D& Box) cons
 {
 	const FBox2D Around = Box.ExpandBy(M_AnnexMargin);
 	TOptional<FVector2D> Nearest;
-	double NearestGap = WallHarvestFieldReach;
+	double NearestGap = SkirmishWallComponentFilePrivate::WallHarvestFieldReach;
 	for (const FVector2D& FieldPoint : GetHarvestFieldPoints())
 	{
-		const double Gap = Wall_GetBoxGap(Around, FBox2D(FieldPoint, FieldPoint));
+		const double Gap = SkirmishWallComponentFilePrivate::Wall_GetBoxGap(Around, FBox2D(FieldPoint, FieldPoint));
 		if (not Around.IsInside(FieldPoint) && Gap < NearestGap)
 		{
 			NearestGap = Gap;
@@ -1579,22 +1565,22 @@ FVector2D USkirmishWallComponent::GetAnnexFrontDirection(const FBox2D& Box) cons
 double USkirmishWallComponent::GetGateSiteCost(FSkirmishWallRingState& State, const FSkirmishWallPiecePlan& Gate,
                                                FSkirmishWallSiteCache& Cache)
 {
-	const FIntVector Key = Wall_GetSiteKey(Gate);
+	const FIntVector Key = SkirmishWallComponentFilePrivate::Wall_GetSiteKey(Gate);
 	if (const double* Known = Cache.GateCost.Find(Key))
 	{
 		return *Known;
 	}
 	float GroundZ = State.GroundZ.Get(0.f);
 	FString Blocker;
-	double Cost = ResolveSite(State, Gate, GroundZ, Blocker) ? 0.0 : WallGateBlockedCost;
-	for (const FSkirmishWallBox& Lane : Wall_GetGateLanes(Gate))
+	double Cost = ResolveSite(State, Gate, GroundZ, Blocker) ? 0.0 : SkirmishWallComponentFilePrivate::WallGateBlockedCost;
+	for (const FSkirmishWallBox& Lane : SkirmishWallComponentFilePrivate::Wall_GetGateLanes(Gate))
 	{
 		// The lane needs ground near the ring's height (no canal, no cliff) and nothing standing in it.
 		FHitResult Hit;
 		const bool bHasGround = SkirmishSiteChecks::TraceGround(*GetWorld(), FVector(Lane.Centre, GroundZ), Hit)
-			&& FMath::Abs(Hit.ImpactPoint.Z - GroundZ) <= WallMaxBury;
+			&& FMath::Abs(Hit.ImpactPoint.Z - GroundZ) <= SkirmishWallComponentFilePrivate::WallMaxBury;
 		FString LaneBlocker;
-		Cost += bHasGround && not FindBlockerInBox(Lane, GroundZ, LaneBlocker) ? 0.0 : WallGateLaneBlockedCost;
+		Cost += bHasGround && not FindBlockerInBox(Lane, GroundZ, LaneBlocker) ? 0.0 : SkirmishWallComponentFilePrivate::WallGateLaneBlockedCost;
 	}
 	Cache.GateCost.Add(Key, Cost);
 	return Cost;
@@ -1636,20 +1622,20 @@ void USkirmishWallComponent::SellPiece(FSkirmishWallPieceState& Piece, const TCH
 {
 	AActor* Actor = Piece.Actor.Get();
 	// A gate being built has no actor yet: its points come back all the same.
-	const bool bGateInBuild = Wall_IsGate(Piece.Plan.Kind) && Piece.Status == ESkirmishWallPieceStatus::Building;
-	if (not bGateInBuild && not Wall_IsActorAlive(Actor))
+	const bool bGateInBuild = SkirmishWallComponentFilePrivate::Wall_IsGate(Piece.Plan.Kind) && Piece.Status == ESkirmishWallPieceStatus::Building;
+	if (not bGateInBuild && not SkirmishWallComponentFilePrivate::Wall_IsActorAlive(Actor))
 	{
 		return;
 	}
 	const ASkirmishEnemyController* Controller = Cast<ASkirmishEnemyController>(GetOwner());
 	UEnemyStrategicAIComponent* Economy = IsValid(Controller) ? Controller->GetEnemyStrategicAIComponent() : nullptr;
-	const int32 Cost = Wall_GetCost(Piece.Plan.Kind).Units;
+	const int32 Cost = SkirmishWallComponentFilePrivate::Wall_GetCost(Piece.Plan.Kind).Units;
 	// Unfinished pieces give back everything, finished ones what a sale by the player would.
-	const int32 Refund = Piece.Status == ESkirmishWallPieceStatus::Standing ? FMath::FloorToInt32(Cost * WallSellRefundShare) : Cost;
+	const int32 Refund = Piece.Status == ESkirmishWallPieceStatus::Standing ? FMath::FloorToInt32(Cost * SkirmishWallComponentFilePrivate::WallSellRefundShare) : Cost;
 	RemoveMount(Piece, Economy);
 	RefundWallUnits(Economy, Refund);
 	UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_SELL kind=%s actor=%s at=%s reason=%s refund_units=%d"),
-	       Wall_GetKindName(Piece.Plan.Kind), *GetNameSafe(Actor), *Piece.Plan.Pivot.ToString(), Reason, Refund);
+	       SkirmishWallComponentFilePrivate::Wall_GetKindName(Piece.Plan.Kind), *GetNameSafe(Actor), *Piece.Plan.Pivot.ToString(), Reason, Refund);
 	++M_Stats.PiecesSold;
 	if (IsValid(Actor))
 	{
@@ -1687,17 +1673,17 @@ void USkirmishWallComponent::UpdateConstruction(FSkirmishWallRingState& State, c
 {
 	for (FSkirmishWallPieceState& Piece : State.Pieces)
 	{
-		const bool bGate = Wall_IsGate(Piece.Plan.Kind);
+		const bool bGate = SkirmishWallComponentFilePrivate::Wall_IsGate(Piece.Plan.Kind);
 		AActor* Actor = Piece.Actor.Get();
 		const bool bHasNoActorYet = bGate && Piece.Status == ESkirmishWallPieceStatus::Building;
-		const bool bLost = Wall_IsStarted(Piece) && not bHasNoActorYet && not Wall_IsActorAlive(Actor);
+		const bool bLost = SkirmishWallComponentFilePrivate::Wall_IsStarted(Piece) && not bHasNoActorYet && not SkirmishWallComponentFilePrivate::Wall_IsActorAlive(Actor);
 		if (bLost)
 		{
 			RemoveMount(Piece, nullptr);
 			State.LastAttack.Add(Piece.Plan.Side, Now);
 			// Destroyed in a fight: built again once things calm down. A wrecked gate stays until then.
 			Piece.Status = ESkirmishWallPieceStatus::Planned;
-			Piece.RetryTime = Now + WallRetryDelay;
+			Piece.RetryTime = Now + SkirmishWallComponentFilePrivate::WallRetryDelay;
 			if (not bGate)
 			{
 				Piece.Actor.Reset();
@@ -1726,7 +1712,7 @@ void USkirmishWallComponent::UpdateConstruction(FSkirmishWallRingState& State, c
 		Building->FinishFieldDefenseConstruction();
 		Piece.Status = ESkirmishWallPieceStatus::Standing;
 		++M_Stats.PiecesFinished;
-		UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_DONE kind=%s actor=%s at=%s"), Wall_GetKindName(Piece.Plan.Kind),
+		UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_DONE kind=%s actor=%s at=%s"), SkirmishWallComponentFilePrivate::Wall_GetKindName(Piece.Plan.Kind),
 		       *GetNameSafe(Actor), *Actor->GetActorLocation().ToCompactString());
 	}
 }
@@ -1751,8 +1737,8 @@ void USkirmishWallComponent::FinishGate(FSkirmishWallRingState& State, FSkirmish
 	{
 		// Not put up: the points go back and the gate is tried again later.
 		Piece.Status = ESkirmishWallPieceStatus::Planned;
-		Piece.RetryTime = Now + WallRetryDelay;
-		RefundWallUnits(Economy, Wall_GetCost(Piece.Plan.Kind).Units);
+		Piece.RetryTime = Now + SkirmishWallComponentFilePrivate::WallRetryDelay;
+		RefundWallUnits(Economy, SkirmishWallComponentFilePrivate::Wall_GetCost(Piece.Plan.Kind).Units);
 		return;
 	}
 	// The class default lets the first AI player through; this AI's units are the ones to let through.
@@ -1761,7 +1747,7 @@ void USkirmishWallComponent::FinishGate(FSkirmishWallRingState& State, FSkirmish
 	Piece.Status = ESkirmishWallPieceStatus::Standing;
 	++M_Stats.PiecesFinished;
 	UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_DONE kind=%s actor=%s at=%s allowed_player=%d owner=%d"),
-	       Wall_GetKindName(Piece.Plan.Kind), *GetNameSafe(Gate), *Gate->GetActorLocation().ToCompactString(),
+	       SkirmishWallComponentFilePrivate::Wall_GetKindName(Piece.Plan.Kind), *GetNameSafe(Gate), *Gate->GetActorLocation().ToCompactString(),
 	       Gate->GetAllowedPlayer(), FRTSPlayers::GetOwningPlayerOfActor(Gate));
 }
 
@@ -1799,7 +1785,7 @@ void USkirmishWallComponent::StartPlannedPieces(const ASkirmishEnemyController& 
 			const bool bCanTry = Piece.Status == ESkirmishWallPieceStatus::Planned || Piece.Status == ESkirmishWallPieceStatus::Blocked;
 			if (bMayBuild && bCanTry && Now >= Piece.RetryTime)
 			{
-				Waiting.Add({&State, Index, RingIndex * RingOrderStep + Wall_GetBuildOrder(Piece.Plan.Kind)});
+				Waiting.Add({&State, Index, RingIndex * RingOrderStep + SkirmishWallComponentFilePrivate::Wall_GetBuildOrder(Piece.Plan.Kind)});
 			}
 		}
 		++RingIndex;
@@ -1818,7 +1804,7 @@ void USkirmishWallComponent::StartPlannedPieces(const ASkirmishEnemyController& 
 bool USkirmishWallComponent::TryStartPiece(const ASkirmishEnemyController& Controller, UEnemyStrategicAIComponent& Economy,
                                            FSkirmishWallRingState& State, FSkirmishWallPieceState& Piece, const float Now)
 {
-	const FWallPieceCost Cost = Wall_GetCost(Piece.Plan.Kind);
+	const SkirmishWallComponentFilePrivate::FWallPieceCost Cost = SkirmishWallComponentFilePrivate::Wall_GetCost(Piece.Plan.Kind);
 	const USkirmishConstructionComponent* Construction = Controller.FindComponentByClass<USkirmishConstructionComponent>();
 	// The base queue's savings come first: the wall only takes what is left over.
 	const int32 Reserved = IsValid(Construction) ? Construction->GetReservedBuildingPoints() : 0;
@@ -1830,12 +1816,12 @@ bool USkirmishWallComponent::TryStartPiece(const ASkirmishEnemyController& Contr
 	if (not ResolveSite(State, Piece.Plan, GroundZ, Piece.Blocker))
 	{
 		Piece.Status = ESkirmishWallPieceStatus::Blocked;
-		Piece.RetryTime = Now + WallRetryDelay;
-		UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_BLOCKED kind=%s side=%d at=%s blocker=%s"), Wall_GetKindName(Piece.Plan.Kind),
+		Piece.RetryTime = Now + SkirmishWallComponentFilePrivate::WallRetryDelay;
+		UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_BLOCKED kind=%s side=%d at=%s blocker=%s"), SkirmishWallComponentFilePrivate::Wall_GetKindName(Piece.Plan.Kind),
 		       Piece.Plan.Side, *Piece.Plan.Pivot.ToString(), *Piece.Blocker);
 		return false;
 	}
-	if (Wall_IsGate(Piece.Plan.Kind))
+	if (SkirmishWallComponentFilePrivate::Wall_IsGate(Piece.Plan.Kind))
 	{
 		return StartGate(State, Piece, Economy, Cost.Units, Cost.Seconds, Now);
 	}
@@ -1877,7 +1863,7 @@ bool USkirmishWallComponent::TryStartPiece(const ASkirmishEnemyController& Contr
 	Piece.Blocker.Reset();
 	++M_Stats.PiecesStarted;
 	UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_START ring=%s kind=%s side=%d actor=%s pivot=%.1f,%.1f,%.1f yaw=%.1f scale=%.1f"),
-	       *State.Name, Wall_GetKindName(Piece.Plan.Kind), Piece.Plan.Side,
+	       *State.Name, SkirmishWallComponentFilePrivate::Wall_GetKindName(Piece.Plan.Kind), Piece.Plan.Side,
 	       *GetNameSafe(Actor), Piece.Plan.Pivot.X, Piece.Plan.Pivot.Y, Site.GetLocation().Z, Piece.Plan.Yaw, Piece.Plan.Scale);
 	return true;
 }
@@ -1885,7 +1871,7 @@ bool USkirmishWallComponent::TryStartPiece(const ASkirmishEnemyController& Contr
 int32 USkirmishWallComponent::GetPointsNeededFor(const int32 Units) const
 {
 	const int32 Missing = Units - M_WallCredit;
-	return Missing <= 0 ? 0 : FMath::DivideAndRoundUp(Missing, WallUnitsPerPoint);
+	return Missing <= 0 ? 0 : FMath::DivideAndRoundUp(Missing, SkirmishWallComponentFilePrivate::WallUnitsPerPoint);
 }
 
 bool USkirmishWallComponent::TrySpendWallUnits(UEnemyStrategicAIComponent& Economy, const int32 Units)
@@ -1895,7 +1881,7 @@ bool USkirmishWallComponent::TrySpendWallUnits(UEnemyStrategicAIComponent& Econo
 	{
 		return false;
 	}
-	M_WallCredit += Points * WallUnitsPerPoint - Units;
+	M_WallCredit += Points * SkirmishWallComponentFilePrivate::WallUnitsPerPoint - Units;
 	return true;
 }
 
@@ -1907,8 +1893,8 @@ void USkirmishWallComponent::RefundWallUnits(UEnemyStrategicAIComponent* Economy
 		return;
 	}
 	// Whole points go back to the AI's pool for anything; the rest stays as wall credit.
-	const int32 WholePoints = M_WallCredit / WallUnitsPerPoint;
-	M_WallCredit -= WholePoints * WallUnitsPerPoint;
+	const int32 WholePoints = M_WallCredit / SkirmishWallComponentFilePrivate::WallUnitsPerPoint;
+	M_WallCredit -= WholePoints * SkirmishWallComponentFilePrivate::WallUnitsPerPoint;
 	if (WholePoints > 0)
 	{
 		Economy->AddBuildingPoints(WholePoints);
@@ -1935,7 +1921,7 @@ bool USkirmishWallComponent::StartGate(FSkirmishWallRingState& State, FSkirmishW
 	Piece.Blocker.Reset();
 	++M_Stats.PiecesStarted;
 	UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_START ring=%s kind=%s side=%d actor=none pivot=%.1f,%.1f yaw=%.1f scale=%.2f"),
-	       *State.Name, Wall_GetKindName(Piece.Plan.Kind), Piece.Plan.Side, Piece.Plan.Pivot.X, Piece.Plan.Pivot.Y,
+	       *State.Name, SkirmishWallComponentFilePrivate::Wall_GetKindName(Piece.Plan.Kind), Piece.Plan.Side, Piece.Plan.Pivot.X, Piece.Plan.Pivot.Y,
 	       Piece.Plan.Yaw, Piece.Plan.Scale);
 	return true;
 }
@@ -1989,7 +1975,7 @@ void USkirmishWallComponent::SetRingGroundZ(FSkirmishWallRingState& State, const
 	Lows.Sort();
 	const float Median = Lows[Lows.Num() / 2];
 	const int32 First = Lows.IndexOfByPredicate([Median](const float Low) { return Low >= Median - TypicalGroundBand; });
-	const bool bLowestBuriesNone = Highest - Lows[0] <= WallMaxBury;
+	const bool bLowestBuriesNone = Highest - Lows[0] <= SkirmishWallComponentFilePrivate::WallMaxBury;
 	State.GroundZ = bLowestBuriesNone ? Lows[0] : Lows[FMath::Max(First, 0)];
 	UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_GROUND ring=%s ring_z=%.1f median=%.1f lowest=%.1f highest=%.1f level=%d"),
 	       *State.Name, State.GroundZ.GetValue(), Median, Lows[0], Highest,
@@ -2010,13 +1996,13 @@ bool USkirmishWallComponent::ResolveSite(FSkirmishWallRingState& State, const FS
 	{
 		State.GroundZ = Lowest;
 	}
-	OutGroundZ = Lowest < State.GroundZ.GetValue() - WallFloatTolerance ? Lowest : State.GroundZ.GetValue();
-	if (State.GroundZ.GetValue() - OutGroundZ > WallMaxStepDown)
+	OutGroundZ = Lowest < State.GroundZ.GetValue() - SkirmishWallComponentFilePrivate::WallFloatTolerance ? Lowest : State.GroundZ.GetValue();
+	if (State.GroundZ.GetValue() - OutGroundZ > SkirmishWallComponentFilePrivate::WallMaxStepDown)
 	{
 		OutBlocker = FString::Printf(TEXT("drop_%.0f"), State.GroundZ.GetValue() - OutGroundZ);
 		return false;
 	}
-	if (Highest - OutGroundZ > WallMaxBury)
+	if (Highest - OutGroundZ > SkirmishWallComponentFilePrivate::WallMaxBury)
 	{
 		OutBlocker = FString::Printf(TEXT("steep_ground_%.0f"), Highest - OutGroundZ);
 		return false;
@@ -2052,8 +2038,8 @@ bool USkirmishWallComponent::FindKeepOutInBox(const FSkirmishWallBox& Box, FStri
 	{
 		FSkirmishWallBox ZoneBox;
 		ZoneBox.Centre = Zone.Centre;
-		ZoneBox.HalfExtent = Zone.HalfExtent + FVector2D(WallKeepOutClearance, WallKeepOutClearance);
-		if (Wall_DoBoxesOverlap(Box, ZoneBox))
+		ZoneBox.HalfExtent = Zone.HalfExtent + FVector2D(SkirmishWallComponentFilePrivate::WallKeepOutClearance, SkirmishWallComponentFilePrivate::WallKeepOutClearance);
+		if (SkirmishWallComponentFilePrivate::Wall_DoBoxesOverlap(Box, ZoneBox))
 		{
 			OutBlocker = Zone.Name;
 			return true;
@@ -2098,16 +2084,16 @@ bool USkirmishWallComponent::FindBlockerInBox(const FSkirmishWallBox& Box, const
 	Objects.AddObjectTypesToQuery(ECC_Destructible);
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(SkirmishWallSite), false);
 	const FQuat Rotation(FVector::UpVector, FMath::Atan2(Box.AxisX.Y, Box.AxisX.X));
-	const FVector2D Inset = Box.HalfExtent - FVector2D(WallFootprintInset, WallFootprintInset);
+	const FVector2D Inset = Box.HalfExtent - FVector2D(SkirmishWallComponentFilePrivate::WallFootprintInset, SkirmishWallComponentFilePrivate::WallFootprintInset);
 	TArray<FOverlapResult> Overlaps;
-	GetWorld()->OverlapMultiByObjectType(Overlaps, FVector(Box.Centre, GroundZ + WallProbeLift + WallProbeHalfHeight), Rotation,
-	                                     Objects, FCollisionShape::MakeBox(FVector(Inset, WallProbeHalfHeight)), Query);
+	GetWorld()->OverlapMultiByObjectType(Overlaps, FVector(Box.Centre, GroundZ + SkirmishWallComponentFilePrivate::WallProbeLift + SkirmishWallComponentFilePrivate::WallProbeHalfHeight), Rotation,
+	                                     Objects, FCollisionShape::MakeBox(FVector(Inset, SkirmishWallComponentFilePrivate::WallProbeHalfHeight)), Query);
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		const AActor* Actor = Overlap.GetActor();
 		const UPrimitiveComponent* Component = Overlap.GetComponent();
 		if (not IsValid(Actor) || not IsValid(Component) || Actor->IsA<ALandscapeProxy>() || Actor->IsA<APawn>()
-			|| Wall_IsOwnPiece(*Actor) || not Wall_GetIsLargeBlocker(*Actor, *Component, Overlap.ItemIndex))
+			|| SkirmishWallComponentFilePrivate::Wall_IsOwnPiece(*Actor) || not SkirmishWallComponentFilePrivate::Wall_GetIsLargeBlocker(*Actor, *Component, Overlap.ItemIndex))
 		{
 			continue;
 		}
@@ -2119,10 +2105,10 @@ bool USkirmishWallComponent::FindBlockerInBox(const FSkirmishWallBox& Box, const
 
 bool USkirmishWallComponent::FindVisualBlockerInBox(const FSkirmishWallBox& Box, const float GroundZ, FString& OutBlocker) const
 {
-	const double ProbeBottom = GroundZ + WallProbeLift;
-	const double ProbeTop = ProbeBottom + 2.0 * WallProbeHalfHeight;
+	const double ProbeBottom = GroundZ + SkirmishWallComponentFilePrivate::WallProbeLift;
+	const double ProbeTop = ProbeBottom + 2.0 * SkirmishWallComponentFilePrivate::WallProbeHalfHeight;
 	FSkirmishWallBox Inset = Box;
-	Inset.HalfExtent -= FVector2D(WallFootprintInset, WallFootprintInset);
+	Inset.HalfExtent -= FVector2D(SkirmishWallComponentFilePrivate::WallFootprintInset, SkirmishWallComponentFilePrivate::WallFootprintInset);
 	for (const FWallVisualBlocker& Blocker : M_VisualBlockers)
 	{
 		if (Blocker.Bounds.Max.Z < ProbeBottom || Blocker.Bounds.Min.Z > ProbeTop)
@@ -2132,7 +2118,7 @@ bool USkirmishWallComponent::FindVisualBlockerInBox(const FSkirmishWallBox& Box,
 		FSkirmishWallBox BlockerBox;
 		BlockerBox.Centre = FVector2D(Blocker.Bounds.GetCenter());
 		BlockerBox.HalfExtent = FVector2D(Blocker.Bounds.GetExtent());
-		if (Wall_DoBoxesOverlap(Inset, BlockerBox))
+		if (SkirmishWallComponentFilePrivate::Wall_DoBoxesOverlap(Inset, BlockerBox))
 		{
 			OutBlocker = Blocker.Name;
 			return true;
@@ -2154,11 +2140,11 @@ void USkirmishWallComponent::CacheVisualBlockers()
 	{
 		const AActor* Actor = *It;
 		if (Actor->IsA<APawn>() || Actor->IsA<ABuildingExpansion>() || Actor->IsA<ALandscapeProxy>()
-			|| FVector::Dist2D(Actor->GetActorLocation(), Home) > WallVisualSearchRadius)
+			|| FVector::Dist2D(Actor->GetActorLocation(), Home) > SkirmishWallComponentFilePrivate::WallVisualSearchRadius)
 		{
 			continue;
 		}
-		if (Wall_GetIsKeepOutActor(*Actor))
+		if (SkirmishWallComponentFilePrivate::Wall_GetIsKeepOutActor(*Actor))
 		{
 			AddKeepOutZone(*Actor);
 			continue;
@@ -2166,7 +2152,7 @@ void USkirmishWallComponent::CacheVisualBlockers()
 		TInlineComponentArray<UStaticMeshComponent*> Meshes(Actor);
 		for (const UStaticMeshComponent* Mesh : Meshes)
 		{
-			Wall_AddVisualBlockerBoxes(*Actor, *Mesh, Home, M_VisualBlockers);
+			SkirmishWallComponentFilePrivate::Wall_AddVisualBlockerBoxes(*Actor, *Mesh, Home, M_VisualBlockers);
 		}
 	}
 	UE_LOG(LogSkirmishWalls, Log, TEXT("SKIRMISH_WALL_VISUAL_BLOCKERS count=%d keep_out=%d"), M_VisualBlockers.Num(),
@@ -2191,7 +2177,7 @@ void USkirmishWallComponent::CachePlayableArea()
 void USkirmishWallComponent::AddKeepOutZone(const AActor& Actor)
 {
 	// A mesh's world box holds all of the mesh, so a wall clear of every box is clear of the mesh.
-	const TArray<FBox> MeshBoxes = Wall_GetVisibleMeshBoxes(Actor);
+	const TArray<FBox> MeshBoxes = SkirmishWallComponentFilePrivate::Wall_GetVisibleMeshBoxes(Actor);
 	for (const FBox& Bounds : MeshBoxes)
 	{
 		FWallKeepOutZone Zone;
@@ -2215,7 +2201,7 @@ bool USkirmishWallComponent::GetIsNearWallLine(const FTransform& Site, const FVe
 		for (const FSkirmishWallPieceState& Piece : State->Pieces)
 		{
 			const TArray<FSkirmishWallBox> Boxes = SkirmishWallLayout::GetPieceBoxes(Piece.Plan);
-			if (Boxes.ContainsByPredicate([&SiteBox](const FSkirmishWallBox& Box) { return Wall_DoBoxesOverlap(SiteBox, Box); }))
+			if (Boxes.ContainsByPredicate([&SiteBox](const FSkirmishWallBox& Box) { return SkirmishWallComponentFilePrivate::Wall_DoBoxesOverlap(SiteBox, Box); }))
 			{
 				return true;
 			}

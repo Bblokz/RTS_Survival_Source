@@ -1,10 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "FreezeStrikeSubsystem.h"
+#include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Kismet/GameplayStatics.h"
 #include "Containers/Ticker.h"
-
 #include "Engine/AssetManager.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
@@ -39,7 +38,6 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
-
 namespace FreezeStrikeConstants
 {
 	// The Soviet AI of a campaign mission.
@@ -54,14 +52,12 @@ namespace FreezeStrikeConstants
 	constexpr float RingEffectMinRadiusFraction = 0.45f;
 	constexpr float RingEffectMaxRadiusFraction = 0.85f;
 	constexpr float RingEffectMaxDelaySeconds = 0.4f;
-
 #if !UE_BUILD_SHIPPING
 	// -FreezeStrikeDebug: one strike a little after the map started, on any mission map.
 	const TCHAR* const DebugStrikeSwitch = TEXT("FreezeStrikeDebug");
 	// -FreezeStrikeCount=N: run the real schedule with N strikes as if the world map had launched the mission.
 	const TCHAR* const DebugCountSwitch = TEXT("FreezeStrikeCount=");
 #endif
-
 	/** The frost asset when the setup script has made it, else the existing stand-in. */
 	template <typename AssetType>
 	TSoftObjectPtr<AssetType> ResolveVisual(const TSoftObjectPtr<AssetType>& FrostAsset,
@@ -73,7 +69,6 @@ namespace FreezeStrikeConstants
 		}
 		return Fallback;
 	}
-
 	FFreezeStrikeScheduleTuning MakeScheduleTuning(const UFreezeStrikeSettings& Settings)
 	{
 		FFreezeStrikeScheduleTuning Tuning;
@@ -82,7 +77,6 @@ namespace FreezeStrikeConstants
 		Tuning.StrikeTimeJitterSeconds = Settings.StrikeTimeJitterSeconds;
 		return Tuning;
 	}
-
 	/** The V2 rocket's actor with every kind of damage off: it only shows the warning, the fall and the mark. */
 	FRadixiteNukeSettings MakeStrikeActorSettings(const UFreezeStrikeSettings& Settings)
 	{
@@ -100,7 +94,6 @@ namespace FreezeStrikeConstants
 		StrikeSettings.RadiationPulseSeconds = Settings.IcedGroundSeconds + 1.f;
 		return StrikeSettings;
 	}
-
 	FRadixiteNukeVisuals MakeStrikeActorVisuals(const UFreezeStrikeSettings& Settings)
 	{
 		FRadixiteNukeVisuals Visuals;
@@ -135,7 +128,6 @@ namespace FreezeStrikeConstants
 		Visuals.DetonationLayers.Add(RingLayer);
 		return Visuals;
 	}
-
 	/** The strike actor reads its assets with Get(): everything it shows has to be in memory first. */
 	TArray<FSoftObjectPath> GetAssetsToLoad(const FRadixiteNukeVisuals& Visuals)
 	{
@@ -159,14 +151,12 @@ namespace FreezeStrikeConstants
 		});
 		return Assets;
 	}
-
 	/** A structure the firing player's strike reaches: built, alive and owned by an enemy of that player. */
 	bool GetIsHostileStandingStructure(ABuildingExpansion& Structure, const uint8 TargetPlayersMask)
 	{
 		return Structure.IsUnitAlive() && Structure.GetIsStanding()
 			&& FRTSPlayers::IsPlayerInMask(FRTSPlayers::GetOwningPlayerOfActor(&Structure), TargetPlayersMask);
 	}
-
 	FFreezeStrikeTargetCandidate MakeTargetCandidate(const AActor& Unit, const float Weight)
 	{
 		FFreezeStrikeTargetCandidate Candidate;
@@ -174,7 +164,6 @@ namespace FreezeStrikeConstants
 		Candidate.Weight = Weight;
 		return Candidate;
 	}
-
 	EFreezeStrikeUnitKind GetVehicleKind(const ATankMaster& Vehicle)
 	{
 		const ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(&Vehicle);
@@ -184,7 +173,6 @@ namespace FreezeStrikeConstants
 		}
 		return EFreezeStrikeUnitKind::Vehicle;
 	}
-
 #if !UE_BUILD_SHIPPING
 	void FireDebugStrikeInWorld(UWorld* World)
 	{
@@ -197,33 +185,28 @@ namespace FreezeStrikeConstants
 		}
 		FreezeStrikeSubsystem->FireDebugStrike();
 	}
-
 	FAutoConsoleCommandWithWorld GFreezeStrikeDebugCommand(
 		TEXT("RTS.FreezeStrike.Debug"),
 		TEXT("Fires one Soviet freeze strike at the biggest group of player units (else the HQ, else the camera)."),
 		FConsoleCommandWithWorldDelegate::CreateStatic(&FireDebugStrikeInWorld));
 #endif
 }
-
 UFreezeStrikeSubsystem* UFreezeStrikeSubsystem::Get(const UObject* WorldContextObject)
 {
 	const UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
 	return IsValid(World) ? World->GetSubsystem<UFreezeStrikeSubsystem>() : nullptr;
 }
-
 bool UFreezeStrikeSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* OuterWorld = Cast<UWorld>(Outer);
 	return IsValid(OuterWorld) && OuterWorld->IsGameWorld() && Super::ShouldCreateSubsystem(Outer);
 }
-
 void UFreezeStrikeSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	OnWorldBeginPlay_StartMissionSchedule(InWorld);
 	OnWorldBeginPlay_ScheduleDebugStrike(InWorld);
 }
-
 void UFreezeStrikeSubsystem::Deinitialize()
 {
 	if (UWorld* World = GetWorld())
@@ -233,9 +216,12 @@ void UFreezeStrikeSubsystem::Deinitialize()
 	M_LoadHandles.Reset();
 	Super::Deinitialize();
 }
-
 void UFreezeStrikeSubsystem::OnWorldBeginPlay_StartMissionSchedule(UWorld& InWorld)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	M_Schedule = FFreezeStrikeScheduleState();
 	M_Schedule.StrikesAllowed = GetMissionStrikesAllowed(InWorld, M_Schedule.Seed);
 	if (M_Schedule.StrikesAllowed <= 0)
@@ -249,15 +235,17 @@ void UFreezeStrikeSubsystem::OnWorldBeginPlay_StartMissionSchedule(UWorld& InWor
 		FreezeStrikeConstants::SchedulePollSeconds,
 		true);
 }
-
 void UFreezeStrikeSubsystem::StartColdMortarBattery(AActor* ColdMortar)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	if (not IsValid(ColdMortar) || not IsValid(World))
 	{
 		return;
 	}
-
 	const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(this);
 	M_ColdMortar = ColdMortar;
 	bM_IsColdMortarBattery = true;
@@ -273,7 +261,6 @@ void UFreezeStrikeSubsystem::StartColdMortarBattery(AActor* ColdMortar)
 	UE_LOG(LogTemp, Display, TEXT("RTS_FREEZESTRIKE cold mortar battery started: first strike after %.0f s, then every %.0f s"),
 	       GetScheduleTuning().FirstStrikeDelaySeconds, GetScheduleTuning().MinSecondsBetweenStrikes);
 }
-
 FFreezeStrikeScheduleTuning UFreezeStrikeSubsystem::GetScheduleTuning() const
 {
 	const UFreezeStrikeSettings* Settings = GetDefault<UFreezeStrikeSettings>();
@@ -281,14 +268,12 @@ FFreezeStrikeScheduleTuning UFreezeStrikeSubsystem::GetScheduleTuning() const
 	{
 		return FreezeStrikeConstants::MakeScheduleTuning(*Settings);
 	}
-
 	FFreezeStrikeScheduleTuning Tuning;
 	Tuning.FirstStrikeDelaySeconds = Settings->MortarFirstStrikeDelaySeconds;
 	Tuning.MinSecondsBetweenStrikes = Settings->MortarSecondsBetweenStrikes;
 	Tuning.StrikeTimeJitterSeconds = Settings->MortarStrikeTimeJitterSeconds;
 	return Tuning;
 }
-
 void UFreezeStrikeSubsystem::OnWorldBeginPlay_ScheduleDebugStrike(UWorld& InWorld)
 {
 #if !UE_BUILD_SHIPPING
@@ -319,7 +304,6 @@ void UFreezeStrikeSubsystem::OnWorldBeginPlay_ScheduleDebugStrike(UWorld& InWorl
 		false);
 #endif
 }
-
 int32 UFreezeStrikeSubsystem::GetMissionStrikesAllowed(const UWorld& InWorld, int32& OutSeed) const
 {
 	const UFreezeStrikeSettings* Settings = GetDefault<UFreezeStrikeSettings>();
@@ -349,7 +333,6 @@ int32 UFreezeStrikeSubsystem::GetMissionStrikesAllowed(const UWorld& InWorld, in
 	                                            MissionContext.GetIsCampaignOperation(), bIsOperationLevel,
 	                                            Settings->MaxStrikesPerMission);
 }
-
 void UFreezeStrikeSubsystem::TickSchedule()
 {
 	if (FreezeStrikeRules::GetIsScheduleSpent(M_Schedule))
@@ -389,7 +372,6 @@ void UFreezeStrikeSubsystem::TickSchedule()
 	M_Schedule.StrikesFired++;
 	M_Schedule.LastStrikeMissionSeconds = M_Schedule.MissionSeconds;
 }
-
 void UFreezeStrikeSubsystem::StopSchedule()
 {
 	if (UWorld* World = GetWorld())
@@ -403,25 +385,7 @@ FFreezeStrikeOrder::FFreezeStrikeOrder()
 {
 }
 
-bool UFreezeStrikeSubsystem::TryPickStructureTarget(const int32 FiringPlayer, const TArray<FVector>& RecentTargets,
-                                                    FVector& OutTargetLocation) const
-{
-	const UFreezeStrikeSettings* Settings = GetDefault<UFreezeStrikeSettings>();
-	TArray<FFreezeStrikeTargetCandidate> Structures;
-	CollectStructureCandidates(FiringPlayer, Structures);
-	FFreezeStrikeStructureTuning Tuning;
-	Tuning.StrikeRadius = Settings->StrikeRadius;
-	Tuning.RecentTargetWeightFactor = Settings->RecentTargetWeightFactor;
-	return FreezeStrikeRules::TryPickStructureTarget(Structures, RecentTargets, Tuning, OutTargetLocation);
-}
-
-bool UFreezeStrikeSubsystem::TryPickUnitTarget(const int32 FiringPlayer, FVector& OutTargetLocation) const
-{
-	// The mortar has nothing better to do: any group of units is worth the shell.
-	constexpr bool bIgnoreClusterLimits = true;
-	return TryPickTarget(bIgnoreClusterLimits, FiringPlayer, OutTargetLocation);
-}
-
+#include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem_TryPickStructureTarget.inl"
 void UFreezeStrikeSubsystem::CollectStructureCandidates(const int32 FiringPlayer,
                                                         TArray<FFreezeStrikeTargetCandidate>& OutCandidates) const
 {
@@ -461,32 +425,7 @@ void UFreezeStrikeSubsystem::CollectStructureCandidates(const int32 FiringPlayer
 	}
 }
 
-bool UFreezeStrikeSubsystem::TryPickTarget(const bool bIgnoreClusterLimits, const int32 FiringPlayer,
-                                           FVector& OutTargetLocation) const
-{
-	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(GameUnitManager))
-	{
-		return false;
-	}
-	const UFreezeStrikeSettings* Settings = GetDefault<UFreezeStrikeSettings>();
-	TArray<FFreezeStrikeTargetCandidate> Candidates;
-	CollectTargetCandidates(*GameUnitManager, FiringPlayer, Candidates);
-
-	FFreezeStrikeTargetTuning Tuning;
-	Tuning.StrikeRadius = Settings->StrikeRadius;
-	if (bIgnoreClusterLimits)
-	{
-		return FreezeStrikeRules::TryPickTargetCluster(Candidates, Tuning, OutTargetLocation);
-	}
-	Tuning.MinClusterWeight = Settings->MinClusterWeight;
-	Tuning.HqSafeRadius = Settings->HqSafeRadius;
-	const ANomadicVehicle* PlayerHq = GameUnitManager->GetPlayerHQ();
-	Tuning.bHasHq = IsValid(PlayerHq);
-	Tuning.HqLocation = Tuning.bHasHq ? PlayerHq->GetActorLocation() : FVector::ZeroVector;
-	return FreezeStrikeRules::TryPickTargetCluster(Candidates, Tuning, OutTargetLocation);
-}
-
+#include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem_TryPickTarget.inl"
 void UFreezeStrikeSubsystem::CollectTargetCandidates(const UGameUnitManager& GameUnitManager,
                                                      const int32 FiringPlayer,
                                                      TArray<FFreezeStrikeTargetCandidate>& OutCandidates) const
@@ -515,19 +454,6 @@ void UFreezeStrikeSubsystem::CollectTargetCandidates(const UGameUnitManager& Gam
 	}
 }
 
-bool UFreezeStrikeSubsystem::FireDebugStrike()
-{
-	constexpr bool bIgnoreClusterLimits = true;
-	FVector TargetLocation = FVector::ZeroVector;
-	if (not TryPickTarget(bIgnoreClusterLimits, FreezeStrikeConstants::FiringPlayer, TargetLocation)
-		&& not TryGetDebugFallbackTarget(TargetLocation))
-	{
-		UE_LOG(LogTemp, Display, TEXT("RTS_FREEZESTRIKE debug strike found no target"));
-		return false;
-	}
-	return FireStrikeAt(TargetLocation);
-}
-
 bool UFreezeStrikeSubsystem::TryGetDebugFallbackTarget(FVector& OutTargetLocation) const
 {
 	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
@@ -552,7 +478,7 @@ bool UFreezeStrikeSubsystem::TryGetDebugFallbackTarget(FVector& OutTargetLocatio
 bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const FFreezeStrikeOrder& Order)
 {
 	// A client fires no freeze strike: false is the answer of a strike that could not start.
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -565,6 +491,29 @@ bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const F
 	FVector GroundZero = TargetLocation;
 	GlobalAbilityHelpers::TryFindGroundLocation(this, TargetLocation, GroundZero);
 
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetAbilityCast Strike;
+		Strike.World = GetWorld();
+		Strike.Point = GroundZero;
+		Strike.Player = uint8(Order.FiringPlayer);
+		Strike.Ability = MAX_uint8;
+		Strike.bMustArrive = true;
+		FRTSNetEventNotes::NoteAbilityCast(Strike);
+	}
+	LoadStrikeLook(GroundZero, Order);
+	return true;
+}
+
+void UFreezeStrikeSubsystem::NetCopy_Freeze(const FVector& GroundZero, const uint8 Player)
+{
+	FFreezeStrikeOrder Order;
+	Order.FiringPlayer = Player;
+	LoadStrikeLook(GroundZero, Order);
+}
+
+void UFreezeStrikeSubsystem::LoadStrikeLook(const FVector& GroundZero, const FFreezeStrikeOrder& Order)
+{
 	const FRadixiteNukeVisuals Visuals = FreezeStrikeConstants::MakeStrikeActorVisuals(
 		*GetDefault<UFreezeStrikeSettings>());
 	const TArray<FSoftObjectPath> AssetsToLoad = FreezeStrikeConstants::GetAssetsToLoad(Visuals);
@@ -573,7 +522,7 @@ bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const F
 	{
 		// Every asset slot was emptied: the strike still lands, unseen.
 		OnStrikeAssetsLoaded(GroundZero, Visuals, Order);
-		return true;
+		return;
 	}
 	TWeakObjectPtr<UFreezeStrikeSubsystem> WeakThis(this);
 	M_LoadHandles.Add(UAssetManager::GetStreamableManager().RequestAsyncLoad(
@@ -585,7 +534,7 @@ bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const F
 				WeakThis->OnStrikeAssetsLoaded(GroundZero, Visuals, Order);
 			}
 		})));
-	return true;
+	return;
 }
 
 void UFreezeStrikeSubsystem::OnStrikeAssetsLoaded(const FVector& GroundZero, const FRadixiteNukeVisuals& Visuals,
@@ -598,7 +547,10 @@ void UFreezeStrikeSubsystem::OnStrikeAssetsLoaded(const FVector& GroundZero, con
 	}
 	const UFreezeStrikeSettings* Settings = GetDefault<UFreezeStrikeSettings>();
 	// The effect does not depend on the actor: a strike whose visuals failed to spawn still lands.
-	ScheduleStrikeEffect(GroundZero, Order);
+	if (not FRTSNetRole::GetIsConnectedClient(World))
+	{
+		ScheduleStrikeEffect(GroundZero, Order);
+	}
 	ARadixiteNuke* StrikeActor = World->SpawnActor<ARadixiteNuke>(ARadixiteNuke::StaticClass(), GroundZero,
 	                                                              FRotator::ZeroRotator);
 	if (not IsValid(StrikeActor))
@@ -769,7 +721,7 @@ bool UFreezeStrikeSubsystem::AffectStructuresInStrike_FreezeDefense(ABuildingExp
 		FTimerDelegate::CreateWeakLambda(this, [WeakDefense]()
 		{
 			// A defense that was destroyed or taken down while frozen keeps its guns off.
-			if (not WeakDefense.IsValid() || not WeakDefense->IsUnitAlive() || not WeakDefense->GetIsStanding())
+			if (not WeakDefense.IsValid() || not WeakDefense->IsUnitAlive() || not WeakDefense->GetIsStanding() || FRTSNetRole::GetIsConnectedClient(*WeakDefense.Get()))
 			{
 				return;
 			}

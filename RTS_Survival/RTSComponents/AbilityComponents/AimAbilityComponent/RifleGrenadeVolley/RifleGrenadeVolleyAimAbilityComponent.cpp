@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RifleGrenadeVolleyAimAbilityComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/RifleGrenadeVolley/RifleGrenadeVolleyAimAbilityComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
@@ -108,6 +109,10 @@ bool URifleGrenadeVolleyAimAbilityComponent::GetAbilityMaxRange(float& OutMaxRan
 
 void URifleGrenadeVolleyAimAbilityComponent::ExecuteAbilityInRange(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	using namespace RifleGrenadeVolleyAimAbilityConstants;
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
@@ -162,6 +167,10 @@ bool URifleGrenadeVolleyAimAbilityComponent::GetShouldWaitForGunnerToFace()
 
 void URifleGrenadeVolleyAimAbilityComponent::LaunchNextGrenade()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	if (IsValid(World) && GetShouldWaitForGunnerToFace())
 	{
@@ -200,6 +209,10 @@ void URifleGrenadeVolleyAimAbilityComponent::LaunchNextGrenade()
 void URifleGrenadeVolleyAimAbilityComponent::LaunchGrenade(const FVector& LaunchLocation,
                                                            const FRotator& MuzzleRotation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	using namespace RifleGrenadeVolleyAimAbilityConstants;
 	AGrenadeActor* Grenade = AcquireGrenade();
 	if (not IsValid(Grenade))

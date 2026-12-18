@@ -1,4 +1,5 @@
-#include "WreckEngineFireDeathComponent.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckEngineFireDeathComponent.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRolls.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -213,16 +214,16 @@ UStaticMeshComponent* UWreckEngineFireDeathComponent::FindEngineDeckMesh() const
 void UWreckEngineFireDeathComponent::LaunchEngineDeck(UWreckPartFlightComponent& DeckFlight) const
 {
 	const FWreckEngineDeckThrowSettings& DeckThrow = M_Settings.EngineDeckThrow;
-	const float UpSpeed = FMath::FRandRange(DeckThrow.UpSpeedRange.X, DeckThrow.UpSpeedRange.Y);
-	const float SideSpeed = FMath::FRandRange(DeckThrow.SideSpeedRange.X, DeckThrow.SideSpeedRange.Y);
-	const float SpinSpeed = FMath::FRandRange(DeckThrow.SpinDegreesRange.X, DeckThrow.SpinDegreesRange.Y);
+	const float UpSpeed = WreckRolls::FRandRange(DeckThrow.UpSpeedRange.X, DeckThrow.UpSpeedRange.Y);
+	const float SideSpeed = WreckRolls::FRandRange(DeckThrow.SideSpeedRange.X, DeckThrow.SideSpeedRange.Y);
+	const float SpinSpeed = WreckRolls::FRandRange(DeckThrow.SpinDegreesRange.X, DeckThrow.SpinDegreesRange.Y);
 	const FVector SideDirection = GetDeckLaunchSideDirection();
 
 	// Velocities instead of impulses keep the arc the same for a Panther deck and a Tiger II deck.
 	const FVector LaunchVelocity = SideDirection * SideSpeed + FVector::UpVector * UpSpeed;
 	// Tumble over the direction of travel so the deck flips away from the hull.
 	const FVector TumbleAxis = (FVector::CrossProduct(FVector::UpVector, SideDirection)
-		+ FMath::VRand() * WreckEngineFireDeathConstants::DeckTumbleAxisRandomness).GetSafeNormal();
+		+ WreckRolls::VRand() * WreckEngineFireDeathConstants::DeckTumbleAxisRandomness).GetSafeNormal();
 	DeckFlight.Launch(LaunchVelocity, TumbleAxis * SpinSpeed);
 }
 
@@ -231,10 +232,10 @@ FVector UWreckEngineFireDeathComponent::GetDeckLaunchSideDirection() const
 	// Without a known engine side the deck may go any way.
 	if (M_EngineDirection.IsNearlyZero())
 	{
-		return FRotator(0.f, FMath::FRandRange(0.f, WreckEngineFireDeathConstants::FullCircleDegrees), 0.f).Vector();
+		return FRotator(0.f, WreckRolls::FRandRange(0.f, WreckEngineFireDeathConstants::FullCircleDegrees), 0.f).Vector();
 	}
 	const float Spread = M_Settings.EngineDeckThrow.DirectionSpreadDegrees;
-	return M_EngineDirection.RotateAngleAxis(FMath::FRandRange(-Spread, Spread), FVector::UpVector);
+	return M_EngineDirection.RotateAngleAxis(WreckRolls::FRandRange(-Spread, Spread), FVector::UpVector);
 }
 
 FWreckPartFlightSettings UWreckEngineFireDeathComponent::GetDeckFlightSettings() const

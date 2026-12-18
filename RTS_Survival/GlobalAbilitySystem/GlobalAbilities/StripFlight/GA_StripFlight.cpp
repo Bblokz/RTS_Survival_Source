@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_StripFlight.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/StripFlight/GA_StripFlight.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "TimerManager.h"
 #include "Engine/AssetManager.h"
@@ -17,6 +19,10 @@ namespace StripFlightConstants
 
 void UGA_StripFlight::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const FVector Direction = GetDirectionForPointExecution(TargetLocation);
 	const FVector HalfLine = Direction * M_AimSettings.AreaAim.MaxStripLength * 0.5f;
 	ExecuteAbilityAlongLine(TargetLocation - HalfLine, TargetLocation + HalfLine);
@@ -24,6 +30,10 @@ void UGA_StripFlight::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 
 void UGA_StripFlight::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 	const FVector Line = FVector(LineEnd.X - LineStart.X, LineEnd.Y - LineStart.Y, 0.0f);
 	if (not GetIsValidGlobalAbilityManager() || Line.IsNearlyZero() || M_StripFlightSettings.AircraftClass.IsNull())
@@ -56,7 +66,11 @@ void UGA_StripFlight::ExecuteAbilityAlongLine(const FVector& LineStart, const FV
 				WeakThis->OnAssetsLoaded(RunId);
 			}
 		})));
-	Super::ExecuteAbilityAtLocation((LineStart + LineEnd) * 0.5f);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		NetNoteCast(LineStart, LineEnd, 0, false);
+	}
+	PlayExecutionLook((LineStart + LineEnd) * 0.5f);
 }
 
 void UGA_StripFlight::BeginDestroy()

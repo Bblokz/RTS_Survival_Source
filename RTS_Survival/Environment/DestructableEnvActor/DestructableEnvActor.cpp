@@ -1,17 +1,16 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
-
-#include "DestructableEnvActor.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "NiagaraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
-#include "CrushDestructionTypes/ECrushDestructionType.h"
-#include "DestructableWireComponent/DestructableWireComp.h"
-#include "ImpulseOnCrushed/FImpulseOnCrushed.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/ECrushDestructionType.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/DestructableWireComponent/DestructableWireComp.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ImpulseOnCrushed/FImpulseOnCrushed.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -28,13 +27,12 @@
 #include "RTS_Survival/Utils/RTSDebugBreak/RTSDebugBreak.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
-#include "VerticalCollapseOnCrushed/FVerticalCollapseOnCrushed.h"
-#include "WallChunkDamage/WallChunkDamageComponent.h"
-#include "WallChunkDamage/WallHoleDamageComponent.h"
-#include "WallChunkDamage/WallTankBreachComponent.h"
-#include "WreckHoleDamage/WreckHoleDamageComponent.h"
-
-namespace
+#include "RTS_Survival/Environment/DestructableEnvActor/VerticalCollapseOnCrushed/FVerticalCollapseOnCrushed.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallChunkDamageComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallTankBreachComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WreckHoleDamage/WreckHoleDamageComponent.h"
+namespace DestructableEnvActorFilePrivate
 {
 	TArray<TWeakObjectPtr<AActor>> BuildActorsToIgnoreWeakArray(const TArray<AActor*>& ActorsToIgnore)
 	{
@@ -46,21 +44,16 @@ namespace
 			{
 				continue;
 			}
-
 			WeakActorsToIgnore.Add(ActorToIgnore);
 		}
-
 		return WeakActorsToIgnore;
 	}
 }
-
-
 ADestructableEnvActor::ADestructableEnvActor(const FObjectInitializer& ObjectInitializer)
 	: AEnvironmentActor(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = false;
 }
-
 void ADestructableEnvActor::TriggerDestroyActor(ERTSDeathType DeathType)
 {
 	// A client decides no death of a prop: the host's death arrives as an event.
@@ -70,7 +63,6 @@ void ADestructableEnvActor::TriggerDestroyActor(ERTSDeathType DeathType)
 	}
 	OnUnitDies(DeathType);
 }
-
 void ADestructableEnvActor::SetupCrushDestructionOverlap(UPrimitiveComponent* OverlapComponent,
                                                          const ECrushDestructionType DestructionType,
                                                          const ECrushDeathType CrushDeathType)
@@ -79,7 +71,6 @@ void ADestructableEnvActor::SetupCrushDestructionOverlap(UPrimitiveComponent* Ov
 	{
 		return;
 	}
-
 	if (IsValid(FindComponentByClass<UWallTankBreachComponent>()))
 	{
 		// A breachable obstacle (wire fences): vehicles cut a gap and take health for it instead of killing it outright.
@@ -88,42 +79,39 @@ void ADestructableEnvActor::SetupCrushDestructionOverlap(UPrimitiveComponent* Ov
 	RTS_ENSURE(OverlapComponent && OverlapComponent->GetGenerateOverlapEvents());
 	RTS_ENSURE(OverlapComponent && OverlapComponent->GetCollisionResponseToChannel(COLLISION_OBJ_PLAYER) == ECR_Overlap);
 	M_CrushDeathType = CrushDeathType;
-
-
 	// Make sure overlap events will fire.
 	if (not OverlapComponent->GetGenerateOverlapEvents())
 	{
 		OverlapComponent->SetGenerateOverlapEvents(true);
 	}
-
 	// To prevent duplicate bindings when users reconfigure in BP,
 	// remove any of our potential handlers before adding the chosen one.
 	OverlapComponent->OnComponentBeginOverlap.RemoveDynamic(this, &ADestructableEnvActor::HandleBeginOverlap_HeavyTank);
 	OverlapComponent->OnComponentBeginOverlap.RemoveDynamic(
 		this, &ADestructableEnvActor::HandleBeginOverlap_MediumOrHeavy);
 	OverlapComponent->OnComponentBeginOverlap.RemoveDynamic(this, &ADestructableEnvActor::HandleBeginOverlap_AnyTank);
-
 	switch (DestructionType)
 	{
 	case ECrushDestructionType::HeavyTank:
 		OverlapComponent->OnComponentBeginOverlap.
 		                  AddDynamic(this, &ADestructableEnvActor::HandleBeginOverlap_HeavyTank);
 		break;
-
 	case ECrushDestructionType::MediumOrHeavyTank:
 		OverlapComponent->OnComponentBeginOverlap.AddDynamic(
 			this, &ADestructableEnvActor::HandleBeginOverlap_MediumOrHeavy);
 		break;
-
 	case ECrushDestructionType::AnyTank:
 	default:
 		OverlapComponent->OnComponentBeginOverlap.AddDynamic(this, &ADestructableEnvActor::HandleBeginOverlap_AnyTank);
 		break;
 	}
 }
-
 void ADestructableEnvActor::ApplyCrushBreachDamage(const float DamageAmount)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsUnitAlive() || DamageAmount <= 0.f)
 	{
 		return;
@@ -134,15 +122,12 @@ void ADestructableEnvActor::ApplyCrushBreachDamage(const float DamageAmount)
 		OnUnitDies(ERTSDeathType::Kinetic);
 	}
 }
-
 void ADestructableEnvActor::GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const
 {
 	// Move into outlocaloffsets.
 	OutLocalOffsets.Reset();
 	OutLocalOffsets = AimOffsetPoints;
 }
-
-
 // Called when the game starts or when spawned
 void ADestructableEnvActor::BeginPlay()
 {
@@ -156,7 +141,6 @@ void ADestructableEnvActor::BeginPlay()
 	}
 	M_WreckHoleDamage = FindComponentByClass<UWreckHoleDamageComponent>();
 }
-
 void ADestructableEnvActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (GetWorld())
@@ -165,8 +149,6 @@ void ADestructableEnvActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	Super::EndPlay(EndPlayReason);
 }
-
-
 void ADestructableEnvActor::ConfigureImpulseOnCrushed(UPrimitiveComponent* const TargetPrimitive,
                                                       const float CrushImpulseScale,
                                                       const float TimeTillImpulse)
@@ -178,7 +160,6 @@ void ADestructableEnvActor::ConfigureImpulseOnCrushed(UPrimitiveComponent* const
 	}
 	M_ImpulseOnCrushed.Init(TargetPrimitive, CrushImpulseScale, TimeTillImpulse);
 }
-
 void ADestructableEnvActor::ConfigureVerticalCollapse(UPrimitiveComponent* const TargetPrimitive,
                                                       const float CollapseSpeedScale,
                                                       USoundBase* const CollapseSound,
@@ -191,7 +172,6 @@ void ADestructableEnvActor::ConfigureVerticalCollapse(UPrimitiveComponent* const
 	}
 	M_VerticalCollapseOnCrushed.Init(TargetPrimitive, CollapseSpeedScale, CollapseSound, Attenuation, Concurrency);
 }
-
 void ADestructableEnvActor::AOE_DealDamageInRadiusAsync(
 	const FVector& Epicenter,
 	const float Radius,
@@ -210,9 +190,8 @@ void ADestructableEnvActor::AOE_DealDamageInRadiusAsync(
 		DamageType,
 		OverlapLogic,
 		EShieldDamageSource::AreaOfEffect,
-		BuildActorsToIgnoreWeakArray(ActorsToIgnore));
+		DestructableEnvActorFilePrivate::BuildActorsToIgnoreWeakArray(ActorsToIgnore));
 }
-
 void ADestructableEnvActor::AOE_DealDamageVsRearArmorInRadiusAsync(
 	const FVector& Epicenter,
 	const float Radius,
@@ -237,9 +216,8 @@ void ADestructableEnvActor::AOE_DealDamageVsRearArmorInRadiusAsync(
 		DamageType,
 		OverlapLogic,
 		EShieldDamageSource::AreaOfEffect,
-		BuildActorsToIgnoreWeakArray(ActorsToIgnore));
+		DestructableEnvActorFilePrivate::BuildActorsToIgnoreWeakArray(ActorsToIgnore));
 }
-
 void ADestructableEnvActor::AOE_DealDamageAndCustomArmorHandlingInRadiusAsync(
 	const FVector& Epicenter,
 	const float Radius,
@@ -265,12 +243,10 @@ void ADestructableEnvActor::AOE_DealDamageAndCustomArmorHandlingInRadiusAsync(
 			{
 				return;
 			}
-
 			WeakThis->BP_OnAOEArmorComponentHit(ArmorCalculation, HitActor);
 		},
-		BuildActorsToIgnoreWeakArray(ActorsToIgnore));
+		DestructableEnvActorFilePrivate::BuildActorsToIgnoreWeakArray(ActorsToIgnore));
 }
-
 void ADestructableEnvActor::AOE_ApplyBehaviourInRadiusAsync(
 	const FVector& Epicenter,
 	const float Radius,
@@ -284,13 +260,16 @@ void ADestructableEnvActor::AOE_ApplyBehaviourInRadiusAsync(
 		Radius,
 		BehaviourClass,
 		OverlapLogic,
-		BuildActorsToIgnoreWeakArray(ActorsToIgnore));
+		DestructableEnvActorFilePrivate::BuildActorsToIgnoreWeakArray(ActorsToIgnore));
 }
-
-
 void ADestructableEnvActor::VerticalCollapseInRandomDirection()
 {
 	OnDestructibleCollapse.Broadcast();
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && M_NetDeath.Flags != 0)
+	{
+		M_VerticalCollapseOnCrushed.NetFall(GetWorld(), RTSWorldEvent::Direction(M_NetDeath.Yaw), false);
+		return;
+	}
 	M_VerticalCollapseOnCrushed.QueueCollapseRandom(GetWorld());
 }
 
@@ -543,7 +522,12 @@ void ADestructableEnvActor::VerticalDestruction(const FRTSVerticalCollapseSettin
 			FActorSpawnParameters SpawnParameters;
 			SpawnParameters.OverrideLevel = WeakThis->GetLevel();
 			SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-			WeakThis->GetWorld()->SpawnActor<AActor>(WeakThis->VerticalCollapseRemnantClass, OriginalTransform, SpawnParameters);
+			if (not FRTSNetRole::GetIsConnectedClient(*WeakThis.Get()))
+			{
+				AActor* const Remnant = WeakThis->GetWorld()->SpawnActor<AActor>(
+					WeakThis->VerticalCollapseRemnantClass, OriginalTransform, SpawnParameters);
+				FRTSNetRuntimeActorNotes::NoteRemnantSpawned(Remnant);
+			}
 			WeakThis->Destroy();
 			return;
 		}
@@ -561,6 +545,10 @@ void ADestructableEnvActor::OnUnitDies(const ERTSDeathType DeathType)
 {
 	if (IsUnitAlive())
 	{
+		if (RTSWorldEvent::IsHost(GetWorld()))
+		{
+			NetNoteDeath(DeathType);
+		}
 		SetUnitDying();
 		OnUnitDies_NotifyConnectionComponents();
 		// Before the BP event: BP_OnUnitDies may destroy this actor immediately (mirrors ABuildingExpansion).
@@ -578,7 +566,6 @@ bool ADestructableEnvActor::GetIsOverLapDestroyByHeavyTank(AActor* OtherActor)
 	}
 	if (NavAgent->GetRTSNavAgentType() == ERTSNavAgents::HeavyTank)
 	{
-		TriggerDestroyActor(ERTSDeathType::Scavenging);
 		return true;
 	}
 	return false;
@@ -595,7 +582,6 @@ bool ADestructableEnvActor::GetIsOverLapDestroyByMediumOrHeavyTank(AActor* Other
 	const bool bIsMediumTank = NavAgent->GetRTSNavAgentType() == ERTSNavAgents::MediumTank;
 	if (bIsMediumTank || bIsHeavyTank)
 	{
-		TriggerDestroyActor(ERTSDeathType::Scavenging);
 		return true;
 	}
 	return false;
@@ -610,7 +596,6 @@ bool ADestructableEnvActor::GetIsOverlapByAnyTank(AActor* OtherActor)
 	}
 	if (NavAgent->GetRTSNavAgentType() != ERTSNavAgents::Character)
 	{
-		TriggerDestroyActor(ERTSDeathType::Scavenging);
 		return true;
 	}
 	return false;
@@ -696,6 +681,11 @@ void ADestructableEnvActor::HandleBeginOverlap_HeavyTank(UPrimitiveComponent* Ov
 	{
 		return;
 	}
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetPrepareCrush(OtherComp, bFromSweep, SweepResult);
+	}
+	TriggerDestroyActor(ERTSDeathType::Scavenging);
 	switch (M_CrushDeathType)
 	{
 	case ECrushDeathType::Impulse:
@@ -737,6 +727,11 @@ void ADestructableEnvActor::HandleBeginOverlap_MediumOrHeavy(UPrimitiveComponent
 		return;
 	}
 
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetPrepareCrush(OtherComp, bFromSweep, SweepResult);
+	}
+	TriggerDestroyActor(ERTSDeathType::Scavenging);
 	switch (M_CrushDeathType)
 	{
 	case ECrushDeathType::Impulse:
@@ -778,6 +773,11 @@ void ADestructableEnvActor::HandleBeginOverlap_AnyTank(UPrimitiveComponent* Over
 		return;
 	}
 
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetPrepareCrush(OtherComp, bFromSweep, SweepResult);
+	}
+	TriggerDestroyActor(ERTSDeathType::Scavenging);
 	switch (M_CrushDeathType)
 	{
 	case ECrushDeathType::Impulse:

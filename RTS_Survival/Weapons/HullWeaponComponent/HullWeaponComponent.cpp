@@ -1,10 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
-
-#include "HullWeaponComponent.h"
+#include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
-
-
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -19,23 +16,19 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
-
-
 UHullWeaponComponent::UHullWeaponComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	bM_IsPendingTargetSearch = false;
 }
-
 void UHullWeaponComponent::SetOwningPlayer(const int32 PlayerIndex)
 {
 	// Weapon setup passes the owner of its init struct, which Blueprints may leave at 0: the weapon then fights for
 	// the player of the unit it is mounted on.
 	M_OwningPlayer = FRTSWeaponHelpers::ResolveWeaponOwningPlayer(PlayerIndex, GetOwner());
-	M_TargetingData.InitTargetStruct(M_OwningPlayer);
+	M_TargetingData.InitTargetStruct(M_OwningPlayer, GetWorld());
 }
-
 void UHullWeaponComponent::SetTargetPreference(const ETargetPreference NewTargetPreference)
 {
 	if (TargetPreference == ETargetPreference::Aircraft)
@@ -44,17 +37,18 @@ void UHullWeaponComponent::SetTargetPreference(const ETargetPreference NewTarget
 		return;
 	}
 	TargetPreference = NewTargetPreference;
-	
 }
-
 void UHullWeaponComponent::SetAutoEngageTargets(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
 	if ((IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock()) || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
-
 	M_WeaponAIState = EWeaponAIState::AutoEngage;
 	if (not bUseLastTarget)
 	{
@@ -63,15 +57,17 @@ void UHullWeaponComponent::SetAutoEngageTargets(const bool bUseLastTarget)
 	AllWeaponsStopFire(false, false);
 	InitiateAutoEngageTimers();
 }
-
 void UHullWeaponComponent::SetEngageSpecificTarget(AActor* Target)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
 	if ((IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock()) || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
-
 	if (Target && M_TargetingData.GetTargetActor() == Target)
 	{
 		// Already targeting this actor.
@@ -82,21 +78,21 @@ void UHullWeaponComponent::SetEngageSpecificTarget(AActor* Target)
 	M_TargetingData.SetTargetActor(Target);
 	InitiateSpecificEngageTimers();
 }
-
 void UHullWeaponComponent::SetEngageGroundLocation(const FVector& GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const ATankMaster* TankOwner = Cast<ATankMaster>(TurretOwner.GetObject());
 	if ((IsValid(TankOwner) && TankOwner->GetHasMountedWeaponLock()) || GetIsEngagementBlockedByOwner())
 	{
 		return;
 	}
-
 	AllWeaponsStopFire(/*bStopReload*/false, /*bStopCoolDown*/false);
 	M_WeaponAIState = EWeaponAIState::AutoEngage;
-
 	// Push the ground aim into the target struct.
 	M_TargetingData.SetTargetGround(GroundLocation);
-
 	InitiateSpecificEngageTimers();
 }
 void UHullWeaponComponent::DisableHullWeapon()
@@ -107,7 +103,6 @@ void UHullWeaponComponent::DisableHullWeapon()
 	}
 	DisableAllWeapons();
 }
-
 void UHullWeaponComponent::InitHullWeaponComponent(UMeshComponent* HullWeaponMesh, const FHullWeaponSettings Settings)
 {
 	if (not IsValid(HullWeaponMesh))
@@ -117,7 +112,6 @@ void UHullWeaponComponent::InitHullWeaponComponent(UMeshComponent* HullWeaponMes
 	}
 	M_HullWeaponMesh = HullWeaponMesh;
 	M_HullWeaponSettings = Settings;
-
 	if (GetIsValidHullWeaponMesh())
 	{
 		// Store our current relative rotation (offset from parent socket). Often identity, which is fine.
@@ -127,9 +121,9 @@ void UHullWeaponComponent::InitHullWeaponComponent(UMeshComponent* HullWeaponMes
 	}
 	FRTS_CollisionSetup::SetupCollisionForHullMountedWeapon(HullWeaponMesh);
 }
-
 void UHullWeaponComponent::BeginPlay()
 {
+	bM_NetHullWeaponComponentClient = FRTSNetRole::GetIsConnectedClient(*this);
 	Super::BeginPlay();
 	BeginPlay_InitTurretOwner(GetOwner());
 	BeginPlay_BindToOwningPlayerChanges();
@@ -137,16 +131,13 @@ void UHullWeaponComponent::BeginPlay()
 	BeginPlay_SetupGameUnitManager();
 	BeginPlay_SetupMeshOrientationTimer();
 }
-
 void UHullWeaponComponent::OnWeaponAdded(const int32 WeaponIndex, UWeaponState* Weapon)
 {
 }
-
 void UHullWeaponComponent::OnWeaponBehaviourChangesRange(const UWeaponState* ReportingWeaponState, const float NewRange)
 {
 	UpdateHullWeaponRangeBasedOnWeapons();
 }
-
 void UHullWeaponComponent::RegisterIgnoreActor(AActor* ActorToIgnore, const bool bRegister)
 {
 	if(not RTSFunctionLibrary::RTSIsValid(ActorToIgnore))
@@ -162,41 +153,37 @@ void UHullWeaponComponent::RegisterIgnoreActor(AActor* ActorToIgnore, const bool
 		EachWeapon->RegisterActorToIgnore(ActorToIgnore, bRegister);
 	}
 }
-
 float UHullWeaponComponent::GetTurretYawLimit() const
 {
 	return M_HullWeaponSettings.MinMaxYaw.Y;
 }
-
 FVector& UHullWeaponComponent::GetFireDirection(const int32 WeaponIndex)
 {
 	return M_TargetDirectionVectorWorldSpace;
 }
-
 FVector& UHullWeaponComponent::GetTargetLocation(const int32 WeaponIndex)
 {
 	return M_TargetingData.GetActiveTargetLocation();
 }
-
-
 AActor* UHullWeaponComponent::GetTargetActor(const int32 WeaponIndex) const
 {
 	(void)WeaponIndex;
 	return M_TargetingData.GetTargetActor();
 }
-
 bool UHullWeaponComponent::AllowWeaponToReload(const int32 WeaponIndex) const
 {
 	return true;
 }
-
 void UHullWeaponComponent::OnWeaponKilledActor(const int32 WeaponIndex, AActor* KilledActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_TargetingData.WasKilledActorCurrentTarget(KilledActor))
 	{
 		return;
 	}
-
 	if (TurretOwner)
 	{
 		// Owner will dictate turret behaviour after this.
@@ -208,8 +195,6 @@ void UHullWeaponComponent::OnWeaponKilledActor(const int32 WeaponIndex, AActor* 
 		SetAutoEngageTargets(false);
 	}
 }
-
-
 void UHullWeaponComponent::PlayWeaponAnimation(const int32 WeaponIndex, const EWeaponFireMode FireMode, const int32 WeaponCalibre)
 {
 	// No animations for hull components. A shot still puts the owner in combat, as a turret shot does
@@ -222,21 +207,17 @@ void UHullWeaponComponent::PlayWeaponAnimation(const int32 WeaponIndex, const EW
 	}
 	RTSComponent->SetUnitInCombat(true);
 }
-
 void UHullWeaponComponent::OnProjectileHit(const bool bBounced)
 {
 }
-
 void UHullWeaponComponent::OnReloadStart(const int32 WeaponIndex, const float ReloadTime)
 {
 	// No reload animations for hull components.
 }
-
 void UHullWeaponComponent::OnReloadFinished(const int32 WeaponIndex)
 {
 	// no reload animations for hull components.
 }
-
 void UHullWeaponComponent::ForceSetAllWeaponsFullyReloaded()
 {
 	for (const auto EachWeapon : M_TWeapons)
@@ -248,7 +229,6 @@ void UHullWeaponComponent::ForceSetAllWeaponsFullyReloaded()
 		EachWeapon->ForceInstantReload();
 	}
 }
-
 void UHullWeaponComponent::SetupDirectHitWeapon(FInitWeaponStateDirectHit DirectHitWeaponParameters)
 {
 	SetOwningPlayer(DirectHitWeaponParameters.OwningPlayer);
@@ -276,7 +256,6 @@ void UHullWeaponComponent::SetupDirectHitWeapon(FInitWeaponStateDirectHit Direct
 	M_TWeapons.Add(DirectHit);
 	UpdateHullWeaponRangeBasedOnWeapons();
 }
-
 void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters)
 {
 	SetOwningPlayer(TraceWeaponParameters.OwningPlayer);
@@ -286,7 +265,6 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 	}
 	const int32 WeaponIndex = M_TWeapons.Num();
 	const FName UniqueName = MakeUniqueObjectName(this, UWeaponStateTrace::StaticClass());
-
 	UWeaponStateTrace* Trace = NewObject<UWeaponStateTrace>(this, UniqueName);
 	Trace->InitTraceWeapon(
 		TraceWeaponParameters.OwningPlayer,
@@ -306,14 +284,12 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 		TraceWeaponParameters.TraceProjectileType);
 	M_TWeapons.Add(Trace);
 	UpdateHullWeaponRangeBasedOnWeapons();
-
 	// Did we already obtain the projectile manager from the callback; if so set the reference now.
 	if (M_ProjectileManager.IsValid())
 	{
 		FRTSWeaponHelpers::SetupProjectileManagerForWeapon(Trace, M_ProjectileManager.Get());
 	}
 }
-
 void UHullWeaponComponent::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTraceWeaponParameters)
 {
 	SetOwningPlayer(MultiTraceWeaponParameters.OwningPlayer);
@@ -321,9 +297,7 @@ void UHullWeaponComponent::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace Mult
 	{
 		return;
 	}
-
 	const int32 WeaponIndex = M_TWeapons.Num();
-
 	UWeaponStateMultiTrace* MultiTrace = NewObject<UWeaponStateMultiTrace>(this);
 	MultiTrace->InitMultiTraceWeapon(
 		MultiTraceWeaponParameters.OwningPlayer,
@@ -342,7 +316,6 @@ void UHullWeaponComponent::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace Mult
 		MultiTraceWeaponParameters.MinBurstAmount,
 		MultiTraceWeaponParameters.CreateShellCasingOnEveryRandomBurst,
 		MultiTraceWeaponParameters.TraceProjectileType);
-
 	M_TWeapons.Add(MultiTrace);
 	UpdateHullWeaponRangeBasedOnWeapons();
 	// Did we already obtain the projectile manager from the callback; if so set the reference now.
@@ -351,7 +324,6 @@ void UHullWeaponComponent::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace Mult
 		FRTSWeaponHelpers::SetupProjectileManagerForWeapon(MultiTrace, M_ProjectileManager.Get());
 	}
 }
-
 void UHullWeaponComponent::SetupLaserWeapon(const FInitWeaponStateLaser& LaserWeaponParameters)
 {
 	SetOwningPlayer(LaserWeaponParameters.OwningPlayer);
@@ -708,6 +680,10 @@ void UHullWeaponComponent::SetupSplitterArchProjectileWeapon(
 
 void UHullWeaponComponent::InitiateAutoEngageTimers()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not EnsureWorldIsValid())
 	{
 		return;
@@ -721,6 +697,10 @@ void UHullWeaponComponent::InitiateAutoEngageTimers()
 
 void UHullWeaponComponent::InitiateSpecificEngageTimers()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not EnsureWorldIsValid())
 	{
 		return;
@@ -805,6 +785,10 @@ void UHullWeaponComponent::AllWeaponsStopFire(const bool bStopReload, const bool
 
 void UHullWeaponComponent::AllWeaponsFire()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	AActor* TgtActor = M_TargetingData.GetTargetActor(); // may be null for Ground
 	for (const auto EachWeapon : M_TWeapons)
 	{
@@ -841,6 +825,10 @@ void UHullWeaponComponent::BeginPlay_SetupMeshOrientationTimer()
 
 void UHullWeaponComponent::OnUpdateMeshOrientation()
 {
+	if (const AActor* const Goal = bM_NetHullWeaponComponentClient ? M_NetAimActor.Get() : nullptr)
+	{
+		M_TargetingData.SetTargetGround(Goal->GetActorLocation());
+	}
 	if (not bM_BaseInit)
 	{
 		// About 5 s of the 0.33 s timer: the owner's Blueprint has had its BeginPlay.
@@ -893,6 +881,10 @@ void UHullWeaponComponent::OnUpdateMeshOrientation()
 
 void UHullWeaponComponent::AutoEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidHullWeaponMesh() || not IsValid(M_HullWeaponMesh->GetAttachParent()))
 	{
 		return;
@@ -930,6 +922,10 @@ void UHullWeaponComponent::AutoEngage()
 
 void UHullWeaponComponent::SpecificEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidTurretOwner())
 	{
 		return;
@@ -962,19 +958,7 @@ void UHullWeaponComponent::SpecificEngage()
 	AllWeaponsFire();
 }
 
-void UHullWeaponComponent::SpecificEngage_OnTargetInvalid()
-{
-	SetAutoEngageTargets(false);
-	OnTargetInvalidOrOutOfReach();
-	if (TurretOwner)
-	{
-		// Make sure to not trigger a voice line as we do not know who killed the target just that it is invalid.
-		const bool bDestroyedByOwnWeapons = false;
-		TurretOwner.GetInterface()->OnMountedWeaponTargetDestroyed(nullptr, this, M_TargetingData.GetTargetActor(),
-		                                                           bDestroyedByOwnWeapons);
-	}
-}
-
+#include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent_SpecificEngage_OnTargetInvalid.inl"
 bool UHullWeaponComponent::GetIsTargetInRange(const FVector& TargetLocation, const FVector& WeaponLocation) const
 {
 	const float DistanceSquared = FVector::DistSquared(TargetLocation, WeaponLocation);
@@ -1040,6 +1024,10 @@ void UHullWeaponComponent::OnTargetInvalidOrOutOfReach()
 
 void UHullWeaponComponent::GetClosestTarget()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidOwner() || bM_IsPendingTargetSearch || not GetIsValidGameUnitManager())
 	{
 		return;
@@ -1073,6 +1061,10 @@ void UHullWeaponComponent::ResetTarget()
 
 void UHullWeaponComponent::OnTargetsFound(const TArray<AActor*>& Targets)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	bM_IsPendingTargetSearch = false;
 	for (AActor* Target : Targets)
 	{

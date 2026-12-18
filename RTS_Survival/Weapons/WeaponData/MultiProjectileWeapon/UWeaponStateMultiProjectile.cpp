@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 
-#include "UWeaponStateMultiProjectile.h"
+#include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "RTS_Survival/Audio/AircraftGuns/AircraftGunAudioPlayer.h"
@@ -70,6 +71,10 @@ void UWeaponStateMultiProjectile::InitMultiProjectileWeapon(
 
 void UWeaponStateMultiProjectile::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	// Preconditions: owner, world, mesh
 	if (!WeaponOwner.GetObject() || !IsValid(World) || !IsValid(MeshComponent))
 	{

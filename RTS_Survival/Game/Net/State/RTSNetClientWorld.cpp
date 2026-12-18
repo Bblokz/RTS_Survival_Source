@@ -1,11 +1,12 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetClientWorld.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientWorld.h"
 
 #include "Engine/AssetManager.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Resources/RadixitePool/RadixitePoolCrystalsComponent.h"
 #include "Engine/Level.h"
 #include "Engine/StreamableManager.h"
@@ -101,7 +102,8 @@ FRTSNetClientWorld::~FRTSNetClientWorld()
 	}
 }
 
-bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const int32 NumBytes)
+bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const int32 NumBytes, FRTSNetClientObjectStates* Objects,
+                                     FRTSNetClientSquads* Squads)
 {
 	TArray<FRTSNetWorldRecord> Records;
 	if (not FRTSNetWorldRecordWire::TryRead(Bytes, NumBytes, Records))
@@ -110,11 +112,39 @@ bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const in
 		return false;
 	}
 	++M_Stats.MessagesApplied;
+	const auto* const Map = Objects ? FRTSNetMapIds::Get(&World) : nullptr;
+	FlushMapRecords(World, Map);
+	const bool bWaitForMap = Map && Map->WaitingForVerification();
 	for (const FRTSNetWorldRecord& Record : Records)
 	{
 		if (Record.Kind == ERTSNetWorldRecordKind::ClassInUse)
 		{
 			LoadClassInUse(Record.Text);
+			continue;
+		}
+		if (Record.Kind == ERTSNetWorldRecordKind::DeathExpected)
+		{
+			if (not Objects || ((Record.Address & 3) == uint8(ERTSNetAddressKind::Map) && (not Map || Map->bRejected)))
+			{
+				continue;
+			}
+			if (Squads && (Record.Address & 3) == uint8(ERTSNetAddressKind::Soldier))
+			{
+				Squads->ExpectDeath(Record.Address >> 2);
+				continue;
+			}
+			if (auto* const Ledger = FRTSNetDeathLedger::Get(&World))
+			{
+				Ledger->Expect(Record.Address);
+			}
+			continue;
+		}
+		if (Record.Kind == ERTSNetWorldRecordKind::ObjectState)
+		{
+			if (Objects)
+			{
+				Objects->Queue(Record);
+			}
 			continue;
 		}
 		if (Record.Kind == ERTSNetWorldRecordKind::PoolSlot)
@@ -124,19 +154,47 @@ bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const in
 		}
 		if (Record.Kind == ERTSNetWorldRecordKind::RuntimeActor)
 		{
-			ReadRuntimeActorRecord(World, Record.Body);
+			ReadRuntimeActorRecord(World, Record.Body, bWaitForMap);
 			continue;
 		}
 		FRTSNetMapActorKey Key;
 		Key.LevelPackage = Record.LevelPackage;
 		Key.ActorName = Record.Text;
+		if (bWaitForMap)
+		{
+			M_BeforeMapIds.Add(MoveTemp(Key));
+			continue;
+		}
 		RemoveMapActor(World, Key);
 	}
 	return true;
 }
 
+void FRTSNetClientWorld::FlushMapRecords(UWorld& World, const FRTSNetMapIds* Map)
+{
+	if (Map && Map->WaitingForVerification())
+	{
+		return;
+	}
+	// M1 level/name records remain authoritative even when M2 addresses are unusable.
+	const auto Owners = MoveTemp(M_OwnersBeforeMapIds);
+	const auto Keys = MoveTemp(M_BeforeMapIds);
+	for (const auto& Owner : Owners)
+	{
+		SetMapActorOwner(World, Owner.Key, Owner.Value);
+	}
+	for (const auto& Key : Keys)
+	{
+		RemoveMapActor(World, Key);
+	}
+}
+
 void FRTSNetClientWorld::Tick(UWorld& World)
 {
+	if (not M_BeforeMapIds.IsEmpty() || not M_OwnersBeforeMapIds.IsEmpty())
+	{
+		FlushMapRecords(World, FRTSNetMapIds::Get(&World));
+	}
 	ApplyPoolSlots(World);
 	M_RuntimeActors.Tick(World, World.GetTimeSeconds(), World.GetDeltaSeconds());
 }
@@ -187,7 +245,7 @@ void FRTSNetClientWorld::ApplyPoolSlots(UWorld& World)
 	}
 }
 
-void FRTSNetClientWorld::ReadRuntimeActorRecord(UWorld& World, const TArray<uint8>& Body)
+void FRTSNetClientWorld::ReadRuntimeActorRecord(UWorld& World, const TArray<uint8>& Body, const bool bWaitForMap)
 {
 	FRTSNetRuntimeActorRecordData Data;
 	if (not FRTSNetRuntimeActorWire::TryReadBody(Body.GetData(), Body.Num(), Data))
@@ -203,6 +261,11 @@ void FRTSNetClientWorld::ReadRuntimeActorRecord(UWorld& World, const TArray<uint
 	FRTSNetMapActorKey Key;
 	Key.LevelPackage = Data.LevelPackage;
 	Key.ActorName = Data.Text;
+	if (bWaitForMap)
+	{
+		M_OwnersBeforeMapIds.Emplace(Key, Data.OwningPlayer);
+		return;
+	}
 	SetMapActorOwner(World, Key, Data.OwningPlayer);
 }
 
@@ -263,6 +326,14 @@ int32 FRTSNetClientWorld::GetNumLoadedClasses() const
 	return NumLoaded;
 }
 
+void FRTSNetClientWorld::NoteMapDeath(AActor& Actor)
+{
+	if (FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(Actor))
+	{
+		M_MapDeaths.Emplace(FRTSNetWorldRules::MakeMapActorKey(Actor), TWeakObjectPtr<AActor>(&Actor));
+	}
+}
+
 void FRTSNetClientWorld::RemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key)
 {
 	const ERTSNetMapActorLookup Lookup = TryRemoveMapActor(World, Key);
@@ -285,6 +356,21 @@ ERTSNetMapActorLookup FRTSNetClientWorld::TryRemoveMapActor(UWorld& World, const
 		return ERTSNetMapActorLookup::LevelNotLoaded;
 	}
 	AActor* const Actor = FindActorOfLevel(Level, Key.ActorName);
+	const int32 DeathIndex = M_MapDeaths.IndexOfByPredicate([&Key](const auto& Entry)
+	{
+		return Entry.Key == Key;
+	});
+	if (DeathIndex != INDEX_NONE)
+	{
+		const bool bFinished = not M_MapDeaths[DeathIndex].Value.IsValid();
+		M_MapDeaths.RemoveAtSwap(DeathIndex);
+		if (bFinished && not IsValid(Actor))
+		{
+			++M_Stats.MapActorsRemoved;
+			NoteRemoved(Key);
+			return ERTSNetMapActorLookup::Found;
+		}
+	}
 	if (not IsValid(Actor))
 	{
 		return ERTSNetMapActorLookup::ActorNotFound;
@@ -293,6 +379,12 @@ ERTSNetMapActorLookup FRTSNetClientWorld::TryRemoveMapActor(UWorld& World, const
 	if (not FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(*Actor))
 	{
 		++M_Stats.MapActorsRefused;
+		return ERTSNetMapActorLookup::Found;
+	}
+	const uint32 MapId = FRTSNetMapIds::Find(*Actor);
+	if (MapId && FRTSNetDeathLedger::Hold(*Actor, {MapId, ERTSNetAddressKind::Map}))
+	{
+		NoteRemoved(Key);
 		return ERTSNetMapActorLookup::Found;
 	}
 	if (bM_RetiresInsteadOfDestroys)

@@ -1,15 +1,13 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
 #pragma once
-
 #include "CoreMinimal.h"
 #include "Containers/ArrayView.h"
-#include "Resistances/Resistances.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/Resistances/Resistances.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/ArmorComponent/Armor.h"
 #include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
-#include "VehicleModules/VehicleModuleBalance.h"
-#include "VehicleModules/VehicleModuleBatches.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleBalance.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleBatches.h"
 
 #include "ArmorCalculation.generated.h"
 
@@ -498,6 +496,8 @@ public:
 	int32 GetDestroyedModuleCount() const { return M_DestroyedModuleCount; }
 	int32 GetNonHealthyModuleCount() const { return M_NonHealthyModuleCount; }
 	uint32 GetModuleDamageRevision() const { return M_ModuleDamageRevision; }
+	uint32 GetModuleChangeCounter() const;
+	int32 NetCopy_ReadModules(TArrayView<uint8> Out) const;
 	bool GetAreModulesFinalized() const { return bM_AreModulesFinalized; }
 	EVehicleModuleState GetAggregateModuleState(EVehicleModuleTypes Type) const;
 	FModuleIconStates GetModuleIconStates() const;

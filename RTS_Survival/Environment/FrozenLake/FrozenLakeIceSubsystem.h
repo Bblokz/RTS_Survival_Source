@@ -104,7 +104,18 @@ public:
 	// Test hook: shows the authored state texture (true) or the runtime copy with the holes (false) on the ice.
 	void SetShowAuthoredStateMask(bool bShowAuthored) const;
 
+public:
+	/** @brief Recover missing events without replaying debris or sound for old damage.
+	 * @param Bytes Facet payload after the version.
+	 * @param bDelta True for a Break, false for a complete replacement.
+	 * @param bEffects Allow the live break presentation.
+	 */
+	void NetCopy_ApplyBreak(TConstArrayView<uint8> Bytes, bool bDelta, bool bEffects);
 private:
+	uint16 M_NetBreakVersion = 0;
+private:
+	void NetNoteIceHole();
+
 	UPROPERTY()
 	TObjectPtr<UTextureRenderTarget2D> M_StateTarget = nullptr;
 

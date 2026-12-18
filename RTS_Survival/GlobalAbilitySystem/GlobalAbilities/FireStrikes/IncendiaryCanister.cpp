@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "IncendiaryCanister.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FireStrikes/IncendiaryCanister.h"
+#include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -87,8 +88,15 @@ void AIncendiaryCanister::Burst()
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, M_Settings.ImpactSound, M_GroundLocation);
 	}
-	DealImpactDamage();
-	RequestBurningGround();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		DealImpactDamage();
+		RequestBurningGround();
+	}
+	else
+	{
+		RTSWeaponReplay::GroundFire(GetWorld(), M_Settings.GroundFire, M_GroundLocation, 0.f);
+	}
 	SetLifeSpan(IncendiaryCanisterConstants::LifeAfterBurstSeconds);
 }
 

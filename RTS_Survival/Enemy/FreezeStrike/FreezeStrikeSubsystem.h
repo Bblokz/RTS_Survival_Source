@@ -39,7 +39,9 @@ UCLASS()
 class UFreezeStrikeSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
-
+public:
+	void NetCopy_Freeze(const FVector& GroundZero, uint8 Player);
+	void LoadStrikeLook(const FVector& GroundZero, const FFreezeStrikeOrder& Order);
 public:
 	static UFreezeStrikeSubsystem* Get(const UObject* WorldContextObject);
 

@@ -70,7 +70,7 @@ public:
 	bool WasKilledActorCurrentTarget(const AActor* KilledActor) const;
 
 	/** @brief Initialize or re-initialize with owning player index and (re)seed switching threshold. */
-	void InitTargetStruct(const int32 OwningPlayer);
+	void InitTargetStruct(int32 OwningPlayer, const UWorld* World = nullptr);
 
 	/** @brief Sets the active target to an Actor. Caches 4 local aim offsets (or fallbacks). */
 	void SetTargetActor(AActor* NewTarget);
@@ -102,6 +102,10 @@ public:
 
 	/** @return Current explicit mode. */
 	ETargetMode GetMode() const { return M_TargetMode; }
+	const FVector& NetGroundPoint() const
+	{
+		return M_GroundWorldLocation;
+	}
 
 	/** @return Whether the actor target is an aircraft, which ground weapons engage at anti-air range. */
 	bool GetIsAircraftTarget() const { return M_TargetMode == ETargetMode::Actor && bM_IsAircraftTarget; }

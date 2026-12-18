@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
-#include "CrewEscapeTypes.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeTypes.h"
 #include "RTS_Survival/Units/Ragdoll/RTSBodyFootprint.h"
 
 #include "VehicleCrewEscapeSubsystem.generated.h"
@@ -118,6 +118,13 @@ struct FCrewEscapee
 struct FCrewEscapeRun
 {
 	int32 RunId = 0;
+	FRandomStream AssignmentRolls;
+	float RollAssignment(const float Minimum, const float Maximum) const
+	{
+		return bCopy || bPendingNote ? AssignmentRolls.FRandRange(Minimum, Maximum) : FMath::FRandRange(Minimum, Maximum);
+	}
+	bool bCopy = false;
+	bool bPendingNote = false;
 	FCrewEscapeRequest Request;
 	TWeakObjectPtr<AActor> Wreck;
 	TWeakObjectPtr<ASquadController> Squad;
@@ -160,6 +167,7 @@ class UVehicleCrewEscapeSubsystem : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	static void NetCopy_PlayEscape(const struct FRTSNetEventPlayArgs& Args);
 	/**
 	 * @brief Hands a spawned death actor to the escape; the first actor of the death that has hatch sockets takes it.
 	 * @param SpawnedActor An actor spawned by the vehicle's death (wreck, debris, ...).
@@ -230,6 +238,8 @@ private:
 	void OnCrewSquadLoaded(int32 RunId);
 
 	// ---- Tick ----
+	void TryNoteEscape(FCrewEscapeRun& Run) const;
+	void TickCopy(FCrewEscapeRun& Run, float DeltaTime);
 	void TickRun(FCrewEscapeRun& Run, float DeltaTime);
 	void TickEscapee(FCrewEscapeRun& Run, FCrewEscapee& Escapee, float DeltaTime);
 	void BeginEscapee(FCrewEscapeRun& Run, FCrewEscapee& Escapee);

@@ -1,4 +1,6 @@
-#include "WreckRegularDeath.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeath.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRolls.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -131,18 +133,27 @@ void FWreckRegularDeath::VaryPose(AActor& Wreck, UStaticMeshComponent* Turret,
 	{
 		return;
 	}
-	const float HullYaw = FMath::FRandRange(-Pose.HullYawJitterDegrees, Pose.HullYawJitterDegrees);
-	Wreck.AddActorWorldRotation(FRotator(0.f, HullYaw, 0.f));
+	const float HullYaw = WreckRolls::FRandRange(-Pose.HullYawJitterDegrees, Pose.HullYawJitterDegrees);
+	// Slice 6 already applied the hull transform and turret translation before dressing the copy.
+	const bool bCopy = FRTSNetRole::GetIsConnectedClient(Wreck);
+	if (not bCopy)
+	{
+		Wreck.AddActorWorldRotation(FRotator(0.f, HullYaw, 0.f));
+	}
 	if (not IsValid(Turret))
 	{
 		return;
 	}
-	const float TurretYaw = FMath::FRandRange(Pose.TurretYawDegrees.X, Pose.TurretYawDegrees.Y)
-		* (FMath::RandBool() ? 1.f : -1.f);
-	const float TurretPitch = FMath::FRandRange(-Pose.TurretTiltDegrees, Pose.TurretTiltDegrees);
-	const float TurretRoll = FMath::FRandRange(-Pose.TurretTiltDegrees, Pose.TurretTiltDegrees);
+	const float TurretYaw = WreckRolls::FRandRange(Pose.TurretYawDegrees.X, Pose.TurretYawDegrees.Y)
+		* (WreckRolls::Coin() ? 1.f : -1.f);
+	const float TurretPitch = WreckRolls::FRandRange(-Pose.TurretTiltDegrees, Pose.TurretTiltDegrees);
+	const float TurretRoll = WreckRolls::FRandRange(-Pose.TurretTiltDegrees, Pose.TurretTiltDegrees);
 	Turret->AddLocalRotation(FRotator(TurretPitch, TurretYaw, TurretRoll));
-	Turret->AddWorldOffset(FVector(FMath::RandPointInCircle(Pose.TurretShiftCm), 0.f));
+	const FVector Offset(WreckRolls::Disc(Pose.TurretShiftCm), 0.f);
+	if (not bCopy)
+	{
+		Turret->AddWorldOffset(Offset);
+	}
 }
 
 void FWreckRegularDeath::ApplyChar(AActor& Wreck, const UStaticMeshComponent& Hull,
@@ -151,7 +162,7 @@ void FWreckRegularDeath::ApplyChar(AActor& Wreck, const UStaticMeshComponent& Hu
 	using namespace WreckRegularDeathConstants;
 	const UWorld* World = Wreck.GetWorld();
 	if (not Pose.bVaryChar || Pose.CharOverlayMaterial.IsNull() || not IsValid(World)
-		|| FMath::FRand() < Pose.NoCharChance)
+		|| WreckRolls::FRand() < Pose.NoCharChance)
 	{
 		return;
 	}
@@ -166,7 +177,7 @@ void FWreckRegularDeath::ApplyChar(AActor& Wreck, const UStaticMeshComponent& Hu
 
 	const FVector CharCentre = GetRandomHullTopPoint(Hull) - FVector(0.f, 0.f, CharCentreBelowTop);
 	const float CharRadius = Hull.Bounds.SphereRadius
-		* FMath::FRandRange(Pose.CharRadiusHullScale.X, Pose.CharRadiusHullScale.Y);
+		* WreckRolls::FRandRange(Pose.CharRadiusHullScale.X, Pose.CharRadiusHullScale.Y);
 	UMaterialInstanceDynamic* CharInstance = UMaterialInstanceDynamic::Create(CharMaterial, &Wreck);
 	CharInstance->SetVectorParameterValue(CharCentreParam, FLinearColor(CharCentre.X, CharCentre.Y, CharCentre.Z));
 	CharInstance->SetScalarParameterValue(CharRadiusParam, CharRadius);
@@ -194,23 +205,23 @@ void FWreckRegularDeath::StartChainReaction(const AActor& Wreck, const UStaticMe
 		return;
 	}
 	const TArray<FVector> Anchors = GetChainReactionAnchors(Hull, Turret);
-	const int32 SecondaryCount = FMath::RandRange(Chain.SecondaryCount.X, Chain.SecondaryCount.Y);
+	const int32 SecondaryCount = WreckRolls::RandRange(Chain.SecondaryCount.X, Chain.SecondaryCount.Y);
 	float Delay = Chain.FirstDelaySeconds;
 	for (int32 SecondaryIndex = 0; SecondaryIndex < SecondaryCount && Delay <= Chain.MaxDurationSeconds; ++SecondaryIndex)
 	{
-		const bool bUseHullTop = Anchors.IsEmpty() || FMath::FRand() < Chain.RandomHullTopChance;
-		const FVector Location = bUseHullTop ? GetRandomHullTopPoint(Hull) : Anchors[FMath::RandRange(0, Anchors.Num() - 1)];
+		const bool bUseHullTop = Anchors.IsEmpty() || WreckRolls::FRand() < Chain.RandomHullTopChance;
+		const FVector Location = bUseHullTop ? GetRandomHullTopPoint(Hull) : Anchors[WreckRolls::RandRange(0, Anchors.Num() - 1)];
 		ExplosionsManager->SpawnRTSExplosionAtLocation(Chain.SecondaryExplosionType, Location, true, Delay);
-		Delay += FMath::FRandRange(Chain.GapSeconds.X, Chain.GapSeconds.Y);
+		Delay += WreckRolls::FRandRange(Chain.GapSeconds.X, Chain.GapSeconds.Y);
 	}
-	if (FMath::FRand() < Chain.LateExplosionChance)
+	if (WreckRolls::FRand() < Chain.LateExplosionChance)
 	{
 		const FVector LateLocation = Anchors.IsEmpty()
 			                             ? GetRandomHullTopPoint(Hull)
-			                             : Anchors[FMath::RandRange(0, Anchors.Num() - 1)];
+			                             : Anchors[WreckRolls::RandRange(0, Anchors.Num() - 1)];
 		ExplosionsManager->SpawnRTSExplosionAtLocation(
 			Chain.LateExplosionType, LateLocation, true,
-			FMath::FRandRange(Chain.LateExplosionDelaySeconds.X, Chain.LateExplosionDelaySeconds.Y));
+			WreckRolls::FRandRange(Chain.LateExplosionDelaySeconds.X, Chain.LateExplosionDelaySeconds.Y));
 	}
 }
 
@@ -322,7 +333,7 @@ int32 FWreckRegularDeath::GetWheelCount(const FWreckWheelThrowSettings& WheelThr
 		                             : Global_GetIsLightTank(TankSubtype)
 		                             ? WheelThrow.LightTankWheels
 		                             : WheelThrow.OtherTrackedWheels;
-	return FMath::Max(1, FMath::RandRange(WheelRange.X, WheelRange.Y));
+	return FMath::Max(1, WreckRolls::RandRange(WheelRange.X, WheelRange.Y));
 }
 
 float FWreckRegularDeath::GetWheelThrowSide(const UStaticMeshComponent& Hull, const FVector& KillShotDirection)
@@ -330,7 +341,7 @@ float FWreckRegularDeath::GetWheelThrowSide(const UStaticMeshComponent& Hull, co
 	const FVector ShotHorizontal = FVector(KillShotDirection.X, KillShotDirection.Y, 0.f).GetSafeNormal();
 	if (ShotHorizontal.IsNearlyZero())
 	{
-		return FMath::RandBool() ? 1.f : -1.f;
+		return WreckRolls::Coin() ? 1.f : -1.f;
 	}
 	// A shot travelling towards the hull's right exits through its right side.
 	return FVector::DotProduct(ShotHorizontal, Hull.GetRightVector()) >= 0.f ? 1.f : -1.f;
@@ -405,8 +416,8 @@ FVector FWreckRegularDeath::GetRandomHullTopPoint(const UStaticMeshComponent& Hu
 	using namespace WreckRegularDeathConstants;
 	const FBoxSphereBounds HullBounds = Hull.Bounds;
 	const FVector2D Spread(HullBounds.BoxExtent.X * HullTopSpreadShare, HullBounds.BoxExtent.Y * HullTopSpreadShare);
-	return FVector(HullBounds.Origin.X + FMath::FRandRange(-Spread.X, Spread.X),
-	               HullBounds.Origin.Y + FMath::FRandRange(-Spread.Y, Spread.Y),
+	return FVector(HullBounds.Origin.X + WreckRolls::FRandRange(-Spread.X, Spread.X),
+	               HullBounds.Origin.Y + WreckRolls::FRandRange(-Spread.Y, Spread.Y),
 	               HullBounds.Origin.Z + HullBounds.BoxExtent.Z);
 }
 

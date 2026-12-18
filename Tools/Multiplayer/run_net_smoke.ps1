@@ -93,6 +93,9 @@ param(
 	[switch]$DriveVehicles,
 	# M2 ev_core
 	[switch]$DriveEvents,
+	# M2 ev_fight begin
+	[switch]$DriveFight,
+	# M2 ev_fight end
 	[ValidateRange(1,60)][int]$EventsPerSecond = 20,
 	[switch]$DriveAircraft,
 	[switch]$NoAttachCase,
@@ -219,6 +222,20 @@ function Get-ExtraFlags([string]$Text)
 	return @($Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { "-$_" })
 }
 
+# M2 ev_fight begin
+if ($DriveFight)
+{
+	if ($DriveEvents -or $DriveScale) { throw 'Run -DriveFight separately from -DriveScale and -DriveEvents' }
+	# Both peers need a full 120 s on the render clock, including the final sample.
+	if ($Seconds -lt 122) {
+		Write-Output "DriveFight extends the process window from $Seconds to 122 seconds for the 120 second drive."
+		$Seconds = 122
+	}
+	$FightFlags = 'RTSNetEventsOn,NetSmokeDriveFight,RTSNetTeamWeaponGuns'
+	$ExtraHostFlags = "$FightFlags,NetSmokeScaleSoldiers=$ScaleSoldiers,NetSmokeScaleVehicles=$ScaleVehicles,$ExtraHostFlags"
+	$ExtraClientFlags = "$FightFlags,$ExtraClientFlags"
+}
+# M2 ev_fight end
 # M2 ev_core begin. Reuse the vehicle drive without requiring its clean-line motion thresholds on loss10.
 if ($DriveEvents)
 {
@@ -230,6 +247,10 @@ $RequestedPort = Get-FreeUdpPort
 $SharedArguments = @('-game', '-unattended', '-nosound', '-nosplash', '-nop4', '-NoTimeouts', '-multihome=127.0.0.1',
 	'-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding', "-NetSmokeSeconds=$Seconds",
 	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId", '-LogCmds="LogNetPackageMap Log"')
+
+# M2 ev_fight audio begin
+if ($DriveFight) { $SharedArguments = @($SharedArguments | Where-Object { $_ -ne '-nosound' }) }
+# M2 ev_fight audio end
 
 # Both sides or neither: a host that marks the classes a bunch needs and a client that does not wait for them
 # (or the other way round) do not go together.
@@ -430,6 +451,20 @@ if ($DriveEvents)
 	}
 }
 # M2 ev_core end
+# M2 ev_fight begin
+if ($DriveFight)
+{
+	$StateCheckNames += 'ev_fight'
+	if ($null -ne $Python)
+	{
+		$FightArgs = @($OutDir, '--soldiers', $ScaleSoldiers, '--vehicles', $ScaleVehicles)
+		if ($HostPkt -match 'Loss=[1-9]') { $FightArgs += '--loss' }
+		$FightOutput = @(& $Python.Source (Join-Path $PSScriptRoot 'compare_net_smoke_fight.py') @FightArgs)
+		$FightOutput
+		$StateCheckLines += @($FightOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
+	}
+}
+# M2 ev_fight end
 $Reasons = @()
 if ($null -eq $HostResult) { $Reasons += 'no_host_result_line' }
 else

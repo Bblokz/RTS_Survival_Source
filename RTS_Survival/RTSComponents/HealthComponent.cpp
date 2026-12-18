@@ -1,10 +1,11 @@
-#include "HealthComponent.h"
-
-#include "RTSComponent.h"
-#include "SelectionComponent.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "Components/WidgetComponent.h"
-#include "HealthInterface/HealthBarOwner.h"
-#include "HealthInterface/HealthLevels/HealthLevels.h"
+#include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
+#include "RTS_Survival/RTSComponents/HealthInterface/HealthLevels/HealthLevels.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -15,11 +16,9 @@
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
-
 // Define the static member
 TMap<int32, EHealthLevel> UHealthComponent::M_PercentageToHealthLevel;
 TMap<EHealthLevel, int32> UHealthComponent::M_HealthLevelToThresholdValue;
-
 UHealthComponent::UHealthComponent()
 	: CurrentHealth(100),
 	  MaxHealth(100),
@@ -29,7 +28,6 @@ UHealthComponent::UHealthComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	InitializeHealthLevelMap();
 }
-
 void UHealthComponent::UpdateRankIcon(const int32 NewRankLevel, const EVeterancyIconSet VeterancyIconSet) const
 {
 	if (bM_IsHealthBarPermanentlyInvisible || not Widget_GetIsValidHealthBarWidget())
@@ -158,58 +156,7 @@ void UHealthComponent::ChangeTargetIconType(const ETargetTypeIcon NewIconType)
 	M_HealthBarWidget->ChangeTargetTypeIcon(NewIconType, OwningPLayer);
 }
 
-bool UHealthComponent::TakeDamage(float& InOutDamage, const ERTSDamageType DamageType)
-{
-	// A client deals no damage and decides no death: health and deaths come from the host. Answered as an
-	// invulnerable unit answers.
-	if (FRTSNetRole::GetIsConnectedClient(*this))
-	{
-		InOutDamage = 0.f;
-		return false;
-	}
-	if (bIsInvulnerable)
-	{
-		InOutDamage = 0.f;
-		return false;
-	}
-	// Apply reductions
-	InOutDamage *= DamageReductionSettings.DamageReductionMlt;
-	InOutDamage -= DamageReductionSettings.DamageReduction;
-
-	if (InOutDamage <= 0.f)
-	{
-		InOutDamage = 0.f;
-		return false;
-	}
-
-	const bool bIsFireDamage = DamageType == ERTSDamageType::Fire;
-	if (bIsFireDamage && CanTolerateFireDamage(InOutDamage))
-	{
-		// Fire did not reach threshold to cause health damage.
-		InOutDamage = 0.f;
-		OnUnitInCombat();
-		return false;
-	}
-
-	const float PreviousHealth = CurrentHealth;
-	const float AppliedDamage = FMath::Min(InOutDamage, PreviousHealth);
-
-	CurrentHealth = FMath::Clamp(PreviousHealth - AppliedDamage, 0.f, MaxHealth);
-	InOutDamage = AppliedDamage;
-
-#if RTS_WITH_MAP_TESTS
-	// Map tests (four-player skirmish) count who really hurt whom here: the one place every loss of health passes.
-	if (FDamageMapTestHooks::GetHasListeners())
-	{
-		FDamageMapTestHooks::ReportDamageApplied(GetOwner(), AppliedDamage, CurrentHealth <= 0.f);
-	}
-#endif
-
-	OnUnitInCombat();
-	UpdateHealthBar();
-	return CurrentHealth <= 0.f;
-}
-
+#include "RTS_Survival/RTSComponents/HealthComponent_TakeDamage.inl"
 void UHealthComponent::SetCurrentHealth(const float NewCurrentHealth)
 {
 	CurrentHealth = FMath::Clamp(NewCurrentHealth, 0.f, MaxHealth);
@@ -498,6 +445,12 @@ void UHealthComponent::InitDamageReductionSettings(const FDamageReductionSetting
 void UHealthComponent::BeginPlay()
 {
 	Super::BeginPlay();
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		FRTSNetSmokeFight::RegisterCounter(GetWorld(), TEXT("damage_applied"));
+	}
+#endif
 	M_HealthBarWidgetCallbacks.SetOwningHealthComponent(this);
 
 	BeginPlay_CheckDamageReductionSettings();
@@ -703,9 +656,12 @@ bool UHealthComponent::Widget_GetIsValidWidgetClass() const
 
 void UHealthComponent::UpdateHealthBar()
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetHostEvents::HealthChanged(*this);
+	}
 	const float Percentage = (MaxHealth > 0.f) ? (CurrentHealth / MaxHealth) : 0.f;
 	NotifyHealthLevelChange(Percentage);
-
 	// Fail silently as some actors may not use health widgets.
 	if (not HealthBarWidgetClass)
 	{

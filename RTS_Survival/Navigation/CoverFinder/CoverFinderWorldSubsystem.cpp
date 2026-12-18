@@ -1,7 +1,6 @@
 #include "CoverFinderWorldSubsystem.h"
-
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Behaviours/Derived/InfantryStress/InfantryStressBehaviour.h"
-
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Character.h"
@@ -39,13 +38,10 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "ShowFlags.h"
 #include "UnrealClient.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogRTSCoverFinder, Log, All);
-
 DECLARE_STATS_GROUP(TEXT("RTS Cover Finder"), STATGROUP_RTSCoverFinder, STATCAT_Advanced);
 DECLARE_CYCLE_STAT(TEXT("Game-thread sampling"), STAT_RTSCoverFinder_GameThreadSampling, STATGROUP_RTSCoverFinder);
 DECLARE_CYCLE_STAT(TEXT("Tactical cover updates"), STAT_RTSCoverFinder_TacticalUpdates, STATGROUP_RTSCoverFinder);
-
 namespace CoverFinderWorldSubsystemPrivate
 {
 	constexpr float FullCircleDegrees = 360.0f;
@@ -60,7 +56,6 @@ namespace CoverFinderWorldSubsystemPrivate
 	// A body whose collision bounds shifted less than this between two scans has not moved: physics settling of a
 	// parked vehicle stays below it.
 	constexpr float ChangedBodyBoundsTolerance = 10.0f;
-
 	bool GetHaveBodyBoundsChanged(const FBox& PreviousBounds, const FBox& CurrentBounds)
 	{
 		return not PreviousBounds.Min.Equals(CurrentBounds.Min, ChangedBodyBoundsTolerance) ||
@@ -832,6 +827,11 @@ void URTSCoverFinderWorldSubsystem::TickMapTests(const float DeltaTime)
 void URTSCoverFinderWorldSubsystem::Tick(const float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	// Only the host chooses cover and stress responses. Client puppets consume the chosen pose.
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	TickDebugCapture();
 #if RTS_WITH_MAP_TESTS
 	TickMapTests(DeltaTime);
@@ -2777,7 +2777,7 @@ const ANavigationData* URTSCoverFinderWorldSubsystem::FindNavigationDataForAgent
 const ANavigationData* URTSCoverFinderWorldSubsystem::GetCharacterNavigationData() const
 {
 	UWorld* World = GetWorld();
-	if (not IsValid(World))
+	if (not IsValid(World) || FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return nullptr;
 	}

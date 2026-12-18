@@ -1,4 +1,5 @@
-#include "AmmoCookOffBehaviour.h"
+#include "RTS_Survival/Behaviours/Derived/Damage/AmmoCookOff/AmmoCookOffBehaviour.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/MeshComponent.h"
@@ -42,6 +43,12 @@ UAmmoCookOffBehaviour::UAmmoCookOffBehaviour()
 void UAmmoCookOffBehaviour::OnAdded(AActor* BehaviourOwner)
 {
 	M_TankMaster = Cast<ATankMaster>(BehaviourOwner);
+	if (IsValid(BehaviourOwner) && FRTSNetRole::GetIsConnectedClient(*BehaviourOwner))
+	{
+		StartCookOffEffect();
+		StartCookOffSound();
+		return;
+	}
 	if (GetIsValidTankMaster())
 	{
 		M_TankMaster->SetIsAmmoCookingOff(true);
@@ -67,6 +74,10 @@ void UAmmoCookOffBehaviour::OnRemoved(AActor* BehaviourOwner)
 
 void UAmmoCookOffBehaviour::OnTick(const float DeltaTime)
 {
+	if (FRTSNetRole::GetIsConnectedClient(M_TankMaster.Get() ? M_TankMaster->GetWorld() : nullptr))
+	{
+		return;
+	}
 	Super::OnTick(DeltaTime);
 
 	if (not GetIsValidTankMaster())
@@ -303,6 +314,40 @@ ACPPTurretsMaster* UAmmoCookOffBehaviour::GetFirstMountedTurret() const
 	return nullptr;
 }
 
+namespace RTSCookOffCopy
+{
+	UMeshComponent* FindSocket(AActor& Turret, const FName Socket)
+	{
+		TInlineComponentArray<UMeshComponent*> Meshes(&Turret);
+		for (UMeshComponent* const Candidate : Meshes)
+		{
+			if (IsValid(Candidate) && Candidate->DoesSocketExist(Socket))
+			{
+				return Candidate;
+			}
+		}
+		return nullptr;
+	}
+
+	bool Hull(ATankMaster& Tank, const FVector& Pivot, AActor*& OutAttachActor,
+	          USceneComponent*& OutAttachComponent, FVector& OutRelativeOffset)
+	{
+		USkeletalMeshComponent* HullMesh = Tank.GetTankMesh();
+		if (not IsValid(HullMesh))
+		{
+			RTSFunctionLibrary::ReportError(TEXT("UAmmoCookOffBehaviour::TryGetAttachment - tank hull mesh is invalid."));
+			return false;
+		}
+
+		const FVector PivotRelativeWorldLocation = Tank.GetActorTransform().TransformPositionNoScale(
+			Pivot);
+		OutAttachActor = &Tank;
+		OutAttachComponent = HullMesh;
+		OutRelativeOffset = HullMesh->GetComponentTransform().InverseTransformPosition(PivotRelativeWorldLocation);
+		return true;
+	}
+}
+
 bool UAmmoCookOffBehaviour::TryGetAttachment(AActor*& OutAttachActor,
 	USceneComponent*& OutAttachComponent,
 	FName& OutSocketName,
@@ -327,6 +372,15 @@ bool UAmmoCookOffBehaviour::TryGetAttachment(AActor*& OutAttachActor,
 		}
 
 		UMeshComponent* TurretMesh = FirstMountedTurret->GetModuleBindingMesh();
+		if (not IsValid(TurretMesh) && FRTSNetRole::GetIsConnectedClient(*FirstMountedTurret))
+		{
+			TurretMesh = RTSCookOffCopy::FindSocket(*FirstMountedTurret, M_AttachmentRules.TurretSocketName);
+			if (not IsValid(TurretMesh))
+			{
+				return RTSCookOffCopy::Hull(*M_TankMaster.Get(), M_AttachmentRules.TankPivotOffset,
+					OutAttachActor, OutAttachComponent, OutRelativeOffset);
+			}
+		}
 		if (not IsValid(TurretMesh))
 		{
 			RTSFunctionLibrary::ReportError(
@@ -346,19 +400,8 @@ bool UAmmoCookOffBehaviour::TryGetAttachment(AActor*& OutAttachActor,
 		return true;
 	}
 
-	USkeletalMeshComponent* HullMesh = M_TankMaster->GetTankMesh();
-	if (not IsValid(HullMesh))
-	{
-		RTSFunctionLibrary::ReportError(TEXT("UAmmoCookOffBehaviour::TryGetAttachment - tank hull mesh is invalid."));
-		return false;
-	}
-
-	const FVector PivotRelativeWorldLocation = M_TankMaster->GetActorTransform().TransformPositionNoScale(
-		M_AttachmentRules.TankPivotOffset);
-	OutAttachActor = M_TankMaster.Get();
-	OutAttachComponent = HullMesh;
-	OutRelativeOffset = HullMesh->GetComponentTransform().InverseTransformPosition(PivotRelativeWorldLocation);
-	return true;
+	return RTSCookOffCopy::Hull(*M_TankMaster.Get(), M_AttachmentRules.TankPivotOffset,
+		OutAttachActor, OutAttachComponent, OutRelativeOffset);
 }
 
 bool UAmmoCookOffBehaviour::GetIsValidTankMaster() const

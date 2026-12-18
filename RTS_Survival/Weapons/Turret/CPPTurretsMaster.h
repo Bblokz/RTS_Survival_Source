@@ -1,20 +1,15 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
-
 #pragma once
-
 #include "CoreMinimal.h"
 #include "RTS_Survival/Weapons/CPPWeaponsMaster.h"
 #include <RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h>
-
 #include "RTS_Survival/GameUI/Healthbar/AmmoHealthBar/AmmoHpBarTrackerState/FAmmoHpBarTrackerState.h"
 #include "RTS_Survival/Weapons/WeaponAIState/WeaponAIState.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
 #include "RTS_Survival/Weapons/WeaponRangeData/WeaponRangeData.h"
 #include "RTS_Survival/Weapons/WeaponTargetingData/WeaponTargetingData.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
-
 #include "CPPTurretsMaster.generated.h"
-
 struct FAmmoTrackerInitSettings;
 class ASmallArmsProjectileManager;
 enum class ETargetPreference : uint8;
@@ -27,7 +22,6 @@ class URTSComponent;
 class UVehicleFireFeedbackComponent;
 // Forward Declaration.
 class RTS_SURVIVAL_API ATankMaster;
-
 /** The type of idle rotation the turret uses. */
 UENUM(BlueprintType)
 enum EIdleRotation
@@ -36,19 +30,15 @@ enum EIdleRotation
 	Idle_Base,
 	Idle_Animate
 };
-
 USTRUCT()
 struct FTurretIdleSelectState
 {
 	GENERATED_BODY()
-
 	UPROPERTY()
 	bool bIsIdle = false;
-
 	UPROPERTY()
 	bool bIsSelected = false;
 };
-
 /**
  * @brief Idle/animation policy & local-yaw state for the turret.
  * Holds everything related to idle mode decisions, the per-idle local yaw target, and the animation timer.
@@ -57,21 +47,16 @@ USTRUCT()
 struct FTurretIdleAnimationState
 {
 	GENERATED_BODY()
-
 	FTurretIdleAnimationState();
-
 	/** "Forward" yaw when idle, captured from local (relative) rotation once. */
 	UPROPERTY()
 	float M_BaseLocalYaw;
-
 	/** Local yaw target used while in Idle_Base. */
 	UPROPERTY()
 	float M_TargetLocalYaw ;
-
 	/** When true, RotateTurret() drives relative yaw (tank space) instead of world yaw. */
 	UPROPERTY()
 	bool bM_UseLocalYawTarget = false;
-
 	// Set while an idle-animating turret of a selected unit turns back to its front; RotateTurret re-reads the front
 	// each tick so a turning hull does not leave the turret off-centre.
 	UPROPERTY()
@@ -135,6 +120,20 @@ class RTS_SURVIVAL_API ACPPTurretsMaster : public ACPPWeaponsMaster, public IWea
 
 	virtual void Tick(float DeltaTime) override;
 
+public:
+	int32 NetCopy_ReadAim(TArrayView<uint8> Out) const;
+	static UObject* NetMountAt(const class ATankMaster& Tank, int32 Index, bool* OutPastEnd = nullptr);
+	void NetCopy_ApplyAim(TConstArrayView<uint8> Bytes, float Late);
+	UObject* NetCopy_GetOwner() const
+	{
+		return TurretOwner.GetObject();
+	}
+	void NetCopy_TrackGoal();
+	bool NetCopy_HasAimPivot() const;
+	void NetCopy_Snap(const FRotator& Direction);
+private:
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetAimActor;
 public:
 	// Public c-tor needed for call hierarchy with derived classes.
 	ACPPTurretsMaster();
@@ -223,6 +222,7 @@ public:
 protected:
 	void RegisterNativePassengerWeapon(UWeaponState& Weapon, int32 Player);
 
+	bool bM_NetCPPTurretsMasterClient = false;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PostInitializeComponents() override;

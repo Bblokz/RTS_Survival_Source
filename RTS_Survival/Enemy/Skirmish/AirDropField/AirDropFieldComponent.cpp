@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "AirDropFieldComponent.h"
+#include "RTS_Survival/Enemy/Skirmish/AirDropField/AirDropFieldComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SceneComponent.h"
@@ -243,6 +243,10 @@ const FSkirmishAirDropPackage* UAirDropFieldComponent::PickPackage(
 
 bool UAirDropFieldComponent::TryLaunchDrop(const int32 Player)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return false;
+	}
 	const USkirmishAirDropFieldSettings* const FieldSettings = GetSettings();
 	if (not IsValid(FieldSettings) || not FieldSettings->GetForDifficulty(M_Difficulty).bEnabled)
 	{

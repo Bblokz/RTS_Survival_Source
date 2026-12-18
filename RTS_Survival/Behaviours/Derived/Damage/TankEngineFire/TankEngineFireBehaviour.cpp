@@ -1,4 +1,5 @@
-#include "TankEngineFireBehaviour.h"
+#include "RTS_Survival/Behaviours/Derived/Damage/TankEngineFire/TankEngineFireBehaviour.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/MeshComponent.h"
@@ -53,6 +54,16 @@ bool UTankEngineFireBehaviour::GetFireWorldLocation(const ATankMaster& Tank, FVe
 void UTankEngineFireBehaviour::OnAdded(AActor* BehaviourOwner)
 {
 	M_TankMaster = Cast<ATankMaster>(BehaviourOwner);
+	if (IsValid(BehaviourOwner) && FRTSNetRole::GetIsConnectedClient(*BehaviourOwner))
+	{
+		StartFireEffect();
+		if (GetIsValidTankMaster() && (M_TankMaster->GetIsFuelLeakVisible()))
+		{
+			StartFuelLeak();
+		}
+		StartFireSound();
+		return;
+	}
 	if (GetIsValidTankMaster())
 	{
 		M_TankMaster->SetIsEngineBurning(true);
@@ -81,6 +92,14 @@ void UTankEngineFireBehaviour::OnRemoved(AActor* BehaviourOwner)
 
 void UTankEngineFireBehaviour::OnTick(const float DeltaTime)
 {
+	if (FRTSNetRole::GetIsConnectedClient(M_TankMaster.Get() ? M_TankMaster->GetWorld() : nullptr))
+	{
+		if (M_TankMaster->GetIsFuelLeakVisible())
+		{
+			TickFuelLeak(DeltaTime);
+		}
+		return;
+	}
 	Super::OnTick(DeltaTime);
 
 	if (not GetIsValidTankMaster())
@@ -102,6 +121,10 @@ void UTankEngineFireBehaviour::OnTick(const float DeltaTime)
 
 void UTankEngineFireBehaviour::OnRefreshed(UBehaviour* RefreshingBehaviour)
 {
+	if (M_TankMaster.Get() && FRTSNetRole::GetIsConnectedClient(*M_TankMaster))
+	{
+		return;
+	}
 	Super::OnRefreshed(RefreshingBehaviour);
 
 	if (not IsValid(Cast<UTankEngineFireBehaviour>(RefreshingBehaviour)))
@@ -264,6 +287,7 @@ void UTankEngineFireBehaviour::StartFuelLeak()
 	{
 		return;
 	}
+	M_TankMaster->SetFuelLeakVisible(true);
 	const FVector LeakWorldLocation = GetFuelLeakWorldLocation();
 	if (M_FuelLeakSettings.LeakFireType != ERTSFireType::None)
 	{

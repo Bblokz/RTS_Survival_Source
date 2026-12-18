@@ -1,6 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "ParachuteDescentComponent.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/ParachuteDescentComponent.h"
+#include "Animation/AnimMontage.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -131,6 +134,13 @@ void UParachuteDescentComponent::StartDescent_SuspendUnit()
 	if (USquadUnitAnimInstance* AnimInstance = SquadUnit->GetAnimBP_SquadUnit())
 	{
 		AnimInstance->StartParachuteDescentAnimation(M_Settings.ParachuteMontage);
+		if (FRTSNetHostEvents::Find(GetWorld()) && IsValid(M_Settings.ParachuteMontage))
+		{
+			const FString Path = M_Settings.ParachuteMontage->GetPathName();
+			const FTCHARToUTF8 Utf8(*Path);
+			FRTSNetEventNotes::NoteObjectState(*SquadUnit, uint8(ERTSNetFacet::Parachute),
+				MakeArrayView(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length()));
+		}
 	}
 }
 

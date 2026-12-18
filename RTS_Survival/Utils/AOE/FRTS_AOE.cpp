@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "FRTS_AOE.h"
-
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Async/Async.h"
 #include "Containers/Set.h"
 #include "Engine/World.h"
@@ -17,7 +16,6 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
-
 namespace
 {
 	float CalculateDamageAtDistance(
@@ -30,7 +28,6 @@ namespace
 		const float DamageScale = FMath::Pow(1.f - NormalisedDistance, SafeFalloffExponent);
 		return BaseDamage * DamageScale;
 	}
-
 	float CalculateDamageWithFalloff(
 		const FVector& Epicenter,
 		const float BaseDamage,
@@ -790,7 +787,10 @@ void FRTS_AOE::ApplyBehaviourInRadiusAsync(
 					continue;
 				}
 
-				BehaviourComponent->AddBehaviour(BehaviourClass);
+				if (not FRTSNetRole::GetIsConnectedClient(*BehaviourComponent))
+				{
+					BehaviourComponent->AddBehaviour(BehaviourClass);
+				}
 			}
 		});
 }
@@ -831,7 +831,7 @@ void FRTS_AOE::StartAsyncSphereSweep(
 	}
 
 	UWorld* World = InstigatorActor->GetWorld();
-	if (not IsValid(World))
+	if (not IsValid(World) || FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

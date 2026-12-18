@@ -120,6 +120,10 @@ protected:
 	void BP_OnCapturedByPlayer(const int32 Player);
 
 private:
+	int32 M_NetBarId = INDEX_NONE;
+
+	friend struct FRTSWorldTimers;
+
 	/** Runs BP_OnCapturedByPlayer and gives what it spawned BehavioursForSpawnedOnCapture. */
 	void CapturedByPlayer_SpawnAndApplyBehaviours(const int32 Player);
 	void BeginPlay_ResolveHealthComponent();

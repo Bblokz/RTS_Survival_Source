@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SquadAimAbilityComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/SquadAimAbilityComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -87,6 +88,10 @@ void USquadAimAbilityComponent::SetWeaponsDisabled()
 
 void USquadAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidSquadController())
 	{
 		return;
@@ -105,6 +110,10 @@ void USquadAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 
 void USquadAimAbilityComponent::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidSquadController())
 	{
 		return;

@@ -1,4 +1,8 @@
-#include "ICBMActor.h"
+#include "RTS_Survival/Weapons/ICBM/ICBMActor/ICBMActor.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
+#include "RTS_Survival/Weapons/Net/Warheads.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/AudioComponent.h"
 #include "NiagaraComponent.h"
@@ -96,6 +100,24 @@ void AICBMActor::StartVerticalMoveToLaunchReady(const FVector& TargetLocation, c
 
 void AICBMActor::FireToLocation(const FVector& TargetLocation, const int32 OwningPlayer)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && IsValid(GetOwner()))
+	{
+		FRTSNetShellLaunch Launch;
+		Launch.Kind = ERTSNetShellKind::ICBM;
+		Launch.Owner = FRTSNetEventNotes::AddressOf(*GetOwner());
+		Launch.Weapon = uint8(M_SocketIndex);
+		Launch.Position = GetActorLocation();
+		Launch.Direction = GetActorRotation();
+		FRTSNetEvent Point;
+		FRTSNetEventBytes Writer(Point);
+		Writer.Point(TargetLocation);
+		FMemory::Memcpy(Launch.Extra, Point.Body, sizeof(Launch.Extra));
+		M_NetShot = FRTSNetEventNotes::NoteShellLaunched(*this, Launch);
+	}
 	M_TargetLocation = TargetLocation;
 	M_OwningPlayer = OwningPlayer;
 	bM_IsLaunchReady = false;
@@ -172,7 +194,10 @@ void AICBMActor::EnterTerminalStage()
 		const FVector DirectionToTarget = (M_TargetLocation - GetActorLocation()).GetSafeNormal();
 		M_ProjectileMovementComp->Velocity = DirectionToTarget * FMath::Max(M_CurrentLaunchSpeed, 400.0f);
 	}
-	StartTerminalTraceTimer();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		StartTerminalTraceTimer();
+	}
 }
 
 void AICBMActor::UpdateVerticalMove(const float DeltaSeconds)
@@ -252,6 +277,10 @@ void AICBMActor::UpdateTerminalStage()
 
 void AICBMActor::StartTerminalTraceTimer()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(GetWorld()))
 	{
 		return;
@@ -325,6 +354,11 @@ void AICBMActor::HandleImpact(const FHitResult& HitResult)
 {
 	AActor* HitActor = FRTSWeaponHelpers::GetHitActorAdjustedForChildActorComponents(HitResult.GetActor());
 	const ERTSSurfaceType SurfaceType = FRTS_PhysicsHelper::GetRTSSurfaceType(HitResult.PhysMaterial);
+	if (M_NetShot)
+	{
+		RTSWeaponReplay::NoteWarhead(*this, M_NetShot, HitResult, uint8(SurfaceType));
+		M_NetShot = 0;
+	}
 	SpawnImpactEffects(HitResult.ImpactPoint, SurfaceType);
 	// Missile warheads dig bomb craters (by explosive weight); a warhead without a charge falls back to its calibre.
 	const FWeaponData& WarheadData = M_LaunchSettings.WeaponData;
@@ -473,4 +507,39 @@ bool AICBMActor::GetIsValidMissileMeshComponent() const
 	}
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_MissileMeshComponent", "GetIsValidMissileMeshComponent", this);
 	return false;
+}
+
+void AICBMActor::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateProjectile*, const float Late)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	M_VerticalMoveDuration = 0.f;
+	bM_IsLaunchReady = false;
+	SetActorLocationAndRotation(Launch.Position, Launch.Direction);
+	FRTSNetEventBytes Reader(Launch.Extra, sizeof(Launch.Extra));
+	M_TargetLocation = Reader.ReadPoint();
+	if (GetIsValidProjectileMovementComp())
+	{
+		M_ProjectileMovementComp->bSweepCollision = false;
+	}
+	EnterPrepStage();
+	const float Remaining = GetWorldTimerManager().GetTimerRemaining(M_PrepStageTimer) - Late;
+	GetWorldTimerManager().ClearTimer(M_PrepStageTimer);
+	if (Remaining > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(M_PrepStageTimer, this, &AICBMActor::EnterLaunchStage, Remaining, false);
+		return;
+	}
+	EnterLaunchStage();
+	UpdateLaunchStage(-Remaining);
+}
+
+void AICBMActor::NetCopy_Impact(const FRTSNetShellImpact& Impact, const float Late)
+{
+	SetActorLocation(Impact.Position);
+	SpawnImpactEffects(Impact.Position, ERTSSurfaceType(Impact.Surface));
+	RTSWeaponReplay::Crater(*this, M_LaunchSettings.WeaponData, Impact, M_NetHitActor.Get());
+	Destroy();
 }

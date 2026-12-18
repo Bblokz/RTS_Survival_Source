@@ -1,8 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "TankMaster.h"
-
-#include "AITankMaster.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Tanks/Net/RTSNetWreck.h"
+#include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "Engine/GameInstance.h"
@@ -30,9 +29,9 @@
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
-#include "TrackedTank/TrackedAnimationInstance.h"
-#include "TrackedTank/PathFollowingComponent/TrackPathFollowingComponent.h"
-#include "WheeledTank/Components/ChaosTankMovementComponent.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackedAnimationInstance.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/PathFollowingComponent/TrackPathFollowingComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/Components/ChaosTankMovementComponent.h"
 #include "RTS_Survival/Utils/AOE/BlastThrow/RTSBlastThrowSubsystem.h"
 
 using namespace VehicleModuleBalance;
@@ -118,6 +117,10 @@ void ATankMaster::FinalizeVehicleModulesAfterTurretRegistration()
 	RefreshModuleRepairCounts();
 	HealthComponent->SynchronizeModuleIconSnapshot(M_ModuleArmor->GetModuleIconStates());
 	InitializeCrewRepairAbilitySlot();
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		NetCopy_FlushModuleLook();
+	}
 }
 
 void ATankMaster::BeginPlay_InitVehicleModuleBindings()
@@ -177,6 +180,10 @@ void ATankMaster::OnModuleEngineDamaged(
 
 bool ATankMaster::StartEngineFireChance(const EVehicleModuleState EngineState, const EWeaponShellType ShellType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreEngineFiresEnabled())
 	{
 		return false;
@@ -212,6 +219,10 @@ TSubclassOf<UTankEngineFireBehaviour> ATankMaster::GetEngineFireBehaviourClass()
 
 bool ATankMaster::StartAmmoCookOffChance(const EVehicleModuleState AmmoState)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreAmmoCookOffsEnabled())
 	{
 		return false;
@@ -333,39 +344,6 @@ void ATankMaster::DestroyAndSpawnActors(const FDestroySpawnActorsParameters& Spa
 	FRTS_Collapse::OnDestroySpawnActors(this, SpawnParams, CollapseFX, MakeWreckSpawnedCallback(nullptr));
 }
 
-TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AActor*)> Inner) const
-{
-	// The wreck may load async: no wreck-less crew escape for this death.
-	if (M_CrewEscapeRequest.IsValid())
-	{
-		M_CrewEscapeRequest->bWreckSpawnPending = true;
-	}
-	// Read now: the tank may be destroyed before the wreck class finished loading.
-	return [Inner = MoveTemp(Inner), Hook = M_WreckSpawnedHook, AddedHooks = M_AddedWreckSpawnedHooks,
-			KillShotDirection = M_KillShotDirection, CrewEscape = M_CrewEscapeRequest](AActor* SpawnedActor)
-	{
-		if (Inner)
-		{
-			Inner(SpawnedActor);
-		}
-		// After the death effects posed the wreck; wrecks without wheel parts are skipped.
-		FWreckWheelToss::StartOnWreck(SpawnedActor, KillShotDirection);
-		if (Hook)
-		{
-			Hook(SpawnedActor);
-		}
-		for (const TFunction<void(AActor*)>& AddedHook : AddedHooks)
-		{
-			AddedHook(SpawnedActor);
-		}
-		// Last: the hooks above may throw the turret or add parts the hatches sit on.
-		if (CrewEscape.IsValid())
-		{
-			UVehicleCrewEscapeSubsystem::OnWreckActorSpawned(SpawnedActor, CrewEscape.ToSharedRef());
-		}
-	};
-}
-
 void ATankMaster::AddWreckSpawnedHook(TFunction<void(AActor*)> Hook)
 {
 	if (Hook)
@@ -380,8 +358,10 @@ void ATankMaster::DestroyAndSpawnActorsWithRegularDeath(const FDestroySpawnActor
 	// Read now: the tank may be destroyed before the wreck class finished loading.
 	FWreckRegularDeathRequest Request;
 	Request.Settings = M_RegularDeathSettings;
-	Request.Variant = DrawRegularDeathVariant();
-	Request.KillShotDirection = M_KillShotDirection;
+	const uint8 Variant = FRTSNetRole::GetIsConnectedClient(*this) ? 0 : uint8(DrawRegularDeathVariant()) + 1;
+	Request.KillShotDirection = not FRTSNetRole::GetIsNetworkedMatch(GetWorld()) ? M_KillShotDirection :
+		M_KillShotDirection.IsNearlyZero() ? FVector::ZeroVector :
+		FRotator(0.f, FRotator::DecompressAxisFromByte(FRotator::CompressAxisToByte(M_KillShotDirection.Rotation().Yaw)), 0.f).Vector();
 	Request.bIsSeen = OnUnitDies_GetIsSeen();
 	Request.TankSubtype = IsValid(RTSComponent) ? RTSComponent->GetSubtypeAsTankSubtype() : ETankSubtype::Tank_None;
 	// Tracked chassis (tanks and half-tracks) animate with the tracked instance; wheeled cars and trucks do not.
@@ -389,10 +369,11 @@ void ATankMaster::DestroyAndSpawnActorsWithRegularDeath(const FDestroySpawnActor
 	Request.bHasTrackWheels = IsValid(ChassisMesh) && IsValid(ChassisMesh->GetAnimInstance())
 		&& ChassisMesh->GetAnimInstance()->IsA<UTrackedAnimationInstance>();
 	FRTS_Collapse::OnDestroySpawnActors(this, SpawnParams, CollapseFX,
-	                                    MakeWreckSpawnedCallback([Request](AActor* SpawnedActor)
+	                                    MakeWreckSpawnedCallback([Request](AActor* SpawnedActor, const uint8 Choice, const float) mutable
 	                                    {
+		                                    Request.Variant = ERegularDeathVariant(Choice - 1);
 		                                    FWreckRegularDeath::StartOnWreck(SpawnedActor, Request);
-	                                    }));
+	                                    }, Variant));
 }
 
 ERegularDeathVariant ATankMaster::DrawRegularDeathVariant()
@@ -413,6 +394,11 @@ ERegularDeathVariant ATankMaster::DrawRegularDeathVariant()
 float ATankMaster::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent,
                               AController* EventInstigator, AActor* DamageCauser)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// Project damage convention: zero reports a kill.
+		return 1.f;
+	}
 	// Only projectiles give the debris a direction; trace weapons, splash and burning do not.
 	const AProjectile* Projectile = Cast<AProjectile>(DamageCauser);
 	if (IsValid(Projectile))
@@ -457,6 +443,10 @@ void ATankMaster::RecordIncomingBlastToss(FDamageEvent const& DamageEvent)
 
 void ATankMaster::Debug_DieRegularDeath(const ERegularDeathVariant Variant, const FVector KillShotDirection)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsUnitAlive())
 	{
 		return;
@@ -489,7 +479,9 @@ void ATankMaster::DestroyAndSpawnActorsWithDeathEffects(const FDestroySpawnActor
 	FWreckTurretTossSettings TossSettings = M_TurretTossSettings;
 	if (M_DiedBlastToss.GetIsSet())
 	{
-		TossSettings.ForcedSideDirection = M_DiedBlastToss.SideDirection;
+		const uint8 Yaw = FRotator::CompressAxisToByte(M_DiedBlastToss.SideDirection.Rotation().Yaw);
+		TossSettings.ForcedSideDirection = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+			? FRotator(0.f, FRotator::DecompressAxisFromByte(Yaw), 0.f).Vector() : M_DiedBlastToss.SideDirection;
 		TossSettings.LaunchSpeedScale = M_DiedBlastToss.SpeedScale;
 	}
 	if (bTossTurret && not IsValid(TossSettings.LaunchSound))
@@ -515,7 +507,7 @@ void ATankMaster::DestroyAndSpawnActorsWithDeathEffects(const FDestroySpawnActor
 
 	FRTS_Collapse::OnDestroySpawnActors(this, SpawnParams, CollapseFX, MakeWreckSpawnedCallback(
 	                                    [TossSettings, LiveTurretYawOffset, EngineFireRequest, bTossTurret,
-		                                    bExplodeFuel](AActor* SpawnedActor)
+		                                    bExplodeFuel](AActor* SpawnedActor, const uint8, const float SpeedScale) mutable
 	                                    {
 		                                    // Char the wreck before the toss throws debris, so the debris stays clean.
 		                                    if (bExplodeFuel)
@@ -524,10 +516,14 @@ void ATankMaster::DestroyAndSpawnActorsWithDeathEffects(const FDestroySpawnActor
 		                                    }
 		                                    if (bTossTurret)
 		                                    {
+			                                    if (not TossSettings.ForcedSideDirection.IsNearlyZero())
+			                                    {
+				                                    TossSettings.LaunchSpeedScale = SpeedScale;
+			                                    }
 			                                    TankWreckTurretToss::StartOnWreck(
 				                                    SpawnedActor, TossSettings, LiveTurretYawOffset);
 		                                    }
-	                                    }));
+	                                    }, bTossTurret ? WreckNet::Turret : WreckNet::Engine));
 }
 
 FVector ATankMaster::GetEngineWorldLocation() const
@@ -560,6 +556,10 @@ FVector ATankMaster::GetEngineWorldLocation() const
 
 bool ATankMaster::StartAmmoDetonation()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (not IsUnitAlive() || not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreAmmoCookOffsEnabled())
 	{
 		return false;
@@ -578,7 +578,7 @@ bool ATankMaster::StartAmmoDetonation()
 
 bool ATankMaster::StartFuelDetonation()
 {
-	if (not IsUnitAlive() || not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreEngineFiresEnabled())
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not IsUnitAlive() || not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreEngineFiresEnabled())
 	{
 		return false;
 	}
@@ -596,6 +596,10 @@ bool ATankMaster::StartFuelDetonation()
 
 void ATankMaster::Debug_DieDuringAmmoCookOff()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsUnitAlive())
 	{
 		return;
@@ -614,6 +618,10 @@ void ATankMaster::Debug_DieDuringAmmoCookOff()
 
 void ATankMaster::Debug_DieDuringEngineFire()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsUnitAlive())
 	{
 		return;
@@ -627,6 +635,10 @@ void ATankMaster::Debug_DieDuringEngineFire()
 
 void ATankMaster::Debug_StartEngineFire()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	const TSubclassOf<UTankEngineFireBehaviour> EngineFireClass = GetEngineFireBehaviourClass();
 	if (not IsUnitAlive() || EngineFireClass == nullptr || not GetIsValidBehaviourComponent()
 		|| BehaviourComponent->GetBehaviourByClass(EngineFireClass) != nullptr)
@@ -712,7 +724,6 @@ void ATankMaster::PlayVoiceLineForDamageOnRadioIfSelected(const ERTSVoiceLine Vl
 	M_SpatialVoiceLinePlayer->PlaySpatialVoiceLine(VlType, GetActorLocation(), true);
 }
 
-
 void ATankMaster::OnModuleTracksDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
@@ -725,7 +736,6 @@ void ATankMaster::OnModuleTracksDamaged(
 		PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::LostTrack, true);
 	}
 }
-
 void ATankMaster::OnModuleAmmoDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
@@ -735,10 +745,8 @@ void ATankMaster::OnModuleAmmoDamaged(
 	}
 	PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::GeneralDamage,
 	                                        Change.NewState == EVehicleModuleState::Destroyed);
-
 	(void)StartAmmoCookOffChance(Change.NewState);
 }
-
 void ATankMaster::OnModuleTurretDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
@@ -749,7 +757,6 @@ void ATankMaster::OnModuleTurretDamaged(
 	PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::GeneralDamage,
 	                                        Change.NewState == EVehicleModuleState::Destroyed);
 }
-
 void ATankMaster::OnModuleWeaponDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
@@ -757,7 +764,6 @@ void ATankMaster::OnModuleWeaponDamaged(
 	{
 		return;
 	}
-	
 	if (Change.NewState == EVehicleModuleState::Destroyed)
 	{
 		PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::LostGun, true);
@@ -765,7 +771,6 @@ void ATankMaster::OnModuleWeaponDamaged(
 	PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::GeneralDamage,
 	                                        false);
 }
-
 void ATankMaster::OnModuleWheelsDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
@@ -776,7 +781,6 @@ void ATankMaster::OnModuleWheelsDamaged(
 	PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::GeneralDamage,
 	                                        Change.NewState == EVehicleModuleState::Destroyed);
 }
-
 void ATankMaster::OnModuleTransmissionDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
@@ -788,7 +792,6 @@ void ATankMaster::OnModuleTransmissionDamaged(
 	PlayVoiceLineForDamageOnRadioIfSelected(ERTSVoiceLine::EngineDamage,
 	                                        Change.NewState == EVehicleModuleState::Destroyed);
 }
-
 void ATankMaster::OnModuleFuelTankDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
@@ -802,15 +805,17 @@ void ATankMaster::OnModuleFuelTankDamaged(
 		                                        Change.NewState == EVehicleModuleState::Destroyed);
 	}
 }
-
 bool ATankMaster::StartFuelFireChance(const EVehicleModuleState FuelTankState, const EWeaponShellType ShellType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	// Fuel fires burn as the engine fire, so vehicles that opt out of engine fires opt out of these too.
 	if (not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreEngineFiresEnabled())
 	{
 		return false;
 	}
-
 	const float FireChance = FuelFire::GetChance(FuelTankState, ShellType,
 	                                             ACPPGameState::GetIsRealisticVehicleBalance(this));
 	if (FireChance <= 0.f || FMath::FRand() >= FireChance)
@@ -823,17 +828,16 @@ bool ATankMaster::StartFuelFireChance(const EVehicleModuleState FuelTankState, c
 		return false;
 	}
 	BehaviourComponent->AddBehaviour(FireBehaviourClass);
+	bM_NetFuelFire = true;
 	ShowModuleFirePopup(TEXT("FUEL FIRE"));
 	return true;
 }
-
 bool ATankMaster::GetIsValidModuleArmor() const
 {
 	if (M_ModuleArmor.IsValid())
 	{
 		return true;
 	}
-
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
 		this,
 		"M_ModuleArmor",
@@ -842,7 +846,6 @@ bool ATankMaster::GetIsValidModuleArmor() const
 	);
 	return false;
 }
-
 bool ATankMaster::GetIsValidVehicleModuleSubsystem() const
 {
 	if (M_VehicleModuleSubsystem.IsValid())
@@ -853,7 +856,6 @@ bool ATankMaster::GetIsValidVehicleModuleSubsystem() const
 		this, "M_VehicleModuleSubsystem", "GetIsValidVehicleModuleSubsystem", this);
 	return false;
 }
-
 void ATankMaster::OnTankMaxHealthChanged(const float OldMaxHealth, const float NewMaxHealth)
 {
 	if (not bM_AreVehicleModulesInitialized || not GetIsValidModuleArmor())
@@ -863,11 +865,9 @@ void ATankMaster::OnTankMaxHealthChanged(const float OldMaxHealth, const float N
 	// Upgrades preserve every module's health percentage and state; no repair work is granted.
 	M_ModuleArmor->RecalculateModuleMaxHealth(NewMaxHealth);
 }
-
 // ----------------------------------------------------------------------------------------------------
 // Committed module batches
 // ----------------------------------------------------------------------------------------------------
-
 void ATankMaster::OnModuleStateBatchCommitted(const FModuleChangeBatch& Batch)
 {
 	RefreshModuleRepairCounts();
@@ -876,19 +876,19 @@ void ATankMaster::OnModuleStateBatchCommitted(const FModuleChangeBatch& Batch)
 	{
 		return;
 	}
-
 	for (const FModuleStateChange& Change : Batch.GetChanges())
 	{
 		SyncModuleBehaviour(Change);
 	}
 	const bool bBehavioursCommitted = GetIsValidBehaviourComponent()
 		&& BehaviourComponent->CommitModuleBehaviourChanges();
-
-	UpdateCrewRepairAfterModuleBatch();
-	RefreshCrewRepairAbilityFromModuleState();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		UpdateCrewRepairAfterModuleBatch();
+		RefreshCrewRepairAbilityFromModuleState();
+	}
 	PublishModuleIconChanges(Batch);
 	AnnounceModuleTransitions(Batch);
-
 	if (bBehavioursCommitted)
 	{
 		PublishModuleBlueprintEvents(Batch);
@@ -900,7 +900,6 @@ void ATankMaster::OnModuleStateBatchCommitted(const FModuleChangeBatch& Batch)
 		M_DeferredModuleBlueprintEvents.AddOrMerge(Change);
 	}
 }
-
 void ATankMaster::OnModuleBindingChanged(const int32 SlotIndex)
 {
 	if (not bM_AreVehicleModulesInitialized || not IsUnitAlive())
@@ -913,7 +912,6 @@ void ATankMaster::OnModuleBindingChanged(const int32 SlotIndex)
 		(void)BehaviourComponent->CommitModuleBehaviourChanges();
 	}
 }
-
 void ATankMaster::RefreshMountedModuleBehaviours()
 {
 	if (not bM_AreVehicleModulesInitialized || not IsUnitAlive() || not GetIsValidBehaviourComponent())
@@ -934,7 +932,6 @@ void ATankMaster::RefreshMountedModuleBehaviours()
 	}
 	(void)BehaviourComponent->CommitModuleBehaviourChanges();
 }
-
 void ATankMaster::RefreshModuleRepairCounts()
 {
 	if (not GetIsValidModuleArmor())
@@ -949,12 +946,10 @@ void ATankMaster::RefreshModuleRepairCounts()
 		HealthComponent->SetTankPendingModuleRepairCount(M_ModuleRepairState.NonHealthyModuleCount);
 	}
 }
-
 void ATankMaster::SyncModuleBehaviour(const FModuleStateChange& Change)
 {
 	SyncModuleBehaviourForSlot(Change.SlotIndex);
 }
-
 void ATankMaster::SyncModuleBehaviourForSlot(const int32 SlotIndex)
 {
 	if (not GetIsValidBehaviourComponent() || not GetIsValidModuleArmor())
@@ -968,7 +963,6 @@ void ATankMaster::SyncModuleBehaviourForSlot(const int32 SlotIndex)
 	{
 		DesiredClass = M_VehicleModuleSubsystem->GetModuleBehaviourClass(Snapshot.Type, Snapshot.State);
 	}
-
 	FVehicleModuleBehaviourContext Context;
 	Context.ModuleId = Snapshot.ModuleId;
 	Context.SlotIndex = SlotIndex;
@@ -981,7 +975,6 @@ void ATankMaster::SyncModuleBehaviourForSlot(const int32 SlotIndex)
 	Context.ArmorCalculation = M_ModuleArmor;
 	BehaviourComponent->SetModuleBehaviour(SlotIndex, DesiredClass, Context);
 }
-
 void ATankMaster::OnModuleBehavioursApplied()
 {
 	if (M_DeferredModuleBlueprintEvents.IsEmpty() || not IsUnitAlive())
@@ -994,7 +987,6 @@ void ATankMaster::OnModuleBehavioursApplied()
 	M_DeferredModuleBlueprintEvents.Reset();
 	PublishModuleBlueprintEvents(DeferredEvents);
 }
-
 void ATankMaster::PublishModuleIconChanges(const FModuleChangeBatch& Batch) const
 {
 	if (not IsValid(HealthComponent) || not GetIsValidModuleArmor())
@@ -1010,7 +1002,6 @@ void ATankMaster::PublishModuleIconChanges(const FModuleChangeBatch& Batch) cons
 	// The health component suppresses unchanged aggregate states before touching the widget.
 	HealthComponent->ApplyModuleIconStateChanges(IconDelta);
 }
-
 void ATankMaster::PublishModuleBlueprintEvents(const FModuleChangeBatch& Batch)
 {
 	for (const FModuleStateChange& Change : Batch.GetChanges())
@@ -1027,7 +1018,6 @@ void ATankMaster::PublishModuleBlueprintEvents(const FModuleChangeBatch& Batch)
 		OnVehicleModuleStateChanged(Change);
 	}
 }
-
 void ATankMaster::AnnounceModuleTransitions(const FModuleChangeBatch& Batch)
 {
 	const UWorld* World = GetWorld();
@@ -1042,7 +1032,6 @@ void ATankMaster::AnnounceModuleTransitions(const FModuleChangeBatch& Batch)
 	{
 		return;
 	}
-
 	for (const FModuleStateChange& Change : Batch.GetChanges())
 	{
 		const bool bIsNewFailure = Change.Cause == EModuleChangeCause::Damage
@@ -1059,11 +1048,9 @@ void ATankMaster::AnnounceModuleTransitions(const FModuleChangeBatch& Batch)
 		return;
 	}
 }
-
 // ----------------------------------------------------------------------------------------------------
 // Ordinary healing milestones
 // ----------------------------------------------------------------------------------------------------
-
 void ATankMaster::OnHealthHealingApplied(const FHealthHealingReceipt& Receipt)
 {
 	if (not IsUnitAlive() || not bM_AreVehicleModulesInitialized || Receipt.AcceptedHealingWork <= 0.f)
@@ -1074,7 +1061,6 @@ void ATankMaster::OnHealthHealingApplied(const FHealthHealingReceipt& Receipt)
 	{
 		return;
 	}
-
 	// Choose the final milestone before mutating modules: full service skips the intermediate yellow state.
 	const float SurplusWork = FMath::Max(0.f, Receipt.AcceptedHealingWork - Receipt.AppliedHullHealing);
 	const bool bIsHullFull = Receipt.MaxHealth > 0.f
@@ -1087,7 +1073,6 @@ void ATankMaster::OnHealthHealingApplied(const FHealthHealingReceipt& Receipt)
 	}
 	(void)TryRecoverDestroyedModulesAfterHealing();
 }
-
 bool ATankMaster::TryRecoverDestroyedModulesAfterHealing()
 {
 	if (M_ModuleRepairState.DestroyedModuleCount <= 0 || not GetIsValidHealthComponent())
@@ -1102,7 +1087,6 @@ bool ATankMaster::TryRecoverDestroyedModulesAfterHealing()
 	M_ModuleArmor->RestoreDestroyedModulesToDamaged(EModuleChangeCause::Recovery);
 	return true;
 }
-
 bool ATankMaster::AccumulateFullModuleService(const float Work)
 {
 	if (Work <= 0.f || M_ModuleRepairState.NonHealthyModuleCount <= 0)
@@ -1121,7 +1105,6 @@ bool ATankMaster::AccumulateFullModuleService(const float Work)
 	M_ModuleRepairState.FullServiceAccumulatedWork += FMath::Min(Work, RemainingWork);
 	return M_ModuleRepairState.FullServiceAccumulatedWork >= FullModuleServiceWork;
 }
-
 float ATankMaster::GetCurrentFinishingWork() const
 {
 	if (not M_ModuleArmor.IsValid()
@@ -1131,7 +1114,6 @@ float ATankMaster::GetCurrentFinishingWork() const
 	}
 	return M_ModuleRepairState.FullServiceAccumulatedWork;
 }
-
 bool ATankMaster::GetIsVehicleFullyRepaired() const
 {
 	if (not IsValid(HealthComponent))
@@ -1141,11 +1123,9 @@ bool ATankMaster::GetIsVehicleFullyRepaired() const
 	return HealthComponent->GetHealthPercentage() >= CompletedHealth01 - HealthCompletionTolerance01
 		&& M_ModuleRepairState.NonHealthyModuleCount <= 0;
 }
-
 // ----------------------------------------------------------------------------------------------------
 // Persistence
 // ----------------------------------------------------------------------------------------------------
-
 FVehicleModuleSaveData ATankMaster::ExportVehicleModuleSaveData() const
 {
 	if (not bM_AreVehicleModulesInitialized || not GetIsValidModuleArmor())
@@ -1156,7 +1136,6 @@ FVehicleModuleSaveData ATankMaster::ExportVehicleModuleSaveData() const
 	SaveData.FinishingWork = GetCurrentFinishingWork();
 	return SaveData;
 }
-
 bool ATankMaster::ImportVehicleModuleSaveData(const FVehicleModuleSaveData& SaveData)
 {
 	if (not IsUnitAlive())
@@ -1204,11 +1183,9 @@ bool ATankMaster::ImportVehicleModuleSaveData(const FVehicleModuleSaveData& Save
 	RefreshCrewRepairAbilityFromModuleState();
 	return true;
 }
-
 // ----------------------------------------------------------------------------------------------------
 // Mounted weapon lock
 // ----------------------------------------------------------------------------------------------------
-
 void ATankMaster::AcquireMountedWeaponLock(UObject* Source)
 {
 	if (not IsValid(Source))
@@ -1222,7 +1199,6 @@ void ATankMaster::AcquireMountedWeaponLock(UObject* Source)
 	M_MountedWeaponLockSources.AddUnique(Source);
 	SetTurretsDisabled();
 }
-
 void ATankMaster::ReleaseMountedWeaponLock(UObject* Source, const bool bUseLastTargetOnRestore)
 {
 	M_MountedWeaponLockSources.RemoveAll([Source](const TWeakObjectPtr<UObject>& LockSource)
@@ -1230,13 +1206,12 @@ void ATankMaster::ReleaseMountedWeaponLock(UObject* Source, const bool bUseLastT
 		return not LockSource.IsValid() || LockSource.Get() == Source;
 	});
 	// Never enable weapons still disabled by another source or on a dead tank.
-	if (GetHasMountedWeaponLock() || not IsUnitAlive())
+	if (GetHasMountedWeaponLock() || not IsUnitAlive() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
 	SetTurretsToAutoEngage(bUseLastTargetOnRestore);
 }
-
 bool ATankMaster::GetHasMountedWeaponLock() const
 {
 	for (const TWeakObjectPtr<UObject>& LockSource : M_MountedWeaponLockSources)
@@ -1248,11 +1223,9 @@ bool ATankMaster::GetHasMountedWeaponLock() const
 	}
 	return false;
 }
-
 // ----------------------------------------------------------------------------------------------------
 // Mobility restrictions
 // ----------------------------------------------------------------------------------------------------
-
 void ATankMaster::SetMobilityRestriction(UObject* Source, const float TravelSpeedMultiplier,
                                          const float TurnRateMultiplier, const float AccelerationMultiplier)
 {
@@ -1275,7 +1248,6 @@ void ATankMaster::SetMobilityRestriction(UObject* Source, const float TravelSpee
 	ExistingRestriction->AccelerationMultiplier = FMath::Clamp(AccelerationMultiplier, 0.f, 1.f);
 	RebuildVehicleMobility();
 }
-
 void ATankMaster::ClearMobilityRestriction(const UObject* Source)
 {
 	const int32 RemovedCount = M_MobilityRestrictions.RemoveAll([Source](const FTankMobilityRestriction& Restriction)
@@ -1287,7 +1259,6 @@ void ATankMaster::ClearMobilityRestriction(const UObject* Source)
 		RebuildVehicleMobility();
 	}
 }
-
 void ATankMaster::RebuildVehicleMobility()
 {
 	// Minimum, not product: an engine and a running-gear limit never stack multiplicatively.
@@ -1304,7 +1275,6 @@ void ATankMaster::RebuildVehicleMobility()
 		TurnRateMultiplier = FMath::Min(TurnRateMultiplier, Restriction.TurnRateMultiplier);
 		AccelerationMultiplier = FMath::Min(AccelerationMultiplier, Restriction.AccelerationMultiplier);
 	}
-
 	if (UChaosTankMovementComponent* WheeledMovement = FindComponentByClass<UChaosTankMovementComponent>())
 	{
 		float UnrestrictedMaxSpeedKmh = 0.f;
@@ -1317,7 +1287,6 @@ void ATankMaster::RebuildVehicleMobility()
 		WheeledMovement->SetModuleMobilityLimits(TravelSpeedMultiplier, TurnRateMultiplier,
 		                                         AccelerationMultiplier, UnrestrictedMaxSpeedKmh);
 	}
-
 	if (not IsValid(AITankController))
 	{
 		return;

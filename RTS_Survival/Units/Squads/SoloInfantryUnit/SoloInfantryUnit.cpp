@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SoloInfantryUnit.h"
+#include "RTS_Survival/Units/Squads/SoloInfantryUnit/SoloInfantryUnit.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -36,6 +37,10 @@ void ASoloInfantryUnit::OnSpecificTargetOutOfRange(const FVector& TargetLocation
 
 void ASoloInfantryUnit::OnSpecificTargetDestroyedOrInvisible()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	SetWeaponToAutoEngageTargets(false);
 }
 
@@ -103,7 +108,10 @@ void ASoloInfantryUnit::BeginPlay_SetupWeaponForSoloUse()
 	{
 		InfantryWeapon->SetOwningPlayer(SoloRTSComponent->GetOwningPlayer());
 	}
-	SetWeaponToAutoEngageTargets(false);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetWeaponToAutoEngageTargets(false);
+	}
 }
 
 void ASoloInfantryUnit::BeginPlay_StartConfiguredAction()

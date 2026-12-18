@@ -1,7 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "SupplyPoint.h"
-
+#include "RTS_Survival/SupplyPoints/SupplyPoint.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "Components/MeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/OverlapResult.h"
@@ -23,7 +23,6 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
-
 namespace SupplyPointPrivate
 {
 	// How often the capture radius is searched; capture progress advances by this step.
@@ -38,35 +37,29 @@ namespace SupplyPointPrivate
 	const FName EnemyHeldPartTag(TEXT("EnemyHeld"));
 	const FName PlayerHeldPartTag(TEXT("PlayerHeld"));
 }
-
 ASupplyPoint::ASupplyPoint()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
-
 	SupplyPointRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SupplyPointRoot"));
 	SetRootComponent(SupplyPointRoot);
-
 	// A drive-through bay beside the point by default; the Blueprint moves the three points to fit its meshes.
 	TruckParkPoint = CreateDefaultSubobject<USceneComponent>(TEXT("TruckParkPoint"));
 	TruckParkPoint->SetupAttachment(SupplyPointRoot);
 	TruckParkPoint->SetRelativeLocation(SupplyPointPrivate::TruckParkDefaultLocation);
-
 	TruckApproachPoint = CreateDefaultSubobject<USceneComponent>(TEXT("TruckApproachPoint"));
 	TruckApproachPoint->SetupAttachment(SupplyPointRoot);
 	TruckApproachPoint->SetRelativeLocation(
 		SupplyPointPrivate::TruckParkDefaultLocation - FVector(SupplyPointPrivate::TruckPointDistance, 0.f, 0.f));
-
 	TruckExitPoint = CreateDefaultSubobject<USceneComponent>(TEXT("TruckExitPoint"));
 	TruckExitPoint->SetupAttachment(SupplyPointRoot);
 	TruckExitPoint->SetRelativeLocation(
 		SupplyPointPrivate::TruckParkDefaultLocation + FVector(SupplyPointPrivate::TruckPointDistance, 0.f, 0.f));
 }
-
 void ASupplyPoint::BeginPlay()
 {
+	bM_NetSupplyPointClient = FRTSNetRole::GetIsConnectedClient(*this);
 	Super::BeginPlay();
-
 	if (USupplyPointSubsystem* SupplySubsystem = USupplyPointSubsystem::Get(this))
 	{
 		SupplySubsystem->RegisterSupplyPoint(this);
@@ -76,7 +69,6 @@ void ASupplyPoint::BeginPlay()
 	BeginPlay_StartCaptureSearch();
 	BeginPlay_AddMiniMapIcon();
 }
-
 void ASupplyPoint::BeginPlay_FindFlag()
 {
 	if (M_FlagComponent.IsValid() or FlagComponentName.IsNone())
@@ -93,7 +85,6 @@ void ASupplyPoint::BeginPlay_FindFlag()
 		}
 	}
 }
-
 void ASupplyPoint::BeginPlay_ApplyInitialOwner()
 {
 	const uint8 InitialOwner = SupplyPointSettings.InitialOwningPlayer;
@@ -107,7 +98,6 @@ void ASupplyPoint::BeginPlay_ApplyInitialOwner()
 	M_CaptureState.ShownProgress = 1.f;
 	ForceCaptureByPlayer(InitialOwner);
 }
-
 void ASupplyPoint::BeginPlay_StartCaptureSearch()
 {
 	UWorld* World = GetWorld();
@@ -129,7 +119,6 @@ void ASupplyPoint::BeginPlay_StartCaptureSearch()
 		}
 	}), SupplyPointPrivate::CaptureSearchInterval, true);
 }
-
 void ASupplyPoint::BeginPlay_AddMiniMapIcon()
 {
 	UWorld* World = GetWorld();
@@ -167,7 +156,6 @@ void ASupplyPoint::BeginPlay_AddMiniMapIcon()
 		TimerWorld->GetTimerManager().ClearTimer(*HandleToClear);
 	}), SupplyPointPrivate::MiniMapIconRetryInterval, true);
 }
-
 void ASupplyPoint::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (UWorld* World = GetWorld())
@@ -190,13 +178,22 @@ void ASupplyPoint::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	Super::EndPlay(EndPlayReason);
 }
-
 void ASupplyPoint::Tick(const float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bM_NetSupplyPointClient && M_NetFlagRate != 0.f)
+	{
+		M_CaptureState.Progress = FMath::Clamp(M_CaptureState.Progress + DeltaSeconds * M_NetFlagRate, 0.f, 1.f);
+		M_CaptureState.ShownProgress = M_CaptureState.Progress;
+		ApplyShownFlagProgress();
+		if (M_CaptureState.Progress <= 0.f || M_CaptureState.Progress >= 1.f)
+		{
+			SetActorTickEnabled(false);
+		}
+		return;
+	}
 	UpdateFlagVisuals(DeltaSeconds);
 }
-
 void ASupplyPoint::InitSupplyPoint(USceneComponent* FlagComponent)
 {
 	if (not IsValid(FlagComponent))
@@ -209,32 +206,26 @@ void ASupplyPoint::InitSupplyPoint(USceneComponent* FlagComponent)
 	ApplyFlagFaction();
 	ApplyShownFlagProgress();
 }
-
 FVector ASupplyPoint::GetTruckApproachLocation() const
 {
 	return TruckApproachPoint->GetComponentLocation();
 }
-
 FTransform ASupplyPoint::GetTruckParkTransform() const
 {
 	return TruckParkPoint->GetComponentTransform();
 }
-
 FVector ASupplyPoint::GetTruckParkOrderLocation() const
 {
 	return TruckParkPoint->GetComponentLocation()
 		+ TruckParkPoint->GetForwardVector() * SupplyPointSettings.TruckStopShortDistance;
 }
-
 FVector ASupplyPoint::GetTruckExitLocation() const
 {
 	return TruckExitPoint->GetComponentLocation();
 }
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Capture
 // ---------------------------------------------------------------------------------------------------------------------
-
 void ASupplyPoint::UpdateCapture()
 {
 	uint8 SinglePlayerPresent = SupplyPointConstants::NeutralOwner;
@@ -259,22 +250,29 @@ void ASupplyPoint::UpdateCapture()
 			SetActorTickEnabled(true);
 		}
 	}
-	const bool bIsPlayerFlagUp = M_CaptureState.ProgressPlayer == SupplyPointConstants::PlayerOwner
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		M_NetCapturer = bIsStalled ? 0 : SinglePlayerPresent;
+		const bool bRelax = SinglePlayerPresent == SupplyPointConstants::NeutralOwner;
+		const bool bRaise = bRelax ? M_CaptureState.OwningPlayer != 0 : M_CaptureState.ProgressPlayer == SinglePlayerPresent;
+		const float Duration = bRelax ? SupplyPointSettings.CaptureDecayDuration : SupplyPointSettings.CaptureDuration;
+		const bool bDone = bRaise ? M_CaptureState.Progress >= 1.f : M_CaptureState.Progress <= 0.f;
+		M_NetFlagRate = bDone || bIsStalled || Duration <= 0.f ? 0.f : (bRaise ? 1.f : -1.f) / Duration;
+	}
+	const bool bIsPlayerFlagUp = FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer)
 		and M_CaptureState.Progress >= 1.f;
-	const bool bIsPlayerCapturing = not bIsStalled and SinglePlayerPresent == SupplyPointConstants::PlayerOwner
+	const bool bIsPlayerCapturing = not bIsStalled and FRTSPlayerStates::IsLocalPlayer(this, SinglePlayerPresent)
 		and not bIsPlayerFlagUp;
 	UpdateCaptureProgressBar(bIsPlayerCapturing);
 }
-
 float ASupplyPoint::GetPlayerCaptureSecondsLeft() const
 {
-	const bool bIsForeignFlagUp = M_CaptureState.ProgressPlayer != SupplyPointConstants::PlayerOwner
+	const bool bIsForeignFlagUp = not FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer)
 		and M_CaptureState.Progress > 0.f;
 	// A foreign flag comes down first, then the player's goes all the way up.
 	const float ProgressLeft = bIsForeignFlagUp ? M_CaptureState.Progress + 1.f : 1.f - M_CaptureState.Progress;
 	return ProgressLeft * SupplyPointSettings.CaptureDuration;
 }
-
 void ASupplyPoint::UpdateCaptureProgressBar(const bool bIsPlayerCapturing)
 {
 	if (not bIsPlayerCapturing)
@@ -295,7 +293,7 @@ void ASupplyPoint::UpdateCaptureProgressBar(const bool bIsPlayerCapturing)
 	{
 		return;
 	}
-	const bool bIsForeignFlagUp = M_CaptureState.ProgressPlayer != SupplyPointConstants::PlayerOwner
+	const bool bIsForeignFlagUp = not FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer)
 		and M_CaptureState.Progress > 0.f;
 	M_CaptureState.bPlayerCaptureIncludesLowering |= bIsForeignFlagUp;
 	constexpr float LoweringAndRaising = 2.f;
@@ -309,7 +307,6 @@ void ASupplyPoint::UpdateCaptureProgressBar(const bool bIsPlayerCapturing)
 		ERTSProgressBarType::Default, bUseDescriptionText,
 		NSLOCTEXT("SupplyPoint", "Capturing", "Capturing").ToString(), SupplyPointSettings.ProgressBarScale);
 }
-
 void ASupplyPoint::StopCaptureProgressBar()
 {
 	if (M_CaptureBarActivationId == INDEX_NONE)
@@ -324,7 +321,6 @@ void ASupplyPoint::StopCaptureProgressBar()
 	}
 	M_CaptureBarActivationId = INDEX_NONE;
 }
-
 bool ASupplyPoint::FindPlayersInCaptureRadius(uint8& OutSinglePlayerPresent) const
 {
 	OutSinglePlayerPresent = SupplyPointConstants::NeutralOwner;
@@ -337,11 +333,9 @@ bool ASupplyPoint::FindPlayersInCaptureRadius(uint8& OutSinglePlayerPresent) con
 	ObjectParams.AddObjectTypesToQuery(COLLISION_OBJ_PLAYER);
 	ObjectParams.AddObjectTypesToQuery(COLLISION_OBJ_ENEMY);
 	FCollisionQueryParams QueryParams(TEXT("SupplyPointCapture"), false, this);
-
 	TArray<FOverlapResult> Overlaps;
 	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity, ObjectParams,
 	                                FCollisionShape::MakeSphere(SupplyPointSettings.CaptureRadius), QueryParams);
-
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		uint8 UnitOwner = SupplyPointConstants::NeutralOwner;
@@ -357,7 +351,6 @@ bool ASupplyPoint::FindPlayersInCaptureRadius(uint8& OutSinglePlayerPresent) con
 	}
 	return false;
 }
-
 bool ASupplyPoint::GetCanActorCapture(AActor* Actor, uint8& OutOwningPlayer) const
 {
 	if (not RTSFunctionLibrary::RTSIsValid(Actor))
@@ -388,7 +381,6 @@ bool ASupplyPoint::GetCanActorCapture(AActor* Actor, uint8& OutOwningPlayer) con
 	OutOwningPlayer = TankRTSComponent->GetOwningPlayer();
 	return OutOwningPlayer != SupplyPointConstants::NeutralOwner;
 }
-
 void ASupplyPoint::AdvanceCapture(const uint8 CapturingPlayer, const float DeltaSeconds)
 {
 	const float ProgressStep = DeltaSeconds / FMath::Max(SupplyPointSettings.CaptureDuration, KINDA_SMALL_NUMBER);
@@ -419,7 +411,6 @@ void ASupplyPoint::AdvanceCapture(const uint8 CapturingPlayer, const float Delta
 		SetOwningPlayer(CapturingPlayer);
 	}
 }
-
 void ASupplyPoint::RelaxCapture(const float DeltaSeconds)
 {
 	const float ProgressStep = DeltaSeconds / FMath::Max(SupplyPointSettings.CaptureDecayDuration, KINDA_SMALL_NUMBER);
@@ -429,7 +420,6 @@ void ASupplyPoint::RelaxCapture(const float DeltaSeconds)
 		                          ? FMath::Min(1.f, M_CaptureState.Progress + ProgressStep)
 		                          : FMath::Max(0.f, M_CaptureState.Progress - ProgressStep);
 }
-
 void ASupplyPoint::ForceCaptureByPlayer(const uint8 NewOwningPlayer)
 {
 	M_CaptureState.ProgressPlayer = NewOwningPlayer;
@@ -438,7 +428,6 @@ void ASupplyPoint::ForceCaptureByPlayer(const uint8 NewOwningPlayer)
 	SetActorTickEnabled(true);
 	SetOwningPlayer(NewOwningPlayer);
 }
-
 void ASupplyPoint::SetOwningPlayer(const uint8 NewOwningPlayer)
 {
 	const uint8 PreviousOwner = M_CaptureState.OwningPlayer;
@@ -466,7 +455,6 @@ void ASupplyPoint::SetOwningPlayer(const uint8 NewOwningPlayer)
 	// Last: listeners (the supply subsystem) see the point in its new state.
 	OnSupplyPointOwnerChanged.Broadcast(this, PreviousOwner);
 }
-
 void ASupplyPoint::UpdateFlagVisuals(const float DeltaSeconds)
 {
 	const float CatchUpSpeed = SupplyPointPrivate::FlagCatchUpSpeedMultiplier
@@ -479,7 +467,6 @@ void ASupplyPoint::UpdateFlagVisuals(const float DeltaSeconds)
 		SetActorTickEnabled(false);
 	}
 }
-
 EMinimapIconType ASupplyPoint::GetMiniMapIconOfHolder() const
 {
 	if (M_CaptureState.OwningPlayer != SupplyPointConstants::PlayerOwner)
@@ -507,7 +494,6 @@ EMinimapIconType ASupplyPoint::GetMiniMapIconOfHolder() const
 	default: return EMinimapIconType::SupplyFlag_GerStrikeDivision;
 	}
 }
-
 void ASupplyPoint::UpdateMiniMapIcon() const
 {
 	if (M_MiniMapIconId.IsNone())
@@ -519,7 +505,6 @@ void ASupplyPoint::UpdateMiniMapIcon() const
 		FowManager->SwapCustomMiniMapIcon(M_MiniMapIconId, GetMiniMapIconOfHolder());
 	}
 }
-
 void ASupplyPoint::ApplyFlagFaction() const
 {
 	UMeshComponent* FlagMesh = Cast<UMeshComponent>(M_FlagComponent.Get());
@@ -529,7 +514,7 @@ void ASupplyPoint::ApplyFlagFaction() const
 	}
 	// The flag on the pole belongs to whoever the capture progress belongs to; game flags pick their faction by
 	// material, like the flag pole attachment of the vehicles.
-	const bool bIsPlayerFlag = M_CaptureState.ProgressPlayer == SupplyPointConstants::PlayerOwner;
+	const bool bIsPlayerFlag = FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer);
 	const TObjectPtr<UMaterialInterface>* FlagMaterial = bIsPlayerFlag
 		                                                     ? PlayerFlagMaterials.Find(
 			                                                     FRTS_Statics::GetPlayerFaction(this))
@@ -540,7 +525,6 @@ void ASupplyPoint::ApplyFlagFaction() const
 	}
 	FlagMesh->SetMaterial(FlagMaterialSlot, *FlagMaterial);
 }
-
 void ASupplyPoint::UpdateHolderParts() const
 {
 	const bool bIsPlayerHeld = M_CaptureState.OwningPlayer == SupplyPointConstants::PlayerOwner;
@@ -561,7 +545,6 @@ void ASupplyPoint::UpdateHolderParts() const
 		}
 	}
 }
-
 void ASupplyPoint::ApplyShownFlagProgress()
 {
 	if (M_FlagComponent.IsValid())
@@ -571,16 +554,13 @@ void ASupplyPoint::ApplyShownFlagProgress()
 	}
 	BP_OnCaptureProgressChanged(M_CaptureState.ShownProgress, M_CaptureState.ProgressPlayer);
 }
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Supply cycle
 // ---------------------------------------------------------------------------------------------------------------------
-
 void ASupplyPoint::SetSupplyPointState(const ESupplyPointState NewState)
 {
 	M_SupplyPointState = NewState;
 }
-
 void ASupplyPoint::StartPreparingSupplies()
 {
 	UWorld* World = GetWorld();
@@ -595,6 +575,10 @@ void ASupplyPoint::StartPreparingSupplies()
 	}
 	SetSupplyPointState(ESupplyPointState::PreparingSupplies);
 	const float Duration = SupplyPointSettings.SuppliesReadyTime;
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 0);
+	}
 	BP_OnSuppliesPreparing(Duration);
 	OnSuppliesPreparingNative.Broadcast(Duration);
 	if (Duration <= 0.f)
@@ -612,11 +596,14 @@ void ASupplyPoint::StartPreparingSupplies()
 		}
 	}), Duration, false);
 }
-
 void ASupplyPoint::OnSuppliesReady()
 {
 	StopProgressBar();
 	SetSupplyPointState(ESupplyPointState::SuppliesReady);
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 1);
+	}
 	BP_OnSuppliesReady();
 	OnSuppliesReadyNative.Broadcast();
 	if (M_ParkedTruck.IsValid())
@@ -624,7 +611,6 @@ void ASupplyPoint::OnSuppliesReady()
 		StartLoadingTruck();
 	}
 }
-
 bool ASupplyPoint::OnSupplyTruckParked(USupplyTruckComponent* SupplyTruck)
 {
 	if (not IsValid(SupplyTruck))
@@ -645,7 +631,6 @@ bool ASupplyPoint::OnSupplyTruckParked(USupplyTruckComponent* SupplyTruck)
 	}
 	return true;
 }
-
 void ASupplyPoint::OnSupplyTruckLeftBay(const USupplyTruckComponent* SupplyTruck)
 {
 	if (M_ParkedTruck.Get() != SupplyTruck)
@@ -663,13 +648,20 @@ void ASupplyPoint::OnSupplyTruckLeftBay(const USupplyTruckComponent* SupplyTruck
 		World->GetTimerManager().ClearTimer(M_SupplyTimerHandle);
 	}
 	StopProgressBar();
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 4);
+	}
 	BP_OnTruckLoadingFinished(false);
 	OnTruckLoadingFinishedNative.Broadcast(false);
 	SetSupplyPointState(ESupplyPointState::SuppliesReady);
 }
-
 void ASupplyPoint::StartLoadingTruck()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	if (World == nullptr or not M_ParkedTruck.IsValid())
 	{
@@ -678,6 +670,10 @@ void ASupplyPoint::StartLoadingTruck()
 	SetSupplyPointState(ESupplyPointState::LoadingTruck);
 	const float Duration = SupplyPointSettings.TruckLoadingTime;
 	M_ParkedTruck->OnLoadingStarted(Duration);
+	if (RTSWorldEvent::IsHost(GetWorld()) && IsValid(M_ParkedTruck->GetTruck()))
+	{
+		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, M_ParkedTruck->GetTruck()->GetActorLocation(), 2);
+	}
 	BP_OnTruckLoadingStarted(M_ParkedTruck->GetTruck(), Duration, SupplyPointSettings.SuppliesPerTrip);
 	OnTruckLoadingStartedNative.Broadcast(M_ParkedTruck->GetTruck(), Duration, SupplyPointSettings.SuppliesPerTrip);
 	if (Duration <= 0.f)
@@ -695,10 +691,13 @@ void ASupplyPoint::StartLoadingTruck()
 		}
 	}), Duration, false);
 }
-
 void ASupplyPoint::OnTruckLoadingFinished()
 {
 	StopProgressBar();
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 3);
+	}
 	BP_OnTruckLoadingFinished(true);
 	OnTruckLoadingFinishedNative.Broadcast(true);
 	USupplyTruckComponent* LoadedTruck = M_ParkedTruck.Get();
@@ -716,7 +715,6 @@ void ASupplyPoint::OnTruckLoadingFinished()
 		LoadedTruck->OnLoadingFinished(SupplyPointSettings.SuppliesPerTrip);
 	}
 }
-
 void ASupplyPoint::StopSupplyCycle()
 {
 	if (UWorld* World = GetWorld())
@@ -726,6 +724,10 @@ void ASupplyPoint::StopSupplyCycle()
 	StopProgressBar();
 	if (M_SupplyPointState == ESupplyPointState::LoadingTruck)
 	{
+		if (RTSWorldEvent::IsHost(GetWorld()))
+		{
+			FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 4);
+		}
 		BP_OnTruckLoadingFinished(false);
 		OnTruckLoadingFinishedNative.Broadcast(false);
 	}
@@ -733,12 +735,11 @@ void ASupplyPoint::StopSupplyCycle()
 	M_ParkedTruck.Reset();
 	SetSupplyPointState(ESupplyPointState::Inactive);
 }
-
 void ASupplyPoint::StartProgressBar(const float Duration, const FText& Description)
 {
 	StopProgressBar();
 	// Only the player sees the timers of their own points.
-	if (M_CaptureState.OwningPlayer != SupplyPointConstants::PlayerOwner)
+	if (not FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.OwningPlayer))
 	{
 		return;
 	}
@@ -757,7 +758,6 @@ void ASupplyPoint::StartProgressBar(const float Duration, const FText& Descripti
 		ERTSProgressBarType::Default, bUseDescriptionText, Description.ToString(),
 		SupplyPointSettings.ProgressBarScale);
 }
-
 void ASupplyPoint::StopProgressBar()
 {
 	if (M_ProgressBarActivationId == INDEX_NONE)

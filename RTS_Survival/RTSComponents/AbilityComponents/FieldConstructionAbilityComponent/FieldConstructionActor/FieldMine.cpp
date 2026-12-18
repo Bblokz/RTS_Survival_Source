@@ -1,6 +1,8 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "FieldMine.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SphereComponent.h"
@@ -149,7 +151,7 @@ void AFieldMine::OnMineTriggerOverlap(UPrimitiveComponent* /*OverlappedComponent
                                       const FHitResult& /*SweepResult*/)
 {
 	// A client sets off no mine: the mine stays armed until the host's detonation arrives.
-	if (FRTSNetRole::GetIsConnectedClient(*this))
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -184,6 +186,14 @@ void AFieldMine::OnMineTriggerOverlap(UPrimitiveComponent* /*OverlappedComponent
 
 void AFieldMine::TriggerMineForActor(AActor* TriggeringActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::MineTrigger, this, GetActorLocation(), 0);
+	}
 	bM_HasTriggered = true;
 	M_TargetActor = TriggeringActor;
 	M_CachedDamage = CalculateMineDamage();
@@ -218,6 +228,14 @@ void AFieldMine::TriggerMineForActor(AActor* TriggeringActor)
 
 void AFieldMine::HandleMineDetonation()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteDeath(*this, FRTSNetDeathLook());
+	}
 	if (M_TargetActor.IsValid())
 	{
 		const FVector Location = M_TargetActor->GetActorLocation();
@@ -436,4 +454,19 @@ bool AFieldMine::GetIsValidAnimatedTextSubsystem() const
 
 	RTSFunctionLibrary::ReportError(TEXT("AFieldMine: AnimatedTextWorldSubsystem not cached correctly."));
 	return false;
+}
+
+void AFieldMine::NetCopy_Trigger() const
+{
+	PlayTriggerSound();
+}
+
+void AFieldMine::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float Late)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	SpawnCollapseFx();
+	FRTSNetClientDeaths::EndActor(*this);
 }

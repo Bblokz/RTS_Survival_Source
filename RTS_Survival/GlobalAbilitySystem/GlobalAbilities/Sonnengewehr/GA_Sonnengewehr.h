@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "SonnengewehrBeam.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Sonnengewehr/SonnengewehrBeam.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "GA_Sonnengewehr.generated.h"
 
@@ -21,8 +21,8 @@ UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
 class UGA_Sonnengewehr : public UGlobalAbility
 {
 	GENERATED_BODY()
-
 public:
+	void NetCopy_Strike(const FVector& Point, const FVector& End, uint8 Player);
 	virtual void ExecuteAbilityAtLocation(const FVector& TargetLocation) override;
 	virtual void ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd) override;
 	virtual void BeginDestroy() override;

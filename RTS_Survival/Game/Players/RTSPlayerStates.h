@@ -20,6 +20,7 @@ class UPlayerTechManager;
 class FRTSPlayerStates
 {
 public:
+	static inline int32 NetworkWorlds = 0;
 	/** @return The player this machine shows: the one whose HUD, fog picture, selection and voice lines are local. */
 	static int32 GetLocalPlayer(const UObject* WorldContextObject);
 

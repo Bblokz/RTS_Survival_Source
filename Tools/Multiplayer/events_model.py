@@ -1,4 +1,4 @@
-"""Protocol 8 reference vectors. Run --check without Unreal or third-party modules."""
+"""Protocol 12 reference vectors. Run --check without Unreal or third-party modules."""
 import argparse
 import math
 from pathlib import Path
@@ -38,7 +38,7 @@ def event(tag, body, target=b"", age=0, seq=0x1234, generation=7):
 
 def batch(kind, entries):
     return struct.pack("<BIHBB", 1, 2000, 42, len(entries), kind) + (
-        bytes([9]) if kind in (3, 4) else b"") + b"".join(entries)
+        bytes([9]) if kind in (3, 4, 6) else b"") + b"".join(entries)
 
 
 def vectors():
@@ -47,13 +47,17 @@ def vectors():
     runtime = address(4, 2)
     wall = address(33, 3)
     origin = point(0, 0, 0)
+    yield "swapped", 3, event(1, struct.pack("<BHBBI", 137, 258, 5, 20, 0x12345678), soldier, 508)
+    yield "hidden", 3, event(1, bytes([7]) + origin + bytes([1,0,0,0,0]), soldier)
     yield "burst", 3, event(1, struct.pack("<BBBI", 9, 5, 20, 0x12345678), soldier, 508)
+    yield "cancel", 3, event(1, struct.pack("<BBI", 73, 0, 0), soldier, 508)
     yield "launch", 3, event(2, struct.pack("<HBB", 12, 3, 1) + origin +
                              struct.pack("<HHHHH", 16384, 0, 1000, 10, 500), pawn)
     yield "impact", 3, event(3, struct.pack("<HB", 12, 1) + origin + bytes([128, 128, 192]) +
                              runtime + bytes(4))
     yield "death", 3, event(4, bytes([2, 10, 11, 12]), soldier, 600)
     yield "break", 3, event(5, bytes([1, 4, 0]) + bytes(range(7)), wall)
+    yield "drop", 3, event(6, bytes([0, 1]) + origin + origin, address(0))
     yield "one", 3, event(6, bytes([2, 1]) + origin, runtime, 510)
     yield "cast", 3, event(7, bytes([7, 1, 2, 3]) + origin * 2 + bytes([90]))
     yield "notice", 3, event(8, bytes([1, 2]), b"\0")
@@ -65,6 +69,7 @@ def vectors():
     yield "soldier", 4, soldier + bytes([140, 45, 50, 128, 9])
     yield "mount", 5, pawn + bytes([137]) + runtime + bytes([8])
     yield "look", 6, pawn + bytes([1, 44, 1])
+    yield "soldiermax", 6, soldier + bytes([2, 160, 0])
     yield "timer", 6, wall + bytes([128, 2, 4, 2, 100, 8, 0])
 
 
@@ -100,6 +105,7 @@ if __name__ == "__main__":
         print(name, kind, entry.hex().upper())
     if args.check:
         loss_check()
+        assert batch(6, [address(98, 1) + bytes([2, 160, 0])]).hex() == "01d00700002a00010609890302a000"
         tests = Path(__file__).resolve().parents[2] / "RTS_Survival/Game/Net/Events/Tests/RTSNetEventWireTests.cpp"
         fixtures = re.findall(r'Check\(\*this, (\d), TEXT\("([0-9A-F]+)"\)\); // (\w+)', tests.read_text())
         assert fixtures == [(str(kind), entry.hex().upper(), name) for name, kind, entry in vectors()]

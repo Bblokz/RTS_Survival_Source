@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_FlareCurtain.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FlareCurtain/GA_FlareCurtain.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
@@ -33,6 +34,11 @@ void UGA_FlareCurtain::DropFlare(const FStripFlightRun& Run, const FVector& Loca
 	FVector GroundLocation;
 	GlobalAbilityHelpers::TryFindGroundLocation(this, LocationOnStrip, GroundLocation);
 
+	const FVector ReleaseLocation = Aircraft->GetActorLocation();
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		NetNoteCast(ReleaseLocation, GroundLocation, 1);
+	}
 	FFlareProjectileSettings FlareSettings;
 	FlareSettings.ApexHeight = M_FlareCurtainSettings.IgnitionHeight;
 	FlareSettings.HangTimeSeconds = M_FlareCurtainSettings.HangTimeSeconds;
@@ -40,7 +46,6 @@ void UGA_FlareCurtain::DropFlare(const FStripFlightRun& Run, const FVector& Loca
 	FlareSettings.AscentSpeed = M_FlareCurtainSettings.FallSpeed;
 	FlareSettings.Visuals = M_FlareCurtainSettings.Visuals;
 
-	const FVector ReleaseLocation = Aircraft->GetActorLocation();
 	AFlareProjectile* Flare = World->SpawnActor<AFlareProjectile>(
 		AFlareProjectile::StaticClass(), ReleaseLocation, FRotator::ZeroRotator);
 	if (not IsValid(Flare))
@@ -48,4 +53,27 @@ void UGA_FlareCurtain::DropFlare(const FStripFlightRun& Run, const FVector& Loca
 		return;
 	}
 	Flare->DropFlare(ReleaseLocation, GroundLocation, FlareSettings, static_cast<uint8>(GetOwningPlayer()));
+}
+
+void UGA_FlareCurtain::NetCopy_Drop(const FVector& ReleaseLocation, const FVector& GroundLocation, const uint8 Player) const
+{
+	UWorld* World = GetWorld();
+	if (not FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return;
+	}
+	FFlareProjectileSettings FlareSettings;
+	FlareSettings.ApexHeight = M_FlareCurtainSettings.IgnitionHeight;
+	FlareSettings.HangTimeSeconds = M_FlareCurtainSettings.HangTimeSeconds;
+	FlareSettings.VisionRadius = M_AimSettings.AreaAim.AreaRadius;
+	FlareSettings.AscentSpeed = M_FlareCurtainSettings.FallSpeed;
+	FlareSettings.Visuals = M_FlareCurtainSettings.Visuals;
+
+	AFlareProjectile* Flare = World->SpawnActor<AFlareProjectile>(
+		AFlareProjectile::StaticClass(), ReleaseLocation, FRotator::ZeroRotator);
+	if (not IsValid(Flare))
+	{
+		return;
+	}
+	Flare->DropFlare(ReleaseLocation, GroundLocation, FlareSettings, Player);
 }

@@ -35,6 +35,7 @@ public:
 
 	// Seconds from the start of the firing clip until the grenade leaves the muzzle; the clip is authored to it.
 	static float GetFireSecondsIntoClip();
+	FGrenadeComponentSettings NetCopy_RifleSettings(bool bShaped) const;
 
 	// The Kar98k mesh with the muzzle socket the grenade leaves from; null when the soldier carries another weapon.
 	static UStaticMeshComponent* FindMuzzleMesh(const ASquadUnit& Thrower);

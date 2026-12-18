@@ -40,6 +40,7 @@ public class RTS_Survival : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Niagara",
+			"NetCore",
 			"AsyncTickPhysics",
 			"Slate",
 			"SlateCore",

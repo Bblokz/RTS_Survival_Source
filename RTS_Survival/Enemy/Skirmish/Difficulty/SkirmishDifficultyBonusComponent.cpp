@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SkirmishDifficultyBonusComponent.h"
+#include "RTS_Survival/Enemy/Skirmish/Difficulty/SkirmishDifficultyBonusComponent.h"
+
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
@@ -173,6 +174,10 @@ void USkirmishDifficultyBonusComponent::PromoteNewUnits()
 	}
 	for (TActorIterator<ATrackedTankMaster> It(GetWorld()); It; ++It)
 	{
+		if (FRTSNetRole::GetIsLingeringDeadPawn(*It))
+		{
+			continue;
+		}
 		PromotedCount += TryPromoteUnit(**It, Player) ? 1 : 0;
 	}
 	for (TActorIterator<ABuildingExpansion> It(GetWorld()); It; ++It)

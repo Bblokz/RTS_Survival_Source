@@ -1,6 +1,6 @@
 ﻿// Copyright Bas Blokzijl - All rights reserved.
-#include "NomadicVehicle.h"
-#include "NomadicVehicleNavFootprint.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicleNavFootprint.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraComponent.h"
@@ -15,10 +15,10 @@
 #include "RTS_Survival/Player/CPPController.h"
 
 #include "Components/AudioComponent.h"
-#include "ExpansionRadius/ExpansionRadiusComp.h"
-#include "NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
-#include "NomadicDeployAnimation/NomadicDeployAnimationData.h"
-#include "NomadicAttachments/NomadicAttachmentHelpers/FNomadicAttachmentHelpers.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/ExpansionRadius/ExpansionRadiusComp.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationData.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicAttachments/NomadicAttachmentHelpers/FNomadicAttachmentHelpers.h"
 #include "RTS_Survival/Buildings/EnergyComponent/EnergyComp.h"
 #include "RTS_Survival/GameUI/Healthbar/GarrisonHealthBar/W_GarrisonHealthBar.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
@@ -230,6 +230,10 @@ bool ANomadicVehicle::IsBuildingAbleToExpand() const
 
 void ANomadicVehicle::UnitDies(const ERTSDeathType DeathType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not IsUnitAlive() || bM_IsBeingSold)
 	{
 		// no double calls.
@@ -258,7 +262,7 @@ void ANomadicVehicle::UnitDies(const ERTSDeathType DeathType)
 
 bool ANomadicVehicle::SellBuilding()
 {
-	if (not IsUnitAlive() || bM_IsBeingSold || M_NomadStatus != ENomadStatus::Building)
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not IsUnitAlive() || bM_IsBeingSold || M_NomadStatus != ENomadStatus::Building)
 	{
 		return false;
 	}
@@ -869,6 +873,10 @@ void ANomadicVehicle::OnFinishedStandaloneRotation()
 // Step 3
 void ANomadicVehicle::OnTruckMontageFinished()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	// The Blueprint reports the end of the truck montage; a late report (after the deploy was cancelled, finished
 	// early or already moved on to packing up) must not restart the deploy: it would set the status back to
 	// Building in the middle of a pack-up, which then never finishes.
@@ -922,6 +930,10 @@ void ANomadicVehicle::OnTruckMontageFinished()
 // Step 4
 void ANomadicVehicle::OnFinishedConvertingToBuilding()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	AnnounceConversion();
 	FResourceConversionHelper::OnNomadicExpanded(this, true);
 	// Rebuilt on the final mesh and sockets (a building that starts converted never played the mesh animation);
@@ -1364,6 +1376,10 @@ void ANomadicVehicle::OnCancelledConvertToVehicle_HandleInstanceSpecificComponen
 // Converted to vehicle
 void ANomadicVehicle::OnFinishedConvertingToVehicle()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	FResourceConversionHelper::OnNomadicExpanded(this, false);
 	// A very short pack-up can end before the delayed attachment removal ran.
 	if (CancelPendingAttachmentRemoval())
@@ -1703,7 +1719,7 @@ void ANomadicVehicle::AnnounceConversion() const
 	{
 		return;
 	}
-	if (RTSComponent->GetOwningPlayer() != 1)
+	if (not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
 		return;
 	}
@@ -2329,7 +2345,6 @@ void ANomadicVehicle::CancelBuildingMeshAnimation()
 		RTSFunctionLibrary::ReportNullErrorComponent(this, "BuildingMeshComponent", "CancelBuildingMeshAnimation");
 	}
 }
-
 void ANomadicVehicle::CreateBuildingAttachments()
 {
 	if (!IsValid(BuildingMeshComponent))
@@ -2343,7 +2358,6 @@ void ANomadicVehicle::CreateBuildingAttachments()
 	CreateSoundAttachments();
 	CreateNavModifierAttachments();
 }
-
 void ANomadicVehicle::CreateUnloadStation()
 {
 	if (not M_UnloadStationClass || not IsValid(M_ResourceDropOff))
@@ -2372,9 +2386,7 @@ void ANomadicVehicle::CreateUnloadStation()
 	M_ResourceDropOff->SetUnloadStation(Station);
 	M_SpawnedAttachments.Add(Station);
 }
-
 void ANomadicVehicle::CreateChildActorAttachments()
-
 {
 	for (const auto& [ActorToSpawn, SocketName, Scale] : M_AttachmentsToSpawn)
 	{
@@ -2389,7 +2401,6 @@ void ANomadicVehicle::CreateChildActorAttachments()
 			{
 				continue;
 			}
-
 			AActor* SpawnedActor = nullptr;
 			if (UWorld* World = GetWorld())
 			{
@@ -2410,7 +2421,6 @@ void ANomadicVehicle::CreateChildActorAttachments()
 		}
 	}
 }
-
 void ANomadicVehicle::CreateNiagaraAttachments()
 {
 	// Handle Niagara system attachments
@@ -2431,7 +2441,6 @@ void ANomadicVehicle::CreateNiagaraAttachments()
 		}
 	}
 }
-
 void ANomadicVehicle::CreateSoundAttachments()
 {
 	// Handle sound cue attachments
@@ -2452,7 +2461,6 @@ void ANomadicVehicle::CreateSoundAttachments()
 		}
 	}
 }
-
 void ANomadicVehicle::CreateNavModifierAttachments()
 {
 	if (!IsValid(BuildingMeshComponent))
@@ -2460,7 +2468,6 @@ void ANomadicVehicle::CreateNavModifierAttachments()
 		RTSFunctionLibrary::ReportNullErrorComponent(this, "BuildingMeshComponent", "CreateNavModifierAttachments");
 		return;
 	}
-
 	for (const FBuildingNavModifierAttachment& Attachment : M_NavModifierAttachmentsToSpawn)
 	{
 		if (!BuildingMeshComponent->DoesSocketExist(Attachment.SocketName))
@@ -2469,7 +2476,6 @@ void ANomadicVehicle::CreateNavModifierAttachments()
 				"Socket not valid for NavModifierAttachment: " + Attachment.SocketName.ToString());
 			continue;
 		}
-
 		// Create a new Box Component
 		UBoxComponent* BoxComponent = NewObject<UBoxComponent>(this);
 		if (BoxComponent)
@@ -2488,12 +2494,10 @@ void ANomadicVehicle::CreateNavModifierAttachments()
 			BoxComponent->SetCanEverAffectNavigation(true);
 			BoxComponent->bDynamicObstacle = true;
 			BoxComponent->RegisterComponent();
-
 			M_AttachedNavModifiers.Add(BoxComponent);
 		}
 	}
 }
-
 void ANomadicVehicle::DestroyNavModifierAttachments()
 {
 	TArray<UBoxComponent*> NavModifiersToDestroy;
@@ -2507,7 +2511,6 @@ void ANomadicVehicle::DestroyNavModifierAttachments()
 		BoxComponent->DestroyComponent();
 	}
 }
-
 void ANomadicVehicle::DestroyAllBuildingAttachments()
 {
 	// Detach all batches before any actor/component teardown can re-enter this cleanup.
@@ -2531,7 +2534,6 @@ void ANomadicVehicle::DestroyAllBuildingAttachments()
 		}
 		SpawnedActor->Destroy();
 	}
-
 	for (UNiagaraComponent* NiagaraSystem : NiagaraSystemsToDestroy)
 	{
 		if (not IsValid(NiagaraSystem))
@@ -2540,7 +2542,6 @@ void ANomadicVehicle::DestroyAllBuildingAttachments()
 		}
 		NiagaraSystem->DestroyComponent();
 	}
-
 	for (UAudioComponent* Sound : SoundsToDestroy)
 	{
 		if (not IsValid(Sound))
@@ -2551,7 +2552,6 @@ void ANomadicVehicle::DestroyAllBuildingAttachments()
 	}
 	DestroyNavModifierAttachments();
 }
-
 bool ANomadicVehicle::GetIsSovietCrew() const
 {
 	return IsValid(RTSComponent) && RTSComponent->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_RusHq;

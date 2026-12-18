@@ -6,10 +6,10 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInUnit/DigInUnit.h"
 #include "RTS_Survival/Weapons/Turret/TurretOwner/TurretOwner.h"
-#include "TeamWeaponMover.h"
-#include "CrewFormation/TeamWeaponCrewFormation.h"
-#include "TeamWeaponState/TeamWeaponState.h"
-#include "CrewPositions/CrewPositionType.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponMover.h"
+#include "RTS_Survival/Units/TeamWeapons/CrewFormation/TeamWeaponCrewFormation.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponState/TeamWeaponState.h"
+#include "RTS_Survival/Units/TeamWeapons/CrewPositions/CrewPositionType.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/TeamWeaponCrewMontages/TeamWeaponCrewMontages.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
@@ -30,7 +30,6 @@ DECLARE_MULTICAST_DELEGATE_OneParam(
 DECLARE_MULTICAST_DELEGATE_OneParam(
 	FOnControlledTeamWeaponLost,
 	ATeamWeaponController*);
-
 
 USTRUCT()
 struct FTeamWeaponCrewAssignment
@@ -287,6 +286,8 @@ public:
 	bool PrepareToAdoptAbandonedTeamWeapon(ATeamWeapon* AbandonedTeamWeapon);
 	bool GetHasControlledTeamWeapon() const;
 	ETeamWeaponState GetTeamWeaponState() const { return M_TeamWeaponState; }
+	void NetCopy_SetTeamState(ETeamWeaponState State);
+	ESquadSubtype NetCopy_CrewSubtype() const { return GetTeamWeaponSquadSubtypeForCrewAnimations(); }
 	bool GetIsRotationRequestActive() const { return M_RotationRequest.bM_IsActive; }
 	// Pending actions, crew counts and flags; used by the team weapon map test to explain a gun that ignores an order.
 	FString GetOrderDebugDescription() const;
@@ -300,7 +301,6 @@ public:
 	UTowedActorComponent* GetControlledTeamWeaponTowedActorComponentNoReport();
 	const UTowedActorComponent* GetControlledTeamWeaponTowedActorComponentNoReport() const;
 	virtual bool GetSquadAlreadyHasTeamWeapon() const override;
-
 	/**
 	 * @brief Captures operator-specific death context before the dying unit is removed from the crew assignment.
 	 * @param SquadUnit Unit whose current operator assignment should be checked.
@@ -310,7 +310,6 @@ public:
 	bool TryGetOperatorDeathMontageSubtype(
 		const ASquadUnit* SquadUnit,
 		ESquadSubtype& OutTeamWeaponSquadSubtype) const;
-
 	virtual TArray<UWeaponState*> GetWeaponsOfSquad() override;
 	virtual void ExecuteDetachTowCommand() override;
 
@@ -724,6 +723,7 @@ private:
 
 	UPROPERTY()
 	bool bM_IsShuttingDown = false;
+	bool bM_WasClientCrew = false;
 
 	static const FString M_AbandoningAnimatedText;
 };

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "TankAimAbilityComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/TankAimAbilityComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -61,6 +62,10 @@ void UTankAimAbilityComponent::SetWeaponsDisabled()
 
 void UTankAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidTurretWithMostRange())
 	{
 		return;
@@ -70,6 +75,10 @@ void UTankAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 
 void UTankAimAbilityComponent::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidTurretWithMostRange())
 	{
 		return;

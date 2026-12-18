@@ -1,12 +1,12 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved. 
 
-#include "RepairComponent.h"
+#include "RTS_Survival/RTSComponents/RepairComponent/RepairComponent.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-#include "RepairHelpers/RepairHelpers.h"
+#include "RTS_Survival/RTSComponents/RepairComponent/RepairHelpers/RepairHelpers.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/RepairPostComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -508,4 +508,18 @@ float URepairComponent::GetRepairAmountPerTickForTarget() const
 		return VehicleModuleBalance::BaseWorkerRepairHpPerTick;
 	}
 	return DeveloperSettings::GameBalance::Repair::HpRepairedPerTick;
+}
+
+void URepairComponent::NetCopy_ShowRepairLook(const bool bShow)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || bShow == (M_RepairEquipment != nullptr))
+	{
+		return;
+	}
+	if (bShow)
+	{
+		AddRepairEquipment();
+		return;
+	}
+	RemoveRepairEquipment();
 }

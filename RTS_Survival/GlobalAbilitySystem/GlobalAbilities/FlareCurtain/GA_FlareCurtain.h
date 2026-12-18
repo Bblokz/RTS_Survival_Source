@@ -37,6 +37,9 @@ UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
 class UGA_FlareCurtain : public UGA_StripFlight
 {
 	GENERATED_BODY()
+public:
+	void NetCopy_Drop(const FVector& ReleaseLocation, const FVector& GroundLocation, uint8 Player) const;
+private:
 
 protected:
 	virtual void OnStripFlightProgress(const FStripFlightRun& Run, const float PreviousDistance,

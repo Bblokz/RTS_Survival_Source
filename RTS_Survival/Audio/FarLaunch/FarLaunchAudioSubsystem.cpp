@@ -1,12 +1,13 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "FarLaunchAudioSubsystem.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 
 #include "Engine/Engine.h"
 #include "Curves/RichCurve.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "FarLaunchAudioDataAsset.h"
+#include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioDataAsset.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Audio/Settings/RTSAudioDeveloperSettings.h"
@@ -286,6 +287,7 @@ void UFarLaunchAudioSubsystem::PlayLaunchSoundAtLocation(const UObject* WorldCon
 		return;
 	}
 	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull);
+	RTSNoticeRouting::Count(World, TEXT("Launch"));
 	if (not IsValid(World))
 	{
 		return;
@@ -366,6 +368,7 @@ void UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(const UObject* WorldCon
 	}
 	UWorld* World = nullptr;
 	UFarLaunchAudioSubsystem* const Subsystem = FarLaunchAudio::GetSubsystem(WorldContextObject, World);
+	RTSNoticeRouting::Count(World, TEXT("Impact"));
 	if (IsValid(Subsystem))
 	{
 		Subsystem->PlayImpactSound(ImpactSound, Location, WeaponAttenuation, WeaponConcurrency, VolumeMultiplier);

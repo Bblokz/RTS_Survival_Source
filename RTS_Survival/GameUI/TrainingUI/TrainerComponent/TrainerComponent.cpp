@@ -1,11 +1,11 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-#include "TrainerComponent.h"
-
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
 #include "NavigationSystem.h"
 #include "Kismet/GameplayStatics.h"
-#include "RallyPointActor/RallyPoint.h"
-#include "RallyPointActor/RallyPointAction.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPoint.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
@@ -32,13 +32,11 @@
 #include "RTS_Survival/Player/ConstructionPreview/MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
-
 namespace TrainerQueueTiming
 {
 	// The queue pays for and counts down its active item once per this many seconds.
 	constexpr float QueueTickSeconds = 1.f;
 }
-
 namespace TrainerComponentPrivate
 {
 	/** @return The player whose resources this trainer's queue is paid from. Without an RTS component: player 1. */
@@ -48,7 +46,6 @@ namespace TrainerComponentPrivate
 		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
 	}
 }
-
 UTrainerComponent::UTrainerComponent()
 	: M_TTrainingOptions{},
 	  M_TrainingMenuManager(nullptr),
@@ -57,12 +54,10 @@ UTrainerComponent::UTrainerComponent()
 	bM_AtInsufficientResources = false;
 	M_NextRequirementKey = 1;
 }
-
 void UTrainerComponent::CheckRequirementsAndRefreshUI()
 {
 	// Runs every second, also while the queue is paused, so a pit destroyed during its construction leaves the queue.
 	RemoveFieldDefensesWithLostConstruction();
-
 	// If the queue is empty we do not check the requirements for the queued items but we do need
 	// to refresh the UI in case one of the requirements no fails and the UI contains old state with items
 	// that are no longer unlocked.
@@ -1782,7 +1777,8 @@ void UTrainerComponent::MakeActorReadyForSpawn(AActor* ActorToMakeReady) const
 
 void UTrainerComponent::PlayTrainingCompletedVoiceLine(const AActor* TrainedActor) const
 {
-	if (M_TrainerSettings.bIsEnemyTrainer)
+	const bool bNetworked = FRTSNetRole::GetIsNetworkedMatch(GetWorld());
+	if (M_TrainerSettings.bIsEnemyTrainer && not bNetworked)
 	{
 		return;
 	}
@@ -1801,6 +1797,10 @@ void UTrainerComponent::PlayTrainingCompletedVoiceLine(const AActor* TrainedActo
 		return;
 	}
 
+	if (bNetworked && not RTSNoticeRouting::RouteTraining(*TrainedActor))
+	{
+		return;
+	}
 	constexpr bool bForcePlay = true;
 	constexpr bool bQueueIfNotPlayed = true;
 	M_PlayerController->PlayVoiceLine(

@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-
 #include "EnemyController.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
@@ -99,7 +98,6 @@ namespace EnemyControllerFieldConstruction
 		}
 	};
 }
-
 
 AEnemyController::AEnemyController(const FObjectInitializer& ObjectInitializer)
 	: AActorObjectsMaster(ObjectInitializer)
@@ -913,7 +911,6 @@ UEnemyNavigationAIComponent* AEnemyController::GetEnemyNavigationAIComponent() c
 	return M_EnemyNavigationAIComponent;
 }
 
-
 UEnemyFormationController* AEnemyController::GetEnemyFormationController() const
 {
 	if (not GetIsValidFormationController())
@@ -1054,6 +1051,10 @@ void AEnemyController::AddTrainingComponentToAIBlackboard(UTrainerComponent* Ene
 void AEnemyController::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	// Each enemy sub-component re-binds its owning-controller reference to GetOwner() in its own BeginPlay
 	// (run during Super::BeginPlay above), so by this point they all point at this live controller rather
 	// than the class default object. The strategic component and decision tree are bound at runtime below.
@@ -1072,7 +1073,6 @@ void AEnemyController::BeginPlay()
 	}
 	
 }
-
 
 void AEnemyController::BeginPlay_InitEnemyGlobalAbilities()
 {

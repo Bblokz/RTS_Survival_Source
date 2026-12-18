@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "BehSquadSuppressed.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/BehSquadSuppressed.h"
 
 #include "BehSquadKnockedDown.generated.h"
 
@@ -35,6 +35,13 @@ public:
 	/** @return Seconds after the squad is up again during which no blast knocks it down again. */
 	static float GetRecoveryWindowSeconds();
 
+	/**
+	 * @brief A late fall still plays its clip without overwriting a newer pose.
+	 * @param Soldier Puppet receiving the impact.
+	 * @param Yaw Direction away from the blast.
+	 * @param bApplyPose Whether the event may still set the facing and prone pose.
+	 */
+	static void NetCopy_Fall(ASquadUnit& Soldier, uint8 Yaw, bool bApplyPose);
 	/**
 	 * @brief Throws one soldier of the squad flat; call it right after the behaviour was added.
 	 * @param Soldier A soldier of this behaviour's squad that the blast reached and that survived it.

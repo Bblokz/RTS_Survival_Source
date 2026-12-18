@@ -1,11 +1,14 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSDynamicMusicSubsystem.h"
+#include "RTS_Survival/Music/DynamicMusic/RTSDynamicMusicSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
-#include "RTSDynamicMusicSettings.h"
+#include "RTS_Survival/Music/DynamicMusic/RTSDynamicMusicSettings.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Music/RTSMusicManager/RTSMusicManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -13,8 +16,6 @@
 
 namespace RTSDynamicMusicConstants
 {
-	constexpr uint8 PlayerOwnerIndex = 1;
-
 	// The music manager's audio component is made by the player controller; wait for it this often, this many times.
 	constexpr float TakeOverRetrySeconds = 1.f;
 	constexpr int32 MaxTakeOverAttempts = 20;
@@ -98,7 +99,7 @@ void URTSDynamicMusicSubsystem::HandleUnitEnteredCombat(const URTSComponent& Uni
 {
 	const URTSDynamicMusicSettings* const Settings = GetDefault<URTSDynamicMusicSettings>();
 	if (Settings->bOnlyCountPlayerUnits
-		&& UnitRTSComponent.GetOwningPlayer() != RTSDynamicMusicConstants::PlayerOwnerIndex)
+		&& not FRTSPlayerStates::IsLocalPlayer(this, UnitRTSComponent.GetOwningPlayer()))
 	{
 		return;
 	}

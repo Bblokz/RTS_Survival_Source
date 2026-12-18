@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AirDroppedMine.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AirMinefield/AirDroppedMine.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/StripFlight/GA_StripFlight.h"
 #include "GA_AirMinefield.generated.h"
 
@@ -35,8 +35,9 @@ UCLASS(BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced)
 class UGA_AirMinefield : public UGA_StripFlight
 {
 	GENERATED_BODY()
-
 public:
+	void NetCopy_Release(const FVector& Start, const FVector& End, float Late) const;
+	void NetCopy_Landing(const FVector& Point) const;
 	virtual void GetStripDropPoints(const FVector& LineStart, const FVector& LineEnd,
 	                                TArray<FVector>& OutDropPoints) const override;
 

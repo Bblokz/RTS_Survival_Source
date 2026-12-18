@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "NomadicBuildingTurretComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/ChildActorComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -124,7 +125,10 @@ void UNomadicBuildingTurretComponent::ActivateTurret()
 	// Registered only while expanded, so truck-mode attack and stop commands never reach it.
 	M_NomadOwner->SetBuildingTurretRegistered(Turret, true);
 	ApplyRangeMultiplierOnce(*Turret);
-	Turret->SetAutoEngageTargets(false);
+	if (not FRTSNetRole::GetIsConnectedClient(*Turret))
+	{
+		Turret->SetAutoEngageTargets(false);
+	}
 }
 
 void UNomadicBuildingTurretComponent::ApplyRangeMultiplierOnce(ACPPTurretsMaster& Turret)

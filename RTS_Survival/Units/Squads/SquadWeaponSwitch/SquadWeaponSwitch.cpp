@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SquadWeaponSwitch.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -98,6 +99,10 @@ bool FSquadWeaponSwitch::TrySwapWeapons(ASquadUnit* UnitThatDied, ASquadUnit* Ta
                 return false;
         }
 
+        if (FRTSNetRole::GetIsConnectedClient(*TargetUnit))
+        {
+                return false;
+        }
         const bool bSwapSuccessful = UnitThatDied->SwapWeaponsWithUnit(TargetUnit);
         if (not bSwapSuccessful)
         {

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Units/Squads/Net/RTSNetSoldierState.h"
 #include "NiagaraSystem.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/GameUI/ActionUI/ActionUIManager/ActionUIManager.h"
@@ -16,6 +17,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitRagdoll.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitEmplacementOperation.h"
 #include "SquadUnit.generated.h"
 
 struct FRTSCombatCoverThreats;
@@ -44,7 +46,6 @@ class USquadUnitAnimInstance;
 class AAISquadUnit;
 class ASquadController;
 enum class EAbilityID : uint8;
-
 
 USTRUCT(BlueprintType)
 struct FSquadUnitHealthResistanceOverwrite
@@ -118,23 +119,6 @@ struct FSquadUnitCoverRuntimeState
 	bool GetHasAssignment() const;
 	bool GetIsOccupyingCover() const;
 	void Reset();
-};
-
-/**
- * @brief The emplacement a soldier crews from the cover socket behind it (ASquadUnit::SetOperatedEmplacement).
- */
-struct FSquadUnitEmplacementOperation
-{
-	TWeakObjectPtr<AActor> Emplacement;
-	// The emplacement's gun has a target, so the soldier stands up to it.
-	bool bWantsOperatorStanding = false;
-	// The emplacement keeps its soldier at its gun: every pose he takes on his socket happens at this place
-	// instead of on the cover point, so the cover logic does not pull him back from the gun.
-	bool bHasOperatorPlace = false;
-	FVector OperatorFeetLocation = FVector::ZeroVector;
-	// His squad's attack ground order lay beyond the emplacement's gun: he let it go to fight with his own weapon and
-	// is not taken back while that order lasts. Outlives SetOperatedEmplacement(nullptr) on purpose.
-	bool bIsRefusedForAttackGroundOrder = false;
 };
 
 /**
@@ -527,7 +511,6 @@ public:
 	void ExecuteMoveToSelfPathFinding(const FVector& MoveToLocation, const EAbilityID AbilityToMoveFor,
 	                                  bool bUsePathfinding = true);
 
-
 	int32 GetOwningPlayer() const;
 	// Used on the evasion components; is this unit not already evading and not active in any ability of its squad controller?
 	// Then the evasion component can order it to move out of the way.
@@ -543,7 +526,6 @@ public:
 
 	/** @return Whether a hostile hull can roll over this soldier: alive on the ground, not riding, hidden or a machine. */
 	bool GetCanBeRunOver() const;
-
 	/**
 	 * @brief Kills this soldier under a vehicle: own scream and crush blood instead of the regular death line and blood.
 	 * @param Vehicle The hull that ran him over.
@@ -551,7 +533,6 @@ public:
 	 * @param bMayScream False when other soldiers under the same hull already screamed this second.
 	 */
 	void OnRunOverByVehicle(AActor* Vehicle, const FVector& DriveDirection, bool bMayScream);
-
 	/**
 	 * @brief Runs to a spot out of a vehicle's path without touching his or his squad's command.
 	 * Only a soldier that stands still does this: a soldier already walking would abort a move his squad waits for.
@@ -559,65 +540,76 @@ public:
 	 * @return True when the move started.
 	 */
 	bool TryDodgeVehicle(const FVector& DodgeLocation);
-
 	// Called by the CargoSquad component once the unit has entered cargo to ensure it will not move 
 	void Force_TerminateMovement();
 	/** 
 	 * @return The squad controller of this unit, if valid; otherwise, nullptr.
 	 */
 	TObjectPtr<ASquadController> GetSquadControllerChecked() const;
-
 	// Quiet: a soldier has no squad controller yet while its squad is still spawning it (SpawnActor runs first).
 	bool GetHasSquadController() const { return IsValid(M_SquadController); }
-
 	/** 
 	 * @return The AI controller class of this unit, if valid; otherwise, attempts to repair it.
 	 * Returns nullptr if repairs fail.
 	 */
 	TObjectPtr<AAISquadUnit> GetAISquadUnitChecked();
-
 	/** 
 	 * Sets the squad controller for this unit.
 	 * @param SquadController The new squad controller.
 	 */
 	virtual void SetSquadController(ASquadController* SquadController);
-
 	/**
 	 * @brief Marks this soldier as a client's puppet of a soldier of the host (networked match): the state
 	 * channel moves it and removes it with the host's roster, and its end is no death of the squad.
 	 */
 	void SetIsHostDrivenPuppet(const bool bIsPuppet) { bM_IsHostDrivenPuppet = bIsPuppet; }
 	bool GetIsHostDrivenPuppet() const { return bM_IsHostDrivenPuppet; }
-
+	int32 NetCopy_ReadCombatState(uint8 Out[5]) const;
+	/**
+	 * @brief Apply the host's choices without running the soldier's command logic.
+	 * @param Bytes SoldierState body.
+	 * @param Size Available bytes.
+	 * @param LateSeconds Render time past the sample.
+	 */
+	void NetCopy_ApplyCombatState(const uint8* Bytes, int32 Size, float LateSeconds);
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
+	/**
+	 * @brief Keep reordered bursts from firing through the previous child actor.
+	 * @param Revision Host weapon facet version.
+	 * @param Bytes UTF-8 class path.
+	 */
+	void NetCopy_ApplyWeapon(uint16 Revision, TConstArrayView<uint8> Bytes);
+	uint16 NetCopy_WeaponRevision() const;
+	bool NetCopy_BeginPoseLook(uint32 Stamp);
+	void NetCopy_WakePose() { M_NetVisual.bDirty = true; }
+	void NetCopy_SetParachute(TConstArrayView<uint8> Bytes);
+	void NetCopy_UpdateSeat();
+	friend struct FRTSNetSoldierPresentation;
+	friend class FRTSNetSoldierPresentationTest;
+	const FRTSNetSoldierTarget& NetCopy_LastCombatState() const { return M_NetCombat; }
+	void NetCopy_SetThrowing(const bool bThrowing);
+	void NetCopy_SetKnocked(const bool bKnocked);
+	bool NetCopy_IsSeated() const { return M_NetCombat.Activity == ERTSNetInfantryActivity::Seated; }
 	/** 
 	 * @return The weapon state of this unit's infantry weapon, if valid; otherwise, nullptr.
 	 */
 	UWeaponState* GetWeaponState() const;
-
 	/** 
 	 * @brief Returns whether the unit has a secondary weapon stored already
 	 * @param OutIsSecondaryWpCompValid Whether the secondary weapon component is valid.
 	 */
 	bool GetHasSecondaryWeapon(bool& OutIsSecondaryWpCompValid);
-
 	/** @return The socket to attach the secondary weapon mesh to. */
 	FName GetSecondaryWeaponSocketName() const { return SecondaryWeaponSocketName; }
-
 	virtual void OnSpecificTargetInRange();
 	virtual void OnSpecificTargetOutOfRange(const FVector& TargetLocation);
 	virtual void OnSpecificTargetDestroyedOrInvisible();
-
 	// IExperienceProvider interface
 	virtual int32 GetExperienceWorth() const override final { return M_ExperienceWorth; };
-
 	virtual ERTSNavAgents GetRTSNavAgentType() const override;
-
-
 	virtual void GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const override;
-
 	void OnWeaponKilledTarget(AActor* KilledActor) const;
 	void OnWeaponFire();
-
 	/**
 	 * @brief Starts the reload animation; a unit that is exposed from its cover first ducks back behind it
 	 * and stays there until the reload is over.
@@ -739,7 +731,6 @@ protected:
 	/** @return True when the nearest free cover point was reserved and movement to it started. */
 	bool TryEnterNearestCover();
 
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category ="Resistance")
 	FSquadUnitHealthResistanceOverwrite OverwriteUnitArmorAndResistance;
 	
@@ -772,7 +763,6 @@ protected:
 	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly, Category = "Components")
 	URTSNavCollision* RTSNavCollision;
 
-
 	void OnSquadSpawned(const bool bSetDisabled, const float TimeNotSelectable, const FVector& SquadUnitLocation);
 	// Pre-spawned at a trainer: hidden, no collision, unselectable and frozen in place (without collision a moving
 	// character falls through the ground) until OnSquadSpawned(false) places and releases it.
@@ -800,10 +790,8 @@ protected:
 	/** @brief Initializes the ANimBP_SquadUnit reference. If a valid one is found we set the reference to our mesh on it. */
 	void PostInitializeComp_SetupAnimBP();
 
-
 	/** Moves the unit along the provided path. */
 	void ExecuteMoveAlongPath(const FNavPathSharedPtr& Path, const EAbilityID AbilityToMoveFor);
-
 
 	/**
 	 * @brief Stops the current movement command and sets the active ability ID to Idle.
@@ -826,7 +814,6 @@ protected:
 		AActor* TargetActor,
 		float AcceptanceRadius,
 		EAbilityID AbilityToMoveFor);
-
 
 	/**
 	 * @brief Commands the unit to attack a specified target.
@@ -934,7 +921,6 @@ protected:
 	/** Checks if the unit has a scavenger component */
 	bool GetHasValidScavengerComp() const;
 	bool GetHasValidRepairComp() const;
-
 
 	/** Terminates scavenging */
 	void TerminateScavenging();
@@ -1083,7 +1069,6 @@ private:
 	// because squads hand their owner to soldiers after the soldiers' BeginPlay.
 	void UpdateHostileMarker() const;
 
-
 	/** The AI controller for this squad unit. */
 	UPROPERTY()
 	TObjectPtr<AAISquadUnit> M_AISquadUnit;
@@ -1215,7 +1200,6 @@ private:
 	void OnScavengeStart_SetupScavengeEquipmentMesh(UStaticMesh* ScavengeEquipment, const FName& ScavengeSocketName,
 	                                                const TObjectPtr<UNiagaraSystem>& Effect,
 	                                                const FName& EffectSocketName);
-
 
 	// Checks what the current active ability is, if this is an attack ability then the unit will engage the target.
 	// Else sets the weapon to auto engage targets.
@@ -1623,46 +1607,53 @@ private:
 	 * next tick: the squad is still handing out the walks to its units right now.
 	 */
 	void ReportUnstartedRetreatMoveNextTick();
-
 	void OnMoveToActorRequestFailed(const AActor* TargetActor,
 	                                const EAbilityID AbilityToMoveFor,
 	                                const bool bFailedBeforeMakingRequest,
 	                                EPathFollowingRequestResult::Type RequestResult);
-
 	FAIMoveRequest CreateMoveToActorRequest(
 		AActor* GoalActor, const float AcceptanceRadius,
 		const bool bAllowPartialPathFinding = true);
-
-
 	// Performs RTS error check.
 	bool EnsureRepairComponentIsValid() const;
-
 	void OnSquadUnitSpawned_SetEnabled(const float TimeNotSelectable, const FVector& SquadUnitLocation);
 	void SetSelectableAfterSpawn() const;
 	// Gives back the movement and attached-actor visibility HoldHiddenForTraining took away.
 	void ReleaseMovementHeldForTraining();
 	void HideAttachedActorsHeldForTraining();
 	void ShowAttachedActorsHeldForTraining();
-
 	// Set by HoldHiddenForTraining while the character movement is switched off.
 	bool bM_IsMovementHeldForTraining = false;
-
 	// Attached actors (weapons) HoldHiddenForTraining hid, so release shows exactly those again.
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> M_AttachedActorsHiddenForTraining;
-
 	UPROPERTY()
 	float M_LastPatrolMoveTimeOut = 0.f;
-
 	// Set when killed at the start of the game to simulate damage on the squad.
 	bool bM_NoDeathVoiceLineOnDeath = false;
-
 	// Set when a vehicle ran him over: the crush blood replaces the regular ragdoll death effects.
 	bool bM_WasRunOver = false;
-
 	// Set on a client's puppet of a host soldier, see SetIsHostDrivenPuppet. Never set in a standalone game.
 	bool bM_IsHostDrivenPuppet = false;
-
+	FRTSNetSoldierTarget M_NetCombat;
+	uint16 M_NetWeaponRevision = 0;
+	FRTSNetSoldierVisual M_NetVisual;
+	void NetCopy_ChangeEquipment(ERTSNetInfantryActivity Old, ERTSNetInfantryActivity Next);
+	bool bM_NetKnocked = false;
+	bool bM_NetCarrierChanged = false;
+	bool bM_NetThrowing = false;
+	bool bM_NetMayScream = false;
+	void NetCopy_NoteWeapon();
+	UWeaponState* NetCopy_WeaponState() const;
+	UPROPERTY()
+	TWeakObjectPtr<UWeaponState> M_NetWeapon;
+	void NetCopy_CacheWeapon();
+	void UnitDies_EndActor();
+	void NetCopy_NoteDeath(ERTSDeathType DeathType, bool bCrouched) const;
+	void NetCopy_ApplyActivity(ERTSNetInfantryActivity Old, const FRTSNetSoldierState& State);
+	void NetCopy_StartCrew(uint8 Extra);
+	void NetCopy_StartMarch();
+	void NetCopy_ReadActivity(FRTSNetSoldierState& State) const;
 	void RunOver_PlayScream() const;
 	void RunOver_SpawnBlood(const FVector& DriveDirection) const;
 	bool RunOver_GetMayDodgeNow() const;

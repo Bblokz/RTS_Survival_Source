@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_IncendiaryAirStrike.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FireStrikes/GA_IncendiaryAirStrike.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
@@ -97,6 +98,11 @@ void UGA_IncendiaryAirStrike::DropCanister(const FStripFlightRun& Run, const FPe
 		return;
 	}
 	const FVector ReleaseLocation = Aircraft->GetActorLocation();
+	const FVector GroundLocation = Canister.GroundLocation;
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		NetNoteCast(ReleaseLocation, GroundLocation, 1);
+	}
 	AIncendiaryCanister* DroppedCanister = World->SpawnActor<AIncendiaryCanister>(
 		AIncendiaryCanister::StaticClass(), ReleaseLocation, Run.Direction.Rotation());
 	if (not IsValid(DroppedCanister))
@@ -104,5 +110,22 @@ void UGA_IncendiaryAirStrike::DropCanister(const FStripFlightRun& Run, const FPe
 		return;
 	}
 	DroppedCanister->StartFall(ReleaseLocation, Canister.GroundLocation, GetOwningPlayer(),
+	                           M_IncendiarySettings.CanisterSettings);
+}
+
+void UGA_IncendiaryAirStrike::NetCopy_Drop(const FVector& ReleaseLocation, const FVector& GroundLocation, const uint8 Player) const
+{
+	UWorld* World = GetWorld();
+	if (not FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return;
+	}
+	AIncendiaryCanister* DroppedCanister = World->SpawnActor<AIncendiaryCanister>(
+		AIncendiaryCanister::StaticClass(), ReleaseLocation, (GroundLocation - ReleaseLocation).Rotation());
+	if (not IsValid(DroppedCanister))
+	{
+		return;
+	}
+	DroppedCanister->StartFall(ReleaseLocation, GroundLocation, Player,
 	                           M_IncendiarySettings.CanisterSettings);
 }

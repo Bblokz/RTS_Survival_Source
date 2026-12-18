@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "ShieldTypes.h"
+#include "RTS_Survival/RTSComponents/ShieldComponent/ShieldTypes.h"
 #include "Components/SlateWrapperTypes.h"
 
 #include "ShieldComponent.generated.h"
@@ -39,6 +39,7 @@ class UShieldComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	void NetCopy_ApplyShield(uint8 Share);
 	UShieldComponent();
 
 	/**

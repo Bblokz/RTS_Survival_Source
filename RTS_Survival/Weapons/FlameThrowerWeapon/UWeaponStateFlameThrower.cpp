@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 
-#include "UWeaponStateFlameThrower.h"
+#include "RTS_Survival/Weapons/FlameThrowerWeapon/UWeaponStateFlameThrower.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
@@ -358,6 +359,10 @@ void UWeaponStateFlameThrower::DoOneIteration()
 
 void UWeaponStateFlameThrower::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	// Only the timed iteration schedule; visuals/audio are kicked by CreateLaunchVfx().
 	StartIterationSchedule();
 }

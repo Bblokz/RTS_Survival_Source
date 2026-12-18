@@ -236,6 +236,21 @@ protected:
 	}
 
 private:
+	float M_NetDuration = 0.f;
+	bool bM_NetRewardShown = false;
+	// Reward notices and their timed OneShot can arrive in either order.
+	int32 M_NetExpectedParts = INDEX_NONE;
+	int32 M_NetReceivedParts = 0;
+	void NetCopy_ShowReward();
+	void NetNoteReward(int32 Player) const;
+public:
+	void NetCopy_Reward(uint8 Part);
+	void NetCopy_RewardReady(uint8 Expected);
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
+private:
+
+	friend struct FRTSWorldTimers;
+
 	// Starts with true in c tor. Set to false once one squad unit reaches and ASquadController::StartScavengeObject
 	// is called. Is set disabled on MakeScavengingSquadStopScavenging_AndDisableScavObj which happens on complete.
 	bool bM_IsScavengeEnabled = true;

@@ -37,6 +37,7 @@ protected:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 	virtual void OnUnitDies(const ERTSDeathType DeathType) override;
+	virtual void NetCopy_PrepareDeath() override;
 	virtual void OnScavengeCompletedBySquad(ASquadController& ScavengingSquad) override;
 	virtual float TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator,
 	                         AActor* DamageCauser) override;

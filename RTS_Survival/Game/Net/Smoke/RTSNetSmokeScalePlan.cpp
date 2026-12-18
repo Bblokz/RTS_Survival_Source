@@ -1,10 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetSmokeScalePlan.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeScalePlan.h"
 
 #if RTS_WITH_MAP_TESTS
 
-#include "RTSNetSmokeDriveSite.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeDriveSite.h"
 
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
@@ -56,6 +56,23 @@ namespace RTSNetSmokeScalePlanPrivate
 	constexpr float SpotToleranceCm = 200.f;
 	const FVector SpotSearchExtent(400.f, 400.f, 2000.f);
 	constexpr float GroundTraceHalfHeightCm = 100000.f;
+
+	void SplitFightLines(FRTSNetSmokeScalePlan::FPart& First, FRTSNetSmokeScalePlan::FPart& Second)
+	{
+		Second = First;
+		First.Spots.Sort([](const FVector& Left, const FVector& Right)
+		{
+			return Left.X < Right.X;
+		});
+		const int32 Count = (First.Spots.Num() + 1) / 2;
+		Second.Spots.Reset();
+		for (int32 Index = First.Spots.Num() - 1; Index >= Count; --Index)
+		{
+			Second.Spots.Add(First.Spots[Index]);
+		}
+		First.Spots.SetNum(Count);
+		Second.NumTaken = 0;
+	}
 
 	/** Fills the part with the places of a grid over it that lie on the navigation mesh, nearest to its middle first. */
 	void FindSpots(UNavigationSystemV1& NavigationSystem, const FVector& Middle, const FVector2D& HalfSize,
@@ -201,7 +218,7 @@ int32 FRTSNetSmokeScalePlan::PlanVehicles(const ARTSAsyncSpawner& Spawner, const
 	int32 NumPlanned = 0;
 	for (int32 Index = 0; Index < NumWanted; ++Index)
 	{
-		const bool bIsFar = Index % FarOneIn == FarOneIn - 1;
+		const bool bIsFar = bFight ? Index % 2 != 0 : Index % FarOneIn == FarOneIn - 1;
 		const ETankSubtype Subtype = bIsFar ? FarTanks[Index % UE_ARRAY_COUNT(FarTanks)]
 			                             : NearTanks[Index % UE_ARRAY_COUNT(NearTanks)];
 		const FTrainingOption Option(EAllUnitType::UNType_Tank, static_cast<uint8>(Subtype));
@@ -220,7 +237,7 @@ int32 FRTSNetSmokeScalePlan::PlanSquads(const ARTSAsyncSpawner& Spawner, const i
 	{
 		// Counted over every squad ever planned, so the rounds keep the share of the far block.
 		const int32 SquadNumber = NumSquadsPlanned + Index;
-		const bool bIsFar = SquadNumber % FarOneIn == FarOneIn - 1;
+		const bool bIsFar = bFight ? SquadNumber % 2 != 0 : SquadNumber % FarOneIn == FarOneIn - 1;
 		const ESquadSubtype Subtype = bIsFar ? ESquadSubtype::Squad_Rus_Mosin
 			                              : NearSubtypes[SquadNumber % UE_ARRAY_COUNT(NearSubtypes)];
 		const FTrainingOption Option(EAllUnitType::UNType_Squad, static_cast<uint8>(Subtype));
@@ -252,10 +269,14 @@ bool FRTSNetSmokeScalePlan::Make(UWorld& World, const ACPPController& Controller
 	TArray<FVector> HostileToNear;
 	TArray<FVector> HostileToFar;
 	RTSNetSmoke::ReadDriveSiteHostiles(World, HostileToNear, HostileToFar);
+	if (bFight)
+	{
+		HostileToNear.Append(HostileToFar);
+	}
 	// Each block is looked for with room for the most squads the rounds can come to.
 	const int32 MostSquads = FMath::DivideAndRoundUp(SoldiersWanted, FewestSoldiersPerSquad);
-	const int32 FarVehiclesWanted = VehiclesWanted / FarOneIn;
-	const int32 FarSquadsWanted = FMath::DivideAndRoundUp(MostSquads, FarOneIn);
+	const int32 FarVehiclesWanted = bFight ? 0 : VehiclesWanted / FarOneIn;
+	const int32 FarSquadsWanted = bFight ? 0 : FMath::DivideAndRoundUp(MostSquads, FarOneIn);
 	// Only places out of reach of the hostile units are looked at, over the whole map: where the game put the
 	// host's camera does not matter.
 	const double SearchStartSeconds = FPlatformTime::Seconds();
@@ -317,6 +338,11 @@ bool FRTSNetSmokeScalePlan::Make(UWorld& World, const ACPPController& Controller
 		// Said, so that the comparison does not take the missing placement for a failure.
 		UE_LOG(LogRTSNetSmokeScalePlan, Display, TEXT("RTS_NET_SMOKE DRIVESITE host_camera_stays lt=%.3f drive=scale"),
 		       NowSeconds);
+	}
+	if (bFight)
+	{
+		SplitFightLines(NearVehicles, FarVehicles);
+		SplitFightLines(NearSquads, FarSquads);
 	}
 	const int32 NumVehicles = PlanVehicles(Spawner, VehiclesWanted);
 	const int32 NumSquads = PlanSquads(Spawner, FMath::DivideAndRoundUp(SoldiersWanted, SoldiersPerSquadForFirstPlan));

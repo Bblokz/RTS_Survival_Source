@@ -1,11 +1,13 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/RTSLocalViewer.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
-#include "RTSPlayers.h"
-#include "RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
@@ -24,9 +26,22 @@ namespace RTSPlayerStatesPrivate
 	}
 }
 
-int32 FRTSPlayerStates::GetLocalPlayer(const UObject* /*WorldContextObject*/)
+int32 FRTSPlayerStates::GetLocalPlayer(const UObject* WorldContextObject)
 {
-	return RTSPlayers::HumanPlayer;
+	if (not FRTSPlayerStates::NetworkWorlds)
+	{
+		return RTSPlayers::HumanPlayer;
+	}
+	const UWorld* const World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+	if (not FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		return RTSPlayers::HumanPlayer;
+	}
+	const auto* const Table = World->GetSubsystem<URTSPlayerStatesSubsystem>();
+	const auto* const Local = GEngine ? Cast<ACPPController>(GEngine->GetFirstLocalPlayerController(World)) : nullptr;
+	const int32 Registered = Table && IsValid(Local) && Local->IsLocalController()
+		? Table->GetRegisteredSlot(Local) : INDEX_NONE;
+	return RTSLocalViewer::Resolve(true, FRTSNetRole::GetIsConnectedClient(World), Registered);
 }
 
 bool FRTSPlayerStates::IsLocalPlayer(const UObject* WorldContextObject, const int32 Player)

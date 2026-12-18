@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "UnloadStationTypes.h"
+#include "RTS_Survival/Resources/UnloadStation/UnloadStationTypes.h"
 
 #include "ResourceUnloadStation.generated.h"
 
@@ -349,7 +349,17 @@ protected:
 
 	UStaticMeshComponent* CreatePart(UStaticMesh* Mesh, USceneComponent* Parent, const FName Name);
 
+public:
+	void NetCopy_Dock(uint8 PackedBay, const FVector& CargoPoint);
 private:
+	/** @brief Reproduce the crane cycle without a second cargo transaction.
+	 * @param BayIndex Docked bay.
+	 * @param Resource Cargo or none on release.
+	 * @param Harvester Source of the attachment position.
+	 * @param TimeFraction Share of a complete unload.
+	 */
+	void NetNoteDock(int32 BayIndex, ERTSResourceType Resource, const UHarvester& Harvester, float TimeFraction) const;
+
 	TArray<FUnloadBayState> M_Bays;
 	TArray<FUnloadTrolley> M_Trolleys;
 	TArray<FUnloadFallingItem> M_FallingItems;

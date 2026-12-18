@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SurvivalPointsOfInterestSubsystem.h"
+#include "RTS_Survival/SurvivalMode/PointsOfInterest/SurvivalPointsOfInterestSubsystem.h"
+#include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
 
 #include "Components/DecalComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -59,7 +60,7 @@ namespace SurvivalPOISubsystemConstants
 	constexpr double SleepAfterUnseenSeconds = 0.5;
 }
 
-namespace
+namespace SurvivalPointsOfInterestSubsystemFilePrivate
 {
 	/** @brief Writes reward entries into a scavengeable object's protected ScavengeResources map through reflection. */
 	void SurvivalPOI_ApplyRewardOverride(AActor& Actor, const TMap<FName, int32>& Rewards)
@@ -512,42 +513,7 @@ void USurvivalPointsOfInterestSubsystem::CheckWildlifeAlarms()
 	}
 }
 
-TOptional<FVector> USurvivalPointsOfInterestSubsystem::FindThreatNearHerd(const FSurvivalWildlifeRecord& Record,
-                                                                          const float Radius) const
-{
-	FVector Centre = FVector::ZeroVector;
-	int32 Alive = 0;
-	for (const TWeakObjectPtr<AActor>& Animal : Record.Actors)
-	{
-		if (Animal.IsValid())
-		{
-			Centre += Animal->GetActorLocation();
-			++Alive;
-		}
-	}
-	if (Alive == 0)
-	{
-		return {};
-	}
-	Centre /= Alive;
-	const float Reach = Radius + SurvivalPOISubsystemConstants::HerdReachMargin;
-	// Units are pawns; the player's camera pawn is the one controlled pawn that is not a unit.
-	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
-	{
-		const APawn* Pawn = *It;
-		if (not IsValid(Pawn) or Pawn->IsPlayerControlled())
-		{
-			continue;
-		}
-		if (FVector::DistSquared2D(Pawn->GetActorLocation(), Centre) < FMath::Square(Reach))
-		{
-			return Pawn->GetActorLocation();
-		}
-	}
-	return {};
-}
-
-
+#include "RTS_Survival/SurvivalMode/PointsOfInterest/SurvivalPointsOfInterestSubsystem_FindThreatNearHerd.inl"
 void USurvivalPointsOfInterestSubsystem::StartGraph()
 {
 	UWorld* World = GetWorld();
@@ -851,11 +817,11 @@ AActor* USurvivalPointsOfInterestSubsystem::SpawnObject(const FSurvivalPOIPlaced
 	MarkSpawned(*Actor);
 	if (not Asset->RewardTankSubtype.IsNone())
 	{
-		SurvivalPOI_ApplyTankReward(*Actor, Asset->RewardTankSubtype);
+		SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_ApplyTankReward(*Actor, Asset->RewardTankSubtype);
 	}
 	if (not Asset->RewardOverride.IsEmpty())
 	{
-		SurvivalPOI_ApplyRewardOverride(*Actor, Asset->RewardOverride);
+		SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_ApplyRewardOverride(*Actor, Asset->RewardOverride);
 	}
 	ThrottlePropTicks(*Actor);
 	// Ground decals of the composition lie under and against the objects; they must not paint onto the hulls.
@@ -1009,8 +975,8 @@ void USurvivalPointsOfInterestSubsystem::SpawnHerd(const FSurvivalWildlifeEntry&
 		{
 			continue;
 		}
-		SurvivalPOI_SetStructNumber(*Animal, TEXT("MovementSettings"), TEXT("WanderRadius"), Entry.WanderRadius);
-		SurvivalPOI_SetStructNumber(*Animal, TEXT("FleeSettings"), TEXT("FleeDistance"), Entry.FleeDistance);
+		SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Animal, TEXT("MovementSettings"), TEXT("WanderRadius"), Entry.WanderRadius);
+		SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Animal, TEXT("FleeSettings"), TEXT("FleeDistance"), Entry.FleeDistance);
 		Animal->FinishSpawning(Transform);
 		MarkSpawned(*Animal);
 		OutRecord.Actors.Add(Animal);
@@ -1033,12 +999,12 @@ void USurvivalPointsOfInterestSubsystem::SpawnBirdFlock(const FSurvivalWildlifeE
 	{
 		return;
 	}
-	SurvivalPOI_SetStructNumber(*Flock, TEXT("Ellipse"), TEXT("SemiAxisX"), Group.SemiAxes.X);
-	SurvivalPOI_SetStructNumber(*Flock, TEXT("Ellipse"), TEXT("SemiAxisY"), Group.SemiAxes.Y);
-	SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("BirdCount"), Group.Count);
-	SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("FlightHeight"), Group.FlightHeight);
-	SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("Speed"), Entry.FlightSpeed);
-	SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("Seed"), Group.Seed % 100000);
+	SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Flock, TEXT("Ellipse"), TEXT("SemiAxisX"), Group.SemiAxes.X);
+	SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Flock, TEXT("Ellipse"), TEXT("SemiAxisY"), Group.SemiAxes.Y);
+	SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("BirdCount"), Group.Count);
+	SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("FlightHeight"), Group.FlightHeight);
+	SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("Speed"), Entry.FlightSpeed);
+	SurvivalPointsOfInterestSubsystemFilePrivate::SurvivalPOI_SetStructNumber(*Flock, TEXT("FlightSettings"), TEXT("Seed"), Group.Seed % 100000);
 	Flock->FinishSpawning(Transform);
 	MarkSpawned(*Flock);
 	OutRecord.Actors.Add(Flock);

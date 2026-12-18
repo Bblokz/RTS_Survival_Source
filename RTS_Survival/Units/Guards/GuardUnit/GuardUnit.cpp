@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GuardUnit.h"
+#include "RTS_Survival/Units/Guards/GuardUnit/GuardUnit.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "AIController.h"
 #include "GameFramework/Character.h"
@@ -41,6 +42,10 @@ void AGuardUnit::StopGuardMove()
 
 void AGuardUnit::SetAutoGuardingEnabled(const bool bEnableAutoGuarding)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	bM_IsAutoGuardingEnabled = bEnableAutoGuarding;
 
 	if (not bM_IsAutoGuardingEnabled)
@@ -99,6 +104,10 @@ void AGuardUnit::OnSpecificTargetOutOfRange(const FVector& TargetLocation)
 
 void AGuardUnit::OnSpecificTargetDestroyedOrInvisible()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (bM_IsAutoGuardingEnabled)
 	{
 		SetWeaponToAutoEngageTargets(false);

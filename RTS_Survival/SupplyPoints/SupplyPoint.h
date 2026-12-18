@@ -121,6 +121,7 @@ public:
 	FOnSupplyPointTruckLoadingFinished OnTruckLoadingFinishedNative;
 
 protected:
+	bool bM_NetSupplyPointClient = false;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -192,6 +193,19 @@ protected:
 	void BP_OnTruckLoadingFinished(bool bCompleted);
 
 private:
+	float M_NetFlagRate = 0.f;
+	uint8 M_NetCapturer = 0;
+public:
+	/** @brief Drive the crane without advancing the supply cycle.
+	 * @param Stage Preparation, ready, loading, completion or cancellation.
+	 * @param TruckLocation Host position when loading began.
+	 * @param Late Elapsed seconds since the event.
+	 */
+	void NetCopy_Supply(uint8 Stage, const FVector& TruckLocation, float Late);
+private:
+
+	friend struct FRTSWorldTimers;
+
 	void BeginPlay_FindFlag();
 	void BeginPlay_ApplyInitialOwner();
 	void BeginPlay_StartCaptureSearch();

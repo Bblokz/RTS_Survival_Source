@@ -1,8 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "TankMaster.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
-#include "AITankMaster.h"
+#include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "Components/WidgetComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/CrewRepairProgress/CrewRepairProgressSettings.h"
@@ -350,6 +352,13 @@ void ATankMaster::FinishCrewRepair(const ECrewRepairStopReason Reason)
 
 void ATankMaster::PlayCrewRepairCompletedVoiceLine() const
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && GetIsValidRTSComponent()
+		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
+	{
+		FRTSNetEventNotes::NotePlayerNotice(uint8(RTSComponent->GetOwningPlayer()), ERTSNetNoticeKind::Spatial,
+			uint8(ERTSVoiceLine::Repair), this);
+		return;
+	}
 	if (not GetIsValidSpatialVoiceLinePlayer())
 	{
 		return;
@@ -395,7 +404,7 @@ void ATankMaster::RestoreCrewRepairState()
 void ATankMaster::ShowCrewRepairProgressBar()
 {
 	// Only the player's own crews show their progress, so enemy repairs never leak through the fog of war.
-	if (not GetIsValidRTSComponent() || RTSComponent->GetOwningPlayer() != 1)
+	if (not GetIsValidRTSComponent() || not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
 		return;
 	}

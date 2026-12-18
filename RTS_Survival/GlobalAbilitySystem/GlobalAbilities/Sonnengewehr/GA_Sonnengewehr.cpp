@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_Sonnengewehr.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Sonnengewehr/GA_Sonnengewehr.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -21,6 +23,10 @@ namespace SonnengewehrAbilityConstants
 
 void UGA_Sonnengewehr::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const FVector Direction = GetDirectionForPointExecution(TargetLocation);
 	const FVector HalfLine = Direction * (M_AimSettings.AreaAim.MaxStripLength * 0.5f);
 	ExecuteAbilityAlongLine(TargetLocation - HalfLine, TargetLocation + HalfLine);
@@ -28,6 +34,10 @@ void UGA_Sonnengewehr::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 
 void UGA_Sonnengewehr::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 	FVector StripStart = LineStart;
 	FVector StripEnd = LineEnd;
@@ -53,7 +63,11 @@ void UGA_Sonnengewehr::ExecuteAbilityAlongLine(const FVector& LineStart, const F
 			}
 		})));
 	// The base execution places the marker and plays the order sound; it does not route back into this class.
-	Super::ExecuteAbilityAtLocation((StripStart + StripEnd) * 0.5f);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		NetNoteCast(StripStart, StripEnd, 0, true);
+	}
+	PlayExecutionLook((StripStart + StripEnd) * 0.5f);
 }
 
 void UGA_Sonnengewehr::BeginDestroy()
@@ -161,4 +175,25 @@ TArray<FSoftObjectPath> UGA_Sonnengewehr::GetAssetsToLoad() const
 		Visuals.WarningSound.ToSoftObjectPath(),
 		Visuals.BeamSound.ToSoftObjectPath()
 	};
+}
+
+void UGA_Sonnengewehr::NetCopy_Strike(const FVector& Point, const FVector& End, const uint8 Player)
+{
+	const TWeakObjectPtr<UGA_Sonnengewehr> WeakAbility(this);
+	M_LoadHandles.Add(UAssetManager::GetStreamableManager().RequestAsyncLoad(
+		GetAssetsToLoad(), FStreamableDelegate::CreateLambda([WeakAbility, Point, End, Player]()
+		{
+			const auto* Ability = WeakAbility.Get();
+			UWorld* World = Ability ? Ability->GetWorld() : nullptr;
+			if (not FRTSNetRole::GetIsConnectedClient(World))
+			{
+				return;
+			}
+			auto* Beam = World->SpawnActor<ASonnengewehrBeam>(Point, FRotator::ZeroRotator);
+			if (IsValid(Beam))
+			{
+				Beam->StartStrike(Point, End, Ability->M_AimSettings.AreaAim.AreaRadius, Ability->M_SonnengewehrSettings,
+				                  Ability->M_SonnengewehrVisuals, Player);
+			}
+		})));
 }

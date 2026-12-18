@@ -155,6 +155,7 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnUnitDies(const ERTSDeathType DeathType) override;
+	virtual void NetCopy_PrepareDeath() override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="WallGate")
 	TObjectPtr<USceneComponent> GateRoot;

@@ -153,8 +153,17 @@ void FRTSNetHostRoster::RequestFullResend()
 
 bool FRTSNetHostRoster::GetIsSlotSentShown(const uint32 SquadId, const uint8 Slot) const
 {
+	return Slot < FRTSNetSquadSlotId::MaxSlots && (GetSentShownMask(SquadId) & (1u << Slot)) != 0;
+}
+
+uint32 FRTSNetHostRoster::GetSentShownMask(const uint32 SquadId) const
+{
 	const FSquad* const Squad = M_Squads.Find(SquadId);
-	return Squad != nullptr && GetIsSlotSent(SquadId, Slot) && ((Squad->HiddenMask | Squad->SentHiddenMask) & (1u << Slot)) == 0;
+	if (not Squad || not Squad->bIsIdentitySent)
+	{
+		return 0;
+	}
+	return Squad->Slots.GetLiveMask() & Squad->SentMask & ~(Squad->HiddenMask | Squad->SentHiddenMask);
 }
 
 bool FRTSNetHostRoster::GetIsSlotSent(const uint32 SquadId, const uint8 Slot) const

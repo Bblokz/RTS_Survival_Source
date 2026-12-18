@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "AirDroppedMine.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AirMinefield/AirDroppedMine.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -41,6 +42,10 @@ AAirDroppedMine::AAirDroppedMine()
 void AAirDroppedMine::StartFall(const FVector& ReleaseLocation, const FVector& GroundLocation, UClass* MineClass,
                                 const uint8 OwningPlayer, const FAirDroppedMineSettings& Settings)
 {
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteDrop(GetWorld(), ReleaseLocation, GroundLocation, M_NetAbility);
+	}
 	M_ReleaseLocation = ReleaseLocation;
 	M_GroundLocation = GroundLocation;
 	M_MineClass = MineClass;
@@ -78,6 +83,18 @@ void AAirDroppedMine::Tick(float DeltaSeconds)
 
 void AAirDroppedMine::Land()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetActorTickEnabled(false);
+		M_ParachuteMesh->SetVisibility(false);
+		SetActorLocation(M_GroundLocation);
+		Destroy();
+		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetEventNotes::NoteOneShot(GetWorld(), ERTSNetOneShot::Landed, nullptr, M_GroundLocation, M_NetAbility);
+	}
 	SetActorTickEnabled(false);
 	if (IsValid(M_Settings.LandingEffect))
 	{

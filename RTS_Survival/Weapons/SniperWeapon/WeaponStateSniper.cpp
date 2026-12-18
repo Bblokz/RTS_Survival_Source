@@ -1,8 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "WeaponStateSniper.h"
+#include "RTS_Survival/Weapons/SniperWeapon/WeaponStateSniper.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "SniperAimLaserComponent.h"
+#include "RTS_Survival/Weapons/SniperWeapon/SniperAimLaserComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -104,6 +105,10 @@ bool UWeaponStateSniper::ResolveAimLine(FSniperAimLine& OutAimLine) const
 
 void UWeaponStateSniper::FireWeaponSystem()
 {
+	if (not bM_ReplayingRound && FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	FVector LaunchLocation;
 	FVector TraceEnd;
 	if (not GetShotTraceEndpoints(LaunchLocation, TraceEnd))
@@ -134,6 +139,10 @@ void UWeaponStateSniper::OnAsyncTraceHitValidActor(const FHitResult& TraceHit, F
 
 void UWeaponStateSniper::OnFireRequested()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (IsValid(World))
 	{
 		M_LastFireRequestTime = World->GetTimeSeconds();
@@ -164,7 +173,8 @@ bool UWeaponStateSniper::GetShotTraceEndpoints(FVector& OutStart, FVector& OutEn
 	OutStart = LaunchAndForward.Key;
 
 	// Aim from the muzzle, not from the weapon actor the owner's fire direction is computed from.
-	FVector ShotDirection = (WeaponOwner->GetTargetLocation(WeaponIndex) - OutStart).GetSafeNormal();
+	const FVector Target = bM_NetClient ? ExplicitAimPoint : WeaponOwner->GetTargetLocation(WeaponIndex);
+	FVector ShotDirection = (Target - OutStart).GetSafeNormal();
 	if (ShotDirection.IsNearlyZero())
 	{
 		ShotDirection = LaunchAndForward.Value;
@@ -178,6 +188,10 @@ bool UWeaponStateSniper::GetShotTraceEndpoints(FVector& OutStart, FVector& OutEn
 
 void UWeaponStateSniper::FireAccurateTrace(const FVector& LaunchLocation, const FVector& TraceEnd)
 {
+	if (not bM_ReplayingRound && FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (not IsValid(World))
 	{
 		return;

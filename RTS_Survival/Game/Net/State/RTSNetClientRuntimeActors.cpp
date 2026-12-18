@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetClientRuntimeActors.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientRuntimeActors.h"
+#include "RTS_Survival/Environment/Net/RTSNetWorldPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeCopyScope.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
@@ -142,7 +144,7 @@ void FRTSNetClientRuntimeActors::Apply(UWorld& World, const FRTSNetRuntimeActorR
 AActor* FRTSNetClientRuntimeActors::FindEventTarget(const uint32 Id, bool& bGone, bool& bExpected) const
 {
 	const FCopy* const Copy = M_Copies.Find(Id);
-	bGone = Copy ? Copy->bWasGivenUp : Id <= M_LargestToldId;
+	bGone = Copy ? (Copy->bWasGivenUp || (Copy->bIsSpawned && not Copy->Actor.IsValid())) : Id <= M_LargestToldId;
 	bExpected = Copy != nullptr && not bGone;
 	return Copy ? Copy->Actor.Get() : nullptr;
 }
@@ -155,7 +157,9 @@ void FRTSNetClientRuntimeActors::TrySpawn(UWorld& World, const uint32 Id, FCopy&
 	if (Class == nullptr)
 	{
 		const TSharedPtr<FStreamableHandle> Handle = M_PathHandles.FindRef(Copy.ClassNumber);
-		if (Handle.IsValid() && Handle->HasLoadCompleted())
+		// Paths precede spawns on the reliable stream. A failed request cannot recover,
+		// but a real pending load can still supply the body for a late death.
+		if (not Handle.IsValid() || Handle->HasLoadCompleted() || Handle->WasCanceled())
 		{
 			// The class never came: the copy is given up; its later records are still taken, and dropped.
 			Copy.bWasGivenUp = true;
@@ -187,6 +191,10 @@ void FRTSNetClientRuntimeActors::TrySpawn(UWorld& World, const uint32 Id, FCopy&
 #endif
 				FRTSNetHostDrivenCopy::Mark(Deferred);
 				FRTSNetRuntimeActorKinds::PrepareCopy(Deferred, Copy.Kind, Copy.State);
+				if (Copy.Kind == ERTSNetRuntimeActorKind::Remnant && Copy.State.Status == 1)
+				{
+					Deferred.SetActorHiddenInGame(true);
+				}
 			});
 	}
 	if (not IsValid(Actor))
@@ -204,6 +212,17 @@ void FRTSNetClientRuntimeActors::TrySpawn(UWorld& World, const uint32 Id, FCopy&
 	Copy.bIsSpawned = true;
 	++M_Stats.CopiesSpawned;
 	ShowState(World, Copy, nullptr, true, NowSeconds);
+	if (Copy.Kind == ERTSNetRuntimeActorKind::Remnant && Copy.State.Status == 1 && IsValid(Actor))
+	{
+		FRTSNetDressingBlock Block;
+		auto* const Ledger = FRTSNetDeathLedger::Get(&World);
+		if (Ledger && FRTSNetWreckWire::Read(Copy.State.Extra, Block) >= 0)
+		{
+			Ledger->ShowOrHold(*Actor, Block);
+			return;
+		}
+		Actor->SetActorHiddenInGame(false);
+	}
 }
 
 void FRTSNetClientRuntimeActors::ShowState(UWorld& World, FCopy& Copy, const FRTSNetRuntimeActorState* const PreviousState,
@@ -242,6 +261,16 @@ void FRTSNetClientRuntimeActors::Remove(UWorld& World, const uint32 Id)
 	if (not Copy.bIsSpawned || Actor == nullptr)
 	{
 		M_Stats.RemovedBeforeSpawn += Copy.bIsSpawned ? 0 : 1;
+		return;
+	}
+	if (RTSNetWorldPlayers::HoldRemovedPickup(*Actor, Id))
+	{
+		++M_Stats.CopiesRemoved;
+		return;
+	}
+	if (FRTSNetDeathLedger::Hold(*Actor, {Id, ERTSNetAddressKind::Runtime}))
+	{
+		++M_Stats.CopiesRemoved;
 		return;
 	}
 	// Taken away, not killed: no death code, no wreck, no experience. What the death code alone would have

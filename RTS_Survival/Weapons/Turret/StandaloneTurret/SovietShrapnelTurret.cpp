@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-#include "SovietShrapnelTurret.h"
-#include "SovietFlameTurret.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietFlameTurret.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedShrapnelTurret.h"
 #include "TimerManager.h"
 #include "NiagaraComponent.h"
@@ -25,7 +26,6 @@
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
-
 namespace Shrapnel
 {
 const FName Pivot(TEXT("ShrapnelPivot"));
@@ -68,7 +68,6 @@ enum class ESound : uint8
 	Vent,
 	Count
 };
-
 FVector Direction(const FShrapnelVolley& Volley, const int32 Index)
 {
 	constexpr float Jitter = .65f;
@@ -78,16 +77,13 @@ FVector Direction(const FShrapnelVolley& Volley, const int32 Index)
 	Angle.Pitch += Jitter * FMath::Sin((Index - Middle) * 2.4f);
 	return Angle.Vector();
 }
-
 float ScaleDamage(const double Distance, const float Range)
 {
 	constexpr float FullDamageFraction = .42f;
 	return 1.f - FMath::SmoothStep(FullDamageFraction, 1.f, float(Distance) / FMath::Max(1.f, Range));
 }
-
 void Play(AActor& Owner, const FVector& Position, ESound Cue);
 void Streak(UInstancedStaticMeshComponent& Layer, const FVector& Start, const FVector& End, double Width);
-
 void MarkFan(UInstancedStaticMeshComponent& Layer, const FShrapnelVolley& Shot)
 {
 	Layer.ClearInstances();
@@ -113,12 +109,10 @@ void MarkFan(UInstancedStaticMeshComponent& Layer, const FShrapnelVolley& Shot)
 	}
 }
 } // namespace Shrapnel
-
 bool UShrapnelMountMesh::DoesSocketExist(const FName Name) const
 {
 	return Name == Shrapnel::Pivot || Name == Shrapnel::Outlet || Super::DoesSocketExist(Name);
 }
-
 FTransform UShrapnelMountMesh::GetSocketTransform(const FName Name, const ERelativeTransformSpace Space) const
 {
 	if (Name != Shrapnel::Pivot && Name != Shrapnel::Outlet)
@@ -129,7 +123,6 @@ FTransform UShrapnelMountMesh::GetSocketTransform(const FName Name, const ERelat
 	const FTransform Local(Aim, Shrapnel::Axis + Offset);
 	return Space == RTS_World ? Local * GetComponentTransform() : Local;
 }
-
 void UShrapnelWeaponState::Initialize(ASovietShrapnelTurret& Turret, const int32 Player)
 {
 	TScriptInterface<IWeaponOwner> Owner;
@@ -139,7 +132,6 @@ void UShrapnelWeaponState::Initialize(ASovietShrapnelTurret& Turret, const int32
 					CastChecked<UMeshComponent>(Turret.GetRootComponent()), Shrapnel::Outlet, Turret.GetWorld(),
 					FWeaponVFX(), FWeaponShellCase(), 0.f, 0, 0, false, true);
 }
-
 void UShrapnelWeaponState::InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStaticMeshComponent& Mesh, const int32 Player,
                                           const EWeaponName Weapon)
 {
@@ -149,17 +141,7 @@ void UShrapnelWeaponState::InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStat
 	InitWeaponState(Player, 0, Weapon, EWeaponFireMode::Single, Owner,
 					&Mesh, TEXT("RoofOutlet"), Turret.GetWorld(), FWeaponVFX(), FWeaponShellCase(), 0.f, 0, 0, false, true);
 }
-
-void UShrapnelWeaponState::FireWeaponSystem()
-{
-	if (auto* Roof = Cast<AEmbeddedShrapnelTurret>(GetOuter()))
-	{
-		Roof->Launch(*this);
-		return;
-	}
-	CastChecked<ASovietShrapnelTurret>(GetOuter())->Launch();
-}
-
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret_FireWeaponSystem.inl"
 template<typename TurretType>
 void UShrapnelWeaponState::ResolveFan(TurretType& Turret, const FShrapnelVolley& Volley)
 {
@@ -190,9 +172,7 @@ void UShrapnelWeaponState::ResolveFan(TurretType& Turret, const FShrapnelVolley&
 		}
 	}
 }
-
 template void UShrapnelWeaponState::ResolveFan(AEmbeddedShrapnelTurret&, const FShrapnelVolley&);
-
 void UShrapnelWeaponState::ResolveHit(const FHitResult& Hit, const FShrapnelVolley& Volley)
 {
 	AActor* Victim = Hit.GetActor();
@@ -233,7 +213,6 @@ void UShrapnelWeaponState::ResolveHit(const FHitResult& Hit, const FShrapnelVoll
 		OnActorKilled(Victim);
 	}
 }
-
 ASovietShrapnelTurret::ASovietShrapnelTurret(const FObjectInitializer& Initializer)
 	: Super(Initializer.SetDefaultSubobjectClass<UShrapnelMountMesh>(TEXT("StandaloneTurretMesh")))
 {
@@ -249,7 +228,6 @@ ASovietShrapnelTurret::ASovietShrapnelTurret(const FObjectInitializer& Initializ
 	CreateModel();
 	CreateEffects();
 }
-
 void ASovietShrapnelTurret::SetupSelection()
 {
 	auto* Body = CreateDefaultSubobject<UBoxComponent>(TEXT("TurretBody"));
@@ -268,7 +246,6 @@ void ASovietShrapnelTurret::SetupSelection()
 	Ring->DecalSize = FVector(120., 130., 130.);
 	Ring->SetVisibility(false);
 }
-
 void ASovietShrapnelTurret::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
@@ -280,7 +257,6 @@ void ASovietShrapnelTurret::PostInitializeComponents()
 		RTSFunctionLibrary::ReportError(TEXT("Missing Soviet shrapnel turret components"));
 		return;
 	}
-
 	Selection->InitSelectionComponent(Body, Ring);
 	FRTSPlayerCollision::SetWeaponHitResponses(Body, RTSComponent->GetOwningPlayer());
 	M_Gun = NewObject<UShrapnelWeaponState>(this);
@@ -322,6 +298,10 @@ bool ASovietShrapnelTurret::GetIsValidGun() const
 
 void ASovietShrapnelTurret::FireAllWeapons()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (M_ChargeStart >= 0. || bM_InFlight || not GetIsValidRig() || not GetIsValidGun() || M_Gun->GetIsReloading())
 	{
 		return;
@@ -423,6 +403,10 @@ void ASovietShrapnelTurret::UpdatePresentationRate(const float Age)
 
 void ASovietShrapnelTurret::Launch()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_LaunchTime = GetWorld()->GetTimeSeconds();
 	M_Rig[Shrapnel::Lamp]->SetVisibility(false);
 	M_Effects[Shrapnel::Warning]->ClearInstances();
@@ -444,6 +428,10 @@ void ASovietShrapnelTurret::Launch()
 
 void ASovietShrapnelTurret::Burst()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	bM_InFlight = false;
 	if (M_Volley.bAirburst)
 	{
@@ -468,6 +456,10 @@ void ASovietShrapnelTurret::RecordImpact(const FVector& End, const bool bHit, co
 
 void ASovietShrapnelTurret::UnitDies(const ERTSDeathType DeathType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not IsUnitAlive())
 	{
 		return;

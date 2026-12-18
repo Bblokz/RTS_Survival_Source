@@ -1,8 +1,7 @@
 ﻿// Copyright Bas Blokzijl - All rights reserved.
 #pragma once
-
 #include "CoreMinimal.h"
-#include "AINomadicVehicle.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/AINomadicVehicle.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Buildings/BuildingAttachments/BuildingAttachments.h"
@@ -10,11 +9,11 @@
 #include "RTS_Survival/GameUI/TrainingUI/Interface/Trainer.h"
 #include "RTS_Survival/RTSComponents/SelectionDecalSettings/SelectionDecalSettings.h"
 // For the resource storage visualisation TMaps.
-#include "ResourceConversionHelper/FResourceConversionHelper.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/ResourceConversionHelper/FResourceConversionHelper.h"
 #include "RTS_Survival/Resources/ResourceStorageOwner/ResourceStorageLevel.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
-#include "TrainingPreviewHelpers/TrainingPreviewHelper.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/TrainingPreviewHelpers/TrainingPreviewHelper.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 #include "NomadicVehicle.generated.h"
@@ -108,6 +107,8 @@ class RTS_SURVIVAL_API ANomadicVehicle : public ATrackedTankMaster, public IBuil
 	friend struct FResourceConversionHelper;
 
 public:
+	int32 NetCopy_ReadNomadMode(TArrayView<uint8> Out) const;
+	void NetCopy_ApplyNomadMode(TConstArrayView<uint8> Data, float LateSeconds);
 	ANomadicVehicle(const FObjectInitializer& ObjectInitializer);
 
 	// Delegate called when converting to building.
@@ -227,6 +228,7 @@ public:
 	inline UAircraftOwnerComp* GetAircraftOwnerComp() const { return M_AircraftOwnerComp; }
 
 protected:
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	virtual void UnitDies(const ERTSDeathType DeathType) override;
 	virtual EAnnouncerVoiceLineType OverrideAnnouncerDeathVoiceLine(const EAnnouncerVoiceLineType OriginalLine) const override final;
 	/**
@@ -578,6 +580,8 @@ private:
 	// Whether the vehicle is a stationary base or movable.
 	UPROPERTY()
 	ENomadStatus M_NomadStatus;
+	void NetCopy_ShowConversion(float Elapsed);
+	bool GetIsValidConversionProgressBar() const;
 
 	// A reference to the static preview that is placed when the building location is determined.
 	UPROPERTY()
@@ -868,14 +872,10 @@ private:
 	// Expansions leave first, while the drop off still holds their extra storage (see SellBuilding).
 	void SellBuilding_RemoveExpansions();
 	void SellBuilding_StopBuildingComponents();
-
 	// Validation helper (rule 0.5)
 	bool GetIsValidAircraftOwnerComp() const;
-
 	UPROPERTY()
 	FTrainingPreviewHelper M_TrainingPreviewHelper;
-
 	bool UseTrainingPreview() const;
-
 	void AnnounceConversion() const;
 };

@@ -3,11 +3,12 @@
 // The suppression part of ASquadUnit: a suppressed soldier lies down where he is and neither moves nor fires until
 // his squad's suppression ends. UBehSquadSuppressed on the squad drives it; see Docs/Units/Squads/SquadSuppression.md.
 
-#include "SquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "AnimSquadUnit/SquadUnitAnimInstance.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "AISquadUnit/AISquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AISquadUnit/AISquadUnit.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 
 namespace SquadUnitSuppressionStatics
@@ -18,6 +19,10 @@ namespace SquadUnitSuppressionStatics
 
 void ASquadUnit::BeginSuppression(UObject* Source)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(Source) || not IsUnitAlive())
 	{
 		return;
@@ -56,6 +61,10 @@ void ASquadUnit::BeginSuppression(UObject* Source)
 
 void ASquadUnit::MaintainSuppression()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsSuppressed() || not IsUnitAlive())
 	{
 		return;

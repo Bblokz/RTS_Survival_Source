@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSAmbientUnitDuckComponent.h"
+#include "RTS_Survival/Audio/Ambience/RTSAmbientUnitDuckComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -83,6 +84,10 @@ bool URTSAmbientUnitDuckComponent::GetIsAnyUnitNear() const
 	}
 	for (TActorIterator<ATankMaster> It(World); It; ++It)
 	{
+		if (FRTSNetRole::GetIsLingeringDeadPawn(*It))
+		{
+			continue;
+		}
 		if (GetIsWithinDuckRadius(*It))
 		{
 			return true;

@@ -47,6 +47,7 @@ struct FRTSNetSmokeScalePlan
 	int32 SoldiersWanted = 0;
 	int32 VehiclesWanted = 0;
 	int32 NumSquadsPlanned = 0;
+	bool bFight = false;
 
 	/**
 	 * @brief Reads the numbers asked for on the command line, finds the blocks and plans the first units.

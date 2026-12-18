@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GlobalAbilityCostState.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityCostState.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilityType/EGlobalAbilityType.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilityType/EGlobalAbilityTier.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
@@ -35,6 +35,18 @@ UCLASS(Abstract, BlueprintType, Blueprintable, EditInlineNew, DefaultToInstanced
 class RTS_SURVIVAL_API UGlobalAbility : public UObject
 {
 	GENERATED_BODY()
+public:
+	void PlayExecutionLook(const FVector& TargetLocation);
+	void NetCopy_Marker(const FVector& Point, uint8 Player);
+	/**
+	 * @brief Preserve both endpoints of a line or falling object without rerunning the targeting rules.
+	 * @param Point Marker or release point.
+	 * @param End Optional line end or ground point.
+	 * @param Variant Distinguishes initial casts, drops and off-map audio.
+	 * @param bAssured Keep major strikes until acknowledged.
+	 */
+	void NetNoteCast(const FVector& Point, TOptional<FVector> End = {}, uint8 Variant = 0, bool bAssured = false) const;
+private:
 
 	friend class UGlobalAbilitiesManager;
 #if RTS_WITH_MAP_TESTS

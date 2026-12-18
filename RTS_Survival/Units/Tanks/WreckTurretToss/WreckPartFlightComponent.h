@@ -8,6 +8,7 @@
 
 class UStaticMeshComponent;
 class USoundCue;
+struct FRTSNetComponentLook;
 
 /** Landing tuning for one thrown wreck part; filled from the death settings of the tank that died. */
 USTRUCT()
@@ -55,6 +56,14 @@ class UWreckPartFlightComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	/**
+	 * @brief Converge smoothly after local physics lands a part away from its host cover position.
+	 * @param Part Mesh receiving a settled actor-space pose.
+	 * @param Look Final transform from the remnant record.
+	 * @return True when the local flight took responsibility for the pose.
+	 */
+	static bool NetCopy_BlendSettledPart(UStaticMeshComponent& Part, const FRTSNetComponentLook& Look);
+
 	UWreckPartFlightComponent();
 
 	/**
@@ -97,6 +106,13 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	/**
+	 * @brief Let the host settle cover without a one-frame teleport.
+	 * @param Start Local landing pose.
+	 * @param Target Host landing pose.
+	 * @param StartSeconds Client world time on receipt.
+	 */
+	void BlendLanding(FTransform Start, FTransform Target, float StartSeconds);
 	void StorePartState();
 	void PrepareForFlight();
 	void ApplyLaunchVelocity(const FVector& LaunchVelocity, const FVector& AngularVelocityDegrees) const;

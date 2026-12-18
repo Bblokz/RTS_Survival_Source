@@ -1,4 +1,5 @@
 ﻿#include "UWeaponStateMultiHitLaser.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
@@ -39,6 +40,10 @@ void UWeaponStateMultiHitLaser::InitMultiHitLaserWeapon(
 
 void UWeaponStateMultiHitLaser::FireWeaponSystem()
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (bM_IsStartupSoundActive)
 	{
 		return;
@@ -96,6 +101,10 @@ void UWeaponStateMultiHitLaser::OnStopFire()
 
 void UWeaponStateMultiHitLaser::FireTraceIteration(const int32 PulseSerial)
 {
+	if (FRTSNetRole::BlockClientFire(World))
+	{
+		return;
+	}
 	if (not World || not GetIsValidMeshComponent() || not WeaponOwner.GetInterface())
 	{
 		return;

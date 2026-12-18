@@ -59,6 +59,9 @@ class AAircraftWreckActor : public AActor
 	GENERATED_BODY()
 
 public:
+	void NetAppendCrashSource(TArray<uint8>& Extra) const;
+	void NetCopy_BindCrashSource(TConstArrayView<uint8> Extra);
+
 	AAircraftWreckActor();
 
 	/**
@@ -128,6 +131,9 @@ public:
 	UGeometryCollectionComponent* GetGeometryCollectionComponent() const { return M_GeometryCollection; }
 
 private:
+	friend class UAircraftDeathComponent;
+	// Keep the source identity across a delayed runtime spawn and the aircraft's destruction.
+	uint64 M_CrashSourceId = 0;
 	UPROPERTY()
 	TObjectPtr<UGeometryCollectionComponent> M_GeometryCollection;
 

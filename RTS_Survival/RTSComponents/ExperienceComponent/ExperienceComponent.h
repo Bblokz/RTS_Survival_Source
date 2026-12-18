@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "RTSExperienceLevels.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/RTSExperienceLevels.h"
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 
@@ -23,6 +23,7 @@ class RTS_SURVIVAL_API URTSExperienceComp : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	bool NetCopy_ApplyLevel(int32 Level);
 	URTSExperienceComp();
 
 	void ReceiveExperience(const float Amount);
@@ -83,6 +84,7 @@ public:
 	void SetExperienceWorth(const int32 NewExperienceWorth) { M_ExperienceWorth = NewExperienceWorth; };
 
 private:
+	bool bM_HasNetLevel = false;
 	UPROPERTY()
 	FUnitExperience M_UnitExperience;
 

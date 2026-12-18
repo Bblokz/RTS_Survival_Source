@@ -1,13 +1,13 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "Harvester.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
 
 #include "AIController.h"
 #include "AITypes.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-#include "HarvesterInterface/HarvesterInterface.h"
-#include "HarvesterStatus/HarvesterStatus.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterInterface/HarvesterInterface.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterStatus/HarvesterStatus.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
@@ -291,7 +291,7 @@ bool UHarvester::AddHarvestedResourcesToCargo(const int32 Amount, const ERTSReso
 	return true;
 }
 
-namespace
+namespace HarvesterFilePrivate
 {
     // Dedicated mission intakes retain a harvester's assignment until the player orders another destination.
     void ClearSingleLoadDestination(TWeakObjectPtr<UResourceDropOff>& Destination)
@@ -307,7 +307,7 @@ void UHarvester::ResetHarvesterTargets()
 {
 	M_TargetResourceType = ERTSResourceType::Resource_None;
 	M_TargetDropOff = nullptr;
-	ClearSingleLoadDestination(M_PlayerChosenDropOff);
+	HarvesterFilePrivate::ClearSingleLoadDestination(M_PlayerChosenDropOff);
 	TargetResource = nullptr;
 	M_TargetResourceTypeAfterDropOff = ERTSResourceType::Resource_None;
 }
@@ -688,6 +688,10 @@ void UHarvester::FinishReturnCargoCommand() const
 
 void UHarvester::OnHarvestAnimationFinished()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (M_HarvestStatus != EHarvesterAIAction::PlayHarvestAnimation)
 	{
 		// A montage that ended after the harvester moved on (watchdog, new command); nothing to finish.
@@ -765,7 +769,7 @@ void UHarvester::TerminateHarvestCommand()
 	M_UnloadQueue.RouteFailures = 0;
 	M_UnloadQueue.Diverts = 0;
 	bM_EndCommandAfterUnload = false;
-	ClearSingleLoadDestination(M_PlayerChosenDropOff);
+	HarvesterFilePrivate::ClearSingleLoadDestination(M_PlayerChosenDropOff);
 	HarvestDebug("Harvester terminated logic: " + GetStringHarvesterAIStatus(M_HarvestStatus), FColor::Red);
 	ResetHarvesterLocation();
 	M_HarvestStatus = EHarvesterAIAction::NoHarvestingAction;
@@ -1937,7 +1941,7 @@ void UHarvester::OnDroppedOffAllTargetResources()
 	M_UnloadQueue.RouteFailures = 0;
 	M_UnloadQueue.Diverts = 0;
 	// Economy deliveries return to closest-drop-off selection after this load.
-	ClearSingleLoadDestination(M_PlayerChosenDropOff);
+	HarvesterFilePrivate::ClearSingleLoadDestination(M_PlayerChosenDropOff);
 	OnCargoEmptyRemoveReturnCargoAbility();
 	if (M_TargetResourceTypeAfterDropOff != ERTSResourceType::Resource_None)
 	{
@@ -3498,7 +3502,6 @@ float UHarvester::GetUnloadProgressFill() const
 		const float CargoLeft = static_cast<float>(GetCraneCargoAmount()) / M_UnloadProgress.InitialCargo;
 		CargoFill = 1.f - FMath::Clamp(CargoLeft, 0.f, 1.f);
 	}
-
 	float TimeFill = 0.f;
 	const UWorld* World = GetWorld();
 	if (IsValid(World) && M_UnloadProgress.ExpectedSeconds > 0.f)
@@ -3509,14 +3512,12 @@ float UHarvester::GetUnloadProgressFill() const
 	}
 	return FMath::Clamp(FMath::Max(CargoFill, TimeFill), 0.f, 1.f);
 }
-
 UW_HealthBar* UHarvester::GetUnloadProgressHealthWidget()
 {
 	if (UW_HealthBar* CachedWidget = M_UnloadProgress.HealthWidget.Get())
 	{
 		return CachedWidget;
 	}
-
 	// The cached widget is gone (or never resolved); a new one starts with its bar collapsed.
 	M_UnloadProgress.bIsShown = false;
 	const AActor* Owner = GetOwner();
@@ -3544,7 +3545,6 @@ UW_HealthBar* UHarvester::GetUnloadProgressHealthWidget()
 	M_UnloadProgress.HealthWidget = HealthWidget;
 	return HealthWidget;
 }
-
 bool UHarvester::MapTest_GetUnloadProgress(float& OutFill) const
 {
 	OutFill = M_UnloadProgress.Fill;

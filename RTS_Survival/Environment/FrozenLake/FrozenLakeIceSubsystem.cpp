@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "FrozenLakeIceSubsystem.h"
-
+#include "RTS_Survival/Environment/FrozenLake/FrozenLakeIceSubsystem.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "Components/BoxComponent.h"
@@ -22,16 +21,13 @@
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogRTSFrozenLakeIce, Log, All);
-
 namespace FrozenLakeIceConstants
 {
 	// Material parameters of the ice master (Docs/Campaign/FrozenLakeIce.md, "State mask format").
 	const FName StateMaskParameter = TEXT("StateMask");
 	const FName LakeOriginParameter = TEXT("LakeOrigin");
 	const FName LakeSizeParameter = TEXT("LakeSize");
-
 	const TCHAR* const HoleWaterMaterialPath =
 		TEXT("/Game/RTS_Survival/Blueprints/Environment/FrozenLake/Ice/MI_FrozenLakeWater.MI_FrozenLakeWater");
 	const TCHAR* const PlaneMeshPath = TEXT("/Engine/BasicShapes/Plane.Plane");
@@ -465,6 +461,10 @@ void UFrozenLakeIceSubsystem::BreakIce(FFrozenLakeIceVehicle& Vehicle, ATankMast
 	FFrozenLakeIceDisc& Hole = M_Holes.AddDefaulted_GetRef();
 	Hole.Centre = Vehicle.BreakCentre;
 	Hole.Radius = Vehicle.HoleRadius;
+	if (RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteIceHole();
+	}
 	// Anything else that rolls into the hole goes under too.
 	FFrozenLakeIceArea& HoleArea = M_Areas.AddDefaulted_GetRef();
 	HoleArea.Bounds = FBox(FVector(Hole.Centre - FVector2D(Hole.Radius), M_IceSurfaceZ - HoleNavBottomBelowIceCm),

@@ -2,6 +2,7 @@
 
 
 #include "RTSOptimizer.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTSOptimizationDistance.h"
 #include "RTS_Survival/RTSComponents/VehicleFireFeedbackComponent/VehicleFireFeedbackComponent.h"
@@ -460,7 +461,7 @@ ERTSOptimizationDistance URTSOptimizer::GetOptimizationDistanceToView(const FRTS
 void URTSOptimizer::BeginPlay_SetPlayerController()
 {
 	M_PlayerController = FRTS_Statics::GetRTSController(this);
-	if (not M_PlayerController && not FRTS_Statics::GetIsInPreGameHangar(this))
+	if (not M_PlayerController && not FRTSNetRole::GetIsConnectedClient(*this) && not FRTS_Statics::GetIsInPreGameHangar(this))
 	{
 		RTSFunctionLibrary::ReportError("Failed to set player controller for URTSOptimizer!");
 	}

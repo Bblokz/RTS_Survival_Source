@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "FlareAimAbilityComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/FlareAimAbility/FlareAimAbilityComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -126,6 +127,10 @@ bool UFlareAimAbilityComponent::GetAbilityMaxRange(float& OutMaxRange) const
 
 void UFlareAimAbilityComponent::ExecuteAbilityInRange(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	LaunchFlareAt(TargetLocation);
 	// Fire and forget: the flare lives on by itself, the unit is free for its next command.
 	HandleBehaviourDurationFinished(true);

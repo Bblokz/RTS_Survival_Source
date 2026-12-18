@@ -19,6 +19,16 @@ class UGameUnitManager;
 class ASquadUnit;
 class ACPPController;
 
+/** What makes a weapon show its field kit mesh. */
+UENUM()
+enum class EFieldKitMeshUnlock : uint8
+{
+	// The tech owner researched FieldKitMeshTechnology (German field kits).
+	PlayerResearch,
+	// The owner built a Soviet Research Center, or a mission switched it on (Soviet night optics).
+	OwnerResearchCenter
+};
+
 /**
  * @brief Infantry-carried weapon owner that manages one weapon state and target acquisition/firing.
  * Uses the shared FWeaponTargetingData for target/aim-point logic (Actor/Ground/None).
@@ -70,6 +80,7 @@ public:
 	void CheckTargetKilled(AActor* KilledActor);
 
 	virtual TArray<UWeaponState*> GetWeapons() override final;
+	UWeaponState* NetPresentationWeapon() const;
 
 	// Stops any weapon fire and searching, can be turned on again by SetAutoEngageTargets.
 	/** @param bStopReload Whether to stop the reload of the weapon. */
@@ -83,6 +94,7 @@ public:
 	 * unkillable repairmen.
 	 */
 	void LockWeaponFire();
+	void NetCopy_WakePose();
 	bool GetIsWeaponFireLocked() const { return bM_IsWeaponFireLocked; }
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
@@ -134,6 +146,11 @@ protected:
 	// Field kit that swaps this weapon's mesh for FieldKitMesh once the player researched it; Tech_NONE for none.
 	UPROPERTY(EditDefaultsOnly, Category="Weapon|Field Kit Mesh")
 	ETechnology FieldKitMeshTechnology = ETechnology::Tech_NONE;
+
+	// What unlocks FieldKitMesh: the tech owner's research (German kits) or, for the Soviet night optics that no
+	// player researches, a built Research Center of the owner or a mission switch (UNightOpticsUnlockSubsystem).
+	UPROPERTY(EditDefaultsOnly, Category="Weapon|Field Kit Mesh")
+	EFieldKitMeshUnlock FieldKitMeshUnlock = EFieldKitMeshUnlock::PlayerResearch;
 
 	UPROPERTY(EditDefaultsOnly, Category="Weapon|Field Kit Mesh")
 	TSoftObjectPtr<UStaticMesh> FieldKitMesh;
@@ -305,6 +322,7 @@ private:
 
 	/** @return True when this weapon has a kit mesh and its soldier's player researched that kit. */
 	bool GetShouldShowFieldKitMesh() const;
+	bool GetIsFieldKitResearchedByOwner() const;
 	void SetFieldKitMeshOnWeapon(UStaticMesh* KitMesh);
 	bool bM_HasFieldKitMesh = false;
 	// An async load of the kit mesh is under way; a second apply must not start another one.

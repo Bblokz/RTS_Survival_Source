@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "ColdMortarBattery.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -138,6 +139,16 @@ void AColdMortarBattery::UnitDies(const ERTSDeathType DeathType)
 		return;
 	}
 
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	if (FRTSNetHostEvents::Enabled(GetWorld()))
+	{
+		FRTSNetDeathLook Look;
+		Look.Flags = uint8(DeathType);
+		FRTSNetEventNotes::NoteDeath(*this, Look);
+	}
 	SetUnitDying();
 	OnUnitDies.Broadcast();
 	if (GetIsValidRTSComponent())

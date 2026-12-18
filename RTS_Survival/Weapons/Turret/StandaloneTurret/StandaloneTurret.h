@@ -146,6 +146,13 @@ class AStandaloneTurret : public ASelectableActorObjectsMaster,
 	GENERATED_BODY()
 
 public:
+	int32 NetCopy_ReadAim(TArrayView<uint8> Out) const;
+	void NetCopy_ApplyAim(TConstArrayView<uint8> Bytes, float Late);
+	virtual void NetCopy_PlayDeath(const struct FRTSNetDeathLook& Look, float Late) override;
+private:
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetAimActor;
+public:
 	AStandaloneTurret(const FObjectInitializer& ObjectInitializer);
 
 	virtual void Tick(float DeltaTime) override;
@@ -225,6 +232,7 @@ public:
 
 protected:
 	virtual void PostInitializeComponents() override;
+	bool bM_NetStandaloneTurretClient = false;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
 	virtual void UnitDies(ERTSDeathType DeathType) override;

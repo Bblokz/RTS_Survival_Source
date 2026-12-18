@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 
-#include "CargoSquad.h"
+#include "RTS_Survival/RTSComponents/CargoMechanic/CargoSquad/CargoSquad.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -22,7 +23,6 @@ void UCargoSquad::OnSquadCompletelyDiedInside()
 	{
 		return;
 	}
-
 	UCargo* const Cargo = M_CurrentCargo.Get();
 	if (not IsValid(Cargo))
 	{
@@ -84,17 +84,14 @@ void UCargoSquad::OnUnitDiedWhileInside(ASquadUnit* Unit)
 	{
 		return;
 	}
-
 	// Forget this unit’s seat assignment (if we tracked it).
 	M_UnitSeatAssignments.Remove(Unit);
-
 	// Tell the cargo to reduce the seat count by 1, but keep the slot occupied.
 	if (UCargo* Cargo = M_CurrentCargo.Get())
 	{
 		Cargo->AdjustSeatsForSquad(M_OwningController.Get(), /*SeatsDelta=*/-1);
 	}
 }
-
 
 bool UCargoSquad::IsEnterCargoRequestValid(AActor* Target) const
 {
@@ -114,6 +111,10 @@ bool UCargoSquad::IsEnterCargoRequestValid(AActor* Target) const
 
 void UCargoSquad::ExecuteEnterCargo(AActor* TargetCargoActor)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
     if (not GetIsValidController())
     {
         return;
@@ -164,28 +165,27 @@ void UCargoSquad::ExecuteEnterCargo(AActor* TargetCargoActor)
     M_OwningController->RequestSquadMoveForAbility(Entrance, EAbilityID::IdEnterCargo);
 }
 
-
-
 bool UCargoSquad::EnterCargoImmediateInternal(AActor* TargetCargoActor, const bool bSwapAbilities)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return false;
+	}
 	static_cast<void>(bSwapAbilities);
 	if (not GetIsValidController() || not IsEnterCargoRequestValid(TargetCargoActor))
 	{
 		return false;
 	}
-
 	UCargo* TargetCargo = TargetCargoActor->FindComponentByClass<UCargo>();
 	if (not IsValid(TargetCargo))
 	{
 		return false;
 	}
-
 	if (not OnPhysicallyEnteringCargo(TargetCargo))
 	{
 		return false;
 	}
 	
-
 	FinalizeEnterCargo(TargetCargo);
 	return true;
 }
@@ -252,9 +252,12 @@ void UCargoSquad::OnEnterCargo_MoveToEntranceCompleted()
     FinalizeEnterCargo(TargetCargo);
 }
 
-
 void UCargoSquad::ExitCargoImmediate(const bool bSwapAbilities)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidController())
 	{
 		return;
@@ -266,24 +269,19 @@ void UCargoSquad::ExitCargoImmediate(const bool bSwapAbilities)
 		M_UnitSeatAssignments.Empty();
 		return;
 	}
-
 	UCargo* Cargo = M_CurrentCargo.Get();
 	const TArray<ASquadUnit*> Units = M_OwningController->GetSquadUnitsChecked();
-
 	// Detach, enable movement, and place near an entrance.
 	for (ASquadUnit* Unit : Units)
 	{
 		DetachUnitEnableMovementAndPlaceNearEntrance(Unit, Cargo);
 		Unit->OnUnitEnteredLeftCargo(Cargo, false);
 	}
-
 	// Free seats for this squad inside cargo.
 	Cargo->OnSquadExited(M_OwningController.Get(), Units);
-
 	M_UnitSeatAssignments.Empty();
 	M_CurrentCargo = nullptr;
 	M_SquadCargoState = ESquadCargoState::Free;
-
 	if (bSwapAbilities)
 	{
 		TrySwapAbilities(EAbilityID::IdExitCargo, EAbilityID::IdEnterCargo);
@@ -294,6 +292,10 @@ void UCargoSquad::ExitCargoImmediate(const bool bSwapAbilities)
 
 void UCargoSquad::ExecuteExitCargo_Explicit()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidController())
 	{
 		return;
@@ -313,7 +315,6 @@ void UCargoSquad::HandleSeatReassignmentFromCargo(UCargo* CargoComponent, ASquad
 	{
 		return;
 	}
-
 	UCargo* const CurrentCargo = M_CurrentCargo.Get();
 	if (CargoComponent != CurrentCargo)
 	{
@@ -554,7 +555,6 @@ bool UCargoSquad::ShouldRepathToEntrance(UCargo* TargetCargo, FVector& OutEntran
 	);
 
 	OutEntranceNow = TargetCargo->GetClosestEntranceWorldLocation(M_OwningController->GetSquadLocation());
-
 	// Require one unit to be close enough -> use MIN distance of the squad.
 	float MinDist = TNumericLimits<float>::Max(); // BUGFIX: was 0.f; that always passes Min()
 	const TArray<ASquadUnit*> Units = M_OwningController->GetSquadUnitsChecked();
@@ -564,29 +564,29 @@ bool UCargoSquad::ShouldRepathToEntrance(UCargo* TargetCargo, FVector& OutEntran
 		{
 			continue;
 		}
-
 		const float D = FVector::Dist(U->GetActorLocation(), OutEntranceNow);
 		MinDist = FMath::Min(MinDist, D);
 	}
-
 	// If no valid units, be conservative: re-path.
 	if (MinDist == TNumericLimits<float>::Max())
 	{
 		return true;
 	}
-
 	return (MinDist > Acceptance);
 }
 
 bool UCargoSquad::OnPhysicallyEnteringCargo(UCargo* TargetCargo)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return false;
+	}
 	// Ask for seat assignments.
 	TMap<ASquadUnit*, FName> Assignments;
 	if (not TargetCargo->RequestCanEnterCargo(M_OwningController.Get(), Assignments))
 	{
 		return false;
 	}
-
 	// Attach and disable movement per unit.
 	M_UnitSeatAssignments.Empty();
 	for (TPair<ASquadUnit*, FName>& It : Assignments)

@@ -76,7 +76,7 @@ ENTER_VIEW_SECONDS = 3.0
 # the bounds of a soldier in view, whatever the course of its step.
 ENTER_MIN_SAMPLES = 15
 SOLDIER_POSITION_MAX_CM = 200.0
-# A correction that was lost on the line. The host sends the end of a course change step once, and again when no
+# Legacy course-change check retained for runs without recorded loss. The host sends the end of a course change step once, and again when no
 # answer came after max(0.25 s, 1.5 round trips) (FRTSKeyframeSendSettings::ResendAfterSeconds). Until that second
 # entry is in, the client walks on along the old course: for a soldier in no view, whose step was 0.5 s long, that
 # is the step, the wait for the resend and a frame and the line, less the render delay that hides the first 0.1 s
@@ -108,7 +108,7 @@ def parse_fields(text):
 def number(fields, name, default=0.0):
     try:
         return float(fields.get(name, default))
-    except ValueError:
+    except (ValueError, TypeError):
         return default
 
 
@@ -228,8 +228,10 @@ class SoldierErrors:
         self.yaw_errors, self.not_drawn, self.edge, self.unknown = [], 0, 0, 0
         # Rows of soldiers that enter or leave a view: on a step whose course was known, and (error, bound) of the others.
         self.entering_known, self.entering_changed = defaultdict(list), []
-        # Per soldier and course change step: (error, bound) of the rows in no view a lost correction left far off.
+        # Per soldier and applied entry (legacy logs without loss use the course change step): (error, bound) of the rows in no view a lost correction left far off.
         self.unseen_late = defaultdict(list)
+        self.missing_entry_times = 0
+        self.over_travel_cap = []
 
     def add_entering(self, squad_id, host, row):
         error = math.dist(host[0], [number(row, axis) for axis in 'xyz'])
@@ -240,11 +242,20 @@ class SoldierErrors:
         else:
             self.entering_changed.append((error, host[4]))
 
-    def add(self, squad_id, host, row, key=None):
+    def add(self, squad_id, host, row, key=None, has_loss=False):
         error = math.dist(host[0], [number(row, axis) for axis in 'xyz'])
-        if host[5] == 'unseen' and host[3] and host[6] is not None and error > SOLDIER_POSITION_MAX_CM:
-            self.unseen_late[(key, host[6][0])].append((error, host[6][1]))
-            return
+        if host[5] == 'unseen' and host[3] and error > SOLDIER_POSITION_MAX_CM:
+            # Even a missing stamp cannot make an error beyond the full resend window plausible.
+            if has_loss:
+                cap = SOLDIER_POSITION_MAX_CM + host[2] * (SOLDIER_RESEND_WAIT_SECONDS + SOLDIER_LINE_AND_FRAME_SECONDS)
+                if error > cap:
+                    self.over_travel_cap.append(f"{key}@{number(row, 't'):.4f}:{error:.1f}>{cap:.1f}cm")
+            repair = entry_repair_of(row, host[2]) if has_loss else host[6]
+            if repair is not None:
+                self.unseen_late[(key, repair[0])].append((error, repair[1]))
+                return
+            # Keep unprovable outliers in the ordinary maximum.
+            self.missing_entry_times += int(has_loss)
         if host[5] == 'edge':
             self.edge += 1
             self.add_entering(squad_id, host, row)
@@ -261,64 +272,28 @@ class SoldierErrors:
             self.yaw_errors.append(abs((host[1] - number(row, 'yaw') + 180.0) % 360.0 - 180.0))
 
 
-def restart_repair_of(track, times, rows, row_index, why_lines, used_resends):
-    """A lost first move after a long stop. Repeated stationary TRACK lines share one old step_t,
-    so their gap to the restart cannot measure movement time. Require a moving resend in the
-    counter interval covering its due time and a puppet that actually catches up on the next sample."""
-    row = rows[row_index]
-    time = number(row, 't')
-    index = bisect.bisect_right(times, time) - 1
-    if index < 1 or row_index + 1 >= len(rows) or time - times[index] > SOLDIER_REPAIR_SECONDS:
+def entry_repair_of(row, host_speed):
+    """Use the host stamp of the last entry applied at the drawn time, in the same clock as t.
+    A keyframe count cannot date an entry. Puppet speed can include a rapid correction blend."""
+    drawn = number(row, 't', -1.0)
+    entry = number(row, 'entry_t', -1.0)
+    if not (0.0 <= entry <= drawn and math.isfinite(drawn) and 0 <= host_speed and math.isfinite(host_speed)):
         return None
-    stopped, restart = track[index - 1], track[index]
-    if (times[index] - times[index - 1] <= SOLDIER_MAX_STEP_GAP_SECONDS
-            or view_class_of(stopped, restart) != 'unseen' or number(stopped, 'spd', -1) != 0
-            or number(row, 'spd', -1) != 0 or row.get('keyframes') != '1'):
-        return None
-    old_place = [number(stopped, axis) for axis in 'xyz']
-    if math.dist(old_place, [number(row, axis) for axis in 'xyz']) > SOLDIER_COURSE_TOLERANCE_CM:
-        return None
-    speed, tick = number(restart, 'spd'), number(restart, 'tick')
-    first_move = math.dist(old_place, [number(restart, axis) for axis in 'xyz'])
-    if tick <= THROTTLED_TICK_SECONDS or first_move > speed * tick + SOLDIER_COURSE_TOLERANCE_CM:
-        return None
-
-    following = rows[row_index + 1]
-    next_time = number(following, 't')
-    sample_seconds = 0.2  # TRACK logs five times a second.
-    if (following.get('driven') != '1' or following.get('has_t') != '1' or number(following, 'keyframes') <= 1
-            or not time < next_time <= times[index] + SOLDIER_REPAIR_SECONDS + sample_seconds):
-        return None
-    recovered = host_track_at(track, times, next_time)
-    if recovered is None or math.dist(recovered[0], [number(following, axis) for axis in 'xyz']) > SOLDIER_POSITION_P95_CM:
-        return None
-
-    due = number(restart, 'lt') - number(restart, 't') + times[index] + SOLDIER_RESEND_WAIT_SECONDS
-    for before, after in zip(why_lines, why_lines[1:]):
-        if not number(before, 'lt') < due <= number(after, 'lt'):
-            continue
-        interval = number(after, 'lt')
-        resends = number(after, 'sent_resend_moving') - number(before, 'sent_resend_moving')
-        if used_resends[interval] >= resends:
-            return None
-        used_resends[interval] += 1
-        # Only the host moved. Charge at most one measured first step and the unhidden resend wait.
-        wait = SOLDIER_REPAIR_SECONDS - SOLDIER_BLEND_SECONDS
-        return times[index], first_move + speed * wait + SOLDIER_COURSE_TOLERANCE_CM
-    return None
+    # TRACK prints both stamps to four decimals. Keep equality at the travel limit inclusive.
+    age = min(round(drawn - entry, 4), SOLDIER_RESEND_WAIT_SECONDS + SOLDIER_LINE_AND_FRAME_SECONDS)
+    return entry, SOLDIER_POSITION_MAX_CM + host_speed * age
 
 
-def read_soldier_errors(spawned, host_tracks, client_tracks, judged_from, moved=None, why_lines=()):
+def read_soldier_errors(spawned, host_tracks, client_tracks, judged_from, moved=None, has_loss=False):
     start_of_squad = {squad.get('squad'): max(number(squad, 'lt') + SOLDIER_SETTLE_SECONDS, judged_from)
                       for squad in spawned}
     errors = SoldierErrors()
-    used_resends = defaultdict(int)
     for key, rows in client_tracks.items():
         squad_id = key.split(':')[1]
         if squad_id not in start_of_squad:
             continue
         track, times = steps_of(host_tracks.get(key, []))
-        for row_index, row in enumerate(rows):
+        for row in rows:
             if number(row, 'lt') < start_of_squad[squad_id]:
                 continue
             if row.get('driven') != '1' or row.get('has_t') != '1':
@@ -330,11 +305,7 @@ def read_soldier_errors(spawned, host_tracks, client_tracks, judged_from, moved=
             if get_is_settling(number(row, 'lt'), moved):
                 errors.add_entering(squad_id, host, row)
                 continue
-            if (why_lines and host[5] == 'unseen' and host[3] and host[6] is None
-                    and math.dist(host[0], [number(row, axis) for axis in 'xyz']) > SOLDIER_POSITION_MAX_CM):
-                repair = restart_repair_of(track, times, rows, row_index, why_lines, used_resends)
-                host = (*host[:6], repair)
-            errors.add(squad_id, host, row, key)
+            errors.add(squad_id, host, row, key, has_loss)
     return errors
 
 
@@ -349,10 +320,11 @@ def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines, wh
     placed = camera_placed_time(camera_lines)
     if placed is None:
         return False, 'the client did not put its camera above a squad (no SQUADCAMERA placed line): no soldier is in its view'
-    lost = (int(number(state_lines[-1], 'settled_sent') - number(state_lines[-1], 'settled_acked'))
-            if state_lines else 0)
+    state = state_lines[-1] if state_lines else {}
+    sent, acked = (number(state, name, -1.0) for name in ('settled_sent', 'settled_acked'))
+    lost = int(sent - acked) if 0 <= acked <= sent and sent.is_integer() and acked.is_integer() else 0
     found = read_soldier_errors(spawned, host_tracks, client_tracks, placed + VIEW_SETTLE_SECONDS,
-                                camera_moved_time(camera_lines), why_lines if lost > 0 else ())
+                                camera_moved_time(camera_lines), has_loss=lost > 0)
     marching = [squad.get('squad') for squad in spawned if squad.get('marches') == '1']
     starved = [squad_id for squad_id in marching
                if len(found.seen[squad_id]) + len(found.unseen_known[squad_id]) < SOLDIER_MIN_SAMPLES_PER_SQUAD]
@@ -385,6 +357,7 @@ def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines, wh
                f'over_their_bound={over_bound} | late_repairs={len(found.unseen_late)} their_rows={len(late_rows)} '
                f'their_max={max((error for error, _ in late_rows), default=0.0):.1f}cm '
                f'their_bound={max((bound for _, bound in late_rows), default=0.0):.0f}cm over_it={late_over} '
+               f'missing_or_invalid_entry_t={found.missing_entry_times} '
                f'host_resends_of_moving_soldiers={resends} host_batches_lost={lost} allowed={allowed_late} | rows_between_in_and_out_of_view={found.edge} (judged by state_soldier_enters_view_cm) '
                f'rows_without_views={found.unknown} ({100.0 * unknown_share:.1f}%) '
                f'yaw_p95={percentile(found.yaw_errors, 0.95):.1f}deg yaw_max={max(found.yaw_errors, default=0.0):.1f}deg (yaw not judged) '
@@ -402,9 +375,10 @@ def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines, wh
                f'{SOLDIER_MIN_SAMPLES_PER_SQUAD} in-view or known-course rows or more of every marching squad; no row of a puppet that was not '
                f'put in place from keyframes; course change rows in no view each within twice the way of their step '
                f'plus {SOLDIER_COURSE_TOLERANCE_CM:.0f} cm; a late repair is the rows of a soldier in no view '
-               f'further off than {SOLDIER_POSITION_MAX_CM:.0f} cm within {SOLDIER_REPAIR_SECONDS:.2f} s of the end of '
-               f'a course change step or a restart after a long stop with a nearby moving resend and recovery by '
-               f'the next sample. No more repairs than the host lost batches and sent entries of '
+               f'further off than {SOLDIER_POSITION_MAX_CM:.0f} cm on a known course with recorded loss, grouped by '
+               f'entry_t. Each limit is {SOLDIER_POSITION_MAX_CM:.0f} cm plus host speed times t minus entry_t, '
+               f'capped at {SOLDIER_RESEND_WAIT_SECONDS + SOLDIER_LINE_AND_FRAME_SECONDS:.2f} s of travel. '
+               f'No more repairs than the host lost batches and sent entries of '
                f'moving soldiers again, each row within its bound; rows without views at most '
                f'{100.0 * VIEW_MAX_UNKNOWN_SHARE:.0f}%)')
     failures = [f'squad={squad_id} qualifying_rows={len(found.seen[squad_id]) + len(found.unseen_known[squad_id])}'
@@ -418,6 +392,7 @@ def judge_soldier_position(spawned, host_tracks, client_tracks, camera_lines, wh
         (worst <= SOLDIER_POSITION_MAX_CM, f'in_no_view_max_cm>{SOLDIER_POSITION_MAX_CM:g}'),
         (over_bound == 0, f'course_changes_over_bound={over_bound}>0'),
         (unknown_share <= VIEW_MAX_UNKNOWN_SHARE, f'rows_without_views_share>{VIEW_MAX_UNKNOWN_SHARE:.0%}'),
+        (not found.over_travel_cap, f'over_travel_cap={len(found.over_travel_cap)} {",".join(found.over_travel_cap[:5])}'),
         (late_over == 0, f'late_rows_over_bound={late_over}>0'),
         (len(found.unseen_late) <= allowed_late, f'late_repairs={len(found.unseen_late)}>{allowed_late}'),
     )

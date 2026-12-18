@@ -40,6 +40,13 @@ class UHullWeaponComponent : public UActorComponent, public IWeaponOwner
 	GENERATED_BODY()
 
 public:
+	int32 NetCopy_ReadAim(TArrayView<uint8> Out) const;
+	void NetCopy_ApplyAim(TConstArrayView<uint8> Bytes, float Late);
+
+private:
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetAimActor;
+public:
 	UHullWeaponComponent();
 
 	void SetOwningPlayer(const int32 PlayerIndex);
@@ -88,6 +95,7 @@ public:
 
 protected:
 	// Called when the game starts
+	bool bM_NetHullWeaponComponentClient = false;
 	virtual void BeginPlay() override;
 
 	// ---- Begin Override IWeaponOwner ----

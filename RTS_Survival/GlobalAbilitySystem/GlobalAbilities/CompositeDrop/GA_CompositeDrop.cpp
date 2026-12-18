@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_CompositeDrop.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/CompositeDrop/GA_CompositeDrop.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "TimerManager.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
@@ -16,11 +17,19 @@ namespace CompositeDropConstants
 
 void UGA_CompositeDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StartRun(TargetLocation, false, TargetLocation, TargetLocation);
 }
 
 void UGA_CompositeDrop::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StartRun((LineStart + LineEnd) * 0.5f, true, LineStart, LineEnd);
 }
 
@@ -57,6 +66,10 @@ TArray<UGlobalAbility*> UGA_CompositeDrop::GetRunningChildren() const
 void UGA_CompositeDrop::StartRun(const FVector& Target, const bool bIsStrip, const FVector& LineStart,
                                  const FVector& LineEnd)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 	if (not GetIsValidGlobalAbilityManager())
 	{

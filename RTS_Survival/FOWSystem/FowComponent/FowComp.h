@@ -86,6 +86,11 @@ public:
      * Removes the component from the Fog of War manager's lists and stops any pending timers.
      */
     void StopFowParticipation();
+    void StopForRetirement()
+    {
+        bM_Retired = true;
+        StopFowParticipation();
+    }
 
     /**
      * @brief Gets the vision radius of the component.
@@ -150,6 +155,7 @@ protected:
     float VisionRadius;
 
 private:
+    bool bM_Retired = false;
 	void BeginPlay_InitMiniMapIconSettings();
 
 	void UpdateMiniMapIconSettingsFromOwnerRTSComponent();

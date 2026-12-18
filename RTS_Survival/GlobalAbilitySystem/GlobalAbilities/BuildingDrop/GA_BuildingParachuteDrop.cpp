@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_BuildingParachuteDrop.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/BuildingDrop/GA_BuildingParachuteDrop.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "TimerManager.h"
 #include "Engine/AssetManager.h"
@@ -22,6 +23,10 @@ namespace BuildingParachuteDropConstants
 
 void UGA_BuildingParachuteDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 	if (not GetIsValidGlobalAbilityManager())
 	{
@@ -302,6 +307,10 @@ void UGA_BuildingParachuteDrop::SetExpansionAirborne(ABuildingExpansion& Expansi
 		}
 	}
 	if (bAirborne)
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(Expansion))
 	{
 		return;
 	}

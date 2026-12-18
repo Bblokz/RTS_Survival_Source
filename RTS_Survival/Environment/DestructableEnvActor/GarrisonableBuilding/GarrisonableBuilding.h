@@ -66,6 +66,7 @@ protected:
     		AActor* DamageCauser) override final;
 
         virtual void OnUnitDies(const ERTSDeathType DeathType) override;
+	virtual void NetCopy_PrepareDeath() override;
 
 	
 	// Contains Health and primitive armor values.

@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
-#include "PlayerTechManager.h"
+#include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/World.h"
@@ -243,8 +244,11 @@ void UPlayerTechManager::NotifyResearchTechnologyAbilityComps(const ETechnology 
 
 		if (not bHasPlayedCustomAnnouncerVoiceLine)
 		{
-			bHasPlayedCustomAnnouncerVoiceLine =
-				ResearchTechnologyAbilityComp->TryPlayCompletedAnnouncerVoiceLine(Tech);
+			const bool bRouted = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+				&& ResearchTechnologyAbilityComp->GetTechnology() == Tech
+				&& RTSNoticeRouting::RouteResearch(*this, ResearchTechnologyAbilityComp->GetOwner(), uint8(Tech));
+			bHasPlayedCustomAnnouncerVoiceLine = bRouted || (ResearchTechnologyAbilityComp->GetTechnology() == Tech
+				&& ResearchTechnologyAbilityComp->TryPlayCompletedAnnouncerVoiceLine(Tech));
 		}
 
 		ResearchTechnologyAbilityComp->AccountForResearchedTechnology(Tech);

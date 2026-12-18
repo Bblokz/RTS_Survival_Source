@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "BuriedVehicleSite.h"
+#include "RTS_Survival/Environment/BuriedVehicle/BuriedVehicleSite.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/WidgetComponent.h"
@@ -152,6 +153,10 @@ void ABuriedVehicleSite::OnUnitDies(const ERTSDeathType DeathType)
 float ABuriedVehicleSite::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent,
                                      AController* EventInstigator, AActor* DamageCauser)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 1.f;
+	}
 	if (not bCanBeDestroyedByDamage)
 	{
 		return 0.f;

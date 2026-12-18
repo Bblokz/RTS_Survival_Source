@@ -1,4 +1,5 @@
-#include "VTOLDropshipAircraft.h"
+#include "RTS_Survival/Units/Aircraft/VTOLDropship/VTOLDropshipAircraft.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -175,6 +176,10 @@ void AVTOLDropshipAircraft::TerminateMoveCommand()
 
 void AVTOLDropshipAircraft::ExecuteAttackCommand(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ForceNeverSelectable();
 }
 

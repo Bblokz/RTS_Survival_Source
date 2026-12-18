@@ -10,7 +10,7 @@
 #include "RTS_Survival/Units/Tanks/FRTSOverlapEvasion/RTSOverlapEvasionComponent.h"
 #include "RTS_Survival/Units/Tanks/VehicleAvoidance/RTSAlliedVehiclePassage.h"
 #include "RTS_Survival/Units/Tanks/VehicleAI/Utils/VehicleAIInterface.h"
-#include "TrackPhysicsMovementComp/TrackPhysicsMovement.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackPhysicsMovementComp/TrackPhysicsMovement.h"
 #include "TrackedTankMaster.generated.h"
 
 class UTankTargetAcquisition;
@@ -62,6 +62,12 @@ class RTS_SURVIVAL_API ATrackedTankMaster : public ATankMaster, public IVehicleA
 	GENERATED_BODY()
 
 public:
+	void NetCopy_ApplyRank(int32 Level, EVeterancyIconSet Icons, bool bPromoted);
+	uint8 NetCopy_ReadDigIn() const
+	{
+		return M_NetDigInPhase;
+	}
+	void NetCopy_ApplyDigIn(uint8 Phase);
 	ATrackedTankMaster(const FObjectInitializer& ObjectInitializer);
 	TObjectPtr<UDigInComponent> GetDigInComponent() const { return M_DigInComponent; }
 	
@@ -140,8 +146,10 @@ public:
 protected:
 	virtual void PostInitializeComponents() override;
 
+	bool bM_NetTrackedTankMasterClient = false;
 	virtual void BeginPlay() override;
 	virtual void BeginDestroy() override;
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	virtual void UnitDies(const ERTSDeathType DeathType) override;
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -295,6 +303,8 @@ protected:
 	USkeletalMeshComponent* ChassisMesh;
 
 private:
+	uint8 M_NetDigInPhase = 0;
+	void PlayDigInCompletedLine();
 	FTimerHandle M_OnSpawnedSelectionTimerHandle;
 
 	// Solid box around the hull that keeps other vehicles out; welded to the chassis, so it moves as one body.

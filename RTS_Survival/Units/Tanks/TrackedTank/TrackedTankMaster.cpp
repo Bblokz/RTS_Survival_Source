@@ -1,9 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 
-
-#include "TrackedTankMaster.h"
-
-#include "TrackedAnimationInstance.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackedAnimationInstance.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
@@ -16,7 +14,7 @@
 #include "Sound/SoundBase.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "TimerManager.h"
-#include "PathFollowingComponent/TrackPathFollowingComponent.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/PathFollowingComponent/TrackPathFollowingComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SpatialVoiceLinePlayer.h"
 #include "RTS_Survival/Buildings/EnergyComponent/TankEnergyComponent.h"
@@ -32,7 +30,6 @@
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
-
 
 FName ATrackedTankMaster::TrackPhysicsMovementName(TEXT("TrackPhysicsCalcMovement"));
 
@@ -81,7 +78,6 @@ namespace TrackedRotateTowards
 	constexpr float FreeingThrottle = 0.12f;
 	constexpr float SecondsBetweenDisplacements = 3.0f;
 }
-
 
 ATrackedTankMaster::ATrackedTankMaster(const FObjectInitializer& ObjectInitializer)
 	: ATankMaster(ObjectInitializer), TankAnimationBP(nullptr), ChassisMesh(NULL)
@@ -236,10 +232,11 @@ void ATrackedTankMaster::PostInitializeComponents()
 
 void ATrackedTankMaster::BeginPlay()
 {
+	bM_NetTrackedTankMasterClient = FRTSNetRole::GetIsConnectedClient(*this);
 	Super::BeginPlay();
 	// Needs the proper Owning player to set which is why we cannot do this in post initialize components!
 	BeginPlay_SetupExperienceComponent();
-	if (ensure(GetIsValidTargetAcquisition()))
+	if (not FRTSNetRole::GetIsConnectedClient(*this) && ensure(GetIsValidTargetAcquisition()))
 	{
 		M_TargetAcquisition->ActivateAcquisition();
 	}
@@ -260,6 +257,10 @@ void ATrackedTankMaster::BeginDestroy()
 
 void ATrackedTankMaster::UnitDies(const ERTSDeathType DeathType)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (GetIsValidDigInComponent())
 	{
 		M_DigInComponent->OnOwningUnitDeath();
@@ -1024,6 +1025,10 @@ bool ATrackedTankMaster::GetCanStartAttackMoveEngagement() const
 
 void ATrackedTankMaster::ExecuteAttackCommand(AActor* Target)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// Set turrets to engage target.
 	Super::ExecuteAttackCommand(Target);
 }
@@ -1284,14 +1289,7 @@ void ATrackedTankMaster::TerminateBreakCover()
 	// cover is broken and unit is movable; no state to clean up.
 }
 
-void ATrackedTankMaster::ExecuteFireRockets()
-{
-	if (IsValid(M_AttachedRockets))
-	{
-		M_AttachedRockets->ExecuteFireAllRockets();
-	}
-}
-
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster_ExecuteFireRockets.inl"
 void ATrackedTankMaster::TerminateFireRockets()
 {
 	if (IsValid(M_AttachedRockets))
@@ -1315,6 +1313,7 @@ void ATrackedTankMaster::TerminateCancelFireRockets()
 
 void ATrackedTankMaster::OnStartDigIn()
 {
+	M_NetDigInPhase = 1;
 	// From the first spade on the hull stays put; nothing may shove it out of its position.
 	SetChassisAnchored(true);
 	if (not SwapAbility(EAbilityID::IdDigIn, EAbilityID::IdBreakCover))
@@ -1341,12 +1340,21 @@ void ATrackedTankMaster::OnStartDigIn()
 void ATrackedTankMaster::OnDigInCompleted()
 {
 	// Re-enable the mounted weapons.
-	SetTurretsToAutoEngage(true);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetTurretsToAutoEngage(true);
+	}
 	if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
 	{
 		ContactWarning->OnTankDugIn(this);
 	}
 
+	M_NetDigInPhase = 2;
+	PlayDigInCompletedLine();
+}
+
+void ATrackedTankMaster::PlayDigInCompletedLine()
+{
 	if (not GetIsValidSpatialVoiceLinePlayer())
 	{
 		return;
@@ -1365,6 +1373,7 @@ void ATrackedTankMaster::OnDigInCompleted()
 
 void ATrackedTankMaster::OnBreakCoverCompleted()
 {
+	M_NetDigInPhase = 0;
 	SetChassisAnchored(false);
 	if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
 	{
@@ -1409,7 +1418,8 @@ void ATrackedTankMaster::UpdateEngineSound() const
 		return;
 	}
 
-	const float Speed = ChassisMesh->GetBoneLinearVelocity(NAME_None).Length();
+	const float Speed = bM_NetTrackedTankMasterClient
+		? GetVelocity().Size() : ChassisMesh->GetBoneLinearVelocity(NAME_None).Length();
 	M_EngineSoundComponent->SetFloatParameter(AudioSpeedParam, Speed);
 }
 
@@ -1725,7 +1735,7 @@ void ATrackedTankMaster::OnRTSUnitSpawned_SetEnabled(const float TimeNotSelectab
 
 	for (auto EachTurret : Turrets)
 	{
-		if (CheckTurretIsValid(EachTurret))
+		if (not FRTSNetRole::GetIsConnectedClient(*this) && CheckTurretIsValid(EachTurret))
 		{
 			EachTurret->SetAutoEngageTargets(false);
 		}
@@ -1760,7 +1770,6 @@ void ATrackedTankMaster::OnRTSUnitSpawned_SetEnabled(const float TimeNotSelectab
 		                                  TimeNotSelectable, false);
 	}
 }
-
 void ATrackedTankMaster::OnRTSUnitSpawned_SetDisabled()
 {
 	this->SetActorHiddenInGame(true);
@@ -1783,7 +1792,6 @@ void ATrackedTankMaster::OnRTSUnitSpawned_SetDisabled()
 	}
 	BP_OnRTSUnitSpawned(true);
 }
-
 void ATrackedTankMaster::CheckFootPrintForOverlaps() const
 {
 	if (EnsureRTSOverlapEvasionComponent())
@@ -1791,41 +1799,30 @@ void ATrackedTankMaster::CheckFootPrintForOverlaps() const
 		RTSOverlapEvasionComponent->CheckFootprintForOverlaps();
 	}
 }
-
 /*
 * STEER WITH ANGULAR VELOCITY
 * 	float OutLeftTrack = 0.f;
 	float OutRightTrack = 0.f;
-
 	UVehicleAIFunctionLibrary::ConvertToTankSteering(m_Steering, m_Throttle, m_TurnInPlaceThreshold, m_NormalTurnMultiplier, OutLeftTrack, OutRightTrack);
-
 	float DesiredYawRate = (OutRightTrack - OutLeftTrack) * m_ThrottleMultiplier;
-
 	// Clamp the DesiredYawRate within a certain range
 	float MaxYawRate = 10.f; // Adjust this value to control the maximum angular momentum
 	DesiredYawRate = FMath::Clamp(DesiredYawRate, -MaxYawRate, MaxYawRate);
-
 	FVector ForwardVector = m_TankMesh->GetForwardVector();
 	FVector TankVelocity = (OutLeftTrack + OutRightTrack) * 0.5f * m_ThrottleMultiplier * ForwardVector;
-
 	if (m_Break > 0)
 	{
 		TankVelocity *= (1 - m_Break);
 	}
-
 	m_TankMesh->SetPhysicsLinearVelocity(TankVelocity, true);
-
 	// Get the current angular velocity
 	FVector CurrentAngularVelocity = m_TankMesh->GetPhysicsAngularVelocityInDegrees();
 	FVector TargetAngularVelocity = FVector(0, 0, DesiredYawRate);
-
 	// Smoothly dampen the angular momentum as the m_Steering value approaches zero
 	float DampingFactor = 5.f; // Adjust this value to control the rate at which the angular momentum dampens
 	FVector NewAngularVelocity = FMath::Lerp(CurrentAngularVelocity, TargetAngularVelocity, DeltaSeconds * DampingFactor);
-
 	m_TankMesh->SetPhysicsAngularVelocityInDegrees(NewAngularVelocity, false);
  */
-
 // struct item
 // {
 // 	const int index;

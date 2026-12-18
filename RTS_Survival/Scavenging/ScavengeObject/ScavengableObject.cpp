@@ -1,7 +1,7 @@
 ﻿#include "ScavengableObject.h"
+#include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSubsystem.h"
-
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -21,14 +21,12 @@
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
-
 AScavengeableObject::AScavengeableObject(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 }
-
 void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> ScavengingSquadController,
                                              const float ScavengeDuration)
 {
@@ -46,7 +44,6 @@ void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> 
 		// Timer is already active, do nothing
 		return;
 	}
-
 	// Save the scavenging squad
 	M_ScavengingSquad = ScavengingSquadController;
 	M_ScavengingPlayer = FRTSPlayers::GetOwningPlayerOfActor(ScavengingSquadController.Get());
@@ -55,7 +52,6 @@ void AScavengeableObject::StartScavengeTimer(const TObjectPtr<ASquadController> 
 		                                    : 1.f;
 	StartScavengeTimerAndProgressBar(ScavengeDuration);
 }
-
 bool AScavengeableObject::StartHarvesterScavengeTimer(UHarvesterScavengeComponent* ScavengingHarvester,
                                                       const float ScavengeDuration)
 {
@@ -83,7 +79,6 @@ bool AScavengeableObject::StartHarvesterScavengeTimer(UHarvesterScavengeComponen
 	StartScavengeTimerAndProgressBar(ScavengeDuration);
 	return true;
 }
-
 void AScavengeableObject::PauseHarvesterScavenging(const UHarvesterScavengeComponent* RequestingHarvester)
 {
 	if (not bM_IsHarvesterScavenging || M_ScavengingHarvester.Get() != RequestingHarvester)
@@ -106,27 +101,26 @@ void AScavengeableObject::PauseHarvesterScavenging(const UHarvesterScavengeCompo
 		M_ProgressBarWidget->PauseProgressBar(bHideBarWhilePaused);
 	}
 }
-
 bool AScavengeableObject::GetCanHarvesterScavenge() const
 {
 	return GetCanScavenge() && not bConsumeSquadWhenFinished && not GetIsScavengedOrDestroyed();
 }
-
 void AScavengeableObject::StartScavengeTimerAndProgressBar(const float ScavengeDuration)
 {
 	// Calculate remaining scavenge time
 	if (M_ScavengeTimeLeft <= 0.0f)
 	{
 		M_ScavengeTimeLeft = ScavengeDuration;
+		if (RTSWorldEvent::IsHost(GetWorld()))
+		{
+			M_NetDuration = ScavengeDuration;
+		}
 	}
-
 	// Start the scavenging timer
 	GetWorld()->GetTimerManager().SetTimer(M_ScavengeTimerHandle, this, &AScavengeableObject::OnScavengingComplete,
 	                                       M_ScavengeTimeLeft, false);
-
 	// Record the start time
 	M_ScavengeStartTime = GetWorld()->GetTimeSeconds();
-
 	// Start the progress bar
 	if (EnsureIsValidProgressBarWidget())
 	{
@@ -135,7 +129,6 @@ void AScavengeableObject::StartScavengeTimerAndProgressBar(const float ScavengeD
 		M_ProgressBarWidget->StartProgressBar(M_ScavengeTimeLeft);
 	}
 }
-
 void AScavengeableObject::PauseScavenging(const TObjectPtr<ASquadController>& RequestingSquadController)
 {
 	if (not GetWorld())
@@ -147,7 +140,6 @@ void AScavengeableObject::PauseScavenging(const TObjectPtr<ASquadController>& Re
 	{
 		return;
 	}
-
 	// Only the active scavenging squad may pause.
 	if (not EnsureRequestingSquadIsActiveScavenger(RequestingSquadController))
 	{
@@ -158,7 +150,6 @@ void AScavengeableObject::PauseScavenging(const TObjectPtr<ASquadController>& Re
 			"\n Requesting: " + Requester + "\n Object: " + GetName());
 		return;
 	}
-
 	// If object is dead or no timer is running, nothing to pause.
 	if (not IsUnitAlive() || not GetWorld()->GetTimerManager().IsTimerActive(M_ScavengeTimerHandle))
 	{
@@ -169,13 +160,10 @@ void AScavengeableObject::PauseScavenging(const TObjectPtr<ASquadController>& Re
 	{
 		// Calculate the remaining time
 		M_ScavengeTimeLeft -= (GetWorld()->GetTimeSeconds() - M_ScavengeStartTime);
-
 		GetWorld()->GetTimerManager().ClearTimer(M_ScavengeTimerHandle);
 	}
-
 	// Re-enable the scavengeable object
 	SetIsScavengeEnabled(true);
-
 	// Pause the progress bar
 	if (IsValid(M_ProgressBarWidget))
 	{
@@ -240,6 +228,10 @@ bool AScavengeableObject::EnsureRequestingSquadIsActiveScavenger(
 
 void AScavengeableObject::OnScavengingComplete()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (bM_IsHarvesterScavenging)
 	{
 		HandleScavengeCompletionForHarvester();
@@ -269,7 +261,11 @@ void AScavengeableObject::OnScavengingComplete()
 
 	// The widget lists what a player received; an AI or neutral scavenger received nothing.
 	const int32 RewardPlayer = M_ScavengingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ScavengingPlayer;
-	if (FRTSPlayerStates::HasPlayerState(this, RewardPlayer))
+	if (RTSWorldEvent::IsHost(GetWorld()) && not FRTSPlayerStates::IsLocalPlayer(this, RewardPlayer))
+	{
+		NetNoteReward(RewardPlayer);
+	}
+	else if (FRTSPlayerStates::HasPlayerState(this, RewardPlayer))
 	{
 		AsyncLoadAndCreateRewardWidget();
 	}
@@ -489,6 +485,10 @@ FString AScavengeableObject::GetRewardText()
 
 void AScavengeableObject::RandomRewardPlayer()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	// The reward belongs to the player whose unit scavenged.
 	const int32 RewardPlayer = M_ScavengingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ScavengingPlayer;
 	if (not FRTSPlayerStates::HasPlayerState(this, RewardPlayer))
@@ -555,7 +555,7 @@ void AScavengeableObject::RandomRewardPlayer()
 			RTSFunctionLibrary::PrintString("-----------------------------\n", FColor::White);
 		}
 	}
-	if (bDidGetAnyReward)
+	if (bDidGetAnyReward && FRTSPlayerStates::IsLocalPlayer(this, RewardPlayer))
 	{
 		PlayRewardSound();
 	}

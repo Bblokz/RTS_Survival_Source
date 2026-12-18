@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
 #include "EmbeddedTurretMountComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EmbeddedGrenadeLauncherTurret.h"
 
@@ -305,7 +306,10 @@ void UEmbeddedTurretMountComponent::RegisterTurretWithOwner(ACPPTurretsMaster* T
 		RTSFunctionLibrary::ReportError("UEmbeddedTurretMountComponent: owner " + GetNameSafe(Owner)
 			+ " is neither a tank nor a building expansion; its turret cannot be commanded.");
 	}
-	Turret->SetAutoEngageTargets(false);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		Turret->SetAutoEngageTargets(false);
+	}
 }
 
 bool UEmbeddedTurretMountComponent::GetIsTurretWithoutMount(const ACPPTurretsMaster* Turret) const

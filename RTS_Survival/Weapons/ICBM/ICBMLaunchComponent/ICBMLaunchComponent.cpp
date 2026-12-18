@@ -1,4 +1,6 @@
-#include "ICBMLaunchComponent.h"
+#include "RTS_Survival/Weapons/ICBM/ICBMLaunchComponent/ICBMLaunchComponent.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -12,7 +14,7 @@ UICBMLaunchComponent::UICBMLaunchComponent()
 void UICBMLaunchComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	M_PendingLaunchRequest.M_TargetingData.InitTargetStruct(1);
+	M_PendingLaunchRequest.M_TargetingData.InitTargetStruct(1, GetWorld());
 }
 
 void UICBMLaunchComponent::InitICBMComp(UMeshComponent* MeshComponent)
@@ -74,12 +76,16 @@ void UICBMLaunchComponent::InitICBMComp(UMeshComponent* MeshComponent)
 	}
 
 	M_OwningPlayer = M_OwningRTSComponent->GetOwningPlayer();
-	M_PendingLaunchRequest.M_TargetingData.InitTargetStruct(M_OwningPlayer);
+	M_PendingLaunchRequest.M_TargetingData.InitTargetStruct(M_OwningPlayer, GetWorld());
 	StartReloadingICBMs();
 }
 
 void UICBMLaunchComponent::LaunchICBMsAtLocation(const int32 AmountToLaunch, const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (AmountToLaunch <= 0)
 	{
 		return;
@@ -92,6 +98,10 @@ void UICBMLaunchComponent::LaunchICBMsAtLocation(const int32 AmountToLaunch, con
 
 void UICBMLaunchComponent::LaunchICBMsAtActor(const int32 AmountToLaunch, AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (AmountToLaunch <= 0)
 	{
 		return;
@@ -109,6 +119,10 @@ void UICBMLaunchComponent::LaunchICBMsAtActor(const int32 AmountToLaunch, AActor
 
 void UICBMLaunchComponent::OnICBMReachedLaunchReady(AICBMActor* Rocket)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not IsValid(Rocket))
 	{
 		return;
@@ -118,6 +132,10 @@ void UICBMLaunchComponent::OnICBMReachedLaunchReady(AICBMActor* Rocket)
 
 void UICBMLaunchComponent::StartReloadingICBMs()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	for (int32 SocketIndex = 0; SocketIndex < M_SocketStates.Num(); ++SocketIndex)
 	{
 		BeginReloadForSocket(SocketIndex);
@@ -126,6 +144,10 @@ void UICBMLaunchComponent::StartReloadingICBMs()
 
 void UICBMLaunchComponent::BeginReloadForSocket(const int32 SocketIndex)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	if (not M_SocketStates.IsValidIndex(SocketIndex))
 	{
 		return;
@@ -229,6 +251,10 @@ AICBMActor* UICBMLaunchComponent::SpawnRocketAtSocket(const int32 SocketIndex) c
 
 bool UICBMLaunchComponent::TryConsumePendingLaunches()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return false;
+	}
 	if (M_PendingLaunchRequest.M_RemainingRocketsToLaunch <= 0)
 	{
 		return false;
@@ -241,6 +267,10 @@ bool UICBMLaunchComponent::TryConsumePendingLaunches()
 
 int32 UICBMLaunchComponent::LaunchReadyRockets(const int32 DesiredAmount)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return 0;
+	}
 	if (DesiredAmount <= 0)
 	{
 		return 0;
@@ -277,6 +307,10 @@ int32 UICBMLaunchComponent::LaunchReadyRockets(const int32 DesiredAmount)
 
 void UICBMLaunchComponent::RegisterPendingLaunch(const int32 RemainingAmountToLaunch)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_PendingLaunchRequest.M_RemainingRocketsToLaunch = FMath::Max(0, RemainingAmountToLaunch);
 }
 
@@ -306,4 +340,70 @@ bool UICBMLaunchComponent::GetIsValidOwningRTSComponent() const
 		"GetIsValidOwningRTSComponent",
 		this);
 	return false;
+}
+
+AICBMActor* UICBMLaunchComponent::NetCopy_Fire(const FRTSNetShellLaunch& Launch, const float Late)
+{
+	const int32 Index = Launch.Weapon;
+	if (not M_SocketStates.IsValidIndex(Index) || not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return nullptr;
+	}
+	AICBMActor* Rocket = M_SocketStates[Index].M_Rocket;
+	M_SocketStates[Index].M_Rocket = nullptr;
+	if (not IsValid(Rocket))
+	{
+		Rocket = SpawnRocketAtSocket(Index);
+	}
+	if (IsValid(Rocket))
+	{
+		Rocket->InitICBMActor(this, Index, M_OwningPlayer);
+		Rocket->NetCopy_Launch(Launch, nullptr, Late);
+	}
+	return Rocket;
+}
+
+uint16 UICBMLaunchComponent::NetCopy_ReadSockets() const
+{
+	uint16 Mask = 0;
+	constexpr int32 SocketBits = 15;
+	for (int32 Index = 0; Index < FMath::Min(SocketBits, M_SocketStates.Num()); ++Index)
+	{
+		if (IsValid(M_SocketStates[Index].M_Rocket))
+		{
+			Mask |= 1 << Index;
+		}
+	}
+	return Mask;
+}
+
+void UICBMLaunchComponent::NetCopy_ApplySockets(const uint16 Mask)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || not GetIsValidOwnerMeshComponent())
+	{
+		return;
+	}
+	constexpr int32 SocketBits = 15;
+	for (int32 Index = 0; Index < FMath::Min(SocketBits, M_SocketStates.Num()); ++Index)
+	{
+		AICBMActor* Rocket = M_SocketStates[Index].M_Rocket;
+		const bool bPresent = (Mask & (1 << Index)) != 0;
+		if (IsValid(Rocket) == bPresent)
+		{
+			continue;
+		}
+		if (not bPresent)
+		{
+			M_SocketStates[Index].M_Rocket = nullptr;
+			Rocket->Destroy();
+			continue;
+		}
+		Rocket = SpawnRocketAtSocket(Index);
+		if (IsValid(Rocket) && M_SocketStates.IsValidIndex(Index))
+		{
+			M_SocketStates[Index].M_Rocket = Rocket;
+			Rocket->InitICBMActor(this, Index, M_OwningPlayer);
+			Rocket->SetActorLocation(M_OwnerMeshComponent->GetSocketLocation(M_SocketStates[Index].SocketName));
+		}
+	}
 }

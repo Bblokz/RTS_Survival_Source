@@ -1,6 +1,5 @@
 """The checks of the scale drive of the net smoke test (-NetSmokeDriveScale, run_net_smoke.ps1 -DriveScale), and
 what a run's packet emulation (-PktLoss= and its kin) lets the other checks tolerate.
-
 Called by compare_net_smoke.py; reads the SCALEDRIVE, SCALECAMERA, SCALE, SCHED, COST and STRACK lines both
 sides logged (RTSNetSmokeScaleLines.h) and writes STATE_CHECK lines:
   state_scale_bytes             what the host sends a client with ~360 units on the move, against the D21 caps
@@ -12,7 +11,6 @@ sides logged (RTSNetSmokeScaleLines.h) and writes STATE_CHECK lines:
                                 shared out evenly, units on the client's screen first
 Every bound is made here from the run's own numbers (units, budget, speeds, emulation) and written into the line.
 """
-
 import bisect
 import math
 import os
@@ -61,7 +59,6 @@ UNSEEN_GRACE_SECONDS = 0.5
 MAX_UNSEEN_GRACE_SECONDS = 2.0
 # A soldier the host moves in steps: two steps further apart than this are no walk from one to the other.
 MAX_STEP_GAP_SECONDS = 0.8
-
 def unseen_grace_seconds(sched):
     """The longest grace the host used in the judged seconds."""
     logged = [number(row, 'unseen_grace_ms') / 1000.0 for row in sched if 'unseen_grace_ms' in row]
@@ -642,6 +639,9 @@ def judge_degradation(sched, march_scale):
     return passed, details
 
 def write_scale_checks(sides, out, directory):
+    if sides['host'].get('FIGHT_TOTAL') or sides['client'].get('FIGHT_VIEW'):
+        out.append('== Fight drive uses ev_fight combat positions, wire, movement and net costs')
+        return
     drive = sides['host']['SCALEDRIVE']
     out.append('')
     if not drive:

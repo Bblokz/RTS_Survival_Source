@@ -1,4 +1,6 @@
-#include "AAircraftMaster.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/Units/Aircraft/AircaftHelpers/FRTSAircraftHelpers.h"
@@ -43,7 +45,7 @@
 
 const float VerticalTextAircraftZOffset = 150.f;
 
-namespace
+namespace AAircraftMasterFilePrivate
 {
 	constexpr float LandedAircraftVisionRadiusMultiplier = 0.2f;
 
@@ -182,6 +184,10 @@ void AAircraftMaster::BeginPlay()
 	BeginPlay_SetupWeaponHitCollision();
 	// The player's aircraft show the team colour on their red paint (MF_TeamColor_MaskGlaze); others stay as authored.
 	FRTS_TeamColor::ApplyPlayerTeamColorToActor(this);
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	BeginPlay_InitTerrainFollow();
 	if (ensure(GetIsValidTargetAcquisition()))
 	{
@@ -226,11 +232,12 @@ void AAircraftMaster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AAircraftMaster::UnitDies(const ERTSDeathType DeathType)
 {
 	// Not the parent's: it destroys the actor at once, the wreck has yet to fall.
-	if (not IsUnitAlive())
+	if (not IsUnitAlive() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
 	SetUnitDying();
+	StopNetworkPawnParticipation();
 	// Before the movement stops below: the wreck falls on with the speed the aircraft had.
 	const FVector VelocityAtDeath = GetVelocity();
 	if (GetIsValidRTSComponent())
@@ -247,7 +254,9 @@ void AAircraftMaster::UnitDies(const ERTSDeathType DeathType)
 	OnUnitDies.Broadcast();
 	if (not GetIsValidDeathComponent())
 	{
-		Destroy();
+		FRTSNetDeathLook Look;
+		FRTSNetEventNotes::NoteDeath(*this, Look);
+		FRTSNetEventNotes::DestroyOrLinger(*this);
 		return;
 	}
 	M_DeathComponent->StartDeath(VelocityAtDeath);
@@ -407,6 +416,11 @@ void AAircraftMaster::Tick(float DeltaTime)
 	}
 	if (not M_AnimInstAircraft || not M_AircraftMovement)
 	{
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_AnimInstAircraft->UpdateAnim(GetActorRotation(), GetVelocity().Size());
 		return;
 	}
 	Tick_ProjectDecalToLandscape(DeltaTime);
@@ -574,6 +588,10 @@ void AAircraftMaster::TerminateMoveCommand()
 
 void AAircraftMaster::ExecuteAttackCommand(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_AttackPlansWithoutDive = 0;
 	// A shot-down aircraft takes no more orders; its death component flies the wreck.
 	if (not IsUnitAlive())
@@ -601,6 +619,10 @@ void AAircraftMaster::ExecuteAttackCommand(AActor* TargetActor)
 
 void AAircraftMaster::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_AttackPlansWithoutDive = 0;
 	// A shot-down aircraft takes no more orders; its death component flies the wreck.
 	if (not IsUnitAlive())
@@ -1110,6 +1132,7 @@ void AAircraftMaster::StartVerticalLanding()
 	SetActorTransform(FTransform(StartRotation, StartLocation, GetActorScale3D()));
 	// Start landing animation and timed vertical descent.
 	const float LandingTime = ComputeTimeToAirborne(M_AircraftLandedData.LandedPosition.Z, GetActorLocation().Z);
+	M_NetFlightSeconds = LandingTime;
 	M_AnimInstAircraft->OnStartLanding(LandingTime);
 	// Starts the decent in the tick function.
 	UpdateLandedState(EAircraftLandingState::VerticalLanding);
@@ -1326,6 +1349,10 @@ FVector AAircraftMaster::OnMoveStartGetLocationAndRotation(
 
 void AAircraftMaster::StartAttackGround()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	FRotator StartRotation;
 	const FVector StartLocation = OnMoveStartGetLocationAndRotation(StartRotation, GetActorLocation(),
 	                                                                GetActorRotation());
@@ -1359,6 +1386,10 @@ void AAircraftMaster::IssuePostLiftOffAttackGroundAction()
 
 void AAircraftMaster::StartAttackActor()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidRTSComponent())
 	{
 		return;
@@ -1569,6 +1600,10 @@ void AAircraftMaster::Tick_IdleCircling(float DeltaTime)
 
 void AAircraftMaster::SetVtoTimer(const float TimeTillStartVto)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetWorld())
 	{
 		return;
@@ -1629,8 +1664,8 @@ void AAircraftMaster::OnVtoStart()
 
 	ReloadManager.OnAircraftTakeOff(this);
 	UpdateLandedState(EAircraftLandingState::VerticalTakeOff);
-	M_AnimInstAircraft->OnVtoStart(
-		ComputeTimeToAirborne(GetActorLocation().Z, M_AircraftLandedData.TargetAirborneHeight));
+	M_NetFlightSeconds = ComputeTimeToAirborne(GetActorLocation().Z, M_AircraftLandedData.TargetAirborneHeight);
+	M_AnimInstAircraft->OnVtoStart(M_NetFlightSeconds);
 	BP_OnVtoStart();
 }
 
@@ -1739,6 +1774,10 @@ void AAircraftMaster::Tick_AttackMove(const float DeltaTime)
 
 void AAircraftMaster::AttackMove_IssueActionForNewTargetPoint(const FAircraftPathPoint& NextPoint)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	EAirPathPointType NewPointType = NextPoint.PointType;
 	switch (NewPointType)
 	{
@@ -1801,47 +1840,7 @@ void AAircraftMaster::StopBombThrowing()
 	IssuedActionsState.bM_AreBombsActive = false;
 }
 
-void AAircraftMaster::StartWeaponFire()
-{
-	FRTSAircraftHelpers::AircraftDebug("fire weapons", FColor::Purple);
-	FireAttachedWeapons();
-	IssuedActionsState.bM_AreWeaponsActive = true;
-}
-
-void AAircraftMaster::FireAttachedWeapons() const
-{
-	if (not EnsureAircraftWeaponIsValid())
-	{
-		return;
-	}
-	if (M_AircraftAttackData.bM_IsAttackGround)
-	{
-		M_AircraftWeapon->AllWeaponsFireAtLocation(M_AircraftAttackData.TargetLocation);
-		return;
-	}
-	M_AircraftWeapon->AllWeaponsFire(M_AircraftAttackData.TargetActor);
-}
-
-void AAircraftMaster::StartBombThrowing(AActor* TargetActor)
-{
-	if (not IsValidBombComponent())
-	{
-		return;
-	}
-	M_AircraftBombComponent->StartThrowingBombs(TargetActor);
-	IssuedActionsState.bM_AreBombsActive = true;
-}
-
-void AAircraftMaster::StartBombThrowingAtLocation(const FVector& TargetLocation)
-{
-	if (not IsValidBombComponent())
-	{
-		return;
-	}
-	M_AircraftBombComponent->StartThrowingBombsAtLocation(TargetLocation);
-	IssuedActionsState.bM_AreBombsActive = true;
-}
-
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster_StartWeaponFire.inl"
 void AAircraftMaster::StopWeaponFire()
 {
 	FRTSAircraftHelpers::AircraftDebug("Stop fire", FColor::Purple);
@@ -2237,7 +2236,7 @@ float AAircraftMaster::GetVisionRadiusForCurrentLandedState() const
 {
 	if (M_LandedState == EAircraftLandingState::Landed)
 	{
-		return M_FullVisionRadius * LandedAircraftVisionRadiusMultiplier;
+		return M_FullVisionRadius * AAircraftMasterFilePrivate::LandedAircraftVisionRadiusMultiplier;
 	}
 
 	return M_FullVisionRadius;
@@ -2929,21 +2928,6 @@ void AAircraftMaster::Strafe_TickTargetFromFlightProgress()
 	}
 }
 
-void AAircraftMaster::Strafe_UpdateWeaponTargetLocation() const
-{
-	if (not IssuedActionsState.bM_AreWeaponsActive)
-	{
-		return;
-	}
-
-	if (not EnsureAircraftWeaponIsValid())
-	{
-		return;
-	}
-
-	M_AircraftWeapon->UpdateGroundTargetLocation(M_AircraftAttackData.TargetLocation);
-}
-
 FVector AAircraftMaster::Strafe_GetOrientedEndLocation(const FVector& CurrentTargetLocation) const
 {
 	FVector ForwardDirection = GetActorForwardVector();
@@ -2978,6 +2962,10 @@ FVector AAircraftMaster::Strafe_GetNextRunEndLocation() const
 
 void AAircraftMaster::Strafe_StartAttackRun()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const FVector WeaponStartLocation = M_StrafeState.NextRunStartLocation;
 	const FVector AttackRunEndLocation = Strafe_GetNextRunEndLocation();
 
@@ -3027,6 +3015,10 @@ void AAircraftMaster::Strafe_ApplyDiveProfileAboveGround(const float RunGroundZ)
 
 void AAircraftMaster::Strafe_OnAttackDiveStarted()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_StrafeState.bM_IsStrafing)
 	{
 		return;
@@ -3055,6 +3047,10 @@ void AAircraftMaster::Strafe_OnDiveRecoveryStarted()
 
 void AAircraftMaster::Strafe_PrepareNextAttackRun()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_StrafeState.bM_IsStrafing)
 	{
 		return;
@@ -3224,6 +3220,10 @@ void AAircraftMaster::CarpetBombing(
 	const FVector& EndCarpetLocation,
 	const FVector& RetreatLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StopBombThrowing();
 	Strafe_StopAndRestoreSettings();
 	DrawDebugSphere(GetWorld(), StartCarpetLocation, 1000, 16, FColor::Red, false, 30, 1, 1);
@@ -3331,20 +3331,6 @@ void AAircraftMaster::CarpetBombing_HandleCompletedRunToStart()
 	}
 
 	CarpetBombing_StartRunToEnd();
-}
-
-void AAircraftMaster::CarpetBombing_UpdateBombTargetLocation() const
-{
-	const bool bIsBombing = M_CarpetBombingState.Phase == EAircraftCarpetBombingPhase::BombingToEnd
-		|| M_CarpetBombingState.Phase == EAircraftCarpetBombingPhase::BombingToStart;
-	if (not bIsBombing || not IsValidBombComponent())
-	{
-		return;
-	}
-
-	FVector MovingBombTargetLocation = GetActorLocation();
-	MovingBombTargetLocation.Z -= M_AircraftMovementSettings.TakeOffHeight;
-	M_AircraftBombComponent->UpdateGroundTargetLocation(MovingBombTargetLocation);
 }
 
 bool AAircraftMaster::CarpetBombing_HasBombsRemaining() const
@@ -3596,17 +3582,17 @@ void AAircraftMaster::AircraftDrop_OnLanded()
 	if (M_AircraftDropRequest.bSquadsWalkOutOfCargoDoor && M_AircraftDropRequest.PayloadType ==
 		EAircraftDropPayloadType::Infantry)
 	{
-		const float LastSquadDelay = AircraftDropCargoDoor::SecondsBetweenSquads
+		const float LastSquadDelay = AAircraftMasterFilePrivate::AircraftDropCargoDoor::SecondsBetweenSquads
 			* static_cast<float>(FMath::Max(0, M_AircraftDropRequest.SquadSubtypes.Num() - 1));
 		SafeStayLandedTime = FMath::Max(SafeStayLandedTime,
-		                                LastSquadDelay + AircraftDropCargoDoor::MinLandedSecondsAfterLastSquad);
+		                                LastSquadDelay + AAircraftMasterFilePrivate::AircraftDropCargoDoor::MinLandedSecondsAfterLastSquad);
 	}
 	if (M_AircraftDropRequest.bRopeSlungPayload)
 	{
 		// The ropes are winched in before the aircraft climbs away.
 		SafeStayLandedTime = FMath::Max(SafeStayLandedTime,
 		                                CargoRopeSling::RetractSeconds
-		                                + AircraftRopeSlingFlight::MinHoverSecondsAfterRetract);
+		                                + AAircraftMasterFilePrivate::AircraftRopeSlingFlight::MinHoverSecondsAfterRetract);
 	}
 	TWeakObjectPtr<AAircraftMaster> WeakThis(this);
 	World->GetTimerManager().SetTimer(
@@ -3698,7 +3684,7 @@ void AAircraftMaster::AircraftDrop_SpawnSquadsThroughCargoDoor() const
 	for (int32 SquadIndex = 0; SquadIndex < SquadCount; ++SquadIndex)
 	{
 		const ESquadSubtype SquadSubtype = M_AircraftDropRequest.SquadSubtypes[SquadIndex];
-		const float SpawnDelay = AircraftDropCargoDoor::SecondsBetweenSquads * static_cast<float>(SquadIndex);
+		const float SpawnDelay = AAircraftMasterFilePrivate::AircraftDropCargoDoor::SecondsBetweenSquads * static_cast<float>(SquadIndex);
 		if (SpawnDelay <= KINDA_SMALL_NUMBER || not IsValid(World))
 		{
 			AircraftDrop_SpawnSquad(SquadSubtype, SquadIndex);
@@ -3780,9 +3766,9 @@ void AAircraftMaster::AircraftDrop_SpawnSquad(const ESquadSubtype SquadSubtype, 
 FVector AAircraftMaster::AircraftDrop_GetProjectedCargoDoorLocation() const
 {
 	FVector DoorLocation = M_AircraftDropRequest.ExecuteLocation;
-	if (IsValid(M_AircraftMesh) && M_AircraftMesh->DoesSocketExist(AircraftDropCargoDoor::SocketName))
+	if (IsValid(M_AircraftMesh) && M_AircraftMesh->DoesSocketExist(AAircraftMasterFilePrivate::AircraftDropCargoDoor::SocketName))
 	{
-		const FVector SocketLocation = M_AircraftMesh->GetSocketLocation(AircraftDropCargoDoor::SocketName);
+		const FVector SocketLocation = M_AircraftMesh->GetSocketLocation(AAircraftMasterFilePrivate::AircraftDropCargoDoor::SocketName);
 		DoorLocation = FVector(SocketLocation.X, SocketLocation.Y, M_AircraftDropRequest.ExecuteLocation.Z);
 	}
 	else
@@ -3796,7 +3782,7 @@ FVector AAircraftMaster::AircraftDrop_GetProjectedCargoDoorLocation() const
 	return URTSBlueprintFunctionLibrary::RTSProjectLocationToNavigation(
 		this,
 		DoorLocation,
-		AircraftDropCargoDoor::ProjectionExtent,
+		AAircraftMasterFilePrivate::AircraftDropCargoDoor::ProjectionExtent,
 		bWasProjected);
 }
 
@@ -4060,7 +4046,7 @@ float AAircraftMaster::AircraftDrop_GetHighestGroundZAlongApproach() const
 	const FVector ApproachStart = GetActorLocation();
 	const FVector ApproachEnd = M_AircraftDropRequest.ExecuteLocation;
 	float HighestGroundZ = ApproachEnd.Z;
-	const int32 SampleCount = AircraftRopeSlingFlight::ApproachGroundSamples;
+	const int32 SampleCount = AAircraftMasterFilePrivate::AircraftRopeSlingFlight::ApproachGroundSamples;
 	for (int32 SampleIndex = 0; SampleIndex <= SampleCount; ++SampleIndex)
 	{
 		const float Alpha = static_cast<float>(SampleIndex) / static_cast<float>(SampleCount);
@@ -4081,14 +4067,14 @@ bool AAircraftMaster::TraceLandscapeGroundZ(const FVector& Location, float& OutG
 		return false;
 	}
 
-	const FVector TraceStart(Location.X, Location.Y, Location.Z + AircraftGroundTrace::HalfHeight);
-	const FVector TraceEnd(Location.X, Location.Y, Location.Z - AircraftGroundTrace::HalfHeight);
+	const FVector TraceStart(Location.X, Location.Y, Location.Z + AAircraftMasterFilePrivate::AircraftGroundTrace::HalfHeight);
+	const FVector TraceEnd(Location.X, Location.Y, Location.Z - AAircraftMasterFilePrivate::AircraftGroundTrace::HalfHeight);
 	FCollisionQueryParams TraceParams(FName(TEXT("AircraftLandscapeGroundTrace")), false, this);
 	if (M_AircraftDropRequest.AttachedTank.IsValid())
 	{
 		TraceParams.AddIgnoredActor(M_AircraftDropRequest.AttachedTank.Get());
 	}
-	for (int32 TraceIndex = 0; TraceIndex <= AircraftGroundTrace::MaxSkippedMovableHits; ++TraceIndex)
+	for (int32 TraceIndex = 0; TraceIndex <= AAircraftMasterFilePrivate::AircraftGroundTrace::MaxSkippedMovableHits; ++TraceIndex)
 	{
 		FHitResult GroundHit;
 		if (not World->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, COLLISION_TRACE_LANDSCAPE,
@@ -4096,7 +4082,7 @@ bool AAircraftMaster::TraceLandscapeGroundZ(const FVector& Location, float& OutG
 		{
 			return false;
 		}
-		if (AircraftGroundTrace::GetIsStaticGroundHit(GroundHit))
+		if (AAircraftMasterFilePrivate::AircraftGroundTrace::GetIsStaticGroundHit(GroundHit))
 		{
 			OutGroundZ = GroundHit.ImpactPoint.Z;
 			return true;
@@ -4123,8 +4109,8 @@ void AAircraftMaster::AircraftDrop_StartRopeSlingDescent()
 
 	const float HangDistance = FMath::Abs(M_AircraftDropRequest.TankAttachZOffset);
 	const FVector HoverLocation = M_AircraftDropRequest.ExecuteLocation + FVector(0.0f, 0.0f, HangDistance);
-	AircraftDrop_StartRopeSlingPhase(HoverLocation, AircraftRopeSlingFlight::DescentSpeed,
-	                                 AircraftRopeSlingFlight::MinDescentSeconds);
+	AircraftDrop_StartRopeSlingPhase(HoverLocation, AAircraftMasterFilePrivate::AircraftRopeSlingFlight::DescentSpeed,
+	                                 AAircraftMasterFilePrivate::AircraftRopeSlingFlight::MinDescentSeconds);
 }
 
 void AAircraftMaster::AircraftDrop_OnRopeSlingPayloadGrounded()
@@ -4143,9 +4129,9 @@ void AAircraftMaster::AircraftDrop_StartRopeSlingClimb()
 {
 	const FVector CurrentLocation = GetActorLocation();
 	const float ClimbTargetZ = FMath::Max(M_AircraftLandedData.TargetAirborneHeight,
-	                                      CurrentLocation.Z + AircraftRopeSlingFlight::MinClimbHeight);
+	                                      CurrentLocation.Z + AAircraftMasterFilePrivate::AircraftRopeSlingFlight::MinClimbHeight);
 	AircraftDrop_StartRopeSlingPhase(FVector(CurrentLocation.X, CurrentLocation.Y, ClimbTargetZ),
-	                                 AircraftRopeSlingFlight::ClimbSpeed, AircraftRopeSlingFlight::MinClimbSeconds);
+	                                 AAircraftMasterFilePrivate::AircraftRopeSlingFlight::ClimbSpeed, AAircraftMasterFilePrivate::AircraftRopeSlingFlight::MinClimbSeconds);
 }
 
 void AAircraftMaster::AircraftDrop_StartRopeSlingPhase(const FVector& TargetLocation, const float Speed,
@@ -4207,9 +4193,9 @@ void AAircraftMaster::Tick_RopeSlingDescent(const float DeltaTime)
 void AAircraftMaster::Tick_RopeSlingHover(const float DeltaTime)
 {
 	// Starts at phase zero, so the bob begins exactly where the payload was set down.
-	M_RopeSlingFlight.HoverPhase += DeltaTime * AircraftRopeSlingFlight::HoverBobAngularSpeed;
+	M_RopeSlingFlight.HoverPhase += DeltaTime * AAircraftMasterFilePrivate::AircraftRopeSlingFlight::HoverBobAngularSpeed;
 	const FVector CurrentLocation = GetActorLocation();
-	const float BobOffset = AircraftRopeSlingFlight::HoverBobAmplitude * FMath::Sin(M_RopeSlingFlight.HoverPhase);
+	const float BobOffset = AAircraftMasterFilePrivate::AircraftRopeSlingFlight::HoverBobAmplitude * FMath::Sin(M_RopeSlingFlight.HoverPhase);
 	SetActorLocation(FVector(CurrentLocation.X, CurrentLocation.Y, M_RopeSlingFlight.HoverBaseZ + BobOffset));
 }
 
@@ -4342,7 +4328,7 @@ void AAircraftMaster::TerrainFollow_SampleGround()
 		* M_AircraftMovementSettings.TerrainFollowSettings.LookAheadSeconds;
 	if (not LookAheadOffset.IsNearlyZero())
 	{
-		const int32 SampleCount = AircraftTerrainFollowSampling::LookAheadSamples;
+		const int32 SampleCount = AAircraftMasterFilePrivate::AircraftTerrainFollowSampling::LookAheadSamples;
 		for (int32 SampleIndex = 1; SampleIndex <= SampleCount; ++SampleIndex)
 		{
 			const float Alpha = static_cast<float>(SampleIndex) / static_cast<float>(SampleCount);
@@ -4360,7 +4346,6 @@ void AAircraftMaster::TerrainFollow_SampleGround()
 	M_TerrainFollow.OnGroundSampled(GroundBelowZ, HighestGroundZ, M_AircraftLandedData.TargetAirborneHeight,
 	                                CruiseClearanceFloor);
 }
-
 void AAircraftMaster::TerrainFollow_ShiftCruiseHeight(const float DeltaZ)
 {
 	AddActorWorldOffset(FVector(0.f, 0.f, DeltaZ));
@@ -4376,7 +4361,6 @@ void AAircraftMaster::TerrainFollow_ShiftCruiseHeight(const float DeltaZ)
 		M_AircraftAttackData.Path.ShiftHeight(DeltaZ);
 	}
 }
-
 void AAircraftMaster::TerrainFollow_CaptureClearanceAboveTarget(const FVector& TargetLocation,
                                                               const float MinClearance)
 {
@@ -4390,7 +4374,6 @@ void AAircraftMaster::TerrainFollow_CaptureClearanceAboveTarget(const FVector& T
 	                                        MinClearance);
 	M_TerrainFollow.CaptureClearance(TargetGroundZ, M_AircraftLandedData.TargetAirborneHeight, ClearanceFloor);
 }
-
 void AAircraftMaster::TerrainFollow_SampleGroundWhileHunting(const float GroundBelowZ)
 {
 	// The regular cruise keeps its clearance over the highest ground 3.5 s ahead. Hunting after a strafe, that climbed
@@ -4405,9 +4388,9 @@ void AAircraftMaster::TerrainFollow_SampleGroundWhileHunting(const float GroundB
 	                                                             M_AircraftMovementSettings.MaxMoveSpeed)
 		* HuntLookAheadSeconds;
 	float NearHighestGroundZ = GroundBelowZ;
-	for (int32 SampleIndex = 1; SampleIndex <= AircraftTerrainFollowSampling::LookAheadSamples; ++SampleIndex)
+	for (int32 SampleIndex = 1; SampleIndex <= AAircraftMasterFilePrivate::AircraftTerrainFollowSampling::LookAheadSamples; ++SampleIndex)
 	{
-		const float Alpha = static_cast<float>(SampleIndex) / AircraftTerrainFollowSampling::LookAheadSamples;
+		const float Alpha = static_cast<float>(SampleIndex) / AAircraftMasterFilePrivate::AircraftTerrainFollowSampling::LookAheadSamples;
 		float GroundAheadZ = 0.f;
 		if (TraceLandscapeGroundZ(AircraftLocation + LookAheadOffset * Alpha, GroundAheadZ))
 		{
@@ -4424,19 +4407,16 @@ void AAircraftMaster::TerrainFollow_SampleGroundWhileHunting(const float GroundB
 	                                M_AircraftLandedData.TargetAirborneHeight,
 	                                FMath::Max(Settings.MinGroundClearance, Settings.MinCruiseClearance));
 }
-
 float AAircraftMaster::TerrainFollow_GetClimbPitch() const
 {
 	return M_TerrainFollow.GetClimbPitch(GetVelocity().Size2D(),
 	                                     M_AircraftMovementSettings.TerrainFollowSettings.MaxClimbPitch);
 }
-
 bool AAircraftMaster::GetIsFlightModelActive() const
 {
 	return M_AircraftMovementSettings.FlightModelSettings.bEnabled
-		&& not AircraftBankToTurnFlight::GetIsLegacyFlightRequested();
+		&& not AAircraftMasterFilePrivate::AircraftBankToTurnFlight::GetIsLegacyFlightRequested();
 }
-
 void AAircraftMaster::Tick_FlyPath(FAircraftPath& Path, const bool bIsAttackPath, const float DeltaTime)
 {
 	if (not FlyPath_AdvancePassedPoints(Path, bIsAttackPath))
@@ -4451,7 +4431,6 @@ void AAircraftMaster::Tick_FlyPath(FAircraftPath& Path, const bool bIsAttackPath
 	}
 	FlyAlongPath(Path, DeltaTime);
 }
-
 void AAircraftMaster::FlyAlongPath(const FAircraftPath& Path, const float DeltaTime)
 {
 	const bool bIsDiving = Path.GetIsFlyingDiveSegment();
@@ -4471,7 +4450,6 @@ void AAircraftMaster::FlyAlongPath(const FAircraftPath& Path, const float DeltaT
 	FlyTowardPoint(AimPoint, WantedSpeed, FloorZ, not bIsDiving, DeltaTime, bIsArriving,
 	               bIsArriving ? FlyPath_GetArrivalDeceleration(Path) : 0.f);
 }
-
 float AAircraftMaster::FlyPath_GetWantedSpeed(const FAircraftPath& Path) const
 {
 	const float CruiseSpeed = M_AircraftMovementSettings.MaxMoveSpeed;
@@ -4488,7 +4466,6 @@ float AAircraftMaster::FlyPath_GetWantedSpeed(const FAircraftPath& Path) const
 	const float BrakingSpeed = FMath::Sqrt(2.f * FlyPath_GetArrivalDeceleration(Path) * DistanceToEnd);
 	return FMath::Clamp(BrakingSpeed, FMath::Min(Settings.MinArrivalSpeed, CruiseSpeed), CruiseSpeed);
 }
-
 float AAircraftMaster::FlyPath_GetArrivalDeceleration(const FAircraftPath& Path) const
 {
 	// A short approach brakes harder than the comfortable rate, so the hover still starts slow.
@@ -4501,11 +4478,10 @@ float AAircraftMaster::FlyPath_GetArrivalDeceleration(const FAircraftPath& Path)
 	return FMath::Clamp(NeededDeceleration, Settings.ArrivalDeceleration,
 	                    FMath::Max(MaxArrivalDeceleration, Settings.ArrivalDeceleration));
 }
-
 TOptional<float> AAircraftMaster::FlyPath_GetDiveFloorAboveGroundBelow(const TOptional<float>& PathFloorZ,
                                                                     const float DeltaTime)
 {
-	using namespace AircraftDiveGroundFloor;
+	using namespace AAircraftMasterFilePrivate::AircraftDiveGroundFloor;
 	FAircraftDiveGroundFloor& Floor = M_DiveGroundFloor;
 	Floor.SecondsToNextSample -= DeltaTime;
 	if (Floor.SecondsToNextSample <= 0.f)
@@ -4531,7 +4507,6 @@ TOptional<float> AAircraftMaster::FlyPath_GetDiveFloorAboveGroundBelow(const TOp
 	const float GroundFloorZ = Floor.GroundZ + ClearanceAboveGroundBelow;
 	return PathFloorZ.IsSet() ? FMath::Max(PathFloorZ.GetValue(), GroundFloorZ) : GroundFloorZ;
 }
-
 bool AAircraftMaster::FlyPath_AdvancePassedPoints(FAircraftPath& Path, const bool bIsAttackPath)
 {
 	// Dense bezier curves can put several points behind the aircraft in one frame.
@@ -4570,7 +4545,6 @@ bool AAircraftMaster::FlyPath_AdvancePassedPoints(FAircraftPath& Path, const boo
 	}
 	return true;
 }
-
 void AAircraftMaster::FlyPath_ContinueAfterPathEnded(const float DeltaTime)
 {
 	if (IsActorBeingDestroyed() || M_LandedState != EAircraftLandingState::Airborne)
@@ -4601,7 +4575,6 @@ void AAircraftMaster::FlyPath_ContinueAfterPathEnded(const float DeltaTime)
 	// Only aims along the new path; its points are passed from the next frame on.
 	FlyAlongPath(*NewPath, DeltaTime);
 }
-
 float AAircraftMaster::GetFlightLookAheadDistance(const bool bIsDiving) const
 {
 	const FAircraftFlightModelSettings& Settings = M_AircraftMovementSettings.FlightModelSettings;
@@ -4619,7 +4592,6 @@ float AAircraftMaster::GetFlightLookAheadDistance(const bool bIsDiving) const
 	return FMath::Clamp(FMath::Max(Speed * Settings.PathLookAheadSeconds, TurnRadiusLookAhead),
 	                    Settings.MinPathLookAhead, MaxLookAhead);
 }
-
 void AAircraftMaster::FlyTowardPoint(const FVector& AimPoint, const float WantedSpeed, const TOptional<float>& FloorZ,
                                      const bool bHoldAltitude, const float DeltaTime, const bool bIsArriving,
                                      const float ArrivalDeceleration)
@@ -4645,10 +4617,9 @@ void AAircraftMaster::FlyTowardPoint(const FVector& AimPoint, const float Wanted
 	Input.DeltaTime = DeltaTime;
 	M_AircraftMovement->TickFlight(Input, Settings);
 }
-
 void AAircraftMaster::PreparePathPlanning(FAircraftPath& Path)
 {
-	using namespace AircraftPathPlanning;
+	using namespace AAircraftMasterFilePrivate::AircraftPathPlanning;
 	if (not GetIsFlightModelActive())
 	{
 		Path.PlanningTurnRadius = 0.f;
@@ -4670,7 +4641,6 @@ void AAircraftMaster::PreparePathPlanning(FAircraftPath& Path)
 		Path.DiveRelaxLevel = FMath::Max(0, M_AttackPlansWithoutDive - MaxAttackPlansBeforeRelaxedDive);
 	}
 }
-
 void AAircraftMaster::PostInit_SetAirborneSpawnSpeed() const
 {
 	if (not GetIsFlightModelActive() || not EnsureAircraftMovementIsValid())
@@ -4682,17 +4652,15 @@ void AAircraftMaster::PostInit_SetAirborneSpawnSpeed() const
 	M_AircraftMovement->Velocity = Forward * M_AircraftMovementSettings.MaxMoveSpeed
 		* M_AircraftMovementSettings.IdleMovementSpeedMlt;
 }
-
 FRotator AAircraftMaster::GetFlightPlanningRotation() const
 {
 	const FVector FlightDirection = GetVelocity().GetSafeNormal2D();
 	const float Yaw = FlightDirection.IsNearlyZero() ? GetActorRotation().Yaw : FlightDirection.Rotation().Yaw;
 	return FRotator(0.f, Yaw, 0.f);
 }
-
 void AAircraftMaster::InitIdleCircleAlongFlight()
 {
-	using namespace AircraftBankToTurnFlight;
+	using namespace AAircraftMasterFilePrivate::AircraftBankToTurnFlight;
 	const float YawRate = EnsureAircraftMovementIsValid() ? M_AircraftMovement->GetFlightYawRate() : 0.f;
 	const float Roll = GetActorRotation().Roll;
 	float TurnSign = 1.f;
@@ -4713,10 +4681,9 @@ void AAircraftMaster::InitIdleCircleAlongFlight()
 	M_AircraftIdleData.TurnSign = TurnSign;
 	M_AircraftIdleData.GraceTimeRemaining = 0.f;
 }
-
 void AAircraftMaster::Tick_IdleCircling_FlightModel(const float DeltaTime)
 {
-	using namespace AircraftBankToTurnFlight;
+	using namespace AAircraftMasterFilePrivate::AircraftBankToTurnFlight;
 	const float Radius = FMath::Max(M_AircraftMovementSettings.IdleRadius, MinIdleRadius);
 	const float TurnSign = M_AircraftIdleData.TurnSign >= 0.f ? 1.f : -1.f;
 	const FVector Location = GetActorLocation();

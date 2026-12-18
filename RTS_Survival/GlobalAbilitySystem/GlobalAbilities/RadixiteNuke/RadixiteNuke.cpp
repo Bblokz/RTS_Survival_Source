@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "RadixiteNuke.h"
-
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/RadixiteNuke/RadixiteNuke.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
@@ -14,8 +13,8 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "ProceduralMeshComponent.h"
-#include "RadixiteNukeCraterRim.h"
-#include "RadixiteNukeDebrisRain.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/RadixiteNuke/RadixiteNukeCraterRim.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/RadixiteNuke/RadixiteNukeDebrisRain.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -30,7 +29,6 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
 #include "UObject/ConstructorHelpers.h"
-
 namespace RadixiteNukeConstants
 {
 	// /Engine/BasicShapes/Plane is 100 x 100 cm.
@@ -39,7 +37,6 @@ namespace RadixiteNukeConstants
 	constexpr float PlaneHeightCm = 40.f;
 	constexpr float ScarDepthCm = 2000.f;
 	constexpr float ScarSizeFraction = 1.15f;
-
 	constexpr float FlashRadiusFraction = 3.f;
 	constexpr float ShockwaveSeconds = 2.f;
 	// The crater pit decal projects this far up and down: over the rim and over hills inside the pit.
@@ -65,7 +62,6 @@ namespace RadixiteNukeConstants
 	// The arc comes in across the screen, a little from its far side, so the whole flight is seen.
 	constexpr float ArcFromFarSideFraction = 0.5f;
 	constexpr int32 ShakeCalibreMm = 800;
-
 	const FName PlaneLengthParameter(TEXT("PlaneLength"));
 	const FName PlaneWidthParameter(TEXT("PlaneWidth"));
 	const FName StripLengthParameter(TEXT("StripLength"));
@@ -75,16 +71,13 @@ namespace RadixiteNukeConstants
 	const FName ProgressParameter(TEXT("Progress"));
 	const FName GlowParameter(TEXT("Glow"));
 }
-
 ARadixiteNuke::ARadixiteNuke()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	SetCanBeDamaged(false);
-
 	M_Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(M_Root);
-
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	const auto SetupInertMesh = [this](UStaticMeshComponent* Mesh)
 	{
@@ -96,45 +89,36 @@ ARadixiteNuke::ARadixiteNuke()
 		Mesh->SetCastShadow(false);
 		Mesh->SetVisibility(false);
 	};
-
 	M_WarningPlane = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WarningPlane"));
 	SetupInertMesh(M_WarningPlane);
 	M_WarningPlane->SetStaticMesh(PlaneMesh.Object);
-
 	M_ShockwavePlane = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ShockwavePlane"));
 	SetupInertMesh(M_ShockwavePlane);
 	M_ShockwavePlane->SetStaticMesh(PlaneMesh.Object);
-
 	M_WarheadMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WarheadMesh"));
 	SetupInertMesh(M_WarheadMesh);
-
 	M_TrailEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("TrailEffect"));
 	M_TrailEffect->SetupAttachment(M_WarheadMesh);
 	M_TrailEffect->SetAutoActivate(false);
-
 	M_SmokeTrailEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("SmokeTrailEffect"));
 	M_SmokeTrailEffect->SetupAttachment(M_WarheadMesh);
 	M_SmokeTrailEffect->SetAutoActivate(false);
-
 	M_FlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FlashLight"));
 	M_FlashLight->SetupAttachment(M_Root);
 	M_FlashLight->SetCastShadows(false);
 	M_FlashLight->SetIntensity(0.f);
 	M_FlashLight->SetVisibility(false);
-
 	M_ScarDecal = CreateDefaultSubobject<UDecalComponent>(TEXT("ScarDecal"));
 	M_ScarDecal->SetupAttachment(M_Root);
 	// Decals project along their X axis: this one looks straight down.
 	M_ScarDecal->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
 	M_ScarDecal->SetVisibility(false);
-
 	M_CraterDecal = CreateDefaultSubobject<UDecalComponent>(TEXT("CraterDecal"));
 	M_CraterDecal->SetupAttachment(M_Root);
 	M_CraterDecal->SetVisibility(false);
 	M_CraterDecal->SortOrder = RadixiteNukeConstants::CraterDecalSortOrder;
 	// A blast crater stays in view at any zoom.
 	M_CraterDecal->SetFadeScreenSize(0.f);
-
 	M_CraterRim = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("CraterRim"));
 	M_CraterRim->SetupAttachment(M_Root);
 	M_CraterRim->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -142,7 +126,6 @@ ARadixiteNuke::ARadixiteNuke()
 	M_CraterRim->SetCanEverAffectNavigation(false);
 	M_CraterRim->bUseAsyncCooking = true;
 	M_CraterRim->SetVisibility(false);
-
 	M_ScreenFlash = CreateDefaultSubobject<UPostProcessComponent>(TEXT("ScreenFlash"));
 	M_ScreenFlash->SetupAttachment(M_Root);
 	M_ScreenFlash->bUnbound = true;
@@ -150,7 +133,6 @@ ARadixiteNuke::ARadixiteNuke()
 	M_ScreenFlash->BlendWeight = 0.f;
 	M_ScreenFlash->bEnabled = false;
 }
-
 void ARadixiteNuke::StartNuke(const FVector& GroundZero, const float BlastRadius, const float CoreRadius,
                               const FRadixiteNukeSettings& Settings, const FRadixiteNukeVisuals& Visuals,
                               const uint8 OwningPlayer)
@@ -162,7 +144,6 @@ void ARadixiteNuke::StartNuke(const FVector& GroundZero, const float BlastRadius
 	M_Visuals = Visuals;
 	M_OwningPlayer = OwningPlayer;
 	SetActorLocation(GroundZero);
-
 	SetupWarningArea();
 	SetupShockwave();
 	SetupScar();
@@ -181,17 +162,14 @@ void ARadixiteNuke::StartNuke(const FVector& GroundZero, const float BlastRadius
 	M_PhaseSeconds = 0.f;
 	SetActorTickEnabled(true);
 }
-
 FVector ARadixiteNuke::GetWarheadLocation() const
 {
 	return M_WarheadMesh->GetComponentLocation();
 }
-
 bool ARadixiteNuke::GetHasCrater() const
 {
 	return M_CraterDecal->IsVisible() && M_CraterRim->IsVisible() && M_CraterRim->GetNumSections() > 0;
 }
-
 void ARadixiteNuke::SetupWarningArea()
 {
 	using namespace RadixiteNukeConstants;
@@ -213,7 +191,6 @@ void ARadixiteNuke::SetupWarningArea()
 	M_WarningPlane->SetRelativeScale3D(FVector(PlaneSize / PlaneSizeCm, PlaneSize / PlaneSizeCm, 1.f));
 	M_WarningPlane->SetVisibility(true);
 }
-
 void ARadixiteNuke::SetupShockwave()
 {
 	using namespace RadixiteNukeConstants;
@@ -230,7 +207,6 @@ void ARadixiteNuke::SetupShockwave()
 	M_ShockwavePlane->SetRelativeLocation(FVector(0.f, 0.f, PlaneHeightCm));
 	M_ShockwavePlane->SetRelativeScale3D(FVector(PlaneSize / PlaneSizeCm, PlaneSize / PlaneSizeCm, 1.f));
 }
-
 void ARadixiteNuke::SetupScar()
 {
 	using namespace RadixiteNukeConstants;
@@ -322,7 +298,18 @@ void ARadixiteNuke::SetupFlightPath()
 		M_FlightControl = FMath::Lerp(M_FlightStart, M_GroundZero, 0.5f);
 		return;
 	}
-	const FVector Direction = GetArcApproachDirection();
+	const bool bCopy = FRTSNetRole::GetIsConnectedClient(*this);
+	const FVector Direction = bCopy ? M_NetDirection : GetArcApproachDirection();
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not bCopy)
+	{
+		FRTSNetAbilityCast Course;
+		Course.World = GetWorld();
+		Course.Player = M_OwningPlayer;
+		Course.Point = M_GroundZero;
+		Course.Direction = FRotator::CompressAxisToByte(Direction.Rotation().Yaw);
+		Course.bMustArrive = true;
+		FRTSNetEventNotes::NoteAbilityCast(Course);
+	}
 	const float StartHeight = M_Settings.ArcStartHeight;
 	const float ApexHeight = FMath::Max(M_Settings.ArcApexHeight, StartHeight);
 	// The highest point of a quadratic Bezier from StartHeight down to 0 through a control point at height C is
@@ -396,9 +383,12 @@ void ARadixiteNuke::Detonate()
 	StartImpactFeel();
 	RequestBlastCameraShake();
 	ScheduleBlastShakePulses();
-	RegisterBlastThrow();
-	DealBlastDamage();
-	SchedulePushSurvivingVehicles();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		RegisterBlastThrow();
+		DealBlastDamage();
+		SchedulePushSurvivingVehicles();
+	}
 	TickBlastVisuals();
 }
 
@@ -862,7 +852,7 @@ void ARadixiteNuke::TickBlastVisuals() const
 
 void ARadixiteNuke::TickRadiating(const float DeltaSeconds)
 {
-	if (M_PhaseSeconds >= M_NextRadiationPulseSeconds && M_PhaseSeconds <= M_Settings.RadiationSeconds)
+	if (not FRTSNetRole::GetIsConnectedClient(*this) && M_PhaseSeconds >= M_NextRadiationPulseSeconds && M_PhaseSeconds <= M_Settings.RadiationSeconds)
 	{
 		M_NextRadiationPulseSeconds += M_Settings.RadiationPulseSeconds;
 		DealRadiationPulse();
@@ -916,4 +906,14 @@ FAoeInstigator ARadixiteNuke::GetAffectedUnits() const
 {
 	// Authored from the firing player's point of view: Player = its own and allied units, Enemy = its hostiles.
 	return FAoeInstigator::FromOwnerRelativeLogic(M_OwningPlayer, M_Settings.AffectedUnits);
+}
+
+void ARadixiteNuke::NetCopy_Approach(const FVector& Ground, const uint8 Direction)
+{
+	if (not M_GroundZero.Equals(Ground, 15.f))
+	{
+		return;
+	}
+	M_NetDirection = FRotator(0, FRotator::DecompressAxisFromByte(Direction), 0).Vector();
+	SetupFlightPath();
 }

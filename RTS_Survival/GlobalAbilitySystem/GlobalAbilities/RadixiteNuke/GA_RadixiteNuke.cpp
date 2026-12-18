@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_RadixiteNuke.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/RadixiteNuke/GA_RadixiteNuke.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -9,6 +11,10 @@
 
 void UGA_RadixiteNuke::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 	FVector GroundZero;
 	GlobalAbilityHelpers::TryFindGroundLocation(this, TargetLocation, GroundZero);
@@ -23,7 +29,11 @@ void UGA_RadixiteNuke::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 				WeakThis->OnAssetsLoaded(GroundZero);
 			}
 		})));
-	Super::ExecuteAbilityAtLocation(GroundZero);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		NetNoteCast(GroundZero, {}, 0, true);
+	}
+	PlayExecutionLook(GroundZero);
 }
 
 void UGA_RadixiteNuke::BeginDestroy()
@@ -106,4 +116,25 @@ TArray<FSoftObjectPath> UGA_RadixiteNuke::GetAssetsToLoad() const
 	Assets.Add(DebrisRain.LandingEffect.ToSoftObjectPath());
 	Assets.Add(DebrisRain.LandingSound.ToSoftObjectPath());
 	return Assets;
+}
+
+void UGA_RadixiteNuke::NetCopy_Strike(const FVector& Point, const FVector& End, const uint8 Player)
+{
+	const TWeakObjectPtr<UGA_RadixiteNuke> WeakAbility(this);
+	M_LoadHandles.Add(UAssetManager::GetStreamableManager().RequestAsyncLoad(
+		GetAssetsToLoad(), FStreamableDelegate::CreateLambda([WeakAbility, Point, Player]()
+		{
+			const auto* Ability = WeakAbility.Get();
+			UWorld* World = Ability ? Ability->GetWorld() : nullptr;
+			if (not FRTSNetRole::GetIsConnectedClient(World))
+			{
+				return;
+			}
+			auto* Nuke = World->SpawnActor<ARadixiteNuke>(Point, FRotator::ZeroRotator);
+			if (IsValid(Nuke))
+			{
+				Nuke->StartNuke(Point, Ability->M_AimSettings.AreaAim.AreaRadius, Ability->M_AimSettings.AreaAim.InnerRadius,
+				                Ability->M_NukeSettings, Ability->M_NukeVisuals, Player);
+			}
+		})));
 }

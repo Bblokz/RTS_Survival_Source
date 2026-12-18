@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "CPPController.h"
+#include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
@@ -14,40 +14,40 @@
 #include "RTS_Survival/Player/SellMode/SellModeComponent.h"
 #include "Misc/ScopeExit.h"
 
-#include "Abilities.h"
+#include "RTS_Survival/Player/Abilities.h"
 #include "InputAction.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputSubsystemInterface.h"
 #include "InputMappingContext.h"
 #include "InputTriggers.h"
-#include "AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
-#include "Camera/CameraPawn.h"
-#include "Camera/CameraController/PlayerCameraController.h"
-#include "CommandTypeDecoder/PlayerCommandTypeDecoder.h"
-#include "ConstructionPreview/NomadicPreviewAttachments/FNomadicPreviewAttachments.h"
-#include "HUD/CPPHUD.h"
+#include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Player/Camera/CameraPawn.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
+#include "RTS_Survival/Player/CommandTypeDecoder/PlayerCommandTypeDecoder.h"
+#include "RTS_Survival/Player/ConstructionPreview/NomadicPreviewAttachments/FNomadicPreviewAttachments.h"
+#include "RTS_Survival/Player/HUD/CPPHUD.h"
 #include "Kismet/GameplayStatics.h"
-#include "PauseGame/PauseGameOptions.h"
-#include "PlayerAimAbilitiy/PlayerAimAbility.h"
-#include "PlayerAudioController/PlayerAudioController.h"
+#include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "RTS_Survival/Player/PlayerAimAbilitiy/PlayerAimAbility.h"
+#include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedWeaponAbilityComponent/AttachedWeaponAbilityComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ResearchTechnologyAbilityComponent/ResearchTechnologyAbilityComp.h"
-#include "PlayerBuildRadiusManager/PlayerBuildRadiusManager.h"
-#include "PlayerControlGroupManager/PlayerControlGroupManager.h"
-#include "PlayerError/PlayerError.h"
-#include "PlayerOutlineComponent/PlayerOutlineComponent.h"
-#include "PlayerOutlineComponent/RTSOutlineRules/RTSOutlineRules.h"
-#include "PlayerResourceManager/PlayerResourceManager.h"
-#include "PlayerTechManager/PlayerTechManager.h"
-#include "PlayerUnitVariantManager/PlayerUnitVariantManager.h"
-#include "PortraitManager/PortraitManager.h"
-#include "RTSCheatManager/RTSCheatManager.h"
-#include "RTSPrimaryClickContext/RTSPrimaryClickContext.h"
-#include "StartGameControl/PlayerStartGameControl.h"
+#include "RTS_Survival/Player/PlayerBuildRadiusManager/PlayerBuildRadiusManager.h"
+#include "RTS_Survival/Player/PlayerControlGroupManager/PlayerControlGroupManager.h"
+#include "RTS_Survival/Player/PlayerError/PlayerError.h"
+#include "RTS_Survival/Player/PlayerOutlineComponent/PlayerOutlineComponent.h"
+#include "RTS_Survival/Player/PlayerOutlineComponent/RTSOutlineRules/RTSOutlineRules.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "RTS_Survival/Player/PlayerUnitVariantManager/PlayerUnitVariantManager.h"
+#include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
+#include "RTS_Survival/Player/RTSCheatManager/RTSCheatManager.h"
+#include "RTS_Survival/Player/RTSPrimaryClickContext/RTSPrimaryClickContext.h"
+#include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/Audio/RTSVoiceLineHelpers/RTS_VoiceLineHelpers.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
-#include "ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
+#include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Environment/Birds/CrowRoost.h"
 #include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpConstructionRulesHelpers.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
@@ -126,12 +126,12 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
-#include "HealthBarCursorPick/HealthBarCursorPick.h"
-#include "SelectionHelpers/PlayerSelectionHelpers.h"
-#include "StartGameProfileManager/PlayerProfileLoader.h"
+#include "RTS_Survival/Player/HealthBarCursorPick/HealthBarCursorPick.h"
+#include "RTS_Survival/Player/SelectionHelpers/PlayerSelectionHelpers.h"
+#include "RTS_Survival/Player/StartGameProfileManager/PlayerProfileLoader.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
 
-namespace
+namespace CPPControllerFilePrivate
 {
 	bool TryGetAttackWaveTrainingOption(const FAttackWaveElement& WaveElement, FTrainingOption& OutTrainingOption)
 	{
@@ -1838,7 +1838,7 @@ void ACPPController::SpawnReinforcementAttackWave(
 	for (const FAttackWaveElement& WaveElement : WaveElements)
 	{
 		FTrainingOption TrainingOption;
-		if (not TryGetAttackWaveTrainingOption(WaveElement, TrainingOption))
+		if (not CPPControllerFilePrivate::TryGetAttackWaveTrainingOption(WaveElement, TrainingOption))
 		{
 			continue;
 		}
@@ -1851,7 +1851,7 @@ void ACPPController::SpawnReinforcementAttackWave(
 			AActor* SpawnedActor,
 			const int32 ID)
 		{
-			HandleReinforcementSpawned(
+			CPPControllerFilePrivate::HandleReinforcementSpawned(
 				WeakThis,
 				CenterFormationLocation,
 				ProjectionExtentScale,
@@ -8951,34 +8951,7 @@ void ACPPController::DebugActorAndCommand(const AActor* ClickedActor, const ECom
 	}
 }
 
-bool ACPPController::SetupPlayerHQReference()
-{
-	// find all ANomadicVehicle actors in the world
-	TArray<AActor*> FoundActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ANomadicVehicle::StaticClass(), FoundActors);
-	for (auto EachActor : FoundActors)
-	{
-		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(EachActor))
-		{
-			// todo not faction agnostic!!!
-			if (URTSComponent* Comp = NomadicVehicle->GetRTSComponent(); IsValid(Comp) && Comp->
-				GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_GerHq)
-			{
-				M_PlayerHQ = NomadicVehicle;
-				if (GetIsValidPlayerResourceManager())
-				{
-					M_PlayerResourceManager->SetupPlayerHQDropOffReference(M_PlayerHQ);
-					TryApplyMissionStartingResourcesAfterHQFound();
-				}
-				break;
-			}
-		}
-	}
-	// Do not error report as when this function is used to check whether our HQ truck already spawned at loading profile,
-	// and this is not the case then we use a timer to try again and the first try should not error report.
-	return GetIsValidPlayerHQ(not bM_IsHQDeliveredAfterStart);
-}
-
+#include "RTS_Survival/Player/CPPController_SetupPlayerHQReference.inl"
 void ACPPController::ShowPlayerBuildRadius(const bool bShowRadius, const EBuildRadiusZoneStyle ZoneStyle) const
 {
 	if (GetIsValidPlayerBuildRadiusManager())

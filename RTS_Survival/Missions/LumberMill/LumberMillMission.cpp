@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-#include "LumberMillMission.h"
+#include "RTS_Survival/Missions/LumberMill/LumberMillMission.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/BoxComponent.h"
@@ -222,6 +223,10 @@ void ALumberMillMission::StartDefence()
 {
     for (TActorIterator<ANomadicVehicle> Vehicle(GetWorld(), HeadquartersClass); Vehicle; ++Vehicle)
     {
+        if (FRTSNetRole::GetIsLingeringDeadPawn(*Vehicle))
+        {
+            continue;
+        }
         if (Vehicle->GetNomadicStatus() != ENomadStatus::Building ||
             FVector::DistSquared2D(Vehicle->GetActorLocation(), BaseSite) > FMath::Square(Mill::CaptureRadius))
         {

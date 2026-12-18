@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "BombSettings/BombSettings.h"
+#include "RTS_Survival/Weapons/BombComponent/BombActor/BombSettings/BombSettings.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
@@ -19,6 +19,24 @@ class ABombActor : public AActor
 	GENERATED_BODY()
 
 public:
+	/**
+	 * @brief Recreate the host release without arming local collision or damage.
+	 * @param Launch Initial conditions captured by the host.
+	 * @param Weapon Unused for this dedicated launcher.
+	 * @param Late Elapsed seconds at dispatch.
+	 */
+	void NetCopy_Launch(const struct FRTSNetShellLaunch& Launch, class UWeaponStateProjectile* Weapon, float Late);
+	void NetCopy_Impact(const struct FRTSNetShellImpact& Impact, float Late);
+	void NetCopy_SetHitActor(AActor* Actor)
+	{
+		M_NetHitActor = Actor;
+	}
+private:
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetHitActor;
+	uint16 M_NetShot = 0;
+public:
+	void NetNoteBomb(const AActor& Aircraft, uint8 Rack);
 	// Sets default values for this actor's properties
 	ABombActor();
 

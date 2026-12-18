@@ -1,9 +1,10 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 
 
-#include "EmbeddedTurretsMaster.h"
+#include "RTS_Survival/Weapons/Turret/Embedded/EmbeddedTurretsMaster.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "EmbededTurretInterface.h"
+#include "RTS_Survival/Weapons/Turret/Embedded/EmbededTurretInterface.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -326,6 +327,10 @@ void AEmbeddedTurretsMaster::AssaultTurretRotation(
 
 void AEmbeddedTurretsMaster::RequestHullTurnForOutOfBoundsTarget(const float LocalTargetYaw)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidEmbeddedTurretMesh())
 	{
 		return;

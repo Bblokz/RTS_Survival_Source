@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "AircraftDeathTypes.h"
+#include "RTS_Survival/Units/Aircraft/AircraftDeath/AircraftDeathTypes.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 #include "AircraftDeathComponent.generated.h"
@@ -26,6 +26,9 @@ class UAircraftDeathComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	void NetCopy_StartCrash(const struct FRTSNetDeathLook& Look);
+	void NetCopy_CrashImpact(const FVector& Point);
+	void NetCopy_BindCarriedWreck(AAircraftWreckActor& Wreck);
 	UAircraftDeathComponent();
 
 	/**
@@ -114,6 +117,9 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<AAircraftWreckActor> M_Wreck;
 
+	TOptional<FVector> M_PendingImpact;
+	void BeginFalling(const FVector& VelocityAtDeath);
+	void TickDrawnCrash(float DeltaTime);
 	FRandomStream M_Random;
 	bool bM_AircraftMeshesHidden = false;
 	float M_CarriedWreckShownAtSeconds = -1.f;
@@ -222,6 +228,7 @@ private:
 	void StartImpactStage_ScheduleBlasts();
 	/** @brief Lengthens the stage so no piece of a long hull moves faster than the maximum as it levels. */
 	void StartImpactStage_LimitHullSpeed(const AAircraftWreckActor& Wreck);
+	void FinishImpactStage();
 	void TickImpactStage(float DeltaTime);
 	void ImpactStage_MoveHull(float StageAlpha);
 	void ImpactStage_ReleasePieces(float StageAlpha);

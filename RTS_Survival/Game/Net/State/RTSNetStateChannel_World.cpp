@@ -3,7 +3,7 @@
 // The part of ARTSNetStateChannel that tells the client which classes the match uses and which actors of the
 // map are gone.
 
-#include "RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 
 #include "Engine/ActorChannel.h"
 #include "Engine/GameInstance.h"
@@ -91,7 +91,11 @@ bool ARTSNetStateChannel::SendWorldRecordsIfDue(UNetConnection& Connection)
 		return false;
 	}
 	bM_WorldRecordsWereHeld = false;
-	M_SendBudget.TryTake(ERTSNetSendClass::Events, M_WorldPayload.Num() + AssumedRpcOverheadBytes, true);
+	if (M_SendBudget.TryTake(ERTSNetSendClass::Events, M_WorldPayload.Num() + AssumedRpcOverheadBytes, true)
+		!= ERTSNetSendBudgetResult::Taken)
+	{
+		M_CopyBudget.Refused(FPlatformTime::Seconds());
+	}
 	++M_Stats.WorldMessagesSent;
 	M_Stats.WorldBytesSent += M_WorldPayload.Num();
 	ClientReceiveWorld(M_WorldPayload);
@@ -113,5 +117,6 @@ void ARTSNetStateChannel::ClientReceiveWorld_Implementation(const TArray<uint8>&
 	}
 	++M_Stats.WorldMessagesReceived;
 	// A message that cannot be read is counted by the reader; its records are lost, nothing else is.
-	M_ClientWorld.ReadMessage(*World, Payload.GetData(), Payload.Num());
+	M_ClientWorld.ReadMessage(*World, Payload.GetData(), Payload.Num(), bM_EventsEnabled ? &M_ClientObjects : nullptr,
+	                          bM_EventsEnabled ? &M_ClientSquads : nullptr);
 }

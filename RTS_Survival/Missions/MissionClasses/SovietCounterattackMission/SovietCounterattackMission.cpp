@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "SovietCounterattackMission.h"
+#include "RTS_Survival/Missions/MissionClasses/SovietCounterattackMission/SovietCounterattackMission.h"
 
 #include "Camera/CameraActor.h"
 #include "Components/WidgetComponent.h"
@@ -81,7 +81,7 @@ namespace SovietCounterattackConstants
 	};
 }
 
-namespace
+namespace SovietCounterattackMissionFilePrivate
 {
 	FVector GetUnitLocation(const AActor* Unit)
 	{
@@ -369,7 +369,7 @@ void USovietCounterattackMission::Start_PrepareCountdown()
 		// One widget for every countdown: it switches to "Survive" (or the first next-wave countdown) by itself when
 		// the preparation runs out, on the same world timer clock as the waves below.
 		FMissionTimerLifetimeSettings Lifetimes;
-		Lifetimes.M_TimerLifetimes = GetWavesPhaseCountdowns(*Settings, M_WaveCount, M_SecondsBetweenWaves);
+		Lifetimes.M_TimerLifetimes = SovietCounterattackMissionFilePrivate::GetWavesPhaseCountdowns(*Settings, M_WaveCount, M_SecondsBetweenWaves);
 		M_TimerWidget = SpawnMissionTimerWidget(Settings->TimerWidgetClass, Settings->PrepareTimerText,
 		                                        PrepareSeconds, Lifetimes);
 	}
@@ -401,7 +401,7 @@ void USovietCounterattackMission::SkipPreparation()
 	M_IntroStage = EIntroStage::Done;
 	// The waves phase's first countdown now, the rest chained behind it.
 	FMissionTimerLifetimeSettings Lifetimes;
-	Lifetimes.M_TimerLifetimes = GetWavesPhaseCountdowns(*Settings, M_WaveCount, M_SecondsBetweenWaves);
+	Lifetimes.M_TimerLifetimes = SovietCounterattackMissionFilePrivate::GetWavesPhaseCountdowns(*Settings, M_WaveCount, M_SecondsBetweenWaves);
 	FTimerLifeTime First;
 	if (not Lifetimes.M_TimerLifetimes.IsEmpty())
 	{
@@ -695,7 +695,7 @@ FName USovietCounterattackMission::MakeGroupMarkerId(const ESovietCounterattackS
                                                      const int32 GroupId) const
 {
 	return FName(*FString::Printf(TEXT("SovietCounterattack_%u_W%d_%s_%d"), GetUniqueID(), WaveNumber,
-	                              *GetSpawnName(Spawn), GroupId));
+	                              *SovietCounterattackMissionFilePrivate::GetSpawnName(Spawn), GroupId));
 }
 
 void USovietCounterattackMission::OrderGroupAfterDelay(const TArray<TWeakObjectPtr<AActor>>& Units,
@@ -746,7 +746,7 @@ void USovietCounterattackMission::OrderGroup(const TArray<TWeakObjectPtr<AActor>
 			continue;
 		}
 		Actors.Add(Unit);
-		Centroid += GetUnitLocation(Unit);
+		Centroid += SovietCounterattackMissionFilePrivate::GetUnitLocation(Unit);
 	}
 	if (Actors.IsEmpty())
 	{
@@ -1380,7 +1380,7 @@ void USovietCounterattackMission::Remaining_AddUnit(AActor* Unit)
 	}
 	const FName IconId(*FString::Printf(TEXT("SovietCounterattackLeft_%u_%d"), GetUniqueID(),
 	                                    M_NextRemainingIconIndex++));
-	Remaining.IconId = AddCustomMiniMapIcon(IconId, Settings->RemainingUnitIcon, GetUnitLocation(Unit),
+	Remaining.IconId = AddCustomMiniMapIcon(IconId, Settings->RemainingUnitIcon, SovietCounterattackMissionFilePrivate::GetUnitLocation(Unit),
 	                                        FRotator::ZeroRotator, FMinimapIconTextPayload());
 }
 
@@ -1398,7 +1398,7 @@ void USovietCounterattackMission::Remaining_Poll()
 		{
 			if (IsValid(FowManager) && not Remaining.IconId.IsNone())
 			{
-				FowManager->SetCustomMiniMapIconTransform(Remaining.IconId, GetUnitLocation(Remaining.Unit.Get()),
+				FowManager->SetCustomMiniMapIconTransform(Remaining.IconId, SovietCounterattackMissionFilePrivate::GetUnitLocation(Remaining.Unit.Get()),
 				                                          FRotator::ZeroRotator);
 			}
 			continue;
@@ -1461,7 +1461,7 @@ TArray<FVector> USovietCounterattackMission::GetLivingSovietUnitLocations() cons
 	TArray<FVector> Locations;
 	for (const AActor* Unit : GetLivingSovietUnits())
 	{
-		Locations.Add(GetUnitLocation(Unit));
+		Locations.Add(SovietCounterattackMissionFilePrivate::GetUnitLocation(Unit));
 	}
 	return Locations;
 }
@@ -1752,48 +1752,7 @@ int32 USovietCounterattackMission::GetDigInPositionsHeld() const
 	return Held;
 }
 
-void USovietCounterattackMission::Positions_Poll()
-{
-	UWorld* const World = GetWorld();
-	if (World == nullptr || not IsValid(Settings) || M_Phase != EPhase::Preparing || M_DigInPositions.IsEmpty())
-	{
-		if (World != nullptr)
-		{
-			World->GetTimerManager().ClearTimer(M_PositionPollTimer);
-		}
-		return;
-	}
-	const FSovietCounterattackDigInIntroSettings& Intro = Settings->DigInIntro;
-	TArray<bool> Held;
-	Held.Init(false, M_DigInPositions.Num());
-	for (TActorIterator<ATankMaster> It(World); It; ++It)
-	{
-		const int32 HeldIndex = Positions_FindHeldIndex(*It);
-		if (Held.IsValidIndex(HeldIndex))
-		{
-			Held[HeldIndex] = true;
-		}
-	}
-	const int32 HeldBefore = GetDigInPositionsHeld();
-	for (int32 Index = 0; Index < Held.Num(); ++Index)
-	{
-		Positions_SetHeld(Index, Held[Index]);
-	}
-	const int32 HeldNow = GetDigInPositionsHeld();
-	if (HeldNow != HeldBefore)
-	{
-		Positions_RefreshObjective();
-	}
-	if (HeldNow > 0 && not bM_FirstPositionLinePlayed)
-	{
-		bM_FirstPositionLinePlayed = true;
-		if (Intro.FirstPositionHeldLine != nullptr)
-		{
-			PlayPortrait(Intro.VoiceLinePortrait, Intro.FirstPositionHeldLine);
-		}
-	}
-}
-
+#include "RTS_Survival/Missions/MissionClasses/SovietCounterattackMission/SovietCounterattackMission_Positions_Poll.inl"
 void USovietCounterattackMission::Positions_RefreshObjective()
 {
 	if (not IsValid(Settings) || M_Phase != EPhase::Preparing)
@@ -2023,32 +1982,6 @@ void USovietCounterattackMission::Arrival_Arm(const TArray<FEnemyPlacementUnit>&
 	}
 	World->GetTimerManager().SetTimer(M_ArrivalPollTimer, this, &USovietCounterattackMission::Arrival_Poll,
 	                                  SovietCounterattackConstants::ArrivalPollSeconds, true);
-}
-
-AAircraftMaster* USovietCounterattackMission::Arrival_FindAircraft() const
-{
-	UWorld* const World = GetWorld();
-	if (World == nullptr)
-	{
-		return nullptr;
-	}
-	AAircraftMaster* Closest = nullptr;
-	float ClosestDistanceSquared = TNumericLimits<float>::Max();
-	for (TActorIterator<AAircraftMaster> It(World); It; ++It)
-	{
-		AAircraftMaster* const Aircraft = *It;
-		if (not IsValid(Aircraft) || not FRTSPlayers::IsActorHostileToPlayer(Aircraft, 1))
-		{
-			continue;
-		}
-		const float DistanceSquared = FVector::DistSquared2D(Aircraft->GetActorLocation(), M_ArrivalPadGround);
-		if (DistanceSquared < ClosestDistanceSquared)
-		{
-			ClosestDistanceSquared = DistanceSquared;
-			Closest = Aircraft;
-		}
-	}
-	return Closest;
 }
 
 void USovietCounterattackMission::Arrival_Poll()
@@ -2341,7 +2274,7 @@ void USovietCounterattackMission::Arrival_TickCamera()
 		if (M_ArrivalDeliveredUnit.IsValid())
 		{
 			// The vehicle is down: end on it.
-			Desired = GetUnitLocation(M_ArrivalDeliveredUnit.Get()) + FVector(0.f, 0.f, ArrivalUnitLookLift);
+			Desired = SovietCounterattackMissionFilePrivate::GetUnitLocation(M_ArrivalDeliveredUnit.Get()) + FVector(0.f, 0.f, ArrivalUnitLookLift);
 		}
 		else if (M_ArrivalAircraft.IsValid())
 		{

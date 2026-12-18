@@ -1,9 +1,10 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-
-
-#include "Projectile.h"
+#include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "LandscapeProxy.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
-
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -46,15 +47,12 @@
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Weapons/Projectile/Tests/ProjectileMapTestHooks.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogProjectileWallPass, Log, All);
-
 // --- local helpers (file-scope) ------------------------------------------------
-namespace
+namespace ProjectileFilePrivate
 {
 	// Game-thread serial giving every projectile launch a unique identity for vehicle module rolls.
 	uint32 GProjectileModuleShotSerial = 0;
-
 	constexpr float MinCurvatureVelocityMultiplier = 0.25f;
 	constexpr float MaxCurvatureVelocityMultiplier = 4.0f;
 	constexpr float RocketSwingStrengthMin = 1.0f;
@@ -66,14 +64,12 @@ namespace
 	constexpr float RocketSwingMinCurveDistance = 50.0f;
 	// Floor for the rail rocket's rail-speed and arc-speed-cap multipliers, so a zero setting cannot stall the rocket.
 	constexpr float RailRocketMinSpeedMultiplier = 0.05f;
-
 	// Shells through walls (WallChunkDamage.md "Shells through walls"): what is left after punching through concrete.
 	namespace WallPassThroughConstants
 	{
 		constexpr float ArmorPenCarryOver = 0.75f;
 		constexpr float DamageCarryOver = 0.85f;
 	}
-
 	namespace RadixiteDamageConstants
 	{
 		constexpr float MinCalibreMm = 20.f;
@@ -81,7 +77,6 @@ namespace
 		constexpr float MinDurationSeconds = 5.f;
 		constexpr float MaxDurationSeconds = 15.f;
 	}
-
 	struct FArcedLaunchSolution
 	{
 		FVector LaunchLocation = FVector::ZeroVector;
@@ -90,7 +85,6 @@ namespace
 		FVector LaunchVelocity = FVector::ZeroVector;
 		float TimeToTarget = 0.0f;
 	};
-
 	struct FRocketSwingLaunchSolution
 	{
 		FVector CurveDirection = FVector::ZeroVector;
@@ -101,14 +95,12 @@ namespace
 		float StraightTime = 0.0f;
 		bool bUseStraightOnly = false;
 	};
-
 	// Builds a rotation whose +Z points outward along the impact normal.
 	inline FRotator MakeImpactOutwardRotationZ(const FHitResult& Hit)
 	{
 		const FVector N = Hit.ImpactNormal.GetSafeNormal();
 		return FRotationMatrix::MakeFromZ(N).Rotator();
 	}
-
 	inline void PlayNiagaraAt(
 		UWorld* World,
 		UNiagaraSystem* Vfx,
@@ -121,7 +113,6 @@ namespace
 			UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Vfx, Location, Rotation, Scale);
 		}
 	}
-
 	inline void PlaySoundAt(
 		UWorld* World,
 		USoundBase* Sound,
@@ -136,14 +127,12 @@ namespace
 			                                      Attenuation, Concurrency);
 		}
 	}
-
 	inline const FRTSSurfaceImpactData* FindImpactData(
 		const TMap<ERTSSurfaceType, FRTSSurfaceImpactData>& Map,
 		ERTSSurfaceType Surface)
 	{
 		return Map.Contains(Surface) ? &Map.FindChecked(Surface) : nullptr;
 	}
-
 	inline void ReportMissingSurface(const AProjectile* Self, ERTSSurfaceType Surface)
 	{
 		const FString SurfaceString = FRTS_PhysicsHelper::GetSurfaceTypeString(Surface);
@@ -151,7 +140,6 @@ namespace
 			"The impact vfx for projectile: " + (Self ? Self->GetName() : TEXT("<null>")) +
 			" does not contain a surface: " + SurfaceString + " in the impact vfx map.");
 	}
-
 	inline FVector CalculateApexLocation(const FVector& LaunchLocation,
 	                                     const FVector& HorizontalDirection,
 	                                     const float HorizontalSpeed,
@@ -164,7 +152,6 @@ namespace
 			TimeToApex);
 		return LaunchLocation + HorizontalDisplacement + FVector(0.0f, 0.0f, VerticalDisplacement);
 	}
-
 	inline void DebugDrawArcedLaunch(const AProjectile* Projectile, const FArcedLaunchSolution& Solution)
 	{
 		if constexpr (DeveloperSettings::Debugging::GArchProjectile_Compile_DebugSymbols)
@@ -182,7 +169,6 @@ namespace
 			}
 		}
 	}
-
 	inline bool BuildRocketSwingLaunchSolution(const FVector& LaunchLocation,
 	                                           const FVector& TargetLocation,
 	                                           const float ProjectileSpeed,
@@ -195,13 +181,11 @@ namespace
 		{
 			return false;
 		}
-
 		const float SafeProjectileSpeed = FMath::Max(ProjectileSpeed, KINDA_SMALL_NUMBER);
 		OutSolution.CurveSpeed = SafeProjectileSpeed * FMath::Max(RocketSettings.InCurveSpeedMlt,
 		                                                          RocketSwingMinSpeedMultiplier);
 		OutSolution.StraightSpeed = SafeProjectileSpeed * FMath::Max(RocketSettings.StraightSpeedMlt,
 		                                                             RocketSwingMinSpeedMultiplier);
-
 		const float StrengthClamped = FMath::Clamp(RocketSettings.RandomSwingStrength, RocketSwingStrengthMin,
 		                                           RocketSwingStrengthMax);
 		const float StrengthAlpha = (StrengthClamped - RocketSwingStrengthMin) /
@@ -211,7 +195,6 @@ namespace
 		                                               StrengthAlpha);
 		const float MaxCurveDistance = DistanceToTarget * (1.0f - RocketSwingMinStraightPercent);
 		const FVector BaseDirection = LaunchToTarget.GetSafeNormal();
-
 		if (MaxCurveDistance <= RocketSwingMinCurveDistance)
 		{
 			OutSolution.bUseStraightOnly = true;
@@ -220,11 +203,9 @@ namespace
 			OutSolution.StraightTime = DistanceToTarget / OutSolution.StraightSpeed;
 			return true;
 		}
-
 		const float CurveDistance = FMath::Clamp(DistanceToTarget * CurveDistancePercent,
 		                                         RocketSwingMinCurveDistance,
 		                                         MaxCurveDistance);
-
 		const float SwingYawMin = FMath::Min(RocketSettings.RandomSwingYawDeviationMin,
 		                                     RocketSettings.RandomSwingYawDeviationMax);
 		const float SwingYawMax = FMath::Max(RocketSettings.RandomSwingYawDeviationMin,
@@ -236,7 +217,6 @@ namespace
 		{
 			OutSolution.CurveDirection = BaseDirection;
 		}
-
 		OutSolution.CurveEndLocation = LaunchLocation + (OutSolution.CurveDirection * CurveDistance);
 		const float StraightDistance = FVector::Distance(OutSolution.CurveEndLocation, TargetLocation);
 		OutSolution.CurveTime = CurveDistance / OutSolution.CurveSpeed;
@@ -244,7 +224,6 @@ namespace
 		return true;
 	}
 } // namespace
-
 AProjectile::AProjectile(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer), M_ProjectileOwner(nullptr), M_ProjectileSpawn(), M_ProjectileMovement(nullptr),
 	  M_TraceChannel()
@@ -252,7 +231,6 @@ AProjectile::AProjectile(const FObjectInitializer& ObjectInitializer)
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 }
-
 void AProjectile::OverwriteGravityScale(const float NewGravityScale) const
 {
 	if (not M_ProjectileMovement)
@@ -261,13 +239,11 @@ void AProjectile::OverwriteGravityScale(const float NewGravityScale) const
 	}
 	M_ProjectileMovement->ProjectileGravityScale = NewGravityScale;
 }
-
 void AProjectile::OnCreatedInPoolSetDormant()
 {
 	// Is this enough for the projectile to stay alive and hidden in game till it needs to be used?
 	OnProjectileDormant();
 }
-
 void AProjectile::InitProjectilePoolSettings(const TWeakObjectPtr<ASmallArmsProjectileManager> Manager,
                                              const int32 Index)
 {
@@ -279,19 +255,16 @@ void AProjectile::InitProjectilePoolSettings(const TWeakObjectPtr<ASmallArmsProj
 	M_ProjectilePoolSettings.ProjectileManager = Manager;
 	M_ProjectilePoolSettings.ProjectileIndex = Index;
 }
-
 void AProjectile::SetCameraShakeSubsystem(URTSCameraShakeSubsystem* CameraShakeSubsystem)
 {
 	M_CameraShakeSubsystem = CameraShakeSubsystem;
 }
-
 bool AProjectile::GetIsValidCameraShakeSubsystem() const
 {
 	if (M_CameraShakeSubsystem.IsValid())
 	{
 		return true;
 	}
-
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
 		this,
 		"M_CameraShakeSubsystem",
@@ -299,7 +272,6 @@ bool AProjectile::GetIsValidCameraShakeSubsystem() const
 		this);
 	return false;
 }
-
 void AProjectile::SetupProjectileForNewLaunch(
 	UWeaponStateProjectile* NewProjectileOwner,
 	const ERTSDamageType DamageType,
@@ -329,6 +301,10 @@ void AProjectile::SetupProjectileForNewLaunch(
 	const float PostPenArmorPenCarryOver,
 	const float FloorArmorPenPercentageNeededAllowOverpen)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	M_ShellType = ShellType;
 	M_ProjectileOwner = NewProjectileOwner;
 	ResetGroundFireForLaunch(IsValid(NewProjectileOwner)
@@ -397,22 +373,17 @@ void AProjectile::SetupProjectileForNewLaunch(
 	M_ComponentsToIgnore.Empty();
 	M_WeaponCalibre = WeaponCalibre;
 	M_ProjectileTraceRadius = 0.0f;
-
 	OnRestartProjectile(LaunchLocation, LaunchRotation, LaunchSpeed);
 	SetupNiagaraWithPrjVfxSettings(ProjectileVfxSettings);
 	// Reset the amount of bounced allowed.
 	M_MaxBounces = DeveloperSettings::GameBalance::Weapons::Projectiles::MaxBouncesPerProjectile;
 	// Only notify on first bounce; reset as we have a new projectile fire.
 	bM_AlreadyNotified = false;
-
 	// Used to calculate armor pen at different ranges.
 	M_ProjectileSpawn = GetActorLocation();
 	SetupTraceChannel(OwningPlayer);
-
 	StartFlightTimers(M_Range / LaunchSpeed);
 }
-
-
 void AProjectile::SetupBarrageProjectileForNewLaunch(
 	const FWeaponData& WeaponData,
 	const FWeaponVFX& WeaponVfx,
@@ -421,6 +392,10 @@ void AProjectile::SetupBarrageProjectileForNewLaunch(
 	const int32 OwningPlayer,
 	const TArray<AActor*>& ActorsToIgnore)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// The ground hit must come from the trace (surface effects, AOE on the ground), which only runs every trace
 	// interval; the timed burst is the fallback for a shell that missed the ground (a hole, a cliff edge).
 	const float TimedExplosionMarginSeconds = 2.0f * DeveloperSettings::Optimization::ProjectileTraceInterval;
@@ -440,7 +415,6 @@ void AProjectile::SetupBarrageProjectileForNewLaunch(
 	M_ProjectileMovement->Velocity = Flight.LaunchVelocity;
 	M_ProjectileMovement->bRotationFollowsVelocity = true;
 }
-
 void AProjectile::ApplyBarrageProjectileLaunchData(
 	const FWeaponData& WeaponData,
 	const FWeaponVFX& WeaponVfx,
@@ -482,7 +456,6 @@ void AProjectile::ApplyBarrageProjectileLaunchData(
 	M_MaxBounces = DeveloperSettings::GameBalance::Weapons::Projectiles::MaxBouncesPerProjectile;
 	bM_AlreadyNotified = false;
 }
-
 void AProjectile::SpawnBarrageLaunchEffects(
 	const FWeaponVFX& WeaponVfx,
 	const FVector& LaunchLocation,
@@ -504,9 +477,12 @@ void AProjectile::SpawnBarrageLaunchEffects(
 		LaunchRotation,
 		WeaponVfx.LaunchScale);
 }
-
 void AProjectile::StartFlightTimers(const float ExpectedFlightTime)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (ExpectedFlightTime <= 0.0f)
 	{
 		return;
@@ -523,9 +499,7 @@ void AProjectile::StartFlightTimers(const float ExpectedFlightTime)
 		World->GetTimerManager().ClearTimer(M_ExplosionTimerHandle);
 		World->GetTimerManager().ClearTimer(M_LineTraceTimerHandle);
 		World->GetTimerManager().ClearTimer(M_DescentSoundTimerHandle);
-
 		ResetAsyncTraceState();
-
 		World->GetTimerManager().SetTimer(M_ExplosionTimerHandle, this, &AProjectile::HandleTimedExplosion,
 		                                  ExpectedFlightTime, false);
 		const float LineTraceInterval = DeveloperSettings::Optimization::ProjectileTraceInterval;
@@ -537,7 +511,6 @@ void AProjectile::StartFlightTimers(const float ExpectedFlightTime)
 		PerformAsyncLineTrace();
 	}
 }
-
 void AProjectile::SetupAttachedRocketMesh(UStaticMesh* RocketMesh)
 {
 	if (GetIsValidNiagara())
@@ -545,7 +518,6 @@ void AProjectile::SetupAttachedRocketMesh(UStaticMesh* RocketMesh)
 		M_NiagaraComponent->SetVariableStaticMesh(*NiagaraRocketMeshName, RocketMesh);
 	}
 }
-
 void AProjectile::PlayDescentSound(USoundBase* DescentSound,
                                    USoundAttenuation* DescentAttenuation,
                                    USoundConcurrency* DescentConcurrency)
@@ -554,14 +526,12 @@ void AProjectile::PlayDescentSound(USoundBase* DescentSound,
 	{
 		return;
 	}
-
 	if (UAudioComponent* DescentAudio = M_DescentAudioComponent.Get())
 	{
 		DescentAudio->Stop();
 		DescentAudio->DestroyComponent();
 		M_DescentAudioComponent.Reset();
 	}
-
 	if (USceneComponent* Root = GetRootComponent())
 	{
 		UAudioComponent* SpawnedAudio = UGameplayStatics::SpawnSoundAttached(
@@ -579,11 +549,9 @@ void AProjectile::PlayDescentSound(USoundBase* DescentSound,
 		M_DescentAudioComponent = SpawnedAudio;
 		return;
 	}
-
-	PlaySoundAt(GetWorld(), DescentSound, GetActorLocation(), GetActorRotation(), DescentAttenuation,
+	ProjectileFilePrivate::PlaySoundAt(GetWorld(), DescentSound, GetActorLocation(), GetActorRotation(), DescentAttenuation,
 	            DescentConcurrency);
 }
-
 bool AProjectile::CalculateArcedLaunchParameters(const FVector& LaunchLocation,
                                                  const FVector& TargetLocation,
                                                  const FArchProjectileSettings& ArchSettings,
@@ -636,7 +604,7 @@ bool AProjectile::CalculateArcedLaunchParameters(const FVector& LaunchLocation,
 		0.0f, 0.0f, InitialVerticalVelocity);
 	OutGravity = Gravity;
 	OutTimeToTarget = TimeToTarget;
-	OutApexLocation = CalculateApexLocation(
+	OutApexLocation = ProjectileFilePrivate::CalculateApexLocation(
 		LaunchLocation,
 		OutHorizontalDirection,
 		HorizontalSpeed,
@@ -644,7 +612,6 @@ bool AProjectile::CalculateArcedLaunchParameters(const FVector& LaunchLocation,
 		Gravity);
 	return true;
 }
-
 void AProjectile::SetupArcedLaunch(
 	const FVector& LaunchLocation,
 	const FVector& TargetLocation,
@@ -654,13 +621,15 @@ void AProjectile::SetupArcedLaunch(
 	USoundAttenuation* DescentAttenuation,
 	USoundConcurrency* DescentConcurrency)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	StopDescentSound();
-
 	const FArchProjectileSettings UsedArchSettings = ArchSettings.bRaiseArcOverObstacles
 		                                                 ? RaiseArcOverObstacles(LaunchLocation, TargetLocation,
 		                                                                         ArchSettings)
@@ -684,22 +653,18 @@ void AProjectile::SetupArcedLaunch(
 		LaunchStraightFallback(LaunchLocation, TargetLocation, SafeProjectileSpeed, Range, UsedArchSettings);
 		return;
 	}
-
 	SetActorLocation(LaunchLocation);
 	SetActorRotation(LaunchVelocity.Rotation());
 	M_ProjectileMovement->Activate();
 	M_ProjectileMovement->ProjectileGravityScale = DeveloperSettings::GamePlay::Projectile::GlobalArcGravityMlt;
 	M_ProjectileMovement->Velocity = LaunchVelocity;
-
 	StartFlightTimers(TimeToTarget);
-
 	ScheduleDescentSound(TimeToTarget, ArchSettings, DescentAttenuation, DescentConcurrency);
-
 	if constexpr (DeveloperSettings::Debugging::GArchProjectile_Compile_DebugSymbols)
 	{
-		DebugDrawArcedLaunch(
+		ProjectileFilePrivate::DebugDrawArcedLaunch(
 			this,
-			FArcedLaunchSolution{
+			ProjectileFilePrivate::FArcedLaunchSolution{
 				LaunchLocation,
 				TargetLocation,
 				ApexLocation,
@@ -708,7 +673,6 @@ void AProjectile::SetupArcedLaunch(
 			});
 	}
 }
-
 void AProjectile::LaunchStraightFallback(const FVector& LaunchLocation,
                                          const FVector& TargetLocation,
                                          const float SafeProjectileSpeed,
@@ -719,20 +683,16 @@ void AProjectile::LaunchStraightFallback(const FVector& LaunchLocation,
 	{
 		return;
 	}
-
 	StopDescentSound();
-
 	const FVector LaunchToTarget = TargetLocation - LaunchLocation;
 	const FVector FlatDelta(LaunchToTarget.X, LaunchToTarget.Y, 0.0f);
 	const float GravityZ = GetWorld() ? GetWorld()->GetGravityZ() : 0.0f;
 	const float Gravity = FMath::Abs(GravityZ) * DeveloperSettings::GamePlay::Projectile::GlobalArcGravityMlt;
-
 	if (FlatDelta.IsNearlyZero() || FMath::IsNearlyZero(Gravity))
 	{
 		LaunchStraightFallbackDirect(LaunchLocation, LaunchToTarget, SafeProjectileSpeed, Range);
 		return;
 	}
-
 	LaunchStraightFallbackStartAscent(
 		LaunchLocation,
 		TargetLocation,
@@ -743,30 +703,29 @@ void AProjectile::LaunchStraightFallback(const FVector& LaunchLocation,
 		Gravity,
 		ArchSettings);
 }
-
 void AProjectile::SetupRocketSwingLaunch(const FVector& LaunchLocation,
                                          const FVector& TargetLocation,
                                          const float ProjectileSpeed,
                                          const FRocketWeaponSettings& RocketSettings)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	StopDescentSound();
-
-	FRocketSwingLaunchSolution LaunchSolution;
-	if (not BuildRocketSwingLaunchSolution(LaunchLocation, TargetLocation, ProjectileSpeed, RocketSettings,
+	ProjectileFilePrivate::FRocketSwingLaunchSolution LaunchSolution;
+	if (not ProjectileFilePrivate::BuildRocketSwingLaunchSolution(LaunchLocation, TargetLocation, ProjectileSpeed, RocketSettings,
 	                                       LaunchSolution))
 	{
 		return;
 	}
-
 	SetActorLocation(LaunchLocation);
 	M_ProjectileMovement->Activate();
 	M_ProjectileMovement->ProjectileGravityScale = M_DefaultGravityScale;
-
 	if (LaunchSolution.bUseStraightOnly)
 	{
 		if (LaunchSolution.CurveDirection.IsNearlyZero())
@@ -778,27 +737,25 @@ void AProjectile::SetupRocketSwingLaunch(const FVector& LaunchLocation,
 		StartFlightTimers(LaunchSolution.StraightTime);
 		return;
 	}
-
 	SetActorRotation(LaunchSolution.CurveDirection.Rotation());
 	M_ProjectileMovement->Velocity = LaunchSolution.CurveDirection * LaunchSolution.CurveSpeed;
-
 	StartFlightTimers(LaunchSolution.CurveTime + LaunchSolution.StraightTime);
-
 	ScheduleRocketSwingTransition(TargetLocation, LaunchSolution.StraightSpeed, LaunchSolution.CurveTime);
 }
-
-
 void AProjectile::SetupVerticalRocketLaunch(const FVector& LaunchLocation,
                                             const FVector& ApexLocation,
                                             const FVector& TargetLocation,
                                             const float ProjectileSpeed,
                                             const FVerticalRocketWeaponSettings& VerticalRocketSettings)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	const float SafeProjectileSpeed = FMath::Max(ProjectileSpeed, KINDA_SMALL_NUMBER);
 	const float Stage1Speed = SafeProjectileSpeed * FMath::Max(VerticalRocketSettings.Stage1SpeedMultiplier, 0.1f);
 	const float Stage2ArcSpeed = SafeProjectileSpeed *
@@ -806,13 +763,11 @@ void AProjectile::SetupVerticalRocketLaunch(const FVector& LaunchLocation,
 	const float Stage2StraightSpeed = SafeProjectileSpeed * FMath::Max(
 		VerticalRocketSettings.Stage2StraightSpeedMultiplier,
 		0.1f);
-
 	const FVector LaunchToApex = ApexLocation - LaunchLocation;
 	if (LaunchToApex.IsNearlyZero())
 	{
 		return;
 	}
-
 	const float CurvatureAlpha = FMath::Clamp(VerticalRocketSettings.FirstStageBezierCurvature, 0.1f, 5.0f);
 	FVector Stage1ControlPoint = FMath::Lerp(LaunchLocation, ApexLocation, 0.5f);
 	Stage1ControlPoint += FVector(0.0f, 0.0f, FVector::Distance(LaunchLocation, ApexLocation) * 0.25f * CurvatureAlpha);
@@ -821,12 +776,10 @@ void AProjectile::SetupVerticalRocketLaunch(const FVector& LaunchLocation,
 	{
 		Stage1Direction = LaunchToApex.GetSafeNormal();
 	}
-
 	const float Stage1Distance = FVector::Distance(LaunchLocation, Stage1ControlPoint) + FVector::Distance(
 		Stage1ControlPoint,
 		ApexLocation);
 	const float Stage1Time = Stage1Distance / Stage1Speed;
-
 	const float Stage2ArcDistanceSetting = FMath::Max(VerticalRocketSettings.Stage2ArcDistance, 0.0f);
 	const FVector Stage2ArcHeightOffset = FVector(0.0f, 0.0f, VerticalRocketSettings.Stage2ArcHeight);
 	const float Stage2ArcTime = (Stage2ArcDistanceSetting > KINDA_SMALL_NUMBER || FMath::Abs(
@@ -837,14 +790,12 @@ void AProjectile::SetupVerticalRocketLaunch(const FVector& LaunchLocation,
 				                            Stage2ArcHeight)) / Stage2ArcSpeed)
 		                            : 0.0f;
 	const float Stage2StraightTime = FVector::Distance(ApexLocation, TargetLocation) / Stage2StraightSpeed;
-
 	SetActorLocation(LaunchLocation);
 	SetActorRotation(Stage1Direction.Rotation());
 	M_ProjectileMovement->Activate();
 	M_ProjectileMovement->ProjectileGravityScale = 0.0f;
 	M_ProjectileMovement->Velocity = Stage1Direction * Stage1Speed;
 	StartFlightTimers(Stage1Time + Stage2ArcTime + Stage2StraightTime);
-
 	ScheduleVerticalRocketTransitions(
 		TargetLocation,
 		Stage2ArcDistanceSetting,
@@ -854,7 +805,6 @@ void AProjectile::SetupVerticalRocketLaunch(const FVector& LaunchLocation,
 		Stage1Time,
 		Stage2ArcTime);
 }
-
 void AProjectile::SetupRailwayCannonLaunch(
 	const FVector& LaunchLocation,
 	const FVector& LaunchDirection,
@@ -862,18 +812,20 @@ void AProjectile::SetupRailwayCannonLaunch(
 	const float ProjectileSpeed,
 	const FRailwayCannonWeaponSettings& RailwayCannonSettings)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	StopDescentSound();
 	const FVector SafeLaunchDirection = LaunchDirection.GetSafeNormal();
 	if (SafeLaunchDirection.IsNearlyZero())
 	{
 		return;
 	}
-
 	const float SafeProjectileSpeed = FMath::Max(ProjectileSpeed, KINDA_SMALL_NUMBER);
 	const float LaunchStageSpeed = SafeProjectileSpeed * FMath::Max(
 		RailwayCannonSettings.LaunchStageSpeedMultiplier,
@@ -884,13 +836,11 @@ void AProjectile::SetupRailwayCannonLaunch(
 	const float TransitionHeight = FMath::Max(
 		RailwayCannonSettings.TransitionHeightAboveLaunch,
 		0.0f);
-
 	SetActorLocation(LaunchLocation);
 	SetActorRotation(SafeLaunchDirection.Rotation());
 	M_ProjectileMovement->Activate();
 	M_ProjectileMovement->ProjectileGravityScale = 0.0f;
 	M_ProjectileMovement->Velocity = SafeLaunchDirection * LaunchStageSpeed;
-
 	const float VerticalSpeed = M_ProjectileMovement->Velocity.Z;
 	if (TransitionHeight <= KINDA_SMALL_NUMBER || VerticalSpeed <= KINDA_SMALL_NUMBER)
 	{
@@ -899,14 +849,12 @@ void AProjectile::SetupRailwayCannonLaunch(
 		TransitionRailwayCannonToTarget(TargetLocation, DirectStageSpeed);
 		return;
 	}
-
 	const float LaunchStageTime = TransitionHeight / VerticalSpeed;
 	const FVector TransitionLocation = LaunchLocation + M_ProjectileMovement->Velocity * LaunchStageTime;
 	const float DirectStageTime = FVector::Distance(TransitionLocation, TargetLocation) / DirectStageSpeed;
 	StartFlightTimers(LaunchStageTime + DirectStageTime);
 	ScheduleRailwayCannonTransition(TargetLocation, DirectStageSpeed, LaunchStageTime);
 }
-
 void AProjectile::TransitionRailwayCannonToTarget(
 	const FVector& TargetLocation,
 	const float DirectStageSpeed)
@@ -915,18 +863,19 @@ void AProjectile::TransitionRailwayCannonToTarget(
 	{
 		return;
 	}
-
 	const FVector DirectStageDirection = (TargetLocation - GetActorLocation()).GetSafeNormal();
 	if (DirectStageDirection.IsNearlyZero())
 	{
 		return;
 	}
-
 	M_ProjectileMovement->ProjectileGravityScale = 0.0f;
 	M_ProjectileMovement->Velocity = DirectStageDirection * DirectStageSpeed;
 	SetActorRotation(DirectStageDirection.Rotation());
+	if (M_NetShot)
+	{
+		NetNoteCourse();
+	}
 }
-
 void AProjectile::ScheduleRailwayCannonTransition(
 	const FVector& TargetLocation,
 	const float DirectStageSpeed,
@@ -937,7 +886,6 @@ void AProjectile::ScheduleRailwayCannonTransition(
 	{
 		return;
 	}
-
 	const TWeakObjectPtr<AProjectile> WeakThis(this);
 	World->GetTimerManager().SetTimer(
 		M_RailwayCannonTransitionTimerHandle,
@@ -952,7 +900,6 @@ void AProjectile::ScheduleRailwayCannonTransition(
 		LaunchStageTime,
 		false);
 }
-
 void AProjectile::SetupRailRocketLaunch(
 	const FVector& LaunchLocation,
 	const FVector& RailForward,
@@ -960,11 +907,14 @@ void AProjectile::SetupRailRocketLaunch(
 	const float ProjectileSpeed,
 	const FRailRocketWeaponSettings& RailRocketSettings)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	StopDescentSound();
 	const float SafeProjectileSpeed = FMath::Max(ProjectileSpeed, KINDA_SMALL_NUMBER);
 	const FVector RailDirection = RailForward.GetSafeNormal();
@@ -974,9 +924,8 @@ void AProjectile::SetupRailRocketLaunch(
 		                 nullptr, nullptr);
 		return;
 	}
-
 	const float RailSpeed = SafeProjectileSpeed * FMath::Max(RailRocketSettings.RailExitSpeedMultiplier,
-	                                                         RailRocketMinSpeedMultiplier);
+	                                                         ProjectileFilePrivate::RailRocketMinSpeedMultiplier);
 	const float RailLength = FMath::Max(RailRocketSettings.RailLength, 0.0f);
 	const float RailTime = RailLength / RailSpeed;
 	const FRailRocketArcRequest ArcRequest = BuildRailRocketArcRequest(
@@ -986,14 +935,12 @@ void AProjectile::SetupRailRocketLaunch(
 		SafeProjectileSpeed,
 		RailSpeed,
 		RailRocketSettings);
-
 	// Stage 1: straight along the rail without gravity.
 	SetActorLocation(LaunchLocation);
 	SetActorRotation(RailDirection.Rotation());
 	M_ProjectileMovement->Activate();
 	M_ProjectileMovement->ProjectileGravityScale = 0.0f;
 	M_ProjectileMovement->Velocity = RailDirection * RailSpeed;
-
 	// Provisional; the rail-exit transition re-times the explosion (or the fallback restarts every flight timer).
 	FRailRocketFreeFlightSolution PredictedFreeFlight;
 	const float PredictedFreeFlightTime = FRailRocketArcSolver::SolveFreeFlight(ArcRequest, PredictedFreeFlight)
@@ -1003,7 +950,6 @@ void AProjectile::SetupRailRocketLaunch(
 	StartFlightTimers(RailTime + PredictedFreeFlightTime);
 	ScheduleRailRocketFreeFlight(ArcRequest, SafeProjectileSpeed, RailTime);
 }
-
 FRailRocketArcRequest AProjectile::BuildRailRocketArcRequest(
 	const FVector& RailExitLocation,
 	const FVector& RailDirection,
@@ -1015,7 +961,6 @@ FRailRocketArcRequest AProjectile::BuildRailRocketArcRequest(
 	const float ElevationJitter = FMath::Max(RailRocketSettings.ElevationJitterDegrees, 0.0f);
 	const float ExitWobble = FMath::Max(RailRocketSettings.RailExitWobbleDegrees, 0.0f);
 	const UWorld* World = GetWorld();
-
 	FRailRocketArcRequest ArcRequest;
 	ArcRequest.RailExitLocation = RailExitLocation;
 	ArcRequest.RailDirection = RailDirection;
@@ -1027,12 +972,11 @@ FRailRocketArcRequest AProjectile::BuildRailRocketArcRequest(
 	ArcRequest.ElevationOffsetDegrees = FMath::FRandRange(-ElevationJitter, ElevationJitter);
 	ArcRequest.MinLaunchSpeed = RailSpeed;
 	ArcRequest.MaxLaunchSpeed = ProjectileSpeed * FMath::Max(RailRocketSettings.MaxArcSpeedMultiplier,
-	                                                         RailRocketMinSpeedMultiplier);
+	                                                         ProjectileFilePrivate::RailRocketMinSpeedMultiplier);
 	ArcRequest.ExitYawWobbleDegrees = FMath::FRandRange(-ExitWobble, ExitWobble);
 	ArcRequest.ExitPitchWobbleDegrees = FMath::FRandRange(-ExitWobble, ExitWobble);
 	return ArcRequest;
 }
-
 void AProjectile::ScheduleRailRocketFreeFlight(const FRailRocketArcRequest& ArcRequest, const float ProjectileSpeed,
                                                const float RailTime)
 {
@@ -1041,13 +985,11 @@ void AProjectile::ScheduleRailRocketFreeFlight(const FRailRocketArcRequest& ArcR
 		TransitionRailRocketToFreeFlight(ArcRequest, ProjectileSpeed);
 		return;
 	}
-
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
 	{
 		return;
 	}
-
 	const TWeakObjectPtr<AProjectile> WeakThis(this);
 	World->GetTimerManager().SetTimer(
 		M_RailRocketTransitionTimerHandle,
@@ -1062,14 +1004,12 @@ void AProjectile::ScheduleRailRocketFreeFlight(const FRailRocketArcRequest& ArcR
 		RailTime,
 		false);
 }
-
 void AProjectile::TransitionRailRocketToFreeFlight(FRailRocketArcRequest ArcRequest, const float ProjectileSpeed)
 {
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	// Solve from where the rocket really left the rail; the timer fires on a frame boundary.
 	ArcRequest.RailExitLocation = GetActorLocation();
 	FRailRocketFreeFlightSolution FreeFlight;
@@ -1078,43 +1018,47 @@ void AProjectile::TransitionRailRocketToFreeFlight(FRailRocketArcRequest ArcRequ
 		// No arc at the rail's elevation: target above it, too close, or the speed cap was exceeded.
 		SetupArcedLaunch(ArcRequest.RailExitLocation, ArcRequest.TargetLocation, ProjectileSpeed, M_Range,
 		                 FArchProjectileSettings(), nullptr, nullptr);
+		if (M_NetShot)
+		{
+			NetNoteCourse();
+		}
 		return;
 	}
-
 	// Stage 2: the motor boost only changes the speed; the direction stays the rail's unless it was clamped.
 	M_ProjectileMovement->ProjectileGravityScale = FreeFlight.GravityScale;
 	M_ProjectileMovement->Velocity = FreeFlight.LaunchVelocity;
 	// The rocket noses over along the arc (the pooled Blueprint keeps a fixed rotation for straight shells).
 	M_ProjectileMovement->bRotationFollowsVelocity = true;
 	SetActorRotation(FreeFlight.LaunchVelocity.Rotation());
-
 	// Re-time the explosion from the real arc start so a rocket that hits nothing bursts on the target.
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(M_ExplosionTimerHandle, this, &AProjectile::HandleTimedExplosion,
 		                                  FreeFlight.FlightTime, false);
 	}
-
 	if constexpr (DeveloperSettings::Debugging::GArchProjectile_Compile_DebugSymbols)
 	{
 		DebugDrawRailRocketFreeFlight(ArcRequest, FreeFlight);
 	}
+	if (M_NetShot)
+	{
+		NetNoteCourse();
+	}
 }
-
 void AProjectile::DebugDrawRailRocketFreeFlight(const FRailRocketArcRequest& ArcRequest,
                                                 const FRailRocketFreeFlightSolution& FreeFlight) const
 {
 	const FVector HorizontalVelocity(FreeFlight.LaunchVelocity.X, FreeFlight.LaunchVelocity.Y, 0.0f);
 	const FVector ApexLocation = FreeFlight.LaunchVelocity.Z > KINDA_SMALL_NUMBER
-		                             ? CalculateApexLocation(ArcRequest.RailExitLocation,
+		                             ? ProjectileFilePrivate::CalculateApexLocation(ArcRequest.RailExitLocation,
 		                                                     HorizontalVelocity.GetSafeNormal(),
 		                                                     HorizontalVelocity.Size(),
 		                                                     FreeFlight.LaunchVelocity.Z,
 		                                                     FreeFlight.EffectiveGravity)
 		                             : ArcRequest.RailExitLocation;
-	DebugDrawArcedLaunch(
+	ProjectileFilePrivate::DebugDrawArcedLaunch(
 		this,
-		FArcedLaunchSolution{
+		ProjectileFilePrivate::FArcedLaunchSolution{
 			ArcRequest.RailExitLocation,
 			ArcRequest.TargetLocation,
 			ApexLocation,
@@ -1122,7 +1066,6 @@ void AProjectile::DebugDrawRailRocketFreeFlight(const FRailRocketArcRequest& Arc
 			FreeFlight.FlightTime
 		});
 }
-
 void AProjectile::TransitionVerticalRocketToArcOrStraight(const FVector& TargetLocation,
                                                           const float Stage2ArcDistanceSetting,
                                                           const FVector& Stage2ArcHeightOffset,
@@ -1134,7 +1077,6 @@ void AProjectile::TransitionVerticalRocketToArcOrStraight(const FVector& TargetL
 	{
 		return;
 	}
-
 	const FVector Stage2StartLocation = GetActorLocation();
 	const FVector Stage2StartToTarget = TargetLocation - Stage2StartLocation;
 	const FVector Stage2ArcAnchor = Stage2StartLocation
@@ -1146,39 +1088,45 @@ void AProjectile::TransitionVerticalRocketToArcOrStraight(const FVector& TargetL
 		TransitionVerticalRocketToStraight(TargetLocation, Stage2StraightSpeed);
 		return;
 	}
-
 	SetActorRotation(Stage2ArcDirection.Rotation());
 	M_ProjectileMovement->Velocity = Stage2ArcDirection * Stage2ArcSpeed;
+	if (M_NetShot)
+	{
+		NetNoteCourse();
+	}
 }
-
 void AProjectile::TransitionVerticalRocketToStraight(const FVector& TargetLocation, const float Stage2StraightSpeed)
 {
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	const FVector StraightDirection = (TargetLocation - GetActorLocation()).GetSafeNormal();
 	if (StraightDirection.IsNearlyZero())
 	{
 		return;
 	}
-
 	SetActorRotation(StraightDirection.Rotation());
 	M_ProjectileMovement->Velocity = StraightDirection * Stage2StraightSpeed;
+	if (M_NetShot)
+	{
+		NetNoteCourse();
+	}
 }
-
 void AProjectile::SetupHomingMissileLaunch(const FVector& LaunchLocation,
                                            AActor* TargetActor,
                                            const FVector& FallbackTargetLocation,
                                            const float ProjectileSpeed,
                                            const FHomingMissileWeaponSettings& HomingSettings)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	constexpr int32 MotionTypeCount = 3;
 	M_HomingMissileRuntimeState.M_Settings = HomingSettings;
 	M_HomingMissileRuntimeState.M_MotionType = static_cast<EHomingMissileMotionType>(
@@ -1191,26 +1139,22 @@ void AProjectile::SetupHomingMissileLaunch(const FVector& LaunchLocation,
 	M_HomingMissileRuntimeState.M_LaunchLocation = LaunchLocation;
 	M_HomingMissileRuntimeState.M_ElapsedSeconds = 0.0f;
 	M_HomingMissileRuntimeState.bM_UseDirectHoming = false;
-
 	const FVector InitialTargetLocation = IsValid(TargetActor)
 		                                      ? TargetActor->GetActorLocation()
 		                                      : FallbackTargetLocation;
 	const float InitialTargetDistance = FVector::Distance(LaunchLocation, InitialTargetLocation);
 	M_HomingMissileRuntimeState.M_ExpectedFlightSeconds = InitialTargetDistance / M_HomingMissileRuntimeState.M_Speed;
 	PrepareDirectHomingSwitchThreshold();
-
 	const FVector InitialDirection = (InitialTargetLocation - LaunchLocation).GetSafeNormal();
 	if (InitialDirection.IsNearlyZero())
 	{
 		return;
 	}
-
 	M_HomingMissileRuntimeState.M_BezierControlPoint = LaunchLocation
 		+ InitialDirection * HomingSettings.BezierSettings.ControlPointForwardDistance
 		+ FVector::CrossProduct(InitialDirection, FVector::UpVector).GetSafeNormal()
 		* HomingSettings.BezierSettings.ControlPointSideOffset
 		+ FVector::UpVector * HomingSettings.BezierSettings.ControlPointUpOffset;
-
 	SetActorLocation(LaunchLocation);
 	SetActorRotation(InitialDirection.Rotation());
 	M_ProjectileMovement->Activate();
@@ -1221,18 +1165,15 @@ void AProjectile::SetupHomingMissileLaunch(const FVector& LaunchLocation,
 	M_ProjectileTraceRadius = FMath::Max(
 		MinimumHomingMissileTraceRadius,
 		static_cast<float>(M_WeaponCalibre) * MillimetersToCentimeters);
-
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
 	{
 		return;
 	}
-
 	const float HomingMissileMaximumFlightSeconds = M_Range / M_HomingMissileRuntimeState.M_Speed;
 	StartFlightTimers(FMath::Max(
 		M_HomingMissileRuntimeState.M_ExpectedFlightSeconds,
 		HomingMissileMaximumFlightSeconds));
-
 	World->GetTimerManager().SetTimer(
 		M_HomingMissileTimerHandle,
 		this,
@@ -1240,26 +1181,27 @@ void AProjectile::SetupHomingMissileLaunch(const FVector& LaunchLocation,
 		GetHomingMissileTimerIntervalSeconds(),
 		true);
 }
-
 void AProjectile::UpdateHomingMissileCourse()
 {
 	if (not GetIsValidProjectileMovement())
 	{
 		return;
 	}
-
 	M_HomingMissileRuntimeState.M_ElapsedSeconds += GetHomingMissileTimerIntervalSeconds();
 	AActor* HomingTarget = M_HomingMissileRuntimeState.M_Target.Get();
 	const FVector TargetLocation = IsValid(HomingTarget)
 		                               ? HomingTarget->GetActorLocation()
 		                               : M_HomingMissileRuntimeState.M_FallbackTargetLocation;
-	TrySwitchHomingMissileToDirectHoming(TargetLocation);
+	const bool bWasDirect = M_HomingMissileRuntimeState.bM_UseDirectHoming;
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		TrySwitchHomingMissileToDirectHoming(TargetLocation);
+	}
 	const FVector DesiredDirection = BuildHomingMissileDesiredDirection(TargetLocation);
 	if (DesiredDirection.IsNearlyZero())
 	{
 		return;
 	}
-
 	FVector NewDirection = DesiredDirection;
 	if (not M_HomingMissileRuntimeState.bM_UseDirectHoming)
 	{
@@ -1269,11 +1211,13 @@ void AProjectile::UpdateHomingMissileCourse()
 			DesiredDirection,
 			FMath::Clamp(M_HomingMissileRuntimeState.M_Settings.TurnResponsiveness, 0.0f, 1.0f)).GetSafeNormal();
 	}
-
 	SetActorRotation(NewDirection.Rotation());
 	M_ProjectileMovement->Velocity = NewDirection * M_HomingMissileRuntimeState.M_Speed;
+	if (M_NetShot && not bWasDirect && M_HomingMissileRuntimeState.bM_UseDirectHoming)
+	{
+		NetNoteCourse();
+	}
 }
-
 void AProjectile::PrepareDirectHomingSwitchThreshold()
 {
 	if (not GetCanHomingMissileSwitchToDirectHoming())
@@ -1281,7 +1225,6 @@ void AProjectile::PrepareDirectHomingSwitchThreshold()
 		M_HomingMissileRuntimeState.M_DirectHomingSwitchPathAlpha = 1.0f;
 		return;
 	}
-
 	constexpr float MidpointPathAlpha = 0.5f;
 	constexpr float PercentToAlpha = 0.01f;
 	const float WindowAlpha = FMath::Clamp(
@@ -1292,19 +1235,16 @@ void AProjectile::PrepareDirectHomingSwitchThreshold()
 		MidpointPathAlpha - WindowAlpha,
 		MidpointPathAlpha + WindowAlpha);
 }
-
 void AProjectile::TrySwitchHomingMissileToDirectHoming(const FVector& TargetLocation)
 {
 	if (M_HomingMissileRuntimeState.bM_UseDirectHoming)
 	{
 		return;
 	}
-
 	if (not GetCanHomingMissileSwitchToDirectHoming())
 	{
 		return;
 	}
-
 	const float SafeExpectedFlightSeconds = FMath::Max(
 		M_HomingMissileRuntimeState.M_ExpectedFlightSeconds,
 		KINDA_SMALL_NUMBER);
@@ -1313,21 +1253,17 @@ void AProjectile::TrySwitchHomingMissileToDirectHoming(const FVector& TargetLoca
 	{
 		return;
 	}
-
 	if (not GetIsHomingMissileTooFarOff(TargetLocation))
 	{
 		return;
 	}
-
 	M_HomingMissileRuntimeState.bM_UseDirectHoming = true;
 }
-
 bool AProjectile::GetCanHomingMissileSwitchToDirectHoming() const
 {
 	return M_HomingMissileRuntimeState.M_MotionType == EHomingMissileMotionType::Bezier
 		|| M_HomingMissileRuntimeState.M_MotionType == EHomingMissileMotionType::Spherical;
 }
-
 bool AProjectile::GetIsHomingMissileTooFarOff(const FVector& TargetLocation) const
 {
 	const float RemainingFlightSeconds = FMath::Max(
@@ -1336,7 +1272,6 @@ bool AProjectile::GetIsHomingMissileTooFarOff(const FVector& TargetLocation) con
 	const float ExpectedRemainingDistance = M_HomingMissileRuntimeState.M_Speed * RemainingFlightSeconds;
 	return FVector::DistSquared(GetActorLocation(), TargetLocation) > FMath::Square(ExpectedRemainingDistance);
 }
-
 FVector AProjectile::BuildHomingMissileDesiredDirection(const FVector& TargetLocation) const
 {
 	const FVector ToTarget = (TargetLocation - GetActorLocation()).GetSafeNormal();
@@ -1344,12 +1279,10 @@ FVector AProjectile::BuildHomingMissileDesiredDirection(const FVector& TargetLoc
 	{
 		return ToTarget;
 	}
-
 	if (M_HomingMissileRuntimeState.M_MotionType == EHomingMissileMotionType::Bezier)
 	{
 		return BuildBezierHomingDesiredDirection(TargetLocation);
 	}
-
 	if (M_HomingMissileRuntimeState.M_MotionType == EHomingMissileMotionType::Wave)
 	{
 		const FVector SideVector = FVector::CrossProduct(ToTarget, FVector::UpVector).GetSafeNormal();
@@ -1364,7 +1297,6 @@ FVector AProjectile::BuildHomingMissileDesiredDirection(const FVector& TargetLoc
 			ToTarget,
 			M_HomingMissileRuntimeState.M_Settings.WaveSettings.ForwardBlend).GetSafeNormal();
 	}
-
 	const FVector OrbitAxis = FVector::CrossProduct(ToTarget, FVector::UpVector).GetSafeNormal();
 	const float AngleRadians = FMath::DegreesToRadians(
 		M_HomingMissileRuntimeState.M_ElapsedSeconds
@@ -1378,7 +1310,6 @@ FVector AProjectile::BuildHomingMissileDesiredDirection(const FVector& TargetLoc
 		ToTarget,
 		M_HomingMissileRuntimeState.M_Settings.SphericalSettings.ForwardBlend).GetSafeNormal();
 }
-
 FVector AProjectile::BuildBezierHomingDesiredDirection(const FVector& TargetLocation) const
 {
 	constexpr float BezierLookAheadAlpha = 0.08f;
@@ -1400,7 +1331,6 @@ FVector AProjectile::BuildBezierHomingDesiredDirection(const FVector& TargetLoca
 	const FVector DesiredPathPoint = FMath::Lerp(FirstSegmentPoint, SecondSegmentPoint, PathAlpha);
 	return (DesiredPathPoint - GetActorLocation()).GetSafeNormal();
 }
-
 float AProjectile::GetHomingMissileTimerIntervalSeconds() const
 {
 	const UWorld* World = GetWorld();
@@ -1408,12 +1338,10 @@ float AProjectile::GetHomingMissileTimerIntervalSeconds() const
 	{
 		return KINDA_SMALL_NUMBER;
 	}
-
 	constexpr float MinimumExpectedFrameSeconds = 1.0f / 120.0f;
 	const float SafeFrameSeconds = FMath::Max(World->GetDeltaSeconds(), MinimumExpectedFrameSeconds);
 	return SafeFrameSeconds * FMath::Max(M_HomingMissileRuntimeState.M_Settings.RetargetEveryTicks, 1);
 }
-
 void AProjectile::ScheduleVerticalRocketTransitions(const FVector& TargetLocation,
                                                     const float Stage2ArcDistanceSetting,
                                                     const FVector& Stage2ArcHeightOffset,
@@ -1526,9 +1454,9 @@ void AProjectile::LaunchStraightFallbackStartAscent(const FVector& LaunchLocatio
 
 	if constexpr (DeveloperSettings::Debugging::GArchProjectile_Compile_DebugSymbols)
 	{
-		DebugDrawArcedLaunch(
+		ProjectileFilePrivate::DebugDrawArcedLaunch(
 			this,
-			FArcedLaunchSolution{
+			ProjectileFilePrivate::FArcedLaunchSolution{
 				LaunchLocation,
 				TargetLocation,
 				ApexLocation,
@@ -1593,7 +1521,7 @@ bool AProjectile::CalculateFallbackArcParameters(const FVector& LaunchLocation,
 	const float DesiredHorizontalSpeed = (HorizontalDistance * 0.5f) / FMath::Max(OutTimeToApex, KINDA_SMALL_NUMBER);
 	const float HorizontalSpeed = FMath::Clamp(DesiredHorizontalSpeed, KINDA_SMALL_NUMBER, SafeProjectileSpeed);
 	OutLaunchVelocity = (HorizontalDirection * HorizontalSpeed) + FVector(0.0f, 0.0f, VerticalVelocity);
-	OutApexLocation = CalculateApexLocation(
+	OutApexLocation = ProjectileFilePrivate::CalculateApexLocation(
 		LaunchLocation,
 		HorizontalDirection,
 		HorizontalSpeed,
@@ -1636,6 +1564,10 @@ void AProjectile::TransitionArcFallbackToStraight(const FVector TargetLocation, 
 	M_ProjectileMovement->ProjectileGravityScale = 0.0f;
 	M_ProjectileMovement->Velocity = Direction * SafeProjectileSpeed;
 	SetActorRotation(Direction.Rotation());
+	if (M_NetShot)
+	{
+		NetNoteCourse();
+	}
 }
 
 void AProjectile::TransitionRocketSwingToStraight(const FVector& TargetLocation, const float StraightSpeed)
@@ -1663,6 +1595,10 @@ void AProjectile::TransitionRocketSwingToStraight(const FVector& TargetLocation,
 	M_ProjectileMovement->ProjectileGravityScale = M_DefaultGravityScale;
 	M_ProjectileMovement->Velocity = Direction * StraightSpeed;
 	SetActorRotation(Direction.Rotation());
+	if (M_NetShot)
+	{
+		NetNoteCourse();
+	}
 }
 
 void AProjectile::ScheduleRocketSwingTransition(const FVector& TargetLocation,
@@ -1785,8 +1721,8 @@ float AProjectile::ApplyCurvatureToVerticalVelocity(const float BaseVerticalVelo
 {
 	const float ClampedMultiplier = FMath::Clamp(
 		CurvatureVerticalVelocityMultiplier,
-		MinCurvatureVelocityMultiplier,
-		MaxCurvatureVelocityMultiplier);
+		ProjectileFilePrivate::MinCurvatureVelocityMultiplier,
+		ProjectileFilePrivate::MaxCurvatureVelocityMultiplier);
 	return BaseVerticalVelocity * ClampedMultiplier;
 }
 
@@ -1901,6 +1837,10 @@ void AProjectile::ApplyAccelerationFactor(const float Factor, const bool bUseGra
 		const float NewGravityScale = DesiredAccelZ / DefaultGravityZ;
 		M_ProjectileMovement->ProjectileGravityScale = NewGravityScale;
 	}
+	if (M_NetShot)
+	{
+		NetNoteCourse();
+	}
 }
 
 void AProjectile::SetupTraceChannel(const int NewOwningPlayer)
@@ -1917,6 +1857,10 @@ void AProjectile::HandleTimedExplosion()
 	// Arcing shells are timed to land on their target, so a timed explosion just above the landscape is a ground hit.
 	ULandscapeImpactDecalSubsystem::RequestImpactDecalBelowExplosion(this, static_cast<float>(M_WeaponCalibre),
 	                                                                 GetActorLocation());
+	if (M_NetShot)
+	{
+		NetNoteHit(ERTSNetShellResult::AirBurst, GetActorLocation(), Rotation, ERTSSurfaceType::Air, nullptr);
+	}
 	SpawnExplosionHandleAOE(GetActorLocation(), Rotation, ERTSSurfaceType::Air, nullptr);
 
 	OnProjectileDormant();
@@ -1988,6 +1932,12 @@ void AProjectile::OnHitActor(
 	TRACE_CPUPROFILER_EVENT_SCOPE(PrjWp_OnHitActor);
 	if (RTSFunctionLibrary::RTSIsValid(HitActor))
 	{
+		if (M_NetShot)
+		{
+			NetNoteHit(HitActor->IsA<ALandscapeProxy>() ? ERTSNetShellResult::ExplodedGround :
+				ModuleDamageEvent && ModuleDamageEvent->bPenetrated ?
+				ERTSNetShellResult::Penetrated : ERTSNetShellResult::ExplodedActor, HitLocation, HitRotation, HitSurface, HitActor);
+		}
 		M_DamageEvent.HitInfo.Location = HitLocation;
 		// The module event resolves module damage once, after the pawn applied the actual hull damage.
 		const FDamageEvent& DamageEvent = ModuleDamageEvent != nullptr
@@ -2048,12 +1998,12 @@ float AProjectile::GetRadixiteDamageDurationSeconds() const
 {
 	const float WeaponCalibre = static_cast<float>(M_WeaponCalibre);
 	const float ClampedCalibre = FMath::Clamp(WeaponCalibre,
-	                                          RadixiteDamageConstants::MinCalibreMm,
-	                                          RadixiteDamageConstants::MaxCalibreMm);
-	const float InterpolationFactor = (ClampedCalibre - RadixiteDamageConstants::MinCalibreMm)
-		/ (RadixiteDamageConstants::MaxCalibreMm - RadixiteDamageConstants::MinCalibreMm);
-	return FMath::Lerp(RadixiteDamageConstants::MinDurationSeconds,
-	                   RadixiteDamageConstants::MaxDurationSeconds,
+	                                          ProjectileFilePrivate::RadixiteDamageConstants::MinCalibreMm,
+	                                          ProjectileFilePrivate::RadixiteDamageConstants::MaxCalibreMm);
+	const float InterpolationFactor = (ClampedCalibre - ProjectileFilePrivate::RadixiteDamageConstants::MinCalibreMm)
+		/ (ProjectileFilePrivate::RadixiteDamageConstants::MaxCalibreMm - ProjectileFilePrivate::RadixiteDamageConstants::MinCalibreMm);
+	return FMath::Lerp(ProjectileFilePrivate::RadixiteDamageConstants::MinDurationSeconds,
+	                   ProjectileFilePrivate::RadixiteDamageConstants::MaxDurationSeconds,
 	                   InterpolationFactor);
 }
 
@@ -2138,6 +2088,10 @@ void AProjectile::SetProjectileDormant()
 
 void AProjectile::OnProjectileDormant()
 {
+	if (M_NetShot)
+	{
+		NetNoteHit(ERTSNetShellResult::Faded, GetActorLocation(), FRotator::ZeroRotator, ERTSSurfaceType::Air, nullptr);
+	}
 	ResetAsyncTraceState();
 	if (not GetIsValidProjectileMovement() || not GetIsValidProjectileManager())
 	{
@@ -2173,9 +2127,11 @@ void AProjectile::OnProjectileDormant()
 void AProjectile::OnRestartProjectile(const FVector& NewLocation, const FRotator& LaunchRotation,
                                       const float ProjectileSpeed)
 {
+	M_NetShot = 0;
+	M_NetFlags = 0;
 	M_BouncedActorsToIgnore.Reset();
 	// Pooled projectiles get a fresh activation identity so reuse never repeats module rolls.
-	M_ModuleShotActivationId = ++GProjectileModuleShotSerial;
+	M_ModuleShotActivationId = ++ProjectileFilePrivate::GProjectileModuleShotSerial;
 	M_ModuleImpactOrdinal = 0;
 	StopDescentSound();
 	SetActorHiddenInGame(false);
@@ -2417,7 +2373,7 @@ void AProjectile::OnAsyncTraceComplete(const FTraceHandle& TraceHandle, FTraceDa
 		HitResult.GetActor(),
 		HitResult.Location,
 		SurfaceType,
-		MakeImpactOutwardRotationZ(HitResult), 1.f);
+		ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult), 1.f);
 }
 
 bool AProjectile::GetIsWallPunchingShell(const EWeaponShellType ShellType)
@@ -2500,13 +2456,17 @@ bool AProjectile::TryPassThroughWall(const FHitResult& HitResult, const ERTSSurf
 	}
 	// Pooled: the next launch must not route its hits by this wall's mesh.
 	M_DamageEvent.HitInfo.Component = nullptr;
-	const FRotator ImpactRotation = MakeImpactOutwardRotationZ(HitResult);
+	const FRotator ImpactRotation = ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult);
 	const bool bIsThrough = IsValid(Wall) && Wall->GetIsOpenThroughAt(HitResult.ImpactPoint, Direction);
 	UE_LOG(LogProjectileWallPass, Verbose, TEXT("RTS_WALL_PASS %s punched %s calibre=%d shell=%d through=%d at %s"),
 	       *GetName(), *GetNameSafe(WallActor), M_WeaponCalibre, static_cast<int32>(M_ShellType), bIsThrough ? 1 : 0, *HitResult.ImpactPoint.ToCompactString());
 	if (not bIsThrough)
 	{
 		// The wall already took the damage: explode here without hitting it again.
+		if (M_NetShot)
+		{
+			NetNoteContact(ERTSNetShellResult::ExplodedActor, HitResult);
+		}
 		SpawnExplosionHandleAOE(HitResult.Location, ImpactRotation, SurfaceType, WallActor);
 		OnProjectileDormant();
 		GetWorld()->GetTimerManager().ClearTimer(M_LineTraceTimerHandle);
@@ -2517,15 +2477,19 @@ bool AProjectile::TryPassThroughWall(const FHitResult& HitResult, const ERTSSurf
 	{
 		M_ProjectileOwner->CreateWeaponImpact(HitResult.ImpactPoint, SurfaceType, ImpactRotation);
 	}
-	M_ArmorPen *= WallPassThroughConstants::ArmorPenCarryOver;
-	M_ArmorPenAtMaxRange *= WallPassThroughConstants::ArmorPenCarryOver;
-	M_FullDamage *= WallPassThroughConstants::DamageCarryOver;
+	M_ArmorPen *= ProjectileFilePrivate::WallPassThroughConstants::ArmorPenCarryOver;
+	M_ArmorPenAtMaxRange *= ProjectileFilePrivate::WallPassThroughConstants::ArmorPenCarryOver;
+	M_FullDamage *= ProjectileFilePrivate::WallPassThroughConstants::DamageCarryOver;
 	ContinueThroughWall(HitResult);
 	return true;
 }
 
 void AProjectile::ContinueThroughWall(const FHitResult& HitResult)
 {
+	if (M_NetShot)
+	{
+		NetNoteContact(ERTSNetShellResult::PassedWall, HitResult);
+	}
 	// Only the struck wall mesh, for the rest of the flight: other actors (a wall behind) still stop or hole the shell.
 	// A path that would cross another leg of the same mesh (corner walls) never gets here (GetIsOpenThroughAt).
 	M_ComponentsToIgnore.AddUnique(TWeakObjectPtr<UPrimitiveComponent>(HitResult.GetComponent()));
@@ -2574,7 +2538,11 @@ bool AProjectile::HandleShieldHit(UArmorCalculation* ArmorCalculation, const FHi
 	}
 
 	ProjectileHitPropagateNotification(false);
-	SpawnShieldAbsorbedImpact(HitResult.ImpactPoint, MakeImpactOutwardRotationZ(HitResult));
+	if (M_NetShot)
+	{
+		NetNoteContact(ERTSNetShellResult::ShieldAbsorbed, HitResult);
+	}
+	SpawnShieldAbsorbedImpact(HitResult.ImpactPoint, ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult));
 	OnProjectileDormant();
 	return true;
 }
@@ -2587,10 +2555,10 @@ void AProjectile::SpawnShieldAbsorbedImpact(const FVector& Location, const FRota
 		return;
 	}
 
-	const FRTSSurfaceImpactData* ImpactData = FindImpactData(M_ImpactVfx, ERTSSurfaceType::Air);
+	const FRTSSurfaceImpactData* ImpactData = ProjectileFilePrivate::FindImpactData(M_ImpactVfx, ERTSSurfaceType::Air);
 	if (ImpactData == nullptr)
 	{
-		ReportMissingSurface(this, ERTSSurfaceType::Air);
+		ProjectileFilePrivate::ReportMissingSurface(this, ERTSSurfaceType::Air);
 		return;
 	}
 
@@ -2600,7 +2568,7 @@ void AProjectile::SpawnShieldAbsorbedImpact(const FVector& Location, const FRota
 		return;
 	}
 
-	PlayNiagaraAt(World, ImpactData->ImpactEffect, Location, ImpactRotation, M_ImpactScale);
+	ProjectileFilePrivate::PlayNiagaraAt(World, ImpactData->ImpactEffect, Location, ImpactRotation, M_ImpactScale);
 	UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, ImpactData->ImpactSound, Location, M_ImpactAttenuation,
 	                                                    M_ImpactConcurrency);
 }
@@ -2647,6 +2615,10 @@ void AProjectile::HandleProjectileBounce(const FHitResult& HitResult, const EArm
 	M_ProjectileMovement->Velocity = ReflectedVelocity * VelocityScale;
 
 	// Spawn bounce effects
+	if (M_NetShot)
+	{
+		NetNoteContact(ERTSNetShellResult::Bounced, HitResult);
+	}
 	SpawnBounce(HitResult.ImpactPoint, ReflectedVelocity.Rotation());
 
 	// Reduce armor penetration
@@ -2684,21 +2656,28 @@ void AProjectile::SpawnExplosionHandleAOE(const FVector& Location, const FRotato
 	}
 
 	// Before the impact-data check: a surface without impact VFX must still burn.
-	TryRequestGroundFire(Location, HitSurface);
+	const bool bCopy = FRTSNetRole::GetIsConnectedClient(*this);
+	if (not bCopy)
+	{
+		TryRequestGroundFire(Location, HitSurface);
+	}
 	// Shells above 15 mm leave a crater, but only on a landscape (HitRotation's Z axis is the impact normal).
 	ULandscapeImpactDecalSubsystem::RequestImpactDecal(this, static_cast<float>(M_WeaponCalibre), Location,
 	                                                   HitRotation.Quaternion().GetUpVector(), HitActor);
 
 	// Resolve impact data once.
-	const FRTSSurfaceImpactData* const Data = FindImpactData(M_ImpactVfx, HitSurface);
+	const FRTSSurfaceImpactData* const Data = ProjectileFilePrivate::FindImpactData(M_ImpactVfx, HitSurface);
 	if (!Data)
 	{
-		ReportMissingSurface(this, HitSurface);
+		ProjectileFilePrivate::ReportMissingSurface(this, HitSurface);
 		return;
 	}
-	HandleAoe(Location, HitActor);
-	// HE of 75 mm and up throws the soldiers around the impact flat; the splash above still does the damage.
-	FHEShellKnockdown::KnockDown(GetWorld(), Location, M_ShellType, M_WeaponCalibre, M_OwningPlayer);
+	if (not bCopy)
+	{
+		HandleAoe(Location, HitActor);
+		// HE of 75 mm and up throws the soldiers around the impact flat; the splash above still does the damage.
+		FHEShellKnockdown::KnockDown(GetWorld(), Location, M_ShellType, M_WeaponCalibre, M_OwningPlayer);
+	}
 
 	// Normal pooled path:
 	if (M_ProjectileOwner)
@@ -2710,7 +2689,7 @@ void AProjectile::SpawnExplosionHandleAOE(const FVector& Location, const FRotato
 	// Fallback (no owner → non-pooled).
 	if (UWorld* World = GetWorld())
 	{
-		PlayNiagaraAt(World, Data->ImpactEffect, Location, FRotator::ZeroRotator, M_ImpactScale);
+		ProjectileFilePrivate::PlayNiagaraAt(World, Data->ImpactEffect, Location, FRotator::ZeroRotator, M_ImpactScale);
 		UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, Data->ImpactSound, Location, M_ImpactAttenuation,
 		                                                    M_ImpactConcurrency);
 	}
@@ -2729,7 +2708,7 @@ void AProjectile::SpawnBounce(const FVector& Location, const FRotator& BounceDir
 	{
 		if (not bValidOwner)
 		{
-			PlayNiagaraAt(World, M_BounceVfx, Location, BounceDirection, M_BounceScale);
+			ProjectileFilePrivate::PlayNiagaraAt(World, M_BounceVfx, Location, BounceDirection, M_BounceScale);
 		}
 		UFarLaunchAudioSubsystem::PlayImpactSoundAtLocation(World, M_BounceSound, Location, M_ImpactAttenuation,
 		                                                    M_ImpactConcurrency,
@@ -2776,10 +2755,11 @@ bool AProjectile::GetIsArmorOvermatched(const float PenAtImpact, const float Eff
 }
 
 float AProjectile::GetKineticPenDamageMlt(AActor* HitActor, const EArmorPlate PlateHit, const float PenAtImpact,
-                                          const float EffectiveArmor, bool& bOutArmorDestroyed) const
+                                          const float EffectiveArmor, bool& bOutArmorDestroyed, bool& bOutAmmoDetonation) const
 {
 	using namespace DeveloperSettings::GameBalance::Weapons::ArmorAndModules;
 	bOutArmorDestroyed = false;
+	bOutAmmoDetonation = false;
 	const EArmorPlateDamageType PlateSide = Global_GetDamageTypeFromPlate(PlateHit);
 	const float* const PlateDamageMlt = PlateTypeToKineticPenDamageMlt.Find(PlateSide);
 	const float DamageMlt = PlateDamageMlt != nullptr ? *PlateDamageMlt : 1.f;
@@ -2794,7 +2774,7 @@ float AProjectile::GetKineticPenDamageMlt(AActor* HitActor, const EArmorPlate Pl
 	if (GetIsArmorOvermatched(PenAtImpact, EffectiveArmor, M_FullDamage, Tank->GetHealthComponent()->GetMaxHealth()))
 	{
 		bOutArmorDestroyed = true;
-		StartOvermatchDeath(*Tank, PlateSide);
+		bOutAmmoDetonation = StartOvermatchDeath(*Tank, PlateSide);
 		return GetLethalDamageMlt(*Tank, DamageMlt);
 	}
 
@@ -2804,20 +2784,21 @@ float AProjectile::GetKineticPenDamageMlt(AActor* HitActor, const EArmorPlate Pl
 	{
 		return DamageMlt;
 	}
+	bOutAmmoDetonation = true;
 	return GetLethalDamageMlt(*Tank, DamageMlt);
 }
 
-void AProjectile::StartOvermatchDeath(ATankMaster& Tank, const EArmorPlateDamageType PlateSide)
+bool AProjectile::StartOvermatchDeath(ATankMaster& Tank, const EArmorPlateDamageType PlateSide)
 {
 	using namespace DeveloperSettings::GameBalance::Weapons::ArmorAndModules;
 	if (PlateSide != EArmorPlateDamageType::DamageFront)
 	{
-		return;
+		return false;
 	}
 	const float DeathRoll = FMath::FRand();
 	if (DeathRoll < OvermatchRegularDeathChance)
 	{
-		return;
+		return false;
 	}
 	// The other half splits evenly; a tank with that effect turned off falls back to the regular death.
 	constexpr float AmmoDetonationShareOfSpecialDeaths = 0.5f;
@@ -2825,10 +2806,10 @@ void AProjectile::StartOvermatchDeath(ATankMaster& Tank, const EArmorPlateDamage
 		+ (1.f - OvermatchRegularDeathChance) * AmmoDetonationShareOfSpecialDeaths;
 	if (DeathRoll < AmmoDetonationRollLimit)
 	{
-		Tank.StartAmmoDetonation();
-		return;
+		return Tank.StartAmmoDetonation();
 	}
 	Tank.StartFuelDetonation();
+	return false;
 }
 
 float AProjectile::GetLethalDamageMlt(const ATankMaster& Tank, const float DamageMlt) const
@@ -2861,6 +2842,10 @@ void AProjectile::OnOverPenetratingArmorHit(AActor* HitActor, const FHitResult& 
 		}
 	}
 	ApplyRadixiteDamageBehaviour(HitActor);
+	if (M_NetShot)
+	{
+		NetNoteHit(ERTSNetShellResult::OverPenetrated, HitResult.Location, HitRotation, HitSurface, HitActor);
+	}
 	SpawnExplosionHandleAOE(HitResult.Location, HitRotation, HitSurface, HitActor);
 	M_ActorsToIgnore.AddUnique(HitActor);
 	M_ArmorPen *= M_PostPenArmorPenCarryOver;
@@ -2924,7 +2909,7 @@ void AProjectile::ArmorCalc_KineticProjectile(UArmorCalculation* ArmorCalculatio
 #endif
 	if (bShouldBounce)
 	{
-		HandleProjectileBounce(HitResult, PlateHit, HitActor, MakeImpactOutwardRotationZ(HitResult),
+		HandleProjectileBounce(HitResult, PlateHit, HitActor, ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult),
 		                       &ModuleDamageEvent);
 #if RTS_WITH_MAP_TESTS
 		BroadcastMapTestHit(EMapTestArmorHitVerdict::Bounce, 0.f);
@@ -2936,8 +2921,14 @@ void AProjectile::ArmorCalc_KineticProjectile(UArmorCalculation* ArmorCalculatio
 		DebugArmorHit(RawArmorValue, EffectiveArmor, AdjustedArmorPen, HitResult.Location, not bShouldBounce);
 	}
 	bool bArmorDestroyed = false;
+	bool bAmmoDetonation = false;
 	const float DamageMlt = GetKineticPenDamageMlt(HitActor, PlateHit, AdjustedArmorPen, EffectiveArmor,
-	                                               bArmorDestroyed);
+	                                               bArmorDestroyed, bAmmoDetonation);
+	if (M_NetShot)
+	{
+		M_NetFlags = bArmorDestroyed ? RTSWeaponReplay::Overmatch + uint8(bAmmoDetonation)
+			: uint8(PlateHit) + (bAmmoDetonation ? RTSWeaponReplay::AmmoOffset : 0);
+	}
 	if (bArmorDestroyed)
 	{
 		OnArmorDestroyed_DisplayText(HitResult.Location);
@@ -2971,7 +2962,7 @@ void AProjectile::ArmorCalc_KineticProjectile(UArmorCalculation* ArmorCalculatio
 	const ERTSSurfaceType SurfaceTypeHit = FRTS_PhysicsHelper::GetRTSSurfaceType(HitResult.PhysMaterial);
 	if (bOverpenetrating)
 	{
-		OnOverPenetratingArmorHit(HitActor, HitResult, SurfaceTypeHit, MakeImpactOutwardRotationZ(HitResult),
+		OnOverPenetratingArmorHit(HitActor, HitResult, SurfaceTypeHit, ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult),
 		                          DamageMlt, &ModuleDamageEvent);
 		OnArmorOverPen_DisplayText(HitResult.Location);
 		if (M_ProjectileMovement)
@@ -2989,7 +2980,7 @@ void AProjectile::ArmorCalc_KineticProjectile(UArmorCalculation* ArmorCalculatio
 		HitActor,
 		HitResult.Location,
 		SurfaceTypeHit,
-		MakeImpactOutwardRotationZ(HitResult), DamageMlt, &ModuleDamageEvent);
+		ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult), DamageMlt, &ModuleDamageEvent);
 #if RTS_WITH_MAP_TESTS
 	BroadcastMapTestHit(MapTestPenVerdict, DamageMlt);
 #endif
@@ -3032,12 +3023,13 @@ void AProjectile::ArmorCalc_FireProjectile(UArmorCalculation* ArmorCalculation, 
 		HitActor,
 		HitResult.Location,
 		SurfaceTypeHit,
-		MakeImpactOutwardRotationZ(HitResult), DamageMlt);
+		ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult), DamageMlt);
 }
 
 void AProjectile::ProjectileHitPropagateNotification(const bool bBounced)
 {
-	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer) || bM_AlreadyNotified)
+	if (bM_AlreadyNotified || not FRTSPlayers::IsHumanPlayer(M_OwningPlayer)
+		|| (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not FRTSPlayerStates::IsLocalPlayer(this, M_OwningPlayer)))
 	{
 		// no proagation and hence voice lines if owning player is 1.
 		return;
@@ -3288,6 +3280,10 @@ bool AProjectile::OnBounce_HandleHeHeatModuleDamage(const FVector& Location, con
 		const float* DamageMltPtr = DeveloperSettings::GameBalance::Weapons::ArmorAndModules::PlateTypeToHeHeatDamageMlt
 			.Find(ArmorPlateDamage);
 		const float DamageMlt = DamageMltPtr ? *DamageMltPtr : 0.1f;
+		if (M_NetShot)
+		{
+			M_NetFlags = RTSWeaponReplay::ChipOffset + uint8(ArmorPlateDamage);
+		}
 		//  Hull chip once, explosion and dormant; external modules resolve once after the chip.
 		HandleHitActorAndClearTimer(HitActor, Location, ERTSSurfaceType::Metal, HitRotator, DamageMlt,
 		                            ModuleDamageEvent);
@@ -3309,6 +3305,10 @@ bool AProjectile::OnBounce_HandleHeHeatModuleDamage(const FVector& Location, con
 	if (bCanShowText)
 	{
 		ShowShellShatteredText(Location);
+	}
+	if (M_NetShot)
+	{
+		NetNoteHit(ERTSNetShellResult::Shattered, Location, HitRotator, ERTSSurfaceType::Metal, HitActor);
 	}
 	SpawnBounce(Location, HitRotator);
 	OnProjectileDormant();

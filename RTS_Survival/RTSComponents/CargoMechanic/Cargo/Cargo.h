@@ -203,6 +203,8 @@ public:
 	int32 GetCurrentSquads() const { return M_VacancyState.M_CurrentSquads; }
 
 	FORCEINLINE FVector GetSeatOffset() const { return M_Offset; }
+	int32 NetCopy_SeatIndex(FName Socket) const { return M_SocketOccupancy.M_AllCargoSockets.IndexOfByKey(Socket); }
+	void NetCopy_Seat(ASquadUnit& Soldier, uint8 Index) const;
 
 	/**
 	 * @brief Access the cached cargo mesh.

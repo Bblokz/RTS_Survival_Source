@@ -55,6 +55,11 @@ public:
 
 	inline int32 GetProjectileCount() const { return M_FireSocketNames.Num(); }
 
+	bool NetIsExtraSocket() const
+	{
+		return not M_FireSocketNames.IsEmpty() && FireSocketName != M_FireSocketNames[0];
+	}
+
 	/**
 	 * @brief Aircraft cannons: the gun audio's fire loop replaces the per-volley launch sound, and its per-projectile
 	 * ground impact (when set) replaces the weapon's sand and stone impact sound.

@@ -82,6 +82,7 @@ public:
 	void ReadInto(UNetConnection& Connection, FRTSNetMoveSender& Sender, double HostNowSeconds, double WallSpeedScale,
 	              double RoundTripSeconds);
 
+	void PollPresentation(class FRTSNetStateSender& Sender);
 	const FRTSNetHostUnitsStats& GetStats() const { return M_Stats; }
 
 	/** @return The unit id an actor has in the stream of a connection; an id that names no unit when it has none. */

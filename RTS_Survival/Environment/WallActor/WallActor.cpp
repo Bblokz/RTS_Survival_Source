@@ -1,7 +1,8 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 
-#include "WallActor.h"
+#include "RTS_Survival/Environment/WallActor/WallActor.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/DamageEvents.h"
 #include "GameFramework/Controller.h"
@@ -56,6 +57,10 @@ void AWallActor::PostInitializeComponents()
 float AWallActor::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent, AController* const EventInstigator,
                              AActor* const DamageCauser)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 1.f;
+	}
 	if (IsValid(M_TankBreach)
 		&& (GetIsDamageFromOwnSide(DamageCauser, EventInstigator) || GetIsShotThroughBreach(DamageEvent)))
 	{

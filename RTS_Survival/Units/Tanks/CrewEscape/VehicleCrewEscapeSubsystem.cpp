@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "VehicleCrewEscapeSubsystem.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/CrewNet.h"
 
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
@@ -8,8 +10,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "CrewEscapeProxy.h"
-#include "CrewEscapeSettings.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeProxy.h"
+#include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeSettings.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
@@ -302,6 +304,10 @@ void UVehicleCrewEscapeSubsystem::GatherHatches(const AActor& Wreck, TArray<FCre
 
 bool UVehicleCrewEscapeSubsystem::StartEscape(AActor& Wreck, const FCrewEscapeRequest& Request)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return false;
+	}
 	const UCrewEscapeSettings* Settings = GetDefault<UCrewEscapeSettings>();
 	if (not Settings->bEnabled || Request.SizeClass == ECrewEscapeSizeClass::None)
 	{
@@ -322,6 +328,11 @@ bool UVehicleCrewEscapeSubsystem::StartEscape(AActor& Wreck, const FCrewEscapeRe
 	Run.RunId = M_NextRunId++;
 	Run.Request = Request;
 	Run.Wreck = &Wreck;
+	Run.bPendingNote = FRTSNetHostEvents::Enabled(GetWorld());
+	if (Run.bPendingNote)
+	{
+		Run.AssignmentRolls.Initialize(CrewNet::MakeSeed(Request, TurretSurvivors));
+	}
 	GatherHatches(Wreck, Run.Hatches);
 	FilterHatchesForDeath(Run);
 	ComputeFootprint(Run, Wreck);
@@ -365,7 +376,7 @@ void UVehicleCrewEscapeSubsystem::TickPendingWreckless(const float DeltaTime)
 bool UVehicleCrewEscapeSubsystem::StartEscapeWithoutWreck(const FCrewEscapeRequest& Request)
 {
 	const UCrewEscapeSettings* Settings = GetDefault<UCrewEscapeSettings>();
-	if (not Settings->bEnabled || Request.SizeClass == ECrewEscapeSizeClass::None)
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()) || not Settings->bEnabled || Request.SizeClass == ECrewEscapeSizeClass::None)
 	{
 		return false;
 	}
@@ -384,6 +395,7 @@ bool UVehicleCrewEscapeSubsystem::StartEscapeWithoutWreck(const FCrewEscapeReque
 	Run.RunId = M_NextRunId++;
 	Run.Request = Request;
 	Run.bNoWreck = true;
+	Run.bPendingNote = FRTSNetHostEvents::Enabled(GetWorld());
 	const float VehicleYaw = Request.VehicleTransform.Rotator().Yaw;
 	Run.FootprintFrame = FTransform(FRotator(0.f, VehicleYaw, 0.f), Request.VehicleTransform.GetLocation());
 	Run.FootprintBox = Request.VehicleFootprintBox;
@@ -662,7 +674,7 @@ bool UVehicleCrewEscapeSubsystem::TryAssignOne(FCrewEscapeRun& Run, const bool b
 		{
 			return false;
 		}
-		float Pick = FMath::FRand() * TotalWeight;
+		float Pick = Run.RollAssignment(0.f, TotalWeight);
 		int32 PickedIndex = HatchWeights.Num() - 1;
 		for (int32 HatchIndex = 0; HatchIndex < HatchWeights.Num(); ++HatchIndex)
 		{
@@ -687,7 +699,7 @@ bool UVehicleCrewEscapeSubsystem::TryAssignOne(FCrewEscapeRun& Run, const bool b
 			// Men 2 and 3 of a hatch fan out to either side, men 4 and 5 twice as far.
 			const float FanSide = Hatch.Uses % 2 == 1 ? 1.f : -1.f;
 			const int32 FanStep = (Hatch.Uses + 1) / 2;
-			Escapee.FanYaw = FanSide * FanStep * FMath::FRandRange(CrewEscapeStatics::MinFanYawDegrees,
+			Escapee.FanYaw = FanSide * FanStep * Run.RollAssignment(CrewEscapeStatics::MinFanYawDegrees,
 			                                                       CrewEscapeStatics::MaxFanYawDegrees);
 		}
 		++Hatch.Uses;
@@ -734,6 +746,12 @@ bool UVehicleCrewEscapeSubsystem::CheckHatchUsable(FCrewEscapeRun& Run, FCrewHat
 		       *Run.Request.VehicleName, *Hatch.SocketName.ToString());
 		return false;
 	}
+	if (Run.bCopy)
+	{
+		Hatch.RestEstimate = EstimateRestPoint(Run, HatchLocation, Yaw);
+		Hatch.bUsable = true;
+		return true;
+	}
 	FVector RestPoint;
 	Hatch.bUsable = ProjectRestPoint(EstimateRestPoint(Run, HatchLocation, Yaw), RestPoint);
 	Hatch.RestEstimate = RestPoint;
@@ -750,17 +768,17 @@ float UVehicleCrewEscapeSubsystem::MakeStartDelay(FCrewEscapeRun& Run, FCrewHatc
 	const UCrewEscapeSettings* Settings = GetDefault<UCrewEscapeSettings>();
 	if (Hatch.Uses > 0)
 	{
-		Hatch.LastStartDelay += FMath::FRandRange(Settings->SameHatchDelaySeconds.X, Settings->SameHatchDelaySeconds.Y);
+		Hatch.LastStartDelay += Run.RollAssignment(Settings->SameHatchDelaySeconds.X, Settings->SameHatchDelaySeconds.Y);
 		return Hatch.LastStartDelay;
 	}
 	const int32 UsedHatches = Run.Hatches.FilterByPredicate([](const FCrewHatch& Other)
 	{
 		return Other.Uses > 0;
 	}).Num();
-	float Delay = FMath::FRandRange(Settings->FirstEmergeDelaySeconds.X, Settings->FirstEmergeDelaySeconds.Y);
+	float Delay = Run.RollAssignment(Settings->FirstEmergeDelaySeconds.X, Settings->FirstEmergeDelaySeconds.Y);
 	for (int32 Index = 0; Index < UsedHatches; ++Index)
 	{
-		Delay += FMath::FRandRange(Settings->OtherHatchDelaySeconds.X, Settings->OtherHatchDelaySeconds.Y);
+		Delay += Run.RollAssignment(Settings->OtherHatchDelaySeconds.X, Settings->OtherHatchDelaySeconds.Y);
 	}
 	Hatch.LastStartDelay = Delay;
 	return Delay;
@@ -907,6 +925,15 @@ void UVehicleCrewEscapeSubsystem::Tick(const float DeltaTime)
 void UVehicleCrewEscapeSubsystem::TickRun(FCrewEscapeRun& Run, const float DeltaTime)
 {
 	Run.ElapsedSeconds += DeltaTime;
+	if (Run.bCopy)
+	{
+		TickCopy(Run, DeltaTime);
+		return;
+	}
+	if (Run.bPendingNote)
+	{
+		TryNoteEscape(Run);
+	}
 	ASquadController* Squad = Run.Squad.Get();
 	if (not IsValid(Squad) || Squad->IsActorBeingDestroyed())
 	{
@@ -1499,7 +1526,6 @@ void UVehicleCrewEscapeSubsystem::GatherBodyFootprints(const FVector& Centre, co
 		Corpses->GetCorpseFootprintsNear(Centre, Radius, OutBodies);
 	}
 }
-
 bool UVehicleCrewEscapeSubsystem::BeginClipPhase(FCrewEscapeRun& Run, FCrewEscapee& Escapee,
                                                  const ECrewEscapeePhase Phase, UAnimSequence* Clip, const bool bLoop,
                                                  const ECrewEscapeHeight HeightMode)
@@ -1601,7 +1627,6 @@ bool UVehicleCrewEscapeSubsystem::BeginClipPhase(FCrewEscapeRun& Run, FCrewEscap
 	}
 	return true;
 }
-
 void UVehicleCrewEscapeSubsystem::SinkHeadUnderHull(FCrewEscapeRun& Run, FCrewEscapee& Escapee,
                                                     ACrewEscapeProxy& Proxy)
 {
@@ -1626,7 +1651,6 @@ void UVehicleCrewEscapeSubsystem::SinkHeadUnderHull(FCrewEscapeRun& Run, FCrewEs
 	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW crawl_out_deeper soldier=%s head_outside_cm=%.0f extra_cm=%.0f"),
 	       Escapee.Unit.IsValid() ? *Escapee.Unit->GetName() : TEXT("none"), HeadOutsideCm, ExtraCm);
 }
-
 void UVehicleCrewEscapeSubsystem::LogEmergeTick(const FCrewEscapee& Escapee, const ACrewEscapeProxy& Proxy,
                                                 const float ClipTime)
 {
@@ -1641,7 +1665,6 @@ void UVehicleCrewEscapeSubsystem::LogEmergeTick(const FCrewEscapee& Escapee, con
 	       Escapee.Unit.IsValid() ? *Escapee.Unit->GetName() : TEXT("none"), Escapee.PhaseTime, ClipTime,
 	       HeadAboveHatchCm, Proxy.IsHidden() ? 1 : 0, Proxy.WasRecentlyRendered(0.05f) ? 1 : 0);
 }
-
 float UVehicleCrewEscapeSubsystem::GetClipTimeForPhaseTime(const FCrewEscapee& Escapee, const float PhaseTime)
 {
 	const float Start = Escapee.ClipStartTime;
@@ -1663,7 +1686,6 @@ float UVehicleCrewEscapeSubsystem::GetClipTimeForPhaseTime(const FCrewEscapee& E
 	}
 	return SlowTo + (PhaseTime - PhaseAtSlowTo);
 }
-
 float UVehicleCrewEscapeSubsystem::GetPhaseSecondsForClipTime(const FCrewEscapee& Escapee, const float ClipTime)
 {
 	const float Start = Escapee.ClipStartTime;
@@ -1677,7 +1699,6 @@ float UVehicleCrewEscapeSubsystem::GetPhaseSecondsForClipTime(const FCrewEscapee
 	const float SlowPart = FMath::Clamp(ClipTime, SlowFrom, SlowTo) - SlowFrom;
 	return Plain + SlowPart * (1.f / CrewEscapeStatics::RoofClimbSlowRate - 1.f);
 }
-
 void UVehicleCrewEscapeSubsystem::UpdateClipPhase(const FCrewEscapeRun& Run, FCrewEscapee& Escapee) const
 {
 	ACrewEscapeProxy* Proxy = Escapee.Proxy.Get();
@@ -1759,7 +1780,6 @@ void UVehicleCrewEscapeSubsystem::UpdateClipPhase(const FCrewEscapeRun& Run, FCr
 		Escapee.FacingYaw = Yaw;
 	}
 }
-
 void UVehicleCrewEscapeSubsystem::RevealEscapee(FCrewEscapeRun& Run, FCrewEscapee& Escapee, const FVector& FeetLocation,
                                                 const float FacingYaw)
 {
@@ -1768,6 +1788,10 @@ void UVehicleCrewEscapeSubsystem::RevealEscapee(FCrewEscapeRun& Run, FCrewEscape
 	if (ACrewEscapeProxy* Proxy = Escapee.Proxy.Get())
 	{
 		Proxy->Destroy();
+	}
+	if (Run.bCopy)
+	{
+		return;
 	}
 	ASquadUnit* Unit = Escapee.Unit.Get();
 	ASquadController* Squad = Run.Squad.Get();
@@ -1800,7 +1824,6 @@ void UVehicleCrewEscapeSubsystem::RevealEscapee(FCrewEscapeRun& Run, FCrewEscape
 	       GetDistanceOutsideFootprint(Run, RestPoint), Run.ElapsedSeconds,
 	       FMath::Min(Escapee.MinBodyDistanceCm, 9999.f));
 }
-
 void UVehicleCrewEscapeSubsystem::LogRevealedPose(const FCrewEscapeRun& Run, FCrewEscapee& Escapee) const
 {
 	const ASquadUnit* Unit = Escapee.Unit.Get();
@@ -1836,7 +1859,6 @@ void UVehicleCrewEscapeSubsystem::LogRevealedPose(const FCrewEscapeRun& Run, FCr
 	       IsValid(UnitMesh) && UnitMesh->bRecentlyRendered ? 1 : 0, Unit->IsHidden() ? 1 : 0,
 	       IsValid(Movement) ? static_cast<int32>(Movement->MovementMode.GetValue()) : -1, Run.ElapsedSeconds);
 }
-
 bool UVehicleCrewEscapeSubsystem::GetIsHatchCovered(const FCrewEscapeRun& Run, const FCrewHatch& Hatch,
                                                     const FVector& HatchLocation) const
 {
@@ -1861,7 +1883,6 @@ bool UVehicleCrewEscapeSubsystem::GetIsHatchCovered(const FCrewEscapeRun& Run, c
 	}
 	return false;
 }
-
 FVector UVehicleCrewEscapeSubsystem::GetFanOffset(const FCrewEscapee& Escapee)
 {
 	if (FMath::IsNearlyZero(Escapee.FanYaw))
@@ -1871,7 +1892,6 @@ FVector UVehicleCrewEscapeSubsystem::GetFanOffset(const FCrewEscapee& Escapee)
 	const float SideYaw = Escapee.FacingYaw + (Escapee.FanYaw > 0.f ? 90.f : -90.f);
 	return FRotator(0.f, SideYaw, 0.f).Vector() * CrewEscapeStatics::UnseenFanOffsetCm;
 }
-
 void UVehicleCrewEscapeSubsystem::PlayShockLying(FCrewEscapee& Escapee) const
 {
 	using namespace CrewEscapeStatics;
@@ -1895,7 +1915,6 @@ void UVehicleCrewEscapeSubsystem::PlayShockLying(FCrewEscapee& Escapee) const
 	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW lying soldier=%s clip=%s montage=%d"), *Unit->GetName(),
 	       *LyingClip->GetName(), Escapee.LyingMontage.IsValid() ? 1 : 0);
 }
-
 void UVehicleCrewEscapeSubsystem::BeginStandUp(FCrewEscapeRun& Run) const
 {
 	using namespace CrewEscapeStatics;
@@ -1926,7 +1945,6 @@ void UVehicleCrewEscapeSubsystem::BeginStandUp(FCrewEscapeRun& Run) const
 	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW stand_up run=%d vehicle=%s t=%.2f cover_release_at=%.2f"),
 	       Run.RunId, *Run.Request.VehicleName, Run.ElapsedSeconds, Run.CoverReleaseSeconds);
 }
-
 void UVehicleCrewEscapeSubsystem::ReleaseCover(FCrewEscapeRun& Run) const
 {
 	Run.bCoverReleased = true;
@@ -1941,7 +1959,6 @@ void UVehicleCrewEscapeSubsystem::ReleaseCover(FCrewEscapeRun& Run) const
 		}
 	}
 }
-
 void UVehicleCrewEscapeSubsystem::FinishRun(FCrewEscapeRun& Run)
 {
 	Run.bFinished = true;
@@ -1974,7 +1991,6 @@ void UVehicleCrewEscapeSubsystem::FinishRun(FCrewEscapeRun& Run)
 	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW done run=%d vehicle=%s squad=%s t=%.2f ai_registered=%d"),
 	       Run.RunId, *Run.Request.VehicleName, *Squad->GetName(), Run.ElapsedSeconds, bRegisteredWithAI ? 1 : 0);
 }
-
 void UVehicleCrewEscapeSubsystem::AbortRun(FCrewEscapeRun& Run, const TCHAR* Reason)
 {
 	Run.bFinished = true;
@@ -1988,11 +2004,9 @@ void UVehicleCrewEscapeSubsystem::AbortRun(FCrewEscapeRun& Run, const TCHAR* Rea
 	UE_LOG(LogRTSCrewEscape, Warning, TEXT("RTS_CREW abort run=%d vehicle=%s reason=%s"), Run.RunId,
 	       *Run.Request.VehicleName, Reason);
 }
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Geometry
 // ---------------------------------------------------------------------------------------------------------------------
-
 bool UVehicleCrewEscapeSubsystem::GetHatchWorldTransform(const FCrewEscapeRun& Run, const FCrewHatch& Hatch,
                                                          FVector& OutLocation, float& OutYaw) const
 {
@@ -2032,7 +2046,6 @@ bool UVehicleCrewEscapeSubsystem::GetHatchWorldTransform(const FCrewEscapeRun& R
 	OutYaw = Run.FootprintFrame.Rotator().Yaw + SideYaw;
 	return true;
 }
-
 float UVehicleCrewEscapeSubsystem::GetDistanceToLeaveFootprint(const FCrewEscapeRun& Run, const FVector& Point,
                                                                const float Yaw) const
 {
@@ -2052,7 +2065,6 @@ float UVehicleCrewEscapeSubsystem::GetDistanceToLeaveFootprint(const FCrewEscape
 	const double ExitY = ExitAlongAxis(LocalPoint.Y, LocalDirection.Y, Box.Min.Y, Box.Max.Y);
 	return static_cast<float>(FMath::Max(0.0, FMath::Min(ExitX, ExitY)));
 }
-
 float UVehicleCrewEscapeSubsystem::GetDistanceOutsideFootprint(const FCrewEscapeRun& Run, const FVector& Point) const
 {
 	const FVector LocalPoint = Run.FootprintFrame.InverseTransformPosition(Point);
@@ -2061,7 +2073,6 @@ float UVehicleCrewEscapeSubsystem::GetDistanceOutsideFootprint(const FCrewEscape
 	const double DistanceY = FMath::Max3(Box.Min.Y - LocalPoint.Y, 0.0, LocalPoint.Y - Box.Max.Y);
 	return static_cast<float>(FMath::Sqrt(DistanceX * DistanceX + DistanceY * DistanceY));
 }
-
 bool UVehicleCrewEscapeSubsystem::GetIsHatchStillOccupied(const FCrewEscapeRun& Run, const FCrewEscapee& Escapee)
 {
 	for (const FCrewEscapee& Other : Run.Escapees)
@@ -2082,7 +2093,6 @@ bool UVehicleCrewEscapeSubsystem::GetIsHatchStillOccupied(const FCrewEscapeRun& 
 	}
 	return false;
 }
-
 void UVehicleCrewEscapeSubsystem::LogRoofHatchGap(const FCrewEscapeRun& Run, const FCrewHatch& Hatch,
                                                   const FVector& HatchLocation) const
 {
@@ -2112,7 +2122,6 @@ void UVehicleCrewEscapeSubsystem::LogRoofHatchGap(const FCrewEscapeRun& Run, con
 	UE_LOG(LogRTSCrewEscape, Display, TEXT("RTS_CREW hatch_gap vehicle=%s socket=%s gap_cm=%.0f hit=%d"),
 	       *Run.Request.VehicleName, *Hatch.SocketName.ToString(), HatchLocation.Z - SurfaceZ, bHit ? 1 : 0);
 }
-
 float UVehicleCrewEscapeSubsystem::GetWreckSurfaceZBelow(const FCrewEscapeRun& Run, const FVector& HatchLocation) const
 {
 	const FVector Start = HatchLocation - FVector(0.f, 0.f, CrewEscapeStatics::DeckTraceStartUnderRimCm);
@@ -2138,7 +2147,6 @@ float UVehicleCrewEscapeSubsystem::GetWreckSurfaceZBelow(const FCrewEscapeRun& R
 	}
 	return SurfaceZ;
 }
-
 bool UVehicleCrewEscapeSubsystem::TraceGroundZ(const FCrewEscapeRun& Run, const FVector& Point, float& OutGroundZ) const
 {
 	const UWorld* World = GetWorld();
@@ -2171,7 +2179,6 @@ bool UVehicleCrewEscapeSubsystem::TraceGroundZ(const FCrewEscapeRun& Run, const 
 	OutGroundZ = static_cast<float>(Hit.ImpactPoint.Z);
 	return true;
 }
-
 bool UVehicleCrewEscapeSubsystem::ProjectRestPoint(const FVector& Point, FVector& OutPoint) const
 {
 	UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
@@ -2190,7 +2197,6 @@ bool UVehicleCrewEscapeSubsystem::ProjectRestPoint(const FVector& Point, FVector
 	OutPoint = NavLocation.Location;
 	return true;
 }
-
 FVector UVehicleCrewEscapeSubsystem::EstimateRestPoint(const FCrewEscapeRun& Run, const FVector& HatchLocation,
                                                        const float Yaw) const
 {
@@ -2204,7 +2210,6 @@ FVector UVehicleCrewEscapeSubsystem::EstimateRestPoint(const FCrewEscapeRun& Run
 	}
 	return RestPoint;
 }
-
 FCrewEscapeRun* UVehicleCrewEscapeSubsystem::FindRun(const int32 RunId)
 {
 	return M_Runs.FindByPredicate([RunId](const FCrewEscapeRun& Run)
@@ -2212,7 +2217,6 @@ FCrewEscapeRun* UVehicleCrewEscapeSubsystem::FindRun(const int32 RunId)
 		return Run.RunId == RunId;
 	});
 }
-
 UAnimSequence* UVehicleCrewEscapeSubsystem::PickClip(const TArray<TSoftObjectPtr<UAnimSequence>>& Clips) const
 {
 	TArray<UAnimSequence*, TInlineAllocator<4>> Loaded;
@@ -2225,24 +2229,20 @@ UAnimSequence* UVehicleCrewEscapeSubsystem::PickClip(const TArray<TSoftObjectPtr
 	}
 	return Loaded.IsEmpty() ? nullptr : Loaded[FMath::RandRange(0, Loaded.Num() - 1)];
 }
-
 FVector UVehicleCrewEscapeSubsystem::GetClipRootLocation(const UAnimSequence& Clip, const float Time)
 {
 	// The root bone's parent is the mesh component: its track is the root's place in mesh space.
 	return Clip.ExtractRootTrackTransform(FMath::Clamp(Time, 0.f, Clip.GetPlayLength()), nullptr).GetLocation();
 }
-
 float UVehicleCrewEscapeSubsystem::GetClipRootYaw(const UAnimSequence& Clip, const float Time)
 {
 	return Clip.ExtractRootTrackTransform(FMath::Clamp(Time, 0.f, Clip.GetPlayLength()), nullptr).Rotator().Yaw;
 }
-
 bool UVehicleCrewEscapeSubsystem::GetIsRoofKind(const ECrewHatchKind Kind)
 {
 	return Kind == ECrewHatchKind::TurretTop || Kind == ECrewHatchKind::TurretRear || Kind == ECrewHatchKind::HullTop
 		|| Kind == ECrewHatchKind::OpenTop || Kind == ECrewHatchKind::TurretRing;
 }
-
 bool UVehicleCrewEscapeSubsystem::GetIsTurretGroupKind(const ECrewHatchKind Kind)
 {
 	return Kind == ECrewHatchKind::TurretTop || Kind == ECrewHatchKind::TurretRear

@@ -1,8 +1,13 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetSmokeEventLines.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
+#include "Misc/Paths.h"
+#include "UObject/Stack.h"
+#include "Engine/NetDriver.h"
+#include "UObject/Class.h"
 
-#include "RTSNetSmokeClientTracks.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeClientTracks.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "Misc/CommandLine.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
@@ -132,6 +137,7 @@ bool FRTSNetSmokeEventLines::Play(const ARTSNetStateChannel& Channel, const FRTS
                                  const AActor* Target, const float Late)
 {
 #if RTS_WITH_MAP_TESTS
+	FRTSNetSmokeFight::Event(Event, Late);
 	if (not bM_Drive || Event.Type < ERTSNetEventType::ProbeA
 		|| Event.Type == ERTSNetEventType::SoldierState || Event.Type == ERTSNetEventType::MountAim)
 	{
@@ -164,29 +170,75 @@ void FRTSNetSmokeEventLines::ClientSummary(const double Render, const FRTSNetCli
 		Render, Queue.Pending(), Queue.Duplicates, Queue.Unresolved, Queue.Expired, RTSNetSmokeEventsPrivate::OwnFireCalls);
 }
 
-void FRTSNetSmokeEventLines::NoteOwnFire(const UWorld* World)
+#if RTS_WITH_MAP_TESTS
+bool FRTSNetRole::NoteBlueprintAttempt(const AActor& Owner, const char* Caller)
 {
-	if (FRTSNetRole::GetIsConnectedClient(World) && RTSNetSmokeEventsPrivate::Active())
+	if (not FRTSNetSmokeFight::Enabled())
+	{
+		return false;
+	}
+	const FFrame* const Frame = FFrame::GetThreadLocalTopStackFrame();
+	const UClass* const GraphClass = Frame && Frame->Node ? Frame->Node->GetTypedOuter<UClass>() : nullptr;
+	if (not GraphClass || not Frame->CurrentNativeFunction || Frame->Node->Script.IsEmpty()
+		|| not GraphClass->HasAnyClassFlags(CLASS_CompiledFromBlueprint)
+		|| Frame->CurrentNativeFunction != Owner.FindFunction(FName(ANSI_TO_TCHAR(Caller))))
+	{
+		return false;
+	}
+	// A Blueprint frame deeper in the stack does not excuse a native caller.
+	UE_LOG(LogRTSNetEvents, Display,
+		TEXT("RTS_NET_SMOKE FIGHT_BP_FIRE blocked_from_blueprint=1 class=%s graph=%s target=%s entry=%s"),
+		*GetNameSafe(Frame->Object ? Frame->Object->GetClass() : nullptr), *Frame->Node->GetName(),
+		*Owner.GetClass()->GetName(), ANSI_TO_TCHAR(Caller));
+	return true;
+}
+
+void FRTSNetRole::AuditFireBody(const UWorld* World, const char* Caller)
+{
+	const UNetDriver* const Driver = World ? World->GetNetDriver() : nullptr;
+	if (Driver && Driver->ServerConnection && FRTSNetSmokeFight::Enabled())
+	{
+		FRTSNetSmokeFight::Counter(TEXT("fire_through"), 1);
+		UE_LOG(LogRTSNetEvents, Error, TEXT("RTS_NET_SMOKE FIGHT_FIRE_THROUGH entry=%s"), ANSI_TO_TCHAR(Caller));
+	}
+}
+#endif
+
+void FRTSNetRole::NoteBlockedFire(const UWorld* World, const char* Caller, const char* File, const int32 Line)
+{
+	FRTSNetSmokeEventLines::NoteOwnFire(World, Caller, File, Line);
+}
+
+void FRTSNetSmokeEventLines::NoteOwnFire(const UWorld* World, const char* Caller, const char* File, const int32 Line)
+{
+	if (bProbingTargetSearch)
+	{
+		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE EVT_TARGET_PROBE blocked=1"));
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(World) && (RTSNetSmokeEventsPrivate::Active() || FRTSNetSmokeFight::Enabled()))
 	{
 		++RTSNetSmokeEventsPrivate::OwnFireCalls;
-		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE EVT_OWN_FIRE calls=%d"), RTSNetSmokeEventsPrivate::OwnFireCalls);
+		const FString Source = FPaths::GetCleanFilename(ANSI_TO_TCHAR(File));
+		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE EVT_OWN_FIRE calls=%d entry=%s:%d:%s"),
+			RTSNetSmokeEventsPrivate::OwnFireCalls, *Source, Line, ANSI_TO_TCHAR(Caller));
 	}
 }
 
 void FRTSNetSmokeEventLines::Object(const UWorld* World, const FRTSNetAddress Address, const uint8 Facet,
                                    const uint32 Checksum)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(World) && RTSNetSmokeEventsPrivate::Active())
+	if (FRTSNetRole::GetIsNetworkedMatch(World) && (RTSNetSmokeEventsPrivate::Active() || FRTSNetSmokeFight::Enabled()))
 	{
-		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE OBJ key=%llu facet=%d checksum=%u"),
-			Address.Key(), int32(Facet), Checksum);
+		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE OBJ key=%llu facet=%d checksum=%u t=%.4f"),
+			Address.Key(), int32(Facet), Checksum, FRTSNetSmokeFight::RenderStamp());
 	}
 }
 
 void FRTSNetSmokeEventLines::Sound(const UWorld* World, const FName Name)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(World) && RTSNetSmokeEventsPrivate::Active())
+	if (FRTSNetRole::GetIsNetworkedMatch(World) && (RTSNetSmokeEventsPrivate::Active() || FRTSNetSmokeFight::Enabled()))
 	{
-		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE SND kind=%s"), *Name.ToString());
+		UE_LOG(LogRTSNetEvents, Display, TEXT("RTS_NET_SMOKE SND kind=%s t=%.4f"), *Name.ToString(), FRTSNetSmokeFight::RenderStamp());
 	}
 }

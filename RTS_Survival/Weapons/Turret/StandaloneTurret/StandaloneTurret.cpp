@@ -1,8 +1,10 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
-
-#include "StandaloneTurret.h"
-
-#include "AnimStandaloneTurret.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietFlameTurret.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/AnimStandaloneTurret.h"
 #include "NiagaraComponent.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -37,11 +39,9 @@
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
-
-namespace
+namespace StandaloneTurretFilePrivate
 {
 	constexpr float RotationSoundStopThresholdRatio = 0.5f;
-
 	template <typename TWeaponParameters>
 	void PrepareStandaloneWeaponParameters(
 		TWeaponParameters& WeaponParameters,
@@ -57,7 +57,6 @@ namespace
 			WeaponParameters.MeshComponent = TurretMesh;
 		}
 	}
-
 	template <typename TWeaponState>
 	TWeaponState* CreateStandaloneWeaponState(AStandaloneTurret* StandaloneTurret, const FString& WeaponType)
 	{
@@ -66,31 +65,26 @@ namespace
 		{
 			return WeaponState;
 		}
-
 		RTSFunctionLibrary::ReportError(
 			"Failed to create " + WeaponType + " weapon state for standalone turret: "
 			+ StandaloneTurret->GetName());
 		return nullptr;
 	}
 }
-
 AStandaloneTurret::AStandaloneTurret(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = true;
 	SetActorTickInterval(DeveloperSettings::Optimization::TurretTickInterval);
-
 	M_TurretMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("StandaloneTurretMesh"));
 	SetRootComponent(M_TurretMesh);
 	M_OptimizationComponent = CreateDefaultSubobject<URTSStandaloneTurretOptimizer>(
 		TEXT("StandaloneTurretOptimizer"));
 }
-
 void AStandaloneTurret::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
-
 	HealthComponent = FindComponentByClass<UHealthComponent>();
 	RTSComponent = FindComponentByClass<URTSComponent>();
 	SelectionComponent = FindComponentByClass<USelectionComponent>();
@@ -101,7 +95,6 @@ void AStandaloneTurret::PostInitializeComponents()
 	{
 		return;
 	}
-
 	RTSComponent->SetUnitType(EAllUnitType::UNType_StandaloneTurret);
 	if (M_StandaloneTurretSubtype == EStandaloneTurretSubtype::StandaloneTurret_None)
 	{
@@ -109,12 +102,10 @@ void AStandaloneTurret::PostInitializeComponents()
 			"Standalone turret subtype is not configured on: " + GetName());
 		return;
 	}
-
 	RTSComponent->SetStandaloneTurretSubtype(M_StandaloneTurretSubtype);
 	PostInit_FindFowComponent();
 	BP_PostInit();
 }
-
 void AStandaloneTurret::SetWallSupport(ABuildingExpansion& Wall)
 {
 	check(not HasActorBegunPlay());
@@ -124,7 +115,6 @@ void AStandaloneTurret::SetWallSupport(ABuildingExpansion& Wall)
 	M_RotationSettings.MinimumPitchDegrees = FMath::Min(M_RotationSettings.MinimumPitchDegrees, WallMinimumPitch);
 	M_MutualDestructionBuildingExpansions.AddUnique(&Wall);
 }
-
 void AStandaloneTurret::RemoveWallTurret()
 {
 	// A client decides no death: the host's death event ends the turret.
@@ -134,39 +124,34 @@ void AStandaloneTurret::RemoveWallTurret()
 	}
 	UnitDies(ERTSDeathType::Scavenging);
 }
-
 void AStandaloneTurret::BeginPlay()
 {
+	bM_NetStandaloneTurretClient = FRTSNetRole::GetIsConnectedClient(*this);
 	Super::BeginPlay();
-
 	BeginPlay_SetupUnitData();
 	BeginPlay_InitAnimationInstance();
 	BeginPlay_InitRotationAudioComponent();
 	BeginPlay_InitTargetingAndCollision();
 	SetupCallbackToProjectileManager();
 	BeginPlay_BindMutualDestructionListeners();
-
 	if (M_Weapons.IsEmpty())
 	{
 		RTSFunctionLibrary::ReportError(
 			"Standalone turret has no weapons after BP_PostInit: " + GetName());
 		return;
 	}
-
 	// A client's turret looks for no targets of its own: who is engaged is the host's decision.
 	if (bM_AutoEngageOnBeginPlay && not bM_WallMounted && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		SetAutoEngageTargets(false);
 	}
 }
-
 void AStandaloneTurret::BeginPlay_SetupUnitData()
 {
 	if (not GetIsValidRTSComponent() || not GetIsValidHealthComponent())
 	{
 		return;
 	}
-
 	ACPPGameState* GameState = FRTS_Statics::GetGameState(this);
 	if (not IsValid(GameState))
 	{
@@ -174,7 +159,6 @@ void AStandaloneTurret::BeginPlay_SetupUnitData()
 			"Could not load standalone turret data because the game state is invalid for: " + GetName());
 		return;
 	}
-
 	const FStandaloneTurretData StandaloneTurretData = GameState->GetStandaloneTurretDataOfPlayer(
 		RTSComponent->GetOwningPlayer(),
 		RTSComponent->GetSubtypeAsStandaloneTurretSubtype());
@@ -182,7 +166,6 @@ void AStandaloneTurret::BeginPlay_SetupUnitData()
 	{
 		return;
 	}
-
 	M_RotationSettings.YawTurnRateDegreesPerSecond =
 		StandaloneTurretData.TurretRotationSpeedDegreesPerSecond;
 	if (GetIsValidFowComponent())
@@ -197,19 +180,16 @@ void AStandaloneTurret::BeginPlay_SetupUnitData()
 			FowComponent->StartFow(EFowBehaviour::Fow_PassiveEnemyVision);
 		}
 	}
-
 	InitAbilityArray(StandaloneTurretData.Abilities);
 	HealthComponent->InitHealthAndResistance(
 		StandaloneTurretData.ResistancesAndDamageMlt,
 		StandaloneTurretData.MaxHealth);
 }
-
 void AStandaloneTurret::PostInit_FindFowComponent()
 {
 	FowComponent = FindComponentByClass<UFowComp>();
 	(void)GetIsValidFowComponent();
 }
-
 void AStandaloneTurret::BeginPlay_InitAnimationInstance()
 {
 	if (not GetIsValidTurretMesh())
@@ -217,18 +197,15 @@ void AStandaloneTurret::BeginPlay_InitAnimationInstance()
 		SetActorTickEnabled(false);
 		return;
 	}
-
 	M_AnimInstance = Cast<UAnimStandaloneTurret>(M_TurretMesh->GetAnimInstance());
 	if (not GetIsValidAnimInstance())
 	{
 		return;
 	}
-
 	bM_IsAimPresentationAvailable = true;
 	M_AimState.CurrentYawDegrees = FRotator::NormalizeAxis(M_AnimInstance->GetCurrentYawAngle());
 	M_AimState.CurrentPitchDegrees = M_AnimInstance->GetCurrentPitchAngle();
 }
-
 void AStandaloneTurret::BeginPlay_InitRotationAudioComponent()
 {
 	if (not IsValid(M_RotationSoundSettings.RotationSound)
@@ -238,7 +215,6 @@ void AStandaloneTurret::BeginPlay_InitRotationAudioComponent()
 	{
 		return;
 	}
-
 	M_RotationAudioComponent = NewObject<UAudioComponent>(
 		this,
 		UAudioComponent::StaticClass(),
@@ -247,7 +223,6 @@ void AStandaloneTurret::BeginPlay_InitRotationAudioComponent()
 	{
 		return;
 	}
-
 	M_RotationAudioComponent->bAutoActivate = false;
 	M_RotationAudioComponent->bAutoDestroy = false;
 	M_RotationAudioComponent->bAllowSpatialization = true;
@@ -259,45 +234,47 @@ void AStandaloneTurret::BeginPlay_InitRotationAudioComponent()
 	M_RotationAudioComponent->RegisterComponent();
 	M_RotationSoundState = EStandaloneTurretRotationSoundState::Ready;
 }
-
 void AStandaloneTurret::BeginPlay_InitTargetingAndCollision()
 {
 	if (not GetIsValidRTSComponent())
 	{
 		return;
 	}
-
 	RefreshOwningPlayerConfiguration();
 	// UpdateEngagement refreshes too, but a turret that is not engaging must change sides at once as well.
 	RTSComponent->OnOwningPlayerChanged.AddUObject(this, &AStandaloneTurret::OnOwningPlayerChanged);
 }
-
 void AStandaloneTurret::OnOwningPlayerChanged(const uint8 /*OldOwningPlayer*/, const uint8 /*NewOwningPlayer*/)
 {
 	RefreshOwningPlayerConfiguration();
 }
-
 void AStandaloneTurret::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UnbindMutualDestructionListeners();
 	StopRotationSound();
-
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_WeaponSearchHandle);
 	}
-
 	StopAllWeaponsFire(true);
 	Super::EndPlay(EndPlayReason);
 }
-
 void AStandaloneTurret::UnitDies(const ERTSDeathType DeathType)
 {
 	if (not IsUnitAlive())
 	{
 		return;
 	}
-
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		FRTSNetDeathLook Look;
+		Look.Flags = uint8(DeathType);
+		FRTSNetEventNotes::NoteDeath(*this, Look);
+	}
 	DisableTurret();
 	if (bM_WallMounted && GetIsValidOptimizationComponent())
 	{
@@ -312,7 +289,6 @@ void AStandaloneTurret::UnitDies(const ERTSDeathType DeathType)
 	OnUnitDies.Broadcast();
 	BP_OnStandaloneTurretDies(DeathType);
 }
-
 void AStandaloneTurret::BeginPlay_BindMutualDestructionListeners()
 {
 	const UWorld* World = GetWorld();
@@ -320,7 +296,6 @@ void AStandaloneTurret::BeginPlay_BindMutualDestructionListeners()
 	{
 		return;
 	}
-
 	for (const TWeakObjectPtr<ABuildingExpansion>& BuildingExpansion :
 		 M_MutualDestructionBuildingExpansions)
 	{
@@ -328,27 +303,23 @@ void AStandaloneTurret::BeginPlay_BindMutualDestructionListeners()
 		{
 			continue;
 		}
-
 		FOnUnitDies* UnitDiesDelegate = BuildingExpansion->GetOnUnitDiesDelegate();
 		if (UnitDiesDelegate != nullptr)
 		{
 			UnitDiesDelegate->AddUObject(this, &AStandaloneTurret::HandleMutualDestructionActorDied);
 		}
 	}
-
 	for (const TWeakObjectPtr<ADestructableEnvActor>& DestructableActor : M_MutualDestructionEnvActors)
 	{
 		if (not DestructableActor.IsValid())
 		{
 			continue;
 		}
-
 		DestructableActor->OnDestructableEnvActorDied.AddUObject(
 			this,
 			&AStandaloneTurret::HandleMutualDestructionActorDied);
 	}
 }
-
 void AStandaloneTurret::UnbindMutualDestructionListeners()
 {
 	for (const TWeakObjectPtr<ABuildingExpansion>& BuildingExpansion :
@@ -358,14 +329,12 @@ void AStandaloneTurret::UnbindMutualDestructionListeners()
 		{
 			continue;
 		}
-
 		FOnUnitDies* UnitDiesDelegate = BuildingExpansion->GetOnUnitDiesDelegate();
 		if (UnitDiesDelegate != nullptr)
 		{
 			UnitDiesDelegate->RemoveAll(this);
 		}
 	}
-
 	for (const TWeakObjectPtr<ADestructableEnvActor>& DestructableActor : M_MutualDestructionEnvActors)
 	{
 		if (DestructableActor.IsValid())
@@ -374,29 +343,24 @@ void AStandaloneTurret::UnbindMutualDestructionListeners()
 		}
 	}
 }
-
 void AStandaloneTurret::HandleMutualDestructionActorDied()
 {
 	UnitDies(ERTSDeathType::Scavenging);
 }
-
 void AStandaloneTurret::UnitDies_RemoveFromSelection()
 {
 	if (not GetIsValidSelectionComponent() || not SelectionComponent->GetIsSelected())
 	{
 		return;
 	}
-
 	ACPPController* RTSController = Cast<ACPPController>(UGameplayStatics::GetPlayerController(this, 0));
 	if (not IsValid(RTSController))
 	{
 		SetUnitSelected(false);
 		return;
 	}
-
 	RTSController->RemoveActorFromSelectionAndUpdateUI(this);
 }
-
 void AStandaloneTurret::VerticalDestruction(
 	const FRTSVerticalCollapseSettings& CollapseSettings,
 	const FCollapseFX& CollapseFX)
@@ -410,7 +374,6 @@ void AStandaloneTurret::VerticalDestruction(
 		{
 			return;
 		}
-
 		WeakThis->OnVerticalDestructionComplete();
 	};
 	FRTS_VerticalCollapse::StartVerticalCollapse(
@@ -419,12 +382,10 @@ void AStandaloneTurret::VerticalDestruction(
 		CollapseFX,
 		MoveTemp(OnFinished));
 }
-
 void AStandaloneTurret::OnVerticalDestructionComplete()
 {
 	BP_OnVerticalDestructionComplete();
 }
-
 void AStandaloneTurret::CollapseMeshWithSwapping(
 	FSwapToDestroyedMesh CollapseParameters,
 	const bool bNoLongerBlockWeaponsPostCollapse,
@@ -438,13 +399,11 @@ void AStandaloneTurret::CollapseMeshWithSwapping(
 	{
 		return;
 	}
-
 	if (bNoLongerBlockWeaponsPostCollapse)
 	{
 		CollapseParameters.ComponentToSwapOn->SetCollisionResponseToChannel(COLLISION_TRACE_ENEMY, ECR_Ignore);
 		CollapseParameters.ComponentToSwapOn->SetCollisionResponseToChannel(COLLISION_TRACE_PLAYER, ECR_Ignore);
 	}
-
 	FRTS_Collapse::CollapseSwapMesh(this, CollapseParameters);
 	AttemptAttachSpawnSystem(CollapseParameters, AttachSystem);
 	if (IsValid(AttachSound))
@@ -464,7 +423,6 @@ void AStandaloneTurret::CollapseMeshWithSwapping(
 			CollapseParameters.SoundConcurrency);
 	}
 }
-
 UMeshComponent* AStandaloneTurret::PrepareDestroyedMeshSwapComponent(UMeshComponent* ComponentToSwapOn)
 {
 	if (not IsValid(ComponentToSwapOn))
@@ -484,7 +442,6 @@ UMeshComponent* AStandaloneTurret::PrepareDestroyedMeshSwapComponent(UMeshCompon
 			+ GetName());
 		return nullptr;
 	}
-
 	UStaticMeshComponent* DestroyedMeshComponent = NewObject<UStaticMeshComponent>(
 		this,
 		TEXT("StandaloneTurretDestroyedMesh"));
@@ -494,7 +451,6 @@ UMeshComponent* AStandaloneTurret::PrepareDestroyedMeshSwapComponent(UMeshCompon
 			"Failed to create the destroyed static mesh component for standalone turret: " + GetName());
 		return nullptr;
 	}
-
 	DestroyedMeshComponent->SetMobility(ComponentToSwapOn->Mobility);
 	DestroyedMeshComponent->SetupAttachment(ComponentToSwapOn);
 	DestroyedMeshComponent->SetRelativeTransform(FTransform::Identity);
@@ -508,12 +464,10 @@ UMeshComponent* AStandaloneTurret::PrepareDestroyedMeshSwapComponent(UMeshCompon
 	DestroyedMeshComponent->SetReceivesDecals(true);
 	AddInstanceComponent(DestroyedMeshComponent);
 	DestroyedMeshComponent->RegisterComponent();
-
 	ComponentToSwapOn->SetVisibility(false, false);
 	ComponentToSwapOn->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	return DestroyedMeshComponent;
 }
-
 void AStandaloneTurret::AttemptAttachSpawnSystem(
 	const FSwapToDestroyedMesh& CollapseParameters,
 	UNiagaraSystem* AttachSystem)
@@ -522,7 +476,6 @@ void AStandaloneTurret::AttemptAttachSpawnSystem(
 	{
 		return;
 	}
-
 	UNiagaraComponent* NiagaraComponent = NewObject<UNiagaraComponent>(this);
 	if (not IsValid(NiagaraComponent))
 	{
@@ -530,18 +483,19 @@ void AStandaloneTurret::AttemptAttachSpawnSystem(
 			"Failed to create attached destruction system for standalone turret: " + GetName());
 		return;
 	}
-
 	NiagaraComponent->SetAsset(AttachSystem);
 	NiagaraComponent->AttachToComponent(
 		CollapseParameters.ComponentToSwapOn,
 		FAttachmentTransformRules::KeepRelativeTransform);
 	NiagaraComponent->Activate();
 }
-
 void AStandaloneTurret::Tick(const float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-
+	if (const AActor* const Goal = bM_NetStandaloneTurretClient ? M_NetAimActor.Get() : nullptr)
+	{
+		M_TargetingData.SetTargetGround(Goal->GetActorLocation());
+	}
 	if (M_TargetingData.GetMode() == ETargetMode::None)
 	{
 		PauseRotationSound();
@@ -552,11 +506,9 @@ void AStandaloneTurret::Tick(const float DeltaTime)
 		PauseRotationSound();
 		return;
 	}
-
 	UpdateAimSolution();
 	UpdateAimSteering(DeltaTime);
 }
-
 void AStandaloneTurret::ApplyOptimizationDistance(
 	const ERTSOptimizationDistance NewOptimizationDistance)
 {
@@ -566,7 +518,6 @@ void AStandaloneTurret::ApplyOptimizationDistance(
 		SynchronizeAimPresentation();
 		return;
 	}
-
 	PauseRotationSound();
 	if (NewOptimizationDistance == ERTSOptimizationDistance::OutFOVFar
 		&& bM_IsAimPresentationAvailable
@@ -576,9 +527,12 @@ void AStandaloneTurret::ApplyOptimizationDistance(
 		M_AnimInstance->Montage_Stop(ImmediateMontageBlendOutTime);
 	}
 }
-
 void AStandaloneTurret::SetAutoEngageTargets(const bool bUseLastTarget)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	// Blueprint initialization can request targeting before the base class has its game unit manager.
 	if (bM_WallMounted && not HasActorBegunPlay())
 	{
@@ -589,9 +543,12 @@ void AStandaloneTurret::SetAutoEngageTargets(const bool bUseLastTarget)
 	StartEngagementTimer();
 	UpdateAutoEngage();
 }
-
 void AStandaloneTurret::SetEngageSpecificTarget(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not RTSFunctionLibrary::RTSIsValid(TargetActor))
 	{
 		return;
@@ -601,16 +558,18 @@ void AStandaloneTurret::SetEngageSpecificTarget(AActor* TargetActor)
 	{
 		return;
 	}
-
 	StopAllWeaponsFire(true);
 	M_WeaponAIState = EWeaponAIState::SpecificEngage;
 	SetTargetActor(TargetActor);
 	StartEngagementTimer();
 	UpdateSpecificEngage();
 }
-
 void AStandaloneTurret::SetEngageGroundLocation(const FVector& GroundLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StopAllWeaponsFire(true);
 	M_WeaponAIState = EWeaponAIState::TargetGround;
 	M_TargetingData.SetTargetGround(GroundLocation);
@@ -619,7 +578,6 @@ void AStandaloneTurret::SetEngageGroundLocation(const FVector& GroundLocation)
 	StartEngagementTimer();
 	UpdateGroundEngage();
 }
-
 void AStandaloneTurret::DisableTurret()
 {
 	M_WeaponAIState = EWeaponAIState::None;
@@ -628,16 +586,13 @@ void AStandaloneTurret::DisableTurret()
 	{
 		World->GetTimerManager().ClearTimer(M_WeaponSearchHandle);
 	}
-
 	StopAllWeaponsFire(true);
 	DisableAllWeapons();
 }
-
 AActor* AStandaloneTurret::GetCurrentTargetActor() const
 {
 	return M_TargetingData.GetTargetActor();
 }
-
 float AStandaloneTurret::GetMaxWeaponRange() const
 {
 	return M_WeaponRangeData.M_MaxWeaponRange;
@@ -734,32 +689,7 @@ void AStandaloneTurret::PropagateNewTargetPreference(const ETargetPreference Tar
 	SetTargetPreference(TargetPreference);
 }
 
-void AStandaloneTurret::ExecuteAttackCommand(AActor* TargetActor)
-{
-	SetEngageSpecificTarget(TargetActor);
-}
-
-void AStandaloneTurret::TerminateAttackCommand()
-{
-	SetAutoEngageTargets(false);
-}
-
-void AStandaloneTurret::ExecuteAttackGroundCommand(const FVector GroundLocation)
-{
-	if (GroundLocation.IsNearlyZero())
-	{
-		DoneExecutingCommand(EAbilityID::IdAttackGround);
-		return;
-	}
-
-	SetEngageGroundLocation(GroundLocation);
-}
-
-void AStandaloneTurret::TerminateAttackGroundCommand()
-{
-	SetAutoEngageTargets(false);
-}
-
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret_ExecuteAttackCommand.inl"
 void AStandaloneTurret::SetUnitToIdleSpecificLogic()
 {
 	SetAutoEngageTargets(false);
@@ -773,6 +703,10 @@ void AStandaloneTurret::OnUnitIdleAndNoNewCommands()
 
 void AStandaloneTurret::StartEngagementTimer()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	if (not IsValid(World) || M_Weapons.IsEmpty())
 	{
@@ -790,6 +724,10 @@ void AStandaloneTurret::StartEngagementTimer()
 
 void AStandaloneTurret::UpdateEngagement()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	RefreshOwningPlayerConfiguration();
 
 	switch (M_WeaponAIState)
@@ -811,6 +749,10 @@ void AStandaloneTurret::UpdateEngagement()
 
 void AStandaloneTurret::UpdateAutoEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_TargetingData.GetIsTargetValid())
 	{
 		StopAllWeaponsFire(true);
@@ -832,6 +774,10 @@ void AStandaloneTurret::UpdateAutoEngage()
 
 void AStandaloneTurret::UpdateSpecificEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not M_TargetingData.GetIsTargetValid())
 	{
 		HandleInvalidSpecificTarget();
@@ -850,6 +796,10 @@ void AStandaloneTurret::UpdateSpecificEngage()
 
 void AStandaloneTurret::UpdateGroundEngage()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (M_TargetingData.GetMode() != ETargetMode::Ground)
 	{
 		StopAllWeaponsFire(true);
@@ -866,6 +816,10 @@ void AStandaloneTurret::UpdateGroundEngage()
 
 void AStandaloneTurret::EngageCurrentTarget()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UpdateAimSolution();
 	if (not M_AimState.bIsAlignedToTarget)
 	{
@@ -878,12 +832,20 @@ void AStandaloneTurret::EngageCurrentTarget()
 
 void AStandaloneTurret::HandleInvalidSpecificTarget()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StopAllWeaponsFire(true);
 	CompleteActiveAttackCommand();
 }
 
 void AStandaloneTurret::RequestClosestTargets()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (bM_IsPendingTargetSearch || M_WeaponRangeData.M_WeaponSearchRadius <= 0.0f)
 	{
 		return;
@@ -913,6 +875,10 @@ void AStandaloneTurret::RequestClosestTargets()
 
 void AStandaloneTurret::OnTargetsFound(const TArray<AActor*>& Targets)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	bM_IsPendingTargetSearch = false;
 	if (M_WeaponAIState != EWeaponAIState::AutoEngage)
 	{
@@ -941,6 +907,10 @@ void AStandaloneTurret::OnTargetsFound(const TArray<AActor*>& Targets)
 
 void AStandaloneTurret::SetTargetActor(AActor* TargetActor)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not RTSFunctionLibrary::RTSIsValid(TargetActor))
 	{
 		return;
@@ -1084,7 +1054,7 @@ void AStandaloneTurret::UpdateRotationSound(
 	const float StartThresholdDegrees = FMath::Max(
 		M_RotationSoundSettings.MinimumYawAdjustmentDegrees,
 		0.0f);
-	const float ActiveThresholdDegrees = StartThresholdDegrees * RotationSoundStopThresholdRatio;
+	const float ActiveThresholdDegrees = StartThresholdDegrees * StandaloneTurretFilePrivate::RotationSoundStopThresholdRatio;
 	const float RequiredAdjustmentDegrees =
 		M_RotationSoundState == EStandaloneTurretRotationSoundState::Playing
 			? ActiveThresholdDegrees
@@ -1219,6 +1189,10 @@ void AStandaloneTurret::DisableAllWeapons()
 
 void AStandaloneTurret::FireAllWeapons()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (GetIsValidRTSComponent())
 	{
 		RTSComponent->SetUnitInCombat(true);
@@ -1334,7 +1308,7 @@ void AStandaloneTurret::RefreshOwningPlayerConfiguration()
 	}
 
 	M_CachedOwningPlayer = OwningPlayer;
-	M_TargetingData.InitTargetStruct(OwningPlayer);
+	M_TargetingData.InitTargetStruct(OwningPlayer, GetWorld());
 	StopAllWeaponsFire(true);
 	SetupTargetableCollision();
 	for (UWeaponState* Weapon : M_Weapons)
@@ -1348,6 +1322,10 @@ void AStandaloneTurret::RefreshOwningPlayerConfiguration()
 
 void AStandaloneTurret::CompleteActiveAttackCommand()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	UCommandData* CommandData = GetIsValidCommandData();
 	if (IsValid(CommandData) && CommandData->GetCurrentActiveCommand() == EAbilityID::IdAttack)
 	{
@@ -1538,9 +1516,9 @@ void AStandaloneTurret::SetupDirectHitWeapon(FInitWeaponStateDirectHit DirectHit
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		DirectHitWeaponParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
-	UWeaponStateDirectHit* DirectHit = CreateStandaloneWeaponState<UWeaponStateDirectHit>(this, TEXT("direct hit"));
+	UWeaponStateDirectHit* DirectHit = StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateDirectHit>(this, TEXT("direct hit"));
 	if (not IsValid(DirectHit))
 	{
 		return;
@@ -1572,9 +1550,9 @@ void AStandaloneTurret::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParamet
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		TraceWeaponParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
-	UWeaponStateTrace* TraceWeapon = CreateStandaloneWeaponState<UWeaponStateTrace>(this, TEXT("trace"));
+	UWeaponStateTrace* TraceWeapon = StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateTrace>(this, TEXT("trace"));
 	if (not IsValid(TraceWeapon))
 	{
 		return;
@@ -1607,10 +1585,10 @@ void AStandaloneTurret::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTr
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		MultiTraceWeaponParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateMultiTrace* MultiTrace =
-		CreateStandaloneWeaponState<UWeaponStateMultiTrace>(this, TEXT("multi trace"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateMultiTrace>(this, TEXT("multi trace"));
 	if (not IsValid(MultiTrace))
 	{
 		return;
@@ -1645,8 +1623,8 @@ void AStandaloneTurret::SetupLaserWeapon(const FInitWeaponStateLaser& LaserWeapo
 	}
 
 	FInitWeaponStateLaser Parameters = LaserWeaponParameters;
-	PrepareStandaloneWeaponParameters(Parameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
-	UWeaponStateLaser* LaserWeapon = CreateStandaloneWeaponState<UWeaponStateLaser>(this, TEXT("laser"));
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(Parameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
+	UWeaponStateLaser* LaserWeapon = StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateLaser>(this, TEXT("laser"));
 	if (not IsValid(LaserWeapon))
 	{
 		return;
@@ -1673,9 +1651,9 @@ void AStandaloneTurret::SetupMultiHitLaserWeapon(const FInitWeaponStateMultiHitL
 	}
 
 	FInitWeaponStateMultiHitLaser Parameters = LaserWeaponParameters;
-	PrepareStandaloneWeaponParameters(Parameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(Parameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateMultiHitLaser* LaserWeapon =
-		CreateStandaloneWeaponState<UWeaponStateMultiHitLaser>(this, TEXT("multi-hit laser"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateMultiHitLaser>(this, TEXT("multi-hit laser"));
 	if (not IsValid(LaserWeapon))
 	{
 		return;
@@ -1702,9 +1680,9 @@ void AStandaloneTurret::SetupFlameThrowerWeapon(const FInitWeaponStateFlameThrow
 	}
 
 	FInitWeaponStateFlameThrower Parameters = FlameWeaponParameters;
-	PrepareStandaloneWeaponParameters(Parameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(Parameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateFlameThrower* FlameWeapon =
-		CreateStandaloneWeaponState<UWeaponStateFlameThrower>(this, TEXT("flame thrower"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateFlameThrower>(this, TEXT("flame thrower"));
 	if (not IsValid(FlameWeapon))
 	{
 		return;
@@ -1730,10 +1708,10 @@ void AStandaloneTurret::SetupProjectileWeapon(FInitWeaponStateProjectile Project
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		ProjectileWeaponParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateProjectile* Projectile =
-		CreateStandaloneWeaponState<UWeaponStateProjectile>(this, TEXT("projectile"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateProjectile>(this, TEXT("projectile"));
 	if (not IsValid(Projectile))
 	{
 		return;
@@ -1766,10 +1744,10 @@ void AStandaloneTurret::SetupRailwayCannonWeapon(FInitWeaponStateRailwayCannon R
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		RailwayCannonParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateRailwayCannon* RailwayCannon =
-		CreateStandaloneWeaponState<UWeaponStateRailwayCannon>(this, TEXT("railway cannon"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateRailwayCannon>(this, TEXT("railway cannon"));
 	if (not IsValid(RailwayCannon))
 	{
 		return;
@@ -1787,13 +1765,13 @@ void AStandaloneTurret::SetupRailgunWeapon(FInitWeaponStateRailgun RailgunWeapon
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		RailgunWeaponParameters.ProjectileWeaponParameters,
 		this,
 		M_TurretMesh,
 		GetOwningPlayerForWeaponInit());
 	URailgunWeaponState* RailgunWeapon =
-		CreateStandaloneWeaponState<URailgunWeaponState>(this, TEXT("railgun"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<URailgunWeaponState>(this, TEXT("railgun"));
 	if (not IsValid(RailgunWeapon))
 	{
 		return;
@@ -1811,10 +1789,10 @@ void AStandaloneTurret::SetupRocketProjectileWeapon(FInitWeaponStateRocketProjec
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		RocketProjectileParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateRocketProjectile* RocketProjectile =
-		CreateStandaloneWeaponState<UWeaponStateRocketProjectile>(this, TEXT("rocket projectile"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateRocketProjectile>(this, TEXT("rocket projectile"));
 	if (not IsValid(RocketProjectile))
 	{
 		return;
@@ -1849,10 +1827,10 @@ void AStandaloneTurret::SetupVerticalRocketProjectileWeapon(
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		VerticalRocketProjectileParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UVerticalRocketWeaponState* VerticalRocket =
-		CreateStandaloneWeaponState<UVerticalRocketWeaponState>(this, TEXT("vertical rocket"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UVerticalRocketWeaponState>(this, TEXT("vertical rocket"));
 	if (not IsValid(VerticalRocket))
 	{
 		return;
@@ -1886,10 +1864,10 @@ void AStandaloneTurret::SetupHomingMissileWeapon(FInitWeaponStateHomingMissile H
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		HomingMissileParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateHomingMissile* HomingMissile =
-		CreateStandaloneWeaponState<UWeaponStateHomingMissile>(this, TEXT("homing missile"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateHomingMissile>(this, TEXT("homing missile"));
 	if (not IsValid(HomingMissile))
 	{
 		return;
@@ -1923,10 +1901,10 @@ void AStandaloneTurret::SetupRailRocketWeapon(FInitWeaponStateRailRocket RailRoc
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		RailRocketParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	URailRocketWeaponState* RailRocket =
-		CreateStandaloneWeaponState<URailRocketWeaponState>(this, TEXT("rail rocket"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<URailRocketWeaponState>(this, TEXT("rail rocket"));
 	if (not IsValid(RailRocket))
 	{
 		return;
@@ -1960,10 +1938,10 @@ void AStandaloneTurret::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjecti
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		MultiProjectileParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateMultiProjectile* MultiProjectile =
-		CreateStandaloneWeaponState<UWeaponStateMultiProjectile>(this, TEXT("multi projectile"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateMultiProjectile>(this, TEXT("multi projectile"));
 	if (not IsValid(MultiProjectile))
 	{
 		return;
@@ -1996,10 +1974,10 @@ void AStandaloneTurret::SetupArchProjectileWeapon(FInitWeaponStateArchProjectile
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		ArchProjectileParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateArchProjectile* ArchProjectile =
-		CreateStandaloneWeaponState<UWeaponStateArchProjectile>(this, TEXT("arch projectile"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateArchProjectile>(this, TEXT("arch projectile"));
 	if (not IsValid(ArchProjectile))
 	{
 		return;
@@ -2039,10 +2017,10 @@ void AStandaloneTurret::SetupSplitterArchProjectileWeapon(
 		return;
 	}
 
-	PrepareStandaloneWeaponParameters(
+	StandaloneTurretFilePrivate::PrepareStandaloneWeaponParameters(
 		SplitterArchProjectileParameters, this, M_TurretMesh, GetOwningPlayerForWeaponInit());
 	UWeaponStateSplitterArchProjectile* SplitterProjectile =
-		CreateStandaloneWeaponState<UWeaponStateSplitterArchProjectile>(this, TEXT("splitter arch projectile"));
+		StandaloneTurretFilePrivate::CreateStandaloneWeaponState<UWeaponStateSplitterArchProjectile>(this, TEXT("splitter arch projectile"));
 	if (not IsValid(SplitterProjectile))
 	{
 		return;
@@ -2066,4 +2044,21 @@ void AStandaloneTurret::SetupSplitterArchProjectileWeapon(
 		SplitterArchProjectileParameters.CreateShellCasingOnEveryRandomBurst,
 		SplitterArchProjectileParameters.SplitterSettings);
 	AddInitializedWeapon(SplitterProjectile);
+}
+
+void AStandaloneTurret::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float Late)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	DisableTurret();
+	SetUnitDying();
+	UnitDies_RemoveFromSelection();
+	const bool bNativeRemoval = IsA<ASovietFlameTurret>() || IsA<ASovietShrapnelTurret>();
+	BP_OnStandaloneTurretDies(ERTSDeathType(Look.Flags));
+	if (bNativeRemoval && IsValid(this))
+	{
+		FRTSNetClientDeaths::EndActor(*this);
+	}
 }

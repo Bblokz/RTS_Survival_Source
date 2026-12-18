@@ -1,5 +1,6 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
-#include "EmbeddedShrapnelTurret.h"
+#include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedShrapnelTurret.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -156,6 +157,10 @@ AEmbeddedShrapnelTurret::FRoofBarrel AEmbeddedShrapnelTurret::GetNextBarrel()
 
 void AEmbeddedShrapnelTurret::Launch(UShrapnelWeaponState& State)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	using namespace RoofStation;
 	if (not GetIsValidStation())
 	{

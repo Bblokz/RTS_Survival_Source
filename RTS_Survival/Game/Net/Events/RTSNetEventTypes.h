@@ -2,11 +2,24 @@
 
 #pragma once
 
-#include "RTSNetAddress.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetAddress.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveBatch.h"
 
 class AActor;
 class UWorld;
+
+namespace RTSNetBurst
+{
+	// Infantry has one mount. Mount seven carries the origin while the roster suppresses movement.
+	constexpr uint8 HiddenMount = 7;
+	constexpr int32 OriginBytes = 7;
+	inline bool HasOrigin(const ERTSNetAddressKind Kind, const uint8 Packed)
+	{
+		return Kind == ERTSNetAddressKind::Soldier && (Packed & HiddenMount) == HiddenMount;
+	}
+	constexpr uint8 Stop = 0x40;
+	constexpr uint8 HasRevision = 0x80;
+}
 
 enum class ERTSNetEventType : uint8
 {
@@ -27,7 +40,7 @@ enum class ERTSNetNoticeKind : uint8
 
 enum class ERTSNetFacet : uint8
 {
-	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles
+	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles, Parachute
 };
 
 enum class ERTSNetLookField : uint8
@@ -111,6 +124,7 @@ struct FRTSNetEvent
 	ERTSNetEventType Type = ERTSNetEventType::TraceBurst;
 	FRTSNetAddress Address;
 	uint32 StampMs = 0;
+	bool bSaturatedAge = false;
 	uint16 Sequence = 0;
 	uint8 Generation = 0;
 	uint8 Size = 0;

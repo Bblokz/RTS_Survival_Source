@@ -1,8 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "RTSNetHostSquads.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostSquads.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetStateSender.h"
 
 #include "Engine/NetConnection.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -69,7 +71,9 @@ namespace RTSNetHostSquadsPrivate
 
 	void SetUpSpawnedGun(AActor& Gun)
 	{
-		if (not GetReplicatesTeamWeaponGuns() || Gun.IsNetStartupActor())
+		const auto* const Host = FRTSNetHostEvents::Find(Gun.GetWorld());
+		const bool bM1Gun = not FRTSNetHostEvents::Requested(Gun.GetWorld()) && GetReplicatesTeamWeaponGuns();
+		if (Gun.IsNetStartupActor() || (not bM1Gun && (not Host || not Host->HasReader(Gun.GetWorld()))))
 		{
 			return;
 		}
@@ -153,6 +157,11 @@ void FRTSNetHostSquads::AddActor(AActor* Actor)
 	{
 		M_PendingSetUp.AddUnique(Actor);
 	}
+	if (Actor->IsA<ATeamWeapon>() && not Actor->IsNetStartupActor())
+	{
+		M_Guns.AddUnique(Actor);
+		return;
+	}
 	ASquadController* const Squad = Cast<ASquadController>(Actor);
 	if (Squad == nullptr)
 	{
@@ -213,6 +222,7 @@ void FRTSNetHostSquads::TryNameSquad(UNetConnection& Connection, FSquadRow& Row,
 			return;
 		}
 		Key.NetId = NetId.Value;
+		Row.ControllerNetId = Key.NetId;
 	}
 	Row.SquadId = M_Roster.AddSquad(Key, RTSNetHostSquadsPrivate::GetOwningPlayerOfSquad(*Squad), HostNowSeconds);
 }
@@ -285,6 +295,11 @@ void FRTSNetHostSquads::RemoveMember(FSquadRow& Row, const int32 MemberIndex, FR
                                      const double HostNowSeconds)
 {
 	FMember& Member = Row.Members[MemberIndex];
+	const auto* const Indexed = M_EventSlots.Find(Member.Identity);
+	if (Indexed && Indexed->SquadId == Row.SquadId && Indexed->Slot == Member.Slot)
+	{
+		M_EventSlots.Remove(Member.Identity);
+	}
 	TakeOutOfSender(Row, Member, SoldierSender);
 	M_Roster.RemoveSoldier(Row.SquadId, Member.Slot, HostNowSeconds);
 	Row.Members.RemoveAtSwap(MemberIndex, 1, EAllowShrinking::No);
@@ -344,6 +359,10 @@ void FRTSNetHostSquads::SyncMembers(FSquadRow& Row, FRTSNetMoveSender& SoldierSe
 		}
 		FMember& Member = Row.Members.AddDefaulted_GetRef();
 		Member.Soldier = Soldier;
+		Member.Identity = FObjectKey(Soldier);
+		auto& EventSlot = M_EventSlots.FindOrAdd(Member.Identity);
+		EventSlot.SquadId = Row.SquadId;
+		EventSlot.Slot = Slot;
 		Member.Slot = Slot;
 		++M_Stats.SoldiersAdded;
 	}
@@ -359,6 +378,17 @@ bool FRTSNetHostSquads::ReadMember(const FSquadRow& Row, FMember& Member, FRTSNe
 	SlotId.SquadId = Row.SquadId;
 	SlotId.Slot = Member.Slot;
 	const FRTSNetUnitId UnitId = SlotId.ToUnitId();
+	if (Member.bSeated && not Member.bSeatAnchored)
+	{
+		const auto* const Record = SoldierSender.FindRecord(UnitId);
+		Member.bSeatAnchored = Record && Record->bHasSentPrediction && not Record->bHasUnackedPrediction;
+	}
+	if (Member.bSeated && Member.bSeatAnchored)
+	{
+		TakeOutOfSender(Row, Member, SoldierSender);
+		return false;
+	}
+	Member.bSeatAnchored = false;
 	// Not before the roster message with the slot went out: the client could not tell whose movement it is.
 	if (not Member.bIsInSender && not Member.bIsHidden && M_Roster.GetIsSlotSentShown(Row.SquadId, Member.Slot))
 	{
@@ -404,6 +434,50 @@ bool FRTSNetHostSquads::ReadMember(const FSquadRow& Row, FMember& Member, FRTSNe
 	State.YawDegrees = FRTSNetSoldierFacing::Update(Member.Facing, State.YawDegrees, State.Velocity, HostNowSeconds);
 	SoldierSender.SetUnitState(UnitId, State);
 	return State.Velocity.SizeSquared() > FMath::Square(MovingSpeed);
+}
+
+void FRTSNetHostSquads::PollPresentation(FRTSNetStateSender& Sender, UNetConnection& Connection)
+{
+	for (int32 Index = M_Guns.Num() - 1; Index >= 0; --Index)
+	{
+		auto* const Gun = M_Guns[Index].Get();
+		if (not Gun)
+		{
+			M_Guns.RemoveAtSwap(Index);
+			continue;
+		}
+		// Guns created before the first ACK did not yet have a negotiated reader.
+		if (not Gun->GetIsReplicated() && Gun->IsActorInitialized())
+		{
+			RTSNetHostSquadsPrivate::SetUpSpawnedGun(*Gun);
+		}
+		Sender.Poll(*Gun, {FRTSNetHostUnits::GetUnitIdOfActor(Connection, *Gun).Value, ERTSNetAddressKind::Pawn});
+	}
+	// The controller has no mounts. Visit it only when its soldiers are due.
+	if (not Sender.PollSoldiersNow())
+	{
+		return;
+	}
+	for (FSquadRow& Row : M_Squads)
+	{
+		const auto* const Squad = Row.Squad.Get();
+		if (not Squad || not Row.SquadId)
+		{
+			continue;
+		}
+		if (Row.ControllerNetId)
+		{
+			Sender.Poll(*Squad, {Row.ControllerNetId, ERTSNetAddressKind::Pawn}, true);
+		}
+		const uint32 Shown = M_Roster.GetSentShownMask(Row.SquadId);
+		for (FMember& Member : Row.Members)
+		{
+			const auto* const Soldier = Member.Soldier.Get();
+			const FRTSNetSquadSlotId Slot{Row.SquadId, Member.Slot};
+			Member.bSeated = Soldier && Member.Slot < FRTSNetSquadSlotId::MaxSlots && (Shown & (1u << Member.Slot))
+				&& Sender.Poll(*Soldier, {Slot.ToUnitId().Value, ERTSNetAddressKind::Soldier});
+		}
+	}
 }
 
 void FRTSNetHostSquads::Update(UNetConnection& Connection, FRTSNetMoveSender& SoldierSender, const double HostNowSeconds,

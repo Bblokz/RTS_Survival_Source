@@ -3,9 +3,11 @@
 // The stress part of ASquadUnit: a soldier in cover that loses health quickly sprays blind fire, runs for cover
 // further from his enemy and sprays again. See DesignTexts/InfantryCoverSystemDesign.md, "Infantry stress".
 
-#include "SquadUnit.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 
-#include "AnimSquadUnit/SquadUnitAnimInstance.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -28,6 +30,10 @@ float ASquadUnit::TakeDamage(
 	AController* EventInstigator,
 	AActor* DamageCauser)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return 1.f;
+	}
 	const float HealthBeforeDamage = IsValid(HealthComponent) ? HealthComponent->GetCurrentHealth() : 0.0f;
 	RecordDeathHit(DamageAmount, DamageEvent, DamageCauser);
 	const float DamageResult = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
@@ -131,6 +137,10 @@ void ASquadUnit::RecordHealthLossForStress(const float HealthLost)
 
 void ASquadUnit::StartStress()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	const URTSCoverFinderDeveloperSettings* CoverSettings = URTSCoverFinderDeveloperSettings::Get();
 	URTSCoverFinderWorldSubsystem* CoverSubsystem = IsValid(World)

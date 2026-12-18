@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "GA_GliderTankDrop.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GliderDrop/GA_GliderTankDrop.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -12,6 +13,10 @@
 
 void UGA_GliderTankDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	const FVector Direction = GetDirectionForPointExecution(TargetLocation);
 	ExecuteAbilityAlongLine(TargetLocation - Direction * M_AimSettings.AreaAim.MaxStripLength, TargetLocation);
 }
@@ -29,6 +34,10 @@ void UGA_GliderTankDrop::ExecuteFromDirection(const FVector& StopLocation, const
 
 void UGA_GliderTankDrop::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	ResetAbilityEndedBroadcast();
 	StartDelivery(LineStart, LineEnd);
 	Super::ExecuteAbilityAtLocation(LineEnd);

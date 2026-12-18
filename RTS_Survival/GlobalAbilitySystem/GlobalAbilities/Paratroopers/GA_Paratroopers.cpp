@@ -1,13 +1,12 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "GA_Paratroopers.h"
-
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/GA_Paratroopers.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "TimerManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
-#include "ParachuteJumperProxy.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/ParachuteJumperProxy.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
@@ -25,7 +24,6 @@
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
-
 namespace ParatroopersConstants
 {
 	constexpr int32 PlayerOwner = 1;
@@ -41,7 +39,6 @@ namespace ParatroopersConstants
 	const FVector NavProjectionExtentScale(2.0f, 2.0f, 2.0f);
 	// A landscape trace starts this far above the point it looks under.
 	constexpr float LandscapeTraceHeightAbove = 100000.0f;
-
 	/**
 	 * @brief A drop aimed near the map edge spreads its squads and jumpers past the landscape; a unit put where no
 	 * landscape is falls out of the world. Finds the landscape under a point.
@@ -70,9 +67,12 @@ namespace ParatroopersConstants
 		return true;
 	}
 }
-
 void UGA_Paratroopers::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	StartDrop(TargetLocation, TOptional<FVector>());
 }
 

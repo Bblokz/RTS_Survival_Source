@@ -1,5 +1,6 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
-#include "RTSVehicleNavFootprintSubsystem.h"
+#include "RTS_Survival/Navigation/VehicleNavFootprint/RTSVehicleNavFootprintSubsystem.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
 #include "TimerManager.h"
@@ -52,6 +53,10 @@ void URTSVehicleNavFootprintSubsystem::RepathVehiclesCrossing(const FBox& Change
 		FVector(Extent.X + CrossingMargin, Extent.Y + CrossingMargin, FlatBoxHalfHeight));
 	for (TActorIterator<ATankMaster> TankIterator(GetWorld()); TankIterator; ++TankIterator)
 	{
+		if (FRTSNetRole::GetIsLingeringDeadPawn(*TankIterator))
+		{
+			continue;
+		}
 		const ATankMaster* Tank = *TankIterator;
 		const AAITankMaster* Controller = IsValid(Tank) ? Cast<AAITankMaster>(Tank->GetController()) : nullptr;
 		UTrackPathFollowingComponent* PathFollowing = IsValid(Controller)

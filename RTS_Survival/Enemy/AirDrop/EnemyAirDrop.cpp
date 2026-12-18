@@ -1,9 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
-#include "EnemyAirDrop.h"
-
-#include "EnemyAirDropSettings.h"
-
+#include "RTS_Survival/Enemy/AirDrop/EnemyAirDrop.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Enemy/AirDrop/EnemyAirDropSettings.h"
 #include "EngineUtils.h"
 #include "Engine/Texture2D.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
@@ -18,12 +16,10 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "UObject/ConstructorHelpers.h"
-
 namespace EnemyAirDropConstants
 {
 	// How often a Start When Destroyed air drop looks at its linked actor.
 	constexpr float LinkWatchIntervalSeconds = 0.5f;
-
 	// Editor drawing.
 	constexpr float DropColumnTopZ = 1800.f;
 	constexpr float DropColumnBottomZ = 150.f;
@@ -56,21 +52,18 @@ namespace EnemyAirDropConstants
 	constexpr float OriginLinkBrightness = 0.5f;
 	constexpr float OriginLinkDashSize = 90.f;
 }
-
-namespace
+namespace EnemyAirDropPrivate
 {
 	FString GetDropLabel(const AActor& AirDrop, const FName AirDropId)
 	{
 		return AirDropId.IsNone() ? AirDrop.GetName() : AirDropId.ToString();
 	}
-
 	UGlobalAbilitySetDataAsset* GetAbilitySet()
 	{
 		const URTSGlobalAbilitySettings* Settings = GetDefault<URTSGlobalAbilitySettings>();
 		return IsValid(Settings) ? Settings->GlobalAbilityDataAsset.LoadSynchronous() : nullptr;
 	}
 }
-
 void AEnemyAirDrop::InitRuntimeAirDrop(const FName InAirDropId, const FEnemyAirDropUnits& InUnits,
                                        const FEnemyAirDropDeliverySettings& InDelivery, const float FirstDropDelay)
 {
@@ -84,7 +77,6 @@ void AEnemyAirDrop::InitRuntimeAirDrop(const FName InAirDropId, const FEnemyAirD
 	Timing.FirstDropDelay = FMath::Max(0.f, FirstDropDelay);
 	Link = FEnemyAirDropLink();
 }
-
 AEnemyAirDrop::AEnemyAirDrop()
 {
 	LandingPoints = {FVector::ZeroVector};
@@ -111,7 +103,7 @@ void AEnemyAirDrop::BeginPlay()
 		SettingsAsset->BuildUnits(Units);
 		Timing.FirstDropDelay = SettingsAsset->DelaySeconds;
 	}
-	if (Timing.bStartOnBeginPlay)
+	if (Timing.bStartOnBeginPlay && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		StartAirDrop();
 	}
@@ -135,6 +127,10 @@ void AEnemyAirDrop::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AEnemyAirDrop::StartAirDrop()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (bM_IsRunning)
 	{
 		return;
@@ -243,6 +239,10 @@ void AEnemyAirDrop::OnEnemyAINeverReady()
 
 void AEnemyAirDrop::LaunchDrop()
 {
+	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
 	if (not bM_IsRunning || bM_HasLaunchedLastDrop)
 	{
 		return;
@@ -399,7 +399,7 @@ bool AEnemyAirDrop::TryCreateDropAbilities(const TArray<ETankSubtype>& Vehicles,
 UGA_AircraftDrop* AEnemyAirDrop::CreateCargoPlaneCopy(const TArray<ETankSubtype>& Vehicles,
                                                       const TArray<ESquadSubtype>& Squads) const
 {
-	UGlobalAbilitySetDataAsset* AbilitySet = GetAbilitySet();
+	UGlobalAbilitySetDataAsset* AbilitySet = EnemyAirDropPrivate::GetAbilitySet();
 	UGA_AircraftDrop* Copy = IsValid(AbilitySet)
 		                         ? Cast<UGA_AircraftDrop>(
 			                         AbilitySet->GetGLobalAbilityForTypeAsCopyFromTemplate(Delivery.CargoPlaneAbility))
@@ -423,7 +423,7 @@ UGA_AircraftDrop* AEnemyAirDrop::CreateCargoPlaneCopy(const TArray<ETankSubtype>
 
 UGA_Paratroopers* AEnemyAirDrop::CreateParachuteCopy(const TArray<ESquadSubtype>& Squads) const
 {
-	UGlobalAbilitySetDataAsset* AbilitySet = GetAbilitySet();
+	UGlobalAbilitySetDataAsset* AbilitySet = EnemyAirDropPrivate::GetAbilitySet();
 	UGA_Paratroopers* Copy = IsValid(AbilitySet)
 		                         ? Cast<UGA_Paratroopers>(
 			                         AbilitySet->GetGLobalAbilityForTypeAsCopyFromTemplate(Delivery.ParachuteAbility))
@@ -659,7 +659,7 @@ bool AEnemyAirDrop::GetHasUnsetUnitEntry() const
 
 FString AEnemyAirDrop::GetAbilityTemplateProblem() const
 {
-	const UGlobalAbilitySetDataAsset* AbilitySet = GetAbilitySet();
+	const UGlobalAbilitySetDataAsset* AbilitySet = EnemyAirDropPrivate::GetAbilitySet();
 	if (not IsValid(AbilitySet))
 	{
 		return TEXT("no global ability data asset");

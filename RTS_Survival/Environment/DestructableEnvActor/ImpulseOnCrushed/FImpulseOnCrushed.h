@@ -25,6 +25,17 @@ public:
 	                             UWorld* World);
 
 private:
+	/** @brief Wait for the local body to simulate before applying the host push.
+	 * @param World Timer context.
+	 * @param Direction Host heading.
+	 * @param Speed Crusher speed in cm/s.
+	 */
+	void NetImpulse(UWorld* World, const FVector& Direction, float Speed);
+
+	bool GetIsValidTargetPrimitive() const;
+
+	friend class ADestructableEnvActor;
+
 	// Target primitive to receive the impulse (designer-provided).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="CrushDestruction", meta=(AllowPrivateAccess="true"))
 	UPrimitiveComponent* M_TargetPrimitive = nullptr;

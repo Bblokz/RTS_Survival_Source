@@ -50,13 +50,31 @@ namespace RTSNetSmoke
 		int32 RemovedAfterDeath = 0;
 		int32 RemovedWhileAlive = 0;
 		TSet<FObjectKey> WatchedUnits;
+		TMap<FObjectKey, float> ExpectedHealth;
+		TSet<FObjectKey> HostDeaths;
+		int32 HostLosses = 0;
+		int32 HostGains = 0;
+		int32 UnexpectedLosses = 0;
+		int32 UnexpectedGains = 0;
+	};
+
+	/** @brief Compare the watched actor immediately before and after the authoritative playback call. */
+	struct FHostPlaybackScope
+	{
+		FHostPlaybackScope(AActor* Actor, bool bHealth, bool bDeath);
+		~FHostPlaybackScope();
+		static void WatchWorld(UWorld& World, const TSharedPtr<FClientGateWatchCounts>& Counts);
+	private:
+		TWeakObjectPtr<AActor> M_Target;
+		TSharedPtr<FClientGateWatchCounts> M_Counts;
+		float M_Before = 0.f;
 	};
 
 	struct FWatchedUnitHealth
 	{
 		TWeakObjectPtr<AActor> Unit;
 		float HealthAtBegin = 0.f;
-		// A changed maximum rescales the health (a buff, not damage or a heal); such a unit is not judged.
+		// Report max changes separately. Only a scoped host application rebases expected health.
 		float MaxHealthAtBegin = 0.f;
 	};
 

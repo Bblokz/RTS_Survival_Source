@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "RTS_Survival/Game/Net/Events/RTSNetDeathLook.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
@@ -20,11 +21,15 @@ class RTS_SURVIVAL_API URTSComponent;
  * @note ON RTS COMPONENT : SetOwningPlayer, SetUnitType
  */
 UCLASS()
-class RTS_SURVIVAL_API AHpPawnMaster : public APawn, public IHealthBarOwner
+class RTS_SURVIVAL_API AHpPawnMaster : public APawn, public IHealthBarOwner, public IRTSNetDeathLook
 {
 	GENERATED_BODY()
 
 public:
+	void StopNetworkPawnParticipation();
+	virtual void OnActorChannelOpen(FInBunch& InBunch, UNetConnection* Connection) override;
+	virtual void TornOff() override;
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	// Sets default values for this pawn's properties
 	AHpPawnMaster(const FObjectInitializer& ObjectInitializer);
 
@@ -114,12 +119,7 @@ protected:
 
 
 	/** @brief Used to call death for this unit, override in childs*/
-	virtual void UnitDies(const ERTSDeathType DeathType)
-	{
-		SetUnitDying();
-		OnUnitDies.Broadcast();
-		Destroy();
-	}
+	virtual void UnitDies(const ERTSDeathType DeathType);
 
 	/**
 	* @brief called when the unit is hit with a weapon or damaged otherwise

@@ -36,9 +36,8 @@ void FVerticalCollapseOnCrushed::QueueCollapseFromOverlap(UPrimitiveComponent* c
 		RTSFunctionLibrary::ReportError(TEXT("FVerticalCollapseOnCrushed::QueueCollapseFromOverlap: World is null."));
 		return;
 	}
-	if (not IsValid(M_TargetPrimitive))
+	if (not GetIsValidTargetPrimitive())
 	{
-		RTSFunctionLibrary::ReportError(TEXT("VerticalCollapse: target primitive is invalid."));
 		return;
 	}
 
@@ -105,9 +104,8 @@ void FVerticalCollapseOnCrushed::QueueCollapseRandom(UWorld* const World)
 		RTSFunctionLibrary::ReportError(TEXT("FVerticalCollapseOnCrushed::QueueCollapseRandom: World is null."));
 		return;
 	}
-	if (not IsValid(M_TargetPrimitive))
+	if (not GetIsValidTargetPrimitive())
 	{
-		RTSFunctionLibrary::ReportError(TEXT("VerticalCollapse(Random): target primitive is invalid."));
 		return;
 	}
 
