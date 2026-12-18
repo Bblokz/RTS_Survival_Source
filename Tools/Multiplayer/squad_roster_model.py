@@ -1,5 +1,5 @@
 """Independent model of the squad-slot unit id (FRTSNetSquadSlotId) and of a roster message (FRTSNetRosterWire,
-format 2) for the known values of RTSNetSquadRosterTests.cpp. Written from the format description in
+format 3) for the known values of RTSNetSquadRosterTests.cpp. Written from the format description in
 RTSNetSquadRoster.h, not from the C++ writer: numbers are little-endian base-128, built here by string
 formatting of the binary digits instead of shifting.
 
@@ -11,6 +11,10 @@ import sys
 from pathlib import Path
 
 SLOT_BITS = 5
+
+
+# FRTSNetRosterWire::FormatVersion: the first byte of every roster message.
+FORMAT_VERSION = 0x03
 
 
 def number(value):
@@ -60,8 +64,8 @@ def map_squad_removed_record(map_name):
     return [0x04] + text(map_name)
 
 
-def reset_record():
-    return [0x05]
+def reset_record(generation):
+    return [0x05] + number(generation)
 
 
 class SlotModel:
@@ -125,7 +129,7 @@ def known():
     cases['SlotId_511_31'] = slot_unit_id(511, 31)
     cases['SlotId_512_0'] = slot_unit_id(512, 0)
     cases['SlotId_70000_17'] = slot_unit_id(70000, 17)
-    message = [0x02]
+    message = [FORMAT_VERSION]
     message += class_record(0, '/Game/Units/Rifleman.Rifleman_C')
     message += class_record(1, '/Game/Units/Gunner.Gunner_C')
     message += squad_record(1, {0: 0, 1: 0, 2: 1}, owner=2, map_name='Squad_Wache_7')
@@ -139,7 +143,8 @@ def known():
     # slot 5 (move_entry_model.py).
     entry = [int('65341205910140CEFF5300010002'[index:index + 2], 16) for index in range(0, 28, 2)]
     cases['SoldierBatch'] = [0x07, 0x39, 0x30, 0x00, 0x00, 0x02, 0x01, 0x01, 0x02, 298 & 0xFF] + entry
-    cases['ResetMessage'] = [0x02] + reset_record() + class_record(0, '/Game/Units/Rifleman.Rifleman_C')
+    # The reset record of the message that is roster generation 300.
+    cases['ResetMessage'] = [FORMAT_VERSION] + reset_record(300) + class_record(0, '/Game/Units/Rifleman.Rifleman_C')
     # A squad of six soldiers of one class that the client knows already: the common roster change.
     cases['SixSoldierSquad'] = squad_record(9, {s: 3 for s in range(6)})
     return cases

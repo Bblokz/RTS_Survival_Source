@@ -57,6 +57,8 @@ struct FRTSNetClientSoldierTableStats
 	int64 BatchesAheadOfRoster = 0;
 	// Entries passed over: for a hidden soldier, or built before the slot got the soldier it holds now.
 	int64 EntriesOfEarlierRoster = 0;
+	// Batches whose entries were all read and that hold more bytes behind the last: not acknowledged.
+	int64 BatchesWithTrailingBytes = 0;
 };
 
 /**
@@ -70,6 +72,10 @@ struct FRTSNetClientSoldierTableStats
 class FRTSNetClientSoldierTable
 {
 public:
+	// A batch holds soldiers of a few squads next to each other; more unknown squads than this in one batch
+	// are found in the batches that follow.
+	static constexpr int32 MaxUnknownSquadsOfBatch = 8;
+
 	/** @return False for a slot that is held already or an id that is no squad and slot. */
 	bool AddSoldier(FRTSNetSquadSlotId SlotId, uint16 ClassIndex);
 	/** @return Whether the slot was held. The index of the last soldier becomes the index of the removed one. */
@@ -83,16 +89,22 @@ public:
 	 * @param BatchGeneration The roster generation the batch was built under (FRTSNetRosterGeneration::FromWire).
 	 * @param HeldGeneration How many roster messages this side received. A batch ahead of it is not read at
 	 * all: what its slots mean is still under way, and the host sends its soldiers again.
-	 * @return Whether the batch may be acknowledged: it was read to its end and every entry was for a slot
-	 * that is held. Entries for held slots are taken over either way, except for a hidden soldier and for a
-	 * slot that got its soldier after the batch was built: those are passed over, the host does not wait for
+	 * @return Whether the batch may be acknowledged: it was read to its end, its bytes end with its last entry
+	 * and every entry was for a slot that is held. Entries for held slots are taken over either way, except for
+	 * a hidden soldier and for a slot that got its soldier after the batch was built: those are passed over, the host does not wait for
 	 * them (FRTSNetMoveSender ignores the acknowledgement of an entry of a unit's earlier stay).
 	 */
 	bool ReadMoveBatch(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, const FRTSWirePositionGrid& Grid,
 	                   uint32 BatchStampMs, bool bHasRenderTime, double RenderTime, int64 BatchGeneration = 0,
 	                   uint32 HeldGeneration = 0);
-	/** @return The squad of the last entry that named a slot this side does not hold; zero before the first. */
-	uint32 GetLastUnknownSquadId() const { return M_LastUnknownSquadId; }
+	/**
+	 * @return The squads of the last batch read that had an entry for a slot this side does not hold, each
+	 * once, at most MaxUnknownSquadsOfBatch of them. Empty when that batch had none.
+	 */
+	TConstArrayView<uint32> GetUnknownSquadIdsOfLastBatch() const
+	{
+		return MakeArrayView(M_UnknownSquadIds, M_NumUnknownSquadIds);
+	}
 
 	/** @brief Forgets every keyframe: the clock went back to a new time base. The soldiers and puppets stay. */
 	void ResetTimelines();
@@ -107,9 +119,11 @@ public:
 private:
 	void ApplyPrediction(FRTSNetClientSoldier& Soldier, const FRTSMovePrediction& Prediction, bool bHasRenderTime,
 	                     double RenderTime);
+	void NoteUnknownSquad(uint32 SquadId);
 
 	TArray<FRTSNetClientSoldier> M_Soldiers;
 	TMap<FRTSNetUnitId, int32> M_IndexOfSoldier;
 	FRTSNetClientSoldierTableStats M_Stats;
-	uint32 M_LastUnknownSquadId = 0;
+	uint32 M_UnknownSquadIds[MaxUnknownSquadsOfBatch] = {};
+	int32 M_NumUnknownSquadIds = 0;
 };

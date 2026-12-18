@@ -176,6 +176,11 @@ namespace RTSNetSquadRosterPrivate
 			return Reader.TryReadText(FRTSNetRosterWire::MaxMapNameBytes, OutRecord.MapName) && not OutRecord.MapName.IsEmpty();
 		case static_cast<uint8>(ERTSNetRosterRecordKind::Reset):
 			OutRecord.Kind = ERTSNetRosterRecordKind::Reset;
+			if (not Reader.TryReadNumber(MAX_uint32, Number))
+			{
+				return false;
+			}
+			OutRecord.Generation = static_cast<uint32>(Number);
 			return true;
 		default:
 			// A kind this build does not know: its length is not known either.
@@ -347,11 +352,12 @@ bool FRTSNetRosterWire::TryAppendMapSquadRemoved(TArray<uint8>& InOutMessage, co
 	return KeepIfFits(InOutMessage, NumBytesBefore, MaxBytes);
 }
 
-bool FRTSNetRosterWire::TryAppendReset(TArray<uint8>& InOutMessage, const int32 MaxBytes)
+bool FRTSNetRosterWire::TryAppendReset(TArray<uint8>& InOutMessage, const uint32 Generation, const int32 MaxBytes)
 {
 	using namespace RTSNetSquadRosterPrivate;
 	const int32 NumBytesBefore = InOutMessage.Num();
 	InOutMessage.Add(static_cast<uint8>(ERTSNetRosterRecordKind::Reset));
+	AppendNumber(InOutMessage, Generation);
 	return KeepIfFits(InOutMessage, NumBytesBefore, MaxBytes);
 }
 

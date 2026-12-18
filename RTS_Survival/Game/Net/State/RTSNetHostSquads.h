@@ -365,6 +365,10 @@ private:
 		FVector FedPosition = FVector::ZeroVector;
 		uint8 Slot = 0;
 		bool bIsInSender = false;
+		// The epoch the soldier's next record in the sender starts with: one after its last record's. The slot
+		// keeps its timeline on the client when the soldier leaves the sender and enters it again with no roster
+		// message in between (out of sight and back within a frame or two).
+		uint8 NextStayEpoch = 0;
 		// As the roster was last told: see FRTSNetHostSquadSetup::GetIsSoldierHiddenFromClient.
 		bool bIsHidden = false;
 	};

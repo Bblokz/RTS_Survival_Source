@@ -81,6 +81,7 @@ bool FRTSNetClientSoldierTable::ReadMoveBatch(const uint8* EntryBytes, const int
 		++M_Stats.BatchesAheadOfRoster;
 		return false;
 	}
+	M_NumUnknownSquadIds = 0;
 	bool bIsEverySlotHeld = true;
 	int32 Offset = 0;
 	for (int32 EntryIndex = 0; EntryIndex < NumEntries; ++EntryIndex)
@@ -102,7 +103,7 @@ bool FRTSNetClientSoldierTable::ReadMoveBatch(const uint8* EntryBytes, const int
 		if (Index == INDEX_NONE)
 		{
 			++M_Stats.EntriesForUnknownSlot;
-			M_LastUnknownSquadId = SlotId.SquadId;
+			NoteUnknownSquad(SlotId.SquadId);
 			bIsEverySlotHeld = false;
 			continue;
 		}
@@ -114,9 +115,25 @@ bool FRTSNetClientSoldierTable::ReadMoveBatch(const uint8* EntryBytes, const int
 		}
 		ApplyPrediction(Soldier, Prediction, bHasRenderTime, RenderTime);
 	}
-	M_Stats.BatchesRead += bIsEverySlotHeld ? 1 : 0;
+	// Bytes behind the last entry: the header counted fewer entries than were written. Whose keyframes those
+	// bytes hold is not known, so the batch stays unanswered and the host sends all its soldiers again.
+	const bool bEndsWithLastEntry = Offset == NumEntryBytes;
+	M_Stats.BatchesWithTrailingBytes += bEndsWithLastEntry ? 0 : 1;
 	M_Stats.BatchesWithUnknownSlot += bIsEverySlotHeld ? 0 : 1;
-	return bIsEverySlotHeld;
+	const bool bMayBeAcknowledged = bIsEverySlotHeld && bEndsWithLastEntry;
+	M_Stats.BatchesRead += bMayBeAcknowledged ? 1 : 0;
+	return bMayBeAcknowledged;
+}
+
+void FRTSNetClientSoldierTable::NoteUnknownSquad(const uint32 SquadId)
+{
+	const bool bIsNoted = MakeArrayView(M_UnknownSquadIds, M_NumUnknownSquadIds).Contains(SquadId);
+	if (bIsNoted || M_NumUnknownSquadIds >= MaxUnknownSquadsOfBatch)
+	{
+		return;
+	}
+	M_UnknownSquadIds[M_NumUnknownSquadIds] = SquadId;
+	++M_NumUnknownSquadIds;
 }
 
 void FRTSNetClientSoldierTable::ResetTimelines()

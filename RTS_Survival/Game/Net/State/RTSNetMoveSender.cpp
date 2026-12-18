@@ -68,7 +68,7 @@ void FRTSNetMoveSender::SetSettings(const FRTSKeyframeSendSettings& Settings)
 	M_Settings.MaxPredictionSeconds = FMath::Min(M_Settings.MaxPredictionSeconds, FRTSNetMoveEntry::MaxPredictionSeconds);
 }
 
-bool FRTSNetMoveSender::AddUnit(const FRTSNetUnitId UnitId, const double RoundTripSeconds)
+bool FRTSNetMoveSender::AddUnit(const FRTSNetUnitId UnitId, const double RoundTripSeconds, const uint8 FirstEpoch)
 {
 	if (not UnitId.GetIsValid() || M_RowOfUnit.Contains(UnitId))
 	{
@@ -78,6 +78,7 @@ bool FRTSNetMoveSender::AddUnit(const FRTSNetUnitId UnitId, const double RoundTr
 	Row.UnitId = UnitId;
 	Row.Serial = ++M_NumRowsEverAdded;
 	Row.Record.RoundTripSeconds = FMath::IsFinite(RoundTripSeconds) ? FMath::Max(RoundTripSeconds, 0.0) : 0.0;
+	Row.Record.Epoch = FirstEpoch;
 	M_RowOfUnit.Add(UnitId, M_Rows.Num() - 1);
 	return true;
 }
@@ -101,6 +102,12 @@ bool FRTSNetMoveSender::RemoveUnit(const FRTSNetUnitId UnitId)
 		M_NextStartRow = 0;
 	}
 	return true;
+}
+
+uint8 FRTSNetMoveSender::GetEpochAfter(const FRTSNetUnitId UnitId) const
+{
+	const int32* const RowIndex = M_RowOfUnit.Find(UnitId);
+	return RowIndex != nullptr ? static_cast<uint8>(M_Rows[*RowIndex].Record.Epoch + 1) : 0;
 }
 
 void FRTSNetMoveSender::ResetUnit(const FRTSNetUnitId UnitId)

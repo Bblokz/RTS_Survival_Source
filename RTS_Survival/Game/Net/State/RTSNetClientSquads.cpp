@@ -114,12 +114,39 @@ bool FRTSNetClientSquads::ReadRosterMessage(const uint8* Bytes, const int32 NumB
 	{
 		++M_Stats.RosterResets;
 		FRTSNetRosterResyncRule::NoteReset(M_RosterResync);
+		// The host's count of this message: from here on both sides count alike again. Taken over before the
+		// changes are carried out, which give every soldier the generation it is held since.
+		M_RosterGeneration = M_Roster.GetLastResetGeneration();
+		// What was kept was counted from the number this side had before.
+		M_HeldBatches.Reset();
 	}
 	for (const FRTSNetRosterChange& Change : M_Changes)
 	{
 		ApplyRosterChange(Change);
 	}
+	ReadHeldBatches();
 	return true;
+}
+
+void FRTSNetClientSquads::ReadHeldBatches()
+{
+	M_HeldBatches.Expire(M_LastTickLocalSeconds);
+	int32 Index = 0;
+	while (Index < M_HeldBatches.Num())
+	{
+		const FRTSNetHeldSoldierBatches::FBatch& Batch = M_HeldBatches.Get(Index);
+		const int64 BatchGeneration = FRTSNetRosterGeneration::FromWire(Batch.EntryBytes[0], M_RosterGeneration);
+		if (BatchGeneration > static_cast<int64>(M_RosterGeneration))
+		{
+			// Still waits for a later message.
+			++Index;
+			continue;
+		}
+		// Not acknowledged: the host sent or sends these soldiers again, and that batch is answered.
+		ReadBatchInStep(Batch.EntryBytes, Batch.NumEntryBytes, Batch.NumEntries, Batch.StampMs, BatchGeneration);
+		++M_Stats.HeldBatchesRead;
+		M_HeldBatches.RemoveAt(Index);
+	}
 }
 
 void FRTSNetClientSquads::ApplyRosterChange(const FRTSNetRosterChange& Change)
@@ -230,17 +257,40 @@ bool FRTSNetClientSquads::ReadMoveBatch(const uint8* EntryBytes, const int32 Num
 	// The byte before the first entry: the roster generation the host built the batch under.
 	if (EntryBytes == nullptr || NumEntryBytes <= RTSNetClientSquadsPrivate::NumGenerationBytes)
 	{
+		++M_Stats.MoveBatchesTooShort;
 		return false;
 	}
 	const int64 BatchGeneration = FRTSNetRosterGeneration::FromWire(EntryBytes[0], M_RosterGeneration);
+	if (BatchGeneration <= static_cast<int64>(M_RosterGeneration))
+	{
+		FRTSNetRosterResyncRule::NoteInStepWithRoster(M_RosterResync);
+		return ReadBatchInStep(EntryBytes, NumEntryBytes, NumEntries, BatchStampMs, BatchGeneration);
+	}
+	// Ahead of the roster: the table counts it and reads nothing of it. It is kept for the roster message it
+	// waits for; when none ever comes, the two sides count the messages differently and the rule asks.
+	M_Table.ReadMoveBatch(EntryBytes + RTSNetClientSquadsPrivate::NumGenerationBytes,
+	                      NumEntryBytes - RTSNetClientSquadsPrivate::NumGenerationBytes, NumEntries, M_Grid, BatchStampMs,
+	                      bM_HasRenderTime, M_RenderHostSeconds, BatchGeneration, M_RosterGeneration);
+	M_HeldBatches.Hold(EntryBytes, NumEntryBytes, NumEntries, BatchStampMs, M_LastTickLocalSeconds);
+	FRTSNetRosterResyncRule::NoteAheadOfRoster(M_RosterResync, M_LastTickLocalSeconds);
+	return false;
+}
+
+bool FRTSNetClientSquads::ReadBatchInStep(const uint8* EntryBytes, const int32 NumEntryBytes, const int32 NumEntries,
+                                          const uint32 BatchStampMs, const int64 BatchGeneration)
+{
 	const int64 NumUnknownBefore = M_Table.GetStats().BatchesWithUnknownSlot;
 	const bool bMayBeAcknowledged = M_Table.ReadMoveBatch(
 		EntryBytes + RTSNetClientSquadsPrivate::NumGenerationBytes,
 		NumEntryBytes - RTSNetClientSquadsPrivate::NumGenerationBytes, NumEntries, M_Grid, BatchStampMs,
 		bM_HasRenderTime, M_RenderHostSeconds, BatchGeneration, M_RosterGeneration);
-	if (M_Table.GetStats().BatchesWithUnknownSlot != NumUnknownBefore)
+	if (M_Table.GetStats().BatchesWithUnknownSlot == NumUnknownBefore)
 	{
-		FRTSNetRosterResyncRule::NoteUnknownSlot(M_RosterResync, M_Table.GetLastUnknownSquadId(), M_LastTickLocalSeconds);
+		return bMayBeAcknowledged;
+	}
+	for (const uint32 SquadId : M_Table.GetUnknownSquadIdsOfLastBatch())
+	{
+		FRTSNetRosterResyncRule::NoteUnknownSlot(M_RosterResync, SquadId, M_LastTickLocalSeconds);
 	}
 	return bMayBeAcknowledged;
 }
@@ -466,6 +516,8 @@ void FRTSNetClientSquads::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, 
 	if (bM_HasClockEpoch && ClockEpoch != M_ClockEpoch)
 	{
 		M_Table.ResetTimelines();
+		// Their stamps are of the time base that ended.
+		M_HeldBatches.Reset();
 	}
 	M_ClockEpoch = ClockEpoch;
 	bM_HasClockEpoch = true;

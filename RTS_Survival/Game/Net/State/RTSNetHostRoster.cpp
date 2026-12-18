@@ -220,7 +220,8 @@ bool FRTSNetHostRoster::AppendOwedResetAndClasses(TArray<uint8>& InOutMessage, c
 {
 	if (bM_OwesReset)
 	{
-		if (not FRTSNetRosterWire::TryAppendReset(InOutMessage, MaxBytes))
+		// The message this record opens is the next one counted: see the end of BuildMessage.
+		if (not FRTSNetRosterWire::TryAppendReset(InOutMessage, M_Generation + 1, MaxBytes))
 		{
 			return false;
 		}

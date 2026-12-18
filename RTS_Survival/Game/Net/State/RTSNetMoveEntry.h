@@ -17,7 +17,8 @@ struct FRTSNetWireSetup
 {
 	// Counted up when the layout of a batch or an entry changes; a client refuses movement of another version.
 	// 4: a batch of soldier entries starts with the byte of its roster generation (FRTSNetRosterGeneration).
-	static constexpr uint8 CurrentProtocolVersion = 4;
+	// 5: the reset record of the squad roster carries its roster generation (FRTSNetRosterWire, format 3).
+	static constexpr uint8 CurrentProtocolVersion = 5;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

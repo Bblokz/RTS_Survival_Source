@@ -226,6 +226,7 @@ void FRTSNetHostSquads::TakeOutOfSender(const FSquadRow& Row, FMember& Member, F
 	FRTSNetSquadSlotId SlotId;
 	SlotId.SquadId = Row.SquadId;
 	SlotId.Slot = Member.Slot;
+	Member.NextStayEpoch = SoldierSender.GetEpochAfter(SlotId.ToUnitId());
 	SoldierSender.RemoveUnit(SlotId.ToUnitId());
 	Member.bIsInSender = false;
 	// Whatever the soldier does next is read as new.
@@ -361,7 +362,7 @@ bool FRTSNetHostSquads::ReadMember(const FSquadRow& Row, FMember& Member, FRTSNe
 	// Not before the roster message with the slot went out: the client could not tell whose movement it is.
 	if (not Member.bIsInSender && not Member.bIsHidden && M_Roster.GetIsSlotSentShown(Row.SquadId, Member.Slot))
 	{
-		Member.bIsInSender = SoldierSender.AddUnit(UnitId, RoundTripSeconds);
+		Member.bIsInSender = SoldierSender.AddUnit(UnitId, RoundTripSeconds, Member.NextStayEpoch);
 	}
 	if (Soldier != nullptr && Soldier->GetRemoteRole() != ROLE_None)
 	{

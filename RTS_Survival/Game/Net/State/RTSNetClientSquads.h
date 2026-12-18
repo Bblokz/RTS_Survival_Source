@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSKeyframeQuantization.h"
 #include "RTS_Survival/Game/Net/State/RTSNetClientSoldierTable.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHeldSoldierBatches.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
 #include "RTS_Survival/Game/Net/State/RTSNetRosterResync.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSquadRoster.h"
@@ -46,6 +47,10 @@ struct FRTSNetClientSquadsStats
 	int64 MapSquadsRemoved = 0;
 	int64 RosterResets = 0;
 	int64 RosterRequestsSent = 0;
+	// Soldier batches that hold no entry behind their generation byte: not read, not acknowledged.
+	int64 MoveBatchesTooShort = 0;
+	// Batches that arrived ahead of their roster message and were read once it was there.
+	int64 HeldBatchesRead = 0;
 };
 
 /**
@@ -77,10 +82,17 @@ public:
 	bool ReadRosterMessage(const uint8* Bytes, int32 NumBytes);
 
 	/**
-	 * @brief Reads the entries of one soldier movement batch into the timelines.
-	 * @return Whether the batch may be acknowledged, see FRTSNetClientSoldierTable::ReadMoveBatch.
+	 * @brief Reads the entries of one soldier movement batch into the timelines. A batch that is ahead of the
+	 * roster is kept (FRTSNetHeldSoldierBatches) and read by the roster message it waits for.
+	 * @return Whether the batch may be acknowledged, see FRTSNetClientSoldierTable::ReadMoveBatch. Never for
+	 * a batch that was kept: the host sends its soldiers again, and that answer is acknowledged.
 	 */
 	bool ReadMoveBatch(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, uint32 BatchStampMs);
+	/**
+	 * @brief The local wall clock for what is read between two frames. Tick sets it every frame; anything else
+	 * that sets it is a test without a world.
+	 */
+	void SetLocalSeconds(const double NowLocalSeconds) { M_LastTickLocalSeconds = NowLocalSeconds; }
 
 	/**
 	 * @brief Whether the client must ask the host for the whole roster again now (FRTSNetRosterResyncRule).
@@ -111,6 +123,7 @@ public:
 	const FRTSNetClientSoldierTable& GetTable() const { return M_Table; }
 	const FRTSNetClientRoster& GetRoster() const { return M_Roster; }
 	uint32 GetRosterGeneration() const { return M_RosterGeneration; }
+	const FRTSNetHeldSoldierBatches& GetHeldBatches() const { return M_HeldBatches; }
 	/** @return The client's copy of the squad as far as it was found; null otherwise. */
 	ASquadController* FindSquadActor(uint32 SquadId) const;
 
@@ -149,6 +162,11 @@ private:
 	/** @brief Stops everything on the puppet that would move it by itself. */
 	static void SetUpPuppet(ASquadUnit& Puppet);
 	void DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample);
+	/** @brief Reads a batch that is not ahead of the roster, and tells the resync rule what it found. */
+	bool ReadBatchInStep(const uint8* EntryBytes, int32 NumEntryBytes, int32 NumEntries, uint32 BatchStampMs,
+	                     int64 BatchGeneration);
+	/** @brief After a roster message: reads the kept batches that message was awaited by, oldest first. */
+	void ReadHeldBatches();
 
 	FRTSNetClientRoster M_Roster;
 	FRTSNetClientSoldierTable M_Table;
@@ -162,6 +180,7 @@ private:
 	TArray<FString> M_MapSquadsToRemove;
 	TWeakObjectPtr<AActor> M_MapSquadBeingRemoved;
 	FRTSNetRosterResyncRule::FClientState M_RosterResync;
+	FRTSNetHeldSoldierBatches M_HeldBatches;
 	// The local wall clock of the last frame, for what is read between two frames.
 	double M_LastTickLocalSeconds = 0.0;
 	// How many roster messages arrived, read or not: the roster generation this side is at

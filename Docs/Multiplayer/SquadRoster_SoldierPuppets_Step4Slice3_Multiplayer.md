@@ -114,7 +114,8 @@ then records until the end:
                  then one class index varint per live slot, ascending
   0x03 removed:  id varint
   0x04 map squad removed: name length varint + UTF-8 (at most 255)
-  0x05 reset:    nothing follows; the client forgets every squad and class before it reads on
+  0x05 reset:    roster generation of this message, varint (format 3, section 20); the client forgets every
+                 squad and class before it reads on and counts on from that generation
 ```
 
 A message is applied whole or not at all. A squad record always carries the squad's full live mask and classes,
@@ -976,3 +977,120 @@ until the soldier moved.
 - Two squads of the map with the same actor name in different sublevels are one name to the roster.
 - Squads of owner 0.
 - `RTSNetStateChannel.cpp` is at 707 lines.
+
+## 20. F1-F4: four defects of the roster and soldier stream, fixed
+
+Found by reading, none seen in a run. Tests first (`Tests/RTSNetRosterRepairTests.cpp`, 8 tests), then the
+fixes. Nothing was compiled or run. Roster format 2 -> 3, protocol version 4 -> 5 (F2); `squad_roster_model.py
+--check`: all 11 same.
+
+### F1. A soldier that came back before the client was told stayed frozen
+
+A soldier that goes out of sight leaves the soldier sender (`TakeOutOfSender`); when it is back, `ReadMember`
+adds it again. When both happen before a roster message went out (hidden and shown within the wait for room to
+send), the roster's sent state never changed, the client was told nothing and kept the soldier's timeline. The
+new sender record started at epoch 0, sequence 0: the timeline took every prediction of it for an old one
+(`IgnoredStale`), the batch was acknowledged all the same, the host stopped resending. The puppet stood still
+until the soldier's next teleport or roster change.
+
+Fix: the epoch is carried over. `FRTSNetMoveSender::GetEpochAfter(UnitId)` is one after the record's epoch (the
+same step `FRTSMoveSendRecord::Reset` makes, one byte, wraps); `TakeOutOfSender` stores it in
+`FMember::NextStayEpoch` before it removes the unit, and `AddUnit(UnitId, RoundTripSeconds, FirstEpoch = 0)`
+starts the new record with it. The client takes a new epoch as a new stay and jumps the puppet there. When the
+roster did tell the client (hidden, shown), the client's timeline was reset and any epoch is taken: the carried
+one does no harm. Every way out of the sender goes through `TakeOutOfSender`; a member row lives as long as its
+slot. Vehicles call `AddUnit` without the epoch and are unchanged. No wire change.
+
+Tests: `MoveSender.EpochCarriedOver` (the record without the epoch is ignored by the timeline, the record with
+it is taken; epoch 255 -> 0). The wiring in `FRTSNetHostSquads` needs actors: covered by the smoke run only, and
+no smoke drive hides and shows a soldier within one roster wait.
+
+### F2. A client that counted fewer roster messages than the host never asked
+
+A batch built under a roster generation the client has not reached is not read (section 19.1). When the two
+counts differ for good, every batch is "ahead", nothing is read, nothing is acknowledged, and the resync rule
+saw none of it: it only looked at unknown slots, which a batch that is not read never reports. And a request
+would not have helped: the reset answer was counted as one more message on both sides, the gap stayed.
+
+What can make the counts differ: every message the host builds is sent reliably, so only a message the client
+does not count. `ClientReceiveRoster_Implementation` returns before counting when the channel does not see
+itself as a connected client; otherwise a bug. The other direction (client ahead of host) needs the client to
+count a message the host never built, which nothing does; it would show as entries passed over
+(`EntriesOfEarlierRoster`) and is repaired by the next reset like the first. Not covered beyond that. The byte
+on the batch is right while the sides are less than 128 messages apart; a gap is repaired long before.
+
+Fix, two parts:
+- `FRTSNetRosterResyncRule::NoteAheadOfRoster` / `NoteInStepWithRoster`: the client asks for the roster when
+  batches ahead of the roster kept arriving (gaps of at most 1 s) for `AheadOfRosterSeconds` = 3 s with no batch
+  in step between them. One batch in step ends the stretch: a roster message that was only late (a lost packet
+  sent again) asks for nothing. 3 s as for unknown slots; shorter would turn a bad second of the line into a
+  full roster resend, which rebuilds every puppet.
+- The reset record carries the roster generation of its message (`0x05`, generation as varint; the host writes
+  `M_Generation + 1`, the message is counted right after). The client takes it over before it carries out the
+  message's changes, so every soldier is held "since" the right generation, and drops the batches it kept. From
+  there both count alike again. The full number, not the byte: nothing to guess.
+
+Rejected: taking the generation from the next batch after a reset (a batch from before the reset or after a
+later message would set the wrong number: the race the generation exists for); the generation in every roster
+message (1-2 bytes per message for something only a bug needs; the reset is sent rarely).
+
+Tests: `Roster.ResyncAheadOfRoster` (the rule alone), `Roster.GenerationMismatchRepair` (host roster and
+`FRTSNetClientSquads`: one message never delivered, no batch acknowledged for 3 s, the request is due, the
+resend makes the counts equal, the next batch is read and acknowledged and the soldier has its keyframe, later
+messages keep the counts equal), `Roster.Wire` (known reset bytes, a reset without generation is refused).
+
+### F3. A batch ahead of its roster message is kept, not dropped
+
+Before: dropped, and the host sent its soldiers again after the resend wait (0.25 s at least, doubling). A
+soldier that was just shown or added has an empty timeline for that time, so its puppet appeared late; under
+loss of the reliable packet every soldier batch of that moment was lost with it, since the generation is one
+number for all squads.
+
+Now `FRTSNetHeldSoldierBatches` (new, pure) keeps the newest 8 batches that were ahead, each for at most 1 s, as
+they came off the network. After every roster message `FRTSNetClientSquads::ReadHeldBatches` reads the ones that
+are no longer ahead, oldest first, through the same reader as a fresh batch, so the rules for hidden soldiers,
+earlier roster and stale sequence numbers apply. A kept batch is never acknowledged, also not when it is read
+later: the host sends its soldiers again and that batch is acknowledged, so the host's records need no new
+rule and the state channel is not touched. Kept batches are dropped on a reset record and when the host's
+clock starts a new time base.
+
+Chosen for accuracy (the soldier is where the host has it up to the resend wait earlier). Cost: one copy of at
+most 900 bytes per batch that is ahead, 7.4 KB per client channel once the first batch was kept, nothing
+before; nothing on the host, nothing in single player. Rejected: drop and rely on the resend plus F2's request
+(simplest, but the late puppet is visible exactly when a soldier appears); acknowledging a kept batch when it is
+read (saves one resend, needs the batch number kept and an acknowledgement sent from the roster RPC).
+
+Limits: 8 batches and 1 s. A client with more soldier batches per second than that under a late roster message
+keeps the newest; the rest is resent as before.
+
+Tests: `Roster.HeldBatches` (order, 8 at most, 1 s, refusals), `Roster.BatchAheadIsHeld` (kept through a message
+it does not wait for, read by its own; a soldier hidden by that message takes nothing; a message later than the
+hold reads nothing and the resend is taken), `Roster.HeldBatchGenerationWrap` (generation 255 -> 256, byte 0).
+
+### F4. Small ones
+
+- A soldier batch of the generation byte alone, or without bytes, was refused without a count:
+  `FRTSNetClientSquadsStats::MoveBatchesTooShort`.
+- Only the squad of the last unknown slot of a batch reached the resync rule. The table now lists the squads of
+  the last batch, each once, at most 8 (`GetUnknownSquadIdsOfLastBatch`, a fixed array), and every one is noted.
+- Bytes behind the last entry the header counts were not looked at. Now counted
+  (`BatchesWithTrailingBytes`) and the batch is not acknowledged: the header counted fewer entries than were
+  written, whose keyframes the rest holds is not known, and an acknowledgement would tell the host they
+  arrived. The writer cannot produce such a batch (it refuses an entry beyond the count's limit). The vehicle
+  reader (`FRTSNetClientUnits`) has no such check yet: not edited here.
+- The serial bump in `FRTSNetMoveSender::ResetUnit` is kept. It is not needed for correctness
+  (`FRTSKeyframeSendRules::NoteAck` already refuses an acknowledgement of another epoch) but it keeps
+  `EntriesAcked` from counting such an entry; `MoveSender.ResetTwiceThenAck` pins both. The serial is 32 bits
+  and counts rows ever added: it does not wrap in a match.
+
+New counters are not in the smoke lines yet (`MoveBatchesTooShort`, `HeldBatchesRead`, the held batches' stats,
+`BatchesWithTrailingBytes`); `batches_ahead_of_roster` counts as before, once per batch on arrival.
+
+### Files
+
+Edited: `RTSNetMoveSender.h/.cpp`, `RTSNetHostSquads.h/.cpp` (F1); `RTSNetRosterResync.h`,
+`RTSNetSquadRoster.h/.cpp`, `RTSNetHostRoster.cpp`, `RTSNetClientRoster.cpp`, `RTSNetMoveEntry.h` (F2);
+`RTSNetClientSquads.h/.cpp` (F2, F3, F4; 577 lines); `RTSNetClientSoldierTable.h/.cpp` (F4);
+`Tests/RTSNetSquadRosterTests.cpp` (known bytes, 679 lines); `Tools/Multiplayer/squad_roster_model.py`. New:
+`RTSNetHeldSoldierBatches.h/.cpp`, `Tests/RTSNetRosterRepairTests.cpp`. No file of slice 4 and no state channel
+file was edited. All of it runs on a net channel only: single player is unchanged.

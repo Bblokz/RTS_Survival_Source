@@ -86,7 +86,9 @@ enum class ERTSNetRosterRecordKind : uint8
 	// A squad that was placed in the map no longer exists on the host, by its actor name: the client removes
 	// the copy it loaded with the map. Sent for every such squad, whether the client was told its id or not.
 	MapSquadRemoved = 4,
-	// The client forgets every squad, slot and class it was told of: the whole roster follows.
+	// The client forgets every squad, slot and class it was told of: the whole roster follows. It carries the
+	// roster generation of its message, which the client takes over: the two sides count from the same number
+	// again, however they came apart.
 	Reset = 5
 };
 
@@ -99,6 +101,8 @@ struct FRTSNetRosterRecord
 	FRTSNetRosterSquadState Squad;
 	// For MapSquadRemoved.
 	FString MapName;
+	// For Reset: the roster generation of the message the record is in.
+	uint32 Generation = 0;
 };
 
 /**
@@ -111,15 +115,15 @@ struct FRTSNetRosterRecord
  *   class index;
  * - squad removed: 0x03, squad id;
  * - map squad removed: 0x04, length of the map name in bytes, the name as UTF-8;
- * - reset: 0x05.
+ * - reset: 0x05, the roster generation of this message.
  * Every number but the kind, the flags and the owner is written like a unit id (FRTSNetUnitIdWire): seven bits
  * per byte, lowest first. A squad of six soldiers whose client knows it already takes 11 bytes.
- * Format 2 added the mask of hidden slots and the records 0x04 and 0x05.
+ * Format 2 added the mask of hidden slots and the records 0x04 and 0x05. Format 3 added the generation to 0x05.
  * A message is at most MaxMessageBytes, so the engine sends it as one bunch in one packet.
  */
 struct FRTSNetRosterWire
 {
-	static constexpr uint8 FormatVersion = 2;
+	static constexpr uint8 FormatVersion = 3;
 	static constexpr int32 MaxMessageBytes = 900;
 	static constexpr int32 MaxClassPathBytes = 400;
 	static constexpr int32 MaxMapNameBytes = 255;
@@ -134,7 +138,8 @@ struct FRTSNetRosterWire
 	static bool TryAppendSquadRemoved(TArray<uint8>& InOutMessage, uint32 SquadId, int32 MaxBytes = MaxMessageBytes);
 	static bool TryAppendMapSquadRemoved(TArray<uint8>& InOutMessage, const FString& MapName,
 	                                     int32 MaxBytes = MaxMessageBytes);
-	static bool TryAppendReset(TArray<uint8>& InOutMessage, int32 MaxBytes = MaxMessageBytes);
+	/** @param Generation The roster generation of the message the record goes into. */
+	static bool TryAppendReset(TArray<uint8>& InOutMessage, uint32 Generation, int32 MaxBytes = MaxMessageBytes);
 
 	/**
 	 * @brief Reads a whole message that came off the network. Never reads past NumBytes.
@@ -328,16 +333,19 @@ public:
 	const TMap<uint32, FRTSNetRosterSquadState>& GetSquads() const { return M_Squads; }
 	int32 GetNumClasses() const { return M_ClassPaths.Num(); }
 	const FRTSNetClientRosterStats& GetStats() const { return M_Stats; }
+	/** @return The roster generation the last reset record carried; zero before the first. */
+	uint32 GetLastResetGeneration() const { return M_LastResetGeneration; }
 
 private:
 	void ApplyRecord(const FRTSNetRosterRecord& Record, TArray<FRTSNetRosterChange>& OutChanges);
 	void ApplySquadRecord(const FRTSNetRosterSquadState& Record, TArray<FRTSNetRosterChange>& OutChanges);
 	void ApplySquadRemoved(uint32 SquadId, TArray<FRTSNetRosterChange>& OutChanges);
 	void ApplyHiddenMask(FRTSNetRosterSquadState& Squad, uint32 NewHiddenMask, TArray<FRTSNetRosterChange>& OutChanges);
-	void ApplyReset(TArray<FRTSNetRosterChange>& OutChanges);
+	void ApplyReset(uint32 Generation, TArray<FRTSNetRosterChange>& OutChanges);
 
 	TMap<uint32, FRTSNetRosterSquadState> M_Squads;
 	// By class index; an empty path is an index the host did not define.
 	TArray<FString> M_ClassPaths;
 	FRTSNetClientRosterStats M_Stats;
+	uint32 M_LastResetGeneration = 0;
 };

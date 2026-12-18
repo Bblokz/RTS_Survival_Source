@@ -30,7 +30,7 @@ void FRTSNetClientRoster::ApplyRecord(const FRTSNetRosterRecord& Record, TArray<
 		ApplySquadRemoved(Record.Squad.SquadId, OutChanges);
 		return;
 	case ERTSNetRosterRecordKind::Reset:
-		ApplyReset(OutChanges);
+		ApplyReset(Record.Generation, OutChanges);
 		return;
 	case ERTSNetRosterRecordKind::MapSquadRemoved:
 		{
@@ -51,8 +51,9 @@ void FRTSNetClientRoster::ApplyRecord(const FRTSNetRosterRecord& Record, TArray<
 	M_ClassPaths[ClassIndex] = Record.ClassPath;
 }
 
-void FRTSNetClientRoster::ApplyReset(TArray<FRTSNetRosterChange>& OutChanges)
+void FRTSNetClientRoster::ApplyReset(const uint32 Generation, TArray<FRTSNetRosterChange>& OutChanges)
 {
+	M_LastResetGeneration = Generation;
 	TArray<uint32> SquadIds;
 	M_Squads.GenerateKeyArray(SquadIds);
 	for (const uint32 SquadId : SquadIds)

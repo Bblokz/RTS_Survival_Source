@@ -143,11 +143,19 @@ struct FRTSNetMoveSender
 
 	/**
 	 * @param RoundTripSeconds The round trip of the connection as far as known: the unit's first resend wait.
+	 * @param FirstEpoch The epoch the unit's first prediction is stamped with. Zero for a unit the client holds
+	 * no timeline of. For a unit that was held before under this id and whose timeline the client may still
+	 * have: GetEpochAfter of that earlier record, or the client takes the new record's predictions for old ones.
 	 * @return False for an id that names no unit or is already held.
 	 */
-	bool AddUnit(FRTSNetUnitId UnitId, double RoundTripSeconds);
+	bool AddUnit(FRTSNetUnitId UnitId, double RoundTripSeconds, uint8 FirstEpoch = 0);
 	/** @return Whether the unit was held. Entries of it in batches that are still under way are forgotten. */
 	bool RemoveUnit(FRTSNetUnitId UnitId);
+	/**
+	 * @return The epoch a record made anew for this unit must start with so that a client that still holds the
+	 * unit's timeline takes its predictions for newer: one after the record's. Zero for a unit that is not held.
+	 */
+	uint8 GetEpochAfter(FRTSNetUnitId UnitId) const;
 	bool GetHasUnit(FRTSNetUnitId UnitId) const { return M_RowOfUnit.Contains(UnitId); }
 	int32 GetNumUnits() const { return M_Rows.Num(); }
 
