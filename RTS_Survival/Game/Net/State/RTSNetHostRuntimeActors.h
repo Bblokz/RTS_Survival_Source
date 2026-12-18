@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
 #include "CoreMinimal.h"
 #include "UObject/ObjectKey.h"
 #include "UObject/WeakObjectPtrTemplates.h"
@@ -63,7 +64,13 @@ public:
 	/** @brief For logs: every tracked actor that still exists, with its id and kind. */
 	void ForEachTracked(TFunctionRef<void(const AActor& Actor, uint32 Id, ERTSNetRuntimeActorKind Kind)> Visit) const;
 
+	FRTSNetPoolSlots& GetPools()
+	{
+		return M_Pools;
+	}
+
 private:
+	FRTSNetPoolSlots M_Pools;
 	struct FTracked
 	{
 		TWeakObjectPtr<AActor> Actor;

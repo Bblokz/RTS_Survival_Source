@@ -58,6 +58,13 @@ class ACPPResourceMaster : public ADestructableEnvActor, public IResourceStorage
 public:
 	ACPPResourceMaster(const FObjectInitializer& ObjectInitializer);
 
+	void InitPoolCrystal(int32 Seed);
+	const FRandomStream* GetPoolStream() const
+	{
+		return M_PoolStream.GetPtrOrNull();
+	}
+	void ApplyPoolAmount(int32 Amount);
+
 	inline UResourceComponent* GetResourceComponent() const { return ResourceComponent; }
 
 	virtual void OnResourceStorageChanged(int32 PercentageResourcesFilled, const ERTSResourceType ResourceType) override;
@@ -132,6 +139,7 @@ protected:
 
 
 private:
+	TOptional<FRandomStream> M_PoolStream;
 	TArray<TObjectPtr<UStaticMeshComponent>> AttachedMeshes;
 	TArray<TObjectPtr<UStaticMeshComponent>> ManuallyAttachedMeshes;
 

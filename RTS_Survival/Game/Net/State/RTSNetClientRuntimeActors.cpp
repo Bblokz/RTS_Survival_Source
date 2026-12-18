@@ -117,6 +117,7 @@ void FRTSNetClientRuntimeActors::Apply(UWorld& World, const FRTSNetRuntimeActorR
 		++M_Stats.RecordsApplied;
 		return;
 	case ERTSNetRuntimeActorRecord::Spawned:
+		M_LargestToldId = FMath::Max(M_LargestToldId, Record.ActorId);
 		ApplySpawned(World, Record, NowSeconds);
 		return;
 	case ERTSNetRuntimeActorRecord::PieceChanges:
@@ -136,6 +137,14 @@ void FRTSNetClientRuntimeActors::Apply(UWorld& World, const FRTSNetRuntimeActorR
 		++M_Stats.RecordsRefused;
 		return;
 	}
+}
+
+AActor* FRTSNetClientRuntimeActors::FindEventTarget(const uint32 Id, bool& bGone, bool& bExpected) const
+{
+	const FCopy* const Copy = M_Copies.Find(Id);
+	bGone = Copy ? Copy->bWasGivenUp : Id <= M_LargestToldId;
+	bExpected = Copy != nullptr && not bGone;
+	return Copy ? Copy->Actor.Get() : nullptr;
 }
 
 void FRTSNetClientRuntimeActors::TrySpawn(UWorld& World, const uint32 Id, FCopy& Copy, const double NowSeconds)

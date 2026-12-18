@@ -59,6 +59,7 @@ public:
 	void Tick(UWorld& World, double NowSeconds, float DeltaSeconds);
 
 	const FRTSNetClientRuntimeActorStats& GetStats() const { return M_Stats; }
+	AActor* FindEventTarget(uint32 Id, bool& bGone, bool& bExpected) const;
 	int32 GetNumCopies() const { return M_Copies.Num(); }
 	int32 GetNumBusy() const { return M_BusyIds.Num(); }
 	/** @brief For logs: every copy that stands, with its id, kind and the state it shows. */
@@ -101,6 +102,7 @@ private:
 	// A handle keeps what it loaded in memory for the match.
 	TMap<uint32, TSharedPtr<FStreamableHandle>> M_PathHandles;
 	TMap<uint32, FCopy> M_Copies;
+	uint32 M_LargestToldId = 0;
 	// Copies that wait for their class or an asset, glide or rise: the only ones a frame looks at.
 	TArray<uint32> M_BusyIds;
 	FRTSNetClientRuntimeActorStats M_Stats;

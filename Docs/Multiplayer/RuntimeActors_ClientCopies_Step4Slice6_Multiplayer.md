@@ -249,3 +249,29 @@ Transform, ComponentLooks, LinePieces, Ledger, Feed, WorldMessage, IndexedLook, 
   The evidence does not establish that the runtime drive caused the air attack.
 - Python replay retained all 24 reference passes. Modeling spare removal at 14 s left seven prior client
   samples in each run. The new timing still needs a combined Unreal run.
+
+## 11. Radixite pools (owner ruling, 2026-12-18)
+
+This supersedes the pool entries above. Every machine constructs the full initial set one tick after BeginPlay.
+The map already supplies all slot transforms and fixed timing. Initial crystals are full size. The pool uses
+the PIE-normalized level package, actor name, slot and generation to seed the resource before construction.
+The resource carries RTSPoolCrystal. Gate 5 counts it as pool_crystals. Other kind 7 resources still use copies.
+
+**Integration dependency** The NoDecal Blueprint calls three scene manipulation helpers for weighted mesh,
+rotation and scale. Tools/Multiplayer/pool_scene_rolls.patch contains the required change in the shared library.
+Until integrated, initial appearances and amounts can diverge. The pool component alone cannot seed those calls.
+
+The host alone checks blockers and schedules replacements. Reliable world format 5 adds kind 4. After the same
+level and actor strings used for a removal, four base-128 integers give slot, generation, amount plus one
+(0 destroyed, 1 standing empty), and zigzag start milliseconds. A generation-zero start is always zero.
+The connection translates elapsed game time to its host time base, allowing negative starts for growth before
+login. A new connection gets the last snapshot for each changed slot. A client waits for the pool and a clock
+sample, skips old generations and evaluates growth immediately at the elapsed age. Amount changes use the
+resource depletion delegate with the original full amount intact. No growth frames travel on the wire.
+
+Run RTS.Net.State.Pools and the world and runtime record tests. The default RTS_ToCopySmall map has no direct
+pool reference. Use Tools/Multiplayer/run_net_smoke.ps1 -Label pools -DrivePools -Seconds 30 to create the same
+named Siedetopf above both playspaces. The host cuts then destroys slot zero and lets it return. Every run
+requires state_pool_crystals. POOLS census and POOL slot lines are sampled every two host seconds, paired within
+0.5 s, and checked for 1 cm position, 2% actor scale, matching look, amount and generation. Missing evidence
+fails. A zero census on both sides without the drive establishes only that no pools were observed.

@@ -2,6 +2,7 @@
 
 #include "RTSNetWorldRecords.h"
 
+#include <cstring>
 #include "Containers/StringConv.h"
 #include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
 
@@ -20,6 +21,7 @@ namespace RTSNetWorldRecordsPrivate
 	{
 		return KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::ClassInUse)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::MapActorRemoved)
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::PoolSlot)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::RuntimeActor);
 	}
 
@@ -56,7 +58,7 @@ namespace RTSNetWorldRecordsPrivate
 			return false;
 		}
 		const int32 Length = static_cast<int32>(LengthNumber.Value);
-		if (Length > NumBytes - InOutOffset)
+		if (Length > NumBytes - InOutOffset || std::memchr(Bytes + InOutOffset, 0, Length) != nullptr)
 		{
 			return false;
 		}
@@ -93,6 +95,60 @@ namespace RTSNetWorldRecordsPrivate
 		return true;
 	}
 
+	bool ReadPoolSlot(const uint8* Bytes, const int32 NumBytes, int32& Offset, FRTSNetPoolSlot& Slot)
+	{
+		auto Read = [&](const uint64 Limit, uint64& Value)
+		{
+			FRTSNetUnitId Number;
+			int32 Count = 0;
+			if (not FRTSNetUnitIdWire::TryRead(Bytes + Offset, NumBytes - Offset, Number, Count)
+				|| Count != FRTSNetUnitIdWire::GetNumBytes(Number) || Number.Value > Limit)
+			{
+				return false;
+			}
+			Offset += Count;
+			Value = Number.Value;
+			return true;
+		};
+		uint64 Index = 0;
+		uint64 Generation = 0;
+		uint64 AmountCode = 0;
+		uint64 TimeCode = 0;
+		if (not Read(MAX_uint16, Index) || not Read(MAX_int32, Generation)
+			|| not Read(uint64(MAX_int32) + 1, AmountCode) || not Read(uint64(MAX_uint32) * 2, TimeCode))
+		{
+			return false;
+		}
+		Slot.Index = static_cast<int32>(Index);
+		Slot.Generation = static_cast<int32>(Generation);
+		Slot.Amount = static_cast<int32>(int64(AmountCode) - 1);
+		Slot.StartMs = int64(TimeCode >> 1) ^ -int64(TimeCode & 1);
+		return Slot.Generation > 0 || Slot.StartMs == 0;
+	}
+
+	bool AppendPoolSlot(TArray<uint8>& Message, const FRTSNetWorldRecord& Record, const int32 MaxBytes)
+	{
+		const int32 Before = Message.Num();
+		if (not FRTSNetWorldRecordWire::TryAppend(Message, ERTSNetWorldRecordKind::MapActorRemoved,
+			Record.Text, MaxBytes, Record.LevelPackage))
+		{
+			return false;
+		}
+		Message[Before] = static_cast<uint8>(ERTSNetWorldRecordKind::PoolSlot);
+		const FRTSNetPoolSlot& Slot = Record.Slot;
+		AppendNumber(Message, Slot.Index);
+		AppendNumber(Message, Slot.Generation);
+		AppendNumber(Message, int64(Slot.Amount) + 1);
+		const int64 TimeCode = Slot.StartMs < 0 ? -2 * Slot.StartMs - 1 : 2 * Slot.StartMs;
+		AppendNumber(Message, static_cast<uint64>(TimeCode));
+		if (Message.Num() <= MaxBytes)
+		{
+			return true;
+		}
+		Message.SetNum(Before, EAllowShrinking::No);
+		return false;
+	}
+
 	/**
 	 * @brief Reads one record at Offset. Never looks past NumBytes.
 	 * @return False for an unknown kind, an empty or too long text, or bytes that end inside the record.
@@ -110,14 +166,16 @@ namespace RTSNetWorldRecordsPrivate
 			return TryReadBody(Bytes, NumBytes, InOutOffset, OutRecord.Body);
 		}
 		// The level goes before the name; an empty one is the persistent level.
-		const bool bHasLevel = OutRecord.Kind == ERTSNetWorldRecordKind::MapActorRemoved;
+		const bool bPool = OutRecord.Kind == ERTSNetWorldRecordKind::PoolSlot;
+		const bool bHasLevel = bPool || OutRecord.Kind == ERTSNetWorldRecordKind::MapActorRemoved;
 		if (bHasLevel && not TryReadText(Bytes, NumBytes, InOutOffset, FRTSNetWorldRecordWire::MaxLevelNameBytes, true,
 		                                 OutRecord.LevelPackage))
 		{
 			return false;
 		}
-		return TryReadText(Bytes, NumBytes, InOutOffset, FRTSNetWorldRecordWire::GetMaxTextBytes(OutRecord.Kind), false,
-		                   OutRecord.Text);
+		return TryReadText(Bytes, NumBytes, InOutOffset, FRTSNetWorldRecordWire::GetMaxTextBytes(
+			bPool ? ERTSNetWorldRecordKind::MapActorRemoved : OutRecord.Kind), false, OutRecord.Text)
+			&& (not bPool || ReadPoolSlot(Bytes, NumBytes, InOutOffset, OutRecord.Slot));
 	}
 }
 
@@ -301,7 +359,8 @@ bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int3
 	{
 		const FRTSNetWorldRecord& Record = M_Records[M_NumSent];
 		const bool bIsRuntimeActor = Record.Kind == ERTSNetWorldRecordKind::RuntimeActor;
-		const bool bWasAppended = bIsRuntimeActor
+		const bool bWasAppended = Record.Kind == ERTSNetWorldRecordKind::PoolSlot
+			? RTSNetWorldRecordsPrivate::AppendPoolSlot(OutMessage, Record, MaxBytes) : bIsRuntimeActor
 			                          ? FRTSNetWorldRecordWire::TryAppendBody(OutMessage, Record.Body, MaxBytes)
 			                          : FRTSNetWorldRecordWire::TryAppend(OutMessage, Record.Kind, Record.Text, MaxBytes,
 			                                                              Record.LevelPackage);

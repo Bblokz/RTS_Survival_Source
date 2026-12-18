@@ -1,0 +1,128 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "RTSNetAddress.h"
+#include "RTS_Survival/Game/Net/State/RTSNetMoveBatch.h"
+
+class AActor;
+class UWorld;
+
+enum class ERTSNetEventType : uint8
+{
+	TraceBurst = 1, ShellLaunch, ShellImpact, Death, Break, OneShot, AbilityCast, PlayerNotice,
+	GrenadeThrow, GrenadeExplode, StrafeVolley, Knockdown, CrewEscape,
+	ProbeA, ProbeU, ProbeTimed, SoldierState, MountAim, Look, Count
+};
+
+enum class ERTSNetOneShot : uint8
+{
+	Drop, Landed, MineTrigger, Docked, LoadingStarted, Reward, PickupTaken, CrashImpact
+};
+
+enum class ERTSNetNoticeKind : uint8
+{
+	Voice, Announcer, Spatial, Reward
+};
+
+enum class ERTSNetFacet : uint8
+{
+	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles
+};
+
+enum class ERTSNetLookField : uint8
+{
+	Health, MaxHealth, Shield, Modules, Burning, Level, Mode, Carrier, Timer, Count
+};
+
+enum class ERTSNetShellKind : uint8
+{
+	Straight, Arced, RocketSwing, Vertical, RailRocket, Homing, Railway, Barrage, Bomb, Splitter, ICBM
+};
+
+enum class ERTSNetShellResult : uint8
+{
+	Penetrated, Bounced, OverPenetrated, PassedWall, Shattered, ShieldAbsorbed,
+	ExplodedGround, ExplodedActor, AirBurst, Faded
+};
+
+enum class ERTSNetPriority : uint8
+{
+	Assured, State, Burst, Cosmetic
+};
+
+struct FRTSNetShellLaunch
+{
+	FRTSNetAddress Owner;
+	uint16 ShotId = 0;
+	uint8 Weapon = 0;
+	ERTSNetShellKind Kind = ERTSNetShellKind::Straight;
+	uint8 ShellType = 0;
+	FVector Position = FVector::ZeroVector;
+	FRotator Direction = FRotator::ZeroRotator;
+	double Speed = 0;
+	uint16 FlightMs = 0;
+	// Kind-specific packed parameters, see the protocol table. Homing uses Target plus one motion byte.
+	uint8 Extra[7] = {};
+	FRTSNetAddress Target;
+};
+
+struct FRTSNetShellImpact
+{
+	// Caller supplies the world even for ground hits. Never retained by the collector.
+	UWorld* World = nullptr;
+	uint16 ShotId = 0;
+	ERTSNetShellResult Result = ERTSNetShellResult::Faded;
+	uint8 Surface = 0;
+	uint8 Flags = 0;
+	FVector Position = FVector::ZeroVector;
+	FVector Normal = FVector::UpVector;
+	FRTSNetAddress Target;
+	FRotator NewDirection = FRotator::ZeroRotator;
+};
+
+struct FRTSNetDeathLook
+{
+	uint8 Flags = 0;
+	uint8 Yaw = 0;
+	uint8 PitchSpeed = 0;
+	uint8 Damage = 0;
+	uint16 Seed = 0;
+	int16 Velocity[3] = {};
+	uint16 CrusherSpeed = 0;
+};
+
+struct FRTSNetAbilityCast
+{
+	UWorld* World = nullptr;
+	uint8 Ability = 0;
+	uint8 Player = 0;
+	uint8 CastId = 0;
+	FVector Point = FVector::ZeroVector;
+	TOptional<FVector> LineEnd;
+	TOptional<uint8> Direction;
+	bool bMustArrive = false;
+};
+
+/** @brief The queue and sender own their bytes. No pointer into a received batch survives its RPC. */
+struct FRTSNetEvent
+{
+	static constexpr int32 Capacity = 40;
+	ERTSNetEventType Type = ERTSNetEventType::TraceBurst;
+	FRTSNetAddress Address;
+	uint32 StampMs = 0;
+	uint16 Sequence = 0;
+	uint8 Generation = 0;
+	uint8 Size = 0;
+	uint8 Body[Capacity] = {};
+
+	ERTSNetPriority Priority() const;
+	// Zero means unbounded, including every Death.
+	uint32 LifetimeMs() const;
+	ERTSNetBatchEntryKind BatchKind() const;
+	uint8 SubKey() const;
+	bool IsAssured() const
+	{
+		return Priority() == ERTSNetPriority::Assured;
+	}
+};

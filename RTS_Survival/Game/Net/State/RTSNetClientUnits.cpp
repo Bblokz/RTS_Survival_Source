@@ -177,11 +177,12 @@ void FRTSNetClientUnits::DrawUnit(AActor& Actor, const FRTSMoveSample& Sample, c
 	                                        Sample.YawRateDegreesPerSecond, bIsMovingForward);
 }
 
-void FRTSNetClientUnits::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, const double NowLocalSeconds)
+void FRTSNetClientUnits::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, const double NowLocalSeconds,
+                              const bool bHasEvents)
 {
 	using namespace RTSNetClientUnitsPrivate;
 	// The clock's first answer fixes what it slews from: it is not asked before there is something to draw.
-	if (M_Table.Num() == 0 || not HostClock.GetHasSample())
+	if ((M_Table.Num() == 0 && not bHasEvents) || not HostClock.GetHasSample())
 	{
 		return;
 	}

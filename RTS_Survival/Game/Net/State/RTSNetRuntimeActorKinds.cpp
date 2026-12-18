@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetRuntimeActorKinds.h"
+#include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
+
 
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -215,7 +217,8 @@ namespace RTSNetRuntimeActorKindsPrivate
 ERTSNetRuntimeActorKind FRTSNetRuntimeActorKinds::ClassifySpawned(const AActor& Actor)
 {
 	using namespace RTSNetRuntimeActorKindsPrivate;
-	if (Actor.IsNetStartupActor() || Actor.GetIsReplicated() || Actor.ActorHasTag(FRTSSeededMapRoll::SeededSpawnTag()))
+	if (Actor.IsNetStartupActor() || Actor.GetIsReplicated() || Actor.ActorHasTag(FRTSNetPoolSlots::CrystalTag())
+		|| Actor.ActorHasTag(FRTSSeededMapRoll::SeededSpawnTag()))
 	{
 		return ERTSNetRuntimeActorKind::None;
 	}

@@ -66,7 +66,7 @@ ERTSNetRuntimeActorKind FRTSNetHostRuntimeActors::GetKindOfClass(const UClass& C
 
 void FRTSNetHostRuntimeActors::OnActorSpawned(AActor& Actor)
 {
-	if (GetKindOfClass(*Actor.GetClass()) == ERTSNetRuntimeActorKind::None)
+	if (GetKindOfClass(*Actor.GetClass()) == ERTSNetRuntimeActorKind::None || Actor.ActorHasTag(FRTSNetPoolSlots::CrystalTag()))
 	{
 		return;
 	}

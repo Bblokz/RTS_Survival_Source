@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetSmokeSpawnProbes.h"
+#include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
+
 #include "RTSNetSmokeCopyScope.h"
 
 #if RTS_WITH_MAP_TESTS
@@ -470,7 +472,7 @@ void RTSNetSmoke::BeginClientSpawnWatch(UWorld& World, FClientSpawnWatch& Watch)
 				return;
 			}
 			// A puppet leaves when its slot leaves the host's roster: the host removed it, not this client.
-			if (GetIsOrIsCarriedByHostDrivenPuppet(*Actor))
+			if (Actor->ActorHasTag(FRTSNetPoolSlots::CrystalTag()) || GetIsOrIsCarriedByHostDrivenPuppet(*Actor))
 			{
 				return;
 			}
@@ -520,6 +522,7 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 	ReleaseClientSpawnWatch(Watch);
 
 	TMap<FString, int32> SpawnedPerClass;
+	int32 PoolCrystals = 0;
 	int32 SpawnedByItself = 0;
 	TMap<FString, int32> MapRulePerClass;
 	int32 LocalByDesign = 0;
@@ -559,6 +562,11 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 		const AActor& Carrier = FRTSNetSmokeCopyScope::GetCarrierOfActor(*Actor);
 		if (GetActorOrigin(*Actor) != EActorOrigin::Local)
 		{
+			continue;
+		}
+		if (Actor->ActorHasTag(FRTSNetPoolSlots::CrystalTag()))
+		{
+			++PoolCrystals;
 			continue;
 		}
 		if (FRTSNetSmokeCopyScope::JudgeActor(*Actor, Carrier, HostDrivenCopies, HostDrivenCopyActors, SpawnedByCopyCode))
@@ -607,7 +615,7 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 	OutResults.Last().Details += FString::Printf(
 		TEXT(" host_driven_puppets=%d parts_they_carry=%d spawned_by_puppet_code=%d"), HostDrivenPuppets,
 		HostDrivenPuppetParts, SpawnedByPuppetCode);
-	OutResults.Last().Details += FString::Printf(TEXT(" host_driven_copies_and_parts=%d spawned_by_copy_code=%d"), HostDrivenCopyActors, SpawnedByCopyCode);
+	OutResults.Last().Details += FString::Printf(TEXT(" pool_crystals=%d host_driven_copies_and_parts=%d spawned_by_copy_code=%d"), PoolCrystals, HostDrivenCopyActors, SpawnedByCopyCode);
 
 	// A soldier a squad holds is judged by where it came from: the host's soldiers under a client's squad are
 	// no spawn of the client. A held soldier of the client's own is in the world and counted above.

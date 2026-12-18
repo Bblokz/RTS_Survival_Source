@@ -1,6 +1,6 @@
 """Independent model of the runtime actor records of the state channel (FRTSNetRuntimeActorWire), of the two
 extras a state can carry (FRTSNetComponentLookWire, FRTSNetLinePieceWire) and of the world message that carries
-a record (FRTSNetWorldRecordWire, format 4, record kind 3), for the known values of
+a record (FRTSNetWorldRecordWire, format 5, record kind 3), for the known values of
 RTSNetRuntimeActorRecordsTests.cpp. Written from the format descriptions in the headers, not from the C++
 writers: numbers are built with struct and by string formatting of binary digits.
 
@@ -11,7 +11,7 @@ import struct
 import sys
 from pathlib import Path
 
-WORLD_FORMAT_VERSION = 4
+WORLD_FORMAT_VERSION = 5
 WORLD_KIND_RUNTIME_ACTOR = 0x03
 
 RECORD_CLASS, RECORD_SPAWNED, RECORD_STATE, RECORD_REMOVED, RECORD_MAP_ACTOR_OWNER = 1, 2, 3, 4, 5

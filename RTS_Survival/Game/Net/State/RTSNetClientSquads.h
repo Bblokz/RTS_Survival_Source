@@ -136,6 +136,10 @@ public:
 	double GetRenderHostSeconds() const { return M_RenderHostSeconds; }
 	/** @return Whether the actor is a puppet this side built for a slot of the host's roster. */
 	bool GetIsPuppet(const AActor* Actor) const;
+	// Stage 2 delays the roster reveal until the crew climb-out completes.
+	static void HoldShowUntil(const AActor&, double)
+	{
+	}
 
 	const FRTSNetClientSquadsStats& GetStats() const { return M_Stats; }
 	const FRTSNetClientSoldierTable& GetTable() const { return M_Table; }

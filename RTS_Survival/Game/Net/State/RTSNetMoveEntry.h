@@ -14,7 +14,8 @@ enum class ERTSNetWireVerdict : uint8
 	// The host's layout of batches, roster or world messages is another than this build's.
 	OtherProtocol,
 	// The box and steps give no grid: positions could not be unpacked.
-	NoGrid
+	NoGrid,
+	UnknownEvent
 };
 
 /**
@@ -31,7 +32,8 @@ struct FRTSNetWireSetup
 	// 5: the reset record of the squad roster carries its roster generation (FRTSNetRosterWire, format 3).
 	// 6: the keyframes of an entry after the first are written against the one before (FRTSNetMoveEntry).
 	// 7: world messages carry runtime actor records (FRTSNetWorldRecordWire format 3, FRTSNetRuntimeActorWire).
-	static constexpr uint8 CurrentProtocolVersion = 7;
+	// 8: event and presentation state batches.
+	static constexpr uint8 CurrentProtocolVersion = 8;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

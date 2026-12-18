@@ -17,7 +17,11 @@ enum class ERTSNetBatchEntryKind : uint8
 	// Predicted keyframes of soldiers. Laid out like MovePrediction, but the id of an entry is a squad and a slot
 	// of its roster (FRTSNetSquadSlotId), not the id of a replicated actor. One byte comes before the first
 	// entry: the roster generation the batch was built under (FRTSNetRosterGeneration::ToWire).
-	SquadSlotPrediction = 2
+	SquadSlotPrediction = 2,
+	Events = 3,
+	SoldierState = 4,
+	MountAim = 5,
+	Look = 6
 };
 
 /** The fixed start of every state batch the host sends to one client. */

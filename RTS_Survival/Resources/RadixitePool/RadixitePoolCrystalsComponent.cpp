@@ -1,7 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RadixitePoolCrystalsComponent.h"
-#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
+#include "Engine/Level.h"
+#include "Misc/Crc.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostRuntimeActors.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "CollisionQueryParams.h"
@@ -59,15 +62,16 @@ void URadixitePoolCrystalsComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	const AActor* Owner = GetOwner();
-	if (not IsValid(Owner) || not Owner->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
+	if (not IsValid(Owner) || not GetIsValidCrystalClass())
 	{
 		return;
 	}
-	if (not IsValid(M_CrystalClass))
+	FRTSNetMapActorKey Key = FRTSNetWorldRules::MakeMapActorKey(*Owner);
+	if (Key.LevelPackage.IsEmpty() && Owner->GetLevel())
 	{
-		RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_CrystalClass", "BeginPlay");
-		return;
+		Key.LevelPackage = UWorld::RemovePIEPrefix(Owner->GetLevel()->GetOutermost()->GetName());
 	}
+	M_PoolIdentity = Key.LevelPackage + TEXT(":") + Key.ActorName;
 	// Next tick: a pool spawned during play has its crater collision in the scene queries only from then on, and
 	// the crystals are set on the crater rim by a trace.
 	if (UWorld* World = GetWorld())
@@ -75,6 +79,22 @@ void URadixitePoolCrystalsComponent::BeginPlay()
 		World->GetTimerManager().SetTimerForNextTick(
 			FTimerDelegate::CreateUObject(this, &URadixitePoolCrystalsComponent::BeginPlay_InitSlots));
 	}
+}
+
+bool URadixitePoolCrystalsComponent::GetIsValidCrystalClass() const
+{
+	if (IsValid(M_CrystalClass.Get()))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(this, "M_CrystalClass", "GetIsValidCrystalClass", this);
+	return false;
+}
+
+int32 URadixitePoolCrystalsComponent::GetCrystalSeed(const int32 SlotIndex, const int32 Generation) const
+{
+	const FString Identity = FString::Printf(TEXT("%s:%d:%d"), *M_PoolIdentity, SlotIndex, Generation);
+	return static_cast<int32>(FCrc::StrCrc32(*Identity));
 }
 
 void URadixitePoolCrystalsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -107,7 +127,19 @@ void URadixitePoolCrystalsComponent::BeginPlay_InitSlots()
 	{
 		return;
 	}
-	const FTransform OwnerTransform = GetOwner()->GetActorTransform();
+	InitSlotLayout(GetOwner()->GetActorTransform());
+	for (int32 SlotIndex = 0; SlotIndex < M_SlotStates.Num(); ++SlotIndex)
+	{
+		if (not FRTSNetRole::GetIsConnectedClient(*this))
+		{
+			RememberBlockers(SlotIndex);
+		}
+		SpawnCrystal(SlotIndex, false);
+	}
+}
+
+void URadixitePoolCrystalsComponent::InitSlotLayout(const FTransform& OwnerTransform)
+{
 	M_SlotStates.SetNum(M_CrystalSlots.Num());
 	for (int32 SlotIndex = 0; SlotIndex < M_CrystalSlots.Num(); ++SlotIndex)
 	{
@@ -119,19 +151,19 @@ void URadixitePoolCrystalsComponent::BeginPlay_InitSlots()
 		State.WorldRotation = FRotator(0.f, (OwnerTransform.GetRotation() * Slot.GetRotation()).Rotator().Yaw, 0.f);
 		State.FullScale = FMath::Max(0.1f, Slot.GetScale3D().X);
 	}
-	for (int32 SlotIndex = 0; SlotIndex < M_SlotStates.Num(); ++SlotIndex)
+}
+
+void URadixitePoolCrystalsComponent::RememberBlockers(const int32 SlotIndex)
+{
+	TArray<AActor*> ActorsAtStart;
+	GetActorsOnSlot(SlotIndex, ActorsAtStart);
+	for (AActor* Actor : ActorsAtStart)
 	{
-		TArray<AActor*> ActorsAtStart;
-		GetActorsOnSlot(SlotIndex, ActorsAtStart);
-		for (AActor* Actor : ActorsAtStart)
+		// Units move: one parked on a spot at the start must still hold a later regrowth back.
+		if (not Actor->IsA<APawn>())
 		{
-			// Units move: one parked on a spot at the start must still hold a later regrowth back.
-			if (not Actor->IsA<APawn>())
-			{
-				M_SlotStates[SlotIndex].ActorsAtStart.Add(Actor);
-			}
+			M_SlotStates[SlotIndex].ActorsAtStart.Add(Actor);
 		}
-		SpawnCrystal(SlotIndex, false);
 	}
 }
 
@@ -174,16 +206,25 @@ ACPPResourceMaster* URadixitePoolCrystalsComponent::SpawnCrystal(const int32 Slo
 		                         : State.FullScale;
 	// The construction script rolls the crystal's look and amount from its scale: roll it at full size.
 	const FTransform FullTransform(State.WorldRotation, State.WorldLocation, FVector(State.FullScale));
-	ACPPResourceMaster* Crystal = World->SpawnActorDeferred<ACPPResourceMaster>(
-		M_CrystalClass, FullTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	FActorSpawnParameters Parameters;
+	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const int32 Seed = GetCrystalSeed(SlotIndex, State.RegrowthCount);
+	Parameters.CustomPreSpawnInitalization = [Seed](AActor* Actor)
+	{
+		if (ACPPResourceMaster* const Resource = Cast<ACPPResourceMaster>(Actor))
+		{
+			Resource->InitPoolCrystal(Seed);
+		}
+	};
+	ACPPResourceMaster* Crystal = World->SpawnActor<ACPPResourceMaster>(M_CrystalClass, FullTransform, Parameters);
 	if (not IsValid(Crystal))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Radixite pool could not spawn its crystal: ") + GetNameSafe(GetOwner()));
 		return nullptr;
 	}
-	Crystal->FinishSpawning(FullTransform);
 	State.Crystal = Crystal;
 	State.bIsRegrowPending = false;
+	State.GrowStartTime = bIsRegrowth ? World->GetTimeSeconds() : 0.f;
 
 	UResourceComponent* Resource = Crystal->GetResourceComponent();
 	if (IsValid(Resource))
@@ -198,13 +239,14 @@ ACPPResourceMaster* URadixitePoolCrystalsComponent::SpawnCrystal(const int32 Slo
 			Resource->SetExactAmount(FMath::Max(1, FMath::RoundToInt(State.FirstAmount * M_Regrowth.RegrowAmountShare)));
 		}
 	}
-	BindCrystal(SlotIndex, *Crystal);
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		BindCrystal(SlotIndex, *Crystal);
+	}
 
 	if (bIsRegrowth && M_Regrowth.GrowSeconds > 0.f)
 	{
 		Crystal->SetActorScale3D(FVector(StartScale));
-		FRTSNetRuntimeActorNotes::NoteLookChanged(Crystal);
-		State.GrowStartTime = World->GetTimeSeconds();
 		FTimerDelegate GrowDelegate;
 		GrowDelegate.BindUObject(this, &URadixitePoolCrystalsComponent::TickGrow, SlotIndex);
 		World->GetTimerManager().SetTimer(State.GrowTimer, GrowDelegate, RadixitePoolCrystalsPrivate::GrowTickSeconds,
@@ -226,7 +268,12 @@ void URadixitePoolCrystalsComponent::OnCrystalAmountChanged(const int32 SlotInde
 {
 	const ACPPResourceMaster* Crystal = GetCrystalInSlot(SlotIndex);
 	const UResourceComponent* Resource = IsValid(Crystal) ? Crystal->GetResourceComponent() : nullptr;
-	if (IsValid(Resource) && not Resource->StillContainsResources())
+	if (not IsValid(Resource))
+	{
+		return;
+	}
+	NoteSlot(SlotIndex, Resource->GetTotalAmount());
+	if (not Resource->StillContainsResources())
 	{
 		ScheduleRegrow(SlotIndex);
 	}
@@ -237,6 +284,7 @@ void URadixitePoolCrystalsComponent::OnCrystalDestroyed(AActor* DestroyedActor)
 	const int32 SlotIndex = GetSlotIndexOfCrystal(DestroyedActor);
 	if (SlotIndex != INDEX_NONE)
 	{
+		NoteSlot(SlotIndex, FRTSNetPoolSlot::Destroyed);
 		ScheduleRegrow(SlotIndex);
 	}
 }
@@ -278,6 +326,23 @@ void URadixitePoolCrystalsComponent::TryRegrow(const int32 SlotIndex)
 		World->GetTimerManager().SetTimer(State.RegrowTimer, RetryDelegate, M_Regrowth.BlockedRetrySeconds, false);
 		return;
 	}
+	RemoveCrystal(SlotIndex);
+	++State.RegrowthCount;
+	PlayRegrowFx(State.WorldLocation);
+	if (SpawnCrystal(SlotIndex, true))
+	{
+		OnCrystalAmountChanged(SlotIndex);
+	}
+	else
+	{
+		NoteSlot(SlotIndex, FRTSNetPoolSlot::Destroyed);
+	}
+}
+
+void URadixitePoolCrystalsComponent::RemoveCrystal(const int32 SlotIndex)
+{
+	FRadixitePoolSlotState& State = M_SlotStates[SlotIndex];
+	GetWorld()->GetTimerManager().ClearTimer(State.GrowTimer);
 	// The emptied crystal may still stand as a stump: the new crystal takes its place.
 	if (ACPPResourceMaster* OldCrystal = State.Crystal.Get())
 	{
@@ -289,9 +354,62 @@ void URadixitePoolCrystalsComponent::TryRegrow(const int32 SlotIndex)
 		OldCrystal->Destroy();
 	}
 	State.Crystal = nullptr;
-	++State.RegrowthCount;
-	PlayRegrowFx(State.WorldLocation);
-	SpawnCrystal(SlotIndex, true);
+}
+
+void URadixitePoolCrystalsComponent::NoteSlot(const int32 SlotIndex, const int32 Amount) const
+{
+	FRTSNetHostRuntimeActors* const Watch = FRTSNetHostRuntimeActors::Find(GetWorld());
+	if (not Watch || not IsValid(GetOwner()) || not GetIsValidSlotIndex(SlotIndex))
+	{
+		return;
+	}
+	const FRadixitePoolSlotState& State = M_SlotStates[SlotIndex];
+	FRTSNetPoolSlot Slot;
+	Slot.Index = SlotIndex;
+	Slot.Generation = State.RegrowthCount;
+	Slot.Amount = Amount;
+	Watch->GetPools().Note(FRTSNetWorldRules::MakeMapActorKey(*GetOwner()), Slot, State.GrowStartTime);
+}
+
+void URadixitePoolCrystalsComponent::ApplyHostSlot(const FRTSNetPoolSlot& Slot, const double HostSeconds)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || not GetIsValidSlotIndex(Slot.Index))
+	{
+		return;
+	}
+	FRadixitePoolSlotState& State = M_SlotStates[Slot.Index];
+	if (Slot.Generation < State.RegrowthCount || (M_Regrowth.MaxRegrowthsPerSlot > 0
+		&& Slot.Generation > M_Regrowth.MaxRegrowthsPerSlot))
+	{
+		return;
+	}
+	if (Slot.Amount == FRTSNetPoolSlot::Destroyed)
+	{
+		RemoveCrystal(Slot.Index);
+		State.RegrowthCount = Slot.Generation;
+		return;
+	}
+	if (Slot.Generation != State.RegrowthCount || not State.Crystal.IsValid())
+	{
+		RemoveCrystal(Slot.Index);
+		State.RegrowthCount = Slot.Generation;
+		constexpr double SecondsPerMillisecond = 0.001;
+		const double Age = FMath::Max(0.0, HostSeconds - Slot.StartMs * SecondsPerMillisecond);
+		if (Age < M_Regrowth.GrowSeconds && Slot.Generation > 0)
+		{
+			PlayRegrowFx(State.WorldLocation);
+		}
+		SpawnCrystal(Slot.Index, Slot.Generation > 0);
+		if (Slot.Generation > 0 && M_Regrowth.GrowSeconds > 0.f)
+		{
+			State.GrowStartTime = static_cast<float>(GetWorld()->GetTimeSeconds() - Age);
+			TickGrow(Slot.Index);
+		}
+	}
+	if (ACPPResourceMaster* const Crystal = State.Crystal.Get())
+	{
+		Crystal->ApplyPoolAmount(Slot.Amount);
+	}
 }
 
 void URadixitePoolCrystalsComponent::GetActorsOnSlot(const int32 SlotIndex, TArray<AActor*>& OutActors) const
@@ -358,7 +476,6 @@ void URadixitePoolCrystalsComponent::TickGrow(const int32 SlotIndex)
 	const float StartScale = State.FullScale * M_Regrowth.GrowStartScale;
 	const float Eased = FMath::InterpEaseOut(0.f, 1.f, Alpha, 2.f);
 	Crystal->SetActorScale3D(FVector(FMath::Lerp(StartScale, State.FullScale, Eased)));
-	FRTSNetRuntimeActorNotes::NoteLookChanged(Crystal);
 	if (Alpha >= 1.f)
 	{
 		World->GetTimerManager().ClearTimer(State.GrowTimer);

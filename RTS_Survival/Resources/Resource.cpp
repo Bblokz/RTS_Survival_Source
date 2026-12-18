@@ -1,4 +1,7 @@
 #include "Resource.h"
+#include "UObject/UnrealType.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
 #include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
 
 #include "DrawDebugHelpers.h"
@@ -122,7 +125,7 @@ void ACPPResourceMaster::BeginPlay()
 {
 	Super::BeginPlay();
 	// After the Blueprint BeginPlay: some resource Blueprints set their amount there, and the bonus must include it.
-	if (IsValid(ResourceComponent))
+	if (GetIsValidResourceComponent())
 	{
 		ResourceComponent->ApplyFieldAmountBonus();
 	}
@@ -217,12 +220,54 @@ bool ACPPResourceMaster::GetIsValidResourceComponent() const
 	return false;
 }
 
+void ACPPResourceMaster::InitPoolCrystal(const int32 Seed)
+{
+	Tags.AddUnique(FRTSNetPoolSlots::CrystalTag());
+	M_PoolStream.Emplace(Seed);
+}
+
+void ACPPResourceMaster::ApplyPoolAmount(const int32 Amount)
+{
+	if (not M_PoolStream.IsSet() || not FRTSNetRole::GetIsConnectedClient(*this) || not GetIsValidResourceComponent()
+		|| Amount < 0 || Amount >= ResourceComponent->GetTotalAmount())
+	{
+		return;
+	}
+	// SetExactAmount resets the denominator. Preserve the original amount so depletion breaks the same chunks.
+	const FIntProperty* const Remaining = FindFProperty<FIntProperty>(UResourceComponent::StaticClass(), TEXT("TotalAmount"));
+	if (not Remaining)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Pool crystal could not find TotalAmount"));
+		return;
+	}
+	Remaining->SetPropertyValue_InContainer(ResourceComponent.Get(), Amount);
+	const int32 Original = ResourceComponent->GetOriginalTotalAmount();
+	constexpr int32 FullPercent = 100;
+	const int32 Percent = Original > 0 ? static_cast<int32>(int64(Amount) * FullPercent / Original) : 0;
+	const ERTSResourceType Type = ResourceComponent->GetResourceType();
+	ResourceComponent->OnAmountChanged.Broadcast();
+	OnResourceStorageChanged(Percent, Type);
+	if (Percent == 0 && not IsActorBeingDestroyed())
+	{
+		OnResourceStorageEmpty();
+	}
+}
+
 int32 ACPPResourceMaster::GenerateResourceAttachments(FResourceAttachmentsSetup AttachmentsSetup)
 {
 	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
 	{
 		return 0;
 	}
+	const FRandomStream* const Stream = GetPoolStream();
+	const auto RollIndex = [Stream](const int32 Minimum, const int32 Maximum)
+	{
+		return Stream ? Stream->RandRange(Minimum, Maximum) : FMath::RandRange(Minimum, Maximum);
+	};
+	const auto RollFloat = [Stream](const float Minimum, const float Maximum)
+	{
+		return Stream ? Stream->FRandRange(Minimum, Maximum) : FMath::FRandRange(Minimum, Maximum);
+	};
 	ERTSResourceType ResourceTypeDebug = ERTSResourceType::Resource_None;
 	int32 AmountSocketsFound = 0;
 	int32 AmountMeshesCreated = 0;
@@ -254,17 +299,17 @@ int32 ACPPResourceMaster::GenerateResourceAttachments(FResourceAttachmentsSetup 
 			AmountSocketsFound = Sockets.Num();
 
 			// Calculate the number of attachments
-			M_AmountOfAttachedMeshes = FMath::RandRange(AttachmentsSetup.MinAmountAttachments,
+			M_AmountOfAttachedMeshes = RollIndex(AttachmentsSetup.MinAmountAttachments,
 			                                            AttachmentsSetup.MaxAmountAttachments);
 
 			for (int32 i = 0; i < M_AmountOfAttachedMeshes && not Sockets.IsEmpty(); ++i)
 			{
 				// Pick a random attachable resource mesh
-				UStaticMesh* RandomMesh = AttachmentsSetup.AttachableResourceMeshes[FMath::RandRange(
+				UStaticMesh* RandomMesh = AttachmentsSetup.AttachableResourceMeshes[RollIndex(
 					0, AttachmentsSetup.AttachableResourceMeshes.Num() - 1)];
 
 				// Pick a random socket name
-				FString RandomSocketName = Sockets[FMath::RandRange(0, Sockets.Num() - 1)];
+				FString RandomSocketName = Sockets[RollIndex(0, Sockets.Num() - 1)];
 
 				// Find the socket on the main resource mesh
 				const UStaticMeshSocket* Socket = StaticMesh->FindSocket(FName(*RandomSocketName));
@@ -276,7 +321,7 @@ int32 ACPPResourceMaster::GenerateResourceAttachments(FResourceAttachmentsSetup 
 					{
 						NewAttachment->SetStaticMesh(RandomMesh);
 						NewAttachment->SetWorldScale3D(
-							FVector(AttachmentsSetup.ScaleMultiplier * FMath::FRandRange(0.7f, 1.3f)));
+							FVector(AttachmentsSetup.ScaleMultiplier * RollFloat(0.7f, 1.3f)));
 
 						// Get the transform of the socket
 						FTransform SocketTransform;
@@ -284,7 +329,7 @@ int32 ACPPResourceMaster::GenerateResourceAttachments(FResourceAttachmentsSetup 
 						FRotator SocketRotation = SocketTransform.GetRotation().Rotator();
 
 						// Apply a random yaw rotation
-						SocketRotation.Yaw += FMath::FRandRange(-180.f, 180.f);
+						SocketRotation.Yaw += RollFloat(-180.f, 180.f);
 
 						NewAttachment->SetWorldLocationAndRotation(SocketTransform.GetLocation(), SocketRotation);
 						NewAttachment->AttachToComponent(AttachmentsSetup.MainResourceMesh,

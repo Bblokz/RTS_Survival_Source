@@ -24,6 +24,7 @@ void ARTSNetStateChannel::FeedRuntimeActors(const UWorld& World, const double No
 		return;
 	}
 	Watch->Update(NowSeconds);
+	M_HostWorldRecords.CollectPools(Watch->GetPools(), M_FrameHostSeconds, World.GetTimeSeconds());
 	const FRTSNetRuntimeActorLedger& Ledger = Watch->GetLedger();
 	if (not M_RuntimeActorFeed.GetIsBehind(Ledger) || M_HostWorldRecords.GetNumUnsent() >= MaxUnsentRecords)
 	{

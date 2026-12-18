@@ -2,6 +2,7 @@
 
 #include "RTSNetHostWorld.h"
 
+#include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
 #include "Engine/Engine.h"
 #include "Engine/Level.h"
 #include "Engine/ReplicatedState.h"
@@ -44,6 +45,7 @@ bool FRTSNetWorldRules::GetIsTakenAwayOnHostsWord(const AActor& Actor)
 		return false;
 	}
 	return Actor.GetIsReplicated() || Actor.ActorHasTag(FRTSNetHostDrivenCopy::GetTag())
+		|| Actor.ActorHasTag(FRTSNetPoolSlots::CrystalTag())
 		|| GetIsMapActorWhoseRemovalIsTold(Actor);
 }
 
@@ -184,7 +186,8 @@ bool FRTSNetHostPlainActors::GetIsEnabled()
 
 bool FRTSNetHostPlainActors::GetIsPlainActor(const AActor& Actor)
 {
-	return not Actor.IsNetStartupActor() && Actor.IsA(AHPActorObjectsMaster::StaticClass());
+	return not Actor.IsNetStartupActor() && Actor.IsA(AHPActorObjectsMaster::StaticClass())
+		&& not Actor.ActorHasTag(FRTSNetPoolSlots::CrystalTag());
 }
 
 bool FRTSNetHostPlainActors::TrySetUp(AActor& Actor)

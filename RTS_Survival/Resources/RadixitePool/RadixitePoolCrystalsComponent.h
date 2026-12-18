@@ -9,6 +9,7 @@
 #include "RadixitePoolCrystalsComponent.generated.h"
 
 class ACPPResourceMaster;
+struct FRTSNetPoolSlot;
 class UNiagaraSystem;
 class USoundBase;
 
@@ -98,6 +99,11 @@ class URadixitePoolCrystalsComponent : public UActorComponent
 public:
 	URadixitePoolCrystalsComponent();
 
+	/** @brief Catch up a locally constructed crystal without asking the client to decide when its spot clears.
+	 * @param Slot Latest reliable host snapshot.
+	 * @param HostSeconds Estimated match time at application.
+	 */
+	void ApplyHostSlot(const FRTSNetPoolSlot& Slot, double HostSeconds);
 	int32 GetSlotCount() const { return M_SlotStates.Num(); }
 	ACPPResourceMaster* GetCrystalInSlot(const int32 SlotIndex) const;
 	int32 GetRegrowthCount(const int32 SlotIndex) const;
@@ -135,7 +141,15 @@ private:
 
 	TArray<FRadixitePoolSlotState> M_SlotStates;
 
+	friend class FRTSNetPoolRollTest;
+	bool GetIsValidCrystalClass() const;
 	void BeginPlay_InitSlots();
+	void RememberBlockers(int32 SlotIndex);
+	void InitSlotLayout(const FTransform& OwnerTransform);
+	int32 GetCrystalSeed(int32 SlotIndex, int32 Generation) const;
+	FString M_PoolIdentity;
+	void NoteSlot(int32 SlotIndex, int32 Amount) const;
+	void RemoveCrystal(int32 SlotIndex);
 	FVector GetGroundedSlotLocation(const FVector& SlotLocation) const;
 	ACPPResourceMaster* SpawnCrystal(const int32 SlotIndex, const bool bIsRegrowth);
 	void BindCrystal(const int32 SlotIndex, ACPPResourceMaster& Crystal);

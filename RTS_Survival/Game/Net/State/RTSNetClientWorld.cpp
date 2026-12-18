@@ -3,6 +3,10 @@
 #include "RTSNetClientWorld.h"
 
 #include "Engine/AssetManager.h"
+#include "EngineUtils.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "RTS_Survival/Resources/RadixitePool/RadixitePoolCrystalsComponent.h"
 #include "Engine/Level.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -113,6 +117,11 @@ bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const in
 			LoadClassInUse(Record.Text);
 			continue;
 		}
+		if (Record.Kind == ERTSNetWorldRecordKind::PoolSlot)
+		{
+			QueuePoolSlot(Record);
+			continue;
+		}
 		if (Record.Kind == ERTSNetWorldRecordKind::RuntimeActor)
 		{
 			ReadRuntimeActorRecord(World, Record.Body);
@@ -128,7 +137,54 @@ bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const in
 
 void FRTSNetClientWorld::Tick(UWorld& World)
 {
+	ApplyPoolSlots(World);
 	M_RuntimeActors.Tick(World, World.GetTimeSeconds(), World.GetDeltaSeconds());
+}
+
+void FRTSNetClientWorld::QueuePoolSlot(const FRTSNetWorldRecord& Record)
+{
+	constexpr int32 MaxPendingSlots = 4096;
+	for (FRTSNetWorldRecord& Pending : M_PendingPoolSlots)
+	{
+		if (Pending.Slot.Index == Record.Slot.Index && Pending.Text == Record.Text
+			&& Pending.LevelPackage == Record.LevelPackage)
+		{
+			Pending = Record;
+			return;
+		}
+	}
+	if (M_PendingPoolSlots.Num() < MaxPendingSlots)
+	{
+		M_PendingPoolSlots.Add(Record);
+	}
+}
+
+void FRTSNetClientWorld::ApplyPoolSlots(UWorld& World)
+{
+	using namespace RTSNetClientWorldPrivate;
+	if (M_PendingPoolSlots.IsEmpty() || not FRTSNetRole::GetIsConnectedClient(&World))
+	{
+		return;
+	}
+	TActorIterator<ARTSNetStateChannel> Channel(&World);
+	if (not Channel || not Channel->GetHostClock().GetHasSample())
+	{
+		return;
+	}
+	const double HostSeconds = Channel->PeekHostTime(FPlatformTime::Seconds());
+	for (int32 Index = M_PendingPoolSlots.Num() - 1; Index >= 0; --Index)
+	{
+		const FRTSNetWorldRecord& Record = M_PendingPoolSlots[Index];
+		AActor* const Actor = FindActorOfLevel(FindLevelOfMap(World, Record.LevelPackage), Record.Text);
+		auto* const Pool = IsValid(Actor) ? Actor->FindComponentByClass<URadixitePoolCrystalsComponent>() : nullptr;
+		if (not IsValid(Pool) || Pool->GetSlotCount() == 0)
+		{
+			continue;
+		}
+		const FRTSNetPoolSlot Slot = Record.Slot;
+		M_PendingPoolSlots.RemoveAtSwap(Index);
+		Pool->ApplyHostSlot(Slot, HostSeconds);
+	}
 }
 
 void FRTSNetClientWorld::ReadRuntimeActorRecord(UWorld& World, const TArray<uint8>& Body)

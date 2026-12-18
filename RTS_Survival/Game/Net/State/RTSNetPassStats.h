@@ -231,4 +231,5 @@ struct FRTSNetHostCost
 	FRTSNetCostWindow ReadSquads;
 	// Deciding every unit that is due, ordering and sending the batches (both senders).
 	FRTSNetCostWindow SendPasses;
+	FRTSNetCostWindow Events;
 };

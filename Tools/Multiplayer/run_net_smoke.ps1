@@ -91,12 +91,16 @@ param(
 	[switch]$JoinerGameController,
 	# The host spawns and drives vehicles during the match; adds the four vehicle checks to what must pass.
 	[switch]$DriveVehicles,
+	# M2 ev_core
+	[switch]$DriveEvents,
+	[ValidateRange(1,60)][int]$EventsPerSecond = 20,
 	[switch]$DriveAircraft,
 	[switch]$NoAttachCase,
 	[switch]$DriveSquads,
 	[switch]$DriveTeamWeapon,
 	[switch]$DriveHideShow,
 	[switch]$DriveRemovals,
+	[switch]$DrivePools,
 	[switch]$DriveRuntimeActors,
 	[switch]$DrivePackUp,
 	[switch]$NoAsyncClassLoad,
@@ -215,6 +219,13 @@ function Get-ExtraFlags([string]$Text)
 	return @($Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { "-$_" })
 }
 
+# M2 ev_core begin. Reuse the vehicle drive without requiring its clean-line motion thresholds on loss10.
+if ($DriveEvents)
+{
+	$ExtraHostFlags = "NetSmokeDriveEvents,NetSmokeEventsPerSecond=$EventsPerSecond,NetSmokeDriveVehicles,NetSmokeNoAttachCase,$ExtraHostFlags"
+	$ExtraClientFlags = "NetSmokeDriveEvents,$ExtraClientFlags"
+}
+# M2 ev_core end
 $RequestedPort = Get-FreeUdpPort
 $SharedArguments = @('-game', '-unattended', '-nosound', '-nosplash', '-nop4', '-NoTimeouts', '-multihome=127.0.0.1',
 	'-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding', "-NetSmokeSeconds=$Seconds",
@@ -222,6 +233,7 @@ $SharedArguments = @('-game', '-unattended', '-nosound', '-nosplash', '-nop4', '
 
 # Both sides or neither: a host that marks the classes a bunch needs and a client that does not wait for them
 # (or the other way round) do not go together.
+if ($DrivePools) { $SharedArguments += '-NetSmokeDrivePools' }
 if ($NoAsyncClassLoad) { $SharedArguments += '-RTSNetNoAsyncClassLoad' }
 if ($NoClassRecords) { $SharedArguments += '-RTSNetNoClassRecords' }
 if ($NoEngineAsyncLoad) { $SharedArguments += '-RTSNetNoEngineAsyncLoad' }
@@ -346,7 +358,7 @@ $ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CL
 
 $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
 # The state channel checks need the lines of both sides: the comparison judges them, one line each.
-$StateCheckNames = @('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip',
+$StateCheckNames = @('state_pool_crystals', 'state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip',
 	'state_client_longest_frame_ms')
 # The drives stand on a site chosen over the whole map, with the host's camera on it (RTSNetSmokeDriveSite.h).
 if ($DriveVehicles -or $DriveSquads -or $DriveScale) { $StateCheckNames += 'state_drive_site' }
@@ -386,6 +398,11 @@ if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
 	$CompareOutput = @(& $Python.Source $Compare $OutDir)
 	$CompareOutput
 	$StateCheckLines = @($CompareOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
+	$PoolArguments = @($OutDir)
+	if ($DrivePools) { $PoolArguments += '--drive' }
+	$PoolOutput = @(& $Python.Source (Join-Path $PSScriptRoot 'compare_net_smoke_pools.py') @PoolArguments)
+	$PoolOutput
+	$StateCheckLines += @($PoolOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
 	$CompareRuntimeActors = Join-Path $PSScriptRoot 'compare_net_smoke_runtime_actors.py'
 	if ($DriveRuntimeActors -and (Test-Path $CompareRuntimeActors))
 	{
@@ -399,6 +416,20 @@ else
 	Write-Output "(no comparison: python or compare_net_smoke.py not found, or the host logged nothing)"
 }
 
+# M2 ev_core begin
+if ($DriveEvents)
+{
+	$StateCheckNames += 'ev_core'
+	if ($null -ne $Python)
+	{
+		$EventArgs = @($OutDir, '--rate', $EventsPerSecond)
+		if ($HostPkt -match 'Loss=[1-9]') { $EventArgs += '--loss' }
+		$EventOutput = @(& $Python.Source (Join-Path $PSScriptRoot 'compare_net_smoke_events.py') @EventArgs)
+		$EventOutput
+		$StateCheckLines += @($EventOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
+	}
+}
+# M2 ev_core end
 $Reasons = @()
 if ($null -eq $HostResult) { $Reasons += 'no_host_result_line' }
 else

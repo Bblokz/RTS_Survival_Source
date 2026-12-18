@@ -1,0 +1,190 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "RTSNetEventSender.h"
+
+bool FRTSNetEventSender::Add(FRTSNetEvent Event)
+{
+	if (bM_Reset || Event.Priority() == ERTSNetPriority::State || not FRTSNetEventWire::Valid(Event))
+	{
+		return false;
+	}
+	if (Event.IsAssured() && M_Assured >= MaxWaiting)
+	{
+		bM_Reset = true;
+		return false;
+	}
+	if (not Event.IsAssured() && M_Pending.Num() - M_Assured >= MaxWaiting)
+	{
+		return false;
+	}
+	FPending& Pending = M_Pending.AddDefaulted_GetRef();
+	if (Event.IsAssured())
+	{
+		++M_Assured;
+		Pending.Serial = M_NextSerial++;
+		Event.Sequence = uint16(Pending.Serial);
+	}
+	Pending.Event = Event;
+	return true;
+}
+
+void FRTSNetEventSender::BeginFrame(const FRTSNetEventFrame& Frame)
+{
+	M_Frame = Frame;
+	M_Frame.Copies = FMath::Clamp(Frame.Copies, 1, 3);
+	M_Staged.Reset();
+	M_Assured = 0;
+	M_FirstSerial = M_NextSerial;
+	M_Pending.RemoveAll([this](const FPending& Pending)
+	{
+		const FRTSNetEvent& Event = Pending.Event;
+		if (Pending.bAcked && (not Event.IsAssured() || Pending.Sends >= M_Frame.Copies))
+		{
+			return true;
+		}
+		const uint32 Lifetime = Event.LifetimeMs();
+		const bool bOldSlot = not Event.IsAssured() && Event.Address.Kind == ERTSNetAddressKind::Soldier
+			&& Event.Generation != M_Frame.Generation;
+		if (bOldSlot || (Lifetime && M_Frame.StampMs - Event.StampMs > Lifetime))
+		{
+			++Stats.Expired;
+			return true;
+		}
+		if (Event.IsAssured() && M_Assured++ == 0)
+		{
+			M_FirstSerial = Pending.Serial;
+		}
+		return false;
+	});
+}
+
+bool FRTSNetEventSender::Due(const FPending& Pending) const
+{
+	// An unacked hole must never age out of the client's sequence window.
+	if (Pending.Event.IsAssured() && Pending.Serial - M_FirstSerial >= Window)
+	{
+		return false;
+	}
+	if (Pending.Sends == 0)
+	{
+		return true;
+	}
+	return Pending.Event.IsAssured() && Pending.LastFrame != M_Frame.Frame
+		&& (Pending.Sends < M_Frame.Copies
+			|| (not Pending.bAcked && M_Frame.StampMs - Pending.LastStamp >= M_Frame.ResendMs));
+}
+
+bool FRTSNetEventSender::Stage(const ERTSNetPriority Priority, FRTSNetMoveBatchWriter& Writer)
+{
+	M_Staged.Reset();
+	uint8 Bytes[FRTSNetEventWire::MaxEntryBytes];
+	for (int32 Index = 0; Index < M_Pending.Num(); ++Index)
+	{
+		const FPending& Pending = M_Pending[Index];
+		if (Pending.Event.Priority() != Priority || not Due(Pending))
+		{
+			continue;
+		}
+		const int32 Size = FRTSNetEventWire::Write(Pending.Event, M_Frame.StampMs, Bytes);
+		if (not Writer.TryAppendEntry(Bytes, Size))
+		{
+			break;
+		}
+		M_Staged.Add(FStaged{Index, Size});
+		if (Pending.Event.IsAssured() && M_Staged.Num() == MaxSequences)
+		{
+			break;
+		}
+	}
+	return not M_Staged.IsEmpty();
+}
+
+void FRTSNetEventSender::Commit(const uint16 BatchNumber)
+{
+	FBatch& Batch = M_Ring[BatchNumber % FRTSNetSentBatchRing::Capacity];
+	Batch.Number = BatchNumber;
+	Batch.Count = 0;
+	for (const FStaged& Staged : M_Staged)
+	{
+		FPending& Pending = M_Pending[Staged.Index];
+		Pending.LastStamp = M_Frame.StampMs;
+		Pending.LastFrame = M_Frame.Frame;
+		Stats.Bytes[uint8(Pending.Event.Type)] += Staged.Bytes;
+		Stats.Resends += Pending.Sends >= M_Frame.Copies ? 1 : 0;
+		++Pending.Sends;
+		if (Pending.Event.IsAssured())
+		{
+			Batch.Serials[Batch.Count++] = Pending.Serial;
+			continue;
+		}
+		Pending.bAcked = true;
+	}
+	M_Staged.Reset();
+}
+
+void FRTSNetEventSender::ReleaseBatchSlot(const uint16 Number)
+{
+	M_Ring[Number % FRTSNetSentBatchRing::Capacity].Count = 0;
+}
+
+void FRTSNetEventSender::Ack(const FBatch& Batch)
+{
+	if (Batch.Count == 0)
+	{
+		return;
+	}
+	int32 Index = 0;
+	for (FPending& Pending : M_Pending)
+	{
+		if (not Pending.Event.IsAssured())
+		{
+			continue;
+		}
+		while (Index < Batch.Count && int32(Pending.Serial - Batch.Serials[Index]) > 0)
+		{
+			++Index;
+		}
+		if (Index == Batch.Count)
+		{
+			break;
+		}
+		Pending.bAcked |= Pending.Serial == Batch.Serials[Index];
+	}
+}
+
+void FRTSNetEventSender::NoteBatchesAcked(const FRTSNetAckedBatches& Acked)
+{
+	for (int32 Index = 0; Index < FMath::Min(Acked.Num, Acked.MaxBatches); ++Index)
+	{
+		const uint16 Number = Acked.BatchNumbers[Index];
+		FBatch& Batch = M_Ring[Number % FRTSNetSentBatchRing::Capacity];
+		if (Batch.Number == Number)
+		{
+			Ack(Batch);
+			Batch.Count = 0;
+		}
+	}
+}
+
+bool FRTSNetEventSender::NeedsReset() const
+{
+	return bM_Reset;
+}
+
+int32 FRTSNetEventSender::Waiting() const
+{
+	return M_Assured;
+}
+
+void FRTSNetEventSender::Reset()
+{
+	M_Pending.Reset();
+	M_Staged.Reset();
+	M_Assured = 0;
+	bM_Reset = false;
+	++Stats.Resets;
+	for (FBatch& Batch : M_Ring)
+	{
+		Batch.Count = 0;
+	}
+}

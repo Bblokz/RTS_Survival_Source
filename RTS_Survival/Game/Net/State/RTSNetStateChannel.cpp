@@ -75,6 +75,7 @@ FRTSNetWireSetup ARTSNetStateChannel::GetWireSetup() const
 void ARTSNetStateChannel::BeginPlay()
 {
 	Super::BeginPlay();
+	BeginPlay_InitEvents();
 	const UWorld* const World = GetWorld();
 	const bool bIsHostOfMatch = FRTSNetRole::GetIsNetworkedMatch(World) && not FRTSNetRole::GetIsConnectedClient(World);
 	if (not bIsHostOfMatch)
@@ -118,7 +119,7 @@ void ARTSNetStateChannel::ServerReportWireMismatch_Implementation(const uint8 Cl
 	bM_HasWireMismatch = true;
 	UE_LOG(LogRTSNetStateChannel, Error,
 	       TEXT("A client cannot read this host's state stream and is sent none of it: client protocol %d, host "
-		       "protocol %d, the client's verdict %d (1 = another protocol, 2 = no position grid)."),
+		       "protocol %d, the client's verdict %d (1 = another protocol, 2 = no position grid, 3 = unknown event)."),
 	       static_cast<int32>(ClientProtocolVersion), static_cast<int32>(FRTSNetWireSetup::CurrentProtocolVersion),
 	       static_cast<int32>(Verdict));
 }
@@ -184,6 +185,10 @@ void ARTSNetStateChannel::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		DropClientView();
 	}
+	if (auto* const Events = FRTSNetHostEvents::Find(World))
+	{
+		Events->Detach(*this);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -237,9 +242,13 @@ void ARTSNetStateChannel::Tick_ClientSide()
 		M_HostClock.SetInterpolationDelay(M_RenderDelay.GetWantedDelaySeconds());
 	}
 	M_RenderDelay.NoteFrame(LocalNowSeconds);
-	M_ClientUnits.Tick(*World, M_HostClock, LocalNowSeconds);
+	M_ClientUnits.Tick(*World, M_HostClock, LocalNowSeconds, M_ClientEvents.Pending() > 0);
 	M_ClientSquads.Tick(*World, M_HostClock, LocalNowSeconds);
 	M_ClientWorld.Tick(*World);
+	if (bM_EventsEnabled && FRTSNetRole::GetIsConnectedClient(World))
+	{
+		DrawEvents(false);
+	}
 	SendViewIfDue(LocalNowSeconds);
 	// One acknowledgement for all the batches this frame took in; a frame without a batch sends none.
 	if (M_AckReceiver.GetNumUnreported() > 0)
@@ -340,19 +349,24 @@ void ARTSNetStateChannel::RunMovePass(UNetConnection& Connection, const double N
 	// whose slot was never sent have no movement to send at all. A soldier's movement still starts in the frame
 	// after its slot went out: the squads were read above.
 	const bool bRosterWaits = M_HostSquads.GetRoster().GetHasUnsent();
-	const int32 NumRosterSentFirst = bRosterWaits ? SendRosterIfDue(Connection, RosterMessagesBeforeMovement) : 0;
+	const int32 NumRosterSentFirst = bRosterWaits ? SendRosterIfDue(Connection, bM_EventsEnabled ? MaxRosterMessagesPerFrame : RosterMessagesBeforeMovement) : 0;
 	const double RosterSendBytes = static_cast<double>(FRTSNetRosterWire::MaxMessageBytes + AssumedRpcOverheadBytes);
 	// The budget does not hold one roster message yet: movement leaves it alone for this frame so that it does.
 	const bool bMovementWaitsForRoster = bRosterWaits && NumRosterSentFirst == 0
 		&& M_SendBudget.GetAvailableBytes() < RosterSendBytes;
 	M_Stats.MovePassesHeldForRoster += bMovementWaitsForRoster ? 1 : 0;
 	// World records that found no room go first too: they have no other way past a budget movement uses up.
-	const bool bWorldWaits = bM_WorldRecordsWereHeld && M_HostWorldRecords.GetHasUnsent();
+	const bool bWorldWaits = (bM_EventsEnabled || bM_WorldRecordsWereHeld) && M_HostWorldRecords.GetHasUnsent();
 	const bool bWorldSentFirst = bWorldWaits && SendWorldRecordsIfDue(Connection);
 	const double WorldSendBytes = static_cast<double>(FRTSNetWorldRecordWire::MaxMessageBytes + AssumedRpcOverheadBytes);
 	const bool bMovementWaitsForWorld = bWorldWaits && not bWorldSentFirst
 		&& M_SendBudget.GetAvailableBytes() < WorldSendBytes;
 	M_Stats.MovePassesHeldForWorld += bMovementWaitsForWorld ? 1 : 0;
+	if (bM_EventsEnabled && FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		RunEventPasses(Connection, NowSeconds, not bMovementWaitsForRoster && not bMovementWaitsForWorld);
+		return;
+	}
 	if (not bMovementWaitsForRoster && not bMovementWaitsForWorld)
 	{
 		const double PassesStartSeconds = FPlatformTime::Seconds();
@@ -518,6 +532,11 @@ bool ARTSNetStateChannel::TrySendBatch(UNetConnection& Connection, const ERTSNet
 	// Both private rings expire with the shared ring, even if a sender is silent through a number wrap.
 	M_MoveSender.ReleaseBatchSlot(BatchNumber);
 	M_SoldierSender.ReleaseBatchSlot(BatchNumber);
+	if (bM_EventsEnabled)
+	{
+		M_EventSender.ReleaseBatchSlot(BatchNumber);
+		M_StateSender.ReleaseBatchSlot(BatchNumber);
+	}
 	M_HeartbeatSchedule.NoteSent(NowSeconds);
 	M_Stats.BytesSent += Payload.Num();
 	ClientReceiveState(Payload);
@@ -589,6 +608,11 @@ void ARTSNetStateChannel::ClientReceiveState_Implementation(const TArray<uint8>&
 		return;
 	}
 	// A batch of a kind this build does not know (ERTSNetBatchEntryKind::AircraftAttitude) is passed over.
+	if (not ReadEvents(Header, MakeArrayView(EntryBytes, NumEntryBytes)))
+	{
+		++M_Stats.BatchesRefused;
+		return;
+	}
 	M_AckReceiver.NoteBatchReceived(Header.BatchNumber);
 	// The acknowledgement goes out once per frame, from the tick: the engine sends what a frame wrote when the
 	// frame ends, so a message per batch reached the host no sooner and cost a message each. Only a frame that
@@ -641,6 +665,11 @@ void ARTSNetStateChannel::OnBatchesAcked(const FRTSNetAckedBatches& NewlyAcked, 
 	M_MoveSender.NoteBatchesAcked(NewlyAcked, NowSeconds - M_HostClockStartSeconds);
 	// Each sender only finds the batches it sent itself under their numbers.
 	M_SoldierSender.NoteBatchesAcked(NewlyAcked, NowSeconds - M_HostClockStartSeconds);
+	if (bM_EventsEnabled)
+	{
+		M_EventSender.NoteBatchesAcked(NewlyAcked);
+		M_StateSender.NoteBatchesAcked(NewlyAcked);
+	}
 }
 
 double ARTSNetStateChannel::PeekHostTime(const double LocalNowSeconds) const

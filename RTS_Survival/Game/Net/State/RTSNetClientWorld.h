@@ -84,6 +84,10 @@ public:
 	int32 GetNumWaitingMapActors() const { return M_WaitingMapActors.Num(); }
 
 private:
+	void QueuePoolSlot(const FRTSNetWorldRecord& Record);
+	void ApplyPoolSlots(UWorld& World);
+	TArray<FRTSNetWorldRecord> M_PendingPoolSlots;
+
 	void LoadClassInUse(const FString& ClassPath);
 	void RemoveMapActor(UWorld& World, const FRTSNetMapActorKey& Key);
 	/** @return Found when this world holds a copy of that level and name, whatever became of it. */

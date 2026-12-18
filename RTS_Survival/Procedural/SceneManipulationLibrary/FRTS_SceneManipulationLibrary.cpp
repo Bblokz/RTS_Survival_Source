@@ -1,8 +1,20 @@
 ﻿#include "FRTS_SceneManipulationLibrary.h"
 
 #include "Components/DecalComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Resources/Resource.h"
+#include "RTS_Survival/Resources/RadixitePool/RadixitePoolRolls.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Resources/ResourceSceneSetup/ResourceSceneSetup.h"
+
+namespace RTSScenePoolPrivate
+{
+	const FRandomStream* FindStream(const USceneComponent& Component)
+	{
+		const auto* const Owner = Cast<ACPPResourceMaster>(Component.GetOwner());
+		return IsValid(Owner) ? Owner->GetPoolStream() : nullptr;
+	}
+}
 
 float FRTS_SceneManipulationLibrary::SetCompRandomRotation(const float MinRotXY, const float MaxRotXY,
                                                          const float MinRotZ, const float MaxRotZ, USceneComponent* Component)
@@ -12,8 +24,9 @@ float FRTS_SceneManipulationLibrary::SetCompRandomRotation(const float MinRotXY,
 	{
 		return 0;
 	}
-	const float RandomRotXY = UKismetMathLibrary::RandomFloatInRange(MinRotXY, MaxRotXY);
-	const float RandomRotZ = UKismetMathLibrary::RandomFloatInRange(MinRotZ, MaxRotZ);
+	const FRandomStream* const Stream = RTSScenePoolPrivate::FindStream(*Component);
+	const float RandomRotXY = Stream ? Stream->FRandRange(MinRotXY, MaxRotXY) : UKismetMathLibrary::RandomFloatInRange(MinRotXY, MaxRotXY);
+	const float RandomRotZ = Stream ? Stream->FRandRange(MinRotZ, MaxRotZ) : UKismetMathLibrary::RandomFloatInRange(MinRotZ, MaxRotZ);
 	// Add to current rotation:
 	FRotator NewRotation = Component->GetRelativeRotation();
 	NewRotation.Yaw += RandomRotZ;
@@ -32,7 +45,8 @@ float FRTS_SceneManipulationLibrary::SetCompRandomScale(const float MinScale, co
 	}
 
 	// Random scale
-	const float RandomScale = UKismetMathLibrary::RandomFloatInRange(MinScale, MaxScale);
+	const FRandomStream* const Stream = RTSScenePoolPrivate::FindStream(*Component);
+	const float RandomScale = Stream ? Stream->FRandRange(MinScale, MaxScale) : UKismetMathLibrary::RandomFloatInRange(MinScale, MaxScale);
 	Component->SetWorldScale3D(FVector(RandomScale));
 	return RandomScale;
 }
@@ -159,7 +173,8 @@ TArray<int32> FRTS_SceneManipulationLibrary::SetRandomStaticMesh(const TArray<FW
 			continue;
 		}
 		// Pick weighted index depending on probability distribution construction from the provided weights. 
-		int32 MeshIndex = PickWeightedIndex(Weights);
+		const FRandomStream* const Stream = RTSScenePoolPrivate::FindStream(*EachComp);
+		const int32 MeshIndex = Stream ? FRadixitePoolRolls::PickMesh(Weights, *Stream) : PickWeightedIndex(Weights);
 		if (MeshIndex == -1)
 		{
 			ChosenIndices.Add(-1);

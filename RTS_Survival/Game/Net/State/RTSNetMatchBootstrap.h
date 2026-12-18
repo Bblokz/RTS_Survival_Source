@@ -7,6 +7,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostRuntimeActors.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTSNetMatchBootstrap.generated.h"
 
 class UNetDriver;
@@ -31,6 +32,10 @@ class URTSNetMatchBootstrap : public UGameInstanceSubsystem
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	FRTSNetHostEvents& GetHostEvents()
+	{
+		return M_HostEvents;
+	}
 	virtual void Deinitialize() override;
 
 	/**
@@ -109,6 +114,7 @@ private:
 	FDelegateHandle M_ActorSpawnedHandle;
 	// Host only, and only fed while a world is watched: never touched in a standalone game.
 	FRTSNetHostRuntimeActors M_RuntimeActors;
+	FRTSNetHostEvents M_HostEvents;
 	TArray<FString> M_RemovedMapSquadNames;
 	TArray<FRTSNetMapActorKey> M_RemovedMapActorKeys;
 	int32 M_NumRemovalsNotToldForLevel = 0;

@@ -67,7 +67,7 @@ public:
 	 * @brief Once per frame, before anything is drawn: finds actors, keeps them puppets and moves them.
 	 * Asks the clock for the render time, which only the drawing code may do; not before a unit is held.
 	 */
-	void Tick(UWorld& World, FRTSHostClockEstimate& HostClock, double NowLocalSeconds);
+	void Tick(UWorld& World, FRTSHostClockEstimate& HostClock, double NowLocalSeconds, bool bHasEvents = false);
 
 	/** @return Whether a frame was drawn yet, and the host time it was drawn at. */
 	bool GetHasRenderTime() const { return bM_HasRenderTime; }

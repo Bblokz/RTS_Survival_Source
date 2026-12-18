@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetSmokeVehicleDrive.h"
+#include "RTSNetSmokeEventLines.h"
 
 #if RTS_WITH_MAP_TESTS
 
@@ -591,6 +592,10 @@ namespace RTSNetSmokeVehicleDrivePrivate
 				continue;
 			}
 			const uint64 NetId = RTSNetSmoke::GetNetIdOfActor(World, *Actor);
+			if (Vehicle.Lane == ELane::Near && NetId > 1)
+			{
+				FRTSNetSmokeEventLines::Track(World, NetId);
+			}
 			const FVector Location = Actor->GetActorLocation();
 			const float ViewDistance = bHasViewLocation ? static_cast<float>(FVector::Dist(Location, ViewLocation)) : -1.f;
 			const bool bGaveUpOnNetId = NowSeconds - Vehicle.SpawnedSeconds >= NetIdWaitSeconds;

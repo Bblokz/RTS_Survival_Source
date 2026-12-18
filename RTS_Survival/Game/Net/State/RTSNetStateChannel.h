@@ -22,6 +22,9 @@
 #include "RTS_Survival/Game/Net/State/RTSNetViewReport.h"
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
 #include "RTS_Survival/Game/Net/Keyframes/RTSHostClockEstimate.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
 #include "RTSNetStateChannel.generated.h"
 
 class UNetConnection;
@@ -191,7 +194,54 @@ public:
 	const FRTSNetClientWorld& GetClientWorld() const { return M_ClientWorld; }
 	const FRTSNetRuntimeActorFeed& GetRuntimeActorFeed() const { return M_RuntimeActorFeed; }
 
+	FRTSNetAddress EventAddress(const AActor& Actor) const;
+	/**
+	 * @brief Capture the address before a roster change can give the slot to someone else.
+	 * @param Event Packed data from the gameplay hook.
+	 * @param Actor Optional primary address.
+	 * @param Sound Source and aim for audible range.
+	 * @param OwnerIndex Nonzero restricts delivery to this player.
+	 */
+	void CollectEvent(FRTSNetEvent Event, const AActor* Actor, const FRTSNetAudibility& Sound, uint8 OwnerIndex);
+	const FRTSNetEventStats& GetEventStats() const
+	{
+		return M_EventSender.Stats;
+	}
+
 private:
+	UFUNCTION(Client, Reliable)
+	void ClientResetEvents();
+	void ClientResetEvents_Implementation();
+
+	UFUNCTION(Server, Reliable)
+	void ServerEventsReset();
+	void ServerEventsReset_Implementation();
+
+	friend struct FRTSNetEventPlayArgs;
+	void BeginPlay_InitEvents();
+	void TryResetEvents(UNetConnection& Connection);
+	void RunEventPasses(UNetConnection& Connection, double NowSeconds, bool bHasRoom);
+	bool SendEventBatches(UNetConnection& Connection, ERTSNetPriority Priority, ERTSNetBatchEntryKind Kind);
+	bool SendPresentationStates(UNetConnection& Connection);
+	bool ReadEvents(const FRTSNetBatchHeader& Header, TConstArrayView<uint8> Bytes);
+	void DrawEvents(bool bReset);
+	FRTSNetEventTarget ResolveEvent(const FRTSNetEvent& Event) const;
+	void PlayEvent(const FRTSNetEvent& Event, AActor* Target, float Late, bool bEndOnly);
+	AActor* ResolveSoldier(const FRTSNetEvent& Event, bool& bExpected) const;
+	FRTSNetEventSender M_EventSender;
+	FRTSNetStateSender M_StateSender;
+	FRTSNetEventFrame M_EventFrame;
+	FRTSNetEventFilter M_EventFilter;
+	FRTSNetClientEvents M_ClientEvents;
+	FRTSNetSmokeEventLines M_EventSmoke;
+	TArray<FRTSNetEvent> M_Collected;
+	uint64 M_LastEventFrame = MAX_uint64;
+	uint8 M_UnknownEventBatches = 0;
+	uint8 M_EventEpoch = 0;
+	bool bM_HasEventEpoch = false;
+	bool bM_EventsEnabled = false;
+	bool bM_WaitsForEventReset = false;
+
 	/** One batch from the host: header, then entries. Unreliable: a batch that is lost is not sent again. */
 	UFUNCTION(Client, Unreliable)
 	void ClientReceiveState(const TArray<uint8>& Payload);

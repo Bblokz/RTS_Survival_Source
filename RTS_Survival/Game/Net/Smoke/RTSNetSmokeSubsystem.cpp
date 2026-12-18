@@ -25,6 +25,7 @@
 #include "RTSNetSmokeRuntimeDrive.h"
 #include "RTSNetSmokeRuntimeActorsDrive.h"
 #include "RTSNetSmokeScaleDrive.h"
+#include "RTSNetSmokePools.h"
 #include "RTSNetSmokeSquadDrive.h"
 #include "RTSNetSmokeVehicleDrive.h"
 #include "RTSNetSmokeWorldReader.h"
@@ -528,6 +529,7 @@ void URTSNetSmokeSubsystem::TickRunning()
 	using namespace RTSNetSmokePrivate;
 	const double NowSeconds = FPlatformTime::Seconds();
 	TickShots(NowSeconds);
+	RTSNetSmoke::TickPools(GetWorld(), bM_IsHost, NowSeconds);
 	RTSNetSmoke::TickVehicleDrive(GetWorld(), bM_IsHost, NowSeconds);
 	RTSNetSmoke::TickSquadDrive(GetWorld(), bM_IsHost, NowSeconds);
 	RTSNetSmoke::TickRuntimeDrive(GetWorld(), bM_IsHost, NowSeconds);
