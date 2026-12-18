@@ -263,9 +263,11 @@ def judge_removed_actors_gone(removals, host_units, client_units, client_world_l
     """What the host's removal drive took out is gone on the client, and nothing else of the map is."""
     removed = [row for row in removals if 'removed' in row and row.get('key')]
     failed = [row for row in removals if 'failed' in row]
-    if failed or not removed:
-        return False, ('the host removed nothing: '
-                       + (' '.join(f'{row.get("what")}:{row.get("reason")}' for row in failed) or 'no REMOVAL line'))
+    if failed:
+        reasons = ' '.join(f'{row.get("what")}:{row.get("reason")}' for row in failed)
+        return False, f'removed={len(removed)} failed={reasons}'
+    if not removed:
+        return False, 'the host logged no REMOVAL removed line with a key'
     told = first_times_by_key(removals, 'told')
     client_removed = first_times_by_key(client_removals, 'client_removed')
     judged = [judge_one_removal(row, told, client_removed, host_units, client_units) for row in removed]

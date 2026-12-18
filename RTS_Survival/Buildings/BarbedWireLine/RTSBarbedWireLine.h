@@ -14,6 +14,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
+struct FRTSNetLinePiece;
 
 UENUM()
 enum class EBarbedWirePieceState : uint8
@@ -204,6 +205,17 @@ public:
 	/** @brief Collects the ends of standing or coming pieces of this line that no other piece of this line continues from. */
 	void GetOpenEndsWithinLine(TArray<FVector>& OutOpenEnds) const;
 
+	// ----------------------------- Networked match: the copy a client shows (RTSBarbedWireLineNetCopy.cpp) ------
+	/** @brief Host: the pieces as a client's copy has to show them. Reads only. */
+	void NetCopy_ReadPieces(TArray<FRTSNetLinePiece>& OutPieces) const;
+	/**
+	 * @brief Client, on a host-driven copy only: shows the pieces that are planned or rising. A finished piece
+	 * is an actor of its own that the host tells of by itself; the copy never makes one and never pays.
+	 */
+	void NetCopy_ShowPieces(const TArray<FRTSNetLinePiece>& Pieces, int32 OwningPlayer);
+	/** @brief Client copy: lets the piece that is being built rise. @return Whether a piece is still rising. */
+	bool NetCopy_Advance(float DeltaSeconds);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -302,6 +314,9 @@ private:
 	// Local offset from a span's centre to where the piece actor stands, so the mesh's footprint is centred on the
 	// span; read once from the mesh bounds (bCentrePieceMeshOnSpan).
 	TOptional<FVector> M_PieceMeshCentreOffset;
+
+	// Client copy only: seconds the rise of each piece takes, as the host told. Empty everywhere else.
+	TArray<float> M_NetCopyRiseSeconds;
 
 	int32 M_OwningPlayer = INDEX_NONE;
 	float M_TimeUntilRetry = 0.0f;

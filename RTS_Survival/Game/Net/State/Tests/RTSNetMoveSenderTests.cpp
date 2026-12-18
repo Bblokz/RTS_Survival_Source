@@ -9,166 +9,7 @@
 
 #include "Misc/AutomationTest.h"
 #include <limits>
-#include "RTS_Survival/Game/Net/State/RTSNetMoveBatch.h"
-#include "RTS_Survival/Game/Net/State/RTSNetMoveSender.h"
-
-namespace RTSNetMoveSenderTestsPrivate
-{
-	constexpr uint64 FirstUnitId = 1000;
-	// One keyframe (99 bits) behind a two-byte id, and how many of those a batch of 900 bytes holds after its
-	// header of 9 (Tools/Multiplayer/move_entry_model.py).
-	constexpr int32 StandingEntryBytes = 15;
-	constexpr int32 StandingEntriesPerBatch = 59;
-	// 200 standing units: three full batches and one with the rest.
-	constexpr int32 FullBatchesOf200 = 3;
-	constexpr int32 LastBatchEntriesOf200 = 200 - FullBatchesOf200 * StandingEntriesPerBatch;
-	static_assert(LastBatchEntriesOf200 == 23, "The tests below count on this split");
-	constexpr double FrameSeconds = 0.016;
-
-	FRTSNetUnitId MakeId(const uint64 Value)
-	{
-		FRTSNetUnitId UnitId;
-		UnitId.Value = Value;
-		return UnitId;
-	}
-
-	struct FSentEntryRead
-	{
-		FRTSNetUnitId UnitId;
-		FRTSMovePrediction Prediction;
-		int32 BatchIndex = 0;
-	};
-
-	/** Takes the batches of a pass through the real batch writer; the test says how many sends it allows. */
-	struct FRecordingSink : IRTSNetMoveBatchSink
-	{
-		FRTSNetMoveBatchWriter Writer;
-		TArray<TArray<uint8>> SentPayloads;
-		TArray<uint16> SentNumbers;
-		uint16 NextBatchNumber = 0;
-		// Sends still allowed; negative for no limit.
-		int32 NumSendsAllowed = -1;
-		int32 NumRefused = 0;
-
-		virtual void BeginMoveBatch(const uint32 HostStampMs) override
-		{
-			Writer.Begin(0, HostStampMs, NextBatchNumber, ERTSNetBatchEntryKind::MovePrediction);
-		}
-
-		virtual bool TryAppendMoveEntry(const uint8* EntryBytes, const int32 NumEntryBytes) override
-		{
-			return Writer.TryAppendEntry(EntryBytes, NumEntryBytes);
-		}
-
-		virtual bool TrySendMoveBatch(uint16& OutBatchNumber) override
-		{
-			if (NumSendsAllowed == 0)
-			{
-				++NumRefused;
-				return false;
-			}
-			NumSendsAllowed -= NumSendsAllowed > 0 ? 1 : 0;
-			SentPayloads.Add(Writer.GetPayload());
-			SentNumbers.Add(NextBatchNumber);
-			OutBatchNumber = NextBatchNumber;
-			++NextBatchNumber;
-			return true;
-		}
-
-		/** @return Every entry of every batch sent from FirstBatchIndex on, read as a client reads them. */
-		TArray<FSentEntryRead> ReadEntries(FAutomationTestBase& Test, const FRTSWirePositionGrid& Grid,
-		                                   const int32 FirstBatchIndex = 0) const
-		{
-			TArray<FSentEntryRead> Entries;
-			for (int32 BatchIndex = FirstBatchIndex; BatchIndex < SentPayloads.Num(); ++BatchIndex)
-			{
-				const TArray<uint8>& Payload = SentPayloads[BatchIndex];
-				FRTSNetBatchHeader Header;
-				const uint8* EntryBytes = nullptr;
-				int32 NumEntryBytes = 0;
-				if (Payload.Num() > FRTSNetMoveBatch::MaxBatchBytes
-					|| not FRTSNetMoveBatchReader::TryRead(Payload.GetData(), Payload.Num(), Header, EntryBytes, NumEntryBytes))
-				{
-					Test.AddError(FString::Printf(TEXT("batch %d of %d bytes cannot be read"), BatchIndex, Payload.Num()));
-					continue;
-				}
-				int32 Offset = 0;
-				for (int32 EntryIndex = 0; EntryIndex < Header.EntryCount; ++EntryIndex)
-				{
-					FSentEntryRead Entry;
-					Entry.BatchIndex = BatchIndex;
-					int32 NumBytesRead = 0;
-					if (not FRTSNetMoveEntry::TryRead(EntryBytes + Offset, NumEntryBytes - Offset, Grid, Header.HostStampMs,
-					                                  Entry.UnitId, Entry.Prediction, NumBytesRead))
-					{
-						Test.AddError(FString::Printf(TEXT("entry %d of batch %d cannot be read"), EntryIndex, BatchIndex));
-						break;
-					}
-					Offset += NumBytesRead;
-					Entries.Add(Entry);
-				}
-				if (Offset != NumEntryBytes)
-				{
-					Test.AddError(FString::Printf(TEXT("batch %d has %d bytes after its entries"), BatchIndex,
-					                              NumEntryBytes - Offset));
-				}
-			}
-			return Entries;
-		}
-	};
-
-	/** A sender with units in a row along Y, 500 cm apart, that the test moves and passes over. */
-	struct FSenderBench
-	{
-		FRTSNetMoveSender Sender;
-		FRecordingSink Sink;
-		FRTSWirePositionGrid Grid;
-		TArray<FRTSUnitMoveState> States;
-		double NowSeconds = 10.0;
-
-		explicit FSenderBench(const int32 NumUnits)
-		{
-			const FRTSNetWireSetup Setup;
-			Setup.MakeGrid(Grid);
-			Sender.SetWireGrid(Grid);
-			for (int32 Index = 0; Index < NumUnits; ++Index)
-			{
-				Sender.AddUnit(MakeId(FirstUnitId + Index), 0.0);
-				FRTSUnitMoveState& State = States.AddDefaulted_GetRef();
-				State.Position = FVector(0.0, 500.0 * Index, 100.0);
-				State.YawDegrees = 90.f;
-			}
-		}
-
-		/** @param NumSendsAllowed Batches the transport takes in this pass; negative for all. */
-		void RunPass(const int32 NumSendsAllowed = -1)
-		{
-			Sink.NumSendsAllowed = NumSendsAllowed;
-			Sender.BeginFrame();
-			for (int32 Index = 0; Index < States.Num(); ++Index)
-			{
-				States[Index].TimeSeconds = NowSeconds;
-				Sender.SetUnitState(MakeId(FirstUnitId + Index), States[Index]);
-			}
-			Sender.RunPass(NowSeconds, Sink);
-		}
-
-		const FRTSMoveSendRecord& GetRecord(const int32 Index) const
-		{
-			return *Sender.FindRecord(MakeId(FirstUnitId + Index));
-		}
-	};
-
-	FRTSNetAckedBatches MakeAcked(const TArray<int32>& BatchNumbers)
-	{
-		FRTSNetAckedBatches Acked;
-		for (const int32 BatchNumber : BatchNumbers)
-		{
-			Acked.BatchNumbers[Acked.Num++] = static_cast<uint16>(BatchNumber);
-		}
-		return Acked;
-	}
-}
+#include "RTSNetMoveSenderTestBench.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetMoveSenderBatchFillingTest, "RTS.Net.State.MoveSender.BatchFilling",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -589,6 +430,181 @@ bool FRTSNetMoveSenderPauseTest::RunTest(const FString& Parameters)
 	const double SlowCm = Slow.Keyframes[Slow.NumKeyframes - 1].Position.X - Slow.Keyframes[0].Position.X;
 	TestTrue(TEXT("half speed predicts half the ground"),
 	         SlowSeconds > 1.0 && FMath::Abs(SlowCm - SpeedCmPerSecond * 0.5 * SlowSeconds) <= 4.0);
+	return true;
+}
+
+namespace RTSNetMoveSenderTestsPrivate
+{
+	// STRACK samples the pose and 3D speed about every 100 ms. These are plausible intervening
+	// reads, not a capture of individual physics steps. Use the full speed horizontally to stress
+	// the drive check and infer yaw rate from consecutive poses to exercise the pivot check too.
+	struct FRockingRead
+	{
+		double TravelCm;
+		double HeightCm;
+		float YawDegrees;
+		double Speed;
+	};
+
+	void CheckStandingImpulse(FAutomationTestBase& Test, const TCHAR* Name, const TConstArrayView<FRockingRead> Reads)
+	{
+		constexpr double ReadSeconds = 0.020;
+		FSenderBench Bench(1);
+		FRTSUnitMoveState& State = Bench.States[0];
+		State.MaxTurnRateDegreesPerSecond = 45.f;
+		State.bHasYawRate = true;
+		Bench.RunPass();
+		Bench.Sender.NoteBatchesAcked(MakeAcked({0}), Bench.NowSeconds);
+		const FVector Start = State.Position;
+		const float StartYaw = State.YawDegrees;
+		for (const FRockingRead& Read : Reads)
+		{
+			Bench.NowSeconds += ReadSeconds;
+			State.Position = Start + FVector(Read.TravelCm, 0.0, Read.HeightCm);
+			State.Velocity.X = Read.Speed;
+			const float NextYaw = StartYaw + Read.YawDegrees;
+			State.YawRateDegreesPerSecond = (NextYaw - State.YawDegrees) / static_cast<float>(ReadSeconds);
+			State.YawDegrees = NextYaw;
+			Bench.RunPass();
+		}
+		Test.TestTrue(Name, Bench.GetRecord(0).NextSequence == 1 && Bench.GetRecord(0).bIsStopped);
+	}
+
+	void CheckLoggedRocking(FAutomationTestBase& Test)
+	{
+		// bad 90447-90791 including UNIT 90571. Only 0.45 cm of travel, but several agreeing yaw steps.
+		const FRockingRead PanzerIV[] =
+		{
+			{0.02, 0.0, 0.02f, 2.0}, {0.06, 0.0, 0.05f, 4.0}, {0.14, 0.0, 0.09f, 8.8},
+			{0.27, 0.0, 0.12f, 6.0}, {0.36, 0.0, 0.13f, 4.1}, {0.42, 0.0, 0.14f, 2.0},
+			{0.45, 0.0, 0.15f, 0.3}, {0.45, 0.0, 0.15f, 0.0}
+		};
+		CheckStandingImpulse(Test, TEXT("bad N:210 yaw impulse"), PanzerIV);
+
+		// At the trace cadence a uniform turn fits the same 0.15 degree excursion too.
+		const FRockingRead YawCreep[] =
+		{
+			{0.0, 0.0, 0.03f, 0.0}, {0.0, 0.0, 0.06f, 0.0}, {0.0, 0.0, 0.09f, 0.0},
+			{0.0, 0.0, 0.12f, 0.0}, {0.0, 0.0, 0.15f, 0.0}, {0.0, 0.0, 0.15f, 0.0}
+		};
+		CheckStandingImpulse(Test, TEXT("bad N:210 gradual yaw creep"), YawCreep);
+
+		// bad 97103-97495. Even a sustained first 100 ms must not predict through a 1.5 cm bounce.
+		const FRockingRead Puma[] =
+		{
+			{0.65, 0.2, -0.18f, 38.0}, {1.62, 0.6, -0.42f, 50.0}, {2.65, 1.0, -0.66f, 52.0},
+			{3.66, 1.3, -0.90f, 48.0}, {4.39, 1.5, -1.12f, 24.3}, {4.68, 1.4, -1.13f, 10.0},
+			{4.79, 0.9, -1.14f, 6.2}, {4.79, 0.1, -1.13f, 6.1}, {4.79, 0.0, -1.13f, 0.0}
+		};
+		CheckStandingImpulse(Test, TEXT("bad N:434 vertical bounce"), Puma);
+
+		// low 80548-80842. Speed falls from 59.2 to 6.7 while displacement continues to grow.
+		const FRockingRead Luchs[] =
+		{
+			{0.29, 0.1, -0.08f, 30.0}, {1.17, 0.4, -0.26f, 56.0}, {2.30, 0.6, -0.44f, 59.2},
+			{3.32, 0.5, -0.45f, 42.0}, {4.01, 0.3, -0.45f, 28.0}, {4.44, 0.1, -0.45f, 15.0},
+			{4.68, 0.0, -0.45f, 9.0}, {4.80, 0.0, -0.45f, 6.7}, {4.90, 0.0, -0.49f, 0.3}
+		};
+		CheckStandingImpulse(Test, TEXT("low N:338 decaying slide"), Luchs);
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetStandingChassisTest, "RTS.Net.State.MoveSender.StandingChassis",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetStandingChassisTest::RunTest(const FString& Parameters)
+{
+	using namespace RTSNetMoveSenderTestsPrivate;
+	CheckLoggedRocking(*this);
+	FSenderBench Bench(6);
+	for (FRTSUnitMoveState& State : Bench.States)
+	{
+		State.MaxTurnRateDegreesPerSecond = 45.f;
+		State.bHasYawRate = true;
+	}
+	Bench.States[5].MaxTurnRateDegreesPerSecond = 0.f;
+	Bench.RunPass();
+	Bench.NowSeconds += FrameSeconds;
+	Bench.States[0].Position.X = 100.0;
+	Bench.RunPass();
+	TestTrue(TEXT("correction retained older poses"), Bench.GetRecord(0).LastSent.GetNumKeyframes() > 1);
+	Bench.Sender.NoteBatchesAcked(MakeAcked({0, 1}), Bench.NowSeconds);
+	Bench.NowSeconds += FrameSeconds;
+	Bench.States[4].bIsTeleport = true;
+	Bench.RunPass(0);
+	TestEqual(TEXT("same-pose teleport reached the transport"), Bench.Sink.NumRefused, 1);
+	TestTrue(TEXT("refused teleport leaves epoch and sequence intact"),
+	         Bench.GetRecord(4).Epoch == 0 && Bench.GetRecord(4).NextSequence == 1);
+	constexpr double Acceleration = 50.0;
+	constexpr double ReadSeconds = 0.02;
+	constexpr double ReverseSpeed = -15.0;
+	constexpr float PivotRate = 3.f;
+	for (int32 Frame = 1; Frame <= 5; ++Frame)
+	{
+		const double Elapsed = Frame * ReadSeconds;
+		Bench.NowSeconds += ReadSeconds;
+		Bench.States[0].Position.X = 100.0 + FMath::Min(Frame, 2);
+		Bench.States[0].Velocity.X = Frame <= 2 ? 80.0 : 0.0;
+		Bench.States[1].Position.X = 0.5 * Acceleration * Elapsed * Elapsed;
+		Bench.States[1].Velocity.X = Acceleration * Elapsed;
+		Bench.States[2].YawDegrees = 90.f + static_cast<float>(Elapsed) * PivotRate;
+		Bench.States[2].YawRateDegreesPerSecond = PivotRate;
+		Bench.States[3].Position.X = ReverseSpeed * Elapsed;
+		Bench.States[3].Velocity.X = ReverseSpeed;
+		Bench.States[4].bIsTeleport = Frame == 1;
+		Bench.States[4].Velocity.X = 80.0;
+		Bench.States[5].Velocity.X = 80.0;
+		Bench.RunPass();
+		if (Frame == 1)
+		{
+			TestTrue(TEXT("teleport bypasses suppression"), Bench.GetRecord(4).Epoch == 1 && not Bench.GetRecord(4).bIsStopped);
+			TestFalse(TEXT("non-tank starts immediately"), Bench.GetRecord(5).bIsStopped);
+		}
+	}
+	TestTrue(TEXT("two kicks near newest stop suppressed"), Bench.GetRecord(0).NextSequence == 2);
+	TestFalse(TEXT("accelerating by 100 ms"), Bench.GetRecord(1).bLastSentWasStanding);
+	TestFalse(TEXT("slow pivot in place"), Bench.GetRecord(2).bLastSentWasStanding);
+	TestFalse(TEXT("slow reverse"), Bench.GetRecord(3).bLastSentWasStanding);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetSharedBatchWrapTest, "RTS.Net.State.MoveSender.SharedBatchWrap",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetSharedBatchWrapTest::RunTest(const FString& Parameters)
+{
+	using namespace RTSNetMoveSenderTestsPrivate;
+	FSenderBench Rare(1);
+	FSenderBench Active(1);
+	FRTSNetSentBatchRing Channel;
+	Rare.RunPass();
+	Channel.NoteSent(Rare.NowSeconds, StandingEntryBytes);
+	constexpr int32 SubsequentBatches = 70000;
+	constexpr int32 MovementInterval = 128;
+	for (int32 Index = 1; Index <= SubsequentBatches; ++Index)
+	{
+		const double Now = Rare.NowSeconds + Index * FrameSeconds;
+		const uint16 Number = Channel.NoteSent(Now, FRTSNetMoveBatch::HeaderBytes);
+		Rare.Sender.ReleaseBatchSlot(Number);
+		Active.Sender.ReleaseBatchSlot(Number);
+		// Heartbeats between movement batches. Number zero comes round on a movement batch.
+		if (Index % MovementInterval == 0)
+		{
+			Active.Sink.NextBatchNumber = Number;
+			Active.NowSeconds = Now;
+			Active.States[0].Position.X += 100.0;
+			Active.RunPass();
+		}
+		FRTSNetAckMessage Message;
+		Message.NewestBatchNumber = Number;
+		FRTSNetAckedBatches Acked;
+		Channel.NoteAck(Message, Now, Acked);
+		Rare.Sender.NoteBatchesAcked(Acked, Now);
+		Active.Sender.NoteBatchesAcked(Acked, Now);
+	}
+	TestTrue(TEXT("lost batch remains unacked"), Rare.GetRecord(0).bHasUnackedPrediction);
+	TestTrue(TEXT("no foreign match"), Rare.Sender.GetStats().EntriesAcked == 0);
+	TestTrue(TEXT("owner gets each ack"), Active.Sender.GetStats().EntriesAcked == SubsequentBatches / MovementInterval);
 	return true;
 }
 

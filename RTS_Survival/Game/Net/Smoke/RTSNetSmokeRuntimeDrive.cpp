@@ -32,9 +32,9 @@ namespace RTSNetSmokeRuntimeDrivePrivate
 
 	constexpr double LineIntervalSeconds = 1.0;
 	constexpr double MillisecondsPerSecond = 1000.0;
-	// The host removes its two actors this long into the running stage: the vehicles of the vehicle drive were
-	// spawned at 6 s and have been judged for a while by then.
-	constexpr double RemovalDelaySeconds = 30.0;
+	// The spare spawns at 6 s. Allow several UNIT samples before the map's bombers can reach the lanes.
+	constexpr double SpareRemovalSeconds = 14.0;
+	constexpr double MapRemovalSeconds = 30.0;
 	// Times the full health: armour and resistances take their share of a hit.
 	constexpr float FatalDamageFactor = 100.f;
 
@@ -47,7 +47,8 @@ namespace RTSNetSmokeRuntimeDrivePrivate
 		// Since the last FRAME line.
 		double LongestFrameSeconds = 0.0;
 		int32 NumFrames = 0;
-		bool bHasRemoved = false;
+		bool bHasRemovedSpare = false;
+		bool bHasRemovedMapActors = false;
 		// How many entries of the host's list of removed map actors, and of the client's list of copies it took
 		// out, have a REMOVAL line.
 		int32 NumToldLogged = 0;
@@ -302,9 +303,8 @@ namespace RTSNetSmokeRuntimeDrivePrivate
 		MapActor->Destroy();
 	}
 
-	void RemoveActors(UWorld& World, const double NowSeconds)
+	void RemoveMapActors(UWorld& World, const double NowSeconds)
 	{
-		RemoveSpareVehicle(World, NowSeconds);
 		KillMapExpansion(World, NowSeconds);
 		DestroyMapActorOfClass(World, AStandaloneTurret::StaticClass(), TEXT("map_turret"), NowSeconds);
 		DestroyMapActorOfClass(World, AItemsMaster::StaticClass(), TEXT("map_pickup"), NowSeconds);
@@ -321,15 +321,21 @@ void RTSNetSmoke::TickRuntimeDrive(UWorld* World, const bool bIsHost, const doub
 	FRuntimeDriveState& State = GetState(*World, NowSeconds);
 	TickLines(*World, State, bIsHost, NowSeconds);
 	LogMapActorRemovals(*World, State, bIsHost, NowSeconds);
-	if (not bIsHost || State.bHasRemoved || NowSeconds - State.FirstTickSeconds < RemovalDelaySeconds)
+	static const bool bDrivesRemovals = FParse::Param(FCommandLine::Get(), RemovalsSwitch);
+	if (not bIsHost || not bDrivesRemovals || State.bHasRemovedMapActors)
 	{
 		return;
 	}
-	State.bHasRemoved = true;
-	static const bool bDrivesRemovals = FParse::Param(FCommandLine::Get(), RemovalsSwitch);
-	if (bDrivesRemovals)
+	const double RunSeconds = NowSeconds - State.FirstTickSeconds;
+	if (not State.bHasRemovedSpare && RunSeconds >= SpareRemovalSeconds)
 	{
-		RemoveActors(*World, NowSeconds);
+		State.bHasRemovedSpare = true;
+		RemoveSpareVehicle(*World, NowSeconds);
+	}
+	if (RunSeconds >= MapRemovalSeconds)
+	{
+		State.bHasRemovedMapActors = true;
+		RemoveMapActors(*World, NowSeconds);
 	}
 }
 

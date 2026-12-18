@@ -1,4 +1,5 @@
 #include "Resource.h"
+#include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
 
 #include "DrawDebugHelpers.h"
 #include "Components/StaticMeshComponent.h"
@@ -218,6 +219,10 @@ bool ACPPResourceMaster::GetIsValidResourceComponent() const
 
 int32 ACPPResourceMaster::GenerateResourceAttachments(FResourceAttachmentsSetup AttachmentsSetup)
 {
+	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		return 0;
+	}
 	ERTSResourceType ResourceTypeDebug = ERTSResourceType::Resource_None;
 	int32 AmountSocketsFound = 0;
 	int32 AmountMeshesCreated = 0;

@@ -1,4 +1,4 @@
-"""Independent model of a world message of the state channel (FRTSNetWorldRecordWire, format 2) for the known
+"""Independent model of a world message of the state channel (FRTSNetWorldRecordWire, format 4) for the known
 values of RTSNetWorldRecordsTests.cpp. Written from the format description in RTSNetWorldRecords.h, not from the
 C++ writer: a length is little-endian base-128, built here by string formatting of the binary digits instead of
 shifting.
@@ -9,7 +9,7 @@ import re
 import sys
 from pathlib import Path
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 4
 
 
 def number(value):

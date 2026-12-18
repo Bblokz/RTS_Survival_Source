@@ -23,6 +23,9 @@ namespace RTSNetStateChannelPrivate
 	// Command line of the host: the clients' views are taken and held but not given to the optimizer, so units
 	// only a client looks at stay throttled. For the test that proves what the view report does.
 	const TCHAR* const NoClientViewSwitch = TEXT("RTSNetNoClientView");
+	// Command line of a client: it draws behind the host's clock by the fixed delay of a clean line, whatever
+	// the line is like (FRTSNetRenderDelayRule is not followed). For the test that proves what following it does.
+	const TCHAR* const FixedRenderDelaySwitch = TEXT("RTSNetFixedRenderDelay");
 	// Roster messages sent in one frame at most; a join owes one per about 80 squads.
 	constexpr int32 MaxRosterMessagesPerFrame = 2;
 	// Of those, how many go out before the frame's movement.

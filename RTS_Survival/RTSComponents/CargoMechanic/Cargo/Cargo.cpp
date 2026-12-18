@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 
 #include "Cargo.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -118,7 +119,7 @@ void UCargo::OnSquadCompletelyDiedInside(ASquadController* SquadController)
 void UCargo::OnOwnerDies(const ERTSDeathType DeathType)
 {
 	// Only the server should authoritatively kill actors.
-	if (not GetOwner() || not GetOwner()->HasAuthority())
+	if (not GetOwner() || not GetOwner()->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -195,7 +196,7 @@ void UCargo::OnOwnerDies_BailOutSquad(ASquadController* Squad) const
 void UCargo::ApplyDamageToGarrisonedSquads(const int32 DamagePercent)
 {
 	AActor* OwnerActor = GetOwner();
-	if (not OwnerActor || not OwnerActor->HasAuthority())
+	if (not OwnerActor || not OwnerActor->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -980,7 +981,7 @@ void UCargo::BeginPlay_SetOwnerInterface()
 void UCargo::BeginPlay_InitSeatShuffleTimer()
 {
 	AActor* OwnerActor = GetOwner();
-	if (not OwnerActor || not OwnerActor->HasAuthority())
+	if (not OwnerActor || not OwnerActor->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

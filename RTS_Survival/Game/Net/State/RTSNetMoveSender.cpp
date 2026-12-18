@@ -119,9 +119,12 @@ void FRTSNetMoveSender::ResetUnit(const FRTSNetUnitId UnitId)
 	}
 	FUnitRow& Row = M_Rows[*RowIndex];
 	Row.Record.Reset();
+	Row.ChassisMotion = FChassisMotion();
 	// What was sent before is of another stay: its acknowledgements are not for the new record.
 	Row.Serial = ++M_NumRowsEverAdded;
 	Row.bHasDecided = false;
+	Row.bIsWaiting = false;
+	Row.WaitPausedAtSeconds.Reset();
 }
 
 void FRTSNetMoveSender::BeginFrame()
@@ -140,10 +143,125 @@ void FRTSNetMoveSender::SetUnitState(const FRTSNetUnitId UnitId, const FRTSUnitM
 		return;
 	}
 	FUnitRow& Row = M_Rows[*RowIndex];
-	Row.State = State;
+	FRTSUnitMoveState Filtered = State;
+	FilterStandingChassisMotion(Row, Filtered);
+	Row.State = Filtered;
 	// The view of path points is only good during the caller's frame, and predictions are velocity only.
 	Row.State.PathPointsAhead = TConstArrayView<FVector>();
 	Row.bHasStateThisFrame = true;
+}
+
+bool FRTSNetMoveSender::FChassisStartRun::Update(const double RateSquared, const bool bSameDirection,
+	const FRTSUnitMoveState& Previous, const FRTSUnitMoveState& Current)
+{
+	// Three agreeing physics steps fitted inside the idle impulses. Require 80 ms between the first
+	// and last positive reads, and start over on the falling edge of a kick (section 14).
+	constexpr int32 MinReads = 3;
+	constexpr double MinSpanSeconds = 0.080;
+	constexpr double MinRetainedRate = 0.60;
+	constexpr double BounceHeightCm = 0.5;
+	constexpr double MaxReadGapSeconds = 0.25;
+	// Never let a sharp kick borrow a preceding run of tiny steps.
+	constexpr double MaxRateJump = 3.0;
+	const double StepSeconds = Current.TimeSeconds - Previous.TimeSeconds;
+	if (RateSquared <= 0.0 || StepSeconds <= 0.0)
+	{
+		Reads = 0;
+		return false;
+	}
+	if (Reads == 0 || not bSameDirection || StepSeconds > MaxReadGapSeconds
+		|| RateSquared > PeakRateSquared * FMath::Square(MaxRateJump)
+		|| RateSquared < PeakRateSquared * FMath::Square(MinRetainedRate))
+	{
+		Reads = 0;
+		FirstReadSeconds = Current.TimeSeconds;
+		StartHeightCm = Previous.Position.Z;
+		PeakRateSquared = RateSquared;
+		bHasBounced = false;
+	}
+	Reads = FMath::Min(Reads + 1, MinReads);
+	PeakRateSquared = FMath::Max(PeakRateSquared, RateSquared);
+	// A bump can return to its starting height before the run ends. Give it one more span to
+	// settle, but allow a sustained climb to confirm even while still inside the standing envelope.
+	bHasBounced |= FMath::Abs(Current.Position.Z - StartHeightCm) >= BounceHeightCm;
+	const double RequiredSpan = bHasBounced ? MinSpanSeconds * 2.0 : MinSpanSeconds;
+	return Reads >= MinReads && Current.TimeSeconds - FirstReadSeconds + UE_DOUBLE_SMALL_NUMBER >= RequiredSpan;
+}
+
+void FRTSNetMoveSender::CheckChassisStart(FUnitRow& Row, FRTSUnitMoveState& State) const
+{
+	// At 50 cm/s^2 the usual 10 cm/s threshold would hide the first 200 ms of a drive.
+	constexpr double MinConfirmedSpeed = 4.0;
+	constexpr double MinStartingSpeed = 1.0;
+	const double MovingSpeedSquared = FMath::Square(static_cast<double>(M_Settings.MovingSpeedCmPerSecond));
+	FChassisMotion& Motion = Row.ChassisMotion;
+	// Subtracting successive displacements cancels the shared wire anchor and its grid rounding.
+	const FVector Step = State.Position - Row.State.Position;
+	const float Turn = FRotator3f::NormalizeAxis(State.YawDegrees - Row.State.YawDegrees);
+	const double SpeedSquared = State.Velocity.SizeSquared2D();
+	const double PreviousSpeedSquared = Motion.LastVelocity.SizeSquared2D();
+	const bool bAdvancing = SpeedSquared >= FMath::Square(MinStartingSpeed)
+		&& Step.X * State.Velocity.X + Step.Y * State.Velocity.Y > 0.0;
+	const bool bSameDirection = State.Velocity.X * Motion.LastVelocity.X + State.Velocity.Y * Motion.LastVelocity.Y > 0.0;
+	// Below the moving threshold require acceleration. Crossing it during a ramp keeps the earlier reads.
+	const bool bSameDrive = bSameDirection && (SpeedSquared > MovingSpeedSquared || SpeedSquared > PreviousSpeedSquared);
+	const bool bTurning = Turn * State.YawRateDegreesPerSecond > 0.f
+		&& FMath::Abs(State.YawRateDegreesPerSecond) > M_Settings.StoppedYawRateDegreesPerSecond;
+	const bool bSameTurn = Motion.LastYawRate * State.YawRateDegreesPerSecond > 0.f;
+	const bool bDrive = Motion.Drive.Update(bAdvancing ? SpeedSquared : 0.0, bSameDrive, Row.State, State)
+		&& SpeedSquared >= FMath::Square(MinConfirmedSpeed);
+	const double TurnRateSquared = FMath::Square(static_cast<double>(State.YawRateDegreesPerSecond));
+	const bool bSustainedTurn = Motion.Pivot.Update(bTurning ? TurnRateSquared : 0.0, bSameTurn, Row.State, State);
+	if (Motion.Pivot.Reads == 1)
+	{
+		Motion.PivotStartYaw = Row.State.YawDegrees;
+	}
+	// N:210 turned 0.15 degrees during the impulse. A 3 degree/s pivot covers 0.30 in 100 ms.
+	constexpr float MinPivotDegrees = 0.20f;
+	const bool bPivot = bSustainedTurn
+		&& FMath::Abs(FRotator3f::NormalizeAxis(State.YawDegrees - Motion.PivotStartYaw)) >= MinPivotDegrees;
+	Motion.LastVelocity = State.Velocity;
+	Motion.LastYawRate = State.YawRateDegreesPerSecond;
+	State.bHasConfirmedChassisStart = bDrive || bPivot;
+	// Keep the real pose for corrections and resends. A suspension kick is no course to extrapolate.
+	if (not bDrive)
+	{
+		State.Velocity = FVector::ZeroVector;
+	}
+	if (not bPivot)
+	{
+		State.YawRateDegreesPerSecond = 0.f;
+	}
+}
+
+void FRTSNetMoveSender::FilterStandingChassisMotion(FUnitRow& Row, FRTSUnitMoveState& State) const
+{
+	// HostUnits supplies a positive turn limit for tanks. Never delay a placement or an actual stop.
+	if (State.bIsTeleport || not (State.MaxTurnRateDegreesPerSecond > 0.f) || not Row.Record.bIsStopped
+		|| not Row.Record.bLastSentWasStanding || Row.Record.LastSent.GetIsEmpty() || State.PathPointsAhead.Num() > 0)
+	{
+		if (Row.ChassisMotion.Drive.Reads > 0 || Row.ChassisMotion.Pivot.Reads > 0)
+		{
+			Row.ChassisMotion = FChassisMotion();
+		}
+		return;
+	}
+	// CorrectFrom keeps earlier keyframes. Only the newest is the transmitted stop.
+	const FRTSMoveTimeline& LastSent = Row.Record.LastSent;
+	const FRTSMoveKeyframe& Anchor = LastSent.GetKeyframe(LastSent.GetNumKeyframes() - 1);
+	// Allow 5 cm of ground travel plus grid rounding. Bound suspension travel by the normal correction tolerance.
+	constexpr double MaxGroundRockCm = 8.0;
+	constexpr float MaxRockDegrees = 2.f;
+	const float Turn = FMath::Abs(FRotator3f::NormalizeAxis(State.YawDegrees - Anchor.YawDegrees));
+	if (FVector::DistSquared2D(State.Position, Anchor.Position) <= FMath::Square(MaxGroundRockCm)
+		&& FVector::DistSquared(State.Position, Anchor.Position) <= FMath::Square(M_Settings.PositionToleranceCm)
+		&& Turn <= MaxRockDegrees
+		&& not State.Velocity.ContainsNaN() && FMath::IsFinite(State.YawRateDegreesPerSecond))
+	{
+		CheckChassisStart(Row, State);
+		return;
+	}
+	Row.ChassisMotion = FChassisMotion();
 }
 
 bool FRTSNetMoveSender::GetIsDue(const FUnitRow& Row, const double NowSeconds) const
@@ -152,8 +270,9 @@ bool FRTSNetMoveSender::GetIsDue(const FUnitRow& Row, const double NowSeconds) c
 	{
 		return false;
 	}
-	// A unit that waits for a report may be owed a resend in any frame.
-	if (not Row.bHasDecided || Row.Record.bHasUnackedPrediction)
+	// A unit that waits for a report may be owed a resend in any frame, and one that waits for room in a
+	// batch is owed its entry until it went out or is not needed any more.
+	if (Row.State.bIsTeleport || not Row.bHasDecided || Row.Record.bHasUnackedPrediction || Row.bIsWaiting)
 	{
 		return true;
 	}
@@ -171,134 +290,14 @@ void FRTSNetMoveSender::NoteDecided(FUnitRow& Row, const double NowSeconds) cons
 	Row.bHasDecided = true;
 }
 
-void FRTSNetMoveSender::RunPass(const double NowSeconds, IRTSNetMoveBatchSink& Sink)
-{
-	M_Staged.Reset();
-	M_Stats.UnitsLeftInLastPass = 0;
-	const int32 NumRows = M_Rows.Num();
-	if (NumRows == 0)
-	{
-		return;
-	}
-	const int32 StartRow = M_NextStartRow % NumRows;
-	// The first keyframe of an entry has no time of its own on the wire: it is this stamp.
-	const uint32 StampMs = FRTSKeyframeWire::PackTime(NowSeconds);
-	uint8 EntryBytes[FRTSNetMoveEntry::MaxEntryBytes];
-	for (int32 Step = 0; Step < NumRows; ++Step)
-	{
-		const int32 RowIndex = (StartRow + Step) % NumRows;
-		FUnitRow& Row = M_Rows[RowIndex];
-		if (not GetIsDue(Row, NowSeconds))
-		{
-			continue;
-		}
-		const FRTSKeyframeSendDecision Decision = FRTSKeyframeSendRules::Decide(Row.Record, Row.State, M_Settings, M_Grid);
-		if (Decision.GetWasRefused())
-		{
-			++M_Stats.DecisionsRefused;
-			continue;
-		}
-		M_Stats.DecisionsOutsideWireBox += Decision.bIsOutsideWireBox ? 1 : 0;
-		if (not Decision.GetShouldSend())
-		{
-			// Nothing goes out, so there is nothing the transport could refuse: the decision counts at once.
-			FRTSKeyframeSendRules::Commit(Row.Record, Decision, M_Grid);
-			NoteDecided(Row, NowSeconds);
-			continue;
-		}
-		FStagedEntry Staged;
-		Staged.RowIndex = RowIndex;
-		Staged.Record = Row.Record;
-		Staged.Reason = Decision.Reason;
-		Staged.bIsStopped = Decision.bIsStopped;
-		const FRTSMovePrediction Prediction = FRTSKeyframeSendRules::Commit(Staged.Record, Decision, M_Grid);
-		Staged.Sequence = Prediction.Sequence;
-		Staged.Epoch = Prediction.Epoch;
-		Staged.NumKeyframes = Prediction.NumKeyframes;
-		Staged.NumEntryBytes = FRTSNetMoveEntry::Write(Row.UnitId, Prediction, M_Grid, StampMs, EntryBytes);
-		if (Staged.NumEntryBytes <= 0)
-		{
-			// No wire grid, a state of another time than this pass or a prediction longer than an entry can
-			// say: nothing was committed, the unit is asked again next frame.
-			++M_Stats.EntriesNotWritable;
-			continue;
-		}
-		if (M_Staged.Num() == 0)
-		{
-			Sink.BeginMoveBatch(StampMs);
-		}
-		if (not Sink.TryAppendMoveEntry(EntryBytes, Staged.NumEntryBytes))
-		{
-			// The batch is full: it goes out and this entry opens the next one.
-			const int32 NumInRefusedBatch = M_Staged.Num();
-			if (not SendStagedBatch(NowSeconds, Sink))
-			{
-				M_Stats.UnitsLeftInLastPass = NumInRefusedBatch + NumRows - Step;
-				return;
-			}
-			Sink.BeginMoveBatch(StampMs);
-			if (not Sink.TryAppendMoveEntry(EntryBytes, Staged.NumEntryBytes))
-			{
-				// An entry that does not fit an empty batch can never be sent.
-				++M_Stats.EntriesNotWritable;
-				continue;
-			}
-		}
-		M_Staged.Add(MoveTemp(Staged));
-	}
-	const int32 NumInLastBatch = M_Staged.Num();
-	if (not SendStagedBatch(NowSeconds, Sink))
-	{
-		M_Stats.UnitsLeftInLastPass = NumInLastBatch;
-		return;
-	}
-	// Everybody was served: the next pass may start where this one did.
-	M_NextStartRow = StartRow;
-}
-
-bool FRTSNetMoveSender::SendStagedBatch(const double NowSeconds, IRTSNetMoveBatchSink& Sink)
-{
-	if (M_Staged.Num() == 0)
-	{
-		return true;
-	}
-	uint16 BatchNumber = 0;
-	if (not Sink.TrySendMoveBatch(BatchNumber))
-	{
-		// Nothing was sent, so nothing is committed: the next pass starts with the first unit of this batch.
-		M_NextStartRow = M_Staged[0].RowIndex;
-		++M_Stats.PassesCutShort;
-		M_Stats.EntriesNotSent += M_Staged.Num();
-		M_Staged.Reset();
-		return false;
-	}
-	FSentBatch& SentBatch = M_SentBatches[BatchNumber % NumRememberedBatches];
-	SentBatch.BatchNumber = BatchNumber;
-	SentBatch.bIsHeld = true;
-	SentBatch.Entries.Reset();
-	for (FStagedEntry& Staged : M_Staged)
-	{
-		FUnitRow& Row = M_Rows[Staged.RowIndex];
-		Row.Record = Staged.Record;
-		NoteDecided(Row, NowSeconds);
-		FSentEntry& SentEntry = SentBatch.Entries.AddDefaulted_GetRef();
-		SentEntry.UnitId = Row.UnitId;
-		SentEntry.RowSerial = Row.Serial;
-		SentEntry.Sequence = Staged.Sequence;
-		SentEntry.Epoch = Staged.Epoch;
-		CountSent(Staged);
-	}
-	++M_Stats.BatchesSent;
-	M_Staged.Reset();
-	return true;
-}
+// The pass itself is in RTSNetMoveSender_Pass.cpp.
 
 void FRTSNetMoveSender::CountSent(const FStagedEntry& Staged)
 {
 	++M_Stats.EntriesSent;
 	M_Stats.EntryBytesSent += Staged.NumEntryBytes;
-	M_Stats.KeyframesSent += Staged.NumKeyframes;
-	switch (Staged.Reason)
+	M_Stats.KeyframesSent += Staged.Decision.Prediction.NumKeyframes;
+	switch (Staged.Decision.Reason)
 	{
 	case ERTSKeyframeSendReason::NoPredictionSent:
 		++M_Stats.SentFirst;
@@ -320,12 +319,19 @@ void FRTSNetMoveSender::CountSent(const FStagedEntry& Staged)
 		return;
 	case ERTSKeyframeSendReason::ResendUnacked:
 		++M_Stats.Resends;
-		M_Stats.SentResendStanding += Staged.bIsStopped ? 1 : 0;
-		M_Stats.SentResendMoving += Staged.bIsStopped ? 0 : 1;
+		M_Stats.SentResendStanding += Staged.Decision.bIsStopped ? 1 : 0;
+		M_Stats.SentResendMoving += Staged.Decision.bIsStopped ? 0 : 1;
 		return;
 	default:
 		return;
 	}
+}
+
+void FRTSNetMoveSender::ReleaseBatchSlot(const uint16 BatchNumber)
+{
+	FSentBatch& Slot = M_SentBatches[BatchNumber % NumRememberedBatches];
+	Slot.bIsHeld = false;
+	Slot.Entries.Reset();
 }
 
 void FRTSNetMoveSender::NoteBatchesAcked(const FRTSNetAckedBatches& AckedBatches, const double NowSeconds)
@@ -363,9 +369,13 @@ void FRTSNetMoveSender::NoteBatchesAcked(const FRTSNetAckedBatches& AckedBatches
 	}
 }
 
-const FRTSMoveSendRecord* FRTSNetMoveSender::FindRecord(const FRTSNetUnitId UnitId) const
+const FRTSMoveSendRecord* FRTSNetMoveSender::FindRecord(const FRTSNetUnitId UnitId, uint32* const OutResends) const
 {
 	const int32* const RowIndex = M_RowOfUnit.Find(UnitId);
+	if (OutResends != nullptr)
+	{
+		*OutResends = RowIndex != nullptr ? M_Rows[*RowIndex].Resends : 0;
+	}
 	return RowIndex != nullptr ? &M_Rows[*RowIndex].Record : nullptr;
 }
 

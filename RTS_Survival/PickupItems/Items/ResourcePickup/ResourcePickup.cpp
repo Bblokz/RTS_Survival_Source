@@ -68,6 +68,10 @@ void AResourcePickup::PostInitialize_SetupTriggerCircle()
 
 void AResourcePickup::BeginPlay_CachePlayerResourceManager()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	M_PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
 	(void)GetIsValidPlayerResourceManager();
 }
@@ -274,6 +278,10 @@ bool AResourcePickup::GetIsValidTriggerCircle() const
 
 bool AResourcePickup::GetIsValidPlayerResourceManager() const
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (M_PlayerResourceManager.IsValid())
 	{
 		return true;

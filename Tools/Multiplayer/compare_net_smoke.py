@@ -13,6 +13,7 @@ import sys
 from collections import defaultdict
 
 import compare_net_smoke_runtime
+import compare_net_smoke_scale
 import compare_net_smoke_squads
 
 MARKER = 'RTS_NET_SMOKE '
@@ -59,6 +60,13 @@ STATE_ACK_SKIP_SECONDS = 3.0
 STATE_ACK_MIN_SHARE = 0.9
 STATE_ACK_MIN_BATCHES = 20
 STATE_ROUND_TRIP_LIMIT_MS = 100.0
+# A run with packet emulation (-PktLag= and its kin; compare_net_smoke_scale.read_emulation) is judged against
+# bounds moved by what the emulation does, each named in the check's line. A run without is judged as before.
+# Lag: the client cannot tell the way of a packet from its clock, so its estimate of the host clock is behind by
+# the lag of the host's packets, and it draws that much later; the round trip grows by the lag of both ways.
+# Loss: a lost batch is never acknowledged and its stamp never arrives.
+# Lag that varies: the client's render delay follows it up to this (FRTSNetRenderDelayRule::MaxDelaySeconds).
+RENDER_DELAY_ADAPTIVE_MAX_MS = 300.0
 STATE_CHECK_NAMES = ('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip', 'state_wire_matches')
 # The vehicle drive (-NetSmokeDriveVehicles on the host): vehicles spawned while the match runs, driven up and
 # down lanes. Both sides log TRACK lines ten times a second; the checks below are only made when the host
@@ -92,7 +100,8 @@ DRIVE_MIN_SAMPLES_PER_VEHICLE = 20
 #   3.5. The MOVEWHY line says which rule sent them.
 # - entries per batch: every batch costs 9 header bytes, so few vehicles pay about 8 bytes more per entry.
 # At the replay's rate that is 75 to 84 bytes a second with these headers, at the first run's rate 114.
-DRIVE_ENTRY_BYTES_EXPECTED = 24.0
+# Protocol 6 writes the second keyframe against the first: 20 to 22 bytes behind a one-byte id, 25 at most.
+DRIVE_ENTRY_BYTES_EXPECTED = 21.0
 DRIVE_ENTRY_BYTES_LIMIT = 26.0
 DRIVE_ENTRIES_PER_SECOND_EXPECTED = '2.3-2.6'
 DRIVE_ENTRIES_PER_SECOND_LIMIT = 4.5
@@ -370,7 +379,7 @@ def allowed_clock_skips(client_world_lines):
     return STATE_CLOCK_MAX_SKIPPED if loads_on_the_spot else STATE_CLOCK_MAX_SKIPPED_NORMAL
 
 
-def judge_clock(host_lines, client_lines, max_skipped=STATE_CLOCK_MAX_SKIPPED):
+def judge_clock(host_lines, client_lines, max_skipped=STATE_CLOCK_MAX_SKIPPED, emulation=None):
     """The client's estimate of the host clock against the host clock itself."""
     if not host_lines or not client_lines:
         return False, f'no STATE lines with a channel: host {len(host_lines)}, client {len(client_lines)}'
@@ -394,6 +403,8 @@ def judge_clock(host_lines, client_lines, max_skipped=STATE_CLOCK_MAX_SKIPPED):
     seconds = number(client_lines[-1], 't') - number(client_lines[0], 't')
     received = number(client_lines[-1], 'received') - number(client_lines[0], 'received')
     rate = received / seconds if seconds > 0.0 else 0.0
+    loss, _, lag = emulation.host_to_client() if emulation else (0, 0, 0)
+    min_rate = STATE_MIN_STAMPS_PER_SECOND * (1.0 - loss / 100.0)
     if len(errors) < STATE_CLOCK_MIN_SAMPLES:
         return False, (f'only {len(errors)} clock samples from {STATE_CLOCK_SETTLE_SECONDS:.0f} s after the first stamp, '
                        f'stamps_per_s={rate:.1f}')
@@ -409,13 +420,16 @@ def judge_clock(host_lines, client_lines, max_skipped=STATE_CLOCK_MAX_SKIPPED):
                f'{STATE_CLOCK_LONG_FRAME_SECONDS:.2f} s late, the first line after a client frame that long: not '
                f'judged, at most {max_skipped} of them: {STATE_CLOCK_MAX_SKIPPED} in a run that loads classes on '
                f'the spot (-NoAsyncClassLoad) or has no client WORLD line, else {STATE_CLOCK_MAX_SKIPPED_NORMAL})')
+    if emulation:
+        details += (f' [{emulation.describe()}: the host\'s packets are up to {lag} ms late and {loss}% lost, so both '
+                    f'behind limits are {lag} ms wider and {min_rate:.2f} stamps/s are enough]')
     passed = (len(skipped) <= max_skipped and ahead <= STATE_CLOCK_AHEAD_LIMIT_MS
-              and behind <= STATE_CLOCK_BEHIND_LIMIT_MS
-              and -min(errors) <= STATE_CLOCK_WORST_BEHIND_LIMIT_MS and rate >= STATE_MIN_STAMPS_PER_SECOND)
+              and behind <= STATE_CLOCK_BEHIND_LIMIT_MS + lag
+              and -min(errors) <= STATE_CLOCK_WORST_BEHIND_LIMIT_MS + lag and rate >= min_rate)
     return passed, details
 
 
-def judge_ack_round_trip(host_lines):
+def judge_ack_round_trip(host_lines, emulation=None):
     """The host saw the acknowledgement of nearly every batch whose fate is known."""
     if not host_lines:
         return False, 'no host STATE line with a channel'
@@ -440,8 +454,16 @@ def judge_ack_round_trip(host_lines):
                f'net_speed={last.get("net_speed")} (pass = {STATE_ACK_MIN_BATCHES} batches or more, '
                f'{100.0 * STATE_ACK_MIN_SHARE:.0f}% acked, average round trip under {STATE_ROUND_TRIP_LIMIT_MS:.0f} ms, '
                f'all three without the first {STATE_ACK_SKIP_SECONDS:.0f} s of the channel)')
-    passed = (sent >= STATE_ACK_MIN_BATCHES and share >= STATE_ACK_MIN_SHARE
-              and 0.0 <= round_trip < STATE_ROUND_TRIP_LIMIT_MS)
+    loss, _, lag = emulation.host_to_client() if emulation else (0, 0, 0)
+    back_loss, _, back_lag = emulation.client_to_host() if emulation else (0, 0, 0)
+    if emulation:
+        # A lost acknowledgement costs nothing: each repeats the 64 batches before it. A lost batch is lost.
+        details += (f' [{emulation.describe()}: {loss}% of the batches are lost on the way out, so '
+                    f'{100.0 * STATE_ACK_MIN_SHARE - loss:.0f}% acked is enough; the round trip may be '
+                    f'{lag + back_lag} ms longer (lag out up to {lag} ms, back up to {back_lag} ms; '
+                    f'{back_loss}% of the acknowledgements lost, each covered by the next)]')
+    passed = (sent >= STATE_ACK_MIN_BATCHES and share >= STATE_ACK_MIN_SHARE - loss / 100.0
+              and 0.0 <= round_trip < STATE_ROUND_TRIP_LIMIT_MS + lag + back_lag)
     return passed, details
 
 
@@ -616,7 +638,7 @@ def judge_no_engine_movement(spawned, host_tracks, client_tracks):
     return passed, details
 
 
-def judge_render_delay(host_state_lines, client_track_lines):
+def judge_render_delay(host_state_lines, client_track_lines, emulation=None):
     """How far behind the host's clock the client draws: its local time, on the host's time base, less the host
     time it drew for. Both processes run on one PC, so their local clocks are the same clock."""
     if not host_state_lines:
@@ -630,12 +652,19 @@ def judge_render_delay(host_state_lines, client_track_lines):
     delays = [(local - host_start - host_time) * 1000.0 for local, host_time in draws if local >= first]
     if len(delays) < DRIVE_MIN_ROWS:
         return False, f'draws={len(delays)} (fewer than {DRIVE_MIN_ROWS} after the settle time)'
-    outside = sum(1 for delay in delays if not RENDER_DELAY_MIN_MS <= delay <= RENDER_DELAY_MAX_MS)
+    _, least_lag, lag = emulation.host_to_client() if emulation else (0, 0, 0)
+    # A steady lag shifts the whole window; a lag that varies also lets the client raise its delay.
+    delay_max = RENDER_DELAY_MAX_MS + lag + (RENDER_DELAY_ADAPTIVE_MAX_MS - 100.0 if lag > least_lag else 0.0)
+    delay_min = RENDER_DELAY_MIN_MS + least_lag
+    outside = sum(1 for delay in delays if not delay_min <= delay <= delay_max)
     details = (f'draws={len(delays)} delay_ms min={min(delays):.1f} p50={percentile(delays, 0.5):.1f} '
                f'p95={percentile(delays, 0.95):.1f} max={max(delays):.1f} outside={outside} '
                f'(client local time - host clock start - host time drawn for, per client frame with TRACK lines, from '
                f'{RENDER_DELAY_SETTLE_SECONDS:.0f} s after the first; same-PC only; pass = every one within '
                f'{RENDER_DELAY_MIN_MS:.0f} to {RENDER_DELAY_MAX_MS:.0f} ms)')
+    if emulation:
+        details += (f' [{emulation.describe()}: the host\'s packets are {least_lag} to {lag} ms late, so the window is '
+                    f'{delay_min:.0f} to {delay_max:.0f} ms]')
     return outside == 0, details
 
 
@@ -689,7 +718,96 @@ def judge_detach(drive, host_tracks, client_tracks):
     return passed, details
 
 
-def write_drive_checks(sides, out):
+DRIVE_SITE_CHECK_NAME = 'state_drive_site'
+# The middle of the host's screen may lie this far from the site in any of the samples the host takes each
+# second for as long as a drive runs.
+DRIVE_SITE_CAMERA_LIMIT_CM = 1500.0
+# The drive puts the camera pawn back when the game moved it. With the edge scroll switched off nothing should
+# move it; more put-backs than this means the game and the drive fight over the camera, and the host's view
+# was off the site for a frame each time.
+DRIVE_SITE_MAX_PUT_BACKS = 5
+# What the checks that need the host's view say when this check failed.
+DRIVE_SITE_FAIL_REASON = 'host camera was not on the site'
+
+
+def judge_drive_site(lines):
+    """The DRIVESITE lines of the host: the drives stand on a site out of reach of hostile units (the drive's
+    own started line carries the distance), and the host's camera went there and stayed: judged on the worst
+    of the samples taken each second, and on how often the drive had to put the camera back."""
+    events = {}
+    for body in lines:
+        word, _, rest = body.partition(' ')
+        events.setdefault(word, []).append(parse_fields(rest))
+    failed = events.get('failed', []) + events.get('host_camera_failed', [])
+    placed, samples = events.get('host_camera_placed', []), events.get('host_camera', [])
+    chosen, stays = events.get('chosen', []), events.get('host_camera_stays', [])
+    put_back_lines = events.get('host_camera_put_back', [])
+    # The samples carry the running count; the put-back lines themselves stop after the first few.
+    put_backs = max([int(number(row, 'put_back', 0.0)) for row in samples] + [len(put_back_lines)])
+    no_ground = [row for row in samples if row.get('has_ground') != '1']
+    offsets = [number(row, 'off_cm', -1.0) for row in samples if row.get('has_ground') == '1']
+    worst = max(samples, key=lambda row: number(row, 'off_cm', -1.0) if row.get('has_ground') == '1' else 1.0e12,
+                default=None)
+    reasons = [f'FAILED reason={row.get("reason")}' for row in failed]
+    if not stays:
+        if not placed:
+            reasons.append('no camera was placed')
+        elif not samples:
+            reasons.append('no host_camera sample')
+        if no_ground:
+            reasons.append(f'{len(no_ground)} of {len(samples)} samples had no ground under the middle of the screen '
+                           f'(first at lt={no_ground[0].get("lt")}, camera={no_ground[0].get("camera")})')
+        if offsets and max(offsets) > DRIVE_SITE_CAMERA_LIMIT_CM:
+            over = sum(1 for value in offsets if value > DRIVE_SITE_CAMERA_LIMIT_CM)
+            reasons.append(f'{over} of {len(samples)} samples lay over {DRIVE_SITE_CAMERA_LIMIT_CM:.0f} cm from the site')
+        if put_backs > DRIVE_SITE_MAX_PUT_BACKS:
+            reasons.append(f'the game moved the camera off the site {put_backs} times (allowed '
+                           f'{DRIVE_SITE_MAX_PUT_BACKS}): the drive and the game fight over the camera')
+    details = ' | '.join(
+        [f'site anchor={row.get("anchor")} hostile_cm={row.get("hostile_cm")} safe_cm={row.get("safe_cm")} '
+         f'spots={row.get("spots")}/{row.get("of")} safe_sites={row.get("safe_sites")} of {row.get("sites_of_map")}'
+         for row in chosen]
+        + [f'camera of drive {row.get("drive")} put on {row.get("ground")}, moved {row.get("moved_cm")} cm'
+           for row in placed]
+        + ([f'{len(samples)} samples of the middle of the host\'s screen, worst at lt={worst.get("lt")}: '
+            f'looks_at={worst.get("looks_at")} has_ground={worst.get("has_ground")} off_cm={worst.get("off_cm")}, '
+            f'camera put back {put_backs} times'] if worst is not None else [])
+        + [f'put back {row.get("n")} at lt={row.get("lt")} ({row.get("why")}): the pawn stood at {row.get("pawn_moved_to")}, '
+           f'{row.get("off_cm")} cm off, edge_scroll_was_off={row.get("edge_scroll_was_off")} '
+           f'mouse={row.get("mouse")}' for row in put_back_lines[:3]]
+        + ['the host\'s camera was left where the game put it (-NetSmokeScaleHostCameraStays)' for _ in stays])
+    if reasons:
+        details = f'{DRIVE_SITE_FAIL_REASON if not failed else "the drive found no site"}: ' + '; '.join(reasons) + ' | ' + details
+    details += (f' (pass = no failure, the camera was placed, every sample taken each second of the drives has the '
+                f'middle of the host\'s screen within {DRIVE_SITE_CAMERA_LIMIT_CM:.0f} cm of the site and the camera '
+                f'was put back at most {DRIVE_SITE_MAX_PUT_BACKS} times; a site is only looked for further than '
+                f'safe_cm from every hostile unit that can fight)')
+    return not reasons, details
+
+
+def write_drive_site_check(sides, out):
+    """Returns whether the host's view can be trusted by the checks that need it: True without a drive."""
+    lines = sides['host']['DRIVESITE']
+    if not lines:
+        return True
+    out.append('')
+    out.append('== Drive site (where the drives stand and where the host looks; chosen over the whole map)')
+    shown = {False: 0, True: 0}
+    for body in lines:
+        # One sample a second for the whole run: the first three on the site and the first forty off it are written.
+        if body.startswith('host_camera '):
+            row = parse_fields(body.partition(' ')[2])
+            is_off = row.get('has_ground') != '1' or number(row, 'off_cm', -1.0) > DRIVE_SITE_CAMERA_LIMIT_CM
+            shown[is_off] += 1
+            if shown[is_off] > (40 if is_off else 3):
+                continue
+        out.append(f'   host: DRIVESITE {body}')
+    passed, details = judge_drive_site(lines)
+    out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {DRIVE_SITE_CHECK_NAME} {details}')
+    return passed
+
+
+def write_drive_checks(sides, out, emulation=None):
     drive = sides['host']['DRIVE']
     out.append('')
     if not drive:
@@ -713,7 +831,7 @@ def write_drive_checks(sides, out):
                judge_vehicle_position(spawned, host_tracks, client_tracks),
                judge_movement_bytes(host_move_lines),
                judge_no_engine_movement(spawned, host_tracks, client_tracks),
-               judge_render_delay(state_lines(sides['host']['STATE']), sides['client']['TRACK']))
+               judge_render_delay(state_lines(sides['host']['STATE']), sides['client']['TRACK'], emulation))
     for name, (passed, details) in zip(DRIVE_CHECK_NAMES, results):
         out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {name} {details}')
     has_attach_case = (any(vehicle.get('lane') == 'carried' for vehicle in spawned)
@@ -738,10 +856,10 @@ def judge_wire_matches(host_lines, client_lines):
     return sum(host_flags) == 0 and sum(client_flags) == 0, details
 
 
-def write_state_checks(sides, out):
+def write_state_checks(sides, out, emulation=None):
     host_lines, client_lines = state_lines(sides['host']['STATE']), state_lines(sides['client']['STATE'])
-    results = (judge_pawns_arrive(host_lines, client_lines), judge_clock(host_lines, client_lines, allowed_clock_skips(sides['client']['WORLD'])),
-               judge_ack_round_trip(host_lines), judge_wire_matches(host_lines, client_lines))
+    results = (judge_pawns_arrive(host_lines, client_lines), judge_clock(host_lines, client_lines, allowed_clock_skips(sides['client']['WORLD']), emulation),
+               judge_ack_round_trip(host_lines, emulation), judge_wire_matches(host_lines, client_lines))
     out.append('')
     out.append('== State channel checks (host batches with clock stamp and acknowledgements; vehicle and aircraft pawns arriving)')
     out.append(f'   STATE lines with a channel: host {len(host_lines)} of {len(sides["host"]["STATE"])}, '
@@ -783,10 +901,14 @@ def main():
     compare_squad_soldiers(host_units, client_units, out)
     compare_classes(sides['host']['CLASS'], sides['client']['CLASS'], out)
     write_log_counts(sides, directory, out)
-    write_state_checks(sides, out)
-    write_drive_checks(sides, out)
-    compare_net_smoke_squads.write_squad_checks(sides, out)
+    emulation = compare_net_smoke_scale.read_emulation(directory)
+    write_state_checks(sides, out, emulation)
+    is_host_camera_on_site = write_drive_site_check(sides, out)
+    write_drive_checks(sides, out, emulation)
+    compare_net_smoke_squads.write_squad_checks(
+        sides, out, None if is_host_camera_on_site else DRIVE_SITE_FAIL_REASON)
     compare_net_smoke_runtime.write_runtime_checks(sides, out, directory)
+    compare_net_smoke_scale.write_scale_checks(sides, out, directory)
 
     out.append('')
     out.append('== Where the numbers have to go')

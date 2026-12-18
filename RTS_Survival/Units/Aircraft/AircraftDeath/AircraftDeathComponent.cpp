@@ -26,6 +26,7 @@
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -851,7 +852,8 @@ void UAircraftDeathComponent::Impact_SpawnWreck()
 {
 	UWorld* World = GetWorld();
 	const AActor* Owner = GetOwner();
-	if (not IsValid(World) || not IsValid(Owner))
+	// A client spawns no wreck of its own: the host's wreck arrives as a host-driven copy.
+	if (not IsValid(World) || not IsValid(Owner) || FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}
@@ -1059,7 +1061,8 @@ bool UAircraftDeathComponent::EnsureCarriedWreck()
 	}
 	UWorld* World = GetWorld();
 	const AActor* Owner = GetOwner();
-	if (not IsValid(World) || not IsValid(Owner))
+	// A client spawns no wreck of its own: the host's wreck arrives as a host-driven copy.
+	if (not IsValid(World) || not IsValid(Owner) || FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return false;
 	}

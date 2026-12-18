@@ -25,11 +25,18 @@
 # -DriveTeamWeapon adds one team weapon squad that only stands.
 # -DriveHideShow (with -DriveSquads): the host hides one soldier of its standing squad for 2 s and shows it again;
 # the run then also needs state_soldier_shown_again (compare_net_smoke_squads.py).
-# -DriveRemovals (with -DriveVehicles): 30 s into its run the host destroys one standing vehicle it spawned during
-# the match, kills one building expansion of the map with a fatal hit and destroys one standalone turret and one
+# -DriveRemovals (with -DriveVehicles): the host destroys its spare vehicle at 14 s.
+# At 30 s it kills one map expansion with a fatal hit and destroys one standalone turret and one
 # pickup of the map when it has them; the run then also needs state_removed_actors_gone
 # (compare_net_smoke_runtime.py). Every run needs state_client_longest_frame_ms, and a run with a drive
 # state_runtime_actors_arrive.
+# -DriveRuntimeActors: 10 s into its run the host makes, through the game's own code, an expansion built over 12 s,
+# one that stands at once, a standalone turret, a mine, a field construction, a trench, a barrier line, a supply
+# crate, a parachuted crate and a vehicle (what it has no class for is skipped and logged as RTDRIVE step=skipped),
+# 25 s in kills the vehicle with a fatal hit and 45 s in destroys the turret, the mine, the field construction, the
+# trench and the crate. The run then also needs the eight state_rtactors_* checks of
+# compare_net_smoke_runtime_actors.py (report in compare_runtime_actors.txt). Use -Seconds 75 or more.
+# -DrivePackUp also packs the second expansion up at 45 s.
 # -NoAsyncClassLoad gives both processes -RTSNetNoAsyncClassLoad: the engine loads the class of an arriving actor
 # on the spot, as it did before, and the client loads no class ahead. state_client_longest_frame_ms must then fail
 # in a run with -DriveVehicles.
@@ -38,6 +45,27 @@
 # -RTSNetNoEngineAsyncLoad (the engine loads on the spot; the client still loads the classes it is told of ahead).
 # Every run logs LogNetPackageMap at Log, so client.log names each class the engine loaded in the background; the
 # frame check counts those lines (engine_async_load_lines).
+# -DriveScale: the movement stream at match scale (RTSNetSmokeScaleDrive.h). The host spawns -ScaleSoldiers (300)
+# soldiers in squads and -ScaleVehicles (60) vehicles, three quarters on the client's screen and one quarter far
+# from every camera, marches them for -ScaleMarchSeconds (45) with a new order per unit every 5 s and one order
+# to all in the same frame, then lets them stand. Run it alone (no other drive) with -Seconds 110 or more: the
+# march ends about 75 s after the client joined and the units must then stand for 10 s. The run
+# then also needs state_scale_bytes, state_scale_position_cm, state_scale_send_age_ms, state_host_net_cost_ms and
+# state_scale_idle_cost (compare_net_smoke_scale.py).
+# -MovementBudget N (bytes a second, host): -RTSNetMovementBudget=N, the movement budget per client instead of
+# 60000. With -DriveScale and a budget under what the force asks for (about 25000) the run also needs
+# state_scale_even_degradation. -TotalBudget N: -RTSNetMoveBudget=N, the budget for everything (90000).
+# -FixedRenderDelay: the client keeps its render delay at 0.1 s whatever the line does (-RTSNetFixedRenderDelay).
+# A bad line. The engine's packet emulation works on the packets a process SENDS, so each side gets its own:
+# -HostPkt and -ClientPkt take names without the Pkt, separated by commas: -HostPkt Loss=5,Lag=50 gives the host
+# -PktLoss=5 -PktLag=50. Names: Loss (percent), Lag (ms), LagVariance (ms, with Lag: each packet Lag +- that; the
+# engine still releases them in the order sent), LagMin and LagMax (ms, even between them), Order=1 (packets
+# held and released in another order), Dup (percent, only without Lag and Order), Jitter (ms, with LagMin),
+# IncomingLoss, IncomingLagMin, IncomingLagMax. Lag, Order and Jitter exclude each other in the engine; Loss goes
+# with each. -BadLine NAME sets both sides alike: loss2, loss5, loss10, lag50, lag150 (ms one way), jitter
+# (80 +- 40 ms), order, dup (10%), bad (5% loss, 100 +- 50 ms). The comparison reads what the engine says it took
+# ("PktLoss set to 5" in the logs) and moves the bounds of the checks by it, naming each move in the check's line.
+# Not in Shipping builds: the engine compiles the emulation out there.
 # Extra flags are one text: names separated by commas, no spaces, each without its leading dash (PowerShell would
 # read a dashed value as a parameter). A flag with a value is written Name=Value.
 # Only the two processes this script started, and what those started, are ever stopped.
@@ -69,9 +97,21 @@ param(
 	[switch]$DriveTeamWeapon,
 	[switch]$DriveHideShow,
 	[switch]$DriveRemovals,
+	[switch]$DriveRuntimeActors,
+	[switch]$DrivePackUp,
 	[switch]$NoAsyncClassLoad,
 	[switch]$NoClassRecords,
 	[switch]$NoEngineAsyncLoad,
+	[switch]$DriveScale,
+	[int]$ScaleSoldiers = 300,
+	[int]$ScaleVehicles = 60,
+	[int]$ScaleMarchSeconds = 45,
+	[int]$MovementBudget = 0,
+	[int]$TotalBudget = 0,
+	[switch]$FixedRenderDelay,
+	[string]$HostPkt = '',
+	[string]$ClientPkt = '',
+	[ValidateSet('', 'loss2', 'loss5', 'loss10', 'lag50', 'lag150', 'jitter', 'order', 'dup', 'bad')][string]$BadLine = '',
 	[string]$ExtraHostFlags = '',
 	[string]$ExtraClientFlags = '',
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -112,6 +152,14 @@ function Get-FreeUdpPort
 	$Port = $Udp.Client.LocalEndPoint.Port
 	$Udp.Close()
 	return $Port
+}
+
+function Get-PktFlags([string]$Settings)
+{
+	# 'Loss=5,Lag=50' -> -PktLoss=5 -PktLag=50
+	# An unquoted Loss=5,Lag=50 reaches a text parameter as 'Loss=5 Lag=50': both separators are taken.
+	return @($Settings -split '[, ]' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } |
+		ForEach-Object { "-Pkt$_" })
 }
 
 function Get-SmokeLines([string]$Log)
@@ -184,6 +232,8 @@ $HostArguments = @("`"$Project`"", "${Map}?listen") + $SharedArguments + @("-por
 	"-abslog=`"$HostLog`"")
 if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
 if ($DriveVehicles -and $DriveRemovals) { $HostArguments += '-NetSmokeDriveRemovals' }
+if ($DriveRuntimeActors) { $HostArguments += '-NetSmokeDriveRuntimeActors' }
+if ($DriveRuntimeActors -and $DrivePackUp) { $HostArguments += '-NetSmokeDrivePackUp' }
 if ($DriveVehicles) { $HostArguments += '-NetSmokeDriveVehicles' }
 if ($DriveVehicles -and $DriveAircraft) { $HostArguments += '-NetSmokeDriveAircraft' }
 if ($DriveVehicles -and $NoAttachCase) { $HostArguments += '-NetSmokeNoAttachCase' }
@@ -191,6 +241,26 @@ if ($DriveVehicles -and $NoAttachCase) { $HostArguments += '-NetSmokeNoAttachCas
 if ($DriveSquads) { $SharedArguments += '-NetSmokeDriveSquads'; $HostArguments += '-NetSmokeDriveSquads' }
 if ($DriveSquads -and $DriveTeamWeapon) { $HostArguments += '-NetSmokeDriveTeamWeapon' }
 if ($DriveSquads -and $DriveHideShow) { $HostArguments += '-NetSmokeDriveHideShow' }
+# The client gets the scale switch too: it puts its camera above the units and writes its lines only with it.
+if ($DriveScale)
+{
+	$SharedArguments += '-NetSmokeDriveScale'
+	$HostArguments += @('-NetSmokeDriveScale', "-NetSmokeScaleSoldiers=$ScaleSoldiers",
+		"-NetSmokeScaleVehicles=$ScaleVehicles", "-NetSmokeScaleMarchSeconds=$ScaleMarchSeconds")
+}
+if ($MovementBudget -gt 0) { $HostArguments += "-RTSNetMovementBudget=$MovementBudget" }
+if ($TotalBudget -gt 0) { $HostArguments += "-RTSNetMoveBudget=$TotalBudget" }
+if ($FixedRenderDelay) { $SharedArguments += '-RTSNetFixedRenderDelay' }
+$BadLines = @{ 'loss2' = 'Loss=2'; 'loss5' = 'Loss=5'; 'loss10' = 'Loss=10'; 'lag50' = 'Lag=50'; 'lag150' = 'Lag=150';
+	'jitter' = 'Lag=80,LagVariance=40'; 'order' = 'Order=1'; 'dup' = 'Dup=10'; 'bad' = 'Loss=5,Lag=100,LagVariance=50' }
+if ($BadLine -ne '')
+{
+	$HostPkt = (@($BadLines[$BadLine], $HostPkt) | Where-Object { $_ -ne '' }) -join ','
+	$ClientPkt = (@($BadLines[$BadLine], $ClientPkt) | Where-Object { $_ -ne '' }) -join ','
+}
+# Never in the shared arguments: each process emulates the line of the packets it sends.
+$HostArguments += Get-PktFlags $HostPkt
+$ClientPktFlags = Get-PktFlags $ClientPkt
 $HostArguments += Get-ExtraFlags $ExtraHostFlags
 
 $Started = Get-Date
@@ -230,6 +300,7 @@ try
 		$ClientRenderer = if ($ClientRendered) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
 		$ClientArguments = @("`"$Project`"", "127.0.0.1:$Port") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
+		$ClientArguments += $ClientPktFlags
 		$ClientArguments += Get-ExtraFlags $ExtraClientFlags
 		Write-Output "== client -> $ClientLog (host port $Port, host ready after $HostReadySecondsTaken s)"
 		$ClientProcess = Start-SmokeProcess $ClientArguments
@@ -269,16 +340,23 @@ $TotalSeconds = [int]((Get-Date) - $Started).TotalSeconds
 
 Write-Output ''
 Write-Output "-- host: $($HostLines.Count) lines, exit=$HostExit"
-$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD) ' } | ForEach-Object { "    $_" }
+$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD|SCALE|SCHED|COST|STRACK|RTACTOR|RTACTORS) ' } | ForEach-Object { "    $_" }
 Write-Output "-- client: $($ClientLines.Count) lines, exit=$ClientExit"
-$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD) ' } | ForEach-Object { "    $_" }
+$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD|SCALE|SCHED|COST|STRACK|RTACTOR|RTACTORS) ' } | ForEach-Object { "    $_" }
 
 $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
 # The state channel checks need the lines of both sides: the comparison judges them, one line each.
 $StateCheckNames = @('state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip',
 	'state_client_longest_frame_ms')
+# The drives stand on a site chosen over the whole map, with the host's camera on it (RTSNetSmokeDriveSite.h).
+if ($DriveVehicles -or $DriveSquads -or $DriveScale) { $StateCheckNames += 'state_drive_site' }
 if ($DriveVehicles -or $DriveSquads) { $StateCheckNames += 'state_runtime_actors_arrive' }
 if ($DriveVehicles -and $DriveRemovals) { $StateCheckNames += 'state_removed_actors_gone' }
+if ($DriveRuntimeActors)
+{
+	$StateCheckNames += @('state_rtactors_appear', 'state_rtactors_state_follows', 'state_rtactors_construction_seen',
+		'state_rtactors_removed', 'state_rtactors_nothing_extra', 'state_rtactors_client_clean', 'state_rtactors_no_copy_gameplay', 'state_rtactors_bytes')
+}
 if ($DriveVehicles)
 {
 	$StateCheckNames += @('state_runtime_vehicles_arrive', 'state_vehicle_position_cm', 'state_movement_bytes',
@@ -293,6 +371,13 @@ if ($DriveSquads)
 		'state_soldier_enters_view_cm')
 	if ($DriveHideShow) { $StateCheckNames += 'state_soldier_shown_again' }
 }
+if ($DriveScale)
+{
+	$StateCheckNames += @('state_scale_bytes', 'state_scale_position_cm', 'state_scale_send_age_ms',
+		'state_host_net_cost_ms', 'state_scale_idle_cost')
+	# Under what 360 units on the move ask for (about 25000 B/s): the shortage must be shared out evenly.
+	if ($MovementBudget -gt 0 -and $MovementBudget -lt 20000) { $StateCheckNames += 'state_scale_even_degradation' }
+}
 $StateCheckLines = @()
 $Python = Get-Command python -ErrorAction SilentlyContinue
 if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
@@ -301,6 +386,13 @@ if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
 	$CompareOutput = @(& $Python.Source $Compare $OutDir)
 	$CompareOutput
 	$StateCheckLines = @($CompareOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
+	$CompareRuntimeActors = Join-Path $PSScriptRoot 'compare_net_smoke_runtime_actors.py'
+	if ($DriveRuntimeActors -and (Test-Path $CompareRuntimeActors))
+	{
+		$RuntimeActorsOutput = @(& $Python.Source $CompareRuntimeActors $OutDir)
+		$RuntimeActorsOutput
+		$StateCheckLines += @($RuntimeActorsOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
+	}
 }
 else
 {

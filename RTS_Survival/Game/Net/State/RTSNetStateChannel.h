@@ -16,6 +16,8 @@
 #include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveBatch.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveSender.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRenderDelayRule.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorLedger.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
 #include "RTS_Survival/Game/Net/State/RTSNetViewReport.h"
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
@@ -131,9 +133,13 @@ public:
 	/** @return Whether this is the host's instance, which sends; the client's instance receives. */
 	bool GetIsHostSide() const { return bM_IsHostSide; }
 	const FRTSNetStateChannelStats& GetStats() const { return M_Stats; }
+	/** @return Host: what the channel's tick cost the game thread per frame, by part. */
+	const FRTSNetHostCost& GetHostCost() const { return M_HostCost; }
 	const FRTSNetSentBatchRing& GetSentBatches() const { return M_SentBatches; }
 	const FRTSNetSendBudget& GetSendBudget() const { return M_SendBudget; }
 	const FRTSHostClockEstimate& GetHostClock() const { return M_HostClock; }
+	/** @return Client: how far behind the host's clock it wants to draw, from how late the batches arrive. */
+	const FRTSNetRenderDelayRule& GetRenderDelayRule() const { return M_RenderDelay; }
 	/**
 	 * @return Host: whether an acknowledgement of this client arrived yet. Until then the client may still be
 	 * starting play and reads nothing: only heartbeats go out and the engine's rate cap is left as it is.
@@ -183,6 +189,7 @@ public:
 	const FRTSNetHostWorldRecords& GetHostWorldRecords() const { return M_HostWorldRecords; }
 	const FRTSNetHostPlainActors& GetHostPlainActors() const { return M_HostPlainActors; }
 	const FRTSNetClientWorld& GetClientWorld() const { return M_ClientWorld; }
+	const FRTSNetRuntimeActorFeed& GetRuntimeActorFeed() const { return M_RuntimeActorFeed; }
 
 private:
 	/** One batch from the host: header, then entries. Unreliable: a batch that is lost is not sent again. */
@@ -260,14 +267,16 @@ private:
 	 * Not before the client has answered: until then it may not be reading.
 	 */
 	void RunMovePass(UNetConnection& Connection, double NowSeconds);
-	/** @brief Runs the pass of one of the two move senders; its batches carry that sender's entry kind. */
-	void RunSenderPass(bool bIsSoldierPass);
 	/**
 	 * @brief Sends the roster messages the client is owed, a few per frame, when the budget, the connection
 	 * and the channel's reliable bunches under way leave room. A message that is built is always sent.
 	 */
 	/** @return How many roster messages went out, MaxMessages at most. */
 	int32 SendRosterIfDue(UNetConnection& Connection, int32 MaxMessages);
+	/**
+	 * @brief Runs the pass of the two move senders against the one budget: each batch is the one of the sender
+	 * whose next entry waits longest and carries that sender's entry kind.
+	 */
 	void RunSenderPasses(UNetConnection& Connection, double NowSeconds);
 	/** @brief Hands the roster the squads of the map that were destroyed since the last frame. */
 	void FeedRemovedMapSquads(const UWorld& World);
@@ -277,6 +286,11 @@ private:
 	void NoteSpawnedActorForWorldRecords(AActor* SpawnedActor);
 	/** @brief Hands the world records the actors of the map that were destroyed since the last frame. */
 	void FeedRemovedMapActors(const UWorld& World);
+	/**
+	 * @brief Host: lets the match's watch over runtime actors read what is due (once per frame, whichever
+	 * channel comes first) and hands the world records what this client is owed of it.
+	 */
+	void FeedRuntimeActors(const UWorld& World, double NowSeconds);
 	/**
 	 * @brief Sends one world message when the client is owed one and the budget, the connection and the
 	 * channel's reliable bunches under way leave room. A message that is built is always sent.
@@ -357,12 +371,16 @@ private:
 	TArray<uint8> M_WorldPayload;
 	// How many of the match's removed map actors the world records were handed.
 	int32 M_NumRemovedMapActorsFed = 0;
+	// What of the match's runtime actors (expansions, mines, wrecks) this client was told.
+	FRTSNetRuntimeActorFeed M_RuntimeActorFeed;
 	// The last try to send world records found no room: they go before movement in the next frame.
 	bool bM_WorldRecordsWereHeld = false;
 	// What the entries of the running sender pass are.
 	ERTSNetBatchEntryKind M_MovePassEntryKind = ERTSNetBatchEntryKind::MovePrediction;
-	// Vehicles and soldiers take turns to go first, so that neither is always the one a full budget cuts short.
+	// Vehicles and soldiers take turns to go first when their entries wait equally long, so that neither is
+	// always the one a full budget cuts short.
 	bool bM_SoldiersPassFirst = false;
+	FRTSNetHostCost M_HostCost;
 	// The connection the running move pass sends to; only set while RunMovePass runs.
 	TWeakObjectPtr<UNetConnection> M_MovePassConnection;
 	double M_MovePassNowSeconds = 0.0;
@@ -401,6 +419,8 @@ private:
 	FRTSNetClientWorld M_ClientWorld;
 	bool bM_IsClientSide = false;
 	FRTSHostClockEstimate M_HostClock;
+	// Feeds the clock's interpolation delay; with -RTSNetFixedRenderDelay it never asks for another than the fixed one.
+	FRTSNetRenderDelayRule M_RenderDelay;
 	FRTSNetAckReceiver M_AckReceiver;
 	// Kept between acknowledgements so that sending one allocates nothing.
 	TArray<uint8> M_AckPayload;

@@ -1,6 +1,9 @@
-"""Independent model of a movement entry (FRTSNetMoveEntry, protocol 2) for the known values of
-RTSNetMoveEntryTests.cpp. The first keyframe's time is the batch stamp (not in the entry); later keyframes
-carry 12 bits: milliseconds since the keyframe before.
+"""Independent model of a movement entry (FRTSNetMoveEntry, protocol 6) for the known values of
+RTSNetMoveEntryTests.cpp. The first keyframe's time is the batch stamp (not in the entry); it is written as
+X, Y, Z in the grid's bits and yaw 16. Every later keyframe is written against the one before: 12 bits of
+milliseconds since it, 1 bit "near" and the position (near: signed steps of 13, 13 and 10 bits; else the grid's
+bits), 2 bits yaw form and the yaw (0: the same, no bits; 1: signed change of 10 bits; 2: 16 bits).
+plain=True gives the layout of protocols 2 to 5 (every keyframe in full), to compare sizes.
 Builds the bit run as one big integer (value << bit offset), not bit by bit as the C++ does."""
 import math
 
@@ -32,7 +35,13 @@ def pack_axis(v, a):
 def pack_yaw(deg):
     return int(math.floor((deg % 360.0) * 65536.0 / 360.0 + 0.5)) & 0xFFFF
 
-def entry(unit_id, seq, epoch, teleport, keyframes):
+NEAR_BITS = (13, 13, 10)
+YAW_CHANGE_BITS = 10
+
+def fits(value, width):
+    return -(1 << (width - 1)) <= value < (1 << (width - 1))
+
+def entry(unit_id, seq, epoch, teleport, keyframes, plain=False):
     bits = grid_bits()
     run = 0
     n = 0
@@ -42,15 +51,38 @@ def entry(unit_id, seq, epoch, teleport, keyframes):
         run |= value << n
         n += width
     put(seq, 16); put(epoch, 8); put(1 if teleport else 0, 1); put(len(keyframes) - 1, 2)
-    last_ms = None
+    before = None
     for (t, x, y, z, yaw) in keyframes:
         ms = int(math.floor(t * 1000.0 + 0.5))
-        if last_ms is not None:
-            put(ms - last_ms, 12)
-        last_ms = ms
-        put(pack_axis(x, 0), bits[0]); put(pack_axis(y, 1), bits[1]); put(pack_axis(z, 2), bits[2])
-        put(pack_yaw(yaw), 16)
-    assert n == 27 + len(keyframes) * (sum(bits) + 16) + (len(keyframes) - 1) * 12
+        place = [pack_axis(x, 0), pack_axis(y, 1), pack_axis(z, 2)]
+        packed_yaw = pack_yaw(yaw)
+        if before is None or plain:
+            if before is not None:
+                put(ms - before[0], 12)
+            for a in range(3):
+                put(place[a], bits[a])
+            put(packed_yaw, 16)
+        else:
+            put(ms - before[0], 12)
+            change = [place[a] - before[1][a] for a in range(3)]
+            near = sum(NEAR_BITS) < sum(bits) and all(fits(change[a], NEAR_BITS[a]) for a in range(3))
+            put(1 if near else 0, 1)
+            for a in range(3):
+                if near:
+                    put(change[a] & ((1 << NEAR_BITS[a]) - 1), NEAR_BITS[a])
+                else:
+                    put(place[a], bits[a])
+            turn = ((packed_yaw - before[2] + 32768) & 0xFFFF) - 32768
+            if turn == 0:
+                put(0, 2)
+            elif fits(turn, YAW_CHANGE_BITS):
+                put(1, 2); put(turn & ((1 << YAW_CHANGE_BITS) - 1), YAW_CHANGE_BITS)
+            else:
+                put(2, 2); put(packed_yaw, 16)
+        before = (ms, place, packed_yaw)
+    if plain:
+        assert n == 27 + len(keyframes) * (sum(bits) + 16) + (len(keyframes) - 1) * 12
+    assert n <= 27 + sum(bits) + 16 + (len(keyframes) - 1) * (12 + 1 + 2 + sum(bits) + 16)
     nbytes = (n + 7) // 8
     return varint(unit_id) + list(run.to_bytes(nbytes, 'little')), n
 
@@ -76,8 +108,32 @@ print('yaw 359 packed', pack_yaw(359.0), 'unpacked', pack_yaw(359.0) * 360.0 / 6
 
 print('one hex', hexs(e1)); print('two hex', hexs(e2))
 for k in (1, 2, 3, 4):
-    bits_ = 27 + k * 72 + (k - 1) * 12
-    print(k, 'keyframes:', bits_, 'bits,', (bits_ + 7) // 8, 'bytes + id')
+    bits_ = 27 + 72 + (k - 1) * (12 + 1 + 2 + 72)
+    plain_ = 27 + k * 72 + (k - 1) * 12
+    print(k, 'keyframes: at most', bits_, 'bits,', (bits_ + 7) // 8, 'bytes + id; protocol 5:', (plain_ + 7) // 8)
+
+# Protocol 6, the cases of the tests: a march straight on (near, same yaw), a gentle curve (near, yaw change),
+# a turn (near, full yaw), the largest near steps either way, one step past them (not near).
+march = [(100.0, 5000.0, -3000.0, 120.0, 45.0), (103.7, 5000.0 + 1480.0, -3000.0 + 1480.0, 124.0, 45.0)]
+curve = [(100.0, 5000.0, -3000.0, 120.0, 45.0), (102.0, 5600.0, -2500.0, 116.0, 47.5)]
+turn = [(100.0, 5000.0, -3000.0, 120.0, 350.0), (100.5, 5010.0, -3004.0, 120.0, 10.0),
+        (101.5, 5010.0, -3004.0, 120.0, 100.0)]
+edge = [(7.0, 0.0, 0.0, 0.0, 0.0), (8.0, 8190.0, -8192.0, 2044.0, 0.0), (9.0, 0.0, 0.0, -4.0, 0.0)]
+past = [(7.0, 0.0, 0.0, 0.0, 0.0), (8.0, 8192.0, 0.0, 0.0, 0.0), (9.0, 8192.0, -8194.0, 0.0, 0.0),
+        (10.0, 8192.0, -8194.0, 2048.0, 0.0)]
+for name, uid, kfs in (('march', 300, march), ('curve', 300, curve), ('turn', 5, turn), ('edge', 300, edge),
+                       ('past', 300, past)):
+    data, nbits = entry(uid, 7, 1, False, kfs)
+    old, _ = entry(uid, 7, 1, False, kfs, plain=True)
+    print('%s: %d bits, %d bytes (protocol 5: %d) hex %s' % (name, nbits, len(data), len(old), hexs(data)))
+
+# What it saves a soldier on the march: 1.23 entries a second it moves, a two-byte id, and its share of a batch
+# (9 header bytes + 16 the budget counts per send) at 5 entries a batch.
+for name, new_bytes in (('same yaw', 21), ('yaw change', 22), ('full yaw', 23)):
+    share = 25.0 / 5.0
+    print('soldier, %s: %d B instead of 25 (%.0f%%), with batch share %.1f instead of %.1f (%.0f%%), %.1f B/s less'
+          % (name, new_bytes, 100.0 * (new_bytes - 25) / 25, new_bytes + share, 25 + share,
+             100.0 * (new_bytes - 25) / (25 + share), 1.23 * (25 - new_bytes)))
 
 # What a moving vehicle costs per second: entries per second it moves x (bytes per entry + its share of the
 # 9-byte batch header). The first two-process run (protocol 1, 8 vehicles): 2386 entries of 30.9 bytes in 2195

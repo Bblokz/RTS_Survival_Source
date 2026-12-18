@@ -15,6 +15,7 @@
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeAttachCase.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeClientTracks.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeDriveSite.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadLines.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
@@ -57,13 +58,9 @@ namespace RTSNetSmokeVehicleDrivePrivate
 	constexpr float LaneEndToleranceCm = 150.f;
 	// The engine's default cull distance of a pawn is 150 m. A far vehicle stands further from the joined
 	// player's view than that with a margin, so only "always relevant" can have brought it to the client.
-	constexpr float FarDistancesCm[] = {30000.f, 24000.f, 18000.f};
 	constexpr float MinFarViewDistanceCm = 16000.f;
-	constexpr int32 NumFarDirections = 8;
 	constexpr float FarSecondLaneOffsetCm = 1000.f;
 	const FVector NavigationSearchExtent(400.f, 400.f, 2000.f);
-	constexpr float CameraTraceLengthCm = 100000.f;
-	constexpr float GroundTraceHalfHeightCm = 100000.f;
 	constexpr float ParkedSpawnLiftCm = 50.f;
 	constexpr float AircraftSideOffsetCm = 3000.f;
 
@@ -180,19 +177,6 @@ namespace RTSNetSmokeVehicleDrivePrivate
 		return false;
 	}
 
-	bool FindGround(const UWorld& World, const FVector& Above, FVector& OutGround)
-	{
-		FHitResult GroundHit;
-		const FVector TraceStart(Above.X, Above.Y, GroundTraceHalfHeightCm);
-		const FVector TraceEnd(Above.X, Above.Y, -GroundTraceHalfHeightCm);
-		if (not World.LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, ECC_Visibility))
-		{
-			return false;
-		}
-		OutGround = GroundHit.Location;
-		return true;
-	}
-
 	/** @return Whether the spot lies on the navigation mesh within the lane tolerance; OutOnNavigation is it then. */
 	bool ProjectLaneEnd(UNavigationSystemV1& NavigationSystem, const FVector& Wanted, FVector& OutOnNavigation)
 	{
@@ -212,30 +196,6 @@ namespace RTSNetSmokeVehicleDrivePrivate
 		const FVector Along = FRotator(0.f, YawDegrees, 0.f).Vector();
 		return ProjectLaneEnd(NavigationSystem, Start, OutEnds[0])
 			&& ProjectLaneEnd(NavigationSystem, Start + Along * LengthCm, OutEnds[1]);
-	}
-
-	/** The ground under the host's start camera, on the navigation mesh: where the near lanes lie. */
-	bool FindAnchor(const ACPPController& Controller, UNavigationSystemV1& NavigationSystem, FVector& OutAnchor)
-	{
-		const UWorld* const World = Controller.GetWorld();
-		if (World == nullptr || not IsValid(Controller.PlayerCameraManager))
-		{
-			return false;
-		}
-		const FVector TraceStart = Controller.PlayerCameraManager->GetCameraLocation();
-		const FVector TraceEnd = TraceStart + Controller.PlayerCameraManager->GetCameraRotation().Vector() * CameraTraceLengthCm;
-		FHitResult GroundHit;
-		if (not World->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, ECC_Visibility))
-		{
-			return false;
-		}
-		FNavLocation NavigationLocation;
-		if (not NavigationSystem.ProjectPointToNavigation(GroundHit.Location, NavigationLocation, NavigationSearchExtent))
-		{
-			return false;
-		}
-		OutAnchor = NavigationLocation.Location;
-		return true;
 	}
 
 	/** The lanes beside the anchor, for the first direction and length that give the most of them. */
@@ -283,26 +243,23 @@ namespace RTSNetSmokeVehicleDrivePrivate
 		bool bHasParkedGround = false;
 	};
 
-	FFarPlace FindFarPlace(const UWorld& World, UNavigationSystemV1& NavigationSystem, const FVector& ViewLocation)
+	/**
+	 * @param FarSites The far sites of the small drives (RTSNetSmokeDriveSite.h): safe ground of the map, the
+	 * safe distance from the anchor, from the view and from the far lane of the squad drive.
+	 */
+	FFarPlace FindFarPlace(UNavigationSystemV1& NavigationSystem, const FVector& ViewLocation,
+	                       const TArray<FVector>& FarSites)
 	{
 		FFarPlace Place;
-		for (const float DistanceCm : FarDistancesCm)
+		for (const FVector& Ground : FarSites)
 		{
-			for (int32 Direction = 0; Direction < NumFarDirections; ++Direction)
+			for (const float YawDegrees : LaneYawsDegrees)
 			{
-				const float YawDegrees = 360.f * Direction / NumFarDirections;
-				const FVector Away = FRotator(0.f, YawDegrees, 0.f).Vector();
-				FVector Ground = FVector::ZeroVector;
-				if (not FindGround(World, ViewLocation + Away * DistanceCm, Ground))
-				{
-					continue;
-				}
 				if (not Place.bHasParkedGround && FVector::Dist(Ground, ViewLocation) > MinFarViewDistanceCm)
 				{
 					Place.ParkedGround = Ground;
 					Place.bHasParkedGround = true;
 				}
-				// The lane runs on away from the view, so both ends are far.
 				if (not MakeLane(NavigationSystem, Ground, YawDegrees, LaneLengthsCm[0], Place.LaneEnds))
 				{
 					continue;
@@ -464,26 +421,49 @@ namespace RTSNetSmokeVehicleDrivePrivate
 			Fail(State, TEXT("no_controller_navigation_or_spawner"));
 			return;
 		}
-		FVector Anchor = FVector::ZeroVector;
-		if (not FindAnchor(*Controller, *NavigationSystem, Anchor))
+		// Not the ground under the host's start camera: the game puts that elsewhere from run to run, and at
+		// times within reach of the map's guns. The one site of the small drives, with the host's camera on it.
+		const RTSNetSmoke::FSmallDriveSite& Site = RTSNetSmoke::GetSmallDriveSite(World, *NavigationSystem, NowSeconds);
+		if (not Site.bIsFound)
 		{
-			Fail(State, TEXT("no_ground_on_the_navigation_mesh_under_the_host_camera"));
+			Fail(State, Site.FailReason);
 			return;
 		}
+		const FVector Anchor = Site.Anchor;
 		FVector ViewLocation = FVector::ZeroVector;
 		const bool bHasViewLocation = GetJoinedViewLocation(World, ViewLocation);
 		const FNearLanes Near = FindNearLanes(*NavigationSystem, Anchor);
-		const FFarPlace Far = bHasViewLocation ? FindFarPlace(World, *NavigationSystem, ViewLocation) : FFarPlace();
+		TArray<FVector> FarSites;
+		if (bHasViewLocation)
+		{
+			RTSNetSmoke::GetSmallDriveFarSites(World, *NavigationSystem, &ViewLocation, FarSites);
+		}
+		const FFarPlace Far = bHasViewLocation ? FindFarPlace(*NavigationSystem, ViewLocation, FarSites) : FFarPlace();
+		if (bHasViewLocation && not Far.bHasLane)
+		{
+			// Not a drive without its far vehicles: the checks on them would pass on nothing.
+			UE_LOG(LogRTSNetSmokeDrive, Display, TEXT("RTS_NET_SMOKE DRIVE no_far_lane lt=%.3f far_sites=%d"), NowSeconds,
+			       FarSites.Num());
+			Fail(State, TEXT("far_lane_not_placed"));
+			return;
+		}
+		if (Far.bHasLane)
+		{
+			RTSNetSmoke::NoteSmallDriveFarPlaceTaken(World, Far.LaneEnds[0]);
+		}
 		State.Vehicles = MakeShared<TArray<FDrivenVehicle>>();
 		PlanVehicles(*State.Vehicles, *Spawner, Near, Far, Anchor);
 		const int32 NumRequested = RequestSpawns(*Controller, *Spawner, State.Vehicles, ViewLocation, bHasViewLocation,
 		                                         NowSeconds);
 		UE_LOG(LogRTSNetSmokeDrive, Display,
 		       TEXT("RTS_NET_SMOKE DRIVE started lt=%.3f anchor=(%.0f,%.0f,%.0f) has_view=%d view=(%.0f,%.0f,%.0f) "
-			       "near_lanes=%d far_lane=%d far_second_lane=%d far_parked_ground=%d planned=%d requested=%d"),
+			       "near_lanes=%d far_lane=%d far_second_lane=%d far_parked_ground=%d planned=%d requested=%d "
+			       "site_hostile_cm=%.0f site_safe_cm=%.0f site_spots=%d host_camera_placed=%d far_sites=%d "
+			       "far_lane_start=(%.0f,%.0f,%.0f)"),
 		       NowSeconds, Anchor.X, Anchor.Y, Anchor.Z, bHasViewLocation ? 1 : 0, ViewLocation.X, ViewLocation.Y,
 		       ViewLocation.Z, Near.Num, Far.bHasLane ? 1 : 0, Far.bHasSecondLane ? 1 : 0, Far.bHasParkedGround ? 1 : 0,
-		       State.Vehicles->Num(), NumRequested);
+		       State.Vehicles->Num(), NumRequested, Site.HostileCm, RTSNetSmoke::DriveSiteSafeDistanceCm, Site.NumSpots,
+		       Site.bIsCameraPlaced ? 1 : 0, FarSites.Num(), Far.LaneEnds[0].X, Far.LaneEnds[0].Y, Far.LaneEnds[0].Z);
 		if (NumRequested == 0)
 		{
 			Fail(State, TEXT("the_spawner_accepted_no_vehicle"));
@@ -685,6 +665,7 @@ void RTSNetSmoke::TickVehicleDrive(UWorld* World, const bool bIsHost, const doub
 	}
 	if (bIsHost)
 	{
+		RTSNetSmoke::TickDriveSiteCamera(*World, NowSeconds);
 		TickAttach(*World, State, NowSeconds);
 	}
 	if (bIsHost && NowSeconds - State.LastOrderPassSeconds >= OrderPassIntervalSeconds)

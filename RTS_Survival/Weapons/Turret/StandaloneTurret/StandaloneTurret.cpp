@@ -153,7 +153,8 @@ void AStandaloneTurret::BeginPlay()
 		return;
 	}
 
-	if (bM_AutoEngageOnBeginPlay && not bM_WallMounted)
+	// A client's turret looks for no targets of its own: who is engaged is the host's decision.
+	if (bM_AutoEngageOnBeginPlay && not bM_WallMounted && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		SetAutoEngageTargets(false);
 	}

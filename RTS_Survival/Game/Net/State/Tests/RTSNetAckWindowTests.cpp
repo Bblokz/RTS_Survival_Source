@@ -337,4 +337,102 @@ bool FRTSNetSentRingCapacityTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetAckOnePerFrameTest, "RTS.Net.State.Ack.OnePerFrame",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetAckOnePerFrameTest::RunTest(const FString& Parameters)
+{
+	// The channel's use of the receiver: every batch is noted, and one message per frame names them all. Two
+	// clients get the same batches at the same times; one answers each batch (the rule before), one each frame.
+	// The host must hear of every batch from both, and measure the same round trip.
+	FRTSNetSentBatchRing RingPerBatch;
+	FRTSNetSentBatchRing RingPerFrame;
+	FRTSNetAckReceiver PerBatch;
+	FRTSNetAckReceiver PerFrame;
+	TestEqual(TEXT("Nothing to report before a batch"), PerFrame.GetNumUnreported(), 0);
+	constexpr double LineSeconds = 0.04;
+	constexpr int32 NumFrames = 200;
+	int32 NumMessagesPerBatch = 0;
+	int32 NumMessagesPerFrame = 0;
+	int32 NumBatches = 0;
+	int32 NumAckedPerFrame = 0;
+	double NowSeconds = 50.0;
+	for (int32 Frame = 0; Frame < NumFrames; ++Frame)
+	{
+		NowSeconds += 0.017;
+		// Zero to three batches a frame; every seventh message of the per-frame client is lost on the way back.
+		const int32 NumInFrame = (Frame * 7 + 3) % 4;
+		for (int32 Index = 0; Index < NumInFrame; ++Index)
+		{
+			const uint16 BatchNumber = RingPerBatch.NoteSent(NowSeconds, 8);
+			TestEqual(TEXT("Both rings hand out the same number"), static_cast<int32>(RingPerFrame.NoteSent(NowSeconds, 8)),
+			          static_cast<int32>(BatchNumber));
+			++NumBatches;
+			PerBatch.NoteBatchReceived(BatchNumber);
+			FRTSNetAckedBatches Acked;
+			RingPerBatch.NoteAck(PerBatch.MakeMessage(), NowSeconds + LineSeconds, Acked);
+			++NumMessagesPerBatch;
+			TestTrue(TEXT("A new batch counts"), PerFrame.NoteBatchReceived(BatchNumber));
+			// A batch the line doubled is not news and asks for no message.
+			TestFalse(TEXT("A doubled batch does not count"), PerFrame.NoteBatchReceived(BatchNumber));
+		}
+		TestEqual(TEXT("The frame's batches wait for the message"), PerFrame.GetNumUnreported(), NumInFrame);
+		if (PerFrame.GetNumUnreported() == 0)
+		{
+			continue;
+		}
+		const FRTSNetAckMessage Message = PerFrame.MakeMessage();
+		PerFrame.NoteReported();
+		TestEqual(TEXT("Nothing waits after the message"), PerFrame.GetNumUnreported(), 0);
+		++NumMessagesPerFrame;
+		if (NumMessagesPerFrame % 7 == 0)
+		{
+			continue;
+		}
+		FRTSNetAckedBatches Acked;
+		NumAckedPerFrame += RingPerFrame.NoteAck(Message, NowSeconds + LineSeconds, Acked);
+	}
+	TestEqual(TEXT("Every batch is confirmed although messages were lost"), NumAckedPerFrame, NumBatches);
+	TestEqual(TEXT("As many as with a message per batch"), static_cast<int32>(RingPerBatch.GetNumAcked()), NumBatches);
+	TestTrue(TEXT("Fewer messages than batches"), NumMessagesPerFrame * 3 < NumMessagesPerBatch * 2);
+	// The frame's message leaves when the frame's messages left before, so the round trip is the same one.
+	TestTrue(TEXT("The round trip is the line's, as with a message per batch"),
+	         FMath::IsNearlyEqual(RingPerFrame.GetMeanRoundTripSeconds(), LineSeconds, 1.0e-9)
+	         && FMath::IsNearlyEqual(RingPerBatch.GetMeanRoundTripSeconds(), LineSeconds, 1.0e-9));
+	TestTrue(TEXT("No round trip above the line's"), RingPerFrame.GetMaxRoundTripSeconds() < LineSeconds + 1.0e-9);
+
+	// A frame after a hang: 150 batches at once. The channel sends as soon as MaxUnreportedBatches wait, so no
+	// batch falls out of the 65 a message names.
+	FRTSNetSentBatchRing HangRing;
+	FRTSNetAckReceiver HangReceiver;
+	int32 NumHangAcked = 0;
+	int32 NumHangMessages = 0;
+	constexpr int32 NumHangBatches = 150;
+	for (int32 Index = 0; Index < NumHangBatches; ++Index)
+	{
+		HangReceiver.NoteBatchReceived(HangRing.NoteSent(10.0 + Index * 0.007, 8));
+		const bool bIsLastOfFrame = Index == NumHangBatches - 1;
+		if (HangReceiver.GetNumUnreported() >= FRTSNetAckReceiver::MaxUnreportedBatches
+			|| (bIsLastOfFrame && HangReceiver.GetNumUnreported() > 0))
+		{
+			const FRTSNetAckMessage Message = HangReceiver.MakeMessage();
+			HangReceiver.NoteReported();
+			++NumHangMessages;
+			// Every second message is lost: each batch is named by two.
+			if (NumHangMessages % 2 == 0)
+			{
+				continue;
+			}
+			FRTSNetAckedBatches Acked;
+			NumHangAcked += HangRing.NoteAck(Message, 12.0, Acked);
+		}
+	}
+	TestEqual(TEXT("A hang's batches take five messages"), NumHangMessages, 5);
+	// Messages 1, 3 and 5 arrive; they name the batches 0-31, 31-95 and 85-149.
+	TestEqual(TEXT("All confirmed with every second message lost"), NumHangAcked, NumHangBatches);
+	TestTrue(TEXT("The threshold leaves each batch in two messages"),
+	         FRTSNetAckReceiver::MaxUnreportedBatches * 2 <= FRTSNetAckMessage::MaskBatches);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR

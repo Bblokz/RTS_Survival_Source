@@ -17,6 +17,35 @@ namespace RTSNetMoveEntryPrivate
 		return (NumBits + BitsPerByte - 1) / BitsPerByte;
 	}
 
+	constexpr uint32 YawFormSame = 0;
+	constexpr uint32 YawFormChange = 1;
+	constexpr uint32 YawFormFull = 2;
+
+	/** @return Whether the number can be written as a signed number of this many bits. */
+	bool GetFitsSigned(const int64 Value, const int32 NumValueBits)
+	{
+		const int64 Limit = int64(1) << (NumValueBits - 1);
+		return Value >= -Limit && Value < Limit;
+	}
+
+	uint32 ToSignedBits(const int64 Value, const int32 NumValueBits)
+	{
+		return static_cast<uint32>(Value) & ((1u << NumValueBits) - 1u);
+	}
+
+	int64 FromSignedBits(const uint32 Bits, const int32 NumValueBits)
+	{
+		const int64 Limit = int64(1) << (NumValueBits - 1);
+		return static_cast<int64>(Bits) >= Limit ? static_cast<int64>(Bits) - 2 * Limit : static_cast<int64>(Bits);
+	}
+
+	/** @return One axis of a near position: the axis of the keyframe before plus the change, kept within the axis's bits. */
+	uint32 AddSteps(const uint32 Before, const int64 Change, const int32 NumAxisBits)
+	{
+		const int64 Largest = (int64(1) << NumAxisBits) - 1;
+		return static_cast<uint32>(FMath::Clamp<int64>(static_cast<int64>(Before) + Change, 0, Largest));
+	}
+
 	/** Writes values of up to 32 bits into bytes that were zeroed, lowest bit first. */
 	struct FBitSink
 	{
@@ -36,14 +65,24 @@ namespace RTSNetMoveEntryPrivate
 		}
 	};
 
-	/** Reads what FBitSink wrote. The caller makes sure the bytes hold the bits it asks for. */
+	/**
+	 * Reads what FBitSink wrote. An entry's length shows only as it is read (each later keyframe says its own
+	 * form), so the source knows how many bits there are: a read past them gives zero and sets bHasOverrun.
+	 */
 	struct FBitSource
 	{
 		const uint8* Bytes = nullptr;
+		int32 NumBitsHeld = 0;
 		int32 NumBitsRead = 0;
+		bool bHasOverrun = false;
 
 		uint32 Read(const int32 NumValueBits)
 		{
+			if (bHasOverrun || NumBitsRead + NumValueBits > NumBitsHeld)
+			{
+				bHasOverrun = true;
+				return 0;
+			}
 			uint32 Value = 0;
 			for (int32 Bit = 0; Bit < NumValueBits; ++Bit)
 			{
@@ -60,7 +99,9 @@ int32 FRTSNetMoveEntry::GetNumBits(const int32 NumKeyframes, const FRTSWirePosit
 {
 	const int32 Count = FMath::Clamp(NumKeyframes, 1, FRTSMovePrediction::MaxKeyframes);
 	const int32 PlaceBits = Grid.GetBitsX() + Grid.GetBitsY() + Grid.GetBitsZ() + FRTSKeyframeWire::YawBits;
-	return FRTSKeyframeWire::PredictionHeaderBits + Count * PlaceBits + (Count - 1) * TimeDeltaBits;
+	// The longest form of a later keyframe: not near, the yaw in full.
+	const int32 LaterBits = TimeDeltaBits + NearFlagBits + YawFormBits + PlaceBits;
+	return FRTSKeyframeWire::PredictionHeaderBits + PlaceBits + (Count - 1) * LaterBits;
 }
 
 int32 FRTSNetMoveEntry::GetNumBytes(const FRTSNetUnitId UnitId, const int32 NumKeyframes,
@@ -94,8 +135,10 @@ int32 FRTSNetMoveEntry::Write(const FRTSNetUnitId UnitId, const FRTSMovePredicti
 		}
 	}
 	const int32 NumIdBytes = FRTSNetUnitIdWire::Write(UnitId, OutBytes);
-	const int32 NumBitBytes = GetBytesOfBits(GetNumBits(Prediction.NumKeyframes, Grid));
-	FMemory::Memzero(OutBytes + NumIdBytes, NumBitBytes);
+	// Zeroed to the longest the entry can get; what is written is counted by the sink.
+	FMemory::Memzero(OutBytes + NumIdBytes, GetBytesOfBits(GetNumBits(Prediction.NumKeyframes, Grid)));
+	// The near form only where it is the shorter one: a grid of very few bits has nothing to gain.
+	const bool bNearIsShorter = 2 * NearBitsXY + NearBitsZ < Grid.GetPositionBits();
 	FBitSink Sink;
 	Sink.Bytes = OutBytes + NumIdBytes;
 	Sink.Write(Prediction.Sequence, FRTSKeyframeWire::SequenceBits);
@@ -104,16 +147,53 @@ int32 FRTSNetMoveEntry::Write(const FRTSNetUnitId UnitId, const FRTSMovePredicti
 	Sink.Write(static_cast<uint32>(Prediction.NumKeyframes - 1), KeyframeCountBits);
 	for (int32 Index = 0; Index < Prediction.NumKeyframes; ++Index)
 	{
-		if (Index > 0)
+		const FRTSPackedMoveKeyframe& Keyframe = Packed[Index];
+		if (Index == 0)
 		{
-			Sink.Write(Packed[Index].TimeMilliseconds - Packed[Index - 1].TimeMilliseconds, TimeDeltaBits);
+			Sink.Write(Keyframe.Position.X, Grid.GetBitsX());
+			Sink.Write(Keyframe.Position.Y, Grid.GetBitsY());
+			Sink.Write(Keyframe.Position.Z, Grid.GetBitsZ());
+			Sink.Write(Keyframe.Yaw, FRTSKeyframeWire::YawBits);
+			continue;
 		}
-		Sink.Write(Packed[Index].Position.X, Grid.GetBitsX());
-		Sink.Write(Packed[Index].Position.Y, Grid.GetBitsY());
-		Sink.Write(Packed[Index].Position.Z, Grid.GetBitsZ());
-		Sink.Write(Packed[Index].Yaw, FRTSKeyframeWire::YawBits);
+		const FRTSPackedMoveKeyframe& Before = Packed[Index - 1];
+		Sink.Write(Keyframe.TimeMilliseconds - Before.TimeMilliseconds, TimeDeltaBits);
+		const int64 ChangeX = static_cast<int64>(Keyframe.Position.X) - static_cast<int64>(Before.Position.X);
+		const int64 ChangeY = static_cast<int64>(Keyframe.Position.Y) - static_cast<int64>(Before.Position.Y);
+		const int64 ChangeZ = static_cast<int64>(Keyframe.Position.Z) - static_cast<int64>(Before.Position.Z);
+		const bool bIsNear = bNearIsShorter && GetFitsSigned(ChangeX, NearBitsXY) && GetFitsSigned(ChangeY, NearBitsXY)
+			&& GetFitsSigned(ChangeZ, NearBitsZ);
+		Sink.Write(bIsNear ? 1u : 0u, NearFlagBits);
+		if (bIsNear)
+		{
+			Sink.Write(ToSignedBits(ChangeX, NearBitsXY), NearBitsXY);
+			Sink.Write(ToSignedBits(ChangeY, NearBitsXY), NearBitsXY);
+			Sink.Write(ToSignedBits(ChangeZ, NearBitsZ), NearBitsZ);
+		}
+		else
+		{
+			Sink.Write(Keyframe.Position.X, Grid.GetBitsX());
+			Sink.Write(Keyframe.Position.Y, Grid.GetBitsY());
+			Sink.Write(Keyframe.Position.Z, Grid.GetBitsZ());
+		}
+		// The shorter way round the circle: the 16 bits of a yaw wrap as the angle does.
+		const int64 YawChange = static_cast<int16>(static_cast<uint16>(Keyframe.Yaw - Before.Yaw));
+		if (YawChange == 0)
+		{
+			Sink.Write(YawFormSame, YawFormBits);
+		}
+		else if (GetFitsSigned(YawChange, YawChangeBits))
+		{
+			Sink.Write(YawFormChange, YawFormBits);
+			Sink.Write(ToSignedBits(YawChange, YawChangeBits), YawChangeBits);
+		}
+		else
+		{
+			Sink.Write(YawFormFull, YawFormBits);
+			Sink.Write(Keyframe.Yaw, FRTSKeyframeWire::YawBits);
+		}
 	}
-	return NumIdBytes + NumBitBytes;
+	return NumIdBytes + GetBytesOfBits(Sink.NumBits);
 }
 
 bool FRTSNetMoveEntry::TryRead(const uint8* Bytes, const int32 NumBytes, const FRTSWirePositionGrid& Grid,
@@ -138,29 +218,66 @@ bool FRTSNetMoveEntry::TryRead(const uint8* Bytes, const int32 NumBytes, const F
 	}
 	FBitSource Source;
 	Source.Bytes = Bytes + NumIdBytes;
+	Source.NumBitsHeld = NumBytesAfterId * BitsPerByte;
 	OutPrediction = FRTSMovePrediction();
 	OutPrediction.Sequence = static_cast<uint16>(Source.Read(FRTSKeyframeWire::SequenceBits));
 	OutPrediction.Epoch = static_cast<uint8>(Source.Read(FRTSKeyframeWire::EpochBits));
 	OutPrediction.bIsTeleport = Source.Read(TeleportBits) != 0;
 	const int32 NumKeyframes = static_cast<int32>(Source.Read(KeyframeCountBits)) + 1;
-	const int32 NumBitBytes = GetBytesOfBits(GetNumBits(NumKeyframes, Grid));
-	if (NumBytesAfterId < NumBitBytes)
-	{
-		return false;
-	}
 	// 64 bits: stamps near the end of the 32 bits must not wrap into an early time.
 	uint64 TimeMs = BatchStampMs;
+	FRTSPackedMoveKeyframe Packed;
 	for (int32 Index = 0; Index < NumKeyframes; ++Index)
 	{
-		TimeMs += Index > 0 ? Source.Read(TimeDeltaBits) : 0u;
-		FRTSPackedMoveKeyframe Packed;
+		if (Index == 0)
+		{
+			Packed.Position.X = Source.Read(Grid.GetBitsX());
+			Packed.Position.Y = Source.Read(Grid.GetBitsY());
+			Packed.Position.Z = Source.Read(Grid.GetBitsZ());
+			Packed.Yaw = static_cast<uint16>(Source.Read(FRTSKeyframeWire::YawBits));
+		}
+		else
+		{
+			// Packed still holds the keyframe before: the near position and the yaw forms build on it.
+			TimeMs += Source.Read(TimeDeltaBits);
+			if (Source.Read(NearFlagBits) != 0)
+			{
+				const int64 ChangeX = FromSignedBits(Source.Read(NearBitsXY), NearBitsXY);
+				const int64 ChangeY = FromSignedBits(Source.Read(NearBitsXY), NearBitsXY);
+				const int64 ChangeZ = FromSignedBits(Source.Read(NearBitsZ), NearBitsZ);
+				Packed.Position.X = AddSteps(Packed.Position.X, ChangeX, Grid.GetBitsX());
+				Packed.Position.Y = AddSteps(Packed.Position.Y, ChangeY, Grid.GetBitsY());
+				Packed.Position.Z = AddSteps(Packed.Position.Z, ChangeZ, Grid.GetBitsZ());
+			}
+			else
+			{
+				Packed.Position.X = Source.Read(Grid.GetBitsX());
+				Packed.Position.Y = Source.Read(Grid.GetBitsY());
+				Packed.Position.Z = Source.Read(Grid.GetBitsZ());
+			}
+			const uint32 YawForm = Source.Read(YawFormBits);
+			if (YawForm == YawFormChange)
+			{
+				const int64 YawChange = FromSignedBits(Source.Read(YawChangeBits), YawChangeBits);
+				Packed.Yaw = static_cast<uint16>(static_cast<int64>(Packed.Yaw) + YawChange);
+			}
+			else if (YawForm == YawFormFull)
+			{
+				Packed.Yaw = static_cast<uint16>(Source.Read(FRTSKeyframeWire::YawBits));
+			}
+			else if (YawForm != YawFormSame)
+			{
+				// The fourth value of the two bits is no form: bytes of another build, or damaged ones.
+				return false;
+			}
+		}
+		if (Source.bHasOverrun)
+		{
+			return false;
+		}
 		Packed.TimeMilliseconds = static_cast<uint32>(FMath::Min<uint64>(TimeMs, MAX_uint32));
-		Packed.Position.X = Source.Read(Grid.GetBitsX());
-		Packed.Position.Y = Source.Read(Grid.GetBitsY());
-		Packed.Position.Z = Source.Read(Grid.GetBitsZ());
-		Packed.Yaw = static_cast<uint16>(Source.Read(FRTSKeyframeWire::YawBits));
 		OutPrediction.AddKeyframe(FRTSKeyframeWire::UnpackKeyframe(Packed, Grid));
 	}
-	OutNumBytesRead = NumIdBytes + NumBitBytes;
+	OutNumBytesRead = NumIdBytes + GetBytesOfBits(Source.NumBitsRead);
 	return true;
 }

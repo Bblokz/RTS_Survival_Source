@@ -1,4 +1,5 @@
 #include "SkirmishConstructionComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "SkirmishEnemyController.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
@@ -1771,7 +1772,7 @@ void USkirmishConstructionComponent::BeginPlay()
 	Super::BeginPlay();
 	const ASkirmishEnemyController* Controller = Cast<ASkirmishEnemyController>(GetOwner());
 	UWorld* World = GetWorld();
-	if (not IsValid(Controller) || not IsValid(World) || not Controller->HasAuthority() || Controller->GetIsStrikeDivision())
+	if (not IsValid(Controller) || not IsValid(World) || not Controller->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this) || Controller->GetIsStrikeDivision())
 	{
 		return;
 	}

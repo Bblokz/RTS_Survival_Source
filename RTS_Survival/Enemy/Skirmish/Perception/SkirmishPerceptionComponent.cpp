@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishPerceptionComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -146,7 +147,7 @@ void USkirmishPerceptionComponent::BeginPlay()
 	BeginPlay_LoadTuning();
 	const ASkirmishEnemyController* const Controller = GetController();
 	UWorld* const World = GetWorld();
-	if (not IsValid(Controller) || not IsValid(World) || not Controller->HasAuthority())
+	if (not IsValid(Controller) || not IsValid(World) || not Controller->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

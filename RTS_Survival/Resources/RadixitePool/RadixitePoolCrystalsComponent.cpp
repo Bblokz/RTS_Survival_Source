@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RadixitePoolCrystalsComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "CollisionQueryParams.h"
 #include "Engine/OverlapResult.h"
@@ -57,7 +59,7 @@ void URadixitePoolCrystalsComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	const AActor* Owner = GetOwner();
-	if (not IsValid(Owner) || not Owner->HasAuthority())
+	if (not IsValid(Owner) || not Owner->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -201,6 +203,7 @@ ACPPResourceMaster* URadixitePoolCrystalsComponent::SpawnCrystal(const int32 Slo
 	if (bIsRegrowth && M_Regrowth.GrowSeconds > 0.f)
 	{
 		Crystal->SetActorScale3D(FVector(StartScale));
+		FRTSNetRuntimeActorNotes::NoteLookChanged(Crystal);
 		State.GrowStartTime = World->GetTimeSeconds();
 		FTimerDelegate GrowDelegate;
 		GrowDelegate.BindUObject(this, &URadixitePoolCrystalsComponent::TickGrow, SlotIndex);
@@ -355,6 +358,7 @@ void URadixitePoolCrystalsComponent::TickGrow(const int32 SlotIndex)
 	const float StartScale = State.FullScale * M_Regrowth.GrowStartScale;
 	const float Eased = FMath::InterpEaseOut(0.f, 1.f, Alpha, 2.f);
 	Crystal->SetActorScale3D(FVector(FMath::Lerp(StartScale, State.FullScale, Eased)));
+	FRTSNetRuntimeActorNotes::NoteLookChanged(Crystal);
 	if (Alpha >= 1.f)
 	{
 		World->GetTimerManager().ClearTimer(State.GrowTimer);

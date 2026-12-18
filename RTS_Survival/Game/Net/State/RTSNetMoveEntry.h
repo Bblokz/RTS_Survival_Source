@@ -29,7 +29,9 @@ struct FRTSNetWireSetup
 	// refuses the whole state stream of another version (ARTSNetStateChannel) and tells the host so.
 	// 4: a batch of soldier entries starts with the byte of its roster generation (FRTSNetRosterGeneration).
 	// 5: the reset record of the squad roster carries its roster generation (FRTSNetRosterWire, format 3).
-	static constexpr uint8 CurrentProtocolVersion = 5;
+	// 6: the keyframes of an entry after the first are written against the one before (FRTSNetMoveEntry).
+	// 7: world messages carry runtime actor records (FRTSNetWorldRecordWire format 3, FRTSNetRuntimeActorWire).
+	static constexpr uint8 CurrentProtocolVersion = 7;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);
@@ -60,9 +62,17 @@ struct FRTSNetWireSetup
 /**
  * @brief One movement entry of a state batch: whose prediction it is, then the prediction as the keyframe core
  * quantizes it. Layout: the unit id (FRTSNetUnitIdWire), then a run of bits, lowest bit of each byte first:
- * sequence 16, epoch 8, teleport 1, keyframe count less one 2, then per keyframe X, Y and Z in the grid's bits
- * and yaw 16; every keyframe but the first has, before its position, 12 bits of time: the milliseconds since
- * the keyframe before it. The run is padded with zero bits to a whole byte.
+ * sequence 16, epoch 8, teleport 1, keyframe count less one 2, then the first keyframe: X, Y and Z in the
+ * grid's bits and yaw 16. Every later keyframe is written against the one before it:
+ * - 12 bits of time: the milliseconds since the keyframe before;
+ * - 1 bit "near", then the position: near, the steps from the keyframe before as signed numbers of 13, 13 and
+ *   10 bits (at the default steps 81 m along the ground and 20 m in height: any ground unit's way in the 4 s
+ *   a prediction is long); not near, X, Y and Z in the grid's bits as in the first keyframe;
+ * - 2 bits for how the yaw is written: 0 the yaw of the keyframe before (no bits), 1 the signed change in 10
+ *   bits (2.8 degrees either way), 2 the yaw in 16 bits.
+ * The writer takes the shortest form that says the packed values exactly, so what is read is bit for bit what
+ * the first-keyframe form would have given. The run is padded with zero bits to a whole byte.
+ * A unit marching straight costs 19 or 20 bytes after its id for two keyframes where the plain form took 23.
  *
  * The first keyframe has no time of its own: it is the stamp of the batch the entry travels in. The host makes
  * every prediction of a frame at that frame's stamp, so nothing is lost.
@@ -80,9 +90,14 @@ struct FRTSNetMoveEntry
 	// The longest prediction the sender may ask the keyframe core for: every gap then fits the 12 bits.
 	static constexpr double MaxPredictionSeconds = 4.0;
 
-	/** @return The bits of the run after the id, before the padding. */
+	static constexpr int32 NearFlagBits = 1;
+	static constexpr int32 NearBitsXY = 13;
+	static constexpr int32 NearBitsZ = 10;
+	static constexpr int32 YawFormBits = 2;
+	static constexpr int32 YawChangeBits = 10;
+	/** @return The most bits the run after the id can have, before the padding: every later keyframe in its longest form. */
 	static int32 GetNumBits(int32 NumKeyframes, const FRTSWirePositionGrid& Grid);
-	/** @return The bytes an entry with this id and this many keyframes takes. */
+	/** @return The most bytes an entry with this id and this many keyframes takes. An entry of one keyframe takes exactly this. */
 	static int32 GetNumBytes(FRTSNetUnitId UnitId, int32 NumKeyframes, const FRTSWirePositionGrid& Grid);
 
 	/**

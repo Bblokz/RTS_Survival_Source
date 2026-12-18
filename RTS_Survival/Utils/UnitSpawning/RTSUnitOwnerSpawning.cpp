@@ -99,6 +99,47 @@ namespace RTSUnitOwnerSpawningPrivate
 			}
 		}
 	}
+	AActor* SpawnWithTemplateOwner(UWorld& World, UClass* UnitClass, const FTransform& Transform, const uint8 OwningPlayer,
+	                               const ESpawnActorCollisionHandlingMethod CollisionHandling,
+	                               TFunctionRef<void(AActor&)> BeforeFinishSpawning, const bool bOverrideOwner)
+	{
+		TArray<TPair<TWeakObjectPtr<UObject>, uint8>> TemplateOwnersToRestore;
+		if (bOverrideOwner)
+		{
+			OverrideRTSComponentTemplateOwners(UnitClass, OwningPlayer, TemplateOwnersToRestore);
+		}
+		AActor* const Unit = World.SpawnActorDeferred<AActor>(UnitClass, Transform, nullptr, nullptr, CollisionHandling);
+		if (not IsValid(Unit))
+		{
+			RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
+			return nullptr;
+		}
+		if (bOverrideOwner)
+		{
+			// Components the C++ class creates exist already; Blueprint-added ones took the template value above.
+			if (URTSComponent* RTSComponent = Unit->FindComponentByClass<URTSComponent>())
+			{
+				RTSComponent->SetOwningPlayerRuntime(OwningPlayer);
+			}
+			// Before the construction script runs in FinishSpawning.
+			SetActorOwningPlayerVariable(*Unit, OwningPlayer);
+		}
+		BeforeFinishSpawning(*Unit);
+		Unit->FinishSpawning(Transform);
+		RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
+		return Unit;
+	}
+}
+
+AActor* FRTSUnitOwnerSpawning::SpawnHostDrivenCopy(UWorld& World, UClass* UnitClass, const FTransform& Transform,
+                                                   const uint8 OwningPlayer, TFunctionRef<void(AActor&)> MarkCopy)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(&World) || not IsValid(UnitClass))
+	{
+		return nullptr;
+	}
+	return RTSUnitOwnerSpawningPrivate::SpawnWithTemplateOwner(World, UnitClass, Transform, OwningPlayer,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn, MarkCopy, OwningPlayer != 0);
 }
 
 AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitClass, const FTransform& Transform,
@@ -124,22 +165,8 @@ AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitCla
 	{
 		return nullptr;
 	}
-	TArray<TPair<TWeakObjectPtr<UObject>, uint8>> TemplateOwnersToRestore;
-	OverrideRTSComponentTemplateOwners(UnitClass, OwningPlayer, TemplateOwnersToRestore);
-	AActor* Unit = World.SpawnActorDeferred<AActor>(UnitClass, Transform, nullptr, nullptr, CollisionHandling);
-	if (IsValid(Unit))
-	{
-		// Components the C++ class creates exist already; Blueprint-added ones took the template value above.
-		if (URTSComponent* RTSComponent = Unit->FindComponentByClass<URTSComponent>())
-		{
-			RTSComponent->SetOwningPlayerRuntime(OwningPlayer);
-		}
-		// Before the construction script runs in FinishSpawning.
-		SetActorOwningPlayerVariable(*Unit, OwningPlayer);
-		BeforeFinishSpawning(*Unit);
-		Unit->FinishSpawning(Transform);
-	}
-	RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
+	AActor* const Unit = SpawnWithTemplateOwner(World, UnitClass, Transform, OwningPlayer, CollisionHandling,
+	                                            BeforeFinishSpawning, true);
 	APawn* Pawn = Cast<APawn>(Unit);
 	if (IsValid(Pawn) && not IsValid(Pawn->GetController()))
 	{

@@ -8,6 +8,7 @@
 #include "Materials/MaterialInterface.h"
 #include "TimerManager.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInProgress/W_DigInProgress.h"
@@ -205,6 +206,9 @@ void ADigInWall::OnLoadedWallMesh(UStaticMesh* LoadedMesh)
 	WallMeshComponent->SetStaticMesh(LoadedMesh);
 	M_ChosenMesh = LoadedMesh;
 	M_WallMaterial = WallMeshComponent->GetMaterial(0);
+	// Networked match: the clients' copies take the mesh that was picked here; read after this function, in the
+	// host's state pass. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 	if (bM_IsBuildComplete)
 	{
 		// The build timer finished before the async mesh load (common at game start when the streaming queue is
@@ -284,6 +288,8 @@ void ADigInWall::OnBuildingComplete()
 {
 	bM_IsBuildComplete = true;
 	ApplyFinishedWallMaterial();
+	// Networked match: the clients' copies drop the construction material. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 	if (EnsureIsValidDigInOwner())
 	{
 		M_OwningDigInComponent->OnWallCompletedBuilding(this);

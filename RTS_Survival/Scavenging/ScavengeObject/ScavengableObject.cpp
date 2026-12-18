@@ -712,6 +712,10 @@ TArray<FVector> AScavengeableObject::GetScavengePositions(const int32 NumUnits)
 
 bool AScavengeableObject::GetIsValidPlayerController()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (M_PlayerController.IsValid())
 	{
 		return true;

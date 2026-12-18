@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetSmokeSpawnProbes.h"
+#include "RTSNetSmokeCopyScope.h"
 
 #if RTS_WITH_MAP_TESTS
 
@@ -152,28 +153,6 @@ namespace RTSNetSmokeSpawnProbesPrivate
 			&& ActorClass->GetOutermost()->GetName() != GameModulePackage;
 	}
 
-	/**
-	 * @return The actor that carries this one: up through child actor components and attachments (an embedded
-	 * turret, an infantry weapon, a building attachment); the actor itself when nothing carries it.
-	 */
-	const AActor& GetCarrierOfActor(const AActor& Actor)
-	{
-		const AActor* Carrier = &Actor;
-		for (;;)
-		{
-			const AActor* Parent = Carrier->GetParentActor();
-			if (Parent == nullptr)
-			{
-				Parent = Carrier->GetAttachParentActor();
-			}
-			if (Parent == nullptr || Parent == Carrier)
-			{
-				return *Carrier;
-			}
-			Carrier = Parent;
-		}
-	}
-
 	/** @return The puppet list of this client's state channel; null in a world without one. */
 	const FRTSNetClientSquads* FindClientSquads(UWorld& World)
 	{
@@ -207,7 +186,7 @@ namespace RTSNetSmokeSpawnProbesPrivate
 	 */
 	bool GetIsOrIsCarriedByHostDrivenPuppet(const AActor& Actor)
 	{
-		const ASquadUnit* const Soldier = Cast<ASquadUnit>(&GetCarrierOfActor(Actor));
+		const ASquadUnit* const Soldier = Cast<ASquadUnit>(&FRTSNetSmokeCopyScope::GetCarrierOfActor(Actor));
 		return Soldier != nullptr && Soldier->GetIsHostDrivenPuppet();
 	}
 
@@ -502,9 +481,11 @@ void RTSNetSmoke::BeginClientSpawnWatch(UWorld& World, FClientSpawnWatch& Watch)
 			{
 				return;
 			}
-			// An actor of the map the host said is gone (FRTSNetClientWorld), and what it takes along.
+			// An actor of the map the host said is gone (FRTSNetClientWorld), and what it takes along; a copy
+			// of an actor the host made during the match leaves on such a record too.
 			const FRTSNetClientWorld* const ClientWorld = ActorWorld != nullptr ? FindClientWorld(*ActorWorld) : nullptr;
-			if (ClientWorld != nullptr && ClientWorld->GetIsRemovingMapActor())
+			if (ClientWorld != nullptr
+				&& (ClientWorld->GetIsRemovingMapActor() || FRTSNetSmokeCopyScope::IsExpectedRemoval(*Actor)))
 			{
 				++Counts->RemovedOnHostWorldRecord;
 				return;
@@ -554,6 +535,14 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 	int32 HostDrivenPuppetParts = 0;
 	// What code running on a puppet spawned and hung on it: the client made that by itself.
 	int32 SpawnedByPuppetCode = 0;
+	TSet<const AActor*> HostDrivenCopies;
+	int32 HostDrivenCopyActors = 0;
+	int32 SpawnedByCopyCode = FRTSNetSmokeCopyScope::Count(World);
+	if (const FRTSNetClientWorld* const ClientWorld = FindClientWorld(World))
+	{
+		ClientWorld->GetRuntimeActors().ForEachCopy([&HostDrivenCopies](
+			const AActor& Copy, uint32, ERTSNetRuntimeActorKind, const FRTSNetRuntimeActorState&) { HostDrivenCopies.Add(&Copy); });
+	}
 	for (TActorIterator<AActor> Iterator(&World); Iterator; ++Iterator)
 	{
 		const AActor* const Actor = *Iterator;
@@ -567,8 +556,16 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 			SoldiersHeldBySquads += Squad->GetSquadUnitsCount();
 		}
 		// A part follows the actor that carries it: its origin, and whether that one may be local.
-		const AActor& Carrier = GetCarrierOfActor(*Actor);
-		if (GetActorOrigin(*Actor) != EActorOrigin::Local || GetActorOrigin(Carrier) != EActorOrigin::Local)
+		const AActor& Carrier = FRTSNetSmokeCopyScope::GetCarrierOfActor(*Actor);
+		if (GetActorOrigin(*Actor) != EActorOrigin::Local)
+		{
+			continue;
+		}
+		if (FRTSNetSmokeCopyScope::JudgeActor(*Actor, Carrier, HostDrivenCopies, HostDrivenCopyActors, SpawnedByCopyCode))
+		{
+			continue;
+		}
+		if (GetActorOrigin(Carrier) != EActorOrigin::Local)
 		{
 			continue;
 		}
@@ -603,13 +600,14 @@ void RTSNetSmoke::JudgeClientSpawning(UWorld& World, FClientSpawnWatch& Watch, T
 	// Always something to judge: the client's own camera, HUD and pools are local actors too.
 	OutResults.Add(MakeResult(
 		SpawnedCheckName,
-		SpawnedByItself + SpawnedByPuppetCode > 0 ? EGateCheckOutcome::Failed : EGateCheckOutcome::Passed,
+		SpawnedByItself + SpawnedByPuppetCode + SpawnedByCopyCode > 0 ? EGateCheckOutcome::Failed : EGateCheckOutcome::Passed,
 		FString::Printf(TEXT("spawned_by_itself=%d local_by_design=%d local_by_map_rule=%d classes=%s "
 			                "map_rule_classes=%s"), SpawnedByItself, LocalByDesign, LocalByMapRule,
 		                *DescribeClassCounts(SpawnedPerClass), *DescribeClassCounts(MapRulePerClass))));
 	OutResults.Last().Details += FString::Printf(
 		TEXT(" host_driven_puppets=%d parts_they_carry=%d spawned_by_puppet_code=%d"), HostDrivenPuppets,
 		HostDrivenPuppetParts, SpawnedByPuppetCode);
+	OutResults.Last().Details += FString::Printf(TEXT(" host_driven_copies_and_parts=%d spawned_by_copy_code=%d"), HostDrivenCopyActors, SpawnedByCopyCode);
 
 	// A soldier a squad holds is judged by where it came from: the host's soldiers under a client's squad are
 	// no spawn of the client. A held soldier of the client's own is in the world and counted above.

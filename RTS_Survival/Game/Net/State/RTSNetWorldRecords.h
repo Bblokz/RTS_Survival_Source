@@ -12,7 +12,10 @@ enum class ERTSNetWorldRecordKind : uint8
 	// An actor that was placed in the map no longer exists on the host, by its level and actor name: the client takes the
 	// copy it loaded with the map out of its picture. For map actors the engine does not replicate; a squad of
 	// the map goes by the roster instead (ERTSNetRosterRecordKind::MapSquadRemoved).
-	MapActorRemoved = 2
+	MapActorRemoved = 2,
+	// A record about an actor the host made during the match, or about the owner of a map actor: its body is
+	// FRTSNetRuntimeActorWire's, which this layer carries and does not read.
+	RuntimeActor = 3
 };
 
 struct FRTSNetWorldRecord
@@ -23,6 +26,8 @@ struct FRTSNetWorldRecord
 	// MapActorRemoved: the package name of the level the actor was placed in, without the prefix of a play
 	// session in the editor. Empty for the persistent level.
 	FString LevelPackage;
+	// RuntimeActor: the record's body.
+	TArray<uint8> Body;
 };
 
 /**
@@ -46,19 +51,21 @@ struct FRTSNetMapActorKey
  * FormatVersion, then records back to back until the bytes end:
  * - class in use: 0x01, length of the path in bytes, the path as UTF-8;
  * - map actor removed: 0x02, length of the level's package name in bytes (zero: the persistent level), that
- *   name as UTF-8, length of the actor name in bytes, the name as UTF-8.
- * Format 2 added the level to a removed map actor.
+ *   name as UTF-8, length of the actor name in bytes, the name as UTF-8;
+ * - runtime actor: 0x03, length of the body in bytes, the body (FRTSNetRuntimeActorWire).
+ * Format 2 added the level to a removed map actor, format 3 runtime actors and format 4 line changes and component poses.
  * A length is written like a unit id (FRTSNetUnitIdWire): seven bits per byte, lowest first.
- * A message is at most MaxMessageBytes, so the engine sends it as one bunch in one packet. No record builds on
- * an earlier one: a message that cannot be read costs its own records only.
+ * A message is at most MaxMessageBytes, so the engine sends it as one bunch in one packet. Reliable order keeps line changes behind their layouts.
  */
 struct FRTSNetWorldRecordWire
 {
-	static constexpr uint8 FormatVersion = 2;
+	static constexpr uint8 FormatVersion = 4;
 	static constexpr int32 MaxMessageBytes = 900;
 	static constexpr int32 MaxClassPathBytes = 400;
 	static constexpr int32 MaxActorNameBytes = 255;
 	static constexpr int32 MaxLevelNameBytes = 400;
+	// As FRTSNetRuntimeActorWire::MaxBodyBytes: with its kind and length a body always fits a message.
+	static constexpr int32 MaxBodyBytes = 800;
 
 	static void Begin(TArray<uint8>& OutMessage);
 	/**
@@ -67,6 +74,12 @@ struct FRTSNetWorldRecordWire
 	 */
 	static bool TryAppend(TArray<uint8>& InOutMessage, ERTSNetWorldRecordKind Kind, const FString& Text,
 	                      int32 MaxBytes = MaxMessageBytes, const FString& LevelPackage = FString());
+	/**
+	 * @brief Appends a runtime actor record.
+	 * @return False for an empty body, one over MaxBodyBytes or one that does not fit MaxBytes; the message is
+	 * as it was.
+	 */
+	static bool TryAppendBody(TArray<uint8>& InOutMessage, const TArray<uint8>& Body, int32 MaxBytes = MaxMessageBytes);
 	/** @return The longest text a record of this kind may carry, in bytes of UTF-8; zero for an unknown kind. */
 	static int32 GetMaxTextBytes(ERTSNetWorldRecordKind Kind);
 	/** @return Whether the text can be sent in a record of this kind at all: not empty and not too long. */
@@ -92,6 +105,8 @@ struct FRTSNetHostWorldRecordStats
 	int64 MessageBytesBuilt = 0;
 	int64 ClassRecords = 0;
 	int64 MapActorRemovedRecords = 0;
+	int64 RuntimeActorRecords = 0;
+	int64 RuntimeActorRecordBytes = 0;
 	// Texts that can never be sent (empty, or longer than a record holds); passed over.
 	int64 RecordsRefused = 0;
 };
@@ -148,6 +163,14 @@ public:
 	 * @return Whether the actor was new for this client. The same name in another level is another actor.
 	 */
 	bool AddRemovedMapActor(const FString& ActorName, const FString& LevelPackage = FString());
+	/**
+	 * @brief Takes a runtime actor record in, behind everything handed in before: the order of these records
+	 * is the order the client carries them out in.
+	 * @return False for a body that can never be sent (empty or over the limit); it is counted as refused.
+	 */
+	bool AddRuntimeActorRecord(const TArray<uint8>& Body);
+	/** @return Records taken in and not yet written into a message. */
+	int32 GetNumUnsent() const { return M_Records.Num() - M_NumSent; }
 
 	bool GetHasUnsent() const { return M_NumSent < M_Records.Num(); }
 	/**

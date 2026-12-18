@@ -19,7 +19,8 @@ namespace RTSNetWorldRecordsPrivate
 	bool GetIsKnownKind(const uint8 KindByte)
 	{
 		return KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::ClassInUse)
-			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::MapActorRemoved);
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::MapActorRemoved)
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::RuntimeActor);
 	}
 
 	// What a class path a client loads ahead starts and ends with.
@@ -65,6 +66,34 @@ namespace RTSNetWorldRecordsPrivate
 	}
 
 	/**
+	 * @brief Reads a length and that many bytes at Offset. Never looks past NumBytes.
+	 * @return False for an empty body, one over the limit or bytes that end inside it.
+	 */
+	bool TryReadBody(const uint8* Bytes, const int32 NumBytes, int32& InOutOffset, TArray<uint8>& OutBody)
+	{
+		FRTSNetUnitId LengthNumber;
+		int32 NumLengthBytes = 0;
+		if (not FRTSNetUnitIdWire::TryRead(Bytes + InOutOffset, NumBytes - InOutOffset, LengthNumber, NumLengthBytes))
+		{
+			return false;
+		}
+		InOutOffset += NumLengthBytes;
+		if (LengthNumber.Value == 0 || LengthNumber.Value > static_cast<uint64>(FRTSNetWorldRecordWire::MaxBodyBytes))
+		{
+			return false;
+		}
+		const int32 Length = static_cast<int32>(LengthNumber.Value);
+		if (Length > NumBytes - InOutOffset)
+		{
+			return false;
+		}
+		OutBody.Reset();
+		OutBody.Append(Bytes + InOutOffset, Length);
+		InOutOffset += Length;
+		return true;
+	}
+
+	/**
 	 * @brief Reads one record at Offset. Never looks past NumBytes.
 	 * @return False for an unknown kind, an empty or too long text, or bytes that end inside the record.
 	 */
@@ -76,6 +105,10 @@ namespace RTSNetWorldRecordsPrivate
 			return false;
 		}
 		OutRecord.Kind = static_cast<ERTSNetWorldRecordKind>(KindByte);
+		if (OutRecord.Kind == ERTSNetWorldRecordKind::RuntimeActor)
+		{
+			return TryReadBody(Bytes, NumBytes, InOutOffset, OutRecord.Body);
+		}
 		// The level goes before the name; an empty one is the persistent level.
 		const bool bHasLevel = OutRecord.Kind == ERTSNetWorldRecordKind::MapActorRemoved;
 		if (bHasLevel && not TryReadText(Bytes, NumBytes, InOutOffset, FRTSNetWorldRecordWire::MaxLevelNameBytes, true,
@@ -139,6 +172,25 @@ bool FRTSNetWorldRecordWire::TryAppend(TArray<uint8>& InOutMessage, const ERTSNe
 		AppendText(InOutMessage, LevelUtf8);
 	}
 	AppendText(InOutMessage, Utf8);
+	if (InOutMessage.Num() > MaxBytes)
+	{
+		InOutMessage.SetNum(NumBytesBefore, EAllowShrinking::No);
+		return false;
+	}
+	return true;
+}
+
+bool FRTSNetWorldRecordWire::TryAppendBody(TArray<uint8>& InOutMessage, const TArray<uint8>& Body, const int32 MaxBytes)
+{
+	using namespace RTSNetWorldRecordsPrivate;
+	if (Body.Num() <= 0 || Body.Num() > MaxBodyBytes)
+	{
+		return false;
+	}
+	const int32 NumBytesBefore = InOutMessage.Num();
+	InOutMessage.Add(static_cast<uint8>(ERTSNetWorldRecordKind::RuntimeActor));
+	AppendNumber(InOutMessage, static_cast<uint64>(Body.Num()));
+	InOutMessage.Append(Body);
 	if (InOutMessage.Num() > MaxBytes)
 	{
 		InOutMessage.SetNum(NumBytesBefore, EAllowShrinking::No);
@@ -222,6 +274,20 @@ bool FRTSNetHostWorldRecords::AddRemovedMapActor(const FString& ActorName, const
 	return Add(ERTSNetWorldRecordKind::MapActorRemoved, ActorName, LevelPackage, M_RemovedMapActorNames);
 }
 
+bool FRTSNetHostWorldRecords::AddRuntimeActorRecord(const TArray<uint8>& Body)
+{
+	if (Body.Num() <= 0 || Body.Num() > FRTSNetWorldRecordWire::MaxBodyBytes)
+	{
+		++M_Stats.RecordsRefused;
+		return false;
+	}
+	FRTSNetWorldRecord Record;
+	Record.Kind = ERTSNetWorldRecordKind::RuntimeActor;
+	Record.Body = Body;
+	M_Records.Add(MoveTemp(Record));
+	return true;
+}
+
 bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int32 MaxBytes)
 {
 	OutMessage.Reset();
@@ -234,13 +300,21 @@ bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int3
 	for (; M_NumSent < M_Records.Num(); ++M_NumSent)
 	{
 		const FRTSNetWorldRecord& Record = M_Records[M_NumSent];
-		if (not FRTSNetWorldRecordWire::TryAppend(OutMessage, Record.Kind, Record.Text, MaxBytes, Record.LevelPackage))
+		const bool bIsRuntimeActor = Record.Kind == ERTSNetWorldRecordKind::RuntimeActor;
+		const bool bWasAppended = bIsRuntimeActor
+			                          ? FRTSNetWorldRecordWire::TryAppendBody(OutMessage, Record.Body, MaxBytes)
+			                          : FRTSNetWorldRecordWire::TryAppend(OutMessage, Record.Kind, Record.Text, MaxBytes,
+			                                                              Record.LevelPackage);
+		if (not bWasAppended)
 		{
 			break;
 		}
+		M_Stats.RuntimeActorRecords += bIsRuntimeActor ? 1 : 0;
+		M_Stats.RuntimeActorRecordBytes += bIsRuntimeActor ? Record.Body.Num() : 0;
 		++NumRecords;
 		M_Stats.ClassRecords += Record.Kind == ERTSNetWorldRecordKind::ClassInUse ? 1 : 0;
 		M_Stats.MapActorRemovedRecords += Record.Kind == ERTSNetWorldRecordKind::MapActorRemoved ? 1 : 0;
+		M_Records[M_NumSent] = FRTSNetWorldRecord();
 	}
 	if (NumRecords == 0)
 	{
@@ -248,6 +322,17 @@ bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int3
 		// record that was taken in fits the default one.
 		OutMessage.Reset();
 		return false;
+	}
+	// The reliable RPC owns retransmission once the caller hands it this message.
+	if (M_NumSent == M_Records.Num())
+	{
+		M_Records.Reset();
+		M_NumSent = 0;
+	}
+	else if (M_NumSent >= M_Records.Num() / 2)
+	{
+		M_Records.RemoveAt(0, M_NumSent, EAllowShrinking::No);
+		M_NumSent = 0;
 	}
 	++M_Stats.MessagesBuilt;
 	M_Stats.MessageBytesBuilt += OutMessage.Num();

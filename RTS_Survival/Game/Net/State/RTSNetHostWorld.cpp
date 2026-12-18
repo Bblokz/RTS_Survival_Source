@@ -13,6 +13,8 @@
 #include "Misc/Parse.h"
 #include "UObject/SoftObjectPath.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentGarrisonSelectable.h"
+#include "RTS_Survival/CaptureMechanic/CaptureActor/CaptureActor.h"
+#include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
@@ -33,6 +35,16 @@ namespace RTSNetHostWorldPrivate
 bool FRTSNetWorldRules::GetIsMapActorWhoseRemovalIsTold(const AActor& Actor)
 {
 	return GetIsMapActorOfToldKind(Actor) && GetIsInLevelNamedAlikeOnBothSides(Actor);
+}
+
+bool FRTSNetWorldRules::GetIsTakenAwayOnHostsWord(const AActor& Actor)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(Actor))
+	{
+		return false;
+	}
+	return Actor.GetIsReplicated() || Actor.ActorHasTag(FRTSNetHostDrivenCopy::GetTag())
+		|| GetIsMapActorWhoseRemovalIsTold(Actor);
 }
 
 bool FRTSNetWorldRules::GetIsMapActorOfToldKind(const AActor& Actor)
@@ -82,7 +94,9 @@ bool FRTSNetWorldRules::GetIsClassWhoseMapRemovalIsTold(const UClass& Class)
 	{
 		return false;
 	}
-	return Class.IsChildOf(AHPActorObjectsMaster::StaticClass()) || Class.IsChildOf(AItemsMaster::StaticClass());
+	// A capture actor is replaced by what was captured: the host destroys it, and so must the client's copy.
+	return Class.IsChildOf(AHPActorObjectsMaster::StaticClass()) || Class.IsChildOf(AItemsMaster::StaticClass())
+		|| Class.IsChildOf(ACaptureActor::StaticClass());
 }
 
 FRTSNetMapActorKey FRTSNetWorldRules::MakeMapActorKey(const AActor& Actor)

@@ -1,4 +1,5 @@
 #include "SkirmishEnemyController.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "SkirmishColdMortarComponent.h"
 #include "SkirmishConstructionComponent.h"
@@ -515,7 +516,7 @@ TArray<FTrainingOption> ASkirmishEnemyController::GetSovietStartingForce(const E
 
 void ASkirmishEnemyController::SpawnStartingForce(const ERTSGameDifficulty Difficulty)
 {
-	if (bM_HasSpawnedStartingForce || bStrikeDivision || not HasAuthority())
+	if (bM_HasSpawnedStartingForce || bStrikeDivision || not HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

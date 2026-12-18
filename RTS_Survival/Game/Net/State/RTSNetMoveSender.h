@@ -6,6 +6,8 @@
 #include "RTS_Survival/Game/Net/Keyframes/RTSKeyframeSendDecision.h"
 #include "RTS_Survival/Game/Net/State/RTSNetAckWindow.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
+#include "RTS_Survival/Game/Net/State/RTSNetMoveSchedule.h"
+#include "RTS_Survival/Game/Net/State/RTSNetPassStats.h"
 #include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
 
 /**
@@ -111,8 +113,16 @@ struct FRTSNetMoveSendStats
 	int64 EntriesAckedForGoneUnit = 0;
 	// Acknowledged entries of a unit that was removed and added again since: its new record starts unacknowledged.
 	int64 EntriesAckedForEarlierStay = 0;
-	// Units the last pass did not serve: those of the batch that was refused and those it never came to.
+	// Units the last pass owed an entry and did not serve: those of the batch that was refused and those behind it.
 	int32 UnitsLeftInLastPass = 0;
+	// Passes that left a unit unserved, and unserved units summed over those passes.
+	int64 PassesShort = 0;
+	int64 EntriesDeferred = 0;
+	// Passes that put their entries in the order of the longest wait (FRTSNetMoveScheduleRule).
+	int64 PassesOrdered = 0;
+	// Entries sent to a unit the client could see, and to one it could not.
+	int64 EntriesSentWatched = 0;
+	int64 EntriesSentUnseen = 0;
 };
 
 /**
@@ -120,10 +130,10 @@ struct FRTSNetMoveSendStats
  * the keyframe core's send rule over them once per host frame and packs what must go out into movement batches.
  * Pure: units are named by id, their states are handed in, batches go to a sink.
  *
- * Commit means sent: a decision that sends is committed on a copy of the unit's record, and the copy only
- * replaces the record once the batch with its entry was taken by the transport. When the transport refuses a
- * batch the pass ends; the units of that batch and every unit after them are as if the pass never looked at
- * them, and the next pass starts with them.
+ * Commit means sent. The staged decision carries the wire prediction until the transport takes its batch.
+ * When the transport refuses a batch the pass ends. Those units and every unit behind them keep their
+ * records and their place in line. The next passes serve the longest waiting first (FRTSNetMoveScheduleRule).
+ * A pass that carries everything sends in the order of the rows and orders nothing.
  * The units of every batch sent are kept under its number, so an acknowledged batch reaches the record of each.
  */
 struct FRTSNetMoveSender
@@ -178,6 +188,44 @@ struct FRTSNetMoveSender
 	 */
 	void RunPass(double NowSeconds, IRTSNetMoveBatchSink& Sink);
 
+	/** @brief Which units the client can see: asked for the units a pass owes an entry, not for the others. */
+	void SetWatchRule(const FRTSNetMoveWatchRule& Rule) { M_WatchRule = Rule; }
+	/** @return How far the last pass held units the client cannot see back behind the watched ones. */
+	double GetUnseenGraceSeconds() const { return M_UnseenGraceSeconds; }
+
+	// A pass in steps, for a caller that runs two senders against one budget (RunPassesTogether):
+	// PreparePass, then SendNextBatch until it does not answer Sent, then FinishPass.
+	/** @brief Decides every unit that has a state this frame and puts the entries that are owed in their order. */
+	void PreparePass(double NowSeconds);
+	bool GetHasEntriesToSend() const { return M_NextCandidate < M_Order.Num(); }
+	/** @return The order key of the next entry to send (FRTSNetMoveScheduleRule): the lower, the longer it waits. */
+	double GetNextOrderKeySeconds() const;
+	/**
+	 * @brief Fills one batch with the next entries in order and hands it to the sink.
+	 * @param MaxOrderKeySeconds After its first entry the batch takes no entry with a higher order key.
+	 */
+	ERTSNetMovePassStep SendNextBatch(double NowSeconds, IRTSNetMoveBatchSink& Sink,
+	                                  double MaxOrderKeySeconds = TNumericLimits<double>::Max());
+	/** @brief Counts what the pass left unsent; the units keep waiting. */
+	void FinishPass(double NowSeconds);
+
+	/**
+	 * @brief One pass of two senders that share a transport: each batch is the one of the sender whose next
+	 * entry waits longest, so that the class with more units is not served less per unit.
+	 * @param bFirstGoesOnTie Which sender goes when both wait equally long; the caller alternates it.
+	 * @param SelectSender Called before every batch with whether it is Second's: the sink's next batch is that sender's.
+	 */
+	static void RunPassesTogether(FRTSNetMoveSender& First, FRTSNetMoveSender& Second, double NowSeconds,
+	                              bool bFirstGoesOnTie, IRTSNetMoveBatchSink& Sink,
+	                              TFunctionRef<void(bool bIsSecond)> SelectSender);
+
+	/** @return How long entries waited for room, for units the client could see and for those it could not. */
+	const FRTSNetWaitWindow& GetWatchedWaits() const { return M_WatchedWaits; }
+	const FRTSNetWaitWindow& GetUnseenWaits() const { return M_UnseenWaits; }
+
+	/** Called for every channel send before its owner records entries, including heartbeats. */
+	void ReleaseBatchSlot(uint16 BatchNumber);
+
 	/**
 	 * @brief The client reported these batches. Each unit that had an entry in one of them is told, unless the
 	 * batch is older than the batches remembered.
@@ -187,18 +235,52 @@ struct FRTSNetMoveSender
 
 	const FRTSNetMoveSendStats& GetStats() const { return M_Stats; }
 	/** @return The unit's record; null for a unit that is not held. For logs and tests. */
-	const FRTSMoveSendRecord* FindRecord(FRTSNetUnitId UnitId) const;
+	const FRTSMoveSendRecord* FindRecord(FRTSNetUnitId UnitId, uint32* OutResends = nullptr) const;
 	/** @return The unit the next pass starts with; an id that names no unit when there is none. */
 	FRTSNetUnitId GetNextPassStartUnit() const;
 
 private:
+	// Each axis must sustain its own rate before the sender extrapolates it.
+	struct FChassisStartRun
+	{
+		double FirstReadSeconds = 0.0;
+		double StartHeightCm = 0.0;
+		double PeakRateSquared = 0.0;
+		int32 Reads = 0;
+		bool bHasBounced = false;
+
+		/**
+		 * @brief Reject short impulses and their decaying tails independent of host tick rate.
+		 * @param RateSquared Squared horizontal speed or yaw rate, zero without matching travel.
+		 * @param bSameDirection Whether this step continues the preceding motion.
+		 * @param Previous Last unrounded pose before this step.
+		 * @param Current Current unrounded pose and timestamp.
+		 * @return Whether this axis has sustained motion long enough to predict.
+		 */
+		bool Update(double RateSquared, bool bSameDirection, const FRTSUnitMoveState& Previous,
+		            const FRTSUnitMoveState& Current);
+	};
+
+	// Track direction separately for a drive and a pivot so a suspension kick cannot start either.
+	struct FChassisMotion
+	{
+		FVector LastVelocity = FVector::ZeroVector;
+		float LastYawRate = 0.f;
+		float PivotStartYaw = 0.f;
+		FChassisStartRun Drive;
+		FChassisStartRun Pivot;
+	};
+
 	struct FUnitRow
 	{
 		FRTSNetUnitId UnitId;
 		// Counts the rows ever added: tells a unit that left and came back under the same id from its earlier stay.
 		uint32 Serial = 0;
 		FRTSMoveSendRecord Record;
+		// NextSequence includes repairs. Count them separately over the same stay for the idle check.
+		uint32 Resends = 0;
 		FRTSUnitMoveState State;
+		FChassisMotion ChassisMotion;
 		// The state the last decision was taken on.
 		FVector DecidedPosition = FVector::ZeroVector;
 		FVector DecidedVelocity = FVector::ZeroVector;
@@ -206,19 +288,29 @@ private:
 		double DecidedTimeSeconds = 0.0;
 		bool bHasDecided = false;
 		bool bHasStateThisFrame = false;
+		// The unit is owed an entry no pass has sent yet, since the pass at WaitingSinceSeconds.
+		bool bIsWaiting = false;
+		double WaitingSinceSeconds = 0.0;
+		// A brief return inside tolerance pauses the claim without queuing an entry.
+		TOptional<double> WaitPausedAtSeconds;
 	};
 
-	/** A decision that sends, committed on a copy of the record until its batch is taken. */
+	/** The decision carries the exact rounded prediction written to the batch until the sink accepts it. */
 	struct FStagedEntry
 	{
 		int32 RowIndex = INDEX_NONE;
-		FRTSMoveSendRecord Record;
-		uint16 Sequence = 0;
-		uint8 Epoch = 0;
+		FRTSKeyframeSendDecision Decision;
 		int32 NumEntryBytes = 0;
-		int32 NumKeyframes = 0;
-		ERTSKeyframeSendReason Reason = ERTSKeyframeSendReason::Nothing;
-		bool bIsStopped = false;
+	};
+
+	/** An entry a pass owes, written and ready for a batch. */
+	struct FCandidate
+	{
+		FStagedEntry Staged;
+		uint8 EntryBytes[FRTSNetMoveEntry::MaxEntryBytes];
+		double OrderKeySeconds = 0.0;
+		double WaitingSinceSeconds = 0.0;
+		bool bIsWatched = true;
 	};
 
 	struct FSentEntry
@@ -237,23 +329,84 @@ private:
 		bool bIsHeld = false;
 	};
 
+	/** @brief Compare successive unrounded poses so a sub-grid start survives anchor rounding.
+	 * @param Row Previous read and most recent sent stop.
+	 * @param State New read to filter before deciding.
+	 */
+	void FilterStandingChassisMotion(FUnitRow& Row, FRTSUnitMoveState& State) const;
+	/**
+	 * @brief Distinguish sustained motion from brief suspension impulses before extrapolating.
+	 * @param Row Unrounded previous pose and direction history.
+	 * @param State Current pose and rates to retain only on confirmed axes.
+	 */
+	void CheckChassisStart(FUnitRow& Row, FRTSUnitMoveState& State) const;
 	/** @return Whether the unit must be decided this frame. */
 	bool GetIsDue(const FUnitRow& Row, double NowSeconds) const;
 	void NoteDecided(FUnitRow& Row, double NowSeconds) const;
-	void CountSent(const FStagedEntry& Staged);
-	/**
-	 * @brief Sends the open batch. Taken: the staged records become the units' records and the batch is
-	 * remembered under its number. Refused: the staged records are dropped.
-	 * @return Whether the transport took the batch.
+	/** @brief Keep a short dip inside tolerance from sending a deferred unit to the back of the line.
+	 * @param Row Unit with a writable entry.
+	 * @param NowSeconds Current pass time.
+	 * @return Whether this entry predates this pass and needs ordering.
 	 */
-	bool SendStagedBatch(double NowSeconds, IRTSNetMoveBatchSink& Sink);
+	static bool ResumeWait(FUnitRow& Row, double NowSeconds);
+	/**
+	 * @brief Keep the queue current even when the previous pass ran out of budget.
+	 * @param RowIndex Unit to reconsider.
+	 * @param NowSeconds Current pass time.
+	 * @return Whether a writable candidate was appended.
+	 */
+	bool TryPrepareCandidate(int32 RowIndex, double NowSeconds);
+	/**
+	 * @brief Defer record changes until the sink has accepted these bytes.
+	 * @param RowIndex Owner of the decision.
+	 * @param Decision Current prediction and observations.
+	 * @return Whether the entry fits the wire format.
+	 */
+	bool StageCandidate(int32 RowIndex, const FRTSKeyframeSendDecision& Decision);
+	void CountSent(const FStagedEntry& Staged);
+	/** @brief The transport took the batch of these candidates: their records become the units' records. */
+	void CommitSentBatch(TConstArrayView<int32> CandidateIndices, uint16 BatchNumber, double NowSeconds);
 
 	FRTSWirePositionGrid M_Grid;
 	FRTSKeyframeSendSettings M_Settings;
 	TArray<FUnitRow> M_Rows;
 	TMap<FRTSNetUnitId, int32> M_RowOfUnit;
-	// Kept between passes so that a pass allocates nothing once it has run a few times.
-	TArray<FStagedEntry> M_Staged;
+	// Kept between passes so that a pass allocates nothing once it has run a few times: the entries the pass
+	// owes in the order of the rows, their indices in the order they go out in, and those of the open batch.
+	TArray<FCandidate> M_Candidates;
+	TArray<int32> M_Order;
+	TArray<int32> M_BatchCandidates;
+	// How far into M_Order the pass has sent.
+	int32 M_NextCandidate = 0;
+	// The row the running pass started with, and the stamp of its batches.
+	int32 M_PassStartRow = 0;
+	uint32 M_PassStampMs = 0;
+	// The pass before this one left units unserved: what goes out now waited for room.
+	bool bM_LastPassWasShort = false;
+	FRTSNetMoveWatchRule M_WatchRule;
+	// The longest a watched candidate of the last prepared pass had waited, and the grace this pass holds the
+	// unseen ones back by: made from that wait of the pass before (FRTSNetMoveScheduleRule), of both senders
+	// when two share a line.
+	double M_PassWatchedWaitSeconds = 0.0;
+	double M_UnseenGraceSeconds = FRTSNetMoveScheduleRule::UnseenGraceSeconds;
+	/** Of one class of unit in the running pass: the waits that say whether the oldest went first. */
+	struct FPassOrder
+	{
+		double YoungestSentWaitSeconds = 0.0;
+		double OldestLeftWaitSeconds = 0.0;
+		bool bHasSent = false;
+		bool bHasLeft = false;
+	};
+	// Index 0: unseen units, 1: watched units.
+	static constexpr int32 NumPassOrderClasses = 2;
+	FPassOrder M_PassOrder[NumPassOrderClasses];
+	/**
+	 * @brief After FinishPass: notes for each class whether the pass kept to oldest first (FRTSNetWaitWindow::
+	 * NotePassOrder), over the entries of both senders when two shared the pass.
+	 */
+	static void NotePassOrders(FRTSNetMoveSender& First, FRTSNetMoveSender* Second);
+	FRTSNetWaitWindow M_WatchedWaits;
+	FRTSNetWaitWindow M_UnseenWaits;
 	FSentBatch M_SentBatches[NumRememberedBatches];
 	FRTSNetMoveSendStats M_Stats;
 	// Row the next pass starts with: the first unit the last pass did not serve.

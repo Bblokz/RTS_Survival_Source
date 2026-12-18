@@ -139,6 +139,7 @@ void ARTSNetStateChannel::BeginPlay_InitClientSide()
 	M_ClientUnits.SetWireSetup(GetWireSetup());
 	M_ClientUnits.SetTickOwner(this);
 	M_ClientSquads.SetWireSetup(GetWireSetup());
+	M_RenderDelay.SetIsAdaptive(not FParse::Param(FCommandLine::Get(), RTSNetStateChannelPrivate::FixedRenderDelaySwitch));
 	// Batches are read when the frame starts; the puppets are moved before physics, animation and the camera
 	// of the frame look at them.
 	SetTickGroup(TG_PrePhysics);
@@ -230,9 +231,21 @@ void ARTSNetStateChannel::Tick_ClientSide()
 	}
 	// One local time for both: the clock's answer for it is the frame's render time.
 	const double LocalNowSeconds = FPlatformTime::Seconds();
+	// Before the clock is asked: a line that became jittery is drawn further behind from this frame on.
+	if (M_RenderDelay.Update(LocalNowSeconds))
+	{
+		M_HostClock.SetInterpolationDelay(M_RenderDelay.GetWantedDelaySeconds());
+	}
+	M_RenderDelay.NoteFrame(LocalNowSeconds);
 	M_ClientUnits.Tick(*World, M_HostClock, LocalNowSeconds);
 	M_ClientSquads.Tick(*World, M_HostClock, LocalNowSeconds);
+	M_ClientWorld.Tick(*World);
 	SendViewIfDue(LocalNowSeconds);
+	// One acknowledgement for all the batches this frame took in; a frame without a batch sends none.
+	if (M_AckReceiver.GetNumUnreported() > 0)
+	{
+		SendAck();
+	}
 	if (M_ClientSquads.TryTakeRosterRequest(LocalNowSeconds))
 	{
 		ServerRequestRoster();
@@ -251,6 +264,7 @@ void ARTSNetStateChannel::Tick(const float DeltaSeconds)
 	{
 		return;
 	}
+	const double TickStartSeconds = FPlatformTime::Seconds();
 	UNetConnection* const Connection = GetNetConnection();
 	if (not IsValid(GetOwner()) || Connection == nullptr)
 	{
@@ -288,6 +302,7 @@ void ARTSNetStateChannel::Tick(const float DeltaSeconds)
 	}
 	// Every movement batch carried a stamp: a heartbeat is only owed when none went out.
 	SendHeartbeatIfDue(*Connection, NowSeconds);
+	M_HostCost.Tick.Add(NowSeconds, FPlatformTime::Seconds() - TickStartSeconds);
 }
 
 void ARTSNetStateChannel::RunMovePass(UNetConnection& Connection, const double NowSeconds)
@@ -309,12 +324,18 @@ void ARTSNetStateChannel::RunMovePass(UNetConnection& Connection, const double N
 	const double WallSpeedScale = FRTSNetWallTimeRule::GetWallSpeedScale(bIsPaused, TimeDilation);
 	M_Stats.PausedFrames += bIsPaused ? 1 : 0;
 	M_Stats.DilatedFrames += not bIsPaused && not FMath::IsNearlyEqual(TimeDilation, 1.0) ? 1 : 0;
+	const double ReadStartSeconds = FPlatformTime::Seconds();
 	M_HostUnits.ReadInto(Connection, M_MoveSender, M_FrameHostSeconds, WallSpeedScale,
 	                     M_SentBatches.GetMeanRoundTripSeconds());
+	const double UnitsReadSeconds = FPlatformTime::Seconds();
+	M_HostCost.ReadUnits.Add(NowSeconds, UnitsReadSeconds - ReadStartSeconds);
 	FeedRemovedMapSquads(*World);
 	FeedRemovedMapActors(*World);
+	FeedRuntimeActors(*World, NowSeconds);
+	const double SquadsStartSeconds = FPlatformTime::Seconds();
 	M_HostSquads.Update(Connection, M_SoldierSender, M_FrameHostSeconds, WallSpeedScale,
 	                    M_SentBatches.GetMeanRoundTripSeconds());
+	M_HostCost.ReadSquads.Add(NowSeconds, FPlatformTime::Seconds() - SquadsStartSeconds);
 	// A waiting roster message goes first: movement may use the whole budget frame after frame, and soldiers
 	// whose slot was never sent have no movement to send at all. A soldier's movement still starts in the frame
 	// after its slot went out: the squads were read above.
@@ -334,7 +355,9 @@ void ARTSNetStateChannel::RunMovePass(UNetConnection& Connection, const double N
 	M_Stats.MovePassesHeldForWorld += bMovementWaitsForWorld ? 1 : 0;
 	if (not bMovementWaitsForRoster && not bMovementWaitsForWorld)
 	{
+		const double PassesStartSeconds = FPlatformTime::Seconds();
 		RunSenderPasses(Connection, NowSeconds);
+		M_HostCost.SendPasses.Add(NowSeconds, FPlatformTime::Seconds() - PassesStartSeconds);
 	}
 	SendRosterIfDue(Connection, MaxRosterMessagesPerFrame - NumRosterSentFirst);
 	// After the roster: a squad without its slots shows nothing, a class that is not loaded ahead only arrives later.
@@ -343,16 +366,6 @@ void ARTSNetStateChannel::RunMovePass(UNetConnection& Connection, const double N
 	{
 		SendWorldRecordsIfDue(Connection);
 	}
-}
-
-void ARTSNetStateChannel::RunSenderPasses(UNetConnection& Connection, const double NowSeconds)
-{
-	M_MovePassConnection = &Connection;
-	M_MovePassNowSeconds = NowSeconds;
-	bM_SoldiersPassFirst = not bM_SoldiersPassFirst;
-	RunSenderPass(bM_SoldiersPassFirst);
-	RunSenderPass(not bM_SoldiersPassFirst);
-	M_MovePassConnection.Reset();
 }
 
 void ARTSNetStateChannel::FeedRemovedMapSquads(const UWorld& World)
@@ -391,14 +404,7 @@ void ARTSNetStateChannel::ServerRequestRoster_Implementation()
 	M_HostSquads.ResendEverything(M_SoldierSender);
 }
 
-void ARTSNetStateChannel::RunSenderPass(const bool bIsSoldierPass)
-{
-	M_MovePassEntryKind = bIsSoldierPass
-		                      ? ERTSNetBatchEntryKind::SquadSlotPrediction
-		                      : ERTSNetBatchEntryKind::MovePrediction;
-	FRTSNetMoveSender& Sender = bIsSoldierPass ? M_SoldierSender : M_MoveSender;
-	Sender.RunPass(M_FrameHostSeconds, *this);
-}
+// RunSenderPasses is in RTSNetStateChannel_Passes.cpp.
 
 int32 ARTSNetStateChannel::SendRosterIfDue(UNetConnection& Connection, const int32 MaxMessages)
 {
@@ -508,7 +514,10 @@ bool ARTSNetStateChannel::TrySendBatch(UNetConnection& Connection, const ERTSNet
 		return false;
 	}
 	// Hands out the number BeginBatch wrote into the header.
-	M_SentBatches.NoteSent(NowSeconds, Payload.Num());
+	const uint16 BatchNumber = M_SentBatches.NoteSent(NowSeconds, Payload.Num());
+	// Both private rings expire with the shared ring, even if a sender is silent through a number wrap.
+	M_MoveSender.ReleaseBatchSlot(BatchNumber);
+	M_SoldierSender.ReleaseBatchSlot(BatchNumber);
 	M_HeartbeatSchedule.NoteSent(NowSeconds);
 	M_Stats.BytesSent += Payload.Num();
 	ClientReceiveState(Payload);
@@ -551,7 +560,14 @@ void ARTSNetStateChannel::ClientReceiveState_Implementation(const TArray<uint8>&
 	const double LocalNowSeconds = FPlatformTime::Seconds();
 	// Only the sample: the clock is not asked for a time here. Its first answer fixes what it slews from, and
 	// the first batches after a join arrive in one late burst, stalest first.
-	M_HostClock.AddSample(Header.ClockEpoch, FRTSNetMoveBatch::GetHostSeconds(Header.HostStampMs), LocalNowSeconds);
+	const double HostStampSeconds = FRTSNetMoveBatch::GetHostSeconds(Header.HostStampMs);
+	if (M_HostClock.AddSample(Header.ClockEpoch, HostStampSeconds, LocalNowSeconds))
+	{
+		// How much longer this batch took than the fastest one the clock holds. What of that this client's own
+		// frames account for is not the line's lateness: the rule takes it off from the frames noted in the tick.
+		M_RenderDelay.AddSampleOfFrame(LocalNowSeconds,
+		                               M_HostClock.GetTargetOffset() - (HostStampSeconds - LocalNowSeconds));
+	}
 	const bool bIsMoveBatch = Header.EntryCount > 0
 		&& Header.EntryKind == static_cast<uint8>(ERTSNetBatchEntryKind::MovePrediction);
 	if (bIsMoveBatch && not M_ClientUnits.ReadMoveBatch(EntryBytes, NumEntryBytes, Header.EntryCount,
@@ -574,7 +590,13 @@ void ARTSNetStateChannel::ClientReceiveState_Implementation(const TArray<uint8>&
 	}
 	// A batch of a kind this build does not know (ERTSNetBatchEntryKind::AircraftAttitude) is passed over.
 	M_AckReceiver.NoteBatchReceived(Header.BatchNumber);
-	SendAck();
+	// The acknowledgement goes out once per frame, from the tick: the engine sends what a frame wrote when the
+	// frame ends, so a message per batch reached the host no sooner and cost a message each. Only a frame that
+	// takes in more batches than one message can name sends here.
+	if (M_AckReceiver.GetNumUnreported() >= FRTSNetAckReceiver::MaxUnreportedBatches)
+	{
+		SendAck();
+	}
 }
 
 void ARTSNetStateChannel::SendAck()
@@ -586,6 +608,7 @@ void ARTSNetStateChannel::SendAck()
 		return;
 	}
 	M_AckReceiver.MakeMessage().Write(M_AckPayload);
+	M_AckReceiver.NoteReported();
 	++M_Stats.AcksSent;
 	ServerAckState(M_AckPayload);
 }

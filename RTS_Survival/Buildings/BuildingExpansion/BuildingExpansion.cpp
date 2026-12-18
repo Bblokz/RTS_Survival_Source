@@ -56,6 +56,7 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 
 ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializer) :
 	Super(ObjectInitializer),
@@ -1944,6 +1945,8 @@ void ABuildingExpansion::DisableWeaponsIfUnfinished()
 void ABuildingExpansion::SetStatusAndPropagateToOwner(const EBuildingExpansionStatus NewStatus)
 {
 	M_StatusBuildingExpansion = NewStatus;
+	// Networked match: the clients' copies follow the status. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 	DisableWeaponsIfUnfinished();
 	// Propagate status change to the owner and to the UI if needed.
 	if (M_Owner)
@@ -1957,6 +1960,8 @@ void ABuildingExpansion::OnNewConstructionLocationPropagateStatus(const EBuildin
                                                                   const FName& NewSocketName)
 {
 	M_StatusBuildingExpansion = NewStatus;
+	// Networked match: the clients' copies follow the status. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 	DisableWeaponsIfUnfinished();
 	// Propagate status change to the owner and to the UI if needed.
 	if (M_Owner)
@@ -2903,4 +2908,6 @@ void ABuildingExpansion::OnUnitLevelUp(const int32 Level, const EVeterancyIconSe
 	// Guns that share a team weapon's or vehicle's material wear its veterancy camo (DA_VeterancyCamo).
 	FRTS_VeterancyCamo::ApplyForLevel(this, Level);
 	BP_OnBxpLevelUp(Level);
+	// Networked match: the clients' copies show the rank and the camo. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 }

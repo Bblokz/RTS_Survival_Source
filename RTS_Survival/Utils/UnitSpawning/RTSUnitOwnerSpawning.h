@@ -15,6 +15,18 @@ class UWorld;
 namespace FRTSUnitOwnerSpawning
 {
 	/**
+	 * @brief Let Blueprint components register under the host's owner without starting a pawn controller.
+	 * @param World Connected client world.
+	 * @param UnitClass Validated runtime actor class.
+	 * @param Transform Deferred spawn transform.
+	 * @param OwningPlayer Zero preserves the class defaults.
+	 * @param MarkCopy Marks the copy before construction.
+	 * @return Deferred actor after construction, or null on failure.
+	 */
+	AActor* SpawnHostDrivenCopy(UWorld& World, UClass* UnitClass, const FTransform& Transform,
+	                            uint8 OwningPlayer, TFunctionRef<void(AActor&)> MarkCopy);
+
+	/**
 	 * @brief Spawns a unit with its owner set before BeginPlay, so it registers, collides and fights as that player.
 	 * Soldiers a squad spawns later keep the owner of their own Blueprint; see MatchSoldierToSquadOwner.
 	 * @param World Game world.

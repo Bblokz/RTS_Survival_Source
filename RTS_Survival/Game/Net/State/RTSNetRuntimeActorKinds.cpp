@@ -1,0 +1,485 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "RTSNetRuntimeActorKinds.h"
+
+#include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Info.h"
+#include "GameFramework/Pawn.h"
+#include "GeometryCollection/GeometryCollectionComponent.h"
+#include "GeometryCollection/GeometryCollectionObject.h"
+#include "RTS_Survival/Buildings/BarbedWireLine/RTSBarbedWireLine.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
+#include "RTS_Survival/Game/Net/State/RTSNetLinePieces.h"
+#include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AirMinefield/AirDroppedMine.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/CargoParachuteDescentComponent.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ResourceDrop/ParachutedResourcePayload.h"
+#include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInWall/DigInWall.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldConstruction.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Resources/Resource.h"
+#include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
+#include "RTS_Survival/Units/Aircraft/AircraftDeath/AircraftWreckActor.h"
+#include "RTS_Survival/Units/Aircraft/GliderDelivery/GliderTankDelivery.h"
+#include "RTS_Survival/Units/TeamWeapons/DigIn/TeamWeaponDigInWall.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+
+namespace RTSNetRuntimeActorKindsPrivate
+{
+	// How often an actor whose look changes by itself is read again.
+	constexpr double ConstructionReadSeconds = 0.2;
+	constexpr double FallReadSeconds = 0.1;
+	constexpr double LineBuildingReadSeconds = 0.25;
+	// A line that stands: a piece sold or shot away is seen within this time.
+	constexpr double LineStandingReadSeconds = 1.0;
+	// A wreck or a ruin that a death left is followed while it may still roll and settle.
+	constexpr double RemnantSettleSeconds = 8.0;
+	constexpr double RemnantReadSeconds = 0.25;
+	// A wreck copy is taken away by the host's word; its own clock is only there for a host that went silent.
+	constexpr float WreckCopyLifeSeconds = 600.f;
+	// The pieces of a wreck copy fall apart where it lies; the speed the host's aircraft hit with is not told.
+	constexpr float WreckCopyScatterSpeed = 350.f;
+	constexpr uint8 StatusFieldDefenseBit = 0x80;
+	constexpr uint8 StatusConcealedBit = 0x01;
+	constexpr uint8 TrenchHidePlannedBit = 0x80;
+
+	bool GetIsUnfinished(const EBuildingExpansionStatus Status)
+	{
+		return Status == EBuildingExpansionStatus::BXS_BeingBuild || Status == EBuildingExpansionStatus::BXS_BeingUnpacked
+			|| Status == EBuildingExpansionStatus::BXS_BeingPackedUp;
+	}
+
+	/** @return Whether an expansion in this status is somewhere a player sees it. */
+	bool GetIsStandingStatus(const EBuildingExpansionStatus Status)
+	{
+		return Status == EBuildingExpansionStatus::BXS_Built || GetIsUnfinished(Status);
+	}
+
+	bool GetIsFollowerClass(const UClass& Class)
+	{
+		return Class.IsChildOf(AAirDroppedMine::StaticClass()) || Class.IsChildOf(AParachutedResourcePayload::StaticClass())
+			|| Class.IsChildOf(AGliderTankDelivery::StaticClass());
+	}
+
+	void WriteLooks(const AActor& Actor, const bool bReadsFirstMaterial, const FRTSNetRuntimeActorReadContext& Context,
+	                FRTSNetRuntimeActorState& OutState)
+	{
+		if (not Context.Paths.GetNumber || Context.PathNumbers == nullptr)
+		{
+			return;
+		}
+		TArray<FRTSNetComponentLook> Looks;
+		FRTSNetComponentLooks::ReadFrom(Actor, bReadsFirstMaterial, Context.Paths, Looks, *Context.PathNumbers);
+		FRTSNetComponentLookWire::Write(Looks, OutState.Extra);
+	}
+
+	bool ApplyLooks(AActor& Copy, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorApplyContext& Context)
+	{
+		TArray<FRTSNetComponentLook> Looks;
+		if (not FRTSNetComponentLookWire::TryRead(State.Extra.GetData(), State.Extra.Num(), Looks))
+		{
+			// Bytes that are no looks: nothing to wait for.
+			return true;
+		}
+		return FRTSNetComponentLooks::ApplyTo(Copy, Looks, Context.Paths);
+	}
+
+	double ReadExpansion(const ABuildingExpansion& Expansion, FRTSNetRuntimeActorState& OutState)
+	{
+		FBxpNetCopyLook Look;
+		Expansion.NetCopy_ReadLook(Look);
+		OutState.Status = static_cast<uint8>(Look.Status) | (Look.bIsFieldDefense ? StatusFieldDefenseBit : 0);
+		OutState.Progress = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Look.Progress * 255.f), 0, 255));
+		OutState.LevelPlusOne = static_cast<uint8>(FMath::Clamp(Look.VeterancyLevel + 1, 0, 255));
+		OutState.bIsHidden = not GetIsStandingStatus(Look.Status);
+		// Dropped by parachute: on its way down until the descent component is gone.
+		OutState.bIsMoving = Expansion.FindComponentByClass<UCargoParachuteDescentComponent>() != nullptr;
+		if (OutState.bIsMoving)
+		{
+			return FallReadSeconds;
+		}
+		return GetIsUnfinished(Look.Status) ? ConstructionReadSeconds : 0.0;
+	}
+
+	void ApplyExpansion(ABuildingExpansion& Copy, const FRTSNetRuntimeActorState& State,
+	                    const FRTSNetRuntimeActorState* const PreviousState)
+	{
+		if (PreviousState == nullptr || PreviousState->bIsHidden != State.bIsHidden)
+		{
+			Copy.SetActorHiddenInGame(State.bIsHidden);
+			Copy.SetActorEnableCollision(not State.bIsHidden);
+		}
+		FBxpNetCopyLook Look;
+		Look.Status = static_cast<EBuildingExpansionStatus>(State.Status & ~StatusFieldDefenseBit);
+		Look.bIsFieldDefense = (State.Status & StatusFieldDefenseBit) != 0;
+		Look.Progress = State.Progress / 255.f;
+		Look.VeterancyLevel = static_cast<int32>(State.LevelPlusOne) - 1;
+		Copy.NetCopy_ApplyLook(Look);
+	}
+
+	double ReadWreck(const AAircraftWreckActor& Wreck, const FRTSNetRuntimeActorReadContext& Context,
+	                 FRTSNetRuntimeActorState& OutState)
+	{
+		UGeometryCollectionComponent* const Pieces = Wreck.GetGeometryCollectionComponent();
+		const UGeometryCollection* const Collection = IsValid(Pieces) ? Pieces->GetRestCollection() : nullptr;
+		if (Collection != nullptr && Context.Paths.GetNumber && Context.PathNumbers != nullptr)
+		{
+			const uint32 CollectionNumber = Context.Paths.GetNumber(Collection->GetPathName());
+			Context.PathNumbers->Add(CollectionNumber);
+			uint8 NumberBytes[FRTSNetUnitIdWire::MaxBytes];
+			FRTSNetUnitId Number;
+			Number.Value = CollectionNumber;
+			OutState.Extra.Append(NumberBytes, FRTSNetUnitIdWire::Write(Number, NumberBytes));
+		}
+		// Carried by the falling aircraft until it lets its last piece go.
+		OutState.bIsMoving = Wreck.GetHasHeldPieces();
+		return OutState.bIsMoving ? FallReadSeconds : 0.0;
+	}
+
+	bool ApplyWreck(AAircraftWreckActor& Copy, const FRTSNetRuntimeActorState& State,
+	                const FRTSNetRuntimeActorApplyContext& Context)
+	{
+		if (Copy.GetPieceCount() <= 0)
+		{
+			FRTSNetUnitId Number;
+			int32 NumNumberBytes = 0;
+			if (not FRTSNetUnitIdWire::TryRead(State.Extra.GetData(), State.Extra.Num(), Number, NumNumberBytes)
+				|| not Context.Paths.FindLoaded)
+			{
+				return true;
+			}
+			UGeometryCollection* const Collection =
+				Cast<UGeometryCollection>(Context.Paths.FindLoaded(static_cast<uint32>(Number.Value)));
+			if (Collection == nullptr)
+			{
+				return false;
+			}
+			if (State.bIsMoving)
+			{
+				Copy.StartCarried(Collection, WreckCopyLifeSeconds, 0.f);
+				return true;
+			}
+			Copy.BreakUp(Collection, FVector::ZeroVector, 0.f, WreckCopyScatterSpeed, WreckCopyLifeSeconds);
+			return true;
+		}
+		if (State.bIsMoving || not Copy.GetHasHeldPieces())
+		{
+			return true;
+		}
+		// The host's wreck hit the ground and came apart: so does the copy, all of it at once.
+		for (int32 PieceIndex = 0; PieceIndex < Copy.GetPieces().Num(); ++PieceIndex)
+		{
+			Copy.ReleasePiece(PieceIndex, FVector::ZeroVector, FVector::ZeroVector);
+		}
+		return true;
+	}
+
+	double ReadTrench(const ARTSFieldTrench& Trench, FRTSNetRuntimeActorState& OutState)
+	{
+		TArray<FRTSNetLinePiece> Pieces;
+		const bool bHidesPlanned = Trench.NetCopy_ReadPieces(Pieces);
+		const uint8 Header = static_cast<uint8>(Trench.GetKit()) | (bHidesPlanned ? TrenchHidePlannedBit : 0);
+		FRTSNetLinePieceWire::Write(Pieces, Header, OutState.Extra);
+		OutState.OwningPlayer = static_cast<uint8>(FMath::Clamp(Trench.GetOwningPlayer(), 0, 255));
+		return Trench.GetHasUnbuiltPieces() ? LineBuildingReadSeconds : LineStandingReadSeconds;
+	}
+
+	double ReadBarrierLine(const ARTSBarbedWireLine& Line, FRTSNetRuntimeActorState& OutState)
+	{
+		TArray<FRTSNetLinePiece> Pieces;
+		Line.NetCopy_ReadPieces(Pieces);
+		FRTSNetLinePieceWire::Write(Pieces, 0, OutState.Extra);
+		OutState.OwningPlayer = static_cast<uint8>(FMath::Clamp(Line.GetOwningPlayer(), 0, 255));
+		return Line.GetBuiltPieceCount() < Line.GetPieceCount() ? LineBuildingReadSeconds : LineStandingReadSeconds;
+	}
+
+	void SetOwner(AActor& Copy, const uint8 OwningPlayer)
+	{
+		URTSComponent* const RTSComponent = Copy.FindComponentByClass<URTSComponent>();
+		if (IsValid(RTSComponent) && OwningPlayer != 0 && RTSComponent->GetOwningPlayer() != OwningPlayer)
+		{
+			RTSComponent->SetOwningPlayerRuntime(OwningPlayer);
+		}
+	}
+}
+
+ERTSNetRuntimeActorKind FRTSNetRuntimeActorKinds::ClassifySpawned(const AActor& Actor)
+{
+	using namespace RTSNetRuntimeActorKindsPrivate;
+	if (Actor.IsNetStartupActor() || Actor.GetIsReplicated() || Actor.ActorHasTag(FRTSSeededMapRoll::SeededSpawnTag()))
+	{
+		return ERTSNetRuntimeActorKind::None;
+	}
+	// What an expansion spawned onto itself: the client's copy of the expansion spawns its own.
+	const ABuildingExpansion* const ParentExpansion = Cast<ABuildingExpansion>(Actor.GetAttachParentActor());
+	if (ParentExpansion != nullptr && ParentExpansion->NetCopy_GetIsBuildingAttachment(Actor))
+	{
+		return ERTSNetRuntimeActorKind::None;
+	}
+	const UClass* const Class = Actor.GetClass();
+	if (Class->IsChildOf(ABuildingExpansion::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::BuildingExpansion;
+	}
+	if (Class->IsChildOf(AStandaloneTurret::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::StandaloneTurret;
+	}
+	if (Class->IsChildOf(ADigInWall::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::DigInWall;
+	}
+	if (Class->IsChildOf(ATeamWeaponDigInWall::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::TeamWeaponDigInWall;
+	}
+	if (Class->IsChildOf(AFieldConstruction::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::FieldConstruction;
+	}
+	if (Class->IsChildOf(AItemsMaster::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::Pickup;
+	}
+	if (Class->IsChildOf(AScavengeableObject::StaticClass()) || Class->IsChildOf(ACPPResourceMaster::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::Scavengeable;
+	}
+	if (Class->IsChildOf(AAircraftWreckActor::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::AircraftWreck;
+	}
+	if (GetIsFollowerClass(*Class))
+	{
+		return ERTSNetRuntimeActorKind::Follower;
+	}
+	return ERTSNetRuntimeActorKind::None;
+}
+
+bool FRTSNetRuntimeActorKinds::GetIsClassOfKind(const UClass& Class, const ERTSNetRuntimeActorKind Kind)
+{
+	using namespace RTSNetRuntimeActorKindsPrivate;
+	switch (Kind)
+	{
+	case ERTSNetRuntimeActorKind::BuildingExpansion: return Class.IsChildOf(ABuildingExpansion::StaticClass());
+	case ERTSNetRuntimeActorKind::StandaloneTurret: return Class.IsChildOf(AStandaloneTurret::StaticClass());
+	case ERTSNetRuntimeActorKind::DigInWall: return Class.IsChildOf(ADigInWall::StaticClass());
+	case ERTSNetRuntimeActorKind::TeamWeaponDigInWall: return Class.IsChildOf(ATeamWeaponDigInWall::StaticClass());
+	case ERTSNetRuntimeActorKind::FieldConstruction: return Class.IsChildOf(AFieldConstruction::StaticClass());
+	case ERTSNetRuntimeActorKind::Pickup: return Class.IsChildOf(AItemsMaster::StaticClass());
+	case ERTSNetRuntimeActorKind::Scavengeable:
+		return Class.IsChildOf(AScavengeableObject::StaticClass()) || Class.IsChildOf(ACPPResourceMaster::StaticClass());
+	case ERTSNetRuntimeActorKind::AircraftWreck: return Class.IsChildOf(AAircraftWreckActor::StaticClass());
+	case ERTSNetRuntimeActorKind::FieldTrench: return Class.IsChildOf(ARTSFieldTrench::StaticClass());
+	case ERTSNetRuntimeActorKind::BarrierLine: return Class.IsChildOf(ARTSBarbedWireLine::StaticClass());
+	case ERTSNetRuntimeActorKind::Follower: return GetIsFollowerClass(Class);
+	// Whatever a death left: any actor class, but never one that plays or thinks.
+	case ERTSNetRuntimeActorKind::Remnant:
+		return Class.IsChildOf(AActor::StaticClass()) && not Class.IsChildOf(APawn::StaticClass())
+			&& not Class.IsChildOf(AController::StaticClass()) && not Class.IsChildOf(AInfo::StaticClass());
+	default: return false;
+	}
+}
+
+double FRTSNetRuntimeActorKinds::ReadState(const AActor& Actor, const ERTSNetRuntimeActorKind Kind,
+                                           const FRTSNetRuntimeActorReadContext& Context, FRTSNetRuntimeActorState& OutState)
+{
+	using namespace RTSNetRuntimeActorKindsPrivate;
+	OutState = FRTSNetRuntimeActorState();
+	FRTSNetRuntimeActorWire::SetTransform(OutState, Actor.GetActorTransform());
+	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(&Actor);
+	OutState.OwningPlayer = static_cast<uint8>(FMath::Clamp(OwningPlayer, 0, 255));
+	switch (Kind)
+	{
+	case ERTSNetRuntimeActorKind::BuildingExpansion:
+		return ReadExpansion(*CastChecked<ABuildingExpansion>(&Actor), OutState);
+	case ERTSNetRuntimeActorKind::DigInWall:
+		// The mesh it picked, and the construction material while it is built.
+		WriteLooks(Actor, true, Context, OutState);
+		return 0.0;
+	case ERTSNetRuntimeActorKind::TeamWeaponDigInWall:
+		{
+			// Rises out of the ground while the crew digs.
+			WriteLooks(Actor, false, Context, OutState);
+			const ATeamWeaponDigInWall* const Wall = CastChecked<ATeamWeaponDigInWall>(&Actor);
+			OutState.Progress = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Wall->GetBuildProgress() * 255.f), 0, 255));
+			return Wall->GetIsBuilt() ? 0.0 : ConstructionReadSeconds;
+		}
+	case ERTSNetRuntimeActorKind::FieldConstruction:
+		{
+			WriteLooks(Actor, false, Context, OutState);
+			// A mine laid out of sight of its enemies has its mesh hidden (AFieldMine::ConcealMine).
+			const UStaticMeshComponent* const Mesh = Actor.FindComponentByClass<UStaticMeshComponent>();
+			const bool bIsConcealed = Actor.IsA(AFieldMine::StaticClass()) && Mesh != nullptr && Mesh->bHiddenInGame;
+			OutState.Status = bIsConcealed || Context.bIsConcealedFromOthers ? StatusConcealedBit : 0;
+			return 0.0;
+		}
+	case ERTSNetRuntimeActorKind::Remnant:
+		WriteLooks(Actor, false, Context, OutState);
+		OutState.bIsMoving = Context.AgeSeconds < RemnantSettleSeconds;
+		return OutState.bIsMoving ? RemnantReadSeconds : 0.0;
+	case ERTSNetRuntimeActorKind::AircraftWreck:
+		return ReadWreck(*CastChecked<AAircraftWreckActor>(&Actor), Context, OutState);
+	case ERTSNetRuntimeActorKind::FieldTrench:
+		return ReadTrench(*CastChecked<ARTSFieldTrench>(&Actor), OutState);
+	case ERTSNetRuntimeActorKind::BarrierLine:
+		return ReadBarrierLine(*CastChecked<ARTSBarbedWireLine>(&Actor), OutState);
+	case ERTSNetRuntimeActorKind::Follower:
+		// Falls or flies until it destroys itself: followed all its life.
+		WriteLooks(Actor, false, Context, OutState);
+		OutState.bIsMoving = true;
+		return FallReadSeconds;
+	case ERTSNetRuntimeActorKind::Pickup:
+	case ERTSNetRuntimeActorKind::Scavengeable:
+		WriteLooks(Actor, false, Context, OutState);
+		return 0.0;
+	default:
+		return 0.0;
+	}
+}
+
+void FRTSNetRuntimeActorKinds::PrepareCopy(AActor& Copy, const ERTSNetRuntimeActorKind Kind,
+                                           const FRTSNetRuntimeActorState& State)
+{
+	// Before BeginPlay: collision, selection and the unit lists are set up there for the owner of that moment.
+	RTSNetRuntimeActorKindsPrivate::SetOwner(Copy, State.OwningPlayer);
+}
+
+void FRTSNetRuntimeActorKinds::SettleCopy(AActor& Copy, const ERTSNetRuntimeActorKind Kind)
+{
+	if (Kind == ERTSNetRuntimeActorKind::Follower || Kind == ERTSNetRuntimeActorKind::TeamWeaponDigInWall)
+	{
+		// Its fall or its rise is the host's: the copy is moved and shown, it never moves, lands, delivers or
+		// finishes building by itself.
+		Copy.SetActorTickEnabled(false);
+		return;
+	}
+	if (Kind != ERTSNetRuntimeActorKind::Remnant)
+	{
+		return;
+	}
+	// A wreck that simulates would roll its own way; the copy lies where the host's lies.
+	TInlineComponentArray<UPrimitiveComponent*> Components(&Copy);
+	for (UPrimitiveComponent* const Component : Components)
+	{
+		if (Component->IsSimulatingPhysics())
+		{
+			Component->SetSimulatePhysics(false);
+		}
+	}
+}
+
+bool FRTSNetRuntimeActorKinds::ApplyState(AActor& Copy, const ERTSNetRuntimeActorKind Kind,
+                                          const FRTSNetRuntimeActorState& State,
+                                          const FRTSNetRuntimeActorState* const PreviousState,
+                                          const FRTSNetRuntimeActorApplyContext& Context)
+{
+	using namespace RTSNetRuntimeActorKindsPrivate;
+	if (Context.bIsFirstState || (PreviousState != nullptr && PreviousState->OwningPlayer != State.OwningPlayer))
+	{
+		SetOwner(Copy, State.OwningPlayer);
+	}
+	switch (Kind)
+	{
+	case ERTSNetRuntimeActorKind::BuildingExpansion:
+		ApplyExpansion(*CastChecked<ABuildingExpansion>(&Copy), State, PreviousState);
+		return true;
+	case ERTSNetRuntimeActorKind::AircraftWreck:
+		return ApplyWreck(*CastChecked<AAircraftWreckActor>(&Copy), State, Context);
+	case ERTSNetRuntimeActorKind::FieldTrench:
+		{
+			TArray<FRTSNetLinePiece> Pieces;
+			uint8 Header = 0;
+			if (FRTSNetLinePieceWire::TryRead(State.Extra.GetData(), State.Extra.Num(), Pieces, Header))
+			{
+				CastChecked<ARTSFieldTrench>(&Copy)->NetCopy_ShowPieces(
+					Pieces, static_cast<EFieldTrenchKit>(Header & ~TrenchHidePlannedBit), (Header & TrenchHidePlannedBit) != 0,
+					State.OwningPlayer);
+			}
+			return true;
+		}
+	case ERTSNetRuntimeActorKind::BarrierLine:
+		{
+			TArray<FRTSNetLinePiece> Pieces;
+			uint8 Header = 0;
+			if (FRTSNetLinePieceWire::TryRead(State.Extra.GetData(), State.Extra.Num(), Pieces, Header))
+			{
+				CastChecked<ARTSBarbedWireLine>(&Copy)->NetCopy_ShowPieces(Pieces, State.OwningPlayer);
+			}
+			return true;
+		}
+	case ERTSNetRuntimeActorKind::FieldConstruction:
+		{
+			const bool bAllApplied = ApplyLooks(Copy, State, Context);
+			AFieldMine* const Mine = Cast<AFieldMine>(&Copy);
+			const bool bIsToldConcealed = (State.Status & StatusConcealedBit) != 0;
+			if (Mine != nullptr && bIsToldConcealed && Context.LocalPlayer != State.OwningPlayer)
+			{
+				Mine->ConcealMine();
+			}
+			return bAllApplied;
+		}
+	case ERTSNetRuntimeActorKind::StandaloneTurret:
+		return true;
+	default:
+		return ApplyLooks(Copy, State, Context);
+	}
+}
+
+void FRTSNetRuntimeActorKinds::MoveCopy(AActor& Copy, const ERTSNetRuntimeActorKind Kind, const FTransform& Transform)
+{
+	if (Kind == ERTSNetRuntimeActorKind::AircraftWreck)
+	{
+		AAircraftWreckActor* const Wreck = CastChecked<AAircraftWreckActor>(&Copy);
+		if (Wreck->GetHasHeldPieces())
+		{
+			// Waits by itself until the pieces' physics exists.
+			Wreck->FollowTransform(Transform);
+		}
+		// Loose pieces lie where they fell: the actor is not moved under them.
+		return;
+	}
+	Copy.SetActorTransform(Transform, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void FRTSNetRuntimeActorKinds::PrepareRemoval(AActor& Copy, const ERTSNetRuntimeActorKind Kind)
+{
+	if (Kind == ERTSNetRuntimeActorKind::BuildingExpansion)
+	{
+		CastChecked<ABuildingExpansion>(&Copy)->NetCopy_PrepareRemoval();
+		return;
+	}
+	if (Kind != ERTSNetRuntimeActorKind::StandaloneTurret)
+	{
+		return;
+	}
+	// A standalone turret leaves the unit manager's lists only in its death code, which a removed copy never
+	// runs: the same call is made here, and nothing else of that code.
+	const URTSComponent* const RTSComponent = Copy.FindComponentByClass<URTSComponent>();
+	if (IsValid(RTSComponent) && RTSComponent->GetAddToGameState())
+	{
+		RTSComponent->DeregisterFromGameState();
+	}
+}
+
+bool FRTSNetRuntimeActorKinds::AdvanceCopy(AActor& Copy, const ERTSNetRuntimeActorKind Kind, const float DeltaSeconds)
+{
+	if (Kind == ERTSNetRuntimeActorKind::FieldTrench)
+	{
+		return CastChecked<ARTSFieldTrench>(&Copy)->NetCopy_Advance(DeltaSeconds);
+	}
+	if (Kind == ERTSNetRuntimeActorKind::BarrierLine)
+	{
+		return CastChecked<ARTSBarbedWireLine>(&Copy)->NetCopy_Advance(DeltaSeconds);
+	}
+	return false;
+}

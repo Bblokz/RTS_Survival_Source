@@ -17,6 +17,7 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 
@@ -298,6 +299,8 @@ void ARTSFieldTrench::StartConstruction(
 	M_TimeUntilResourceRetry = 0.0f;
 	OfferEndCapsAsAnchors();
 	SetActorTickEnabled(FindPieceToDig() != INDEX_NONE);
+	// Networked match: from here on the clients are shown the trench. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteLineConstructionStarted(this);
 }
 
 void ARTSFieldTrench::OfferEndCapsAsAnchors()

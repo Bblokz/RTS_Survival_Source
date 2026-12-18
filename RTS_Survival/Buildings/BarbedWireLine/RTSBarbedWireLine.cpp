@@ -24,6 +24,7 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 
 // A piece's mesh footprint on the ground plan: a box turned with the piece.
@@ -253,6 +254,8 @@ void ARTSBarbedWireLine::StartConstruction(const int32 OwningPlayer, const TMap<
 	M_ClearSpotWaitSeconds = 0.0f;
 	SetActorTickEnabled(FindPieceToBuild() != INDEX_NONE);
 	ScheduleRemovalIfEmpty();
+	// Networked match: from here on the clients are shown the line. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteLineConstructionStarted(this);
 }
 
 int32 ARTSBarbedWireLine::GetBuiltPieceCount() const

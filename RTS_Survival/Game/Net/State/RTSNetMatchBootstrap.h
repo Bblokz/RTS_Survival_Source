@@ -3,8 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineBaseTypes.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostRuntimeActors.h"
 #include "RTSNetMatchBootstrap.generated.h"
 
 class UNetDriver;
@@ -52,6 +54,15 @@ public:
 	int32 GetNumRemovalsNotToldForLevel() const { return M_NumRemovalsNotToldForLevel; }
 
 	/**
+	 * @return The host's watch over the actors it makes during the match (wrecks, expansions, mines), for the
+	 * world that is watched; null for any other world.
+	 */
+	FRTSNetHostRuntimeActors* FindRuntimeActorsOf(const UWorld* World)
+	{
+		return World != nullptr && M_MapSquadWorld.Get() == World ? &M_RuntimeActors : nullptr;
+	}
+
+	/**
 	 * @brief Makes the engine load the class of a replicated actor in the background instead of stopping the
 	 * frame for it: the actor's bunches wait in its own channel until the class is there. Both sides of a match
 	 * must do it: the host marks which classes a bunch needs, the client waits for them. Set on the world's
@@ -85,13 +96,19 @@ private:
 	/** @brief Starts recording the squads of the map that are destroyed in this world; once per world. */
 	void WatchMapSquadsOf(UWorld& World);
 	void OnWorldActorDestroyed(AActor* DestroyedActor);
+	void OnWorldActorSpawned(AActor* SpawnedActor);
 
+	void OnRuntimeWorldTick(UWorld* World, ELevelTick TickType, float DeltaSeconds);
+	FDelegateHandle M_RuntimeTickHandle;
 	FDelegateHandle M_PostLoginHandle;
 	FDelegateHandle M_ActorsInitializedHandle;
 	FDelegateHandle M_NetDriverCreatedHandle;
 	// The world whose destroyed map squads are recorded, and the handler that records them.
 	TWeakObjectPtr<UWorld> M_MapSquadWorld;
 	FDelegateHandle M_ActorDestroyedHandle;
+	FDelegateHandle M_ActorSpawnedHandle;
+	// Host only, and only fed while a world is watched: never touched in a standalone game.
+	FRTSNetHostRuntimeActors M_RuntimeActors;
 	TArray<FString> M_RemovedMapSquadNames;
 	TArray<FRTSNetMapActorKey> M_RemovedMapActorKeys;
 	int32 M_NumRemovalsNotToldForLevel = 0;

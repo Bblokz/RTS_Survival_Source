@@ -30,6 +30,13 @@ struct FRTSNetWorldRules
 	/** @return The same without the question of the level: a map actor of a kind whose removal is told. */
 	static bool GetIsMapActorOfToldKind(const AActor& Actor);
 	/**
+	 * @return Whether this actor, on a connected client, leaves the world on the host's word: the engine
+	 * replicates it, it is a host-driven copy, or it is a map actor whose removal is told. Code of the game that
+	 * would destroy such an actor on a client leaves it standing: the host's word takes it away. Always false
+	 * in a standalone game and on the host (one test of the world's net driver).
+	 */
+	static bool GetIsTakenAwayOnHostsWord(const AActor& Actor);
+	/**
 	 * @return Whether host and client know the actor's level by the same package name. Not so for a level
 	 * instance whose actor was spawned during play and does not replicate (the survival maps' generated
 	 * content): the engine names its package after an id each machine makes up for itself. Removals in such a

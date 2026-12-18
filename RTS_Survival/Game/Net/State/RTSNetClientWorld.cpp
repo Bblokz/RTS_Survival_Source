@@ -14,7 +14,9 @@
 #include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorRecords.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
 
 namespace RTSNetClientWorldPrivate
@@ -111,12 +113,56 @@ bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const in
 			LoadClassInUse(Record.Text);
 			continue;
 		}
+		if (Record.Kind == ERTSNetWorldRecordKind::RuntimeActor)
+		{
+			ReadRuntimeActorRecord(World, Record.Body);
+			continue;
+		}
 		FRTSNetMapActorKey Key;
 		Key.LevelPackage = Record.LevelPackage;
 		Key.ActorName = Record.Text;
 		RemoveMapActor(World, Key);
 	}
 	return true;
+}
+
+void FRTSNetClientWorld::Tick(UWorld& World)
+{
+	M_RuntimeActors.Tick(World, World.GetTimeSeconds(), World.GetDeltaSeconds());
+}
+
+void FRTSNetClientWorld::ReadRuntimeActorRecord(UWorld& World, const TArray<uint8>& Body)
+{
+	FRTSNetRuntimeActorRecordData Data;
+	if (not FRTSNetRuntimeActorWire::TryReadBody(Body.GetData(), Body.Num(), Data))
+	{
+		++M_Stats.RuntimeActorRecordsUnreadable;
+		return;
+	}
+	if (Data.Record != ERTSNetRuntimeActorRecord::MapActorOwner)
+	{
+		M_RuntimeActors.Apply(World, Data, World.GetTimeSeconds());
+		return;
+	}
+	FRTSNetMapActorKey Key;
+	Key.LevelPackage = Data.LevelPackage;
+	Key.ActorName = Data.Text;
+	SetMapActorOwner(World, Key, Data.OwningPlayer);
+}
+
+void FRTSNetClientWorld::SetMapActorOwner(UWorld& World, const FRTSNetMapActorKey& Key, const uint8 OwningPlayer)
+{
+	using namespace RTSNetClientWorldPrivate;
+	// Only a supply point changes hands by this word: its flag, its look and its icon follow its owner. The
+	// capture itself (who stands in the circle) is decided on the host; the copy's own capture code is gated.
+	ASupplyPoint* const SupplyPoint = Cast<ASupplyPoint>(FindActorOfLevel(FindLevelOfMap(World, Key.LevelPackage), Key.ActorName));
+	if (not IsValid(SupplyPoint))
+	{
+		++M_Stats.MapActorOwnersNotFound;
+		return;
+	}
+	SupplyPoint->ForceCaptureByPlayer(OwningPlayer);
+	++M_Stats.MapActorOwnersApplied;
 }
 
 void FRTSNetClientWorld::LoadClassInUse(const FString& ClassPath)

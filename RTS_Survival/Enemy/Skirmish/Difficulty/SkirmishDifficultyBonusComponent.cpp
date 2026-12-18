@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishDifficultyBonusComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -50,7 +51,7 @@ void USkirmishDifficultyBonusComponent::ScaleAttackTiming(const FSkirmishDifficu
 void USkirmishDifficultyBonusComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	if (not GetOwner() || not GetOwner()->HasAuthority() || not IsValid(GetWorld()))
+	if (not GetOwner() || not GetOwner()->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this) || not IsValid(GetWorld()))
 	{
 		return;
 	}

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "AirDropFieldComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -39,7 +40,7 @@ UAirDropFieldComponent::UAirDropFieldComponent()
 void UAirDropFieldComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	if (not GetOwner() || not GetOwner()->HasAuthority())
+	if (not GetOwner() || not GetOwner()->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

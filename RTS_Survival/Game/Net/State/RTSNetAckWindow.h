@@ -31,10 +31,16 @@ struct FRTSNetAckMessage
 
 /**
  * @brief Client side: remembers which batches arrived and builds the acknowledgement. Note every batch that
- * passed the reader, then send MakeMessage.
+ * passed the reader, and send MakeMessage once per frame while GetNumUnreported is above zero: one message
+ * names every batch of the frame, and it leaves in the same packet the frame's messages would have left in, so
+ * the host hears of each batch no later than with a message per batch. Call NoteReported after sending.
  */
 struct FRTSNetAckReceiver
 {
+	// A frame that takes in this many batches sends at once and counts on: a message names 65 batches, and a
+	// client that hung for a second finds more than that waiting. Half the mask, so each is named twice.
+	static constexpr int32 MaxUnreportedBatches = 32;
+
 	/**
 	 * @return True for a batch that was not counted before. False for a batch that arrived twice and for one
 	 * so old that the mask no longer reaches it.
@@ -42,12 +48,17 @@ struct FRTSNetAckReceiver
 	bool NoteBatchReceived(uint16 BatchNumber);
 
 	bool GetHasReceived() const { return bM_HasReceived; }
+	/** @return How many batches were counted since the last NoteReported. */
+	int32 GetNumUnreported() const { return M_NumUnreported; }
+	/** @brief The message of MakeMessage was handed to the line. */
+	void NoteReported() { M_NumUnreported = 0; }
 	/** @return The message for what arrived so far; only meaningful once a batch was noted. */
 	FRTSNetAckMessage MakeMessage() const;
 	void Reset();
 
 private:
 	uint64 M_EarlierMask = 0;
+	int32 M_NumUnreported = 0;
 	uint16 M_NewestBatchNumber = 0;
 	bool bM_HasReceived = false;
 };

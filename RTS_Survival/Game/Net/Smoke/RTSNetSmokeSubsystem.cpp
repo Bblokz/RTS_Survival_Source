@@ -23,6 +23,8 @@
 #include "RTSNetSmokeLogCounter.h"
 #include "RTSNetSmokeStateProbes.h"
 #include "RTSNetSmokeRuntimeDrive.h"
+#include "RTSNetSmokeRuntimeActorsDrive.h"
+#include "RTSNetSmokeScaleDrive.h"
 #include "RTSNetSmokeSquadDrive.h"
 #include "RTSNetSmokeVehicleDrive.h"
 #include "RTSNetSmokeWorldReader.h"
@@ -529,6 +531,8 @@ void URTSNetSmokeSubsystem::TickRunning()
 	RTSNetSmoke::TickVehicleDrive(GetWorld(), bM_IsHost, NowSeconds);
 	RTSNetSmoke::TickSquadDrive(GetWorld(), bM_IsHost, NowSeconds);
 	RTSNetSmoke::TickRuntimeDrive(GetWorld(), bM_IsHost, NowSeconds);
+	RTSNetSmoke::TickRuntimeActorsDrive(GetWorld(), bM_IsHost, NowSeconds);
+	RTSNetSmoke::TickScaleDrive(GetWorld(), bM_IsHost, NowSeconds);
 	if (NowSeconds - M_LastDigestRealSeconds >= DigestIntervalSeconds)
 	{
 		M_LastDigestRealSeconds = NowSeconds;

@@ -10,6 +10,7 @@
 #include "RTS_Survival/FactionSystem/Factions/Factions.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/MinimapIconTypes.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/RTSProgressBarType.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
@@ -447,6 +448,8 @@ void ASupplyPoint::SetOwningPlayer(const uint8 NewOwningPlayer)
 	}
 	StopSupplyCycle();
 	M_CaptureState.OwningPlayer = NewOwningPlayer;
+	// Networked match: the clients' copies of this point change hands too. Returns at once in a standalone game.
+	FRTSNetRuntimeActorNotes::NoteMapActorOwner(this, NewOwningPlayer);
 	if (NewOwningPlayer != SupplyPointConstants::NeutralOwner)
 	{
 		// A flag is fully up: whatever capture comes next starts a fresh bar.

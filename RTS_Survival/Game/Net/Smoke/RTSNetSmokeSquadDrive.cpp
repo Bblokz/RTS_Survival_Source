@@ -12,6 +12,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "NavigationSystem.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeDriveSite.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadCamera.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadHideShow.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadLines.h"
@@ -68,12 +69,8 @@ namespace RTSNetSmokeSquadDrivePrivate
 	constexpr float LaneYawsDegrees[] = {0.f, 90.f, 45.f, 135.f};
 	constexpr float LaneEndToleranceCm = 150.f;
 	// Player 2's squad stands far from the joined player's view, where no unit of player 1 sees it.
-	constexpr float FarDistancesCm[] = {22000.f, 27000.f, 17000.f};
 	constexpr float MinFarViewDistanceCm = 15000.f;
-	constexpr int32 NumFarDirections = 8;
 	const FVector NavigationSearchExtent(400.f, 400.f, 2000.f);
-	constexpr float CameraTraceLengthCm = 100000.f;
-	constexpr float GroundTraceHalfHeightCm = 100000.f;
 
 	struct FDrivenSquad
 	{
@@ -159,52 +156,23 @@ namespace RTSNetSmokeSquadDrivePrivate
 		return false;
 	}
 
-	/** The ground under the host's start camera, on the navigation mesh. */
-	bool FindAnchor(const ACPPController& Controller, UNavigationSystemV1& NavigationSystem, FVector& OutAnchor)
-	{
-		const UWorld* const World = Controller.GetWorld();
-		if (World == nullptr || not IsValid(Controller.PlayerCameraManager))
-		{
-			return false;
-		}
-		const FVector TraceStart = Controller.PlayerCameraManager->GetCameraLocation();
-		const FVector TraceEnd = TraceStart + Controller.PlayerCameraManager->GetCameraRotation().Vector() * CameraTraceLengthCm;
-		FHitResult GroundHit;
-		FNavLocation NavigationLocation;
-		if (not World->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, ECC_Visibility)
-			|| not NavigationSystem.ProjectPointToNavigation(GroundHit.Location, NavigationLocation, NavigationSearchExtent))
-		{
-			return false;
-		}
-		OutAnchor = NavigationLocation.Location;
-		return true;
-	}
-
 	/** @return Whether a lane was found whose ends are both far from where the joined player looks from. */
-	bool FindFarLane(const UWorld& World, UNavigationSystemV1& NavigationSystem, const FVector& ViewLocation,
-	                 const FVector& Anchor, FVector OutEnds[2])
+	bool FindFarLane(UNavigationSystemV1& NavigationSystem, const FVector& ViewLocation, const FVector& Anchor,
+	                 const TArray<FVector>& FarSites, FVector OutEnds[2])
 	{
-		for (const float DistanceCm : FarDistancesCm)
+		// The far sites of the small drives (RTSNetSmokeDriveSite.h): safe ground of the map, the safe distance
+		// from the anchor, from the view and from the far place of the vehicle drive.
+		for (const FVector& Ground : FarSites)
 		{
-			// The directions are tried from the last one: the vehicle drive takes the first that fits.
-			for (int32 Direction = NumFarDirections - 1; Direction >= 0; --Direction)
+			const bool bHasLane = FindLane(NavigationSystem, Ground, OutEnds);
+			// Also far from the anchor: the squads beside it must stay outside the view of the client's camera,
+			// which is put above this lane.
+			const bool bIsFarFromAnchor = bHasLane && FVector::Dist2D(OutEnds[0], Anchor) > MinFarViewDistanceCm
+				&& FVector::Dist2D(OutEnds[1], Anchor) > MinFarViewDistanceCm;
+			if (bHasLane && bIsFarFromAnchor && FVector::Dist(OutEnds[0], ViewLocation) > MinFarViewDistanceCm
+				&& FVector::Dist(OutEnds[1], ViewLocation) > MinFarViewDistanceCm)
 			{
-				const FVector Away = FRotator(0.f, 360.f * Direction / NumFarDirections, 0.f).Vector();
-				const FVector Above = ViewLocation + Away * DistanceCm;
-				FHitResult GroundHit;
-				const bool bHasLane = World.LineTraceSingleByChannel(
-						GroundHit, FVector(Above.X, Above.Y, GroundTraceHalfHeightCm),
-						FVector(Above.X, Above.Y, -GroundTraceHalfHeightCm), ECC_Visibility)
-					&& FindLane(NavigationSystem, GroundHit.Location, OutEnds);
-				// Also far from the anchor: the squads beside it must stay outside the view of the client's camera,
-				// which is put above this lane.
-				const bool bIsFarFromAnchor = bHasLane && FVector::Dist2D(OutEnds[0], Anchor) > MinFarViewDistanceCm
-					&& FVector::Dist2D(OutEnds[1], Anchor) > MinFarViewDistanceCm;
-				if (bHasLane && bIsFarFromAnchor && FVector::Dist(OutEnds[0], ViewLocation) > MinFarViewDistanceCm
-					&& FVector::Dist(OutEnds[1], ViewLocation) > MinFarViewDistanceCm)
-				{
-					return true;
-				}
+				return true;
 			}
 		}
 		return false;
@@ -246,9 +214,14 @@ namespace RTSNetSmokeSquadDrivePrivate
 		         Ends, false);
 	}
 
-	/** Two squads of player 1 to the sides of the anchor, one of player 2 far away, kept apart so none shoots. */
-	void PlanSquads(const UWorld& World, TArray<FDrivenSquad>& Squads, const ARTSAsyncSpawner& Spawner,
-	                UNavigationSystemV1& NavigationSystem, const FVector& Anchor, const FVector* ViewLocation)
+	/**
+	 * @brief Two squads of player 1 to the sides of the anchor, one of player 2 far away, kept apart so none shoots.
+	 * @param OutFarLaneStart Where the far squad starts, when the return value says it has a lane.
+	 * @return Whether the far squad got its lane; true without a joined player, who the lane is kept away from.
+	 */
+	bool PlanSquads(TArray<FDrivenSquad>& Squads, const ARTSAsyncSpawner& Spawner, UNavigationSystemV1& NavigationSystem,
+	                const FVector& Anchor, const FVector* ViewLocation, const TArray<FVector>& FarSites,
+	                FVector& OutFarLaneStart)
 	{
 		using namespace RTSPlayers;
 		const ESquadSubtype NearSubtypes[NumNearSquads] = {ESquadSubtype::Squad_Ger_JagerTruppKar98k,
@@ -272,15 +245,19 @@ namespace RTSNetSmokeSquadDrivePrivate
 			FreeNearSpot = Ends[0];
 			bHasFreeNearSpot = true;
 		}
-		if (ViewLocation != nullptr && FindFarLane(World, NavigationSystem, *ViewLocation, Anchor, Ends))
+		const bool bHasFarLane = ViewLocation != nullptr
+			&& FindFarLane(NavigationSystem, *ViewLocation, Anchor, FarSites, Ends);
+		if (bHasFarLane)
 		{
 			AddSquad(Squads, Spawner, ESquadSubtype::Squad_Rus_Mosin, FirstAIPlayer, TEXT("far"), Ends, true);
+			OutFarLaneStart = Ends[0];
 		}
 		if (bHasFreeNearSpot && FParse::Param(FCommandLine::Get(), TeamWeaponSwitch))
 		{
 			const FVector CrewEnds[2] = {FreeNearSpot, FreeNearSpot + FVector(1.f, 0.f, 0.f)};
 			AddSquad(Squads, Spawner, ESquadSubtype::Squad_Ger_PaK38, HumanPlayer, TEXT("team_weapon"), CrewEnds, false);
 		}
+		return bHasFarLane || ViewLocation == nullptr;
 	}
 
 	int32 RequestSpawns(ACPPController& Controller, ARTSAsyncSpawner& Spawner,
@@ -331,12 +308,14 @@ namespace RTSNetSmokeSquadDrivePrivate
 			Fail(State, TEXT("no_controller_navigation_or_spawner"));
 			return;
 		}
-		FVector Anchor = FVector::ZeroVector;
-		if (not FindAnchor(*Controller, *NavigationSystem, Anchor))
+		// The one site of the small drives, with the host's camera on it: see the vehicle drive.
+		const RTSNetSmoke::FSmallDriveSite& Site = RTSNetSmoke::GetSmallDriveSite(World, *NavigationSystem, NowSeconds);
+		if (not Site.bIsFound)
 		{
-			Fail(State, TEXT("no_ground_on_the_navigation_mesh_under_the_host_camera"));
+			Fail(State, Site.FailReason);
 			return;
 		}
+		const FVector Anchor = Site.Anchor;
 		FVector ViewLocation = FVector::ZeroVector;
 		FRotator ViewRotation = FRotator::ZeroRotator;
 		const UNetConnection* const Connection = RTSNetSmoke::FindJoinedConnection(World);
@@ -345,14 +324,34 @@ namespace RTSNetSmokeSquadDrivePrivate
 			Connection->PlayerController->GetPlayerViewPoint(ViewLocation, ViewRotation);
 		}
 		State.Squads = MakeShared<TArray<FDrivenSquad>>();
-		PlanSquads(World, *State.Squads, *Spawner, *NavigationSystem, Anchor, Connection != nullptr ? &ViewLocation : nullptr);
+		const FVector* const ViewOfJoined = Connection != nullptr ? &ViewLocation : nullptr;
+		TArray<FVector> FarSites;
+		RTSNetSmoke::GetSmallDriveFarSites(World, *NavigationSystem, ViewOfJoined, FarSites);
+		FVector FarLaneStart = FVector::ZeroVector;
+		if (not PlanSquads(*State.Squads, *Spawner, *NavigationSystem, Anchor, ViewOfJoined, FarSites, FarLaneStart))
+		{
+			// Not a drive with a squad less: the checks on the second player's squad and on the client's camera,
+			// which is put above it, would then fail for a reason nobody names.
+			UE_LOG(LogRTSNetSmokeSquads, Display, TEXT("RTS_NET_SMOKE SQUADDRIVE no_far_lane lt=%.3f far_sites=%d"),
+			       NowSeconds, FarSites.Num());
+			Fail(State, TEXT("far_lane_not_placed"));
+			return;
+		}
+		if (ViewOfJoined != nullptr)
+		{
+			RTSNetSmoke::NoteSmallDriveFarPlaceTaken(World, FarLaneStart);
+		}
 		// Last: the squads planned before keep their order, which the kill and the wipe go by.
 		const FVector CameraForward = Controller->PlayerCameraManager->GetCameraRotation().Vector().GetSafeNormal2D();
 		PlanHostViewSquad(*State.Squads, *Spawner, *NavigationSystem, Anchor - CameraForward * HostViewSpotBehindAnchorCm);
 		const int32 NumRequested = RequestSpawns(*Controller, *Spawner, State.Squads, NowSeconds);
 		UE_LOG(LogRTSNetSmokeSquads, Display,
-		       TEXT("RTS_NET_SMOKE SQUADDRIVE started lt=%.3f anchor=(%.0f,%.0f,%.0f) has_view=%d planned=%d requested=%d"),
-		       NowSeconds, Anchor.X, Anchor.Y, Anchor.Z, Connection != nullptr ? 1 : 0, State.Squads->Num(), NumRequested);
+		       TEXT("RTS_NET_SMOKE SQUADDRIVE started lt=%.3f anchor=(%.0f,%.0f,%.0f) has_view=%d planned=%d requested=%d "
+			       "site_hostile_cm=%.0f site_safe_cm=%.0f site_spots=%d host_camera_placed=%d far_sites=%d "
+			       "far_lane=(%.0f,%.0f,%.0f)"),
+		       NowSeconds, Anchor.X, Anchor.Y, Anchor.Z, Connection != nullptr ? 1 : 0, State.Squads->Num(), NumRequested,
+		       Site.HostileCm, RTSNetSmoke::DriveSiteSafeDistanceCm, Site.NumSpots, Site.bIsCameraPlaced ? 1 : 0,
+		       FarSites.Num(), FarLaneStart.X, FarLaneStart.Y, FarLaneStart.Z);
 		if (NumRequested == 0)
 		{
 			Fail(State, TEXT("the_spawner_accepted_no_squad"));
@@ -660,6 +659,7 @@ void RTSNetSmoke::TickSquadDrive(UWorld* World, const bool bIsHost, const double
 		}
 		return;
 	}
+	RTSNetSmoke::TickDriveSiteCamera(*World, NowSeconds);
 	TickHost(*World, State, NowSeconds);
 }
 

@@ -49,8 +49,8 @@ struct FRTSHostClockSettings
  */
 struct FRTSHostClockEstimate
 {
-	// Most samples held. More stamped packets than this within the sample window shorten the window.
-	static constexpr int32 MaxSamples = 64;
+	// One fastest packet per bucket, with space for both partial ends of the window.
+	static constexpr int32 MaxSamples = 41;
 	static constexpr double MaxAllowedSlewRate = 0.5;
 
 	void SetSettings(const FRTSHostClockSettings& Settings);
@@ -126,8 +126,9 @@ private:
 	void StartEpoch(uint8 HostTimeEpoch);
 
 	FRTSHostClockSettings M_Settings;
-	// Host stamp minus local receive time per packet, and when it arrived; a ring whose oldest entry is at
+	// Largest offset and last arrival per bucket. The oldest entry is at
 	// M_FirstSample.
+	double M_CurrentBucketStart = 0.0;
 	double M_SampleOffsets[MaxSamples] = {};
 	double M_SampleLocalTimes[MaxSamples] = {};
 	int32 M_FirstSample = 0;

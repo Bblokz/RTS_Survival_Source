@@ -102,6 +102,8 @@ void URTSNetMatchBootstrap::Deinitialize()
 		FGameModeEvents::OnGameModePostLoginEvent().Remove(M_PostLoginHandle);
 	}
 	M_PostLoginHandle.Reset();
+	FWorldDelegates::OnWorldPostActorTick.Remove(M_RuntimeTickHandle);
+	M_RuntimeTickHandle.Reset();
 	if (M_ActorsInitializedHandle.IsValid())
 	{
 		FWorldDelegates::OnWorldInitializedActors.Remove(M_ActorsInitializedHandle);
@@ -118,6 +120,11 @@ void URTSNetMatchBootstrap::Deinitialize()
 		MapSquadWorld->RemoveOnActorDestroyedHandler(M_ActorDestroyedHandle);
 	}
 	M_ActorDestroyedHandle.Reset();
+	if (MapSquadWorld != nullptr && M_ActorSpawnedHandle.IsValid())
+	{
+		MapSquadWorld->RemoveOnActorSpawnedHandler(M_ActorSpawnedHandle);
+	}
+	M_ActorSpawnedHandle.Reset();
 	Super::Deinitialize();
 }
 
@@ -170,16 +177,50 @@ void URTSNetMatchBootstrap::WatchMapSquadsOf(UWorld& World)
 	{
 		PreviousWorld->RemoveOnActorDestroyedHandler(M_ActorDestroyedHandle);
 	}
+	if (PreviousWorld != nullptr && M_ActorSpawnedHandle.IsValid())
+	{
+		PreviousWorld->RemoveOnActorSpawnedHandler(M_ActorSpawnedHandle);
+	}
 	M_MapSquadWorld = &World;
+	if (not M_RuntimeTickHandle.IsValid())
+	{
+		M_RuntimeTickHandle = FWorldDelegates::OnWorldPostActorTick.AddUObject(
+			this, &URTSNetMatchBootstrap::OnRuntimeWorldTick);
+	}
 	M_RemovedMapSquadNames.Reset();
 	M_RemovedMapActorKeys.Reset();
 	M_NumRemovalsNotToldForLevel = 0;
 	M_ActorDestroyedHandle = World.AddOnActorDestroyedHandler(
 		FOnActorDestroyed::FDelegate::CreateUObject(this, &URTSNetMatchBootstrap::OnWorldActorDestroyed));
+	// What the host makes from here on (and made before its login) that clients must be shown.
+	M_RuntimeActors.StartMatch(World);
+	M_ActorSpawnedHandle = World.AddOnActorSpawnedHandler(
+		FOnActorSpawned::FDelegate::CreateUObject(this, &URTSNetMatchBootstrap::OnWorldActorSpawned));
+}
+
+void URTSNetMatchBootstrap::OnRuntimeWorldTick(UWorld* World, ELevelTick, float)
+{
+	// No channel may be polling between clients. Keep the late-join snapshot current anyway.
+	if (FindRuntimeActorsOf(World) != nullptr)
+	{
+		M_RuntimeActors.Update(FPlatformTime::Seconds());
+	}
+}
+
+void URTSNetMatchBootstrap::OnWorldActorSpawned(AActor* SpawnedActor)
+{
+	if (SpawnedActor != nullptr)
+	{
+		M_RuntimeActors.OnActorSpawned(*SpawnedActor);
+	}
 }
 
 void URTSNetMatchBootstrap::OnWorldActorDestroyed(AActor* DestroyedActor)
 {
+	if (DestroyedActor != nullptr)
+	{
+		M_RuntimeActors.OnActorDestroyed(*DestroyedActor);
+	}
 	// Only a squad that came with the map: a client has its own copy of exactly those.
 	const bool bIsSquadOfMap = DestroyedActor != nullptr && DestroyedActor->IsNetStartupActor()
 		&& DestroyedActor->IsA(ASquadController::StaticClass());

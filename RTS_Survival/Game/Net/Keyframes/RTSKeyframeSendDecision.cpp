@@ -295,7 +295,8 @@ FRTSKeyframeSendDecision FRTSKeyframeSendRules::Decide(const FRTSMoveSendRecord&
 	}
 	const float YawRate = GetYawRate(Record, Actual, Settings, ClientSample, Decision);
 	Decision.YawRateDegreesPerSecond = YawRate;
-	Decision.bIsStopped = GetIsStandingStill(Record.bIsStopped, Actual, Settings, YawRate);
+	Decision.bIsStopped = not Actual.bHasConfirmedChassisStart
+		&& GetIsStandingStill(Record.bIsStopped, Actual, Settings, YawRate);
 	Decision.Reason = ChooseReason(Record, Actual, Settings, Grid, ClientSample.bIsValid, PositionOnWire, Decision);
 	if (not Decision.GetShouldSend())
 	{
@@ -315,9 +316,32 @@ FRTSMovePrediction FRTSKeyframeSendRules::Commit(FRTSMoveSendRecord& Record,
                                                  const FRTSKeyframeSendDecision& Decision,
                                                  const FRTSWirePositionGrid& Grid, FRTSKeyframePackReport* OutReport)
 {
-	if (Decision.GetWasRefused())
+	const FRTSMovePrediction WirePrediction = PrepareWirePrediction(Record, Decision, Grid, OutReport);
+	CommitPrepared(Record, Decision, WirePrediction);
+	return WirePrediction;
+}
+
+FRTSMovePrediction FRTSKeyframeSendRules::PrepareWirePrediction(const FRTSMoveSendRecord& Record,
+	const FRTSKeyframeSendDecision& Decision, const FRTSWirePositionGrid& Grid, FRTSKeyframePackReport* OutReport)
+{
+	if (not Decision.GetShouldSend() || Decision.Prediction.GetIsEmpty())
 	{
 		return FRTSMovePrediction();
+	}
+	FRTSMovePrediction WirePrediction = FRTSKeyframeWire::RoundTripPrediction(Decision.Prediction, Grid, OutReport);
+	WirePrediction.Sequence = Record.NextSequence;
+	// A teleport starts a new stay even if this packet is lost and a later one arrives first.
+	WirePrediction.Epoch = Decision.Reason == ERTSKeyframeSendReason::Teleport
+		? static_cast<uint8>(Record.Epoch + 1) : Record.Epoch;
+	return WirePrediction;
+}
+
+void FRTSKeyframeSendRules::CommitPrepared(FRTSMoveSendRecord& Record, const FRTSKeyframeSendDecision& Decision,
+                                           const FRTSMovePrediction& WirePrediction)
+{
+	if (Decision.GetWasRefused())
+	{
+		return;
 	}
 	Record.bIsStopped = Decision.bIsStopped;
 	Record.bHasObservedYaw = true;
@@ -325,24 +349,15 @@ FRTSMovePrediction FRTSKeyframeSendRules::Commit(FRTSMoveSendRecord& Record,
 	Record.ObservedYawDegrees = Decision.YawDegrees;
 	Record.bHasMeasuredYawRate = Decision.bHasMeasuredYawRate;
 	Record.MeasuredYawRateDegreesPerSecond = Decision.MeasuredYawRateDegreesPerSecond;
-	if (not Decision.GetShouldSend() || Decision.Prediction.GetIsEmpty())
+	if (WirePrediction.GetIsEmpty())
 	{
-		return FRTSMovePrediction();
+		return;
 	}
-	if (Decision.Reason == ERTSKeyframeSendReason::Teleport)
-	{
-		// A jump starts a new stay: whatever the receiver held before it is void, also when this prediction is
-		// lost and a later one is the first to arrive.
-		Record.Epoch = static_cast<uint8>(Record.Epoch + 1);
-	}
-	FRTSMovePrediction WirePrediction = FRTSKeyframeWire::RoundTripPrediction(Decision.Prediction, Grid, OutReport);
-	WirePrediction.Sequence = Record.NextSequence;
-	WirePrediction.Epoch = Record.Epoch;
+	Record.Epoch = WirePrediction.Epoch;
 	Record.LastSent.ApplySentPrediction(WirePrediction);
 	Record.bLastSentWasStanding = WirePrediction.NumKeyframes == 1;
 	RTSKeyframeSendDecisionPrivate::NoteSent(Record, Decision, WirePrediction.Keyframes[0].TimeSeconds);
 	Record.NextSequence = static_cast<uint16>(Record.NextSequence + 1);
-	return WirePrediction;
 }
 
 bool FRTSKeyframeSendRules::NoteAck(FRTSMoveSendRecord& Record, const uint8 Epoch, const uint16 Sequence,

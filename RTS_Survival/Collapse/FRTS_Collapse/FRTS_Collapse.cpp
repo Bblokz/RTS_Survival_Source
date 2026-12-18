@@ -1,5 +1,7 @@
 ﻿#include "FRTS_Collapse.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/AssetManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -312,7 +314,9 @@ void FRTS_Collapse::HandleDestroyGeometry(TSharedPtr<FCollapseTaskContext> Conte
 		Owner->SetLifeSpan(0.f);
 	}
 
-	if (Context->CollapseDuration.bDestroyOwningActorAfterCollapse && IsValid(Owner))
+	// On a client an actor that leaves on the host's word is left standing here: the word takes it away.
+	if (Context->CollapseDuration.bDestroyOwningActorAfterCollapse && IsValid(Owner)
+		&& not FRTSNetWorldRules::GetIsTakenAwayOnHostsWord(*Owner))
 	{
 		Owner->Destroy();
 	}
@@ -351,7 +355,7 @@ void FRTS_Collapse::OnDestroySpawnActors(AActor* Owner, const FDestroySpawnActor
 		SpawnActorsFromContext(Context);
 		if (FMath::IsNearlyZero(SpawnParams.DelayTillDestroyActor))
 		{
-			Owner->Destroy();
+			HandleDestroyOwner(TWeakObjectPtr<AActor>(Owner));
 			return;
 		}
 		// Set a timer to destroy the owner after the specified delay.
@@ -384,7 +388,7 @@ void FRTS_Collapse::OnSpawnActorsAssetsLoaded(TSharedPtr<FOnDestroySpawnActorsCo
 	SpawnActorsFromContext(Context);
 	if (FMath::IsNearlyZero(Context->SpawnParams.DelayTillDestroyActor))
 	{
-		Context->WeakOwner->Destroy();
+		HandleDestroyOwner(Context->WeakOwner);
 		return;
 	}
 
@@ -451,6 +455,8 @@ void FRTS_Collapse::SpawnActorsFromContext(TSharedPtr<FOnDestroySpawnActorsConte
 		{
 			Context->OnActorSpawned(SpawnedActor);
 		}
+		// Networked match: the clients are shown what the death left. Returns at once in a standalone game.
+		FRTSNetRuntimeActorNotes::NoteRemnantSpawned(SpawnedActor);
 	}
 	// create vfx and sfx
 	SpawnCollapseVFX(Context->CollapseFX, World, Owner->GetActorLocation());
@@ -459,7 +465,9 @@ void FRTS_Collapse::SpawnActorsFromContext(TSharedPtr<FOnDestroySpawnActorsConte
 
 void FRTS_Collapse::HandleDestroyOwner(TWeakObjectPtr<AActor> Owner)
 {
-	if (AActor* Actor = Owner.Get())
+	AActor* Actor = Owner.Get();
+	// On a client an actor that leaves on the host's word is left standing here: the word takes it away.
+	if (Actor != nullptr && not FRTSNetWorldRules::GetIsTakenAwayOnHostsWord(*Actor))
 	{
 		Actor->Destroy();
 	}

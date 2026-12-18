@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
+#include "RTS_Survival/Game/Net/State/RTSNetClientRuntimeActors.h"
 
 class ULevel;
 class UWorld;
@@ -36,6 +37,11 @@ struct FRTSNetClientWorldStats
 	// And names of an actor that is not of a kind whose removal is told: nothing was done.
 	int64 MapActorsNotFound = 0;
 	int64 MapActorsRefused = 0;
+	// Runtime actor records whose bytes could not be read: dropped.
+	int64 RuntimeActorRecordsUnreadable = 0;
+	// Map actors that changed hands on the host's word (a supply point), and words that found no such actor.
+	int64 MapActorOwnersApplied = 0;
+	int64 MapActorOwnersNotFound = 0;
 };
 
 /**
@@ -60,6 +66,9 @@ public:
 	 * @return False for a message that could not be read; nothing was done then.
 	 */
 	bool ReadMessage(UWorld& World, const uint8* Bytes, int32 NumBytes);
+	/** @brief Per frame: the copies of the host's runtime actors that wait for a class, glide or rise. */
+	void Tick(UWorld& World);
+	const FRTSNetClientRuntimeActors& GetRuntimeActors() const { return M_RuntimeActors; }
 
 	int32 GetNumHeldClasses() const { return M_ClassHandles.Num(); }
 	/** @return How many of the held classes are loaded now. */
@@ -83,10 +92,14 @@ private:
 	void WatchLevelsOf(UWorld& World);
 	void OnLevelAddedToWorld(ULevel* Level, UWorld* World);
 	void NoteRemoved(const FRTSNetMapActorKey& Key);
+	void ReadRuntimeActorRecord(UWorld& World, const TArray<uint8>& Body);
+	void SetMapActorOwner(UWorld& World, const FRTSNetMapActorKey& Key, uint8 OwningPlayer);
 
 	// By class path; a handle keeps its class and what the class brings along in memory.
 	TMap<FString, TSharedPtr<FStreamableHandle>> M_ClassHandles;
 	FRTSNetClientWorldStats M_Stats;
+	// The copies of what the host made during the match (expansions, mines, wrecks).
+	FRTSNetClientRuntimeActors M_RuntimeActors;
 	FRTSNetWaitingMapActors M_WaitingMapActors;
 	TArray<FRTSNetMapActorKey> M_RemovedKeys;
 	// The world the waiting records are of, and the handler that tries them again.

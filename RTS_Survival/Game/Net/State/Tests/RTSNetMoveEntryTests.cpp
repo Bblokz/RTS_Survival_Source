@@ -7,6 +7,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
 #include "Misc/AutomationTest.h"
+#include "Math/RandomStream.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
 
 namespace RTSNetMoveEntryTestsPrivate
@@ -93,8 +94,10 @@ namespace RTSNetMoveEntryTestsPrivate
 		{
 			Test.TestEqual(*(Label + TEXT(": bytes")), ToHex(Bytes, NumBytes), FString(ExpectedHex));
 		}
-		Test.TestEqual(*(Label + TEXT(": length")), NumBytes,
-		               FRTSNetMoveEntry::GetNumBytes(MakeId(IdValue), Prediction.NumKeyframes, Grid));
+		// GetNumBytes is the longest form; an entry of one keyframe has no other.
+		const int32 MostBytes = FRTSNetMoveEntry::GetNumBytes(MakeId(IdValue), Prediction.NumKeyframes, Grid);
+		Test.TestTrue(*(Label + TEXT(": length")),
+		              NumBytes > 0 && (Prediction.NumKeyframes == 1 ? NumBytes == MostBytes : NumBytes <= MostBytes));
 		FRTSNetUnitId ReadId;
 		FRTSMovePrediction ReadPrediction;
 		int32 NumBytesRead = 0;
@@ -177,8 +180,51 @@ bool FRTSNetMoveEntryWireTest::RunTest(const FString& Parameters)
 	TwoKeyframes.Epoch = 255;
 	TwoKeyframes.AddKeyframe(MakeKeyframe(3600.0, FVector(-1048576.0, 1048574.0, 229372.0), 359.f));
 	TwoKeyframes.AddKeyframe(MakeKeyframe(3604.0, FVector(0.0, 2.0, -32768.0), 180.f));
+	// Too far apart for the near form and turned too far for the yaw change: the longest form.
 	TestEntry(*this, TEXT("two keyframes"), 70000, TwoKeyframes, Grid,
-	          TEXT("F0A204FEFFFF020080FFFFFFFF57FA077D00000C004000000040"));
+	          TEXT("F0A204FEFFFF020080FFFFFFFF57FA077D00001800800000020002"));
+
+	// The forms of a later keyframe, each against move_entry_model.py.
+	const auto MakeLater = [](const TArray<FRTSMoveKeyframe>& Keyframes)
+	{
+		FRTSMovePrediction Prediction;
+		Prediction.Sequence = 7;
+		Prediction.Epoch = 1;
+		for (const FRTSMoveKeyframe& Keyframe : Keyframes)
+		{
+			Prediction.AddKeyframe(Keyframe);
+		}
+		return Prediction;
+	};
+	// A march straight on: near, the same yaw. 21 bytes where the plain form took 25.
+	TestEntry(*this, TEXT("march"), 300,
+	          MakeLater({MakeKeyframe(100.0, FVector(5000.0, -3000.0, 120.0), 45.f),
+	                     MakeKeyframe(103.7, FVector(6480.0, -1520.0, 124.0), 45.f)}),
+	          Grid, TEXT("AC02070001224E4012FDF3000100A1F3E4825C0400"));
+	// A gentle curve: near, the yaw as a change. 22 bytes.
+	TestEntry(*this, TEXT("curve"), 300,
+	          MakeLater({MakeKeyframe(100.0, FVector(5000.0, -3000.0, 120.0), 45.f),
+	                     MakeKeyframe(102.0, FVector(5600.0, -2500.0, 116.0), 47.5f)}),
+	          Grid, TEXT("AC02070001224E4012FDF300010081BE2C411FFCDF71"));
+	// A turn through north (350 to 10 degrees is 20 degrees, not 340) and on to 100: the yaw in full both times.
+	TestEntry(*this, TEXT("turn"), 5,
+	          MakeLater({MakeKeyframe(100.0, FVector(5000.0, -3000.0, 120.0), 350.f),
+	                     MakeKeyframe(100.5, FVector(5010.0, -3004.0, 120.0), 10.f),
+	                     MakeKeyframe(101.5, FVector(5010.0, -3004.0, 120.0), 100.f)}),
+	          Grid, TEXT("05070001244E4012FDF30021C7A78F05C0FF0320C701FA0400000000398E00"));
+	// The largest near steps: +4095 and -4096 along the ground, +511 up. The way back is one step too far in Y.
+	TestEntry(*this, TEXT("edge of near"), 300,
+	          MakeLater({MakeKeyframe(7.0, FVector(0.0, 0.0, 0.0), 0.f),
+	                     MakeKeyframe(8.0, FVector(8190.0, -8192.0, 2044.0), 0.f),
+	                     MakeKeyframe(9.0, FVector(0.0, 0.0, -4.0), 0.f)}),
+	          Grid, TEXT("AC02070001040040000004000100409FFF0F00FE07FA0000400000FCFF00"));
+	// One step past near on each axis in turn: all three in the grid's bits.
+	TestEntry(*this, TEXT("past near"), 300,
+	          MakeLater({MakeKeyframe(7.0, FVector(0.0, 0.0, 0.0), 0.f),
+	                     MakeKeyframe(8.0, FVector(8192.0, 0.0, 0.0), 0.f),
+	                     MakeKeyframe(9.0, FVector(8192.0, -8194.0, 0.0), 0.f),
+	                     MakeKeyframe(10.0, FVector(8192.0, -8194.0, 2048.0), 0.f)}),
+	          Grid, TEXT("AC02070001060040000004000100401F00100800800020A00F0008FC7F3F0010D0070004FEBF1F8008"));
 
 	// Values between the steps, and outside the box: whatever the core makes of them is what is read.
 	FRTSMovePrediction OffGrid;
@@ -190,8 +236,8 @@ bool FRTSNetMoveEntryWireTest::RunTest(const FString& Parameters)
 	OffGrid.AddKeyframe(MakeKeyframe(4.0005, FVector(3.0, 3.0, 2.0), 359.999f));
 	TestEntry(*this, TEXT("four keyframes off the grid"), 1, OffGrid, Grid, nullptr);
 	TestEqual(TEXT("an entry of one keyframe and a two-byte id"), FRTSNetMoveEntry::GetNumBytes(MakeId(300), 1, Grid), 15);
-	TestEqual(TEXT("an entry of two keyframes and a two-byte id"), FRTSNetMoveEntry::GetNumBytes(MakeId(300), 2, Grid), 25);
-	TestEqual(TEXT("an entry of four keyframes and a one-byte id"), FRTSNetMoveEntry::GetNumBytes(MakeId(1), 4, Grid), 45);
+	TestEqual(TEXT("an entry of two keyframes and a two-byte id, at most"), FRTSNetMoveEntry::GetNumBytes(MakeId(300), 2, Grid), 26);
+	TestEqual(TEXT("an entry of four keyframes and a one-byte id, at most"), FRTSNetMoveEntry::GetNumBytes(MakeId(1), 4, Grid), 46);
 
 	const uint32 OneStamp = GetStampOf(OneKeyframe);
 	const uint32 TwoStamp = GetStampOf(TwoKeyframes);
@@ -254,6 +300,57 @@ bool FRTSNetMoveEntryWireTest::RunTest(const FString& Parameters)
 	BadSetup.StepXYCm = 0.f;
 	FRTSWirePositionGrid BadGrid;
 	TestFalse(TEXT("a step of zero gives no grid"), BadSetup.MakeGrid(BadGrid));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetMoveEntryMalformedTest, "RTS.Net.State.MoveEntry.Malformed",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetMoveEntryMalformedTest::RunTest(const FString& Parameters)
+{
+	FRTSWirePositionGrid Grid;
+	const FRTSNetWireSetup Setup;
+	TestTrue(TEXT("valid grid"), Setup.MakeGrid(Grid));
+	// Known march from Wire. After the two-byte id, 99 first bits, 12 time, 1 near and 36
+	// position bits put the second yaw form at bits 4 and 5 of byte 20. Pad for a full yaw so
+	// truncation cannot explain a refusal.
+	uint8 March[] =
+	{
+		0xAC, 0x02, 0x07, 0x00, 0x01, 0x22, 0x4E, 0x40, 0x12, 0xFD, 0xF3,
+		0x00, 0x01, 0x00, 0xA1, 0xF3, 0xE4, 0x82, 0x5C, 0x04, 0x00, 0x00, 0x00
+	};
+	FRTSNetUnitId UnitId;
+	FRTSMovePrediction Prediction;
+	int32 Read = 0;
+	constexpr uint32 Stamp = 100000;
+	constexpr int32 Length = UE_ARRAY_COUNT(March);
+	TestTrue(TEXT("control entry reads"), FRTSNetMoveEntry::TryRead(March, Length, Grid, Stamp, UnitId, Prediction, Read));
+	constexpr int32 FormByte = 20;
+	constexpr uint8 FullYawForm = 0x20;
+	constexpr uint8 ReservedYawForm = 0x30;
+	March[FormByte] = FullYawForm;
+	TestTrue(TEXT("full yaw fits"), FRTSNetMoveEntry::TryRead(March, Length, Grid, Stamp, UnitId, Prediction, Read));
+	March[FormByte] = ReservedYawForm;
+	TestFalse(TEXT("yaw form 3 refused"), FRTSNetMoveEntry::TryRead(March, Length, Grid, Stamp, UnitId, Prediction, Read));
+
+	constexpr int32 Trials = 10000;
+	FRandomStream Random(0x51CE05);
+	for (int32 Trial = 0; Trial < Trials; ++Trial)
+	{
+		TArray<uint8> Bytes;
+		Bytes.SetNumUninitialized(Random.RandRange(0, FRTSNetMoveEntry::MaxEntryBytes));
+		for (uint8& Byte : Bytes)
+		{
+			Byte = static_cast<uint8>(Random.GetUnsignedInt() >> 24);
+		}
+		Read = 0;
+		if (FRTSNetMoveEntry::TryRead(Bytes.GetData(), Bytes.Num(), Grid, Stamp, UnitId, Prediction, Read)
+			&& (Read <= 0 || Read > Bytes.Num()))
+		{
+			AddError(FString::Printf(TEXT("invalid consumed length on buffer %d"), Trial));
+			return false;
+		}
+	}
 	return true;
 }
 

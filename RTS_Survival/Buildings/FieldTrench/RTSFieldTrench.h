@@ -19,6 +19,7 @@ struct FTrenchModificationSlot;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMeshComponent;
+struct FRTSNetLinePiece;
 
 UENUM()
 enum class EFieldTrenchPieceState : uint8
@@ -260,6 +261,17 @@ public:
 	bool GetIsWaitingForResources() const { return bM_IsWaitingForResources; }
 	const TArray<FFieldTrenchPieceRuntime>& GetPieces() const { return M_Pieces; }
 
+	// ----------------------------- Networked match: the copy a client shows (RTSFieldTrenchNetCopy.cpp) ---------
+	/** @brief Host: the pieces as a client's copy has to show them. Reads only. @return The hide-planned setting. */
+	bool NetCopy_ReadPieces(TArray<FRTSNetLinePiece>& OutPieces) const;
+	/**
+	 * @brief Client, on a host-driven copy only: shows the pieces the host told, where the host put them on the
+	 * ground. Meshes only: nothing is paid, no anchor is claimed or offered, no cover is made.
+	 */
+	void NetCopy_ShowPieces(const TArray<FRTSNetLinePiece>& Pieces, EFieldTrenchKit HostKit, bool bHidePlanned, int32 OwningPlayer);
+	/** @brief Client copy: lets the piece that is being dug rise. @return Whether a piece is still rising. */
+	bool NetCopy_Advance(float DeltaSeconds);
+
 	/** @return The steepest lean of any piece that is not built yet, in degrees. */
 	float GetSteepestPlannedSlopeDegrees() const;
 
@@ -397,6 +409,9 @@ private:
 	// The cap that closes each end anchor while no trench continues there, by anchor index.
 	UPROPERTY()
 	TArray<FFieldTrenchPiecePlacement> M_EndAnchorCaps;
+
+	// Client copy only: seconds the rise of each piece takes, as the host told. Empty everywhere else.
+	TArray<float> M_NetCopyRiseSeconds;
 
 	int32 M_OwningPlayer = INDEX_NONE;
 	float M_TimeUntilResourceRetry = 0.0f;

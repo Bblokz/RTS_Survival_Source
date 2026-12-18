@@ -104,6 +104,8 @@ struct FRTSUnitMoveState
 	float MaxTurnRateDegreesPerSecond = 0.f;
 	// The unit was moved without driving there: the receiver must forget what it held.
 	bool bIsTeleport = false;
+	// Sustained chassis motion can establish a start before speed alone crosses the hysteresis band.
+	bool bHasConfirmedChassisStart = false;
 };
 
 /**
@@ -248,6 +250,28 @@ struct FRTSKeyframeSendRules
 	 */
 	static FRTSMovePrediction Commit(FRTSMoveSendRecord& Record, const FRTSKeyframeSendDecision& Decision,
 	                                 const FRTSWirePositionGrid& Grid, FRTSKeyframePackReport* OutReport = nullptr);
+
+	/**
+	 * @brief Let a budgeted sender write exact bytes before it knows whether the batch will go out.
+	 * @param Record Source of the next sequence and epoch.
+	 * @param Decision Decision for this record.
+	 * @param Grid Receiver's position grid.
+	 * @param OutReport Optional packing diagnostics.
+	 * @return Rounded prediction to retain for CommitPrepared, empty for no send.
+	 */
+	static FRTSMovePrediction PrepareWirePrediction(const FRTSMoveSendRecord& Record,
+	                                               const FRTSKeyframeSendDecision& Decision,
+	                                               const FRTSWirePositionGrid& Grid,
+	                                               FRTSKeyframePackReport* OutReport = nullptr);
+
+	/**
+	 * @brief Apply exactly the prediction accepted by the transport without packing it twice.
+	 * @param Record Same record used for preparation.
+	 * @param Decision Original decision with its observation data.
+	 * @param WirePrediction Result of PrepareWirePrediction for this decision.
+	 */
+	static void CommitPrepared(FRTSMoveSendRecord& Record, const FRTSKeyframeSendDecision& Decision,
+	                           const FRTSMovePrediction& WirePrediction);
 
 	/**
 	 * @brief The receiver reported the newest prediction it took over (FRTSMoveTimeline::GetLastEpoch and

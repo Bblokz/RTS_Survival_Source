@@ -53,6 +53,17 @@ void FRTSHostClockEstimate::SetInterpolationDelay(const double DelaySeconds)
 
 void FRTSHostClockEstimate::PushSample(const double Offset, const double LocalReceiveTime)
 {
+	// At the default window this is 50 ms. Expire by last arrival so a fast packet never ages out early.
+	const double BucketSeconds = M_Settings.SampleWindowSeconds / (MaxSamples - 1);
+	const double Age = LocalReceiveTime - M_CurrentBucketStart;
+	if (M_NumSamples > 0 && Age >= 0.0 && Age < BucketSeconds)
+	{
+		const int32 Current = (M_FirstSample + M_NumSamples - 1) % MaxSamples;
+		M_SampleOffsets[Current] = FMath::Max(M_SampleOffsets[Current], Offset);
+		M_SampleLocalTimes[Current] = LocalReceiveTime;
+		return;
+	}
+	M_CurrentBucketStart = LocalReceiveTime;
 	if (M_NumSamples == MaxSamples)
 	{
 		M_FirstSample = (M_FirstSample + 1) % MaxSamples;

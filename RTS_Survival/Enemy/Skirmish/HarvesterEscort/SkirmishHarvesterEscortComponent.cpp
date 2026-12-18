@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishHarvesterEscortComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "SkirmishHarvesterEscortData.h"
 
 #include "EngineUtils.h"
@@ -49,7 +50,7 @@ USkirmishHarvesterEscortComponent::USkirmishHarvesterEscortComponent()
 void USkirmishHarvesterEscortComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	if (not GetOwner() || not GetOwner()->HasAuthority() || not GetIsEscortSideActive())
+	if (not GetOwner() || not GetOwner()->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this) || not GetIsEscortSideActive())
 	{
 		return;
 	}

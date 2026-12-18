@@ -1,4 +1,5 @@
 #include "SkirmishDefenseLineComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "AirDropField/AirDropFieldComponent.h"
 #include "SkirmishConstructionComponent.h"
@@ -273,7 +274,7 @@ void USkirmishDefenseLineComponent::BeginPlay()
 	const ASkirmishEnemyController* Controller = Cast<ASkirmishEnemyController>(GetOwner());
 	UWorld* World = GetWorld();
 	// Strike Division bases are nomadic trucks with German pits; the lines are the Soviet base's.
-	if (not IsValid(Controller) || not IsValid(World) || not Controller->HasAuthority() || Controller->GetIsStrikeDivision())
+	if (not IsValid(Controller) || not IsValid(World) || not Controller->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this) || Controller->GetIsStrikeDivision())
 	{
 		return;
 	}

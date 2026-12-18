@@ -68,6 +68,7 @@ bool FRTSNetAckReceiver::NoteBatchReceived(const uint16 BatchNumber)
 		bM_HasReceived = true;
 		M_NewestBatchNumber = BatchNumber;
 		M_EarlierMask = 0;
+		++M_NumUnreported;
 		return true;
 	}
 	const int32 BatchesAhead = FRTSNetMoveBatch::GetBatchesAhead(BatchNumber, M_NewestBatchNumber);
@@ -84,6 +85,7 @@ bool FRTSNetAckReceiver::NoteBatchReceived(const uint16 BatchNumber)
 			return false;
 		}
 		M_EarlierMask |= GetMaskBit(BatchesBehind);
+		++M_NumUnreported;
 		return true;
 	}
 	// A newer batch: what was held moves back by the distance, and the batch that was newest gets its bit.
@@ -98,6 +100,7 @@ bool FRTSNetAckReceiver::NoteBatchReceived(const uint16 BatchNumber)
 		M_EarlierMask = MovedMask | GetMaskBit(BatchesAhead);
 	}
 	M_NewestBatchNumber = BatchNumber;
+	++M_NumUnreported;
 	return true;
 }
 

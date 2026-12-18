@@ -1,4 +1,5 @@
 #include "WreckPartFlightComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -211,6 +212,7 @@ void UWreckPartFlightComponent::Settle()
 
 	// From here on the part is an ordinary static wreck part: no simulation, the wreck's own collision again.
 	M_PartMesh->SetSimulatePhysics(false);
+	FRTSNetRuntimeActorNotes::NoteLookChanged(GetOwner());
 	M_PartMesh->SetNotifyRigidBodyCollision(false);
 	M_PartMesh->OnComponentHit.RemoveDynamic(this, &UWreckPartFlightComponent::OnPartHit);
 	M_PartMesh->SetCollisionObjectType(M_RestoreState.ObjectType);

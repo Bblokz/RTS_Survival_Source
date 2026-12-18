@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishAbilityLoadoutComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -77,7 +78,7 @@ void USkirmishAbilityLoadoutComponent::BeginPlay()
 	BeginPlay_RemoveCandidatesWithoutTemplate();
 	UWorld* const World = GetWorld();
 	const ASkirmishEnemyController* const Controller = GetController();
-	if (not IsValid(World) || not IsValid(Controller) || not Controller->HasAuthority())
+	if (not IsValid(World) || not IsValid(Controller) || not Controller->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

@@ -6,6 +6,7 @@
 #include "TimerManager.h"
 #include "BuildingFreeDropSpots.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/GlobalAbilitySetDataAsset.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/RTSGlobalAbilitySettings.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ResourceDrop/GA_ResourceDrop.h"
@@ -36,6 +37,11 @@ void UPlayerResourceSafetyNetSubsystem::StartSafetyNet(const FPlayerResourceSafe
 {
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
+	{
+		return;
+	}
+	// A client watches no resources and drops no crates: the host's safety net does, and its crates are shown here.
+	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return;
 	}

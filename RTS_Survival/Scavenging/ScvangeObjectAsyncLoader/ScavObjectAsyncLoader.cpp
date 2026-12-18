@@ -5,6 +5,7 @@
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -19,6 +20,13 @@ AScavObjectAsyncLoader::AScavObjectAsyncLoader(const FObjectInitializer& ObjectI
 void AScavObjectAsyncLoader::BeginPlay()
 {
     Super::BeginPlay();
+
+    // A client spawns no object of its own: the one the host's loader spawns is shown to it by the host.
+    if (FRTSNetRole::GetIsConnectedClient(*this))
+    {
+        Destroy();
+        return;
+    }
 
     // Create a delegate for the callback function when the class has been loaded
     FStreamableDelegate OnScavObjectLoadedDelegate = FStreamableDelegate::CreateUObject(

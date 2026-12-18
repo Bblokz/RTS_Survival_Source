@@ -59,6 +59,20 @@ DECLARE_MULTICAST_DELEGATE(FOnBxpPackingUp);
 DECLARE_MULTICAST_DELEGATE(FOnBxpCancelledPackingUp);
 
 /**
+ * What a client's copy of an expansion shows of the host's expansion in a networked match (the NetCopy_
+ * functions of ABuildingExpansion): the status, how far the construction or the pack-up is, and the veterancy level.
+ */
+struct FBxpNetCopyLook
+{
+	EBuildingExpansionStatus Status = EBuildingExpansionStatus::BXS_NotUnlocked;
+	bool bIsFieldDefense = false;
+	// Being built or unpacked: the share that stands. Being packed up: the share that still stands.
+	float Progress = 0.f;
+	// INDEX_NONE without veterancy or before the first promotion.
+	int32 VeterancyLevel = INDEX_NONE;
+};
+
+/**
  * @brief Used as an expansion-slot actor that constructs, packs, and unpacks functionality for a parent building.
  * These slots are stored in a TArray in the building expansion owner component called UBuildingExpansionOwnerComp.
  * To interact with this component accross multiple different derived actor classes we use the IBuildingExpansionOwner interface.
@@ -266,6 +280,19 @@ public:
 	virtual URTSExperienceComp* GetExperienceComponent() const override { return M_ExperienceComponent; }
 	// Test hook (-DefenseVeterancyTest): a kill by this expansion's own weapons, as its turrets report one.
 	void Test_OnOwnWeaponKilledActor(AActor* KilledActor) { OnOwnWeaponKilledActor_GainExperience(KilledActor); }
+
+	// ----------------------------- Networked match: the copy a client shows (BuildingExpansionNetCopy.cpp) ------
+	/** @brief Host: what a client's copy of this expansion has to show now. Reads only. */
+	void NetCopy_ReadLook(FBxpNetCopyLook& OutLook) const;
+	/**
+	 * @brief Client, on a host-driven copy only: shows the look the host told. Meshes, materials, the deploy
+	 * animation, attachments and the rank only: no owner is told, nothing is paid, no bonus is given or taken.
+	 */
+	void NetCopy_ApplyLook(const FBxpNetCopyLook& Look);
+	/** @brief Client: takes down what NetCopy_ApplyLook put up, before the copy is destroyed. */
+	void NetCopy_PrepareRemoval();
+	/** @return Whether the actor is one of the attachments this expansion spawned for itself; a copy spawns its own. */
+	bool NetCopy_GetIsBuildingAttachment(const AActor& Actor) const;
 	
 protected:
 
@@ -925,4 +952,16 @@ private:
 
 	// Passes a kill by this expansion's own weapons to its experience component.
 	void OnOwnWeaponKilledActor_GainExperience(AActor* KilledActor);
+
+private:
+	void NetCopy_ShowUnfinished(const FBxpNetCopyLook& Look, const bool bIsPackUp);
+	void NetCopy_ShowBuilt();
+	void NetCopy_ShowLevel(const int32 Level);
+	void NetCopy_SetMeshWithItsMaterials(UStaticMesh* Mesh);
+	// Client copy only: what NetCopy_ApplyLook showed last. Never touched in a standalone game or on a host.
+	EBuildingExpansionStatus M_NetCopyShownStatus = EBuildingExpansionStatus::BXS_NotUnlocked;
+	int32 M_NetCopyShownLevel = INDEX_NONE;
+	bool bM_NetCopyHasShownStatus = false;
+	bool bM_NetCopyShowsUnfinished = false;
+	bool bM_NetCopyShowsPackUp = false;
 };

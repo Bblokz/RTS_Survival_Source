@@ -8,6 +8,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/Net/RTSNetSharedPick.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
@@ -172,6 +173,14 @@ TSubclassOf<ACPPTurretsMaster> UEmbeddedTurretMountComponent::GetRandomEmbeddedT
 	if (ValidTurretClasses.IsEmpty())
 	{
 		return nullptr;
+	}
+	// Networked match: host and client must mount the same turret, so the choice follows a number both have
+	// for the owner. A standalone game has no such number and rolls as before.
+	uint32 SharedNumber = 0;
+	const AActor* const MountOwner = GetOwner();
+	if (MountOwner != nullptr && FRTSNetSharedPick::TryGetSharedNumber(*MountOwner, GetName(), SharedNumber))
+	{
+		return ValidTurretClasses[SharedNumber % static_cast<uint32>(ValidTurretClasses.Num())];
 	}
 	return ValidTurretClasses[FMath::RandRange(0, ValidTurretClasses.Num() - 1)];
 }

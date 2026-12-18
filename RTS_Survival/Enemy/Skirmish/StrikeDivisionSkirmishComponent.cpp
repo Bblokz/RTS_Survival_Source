@@ -1,4 +1,5 @@
 #include "StrikeDivisionSkirmishComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "SkirmishFuelRoute.h"
 
 #include "Components/MeshComponent.h"
@@ -264,13 +265,15 @@ ASkirmishEnemyController* UStrikeDivisionSkirmishComponent::GetController() cons
 void UStrikeDivisionSkirmishComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	if (ASkirmishEnemyController* Controller = GetController();
-		IsValid(Controller) && Controller->HasAuthority() && Controller->GetIsStrikeDivision())
+	ASkirmishEnemyController* const Controller = GetController();
+	if (not IsValid(Controller) || not Controller->HasAuthority() || FRTSNetRole::GetIsConnectedClient(*this)
+		|| not Controller->GetIsStrikeDivision())
 	{
-		LastThinkTime = GetWorld()->GetTimeSeconds();
-		GetWorld()->GetTimerManager().SetTimer(ThinkTimer, this, &ThisClass::Think,
-			StrikeDivisionSkirmish::ThinkInterval, true);
+		return;
 	}
+	LastThinkTime = GetWorld()->GetTimeSeconds();
+	GetWorld()->GetTimerManager().SetTimer(ThinkTimer, this, &ThisClass::Think,
+		StrikeDivisionSkirmish::ThinkInterval, true);
 }
 
 void UStrikeDivisionSkirmishComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

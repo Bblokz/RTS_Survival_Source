@@ -33,6 +33,12 @@ public:
 	 */
 	bool StartToss(const FWreckTurretTossSettings& Settings, float LiveTurretYawOffset);
 
+	// The host snapshot prioritizes the configured turret when more parts detach than fit a record.
+	FName GetTossedTurretName() const
+	{
+		return M_Settings.TurretComponentName;
+	}
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

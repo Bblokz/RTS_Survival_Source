@@ -194,7 +194,7 @@ bool FRTSHostClockSamplesBeforeFirstReadTest::RunTest(const FString& Parameters)
 	TestNear(*this, TEXT("The applied offset starts on the target"), Clock.GetAppliedOffset(),
 	         Clock.GetTargetOffset(), Tolerance);
 
-	// More packets in one window than the clock holds: the oldest go, the answer stays right.
+	// A 200 ms burst spans four 50 ms buckets. The answer stays right.
 	constexpr int32 NumBurstPackets = 200;
 	constexpr double BurstIntervalSeconds = 0.001;
 	FRTSHostClockEstimate BurstClock;
@@ -203,8 +203,7 @@ bool FRTSHostClockSamplesBeforeFirstReadTest::RunTest(const FString& Parameters)
 		const double Local = LocalArrival + Packet * BurstIntervalSeconds;
 		BurstClock.AddSample(0, Local - 90.0, Local);
 	}
-	TestEqual(TEXT("The clock holds no more samples than its capacity"), BurstClock.GetNumSamples(),
-	          FRTSHostClockEstimate::MaxSamples);
+	TestEqual(TEXT("The burst holds one fastest packet per bucket"), BurstClock.GetNumSamples(), 4);
 	TestNear(*this, TEXT("A burst of packets leaves the estimate right"), BurstClock.GetTargetOffset(), -90.0,
 	         Tolerance);
 	return true;
