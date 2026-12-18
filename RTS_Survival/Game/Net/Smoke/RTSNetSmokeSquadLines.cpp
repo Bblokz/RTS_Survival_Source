@@ -268,14 +268,15 @@ void RTSNetSmoke::LogHostSoldierTotals(UWorld& World, const ARTSNetStateChannel*
 		       "roster_held=%lld soldiers_refused=%lld slots_reused=%lld soldiers_hidden=%lld soldiers_shown_again=%lld "
 		       "soldiers_set_up_again=%lld move_passes_held_for_roster=%lld roster_requests_answered=%lld "
 		       "roster_requests_dropped=%lld roster_resets=%lld map_squads_removed=%lld roster_generation=%u "
-		       "acks_of_earlier_stay=%lld"),
+		       "acks_of_earlier_stay=%lld carried_epoch_adds=%lld"),
 	       NowSeconds, Squads.NumSquads, Squads.NumSquadsNamed, Squads.NumSoldiers, Squads.NumSoldiersSent,
 	       Squads.NumMoving, Squads.MovingSoldierSeconds, Stats.SoldierMoveBytesSent, Sender.EntriesSent,
 	       Sender.EntryBytesSent, Sender.BatchesSent, Sender.Resends, Squads.Teleports, Stats.RosterMessagesSent,
 	       Stats.RosterBytesSent, Stats.RosterSendsHeld, Roster.SoldiersRefused, Roster.SlotsReused,
 	       Squads.SoldiersHidden, Squads.SoldiersShownAgain, Squads.SoldiersSetUpAgain, Stats.MovePassesHeldForRoster,
 	       Stats.RosterRequestsAnswered, Stats.RosterRequestsDropped, Roster.ResetRecords, Roster.MapSquadRemovedRecords,
-	       Channel->GetHostSquads().GetRoster().GetGeneration(), Sender.EntriesAckedForEarlierStay);
+	       Channel->GetHostSquads().GetRoster().GetGeneration(), Sender.EntriesAckedForEarlierStay,
+	       Squads.SoldiersAddedWithCarriedEpoch);
 	// Why the soldiers' entries went out: every entry sent has exactly one of the reasons.
 	UE_LOG(LogRTSNetSmokeSquadLines, Display,
 	       TEXT("RTS_NET_SMOKE SOLDIERWHY side=host lt=%.3f entries=%lld keyframes=%lld sent_first=%lld sent_teleport=%lld "
@@ -354,6 +355,7 @@ void RTSNetSmoke::LogClientSquads(UWorld& World, const ARTSNetStateChannel& Chan
 	const FClientSoldierCounts Counts = CountClientSoldiers(World, ClientSquads);
 	const FRTSNetClientSquadsStats& Stats = ClientSquads.GetStats();
 	const FRTSNetClientSoldierTableStats& Table = ClientSquads.GetTable().GetStats();
+	const FRTSNetHeldSoldierBatchesStats& Held = ClientSquads.GetHeldBatches().GetStats();
 	UE_LOG(LogRTSNetSmokeSquadLines, Display,
 	       TEXT("RTS_NET_SMOKE SOLDIERS side=client lt=%.3f channel=1 total=%d of_the_map=%d puppets=%d from_engine=%d "
 		       "spawned_by_itself=%d slots=%d built=%lld removed=%lld build_failed=%lld classes_not_found=%lld "
@@ -361,7 +363,9 @@ void RTSNetSmoke::LogClientSquads(UWorld& World, const ARTSNetStateChannel& Chan
 		       "batches_unknown_slot=%lld batches_unreadable=%lld soldier_batches_not_acked=%lld squad_lines_cut=%d "
 		       "hidden=%d build_ms=%.1f build_ms_worst_frame=%.2f roster_resets=%lld roster_requests=%lld "
 		       "map_squads_removed=%lld selectable=%d hidden_selectable=%d roster_generation=%u "
-		       "batches_ahead_of_roster=%lld entries_of_earlier_roster=%lld"),
+		       "batches_ahead_of_roster=%lld entries_of_earlier_roster=%lld held_batches_read=%lld held_now=%d "
+		       "held_total=%lld held_expired=%lld held_pushed_out=%lld held_refused=%lld batches_too_short=%lld "
+		       "batches_trailing_bytes=%lld unknown_squads_of_last_batch=%d"),
 	       NowSeconds, Counts.Total, Counts.OfTheMap, Counts.Puppets, Counts.FromEngine,
 	       Counts.Total - Counts.OfTheMap - Counts.Puppets - Counts.FromEngine, ClientSquads.GetTable().Num(),
 	       Stats.PuppetsBuilt, Stats.PuppetsRemoved, Stats.PuppetBuildsFailed, Stats.ClassesNotFound,
@@ -372,7 +376,9 @@ void RTSNetSmoke::LogClientSquads(UWorld& World, const ARTSNetStateChannel& Chan
 	       Stats.PuppetBuildSeconds * MillisecondsPerSecond, Stats.MaxPuppetBuildSecondsInFrame * MillisecondsPerSecond,
 	       Stats.RosterResets, Stats.RosterRequestsSent, Stats.MapSquadsRemoved, Counts.PuppetsSelectable,
 	       Counts.HiddenPuppetsSelectable, ClientSquads.GetRosterGeneration(), Table.BatchesAheadOfRoster,
-	       Table.EntriesOfEarlierRoster);
+	       Table.EntriesOfEarlierRoster, Stats.HeldBatchesRead, ClientSquads.GetHeldBatches().Num(), Held.Held,
+	       Held.Expired, Held.PushedOut, Held.Refused, Stats.MoveBatchesTooShort, Table.BatchesWithTrailingBytes,
+	       ClientSquads.GetTable().GetUnknownSquadIdsOfLastBatch().Num());
 	int32 NumLines = 0;
 	for (const uint32 SquadId : GetSquadIdsNewestSpawnedFirst(ClientSquads.GetRoster()))
 	{
@@ -420,11 +426,12 @@ void RTSNetSmoke::LogClientSquadTracks(const ARTSNetStateChannel& Channel, const
 		const ASquadUnit* const PuppetSoldier = Cast<ASquadUnit>(Puppet);
 		UE_LOG(LogRTSNetSmokeSquadLines, Display,
 		       TEXT("RTS_NET_SMOKE TRACK side=client lt=%.3f t=%.4f has_t=%d key=Q:%u:%d x=%.1f y=%.1f z=%.1f yaw=%.2f "
-			       "spd=%.1f driven=%d keyframes=%d selectable=%d"),
+			       "spd=%.1f driven=%d keyframes=%d selectable=%d epoch=%d hidden=%d"),
 		       NowSeconds, RenderHostSeconds, bHasRenderTime ? 1 : 0, Soldier.SlotId.SquadId,
 		       static_cast<int32>(Soldier.SlotId.Slot), Location.X, Location.Y, Location.Z, Puppet->GetActorRotation().Yaw,
 		       Puppet->GetVelocity().Size(), Soldier.bHasDrawn ? 1 : 0, Soldier.Timeline.GetNumKeyframes(),
-		       PuppetSoldier != nullptr && GetIsSelectable(*PuppetSoldier) ? 1 : 0);
+		       PuppetSoldier != nullptr && GetIsSelectable(*PuppetSoldier) ? 1 : 0,
+		       static_cast<int32>(Soldier.Timeline.GetLastEpoch()), Puppet->IsHidden() ? 1 : 0);
 	}
 }
 

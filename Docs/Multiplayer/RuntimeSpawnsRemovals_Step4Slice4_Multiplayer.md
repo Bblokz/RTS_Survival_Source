@@ -313,3 +313,25 @@ What a stale entry would have done (read in GameUnitManager.cpp, not seen in a r
 ### Compile risks
 
 `FWorldDelegates::OnNetDriverCreated` taken as `(UWorld*, UNetDriver*)` (World.h:4218) and `LevelAddedToWorld` as `(ULevel*, UWorld*)`; `NAME_GameNetDriver`; `FindObjectFast<AActor>(ULevel*, FName)`; `AddRaw` on a plain class that the channel owns (removed in the destructor); the test file now includes actor headers of the game.
+
+### Measured (four runs, `-DriveVehicles -DriveSquads -DriveRemovals`, built and run by the coordinator)
+
+| Run | Longest client frame | Notes |
+|---|---|---|
+| both halves on | 112 ms | pass |
+| `-NoClassRecords` (engine half alone) | 46 ms | pass, `engine_async_load_lines=9` |
+| `-NoEngineAsyncLoad` (class records alone) | 43 ms | pass |
+| `-NoAsyncClassLoad` (neither) | 699 ms | FAIL, as it must |
+
+Each half alone keeps the client under the 250 ms limit; without both it does not. Build clean, unit tests 131 of 131, 21 of 21 state checks in the two-process run. Removals: the vehicle, the map pit through its real death (host death sequence 1.19 to 1.39 s, during which the client's copy stands), a map pickup; from the host's `told` line to the client's removal 0.01 to 0.04 s. The smoke map has no map-placed standalone turret.
+
+## 18. Smoke lines and checks added after those runs
+
+Not compiled, not run in Unreal; the comparator was run on a copy of `s4_slice4` with made-up fields and lines.
+
+- **Repair counters (F1-F4) in the lines.** Client SOLDIERS line: `held_batches_read`, `held_now`, `held_total`, `held_expired`, `held_pushed_out`, `held_refused`, `batches_too_short`, `batches_trailing_bytes`, `unknown_squads_of_last_batch` (beside `batches_ahead_of_roster`, `roster_requests`, `batches_unknown_slot`, which it had). Host SQUADS line: `carried_epoch_adds` (new host counter `FRTSNetHostSquadsStats::SoldiersAddedWithCarriedEpoch`, one addition where the soldier is given back to the sender). `state_soldiers_match_roster` prints them as `repair_counters=[...]`; it fails when `batches_too_short` or `batches_trailing_bytes` is above 0, the rest is not judged. There is no counter of roster requests by reason: `roster_requests` counts every request.
+- **Clock check.** The allowance of 2 skipped samples (decision A11) now only holds for a run that loads classes on the spot: the client's last WORLD line has `loads_switched_off` above 0 and `engine_background_load=0` (new field), which is `-NoAsyncClassLoad`; also for a run without a client WORLD line. Every other run may skip none. A WORLD line from before the new field counts as 0, so the earlier `-NoClassRecords` run keeps the allowance when compared again.
+- **Hide and show (`run_net_smoke.ps1 -DriveHideShow`, host switch `-NetSmokeDriveHideShow`, off by default).** 12 s after the client was told of it, the host takes the last soldier of its standing squad out of sight for 2 s (hidden and without collision, the two things `FRTSNetHostSquadSetup::GetIsSoldierHiddenFromClient` reads; set by the test on the actor, not through the cargo code) and brings it back. New check `state_soldier_shown_again`: the client drew no un-hidden puppet of that slot during the hiding, and from 3 s after the show draws it from keyframes within 60 cm of the host's soldier, with a timeline epoch it did not have before (client TRACK lines now print `epoch=` and `hidden=`), and the host's `carried_epoch_adds` is 1 or more. With the F1 defect the new sender record would start at epoch 0 again and the epoch test fails.
+- What that step does not reach: in a run without loss the host's roster message goes out in the frame the host sees the hiding, so the client IS told (hidden, then shown). The F1 case proper, a soldier back before any roster message went out, needs the roster held for want of send budget or reliable room in exactly those frames; a test cannot force that without a seam in the channel. The unit test `RTS.Net.State.MoveSender.EpochCarriedOver` covers that case.
+- The step is opt-in because the hidden soldier's rows may touch the two host-view presentation checks for those 2 s; that was not tried.
+

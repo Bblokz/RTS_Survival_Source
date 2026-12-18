@@ -47,6 +47,10 @@ STATE_CLOCK_MIN_SAMPLES = 5
 STATE_LINE_INTERVAL_SECONDS = 1.0
 STATE_CLOCK_LONG_FRAME_SECONDS = 0.25
 STATE_CLOCK_MAX_SKIPPED = 2
+# That allowance is only for a run in which classes are loaded on the spot: one started with -NoAsyncClassLoad
+# (the client's WORLD line says class loads were switched off and the engine's background loading too), or a
+# run from before the WORLD line. Every other run has no client frame that long and may skip none.
+STATE_CLOCK_MAX_SKIPPED_NORMAL = 0
 STATE_MIN_STAMPS_PER_SECOND = 5.0
 # state_ack_round_trip: batches and round trips of the first seconds of the channel are left out. The host sends
 # from the moment the client logs in, about a second before the client has begun play in the host's map: those
@@ -356,7 +360,17 @@ def judge_pawns_arrive(host_lines, client_lines):
     return 2 * equal >= len(pairs), details
 
 
-def judge_clock(host_lines, client_lines):
+def allowed_clock_skips(client_world_lines):
+    """How many clock samples a run may skip, from the client's last WORLD line."""
+    if not client_world_lines:
+        return STATE_CLOCK_MAX_SKIPPED
+    world = parse_fields(client_world_lines[-1])
+    # A line from before engine_background_load was written is of a run whose only switch was -NoAsyncClassLoad.
+    loads_on_the_spot = number(world, 'loads_switched_off') > 0 and number(world, 'engine_background_load') == 0
+    return STATE_CLOCK_MAX_SKIPPED if loads_on_the_spot else STATE_CLOCK_MAX_SKIPPED_NORMAL
+
+
+def judge_clock(host_lines, client_lines, max_skipped=STATE_CLOCK_MAX_SKIPPED):
     """The client's estimate of the host clock against the host clock itself."""
     if not host_lines or not client_lines:
         return False, f'no STATE lines with a channel: host {len(host_lines)}, client {len(client_lines)}'
@@ -393,8 +407,9 @@ def judge_clock(host_lines, client_lines):
                f'{STATE_MIN_STAMPS_PER_SECOND:.0f} stamps/s or more, judged from {STATE_CLOCK_SETTLE_SECONDS:.0f} s '
                f'after the first stamp; negative = behind the host; skipped = samples whose STATE line came more than '
                f'{STATE_CLOCK_LONG_FRAME_SECONDS:.2f} s late, the first line after a client frame that long: not '
-               f'judged, at most {STATE_CLOCK_MAX_SKIPPED} of them)')
-    passed = (len(skipped) <= STATE_CLOCK_MAX_SKIPPED and ahead <= STATE_CLOCK_AHEAD_LIMIT_MS
+               f'judged, at most {max_skipped} of them: {STATE_CLOCK_MAX_SKIPPED} in a run that loads classes on '
+               f'the spot (-NoAsyncClassLoad) or has no client WORLD line, else {STATE_CLOCK_MAX_SKIPPED_NORMAL})')
+    passed = (len(skipped) <= max_skipped and ahead <= STATE_CLOCK_AHEAD_LIMIT_MS
               and behind <= STATE_CLOCK_BEHIND_LIMIT_MS
               and -min(errors) <= STATE_CLOCK_WORST_BEHIND_LIMIT_MS and rate >= STATE_MIN_STAMPS_PER_SECOND)
     return passed, details
@@ -712,7 +727,7 @@ def write_drive_checks(sides, out):
 
 def write_state_checks(sides, out):
     host_lines, client_lines = state_lines(sides['host']['STATE']), state_lines(sides['client']['STATE'])
-    results = (judge_pawns_arrive(host_lines, client_lines), judge_clock(host_lines, client_lines),
+    results = (judge_pawns_arrive(host_lines, client_lines), judge_clock(host_lines, client_lines, allowed_clock_skips(sides['client']['WORLD'])),
                judge_ack_round_trip(host_lines))
     out.append('')
     out.append('== State channel checks (host batches with clock stamp and acknowledgements; vehicle and aircraft pawns arriving)')

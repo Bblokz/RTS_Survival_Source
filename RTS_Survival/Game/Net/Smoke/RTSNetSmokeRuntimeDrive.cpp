@@ -110,13 +110,15 @@ namespace RTSNetSmokeRuntimeDrivePrivate
 			       "classes_held=%d classes_loaded=%d loads_requested=%lld loads_refused=%lld over_limit=%lld "
 			       "loads_switched_off=%lld "
 			       "map_actors_removed=%lld map_actors_not_found=%lld map_actors_refused=%lld "
-			       "map_actors_not_destroyed=%lld map_actors_found_later=%lld map_actors_waiting=%d"),
+			       "map_actors_not_destroyed=%lld map_actors_found_later=%lld map_actors_waiting=%d "
+			       "engine_background_load=%d"),
 		       NowSeconds, Stats.WorldMessagesReceived, WorldStats.MessagesApplied, WorldStats.MessagesRefused,
 		       ClientWorld.GetNumHeldClasses(), ClientWorld.GetNumLoadedClasses(), WorldStats.ClassLoadsRequested,
 		       WorldStats.ClassLoadsRefused, WorldStats.ClassesOverLimit, WorldStats.ClassLoadsSwitchedOff,
 		       WorldStats.MapActorsRemoved,
 		       WorldStats.MapActorsNotFound, WorldStats.MapActorsRefused, WorldStats.MapActorsNotDestroyed,
-		       WorldStats.MapActorsFoundLater, ClientWorld.GetNumWaitingMapActors());
+		       WorldStats.MapActorsFoundLater, ClientWorld.GetNumWaitingMapActors(),
+		       URTSNetMatchBootstrap::GetUsesEngineBackgroundLoad() ? 1 : 0);
 	}
 
 	/** @brief One REMOVAL line per map actor the list got since the last call. */

@@ -333,14 +333,35 @@ def judge_kill(kills, ended, host_squads, client_squads, client_tracks):
                     f'host_lines_after={len(host_after)} of_them_with_the_slot={host_has_bit}')
 
 
-def judge_soldiers_match_roster(spawned, kills, wipes, host_squads, client_squads, client_tracks):
+# Counters of the roster and soldier stream repairs (F1-F4), from the last client SOLDIERS and host SQUADS line.
+# Printed with state_soldiers_match_roster; only the two that say a batch was malformed are judged.
+REPAIR_CLIENT_FIELDS = ('held_batches_read', 'held_now', 'held_total', 'held_expired', 'held_pushed_out',
+                        'held_refused', 'batches_ahead_of_roster', 'roster_requests', 'batches_unknown_slot',
+                        'unknown_squads_of_last_batch', 'batches_too_short', 'batches_trailing_bytes')
+REPAIR_HOST_FIELDS = ('carried_epoch_adds', 'soldiers_hidden', 'soldiers_shown_again', 'roster_requests_answered')
+REPAIR_MUST_BE_ZERO = ('batches_too_short', 'batches_trailing_bytes')
+
+
+def judge_repair_counters(client_soldier_lines, host_squads_lines):
+    """@return (ok, text): the repair counters as text; not ok when a malformed batch was counted."""
+    client = client_soldier_lines[-1] if client_soldier_lines else {}
+    host = host_squads_lines[-1] if host_squads_lines else {}
+    parts = [f'{name}={client.get(name, "?")}' for name in REPAIR_CLIENT_FIELDS]
+    parts += [f'host_{name}={host.get(name, "?")}' for name in REPAIR_HOST_FIELDS]
+    malformed = [name for name in REPAIR_MUST_BE_ZERO if number(client, name, 0.0) > 0.0]
+    return not malformed, 'repair_counters=[' + ' '.join(parts) + ']'
+
+
+def judge_soldiers_match_roster(spawned, kills, wipes, host_squads, client_squads, client_tracks,
+                                client_soldier_lines=(), host_squads_lines=()):
     if not spawned:
         return False, 'the host logged no spawned squad'
+    counters_passed, counters_text = judge_repair_counters(list(client_soldier_lines), list(host_squads_lines))
     judged, bad, parts = judge_roster_lines(spawned, host_squads, client_squads)
     ended_passed, ended, ended_details = judge_ended_squads(spawned, wipes, host_squads, client_squads, client_tracks)
     kill_passed, kill_details = judge_kill(kills, ended, host_squads, client_squads, client_tracks)
     details = (f'judged_lines={judged} bad={len(bad)} [{" ".join(parts)}] bad_lines=[{" ".join(bad[:12]) or "none"}] '
-               f'{kill_details} {ended_details} (a client SQUAD line of a driven squad, from {ROSTER_SETTLE_SECONDS:.0f} s after its '
+               f'{kill_details} {ended_details} {counters_text} (a client SQUAD line of a driven squad, from {ROSTER_SETTLE_SECONDS:.0f} s after its '
                f'mask last changed, must have the mask of a host SQUAD line written {ROSTER_HOST_BEFORE_SECONDS:.0f} s '
                f'before to {ROSTER_HOST_AFTER_SECONDS:.1f} s after it, one puppet per slot, and as many soldiers in the '
                f'squad actor\'s list; the last masks of both sides must be equal; the killed soldier was drawn before '
@@ -349,8 +370,58 @@ def judge_soldiers_match_roster(spawned, kills, wipes, host_squads, client_squad
                f'the client has no SQUAD line and no puppet row of its id from {SQUAD_GONE_SECONDS:.0f} to '
                f'{SQUAD_ID_REUSE_SECONDS:.0f} s after the host\'s last line of it, later the id may name another squad; '
                f'pass = {ROSTER_MIN_LINES} judged lines or more, none bad, the kill, and one squad or more that ended, '
-               f'the one the drive wiped among them, all gone from the client)')
-    return judged >= ROSTER_MIN_LINES and not bad and kill_passed and ended_passed, details
+               f'the one the drive wiped among them, all gone from the client; repair_counters are the last '
+               f'client SOLDIERS and host SQUADS line and are not judged, except that {" and ".join(REPAIR_MUST_BE_ZERO)} '
+               f'must be 0; roster_requests counts every request, also those sent for another reason than a batch '
+               f'ahead of the roster, and "?" is a run from before the counter)')
+    return judged >= ROSTER_MIN_LINES and not bad and kill_passed and ended_passed and counters_passed, details
+
+
+# state_soldier_shown_again, only with -NetSmokeDriveHideShow. The host hides one standing soldier for 2 s and
+# shows it again. From this long after the show the client's puppet of that slot must be drawn again, and not
+# from before this long into the hiding (one roster message and the render delay).
+SHOWN_SETTLE_SECONDS = 3.0
+SHOWN_MIN_ROWS = 5
+SHOWN_POSITION_CM = 60.0
+SHOWN_CHECK_NAME = 'state_soldier_shown_again'
+
+
+def judge_soldier_shown_again(hides, shows, host_tracks, client_tracks, host_squads_lines):
+    """The soldier the host hid and showed again is drawn on the client from the keyframes of its new stay."""
+    if not shows:
+        return False, f'the host hid a soldier and logged no show line (hide lines={len(hides)})'
+    hide, show = hides[0], shows[0]
+    key = f'Q:{hide.get("squad")}:{hide.get("slot")}'
+    hidden_at, shown_at = number(hide, 'lt'), number(show, 'lt')
+    rows, host_rows = client_tracks.get(key, []), host_tracks.get(key, [])
+    before = [row for row in rows if number(row, 'lt') < hidden_at]
+    after = [row for row in rows if number(row, 'lt') > shown_at + SHOWN_SETTLE_SECONDS]
+    during = [row for row in rows if hidden_at + 1.0 < number(row, 'lt') < shown_at]
+    hidden_seen = sum(1 for row in during if row.get('hidden') == '1')
+    shown_while_hidden = len(during) - hidden_seen
+    drawn = [row for row in after if row.get('driven') == '1' and row.get('hidden') == '0' and number(row, 'keyframes') >= 1]
+    epochs_before = sorted({row.get('epoch') for row in before[-3:]})
+    epochs_after = sorted({row.get('epoch') for row in after})
+    last_host = host_rows[-1] if host_rows else None
+    far = [row for row in drawn if last_host is not None
+           and math.dist((number(row, 'x'), number(row, 'y')), (number(last_host, 'x'), number(last_host, 'y'))) > SHOWN_POSITION_CM]
+    carried = number(host_squads_lines[-1], 'carried_epoch_adds', -1.0) if host_squads_lines else -1.0
+    new_epoch = bool(epochs_before) and bool(epochs_after) and not set(epochs_before) & set(epochs_after)
+    details = (f'soldier={key} hidden_for={shown_at - hidden_at:.2f}s host_still_hidden_at_show={show.get("was_still_hidden")} '
+               f'client_rows_before={len(before)} rows_while_hidden={len(during)} of_those_not_hidden={shown_while_hidden} '
+               f'rows_after={len(after)} drawn_after={len(drawn)} further_than_{SHOWN_POSITION_CM:.0f}cm={len(far)} '
+               f'epoch_before={",".join(map(str, epochs_before)) or "-"} epoch_after={",".join(map(str, epochs_after)) or "-"} '
+               f'host_carried_epoch_adds={carried:.0f} (the host hid one soldier of its standing squad and showed '
+               f'it again; pass = the host still had it hidden when it showed it, the client had rows of it '
+               f'before, drew no puppet of it that was not hidden from 1 s into the hiding, and from {SHOWN_SETTLE_SECONDS:.0f} s after the show has '
+               f'{SHOWN_MIN_ROWS} rows or more, all drawn from keyframes, not hidden, within {SHOWN_POSITION_CM:.0f} cm of '
+               f'the host\'s soldier, with an epoch the timeline did not have before the hiding, and the host gave '
+               f'one soldier or more back to its sender with a carried epoch. In a run without loss the roster '
+               f'tells the client of the hiding, so this is the told path with the carried epoch; the case of a '
+               f'soldier back before any roster message went out needs a held roster and is not forced here)')
+    passed = (show.get('was_still_hidden') == '1' and bool(before) and shown_while_hidden == 0 and len(after) >= SHOWN_MIN_ROWS
+              and len(drawn) == len(after) and not far and new_epoch and carried >= 1.0)
+    return passed, details
 
 
 def steps_of(rows):
@@ -922,7 +993,9 @@ def write_squad_checks(sides, out):
     out.append(f'   orders: {len(drive_lines(drive, "order"))}, soldier TRACK keys: host {len(host_tracks)}, client {len(client_tracks)}, '
                f'squads in the client\'s roster: {len(client_squads)}')
     results = (judge_squads_arrive(drive_lines(drive, 'started'), spawned, client_squads),
-               judge_soldiers_match_roster(spawned, kills, drive_lines(drive, 'wipe'), host_squads, client_squads, client_tracks),
+               judge_soldiers_match_roster(spawned, kills, drive_lines(drive, 'wipe'), host_squads, client_squads, client_tracks,
+                                           lines_of_side(sides['client']['SOLDIERS'], 'client'),
+                                           lines_of_side(sides['host']['SQUADS'], 'host')),
                judge_soldier_position(spawned, host_tracks, client_tracks, sides['client']['SQUADCAMERA'],
                                       lines_of_side(sides['host']['SOLDIERWHY'], 'host'),
                                       [parse_fields(body) for body in sides['host']['STATE'] if 'settled_sent=' in body]),
@@ -938,3 +1011,10 @@ def write_squad_checks(sides, out):
                judge_soldier_enters_view(spawned, host_tracks, client_tracks, sides['client']['SQUADCAMERA']))
     for name, (passed, details) in zip(SQUAD_CHECK_NAMES, results):
         out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {name} {details}')
+    hides = drive_lines(drive, 'hide')
+    if not hides:
+        out.append(f'   {SHOWN_CHECK_NAME}: not judged (the host ran without -NetSmokeDriveHideShow)')
+        return
+    passed, details = judge_soldier_shown_again(hides, drive_lines(drive, 'show'), host_tracks, client_tracks,
+                                                lines_of_side(sides['host']['SQUADS'], 'host'))
+    out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {SHOWN_CHECK_NAME} {details}')

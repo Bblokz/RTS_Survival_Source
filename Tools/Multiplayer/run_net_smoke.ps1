@@ -6,7 +6,7 @@
 # differs between the two, from compare_net_smoke.py).
 # Usage: powershell -File run_net_smoke.ps1 -Label step1 [-Seconds 60] [-Map /Game/...] [-SampleDivisor 1]
 #        [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
-#        [-DriveVehicles [-DriveAircraft] [-NoAttachCase] [-DriveRemovals]] [-DriveSquads [-DriveTeamWeapon]]
+#        [-DriveVehicles [-DriveAircraft] [-NoAttachCase] [-DriveRemovals]] [-DriveSquads [-DriveTeamWeapon] [-DriveHideShow]]
 #        [-NoAsyncClassLoad] [-NoClassRecords] [-NoEngineAsyncLoad]
 # -DriveVehicles: the host spawns vehicles during the match and drives them up and down lanes; the run then also
 # needs the vehicle checks of compare_net_smoke.py (state_runtime_vehicles_arrive, state_vehicle_position_cm,
@@ -23,6 +23,8 @@
 # far from the host's camera and moves it once, 22 s later, above a squad beside the host's camera. With -ExtraHostFlags RTSNetNoClientView the host does not give the client's view to its
 # optimizer: state_soldier_position_cm and state_soldiers_in_client_view_not_throttled must then fail.
 # -DriveTeamWeapon adds one team weapon squad that only stands.
+# -DriveHideShow (with -DriveSquads): the host hides one soldier of its standing squad for 2 s and shows it again;
+# the run then also needs state_soldier_shown_again (compare_net_smoke_squads.py).
 # -DriveRemovals (with -DriveVehicles): 30 s into its run the host destroys one standing vehicle it spawned during
 # the match, kills one building expansion of the map with a fatal hit and destroys one standalone turret and one
 # pickup of the map when it has them; the run then also needs state_removed_actors_gone
@@ -65,6 +67,7 @@ param(
 	[switch]$NoAttachCase,
 	[switch]$DriveSquads,
 	[switch]$DriveTeamWeapon,
+	[switch]$DriveHideShow,
 	[switch]$DriveRemovals,
 	[switch]$NoAsyncClassLoad,
 	[switch]$NoClassRecords,
@@ -187,6 +190,7 @@ if ($DriveVehicles -and $NoAttachCase) { $HostArguments += '-NetSmokeNoAttachCas
 # The client gets the squad switch too: it writes its squad and puppet lines only with it.
 if ($DriveSquads) { $SharedArguments += '-NetSmokeDriveSquads'; $HostArguments += '-NetSmokeDriveSquads' }
 if ($DriveSquads -and $DriveTeamWeapon) { $HostArguments += '-NetSmokeDriveTeamWeapon' }
+if ($DriveSquads -and $DriveHideShow) { $HostArguments += '-NetSmokeDriveHideShow' }
 $HostArguments += Get-ExtraFlags $ExtraHostFlags
 
 $Started = Get-Date
@@ -287,6 +291,7 @@ if ($DriveSquads)
 		'state_soldiers_not_engine_replicated', 'state_soldier_bytes', 'state_client_view_reaches_host',
 		'state_soldiers_in_client_view_not_throttled', 'state_host_presentation_follows_host_view',
 		'state_soldier_enters_view_cm')
+	if ($DriveHideShow) { $StateCheckNames += 'state_soldier_shown_again' }
 }
 $StateCheckLines = @()
 $Python = Get-Command python -ErrorAction SilentlyContinue

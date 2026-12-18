@@ -363,6 +363,7 @@ bool FRTSNetHostSquads::ReadMember(const FSquadRow& Row, FMember& Member, FRTSNe
 	if (not Member.bIsInSender && not Member.bIsHidden && M_Roster.GetIsSlotSentShown(Row.SquadId, Member.Slot))
 	{
 		Member.bIsInSender = SoldierSender.AddUnit(UnitId, RoundTripSeconds, Member.NextStayEpoch);
+		M_Stats.SoldiersAddedWithCarriedEpoch += Member.bIsInSender && Member.NextStayEpoch != 0 ? 1 : 0;
 	}
 	if (Soldier != nullptr && Soldier->GetRemoteRole() != ROLE_None)
 	{

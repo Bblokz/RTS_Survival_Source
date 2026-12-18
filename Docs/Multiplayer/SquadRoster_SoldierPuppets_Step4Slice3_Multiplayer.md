@@ -1094,3 +1094,8 @@ Edited: `RTSNetMoveSender.h/.cpp`, `RTSNetHostSquads.h/.cpp` (F1); `RTSNetRoster
 `Tests/RTSNetSquadRosterTests.cpp` (known bytes, 679 lines); `Tools/Multiplayer/squad_roster_model.py`. New:
 `RTSNetHeldSoldierBatches.h/.cpp`, `Tests/RTSNetRosterRepairTests.cpp`. No file of slice 4 and no state channel
 file was edited. All of it runs on a net channel only: single player is unchanged.
+
+### Smoke coverage of F1-F4 (added later)
+
+The counters of these fixes are in the smoke lines and in the detail of `state_soldiers_match_roster`, and `-DriveHideShow` hides and shows one soldier (`state_soldier_shown_again`): see section 18 of `RuntimeSpawnsRemovals_Step4Slice4_Multiplayer.md`.
+

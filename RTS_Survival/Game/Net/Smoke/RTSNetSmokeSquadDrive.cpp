@@ -13,6 +13,7 @@
 #include "Misc/Parse.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadCamera.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadHideShow.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadLines.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -33,6 +34,7 @@ namespace RTSNetSmokeSquadDrivePrivate
 {
 	const TCHAR* const DriveSwitch = TEXT("NetSmokeDriveSquads");
 	const TCHAR* const TeamWeaponSwitch = TEXT("NetSmokeDriveTeamWeapon");
+	const TCHAR* const HostViewLaneName = TEXT("host_view");
 
 	// The squads are spawned this long after the host's first tick of the drive, and not before a client
 	// joined: at runtime, and after the vehicle drive's vehicles, which stand nearer to the anchor.
@@ -240,7 +242,7 @@ namespace RTSNetSmokeSquadDrivePrivate
 			return;
 		}
 		const FVector Ends[2] = {Spot, Spot + FVector(1.f, 0.f, 0.f)};
-		AddSquad(Squads, Spawner, ESquadSubtype::Squad_Ger_JagerTruppKar98k, RTSPlayers::HumanPlayer, TEXT("host_view"),
+		AddSquad(Squads, Spawner, ESquadSubtype::Squad_Ger_JagerTruppKar98k, RTSPlayers::HumanPlayer, HostViewLaneName,
 		         Ends, false);
 	}
 
@@ -556,6 +558,23 @@ namespace RTSNetSmokeSquadDrivePrivate
 		}
 	}
 
+	/** @return The squad that stands in the host's own view, or null when it was not spawned. */
+	const ASquadController* FindStandingSquadInHostView(const FDriveState& State)
+	{
+		if (not State.Squads.IsValid())
+		{
+			return nullptr;
+		}
+		for (const FDrivenSquad& Squad : *State.Squads)
+		{
+			if (FCString::Strcmp(Squad.LaneName, HostViewLaneName) == 0)
+			{
+				return Cast<ASquadController>(Squad.Actor.Get());
+			}
+		}
+		return nullptr;
+	}
+
 	void TickHost(UWorld& World, FDriveState& State, const double NowSeconds)
 	{
 		if (NowSeconds - State.LastOrderPassSeconds >= OrderPassIntervalSeconds)
@@ -566,6 +585,7 @@ namespace RTSNetSmokeSquadDrivePrivate
 			WipeOneSquad(World, State, NowSeconds);
 		}
 		const ARTSNetStateChannel* const Channel = RTSNetSmoke::FindSquadDriveChannel(World, true);
+		RTSNetSmoke::TickSquadHideShow(Channel, FindStandingSquadInHostView(State), NowSeconds);
 		const bool bIsSquadLineDue = NowSeconds - State.LastSquadLineSeconds >= SquadLineIntervalSeconds;
 		const bool bIsTrackDue = NowSeconds - State.LastTrackSeconds >= TrackIntervalSeconds;
 		State.LastSquadLineSeconds = bIsSquadLineDue ? NowSeconds : State.LastSquadLineSeconds;

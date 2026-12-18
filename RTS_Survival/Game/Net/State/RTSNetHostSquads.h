@@ -299,6 +299,8 @@ struct FRTSNetHostSquadsStats
 	int64 SoldiersShownAgain = 0;
 	// Soldiers that replicated again (a new controller took them) and were stopped again.
 	int64 SoldiersSetUpAgain = 0;
+	// Soldiers given to the soldier sender again after they had left it: their new record carries the epoch on.
+	int64 SoldiersAddedWithCarriedEpoch = 0;
 };
 
 /**
