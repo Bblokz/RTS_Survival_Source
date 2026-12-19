@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSMinimapIconHelpers.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -32,7 +33,7 @@ namespace FRTSMinimapIconHelpers
 	{
 		(void)UnitSubtype;
 
-		if (RTSComponent.GetOwningPlayer() == 1)
+		if (FRTSPlayers::IsHumanPlayer(RTSComponent.GetOwningPlayer()))
 		{
 			if (UnitType == EAllUnitType::UNType_Nomadic
 				|| UnitType == EAllUnitType::UNType_BuildingExpansion

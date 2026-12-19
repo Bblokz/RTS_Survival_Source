@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/BlueprintGeneratedClass.h"
@@ -103,6 +105,11 @@ namespace RTSUnitOwnerSpawningPrivate
 	                               const ESpawnActorCollisionHandlingMethod CollisionHandling,
 	                               TFunctionRef<void(AActor&)> BeforeFinishSpawning, const bool bOverrideOwner)
 	{
+		const bool bMatch = FRTSPlayers::HasMatchRoles();
+		if (bMatch && not FRTSMatchSlots::ValidOwner(OwningPlayer))
+		{
+			return nullptr;
+		}
 		TArray<TPair<TWeakObjectPtr<UObject>, uint8>> TemplateOwnersToRestore;
 		if (bOverrideOwner)
 		{
@@ -125,7 +132,16 @@ namespace RTSUnitOwnerSpawningPrivate
 			SetActorOwningPlayerVariable(*Unit, OwningPlayer);
 		}
 		BeforeFinishSpawning(*Unit);
+		if (bMatch && not IsValid(Unit))
+		{
+			RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
+			return nullptr;
+		}
 		Unit->FinishSpawning(Transform);
+		if (bMatch && bOverrideOwner && IsValid(Unit))
+		{
+			FRTS_TeamColor::RefreshTeamColorForOwningPlayer(Unit, OwningPlayer);
+		}
 		RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
 		return Unit;
 	}
@@ -177,6 +193,12 @@ AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitCla
 
 int32 FRTSUnitOwnerSpawning::GetOwnerOverrideForAIPlayer(const int32 OwningPlayer)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		// Ability callers also pass explicit human owners here. Enemy defaults are resolved at their source.
+		return FRTSMatchSlots::ValidOwner(OwningPlayer) && OwningPlayer != RTSPlayers::NeutralOwner
+			? OwningPlayer : FRTSMatchSlots::Soviet;
+	}
 	const bool bIsLaterAIPlayer = FRTSPlayers::IsValidAIPlayer(OwningPlayer)
 		&& OwningPlayer != RTSPlayers::FirstAIPlayer;
 	return bIsLaterAIPlayer ? OwningPlayer : INDEX_NONE;
@@ -184,6 +206,10 @@ int32 FRTSUnitOwnerSpawning::GetOwnerOverrideForAIPlayer(const int32 OwningPlaye
 
 void FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(ASquadUnit* Soldier, const uint8 SquadOwner)
 {
+	if (FRTSPlayers::HasMatchRoles() && not FRTSMatchSlots::ValidOwner(SquadOwner))
+	{
+		return;
+	}
 	URTSComponent* SoldierRTS = IsValid(Soldier) ? Soldier->FindComponentByClass<URTSComponent>() : nullptr;
 	if (SoldierRTS == nullptr || SoldierRTS->GetOwningPlayer() == SquadOwner)
 	{

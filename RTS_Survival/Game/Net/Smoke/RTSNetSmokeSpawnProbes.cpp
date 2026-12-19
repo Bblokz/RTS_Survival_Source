@@ -55,6 +55,7 @@ namespace RTSNetSmokeSpawnProbesPrivate
 	 * Compared with the names of the class and of its parents.
 	 */
 	const TCHAR* const LocalClassNames[] = {
+		TEXT("RTSSlotCapture"), // S3 local capture fixture.
 		// Sound and widget pools, radius and build zone display.
 		TEXT("RTSPooledAudio"), TEXT("AnimatedIconPoolActor"), TEXT("AnimatedTextPoolActor"),
 		TEXT("RTSTimedProgressBarPoolActor"), TEXT("PooledRadiusActor"), TEXT("BuildRadiusZoneDecal"),

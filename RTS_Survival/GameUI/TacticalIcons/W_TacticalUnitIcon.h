@@ -28,6 +28,8 @@ public:
 	virtual bool Initialize() override;
 
 	void SetupTacticalIcon(const FTacticalUnitIconSettings& Settings);
+	void BindMatchUnit(class URTSComponent* Unit);
+	bool HasMatchLight(const FLinearColor& Expected) const;
 	void SetIconSize(const float IconSize);
 
 protected:
@@ -45,6 +47,11 @@ protected:
 
 private:
 	UPROPERTY()
+	TWeakObjectPtr<class URTSComponent> M_ColourSource;
+	FDelegateHandle M_OwnerChange;
+	FLinearColor ResolveLight() const;
+
+	UPROPERTY()
 	TObjectPtr<USizeBox> M_SizeBox;
 
 	UPROPERTY()
@@ -59,6 +66,7 @@ private:
 	void ApplyIconSize() const;
 	bool EnsureGlassMaterialInstance();
 
+	bool GetIsValidGlassMaterialInstance() const;
 	bool GetIsValidGlassImage() const;
 	bool GetIsValidSizeBox() const;
 };

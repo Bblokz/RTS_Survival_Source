@@ -478,7 +478,7 @@ namespace RTSTargetVisibility
 	 */
 	bool GetIsVisibleToAIPlayersInGrid(const AActor& AliveActor, const int32 OwnerSlot, const FGridAnswer& GridAnswer)
 	{
-		const bool bIsOwnedByOtherHuman = not FRTSPlayers::IsHumanPlayer(OwnerSlot)
+		const bool bIsOwnedByOtherHuman = OwnerSlot != RTSPlayers::HumanPlayer
 			&& FRTSPlayers::IsPlayerInMask(OwnerSlot, GridAnswer.HumanPlayersMask);
 		if (not bIsOwnedByOtherHuman)
 		{

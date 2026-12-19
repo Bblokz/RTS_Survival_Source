@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetRuntimeActorRecords.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTSNetLinePieces.h"
 
 #include "Containers/StringConv.h"
@@ -221,7 +222,8 @@ bool FRTSNetRuntimeActorWire::TryReadState(const uint8* Bytes, const int32 NumBy
 		}
 		OutState.ScaleMilli = FIntVector(ScaleX, ScaleY, ScaleZ);
 	}
-	if ((Flags & FlagHasOwner) != 0 && not Reader.TryReadByte(OutState.OwningPlayer))
+	if (((Flags & FlagHasOwner) != 0 && not Reader.TryReadByte(OutState.OwningPlayer))
+		|| not FRTSMatchSlots::ValidWireOwner(OutState.OwningPlayer))
 	{
 		return false;
 	}
@@ -450,7 +452,8 @@ bool FRTSNetRuntimeActorWire::TryReadBody(const uint8* Bytes, const int32 NumByt
 	case static_cast<uint8>(ERTSNetRuntimeActorRecord::MapActorOwner):
 		OutData.Record = ERTSNetRuntimeActorRecord::MapActorOwner;
 		bWasRead = Reader.TryReadText(OutData.LevelPackage, MaxLevelNameBytes, true)
-			&& Reader.TryReadText(OutData.Text, MaxActorNameBytes, false) && Reader.TryReadByte(OutData.OwningPlayer);
+			&& Reader.TryReadText(OutData.Text, MaxActorNameBytes, false) && Reader.TryReadByte(OutData.OwningPlayer)
+			&& FRTSMatchSlots::ValidWireOwner(OutData.OwningPlayer);
 		break;
 	default:
 		return false;

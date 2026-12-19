@@ -24,6 +24,7 @@ class UW_SelectedUnit : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	void BindTacticalSelection(const FSelectedUnitsWidgetState* State);
 	void SetupSelectedUnitWidget(const FSelectedUnitsWidgetState& WidgetState);
 
 	/** @brief Panel sets this at construction time. */

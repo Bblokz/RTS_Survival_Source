@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Environment/FrozenLake/FrozenLakeIceSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
@@ -33,7 +34,6 @@ namespace FrozenLakeIceConstants
 	const TCHAR* const PlaneMeshPath = TEXT("/Engine/BasicShapes/Plane.Plane");
 	// The engine plane is 100 cm across at scale 1.
 	constexpr float PlaneMeshSizeCm = 100.f;
-
 	constexpr float CheckIntervalSeconds = 0.25f;
 	// On ice too weak for it this long before the ice starts to give.
 	constexpr float StressSeconds = 0.75f;
@@ -50,7 +50,6 @@ namespace FrozenLakeIceConstants
 	constexpr float BedTraceLengthCm = 1200.f;
 	// A vehicle counts as on the ice when its origin is this close to the ice surface height.
 	constexpr float OnIceHeightToleranceCm = 250.f;
-
 	constexpr float WarningRadiusPerHullRadius = 1.9f;
 	constexpr float HoleRadiusPerHullRadius = 1.25f;
 	constexpr float MinHullRadiusCm = 200.f;
@@ -59,7 +58,6 @@ namespace FrozenLakeIceConstants
 	constexpr float DiscInnerFraction = 0.75f;
 	constexpr float DiscOuterFraction = 1.25f;
 	constexpr int32 DiscSegments = 40;
-
 	// Water surface in a hole, under the ice; the plane is a little bigger than the hole so the ragged edge has water.
 	constexpr float HoleWaterBelowIceCm = 25.f;
 	constexpr float HoleWaterOversize = 1.3f;
@@ -68,15 +66,17 @@ namespace FrozenLakeIceConstants
 	constexpr float HoleNavTopAboveIceCm = 300.f;
 	constexpr float HoleNavOversize = 1.1f;
 }
-
 bool UFrozenLakeIceSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* OuterWorld = Cast<UWorld>(Outer);
 	return IsValid(OuterWorld) && OuterWorld->IsGameWorld();
 }
-
 void UFrozenLakeIceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	if (not BeginPlay_FindIceSurface(InWorld))
 	{

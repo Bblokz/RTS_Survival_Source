@@ -4,6 +4,7 @@
 // escorts do once every truck is gone.
 
 #include "Convoy.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 
 #include "RTS_Survival/Enemy/Convoy/ConvoyDefinition.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -25,7 +26,7 @@ uint8 AConvoy::GetHostilePlayersMask() const
 {
 	const int32 ConvoyOwner = FRTSPlayers::IsValidPlayer(M_Params.OwningPlayer)
 		                          ? M_Params.OwningPlayer
-		                          : RTSPlayers::FirstAIPlayer;
+		                          : FRTSMatchSlots::FirstEnemy();
 	return FRTSPlayers::GetHostileMask(ConvoyOwner);
 }
 

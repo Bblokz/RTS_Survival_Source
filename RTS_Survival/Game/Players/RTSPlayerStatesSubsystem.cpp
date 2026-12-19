@@ -3,6 +3,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 
 #include "Engine/World.h"
+#include "RTSLocalViewer.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -30,6 +31,10 @@ bool URTSPlayerStatesSubsystem::RegisterPlayerController(const int32 Player, ACP
 	{
 		return false;
 	}
+	if (M_Match && (M_Endpoints[Player].Get() != Controller || not FRTSPlayers::IsHumanPlayer(Player, FRTSMatchSlots::Roles)))
+	{
+		return false;
+	}
 	M_ControllerOfPlayer[Player] = Controller;
 	RTSPlayerStatesSubsystemPrivate::TellVisibilityGridWhoIsHuman(GetWorld(), Player, true);
 	return true;
@@ -37,7 +42,7 @@ bool URTSPlayerStatesSubsystem::RegisterPlayerController(const int32 Player, ACP
 
 void URTSPlayerStatesSubsystem::UnregisterPlayer(const int32 Player)
 {
-	if (not GetIsValidSlot(Player))
+	if (M_Match || not GetIsValidSlot(Player))
 	{
 		return;
 	}
@@ -57,7 +62,7 @@ ACPPController* URTSPlayerStatesSubsystem::GetControllerOfPlayer(const int32 Pla
 	{
 		return Registered;
 	}
-	if (not FRTSPlayers::IsHumanPlayer(Player))
+	if (not RTSLocalViewer::AllowFirstController(M_Match != nullptr, Player))
 	{
 		return nullptr;
 	}
@@ -84,7 +89,7 @@ int32 URTSPlayerStatesSubsystem::GetRegisteredSlot(const ACPPController* Control
 int32 URTSPlayerStatesSubsystem::GetPlayerOfController(const ACPPController* Controller) const
 {
 	const int32 Slot = GetRegisteredSlot(Controller);
-	if (Slot != INDEX_NONE || not IsValid(Controller))
+	if (M_Match || Slot != INDEX_NONE || not IsValid(Controller))
 	{
 		return Slot;
 	}

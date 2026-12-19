@@ -249,7 +249,7 @@ FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event) 
 
 bool ARTSNetStateChannel::CanCollectEvents() const
 {
-	return bM_EventsEnabled && bM_IsHostSide && bM_HasClientAnswered && not bM_HasWireMismatch
+	return bM_EventsEnabled && bM_IsHostSide && (bM_HasClientAnswered || bM_ControlReady) && not bM_HasWireMismatch
 		&& GetNetConnection() != nullptr;
 }
 

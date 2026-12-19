@@ -41,7 +41,7 @@ bool UBerlinReichstagTrainingSubsystem::StartReichstagTraining(UBerlinReichstagT
 			"the map's training settings.");
 		return false;
 	}
-	AEnemyController* EnemyController = FRTS_Statics::GetEnemyControllerForPlayer(this, RTSPlayers::FirstAIPlayer);
+	AEnemyController* EnemyController = FRTS_Statics::GetEnemyControllerForPlayer(this, FRTSPlayers::EnemySeat());
 	if (not IsValid(EnemyController))
 	{
 		RTSFunctionLibrary::ReportError("StartReichstagTraining: no enemy controller for the Soviet player.");

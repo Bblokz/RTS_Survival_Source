@@ -23,7 +23,7 @@ void UEnemyControllerSubsystem::Deinitialize()
 
 AEnemyController* UEnemyControllerSubsystem::GetEnemyController() const
 {
-    if (AEnemyController* FirstAIPlayerController = GetEnemyControllerForPlayer(RTSPlayers::FirstAIPlayer))
+    if (AEnemyController* FirstAIPlayerController = GetEnemyControllerForPlayer(FRTSPlayers::EnemySeat()))
     {
         return FirstAIPlayerController;
     }

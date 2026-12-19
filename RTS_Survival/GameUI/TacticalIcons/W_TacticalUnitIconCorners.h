@@ -14,7 +14,7 @@ class UW_TacticalUnitIcon;
 /**
  * @brief Lay it over a unit image (fill the same overlay as the image) to show up to two tactical glass icons in the
  * bottom-left and bottom-right corners. Builds its own tree and never takes hover or clicks from the image.
- * Experimental and currently not placed anywhere; see Docs/UI/TacticalUnitIcons.md.
+ * Selection tiles bind both corners to the same unit while in a match.
  */
 UCLASS()
 class UW_TacticalUnitIconCorners : public UUserWidget
@@ -23,6 +23,8 @@ class UW_TacticalUnitIconCorners : public UUserWidget
 
 public:
 	virtual bool Initialize() override;
+	void BindMatchUnit(class URTSComponent* Unit);
+	bool HasMatchLight(const FLinearColor& Expected) const;
 
 	/** A side whose settings have no icon texture is hidden. */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "TacticalIcon")

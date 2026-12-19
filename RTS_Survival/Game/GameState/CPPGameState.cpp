@@ -1,13 +1,11 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-
 #include "CPPGameState.h"
-
+#include "RTS_Survival/Game/Players/RTSMatchStatTables.h"
 #include "AI/NavigationSystemBase.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 // used in distance calculation
-
 
 #include "GameResourceManager/GameResourceManager.h"
 #include "GameUnitManager/GameUnitManager.h"
@@ -32,6 +30,7 @@
 #include "RTS_Survival/Game/GameSettings/VeterancyFXSettings.h"
 #include "RTS_Survival/GameUI/MiniMap/MinimapTerrainCaptureComponent.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRocketsData/AttachedRocketsData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchThree/VariantBatchThreeWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchFour/VariantBatchFourWeaponData.h"
@@ -42,10 +41,8 @@
 #include "RTS_Survival/Utils/RTS_Statics/SubSystems/DecalManagerSubsystem/DecalManagerSubsystem.h"
 #include "RTS_Survival/Utils/RTS_Statics/SubSystems/ExplosionManagerSubsystem/ExplosionManagerSubsystem.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
-
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "UnitDataHelpers/UnitDataHelpers.h"
-
 namespace
 {
 	constexpr float TankTurnRateMultiplier = 1.33f;
@@ -487,7 +484,7 @@ FAttachedRocketsData ACPPGameState::GetAttachedRocketDataOfPlayer(const int32 Pl
 FBxpData ACPPGameState::GetBxpDataOfPlayer(const int32 PlayerOwningBxp, const EBuildingExpansionType BxpType,
                                            ABuildingExpansion* BxpRequesting) const
 {
-	const bool bIsHumanPlayer = PlayerOwningBxp == RTSPlayers::HumanPlayer;
+	const bool bIsHumanPlayer = FRTSPlayers::IsHumanPlayer(PlayerOwningBxp);
 	if (const FBxpData* BxpData = FCPPGameStateStatTableAccess::GetBxpDataMap(*this, PlayerOwningBxp).Find(BxpType))
 	{
 		// The field defense discount comes from the human player's own expansions and is theirs alone.
@@ -606,7 +603,7 @@ FAircraftData ACPPGameState::GetAircraftDataOfPlayer(const EAircraftSubtype Airc
 
 FBxpData ACPPGameState::GetEnemyBxpData(const EBuildingExpansionType BxpType, ABuildingExpansion* BxpRequesting) const
 {
-	return GetBxpDataOfPlayer(RTSPlayers::FirstAIPlayer, BxpType, BxpRequesting);
+	return GetBxpDataOfPlayer(FRTSPlayers::EnemySeat(), BxpType, BxpRequesting);
 }
 
 FTankData ACPPGameState::GetTankData(const ETankSubtype TankSubtype) const
@@ -809,7 +806,11 @@ void ACPPGameState::PostInitializeComponents()
 	InitExplMgrOnSubsystem();
 	InitDecalMgrOnSubSystem();
 	PostInitializeComponents_SetupNomadicTrainingOptionsByFaction();
-	PostInitializeComponents_ApplyVehicleBalance();
+	// Marked worlds install the host selection before Ready.
+	if (not FRTSStartGate::Matches || not FRTSStartGate::Marked(GetWorld()))
+	{
+		PostInitializeComponents_ApplyVehicleBalance();
+	}
 }
 
 void ACPPGameState::PostInitializeComponents_ApplyVehicleBalance()
@@ -946,6 +947,10 @@ void ACPPGameState::ApplyTankDataHealthToLiveVehicles() const
 
 void ACPPGameState::PostInitializeComponents_SetupNomadicTrainingOptionsByFaction()
 {
+	if (FRTSPlayers::HasMatchRoles() && FRTSMatchStatTables::Install(*this))
+	{
+		return;
+	}
 	SetupNomadicTrainingOptionsForFaction();
 }
 
@@ -996,7 +1001,6 @@ void ACPPGameState::SetupNomadicTrainingOptionsForFaction()
 			"SetupNomadicTrainingOptionsForFaction", this);
 		return;
 	}
-
 	const ERTSFaction PlayerFaction = GameInstance->GetPlayerFaction();
 	switch (PlayerFaction)
 	{
@@ -1035,7 +1039,6 @@ void ACPPGameState::SetupBreakThroughTrainingOptions()
 		FTrainingOption(),
 		FTrainingOption()
 	};
-
 	M_TPlayerNomadicDataHashMap[ENomadicSubtype::Nomadic_GerMechanizedDepot].TrainingOptions = {
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_Sdkfz250)),
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_Pz38t)),
@@ -1045,7 +1048,6 @@ void ACPPGameState::SetupBreakThroughTrainingOptions()
 		FTrainingOption(EAllUnitType::UNType_Squad, static_cast<uint8>(ESquadSubtype::Squad_Ger_LefH18)),
 		FTrainingOption(EAllUnitType::UNType_Squad, static_cast<uint8>(ESquadSubtype::Squad_Ger_PaK40))
 	};
-
 	M_TPlayerNomadicDataHashMap[ENomadicSubtype::Nomadic_GerLightSteelForge].TrainingOptions = {
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzII_Luchs)),
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_Sdkfz_7_Flakvierling)),
@@ -1054,7 +1056,6 @@ void ACPPGameState::SetupBreakThroughTrainingOptions()
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzIV_F1)),
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_Pz38t_RailGun))
 	};
-
 	M_TPlayerNomadicDataHashMap[ENomadicSubtype::Nomadic_GerMedTankFactory].TrainingOptions = {
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_Marder)),
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzIV_G)),
@@ -1063,7 +1064,6 @@ void ACPPGameState::SetupBreakThroughTrainingOptions()
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzIV_H)),
 		FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PZIV_Rockets))
 	};
-
 	M_TPlayerNomadicDataHashMap[ENomadicSubtype::Nomadic_GerAirbase].TrainingOptions = {
 		FTrainingOption(EAllUnitType::UNType_Aircraft, static_cast<uint8>(EAircraftSubtype::Aircraft_Bf109)),
 		FTrainingOption(EAllUnitType::UNType_Aircraft, static_cast<uint8>(EAircraftSubtype::Aircraft_Ju87)),

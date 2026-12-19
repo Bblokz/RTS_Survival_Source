@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyPlacementActor.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BillboardComponent.h"
@@ -231,6 +232,10 @@ void AEnemyPlacementActor::ScheduleEnemyAIReadyCheck(const float DelaySeconds)
 
 int32 AEnemyPlacementActor::GetEnemyPlayer() const
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return FRTSMatchSlots::Soviet;
+	}
 	return FRTSPlayers::IsValidAIPlayer(EnemyPlayer) ? EnemyPlayer : RTSPlayers::FirstAIPlayer;
 }
 

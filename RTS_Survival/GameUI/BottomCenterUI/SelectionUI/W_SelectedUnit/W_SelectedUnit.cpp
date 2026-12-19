@@ -2,6 +2,15 @@
 
 
 #include "W_SelectedUnit.h"
+#include "Blueprint/WidgetTree.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/TacticalIcons/W_TacticalUnitIcon.h"
+#include "RTS_Survival/GameUI/TacticalIcons/W_TacticalUnitIconCorners.h"
+#include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
+#include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
 
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -12,10 +21,57 @@
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
 
+namespace RTSSelectionIcon
+{
+	template<typename TUnit>
+	URTSComponent* Find(const TArray<TUnit*>& Selected, const FSelectedUnitsWidgetState& State)
+	{
+		const int32 Index = State.SelectionArrayIndex;
+		if (not Selected.IsValidIndex(Index) || not IsValid(Selected[Index]))
+		{
+			return nullptr;
+		}
+		auto* const Unit = Selected[Index]->template FindComponentByClass<URTSComponent>();
+		return Unit && Unit->GetUnitType() == State.UnitID.UnitType && Unit->GetUnitSubType() == State.UnitID.SubtypeValue
+			? Unit : nullptr;
+	}
+}
+
+void UW_SelectedUnit::BindTacticalSelection(const FSelectedUnitsWidgetState* State)
+{
+	if (not WidgetTree)
+	{
+		return;
+	}
+	const auto* const Controller = Cast<ACPPController>(GetOwningPlayer());
+	URTSComponent* Source = nullptr;
+	if (State && Controller)
+	{
+		Source = RTSSelectionIcon::Find(Controller->TSelectedPawnMasters, *State);
+		Source = Source ? Source : RTSSelectionIcon::Find(Controller->TSelectedSquadControllers, *State);
+		Source = Source ? Source : RTSSelectionIcon::Find(Controller->TSelectedActorsMasters, *State);
+	}
+	WidgetTree->ForEachWidget([Source](UWidget* Widget)
+	{
+		if (auto* const Corners = Cast<UW_TacticalUnitIconCorners>(Widget))
+		{
+			Corners->BindMatchUnit(Source);
+		}
+		else if (auto* const Plate = Cast<UW_TacticalUnitIcon>(Widget))
+		{
+			Plate->BindMatchUnit(Source);
+		}
+	});
+}
+
 void UW_SelectedUnit::SetupSelectedUnitWidget(const FSelectedUnitsWidgetState& WidgetState)
 {
 	CacheSelectedUnitState(WidgetState);
 	BP_SetupSelectedUnitWidget(WidgetState);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		BindTacticalSelection(&WidgetState);
+	}
 	if (not IsValid(SelectedUnitButton))
 	{
 		return;

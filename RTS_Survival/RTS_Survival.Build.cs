@@ -37,6 +37,8 @@ public class RTS_Survival : ModuleRules
 			//"JsonUtilities"
 		});
 
+		AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Niagara",
@@ -90,7 +92,8 @@ public class RTS_Survival : ModuleRules
 		}
 
 		// Uncomment if you are using online features
-		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
+		PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystem", "OnlineSubsystemUtils" });
+		DynamicallyLoadedModuleNames.Add("OnlineSubsystemNull");
 
 		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
 	}

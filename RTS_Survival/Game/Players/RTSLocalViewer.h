@@ -6,8 +6,13 @@
 
 namespace RTSLocalViewer
 {
-	// Until the lobby registers its choice, the second human occupies the first non-host slot.
+	// Legacy unmarked network worlds still use this default.
 	constexpr int32 Guest = RTSPlayers::HumanPlayer + 1;
+
+	inline bool AllowFirstController(const bool bConfigured, const int32 Player)
+	{
+		return not bConfigured && Player == RTSPlayers::HumanPlayer;
+	}
 
 	inline bool ShouldSendNotice(const int32 Owner, const int32 Local, const bool bHasController)
 	{

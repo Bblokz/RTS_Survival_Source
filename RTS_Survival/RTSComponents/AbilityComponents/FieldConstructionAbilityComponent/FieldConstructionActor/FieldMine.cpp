@@ -65,7 +65,7 @@ void AFieldMine::BeginPlay()
 		return;
 	}
 	// The controller of the AI player that laid the mine; an unset owner keeps using the first AI player's.
-	const int32 ControllerPlayer = FRTSPlayers::IsValidAIPlayer(OwningPlayer) ? OwningPlayer : RTSPlayers::FirstAIPlayer;
+	const int32 ControllerPlayer = FRTSPlayers::IsValidAIPlayer(OwningPlayer) ? OwningPlayer : FRTSPlayers::EnemySeat();
 	M_DamageCauserController = FRTS_Statics::GetEnemyControllerForPlayer(this, ControllerPlayer);
 }
 

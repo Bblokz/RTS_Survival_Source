@@ -1,9 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeScaleDrive.h"
 #include "Engine/GameInstance.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "Components/ActorComponent.h"
 #include "Misc/CommandLine.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -12,7 +14,7 @@
 
 bool FRTSNetHostEvents::Requested(const UWorld* World)
 {
-	if (not FRTSNetRole::GetIsNetworkedMatch(World))
+	if (not FRTSNetRole::GetIsNetworkedMatch(World) || URTSLobbyService::IsLobby(World))
 	{
 		return false;
 	}
@@ -74,7 +76,7 @@ bool FRTSNetHostEvents::HasReader(const UWorld* World) const
 
 FRTSNetHostEvents* FRTSNetHostEvents::Registry(const UWorld* World)
 {
-	if (not Requested(World) || FRTSNetRole::GetIsConnectedClient(World))
+	if (not Requested(World) || FRTSNetRole::GetIsConnectedClient(World) || FRTSStartGate::Held(World))
 	{
 		return nullptr;
 	}
@@ -168,7 +170,7 @@ void FRTSNetHostEvents::Collect(const FRTSNetEvent& Event, const AActor* Actor, 
 	for (const auto& Weak : M_Channels)
 	{
 		auto* const Channel = Weak.Get();
-		if (Channel && Channel->GetHasClientAnswered() && (not Actor || Channel->GetWorld() == Actor->GetWorld()))
+		if (Channel && Channel->CanCollectEvents() && (not Actor || Channel->GetWorld() == Actor->GetWorld()))
 		{
 			Channel->CollectEvent(Event, Actor, Sound, Owner);
 		}

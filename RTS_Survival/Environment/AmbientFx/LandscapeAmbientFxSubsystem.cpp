@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "LandscapeAmbientFxSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
@@ -47,11 +48,9 @@ namespace AmbientFxPrivate
 		TEXT("1: log the alive dust devils, the camera focus and the live particles per emitter every 2 seconds."),
 		ECVF_Default);
 	constexpr float StatusLogInterval = 2.f;
-
 	constexpr int32 LevelLow = 1;
 	constexpr int32 LevelMedium = 2;
 	constexpr int32 LevelMaximum = 3;
-
 	// User parameters of the dust devil Niagara system (see RTS.AmbientFx.PatchNiagaraSystem).
 	const FName PositionAndScaleArray = TEXT("DevilPositionAndScale");
 	const FName MotionArray = TEXT("DevilMotion");
@@ -60,7 +59,6 @@ namespace AmbientFxPrivate
 	const FName DustColorParameter = TEXT("DustColor");
 	const TCHAR* const SpawnRateSuffix = TEXT("_SpawnRate");
 	const TCHAR* const PerDevilRateSuffix = TEXT("_PerDevilRate");
-
 	constexpr float GroundTraceUp = 5000.f;
 	constexpr float GroundTraceDown = 30000.f;
 	// Above this many cells the grid gets coarser, so the start-of-mission scan stays a few milliseconds.
@@ -83,7 +81,6 @@ namespace AmbientFxPrivate
 	// Share of devils that turn clockwise.
 	constexpr float ClockwiseShare = 0.35f;
 }
-
 bool ULandscapeAmbientFxSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* World = Cast<UWorld>(Outer);
@@ -93,9 +90,12 @@ bool ULandscapeAmbientFxSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	}
 	return World->WorldType == EWorldType::Game || World->WorldType == EWorldType::PIE;
 }
-
 void ULandscapeAmbientFxSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	bM_IsReady = false;
 	const URTSAmbientFxSettings* Settings = URTSAmbientFxSettings::Get();

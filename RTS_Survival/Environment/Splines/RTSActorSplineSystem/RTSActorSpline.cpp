@@ -1,6 +1,8 @@
 ﻿// Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 
 #include "RTSActorSpline.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/SplineComponent.h"
 #include "Components/ChildActorComponent.h"
@@ -210,6 +212,10 @@ void ARTSActorSpline::BuildRuntimeActors()
 		SpawnParams.SpawnCollisionHandlingOverride =
 			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
+		if (FRTSStartGate::Matches)
+		{
+			FRTSNetMapIds::PrepareChild(SpawnParams, *this, PointIdx);
+		}
 		AActor* NewActor = World->SpawnActor<AActor>(ActorClassToPlace, SpawnXform, SpawnParams);
 		if (not IsValid(NewActor))
 		{

@@ -12,6 +12,7 @@
 #include "RTSNetMatchBootstrap.generated.h"
 
 class UNetDriver;
+struct FRTSMatchStart;
 
 class AActor;
 class AController;
@@ -34,6 +35,8 @@ class URTSNetMatchBootstrap : public UGameInstanceSubsystem
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	void InstallStart(UWorld& World);
+	TSharedPtr<FRTSMatchStart> Start;
 	FRTSNetMapIds MapIds;
 	FRTSNetObjectStates Objects;
 	FRTSNetDeathLedger Deaths;
@@ -95,11 +98,13 @@ public:
 	static bool GetUsesEngineBackgroundLoad();
 
 private:
+	friend struct FRTSMatchStart;
 	bool bM_CountedWorld = false;
 	FDelegateHandle M_LogoutHandle;
 	void OnGuestLogout(AGameModeBase* GameMode, AController* Exiting);
 	void OnGameModePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 	/** @brief Called for every world whose actors were initialized; a world without a net driver leaves at once. */
+	void StopMatchTracking(UWorld& World);
 	void OnWorldInitializedActors(const FActorsInitializedParams& Params);
 	/** @brief Called for every net driver the process makes: a host that starts to listen late is covered too. */
 	void OnNetDriverCreated(UWorld* World, UNetDriver* NetDriver);

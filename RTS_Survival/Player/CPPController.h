@@ -1068,8 +1068,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void PostInitializeComponents() override;
+	void PostInitializeComponents_SetupPlayer();
 	virtual void BeginDestroy() override;
-
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "EscapeMenu")
 	void OnHitEscape();
 	

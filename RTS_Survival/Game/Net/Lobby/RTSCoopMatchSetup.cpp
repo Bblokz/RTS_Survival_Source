@@ -1,0 +1,370 @@
+#include "RTSCoopMatchSetup.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
+#include "Misc/NetworkVersion.h"
+
+namespace RTSLobby
+{
+	FString CleanName(const FString& Input)
+	{
+		FString Result;
+		const FString Prefix = Input.Left(NameLimit);
+		for (const TCHAR Letter : Prefix)
+		{
+			if (FChar::IsAlpha(Letter) || Letter == ' ' || Letter == '-')
+			{
+				Result.AppendChar(Letter);
+			}
+		}
+		Result.TrimStartAndEndInline();
+		return Result.IsEmpty() ? TEXT("Player") : Result;
+	}
+
+	FString Content()
+	{
+		return FString::Printf(TEXT("CoopBerlin-v1-%u"), FNetworkVersion::GetLocalNetworkVersion());
+	}
+
+	bool Fixture()
+	{
+#if !UE_BUILD_SHIPPING
+		FString Scenario;
+		FParse::Value(FCommandLine::Get(), TEXT("M3Case="), Scenario);
+		return (Scenario == TEXT("Lobby") || Scenario == TEXT("LobbyBadHash"))
+			&& (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeHost"))
+				|| FParse::Param(FCommandLine::Get(), TEXT("NetSmokeClient")));
+#else
+		return false;
+#endif
+	}
+
+	FString RunTag()
+	{
+		FString Tag;
+		if (Fixture())
+		{
+			FParse::Value(FCommandLine::Get(), TEXT("NetSmokeRunId="), Tag);
+		}
+		return Tag;
+	}
+
+	bool LegalColours(const uint8 First, const uint8 Second, const uint8 Enemy)
+	{
+		return First && Second && First <= LastColour && Second <= LastColour && Enemy <= LastColour
+			&& First != Second && First != Enemy && Second != Enemy;
+	}
+
+	static FGuid Catalogue()
+	{
+		return FGuid::NewDeterministicGuid(Content());
+	}
+}
+
+bool FRTSCoopChoices::Legal() const
+{
+	return (Faction == ERTSFaction::GerBreakthroughDoctrine || Faction == ERTSFaction::GerStrikeDivision
+		|| Faction == ERTSFaction::GerItalianFaction)
+		&& Commander >= ERTSCommander::BalancedCommander && Commander <= ERTSCommander::SkyDropQuartermaster
+		&& (Support == ERTSCard::Card_Train_Scavengers || Support == ERTSCard::Card_Train_JagerKar98)
+		&& Armour == ERTSCard::Card_Train_Pz38T && Pz38t <= EUnitVariant::VariantB;
+}
+
+bool FRTSCoopChoices::operator==(const FRTSCoopChoices& Other) const
+{
+	return Faction == Other.Faction && Palette == Other.Palette && Commander == Other.Commander
+		&& Support == Other.Support && Armour == Other.Armour && Pz38t == Other.Pz38t;
+}
+
+bool FRTSCoopShared::Legal() const
+{
+	return (Map == ERTSCoopMap::Berlin || (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture()))
+		&& Difficulty <= ERTSGameDifficulty::Ironman && Personality <= ESkirmishPersonality::Steamroller;
+}
+
+bool FRTSCoopShared::operator==(const FRTSCoopShared& Other) const
+{
+	return Map == Other.Map && EnemyPalette == Other.EnemyPalette
+		&& Difficulty == Other.Difficulty && Personality == Other.Personality;
+}
+
+FString FRTSCoopShared::Package() const
+{
+	return Map == ERTSCoopMap::Berlin ? TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Berlin")
+		: TEXT("/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall");
+}
+
+FString FRTSCoopShared::Label() const
+{
+	return Map == ERTSCoopMap::Berlin ? TEXT("Berlin") : TEXT("Fixture");
+}
+
+FRTSCoopMatchSetup::FRTSCoopMatchSetup()
+{
+	Protocol = FRTSNetWireSetup::CurrentProtocolVersion;
+	WorldFormat = FRTSNetWorldRecordWire::FormatVersion;
+	Guest.Seat = Guest.StartId = Guest.Choices.Palette = RTSLobby::Guest;
+}
+
+const FRTSCoopSeat& FRTSCoopMatchSetup::Row(const uint8 Seat) const
+{
+	return Seat == RTSLobby::Host ? Host : Guest;
+}
+
+bool FRTSCoopMatchSetup::Legal() const
+{
+	return Schema == RTSLobby::Schema && Protocol == FRTSNetWireSetup::CurrentProtocolVersion
+		&& WorldFormat == FRTSNetWorldRecordWire::FormatVersion && ContentId == RTSLobby::Catalogue()
+		&& (Balance == ERTSVehicleBalance::Realistic || Balance == ERTSVehicleBalance::Arcade)
+		&& MatchNonce.IsValid() && bEvents == (not FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsOff")))
+		&& Host.Seat == RTSLobby::Host && Host.StartId == Host.Seat
+		&& Guest.Seat == RTSLobby::Guest && Guest.StartId == Guest.Seat
+		&& Shared.Legal() && Host.Choices.Legal() && Guest.Choices.Legal()
+		&& RTSLobby::LegalColours(Host.Choices.Palette, Guest.Choices.Palette, Shared.EnemyPalette);
+}
+
+TArray<uint8> FRTSCoopMatchSetup::Bytes() const
+{
+	FRTSStartWire Wire;
+	Wire.Put(Schema, 1);
+	Wire.Put(Protocol);
+	Wire.Put(WorldFormat);
+	Wire.PutText(ContentId.ToString());
+	Wire.PutText(Shared.Package());
+	Wire.PutText(MatchNonce.ToString());
+	Wire.Put(Seed);
+	Wire.Put(bEvents, 1);
+	Wire.Put(uint8(Balance), 1);
+	Wire.Put(Shared.EnemyPalette, 1);
+	Wire.Put(uint8(Shared.Difficulty), 1);
+	Wire.Put(uint8(Shared.Personality), 1);
+	for (const auto* const Player : {&Host, &Guest})
+	{
+		Wire.Put(Player->Seat, 1);
+		Wire.Put(Player->StartId, 1);
+		const auto& Choices = Player->Choices;
+		Wire.Put(uint8(Choices.Faction), 1);
+		Wire.Put(Choices.Palette, 1);
+		Wire.Put(uint8(Choices.Commander), 1);
+		Wire.Put(uint8(Choices.Support), 1);
+		Wire.Put(uint8(Choices.Armour), 1);
+		Wire.PutText(TEXT("Tank_Pz38t"));
+		Wire.Put(uint8(Choices.Pz38t), 1);
+	}
+	return MoveTemp(Wire.Data);
+}
+
+FString FRTSCoopMatchSetup::Hash() const
+{
+	return FRTSStartWire::Hash(Bytes());
+}
+
+namespace RTSLobby
+{
+	static void TransferName(FArchive& Archive, FString& Value)
+	{
+		uint8 Count = uint8(Value.Len());
+		Archive << Count;
+		if (Count > NameLimit)
+		{
+			Archive.SetError();
+			return;
+		}
+		if (Archive.IsLoading())
+		{
+			Value.Reset(Count);
+		}
+		for (uint8 Index = 0; Index < Count; ++Index)
+		{
+			uint16 Letter = Archive.IsSaving() ? Value[Index] : 0;
+			Archive << Letter;
+			if (Archive.IsLoading())
+			{
+				Value.AppendChar(TCHAR(Letter));
+			}
+		}
+	}
+
+	static void TransferChoices(FArchive& Archive, FRTSCoopChoices& Choices)
+	{
+		Archive << Choices.Faction << Choices.Palette << Choices.Commander
+			<< Choices.Support << Choices.Armour << Choices.Pz38t;
+	}
+}
+
+bool FRTSLobbyView::NetSerialize(FArchive& Archive, UPackageMap*, bool& bSuccess)
+{
+	Archive << Lobby << Revision << Present << Ready << bLocked;
+	RTSLobby::TransferName(Archive, HostName);
+	RTSLobby::TransferName(Archive, GuestName);
+	Archive << Setup.Shared.Map << Setup.Shared.Difficulty << Setup.Shared.Personality << Setup.Shared.EnemyPalette;
+	RTSLobby::TransferChoices(Archive, Setup.Host.Choices);
+	RTSLobby::TransferChoices(Archive, Setup.Guest.Choices);
+	bSuccess = not Archive.IsError() && Present <= 3 && (Ready & Present) == Ready
+		&& Setup.Shared.Legal() && Setup.Host.Choices.Legal() && Setup.Guest.Choices.Legal()
+		&& RTSLobby::LegalColours(Setup.Host.Choices.Palette, Setup.Guest.Choices.Palette, Setup.Shared.EnemyPalette);
+	return true;
+}
+
+bool FRTSLobbyView::operator==(const FRTSLobbyView& Other) const
+{
+	return Lobby == Other.Lobby && Revision == Other.Revision && Ready == Other.Ready
+		&& Present == Other.Present && bLocked == Other.bLocked && HostName == Other.HostName
+		&& GuestName == Other.GuestName && Setup.Shared == Other.Setup.Shared
+		&& Setup.Host.Choices == Other.Setup.Host.Choices && Setup.Guest.Choices == Other.Setup.Guest.Choices;
+}
+
+void FRTSLobbyView::Changed()
+{
+	++Revision;
+	Ready = 0;
+}
+
+void FRTSLobbyView::Occupy(const uint8 Seat, const FString& Name)
+{
+	if (Seat != RTSLobby::Host && Seat != RTSLobby::Guest)
+	{
+		return;
+	}
+	(Seat == RTSLobby::Host ? HostName : GuestName) = Name.IsEmpty() ? FString() : RTSLobby::CleanName(Name);
+	Present = Name.IsEmpty() ? Present & ~Seat : Present | Seat;
+	if (Name.IsEmpty() && Seat == RTSLobby::Guest)
+	{
+		Setup.Guest.Choices = FRTSCoopChoices();
+		auto& Available = Setup.Guest.Choices.Palette;
+		Available = RTSLobby::Guest;
+		while (Available == Setup.Host.Choices.Palette || Available == Setup.Shared.EnemyPalette)
+		{
+			++Available;
+		}
+	}
+	Changed();
+}
+
+FRTSLobbyRequest FRTSLobbyView::Request(const uint8 Seat, const ERTSLobbyAction Action) const
+{
+	FRTSLobbyRequest Result;
+	Result.Lobby = Lobby;
+	Result.Revision = Revision;
+	Result.Action = Action;
+	Result.Self = Setup.Row(Seat).Choices;
+	Result.Shared = Setup.Shared;
+	Result.bReady = (Ready & Seat) == 0;
+	return Result;
+}
+
+FString FRTSLobbyView::Apply(const uint8 Seat, const FRTSLobbyRequest& Input)
+{
+	if ((Seat != RTSLobby::Host && Seat != RTSLobby::Guest) || (Present & Seat) == 0)
+	{
+		return TEXT("Seat");
+	}
+	if (bLocked || Lobby != Input.Lobby || Revision != Input.Revision)
+	{
+		return bLocked ? TEXT("Locked") : TEXT("Stale");
+	}
+	if (Input.Action == ERTSLobbyAction::SetReady)
+	{
+		Ready = Input.bReady ? Ready | Seat : Ready & ~Seat;
+		return {};
+	}
+	if (Seat != RTSLobby::Host && Input.Action != ERTSLobbyAction::EditSelf)
+	{
+		return TEXT("HostOnly");
+	}
+	if (Input.Action == ERTSLobbyAction::Start)
+	{
+		if (Present != 3 || Ready != Present)
+		{
+			return TEXT("NotReady");
+		}
+		bLocked = true;
+		return {};
+	}
+	auto Next = Setup;
+	if (Input.Action == ERTSLobbyAction::EditShared)
+	{
+		Next.Shared = Input.Shared;
+	}
+	else if (Input.Action == ERTSLobbyAction::EditSelf)
+	{
+		(Seat == RTSLobby::Host ? Next.Host : Next.Guest).Choices = Input.Self;
+	}
+	else
+	{
+		return TEXT("Action");
+	}
+	if (not Next.Shared.Legal() || not Next.Row(Seat).Choices.Legal())
+	{
+		return TEXT("Catalogue");
+	}
+	if (not RTSLobby::LegalColours(Next.Host.Choices.Palette, Next.Guest.Choices.Palette, Next.Shared.EnemyPalette))
+	{
+		return TEXT("Colour");
+	}
+	if (not (Next.Shared == Setup.Shared && Next.Row(Seat).Choices == Setup.Row(Seat).Choices))
+	{
+		Setup = Next;
+		Changed();
+	}
+	return {};
+}
+
+void FRTSLobbyLock::Freeze(FRTSLobbyView& View)
+{
+	*this = FRTSLobbyLock();
+	Nonce = View.Setup.MatchNonce = FGuid::NewGuid();
+	View.Setup.ContentId = RTSLobby::Catalogue();
+	View.Setup.bEvents = not FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsOff"));
+	View.Setup.Seed = RTSLobby::Fixture() ? 1729u : Nonce.A;
+	Revision = View.Revision;
+	Hash = View.Setup.Hash();
+}
+
+void FRTSLobbyLock::Abort(FRTSLobbyView& View)
+{
+	*this = FRTSLobbyLock();
+	View.bLocked = false;
+	View.Setup.MatchNonce.Invalidate();
+	View.Changed();
+}
+
+bool FRTSLobbyLock::Matches(const FGuid Match, const uint32 Version) const
+{
+	return Nonce.IsValid() && Match == Nonce && Version == Revision;
+}
+
+bool FRTSLobbyLock::Ack(const uint8 Seat, const FString& Digest)
+{
+	if (not Nonce.IsValid() || (Seat != 1 && Seat != 2) || (Acks & Seat) || not Hash.Equals(Digest, ESearchCase::CaseSensitive))
+	{
+		return false;
+	}
+	Acks |= Seat;
+	if (Acks == 3)
+	{
+		HostGrant = FGuid::NewGuid();
+		GuestGrant = FGuid::NewGuid();
+	}
+	return true;
+}
+
+bool FRTSLobbyLock::Receipt(const uint8 Seat, const FGuid Grant)
+{
+	if (Acks != 3 || (Seat != 1 && Seat != 2) || (Receipts & Seat) || not Grant.IsValid()
+		|| Grant != (Seat == 1 ? HostGrant : GuestGrant))
+	{
+		return false;
+	}
+	Receipts |= Seat;
+	return true;
+}
+
+bool FRTSLobbyLock::Consume(const uint8 Seat, const FGuid Grant)
+{
+	auto& Expected = Seat == 1 ? HostGrant : GuestGrant;
+	if (Receipts != 3 || (Seat != 1 && Seat != 2) || not Grant.IsValid() || Grant != Expected)
+	{
+		return false;
+	}
+	Expected.Invalidate();
+	return true;
+}

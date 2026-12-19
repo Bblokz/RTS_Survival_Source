@@ -32,6 +32,11 @@ int32 FRTSPlayerStates::GetLocalPlayer(const UObject* WorldContextObject)
 	{
 		return RTSPlayers::HumanPlayer;
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* const Match = URTSPlayerStatesSubsystem::Match(WorldContextObject ? WorldContextObject->GetWorld() : nullptr);
+		return Match ? Match->Viewer() : RTSPlayers::HumanPlayer;
+	}
 	const UWorld* const World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
 	if (not FRTSNetRole::GetIsNetworkedMatch(World))
 	{
@@ -49,13 +54,45 @@ bool FRTSPlayerStates::IsLocalPlayer(const UObject* WorldContextObject, const in
 	return Player == GetLocalPlayer(WorldContextObject);
 }
 
+bool FRTSPlayerStates::CanControl(const ACPPController* Driver, const int32 Owner)
+{
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		return Owner == RTSPlayers::HumanPlayer;
+	}
+	const auto* const World = IsValid(Driver) ? Driver->GetWorld() : nullptr;
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(World);
+	return Slots && Slots->Controls(World->GetSubsystem<URTSPlayerStatesSubsystem>()->GetRegisteredSlot(Driver), Owner);
+}
+
+bool FRTSPlayerStates::CanLocalControl(const UObject* Context, const int32 Owner)
+{
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		return Owner == RTSPlayers::HumanPlayer;
+	}
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(IsValid(Context) ? Context->GetWorld() : nullptr);
+	return Slots && Slots->Controls(Slots->Viewer(), Owner);
+}
+
+ERTSFaction FRTSPlayerStates::FactionFor(const UObject* Context, const int32 Owner)
+{
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		return FRTS_Statics::GetPlayerFaction(Context);
+	}
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(IsValid(Context) ? Context->GetWorld() : nullptr);
+	const auto* const Seat = Slots ? Slots->Find(Owner) : nullptr;
+	return Seat ? Seat->Faction : ERTSFaction::NotInitialised;
+}
+
 bool FRTSPlayerStates::HasPlayerState(const UObject* WorldContextObject, const int32 Player)
 {
 	if (const URTSPlayerStatesSubsystem* SlotTable = RTSPlayerStatesPrivate::GetSlotTable(WorldContextObject))
 	{
 		return SlotTable->HasPlayerState(Player);
 	}
-	return FRTSPlayers::IsHumanPlayer(Player);
+	return not FRTSPlayers::HasMatchRoles() && Player == RTSPlayers::HumanPlayer;
 }
 
 ACPPController* FRTSPlayerStates::GetControllerOfPlayer(const UObject* WorldContextObject, const int32 Player)
@@ -65,7 +102,7 @@ ACPPController* FRTSPlayerStates::GetControllerOfPlayer(const UObject* WorldCont
 		return SlotTable->GetControllerOfPlayer(Player);
 	}
 	// A world without the slot table: only player 1 has state, held by the first player controller.
-	return FRTSPlayers::IsHumanPlayer(Player) ? FRTS_Statics::GetRTSController(WorldContextObject) : nullptr;
+	return not FRTSPlayers::HasMatchRoles() && Player == RTSPlayers::HumanPlayer ? FRTS_Statics::GetRTSController(WorldContextObject) : nullptr;
 }
 
 UPlayerResourceManager* FRTSPlayerStates::GetResourceManagerOfPlayer(const UObject* WorldContextObject,

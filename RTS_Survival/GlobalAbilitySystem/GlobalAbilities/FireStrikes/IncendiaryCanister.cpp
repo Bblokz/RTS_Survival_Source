@@ -109,7 +109,7 @@ void AIncendiaryCanister::DealImpactDamage()
 	// The burst hits the units of the players hostile to the caller; a canister without an owner keeps hitting for
 	// the AI side, as it did when there were two sides.
 	const int32 BurstPlayer = FRTSPlayers::IsNeutralOwner(M_OwningPlayer)
-		                          ? RTSPlayers::FirstAIPlayer
+		                          ? FRTSPlayers::EnemySeat()
 		                          : M_OwningPlayer;
 	const FRTSGroundFireSettings& Burn = M_Settings.GroundFire;
 	FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(

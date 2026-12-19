@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSHostVisibilitySubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -107,6 +108,10 @@ bool URTSHostVisibilitySubsystem::GetIsRequestedOnCommandLine()
 
 void URTSHostVisibilitySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	// A second person turns the grid on later, from where that player registers
 	// (URTSPlayerStatesSubsystem::RegisterPlayerController calls SetIsHumanPlayer).

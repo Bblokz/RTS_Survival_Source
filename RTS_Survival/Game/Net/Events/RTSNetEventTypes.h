@@ -129,6 +129,8 @@ struct FRTSNetEvent
 	uint8 Generation = 0;
 	uint8 Size = 0;
 	uint8 Body[Capacity] = {};
+	// Host staging only. Zero is a real capture time during release.
+	bool bCapturedAtStart = false;
 
 	ERTSNetPriority Priority() const;
 	// Zero means unbounded, including every Death.

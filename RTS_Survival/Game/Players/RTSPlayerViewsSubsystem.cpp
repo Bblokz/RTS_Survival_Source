@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSPlayerViewsSubsystem.h"
+#include "RTSPlayerStatesSubsystem.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -47,7 +48,8 @@ const FRTSPlayerViewList& URTSPlayerViewsSubsystem::RefreshAndGetLocalView(const
 
 bool URTSPlayerViewsSubsystem::FillLocalView(const ACPPController* LocalViewer)
 {
-	if (not LocalViewer || not LocalViewer->PlayerCameraManager)
+	if ((FRTSPlayers::HasMatchRoles() && (not IsValid(LocalViewer) || not LocalViewer->IsLocalController()
+		|| LocalViewer->GetWorld() != GetWorld())) || not LocalViewer || not LocalViewer->PlayerCameraManager)
 	{
 		M_PlayerViews.NumViews = 0;
 		return false;
@@ -70,6 +72,16 @@ bool URTSPlayerViewsSubsystem::FillLocalView(const ACPPController* LocalViewer)
 
 int32 URTSPlayerViewsSubsystem::AddRemotePlayerView(const FRTSPlayerView& View)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* const Slots = URTSPlayerStatesSubsystem::Match(GetWorld());
+		if (not Slots)
+		{
+			return RTSPlayers::NeutralOwner;
+		}
+		const int32 Remote = Slots->Viewer() == FRTSMatchSlots::Host ? FRTSMatchSlots::Guest : FRTSMatchSlots::Host;
+		return not bM_HasRemoteView[Remote] && SetRemotePlayerView(Remote, View) ? Remote : RTSPlayers::NeutralOwner;
+	}
 	// The first player's place is the local viewer's own.
 	for (int32 Player = RTSPlayers::FirstAIPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
@@ -84,6 +96,14 @@ int32 URTSPlayerViewsSubsystem::AddRemotePlayerView(const FRTSPlayerView& View)
 
 bool URTSPlayerViewsSubsystem::SetRemotePlayerView(const int32 Player, const FRTSPlayerView& View)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* const Slots = URTSPlayerStatesSubsystem::Match(GetWorld());
+		if (not Slots || Slots->Viewer() == Player || not FRTSPlayers::IsHumanPlayer(Player, FRTSMatchSlots::Roles))
+		{
+			return false;
+		}
+	}
 	if (not FRTSPlayers::IsValidPlayer(Player))
 	{
 		return false;

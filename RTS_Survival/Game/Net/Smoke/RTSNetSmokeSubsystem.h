@@ -21,7 +21,7 @@ namespace RTSNetSmoke
 
 enum class ERTSNetSmokeStage : uint8
 {
-	// Host: the map is up as a listen server and the match runs. Client: the host's map is loaded.
+	// Host: the listen server accepts admission. Client: the host's map is loaded.
 	WaitingForMap,
 	// Host only: the launch script was told to start the client.
 	WaitingForClient,
@@ -35,7 +35,7 @@ enum class ERTSNetSmokeStage : uint8
  * both log once a second what their world holds, so the two logs show as numbers what the client has, lacks and
  * gets wrong. Started by Source/Tools/Multiplayer/run_net_smoke.ps1 with -NetSmokeHost on the host and
  * -NetSmokeClient on the client; without one of the two switches the subsystem is not created.
- * The host starts the match, logs HOST_LISTENING, waits for the client and then logs DIGEST, COUNT and UNIT lines
+ * The host logs HOST_LISTENING, waits for barrier release and then logs DIGEST, COUNT and UNIT lines
  * every second. The client does the same from the moment it is in the host's map, counts the errors, warnings and
  * failed ensures of its log, and checks that it holds no AI controller, has no navigation and gets no target
  * (CHECK lines). A few seconds into the run the host starts a training item, and the client tries
@@ -60,6 +60,7 @@ public:
 	virtual bool IsTickableWhenPaused() const override { return true; }
 
 private:
+	friend struct FRTSStartSmoke;
 	// ---- Bookkeeping ----
 	void Check(const bool bCondition, const FString& Description, const FString& Details = FString());
 	void LogNote(const FString& Text) const;

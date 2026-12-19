@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "AddOnArmorPanelAudioSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Components/AudioComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -55,6 +56,10 @@ bool UAddOnArmorPanelAudioSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 void UAddOnArmorPanelAudioSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	LoadSounds();
 	SpawnPool(InWorld);

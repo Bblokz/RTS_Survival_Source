@@ -1,8 +1,13 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FRTS_TeamColor.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 
 #include "Components/ChildActorComponent.h"
+#include "Components/MeshComponent.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -19,6 +24,11 @@ namespace TeamColorConstants
 
 void FRTS_TeamColor::ApplyPlayerTeamColorToActor(AActor* Actor)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		RefreshPlayerTeamColorOnActor(Actor);
+		return;
+	}
 	if (not IsValid(Actor) || not GetIsOwnedByPlayer(Actor))
 	{
 		return;
@@ -38,6 +48,11 @@ void FRTS_TeamColor::RefreshPlayerTeamColorOnActor(AActor* Actor)
 	{
 		return;
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		RefreshTeamColorForOwningPlayer(Actor, ResolveOwner(Actor));
+		return;
+	}
 	const FLinearColor TeamColor = GetIsOwnedByPlayer(Actor) ? GetPlayerTeamColor(Actor) : FLinearColor::Transparent;
 	SetTeamColorOnActorAndChildren(Actor, TeamColor);
 }
@@ -48,6 +63,14 @@ void FRTS_TeamColor::RefreshTeamColorForOwningPlayer(AActor* Actor, const int32 
 	{
 		return;
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (const auto* const Slots = URTSPlayerStatesSubsystem::Match(Actor->GetWorld()))
+		{
+			PaintMatchActor(*Actor, Slots->Paint(OwningPlayer));
+		}
+		return;
+	}
 	const bool bIsPlayerOwned = OwningPlayer == TeamColorConstants::PlayerIndex;
 	const FLinearColor TeamColor = bIsPlayerOwned ? GetPlayerTeamColor(Actor) : FLinearColor::Transparent;
 	SetTeamColorOnActorAndChildren(Actor, TeamColor);
@@ -55,6 +78,10 @@ void FRTS_TeamColor::RefreshTeamColorForOwningPlayer(AActor* Actor, const int32 
 
 void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldContextObject)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return;
+	}
 	UWorld* const World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
 	if (not IsValid(World))
 	{
@@ -90,6 +117,11 @@ void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldCon
 
 FLinearColor FRTS_TeamColor::GetPlayerTeamColor(const UObject* WorldContextObject)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* const Slots = URTSPlayerStatesSubsystem::Match(WorldContextObject ? WorldContextObject->GetWorld() : nullptr);
+		return Slots ? Slots->Paint(Slots->Viewer()) : FLinearColor::Transparent;
+	}
 	const URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);
 	if (not IsValid(GameInstance))
 	{
@@ -114,7 +146,7 @@ void FRTS_TeamColor::SetTeamColorOnActorAndChildren(const AActor* TargetActor, c
 			continue;
 		}
 		// Turrets are child actors; recursion also reaches child actors nested in those.
-		const UChildActorComponent* const ChildActorComponent = Cast<UChildActorComponent>(EachComponent);
+		UChildActorComponent* const ChildActorComponent = Cast<UChildActorComponent>(EachComponent);
 		if (IsValid(ChildActorComponent))
 		{
 			SetTeamColorOnActorAndChildren(ChildActorComponent->GetChildActor(), TeamColor);
@@ -126,4 +158,123 @@ bool FRTS_TeamColor::GetIsOwnedByPlayer(const AActor* Actor)
 {
 	const URTSComponent* const RTSComponent = Actor->FindComponentByClass<URTSComponent>();
 	return IsValid(RTSComponent) && RTSComponent->GetOwningPlayer() == TeamColorConstants::PlayerIndex;
+}
+
+int32 FRTS_TeamColor::ResolveOwner(const AActor* Actor)
+{
+	if (not IsValid(Actor))
+	{
+		return INDEX_NONE;
+	}
+	if (const auto* const Point = Cast<ASupplyPoint>(Actor))
+	{
+		return Point->GetOwningPlayer();
+	}
+	// Native health objects only cache their component after initialization.
+	if (const auto* const Component = Actor->FindComponentByClass<URTSComponent>())
+	{
+		return Component->GetOwningPlayer();
+	}
+	constexpr int32 MaxAttachmentDepth = 4;
+	const AActor* Parent = Actor;
+	for (int32 Depth = 0; Depth < MaxAttachmentDepth; ++Depth)
+	{
+		const AActor* const ChildParent = Parent->GetParentActor();
+		Parent = ChildParent ? ChildParent : Parent->GetAttachParentActor();
+		if (not IsValid(Parent))
+		{
+			break;
+		}
+		if (const auto* const Point = Cast<ASupplyPoint>(Parent))
+		{
+			return Point->GetOwningPlayer();
+		}
+		if (const auto* const Component = Parent->FindComponentByClass<URTSComponent>())
+		{
+			return Component->GetOwningPlayer();
+		}
+	}
+	return INDEX_NONE;
+}
+
+FLinearColor FRTS_TeamColor::IconForActor(const AActor* Actor, const FLinearColor& Default)
+{
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(IsValid(Actor) ? Actor->GetWorld() : nullptr);
+	const int32 Owner = Slots ? ResolveOwner(Actor) : INDEX_NONE;
+	return Owner == INDEX_NONE ? Default : Slots->Icon(Owner);
+}
+
+void FRTS_TeamColor::RefreshMatchPrimitive(UActorComponent* Component)
+{
+	if (not IsInGameThread() || not IsValid(Component))
+	{
+		return;
+	}
+	auto* const Primitive = Cast<UMeshComponent>(Component);
+	if (not Primitive)
+	{
+		return;
+	}
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(Primitive->GetWorld());
+	const int32 Owner = Slots ? ResolveOwner(Primitive->GetOwner()) : INDEX_NONE;
+	if (Owner == INDEX_NONE)
+	{
+		return;
+	}
+	const FLinearColor Color = Slots->Paint(Owner);
+	Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, FVector4(Color.R, Color.G, Color.B, Color.A));
+}
+
+void FRTS_TeamColor::RefreshMatchChild(AActor* Child)
+{
+	if (not IsValid(Child) || not FRTSPlayers::HasMatchRoles())
+	{
+		return;
+	}
+	WatchCapture(*Child);
+	if (auto* const Parent = Child->GetParentComponent())
+	{
+		// UE broadcasts spawn before a child finishes its construction script.
+		Parent->OnChildActorCreated().AddWeakLambda(Child, [](AActor* Created)
+		{
+			RefreshPlayerTeamColorOnActor(Created);
+		});
+	}
+}
+
+void FRTS_TeamColor::WatchCapture(AActor& Actor)
+{
+	auto* const Point = Cast<ASupplyPoint>(&Actor);
+	auto* const World = Actor.GetWorld();
+	if (not Point || not URTSPlayerStatesSubsystem::Match(World))
+	{
+		return;
+	}
+	auto* const Table = World->GetSubsystem<URTSPlayerStatesSubsystem>();
+	if (Point->OnSupplyPointOwnerChanged.IsBoundToObject(Table))
+	{
+		return;
+	}
+	Point->OnSupplyPointOwnerChanged.AddWeakLambda(Table, [](ASupplyPoint* Changed, uint8)
+	{
+		if (IsValid(Changed) && URTSPlayerStatesSubsystem::Match(Changed->GetWorld()))
+		{
+			RefreshTeamColorForOwningPlayer(Changed, Changed->GetOwningPlayer());
+		}
+	});
+	RefreshTeamColorForOwningPlayer(Point, Point->GetOwningPlayer());
+}
+
+void FRTS_TeamColor::PaintMatchActor(AActor& Actor, const FLinearColor& Paint)
+{
+	SetTeamColorOnActorAndChildren(&Actor, Paint);
+	TArray<AActor*> Attached;
+	Actor.GetAttachedActors(Attached);
+	for (const AActor* const Attachment : Attached)
+	{
+		if (IsValid(Attachment) && Attachment->IsA<AInfantryWeaponMaster>())
+		{
+			SetTeamColorOnActorAndChildren(Attachment, Paint);
+		}
+	}
 }

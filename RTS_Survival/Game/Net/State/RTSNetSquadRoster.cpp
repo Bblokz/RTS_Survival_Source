@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetSquadRoster.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 
 #include "Containers/StringConv.h"
 
@@ -87,7 +88,7 @@ namespace RTSNetSquadRosterPrivate
 	{
 		OutSquad.bHasIdentity = true;
 		OutSquad.Key.bIsMapName = bKeyIsMapName;
-		if (not Reader.TryReadByte(OutSquad.OwningPlayer))
+		if (not Reader.TryReadByte(OutSquad.OwningPlayer) || not FRTSMatchSlots::ValidWireOwner(OutSquad.OwningPlayer))
 		{
 			return false;
 		}

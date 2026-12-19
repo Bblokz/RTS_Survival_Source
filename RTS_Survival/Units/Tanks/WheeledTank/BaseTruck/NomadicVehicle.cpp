@@ -653,7 +653,7 @@ void ANomadicVehicle::PostInitializeComponents()
 void ANomadicVehicle::SetupMountCollision(UMeshComponent* MountMesh)
 {
 	// Without an RTS component the mount is set up as that of the first AI player, as it always was.
-	int32 OwningPlayer = RTSPlayers::FirstAIPlayer;
+	int32 OwningPlayer = FRTSPlayers::EnemySeat();
 	if (GetIsValidRTSComponent())
 	{
 		OwningPlayer = RTSComponent->GetOwningPlayer();

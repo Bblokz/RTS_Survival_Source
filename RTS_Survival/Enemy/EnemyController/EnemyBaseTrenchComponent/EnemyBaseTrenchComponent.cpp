@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "EnemyBaseTrenchComponent.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/OverlapResult.h"
@@ -163,7 +163,7 @@ int32 UEnemyBaseTrenchComponent::GetControlledPlayer() const
 	const AEnemyController* EnemyController = Cast<AEnemyController>(GetOwner());
 	if (not IsValid(EnemyController))
 	{
-		return RTSPlayers::FirstAIPlayer;
+		return FRTSMatchSlots::FirstEnemy();
 	}
 	return EnemyController->GetControlledPlayer();
 }

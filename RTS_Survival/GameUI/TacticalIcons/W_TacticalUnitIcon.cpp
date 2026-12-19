@@ -1,6 +1,8 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "W_TacticalUnitIcon.h"
+#include "RTS_Survival/GameUI/MiniMap/RTSMinimapIconHelpers.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Image.h"
@@ -69,6 +71,40 @@ void UW_TacticalUnitIcon::BuildWidgetTree()
 	ApplySettings();
 }
 
+void UW_TacticalUnitIcon::BindMatchUnit(URTSComponent* Unit)
+{
+	if (auto* const Previous = M_ColourSource.Get())
+	{
+		Previous->OnOwningPlayerChanged.Remove(M_OwnerChange);
+	}
+	M_ColourSource.Reset();
+	if (IsValid(Unit) && Unit->GetWorld() == GetWorld() && FRTSPlayers::HasMatchRoles())
+	{
+		M_ColourSource = Unit;
+		M_OwnerChange = Unit->OnOwningPlayerChanged.AddWeakLambda(this, [this](uint8, uint8)
+		{
+			ApplySettings();
+		});
+	}
+	ApplySettings();
+}
+
+bool UW_TacticalUnitIcon::HasMatchLight(const FLinearColor& Expected) const
+{
+	return GetIsValidGlassMaterialInstance()
+		&& M_GlassMaterialInstance->K2_GetVectorParameterValue(TacticalUnitIconConstants::LightColorParameter).Equals(Expected);
+}
+
+FLinearColor UW_TacticalUnitIcon::ResolveLight() const
+{
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		return M_Settings.LightColor;
+	}
+	const auto* const Source = M_ColourSource.Get();
+	return Source ? FRTSMinimapIconHelpers::OwnerTint(Source->GetOwner(), M_Settings.LightColor) : M_Settings.LightColor;
+}
+
 void UW_TacticalUnitIcon::ApplySettings()
 {
 	if (not IsValid(M_Settings.IconTexture))
@@ -82,7 +118,7 @@ void UW_TacticalUnitIcon::ApplySettings()
 	}
 	M_GlassMaterialInstance->SetTextureParameterValue(TacticalUnitIconConstants::IconParameter, M_Settings.IconTexture);
 	M_GlassMaterialInstance->SetVectorParameterValue(TacticalUnitIconConstants::LightColorParameter,
-	                                                 M_Settings.LightColor);
+	                                                 ResolveLight());
 	M_GlassImage->SetBrushFromMaterial(M_GlassMaterialInstance);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 }
@@ -99,7 +135,7 @@ void UW_TacticalUnitIcon::ApplyIconSize() const
 
 bool UW_TacticalUnitIcon::EnsureGlassMaterialInstance()
 {
-	if (IsValid(M_GlassMaterialInstance))
+	if (M_GlassMaterialInstance && GetIsValidGlassMaterialInstance())
 	{
 		return true;
 	}
@@ -112,7 +148,18 @@ bool UW_TacticalUnitIcon::EnsureGlassMaterialInstance()
 		return false;
 	}
 	M_GlassMaterialInstance = UMaterialInstanceDynamic::Create(GlassMaterial, this);
-	return IsValid(M_GlassMaterialInstance);
+	return GetIsValidGlassMaterialInstance();
+}
+
+bool UW_TacticalUnitIcon::GetIsValidGlassMaterialInstance() const
+{
+	if (IsValid(M_GlassMaterialInstance))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_GlassMaterialInstance", "GetIsValidGlassMaterialInstance", this);
+	return false;
 }
 
 bool UW_TacticalUnitIcon::GetIsValidGlassImage() const

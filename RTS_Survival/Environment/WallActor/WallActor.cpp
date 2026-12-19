@@ -107,7 +107,7 @@ bool AWallActor::GetIsDamageFromOwnSide(const AActor* const DamageCauser, const 
 	// The wall only takes damage from players that fight its owner. A neutral damage source keeps counting as the
 	// AI side and an unowned wall can only be damaged by the human, as both did when there were two sides.
 	const int32 AttackerOrAISide = FRTSPlayers::IsNeutralOwner(AttackingPlayer)
-		                               ? RTSPlayers::FirstAIPlayer
+		                               ? FRTSPlayers::EnemySeat()
 		                               : static_cast<int32>(AttackingPlayer);
 	return not FRTSPlayers::CanPlayerDamageOwner(AttackerOrAISide, RTSComponent->GetOwningPlayer());
 }

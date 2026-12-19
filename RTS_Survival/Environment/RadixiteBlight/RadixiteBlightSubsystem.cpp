@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RadixiteBlightSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
@@ -168,6 +169,10 @@ void URadixiteBlightSubsystem::Deinitialize()
 
 void URadixiteBlightSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	Refresh();
 }

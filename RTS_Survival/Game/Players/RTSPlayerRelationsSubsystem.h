@@ -29,7 +29,7 @@ class URTSPlayerRelationsLibrary : public UBlueprintFunctionLibrary
 	GENERATED_BODY()
 
 public:
-	/** The human is player 1; all other players are AI. */
+	/** Co-op uses the frozen human seats. Solo keeps player 1. */
 	UFUNCTION(BlueprintPure, Category = "RTS|Players")
 	static bool IsHumanPlayer(int32 Player);
 

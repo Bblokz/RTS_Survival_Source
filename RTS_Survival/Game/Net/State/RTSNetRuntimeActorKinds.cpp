@@ -217,7 +217,7 @@ namespace RTSNetRuntimeActorKindsPrivate
 	void SetOwner(AActor& Copy, const uint8 OwningPlayer)
 	{
 		URTSComponent* const RTSComponent = Copy.FindComponentByClass<URTSComponent>();
-		if (IsValid(RTSComponent) && OwningPlayer != 0 && RTSComponent->GetOwningPlayer() != OwningPlayer)
+		if (IsValid(RTSComponent) && (OwningPlayer != 0 || FRTSPlayers::HasMatchRoles()) && RTSComponent->GetOwningPlayer() != OwningPlayer)
 		{
 			RTSComponent->SetOwningPlayerRuntime(OwningPlayer);
 		}

@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "PlayerStartGameControl.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
@@ -24,6 +25,10 @@ void UPlayerStartGameControl::InitPlayerStartGameControl(ACPPController* PlayerC
 void UPlayerStartGameControl::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld()))
+	{
+		return;
+	}
 	BeginPlay_InitStartGameFlow();
 }
 

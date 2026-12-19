@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
@@ -56,7 +57,7 @@ void ARTSNetStateChannel::BeginPlay_InitEvents()
 	{
 		auto* const Slots = GetWorld()->GetSubsystem<URTSPlayerStatesSubsystem>();
 		auto* const Guest = Cast<ACPPController>(GetOwner());
-		if (Slots && Guest && Slots->GetRegisteredSlot(Guest) == INDEX_NONE)
+		if (not FRTSPlayers::HasMatchRoles() && Slots && Guest && Slots->GetRegisteredSlot(Guest) == INDEX_NONE)
 		{
 			Slots->RegisterPlayerController(RTSLocalViewer::Guest, Guest);
 		}
@@ -136,6 +137,7 @@ void ARTSNetStateChannel::CollectEvent(FRTSNetEvent Event, const AActor* Actor, 
 	}
 	Event.Generation = FRTSNetRosterGeneration::ToWire(M_HostSquads.GetRoster().GetGeneration());
 	// Hooks after this frame's channel tick already know the stamp. Earlier hooks are stamped by RunEventPasses.
+	Event.bCapturedAtStart = bM_ControlReady && not GetWorld()->HasBegunPlay();
 	Event.StampMs = M_LastEventFrame == GFrameCounter ? M_EventFrame.StampMs : 0;
 	if (Event.Type == ERTSNetEventType::Death && Event.Address.Id && FRTSNetEventWire::Valid(Event))
 	{
@@ -299,7 +301,7 @@ void ARTSNetStateChannel::StageCollected()
 	int32 Keep = 0;
 	for (FRTSNetEvent& Event : M_Collected)
 	{
-		Event.StampMs = Event.StampMs ? Event.StampMs : M_EventFrame.StampMs;
+		Event.StampMs = Event.bCapturedAtStart || Event.StampMs ? Event.StampMs : M_EventFrame.StampMs;
 		if (Event.IsAssured() && M_EventSender.Waiting() >= FRTSNetEventSender::MaxWaiting
 			&& not bM_WaitsForEventReset)
 		{

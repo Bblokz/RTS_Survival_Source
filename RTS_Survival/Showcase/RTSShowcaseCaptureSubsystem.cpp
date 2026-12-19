@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
 #include "RTSShowcaseCaptureSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "CanvasTypes.h"
 #include "ContentStreaming.h"
@@ -289,7 +290,6 @@ namespace
 		Settings.M_WarmupSeconds = 0.0;
 		Subsystem->RequestShots(Arguments.Num() > 0 ? Arguments[0] : FString(RTSShowcaseConstants::AllFilter), Settings);
 	}
-
 	void RunShowcaseListCommand(const TArray<FString>& Arguments, UWorld* World)
 	{
 		const URTSShowcaseCaptureSubsystem* const Subsystem = IsValid(World)
@@ -300,20 +300,17 @@ namespace
 			Subsystem->LogCameras();
 		}
 	}
-
 #if RTS_WITH_MAP_TESTS
 	FAutoConsoleCommandWithWorldAndArgs GShowcaseShotCommand(
 		TEXT("RTS.Showcase.Shot"),
 		TEXT("Renders showcase camera presets to Saved/Showcase. Args: <all|stage|shot|wildcard> [resolution scale]."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunShowcaseShotCommand));
-
 	FAutoConsoleCommandWithWorldAndArgs GShowcaseListCommand(
 		TEXT("RTS.Showcase.List"),
 		TEXT("Logs every showcase camera preset of the current map."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunShowcaseListCommand));
 #endif
 }
-
 bool URTSShowcaseCaptureSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 #if RTS_WITH_MAP_TESTS
@@ -323,9 +320,12 @@ bool URTSShowcaseCaptureSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	return false;
 #endif
 }
-
 void URTSShowcaseCaptureSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	SpawnMarkedUnits(InWorld);
 	RecordPlacedPawns(InWorld);

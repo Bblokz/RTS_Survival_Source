@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "Components/MeshComponent.h"
@@ -87,7 +88,7 @@ void ASupplyPoint::BeginPlay_FindFlag()
 }
 void ASupplyPoint::BeginPlay_ApplyInitialOwner()
 {
-	const uint8 InitialOwner = SupplyPointSettings.InitialOwningPlayer;
+	const uint8 InitialOwner = FRTSPlayers::AuthoredSupplyOwner(SupplyPointSettings.InitialOwningPlayer);
 	ApplyFlagFaction();
 	UpdateHolderParts();
 	if (InitialOwner == SupplyPointConstants::NeutralOwner)
@@ -231,7 +232,7 @@ void ASupplyPoint::UpdateCapture()
 	uint8 SinglePlayerPresent = SupplyPointConstants::NeutralOwner;
 	const bool bIsContested = FindPlayersInCaptureRadius(SinglePlayerPresent);
 	const bool bIsEnemyAlone = SinglePlayerPresent != SupplyPointConstants::NeutralOwner
-		and SinglePlayerPresent != SupplyPointConstants::PlayerOwner;
+		and not FRTSPlayers::IsHumanPlayer(SinglePlayerPresent);
 	// Both sides in the radius, or an enemy that may not capture: the flag stays where it is.
 	const bool bIsStalled = bIsContested or (bIsEnemyAlone and not SupplyPointSettings.bEnemyCanCapture);
 	if (not bIsStalled)
@@ -469,7 +470,7 @@ void ASupplyPoint::UpdateFlagVisuals(const float DeltaSeconds)
 }
 EMinimapIconType ASupplyPoint::GetMiniMapIconOfHolder() const
 {
-	if (M_CaptureState.OwningPlayer != SupplyPointConstants::PlayerOwner)
+	if (not FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer))
 	{
 		if (const EMinimapIconType* EnemyIcon = EnemyMiniMapIcons.Find(SupplyPointSettings.EnemyDirector))
 		{
@@ -482,7 +483,7 @@ EMinimapIconType ASupplyPoint::GetMiniMapIconOfHolder() const
 		default: return EMinimapIconType::SupplyFlag_DirectorOfShield;
 		}
 	}
-	const ERTSFaction PlayerFaction = FRTS_Statics::GetPlayerFaction(this);
+	const ERTSFaction PlayerFaction = FRTSPlayerStates::FactionFor(this, M_CaptureState.OwningPlayer);
 	if (const EMinimapIconType* PlayerIcon = PlayerMiniMapIcons.Find(PlayerFaction))
 	{
 		return *PlayerIcon;
@@ -514,10 +515,9 @@ void ASupplyPoint::ApplyFlagFaction() const
 	}
 	// The flag on the pole belongs to whoever the capture progress belongs to; game flags pick their faction by
 	// material, like the flag pole attachment of the vehicles.
-	const bool bIsPlayerFlag = FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer);
+	const bool bIsPlayerFlag = FRTSPlayers::IsHumanPlayer(M_CaptureState.ProgressPlayer);
 	const TObjectPtr<UMaterialInterface>* FlagMaterial = bIsPlayerFlag
-		                                                     ? PlayerFlagMaterials.Find(
-			                                                     FRTS_Statics::GetPlayerFaction(this))
+		                                                     ? PlayerFlagMaterials.Find(FRTSPlayerStates::FactionFor(this, M_CaptureState.ProgressPlayer))
 		                                                     : EnemyFlagMaterials.Find(SupplyPointSettings.EnemyDirector);
 	if (FlagMaterial == nullptr or not IsValid(*FlagMaterial))
 	{
@@ -527,7 +527,7 @@ void ASupplyPoint::ApplyFlagFaction() const
 }
 void ASupplyPoint::UpdateHolderParts() const
 {
-	const bool bIsPlayerHeld = M_CaptureState.OwningPlayer == SupplyPointConstants::PlayerOwner;
+	const bool bIsPlayerHeld = FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer);
 	TInlineComponentArray<USceneComponent*> SceneComponents(this);
 	for (USceneComponent* SceneComponent : SceneComponents)
 	{

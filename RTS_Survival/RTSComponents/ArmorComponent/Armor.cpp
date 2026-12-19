@@ -50,7 +50,7 @@ void UArmor::BeginPlay()
 				"\n Owner of component: " + MyOwner->GetName() + " does not have a RTS component."
 				"function: UArmor::BeginPlay()"
 				"\n Setting up collision as enemy armor part by default...");
-			FRTS_CollisionSetup::SetupArmorMeshCollision(this, RTSPlayers::FirstAIPlayer);
+			FRTS_CollisionSetup::SetupArmorMeshCollision(this, FRTSPlayers::EnemySeat());
 		}
 	}
 }

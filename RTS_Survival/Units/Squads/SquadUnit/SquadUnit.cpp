@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
@@ -3315,7 +3316,6 @@ void ASquadUnit::PostInitializeComp_InitMedicComponent()
 		M_MedicComponent->SetSquadOwner(this);
 	}
 }
-
 #if RTS_WITH_MAP_TESTS
 UMedicComponent* ASquadUnit::Debug_AddMedicComponent()
 {
@@ -3329,7 +3329,6 @@ UMedicComponent* ASquadUnit::Debug_AddMedicComponent()
 	return M_MedicComponent;
 }
 #endif
-
 bool ASquadUnit::GetIsSquadInsideCargo() const
 {
 	// Silent: asked about every soldier a medic considers, and a unit without a squad is in no vehicle.
@@ -3340,7 +3339,6 @@ bool ASquadUnit::GetIsSquadInsideCargo() const
 	const UCargoSquad* CargoSquad = M_SquadController->FindComponentByClass<UCargoSquad>();
 	return IsValid(CargoSquad) && CargoSquad->GetIsInsideCargo();
 }
-
 void ASquadUnit::PostInitializeComp_InitSecondaryWeapon()
 {
 	if (IsValid(M_SecondaryWeapon))
@@ -3350,7 +3348,6 @@ void ASquadUnit::PostInitializeComp_InitSecondaryWeapon()
 	}
 	RTSFunctionLibrary::ReportNullErrorComponent(this, "M_SecondaryWeapon", "ASquadUnit::PostInitializeComponents");
 }
-
 void ASquadUnit::PostInitializeComp_SetupInfantryCapsuleCollision() const
 {
 	const URTSComponent* MyRTSComponent = FindComponentByClass<URTSComponent>();
@@ -3363,9 +3360,12 @@ void ASquadUnit::PostInitializeComp_SetupInfantryCapsuleCollision() const
 		"\n Owner of component: " + GetName() + " does not have a RTS component."
 		"function: ASquadUnit::PostInitializeComponents()");
 }
-
 void ASquadUnit::PostInitializeComp_SetupAISquadUnit()
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this, &ASquadUnit::PostInitializeComp_SetupAISquadUnit))
+	{
+		return;
+	}
 	AAIController* AIController = Cast<AAIController>(GetController());
 	M_AISquadUnit = Cast<AAISquadUnit>(AIController);
 	if (!IsValid(M_AISquadUnit))

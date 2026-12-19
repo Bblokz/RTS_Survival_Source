@@ -5,13 +5,16 @@
 #include "CoreMinimal.h"
 #include "UObject/ObjectKey.h"
 
-/** @brief Freeze startup identities once seeded actors exist so removal cannot change a later address. */
+struct FActorSpawnParameters;
+
+/** @brief Reserve startup identities before release so seeded spawns and removals cannot change later addresses. */
 struct FRTSNetMapIds
 {
 	static FRTSNetMapIds* Get(const UWorld* World);
 	static uint32 Find(const AActor& Actor);
 	static AActor* Resolve(UWorld& World, uint32 Id);
 	static uint32 SortAndHash(TArray<FString>& Keys);
+	static bool GetProxyPlan(const AActor& Proxy, FSoftObjectPath& Path);
 	static void WatchProxy(AActor& Proxy);
 	static void NoteProxyChild(const AActor& Proxy, AActor& Child);
 	// Capture spawn identities before the initial channel arrives, but only use them after negotiation.
@@ -24,6 +27,20 @@ struct FRTSNetMapIds
 	double StartedAt = 0.;
 	void Start(UWorld& World);
 	void Finish(UWorld& World);
+	/** @brief Reserve generated identities before seeded gameplay can change the world.
+	 * @param World Loaded match world.
+	 * @param Seed Authored landscape seed.
+	 * @param Keys Canonical keys for the setup digest.
+	 * @return First ambiguous or incomplete placement, empty on success.
+	 */
+	FString Freeze(UWorld& World, int32 Seed, TArray<FString>& Keys);
+	/** @brief Bind before a child can raise gameplay events.
+	 * @param Params Spawn parameters consumed synchronously by the world.
+	 * @param Parent Placed proxy or spline.
+	 * @param Ordinal Authored point index or zero for a proxy.
+	 */
+	static void PrepareChild(FActorSpawnParameters& Params, const AActor& Parent, int32 Ordinal);
+	bool BindingsComplete() const { return M_Expected.IsEmpty() && not bRejected; }
 	void StopWatching();
 	int32 Count = INDEX_NONE;
 	uint32 Checksum = 0;
@@ -31,6 +48,7 @@ struct FRTSNetMapIds
 	TArray<uint32> PollIds;
 private:
 	friend struct FRTSNetSmokeFight;
+	friend class FRTSStartInventoryTest;
 	friend class FRTSNetReviewWorldTest;
 	TMap<FObjectKey, uint32> M_Ids;
 	TMap<FObjectKey, FString> M_ProxyNames;
@@ -44,4 +62,16 @@ private:
 	TMap<FObjectKey, FString> M_SplineKeys;
 	static void NoteSplineChild(AActor* Actor);
 	void Build(UWorld& World);
+	void Publish(const TMap<FString, AActor*>& ByName, bool bHost);
+	/** @brief Keep ordinals independent of spawn success and actor naming.
+	 * @param ByName Pending table before sorting.
+	 * @param Parent Stable level and actor key.
+	 * @param Child Selected class or an empty proxy.
+	 * @param Points Authored placement count.
+	 * @return False for duplicate keys.
+	 */
+	bool ReserveChildren(TMap<FString, AActor*>& ByName, const FString& Parent, UClass* Child, int32 Points);
+	bool bM_Frozen = false;
+	TMap<FString, FString> M_Expected;
+	TMap<FObjectKey, FSoftObjectPath> M_ProxyPlans;
 };

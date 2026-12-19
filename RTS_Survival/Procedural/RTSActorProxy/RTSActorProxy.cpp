@@ -2,6 +2,7 @@
 
 
 #include "RTSActorProxy.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
@@ -25,6 +26,12 @@ void ARTSActorProxy::BeginPlay()
 	Super::BeginPlay();
 	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
+		FSoftObjectPath Planned;
+		if (FRTSNetMapIds::GetProxyPlan(*this, Planned))
+		{
+			SpawnPlannedOption(Planned);
+			return;
+		}
 		FRTSNetMapIds::WatchProxy(*this);
 	}
 	if (not InitializeRuntimeSeedManager())
@@ -34,6 +41,16 @@ void ARTSActorProxy::BeginPlay()
 	}
 	// Uses a max amount of attempts to get a random seeded class.
 	StartLoadRandomActor();
+}
+
+void ARTSActorProxy::SpawnPlannedOption(const FSoftObjectPath& Planned)
+{
+	if (Planned.IsNull())
+	{
+		Destroy();
+		return;
+	}
+	OnAsyncLoadingComplete(Planned);
 }
 
 void ARTSActorProxy::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -253,6 +270,10 @@ void ARTSActorProxy::OnAsyncLoadingComplete(const FSoftObjectPath AssetPath)
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (FRTSStartGate::Matches)
+	{
+		FRTSNetMapIds::PrepareChild(SpawnParams, *this, 0);
+	}
 	FVector SpawnLocation = GetActorLocation();
 	SpawnLocation.Z = FRTSInstanceHelpers::VisibilityTraceForZOnLandscape(SpawnLocation, World, SpawnLocation.Z);
 	AActor* SpawnedActor = World->SpawnActor<AActor>(LoadedClass, SpawnLocation, GetActorRotation(), SpawnParams);

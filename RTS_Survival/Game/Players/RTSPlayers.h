@@ -6,17 +6,24 @@
 
 class AActor;
 
+struct FRTSPlayerRoles
+{
+	uint8 Human;
+	uint8 Active;
+};
+
 namespace RTSPlayers
 {
 	// Owner of things that belong to nobody (supply points before capture): never registered as a unit, hostile to
 	// nobody and allied to nobody.
 	inline constexpr int32 NeutralOwner = 0;
-	// The one human player; every other player is AI.
+	// Solo defaults. The match supplies role masks independently of physical sides.
 	inline constexpr int32 HumanPlayer = 1;
 	// The one player on side A of the two-sided collision setup (see FRTSPlayers::IsCollisionSideA).
 	inline constexpr int32 CollisionSideAPlayer = HumanPlayer;
-	// First AI player. An unset owner (222) keeps behaving as this player, as it always did.
+	// Solo first AI. An unset owner (222) retains this fallback only outside a match.
 	inline constexpr int32 FirstAIPlayer = 2;
+	inline constexpr uint8 MatchEnemy = 3;
 	inline constexpr int32 MaxPlayers = 4;
 	// Arrays indexed by player number use this size; slot 0 is the neutral owner.
 	inline constexpr int32 PlayerArraySize = MaxPlayers + 1;
@@ -29,11 +36,10 @@ namespace RTSPlayers
 }
 
 /**
- * @brief Answers who a player is and who it fights, for up to RTSPlayers::MaxPlayers players (1 human, the rest AI).
+ * @brief Answers who a player is and who it fights, for up to RTSPlayers::MaxPlayers players.
  * Relations come from teams: players on one team are allied, everyone else is hostile. The default is free for all.
  * Everything that reads teams or relations is game thread only; give other threads a copy of the masks they need
- * (see FGetAsyncTarget). IsValidPlayer, IsValidAIPlayer, IsNeutralOwner, IsHumanPlayer, IsAIPlayer, IsCollisionSideA,
- * IsCollisionSideB, NormalizePlayer, GetPlayerBit and IsPlayerInMask read no state and are safe on any thread.
+ * (see FGetAsyncTarget). Capture roles on the game thread and use the explicit overloads in workers.
  */
 class RTS_SURVIVAL_API FRTSPlayers
 {
@@ -45,10 +51,36 @@ public:
 		return Player >= RTSPlayers::HumanPlayer && Player <= RTSPlayers::MaxPlayers;
 	}
 
-	/** An AI player that can have its own controller: FirstAIPlayer..MaxPlayers, unlike IsAIPlayer no odd owners. */
+	static FORCEINLINE bool HasMatchRoles()
+	{
+		return M_Roles.Human != RTSPlayers::HumanPlayerBit;
+	}
+
+	static FORCEINLINE FRTSPlayerRoles CaptureRoles()
+	{
+		return M_Roles;
+	}
+
+	static FORCEINLINE bool IsHumanPlayer(const int32 Player, const FRTSPlayerRoles Roles)
+	{
+		return IsPlayerInMask(Player, Roles.Human & Roles.Active);
+	}
+
+	static FORCEINLINE bool IsValidAIPlayer(const int32 Player, const FRTSPlayerRoles Roles)
+	{
+		return IsPlayerInMask(Player, Roles.Active & ~Roles.Human);
+	}
+
+	static FORCEINLINE bool IsAIPlayer(const int32 Player, const FRTSPlayerRoles Roles)
+	{
+		return IsValidAIPlayer(Player, Roles);
+	}
+
+	/** Only configured AI seats can register a controller in a match. */
 	static FORCEINLINE bool IsValidAIPlayer(const int32 Player)
 	{
-		return Player >= RTSPlayers::FirstAIPlayer && Player <= RTSPlayers::MaxPlayers;
+		return HasMatchRoles() ? IsValidAIPlayer(Player, M_Roles)
+			: Player >= RTSPlayers::FirstAIPlayer && Player <= RTSPlayers::MaxPlayers;
 	}
 
 	static FORCEINLINE bool IsNeutralOwner(const int32 Player)
@@ -56,19 +88,45 @@ public:
 		return Player == RTSPlayers::NeutralOwner;
 	}
 
+	// Only legacy enemy defaults pass here. A live owner, including a guest capture, is already exact.
+	static FORCEINLINE int32 EnemySeat()
+	{
+		return HasMatchRoles() ? RTSPlayers::MatchEnemy : RTSPlayers::FirstAIPlayer;
+	}
+
+	static FORCEINLINE uint8 AuthoredSupplyOwner(const uint8 Owner)
+	{
+		return Owner == RTSPlayers::FirstAIPlayer ? static_cast<uint8>(EnemySeat()) : Owner;
+	}
+
+	static FORCEINLINE int32 CommandOwner(const int32 Owner)
+	{
+		if (HasMatchRoles())
+		{
+			return Owner == RTSPlayers::NeutralOwner || IsPlayerInMask(Owner, M_Roles.Active) ? Owner : INDEX_NONE;
+		}
+		return Owner == INDEX_NONE ? RTSPlayers::HumanPlayer : Owner;
+	}
+
+	// A missing manager means free AI or neutral orders only for an explicitly resolved owner.
+	static FORCEINLINE bool HasMatchEconomyExemption(const int32 Owner)
+	{
+		return IsNeutralOwner(Owner) || IsValidAIPlayer(Owner, M_Roles);
+	}
+
 	static FORCEINLINE bool IsHumanPlayer(const int32 Player)
 	{
-		return Player == RTSPlayers::HumanPlayer;
+		return HasMatchRoles() ? IsHumanPlayer(Player, M_Roles) : Player == RTSPlayers::HumanPlayer;
 	}
 
 	/**
-	 * Everything that is not the human, neutral and unset owners included: the side that used to be "the enemy".
+	 * In solo, everything that is not the human, neutral and unset owners included: the side that used to be "the enemy".
 	 * Use it for "which stat table"; use IsCollisionSideB for "which side of the collision channels" and AreHostile
 	 * for "do they fight".
 	 */
 	static FORCEINLINE bool IsAIPlayer(const int32 Player)
 	{
-		return Player != RTSPlayers::HumanPlayer;
+		return HasMatchRoles() ? IsAIPlayer(Player, M_Roles) : Player != RTSPlayers::HumanPlayer;
 	}
 
 	/**
@@ -93,13 +151,13 @@ public:
 
 	/**
 	 * @return The slot to store and compare this owner with: players 1..MaxPlayers and the neutral owner map to
-	 * themselves, any other value (unset 222) to the first AI player.
+	 * themselves, any other value (unset 222) to neutral in co-op or the first AI player in solo.
 	 */
 	static FORCEINLINE int32 NormalizePlayer(const int32 Player)
 	{
 		return (Player >= RTSPlayers::NeutralOwner && Player <= RTSPlayers::MaxPlayers)
 			       ? Player
-			       : RTSPlayers::FirstAIPlayer;
+			       : (HasMatchRoles() ? RTSPlayers::NeutralOwner : RTSPlayers::FirstAIPlayer);
 	}
 
 	/**
@@ -131,16 +189,16 @@ public:
 
 	/**
 	 * @return Bits of the player itself and its allies; weapon queries ignore bodies carrying one of these bits.
-	 * Zero for the neutral owner: it has no allies, and a full mask would let its shots pass through every unit.
+	 * Zero for inactive slots and the neutral owner: they have no allies, and a full mask would let its shots pass through every unit.
 	 */
 	static FORCEINLINE uint8 GetFriendlyMask(const int32 Player)
 	{
 		const int32 Slot = NormalizePlayer(Player);
-		if (IsNeutralOwner(Slot))
+		if (IsNeutralOwner(Slot) || (HasMatchRoles() && not IsPlayerInMask(Slot, M_Roles.Active)))
 		{
 			return 0;
 		}
-		return static_cast<uint8>(~M_HostileMaskByPlayer[Slot] & RTSPlayers::AllPlayersMask);
+		return static_cast<uint8>(~M_HostileMaskByPlayer[Slot] & M_Roles.Active);
 	}
 
 	/** False when either side is the neutral owner. */
@@ -152,8 +210,7 @@ public:
 	/** True for the same player and for players on one team; false when either side is the neutral owner. */
 	static FORCEINLINE bool AreAllied(const int32 PlayerA, const int32 PlayerB)
 	{
-		return not IsNeutralOwner(NormalizePlayer(PlayerA)) && not IsNeutralOwner(NormalizePlayer(PlayerB))
-			&& not AreHostile(PlayerA, PlayerB);
+		return (GetFriendlyMask(PlayerA) & GetPlayerBit(PlayerB)) != 0;
 	}
 
 	/**
@@ -169,13 +226,13 @@ public:
 
 	static FORCEINLINE bool IsHostileToHuman(const int32 Player)
 	{
-		return (GetHostileMask(Player) & RTSPlayers::HumanPlayerBit) != 0;
+		return (GetHostileMask(Player) & M_Roles.Human) != 0;
 	}
 
 	/** @return Whether at least one AI player is hostile to this player. */
 	static FORCEINLINE bool HasHostileAIPlayer(const int32 Player)
 	{
-		return (GetHostileMask(Player) & RTSPlayers::AIPlayersMask) != 0;
+		return (GetHostileMask(Player) & M_Roles.Active & ~M_Roles.Human) != 0;
 	}
 
 	/**
@@ -244,6 +301,11 @@ public:
 	static bool IsActorAlliedToPlayer(const AActor* Actor, int32 Player);
 
 private:
+	friend class URTSPlayerStatesSubsystem;
+	friend class FRTSMatchRoleTest;
+	static void InstallMatchRoles(FRTSPlayerRoles Roles);
+	static void ClearMatchRoles();
+	static FRTSPlayerRoles M_Roles;
 	static void RebuildHostileMasks();
 
 	static uint8 M_TeamByPlayer[RTSPlayers::PlayerArraySize];

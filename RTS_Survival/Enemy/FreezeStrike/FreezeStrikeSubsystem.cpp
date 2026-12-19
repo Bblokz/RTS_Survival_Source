@@ -1,5 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Kismet/GameplayStatics.h"
@@ -40,8 +42,6 @@
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 namespace FreezeStrikeConstants
 {
-	// The Soviet AI of a campaign mission.
-	constexpr int32 FiringPlayer = RTSPlayers::FirstAIPlayer;
 	// How often the schedule looks whether a strike is due; a strike is a rare event, seconds do not matter.
 	constexpr float SchedulePollSeconds = 2.f;
 	// The shell's actor counts its warning in ticks and lands a frame or two after the plain timer.
@@ -203,6 +203,10 @@ bool UFreezeStrikeSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 }
 void UFreezeStrikeSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	OnWorldBeginPlay_StartMissionSchedule(InWorld);
 	OnWorldBeginPlay_ScheduleDebugStrike(InWorld);
@@ -362,7 +366,8 @@ void UFreezeStrikeSubsystem::TickSchedule()
 	// The mortar on the map fires at the biggest group wherever it stands; the counted strikes wait for a worthy one.
 	const bool bIgnoreClusterLimits = bM_IsColdMortarBattery;
 	FVector TargetLocation = FVector::ZeroVector;
-	if (not TryPickTarget(bIgnoreClusterLimits, FreezeStrikeConstants::FiringPlayer, TargetLocation)
+	// The Soviet AI uses the campaign slot in solo and the third seat in co-op.
+	if (not TryPickTarget(bIgnoreClusterLimits, FRTSMatchSlots::FirstEnemy(), TargetLocation)
 		|| not FireStrikeAt(TargetLocation))
 	{
 		// The strike is kept for a later, better moment.
@@ -379,12 +384,10 @@ void UFreezeStrikeSubsystem::StopSchedule()
 		World->GetTimerManager().ClearTimer(M_ScheduleTimerHandle);
 	}
 }
-
 FFreezeStrikeOrder::FFreezeStrikeOrder()
-	: FiringPlayer(FreezeStrikeConstants::FiringPlayer)
+	: FiringPlayer(FRTSMatchSlots::FirstEnemy())
 {
 }
-
 #include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem_TryPickStructureTarget.inl"
 void UFreezeStrikeSubsystem::CollectStructureCandidates(const int32 FiringPlayer,
                                                         TArray<FFreezeStrikeTargetCandidate>& OutCandidates) const
@@ -406,7 +409,6 @@ void UFreezeStrikeSubsystem::CollectStructureCandidates(const int32 FiringPlayer
 		OutCandidates.Add(FreezeStrikeConstants::MakeTargetCandidate(
 			**Structure, bIsDefense ? Settings->DefenseTargetWeight : Settings->StructureTargetWeight));
 	}
-
 	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(GameUnitManager))
 	{
@@ -424,7 +426,6 @@ void UFreezeStrikeSubsystem::CollectStructureCandidates(const int32 FiringPlayer
 		OutCandidates.Add(FreezeStrikeConstants::MakeTargetCandidate(*Vehicle, Settings->StructureTargetWeight));
 	}
 }
-
 #include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem_TryPickTarget.inl"
 void UFreezeStrikeSubsystem::CollectTargetCandidates(const UGameUnitManager& GameUnitManager,
                                                      const int32 FiringPlayer,
@@ -453,7 +454,6 @@ void UFreezeStrikeSubsystem::CollectTargetCandidates(const UGameUnitManager& Gam
 		OutCandidates.Add(FreezeStrikeConstants::MakeTargetCandidate(*Soldier, Settings->SoldierTargetWeight));
 	}
 }
-
 bool UFreezeStrikeSubsystem::TryGetDebugFallbackTarget(FVector& OutTargetLocation) const
 {
 	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
@@ -474,7 +474,6 @@ bool UFreezeStrikeSubsystem::TryGetDebugFallbackTarget(FVector& OutTargetLocatio
 	OutTargetLocation = CameraPawn->GetActorLocation();
 	return true;
 }
-
 bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const FFreezeStrikeOrder& Order)
 {
 	// A client fires no freeze strike: false is the answer of a strike that could not start.
@@ -490,7 +489,6 @@ bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const F
 	}
 	FVector GroundZero = TargetLocation;
 	GlobalAbilityHelpers::TryFindGroundLocation(this, TargetLocation, GroundZero);
-
 	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetAbilityCast Strike;
@@ -504,14 +502,12 @@ bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const F
 	LoadStrikeLook(GroundZero, Order);
 	return true;
 }
-
 void UFreezeStrikeSubsystem::NetCopy_Freeze(const FVector& GroundZero, const uint8 Player)
 {
 	FFreezeStrikeOrder Order;
 	Order.FiringPlayer = Player;
 	LoadStrikeLook(GroundZero, Order);
 }
-
 void UFreezeStrikeSubsystem::LoadStrikeLook(const FVector& GroundZero, const FFreezeStrikeOrder& Order)
 {
 	const FRadixiteNukeVisuals Visuals = FreezeStrikeConstants::MakeStrikeActorVisuals(

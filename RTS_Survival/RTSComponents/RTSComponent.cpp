@@ -2,6 +2,8 @@
 
 
 #include "RTSComponent.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -52,7 +54,7 @@ void URTSComponent::SetUnitInCombat(const bool bInCombat)
 		return;
 	}
 	bM_IsUnitInCombat = true;
-	if(M_EnemyTatcicalAIComp.IsValid())
+	if (GetHasTacticalAI())
 	{
 		M_EnemyTatcicalAIComp->OnUnitInCombat();
 	}
@@ -130,6 +132,10 @@ FString URTSComponent::GetDisplayName(bool& bOutIsValidString) const
 
 void URTSComponent::DeregisterFromGameState() const
 {
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsPlayerInMask(OwningPlayer, FRTSMatchSlots::Roles.Active))
+	{
+		return;
+	}
 	if (GetWorld() == nullptr)
 	{
 		return;
@@ -230,6 +236,18 @@ void URTSComponent::MoveOwnerInGameState(const uint8 OldOwningPlayer, const uint
 		return;
 	}
 	// Moves the unit between the lists of the two players (target search, tech counts, base clusters).
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (OldOwningPlayer != RTSPlayers::NeutralOwner)
+		{
+			RemoveOwnerFromUnitManager(*GameUnitManager, *ParentActor, OldOwningPlayer);
+		}
+		if (NewOwningPlayer != RTSPlayers::NeutralOwner)
+		{
+			AddOwnerToUnitManager(*GameUnitManager, *ParentActor, NewOwningPlayer);
+		}
+		return;
+	}
 	RemoveOwnerFromUnitManager(*GameUnitManager, *ParentActor, OldOwningPlayer);
 	AddOwnerToUnitManager(*GameUnitManager, *ParentActor, NewOwningPlayer);
 }
@@ -355,6 +373,15 @@ void URTSComponent::BeginPlay()
 	Super::BeginPlay();
 
 	CheckExposedUVariables();
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (not FRTSMatchSlots::ValidOwner(OwningPlayer))
+		{
+			RTSFunctionLibrary::ReportError("Invalid match owner on " + GetNameSafe(GetOwner()));
+			return;
+		}
+		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(GetOwner(), OwningPlayer);
+	}
 
 	if (bAddToGameState)
 	{
@@ -390,12 +417,18 @@ void URTSComponent::SetOwningPlayerRuntime(const uint8 NewOwningPlayer)
 
 void URTSComponent::ChangeOwningPlayer(const uint8 NewOwningPlayer)
 {
-	if (FRTSPlayers::IsNeutralOwner(NewOwningPlayer) || OwningPlayer == NewOwningPlayer)
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	if (OwningPlayer == NewOwningPlayer || (bMatch ? not FRTSMatchSlots::ValidOwner(NewOwningPlayer)
+		: FRTSPlayers::IsNeutralOwner(NewOwningPlayer)))
 	{
 		return;
 	}
 	const uint8 OldOwningPlayer = OwningPlayer;
 	OwningPlayer = NewOwningPlayer;
+	if (bMatch)
+	{
+		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(GetOwner(), OwningPlayer);
+	}
 	// Before BeginPlay nothing is set up for the old owner yet: BeginPlay registers the unit, marks its collision
 	// and creates its tactical AI, all for the owner it has by then.
 	if (not HasBegunPlay())
@@ -414,6 +447,10 @@ void URTSComponent::ChangeOwningPlayer(const uint8 NewOwningPlayer)
 
 bool URTSComponent::AddUnitToGameState() const
 {
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsPlayerInMask(OwningPlayer, FRTSMatchSlots::Roles.Active))
+	{
+		return false;
+	}
 	if (GetWorld() == nullptr)
 	{
 		return false;
@@ -460,7 +497,7 @@ void URTSComponent::CheckExposedUVariables()
 
 void URTSComponent::UpdateTacticalAIForOwner()
 {
-	const bool bOwnerNeedsTacticalAI = not FRTSPlayers::IsHumanPlayer(OwningPlayer);
+	const bool bOwnerNeedsTacticalAI = FRTSPlayers::IsAIPlayer(OwningPlayer);
 	if (bOwnerNeedsTacticalAI == GetHasTacticalAI())
 	{
 		return;
@@ -476,12 +513,12 @@ void URTSComponent::UpdateTacticalAIForOwner()
 
 bool URTSComponent::GetHasTacticalAI() const
 {
-	return M_EnemyTatcicalAIComp.IsValid();
+	return M_EnemyTatcicalAIComp.Get() != nullptr;
 }
 
 void URTSComponent::DetermineCreateTacticalAI()
 {
-	if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
+	if (not FRTSPlayers::IsAIPlayer(OwningPlayer))
 	{
 		return;
 	}
@@ -548,7 +585,7 @@ void URTSComponent::OnTankInitializedLookingForUpgrades(ATankMaster* Tank)
 			ReloadBonusSubsystem->OnTankReady(Tank);
 		}
 	}
-	if (OwningPlayer != UPlayerTechManager::PlayerTechOwnerIndex || not IsValid(Tank))
+	if (not FRTSPlayers::IsHumanPlayer(OwningPlayer) || not IsValid(Tank))
 	{
 		return;
 	}
@@ -561,7 +598,7 @@ void URTSComponent::OnTankInitializedLookingForUpgrades(ATankMaster* Tank)
 
 void URTSComponent::OnNomadicInitializedLookingForUpgrades(ANomadicVehicle* Nomadic)
 {
-	if (OwningPlayer != UPlayerTechManager::PlayerTechOwnerIndex || not IsValid(Nomadic))
+	if (not FRTSPlayers::IsHumanPlayer(OwningPlayer) || not IsValid(Nomadic))
 	{
 		return;
 	}
@@ -574,7 +611,7 @@ void URTSComponent::OnNomadicInitializedLookingForUpgrades(ANomadicVehicle* Noma
 
 void URTSComponent::OnSquadInitializedLookingForUpgrades(ASquadController* Squad)
 {
-	if (bSkipTechnologyUpgrades || OwningPlayer != UPlayerTechManager::PlayerTechOwnerIndex || not IsValid(Squad))
+	if (bSkipTechnologyUpgrades || not FRTSPlayers::IsHumanPlayer(OwningPlayer) || not IsValid(Squad))
 	{
 		return;
 	}
@@ -587,7 +624,7 @@ void URTSComponent::OnSquadInitializedLookingForUpgrades(ASquadController* Squad
 
 void URTSComponent::OnBuildingExpansionInitializedLookingForUpgrades(ABuildingExpansion* BuildingExpansion)
 {
-	if (OwningPlayer != UPlayerTechManager::PlayerTechOwnerIndex || not IsValid(BuildingExpansion))
+	if (not FRTSPlayers::IsHumanPlayer(OwningPlayer) || not IsValid(BuildingExpansion))
 	{
 		return;
 	}
@@ -600,7 +637,7 @@ void URTSComponent::OnBuildingExpansionInitializedLookingForUpgrades(ABuildingEx
 
 void URTSComponent::OnAircraftInitializedLookingForUpgrades(AAircraftMaster* Aircraft)
 {
-	if (OwningPlayer != UPlayerTechManager::PlayerTechOwnerIndex || not IsValid(Aircraft))
+	if (not FRTSPlayers::IsHumanPlayer(OwningPlayer) || not IsValid(Aircraft))
 	{
 		return;
 	}

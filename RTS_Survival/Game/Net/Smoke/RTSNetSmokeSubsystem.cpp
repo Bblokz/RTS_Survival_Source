@@ -1,12 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
+#include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
-
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
-
 #if RTS_WITH_MAP_TESTS
-
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/NetConnection.h"
@@ -42,7 +40,6 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "UObject/UObjectIterator.h"
 #include "UObject/UnrealType.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogRTSNetSmoke, Log, All);
 
 namespace RTSNetSmokePrivate
@@ -53,15 +50,9 @@ namespace RTSNetSmokePrivate
 	const TCHAR* const JoinerGameControllerSwitch = TEXT("NetSmokeJoinerGameController");
 	const FName StartAsSpectatorsPropertyName(TEXT("bStartPlayersAsSpectators"));
 
-	// The HUD and the start-game gate need this much game time before the match counts as running.
-	constexpr float StartDelayGameSeconds = 5.f;
 	constexpr double DigestIntervalSeconds = 1.0;
 	constexpr double WeaponGatherIntervalSeconds = 2.0;
-	// A client that is in the host's map starts its run after this long even if play has not begun for it.
-	constexpr double ClientBegunPlayWaitSeconds = 20.0;
-	// The host keeps logging this long after the client's run length, so the client ends first even when it
-	// started its run as late as it can. The host ends earlier, as soon as the client has left.
-	constexpr double HostExtraSeconds = ClientBegunPlayWaitSeconds + 15.0;
+	constexpr double HostExtraSeconds = 35.0;
 	// The host ends this long after the client has left.
 	constexpr double HostSecondsAfterClientLeft = 3.0;
 	constexpr float ExitDelaySeconds = 2.f;
@@ -105,6 +96,10 @@ bool URTSNetSmokeSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* OuterWorld = Cast<UWorld>(Outer);
 	if (not IsValid(OuterWorld) || not OuterWorld->IsGameWorld())
+	{
+		return false;
+	}
+	if (OuterWorld->GetOutermost()->GetFName() == FName(TEXT("/Engine/Maps/Entry")) && RTSLobby::Fixture())
 	{
 		return false;
 	}
@@ -181,7 +176,7 @@ void URTSNetSmokeSubsystem::Tick(const float DeltaTime)
 		M_FirstTickRealSeconds = FPlatformTime::Seconds();
 		M_StageStartRealSeconds = M_FirstTickRealSeconds;
 	}
-	if (bM_IsHost)
+	if (bM_IsHost && M_Stage == ERTSNetSmokeStage::Running)
 	{
 		KeepGameRunning();
 	}
@@ -206,9 +201,7 @@ void URTSNetSmokeSubsystem::Tick(const float DeltaTime)
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Bookkeeping
-// ---------------------------------------------------------------------------------------------------------------
 
 void URTSNetSmokeSubsystem::Check(const bool bCondition, const FString& Description, const FString& Details)
 {
@@ -244,6 +237,10 @@ void URTSNetSmokeSubsystem::OnNetworkFailure(UWorld* World, UNetDriver* NetDrive
 	if (M_Stage == ERTSNetSmokeStage::Finished || World != GetWorld())
 	{
 		return;
+	}
+	if (FailureType == ENetworkFailure::OutdatedClient || FailureType == ENetworkFailure::OutdatedServer)
+	{
+		LogNote(TEXT("match_refused field=Protocol incompatible_build"));
 	}
 	LogNote(FString::Printf(TEXT("network_failure side=%s type=%s error=%s"), GetSideName(),
 	                        ENetworkFailure::ToString(FailureType), *ErrorString));
@@ -310,9 +307,7 @@ void URTSNetSmokeSubsystem::Finish(const FString& Reasons)
 	RTSNetSmokePrivate::RequestProcessExit(bPassed ? RTSNetSmokePrivate::ExitCodePass : RTSNetSmokePrivate::ExitCodeFail);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Host
-// ---------------------------------------------------------------------------------------------------------------
 
 bool URTSNetSmokeSubsystem::KeepGameRunning() const
 {
@@ -360,15 +355,14 @@ void URTSNetSmokeSubsystem::TickHostWaitingForMap()
 		return;
 	}
 	const bool bIsListening = World->GetNetMode() == NM_ListenServer;
-	const bool bIsMatchRunning = IsValid(FRTS_Statics::GetRTSController(this))
-		&& World->GetTimeSeconds() >= StartDelayGameSeconds;
+	const bool bAdmissionOpen = FRTSMatchStart::Find(World) && not World->HasBegunPlay();
 	AGameModeBase* GameMode = World->GetAuthGameMode();
-	if (not bIsListening || not bIsMatchRunning || not IsValid(GameMode))
+	if (not bIsListening || not bAdmissionOpen || not IsValid(GameMode))
 	{
 		if (FPlatformTime::Seconds() - M_StageStartRealSeconds > M_StartTimeoutSeconds)
 		{
-			Finish(FString::Printf(TEXT("host_not_ready_in_time,net_mode=%s,match_running=%d"),
-			                       GetNetModeName(World->GetNetMode()), bIsMatchRunning ? 1 : 0));
+			Finish(FString::Printf(TEXT("host_not_ready_in_time,net_mode=%s,admission_open=%d"),
+			                       GetNetModeName(World->GetNetMode()), bAdmissionOpen ? 1 : 0));
 		}
 		return;
 	}
@@ -380,8 +374,8 @@ void URTSNetSmokeSubsystem::TickHostWaitingForMap()
 	EnterStage(ERTSNetSmokeStage::WaitingForClient);
 	// The launch script starts the client when it reads this line.
 	UE_LOG(LogRTSNetSmoke, Display,
-	       TEXT("RTS_NET_SMOKE HOST_LISTENING run=%s port=%d map=%s game_mode=%s joiner_controller=%s seconds=%d"),
-	       *M_RunId, World->URL.Port, *World->GetMapName(), *GameMode->GetClass()->GetName(),
+	       TEXT("RTS_NET_SMOKE HOST_LISTENING run=%s map=%s game_mode=%s joiner_controller=%s seconds=%d"),
+	       *M_RunId, *World->GetMapName(), *GameMode->GetClass()->GetName(),
 	       *GetNameSafe(GameMode->PlayerControllerClass.Get()), M_RunSeconds);
 }
 
@@ -414,15 +408,20 @@ void URTSNetSmokeSubsystem::TickHostWaitingForClient()
 		}
 		return;
 	}
+	const auto* const Start = FRTSMatchStart::Find(GetWorld());
+	if (not Start || not Start->bReleased)
+	{
+		return;
+	}
 	UE_LOG(LogRTSNetSmoke, Display, TEXT("RTS_NET_SMOKE CLIENT_JOINED t=%.3f controller=%s waited_seconds=%.1f"),
 	       FPlatformTime::Seconds(), *Connection->PlayerController->GetClass()->GetName(),
 	       FPlatformTime::Seconds() - M_StageStartRealSeconds);
 	EnterStage(ERTSNetSmokeStage::Running);
+	M_StageStartRealSeconds = Start->Origin;
+	TickRunning();
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Client
-// ---------------------------------------------------------------------------------------------------------------
 
 void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 {
@@ -443,7 +442,8 @@ void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 		}
 		return;
 	}
-	if (not World->HasBegunPlay() && NowSeconds - M_StageStartRealSeconds < ClientBegunPlayWaitSeconds)
+	const auto* const Start = FRTSMatchStart::Find(World);
+	if (not Start || not Start->bReleased || not World->HasBegunPlay())
 	{
 		return;
 	}
@@ -454,6 +454,8 @@ void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 		                    ? World->GetFirstPlayerController()->GetClass()
 		                    : nullptr), M_RunSeconds);
 	EnterStage(ERTSNetSmokeStage::Running);
+	M_StageStartRealSeconds = Start->Origin;
+	TickRunning();
 }
 
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem_RunClientGateChecks.inl"
@@ -488,9 +490,7 @@ void URTSNetSmokeSubsystem::RunClientDamageAndTimerChecks()
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Both
-// ---------------------------------------------------------------------------------------------------------------
 
 void URTSNetSmokeSubsystem::TickRunning()
 {

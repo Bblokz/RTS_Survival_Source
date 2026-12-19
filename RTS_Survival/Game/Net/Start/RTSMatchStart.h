@@ -1,0 +1,105 @@
+#pragma once
+
+#include "RTS_Survival/Game/Players/RTSSlotSession.h"
+#include "Containers/Ticker.h"
+#include "Engine/EngineBaseTypes.h"
+#include "Engine/EngineTypes.h"
+#include "RTSMapInventory.h"
+#include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSStartSmoke.h"
+
+class URTSNetMatchBootstrap;
+class ARTSNetStateChannel;
+
+/** @brief Owned by the bootstrap for one exact world. All work runs on the game thread. */
+struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
+{
+	TWeakObjectPtr<UWorld> World;
+	TWeakObjectPtr<ARTSMatchLink> Link;
+	TWeakObjectPtr<ARTSNetStateChannel> Channel;
+	TArray<TFunction<void()>> Deferred;
+	FRTSStartBarrier Barrier;
+	FRTSSlotSession Slots;
+	FRTSStartSmoke Smoke;
+	bool bHost = false;
+	// The M2 regression stages P2 as friendly and then switches teams at its attack stamp.
+	bool bLegacyFight = false;
+	bool bReleased = false;
+	double Origin = 0;
+	uint32 MovementMs = 0, RateMilli = 0, HostTick = 0;
+	uint64 SimulationMs = 0;
+	void Install(UWorld& InWorld);
+	void Shutdown();
+	void Login(APlayerController& Guest, ARTSNetStateChannel& Stream);
+	/** @brief Keep stale connection and round messages out of a replacement barrier.
+	 * @param Sender Owning endpoint for the current world.
+	 * @param Packet Bounded RPC bytes.
+	 * @param bReliable Selects the ordered stream or replaceable samples.
+	 */
+	void Receive(ARTSMatchLink& Sender, const FRTSControlPacket& Packet, bool bReliable);
+	void Fail(const FRTSStartFailure& Reason, bool bNotify = true);
+	static bool AcceptLiveControl(const ERTSControl Kind, const bool bReliable, const bool bIsHost)
+	{
+		return not bIsHost && not bReliable && Kind == ERTSControl::Anchor;
+	}
+	bool Failed() const { return M_Failure.Failed(); }
+	int64 HostTime() const { return bHost || Barrier.Proposal.Attempt ? RTSStart::Now() + M_Offset : -1; }
+	uint32 SimulationTick() const { return M_Tick; }
+	static FRTSMatchStart* Find(const UWorld* InWorld);
+private:
+	FRTSStartFailure M_Failure;
+	FRTSControlHeader M_Header;
+	FRTSMapInventory M_Inventory;
+	FRTSReadyReport M_Local, M_Remote;
+	FRTSMatchClock M_Clock;
+	FRTSNetSendBudget M_ClientBudget;
+	TArray<FRTSControlPacket> M_Queue;
+	uint32 M_InReliable = 0, M_InSample = 0, M_OutReliable = 0, M_OutSample = 0;
+	uint32 M_ProbeId = 0, M_Tick = 0;
+	TMap<uint32, int64> M_Probes;
+	uint32 M_PreparedSeed = 0;
+	uint8 M_Balance = 0;
+	bool InstallBalance();
+	int64 M_GuestLoaded = 0;
+	int64 M_Started = 0, M_Loaded = 0, M_LastProbe = 0, M_LastEcho = 0, M_LastAnchor = 0;
+	int64 M_Offset = 0;
+	float M_LastRate = -1;
+	bool bM_Prepared = false, bM_GuestReady = false, bM_LocalReady = false;
+	int32 M_NextClass = 0, M_PartCount = 0;
+	FString M_ManifestHash;
+	FRTSStartWire M_Manifest;
+	FTSTicker::FDelegateHandle M_Pump;
+	FDelegateHandle M_Cleanup, M_TickStart, M_PostTick, M_PreSpawn;
+	struct FDeferredPossession
+	{
+		EAutoPossessAI Policy;
+		bool bPlaced;
+	};
+	TMap<TWeakObjectPtr<APawn>, FDeferredPossession> M_Pawns;
+
+	bool ActivateSeats(UWorld& InWorld) const;
+	void HoldPawn(AActor* Actor);
+	void BeforeTick(UWorld* InWorld, ELevelTick, float);
+	void AfterTick(UWorld* InWorld, ELevelTick, float);
+	void Cleanup(UWorld* InWorld, bool, bool);
+	bool Pump(float);
+	void Advance(UWorld& InWorld, int64 Now);
+	void SendGuestPresentation();
+	void Release(UWorld& InWorld);
+	void RestoreStartup();
+	void Send(ERTSControl Kind, const FRTSStartWire& Body, bool bReliable = true);
+	bool Transmit(const FRTSControlPacket& Packet, bool bReliable);
+	void Flush();
+	void Prepare();
+	void Probe(int64 Now);
+	void Anchor(UWorld& InWorld, int64 Now);
+	bool CheckPrerequisites() const;
+	void Ready(int64 Now);
+	void Compare(int64 Now);
+	void Offer(int64 Now);
+	void Proposal(ERTSControl Kind);
+	bool Control(ERTSControl Kind, FRTSStartWire& Body, int64 Now);
+	bool Sample(ERTSControl Kind, FRTSStartWire& Body, int64 Now);
+	bool ReceiveProposal(ERTSControl Kind, FRTSStartWire& Body, int64 Now);
+	bool ReceiveManifest(ERTSControl Kind, FRTSStartWire& Body);
+};

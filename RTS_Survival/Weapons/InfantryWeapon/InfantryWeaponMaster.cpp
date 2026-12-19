@@ -1,8 +1,7 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -32,7 +31,6 @@
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/FieldKit/NightOpticsUnlockSubsystem.h"
-
 namespace InfantryWeaponFieldKitMesh
 {
 	// Material slot of the fake lamp beam in kit meshes (Zeiss night optics) and its brightness parameter.
@@ -40,7 +38,6 @@ namespace InfantryWeaponFieldKitMesh
 	const FName LightBeamIntensityParameter(TEXT("BeamIntensity"));
 	constexpr float HiddenBeamIntensity = 0.f;
 }
-
 // Sets default values for this component's properties
 AInfantryWeaponMaster::AInfantryWeaponMaster()
 	: WeaponMesh(nullptr)
@@ -56,13 +53,16 @@ AInfantryWeaponMaster::AInfantryWeaponMaster()
 	// off to improve performance if you don't need them.
 	PrimaryActorTick.bCanEverTick = false;
 }
-
 void AInfantryWeaponMaster::SetOwningPlayer(const int32 PlayerIndex)
 {
 	// Weapon setup passes the owner of its init struct, which Blueprints may leave at 0: the weapon then fights for
 	// the player of the soldier that carries it.
 	const AActor* WeaponHolder = IsValid(M_OwningSquadUnit) ? static_cast<const AActor*>(M_OwningSquadUnit) : this;
 	M_OwningPlayer = FRTSWeaponHelpers::ResolveWeaponOwningPlayer(PlayerIndex, WeaponHolder);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(this, M_OwningPlayer);
+	}
 	M_TargetingData.InitTargetStruct(M_OwningPlayer, GetWorld());
 	ApplyFieldKitWeaponMesh();
 	// The weapon state fires for the same player; an owner that still is no real player is not handed on.

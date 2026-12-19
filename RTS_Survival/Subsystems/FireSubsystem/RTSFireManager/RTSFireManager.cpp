@@ -550,7 +550,7 @@ void ARTSFireManager::DealGroundFireDamage(const FRTSGroundFireArea& Area, const
 	// The fire burns the units of the players hostile to whoever started it. A fire without an owner keeps burning
 	// for the AI side, as it did when there were two sides.
 	const int32 FirePlayer = FRTSPlayers::IsNeutralOwner(Area.OwningPlayer)
-		                         ? RTSPlayers::FirstAIPlayer
+		                         ? FRTSPlayers::EnemySeat()
 		                         : Area.OwningPlayer;
 	const TArray<TWeakObjectPtr<AActor>> NoActorsToIgnore;
 	// One async overlap per area per tick; measured to each victim's hull like the molotov burn.

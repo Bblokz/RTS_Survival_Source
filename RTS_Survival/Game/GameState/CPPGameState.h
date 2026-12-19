@@ -292,6 +292,7 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 
 	virtual void BeginPlay() override;
+	virtual void OnRep_ReplicatedHasBegunPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	virtual void PostInitializeComponents() override;
@@ -308,6 +309,7 @@ private:
 	// Picks the stat table set of a player and gives a player its own set; defined in the .cpp so it adds no
 	// exported functions to this class.
 	friend struct FCPPGameStateStatTableAccess;
+	friend struct FRTSMatchStatTables;
 
 	// For when regular weapon data is not found.
 	FWeaponData DefaultWeapon;

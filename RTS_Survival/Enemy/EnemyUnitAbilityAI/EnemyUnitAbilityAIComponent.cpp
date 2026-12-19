@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Enemy/EnemyUnitAbilityAI/EnemyUnitAbilityAIComponent.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -44,7 +45,6 @@ UEnemyUnitAbilityAIComponent::UEnemyUnitAbilityAIComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 }
-
 void UEnemyUnitAbilityAIComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -87,7 +87,7 @@ int32 UEnemyUnitAbilityAIComponent::GetControlledPlayer() const
 	const AEnemyController* EnemyController = Cast<AEnemyController>(GetOwner());
 	if (not IsValid(EnemyController))
 	{
-		return RTSPlayers::FirstAIPlayer;
+		return FRTSMatchSlots::FirstEnemy();
 	}
 	return EnemyController->GetControlledPlayer();
 }

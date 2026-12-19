@@ -37,7 +37,9 @@ struct FRTSNetWireSetup
 	// 10: pawn presentation acknowledgements and duplicate-safe burst batches.
 	// 11: event-mode negotiation and the OneShot Drop trajectory.
 	// 12: Look batches carry the sending roster generation, like SoldierState.
-	static constexpr uint8 CurrentProtocolVersion = 12;
+	// 13: match admission, frozen map identities and synchronised start.
+	// 14: frozen lobby setup and acknowledged player slots.
+	static constexpr uint8 CurrentProtocolVersion = 15;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

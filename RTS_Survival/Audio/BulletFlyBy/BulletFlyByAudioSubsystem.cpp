@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Audio/BulletFlyBy/BulletFlyByAudioSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
 
 #include "RTS_Survival/Audio/BulletFlyBy/BulletFlyByDataAsset.h"
@@ -81,6 +82,10 @@ bool UBulletFlyByAudioSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 void UBulletFlyByAudioSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	LoadData();
 	if (not IsValid(M_Data))

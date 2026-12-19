@@ -125,6 +125,9 @@ public:
 	ARTSNetStateChannel();
 
 	virtual void BeginPlay() override;
+	void PrepareControl();
+	void InitializeStream();
+	FRTSNetSendBudget& ControlBudget() { return M_SendBudget; }
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -529,6 +532,7 @@ private:
 	uint8 M_ClockEpoch = 0;
 	bool bM_HasHostClock = false;
 	bool bM_HasClientAnswered = false;
+	bool bM_ControlReady = false;
 	bool bM_IsHostSide = false;
 
 	// ---- Both sides: the client's camera as it was last sent (client) or taken (host) ----

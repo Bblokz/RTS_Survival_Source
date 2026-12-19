@@ -1,7 +1,7 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
-
 #include "FowManager.h"
+#include "RTS_Survival/GameUI/MiniMap/RTSMinimapIconHelpers.h"
 
 #include "NiagaraComponent.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
@@ -661,7 +661,7 @@ void AFowManager::AppendMiniMapIconDrawData(const TArray<TWeakObjectPtr<UFowComp
 		FRTSMinimapIconDrawData& NewIcon = OutMiniMapIcons.AddDefaulted_GetRef();
 		NewIcon.M_UV = IconUV;
 		NewIcon.M_IconSizePixels = IconSettings.M_IconSizePixels;
-		NewIcon.M_IconColor = GetMiniMapIconColorValue(IconSettings.M_IconColor);
+		NewIcon.M_IconColor = FRTSMinimapIconHelpers::OwnerTint(FowComponent->GetOwner(), GetMiniMapIconColorValue(IconSettings.M_IconColor));
 	}
 }
 

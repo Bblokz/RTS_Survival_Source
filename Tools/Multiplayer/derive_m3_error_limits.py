@@ -1,0 +1,52 @@
+"""Recompute counts for reviewed signatures only. Supply Saved/Multiplayer as the argument."""
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+import re
+import sys
+
+from compare_net_smoke_m3 import limits, normalize
+
+
+def bound(signature, scenario, peak):
+    combat = ('voice', 'spatial audio', 'montage', 'm_infantryweapon', 'm_squadcontroller',
+              'ammocook', 'beh_armor', 'laser beam', 'niagara component', 'm_stochasticdecisiontree')
+    if scenario in ('fight', 'combined', 'Slots') and any(part in signature.lower() for part in combat):
+        return peak + max(2, (peak + 1) // 2)
+    return peak
+
+
+def derive(root, signatures):
+    peaks = defaultdict(Counter)
+    logs = 0
+    for folder in sorted(root.iterdir()):
+        if not folder.is_dir() or not re.fullmatch(r'm(?:2r16|3r[2-5])_.+', folder.name):
+            continue
+        label = folder.name.split('_', 1)[1]
+        scenario = 'fight' if label.startswith('fight') else 'combined' if label.startswith('all') else label
+        if label.startswith('StartBad'):
+            scenario = 'refusal'
+        for side in ('host', 'client'):
+            path = folder / (side + '.log')
+            text = path.read_text(encoding='utf-8-sig', errors='replace')
+            logs += 1
+            # A failed lobby travel returned to the menu and then another world in round 3.
+            # Its post-failure actors do not belong to the lobby fixture.
+            if folder.name == 'm3r3_Lobby':
+                text = text.split('UEngine::BroadcastNetworkFailure', 1)[0]
+            errors = re.findall(r'(?m)\](Log\w+: Error: .*?(?:\n(?!\[\d{4}\.).*)*)$', text)
+            counts = Counter(normalize(block) for block in errors)
+            peaks[scenario, side] |= counts
+            if scenario in ('Start', 'StartHost'):
+                peaks['match', side] |= counts
+    print(f'{logs} logs', file=sys.stderr)
+    for key in sorted(signatures):
+        values = {case+'.'+side: bound(key, case, counts[key])
+                  for (case, side), counts in peaks.items() if counts[key]}
+        if not values:
+            raise ValueError('missing reviewed signature ' + key)
+        yield json.dumps([key, values], sort_keys=True)
+
+
+if __name__ == '__main__':
+    print('\n'.join(derive(Path(sys.argv[1]), limits())))

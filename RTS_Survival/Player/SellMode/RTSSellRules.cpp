@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "RTSSellRules.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -404,7 +404,7 @@ namespace RTSSellRulesPrivate
 	FRTSSellQuote QuoteTrenchPiece(ARTSFieldTrench& Trench, UPrimitiveComponent* HitComponent, FRTSSellQuote Quote)
 	{
 		Quote.TargetComponent = HitComponent;
-		if (not FRTSPlayers::IsHumanPlayer(Trench.GetOwningPlayer()))
+		if (not FRTSPlayerStates::CanLocalControl(&Trench, Trench.GetOwningPlayer()))
 		{
 			return Quote;
 		}
@@ -551,7 +551,7 @@ FRTSSellQuote RTSSellRules::MakeQuote(AActor* Target, UPrimitiveComponent* HitCo
 		return QuoteTrenchPiece(*Trench, HitComponent, Quote);
 	}
 	if (not RTSFunctionLibrary::RTSIsValid(Target)
-		|| not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(Target)))
+		|| not FRTSPlayerStates::CanLocalControl(Target, FRTSPlayers::GetOwningPlayerOfActor(Target)))
 	{
 		return Quote;
 	}

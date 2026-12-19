@@ -50,8 +50,8 @@ namespace FRTSUnitOwnerSpawning
 	/**
 	 * @brief Owner to hand to the async spawner (OwningPlayerOverride) for a unit made for a player.
 	 * @param OwningPlayer Player the unit is meant for.
-	 * @return INDEX_NONE for the human and the first AI player, whose units keep the owner of their Blueprint as
-	 * they always did; the player itself for every later AI player.
+	 * @return In solo the human and first AI retain their Blueprint default. Co-op always overrides it.
+	 * Resolve legacy enemy defaults before passing an explicit seat.
 	 */
 	RTS_SURVIVAL_API int32 GetOwnerOverrideForAIPlayer(int32 OwningPlayer);
 

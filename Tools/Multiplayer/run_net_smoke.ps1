@@ -8,6 +8,10 @@
 #        [-DriveFight [-RenderFight]] [-ClientRendered] [-JoinerGameController] [-ExtraHostFlags Flag1,Flag2] [-ExtraClientFlags Flag1]
 #        [-DriveVehicles [-DriveAircraft] [-NoAttachCase] [-DriveRemovals]] [-DriveSquads [-DriveTeamWeapon] [-DriveHideShow]]
 #        [-NoAsyncClassLoad] [-NoClassRecords] [-NoEngineAsyncLoad]
+# -M3Case Standard runs the mandatory barrier on existing drives. Start holds the client, StartHost the host.
+# Lobby and LobbyBadHash launch a browser on LOBBY_READY and use real LAN discovery.
+# Slots, SlotsCamo and SlotsOff check the admitted viewer, ownership, traces and paint after release.
+# StartOff verifies events-off readiness. StartBad<Field> is a separate expected-refusal run.
 # -DriveVehicles: the host spawns vehicles during the match and drives them up and down lanes; the run then also
 # needs the vehicle checks of compare_net_smoke.py (state_runtime_vehicles_arrive, state_vehicle_position_cm,
 # state_movement_bytes, state_no_engine_movement, state_render_delay_ms, state_detach_reaches_client). Use
@@ -78,6 +82,9 @@
 param(
 	[Parameter(Mandatory = $true)][string]$Label,
 	[int]$Seconds = 60,
+	[ValidateSet('Standard','Start','StartHost','StartOff','StartBadProtocol','StartBadFormat','StartBadMapCount',
+		'StartBadChecksum','StartBadMissingClass','StartBadClock','StartBadEventMode',
+		'Lobby','LobbyBadHash','Slots','SlotsCamo','SlotsOff')][string]$M3Case = 'Standard',
 	[string]$Map = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
 	# A unit is in the per-second sample when the checksum of its key is a multiple of this; 1 = every unit.
 	[int]$SampleDivisor = 1,
@@ -133,6 +140,16 @@ $ResultsFile = Join-Path $OutDir 'results.txt'
 $Marker = 'RTS_NET_SMOKE '
 # Both processes echo this in the lines the script waits for, so a line of another run is never taken for its own.
 $RunId = [guid]::NewGuid().ToString('N')
+if ($M3Case -eq 'Slots') {
+    # The live paint assertions require both the replicated vehicle and the infantry puppets.
+    $DriveVehicles = $true
+    $DriveSquads = $true
+}
+$LobbyCase = $M3Case -in @('Lobby','LobbyBadHash')
+$Refusal = $M3Case.StartsWith('StartBad') -or $M3Case -eq 'LobbyBadHash'
+if ($Refusal -and ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents -or $DrivePools -or $DriveRuntimeActors)) {
+	throw "A refusal case cannot run a gameplay drive."
+}
 # The engine needs this long to boot before the host's own start timeout begins to count.
 $EngineBootSeconds = 120
 
@@ -154,7 +171,7 @@ foreach ($Old in @('host.log', 'client.log', 'results.txt', 'errors_host.txt', '
 function Get-FreeUdpPort
 {
 	# The system hands out a port nobody holds; it is free again when the socket closes. The host is told to
-	# listen on it and logs the port it really got, which is the one the client is given.
+	# listen on it. Read the actual endpoint from the engine log.
 	$Endpoint = New-Object System.Net.IPEndPoint ([System.Net.IPAddress]::Loopback, 0)
 	$Udp = New-Object System.Net.Sockets.UdpClient $Endpoint
 	$Port = $Udp.Client.LocalEndPoint.Port
@@ -246,9 +263,18 @@ if ($DriveEvents)
 }
 # M2 ev_core end
 $RequestedPort = Get-FreeUdpPort
-$SharedArguments = @('-game', '-unattended', '-nosound', '-nosplash', '-nop4', '-NoTimeouts', '-multihome=127.0.0.1',
+$SharedArguments = @('-game', '-RTSMatch', "-M3Case=$M3Case", '-FixedSeed', '-unattended', '-nosound', '-nosplash', '-nop4', '-NoTimeouts', '-multihome=127.0.0.1',
 	'-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding', "-NetSmokeSeconds=$Seconds",
 	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId", '-LogCmds="LogNetPackageMap Log"')
+
+# Only dedicated M3 scenarios target 60 Hz. Standard retains the uncapped M1/M2 baseline.
+if ($M3Case -ne 'Standard') { $SharedArguments += '-ExecCmds="t.MaxFPS 60"' }
+if ($LobbyCase) {
+	$Browser = '/Engine/Maps/Entry?game=/Script/RTS_Survival.RTSCoopBrowserMode'
+	$SharedArguments = @($SharedArguments | Where-Object { $_ -notlike '-multihome=*' })
+	$SharedArguments += @('-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/RTS_Survival.RTSLanLocalPlayer',
+		'-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=NULL','-ini:Engine:[OnlineSubsystemNull]:bEnabled=true')
+}
 
 # M2 ev_fight audio begin
 if ($DriveFight) { $SharedArguments = @($SharedArguments | Where-Object { $_ -ne '-nosound' }) }
@@ -256,14 +282,15 @@ if ($DriveFight) { $SharedArguments = @($SharedArguments | Where-Object { $_ -ne
 
 # Both sides or neither: a host that marks the classes a bunch needs and a client that does not wait for them
 # (or the other way round) do not go together.
+if ($M3Case -in @('StartOff','SlotsOff')) { $SharedArguments += '-RTSNetEventsOff' }
 if ($DrivePools) { $SharedArguments += '-NetSmokeDrivePools' }
 if ($NoAsyncClassLoad) { $SharedArguments += '-RTSNetNoAsyncClassLoad' }
 if ($NoClassRecords) { $SharedArguments += '-RTSNetNoClassRecords' }
 if ($NoEngineAsyncLoad) { $SharedArguments += '-RTSNetNoEngineAsyncLoad' }
 
 # In headless fights both armies use the host CPU visibility grid instead of GPU fog readback.
-$HostRenderer = if ($DriveFight -and -not $RenderFight) { @('-nullrhi', '-HostVisibilityGrid', '-HostVisibilityHumanSlot=2') } else { @('-RenderOffscreen') }
-$HostArguments = @("`"$Project`"", "${Map}?listen") + $SharedArguments + $HostRenderer + @("-port=$RequestedPort",
+$HostRenderer = if ($DriveFight -and -not $RenderFight) { @('-nullrhi', '-HostVisibilityGrid', '-HostVisibilityHumanSlot=2') } elseif ($RenderFight) { @('-RenderOffscreen') } else { @('-nullrhi') }
+$HostArguments = @("`"$Project`"", "${Map}?listen?game=/Script/RTS_Survival.RTSMatchGameMode") + $SharedArguments + $HostRenderer + @("-port=$RequestedPort",
 	'-windowed', '-ResX=640', '-ResY=360', '-NetSmokeHost', "-NetSmokeStartTimeout=$HostReadySeconds",
 	"-abslog=`"$HostLog`"")
 if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
@@ -308,37 +335,37 @@ $Stopped = @()
 try
 {
 	Write-Output "== host -> $HostLog (asked for port $RequestedPort, run $RunId)"
+	$LobbyListening = $false
+	if ($LobbyCase) { $HostArguments[1] = $Browser }
 	$HostProcess = Start-SmokeProcess $HostArguments
 
-	# The host logs HOST_LISTENING when the map is up as a listen server and the match runs. Its own start timeout
+	# The host logs HOST_LISTENING as soon as pre-play admission opens. Its own start timeout
 	# ends first: this deadline only catches a host that hangs.
 	$Deadline = (Get-Date).AddSeconds($HostReadySeconds + $EngineBootSeconds)
-	while ((Get-Date) -lt $Deadline -and -not $HostProcess.HasExited -and $Port -eq 0)
+	while ((Get-Date) -lt $Deadline -and -not $HostProcess.HasExited -and $Port -eq 0 -and -not $LobbyListening)
 	{
-		Start-Sleep -Seconds 2
-		$Listening = Get-SmokeLines $HostLog | Where-Object { $_ -match "HOST_LISTENING run=$RunId port=(\d+)" } |
+		Start-Sleep -Milliseconds 100
+		if ($LobbyCase) {
+			$LobbyListening = [bool](Get-SmokeLines $HostLog | Where-Object { $_ -match "LOBBY_READY run=$RunId$" })
+			continue
+		}
+		$Listening = Get-SmokeLines $HostLog | Where-Object { $_ -match "HOST_LISTENING run=$RunId " } |
 			Select-Object -First 1
 		if (-not $Listening) { continue }
-		$LoggedPort = Get-Field $Listening 'port'
-		# The engine's own line names the port the socket was bound to; it can be a later one when the asked one
-		# was taken. The port of the host's line is what the map was opened with.
 		$EngineLine = Select-String -Path $HostLog -Pattern 'IpNetDriver listening on port (\d+)' | Select-Object -Last 1
-		$Port = if ($EngineLine) { [int]$EngineLine.Matches[0].Groups[1].Value } else { $LoggedPort }
-		if ($Port -ne $RequestedPort -or $LoggedPort -ne $RequestedPort)
-		{
-			Write-Output "   asked for port $RequestedPort, the host opened its map with $LoggedPort and listens on $Port"
-		}
+		if ($EngineLine) { $Port = [int]$EngineLine.Matches[0].Groups[1].Value }
 	}
 	$HostReadySecondsTaken = [int]((Get-Date) - $Started).TotalSeconds
 
-	if ($Port -gt 0)
+	if ($LobbyListening -or $Port -gt 0)
 	{
 		$ClientRenderer = if ($RenderFight -or ($ClientRendered -and -not $DriveFight)) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
-		$ClientArguments = @("`"$Project`"", "127.0.0.1:$Port") + $SharedArguments + $ClientRenderer +
+		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=15") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
 		$ClientArguments += $ClientPktFlags
 		$ClientArguments += Get-ExtraFlags $ExtraClientFlags
 		Write-Output "== client -> $ClientLog (host port $Port, host ready after $HostReadySecondsTaken s)"
+		if ($LobbyCase) { $ClientArguments[1] = $Browser }
 		$ClientProcess = Start-SmokeProcess $ClientArguments
 
 		# Both end themselves after their RESULT line; the deadline only catches a process that hangs.
@@ -350,7 +377,7 @@ try
 	}
 	else
 	{
-		Write-Output "== no client started: the host did not log HOST_LISTENING in time (host exited: $($HostProcess.HasExited))"
+		Write-Output "== no client started: the host did not signal admission in time (host exited: $($HostProcess.HasExited))"
 	}
 }
 finally
@@ -386,7 +413,9 @@ $StateCheckNames = @('state_pool_crystals', 'state_pawns_arrive', 'state_clock_w
 	'state_client_longest_frame_ms')
 # The drives stand on a site chosen over the whole map, with the host's camera on it (RTSNetSmokeDriveSite.h).
 if ($DriveVehicles -or $DriveSquads -or $DriveScale) { $StateCheckNames += 'state_drive_site' }
-if ($DriveVehicles -or $DriveSquads) { $StateCheckNames += 'state_runtime_actors_arrive' }
+if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents) {
+	$StateCheckNames += 'state_runtime_actors_arrive'
+}
 if ($DriveVehicles -and $DriveRemovals) { $StateCheckNames += 'state_removed_actors_gone' }
 if ($DriveRuntimeActors)
 {
@@ -416,7 +445,7 @@ if ($DriveScale)
 }
 $StateCheckLines = @()
 $Python = Get-Command python -ErrorAction SilentlyContinue
-if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
+if (-not $Refusal -and $null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
 {
 	Write-Output ''
 	$CompareOutput = @(& $Python.Source $Compare $OutDir)
@@ -435,7 +464,7 @@ if ($null -ne $Python -and (Test-Path $Compare) -and $HostLines.Count -gt 0)
 		$StateCheckLines += @($RuntimeActorsOutput | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
 	}
 }
-else
+elseif (-not $Refusal)
 {
 	Write-Output "(no comparison: python or compare_net_smoke.py not found, or the host logged nothing)"
 }
@@ -469,14 +498,24 @@ if ($DriveFight)
 	}
 }
 # M2 ev_fight end
+if ($Refusal) { $StateCheckNames = @() }
+$StateCheckNames += @('m3_start','m3_error_counts')
+if ($null -ne $Python) {
+	$ProfileName = if ($DriveFight) { 'fight' } elseif ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveEvents -or $DriveRuntimeActors) { 'combined' } else { 'match' }
+	$M3Args = @($OutDir, '--case', $M3Case, '--run', $RunId, '--fixture', $ProfileName)
+	if ("$HostPkt,$ClientPkt" -match 'Loss=[1-9]') { $M3Args += '--loss' }
+	$M3Output = @(& $Python.Source (Join-Path $PSScriptRoot 'compare_net_smoke_m3.py') @M3Args)
+	$M3Output
+	$StateCheckLines += @($M3Output | Where-Object { $_ -match '^RTS_NET_SMOKE STATE_CHECK ' })
+}
 $Reasons = @()
 if ($null -eq $HostResult) { $Reasons += 'no_host_result_line' }
 else
 {
 	if ($HostResult -notmatch 'RESULT PASS') { $Reasons += 'host_fail' }
 	# A host without units has nothing the client could be compared with.
-	if ((Get-Field $HostResult 'units') -le 0) { $Reasons += 'host_saw_no_units' }
-	if ((Get-Field $HostResult 'shots') -eq 0)
+	if (-not $Refusal -and (Get-Field $HostResult 'units') -le 0) { $Reasons += 'host_saw_no_units' }
+	if (-not $Refusal -and (Get-Field $HostResult 'shots') -eq 0)
 	{
 		Write-Output 'RTS_NET_SMOKE RUNNER WARNING host_fired_no_shots (the check gate2_no_weapon_fired_on_client proves nothing in this run)'
 	}
@@ -493,7 +532,7 @@ else
 	}
 	# One digest a second: fewer means the client stalled or its run was cut short.
 	$ClientDigests = Get-Field $ClientResult 'digests'
-	if ($ClientDigests -lt $Seconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$Seconds" }
+	if (-not $Refusal -and $ClientDigests -lt $Seconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$Seconds" }
 }
 foreach ($StateCheckName in $StateCheckNames)
 {
@@ -510,5 +549,5 @@ $Verdict = if ($Reasons.Count -eq 0) { 'PASS' } else { 'FAIL' }
 $ReasonText = if ($Reasons.Count -eq 0) { 'none' } else { $Reasons -join ',' }
 Write-Output ''
 Write-Output "OUTPUT $OutDir"
-Write-Output "RTS_NET_SMOKE RUNNER RESULT $Verdict reasons=$ReasonText run=$RunId port=$Port host_ready_seconds=$HostReadySecondsTaken total_seconds=$TotalSeconds host_exit=$HostExit client_exit=$ClientExit (PASS = both sides reached RESULT PASS with exit code 0, client digests >= seconds-2, host units > 0, the three STATE_CHECK lines of the comparison pass; see compare.txt for what the client gets wrong)"
+Write-Output "RTS_NET_SMOKE RUNNER RESULT $Verdict reasons=$ReasonText run=$RunId port=$Port host_ready_seconds=$HostReadySecondsTaken total_seconds=$TotalSeconds host_exit=$HostExit client_exit=$ClientExit (PASS requires both successful exits, matching M3 evidence and every applicable drive check)"
 if ($Verdict -eq 'PASS') { exit 0 } else { exit 1 }

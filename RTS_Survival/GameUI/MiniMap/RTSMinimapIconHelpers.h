@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTSMinimapIconHelpers.generated.h"
 
@@ -40,6 +42,11 @@ struct FRTSMinimapIconDrawData
 
 namespace FRTSMinimapIconHelpers
 {
+	inline FLinearColor OwnerTint(const AActor* Actor, const FLinearColor& Default)
+	{
+		return FRTSPlayers::HasMatchRoles() ? FRTS_TeamColor::IconForActor(Actor, Default) : Default;
+	}
+
 	/**
 	 * @brief Resolves the icon size from the unit classification and manager defaults.
 	 *

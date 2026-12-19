@@ -1,7 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "EnemyController.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyFieldConstructionComponent/EnemyFieldConstructionComponent.h"
@@ -20,7 +20,6 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/RTS_Statics/SubSystems/EnemyControllerSubsystem/EnemyControllerSubsystem.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
-
 namespace EnemyControllerFieldConstruction
 {
 	struct FFieldConstructionSpawnRequest
@@ -28,7 +27,6 @@ namespace EnemyControllerFieldConstruction
 		FTrainingOption TrainingOption;
 		FVector SpawnLocation = FVector::ZeroVector;
 	};
-
 	struct FFieldConstructionSpawnContext
 	{
 		TWeakObjectPtr<AEnemyController> EnemyController = nullptr;
@@ -38,7 +36,6 @@ namespace EnemyControllerFieldConstruction
 		EFieldConstructionStrategy Strategy = EFieldConstructionStrategy::None;
 		int32 PendingSpawnCount = 0;
 		bool bHasCompleted = false;
-
 		void RegisterSpawnedActor(AActor* SpawnedActor)
 		{
 			if (not IsValid(SpawnedActor))
@@ -47,7 +44,6 @@ namespace EnemyControllerFieldConstruction
 					"Field construction wave spawn failed: Spawned actor was invalid.");
 				return;
 			}
-
 			ASquadController* SquadController = Cast<ASquadController>(SpawnedActor);
 			if (not IsValid(SquadController))
 			{
@@ -56,19 +52,16 @@ namespace EnemyControllerFieldConstruction
 				SpawnedActor->Destroy();
 				return;
 			}
-
 			if (EnemyController.IsValid())
 			{
 				EnemyController->LogSpawnedUnitOwnerMismatch(SquadController);
 			}
 			SpawnedSquadControllers.Add(SquadController);
 		}
-
 		void RegisterSpawnFailure()
 		{
 			RTSFunctionLibrary::ReportError("Field construction wave spawn request failed.");
 		}
-
 		void NotifySpawnComplete()
 		{
 			PendingSpawnCount--;
@@ -76,7 +69,6 @@ namespace EnemyControllerFieldConstruction
 			{
 				return;
 			}
-
 			bHasCompleted = true;
 			if (EnemyController.IsValid())
 			{
@@ -86,7 +78,6 @@ namespace EnemyControllerFieldConstruction
 					AdditionalLocationsStrategy,
 					Strategy);
 			}
-
 			Cleanup();
 		}
 
@@ -154,6 +145,10 @@ int32 AEnemyController::GetSpawnOwnerOverride() const
 bool AEnemyController::GetCanControlUnit(const AActor* Unit) const
 {
 	const int32 UnitOwner = FRTSPlayers::GetOwningPlayerOfActor(Unit);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return UnitOwner == ControlledPlayer;
+	}
 	const bool bIsUnitOfOtherAIPlayer = FRTSPlayers::IsValidAIPlayer(UnitOwner) && UnitOwner != ControlledPlayer;
 	return not bIsUnitOfOtherAIPlayer;
 }
@@ -1118,6 +1113,11 @@ void AEnemyController::SetEnemyGlobalAbilityLoadout(const TArray<FEnemyGlobalAbi
 
 void AEnemyController::PostInitializeComponents_ValidateControlledPlayer()
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		ControlledPlayer = FRTSMatchSlots::Soviet;
+		return;
+	}
 	if (FRTSPlayers::IsValidAIPlayer(ControlledPlayer))
 	{
 		return;

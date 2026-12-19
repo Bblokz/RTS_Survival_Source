@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetHostRuntimeActors.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSSlotSmoke.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -140,7 +141,7 @@ void FRTSNetHostRuntimeActors::NoteActorOfKind(AActor& Actor, const ERTSNetRunti
 
 void FRTSNetHostRuntimeActors::NoteMapActorOwner(const AActor& MapActor, const uint8 OwningPlayer)
 {
-	if (not MapActor.IsNetStartupActor())
+	if (not MapActor.IsNetStartupActor() && not FRTSSlotSmoke::IsGeneratedCapture(MapActor))
 	{
 		return;
 	}

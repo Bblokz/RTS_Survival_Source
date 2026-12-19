@@ -2,6 +2,7 @@
 
 
 #include "W_SelectedUnitsRow.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "RTS_Survival/GameUI/BottomCenterUI/SelectionUI/W_SelectedUnit/W_SelectedUnit.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -32,6 +33,10 @@ void UW_SelectedUnitsRow::HideUnusedTilesFromIndex(const int32 VisibleCount)
 			// If you need the slot to collapse entirely, switch to Collapsed.
 			Tile->SetVisibility(ESlateVisibility::Hidden);
 			Tile->SetIsEnabled(false);
+			if (FRTSPlayers::HasMatchRoles())
+			{
+				Tile->BindTacticalSelection(nullptr);
+			}
 		}
 	}
 }

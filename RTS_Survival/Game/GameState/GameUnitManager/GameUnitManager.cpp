@@ -1,7 +1,7 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
-
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/TechTree/Technologies/TechnologyEffect/TechnologyEffect.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GetTargetUnitThread/GetAsyncTarget.h"
@@ -218,7 +218,7 @@ namespace GameUnitManagerUnitTypeCounters
 		TMap<TSubtype, int32> FGameUnitsOfPlayer::* CountersOfKind,
 		const TSubtype Subtype)
 	{
-		for (int32 Player = RTSPlayers::FirstAIPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+		for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
 		{
 			if (GetHasUnitOfType(UnitsOfPlayer[Player].*CountersOfKind, Subtype))
 			{
@@ -717,7 +717,7 @@ void UGameUnitManager::ApplyPlayerAircraftHealthBarVisibilityStrategy(
 
 void UGameUnitManager::ApplyEnemyTankHealthBarVisibilityStrategy(const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = RTSPlayers::FirstAIPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToActors(M_UnitsOfPlayer[Player].TankMasters, Strategy);
 	}
@@ -747,7 +747,7 @@ void UGameUnitManager::ApplyEnemySquadHealthBarVisibilityStrategy(const ERTSEnem
 
 void UGameUnitManager::ApplyEnemyNomadicHealthBarVisibilityStrategy(const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = RTSPlayers::FirstAIPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToNomadicActors(M_UnitsOfPlayer[Player].Actors, Strategy);
 	}
@@ -755,7 +755,7 @@ void UGameUnitManager::ApplyEnemyNomadicHealthBarVisibilityStrategy(const ERTSEn
 
 void UGameUnitManager::ApplyEnemyBxpHealthBarVisibilityStrategy(const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = RTSPlayers::FirstAIPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToActors(M_UnitsOfPlayer[Player].Bxps, Strategy);
 	}
@@ -764,7 +764,7 @@ void UGameUnitManager::ApplyEnemyBxpHealthBarVisibilityStrategy(const ERTSEnemyH
 void UGameUnitManager::ApplyEnemyAircraftHealthBarVisibilityStrategy(
 	const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = RTSPlayers::FirstAIPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToActors(
 			M_UnitsOfPlayer[Player].AircraftMasters, Strategy);

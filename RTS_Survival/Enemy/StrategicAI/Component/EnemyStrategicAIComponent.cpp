@@ -1,6 +1,6 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "EnemyStrategicAIComponent.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 
 #include "Components/SplineComponent.h"
 
@@ -2001,7 +2001,7 @@ int32 UEnemyStrategicAIComponent::GetControlledPlayer() const
 	const AEnemyController* EnemyController = Cast<AEnemyController>(GetOwner());
 	if (not IsValid(EnemyController))
 	{
-		return RTSPlayers::FirstAIPlayer;
+		return FRTSMatchSlots::FirstEnemy();
 	}
 	return EnemyController->GetControlledPlayer();
 }

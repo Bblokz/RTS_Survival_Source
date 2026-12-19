@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 
+enum class ERTSFaction : uint8;
 class ACPPController;
 class UPlayerResourceManager;
 class UPlayerTechManager;
@@ -26,6 +27,15 @@ public:
 
 	/** @return Whether this owner is the player this machine shows. */
 	static bool IsLocalPlayer(const UObject* WorldContextObject, int32 Player);
+
+	/** @brief Keep selection and spending separate from relation and viewer identity.
+	 * @param Driver Controller receiving the input or issuing the order.
+	 * @param Owner Exact player whose assets the action would affect.
+	 * @return True for an active owner or an explicit takeover grant.
+	 */
+	static bool CanControl(const ACPPController* Driver, int32 Owner);
+	static bool CanLocalControl(const UObject* Context, int32 Owner);
+	static ERTSFaction FactionFor(const UObject* Context, int32 Owner);
 
 	/** @return Whether this player has resources and technologies of its own. False for AI and neutral owners. */
 	static bool HasPlayerState(const UObject* WorldContextObject, int32 Player);

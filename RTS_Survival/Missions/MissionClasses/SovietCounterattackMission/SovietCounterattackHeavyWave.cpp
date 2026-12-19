@@ -329,7 +329,7 @@ void USovietCounterattackMission::HeavyWave_Spawn()
 			// Exact classes (the regular variants), spawned for the AI player like the regular waves' units.
 			bQueued = AsyncSpawner->AsyncSpawnClassAtLocation(
 				TSoftClassPtr<AActor>(TankClass.ToSoftObjectPath()), FTrainingOption(), Locations[SlotIndex], this,
-				SpawnKey, OnSpawned, Facing, RTSPlayers::FirstAIPlayer);
+				SpawnKey, OnSpawned, Facing, FRTSPlayers::EnemySeat());
 		}
 		if (not bQueued)
 		{

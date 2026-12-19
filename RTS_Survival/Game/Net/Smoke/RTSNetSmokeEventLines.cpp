@@ -3,6 +3,7 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "Misc/Paths.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSStartSmoke.h"
 #include "UObject/Stack.h"
 #include "Engine/NetDriver.h"
 #include "UObject/Class.h"
@@ -138,6 +139,10 @@ bool FRTSNetSmokeEventLines::Play(const ARTSNetStateChannel& Channel, const FRTS
                                  const AActor* Target, const float Late)
 {
 #if RTS_WITH_MAP_TESTS
+	if (FRTSStartSmoke::Play(Channel, Event))
+	{
+		return true;
+	}
 	FRTSNetSmokeFight::Event(Event, Late);
 	if (not bM_Drive || Event.Type < ERTSNetEventType::ProbeA
 		|| Event.Type == ERTSNetEventType::SoldierState || Event.Type == ERTSNetEventType::MountAim)

@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
@@ -2710,7 +2712,6 @@ bool ACPPController::OnBxpSpawnedAsync_InstantPlacement(
 			return false;
 		}
 	}
-
 	// First init the entry.
 	BxpOwner->OnBuildingExpansionCreated(SpawnedBxp, ExpansionSlotIndex, BxpConstructionRulesAndType,
 	                                     true, BxpOwner);
@@ -2726,8 +2727,6 @@ bool ACPPController::OnBxpSpawnedAsync_InstantPlacement(
 		const_cast<ACPPController&>(*this), StartConstructionCommand, StartConstructionResult);
 	return true;
 }
-
-
 void ACPPController::InitPlayerController(
 	UMainGameUI* NewMainGameUI,
 	ARTSAsyncSpawner* NewRTSAsyncSpawner,
@@ -2776,23 +2775,19 @@ void ACPPController::InitPlayerController(
 			"No valid hoverwidget class provided in InitPlayerController in CPPController.cpp");
 	}
 }
-
 void ACPPController::ApplyEnemyDirectorUnitOverrides() const
 {
 	if (not GetIsValidAsyncSpawner())
 	{
 		return;
 	}
-
 	const AMissionManager* const MissionManager = FRTS_Statics::GetGameMissionManager(this);
 	if (not IsValid(MissionManager))
 	{
 		return;
 	}
-
 	M_RTSAsyncSpawner->ApplyEnemyDirectorUnitOverrides(MissionManager->GetEnemyDirector());
 }
-
 void ACPPController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -2807,7 +2802,6 @@ void ACPPController::BeginPlay()
 	BeginPlay_ApplySavedKeyBindings();
 	BeginPlay_UseArrowCursor();
 }
-
 void ACPPController::BeginPlay_UseArrowCursor()
 {
 	// The game cursor is the plain arrow; armed abilities show the action cursor badge next to it instead of a
@@ -2816,15 +2810,22 @@ void ACPPController::BeginPlay_UseArrowCursor()
 	DefaultMouseCursor = EMouseCursor::Default;
 	CurrentMouseCursor = EMouseCursor::Default;
 }
-
 void ACPPController::BeginPlay_InitEscapeMenuHelper()
 {
 	M_PlayerEscapeMenuHelper.InitEscapeMenuHelper(this);
 }
-
 void ACPPController::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this, &ACPPController::PostInitializeComponents_SetupPlayer))
+	{
+		return;
+	}
+	PostInitializeComponents_SetupPlayer();
+}
+
+void ACPPController::PostInitializeComponents_SetupPlayer()
+{
 	M_PlayerCameraController = FindComponentByClass<UPlayerCameraController>();
 
 	if (M_FormationController && not bM_IsMainMenuController)
@@ -4095,7 +4096,7 @@ bool ACPPController::GetIsClickedUnitSelectable(AActor* ClickedActor) const
 		{
 			return false;
 		}
-		return SquadUnit->GetRTSComponent()->GetOwningPlayer() == 1;
+		return FRTSPlayerStates::CanControl(this, SquadUnit->GetRTSComponent()->GetOwningPlayer());
 	}
 	if (ClickedActor->IsA(ASelectablePawnMaster::StaticClass()))
 	{
@@ -4111,7 +4112,7 @@ bool ACPPController::GetIsClickedUnitSelectable(AActor* ClickedActor) const
 		{
 			return false;
 		}
-		return SelectablePawn->GetRTSComponent()->GetOwningPlayer() == 1;
+		return FRTSPlayerStates::CanControl(this, SelectablePawn->GetRTSComponent()->GetOwningPlayer());
 	}
 	if (ClickedActor->IsA(ASelectableActorObjectsMaster::StaticClass()))
 	{
@@ -4120,7 +4121,7 @@ bool ACPPController::GetIsClickedUnitSelectable(AActor* ClickedActor) const
 		{
 			return false;
 		}
-		return SelectableActor->GetRTSComponent()->GetOwningPlayer() == 1;
+		return FRTSPlayerStates::CanControl(this, SelectableActor->GetRTSComponent()->GetOwningPlayer());
 	}
 	return false;
 }
@@ -4141,8 +4142,7 @@ void ACPPController::SelectSingleUnitFromUI(AActor* UnitToSelect)
 		return;
 	}
 	const URTSComponent* UnitRTSComponent = UnitToSelect->FindComponentByClass<URTSComponent>();
-	constexpr uint8 PlayerOwnerIndex = 1;
-	if (not IsValid(UnitRTSComponent) || UnitRTSComponent->GetOwningPlayer() != PlayerOwnerIndex)
+	if (not IsValid(UnitRTSComponent) || not FRTSPlayerStates::CanControl(this, UnitRTSComponent->GetOwningPlayer()))
 	{
 		return;
 	}
@@ -4193,7 +4193,7 @@ ESelectionChangeAction ACPPController::ClickUnit_GetSelectionAction(AActor* NotN
 ESelectionChangeAction ACPPController::Click_OnSquadUnit(ASquadUnit* SquadUnit)
 {
 	if (not RTSFunctionLibrary::RTSIsValid(SquadUnit) || not SquadUnit->GetRTSComponent()
-		|| SquadUnit->GetRTSComponent()->GetOwningPlayer() != 1)
+		|| not FRTSPlayerStates::CanControl(this, SquadUnit->GetRTSComponent()->GetOwningPlayer()))
 	{
 		// Only reset the selection if a regular or control click was on this invalid unit.
 		return bIsHoldingShift
@@ -4224,7 +4224,7 @@ ESelectionChangeAction ACPPController::Click_OnSquadUnit(ASquadUnit* SquadUnit)
 ESelectionChangeAction ACPPController::Click_OnSelectablePawn(ASelectablePawnMaster* SelectablePawn)
 {
 	if (not RTSFunctionLibrary::RTSIsValid(SelectablePawn) || not SelectablePawn->GetRTSComponent()
-		|| SelectablePawn->GetRTSComponent()->GetOwningPlayer() != 1)
+		|| not FRTSPlayerStates::CanControl(this, SelectablePawn->GetRTSComponent()->GetOwningPlayer()))
 	{
 		// Only reset the selection if a regular or control click was on this invalid unit.
 		return bIsHoldingShift
@@ -4255,7 +4255,7 @@ ESelectionChangeAction ACPPController::Click_OnSelectablePawn(ASelectablePawnMas
 ESelectionChangeAction ACPPController::Click_OnSelectableActor(ASelectableActorObjectsMaster* SelectableActor)
 {
 	if (not RTSFunctionLibrary::RTSIsValid(SelectableActor) || not SelectableActor->GetRTSComponent()
-		|| SelectableActor->GetRTSComponent()->GetOwningPlayer() != 1)
+		|| not FRTSPlayerStates::CanControl(this, SelectableActor->GetRTSComponent()->GetOwningPlayer()))
 	{
 		// Only reset the selection if a regular or control click was on this invalid unit.
 		return bIsHoldingShift

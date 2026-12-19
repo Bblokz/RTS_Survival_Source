@@ -29,6 +29,8 @@ protected:
 	TArray<const TSoftClassPtr<AActor>> OptionsToSpawn;
 
 private:
+	friend struct FRTSNetMapIds;
+	void SpawnPlannedOption(const FSoftObjectPath& Planned);
 
 	bool InitializeRuntimeSeedManager();
 	TWeakObjectPtr<URTSRuntimeSeedManager> M_RuntimeSeedManager;

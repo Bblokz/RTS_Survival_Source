@@ -7,6 +7,8 @@
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Components/SplineComponent.h"
+#include "RTS_Survival/Game/Net/State/RTSNetHostWorld.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
@@ -156,7 +158,7 @@ void FRTSNetMapIds::Start(UWorld& World)
 void FRTSNetMapIds::NoteProxyChild(const AActor& Proxy, AActor& Child)
 {
 	auto* const Table = Get(Proxy.GetWorld());
-	if (not Table || not Table->CanCaptureIdentities())
+	if (not Table || Table->bM_Frozen || not Table->CanCaptureIdentities())
 	{
 		return;
 	}
@@ -181,7 +183,7 @@ void FRTSNetMapIds::SetClientMode(const bool bEnabled)
 {
 	bEventsActive = bEnabled;
 	bM_AwaitingMode = false;
-	if (not bEnabled)
+	if (not bEnabled && not bM_Frozen)
 	{
 		StopWatching();
 		M_Proxies.Reset();
@@ -283,10 +285,15 @@ void FRTSNetMapIds::Build(UWorld& World)
 			ByName.Add(Reserved.Key, nullptr);
 		}
 	}
+	Publish(ByName, World.GetNetMode() != NM_Client);
+}
+
+void FRTSNetMapIds::Publish(const TMap<FString, AActor*>& ByName, const bool bHost)
+{
 	TArray<FString> Keys;
 	ByName.GenerateKeyArray(Keys);
 	Checksum = SortAndHash(Keys);
-	bVerified = World.GetNetMode() != NM_Client;
+	bVerified = bHost;
 	Count = Keys.Num();
 	for (const FString& Name : Keys)
 	{
@@ -308,4 +315,123 @@ void FRTSNetMapIds::Build(UWorld& World)
 		}
 	}
 	UE_LOG(LogTemp, Display, TEXT("M2 map count=%d checksum=%08x"), Count, Checksum);
+}
+
+FString FRTSNetMapIds::Freeze(UWorld& World, const int32 Seed, TArray<FString>& Keys)
+{
+	using namespace RTSNetMapPrivate;
+	Start(World);
+	StopWatching();
+	bM_Frozen = true;
+	bEventsActive = World.GetNetMode() != NM_Client && FRTSNetHostEvents::Requested(&World);
+	M_Proxies.Reset();
+	M_ProxySlots.Reset();
+	TMap<FString, AActor*> ByName;
+	for (TActorIterator<AActor> Iterator(&World); Iterator; ++Iterator)
+	{
+		AActor& Actor = **Iterator;
+		if (not Actor.IsNetStartupActor())
+		{
+			continue;
+		}
+		const auto* const Proxy = Cast<ARTSActorProxy>(&Actor);
+		const auto* const Spline = Cast<ARTSActorSpline>(&Actor);
+		if (not Proxy && not Spline && not Included(Actor))
+		{
+			continue;
+		}
+		const FString Name = Key(Actor);
+		if (ByName.Contains(Name) || not FRTSNetWorldRules::GetIsInLevelNamedAlikeOnBothSides(Actor))
+		{
+			return Name;
+		}
+		if (not Proxy && not Spline)
+		{
+			ByName.Add(Name, &Actor);
+			continue;
+		}
+		if (Spline && (not IsValid(Spline->ActorSpline) || not Spline->ActorClassToPlace))
+		{
+			return Name;
+		}
+		const int32 Points = Spline ? Spline->ActorSpline->GetNumberOfSplinePoints() : 1;
+		UClass* const Child = Proxy ? Proxy->GetActorOptionForNetworkedMatch(Seed).Get() : Spline->ActorClassToPlace.Get();
+		if (not Child && Proxy && not Proxy->OptionsToSpawn.IsEmpty())
+		{
+			return Name;
+		}
+		if (Proxy)
+		{
+			M_ProxyPlans.Add(FObjectKey(Proxy), Child ? FSoftObjectPath(Child) : FSoftObjectPath());
+		}
+		if (not ReserveChildren(ByName, Name, Child, Points))
+		{
+			return Name;
+		}
+	}
+	ByName.GenerateKeyArray(Keys);
+	Publish(ByName, World.GetNetMode() != NM_Client);
+	return {};
+}
+
+bool FRTSNetMapIds::ReserveChildren(TMap<FString, AActor*>& ByName, const FString& Parent, UClass* Child,
+                                    const int32 Points)
+{
+	const AActor* const Default = Child ? Child->GetDefaultObject<AActor>() : nullptr;
+	for (int32 Index = 0; Index < Points; ++Index)
+	{
+		const FString Name = Parent + TEXT("#") + FString::FromInt(Index);
+		if (ByName.Contains(Name))
+		{
+			return false;
+		}
+		ByName.Add(Name, nullptr);
+		M_ProxySlots.Add(Name, 0);
+		// Replicated children use their net GUID. The guest never creates a local duplicate.
+		if (Default && not Default->GetIsReplicated())
+		{
+			M_Expected.Add(Name, Child->GetPathName());
+		}
+	}
+	return true;
+}
+
+bool FRTSNetMapIds::GetProxyPlan(const AActor& Proxy, FSoftObjectPath& Path)
+{
+	const auto* const Table = Get(Proxy.GetWorld());
+	if (not Table || not Table->bM_Frozen || not Proxy.IsNetStartupActor())
+	{
+		return false;
+	}
+	Path = Table->M_ProxyPlans.FindRef(FObjectKey(&Proxy));
+	return true;
+}
+
+void FRTSNetMapIds::PrepareChild(FActorSpawnParameters& Params, const AActor& Parent, const int32 Ordinal)
+{
+	auto* const Table = Get(Parent.GetWorld());
+	if (not Table || not Table->bM_Frozen || not Parent.IsNetStartupActor())
+	{
+		return;
+	}
+	const FString Name = RTSNetMapPrivate::Key(Parent) + TEXT("#") + FString::FromInt(Ordinal);
+	Params.CustomPreSpawnInitalization = [Name](AActor* Child)
+	{
+		auto* const Current = IsValid(Child) ? Get(Child->GetWorld()) : nullptr;
+		if (not Current || Child->GetIsReplicated())
+		{
+			return;
+		}
+		const uint32 Id = Current->M_ProxySlots.FindRef(Name);
+		if (not Id || not Current->Actors.IsValidIndex(int32(Id - 1))
+			|| Current->M_Expected.FindRef(Name) != Child->GetClass()->GetPathName())
+		{
+			Current->bRejected = true;
+			return;
+		}
+		Current->M_Expected.Remove(Name);
+		Current->Actors[Id - 1] = Child;
+		Current->M_Ids.Add(FObjectKey(Child), Id);
+		Current->PollIds.Add(Id);
+	};
 }

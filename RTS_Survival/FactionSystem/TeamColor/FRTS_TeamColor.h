@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 class AActor;
+class UActorComponent;
 
 /**
  * @brief Gives the player's vehicles, team weapons and aircraft their team colour: writes it to custom primitive data 4-7
@@ -17,6 +18,12 @@ class AActor;
 class FRTS_TeamColor
 {
 public:
+	static FLinearColor IconForActor(const AActor* Actor, const FLinearColor& Default);
+	static int32 ResolveOwner(const AActor* Actor);
+	static void RefreshMatchPrimitive(UActorComponent* Component);
+	static void RefreshMatchChild(AActor* Child);
+	static void WatchCapture(AActor& Actor);
+
 	/** Writes the game instance's team colour to the actor when the player owns it and picked a colour. */
 	static void ApplyPlayerTeamColorToActor(AActor* Actor);
 
@@ -49,6 +56,8 @@ public:
 	static constexpr int32 TeamColorPrimitiveDataIndex = 4;
 
 private:
+	friend class FRTSMatchPaletteTest;
+	static void PaintMatchActor(AActor& Actor, const FLinearColor& Paint);
 	static void SetTeamColorOnActorAndChildren(const AActor* TargetActor, const FLinearColor& TeamColor);
 	static bool GetIsOwnedByPlayer(const AActor* Actor);
 };

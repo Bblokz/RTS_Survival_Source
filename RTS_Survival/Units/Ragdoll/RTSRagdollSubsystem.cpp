@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSRagdollSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -37,6 +38,10 @@ bool URTSRagdollSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 void URTSRagdollSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	const URTSRagdollSettings* Settings = GetDefault<URTSRagdollSettings>();
 	M_CorpseMaterial = FSquadUnitRagdoll::CreateCorpseMaterial(this);

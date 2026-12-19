@@ -7,6 +7,7 @@
 #include "Components/OverlaySlot.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "W_TacticalUnitIcon.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 bool UW_TacticalUnitIconCorners::Initialize()
 {
@@ -24,8 +25,28 @@ void UW_TacticalUnitIconCorners::SetTacticalIcons(const FTacticalUnitIconSetting
 	ApplyIcons();
 }
 
+void UW_TacticalUnitIconCorners::BindMatchUnit(URTSComponent* Unit)
+{
+	if (not GetIsValidLeftIconWidget() || not GetIsValidRightIconWidget())
+	{
+		return;
+	}
+	M_LeftIconWidget->BindMatchUnit(Unit);
+	M_RightIconWidget->BindMatchUnit(Unit);
+}
+
+bool UW_TacticalUnitIconCorners::HasMatchLight(const FLinearColor& Expected) const
+{
+	return GetIsValidLeftIconWidget() && GetIsValidRightIconWidget()
+		&& M_LeftIconWidget->HasMatchLight(Expected) && M_RightIconWidget->HasMatchLight(Expected);
+}
+
 void UW_TacticalUnitIconCorners::ClearTacticalIcons()
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		BindMatchUnit(nullptr);
+	}
 	SetTacticalIcons(FTacticalUnitIconSettings(), FTacticalUnitIconSettings());
 }
 

@@ -35,7 +35,7 @@ bool UFreezeStrikeSubsystem::FireDebugStrike()
 	}
 	constexpr bool bIgnoreClusterLimits = true;
 	FVector TargetLocation = FVector::ZeroVector;
-	if (not TryPickTarget(bIgnoreClusterLimits, FreezeStrikeConstants::FiringPlayer, TargetLocation)
+	if (not TryPickTarget(bIgnoreClusterLimits, FRTSMatchSlots::FirstEnemy(), TargetLocation)
 		&& not TryGetDebugFallbackTarget(TargetLocation))
 	{
 		UE_LOG(LogTemp, Display, TEXT("RTS_FREEZESTRIKE debug strike found no target"));

@@ -1,0 +1,516 @@
+#include "RTSMatchStart.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/Players/RTSMatchStatTables.h"
+#include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
+#include "RTSMatchGameMode.h"
+#include "RTSStartGate.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "Engine/GameInstance.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerState.h"
+#include "GameFramework/WorldSettings.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+
+FRTSMatchStart* FRTSMatchStart::Find(const UWorld* InWorld)
+{
+	auto* const Game = InWorld && FRTSStartGate::Matches ? InWorld->GetGameInstance() : nullptr;
+	auto* const Boot = Game ? Game->GetSubsystem<URTSNetMatchBootstrap>() : nullptr;
+	return Boot && Boot->Start && Boot->Start->World.Get() == InWorld ? Boot->Start.Get() : nullptr;
+}
+
+bool FRTSStartGate::Held(const UWorld* World)
+{
+	const auto* const Context = FRTSMatchStart::Find(World);
+	return Context && not Context->bReleased;
+}
+
+bool FRTSStartGate::Marked(const UWorld* World)
+{
+	return FRTSMatchStart::Find(World) != nullptr;
+}
+
+bool FRTSStartGate::Queue(UWorld* World, TFunction<void()> Work)
+{
+	auto* const Context = FRTSMatchStart::Find(World);
+	if (not Context || Context->bReleased)
+	{
+		return false;
+	}
+	Context->Deferred.Add(MoveTemp(Work));
+	return true;
+}
+
+bool FRTSStartGate::Defer(UWorldSubsystem& Subsystem)
+{
+	const TWeakObjectPtr<UWorldSubsystem> Weak(&Subsystem);
+	return Queue(Subsystem.GetWorld(), [Weak]()
+	{
+		if (auto* const Live = Weak.Get())
+		{
+			Live->OnWorldBeginPlay(*Live->GetWorld());
+		}
+	});
+}
+
+void FRTSMatchStart::Install(UWorld& InWorld)
+{
+	World = &InWorld;
+	++FRTSStartGate::Matches;
+	bHost = InWorld.GetNetMode() != NM_Client;
+	M_Started = RTSStart::Now();
+	M_Local.Events = FRTSNetHostEvents::Requested(&InWorld);
+	if (bHost)
+	{
+		const auto* const Frozen = URTSLobbyService::Frozen(&InWorld);
+		M_Header.Nonce = Frozen ? Frozen->MatchNonce : FGuid::NewGuid();
+		for (TActorIterator<APawn> It(&InWorld); It; ++It)
+		{
+			HoldPawn(*It);
+		}
+	}
+	M_PreSpawn = InWorld.AddOnActorPreSpawnInitialization(
+		FOnActorSpawned::FDelegate::CreateSP(AsShared(), &FRTSMatchStart::HoldPawn));
+	// A local sentinel exists even before the guest owns a player state. Never advance game time to drive login.
+	InWorld.GetWorldSettings()->SetPauserPlayerState(GetMutableDefault<APlayerState>());
+	M_Cleanup = FWorldDelegates::OnWorldCleanup.AddSP(AsShared(), &FRTSMatchStart::Cleanup);
+	M_TickStart = FWorldDelegates::OnWorldTickStart.AddSP(AsShared(), &FRTSMatchStart::BeforeTick);
+	M_PostTick = FWorldDelegates::OnWorldPostActorTick.AddSP(AsShared(), &FRTSMatchStart::AfterTick);
+	M_Pump = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(AsShared(), &FRTSMatchStart::Pump));
+	Barrier.Phase = ERTSStartPhase::Loading;
+	Smoke.Install(InWorld, bHost);
+#if RTS_WITH_MAP_TESTS
+	bLegacyFight = not InWorld.URL.HasOption(TEXT("RTSCoop")) && not URTSLobbyService::Active(&InWorld)
+		&& FParse::Param(FCommandLine::Get(), TEXT("NetSmokeDriveFight"))
+		&& FParse::Param(FCommandLine::Get(), bHost ? TEXT("NetSmokeHost") : TEXT("NetSmokeClient"));
+#endif
+	if (not bLegacyFight && not Slots.Install(InWorld, M_Header.Generation))
+	{
+		Fail({TEXT("Slots"), TEXT("one_valid_match"), TEXT("configuration")});
+		return;
+	}
+}
+
+void FRTSMatchStart::Cleanup(UWorld* InWorld, bool, bool)
+{
+	if (World.Get() == InWorld)
+	{
+		Shutdown();
+	}
+}
+
+void FRTSMatchStart::Shutdown()
+{
+	if (not M_Cleanup.IsValid())
+	{
+		return;
+	}
+	FWorldDelegates::OnWorldCleanup.Remove(M_Cleanup);
+	M_Cleanup.Reset();
+	FWorldDelegates::OnWorldTickStart.Remove(M_TickStart);
+	FWorldDelegates::OnWorldPostActorTick.Remove(M_PostTick);
+	FTSTicker::GetCoreTicker().RemoveTicker(M_Pump);
+	if (auto* const Live = World.Get(); Live && M_PreSpawn.IsValid())
+	{
+		Live->RemoveOnActorPreSpawnInitialization(M_PreSpawn);
+	}
+	if (auto* const Live = World.Get(); Live && Live->GetGameInstance())
+	{
+		if (auto* const Boot = Live->GetGameInstance()->GetSubsystem<URTSNetMatchBootstrap>())
+		{
+			Boot->StopMatchTracking(*Live);
+		}
+	}
+	Smoke.Stop();
+	Slots.Shutdown(World.Get());
+	World.Reset();
+	--FRTSStartGate::Matches;
+	M_Inventory.Reset();
+	Deferred.Reset();
+}
+
+void FRTSMatchStart::HoldPawn(AActor* Actor)
+{
+	// Controllers normally run Blueprint Tick before BeginPlay even in a paused world.
+	if (Actor && Actor->IsA<APlayerController>())
+	{
+		Actor->bAllowTickBeforeBeginPlay = false;
+	}
+	auto* const Pawn = bHost ? Cast<APawn>(Actor) : nullptr;
+	if (not Pawn || bReleased || Pawn->AutoPossessPlayer != EAutoReceiveInput::Disabled
+		|| Pawn->AutoPossessAI == EAutoPossessAI::Disabled)
+	{
+		return;
+	}
+	M_Pawns.Add(Pawn, FDeferredPossession{Pawn->AutoPossessAI, bool(Pawn->GetWorld()->bStartup)});
+	Pawn->AutoPossessAI = EAutoPossessAI::Disabled;
+}
+
+void ARTSNetStateChannel::PrepareControl()
+{
+	BeginPlay_InitSendBudget();
+	bM_ControlReady = true;
+	bM_HostEvents = uint8(FRTSNetHostEvents::Requested(GetWorld()));
+}
+
+void FRTSMatchStart::Login(APlayerController& Guest, ARTSNetStateChannel& Stream)
+{
+	Channel = &Stream;
+	Stream.PrepareControl();
+	FActorSpawnParameters Params;
+	Params.Owner = &Guest;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Link = Guest.GetWorld()->SpawnActor<ARTSMatchLink>(Params);
+	if (not Link.Get())
+	{
+		Fail({TEXT("Link"), TEXT("created"), TEXT("missing")});
+	}
+}
+
+bool FRTSMatchStart::CheckPrerequisites() const
+{
+	const auto* const Live = World.Get();
+	const auto* const Endpoint = Link.Get();
+	const auto* const Driver = Live ? Live->GetNetDriver() : nullptr;
+	const auto* const State = Live ? Live->GetGameState<ACPPGameState>() : nullptr;
+	if (not Live || not Driver || not Endpoint || not Channel.Get() || not IsValid(State)
+		|| uint8(State->GetVehicleBalance()) != M_Balance
+		|| not Live->IsPaused() || Live->HasBegunPlay() || Live->GetTimeSeconds() != 0 || not M_Inventory.bComplete)
+	{
+		return false;
+	}
+	const UNetConnection* const Connection = bHost ? Endpoint->GetNetConnection() : Driver->ServerConnection.Get();
+	const auto* const Table = FRTSNetMapIds::Get(Live);
+	return Connection && Connection->GetConnectionState() == USOCK_Open && Table && not Table->bRejected
+		&& Table->Count == int32(M_Local.MapCount) && Table->Checksum == M_Local.Checksum;
+}
+
+void FRTSMatchStart::BeforeTick(UWorld* InWorld, ELevelTick, float)
+{
+	if (InWorld != World.Get())
+	{
+		return;
+	}
+	auto* const Settings = InWorld->GetWorldSettings();
+	if (bReleased)
+	{
+		if (Settings->GetPauserPlayerState() == GetDefault<APlayerState>())
+		{
+			Settings->SetPauserPlayerState(nullptr);
+		}
+		return;
+	}
+	Settings->SetPauserPlayerState(GetMutableDefault<APlayerState>());
+	if (auto* const Controller = InWorld->GetFirstPlayerController())
+	{
+		Controller->DisableInput(Controller);
+	}
+	if (Failed())
+	{
+		return;
+	}
+	const int64 Now = RTSStart::Now();
+	Smoke.Sample(*InWorld, Now);
+	if (Barrier.Phase != ERTSStartPhase::Committed)
+	{
+		return;
+	}
+	if (not bHost && Now + M_Offset >= Barrier.Proposal.Instant
+		&& not Barrier.GuestCanPresent(Now + M_Offset, M_LastEcho + M_Offset))
+	{
+		Fail({TEXT("Progress"), TEXT("confirmed"), TEXT("absent")});
+		return;
+	}
+	if (Barrier.Release(Now + M_Offset, bHost))
+	{
+		Release(*InWorld);
+	}
+	else if (Barrier.Phase == ERTSStartPhase::Failed)
+	{
+		Fail({Barrier.bSeen ? TEXT("GuestProgress") : TEXT("Seen"), TEXT("before_deadline"), TEXT("timeout")});
+	}
+}
+
+void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
+{
+	if (World.Get() == InWorld && bReleased && not InWorld->IsPaused())
+	{
+		++M_Tick;
+		if (M_Tick == 1)
+		{
+			Smoke.Begun(*InWorld);
+		}
+		Smoke.StepSlots(*InWorld);
+	}
+}
+
+bool FRTSMatchStart::Pump(float)
+{
+	UWorld* const Live = World.Get();
+	if (not Live || Live->bIsTearingDown)
+	{
+		return false;
+	}
+	Flush();
+	if (Failed())
+	{
+		return true;
+	}
+	const int64 Now = RTSStart::Now();
+	if (bReleased)
+	{
+		if (bHost)
+		{
+			Anchor(*Live, Now);
+		}
+		return true;
+	}
+	const bool bLoaded = M_Inventory.bComplete && Link.Get() && Channel.Get();
+	const FString Deadline = FRTSStartBarrier::Deadline(Now - M_Started, bLoaded, bHost && not bM_GuestReady,
+		M_GuestLoaded ? Now - M_GuestLoaded : -1);
+	if (not Deadline.IsEmpty())
+	{
+		Fail({Deadline, TEXT("ready"), TEXT("timeout")});
+		return true;
+	}
+	if (bHost && Link.Get())
+	{
+		// NetDriver normally schedules these by paused world time.
+		Link.Get()->ForceNetUpdate();
+		if (auto* const Owner = Link.Get()->GetOwner())
+		{
+			Owner->ForceNetUpdate();
+		}
+		if (auto* const Stream = Channel.Get())
+		{
+			Stream->ForceNetUpdate();
+		}
+		if (auto* const State = Live->GetGameState())
+		{
+			State->ForceNetUpdate();
+		}
+	}
+	Advance(*Live, Now);
+	return true;
+}
+
+void FRTSMatchStart::Advance(UWorld& InWorld, const int64 Now)
+{
+	if (not bHost && bM_Prepared)
+	{
+		Probe(Now);
+	}
+	auto* const Boot = InWorld.GetGameInstance()->GetSubsystem<URTSNetMatchBootstrap>();
+	M_Inventory.Poll(InWorld, Boot->MapIds, M_Local);
+	if (M_Inventory.Failure.Failed() && Link.Get() && (bHost || bM_Prepared))
+	{
+		Fail(M_Inventory.Failure);
+		return;
+	}
+	if (not Link.Get() || not M_Inventory.bComplete)
+	{
+		return;
+	}
+	if (bHost)
+	{
+		Prepare();
+		Anchor(InWorld, Now);
+	}
+	else if (not Channel.Get())
+	{
+		for (TActorIterator<ARTSNetStateChannel> It(&InWorld); It; ++It)
+		{
+			Channel = *It;
+			break;
+		}
+		return;
+	}
+	Ready(Now);
+	if (bHost)
+	{
+		Compare(Now);
+		if (Barrier.Phase == ERTSStartPhase::Armed && Now > Barrier.Proposal.Instant - RTSStart::Second)
+		{
+			Offer(Now);
+		}
+	}
+	if (Now - M_Started > 315 * RTSStart::Second && Barrier.Phase != ERTSStartPhase::Committed)
+	{
+		Fail({TEXT("Ready"), TEXT("both"), TEXT("timeout")});
+	}
+}
+
+bool FRTSMatchStart::ActivateSeats(UWorld& InWorld) const
+{
+	if (bLegacyFight)
+	{
+		return true;
+	}
+	auto* const State = InWorld.GetGameState<ACPPGameState>();
+	return IsValid(State) && FRTSMatchStatTables::Install(*State) && Slots.Activate(InWorld);
+}
+
+void FRTSMatchStart::SendGuestPresentation()
+{
+	if (not bHost)
+	{
+		// Prove the guest crossed T with Confirm and a fresh Echo before costly BeginPlay.
+		// Separate datagrams cover a lost reliable packet without waiting for retransmission.
+		FRTSStartWire Proof;
+		Proof.WriteProposal(Barrier.Proposal);
+		constexpr int32 Copies = 3;
+		for (int32 Index = 0; Index < Copies; ++Index)
+		{
+			Send(ERTSControl::Present, Proof, Index == 0);
+		}
+	}
+}
+
+void FRTSMatchStart::Release(UWorld& InWorld)
+{
+	auto* const Stream = Channel.Get();
+	auto* const Endpoint = Link.Get();
+	auto* const Mode = InWorld.GetAuthGameMode<ARTSMatchGameMode>();
+	if (not Stream || not Endpoint || (bHost && not Mode) || not CheckPrerequisites()
+		|| not ActivateSeats(InWorld))
+	{
+		Fail({TEXT("Release"), TEXT("intact"), TEXT("world_changed")});
+		return;
+	}
+	Origin = double(Barrier.Proposal.Instant - M_Offset) / RTSStart::Second;
+	Smoke.Release(RTSStart::Now() + M_Offset, Barrier.Proposal.Instant);
+	bReleased = true;
+	SendGuestPresentation();
+	InWorld.GetWorldSettings()->SetPauserPlayerState(nullptr);
+	if (bHost)
+	{
+		auto* const Boot = InWorld.GetGameInstance()->GetSubsystem<URTSNetMatchBootstrap>();
+		Boot->WatchMapSquadsOf(InWorld);
+		Boot->M_HostClockWorld = &InWorld;
+		Boot->M_HostClockStartSeconds = Origin;
+		Stream->InitHostClock(Origin, uint8(M_Local.Epoch));
+	}
+	InWorld.RemoveOnActorPreSpawnInitialization(M_PreSpawn);
+	M_PreSpawn.Reset();
+	Stream->InitializeStream();
+	Smoke.TickZero(*Stream, M_Local.Events != 0);
+	Smoke.StartupPhase(TEXT("stream"));
+	RestoreStartup();
+	Smoke.StartupPhase(TEXT("deferred"));
+	if (bHost)
+	{
+		Mode->Release();
+	}
+	else
+	{
+		InWorld.GetGameState()->HandleBeginPlay();
+	}
+	Smoke.StartupPhase(TEXT("actors"));
+	const auto* const Table = FRTSNetMapIds::Get(&InWorld);
+	if (not Table || not Table->BindingsComplete())
+	{
+		Fail({TEXT("MapBinding"), TEXT("complete"), TEXT("missing_or_extra")});
+		return;
+	}
+	if (auto* const Controller = InWorld.GetFirstPlayerController(); Controller && not Failed())
+	{
+		Controller->EnableInput(Controller);
+	}
+	if (auto* const Lobby = URTSLobbyService::Active(&InWorld))
+	{
+		Lobby->Released();
+	}
+	Smoke.StartupPhase(TEXT("bindings"));
+}
+
+void FRTSMatchStart::RestoreStartup()
+{
+	for (const auto& Entry : M_Pawns)
+	{
+		auto* const Pawn = Entry.Key.Get();
+		if (not Pawn)
+		{
+			continue;
+		}
+		const EAutoPossessAI Policy = Entry.Value.Policy;
+		Pawn->AutoPossessAI = Policy;
+		if (not Pawn->GetController() && (Policy == EAutoPossessAI::PlacedInWorldOrSpawned
+			|| (Policy == EAutoPossessAI::PlacedInWorld) == Entry.Value.bPlaced))
+		{
+			Pawn->SpawnDefaultController();
+		}
+	}
+	M_Pawns.Reset();
+	TArray<TFunction<void()>> Work;
+	Swap(Work, Deferred);
+	for (auto& Callback : Work)
+	{
+		Callback();
+	}
+}
+
+void FRTSMatchStart::Fail(const FRTSStartFailure& Reason, const bool bNotify)
+{
+	if (Failed())
+	{
+		return;
+	}
+	M_Failure = Reason;
+	Barrier.Phase = ERTSStartPhase::Failed;
+	UE_LOG(LogTemp, Warning, TEXT("RTS match start refused. %s expected %s, received %s"),
+		*Reason.Field, *Reason.Expected, *Reason.Actual);
+	if (bNotify && Link.Get())
+	{
+		FRTSStartWire Body;
+		Body.Put(Barrier.Proposal.Attempt);
+		Body.PutText(Reason.Field.Left(48));
+		Body.PutText(Reason.Expected.Left(128));
+		Body.PutText(Reason.Actual.Left(400));
+		Send(ERTSControl::Abort, Body);
+	}
+	if (auto* const Live = World.Get())
+	{
+		bReleased = false;
+		Live->GetWorldSettings()->SetPauserPlayerState(GetMutableDefault<APlayerState>());
+		Smoke.Refuse(*Live, Reason);
+		if (auto* const Lobby = URTSLobbyService::Active(Live))
+		{
+			Lobby->Failed();
+		}
+	}
+}
+
+void ARTSNetStateChannel::InitializeStream()
+{
+	if (bM_IsHostSide || bM_IsClientSide)
+	{
+		return;
+	}
+	BeginPlay_InitEvents();
+	const UWorld* const World = GetWorld();
+	const bool bIsHostOfMatch = FRTSNetRole::GetIsNetworkedMatch(World) && not FRTSNetRole::GetIsConnectedClient(World);
+	if (not bIsHostOfMatch)
+	{
+		BeginPlay_InitClientSide();
+		return;
+	}
+	bM_IsHostSide = true;
+	FRTSWirePositionGrid WireGrid;
+	GetWireSetup().MakeGrid(WireGrid);
+	M_MoveSender.SetWireGrid(WireGrid);
+	M_SoldierSender.SetWireGrid(WireGrid);
+	M_SoldierSender.SetSettings(FRTSNetHostSquadSetup::MakeSoldierSendSettings());
+	if (not bM_ControlReady)
+	{
+		BeginPlay_InitSendBudget();
+	}
+	BeginPlay_SetUpUnitPawns();
+	BeginPlay_InitClientView();
+}

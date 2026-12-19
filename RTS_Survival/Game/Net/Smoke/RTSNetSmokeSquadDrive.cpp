@@ -12,6 +12,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "NavigationSystem.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeDriveSite.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadCamera.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSquadHideShow.h"
@@ -138,16 +139,21 @@ namespace RTSNetSmokeSquadDrivePrivate
 		return FVector::Dist2D(OutOnNavigation, Wanted) <= LaneEndToleranceCm;
 	}
 
+#include "RTSNetSmokeSquadSpawn.inl"
+
 	/** @return Whether a lane from Start lies on the navigation mesh, for the first length and direction that do. */
 	bool FindLane(UNavigationSystemV1& NavigationSystem, const FVector& Start, FVector OutEnds[2])
 	{
+		if (not ProjectLaneEnd(NavigationSystem, Start, OutEnds[0]) || not HasSpawnRoom(NavigationSystem, OutEnds[0]))
+		{
+			return false;
+		}
 		for (const float LengthCm : LaneLengthsCm)
 		{
 			for (const float YawDegrees : LaneYawsDegrees)
 			{
 				const FVector Along = FRotator(0.f, YawDegrees, 0.f).Vector();
-				if (ProjectLaneEnd(NavigationSystem, Start, OutEnds[0])
-					&& ProjectLaneEnd(NavigationSystem, Start + Along * LengthCm, OutEnds[1]))
+				if (ProjectLaneEnd(NavigationSystem, Start + Along * LengthCm, OutEnds[1]))
 				{
 					return true;
 				}
@@ -232,7 +238,10 @@ namespace RTSNetSmokeSquadDrivePrivate
 		bool bHasFreeNearSpot = false;
 		for (const float SideOffsetCm : NearSideOffsetsCm)
 		{
-			if (not FindLane(NavigationSystem, Anchor + FVector(0.f, SideOffsetCm, 0.f), Ends))
+			constexpr float InsetCm = 500.f;
+			const float InsetOffset = SideOffsetCm - FMath::Sign(SideOffsetCm) * InsetCm;
+			if (not FindLane(NavigationSystem, Anchor + FVector(0.f, SideOffsetCm, 0.f), Ends)
+				&& not FindLane(NavigationSystem, Anchor + FVector(0.f, InsetOffset, 0.f), Ends))
 			{
 				continue;
 			}
@@ -412,7 +421,8 @@ namespace RTSNetSmokeSquadDrivePrivate
 			ASquadController* const Actor = Cast<ASquadController>(Squad.Actor.Get());
 			FVector Centre = FVector::ZeroVector;
 			// A squad whose soldiers are still loading has nobody to march.
-			if (not IsValid(Actor) || not Squad.bMarches || not GetSquadCentre(*Actor, Centre))
+			if (not IsValid(Actor) || not Squad.bMarches
+				|| (not Squad.bHasOrder && not IsReadyForFirstOrder(*Actor)) || not GetSquadCentre(*Actor, Centre))
 			{
 				continue;
 			}

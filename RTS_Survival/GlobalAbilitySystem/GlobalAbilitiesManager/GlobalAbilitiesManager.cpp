@@ -1384,7 +1384,7 @@ uint8 UGlobalAbilitiesManager::GetEnemyUnitRequirementPlayer() const
 	// Each AI player's manager unlocks its abilities with that player's own units.
 	const int32 RequirementPlayer = FRTSPlayers::IsValidAIPlayer(M_OwningPlayer)
 		                                ? M_OwningPlayer
-		                                : RTSPlayers::FirstAIPlayer;
+		                                : FRTSPlayers::EnemySeat();
 	return static_cast<uint8>(RequirementPlayer);
 }
 

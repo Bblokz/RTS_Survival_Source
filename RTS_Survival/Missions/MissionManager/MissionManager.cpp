@@ -48,6 +48,9 @@
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
+#include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
+#include "RTS_Survival/Game/Difficulty/GameDifficultySettings/RTSGameDifficultySettings.h"
 
 void FMissionSeededSpawnBatchState::Init(UMissionBase* Mission, const int32 CallbackID)
 {
@@ -384,16 +387,7 @@ ERTSFaction AMissionManager::GetPlayerFaction() const
 	return M_PlayerFaction;
 }
 
-ERTSCommander AMissionManager::GetPlayerCommander() const
-{
-	URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(this);
-	if (not IsValid(GameInstance))
-	{
-		RTSFunctionLibrary::ReportError("no valid game instance in GetPlayerCommander");
-		return ERTSCommander();
-	}
-	return GameInstance->GetPlayerCommander();
-}
+
 
 FRTSGameDifficulty AMissionManager::GetCurrentGameDifficulty() const
 {
@@ -855,6 +849,11 @@ void AMissionManager::CallBackOnMissionWhenEnemyUnitsDestroyed(
 
 void AMissionManager::ActivateNewMission(UMissionBase* NewMission)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld())
+		&& (FRTSStartGate::Held(GetWorld()) || GetNetMode() == NM_Client))
+	{
+		return;
+	}
 	if (not EnsureMissionIsValid(NewMission))
 	{
 		return;
@@ -1193,21 +1192,7 @@ void AMissionManager::HandleSpawnActorWithCommandQueueSpawned(const int32 Reques
 	TryTickSpawnCommandQueueRequest(RequestId);
 }
 
-void AMissionManager::BeginPlay()
-{
-	Super::BeginPlay();
-	M_CompletedMissionClassPaths.Empty();
-	M_FailedMissionClassPaths.Empty();
-	BeginPlay_InitPlayerController();
-	BeginPlay_InitMissionScheduler();
-	BeginPlay_InitMissionTriggerVolumesManager();
-	BeginPlay_CheckForDifficultyOverrideWithWidget();
-	BeginPlay_InitUnexploredFogReveal();
-	BeginPlay_InitPlayerSquadSafetyNet();
-	BeginPlay_InitAmbience();
-	BeginPlay_InitDynamicMusic();
-	BeginPlay_InitDivisionEntries();
-}
+#include "MissionManagerStart.inl"
 
 void AMissionManager::BeginPlay_InitDivisionEntries()
 {
@@ -1306,16 +1291,6 @@ void AMissionManager::BeginPlay_InitUnexploredFogReveal() const
 		return;
 	}
 	FowManager->SetUnexploredFogReveal(UnexploredFogReveal);
-}
-
-void AMissionManager::PostInitializeComponents()
-{
-	Super::PostInitializeComponents();
-	PostInit_CheckOverrideFaction();
-	PostInit_CheckOverrideCommander();
-
-	SetFactionAndCampaignGenerationSettingsWithGameInstance();
-	SetGameDifficultyWithGameInstance();
 }
 
 void AMissionManager::PostInit_CheckOverrideFaction() const
@@ -1839,6 +1814,11 @@ void AMissionManager::BeginPlay_InitPlayerController()
 
 void AMissionManager::OnMainGameUIReadyAndInitialized(UW_MissionWidgetManager* MissionManagerWidget)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld())
+		&& (FRTSStartGate::Held(GetWorld()) || GetNetMode() == NM_Client))
+	{
+		return;
+	}
 	if (not EnsureValidPlayerController())
 	{
 		return;
@@ -1851,6 +1831,11 @@ void AMissionManager::OnMainGameUIReadyAndInitialized(UW_MissionWidgetManager* M
 
 void AMissionManager::StartConfiguredMissionsIfNeeded()
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld())
+		&& (FRTSStartGate::Held(GetWorld()) || GetNetMode() == NM_Client))
+	{
+		return;
+	}
 	if (bM_HasStartedConfiguredMissions)
 	{
 		return;
@@ -3156,14 +3141,4 @@ void AMissionManager::PlayEndStateMusic(const ERTSMusicType MusicType) const
 	MusicManager->PlayNewMusicTracks(MusicType);
 }
 
-int32 AMissionManager::GetGenerationSeed()
-{
-	if (not M_CampaignGenerationSettings.bAreSettingsLoaded)
-	{
-		RTSFunctionLibrary::ReportError(
-			"Mission manager requested campaign generation seed but settings were not loaded."
-			"\n WILL LOAD BACKUP PIE SETTINGS INSTEAD");
-		SetGameCampaignGenerationSettingsWithBackupSettingsFromPIE();
-	}
-	return M_CampaignGenerationSettings.GenerationSeed;
-}
+

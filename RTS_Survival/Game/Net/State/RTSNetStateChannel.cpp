@@ -78,23 +78,7 @@ FRTSNetWireSetup ARTSNetStateChannel::GetWireSetup() const
 void ARTSNetStateChannel::BeginPlay()
 {
 	Super::BeginPlay();
-	BeginPlay_InitEvents();
-	const UWorld* const World = GetWorld();
-	const bool bIsHostOfMatch = FRTSNetRole::GetIsNetworkedMatch(World) && not FRTSNetRole::GetIsConnectedClient(World);
-	if (not bIsHostOfMatch)
-	{
-		BeginPlay_InitClientSide();
-		return;
-	}
-	bM_IsHostSide = true;
-	FRTSWirePositionGrid WireGrid;
-	GetWireSetup().MakeGrid(WireGrid);
-	M_MoveSender.SetWireGrid(WireGrid);
-	M_SoldierSender.SetWireGrid(WireGrid);
-	M_SoldierSender.SetSettings(FRTSNetHostSquadSetup::MakeSoldierSendSettings());
-	BeginPlay_InitSendBudget();
-	BeginPlay_SetUpUnitPawns();
-	BeginPlay_InitClientView();
+	InitializeStream();
 }
 
 void ARTSNetStateChannel::BeginPlay_CheckWire()

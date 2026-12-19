@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSPlayerCollision.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -27,7 +28,7 @@ namespace RTSPlayerCollisionPrivate
 
 ECollisionChannel FRTSPlayerCollision::GetWeaponTraceChannel(const int32 OwningPlayer)
 {
-	return FRTSPlayers::IsCollisionSideA(OwningPlayer) ? COLLISION_TRACE_HUMAN_WEAPONS : COLLISION_TRACE_AI_WEAPONS;
+	return FRTSPlayers::IsHumanPlayer(OwningPlayer) ? COLLISION_TRACE_HUMAN_WEAPONS : COLLISION_TRACE_AI_WEAPONS;
 }
 
 uint8 FRTSPlayerCollision::GetWeaponIgnoreMask(const int32 OwningPlayer)
@@ -58,7 +59,7 @@ void FRTSPlayerCollision::SetWeaponHitResponses(UPrimitiveComponent* Component, 
 	{
 		return;
 	}
-	if (FRTSPlayers::IsCollisionSideB(OwningPlayer))
+	if (FRTSPlayers::IsCollisionSideB(OwningPlayer) || FRTSPlayers::HasMatchRoles())
 	{
 		Component->SetCollisionResponseToChannel(COLLISION_TRACE_HUMAN_WEAPONS, Response);
 	}
@@ -185,7 +186,7 @@ void FRTSPlayerCollision::ApplySideChangeToComponent(UPrimitiveComponent& Compon
 		// The human's own shots never stop on human bodies; before four players they did not block this channel.
 		if (ResponseToOldHostileWeapons == ECR_Block)
 		{
-			Responses.SetResponse(COLLISION_TRACE_HUMAN_WEAPONS, ECR_Ignore);
+			Responses.SetResponse(COLLISION_TRACE_HUMAN_WEAPONS, FRTSPlayers::HasMatchRoles() ? ECR_Block : ECR_Ignore);
 		}
 	}
 	else
@@ -273,7 +274,8 @@ int32 FRTSPlayerCollision::GetOwningPlayerOfHit(const AActor* HitActor, const UP
 	{
 		return RTSPlayers::HumanPlayer;
 	}
-	return ObjectChannel == COLLISION_OBJ_ENEMY ? RTSPlayers::FirstAIPlayer : INDEX_NONE;
+	return ObjectChannel == COLLISION_OBJ_ENEMY
+		? FRTSMatchSlots::FirstEnemy() : INDEX_NONE;
 }
 
 bool FRTSPlayerCollision::IsHitHostileToPlayer(const AActor* HitActor, const UPrimitiveComponent* HitComponent,

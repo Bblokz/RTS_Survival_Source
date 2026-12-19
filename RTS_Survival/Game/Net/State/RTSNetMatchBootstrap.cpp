@@ -1,12 +1,15 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
+#include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Game/Players/RTSLocalViewer.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 
 #include "Engine/GameInstance.h"
+#include "Misc/NetworkVersion.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
 #include "Engine/PackageMapClient.h"
@@ -53,6 +56,52 @@ void URTSNetMatchBootstrap::OnNetDriverCreated(UWorld* World, UNetDriver* NetDri
 {
 	// A standalone game makes no game net driver and never comes here with one.
 	SetLoadsNetClassesInBackgroundOn(NetDriver);
+	if (NetDriver && (NetDriver->NetDriverName == NAME_GameNetDriver || NetDriver->NetDriverName == NAME_PendingNetDriver)
+		&& FParse::Param(FCommandLine::Get(), TEXT("RTSMatch")))
+	{
+		FNetworkVersion::SetGameNetworkProtocolVersion(FRTSNetWireSetup::CurrentProtocolVersion);
+		FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(FRTSNetWireSetup::CurrentProtocolVersion);
+	}
+}
+
+// UE installs the pending driver after InitWorld and assigns the travel URL before this callback.
+void URTSPlayerStatesSubsystem::OnWorldComponentsUpdated(UWorld& World)
+{
+	if (not World.GetNetDriver() || World.AreActorsInitialized() || World.GetNetMode() != NM_Client
+		|| URTSLobbyService::IsLobby(&World))
+	{
+		return;
+	}
+	if (World.URL.HasOption(TEXT("RTSCoop")) || FParse::Param(FCommandLine::Get(), TEXT("RTSMatch")))
+	{
+		World.GetGameInstance()->GetSubsystem<URTSNetMatchBootstrap>()->InstallStart(World);
+	}
+}
+
+void URTSNetMatchBootstrap::InstallStart(UWorld& World)
+{
+	if (Start && Start->World.Get() == &World)
+	{
+		return;
+	}
+	if (Start)
+	{
+		Start->Shutdown();
+	}
+	auto* const Lobby = URTSLobbyService::Active(&World);
+	const bool bInvalid = World.GetNetMode() == NM_Client && World.URL.HasOption(TEXT("RTSCoop"))
+		&& (not Lobby || not Lobby->Verify(World));
+	if (not bM_CountedWorld)
+	{
+		bM_CountedWorld = true;
+		++FRTSPlayerStates::NetworkWorlds;
+	}
+	Start = MakeShared<FRTSMatchStart>();
+	Start->Install(World);
+	if (bInvalid)
+	{
+		Start->Fail({TEXT("Setup"), TEXT("reserved"), TEXT("invalid")}, false);
+	}
 }
 
 void URTSNetMatchBootstrap::OnWorldInitializedActors(const FActorsInitializedParams& Params)
@@ -63,6 +112,15 @@ void URTSNetMatchBootstrap::OnWorldInitializedActors(const FActorsInitializedPar
 	if (not FRTSNetRole::GetIsNetworkedMatch(World) || World->GetGameInstance() != GetGameInstance())
 	{
 		return;
+	}
+	if (URTSLobbyService::IsLobby(World))
+	{
+		return;
+	}
+	if (World->GetNetMode() == NM_Client && (World->URL.HasOption(TEXT("RTSCoop"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("RTSMatch"))))
+	{
+		InstallStart(*Params.World);
 	}
 	if (not bM_CountedWorld)
 	{
@@ -116,8 +174,37 @@ bool URTSNetMatchBootstrap::GetUsesEngineBackgroundLoad()
 	return not bIsSwitchedOff;
 }
 
+void URTSNetMatchBootstrap::StopMatchTracking(UWorld& World)
+{
+	if (not Start || Start->World.Get() != &World)
+	{
+		return;
+	}
+	if (bM_CountedWorld)
+	{
+		--FRTSPlayerStates::NetworkWorlds;
+		bM_CountedWorld = false;
+	}
+	MapIds.StopWatching();
+	FWorldDelegates::OnWorldPostActorTick.Remove(M_RuntimeTickHandle);
+	M_RuntimeTickHandle.Reset();
+	if (M_MapSquadWorld.Get() == &World)
+	{
+		World.RemoveOnActorDestroyedHandler(M_ActorDestroyedHandle);
+		World.RemoveOnActorSpawnedHandler(M_ActorSpawnedHandle);
+		M_ActorDestroyedHandle.Reset();
+		M_ActorSpawnedHandle.Reset();
+		M_MapSquadWorld.Reset();
+	}
+}
+
 void URTSNetMatchBootstrap::Deinitialize()
 {
+	if (Start)
+	{
+		Start->Shutdown();
+		Start.Reset();
+	}
 	if (bM_CountedWorld)
 	{
 		--FRTSPlayerStates::NetworkWorlds;
@@ -158,11 +245,25 @@ void URTSNetMatchBootstrap::Deinitialize()
 
 void URTSNetMatchBootstrap::OnGuestLogout(AGameModeBase* GameMode, AController* Exiting)
 {
-	if (not IsValid(GameMode) || GameMode->GetGameInstance() != GetGameInstance() || not Exiting)
+	if (not bM_CountedWorld || not IsValid(GameMode) || GameMode->GetGameInstance() != GetGameInstance() || not Exiting)
 	{
 		return;
 	}
+	if (URTSLobbyService::IsLobby(GameMode->GetWorld()))
+	{
+		return;
+	}
+	if (Start && Start->World.Get() == GameMode->GetWorld() && not Start->bReleased
+		&& Start->Link.Get() && Start->Link.Get()->GetOwner() == Exiting)
+	{
+		Start->Fail({TEXT("Connection"), TEXT("connected"), TEXT("logout")}, false);
+	}
 	auto* const Slots = GameMode->GetWorld()->GetSubsystem<URTSPlayerStatesSubsystem>();
+	if (Slots && Slots->Match(GameMode->GetWorld()))
+	{
+		Slots->Depart(*Exiting);
+		return;
+	}
 	if (Slots && Slots->GetControllerOfPlayer(RTSLocalViewer::Guest) == Exiting)
 	{
 		Slots->UnregisterPlayer(RTSLocalViewer::Guest);
@@ -186,6 +287,16 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 	{
 		return;
 	}
+	if (URTSLobbyService::IsLobby(World))
+	{
+		return;
+	}
+	if (Start && Start->World.Get() == World && not Start->bLegacyFight
+		&& not Start->Slots.Admit(*NewPlayer, Cast<UNetConnection>(NewPlayer->Player) == nullptr))
+	{
+		Start->Fail({TEXT("Slots"), TEXT("admitted"), TEXT("binding")});
+		return;
+	}
 	// From the host's own login on, which is the first of a match: a client that joins later must be told which
 	// squads of the map are gone by then.
 	if (FRTSNetHostEvents::Enabled(World) && not FRTSNetMapIds::Get(World))
@@ -194,7 +305,10 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 		Objects = FRTSNetObjectStates();
 		Deaths = FRTSNetDeathLedger();
 	}
-	WatchMapSquadsOf(*World);
+	if (not Start || Start->World.Get() != World)
+	{
+		WatchMapSquadsOf(*World);
+	}
 	// Again here for a world that only started to listen after its actors were initialized.
 	SetLoadsNetClassesInBackground(World);
 	// The host's own player logs in too; only a player behind a connection gets a channel.
@@ -202,7 +316,7 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 	{
 		return;
 	}
-	if (auto* const Slots = World->GetSubsystem<URTSPlayerStatesSubsystem>())
+	if (auto* const Slots = World->GetSubsystem<URTSPlayerStatesSubsystem>(); Slots && not Slots->Match(World))
 	{
 		Slots->RegisterPlayerController(RTSLocalViewer::Guest, Cast<ACPPController>(NewPlayer));
 	}
@@ -212,6 +326,11 @@ void URTSNetMatchBootstrap::OnGameModePostLogin(AGameModeBase* GameMode, APlayer
 	ARTSNetStateChannel* const Channel = World->SpawnActor<ARTSNetStateChannel>(SpawnParameters);
 	if (not IsValid(Channel))
 	{
+		return;
+	}
+	if (Start && Start->World.Get() == World)
+	{
+		Start->Login(*NewPlayer, *Channel);
 		return;
 	}
 	Channel->InitHostClock(GetOrStartHostClock(*World), RTSNetMatchBootstrapPrivate::MatchClockEpoch);
@@ -251,6 +370,10 @@ void URTSNetMatchBootstrap::WatchMapSquadsOf(UWorld& World)
 
 void URTSNetMatchBootstrap::OnRuntimeWorldTick(UWorld* World, ELevelTick, float)
 {
+	if (Start && Start->World.Get() == World && not Start->bReleased)
+	{
+		return;
+	}
 	if (MapIds.Count == INDEX_NONE && FRTSNetMapIds::Get(World) == &MapIds)
 	{
 		MapIds.Finish(*World);

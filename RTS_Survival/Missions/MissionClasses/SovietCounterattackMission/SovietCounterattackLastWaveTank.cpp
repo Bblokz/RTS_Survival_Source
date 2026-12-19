@@ -64,7 +64,7 @@ bool USovietCounterattackMission::LastWaveTank_QueueSpawn(ARTSAsyncSpawner* Asyn
 			WeakThis->LastWaveTank_OnSpawned(SpawnedActor);
 			WeakThis->OnGroundUnitSpawned(GroupId, SpawnKey, SpawnedActor);
 		},
-		Facing, RTSPlayers::FirstAIPlayer);
+		Facing, FRTSPlayers::EnemySeat());
 	if (not bQueued)
 	{
 		RTSFunctionLibrary::ReportError("Soviet counterattack mission " + GetName() + " could not queue the last "

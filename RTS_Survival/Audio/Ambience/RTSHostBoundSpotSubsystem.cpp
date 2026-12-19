@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSHostBoundSpotSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -41,6 +42,10 @@ bool URTSHostBoundSpotSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 void URTSHostBoundSpotSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	BindSpotsInWorld(InWorld);
 }

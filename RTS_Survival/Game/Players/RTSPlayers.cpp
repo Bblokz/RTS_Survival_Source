@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSPlayers.h"
+#include "RTSMatchSlots.h"
 
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
@@ -13,6 +14,7 @@ uint8 FRTSPlayers::M_TeamByPlayer[RTSPlayers::PlayerArraySize] = {0, 1, 2, 3, 4}
 uint8 FRTSPlayers::M_HostileMaskByPlayer[RTSPlayers::PlayerArraySize] = {0, 0x0E, 0x0D, 0x0B, 0x07};
 uint8 FRTSPlayers::M_ActivePlayersMask = RTSPlayers::DefaultActivePlayersMask;
 uint32 FRTSPlayers::M_RelationsVersion = 0;
+FRTSPlayerRoles FRTSPlayers::M_Roles = { RTSPlayers::HumanPlayerBit, RTSPlayers::AllPlayersMask };
 
 static_assert(RTSPlayers::MaxPlayers == 4, "Update the default team and hostile mask tables for the new player count.");
 // The collision filter of a body has NumExtraFilterBits bits; every player needs its own.
@@ -49,7 +51,7 @@ void FRTSPlayers::NotifyUnitOwnerChanged()
 
 void FRTSPlayers::MarkPlayerActive(const int32 Player)
 {
-	M_ActivePlayersMask |= GetPlayerBit(Player);
+	M_ActivePlayersMask |= GetPlayerBit(Player) & M_Roles.Active;
 }
 
 int32 FRTSPlayers::GetPlayerTeam(const int32 Player)
@@ -59,7 +61,7 @@ int32 FRTSPlayers::GetPlayerTeam(const int32 Player)
 
 void FRTSPlayers::SetPlayerTeam(const int32 Player, const int32 Team)
 {
-	if (not IsValidPlayer(Player))
+	if (HasMatchRoles() || not IsValidPlayer(Player))
 	{
 		return;
 	}
@@ -67,8 +69,30 @@ void FRTSPlayers::SetPlayerTeam(const int32 Player, const int32 Team)
 	RebuildHostileMasks();
 }
 
+void FRTSPlayers::InstallMatchRoles(const FRTSPlayerRoles Roles)
+{
+	M_Roles = Roles;
+	M_ActivePlayersMask = Roles.Active;
+	for (int32 Player = RTSPlayers::HumanPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+	{
+		M_TeamByPlayer[Player] = IsHumanPlayer(Player) ? FRTSMatchSlots::AlliedTeam
+			: (IsValidAIPlayer(Player) ? FRTSMatchSlots::SovietTeam : 0);
+	}
+	RebuildHostileMasks();
+}
+
+void FRTSPlayers::ClearMatchRoles()
+{
+	M_Roles = { RTSPlayers::HumanPlayerBit, RTSPlayers::AllPlayersMask };
+	ResetForNewWorld();
+}
+
 void FRTSPlayers::ResetToFreeForAll()
 {
+	if (HasMatchRoles())
+	{
+		return;
+	}
 	for (int32 Player = RTSPlayers::HumanPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
 		M_TeamByPlayer[Player] = static_cast<uint8>(Player);
@@ -78,6 +102,10 @@ void FRTSPlayers::ResetToFreeForAll()
 
 void FRTSPlayers::ResetForNewWorld()
 {
+	if (HasMatchRoles())
+	{
+		return;
+	}
 	ResetToFreeForAll();
 	M_ActivePlayersMask = RTSPlayers::DefaultActivePlayersMask;
 }
@@ -116,7 +144,8 @@ void FRTSPlayers::RebuildHostileMasks()
 		uint8 HostileMask = 0;
 		for (int32 Other = RTSPlayers::HumanPlayer; Other <= RTSPlayers::MaxPlayers; ++Other)
 		{
-			if (M_TeamByPlayer[Other] != M_TeamByPlayer[Player])
+			if (IsPlayerInMask(Player, M_Roles.Active) && IsPlayerInMask(Other, M_Roles.Active)
+				&& M_TeamByPlayer[Other] != M_TeamByPlayer[Player])
 			{
 				HostileMask |= static_cast<uint8>(1 << (Other - 1));
 			}

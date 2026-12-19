@@ -1,8 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "SovietAirSupplyPad.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "Animation/AnimSequenceBase.h"
 #include "Components/ArrowComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -18,7 +17,6 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
-
 namespace SovietAirSupplyPadPrivate
 {
 	// Mesh socket at the cargo door of an aircraft (same name AAircraftMaster uses for squads walking out).
@@ -35,7 +33,6 @@ namespace SovietAirSupplyPadPrivate
 	// The aircraft's own stay-landed timer only catches a stall: it runs this much longer than MaxUnloadSeconds.
 	constexpr float StayLandedCapMarginSeconds = 30.f;
 	constexpr float MinTimerDelaySeconds = 0.01f;
-
 	void SetupDecorPrimitive(UPrimitiveComponent* Component)
 	{
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -43,7 +40,6 @@ namespace SovietAirSupplyPadPrivate
 		Component->SetGenerateOverlapEvents(false);
 	}
 }
-
 ASovietAirSupplyPad::ASovietAirSupplyPad()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -163,6 +159,10 @@ void ASovietAirSupplyPad::OnConstruction(const FTransform& Transform)
 
 void ASovietAirSupplyPad::BeginPlay()
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		Settings.EnemyPlayer = FRTSMatchSlots::Soviet;
+	}
 	Super::BeginPlay();
 	InitWorkers();
 	ClearCargo();

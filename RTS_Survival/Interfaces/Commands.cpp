@@ -38,11 +38,11 @@
 
 namespace CommandDataPrivate
 {
-	/** @return The player whose resources and technologies this unit uses. Without an RTS component: player 1. */
+	/** @return The player whose resources and technologies this unit uses. Only solo defaults to player 1. */
 	int32 GetPayingPlayerOfUnit(const AActor* OwnerActor)
 	{
 		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(OwnerActor);
-		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+		return FRTSPlayers::CommandOwner(OwningPlayer);
 	}
 }
 
@@ -545,12 +545,11 @@ bool UCommandData::EnsureIsValidPlayerResourceManager() const
 	const AActor* OwnerActor = M_Owner ? M_Owner->GetOwnerActor() : nullptr;
 	// Asked per payment, not cached for good: a unit can change owner (a captured gun or truck) and its orders are
 	// paid by the owner it has when they are given.
-	if (IsValid(OwnerActor))
+	if (IsValid(OwnerActor) || FRTSPlayers::HasMatchRoles())
 	{
 		const_cast<UCommandData*>(this)->M_PayingPlayer = CommandDataPrivate::GetPayingPlayerOfUnit(OwnerActor);
 	}
-	// A unit that was never alive to ask counts as player 1's.
-	const int32 PayingPlayer = M_PayingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_PayingPlayer;
+	const int32 PayingPlayer = FRTSPlayers::CommandOwner(M_PayingPlayer);
 	if (not FRTSPlayerStates::HasPlayerState(OwnerActor, PayingPlayer))
 	{
 		// An AI or neutral owner has no resources: its orders cost nothing and nobody else pays for them.
@@ -563,12 +562,11 @@ bool UCommandData::EnsureIsValidPlayerResourceManager() const
 		const_cast<UCommandData*>(this)->M_PlayerResourceManager = PlayerResourceManager;
 		return true;
 	}
-	if (M_PlayerResourceManager.IsValid())
+	if (not FRTSPlayers::HasMatchRoles() && M_PlayerResourceManager.IsValid())
 	{
 		// The owner's controller is on its way out but the manager found for it earlier still stands.
 		return true;
 	}
-
 	// The pre-game hangar has no resources; its units only take the preview's move and attack orders.
 	// While the world tears down (map change, quit) the resource manager is already gone and units ending their
 	// orders ask for it: expected, not an error.
@@ -617,7 +615,6 @@ bool UCommandData::GetIsQueuedCommandStillAllowed(const FQueueCommand& QueuedCom
 	{
 		return GetIsQueuedCrewRepairStillAllowed(QueuedCommand);
 	}
-
 	if (not IsAbilityRequiredOnCommandCard(CommandType))
 	{
 		// cannot use cooldown as it has no ability entry and is therefore always allowed.
@@ -634,7 +631,6 @@ bool UCommandData::GetIsQueuedCommandStillAllowed(const FQueueCommand& QueuedCom
 				"Queued subtype ability command is no longer allowed: "
 				+ Global_GetAbilityIDAsString(CommandType)
 				+ GetQueuedCommandSubtypeSuffix(QueuedCommand));
-
 			return false;
 		}
 
@@ -1498,14 +1494,21 @@ void UCommandData::ClearQueuedCommandsAfterActive()
 ECommandQueueError UCommandData::PayForAbilityCosts(const EAbilityID AbilityId,
                                                     const int32 Subtype) const
 {
-	if (not M_Owner || not EnsureIsValidPlayerResourceManager())
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	if (not M_Owner || (not bMatch && not EnsureIsValidPlayerResourceManager()))
 	{
-		return ECommandQueueError::NoError;
+		return bMatch ? ECommandQueueError::CommandDataInvalid : ECommandQueueError::NoError;
 	}
 	const FUnitCost AbilityCosts = M_Owner->GetAbilityCosts(AbilityId, Subtype);
 	if (AbilityCosts.IsEmpty())
 	{
 		return ECommandQueueError::NoError;
+	}
+	// Free orders on a spectator's units need no economy. Keep the original lookup order in solo.
+	if (bMatch && not EnsureIsValidPlayerResourceManager())
+	{
+		return FRTSPlayers::HasMatchEconomyExemption(M_PayingPlayer)
+			? ECommandQueueError::NoError : ECommandQueueError::CommandDataInvalid;
 	}
 	const EPlayerError PaymentError = M_PlayerResourceManager->GetCanPayForCost(AbilityCosts.ResourceCosts);
 	ECommandQueueError CommandQueueError = ECommandQueueError::NoError;
@@ -1523,22 +1526,18 @@ ECommandQueueError UCommandData::PayForAbilityCosts(const EAbilityID AbilityId,
 	default:
 		break;
 	}
-
 	if (CommandQueueError != ECommandQueueError::NoError)
 	{
 		if (ACPPController* PlayerController = Cast<ACPPController>(M_PlayerResourceManager->GetOwner()))
 		{
 			PlayerController->DisplayErrorMessage(PaymentError);
 		}
-
 		return CommandQueueError;
 	}
-
 	if (not M_PlayerResourceManager->PayForCosts(AbilityCosts.ResourceCosts))
 	{
 		return ECommandQueueError::NotEnoughRadixite;
 	}
-
 	return ECommandQueueError::NoError;
 }
 
@@ -1553,12 +1552,13 @@ void UCommandData::RefundCommandsThatHaveNotStarted() const
 
 void UCommandData::RefundCommand(const FQueueCommand& CommandToRefund) const
 {
-	if (not M_Owner || not EnsureIsValidPlayerResourceManager())
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	if (not M_Owner || (not bMatch && not EnsureIsValidPlayerResourceManager()))
 	{
 		return;
 	}
 	const FUnitCost AbilityCosts = M_Owner->GetAbilityCosts(CommandToRefund.CommandType, CommandToRefund.CustomType);
-	if (AbilityCosts.IsEmpty())
+	if (AbilityCosts.IsEmpty() || (bMatch && not EnsureIsValidPlayerResourceManager()))
 	{
 		return;
 	}
@@ -1571,7 +1571,6 @@ ECommandQueueError UCommandData::IsQueueActiveAndNoPatrol() const
 	{
 		return ECommandQueueError::QueueInactive;
 	}
-
 	// A march is a patrol too: it never ends by itself, so nothing may queue behind it.
 	return GetHasCommandInQueue(EAbilityID::IdPatrol) || GetHasCommandInQueue(EAbilityID::IdMarch)
 		       ? ECommandQueueError::QueueHasPatrol
@@ -4287,11 +4286,11 @@ void ICommands::TerminateCommand(const EAbilityID AbilityToKill)
 bool ICommands::GetAreTechnologyRequirementsMet(const TArray<ETechnology>& RequiredTechnologies) const
 {
 	AActor* OwnerActor = const_cast<ICommands*>(this)->GetOwnerActor();
-	if (IsValid(OwnerActor) && not FRTSPlayerStates::HasPlayerState(
-		OwnerActor, CommandDataPrivate::GetPayingPlayerOfUnit(OwnerActor)))
+	const int32 Owner = CommandDataPrivate::GetPayingPlayerOfUnit(OwnerActor);
+	if (IsValid(OwnerActor) && not FRTSPlayerStates::HasPlayerState(OwnerActor, Owner))
 	{
-		// An AI or neutral owner has no technologies of its own and is not held back by another player's.
-		return true;
+		// An unresolved match owner must never inherit the AI exemption.
+		return not FRTSPlayers::HasMatchRoles() || FRTSPlayers::HasMatchEconomyExemption(Owner);
 	}
 	UPlayerTechManager* PlayerTechManager = GetPlayerTechManagerForOwner();
 	if (not IsValid(PlayerTechManager))

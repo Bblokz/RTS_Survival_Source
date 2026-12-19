@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSVehicleCrushSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Engine/World.h"
 #include "RTSVehicleCrushSettings.h"
@@ -29,6 +30,10 @@ bool URTSVehicleCrushSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 void URTSVehicleCrushSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this))
+	{
+		return;
+	}
 	Super::OnWorldBeginPlay(InWorld);
 	const URTSVehicleCrushSettings* Settings = URTSVehicleCrushSettings::Get();
 	if (not IsValid(Settings) || not Settings->bEnableVehicleCrush)

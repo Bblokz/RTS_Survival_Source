@@ -1,4 +1,5 @@
 #include "CoverFinderWorldSubsystem.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Behaviours/Derived/InfantryStress/InfantryStressBehaviour.h"
 #include "Camera/CameraActor.h"
@@ -823,12 +824,11 @@ void URTSCoverFinderWorldSubsystem::TickMapTests(const float DeltaTime)
 	M_RedLineTourScenario.Tick(*this);
 }
 #endif
-
 void URTSCoverFinderWorldSubsystem::Tick(const float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	// Only the host chooses cover and stress responses. Client puppets consume the chosen pose.
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()) || (FRTSStartGate::Matches && FRTSStartGate::Held(GetWorld())))
 	{
 		return;
 	}
