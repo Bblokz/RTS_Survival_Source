@@ -1,13 +1,16 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Player/Formation/FormationDragLineLayout.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/TrenchModificationPlacement/TrenchModificationPlacementComponent.h"
-
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
 #include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/Player/Formation/FormationMovePreview/FormationMovePreviewComponent.h"
@@ -15,7 +18,6 @@
 #include "RTS_Survival/Player/ActionCursorIndicator/ActionCursorIndicatorComponent.h"
 #include "RTS_Survival/Player/SellMode/SellModeComponent.h"
 #include "Misc/ScopeExit.h"
-
 #include "RTS_Survival/Player/Abilities.h"
 #include "InputAction.h"
 #include "EnhancedInputComponent.h"
@@ -132,7 +134,6 @@
 #include "RTS_Survival/Player/SelectionHelpers/PlayerSelectionHelpers.h"
 #include "RTS_Survival/Player/StartGameProfileManager/PlayerProfileLoader.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
-
 namespace CPPControllerFilePrivate
 {
 	bool TryGetAttackWaveTrainingOption(const FAttackWaveElement& WaveElement, FTrainingOption& OutTrainingOption)
@@ -143,7 +144,6 @@ namespace CPPControllerFilePrivate
 				"Attack wave element has no unit options in SpawnReinforcementAttackWave.");
 			return false;
 		}
-
 		const int32 OptionIndex = FMath::RandRange(0, WaveElement.UnitOptions.Num() - 1);
 		if (not WaveElement.UnitOptions.IsValidIndex(OptionIndex))
 		{
@@ -151,11 +151,9 @@ namespace CPPControllerFilePrivate
 				"Invalid attack wave option index in SpawnReinforcementAttackWave.");
 			return false;
 		}
-
 		OutTrainingOption = WaveElement.UnitOptions[OptionIndex];
 		return true;
 	}
-
 	FVector GetFormationMoveLocation(
 		const FVector& CenterFormationLocation,
 		const float FormationRadius,
@@ -164,7 +162,6 @@ namespace CPPControllerFilePrivate
 		const int32 EvenDivisor = 2;
 		const int32 FourDivisor = 4;
 		const int32 ThreeDivisor = 3;
-
 		FVector FormationLocation = CenterFormationLocation;
 		if (UnitId == 0)
 		{
@@ -225,80 +222,7 @@ namespace CPPControllerFilePrivate
 	}
 }
 
-namespace PlayerUnitOrderHelpers
-{
-	/**
-	 * @brief One ICommands order of the player that reaches the units through the player command router.
-	 * Set the order-wide values on Command once, then call SubmitTo for each unit at the place where that unit
-	 * gets the order; every unit is submitted on its own, so the issuer keeps the order of all calls.
-	 */
-	struct FPlayerUnitOrder
-	{
-		FPlayerUnitOrder(ACPPController& InIssuer, const ERTSUnitOrderKind OrderKind, const bool bResetQueue)
-			: Issuer(InIssuer)
-		{
-			Command.Type = ERTSPlayerCommandType::UnitOrder;
-			Command.UnitOrderKind = OrderKind;
-			Command.SetFlag(RTSPlayerCommandFlags::ResetQueue, bResetQueue);
-		}
-
-		/**
-		 * @brief Gives the order to one unit, at once.
-		 * @param Unit The unit that gets the order.
-		 * @param Location The unit's own location parameter, for orders that take a location.
-		 * @param Rotation The unit's own rotation parameter, for orders that take a rotation.
-		 * @return What the unit's order function returned.
-		 */
-		ECommandQueueError SubmitTo(
-			AActor* Unit,
-			const FVector& Location = FVector::ZeroVector,
-			const FRotator& Rotation = FRotator::ZeroRotator)
-		{
-			Command.Units.Reset();
-			FRTSPlayerCommandUnit& CommandUnit = Command.Units.AddDefaulted_GetRef();
-			CommandUnit.Unit.Actor = Unit;
-			CommandUnit.Location = Location;
-			CommandUnit.Rotation = Rotation;
-			FRTSPlayerCommandRouter::Submit(Issuer, Command, Result);
-			return Result.PerUnit.IsValidIndex(0) ? Result.PerUnit[0] : ECommandQueueError::CommandDataInvalid;
-		}
-
-		ACPPController& Issuer;
-		FRTSPlayerCommand Command;
-		FRTSPlayerCommandResult Result;
-	};
-
-	/**
-	 * @brief One setting of the player that is applied per unit without being an ICommands order (set to idle, aggro
-	 * stance, target preference, resource conversion) and reaches the units through the player command router.
-	 * Set the setting's values on Command once, then call SubmitTo for each unit at the place where that unit gets
-	 * the setting; every unit is submitted on its own, so the issuer keeps the order of all calls.
-	 */
-	struct FPlayerUnitSetting
-	{
-		FPlayerUnitSetting(ACPPController& InIssuer, const ERTSPlayerCommandType SettingType)
-			: Issuer(InIssuer)
-		{
-			Command.Type = SettingType;
-		}
-
-		/**
-		 * @brief Applies the setting to one unit, at once.
-		 * @param Unit The unit that gets the setting.
-		 */
-		void SubmitTo(AActor* Unit)
-		{
-			Command.Units.Reset();
-			FRTSPlayerCommandUnit& CommandUnit = Command.Units.AddDefaulted_GetRef();
-			CommandUnit.Unit.Actor = Unit;
-			FRTSPlayerCommandRouter::Submit(Issuer, Command, Result);
-		}
-
-		ACPPController& Issuer;
-		FRTSPlayerCommand Command;
-		FRTSPlayerCommandResult Result;
-	};
-}
+#include "RTS_Survival/Game/Net/Orders/RTSOrderInput.inl"
 
 class RTS_SURVIVAL_API AStaticPreviewMesh;
 /**
@@ -379,8 +303,6 @@ ACPPController::ACPPController()
 	M_HoverCommandIcon = CreateDefaultSubobject<UHoverCommandIconComponent>(TEXT("HoverCommandIcon"));
 	M_ActionCursorIndicator = CreateDefaultSubobject<UActionCursorIndicatorComponent>(TEXT("ActionCursorIndicator"));
 	M_SellModeComponent = CreateDefaultSubobject<USellModeComponent>(TEXT("SellModeComponent"));
-
-
 	M_PlayerProfileLoader = CreateDefaultSubobject<UPlayerProfileLoader>(TEXT("PlayerProfileLoader"));
 	M_PlayerAudioController = CreateDefaultSubobject<UPlayerAudioController>(TEXT("PlayerAudioController"));
 	M_PlayerPortraitManager = CreateDefaultSubobject<UPlayerPortraitManager>(TEXT("PlayerPortraitManager"));
@@ -388,8 +310,6 @@ ACPPController::ACPPController()
 	M_TrailerComponent = CreateDefaultSubobject<UTrailerComponent>(TEXT("TrailerComponent"));
 	M_PlayerGlobabilitiesManager = CreateDefaultSubobject<
 		UGlobalAbilitiesManager>(TEXT("PlayerGlobalAbilitiesManager"));
-
-
 	CheatClass = URTSCheatManager::StaticClass();
 
 	TSelectedActorsMasters.Empty();
@@ -469,8 +389,6 @@ void ACPPController::PropagateTargetPreferenceToAllUnits(const ETargetPreference
 		TargetPreferenceSetting.SubmitTo(EachSelectedActors);
 	}
 }
-
-
 void ACPPController::OnGlobaAbilityActivated(const FGlobalAbilityAimSettings& AimSettings,
                                              const FGlobalAbilitySoundSettings& SoundSettings,
                                              UGlobalAbility* AbilityActivated)
@@ -562,6 +480,10 @@ bool ACPPController::TryHandleActiveGlobalAbilityPrimaryClick(const FVector& Cli
 	AbilityCommand.Type = ERTSPlayerCommandType::ExecuteGlobalAbility;
 	AbilityCommand.SubObject.Owner.Actor = this;
 	AbilityCommand.SubObject.LocalObjectPointer = ActiveGlobalAbility;
+	if (FRTSPlayers::HasMatchRoles() && IsValid(ActiveGlobalAbility))
+	{
+		ActiveGlobalAbility->CancelAbilityActivation();
+	}
 	FRTSPlayerCommandResult AbilityResult;
 	if (bIsStrip)
 	{
@@ -721,8 +643,6 @@ void ACPPController::ApplyShellTypeChangeToMatchingWeapons(
 		FRTSPlayerCommandRouter::Submit(Issuer, ShellTypeCommand, ShellTypeResult);
 	}
 }
-
-
 void ACPPController::PauseGame(const ERTSPauseGameOptions PauseOption)
 {
 	const bool bAttemptPause = PauseOption == ERTSPauseGameOptions::ForcePause || PauseOption ==
@@ -1336,6 +1256,10 @@ void ACPPController::SetCameraShakeDisabledForCinematicTakeOver(const bool bCine
 void ACPPController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(this))
+	{
+		return;
+	}
 	DeltaSeconds = DeltaTime;
 	if (bM_IsMainMenuController)
 	{
@@ -1539,6 +1463,27 @@ bool ACPPController::GetIsFormationArrowDragReady() const
 void ACPPController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+	if (FRTSStartGate::Matches && FRTSStartGate::Defer(*this, &ACPPController::SetupSeatInput))
+	{
+		return;
+	}
+	SetupSeatInput();
+}
+
+void ACPPController::SetupSeatInput()
+{
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		auto* Binding = FRTSControllerBinding::Find(this);
+		if (not FRTSControllerBinding::Local(this) || (Binding && Binding->InputBindings))
+		{
+			return;
+		}
+		if (Binding)
+		{
+			++Binding->InputBindings;
+		}
+	}
 	SetupInput_BindChordedSlotHotkeys();
 	SetupInput_BindTacticalMapHotkey();
 	SetupInput_AddEscapeKeyMapping();
@@ -1799,6 +1744,10 @@ void ACPPController::RegisterPlayerHQ(ANomadicVehicle* PlayerHQ)
 	if (not IsValid(PlayerHQ))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("RegisterPlayerHQ was given no valid nomadic."));
+		return;
+	}
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayerStates::IsLocalPlayer(this, FRTSPlayers::GetOwningPlayerOfActor(PlayerHQ)))
+	{
 		return;
 	}
 	M_PlayerHQ = PlayerHQ;
@@ -2155,8 +2104,6 @@ void ACPPController::SetIsPlayerInArchive(const bool bIsInArchive)
 		PauseGame(ERTSPauseGameOptions::ForceUnpause);
 	}
 }
-
-
 void ACPPController::CancelBuilding(AActor* RequestingActor)
 {
 	if (RequestingActor && RequestingActor->IsA(ANomadicVehicle::StaticClass()))
@@ -2266,8 +2213,6 @@ void ACPPController::TruckConverted(
 		M_MainGameUI->OnTruckConverted(ConvertedTruck, bConvertedToBuilding);
 	}
 }
-
-
 void ACPPController::ExpandBuildingWithBxpAndStartPreview(
 	const FBxpOptionData& BuildingExpansionTypeData,
 	TScriptInterface<IBuildingExpansionOwner> BuildingExpansionOwner,
@@ -2304,10 +2249,17 @@ void ACPPController::ExpandBuildingWithBxpAndStartPreview(
 		                                             BuildingExpansionOwner,
 		                                             BxpLoadingType);
 
-		// Calls back to OnBxpSpawnedAsync when the loading is complete.
-		M_RTSAsyncSpawner->AsyncSpawnBuildingExpansion(BuildingExpansionTypeData, BuildingExpansionOwner,
-		                                               ExpansionSlotIndex,
-		                                               BxpLoadingType);
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			M_AsyncBxpRequestState.OrderOption = uint8(BuildingExpansionTypeData.ExpansionType);
+		}
+		else
+		{
+			// Calls back to OnBxpSpawnedAsync when the loading is complete.
+			M_RTSAsyncSpawner->AsyncSpawnBuildingExpansion(BuildingExpansionTypeData, BuildingExpansionOwner,
+			                                               ExpansionSlotIndex,
+			                                               BxpLoadingType);
+		}
 
 		UStaticMeshComponent* AttachToMesh = BuildingExpansionOwner->GetAttachToMeshComponent();
 		FBxpConstructionData BxpConstructionData;
@@ -2386,6 +2338,22 @@ void ACPPController::RebuildPackedExpansion(const FBxpOptionData& BuildingExpans
 		                                         M_AsyncBxpRequestState.M_BxpLoadingType);
 		RTSFunctionLibrary::ReportError(
 			"Attempted to rebuild packed expansion while previous async request was active which is now cancelled.");
+	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* const Mesh = BuildingExpansionOwner->GetAttachToMeshComponent();
+		if (not IsValid(Mesh))
+		{
+			return;
+		}
+		FRTSPlayerCommand Intent;
+		Intent.Type = ERTSPlayerCommandType::StartBxpConstruction;
+		Intent.Target.Actor = Cast<AActor>(BuildingExpansionOwner.GetObject());
+		Intent.PieceIndex = ExpansionSlotIndex;
+		Intent.CustomType = uint8(BuildingExpansionTypeData.ExpansionType);
+		Intent.Location = Mesh->GetSocketLocation(BuildingExpansionTypeData.BxpConstructionRules.SocketName);
+		FRTSOrderSession::SubmitIntent(*this, Intent);
+		return;
 	}
 	constexpr EAsyncBxpLoadingType BxpLoadingType = EAsyncBxpLoadingType::AsyncLoadingPackedBxpInstantPlacement;
 	// Save the request.
@@ -2727,54 +2695,7 @@ bool ACPPController::OnBxpSpawnedAsync_InstantPlacement(
 		const_cast<ACPPController&>(*this), StartConstructionCommand, StartConstructionResult);
 	return true;
 }
-void ACPPController::InitPlayerController(
-	UMainGameUI* NewMainGameUI,
-	ARTSAsyncSpawner* NewRTSAsyncSpawner,
-	const FVector& SpawnCenter, const TMap<ETechnology,
-	                                       TSoftClassPtr<UTechnologyEffect>> Technologies,
-	TSubclassOf<UW_HoveringActor> HoverWidgetClass,
-	const bool bDoNotLoadPlayerProfileUnits,
-	const EMiniMapStartDirection StartDirection)
-{
-	M_MainGameUI = NewMainGameUI;
-	OnMainMenuCallbacks.OnMainMenuUIReady.Broadcast();
-	// A skirmish lobby setup picks the human's start position; the Blueprint passes the map's player start.
-	FVector EffectiveSpawnCenter = SpawnCenter;
-	EMiniMapStartDirection EffectiveStartDirection = StartDirection;
-	USkirmishMatchSubsystem::TryGetHumanStart(this, EffectiveSpawnCenter, EffectiveStartDirection);
-	// Needs the fow manager which is set in beginplay before the blueprint beginplay calls this init function.
-	InitMiniMapWithFowDataOnMainMenu(EffectiveStartDirection);
-	M_TechnologyEffectsMap = Technologies;
-	if (GetIsValidPlayerTechManager())
-	{
-		M_PlayerTechManager->InitTechsInManager(this);
-	}
-	if (NewRTSAsyncSpawner)
-	{
-		M_RTSAsyncSpawner = NewRTSAsyncSpawner;
-		ApplyEnemyDirectorUnitOverrides();
-		InitPlayerStartLocation(EffectiveSpawnCenter, bDoNotLoadPlayerProfileUnits);
-	}
-	else
-	{
-		RTSFunctionLibrary::ReportError("Async spawner is null! see InitPlayerController in CPPController.cpp");
-	}
-	if (IsValid(HoverWidgetClass))
-	{
-		M_HoveringActorWidgetClass = HoverWidgetClass;
-		M_HoveringActorWidget = CreateWidget<UW_HoveringActor>(this, M_HoveringActorWidgetClass);
-		if (GetIsValidHoverWidget())
-		{
-			M_HoveringActorWidget->AddToViewport();
-			M_HoveringActorWidget->HideWidget();
-		}
-	}
-	else
-	{
-		RTSFunctionLibrary::ReportError(
-			"No valid hoverwidget class provided in InitPlayerController in CPPController.cpp");
-	}
-}
+#include "RTS_Survival/Game/Net/Players/RTSLocalController.inl"
 void ACPPController::ApplyEnemyDirectorUnitOverrides() const
 {
 	if (not GetIsValidAsyncSpawner())
@@ -2791,7 +2712,7 @@ void ACPPController::ApplyEnemyDirectorUnitOverrides() const
 void ACPPController::BeginPlay()
 {
 	Super::BeginPlay();
-	if (bM_IsMainMenuController)
+	if (bM_IsMainMenuController || (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(this)))
 	{
 		return;
 	}
@@ -2824,55 +2745,7 @@ void ACPPController::PostInitializeComponents()
 	PostInitializeComponents_SetupPlayer();
 }
 
-void ACPPController::PostInitializeComponents_SetupPlayer()
-{
-	M_PlayerCameraController = FindComponentByClass<UPlayerCameraController>();
 
-	if (M_FormationController && not bM_IsMainMenuController)
-	{
-		const TSharedPtr<FPlayerFormationPositionEffects> FormationEffects = MakeShared<
-			FPlayerFormationPositionEffects>(PlayerFormationEffects);
-		M_FormationController->InitFormationController(FormationEffects);
-	}
-	if (GetIsValidFormationMovePreview())
-	{
-		M_FormationMovePreview->InitFormationMovePreview(M_FormationController);
-	}
-
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.bNoFail = true;
-	SpawnParams.Owner = this;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	FTransform DefaultTransform = FTransform::Identity;
-
-	M_RTSNavigator = Cast<ARTSNavigator>(
-		GetWorld()->SpawnActor(ARTSNavigator::StaticClass(), &DefaultTransform, SpawnParams));
-
-	if (M_PlayerCameraController)
-	{
-		M_PlayerCameraController->SetAutoActivate(true);
-		M_PlayerCameraController->Activate();
-	}
-
-	PlayerStartGameControlComponent = FindComponentByClass<UPlayerStartGameControl>();
-	if (not bM_IsMainMenuController && GetIsValidPlayerStartGameControlComponent())
-	{
-		PlayerStartGameControlComponent->InitPlayerStartGameControl(this);
-	}
-
-	// create aactionuicontroller on map using spawn actor.
-	M_GameUIController = GetWorld()->SpawnActor<AGameUIController>(AGameUIController::StaticClass());
-	if (IsValid(M_GameUIController))
-	{
-		M_GameUIController->SetPlayerController(this);
-	}
-	else
-	{
-		RTSFunctionLibrary::ReportError("Cannot set playercontroller on ActionUI");
-	}
-	// Attempt to find the Fow Manager on the map.
-	InitFowManager();
-}
 
 void ACPPController::BeginDestroy()
 {
@@ -4085,7 +3958,7 @@ void ACPPController::ChangeClickedActorIfHasSelectionProxy(AActor*& ClickedActor
 
 bool ACPPController::GetIsClickedUnitSelectable(AActor* ClickedActor) const
 {
-	if (not RTSFunctionLibrary::RTSIsValid(ClickedActor))
+	if (not RTSFunctionLibrary::RTSIsValid(ClickedActor) || not FRTSLocalFog::Allows(ClickedActor))
 	{
 		return false;
 	}
@@ -4286,7 +4159,7 @@ ESelectionChangeAction ACPPController::Click_OnSelectableActor(ASelectableActorO
 
 ESelectionChangeAction ACPPController::Internal_AddSquadFromUnitToSelection_UpdateDecals(const ASquadUnit* SquadUnit)
 {
-	if (not IsValid(SquadUnit))
+	if (not IsValid(SquadUnit) || not FRTSLocalFog::Allows(SquadUnit))
 	{
 		return ESelectionChangeAction::SelectionInvariant;
 	}
@@ -4461,7 +4334,7 @@ ESelectionChangeAction ACPPController::Internal_RemoveActorFromSelection_UpdateD
 
 ESelectionChangeAction ACPPController::Internal_AddPawnToSelection_UpdateDecals(ASelectablePawnMaster* SelectablePawn)
 {
-	if (not IsValid(SelectablePawn))
+	if (not IsValid(SelectablePawn) || not FRTSLocalFog::Allows(SelectablePawn))
 	{
 		return ESelectionChangeAction::SelectionInvariant;
 	}
@@ -4481,7 +4354,7 @@ ESelectionChangeAction ACPPController::Internal_AddPawnToSelection_UpdateDecals(
 ESelectionChangeAction ACPPController::Internal_AddActorToSelection_UpdateDecals(
 	ASelectableActorObjectsMaster* SelectableActor)
 {
-	if (not IsValid(SelectableActor))
+	if (not IsValid(SelectableActor) || not FRTSLocalFog::Allows(SelectableActor))
 	{
 		return ESelectionChangeAction::SelectionInvariant;
 	}
@@ -4547,6 +4420,10 @@ bool ACPPController::GetSecondaryClickHitActorAndLocation(AActor*& OutClickedAct
 
 bool ACPPController::GetHitResultUnderCursorOrHealthBar(FHitResult& OutHit) const
 {
+	if (FRTSVisionBindings::Matches)
+	{
+		return FRTSLocalFog::Cursor(*this, OutHit);
+	}
 	const bool bTraceHit = GetHitResultUnderCursor(ECC_Visibility, false, OutHit);
 	// A bar drawn over a unit (or over the ground) means the player clicked that bar's unit.
 	return FHealthBarCursorPick::ApplyHealthBarUnderCursor(OutHit) || bTraceHit;
@@ -5636,7 +5513,10 @@ void ACPPController::CreateVfxAndVoiceLineForIssuedCommand(const bool bResetAllP
 	if (FRTS_VoiceLineHelpers::NeedToPlayAnnouncerLineForAbility(AbilityActivated, CommandTypeIssued,
 	                                                             AnnouncerVoiceLine))
 	{
-		PlayAnnouncerVoiceLine(AnnouncerVoiceLine, true, true);
+		if (not FRTSPlayers::HasMatchRoles())
+		{
+			PlayAnnouncerVoiceLine(AnnouncerVoiceLine, true, true);
+		}
 	}
 	else
 	{
@@ -5644,8 +5524,6 @@ void ACPPController::CreateVfxAndVoiceLineForIssuedCommand(const bool bResetAllP
 		                                bForcePlayVoiceLine);
 	}
 }
-
-
 uint32 ACPPController::IssueAttackMoveToSelectedUnits(EAbilityID& OutAbilityActivated, FVector& ClickedLocation)
 {
 	constexpr int32 ProjectionRetries = 5;
@@ -5665,6 +5543,10 @@ uint32 ACPPController::MoveUnitsToLocation(const FVector& MoveLocation, const bo
 		return 0;
 	}
 
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return SubmitMatchMovement(MoveLocation, bAttackMove);
+	}
 	FRotator AfterMovementRotation = FRotator::ZeroRotator;
 	uint32 AmountCommandsExe = 0;
 
@@ -5845,8 +5727,6 @@ uint32 ACPPController::OrderUnitsCaptureActor(AActor* CaptureTargetActor)
 
 	return AmountCommandsExe;
 }
-
-
 uint32 ACPPController::OrderUnitsToMoveRallyPoint(const FVector& RallyPointLocation, AActor* RallyTarget,
                                                   const ERallyPointAction RallyAction)
 {
@@ -7706,11 +7586,19 @@ bool ACPPController::TryPlaceBuilding(FVector& ClickedLocation)
 	{
 	case EPlayerBuildingPreviewMode::NomadicPreviewMode:
 		(void)NomadicConvertToBuilding(ClickedLocation);
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			return false;
+		}
 		break;
 	case EPlayerBuildingPreviewMode::BxpPreviewMode:
 		return PlaceBxpIfAsyncLoaded(ClickedLocation);
 	case EPlayerBuildingPreviewMode::FieldConstructionPreviewMode:
 		OnPlaceFieldConstructionAtLocation(ClickedLocation);
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			return false;
+		}
 		// Make sure to reset exclusion candidates for a new construction order.
 		M_FieldConstructionCandidate.Reset();
 		return true;
@@ -7767,6 +7655,19 @@ bool ACPPController::TryPlaceFieldDefense()
 		// The requirement was lost while placing; the training menu shows what is missing.
 		return true;
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSPlayerCommand Intent;
+		Intent.Type = ERTSPlayerCommandType::TrainerQueueFieldDefense;
+		Intent.SubObject.Owner.Actor = Trainer->GetOwner();
+		Intent.SubObject.LocalObjectPointer = Trainer;
+		Intent.TrainingItem.ItemID = M_FieldDefensePlacementRequest.TrainingItem.ItemID;
+		Intent.CustomType = int32(M_FieldDefensePlacementRequest.BxpType);
+		Intent.Location = CPPConstructionPreviewRef->GetFieldDefensePlacementLocation();
+		Intent.Rotation = CPPConstructionPreviewRef->GetPreviewRotation();
+		FRTSOrderSession::SubmitIntent(*this, Intent);
+		return false;
+	}
 	AStaticPreviewMesh* StaticPreview = CPPConstructionPreviewRef->CreateFieldDefenseStaticPreview();
 	if (not IsValid(StaticPreview))
 	{
@@ -7805,6 +7706,23 @@ bool ACPPController::TryPlaceFieldDefense()
 
 bool ACPPController::PlaceBxpIfAsyncLoaded(FVector& InClickedLocation)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto Parent = M_AsyncBxpRequestState.GetOwnerIfAlive();
+		if (not Parent || not GetIsValidConstructionPreview())
+		{
+			return false;
+		}
+		FRTSPlayerCommand Intent;
+		Intent.Type = ERTSPlayerCommandType::StartBxpConstruction;
+		Intent.Target.Actor = Cast<AActor>(Parent.GetObject());
+		Intent.PieceIndex = M_AsyncBxpRequestState.M_ExpansionSlotIndex;
+		Intent.CustomType = M_AsyncBxpRequestState.OrderOption;
+		Intent.Location = CPPConstructionPreviewRef->GetBxpPreviewLocation(InClickedLocation);
+		Intent.Rotation = CPPConstructionPreviewRef->GetPreviewRotation();
+		FRTSOrderSession::SubmitIntent(*this, Intent);
+		return false;
+	}
 	if (not RTSFunctionLibrary::RTSIsValid(M_AsyncBxpRequestState.M_Expansion))
 	{
 		RTSFunctionLibrary::ReportError("Failed to place building as bxp is not valid!"
@@ -7907,8 +7825,6 @@ void ACPPController::OnPlaceFieldConstructionAtLocation(const FVector& ValidCons
 		}
 	}
 }
-
-
 bool ACPPController::TryPlaceFieldConstructionWithCachedCandidate(const FVector& ClickedLocation)
 {
 	if (not M_FieldConstructionCandidate.IsAlive() || not GetIsValidConstructionPreview())
@@ -7919,6 +7835,13 @@ bool ACPPController::TryPlaceFieldConstructionWithCachedCandidate(const FVector&
 	if (not CommandsFromActor)
 	{
 		return false;
+	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return PlayerUnitOrderHelpers::Place(*this, M_FieldConstructionCandidate.FieldConstructionActor.Get(),
+			ERTSUnitOrderKind::FieldConstruction, not bIsHoldingShift, ClickedLocation,
+			CPPConstructionPreviewRef->GetPreviewRotation(),
+			int32(M_FieldConstructionCandidate.FieldConstructionAbilityComponent->GetConstructionType()));
 	}
 	// The field construction was placed; make sure the component knows about the preview.
 	AStaticPreviewMesh* StaticMeshActor = CPPConstructionPreviewRef->CreateStaticMeshActor(
@@ -8012,8 +7935,6 @@ bool ACPPController::NomadicConvertToBuilding(
 	// as the command is propagated to a truck or cannot be executed.
 	return bFoundTruckForConstruction;
 }
-
-
 bool ACPPController::TryAssignNomadicBuildingCommand(
 	ANomadicVehicle* NomadicVehicle,
 	const FVector& BuildingLocation,
@@ -8025,6 +7946,11 @@ bool ACPPController::TryAssignNomadicBuildingCommand(
 		return false;
 	}
 
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return PlayerUnitOrderHelpers::Place(const_cast<ACPPController&>(*this), NomadicVehicle,
+			ERTSUnitOrderKind::CreateBuildingAtLocation, bSetUnitToIdle, BuildingLocation, BuildingRotation, 0);
+	}
 	AStaticPreviewMesh* StaticPreviewMesh = CPPConstructionPreviewRef->CreateStaticMeshActor(
 		BuildingRotation,
 		NomadicVehicle);
@@ -8051,8 +7977,6 @@ bool ACPPController::TryAssignNomadicBuildingCommand(
 
 	return false;
 }
-
-
 void ACPPController::StopBuildingPreviewMode()
 {
 	switch (M_IsBuildingPreviewModeActive)
@@ -8260,7 +8184,10 @@ void ACPPController::StopBxpPreviewPlacementResetAsyncRequest(const TScriptInter
 		}
 	case EAsyncBxpStatus::Async_SpawnedPreview_WaitForBuildingMesh:
 		{
-			M_RTSAsyncSpawner->CancelActiveLoadRequest(EAsyncRequestType::AReq_Bxp);
+			if (not FRTSPlayers::HasMatchRoles())
+			{
+				M_RTSAsyncSpawner->CancelActiveLoadRequest(EAsyncRequestType::AReq_Bxp);
+			}
 			// This is not needed as the bxp entry is only ever initialized after the bxp is spawned.
 			// if (BxpOwner)
 			// {
@@ -8474,6 +8401,10 @@ bool ACPPController::EnsureIsValidBuildingUI_ItemPanel() const
 
 void ACPPController::StopPreviewAndBuildingMode(const bool bIsPlacedSuccessfully)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOrderSession::DetachPreview(*this);
+	}
 	CPPConstructionPreviewRef->StopBuildingPreview(bIsPlacedSuccessfully);
 	M_IsBuildingPreviewModeActive = EPlayerBuildingPreviewMode::BuildingPreviewModeOFF;
 	M_FieldDefensePlacementRequest.Reset();
@@ -9387,68 +9318,7 @@ void ACPPController::OnHitEscape()
 	OpenEscapeMenu();
 }
 
-void ACPPController::SetupGlobalAbilityManager(UMainGameUI* MainMenuWidget, const float AircraftHeightStart,
-                                               const FVector PlayerStartLocation)
-{
-	const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(this);
-	const UCommanderSettings* CommanderDevSettings = UCommanderSettings::Get();
-	UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not GetIsValidPlayerGlobalAbiliesManager() || not GameInstance || not IsValid(CommanderDevSettings)
-		|| not IsValid(MainMenuWidget))
-	{
-		return;
-	}
 
-	ERTSCommander Commander = GameInstance->GetPlayerCommander();
-	FRTSCommanderSettings CommanderSettings = CommanderDevSettings->GetCommanderSettingsForType(Commander);
-	const AMissionManager* MissionManager = FRTS_Statics::GetGameMissionManager(this);
-#if RTS_WITH_ALL_GLOBAL_ABILITIES
-	// Ability test target: every ability with a template instead of the commander's kit, no mission tier cap, and the
-	// panel stays visible on missions that hide it.
-	(void)MissionManager;
-	CommanderSettings.GlobalAbilities = RTS::AllGlobalAbilities::GetAllTemplatedAbilities();
-	M_PlayerGlobabilitiesManager->SetPlayerMissionSettings(FMissionPlayerGlobalAbilitySettings());
-	M_PlayerGlobabilitiesManager->InitGlobalAbilitiesManager(
-		1,
-		CommanderSettings.GlobalAbilities,
-		MainMenuWidget->GetGlobalAbilityPanel(),
-		M_PlayerResourceManager,
-		GameUnitManager,
-		M_PlayerTechManager,
-		PlayerStartLocation,
-		AircraftHeightStart
-	);
-#else
-	// Without a mission manager (skirmish, survival) the whole kit is available at its normal costs.
-	FMissionPlayerGlobalAbilitySettings PlayerAbilitySettings = IsValid(MissionManager)
-		                                                            ? MissionManager->GetPlayerGlobalAbilitySettings()
-		                                                            : FMissionPlayerGlobalAbilitySettings();
-	const FWorldMissionContext WorldMissionContext = GameInstance->GetWorldMissionContext();
-	if (WorldMissionContext.GetIsCampaignOperation())
-	{
-		// In the campaign the player's rank caps the tier; the mission's own cap can only lower it further.
-		PlayerAbilitySettings.MaxAllowedTier = FMath::Min(PlayerAbilitySettings.MaxAllowedTier,
-		                                                  WorldMissionContext.CampaignGlobalAbilityTierCap);
-	}
-	M_PlayerGlobabilitiesManager->SetPlayerMissionSettings(PlayerAbilitySettings);
-
-	M_PlayerGlobabilitiesManager->InitGlobalAbilitiesManager(
-		1,
-		CommanderSettings.GlobalAbilities,
-		MainMenuWidget->GetGlobalAbilityPanel(),
-		M_PlayerResourceManager,
-		GameUnitManager,
-		M_PlayerTechManager,
-		PlayerStartLocation,
-		AircraftHeightStart
-	);
-	if (IsValid(MissionManager) && MissionManager->GetShouldHideGlobalAbilitiesForPlayer())
-	{
-		MainMenuWidget->HideGlobalAbilityPanelForMission();
-		return;
-	}
-#endif
-}
 
 void ACPPController::EndPlacementAndSellModesOnCancelClick()
 {
@@ -10065,7 +9935,7 @@ void ACPPController::LoadPlayerProfile(const FVector& SpawnCenterOfUnits, const 
 
 void ACPPController::TryApplyMissionStartingResourcesAfterHQFound()
 {
-	if (M_PlayerProfileLoadingStatus.bM_HasAppliedMissionStartingResources)
+	if (FRTSPlayers::HasMatchRoles() || M_PlayerProfileLoadingStatus.bM_HasAppliedMissionStartingResources)
 	{
 		return;
 	}

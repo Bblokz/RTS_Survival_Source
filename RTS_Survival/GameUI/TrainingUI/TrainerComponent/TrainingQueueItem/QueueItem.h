@@ -14,6 +14,8 @@ struct FTrainingQueueItem
 
 	// Identifies what is trained.
 	FTrainingOption ItemID = FTrainingOption();
+	// Assigned once on insertion and retained through holds and reordering.
+	uint32 OwnerJob = 0;
 
 	// The total amount of time it takes to train this unit.
 	int32 TotalTrainingTime = 0;

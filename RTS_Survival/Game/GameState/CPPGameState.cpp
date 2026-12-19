@@ -1,12 +1,13 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 #include "CPPGameState.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSMatchStatTables.h"
 #include "AI/NavigationSystemBase.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 // used in distance calculation
-
 #include "GameResourceManager/GameResourceManager.h"
 #include "GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptionLibrary/TrainingOptionLibrary.h"
@@ -494,7 +495,7 @@ FBxpData ACPPGameState::GetBxpDataOfPlayer(const int32 PlayerOwningBxp, const EB
 		}
 		// Every price reader (tooltips, the can-pay check, the queue item, the trench's per-piece price) comes here.
 		FBxpData DiscountedData = *BxpData;
-		ApplyFieldDefenseCostMlt(DiscountedData, GetPlayerFieldDefenseCostMlt());
+		ApplyFieldDefenseCostMlt(DiscountedData, GetPlayerFieldDefenseCostMlt(PlayerOwningBxp));
 		return DiscountedData;
 	}
 	const FString SafeName = IsValid(BxpRequesting) ? BxpRequesting->GetName() : "NULL";
@@ -506,7 +507,7 @@ FBxpData ACPPGameState::GetBxpDataOfPlayer(const int32 PlayerOwningBxp, const EB
 
 FBxpData ACPPGameState::GetPlayerBxpData(const EBuildingExpansionType BxpType, ABuildingExpansion* BxpRequesting) const
 {
-	return GetBxpDataOfPlayer(RTSPlayers::HumanPlayer, BxpType, BxpRequesting);
+	return GetBxpDataOfPlayer(FRTSPlayerStates::GetLocalPlayer(this), BxpType, BxpRequesting);
 }
 
 void ACPPGameState::RegisterPlayerFieldDefenseCostMlt(const AActor* Source, const float CostMlt)
@@ -543,18 +544,7 @@ void ACPPGameState::UnregisterPlayerFieldDefenseCostMlt(const AActor* Source)
 	RemoveStaleFieldDefenseCostSources();
 }
 
-float ACPPGameState::GetPlayerFieldDefenseCostMlt() const
-{
-	float LowestCostMlt = 1.f;
-	for (const FFieldDefenseCostSource& EachSource : M_PlayerFieldDefenseCostSources)
-	{
-		if (EachSource.Source.IsValid())
-		{
-			LowestCostMlt = FMath::Min(LowestCostMlt, EachSource.CostMlt);
-		}
-	}
-	return LowestCostMlt;
-}
+#include "RTS_Survival/Game/Net/Players/RTSOwnerDiscount.inl"
 
 void ACPPGameState::RemoveStaleFieldDefenseCostSources()
 {

@@ -1,5 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
@@ -30,41 +32,17 @@ UPlayerAudioController::UPlayerAudioController()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 }
-void UPlayerAudioController::BeginPlay()
-{
-	Super::BeginPlay();
-#if RTS_WITH_MAP_TESTS
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not FRTSNetRole::GetIsConnectedClient(GetWorld()))
-	{
-		FRTSNetSmokeFight::RegisterCounter(GetWorld(), TEXT("client_radio"));
-	}
-#endif
-	// Spawn an audio component on our owner
-	if (AActor* Owner = GetOwner())
-	{
-		M_VoiceLineAudioComponent = NewObject<UAudioComponent>(Owner);
-		M_VoiceLineAudioComponent->SetupAttachment(Owner->GetRootComponent());
-		M_VoiceLineAudioComponent->RegisterComponent();
-		M_VoiceLineAudioComponent->OnAudioFinished.AddDynamic(
-			this, &UPlayerAudioController::HandleAudioFinished
-		);
-		M_VoiceLineAudioComponent->OnAudioPlaybackPercentNative.AddUObject(
-			this, &UPlayerAudioController::OnVoiceLinePlaybackPercent);
-	}
-	BeginPlay_InitSpatialAudioPool();
-	BeginPlay_InitOffMapAbilityAudioPool();
-}
-void UPlayerAudioController::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-	EndPlay_ShutdownOffMapAbilityAudioPool();
-	EndPlay_ShutdownSpatialAudioPool();
-	Super::EndPlay(EndPlayReason);
-}
+#include "RTS_Survival/Game/Net/Players/RTSLocalAudio.inl"
+
 void UPlayerAudioController::TickComponent(
 	const float DeltaTime,
 	const ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	Tick_UpdateSpatialAudioPool(DeltaTime);
 	Tick_UpdateOffMapAbilityAudioPool(DeltaTime);
@@ -72,6 +50,10 @@ void UPlayerAudioController::TickComponent(
 #include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController_PlayVoiceLine.inl"
 void UPlayerAudioController::PlayCustomOneShot2DSound(TObjectPtr<USoundBase> Sound)
 {
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
 	if (not IsValid(Sound))
 	{
 		return;
@@ -82,6 +64,10 @@ void UPlayerAudioController::PlayCustomOneShot2DSound(TObjectPtr<USoundBase> Sou
 
 void UPlayerAudioController::PlayOffMapAbilitySound(USoundBase* Sound)
 {
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
 	if (not IsValid(Sound))
 	{
 		return;
@@ -102,6 +88,10 @@ float UPlayerAudioController::PlayAnnouncerVoiceLine(const EAnnouncerVoiceLineTy
                                                      const bool bQueueIfNotPlayed,
                                                      const bool InterruptRegularVoiceLines)
 {
+	if (bM_RemoteAudio)
+	{
+		return 0.f;
+	}
 	RTSNoticeRouting::Count(GetWorld(), TEXT("Announcer"));
 	const bool bIsCustomLine = Type == EAnnouncerVoiceLineType::Custom;
 	if (bIsCustomLine)
@@ -197,6 +187,10 @@ void UPlayerAudioController::PlayCustomAnnouncerVoiceLine(
 	USoundBase* CustomVoiceLineSound,
 	const bool bQueueIfNotPlayed)
 {
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
 	if (not GetIsValidVoiceLineAudioComp() || not IsValid(CustomVoiceLineSound))
 	{
 		return;
@@ -911,6 +905,10 @@ UAudioComponent* UPlayerAudioController::SpawnSpatialVoiceLineOneShot(
 
 void UPlayerAudioController::BeginPlay_InitSpatialAudioPool()
 {
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
 	{
@@ -1255,6 +1253,10 @@ UAudioComponent* UPlayerAudioController::AcquirePooledSpatialAudioComponent(cons
 
 void UPlayerAudioController::BeginPlay_InitOffMapAbilityAudioPool()
 {
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
 	BeginPlay_CacheOffMapAbilityAudioSourceLocation();
 	Init_CreateSpatialAudioPoolOwner();
 	if (not GetIsValidSpatialAudioPoolOwner())
@@ -1292,23 +1294,7 @@ FVector UPlayerAudioController::BuildOffMapAbilityAudioSourceLocation() const
 	return ListenerLocation + DirectionFromBattlefieldToPlayerStart * M_OffMapAbilityAudioSettings.OffMapDistance;
 }
 
-FVector UPlayerAudioController::GetPlayerStartLocationForOffMapAudio() const
-{
-	const UWorld* World = GetWorld();
-	if (not IsValid(World))
-	{
-		return GetListenerLocationForOffMapAudio();
-	}
 
-	TArray<AActor*> PlayerStarts;
-	UGameplayStatics::GetAllActorsOfClass(World, APlayerStart::StaticClass(), PlayerStarts);
-	if (PlayerStarts.Num() <= 0 || not IsValid(PlayerStarts[0]))
-	{
-		return GetListenerLocationForOffMapAudio();
-	}
-
-	return PlayerStarts[0]->GetActorLocation();
-}
 
 FVector UPlayerAudioController::GetListenerLocationForOffMapAudio() const
 {
@@ -1561,6 +1547,10 @@ bool UPlayerAudioController::GetHasToPlayAnnouncerLineAs2DSound(const EAnnouncer
 
 void UPlayerAudioController::PlayAnnouncerLineAs2DSound(EAnnouncerVoiceLineType Type)
 {
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
 	USoundBase* VoiceLine = GetAnnouncerVoiceLineFromType(Type);
 	if (not IsValid(VoiceLine))
 	{

@@ -1,5 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
 #include "NavigationSystem.h"
@@ -43,7 +45,7 @@ namespace TrainerComponentPrivate
 	int32 GetResourcePlayerOfTrainer(const AActor* TrainerOwner)
 	{
 		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(TrainerOwner);
-		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+		return FRTSPlayers::CommandOwner(OwningPlayer);
 	}
 }
 UTrainerComponent::UTrainerComponent()
@@ -124,6 +126,10 @@ bool UTrainerComponent::GetIsOptionOnHold(const FTrainingOption& Option) const
 
 bool UTrainerComponent::SetOptionOnHold(const FTrainingOption& Option, const bool bHold)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return false;
+	}
 	if (bHold == GetIsOptionOnHold(Option))
 	{
 		return false;
@@ -192,62 +198,6 @@ bool UTrainerComponent::GetIsActiveItemWaitingOnHold() const
 	return ActiveItem && GetIsQueueItemWaitingOnHold(*ActiveItem);
 }
 
-bool UTrainerComponent::GetIsActiveItemCountingDown() const
-{
-	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
-	if (not ActiveItem || ActiveItem->RemainingTrainingTime <= 0)
-	{
-		return false;
-	}
-	if (M_TrainingEnabled.bIsQueueOnPause || bM_AtInsufficientResources || M_WaitForLoadingAsset
-		|| GetIsQueueItemWaitingOnHold(*ActiveItem))
-	{
-		return false;
-	}
-	const UWorld* World = GetWorld();
-	if (not World || not World->GetTimerManager().IsTimerActive(M_QueueHandle))
-	{
-		return false;
-	}
-	if (not ActiveItem->GetIsFieldDefense())
-	{
-		return true;
-	}
-	// A field defense only counts down once its pit stands, see UpdateQueue_GetIsActiveItemReadyToTrain.
-	const FFieldDefensePlacement* Placement = M_FieldDefenses.FindPlacement(ActiveItem->FieldDefenseId);
-	return Placement && Placement->State == EFieldDefenseConstructionState::Constructing;
-}
-
-float UTrainerComponent::GetActiveItemClockSecondsLeft() const
-{
-	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
-	if (not ActiveItem)
-	{
-		return 0.f;
-	}
-	const float WholeSecondsLeft = static_cast<float>(FMath::Max(ActiveItem->RemainingTrainingTime, 0));
-	if (bM_AtInsufficientResources)
-	{
-		// The clock swept through the second the player could not pay for; it waits at that point, which is where
-		// the next paid second picks up.
-		return FMath::Max(WholeSecondsLeft - TrainerQueueTiming::QueueTickSeconds, 0.f);
-	}
-	if (not GetIsActiveItemCountingDown())
-	{
-		return WholeSecondsLeft;
-	}
-	const UWorld* World = GetWorld();
-	if (not World)
-	{
-		return WholeSecondsLeft;
-	}
-	// Inside the queue's own tick the timer reports a full second (or a bit more) until it reschedules, while
-	// RemainingTrainingTime already counts the new second: wrap so that reads as the start of the new second.
-	const float SecondsIntoTick = FMath::Fmod(
-		FMath::Max(World->GetTimerManager().GetTimerElapsed(M_QueueHandle), 0.f),
-		TrainerQueueTiming::QueueTickSeconds);
-	return FMath::Max(WholeSecondsLeft - SecondsIntoTick, 0.f);
-}
 
 bool UTrainerComponent::BringFirstReleasedItemToFront()
 {
@@ -327,7 +277,10 @@ void UTrainerComponent::InitUTrainerComponent(
 	M_TrainerSettings = TrainerSettings;
 	M_OwnerProgressBar = ProgressBar;
 	SetTrainingEnabled(TrainerSettings.StartEnabled);
-	InitTrainerComp_StartRequirementCheckTimer();
+	if (not FRTSControllerBinding::ReadOnly(this))
+	{
+		InitTrainerComp_StartRequirementCheckTimer();
+	}
 	// Store and spawn the rally point actor (hidden), ignoring collisions.
 }
 
@@ -340,31 +293,7 @@ void UTrainerComponent::Init_SetupTrainingOptions(const TArray<FTrainingOption>&
 	Init_FlattenSubSectionsIntoTrainingOptions();
 }
 
-bool UTrainerComponent::Init_TrySetupSubSectionsFromTrainingLayout()
-{
-	const AActor* OwnerActor = GetOwner();
-	if (not IsValid(OwnerActor))
-	{
-		return false;
-	}
-	const URTSComponent* OwnerRTSComponent = OwnerActor->FindComponentByClass<URTSComponent>();
-	UTrainingLayoutSubsystem* TrainingLayoutSubsystem = UTrainingLayoutSubsystem::Get(this);
-	if (not IsValid(OwnerRTSComponent) || not IsValid(TrainingLayoutSubsystem))
-	{
-		return false;
-	}
-	switch (OwnerRTSComponent->GetUnitType())
-	{
-	case EAllUnitType::UNType_Nomadic:
-		return TrainingLayoutSubsystem->BuildSubSectionsForBuilding(
-			OwnerRTSComponent->GetSubtypeAsNomadicSubtype(), M_TrainingSubSections);
-	case EAllUnitType::UNType_BuildingExpansion:
-		// A field defense builder (the supply crane, see ABuildingExpansion::InitFieldDefenseTrainer).
-		return TrainingLayoutSubsystem->BuildFieldDefenseSubSectionsOfHeadquarters(M_TrainingSubSections);
-	default:
-		return false;
-	}
-}
+#include "RTS_Survival/Game/Net/Players/RTSOwnerTrainer.inl"
 
 void UTrainerComponent::Init_SetupSingleSubSection(const TArray<FTrainingOption>& FallbackOptions)
 {
@@ -498,6 +427,10 @@ void UTrainerComponent::SetIsPrimarySelectedTraining(
 
 bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return false;
+	}
 	if (not M_TrainingEnabled.bIsAbleToTrain || not M_OwningTrainer.IsValid())
 	{
 		RTSFunctionLibrary::ReportError("cannot remove from queue as training queue is disabled or owning trainer is"
@@ -519,7 +452,20 @@ bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
 		// A hold covers the items that were queued when the player held the option, not a newly queued first one.
 		M_HeldOptions.Remove(TrainingItem.ItemID);
 	}
-	M_TTrainingQueue.Enqueue(TrainingItem);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (M_LastOwnerJob == MAX_uint32)
+		{
+			return false;
+		}
+		FTrainingQueueItem Job = TrainingItem;
+		Job.OwnerJob = ++M_LastOwnerJob;
+		M_TTrainingQueue.Enqueue(MoveTemp(Job));
+	}
+	else
+	{
+		M_TTrainingQueue.Enqueue(TrainingItem);
+	}
 	M_OwningTrainer->OnTrainingItemAddedToQueue(TrainingItem.ItemID);
 	// Count this item in the queue.
 	M_TQueueCounts[TrainingItem.ItemID]++;
@@ -552,6 +498,10 @@ bool UTrainerComponent::AddFieldDefenseToQueue(
 	URTSRequirement* RequirementTemplate,
 	const FFieldDefensePlacement& Placement)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return false;
+	}
 	if (not GetCanPlanFieldDefense() || not M_TrainingEnabled.bIsAbleToTrain || not GetIsValidOwningTrainer())
 	{
 		return false;
@@ -943,6 +893,10 @@ bool UTrainerComponent::RemoveLastQueueItemOfOption(
 	EAsyncTrainingRequestState& OutRequestStateOfRemovedActiveItem,
 	FTrainingQueueItem& OutRemovedItem)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return false;
+	}
 	// Drain into an array.
 	TArray<FTrainingQueueItem> Items;
 	FTrainingQueueItem Item;
@@ -1104,7 +1058,7 @@ bool UTrainerComponent::GetIsValidProgressionBar() const
 
 bool UTrainerComponent::GetIsValidPlayerResourceManager() const
 {
-	if (M_PlayerResourceManager.IsValid())
+	if (not FRTSPlayers::HasMatchRoles() && M_PlayerResourceManager.IsValid())
 	{
 		return true;
 	}
@@ -1226,6 +1180,10 @@ void UTrainerComponent::BeginPlay_InitPlayerController()
 
 bool UTrainerComponent::RemoveLastInstanceOfTypeFromQueue(const FTrainingOption& TrainingID)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return false;
+	}
 	if (not M_TrainingEnabled.bIsAbleToTrain)
 	{
 		RTSFunctionLibrary::ReportError("cannot remove from queue as training queue is disabled!" + GetName());
@@ -1357,6 +1315,10 @@ ARTSAsyncSpawner* UTrainerComponent::GetAsyncSpawner() const
 
 void UTrainerComponent::StartQueueTimer(const bool bIsStartAfterPause)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return;
+	}
 	// A client trains nothing: no queue timer, so no payment, no progress and no spawn. The bar is not started
 	// either, it would show progress the host did not make.
 	if (FRTSNetRole::GetIsConnectedClient(*this))
@@ -1437,6 +1399,10 @@ void UTrainerComponent::StopQueueTimer(const EStopTrainingQueueTimerReason Reaso
 
 void UTrainerComponent::UpdateQueue()
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return;
+	}
 	TRACE_CPUPROFILER_EVENT_SCOPE(Training_UpdateQueue);
 	if (!M_TTrainingQueue.IsEmpty() && !M_WaitForLoadingAsset)
 	{
@@ -1719,6 +1685,13 @@ void UTrainerComponent::PropagateSpawnedActorToTrainer(const FTrainingQueueItem 
 	{
 		MakeActorReadyForSpawn(TrainedActor);
 		PlayTrainingCompletedVoiceLine(TrainedActor);
+		if (FRTSPlayers::HasMatchRoles() && FRTSPlayers::GetOwningPlayerOfActor(TrainedActor) == FRTSMatchSlots::Guest)
+		{
+			if (auto* Smoke = FRTSOwnerSmoke::Get(this))
+			{
+				++(FRTSControllerBinding::ReadOnly(this) ? Smoke->GuestSimulation : Smoke->CompletedJobs);
+			}
+		}
 		M_OwningTrainer->OnTrainingComplete(FinishedItem.ItemID, TrainedActor);
 		M_SpawnedActor = nullptr;
 		return;
@@ -2172,6 +2145,10 @@ bool UTrainerComponent::EnsureIsPrimarySelected() const
 
 void UTrainerComponent::SetPauseQueue(const bool bPause)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return;
+	}
 	M_TrainingEnabled.bIsQueueOnPause = bPause;
 	if (bPause)
 	{

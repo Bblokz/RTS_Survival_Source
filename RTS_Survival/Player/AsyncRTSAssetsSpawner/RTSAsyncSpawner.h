@@ -321,6 +321,7 @@ protected:
 	TMap<EBuildingExpansionType, UStaticMesh*> BxpPreviewMeshMap;
 
 private:
+	friend struct FRTSPlacementValidator;
 	struct FAsyncSpawnCallbackEntry
 	{
 		TWeakObjectPtr<UObject> CallbackOwner;

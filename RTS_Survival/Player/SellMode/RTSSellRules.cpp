@@ -1,7 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTSSellRules.h"
+#include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSale.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
-
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "Components/PrimitiveComponent.h"
@@ -29,6 +31,12 @@
 
 namespace RTSSellRulesPrivate
 {
+	int32 EconomicOwner(const AActor* Actor)
+	{
+		const auto* Trench = Cast<ARTSFieldTrench>(Actor);
+		return Trench ? Trench->GetOwningPlayer() : FRTSPlayers::GetOwningPlayerOfActor(Actor);
+	}
+
 	// Turret -> gun pit -> nothing more: two parent steps cover every structure part seen so far.
 	constexpr int32 MaxParentSteps = 4;
 
@@ -118,12 +126,11 @@ namespace RTSSellRulesPrivate
 			}
 		}
 	}
-
 	/** @brief Fills RefundLostToFullStorage: what of the refunds will not fit once the sold storage is gone. */
-	void ComputeStorageOverflow(const UObject* WorldContext, const FSellStorageChange& Change, FRTSSellQuote& InOutQuote)
+	void ComputeStorageOverflow(const AActor* WorldContext, const FSellStorageChange& Change, FRTSSellQuote& InOutQuote)
 	{
 		InOutQuote.StoredResourcesLost = Change.HeldLost;
-		const UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(WorldContext);
+		const UPlayerResourceManager* ResourceManager = FRTSOrderSale::Manager(Cast<AActor>(WorldContext));
 		if (not IsValid(ResourceManager))
 		{
 			return;
@@ -144,7 +151,6 @@ namespace RTSSellRulesPrivate
 			}
 		}
 	}
-
 	TMap<ERTSResourceType, int32> GetExpansionPrice(const ABuildingExpansion& Expansion)
 	{
 		// A field defense refunds what its queue item really cost; anything else its current price.
@@ -152,12 +158,17 @@ namespace RTSSellRulesPrivate
 		{
 			return Expansion.GetPaidFieldDefenseCost();
 		}
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			const auto* State = FRTS_Statics::GetGameState(&Expansion);
+			return IsValid(State) ? State->GetBxpDataOfPlayer(EconomicOwner(&Expansion),
+				Expansion.GetBuildingExpansionType(), nullptr).Cost.ResourceCosts : TMap<ERTSResourceType, int32>();
+		}
 		bool bIsValidData = false;
 		const FBxpData BxpData = FRTS_Statics::BP_GetPlayerBxpData(Expansion.GetBuildingExpansionType(), &Expansion,
 		                                                            bIsValidData);
 		return bIsValidData ? BxpData.Cost.ResourceCosts : TMap<ERTSResourceType, int32>();
 	}
-
 	bool GetIsHeadquarters(const ANomadicVehicle& Nomadic)
 	{
 		const URTSComponent* RTSComponent = Nomadic.GetRTSComponent();
@@ -279,7 +290,6 @@ namespace RTSSellRulesPrivate
 		ComputeStorageOverflow(&Expansion, StorageChange, Quote);
 		return Quote;
 	}
-
 	/** @return The building's price plus that of every standing expansion; false when an expansion is busy. */
 	bool CollectBuildingPrice(ANomadicVehicle& Nomadic, TMap<ERTSResourceType, int32>& OutPrice,
 	                          FSellStorageChange& InOutStorageChange, int32& OutExpansionCount)
@@ -287,7 +297,7 @@ namespace RTSSellRulesPrivate
 		const URTSComponent* RTSComponent = Nomadic.GetRTSComponent();
 		bool bIsValidData = false;
 		const FNomadicData NomadicData = FRTS_Statics::BP_GetNomadicDataOfPlayer(
-			RTSPlayers::HumanPlayer, RTSComponent->GetSubtypeAsNomadicSubtype(), &Nomadic, bIsValidData);
+			FRTSPlayers::HasMatchRoles() ? RTSComponent->GetOwningPlayer() : RTSPlayers::HumanPlayer, RTSComponent->GetSubtypeAsNomadicSubtype(), &Nomadic, bIsValidData);
 		if (bIsValidData)
 		{
 			AddCost(OutPrice, NomadicData.Cost.ResourceCosts);
@@ -396,7 +406,6 @@ namespace RTSSellRulesPrivate
 			}
 		}
 	}
-
 	/**
 	 * @brief A piece of a trench the player dug: sold at once while the trench is finished. Every piece that goes and
 	 * was paid for when dug pays back the share of one piece's price; caps the trench put down itself refund nothing.
@@ -404,7 +413,7 @@ namespace RTSSellRulesPrivate
 	FRTSSellQuote QuoteTrenchPiece(ARTSFieldTrench& Trench, UPrimitiveComponent* HitComponent, FRTSSellQuote Quote)
 	{
 		Quote.TargetComponent = HitComponent;
-		if (not FRTSPlayerStates::CanLocalControl(&Trench, Trench.GetOwningPlayer()))
+		if (not FRTSOrderSale::Controls(&Trench, Trench.GetOwningPlayer()))
 		{
 			return Quote;
 		}
@@ -539,7 +548,6 @@ FRTSSellQuote RTSSellRules::MakeQuote(AActor* Target)
 {
 	return MakeQuote(Target, nullptr);
 }
-
 FRTSSellQuote RTSSellRules::MakeQuote(AActor* Target, UPrimitiveComponent* HitComponent)
 {
 	using namespace RTSSellRulesPrivate;
@@ -551,7 +559,7 @@ FRTSSellQuote RTSSellRules::MakeQuote(AActor* Target, UPrimitiveComponent* HitCo
 		return QuoteTrenchPiece(*Trench, HitComponent, Quote);
 	}
 	if (not RTSFunctionLibrary::RTSIsValid(Target)
-		|| not FRTSPlayerStates::CanLocalControl(Target, FRTSPlayers::GetOwningPlayerOfActor(Target)))
+		|| not FRTSOrderSale::Controls(Target, FRTSPlayers::GetOwningPlayerOfActor(Target)))
 	{
 		return Quote;
 	}
@@ -566,74 +574,9 @@ FRTSSellQuote RTSSellRules::MakeQuote(AActor* Target, UPrimitiveComponent* HitCo
 	return Quote;
 }
 
-bool RTSSellRules::ExecuteSale(AActor* Target, FRTSSellQuote& OutQuote)
-{
-	using namespace RTSSellRulesPrivate;
-	OutQuote = MakeQuote(Target);
-	if (not OutQuote.GetIsSellable())
-	{
-		return false;
-	}
-	UWorld* const World = Target->GetWorld();
-	const FBox EffectBounds = GetEffectBounds(*Target);
-	// While the structure still stands: the sink copies its meshes, the smoke ring rises around its footprint.
-	TArray<AActor*> SoldActors;
-	GatherActorsSoldWithTarget(*Target, SoldActors);
-	RTSSellTeardownFx::Play(*Target, SoldActors);
-	if (not TearDownTarget(*Target, OutQuote.Kind))
-	{
-		RTSFunctionLibrary::ReportError("A sellable structure could not be torn down; nothing was refunded."
-			"\n Target: " + Target->GetName() + "\n At function RTSSellRules::ExecuteSale");
-		return false;
-	}
-	// After the teardown: the sold storage is gone, so the refund cannot land in it. The training refund was paid
-	// by the teardown (UTrainerComponent::CancelQueueForOwnerSale).
-	if (UPlayerResourceManager* const ResourceManager = FRTS_Statics::GetPlayerResourceManager(World))
-	{
-		ResourceManager->RefundCosts(OutQuote.Refund);
-	}
-	SpawnSaleDust(World, EffectBounds);
-	ShowRefundText(World, EffectBounds, GetGrantedResources(OutQuote));
-	return true;
-}
+#include "RTS_Survival/Game/Net/Players/RTSOwnerSale.inl"
 
-bool RTSSellRules::ExecuteSale(AActor* Target, UPrimitiveComponent* HitComponent, FRTSSellQuote& OutQuote)
-{
-	using namespace RTSSellRulesPrivate;
-	ARTSFieldTrench* const Trench = Cast<ARTSFieldTrench>(Target);
-	if (not IsValid(Trench))
-	{
-		return ExecuteSale(Target, OutQuote);
-	}
-	OutQuote = MakeQuote(Target, HitComponent);
-	if (not OutQuote.GetIsSellable())
-	{
-		return false;
-	}
-	const int32 PieceIndex = Trench->FindPieceIndexOfComponent(HitComponent);
-	FFieldTrenchPieceSale Sale;
-	Trench->PlanPieceSale(PieceIndex, Sale);
-	// While the pieces still stand. The sinking copy of a whole structure is not played: only part of the trench goes.
-	const FBox EffectBounds = GetComponentsBounds(GetTrenchSaleComponents(*Trench, Sale));
-	UWorld* const World = Trench->GetWorld();
-	if (Trench->GetModificationOfPiece(Sale.SoldPieceIndex))
-	{
-		Trench->RemoveModification(Sale.SoldPieceIndex);
-	}
-	else if (not Trench->SellPiece(PieceIndex))
-	{
-		RTSFunctionLibrary::ReportError("A sellable trench piece could not be sold; nothing was refunded."
-			"\n Trench: " + Trench->GetName() + "\n At function RTSSellRules::ExecuteSale");
-		return false;
-	}
-	if (UPlayerResourceManager* const ResourceManager = FRTS_Statics::GetPlayerResourceManager(World))
-	{
-		ResourceManager->RefundCosts(OutQuote.Refund);
-	}
-	SpawnSaleDust(World, EffectBounds);
-	ShowRefundText(World, EffectBounds, GetGrantedResources(OutQuote));
-	return true;
-}
+
 
 void RTSSellRules::GatherComponentsSoldWithQuote(const FRTSSellQuote& Quote, TArray<UPrimitiveComponent*>& OutComponents)
 {

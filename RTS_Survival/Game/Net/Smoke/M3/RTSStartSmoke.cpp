@@ -1,4 +1,9 @@
 #include "RTSStartSmoke.h"
+#include "RTSLiveFixture.h"
+#include "RTSWalletProbe.h"
+#include "../../Orders/RTSOrderSession.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "../../Orders/RTSOrderExecutor.h"
 #include "Misc/CoreDelegates.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -50,6 +55,15 @@ void FRTSStartSmoke::Install(UWorld& World, const bool bHost)
 	M_World = &World;
 	bM_Host = bHost;
 	FParse::Value(FCommandLine::Get(), TEXT("M3Case="), M_Case);
+	if (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive")))
+	{
+		Live = MakeShared<FRTSLiveFixture>();
+		Live->Scenario = M_Case;
+	}
+	if (M_Case == TEXT("OwnerWire"))
+	{
+		Wallet = MakeShared<FRTSWalletProbe>();
+	}
 	M_Hold = M_Case == TEXT("Start") && not bHost ? GuestHold : DefaultHold;
 	if (M_Case == TEXT("StartHost") && bHost)
 	{
@@ -177,6 +191,17 @@ void FRTSStartSmoke::Sample(UWorld& World, const int64 Now)
 
 void FRTSStartSmoke::StepSlots(UWorld& World)
 {
+	CheckOrderGuard(World);
+#if RTS_WITH_MAP_TESTS
+	if (Live)
+	{
+		Live->Step(World);
+	}
+	if (Wallet)
+	{
+		Wallet->Step(World, *this);
+	}
+#endif
 	if (M_Run.IsEmpty() || not M_Case.StartsWith(TEXT("Slots")))
 	{
 		return;
@@ -368,7 +393,7 @@ void FRTSStartSmoke::Begun(UWorld& World)
 	if (auto* const Mode = World.GetAuthGameMode<ARTSMatchGameMode>())
 	{
 		FString Error;
-		Mode->PreLogin(TEXT("?RTSProtocol=15?RTSRun=") + M_Run, FString(), FUniqueNetIdRepl(), Error);
+		Mode->PreLogin(TEXT("?RTSProtocol=") + LexToString(FRTSNetWireSetup::CurrentProtocolVersion) + TEXT("?RTSRun=") + M_Run, FString(), FUniqueNetIdRepl(), Error);
 		Row(TEXT("SecondAdmission"), TEXT("MatchRunning"), Error);
 	}
 }
@@ -424,5 +449,66 @@ void FRTSStartSmoke::Refuse(UWorld& World, const FRTSStartFailure& Reason)
 	if (auto* const Harness = World.GetSubsystem<URTSNetSmokeSubsystem>())
 	{
 		Harness->Finish(Reason.Field == M_Fault ? FString() : Reason.Field);
+	}
+}
+
+void FRTSStartSmoke::StepVision(UWorld& World, const uint64 SimulationMs)
+{
+	if (M_Run.IsEmpty() || M_Case != TEXT("Vision"))
+	{
+		return;
+	}
+	M_VisionSmoke.Step(World, SimulationMs, [this](const FString& Check, const FString& Expected, const FString& Observed)
+	{
+		Row(*Check, Expected, Observed);
+	}, [](AActor& Source, AActor* Target, int32 Owner)
+	{
+		return FRTSOrderExecutor::ValidTarget(Source, Target, ERTSUnitOrderKind::AttackActor, Owner);
+	});
+}
+
+void FRTSStartSmoke::CheckOrderGuard(UWorld& World)
+{
+#if RTS_WITH_MAP_TESTS
+	constexpr float SettleSeconds = 6.f;
+	if (M_Case != TEXT("OrderGuard") || bM_Host || M_Run.IsEmpty() || World.GetTimeSeconds() < SettleSeconds)
+	{
+		return;
+	}
+	auto* const Start = FRTSMatchStart::Find(&World);
+	if (not Start || not Start->Orders || not Start->Channel.Get() || Start->Orders->NextId != 1)
+	{
+		return;
+	}
+	auto& Resolver = Start->Orders->Resolver;
+	FRTSOrderIntent Intent;
+	for (const auto& Pair : Resolver.Bindings)
+	{
+		const auto& Key = Pair.Value.Key;
+		auto* const Actor = Resolver.ClientActor(*Start->Channel.Get(), Key.Address);
+		if (Key.Address.Kind != ERTSNetAddressKind::Soldier && IsValid(Actor)
+			&& Actor->FindComponentByClass<URTSComponent>() && Resolver.Owner(*Actor) == FRTSMatchSlots::Host)
+		{
+			Intent.Sources.Add(Key);
+			break;
+		}
+	}
+	if (not Intent.Sources.IsEmpty())
+	{
+		const uint32 Id = Start->Orders->Enqueue(*Start, Intent, nullptr);
+		Row(TEXT("GuardRequest"), TEXT("1"), LexToString(Id));
+	}
+#endif
+}
+
+void FRTSStartSmoke::GuardReceipt(const FRTSOrderReceipt& Result)
+{
+	if (M_Case == TEXT("OrderGuard") && not M_Run.IsEmpty())
+	{
+		const bool bDenied = Result.Status() == ERTSOrderStatus::Rejected && Result.Reason == ERTSOrderReason::Foreign
+			&& Result.Accepted == 0 && Result.Revision == 0;
+		Row(TEXT("GuardDenial"), TEXT("Foreign"), bDenied ? TEXT("Foreign") : TEXT("unexpected"),
+			FString::Printf(TEXT("request=%u effect_tick=%u accepted=%u reason=%u"),
+				Result.Id, Result.Tick, Result.Accepted, uint32(Result.Reason)));
 	}
 }

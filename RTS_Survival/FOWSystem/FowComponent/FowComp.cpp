@@ -2,6 +2,7 @@
 
 
 #include "FowComp.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 
 #include "FowType.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -72,7 +73,7 @@ void UFowComp::StartFowNowHiddenUntilSeen()
 		World->GetTimerManager().ClearTimer(M_FowParticpationHandle);
 	}
 	AActor* const FowOwner = GetOwner();
-	if (M_FowBehaviour != EFowBehaviour::Fow_Active && IsValid(FowOwner) && not FowOwner->IsHidden())
+	if (not FRTSVisionBindings::Enabled(*this) && M_FowBehaviour != EFowBehaviour::Fow_Active && IsValid(FowOwner) && not FowOwner->IsHidden())
 	{
 		// Hidden by the fog from the first frame, the way OnFowVisibilityUpdated hides it: the next fog update shows
 		// it if the human player can see it.
@@ -93,7 +94,7 @@ void UFowComp::OnFowVisibilityUpdated(const float Visibility)
 	using DeveloperSettings::GamePlay::FoW::VisibleEnoughToRevealEnemy;
 	using DeveloperSettings::GamePlay::FoW::VisibleEnoughToRevealPlayer;
 	AActor* FowOwner = GetOwner();
-	if (not IsValid(FowOwner) || bM_Retired)
+	if (not IsValid(FowOwner) || bM_Retired || FRTSVisionBindings::Enabled(*this))
 	{
 		return;
 	}
@@ -247,6 +248,13 @@ void UFowComp::ClearFogStateOnOwner() const
 void UFowComp::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FRTSVisionBindings::Matches && IsValid(GetOwner()))
+	{
+		if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
+		{
+			Vision->Track(*GetOwner());
+		}
+	}
 
 	M_FowManager = FRTS_Statics::GetFowManager(this);
 	BeginPlay_InitMiniMapIconSettings();
@@ -367,7 +375,8 @@ bool UFowComp::GetShouldDrawMiniMapIcon() const
 		return false;
 	}
 
-	return M_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon;
+	return M_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon
+		&& (not FRTSVisionBindings::Matches || FRTSVisionBindings::Eligible(GetOwner()));
 }
 
 void UFowComp::OnFowStartParticipation()
@@ -396,11 +405,23 @@ void UFowComp::SetVisionOwner(const int32 Player)
 	bM_HasExplicitVisionOwner = true;
 }
 
+void UFowComp::SetMatchVisionOwner(const int32 Player)
+{
+	if (FRTSVisionBindings::Enabled(*this))
+	{
+		SetVisionOwner(Player);
+	}
+}
+
 int32 UFowComp::GetVisionOwner() const
 {
 	if (FRTSPlayers::IsValidPlayer(M_VisionOwner))
 	{
 		return M_VisionOwner;
+	}
+	if (FRTSVisionBindings::Enabled(*this))
+	{
+		return INDEX_NONE;
 	}
 	// Nobody owns the owning actor: an active component lights up the fog of player 1, the others give the AI vision.
 	return M_FowBehaviour == EFowBehaviour::Fow_Active ? RTSPlayers::HumanPlayer : RTSPlayers::FirstAIPlayer;

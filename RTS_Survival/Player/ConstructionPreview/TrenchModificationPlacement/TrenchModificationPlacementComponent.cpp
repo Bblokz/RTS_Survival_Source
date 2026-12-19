@@ -1,12 +1,13 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "TrenchModificationPlacementComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
-#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.h"
@@ -57,6 +58,18 @@ bool UTrenchModificationPlacementComponent::OnPrimaryClick(const FVector& Clicke
 	if (not IsValid(Trench) || not M_Target.GetCanBeSet())
 	{
 		PlayerController->DisplayErrorMessage(EPlayerError::Error_CannotBuildHere);
+		return false;
+	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSPlayerCommand Intent;
+		Intent.Type = ERTSPlayerCommandType::SetTrenchModification;
+		Intent.Target.Actor = Trench;
+		Intent.PieceIndex = M_Target.PieceIndex;
+		Intent.CustomType = int32(M_Type);
+		Intent.Location = M_Target.Slot.OperatorSocketLocation;
+		FRTSPlayerCommandResult Pending;
+		FRTSPlayerCommandRouter::Submit(*PlayerController, Intent, Pending);
 		return false;
 	}
 	const UPlayerResourceManager* ResourceManager = PlayerController->GetPlayerResourceManager();
@@ -168,7 +181,7 @@ FTrenchModificationPlacementTarget UTrenchModificationPlacementComponent::FindTa
 		Target.Trench = const_cast<ARTSFieldTrench*>(Trench);
 		Target.PieceIndex = PieceIndex;
 		Target.Slot = Slot;
-		Target.Refusal = Trench->GetModificationRefusalAtSlot(PieceIndex, RTSPlayers::HumanPlayer, Slot);
+		Target.Refusal = Trench->GetModificationRefusalAtSlot(PieceIndex, FRTSPlayerStates::GetLocalPlayer(this), Slot);
 	}
 	return Target;
 }
@@ -193,7 +206,7 @@ bool UTrenchModificationPlacementComponent::EnsurePreview(const FTrenchModificat
 		return false;
 	}
 	constexpr bool bIsPreview = true;
-	M_Preview->InitTrenchModification(M_Type, RTSPlayers::HumanPlayer, Slot, bIsPreview);
+	M_Preview->InitTrenchModification(M_Type, FRTSPlayerStates::GetLocalPlayer(this), Slot, bIsPreview);
 	return true;
 }
 

@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "BarbedWirePlacementComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -92,6 +94,24 @@ bool UBarbedWirePlacementComponent::OnPrimaryClick(const FVector& ClickedLocatio
 	}
 	FRTSPlayerCommand StartLineCommand;
 	StartLineCommand.Type = ERTSPlayerCommandType::StartBarrierLine;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		auto* const Producer = M_Trainer.Get();
+		if (not IsValid(Producer))
+		{
+			return false;
+		}
+		StartLineCommand.SubObject.LocalObjectPointer = Producer;
+		StartLineCommand.SubObject.Owner.Actor = Producer->GetOwner();
+		StartLineCommand.CustomType = int32(M_LineKind);
+		for (const FVector2D& Anchor : M_LastPlanPath)
+		{
+			StartLineCommand.OrderPath.Emplace(Anchor, M_StartHeight);
+		}
+		FRTSPlayerCommandResult Pending;
+		FRTSPlayerCommandRouter::Submit(*PlayerController, StartLineCommand, Pending);
+		return false;
+	}
 	StartLineCommand.Target.Actor = M_PreviewLine.Get();
 	StartLineCommand.OwningPlayer = BarbedWirePlacementPrivate::PlayerOwnedTeam;
 	StartLineCommand.ResourceCosts = M_CostPerPiece;
@@ -274,7 +294,7 @@ FVector UBarbedWirePlacementComponent::GetSnappedStart(const FVector& Location, 
 {
 	FVector OpenEnd;
 	bOutIsSnapped = ARTSBarbedWireLine::FindOpenEndNear(
-		GetWorld(), FVector2D(Location), SnapRadius, BarbedWirePlacementPrivate::PlayerOwnedTeam, M_PreviewLine,
+		GetWorld(), FVector2D(Location), SnapRadius, FRTSPlayerStates::GetLocalPlayer(this), M_PreviewLine,
 		OpenEnd, GetActiveLineClass());
 	return bOutIsSnapped ? OpenEnd : Location;
 }
@@ -346,7 +366,7 @@ void UBarbedWirePlacementComponent::UpdateEndSnap(const FVector2D& PathEnd, cons
 	}
 	FVector OpenEnd;
 	const bool bFoundOpenEnd = ARTSBarbedWireLine::FindOpenEndNear(
-		GetWorld(), PathEnd, Radius, PlayerOwnedTeam, M_PreviewLine, OpenEnd, GetActiveLineClass());
+		GetWorld(), PathEnd, Radius, FRTSPlayerStates::GetLocalPlayer(this), M_PreviewLine, OpenEnd, GetActiveLineClass());
 	// The end the line started on is open while the line is only laid out; the line never closes back onto it.
 	const bool bIsStartEnd = bFoundOpenEnd && FVector2D::Distance(FVector2D(OpenEnd), LineStart) <= StartEndTolerance;
 	if (bFoundOpenEnd && not bIsStartEnd)

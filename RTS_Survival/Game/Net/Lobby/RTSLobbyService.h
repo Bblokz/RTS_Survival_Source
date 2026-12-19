@@ -23,6 +23,12 @@ class URTSLobbyService final : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	TSharedPtr<struct FRTSReturnLobby> Return;
+	bool IssueReturn();
+	bool StoreReturn(FGuid Reservation, const FString& Secret);
+	bool RetryReturn();
+	bool RecoverReturn();
+	void ClearReturn();
 	virtual void Deinitialize() override;
 	void Open();
 	void Host();

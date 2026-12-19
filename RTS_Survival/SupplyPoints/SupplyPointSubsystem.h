@@ -25,6 +25,9 @@ struct FSupplyPointRun
 	TWeakObjectPtr<USupplyTruckComponent> SupplyTruck;
 
 	FTimerHandle DispatchTimerHandle;
+	// Reserve the single bay before dispatch so trucks never path into an occupied dock.
+	uint8 NextHuman = 0;
+	uint8 LoadedMask = 0;
 };
 
 /**
@@ -60,6 +63,7 @@ public:
 
 	virtual void Deinitialize() override;
 
+	bool NeedsPartnerLoad(ASupplyPoint* Point, uint8 LoadedOwner);
 	void RegisterSupplyPoint(ASupplyPoint* SupplyPoint);
 	void UnregisterSupplyPoint(ASupplyPoint* SupplyPoint);
 
@@ -91,6 +95,7 @@ public:
 	int32 GetDeliveryTextsShown() const { return M_DeliveryTextsShown; }
 
 	/** Plays the next portrait line of this moment for the human player; other owners are silent. */
+	friend struct FRTSOwnerSession;
 	void PlaySupplyAnnouncement(ESupplyAnnouncement Announcement, uint8 OwningPlayer);
 
 	USupplyTruckComponent* GetSupplyTruckOfPoint(const ASupplyPoint* SupplyPoint) const;
@@ -104,7 +109,7 @@ private:
 	void BindSupplyTruck(USupplyTruckComponent* SupplyTruck);
 	void OnSupplyTruckRunEnded(USupplyTruckComponent* SupplyTruck, bool bDelivered);
 	FSupplyPointRun* FindRun(const ASupplyPoint* SupplyPoint);
-	bool GetPlayerBaseTransform(FTransform& OutBaseTransform) const;
+	bool GetPlayerBaseTransform(uint8 Owner, FTransform& OutBaseTransform) const;
 	void ShowDeliveredResourceText(ERTSResourceType ResourceType, int32 Amount, const FVector& Location);
 	const FSupplyAnnouncementLines& GetAnnouncementLines(ESupplyAnnouncement Announcement) const;
 

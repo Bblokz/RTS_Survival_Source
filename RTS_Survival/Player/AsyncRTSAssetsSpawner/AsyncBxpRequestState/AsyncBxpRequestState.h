@@ -49,6 +49,7 @@ struct FAsyncBxpRequestState
 
 	// Slot index in the array of bxps with widgets the bxp owner has.
 	int M_ExpansionSlotIndex = INDEX_NONE;
+	uint8 OrderOption = 0;
 
 	// Not GC tracked and its bool stays true after the owner is destroyed: read it through GetOwnerIfAlive.
 	TScriptInterface<IBuildingExpansionOwner> M_BuildingExpansionOwner = nullptr;

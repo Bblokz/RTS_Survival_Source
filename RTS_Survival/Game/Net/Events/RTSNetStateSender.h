@@ -36,6 +36,7 @@ struct FRTSNetStateKey
 /** @brief Keep the latest value per mount, soldier or individual Look field until its own batch is confirmed. */
 class FRTSNetStateSender
 {
+	friend struct FRTSResumeStream;
 public:
 	bool Set(const FRTSNetEvent& Event);
 	void BeginPoll(uint32 Stamp);

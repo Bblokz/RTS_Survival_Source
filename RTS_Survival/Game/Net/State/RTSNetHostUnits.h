@@ -66,6 +66,7 @@ private:
  */
 class FRTSNetHostUnits
 {
+	friend struct FRTSResumeStream;
 public:
 	/** @brief Adds a vehicle or aircraft pawn; anything else and a pawn that is held already are left out. */
 	void AddPawn(AActor* Actor);

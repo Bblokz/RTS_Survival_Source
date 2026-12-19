@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
+#include "RTS_Survival/Game/Net/Resume/RTSResumeFlights.h"
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
@@ -69,6 +70,10 @@ void AProjectile::NetNoteLaunch(const ERTSNetShellKind Kind, const AActor* Sourc
 		}
 	}
 	M_NetShot = FRTSNetEventNotes::NoteShellLaunched(*this, Launch);
+	if (M_NetShot)
+	{
+		RTSResumeFlights::Bind(*this, M_NetShot, Source, M_HomingMissileRuntimeState.M_Target.Get());
+	}
 #if RTS_WITH_MAP_TESTS
 	const bool bAttached = Launch.Weapon == RTSWeaponReplay::AttachedFlag;
 	const UObject* CueSource = bAttached ? static_cast<const UObject*>(Source) : OptionalOwner;

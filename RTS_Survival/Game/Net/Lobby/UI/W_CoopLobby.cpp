@@ -224,6 +224,7 @@ void UW_CoopBrowser::Populate(URTSLobbyService& Service)
 	const bool bFree = Service.State() == ERTSLobbyState::Idle || Service.State() == ERTSLobbyState::Results;
 	const auto Controls = Line();
 	Button(*Controls, TEXT("Refresh"), EButton::Refresh, bFree);
+	Button(*Controls, TEXT("Rejoin"), EButton::Recover, bFree);
 	Button(*Controls, TEXT("Host"), EButton::Host, bFree);
 	Button(*Controls, TEXT("Cancel"), EButton::Cancel, not bFree && Service.State() != ERTSLobbyState::Leaving);
 	Button(*Controls, TEXT("Back"), EButton::Back, bFree);
@@ -244,6 +245,9 @@ FReply UW_CoopBrowser::Press(const ERTSCoopButton Action, const FGuid Handle)
 	{
 	case EButton::Host:
 		Service->Host();
+		break;
+	case EButton::Recover:
+		Service->RecoverReturn();
 		break;
 	case EButton::Refresh:
 		Service->Refresh();

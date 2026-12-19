@@ -300,7 +300,7 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	auto View = RTSLobbyTests::Pair();
 	TArray<FString> Vectors;
 	const FString File = FPaths::ProjectDir() / TEXT("Source/Tools/Multiplayer/lobby_known_bytes.txt");
-	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 2)
+	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 3)
 	{
 		AddError(TEXT("Missing lobby vectors"));
 		return false;
@@ -319,6 +319,14 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	View.NetSerialize(Writer, nullptr, bSuccess);
 	TestTrue(TEXT("Write"), bSuccess);
 	TestEqual(TEXT("public view"), BytesToHex(Data.GetData(), Data.Num()), Vectors[1]);
+	FGuid Reservation(9, 10, 11, 12);
+	const FString Secret = TEXT("000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F");
+	auto Credential = FRTSLobbyDigest::From(Secret);
+	TestEqual(TEXT("credential round trip"), Credential.Text(), Secret);
+	TArray<uint8> GrantFields;
+	FMemoryWriter GrantWriter(GrantFields);
+	GrantWriter << Reservation << Credential.First << Credential.Second;
+	TestEqual(TEXT("private travel fields"), BytesToHex(GrantFields.GetData(), GrantFields.Num()), Vectors[2]);
 	FRTSLobbyView Remote;
 	FMemoryReader Reader(Data);
 	Remote.NetSerialize(Reader, nullptr, bSuccess);

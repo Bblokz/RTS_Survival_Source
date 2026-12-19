@@ -84,7 +84,9 @@ param(
 	[int]$Seconds = 60,
 	[ValidateSet('Standard','Start','StartHost','StartOff','StartBadProtocol','StartBadFormat','StartBadMapCount',
 		'StartBadChecksum','StartBadMissingClass','StartBadClock','StartBadEventMode',
-		'Lobby','LobbyBadHash','Slots','SlotsCamo','SlotsOff')][string]$M3Case = 'Standard',
+		'Lobby','LobbyBadHash','Slots','SlotsCamo','SlotsOff','OrderGuard','OwnerWire','Orders','Owner','Vision',
+		'OrdersLive','OwnerLive','VisionLive','ResumeProcess','ResumeTakeover',
+		'Resume','ResumeRetry','ResumeRepair','ResumeTimeout','ResumeEnd','ResumeRepeat','ResumeScale')][string]$M3Case = 'Standard',
 	[string]$Map = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
 	# A unit is in the per-second sample when the checksum of its key is a multiple of this; 1 = every unit.
 	[int]$SampleDivisor = 1,
@@ -146,6 +148,17 @@ if ($M3Case -eq 'Slots') {
     $DriveSquads = $true
 }
 $LobbyCase = $M3Case -in @('Lobby','LobbyBadHash')
+$ResumeCase = $M3Case.StartsWith('Resume')
+$LobbyCase = $LobbyCase -or $ResumeCase
+$ProcessCase = $M3Case -in @('ResumeProcess','ResumeTakeover')
+$Takeover = $M3Case -eq 'ResumeTakeover'
+$LiveCase = $ProcessCase -or $M3Case -in @('OrdersLive','OwnerLive','VisionLive')
+$DropConfirmed = $false
+$Restarted = $false
+$ReturnLog = Join-Path $OutDir 'client-return.log'
+$DropFile = Join-Path $OutDir 'process.txt'
+if ($LiveCase -and $M3Case -ne 'VisionLive') { $JoinerGameController = $true }
+$ResumeAllowance = if ($M3Case -eq 'ResumeRepeat') { 540 } elseif ($M3Case -in @('ResumeTimeout','ResumeEnd')) { 360 } elseif ($ResumeCase) { 180 } else { 0 }
 $Refusal = $M3Case.StartsWith('StartBad') -or $M3Case -eq 'LobbyBadHash'
 if ($Refusal -and ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents -or $DrivePools -or $DriveRuntimeActors)) {
 	throw "A refusal case cannot run a gameplay drive."
@@ -156,7 +169,7 @@ $EngineBootSeconds = 120
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 # A file of an earlier run with the same label must not be read as this run's. One that cannot be deleted is
 # still held by a process of that run.
-foreach ($Old in @('host.log', 'client.log', 'results.txt', 'errors_host.txt', 'errors_client.txt', 'compare.txt'))
+foreach ($Old in @('host.log', 'client.log', 'client-return.log', 'process.txt', 'results.txt', 'errors_host.txt', 'errors_client.txt', 'compare.txt'))
 {
 	$OldPath = Join-Path $OutDir $Old
 	if (-not (Test-Path $OldPath)) { continue }
@@ -268,6 +281,10 @@ $SharedArguments = @('-game', '-RTSMatch', "-M3Case=$M3Case", '-FixedSeed', '-un
 	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId", '-LogCmds="LogNetPackageMap Log"')
 
 # Only dedicated M3 scenarios target 60 Hz. Standard retains the uncapped M1/M2 baseline.
+if ($LiveCase) { $SharedArguments += '-NetSmokeLive' }
+if ($Takeover) { $SharedArguments += '-NetSmokeShortReturn' }
+if ($M3Case -eq 'Orders') { $SharedArguments += '-RTSLogPlayerCommands' }
+if ($JoinerGameController) { $SharedArguments += '-NetSmokeJoinerGameController' }
 if ($M3Case -ne 'Standard') { $SharedArguments += '-ExecCmds="t.MaxFPS 60"' }
 if ($LobbyCase) {
 	$Browser = '/Engine/Maps/Entry?game=/Script/RTS_Survival.RTSCoopBrowserMode'
@@ -293,7 +310,6 @@ $HostRenderer = if ($DriveFight -and -not $RenderFight) { @('-nullrhi', '-HostVi
 $HostArguments = @("`"$Project`"", "${Map}?listen?game=/Script/RTS_Survival.RTSMatchGameMode") + $SharedArguments + $HostRenderer + @("-port=$RequestedPort",
 	'-windowed', '-ResX=640', '-ResY=360', '-NetSmokeHost', "-NetSmokeStartTimeout=$HostReadySeconds",
 	"-abslog=`"$HostLog`"")
-if ($JoinerGameController) { $HostArguments += '-NetSmokeJoinerGameController' }
 if ($DriveVehicles -and $DriveRemovals) { $HostArguments += '-NetSmokeDriveRemovals' }
 if ($DriveRuntimeActors) { $HostArguments += '-NetSmokeDriveRuntimeActors' }
 if ($DriveRuntimeActors -and $DrivePackUp) { $HostArguments += '-NetSmokeDrivePackUp' }
@@ -360,19 +376,40 @@ try
 	if ($LobbyListening -or $Port -gt 0)
 	{
 		$ClientRenderer = if ($RenderFight -or ($ClientRendered -and -not $DriveFight)) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
-		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=15") + $SharedArguments + $ClientRenderer +
+		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=16") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
 		$ClientArguments += $ClientPktFlags
 		$ClientArguments += Get-ExtraFlags $ExtraClientFlags
 		Write-Output "== client -> $ClientLog (host port $Port, host ready after $HostReadySecondsTaken s)"
 		if ($LobbyCase) { $ClientArguments[1] = $Browser }
-		$ClientProcess = Start-SmokeProcess $ClientArguments
+		$FirstArguments = $ClientArguments
+		if ($ProcessCase) { $FirstArguments += '-NetSmokeFirstGuest' }
+		$ClientProcess = Start-SmokeProcess $FirstArguments
 
 		# Both end themselves after their RESULT line; the deadline only catches a process that hangs.
-		$Deadline = (Get-Date).AddSeconds($EngineBootSeconds + $ClientJoinSeconds + $Seconds + 60)
+		$Deadline = (Get-Date).AddSeconds($EngineBootSeconds + $ClientJoinSeconds + $Seconds + $ResumeAllowance + 60)
 		while ((Get-Date) -lt $Deadline -and -not ($HostProcess.HasExited -and $ClientProcess.HasExited))
 		{
-			Start-Sleep -Seconds 2
+			if ($ProcessCase -and -not $DropConfirmed -and -not $ClientProcess.HasExited -and
+				(Select-String -Path $HostLog -SimpleMatch 'RTS_NET_SMOKE LIVE kill ' -Quiet) -and
+				(Select-String -Path $ClientLog -SimpleMatch 'RTS_NET_SMOKE LIVE initial ' -Quiet))
+			{
+				$FirstPid = $ClientProcess.Id
+				$KillTime = [DateTime]::UtcNow.Ticks
+				$DropConfirmed = (Stop-SmokeProcessTree 'first guest' $ClientProcess) -and $ClientProcess.HasExited
+				if (-not $DropConfirmed) { throw 'First guest did not exit' }
+				"run=$RunId pid=$FirstPid utc=$KillTime" | Set-Content -Encoding ascii $DropFile
+			}
+			if ($DropConfirmed -and -not $Takeover -and -not $Restarted -and
+				(Select-String -Path $HostLog -SimpleMatch 'RTS_NET_SMOKE LIVE paused ' -Quiet))
+			{
+				$RestartArgs = @($ClientArguments | Where-Object { $_ -notlike '-abslog=*' })
+				$RestartArgs += @('-NetSmokeRecover', "-abslog=`"$ReturnLog`"")
+				$ClientProcess = Start-SmokeProcess $RestartArgs
+				$Restarted = $true
+				"replacement=$($ClientProcess.Id)" | Add-Content -Encoding ascii $DropFile
+			}
+			Start-Sleep -Milliseconds 500
 		}
 	}
 	else
@@ -388,6 +425,9 @@ finally
 	if (Stop-SmokeProcessTree 'client' $ClientProcess) { $Stopped += 'client' }
 }
 
+if ($Restarted -and (Test-Path $ReturnLog)) {
+	[IO.File]::AppendAllText($ClientLog, [Environment]::NewLine + [IO.File]::ReadAllText($ReturnLog))
+}
 $HostLines = @(Get-SmokeLines $HostLog)
 $ClientLines = @(Get-SmokeLines $ClientLog)
 @($HostLines | ForEach-Object { "host: $_" }) + @($ClientLines | ForEach-Object { "client: $_" }) |
@@ -413,7 +453,7 @@ $StateCheckNames = @('state_pool_crystals', 'state_pawns_arrive', 'state_clock_w
 	'state_client_longest_frame_ms')
 # The drives stand on a site chosen over the whole map, with the host's camera on it (RTSNetSmokeDriveSite.h).
 if ($DriveVehicles -or $DriveSquads -or $DriveScale) { $StateCheckNames += 'state_drive_site' }
-if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents) {
+if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents -or $LiveCase) {
 	$StateCheckNames += 'state_runtime_actors_arrive'
 }
 if ($DriveVehicles -and $DriveRemovals) { $StateCheckNames += 'state_removed_actors_gone' }
@@ -500,6 +540,7 @@ if ($DriveFight)
 # M2 ev_fight end
 if ($Refusal) { $StateCheckNames = @() }
 $StateCheckNames += @('m3_start','m3_error_counts')
+if ($LiveCase) { $StateCheckNames += 'm3_live' }
 if ($null -ne $Python) {
 	$ProfileName = if ($DriveFight) { 'fight' } elseif ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveEvents -or $DriveRuntimeActors) { 'combined' } else { 'match' }
 	$M3Args = @($OutDir, '--case', $M3Case, '--run', $RunId, '--fixture', $ProfileName)
@@ -520,7 +561,12 @@ else
 		Write-Output 'RTS_NET_SMOKE RUNNER WARNING host_fired_no_shots (the check gate2_no_weapon_fired_on_client proves nothing in this run)'
 	}
 }
-if ($null -eq $ClientResult) { $Reasons += 'no_client_result_line' }
+if ($ProcessCase -and -not $DropConfirmed) { $Reasons += 'no_kill' }
+if ($Takeover -and $DropConfirmed) {
+	# The killed process has no exit summary. The live comparator requires the gate report before termination.
+	if ($null -ne $ClientResult) { $Reasons += 'guest_exited_before_kill' }
+}
+elseif ($null -eq $ClientResult) { $Reasons += 'no_client_result_line' }
 else
 {
 	if ($ClientResult -notmatch 'RESULT PASS') { $Reasons += 'client_fail' }
@@ -532,7 +578,17 @@ else
 	}
 	# One digest a second: fewer means the client stalled or its run was cut short.
 	$ClientDigests = Get-Field $ClientResult 'digests'
-	if (-not $Refusal -and $ClientDigests -lt $Seconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$Seconds" }
+	$ExpectedSeconds = $Seconds
+	if ($Restarted) {
+		$ClientDigests = @($ClientLines | Where-Object { $_ -match '^RTS_NET_SMOKE DIGEST ' }).Count
+		# Only the kill-to-freeze interval advances simulation without a running guest.
+		$PauseLine = $HostLines | Where-Object { $_ -match '^RTS_NET_SMOKE LIVE paused ' } | Select-Object -First 1
+		if ($PauseLine -match 'utc=(\d+)') {
+			$Gap = ([long]$Matches[1] - $KillTime) / [TimeSpan]::TicksPerSecond
+			if ($Gap -ge 0 -and $Gap -le 5.5) { $ExpectedSeconds -= [math]::Floor($Gap) }
+		}
+	}
+	if (-not $Refusal -and $ClientDigests -lt $ExpectedSeconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$ExpectedSeconds" }
 }
 foreach ($StateCheckName in $StateCheckNames)
 {
@@ -543,7 +599,7 @@ foreach ($StateCheckName in $StateCheckNames)
 	elseif ($StateCheckLine -notmatch '^RTS_NET_SMOKE STATE_CHECK PASS ') { $Reasons += "${StateCheckName}_fail" }
 }
 if ("$HostExit" -ne '0') { $Reasons += "host_exit_$HostExit" }
-if ("$ClientExit" -ne '0') { $Reasons += "client_exit_$ClientExit" }
+if (-not ($Takeover -and $DropConfirmed) -and "$ClientExit" -ne '0') { $Reasons += "client_exit_$ClientExit" }
 if ($Stopped.Count -gt 0) { $Reasons += "stopped_$($Stopped -join '_')" }
 $Verdict = if ($Reasons.Count -eq 0) { 'PASS' } else { 'FAIL' }
 $ReasonText = if ($Reasons.Count -eq 0) { 'none' } else { $Reasons -join ',' }

@@ -75,7 +75,18 @@ FString ARTSMatchGameMode::AdmissionError(const FString& Options) const
 void ARTSMatchGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId,
                                 FString& ErrorMessage)
 {
-	ErrorMessage = AdmissionError(Options);
+	auto* const Context = FRTSMatchStart::Find(GetWorld());
+	if (bM_Released && Context && Context->Resume && not Context->Resume->Host.Playing())
+	{
+		const bool bCompatible = UGameplayStatics::ParseOption(Options, TEXT("RTSProtocol"))
+			== LexToString(int32(FRTSNetWireSetup::CurrentProtocolVersion));
+		ErrorMessage = bCompatible && Context->Resume->PreLogin(*GetWorld(), Options)
+			? FString() : FString(TEXT("Reservation"));
+	}
+	else
+	{
+		ErrorMessage = AdmissionError(Options);
+	}
 	if (ErrorMessage.IsEmpty())
 	{
 		Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
@@ -88,6 +99,22 @@ APlayerController* ARTSMatchGameMode::Login(UPlayer* NewPlayer, const ENetRole I
 	if (not Cast<UNetConnection>(NewPlayer))
 	{
 		return Super::Login(NewPlayer, InRemoteRole, Portal, Options, UniqueId, ErrorMessage);
+	}
+	if (bM_Released)
+	{
+		auto* const Context = FRTSMatchStart::Find(GetWorld());
+		auto* const Candidate = Cast<UNetConnection>(NewPlayer);
+		if (not Context || not Context->Resume || not Candidate || not Context->Resume->Login(*Context, *Candidate, Options))
+		{
+			ErrorMessage = TEXT("Reservation");
+			return nullptr;
+		}
+		auto* const Returning = Super::Login(NewPlayer, InRemoteRole, Portal, Options, UniqueId, ErrorMessage);
+		if (not IsValid(Returning))
+		{
+			Context->Resume->Lost(*Context, Context->Slots.Generation);
+		}
+		return Returning;
 	}
 	ErrorMessage = AdmissionError(Options);
 	if (not ErrorMessage.IsEmpty())
@@ -127,6 +154,14 @@ void ARTSMatchGameMode::RestartPlayer(AController* NewPlayer)
 {
 	if (bM_Released)
 	{
+		if (FRTSStartGate::Matches && NewPlayer && not NewPlayer->IsLocalController())
+		{
+			const auto* Start = FRTSMatchStart::Find(GetWorld());
+			if (Start && Start->Owner)
+			{
+				return;
+			}
+		}
 		Super::RestartPlayer(NewPlayer);
 	}
 }

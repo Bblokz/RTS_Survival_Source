@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FieldTrenchPlacementComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Algo/Reverse.h"
 #include "Camera/PlayerCameraManager.h"
@@ -85,43 +87,7 @@ void UFieldTrenchPlacementComponent::StartPlacement(
 	UpdatePlacementPanel(0.f);
 }
 
-bool UFieldTrenchPlacementComponent::OnPrimaryClick(const FVector& ClickedLocation)
-{
-	using namespace FieldTrenchPlacementPrivate;
-	ACPPController* PlayerController = GetPlayerController();
-	if (not GetIsPlacing() || not IsValid(PlayerController))
-	{
-		return true;
-	}
-	if (M_Phase == EFieldTrenchPlacementPhase::Hovering)
-	{
-		return BeginDrawing(ClickedLocation, *PlayerController);
-	}
-	if (not IsValid(M_PreviewTrench))
-	{
-		return true;
-	}
-	UpdateDrawing();
-	if (M_PlannedPieces.IsEmpty())
-	{
-		// Nothing of it lies where the player may build.
-		PlayerController->DisplayErrorMessage(EPlayerError::Error_CannotBuildHere);
-		return false;
-	}
-	// The trench claims the anchor its plan starts at.
-	FRTSPlayerCommand StartTrenchCommand;
-	StartTrenchCommand.Type = ERTSPlayerCommandType::StartFieldTrench;
-	StartTrenchCommand.Target.Actor = M_PreviewTrench.Get();
-	StartTrenchCommand.OwningPlayer = PlayerOwnedTeam;
-	StartTrenchCommand.ResourceCosts = M_CostPerPiece;
-	FRTSPlayerCommandResult StartTrenchResult;
-	FRTSPlayerCommandRouter::Submit(*PlayerController, StartTrenchCommand, StartTrenchResult);
-	M_LastConfirmedTrench = M_PreviewTrench;
-	// Handed over: the trench digs itself from here on and must outlive the placement.
-	M_PreviewTrench = nullptr;
-	ResetPlacement();
-	return true;
-}
+#include "RTS_Survival/Game/Net/Orders/RTSOrderTrenchInput.inl"
 
 bool UFieldTrenchPlacementComponent::GetIsDrawing() const
 {
@@ -479,7 +445,7 @@ FFieldTrenchAnchorHandle UFieldTrenchPlacementComponent::FindAnchorNear(
 	{
 		return FFieldTrenchAnchorHandle();
 	}
-	return AnchorSubsystem->FindFreeAnchorNear(Location, AnchorSnapRadius, PlayerOwnedTeam);
+	return AnchorSubsystem->FindFreeAnchorNear(Location, AnchorSnapRadius, FRTSPlayerStates::GetLocalPlayer(this));
 }
 
 bool UFieldTrenchPlacementComponent::GetIsAnchorFree(const FFieldTrenchAnchorHandle& Anchor)
@@ -507,7 +473,7 @@ void UFieldTrenchPlacementComponent::UpdateAnchorMarkers(const FVector2D& MouseL
 		return;
 	}
 	TArray<FFieldTrenchAnchorHandle> FreeAnchors;
-	AnchorSubsystem->GetFreeAnchorsOfPlayer(PlayerOwnedTeam, FreeAnchors);
+	AnchorSubsystem->GetFreeAnchorsOfPlayer(FRTSPlayerStates::GetLocalPlayer(this), FreeAnchors);
 	for (const FFieldTrenchAnchorHandle& Anchor : FreeAnchors)
 	{
 		const bool bIsNearMouse = FVector2D::Distance(Anchor.Get()->GetAnchorPort(Anchor.AnchorIndex).Location,

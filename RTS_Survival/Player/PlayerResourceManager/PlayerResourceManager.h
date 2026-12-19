@@ -61,6 +61,11 @@ class RTS_SURVIVAL_API UPlayerResourceManager : public UActorComponent
 public:
 	// Sets default values for this component's properties
 	UPlayerResourceManager();
+	friend struct FRTSOwnerView;
+	friend struct FRTSOwnerLoadout;
+	friend struct FRTSOwnerSmoke;
+	int32 EconomicOwner() const;
+	bool IsPassive() const;
 
 	/** Returns the list of registered energy components */
 	const TArray<TObjectPtr<UEnergyComp>>& GetEnergyComponents() const { return M_EnergyComponents; }
@@ -205,6 +210,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	bool bM_CoopStartGranted = false;
 	TMap<ERTSResourceType, FRTSResourceStorage> M_PlayerResources;
 
 	// The last failed GetCanPayForCost; the controller's "Not Enough" message reads it in the same frame.

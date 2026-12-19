@@ -151,6 +151,7 @@ protected:
 private:
 	bool bM_IsEnabled = false;
 	// Whether the human's power grid counts this component now: only while it is enabled and the human owns it.
+	int32 M_RegisteredGrid = INDEX_NONE;
 	bool bM_IsOnHumanGrid = false;
 	bool bM_IsLowEnergy = false;
 	bool bM_IsShuttingDown = false;

@@ -38,20 +38,25 @@ namespace EnergyCompPrivate
 	int32 GetGridPlayerOfActor(const AActor* Actor)
 	{
 		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(Actor);
-		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+		return FRTSPlayers::CommandOwner(OwningPlayer);
 	}
 }
 
 bool UEnergyComp::GetIsOwnedByHumanPlayer() const
 {
 	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
-	return OwningPlayer == INDEX_NONE || FRTSPlayers::IsHumanPlayer(OwningPlayer);
+	return (not FRTSPlayers::HasMatchRoles() && OwningPlayer == INDEX_NONE) || FRTSPlayers::IsHumanPlayer(OwningPlayer);
 }
 
 void UEnergyComp::SyncHumanGridRegistration()
 {
 	// The player resource manager is the human's power grid: an AI player's building neither supplies it nor
 	// draws from it.
+	if (FRTSPlayers::HasMatchRoles() && bM_IsOnHumanGrid
+		&& M_RegisteredGrid != EnergyCompPrivate::GetGridPlayerOfActor(GetOwner()))
+	{
+		RemoveFromHumanGrid();
+	}
 	const bool bShouldBeOnHumanGrid = bM_IsEnabled && GetIsOwnedByHumanPlayer();
 	if (bShouldBeOnHumanGrid == bM_IsOnHumanGrid)
 	{
@@ -69,6 +74,10 @@ void UEnergyComp::SyncHumanGridRegistration()
 		ReportNoPlayerResourceManager(TEXT("SyncHumanGridRegistration"));
 		return;
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		M_RegisteredGrid = EnergyCompPrivate::GetGridPlayerOfActor(GetOwner());
+	}
 	bM_IsOnHumanGrid = true;
 	PlayerResourceManager->RegisterEnergyComponent(this);
 }
@@ -81,7 +90,8 @@ void UEnergyComp::RemoveFromHumanGrid()
 	}
 	bM_IsOnHumanGrid = false;
 	// No manager means the world is going down with its grid: nothing to take the component off.
-	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	UPlayerResourceManager* PlayerResourceManager = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_RegisteredGrid) : FRTS_Statics::GetPlayerResourceManager(this);
 	if (PlayerResourceManager != nullptr)
 	{
 		PlayerResourceManager->DeregisterEnergyComponent(this);
@@ -171,7 +181,8 @@ void UEnergyComp::UpdateEnergySupplied(const int32 NewEnergySupplied)
 	{
 		return;
 	}
-	UPlayerResourceManager* PlayerResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	UPlayerResourceManager* PlayerResourceManager = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayerStates::GetResourceManagerOfPlayer(this, M_RegisteredGrid) : FRTS_Statics::GetPlayerResourceManager(this);
 	if (PlayerResourceManager == nullptr)
 	{
 		ReportNoPlayerResourceManager(TEXT("UpdateEnergySupplied"));

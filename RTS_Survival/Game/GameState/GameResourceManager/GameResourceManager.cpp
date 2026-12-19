@@ -2,6 +2,9 @@
 
 
 #include "GameResourceManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Resume/RTSResumeJobs.h"
 
 #include "GetTargetResourceThread/FGetAsyncResource.h"
 #include "GetTargetResourceThread/AsyncDropOffData/FAsyncResourceDropOffData.h"
@@ -54,7 +57,6 @@ void UGameResourceManager::RegisterResourceDropOff(
 	const bool bRegister,
 	const int8 OwningPlayer)
 {
-	constexpr int8 HumanPlayer = 1;
 	const int32 RegisteredIndex = FindRegisteredDropOffIndex(ResourceDropOff);
 	if (bRegister && RegisteredIndex == INDEX_NONE)
 	{
@@ -69,9 +71,9 @@ void UGameResourceManager::RegisterResourceDropOff(
 		NewEntry.OwningPlayer = OwningPlayer;
 		M_ResourceDropOffs.Add(NewEntry);
 		// Only the human's drop-offs hold the human's resources; an AI drop-off keeps its stock to itself.
-		if (OwningPlayer == HumanPlayer)
+		if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
 		{
-			RegisterDropOffWithPlayerResourceManager(bRegister, ResourceDropOff);
+			RegisterDropOffWithPlayerResourceManager(OwningPlayer, bRegister, ResourceDropOff);
 		}
 		return;
 	}
@@ -81,9 +83,9 @@ void UGameResourceManager::RegisterResourceDropOff(
 		M_ResourceDropOffs.RemoveAt(RegisteredIndex);
 		// As before AI drop-offs were supported: the human's storage only shrinks when the drop-off still reports
 		// player 1. During BeginDestroy its owner actor is gone and it reports 0, which leaves the storage as it was.
-		if (RegisteredOwner == HumanPlayer && OwningPlayer == HumanPlayer)
+		if (FRTSPlayers::IsHumanPlayer(RegisteredOwner) && (FRTSPlayers::HasMatchRoles() || OwningPlayer == RegisteredOwner))
 		{
-			RegisterDropOffWithPlayerResourceManager(bRegister, ResourceDropOff);
+			RegisterDropOffWithPlayerResourceManager(RegisteredOwner, bRegister, ResourceDropOff);
 		}
 	}
 }
@@ -142,7 +144,7 @@ void UGameResourceManager::AsyncRequestClosestDropOffs(
 			OwningPlayer,
 			DropOffAmount,
 			ResourceType,
-			Callback);
+			FRTSStartGate::Matches ? RTSResumeJobs::Guard(*this, Callback) : Callback);
 		return;
 	}
 	// Invoke callback with empty array.
@@ -161,7 +163,7 @@ void UGameResourceManager::AsyncRequestClosestResource(
 			HarvesterLocation,
 			NumResources,
 			ResourceType,
-			Callback);
+			FRTSStartGate::Matches ? RTSResumeJobs::Guard(*this, Callback) : Callback);
 		return;
 	}
 	// Invoke callback with empty array.
@@ -287,9 +289,17 @@ bool UGameResourceManager::GetIsValidPlayerResourceManager()
 	return false;
 }
 
-void UGameResourceManager::RegisterDropOffWithPlayerResourceManager(const bool bRegister,
+void UGameResourceManager::RegisterDropOffWithPlayerResourceManager(const int8 Owner, const bool bRegister,
                                                                     const TWeakObjectPtr<UResourceDropOff> DropOff)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (UPlayerResourceManager* Manager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Owner))
+		{
+			Manager->RegisterDropOff(DropOff, bRegister);
+		}
+		return;
+	}
 	if (not GetIsValidPlayerResourceManager())
 	{
 		return;

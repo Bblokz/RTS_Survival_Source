@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
+#include "RTS_Survival/Game/Net/Resume/RTSResumeFlights.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
@@ -233,11 +234,11 @@ namespace RTSWeaponReplay
 	}
 
 	AActor* MakeShell(ASmallArmsProjectileManager& Manager, const FRTSNetEventPlayArgs& Args,
-	                  const FRTSNetShellLaunch& Data)
+	                  const FRTSNetShellLaunch& Data, const bool bResume = false)
 	{
 		const bool bAttached = Data.Weapon == AttachedFlag;
 		auto* Gun = bAttached ? nullptr : Cast<UWeaponStateProjectile>(Weapon(Args.Target, Data.Weapon));
-		if (IsValid(Gun) && Data.Kind != ERTSNetShellKind::Splitter && (Data.Weapon & ExtraSocket) != ExtraSocket)
+		if (not bResume && IsValid(Gun) && Data.Kind != ERTSNetShellKind::Splitter && (Data.Weapon & ExtraSocket) != ExtraSocket)
 		{
 			if (auto* Turret = Cast<ACPPTurretsMaster>(Gun->GetWeaponOwnerObject()))
 			{
@@ -411,6 +412,37 @@ namespace RTSWeaponReplay
 		}
 		Flights.Pending.Add(Item);
 	}
+}
+
+AActor* RTSResumeFlights::Restore(ARTSNetStateChannel& Stream, const FRTSNetEvent& Event, const double Stamp)
+{
+	using namespace RTSWeaponReplay;
+	auto* const Manager = Pool(Stream.GetWorld());
+	FRTSNetShellLaunch Data;
+	if (not IsValid(Manager) || not FRTSNetEventWire::ReadLaunch(Event, Data))
+	{
+		return nullptr;
+	}
+	auto& Flights = Manager->NetCopy_Flights();
+	if (const auto* const Existing = Flights.Active.Find(Data.ShotId))
+	{
+		return Existing->Copy.Get();
+	}
+	FRTSNetEventPlayArgs Args{Stream.GetWorld(), nullptr, Event.Body, Event.Size, Stamp, 0.f, false, &Event, &Stream};
+	Args.Target = Args.Resolve(Event.Address);
+	// Construct the current shell without playing the gun, camera shake or the old launch.
+	auto* const Copy = MakeShell(*Manager, Args, Data, true);
+	if (not IsValid(Copy))
+	{
+		return nullptr;
+	}
+	auto& Current = Manager->NetCopy_Flights();
+	Current.Channel = &Stream;
+	auto& Flight = Current.Active.Add(Data.ShotId);
+	Flight.Copy = Copy;
+	Flight.LastDraw = Flight.LastEvent = Stamp;
+	Flight.Stop = StopTime(Stamp, Data.FlightMs);
+	return Copy;
 }
 
 void ASmallArmsProjectileManager::NetCopy_AdvanceFlights()

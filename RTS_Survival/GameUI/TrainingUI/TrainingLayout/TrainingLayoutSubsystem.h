@@ -19,6 +19,7 @@ class UTrainingLayoutSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	bool BuildForSeat(uint8 Owner, ENomadicSubtype Building, TArray<FTrainingSubSectionState>& Output);
 	static UTrainingLayoutSubsystem* Get(const UObject* WorldContextObject);
 
 	/**
@@ -48,6 +49,7 @@ public:
 	bool GetQuickNavIconBrush(const FTrainingQuickNavEntry& QuickNavEntry, FSlateBrush& OutIconBrush);
 
 private:
+	int32 M_LayoutOwner = INDEX_NONE;
 	UPROPERTY()
 	TObjectPtr<const UTrainingLayoutDataAsset> M_TrainingLayout;
 

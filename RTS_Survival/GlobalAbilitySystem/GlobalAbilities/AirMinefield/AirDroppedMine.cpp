@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AirMinefield/AirDroppedMine.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -118,7 +119,11 @@ void AAirDroppedMine::PlaceMine() const
 	const FTransform MineTransform(FRotator(0.f, GetActorRotation().Yaw, 0.f), M_GroundLocation);
 	AFieldMine* Mine = Cast<AFieldMine>(
 		FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*World, M_MineClass, MineTransform, M_OwningPlayer));
-	if (IsValid(Mine) && M_OwningPlayer != AirDroppedMineConstants::HumanPlayer)
+	if (not IsValid(Mine) || FRTSVisionBindings::Enabled(*this))
+	{
+		return;
+	}
+	if (M_OwningPlayer != AirDroppedMineConstants::HumanPlayer)
 	{
 		Mine->ConcealMine();
 	}

@@ -1,4 +1,6 @@
 ﻿#include "UW_HoveringActor.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "LandscapeProxy.h"
 #include "Components/BorderSlot.h"
@@ -122,7 +124,9 @@ bool UW_HoveringActor::TryBuildRTSActorHoverText(AActor* HoveredActor, bool& bOu
 		return true;
 	}
 
-	const bool bIsEnemy = RTSComponent->GetOwningPlayer() != 1;
+	const int32 Owner = RTSComponent->GetOwningPlayer();
+	const bool bIsEnemy = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayers::AreHostile(FRTSPlayerStates::GetLocalPlayer(this), Owner) : Owner != RTSPlayers::HumanPlayer;
 	if (bIsEnemy)
 	{
 		OutActorText = "Enemy";

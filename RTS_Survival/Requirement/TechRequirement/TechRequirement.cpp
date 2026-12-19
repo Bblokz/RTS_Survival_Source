@@ -36,8 +36,12 @@ bool UTechRequirement::CheckIsRequirementMet(UTrainerComponent* Trainer, const b
 {
 	if (IsValid(Trainer))
 	{
-		// The technologies of the trainer's own player count. A trainer without an RTS component: player 1.
+		// Only the solo path accepts an unowned trainer as P1.
 		const int32 TrainerOwner = FRTSPlayers::GetOwningPlayerOfActor(Trainer->GetOwner());
+		if (FRTSPlayers::HasMatchRoles() && TrainerOwner == INDEX_NONE)
+		{
+			return false;
+		}
 		const int32 TrainerPlayer = TrainerOwner == INDEX_NONE ? RTSPlayers::HumanPlayer : TrainerOwner;
 		if (not FRTSPlayerStates::HasPlayerState(Trainer, TrainerPlayer))
 		{

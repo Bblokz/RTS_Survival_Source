@@ -69,6 +69,10 @@ class UTrainerComponent : public UActorComponent
 	GENERATED_BODY()
 	// Hands spawned units to MakeActorReadyForSpawn as if they finished training (-RallyTargetValidate).
 	friend class URallyTargetTestSubsystem;
+	friend struct FRTSOwnerView;
+	uint32 M_LastOwnerJob = 0;
+	float M_OwnerSecondsLeft = 0.f;
+	bool bM_OwnerRunning = false;
 
 public:
 	// Sets default values for this component's properties

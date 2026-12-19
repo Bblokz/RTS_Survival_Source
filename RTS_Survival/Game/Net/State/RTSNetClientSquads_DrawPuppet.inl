@@ -1,5 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
+
 void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample)
 {
 	if (Puppet.NetCopy_IsSeated())
@@ -46,4 +48,11 @@ void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& S
 	Soldier.DrawnYawDegrees = Sample.YawDegrees;
 	Soldier.bWasDrawnMoving = bIsMoving;
 	Soldier.bHasDrawn = true;
+	if (FRTSVisionBindings::Matches)
+	{
+		if (auto* Vision = FRTSVisionBindings::Find(Puppet.GetWorld()))
+		{
+			Vision->Sample(Puppet, true);
+		}
+	}
 }

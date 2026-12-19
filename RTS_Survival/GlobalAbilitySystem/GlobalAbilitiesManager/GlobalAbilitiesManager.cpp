@@ -1,11 +1,12 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
-
 #include "GlobalAbilitiesManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
-#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftStrafing/GA_AircraftStrafing.h"
@@ -34,39 +35,7 @@ UGlobalAbilitiesManager::UGlobalAbilitiesManager()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
-void UGlobalAbilitiesManager::InitGlobalAbilitiesManager(const int32 OwningPlayer,
-                                                         const TArray<EGlobalAbility>& GlobalAbilities,
-                                                         UW_GlobalAbilityPanel* W_GlobalAbilityPanel,
-                                                         TObjectPtr<UPlayerResourceManager> PlayerResourceMgr,
-                                                         TObjectPtr<UGameUnitManager> GameUnitMgr,
-                                                         TObjectPtr<UPlayerTechManager> PlayerTechMgr,
-                                                         const FVector& PlayerStartLocation,
-                                                         const float AircraftHeight)
-{
-	M_OwningPlayer = OwningPlayer;
-	// Player and enemy ability managers both need unit requirement checks.
-	M_GameUnitManager = GameUnitMgr;
-	if (IsPlayerAbilityManager())
-	{
-		M_GlobalAbilityPanel = W_GlobalAbilityPanel;
-		if (EnsureIsValidGlobalAbilityPanel())
-		{
-			M_GA_Description = M_GlobalAbilityPanel.Get()->GetDescription();
-			if (EnsureIsValidGlobalAbilityDescription())
-			{
-				M_GA_Description.Get()->HideDescription();
-			}
-		}
-
-		M_PlayerResourceManager = PlayerResourceMgr;
-		M_PlayerTechManager = PlayerTechMgr;
-		(void)EnsureIsValidPlayerResourceManager();
-		(void)EnsureIsValidPlayerTechManager();
-		(void)EnsureIsValidGameUnitManager();
-	}
-	LoadGlobalAbilities(GlobalAbilities);
-	SetupSpawnSettings(PlayerStartLocation, AircraftHeight);
-}
+#include "RTS_Survival/Game/Net/Players/RTSOwnerGlobals.inl"
 
 void UGlobalAbilitiesManager::SetupSpawnSettings(const FVector& PlayerStart,
                                                  const float AircraftHeightStart)
@@ -190,6 +159,11 @@ bool UGlobalAbilitiesManager::QueryRequirementForAbility(const UGlobalAbility* A
 	{
 		return false;
 	}
+	if (const auto* View = FRTSOwnerView::Replica(this))
+	{
+		const auto* Row = View->Frame.Values.Find({EOwnerField::Global, 0, uint32(Ability->GetAbilityType())});
+		return Row && Row->Income != 0;
+	}
 #if RTS_WITH_ALL_GLOBAL_ABILITIES
 	// Ability test target: no tier cap, technology or required unit blocks the player.
 	if (IsPlayerAbilityManager())
@@ -288,6 +262,11 @@ bool UGlobalAbilitiesManager::QueryCostsForAbility(const UGlobalAbility* Ability
 	{
 		return false;
 	}
+	if (const auto* View = FRTSOwnerView::Replica(this))
+	{
+		const auto* Row = View->Frame.Values.Find({EOwnerField::Global, 0, uint32(Ability->GetAbilityType())});
+		return Row && Row->Drain != 0;
+	}
 
 	if (IsEnemyAbilityManager())
 	{
@@ -370,7 +349,7 @@ void UGlobalAbilitiesManager::RefreshHoveredAbilityDescription()
 
 bool UGlobalAbilitiesManager::GetIsAbilityItemHovered(const UGlobalAbility* Ability) const
 {
-	if (not EnsureIsValidGlobalAbilityPanel())
+	if ((FRTSPlayers::HasMatchRoles() && not M_GlobalAbilityPanel.Get()) || not EnsureIsValidGlobalAbilityPanel())
 	{
 		return false;
 	}
@@ -492,7 +471,7 @@ FVector UGlobalAbilitiesManager::GetStraightFlightSpawnLocation(const FVector& L
 
 bool UGlobalAbilitiesManager::IsPlayerAbilityManager() const
 {
-	return M_OwningPlayer == 1;
+	return FRTSPlayers::IsHumanPlayer(M_OwningPlayer);
 }
 
 bool UGlobalAbilitiesManager::IsEnemyAbilityManager() const
@@ -637,7 +616,10 @@ void UGlobalAbilitiesManager::OnLoadedAbilities(TArray<TObjectPtr<UGlobalAbility
 			}
 		}
 	}
-	StartCooldownTimer();
+	if (not FRTSControllerBinding::ReadOnly(this))
+	{
+		StartCooldownTimer();
+	}
 #if RTS_WITH_ALL_GLOBAL_ABILITIES
 	// Ability test target: a template that starts on cooldown does not block the player either.
 	if (IsPlayerAbilityManager())
@@ -651,9 +633,13 @@ void UGlobalAbilitiesManager::OnLoadedAbilities(TArray<TObjectPtr<UGlobalAbility
 		}
 	}
 #endif
-	if (IsPlayerAbilityManager())
+	if (IsPlayerAbilityManager() && (not FRTSPlayers::HasMatchRoles() || M_GlobalAbilityPanel.Get()))
 	{
 		InitAbilityPanel(AbilitiesLoadedCopyUObjects);
+		if (FRTSControllerBinding::ReadOnly(this))
+		{
+			return;
+		}
 		CheckRequirements();
 		StartPlayerRequirementTimer();
 	}
@@ -833,7 +819,7 @@ void UGlobalAbilitiesManager::UpdateAbilityAvailability(UGlobalAbility* Ability)
 void UGlobalAbilitiesManager::UpdateAbilityItemAvailability(const UGlobalAbility* Ability, const bool bIsEnabled,
                                                             const bool bUseGreyTint) const
 {
-	if (not EnsureIsValidGlobalAbilityPanel())
+	if ((FRTSPlayers::HasMatchRoles() && not M_GlobalAbilityPanel.Get()) || not EnsureIsValidGlobalAbilityPanel())
 	{
 		return;
 	}
@@ -990,7 +976,7 @@ void UGlobalAbilitiesManager::ApplyMissionGrantOverrides(UGlobalAbility* Ability
 
 void UGlobalAbilitiesManager::AddMissionGrantToPanel(UGlobalAbility* Ability)
 {
-	if (not EnsureIsValidGlobalAbilityPanel())
+	if ((FRTSPlayers::HasMatchRoles() && not M_GlobalAbilityPanel.Get()) || not EnsureIsValidGlobalAbilityPanel())
 	{
 		return;
 	}
@@ -1028,7 +1014,7 @@ bool UGlobalAbilitiesManager::GetIsAbilityPanelVisible() const
 
 void UGlobalAbilitiesManager::RefreshPanelAfterMissionGrantChange()
 {
-	if (not EnsureIsValidGlobalAbilityPanel())
+	if ((FRTSPlayers::HasMatchRoles() && not M_GlobalAbilityPanel.Get()) || not EnsureIsValidGlobalAbilityPanel())
 	{
 		return;
 	}
@@ -1079,7 +1065,7 @@ void UGlobalAbilitiesManager::OnAbilityFinishedExecuting(UGlobalAbility* Ability
 		return;
 	}
 #endif
-	if (IsPlayerAbilityManager())
+	if (IsPlayerAbilityManager() && M_GlobalAbilityPanel.Get())
 	{
 		UpdateAbilityItemAvailability(Ability, false, false);
 		ConsumeMissionCharge(Ability);
@@ -1228,7 +1214,7 @@ bool UGlobalAbilitiesManager::CheckDoesPlayerHaveUnit(const FTrainingOption& Uni
 	case EAllUnitType::UNType_Aircraft:
 		return CheckDoesPlayerHaveAircraft(UnitId);
 	case EAllUnitType::UNType_StandaloneTurret:
-		return IsValid(M_GameUnitManager.Get()->FindUnitForPlayer(UnitId, UPlayerTechManager::PlayerTechOwnerIndex));
+		return IsValid(M_GameUnitManager.Get()->FindUnitForPlayer(UnitId, M_OwningPlayer));
 	}
 	return true;
 }

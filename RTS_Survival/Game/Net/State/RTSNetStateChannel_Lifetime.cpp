@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "../Orders/RTSOrderSession.h"
+#include "../Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -183,7 +185,7 @@ void ARTSNetStateChannel::ResolveDepartedRuntime(const FRTSNetEvent& Event, FRTS
 	}
 }
 
-FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event) const
+FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event, const bool bLiveOnly) const
 {
 	FRTSNetEventTarget Target;
 	UWorld* const World = GetWorld();
@@ -210,13 +212,16 @@ FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event) 
 			{
 				Ledger->SeenPawns.Add(Event.Address.Id, Target.Actor);
 			}
-			else
+			else if (not bLiveOnly)
 			{
 				Target.Actor = Ledger->SeenPawns.FindRef(Event.Address.Id).Get();
 				Target.bGone = not Target.Actor && (Target.bGone || Ledger->MissingPawnIsGone(Event.Address));
 			}
 		}
-		ResolveDepartedRuntime(Event, Target);
+		if (not bLiveOnly)
+		{
+			ResolveDepartedRuntime(Event, Target);
+		}
 		break;
 	}
 	case ERTSNetAddressKind::Soldier:
@@ -231,13 +236,16 @@ FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event) 
 			const auto* const Ledger = FRTSNetDeathLedger::Get(World);
 			Target.bGone |= Ledger && Ledger->MissingRuntimeIsGone(Event.Address);
 		}
-		ResolveDepartedRuntime(Event, Target);
+		if (not bLiveOnly)
+		{
+			ResolveDepartedRuntime(Event, Target);
+		}
 		break;
 	case ERTSNetAddressKind::Map:
-		Target.Actor = bM_MapReady ? FRTSNetMapIds::Resolve(*World, uint32(Event.Address.Id)) : nullptr;
+		Target.Actor = (bM_MapReady || bLiveOnly) ? FRTSNetMapIds::Resolve(*World, uint32(Event.Address.Id)) : nullptr;
 		Target.bGone = bM_MapMismatch || (bM_MapReady && Target.Actor == nullptr);
 		Target.bExpected = not bM_MapReady && not bM_MapMismatch;
-		if (not bM_MapMismatch)
+		if (not bLiveOnly && not bM_MapMismatch)
 		{
 			ResolveDepartedRuntime(Event, Target);
 		}
@@ -249,7 +257,7 @@ FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event) 
 
 bool ARTSNetStateChannel::CanCollectEvents() const
 {
-	return bM_EventsEnabled && bM_IsHostSide && (bM_HasClientAnswered || bM_ControlReady) && not bM_HasWireMismatch
+	return not ReturnBlocked() && bM_EventsEnabled && bM_IsHostSide && (bM_HasClientAnswered || bM_ControlReady) && not bM_HasWireMismatch
 		&& GetNetConnection() != nullptr;
 }
 
@@ -322,4 +330,33 @@ void ARTSNetStateChannel::ClientPawnReleased_Implementation(const uint64 Key)
 		}
 	}
 	Ledger->ReleasePawn(Key, Body);
+}
+
+bool ARTSNetStateChannel::ReturnBlocked() const
+{
+	const auto* Context = FRTSMatchStart::Find(GetWorld());
+	return Context && Context->Resume && (Context->Resume->Blocked() || Context->Channel.Get() != this);
+}
+
+FRTSNetAddress ARTSNetStateChannel::EventAddress(const AActor& Actor) const
+{
+	return bM_EventsEnabled ? OrderAddress(Actor) : FRTSNetAddress();
+}
+
+AActor* ARTSNetStateChannel::OrderActor(const FRTSNetAddress Address) const
+{
+	if (Address.Kind == ERTSNetAddressKind::Map)
+	{
+		const auto* const Context = FRTSMatchStart::Find(GetWorld());
+		if (Context && Context->Orders && Context->Channel.Get() == this)
+		{
+			auto* const Placed = Context->Orders->Resolver.MapActors.FindRef(uint32(Address.Id)).Get();
+			return Placed && not Placed->IsActorBeingDestroyed() ? Placed : nullptr;
+		}
+	}
+	FRTSNetEvent Query;
+	Query.Address = Address;
+	const auto Target = ResolveEvent(Query, true);
+	return not Target.bGone && not Target.bWait && IsValid(Target.Actor)
+		&& not Target.Actor->IsActorBeingDestroyed() ? Target.Actor : nullptr;
 }

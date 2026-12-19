@@ -154,6 +154,7 @@ private:
 	FSquadMovePreviewRefreshState M_RefreshState;
 	FSquadMovePreviewDragSpread M_DragSpread;
 	FSquadMovePlannerSettings M_PlannerSettings;
+	friend struct FRTSOrderExecutor;
 	EFormation M_FormationShape = EFormation::RectangleFormation;
 
 	// Facing used while the cursor sits on top of the squads, where the walking direction is undefined.

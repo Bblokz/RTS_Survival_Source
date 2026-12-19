@@ -1424,7 +1424,7 @@ bool AInfantryWeaponMaster::GetIsFieldKitResearchedByOwner() const
 	}
 	// Only the tech owner researches; enemy players never carry the kit.
 	const int32 SquadUnitOwner = M_OwningSquadUnit->GetOwningPlayer();
-	if (SquadUnitOwner != UPlayerTechManager::PlayerTechOwnerIndex)
+	if (not FRTSPlayers::IsHumanPlayer(SquadUnitOwner))
 	{
 		return false;
 	}

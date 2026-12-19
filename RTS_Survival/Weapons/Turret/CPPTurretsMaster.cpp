@@ -1,6 +1,8 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
+#include "Misc/App.h"
 #include "Components/ChildActorComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
@@ -426,7 +428,6 @@ void ACPPTurretsMaster::BeginPlay()
 	}
 	// For trace weapons.
 	SetupCallbackToProjectileManager();
-
 	if (M_AmmoTrackingState.bIsUsingWeaponAmmoTracker && M_WorldSpawnedIn)
 	{
 		const TWeakObjectPtr<ACPPTurretsMaster> WeakTurret(this);
@@ -438,21 +439,17 @@ void ACPPTurretsMaster::BeginPlay()
 				{
 					return;
 				}
-
 				WeakTurret->M_AmmoTrackingState.VerifyTrackingActive();
 			}),
 			M_AmmoTrackingState.VerifyBindingDelay, false);
 	}
-
 	BeginPlay_ScheduleVehicleModuleRegistration();
 }
-
 void ACPPTurretsMaster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	EndPlay_CancelVehicleModuleRegistration();
 	Super::EndPlay(EndPlayReason);
 }
-
 void ACPPTurretsMaster::BeginPlay_ScheduleVehicleModuleRegistration()
 {
 	ATankMaster* TankOwner = Cast<ATankMaster>(GetParentActor());
@@ -463,7 +460,6 @@ void ACPPTurretsMaster::BeginPlay_ScheduleVehicleModuleRegistration()
 	}
 	M_ModuleRegistrationTank = TankOwner;
 	TankOwner->AddPendingTurretModuleRegistration(this);
-
 	// Blueprint BeginPlay adds the weapons, so the weapon array is only guaranteed complete next tick.
 	const TWeakObjectPtr<ACPPTurretsMaster> WeakTurret(this);
 	M_ModuleRegistrationTimerHandle = World->GetTimerManager().SetTimerForNextTick(
@@ -476,7 +472,6 @@ void ACPPTurretsMaster::BeginPlay_ScheduleVehicleModuleRegistration()
 			WeakTurret->OnVehicleModuleRegistrationTimer();
 		}));
 }
-
 void ACPPTurretsMaster::OnVehicleModuleRegistrationTimer()
 {
 	M_ModuleRegistrationTimerHandle.Invalidate();
@@ -687,6 +682,11 @@ void ACPPTurretsMaster::OnWeaponBehaviourChangesRange(const UWeaponState* Report
 
 void ACPPTurretsMaster::SetupWeaponAmmoTracker(FAmmoTrackerInitSettings AmmoTrackingSettings)
 {
+	// Headless peers have no Slate ammo bar to own a magazine delegate.
+	if (FRTSStartGate::Matches && not FApp::CanEverRender() && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		return;
+	}
 	if (not AmmoTrackingSettings.EnsureIsValid())
 	{
 		return;

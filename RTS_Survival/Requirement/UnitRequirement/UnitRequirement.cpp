@@ -2,6 +2,8 @@
 
 
 #include "UnitRequirement.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -22,15 +24,23 @@ bool UUnitRequirement::CheckIsRequirementMet(UTrainerComponent* Trainer, const b
 		return false;
 	}
 	UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(Trainer);
-	if (IsValid(GameUnitManager))
+	if (not IsValid(GameUnitManager))
 	{
-		// todo hardcoded to only check requirments as if the player is player 1. For the CPU
-		// this may need to be changed if the CPU will make use of the same training system.
-		return RTSFunctionLibrary::RTSIsValid(GameUnitManager->FindUnitForPlayer(M_UnitRequired, 1));
+		RTSFunctionLibrary::ReportError("Could not check requirement as GameUnitManager is not valid"
+			"\n RequirementUObject: " + GetName());
+		return false;
 	}
-	RTSFunctionLibrary::ReportError("Could not check requirement as GameUnitManager is not valid"
-		"\n RequirementUObject: " + GetName());
-	return false;
+	// Solo requirements historically inspect P1, even on a trainer with no slot.
+	int32 Player = RTSPlayers::HumanPlayer;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		Player = IsValid(Trainer) ? FRTSPlayers::GetOwningPlayerOfActor(Trainer->GetOwner()) : INDEX_NONE;
+		if (not FRTSPlayers::IsHumanPlayer(Player) && not FRTSPlayers::IsValidAIPlayer(Player))
+		{
+			return false;
+		}
+	}
+	return RTSFunctionLibrary::RTSIsValid(GameUnitManager->FindUnitForPlayer(M_UnitRequired, Player));
 }
 
 FTrainingOption UUnitRequirement::GetRequiredUnit() const

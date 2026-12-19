@@ -82,12 +82,12 @@ void UResearchTechnologyAbilityComp::RefreshOwnerReferences()
 int32 UResearchTechnologyAbilityComp::GetTechPlayerOfOwner() const
 {
 	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(GetOwner());
-	return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+	return FRTSPlayers::CommandOwner(OwningPlayer);
 }
 
 void UResearchTechnologyAbilityComp::BeginPlay_SetActiveTechAbilityForFaction()
 {
-	ERTSFaction PlayerFaction  = FRTS_Statics::GetPlayerFaction(this);
+	const ERTSFaction PlayerFaction = FRTSPlayers::HasMatchRoles() ? FRTSPlayerStates::FactionFor(this, GetTechPlayerOfOwner()) : FRTS_Statics::GetPlayerFaction(this);
 	if (PlayerFaction == ERTSFaction::NotInitialised)
 	{
 		const FString SafeOwnerName = IsValid(GetOwner())? GetOwner()->GetName() : "NULL";

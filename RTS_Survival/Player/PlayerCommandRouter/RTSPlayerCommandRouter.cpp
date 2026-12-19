@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSPlayerCommandRouter.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
@@ -1081,11 +1083,10 @@ namespace RTSPlayerCommandRouterPrivate
 	}
 
 	void LogCommand(
-		const ACPPController& Issuer,
+		const UWorld* World,
 		const FRTSPlayerCommand& Command,
 		const FRTSPlayerCommandResult& Result)
 	{
-		const UWorld* World = Issuer.GetWorld();
 		const AActor* TargetActor = Command.Target.ResolveEvenIfDestroyed();
 		const FString ActionText = GetActionLogText(Command, Result);
 		UE_LOG(LogRTSPlayerCommands, Log,
@@ -1123,21 +1124,10 @@ namespace RTSPlayerCommandRouterPrivate
 	}
 }
 
-void FRTSPlayerCommandRouter::Submit(
-	ACPPController& Issuer,
-	FRTSPlayerCommand& Command,
-	FRTSPlayerCommandResult& OutResult)
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSubmit.inl"
+
+void FRTSPlayerCommandRouter::ExecuteResolved(FRTSPlayerCommand& Command, FRTSPlayerCommandResult& OutResult)
 {
-	OutResult.NumAccepted = 0;
-	OutResult.PerUnit.Reset();
-	OutResult.bActionResult = false;
-	OutResult.SpawnedActor.Reset();
-
-	if (Command.IssuingPlayer == 0)
-	{
-		Command.IssuingPlayer = RTSPlayerCommandRouterPrivate::GetPlayerOfIssuer(Issuer);
-	}
-
 	switch (Command.Type)
 	{
 	case ERTSPlayerCommandType::MoveUnits:
@@ -1201,8 +1191,13 @@ void FRTSPlayerCommandRouter::Submit(
 		break;
 	}
 
+}
+
+void FRTSPlayerCommandRouter::LogResolved(const UWorld* World, const FRTSPlayerCommand& Command,
+	const FRTSPlayerCommandResult& OutResult)
+{
 	if (RTSPlayerCommandRouterPrivate::GetIsLoggingEnabled())
 	{
-		RTSPlayerCommandRouterPrivate::LogCommand(Issuer, Command, OutResult);
+		RTSPlayerCommandRouterPrivate::LogCommand(World, Command, OutResult);
 	}
 }

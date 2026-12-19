@@ -99,6 +99,7 @@ public:
 	 */
 	void RegisterResearchTechnologyAbilityComp(UResearchTechnologyAbilityComp* ResearchTechnologyAbilityComp);
 	static constexpr uint8 PlayerTechOwnerIndex = 1;
+	friend struct FRTSOwnerView;
 
 	void CheckTechsToApplyToTank(ATankMaster* Tank) const;
 	void CheckTechsToApplyToNomadic(ANomadicVehicle* Nomadic) const;

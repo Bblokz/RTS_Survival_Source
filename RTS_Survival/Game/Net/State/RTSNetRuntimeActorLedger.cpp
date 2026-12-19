@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetRuntimeActorLedger.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderLines.h"
 
 namespace RTSNetRuntimeActorLedgerPrivate
 {
@@ -244,6 +245,33 @@ void FRTSNetRuntimeActorFeed::CollectId(const FRTSNetRuntimeActorLedger& Ledger,
 		{
 			return;
 		}
+	}
+	if ((Entry->Kind == ERTSNetRuntimeActorKind::FieldTrench || Entry->Kind == ERTSNetRuntimeActorKind::BarrierLine)
+		&& FRTSOrderLines::IsExtended(Entry->State.Extra))
+	{
+		FRTSNetRuntimeActorRecordData Record;
+		Record.ActorId = Id;
+		Record.Kind = Entry->Kind;
+		Record.State = Entry->State;
+		Record.ClassNumber = M_ToldVersions.Contains(Id) ? 0 : Entry->ClassNumber;
+		const uint32 Revision = Entry->Version;
+		if (Record.ClassNumber && not TellPath(Ledger, Record.ClassNumber, Emit, NumBodies))
+		{
+			return;
+		}
+		const auto Parts = FRTSOrderLines::Split(Record, Revision);
+		if (Parts.IsEmpty())
+		{
+			return;
+		}
+		M_ToldVersions.Add(Id, Revision);
+		M_LineBaselines.Remove(Id);
+		Record.ClassNumber ? ++M_Stats.SpawnedRecords : ++M_Stats.StateRecords;
+		for (const auto& Part : Parts)
+		{
+			Hand(Part, Emit, NumBodies);
+		}
+		return;
 	}
 	if (M_ToldVersions.Contains(Id))
 	{

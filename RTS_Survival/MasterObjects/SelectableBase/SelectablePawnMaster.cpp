@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "SelectablePawnMaster.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
@@ -287,10 +288,10 @@ void ASelectablePawnMaster::PostInitComp_InitFowBehaviour(URTSComponent* MyRTSCo
 	if (IsValid(FowComponent))
 	{
 		FowComponent->RegisterComponent();
-		// If the owning player is 1 then the unit is active in fow otherwise it is passive.
-		// the unit either has a vision bubble or is hidden/shown depending on their fow position.
+		// Human units contribute to allied fog.
+		// The unit either has a vision bubble or is hidden/shown depending on their fow position.
 		// Note that pawns of the enemy should always have a vision radius and hence are passiveEnemyVision.
-		const EFowBehaviour FowBehaviour = MyRTSComponent->GetOwningPlayer() == 1
+		const EFowBehaviour FowBehaviour = FRTSPlayers::IsHumanPlayer(MyRTSComponent->GetOwningPlayer())
 			                                   ? EFowBehaviour::Fow_Active
 			                                   : EFowBehaviour::Fow_PassiveEnemyVision;
 		// No start immediately as this pawn could have been async loaded and does not participate yet.

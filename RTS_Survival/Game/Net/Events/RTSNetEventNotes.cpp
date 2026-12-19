@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
+#include "../Resume/RTSResumeFlights.h"
 
 #include "Misc/CommandLine.h"
 
@@ -56,7 +57,7 @@ void FRTSNetEventNotes::CollectTraceBurst(FRTSNetHostEvents& Host, const UWeapon
 		return;
 	}
 	const FRTSNetWeaponSource Source = RTSNetNotesPrivate::WeaponReader(Weapon);
-	if (not IsValid(Source.Owner))
+	if (not IsValid(Source.Owner) || not Host.HasReader(Source.Owner->GetWorld()))
 	{
 		return;
 	}
@@ -96,6 +97,11 @@ uint16 FRTSNetEventNotes::NoteShellLaunched(const AActor& Shell, const FRTSNetSh
 	}
 	FRTSNetShellLaunch Data = Launch;
 	Data.ShotId = Host->NextShot();
+	RTSResumeFlights::Track(Shell, Data);
+	if (not Host->HasReader(Shell.GetWorld()))
+	{
+		return Data.ShotId;
+	}
 	FRTSNetEvent Event;
 	if (not FRTSNetEventWire::Launch(Data, Event))
 	{
@@ -119,6 +125,11 @@ void FRTSNetEventNotes::NoteShellImpact(const uint16 ShotId, const FRTSNetShellI
 		return;
 	}
 	FRTSNetShellImpact Data = Impact;
+	RTSResumeFlights::Impact(Impact.World, ShotId, Impact.Result);
+	if (not Host->HasReader(Impact.World))
+	{
+		return;
+	}
 	Data.ShotId = ShotId;
 	FRTSNetEvent Event;
 	if (FRTSNetEventWire::Impact(Data, Event))
@@ -130,7 +141,7 @@ void FRTSNetEventNotes::NoteShellImpact(const uint16 ShotId, const FRTSNetShellI
 void FRTSNetEventNotes::NoteDeath(const AActor& Dying, const FRTSNetDeathLook& Look)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Dying.GetWorld());
-	if (not Host)
+	if (not Host || not Host->HasReader(Dying.GetWorld()))
 	{
 		return;
 	}
@@ -146,7 +157,7 @@ void FRTSNetEventNotes::NoteBreak(const AActor& MapActor, const uint8 Facet, con
                                  const TConstArrayView<uint8> Delta)
 {
 	auto* const Host = FRTSNetHostEvents::Find(MapActor.GetWorld());
-	if (not Host || FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsDropBreaks")))
+	if (not Host || not Host->HasReader(MapActor.GetWorld()) || FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsDropBreaks")))
 	{
 		return;
 	}
@@ -182,7 +193,7 @@ void FRTSNetEventNotes::NoteOneShot(UWorld* World, const ERTSNetOneShot Kind, co
                                    const FVector& Point, const uint8 Param)
 {
 	auto* const Host = FRTSNetHostEvents::Find(World);
-	if (not Host)
+	if (not Host || not Host->HasReader(World))
 	{
 		return;
 	}
@@ -200,7 +211,7 @@ void FRTSNetEventNotes::NoteOneShot(UWorld* World, const ERTSNetOneShot Kind, co
 void FRTSNetEventNotes::NoteAbilityCast(const FRTSNetAbilityCast& Cast)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Cast.World);
-	if (not Host)
+	if (not Host || not Host->HasReader(Cast.World))
 	{
 		return;
 	}
@@ -236,7 +247,7 @@ void FRTSNetEventNotes::NotePlayerNotice(UWorld* World, const uint8 Player, cons
                                         const uint8 Line, const AActor* Source)
 {
 	auto* const Host = FRTSNetHostEvents::Find(World);
-	if (not Host || Player == 0)
+	if (not Host || Player == 0 || not Host->HasReader(World))
 	{
 		return;
 	}
@@ -252,7 +263,7 @@ void FRTSNetEventNotes::NoteGrenadeThrow(const AActor& Thrower, const uint16 Thr
                                         const FVector& Target, const float Duration)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Thrower.GetWorld());
-	if (not Host)
+	if (not Host || not Host->HasReader(Thrower.GetWorld()))
 	{
 		return;
 	}
@@ -271,7 +282,7 @@ void FRTSNetEventNotes::NoteGrenadeThrow(const AActor& Thrower, const uint16 Thr
 void FRTSNetEventNotes::NoteGrenadeExplode(const AActor& Grenade, const uint16 ThrowId, const FVector& Point)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Grenade.GetWorld());
-	if (not Host)
+	if (not Host || not Host->HasReader(Grenade.GetWorld()))
 	{
 		return;
 	}
@@ -289,7 +300,7 @@ void FRTSNetEventNotes::NoteStrafeVolley(const AActor& Aircraft, const uint8 Wea
                                         const int16 Ground, const uint16 Seed)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Aircraft.GetWorld());
-	if (not Host)
+	if (not Host || not Host->HasReader(Aircraft.GetWorld()))
 	{
 		return;
 	}
@@ -308,7 +319,7 @@ void FRTSNetEventNotes::NoteStrafeVolley(const AActor& Aircraft, const uint8 Wea
 void FRTSNetEventNotes::NoteKnockdown(const AActor& Soldier, const uint8 Yaw)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Soldier.GetWorld());
-	if (not Host)
+	if (not Host || not Host->HasReader(Soldier.GetWorld()))
 	{
 		return;
 	}
@@ -323,7 +334,7 @@ void FRTSNetEventNotes::NoteKnockdown(const AActor& Soldier, const uint8 Yaw)
 void FRTSNetEventNotes::NoteCrewEscape(const AActor& Source, const AActor& Squad, const uint16 Seed, const uint8 Survivors)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Source.GetWorld());
-	if (not Host)
+	if (not Host || not Host->HasReader(Source.GetWorld()))
 	{
 		return;
 	}
@@ -339,7 +350,7 @@ void FRTSNetEventNotes::NoteCrewEscape(const AActor& Source, const AActor& Squad
 void FRTSNetEventNotes::NoteDrop(UWorld* World, const FVector& Start, const FVector& Ground, const uint8 Ability)
 {
 	auto* const Host = FRTSNetHostEvents::Find(World);
-	if (not Host)
+	if (not Host || not Host->HasReader(World))
 	{
 		return;
 	}

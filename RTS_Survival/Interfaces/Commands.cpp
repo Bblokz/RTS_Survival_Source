@@ -1,10 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
-
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
@@ -33,9 +31,8 @@
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSTargetAcquisition.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldOwner/ShieldOwner.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderExecutor.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleBalance.h"
-
-
 namespace CommandDataPrivate
 {
 	/** @return The player whose resources and technologies this unit uses. Only solo defaults to player 1. */
@@ -45,7 +42,6 @@ namespace CommandDataPrivate
 		return FRTSPlayers::CommandOwner(OwningPlayer);
 	}
 }
-
 UCommandData::UCommandData(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 	  , bM_IsCommandQueueEnabled(false)
@@ -62,7 +58,6 @@ UCommandData::UCommandData(const FObjectInitializer& ObjectInitializer)
 	M_FinalRotation = {FRotator::ZeroRotator, false};
 }
 
-
 void UCommandData::BeginDestroy()
 {
 	StopAbilityCooldownTimer();
@@ -70,7 +65,6 @@ void UCommandData::BeginDestroy()
 	ClearCommands(ECommandQueueClearReason::OwnerDestroyed);
 	UObject::BeginDestroy();
 }
-
 
 bool UCommandData::EnsureAbilitySlot(const int32 SlotIndex)
 {
@@ -84,7 +78,6 @@ bool UCommandData::EnsureAbilitySlot(const int32 SlotIndex)
 	}
 	return true;
 }
-
 void UCommandData::SetAbilities(const TArray<FUnitAbilityEntry>& Abilities)
 {
 	TArray<FUnitAbilityEntry> ValidAbilities = Abilities;
@@ -111,12 +104,10 @@ void UCommandData::SetAbilities(const TArray<FUnitAbilityEntry>& Abilities)
 	// Hidden entries are re-derived from the new grants; revoked abilities are never restored.
 	RebuildAbilitySuppressionsForNewCard();
 }
-
 void UCommandData::SetPlayerResourceManger(UPlayerResourceManager* PlayerResourceManager)
 {
 	M_PlayerResourceManager = PlayerResourceManager;
 }
-
 
 TArray<EAbilityID> UCommandData::GetAbilityIds(const bool bExcludeNoAbility) const
 {
@@ -891,6 +882,10 @@ ECommandQueueError UCommandData::AddAbilityToTCommands(
 	// Fill the struct
 	FQueueCommand NewCmd;
 	NewCmd.CommandType = Ability;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOrderExecutor::Stamp(M_Owner ? M_Owner->GetOwnerActor() : nullptr, NewCmd);
+	}
 	NewCmd.TargetLocation = Location;
 	NewCmd.TargetActor = TargetActor;
 	NewCmd.TargetRotator = Rotation;
@@ -907,9 +902,11 @@ ECommandQueueError UCommandData::AddAbilityToTCommands(
 
 	// Insert at the end
 	M_TCommands[NumCommands] = NewCmd;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		M_TCommands[NumCommands].OwnerSerial = ++M_LastOwnerSerial;
+	}
 	NumCommands++;
-
-
 	if constexpr (DeveloperSettings::Debugging::GCommands_Compile_DebugSymbols)
 	{
 		RTSFunctionLibrary::PrintString("Added command: " + FString::FromInt((int32)Ability), FColor::Blue);
@@ -971,8 +968,6 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 		return;
 	}
 	bM_IsActiveCommandWaitingForHoldRelease = false;
-
-
 	FQueueCommand& Cmd = M_TCommands[CurrentIndex];
 
 	// If the command is invalid or something, we skip. 
@@ -983,7 +978,8 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 		return;
 	}
 
-	if (not GetIsQueuedCommandStillAllowed(Cmd))
+	if ((Cmd.OrderSeat && not FRTSOrderExecutor::StillAllowed(M_Owner ? M_Owner->GetOwnerActor() : nullptr, Cmd))
+		|| not GetIsQueuedCommandStillAllowed(Cmd))
 	{
 		OnCommandInQueueCancelled(Cmd);
 		// This ability is now either on cooldown or entirely removed from the unit; skip it.
@@ -1303,6 +1299,10 @@ void UCommandData::InsertCommandBeforeActive(const FQueueCommand& NewCommand)
 		M_TCommands[QueueIndex] = M_TCommands[QueueIndex - 1];
 	}
 	M_TCommands[CurrentIndex] = NewCommand;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		M_TCommands[CurrentIndex].OwnerSerial = ++M_LastOwnerSerial;
+	}
 	NumCommands++;
 	ExecuteCommand(true);
 }

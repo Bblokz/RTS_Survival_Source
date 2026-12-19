@@ -1,4 +1,5 @@
 #include "IRTSSessionBackend.h"
+#include "../../Resume/RTSReturnLobby.h"
 #include "Interfaces/OnlineSessionInterface.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystemUtils.h"
@@ -471,6 +472,24 @@ namespace RTSLan
 		TSharedPtr<FSessionClaim> M_Claim;
 		FDelegateHandle M_Find, M_Update, M_Start, M_End, M_Destroy;
 	};
+}
+
+bool FRTSReturnLobby::Remember(UWorld& World, FRTSReturnSeat& Seat)
+{
+	const auto Sessions = Online::GetSessionInterface(&World, FName(TEXT("NULL")));
+	return Sessions && Sessions->GetResolvedConnectString(RTSLan::SessionName, Seat.BackendRoute);
+}
+
+bool FRTSReturnLobby::Travel(UWorld& World, const FRTSReturnSeat& Seat)
+{
+	auto* const Player = World.GetFirstPlayerController();
+	if (not IsValid(Player) || Seat.BackendRoute.IsEmpty() || not Seat.Setup.Legal())
+	{
+		return false;
+	}
+	Player->ClientTravel(Seat.BackendRoute + TEXT("?RTSCoop?RTSReturn?RTSProtocol=")
+		+ LexToString(Seat.Setup.Protocol), TRAVEL_Absolute);
+	return true;
 }
 
 TSharedPtr<IRTSSessionBackend> IRTSSessionBackend::MakeProvider(UWorld& World)

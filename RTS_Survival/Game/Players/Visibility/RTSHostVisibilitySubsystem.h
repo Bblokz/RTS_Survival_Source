@@ -111,6 +111,7 @@ public:
 	double GetTotalRebuildMicroseconds() const { return M_TotalRebuildMicroseconds; }
 
 private:
+	friend struct FRTSVisionBindings;
 	// Allocates the cells once the fog manager is found and starts the rebuild timer.
 	void Activate();
 	// Stops the rebuild timer and drops the picture; the cells stay allocated.

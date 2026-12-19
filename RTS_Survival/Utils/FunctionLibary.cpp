@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "HFunctionLibary.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "NavigationSystem.h"
 #include "Components/BoxComponent.h"
 #include "EnvironmentQuery/EnvQueryDebugHelpers.h"
@@ -132,7 +133,6 @@ void RTSFunctionLibrary::ReportErrorVariableNotInitialised(
 	ReportError(Report, false);
 }
 
-
 void RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(const UObject* Object, const FString& VariableName,
                                                                   const FString& FunctionName,
                                                                   const UObject* DerivedBpContext)
@@ -220,7 +220,6 @@ void RTSFunctionLibrary::ReportError(FString Text, const bool ResetErrorSuppress
 		bGRTSErrorDialogSuppressedByUser = true;
 	}
 
-
 #else
     // Log the error message
     UE_LOG(LogRTS, Error, TEXT("%s"), *Text);
@@ -279,7 +278,6 @@ void RTSFunctionLibrary::DisplayNotification(const FString& Text)
 #endif
 }
 
-
 void RTSFunctionLibrary::DrawDebugAtLocation(
 	const UObject* WorldContext,
 	const FVector& Location,
@@ -331,7 +329,6 @@ void RTSFunctionLibrary::PrintToLog(FString Text, bool bIsWarning)
 		UE_LOG(LogTemp, Log, TEXT("%s"), *Text);
 	}
 }
-
 
 void RTSFunctionLibrary::SetRotatorToZeroes(FRotator& Rotator)
 {
@@ -488,7 +485,6 @@ namespace RTSTargetVisibility
 			RTSPlayers::AllPlayersMask & ~GridAnswer.HumanPlayersMask & FRTSPlayers::GetHostileMask(OwnerSlot));
 		return (GridAnswer.GridMask & HostileAIPlayers) != 0;
 	}
-
 	/**
 	 * @brief RTSIsVisibleTargetOfOwner answered from the grid.
 	 * @param bOutIsVisible Whether the viewer sees the actor; only set when true is returned.
@@ -497,6 +493,11 @@ namespace RTSTargetVisibility
 	bool TryGetIsVisibleInGrid(const AActor& AliveActor, const int32 TargetOwner, const int32 ViewerPlayer,
 	                           bool& bOutIsVisible)
 	{
+		if (const auto* Vision = FRTSVisionBindings::Find(AliveActor.GetWorld()))
+		{
+			bOutIsVisible = FRTSPlayers::IsPlayerInMask(ViewerPlayer, Vision->TargetMask(AliveActor));
+			return true;
+		}
 		FGridAnswer GridAnswer;
 		if (not TryGetGridAnswerAtActor(AliveActor, GridAnswer))
 		{
@@ -513,7 +514,6 @@ namespace RTSTargetVisibility
 			                : GetIsVisibleToAIPlayersInGrid(AliveActor, OwnerSlot, GridAnswer);
 		return true;
 	}
-
 	/**
 	 * @brief RTSGetVisibleToMask answered from the grid: one bit per person, the AI players share theirs.
 	 * @param OutVisibleToMask Bits of the players that see the actor; only set when true is returned.
@@ -521,6 +521,11 @@ namespace RTSTargetVisibility
 	 */
 	bool TryGetVisibleToMaskInGrid(const AActor& AliveActor, const int32 TargetOwner, uint8& OutVisibleToMask)
 	{
+		if (const auto* Vision = FRTSVisionBindings::Find(AliveActor.GetWorld()))
+		{
+			OutVisibleToMask = Vision->TargetMask(AliveActor);
+			return true;
+		}
 		FGridAnswer GridAnswer;
 		if (not TryGetGridAnswerAtActor(AliveActor, GridAnswer))
 		{
@@ -562,9 +567,8 @@ bool RTSFunctionLibrary::RTSIsVisibleTarget(AActor* ActorToCheck, const int32 Vi
 	if (UNLIKELY(FRTSHostVisibilityReads::GetIsEnabled()))
 	{
 		bool bIsVisibleInGrid = false;
-		if (RTSTargetVisibility::TryGetIsVisibleInGrid(*ActorToCheck,
-		                                               FRTSPlayers::GetOwningPlayerOfActor(ActorToCheck),
-		                                               ViewerPlayer, bIsVisibleInGrid))
+		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(ActorToCheck);
+		if (RTSTargetVisibility::TryGetIsVisibleInGrid(*ActorToCheck, Owner, ViewerPlayer, bIsVisibleInGrid))
 		{
 			return bIsVisibleInGrid;
 		}
@@ -628,7 +632,6 @@ uint8 RTSFunctionLibrary::RTSGetVisibleToMask(const AActor* AliveActor, const in
 	return VisibleToMask;
 }
 
-
 static bool GBEnableTraceDebug = false;
 
 void RTSFunctionLibrary::DebugWeapons(const FString& Message, FColor Color, const bool bIsTrace)
@@ -659,7 +662,6 @@ USoundAttenuation* RTSFunctionLibrary::CreateSoundAttenuation(float Range)
 
 	return SoundAttenuation;
 }
-
 
 static bool GetIsDefaultNavAreaAtLocation(
 	const ARecastNavMesh* const RecastNavMesh,
@@ -702,14 +704,12 @@ FVector RTSFunctionLibrary::GetLocationProjected(const UObject* WorldContextObje
 	const FVector RTSExtent = DeveloperSettings::GamePlay::Navigation::RTSToNavProjectionExtent * ProjectionScale;
 	const FVector Extent = bExtentInZ ? RTSExtent : RTSExtent * FVector(1.f, 1.f, 0.f);
 
-
 	UNavigationSystemV1* NavSys = UNavigationSystemV1::GetCurrent(WorldContextObject->GetWorld());
 	if (not NavSys)
 	{
 		return OriginalLocation;
 	}
 	FNavLocation ProjectedLocation;
-
 
 	if (NavSys->ProjectPointToNavigation(OriginalLocation, ProjectedLocation, Extent))
 	{

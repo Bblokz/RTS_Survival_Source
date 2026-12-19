@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSHostVisibilitySubsystem.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Engine/Engine.h"
@@ -331,7 +332,7 @@ bool URTSHostVisibilitySubsystem::EnsureGridsFitFogManager()
 
 void URTSHostVisibilitySubsystem::RebuildGrid()
 {
-	if (not EnsureGridsFitFogManager())
+	if (FRTSVisionBindings::Enabled(*this) || not EnsureGridsFitFogManager())
 	{
 		return;
 	}

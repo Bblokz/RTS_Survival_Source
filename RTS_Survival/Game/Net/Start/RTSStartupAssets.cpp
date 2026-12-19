@@ -84,6 +84,7 @@ namespace RTSStartupAssets
 		Gather(*GetDefault<URTSTimedProgressBarSettings>(), Paths);
 		Gather(*GetDefault<UTrainingLayoutSettings>(), Paths);
 		Gather(*GetDefault<UUnitVariantSettings>(), Paths);
+		Paths.Add(FSoftObjectPath(TEXT("/Game/RTS_Survival/Blueprints/CardSystem/ProfileCardUI/Cards/DT_RTSCards.DT_RTSCards")));
 		Gather(*GetDefault<UW_PlayerResource>(), Paths);
 		Gather(*GetDefault<UW_MiniMap>(), Paths);
 	}

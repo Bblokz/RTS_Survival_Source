@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetClientUnits.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
@@ -247,6 +248,10 @@ void FRTSNetClientUnits::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, c
 		Unit.bJumpsAtNextDraw = false;
 		M_Stats.Jumps += bJumps ? 1 : 0;
 		DrawUnit(*Actor, Sample, bJumps);
+		if (auto* Vision = FRTSVisionBindings::Find(&World))
+		{
+			Vision->Sample(*Actor, true);
+		}
 		M_DrawnActors.Add(Actor);
 		++M_Stats.NumDrawn;
 		// A unit that stands holds one keyframe; more than one and past the last means the unit was still moving

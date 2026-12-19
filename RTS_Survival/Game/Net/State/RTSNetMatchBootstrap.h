@@ -32,6 +32,7 @@ UCLASS()
 class URTSNetMatchBootstrap : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
+	friend struct FRTSResumeSession;
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;

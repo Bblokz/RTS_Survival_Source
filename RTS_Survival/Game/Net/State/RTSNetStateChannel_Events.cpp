@@ -72,10 +72,10 @@ void ARTSNetStateChannel::BeginPlay_InitEvents()
 }
 
 
-FRTSNetAddress ARTSNetStateChannel::EventAddress(const AActor& Actor) const
+FRTSNetAddress ARTSNetStateChannel::OrderAddress(const AActor& Actor) const
 {
 	FRTSNetAddress Address;
-	if (not bM_EventsEnabled || not FRTSNetRole::GetIsNetworkedMatch(GetWorld()) || not bM_IsHostSide)
+	if (not FRTSNetRole::GetIsNetworkedMatch(GetWorld()) || not bM_IsHostSide)
 	{
 		return Address;
 	}
@@ -661,6 +661,10 @@ void ARTSNetStateChannel::DrawEvents(const bool bReset)
 
 void ARTSNetStateChannel::AfterClientAnimation(UWorld* World, ELevelTick, float)
 {
+	if (ReturnBlocked())
+	{
+		return;
+	}
 	if (bM_EventsEnabled && not bM_HasWireMismatch && World == GetWorld() && FRTSNetRole::GetIsConnectedClient(World))
 	{
 #if RTS_WITH_MAP_TESTS

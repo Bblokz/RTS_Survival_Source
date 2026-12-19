@@ -1,7 +1,7 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 #include "CPPHUD.h"
+#include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "components/BoxComponent.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
@@ -120,7 +120,7 @@ void ACPPHUD::GetSquadUnitsInSelectionRectangle(const FVector2D& FirstPoint,
 		}
 
 		// Check for selection conditions.
-		if (EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
+		if (FRTSLocalFog::Allows(EachActor) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
 			1)
 		{
 			if (bActorMustBeFullyEnclosed)
@@ -203,7 +203,7 @@ void ACPPHUD::GetSelectableActorsInRectangle(const FVector2D& FirstPoint, const 
 		}
 
 		// Check for selection conditions.
-		if (EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
+		if (FRTSLocalFog::Allows(EachActor) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
 			1 && not EachActor->bIsHidden)
 		{
 			if (bActorMustBeFullyEnclosed)
@@ -284,7 +284,7 @@ void ACPPHUD::GetSelectablePawnsInRectangle(const FVector2D& FirstPoint,
 		}
 
 		// Check for selection conditions.
-		if ((EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer()
+		if ((FRTSLocalFog::Allows(EachActor) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer()
 			== 1) && not EachActor->GetIsHidden())
 		{
 			if (bActorMustBeFullyEnclosed)

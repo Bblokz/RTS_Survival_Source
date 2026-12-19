@@ -48,6 +48,7 @@ public:
 	void NetNoteCast(const FVector& Point, TOptional<FVector> End = {}, uint8 Variant = 0, bool bAssured = false) const;
 private:
 
+	friend struct FRTSOwnerView;
 	friend class UGlobalAbilitiesManager;
 #if RTS_WITH_MAP_TESTS
 	friend struct FGlobalAbilityTestAccess;
@@ -157,6 +158,7 @@ private:
 	bool IsOwnedByPlayer() const;
 
 	// Checks and pays for a clicked execution; false cancels the activation.
+	friend struct FRTSOrderExecutor;
 	bool TryStartClickedExecution();
 	void FinishClickedExecution();
 	// Player clicks only: tells the manager's listeners where this ability was aimed.

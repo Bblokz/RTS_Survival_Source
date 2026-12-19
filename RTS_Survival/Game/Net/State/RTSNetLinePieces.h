@@ -15,7 +15,7 @@ struct FRTSNetLinePiece
 	uint8 Type = 0;
 	// EFieldTrenchPieceState or EBarbedWirePieceState, as the number of the enum.
 	uint8 State = 0;
-	// Whole centimetres from the line's actor, each within an int16.
+	// Whole centimetres from the actor. On the wire offsets are int16 from each part origin.
 	FIntVector RelativeLocationCm = FIntVector::ZeroValue;
 	// 65536 steps to the full turn.
 	uint16 Yaw = 0;
@@ -46,8 +46,8 @@ struct FRTSNetLinePieceWire
 	static constexpr int32 BytesPerPiece = 16;
 	static constexpr int32 HeaderBytes = 2;
 
-	/** @brief Writes at most MaxPieces; the first ones, a longer line is cut off. */
+	/** @brief Keep one complete layout. The feed splits extended layouts at MaxPieces or a coordinate boundary. */
 	static void Write(const TArray<FRTSNetLinePiece>& Pieces, uint8 Header, TArray<uint8>& OutBytes);
-	/** @return False when the bytes are not exactly a header and the pieces it counts, or count more than MaxPieces. */
+	/** @return False for malformed short or extended layouts. */
 	static bool TryRead(const uint8* Bytes, int32 NumBytes, TArray<FRTSNetLinePiece>& OutPieces, uint8& OutHeader);
 };

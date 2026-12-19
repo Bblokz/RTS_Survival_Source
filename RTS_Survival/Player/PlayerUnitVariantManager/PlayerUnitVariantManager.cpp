@@ -1,6 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "PlayerUnitVariantManager.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerLoadout.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Units/Variants/UnitVariantDataAsset.h"
@@ -50,6 +53,11 @@ void UPlayerUnitVariantManager::ApplySelectionsToSpawner(ARTSAsyncSpawner* Async
 
 EUnitVariant UPlayerUnitVariantManager::GetSelectedVariant(const FTrainingOption& Unit) const
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* Loadout = FRTSOwnerLoadout::Find(this, FRTSPlayerStates::GetLocalPlayer(this));
+		return Loadout && Loadout->Armour == Unit ? Loadout->Choices.Pz38t : EUnitVariant::Base;
+	}
 	// Runs on every training menu refresh: Find, never operator[], and no reporting here.
 	if (const EUnitVariant* SelectedVariant = M_SelectedVariants.Find(GetSpawnerKey(Unit)))
 	{

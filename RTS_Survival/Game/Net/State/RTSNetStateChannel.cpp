@@ -245,6 +245,10 @@ void ARTSNetStateChannel::Tick_ClientSide()
 void ARTSNetStateChannel::Tick(const float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (ReturnBlocked())
+	{
+		return;
+	}
 	if (bM_IsClientSide)
 	{
 		Tick_ClientSide();
@@ -388,6 +392,10 @@ void ARTSNetStateChannel::FeedRemovedMapSquads(const UWorld& World)
 
 void ARTSNetStateChannel::ServerRequestRoster_Implementation()
 {
+	if (ReturnBlocked())
+	{
+		return;
+	}
 	if (not bM_IsHostSide)
 	{
 		return;
@@ -636,6 +644,10 @@ void ARTSNetStateChannel::SendAck()
 
 void ARTSNetStateChannel::ServerAckState_Implementation(const TArray<uint8>& Payload)
 {
+	if (ReturnBlocked())
+	{
+		return;
+	}
 	if (not bM_IsHostSide)
 	{
 		return;

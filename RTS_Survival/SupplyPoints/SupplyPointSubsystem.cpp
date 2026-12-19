@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SupplyPointSubsystem.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 
 #include "Algo/RandomShuffle.h"
 #include "Engine/World.h"
@@ -150,10 +152,13 @@ void USupplyPointSubsystem::OnSupplyPointOwnerChanged(ASupplyPoint* SupplyPoint,
 	}
 	// The previous owner's truck and pending dispatch are off.
 	World->GetTimerManager().ClearTimer(Run->DispatchTimerHandle);
-	if (Run->SupplyTruck.IsValid())
+	const auto PreviousTruck = Run->SupplyTruck;
+	Run->SupplyTruck.Reset();
+	Run->LoadedMask = 0;
+	Run->NextHuman = SupplyPoint->GetOwningPlayer();
+	if (auto* Truck = PreviousTruck.Get())
 	{
-		Run->SupplyTruck->ReturnToBase();
-		Run->SupplyTruck.Reset();
+		Truck->ReturnToBase();
 	}
 	const uint8 NewOwner = SupplyPoint->GetOwningPlayer();
 	// Capture-only points (direction-finder stations) send no trucks and play no supply lines.
@@ -162,7 +167,7 @@ void USupplyPointSubsystem::OnSupplyPointOwnerChanged(ASupplyPoint* SupplyPoint,
 		return;
 	}
 	FTransform BaseTransform;
-	if (NewOwner != SupplyPointConstants::PlayerOwner and not GetSupplyBaseTransform(NewOwner, BaseTransform))
+	if (not FRTSPlayers::IsHumanPlayer(NewOwner) and not GetSupplyBaseTransform(NewOwner, BaseTransform))
 	{
 		// AI holders without a truck base (all of them, for now) send no trucks.
 		return;
@@ -170,6 +175,17 @@ void USupplyPointSubsystem::OnSupplyPointOwnerChanged(ASupplyPoint* SupplyPoint,
 	PlaySupplyAnnouncement(ESupplyAnnouncement::SupplyPointCaptured, NewOwner);
 	const USupplyPointDeveloperSettings* Settings = GetDefault<USupplyPointDeveloperSettings>();
 	ScheduleTruckDispatch(SupplyPoint, Settings->DispatchDelayAfterCapture);
+}
+
+bool USupplyPointSubsystem::NeedsPartnerLoad(ASupplyPoint* Point, const uint8 LoadedOwner)
+{
+	auto* Run = FindRun(Point);
+	if (not Run || not FRTSPlayers::IsHumanPlayer(LoadedOwner))
+	{
+		return false;
+	}
+	Run->LoadedMask |= FRTSPlayers::GetPlayerBit(LoadedOwner);
+	return Run->LoadedMask != FRTSMatchSlots::Roles.Human;
 }
 
 void USupplyPointSubsystem::ScheduleTruckDispatch(ASupplyPoint* SupplyPoint, const float Delay)
@@ -209,13 +225,23 @@ void USupplyPointSubsystem::DispatchSupplyTruck(ASupplyPoint* SupplyPoint)
 	{
 		return;
 	}
-	const uint8 OwningPlayer = SupplyPoint->GetOwningPlayer();
+	const uint8 Holder = SupplyPoint->GetOwningPlayer();
+	const bool bTeam = FRTSPlayers::HasMatchRoles() && FRTSPlayers::IsHumanPlayer(Holder);
+	uint8 OwningPlayer = bTeam ? Run->NextHuman : Holder;
 	const bool bHasSuppliesComing = SupplyPoint->GetSupplyPointState() != ESupplyPointState::Inactive;
 	if (OwningPlayer == SupplyPointConstants::NeutralOwner or not bHasSuppliesComing)
 	{
 		return;
 	}
 	FTransform BaseTransform;
+	if (bTeam && not GetSupplyBaseTransform(OwningPlayer, BaseTransform))
+	{
+		const uint8 Partner = OwningPlayer == FRTSMatchSlots::Host ? FRTSMatchSlots::Guest : FRTSMatchSlots::Host;
+		if (SupplyPoint->GetSupplyPointSettings().bRepeatSupplyRuns || not (Run->LoadedMask & FRTSPlayers::GetPlayerBit(Partner)))
+		{
+			OwningPlayer = Partner;
+		}
+	}
 	if (not GetSupplyBaseTransform(OwningPlayer, BaseTransform))
 	{
 		ScheduleTruckDispatch(SupplyPoint, SupplyPointSubsystemPrivate::NoBaseRetryInterval);
@@ -228,10 +254,14 @@ void USupplyPointSubsystem::DispatchSupplyTruck(ASupplyPoint* SupplyPoint)
 	}
 	// Spawning can run arbitrary BeginPlay code; the run array may have moved.
 	Run = FindRun(SupplyPoint);
-	if (Run == nullptr)
+	if (Run == nullptr || not IsValid(SupplyPoint) || SupplyPoint->GetOwningPlayer() != Holder || Run->SupplyTruck.IsValid())
 	{
 		SupplyTruck->GetOwner()->Destroy();
 		return;
+	}
+	if (bTeam)
+	{
+		Run->NextHuman = OwningPlayer == FRTSMatchSlots::Host ? FRTSMatchSlots::Guest : FRTSMatchSlots::Host;
 	}
 	Run->SupplyTruck = SupplyTruck;
 	BindSupplyTruck(SupplyTruck);
@@ -243,10 +273,10 @@ UClass* USupplyPointSubsystem::LoadSupplyTruckClass(const uint8 OwningPlayer) co
 {
 	const USupplyPointDeveloperSettings* Settings = GetDefault<USupplyPointDeveloperSettings>();
 	TSoftClassPtr<ATankMaster> TruckClass = Settings->EnemySupplyTruckClass;
-	if (OwningPlayer == SupplyPointConstants::PlayerOwner)
+	if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
 	{
 		const TSoftClassPtr<ATankMaster>* FactionTruckClass =
-			Settings->SupplyTruckClassPerFaction.Find(FRTS_Statics::GetPlayerFaction(this));
+			Settings->SupplyTruckClassPerFaction.Find(FRTSPlayerStates::FactionFor(this, OwningPlayer));
 		TruckClass = FactionTruckClass != nullptr and not FactionTruckClass->IsNull()
 			             ? *FactionTruckClass
 			             : Settings->DefaultSupplyTruckClass;
@@ -332,17 +362,18 @@ bool USupplyPointSubsystem::GetSupplyBaseTransform(const uint8 OwningPlayer, FTr
 		OutBaseTransform = *BaseOverride;
 		return true;
 	}
-	if (OwningPlayer == SupplyPointConstants::PlayerOwner)
+	if (FRTSPlayers::IsHumanPlayer(OwningPlayer))
 	{
-		return GetPlayerBaseTransform(OutBaseTransform);
+		return GetPlayerBaseTransform(OwningPlayer, OutBaseTransform);
 	}
 	// AI players have no base of their own yet: give them one with SetSupplyBaseOverride.
 	return false;
 }
 
-bool USupplyPointSubsystem::GetPlayerBaseTransform(FTransform& OutBaseTransform) const
+bool USupplyPointSubsystem::GetPlayerBaseTransform(const uint8 Owner, FTransform& OutBaseTransform) const
 {
-	ANomadicVehicle* PlayerHq = FRTS_Statics::GetPlayerHq(this);
+	ANomadicVehicle* PlayerHq = FRTSPlayers::HasMatchRoles() ? FRTSControllerBinding::Headquarters(this, Owner)
+		: FRTS_Statics::GetPlayerHq(this);
 	if (not RTSFunctionLibrary::RTSIsValid(PlayerHq))
 	{
 		return false;
@@ -365,7 +396,7 @@ void USupplyPointSubsystem::DeliverCargo(const uint8 OwningPlayer, const FSupply
                                          const FVector& DeliveryLocation)
 {
 	using namespace SupplyPointSubsystemPrivate;
-	if (OwningPlayer != SupplyPointConstants::PlayerOwner)
+	if (not FRTSPlayers::IsHumanPlayer(OwningPlayer))
 	{
 		// AI supply runs: credit the enemy economy here.
 		return;
@@ -388,7 +419,10 @@ void USupplyPointSubsystem::DeliverCargo(const uint8 OwningPlayer, const FSupply
 		// Clamps to the storage; the part that does not fit is lost by design.
 		ResourceManager->AddResource(ResourceType, Amount);
 		const int32 AmountStored = ResourceManager->GetResourceAmount(ResourceType) - AmountBefore;
-		ShowDeliveredResourceText(ResourceType, AmountStored, TextLocation);
+		if (FRTSPlayerStates::IsLocalPlayer(this, OwningPlayer))
+		{
+			ShowDeliveredResourceText(ResourceType, AmountStored, TextLocation);
+		}
 		TextLocation.Z += DeliveryTextLineSpacing;
 	}
 }
@@ -427,7 +461,20 @@ const FSupplyAnnouncementLines& USupplyPointSubsystem::GetAnnouncementLines(
 
 void USupplyPointSubsystem::PlaySupplyAnnouncement(const ESupplyAnnouncement Announcement, const uint8 OwningPlayer)
 {
-	if (OwningPlayer != SupplyPointConstants::PlayerOwner)
+	if (FRTSPlayers::HasMatchRoles() && OwningPlayer == FRTSMatchSlots::Guest && GetWorld()->GetNetMode() != NM_Client)
+	{
+		if (auto* Session = FRTSOwnerSession::Find(GetWorld()))
+		{
+			constexpr uint64 LifetimeMs = 5000;
+			FOwnerNotice Notice;
+			Notice.Category = RTSOwnerWire::SupplyCategory;
+			Notice.LocalizedKey = uint16(Announcement) + 1;
+			Notice.Expiry = uint64(GetWorld()->GetTimeSeconds() * RTSOwnerWire::Unity) + LifetimeMs;
+			Session->QueueNotice(Notice);
+		}
+		return;
+	}
+	if (not FRTSPlayerStates::IsLocalPlayer(this, OwningPlayer))
 	{
 		return;
 	}

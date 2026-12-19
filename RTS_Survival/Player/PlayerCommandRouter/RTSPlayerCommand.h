@@ -315,6 +315,9 @@ struct FRTSPlayerCommand
 	// StartBxpConstruction only: the socket of the owner the expansion is attached to; None for a free placement.
 	FName SocketName = NAME_None;
 
+	// Sampled drag path for a match. Only populated by placement and formation input.
+	TArray<FVector> OrderPath;
+
 	// SetTrenchModification only: the trench piece that gets the position.
 	int32 PieceIndex = INDEX_NONE;
 
@@ -355,6 +358,9 @@ struct FRTSPlayerCommand
 /** What happened to a submitted player command. */
 struct FRTSPlayerCommandResult
 {
+	// Nonzero while a match receipt is outstanding.
+	uint32 PendingId = 0;
+
 	// Number of units that accepted the order.
 	uint32 NumAccepted = 0;
 

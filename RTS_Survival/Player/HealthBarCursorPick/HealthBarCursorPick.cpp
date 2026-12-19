@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
 #include "HealthBarCursorPick.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -94,11 +95,11 @@ AActor* FHealthBarCursorPick::GetUnitOfHealthBar(const UW_HealthBar& HealthBar)
 	ASquadController* Squad = Cast<ASquadController>(Owner);
 	if (not IsValid(Squad))
 	{
-		return RTSFunctionLibrary::RTSIsValid(Owner) ? Owner : nullptr;
+		return RTSFunctionLibrary::RTSIsValid(Owner) && FRTSVisionBindings::Eligible(Owner) ? Owner : nullptr;
 	}
 	for (ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
 	{
-		if (RTSFunctionLibrary::RTSIsValid(Soldier))
+		if (RTSFunctionLibrary::RTSIsValid(Soldier) && FRTSVisionBindings::Eligible(Soldier))
 		{
 			return Soldier;
 		}

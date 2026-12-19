@@ -1,5 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
+#include "RTS_Survival/Game/Net/Resume/RTSResumeJobs.h"
+
 void UGameUnitManager::RequestClosestTargets(
 	const FVector& SearchLocation,
 	float SearchRadius,
@@ -41,6 +43,11 @@ void UGameUnitManager::RequestClosestTargets(
 			GameUnitManagerAsyncTargets::DeliverTargets(Targets, Callback, OwningPlayer);
 		}
 	};
+
+	if (FRTSStartGate::Matches)
+	{
+		Request.Callback = RTSResumeJobs::Guard(*this, MoveTemp(Request.Callback));
+	}
 
 	// Forward the request to the async thread
 	M_AsyncTargetProcessor->AddTargetRequest(MoveTemp(Request));

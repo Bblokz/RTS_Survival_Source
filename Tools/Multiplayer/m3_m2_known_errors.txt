@@ -6,6 +6,7 @@
 ["LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightJagers", {"fight.host": 5}]
 ["LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::RusRegular", {"fight.host": 48}]
 ["LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::Scavengers", {"fight.host": 3}]
+["LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::UnitPromoted' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank", {"fight.host": 3}]
 ["LogRTS: Error: Could not find commander settings and abilities  for commander:\n CommanderType ERTSCommander::NoCommander", {"Lobby.host": 1, "Slots.host": 1, "SlotsCamo.host": 1, "SlotsOff.host": 1, "Start.host": 1, "StartHost.host": 1, "combined.host": 1, "fight.host": 1, "match.host": 1}]
 ["LogRTS: Error: Did not bind to mag consumed delegate!\n Weapon : WeaponStateLaser_#", {"Slots.client": 1, "Slots.host": 1, "combined.client": 2, "combined.host": 2}]
 ["LogRTS: Error: Did not find probability for spatial audio in the mapping. Type: EngineDamage", {"fight.host": 4}]

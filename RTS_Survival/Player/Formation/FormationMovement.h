@@ -231,6 +231,7 @@ private:
 	int32 M_RowsToColumnsRatio = 1;
 
 	/** Current formation shape enum. */
+	friend struct FRTSOrderExecutor;
 	EFormation M_CurrentFormation = EFormation::RectangleFormation;
 
 	/** Original world-space click location. */

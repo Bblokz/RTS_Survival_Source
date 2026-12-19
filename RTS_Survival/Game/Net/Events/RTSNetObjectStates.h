@@ -62,6 +62,7 @@ private:
 
 struct FRTSNetClientObjectStates
 {
+	friend struct FRTSResumeStream;
 	void Queue(const FRTSNetWorldRecord& Record);
 	void Draw(const ARTSNetStateChannel& Channel);
 	bool Accept(const FRTSNetEvent& Event);

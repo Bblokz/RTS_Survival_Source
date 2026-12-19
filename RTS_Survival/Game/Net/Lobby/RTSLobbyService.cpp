@@ -1,4 +1,5 @@
 #include "RTSLobbyService.h"
+#include "../Resume/RTSReturnLobby.h"
 #include "RTSCoopLobby.h"
 #include "RTSLobbySmoke.h"
 #include "UI/W_CoopLobby.h"
@@ -372,6 +373,10 @@ bool URTSLobbyService::Compatible(const FString& Options, const FGuid Lobby) con
 
 FString URTSLobbyService::LoginProof(const FString& Challenge) const
 {
+	if (Return && Return->bRetrying && not bM_Host)
+	{
+		return Return->Proof(Challenge);
+	}
 	return M_Backend && not bM_Host && (M_State == ERTSLobbyState::Locking || M_State == ERTSLobbyState::Travelling)
 		? M_Backend->LoginOptions(M_Handle, M_Hash, Challenge) : FString();
 }
@@ -419,6 +424,7 @@ void URTSLobbyService::Unlock(const FString& Reason)
 
 void URTSLobbyService::ResetSetup()
 {
+	ClearReturn();
 	M_Lock = FRTSLobbyLock();
 	M_Setup.Reset();
 	M_Hash.Reset();
@@ -452,6 +458,7 @@ void URTSLobbyService::Leave(const FString& Reason)
 		return;
 	}
 	M_State = ERTSLobbyState::Leaving;
+	ClearReturn();
 	// On return the StartGame controller focuses its Blueprint root before the browser opens.
 	// Network failure may browse there immediately, ahead of the session teardown callbacks.
 	if (auto* const Viewport = UGameViewportSubsystem::Get())
@@ -519,6 +526,10 @@ void URTSLobbyService::NetworkFailure(UWorld* World, UNetDriver*, const ENetwork
 		return;
 	}
 	const bool bVersion = Type == ENetworkFailure::OutdatedClient || Type == ENetworkFailure::OutdatedServer;
+	if (not bVersion && RetryReturn())
+	{
+		return;
+	}
 	Leave(bVersion ? TEXT("Protocol") : TEXT("HostLeftOrConnectionLost"));
 }
 
@@ -526,7 +537,10 @@ void URTSLobbyService::TravelFailure(UWorld* World, ETravelFailure::Type, const 
 {
 	if (World && World->GetGameInstance() == GetGameInstance())
 	{
-		Leave(TEXT("TravelFailed"));
+		if (not RetryReturn())
+		{
+			Leave(TEXT("TravelFailed"));
+		}
 	}
 }
 
@@ -539,6 +553,11 @@ bool URTSLobbyService::Pump(float)
 		return true;
 	}
 	auto* const World = GetWorld();
+	if (Return && Return->bRetrying && World && not World->bIsTearingDown)
+	{
+		Return->Pump(*World);
+		return true;
+	}
 	if (not World || World->bIsTearingDown)
 	{
 		return true;
@@ -627,6 +646,10 @@ const FRTSCoopMatchSetup* URTSLobbyService::Frozen(const UWorld* World)
 bool URTSLobbyService::Verify(UWorld& World)
 {
 	const auto* const Setup = Frozen(&World);
+	if (Return && Return->bRetrying && not bM_Host)
+	{
+		return Setup && Setup->Legal() && Setup->Bytes() == M_Bytes && Setup->Hash() == M_Hash;
+	}
 	if ((M_Deadline && FPlatformTime::Seconds() >= M_Deadline)
 		|| not Setup || not Setup->Legal() || Setup->Bytes() != M_Bytes || Setup->Hash() != M_Hash
 		|| (M_State != ERTSLobbyState::Travelling && M_State != ERTSLobbyState::Locking))

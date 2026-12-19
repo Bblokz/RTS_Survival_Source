@@ -131,7 +131,7 @@ private:
 	/** @return Whether the playerResourceManager is valid, if not an error message will be pushed. */
 	bool GetIsValidPlayerResourceManager();
 
-	void RegisterDropOffWithPlayerResourceManager(const bool bRegister, const TWeakObjectPtr<UResourceDropOff> DropOff);
+	void RegisterDropOffWithPlayerResourceManager(int8 Owner, const bool bRegister, const TWeakObjectPtr<UResourceDropOff> DropOff);
 
 	void CleanUpInvalidResourcesAndDropOffs();
 

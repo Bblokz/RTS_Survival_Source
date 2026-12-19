@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSCombatPingSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "RTSCombatPingSettings.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -17,7 +18,7 @@ bool URTSCombatPingSubsystem::DoesSupportWorldType(const EWorldType::Type WorldT
 
 void URTSCombatPingSubsystem::ReportUnitHit(const URTSComponent& HitUnitRTSComponent)
 {
-	if (HitUnitRTSComponent.GetOwningPlayer() != RTSCombatPingConstants::PlayerOwnerIndex)
+	if (not FRTSPlayerStates::IsLocalPlayer(this, HitUnitRTSComponent.GetOwningPlayer()))
 	{
 		return;
 	}

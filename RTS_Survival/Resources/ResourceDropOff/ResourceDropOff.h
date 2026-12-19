@@ -185,6 +185,7 @@ protected:
 		FName DropOffSocketName, const float DropOffTextZOffset = 100);
 
 private:
+	friend struct FRTSOwnerView;
 	bool bIsDropOffActive;
 	TMap<ERTSResourceType, FHarvesterCargoSlot> M_ResourceDropOffCapacity;
 

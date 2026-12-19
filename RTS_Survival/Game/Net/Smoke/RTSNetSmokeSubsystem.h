@@ -44,7 +44,7 @@ enum class ERTSNetSmokeStage : uint8
  * Both end with CLASS, LOG and one RESULT line and quit.
  * Every line starts with RTS_NET_SMOKE.
  * @note The host makes joining players plain spectators (unless -NetSmokeJoinerGameController is given): a
- * second game controller on the host is not supported yet.
+ * co-op fixtures request the gameplay controller on both endpoints.
  */
 UCLASS()
 class URTSNetSmokeSubsystem : public UTickableWorldSubsystem
@@ -60,6 +60,8 @@ public:
 	virtual bool IsTickableWhenPaused() const override { return true; }
 
 private:
+	friend struct FRTSResumeSmoke;
+	TSharedPtr<struct FRTSResumeSmoke> M_ReturnDrive;
 	friend struct FRTSStartSmoke;
 	// ---- Bookkeeping ----
 	void Check(const bool bCondition, const FString& Description, const FString& Details = FString());
@@ -109,6 +111,7 @@ private:
 	double M_ClientGoneRealSeconds = 0.0;
 
 	// Settings read from the command line.
+	bool bM_PreDrop = false;
 	int32 M_RunSeconds = 60;
 	int32 M_SampleDivisor = 1;
 	int32 M_StartTimeoutSeconds = 300;

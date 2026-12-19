@@ -1,4 +1,10 @@
 #include "RTSMatchStart.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "../Orders/RTSOrderSession.h"
+#include "../Players/RTSOwnerSession.h"
+#include "../Players/RTSSeatAuthority.h"
+#include "../Vision/RTSVisionStage.h"
+#include "../Resume/RTSResumeBindings.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/Players/RTSMatchStatTables.h"
@@ -29,7 +35,7 @@ FRTSMatchStart* FRTSMatchStart::Find(const UWorld* InWorld)
 bool FRTSStartGate::Held(const UWorld* World)
 {
 	const auto* const Context = FRTSMatchStart::Find(World);
-	return Context && not Context->bReleased;
+	return Context && not Context->bReleased && not (Context->Resume && Context->Resume->bReplica);
 }
 
 bool FRTSStartGate::Marked(const UWorld* World)
@@ -40,7 +46,7 @@ bool FRTSStartGate::Marked(const UWorld* World)
 bool FRTSStartGate::Queue(UWorld* World, TFunction<void()> Work)
 {
 	auto* const Context = FRTSMatchStart::Find(World);
-	if (not Context || Context->bReleased)
+	if (not Context || Context->bReleased || (Context->Resume && Context->Resume->bReplica))
 	{
 		return false;
 	}
@@ -96,6 +102,15 @@ void FRTSMatchStart::Install(UWorld& InWorld)
 		Fail({TEXT("Slots"), TEXT("one_valid_match"), TEXT("configuration")});
 		return;
 	}
+	if (not bLegacyFight)
+	{
+		Vision = MakeUnique<FRTSVisionBindings>();
+		Vision->Install(InWorld, bHost);
+	}
+	if (UsesOwnerSession())
+	{
+		FRTSResumeBindings::Install(*this);
+	}
 }
 
 void FRTSMatchStart::Cleanup(UWorld* InWorld, bool, bool)
@@ -129,6 +144,7 @@ void FRTSMatchStart::Shutdown()
 		}
 	}
 	Smoke.Stop();
+	ShutdownSessions();
 	Slots.Shutdown(World.Get());
 	World.Reset();
 	--FRTSStartGate::Matches;
@@ -198,12 +214,21 @@ void FRTSMatchStart::BeforeTick(UWorld* InWorld, ELevelTick, float)
 	{
 		return;
 	}
+	if (Resume && Resume->BeforeTick(*this, *InWorld))
+	{
+		return;
+	}
 	auto* const Settings = InWorld->GetWorldSettings();
 	if (bReleased)
 	{
 		if (Settings->GetPauserPlayerState() == GetDefault<APlayerState>())
 		{
 			Settings->SetPauserPlayerState(nullptr);
+		}
+		if (bHost && Orders && not InWorld->IsPaused())
+		{
+			const auto Current = Orders;
+			Current->Boundary(*this);
 		}
 		return;
 	}
@@ -243,11 +268,35 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 	if (World.Get() == InWorld && bReleased && not InWorld->IsPaused())
 	{
 		++M_Tick;
+#if RTS_WITH_MAP_TESTS
+		if (Resume && Resume->Smoke)
+		{
+			Resume->Smoke->ObserveJobs(*this);
+		}
+#endif
 		if (M_Tick == 1)
 		{
 			Smoke.Begun(*InWorld);
 		}
+		uint64 DrawMs = 0;
+		if (Vision && not FRTSVisionStage::Step(*this, *InWorld, DrawMs))
+		{
+			Fail({TEXT("Vision"), TEXT("live"), TEXT("binding_or_limit")}, false);
+			return;
+		}
+		if (Vision)
+		{
+			Smoke.StepVision(*InWorld, DrawMs);
+			if (auto* Viewer = Cast<ACPPController>(InWorld->GetFirstPlayerController()))
+			{
+				Viewer->RefreshVisibleSelection();
+			}
+		}
 		Smoke.StepSlots(*InWorld);
+		if (Owner && (not Resume || Resume->Host.Phase != ERTSReturnPhase::Delegated) && not Owner->Tick(*this))
+		{
+			Fail({TEXT("Owner"), TEXT("captured"), TEXT("invalid")});
+		}
 	}
 }
 
@@ -264,12 +313,17 @@ bool FRTSMatchStart::Pump(float)
 		return true;
 	}
 	const int64 Now = RTSStart::Now();
+	if (Resume && Resume->Pump(*this, *Live, Now))
+	{
+		return true;
+	}
 	if (bReleased)
 	{
 		if (bHost)
 		{
 			Anchor(*Live, Now);
 		}
+		PumpOrders();
 		return true;
 	}
 	const bool bLoaded = M_Inventory.bComplete && Link.Get() && Channel.Get();
@@ -284,9 +338,9 @@ bool FRTSMatchStart::Pump(float)
 	{
 		// NetDriver normally schedules these by paused world time.
 		Link.Get()->ForceNetUpdate();
-		if (auto* const Owner = Link.Get()->GetOwner())
+		if (auto* const LinkOwner = Link.Get()->GetOwner())
 		{
-			Owner->ForceNetUpdate();
+			LinkOwner->ForceNetUpdate();
 		}
 		if (auto* const Stream = Channel.Get())
 		{
@@ -388,6 +442,11 @@ void FRTSMatchStart::Release(UWorld& InWorld)
 	Smoke.Release(RTSStart::Now() + M_Offset, Barrier.Proposal.Instant);
 	bReleased = true;
 	SendGuestPresentation();
+	if (not InstallSessions(InWorld))
+	{
+		Fail({TEXT("MatchSessions"), TEXT("bound"), TEXT("seat_or_loadout")});
+		return;
+	}
 	InWorld.GetWorldSettings()->SetPauserPlayerState(nullptr);
 	if (bHost)
 	{
@@ -419,7 +478,11 @@ void FRTSMatchStart::Release(UWorld& InWorld)
 		Fail({TEXT("MapBinding"), TEXT("complete"), TEXT("missing_or_extra")});
 		return;
 	}
-	if (auto* const Controller = InWorld.GetFirstPlayerController(); Controller && not Failed())
+	if (Orders)
+	{
+		Orders->Resolver.IndexMap(InWorld);
+	}
+	if (auto* const Controller = InWorld.GetFirstPlayerController(); Controller && not Owner && not Failed())
 	{
 		Controller->EnableInput(Controller);
 	}
@@ -458,6 +521,11 @@ void FRTSMatchStart::RestoreStartup()
 
 void FRTSMatchStart::Fail(const FRTSStartFailure& Reason, const bool bNotify)
 {
+	if (Resume && Resume->bReturning)
+	{
+		Resume->Failure = Reason.Field;
+		return;
+	}
 	if (Failed())
 	{
 		return;
@@ -513,4 +581,63 @@ void ARTSNetStateChannel::InitializeStream()
 	}
 	BeginPlay_SetUpUnitPawns();
 	BeginPlay_InitClientView();
+}
+
+bool FRTSMatchStart::UsesOwnerSession() const
+{
+#if RTS_WITH_MAP_TESTS
+	// Earlier smoke stages deliberately admit a spectator instead of an RTS controller.
+	if (FParse::Param(FCommandLine::Get(), bHost ? TEXT("NetSmokeHost") : TEXT("NetSmokeClient")))
+	{
+		return not bLegacyFight && FParse::Param(FCommandLine::Get(), TEXT("NetSmokeJoinerGameController"));
+	}
+#endif
+	return not bLegacyFight && World.Get() && World.Get()->URL.HasOption(TEXT("RTSCoop"));
+}
+
+bool FRTSMatchStart::InstallSessions(UWorld& InWorld)
+{
+	if (bLegacyFight)
+	{
+		return true;
+	}
+	bool bFixture = false;
+#if RTS_WITH_MAP_TESTS
+	FString Case;
+	bFixture = FParse::Param(FCommandLine::Get(), TEXT("NetSmokeHost"))
+		&& FParse::Value(FCommandLine::Get(), TEXT("M3Case="), Case)
+		&& (Case == TEXT("Orders") || Case == TEXT("OwnerWire") || FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive")));
+#endif
+	if (bHost && not ARTSSeatAuthority::Install(InWorld, bFixture))
+	{
+		return false;
+	}
+	Orders = MakeShared<FRTSOrderSession>();
+	Orders->Install(InWorld, bHost);
+	if (not UsesOwnerSession())
+	{
+		return true;
+	}
+	Owner = MakeShared<FRTSOwnerSession>();
+	return Owner->Attach(*this);
+}
+
+void FRTSMatchStart::ShutdownSessions()
+{
+	Resume.Reset();
+	if (Owner)
+	{
+		Owner->Detach();
+		Owner.Reset();
+	}
+	if (Orders && World.Get())
+	{
+		Orders->Clear(*World.Get());
+	}
+	Orders.Reset();
+	if (Vision)
+	{
+		Vision->Shutdown();
+		Vision.Reset();
+	}
 }

@@ -40,7 +40,6 @@ DECLARE_MULTICAST_DELEGATE(FOnNomadConvertToVehicle);
 DECLARE_MULTICAST_DELEGATE(FOnNomadFinishedConvertToBuilding);
 DECLARE_MULTICAST_DELEGATE(FOnNomadCancelledConvertToVehicle);
 
-
 UENUM()
 enum class ENomadStatus
 {
@@ -581,6 +580,7 @@ private:
 	UPROPERTY()
 	ENomadStatus M_NomadStatus;
 	void NetCopy_ShowConversion(float Elapsed);
+	bool GetIsValidBuildingMesh() const;
 	bool GetIsValidConversionProgressBar() const;
 
 	// A reference to the static preview that is placed when the building location is determined.

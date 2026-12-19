@@ -253,6 +253,11 @@ void URTSNetMatchBootstrap::OnGuestLogout(AGameModeBase* GameMode, AController* 
 	{
 		return;
 	}
+	if (Start && Start->Resume && Start->bReleased && Start->World.Get() == GameMode->GetWorld()
+		&& Start->Link.Get() && Start->Link.Get()->GetOwner() == Exiting)
+	{
+		Start->Resume->Lost(*Start, Start->Slots.Generation);
+	}
 	if (Start && Start->World.Get() == GameMode->GetWorld() && not Start->bReleased
 		&& Start->Link.Get() && Start->Link.Get()->GetOwner() == Exiting)
 	{
@@ -370,7 +375,7 @@ void URTSNetMatchBootstrap::WatchMapSquadsOf(UWorld& World)
 
 void URTSNetMatchBootstrap::OnRuntimeWorldTick(UWorld* World, ELevelTick, float)
 {
-	if (Start && Start->World.Get() == World && not Start->bReleased)
+	if (Start && Start->World.Get() == World && (not Start->bReleased || (Start->Resume && Start->Resume->Blocked())))
 	{
 		return;
 	}

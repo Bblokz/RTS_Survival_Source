@@ -18,7 +18,8 @@ enum class ERTSNetWorldRecordKind : uint8
 	RuntimeActor = 3,
 	PoolSlot = 4,
 	ObjectState = 5,
-	DeathExpected = 6
+	DeathExpected = 6,
+	MissionState = 7
 };
 
 // A missing actor differs from an empty standing stump. Start is signed for growth before the first login.
@@ -72,7 +73,7 @@ struct FRTSNetMapActorKey
  *   name as UTF-8, length of the actor name in bytes, the name as UTF-8;
  * - runtime actor: 0x03, length of the body in bytes, the body (FRTSNetRuntimeActorWire).
  * - pool slot (format 5) uses the map key then index, generation, amount + 1 and zigzag host start ms.
- * - object state (format 6) uses address, facet, version16, optional soldier generation, length and bytes.
+ * - object state (introduced in format 6) uses address, facet, version16, optional soldier generation, length and bytes.
  * - 0x06 precedes a live removal or wreck with its expected Death address. Absent for pre-join removals.
  * Format 2 added the level to a removed map actor, format 3 runtime actors and format 4 line changes and component poses.
  * A length is written like a unit id (FRTSNetUnitIdWire): seven bits per byte, lowest first.
@@ -80,7 +81,7 @@ struct FRTSNetMapActorKey
  */
 struct FRTSNetWorldRecordWire
 {
-	static constexpr uint8 FormatVersion = 6;
+	static constexpr uint8 FormatVersion = 7;
 	static constexpr int32 MaxMessageBytes = 900;
 	static constexpr int32 MaxClassPathBytes = 400;
 	static constexpr int32 MaxActorNameBytes = 255;
@@ -177,6 +178,7 @@ private:
  */
 class FRTSNetHostWorldRecords
 {
+	friend struct FRTSResumeStream;
 public:
 	/** @return Whether the class was new for this client. */
 	bool AddClassInUse(const FString& ClassPath);

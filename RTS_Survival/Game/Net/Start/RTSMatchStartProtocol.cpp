@@ -9,7 +9,7 @@ void FRTSMatchStart::Prepare()
 {
 	if (not bM_Prepared)
 	{
-		if (not InstallBalance())
+		if ((not Resume || not Resume->bReturning) && not InstallBalance())
 		{
 			Fail({TEXT("Balance"), TEXT("host"), TEXT("invalid")});
 			return;
@@ -113,7 +113,7 @@ void FRTSMatchStart::Anchor(UWorld& InWorld, const int64 Now)
 	M_LastRate = Rate;
 	FRTSStartWire Body;
 	Body.Put(M_Local.Epoch);
-	Body.Put(bReleased ? uint32((Now - Barrier.Proposal.Instant) / 1000) : 0);
+	Body.Put(bReleased ? uint32(uint64((double(Now) / RTSStart::Second - Origin) * 1000.)) : 0);
 	Body.Put(uint64(InWorld.GetTimeSeconds() * 1000), 8);
 	Body.Put(FMath::RoundToInt(Rate * 1000));
 	Body.Put(M_Tick);

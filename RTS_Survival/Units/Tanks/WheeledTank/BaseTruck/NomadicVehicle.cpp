@@ -1,5 +1,6 @@
 ﻿// Copyright Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicleNavFootprint.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
@@ -1839,56 +1840,7 @@ UStaticMeshComponent* ANomadicVehicle::GetAttachToMeshComponent() const
 	return BuildingMeshComponent;
 }
 
-TArray<UStaticMeshSocket*> ANomadicVehicle::GetFreeSocketList(const int32 ExpansionSlotToIgnore) const
-{
-	using DeveloperSettings::GamePlay::Construction::BxpSocketTrigger;
-	if (not IsValid(M_BuildingMesh))
-	{
-		const FString ActorName = GetName();
-		RTSFunctionLibrary::ReportError("No building mesh component found for vehicle: " + ActorName +
-			"\n Cannot get free sockets for attachments. Please ensure the building mesh component is set correctly.");
-		return TArray<UStaticMeshSocket*>();
-	}
-
-	TArray<UStaticMeshSocket*> SocketList;
-
-	TArray<UStaticMeshSocket*> MeshSockets = M_BuildingMesh->Sockets;
-	for (UStaticMeshSocket* MeshSocket : MeshSockets)
-	{
-		if (!MeshSocket) continue;
-
-		// Convert socket name to string and check if it contains the trigger
-		if (MeshSocket->SocketName.ToString().Contains(BxpSocketTrigger))
-		{
-			SocketList.Add(MeshSocket);
-		}
-	}
-	if (SocketList.Num() == 0)
-	{
-		return TArray<UStaticMeshSocket*>();
-	}
-	TArray<UStaticMeshSocket*> NonOccupiedSockets;
-	TArray<FName> OccupiedSocketNames = GetOccupiedSocketNames(ExpansionSlotToIgnore);
-	DebugSocketsPreCheck(SocketList, OccupiedSocketNames);
-	for (auto EachSocket : SocketList)
-	{
-		if (not EachSocket)
-		{
-			continue;
-		}
-		const bool bIsOccupied = OccupiedSocketNames.Contains(EachSocket->SocketName);
-		if (bIsOccupied)
-		{
-			OccupiedSocketNames.Remove(EachSocket->SocketName);
-		}
-		else
-		{
-			NonOccupiedSockets.Add(EachSocket);
-		}
-	}
-	DebugFreeSockets(NonOccupiedSockets);
-	return NonOccupiedSockets;
-}
+#include "RTS_Survival/Game/Net/Players/RTSOwnerSockets.inl"
 
 float ANomadicVehicle::GetUnitRepairRadius()
 {

@@ -69,6 +69,7 @@ struct FRTSNetClientSquadsStats
  */
 class FRTSNetClientSquads
 {
+	friend struct FRTSResumeStream;
 public:
 	// Wall time one frame spends on building puppets before it leaves the rest for the next frame: a joining
 	// client gets every squad of the match at once. The first puppet of a frame is always built.

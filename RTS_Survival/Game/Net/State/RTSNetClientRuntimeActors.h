@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderLines.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 #include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorRecords.h"
 
@@ -45,6 +46,7 @@ struct FRTSNetClientRuntimeActorStats
  */
 class FRTSNetClientRuntimeActors
 {
+	friend struct FRTSResumeStream;
 public:
 	static constexpr double MaxLookWaitSeconds = 20.0;
 	// A copy that is told to be on its way glides to each new place over the time between two words, at most this.
@@ -101,6 +103,7 @@ private:
 	TMap<uint32, FString> M_Paths;
 	// A handle keeps what it loaded in memory for the match.
 	TMap<uint32, TSharedPtr<FStreamableHandle>> M_PathHandles;
+	FRTSOrderLines M_OrderLines;
 	TMap<uint32, FCopy> M_Copies;
 	uint32 M_LargestToldId = 0;
 	// Copies that wait for their class or an asset, glide or rise: the only ones a frame looks at.

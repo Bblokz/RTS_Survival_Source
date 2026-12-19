@@ -38,6 +38,10 @@ public class RTS_Survival : ModuleRules
 		});
 
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("Crypt32.lib");
+		}
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{

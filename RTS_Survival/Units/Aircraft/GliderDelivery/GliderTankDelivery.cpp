@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "GliderTankDelivery.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "NiagaraComponent.h"
 #include "TimerManager.h"
@@ -360,10 +361,11 @@ void AGliderTankDelivery::StartFowForOwner() const
 		return;
 	}
 	// The owner sees around the glider; for the other side it is hidden in the fog like an enemy unit.
-	const EFowBehaviour FowBehaviour = M_Order.OwningPlayer == GliderTankDeliveryConstants::PlayerOwner
+	const EFowBehaviour FowBehaviour = FRTSPlayers::IsHumanPlayer(M_Order.OwningPlayer)
 		                                   ? EFowBehaviour::Fow_Active
 		                                   : EFowBehaviour::Fow_PassiveEnemyVision;
 	M_FowComponent->SetVisionRadius(M_Tuning.VisionRadius);
+	M_FowComponent->SetMatchVisionOwner(M_Order.OwningPlayer);
 	M_FowComponent->StartFow(FowBehaviour, true);
 }
 

@@ -1,7 +1,5 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #pragma once
-
 #include "CoreMinimal.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Player/Abilities.h"
@@ -20,7 +18,6 @@
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/CrewRepairAbilityTypes.h"
 #include "RTS_Survival/RTSComponents/MedicComponent/HealAbilityTypes.h"
 #include "Commands.generated.h"
-
 struct FUnitCost;
 class UActionUIManager;
 class UPlayerTechManager;
@@ -31,7 +28,6 @@ class UResourceComponent;
 enum class EModeAbilityType : uint8;
 // Forward declaration.
 class RTS_SURVIVAL_API ICommands;
-
 
 UENUM(BlueprintType)
 enum class ECommandQueueError : uint8
@@ -63,6 +59,12 @@ struct FQueueCommand
 public:
 	UPROPERTY()
 	EAbilityID CommandType;
+
+	// Non-reflected, host-local provenance for rechecking a delayed player order at the queue front.
+	uint64 OwnerSerial = 0;
+	uint8 OrderViewer = 0;
+	uint8 OrderSeat = 0;
+	uint8 OrderKind = 0;
 
 	UPROPERTY()
 	FVector TargetLocation;
@@ -259,6 +261,9 @@ class RTS_SURVIVAL_API UCommandData : public UObject
 	GENERATED_BODY()
 
 	friend class ICommands;
+	friend struct FRTSOrderExecutor;
+	friend struct FRTSOrderSmoke;
+	friend struct FRTSOwnerView;
 
 public:
 	UCommandData(const FObjectInitializer& ObjectInitializer);
@@ -544,6 +549,7 @@ private:
 	 */
 	static const int32 MAX_COMMANDS = 16;
 
+	uint64 M_LastOwnerSerial = 0;
 	/** The fixed-size array of commands. */
 	UPROPERTY()
 	FQueueCommand M_TCommands[MAX_COMMANDS];
@@ -618,8 +624,6 @@ private:
 
 	void TerminateFieldConstructionCommand();
 };
-
-
 // This class does not need to be modified.
 UINTERFACE(MinimalAPI, BlueprintType, NotBlueprintable)
 class UCommands : public UInterface
@@ -628,8 +632,6 @@ class UCommands : public UInterface
 };
 
 DECLARE_MULTICAST_DELEGATE(FOnUnitIdleAndNoNewCommands);
-
-
 /**
  * Contains a framework for all commands that can be executed by a unit.
  * @note Setup:
@@ -643,6 +645,7 @@ class RTS_SURVIVAL_API ICommands
 
 	// Execute commands need to be accessible by the prepare command functions in the CommandData struct.
 	friend UCommandData;
+	friend struct FRTSOrderExecutor;
 	// To call DoneExecutingCommand.
 	friend class RTS_SURVIVAL_API UTask_VehicleMoveTo;
 	friend class RTS_SURVIVAL_API UBehVehicleStunned;
@@ -657,8 +660,6 @@ public:
 
 	FUnitCost GetAbilityCosts(const EAbilityID Ability, const int32 Subtype);
 	EAbilityID GetCurrentActiveCommand();
-
-	
 	int32 GetQueuedFieldConstructionCommandCount(const EFieldConstructionType ConstructionType);
 
 	virtual bool GetIsSquadUnit() { return false; }
@@ -674,7 +675,6 @@ public:
 	 * A harvester docked at an unload station returns true until it is unloaded.
 	 */
 	virtual bool GetMustFinishActiveCommandBeforeNewOrder() const { return false; }
-
 
 	/** @brief Sets a simple flag to indicate that this unit has not recieved any player commands yet.
 	 * Will be reset as soon as any order is issued (other than the spawn order)

@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetRuntimeActorRecords.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderCodec.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderLines.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTSNetLinePieces.h"
 
@@ -442,6 +444,8 @@ bool FRTSNetRuntimeActorWire::TryReadBody(const uint8* Bytes, const int32 NumByt
 		bWasRead = Reader.TryReadNumber(OutData.ActorId) && OutData.ActorId != 0
 			&& TryReadState(Bytes, NumBytes, Reader.Offset, OutData.State);
 		break;
+	case static_cast<uint8>(RTSOrders::LinePart):
+		return FRTSOrderLines::Parse(Bytes, NumBytes, OutData);
 	case static_cast<uint8>(ERTSNetRuntimeActorRecord::PieceChanges):
 		bWasRead = ReadChanges(Reader, OutData);
 		break;

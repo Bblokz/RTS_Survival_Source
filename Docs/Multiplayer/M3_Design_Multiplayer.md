@@ -52,7 +52,7 @@ The owner approved the new BlueprintCallable launcher **URTSCoopLauncher::OpenCo
 
 ### Transport and compatibility
 
-S1 through S3 ship together on protocol 15 and world format 6. The merged revision uses frozen setup schema 2 with host vehicle balance. Prepare carries the balance byte. Loaded starts the remote readiness deadline. Present confirms the guest crossed T with fresh host progress. The per-stage numbers below record the original sequence. See [the merged review decisions](M3_Review1_Fixes_Multiplayer.md).
+The merged S4 through S7 implementation uses protocol **16** and world format **7**. The assigned IDs, fixture prerequisites and outstanding work are in [the integration report](M3_S4toS7_Integration_Multiplayer.md). This supersedes the individual proposed allocation numbers. The S1 through S3 checkpoint used protocol 15 and world format 6. The merged revision uses frozen setup schema 2 with host vehicle balance. Prepare carries the balance byte. Loaded starts the remote readiness deadline. Present confirms the guest crossed T with fresh host progress. The per-stage numbers below record the original sequence. See [the merged review decisions](M3_Review1_Fixes_Multiplayer.md).
 
 R means reliable ordered RPC on one owning actor. U means unreliable, sequenced and replaceable.
 W means the existing reliable world path. P means a replicated property with a revision, latest value wins.

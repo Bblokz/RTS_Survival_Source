@@ -1,0 +1,172 @@
+#pragma once
+
+#include "RTSMineKnowledge.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSVisibilityGrid.h"
+
+class AFowManager;
+class UFowComp;
+class AFieldMine;
+class USceneComponent;
+class FPrimitiveComponentId;
+struct FCollisionQueryParams;
+
+/** @brief One game-thread instance per opted-in start. Bind identities only after S4 resolves a live actor. */
+struct FRTSVisionBindings
+{
+	using FActor = TWeakObjectPtr<AActor>;
+	static inline int32 Matches = 0;
+	static FRTSVisionBindings* Find(const UWorld* World);
+	static bool Enabled(const UObject& Context);
+	static bool Eligible(const AActor* Actor);
+	static bool CanTarget(const AActor& Actor, uint8 Viewer);
+	uint8 TargetMask(const AActor& Actor) const;
+	static bool Accept(ERTSControl Kind, bool bReliable, bool bHost);
+	void Install(UWorld& World, bool bHost);
+	void Shutdown();
+	void Track(AActor& Actor);
+	void Participate(UFowComp& Component, bool bActive);
+	/** @brief Keep a replacement puppet dark until its own first draw.
+	 * @param Actor Live actor in this world.
+	 * @param Address S4 identity on this connection.
+	 * @param Incarnation S4 lifetime within the address.
+	 * @param bSampled Static copy ready or first movement sample drawn.
+	 * @return False on a binding conflict.
+	 */
+	bool Bind(AActor& Actor, FRTSNetAddress Address, uint32 Incarnation, bool bSampled);
+	void Sample(AActor& Actor, bool bReady);
+	void Unbind(FRTSVisionKey Key);
+	void Retire(AActor& Actor);
+	/**
+	 * @brief Give only the detecting seat the scripted knowledge, independent of ordinary sight.
+	 * @param Mine Current live mine.
+	 * @param Viewer Entitled human seat.
+	 * @param ExpiresAtMs Exclusive host simulation deadline or zero for a permanent grant.
+	 * @return False for a client, stale mine or invalid grant.
+	 */
+	bool Reveal(AFieldMine& Mine, uint8 Viewer, uint64 ExpiresAtMs);
+	void Refresh(UWorld& World, uint64 SimulationMs);
+	void AppendHost(TArray<FRTSVisionSource>& Sources) const;
+	void HidePrimitives(TSet<FPrimitiveComponentId>& Hidden) const;
+	void IgnoreHidden(FCollisionQueryParams& Query) const;
+	bool Visible(const FVector2D& Location) const;
+	bool Explored(const FVector2D& Location) const;
+	bool Receive(ERTSControl Kind, FRTSStartWire& Body);
+	void NoteTrigger(const bool bPlayback)
+	{
+		if (bPlayback == Host())
+		{
+			bM_Failed = true;
+		}
+		++M_Triggers;
+	}
+	int32 TriggerCount() const
+	{
+		return M_Triggers;
+	}
+	void Pump(TFunctionRef<bool(ERTSControl, const FRTSStartWire&)> Send);
+	/**
+	 * @brief Apply metadata on the simulation frame corresponding to the movement being shown.
+	 * @param AnchorMs Simulation clock at the last anchor.
+	 * @param MovementMs Movement clock at the same instant.
+	 * @param RateMilli Simulation rate in thousandths.
+	 * @param DrawSeconds Interpolated M1 draw time.
+	 * @return Simulation milliseconds at presentation, clamped to match start.
+	 */
+	static uint64 DrawTime(uint64 AnchorMs, uint32 MovementMs, uint32 RateMilli, double DrawSeconds);
+	void ResetConnection();
+	bool Snapshot(FRTSStartWire& Body) const;
+	/**
+	 * @brief Install a single consistent knowledge and exploration cut behind the resume overlay.
+	 * @param World Guest world with the new generation.
+	 * @param Body Reassembled private vision image.
+	 * @param FrozenMs Authoritative simulation cut.
+	 * @return True when the image is valid and the local grid has been rebuilt.
+	 */
+	bool Restore(UWorld& World, FRTSStartWire& Body, uint64 FrozenMs);
+	bool Healthy() const
+	{
+		return not bM_Failed;
+	}
+	static bool CanSee(bool bPicture, uint8 Bits, uint8 Friendly, bool bKnown)
+	{
+		return bPicture && bKnown && (Bits & Friendly) != 0;
+	}
+	static bool Participating(bool bRegistered, bool bHidden, bool bRetired, bool bSampled)
+	{
+		return bRegistered && not bHidden && not bRetired && bSampled;
+	}
+	const TArray<FRTSVisionSource>& Sources() const
+	{
+		return M_Sources;
+	}
+private:
+	struct FEntry
+	{
+		FRTSVisionKey Key;
+		TWeakObjectPtr<UFowComp> Component;
+		bool bActive = false;
+		bool bSampled = false;
+		bool bRetired = false;
+		bool bHoldDeath = false;
+		bool bShown = false;
+		bool bMine = false;
+		bool bTemporary = false;
+		uint32 Reveal = 0;
+		FRTSMineKnowledge Knowledge;
+	};
+	struct FFeed
+	{
+		TMap<FRTSVisionKey, FRTSVisionRow> Latest;
+		TSet<FRTSVisionKey> Dirty;
+		bool Update(FRTSVisionRow Row, uint64 Now);
+		void Remove(FRTSVisionKey Key, uint64 Now);
+		bool Pack(FRTSStartWire& Body);
+	};
+	TMap<FActor, FEntry> M_Entries;
+	TMap<FRTSVisionKey, FActor> M_Actors;
+	TSet<TWeakObjectPtr<USceneComponent>> M_Muted;
+	FFeed M_Changes, M_Private;
+	// Never advance the reliable sequence or replace a packet after a budget refusal.
+	FRTSStartWire M_Deferred;
+	ERTSControl M_Kind = RTSVision::Change;
+	bool Take(ERTSControl& Kind, FRTSStartWire& Body);
+	FRTSVisionStream M_Remote, M_Known;
+	TArray<FRTSVisionSource> M_Sources;
+	FRTSVisibilityGrid M_Grid;
+	FVector2D M_Centre = FVector2D::ZeroVector;
+	float M_Extent = 0;
+	TArray<uint8> M_Exploration;
+	int32 M_Triggers = 0;
+	uint64 M_Now = 0;
+	uint32 M_NextReveal = 0;
+	uint8 M_Viewer = 0;
+	bool bM_Picture = false;
+	bool bM_Failed = false;
+
+	bool Host() const
+	{
+		return M_Viewer == RTSVision::Host;
+	}
+	void Collect();
+	void CollectHost(AActor& Actor, FEntry& Entry);
+	void PrepareReveal(AActor& Actor, FEntry& Entry, FRTSVisionRow& Row);
+	void CollectRemote();
+	void Publish(FRTSVisionRow Row, bool bMine);
+	void PublishKnowledge(FEntry& Entry, uint8 Owner);
+	void Remove(FEntry& Entry);
+	void AddSource(const FRTSVisionRow& Row, FVector2D Location);
+	void UpdateView(AFowManager& Manager);
+	void UpdateDecals();
+	void PushHistory(AFowManager& Manager);
+	bool bM_HistoryDirty = true;
+	bool bM_Restoring = false;
+	bool Show(const AActor& Actor, const FEntry& Entry) const;
+	bool Known(const FEntry& Entry, uint8 Viewer) const;
+	void Explore();
+	bool Fit(const AFowManager& Manager);
+	friend class FRTSVisionSnapshotTest;
+	friend struct FRTSVisionOrders;
+	friend struct FRTSVisionResume;
+	bool EncodeState(FRTSStartWire& Body) const;
+	bool ReadSnapshot(FRTSStartWire& Body, uint64 FrozenMs);
+};

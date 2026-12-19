@@ -1,0 +1,327 @@
+#include "RTSOwnerView.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPoint.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
+#include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/BuildRadiusComp/BuildRadiusComp.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "TimerManager.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+
+namespace RTSOwnerCapture
+{
+	constexpr int32 Second = 1000;
+	constexpr int32 TimerTolerance = 90;
+
+	uint32 Millis(const float Seconds)
+	{
+		return uint32(FMath::Max(0, FMath::RoundToInt(Seconds * Second)));
+	}
+
+	uint32 Option(const FTrainingOption& Item)
+	{
+		return (uint32(Item.UnitType) << 8) | Item.SubtypeValue;
+	}
+
+	FOwnerValue Location(const AActor& Actor)
+	{
+		const auto Position = Actor.GetActorLocation();
+		return { FMath::RoundToInt32(Position.X), FMath::RoundToInt32(Position.Y), FMath::RoundToInt32(Position.Z) };
+	}
+}
+
+void FRTSOwnerView::SetTimer(const FOwnerKey& Key, const uint32 Duration, const uint32 Left, const bool bHeld)
+{
+	if (not Duration)
+	{
+		return;
+	}
+	auto& Timer = Frame.Values.FindOrAdd(Key).Timer;
+	const uint32 Elapsed = Duration - FMath::Min(Left, Duration);
+	const auto* Old = M_Timers.Find(Key);
+	if (Old && Old->Duration == Duration && Old->bHeld == bHeld
+		&& FMath::Abs(int64(Old->Display(Frame.Stamp)) - Elapsed) <= RTSOwnerCapture::TimerTolerance)
+	{
+		Timer = *Old;
+		return;
+	}
+	Timer = {Frame.Stamp, Duration, Elapsed, RTSOwnerWire::Unity, bHeld, Old ? Old->Revision + 1 : 1};
+	Timer.End = Timer.Deadline();
+}
+
+bool FRTSOwnerView::Capture(FRTSMatchStart& Start)
+{
+	auto* World = Start.World.Get();
+	const auto* Seat = ARTSSeatAuthority::Find(World);
+	if (not Start.bHost || not Start.Orders || not IsValid(Seat) || not IsValid(Seat->Resources)
+		|| not IsValid(Seat->Tech) || not IsValid(Seat->Cards) || not IsValid(Seat->Abilities)
+		|| not Seat->Cards->Choices.Legal())
+	{
+		return false;
+	}
+	Frame.Stamp = Simulation(Start);
+	auto& Rows = Frame.Values;
+	Rows.Reset();
+	const auto& Choices = Seat->Cards->Choices;
+	Rows.Add({EOwnerField::Commander}, FOwnerValue{int32(Choices.Commander), int32(Choices.Faction)});
+	Rows.Add({EOwnerField::Card, 0, uint32(Choices.Armour)}, FOwnerValue{1});
+	Rows.Add({EOwnerField::Card, 0, uint32(Choices.Support)}, FOwnerValue{1});
+	Rows.Add({EOwnerField::Variant, 0, uint32(Choices.Armour)}, FOwnerValue{int32(Choices.Pz38t)});
+	for (const auto& Pair : Seat->Resources->M_PlayerResources)
+	{
+		Rows.Add({EOwnerField::Resource, 0, uint32(Pair.Key)}, FOwnerValue{Pair.Value.Amount, Pair.Value.Storage});
+	}
+	Rows.Add({EOwnerField::Energy}, FOwnerValue{Seat->Resources->M_EnergySupply, Seat->Resources->M_EnergyDemand});
+	const auto* State = World->GetGameState<ACPPGameState>();
+	if (State)
+	{
+		Rows.Add({EOwnerField::Modifier}, FOwnerValue{int32(FMath::AsUInt(
+			State->GetPlayerFieldDefenseCostMlt(FRTSMatchSlots::Guest)))});
+	}
+	CaptureTech(*Seat->Tech);
+	CaptureGlobals(*Seat->Abilities);
+	const auto& Resolver = Start.Orders->Resolver;
+	for (const auto& Pair : Resolver.Bindings)
+	{
+		auto* Actor = Pair.Value.Actor.Get();
+		if (Actor && Pair.Value.Owner == FRTSMatchSlots::Guest && FRTSOrderResolver::Owner(*Actor) == Pair.Value.Owner)
+		{
+			CaptureUnit(*Actor, Pair.Key, Resolver);
+		}
+	}
+	M_Timers.Reset();
+	for (const auto& Pair : Rows)
+	{
+		if (Pair.Value.Timer.Duration)
+		{
+			M_Timers.Add(Pair.Key, Pair.Value.Timer);
+		}
+	}
+	return Rows.Num() <= RTSOwnerWire::MaxRows;
+}
+
+void FRTSOwnerView::CaptureTech(const UPlayerTechManager& Tech)
+{
+	using namespace RTSOwnerCapture;
+	for (const auto Key : Tech.M_ResearchedTechs)
+	{
+		Frame.Values.Add({EOwnerField::Research, 0, uint32(Key)}, FOwnerValue{1});
+	}
+	for (const auto Key : Tech.M_TechnologiesWaitingForEffectLoad)
+	{
+		Frame.Values.Add({EOwnerField::Pending, 0, uint32(Key)}, FOwnerValue{1});
+	}
+	for (const auto& Pair : Tech.M_ResearchesInProgress)
+	{
+		const auto& Research = Pair.Value;
+		const auto& Timers = Tech.GetWorld()->GetTimerManager();
+		const float Fraction = FMath::Max(0.f, Timers.GetTimerElapsed(Research.M_ResearchTimerHandle));
+		SetTimer({EOwnerField::Pending, 0, uint32(Pair.Key)}, Millis(Research.M_ResearchTime),
+			Millis(Research.M_ResearchTime - Research.M_ElapsedResearchTime - Fraction),
+			Timers.IsTimerPaused(Research.M_ResearchTimerHandle));
+	}
+}
+
+void FRTSOwnerView::CaptureGlobals(const UGlobalAbilitiesManager& Manager)
+{
+	using namespace RTSOwnerCapture;
+	const float Fraction = FMath::Max(0.f, Manager.GetWorld()->GetTimerManager().GetTimerElapsed(Manager.M_CooldownTimerHandle));
+	const auto Abilities = Manager.GetLoadedAbilities();
+	for (const auto& Ability : Abilities)
+	{
+		if (not IsValid(Ability))
+		{
+			continue;
+		}
+		const FOwnerKey Key{EOwnerField::Global, 0, uint32(Ability->GetAbilityType())};
+		const auto& Cost = Ability->GetAbilityCosts();
+		auto& Value = Frame.Values.FindOrAdd(Key);
+		Value.Amount = Ability->GetRemainingCharges();
+		Value.Capacity = Cost.CoolDownTime;
+		Value.Reserved = int32(Ability->M_AbilityState);
+		Value.Income = Manager.QueryRequirementForAbility(Ability);
+		Value.Drain = Manager.QueryCostsForAbility(Ability);
+		if (Cost.CoolDownRemaining > 0)
+		{
+			SetTimer(Key, Millis(Cost.CoolDownTime), Millis(Cost.CoolDownRemaining - Fraction), false);
+		}
+		for (const auto& Pair : Cost.Costs.ResourceCosts)
+		{
+			Frame.Values.Add({EOwnerField::Price, 0, Key.Id, uint32(Pair.Key)}, FOwnerValue{Pair.Value});
+		}
+	}
+}
+
+void FRTSOwnerView::CaptureUnit(AActor& Actor, const uint64 Address, const FRTSOrderResolver& Resolver)
+{
+	using namespace RTSOwnerCapture;
+	if (auto* Commands = Cast<ICommands>(&Actor))
+	{
+		if (auto* Data = Commands->GetIsValidCommandData())
+		{
+			CaptureCommands(*Data, Address, Resolver);
+		}
+	}
+	const auto Trainers = Resolver.Trainers(Actor);
+	for (int32 Index = 0; Index < Trainers.Num(); ++Index)
+	{
+		if (IsValid(Trainers[Index]))
+		{
+			CaptureTrainer(*Trainers[Index], Address, Index, Resolver);
+		}
+	}
+	const auto Weapons = Resolver.Weapons(Actor);
+	for (int32 Index = 0; Index < Weapons.Num(); ++Index)
+	{
+		const auto* Weapon = Weapons[Index];
+		if (not IsValid(Weapon))
+		{
+			continue;
+		}
+		Frame.Values.Add({EOwnerField::Ammo, Address, uint32(Index)},
+			FOwnerValue{Weapon->GetCurrentMagCapacity(), Weapon->GetRawWeaponData().MagCapacity});
+	}
+	if (const auto* Radius = Actor.FindComponentByClass<UBuildRadiusComp>(); Radius && Radius->GetIsEnabled())
+	{
+		auto Position = Location(Actor);
+		Position.Income = int32(FMath::AsUInt(Radius->GetRadius()));
+		Frame.Values.Add({EOwnerField::Zone, Address}, Position);
+	}
+	if (const auto* Storage = Actor.FindComponentByClass<UResourceDropOff>())
+	{
+		const auto Slots = Storage->GetResourceDropOffCapacity();
+		for (const auto& Pair : Slots)
+		{
+			Frame.Values.Add({EOwnerField::Storage, Address, uint32(Pair.Key)},
+				FOwnerValue{Pair.Value.CurrentAmount, Pair.Value.MaxCapacity});
+		}
+	}
+	const auto* Building = Cast<ANomadicVehicle>(&Actor);
+	if (not IsValid(Building))
+	{
+		return;
+	}
+	CaptureSockets(*Building, Address);
+	if (FRTSControllerBinding::Headquarters(&Actor, FRTSMatchSlots::Guest) == &Actor)
+	{
+		Frame.Values.Add({EOwnerField::Headquarters, Address}, Location(Actor));
+	}
+}
+
+void FRTSOwnerView::CaptureCommands(const UCommandData& Data, const uint64 Address, const FRTSOrderResolver& Resolver)
+{
+	using namespace RTSOwnerCapture;
+	const auto& Abilities = Data.GetAbilities();
+	for (int32 Index = 0; Index < Abilities.Num(); ++Index)
+	{
+		const auto& Entry = Abilities[Index];
+		const FOwnerKey Key{EOwnerField::Command, Address, uint32(Index)};
+		Frame.Values.Add(Key, FOwnerValue{int32(Entry.AbilityId), Entry.CustomType, Entry.CooldownDuration});
+		if (Entry.CooldownRemaining > 0)
+		{
+			SetTimer(Key, Millis(Entry.CooldownDuration), Millis(Entry.CooldownRemaining), false);
+		}
+		for (const auto& Pair : Entry.Costs.ResourceCosts)
+		{
+			Frame.Values.Add({EOwnerField::Price, Address, Key.Id, uint32(Pair.Key)}, FOwnerValue{Pair.Value});
+		}
+	}
+	const int32 First = FMath::Max(0, Data.CurrentIndex);
+	Frame.Values.Add({EOwnerField::Choice, Address}, FOwnerValue{Abilities.Num(), Data.CurrentIndex >= 0});
+	const int32 Count = FMath::Min(Data.NumCommands, int32(UE_ARRAY_COUNT(Data.M_TCommands)));
+	for (int32 Index = First; Index < Count; ++Index)
+	{
+		const auto& Order = Data.M_TCommands[Index];
+		const uint64 Serial = Order.OwnerSerial;
+		const int32 Position = Index - First;
+		Frame.Values.Add({EOwnerField::Order, Address, uint32(Serial), uint32(Serial >> 32)},
+			FOwnerValue{int32(Order.CommandType), Order.CustomType, Position, Order.bIsAttackMove, 0,
+				Resolver.Reverse.FindRef(Order.TargetActor)});
+		const auto& Point = Order.TargetLocation;
+		const auto& Rotation = Order.TargetRotator;
+		const uint64 Tilt = uint64(FRotator::CompressAxisToShort(Rotation.Pitch))
+			| (uint64(FRotator::CompressAxisToShort(Rotation.Roll)) << 16);
+		Frame.Values.Add({EOwnerField::OrderPose, Address, uint32(Serial), uint32(Serial >> 32)},
+			FOwnerValue{FMath::RoundToInt32(Point.X), FMath::RoundToInt32(Point.Y), FMath::RoundToInt32(Point.Z),
+				FRotator::CompressAxisToShort(Rotation.Yaw), Order.OrderKind, Tilt});
+	}
+}
+
+void FRTSOwnerView::CaptureTrainer(UTrainerComponent& Trainer, const uint64 Address,
+	const uint32 Component, const FRTSOrderResolver& Resolver)
+{
+	using namespace RTSOwnerCapture;
+	auto& Rows = Frame.Values;
+	CaptureRequirements(Trainer, Address, Component);
+	Rows.Add({EOwnerField::Producer, Address, Component}, FOwnerValue{Trainer.GetIsAbleToTrain(),
+		Trainer.GetIsPaused(), int32(Trainer.GetActiveItemShortfall()), int32(Trainer.M_LastOwnerJob)});
+	if (const auto* Rally = Trainer.M_RallyPointActor.Get())
+	{
+		auto Value = Location(*Rally);
+		Value.Income = int32(Rally->GetRallyAction());
+		Value.Target = Resolver.Reverse.FindRef(Rally->GetRallyTarget());
+		Rows.Add({EOwnerField::Rally, Address, Component}, Value);
+	}
+	if (Trainer.M_TTrainingQueue.IsEmpty())
+	{
+		return;
+	}
+	const float Left = Trainer.GetActiveItemClockSecondsLeft();
+	const bool bRunning = Trainer.GetIsActiveItemCountingDown();
+	TArray<FTrainingQueueItem> Jobs;
+	FTrainingQueueItem Item;
+	while (Trainer.M_TTrainingQueue.Dequeue(Item))
+	{
+		Jobs.Add(MoveTemp(Item));
+	}
+	for (int32 Index = 0; Index < Jobs.Num(); ++Index)
+	{
+		const auto& Job = Jobs[Index];
+		const FOwnerKey Key{EOwnerField::Job, Address, Job.OwnerJob, Component};
+		Rows.Add(Key, FOwnerValue{int32(Option(Job.ItemID)), Index, Job.WidgetIndex,
+			Trainer.GetIsOptionOnHold(Job.ItemID), Job.FieldDefenseId});
+		SetTimer(Key, Millis(Job.TotalTrainingTime), Millis(Index ? float(Job.RemainingTrainingTime) : Left),
+			Index != 0 || not bRunning);
+		for (const auto& Cost : Job.TotalResourceCosts)
+		{
+			const uint32 Sub = (Component << 8) | uint8(Cost.Key);
+			Rows.Add({EOwnerField::Paid, Address, Job.OwnerJob, Sub},
+				FOwnerValue{Cost.Value - Job.RemainingResourceCosts.FindRef(Cost.Key), Cost.Value});
+		}
+		Trainer.M_TTrainingQueue.Enqueue(MoveTemp(Jobs[Index]));
+	}
+}
+
+void FRTSOwnerView::CaptureSockets(const ANomadicVehicle& Building, const uint64 Address)
+{
+	const auto* Mesh = Building.GetBuildingStaticMesh();
+	if (not IsValid(Mesh))
+	{
+		return;
+	}
+	const auto& Slots = Building.GetBuildingExpansions();
+	for (int32 Index = 0; Index < Slots.Num(); ++Index)
+	{
+		const auto& Slot = Slots[Index];
+		const FName SocketName = Slot.BxpConstructionRules.SocketName;
+		const int32 Socket = SocketName.IsNone() ? INDEX_NONE : Mesh->Sockets.IndexOfByPredicate(
+			[SocketName](const UStaticMeshSocket* Entry)
+			{
+				return IsValid(Entry) && Entry->SocketName == SocketName;
+			});
+		Frame.Values.Add({EOwnerField::Socket, Address, uint32(Index)},
+			FOwnerValue{Socket, int32(Slot.ExpansionType), int32(Slot.ExpansionStatus)});
+	}
+}

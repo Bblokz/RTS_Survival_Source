@@ -12,7 +12,7 @@ class ACPPController;
  * actions on the game (training queue, rally point, research, selling, stances, shell types, placement, global
  * abilities) are carried out.
  * The player controller (and the components and UI classes that act for it) fill an FRTSPlayerCommand and submit
- * it here; the order is carried out before Submit returns, so the caller can use the result right away.
+ * it here. Solo completes inline. Match callers receive PendingId and wait for a receipt.
  * Game thread only.
  */
 class FRTSPlayerCommandRouter
@@ -27,4 +27,8 @@ public:
 	 * reports in bActionResult.
 	 */
 	static void Submit(ACPPController& Issuer, FRTSPlayerCommand& Command, FRTSPlayerCommandResult& OutResult);
+private:
+	friend struct FRTSOrderExecutor;
+	static void ExecuteResolved(FRTSPlayerCommand& Command, FRTSPlayerCommandResult& Result);
+	static void LogResolved(const UWorld* World, const FRTSPlayerCommand& Command, const FRTSPlayerCommandResult& Result);
 };

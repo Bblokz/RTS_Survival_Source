@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "FowManager.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/GameUI/MiniMap/RTSMinimapIconHelpers.h"
 
 #include "NiagaraComponent.h"
@@ -21,7 +22,6 @@
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
-
 
 // Sets default values
 AFowManager::AFowManager(const FObjectInitializer& ObjectInitializer)
@@ -75,6 +75,13 @@ void AFowManager::AddFowParticipant(UFowComp* FowComp)
 			"\n See function: AFowManager::AddFowParticipant()");
 		return;
 	}
+	if (FRTSVisionBindings::Matches)
+	{
+		if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
+		{
+			Vision->Participate(*FowComp, true);
+		}
+	}
 	switch (FowComp->GetFowBehaviour())
 	{
 	case EFowBehaviour::Fow_Active:
@@ -95,6 +102,13 @@ void AFowManager::RemoveFowParticipant(UFowComp* FowComp)
 	if (not IsValid(FowComp))
 	{
 		return;
+	}
+	if (FRTSVisionBindings::Matches)
+	{
+		if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
+		{
+			Vision->Participate(*FowComp, false);
+		}
 	}
 	const bool bIsActive = FowComp->GetFowBehaviour() == EFowBehaviour::Fow_Active;
 	if (bIsActive && not M_ActiveFowComponents.Contains(FowComp))
@@ -119,6 +133,10 @@ void AFowManager::ReceiveParticleData_Implementation(const TArray<FBasicParticle
                                                      UNiagaraSystem* NiagaraSystem,
                                                      const FVector& SimulationPositionOffset)
 {
+	if (FRTSVisionBindings::Enabled(*this))
+	{
+		return;
+	}
 	if (NiagaraSystem == FoWReadBackSystem)
 	{
 		OnReceivedReadBackUpdate(Data);
@@ -542,6 +560,10 @@ void AFowManager::BeginDestroy()
 void AFowManager::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (FRTSVisionBindings::Enabled(*this))
+	{
+		return;
+	}
 	// Ensure passive and active components are valid.
 	EnsureComponentsAreValid();
 	UpdateDrawBuffer();
@@ -554,39 +576,6 @@ void AFowManager::Tick(float DeltaTime)
 bool AFowManager::GetIsFowParticipant(UFowComp* FowComp) const
 {
 	return M_ActiveFowComponents.Contains(FowComp) || M_PassiveFowComponents.Contains(FowComp);
-}
-
-namespace FowManagerVisionSources
-{
-	void AppendVisionSourcesOf(const TArray<TWeakObjectPtr<UFowComp>>& FowComponents,
-	                           TArray<FRTSVisionSource>& OutVisionSources)
-	{
-		for (const TWeakObjectPtr<UFowComp>& EachComp : FowComponents)
-		{
-			const UFowComp* const FowComponent = EachComp.Get();
-			if (not IsValid(FowComponent) || not FowComponent->GetIsVisionSource())
-			{
-				continue;
-			}
-			const AActor* const OwnerActor = FowComponent->GetOwner();
-			if (not IsValid(OwnerActor))
-			{
-				continue;
-			}
-			const FVector OwnerWorldLocation = OwnerActor->GetActorLocation();
-			FRTSVisionSource VisionSource;
-			VisionSource.Location = FVector2D(OwnerWorldLocation.X, OwnerWorldLocation.Y);
-			VisionSource.Radius = FowComponent->GetVisionRadius();
-			VisionSource.Owner = FowComponent->GetVisionOwner();
-			OutVisionSources.Add(VisionSource);
-		}
-	}
-}
-
-void AFowManager::AppendVisionSources(TArray<FRTSVisionSource>& OutVisionSources) const
-{
-	FowManagerVisionSources::AppendVisionSourcesOf(M_ActiveFowComponents, OutVisionSources);
-	FowManagerVisionSources::AppendVisionSourcesOf(M_PassiveFowComponents, OutVisionSources);
 }
 
 bool AFowManager::GetIsActiveParticipantUnique(UFowComp* FowComp) const
@@ -667,6 +656,10 @@ void AFowManager::AppendMiniMapIconDrawData(const TArray<TWeakObjectPtr<UFowComp
 
 void AFowManager::RefreshMiniMapIconDrawDataCache()
 {
+	if (FRTSVisionBindings::Enabled(*this))
+	{
+		return;
+	}
 	M_CachedMiniMapIconDrawData.Reset();
 	M_CachedMiniMapIconDrawData.Reserve(M_ActiveFowComponents.Num() + M_PassiveFowComponents.Num());
 
@@ -689,7 +682,10 @@ void AFowManager::RefreshCustomMiniMapIconDrawDataCache()
 			continue;
 		}
 
-		AppendCustomMiniMapIconDrawData(CustomIcon);
+		if (not CustomIcon.bM_IsAttachedToActor || not FRTSVisionBindings::Matches || FRTSVisionBindings::Eligible(CustomIcon.M_AttachedActor.Get()))
+		{
+			AppendCustomMiniMapIconDrawData(CustomIcon);
+		}
 	}
 
 	for (const FName InvalidAttachedIconId : InvalidAttachedIconIds)
@@ -713,6 +709,10 @@ void AFowManager::RefreshCustomMiniMapTextDrawDataCache()
 			continue;
 		}
 
+		if (FRTSVisionBindings::Matches && not FRTSVisionBindings::Eligible(CustomText.M_AttachedActor.Get()))
+		{
+			continue;
+		}
 		CustomText.M_WorldLocation = CustomText.M_AttachedActor->GetActorLocation();
 		AppendCustomMiniMapTextDrawData(
 			CustomText.M_WorldLocation,
@@ -730,7 +730,7 @@ void AFowManager::RefreshCustomMiniMapTextDrawDataCache()
 	{
 		const FFowManagerCustomMinimapIcon& CustomIcon = CustomIconPair.Value;
 		const FMinimapIconTextPayload& TextPayload = CustomIcon.M_TextPayload;
-		if (not TextPayload.bAlsoWriteText)
+		if (not TextPayload.bAlsoWriteText || (FRTSVisionBindings::Matches && CustomIcon.bM_IsAttachedToActor && not FRTSVisionBindings::Eligible(CustomIcon.M_AttachedActor.Get())))
 		{
 			continue;
 		}
@@ -947,7 +947,6 @@ float AFowManager::GetCustomMinimapIconRotationDegrees(const FRotator& WorldRota
 {
 	return WorldRotation.Yaw;
 }
-
 
 void AFowManager::StartFow()
 {

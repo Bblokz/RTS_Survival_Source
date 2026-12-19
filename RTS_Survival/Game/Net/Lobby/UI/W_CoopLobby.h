@@ -12,7 +12,7 @@ class SHorizontalBox;
 enum class ERTSCoopButton : uint8
 {
 	Refresh, Host, Join, Cancel, Back, Leave, Ready, Start, Map, Difficulty, Personality,
-	Enemy, Colour, Faction, Commander, Cards, Variant
+	Enemy, Colour, Faction, Commander, Cards, Variant, Recover
 };
 
 /** @brief Open from the separate COOP button in StartGameUI.

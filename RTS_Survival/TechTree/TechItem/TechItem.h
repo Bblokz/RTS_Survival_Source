@@ -45,6 +45,8 @@ public:
 	UTechItem(const FObjectInitializer& ObjectInitializer);
 
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+	void RefreshOwnerResearch();
 
 	/** Called when the tech item is clicked */
 	UFUNCTION(BlueprintCallable, Category = "TechItem")
@@ -58,6 +60,7 @@ protected:
 	// The cost of this technology.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TechItem")
 	FTechCost TechCost;
+	friend struct FRTSOrderExecutor;
 
 	virtual void NativeOnInitialized() override;
 

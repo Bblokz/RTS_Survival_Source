@@ -4,6 +4,7 @@
 #include "RTSNetSmokeEventLines.h"
 
 #if RTS_WITH_MAP_TESTS
+#include "../Orders/RTSOrderSession.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/NetConnection.h"
@@ -473,16 +474,11 @@ namespace RTSNetSmokeVehicleDrivePrivate
 		State.Stage = EStage::Driving;
 	}
 
-	/** @return Whether the vehicle took the order: player 1's through the command router, as a click would. */
+	/** @return Whether the movement was submitted. S4 returns its execution receipt later. */
 	bool OrderVehicle(ACPPController& Controller, AActor& Actor, const FDrivenVehicle& Vehicle, const FVector& From,
 	                  const FVector& To)
 	{
 		const FRotator ArrivalRotation = (To - From).GetSafeNormal2D().Rotation();
-		if (Vehicle.OwningPlayer != RTSPlayers::HumanPlayer)
-		{
-			ICommands* const Commands = Cast<ICommands>(&Actor);
-			return Commands != nullptr && Commands->MoveToLocation(To, true, ArrivalRotation) == ECommandQueueError::NoError;
-		}
 		FRTSPlayerCommand Command;
 		Command.Type = ERTSPlayerCommandType::MoveUnits;
 		Command.Location = To;
@@ -491,9 +487,8 @@ namespace RTSNetSmokeVehicleDrivePrivate
 		CommandUnit.Unit.Actor = &Actor;
 		CommandUnit.Location = To;
 		CommandUnit.Rotation = ArrivalRotation;
-		FRTSPlayerCommandResult Result;
-		FRTSPlayerCommandRouter::Submit(Controller, Command, Result);
-		return Result.NumAccepted > 0;
+		Command.Rotation = ArrivalRotation;
+		return FRTSOrderSession::DriveMovement(Controller, Command, Vehicle.OwningPlayer);
 	}
 
 	void OrderVehicles(UWorld& World, FDriveState& State, const double NowSeconds)

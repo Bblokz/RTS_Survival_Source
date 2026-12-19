@@ -2,6 +2,7 @@
 
 
 #include "ResourceDropOff.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
 
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -69,6 +70,13 @@ int32 UResourceDropOff::AddDroppedOffResources(const ERTSResourceType ResourceTy
 	{
 		// Update player resource system without affecting the DropOffs as we will store the resources locally.
 		HumanResourceManager->DropOffNoVisualUpdate_AddResource(ResourceType, Amount - AmountLeft);
+		if (FRTSPlayers::HasMatchRoles() && GetOwningPlayer() == FRTSMatchSlots::Guest && Amount > AmountLeft)
+		{
+			if (auto* Smoke = FRTSOwnerSmoke::Get(this))
+			{
+				++Smoke->Deliveries;
+			}
+		}
 	}
 	UpdateDropOffVisuals(ResourceType);
 	return AmountLeft;
@@ -362,6 +370,10 @@ TArray<ERTSResourceType> UResourceDropOff::GetResourcesSupported() const
 void UResourceDropOff::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return;
+	}
 	if (ACPPController* NewPlayerController =
 			Cast<ACPPController>(UGameplayStatics::GetPlayerController(this, 0));
 		IsValid(NewPlayerController))
@@ -635,32 +647,9 @@ void UResourceDropOff::CreateTextOfDropOffAt(const ERTSResourceType ResourceType
 	                                                                     Settings);
 }
 
-bool UResourceDropOff::GetIsOwnedByHumanPlayer() const
-{
-	constexpr uint8 HumanPlayer = 1;
-	// Quiet on purpose (called per delivery): without an RTS component a drop-off counts as the human's, as at
-	// registration (GetOwningPlayer reports that case once).
-	const AActor* Owner = GetOwner();
-	const URTSComponent* OwnerRTSComp = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
-	return not IsValid(OwnerRTSComp) || OwnerRTSComp->GetOwningPlayer() == HumanPlayer;
-}
+#include "RTS_Survival/Game/Net/Players/RTSOwnerStorage.inl"
 
-UPlayerResourceManager* UResourceDropOff::GetHumanPlayerResourceManager()
-{
-	if (not GetIsOwnedByHumanPlayer())
-	{
-		return nullptr;
-	}
-	if (not IsValid(M_PlayerResourceManager))
-	{
-		// As in GetIsOwnedByHumanPlayer: without an RTS component the drop-off counts as the human's.
-		const AActor* Owner = GetOwner();
-		const URTSComponent* OwnerRTSComp = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
-		const int32 ResourcePlayer = IsValid(OwnerRTSComp) ? OwnerRTSComp->GetOwningPlayer() : RTSPlayers::HumanPlayer;
-		M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, ResourcePlayer);
-	}
-	return GetIsValidPlayerResourceManager() ? M_PlayerResourceManager.Get() : nullptr;
-}
+
 
 bool UResourceDropOff::GetIsValidPlayerResourceManager() const
 {

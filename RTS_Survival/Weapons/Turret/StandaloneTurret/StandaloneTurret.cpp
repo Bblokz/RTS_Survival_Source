@@ -1,5 +1,6 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret.h"
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietFlameTurret.h"
@@ -171,14 +172,8 @@ void AStandaloneTurret::BeginPlay_SetupUnitData()
 	if (GetIsValidFowComponent())
 	{
 		FowComponent->SetVisionRadius(StandaloneTurretData.VisionRadius);
-		if (RTSComponent->GetOwningPlayer()==1)
-		{
-			FowComponent->StartFow(EFowBehaviour::Fow_Active);
-		}
-		else
-		{
-			FowComponent->StartFow(EFowBehaviour::Fow_PassiveEnemyVision);
-		}
+		const bool bHuman = FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer());
+		FowComponent->StartFow(bHuman ? EFowBehaviour::Fow_Active : EFowBehaviour::Fow_PassiveEnemyVision);
 	}
 	InitAbilityArray(StandaloneTurretData.Abilities);
 	HealthComponent->InitHealthAndResistance(

@@ -52,6 +52,7 @@ struct FRTSNetClientWorldStats
  */
 class FRTSNetClientWorld
 {
+	friend struct FRTSResumeStream;
 public:
 	// More classes than any match uses; beyond it nothing is loaded ahead.
 	static constexpr int32 MaxHeldClasses = 2048;

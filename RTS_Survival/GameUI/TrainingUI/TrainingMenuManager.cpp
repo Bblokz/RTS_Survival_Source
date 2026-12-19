@@ -1,8 +1,9 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
-
 #include "TrainingMenuManager.h"
-
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
@@ -34,7 +35,6 @@
 #include "TrainingRequirementWidget/W_TrainingRequirement.h"
 #include "TrainingUIWidget/TrainingItemState/TrainingWidgetState.h"
 #include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
-
 namespace TrainingMenuQueueStatus
 {
 	/**
@@ -59,9 +59,7 @@ namespace TrainingMenuQueueStatus
 		}
 	}
 }
-
 class UTrainerComponent;
-
 namespace TrainingMenuPlayerCommands
 {
 	/**
@@ -88,9 +86,7 @@ namespace TrainingMenuPlayerCommands
 		return Result.bActionResult;
 	}
 }
-
 FTrainingWidgetState UTrainingMenuManager::M_EmptyTrainingOptionState = FTrainingWidgetState();
-
 void UTrainingMenuManager::SetupTrainingOptionsForTrainer(
 	UTrainerComponent* Trainer,
 	const bool bIsAbleToTrain)
@@ -114,7 +110,6 @@ void UTrainingMenuManager::SetupTrainingOptionsForTrainer(
 		}
 	}
 }
-
 void UTrainingMenuManager::RequestRefreshTrainingUI(
 	const UTrainerComponent* const RequestingTrainer)
 {
@@ -125,7 +120,6 @@ void UTrainingMenuManager::RequestRefreshTrainingUI(
 	// Reload Training UI.
 	UpdateWidgetsWithPrimaryQueue();
 }
-
 void UTrainingMenuManager::UpdateUIClockAtInsufficientResources(const bool bAtInsufficient, const int32 ActiveItemIndex,
                                                                 const float ClockSecondsLeft,
                                                                 const FTrainingOption& ActiveItemOption,
@@ -164,7 +158,6 @@ void UTrainingMenuManager::UpdateUIClockAtInsufficientResources(const bool bAtIn
 	}
 }
 
-
 void UTrainingMenuManager::RequestEnableTrainingUI(
 	const UTrainerComponent* RequestingTrainer,
 	const bool bSetEnabled)
@@ -186,7 +179,6 @@ void UTrainingMenuManager::RequestEnableTrainingUI(
 		ResetActiveItem();
 	}
 }
-
 FTrainingOptionState UTrainingMenuManager::GetTrainingOptionState(const FTrainingOption& TrainingOption) const
 {
 	if (const FTrainingOptionState* Found = M_TrainingOptionsMap.Find(TrainingOption))
@@ -200,7 +192,6 @@ FTrainingOptionState UTrainingMenuManager::GetTrainingOptionState(const FTrainin
 	// not found → return a fresh default
 	return FTrainingOptionState();
 }
-
 void UTrainingMenuManager::SetTrainingTimeForEachOption(const float NewTime)
 {
 	for (auto& TrainingOption : M_TrainingOptionsMap)
@@ -230,28 +221,7 @@ bool UTrainingMenuManager::GetIsValidPrimarySelectedTrainer() const
 	return false;
 }
 
-void UTrainingMenuManager::HoldOrCancelOption(const FTrainingWidgetState& TrainingItem) const
-{
-	if (TrainingItem.ItemID.IsNone())
-	{
-		return;
-	}
-	if (M_PrimarySelectedTrainer->GetIsOptionOnHold(TrainingItem.ItemID))
-	{
-		RemoveLastOptionFromQueue(TrainingItem.ItemID);
-		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::Cancelled);
-		return;
-	}
-	constexpr bool bHold = true;
-	FRTSPlayerCommand HoldCommand;
-	HoldCommand.Type = ERTSPlayerCommandType::TrainerSetOptionOnHold;
-	HoldCommand.TrainingOption = TrainingItem.ItemID;
-	HoldCommand.SetFlag(RTSPlayerCommandFlags::Enable, bHold);
-	if (TrainingMenuPlayerCommands::SubmitToTrainer(M_MainGameUI, M_PrimarySelectedTrainer, HoldCommand))
-	{
-		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::OnHold);
-	}
-}
+#include "RTS_Survival/Game/Net/Orders/RTSOrderTrainerInput.inl"
 
 ETrainingItemQueueStatus UTrainingMenuManager::GetQueueStatusOfOption(const FTrainingOption& Option,
                                                                       const int32 QueuedCount,
@@ -3260,6 +3230,10 @@ void UTrainingMenuManager::OnLeftClickTrainingItem(const FTrainingWidgetState& T
 		ReleaseCommand.TrainingOption = TrainingItem.ItemID;
 		ReleaseCommand.SetFlag(RTSPlayerCommandFlags::Enable, bHold);
 		(void)TrainingMenuPlayerCommands::SubmitToTrainer(M_MainGameUI, M_PrimarySelectedTrainer, ReleaseCommand);
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			return;
+		}
 		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::Training);
 		return;
 	}
@@ -3270,6 +3244,17 @@ void UTrainingMenuManager::OnLeftClickTrainingItem(const FTrainingWidgetState& T
 	}
 	//  Costs + requirement snapshot + enqueue
 	const int32 AmountAddToQueue = FRTS_Statics::IsShiftPressed(M_MainGameUI) ? 5 : 1;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSPlayerCommand Intent;
+		Intent.Type = ERTSPlayerCommandType::TrainerQueueAdd;
+		Intent.TrainingItem.ItemID = TrainingItem.ItemID;
+		for (int32 Request = 0; Request < AmountAddToQueue; ++Request)
+		{
+			TrainingMenuPlayerCommands::SubmitToTrainer(M_MainGameUI, M_PrimarySelectedTrainer, Intent);
+		}
+		return;
+	}
 	const FTrainingQueueItem QueueItemTemplate = CreateQueueItemForOption(TrainingItem, FlatOptionIndex);
 
 	// Template requirement (may be null)
@@ -3319,7 +3304,14 @@ void UTrainingMenuManager::OnLeftClickFieldDefenseItem(const FTrainingWidgetStat
 		RequirementTemplate = OptionState->RTSRequirement;
 	}
 	constexpr bool bIsCheckingForQueuedItem = false;
-	if (IsValid(RequirementTemplate)
+	if (FRTSPlayers::HasMatchRoles() && FRTSControllerBinding::ReadOnly(this))
+	{
+		if (TrainingItem.TrainingStatus != ETrainingItemStatus::TS_Unlocked)
+		{
+			return;
+		}
+	}
+	else if (IsValid(RequirementTemplate)
 		&& not RequirementTemplate->CheckIsRequirementMet(M_PrimarySelectedTrainer, bIsCheckingForQueuedItem))
 	{
 		OnRequirementNotMetWhenAttemptingToAddToQueue(RequirementTemplate);
@@ -3507,23 +3499,26 @@ FTrainingWidgetState UTrainingMenuManager::CreateWidgetStateForOption(const FTra
 	// Set the time remaining for this widget to default time.
 	WidgetState.TotalTrainingTime = OptionState.TrainingTime;
 
-	WidgetState.TrainingStatus = CheckRequirement(
-		OptionState.RTSRequirement,
-		WidgetState.RequirementCount,
-		WidgetState.RequiredUnit,
-		WidgetState.RequiredTech,
-		WidgetState.SecondaryRequiredUnit,
-		WidgetState.SecondaryRequiredTech,
-		WidgetState.TrainingStatusSecondRequirement,
-		WidgetState.bIsSecondRequirementMet,
-		WidgetState.bIsFirstRequirementMet);
-	if (GetIsOptionLockedByMission(Option))
+	if (not FRTSPlayers::HasMatchRoles() || not FRTSOwnerView::PresentRequirement(M_PrimarySelectedTrainer, WidgetState))
 	{
-		// Shown as one plain requirement: the mission's lock, nothing to build or research for it.
-		WidgetState.TrainingStatus = ETrainingItemStatus::TS_LockedByMission;
-		WidgetState.RequirementCount = ERequirementCount::SingleRequirement;
-		WidgetState.RequiredUnit = FTrainingOption();
-		WidgetState.RequiredTech = ETechnology::Tech_NONE;
+		WidgetState.TrainingStatus = CheckRequirement(
+			OptionState.RTSRequirement,
+			WidgetState.RequirementCount,
+			WidgetState.RequiredUnit,
+			WidgetState.RequiredTech,
+			WidgetState.SecondaryRequiredUnit,
+			WidgetState.SecondaryRequiredTech,
+			WidgetState.TrainingStatusSecondRequirement,
+			WidgetState.bIsSecondRequirementMet,
+			WidgetState.bIsFirstRequirementMet);
+		if (GetIsOptionLockedByMission(Option))
+		{
+			// Shown as one plain requirement: the mission's lock, nothing to build or research for it.
+			WidgetState.TrainingStatus = ETrainingItemStatus::TS_LockedByMission;
+			WidgetState.RequirementCount = ERequirementCount::SingleRequirement;
+			WidgetState.RequiredUnit = FTrainingOption();
+			WidgetState.RequiredTech = ETechnology::Tech_NONE;
+		}
 	}
 	WidgetState.VariantPresentation = GetVariantPresentationForOption(Option);
 	WidgetState.QueueStatus = GetQueueStatusOfOption(Option, QueuedCount, WidgetState.ShortResource);
@@ -3636,7 +3631,7 @@ void UTrainingMenuManager::GetTrainingBuildingsOfPlayer(const ENomadicSubtype Bu
                                                         TArray<AActor*>& OutBuildings) const
 {
 	OutBuildings.Reset();
-	constexpr uint8 PlayerOwnerIndex = 1;
+	const uint8 PlayerOwnerIndex = FRTSPlayerStates::GetLocalPlayer(M_TrainingMenu);
 	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(M_TrainingMenu);
 	if (not IsValid(GameUnitManager))
 	{

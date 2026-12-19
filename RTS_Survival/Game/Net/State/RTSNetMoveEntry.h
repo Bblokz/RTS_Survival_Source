@@ -39,7 +39,9 @@ struct FRTSNetWireSetup
 	// 12: Look batches carry the sending roster generation, like SoldierState.
 	// 13: match admission, frozen map identities and synchronised start.
 	// 14: frozen lobby setup and acknowledged player slots.
-	static constexpr uint8 CurrentProtocolVersion = 15;
+	// 15: host balance, load deadline and reciprocal release.
+	// 16: orders, private owner state, allied vision and frozen return.
+	static constexpr uint8 CurrentProtocolVersion = 16;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

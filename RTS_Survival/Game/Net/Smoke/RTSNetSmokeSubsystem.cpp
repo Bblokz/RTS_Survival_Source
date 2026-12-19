@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
+#include "../Resume/RTSResumeSmoke.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
@@ -41,7 +42,6 @@
 #include "UObject/UObjectIterator.h"
 #include "UObject/UnrealType.h"
 DEFINE_LOG_CATEGORY_STATIC(LogRTSNetSmoke, Log, All);
-
 namespace RTSNetSmokePrivate
 {
 	const TCHAR* const HostSwitch = TEXT("NetSmokeHost");
@@ -49,7 +49,6 @@ namespace RTSNetSmokePrivate
 	// Host: joining players keep the game's own controller class instead of a plain spectator controller.
 	const TCHAR* const JoinerGameControllerSwitch = TEXT("NetSmokeJoinerGameController");
 	const FName StartAsSpectatorsPropertyName(TEXT("bStartPlayersAsSpectators"));
-
 	constexpr double DigestIntervalSeconds = 1.0;
 	constexpr double WeaponGatherIntervalSeconds = 2.0;
 	constexpr double HostExtraSeconds = 35.0;
@@ -68,7 +67,6 @@ namespace RTSNetSmokePrivate
 	constexpr int32 GateActivityStartDigest = 3;
 	constexpr int32 ExitCodePass = 0;
 	constexpr int32 ExitCodeFail = 1;
-
 	const TCHAR* GetNetModeName(const ENetMode NetMode)
 	{
 		switch (NetMode)
@@ -80,7 +78,6 @@ namespace RTSNetSmokePrivate
 		default: return TEXT("unknown");
 		}
 	}
-
 	/** @brief Ends the process after a delay, so the last log lines are written; needs no world. */
 	void RequestProcessExit(const int32 Status)
 	{
@@ -91,7 +88,6 @@ namespace RTSNetSmokePrivate
 		}), ExitDelaySeconds);
 	}
 }
-
 bool URTSNetSmokeSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* OuterWorld = Cast<UWorld>(Outer);
@@ -106,7 +102,6 @@ bool URTSNetSmokeSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	return RTSNetSmoke::StandaloneFight() || FParse::Param(FCommandLine::Get(), RTSNetSmokePrivate::HostSwitch)
 		|| FParse::Param(FCommandLine::Get(), RTSNetSmokePrivate::ClientSwitch);
 }
-
 void URTSNetSmokeSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -133,9 +128,12 @@ void URTSNetSmokeSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			this, &URTSNetSmokeSubsystem::OnNetworkFailure);
 	}
 }
-
 void URTSNetSmokeSubsystem::Deinitialize()
 {
+	if (M_ReturnDrive && M_Stage == ERTSNetSmokeStage::Running)
+	{
+		M_ReturnDrive->SaveCounters(*this);
+	}
 	if (GEngine != nullptr && M_NetworkFailureHandle.IsValid())
 	{
 		GEngine->OnNetworkFailure().Remove(M_NetworkFailureHandle);
@@ -159,15 +157,14 @@ void URTSNetSmokeSubsystem::Deinitialize()
 	}
 	Super::Deinitialize();
 }
-
 TStatId URTSNetSmokeSubsystem::GetStatId() const
 {
 	RETURN_QUICK_DECLARE_CYCLE_STAT(URTSNetSmokeSubsystem, STATGROUP_Tickables);
 }
-
 void URTSNetSmokeSubsystem::Tick(const float DeltaTime)
 {
-	if (M_Stage == ERTSNetSmokeStage::Finished || RTSNetSmoke::TickStandaloneFight(GetWorld()))
+	if (M_Stage == ERTSNetSmokeStage::Finished || RTSNetSmoke::TickStandaloneFight(GetWorld())
+		|| FRTSResumeSmoke::SkipTick(GetWorld(), M_StageStartRealSeconds))
 	{
 		return;
 	}
@@ -200,9 +197,7 @@ void URTSNetSmokeSubsystem::Tick(const float DeltaTime)
 		return;
 	}
 }
-
 // Bookkeeping
-
 void URTSNetSmokeSubsystem::Check(const bool bCondition, const FString& Description, const FString& Details)
 {
 	if (bCondition)
@@ -214,27 +209,24 @@ void URTSNetSmokeSubsystem::Check(const bool bCondition, const FString& Descript
 	++M_FailedChecks;
 	UE_LOG(LogRTSNetSmoke, Error, TEXT("RTS_NET_SMOKE CHECK FAIL %s %s"), *Description, *Details);
 }
-
 void URTSNetSmokeSubsystem::LogNote(const FString& Text) const
 {
 	UE_LOG(LogRTSNetSmoke, Display, TEXT("RTS_NET_SMOKE NOTE %s"), *Text);
 }
-
 void URTSNetSmokeSubsystem::EnterStage(const ERTSNetSmokeStage NewStage)
 {
 	M_Stage = NewStage;
 	M_StageStartRealSeconds = FPlatformTime::Seconds();
 }
-
 const TCHAR* URTSNetSmokeSubsystem::GetSideName() const
 {
 	return bM_IsHost ? TEXT("host") : TEXT("client");
 }
-
 void URTSNetSmokeSubsystem::OnNetworkFailure(UWorld* World, UNetDriver* NetDriver,
                                              const ENetworkFailure::Type FailureType, const FString& ErrorString)
 {
-	if (M_Stage == ERTSNetSmokeStage::Finished || World != GetWorld())
+	if (M_Stage == ERTSNetSmokeStage::Finished || World != GetWorld()
+		|| FRTSResumeSmoke::Expected(World, FailureType, ErrorString))
 	{
 		return;
 	}
@@ -251,7 +243,6 @@ void URTSNetSmokeSubsystem::OnNetworkFailure(UWorld* World, UNetDriver* NetDrive
 	// The engine leaves the host's map after this: report what was seen so far while this world still exists.
 	Finish(FString::Printf(TEXT("network_failure_%s"), ENetworkFailure::ToString(FailureType)));
 }
-
 void URTSNetSmokeSubsystem::Finish(const FString& Reasons)
 {
 	if (M_Stage == ERTSNetSmokeStage::Finished)
@@ -263,7 +254,6 @@ void URTSNetSmokeSubsystem::Finish(const FString& Reasons)
 		                          : 0.0;
 	const bool bHasRun = M_Stage == ERTSNetSmokeStage::Running;
 	M_Stage = ERTSNetSmokeStage::Finished;
-
 	// Read before this function logs its own lines.
 	TArray<TPair<FName, FRTSNetSmokeCategoryCounts>> LogCounts;
 	int32 Errors = 0;
@@ -272,6 +262,10 @@ void URTSNetSmokeSubsystem::Finish(const FString& Reasons)
 	if (M_LogCounter != nullptr)
 	{
 		M_LogCounter->GetCounts(LogCounts, Errors, Warnings, Ensures);
+		if (M_ReturnDrive)
+		{
+			M_ReturnDrive->AddPreviousLogs(Errors, Warnings, Ensures);
+		}
 	}
 	if (bHasRun)
 	{
@@ -306,9 +300,7 @@ void URTSNetSmokeSubsystem::Finish(const FString& Reasons)
 	       M_VacuousCheckNames.IsEmpty() ? TEXT("none") : *M_VacuousCheckNames);
 	RTSNetSmokePrivate::RequestProcessExit(bPassed ? RTSNetSmokePrivate::ExitCodePass : RTSNetSmokePrivate::ExitCodeFail);
 }
-
 // Host
-
 bool URTSNetSmokeSubsystem::KeepGameRunning() const
 {
 	ACPPController* Controller = FRTS_Statics::GetRTSController(this);
@@ -328,7 +320,6 @@ bool URTSNetSmokeSubsystem::KeepGameRunning() const
 	}
 	return true;
 }
-
 void URTSNetSmokeSubsystem::SetJoiningPlayersToSpectators(AGameModeBase& GameMode) const
 {
 	GameMode.PlayerControllerClass = APlayerController::StaticClass();
@@ -345,7 +336,6 @@ void URTSNetSmokeSubsystem::SetJoiningPlayersToSpectators(AGameModeBase& GameMod
 	GameMode.DefaultPawnClass = nullptr;
 	LogNote(TEXT("spectator_switch_not_found cleared_the_pawn_class"));
 }
-
 void URTSNetSmokeSubsystem::TickHostWaitingForMap()
 {
 	using namespace RTSNetSmokePrivate;
@@ -378,7 +368,6 @@ void URTSNetSmokeSubsystem::TickHostWaitingForMap()
 	       *M_RunId, *World->GetMapName(), *GameMode->GetClass()->GetName(),
 	       *GetNameSafe(GameMode->PlayerControllerClass.Get()), M_RunSeconds);
 }
-
 UNetConnection* URTSNetSmokeSubsystem::GetJoinedClientConnection() const
 {
 	const UWorld* World = GetWorld();
@@ -396,7 +385,6 @@ UNetConnection* URTSNetSmokeSubsystem::GetJoinedClientConnection() const
 	}
 	return nullptr;
 }
-
 void URTSNetSmokeSubsystem::TickHostWaitingForClient()
 {
 	const UNetConnection* Connection = GetJoinedClientConnection();
@@ -420,9 +408,7 @@ void URTSNetSmokeSubsystem::TickHostWaitingForClient()
 	M_StageStartRealSeconds = Start->Origin;
 	TickRunning();
 }
-
 // Client
-
 void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 {
 	using namespace RTSNetSmokePrivate;
@@ -447,6 +433,11 @@ void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 	{
 		return;
 	}
+	if (Start->Resume && Start->Resume->Smoke)
+	{
+		M_ReturnDrive = Start->Resume->Smoke;
+		M_ReturnDrive->RestoreCounters(*this);
+	}
 	UE_LOG(LogRTSNetSmoke, Display,
 	       TEXT("RTS_NET_SMOKE CLIENT_IN_MAP run=%s t=%.3f map=%s begun_play=%d controller=%s seconds=%d"), *M_RunId,
 	       NowSeconds, *World->GetMapName(), World->HasBegunPlay() ? 1 : 0,
@@ -457,7 +448,6 @@ void URTSNetSmokeSubsystem::TickClientWaitingForMap()
 	M_StageStartRealSeconds = Start->Origin;
 	TickRunning();
 }
-
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem_RunClientGateChecks.inl"
 void URTSNetSmokeSubsystem::RunClientDamageAndTimerChecks()
 {
@@ -489,9 +479,7 @@ void URTSNetSmokeSubsystem::RunClientDamageAndTimerChecks()
 		UE_LOG(LogRTSNetSmoke, Warning, TEXT("RTS_NET_SMOKE CHECK VACUOUS %s %s"), *Result.Name, *Result.Details);
 	}
 }
-
 // Both
-
 void URTSNetSmokeSubsystem::TickRunning()
 {
 	using namespace RTSNetSmokePrivate;
@@ -508,7 +496,17 @@ void URTSNetSmokeSubsystem::TickRunning()
 		M_LastDigestRealSeconds = NowSeconds;
 		LogDigest(NowSeconds);
 	}
+	constexpr double PreDropSeconds = 20.;
 	const double RunSeconds = NowSeconds - M_StageStartRealSeconds;
+	if (not bM_IsHost && not bM_PreDrop && RunSeconds >= PreDropSeconds
+		&& FParse::Param(FCommandLine::Get(), TEXT("NetSmokeFirstGuest")))
+	{
+		bM_PreDrop = true;
+		RunClientGateChecks();
+		RunClientDamageAndTimerChecks();
+		UE_LOG(LogRTSNetSmoke, Display, TEXT("RTS_NET_SMOKE LIVE initial pid=%u checks=%d failures=%d digests=%d run=%s"),
+			FPlatformProcess::GetCurrentProcessId(), M_PassedChecks, M_FailedChecks, M_DigestCount, *M_RunId);
+	}
 	if (not bM_IsHost)
 	{
 		if (RunSeconds >= M_RunSeconds)
@@ -519,6 +517,11 @@ void URTSNetSmokeSubsystem::TickRunning()
 	}
 	if (GetJoinedClientConnection() == nullptr)
 	{
+		const auto* Match = FRTSMatchStart::Find(GetWorld());
+		if (Match && Match->Resume && Match->Smoke.Live && RunSeconds + 1.0 < M_RunSeconds)
+		{
+			return;
+		}
 		if (M_ClientGoneRealSeconds <= 0.0)
 		{
 			M_ClientGoneRealSeconds = NowSeconds;
@@ -537,7 +540,6 @@ void URTSNetSmokeSubsystem::TickRunning()
 		Finish(FString());
 	}
 }
-
 int64 URTSNetSmokeSubsystem::GetNetBytes(int32& OutOpenChannels) const
 {
 	OutOpenChannels = 0;
@@ -565,7 +567,6 @@ int64 URTSNetSmokeSubsystem::GetNetBytes(int32& OutOpenChannels) const
 	OutOpenChannels = Connection->OpenChannels.Num();
 	return static_cast<int64>(Connection->InTotalBytes);
 }
-
 void URTSNetSmokeSubsystem::LogDigest(const double NowSeconds)
 {
 	using namespace RTSNetSmoke;
@@ -576,7 +577,6 @@ void URTSNetSmokeSubsystem::LogDigest(const double NowSeconds)
 	}
 	FWorldDigest Digest;
 	ReadWorld(*World, M_SampleDivisor, Digest);
-
 	int32 UnitsWithController = 0;
 	int32 SampledUnits = 0;
 	int32 MovedMapUnits = 0;
@@ -609,7 +609,6 @@ void URTSNetSmokeSubsystem::LogDigest(const double NowSeconds)
 	M_LastUnitsMap = Digest.UnitsPerOrigin[static_cast<int32>(EActorOrigin::MapPlaced)];
 	M_LastUnitsReplicated = Digest.UnitsPerOrigin[static_cast<int32>(EActorOrigin::Replicated)];
 	M_LastUnitsLocal = Digest.UnitsPerOrigin[static_cast<int32>(EActorOrigin::Local)];
-
 	int32 OpenChannels = 0;
 	const int64 NetBytes = GetNetBytes(OpenChannels);
 	const int32 Index = M_DigestCount++;

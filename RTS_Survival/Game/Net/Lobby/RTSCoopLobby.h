@@ -69,7 +69,8 @@ public:
 	void ServerAckSetup(FGuid Match, uint32 Revision, const FRTSLobbyDigest& Hash, bool bAccepted);
 
 	UFUNCTION(Client, Reliable)
-	void ClientTravelGrant(FGuid Match, uint8 AssignedSeat, const FRTSLobbyDigest& Hash, FGuid Grant);
+	void ClientTravelGrant(FGuid Match, uint8 AssignedSeat, const FRTSLobbyDigest& Hash, FGuid Grant,
+		FGuid Reservation, const FRTSLobbyDigest& Credential);
 
 	UFUNCTION(Server, Reliable)
 	void ServerReceipt(FGuid Match, uint32 Revision, FGuid Grant);

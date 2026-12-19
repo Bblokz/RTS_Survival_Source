@@ -1,6 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
 #include "Misc/AutomationTest.h"
+#include "../Orders/RTSOrderSession.h"
+#include "../Players/RTSOwnerWire.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -205,7 +207,7 @@ bool FRTSStartWireTest::RunTest(const FString&)
 	const FString File = FPaths::ProjectDir() / TEXT("Source/Tools/Multiplayer/start_known_bytes.txt");
 	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 16)
 	{
-		AddError(TEXT("Missing protocol 15 vectors"));
+		AddError(TEXT("Missing protocol 16 vectors"));
 		return false;
 	}
 	FRTSStartWire Ready;
@@ -313,6 +315,28 @@ bool FRTSStartInventoryTest::RunTest(const FString&)
 	Pending.Reset();
 	TestTrue(TEXT("cancel startup assets"), Startup->WasCanceled() && not Pending.M_StartupLoad);
 	TestTrue(TEXT("cancel before completion"), Load->WasCanceled() && not Pending.M_Load && not Pending.bComplete);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLiveDirectionsTest, "RTS.Net.Start.LiveDirections",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLiveDirectionsTest::RunTest(const FString&)
+{
+	for (int32 Index = int32(ERTSControl::OrderBind); Index <= int32(ERTSControl::MineView); ++Index)
+	{
+		const auto Kind = ERTSControl(Index);
+		const bool bFromGuest = Kind == ERTSControl::OrderPart || Kind == ERTSControl::ReceiptQuery
+			|| Kind == ERTSControl::OwnerApplied || Kind == ERTSControl::NeedOwnerBaseline;
+		for (const bool bReceiverHost : {false, true})
+		{
+			const int32 Routes = int32(FRTSOrderSession::Handles(Kind, bReceiverHost))
+				+ int32(RTSOwnerWire::Handles(Kind, bReceiverHost))
+				+ int32(FRTSMatchStart::AcceptLiveControl(Kind, true, bReceiverHost));
+			TestEqual(TEXT("One receiver per reliable kind"), Routes, int32(bReceiverHost == bFromGuest));
+			TestFalse(TEXT("Reject unreliable copy"), FRTSMatchStart::AcceptLiveControl(Kind, false, bReceiverHost));
+		}
+	}
 	return true;
 }
 

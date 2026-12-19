@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -38,6 +39,10 @@ AFieldMine::AFieldMine(const FObjectInitializer& ObjectInitializer)
 
 void AFieldMine::ConcealMine()
 {
+	if (FRTSVisionBindings::Enabled(*this))
+	{
+		return;
+	}
 	if (not GetIsValidFieldConstructionMesh())
 	{
 		return;
@@ -51,6 +56,13 @@ void AFieldMine::BeginPlay()
 	Super::BeginPlay();
 
 	BeginPlay_SetupMineMeshCollision();
+	if (FRTSVisionBindings::Matches)
+	{
+		if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
+		{
+			Vision->Track(*this);
+		}
+	}
 	BeginPlay_CacheAnimatedTextSubsystem();
 	BeginPlay_SetupTriggerSphere();
 
@@ -142,6 +154,12 @@ void AFieldMine::BeginPlay_SetupTriggerSphere()
 		return;
 	}
 
+	if (FRTSVisionBindings::Enabled(*this) && FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_TriggerSphere->SetGenerateOverlapEvents(false);
+		M_TriggerSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		return;
+	}
 	FRTS_CollisionSetup::SetupFieldMineTriggerCollision(M_TriggerSphere);
 	M_TriggerSphere->OnComponentBeginOverlap.AddDynamic(this, &AFieldMine::OnMineTriggerOverlap);
 }
@@ -193,6 +211,10 @@ void AFieldMine::TriggerMineForActor(AActor* TriggeringActor)
 	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::MineTrigger, this, GetActorLocation(), 0);
+		if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
+		{
+			Vision->NoteTrigger(false);
+		}
 	}
 	bM_HasTriggered = true;
 	M_TargetActor = TriggeringActor;
@@ -231,6 +253,13 @@ void AFieldMine::HandleMineDetonation()
 	if (FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
+	}
+	if (FRTSVisionBindings::Matches)
+	{
+		if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
+		{
+			Vision->Retire(*this);
+		}
 	}
 	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
@@ -458,6 +487,10 @@ bool AFieldMine::GetIsValidAnimatedTextSubsystem() const
 
 void AFieldMine::NetCopy_Trigger() const
 {
+	if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
+	{
+		Vision->NoteTrigger(true);
+	}
 	PlayTriggerSound();
 }
 

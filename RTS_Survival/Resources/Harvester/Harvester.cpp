@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "AIController.h"
 #include "AITypes.h"
@@ -375,45 +376,7 @@ void UHarvester::OnCargoNotFullAfterHarvesting()
 	HarvestAIExecuteAction(Action);
 }
 
-void UHarvester::SetupPlayerResourceManagerReference(const UWorld* World)
-{
-	// Player controller 0 is the human; an AI harvester has nothing to do with the human's resources.
-	if (not GetIsOwnedByHumanPlayer())
-	{
-		return;
-	}
-	APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
-	if (!IsValid(PlayerController))
-	{
-		return;
-	}
-	const ACPPController* CPPController = Cast<ACPPController>(PlayerController);
-	// The pre-game hangar (ability preview) has no ACPPController and no resources to harvest into.
-	if (!IsValid(CPPController) && FRTS_Statics::GetIsInPreGameHangar(this))
-	{
-		return;
-	}
-	if (!IsValid(CPPController))
-	{
-		RTSFunctionLibrary::ReportNullErrorInitialisation(this,
-		                                                  "PlayerController",
-		                                                  "SetupPlayerResourceManagerReference");
-		return;
-	}
-	// As in GetIsOwnedByHumanPlayer: without an RTS component the harvester counts as the human's.
-	const AActor* Owner = GetOwner();
-	const URTSComponent* OwnerRTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
-	const int32 ResourcePlayer = IsValid(OwnerRTSComponent)
-		                             ? OwnerRTSComponent->GetOwningPlayer()
-		                             : HarvesterAutonomousPrivate::HumanPlayer;
-	M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, ResourcePlayer);
-	if (!IsValid(M_PlayerResourceManager))
-	{
-		RTSFunctionLibrary::ReportNullErrorInitialisation(this,
-		                                                  "PlayerResourceManager",
-		                                                  "SetupPlayerResourceManagerReference");
-	}
-}
+#include "RTS_Survival/Game/Net/Players/RTSOwnerHarvest.inl"
 
 void UHarvester::SetupGameResourceManagerReference(const UWorld* World)
 {
@@ -2300,7 +2263,7 @@ uint8 UHarvester::GetOwningPlayer() const
 	{
 		RTSFunctionLibrary::ReportError("Harvester owner has no RTS component; treated as owned by player 1."
 			"\n Harvester: " + GetName());
-		return HarvesterAutonomousPrivate::HumanPlayer;
+		return FRTSPlayers::HasMatchRoles() ? RTSPlayers::NeutralOwner : HarvesterAutonomousPrivate::HumanPlayer;
 	}
 	return OwnerRTSComponent->GetOwningPlayer();
 }
@@ -2310,8 +2273,8 @@ bool UHarvester::GetIsOwnedByHumanPlayer() const
 	const AActor* Owner = GetOwner();
 	const URTSComponent* OwnerRTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
 	// Quiet: without an RTS component the harvester behaves as before (the human's).
-	return not IsValid(OwnerRTSComponent)
-		|| OwnerRTSComponent->GetOwningPlayer() == HarvesterAutonomousPrivate::HumanPlayer;
+	return IsValid(OwnerRTSComponent) ? FRTSPlayers::IsHumanPlayer(OwnerRTSComponent->GetOwningPlayer())
+		: not FRTSPlayers::HasMatchRoles();
 }
 
 void UHarvester::StartAutonomousHarvest(const ERTSResourceType ResourceType)

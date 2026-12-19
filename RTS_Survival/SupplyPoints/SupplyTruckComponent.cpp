@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SupplyTruckComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -85,7 +87,7 @@ void USupplyTruckComponent::BeginPlay_AddMiniMapIcon()
 void USupplyTruckComponent::AddMiniMapIconIfPlayerTruck()
 {
 	// Custom icons ignore the fog of war, so only the player's own trucks get one.
-	if (not M_MiniMapIconId.IsNone() or GetTruckOwningPlayer() != SupplyPointConstants::PlayerOwner)
+	if (not M_MiniMapIconId.IsNone() or not FRTSPlayerStates::IsLocalPlayer(this, GetTruckOwningPlayer()))
 	{
 		return;
 	}
@@ -338,7 +340,8 @@ void USupplyTruckComponent::UpdateDriveToPoint()
 		SetSupplyTruckState(ESupplyTruckState::DrivingToBase);
 		return;
 	}
-	if (not bIsLeavingBay and M_SupplyPoint->GetOwningPlayer() != GetTruckOwningPlayer())
+	if (not bIsLeavingBay and M_SupplyPoint->GetOwningPlayer() != GetTruckOwningPlayer()
+		&& (not FRTSPlayers::HasMatchRoles() || not FRTSPlayers::AreAllied(M_SupplyPoint->GetOwningPlayer(), GetTruckOwningPlayer())))
 	{
 		ReturnToBase();
 		return;

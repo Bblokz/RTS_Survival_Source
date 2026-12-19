@@ -1,4 +1,5 @@
 ﻿#include "RTS_Statics.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
@@ -274,6 +275,10 @@ URTSGameInstance* FRTS_Statics::GetRTSGameInstance(const UObject* WorldContextOb
 
 ERTSFaction FRTS_Statics::GetPlayerFaction(const UObject* WorldContextObject)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return FRTSPlayerStates::FactionFor(WorldContextObject, FRTSPlayerStates::GetLocalPlayer(WorldContextObject));
+	}
 	URTSGameInstance* GameInstance = GetRTSGameInstance(WorldContextObject);
 	if(not GameInstance)
 	{
@@ -617,63 +622,7 @@ FString FRTS_Statics::Global_GetTrainingOptionString(const FTrainingOption& Trai
 	return "INVALID TRAININGOPTION";
 }
 
-TMap<ERTSResourceType, int32> FRTS_Statics::GetResourceCostsOfTrainingOption(
-	const FTrainingOption& TrainingOption,
-	bool& bIsValidCosts,
-	const UObject* WorldContextObject)
-{
-	bIsValidCosts = true;
-	switch (TrainingOption.UnitType)
-	{
-	case EAllUnitType::UNType_None:
-		{
-			bIsValidCosts = false;
-			return {};
-		}
-	case EAllUnitType::UNType_Squad:
-		{
-			const ESquadSubtype SquadType = static_cast<ESquadSubtype>(TrainingOption.SubtypeValue);
-			return FRTS_Statics::BP_GetSquadDataOfPlayer(1, SquadType, WorldContextObject, bIsValidCosts).Cost.
-				ResourceCosts;
-		}
-	case EAllUnitType::UNType_Harvester:
-		{
-			bIsValidCosts = false;
-			return {};
-		}
-	case EAllUnitType::UNType_Tank:
-		{
-			const ETankSubtype TankType = static_cast<ETankSubtype>(TrainingOption.SubtypeValue);
-			return FRTS_Statics::BP_GetTankDataOfPlayer(1, TankType, WorldContextObject, bIsValidCosts).Cost.
-				ResourceCosts;
-		}
-	case EAllUnitType::UNType_Nomadic:
-		{
-			const ENomadicSubtype NomadicType = static_cast<ENomadicSubtype>(TrainingOption.SubtypeValue);
-			return FRTS_Statics::BP_GetNomadicDataOfPlayer(1, NomadicType, WorldContextObject, bIsValidCosts).Cost.
-				ResourceCosts;
-		}
-	case EAllUnitType::UNType_BuildingExpansion:
-		{
-			const EBuildingExpansionType BxpType = static_cast<EBuildingExpansionType>(TrainingOption.SubtypeValue);
-			return FRTS_Statics::BP_GetPlayerBxpData(BxpType, WorldContextObject, bIsValidCosts).Cost.ResourceCosts;
-		}
-	case EAllUnitType::UNType_Aircraft:
-		{
-			const EAircraftSubtype AircraftType = static_cast<EAircraftSubtype>(TrainingOption.SubtypeValue);
-			return FRTS_Statics::BP_GetAircraftDataOfPlayer(1, AircraftType, WorldContextObject, bIsValidCosts).Cost.
-				ResourceCosts;
-		}
-	case EAllUnitType::UNType_StandaloneTurret:
-		bIsValidCosts = false;
-		return {};
-	}
-	RTSFunctionLibrary::ReportError(
-		"Error resource not found. \n At function GetResourceCostsOfTrainingOption in PlayerResourceManager.cpp."
-		"\n Resource: " + Global_GetResourceTypeAsString(ERTSResourceType::Resource_None));
-	bIsValidCosts = false;
-	return {};
-}
+#include "RTS_Survival/Game/Net/Players/RTSTrainingPrices.inl"
 
 FTankData FRTS_Statics::BP_GetTankDataOfPlayer(const int32 PlayerOwningTank, const ETankSubtype TankSubtype,
                                                const UObject* WorldContextObject, bool& bOutIsValidData)

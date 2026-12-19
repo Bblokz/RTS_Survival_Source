@@ -1,0 +1,74 @@
+import tempfile
+import unittest
+from pathlib import Path
+from compare_net_smoke_live import SCRIPT, compare_live
+
+
+def order(index, name, revision):
+    reason = {'foreign': 3, 'stale': 4}.get(name, 0)
+    status = f'id={index} tick=99 accepted={int(not reason)} reason={reason} rev={0 if reason else revision}'
+    return ([f'LIVE sent name={name} id={index} at=50', 'LIVE effect seat=2 at=100 '+status],
+            ['LIVE receipt at=200 '+status])
+
+
+class LiveTests(unittest.TestCase):
+    def test_orders_and_owner(self):
+        host, guest = ['LIVE research paid=1 private=1'], []
+        for i, name in enumerate(SCRIPT, 1):
+            sent, received = order(i, name, i)
+            host.extend(sent)
+            guest.extend(received)
+        for i in range(1, 14):
+            sample = (f'LIVE frame rev={i} digest=d{i} metal={1000-i*4} jobs={int(i==9)} orders={int(i==4)*2} '
+                      f'pending={int(i==10)} done={int(i>=11)} leaks=0 at=300 matches=1')
+            host.append(sample)
+            guest.append(sample)
+        guest[9:9] = ['LIVE wallet rev=2 checked=3 drift=0'] * 30
+        for case in ('OrdersLive', 'OwnerLive'):
+            compare_live(host, guest, case, None, 'r', False)
+            for pos, original, broken in [(9, 'drift=0', 'drift=1'), (0, 'reason=3', 'reason=0'), (2, 'at=200', 'at=1100000'),
+                                          (3, 'tick=99', 'tick=100'), (-1, 'metal=', 'metal=9'),
+                                          (-1, 'leaks=0', 'leaks=1'), (8, 'accepted=1', 'accepted=0')]:
+                bad = guest.copy()
+                bad[pos] = bad[pos].replace(original, broken)
+                with self.assertRaises(ValueError):
+                    compare_live(host, bad, case, None, 'r', False)
+            for field in ('jobs=1', 'orders=2', 'pending=1', 'done=1'):
+                broken = [[x.replace(field, field[:-1]+'0') for x in side] for side in (host, guest)]
+                with self.assertRaises(ValueError):
+                    compare_live(*broken, case, None, 'r', False)
+
+    def test_cells(self):
+        cells = [f'LIVE cells x=5 y=10 bits=7 sources=3 mine={int(i>=5)} at={i*1000000}' for i in range(13)]
+        host = cells + ['LIVE reveal at=5000000']
+        compare_live(host, cells, 'VisionLive', None, 'r', True)
+        for before, after in [('mine=0', 'mine=1'), ('mine=1', 'mine=0'), ('bits=7', 'bits=5'), ('sources=3', 'sources=2')]:
+            with self.assertRaises(ValueError):
+                compare_live(host, [x.replace(before, after) for x in cells], 'VisionLive', None, 'r', True)
+
+    def test_replacement_and_timeout(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            (folder/'process.txt').write_text('run=x pid=4 utc=1000 replacement=5')
+            first = ['LIVE initial pid=4 run=x failures=0 checks=15 digests=20']
+            host = ['LIVE kill at=1', 'LIVE paused at=10 utc=50001000 sim=1 tick=30 deadline=12000010',
+                    'LIVE continued tick=120 distance=400']
+            timeout = host + ['LIVE takeover tick=31', 'LIVE effect seat=1 accepted=1 tick=32',
+                              'LIVE release tick=30 sim=1 world=1 proof=delegated at=12000020']
+            compare_live(timeout, first, 'ResumeTakeover', folder, 'x', False)
+            with self.assertRaises(ValueError):
+                compare_live(timeout[:-1]+[timeout[-1].replace('12000020','100')], first, 'ResumeTakeover', folder, 'x', False)
+            release = 'LIVE release tick=30 sim=1 world=1 generation=2 complete=1 at=30 target=29 proof='+'a'*64
+            sent, reply = order(1, 'return', 2)
+            guest = first + ['LIVE recovery pid=5 ok=1', release, 'LIVE frame rev=2 at=300'] + reply
+            host += [release] + sent
+            for side, origin in ((host, 'local'), (guest, 'replicated')):
+                side.append('DIGEST t=5')
+                for i in (1, 2):
+                    side.append(f'UNIT t=5 key=N:{i} class=Ger_Vehicle_PanzerII_Luchs_C origin={origin} '
+                                f'owner={i} x=4 y=5 z=6 yaw=0 hp=100 alive=1')
+            compare_live(host, guest, 'ResumeProcess', folder, 'x', False)
+            for before, after in [('pid=5', 'pid=4'), ('complete=1', 'complete=0'), ('proof=a', 'proof=b'),
+                                  ('hp=100', 'hp=101'), ('x=4', 'x=55'), ('ok=1', 'ok=0'), ('at=30 target', 'at=110000 target')]:
+                with self.assertRaises(ValueError):
+                    compare_live(host, [x.replace(before, after) for x in guest], 'ResumeProcess', folder, 'x', False)

@@ -111,6 +111,12 @@ void FRTSLobbySmoke::Discover(URTSLobbyService& Service)
 	if (Service.State() == ERTSLobbyState::Idle && not bM_Started)
 	{
 		bM_Started = true;
+		if (not bM_Host && FParse::Param(FCommandLine::Get(), TEXT("NetSmokeRecover")))
+		{
+			const bool bRecovered = Service.RecoverReturn();
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE recovery ok=%d pid=%u"), int32(bRecovered), FPlatformProcess::GetCurrentProcessId());
+			return;
+		}
 		bM_Host ? Service.Host() : Service.Refresh();
 		return;
 	}

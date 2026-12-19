@@ -191,6 +191,7 @@ public:
 	const TArray<TObjectPtr<UGlobalAbility>>& GetLoadedAbilities() const { return M_GlobalAbilities; }
 
 private:
+	friend struct FRTSOwnerView;
 	// Built expansions that make the abilities recharge faster; the lowest multiplier counts.
 	TArray<FGlobalAbilityCooldownSource> M_CooldownSources;
 

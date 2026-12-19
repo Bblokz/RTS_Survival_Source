@@ -240,7 +240,7 @@ public:
 	void RegisterPlayerFieldDefenseCostMlt(const AActor* Source, const float CostMlt);
 	void UnregisterPlayerFieldDefenseCostMlt(const AActor* Source);
 	// 1 without a discount; otherwise the lowest registered multiplier (discounts do not stack).
-	float GetPlayerFieldDefenseCostMlt() const;
+	float GetPlayerFieldDefenseCostMlt(int32 OwningPlayer = 1) const;
 
 	FAircraftData GetAircraftDataOfPlayer(const EAircraftSubtype AircraftSubtype, const uint8 PlayerOwningAircraft) const;
 	FBxpData GetEnemyBxpData(const EBuildingExpansionType BxpType, ABuildingExpansion* BxpRequesting) const;

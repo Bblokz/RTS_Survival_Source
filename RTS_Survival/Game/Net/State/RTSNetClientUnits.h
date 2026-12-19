@@ -43,6 +43,7 @@ struct FRTSNetClientUnitsStats
  */
 class FRTSNetClientUnits
 {
+	friend struct FRTSResumeStream;
 public:
 	/**
 	 * @brief The host's wire values, as they arrived with the channel actor.

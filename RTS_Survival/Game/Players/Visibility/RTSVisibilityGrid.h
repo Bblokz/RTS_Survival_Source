@@ -54,6 +54,7 @@ struct FRTSVisibilityGrid
 	int32 GetCellsPerSide() const { return M_CellsPerSide; }
 
 private:
+	friend struct FRTSVisionBindings;
 	TArray<uint8> M_Cells;
 	// Corner of the map with the lowest X and Y.
 	FVector2D M_MinCorner = FVector2D::ZeroVector;

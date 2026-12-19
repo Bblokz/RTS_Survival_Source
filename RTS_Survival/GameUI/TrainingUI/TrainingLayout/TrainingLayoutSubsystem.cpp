@@ -1,6 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "TrainingLayoutSubsystem.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerLoadout.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
@@ -47,6 +50,18 @@ UTrainingLayoutSubsystem* UTrainingLayoutSubsystem::Get(const UObject* WorldCont
 		return nullptr;
 	}
 	return World->GetSubsystem<UTrainingLayoutSubsystem>();
+}
+
+bool UTrainingLayoutSubsystem::BuildForSeat(const uint8 Owner, const ENomadicSubtype Building,
+	TArray<FTrainingSubSectionState>& Output)
+{
+	if (not FRTSPlayers::IsHumanPlayer(Owner))
+	{
+		return false;
+	}
+	TGuardValue<int32> Scope(M_LayoutOwner, Owner);
+	return Building == ENomadicSubtype::Nomadic_None ? BuildFieldDefenseSubSectionsOfHeadquarters(Output)
+		: BuildSubSectionsForBuilding(Building, Output);
 }
 
 bool UTrainingLayoutSubsystem::BuildSubSectionsForBuilding(
@@ -97,7 +112,8 @@ const FTrainingLayoutBuilding* UTrainingLayoutSubsystem::FindPlayerBuildingLayou
 		return nullptr;
 	}
 	const FTrainingLayoutBuilding* BuildingLayout = TrainingLayout->FindBuildingLayout(
-		FRTS_Statics::GetPlayerFaction(this), Building);
+		M_LayoutOwner == INDEX_NONE ? FRTS_Statics::GetPlayerFaction(this)
+			: FRTSPlayerStates::FactionFor(this, M_LayoutOwner), Building);
 	if (not BuildingLayout || BuildingLayout->SubSections.IsEmpty())
 	{
 		return nullptr;
@@ -220,6 +236,12 @@ bool UTrainingLayoutSubsystem::GetIsOptionUnlocked(const FTrainingOption& Option
 		return true;
 	}
 	const UTrainingLayoutDataAsset* TrainingLayout = GetTrainingLayout();
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* Loadout = FRTSOwnerLoadout::Find(this,
+			M_LayoutOwner == INDEX_NONE ? FRTSPlayerStates::GetLocalPlayer(this) : M_LayoutOwner);
+		return Loadout && (Loadout->Support == Option || Loadout->Armour == Option);
+	}
 	if (not TrainingLayout || TrainingLayout->bUnlockAllUnitsImmediately)
 	{
 		return true;

@@ -120,8 +120,13 @@ UCLASS(NotBlueprintable, NotPlaceable)
 class ARTSNetStateChannel : public AInfo, public IRTSNetMoveBatchSink
 {
 	GENERATED_BODY()
+	friend struct FRTSResumeSession;
+	friend struct FRTSResumeStream;
 
 public:
+	// Test choreography only. A guest still submits through S4 for validation and execution.
+	UFUNCTION(Client, Reliable)
+	void ClientSmokeIntent(const TArray<uint8>& Payload);
 	ARTSNetStateChannel();
 
 	virtual void BeginPlay() override;
@@ -206,6 +211,8 @@ public:
 	void ClientFightPoseCheck(uint64 SoldierKey, uint32 DueMs, uint8 SampleId);
 	void ClientFightPoseCheck_Implementation(uint64 SoldierKey, uint32 DueMs, uint8 SampleId);
 
+	FRTSNetAddress OrderAddress(const AActor& Actor) const;
+	AActor* OrderActor(FRTSNetAddress Address) const;
 	FRTSNetAddress EventAddress(const AActor& Actor) const;
 	/**
 	 * @brief Capture the address before a roster change can give the slot to someone else.
@@ -300,7 +307,8 @@ private:
 	void AfterClientAnimation(UWorld* World, ELevelTick TickType, float DeltaSeconds);
 	FDelegateHandle M_AfterAnimation;
 	void ResolveDepartedRuntime(const FRTSNetEvent& Event, FRTSNetEventTarget& Target) const;
-	FRTSNetEventTarget ResolveEvent(const FRTSNetEvent& Event) const;
+	FRTSNetEventTarget ResolveEvent(const FRTSNetEvent& Event, bool bLiveOnly = false) const;
+	bool ReturnBlocked() const;
 	void PlayEvent(const FRTSNetEvent& Event, AActor* Target, float Late, bool bEndOnly);
 	AActor* ResolveSoldier(const FRTSNetEvent& Event, bool& bExpected, const struct FRTSNetDeathLedger* Ledger) const;
 	FRTSNetEventSender M_EventSender;

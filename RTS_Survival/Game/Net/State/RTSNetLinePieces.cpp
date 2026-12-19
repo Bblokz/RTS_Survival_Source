@@ -1,10 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetLinePieces.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderLines.h"
 
 namespace RTSNetLinePiecesPrivate
 {
-	constexpr int32 LargestOffsetCm = 32767;
+	constexpr int32 LargestOffsetCm = MAX_int32;
 	constexpr double YawStepsPerDegree = 65536.0 / 360.0;
 
 	void AppendUint16(TArray<uint8>& InOutBytes, const uint16 Value)
@@ -61,7 +62,12 @@ void FRTSNetLinePieceWire::Write(const TArray<FRTSNetLinePiece>& Pieces, const u
 {
 	using namespace RTSNetLinePiecesPrivate;
 	OutBytes.Reset();
-	const int32 NumPieces = FMath::Min(Pieces.Num(), MaxPieces);
+	if (FRTSOrderLines::NeedsParts(Pieces))
+	{
+		FRTSOrderLines::Store(Pieces, Header, OutBytes);
+		return;
+	}
+	const int32 NumPieces = Pieces.Num();
 	OutBytes.Reserve(HeaderBytes + NumPieces * BytesPerPiece);
 	OutBytes.Add(static_cast<uint8>(NumPieces));
 	OutBytes.Add(Header);
@@ -87,6 +93,10 @@ bool FRTSNetLinePieceWire::TryRead(const uint8* Bytes, const int32 NumBytes, TAr
 	using namespace RTSNetLinePiecesPrivate;
 	OutPieces.Reset();
 	OutHeader = 0;
+	if (Bytes && NumBytes >= HeaderBytes && Bytes[0] == FRTSOrderLines::Extended)
+	{
+		return FRTSOrderLines::Load(Bytes, NumBytes, OutPieces, OutHeader);
+	}
 	if (Bytes == nullptr || NumBytes < HeaderBytes || Bytes[0] > MaxPieces
 		|| NumBytes != HeaderBytes + Bytes[0] * BytesPerPiece)
 	{

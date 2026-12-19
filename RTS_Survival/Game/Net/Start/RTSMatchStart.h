@@ -1,6 +1,8 @@
 #pragma once
 
 #include "RTS_Survival/Game/Players/RTSSlotSession.h"
+#include "../Vision/RTSVisionBindings.h"
+#include "../Resume/RTSResumeSession.h"
 #include "Containers/Ticker.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/EngineTypes.h"
@@ -17,6 +19,12 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<ARTSMatchLink> Link;
 	TWeakObjectPtr<ARTSNetStateChannel> Channel;
+	TSharedPtr<struct FRTSOrderSession> Orders;
+	TSharedPtr<struct FRTSOwnerSession> Owner;
+	TUniquePtr<FRTSVisionBindings> Vision;
+	friend struct FRTSResumeSession;
+	TSharedPtr<FRTSResumeSession> Resume;
+	void CloseOrderEndpoint();
 	TArray<TFunction<void()>> Deferred;
 	FRTSStartBarrier Barrier;
 	FRTSSlotSession Slots;
@@ -40,7 +48,8 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	void Fail(const FRTSStartFailure& Reason, bool bNotify = true);
 	static bool AcceptLiveControl(const ERTSControl Kind, const bool bReliable, const bool bIsHost)
 	{
-		return not bIsHost && not bReliable && Kind == ERTSControl::Anchor;
+		return (not bIsHost && not bReliable && Kind == ERTSControl::Anchor)
+			|| FRTSVisionBindings::Accept(Kind, bReliable, bIsHost);
 	}
 	bool Failed() const { return M_Failure.Failed(); }
 	int64 HostTime() const { return bHost || Barrier.Proposal.Attempt ? RTSStart::Now() + M_Offset : -1; }
@@ -85,10 +94,16 @@ private:
 	bool Pump(float);
 	void Advance(UWorld& InWorld, int64 Now);
 	void SendGuestPresentation();
+	bool UsesOwnerSession() const;
+	bool InstallSessions(UWorld& InWorld);
+	void ShutdownSessions();
+	void PumpOrders();
+	bool LiveKind(ERTSControl Kind, bool bReliable) const;
+	void DispatchLive(ERTSControl Kind, FRTSStartWire& Body, bool bReliable, int64 Now);
 	void Release(UWorld& InWorld);
 	void RestoreStartup();
 	void Send(ERTSControl Kind, const FRTSStartWire& Body, bool bReliable = true);
-	bool Transmit(const FRTSControlPacket& Packet, bool bReliable);
+	bool Transmit(const FRTSControlPacket& Packet, bool bReliable, bool bBulk = false);
 	void Flush();
 	void Prepare();
 	void Probe(int64 Now);

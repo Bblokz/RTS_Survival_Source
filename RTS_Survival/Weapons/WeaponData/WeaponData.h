@@ -791,7 +791,6 @@ protected:
 	// uses it as the heartbeat that the weapon is still engaging.
 	virtual void OnFireRequested() {}
 
-
 	// The explicit aim point for this shot.
 	FVector ExplicitAimPoint = FVector::ZeroVector;
 
@@ -1060,6 +1059,7 @@ private:
 	// The current magazine capacity of the weapon orignally set to the max capacity in the weapon data.
 	UPROPERTY()
 	int32 M_CurrentMagCapacity = 0;
+	friend struct FRTSOwnerView;
 
 	UPROPERTY()
 	bool bM_IsOnCooldown = false;

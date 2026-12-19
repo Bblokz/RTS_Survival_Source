@@ -2,6 +2,9 @@
 
 
 #include "W_HealthBar.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Animation/WidgetAnimation.h"
 #include "Components/Image.h"
@@ -256,7 +259,10 @@ void UW_HealthBar::NativeOnInitialized()
 
 void UW_HealthBar::AdjustCustomizationForPlayer(const int8 OwningPlayer)
 {
-	if (OwningPlayer != 1 && M_CustomizationSettings.bUseEnemyColorIfEnemy)
+	const auto* Slots = FRTSPlayers::HasMatchRoles() ? URTSPlayerStatesSubsystem::Match(GetWorld()) : nullptr;
+	const bool bHostile = Slots ? FRTSPlayers::AreHostile(Slots->Viewer(), OwningPlayer)
+		: OwningPlayer != RTSPlayers::HumanPlayer;
+	if (bHostile && M_CustomizationSettings.bUseEnemyColorIfEnemy)
 	{
 		M_CustomizationSettings.bUseGreenRedGradient = false;
 		M_CustomHealthBarColor = M_CustomizationSettings.EnemyColor;

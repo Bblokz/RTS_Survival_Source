@@ -86,6 +86,10 @@ public:
      * Removes the component from the Fog of War manager's lists and stops any pending timers.
      */
     void StopFowParticipation();
+	bool Retired() const
+	{
+		return bM_Retired;
+	}
     void StopForRetirement()
     {
         bM_Retired = true;
@@ -109,14 +113,15 @@ public:
 	/**
 	 * @brief Names the player that sees through this component, for owners without an RTS component (a flare, a
 	 * vision bubble). It then no longer follows the owning actor.
-	 * @param Player Owner index 1..MaxPlayers; any other value leaves the choice to the behaviour, see GetVisionOwner.
+	 * @param Player Owner index 1..MaxPlayers; an invalid owner suppresses match vision. See GetVisionOwner.
 	 */
 	void SetVisionOwner(const int32 Player);
+	void SetMatchVisionOwner(int32 Player);
 
 	/**
 	 * @return Owner index of the player that sees through this component: the player that owns the owning actor
 	 * as it was when the component joined the fog or last changed owner. When no player owns it (no RTS component,
-	 * neutral or unset owner) the behaviour decides: an active component belongs to player 1, every other one to
+	 * neutral or unset owner) a match returns INDEX_NONE. Outside a match the behaviour decides: an active component belongs to player 1, every other one to
 	 * the first AI player.
 	 */
 	int32 GetVisionOwner() const;
@@ -202,7 +207,7 @@ private:
 	bool bM_StartNowHiddenRequested = false;
 
 	// Player that owns the owning actor, read when the component joins the fog and on every owner change.
-	// INDEX_NONE while no player owns it; GetVisionOwner then goes by the behaviour.
+	// INDEX_NONE while no player owns it. Only legacy fog falls back to the behaviour.
 	int32 M_VisionOwner = INDEX_NONE;
 
 	// SetVisionOwner chose the player; the owning actor is no longer asked.

@@ -2,6 +2,7 @@
 
 
 #include "SelectableActorObjectsMaster.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Kismet/GameplayStatics.h"
@@ -226,10 +227,10 @@ void ASelectableActorObjectsMaster::PostInitComp_InitFowBehaviour(URTSComponent*
 	if (IsValid(FowComponent))
 	{
 		FowComponent->RegisterComponent();
-		// If the owning player is 1 then the unit is active in fow otherwise it is passive.
-		// the unit either has a vision bubble or is hidden/shown depending on their fow position.
+		// Human units contribute to allied fog.
+		// The unit either has a vision bubble or is hidden/shown depending on their fow position.
 		// All selectable actors generate vision either AI- or Player-owned.
-		const EFowBehaviour FowBehaviour = MyRTSComponent->GetOwningPlayer() == 1
+		const EFowBehaviour FowBehaviour = FRTSPlayers::IsHumanPlayer(MyRTSComponent->GetOwningPlayer())
 			                                   ? EFowBehaviour::Fow_Active
 			                                   : EFowBehaviour::Fow_PassiveEnemyVision;
 		// Start Immediately as unlike pawns these units are not trained

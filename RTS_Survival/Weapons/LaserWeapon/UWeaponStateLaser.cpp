@@ -1,5 +1,7 @@
 ﻿#include "UWeaponStateLaser.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
+#include "Misc/App.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 
 #include "NiagaraComponent.h"
@@ -46,6 +48,10 @@ void UWeaponStateLaser::InitLaserWeapon(
 	// Make sure that the cooldown between shots is adjusted to only start after the beam has finished.
 	WeaponData.BaseCooldown += LaserWeaponSettings.BeamTime;
 	M_LaserWeaponSettings = LaserWeaponSettings;
+	if (FRTSStartGate::Matches && not FApp::CanEverRender() && FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		return;
+	}
 	SetupLaserBeam();
 	InitLaserBeamParameters();
 }
@@ -161,7 +167,12 @@ void UWeaponStateLaser::InitLaserBeamParameters() const
 
 bool UWeaponStateLaser::EnsureLaserBeamSystemIsValid() const
 {
-	if (!IsValid(M_LaserBeamSystem))
+	// NullRHI cannot create Niagara components. Trace scheduling and damage remain authoritative.
+	if (FRTSStartGate::Matches && not FApp::CanEverRender() && FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		return false;
+	}
+	if (not IsValid(M_LaserBeamSystem))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("No laser beam system was set up for the laser weapon!"));
 		return false;

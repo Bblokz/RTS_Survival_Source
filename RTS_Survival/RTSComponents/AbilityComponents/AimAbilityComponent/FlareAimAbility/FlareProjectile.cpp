@@ -396,6 +396,7 @@ void AFlareProjectile::StartFowVision()
 		                                   ? EFowBehaviour::Fow_Active
 		                                   : EFowBehaviour::Fow_PassiveEnemyVision;
 	M_FowComponent->SetVisionRadius(M_Settings.VisionRadius);
+	M_FowComponent->SetMatchVisionOwner(M_OwningPlayer);
 	M_FowComponent->StartFow(FowBehaviour, true);
 }
 

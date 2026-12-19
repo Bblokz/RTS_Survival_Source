@@ -10,7 +10,7 @@ bool ACPPController::SetupPlayerHQReference()
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(EachActor))
 		{
-			if (FRTSNetRole::GetIsLingeringDeadPawn(NomadicVehicle))
+			if (FRTSNetRole::GetIsLingeringDeadPawn(NomadicVehicle) || (FRTSPlayers::HasMatchRoles() && not FRTSPlayerStates::IsLocalPlayer(this, FRTSPlayers::GetOwningPlayerOfActor(NomadicVehicle))))
 			{
 				continue;
 			}

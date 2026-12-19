@@ -934,7 +934,7 @@ void UGameUnitManager::RequestStrategicAIRequests(
 {
 	if (M_AsyncTargetProcessor)
 	{
-		M_AsyncTargetProcessor->AddStrategicAIRequest(RequestBatch, MoveTemp(Callback));
+		M_AsyncTargetProcessor->AddStrategicAIRequest(RequestBatch, FRTSStartGate::Matches ? RTSResumeJobs::Guard(*this, MoveTemp(Callback)) : MoveTemp(Callback));
 		return;
 	}
 

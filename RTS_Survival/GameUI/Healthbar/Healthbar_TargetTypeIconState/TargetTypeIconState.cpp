@@ -1,4 +1,7 @@
 ﻿#include "TargetTypeIconState.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Components/Image.h"
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarIcons/HealthBarIcons.h"
@@ -23,7 +26,15 @@ void FTargetTypeIconState::SetNewTargetTypeIcon(const int8 OwningPlayer, const E
 		return;
 	}
 
-	TargetTypeIconImage->SetBrushFromTexture(OwningPlayer == 1
+	const auto* Slots = FRTSPlayers::HasMatchRoles() && IsValid(ActorContext)
+		? URTSPlayerStatesSubsystem::Match(ActorContext->GetWorld()) : nullptr;
+	if (Slots)
+	{
+		TargetTypeIconImage->SetColorAndOpacity(Slots->Icon(OwningPlayer));
+	}
+	const bool bFriendly = Slots ? not FRTSPlayers::AreHostile(Slots->Viewer(), OwningPlayer)
+		: OwningPlayer == RTSPlayers::HumanPlayer;
+	TargetTypeIconImage->SetBrushFromTexture(bFriendly
 		                                         ? TypeToBrush[NewTargetTypeIcon].PlayerBrush
 		                                         : TypeToBrush[NewTargetTypeIcon].EnemyBrush);
 }

@@ -344,11 +344,12 @@ bool ASupplyPoint::FindPlayersInCaptureRadius(uint8& OutSinglePlayerPresent) con
 		{
 			continue;
 		}
-		if (OutSinglePlayerPresent != SupplyPointConstants::NeutralOwner and OutSinglePlayerPresent != UnitOwner)
+		if (OutSinglePlayerPresent != SupplyPointConstants::NeutralOwner and OutSinglePlayerPresent != UnitOwner && (not FRTSPlayers::HasMatchRoles() || not FRTSPlayers::AreAllied(OutSinglePlayerPresent, UnitOwner)))
 		{
 			return true;
 		}
-		OutSinglePlayerPresent = UnitOwner;
+		OutSinglePlayerPresent = FRTSPlayers::HasMatchRoles() && FRTSPlayers::AreAllied(M_CaptureState.ProgressPlayer, UnitOwner)
+			? M_CaptureState.ProgressPlayer : (OutSinglePlayerPresent ? FMath::Min(OutSinglePlayerPresent, UnitOwner) : UnitOwner);
 	}
 	return false;
 }
@@ -618,7 +619,8 @@ bool ASupplyPoint::OnSupplyTruckParked(USupplyTruckComponent* SupplyTruck)
 		return false;
 	}
 	const bool bIsHeldByTruckOwner = M_CaptureState.OwningPlayer != SupplyPointConstants::NeutralOwner
-		and M_CaptureState.OwningPlayer == SupplyTruck->GetTruckOwningPlayer();
+		and (M_CaptureState.OwningPlayer == SupplyTruck->GetTruckOwningPlayer()
+			|| (FRTSPlayers::HasMatchRoles() && FRTSPlayers::AreAllied(M_CaptureState.OwningPlayer, SupplyTruck->GetTruckOwningPlayer())));
 	const bool bBayIsTaken = M_ParkedTruck.IsValid() and M_ParkedTruck.Get() != SupplyTruck;
 	if (not bIsHeldByTruckOwner or bBayIsTaken or M_SupplyPointState == ESupplyPointState::Inactive)
 	{
@@ -691,30 +693,7 @@ void ASupplyPoint::StartLoadingTruck()
 		}
 	}), Duration, false);
 }
-void ASupplyPoint::OnTruckLoadingFinished()
-{
-	StopProgressBar();
-	if (RTSWorldEvent::IsHost(GetWorld()))
-	{
-		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 3);
-	}
-	BP_OnTruckLoadingFinished(true);
-	OnTruckLoadingFinishedNative.Broadcast(true);
-	USupplyTruckComponent* LoadedTruck = M_ParkedTruck.Get();
-	M_ParkedTruck.Reset();
-	if (SupplyPointSettings.bRepeatSupplyRuns)
-	{
-		StartPreparingSupplies();
-	}
-	else
-	{
-		SetSupplyPointState(ESupplyPointState::Inactive);
-	}
-	if (IsValid(LoadedTruck))
-	{
-		LoadedTruck->OnLoadingFinished(SupplyPointSettings.SuppliesPerTrip);
-	}
-}
+#include "RTS_Survival/Game/Net/Players/RTSTeamSupply.inl"
 void ASupplyPoint::StopSupplyCycle()
 {
 	if (UWorld* World = GetWorld())

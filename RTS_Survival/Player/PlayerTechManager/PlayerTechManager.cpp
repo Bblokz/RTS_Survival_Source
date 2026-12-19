@@ -1,6 +1,12 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
 
 #include "Engine/AssetManager.h"
@@ -69,6 +75,10 @@ void UPlayerTechManager::RegisterResearchTechnologyAbilityComp(
 
 void UPlayerTechManager::OnTechResearched(ETechnology Tech)
 {
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		return;
+	}
 	if (GetIsTechnologyResearchedOrPending(Tech))
 	{
 		return;
@@ -167,6 +177,13 @@ float UPlayerTechManager::GetRemainingResearchTime(const ETechnology Tech) const
 
 UPlayerResourceManager* UPlayerTechManager::GetOwnerResourceManager() const
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (const auto* const Seat = Cast<ARTSSeatAuthority>(GetOwner()))
+		{
+			return Seat->Resources.Get();
+		}
+	}
 	const ACPPController* OwnerController = Cast<ACPPController>(GetOwner());
 	if (not IsValid(OwnerController))
 	{
@@ -225,6 +242,13 @@ void UPlayerTechManager::OnResearchTimerStep(const ETechnology Tech)
 	M_ResearchesInProgress.Remove(Tech);
 
 	OnTechResearched(Tech);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (auto* Smoke = FRTSOwnerSmoke::Get(this))
+		{
+			++(FRTSControllerBinding::ReadOnly(this) ? Smoke->GuestSimulation : Smoke->ResearchCompletions);
+		}
+	}
 	M_OnResearchCompleted.Broadcast(Tech);
 }
 
@@ -471,6 +495,8 @@ void UPlayerTechManager::ApplyTechnologyToCurrentUnits(UTechnologyEffect* TechEf
 		return;
 	}
 
+	const uint8 TechOwner = FRTSPlayers::HasMatchRoles() && Cast<ARTSSeatAuthority>(GetOwner())
+		? FRTSMatchSlots::Guest : PlayerTechOwnerIndex;
 	UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(GameUnitManager))
 	{
@@ -480,30 +506,30 @@ void UPlayerTechManager::ApplyTechnologyToCurrentUnits(UTechnologyEffect* TechEf
 	const TArray<ETankSubtype> TankSubtypes = TechEffect->GetTanksToApplyTo();
 	if (not TankSubtypes.IsEmpty())
 	{
-		GameUnitManager->ApplyTechToTanksOfPlayer(TechEffect, TankSubtypes, PlayerTechOwnerIndex);
+		GameUnitManager->ApplyTechToTanksOfPlayer(TechEffect, TankSubtypes, TechOwner);
 	}
 
 	const TArray<ENomadicSubtype> NomadicSubtypes = TechEffect->GetNomadicsToApplyTo();
 	if (not NomadicSubtypes.IsEmpty())
 	{
-		GameUnitManager->ApplyTechToNomadicsOfPlayer(TechEffect, NomadicSubtypes, PlayerTechOwnerIndex);
+		GameUnitManager->ApplyTechToNomadicsOfPlayer(TechEffect, NomadicSubtypes, TechOwner);
 	}
 
 	const TArray<ESquadSubtype> SquadSubtypes = TechEffect->GetSquadsToApplyTo();
 	if (not SquadSubtypes.IsEmpty())
 	{
-		GameUnitManager->ApplyTechToSquadsOfPlayer(TechEffect, SquadSubtypes, PlayerTechOwnerIndex);
+		GameUnitManager->ApplyTechToSquadsOfPlayer(TechEffect, SquadSubtypes, TechOwner);
 	}
 
 	const TArray<EBuildingExpansionType> BxpSubtypes = TechEffect->GetBuildingExpansionsToApplyTo();
 	if (not BxpSubtypes.IsEmpty())
 	{
-		GameUnitManager->ApplyTechToBuildingExpansionsOfPlayer(TechEffect, BxpSubtypes, PlayerTechOwnerIndex);
+		GameUnitManager->ApplyTechToBuildingExpansionsOfPlayer(TechEffect, BxpSubtypes, TechOwner);
 	}
 
 	const TArray<EAircraftSubtype> AircraftSubtypes = TechEffect->GetAircraftToApplyTo();
 	if (not AircraftSubtypes.IsEmpty())
 	{
-		GameUnitManager->ApplyTechToAircraftOfPlayer(TechEffect, AircraftSubtypes, PlayerTechOwnerIndex);
+		GameUnitManager->ApplyTechToAircraftOfPlayer(TechEffect, AircraftSubtypes, TechOwner);
 	}
 }

@@ -183,7 +183,6 @@ void ABuildingExpansion::StartExpansionConstructionAtLocation(
 	StartConstructionAnimation(M_BuildingTime);
 	BP_OnStartBxpConstruction();
 }
-
 void ABuildingExpansion::StartPaidExpansionConstructionAtLocation(
 	const FVector& Location,
 	const FRotator& Rotation,
@@ -200,10 +199,10 @@ void ABuildingExpansion::StartPaidExpansionConstructionAtLocation(
 		StartExpansionConstructionAtLocation(Location, Rotation, AttachedToSocketName);
 		return;
 	}
-	const FBxpData BxpData = URTSBlueprintFunctionLibrary::BP_GetPlayerBxpData(M_BuildingExpansionType, this);
+	const FBxpData BxpData = FRTSPlayers::HasMatchRoles() ? GetBxpData(M_BuildingExpansionType, this)
+		: URTSBlueprintFunctionLibrary::BP_GetPlayerBxpData(M_BuildingExpansionType, this);
 	M_PaidConstruction.Start(BxpData.Cost.ResourceCosts, M_BuildingTime, ResourceManager);
 	PlaceForConstruction(Location, Rotation, AttachedToSocketName);
-
 	if (GetUsesDeployAnimation())
 	{
 		// Plays toward built but holds at the paid progress (0 until the first second is paid).
@@ -1153,12 +1152,10 @@ void ABuildingExpansion::NoQueue_ExecuteSetResourceConversionEnabled(const bool 
 
 	ResourceConverter->SetResourceConversionEnabled(bEnabled);
 }
-
 void ABuildingExpansion::OnVerticalDestructionComplete()
 {
 	BP_OnVerticalDestructionComplete();
 }
-
 FBxpData ABuildingExpansion::GetBxpData(const EBuildingExpansionType BxpSubType, ABuildingExpansion* BxpRequesting) const
 {
 	FBxpData BxpData;
@@ -1168,6 +1165,10 @@ FBxpData ABuildingExpansion::GetBxpData(const EBuildingExpansionType BxpSubType,
 	}
 	if (ACPPGameState* RTSGameState = FRTS_Statics::GetGameState(this))
 	{
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			return RTSGameState->GetBxpDataOfPlayer(RTSComponent->GetOwningPlayer(), BxpSubType, BxpRequesting);
+		}
 		const bool bOwnedByPlayer = FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer());
 		BxpData = bOwnedByPlayer
 			          ? RTSGameState->GetPlayerBxpData(BxpSubType, BxpRequesting)
@@ -1175,7 +1176,6 @@ FBxpData ABuildingExpansion::GetBxpData(const EBuildingExpansionType BxpSubType,
 	}
 	return BxpData;
 }
-
 bool ABuildingExpansion::GetHasValidEnergyComponent() const
 {
 	if (IsValid(M_BuildingExpansionEnergyComponent))

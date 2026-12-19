@@ -25,6 +25,7 @@ namespace RTSNetWorldRecordsPrivate
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::DeathExpected)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::ObjectState)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::PoolSlot)
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::MissionState)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::RuntimeActor);
 	}
 
@@ -244,7 +245,7 @@ namespace RTSNetWorldRecordsPrivate
 		{
 			return ReadObject(Bytes, NumBytes, InOutOffset, OutRecord);
 		}
-		if (OutRecord.Kind == ERTSNetWorldRecordKind::RuntimeActor)
+		if (OutRecord.Kind == ERTSNetWorldRecordKind::RuntimeActor || OutRecord.Kind == ERTSNetWorldRecordKind::MissionState)
 		{
 			return TryReadBody(Bytes, NumBytes, InOutOffset, OutRecord.Body);
 		}

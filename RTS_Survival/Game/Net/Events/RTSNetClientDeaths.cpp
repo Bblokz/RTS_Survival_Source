@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
@@ -249,6 +250,10 @@ bool FRTSNetDeathLedger::Retain(AActor& Actor, const FRTSNetAddress Address, con
 	{
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_HOLD key=%llu actor=%u hidden=%d"), Address.Key(), Actor.GetUniqueID(), Actor.IsHidden() ? 1 : 0);
 	}
+	if (auto* Vision = FRTSVisionBindings::Find(Actor.GetWorld()))
+	{
+		Vision->Retire(Actor);
+	}
 	Departed.Add(FRTSNetDeparture{Address, Since, Until, &Actor});
 	return true;
 }
@@ -275,6 +280,10 @@ void FRTSNetDeathLedger::Begin(AActor& Actor, const FRTSNetAddress Address)
 	if (FRTSNetSmokeFight::Enabled())
 	{
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_DEATH_BEGIN key=%llu actor=%u hidden=%d"), Address.Key(), Actor.GetUniqueID(), Actor.IsHidden() ? 1 : 0);
+	}
+	if (auto* Vision = FRTSVisionBindings::Find(Actor.GetWorld()))
+	{
+		Vision->Retire(Actor);
 	}
 	Playing.Add(FObjectKey(&Actor), Address.Kind);
 	if (Address.Kind == ERTSNetAddressKind::Pawn && not Actor.IsA<AAircraftMaster>())

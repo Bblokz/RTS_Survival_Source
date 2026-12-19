@@ -1,6 +1,10 @@
 ﻿// UTechItem.cpp
 
 #include "TechItem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 
 #include "Components/ProgressBar.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
@@ -62,7 +66,17 @@ UTechItem::UTechItem(const FObjectInitializer& ObjectInitializer)
 void UTechItem::NativeConstruct()
 {
 	Super::NativeConstruct();
-
+	if (auto* View = FRTSOwnerView::Guest(this))
+	{
+		View->DisplayUpdated.RemoveAll(this);
+		View->DisplayUpdated.AddUObject(this, &UTechItem::RefreshOwnerResearch);
+		if (auto* Smoke = FRTSOwnerSmoke::Get(this))
+		{
+			Smoke->DisplayListeners.Remove(this);
+		}
+		RefreshOwnerResearch();
+		return;
+	}
 
 	if (IsValid(TechProgressBar))
 	{
@@ -133,6 +147,10 @@ bool UTechItem::GetIsValidPlayerTechManager()
 	if (UPlayerTechManager* NewTechManager = FRTS_Statics::GetPlayerTechManager(this))
 	{
 		M_PlayerTechManager = NewTechManager;
+		if (FRTSOwnerView::Guest(this))
+		{
+			return true;
+		}
 		// The tech manager owns the research timer; this item only shows its progress and its result.
 		NewTechManager->OnResearchProgress().AddUObject(this, &UTechItem::UpdateResearchProgress);
 		NewTechManager->OnResearchCompleted().AddUObject(this, &UTechItem::OnResearchCompleted);
@@ -154,6 +172,11 @@ void UTechItem::OnClickedTech()
 		return;
 	}
 
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		TechItemPlayerCommands::SubmitStartResearch(*M_PlayerTechManager, Technology, {}, 0);
+		return;
+	}
 	// Check if this tech has already been researched
 	if (M_PlayerTechManager->HasTechResearched(Technology))
 	{
@@ -189,13 +212,54 @@ void UTechItem::OnClickedTech()
 		if (TechItemPlayerCommands::SubmitStartResearch(
 			*M_PlayerTechManager, Technology, TechCost.M_ResourceCostsMap, TechCost.M_TechTime))
 		{
-			StartResearch();
+			if (not FRTSOwnerView::Guest(this))
+			{
+				StartResearch();
+			}
 		}
 		else if constexpr (DeveloperSettings::Debugging::GTechTree_Compile_DebugSymbols)
 		{
 			RTSFunctionLibrary::PrintString("Not enough resources to research " + UEnum::GetValueAsString(Technology),
 			                                FColor::Red);
 		}
+	}
+}
+
+void UTechItem::NativeDestruct()
+{
+	if (auto* View = FRTSOwnerView::Guest(this))
+	{
+		View->DisplayUpdated.RemoveAll(this);
+	}
+	Super::NativeDestruct();
+}
+
+void UTechItem::RefreshOwnerResearch()
+{
+	if (auto* Smoke = FRTSOwnerSmoke::Get(this))
+	{
+		bool bDuplicate = false;
+		Smoke->DisplayListeners.Add(this, &bDuplicate);
+		Smoke->bExtraListener |= bDuplicate;
+	}
+	if (not GetIsValidPlayerTechManager())
+	{
+		return;
+	}
+	const bool bComplete = M_PlayerTechManager->HasTechResearched(Technology);
+	const bool bPending = M_PlayerTechManager->GetIsResearchInProgress(Technology);
+	const bool bUpdate = bM_HasBeenResearched != bComplete;
+	bM_HasBeenResearched = bComplete;
+	bM_IsResearchInProgress = bPending;
+	M_TechnologyInResearch = bPending ? Technology : ETechnology::Tech_NONE;
+	if (IsValid(TechProgressBar))
+	{
+		TechProgressBar->SetVisibility(bPending ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+		TechProgressBar->SetPercent(bComplete ? 1.f : M_PlayerTechManager->GetResearchProgress(Technology));
+	}
+	if (bUpdate)
+	{
+		OnChangeAllVisuals(bComplete);
 	}
 }
 

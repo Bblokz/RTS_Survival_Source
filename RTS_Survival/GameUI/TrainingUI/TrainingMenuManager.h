@@ -1,6 +1,5 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #pragma once
-
 #include "CoreMinimal.h"
 #include "Components/CanvasPanel.h"
 #include "Math/UnitConversion.h"
@@ -225,6 +224,9 @@ private:
 	TMap<FTrainingOption, FTrainingOptionState> M_TrainingOptionsMap;
 
 	/** For each enum value in FTrainingOption, initialize a training option; with time and costs */
+	friend class ARTSSeatAuthority;
+	friend struct FRTSOrderExecutor;
+	friend struct FRTSOwnerView;
 	void InitAllGameTrainingOptions();
 	FTrainingOptionState CreateTrainingOptionState(FTrainingOption ItemID, int32 TrainingTime,
 	                                               EAllUnitType UnitType = EAllUnitType::UNType_None,

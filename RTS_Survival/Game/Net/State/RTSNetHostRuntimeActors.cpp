@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSNetHostRuntimeActors.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderLines.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSSlotSmoke.h"
 
 #include "Engine/GameInstance.h"
@@ -216,7 +217,9 @@ void FRTSNetHostRuntimeActors::Read(FTracked& Tracked, const double NowSeconds, 
 	Context.AgeSeconds = NowSeconds - Tracked.FirstReadSeconds;
 	FRTSNetRuntimeActorState State;
 	const double ReadAgainSeconds = FRTSNetRuntimeActorKinds::ReadState(*Actor, Tracked.Kind, Context, State);
-	if (State.Extra.Num() > FRTSNetRuntimeActorWire::MaxExtraBytes)
+	if (State.Extra.Num() > FRTSNetRuntimeActorWire::MaxExtraBytes
+		&& not ((Tracked.Kind == ERTSNetRuntimeActorKind::FieldTrench || Tracked.Kind == ERTSNetRuntimeActorKind::BarrierLine)
+			&& FRTSOrderLines::IsExtended(State.Extra)))
 	{
 		// More than a record carries: the actor is told without its extra rather than not at all.
 		State.Extra.Reset();

@@ -314,6 +314,7 @@ struct FRTSNetHostSquadsStats
  */
 class FRTSNetHostSquads
 {
+	friend struct FRTSResumeStream;
 public:
 	/** @brief Sets a soldier, squad controller or gun up for the stream and lists a squad controller. */
 	void AddActor(AActor* Actor);

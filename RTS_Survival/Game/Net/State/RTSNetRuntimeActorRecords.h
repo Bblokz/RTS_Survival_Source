@@ -82,7 +82,8 @@ enum class ERTSNetRuntimeActorRecord : uint8
 	Removed = 4,
 	// The owner of an actor of the map changed (a supply point): level, name, owner.
 	MapActorOwner = 5,
-	PieceChanges = 6
+	PieceChanges = 6,
+	LinePart = 7
 };
 
 /** One runtime actor record as it was read; the fields a record kind does not carry keep their defaults. */

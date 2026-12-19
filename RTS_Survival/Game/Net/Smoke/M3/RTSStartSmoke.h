@@ -1,6 +1,8 @@
 #pragma once
 
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSSlotSmoke.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "RTSVisionSmoke.h"
 #include "CoreMinimal.h"
 #include "TimerManager.h"
 
@@ -29,7 +31,18 @@ struct FRTSStartSmoke
 	static bool Play(const ARTSNetStateChannel& Stream, const FRTSNetEvent& Event);
 	void Refuse(UWorld& World, const FRTSStartFailure& Reason);
 	void StepSlots(UWorld& World);
+#if RTS_WITH_MAP_TESTS
+	TSharedPtr<struct FRTSWalletProbe> Wallet;
+	TSharedPtr<struct FRTSLiveFixture> Live;
+#endif
+	void CheckOrderGuard(UWorld& World);
+	void GuardReceipt(const struct FRTSOrderReceipt& Result);
+	void StepVision(UWorld& World, uint64 SimulationMs);
 private:
+	friend struct FRTSOrderSmoke;
+	friend struct FRTSWalletProbe;
+	friend struct FRTSOwnerSmoke;
+	FRTSVisionSmoke M_VisionSmoke;
 	FRTSSlotSmoke M_SlotSmoke;
 	TWeakObjectPtr<UWorld> M_World;
 	FDelegateHandle M_Spawn, M_Begin, M_SyncLoad;

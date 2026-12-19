@@ -6,6 +6,9 @@ import re
 from pathlib import Path
 from compare_net_smoke_slots import CASES as SLOT_CASES, compare_slots, compare_pair, fixture_digest
 from compare_net_smoke_lobby import compare_lobby
+from compare_net_smoke_owner import compare_owner, compare_owner_pair
+from compare_net_smoke_vision import compare_vision
+from compare_net_smoke_live import LIVE_CASES, PROCESS_CASES, compare_live
 
 FIELDS = 'protocol format count checksum classes loaded mode epoch package setup manifest'.split()
 FROZEN = 'world physics timers spawns ai pool events begun missions'.split()
@@ -53,7 +56,27 @@ def check_side(lines, side, case, run, fault):
         require(row['round'] == row['generation'] == '1' and int(row['sequence']) == len(rows)+1,
                 f"round={row['round']} generation={row['generation']} expected=1 sequence={row['sequence']} expected={len(rows)+1}")
         kind = row['check']
-        if case in SLOT_CASES and kind.startswith('Slot'):
+        if case == 'Orders' and kind in ('OrderRequest', 'OrderReceipt', 'OrderRejected', 'OrderEffect', 'OrderLimiter'):
+            require(released, 'early_orders')
+            if kind == 'OrderLimiter':
+                require(side == 'host' and int(row['observed']) >= 20, 'order_quota')
+            else:
+                require(row['request'] == row['observed'] and int(row['request']) > 0, 'order_id')
+            rows.append(row)
+            continue
+        if case == 'Vision' and kind.startswith('Vision'):
+            require(released and int(row['tick']) > 0, 'early_vision')
+            rows.append(row)
+            continue
+        if case == 'OwnerWire' and kind in ('WalletApplied', 'WalletGap', 'AlliedSource'):
+            require(released and int(row['tick']) > 0, 'early_wallet')
+            rows.append(row)
+            continue
+        if case == 'OrderGuard' and kind in ('GuardDenial', 'GuardRequest'):
+            require(released and int(row['tick']) > 0, 'early_guard')
+            rows.append(row)
+            continue
+        if (case == 'Owner' and kind.startswith('Owner')) or (case in SLOT_CASES and kind.startswith('Slot')):
             require(released and int(row['tick']) > 0, 'early_slots')
             rows.append(row)
             continue
@@ -67,7 +90,12 @@ def check_side(lines, side, case, run, fault):
         else:
             require(not released and row['tick'] == '0', 'prestart')
         rows.append(row)
-    require(len(results) == 1 and results[0]['run'] == run and results[0]['side'] == side
+    if case == 'ResumeTakeover' and side == 'client':
+        initial = [fields(line) for line in lines if line.startswith('LIVE initial ')]
+        require(len(initial) == 1 and not results and initial[0]['failures'] == '0' and initial[0]['run'] == run,
+                f'first_guest_report={initial} expected=1 clean initial report')
+    else:
+        require(len(results) == 1 and results[0]['run'] == run and results[0]['side'] == side
             and results[0]['ensures'] == results[0]['checks_failed'] == '0', 'result_'+side)
     require(listening == (side == 'host'), 'missing_listening')
     frozen = [r for r in rows if r['check'] == 'Frozen']
@@ -93,9 +121,9 @@ def check_side(lines, side, case, run, fault):
         return ready, 0, 0
     require(not any(r['check'] == 'Refusal' for r in rows), 'unexpected_refusal')
     require(first, 'first_keyframe_'+side)
-    require(int(ready['protocol']) == 15 and int(ready['format']) == 6 and int(ready['mask']) == 15
+    require(int(ready['protocol']) == 16 and int(ready['format']) == 7 and int(ready['mask']) == 15
             and int(ready['classes']) == int(ready['loaded']) > 0 and int(ready['count']) > 0,
-            f"report observed={ready} expected=protocol15_format6_mask15_classes=loaded>0_count>0")
+            f"report observed={ready} expected=protocol16_format7_mask15_classes=loaded>0_count>0")
     require(int(ready['samples']) >= 12 and 0 <= int(ready['rtt']) <= 2*int(ready['error']) <= 100000,
             f"clock samples={ready['samples']} min=12 rtt_us={ready['rtt']} error_us={ready['error']} "
             "expected=0<=rtt<=2*error<=100000")
@@ -123,6 +151,33 @@ def check_side(lines, side, case, run, fault):
         require(one(rows, 'SecondAdmission')['observed'] == 'MatchRunning', 'late_admission')
     if case in SLOT_CASES:
         ready['slots'] = compare_slots(rows, case, side, ready['mode'])
+    if case == 'OwnerWire':
+        require(one(rows, 'AlliedSource')['observed'] == '1', 'no_allied_source_' + side)
+        wallet = [(r['check'], int(r['observed']), int(r['metal']), int(r['capacity']), r['digest'])
+                  for r in rows if r['check'].startswith('Wallet')]
+        expected = [('WalletApplied', 1), ('WalletGap', 1), ('WalletApplied', 3), ('WalletApplied', 4)]
+        require([entry[:2] for entry in wallet] == expected, f'{side} wallet={wallet} expected={expected}')
+        initial = wallet[0][2]
+        capacity = wallet[0][3]
+        require(initial >= 10000 and capacity >= initial and all(entry[3] == capacity for entry in wallet)
+                and [entry[2] for entry in wallet] == [initial, initial, initial-37, initial]
+                and wallet[0][4] == wallet[1][4] and all(re.fullmatch('[a-fA-F0-9]{64}', entry[4]) for entry in wallet),
+                f'{side} wallet={wallet} min=10000 debit=37 refund=37 capacity_change=0')
+        ready['wallet'] = wallet
+    if case == 'OrderGuard':
+        denial = one(rows, 'GuardDenial')
+        require(denial['expected'] == denial['observed'] == 'Foreign' and denial['request'] == '1'
+                and denial.get('reason') == '3' and denial['accepted'] == '0' and int(denial['effect_tick']) > 0, f'guard_{side} observed={denial}')
+        ready['effect_tick'] = denial['effect_tick']
+        if side == 'client':
+            request = one(rows, 'GuardRequest')
+            require(request['observed'] == '1' and int(request['sequence']) < int(denial['sequence']), 'guard_request')
+        else:
+            require(not any(row['check'] == 'GuardRequest' for row in rows), 'guard_wrong_side')
+    if case == 'Vision':
+        compare_vision(rows, case, side, ready['mode'])
+    if case == 'Owner':
+        ready['owner'] = compare_owner(rows, side)
     simulation = one(rows, 'Simulation')
     first_tick = round(float(simulation['host_ms']) * 1000)
     require(simulation['tick'] == '1' and actual <= first_tick <= target + 750000,
@@ -133,6 +188,9 @@ def check_side(lines, side, case, run, fault):
 
 
 def compare(host, client, case, run, loss=False):
+    from compare_net_smoke_resume import CASES, compare_resume
+    if case in CASES:
+        return compare_resume(host, client, case, run, loss)
     if case in ('Lobby', 'LobbyBadHash'):
         detail = compare_lobby(host, client, case, run)
         if case == 'LobbyBadHash':
@@ -141,10 +199,22 @@ def compare(host, client, case, run, loss=False):
             return detail
         host = [line for line in host if not line.startswith('M3 stage=Lobby ')]
         client = [line for line in client if not line.startswith('M3 stage=Lobby ')]
+    if case in PROCESS_CASES:
+        # The second guest proves release against the snapshot instead of a fresh S1 countdown.
+        host = [line for line in host if not line.startswith('M3 stage=Lobby ')]
+        client = [line for line in client if not line.startswith('M3 stage=Lobby ')]
+        cut = next((i for i, line in enumerate(client) if line.startswith('LIVE recovery ')), len(client))
+        client = client[:cut] + [line for line in client[cut:] if not line.startswith('M3 ')]
     fault = case[8:] if case.startswith('StartBad') else ''
-    require(case in ('Standard', 'Start', 'StartHost', 'StartOff', 'Lobby') + SLOT_CASES or fault in FAULTS, 'unknown_case')
+    require(case in ('Standard', 'Start', 'StartHost', 'StartOff', 'Lobby', 'Orders', 'Owner', 'Vision', 'OrderGuard', 'OwnerWire') + SLOT_CASES + LIVE_CASES or fault in FAULTS, 'unknown_case')
     left, start, host_us = check_side(host, 'host', case, run, fault)
     right, other, guest_us = check_side(client, 'client', case, run, fault)
+    if case == 'Owner':
+        compare_owner_pair(left['owner'], right['owner'])
+    if case == 'OwnerWire':
+        require(left['wallet'] == right['wallet'], f"wallet host={left['wallet']} guest={right['wallet']}")
+    if case == 'OrderGuard':
+        require(left['effect_tick'] == right['effect_tick'], f"guard_ticks host={left['effect_tick']} guest={right['effect_tick']}")
     if case in SLOT_CASES:
         compare_pair(left['slots'], right['slots'])
     changed = {key for key in FIELDS + ['samples', 'seed'] if left[key] != right[key]}
@@ -171,6 +241,22 @@ CLOSURE = re.compile(
 LOG_HEADER = re.compile(r'^\[\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.\d\d:\d{3}\]\[ *\d+\]')
 
 
+RETURN_ERROR = re.compile(
+    r'\[\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.\d\d:\d{3}\]\[ *(\d+)\]LogNet: Error: '
+    r'UEngine::BroadcastNetworkFailure: FailureType = FailureReceived, ErrorString = (Reservation|MatchRunning), '
+    r'Driver = Name:PendingNetDriver Def:GameNetDriver IpNetDriver_\d+')
+
+
+def return_callback(line):
+    retry = RETURN_ERROR.fullmatch(line.rstrip())
+    if retry:
+        return retry.groups()
+    closure = CLOSURE.fullmatch(line.rstrip())
+    if closure:
+        return closure[1], 'Lost' if closure[2].startswith('ConnectionLost') else 'Closed'
+    return None
+
+
 def limits():
     path = Path(__file__).with_name('m3_m2_known_errors.txt')
     return dict(json.loads(line) for line in path.read_text(encoding='utf8').splitlines())
@@ -183,6 +269,9 @@ def normalize(block):
 def read(directory, side, known, case='', run='', fixture='match', excess=None):
     if case in ('Lobby', 'LobbyBadHash', 'Slots', 'SlotsOff', 'SlotsCamo', 'Start', 'StartHost'):
         fixture = case
+    from compare_net_smoke_resume import CASES
+    returning = case in CASES and side == 'client'
+    engine_callbacks, expected_callbacks = Counter(), Counter()
     counts = Counter()
     diagnostic = []
 
@@ -207,6 +296,10 @@ def read(directory, side, known, case='', run='', fixture='match', excess=None):
             check_error()
             error = re.search(r'\](Log\w+: Error: .*)$', line)
             if error:
+                callback = return_callback(line) if returning else None
+                if callback:
+                    engine_callbacks[callback] += 1
+                    continue
                 closure = CLOSURE.fullmatch(line.rstrip()) if refused else None
                 if closure:
                     # UE can emit either callback, or both across a millisecond boundary in one frame.
@@ -219,11 +312,19 @@ def read(directory, side, known, case='', run='', fixture='match', excess=None):
             if 'RTS_NET_SMOKE ' in line:
                 event = line.split('RTS_NET_SMOKE ', 1)[1].strip()
                 lines.append(event)
+                if returning and event.startswith('RETURN_CALLBACK '):
+                    row = fields(event)
+                    require(row['run'] == run and row['case'] == case, 'return_callback_identity')
+                    frame = re.match(r'\[[^\]]+\]\[ *(\d+)\]', line)
+                    require(frame is not None, 'return_callback_frame')
+                    expected_callbacks[frame[1], row['kind']] += 1
                 if fault in FAULTS and event.startswith('M3 ') and 'check=Refusal' in event:
                     row = fields(event)
                     refused = (row['check'] == 'Refusal' and row['side'] == side and row['run'] == run
                                and row['case'] == case and row['expected'] == row['observed'] == fault)
     check_error()
+    require(engine_callbacks == expected_callbacks,
+            f'return_callbacks observed={engine_callbacks} expected={expected_callbacks}')
     profile = fixture+'.'+side
     unknown = []
     for signature, count in counts.items():
@@ -258,10 +359,26 @@ if __name__ == '__main__':
     if len(logs) == 2:
         try:
             detail = compare(*logs, args.case, args.run, args.loss)
+            if args.case == 'Orders':
+                from compare_orders import compare as compare_orders
+                detail = (detail, compare_orders(*[(args.folder / name).read_text(encoding='utf-8-sig', errors='replace')
+                                                   for name in ('host.log', 'client.log')]))
         except (KeyError, ValueError, IndexError) as exc:
             failures.append(str(exc))
+    live_failed = False
+    if args.case in LIVE_CASES:
+        try:
+            if len(logs) != 2:
+                logs = [[line.split('RTS_NET_SMOKE ', 1)[1].strip() for line in
+                         (args.folder / name).read_text(encoding='utf-8-sig', errors='replace').splitlines()
+                         if 'RTS_NET_SMOKE ' in line] for name in ('host.log', 'client.log')]
+            summary = compare_live(*logs, args.case, args.folder, args.run, args.loss)
+            print('RTS_NET_SMOKE STATE_CHECK PASS m3_live', summary)
+        except (OSError, KeyError, ValueError, IndexError) as exc:
+            print('RTS_NET_SMOKE STATE_CHECK FAIL m3_live', exc)
+            live_failed = True
     print('RTS_NET_SMOKE STATE_CHECK', 'FAIL' if failures else 'PASS', 'm3_start',
           ' / '.join(failures) if failures else detail)
     print('RTS_NET_SMOKE STATE_CHECK', 'FAIL' if excess else 'PASS', 'm3_error_counts',
           ' / '.join(excess) if excess else 'over_limit=0 limit=0')
-    raise SystemExit(int(bool(failures or excess)))
+    raise SystemExit(int(bool(failures or excess or live_failed)))

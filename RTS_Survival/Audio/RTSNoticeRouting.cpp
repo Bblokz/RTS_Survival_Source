@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
+#include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Game/Players/RTSLocalViewer.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
@@ -24,6 +26,17 @@ namespace RTSNoticeRouting
 
 	int32 OwnerOf(const UActorComponent& Manager)
 	{
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			if (const auto* Resources = Cast<UPlayerResourceManager>(&Manager))
+			{
+				return Resources->EconomicOwner();
+			}
+			if (&Manager == FRTSPlayerStates::GetTechManagerOfPlayer(&Manager, FRTSMatchSlots::Guest))
+			{
+				return FRTSMatchSlots::Guest;
+			}
+		}
 		const auto* const Controller = Cast<ACPPController>(Manager.GetOwner());
 		const auto* const Table = Manager.GetWorld()->GetSubsystem<URTSPlayerStatesSubsystem>();
 		return Table ? Table->GetPlayerOfController(Controller) : INDEX_NONE;

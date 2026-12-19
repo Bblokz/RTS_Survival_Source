@@ -29,7 +29,7 @@ namespace RTSLobby
 #if !UE_BUILD_SHIPPING
 		FString Scenario;
 		FParse::Value(FCommandLine::Get(), TEXT("M3Case="), Scenario);
-		return (Scenario == TEXT("Lobby") || Scenario == TEXT("LobbyBadHash"))
+		return (Scenario == TEXT("Lobby") || Scenario == TEXT("LobbyBadHash") || Scenario.StartsWith(TEXT("Resume")))
 			&& (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeHost"))
 				|| FParse::Param(FCommandLine::Get(), TEXT("NetSmokeClient")));
 #else
@@ -88,6 +88,16 @@ bool FRTSCoopShared::operator==(const FRTSCoopShared& Other) const
 
 FString FRTSCoopShared::Package() const
 {
+	#if !UE_BUILD_SHIPPING
+	FString Scenario;
+	if (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture() && not FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive"))
+		&& FParse::Value(FCommandLine::Get(), TEXT("M3Case="), Scenario) && Scenario.StartsWith(TEXT("Resume")))
+	{
+		// Select only local, known test content. No remote package string is accepted.
+		return Scenario == TEXT("ResumeScale") ? TEXT("/Game/RTS_Survival/Maps/UnitTests/RTS_M3ResumeScale")
+			: TEXT("/Game/RTS_Survival/Maps/UnitTests/RTS_M3Resume");
+	}
+#endif
 	return Map == ERTSCoopMap::Berlin ? TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Berlin")
 		: TEXT("/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall");
 }

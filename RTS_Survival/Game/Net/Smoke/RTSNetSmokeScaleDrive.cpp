@@ -27,7 +27,7 @@
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommand.h"
-#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
+#include "../Orders/RTSOrderSession.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -173,7 +173,7 @@ namespace RTSNetSmokeScaleDrivePrivate
 	               const FVector& To)
 	{
 		const FRotator ArrivalRotation = (To - From).GetSafeNormal2D().Rotation();
-		if (Unit.OwningPlayer != RTSPlayers::HumanPlayer)
+		if (Unit.OwningPlayer != RTSPlayers::HumanPlayer && not FRTSPlayers::HasMatchRoles())
 		{
 			ICommands* const Commands = Cast<ICommands>(&Actor);
 			return Commands != nullptr && Commands->MoveToLocation(To, true, ArrivalRotation) == ECommandQueueError::NoError;
@@ -186,9 +186,7 @@ namespace RTSNetSmokeScaleDrivePrivate
 		CommandUnit.Unit.Actor = &Actor;
 		CommandUnit.Location = To;
 		CommandUnit.Rotation = ArrivalRotation;
-		FRTSPlayerCommandResult Result;
-		FRTSPlayerCommandRouter::Submit(Controller, Command, Result);
-		return Result.NumAccepted > 0;
+		return FRTSOrderSession::DriveMovement(Controller, Command, Unit.OwningPlayer);
 	}
 
 	/**
@@ -198,7 +196,7 @@ namespace RTSNetSmokeScaleDrivePrivate
 	 */
 	bool StopUnit(ACPPController& Controller, AActor& Actor, const FRTSNetSmokeScaleUnit& Unit)
 	{
-		if (Unit.OwningPlayer != RTSPlayers::HumanPlayer)
+		if (Unit.OwningPlayer != RTSPlayers::HumanPlayer && not FRTSPlayers::HasMatchRoles())
 		{
 			ICommands* const Commands = Cast<ICommands>(&Actor);
 			return Commands != nullptr && Commands->StopCommand() == ECommandQueueError::NoError;
@@ -208,9 +206,7 @@ namespace RTSNetSmokeScaleDrivePrivate
 		Command.UnitOrderKind = ERTSUnitOrderKind::StopCommand;
 		FRTSPlayerCommandUnit& CommandUnit = Command.Units.AddDefaulted_GetRef();
 		CommandUnit.Unit.Actor = &Actor;
-		FRTSPlayerCommandResult Result;
-		FRTSPlayerCommandRouter::Submit(Controller, Command, Result);
-		return Result.NumAccepted > 0;
+		return FRTSOrderSession::DriveMovement(Controller, Command, Unit.OwningPlayer);
 	}
 
 	/** A random place of the unit's part of its block, on the navigation mesh. */

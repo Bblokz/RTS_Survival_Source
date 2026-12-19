@@ -166,6 +166,7 @@ protected:
 	float AnchorMarkerHeight = 80.0f;
 
 private:
+	friend struct FRTSPlacementValidator;
 	TWeakObjectPtr<UTrainerComponent> M_Trainer;
 	TArray<TWeakObjectPtr<URadiusComp>> M_BuildRadii;
 

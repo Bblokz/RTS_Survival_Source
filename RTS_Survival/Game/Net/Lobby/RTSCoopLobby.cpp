@@ -1,4 +1,5 @@
 #include "RTSCoopLobby.h"
+#include "../Resume/RTSReturnLobby.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTSLobbyService.h"
 #include "RTSLobbySmoke.h"
@@ -135,10 +136,11 @@ void ARTSCoopLobbyPlayerController::ServerAckSetup_Implementation(const FGuid Ma
 }
 
 void ARTSCoopLobbyPlayerController::ClientTravelGrant_Implementation(const FGuid Match, const uint8 AssignedSeat,
-	const FRTSLobbyDigest& Hash, const FGuid Grant)
+	const FRTSLobbyDigest& Hash, const FGuid Grant, const FGuid Reservation, const FRTSLobbyDigest& Credential)
 {
 	auto* const Service = RTSLobby::Service(*this);
-	if (AssignedSeat == Seat() && Service->Grant(Match, AssignedSeat, Hash.Text(), Grant))
+	if (AssignedSeat == Seat() && Service->Grant(Match, AssignedSeat, Hash.Text(), Grant)
+		&& (AssignedSeat == RTSLobby::Host || Service->StoreReturn(Reservation, Credential.Text())))
 	{
 		ServerReceipt(Match, Service->Revision(), Grant);
 	}
@@ -343,6 +345,14 @@ void ARTSCoopLobbyGameMode::Freeze()
 
 void ARTSCoopLobbyGameMode::Grants()
 {
+	auto* const Service = RTSLobby::Service(*this);
+	if (not Service->IssueReturn())
+	{
+		Abort(TEXT("ReturnCredential"));
+		return;
+	}
+	const auto& Seat = *Service->Return->Seat;
+	const auto Credential = FRTSLobbyDigest::From(BytesToHex(Seat.Secret.GetData(), Seat.Secret.Num()));
 	const auto& Lock = RTSLobby::Service(*this)->Lock();
 	const auto Recipients = RTSLobby::Players(*GetWorld());
 	for (const auto& Weak : Recipients)
@@ -350,7 +360,7 @@ void ARTSCoopLobbyGameMode::Grants()
 		if (auto* const Player = Weak.Get(); Player && Lock.Nonce.IsValid())
 		{
 			Player->ClientTravelGrant(Lock.Nonce, Player->Seat(), FRTSLobbyDigest::From(Lock.Hash),
-				Player->Seat() == RTSLobby::Host ? Lock.HostGrant : Lock.GuestGrant);
+				Player->Seat() == RTSLobby::Host ? Lock.HostGrant : Lock.GuestGrant, Seat.Reservation, Credential);
 		}
 	}
 }

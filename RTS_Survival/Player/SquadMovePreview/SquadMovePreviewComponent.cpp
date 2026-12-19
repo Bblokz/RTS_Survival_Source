@@ -1,4 +1,5 @@
 #include "SquadMovePreviewComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Engine/World.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
@@ -474,6 +475,30 @@ bool USquadMovePreviewComponent::TryIssuePlannedMove(
 	// arrow drag plans from the arrow's foot, as the preview did, rather than from the navmesh-projected click.
 	const float TrenchSpreadDragLength = GetTrenchSpreadDragLengthForOrder(bFacingChosenByPlayer, MoveLocation);
 	const FVector PlanAnchor = TrenchSpreadDragLength > 0.0f ? M_DragSpread.Anchor : MoveLocation;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSPlayerCommand Intent;
+		Intent.Type = ERTSPlayerCommandType::MoveSquadsPlanned;
+		Intent.Location = PlanAnchor;
+		Intent.CustomType = int32(M_FormationShape);
+		Intent.SetFlag(RTSPlayerCommandFlags::ResetQueue, not bQueueCommand);
+		Intent.SetFlag(RTSPlayerCommandFlags::AttackMove, bAttackMove);
+		Intent.SetFlag(RTSPlayerCommandFlags::ForceFinalRotation, bFacingChosenByPlayer);
+		if (TrenchSpreadDragLength > 0)
+		{
+			Intent.OrderPath.Add(PlanAnchor + ChosenRotation.Vector() * TrenchSpreadDragLength);
+		}
+		for (auto* const Squad : SelectedSquads)
+		{
+			auto& Unit = Intent.Units.AddDefaulted_GetRef();
+			Unit.Unit.Actor = Squad;
+			Unit.Rotation = ChosenRotation;
+		}
+		FRTSPlayerCommandResult Pending;
+		FRTSPlayerCommandRouter::Submit(*IssuingController, Intent, Pending);
+		OutIssuedCommandCount = Pending.PendingId ? SelectedSquads.Num() : 0;
+		return true;
+	}
 	TArray<FSquadMovePreviewUnit> PlannedUnits;
 	FSquadMovePlan Plan;
 	if (not BuildPlanForSquads(

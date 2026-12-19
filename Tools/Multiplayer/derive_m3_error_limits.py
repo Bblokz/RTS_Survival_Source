@@ -39,6 +39,13 @@ def derive(root, signatures):
             peaks[scenario, side] |= counts
             if scenario in ('Start', 'StartHost'):
                 peaks['match', side] |= counts
+    # Reviewed older fight provides one additional signature, never import its other errors.
+    older = root / 'm2r12_fightB_loss' / 'host.log'
+    if older.exists():
+        text = older.read_text(encoding="utf-8-sig", errors="replace")
+        for key in signatures:
+            if "ERTSVoiceLine::UnitPromoted'" in key and key.endswith('::LightTank'):
+                peaks['fight', 'host'][key] = max(peaks['fight', 'host'][key], text.count(key))
     print(f'{logs} logs', file=sys.stderr)
     for key in sorted(signatures):
         values = {case+'.'+side: bound(key, case, counts[key])

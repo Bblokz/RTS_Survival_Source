@@ -1,5 +1,4 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
-
 /**
  * WHEN ADDING A NEW UNIT MASTER -- CHILD TO THE GAME
  *	make a new EAllUnitType, and set the new unit's type in the construction script
@@ -18,7 +17,6 @@
  *	IN bp set event @UpdateWeaponVectors -> change @socketlocation and @forwardvector
  */
 #pragma once
-
 #include "CoreMinimal.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
@@ -150,7 +148,6 @@ class UMissionCinematicTakeOverSession;
 class UW_HoldToSkip;
 class UW_CinematicOverlay;
 
-
 struct FHoverWeaponRangeRadiusData
 {
 	float M_WeaponRange = 0.0f;
@@ -203,7 +200,6 @@ struct FRangedWeaponData
 	// 1 to 100, how accurate the weapon is; 100 means no misses
 	int Accuracy;
 };
-
 
 /**
  * @brief enum for all actions possible depending on the clicked actor
@@ -341,6 +337,8 @@ class RTS_SURVIVAL_API ACPPController : public APlayerController
 	friend class RTS_SURVIVAL_API ASurvivalModeDirector;
 
 public:
+	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
+	void RefreshVisibleSelection();
 	// Constructor
 	ACPPController();
 
@@ -1069,6 +1067,8 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void PostInitializeComponents() override;
 	void PostInitializeComponents_SetupPlayer();
+	void SetupSeatInput();
+	friend struct FRTSOwnerView;
 	virtual void BeginDestroy() override;
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "EscapeMenu")
 	void OnHitEscape();
@@ -2006,6 +2006,9 @@ private:
 	UPROPERTY()
 	EPlayerBuildingPreviewMode M_IsBuildingPreviewModeActive;
 
+	friend struct FRTSOrderSession;
+	uint32 SubmitMatchMovement(const FVector& MoveLocation, bool bAttackMove);
+
 	// Set by a primary click that started or finished a trench or wire line while the button was down: holding that
 	// press must not become a marquee, whose box would select the units under the line. Cleared on release.
 	bool bM_BlockMarqueeUntilPrimaryRelease = false;
@@ -2038,8 +2041,6 @@ private:
 	 */
 	void StopBxpPreviewPlacementResetAsyncRequest(const TScriptInterface<IBuildingExpansionOwner>& BxpOwner,
 	                                              const EAsyncBxpLoadingType BxpLoadingType);
-
-
 	/**
 	 * Tries to place the building at the clicked location. A preview the player can turn is placed on a second click:
 	 * the first fixes the spot, the mouse then aims the front.
@@ -2105,7 +2106,6 @@ private:
 		const TScriptInterface<IBuildingExpansionOwner>& BxpOwner,
 		const FBxpOptionData& BxpConstructionRulesAndType,
 		const int ExpansionSlotIndex);
-
 
 	//-------------------------------------- BUILDING EXPANSION RELATED --------------------------------------//
 

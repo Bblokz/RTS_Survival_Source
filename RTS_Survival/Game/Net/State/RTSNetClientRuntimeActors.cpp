@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetClientRuntimeActors.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderCodec.h"
 #include "RTS_Survival/Environment/Net/RTSNetWorldPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeCopyScope.h"
@@ -112,6 +113,23 @@ UObject* FRTSNetClientRuntimeActors::FindLoaded(const uint32 Number) const
 
 void FRTSNetClientRuntimeActors::Apply(UWorld& World, const FRTSNetRuntimeActorRecordData& Record, const double NowSeconds)
 {
+	if (Record.Record == RTSOrders::LinePart)
+	{
+		FRTSNetRuntimeActorRecordData Complete;
+		if (not M_OrderLines.Accept(Record, Complete))
+		{
+			++M_Stats.RecordsRefused;
+		}
+		else if (Complete.ActorId)
+		{
+			Apply(World, Complete, NowSeconds);
+		}
+		return;
+	}
+	if (Record.Record == ERTSNetRuntimeActorRecord::Removed)
+	{
+		M_OrderLines.Applied.Remove(Record.ActorId);
+	}
 	switch (Record.Record)
 	{
 	case ERTSNetRuntimeActorRecord::Class:

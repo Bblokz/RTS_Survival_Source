@@ -13,6 +13,18 @@ void UPlayerAudioController::PlayVoiceLine(const AActor* PrimarySelectedUnit,
 			return;
 		}
 	}
+	if (bM_RemoteAudio)
+	{
+		return;
+	}
+	if (auto* Binding = FRTSPlayers::HasMatchRoles() ? FRTSControllerBinding::Find(GetOwner()) : nullptr)
+	{
+		++Binding->VoiceRequests;
+		if (auto* Smoke = FRTSOwnerSmoke::Get(this); Smoke && VoiceLineType == ERTSVoiceLine::SelectAnnoyed)
+		{
+			++Smoke->Voices;
+		}
+	}
 	RTSNoticeRouting::Count(GetWorld(), TEXT("Voice"));
 #if RTS_WITH_MAP_TESTS
 	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && FRTSNetSmokeFight::Enabled()

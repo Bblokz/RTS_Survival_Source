@@ -2,6 +2,7 @@
 
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -119,7 +120,7 @@ void UGlobalAbility::FinishClickedExecution()
 
 void UGlobalAbility::ActivateAbility()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()) && not FRTSPlayers::HasMatchRoles())
 	{
 		CancelAbilityActivation();
 		return;
@@ -302,7 +303,7 @@ void UGlobalAbility::RemoveTrackedMarker(UNiagaraComponent* MarkerEffect)
 
 bool UGlobalAbility::IsOwnedByPlayer() const
 {
-	return M_OwningPlayer == 1;
+	return FRTSPlayers::IsHumanPlayer(M_OwningPlayer);
 }
 
 bool UGlobalAbility::GetIsValidGlobalAbilityManager() const

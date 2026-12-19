@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
 #include "RTS_Survival/Game/Players/RTSLocalViewer.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
@@ -108,6 +109,12 @@ ACPPController* FRTSPlayerStates::GetControllerOfPlayer(const UObject* WorldCont
 UPlayerResourceManager* FRTSPlayerStates::GetResourceManagerOfPlayer(const UObject* WorldContextObject,
                                                                      const int32 Player)
 {
+	if (FRTSPlayers::HasMatchRoles() && Player == FRTSMatchSlots::Guest && WorldContextObject
+		&& not FRTSNetRole::GetIsConnectedClient(WorldContextObject->GetWorld()))
+	{
+		auto* const Seat = ARTSSeatAuthority::Find(WorldContextObject);
+		return Seat && IsValid(Seat->Resources) ? Seat->Resources.Get() : nullptr;
+	}
 	const ACPPController* Controller = GetControllerOfPlayer(WorldContextObject, Player);
 	if (not Controller)
 	{
@@ -119,6 +126,12 @@ UPlayerResourceManager* FRTSPlayerStates::GetResourceManagerOfPlayer(const UObje
 
 UPlayerTechManager* FRTSPlayerStates::GetTechManagerOfPlayer(const UObject* WorldContextObject, const int32 Player)
 {
+	if (FRTSPlayers::HasMatchRoles() && Player == FRTSMatchSlots::Guest && WorldContextObject
+		&& not FRTSNetRole::GetIsConnectedClient(WorldContextObject->GetWorld()))
+	{
+		auto* const Seat = ARTSSeatAuthority::Find(WorldContextObject);
+		return Seat && IsValid(Seat->Tech) ? Seat->Tech.Get() : nullptr;
+	}
 	const ACPPController* Controller = GetControllerOfPlayer(WorldContextObject, Player);
 	if (not Controller)
 	{

@@ -132,6 +132,7 @@ protected:
 	int32 MinimumPiecesToCloseRing = 3;
 
 private:
+	friend struct FRTSPlacementValidator;
 	TWeakObjectPtr<UTrainerComponent> M_Trainer;
 	TArray<TWeakObjectPtr<URadiusComp>> M_BuildRadii;
 

@@ -940,7 +940,6 @@ void ARTSTrenchModification::StopMovingOperator(ASquadUnit& Operator)
 		nullptr,
 		ETeleportType::TeleportPhysics);
 }
-
 void ARTSTrenchModification::SetIsGivingVision(const bool bGiveVision)
 {
 	// Silent: only an observation post of the human has a vision component.
@@ -955,6 +954,7 @@ void ARTSTrenchModification::SetIsGivingVision(const bool bGiveVision)
 		return;
 	}
 	constexpr bool bStartImmediately = true;
+	M_VisionComponent->SetMatchVisionOwner(M_OwningPlayer);
 	M_VisionComponent->StartFow(EFowBehaviour::Fow_Active, bStartImmediately);
 }
 

@@ -1,4 +1,7 @@
 #include "RTSMatchLink.h"
+#include "../Smoke/M3/RTSWalletProbe.h"
+#include "../Orders/RTSOrderSession.h"
+#include "../Players/RTSOwnerSession.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTSMatchStart.h"
 #include "Engine/ActorChannel.h"
@@ -53,7 +56,7 @@ void ARTSMatchLink::Receive(const FRTSControlPacket& Packet, const bool bReliabl
 	}
 }
 
-bool FRTSMatchStart::Transmit(const FRTSControlPacket& Packet, const bool bReliable)
+bool FRTSMatchStart::Transmit(const FRTSControlPacket& Packet, const bool bReliable, const bool bBulk)
 {
 	using namespace RTSNetStateChannelPrivate;
 	auto* const Endpoint = Link.Get();
@@ -72,6 +75,12 @@ bool FRTSMatchStart::Transmit(const FRTSControlPacket& Packet, const bool bRelia
 	auto& Budget = bHost ? Stream->ControlBudget() : M_ClientBudget;
 	Budget.Refill(FPlatformTime::Seconds());
 	const int32 Bytes = Packet.Bytes.Num() + sizeof(uint16) + AssumedRpcOverheadBytes;
+	// Keep space for a full urgent receipt or barrier frame even during bulk publication.
+	constexpr int32 Reserve = FRTSControlPacket::MaxPayload + FRTSControlPacket::Header + sizeof(uint16) + AssumedRpcOverheadBytes;
+	if (bBulk && Budget.GetAvailableBytes() < Bytes + Reserve)
+	{
+		return false;
+	}
 	if (Budget.TryTake(ERTSNetSendClass::Events, Bytes, true) != ERTSNetSendBudgetResult::Taken)
 	{
 		return false;
@@ -136,13 +145,25 @@ void FRTSMatchStart::Receive(ARTSMatchLink& Sender, const FRTSControlPacket& Pac
 		}
 		Link = &Sender;
 		M_Header.Nonce = Header.Nonce;
+		if (Resume && Resume->bReturning && Header.Kind == ERTSControl::Prepare && Header.Generation > 1 && Header.Round > 1)
+		{
+			Resume->Adopt(*this, Header);
+		}
 	}
 	if (Link.Get() != &Sender || Header.Nonce != M_Header.Nonce || Header.Generation != M_Header.Generation
 		|| Header.Round != M_Header.Round)
 	{
+		#if RTS_WITH_MAP_TESTS
+		if (bHost && bReleased && Resume && Resume->Smoke && Resume->Smoke->Case == TEXT("ResumeRepair")
+			&& Link.Get() == &Sender && Header.Nonce == M_Header.Nonce && Header.Round == M_Header.Round
+			&& bReliable && Header.Kind == RTSOrders::Part && Header.Generation + 1 == M_Header.Generation && Orders)
+		{
+			Resume->Smoke->Row(TEXT("OldOrder"), TEXT("0"), LexToString(Orders->Remote.Processed()));
+		}
+		#endif
 		return;
 	}
-	if (bReleased && not AcceptLiveControl(Header.Kind, bReliable, bHost))
+	if (bReleased && not LiveKind(Header.Kind, bReliable))
 	{
 		return;
 	}
@@ -153,9 +174,18 @@ void FRTSMatchStart::Receive(ARTSMatchLink& Sender, const FRTSControlPacket& Pac
 	}
 	const bool bGap = bReliable && Header.Sequence != Last + 1;
 	Last = Header.Sequence;
+	if (bGap && (bReleased || (Resume && Resume->bReturning)))
+	{
+		CloseOrderEndpoint();
+		return;
+	}
+	if (Resume && not bGap && Resume->Receive(*this, Header.Kind, Body, bReliable))
+	{
+		return;
+	}
 	if (bReleased)
 	{
-		Sample(Header.Kind, Body, Now);
+		DispatchLive(Header.Kind, Body, bReliable, Now);
 		return;
 	}
 	if (Header.Kind == ERTSControl::Present && bHost && not bGap)
@@ -170,5 +200,138 @@ void FRTSMatchStart::Receive(ARTSMatchLink& Sender, const FRTSControlPacket& Pac
 	if (bGap || not (bReliable ? Control(Header.Kind, Body, Now) : Sample(Header.Kind, Body, Now)))
 	{
 		Fail({TEXT("Envelope"), TEXT("valid"), LexToString(int32(Header.Kind))});
+	}
+}
+
+bool FRTSMatchStart::LiveKind(const ERTSControl Kind, const bool bReliable) const
+{
+	if (Resume && (Resume->bReturning || (Kind == RTSResumeWire::Life && not bReliable)
+		|| (not bHost && bReliable && (Kind == RTSResumeWire::Rights || Kind == RTSResumeWire::PlannedDrop))))
+	{
+		return true;
+	}
+	#if RTS_WITH_MAP_TESTS
+	if (Smoke.Wallet && bReliable && RTSOwnerWire::Handles(Kind, bHost))
+	{
+		return true;
+	}
+#endif
+	return AcceptLiveControl(Kind, bReliable, bHost) || (bReliable && (
+		(bHost && Kind == ERTSControl::Present) || (Orders && FRTSOrderSession::Handles(Kind, bHost))
+		|| (Owner && RTSOwnerWire::Handles(Kind, bHost))));
+}
+
+void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, const bool bReliable, const int64 Now)
+{
+	if (not bReliable)
+	{
+		Sample(Kind, Body, Now);
+		return;
+	}
+	// The unreliable proof can win the race with its ordered duplicate.
+	if (bHost && Kind == ERTSControl::Present)
+	{
+		return;
+	}
+	if (FRTSVisionBindings::Accept(Kind, bReliable, bHost))
+	{
+		if (not Vision || not Vision->Receive(Kind, Body))
+		{
+			CloseOrderEndpoint();
+		}
+		return;
+	}
+	#if RTS_WITH_MAP_TESTS
+	if (Smoke.Wallet && RTSOwnerWire::Handles(Kind, bHost))
+	{
+		if (not Smoke.Wallet->Receive(Smoke, Kind, Body, bHost))
+		{
+			CloseOrderEndpoint();
+		}
+		return;
+	}
+#endif
+	const auto Current = Orders;
+	const bool bValid = Owner && RTSOwnerWire::Handles(Kind, bHost)
+		? Owner->Receive(*this, Kind, MoveTemp(Body))
+		: Current && Current->Receive(*this, Kind, MoveTemp(Body));
+	if (not bValid)
+	{
+		CloseOrderEndpoint();
+	}
+}
+
+void FRTSMatchStart::CloseOrderEndpoint()
+{
+	if (Resume)
+	{
+		Resume->Lost(*this, Slots.Generation);
+		return;
+	}
+	auto* const Endpoint = Link.Get();
+	auto* const Driver = Endpoint ? Endpoint->GetWorld()->GetNetDriver() : nullptr;
+	UNetConnection* const Connection = Driver
+		? (bHost ? Endpoint->GetNetConnection() : Driver->ServerConnection.Get()) : nullptr;
+	if (Orders && World.Get())
+	{
+		Orders->Clear(*World.Get());
+		Orders.Reset();
+	}
+	if (Connection)
+	{
+		Connection->Close();
+	}
+}
+
+void FRTSMatchStart::PumpOrders()
+{
+	const auto Current = Orders;
+	if (not Current || not Link.Get() || not Channel.Get() || (Resume && Resume->Blocked()))
+	{
+		return;
+	}
+	bool bBulk = false;
+	const auto SendLive = [this, &bBulk](const ERTSControl Kind, const FRTSStartWire& Body)
+	{
+		if (not M_Queue.IsEmpty() || M_OutReliable == MAX_uint32)
+		{
+			return false;
+		}
+		auto Header = M_Header;
+		Header.Kind = Kind;
+		Header.Sequence = M_OutReliable + 1;
+		const auto Packet = Body.Pack(Header);
+		if (Packet.Bytes.IsEmpty() || not Transmit(Packet, true, bBulk))
+		{
+			return false;
+		}
+		++M_OutReliable;
+		return true;
+	};
+	// The host must see baseline acceptance before the first guest order.
+	if (Owner && not bHost)
+	{
+		Owner->Pump(*this, SendLive);
+	}
+	Current->Pump(*this, SendLive);
+	if (not Current->bOpen || Current->NextId >= RTSOrders::LastId || M_OutReliable == MAX_uint32)
+	{
+		CloseOrderEndpoint();
+		return;
+	}
+	bBulk = true;
+#if RTS_WITH_MAP_TESTS
+	if (Smoke.Wallet)
+	{
+		Smoke.Wallet->Pump(SendLive);
+	}
+#endif
+	if (Owner && bHost)
+	{
+		Owner->Pump(*this, SendLive);
+	}
+	if (Vision && bHost && World.Get() && not World.Get()->IsPaused())
+	{
+		Vision->Pump(SendLive);
 	}
 }

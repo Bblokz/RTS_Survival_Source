@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSAsyncSpawner.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerLoadout.h"
 
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirector.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorPlayersSubsystem.h"
@@ -54,6 +56,14 @@ TSoftClassPtr<AActor> ARTSAsyncSpawner::GetTrainingOptionClassForPlayer(
 	const FTrainingOption& TrainingOption,
 	const int32 Player) const
 {
+	if (const auto* Deck = FRTSPlayers::HasMatchRoles() ? FRTSOwnerLoadout::Find(this, Player) : nullptr)
+	{
+		if (Deck->Armour == TrainingOption && not Deck->TankClass.IsNull())
+		{
+			return Deck->TankClass;
+		}
+		return GetBaseTrainingOptionClass(TrainingOption);
+	}
 	const TSoftClassPtr<AActor>* const MappedClass = M_TrainingOptionMap.Find(TrainingOption);
 	if (MappedClass == nullptr)
 	{

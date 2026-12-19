@@ -373,6 +373,7 @@ protected:
 	TObjectPtr<UNiagaraComponent> NiagaraEnemyVision;
 
 private:
+	friend struct FRTSVisionBindings;
 	/** List of active Fog of War components contributing to vision. */
 	UPROPERTY()
 	TArray<TWeakObjectPtr<UFowComp>> M_ActiveFowComponents;

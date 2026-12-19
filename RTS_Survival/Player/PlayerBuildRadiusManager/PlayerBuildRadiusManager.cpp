@@ -1,6 +1,7 @@
 ﻿// PlayerBuildRadiusManager.cpp
 
 #include "PlayerBuildRadiusManager.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 
 #include "BuildRadiusPlacementRules/BuildRadiusPlacementRules.h"
 
@@ -124,6 +125,10 @@ void UPlayerBuildRadiusManager::UnregisterBuildRadiusComponent(UBuildRadiusComp*
 
 TArray<UBuildRadiusComp*> UPlayerBuildRadiusManager::GetEnabledRadii() const
 {
+	if (const auto* View = FRTSOwnerView::Guest(this))
+	{
+		return View->Zones(this);
+	}
 	TArray<UBuildRadiusComp*> EnabledRadii;
 	for (UBuildRadiusComp* RadiusComp : M_BuildRadii)
 	{
