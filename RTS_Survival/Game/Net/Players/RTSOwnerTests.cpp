@@ -101,6 +101,32 @@ bool FRTSOwnerWireTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSOwnerDirtyTest, "RTS.Net.Owner.DirtyCapture", RTSOwnerTest::Flags)
+bool FRTSOwnerDirtyTest::RunTest(const FString&)
+{
+	using namespace RTSOwnerTest;
+	FRTSOwnerPublisher Host;
+	FRTSOwnerMirror Guest;
+	FOwnerFrame Current = Initial();
+	TSet<FOwnerKey> Dirty;
+	TestTrue(TEXT("baseline ignores journal"), Host.Publish(Current, false, &Dirty) && Transfer(Host, Guest));
+	TestFalse(TEXT("idle"), Host.Publish(Current, false, &Dirty));
+	Dirty.Add(Job);
+	Dirty.Add(Metal);
+	Current.Values.Add(Job, FOwnerValue{1});
+	Current.Values.FindChecked(Metal).Amount -= 10;
+	TestTrue(TEXT("insert and debit"), Host.Publish(Current, false, &Dirty) && Transfer(Host, Guest));
+	TestEqual(TEXT("independent full digest"), Guest.Frame().Digest(), Host.Confirmed().Digest());
+	Current.Values.Remove(Job);
+	Dirty.Remove(Metal);
+	TestTrue(TEXT("remove"), Host.Publish(Current, false, &Dirty) && Transfer(Host, Guest));
+	TestFalse(TEXT("job gone"), Guest.Frame().Values.Contains(Job));
+	Dirty.Reset();
+	TestTrue(TEXT("forced fence"), Host.Publish(Current, true, &Dirty) && Transfer(Host, Guest));
+	TestEqual(TEXT("no repair"), Host.Repairs(), 0u);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSOwnerHostileTest, "RTS.Net.Owner.Hostile", RTSOwnerTest::Flags)
 bool FRTSOwnerHostileTest::RunTest(const FString& Parameters)
 {

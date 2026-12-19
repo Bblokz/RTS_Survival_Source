@@ -233,7 +233,10 @@ bool FRTSOrderResolver::Poll(ARTSNetStateChannel& Stream, FRTSStartWire& Wire, b
 		{
 			return false;
 		}
-		GuestChanges += Previous.Owner == FRTSMatchSlots::Guest;
+		if (Previous.Owner == FRTSMatchSlots::Guest)
+		{
+			DirtyOwner(Old);
+		}
 		Previous.Key.Write(Wire);
 		return true;
 	}
@@ -266,7 +269,10 @@ bool FRTSOrderResolver::Publish(AActor* Actor, const FRTSNetAddress Address, FRT
 	Entry.Key.Address = Address;
 	Entry.Key.Ownership = Entry.Key.Capability = ++Serial;
 	Entry.Actor = Actor;
-	GuestChanges += CurrentOwner == FRTSMatchSlots::Guest || Entry.Owner == FRTSMatchSlots::Guest;
+	if (CurrentOwner == FRTSMatchSlots::Guest || Entry.Owner == FRTSMatchSlots::Guest)
+	{
+		DirtyOwner(Address.Key());
+	}
 	Entry.Owner = CurrentOwner;
 	Entry.Features = CurrentFeatures;
 	Entry.Mounts.Reset(Mounts.Num());

@@ -62,19 +62,7 @@ void FRTSVisionBindings::Adjust(const FRTSVisionSource* Before, const FRTSVision
 		{
 			return;
 		}
-		const int32 Base = (Owner - 1) * Side * Side;
-		const uint8 Bit = uint8(1 << (Owner - 1));
-		for (int32 Column = Span.First; Column < Span.End; ++Column)
-		{
-			const int32 Index = Row * Side + Column;
-			int32& Count = M_Coverage[Base + Index];
-			Count += Delta;
-			if (Count == (Delta > 0 ? 1 : 0))
-			{
-				M_Grid.M_Cells[Index] ^= Bit;
-				M_DirtyCells.Add(Index);
-			}
-		}
+		StampEdge({Row * Side + Span.First, Row * Side + Span.End, Owner, Delta});
 	};
 	const int32 First = Before && After ? FMath::Min(Old.Rows.First, Next.Rows.First)
 		: Before ? Old.Rows.First : Next.Rows.First;
@@ -97,5 +85,52 @@ void FRTSVisionBindings::Adjust(const FRTSVisionSource* Before, const FRTSVision
 		Change(Row, Old.Owner, -1, {Right.End, Left.End});
 		Change(Row, Next.Owner, 1, {Right.First, Left.First});
 		Change(Row, Next.Owner, 1, {Left.End, Right.End});
+	}
+}
+
+void FRTSVisionBindings::StampEdge(FEdge Edge)
+{
+	using namespace RTSVisionCoverage;
+	const int32 Base = (Edge.Owner - 1) * Side * Side;
+	const uint8 Bit = uint8(1 << (Edge.Owner - 1));
+	const int32 Cells = FMath::Min(M_CellBudget, Edge.End - Edge.First);
+	M_CellBudget -= Cells;
+	const int32 End = Edge.First + Cells;
+	for (; Edge.First < End; ++Edge.First)
+	{
+		int32& Count = M_Coverage[Base + Edge.First];
+		Count += Edge.Delta;
+		if (Count == (Edge.Delta > 0 ? 1 : 0))
+		{
+			M_Grid.M_Cells[Edge.First] ^= Bit;
+			M_DirtyCells.Add(Edge.First);
+		}
+	}
+	if (Edge.First < Edge.End)
+	{
+		M_Edges.Add(Edge);
+	}
+}
+
+void FRTSVisionBindings::ApplyEdges()
+{
+	while (M_ReadEdge < M_Edges.Num() && M_CellBudget > 0)
+	{
+		FEdge Edge = M_Edges[M_ReadEdge];
+		const int32 Count = FMath::Min(Edge.End - Edge.First, M_CellBudget);
+		M_Edges[M_ReadEdge].First += Count;
+		M_ReadEdge += int32(M_Edges[M_ReadEdge].First == Edge.End);
+		Edge.End = Edge.First + Count;
+		StampEdge(Edge);
+	}
+	if (M_ReadEdge == M_Edges.Num())
+	{
+		M_Edges.Reset();
+		M_ReadEdge = 0;
+	}
+	else if (M_ReadEdge > M_Edges.Num() / 2)
+	{
+		M_Edges.RemoveAt(0, M_ReadEdge, EAllowShrinking::No);
+		M_ReadEdge = 0;
 	}
 }

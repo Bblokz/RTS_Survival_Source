@@ -41,6 +41,7 @@ namespace RTSMatchRegistration
 				M_Tick.Reset();
 			}
 			M_Pending.Reset();
+			M_Head = 0;
 			M_World.Reset();
 		}
 
@@ -68,6 +69,7 @@ namespace RTSMatchRegistration
 			int32 Serial;
 		};
 		TArray<FMeshKey> M_Pending;
+		int32 M_Head = 0;
 
 		void Drain(UWorld* World, ELevelTick, float)
 		{
@@ -78,10 +80,11 @@ namespace RTSMatchRegistration
 #if RTS_WITH_MAP_TESTS
 			FScopedDurationTimer PaintTime(RTSMatchPaint::Seconds);
 #endif
-			TArray<FMeshKey> Created;
-			Swap(Created, M_Pending);
-			for (const auto& Key : Created)
+			constexpr int32 Batch = 6;
+			const int32 End = FMath::Min(M_Pending.Num(), M_Head + Batch);
+			while (M_Head < End)
 			{
+				const FMeshKey Key = M_Pending[M_Head++];
 				const auto* const Entry = GUObjectArray.IndexToObject(Key.Index, false);
 				if (not Entry || Entry->GetSerialNumber() != Key.Serial)
 				{
@@ -92,6 +95,11 @@ namespace RTSMatchRegistration
 				{
 					FRTS_TeamColor::RefreshMatchPrimitive(Mesh);
 				}
+			}
+			if (M_Head == M_Pending.Num())
+			{
+				M_Pending.Reset();
+				M_Head = 0;
 			}
 		}
 	};

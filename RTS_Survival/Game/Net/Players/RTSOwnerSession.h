@@ -24,6 +24,7 @@ struct FRTSOwnerSession : TSharedFromThis<FRTSOwnerSession>
 	FRTSControllerBinding* Binding(const AActor* Controller);
 	bool Attach(FRTSMatchStart& Start);
 	void Detach();
+	void WatchAmmo(class UWeaponState& Weapon, const FOwnerKey& Key);
 	bool Tick(FRTSMatchStart& Start);
 	bool CaptureDue(double Now, uint32 Serial);
 	uint32 RequireRevision();
@@ -43,6 +44,15 @@ struct FRTSOwnerSession : TSharedFromThis<FRTSOwnerSession>
 private:
 	friend struct FRTSResumeBindings;
 	static void PlaySupply(UWorld& World, uint16 Key);
+	struct FAmmoWatch
+	{
+		TWeakObjectPtr<UWeaponState> Weapon;
+		FDelegateHandle Handle;
+	};
+	TMap<FOwnerKey, FAmmoWatch> M_Magazines;
+	TSet<FOwnerKey> M_ChangedAmmo;
+	void ApplyAmmoChanges();
+	void RetireMagazines();
 	FDelegateHandle M_Feedback;
 	TOptional<FOwnerPacket> M_Waiting;
 	TArray<FOwnerPacket> M_Notices;

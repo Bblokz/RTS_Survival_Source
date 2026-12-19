@@ -295,6 +295,9 @@ void FRTSResumeSession::Present(FRTSMatchStart& Start, UWorld& World, const int6
 void FRTSResumeSession::Finish(FRTSMatchStart& Start, UWorld& World, const int64 Now)
 {
 	const bool bTakeover = Host.Phase == ERTSReturnPhase::Delegated;
+#if RTS_WITH_MAP_TESTS
+	Start.CostTransition = bTakeover ? TEXT("takeover") : TEXT("restore");
+#endif
 	const int64 Local = bTakeover ? Now : Start.Barrier.Proposal.Instant - Start.M_Offset;
 #if RTS_WITH_MAP_TESTS
 	if (Start.Smoke.Live)

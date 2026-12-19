@@ -143,6 +143,7 @@ private:
 	int64 M_NextReview = 0;
 	int64 M_LastPlane = -1;
 	bool bM_Frozen = false;
+	uint64 M_GroundTick = MAX_uint64;
 	bool bM_Running = false;
 	bool bM_Filmed = false;
 	bool bM_ScriptsWaiting = false;

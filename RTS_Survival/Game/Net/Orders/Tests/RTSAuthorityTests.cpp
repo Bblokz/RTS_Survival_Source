@@ -177,6 +177,25 @@ bool FRTSVisionCoverageTest::RunTest(const FString&)
 			return false;
 		}
 	}
+	Vision.M_Viewer = RTSVision::Host;
+	Vision.M_Sources.Reset();
+	Vision.M_SourceKeys.Reset();
+	Vision.M_Sources.Add({FVector2D::ZeroVector, 100.f, 1});
+	Vision.M_SourceKeys.Add(FRTSVisionKey{0, 4, 4});
+	Vision.UpdateCoverage();
+	TestTrue(TEXT("large circle has deferred edges"), not Vision.M_Edges.IsEmpty());
+	TestTrue(TEXT("bounded first slice"), Vision.M_DirtyCells.Num() <= 4096);
+	for (int32 Slice = 0; Slice < 4; ++Slice)
+	{
+		Vision.UpdateCoverage();
+	}
+	TestTrue(TEXT("backlog drained"), Vision.M_Edges.IsEmpty());
+	Vision.M_Sources[0].Location.X = 0.5;
+	Vision.UpdateCoverage();
+	TestTrue(TEXT("subcell jitter"), Vision.M_DirtyCells.IsEmpty());
+	Vision.M_Sources[0].Location.X = 2.;
+	Vision.UpdateCoverage();
+	TestTrue(TEXT("cumulative cell move"), not Vision.M_DirtyCells.IsEmpty());
 	FRTSMineKnowledge Knowledge;
 	Knowledge.Reset(RTSVision::Enemy, 4);
 	TestFalse(TEXT("concealed before contact"), Knowledge.View(2, 10).bEnabled);

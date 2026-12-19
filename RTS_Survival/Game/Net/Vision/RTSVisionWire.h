@@ -65,6 +65,8 @@ struct FRTSVisionRow
 struct FRTSVisionStream
 {
 	uint32 LayoutRevision = 0;
+	TSet<FRTSVisionKey> Reveals;
+	TSet<FRTSVisionKey> Changed;
 	TMap<FRTSVisionKey, FRTSVisionRow> Current;
 	bool Apply(const FRTSVisionRow& Row, uint64 Now);
 	void Advance(uint64 Now);

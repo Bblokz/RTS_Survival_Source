@@ -300,14 +300,24 @@ void FRTS_TeamColor::PaintMatchActor(AActor& Actor, const FLinearColor& Paint)
 #if RTS_WITH_MAP_TESTS
 	FScopedDurationTimer PaintTime(RTSMatchPaint::Seconds);
 #endif
-	SetTeamColorOnActorAndChildren(&Actor, Paint);
+	// Walk registered components in place, including nested child actors. No per-actor
+	// component array, and collision shapes have no material colour to refresh.
+	const FVector4 Value(Paint.R, Paint.G, Paint.B, Paint.A);
+	const auto Apply = [&Value](UMeshComponent* Mesh)
+	{
+		if (IsValid(Mesh) && not RTSMatchPaint::IsCurrent(*Mesh, TeamColorPrimitiveDataIndex, Value))
+		{
+			Mesh->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, Value);
+		}
+	};
+	Actor.ForEachComponent<UMeshComponent>(true, Apply);
 	TArray<AActor*> Attached;
 	Actor.GetAttachedActors(Attached);
 	for (const AActor* const Attachment : Attached)
 	{
 		if (IsValid(Attachment) && Attachment->IsA<AInfantryWeaponMaster>())
 		{
-			SetTeamColorOnActorAndChildren(Attachment, Paint);
+			Attachment->ForEachComponent<UMeshComponent>(true, Apply);
 		}
 	}
 }

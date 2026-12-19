@@ -1,5 +1,7 @@
 #include "RTSMapInventory.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Game/Coop/Map/CoopBerlinBindings.h"
+#include "RTS_Survival/SupplyPoints/SupplyPointDeveloperSettings.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "Engine/AssetManager.h"
@@ -137,6 +139,14 @@ void FRTSMapInventory::Discover(UWorld& World)
 	bM_Discovered = true;
 	if (World.URL.HasOption(TEXT("RTSCoop")))
 	{
+		// Supply dispatch must never be the first synchronous load of a faction truck.
+		Scan(*GetDefault<USupplyPointDeveloperSettings>());
+#if RTS_WITH_MAP_TESTS
+		if (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeCoopLoad")))
+		{
+			Include(TEXT("/Game/RTS_Survival/Maps/Skirmish/SK_Domruine/BP_DOM_SkirmishAI.BP_DOM_SkirmishAI_C"));
+		}
+#endif
 		const auto* Frozen = URTSLobbyService::Frozen(&World);
 		if (Frozen && Frozen->Legal() && Frozen->Shared.Map == ERTSCoopMap::Berlin)
 		{

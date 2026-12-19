@@ -345,6 +345,13 @@ def read(directory, side, known, case='', run='', fixture='match', excess=None, 
             limit = known.get(signature, {}).get(case+'.'+side, limit)
         if coop and known:
             limit = known.get(signature, {}).get(coop+'.'+side, limit)
+        if coop == 'CoopLoad' and signature in VERIFIED_VOICE:
+            # Same verified combat content and per-minute rates as Fight. Both humans
+            # receive combat cues in Load. Count only the recorded ActiveWar interval.
+            war = next((fields(row) for row in lines if row.startswith('LOAD_END ')), None)
+            active = min(180., int(war['ms']) / 1000.) if war else min(180., max((
+                float(fields(row)['t']) - 31. for row in lines if row.startswith('FIGHT_TOTAL ')), default=0.))
+            limit = math.ceil(VERIFIED_VOICE[signature] * max(0., active) / 60.)
         if fixture == 'fight' and limit and signature in VERIFIED_VOICE:
             # FIGHT_TOTAL measures simulation seconds. Only the first 100s precede stand-down.
             active = min(100., max((float(fields(row)['stamp']) for row in lines

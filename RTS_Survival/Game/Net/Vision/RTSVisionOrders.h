@@ -17,8 +17,9 @@ struct FRTSVisionOrders
 		if (not Vision.bM_NeedsSync && Vision.M_BindingSerial == Resolver.Serial
 			&& Vision.M_BindingCount == Resolver.Bindings.Num() && Vision.M_LayoutRevision == Vision.M_Remote.LayoutRevision)
 		{
-			return true;
+			return Retry(Vision, Resolver, Channel);
 		}
+		Vision.M_LateActors.Reset();
 		Vision.bM_NeedsSync = false;
 		Vision.M_BindingSerial = Resolver.Serial;
 		Vision.M_BindingCount = Resolver.Bindings.Num();
@@ -48,7 +49,10 @@ struct FRTSVisionOrders
 			AActor* Actor = Vision.Host() ? Binding.Actor.Get() : Channel.OrderActor(Binding.Key.Address);
 			if (not IsValid(Actor))
 			{
-				Vision.bM_NeedsSync |= not Vision.Host();
+				if (not Vision.Host())
+				{
+					Vision.M_LateActors.Add(Pair.Key);
+				}
 				continue;
 			}
 			if (Participates(Vision, *Actor))
@@ -68,6 +72,38 @@ struct FRTSVisionOrders
 	}
 
 private:
+	/** @brief Retry only the unresolved pawn channels while both layouts remain stable.
+	 * @param Vision Current generation's picture.
+	 * @param Resolver Current stable order bindings.
+	 * @param Channel Admitted state channel.
+	 * @return False on an identity conflict.
+	 */
+	template<class OrderResolver, class StateChannel>
+	static bool Retry(FRTSVisionBindings& Vision, const OrderResolver& Resolver, StateChannel& Channel)
+	{
+		for (int32 Index = Vision.M_LateActors.Num() - 1; Index >= 0; --Index)
+		{
+			const auto* Binding = Resolver.Bindings.Find(Vision.M_LateActors[Index]);
+			if (not Binding)
+			{
+				Vision.M_LateActors.RemoveAtSwap(Index);
+				continue;
+			}
+			const auto Key = Binding->Key;
+			auto* Actor = Channel.OrderActor(Key.Address);
+			if (not IsValid(Actor))
+			{
+				continue;
+			}
+			Vision.M_LateActors.RemoveAtSwap(Index);
+			if (Participates(Vision, *Actor) && not Vision.Bind(*Actor, Key.Address, Key.Incarnation, StaticSample(*Actor)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	struct FNewBinding
 	{
 		TWeakObjectPtr<AActor> Actor;

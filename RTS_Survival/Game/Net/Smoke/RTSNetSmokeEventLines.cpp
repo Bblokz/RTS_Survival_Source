@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "Misc/Paths.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSStartSmoke.h"
@@ -202,7 +204,7 @@ bool FRTSNetRole::NoteBlueprintAttempt(const AActor& Owner, const char* Caller)
 void FRTSNetRole::AuditFireBody(const UWorld* World, const char* Caller)
 {
 	const UNetDriver* const Driver = World ? World->GetNetDriver() : nullptr;
-	if (Driver && Driver->ServerConnection && FRTSNetSmokeFight::Enabled())
+	if (Driver && Driver->ServerConnection && World->GetSubsystem<URTSNetSmokeSubsystem>())
 	{
 		FRTSNetSmokeFight::Counter(TEXT("fire_through"), 1);
 		UE_LOG(LogRTSNetEvents, Error, TEXT("RTS_NET_SMOKE FIGHT_FIRE_THROUGH entry=%s"), ANSI_TO_TCHAR(Caller));

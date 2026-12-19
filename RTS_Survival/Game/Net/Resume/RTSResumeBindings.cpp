@@ -226,7 +226,7 @@ ERTSApplyResult FRTSResumeBindings::Owner(FRTSMatchStart& Context, FRTSSnapshotW
 	{
 		return ERTSApplyResult::Invalid;
 	}
-	Fog.Refresh(*Context.World.Get(), Writer.Manifest.Cut.Simulation);
+	Fog.Refresh(*Context.World.Get(), Writer.Manifest.Cut.Simulation, true);
 	const bool bCaptured = FRTSVisionResume::Capture(Fog, [&Writer](const uint64 Key, const TArray<uint8>& Data)
 	{
 		return Writer.Add(ERTSSnapshotSection::Private, RTSResumeRows::Vision, Key, Data);

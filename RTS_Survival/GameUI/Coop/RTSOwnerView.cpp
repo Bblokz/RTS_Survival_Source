@@ -1,4 +1,6 @@
 #include "RTSOwnerView.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/Resume/RTSResumeBindings.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/BuildRadiusComp/BuildRadiusComp.h"
@@ -151,6 +153,10 @@ void FRTSOwnerView::InstallFrame(const FOwnerFrame& Current, const TArray<FOwner
 	for (const auto& Key : *Changes)
 	{
 		M_DirtyActors.Add(Key.Address);
+		if (Key.Field == EOwnerField::Headquarters)
+		{
+			M_DirtyActors.Add(0);
+		}
 		const auto* Next = Current.Values.Find(Key);
 		if (not Next)
 		{
@@ -238,7 +244,7 @@ void FRTSOwnerView::Refresh(FRTSMatchStart& Start)
 	{
 		Start.Owner->Smoke.DisplayListeners.Reset();
 	}
-	if (not bM_FullDisplay && M_DirtyActors.IsEmpty() && not M_TimedActors.Contains(0))
+	if (not bM_FullDisplay && not M_DirtyActors.Contains(0) && not M_TimedActors.Contains(0))
 	{
 		PresentUnits(*Stream, Now);
 		DisplayUpdated.Broadcast();
@@ -271,19 +277,20 @@ void FRTSOwnerView::PresentTech(UPlayerTechManager& Tech, const uint64 Now) cons
 	Tech.M_ResearchedTechs.Reset();
 	Tech.M_ResearchesInProgress.Reset();
 	Tech.M_TechnologiesWaitingForEffectLoad.Reset();
-	for (const auto& Pair : Frame.Values)
+	for (auto It = M_ByActor.CreateConstKeyIterator(0); It; ++It)
 	{
-		const auto Key = ETechnology(Pair.Key.Id);
-		if (Pair.Key.Field == EOwnerField::Research)
+		const auto& RowKey = It.Value();
+		const auto Key = ETechnology(RowKey.Id);
+		if (RowKey.Field == EOwnerField::Research)
 		{
 			Tech.M_ResearchedTechs.Add(Key);
 			continue;
 		}
-		if (Pair.Key.Field != EOwnerField::Pending)
+		if (RowKey.Field != EOwnerField::Pending)
 		{
 			continue;
 		}
-		const auto& Timer = Pair.Value.Timer;
+		const auto& Timer = Frame.Values.FindChecked(RowKey).Timer;
 		if (not Timer.Duration)
 		{
 			Tech.M_TechnologiesWaitingForEffectLoad.Add(Key);
@@ -578,7 +585,18 @@ void FRTSOwnerView::PresentEquipment(AActor& Actor, const uint64 Address) const
 		}
 		if (Key.Field == EOwnerField::Ammo && Weapons.IsValidIndex(int32(Key.Id)) && IsValid(Weapons[int32(Key.Id)]))
 		{
-			Weapons[int32(Key.Id)]->M_CurrentMagCapacity = Frame.Values.FindRef(Key).Amount;
+			auto* Weapon = Weapons[int32(Key.Id)];
+			const int32 Amount = Frame.Values.FindRef(Key).Amount;
+#if RTS_WITH_MAP_TESTS
+			if (Amount != Weapon->M_CurrentMagCapacity && Frame.Revision)
+			{
+				if (auto* Audit = Actor.GetWorld()->GetSubsystem<URTSNetSmokeSubsystem>())
+				{
+					Audit->MirrorMagazine(*Weapon, Amount, Frame.Revision);
+				}
+			}
+#endif
+			Weapon->M_CurrentMagCapacity = Amount;
 		}
 	}
 }

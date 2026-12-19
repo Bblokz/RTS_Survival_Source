@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
@@ -52,6 +53,9 @@ class URTSNetSmokeSubsystem : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
+#if RTS_WITH_MAP_TESTS
+	void MirrorMagazine(const UWeaponState& Weapon, int32 Amount, uint32 Revision);
+#endif
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
@@ -97,6 +101,9 @@ private:
 	void LogDigest(double NowSeconds);
 	/** @brief Counts the rounds that left the magazines of this world's weapons since the last call. */
 	void TickShots(double NowSeconds);
+#if RTS_WITH_MAP_TESTS
+	void SampleMagazine(const UWeaponState& Weapon, int32 Index, int32 NewBaseline);
+#endif
 	void LogActorsByClass();
 	/** @return Bytes this process received from (client) or sent to (host) the other one; -1 without a connection. */
 	int64 GetNetBytes(int32& OutOpenChannels) const;
@@ -146,7 +153,7 @@ private:
 	// Weapons of this world with the magazine they held last frame.
 	TArray<TWeakObjectPtr<UWeaponState>> M_Weapons;
 	TArray<int32> M_LastMagOfWeapon;
-	TSet<FObjectKey> M_KnownWeapons;
+	TMap<FObjectKey, int32> M_KnownWeapons;
 	int32 M_Shots = 0;
 
 	// Owned; in the log's list of output devices between Initialize and Deinitialize.

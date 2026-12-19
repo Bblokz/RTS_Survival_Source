@@ -86,3 +86,8 @@ Standing instructions for this period:
 
 - **Apartment garrisons in co-op (orchestrator decision, 2026-12-19):** a fixer found that cover-socket occupancy of apartment buildings is not transported to the guest. Decision: replicate occupancy and verify guest evacuation orders. Why: accuracy first, and Berlin has many apartment buildings. Rejected: disabling apartment garrisoning in co-op.
 - **Player-1 audit (2026-12-19):** after the Opus review, a full audit of player-1 assumptions outside the network code found 33 wrong-owner, 69 both-humans and 29 wrong-view defects (Docs/Multiplayer/M3_PlayerOneAudit_Multiplayer.md); four parallel fixers, each fix required to reduce to the old result in solo.
+
+## Cost budgets judged on mean, work-frame limit and single-frame maximum (round 16)
+- **Decision:** every per-frame cost category keeps its mean budget (owner state 20/30 us host/guest, vision 60/50 us, each co-op category 3-8 us) and gets two more rules: an absolute 95th-percentile limit for a frame in which the work runs (owner 150 us, vision 180/150 us, co-op 24 us) and no single frame above 1 ms outside match start, snapshot restore and takeover. The earlier dirty-cell allowance for vision is removed.
+- **Why:** my first rule (95th percentile at three times the mean budget) failed work that correctly runs on a send interval: its mean was far under budget while the frames in which it runs cost 60-125 us. Spreading that work artificially would add delay for no gain. What hurts a player is the average load and a visible hitch, so those are what is limited.
+- **Also:** budgets hold at load. The heavy case CoopLoad (about 360 units, active war) is the reference, not the small cases; work has to follow changes, not unit count.

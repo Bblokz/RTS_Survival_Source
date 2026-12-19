@@ -1,4 +1,5 @@
 #include "RTSMatchStart.h"
+#include "Engine/World.h"
 
 #if RTS_WITH_MAP_TESTS
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
@@ -45,6 +46,23 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 		FrameIntervals.Add((Now - PreviousFrame) * Micros);
 	}
 	PreviousFrame = Now;
+	static constexpr const TCHAR* Names[] = {
+		TEXT("mission"), TEXT("policy"), TEXT("patrol"), TEXT("wave"), TEXT("supply"), TEXT("film"), TEXT("replication")
+	};
+	const bool bWarmup = World->GetTimeSeconds() < 2.f;
+	const auto Spike = [this, bWarmup](const TCHAR* Metric, const double Us, const TCHAR* Cause)
+	{
+		constexpr double MaxUs = 1000.;
+		if (Us > MaxUs)
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE PERF_SPIKE key=%s frame=%u us10=%d cause=%s phase=%s"),
+				Metric, SimulationTick(), FMath::CeilToInt(Us * 10.), Cause,
+				CostTransition ? CostTransition : bWarmup ? TEXT("startup") : TEXT("play"));
+		}
+	};
+	Spike(TEXT("owner"), OwnerUs, bHost ? TEXT("capture_publish") : TEXT("apply_present"));
+	Spike(TEXT("vision"), VisionUs, TEXT("update_coverage_view"));
+	Spike(TEXT("paint"), PaintUs, TEXT("mesh_registration"));
 	static_assert(UE_ARRAY_COUNT(CoopSamples) == FCoopCostScope::Count);
 	for (int32 Index = 0; Index < FCoopCostScope::Count; ++Index)
 	{
@@ -54,8 +72,15 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 			UE_LOG(LogTemp, Error, TEXT("RTS_NET_SMOKE co-op work outside match category=%d cycles=%llu"), Index, Cycles);
 		}
 		CoopSamples[Index].Add(FPlatformTime::ToSeconds64(Cycles) * Micros);
+		if (CoopSamples[Index].Last() > 1000. && FCoopCostScope::Cause[Index])
+		{
+			Spike(Names[Index], CoopSamples[Index].Last(), ANSI_TO_TCHAR(FCoopCostScope::Cause[Index]));
+		}
+		FCoopCostScope::Peak[Index] = 0;
+		FCoopCostScope::Cause[Index] = nullptr;
 		Cycles = 0;
 	}
+	CostTransition = nullptr;
 	Costs.Paint.Add(PaintUs);
 	Costs.PaintSum += PaintUs;
 	Costs.PaintOver += int32(PaintUs > PaintBudget);
@@ -70,9 +95,6 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	{
 		return;
 	}
-	static constexpr const TCHAR* Names[] = {
-		TEXT("mission"), TEXT("policy"), TEXT("patrol"), TEXT("wave"), TEXT("supply"), TEXT("film"), TEXT("replication")
-	};
 	for (int32 Index = 0; Index < FCoopCostScope::Count; ++Index)
 	{
 		RTSFrameCosts::Emit(Names[Index], CoopSamples[Index]);

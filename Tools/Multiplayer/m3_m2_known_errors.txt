@@ -41,5 +41,5 @@
 ["LogRTS: Error: attempted to find valid VoiceLine Index but the array is empty.Possibly an invalid voiceline was removed.\n see FVoiceLineData::EnsureVoiceLineIndexIsValid() in RTSVoicelines.h", {"fight.host": 3}]
 ["LogRTS: Error: niagara component (CACHED) got invalid! respawning one!", {"combined.host": 3}]
 ["LogRTS: Error: Cannot find data for unit type 'ERTSVoiceLineUnitType::Harvester' while requesting voice line 'ERTSVoiceLine::OnUnitTrained'", {"OrdersLive.client": 1, "OwnerLive.client": 1}]
-["LogRTS: Error: Play rates are invalid!\n On vehicle: Ger_ArmoredCar_251_MortarTW_C_#\n In function: UTrackedAnimationInstance::InitTrackedAnimationInstance", {"CoopStart.host": 1, "CoopStart.client": 1}]
+["LogRTS: Error: Play rates are invalid!\n On vehicle: Ger_ArmoredCar_251_MortarTW_C_#\n In function: UTrackedAnimationInstance::InitTrackedAnimationInstance", {"CoopStart.host": 1, "CoopStart.client": 1, "CoopLoad.host": 1, "CoopLoad.client": 1}]
 ["LogRTS: Error: Empty VoiceLine array! In FVoiceLineData::GetVoiceLine() unit=ERTSVoiceLineUnitType::MediumTank cue=ERTSVoiceLine::UnitDies", {"fight.host": 1}]

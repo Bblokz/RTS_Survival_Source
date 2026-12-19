@@ -1,4 +1,5 @@
 #include "RTSOwnerSession.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "../Smoke/M3/RTSLiveFixture.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointSubsystem.h"
 
@@ -60,6 +61,15 @@ void FRTSOwnerSession::Detach()
 {
 	FRTSOrderFeedback::Notice.Remove(M_Feedback);
 	M_Feedback.Reset();
+	for (const auto& Pair : M_Magazines)
+	{
+		if (auto* Weapon = Pair.Value.Weapon.Get())
+		{
+			Weapon->OnMagConsumed.Remove(Pair.Value.Handle);
+		}
+	}
+	M_Magazines.Reset();
+	M_ChangedAmmo.Reset();
 	Local.Detach();
 	Remote.Detach();
 	View.Changed.Clear();
@@ -132,6 +142,10 @@ bool FRTSOwnerSession::Tick(FRTSMatchStart& Start)
 	{
 		return true;
 	}
+	if (Start.Orders)
+	{
+		View.AuditUnits(Start);
+	}
 	if (Publisher.Busy())
 	{
 		return true;
@@ -141,12 +155,15 @@ bool FRTSOwnerSession::Tick(FRTSMatchStart& Start)
 	{
 		return true;
 	}
-	if (not View.Capture(Start))
+	ApplyAmmoChanges();
+	if (not View.Capture(Start, false))
 	{
 		return false;
 	}
-	if (Publisher.Publish(View.Frame, bM_Force))
+	RetireMagazines();
+	if (Publisher.Publish(View.Frame, bM_Force, &View.CaptureChanges))
 	{
+		View.CaptureChanges.Reset();
 		if (Smoke.bEnabled)
 		{
 			Smoke.Observe(Start, Publisher.Outgoing());
@@ -307,4 +324,59 @@ bool FRTSOwnerSession::CaptureDue(const double Now, const uint32 Serial)
 	M_CapturedSerial = Serial;
 	View.bQueueChanged = false;
 	return true;
+}
+
+void FRTSOwnerSession::WatchAmmo(UWeaponState& Weapon, const FOwnerKey& Key)
+{
+	auto& Watch = M_Magazines.FindOrAdd(Key);
+	if (Watch.Weapon.Get() == &Weapon)
+	{
+		return;
+	}
+	if (auto* Previous = Watch.Weapon.Get())
+	{
+		Previous->OnMagConsumed.Remove(Watch.Handle);
+	}
+	Watch.Weapon = &Weapon;
+	const TWeakPtr<FRTSOwnerSession> Weak = AsShared();
+	Watch.Handle = Weapon.OnMagConsumed.AddLambda([Weak, Key](int32)
+	{
+		if (const auto Session = Weak.Pin())
+		{
+			Session->M_ChangedAmmo.Add(Key);
+		}
+	});
+}
+
+void FRTSOwnerSession::ApplyAmmoChanges()
+{
+	for (const auto& Key : M_ChangedAmmo)
+	{
+		const auto* Watch = M_Magazines.Find(Key);
+		const auto* Weapon = Watch ? Watch->Weapon.Get() : nullptr;
+		auto* Value = View.Frame.Values.Find(Key);
+		if (Weapon && Value)
+		{
+			Value->Amount = Weapon->GetCurrentMagCapacity();
+			View.CaptureChanges.Add(Key);
+		}
+	}
+	M_ChangedAmmo.Reset();
+}
+
+void FRTSOwnerSession::RetireMagazines()
+{
+	for (const auto& Key : View.CaptureChanges)
+	{
+		if (Key.Field != EOwnerField::Ammo || View.Frame.Values.Contains(Key))
+		{
+			continue;
+		}
+		FAmmoWatch Watch;
+		if (M_Magazines.RemoveAndCopyValue(Key, Watch) && Watch.Weapon.Get())
+		{
+			Watch.Weapon->OnMagConsumed.Remove(Watch.Handle);
+		}
+		M_ChangedAmmo.Remove(Key);
+	}
 }

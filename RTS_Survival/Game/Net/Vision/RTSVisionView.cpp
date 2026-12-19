@@ -30,6 +30,8 @@ bool FRTSVisionBindings::Fit(const AFowManager& Manager)
 	}
 	M_Sources.Reset();
 	M_SourceKeys.Reset();
+	M_Edges.Reset();
+	M_ReadEdge = 0;
 	M_PreviousSources.Reset();
 	M_PreviousKeys.Reset();
 	M_Coverage.Init(0, RTSVision::Side * RTSVision::Side * RTSVision::Enemy);
@@ -238,7 +240,11 @@ void FRTSVisionBindings::MuteAttachments(AActor& Actor)
 		{
 			if (not Component->bHiddenInGame)
 			{
-				M_Muted.Add(Component);
+				if (not M_Muted.Contains(Component))
+				{
+					M_Muted.Add(Component);
+					M_MutedQueue.Emplace(Component);
+				}
 				Component->SetHiddenInGame(true);
 			}
 		};
@@ -247,10 +253,10 @@ void FRTSVisionBindings::MuteAttachments(AActor& Actor)
 	});
 }
 
-void FRTSVisionBindings::UpdateDecals()
+void FRTSVisionBindings::UpdateDecals(const bool bRevealed)
 {
 	// Newly hidden actors are muted immediately. Revisit existing hidden attachments in bounded batches.
-	constexpr int32 Batch = 16;
+	constexpr int32 Batch = 4;
 	const int32 End = bM_Restoring ? M_DecalQueue.Num() : FMath::Min(M_NextDecal + Batch, M_DecalQueue.Num());
 	for (; M_NextDecal < End; ++M_NextDecal)
 	{
@@ -260,17 +266,27 @@ void FRTSVisionBindings::UpdateDecals()
 			MuteAttachments(*Actor);
 		}
 	}
-	for (auto Iterator = M_Muted.CreateIterator(); Iterator; ++Iterator)
+	// Restore immediately on a visibility transition. Otherwise only recheck
+	// a bounded slice for reparented or destroyed components.
+	const int32 Checks = bRevealed || bM_Restoring ? M_MutedQueue.Num() : FMath::Min(Batch, M_MutedQueue.Num());
+	if (bRevealed || bM_Restoring)
 	{
-		auto* Component = Iterator->Get();
-		if (not Component)
+		M_MutedCursor = 0;
+	}
+	for (int32 Index = 0; Index < Checks && not M_MutedQueue.IsEmpty(); ++Index)
+	{
+		M_MutedCursor %= M_MutedQueue.Num();
+		const auto Weak = M_MutedQueue[M_MutedCursor];
+		auto* Component = Weak.Get();
+		if (Component && not Eligible(Component->GetOwner()))
 		{
-			Iterator.RemoveCurrent();
+			++M_MutedCursor;
 			continue;
 		}
-		if (Eligible(Component->GetOwner()))
+		M_Muted.Remove(Weak);
+		M_MutedQueue.RemoveAtSwap(M_MutedCursor, 1, EAllowShrinking::No);
+		if (Component)
 		{
-			Iterator.RemoveCurrent();
 			Component->SetHiddenInGame(false);
 		}
 	}
@@ -307,11 +323,25 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 		M_DecalQueue.Reset();
 		M_NextDecal = 0;
 	}
+	bool bRevealed = false;
 	for (auto& Pair : M_Entries)
 	{
 		AActor* Actor = Pair.Key.Get();
-		const bool bShown = Actor && Show(*Actor, Pair.Value);
-		if (Actor && not bShown && (Pair.Value.bShown || not Pair.Value.bCheckedVisibility))
+		auto& Entry = Pair.Value;
+		// A shown allied unit cannot be obscured by a coverage edge. Re-evaluate
+		// enemies and mine knowledge immediately, even between source samples.
+		const bool bWasShown = Entry.bShown;
+		const bool bStable = not Entry.bNeedsView && Entry.bShown && not Entry.bMine
+			&& Entry.VisionOwner > 0 && FRTSPlayers::AreAllied(M_Viewer, Entry.VisionOwner);
+		const bool bShown = Actor && (bStable ? not Actor->IsHidden() : Show(*Actor, Entry));
+		bRevealed |= bShown && not bWasShown;
+		if (Actor && (Entry.bNeedsView || Entry.bShown != bShown))
+		{
+			Entry.bShown = bShown;
+			UpdateIcon(Manager, *Actor, Entry);
+			Entry.bNeedsView = false;
+		}
+		if (Actor && not bShown && (bWasShown || not Pair.Value.bCheckedVisibility))
 		{
 			MuteAttachments(*Actor);
 		}
@@ -322,7 +352,7 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 		Pair.Value.bCheckedVisibility = true;
 		Pair.Value.bShown = bShown;
 	}
-	UpdateDecals();
+	UpdateDecals(bRevealed);
 	if (Now < M_NextDraw && not bM_Restoring)
 	{
 		return;
@@ -332,36 +362,49 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 	RefreshFogTexture(Manager);
 }
 
+void FRTSVisionBindings::UpdateIcon(AFowManager& Manager, AActor& Actor, FEntry& Entry)
+{
+	Entry.bIconValid = false;
+	auto* Component = Entry.Component.Get();
+	if (not Component)
+	{
+		return;
+	}
+	Component->CacheMiniMapWorldLocation(Actor.GetActorLocation());
+	Component->SetShouldDrawMiniMapIcon(Entry.bShown);
+	const auto& Settings = Component->GetMiniMapIconSettings();
+	if (not Entry.bShown || Settings.M_IconSizePixels <= 0.f
+		|| not Manager.GetMiniMapUVFromWorldLocation(Actor.GetActorLocation(), Entry.IconUV))
+	{
+		return;
+	}
+	const auto* Slots = URTSPlayerStatesSubsystem::Match(Manager.GetWorld());
+	const int32 Owner = Entry.VisionOwner > 0 ? Entry.VisionOwner : FRTS_TeamColor::ResolveOwner(&Actor);
+	Entry.IconTint = not Slots || Owner == INDEX_NONE ? Manager.GetMiniMapIconColorValue(Settings.M_IconColor)
+		: Slots->Icon(Owner);
+	Entry.IconSize = Settings.M_IconSizePixels;
+	Entry.bIconValid = true;
+}
+
 void FRTSVisionBindings::RefreshIcons(AFowManager& Manager)
 {
-	const auto* Slots = URTSPlayerStatesSubsystem::Match(Manager.GetWorld());
 	Manager.M_CachedMiniMapIconDrawData.Reset();
 	for (const auto& Pair : M_Entries)
 	{
-		UFowComp* Component = Pair.Value.Component.Get();
-		AActor* Actor = Pair.Key.Get();
-		if (not Component || not Actor)
+		const auto& Entry = Pair.Value;
+		if (not Entry.bShown || not Entry.bIconValid)
 		{
 			continue;
 		}
-		Component->CacheMiniMapWorldLocation(Actor->GetActorLocation());
-		Component->SetShouldDrawMiniMapIcon(Pair.Value.bShown);
-		// This pass just set the icon flags. Only attached actors need an additional visibility walk.
-		if (not Pair.Value.bShown || Component->GetMiniMapIconSettings().M_IconSizePixels <= 0.f
-			|| (Actor->GetAttachParentActor() && not Eligible(Actor)))
+		const auto* Actor = Pair.Key.Get();
+		if (not Actor || (Actor->GetAttachParentActor() && not Eligible(Actor)))
 		{
 			continue;
 		}
-		const auto& Settings = Component->GetMiniMapIconSettings();
-		FVector2D UV;
-		if (Manager.GetMiniMapUVFromWorldLocation(Actor->GetActorLocation(), UV))
-		{
-			auto& Icon = Manager.M_CachedMiniMapIconDrawData.AddDefaulted_GetRef();
-			Icon.M_UV = UV;
-			Icon.M_IconSizePixels = Settings.M_IconSizePixels;
-			const int32 Owner = Slots ? FRTS_TeamColor::ResolveOwner(Actor) : INDEX_NONE;
-			Icon.M_IconColor = Owner == INDEX_NONE ? Manager.GetMiniMapIconColorValue(Settings.M_IconColor) : Slots->Icon(Owner);
-		}
+		auto& Icon = Manager.M_CachedMiniMapIconDrawData.AddDefaulted_GetRef();
+		Icon.M_UV = Entry.IconUV;
+		Icon.M_IconSizePixels = Entry.IconSize;
+		Icon.M_IconColor = Entry.IconTint;
 	}
 	Manager.RefreshCustomMiniMapIconDrawDataCache();
 	Manager.RefreshCustomMiniMapTextDrawDataCache();
@@ -391,15 +434,21 @@ void FRTSVisionBindings::RefreshFogTexture(AFowManager& Manager)
 		Manager.NiagaraDraw, FName(*Manager.NiagaraDrawBufferName), Manager.M_DrawBuffer);
 }
 
-void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs)
+void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs, const bool bSnapshot)
 {
+	TGuardValue<bool> Snapshot(bM_Snapshot, bSnapshot);
 	if (Find(&World) != this)
 	{
 		return;
 	}
 	bM_Picture = false;
 	M_Now = FMath::Max(M_Now, SimulationMs);
-	AFowManager* const Manager = FRTS_Statics::GetFowManager(&World);
+	AFowManager* Manager = M_Manager.Get();
+	if (not Manager)
+	{
+		Manager = FRTS_Statics::GetFowManager(&World);
+		M_Manager = Manager;
+	}
 	if (not IsValid(Manager) || not Fit(*Manager) || bM_Failed)
 	{
 		return;
@@ -471,15 +520,21 @@ void FRTSVisionBindings::AlignSources()
 void FRTSVisionBindings::UpdateCoverage()
 {
 	M_DirtyCells.Reset();
+	constexpr int32 CellLimit = 4096;
+	M_CellBudget = bM_Restoring || bM_Snapshot || not M_Viewer ? MAX_int32 : CellLimit;
+	ApplyEdges();
 	AlignSources();
 	const int32 Number = FMath::Max(M_Sources.Num(), M_PreviousSources.Num());
 	for (int32 Index = 0; Index < Number; ++Index)
 	{
 		const auto* const Before = M_PreviousSources.IsValidIndex(Index) ? &M_PreviousSources[Index] : nullptr;
 		const auto* const After = M_Sources.IsValidIndex(Index) ? &M_Sources[Index] : nullptr;
-		if (Before && After && Before->Location == After->Location && Before->Radius == After->Radius
-			&& Before->Owner == After->Owner)
+		if (Before && After && Before->Radius == After->Radius && Before->Owner == After->Owner
+			&& (Before->Location == After->Location || (M_Viewer && not bM_Restoring && not bM_Snapshot
+				&& FVector2D::DistSquared(Before->Location, After->Location) < FMath::Square(M_Grid.M_CellSize))))
 		{
+			// Compare future movement against the last stamped position, never a rolling delta.
+			M_Sources[Index].Location = Before->Location;
 			continue;
 		}
 		Adjust(Before, After);

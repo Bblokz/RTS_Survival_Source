@@ -1,5 +1,6 @@
 {
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::EngineDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::GeneralDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::Harvester": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::GeneralDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightJagers": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::RusRegular": 58,

@@ -54,7 +54,12 @@ struct FRTSVisionBindings
 	 * @return False for a client, stale mine or invalid grant.
 	 */
 	bool Reveal(AFieldMine& Mine, uint8 Viewer, uint64 ExpiresAtMs);
-	void Refresh(UWorld& World, uint64 SimulationMs);
+	/** @brief Keep the shared targeting and draw picture aligned at the simulation boundary.
+	 * @param World Participating world.
+	 * @param SimulationMs Host simulation time of this picture.
+	 * @param bSnapshot Drain deferred coverage and resample all metadata before the host cut.
+	 */
+	void Refresh(UWorld& World, uint64 SimulationMs, bool bSnapshot = false);
 	void AppendHost(TArray<FRTSVisionSource>& Sources) const;
 	void HidePrimitives(TSet<FPrimitiveComponentId>& Hidden) const;
 	void IgnoreHidden(FCollisionQueryParams& Query) const;
@@ -116,6 +121,7 @@ struct FRTSVisionBindings
 private:
 	// A binding can arrive before its actor or fog row. Keep retrying until both are present.
 	bool bM_NeedsSync = true;
+	TArray<uint64> M_LateActors;
 	uint32 M_BindingSerial = 0;
 	uint32 M_LayoutRevision = 0;
 	int32 M_BindingCount = 0;
@@ -125,6 +131,13 @@ private:
 		TWeakObjectPtr<UFowComp> Component;
 		TWeakObjectPtr<class UCargoSquad> Cargo;
 		int32 VisionOwner = 0;
+		FRTSVisionSource Cached;
+		bool bDirty = true;
+		bool bNeedsView = true;
+		bool bIconValid = false;
+		FVector2D IconUV = FVector2D::ZeroVector;
+		FLinearColor IconTint = FLinearColor::White;
+		float IconSize = 0.f;
 		FRTSVisionRow Published;
 		bool bActive = false;
 		bool bSampled = false;
@@ -146,8 +159,24 @@ private:
 		bool Pack(FRTSStartWire& Body);
 	};
 	TMap<FActor, FEntry> M_Entries;
+	TWeakObjectPtr<AFowManager> M_Manager;
+	int32 M_ScanStart = 0;
+	struct FEdge
+	{
+		int32 First;
+		int32 End;
+		int32 Owner;
+		int32 Delta;
+	};
+	TArray<FEdge> M_Edges;
+	int32 M_ReadEdge = 0;
+	int32 M_CellBudget = 0;
+	void ApplyEdges();
+	void StampEdge(FEdge Edge);
 	TMap<FRTSVisionKey, FActor> M_Actors;
 	TSet<TWeakObjectPtr<USceneComponent>> M_Muted;
+	TArray<TWeakObjectPtr<USceneComponent>> M_MutedQueue;
+	int32 M_MutedCursor = 0;
 	FFeed M_Changes, M_Private;
 	// Never advance the reliable sequence or replace a packet after a budget refusal.
 	FRTSStartWire M_Deferred;
@@ -192,13 +221,15 @@ private:
 	void Remove(FEntry& Entry);
 	void AddSource(const FRTSVisionRow& Row, FVector2D Location);
 	void UpdateView(AFowManager& Manager);
-	void UpdateDecals();
+	void UpdateDecals(bool bRevealed);
 	void MuteAttachments(AActor& Actor);
 	void RefreshIcons(AFowManager& Manager);
+	void UpdateIcon(AFowManager& Manager, AActor& Actor, FEntry& Entry);
 	void RefreshFogTexture(AFowManager& Manager);
 	void PushHistory(AFowManager& Manager);
 	bool bM_HistoryDirty = true;
 	bool bM_Restoring = false;
+	bool bM_Snapshot = false;
 	bool Show(const AActor& Actor, const FEntry& Entry) const;
 	bool Known(const FEntry& Entry, uint8 Viewer) const;
 	void Explore();

@@ -680,7 +680,7 @@ void URTSNetSmokeSubsystem::TickShots(const double NowSeconds)
 			{
 				continue;
 			}
-			M_KnownWeapons.Add(FObjectKey(Weapon));
+			M_KnownWeapons.Add(FObjectKey(Weapon), M_Weapons.Num());
 			M_Weapons.Add(Weapon);
 			M_LastMagOfWeapon.Add(Weapon->GetCurrentMagCapacity());
 		}
@@ -692,10 +692,7 @@ void URTSNetSmokeSubsystem::TickShots(const double NowSeconds)
 		{
 			continue;
 		}
-		// A magazine that went down fired that many rounds; one that went up was reloaded.
-		const int32 Mag = Weapon->GetCurrentMagCapacity();
-		M_Shots += FMath::Max(0, M_LastMagOfWeapon[Index] - Mag);
-		M_LastMagOfWeapon[Index] = Mag;
+		SampleMagazine(*Weapon, Index, Weapon->GetCurrentMagCapacity());
 	}
 }
 

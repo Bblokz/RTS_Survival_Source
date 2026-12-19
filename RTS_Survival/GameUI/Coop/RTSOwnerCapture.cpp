@@ -64,7 +64,7 @@ void FRTSOwnerView::SetTimer(const FOwnerKey& Key, const uint32 Duration, const 
 	Timer.End = Timer.Deadline();
 }
 
-bool FRTSOwnerView::Capture(FRTSMatchStart& Start)
+bool FRTSOwnerView::Capture(FRTSMatchStart& Start, const bool bFull)
 {
 	auto* World = Start.World.Get();
 	const auto* Seat = ARTSSeatAuthority::Find(World);
@@ -83,6 +83,7 @@ bool FRTSOwnerView::Capture(FRTSMatchStart& Start)
 	}
 	Frame.Stamp = Simulation(Start);
 	auto& Rows = Frame.Values;
+	Swap(Rows, M_Scratch);
 	Rows.Reset();
 	const auto& Choices = Seat->Cards->Choices;
 	Rows.Add({EOwnerField::Commander}, FOwnerValue{int32(Choices.Commander), int32(Choices.Faction)});
@@ -102,22 +103,37 @@ bool FRTSOwnerView::Capture(FRTSMatchStart& Start)
 	}
 	CaptureTech(*Seat->Tech);
 	CaptureGlobals(*Seat->Abilities);
-	const auto& Resolver = Start.Orders->Resolver;
-	for (const auto& Pair : Resolver.Bindings)
+	MergeCapture(0);
+	auto& Resolver = Start.Orders->Resolver;
+	TSet<uint64> AddressesToCapture;
+	// Independent readback views used by resume proofs must not consume publisher invalidations.
+	if (Start.Owner && &Start.Owner->View == this)
 	{
-		auto* Actor = Pair.Value.Actor.Get();
-		if (Actor && Pair.Value.Owner == FRTSMatchSlots::Guest && FRTSOrderResolver::Owner(*Actor) == Pair.Value.Owner)
+		Swap(AddressesToCapture, Resolver.DirtyGuest);
+	}
+	if (bFull)
+	{
+		// Snapshot proof and takeover sample every binding at this exact simulation stamp.
+		AddressesToCapture.Append(M_AuditRing);
+		for (const auto& Pair : Resolver.Bindings)
 		{
-			CaptureUnit(*Actor, Pair.Key, Resolver);
+			if (Pair.Value.Owner == FRTSMatchSlots::Guest)
+			{
+				AddressesToCapture.Add(Pair.Key);
+			}
 		}
 	}
-	M_Timers.Reset();
-	for (const auto& Pair : Rows)
+	for (const auto& Actor : M_QueueOwners)
 	{
-		if (Pair.Value.Timer.Duration)
+		if (const auto* Address = Resolver.Reverse.Find(Actor))
 		{
-			M_Timers.Add(Pair.Key, Pair.Value.Timer);
+			AddressesToCapture.Add(*Address);
 		}
+	}
+	M_QueueOwners.Reset();
+	for (const uint64 Address : AddressesToCapture)
+	{
+		CaptureAddress(Resolver, Address);
 	}
 	return Rows.Num() <= RTSOwnerWire::MaxRows;
 }
@@ -195,12 +211,17 @@ void FRTSOwnerView::CaptureUnit(AActor& Actor, const uint64 Address, const FRTSO
 	const auto& Weapons = Resolver.Bindings.FindChecked(Address).Mounts;
 	for (int32 Index = 0; Index < Weapons.Num(); ++Index)
 	{
-		const auto* Weapon = Weapons[Index].Get();
+		auto* Weapon = Weapons[Index].Get();
 		if (not IsValid(Weapon))
 		{
 			continue;
 		}
-		Frame.Values.Add({EOwnerField::Ammo, Address, uint32(Index)},
+		const FOwnerKey Ammo{EOwnerField::Ammo, Address, uint32(Index)};
+		if (auto* Session = FRTSOwnerSession::Find(Actor.GetWorld()))
+		{
+			Session->WatchAmmo(*Weapon, Ammo);
+		}
+		Frame.Values.Add(Ammo,
 			FOwnerValue{Weapon->GetCurrentMagCapacity(), Weapon->GetRawWeaponData().MagCapacity});
 	}
 	if (const auto* Radius = Actor.FindComponentByClass<UBuildRadiusComp>(); Radius && Radius->GetIsEnabled())
@@ -330,6 +351,7 @@ void FRTSOwnerView::InvalidateQueue(UTrainerComponent& Trainer)
 {
 	if (auto* const Session = FRTSOwnerSession::Find(Trainer.GetWorld()))
 	{
+		Session->View.M_QueueOwners.Add(Trainer.GetOwner());
 		Session->View.M_Queues.Remove(&Trainer);
 		Session->View.bQueueChanged = true;
 	}
@@ -411,5 +433,80 @@ void FRTSOwnerView::CaptureSockets(const ANomadicVehicle& Building, const uint64
 			});
 		Frame.Values.Add({EOwnerField::Socket, Address, uint32(Index)},
 			FOwnerValue{Socket, int32(Slot.ExpansionType), int32(Slot.ExpansionStatus)});
+	}
+}
+
+// Reconcile fields without a gameplay delegate in bounded slices, including passive
+// reloads, attachments and zones. Never walk the resolver to find guest units here.
+void FRTSOwnerView::AuditUnits(FRTSMatchStart& Start)
+{
+	constexpr int32 Batch = 2;
+	constexpr uint64 AuditPeriodMs = 250;
+	const uint64 Now = Simulation(Start);
+	if (M_AuditRing.IsEmpty() || Now < M_NextAuditMs)
+	{
+		return;
+	}
+	Frame.Stamp = Now;
+	if (M_AuditIndex >= M_AuditRing.Num())
+	{
+		M_AuditIndex = 0;
+	}
+	const int32 Slices = FMath::DivideAndRoundUp(M_AuditRing.Num(), Batch);
+	M_NextAuditMs = Now + AuditPeriodMs / uint64(Slices);
+	for (int32 Index = 0; Index < Batch && M_AuditRing.IsValidIndex(M_AuditIndex); ++Index)
+	{
+		CaptureAddress(Start.Orders->Resolver, M_AuditRing[M_AuditIndex++]);
+	}
+}
+
+void FRTSOwnerView::CaptureAddress(const FRTSOrderResolver& Resolver, const uint64 Address)
+{
+	const auto* Binding = Resolver.Bindings.Find(Address);
+	auto* Actor = Binding ? Binding->Actor.Get() : nullptr;
+	Swap(Frame.Values, M_Scratch);
+	Frame.Values.Reset();
+	if (Actor && Binding->Owner == FRTSMatchSlots::Guest && FRTSOrderResolver::Owner(*Actor) == Binding->Owner)
+	{
+		if (not M_CapturedKeys.Contains(Address))
+		{
+			M_AuditRing.Add(Address);
+		}
+		CaptureUnit(*Actor, Address, Resolver);
+		MergeCapture(Address);
+		return;
+	}
+	MergeCapture(Address);
+	M_CapturedKeys.Remove(Address);
+	M_AuditRing.RemoveSwap(Address);
+}
+
+void FRTSOwnerView::MergeCapture(const uint64 Address)
+{
+	Swap(Frame.Values, M_Scratch);
+	auto& Keys = M_CapturedKeys.FindOrAdd(Address);
+	for (const auto& Key : Keys)
+	{
+		if (not M_Scratch.Contains(Key))
+		{
+			CaptureChanges.Add(Key);
+			Frame.Values.Remove(Key);
+		}
+		M_Timers.Remove(Key);
+	}
+	Keys.Reset();
+	for (const auto& Pair : M_Scratch)
+	{
+		Keys.Add(Pair.Key);
+		const auto* Previous = Frame.Values.Find(Pair.Key);
+		if (not Previous || *Previous != Pair.Value)
+		{
+			CaptureChanges.Add(Pair.Key);
+			Frame.Values.Add(Pair.Key, Pair.Value);
+		}
+		if (Pair.Value.Timer.Duration)
+		{
+			M_Timers.Add(Pair.Key, Pair.Value.Timer);
+		}
 	}
 }

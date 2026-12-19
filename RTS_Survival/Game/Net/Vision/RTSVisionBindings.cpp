@@ -41,6 +41,7 @@ void FRTSVisionBindings::Shutdown()
 void FRTSVisionBindings::Track(AActor& Actor)
 {
 	FEntry& Entry = M_Entries.FindOrAdd(&Actor);
+	Entry.bDirty = true;
 	bM_NeedsSync |= not Entry.Key.Valid();
 	Entry.Cargo = Actor.FindComponentByClass<UCargoSquad>();
 	Entry.bMine = Actor.IsA<AFieldMine>();
@@ -118,6 +119,7 @@ void FRTSVisionBindings::Sample(AActor& Actor, const bool bReady)
 	}
 	if (FEntry* Entry = M_Entries.Find(&Actor))
 	{
+		Entry->bDirty |= Entry->bSampled != bReady;
 		Entry->bSampled = bReady;
 		Entry->bCheckedVisibility &= bReady;
 		Entry->bShown &= bReady;
@@ -128,6 +130,9 @@ void FRTSVisionBindings::Remove(FEntry& Entry)
 {
 	bM_NeedsSync = true;
 	const FRTSVisionKey Key = Entry.Key;
+	Entry.bNeedsView = true;
+	Entry.Cached = FRTSVisionSource();
+	Entry.bDirty = true;
 	Entry.Published = FRTSVisionRow();
 	if (Key.Valid() && Host())
 	{
@@ -300,9 +305,9 @@ void FRTSVisionBindings::PrepareReveal(AActor& Actor, FEntry& Entry, FRTSVisionR
 
 void FRTSVisionBindings::CollectRemote()
 {
-	for (const auto& Pair : M_Remote.Current)
+	for (const auto& Key : M_Remote.Reveals)
 	{
-		const FRTSVisionRow& Row = Pair.Value;
+		const FRTSVisionRow& Row = M_Remote.Current.FindChecked(Key);
 		if (not Row.Radius || not Row.Active(M_Now))
 		{
 			continue;
@@ -328,14 +333,45 @@ void FRTSVisionBindings::Collect()
 	M_SourceKeys.Reset();
 	M_Remote.Advance(M_Now);
 	M_Known.Advance(M_Now);
+	for (const auto& Key : M_Remote.Changed)
+	{
+		if (auto* Entry = M_Entries.Find(M_Actors.FindRef(Key)))
+		{
+			Entry->bDirty = true;
+		}
+	}
+	M_Remote.Changed.Reset();
+	M_Known.Changed.Reset();
+	constexpr int32 Batch = 24;
+	const int32 Count = M_Entries.Num();
+	int32 Cursor = 0;
+	if (M_ScanStart >= Count)
+	{
+		M_ScanStart = 0;
+	}
 	for (auto Iterator = M_Entries.CreateIterator(); Iterator; ++Iterator)
 	{
-		AActor* const Actor = Iterator.Key().Get();
 		FEntry& Entry = Iterator.Value();
+		const int32 Slot = Cursor++;
+		const bool bVisit = Slot >= M_ScanStart && Slot < M_ScanStart + Batch;
+		AActor* const Actor = Iterator.Key().Get();
 		if (not Actor)
 		{
 			Remove(Entry);
 			Iterator.RemoveCurrent();
+			continue;
+		}
+		// Share the sampled radius/owner with the draw, exploration and targeting grids.
+		// Transform changes do not require re-resolving components or a new wire row.
+		if (not bVisit && not Entry.bDirty && not bM_Restoring && not bM_Snapshot && not Entry.bTemporary && not Entry.bMine
+			&& not Actor->IsHidden() && Actor->IsUnitAlive())
+		{
+			if (Entry.Cached.Radius > 0.f)
+			{
+				Entry.Cached.Location = FVector2D(Actor->GetActorLocation());
+				M_SourceKeys.Add(Entry.Key);
+				M_Sources.Add(Entry.Cached);
+			}
 			continue;
 		}
 		const auto* Fog = Entry.Component.Get();
@@ -343,11 +379,24 @@ void FRTSVisionBindings::Collect()
 		{
 			Retire(*Actor);
 		}
+		Entry.bDirty = false;
+		Entry.bNeedsView = true;
+		const int32 Previous = M_Sources.Num();
 		if (Host() && not Entry.bRetired)
 		{
 			CollectHost(*Actor, Entry);
 		}
+		else if (not Host() && Entry.bSampled && not Entry.bRetired && not Actor->IsHidden())
+		{
+			if (const auto* Row = M_Remote.Current.Find(Entry.Key))
+			{
+				Entry.VisionOwner = Row->Owner;
+				AddSource(*Row, FVector2D(Actor->GetActorLocation()));
+			}
+		}
+		Entry.Cached = M_Sources.Num() > Previous ? M_Sources.Last() : FRTSVisionSource();
 	}
+	M_ScanStart += Batch;
 	if (not Host())
 	{
 		CollectRemote();

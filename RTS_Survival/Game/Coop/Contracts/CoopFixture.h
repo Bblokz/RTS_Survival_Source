@@ -16,6 +16,7 @@ struct FCoopFixture
 	FCoopUnitClaims Claims;
 	FCoopSupplyQueue Queue;
 	TWeakObjectPtr<AActor> Bases[2];
+	TArray<TWeakObjectPtr<class USupplyTruckComponent>> Trucks;
 	FVector Anchor = FVector::ZeroVector;
 	uint64 Patrol = 0;
 	uint32 Count = 0;
@@ -33,7 +34,8 @@ struct FCoopFixture
 	bool Advance(FCoopMatchContext& Context, CoopMissionWire::FParts& Batch);
 	bool Spawn(FCoopMatchContext& Context);
 	bool SpawnPatrol(UWorld& World);
-	bool DispatchTruck(UWorld& World);
+	bool PrepareTruck(UWorld& World);
+	bool DispatchTruck();
 	bool Update(FCoopMatchContext& Context, uint32 Time);
 	bool Publish(FCoopMatchContext& Context, uint32 Time);
 	void Pump(FCoopMatchContext& Context);

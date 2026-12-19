@@ -434,6 +434,13 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 #endif
 		if (Work.Result.Accepted)
 		{
+			if (Driver == FRTSMatchSlots::Guest)
+			{
+				for (const auto& Source : Work.Intent.Sources)
+				{
+					Resolver.DirtyOwner(Source.Address.Key());
+				}
+			}
 			Work.Result.Revision = Start.Owner && Driver == FRTSMatchSlots::Guest
 				? Start.Owner->RequireRevision() : ++Revision;
 			if (Start.Resume && Driver == FRTSMatchSlots::Guest)

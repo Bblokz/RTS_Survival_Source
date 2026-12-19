@@ -1,21 +1,53 @@
 #include "RTSOwnerPublisher.h"
+#include "Algo/BinarySearch.h"
 
-void FRTSOwnerPublisher::EncodeChanges(const FOwnerFrame& Current)
+void FRTSOwnerPublisher::EncodeChanges(const FOwnerFrame& Current, const TSet<FOwnerKey>* Changes)
 {
 	TArray<FOwnerKey> Keys;
-	for (const auto& Pair : Current.Values)
+	if (Changes && not bM_Baseline)
 	{
-		const auto* Old = M_Confirmed.Values.Find(Pair.Key);
-		if (bM_Baseline || not Old || *Old != Pair.Value)
+		for (const auto& Key : *Changes)
 		{
-			Keys.Add(Pair.Key);
+			const auto* Before = M_Confirmed.Values.Find(Key);
+			const auto* After = Current.Values.Find(Key);
+			if (Before && After && *Before == *After)
+			{
+				continue;
+			}
+			if (not Before && not After)
+			{
+				continue;
+			}
+			Keys.Add(Key);
+			if (not Before || not After)
+			{
+				const int32 Slot = Algo::LowerBound(M_DigestOrder, Key);
+				if (After)
+				{
+					M_DigestOrder.Insert(Key, Slot);
+				}
+				else if (M_DigestOrder.IsValidIndex(Slot) && M_DigestOrder[Slot] == Key)
+				{
+					M_DigestOrder.RemoveAt(Slot, 1, EAllowShrinking::No);
+				}
+			}
 		}
 	}
-	if (not bM_Baseline)
+	else
 	{
+		Current.Values.GenerateKeyArray(M_DigestOrder);
+		M_DigestOrder.Sort();
+		for (const auto& Pair : Current.Values)
+		{
+			const auto* Old = M_Confirmed.Values.Find(Pair.Key);
+			if (bM_Baseline || not Old || *Old != Pair.Value)
+			{
+				Keys.Add(Pair.Key);
+			}
+		}
 		for (const auto& Pair : M_Confirmed.Values)
 		{
-			if (not Current.Values.Contains(Pair.Key))
+			if (not bM_Baseline && not Current.Values.Contains(Pair.Key))
 			{
 				Keys.Add(Pair.Key);
 			}
@@ -36,7 +68,7 @@ void FRTSOwnerPublisher::EncodeChanges(const FOwnerFrame& Current)
 	}
 }
 
-bool FRTSOwnerPublisher::Publish(const FOwnerFrame& Current, const bool bForce)
+bool FRTSOwnerPublisher::Publish(const FOwnerFrame& Current, const bool bForce, const TSet<FOwnerKey>* Changes)
 {
 	constexpr uint64 IncomeIntervalMs = 100;
 	if (Busy() || M_LastRevision == MAX_uint32 || Current.Stamp < M_Confirmed.Stamp
@@ -44,18 +76,19 @@ bool FRTSOwnerPublisher::Publish(const FOwnerFrame& Current, const bool bForce)
 	{
 		return false;
 	}
-	if (not bForce && not bM_Baseline && not Current.Changed(M_Confirmed, Current.Stamp - M_Confirmed.Stamp >= IncomeIntervalMs))
+	const bool bIncomeDue = Current.Stamp - M_Confirmed.Stamp >= IncomeIntervalMs;
+	if (not bForce && not bM_Baseline && not Current.Changed(M_Confirmed, bIncomeDue, Changes))
 	{
 		return false;
 	}
-	EncodeChanges(Current);
+	EncodeChanges(Current, Changes);
 	if (not M_Bytes.bValid)
 	{
 		return false;
 	}
 	M_Outgoing = Current;
 	M_Outgoing.Revision = ++M_LastRevision;
-	M_Hash = M_Outgoing.Digest();
+	M_Hash = M_Outgoing.DigestOrdered(M_DigestOrder);
 	M_Next = 0;
 	return true;
 }

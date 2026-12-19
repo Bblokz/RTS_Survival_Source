@@ -1,5 +1,6 @@
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "AI/Navigation/NavigationTypes.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishUnitOrders.h"
@@ -30,7 +31,15 @@ void FCoopEnemyPolicy::Ground(FCoopScriptJob& Job, const uint8 Owner)
 		{
 			continue;
 		}
-		SpawnGround(Job,Key);
+		// Reserve the whole batch but give the wave controller only one new
+		// construction job per simulation tick, even across competing sources.
+		if (M_GroundTick == M_Tick)
+		{
+			return;
+		}
+		M_GroundTick = M_Tick;
+		SpawnGround(Job, Key);
+		return;
 	}
 }
 
@@ -56,6 +65,10 @@ void FCoopEnemyPolicy::SpawnGround(FCoopScriptJob& Job, const uint64 Key)
 		return;
 	}
 	FAttackWaveRequest Request;
+	// A positive delay selects the wave controller's world timer instead of
+	// constructing actors synchronously in StartWaveFromRequest. It pauses with the world.
+	constexpr float DeferredIterationSeconds = 0.001f;
+	Request.FirstIterationDelay = DeferredIterationSeconds;
 	Request.Movement = EAttackWaveMovement::Formation;
 	Request.Waypoints = {Row.Spawn};
 	auto& Element = Request.WaveElements.AddDefaulted_GetRef();
@@ -81,6 +94,7 @@ void FCoopEnemyPolicy::SpawnGround(FCoopScriptJob& Job, const uint64 Key)
 
 void FCoopEnemyPolicy::GroundSpawned(int32, const TArray<AActor*>& Units, const FName Source, const uint64 Key)
 {
+	RTS_COOP_COST(Policy);
 	if (bM_Running && Units.Num() == 1)
 	{
 		Delivered(Source, Key, Units[0]);
@@ -244,7 +258,7 @@ void FCoopEnemyPolicy::Route(const uint64 Key)
 	}
 	if (bStalled)
 	{
-		M_Map.Fault(Row.Source,TEXT("Stalled attack route, retrying"));
+		UE_LOG(LogTemp, Warning, TEXT("Coop %s stalled attack route, retrying"), *Row.Source.ToString());
 	}
 	Dispatch({Key},Seat);
 }

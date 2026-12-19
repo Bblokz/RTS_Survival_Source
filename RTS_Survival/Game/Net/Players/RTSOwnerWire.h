@@ -83,7 +83,14 @@ struct FOwnerFrame
 	uint32 Revision = 0;
 	uint64 Stamp = 0;
 	FString Digest() const;
-	bool Changed(const FOwnerFrame& Previous, bool bIncomeDue) const;
+	FString DigestOrdered(const TArray<FOwnerKey>& Order) const;
+	/** @brief Compare only recorded mutations on the send interval.
+	 * @param Previous Last acknowledged transaction.
+	 * @param bIncomeDue Whether passive income is due for delivery.
+	 * @param Changes Null requests a complete comparison.
+	 * @return True when a delivery is needed.
+	 */
+	bool Changed(const FOwnerFrame& Previous, bool bIncomeDue, const TSet<FOwnerKey>* Changes = nullptr) const;
 };
 
 struct FOwnerPacket

@@ -44,6 +44,34 @@ uint32 FOwnerTimer::Display(const uint64 Simulation) const
 
 void RTSOwnerWire::WriteChange(FRTSStartWire& Wire, const FOwnerKey& Key, const FOwnerValue* Value)
 {
+#if PLATFORM_LITTLE_ENDIAN
+	// The common fixed row has no timer. Reserve once and copy the individual
+	// fields without struct padding, preserving the canonical byte sequence.
+	if (Value && not Value->Timer.Duration)
+	{
+		constexpr int32 RowBytes = 46;
+		const int32 Offset = Wire.Data.AddUninitialized(RowBytes);
+		uint8* Cursor = Wire.Data.GetData() + Offset;
+		const auto Put = [&Cursor](const auto Number)
+		{
+			FMemory::Memcpy(Cursor, &Number, sizeof(Number));
+			Cursor += sizeof(Number);
+		};
+		Put(uint8(Key.Field));
+		Put(uint64(Key.Address));
+		Put(uint32(Key.Id));
+		Put(uint32(Key.Sub));
+		Put(uint8(1));
+		Put(uint32(Value->Amount));
+		Put(uint32(Value->Capacity));
+		Put(uint32(Value->Reserved));
+		Put(uint32(Value->Income));
+		Put(uint32(Value->Drain));
+		Put(uint64(Value->Target));
+		check(Cursor == Wire.Data.GetData() + Offset + RowBytes);
+		return;
+	}
+#endif
 	Wire.Put(uint8(Key.Field), 1);
 	Wire.Put(Key.Address, 8);
 	Wire.Put(Key.Id);
@@ -114,52 +142,72 @@ bool RTSOwnerWire::ReadChange(FRTSStartWire& Wire, FOwnerKey& Key, TOptional<FOw
 
 FString FOwnerFrame::Digest() const
 {
-	// The frame stays immutable for this entire pass. Sort references once and skip a hash probe per row.
-	using FRow = TPair<FOwnerKey, FOwnerValue>;
-	TArray<const FRow*> Sorted;
-	Sorted.Reserve(Values.Num());
-	for (const auto& Pair : Values)
+	TArray<FOwnerKey> Order;
+	Values.GenerateKeyArray(Order);
+	Order.Sort();
+	return DigestOrdered(Order);
+}
+
+FString FOwnerFrame::DigestOrdered(const TArray<FOwnerKey>& Order) const
+{
+	if (Order.Num() != Values.Num())
 	{
-		Sorted.Add(&Pair);
+		return {};
 	}
-	Sorted.Sort([](const FRow& Left, const FRow& Right)
-	{
-		return Left.Key < Right.Key;
-	});
 	FRTSStartWire Wire;
 	constexpr int32 FixedRowBytes = 46;
-	Wire.Data.Reserve(Sorted.Num() * FixedRowBytes + 17);
+	Wire.Data.Reserve(Order.Num() * FixedRowBytes + 17);
 	Wire.Put(FRTSMatchSlots::Guest, 1);
 	Wire.Put(Revision);
 	Wire.Put(Stamp, 8);
-	Wire.Put(Sorted.Num());
-	for (const auto* Pair : Sorted)
+	Wire.Put(Order.Num());
+	for (const auto& Key : Order)
 	{
-		RTSOwnerWire::WriteChange(Wire, Pair->Key, &Pair->Value);
+		const auto* Value = Values.Find(Key);
+		if (not Value)
+		{
+			return {};
+		}
+		RTSOwnerWire::WriteChange(Wire, Key, Value);
 	}
 	return Wire.Digest();
 }
 
-bool FOwnerFrame::Changed(const FOwnerFrame& Previous, const bool bIncomeDue) const
+bool FOwnerFrame::Changed(const FOwnerFrame& Previous, const bool bIncomeDue, const TSet<FOwnerKey>* Changes) const
 {
 	if (Previous.Values.Num() != Values.Num())
 	{
 		return true;
 	}
-	for (const auto& Pair : Values)
+	const auto Due = [&Previous, bIncomeDue](const FOwnerKey& Key, const FOwnerValue* Value)
 	{
-		const auto* Old = Previous.Values.Find(Pair.Key);
-		if (not Old || Pair.Value == *Old)
+		const auto* Old = Previous.Values.Find(Key);
+		if (not Value || not Old)
 		{
-			if (not Old)
+			return Old != Value;
+		}
+		if (*Value == *Old)
+		{
+			return false;
+		}
+		FOwnerValue Copy = *Value;
+		Copy.Amount = Old->Amount;
+		return bIncomeDue || Key.Field != EOwnerField::Resource || Value->Amount < Old->Amount || Copy != *Old;
+	};
+	if (Changes)
+	{
+		for (const auto& Key : *Changes)
+		{
+			if (Due(Key, Values.Find(Key)))
 			{
 				return true;
 			}
-			continue;
 		}
-		FOwnerValue Copy = Pair.Value;
-		Copy.Amount = Old->Amount;
-		if (bIncomeDue || Pair.Key.Field != EOwnerField::Resource || Pair.Value.Amount < Old->Amount || Copy != *Old)
+		return false;
+	}
+	for (const auto& Pair : Values)
+	{
+		if (Due(Pair.Key, &Pair.Value))
 		{
 			return true;
 		}

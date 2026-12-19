@@ -29,6 +29,12 @@ struct FRTSOrderResolver
 	AActor* ClientActor(ARTSNetStateChannel& Stream, const FRTSNetAddress& Address) const;
 	uint32 Serial = 0;
 	uint32 GuestChanges = 0;
+	TSet<uint64> DirtyGuest;
+	void DirtyOwner(const uint64 Address)
+	{
+		DirtyGuest.Add(Address);
+		++GuestChanges;
+	}
 	int32 Next = 0;
 
 	// Reliable bindings and the engine's pawn channel can arrive in either order.

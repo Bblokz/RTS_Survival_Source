@@ -48,13 +48,35 @@ namespace CoopLoadScenario
 	}
 }
 
-bool FCoopLoadDrive::Train(UWorld& World, const int32 Seat) const
+bool FCoopLoadDrive::Train(UWorld& World, const int32 Seat, const bool bDeploy) const
 {
 	auto* Producer = M_Bases[Seat - 1].Get();
 	auto* Controller = FRTS_Statics::GetRTSController(&World);
 	if (not Producer || not IsValid(Controller))
 	{
 		return false;
+	}
+	auto* Start = FRTSMatchStart::Find(&World);
+	auto* Channel = Start ? Start->Channel.Get() : nullptr;
+	FRTSOrderIntent Intent;
+	if (not Channel || not Start->Orders || not Start->Orders->Resolver.Lookup(*Channel, Producer,
+		Intent.Sources.AddDefaulted_GetRef()))
+	{
+		return false;
+	}
+	const auto Submit = [&]()
+	{
+		return Seat == 1 ? Start->Orders->Enqueue(*Start, Intent, Controller) != 0
+			: Start->Orders->SendFixture(*Start, Intent);
+	};
+	if (bDeploy)
+	{
+		// NomadicVehicle enables its production component only when expansion finishes.
+		Intent.Type = ERTSPlayerCommandType::UnitOrder;
+		Intent.Kind = ERTSUnitOrderKind::CreateBuildingAtLocation;
+		Intent.Flags = RTSPlayerCommandFlags::ResetQueue;
+		Intent.Point = M_Anchor + FVector(Rear, Seat == 1 ? -Flank : Flank, 0.);
+		return CoopLoadScenario::Ground(World, Intent.Point) && Submit();
 	}
 	const auto Trainers = FRTSOrderResolver::Trainers(*Producer);
 	for (auto* Trainer : Trainers)
@@ -72,12 +94,10 @@ bool FCoopLoadDrive::Train(UWorld& World, const int32 Seat) const
 		{
 			continue;
 		}
-		FRTSPlayerCommand Command;
-		Command.Type = ERTSPlayerCommandType::TrainerQueueAdd;
-		Command.TrainingItem.ItemID = *Option;
-		Command.SubObject.Owner.Actor = Producer;
-		Command.SubObject.LocalObjectPointer = Trainer;
-		return FRTSOrderSession::DriveMovement(*Controller, Command, Seat);
+		Intent.Type = ERTSPlayerCommandType::TrainerQueueAdd;
+		Intent.Option = uint16(Option - Options.GetData());
+		Intent.Component = uint16(Trainers.IndexOfByKey(Trainer));
+		return Submit();
 	}
 	return false;
 }
@@ -338,8 +358,13 @@ bool FCoopLoadDrive::Step(FCoopMatchContext& Context, FCoopFixture& Fixture, con
 		M_Anchor = Fixture.Anchor;
 		M_Bases[0] = Fixture.Bases[0];
 		M_Bases[1] = Fixture.Bases[1];
-		constexpr uint32 TrainerReady = 8 * Second;
-		if (Time >= TrainerReady && M_TrainingOrders < 2 && Train(*Context.Start.World.Get(), M_TrainingOrders + 1))
+		constexpr uint32 TrainerReady = Second;
+		if (Time >= TrainerReady && M_DeployOrders < 2 && Train(*Context.Start.World.Get(), M_DeployOrders + 1, true))
+		{
+			++M_DeployOrders;
+		}
+		if (M_DeployOrders == 2 && M_TrainingOrders < 2
+			&& Train(*Context.Start.World.Get(), M_TrainingOrders + 1, false))
 		{
 			++M_TrainingOrders;
 		}

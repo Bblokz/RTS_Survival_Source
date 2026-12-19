@@ -7,6 +7,8 @@
 struct FCoopLoadDrive : TSharedFromThis<FCoopLoadDrive>
 {
 	static constexpr uint32 Muster = 30000;
+	static constexpr double Rear = -3100.;
+	static constexpr double Flank = 5200.;
 	static constexpr uint32 War = 180000;
 	static constexpr uint32 Duration = Muster + War + 10000;
 	/** @brief Keep the opposing policy active for the whole measured interval after both armies assemble.
@@ -20,11 +22,12 @@ struct FCoopLoadDrive : TSharedFromThis<FCoopLoadDrive>
 private:
 	int32 M_Requested = 0;
 	int32 M_TrainingOrders = 0;
+	int32 M_DeployOrders = 0;
 	TArray<TWeakObjectPtr<AActor>> M_Force[2];
 	TWeakObjectPtr<AActor> M_Bases[2];
 	FVector M_Anchor = FVector::ZeroVector;
 	FVector M_Home = FVector::ZeroVector;
-	uint32 M_NextSpawn = 0;
+	uint32 M_NextSpawn = 3000;
 	uint32 M_NextTrack = 0;
 	uint32 M_NextSample = 0;
 	uint32 M_WarStart = 0;
@@ -39,7 +42,7 @@ private:
 	bool bM_Stopped = false;
 	FString M_Error;
 	bool Reinforce(UWorld& World);
-	bool Train(UWorld& World, int32 Seat) const;
+	bool Train(UWorld& World, int32 Seat, bool bDeploy) const;
 	bool StartWar(FCoopMatchContext& Context);
 	void Bind(FCoopEnemyBindings& Map);
 	FCoopDispatch Wave(int32 Number) const;

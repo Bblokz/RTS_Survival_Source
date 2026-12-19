@@ -25,8 +25,11 @@ struct FRTSOwnerView
 	FNotice Notice;
 	TMap<uint32, uint32> Pending;
 	FOwnerFrame Frame;
+	// Union of host mutations since the last immutable transaction was handed to S5.
+	TSet<FOwnerKey> CaptureChanges;
 
-	bool Capture(FRTSMatchStart& Start);
+	bool Capture(FRTSMatchStart& Start, bool bFull = true);
+	void AuditUnits(FRTSMatchStart& Start);
 	bool ObserveInstalled(FRTSMatchStart& Start, FOwnerFrame& Out) const;
 	static bool CanAppend(UTrainerComponent& Trainer);
 	static bool FitsQueue(int32 Count, int32 AllJobs, int32 OtherRows);
@@ -97,5 +100,13 @@ private:
 	void PresentResources(UPlayerResourceManager& Manager) const;
 	void PresentTrainer(UTrainerComponent& Trainer, const FOwnerKey& Key, uint64 Now) const;
 	TMap<FOwnerKey, FOwnerTimer> M_Timers;
+	TArray<uint64> M_AuditRing;
+	int32 M_AuditIndex = 0;
+	uint64 M_NextAuditMs = 0;
+	TSet<TWeakObjectPtr<AActor>> M_QueueOwners;
+	TMap<uint64, TArray<FOwnerKey>> M_CapturedKeys;
+	TMap<FOwnerKey, FOwnerValue> M_Scratch;
+	void MergeCapture(uint64 Address);
+	void CaptureAddress(const FRTSOrderResolver& Resolver, uint64 Address);
 	void SetTimer(const FOwnerKey& Key, uint32 Duration, uint32 Left, bool bHeld);
 };

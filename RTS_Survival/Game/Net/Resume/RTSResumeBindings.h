@@ -1,5 +1,6 @@
 #pragma once
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTSResumeProviders.h"
 #include "../Vision/RTSVisionResume.h"
 #include "../Players/RTSOwnerWire.h"

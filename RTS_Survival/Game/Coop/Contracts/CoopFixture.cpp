@@ -7,6 +7,8 @@
 #include "../../Net/Smoke/RTSNetSmokeDriveSite.h"
 #include "../../Players/RTSPlayerStates.h"
 #include "NavigationSystem.h"
+#include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Utils/RTS_Statics/SubSystems/EnemyControllerSubsystem/EnemyControllerSubsystem.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointSubsystem.h"
 #include "RTS_Survival/SupplyPoints/SupplyTruckComponent.h"
@@ -94,8 +96,12 @@ namespace CoopMatchDrive
 			auto* Class = Pick == Unit::Siege ? LoadClass<AActor>(nullptr, *UCoopBerlinArrival::SiegePath()) :
 				Spawner->GetTrainingOptionClassForPlayer(Option(Pick), Owner).LoadSynchronous();
 			constexpr int32 Width = 3;
-			const auto Position = Anchor + FVector((Index % Width - 1) * Pitch,
-				(Owner == 1 ? -1 : 1) * (Index / Width + 1) * Pitch, 0);
+			const double Side = Owner == 1 ? -1. : 1.;
+			// Give each mobile HQ a clear approach outside the reinforcement lanes.
+			const FVector Offset = Drive.Load && Pick == Unit::HQ
+				? FVector(FCoopLoadDrive::Rear, Side * (FCoopLoadDrive::Flank - Pitch), 0.)
+				: FVector((Index % Width - 1) * Pitch, Side * (Index / Width + 1) * Pitch, 0.);
+			const auto Position = Anchor + Offset;
 			auto* Actor = Class ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(World, Class, FTransform(Position), Owner) : nullptr;
 			if (not IsValid(Actor) || FRTSPlayers::GetOwningPlayerOfActor(Actor) != Owner)
 			{
@@ -178,6 +184,17 @@ bool FCoopFixture::Spawn(FCoopMatchContext& Context)
 			return true;
 		}
 		Anchor = Site.Anchor;
+		if (Load)
+		{
+			// This fixture replaces the map AI with the ActiveWar controller for the same seat.
+			auto* Registry = World.GetSubsystem<UEnemyControllerSubsystem>();
+			auto* Placed = Registry ? Registry->GetEnemyControllerForPlayer(CoopEnemy::Soviet) : nullptr;
+			if (IsValid(Placed))
+			{
+				Registry->ClearEnemyController(Placed);
+				Placed->Destroy();
+			}
+		}
 		if (not CoopMatchDrive::Column(*this, World, Site.Anchor, 1) || not CoopMatchDrive::Column(*this, World, Site.Anchor, 2))
 		{
 			return false;
@@ -232,12 +249,31 @@ bool FCoopFixture::SpawnPatrol(UWorld& World)
 	return IsValid(Tank) && FRTSPlayers::GetOwningPlayerOfActor(Tank) == CoopEnemy::Soviet && Claims.Bind(Patrol, Tank);
 }
 
-bool FCoopFixture::DispatchTruck(UWorld& World)
+bool FCoopFixture::PrepareTruck(UWorld& World)
 {
+	auto Preview = Queue;
+	for (int32 Index = 0; Index < Trucks.Num(); ++Index)
+	{
+		Preview.Lease = Preview.Select(FCoopSupplyQueue::Humans, 0);
+		if (not Preview.Commit(Preview.Generation, Preview.Lease))
+		{
+			return false;
+		}
+		Preview.Lease = 0;
+		Preview.bCommitted = false;
+	}
+	const uint8 Seat = Preview.Select(FCoopSupplyQueue::Humans, 0);
 	auto* System = World.GetSubsystem<USupplyPointSubsystem>();
 	constexpr double Centre = 1.5;
-	const FVector Site = Anchor + FVector((double(Count) - Centre) * CoopMatchDrive::Pitch, 0, 0);
-	auto* Truck = System && Queue.Lease ? System->SpawnSupplyTruck(Queue.Lease, FTransform(Site)) : nullptr;
+	const FVector Site = Anchor + FVector((double(Trucks.Num()) - Centre) * CoopMatchDrive::Pitch, 0, 0);
+	auto* Truck = System && Seat ? System->SpawnSupplyTruck(Seat, FTransform(Site)) : nullptr;
+	Trucks.Emplace(Truck);
+	return IsValid(Truck) && Truck->GetTruckOwningPlayer() == Seat;
+}
+
+bool FCoopFixture::DispatchTruck()
+{
+	auto* Truck = Trucks.IsValidIndex(int32(Count)) ? Trucks[int32(Count)].Get() : nullptr;
 	return IsValid(Truck) && Truck->GetTruckOwningPlayer() == Queue.Lease
 		&& Queue.Commit(Queue.Generation, Queue.Lease);
 }
@@ -267,11 +303,16 @@ bool FCoopFixture::Update(FCoopMatchContext& Context, const uint32 Time)
 		Progress = uint32(Claims.Rows.FindRef(Patrol).Issuer);
 		Target = Claims.ArmyCV;
 	}
+	if (Case == TEXT("CoopSupply") && Trucks.Num() < 4 && Count == 0
+		&& not PrepareTruck(*Context.Start.World.Get()))
+	{
+		return false;
+	}
 	if (Case == TEXT("CoopSupply") && Count < 4 && Time >= Second * (Count + 1))
 	{
 		Target = Queue.Representative(FCoopSupplyQueue::Humans, 2);
 		Queue.Lease = Queue.Select(FCoopSupplyQueue::Humans, 0);
-		if (not DispatchTruck(*Context.Start.World.Get()))
+		if (not DispatchTruck())
 		{
 			return false;
 		}
