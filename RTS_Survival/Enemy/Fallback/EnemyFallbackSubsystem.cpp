@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyFallbackSubsystem.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -64,7 +65,7 @@ void UEnemyFallbackSubsystem::StopFallbackWatch()
 bool UEnemyFallbackSubsystem::ForceUnitToFallBack(AActor* Unit)
 {
 	AActor* FallbackUnit = ResolveFallbackUnit(Unit);
-	if (not IsValid(FallbackUnit) || GetIsFleeing(FallbackUnit))
+	if (not IsValid(FallbackUnit) || GetIsFleeing(FallbackUnit) || (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->Watched(FallbackUnit)))
 	{
 		return false;
 	}
@@ -218,7 +219,7 @@ bool UEnemyFallbackSubsystem::CheckOneEscortedGroup(const FEnemyFallbackEscorted
 
 void UEnemyFallbackSubsystem::CheckOneSquad(ASquadController* Squad, const double NowSeconds)
 {
-	if (not IsValid(Squad) || GetIsFleeing(Squad))
+	if (not IsValid(Squad) || GetIsFleeing(Squad) || (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->Watched(Squad)))
 	{
 		return;
 	}

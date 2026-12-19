@@ -14,6 +14,8 @@ namespace RTSResumeRows
 	constexpr uint8 Result = 1;
 	constexpr uint8 Unit = 1, Flight = 2;
 	constexpr uint8 Owner = 1, Vision = 2, Mission = 3;
+	// Keep the S7 elapsed-time objective alongside the Berlin journal in the same section.
+	constexpr uint64 ObjectiveKey = 0, CoopKey = 1;
 	constexpr uint8 Pose = 1;
 }
 
@@ -48,12 +50,11 @@ struct FRTSResumeMission
 	{
 		TArray<uint8> Message;
 		FRTSNetWorldRecordWire::Begin(Message);
-		const int32 KindOffset = Message.Num();
-		if (not FRTSNetWorldRecordWire::TryAppendBody(Message, Encode()))
+		if (not FRTSNetWorldRecordWire::TryAppendBody(Message, Encode(),
+			FRTSNetWorldRecordWire::MaxMessageBytes, RTSResumeWire::Mission))
 		{
 			return {};
 		}
-		Message[KindOffset] = uint8(RTSResumeWire::Mission);
 		return Message;
 	}
 

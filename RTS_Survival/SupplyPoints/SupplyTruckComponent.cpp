@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SupplyTruckComponent.h"
+#include "RTS_Survival/Game/Coop/Players/Supply/CoopSupplyCoordinator.h"
+
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
@@ -496,13 +498,20 @@ void USupplyTruckComponent::DeliverCargoAndLeave()
 {
 	bM_HasRunEnded = true;
 	SetSupplyTruckState(ESupplyTruckState::Delivered);
-	if (USupplyPointSubsystem* SupplySubsystem = USupplyPointSubsystem::Get(this))
+	bool bDelivered = true;
+	if (M_CoopTrip)
+	{
+		auto* Point = GetSupplyPoint();
+		const FVector Location = M_Truck.IsValid() ? M_Truck->GetActorLocation() : FVector::ZeroVector;
+		bDelivered = Point && Point->M_CoopBay && Point->M_CoopBay->Deliver(*this, M_CoopTrip, Location);
+	}
+	else if (USupplyPointSubsystem* SupplySubsystem = USupplyPointSubsystem::Get(this))
 	{
 		const FVector DeliveryLocation = M_Truck.IsValid() ? M_Truck->GetActorLocation() : FVector::ZeroVector;
 		SupplySubsystem->DeliverCargo(GetTruckOwningPlayer(), M_Cargo, DeliveryLocation);
 	}
 	M_Cargo.Reset();
-	OnSupplyTruckRunEnded.Broadcast(this, true);
+	OnSupplyTruckRunEnded.Broadcast(this, bDelivered);
 	RemoveMiniMapIcon();
 	if (M_Truck.IsValid())
 	{

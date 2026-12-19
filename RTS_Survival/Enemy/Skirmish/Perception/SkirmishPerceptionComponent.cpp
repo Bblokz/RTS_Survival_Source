@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "SkirmishPerceptionComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -36,7 +37,6 @@ namespace SkirmishPerceptionObservation
 	// Below this the air attacks are forgotten and so is where they fell.
 	constexpr float ForgottenAirAttackScore = 0.25f;
 	using FVisionCircle = TPair<FVector, double>;
-
 	// Same idea as the scouting component's vision: every own thing with fog-of-war vision sees a circle.
 	void AddVision(const AActor* Unit, TArray<FVisionCircle>& Vision)
 	{
@@ -50,7 +50,6 @@ namespace SkirmishPerceptionObservation
 			Vision.Emplace(Unit->GetActorLocation(), FMath::Square(static_cast<double>(Fog->GetVisionRadius())));
 		}
 	}
-
 	bool IsInVision(const FVector& Location, const TArray<FVisionCircle>& Vision)
 	{
 		return Vision.ContainsByPredicate([&Location](const FVisionCircle& Observer)
@@ -58,7 +57,6 @@ namespace SkirmishPerceptionObservation
 			return FVector::DistSquared2D(Observer.Key, Location) <= Observer.Value;
 		});
 	}
-
 	bool IsArtilleryTank(const ETankSubtype Subtype)
 	{
 		switch (Subtype)
@@ -75,7 +73,6 @@ namespace SkirmishPerceptionObservation
 			return false;
 		}
 	}
-
 	bool IsArtillerySquad(const ESquadSubtype Subtype)
 	{
 		switch (Subtype)
@@ -92,7 +89,6 @@ namespace SkirmishPerceptionObservation
 			return false;
 		}
 	}
-
 	/** @return The tank's armour points; 0 for what is no fighting tank (harvesters, trucks). */
 	float GetArmourPoints(const ETankSubtype Subtype, const FSkirmishPerceptionTuning& Tuning, bool& bOutHeavy)
 	{
@@ -111,7 +107,6 @@ namespace SkirmishPerceptionObservation
 		}
 		return 0.f;
 	}
-
 	bool IsAirStrikeAbility(const UGlobalAbility& Ability)
 	{
 		return Ability.IsA<UGA_AircraftStrafing>() || Ability.IsA<UGA_AircraftBombing>()
@@ -288,6 +283,10 @@ void USkirmishPerceptionComponent::BlendHotSpot(const FVector& Location)
 
 void USkirmishPerceptionComponent::Think()
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War())
+	{
+		return;
+	}
 	const ASkirmishEnemyController* const Controller = GetController();
 	if (not IsValid(Controller) || not IsValid(GetWorld()))
 	{
@@ -385,7 +384,7 @@ float USkirmishPerceptionComponent::GetEvidenceShare(const FOwnAssets& Assets, c
 
 void USkirmishPerceptionComponent::TryBindHumanAbilities()
 {
-	if (M_HumanAbilityHandle.IsValid())
+	if (FCoopEnemyPolicy::AppliesTo(this) || M_HumanAbilityHandle.IsValid())
 	{
 		return;
 	}
@@ -424,8 +423,9 @@ void USkirmishPerceptionComponent::OnHumanAbilityAimed(UGlobalAbility* Ability, 
 	const bool bBarrage = Ability->IsA<UGA_Barrage>();
 	const int32 Player = Controller->GetControlledPlayer();
 	const UGameUnitManager* const UnitManager = FRTS_Statics::GetGameUnitManager(Controller);
+	const int32 EvidenceOwner = FCoopEnemyPolicy::AppliesTo(this) ? FCoopEnemyPolicy::Active->EvidenceOwner() : RTSPlayers::HumanPlayer;
 	if ((not bAirStrike && not bBarrage) || not IsValid(UnitManager)
-		|| not FRTSPlayers::IsPlayerInMask(RTSPlayers::HumanPlayer, FRTSPlayers::GetActiveHostileMask(Player)))
+		|| not FRTSPlayers::IsPlayerInMask(EvidenceOwner, FRTSPlayers::GetActiveHostileMask(Player)))
 	{
 		return;
 	}
@@ -439,12 +439,12 @@ void USkirmishPerceptionComponent::OnHumanAbilityAimed(UGlobalAbility* Ability, 
 	if (bBarrage)
 	{
 		++M_Counters.BarrageAbilities;
-		ReportBarrage(RTSPlayers::HumanPlayer, Nearest, M_Tuning.BarrageAbilityEvidence * Share);
+		ReportBarrage(EvidenceOwner, Nearest, M_Tuning.BarrageAbilityEvidence * Share);
 		return;
 	}
 	++M_Counters.AirStrikeAbilities;
-	M_StrikeMarkers.Add({RTSPlayers::HumanPlayer, Nearest, GetNow()});
-	ReportAirAttack(RTSPlayers::HumanPlayer, Nearest, M_Tuning.AirStrikeAbilityEvidence * Share, TEXT("ability"));
+	M_StrikeMarkers.Add({EvidenceOwner, Nearest, GetNow()});
+	ReportAirAttack(EvidenceOwner, Nearest, M_Tuning.AirStrikeAbilityEvidence * Share, TEXT("ability"));
 }
 
 void USkirmishPerceptionComponent::ObserveAircraft(const FOwnAssets& Assets, const uint8 HostileMask, const double Now)

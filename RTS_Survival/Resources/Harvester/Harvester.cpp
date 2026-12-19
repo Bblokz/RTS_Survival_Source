@@ -1,8 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
-
 #include "AIController.h"
 #include "AITypes.h"
 #include "NavigationSystem.h"
@@ -106,7 +105,6 @@ void UHarvester::InitDefaultCargoPackSettings()
 	RadixitePack.PackClass = TSoftClassPtr<ACPPResourceMaster>(FSoftObjectPath(RadixitePackClassPath));
 	RadixitePack.PackScale = RadixitePackScale;
 	CargoPackSettings.Add(ERTSResourceType::Resource_Radixite, RadixitePack);
-
 	FHarvesterCargoPackSettings MetalPack;
 	MetalPack.PackClass = TSoftClassPtr<ACPPResourceMaster>(FSoftObjectPath(MetalPackClassPath));
 	MetalPack.PackScale = MetalPackScale;
@@ -375,7 +373,6 @@ void UHarvester::OnCargoNotFullAfterHarvesting()
 	const EHarvesterAIAction Action = ResourceValidationIntoAction(Validation);
 	HarvestAIExecuteAction(Action);
 }
-
 #include "RTS_Survival/Game/Net/Players/RTSOwnerHarvest.inl"
 
 void UHarvester::SetupGameResourceManagerReference(const UWorld* World)
@@ -489,7 +486,8 @@ void UHarvester::AsyncOnReceiveResourceForIdle(TArray<TWeakObjectPtr<UResourceCo
 			continue;
 		}
 		// NEW: respect blacklists even for idle auto-pick
-		if (M_ResourceBlacklist.Contains(Resource))
+		if (M_ResourceBlacklist.Contains(Resource)
+			|| (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->CanHarvest(GetOwner(), Resource->GetOwner())))
 		{
 			continue;
 		}
@@ -1254,7 +1252,8 @@ void UHarvester::AsyncOnReceiveResource(TArray<TWeakObjectPtr<UResourceComponent
 		{
 			continue;
 		}
-		if (M_NotReachableResources.Contains(EachFoundResource) || M_ResourceBlacklist.Contains(EachFoundResource))
+		if (M_NotReachableResources.Contains(EachFoundResource) || M_ResourceBlacklist.Contains(EachFoundResource)
+			|| (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->CanHarvest(GetOwner(), EachFoundResource->GetOwner())))
 		{
 			continue;
 		}
@@ -2387,7 +2386,8 @@ void UHarvester::AsyncOnReceiveResourceForAutonomous(const TArray<TWeakObjectPtr
 			continue;
 		}
 		if (Resource->GetResourceType() != M_AutonomousResourceType || not Resource->StillContainsResources()
-			|| Resource->IsResourceFullyOccupiedByHarvesters())
+			|| Resource->IsResourceFullyOccupiedByHarvesters()
+			|| (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->CanHarvest(GetOwner(), Resource->GetOwner())))
 		{
 			continue;
 		}

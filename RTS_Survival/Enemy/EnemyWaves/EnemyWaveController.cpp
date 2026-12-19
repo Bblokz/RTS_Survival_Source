@@ -1,7 +1,6 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
-
 #include "EnemyWaveController.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "Algo/Unique.h"
 #include "NavigationSystem.h"
@@ -467,7 +466,6 @@ void UEnemyWaveController::InitWaveController(AEnemyController* EnemyController)
 	M_EnemyController = EnemyController;
 	CacheGenerationSeedFromGameInstance();
 }
-
 
 void UEnemyWaveController::BeginPlay()
 {
@@ -1043,7 +1041,6 @@ void UEnemyWaveController::FinishWaveAfterFormationStarted(const int32 WaveID, c
 	}
 }
 
-
 bool UEnemyWaveController::ConsumeIterationAndRemoveIfExhausted(const int32 WaveID)
 {
 	FAttackWave* AttackWave = FindAttackWaveByID(WaveID);
@@ -1125,7 +1122,11 @@ void UEnemyWaveController::OnWaveCompletedSpawn(FAttackWave* Wave)
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 	const TArray<int32> FormationHistoryIDsBefore = ShippingTest_GetFormationHistoryIDs();
 #endif
-	StartMovementForCompletedWave(CompletedWave, WaveSquads, WaveTanks, AverageSpawnLocation);
+	// Only the policy's own paired deliveries wait for a joint departure.
+	if (not FCoopEnemyPolicy::Active || not CompletedWave.OnUnitsSpawned.IsBoundToObject(FCoopEnemyPolicy::Active))
+	{
+		StartMovementForCompletedWave(CompletedWave, WaveSquads, WaveTanks, AverageSpawnLocation);
+	}
 	NotifyWaveUnitsSpawned(CompletedWave, WaveSquads, WaveTanks);
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 	ShippingTest_RecordFormationHandoff(
@@ -1390,7 +1391,6 @@ int32 UEnemyWaveController::ExtractTanksAndSquadsFromWaveActors(
 
 	return InvalidActorCount;
 }
-
 
 bool UEnemyWaveController::GetIsValidAsyncSpawner()
 {

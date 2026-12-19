@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/GA_Paratroopers.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "TimerManager.h"
 #include "Components/CapsuleComponent.h"
@@ -88,7 +89,6 @@ void UGA_Paratroopers::StartDrop(const FVector& TargetLocation, const TOptional<
 	{
 		return;
 	}
-
 	const TSoftClassPtr<AAircraftMaster> AircraftClassToLoad = M_ParatroopersSettings.AircraftClass;
 	if (AircraftClassToLoad.IsNull())
 	{
@@ -96,7 +96,6 @@ void UGA_Paratroopers::StartDrop(const FVector& TargetLocation, const TOptional<
 		BroadcastParatroopersFinishedIfNeeded();
 		return;
 	}
-
 	FParatrooperDropRun NewRun;
 	NewRun.RunId = M_NextRunId++;
 	NewRun.TargetLocation = TargetLocation;
@@ -110,7 +109,6 @@ void UGA_Paratroopers::StartDrop(const FVector& TargetLocation, const TOptional<
 		OnAircraftClassLoaded(RunId);
 		return;
 	}
-
 	TWeakObjectPtr<UGA_Paratroopers> WeakThis(this);
 	M_AircraftClassLoadHandles.Add(UAssetManager::GetStreamableManager().RequestAsyncLoad(
 		AircraftClassToLoad.ToSoftObjectPath(),
@@ -252,7 +250,6 @@ void UGA_Paratroopers::OnAircraftClassLoaded(const int32 RunId)
 		FinishRunIfDone(RunId);
 		return;
 	}
-
 	FVector StartLocation = Run->AircraftStartOverride.IsSet()
 		? Run->AircraftStartOverride.GetValue()
 		: GetGlobalAbilityManager()->GetAircraftBombingSpawnLocation(this, Run->TargetLocation);
@@ -264,14 +261,12 @@ void UGA_Paratroopers::OnAircraftClassLoaded(const int32 RunId)
 	Run->PassOverLocation = FVector(Run->TargetLocation.X, Run->TargetLocation.Y, StartLocation.Z);
 	const FVector EndLocation = BuildRunEndLocation(StartLocation, Run->PassOverLocation);
 	Run->RunDirection = (EndLocation - StartLocation).GetSafeNormal2D();
-
 	AAircraftMaster* SpawnedAircraft = GlobalAbilityHelpers::SpawnAircraftAtLocation(this, AircraftClass, StartLocation);
 	if (not IsValid(SpawnedAircraft))
 	{
 		FinishRunIfDone(RunId);
 		return;
 	}
-
 	Run->Aircraft = SpawnedAircraft;
 	SpawnedAircraft->SetActorRotation(Run->RunDirection.Rotation());
 	SpawnedAircraft->SetUnitSelectable(false);
@@ -293,7 +288,6 @@ void UGA_Paratroopers::QueueStraightRunForNextFrame(
 	{
 		return;
 	}
-
 	TWeakObjectPtr<UGA_Paratroopers> WeakThis(this);
 	TWeakObjectPtr<AAircraftMaster> WeakAircraft(SpawnedAircraft);
 	// Same as the other aircraft abilities: the aircraft finishes its BeginPlay setup before it gets an order.
@@ -334,13 +328,11 @@ void UGA_Paratroopers::OnAircraftOverTarget(const int32 RunId)
 		return;
 	}
 	Run->bM_HasReachedTarget = true;
-
 	const TArray<ESquadSubtype> SquadSubtypes = M_ParatroopersSettings.SquadSubtypes;
 	for (int32 SquadIndex = 0; SquadIndex < SquadSubtypes.Num(); ++SquadIndex)
 	{
 		SpawnSquadForRun(RunId, SquadSubtypes[SquadIndex], SquadIndex);
 	}
-
 	UWorld* World = GetWorld();
 	Run = FindRun(RunId);
 	if (not Run || not IsValid(World))
@@ -375,7 +367,6 @@ void UGA_Paratroopers::SpawnSquadForRun(const int32 RunId, const ESquadSubtype S
 		RTSFunctionLibrary::ReportError(TEXT("UGA_Paratroopers failed to find ARTSAsyncSpawner for a squad drop."));
 		return;
 	}
-
 	const FVector SpawnLocation = GetProjectedSquadSpawnLocation(
 		Run->TargetLocation,
 		SquadIndex,
@@ -1057,6 +1048,15 @@ void UGA_Paratroopers::ReleaseSquad(ASquadController* Squad) const
 		return;
 	}
 	Squad->EndParachuteDrop();
+	if (FCoopEnemyPolicy::AppliesTo(Squad))
+	{
+		if (GetOwningPlayer() != CoopEnemy::Soviet)
+		{
+			return;
+		}
+		FCoopEnemyPolicy::Active->Land(const_cast<UGA_Paratroopers*>(this), Squad);
+	}
+
 	if (GetOwningPlayer() == ParatroopersConstants::PlayerOwner)
 	{
 		return;

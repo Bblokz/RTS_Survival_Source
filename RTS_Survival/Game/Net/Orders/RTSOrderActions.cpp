@@ -1,3 +1,5 @@
+#include "../Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "RTSOrderExecutor.h"
 #include "RTSOrderRules.h"
 #include "../Lobby/RTSLobbyService.h"
@@ -389,6 +391,13 @@ bool FRTSOrderExecutor::Activate()
 	if (IsValid(Global))
 	{
 		Global->FinishClickedExecution();
+		auto* Start = FRTSMatchStart::Find(&World);
+		if (Start && Start->Coop && Start->Coop->Enemy && IsValid(Global))
+		{
+			auto& Context = *Start->Coop;
+			Context.Enemy->Aimed(Owner, ++Context.Accepted, Global, Command.Location,
+				bLine ? Command.SecondLocation : Command.Location);
+		}
 	}
 	return true;
 }

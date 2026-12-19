@@ -1,9 +1,8 @@
 #include "SkirmishDefenseLineComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "AirDropField/AirDropFieldComponent.h"
 #include "SkirmishConstructionComponent.h"
-
 #include "SkirmishEnemyController.h"
 #include "SkirmishScoutingComponent.h"
 #include "SkirmishSiteChecks.h"
@@ -29,9 +28,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogSkirmishDefenseLines, Log, All);
-
 namespace SkirmishDefenseLinePrivate
 {
 	using EBxp = EBuildingExpansionType;
@@ -42,14 +39,12 @@ namespace SkirmishDefenseLinePrivate
 	constexpr float ExpansionSeparation = 8500.f;
 	constexpr float ExpansionSiteRadius = 4500.f;
 	constexpr float HomeSiteRadius = 7000.f;
-
 	// The line ring lies this far outside the base's farthest building, between these radii.
 	constexpr float LineMargin = 1300.f;
 	constexpr float HomeMinRadius = 4600.f;
 	constexpr float HomeMaxRadius = 7000.f;
 	constexpr float ExpansionMinRadius = 3000.f;
 	constexpr float ExpansionMaxRadius = 5200.f;
-
 	// Approaches closer than this (degrees) share one line pair.
 	constexpr float ApproachMergeDegrees = 40.f;
 	constexpr int32 HomeMaxApproaches = 2;
@@ -65,7 +60,6 @@ namespace SkirmishDefenseLinePrivate
 	// where attacks are launched from; a seen pit is not.
 	constexpr float RouteRefreshSeconds = 60.f;
 	constexpr float StartRouteWeightScale = 4.f;
-
 	// A line: its slot this far to the side of the road, a spur this long straight in, then the fire trench.
 	const float SlotLateralOffsets[] = {1300.f, 1800.f, 2400.f};
 	// A standing crane adds an outer line on each side, its slot past where the first line's section ends
@@ -92,7 +86,6 @@ namespace SkirmishDefenseLinePrivate
 	constexpr float SlotFacingToleranceDegrees = 50.f;
 	// The finished pit's anchor must be this close to the cap it replaces.
 	constexpr float JoinToleranceCm = 40.f;
-
 	constexpr float ProductionClearance = 700.f;
 	constexpr float ProductionApron = 1800.f;
 	constexpr float OtherClearance = 350.f;
@@ -102,28 +95,23 @@ namespace SkirmishDefenseLinePrivate
 	constexpr float RoadClearance = 650.f;
 	constexpr float ReservationMargin = 400.f;
 	constexpr float ReservedPitZone = 900.f;
-
 	const TCHAR* const PitMeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/");
-
 	FVector2D YawVector(const float YawDegrees)
 	{
 		const float Radians = FMath::DegreesToRadians(YawDegrees);
 		return FVector2D(FMath::Cos(Radians), FMath::Sin(Radians));
 	}
-
 	bool IsProductionType(const EBxp Type)
 	{
 		return Type == EBxp::BTX_RusBarracks || Type == EBxp::BTX_RusFactory || Type == EBxp::BTX_RusAssemblyYard
 			|| Type == EBxp::BTX_RusIndustrialRefinery || Type == EBxp::BTX_RusResearchCenter
 			|| Type == EBxp::BTX_RusConstructionCrane || Type == EBxp::BTX_RusColdMortar;
 	}
-
 	FVector ClosestPointOnSegmentXY(const FVector& Point, const FVector& Start, const FVector& End)
 	{
 		const FVector2D Closest = FMath::ClosestPointOnSegment2D(FVector2D(Point), FVector2D(Start), FVector2D(End));
 		return FVector(Closest, Point.Z);
 	}
-
 	float DistanceToPolyline2D(const FVector& Point, const TArray<FVector>& Polyline)
 	{
 		float Best = TNumericLimits<float>::Max();
@@ -134,7 +122,6 @@ namespace SkirmishDefenseLinePrivate
 		}
 		return Best;
 	}
-
 	/** The mesh the pit shows once built, for pits whose Blueprint default mesh has no trench port. */
 	FString GetFallbackPitMeshPath(const EBxp Type)
 	{
@@ -155,7 +142,6 @@ namespace SkirmishDefenseLinePrivate
 		const FString Asset = FString(PitMeshFolder) + Mesh;
 		return Asset + TEXT(".") + FPaths::GetCleanFilename(Asset);
 	}
-
 	/**
 	 * @return Index of the End cap that closes the line's start: the trench's first piece when it was laid, appended
 	 * last when a pit on the slot went and the trench closed its start again. INDEX_NONE while a pit holds the start.
@@ -179,7 +165,6 @@ namespace SkirmishDefenseLinePrivate
 		}
 		return INDEX_NONE;
 	}
-
 	/**
 	 * @brief Whether the line's slot lost its pit a moment ago and may not take the next one yet: the wreck still
 	 * stands on it, the trench has not closed its start with a cap again, or what the pit left behind still lies
@@ -702,6 +687,10 @@ float USkirmishDefenseLineComponent::FindLineRadius(const FSkirmishDefenseSite& 
 
 TArray<FVector> USkirmishDefenseLineComponent::GetThreatPoints(const ASkirmishEnemyController& Controller) const
 {
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		return FCoopEnemyPolicy::Active->DefenceOrigins();
+	}
 	const int32 Player = Controller.GetControlledPlayer();
 	TArray<FVector> Threats;
 	const auto AddThreat = [&Threats](const FVector& Location)
@@ -940,6 +929,13 @@ void USkirmishDefenseLineComponent::TryDigNextLine(FSkirmishDefenseSite& Site, c
 		return;
 	}
 	Line->bDigAttempted = true;
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War() && Line->Path.ContainsByPredicate([&Site](const FVector2D& Point)
+	{
+		return not FCoopEnemyPolicy::Active->Local(FVector(Point,Site.Centre.Z));
+	}))
+	{
+		return;
+	}
 	Site.NextDigTime = Now + SDL::DigCooldownSeconds;
 	FEnemyTrenchDigArea Area;
 	Area.Centre = Site.Centre;
@@ -1181,6 +1177,10 @@ bool USkirmishDefenseLineComponent::GetIsSiteReserved(const FTransform& Site, co
 
 TArray<FVector> USkirmishDefenseLineComponent::GetAttackOrigins(const ASkirmishEnemyController& Controller) const
 {
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		return FCoopEnemyPolicy::Active->DefenceOrigins();
+	}
 	const int32 Player = Controller.GetControlledPlayer();
 	TArray<FVector> Origins;
 	for (TActorIterator<ASkirmishEnemyController> Other(GetWorld()); Other; ++Other)

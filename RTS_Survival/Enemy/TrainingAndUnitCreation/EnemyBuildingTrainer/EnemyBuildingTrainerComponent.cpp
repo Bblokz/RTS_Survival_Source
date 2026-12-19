@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "EnemyBuildingTrainerComponent.h"
-
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/AudioComponent.h"
 #include "Components/LightComponent.h"
@@ -21,10 +20,8 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
-
 // One line per queued/started/finished/cancelled unit: how a real match shows where and when the AI trains.
 DEFINE_LOG_CATEGORY_STATIC(LogEnemyBuildingTrainer, Log, All);
-
 namespace EnemyBuildingTrainerPrivate
 {
 	// While idle the tagged components are put back to the idle look this often, so a Blueprint that shows its
@@ -37,12 +34,10 @@ namespace EnemyBuildingTrainerPrivate
 	const FVector WideExitProjectionExtent(2500.f, 2500.f, 2000.f);
 	constexpr float MinimumTrainingSeconds = 1.f;
 }
-
 UEnemyBuildingTrainerComponent::UEnemyBuildingTrainerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 }
-
 void UEnemyBuildingTrainerComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -57,7 +52,6 @@ void UEnemyBuildingTrainerComponent::BeginPlay()
 	                                  EnemyBuildingTrainerPrivate::OwnerCheckIntervalSeconds, true);
 	UpdateCoverKeepOutZone();
 }
-
 void UEnemyBuildingTrainerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	CancelAllTraining();
@@ -69,14 +63,12 @@ void UEnemyBuildingTrainerComponent::EndPlay(const EEndPlayReason::Type EndPlayR
 	RemoveCoverKeepOutZone();
 	Super::EndPlay(EndPlayReason);
 }
-
 float UEnemyBuildingTrainerComponent::GetTrainingSecondsForCost(const int32 TrainingPointCost)
 {
 	using namespace EnemyAISettings::UnitTraining;
 	const float Seconds = BuildingTrainingBaseSeconds + BuildingTrainingSecondsPerPoint * FMath::Max(0, TrainingPointCost);
 	return FMath::Clamp(Seconds, EnemyBuildingTrainerPrivate::MinimumTrainingSeconds, BuildingTrainingMaxSeconds);
 }
-
 bool UEnemyBuildingTrainerComponent::GetCanTrainNow() const
 {
 	AActor* Owner = GetOwner();
@@ -90,7 +82,6 @@ bool UEnemyBuildingTrainerComponent::GetCanTrainNow() const
 	}
 	return true;
 }
-
 bool UEnemyBuildingTrainerComponent::GetCanTrainOption(const FTrainingOption& Option) const
 {
 	if (not GetCanTrainNow())
@@ -107,7 +98,6 @@ bool UEnemyBuildingTrainerComponent::GetCanTrainOption(const FTrainingOption& Op
 		return false;
 	}
 }
-
 float UEnemyBuildingTrainerComponent::GetQueuedSecondsRemaining() const
 {
 	const UWorld* World = GetWorld();
@@ -124,7 +114,6 @@ float UEnemyBuildingTrainerComponent::GetQueuedSecondsRemaining() const
 	}
 	return Seconds;
 }
-
 float UEnemyBuildingTrainerComponent::GetActiveTrainingProgress() const
 {
 	if (M_Queue.IsEmpty())
@@ -143,16 +132,18 @@ float UEnemyBuildingTrainerComponent::GetActiveTrainingProgress() const
 	}
 	return FMath::Clamp((World->GetTimeSeconds() - Job.StartWorldSeconds) / Job.DurationSeconds, 0.f, 1.f);
 }
-
 FTrainingOption UEnemyBuildingTrainerComponent::GetActiveTrainingOption() const
 {
 	return M_Queue.IsEmpty() ? FTrainingOption() : M_Queue[0].Option;
 }
-
 bool UEnemyBuildingTrainerComponent::EnqueueTraining(const FTrainingOption& Option, const int32 TrainingPointCost,
                                                      UEnemyStrategicAIComponent* RequestingStrategicAI)
 {
 	if (not GetCanTrainOption(Option))
+	{
+		return false;
+	}
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->ReserveJob(*this,M_NextJobID,Option))
 	{
 		return false;
 	}
@@ -172,7 +163,6 @@ bool UEnemyBuildingTrainerComponent::EnqueueTraining(const FTrainingOption& Opti
 	}
 	return true;
 }
-
 void UEnemyBuildingTrainerComponent::StartNextJob()
 {
 	UWorld* World = GetWorld();
@@ -192,7 +182,6 @@ void UEnemyBuildingTrainerComponent::StartNextJob()
 	Broadcast(EEnemyBuildingTrainingEvent::Started, Option, nullptr, Duration);
 	OnTrainingStarted.Broadcast(Option, Duration);
 }
-
 void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 {
 	if (M_Queue.IsEmpty())
@@ -220,7 +209,6 @@ void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 		FinishActiveJob(nullptr);
 		return;
 	}
-
 	Job.bIsSpawning = true;
 	const int32 JobID = Job.JobID;
 	const FTrainingOption Option = Job.Option;
@@ -236,6 +224,10 @@ void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 		[WeakThis, WeakStrategicAI, JobID, SpawnLocation](const FTrainingOption& SpawnedOption, AActor* SpawnedActor,
 		                                                   const int32 /*ID*/)
 		{
+			if (FCoopEnemyPolicy::Active && FCoopEnemyPolicy::Active->Owns(WeakStrategicAI.IsValid() ? static_cast<const UObject*>(WeakStrategicAI.Get()) : WeakThis.Get()))
+			{
+				FCoopEnemyPolicy::Active->FinishJob(WeakThis,JobID,SpawnedActor);
+			}
 			if (WeakThis.IsValid())
 			{
 				WeakThis->OnActiveJobSpawned(JobID, SpawnedOption, SpawnedActor, SpawnLocation);
@@ -315,6 +307,10 @@ void UEnemyBuildingTrainerComponent::FinishActiveJob(AActor* TrainedUnit)
 	{
 		return;
 	}
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		FCoopEnemyPolicy::Active->FinishJob(this,M_Queue[0].JobID,TrainedUnit);
+	}
 	const FTrainingOption Option = M_Queue[0].Option;
 	M_Queue.RemoveAt(0);
 	if (IsValid(TrainedUnit))
@@ -350,6 +346,10 @@ void UEnemyBuildingTrainerComponent::CancelAllTraining()
 	M_Queue.Reset();
 	for (const FEnemyBuildingTrainingJob& Job : DroppedJobs)
 	{
+		if (FCoopEnemyPolicy::AppliesTo(this) && not Job.bIsSpawning)
+		{
+			FCoopEnemyPolicy::Active->FinishJob(this,Job.JobID,nullptr);
+		}
 		// The unit in training is lost with its building; units still waiting give their points back.
 		const bool bHadStarted = Job.StartWorldSeconds >= 0.f;
 		if (not bHadStarted)

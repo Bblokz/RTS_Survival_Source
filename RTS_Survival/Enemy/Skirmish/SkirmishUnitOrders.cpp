@@ -1,4 +1,5 @@
 #include "SkirmishUnitOrders.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 // The enemy controller headers are not self-contained: these engine types must come first.
 #include "AI/Navigation/NavigationTypes.h"
@@ -101,6 +102,27 @@ namespace
 	}
 }
 
+bool FCoopEnemyPolicy::LocalPath(AActor& Unit, const FVector Destination) const
+{
+	UWorld* World = Unit.GetWorld();
+	if (not IsValid(World) || not Local(Destination))
+	{
+		return false;
+	}
+	const auto* Navigation = GetNavigationOfUnit(World,Unit);
+	if (not IsValid(Navigation))
+	{
+		return false;
+	}
+	bool bPartial = true;
+	const FVector Origin = SkirmishUnitOrders::GetUnitLocation(Unit);
+	const auto Points = SkirmishSiteChecks::FindStagedPath(*World,Navigation,Origin,Destination,bPartial);
+	return not bPartial && not Points.IsEmpty() && not Points.ContainsByPredicate([this](const FVector& Point)
+	{
+		return not Local(Point);
+	});
+}
+
 const TCHAR* SkirmishUnitOrders::ToString(const ESkirmishOrderResult Result)
 {
 	switch (Result)
@@ -189,6 +211,10 @@ ESkirmishOrderResult SkirmishUnitOrders::IssueAttackMove(AActor& Unit, const FVe
 		return ESkirmishOrderResult::OffNavmesh;
 	}
 	constexpr bool bSetUnitToIdle = true;
+	if (FCoopEnemyPolicy::AppliesTo(&Unit) && not FCoopEnemyPolicy::Active->Order(Unit,Destination,false))
+	{
+		return ESkirmishOrderResult::CommandRefused;
+	}
 	const FRotator Facing = (Destination - GetUnitLocation(Unit)).Rotation();
 	return Commands->AttackMoveToLocation(Destination, bSetUnitToIdle, Facing) == ECommandQueueError::NoError
 		       ? ESkirmishOrderResult::Issued
@@ -208,6 +234,10 @@ ESkirmishOrderResult SkirmishUnitOrders::IssueAttackOnTarget(AActor& Unit, AActo
 		return ESkirmishOrderResult::CannotAttack;
 	}
 	constexpr bool bSetUnitToIdle = true;
+	if (FCoopEnemyPolicy::AppliesTo(&Unit) && not FCoopEnemyPolicy::Active->Order(Unit,LastSeenLocation,true))
+	{
+		return ESkirmishOrderResult::CommandRefused;
+	}
 	if (IsValid(VisibleTarget) && Commands->AttackActor(VisibleTarget, bSetUnitToIdle) == ECommandQueueError::NoError)
 	{
 		return ESkirmishOrderResult::Issued;
@@ -255,7 +285,7 @@ TArray<AActor*> SkirmishUnitOrders::GetFreePoolUnits(const UEnemyDirectControlCo
 	for (AActor* PoolUnit : PoolUnits)
 	{
 		if (not IsValid(PoolUnit) || FRTSPlayers::GetOwningPlayerOfActor(PoolUnit) != Player
-			|| RetreatingUnits.Contains(PoolUnit))
+			|| RetreatingUnits.Contains(PoolUnit) || (FCoopEnemyPolicy::AppliesTo(PoolUnit) && not FCoopEnemyPolicy::Active->Army(PoolUnit)))
 		{
 			continue;
 		}
@@ -328,6 +358,10 @@ ESkirmishOrderResult SkirmishUnitOrders::IssueMove(AActor& Unit, const FVector& 
 		return ESkirmishOrderResult::OffNavmesh;
 	}
 	constexpr bool bSetUnitToIdle = true;
+	if (FCoopEnemyPolicy::AppliesTo(&Unit) && not FCoopEnemyPolicy::Active->Order(Unit,Destination,false))
+	{
+		return ESkirmishOrderResult::CommandRefused;
+	}
 	const FRotator Facing = (Destination - GetUnitLocation(Unit)).Rotation();
 	return Commands->MoveToLocation(Destination, bSetUnitToIdle, Facing) == ECommandQueueError::NoError
 		       ? ESkirmishOrderResult::Issued
@@ -396,14 +430,14 @@ TArray<AActor*> SkirmishUnitOrders::GetCombatUnitsOfPlayer(const UGameUnitManage
 	for (const ASquadUnit* Soldier : UnitManager.GetSquadUnitsOfPlayerView(static_cast<uint8>(Player)))
 	{
 		ASquadController* const Squad = IsValid(Soldier) ? Soldier->GetSquadControllerChecked().Get() : nullptr;
-		if (IsValid(Squad) && not CombatUnits.Contains(Squad) && GetIsCombatUnit(*Squad))
+		if (IsValid(Squad) && not CombatUnits.Contains(Squad) && GetIsCombatUnit(*Squad) && (not FCoopEnemyPolicy::AppliesTo(Squad) || FCoopEnemyPolicy::Active->Army(Squad)))
 		{
 			CombatUnits.Add(Squad);
 		}
 	}
 	for (ATankMaster* Tank : UnitManager.GetTanksOfPlayerView(static_cast<uint8>(Player)))
 	{
-		if (IsValid(Tank) && GetIsCombatUnit(*Tank))
+		if (IsValid(Tank) && GetIsCombatUnit(*Tank) && (not FCoopEnemyPolicy::AppliesTo(Tank) || FCoopEnemyPolicy::Active->Army(Tank)))
 		{
 			CombatUnits.Add(Tank);
 		}

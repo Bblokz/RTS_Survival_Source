@@ -205,9 +205,9 @@ bool FRTSStartWireTest::RunTest(const FString&)
 {
 	TArray<FString> Vectors;
 	const FString File = FPaths::ProjectDir() / TEXT("Source/Tools/Multiplayer/start_known_bytes.txt");
-	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 16)
+	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 18)
 	{
-		AddError(TEXT("Missing protocol 18 vectors"));
+		AddError(TEXT("Missing protocol 19 vectors"));
 		return false;
 	}
 	FRTSStartWire Ready;
@@ -245,6 +245,17 @@ bool FRTSStartWireTest::RunTest(const FString&)
 	Header.Kind = ERTSControl::Loaded;
 	Packet = FRTSStartWire().Pack(Header);
 	TestEqual(TEXT("loaded"), BytesToHex(Packet.Bytes.GetData(), Packet.Bytes.Num()), Vectors[15]);
+	FRTSStartWire Repair;
+	Repair.Put(7);
+	Header.Kind = ERTSControl::NeedMissionFull;
+	Packet = Repair.Pack(Header);
+	TestEqual(TEXT("mission repair"), BytesToHex(Packet.Bytes.GetData(), Packet.Bytes.Num()), Vectors[16]);
+	FRTSStartWire Vote;
+	Vote.Put(2);
+	Vote.Put(1, 1);
+	Header.Kind = ERTSControl::CoopFilmVote;
+	Packet = Vote.Pack(Header);
+	TestEqual(TEXT("film vote"), BytesToHex(Packet.Bytes.GetData(), Packet.Bytes.Num()), Vectors[17]);
 	FRTSStartWire Prepare;
 	Prepare.Put(0, 1);
 	Prepare.PutText(Parsed.Map);

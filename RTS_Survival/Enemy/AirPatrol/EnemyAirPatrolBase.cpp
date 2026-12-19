@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyAirPatrolBase.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "EngineUtils.h"
 #include "EnemyAirPatrolData.h"
@@ -293,6 +294,12 @@ bool AEnemyAirPatrolBase::SpawnPadDrop(const FVector& PadLocation, const FEnemyA
 	AirDrop->InitRuntimeAirDrop(DropId, PadUnits, Delivery, M_ActiveDrops.Num() * EnemyAirPatrolConstants::PadStaggerSeconds);
 	AirDrop->OnUnitDelivered.AddUObject(this, &AEnemyAirPatrolBase::HandleUnitDelivered);
 	AirDrop->OnAirDropFinished.AddDynamic(this, &AEnemyAirPatrolBase::HandleAirDropFinished);
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		M_ActiveDrops.Add(AirDrop);
+		AirDrop->FinishSpawning(SpawnTransform);
+		return true;
+	}
 	AirDrop->FinishSpawning(SpawnTransform);
 	M_ActiveDrops.Add(AirDrop);
 	return true;
@@ -301,6 +308,10 @@ bool AEnemyAirPatrolBase::SpawnPadDrop(const FVector& PadLocation, const FEnemyA
 void AEnemyAirPatrolBase::HandleUnitDelivered(AEnemyAirDrop* AirDrop, AActor* Unit)
 {
 	if (not IsValid(Unit) || not M_ActiveDrops.Contains(AirDrop))
+	{
+		return;
+	}
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->AirDelivered(Unit))
 	{
 		return;
 	}
@@ -318,6 +329,10 @@ void AEnemyAirPatrolBase::HandleAirDropFinished(AEnemyAirDrop* AirDrop)
 	{
 		AirDrop->SetLifeSpan(1.f);
 	}
+	if (FCoopEnemyPolicy::AppliesTo(this) && M_ActiveDrops.IsEmpty())
+	{
+		FCoopEnemyPolicy::Active->AirFinished();
+	}
 	if (M_ActiveDrops.IsEmpty() && bM_FlightInProgress)
 	{
 		// A plane was shot down with its cargo: the rest goes out without it.
@@ -332,6 +347,10 @@ void AEnemyAirPatrolBase::HandleAirDropFinished(AEnemyAirDrop* AirDrop)
 void AEnemyAirPatrolBase::DispatchPatrol()
 {
 	bM_FlightInProgress = false;
+	if (FCoopEnemyPolicy::AppliesTo(this) && FCoopEnemyPolicy::Active->AirReleased())
+	{
+		return;
+	}
 	const TArray<AActor*> Units = GetLivingPatrolUnits();
 	if (Units.IsEmpty())
 	{

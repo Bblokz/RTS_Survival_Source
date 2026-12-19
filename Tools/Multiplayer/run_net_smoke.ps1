@@ -85,6 +85,7 @@ param(
 	[ValidateSet('Standard','Start','StartHost','StartOff','StartBadProtocol','StartBadFormat','StartBadMapCount',
 		'StartBadChecksum','StartBadMissingClass','StartBadClock','StartBadEventMode',
 		'Lobby','LobbyBadHash','Slots','SlotsCamo','SlotsOff','OrderGuard','OwnerWire','Orders','Owner','Vision',
+		'CoopStart','CoopAlarm','CoopMission','CoopMissionLoss','CoopSupply','CoopSkip','CoopResume',
 		'OrdersLive','OwnerLive','VisionLive','ResumeProcess','ResumeTakeover',
 		'Resume','ResumeRetry','ResumeRepair','ResumeTimeout','ResumeEnd','ResumeRepeat','ResumeScale')][string]$M3Case = 'Standard',
 	[string]$Map = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
@@ -146,6 +147,12 @@ if ($M3Case -eq 'Slots') {
     # The live paint assertions require both the replicated vehicle and the infantry puppets.
     $DriveVehicles = $true
     $DriveSquads = $true
+}
+$CoopCase = ''
+if ($M3Case.StartsWith('Coop')) {
+	$CoopCase = $M3Case
+	$M3Case = if ($CoopCase -eq 'CoopResume') { 'ResumeProcess' } else { 'Lobby' }
+	$JoinerGameController = $true
 }
 $LobbyCase = $M3Case -in @('Lobby','LobbyBadHash')
 $ResumeCase = $M3Case.StartsWith('Resume')
@@ -281,6 +288,10 @@ $SharedArguments = @('-game', '-RTSMatch', "-M3Case=$M3Case", '-FixedSeed', '-un
 	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId", '-LogCmds="LogNetPackageMap Log"')
 
 # Only dedicated M3 scenarios target 60 Hz. Standard retains the uncapped M1/M2 baseline.
+if ($CoopCase) {
+	$SharedArguments += "-CoopCase=$CoopCase"
+	if (-not $ProcessCase) { $SharedArguments += @('-CoopStandaloneDrive','-NetSmokeLive') }
+}
 if ($LiveCase) { $SharedArguments += '-NetSmokeLive' }
 if ($Takeover) { $SharedArguments += '-NetSmokeShortReturn' }
 if ($M3Case -eq 'Orders') { $SharedArguments += '-RTSLogPlayerCommands' }
@@ -376,7 +387,7 @@ try
 	if ($LobbyListening -or $Port -gt 0)
 	{
 		$ClientRenderer = if ($RenderFight -or ($ClientRendered -and -not $DriveFight)) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
-		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=18") + $SharedArguments + $ClientRenderer +
+		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=19") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
 		$ClientArguments += $ClientPktFlags
 		$ClientArguments += Get-ExtraFlags $ExtraClientFlags
@@ -541,10 +552,12 @@ if ($DriveFight)
 # M2 ev_fight end
 if ($Refusal) { $StateCheckNames = @() }
 $StateCheckNames += @('m3_start','m3_error_counts')
+if ($CoopCase) { $StateCheckNames += 'coop_match' }
 if ($LiveCase) { $StateCheckNames += 'm3_live' }
 if ($null -ne $Python) {
 	$ProfileName = if ($DriveFight) { 'fight' } elseif ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveEvents -or $DriveRuntimeActors) { 'combined' } else { 'match' }
 	$M3Args = @($OutDir, '--case', $M3Case, '--run', $RunId, '--fixture', $ProfileName)
+	if ($CoopCase) { $M3Args += @('--coop', $CoopCase) }
 	if ("$HostPkt,$ClientPkt" -match 'Loss=[1-9]') { $M3Args += '--loss' }
 	$M3Output = @(& $Python.Source (Join-Path $PSScriptRoot 'compare_net_smoke_m3.py') @M3Args)
 	$M3Output

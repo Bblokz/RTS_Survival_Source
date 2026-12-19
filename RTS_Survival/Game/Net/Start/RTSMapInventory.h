@@ -12,6 +12,7 @@ struct FRTSMapInventory
 	int32 Seed = 0;
 	bool bComplete = false;
 	FRTSStartFailure Failure;
+	TSharedPtr<struct FCoopBerlinGate> Berlin;
 	/** @brief Only publish readiness after the full dependency closure has resolved.
 	 * @param World Marked world being loaded.
 	 * @param Table Shared M2 address table.

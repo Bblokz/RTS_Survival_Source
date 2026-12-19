@@ -27,7 +27,7 @@ UCLASS(ClassGroup=(Custom))
 class USkirmishPerceptionComponent : public UActorComponent
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	USkirmishPerceptionComponent();
 

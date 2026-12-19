@@ -1,0 +1,183 @@
+#pragma once
+
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "../Scripts/CoopEnemySources.h"
+
+struct FCoopEnemyStats
+{
+	int32 Trained = 0;
+	int32 Built = 0;
+	int32 ChecksFirst = 0;
+	int32 ChecksSecond = 0;
+	int64 CheckMs = 0;
+	int32 Adopted = 0;
+	int32 Survivors = 0;
+	int32 Planes = 0;
+	int32 Ground = 0;
+	int32 Followups = 0;
+	int32 Transitions = 0;
+};
+
+struct FRTSCoopMatchSetup;
+struct FEnemyAirDropUnits;
+class AEnemyAirDrop;
+class UEnemyStrategicAIComponent;
+class UEnemyBuildingTrainerComponent;
+
+/** @brief Owned by the released match context for the entire host world, including guest replacement. */
+class FCoopEnemyPolicy : public TSharedFromThis<FCoopEnemyPolicy>
+{
+public:
+	~FCoopEnemyPolicy();
+	// S3 admits one playing world per process. Never resolve an actor on the solo fast path.
+	static FCoopEnemyPolicy* Active;
+	static FORCEINLINE bool AppliesTo(const UObject* Context)
+	{
+		return Active && Active->Owns(Context);
+	}
+	bool Owns(const UObject* Context) const;
+	int32 EvidenceOwner() const { return M_EvidenceOwner; }
+	static void ReadMovement(FCoopSourceSpec& Spec);
+	static TArray<FVector> SpawnPoints(const AEnemyWaveSpawner& Spawner);
+	static FVector Spread(const AEnemyWaveSpawner& Spawner, const FVector& Location, int32 Used);
+	/**
+	 * @brief Install before deferred initialization so components observe frozen choices.
+	 * @param World Released listen world.
+	 * @param Setup Admitted S2 snapshot.
+	 * @param Bindings Validated map references and services retained by the match.
+	 * @return False blocks match progression.
+	 */
+	bool Start(UWorld& World, const FRTSCoopMatchSetup& Setup, FCoopEnemyBindings Bindings);
+	void Stop();
+	void BeginStep(int64 Ms, uint64 Tick);
+	void EndStep();
+	void Freeze(bool bFrozen);
+	void ArmWatch();
+	bool StartSource(FName Id, uint32 Occurrence, int64 Due);
+	bool StartRail(FName Id, uint32 Occurrence, int64 Due);
+	void StopSource(FName Id, uint32 Occurrence);
+	void Forecourt(AActor* Unit);
+	/**
+	 * @brief Feed only S4 accepted executions, before the quiet check for this step.
+	 * @param Seat Authoritative human owner.
+	 * @param Sequence Monotonic accepted command serial for this owner.
+	 * @param Ability Executed instance.
+	 * @param Start Strip origin.
+	 * @param End Strip endpoint.
+	 */
+	void Aimed(uint8 Seat, uint64 Sequence, UGlobalAbility* Ability, const FVector& Start, const FVector& End);
+	const FCoopBerlinAlarm& Alarm() const;
+	const FCoopPressureLedger& Pressure() const;
+	const TArray<FVector>& Starts() const;
+	TArray<FVector> DefenceOrigins() const;
+	bool CanHarvest(AActor* Unit, AActor* Field) const;
+	bool ConnectAbilities(UGlobalAbilitiesManager& Manager, uint8 Seat);
+	int32 Living(FName Id) const;
+	bool War() const;
+	bool Quiet() const;
+	bool Army(AActor* Unit, bool bRegister = false) const;
+	bool Watched(AActor* Unit) const;
+	bool Promote(AActor* Unit) const;
+	void RecordBuilding(AActor& Building);
+	void RecordMount(AActor& Turret);
+	bool LocalPath(AActor& Unit, FVector Destination) const;
+	bool AllowSite(FVector Point, int32 Type) const;
+	bool Local(FVector Point) const;
+	bool Order(AActor& Unit, FVector Destination, bool bAttack);
+	bool ReserveDrop(AEnemyAirDrop& Drop, FEnemyAirDropUnits& Units);
+	void TrackParachute(AActor& Drop, UGlobalAbility& Ability);
+	void Land(UGlobalAbility* Ability, AActor* Unit);
+	void EndDrop(AActor& Drop);
+	bool ReserveEscort(AActor& Drop, uint8 Subtype);
+	void FinishEscort(AActor& Drop, AActor* Escort);
+	uint64 Strike(FName Kind, FVector Destination, UGlobalAbility* Ability = nullptr);
+	void EffectEnded(uint64 Ticket);
+	bool ReserveJob(UEnemyBuildingTrainerComponent& Trainer, int32 Job, const FTrainingOption& Option);
+	void FinishJob(TWeakObjectPtr<UEnemyBuildingTrainerComponent> Trainer, int32 Job, AActor* Unit);
+	void Clamp(int32& Points) const;
+	ERTSGameDifficulty Difficulty() const;
+	bool AirDelivered(AActor* Unit);
+	void AirFinished();
+	bool AirReleased() const;
+	FVector AircraftTarget(AActor* Unit) const;
+	bool BindPlaced(FName Source, AActor* Unit, const FTrainingOption& Type, ECoopIssuer Issuer);
+	bool BindExternal(FName Id, AActor* Unit, const FTrainingOption& Type);
+	void Perceive(uint8 Seat, UGlobalAbility* Ability, const FVector& Start, const FVector& End);
+private:
+	friend struct FCoopEnemyDrive;
+	TWeakObjectPtr<UWorld> M_MatchWorld;
+	void GroundSpawned(int32 WaveId, const TArray<AActor*>& Units, FName Source, uint64 Key);
+	int32 M_EvidenceOwner = RTSPlayers::HumanPlayer;
+	FCoopEnemyStats M_Stats;
+	static bool ValidSources(const TArray<FCoopSourceSpec>& Sources);
+	bool Spawn(UWorld& World, const FRTSCoopMatchSetup& Setup, FCoopEnemyBindings Bindings);
+	FCoopEnemyBindings M_Map;
+	FCoopEnemyLimits M_Limits;
+	FCoopUnitClaims M_Claims;
+	FCoopPressureLedger M_Pressure;
+	FCoopPatrolHandoff M_Handoff;
+	FCoopTrainRun M_Train;
+	// Unloaded units outlive their train and can fall after the next departure.
+	TMap<uint32, FCoopRailProgress> M_PriorTrains;
+	TWeakObjectPtr<ASkirmishEnemyController> M_Controller;
+	TMap<TPair<TWeakObjectPtr<UEnemyBuildingTrainerComponent>,int32>,uint64> M_Paid;
+	TMap<FName,TSharedPtr<FCoopScriptJob>> M_Jobs;
+	TMap<TWeakObjectPtr<AActor>,uint64> M_Escorts;
+	TMap<TWeakObjectPtr<AActor>,TArray<uint64>> M_Drops;
+	TMap<TWeakObjectPtr<UGlobalAbility>,TWeakObjectPtr<AActor>> M_Parachutes;
+	TMap<TWeakObjectPtr<AActor>,int32> M_Buildings;
+	TMap<uint8,uint64> M_Aimed;
+	TMap<uint8,TPair<TWeakObjectPtr<UGlobalAbilitiesManager>,FDelegateHandle>> M_Listeners;
+	TMap<uint64,TPair<TWeakObjectPtr<UGlobalAbility>,FDelegateHandle>> M_Effects;
+	TMap<uint64,int64> M_ColdEnds;
+	void TrackEffect(uint64 Ticket, UGlobalAbility* Ability);
+	void ReviewEffects();
+	void DisconnectAbilities();
+	TArray<TWeakObjectPtr<AActor>> M_Runners;
+	TArray<FTrainingOption> M_Opening;
+	FRandomStream M_Random;
+	uint32 M_Seed = 0;
+	uint64 M_Tick = 0;
+	int64 M_Now = 0;
+	int64 M_NextReview = 0;
+	int64 M_LastPlane = -1;
+	bool bM_Frozen = false;
+	bool bM_Running = false;
+	bool bM_Filmed = false;
+	bool bM_ScriptsWaiting = false;
+	bool GetIsValidController() const;
+	bool Configure(ASkirmishEnemyController& Controller);
+	void Opening(ASkirmishEnemyController& Controller);
+	void BuyOpening();
+	void Raise(FCoopDiscoveryFact Evidence);
+	void PollRunners();
+	void CheckPatrols();
+	void Dispatch(const TArray<uint64>& Tickets, uint8 Seat);
+	void Review(uint64 Ticket);
+	void Retire(uint64 Ticket);
+	void Transfer(uint64 Ticket);
+	void Quarantine(uint64 Ticket);
+	void Handoff();
+	void Detach(AActor& Actor) const;
+	void Recall(AActor& Actor) const;
+	uint8 Sector(FVector Point) const;
+	void Schedule();
+	bool Resolve(FCoopScriptJob& Job);
+	bool Gather(FCoopScriptJob& Job);
+	void Reserve(FCoopScriptJob& Job);
+	bool BatchReady(const FCoopScriptJob& Job) const;
+	void Launch(FCoopScriptJob& Job);
+	void Finish(FCoopScriptJob& Job);
+	void Advance(FCoopScriptJob& Job);
+	void Ground(FCoopScriptJob& Job, uint8 Owner);
+	void SpawnGround(FCoopScriptJob& Job, uint64 Key);
+	void ReleaseBatch(FCoopScriptJob& Job);
+	void Delivered(FName Id, uint64 Key, AActor* Unit);
+	void Air(FCoopScriptJob& Job);
+	void Sortie(FCoopScriptJob& Job);
+	void Muster(FCoopScriptJob& Job, uint64 Key);
+	void Rail(FCoopScriptJob& Job);
+	void TrainStep();
+	void PublishRail();
+	void Route(uint64 Key);
+};

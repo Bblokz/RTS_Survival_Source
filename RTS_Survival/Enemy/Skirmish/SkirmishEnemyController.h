@@ -17,7 +17,7 @@ UCLASS(Blueprintable)
 class RTS_SURVIVAL_API ASkirmishEnemyController : public AEnemyController
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	ASkirmishEnemyController(const FObjectInitializer& ObjectInitializer);
 

@@ -55,7 +55,7 @@ void FRTSStartSmoke::Install(UWorld& World, const bool bHost)
 	M_World = &World;
 	bM_Host = bHost;
 	FParse::Value(FCommandLine::Get(), TEXT("M3Case="), M_Case);
-	if (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive")) && not FParse::Param(FCommandLine::Get(), TEXT("CoopStandaloneDrive")))
 	{
 		Live = MakeShared<FRTSLiveFixture>();
 		Live->Scenario = M_Case;

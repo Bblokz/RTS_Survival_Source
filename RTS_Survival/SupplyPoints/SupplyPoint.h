@@ -60,6 +60,8 @@ class RTS_SURVIVAL_API ASupplyPoint : public AActor
 	GENERATED_BODY()
 
 public:
+	TSharedPtr<class FCoopSupplyCoordinator> M_CoopBay;
+	bool IsFriendlyCapture(uint8 Seat) const;
 	ASupplyPoint();
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -193,6 +195,8 @@ protected:
 	void BP_OnTruckLoadingFinished(bool bCompleted);
 
 private:
+	friend class FCoopSupplyCoordinator;
+
 	float M_NetFlagRate = 0.f;
 	uint8 M_NetCapturer = 0;
 public:

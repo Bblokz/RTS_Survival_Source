@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
+#include "RTS_Survival/Game/Coop/Players/Supply/CoopSupplyCoordinator.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
@@ -227,6 +228,10 @@ FVector ASupplyPoint::GetTruckExitLocation() const
 // ---------------------------------------------------------------------------------------------------------------------
 // Capture
 // ---------------------------------------------------------------------------------------------------------------------
+bool ASupplyPoint::IsFriendlyCapture(const uint8 Seat) const
+{
+	return M_CoopBay ? FRTSPlayers::IsHumanPlayer(Seat) : FRTSPlayerStates::IsLocalPlayer(this, Seat);
+}
 void ASupplyPoint::UpdateCapture()
 {
 	uint8 SinglePlayerPresent = SupplyPointConstants::NeutralOwner;
@@ -251,7 +256,7 @@ void ASupplyPoint::UpdateCapture()
 			SetActorTickEnabled(true);
 		}
 	}
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (M_CoopBay || RTSWorldEvent::IsHost(GetWorld()))
 	{
 		M_NetCapturer = bIsStalled ? 0 : SinglePlayerPresent;
 		const bool bRelax = SinglePlayerPresent == SupplyPointConstants::NeutralOwner;
@@ -260,15 +265,15 @@ void ASupplyPoint::UpdateCapture()
 		const bool bDone = bRaise ? M_CaptureState.Progress >= 1.f : M_CaptureState.Progress <= 0.f;
 		M_NetFlagRate = bDone || bIsStalled || Duration <= 0.f ? 0.f : (bRaise ? 1.f : -1.f) / Duration;
 	}
-	const bool bIsPlayerFlagUp = FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer)
+	const bool bIsPlayerFlagUp = IsFriendlyCapture(M_CaptureState.ProgressPlayer)
 		and M_CaptureState.Progress >= 1.f;
-	const bool bIsPlayerCapturing = not bIsStalled and FRTSPlayerStates::IsLocalPlayer(this, SinglePlayerPresent)
+	const bool bIsPlayerCapturing = not bIsStalled and IsFriendlyCapture(SinglePlayerPresent)
 		and not bIsPlayerFlagUp;
 	UpdateCaptureProgressBar(bIsPlayerCapturing);
 }
 float ASupplyPoint::GetPlayerCaptureSecondsLeft() const
 {
-	const bool bIsForeignFlagUp = not FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer)
+	const bool bIsForeignFlagUp = not IsFriendlyCapture(M_CaptureState.ProgressPlayer)
 		and M_CaptureState.Progress > 0.f;
 	// A foreign flag comes down first, then the player's goes all the way up.
 	const float ProgressLeft = bIsForeignFlagUp ? M_CaptureState.Progress + 1.f : 1.f - M_CaptureState.Progress;
@@ -294,7 +299,7 @@ void ASupplyPoint::UpdateCaptureProgressBar(const bool bIsPlayerCapturing)
 	{
 		return;
 	}
-	const bool bIsForeignFlagUp = not FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.ProgressPlayer)
+	const bool bIsForeignFlagUp = not IsFriendlyCapture(M_CaptureState.ProgressPlayer)
 		and M_CaptureState.Progress > 0.f;
 	M_CaptureState.bPlayerCaptureIncludesLowering |= bIsForeignFlagUp;
 	constexpr float LoweringAndRaising = 2.f;
@@ -347,6 +352,12 @@ bool ASupplyPoint::FindPlayersInCaptureRadius(uint8& OutSinglePlayerPresent) con
 		if (OutSinglePlayerPresent != SupplyPointConstants::NeutralOwner and OutSinglePlayerPresent != UnitOwner && (not FRTSPlayers::HasMatchRoles() || not FRTSPlayers::AreAllied(OutSinglePlayerPresent, UnitOwner)))
 		{
 			return true;
+		}
+		if (M_CoopBay && FRTSPlayers::IsHumanPlayer(UnitOwner))
+		{
+			OutSinglePlayerPresent = FCoopSupplyQueue::Representative(OutSinglePlayerPresent | UnitOwner,
+				M_CaptureState.Progress > 0.f ? M_CaptureState.ProgressPlayer : 0);
+			continue;
 		}
 		OutSinglePlayerPresent = FRTSPlayers::HasMatchRoles() && FRTSPlayers::AreAllied(M_CaptureState.ProgressPlayer, UnitOwner)
 			? M_CaptureState.ProgressPlayer : (OutSinglePlayerPresent ? FMath::Min(OutSinglePlayerPresent, UnitOwner) : UnitOwner);
@@ -437,7 +448,10 @@ void ASupplyPoint::SetOwningPlayer(const uint8 NewOwningPlayer)
 	{
 		return;
 	}
-	StopSupplyCycle();
+	if (not M_CoopBay)
+	{
+		StopSupplyCycle();
+	}
 	M_CaptureState.OwningPlayer = NewOwningPlayer;
 	// Networked match: the clients' copies of this point change hands too. Returns at once in a standalone game.
 	FRTSNetRuntimeActorNotes::NoteMapActorOwner(this, NewOwningPlayer);
@@ -449,8 +463,16 @@ void ASupplyPoint::SetOwningPlayer(const uint8 NewOwningPlayer)
 	}
 	UpdateMiniMapIcon();
 	UpdateHolderParts();
+	if (M_CoopBay)
+	{
+		M_CoopBay->OwnerChanged();
+		if (GetOwningPlayer() != NewOwningPlayer)
+		{
+			return;
+		}
+	}
 	BP_OnOwnerChanged(NewOwningPlayer, PreviousOwner);
-	if (NewOwningPlayer != SupplyPointConstants::NeutralOwner and SupplyPointSettings.bRunsSupplies)
+	if (NewOwningPlayer != SupplyPointConstants::NeutralOwner and SupplyPointSettings.bRunsSupplies && not M_CoopBay)
 	{
 		StartPreparingSupplies();
 	}
@@ -614,6 +636,10 @@ void ASupplyPoint::OnSuppliesReady()
 }
 bool ASupplyPoint::OnSupplyTruckParked(USupplyTruckComponent* SupplyTruck)
 {
+	if (M_CoopBay)
+	{
+		return M_CoopBay->Park(SupplyTruck);
+	}
 	if (not IsValid(SupplyTruck))
 	{
 		return false;
@@ -635,6 +661,11 @@ bool ASupplyPoint::OnSupplyTruckParked(USupplyTruckComponent* SupplyTruck)
 }
 void ASupplyPoint::OnSupplyTruckLeftBay(const USupplyTruckComponent* SupplyTruck)
 {
+	if (M_CoopBay)
+	{
+		M_CoopBay->Left(SupplyTruck);
+		return;
+	}
 	if (M_ParkedTruck.Get() != SupplyTruck)
 	{
 		return;
@@ -658,41 +689,7 @@ void ASupplyPoint::OnSupplyTruckLeftBay(const USupplyTruckComponent* SupplyTruck
 	OnTruckLoadingFinishedNative.Broadcast(false);
 	SetSupplyPointState(ESupplyPointState::SuppliesReady);
 }
-void ASupplyPoint::StartLoadingTruck()
-{
-	if (FRTSNetRole::GetIsConnectedClient(*this))
-	{
-		return;
-	}
-	UWorld* World = GetWorld();
-	if (World == nullptr or not M_ParkedTruck.IsValid())
-	{
-		return;
-	}
-	SetSupplyPointState(ESupplyPointState::LoadingTruck);
-	const float Duration = SupplyPointSettings.TruckLoadingTime;
-	M_ParkedTruck->OnLoadingStarted(Duration);
-	if (RTSWorldEvent::IsHost(GetWorld()) && IsValid(M_ParkedTruck->GetTruck()))
-	{
-		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, M_ParkedTruck->GetTruck()->GetActorLocation(), 2);
-	}
-	BP_OnTruckLoadingStarted(M_ParkedTruck->GetTruck(), Duration, SupplyPointSettings.SuppliesPerTrip);
-	OnTruckLoadingStartedNative.Broadcast(M_ParkedTruck->GetTruck(), Duration, SupplyPointSettings.SuppliesPerTrip);
-	if (Duration <= 0.f)
-	{
-		OnTruckLoadingFinished();
-		return;
-	}
-	StartProgressBar(Duration, NSLOCTEXT("SupplyPoint", "LoadingTruck", "Loading"));
-	TWeakObjectPtr<ASupplyPoint> WeakThis(this);
-	World->GetTimerManager().SetTimer(M_SupplyTimerHandle, FTimerDelegate::CreateLambda([WeakThis]()
-	{
-		if (WeakThis.IsValid())
-		{
-			WeakThis->OnTruckLoadingFinished();
-		}
-	}), Duration, false);
-}
+#include "SupplyPointLoading.inl"
 #include "RTS_Survival/Game/Net/Players/RTSTeamSupply.inl"
 void ASupplyPoint::StopSupplyCycle()
 {
@@ -718,7 +715,7 @@ void ASupplyPoint::StartProgressBar(const float Duration, const FText& Descripti
 {
 	StopProgressBar();
 	// Only the player sees the timers of their own points.
-	if (not FRTSPlayerStates::IsLocalPlayer(this, M_CaptureState.OwningPlayer))
+	if (not IsFriendlyCapture(M_CaptureState.OwningPlayer))
 	{
 		return;
 	}

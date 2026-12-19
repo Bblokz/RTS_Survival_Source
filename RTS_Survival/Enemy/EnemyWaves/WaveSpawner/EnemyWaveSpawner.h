@@ -29,7 +29,7 @@ UCLASS(Blueprintable)
 class AEnemyWaveSpawner : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	AEnemyWaveSpawner();
 

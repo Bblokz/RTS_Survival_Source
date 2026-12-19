@@ -121,9 +121,9 @@ def check_side(lines, side, case, run, fault):
         return ready, 0, 0
     require(not any(r['check'] == 'Refusal' for r in rows), 'unexpected_refusal')
     require(first, 'first_keyframe_'+side)
-    require(int(ready['protocol']) == 18 and int(ready['format']) == 7 and int(ready['mask']) == 15
+    require(int(ready['protocol']) == 19 and int(ready['format']) == 7 and int(ready['mask']) == 15
             and int(ready['classes']) == int(ready['loaded']) > 0 and int(ready['count']) > 0,
-            f"report observed={ready} expected=protocol17_format7_mask15_classes=loaded>0_count>0")
+            f"report observed={ready} expected=protocol19_format7_mask15_classes=loaded>0_count>0")
     require(int(ready['samples']) >= 12 and 0 <= int(ready['rtt']) <= 2*int(ready['error']) <= 100000,
             f"clock samples={ready['samples']} min=12 rtt_us={ready['rtt']} error_us={ready['error']} "
             "expected=0<=rtt<=2*error<=100000")
@@ -357,6 +357,7 @@ if __name__ == '__main__':
     parser.add_argument('--case', required=True)
     parser.add_argument('--loss', action='store_true')
     parser.add_argument('--fixture', choices=('match', 'combined', 'fight', 'refusal'), default='match')
+    parser.add_argument('--coop')
     args = parser.parse_args()
     excess, failures, logs = [], [], []
     baseline = limits()
@@ -375,6 +376,16 @@ if __name__ == '__main__':
                                                    for name in ('host.log', 'client.log')]))
         except (KeyError, ValueError, IndexError) as exc:
             failures.append(str(exc))
+    if args.coop:
+        from compare_coop import compare_coop
+        try:
+            if len(logs) != 2:
+                raise ValueError('missing logs')
+            compare_coop(*logs, args.coop, args.run)
+            print('RTS_NET_SMOKE STATE_CHECK PASS coop_match', args.coop)
+        except (ValueError, KeyError, IndexError) as exc:
+            failures.append(str(exc))
+            print('RTS_NET_SMOKE STATE_CHECK FAIL coop_match', exc)
     live_failed = False
     if args.case in LIVE_CASES:
         try:

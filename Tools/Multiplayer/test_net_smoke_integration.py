@@ -31,13 +31,13 @@ class IntegrationTests(unittest.TestCase):
             SlotTable SlotsApplied Present Loaded OrderBind OrderUnbind OrderPart OrderReceipt
             ReceiptQuery ReceiptReply OwnerBegin OwnerRows OwnerEnd OwnerDelta OwnerApplied NeedOwnerBaseline
             OwnerNotice VisionChange MineView ResumePlannedDrop Life PauseState Rights ResumeInventory
-            SnapshotBegin SnapshotPart SnapshotReceipt SectionApplied ReplaceSection SnapshotEnd SnapshotApplied"""
+            SnapshotBegin SnapshotPart SnapshotReceipt SectionApplied ReplaceSection SnapshotEnd SnapshotApplied NeedMissionFull CoopFilmVote"""
         root = Path(__file__).resolve().parents[2]
         link = (root / 'RTS_Survival/Game/Net/Start/RTSMatchLink.h').read_text(encoding='utf8')
         enum = link.split('enum class ERTSControl')[1].split('};')[0]
         self.assertEqual(re.findall(r'(\w+)\s*=\s*(\d+)', enum),
                          [(name, str(i)) for i, name in enumerate(names.split(), 1)])
-        for kind in range(17, 44):
+        for kind in range(17, 46):
             self.assertEqual(packet(kind, b'\xab').hex(),
                              f'{kind:02x}01010000000200000003000000040000000100000001000000010001000000ab')
 

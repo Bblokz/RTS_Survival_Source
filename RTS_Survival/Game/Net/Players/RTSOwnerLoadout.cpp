@@ -1,4 +1,6 @@
 #include "RTSOwnerLoadout.h"
+#include "../Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 
 #include "RTSOwnerSession.h"
@@ -90,6 +92,11 @@ void FRTSOwnerLoadout::GrantStart(UWorld& World, const uint8 Owner)
 {
 	if (bGranted || World.GetNetMode() == NM_Client)
 	{
+		return;
+	}
+	if (const auto* Start = FRTSMatchStart::Find(&World); Start && Start->Coop && Start->Coop->Berlin)
+	{
+		bGranted = Start->Coop->Players.Settled(Owner);
 		return;
 	}
 	auto* Manager = FRTSPlayerStates::GetResourceManagerOfPlayer(&World, Owner);

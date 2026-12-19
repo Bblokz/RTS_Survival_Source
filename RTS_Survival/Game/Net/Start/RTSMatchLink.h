@@ -14,7 +14,8 @@ enum class ERTSControl : uint8
 	OwnerNotice = 29, VisionChange = 30, MineView = 31, ResumePlannedDrop = 32,
 	Life = 33, PauseState = 34, Rights = 35, ResumeInventory = 36,
 	SnapshotBegin = 37, SnapshotPart = 38, SnapshotReceipt = 39, SectionApplied = 40,
-	ReplaceSection = 41, SnapshotEnd = 42, SnapshotApplied = 43
+	ReplaceSection = 41, SnapshotEnd = 42, SnapshotApplied = 43,
+	NeedMissionFull = 44, CoopFilmVote = 45
 };
 
 /** @brief Bound the RPC allocation before accepting any bytes from a peer. */

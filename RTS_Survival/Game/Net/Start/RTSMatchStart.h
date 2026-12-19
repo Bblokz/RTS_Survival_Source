@@ -24,6 +24,10 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	TUniquePtr<FRTSVisionBindings> Vision;
 	friend struct FRTSResumeSession;
 	TSharedPtr<FRTSResumeSession> Resume;
+	friend struct FCoopMatchContext;
+	TSharedPtr<struct FCoopMatchContext> Coop;
+	bool ReleaseCoop();
+	bool CoopBlocked() const;
 	void CloseOrderEndpoint();
 	TArray<TFunction<void()>> Deferred;
 	FRTSStartBarrier Barrier;

@@ -14,7 +14,7 @@ namespace RTSSlotSession
 		if (World.URL.HasOption(TEXT("RTSCoop")))
 		{
 			const auto* const Setup = URTSLobbyService::Frozen(&World);
-			return Service && Setup && Slots.Configure(*Setup, Service->Revision(),
+			return Service && Setup && Setup->Legal() && Slots.Configure(*Setup, Service->Revision(),
 				Service->Hosting() ? FRTSMatchSlots::Host : FRTSMatchSlots::Guest);
 		}
 #if RTS_WITH_MAP_TESTS

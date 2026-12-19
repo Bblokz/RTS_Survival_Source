@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SupplyPointSubsystem.h"
+#include "RTS_Survival/Game/Coop/Players/Supply/CoopSupplyCoordinator.h"
+
 #include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 
@@ -135,6 +137,10 @@ FSupplyPointRun* USupplyPointSubsystem::FindRun(const ASupplyPoint* SupplyPoint)
 
 USupplyTruckComponent* USupplyPointSubsystem::GetSupplyTruckOfPoint(const ASupplyPoint* SupplyPoint) const
 {
+	if (SupplyPoint && SupplyPoint->M_CoopBay)
+	{
+		return SupplyPoint->M_CoopBay->Occupant();
+	}
 	const FSupplyPointRun* Run = M_SupplyPointRuns.FindByPredicate([SupplyPoint](const FSupplyPointRun& Candidate)
 	{
 		return Candidate.SupplyPoint.Get() == SupplyPoint;
@@ -144,6 +150,10 @@ USupplyTruckComponent* USupplyPointSubsystem::GetSupplyTruckOfPoint(const ASuppl
 
 void USupplyPointSubsystem::OnSupplyPointOwnerChanged(ASupplyPoint* SupplyPoint, const uint8 PreviousOwner)
 {
+	if (SupplyPoint && SupplyPoint->M_CoopBay)
+	{
+		return;
+	}
 	FSupplyPointRun* Run = FindRun(SupplyPoint);
 	const UWorld* World = GetWorld();
 	if (Run == nullptr or World == nullptr)

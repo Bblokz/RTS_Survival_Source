@@ -25,6 +25,7 @@ namespace RTSNetWorldRecordsPrivate
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::DeathExpected)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::ObjectState)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::PoolSlot)
+			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::CoopSupplyBay)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::MissionState)
 			|| KindByte == static_cast<uint8>(ERTSNetWorldRecordKind::RuntimeActor);
 	}
@@ -245,7 +246,8 @@ namespace RTSNetWorldRecordsPrivate
 		{
 			return ReadObject(Bytes, NumBytes, InOutOffset, OutRecord);
 		}
-		if (OutRecord.Kind == ERTSNetWorldRecordKind::RuntimeActor || OutRecord.Kind == ERTSNetWorldRecordKind::MissionState)
+		if (OutRecord.Kind == ERTSNetWorldRecordKind::RuntimeActor || OutRecord.Kind == ERTSNetWorldRecordKind::MissionState
+			|| OutRecord.Kind == ERTSNetWorldRecordKind::CoopSupplyBay)
 		{
 			return TryReadBody(Bytes, NumBytes, InOutOffset, OutRecord.Body);
 		}
@@ -322,15 +324,17 @@ bool FRTSNetWorldRecordWire::TryAppend(TArray<uint8>& InOutMessage, const ERTSNe
 	return true;
 }
 
-bool FRTSNetWorldRecordWire::TryAppendBody(TArray<uint8>& InOutMessage, const TArray<uint8>& Body, const int32 MaxBytes)
+bool FRTSNetWorldRecordWire::TryAppendBody(TArray<uint8>& InOutMessage, const TArray<uint8>& Body, const int32 MaxBytes,
+	const ERTSNetWorldRecordKind Kind)
 {
 	using namespace RTSNetWorldRecordsPrivate;
-	if (Body.Num() <= 0 || Body.Num() > MaxBodyBytes)
+	if ((Kind != ERTSNetWorldRecordKind::RuntimeActor && Kind != ERTSNetWorldRecordKind::MissionState
+		&& Kind != ERTSNetWorldRecordKind::CoopSupplyBay) || Body.Num() <= 0 || Body.Num() > MaxBodyBytes)
 	{
 		return false;
 	}
 	const int32 NumBytesBefore = InOutMessage.Num();
-	InOutMessage.Add(static_cast<uint8>(ERTSNetWorldRecordKind::RuntimeActor));
+	InOutMessage.Add(static_cast<uint8>(Kind));
 	AppendNumber(InOutMessage, static_cast<uint64>(Body.Num()));
 	InOutMessage.Append(Body);
 	if (InOutMessage.Num() > MaxBytes)
@@ -465,8 +469,9 @@ bool FRTSNetHostWorldRecords::BuildMessage(TArray<uint8>& OutMessage, const int3
 			|| Record.Kind == ERTSNetWorldRecordKind::DeathExpected
 			? RTSNetWorldRecordsPrivate::AppendObject(OutMessage, Record, MaxBytes)
 			: Record.Kind == ERTSNetWorldRecordKind::PoolSlot
-			? RTSNetWorldRecordsPrivate::AppendPoolSlot(OutMessage, Record, MaxBytes) : bIsRuntimeActor
-			                          ? FRTSNetWorldRecordWire::TryAppendBody(OutMessage, Record.Body, MaxBytes)
+			? RTSNetWorldRecordsPrivate::AppendPoolSlot(OutMessage, Record, MaxBytes) : (bIsRuntimeActor
+				|| Record.Kind == ERTSNetWorldRecordKind::MissionState || Record.Kind == ERTSNetWorldRecordKind::CoopSupplyBay)
+			                          ? FRTSNetWorldRecordWire::TryAppendBody(OutMessage, Record.Body, MaxBytes, Record.Kind)
 			                          : FRTSNetWorldRecordWire::TryAppend(OutMessage, Record.Kind, Record.Text, MaxBytes,
 			                                                              Record.LevelPackage);
 		if (not bWasAppended)

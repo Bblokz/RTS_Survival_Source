@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Enemy/Skirmish/Difficulty/SkirmishDifficultyBonusComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
@@ -100,6 +101,11 @@ void USkirmishDifficultyBonusComponent::TryApplyBonus()
 bool USkirmishDifficultyBonusComponent::TryGetDifficulty(ERTSGameDifficulty& OutDifficulty) const
 {
 #if !UE_BUILD_SHIPPING
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		OutDifficulty = FCoopEnemyPolicy::Active->Difficulty();
+		return true;
+	}
 	// Tests: -SkirmishDifficulty=Ironman.
 	FString CommandLineDifficulty;
 	if (FParse::Value(FCommandLine::Get(), TEXT("SkirmishDifficulty="), CommandLineDifficulty))
@@ -202,7 +208,7 @@ void USkirmishDifficultyBonusComponent::PromoteNewUnits()
 
 bool USkirmishDifficultyBonusComponent::TryPromoteUnit(AActor& Unit, const int32 Player)
 {
-	if (M_PromotedUnits.Contains(&Unit))
+	if ((FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->Promote(&Unit)) || M_PromotedUnits.Contains(&Unit))
 	{
 		return false;
 	}

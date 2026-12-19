@@ -511,6 +511,11 @@ bool FRTSResumeSession::PrepareReplica(FRTSMatchStart& Start, UWorld& World, con
 		return false;
 	}
 	Start.Orders->Resolver.IndexMap(World);
+	if (not Start.ReleaseCoop())
+	{
+		Failure = TEXT("CoopReplica");
+		return false;
+	}
 	Host.Fence.HoldWorld(World);
 	FRTSStartWire Body;
 	Body.WriteReport(Start.M_Local);

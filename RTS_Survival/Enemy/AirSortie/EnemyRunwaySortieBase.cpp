@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "EnemyRunwaySortieBase.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "EngineUtils.h"
 #include "EnemyRunwaySortieData.h"
@@ -407,7 +407,7 @@ void AEnemyRunwaySortieBase::IssueStrafe(AAircraftMaster* Aircraft)
 	{
 		return;
 	}
-	const FVector TargetLocation = GetSortieTargetLocation();
+	const FVector TargetLocation = FCoopEnemyPolicy::AppliesTo(this) ? FCoopEnemyPolicy::Active->AircraftTarget(Aircraft) : GetSortieTargetLocation();
 	// Counted from this aircraft's climb-out: a later take-off in the sortie gets the same time over the battle.
 	const float StrafeSeconds = FMath::Max(EnemyRunwaySortieConstants::MinStrafeSeconds,
 	                                       Level->SortieDurationSeconds);

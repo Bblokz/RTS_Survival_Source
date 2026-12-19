@@ -1,4 +1,4 @@
-﻿// Copyright (C) Bas Blokzijl - All rights reserved.
+// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #pragma once
 
@@ -181,7 +181,7 @@ UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class RTS_SURVIVAL_API UEnemyStrategicAIComponent : public UActorComponent
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	UEnemyStrategicAIComponent();
 

@@ -1,0 +1,319 @@
+#include "CoopMatchContext.h"
+#include "CoopFixture.h"
+#include "Engine/World.h"
+#include "../../Net/Start/RTSMatchStart.h"
+#include "../../Net/Players/RTSOwnerSession.h"
+#include "../../Net/State/RTSNetStateChannel.h"
+#include "../Players/Films/CoopFilmCatalogue.h"
+#include "../Players/Films/CoopFilmPresenter.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/SupplyPoints/SupplyPoint.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+
+namespace CoopBindings
+{
+	template<class T>
+	T* Asset(const UCoopBerlinMap& Map)
+	{
+		T* Found = nullptr;
+		for (const auto& Item : Map.Dependencies)
+		{
+			auto* Candidate = Cast<T>(Item.Get());
+			if (Found && Candidate)
+			{
+				return nullptr;
+			}
+			Found = Candidate ? Candidate : Found;
+		}
+		return Found;
+	}
+
+	bool Inventory(const UCoopBerlinMap& Map)
+	{
+		TArray<FString> Copies;
+		TArray<FString> Dependencies;
+		for (const auto& Entry : Map.Stages)
+		{
+			FString Name = Entry.Asset.ToSoftObjectPath().GetAssetName();
+			if (not Name.RemoveFromEnd(TEXT("_C")))
+			{
+				return false;
+			}
+			Copies.Add(MoveTemp(Name));
+		}
+		for (const auto& AssetPath : Map.Dependencies)
+		{
+			Dependencies.Add(AssetPath.ToString());
+		}
+		return ACoopMissionManager::ValidInventory(Map.ReviewedSources, Copies, Dependencies);
+	}
+
+	bool Areas(const ACoopBerlinBindings& Root, const FRTSCoopMatchSetup& Setup, FCoopPlayers& Players)
+	{
+		for (uint8 Owner = 1; Owner <= CoopBerlin::Seats; ++Owner)
+		{
+			const int32 Id = Setup.Row(Owner).StartId;
+			auto* Start = Root.Start(Id).Get();
+			auto* Field = Root.Source(*FString::Printf(TEXT("Coop.Field.%d"), Id)).Get();
+			if (not Start || not Field || not Players.Areas[Owner - 1].Read(*Start, *Field))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	void Observe(const ACoopMissionManager& Manager, FBerlinMissionFrame& Frame, AActor* Unit,
+		const uint8 Owner, const bool bInfantry)
+	{
+		if (not IsValid(Unit) || not Unit->IsUnitAlive())
+		{
+			return;
+		}
+		Manager.ObserveUnit({Unit->GetUniqueID(), Owner, bInfantry, true, FVector2D(Unit->GetActorLocation())}, Frame);
+	}
+}
+
+bool FCoopMatchContext::Validate(UWorld& World, FCoopBerlinGate& Gate)
+{
+	auto* Root = FCoopMapValidator::Bindings(World);
+	auto* Map = Root ? Root->Definition.Get() : nullptr;
+	if (not Map || not Map->SovietController.Get() || not CoopBindings::Inventory(*Map)
+		|| not CheckSources(*Root, Gate))
+	{
+		return false;
+	}
+	const auto* Relay = Cast<ASupplyPoint>(Root->Source(TEXT("BP_Berlin_RelayFlag")).Get());
+	if ((Relay && Relay->GetSupplyPointSettings().bRunsSupplies)
+		|| Root->Source(TEXT("Coop.Field.1")) == Root->Source(TEXT("Coop.Field.2"))
+		|| Root->Start(1) == Root->Start(2))
+	{
+		Gate.Error = TEXT("RelayOrDuplicatedStart");
+		return false;
+	}
+	auto* Host = Cast<ACoopMissionManager>(Root->Source(TEXT("Coop.Manager")).Get());
+	auto* Army = CoopBindings::Asset<UCoopBerlinArrival>(*Map);
+	auto* Cuts = CoopBindings::Asset<UCoopFilmCatalogue>(*Map);
+	auto* Cues = CoopBindings::Asset<UCoopCueCatalogue>(*Map);
+	auto* Crane = Cast<ASupplyPoint>(Root->Source(TEXT("SupplyPoint_Crane")).Get());
+	if (not Host || not Host->ValidateStages() || not Cues || not Cues->Validate() || not Army || not Army->Ready()
+		|| not Cuts || not Cuts->Ready() || not Crane || not Crane->GetSupplyPointSettings().bRunsSupplies
+		|| Crane->GetOwningPlayer() || Gate.Provider.Digest().IsEmpty())
+	{
+		return false;
+	}
+#if WITH_EDITOR
+	FString BadGraph;
+	if (not Host->AuditGraphs(BadGraph))
+	{
+		Gate.Error = BadGraph;
+		return false;
+	}
+#endif
+	return true;
+}
+
+bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setup)
+{
+	auto* Root = FCoopMapValidator::Bindings(World);
+	auto* Map = Root ? Root->Definition.Get() : nullptr;
+	auto* Local = Players.Presenter.Get();
+	auto* Viewer = Start.Owner->Local.Endpoint.Get();
+	if (not Map || not Local || not Viewer || not CoopBindings::Areas(*Root, Setup, Players))
+	{
+		return false;
+	}
+	auto* Army = CoopBindings::Asset<UCoopBerlinArrival>(*Map);
+	auto* Cuts = CoopBindings::Asset<UCoopFilmCatalogue>(*Map);
+	auto* Crane = Cast<ASupplyPoint>(Root->Source(TEXT("SupplyPoint_Crane")).Get());
+	if (not Army || not Cuts || not Crane || not Players.Bind(*Crane, *Army, *Cuts, *Local)
+		|| not Players.StartView(*Viewer, Start.Owner->Local.Seat))
+	{
+		return false;
+	}
+	const TWeakPtr<FCoopMatchContext> Weak = Start.Coop;
+	Local->SubjectAt = [Weak](const uint64 Address, const int64 Stamp) -> TOptional<FVector>
+	{
+		auto Context = Weak.Pin();
+		auto* Stream = Context ? Context->Start.Channel.Get() : nullptr;
+		const FRTSNetAddress Key{Address >> 2, ERTSNetAddressKind(Address & 3)};
+		auto* Actor = Stream && Key.IsWellFormed() ? Stream->OrderActor(Key) : nullptr;
+		if (not IsValid(Actor) || not Context->Start.bHost || Stamp != Context->Players.Clock.Now)
+		{
+			// A delayed guest replica cannot supply the live host pose. Use the reviewed route.
+			return {};
+		}
+		return Actor->GetActorLocation();
+	};
+	Local->Send = [Weak](const FCoopFilmVote Ballot)
+	{
+		if (auto Context = Weak.Pin())
+		{
+			Context->Vote(Ballot);
+		}
+	};
+	Manager = Cast<ACoopMissionManager>(Root->Source(TEXT("Coop.Manager")).Get());
+	if (not Start.bHost)
+	{
+		return Manager.Get() != nullptr;
+	}
+	BindPlayers();
+	if (not Manager.Get() || not StartEnemy(*Root, Setup))
+	{
+		return false;
+	}
+	const auto* Train = Recipes.Find(RailSource);
+	if (not Train || not Map->RoofGuns.Contains(Setup.Shared.Difficulty))
+	{
+		return false;
+	}
+	FBerlinRules Rules;
+	Rules.Guns = Map->RoofGuns.FindRef(Setup.Shared.Difficulty);
+	Rules.Prep = Train->Schedule.FirstMs;
+	Rules.RailGap = Train->Schedule.IntervalMs;
+	Rules.Waves = Train->Waves;
+	return Missions.Release(*Manager.Get(), Rules);
+}
+
+void FCoopMatchContext::BindPlayers()
+{
+	Players.Films.FilmChanged = [this](const FCoopFilmState Film)
+	{
+		if (Film.Phase != ECoopFilmPhase::Finished)
+		{
+			Next.FilmChanged = Players.JournalFilm(Film);
+		}
+	};
+	Players.Films.Finished = [this](const uint32 Instance, ECoopFilmEnd)
+	{
+		Next.Finished = Instance;
+	};
+	Players.Bay->SupplyCapture = [this](const uint32 Generation, uint8)
+	{
+		Next.SupplyCapture = Generation;
+	};
+	Players.Arrival.HQChanged = [this](const uint8 Owner, const ECoopHQPhase State)
+	{
+		if (Owner < 1 || Owner > CoopBerlin::Seats || State == ECoopHQPhase::Pending)
+		{
+			return;
+		}
+		uint32& Life = Homes[Owner - 1];
+		if (not Life || State == ECoopHQPhase::Mobile)
+		{
+			++Life;
+		}
+		const auto Home = State == ECoopHQPhase::Ready ? ECoopHome::Deployed :
+			State == ECoopHQPhase::Destroyed ? ECoopHome::Destroyed : ECoopHome::Mobile;
+		Missions.Facts.HQChanged(Owner, Life, Home);
+	};
+}
+
+bool FCoopMatchContext::Advance(CoopMissionWire::FParts& Batch)
+{
+#if RTS_WITH_MAP_TESTS
+	if (Fixture)
+	{
+		return Fixture->Advance(*this, Batch);
+	}
+#endif
+	auto* Host = Manager.Get();
+	auto* Units = Host ? FRTS_Statics::GetGameUnitManager(Host) : nullptr;
+	if (not IsValid(Units) || not Enemy)
+	{
+		return false;
+	}
+	RefreshSubjects();
+	FBerlinMissionFrame Frame = MoveTemp(Next);
+	Next = FBerlinMissionFrame();
+	Frame.Generation = Missions.WorldGeneration;
+	Frame.Tick = Start.SimulationTick();
+	Frame.Now = Now;
+	Frame.bOpeningReady = Players.Arrival.OpeningReady();
+	Frame.Near[uint32(EBerlinStage::ForgeStation)] = ForgeSight;
+	Frame.Alarm = Alarm;
+	Frame.Phase = Phase;
+	Frame.SourcesEnded = Ended;
+	Frame.RunnerSet = Runners;
+	Frame.FleeingCount = Fleeing.Num();
+	Frame.bFled |= not Runners.IsEmpty();
+	for (const FName Source : Patrol)
+	{
+		Frame.PatrolsAlive += Enemy->Living(Source);
+	}
+	for (const auto Occurrence : ChangedRail)
+	{
+		Frame.RailProgress.Add(Rail.FindRef(Occurrence));
+	}
+	ChangedRail.Reset();
+	for (uint8 Owner = 1; Owner <= CoopEnemy::Soviet; ++Owner)
+	{
+		const auto Infantry = Units->GetSquadUnitsOfPlayerView(Owner);
+		const auto Tanks = Units->GetTanksOfPlayerView(Owner);
+		for (auto* Soldier : Infantry)
+		{
+			CoopBindings::Observe(*Host, Frame, Soldier, Owner, true);
+		}
+		for (auto* Tank : Tanks)
+		{
+			CoopBindings::Observe(*Host, Frame, Tank, Owner, false);
+		}
+	}
+	return Missions.Step(*Host, MoveTemp(Frame), *this, Batch);
+}
+
+void FCoopMatchContext::Deploy(const uint32 Owner, uint32)
+{
+	auto* World = Start.World.Get();
+	if (not World || not Players.Deploy(*World, uint8(Owner)))
+	{
+		Error = TEXT("Deployment");
+	}
+}
+
+void FCoopMatchContext::RequestFilm(const uint32 Cue, const EBerlinStage Cause, const uint32 Stamp)
+{
+	if (not Players.Films.RequestFilm({uint8(Cue), uint64(Cause), Stamp, 0}))
+	{
+		Error = TEXT("Film");
+	}
+}
+
+void FCoopMatchContext::ArmWatch(uint32)
+{
+	Enemy->ArmWatch();
+}
+
+void FCoopMatchContext::StartSource(const uint32 Source, const uint32 Occurrence, const uint32 Stamp)
+{
+	if (not Source || Source > CoopBerlin::PatrolCount || not Enemy->StartSource(Patrol[Source - 1], Occurrence, Stamp))
+	{
+		Error = TEXT("Patrol");
+	}
+}
+
+void FCoopMatchContext::StopSource(const uint32 Source, const uint32 Occurrence, uint32)
+{
+	if (Source && Source <= CoopBerlin::PatrolCount)
+	{
+		Enemy->StopSource(Patrol[Source - 1], Occurrence);
+	}
+}
+
+void FCoopMatchContext::StartRail(const uint32 Occurrence, const uint32 Stamp)
+{
+	if (not Enemy->StartRail(RailSource, Occurrence, Stamp))
+	{
+		Error = TEXT("Rail");
+	}
+}
+
+void FCoopMatchContext::StopMatch(ECoopResult, uint32)
+{
+	bFinished = true;
+	Enemy->Stop();
+	Players.Films.Cancel();
+}

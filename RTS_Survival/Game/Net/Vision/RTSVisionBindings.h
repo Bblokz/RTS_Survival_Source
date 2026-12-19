@@ -15,6 +15,8 @@ struct FRTSVisionBindings
 {
 	using FActor = TWeakObjectPtr<AActor>;
 	static inline int32 Matches = 0;
+	// Resolved at Berlin release. Presentation only, never consulted by TargetMask or exploration.
+	TWeakObjectPtr<class UCoopFilmPresenter> FilmPresenter;
 	static FRTSVisionBindings* Find(const UWorld* World);
 	static bool Enabled(const UObject& Context);
 	static bool Eligible(const AActor* Actor);

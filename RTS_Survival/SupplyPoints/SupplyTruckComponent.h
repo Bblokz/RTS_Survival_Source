@@ -100,6 +100,8 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FCoopSupplyCoordinator;
+	uint32 M_CoopTrip = 0;
 	void BeginPlay_MakeUncontrollable();
 	void BeginPlay_BindTruckDeath();
 	void BeginPlay_AddMiniMapIcon();

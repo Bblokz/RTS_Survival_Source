@@ -21,7 +21,7 @@ namespace RTSLobby
 
 	FString Content()
 	{
-		return FString::Printf(TEXT("CoopBerlin-v1-%u"), FNetworkVersion::GetLocalNetworkVersion());
+		return FString::Printf(TEXT("CoopBerlin-v2-%u"), FNetworkVersion::GetLocalNetworkVersion());
 	}
 
 	bool Fixture()

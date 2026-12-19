@@ -201,6 +201,11 @@ public:
 	 * @param ClassPath Path name of the class, as both sides can load it.
 	 */
 	void NoteClassInUse(const FString& ClassPath);
+	bool QueueCoop(const TArray<uint8>& Body, const bool bSupply = false)
+	{
+		return bM_IsHostSide && M_HostWorldRecords.AddCoop(bSupply
+			? ERTSNetWorldRecordKind::CoopSupplyBay : ERTSNetWorldRecordKind::MissionState, Body);
+	}
 	const FRTSNetHostWorldRecords& GetHostWorldRecords() const { return M_HostWorldRecords; }
 	const FRTSNetHostPlainActors& GetHostPlainActors() const { return M_HostPlainActors; }
 	const FRTSNetClientWorld& GetClientWorld() const { return M_ClientWorld; }

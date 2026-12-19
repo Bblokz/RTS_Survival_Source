@@ -45,7 +45,7 @@ UCLASS(Blueprintable)
 class AEnemyRunwaySortieBase : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	AEnemyRunwaySortieBase();
 

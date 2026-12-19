@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishHarvesterEscortComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "SkirmishHarvesterEscortData.h"
 
@@ -286,6 +287,12 @@ void USkirmishHarvesterEscortComponent::RequestEscortDrop(FSkirmishHarvesterEsco
 		return;
 	}
 	// The drop runs on this side's enemy controller, so players 3 and 4 get their own escorts.
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->ReserveEscort(*AirDrop,Subtype))
+	{
+		AirDrop->Destroy();
+		Pair.NextDropTime = GetWorld()->GetTimeSeconds() + GetRedropDelay();
+		return;
+	}
 	AirDrop->EnemyPlayer = Player;
 	++M_DropsStarted;
 	const FName AirDropId(*FString::Printf(TEXT("HarvesterEscort_%u_%d"), GetUniqueID(), M_DropsStarted));
@@ -373,6 +380,10 @@ void USkirmishHarvesterEscortComponent::GuardHarvester(FSkirmishHarvesterEscortP
 	const FRotator Facing(0.f, (HarvesterLocation - Target).Rotation().Yaw, 0.f);
 	constexpr bool bSetUnitToIdle = true;
 	// Beyond the leash it drives straight back; within it, it fights what it meets on the way.
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->Order(*Escort,Target,false))
+	{
+		return;
+	}
 	const ECommandQueueError Result = bBeyondLeash
 		? Commands->MoveToLocation(Target, bSetUnitToIdle, Facing)
 		: Commands->AttackMoveToLocation(Target, bSetUnitToIdle, Facing);
@@ -430,6 +441,10 @@ void USkirmishHarvesterEscortComponent::OnEscortDelivered(AEnemyAirDrop* AirDrop
 	{
 		return;
 	}
+	if (FCoopEnemyPolicy::AppliesTo(this) && IsValid(AirDrop))
+	{
+		FCoopEnemyPolicy::Active->FinishEscort(*AirDrop,Unit);
+	}
 	++M_EscortsDelivered;
 	FSkirmishHarvesterEscortPair* Pair = M_Pairs.FindByPredicate([AirDrop](const FSkirmishHarvesterEscortPair& Entry)
 	{
@@ -446,6 +461,10 @@ void USkirmishHarvesterEscortComponent::OnEscortDelivered(AEnemyAirDrop* AirDrop
 
 void USkirmishHarvesterEscortComponent::OnEscortDropFinished(AEnemyAirDrop* AirDrop)
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && IsValid(AirDrop))
+	{
+		FCoopEnemyPolicy::Active->FinishEscort(*AirDrop,nullptr);
+	}
 	FSkirmishHarvesterEscortPair* Pair = M_Pairs.FindByPredicate([AirDrop](const FSkirmishHarvesterEscortPair& Entry)
 	{
 		return Entry.PendingDrop.Get() == AirDrop;

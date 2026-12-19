@@ -11,6 +11,8 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTSNetMatchBootstrap.generated.h"
 
+class UCoopFilmPresenter;
+class UCoopMissionView;
 class UNetDriver;
 struct FRTSMatchStart;
 
@@ -100,6 +102,13 @@ public:
 
 private:
 	friend struct FRTSMatchStart;
+	friend struct FCoopMatchContext;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCoopMissionView> M_CoopMissionView;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCoopFilmPresenter> M_CoopFilmPresenter;
 	bool bM_CountedWorld = false;
 	FDelegateHandle M_LogoutHandle;
 	void OnGuestLogout(AGameModeBase* GameMode, AController* Exiting);

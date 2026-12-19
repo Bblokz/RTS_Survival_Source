@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishColdMortarComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -56,6 +57,10 @@ void USkirmishColdMortarComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
 
 void USkirmishColdMortarComponent::Think()
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War())
+	{
+		return;
+	}
 	const ASkirmishEnemyController* const Controller = Cast<ASkirmishEnemyController>(GetOwner());
 	if (not IsValid(Controller))
 	{
@@ -184,8 +189,17 @@ bool USkirmishColdMortarComponent::TryFireStrike(const ABuildingExpansion& Morta
 	FFreezeStrikeOrder Order;
 	Order.FiringPlayer = Player;
 	Order.bAffectsStructures = true;
+	const uint64 Ticket = FCoopEnemyPolicy::AppliesTo(this) ? FCoopEnemyPolicy::Active->Strike(TEXT("ColdMortar"),TargetLocation) : 0;
+	if (FCoopEnemyPolicy::AppliesTo(this) && not Ticket)
+	{
+		return false;
+	}
 	if (not FreezeStrikes->FireStrikeAt(TargetLocation, Order))
 	{
+		if (FCoopEnemyPolicy::AppliesTo(this))
+		{
+			FCoopEnemyPolicy::Active->EffectEnded(Ticket);
+		}
 		return false;
 	}
 

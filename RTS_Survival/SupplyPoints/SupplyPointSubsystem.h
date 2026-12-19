@@ -101,6 +101,8 @@ public:
 	USupplyTruckComponent* GetSupplyTruckOfPoint(const ASupplyPoint* SupplyPoint) const;
 
 private:
+	friend class FCoopSupplyCoordinator;
+	friend struct FCoopFixture;
 	void OnSupplyPointOwnerChanged(ASupplyPoint* SupplyPoint, uint8 PreviousOwner);
 	void ScheduleTruckDispatch(ASupplyPoint* SupplyPoint, float Delay);
 	void DispatchSupplyTruck(ASupplyPoint* SupplyPoint);

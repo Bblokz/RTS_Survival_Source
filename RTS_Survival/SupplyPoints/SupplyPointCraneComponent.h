@@ -186,6 +186,7 @@ protected:
 	TMap<ERTSResourceType, FSupplyCraneResourceSetup> ResourceSetups;
 
 private:
+	friend class FCoopSupplyCoordinator;
 	void BeginPlay_FindParts();
 	void BeginPlay_CreateLoadComponents();
 	void BeginPlay_BindSupplyPoint();

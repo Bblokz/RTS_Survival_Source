@@ -66,7 +66,7 @@ UCLASS(Blueprintable)
 class AEnemyBattalionMuster : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	AEnemyBattalionMuster();
 

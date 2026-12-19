@@ -1,4 +1,5 @@
 #include "SkirmishBaseDefenseComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 // The enemy controller headers are not self-contained: these engine types must come first.
 #include "AI/Navigation/NavigationTypes.h"
@@ -88,7 +89,8 @@ namespace
 		}
 		const FVector Location = Hostile->GetActorLocation();
 		const double DistanceSquared = GetDistanceSquaredToNearestAnchor(Location, BaseAnchors);
-		if (DistanceSquared > FMath::Square(SkirmishBaseDefenseConstants::ThreatRadius))
+		if (DistanceSquared > FMath::Square(SkirmishBaseDefenseConstants::ThreatRadius)
+			|| (FCoopEnemyPolicy::AppliesTo(Hostile) && not FCoopEnemyPolicy::Active->War() && not FCoopEnemyPolicy::Active->Local(Location)))
 		{
 			return;
 		}

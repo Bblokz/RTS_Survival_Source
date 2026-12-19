@@ -1,5 +1,5 @@
 #include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent.h"
-
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "Algo/MinElement.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -34,11 +34,8 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
-
 DEFINE_LOG_CATEGORY_STATIC(LogSkirmishWalls, Log, All);
-
 const FName SkirmishWalls::WallPieceTag(TEXT("SkirmishWallPiece"));
-
 namespace SkirmishWallComponentFilePrivate
 {
 	constexpr float WallThinkInterval = 2.f;
@@ -123,18 +120,15 @@ namespace SkirmishWallComponentFilePrivate
 	constexpr double WallGateRayLength = 100000.0;
 	// Grouping and annexes are given up after this many merges (a guard; a base has far fewer groups).
 	constexpr int32 WallMaxGroupMerges = 64;
-
 	// Wall prices are counted in quarter building points (wall units), so one point buys two straights. The component
 	// keeps the change as wall credit (USkirmishWallComponent::M_WallCredit).
 	constexpr int32 WallUnitsPerPoint = 4;
-
 	struct FWallPieceCost
 	{
 		// Quarter building points.
 		int32 Units = 2;
 		float Seconds = 4.f;
 	};
-
 	// Owner ask 2026-12-13: more walls per point and faster. Half the earlier points and build times.
 	FWallPieceCost Wall_GetCost(const ESkirmishWallPiece Kind)
 	{
@@ -155,7 +149,6 @@ namespace SkirmishWallComponentFilePrivate
 			return {2, 4.f};
 		}
 	}
-
 	/** Lower builds first: the giant gate, the gates, the corners, then the straights. */
 	int32 Wall_GetBuildOrder(const ESkirmishWallPiece Kind)
 	{
@@ -172,7 +165,6 @@ namespace SkirmishWallComponentFilePrivate
 			return 3;
 		}
 	}
-
 	const TCHAR* Wall_GetKindName(const ESkirmishWallPiece Kind)
 	{
 		switch (Kind)
@@ -195,7 +187,6 @@ namespace SkirmishWallComponentFilePrivate
 			return TEXT("straight");
 		}
 	}
-
 	bool Wall_IsGate(const ESkirmishWallPiece Kind)
 	{
 		return SkirmishWallLayout::GetIsGate(Kind);
@@ -1111,7 +1102,15 @@ FVector2D USkirmishWallComponent::GetEnemyDirection(const ASkirmishEnemyControll
 		}
 	}
 	FVector HumanHQ;
-	if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(&Controller, HumanHQ))
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		const auto Origins = FCoopEnemyPolicy::Active->DefenceOrigins();
+		for (const FVector& Origin : Origins)
+		{
+			Consider(Origin);
+		}
+	}
+	else if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(&Controller, HumanHQ))
 	{
 		Consider(HumanHQ);
 	}
@@ -1813,7 +1812,8 @@ bool USkirmishWallComponent::TryStartPiece(const ASkirmishEnemyController& Contr
 		return false;
 	}
 	float GroundZ = 0.f;
-	if (not ResolveSite(State, Piece.Plan, GroundZ, Piece.Blocker))
+	if (not ResolveSite(State, Piece.Plan, GroundZ, Piece.Blocker)
+		|| (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War() && not FCoopEnemyPolicy::Active->Local(FVector(Piece.Plan.Pivot,GroundZ))))
 	{
 		Piece.Status = ESkirmishWallPieceStatus::Blocked;
 		Piece.RetryTime = Now + SkirmishWallComponentFilePrivate::WallRetryDelay;

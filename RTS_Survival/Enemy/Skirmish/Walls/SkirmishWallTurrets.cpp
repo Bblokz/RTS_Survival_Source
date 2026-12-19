@@ -1,4 +1,5 @@
 #include "SkirmishWallComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "AI/Navigation/NavigationTypes.h"
@@ -274,6 +275,10 @@ bool USkirmishWallComponent::InstallTurret(FSkirmishWallPieceState& Piece, const
 		return false;
 	}
 	FTransform Site = Mount.Anchor->GetComponentTransform();
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->AllowSite(Site.GetLocation(),INDEX_NONE))
+	{
+		return false;
+	}
 	Site.SetScale3D(FVector(Option.Scale));
 	auto* Turret = Cast<AStandaloneTurret>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*GetWorld(), Class,
 		Site, static_cast<uint8>(Player), ESpawnActorCollisionHandlingMethod::AlwaysSpawn, [Wall](AActor& Actor)
@@ -294,6 +299,10 @@ bool USkirmishWallComponent::InstallTurret(FSkirmishWallPieceState& Piece, const
 	if (not FRTSNetRole::GetIsConnectedClient(*Turret))
 	{
 		Turret->SetAutoEngageTargets(false);
+	}
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		FCoopEnemyPolicy::Active->RecordMount(*Turret);
 	}
 	Mount.Turret = Turret;
 	Mount.bInstalled = true;
@@ -450,7 +459,8 @@ void USkirmishWallComponent::TryBuyTurret(FSkirmishWallPieceState& Piece, const 
 		return;
 	}
 	const auto& Option = M_Turrets.Options[Choice];
-	if (not TrySpendWallUnits(Economy, Option.CostUnits))
+	if ((FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->AllowSite(FVector(Piece.Plan.Pivot,GetOwner()->GetActorLocation().Z),INDEX_NONE))
+		|| not TrySpendWallUnits(Economy, Option.CostUnits))
 	{
 		return;
 	}

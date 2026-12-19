@@ -1,3 +1,4 @@
+#include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "RTSResumeStream.h"
 #include "RTSFacetReadback.h"
 #include "RTSResumeSession.h"
@@ -98,7 +99,12 @@ bool FRTSResumeStream::Apply(const FRTSResumeRow& Row)
 	}
 	if (State.Section == ESection::Private && Row.Kind == RTSResumeRows::Mission)
 	{
-		return State.Mission.ApplyRecord(Row.Data);
+		if (Row.Key == RTSResumeRows::ObjectiveKey)
+		{
+			return State.Mission.ApplyRecord(Row.Data);
+		}
+		auto* Start = FRTSMatchStart::Find(&World);
+		return Row.Key == RTSResumeRows::CoopKey && Start && Start->Coop && Start->Coop->Restore(Row.Data);
 	}
 	if (State.Section == ESection::Poses && Row.Kind == RTSResumeRows::Pose)
 	{
@@ -299,8 +305,18 @@ bool FRTSResumeStream::Observe(const uint8 Kind, const uint64 Key, TArray<uint8>
 	}
 	if (State.Section == ESection::Private && Kind == RTSResumeRows::Mission)
 	{
-		Canonical = State.Mission.WorldRecord();
-		return true;
+		auto* Start = FRTSMatchStart::Find(&World);
+		if (Key == RTSResumeRows::ObjectiveKey)
+		{
+			Canonical = State.Mission.WorldRecord();
+			return not Canonical.IsEmpty();
+		}
+		if (Key != RTSResumeRows::CoopKey || not Start || not Start->Coop)
+		{
+			return false;
+		}
+		Canonical = Start->Coop->Snapshot();
+		return not Canonical.IsEmpty();
 	}
 	if (State.Section == ESection::Poses && Kind == RTSResumeRows::Pose)
 	{

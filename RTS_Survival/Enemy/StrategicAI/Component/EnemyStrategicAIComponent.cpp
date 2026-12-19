@@ -1,9 +1,8 @@
-﻿// Copyright (C) Bas Blokzijl - All rights reserved.
+// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "EnemyStrategicAIComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
-
 #include "Components/SplineComponent.h"
-
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Enemy/EnemyAISettings/EnemyAISettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
@@ -32,15 +31,12 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
-
 // Where building-trained units are sent once spawned (AI_TRAIN defense_position).
 DEFINE_LOG_CATEGORY_STATIC(LogEnemyTrainedUnitOrders, Log, All);
-
 namespace EnemyStrategicAIMineLocationConstants
 {
 	constexpr float RoadSplineSampleSpacing = 750.f;
 }
-
 namespace EnemyStrategicAIBasesInCombatConstants
 {
 	// A base counts as in combat with less pressure than a designer attack location: one tank nearby is enough.
@@ -48,18 +44,15 @@ namespace EnemyStrategicAIBasesInCombatConstants
 	constexpr float DefaultMinimumThreatScoreToFlagBase = 1.5f;
 	constexpr float DefaultMinimumEffectiveAttackerCount = 0.5f;
 }
-
 UEnemyStrategicAIComponent::UEnemyStrategicAIComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	CacheGenerationSeedFromGameInstance();
-
 	using namespace EnemyStrategicAIBasesInCombatConstants;
 	FindBasesInCombat_TimerRequest.MaxInfluenceRadius = DefaultMaxInfluenceRadius;
 	FindBasesInCombat_TimerRequest.MinimumThreatScoreToFlagLocation = DefaultMinimumThreatScoreToFlagBase;
 	FindBasesInCombat_TimerRequest.MinimumEffectiveAttackerCount = DefaultMinimumEffectiveAttackerCount;
 }
-
 void UEnemyStrategicAIComponent::InitStrategicAIComponent(AEnemyController* EnemyController,
                                                           UStochasticDecisionTree* StochasticDecisionTree)
 {
@@ -71,11 +64,9 @@ void UEnemyStrategicAIComponent::InitStrategicAIComponent(AEnemyController* Enem
 	{
 		return;
 	}
-
 	const float Now = World->GetTimeSeconds();
 	PreThinKStep_InitThinkingTimers(Now);
 	CacheGenerationSeedFromGameInstance();
-
 	const FEnemyAIMissionSettings& MissionSettings = M_Blackboard.StrategicAIMissionSettings;
 	switch (MissionSettings.StrategicAIThinkingStartCondition)
 	{
@@ -91,87 +82,71 @@ void UEnemyStrategicAIComponent::InitStrategicAIComponent(AEnemyController* Enem
 		RTSFunctionLibrary::ReportError("Enemy strategic AI has an unsupported thinking start condition.");
 	}
 }
-
-
 void UEnemyStrategicAIComponent::QueueFindClosestFlankableEnemyHeavyRequest(
 	const FFindClosestFlankableEnemyHeavy& Request)
 {
 	M_PendingRequests.FindClosestFlankableEnemyHeavyRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueGetPlayerUnitCountsAndBaseRequest(
 	const FGetPlayerUnitCountsAndBase& Request)
 {
 	M_PendingRequests.GetPlayerUnitCountsAndBaseRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueFindAlliedTanksToRetreatRequest(
 	const FFindAlliedTanksToRetreat& Request)
 {
 	M_PendingRequests.FindAlliedTanksToRetreatRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueFindEnemyBaseClustersRequest(const FFindEnemyBaseClusters& Request)
 {
 	M_PendingRequests.FindEnemyBaseClustersRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueFindLocationsUnderPlayerAttackRequest(
 	const FFindLocationsUnderPlayerAttack& Request)
 {
 	M_PendingRequests.FindLocationsUnderPlayerAttackRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueFindPlayerUnitBulkLocationsRequest(
 	const FFindPlayerUnitBulkLocations& Request)
 {
 	M_PendingRequests.FindPlayerUnitBulkLocationsRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueFindConstructionLocationsRequest(
 	const FFindConstructionLocations& Request)
 {
 	M_PendingRequests.FindConstructionLocationsRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueFindMineLocationsRequest(const FFindMineLocations& Request)
 {
 	M_PendingRequests.FindMineLocationsRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::QueueFindPlayerHeavyTankFlankLocationsRequest(
 	const FFindClosestFlankableEnemyHeavy& Request)
 {
 	M_PendingRequests.FindClosestFlankableEnemyHeavyRequests.Add(Request);
 }
-
 void UEnemyStrategicAIComponent::RequestRetreatDamagedTanks(const FFindAlliedTanksToRetreat& Request)
 {
 	FFindAlliedTanksToRetreat RequestToQueue = Request;
 	FillRetreatRequestExcludedUnits(RequestToQueue);
 	QueueFindAlliedTanksToRetreatRequest(RequestToQueue);
 }
-
 const FStrategicAIResultBatch& UEnemyStrategicAIComponent::GetLatestStrategicAIResults() const
 {
 	return M_LatestResults;
 }
-
 const FStrategicAIBlackboard& UEnemyStrategicAIComponent::GetStrategicAIBlackboard() const
 {
 	return M_Blackboard;
 }
-
 FStrategicAIBlackboard& UEnemyStrategicAIComponent::GetEditableStrategicAIBlackboard()
 {
 	return M_Blackboard;
 }
-
 FEnemyStrategicTrainingState& UEnemyStrategicAIComponent::GetEditableEnemyTrainingState()
 {
 	return M_TrainingState;
 }
-
 bool UEnemyStrategicAIComponent::GetCanTrainTankOfFocus(const EAITrainingFocus Focus) const
 {
 	TArray<ETankSubtype> AvailableTankSubtypes;
@@ -184,27 +159,23 @@ bool UEnemyStrategicAIComponent::GetCanTrainTankOfFocus(const EAITrainingFocus F
 		return Training_GetDoesTankFitSelection(TankSubtype, Selection);
 	});
 }
-
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 void UEnemyStrategicAIComponent::ShippingTest_RunTrainingPressureThinkStep()
 {
 	TrainingPressure_ThinkStep();
 }
-
 void UEnemyStrategicAIComponent::ShippingTest_AccumulateTrainingPointIncomeForElapsedSeconds(
 	const float ElapsedSeconds)
 {
 	AccumulateTrainingPointIncomeForElapsedSeconds(ElapsedSeconds);
 }
 #endif
-
 void UEnemyStrategicAIComponent::RegisterDroppedUnitWithBlackboardWhenReady(AActor* DroppedUnit)
 {
 	if (not IsValid(DroppedUnit))
 	{
 		return;
 	}
-
 	const URTSComponent* RTSComponent = DroppedUnit->FindComponentByClass<URTSComponent>();
 	if (not IsValid(RTSComponent) || FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
 	{
@@ -694,7 +665,7 @@ void UEnemyStrategicAIComponent::Training_ThinkStep()
 	const FEnemyStrategicAITrainingBatch TrainingBatch = Training_BuildRandomTrainingBatch(
 		FilteredTankSubtypes,
 		FilteredSquadSubtypes);
-	if (TrainingBatch.IsEmpty())
+	if (TrainingBatch.IsEmpty() || (FCoopEnemyPolicy::AppliesTo(this) && FCoopEnemyPolicy::Active->Quiet() && TrainingBatch.TrainingPointCost > CoopEnemy::BankLimit))
 	{
 		return;
 	}
@@ -994,7 +965,7 @@ void UEnemyStrategicAIComponent::CreateTrainingBatch(
 	// Legacy levels: an enemy UTrainerComponent on the blackboard still spawns its units right there.
 	FTransform LegacyTrainerTransform;
 	FVector ProjectedSpawnLocation = FVector::ZeroVector;
-	if (GetValidTrainerComponentLocationFromBlackboard(LegacyTrainerTransform)
+	if (not FCoopEnemyPolicy::AppliesTo(this) && GetValidTrainerComponentLocationFromBlackboard(LegacyTrainerTransform)
 		&& TryProjectTrainingLocationToNavmesh(LegacyTrainerTransform.GetLocation(), ProjectedSpawnLocation))
 	{
 		StartTrainingSpawnBatchTimer(OptionsWithoutBuilding, ProjectedSpawnLocation);
@@ -1150,6 +1121,10 @@ void UEnemyStrategicAIComponent::RefundTrainingPoints(const int32 TrainingPoints
 		return;
 	}
 	M_TrainingState.TrainingPoints += TrainingPoints;
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		FCoopEnemyPolicy::Active->Clamp(M_TrainingState.TrainingPoints);
+	}
 #if RTS_WITH_MAP_TESTS
 	M_MapTest_RefundedTrainingPoints += TrainingPoints;
 #endif
@@ -1162,6 +1137,10 @@ void UEnemyStrategicAIComponent::AddBonusTrainingPoints(const int32 TrainingPoin
 		return;
 	}
 	M_TrainingState.TrainingPoints += TrainingPoints;
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		FCoopEnemyPolicy::Active->Clamp(M_TrainingState.TrainingPoints);
+	}
 }
 
 void UEnemyStrategicAIComponent::AddBuildingPoints(const int32 BuildingPoints)
@@ -1974,6 +1953,10 @@ void UEnemyStrategicAIComponent::AccumulateTrainingPointIncomeForElapsedSeconds(
 	const int32 WholeTrainingPoints = FMath::FloorToInt(EarnedTrainingPoints);
 
 	M_TrainingState.TrainingPoints += WholeTrainingPoints;
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		FCoopEnemyPolicy::Active->Clamp(M_TrainingState.TrainingPoints);
+	}
 	M_TrainingState.TrainingPointIncomeRemainder = EarnedTrainingPoints - WholeTrainingPoints;
 }
 
@@ -2593,6 +2576,10 @@ float UEnemyStrategicAIComponent::GetEnemyGlobalAbilityThinkStepInterval() const
 
 void UEnemyStrategicAIComponent::EnemyGlobalAbility_ThinkStep()
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War())
+	{
+		return;
+	}
 	if (not EnsureEnemyControllerIsValid())
 	{
 		return;
@@ -2611,9 +2598,22 @@ void UEnemyStrategicAIComponent::EnemyGlobalAbility_ThinkStep()
 		return;
 	}
 
+	uint64 Ticket = 0;
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		Ticket = FCoopEnemyPolicy::Active->Strike(AbilityToExecute->GetClass()->GetFName(),TargetLocation,AbilityToExecute);
+		if (not Ticket)
+		{
+			return;
+		}
+	}
 	if (GlobalAbilitiesManager->TryExecuteAbilityAtLocation(AbilityToExecute, TargetLocation))
 	{
 		M_EnemyController.Get()->OnEnemyGlobalAbilityExecuted(*AbilityToExecute, TargetLocation);
+	}
+	else if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		FCoopEnemyPolicy::Active->EffectEnded(Ticket);
 	}
 }
 

@@ -1,6 +1,6 @@
 #include "SkirmishConstructionComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "SkirmishEnemyController.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -32,7 +32,6 @@
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "TimerManager.h"
-
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/SCS_Node.h"
@@ -44,12 +43,9 @@
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
 #include "UObject/UnrealType.h"
 #endif
-
 DEFINE_LOG_CATEGORY_STATIC(LogSkirmishConstruction, Log, All);
-
 const FName SkirmishConstruction::OutpostTag(TEXT("SovietSkirmishOutpost"));
 const FName SkirmishConstruction::ExpansionTruckTag(TEXT("SovietExpansionTruck"));
-
 namespace
 {
 	using EBxp = EBuildingExpansionType;
@@ -117,7 +113,6 @@ namespace
 	constexpr float RevealRadius = 5000.f;
 	constexpr float RevealedThreatClearance = 6000.f;
 	constexpr float RevealedThreatSeconds = 900.f;
-
 	struct FRecipe
 	{
 		EBxp Type;
@@ -131,7 +126,6 @@ namespace
 		// an even footprint.
 		FVector2D FootprintOffset = FVector2D::ZeroVector;
 	};
-
 	const FRecipe Recipes[] =
 	{
 		{EBxp::BTX_RusRepairPost, TEXT("RusBuildings/RepairPost/Rus_Bxp_RepairPost"), 10, 15.f, {700, 350}, false},
@@ -190,18 +184,14 @@ namespace
 		// counts toward no defense cap and stands inside the base, not on its perimeter.
 		{EBxp::BTX_RusBoforsPosition, TEXT("RusBunkers/Rus_BXP_Bofors"), 15, 14.f, {560, 560}, false}
 	};
-
 	const FRecipe OutpostRecipe = {EBxp::BTX_RusLongCamoBunker, TEXT("RusBunkers/Rus_BXP_LongCamoBunker"),
 		10, 12.f, {1300, 780}, false};
-
 	const EBxp DefenseOptions[] = {EBxp::BTX_Rus53KPit, EBxp::BTX_RusDShKPit, EBxp::BTX_Rus120MortarPit, EBxp::BTX_RusBS3Pit};
 	const EBxp BunkerOptions[] = {EBxp::BTX_RusBunkerMG, EBxp::BTX_RusDomeBunker};
-
 	bool IsBunker(const EBxp Type)
 	{
 		return Type == EBxp::BTX_RusBunkerMG || Type == EBxp::BTX_RusDomeBunker;
 	}
-
 	const FRecipe* FindRecipe(const EBxp Type)
 	{
 		for (const FRecipe& Recipe : Recipes)
@@ -213,26 +203,22 @@ namespace
 		}
 		return nullptr;
 	}
-
 	FString GetRecipeClassPath(const FRecipe& Recipe)
 	{
 		const FString Asset(Recipe.Asset);
 		return FString::Printf(TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/%s.%s_C"),
 		                       *Asset, *FPaths::GetCleanFilename(Asset));
 	}
-
 	bool IsOwnedBuilding(ABuildingExpansion& Building, const int32 Player)
 	{
 		return Building.IsUnitAlive() && FRTSPlayers::GetOwningPlayerOfActor(&Building) == Player;
 	}
-
 	struct FHarvestField
 	{
 		FVector Location;
 		ERTSResourceType Resource;
 		int32 RemainingAmount;
 	};
-
 	struct FConstructionSurvey
 	{
 		FVector Home = FVector::ZeroVector;
@@ -268,7 +254,6 @@ namespace
 		// The wall ring around the base: nothing is built on its line.
 		const USkirmishWallComponent* Walls = nullptr;
 	};
-
 	FConstructionSurvey SurveyWorld(UWorld& World, const ASkirmishEnemyController& Controller)
 	{
 		FConstructionSurvey Survey;
@@ -293,7 +278,11 @@ namespace
 			}
 		}
 		FVector HumanHQ;
-		if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(&Controller, HumanHQ))
+		if (FCoopEnemyPolicy::AppliesTo(&Controller))
+		{
+			Survey.HostileStarts.Append(FCoopEnemyPolicy::Active->DefenceOrigins());
+		}
+		else if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(&Controller, HumanHQ))
 		{
 			Survey.HostileStarts.Add(HumanHQ);
 		}
@@ -385,7 +374,6 @@ namespace
 		}
 		return Survey;
 	}
-
 	/** @return Whether the segment passes through the oriented box (centre, forward, half extents) grown by Margin. */
 	bool DoesSegmentCrossBox(const FVector2D& Start, const FVector2D& End, const SkirmishSiteChecks::FExitLane& Box,
 	                         const double Margin)
@@ -429,7 +417,6 @@ namespace
 		}
 		return true;
 	}
-
 	SkirmishSiteChecks::FExitLane MakeFootprintBox(const FTransform& FootprintSite, const FVector2D& HalfExtent)
 	{
 		SkirmishSiteChecks::FExitLane Box;
@@ -439,7 +426,6 @@ namespace
 		Box.HalfWidth = HalfExtent.Y;
 		return Box;
 	}
-
 	bool HasPointWithin(const TArray<FVector>& Positions, const FVector& Origin, const float Radius)
 	{
 		return Positions.ContainsByPredicate([&Origin, Radius](const FVector& Point)
@@ -1821,10 +1807,16 @@ void USkirmishConstructionComponent::Think()
 		Economy->AddBuildingPoints(EarnedPoints);
 	}
 	M_PreviousThinkTime = Now;
-	UpdateLostStructures(Now);
+	if (not FCoopEnemyPolicy::AppliesTo(this) || FCoopEnemyPolicy::Active->War())
+	{
+		UpdateLostStructures(Now);
+	}
 	const int32 Player = Controller->GetControlledPlayer();
 	UpdateConstructionSlot(M_BaseSlot, Now, Player);
-	UpdateExpansion(*Controller, *Economy, Now);
+	if (not FCoopEnemyPolicy::AppliesTo(this) || FCoopEnemyPolicy::Active->War())
+	{
+		UpdateExpansion(*Controller, *Economy, Now);
+	}
 	if (M_CraneSlot.GetIsBusy())
 	{
 		if (UpdateConstructionSlot(M_CraneSlot, Now, Player))
@@ -2403,6 +2395,10 @@ bool USkirmishConstructionComponent::TryStartBuilding(const ASkirmishEnemyContro
 	{
 		return false;
 	}
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->AllowSite(Site.GetValue().GetLocation(),static_cast<int32>(Type)))
+	{
+		return false;
+	}
 	UClass* BuildingClass = LoadClass<ABuildingExpansion>(nullptr, *GetRecipeClassPath(*Recipe));
 	if (not IsValid(BuildingClass) || not Economy.TrySpendBuildingPoints(Recipe->Cost))
 	{
@@ -2440,6 +2436,10 @@ bool USkirmishConstructionComponent::TryStartBuilding(const ASkirmishEnemyContro
 		Building->Destroy();
 		Economy.AddBuildingPoints(Recipe->Cost);
 		return false;
+	}
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		FCoopEnemyPolicy::Active->RecordBuilding(*Building);
 	}
 	Slot.Building = Building;
 	Slot.StartTime = Now;

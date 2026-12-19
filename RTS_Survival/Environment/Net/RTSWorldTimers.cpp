@@ -54,6 +54,10 @@ int32 FRTSWorldTimers::Read(const AActor& Actor, const uint8 Field, TArrayView<u
 	using namespace RTSWorldTimerPrivate;
 	if (const auto* const Point = Cast<ASupplyPoint>(&Actor))
 	{
+		if (Point->M_CoopBay)
+		{
+			return 0;
+		}
 		const auto& State = Point->M_CaptureState;
 		const uint8 Players = State.ProgressPlayer | (Point->M_NetCapturer << PlayerShift);
 		return Pack(Out, Flag, Players, State.ShownProgress, Point->M_NetFlagRate);
@@ -89,7 +93,7 @@ void FRTSWorldTimers::Apply(AActor& Actor, const TConstArrayView<uint8> Bytes, c
 		Point->M_NetFlagRate = Rate;
 		Point->ApplyFlagFaction();
 		Point->ApplyShownFlagProgress();
-		Point->UpdateCaptureProgressBar(Rate != 0 && FRTSPlayerStates::IsLocalPlayer(Point, Bytes[1] >> PlayerShift));
+		Point->UpdateCaptureProgressBar(Rate != 0 && Point->IsFriendlyCapture(Bytes[1] >> PlayerShift));
 		Point->SetActorTickEnabled(Rate != 0);
 		return;
 	}

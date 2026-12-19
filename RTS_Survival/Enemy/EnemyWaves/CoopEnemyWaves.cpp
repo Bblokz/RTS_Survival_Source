@@ -1,0 +1,272 @@
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
+#include "AI/Navigation/NavigationTypes.h"
+#include "Sound/SoundAttenuation.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishUnitOrders.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "AttackRoute/EnemyAttackRoute.h"
+#include "WaveSpawner/EnemyWaveSpawner.h"
+
+void FCoopEnemyPolicy::Ground(FCoopScriptJob& Job, const uint8 Owner)
+{
+	if (Job.Spec.bAddsSupply && Job.Spawning.IsEmpty() && GetIsValidController())
+	{
+		const int32 Missing = Job.Reserved.Num() - M_Controller->GetEnemyWaveSupply();
+		if (Missing > 0)
+		{
+			M_Controller->AddToWaveSupply(Missing);
+		}
+	}
+	const auto Tickets = Job.Reserved;
+	for (const uint64 Key : Tickets)
+	{
+		if (Job.Spawning.Contains(Key) || (Owner && Owner != M_Claims.Rows.FindRef(Key).Charge.Owner))
+		{
+			continue;
+		}
+		SpawnGround(Job,Key);
+	}
+}
+
+void FCoopEnemyPolicy::SpawnGround(FCoopScriptJob& Job, const uint64 Key)
+{
+	const auto Row = M_Claims.Rows.FindRef(Key);
+	if (not GetIsValidController() || not Row.Charge.Ticket || M_Controller->GetEnemyWaveSupply() <= 0)
+	{
+		Job.Retry = M_Now + 1000;
+		return;
+	}
+	if (not Row.OverrideClass.IsExplicitlyNull())
+	{
+		Job.Spawning.Add(Key);
+		M_Controller->SetEnemyWaveSupply(M_Controller->GetEnemyWaveSupply() - 1);
+		AActor* Unit = Row.OverrideClass.IsValid() ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*M_Controller->GetWorld(),Row.OverrideClass.Get(),FTransform(Row.Spawn),CoopEnemy::Soviet) : nullptr;
+		if (not IsValid(Unit) && GetIsValidController())
+		{
+			M_Controller->AddToWaveSupply(1);
+		}
+		Delivered(Job.Spec.Id,Key,Unit);
+		return;
+	}
+	FAttackWaveRequest Request;
+	Request.Movement = EAttackWaveMovement::Formation;
+	Request.Waypoints = {Row.Spawn};
+	auto& Element = Request.WaveElements.AddDefaulted_GetRef();
+	Element.SpawnLocation = Row.Spawn;
+	Element.UnitOptions.Add(Row.Type);
+	Job.Spawning.Add(Key);
+	const TWeakPtr<FCoopEnemyPolicy> Weak = AsShared();
+	const FName Id = Job.Spec.Id;
+	Request.OnUnitsSpawned.BindSP(AsShared(), &FCoopEnemyPolicy::GroundSpawned, Id, Key);
+	Request.OnWaveEnded.BindLambda([Weak,Id,Key](int32)
+	{
+		const auto Policy = Weak.Pin();
+		if (Policy && Policy->bM_Running)
+		{
+			Policy->Delivered(Id,Key,nullptr);
+		}
+	});
+	if (M_Controller->StartWaveFromRequest(Request) == INDEX_NONE)
+	{
+		Delivered(Id,Key,nullptr);
+	}
+}
+
+void FCoopEnemyPolicy::GroundSpawned(int32, const TArray<AActor*>& Units, const FName Source, const uint64 Key)
+{
+	if (bM_Running && Units.Num() == 1)
+	{
+		Delivered(Source, Key, Units[0]);
+	}
+}
+
+bool FCoopEnemyPolicy::BatchReady(const FCoopScriptJob& Job) const
+{
+	for (const uint64 Key : Job.Batch)
+	{
+		const auto Claim = M_Claims.Rows.FindRef(Key);
+		const auto* Squad = Cast<ASquadController>(Claim.Actor.Get());
+		if (IsValid(Squad) && not Squad->GetIsSquadFullyLoadedAndInitialized())
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void FCoopEnemyPolicy::ReleaseBatch(FCoopScriptJob& Job)
+{
+	if (Job.Spec.Kind == ECoopSource::Sortie || Job.Spec.Kind == ECoopSource::Air || not GetIsValidController())
+	{
+		return;
+	}
+	TArray<AActor*> Units;
+	TArray<uint64> First;
+	TArray<uint64> Second;
+	for (const uint64 Key : Job.Batch)
+	{
+		auto* Claim = M_Claims.Rows.Find(Key);
+		if (not Claim || not Claim->Actor.IsValid())
+		{
+			continue;
+		}
+		Units.Add(Claim->Actor.Get());
+		if (Claim->Issuer == ECoopIssuer::ScriptAttack)
+		{
+			const uint8 Owner = M_Pressure.Alive == CoopEnemy::Both ? Claim->Charge.Owner : M_Pressure.Alive;
+			(Owner == 1 ? First : Second).Add(Key);
+		}
+	}
+	if (auto* Spawner = Job.Spec.Ground.Get())
+	{
+		Spawner->M_EnemyController = M_Controller.Get();
+		auto& Bucket = Quiet() ? Spawner->M_SpawnedUnits : Spawner->M_ReleasedUnits;
+		for (AActor* Unit : Units)
+		{
+			Bucket.AddUnique(Unit);
+		}
+		++Spawner->M_SpawnedWaveCount;
+	}
+	if (not First.IsEmpty() || not Second.IsEmpty())
+	{
+		Dispatch(First,1);
+		Dispatch(Second,2);
+		return;
+	}
+	if (not Quiet() || Job.Spec.Kind == ECoopSource::Post || Units.IsEmpty())
+	{
+		return;
+	}
+	if (Job.Spec.bEscort)
+	{
+		if (auto* Fallback = UEnemyFallbackSubsystem::GetEnemyFallbackSubsystem(M_Controller.Get()))
+		{
+			Fallback->WatchVehicleEscortedGroup(Units);
+		}
+	}
+	Dispatch(Job.Batch,0);
+}
+
+void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
+{
+	if (Tickets.IsEmpty() || not GetIsValidController() || (Seat && not (M_Pressure.Alive & Seat)))
+	{
+		return;
+	}
+	TArray<ASquadController*> Squads;
+	TArray<ATankMaster*> Tanks;
+	const auto Job = M_Jobs.FindRef(M_Claims.Rows.FindRef(Tickets[0]).Source);
+	if (not Job)
+	{
+		return;
+	}
+	const FVector Target = Seat ? M_Map.HQ(Seat) : FVector::ZeroVector;
+	FVector Centre = FVector::ZeroVector;
+	for (const uint64 Key : Tickets)
+	{
+		const auto Snapshot = M_Claims.Rows.FindRef(Key);
+		AActor* Unit = Snapshot.Actor.Get();
+		if (not UEnemyFallbackSubsystem::GetIsUnitActorAlive(Unit)
+			|| (Snapshot.Issuer != ECoopIssuer::ScriptAttack && not Watched(Unit)))
+		{
+			continue;
+		}
+		Detach(*Unit);
+		auto* Row = M_Claims.Rows.Find(Key);
+		if (not Row || not IsValid(Unit) || Row->Issuer != Snapshot.Issuer)
+		{
+			continue;
+		}
+		Row->Charge.Owner = Seat;
+		Row->bAdvancing = Seat != 0;
+		Row->Target = Target;
+		Row->LastOrder = M_Now;
+		Centre += SkirmishUnitOrders::GetUnitLocation(*Unit);
+		if (auto* Squad = Cast<ASquadController>(Unit))
+		{
+			Squads.Add(Squad);
+		}
+		else if (auto* Tank = Cast<ATankMaster>(Unit))
+		{
+			Tanks.Add(Tank);
+		}
+	}
+	if (Squads.IsEmpty() && Tanks.IsEmpty())
+	{
+		return;
+	}
+	Centre /= Squads.Num() + Tanks.Num();
+	const auto& Move = Job->Spec.Movement;
+	const auto& Patrol = Move.PatrolSettings;
+	if (not Seat)
+	{
+		M_Controller->MoveRandomPatrolWithAttackMoveFormation(Squads,Tanks,Move.Waypoints,
+			Patrol.OverrideFirstPatrolPointIndex,Patrol.AmountIterationsAtPatrolPoint,Patrol.GuardTimePerPatrolPointIteration,
+			Patrol.GuardSphereRadius,Move.MaxFormationWidth,Move.FormationOffsetMultiplier,Patrol.AttackMoveSettings,Centre);
+		return;
+	}
+	auto RoutePoints = M_Map.Route(Job->Spec.Id,Centre,Seat);
+	const FVector From = RoutePoints.IsEmpty() ? Centre : RoutePoints.Last();
+	RoutePoints.Append(FEnemyAttackRoute::BuildLeggedRoute(M_Controller.Get(),From,Target));
+	M_Controller->MoveAttackMoveFormationToLocation(Squads,Tanks,RoutePoints,Move.FinalWaypointDirection,
+		Move.MaxFormationWidth,Move.FormationOffsetMultiplier,Move.AttackMoveSettings,Centre);
+}
+
+void FCoopEnemyPolicy::Route(const uint64 Key)
+{
+	const auto Row = M_Claims.Rows.FindRef(Key);
+	if (not Row.bAdvancing || not M_Pressure.Alive || not Row.Actor.IsValid())
+	{
+		return;
+	}
+	const uint8 Seat = M_Pressure.Alive == CoopEnemy::Both ? Row.Charge.Owner : M_Pressure.Alive;
+	constexpr double RepathCm = 500;
+	constexpr int64 StalledMs = 30000;
+	const bool bChanged = Seat != Row.Charge.Owner || not Row.Target.Equals(M_Map.HQ(Seat),RepathCm);
+	ICommands* Orders = Cast<ICommands>(Row.Actor.Get());
+	const bool bStalled = M_Now - Row.LastOrder >= StalledMs && Orders && Orders->GetIsUnitIdle()
+		&& FVector::Dist2D(SkirmishUnitOrders::GetUnitLocation(*Row.Actor.Get()),Row.Target) > RepathCm;
+	if (not bChanged && not bStalled)
+	{
+		return;
+	}
+	const auto* Fallback = UEnemyFallbackSubsystem::GetEnemyFallbackSubsystem(Row.Actor.Get());
+	if (Fallback && Fallback->GetIsFleeing(Row.Actor.Get()))
+	{
+		return;
+	}
+	if (bStalled)
+	{
+		M_Map.Fault(Row.Source,TEXT("Stalled attack route, retrying"));
+	}
+	Dispatch({Key},Seat);
+}
+
+void FCoopEnemyPolicy::ReadMovement(FCoopSourceSpec& Spec)
+{
+	auto* Spawner = Spec.Ground.Get();
+	if (not Spawner)
+	{
+		return;
+	}
+	Spawner->BuildRequestMovement(Spawner->GetWorldPoints(Spawner->Waypoints), Spec.Movement);
+	Spec.bEscort = Spawner->GetShouldInfantryFleeWhenVehiclesLost();
+	Spec.bAddsSupply = Spawner->Timing.bAddsOwnWaveSupply;
+}
+
+TArray<FVector> FCoopEnemyPolicy::SpawnPoints(const AEnemyWaveSpawner& Spawner)
+{
+	return Spawner.GetWorldPoints(Spawner.SpawnPoints);
+}
+
+FVector FCoopEnemyPolicy::Spread(const AEnemyWaveSpawner& Spawner, const FVector& Location, const int32 Used)
+{
+	return Spawner.GetSpreadSpawnLocation(Location, Used);
+}

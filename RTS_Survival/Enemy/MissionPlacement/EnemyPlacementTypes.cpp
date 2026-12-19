@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyPlacementTypes.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
@@ -61,6 +62,11 @@ FColor EnemyPlacementColors::GetDimmed(const FColor& Color, const float Brightne
 
 bool EnemyPlacement::TryGetGameDifficulty(const UObject* WorldContextObject, ERTSGameDifficulty& OutDifficulty)
 {
+	if (FCoopEnemyPolicy::AppliesTo(WorldContextObject))
+	{
+		OutDifficulty = FCoopEnemyPolicy::Active->Difficulty();
+		return true;
+	}
 	const AMissionManager* MissionManager = FRTS_Statics::GetGameMissionManager(WorldContextObject);
 	if (IsValid(MissionManager) && MissionManager->GetIsGameDifficultyInitialized())
 	{

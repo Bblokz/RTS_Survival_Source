@@ -81,7 +81,7 @@ UCLASS()
 class UEnemyFallbackSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	UFUNCTION(BlueprintPure, Category = "Enemy|Fallback", meta = (WorldContext = "WorldContextObject"))
 	static UEnemyFallbackSubsystem* GetEnemyFallbackSubsystem(const UObject* WorldContextObject);

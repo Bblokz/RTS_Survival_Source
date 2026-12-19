@@ -8,6 +8,7 @@ class UWorldSubsystem;
 struct FRTSStartGate
 {
 	inline static int32 Matches = 0;
+	static bool CoopBlocked(const UWorld* World);
 	static bool Held(const UWorld* World);
 	static bool Marked(const UWorld* World);
 	static bool Defer(UWorldSubsystem& Subsystem);

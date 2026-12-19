@@ -24,7 +24,7 @@ UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class UEnemyRetreatController : public UActorComponent
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	UEnemyRetreatController();
 

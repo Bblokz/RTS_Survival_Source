@@ -42,7 +42,8 @@ struct FRTSNetWireSetup
 	// 15: host balance, load deadline and reciprocal release.
 	// 16: orders, private owner state, allied vision and frozen return.
 	// 17: host pawn owner in reliable layout and snapshot readback.
-	static constexpr uint8 CurrentProtocolVersion = 18;
+	// 18: return key agreement. 19: mission repair, film votes and bay state.
+	static constexpr uint8 CurrentProtocolVersion = 19;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

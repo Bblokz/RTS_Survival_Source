@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetClientWorld.h"
+#include "../Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 
 #include "Engine/AssetManager.h"
 #include "EngineUtils.h"
@@ -150,6 +152,15 @@ bool FRTSNetClientWorld::ReadMessage(UWorld& World, const uint8* Bytes, const in
 		if (Record.Kind == ERTSNetWorldRecordKind::PoolSlot)
 		{
 			QueuePoolSlot(Record);
+			continue;
+		}
+		if (Record.Kind == ERTSNetWorldRecordKind::MissionState || Record.Kind == ERTSNetWorldRecordKind::CoopSupplyBay)
+		{
+			auto* Start = FRTSMatchStart::Find(&World);
+			if (not Start || not Start->Coop || not Start->Coop->Apply(Record))
+			{
+				return false;
+			}
 			continue;
 		}
 		if (Record.Kind == ERTSNetWorldRecordKind::RuntimeActor)

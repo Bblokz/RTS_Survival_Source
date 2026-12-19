@@ -1,5 +1,5 @@
 #include "EnemyDirectControlComponent.h"
-
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
@@ -15,7 +15,6 @@
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-
 namespace
 {
 	/**
@@ -40,16 +39,13 @@ namespace
 		{
 			return 0;
 		}
-
 		if (MinUnitsToPick > MaxUnitsToPick || AvailableUnitCount < MinUnitsToPick)
 		{
 			return 0;
 		}
-
 		const int32 MaxAllowedPickCount = FMath::Min(MaxUnitsToPick, AvailableUnitCount);
 		return FMath::RandRange(MinUnitsToPick, MaxAllowedPickCount);
 	}
-
 	/**
 	 * @brief Checks whether a unit type is supported for this direct-control idle-unit flow.
 	 * @details Only squad and tank are currently accepted into the blackboard idle-entry path.
@@ -514,6 +510,10 @@ void UEnemyDirectControlComponent::StopDirectControlTickTimer()
 
 bool UEnemyDirectControlComponent::RegisterDirectControlUnit(AActor* UnitActor)
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->Army(UnitActor,true))
+	{
+		return false;
+	}
 	if (not GetIsValidDirectControlUnitActor(UnitActor))
 	{
 		return false;

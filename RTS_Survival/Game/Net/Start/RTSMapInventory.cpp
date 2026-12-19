@@ -1,4 +1,5 @@
 #include "RTSMapInventory.h"
+#include "RTS_Survival/Game/Coop/Map/CoopBerlinBindings.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "Engine/AssetManager.h"
@@ -134,6 +135,19 @@ void FRTSMapInventory::Scan(const UObject& Object)
 void FRTSMapInventory::Discover(UWorld& World)
 {
 	bM_Discovered = true;
+	if (World.URL.HasOption(TEXT("RTSCoop")))
+	{
+		const auto* Frozen = URTSLobbyService::Frozen(&World);
+		if (Frozen && Frozen->Legal() && Frozen->Shared.Map == ERTSCoopMap::Berlin)
+		{
+			if (UWorld::RemovePIEPrefix(World.GetOutermost()->GetName()) != Frozen->Shared.Package())
+			{
+				Failure = {TEXT("BerlinMap"), Frozen->Shared.Package(), World.GetOutermost()->GetName()};
+				return;
+			}
+			Berlin = MakeShared<FCoopBerlinGate>();
+		}
+	}
 	PrepareStartupAssets(World);
 	// S1 provider for both armies. Its authored training and construction tables are available on the CDO.
 	Include(TEXT("/Game/RTS_Survival/Blueprints/Player/RTS_BP_RTSAsyncSpawner.RTS_BP_RTSAsyncSpawner_C"));
@@ -212,6 +226,14 @@ void FRTSMapInventory::Poll(UWorld& World, FRTSNetMapIds& Table, FRTSReadyReport
 	{
 		Discover(World);
 	}
+	if (Berlin && not Berlin->Poll(World))
+	{
+		if (not Berlin->Error.IsEmpty())
+		{
+			Failure = {TEXT("BerlinContent"), TEXT("validated"), Berlin->Error};
+		}
+		return;
+	}
 	if (Resolve() && StartupAssetsReady())
 	{
 		Finish(World, Table, Report);
@@ -246,6 +268,21 @@ void FRTSMapInventory::Finish(UWorld& World, FRTSNetMapIds& Table, FRTSReadyRepo
 			return;
 		}
 		Setup.PutText(Frozen->Hash());
+		if (Berlin)
+		{
+			Setup.PutText(Berlin->Digest);
+			for (const FString& Name : Berlin->Packages)
+			{
+				UPackage* Package = FindPackage(nullptr, *Name);
+				if (not Package)
+				{
+					Failure = {TEXT("BerlinPackage"), TEXT("resident"), Name};
+					return;
+				}
+				Setup.PutText(RTSInventory::Revision(*Package));
+			}
+		}
+
 	}
 	FRTSNetMapIds::SortAndHash(Keys);
 	for (const FString& Key : Keys)

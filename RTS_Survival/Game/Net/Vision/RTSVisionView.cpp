@@ -1,4 +1,5 @@
 #include "RTSVisionBindings.h"
+#include "../../Coop/Players/Films/CoopFilmPresenter.h"
 #include "CollisionQueryParams.h"
 #include "Components/DecalComponent.h"
 #include "Components/WidgetComponent.h"
@@ -129,6 +130,11 @@ bool FRTSVisionBindings::Show(const AActor& Actor, const FEntry& Entry) const
 	if (Host() && Component && not Entry.bMine && not Entry.bActive)
 	{
 		return false;
+	}
+	const auto* Film = FilmPresenter.Get();
+	if (Film && not Entry.bMine && Film->Revealed(Actor.GetActorLocation()))
+	{
+		return true;
 	}
 	const int32 Owner = Row ? Row->Owner : FRTSPlayers::GetOwningPlayerOfActor(&Actor);
 	return (Owner > 0 && Owner <= RTSVision::Enemy && FRTSPlayers::AreAllied(M_Viewer, Owner)) || Visible(FVector2D(Actor.GetActorLocation()));
@@ -330,6 +336,10 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 		{
 			Manager.M_DrawBuffer.Emplace(Source.Location, Source.Radius * RTSVision::FullPermille / RTSVision::HumanPermille);
 		}
+	}
+	if (const auto* Film = FilmPresenter.Get())
+	{
+		Film->AppendReveals(Manager.M_DrawBuffer, double(RTSVision::FullPermille) / RTSVision::HumanPermille);
 	}
 	UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector(
 		Manager.NiagaraDraw, FName(*Manager.NiagaraDrawBufferName), Manager.M_DrawBuffer);

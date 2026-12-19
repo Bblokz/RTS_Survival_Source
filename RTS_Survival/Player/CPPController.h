@@ -280,7 +280,6 @@ static FString GetStringCommandType(const ECommandType CommandType)
 	}
 }
 
-
 USTRUCT()
 struct FPlayerProfileLoadingStatus
 {
@@ -491,6 +490,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	// inputs
 	virtual void SetupInputComponent() override;
+	virtual void BuildInputStack(TArray<UInputComponent*>& InputStack) override;
 
 	void DisplayErrorMessage(const EPlayerError Error);
 	bool GetHasPlayerProfileLoaded() const { return M_PlayerProfileLoadingStatus.bHasLoadedPlayerProfile; }

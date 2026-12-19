@@ -1,4 +1,5 @@
 #include "RTSMatchLink.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "../Smoke/M3/RTSWalletProbe.h"
 #include "../Orders/RTSOrderSession.h"
 #include "../Players/RTSOwnerSession.h"
@@ -216,7 +217,8 @@ bool FRTSMatchStart::LiveKind(const ERTSControl Kind, const bool bReliable) cons
 		return true;
 	}
 #endif
-	return AcceptLiveControl(Kind, bReliable, bHost) || (bReliable && (
+	return (Coop && bHost && bReliable && FCoopMatchContext::Handles(Kind))
+		|| AcceptLiveControl(Kind, bReliable, bHost) || (bReliable && (
 		(bHost && Kind == ERTSControl::Present) || (Orders && FRTSOrderSession::Handles(Kind, bHost))
 		|| (Owner && RTSOwnerWire::Handles(Kind, bHost))));
 }
@@ -226,6 +228,14 @@ void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, c
 	if (not bReliable)
 	{
 		Sample(Kind, Body, Now);
+		return;
+	}
+	if (Coop && bHost && FCoopMatchContext::Handles(Kind))
+	{
+		if (not Coop->Receive(Kind, Body))
+		{
+			CloseOrderEndpoint();
+		}
 		return;
 	}
 	// The unreliable proof can win the race with its ordered duplicate.

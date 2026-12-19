@@ -19,7 +19,8 @@ enum class ERTSNetWorldRecordKind : uint8
 	PoolSlot = 4,
 	ObjectState = 5,
 	DeathExpected = 6,
-	MissionState = 7
+	MissionState = 7,
+	CoopSupplyBay = 8
 };
 
 // A missing actor differs from an empty standing stump. Start is signed for growth before the first login.
@@ -75,6 +76,7 @@ struct FRTSNetMapActorKey
  * - pool slot (format 5) uses the map key then index, generation, amount + 1 and zigzag host start ms.
  * - object state (introduced in format 6) uses address, facet, version16, optional soldier generation, length and bytes.
  * - 0x06 precedes a live removal or wreck with its expected Death address. Absent for pre-join removals.
+ * - 0x07 mission and 0x08 bay use the same length and body framing as runtime actors.
  * Format 2 added the level to a removed map actor, format 3 runtime actors and format 4 line changes and component poses.
  * A length is written like a unit id (FRTSNetUnitIdWire): seven bits per byte, lowest first.
  * A message is at most MaxMessageBytes, so the engine sends it as one bunch in one packet. Reliable order keeps line changes behind their layouts.
@@ -97,11 +99,16 @@ struct FRTSNetWorldRecordWire
 	static bool TryAppend(TArray<uint8>& InOutMessage, ERTSNetWorldRecordKind Kind, const FString& Text,
 	                      int32 MaxBytes = MaxMessageBytes, const FString& LevelPackage = FString());
 	/**
-	 * @brief Appends a runtime actor record.
+	 * @brief Preserve the payload kind across live and snapshot publication.
+	 * @param InOutMessage Current W message.
+	 * @param Body Encoded payload.
+	 * @param MaxBytes Remaining message limit.
+	 * @param Kind Runtime actor, mission or bay.
 	 * @return False for an empty body, one over MaxBodyBytes or one that does not fit MaxBytes; the message is
 	 * as it was.
 	 */
-	static bool TryAppendBody(TArray<uint8>& InOutMessage, const TArray<uint8>& Body, int32 MaxBytes = MaxMessageBytes);
+	static bool TryAppendBody(TArray<uint8>& InOutMessage, const TArray<uint8>& Body, int32 MaxBytes = MaxMessageBytes,
+		ERTSNetWorldRecordKind Kind = ERTSNetWorldRecordKind::RuntimeActor);
 	/** @return The longest text a record of this kind may carry, in bytes of UTF-8; zero for an unknown kind. */
 	static int32 GetMaxTextBytes(ERTSNetWorldRecordKind Kind);
 	/** @return Whether the text can be sent in a record of this kind at all: not empty and not too long. */
@@ -180,6 +187,19 @@ class FRTSNetHostWorldRecords
 {
 	friend struct FRTSResumeStream;
 public:
+	bool AddCoop(const ERTSNetWorldRecordKind Kind, const TArray<uint8>& Body)
+	{
+		if ((Kind != ERTSNetWorldRecordKind::MissionState && Kind != ERTSNetWorldRecordKind::CoopSupplyBay)
+			|| Body.IsEmpty() || Body.Num() > FRTSNetWorldRecordWire::MaxBodyBytes)
+		{
+			return false;
+		}
+		FRTSNetWorldRecord& Record = M_Records.AddDefaulted_GetRef();
+		Record.Kind = Kind;
+		Record.Body = Body;
+		return true;
+	}
+
 	/** @return Whether the class was new for this client. */
 	bool AddClassInUse(const FString& ClassPath);
 	/**

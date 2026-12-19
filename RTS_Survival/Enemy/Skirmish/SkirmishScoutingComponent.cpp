@@ -1,5 +1,5 @@
 #include "SkirmishScoutingComponent.h"
-
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "SkirmishEnemyController.h"
 #include "SkirmishBaseDefenseComponent.h"
 #include "SkirmishUnitOrders.h"
@@ -25,11 +25,9 @@
 #include "LandscapeProxy.h"
 #include "Misc/CommandLine.h"
 #include "TimerManager.h"
-
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #endif
-
 namespace SkirmishScoutingConstants
 {
 	// A search spot counts as checked once a unit of the side stands this close, even if its vision is shorter.
@@ -46,7 +44,6 @@ namespace SkirmishScoutingConstants
 	constexpr double ScoutExploreMinimumDistance = 2500.0;
 	constexpr double WaitLogIntervalSeconds = 30.0;
 }
-
 namespace
 {
 	/**
@@ -73,7 +70,6 @@ namespace
 		}
 		return true;
 	}
-
 	const ANavigationData* GetGroundNavigation(UWorld* World, AActor& Unit)
 	{
 		ASquadController* const Squad = Cast<ASquadController>(&Unit);
@@ -91,7 +87,6 @@ namespace
 		}
 		return nullptr;
 	}
-
 	void ReturnUnitToBlackboard(AActor& Unit, UEnemyDirectControlComponent& DirectControl, const bool bOrderIssued)
 	{
 		if (bOrderIssued)
@@ -104,13 +99,11 @@ namespace
 		}
 		DirectControl.RegisterDirectControlUnit(&Unit);
 	}
-
 	struct FScoutVision
 	{
 		FVector Location;
 		double RadiusSquared;
 	};
-
 	void AddVision(const AActor* Unit, TArray<FScoutVision>& Vision)
 	{
 		if (not IsValid(Unit))
@@ -123,7 +116,6 @@ namespace
 			Vision.Add({Unit->GetActorLocation(), FMath::Square(static_cast<double>(Fog->GetVisionRadius()))});
 		}
 	}
-
 	bool IsInVision(const FVector& Location, TConstArrayView<FScoutVision> Vision)
 	{
 		return Vision.ContainsByPredicate([&Location](const FScoutVision& Observer)
@@ -131,7 +123,6 @@ namespace
 			return FVector::DistSquared2D(Observer.Location, Location) <= Observer.RadiusSquared;
 		});
 	}
-
 	bool IsSearchSpotSeen(const FVector& Location, TConstArrayView<FScoutVision> Vision)
 	{
 		const double ReachedSquared = FMath::Square(SkirmishScoutingConstants::SpotReachedRadius);
@@ -141,9 +132,7 @@ namespace
 			return DistanceSquared <= Observer.RadiusSquared || DistanceSquared <= ReachedSquared;
 		});
 	}
-
 	using FAttackTiming = FSkirmishAttackTiming;
-
 	FAttackTiming GetBaseAttackTiming(const ASkirmishEnemyController& Controller)
 	{
 		if (Controller.GetBuildFocus() == ESkirmishBuildFocus::Turtle)
@@ -167,7 +156,6 @@ namespace
 			return {2, 6, 30.0};
 		}
 	}
-
 	// The personality's (or build focus') timing, scaled by the match difficulty's bonus.
 	FAttackTiming GetAttackTiming(const ASkirmishEnemyController& Controller)
 	{
@@ -176,14 +164,12 @@ namespace
 		                                                     Timing.Maximum, Timing.Cooldown);
 		return Timing;
 	}
-
 	/** How a personality saves waves: the chance per attack to start, and the most waves it sends as one group. */
 	struct FWaveSavingRule
 	{
 		float StartChance = 0.f;
 		int32 MaxWavesSaved = 2;
 	};
-
 	// Saving fewer than two waves is just a normal attack.
 	constexpr int32 MinWavesSaved = 2;
 	// A saved group that still lacks idle units this many cooldowns after its release time goes with a normal group.
@@ -428,6 +414,10 @@ bool USkirmishScoutingComponent::HasOrderedAttackAgainstPlayer(const int32 Playe
 
 void USkirmishScoutingComponent::UpdateScouting()
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War())
+	{
+		return;
+	}
 	const ASkirmishEnemyController* const Controller = Cast<ASkirmishEnemyController>(GetOwner());
 	if (not IsValid(Controller))
 	{
@@ -985,6 +975,15 @@ void USkirmishScoutingComponent::OnWaveSent(const ASkirmishEnemyController& Cont
 void USkirmishScoutingComponent::InitSearchSpots(const ASkirmishEnemyController& Controller)
 {
 	bM_SearchSpotsInitialised = true;
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		bM_IsLobbyMatch = true;
+		for (const FVector& Start : FCoopEnemyPolicy::Active->Starts())
+		{
+			M_SearchSpots.Add({Start});
+		}
+		return;
+	}
 	const USkirmishMatchSubsystem* const Match = GetWorld()->GetSubsystem<USkirmishMatchSubsystem>();
 	if (not IsValid(Match) || not Match->GetIsSkirmishMatchRunning())
 	{
@@ -1252,7 +1251,8 @@ bool USkirmishScoutingComponent::TryIssueScoutMove(AActor& Scout)
 	{
 		return false;
 	}
-	if (Commands->MoveToLocation(Destination, true, (Destination - Origin).Rotation()) != ECommandQueueError::NoError)
+	if ((FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->Order(Scout,Destination,true))
+		|| Commands->MoveToLocation(Destination, true, (Destination - Origin).Rotation()) != ECommandQueueError::NoError)
 	{
 		return false;
 	}

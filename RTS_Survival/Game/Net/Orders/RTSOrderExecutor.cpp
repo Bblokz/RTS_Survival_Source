@@ -172,7 +172,7 @@ void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver
 	}
 	auto& Result = Work.Result;
 	Result.Reason = ERTSOrderReason::Unavailable;
-	if (not Slots || World.IsPaused() || FRTSNetRole::GetIsConnectedClient(&World) || not Slots->Controls(Driver, Driver))
+	if ((Start && Start->CoopBlocked()) || not Slots || World.IsPaused() || FRTSNetRole::GetIsConnectedClient(&World) || not Slots->Controls(Driver, Driver))
 	{
 		return;
 	}

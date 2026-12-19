@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Enemy/AirDrop/EnemyAirDrop.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Enemy/AirDrop/EnemyAirDropSettings.h"
 #include "EngineUtils.h"
@@ -84,7 +85,6 @@ AEnemyAirDrop::AEnemyAirDrop()
 	struct FConstructorStatics
 	{
 		ConstructorHelpers::FObjectFinderOptional<UTexture2D> AirDropSprite;
-
 		FConstructorStatics()
 			: AirDropSprite(TEXT("/Engine/EditorResources/S_SkyAtmosphere"))
 		{
@@ -94,7 +94,6 @@ AEnemyAirDrop::AEnemyAirDrop()
 	M_AirDropSprite = ConstructorStatics.AirDropSprite.Get();
 #endif
 }
-
 void AEnemyAirDrop::BeginPlay()
 {
 	Super::BeginPlay();
@@ -108,7 +107,6 @@ void AEnemyAirDrop::BeginPlay()
 		StartAirDrop();
 	}
 }
-
 void AEnemyAirDrop::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (const UWorld* World = GetWorld())
@@ -120,11 +118,9 @@ void AEnemyAirDrop::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	UnbindAllRuns();
 	Super::EndPlay(EndPlayReason);
 }
-
 // ------------------------------------------------------------------
 // Start / stop
 // ------------------------------------------------------------------
-
 void AEnemyAirDrop::StartAirDrop()
 {
 	if (FRTSNetRole::BlockClientFire(GetWorld()))
@@ -145,7 +141,6 @@ void AEnemyAirDrop::StartAirDrop()
 	}
 	WaitForEnemyAI(Timing.FirstDropDelay);
 }
-
 void AEnemyAirDrop::StopAirDrop()
 {
 	if (not bM_IsRunning)
@@ -160,7 +155,6 @@ void AEnemyAirDrop::StopAirDrop()
 	}
 	MarkLastDropLaunched();
 }
-
 AEnemyAirDrop* AEnemyAirDrop::FindEnemyAirDrop(const UObject* WorldContextObject, const FName AirDropIdToFind)
 {
 	const UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
@@ -179,11 +173,9 @@ AEnemyAirDrop* AEnemyAirDrop::FindEnemyAirDrop(const UObject* WorldContextObject
 	RTSFunctionLibrary::ReportError("FindEnemyAirDrop found no air drop with ID: " + AirDropIdToFind.ToString());
 	return nullptr;
 }
-
 // ------------------------------------------------------------------
 // Linked actor
 // ------------------------------------------------------------------
-
 bool AEnemyAirDrop::GetIsLinkedActorAlive() const
 {
 	// A destroyed actor is nulled by garbage collection, so "not set" and "destroyed" look the same here;
@@ -463,6 +455,10 @@ void AEnemyAirDrop::ExecuteDropAbilities(const int32 DropNumber, const TArray<UG
 	{
 		// The same owner, manager and controller the enemy's loaded abilities get (the manager has no player
 		// controller), so the aircraft start on the enemy's edge and the units are the enemy AI's.
+		if (FCoopEnemyPolicy::AppliesTo(this))
+		{
+			FCoopEnemyPolicy::Active->TrackParachute(*this,*Ability);
+		}
 		Ability->InitGlobalAbility(DropOwningPlayer, &Manager, nullptr);
 		Ability->ExecuteAbilityAtLocation(LandingPoint);
 	}
@@ -556,6 +552,10 @@ void AEnemyAirDrop::HandleCargoUnitReleased(UGA_AircraftDrop* Ability, AActor* U
 {
 	if (IsValid(Unit))
 	{
+		if (FCoopEnemyPolicy::AppliesTo(this))
+		{
+			FCoopEnemyPolicy::Active->Land(Ability,Unit);
+		}
 		OnUnitDelivered.Broadcast(this, Unit);
 		OnUnitLanded.Broadcast(this, Unit);
 	}

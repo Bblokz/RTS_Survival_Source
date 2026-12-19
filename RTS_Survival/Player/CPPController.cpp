@@ -1242,7 +1242,8 @@ void ACPPController::SetCameraShakeDisabledForCinematicTakeOver(const bool bCine
 void ACPPController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	if (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(this))
+	if ((FRTSStartGate::Matches && FRTSStartGate::CoopBlocked(GetWorld()))
+		|| (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(this)))
 	{
 		return;
 	}
@@ -1272,7 +1273,6 @@ void ACPPController::Tick(float DeltaTime)
 	Tick_UpdateActionCursorIndicator(MouseScreenPosition);
 	Tick_UpdateSellMode(MouseScreenPosition, HitResultCursorProjection, bHit);
 	UpdateAimAbilityAtCursorProjection(DeltaTime, HitResultCursorProjection);
-
 
 	M_LastFrameMousePosition = MouseScreenPosition;
 }
@@ -1656,7 +1656,6 @@ void ACPPController::DisplayErrorMessage(const EPlayerError Error)
 	}
 }
 
-
 void ACPPController::PlayVoiceLine(const AActor* Unit, const ERTSVoiceLine VoiceLine, const bool bForcePlay,
                                    const bool bQueueIfNotPlayed) const
 {
@@ -1865,7 +1864,6 @@ void ACPPController::TabThroughActionUIHierarchy()
 	}
 }
 
-
 /*--------------------------------- MARQUEE ---------------------------------*/
 
 void ACPPController::CPPMarqueeSelectionStart()
@@ -2010,7 +2008,6 @@ void ACPPController::ResetSelectionArrays()
 	}
 	TSelectedPawnMasters.Empty();
 }
-
 
 /*--------------------------------- LEFT CLICK COMMANDS ---------------------------------*/
 
@@ -2608,7 +2605,6 @@ void ACPPController::OnBxpSpawnedAsync_CheckInstantPlacement_ResetAsyncRequest(
 	// Reset the async request state.
 	M_AsyncBxpRequestState.Reset();
 }
-
 
 bool ACPPController::OnBxpSpawnedAsync_InstantPlacement(
 	ABuildingExpansion* SpawnedBxp,
@@ -8371,6 +8367,10 @@ bool ACPPController::PauseGame_GetIsGameLocked() const
 
 bool ACPPController::PauseGame_GetIsPauseBlockedByCinematic() const
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::CoopBlocked(GetWorld()))
+	{
+		return true;
+	}
 	if (not bM_IsCinematicTakeOverActive)
 	{
 		return false;

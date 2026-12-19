@@ -30,7 +30,7 @@ UCLASS(Blueprintable)
 class AEnemyAirPatrolBase : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
-
+	friend class FCoopEnemyPolicy;
 public:
 	AEnemyAirPatrolBase();
 

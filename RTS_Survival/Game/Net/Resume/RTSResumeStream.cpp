@@ -1,4 +1,6 @@
 #include "RTSResumeStream.h"
+#include "../Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "../State/RTSNetStateChannel.h"
 #include "../State/RTSNetHostRuntimeActors.h"
 #include "../State/RTSNetHostPawnRegistry.h"
@@ -85,10 +87,18 @@ ERTSApplyResult FRTSResumeStream::Capture(FRTSSnapshotWriter& Writer)
 	{
 		return External;
 	}
-	if (State.Section == ESection::Private
-		&& not Writer.Add(State.Section, RTSResumeRows::Mission, 0, State.Mission.WorldRecord()))
+	if (State.Section == ESection::Private)
 	{
-		return EResult::Invalid;
+		auto* Start = FRTSMatchStart::Find(&World);
+		if (not Writer.Add(State.Section, RTSResumeRows::Mission, RTSResumeRows::ObjectiveKey, State.Mission.WorldRecord()))
+		{
+			return EResult::Invalid;
+		}
+		if (Start && Start->Coop && not Writer.Add(State.Section, RTSResumeRows::Mission,
+			RTSResumeRows::CoopKey, Start->Coop->Snapshot()))
+		{
+			return EResult::Invalid;
+		}
 	}
 	if (State.Section == ESection::Poses)
 	{

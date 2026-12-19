@@ -1,4 +1,5 @@
 #include "SkirmishSupplyCaptureComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 // The enemy controller headers are not self-contained: these engine types must come first.
 #include "AI/Navigation/NavigationTypes.h"
@@ -109,6 +110,10 @@ void USkirmishSupplyCaptureComponent::EndPlay(const EEndPlayReason::Type EndPlay
 
 void USkirmishSupplyCaptureComponent::UpdateCapture()
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War())
+	{
+		return;
+	}
 	const ASkirmishEnemyController* const Controller = Cast<ASkirmishEnemyController>(GetOwner());
 	UEnemyDirectControlComponent* const DirectControl = IsValid(Controller)
 		                                                    ? Controller->GetEnemyDirectControlComponent()

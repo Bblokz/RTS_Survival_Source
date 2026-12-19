@@ -82,7 +82,7 @@ public class RTS_Survival : ModuleRules
 			// Landscape height editing updates any foliage attached to the modified terrain.
 			PrivateDependencyModuleNames.Add("Foliage");
 			// NiagaraEditor: the authoring step of the trace impact Niagara system edits emitter graphs.
-			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "BlueprintGraph", "NiagaraEditor" });
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry", "BlueprintGraph", "NiagaraEditor" });
 			// Sequencer: NiagaraEditorUtilities.h (impact Niagara system authoring) includes Sequencer headers.
 			PrivateDependencyModuleNames.Add("Sequencer");
 			// PlanarCut and Voronoi: RTS.Aircraft.BuildCrashCollections fractures the aircraft into their crash pieces.

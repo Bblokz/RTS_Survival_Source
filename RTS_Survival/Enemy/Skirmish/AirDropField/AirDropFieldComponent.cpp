@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Enemy/Skirmish/AirDropField/AirDropFieldComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SceneComponent.h"
@@ -100,6 +101,10 @@ void UAirDropFieldComponent::SetTestDropInterval(const float IntervalSeconds)
 
 void UAirDropFieldComponent::Think()
 {
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->War())
+	{
+		return;
+	}
 	int32 Player = INDEX_NONE;
 	const ABuildingExpansion* const Field = GetActiveField(Player);
 	if (not IsValid(Field))
@@ -308,6 +313,11 @@ bool UAirDropFieldComponent::TryLaunchDrop(const int32 Player)
 		return false;
 	}
 	// The drop runs on this field owner's enemy controller, so players 3 and 4 get their own units.
+	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->ReserveDrop(*AirDrop,Units))
+	{
+		AirDrop->Destroy();
+		return false;
+	}
 	AirDrop->EnemyPlayer = Player;
 	const FName AirDropId(*FString::Printf(TEXT("AirDropField_%u_%d"), GetUniqueID(), M_DropsStarted + 1));
 	constexpr float NoDelay = 0.f;
@@ -343,6 +353,10 @@ void UAirDropFieldComponent::OnAirDropFinished(AEnemyAirDrop* AirDrop)
 	if (AirDrop != M_ActiveAirDrop.Get())
 	{
 		return;
+	}
+	if (FCoopEnemyPolicy::AppliesTo(this) && IsValid(AirDrop))
+	{
+		FCoopEnemyPolicy::Active->EndDrop(*AirDrop);
 	}
 	++M_DropsFinished;
 	M_ActiveAirDrop.Reset();
